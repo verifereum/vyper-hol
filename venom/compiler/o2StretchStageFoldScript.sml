@@ -23,6 +23,7 @@ Ancestors
   o2FmpInvokeMatch contextActiveInstProps ptrSafeRun o2UnitShapeDefs
   venomPassDispatcher frameContinuationReplay mem2varBlockSimHelpers
   invokeCopyFwdCommonDefs pred_set ptrDisciplineCallCtx o2FmpHandoffDynProof
+  fmpLowerDefs fmpStepBridge fmpStepLayout fmpCanonicalUserParam fmpRestoreEraseShape words
   o2DynSepComposeScratch[qualified,ignore_grammar]
 
 val pass_at = LIST_CONJ (map (fn n => EVAL ``EL ^(numSyntax.term_of_int n) o2_fn_passes``)
@@ -1400,22 +1401,36 @@ fun mid_keep p pass own =
     (form ^q g) (form ^p g)``
   in mk_imp (list_mk_conj (strip_conj hyps @ own), rel) end;
 
-(* PLACEHOLDER.  FmpLowering's hidden parameter: its index is the number of user
-   parameters, and the function's own signature has the flag.  Giver: the
-   lowering step of the function itself, by fmp_checked_seal_def, whose
-   fmp_signature_syntax_wf holds the canonical prefix and ties the flag to the
-   hidden parameter; a function sealed before comes back unchanged and holds
-   the same by fmp_signature_matches_fn. *)
+Triviality lowered_fmp_signature_syntax:
+  fmp_lower_function ctx s fn = SOME (fn',s') ==>
+  ?sig. fn'.fn_fmp_signature = SOME sig /\ fmp_signature_syntax_wf sig fn'
+Proof
+  simp[fmp_lower_function_def, fmp_lower_function_with_info_def, AllCaseEqs()] >>
+  rpt strip_tac >> gvs[fmp_signature_matches_fn_def] >>
+  drule fmp_checked_seal_some >> metis_tac[]
+QED
+
 Theorem fmp_lower_function_fmp_param:
   fmp_lower_function ctx s fn = SOME (fn',s') /\
   MEM i (fn_insts fn') /\ i.inst_opcode = FMP_PARAM ==>
   i.inst_operands = [Lit (n2w (LENGTH (fn_user_param_insts fn')))] /\
   fmp_sig_flag (\sig. sig.fms_has_fmp_param) fn'
 Proof
-  cheat
+  strip_tac >> drule lowered_fmp_signature_syntax >> strip_tac >>
+  fs[fmp_signature_syntax_wf_def, fmp_sig_flag_def] >>
+  drule (iffLR canonical_param_prefix_iff) >>
+  disch_then (REPEAT_TCL CHOOSE_THEN (map_every assume_tac o CONJUNCTS)) >>
+  `fn_user_param_insts fn' = users /\ OPTION_TO_LIST (fn_hidden_fmp_param fn') = fmp` by
+    metis_tac[canonical_param_prefix_queries] >>
+  `MEM i fmp` by
+    (gvs[fn_insts_def, fn_insts_blocks_MEM, EVERY_MEM, MEM_APPEND, no_param_insts_def,
+         is_param_opcode_iff] >> res_tac >> gvs[]) >>
+  qpat_x_assum `fmp = [] \/ _` strip_assume_tac >>
+  gvs[param_insts_from_append, param_insts_from_def, param_inst_at_def] >>
+  Cases_on `fn_hidden_fmp_param fn'` >> fs[OPTION_TO_LIST_def]
 QED
 
-(* PLACEHOLDER.  The guard's addition at 39: at a target entry of the relation
+(* The guard's addition at 39: at a target entry of the relation
    up to 38 every parameter the function reads is in range.  One case, for the
    context entry too: fmp_stretch_entry bounds the number of user parameters by
    the values, strictly under form 38 g's own flag.  The step, by
@@ -1430,7 +1445,25 @@ Theorem stretch_entry_params_in_range:
     sm lo stk PG G tn pr fl (form 37 g) (form 38 g) ei s u ==>
   make_ssa_params_in_range (form 38 g) u
 Proof
-  cheat
+  pure_rewrite_tac[pass_at] >> strip_tac >>
+  drule fmp_fn_pass_step_result >> simp[] >> strip_tac >>
+  drule fmp_lower_function_user_param_count >> simp[] >> strip_tac >>
+  `LENGTH (fn_user_param_insts (form 38 g)) <= LENGTH u.vs_params /\
+   (fmp_sig_flag (\sig. sig.fms_has_fmp_param) (form 38 g) ==>
+    LENGTH (fn_user_param_insts (form 38 g)) < LENGTH u.vs_params)` by
+    fs[fmp_stretch_entry_def, LET_THM] >>
+  simp[make_ssa_params_in_range_def] >> rpt gen_tac >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  Cases_on `param.inst_opcode = PARAM`
+  >- (`canonical_param_prefix (form 38 g)` by
+        metis_tac[fmpStepContractTheory.fmp_lower_function_canonical_param_prefix] >>
+      drule_all canonical_user_param_index >> strip_tac >>
+      `w2n idx <= j` by gvs[w2n_n2w, MOD_LESS_EQ] >> decide_tac) >>
+  `param.inst_opcode = FMP_PARAM` by fs[] >>
+  drule_all fmp_lower_function_fmp_param >> strip_tac >>
+  `w2n idx <= LENGTH (fn_user_param_insts (form 38 g))` by
+    gvs[w2n_n2w, MOD_LESS_EQ] >>
+  fs[] >> decide_tac
 QED
 
 (* MakeSSA at 39: make_ssa_presort_fn_bisim for the renaming, then
