@@ -1293,6 +1293,48 @@ Proof
   >- suspend "between_stages"
 QED
 
+Resume o2_schedule_stages_if[at_stage]:
+  qx_gen_tac `k` >> strip_tac >>
+  `ctx_fn_names (stage_ctx u.cu_context chains k) = ctx_fn_names u.cu_context /\
+   o1_ctx_shape_at ShapeO2 (stage_ctx u.cu_context chains k)` by
+    (irule o1ScheduleDecompTheory.chain_facts_stage_shape_at >> metis_tac[]) >>
+  `EVERY (R k) (stage_ctx u.cu_context chains k).ctx_functions` by
+    (irule o1ScheduleDecompTheory.stage_ctx_rows_at >> metis_tac[]) >>
+  `u with <| cu_context := stage_ctx u.cu_context chains k;
+      cu_data_segment := (apply_unit_data_relabels
+        (FLAT (GENLIST (\j. FLAT (MAP (EL j) traces)) k)) u).cu_data_segment |> =
+    schedule_stage_unit u chains traces k` by
+    simp[schedule_stage_unit_def, venomCompilerTypesTheory.compilation_unit_component_equality] >>
+  qpat_assum `u with <|cu_context := stage_ctx u.cu_context chains k; cu_data_segment := _|> = schedule_stage_unit _ _ _ _` (SUBST1_TAC o SIMP_RULE (srw_ss()) []) >>
+  asm_rewrite_tac[] >> simp[stage_ctx_def]
+QED
+
+Resume o2_schedule_stages_if[between_stages]:
+  qx_gen_tac `k` >> strip_tac >>
+  `ctx_pass_stage rp (EL k passes) any_view
+      (stage_ctx u.cu_context chains k) (stage_ctx u.cu_context chains (SUC k)) /\
+   (callee_first names u.cu_context.ctx_functions ==>
+      ctx_pass_stage rp (EL k passes)
+        (walk_view_at ShapeO2 R rp (SUC k) (DROP (SUC k) passes))
+        (stage_ctx u.cu_context chains k) (stage_ctx u.cu_context chains (SUC k)))` by
+    (irule o1ScheduleDecompTheory.chain_facts_stages_at >> metis_tac[]) >>
+  simp[] >>
+  simp[stage_ctx_def, stage_fns_def, EL_MAP] >>
+  qx_gen_tac `i` >> strip_tac >>
+  `i < LENGTH chains` by metis_tac[] >>
+  qpat_assum `!i. _ ==> fn_chain_data_relabels _ _ _ _ _ _`
+    (qspec_then `i` (fn th => first_assum (strip_assume_tac o REWRITE_RULE [fn_chain_data_relabels_def] o MATCH_MP th))) >>
+  qpat_assum `!j. j < LENGTH passes ==> ?sj out resolved. _`
+    (qspec_then `k` (fn th => first_assum (strip_assume_tac o MATCH_MP th))) >>
+  `MEM (EL i u.cu_context.ctx_functions).fn_name names` by
+    (simp[ctx_fn_names_def, MEM_MAP] >> metis_tac[EL_MEM]) >>
+  `fact (EL k passes) (EL k (FST (EL i chains)))
+     (EL (SUC k) (FST (EL i chains)))` by fs[chains_give_def] >>
+  qexistsl_tac [`EL k (SND (EL i chains))`,`sj`,`out`,`resolved`] >> simp[]
+QED
+
+Finalise o2_schedule_stages_if
+
 (* ===== The fact of the first O2 result ===== *)
 
 (* Mem2Var is given a function with its two text premises; the copy forwarding
