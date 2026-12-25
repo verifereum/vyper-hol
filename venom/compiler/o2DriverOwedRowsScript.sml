@@ -538,7 +538,11 @@ Theorem lo_reloc_code_end:
   FLOOKUP (fnPlanPlaceRevertPostamble$lo_reloc prog prog') "code_end" =
     FLOOKUP (SND (symbolResolve$compute_label_offsets prog')) "code_end"
 Proof
-  cheat
+  strip_tac >> drule_then strip_assume_tac o2FinalDataLabelResolveTheory.codegen_assembly_checks >>
+  `MEM (asmIR$AsmDataHeader "code_end") prog` by simp[MEM_APPEND] >>
+  `~MEM (asmIR$AsmLabel "code_end") prog` by
+    metis_tac[codegenTheory.asm_symbols_ok_distinct, codegenAsmStaticWfTheory.distinct_symbols_code_data_disjoint] >>
+  gvs[fnPlanPlaceRevertPostambleTheory.lo_reloc_def, finite_mapTheory.FLOOKUP_FUNION, finite_mapTheory.FLOOKUP_DRESTRICT]
 QED
 
 Theorem o2_call_entry_code_layout_valid_mods:
