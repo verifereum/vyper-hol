@@ -162,29 +162,31 @@ QED
 (* The four facts under lowered_invoke_matches_callee, over the lowered unit.
    src and f name a source function that is compiled as an internal one: the
    internal functions, and at deploy the imported constructors. *)
+val mods = ``mods : (num option # toplevel list) list``;
+
 val internal_source =
-  ``MEM (src,f) (unit_internal_fns mods ++ imported_ctors mods)``;
+  ``MEM (src,f) (unit_internal_fns ^mods ++ imported_ctors ^mods)``;
 
 val fn_key = ``nsid_to_string (src, fn_decl_name f)``;
 
-val param_types = ``build_func_param_types_mods mods ^fn_key``;
+val param_types = ``build_func_param_types_mods ^mods ^fn_key``;
 
 val internal_label = ``
-  internal_fn_label (build_func_ids_mods 0 mods ^fn_key) ^fn_key ^param_types
+  internal_fn_label (build_func_ids_mods 0 ^mods ^fn_key) ^fn_key ^param_types
     deploy``;
 
-val struct_types = ``get_struct_fields (make_struct_fields_map_mods mods)``;
+val struct_types = ``get_struct_fields (make_struct_fields_map_mods ^mods)``;
 
 (* The callee takes a return buffer: has_ret_buf of package_internal_fn_unit. *)
 val callee_buffer = ``
   returns_stack_count (\n. MAP (FST o SND) (^struct_types n))
-    (build_func_return_type_mods mods ^fn_key) = 0 /\
-  build_func_return_type_mods mods ^fn_key <> NoneT``;
+    (build_func_return_type_mods ^mods ^fn_key) = 0 /\
+  build_func_return_type_mods ^mods ^fn_key <> NoneT``;
 
 (* The call site passes one: buf_prefix of compile_call. *)
 val call_buffer = ``
-  FST (build_func_info_mods ^struct_types mods ^fn_key) = 0 /\
-  0 < FST (SND (build_func_info_mods ^struct_types mods ^fn_key))``;
+  FST (build_func_info_mods ^struct_types ^mods ^fn_key) = 0 /\
+  0 < FST (SND (build_func_info_mods ^struct_types ^mods ^fn_key))``;
 
 (* Every INVOKE is the internal call's, and its target opens with the internal
    prologue.  Intended suppliers: compile_call_intcall_shape (intCallStep) and
