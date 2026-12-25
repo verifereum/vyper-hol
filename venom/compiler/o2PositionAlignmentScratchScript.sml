@@ -41,20 +41,22 @@ Proof
   cheat
 QED
 
-(* A reader of D in the result is an unchanged instruction of the source, at the
-   paired position. *)
+(* A reader of D in the result is inserted, or is the image, at the paired
+   position, of a source instruction that reads a name of D. *)
 Theorem position_alignment_readers:
-  (!i j w. rewrite D i j /\ w IN D /\ MEM (Var w) j.inst_operands ==> j = i) /\
-  (!j w. inserted D j /\ w IN D ==> ~MEM (Var w) j.inst_operands) /\
+  (!i j w. rewrite D i j /\ w IN D /\ MEM (Var w) j.inst_operands ==>
+           ?u. u IN D /\ MEM (Var u) i.inst_operands) /\
   wf_function g /\ fn_labels g = fn_labels fn /\
   position_alignment rewrite inserted pairing D fn g /\
   MEM inst (fn_insts g) /\ w IN D /\ MEM (Var w) inst.inst_operands ==>
-  ?b k t.
+  inserted D inst \/
+  ?b k t u.
     MEM b fn.fn_blocks /\ k < LENGTH b.bb_instructions /\
     lookup_block b.bb_label g.fn_blocks = SOME t /\
-    inst = EL k b.bb_instructions /\
     pairing b.bb_label k < LENGTH t.bb_instructions /\
-    inst = EL (pairing b.bb_label k) t.bb_instructions
+    inst = EL (pairing b.bb_label k) t.bb_instructions /\
+    rewrite D (EL k b.bb_instructions) inst /\
+    u IN D /\ MEM (Var u) (EL k b.bb_instructions).inst_operands
 Proof
   cheat
 QED
