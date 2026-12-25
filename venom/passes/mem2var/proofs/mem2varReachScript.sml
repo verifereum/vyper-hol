@@ -179,7 +179,7 @@ Proof
   >> gvs[EXISTS_MEM, EVERY_MEM] >> metis_tac[]
 QED
 
-Theorem m2v_root_use[local]:
+Theorem m2v_root_use:
   m2v_can_promote_alloca v (dfg_get_uses (dfg_build_function fn) v) /\
   MEM i (fn_insts fn) /\ MEM (Var v) i.inst_operands ==>
   m2v_is_pointer_use v i
@@ -220,7 +220,7 @@ Proof
   metis_tac[EXISTS_MEM, NOT_CONS_NIL]
 QED
 
-Theorem m2v_root_in_promo_list[local]:
+Theorem m2v_root_in_promo_list:
   fn_inst_wf fn /\ MEM a (fn_insts fn) /\ a.inst_opcode = ALLOCA /\
   a.inst_outputs = [v] /\
   m2v_can_promote_alloca v (dfg_get_uses (dfg_build_function fn) v) ==>
