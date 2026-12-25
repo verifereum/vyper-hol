@@ -1397,6 +1397,8 @@ val sccp_in = fst (dest_imp
   (stage ``CFP_Simple VP_SCCP`` ``[5; 11; 19]`` ``T``));
 val af_in = fst (dest_imp
   (stage ``CFP_Simple VP_AffineFolding`` ``[3; 14]`` ``T``));
+val phi_elim_in = fst (dest_imp
+  (stage ``CFP_Simple VP_PhiElimination`` ``[2; 10; 17]`` ``T``));
 
 (* The two transport antecedents of taint_within_observation_transport, at
    vs' := vs. *)
@@ -1741,6 +1743,14 @@ Theorem dse_memory_run_stage:
        (!fn i l. MEM fn C.ctx_functions /\ MEM i (fn_insts fn) /\
           MEM (Label l) (inst_value_operands i) ==>
           IS_SOME (FLOOKUP vs.vs_labels l))``)
+Proof
+  cheat
+QED
+
+(* The two transport antecedents of taint_within_observation_transport at
+   PhiElimination.  Consumer: phi_elim_run_stage. *)
+Theorem phi_elim_taint_observations:
+  ^phi_elim_in ==> ^taint_observations
 Proof
   cheat
 QED
