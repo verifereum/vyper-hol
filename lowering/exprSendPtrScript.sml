@@ -2,7 +2,7 @@ Theory exprSendPtr
 Ancestors
   sourceUnitExecution
   callStepPtr wordArgsPtr exprSimSend fragGasSeqPtr fragGasPathPtr stmtAbortPtr[qualified] stmtSimAssertProps[qualified]
-  ptrSafeRun ptrDiscipline venomExecSemantics venomExecProofs
+  ptrSafeRun ptrDiscipline venomExecSemantics venomExecProofs venomRunIdEquiv
   venomInst venomInstProofs venomInstProofs1 venomState opcodeClass memLocDefs codegenRel contextCodegenRel list
   venomCallOracleDefs venomMemProps ghostPcTransportPtr
   exprLoweringProps exprSimOperands exprSimWordArgs compileEnv loweringStateRelDefs localPtrsProps
@@ -501,15 +501,15 @@ Theorem send_read_call_step:
       step_inst_base inst s = OK (update_var out 0w s')))
 Proof
   strip_tac >>
-  `inst = mk_inst inst.inst_id CALL [gas; addr; value; args; Lit 0w; ret; Lit 0w] [out]` by
-    simp[instruction_component_equality, mk_inst_def] >>
+  `step_inst_base (mk_inst inst.inst_id CALL [gas; addr; value; args; Lit 0w; ret; Lit 0w] [out]) s =
+    step_inst_base inst s` by
+    (irule nonalloc_id_step_base >> simp[nonalloc_id_eq_def, mk_inst_def]) >>
   mp_tac (Q.INST [`args_buf` |-> `args`, `ret_buf` |-> `ret`,
     `gas_op` |-> `gas`, `addr_op` |-> `addr`, `val_op` |-> `value`,
     `t` |-> `s`, `es1` |-> `es`, `func` |-> `fn`,
     `out` |-> `out`, `id` |-> `inst.inst_id`] send_call_read_step_buffers) >>
   impl_tac >- simp[] >>
-  qpat_x_assum `inst = mk_inst _ _ _ _` (fn th =>
-    disch_then (strip_assume_tac o ONCE_REWRITE_RULE [GSYM th])) >>
+  disch_then strip_assume_tac >>
   qexists_tac `t'` >> simp[] >> metis_tac[]
 QED
 

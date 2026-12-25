@@ -2,7 +2,7 @@
 Theory functionInlinerPhiTransport
 Ancestors
   functionInlinerDefs functionInlinerSiteLayout simplifyCfgMergeEntry simplifyCfgControl
-  instIdxIndep venomExecProofs venomExecSemantics venomWf
+  instIdxIndep venomExecProofs venomExecSemantics venomWf venomRunIdEquiv
   cfgTransform venomExecBlockLookup venomInst venomState passSimulationProps indexedLists list rich_list arithmetic
 
 Theorem inline_eval_one_phi_repair:
@@ -247,11 +247,10 @@ Theorem inline_fields_step:
   inline_inst_fields inst' = inline_inst_fields inst /\ inst.inst_opcode <> ALLOCA ==>
   step_inst fuel ctx inst' s = step_inst fuel ctx inst s
 Proof
-  strip_tac >>
-  `inst' = inst with inst_id := inst'.inst_id` by
-    (Cases_on `inst` >> Cases_on `inst'` >> gvs[inline_inst_fields_def, venomInstTheory.instruction_component_equality]) >>
-  qpat_x_assum `inst' = _` SUBST1_TAC >>
-  irule inline_step_id >> simp[]
+  simp[inline_inst_fields_def] >> strip_tac >>
+  Cases_on `inst.inst_opcode = INVOKE` >>
+  simp[step_inst_def, decode_invoke_def] >>
+  irule nonalloc_id_step_base >> simp[nonalloc_id_eq_def]
 QED
 
 Theorem inline_fields_phi_prefix_contents:

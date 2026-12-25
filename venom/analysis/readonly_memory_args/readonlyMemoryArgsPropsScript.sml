@@ -23,7 +23,8 @@ Definition icf_inst_compat_def:
     ((i2.inst_opcode = i1.inst_opcode /\
       i2.inst_outputs = i1.inst_outputs /\
       LENGTH i2.inst_operands = LENGTH i1.inst_operands) \/
-     (i1.inst_opcode = MCOPY /\ i2 = mk_nop_inst i1))
+     (i1.inst_opcode = MCOPY /\ i2.inst_opcode = NOP /\
+      i2.inst_operands = [] /\ i2.inst_outputs = []))
 End
 
 Definition icf_inst_cfg_compat_def:
@@ -33,17 +34,6 @@ Definition icf_inst_cfg_compat_def:
      i2.inst_opcode = i1.inst_opcode /\
      MAP get_label i2.inst_operands = MAP get_label i1.inst_operands)
 End
-
-Theorem mk_nop_inst_eq_by_id:
-  !i1 i2.
-    i2.inst_id = i1.inst_id /\
-    i2.inst_opcode = NOP /\
-    i2.inst_operands = [] /\
-    i2.inst_outputs = [] ==>
-    i2 = mk_nop_inst i1
-Proof
-  rw[mk_nop_inst_def, venomInstTheory.instruction_component_equality]
-QED
 
 Theorem icf_inst_compat_refl[simp]:
   !i. icf_inst_compat i i
@@ -323,7 +313,8 @@ Theorem bp_get_read_location_mcopy_size[simp]:
     (bp_get_read_location dfg bp
        <| inst_id := id; inst_opcode := MCOPY;
           inst_operands := [Var dst; Var src; Lit sz];
-          inst_outputs := outs |>
+          inst_outputs := outs;
+          inst_error_msg := NONE; inst_alloc_pin := NONE |>
        AddrSp_Memory).ml_size = SOME (w2n sz)
 Proof
   rw[bp_get_read_location_def, is_raw_fmp_opcode_def, read_effects_def,

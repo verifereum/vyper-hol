@@ -28,6 +28,11 @@ Ancestors
 Libs
   wordsLib markerLib intLib
 
+(* simp in this file stops at condition depth 2, which keeps its proofs fast.
+   A proof that needs deeper conditions must raise the depth locally. *)
+val _ = BasicProvers.temp_setsimpset
+  (simpLib.set_cond_depth 2 (BasicProvers.srw_ss()));
+
 Theorem LIST_REL_create_operand_layout[local]:
   LIST_REL R xs ys ==>
   LIST_REL R (create_operand_layout kind has_salt xs)

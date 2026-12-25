@@ -15,7 +15,7 @@
  *
  * Merge conditions:
  *   - Both asserts use iszero (traced through assigns)
- *   - Same error_msg (modeled as: both are plain ASSERT)
+ *   - Same error message
  *   - No volatile/effectful instructions between them
  *
  * Uses DFG analysis (to trace iszero chains through assigns).
@@ -99,7 +99,7 @@ End
  * Maintains a "pending" assert. When a second assert is found with a safe
  * gap, it forms a merge candidate.
  *
- * pending : SOME (inst_id, iszero_pred) of the current pending assert
+ * pending : SOME (inst_id, iszero_pred, error_msg) of the current pending assert
  *)
 Definition ac_scan_block_def:
   ac_scan_block dfg [] pending = [] /\
@@ -108,17 +108,17 @@ Definition ac_scan_block_def:
       case (inst.inst_operands,
             ac_get_iszero_operand dfg {} (HD inst.inst_operands)) of
         ([_], SOME pred) =>
+          let tail = ac_scan_block dfg rest
+            (SOME (inst.inst_id, pred, inst.inst_error_msg)) in
           (case pending of
-             SOME (prev_id, prev_pred) =>
-               (* Found a merge pair *)
-               let mc = <| mc_first_id := prev_id;
-                           mc_first_pred := prev_pred;
-                           mc_second_id := inst.inst_id;
-                           mc_second_pred := pred |> in
-               (* Chain: merged result becomes new pending *)
-               mc :: ac_scan_block dfg rest (SOME (inst.inst_id, pred))
-           | NONE =>
-               ac_scan_block dfg rest (SOME (inst.inst_id, pred)))
+             SOME (prev_id, prev_pred, prev_err) =>
+               if inst.inst_error_msg = prev_err then
+                 <| mc_first_id := prev_id;
+                    mc_first_pred := prev_pred;
+                    mc_second_id := inst.inst_id;
+                    mc_second_pred := pred |> :: tail
+               else tail
+           | NONE => tail)
       | _ =>
           (* Assert without iszero pattern — reset pending *)
           ac_scan_block dfg rest NONE

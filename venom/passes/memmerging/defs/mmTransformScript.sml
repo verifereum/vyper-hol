@@ -245,7 +245,8 @@ Definition mk_calldatasize_inst_def:
     <| inst_id := inst_id;
        inst_opcode := CALLDATASIZE;
        inst_operands := [];
-       inst_outputs := [fresh_calldatasize_var inst_id] |>
+       inst_outputs := [fresh_calldatasize_var inst_id];
+       inst_error_msg := NONE; inst_alloc_pin := NONE |>
 End
 
 (* Build a calldatacopy that uses the calldatasize variable as src offset.

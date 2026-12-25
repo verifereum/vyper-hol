@@ -127,7 +127,8 @@ Definition rewrite_inline_inst_def:
         <| inst_id := 0;
            inst_opcode := ASSIGN;
            inst_operands := [rv];
-           inst_outputs := [EL i invoke_outs] |>)
+           inst_outputs := [EL i invoke_outs];
+           inst_error_msg := NONE; inst_alloc_pin := NONE |>)
         ret_vals in
       let jmp = inst with <| inst_opcode := JMP;
                               inst_operands := [Label return_label];
@@ -226,7 +227,8 @@ Definition inline_call_site_def:
         let jmp_inst =
           <| inst_id := fresh; inst_opcode := JMP;
              inst_operands := [Label cloned_entry_label];
-             inst_outputs := [] |> in
+             inst_outputs := [];
+             inst_error_msg := NONE; inst_alloc_pin := NONE |> in
         let truncated_bb = call_bb with
           bb_instructions := before_invoke ++ [jmp_inst] in
         (* Assemble: replace call block, append return + cloned blocks *)

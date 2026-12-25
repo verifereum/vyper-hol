@@ -100,7 +100,7 @@ QED
 
 Theorem sue_assign_inst_shape:
   ~is_label_operand op ==>
-  inst_shape_ok (instruction iid ASSIGN [op] [v])
+  inst_shape_ok (instruction iid ASSIGN [op] [v] NONE NONE)
 Proof
   Cases_on `op` >> EVAL_TAC
 QED
@@ -116,8 +116,8 @@ Proof
   simp[] >> conj_tac
   >- (fs[listTheory.EVERY_MEM] >> rpt strip_tac >>
       first_x_assum drule >> strip_tac >> gvs[] >>
-      Cases_on `e` >> gvs[] >> irule sue_assign_inst_shape >>
-      simp[stackPlanTypesTheory.is_label_operand_def]) >>
+      simp[inst_shape_ok_def, label_positions_ok_def, is_read0_opcode_def,
+           stackPlanTypesTheory.is_label_operand_def]) >>
   irule sue_inst_shape_projection >> simp[] >> conj_tac
   >- (drule sue_expand_inst_supply_labels >> simp[sue_operand_label_get_label]) >>
   gvs[sue_should_skip_def]
@@ -165,7 +165,7 @@ Theorem sue_copy_inst_shape[local]:
   a.inst_opcode = ASSIGN /\ a.inst_operands = [op] /\
   a.inst_outputs = [v] /\ ~is_label_operand op ==> inst_shape_ok a
 Proof
-  Cases_on `a` >> simp[] >> metis_tac[sue_assign_inst_shape]
+  strip_tac >> simp[inst_shape_ok_def, label_positions_ok_def, is_read0_opcode_def]
 QED
 
 Theorem sue_phi_shape[local]:

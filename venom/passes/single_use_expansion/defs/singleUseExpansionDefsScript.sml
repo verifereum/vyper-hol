@@ -125,7 +125,7 @@ Definition sue_alloc_assign_supply_def:
     case fresh_ir_var s of (vn,s1) =>
     case fresh_inst_id s1 of (id,s2) =>
       (<| inst_id := id; inst_opcode := ASSIGN;
-          inst_operands := [op]; inst_outputs := [vn] |>, Var vn, s2)
+          inst_operands := [op]; inst_outputs := [vn]; inst_error_msg := NONE; inst_alloc_pin := NONE |>, Var vn, s2)
 End
 
 (* single_use_expansion.py:48-69 allocates in stored operand order.

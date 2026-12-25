@@ -88,13 +88,17 @@ Proof
       simp[Once label_positions_ok_def, is_label_operand_def] >>
       Cases_on `op` >> fs[is_label_operand_def] >> res_tac >> gvs[]) >>
   rename1 `MEM old (fn_insts f)` >>
-  `j = old with inst_operands := j.inst_operands` by fs[instruction_component_equality] >>
   `MAP get_label j.inst_operands = MAP get_label old.inst_operands` by
     (irule sue_origin_rel_label_projection >> goal_assum (drule_at Any) >>
      rpt strip_tac >> res_tac >> gvs[get_label_def]) >>
-  mp_tac (Q.INST [`i` |-> `old`] sue_walk_ordinary_shape) >>
+  `inst_wf (old with inst_operands := j.inst_operands)` by
+    fs[inst_wf_def, dretShapeDefsTheory.parse_dret_shape_def] >>
+  `inst_shape_ok_at ShapeO2 (old with inst_operands := j.inst_operands) =
+   inst_shape_ok_at ShapeO2 j` by (irule inst_shape_ok_at_fields >> simp[]) >>
+  mp_tac (Q.INST [`i` |-> `old`, `j` |-> `old with inst_operands := j.inst_operands`]
+    sue_walk_ordinary_shape) >>
   impl_tac >- (fs[EVERY_MEM] >> metis_tac[fn_inst_wf_def, fn_insts_mem_block]) >>
-  disch_then ACCEPT_TAC
+  simp[]
 QED
 
 Triviality sue_walk_retpc_shape:

@@ -85,22 +85,19 @@ Theorem focus_retpc_execution[local]:
       (step_taint inst s (update_var out sv s) tn) f g (update_var out sv s) post
 Proof
   strip_tac >>
-  `?idx out. inst = mk_inst inst.inst_id RETPC_PARAM [Lit idx] [out] /\
+  `?idx out. inst.inst_operands = [Lit idx] /\ inst.inst_outputs = [out] /\
     step_inst 0 C inst s = OK (update_var out s.vs_return_pc_token s) /\
     post = update_var out t.vs_return_pc_token t` by
     (qpat_x_assum `step_inst _ _ _ _ = OK _` mp_tac >>
      simp[step_inst_non_invoke] >> PURE_REWRITE_TAC[step_inst_base_def] >>
      ASM_REWRITE_TAC[] >> simp[Once opcode_case_def] >>
      simp[AllCaseEqs()] >> strip_tac >>
-     simp[mk_inst_def, instruction_component_equality] >> metis_tac[]) >>
+     metis_tac[]) >>
   `retpc_var f out` by
     (simp[retpc_var_def] >> irule (cj 1 copy_phi_var_rules) >>
-     qexists_tac `inst` >> simp[] >>
-     qpat_assum `inst = mk_inst _ _ _ _` (fn th => once_rewrite_tac[th]) >>
-     simp[mk_inst_def]) >>
+     qexists_tac `inst` >> simp[]) >>
   qexistsl_tac [`out`, `s.vs_return_pc_token`, `t.vs_return_pc_token`] >> simp[] >>
-  qpat_assum `inst = mk_inst _ _ _ _` SUBST1_TAC >>
-  irule ptr_mixed_vars_retpc_step_transport >> simp[]
+  irule ptr_mixed_vars_retpc_step_transport_fields >> simp[]
 QED
 
 Theorem focus_binding_execution[local]:

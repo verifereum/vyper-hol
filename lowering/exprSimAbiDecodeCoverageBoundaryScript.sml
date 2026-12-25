@@ -62,10 +62,12 @@ Proof
   simp[DROP_LENGTH_APPEND, mk_inst_def]
   >- (qexists_tac `<|inst_id := a.cs_next_id + 5; inst_opcode := ALLOCA;
          inst_operands := [Lit (n2w outsz)];
-         inst_outputs := [STRING #"%" (toString (a.cs_next_var + 4))]|>` >> simp[]) >>
+         inst_outputs := [STRING #"%" (toString (a.cs_next_var + 4))];
+         inst_error_msg := NONE; inst_alloc_pin := NONE|>` >> simp[]) >>
   qexists_tac `<|inst_id := a.cs_next_id + 9; inst_opcode := ALLOCA;
          inst_operands := [Lit (n2w outsz)];
-         inst_outputs := [STRING #"%" (toString (a.cs_next_var + 8))]|>` >> simp[]
+         inst_outputs := [STRING #"%" (toString (a.cs_next_var + 8))];
+         inst_error_msg := NONE; inst_alloc_pin := NONE|>` >> simp[]
 QED
 
 Theorem abi_decode_lower_output_allocation:

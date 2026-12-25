@@ -14,6 +14,11 @@ Ancestors
 Libs
   wordsLib
 
+(* simp in this file stops at condition depth 2, which keeps its proofs fast.
+   A proof that needs deeper conditions must raise the depth locally. *)
+val _ = BasicProvers.temp_setsimpset
+  (simpLib.set_cond_depth 2 (BasicProvers.srw_ss()));
+
 Theorem storage_well_formed_on_stk:
   storage_well_formed_on (cx with stk updated_by f) st R <=>
   storage_well_formed_on cx st R
