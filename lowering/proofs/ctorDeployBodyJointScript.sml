@@ -35,7 +35,7 @@ Ancestors
   bodySimFull bodySim loweringPosts stmtSimDefs stmtSimProps exprLowering
   ctorDeployLoweringCode ctorDeployLoweringEntryPrefix
   ctorDeployLoweringSource ctorDeployLoweringSourceOk
-  ctorDeployMemoryRunPtrPrefixInit gasContext
+  gasContext
   ctorDeployLoweringFrameRet loweringStateRelDefs
   entryStateRel exprSimDefs loweringHalt vyperTypeDeploymentMachine evalNoHalt
   codegenRel contextCodegenRel o1PassContract

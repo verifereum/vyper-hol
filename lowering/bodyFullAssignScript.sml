@@ -153,7 +153,7 @@ Ancestors
   exprSimAggregateEncoding
   bodyDynArraySource
   vyperTypeArgFits
-  immutableRootLinkedPost immutableAssignCompose immutableDeployAssignPathGhost immutableCopyWordsPath
+  immutableRootLinkedPost immutableCopyWordsPath
   immutableAssignStore
   immutableDeployAssignRestore immutableRegionWriteProps[qualified,ignore_grammar]
   immutableRootStoreLinked[qualified,ignore_grammar]
