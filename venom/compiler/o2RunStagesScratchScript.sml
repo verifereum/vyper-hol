@@ -2695,6 +2695,85 @@ Proof
   cheat
 QED
 
+(* PhiElimination at positions 3, 11 and 18. *)
+Theorem phi_transform_function_o2_restore_discipline:
+  ^(transform_keep ``[2; 10; 17]`` ``T``
+      ``phiTransform$transform_function fn``)
+Proof
+  cheat
+QED
+
+(* AffineFolding at positions 4 and 15. *)
+Theorem af_transform_function_o2_restore_discipline:
+  ^(transform_keep ``[3; 14]`` ``T``
+      ``affineFoldingDefs$af_transform_function fn``)
+Proof
+  cheat
+QED
+
+(* AlgebraicOptimization at positions 5 and 16. *)
+Theorem ao_transform_function_o2_restore_discipline:
+  ^(transform_keep ``[4; 15]`` ``ir_supply_covers_fn s fn``
+      ``FST (algebraicOptDefs$ao_transform_function_supply s fn)``)
+Proof
+  cheat
+QED
+
+(* SimplifyCFG at positions 7, 13 and 23, by name and statement only. *)
+Theorem scfg_fn_o2_restore_discipline:
+  ^(transform_keep ``[6; 12; 22]`` ``T``
+      ``FST (simplifyCfgDefs$simplify_cfg_fn_with_labels fn)``)
+Proof
+  cheat
+QED
+
+(* Mem2Var at position 9.  The pointer clause is o2_safe_cut's at 8. *)
+Theorem m2v_transform_function_o2_restore_discipline:
+  ^(transform_keep ``[8]`` ``
+      ir_supply_covers_fn s fn /\ (?P. o2_ptr_ok P fn) /\
+      mem2varDefs$m2v_transform_function_supply s fn = SOME (fn',s')``
+      ``fn':ir_function``)
+Proof
+  cheat
+QED
+
+(* LoadElimination at positions 17 and 26. *)
+Theorem load_elim_function_o2_restore_discipline:
+  ^(transform_keep ``[16; 25]`` ``ir_supply_covers_fn s fn``
+      ``FST (loadElimDefs$load_elim_function_supplied s fn)``)
+Proof
+  cheat
+QED
+
+(* RevertToAssert at position 22. *)
+Theorem rta_transform_function_o2_restore_discipline:
+  ^(transform_keep ``[21]`` ``ir_supply_covers_fn s fn``
+      ``FST (rtaDefs$rta_transform_function_supply s fn)``)
+Proof
+  cheat
+QED
+
+(* InternalReturnCopyForwarding at position 24, by name and statement only.
+   obs is the context the pass reads, the runner's observed one: the
+   functions before fn are already rewritten in it. *)
+Theorem ircf_transform_function_o2_restore_discipline:
+  ^(transform_keep ``[23]`` ``
+      lookup_unique_function fn.fn_name obs.ctx_functions = SOME fn``
+      ``internalReturnCopyFwdDefs$ircf_transform_function
+          (readonlyMemoryArgsDefs$icf_fn_meta_of obs) obs.ctx_functions
+          (readonlyMemoryArgsDefs$readonly_mem_analyze obs) fn``)
+Proof
+  cheat
+QED
+
+(* LowerDload at position 27. *)
+Theorem lower_dload_function_o2_restore_discipline:
+  ^(transform_keep ``[26]`` ``ir_supply_covers_fn s fn``
+      ``FST (lowerDloadDefs$lower_dload_function_supply s fn)``)
+Proof
+  cheat
+QED
+
 (* ===== The joint isolation fact J under the called-function guard ===== *)
 
 (* The forwarding lane's definition (ricfRev4rPreflight), verbatim. *)

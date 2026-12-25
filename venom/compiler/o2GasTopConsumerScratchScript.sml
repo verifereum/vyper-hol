@@ -163,10 +163,12 @@ val window_single_at_1 =
      o2_restore_discipline_of_inl;
    - 1 and 9: make_ssa_, 7, 13, 18, 20 and 31: ae_, 24: ricf_, 27 and 32: ru_,
      28, 29 and 30: dse_o2_restore_discipline (o2RunStagesScratch);
-   - no text: PhiElimination at 2, 10 and 17, AffineFolding at 3 and 14,
-     AlgebraicOptimization at 4 and 15, SCCP at 5, 11 and 19, SimplifyCFG at 6,
-     12 and 22, Mem2Var at 8, LoadElimination at 16 and 25, RevertToAssert at
-     21, InternalReturnCopyForwarding at 23, LowerDload at 26.
+   - at the function transform (transform_keep, o2RunStagesScratch), function by
+     function along the stage: 2, 10 and 17: phi_transform_function_, 3 and 14:
+     af_transform_function_, 4 and 15: ao_transform_function_, 5, 11 and 19:
+     sccp_function_, 6, 12 and 22: scfg_fn_, 8: m2v_transform_function_, 16 and
+     25: load_elim_function_, 21: rta_transform_function_, 23:
+     ircf_transform_function_, 26: lower_dload_function_o2_restore_discipline.
    Givers of the hypotheses:
    - the discipline at 0: o2_walk_input_restore_discipline (o2SeedRowsScratch);
    - the single definitions at 1: lowered_window_single_def, and the carries
