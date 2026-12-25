@@ -1693,7 +1693,7 @@ Proof
     fn_bisim f g /\ frame_sim L C C f g`] supply_round_rule_relation) >>
   BETA_TAC >> impl_tac
   >- (rpt conj_tac
-      >- metis_tac[insert_split_supply_terminator_labels_ok]
+      >- metis_tac[insert_split_supply_terminator_labels_ok, supply_norm_inv_projections]
       >- metis_tac[supply_fn_bisim_refl, supply_frame_sim_refl, supply_norm_inv_projections]
       >- metis_tac[supply_fn_bisim_trans, supply_frame_sim_trans] >>
       rpt strip_tac >> drule supply_norm_inv_projections >> strip_tac >>
@@ -1715,24 +1715,13 @@ Theorem supply_round_semantics:
   supply_norm_inv s' fn' /\ EVERY label_positions_ok (fn_insts fn') /\
   fn_entry_label fn' = fn_entry_label fn /\ fn_bisim fn fn' /\ frame_sim L C C fn fn'
 Proof
-  mp_tac (Q.INST [`R` |-> `\f g. fn_entry_label g = fn_entry_label f /\
-    fn_bisim f g /\ frame_sim L C C f g`] supply_round_relation) >>
-  BETA_TAC >> impl_tac
-  >- (rpt conj_tac
-      >- metis_tac[supply_fn_bisim_refl, supply_frame_sim_refl, supply_norm_inv_projections]
-      >- metis_tac[supply_fn_bisim_trans, supply_frame_sim_trans] >>
-      rpt strip_tac >> drule supply_norm_inv_projections >> strip_tac >>
-      rename1 `insert_split_supply s f pred target = (g,t)` >>
-      `f.fn_blocks <> []` by (Cases_on `f.fn_blocks` >> gvs[]) >>
-      `MEM pred (block_preds f target.bb_label)` by
-        (simp[cfgTransformTheory.block_preds_def, listTheory.MEM_FILTER] >>
-         metis_tac[fn_cfg_edge_member_label, wf_function_def]) >>
-      `ctx_bisim C C` by
-        (simp[ctx_bisim_def] >> metis_tac[supply_run_blocks_frame_refl]) >>
-      drule every_label_positions_ok_terminator_labels_ok >> strip_tac >>
-      metis_tac[insert_split_supply_fn_bisim, insert_split_supply_frame_sim,
-                insert_split_supply_entry]) >>
-  metis_tac[]
+  strip_tac >>
+  drule_all (SIMP_RULE (srw_ss()) []
+    (Q.INST [`R` |-> `\(_ : ir_function) (_ : ir_function). T`]
+      supply_round_relation)) >> strip_tac >>
+  qpat_x_assum `EVERY label_positions_ok (fn_insts fn)`
+    (assume_tac o MATCH_MP every_label_positions_ok_terminator_labels_ok) >>
+  drule_all supply_round_semantics_terminator_labels >> simp[]
 QED
 
 (* supply_iter_relation over any function rule every split keeps. *)
@@ -1811,6 +1800,7 @@ Proof
     fn_bisim f g /\ frame_sim L C C f g`]
     supply_iter_rule_relation) >> BETA_TAC >> impl_tac
   >- (rpt conj_tac
+      >- metis_tac[insert_split_supply_terminator_labels_ok, supply_norm_inv_projections]
       >- metis_tac[supply_fn_bisim_refl, supply_frame_sim_refl,
                    supply_norm_inv_projections]
       >- (rpt gen_tac >> strip_tac >>
@@ -1896,7 +1886,7 @@ Proof
     supply_round_rule_relation) >>
   BETA_TAC >> impl_tac
   >- (rpt conj_tac
-      >- metis_tac[insert_split_supply_terminator_labels_ok]
+      >- metis_tac[insert_split_supply_terminator_labels_ok, supply_norm_inv_projections]
       >- simp[supply_run_blocks_frame_refl]
       >- (rpt strip_tac >> simp[] >>
           rename1 `fn_entry_label g = fn_entry_label f` >>
@@ -2064,7 +2054,7 @@ Proof
       L C C f g`] supply_round_rule_relation) >>
   BETA_TAC >> impl_tac
   >- (rpt conj_tac
-      >- metis_tac[insert_split_supply_terminator_labels_ok]
+      >- metis_tac[insert_split_supply_terminator_labels_ok, supply_norm_inv_projections]
       >- metis_tac[supply_frame_sim_rf_observation_refl_under_requests, supply_norm_inv_projections]
       >- metis_tac[frame_sim_rf_observation_trans] >>
       rpt strip_tac >> drule supply_norm_inv_projections >> strip_tac >>
@@ -2083,7 +2073,7 @@ Theorem supply_round_frame_sim_rf:
   frame_sim_rf L C C fn fn'
 Proof
   rpt strip_tac >> irule frame_sim_rf_observation_forget >>
-  qexists_tac `in_static_abort_prefix` >>
+  qexists_tac `\f st. in_static_abort_prefix f st` >>
   mp_tac (Q.INST [`P` |-> `K T`] supply_round_frame_sim_rf_observation_under_requests) >>
   simp[] >> metis_tac[]
 QED
@@ -2099,6 +2089,7 @@ Proof
     frame_sim_rf_observation (\f st. in_static_abort_prefix f st \/ ~P st.vs_requests)
       L C C f g`] supply_iter_rule_relation) >> BETA_TAC >> impl_tac
   >- (rpt conj_tac
+      >- metis_tac[insert_split_supply_terminator_labels_ok, supply_norm_inv_projections]
       >- metis_tac[supply_frame_sim_rf_observation_refl_under_requests,
                    supply_norm_inv_projections]
       >- metis_tac[frame_sim_rf_observation_trans] >>
@@ -2115,7 +2106,7 @@ Theorem supply_iter_frame_sim_rf:
   frame_sim_rf L C C fn fn'
 Proof
   rpt strip_tac >> irule frame_sim_rf_observation_forget >>
-  qexists_tac `in_static_abort_prefix` >>
+  qexists_tac `\f st. in_static_abort_prefix f st` >>
   mp_tac (Q.INST [`P` |-> `K T`] supply_iter_frame_sim_rf_observation_under_requests) >>
   simp[] >> metis_tac[]
 QED
@@ -2399,24 +2390,6 @@ Proof
   Cases_on `(2:num) ** m` >> gvs[arithmeticTheory.MULT_CLAUSES]
 QED
 
-(* TEMPORARILY CHEATED - restated over the shape; this proof reads the O1 shape.
-Proof
-  strip_tac >> drule cfg_norm_stage_functions >> strip_tac >>
-  gvs[listTheory.LIST_REL_EL_EQN] >> rpt strip_tac >>
-  first_x_assum drule >> strip_tac >>
-  `MEM (EL n C.ctx_functions) C.ctx_functions` by simp[listTheory.EL_MEM] >>
-  drule_all cfg_norm_stage_fn_ok >> strip_tac >>
-  `fn_bisim (EL n C.ctx_functions) (EL n C'.ctx_functions)` by
-    (irule cfg_norm_function_supply_fn_bisim >> metis_tac[]) >>
-  `LENGTH (EL n C'.ctx_functions).fn_blocks <=
-   MAX_LIST (MAP (\fn. LENGTH fn.fn_blocks) C'.ctx_functions)` by
-    (irule rich_listTheory.MAX_LIST_PROPERTY >>
-     simp[listTheory.MEM_MAP] >> metis_tac[listTheory.EL_MEM]) >>
-  gvs[fn_bisim_def, fn_bisim_fuel_def] >> rpt strip_tac >>
-  once_rewrite_tac[arithmeticTheory.MULT_COMM] >>
-  irule cfg_norm_function_supply_fuel >> simp[] >> metis_tac[]
-QED
-*)
 Theorem cfg_norm_stage_fn_bisim_fuel[local]:
   ctx_pass_stage rpolicy (CFP_Simple VP_CFGNormalization) view C C' /\
   o1_ctx_shape_at shape C /\
@@ -2429,7 +2402,20 @@ Theorem cfg_norm_stage_fn_bisim_fuel[local]:
        (\n. 2 ** MAX_LIST (MAP (\fn. LENGTH fn.fn_blocks) C'.ctx_functions) * n))
     C.ctx_functions C'.ctx_functions
 Proof
-  cheat
+  strip_tac >> drule cfg_norm_stage_functions >> strip_tac >>
+  gvs[listTheory.LIST_REL_EL_EQN] >> rpt strip_tac >>
+  first_x_assum drule >> strip_tac >>
+  `MEM (EL n C.ctx_functions) C.ctx_functions` by simp[listTheory.EL_MEM] >>
+  drule_all cfg_norm_stage_fn_ok_at >> strip_tac >>
+  `fn_bisim (EL n C.ctx_functions) (EL n C'.ctx_functions)` by
+    (irule cfg_norm_function_supply_fn_bisim_terminator_labels >> metis_tac[]) >>
+  `LENGTH (EL n C'.ctx_functions).fn_blocks <=
+   MAX_LIST (MAP (\fn. LENGTH fn.fn_blocks) C'.ctx_functions)` by
+    (irule rich_listTheory.MAX_LIST_PROPERTY >>
+     simp[listTheory.MEM_MAP] >> metis_tac[listTheory.EL_MEM]) >>
+  gvs[fn_bisim_def, fn_bisim_fuel_def] >> rpt strip_tac >>
+  once_rewrite_tac[arithmeticTheory.MULT_COMM] >>
+  irule cfg_norm_function_supply_fuel >> simp[] >> metis_tac[]
 QED
 
 (* CFGNormalization's run on fuel lets the output run on cfg_norm_fuel C'
