@@ -173,8 +173,8 @@ Triviality ricf_site_guards_perm:
 Proof
   strip_tac >>
   `!p. EXISTS p l = EXISTS p r` by (simp[EXISTS_MEM] >> metis_tac[PERM_MEM_EQ]) >>
-  simp[icf_pin_block_def, icf_block_rule_def, ricf_has_mutable_sibling_def,
-       icf_has_src_clobber_def, EXISTS_MAP] >>
+  simp[icf_pin_block_def, icf_block_rule_def, icf_some_block_def,
+       ricf_has_mutable_sibling_def, icf_has_src_clobber_def, EXISTS_MAP] >>
   BasicProvers.EVERY_CASE_TAC >> fs[]
 QED
 
@@ -201,6 +201,7 @@ Proof
   simp[] >>
   rename1 `icf_assign_root _ _ _ dst = SOME root` >>
   Cases_on `dfg_get_def ctx.icf_dfg root` >> simp[] >>
+  rename1 `dfg_get_def ctx.icf_dfg root = SOME root_inst` >>
   Cases_on `icf_collect_aliases_list ctx.icf_multi_defined ctx.icf_dfg root` >>
   simp[] >>
   rename1 `icf_collect_aliases_list _ _ _ = SOME aliases` >>
@@ -231,10 +232,10 @@ Proof
   qabbrev_tac `find_site = \((inst : instruction), (pos : num)).
     findi (\el. el.inst_id = inst.inst_id) bb.bb_instructions` >>
   qpat_assum `PERM sites_l sites_r` (mp_tac o MATCH_MP ricf_site_guards_perm) >>
-  disch_then (strip_assume_tac o Q.SPECL [`functions`, `ctx`, `fn`, `bb`,
-    `copy_inst`, `x`, `bb.bb_instructions`, `copy_idx`,
+  disch_then (qspecl_then [`functions`, `ctx`, `fn`, `bb`,
+    `copy_inst`, `root_inst`, `bb.bb_instructions`, `copy_idx`,
     `bp_get_read_location ctx.icf_dfg ctx.icf_bp copy_inst AddrSp_Memory`,
-    `find_site`]) >>
+    `find_site`] strip_assume_tac) >>
   Cases_on `sites_l` >> Cases_on `sites_r` >>
   fs[MAP_MAP_o, combinTheory.o_DEF] >>
   BasicProvers.every_case_tac >> fs[]
@@ -246,7 +247,7 @@ Theorem ricf_pass_block_list_equation:
     ricf_pass_block_list (icf_pin_block functions) ctx fn pre post bb
 Proof
   rw[ricf_pass_block_def, ricf_pass_block_list_def] >>
-  irule FOLDL_CONG >> simp[FORALL_PROD] >>
+  irule FOLDL_CONG >> simp[FORALL_OPTION, FORALL_PROD] >>
   rpt strip_tac >>
   rename1 `ricf_try_forward (icf_pin_block functions) ctxt
             (fn with fn_blocks := pre ++ [cur_bb] ++ post) cur_bb i` >>
