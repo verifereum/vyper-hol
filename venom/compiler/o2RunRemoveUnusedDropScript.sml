@@ -39,7 +39,8 @@ Ancestors
   o2RunAssignElimCarry[qualified,ignore_grammar] o2RunAssignElim[qualified,ignore_grammar]
   o1LowerDloadInvokeArguments o1LowerDloadJointPop o1LowerDloadJointRestore
   o1LowerDloadRestore ctxLookupAgreeHelpers passSimulationProps ptrDisciplineCallCtx
-  o1LowerDloadEntryFetch
+  o1LowerDloadEntryFetch lowerDloadConfiguredOrigins[qualified]
+  simplifyCfgFrameRf[qualified,ignore_grammar]
 Libs
   stepInstBaseLib
 
@@ -4893,7 +4894,11 @@ Theorem ru_drop_window_position:
   (?b e. revert_forward_pair bb b e /\ b < k /\ k <= e) \/
   ?e. revert_forward_pair bb k e
 Proof
-  cheat
+  strip_tac >> rename1 `revert_forward_pair bb lo hi` >>
+  Cases_on `lo < k`
+  >- (disj1_tac >> qexistsl_tac [`lo`,`hi`] >> simp[] >> decide_tac) >>
+  `lo = k` by decide_tac >>
+  disj2_tac >> qexists_tac `hi` >> gvs[]
 QED
 
 (* 7. No position after a copy holds an ALLOCA, so none is skipped there. *)
@@ -4901,7 +4906,32 @@ Theorem ru_drop_window_no_alloca:
   revert_forward_pair bb b e /\ b < k /\ k <= e ==>
   ?i. get_instruction bb k = SOME i /\ (i.inst_opcode = ASSIGN \/ i.inst_opcode = REVERT)
 Proof
-  cheat
+  strip_tac >>
+  `e < LENGTH bb.bb_instructions` by
+    (qpat_assum `revert_forward_pair bb b e`
+       (strip_assume_tac o PURE_REWRITE_RULE [revert_forward_pair_def]) >>
+     fs[get_instruction_def, AllCaseEqs()]) >>
+  `k < LENGTH bb.bb_instructions /\ b <= k` by decide_tac >>
+  `get_instruction bb k = SOME (EL k bb.bb_instructions)` by
+    simp[get_instruction_def] >>
+  qexists_tac `EL k bb.bb_instructions` >> simp[] >>
+  drule_all revert_forward_pair_interval_opcode >> strip_tac >> gvs[]
+QED
+
+(* From makeSsaOrderRfScript.sml. *)
+Triviality same_after_assigns_filter:
+  !xs a b. EVERY (\i. i.inst_opcode = ASSIGN ==> keep i) xs /\
+    same_after_assigns xs a b ==>
+    same_after_assigns (FILTER keep xs) a b
+Proof
+  Induct >> simp[same_after_assigns_def] >> rpt gen_tac >>
+  Cases_on `a = b` >> simp[] >>
+  Cases_on `step_back_assign h a` >>
+  Cases_on `step_back_assign h b` >> simp[] >> strip_tac >>
+  Cases_on `keep h`
+  >- (simp[same_after_assigns_def] >> metis_tac[]) >>
+  `h.inst_opcode <> ASSIGN` by metis_tac[] >>
+  metis_tac[simplifyCfgFrameRfTheory.scfg_step_back_nonassign]
 QED
 
 (* 8. Dropping unused ALLOCAs keeps every window, with the same copy. *)
@@ -4915,7 +4945,36 @@ Theorem ru_drop_window_filter:
   EL (LENGTH (FILTER (\i. MEM i (fn_insts fn')) (TAKE b bb.bb_instructions)))
     (FILTER (\i. MEM i (fn_insts fn')) bb.bb_instructions) = EL b bb.bb_instructions
 Proof
-  cheat
+  strip_tac >> qabbrev_tac `keep = \i. MEM i (fn_insts fn')` >>
+  `!i. MEM i bb.bb_instructions /\ i.inst_opcode <> ALLOCA ==> keep i` by
+    (simp[Abbr `keep`] >> metis_tac[ru_drop_keeps_nonalloca]) >>
+  drule lowerDloadConfiguredOriginsTheory.revert_forward_pair_split >> strip_tac >>
+  rename1 `bb.bb_instructions = pre ++ copy::mid ++ rev::post` >>
+  `keep copy /\ keep rev` by
+    (conj_tac >> first_x_assum irule >> simp[]) >>
+  `FILTER keep mid = mid` by
+    (simp[FILTER_EQ_ID, EVERY_MEM] >> rpt strip_tac >>
+     first_x_assum irule >> fs[EVERY_MEM]) >>
+  `!x y. same_after_assigns (REVERSE pre) x y ==>
+         same_after_assigns (REVERSE (FILTER keep pre)) x y` by
+    (pure_rewrite_tac[GSYM FILTER_REVERSE] >> rpt strip_tac >>
+     irule same_after_assigns_filter >> simp[EVERY_MEM] >> rpt strip_tac >>
+     first_x_assum irule >> simp[]) >>
+  `TAKE b bb.bb_instructions = pre` by
+    asm_simp_tac std_ss [GSYM APPEND_ASSOC, rich_listTheory.TAKE_LENGTH_APPEND] >>
+  `TAKE e bb.bb_instructions = pre ++ copy::mid` by
+    (asm_simp_tac std_ss [GSYM APPEND_ASSOC, rich_listTheory.TAKE_APPEND,
+                         arithmeticTheory.ADD_SUB2, rich_listTheory.TAKE] >> simp[]) >>
+  `FILTER keep bb.bb_instructions = FILTER keep pre ++ copy::mid ++ rev::FILTER keep post` by
+    simp[FILTER_APPEND_DISTRIB] >>
+  conj_tac
+  >- (`revert_forward_pair (bb with bb_instructions := FILTER keep bb.bb_instructions)
+        (LENGTH (FILTER keep pre)) (LENGTH (FILTER keep pre) + SUC (LENGTH mid))` suffices_by
+        simp[FILTER_APPEND_DISTRIB] >>
+      irule lowerDloadConfiguredOriginsTheory.revert_forward_pair_segment >>
+      simp[] >> metis_tac[]) >>
+  simp[] >>
+  simp_tac std_ss [GSYM APPEND_ASSOC, APPEND, rich_listTheory.EL_LENGTH_APPEND_0]
 QED
 
 (* 8a. One window around a position.  ru_drop_window_filter and this give 8b.
@@ -4926,7 +4985,28 @@ Theorem ru_drop_window_unique:
   revert_forward_pair bb b' e' /\ b' < k /\ k <= e' ==>
   b' = b /\ e' = e
 Proof
-  cheat
+  strip_tac >>
+  qpat_assum `revert_forward_pair bb b e`
+    (strip_assume_tac o PURE_REWRITE_RULE [revert_forward_pair_def]) >>
+  qpat_assum `revert_forward_pair bb b' e'`
+    (strip_assume_tac o PURE_REWRITE_RULE [revert_forward_pair_def]) >>
+  rename1 `get_instruction bb b = SOME copy1` >>
+  rename1 `get_instruction bb b' = SOME copy2` >>
+  rename1 `get_instruction bb e = SOME rev1` >>
+  rename1 `get_instruction bb e' = SOME rev2` >>
+  conj_tac
+  >- (Cases_on `b' = b` >- simp[] >>
+      `(b < b' /\ b' < e) \/ (b' < b /\ b < e')` by decide_tac
+      >- (qpat_assum `!n i. b < n /\ _ ==> _`
+            (qspecl_then [`b'`,`copy2`] mp_tac) >> simp[]) >>
+      qpat_assum `!n i. b' < n /\ _ ==> _`
+        (qspecl_then [`b`,`copy1`] mp_tac) >> simp[]) >>
+  Cases_on `e' = e` >- simp[] >>
+  `(b < e' /\ e' < e) \/ (b' < e /\ e < e')` by decide_tac
+  >- (qpat_assum `!n i. b < n /\ _ ==> _`
+        (qspecl_then [`e'`,`rev2`] mp_tac) >> simp[]) >>
+  qpat_assum `!n i. b' < n /\ _ ==> _`
+    (qspecl_then [`e`,`rev1`] mp_tac) >> simp[]
 QED
 
 Triviality ru_drop_filter_prefix_mono:
