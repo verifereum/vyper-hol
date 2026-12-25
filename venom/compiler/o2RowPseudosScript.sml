@@ -16,6 +16,8 @@ Ancestors
   algebraicOptDefs algebraicOptShapeProofs algebraicOptMainShapeProofs
   algebraicOptCmpCoherenceProofs algebraicOptCmpScanProofs pair alist venomFnScheduleRunnerProps fmpStepBridge
 
+val _ = hide "emit";
+
 Overload prefix_rewrite[local] = ``
   \i js.
     EVERY (\j. is_pseudo j.inst_opcode <=> is_pseudo i.inst_opcode) js /\
