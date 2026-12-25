@@ -22,20 +22,202 @@ Ancestors
   o2WalkAlgebraic algebraicOptDefs algebraicOptMainShapeProofs
   algebraicOptWfProofs algebraicOptCmpCoherenceProofs algebraicOptSsaCmpProofs
   algebraicOptSupplyProofs alist
-  lowerDloadPtrStatic
+  lowerDloadPtrStatic lowerDloadPtrReachableStatic lowerDloadDefs fmpRestoreCheck unitShapeDefs
   o2LateSccp sccpDefs assignElimDefs assignElimStructure passSharedDefs
   o1PassLift o1ContractSimplifyCfg simplifyCfgInvariant simplifyCfgDefs cfgTransform
   ctxLookupAgreeHelpers stackPlanGen paramLayout callLayoutDefs fnFrameBoundaryEntryParams venomExecSemantics words
 
-(* LowerDload at 27: lower_dload_stage_static_ptr_ok over the O2 row.  Of
-   fn_ptr_ok's clauses its proof reads two that o2_ptr_ok lacks: an ADD on a
-   pointer has no label, and an observed pointer's definitions are pointers. *)
+Theorem m2v_dloadbytes_read_ops:
+  inst.inst_opcode = DLOADBYTES ==> mem_read_ops inst = NONE
+Proof
+  simp[memLocDefsTheory.mem_read_ops_def]
+QED
+
+Theorem ptr_use_o2_ok_dload[local]:
+  (i.inst_opcode = DLOAD \/ i.inst_opcode = DLOADBYTES) /\
+  ptr_use_o2_ok P pv i ==> ptr_use_ok P pv i
+Proof
+  simp[ptr_use_ok_def] >> rpt strip_tac >>
+  gvs[ptr_use_o2_ok_def, is_pointer_preserving_op_def, ptr_addr_only_def,
+      m2v_dloadbytes_read_ops, mem_read_ops_def] >>
+  metis_tac[]
+QED
+
+Theorem ptr_use_o2_ok_cong[local]:
+  (!v. MEM (Var v) i.inst_operands ==> (v IN pv <=> v IN qv)) ==>
+  (ptr_use_o2_ok P pv i <=> ptr_use_o2_ok P qv i)
+Proof
+  strip_tac >> simp[ptr_use_o2_ok_def] >>
+  eq_tac >> rpt strip_tac >> metis_tac[decode_invoke_arg_var_mem, MEM]
+QED
+
+Overload ld_o2_inst_ok[local] = ``\P pv restore_ok i.
+  i.inst_opcode <> BUMP /\
+  ((i.inst_opcode = SETFMP /\ restore_ok) \/
+   i.inst_opcode <> MEMTOP /\ i.inst_opcode <> DRET /\ i.inst_opcode <> GETFMP /\
+   i.inst_opcode <> SETFMP /\ i.inst_opcode <> RETFMP /\ i.inst_opcode <> FMP_PARAM /\
+   ((i.inst_opcode = ISTORE \/ i.inst_opcode = ILOAD) ==>
+    !v. MEM (Var v) i.inst_operands ==> v NOTIN pv) /\
+   ptr_use_o2_ok P pv i)``
+
+Theorem lower_dload_inst_dload_output[local]:
+  lower_dload_inst_supply s i = (xs,t) /\ MEM j xs /\
+  MEM i.inst_opcode [DLOAD; DLOADBYTES] ==>
+  MEM j.inst_opcode [DLOAD; DLOADBYTES; ALLOCA; ADD; CODECOPY; MLOAD]
+Proof
+  simp[] >> strip_tac >>
+  gvs[lower_dload_inst_supply_def, AllCaseEqs(), fresh_inst_id_def]
+QED
+
+Theorem lower_dload_inst_o2_ptr[local]:
+  lower_dload_inst_supply s i = (xs,t) /\ MEM j xs /\
+  (!v. MEM (Var v) i.inst_operands ==> (v IN pv <=> v IN qv)) /\
+  (MEM i.inst_opcode [DLOAD; DLOADBYTES] ==>
+   !k v. MEM k xs /\ k.inst_opcode = ADD /\ MEM v k.inst_outputs ==> v NOTIN qv) /\
+  ld_o2_inst_ok P pv restore_ok i ==>
+  ld_o2_inst_ok P qv restore_ok j
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `ptr_use_o2_ok P pv i <=> ptr_use_o2_ok P qv i` by
+    metis_tac[ptr_use_o2_ok_cong] >>
+  Cases_on `MEM i.inst_opcode [DLOAD; DLOADBYTES]`
+  >- (`!k v. MEM k xs /\ k.inst_opcode = ADD /\ MEM v k.inst_outputs ==> v NOTIN qv`
+        by metis_tac[] >>
+      `ptr_use_ok P qv i` by
+        (gvs[] >> metis_tac[ptr_use_o2_ok_dload]) >>
+      drule_all lower_dload_inst_dload_output >> strip_tac >>
+      `ptr_use_ok P qv j` by
+        (drule_all lower_dload_inst_supply_ptr_use >> simp[EVERY_MEM]) >>
+      `j.inst_opcode <> EQ` by fs[] >>
+      `ptr_use_o2_ok P qv j` by metis_tac[ptr_use_ok_o2] >>
+      gvs[]) >>
+  `j = i` by gvs[lower_dload_inst_supply_def] >>
+  gvs[] >> metis_tac[]
+QED
+
+Theorem o2_ptr_ok_dload_use[local]:
+  o2_ptr_ok P f /\ MEM i (fn_insts f) /\ MEM i.inst_opcode [DLOAD; DLOADBYTES] ==>
+  ptr_use_ok P (fn_pv P f) i
+Proof
+  simp[o2_ptr_ok_def] >> strip_tac >>
+  qpat_x_assum `!inst. MEM inst (fn_insts f) ==> _` drule >>
+  fs[] >> metis_tac[ptr_use_o2_ok_dload]
+QED
+
+Theorem lower_dload_o2_inst_ready[local]:
+  o2_ptr_ok P f /\ MEM i (fn_insts f) /\
+  (pre_fmp_syntax_ok f ==> restore_ok) ==>
+  ld_o2_inst_ok P (fn_pv P f) restore_ok i
+Proof
+  simp[o2_ptr_ok_def] >> rpt strip_tac >>
+  qpat_x_assum `!inst. MEM inst (fn_insts f) ==> _` drule >>
+  metis_tac[]
+QED
+
+Theorem lower_dload_fresh_add_output[local]:
+  lower_dload_inst_supply s i = (xs,t) /\ MEM j xs /\
+  MEM i.inst_opcode [DLOAD; DLOADBYTES] /\ j.inst_opcode = ADD /\
+  MEM v j.inst_outputs ==> ~MEM v s.irs_used_vars
+Proof
+  simp[] >> strip_tac >> strip_tac >>
+  `inst_output j = SOME v` by metis_tac[lower_dload_inst_supply_add_output] >>
+  `j.inst_opcode <> MLOAD` by simp[] >>
+  `j = i` by metis_tac[lower_dload_inst_supply_reserved_output] >>
+  gvs[]
+QED
+
+Theorem lower_dload_function_o2_ptr[local]:
+  lower_dload_function_supply s f = (g,t) /\ ir_supply_covers_fn s f /\
+  o2_ptr_ok P f ==> o2_ptr_ok P g
+Proof
+  strip_tac >>
+  `!i. MEM i (fn_insts f) /\ MEM i.inst_opcode [DLOAD; DLOADBYTES] ==>
+       ptr_use_ok P (fn_pv P f) i` by metis_tac[o2_ptr_ok_dload_use] >>
+  `g.fn_forced_alloc_positions = FEMPTY` by
+    gvs[o2_ptr_ok_def, lower_dload_function_supply_def, AllCaseEqs()] >>
+  simp[o2_ptr_ok_def] >> rpt conj_tac
+  >- (rpt gen_tac >> strip_tac >>
+      `ld_o2_inst_ok P (fn_pv P g) (pre_fmp_syntax_ok g) inst` suffices_by simp[] >>
+      drule_all lower_dload_function_supply_member_covered >> strip_tac >>
+      `ld_o2_inst_ok P (fn_pv P f) (pre_fmp_syntax_ok g) i` by
+        (match_mp_tac lower_dload_o2_inst_ready >> simp[] >>
+         metis_tac[lower_dload_function_supply_pre_fmp_syntax_ok]) >>
+      match_mp_tac (Q.INST [`i` |-> `i`, `pv` |-> `fn_pv P f`,
+        `s` |-> `u`, `t` |-> `w`, `xs` |-> `ys`] lower_dload_inst_o2_ptr) >>
+      asm_rewrite_tac[] >> (conj_tac
+       >- metis_tac[lower_dload_function_supply_old_pv_from_dloads, fn_ir_vars_operand] >>
+       strip_tac >> rpt gen_tac >> disch_then strip_assume_tac >> fs[] >>
+       `k.inst_opcode <> ALLOCA` by simp[] >>
+       `~MEM v (fn_ir_vars f)` by
+         (strip_tac >>
+          `MEM v u.irs_used_vars` by fs[EVERY_MEM] >>
+          metis_tac[SIMP_RULE (srw_ss()) [] lower_dload_fresh_add_output]) >>
+       `MEM k (fn_insts g)` by fs[EVERY_MEM] >>
+       drule_all (SIMP_RULE (srw_ss()) []
+         lower_dload_function_supply_fresh_nonalloca_pv_from_dloads) >> simp[]))
+  >- (irule lower_dload_function_supply_affine_from_dloads >>
+      qexistsl [`f`, `s`, `t`] >> fs[o2_ptr_ok_def] >> asm_rewrite_tac[])
+  >- (irule lower_dload_function_supply_phi_from_dloads >>
+      qexistsl [`f`, `s`, `t`] >> fs[o2_ptr_ok_def] >> asm_rewrite_tac[]) >>
+  mp_tac (Q.INST [`f` |-> `f`, `s` |-> `s`, `t` |-> `t`]
+    lower_dload_function_supply_no_mixed_write_from_dloads) >>
+  impl_tac >- (fs[o2_ptr_ok_def] >> asm_rewrite_tac[]) >> simp[]
+QED
+
+Theorem lower_dload_reachable_o2_ptr[local]:
+  lower_dload_function_supply s f = (g,t) /\ ir_supply_covers_fn s f /\
+  o2_ptr_ok P (reachable_fn f) ==> o2_ptr_ok P (reachable_fn g)
+Proof
+  strip_tac >>
+  `!i. MEM i (fn_insts (reachable_fn f)) /\ MEM i.inst_opcode [DLOAD; DLOADBYTES] ==>
+       ptr_use_ok P (fn_pv P (reachable_fn f)) i` by metis_tac[o2_ptr_ok_dload_use] >>
+  `(reachable_fn g).fn_forced_alloc_positions = FEMPTY` by
+    gvs[o2_ptr_ok_def, lower_dload_function_supply_def, reachable_fn_def, AllCaseEqs()] >>
+  simp[o2_ptr_ok_def] >> rpt conj_tac
+  >- (rpt gen_tac >> strip_tac >>
+      `ld_o2_inst_ok P (fn_pv P (reachable_fn g))
+         (pre_fmp_syntax_ok (reachable_fn g)) inst` suffices_by simp[] >>
+      drule_all lower_dload_function_supply_reachable_covered >> strip_tac >>
+      drule lower_dload_inst_supply_reachable_inst >>
+      disch_then (qspecl_then [`lbl`, `f`] assume_tac) >>
+      `ld_o2_inst_ok P (fn_pv P (reachable_fn f)) (pre_fmp_syntax_ok (reachable_fn g))
+         (reachable_inst f lbl i)` by
+        (match_mp_tac lower_dload_o2_inst_ready >> simp[] >>
+         metis_tac[lower_dload_reachable_pre_fmp_syntax_ok]) >>
+      match_mp_tac (Q.INST [`i` |-> `reachable_inst f lbl i`,
+        `pv` |-> `fn_pv P (reachable_fn f)`, `s` |-> `u`,
+        `t` |-> `w`, `xs` |-> `MAP (reachable_inst f lbl) ys`] lower_dload_inst_o2_ptr) >>
+      asm_rewrite_tac[] >> (conj_tac
+       >- (gen_tac >> strip_tac >>
+           `MEM v (fn_ir_vars (reachable_fn f))` by metis_tac[fn_ir_vars_operand] >>
+           `MEM v (fn_ir_vars f)` by metis_tac[reachable_fn_ir_vars_subset, SUBSET_DEF, MEM] >>
+           drule_all lower_dload_reachable_old_pv_from_dloads >> simp[]) >>
+       strip_tac >> rpt gen_tac >> disch_then strip_assume_tac >> fs[] >>
+       `k.inst_opcode <> ALLOCA` by simp[] >>
+       `~MEM v (fn_ir_vars f)` by
+         (strip_tac >>
+          `MEM v u.irs_used_vars` by fs[EVERY_MEM] >>
+          metis_tac[SIMP_RULE (srw_ss()) [] lower_dload_fresh_add_output]) >>
+       `MEM k (fn_insts (reachable_fn g))` by fs[EVERY_MEM] >>
+       drule_all (SIMP_RULE (srw_ss()) []
+         lower_dload_reachable_fresh_nonalloca_pv_from_dloads) >> simp[]))
+  >- (irule lower_dload_reachable_affine_from_dloads >>
+      qexistsl [`f`, `s`, `t`] >> fs[o2_ptr_ok_def] >> asm_rewrite_tac[])
+  >- (irule lower_dload_reachable_phi_from_dloads >>
+      qexistsl [`f`, `s`, `t`] >> fs[o2_ptr_ok_def] >> asm_rewrite_tac[]) >>
+  mp_tac (Q.INST [`f` |-> `f`, `s` |-> `s`, `t` |-> `t`]
+    lower_dload_reachable_no_mixed_write_from_dloads) >>
+  impl_tac >- (fs[o2_ptr_ok_def] >> asm_rewrite_tac[]) >> simp[]
+QED
+
 Theorem lower_dload_stage_static_o2_ptr_ok:
   ctx_pass_stage rpolicy (CFP_Simple VP_LowerDload) view C C' /\
   EVERY (\fn. o2_ptr_ok P fn /\ o2_ptr_ok P (reachable_fn fn)) C.ctx_functions ==>
   EVERY (\fn. o2_ptr_ok P fn /\ o2_ptr_ok P (reachable_fn fn)) C'.ctx_functions
 Proof
-  cheat
+  strip_tac >> irule lower_dload_stage_every_covered >>
+  qexistsl [`C`, `\fn. o2_ptr_ok P fn /\ o2_ptr_ok P (reachable_fn fn)`, `rpolicy`, `view`] >>
+  simp[] >> metis_tac[lower_dload_function_o2_ptr, lower_dload_reachable_o2_ptr]
 QED
 
 Theorem mssa_origin_filter[local]:
@@ -233,12 +415,6 @@ QED
 
 Theorem m2v_mstore_read_ops:
   inst.inst_opcode = MSTORE ==> mem_read_ops inst = NONE
-Proof
-  simp[memLocDefsTheory.mem_read_ops_def]
-QED
-
-Theorem m2v_dloadbytes_read_ops:
-  inst.inst_opcode = DLOADBYTES ==> mem_read_ops inst = NONE
 Proof
   simp[memLocDefsTheory.mem_read_ops_def]
 QED
