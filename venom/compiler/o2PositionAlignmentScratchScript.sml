@@ -1,0 +1,81 @@
+(*
+ * Scratch: one function and its rewrite, paired position by position inside
+ * each block.  STATED, NOT PROVED.
+ *
+ * It covers a pass that edits instructions in place and inserts others inside
+ * a block.  It does not cover a pass that merges or cuts blocks.
+ *)
+Theory o2PositionAlignmentScratch
+Ancestors
+  pointerConfinedDefs venomWf venomInst venomState list pred_set
+
+(* Blocks are paired by label.  pairing l i is the result position of the source
+   position i in the block l, in the source's order.  rewrite relates the two
+   instructions of a pair, and a result position without a source position
+   satisfies inserted.  D is the set of names both of them speak of. *)
+Definition position_alignment_def:
+  position_alignment rewrite inserted pairing (D:string set) fn g <=>
+    !l b t.
+      lookup_block l fn.fn_blocks = SOME b /\
+      lookup_block l g.fn_blocks = SOME t ==>
+      (!i j. i < j /\ j < LENGTH b.bb_instructions ==>
+             pairing l i < pairing l j) /\
+      (!i. i < LENGTH b.bb_instructions ==>
+           pairing l i < LENGTH t.bb_instructions /\
+           rewrite D (EL i b.bb_instructions)
+             (EL (pairing l i) t.bb_instructions)) /\
+      (!k. k < LENGTH t.bb_instructions /\
+           (!i. i < LENGTH b.bb_instructions ==> pairing l i <> k) ==>
+           inserted D (EL k t.bb_instructions))
+End
+
+Theorem position_alignment_source:
+  position_alignment rewrite inserted pairing D fn g /\
+  lookup_block l fn.fn_blocks = SOME b /\
+  lookup_block l g.fn_blocks = SOME t /\
+  k < LENGTH t.bb_instructions ==>
+  inserted D (EL k t.bb_instructions) \/
+  ?i. i < LENGTH b.bb_instructions /\ k = pairing l i /\
+      rewrite D (EL i b.bb_instructions) (EL k t.bb_instructions)
+Proof
+  cheat
+QED
+
+(* A reader of D in the result is an unchanged instruction of the source, at the
+   paired position. *)
+Theorem position_alignment_readers:
+  (!i j w. rewrite D i j /\ w IN D /\ MEM (Var w) j.inst_operands ==> j = i) /\
+  (!j w. inserted D j /\ w IN D ==> ~MEM (Var w) j.inst_operands) /\
+  wf_function g /\ fn_labels g = fn_labels fn /\
+  position_alignment rewrite inserted pairing D fn g /\
+  MEM inst (fn_insts g) /\ w IN D /\ MEM (Var w) inst.inst_operands ==>
+  ?b k t.
+    MEM b fn.fn_blocks /\ k < LENGTH b.bb_instructions /\
+    lookup_block b.bb_label g.fn_blocks = SOME t /\
+    inst = EL k b.bb_instructions /\
+    pairing b.bb_label k < LENGTH t.bb_instructions /\
+    inst = EL (pairing b.bb_label k) t.bb_instructions
+Proof
+  cheat
+QED
+
+(* The two conditions concern pointer-preserving results only: such a result
+   that reads a name of D comes from a pointer-preserving source that reads the
+   same name and defines the same outputs, and none is inserted. *)
+Theorem position_alignment_pointer_subset:
+  FINITE roots /\ D = pointer_derived_vars fn roots /\
+  (!i j w.
+     rewrite D i j /\ is_pointer_preserving_op j.inst_opcode /\
+     w IN D /\ MEM (Var w) j.inst_operands ==>
+     is_pointer_preserving_op i.inst_opcode /\
+     MEM (Var w) i.inst_operands /\
+     set j.inst_outputs SUBSET set i.inst_outputs) /\
+  (!j w.
+     inserted D j /\ is_pointer_preserving_op j.inst_opcode /\ w IN D ==>
+     ~MEM (Var w) j.inst_operands) /\
+  wf_function g /\ fn_labels g = fn_labels fn /\
+  position_alignment rewrite inserted pairing D fn g ==>
+  pointer_derived_vars g roots SUBSET pointer_derived_vars fn roots
+Proof
+  cheat
+QED
