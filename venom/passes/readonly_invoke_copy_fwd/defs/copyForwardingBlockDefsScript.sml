@@ -12,8 +12,7 @@
  *   icf_pin_block      — the block rule over computed callee frames
  *   icf_block_rule     — should_block_forwarding over given callee frames
  *
- * An ALLOCA whose first operand is not a literal has no static size here;
- * the rule blocks wherever it would use such a size.
+ * The rule answers SOME of whether it blocks, or NONE.
  *)
 Theory copyForwardingBlockDefs
 Ancestors
@@ -22,7 +21,7 @@ Ancestors
 Definition icf_no_block_def:
   icf_no_block (ictx : icf_ctx) (fn : ir_function) (bb : basic_block)
                (copy_inst : instruction) (sites : (instruction # num) list)
-               (dst_inst : instruction) = F
+               (dst_inst : instruction) = SOME F
 End
 
 (* copy_forwarding.py:376-394; GAS_COPY_WORD = 3 (utils.py:373) *)
@@ -213,54 +212,61 @@ Definition icf_read_after_def:
                      | NONE => F) visited)
 End
 
+(* SOME T where some element answers it, else NONE where some element does. *)
+Definition icf_some_block_def:
+  icf_some_block f xs =
+    if EXISTS (\x. f x = SOME T) xs then SOME T
+    else if EXISTS (\x. f x = NONE) xs then NONE
+    else SOME F
+End
+
 (* should_block_forwarding (copy_forwarding.py:80-146); HOL MCOPY
    operands are [dst; src; size], the destination root an ALLOCA. *)
 Definition icf_block_rule_def:
   icf_block_rule reserved dfg bp (fn : ir_function) (copy_bb : basic_block)
                  (copy_inst : instruction) (sites : (instruction # num) list)
-                 (dst_inst : instruction) <=>
+                 (dst_inst : instruction) =
     let src_a = OPTION_MAP ptr_base
                   (bp_ptr_from_op bp (EL 1 copy_inst.inst_operands)) in
     if MEM dst_inst.inst_opcode [DALLOCA; BUMP] \/
        (case src_a of SOME a => allocation_is_dynamic dfg a | NONE => F)
-    then T else
+    then SOME T else
     case (case EL 2 copy_inst.inst_operands of
             Lit w => SOME (w2n w)
           | _ => icf_static_alloca_size dst_inst) of
-      NONE => T
+      NONE => NONE
     | SOME copy_size =>
     case src_a of
       NONE =>
-        EXISTS (\(inv, pos).
+        SOME (EXISTS (\(inv, pos).
           case icf_penalty reserved (icf_invoke_callee inv) copy_size of
             NONE => T
-          | SOME p => 1000000 < p) sites
+          | SOME p => 1000000 < p) sites)
     | SOME a =>
         let (has_r, has_w) =
           icf_src_accesses dfg bp fn a copy_inst copy_bb.bb_label in
-        if ~has_r /\ ~has_w then F else
-        EXISTS (\(inv, pos).
-          ~icf_read_after dfg bp fn a inv /\
+        if ~has_r /\ ~has_w then SOME F else
+        icf_some_block (\(inv, pos).
+          if icf_read_after dfg bp fn a inv then SOME F else
           case icf_alloca_size dfg a of
-            NONE => T
+            NONE => NONE
           | SOME src_size =>
               (case icf_penalty reserved (icf_invoke_callee inv) src_size of
-                 NONE => T
+                 NONE => SOME T
                | SOME p =>
-                   if has_w then icf_retained_cost reserved inv 0 copy_size F < p
+                   if has_w then
+                     SOME (icf_retained_cost reserved inv 0 copy_size F < p)
                    else
-                     (case icf_static_alloca_size dst_inst of
-                        NONE => T
-                      | SOME dst_size =>
-                          icf_retained_cost reserved inv dst_size copy_size T
-                            < p))) sites
+                     OPTION_MAP (\dst_size.
+                         icf_retained_cost reserved inv dst_size copy_size T < p)
+                       (icf_static_alloca_size dst_inst))) sites
 End
 
 Definition icf_pin_block_def:
   icf_pin_block (fns : ir_function list) (ictx : icf_ctx)
                 (fn : ir_function) (bb : basic_block)
                 (copy_inst : instruction)
-                (sites : (instruction # num) list) (dst_inst : instruction) <=>
+                (sites : (instruction # num) list) (dst_inst : instruction) =
     icf_block_rule (icf_reserved fns) ictx.icf_dfg ictx.icf_bp fn bb
       copy_inst sites dst_inst
 End

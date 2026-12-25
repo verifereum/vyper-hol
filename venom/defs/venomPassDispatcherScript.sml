@@ -429,12 +429,12 @@ Definition execute_configured_fn_pass_def:
         | VP_PhiElimination =>
             SOME (fn_pass_output (phiTransform$transform_function fn) s)
         | VP_ReadonlyInvokeArgCopyForwarding =>
-            SOME (fn_pass_output
+            OPTION_MAP (\fn'. fn_pass_output fn' s)
               (readonlyInvokeCopyFwdDefs$ricf_transform_function
                  (copyForwardingBlockDefs$icf_pin_block unit.cu_context.ctx_functions)
                  (readonlyMemoryArgsDefs$icf_fn_meta_of unit.cu_context)
                  unit.cu_context.ctx_functions
-                 (readonlyMemoryArgsDefs$readonly_mem_analyze unit.cu_context) fn) s)
+                 (readonlyMemoryArgsDefs$readonly_mem_analyze unit.cu_context) fn)
         | VP_ReduceLiteralsCodesize =>
             SOME (fn_pass_output (literalsCodesizeDefs$lit_codesize_function fn) s)
         | VP_RemoveUnusedVariables =>
@@ -475,6 +475,12 @@ Theorem o2_fn_pass_dispatch_none:
       (pass = CFP_Simple VP_SCCP /\ sccpDefs$sccp_function fn = NONE) \/
       (pass = CFP_Simple VP_Mem2Var /\
         mem2varDefs$m2v_transform_function_supply s fn = NONE) \/
+      (pass = CFP_Simple VP_ReadonlyInvokeArgCopyForwarding /\
+        readonlyInvokeCopyFwdDefs$ricf_transform_function
+          (copyForwardingBlockDefs$icf_pin_block unit.cu_context.ctx_functions)
+          (readonlyMemoryArgsDefs$icf_fn_meta_of unit.cu_context)
+          unit.cu_context.ctx_functions
+          (readonlyMemoryArgsDefs$readonly_mem_analyze unit.cu_context) fn = NONE) \/
       (pass = CFP_Simple VP_ConcretizeMemLoc /\
         concretize_function_fuel_in_context (concretize_memloc_fuel fn)
           unit.cu_context unit.cu_context.ctx_global_reserved fn = NONE) \/
