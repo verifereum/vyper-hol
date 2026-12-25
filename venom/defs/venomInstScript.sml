@@ -90,7 +90,9 @@ Datatype:
     inst_id : num;
     inst_opcode : opcode;
     inst_operands : operand list;
-    inst_outputs : string list
+    inst_outputs : string list;
+    inst_error_msg : string option;
+    inst_alloc_pin : num option
   |>
 End
 
@@ -100,7 +102,9 @@ Definition mk_inst_def:
     inst_id := id;
     inst_opcode := op;
     inst_operands := ops;
-    inst_outputs := outs
+    inst_outputs := outs;
+    inst_error_msg := NONE;
+    inst_alloc_pin := NONE
   |>
 End
 

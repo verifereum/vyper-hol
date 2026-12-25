@@ -33,7 +33,7 @@ val step_base_branches =
 fun simp_step_base_branch (goal as (_, tm)) =
   let
     val (_, [i,_]) = strip_comb (lhs tm)
-    val (_, [_,opc,_,_]) = strip_comb i
+    val (_, [_,opc,_,_,_,_]) = strip_comb i
     val branch = #2 (valOf (List.find (fn (key, _) => aconv key opc)
       step_base_branches))
   in simp[branch] goal end;
@@ -43,7 +43,7 @@ Theorem nonalloc_id_step_base:
 Proof
   Cases_on `i` >> Cases_on `j` >>
   simp[nonalloc_id_eq_def] >> strip_tac >> gvs[] >>
-  rename1 `step_inst_base (instruction _ opc _ _) _ = _` >>
+  rename1 `step_inst_base (instruction _ opc _ _ _ _) _ = _` >>
   Cases_on `opc` >>
   simp_step_base_branch >>
   simp[exec_alloca_def, exec_pure1_def,

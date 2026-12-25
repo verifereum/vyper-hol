@@ -258,14 +258,19 @@ Proof
     (drule_then (mp_tac o MATCH_MP (SPEC_ALL ac_list_rel_labels)) ac_transform_blocks_rel >>
      simp[fn_labels_def]) >>
   `fn_entry_label dst = fn_entry_label fn` by
-    (Cases_on `fn.fn_blocks` >> Cases_on `bs` >>
-     fs[fn_entry_label_def, entry_block_def, Excl "isPREFIX"]) >>
+    (qpat_x_assum `fn_labels dst = fn_labels fn` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     Cases_on `fn.fn_blocks` >> Cases_on `dst.fn_blocks` >>
+     simp[fn_labels_def, fn_entry_label_def, entry_block_def]) >>
   `fn_cfg_edge dst = fn_cfg_edge fn` by
     (irule walk_block_relation_cfg >>
      qexists_tac `ac_struct_rel fn` >> simp[Excl "isPREFIX"]) >>
   `first_block_no_phi dst` by
-    (Cases_on `fn.fn_blocks` >> Cases_on `dst.fn_blocks` >>
-     fs[first_block_no_phi_def, EVERY_MEM, Excl "isPREFIX"] >>
+    (qpat_x_assum `first_block_no_phi fn` mp_tac >>
+     qpat_x_assum `LIST_REL _ fn.fn_blocks dst.fn_blocks` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     Cases_on `fn.fn_blocks` >> Cases_on `dst.fn_blocks` >>
+     simp[first_block_no_phi_def, LIST_REL_def, EVERY_MEM, Excl "isPREFIX"] >>
      rpt strip_tac >>
      qpat_assum `!j. MEM j _.bb_instructions ==> MEM j _.bb_instructions \/ _` drule >>
      simp[Excl "isPREFIX"] >> metis_tac[]) >>

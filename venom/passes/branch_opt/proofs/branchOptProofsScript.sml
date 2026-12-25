@@ -113,7 +113,7 @@ Theorem jnz_iszero_insertion_core[local]:
       [Var v; Label fst_lbl; Label snd_lbl] /\
     iz = <| inst_id := id;
             inst_opcode := ISZERO;
-            inst_operands := [Var v]; inst_outputs := [tmp] |> /\
+            inst_operands := [Var v]; inst_outputs := [tmp]; inst_error_msg := NONE; inst_alloc_pin := NONE |> /\
     new_term = (LAST bb.bb_instructions) with inst_operands :=
       [Var tmp; Label snd_lbl; Label fst_lbl] /\
     bb'.bb_instructions = FRONT bb.bb_instructions ++ [iz; new_term] /\
@@ -432,7 +432,7 @@ Theorem bo_block_sim_iszero_insertion_from_idx[local]:
       (exec_block fuel ctx
         (bb with bb_instructions := FRONT bb.bb_instructions ++
           [<| inst_id := id; inst_opcode := ISZERO;
-              inst_operands := [Var v]; inst_outputs := [tmp] |>;
+              inst_operands := [Var v]; inst_outputs := [tmp]; inst_error_msg := NONE; inst_alloc_pin := NONE |>;
            (LAST bb.bb_instructions) with inst_operands :=
              [Var tmp; Label snd_lbl; Label fst_lbl]]) s)
 Proof
@@ -497,7 +497,7 @@ Definition bo_block_rewrite_def:
           bb' = bb with bb_instructions :=
             FRONT bb.bb_instructions ++
             [<|inst_id := id; inst_opcode := ISZERO;
-               inst_operands := [Var v]; inst_outputs := [tmp]|>;
+               inst_operands := [Var v]; inst_outputs := [tmp]; inst_error_msg := NONE; inst_alloc_pin := NONE|>;
              (LAST bb.bb_instructions) with inst_operands :=
                [Var tmp; Label no; Label yes]])))
 End
