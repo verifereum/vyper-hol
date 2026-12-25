@@ -158,6 +158,93 @@ Proof
   cheat
 QED
 
+(* The four facts under lowered_invoke_matches_callee, over the lowered unit.
+   src and f name a source function that is compiled as an internal one: the
+   internal functions, and at deploy the imported constructors. *)
+val internal_source =
+  ``MEM (src,f) (unit_internal_fns mods ++ imported_ctors mods)``;
+
+val fn_key = ``nsid_to_string (src, fn_decl_name f)``;
+
+val param_types = ``build_func_param_types_mods mods ^fn_key``;
+
+val internal_label = ``
+  internal_fn_label (build_func_ids_mods 0 mods ^fn_key) ^fn_key ^param_types
+    deploy``;
+
+val struct_types = ``get_struct_fields (make_struct_fields_map_mods mods)``;
+
+(* The callee takes a return buffer: has_ret_buf of package_internal_fn_unit. *)
+val callee_buffer = ``
+  returns_stack_count (\n. MAP (FST o SND) (^struct_types n))
+    (build_func_return_type_mods mods ^fn_key) = 0 /\
+  build_func_return_type_mods mods ^fn_key <> NoneT``;
+
+(* The call site passes one: buf_prefix of compile_call. *)
+val call_buffer = ``
+  FST (build_func_info_mods ^struct_types mods ^fn_key) = 0 /\
+  0 < FST (SND (build_func_info_mods ^struct_types mods ^fn_key))``;
+
+(* Every INVOKE is the internal call's, and its target opens with the internal
+   prologue.  Intended suppliers: compile_call_intcall_shape (intCallStep) and
+   compile_internal_entry_prefix_shape (intCallCallee). *)
+Theorem lowered_invoke_target_internal:
+  !deploy mods exps rp runtime_bc unit layouts addr art caller inst.
+    ^compiled /\
+    MEM caller (^reachable).ctx_functions /\ MEM inst (fn_insts caller) /\
+    inst.inst_opcode = INVOKE ==>
+    ?src f args.
+      ^internal_source /\ inst.inst_operands = Label ^internal_label :: args /\
+      !callee.
+        MEM callee (^reachable).ctx_functions /\
+        callee.fn_name = ^internal_label ==>
+        MAP (\i. i.inst_opcode)
+          (FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts callee)) =
+        REPLICATE ((if ^callee_buffer then 1 else 0) + LENGTH ^param_types)
+          PARAM ++ [RETPC_PARAM]
+Proof
+  cheat
+QED
+
+(* Supplied and defaulted operands number the declared parameters, after the
+   buffer the call site passes.  Intended supplier: compile_call_intcall_shape. *)
+Theorem lowered_invoke_arg_count:
+  !deploy mods exps rp runtime_bc unit layouts addr art caller inst src f args.
+    ^compiled /\
+    MEM caller (^reachable).ctx_functions /\ MEM inst (fn_insts caller) /\
+    inst.inst_opcode = INVOKE /\ ^internal_source /\
+    inst.inst_operands = Label ^internal_label :: args ==>
+    LENGTH args = (if ^call_buffer then 1 else 0) + LENGTH ^param_types
+Proof
+  cheat
+QED
+
+(* check_contract makes a declared return type assignable, so it has a size. *)
+Theorem lowered_invoke_buffer_agrees:
+  !deploy mods exps rp runtime_bc unit layouts addr art caller inst src f args.
+    ^compiled /\
+    MEM caller (^reachable).ctx_functions /\ MEM inst (fn_insts caller) /\
+    inst.inst_opcode = INVOKE /\ ^internal_source /\
+    inst.inst_operands = Label ^internal_label :: args ==>
+    (^call_buffer <=> ^callee_buffer)
+Proof
+  cheat
+QED
+
+(* The third conjunct of the clause.  Intended supplier that the returns are RET
+   and not DRET: inl_lowered_units_no_dret. *)
+Theorem lowered_return_arity:
+  !deploy mods exps rp runtime_bc unit layouts addr art caller inst callee args.
+    ^compiled /\
+    MEM caller (^reachable).ctx_functions /\ MEM inst (fn_insts caller) /\
+    MEM callee (^reachable).ctx_functions /\ inst.inst_opcode = INVOKE /\
+    inst.inst_operands = Label callee.fn_name :: args ==>
+    EVERY (\r. raw_return_user_arity r = SOME (LENGTH inst.inst_outputs))
+      (fn_return_insts callee)
+Proof
+  cheat
+QED
+
 (* The return PC parameter, the argument count and the return arity. *)
 Theorem lowered_invoke_matches_callee:
   !deploy mods exps rp runtime_bc unit layouts addr art caller inst callee args.
