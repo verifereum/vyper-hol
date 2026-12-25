@@ -237,6 +237,7 @@ Theorem public_getters_typed:
         SOME env'
 Proof
   rpt gen_tac >> simp[tagged_getter_source_tuple] >> strip_tac >>
+  rename1 `ALOOKUP mods src = SOME top_decls` >>
   drule_all checked_public_getter_body_typing_package >> strip_tac >>
   drule_all checked_public_getter_args_well_formed >> strip_tac >>
   qabbrev_tac `env = function_entry_env art mods src External args` >>
@@ -280,17 +281,17 @@ Proof
   `well_typed_expr (artifact_env art mods src) replacement` by
     (drule_all checked_linked_constant_replacements_typed >>
      disch_then (qspec_then `src` ACCEPT_TAC)) >>
-  `ts = tops` by
-    (qpat_assum `ALOOKUP mods src = SOME tops` (fn owner =>
+  `ts = top_decls` by
+    (qpat_assum `ALOOKUP mods src = SOME top_decls` (fn owner =>
        qpat_assum `ALOOKUP mods src = SOME ts` (ACCEPT_TAC o REWRITE_RULE [owner, optionTheory.SOME_11] o SYM))) >>
-  qpat_x_assum `ts = tops` SUBST_ALL_TAC >>
+  qpat_x_assum `ts = top_decls` SUBST_ALL_TAC >>
   `decl = VariableDecl vis (Constant init' gb) name ty slot` by
-    (`ALL_DISTINCT (FLAT (MAP (toplevel_vtype_keys_toplevel src) tops))` by
+    (`ALL_DISTINCT (FLAT (MAP (toplevel_vtype_keys_toplevel src) top_decls))` by
        (drule_then assume_tac check_contract_runtime_namespaces >>
         irule contract_namespaces_ok_module_toplevel_vtype_keys >>
         metis_tac[ALOOKUP_MEM]) >>
      irule (INST_TYPE [beta |-> ``:num option # string``] all_distinct_flat_map_unique) >>
-     qexistsl_tac [`toplevel_vtype_keys_toplevel src`,`tops`,`(src,name)`] >>
+     qexistsl_tac [`toplevel_vtype_keys_toplevel src`,`top_decls`,`(src,name)`] >>
      simp[toplevel_vtype_keys_toplevel_def] >>
      qpat_x_assum `is_public_getter_decl name decl` mp_tac >>
      Cases_on `decl` >> simp[NoAsms, is_public_getter_decl_def, toplevel_vtype_keys_toplevel_def] >>
