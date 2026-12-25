@@ -3135,7 +3135,7 @@ Theorem inl_site_boundary_initial_state:
   ?f a. inl_site_boundary vs C C' lo D site q 1 0 [] FEMPTY [] FEMPTY
          f [] a [] FEMPTY FEMPTY /\
         (case q of JointConfig stk PG G tn fn i s oms om hs h =>
-           a.ia_state = s)
+           a.ia_state = s /\ a.ia_entry = s)
 Proof
   PURE_ONCE_REWRITE_TAC [joint_initial_cases] >>
   disch_then (fn th => MAP_EVERY strip_assume_tac (CONJUNCTS th)) >>
@@ -3173,6 +3173,9 @@ Proof
   pop_assum strip_assume_tac >>
   `occ_frame_reachable vs C [] [] FEMPTY entry_taint src inst s 1 0 [] FEMPTY [] FEMPTY` by
     (irule occ_frame_reachable_entry >> fs[Abbr`entry`] >> metis_tac[]) >>
+  `entry = s` by (qpat_assum `enters_block src entry s` mp_tac >>
+    simp_tac (srw_ss()) [enters_block_def, Abbr `entry`] >> strip_tac >>
+    drule_at (Pat `eval_phis _ _ = OK _`) eval_phis_no_prev >> simp[]) >>
   qexistsl_tac [`f`, `<|ia_fn := dst; ia_entry := entry; ia_inst := j; ia_state := s|>`] >>
   qpat_x_assum `q = JointConfig _ _ _ _ _ _ _ _ _ _ _` SUBST_ALL_TAC >>
   simp_tac (srw_ss()) [inl_site_boundary_def, inl_at_activation_def,

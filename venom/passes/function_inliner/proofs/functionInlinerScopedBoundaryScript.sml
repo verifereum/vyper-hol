@@ -49,6 +49,7 @@ Ancestors
   functionInlinerSiteReplayAdvanceEffects frameRelocationScalarSteps unitShapeDefs
   fmpRestoreCheck fmpRestoreRuntime
   functionInlinerSiteReplayAdvanceCode functionInlinerSiteReplayReturnFrames
+  functionInlinerSitePtr[qualified,ignore_grammar]
   functionInlinerSiteStep functionInlinerSiteShape
   frameRawProjection contextRawReachable lowerDloadPtrRawReachable taintAgree
   lowerDloadReachableAlloca[qualified,ignore_grammar] venomMemProps[qualified,ignore_grammar]
@@ -781,13 +782,13 @@ Triviality inl_boundary_entry_projection:
   (ctx_has_dalloca C ==> lo <= dyn_floor C vs) ==>
   ?f a. inl_site_boundary_projected (K {}) vs C C' lo D site
           start 1 0 [] FEMPTY [] FEMPTY f [] a [] FEMPTY FEMPTY /\
-        a.ia_state = (inl_source_point start).bp_state
+        a.ia_state = (inl_source_point start).bp_state /\ a.ia_entry = a.ia_state
 Proof
   strip_tac >>
   `?f a. inl_site_boundary vs C C' lo D site start
           1 0 [] FEMPTY [] FEMPTY f [] a [] FEMPTY FEMPTY /\
         (case start of JointConfig stk PG G tn fn i s oms om hs h =>
-           a.ia_state = s)` by
+           a.ia_state = s /\ a.ia_entry = s)` by
     (Cases_on `site` >> rename1 `inl_site caller callee dst bb idx p r aid` >>
      gvs[inl_site_layout_def, LET_THM] >>
      rename1 `inline_one_site caller callee call.inst_id ist = SOME (dst,ist')` >>
@@ -820,7 +821,7 @@ Triviality inl_first_cut_projected_entry:
     root.bp_state = (vs with
       <|vs_prev_bb := NONE; vs_current_bb := root.bp_state.vs_current_bb;
         vs_inst_idx := 0|>) /\
-    troot.bp_fn = a.ia_fn /\ troot.bp_state = a.ia_state
+    troot.bp_fn = a.ia_fn /\ troot.bp_state = a.ia_state /\ a.ia_entry = a.ia_state
 Proof
   strip_tac >>
   `ctx_has_dalloca C ==> lo <= dyn_floor C vs` by
@@ -2345,7 +2346,11 @@ Triviality inl_first_cut_record_projected_flat_return:
   lower_budget_path F (D,lo,explicit,C) root src marks (inl_source_point current) /\
   lower_budget_path F (D,lo,explicit,C') troot dst tmarks tp /\
   inl_splice_recorded_path C C' site root troot src dst (inl_source_point current) tp links ==>
-  ?e tail tq marks' tmarks'.
+  ?e tail tq marks' tmarks' last jf.
+    inl_reach_active (inl_boundary_cursor tp a.ia_inst) /\
+    inl_reach_copy_steps C' (PRE (LENGTH tail)) (inl_boundary_cursor tp a.ia_inst) last /\
+    inl_reach_active last /\ last.rc_inst.inst_opcode = JMP /\
+    step_inst jf C' last.rc_inst last.rc_state = OK (jump_to site.site_return tpost) /\
     lower_budget_path F (D,lo,explicit,C) root (src ++ [e]) marks' (inl_source_point successor) /\
     lower_budget_path F (D,lo,explicit,C') troot (dst ++ tail) tmarks' tq /\
     inl_splice_recorded_path C C' site root troot (src ++ [e]) (dst ++ tail)
@@ -2426,12 +2431,22 @@ Proof
   `PRE (LENGTH tail) = LENGTH outs` by
     (drule_all inl_reach_return_copy_count >> simp[]) >>
   qexistsl_tac [`BudgetReturn (LENGTH src) (inl_source_point current) i fuel ret send post
-     (inl_source_point successor)`,`tail`,`tq`,`marks'`,`tm`] >>
+     (inl_source_point successor)`,`tail`,`tq`,`marks'`,`tm`,`last`,`jf`] >>
+  `a.ia_inst = first` by
+    (`active_inst a.ia_fn a.ia_inst a.ia_state` by
+       (Cases_on `current` >> fs[inl_site_boundary_projected_def] >> metis_tac[inl_at_activation_def, execution_prefix_active]) >>
+     `active_inst a.ia_fn first a.ia_state` by
+       (qpat_assum `inl_reach_active start` mp_tac >>
+        simp_tac (srw_ss()) [Abbr `start`, inl_reach_active_def, ASSUME ``tp.bp_fn = a.ia_fn``, ASSUME ``tp.bp_state = a.ia_state``]) >>
+     metis_tac[lowerDloadPtrRawReachableTheory.active_inst_block_lookup, optionTheory.SOME_11]) >>
+  qpat_x_assum `a.ia_inst = first` (PURE_ONCE_REWRITE_TAC o single) >>
+  qunabbrev_tac `start` >>
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
   >- metis_tac[]
   >- (drule inl_boundary_copy_params >>
-      simp[Abbr `start`] >> metis_tac[]) >>
+      simp[] >> metis_tac[]) >>
   strip_tac >>
+  qabbrev_tac `start = inl_boundary_cursor tp first` >>
   `!op. MEM op cops ==> op_prov start.rc_prov op = NONE /\ op_taint start.rc_taint op = {}` by
     simp[Abbr `start`] >>
   `PRE (LENGTH tail) <= LENGTH outs` by simp[] >>
@@ -4096,7 +4111,7 @@ Triviality inl_boundary_ordinary_saved:
     step_inst 0 C' a.ia_inst a.ia_state = OK tp /\
     (a.ia_inst.inst_opcode = i.inst_opcode \/
      is_param_opcode i.inst_opcode /\ a.ia_inst.inst_opcode = ASSIGN) /\
-    na.ia_fn = a.ia_fn /\
+    na.ia_fn = a.ia_fn /\ na.ia_entry = a.ia_entry /\
     na.ia_state = tp with vs_inst_idx := SUC a.ia_state.vs_inst_idx /\
     B' = occurrence_sites_step owner B i post /\ H' = occurrence_step owner HP H i post /\
     inl_site_boundary_projected discarded' vs C C' lo D site q'
@@ -4756,7 +4771,7 @@ Triviality inl_boundary_block_saved_at:
   ?g na tp discarded'.
     a.ia_inst.inst_opcode = i.inst_opcode /\
     step_inst 0 C' a.ia_inst a.ia_state = OK tp /\ ~tp.vs_halted /\
-    enters_block a.ia_fn tp na.ia_state /\ na.ia_fn = a.ia_fn /\
+    enters_block a.ia_fn tp na.ia_state /\ na.ia_fn = a.ia_fn /\ na.ia_entry = a.ia_entry /\
     inl_site_boundary_projected discarded' vs C C' lo D site q'
       n owner U B HP (entry_prov fn sp H) g fs na suspended sites dyn /\
     inl_boundary_saved_with row_ok discarded' vs C C' lo D site stk U fs na suspended sites dyn /\
@@ -5069,6 +5084,338 @@ Overload inl_return_copy_event[local] =
     BudgetStep k pre j fuel res post => MEM j.inst_opcode [ASSIGN; JMP]
   | _ => F``
 
+(* The path accounting uses the same source and target records as scoped replay. *)
+open frameCountedPrefixTheory;
+
+Overload inl_fit_counted_at[local] =
+  ``\C active saved initial fuel saved_fuels remaining.
+    remaining <= fuel /\
+    LIST_REL (\act (initial,remaining).
+      frameCountedPrefix$counted_execution_prefix C act.ia_fn act.ia_entry act.ia_inst act.ia_state
+        initial remaining)
+      (active::MAP (\(g,gs,act). act) saved) ((initial,fuel)::saved_fuels) /\
+    (!k. k < LENGTH saved ==>
+      SND (EL k saved_fuels) = FST (EL k ((initial,fuel)::saved_fuels)))``
+
+Overload inl_fit_root[local] =
+  ``\vs troot active saved initial fuel saved_fuels root_fuel.
+    FST (LAST ((initial,fuel)::saved_fuels)) = root_fuel /\
+    (LAST (active::MAP (\(g,gs,act). act) saved)).ia_fn = troot.bp_fn /\
+    (?lbl. fn_entry_label troot.bp_fn = SOME lbl /\
+      (LAST (active::MAP (\(g,gs,act). act) saved)).ia_entry =
+        (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>))``
+
+Overload inl_fit_counted_live_history[local] =
+  ``\C vs troot active saved initial fuel saved_fuels root_fuel remaining.
+    inl_fit_counted_at C active saved initial fuel saved_fuels remaining /\
+    inl_fit_root vs troot active saved initial fuel saved_fuels root_fuel``
+
+
+Theorem inl_counted_step_ordinary:
+  !C vs troot a b saved initial fuel saved_fuels root_fuel remaining post.
+    inl_fit_counted_live_history C vs troot a saved initial fuel saved_fuels
+      root_fuel (SUC remaining) /\
+    a.ia_inst.inst_opcode <> INVOKE /\ ~is_terminator a.ia_inst.inst_opcode /\
+    step_inst 0 C a.ia_inst a.ia_state = OK post /\
+    b.ia_fn = a.ia_fn /\ b.ia_entry = a.ia_entry /\
+    b.ia_state = (post with vs_inst_idx := SUC a.ia_state.vs_inst_idx) /\
+    active_inst b.ia_fn b.ia_inst b.ia_state ==>
+    inl_fit_counted_live_history C vs troot b saved initial fuel saved_fuels
+      root_fuel remaining
+Proof
+  rpt gen_tac >> BETA_TAC >> simp[] >> strip_tac >>
+  drule frameCountedExecutionTheory.counted_step_fits >> strip_tac >>
+  rpt conj_tac >> TRY decide_tac >>
+  TRY (Cases_on `saved` >> fs[LAST_DEF] >> NO_TAC) >>
+  gvs[] >>
+  imp_res_tac counted_execution_prefix_erases >> imp_res_tac execution_prefix_active >>
+  irule counted_execution_prefix_next >> simp[] >>
+  qexistsl_tac [`0`,`a.ia_inst`] >> gvs[is_terminator_def]
+QED
+
+Theorem inl_counted_step_restore:
+  !C vs troot a b saved initial fuel saved_fuels root_fuel remaining post.
+    inl_fit_counted_live_history C vs troot a saved initial fuel saved_fuels
+      root_fuel (SUC remaining) /\
+    a.ia_inst.inst_opcode = SETFMP /\
+    step_inst 0 C a.ia_inst a.ia_state = OK post /\
+    b.ia_fn = a.ia_fn /\ b.ia_entry = a.ia_entry /\
+    b.ia_state = (post with vs_inst_idx := SUC a.ia_state.vs_inst_idx) /\
+    active_inst b.ia_fn b.ia_inst b.ia_state ==>
+    inl_fit_counted_live_history C vs troot b saved initial fuel saved_fuels
+      root_fuel remaining
+Proof
+  rpt gen_tac >> BETA_TAC >> simp[] >> strip_tac >>
+  `a.ia_inst.inst_opcode <> INVOKE` by simp[] >>
+  drule frameCountedExecutionTheory.counted_step_fits >> strip_tac >>
+  rpt conj_tac >> TRY decide_tac >>
+  TRY (Cases_on `saved` >> fs[LAST_DEF] >> NO_TAC) >>
+  gvs[] >>
+  imp_res_tac counted_execution_prefix_erases >> imp_res_tac execution_prefix_active >>
+  irule counted_execution_prefix_next >> simp[] >>
+  qexistsl_tac [`0`,`a.ia_inst`] >> gvs[is_terminator_def]
+QED
+
+Theorem inl_counted_step_branch:
+  !C vs troot a b saved initial fuel saved_fuels root_fuel remaining post.
+    inl_fit_counted_live_history C vs troot a saved initial fuel saved_fuels
+      root_fuel (SUC remaining) /\
+    a.ia_inst.inst_opcode <> INVOKE /\ is_terminator a.ia_inst.inst_opcode /\
+    step_inst 0 C a.ia_inst a.ia_state = OK post /\ ~post.vs_halted /\
+    b.ia_fn = a.ia_fn /\ b.ia_entry = a.ia_entry /\
+    enters_block a.ia_fn post b.ia_state /\ active_inst b.ia_fn b.ia_inst b.ia_state ==>
+    inl_fit_counted_live_history C vs troot b saved initial (PRE fuel) saved_fuels
+      root_fuel remaining
+Proof
+  rpt gen_tac >> BETA_TAC >> simp[] >> strip_tac >>
+  Cases_on `fuel` >> fs[] >>
+  drule frameCountedExecutionTheory.counted_step_fits >> strip_tac >>
+  rpt conj_tac >> TRY decide_tac >>
+  TRY (Cases_on `saved` >> fs[LAST_DEF] >> NO_TAC) >>
+  gvs[] >>
+  imp_res_tac counted_execution_prefix_erases >> imp_res_tac execution_prefix_active >>
+  drule counted_execution_prefix_block >> disch_then (qspecl_then [`b.ia_inst`,`post`,`b.ia_state`,`0`] mp_tac) >> simp[]
+  >- (rpt strip_tac >> Cases_on `k` >> simp[]) >> Cases_on `saved_fuels` >> simp[]
+QED
+
+Theorem inl_counted_step_physical_call:
+  !C vs troot a b g gs saved initial fuel saved_fuels root_fuel remaining.
+    inl_fit_counted_live_history C vs troot a saved initial fuel saved_fuels
+      root_fuel (SUC remaining) /\
+    inl_target_call C a b /\
+    enters_block b.ia_fn b.ia_entry b.ia_state /\
+    active_inst b.ia_fn b.ia_inst b.ia_state ==>
+    inl_fit_counted_live_history C vs troot b ((g,gs,a)::saved) fuel (PRE fuel)
+      ((initial,fuel)::saved_fuels) root_fuel remaining
+Proof
+  rpt gen_tac >> BETA_TAC >> simp[] >> strip_tac >>
+  Cases_on `fuel` >> fs[] >>
+  conj_tac
+  >- (irule counted_execution_prefix_entry >> simp[]) >>
+  rpt strip_tac >> Cases_on `k` >> fs[]
+QED
+
+Triviality counted_enter_block_return:
+  enters_block fn entry s /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  (exec_block fuel C bb s = IntRet ret send \/
+   ?post. exec_block fuel C bb s = OK post /\ ~post.vs_halted /\
+          run_blocks fuel C fn post = IntRet ret send) ==>
+  run_blocks (SUC fuel) C fn entry = IntRet ret send
+Proof
+  rw[enters_block_def] >>
+  drule eval_phis_preserves_current_bb >> strip_tac >>
+  fs[] >> gvs[] >> simp[Once run_blocks_def]
+QED
+
+Triviality counted_prefix_return_suffix:
+  !C fn entry i s initial fuel.
+    frameCountedPrefix$counted_execution_prefix C fn entry i s initial fuel ==>
+    ALL_DISTINCT (fn_labels fn) ==>
+    !ret send.
+      (?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+        (exec_block fuel C bb s = IntRet ret send \/
+         ?post. exec_block fuel C bb s = OK post /\ ~post.vs_halted /\
+                run_blocks fuel C fn post = IntRet ret send)) ==>
+      run_blocks initial C fn entry = IntRet ret send
+Proof
+  ho_match_mp_tac counted_execution_prefix_ind >>
+  rpt conj_tac >>
+  (rpt gen_tac >> strip_tac >> strip_tac >> rpt gen_tac >>
+   disch_then (qx_choose_then `suffix` (CONJUNCTS_THEN2 assume_tac assume_tac)))
+  >- (irule counted_enter_block_return >> qexistsl_tac [`suffix`,`s`] >> simp[])
+  >- (`?current. lookup_block s.vs_current_bb fn.fn_blocks = SOME current /\
+                 get_instruction current s.vs_inst_idx = SOME i` by
+        (irule lowerDloadPtrRawReachableTheory.active_inst_block_lookup >> simp[]) >>
+      `step_inst fuel C i s = OK post` by
+        (drule (cj 1 frameCountedExecutionTheory.counted_execution_realizable) >>
+         disch_then (qspec_then `fuel` mp_tac) >> simp[]) >>
+      drule_all step_preserves_control_flow >> strip_tac >>
+      first_x_assum irule >> simp[] >>
+      fs[] >>
+      `exec_block fuel C current s =
+       exec_block fuel C current (post with vs_inst_idx := SUC s.vs_inst_idx)` by
+        (CONV_TAC (LAND_CONV (REWR_CONV exec_block_def)) >> simp[]) >>
+      gvs[])
+  >> `?current. lookup_block s.vs_current_bb fn.fn_blocks = SOME current /\
+                get_instruction current s.vs_inst_idx = SOME i` by
+       (irule lowerDloadPtrRawReachableTheory.active_inst_block_lookup >> simp[]) >>
+  `step_inst (SUC fuel) C i s = OK post` by
+    (drule (cj 1 frameCountedExecutionTheory.counted_execution_realizable) >>
+     disch_then (qspec_then `SUC fuel` mp_tac) >> simp[]) >>
+  rename1 `enters_block fn post entered` >>
+  `run_blocks (SUC fuel) C fn post = IntRet ret send` by
+    (irule counted_enter_block_return >> qexistsl_tac [`suffix`,`entered`] >> simp[]) >>
+  first_x_assum irule >> simp[] >> disj2_tac >>
+  qexists_tac `post` >> simp[Once exec_block_def]
+QED
+
+Triviality counted_execution_prefix_return:
+  wf_function fn /\ frameCountedPrefix$counted_execution_prefix C fn entry i s initial fuel /\
+  step_inst ret_fuel C i s = IntRet ret send ==>
+  run_blocks initial C fn entry = IntRet ret send
+Proof
+  strip_tac >>
+  drule counted_execution_prefix_erases >> disch_then
+    (assume_tac o MATCH_MP execution_prefix_active) >>
+  `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
+  drule_all lowerDloadPtrRawReachableTheory.active_inst_block_lookup >> strip_tac >>
+  drule ptrSafeRunTheory.step_inst_intret_not_invoke >> strip_tac >>
+  qspecl_then [`fuel`,`ret_fuel`,`C`,`i`,`s`] mp_tac ptrSafeRunTheory.step_inst_non_invoke_fuel >>
+  simp[] >> strip_tac >>
+  drule counted_prefix_return_suffix >> simp[] >>
+  disch_then irule >> disj1_tac >> simp[Once exec_block_def]
+QED
+
+Theorem inl_counted_step_physical_return:
+  !C vs troot child parent b g gs saved child_initial child_fuel parent_initial
+      parent_fuel saved_fuels root_fuel remaining ret_fuel ret send post.
+    inl_fit_counted_live_history C vs troot child ((g,gs,parent)::saved)
+      child_initial child_fuel ((parent_initial,parent_fuel)::saved_fuels)
+      root_fuel (SUC remaining) /\
+    wf_function child.ia_fn /\ inl_target_call C parent child /\
+    step_inst ret_fuel C child.ia_inst child.ia_state = IntRet ret send /\
+    bind_outputs parent.ia_inst.inst_outputs ret.iret_values
+      (adopt_return_fmp ret (merge_callee_state parent.ia_state send)) = SOME post /\
+    b.ia_fn = parent.ia_fn /\ b.ia_entry = parent.ia_entry /\
+    b.ia_state = (post with vs_inst_idx := SUC parent.ia_state.vs_inst_idx) /\
+    active_inst b.ia_fn b.ia_inst b.ia_state ==>
+    inl_fit_counted_live_history C vs troot b saved parent_initial parent_fuel
+      saved_fuels root_fuel remaining
+Proof
+  rpt gen_tac >> BETA_TAC >> simp[] >> strip_tac >>
+  `parent_fuel = child_initial` by
+    (first_x_assum (qspec_then `0` mp_tac) >> simp[]) >>
+  `child_fuel < parent_fuel` by
+    (qpat_x_assum `frameCountedPrefix$counted_execution_prefix C child.ia_fn _ _ _ _ _`
+       (fn th => assume_tac th >> mp_tac (MATCH_MP counted_execution_prefix_entry_fuel th)) >>
+     simp[]) >>
+  `run_blocks parent_fuel C child.ia_fn child.ia_entry = IntRet ret send` by
+    (irule counted_execution_prefix_return >> simp[] >>
+     qexistsl_tac [`child_fuel`,`child.ia_inst`,`ret_fuel`,`child.ia_state`] >> simp[]) >>
+  `step_inst parent_fuel C parent.ia_inst parent.ia_state = OK post` by
+    (fs[inl_target_call_def] >> simp[Once step_inst_def] >> gvs[]) >>
+  drule frameCountedExecutionTheory.counted_step_fits >> strip_tac >>
+  `active_inst parent.ia_fn parent.ia_inst parent.ia_state` by
+    (qpat_x_assum `frameCountedPrefix$counted_execution_prefix C parent.ia_fn _ _ _ _ _`
+       (ACCEPT_TAC o MATCH_MP execution_prefix_active o
+        MATCH_MP counted_execution_prefix_erases)) >>
+  `~is_terminator parent.ia_inst.inst_opcode` by
+    fs[inl_target_call_def, is_terminator_def] >>
+  rpt conj_tac
+  >- decide_tac
+  >- (irule counted_execution_prefix_next >> simp[] >>
+      conj_tac >-
+        (qpat_x_assum `active_inst b.ia_fn b.ia_inst b.ia_state` mp_tac >> simp[]) >>
+      qexistsl_tac [`cost`,`parent.ia_inst`] >> gvs[])
+  >- (rpt strip_tac >> first_x_assum (qspec_then `SUC k` mp_tac) >> simp[])
+  >> Cases_on `saved` >> Cases_on `saved_fuels` >> fs[]
+QED
+
+Theorem inl_counted_step_spliced_entry:
+  !C vs troot a b saved initial fuel saved_fuels root_fuel remaining post.
+    inl_fit_counted_live_history C vs troot a saved initial fuel saved_fuels
+      root_fuel (SUC remaining) /\
+    a.ia_inst.inst_opcode = JMP /\
+    step_inst 0 C a.ia_inst a.ia_state = OK post /\ ~post.vs_halted /\
+    b.ia_fn = a.ia_fn /\ b.ia_entry = a.ia_entry /\
+    enters_block a.ia_fn post b.ia_state /\ active_inst b.ia_fn b.ia_inst b.ia_state ==>
+    inl_fit_counted_live_history C vs troot b saved initial (PRE fuel) saved_fuels
+      root_fuel remaining
+Proof
+  rpt gen_tac >> BETA_TAC >> simp[] >> strip_tac >>
+  Cases_on `fuel` >> fs[] >>
+  `a.ia_inst.inst_opcode <> INVOKE` by simp[] >>
+  drule frameCountedExecutionTheory.counted_step_fits >> strip_tac >>
+  rpt conj_tac >> TRY decide_tac >>
+  TRY (Cases_on `saved` >> fs[LAST_DEF] >> NO_TAC) >>
+  gvs[] >>
+  imp_res_tac counted_execution_prefix_erases >> imp_res_tac execution_prefix_active >>
+  drule counted_execution_prefix_block >> disch_then (qspecl_then [`b.ia_inst`,`post`,`b.ia_state`,`0`] mp_tac) >> simp[is_terminator_def]
+  >- (rpt strip_tac >> Cases_on `k` >> simp[]) >> Cases_on `saved_fuels` >> simp[]
+QED
+
+Triviality inl_counted_copies:
+  !k start last. inl_reach_copy_steps C k start last ==>
+    last.rc_fn = start.rc_fn /\ !init res entry. frameCountedPrefix$counted_execution_prefix C start.rc_fn entry start.rc_inst start.rc_state init res ==>
+      frameCountedPrefix$counted_execution_prefix C last.rc_fn entry last.rc_inst last.rc_state init res
+Proof
+  Induct >> simp[inl_reach_copy_steps_def] >> rpt strip_tac >>
+  first_x_assum drule >> strip_tac >> first_x_assum (qspecl_then [`init`,`res`,`entry`] mp_tac) >>
+  simp[] >> strip_tac >>
+  `step_inst 0 C p.rc_inst p.rc_state = OK post` by
+    (qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >> simp[step_inst_non_invoke]) >>
+  drule frameCountedExecutionTheory.counted_step_fits >> strip_tac >>
+  gvs[inl_reach_active_def] >> irule counted_execution_prefix_next >> simp[] >>
+  qexistsl_tac [`0`,`p.rc_inst`] >> fs[is_terminator_def]
+QED
+
+Theorem inl_counted_step_spliced_return:
+  !C vs troot a b saved initial fuel saved_fuels root_fuel remaining
+      p k last jump_fuel post.
+    inl_fit_counted_live_history C vs troot a saved initial fuel saved_fuels
+      root_fuel (SUC remaining) /\
+    p.bp_fn = a.ia_fn /\ p.bp_state = a.ia_state /\
+    inl_reach_active (inl_boundary_cursor p a.ia_inst) /\
+    inl_reach_copy_steps C k (inl_boundary_cursor p a.ia_inst) last /\
+    inl_reach_active last /\ last.rc_inst.inst_opcode = JMP /\
+    step_inst jump_fuel C last.rc_inst last.rc_state = OK post /\ ~post.vs_halted /\
+    b.ia_fn = a.ia_fn /\ b.ia_entry = a.ia_entry /\
+    enters_block a.ia_fn post b.ia_state /\ active_inst b.ia_fn b.ia_inst b.ia_state ==>
+    inl_fit_counted_live_history C vs troot b saved initial (PRE fuel) saved_fuels
+      root_fuel remaining
+Proof
+  rpt gen_tac >> BETA_TAC >> simp[] >> strip_tac >>
+  Cases_on `fuel` >> fs[] >>
+  drule inl_counted_copies >> simp[] >> strip_tac >>
+  first_x_assum (qspecl_then [`initial`,`SUC n`,`a.ia_entry`] mp_tac) >> simp[] >> strip_tac >>
+  `step_inst 0 C last.rc_inst last.rc_state = OK post` by
+    (qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >> simp[step_inst_non_invoke]) >>
+  drule frameCountedExecutionTheory.counted_step_fits >> strip_tac >>
+  rpt conj_tac >> TRY decide_tac >>
+  TRY (Cases_on `saved` >> fs[LAST_DEF] >> NO_TAC) >> gvs[inl_reach_active_def] >>
+  qpat_x_assum `frameCountedPrefix$counted_execution_prefix _ _ _ a.ia_inst _ _ _` kall_tac >>
+  drule counted_execution_prefix_block >> disch_then (qspecl_then [`b.ia_inst`,`post`,`b.ia_state`,`0`] mp_tac) >> simp[is_terminator_def]
+  >- (rpt strip_tac >> rename1 `FST (EL idx _) = _` >> Cases_on `idx` >> simp[]) >> Cases_on `saved_fuels` >> simp[]
+QED
+
+
+(* ===== The counted producers of the recorded prefix =====
+
+   The text of inl_boundary_prefix at a given target activation, suspended
+   stack and target root: the three the counted history speaks of.  The
+   other records stay hidden.  One spelling for hypothesis and conclusion. *)
+val pre = ``pre : (origin_event option # joint_config) list``;
+val a = ``a : inl_activation``;
+val b = ``b : inl_activation``;
+val suspended = ``suspended : (inl_frame # inl_frame list # inl_activation) list``;
+val suspended' = ``suspended' : (inl_frame # inl_frame list # inl_activation) list``;
+
+fun inl_prefix_at pre' cfg target act saved =
+  subst
+    [pre |-> pre', ``cfg:joint_config`` |-> cfg,
+     ``target:lower_budget_event list`` |-> target, ``act:inl_activation`` |-> act,
+     ``saved:(inl_frame # inl_frame list # inl_activation) list`` |-> saved]
+    ``case cfg of JointConfig stk PG G tn fn i s oms om hs h =>
+      ?discarded n owner U B HP H f fs sites dyn root source marks tmarks tq links snapshots.
+        inl_site_boundary_projected discarded vs C C' lo D site cfg
+          n owner U B HP H f fs act saved sites dyn /\
+        occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
+        inl_boundary_discarded fn s.vs_current_bb s.vs_inst_idx (discarded owner) /\
+        inl_boundary_saved_with (inl_boundary_saved_point snapshots) discarded
+          vs C C' lo D site stk U fs act saved sites dyn /\
+        inl_boundary_windows_with opening_ok (inl_boundary_saved_point snapshots) discarded
+          vs C C' lo D site stk PG fn n owner U HP fs saved sites dyn f act /\
+        lower_budget_path F (D,lo,explicit,C) root source marks (inl_source_point cfg) /\
+        lower_budget_path F (D,lo,explicit,C') troot target tmarks tq /\
+        inl_splice_recorded_path C C' site root troot source target (inl_source_point cfg) tq links /\
+        LENGTH source = LENGTH ^pre /\ inl_boundary_root vs C root /\ inl_boundary_root vs C' troot /\
+        tq.bp_fn = act.ia_fn /\ tq.bp_state = act.ia_state /\
+        inl_boundary_target_stack tq saved /\
+        inl_boundary_snapshot_stack stk fs tq snapshots /\
+        inl_boundary_active_ghosts discarded lo sites dyn f fs s act.ia_state
+          HP PG tn tq.bp_params tq.bp_prov tq.bp_taint``;
+
 Overload inl_boundary_prefix[local] =
   ``\opening_ok vs C C' lo D explicit site pre cfg target.
     case cfg of JointConfig stk PG G tn fn i s oms om hs h =>
@@ -5119,11 +5466,16 @@ Proof
   fs[o1SafeUptoTheory.gas_cut_def]
 QED
 
-Triviality inl_boundary_prefix_entry:
+Triviality inl_counted_prefix_entry:
   joint_initial vs C start /\ inl_site_layout C C' id ist ist' site /\
   o1_run_state_ok vs /\ inliner_shape_ok_at shape C /\ lo <= vs.vs_alloca_next /\
   (ctx_has_dalloca C' ==> vs.vs_alloca_next <= w2n vs.vs_initial_fmp) ==>
-  inl_boundary_prefix opening_ok vs C C' lo D explicit site [] start []
+  ?a troot.
+    ^(inl_prefix_at ``[] : (origin_event option # joint_config) list`` ``start:joint_config``
+        ``[] : lower_budget_event list`` a
+        ``[] : (inl_frame # inl_frame list # inl_activation) list``) /\
+    inl_fit_counted_live_history C' vs troot a [] (SUC remaining) remaining []
+      (SUC remaining) remaining
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   mp_tac (SPEC_ALL inl_first_cut_projected_entry) >>
@@ -5158,8 +5510,15 @@ Proof
      simp[entry_taint_def, inl_reach_live_ghost_def, inl_reach_zero_offsets_def,
        inl_reach_param_ghost_def, inl_reach_zero_param_offsets_def,
        inl_reach_shared_taint_def, inl_reach_mem_taint_def]) >>
-  qexistsl_tac [`combin$K {}`,`1`,`0`,`[]`,`FEMPTY`,`[]`,`FEMPTY`,`f`,`[]`,`a`,`[]`,
-    `FEMPTY`,`FEMPTY`,`root`,`troot`,`[]`,`[]`,`[]`,`troot`,`[]`,`[]`] >>
+  qexistsl_tac [`a`,`troot`] >> reverse conj_tac
+  >- (qpat_assum `lower_budget_entry_point vs C' troot` (strip_assume_tac o REWRITE_RULE [lower_budget_entry_point_def]) >>
+      `active_inst a.ia_fn a.ia_inst a.ia_state` by (fs[inl_site_boundary_projected_def,inl_at_activation_def] >> metis_tac[execution_prefix_active]) >>
+      BETA_TAC >> simp[] >> rpt conj_tac
+      >~ [`frameCountedPrefix$counted_execution_prefix C' _ _ _ _ _ _`] >-
+        (irule counted_execution_prefix_entry >> fs[] >> metis_tac[inl_boundary_entry_state]) >>
+      fs[] >> metis_tac[inl_boundary_entry_state]) >>
+  qexistsl_tac [`combin$K {}`,`1`,`0`,`[]`,`FEMPTY`,`[]`,`FEMPTY`,`f`,`[]`,
+    `FEMPTY`,`FEMPTY`,`root`,`[]`,`[]`,`[]`,`troot`,`[]`,`[]`] >>
   qpat_x_assum `root = _` SUBST_ALL_TAC >>
   qpat_x_assum `frames = []` SUBST_ALL_TAC >>
   BETA_TAC >> simp[inl_boundary_saved_with_def] >> qx_genl_tac [`ob`,`k`,`mids`,`cb`,`r`] >>
@@ -5171,24 +5530,45 @@ Proof
       in CONTR_TAC (MP (NOT_ELIM impossible) (ASSUME (rand (concl impossible)))) end))
 QED
 
-Triviality inl_boundary_prefix_block_at:
-  inl_boundary_prefix opening_ok vs C C' lo D explicit site pre
-    (JointConfig stk PG G tn fn i s oms om hs h) dst /\
+Triviality inl_boundary_prefix_entry:
+  joint_initial vs C start /\ inl_site_layout C C' id ist ist' site /\
+  o1_run_state_ok vs /\ inliner_shape_ok_at shape C /\ lo <= vs.vs_alloca_next /\
+  (ctx_has_dalloca C' ==> vs.vs_alloca_next <= w2n vs.vs_initial_fmp) ==>
+  inl_boundary_prefix opening_ok vs C C' lo D explicit site [] start []
+Proof
+  strip_tac >> mp_tac (Q.INST [`remaining` |-> `0`]
+    (SPEC_ALL (INST_TYPE [alpha |-> ``:inl_frame``, beta |-> ``:inl_frame list``]
+      inl_counted_prefix_entry))) >>
+  namedCases_on `start` ["stk PG G tn fn i s oms om hs h"] >>
+  simp_tac bool_ss [joint_config_case_def] >> impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  qexistsl_tac [`discarded`,`n`,`owner`,`U`,`B`,`HP`,`H`,`f`,`fs`,`a`,`[]`,`sites`,`dyn`,
+    `root`,`troot`,`source`,`marks`,`tmarks`,`tq`,`links`,`snapshots`] >> simp[]
+QED
+
+Triviality inl_counted_prefix_block_at:
+  ^(inl_prefix_at pre ``JointConfig stk PG G tn fn i s oms om hs h``
+      ``dst:lower_budget_event list`` a suspended) /\
+  inl_fit_counted_live_history C' vs troot a suspended initial active_fuel saved_fuels
+    root_fuel (SUC remaining) /\
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
   inliner_site_fresh C ist /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
   EVERY (inliner_code_pred row_shape P) C.ctx_functions /\ taint_ok fn tn i s /\
   joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
     (SOME (OriginBlock fuel sp)) q' ==>
-  ?tail. tail <> [] /\ EVERY inl_return_copy_event (TL tail) /\
-    inl_boundary_prefix opening_ok vs C C' lo D explicit site
-      (pre ++ [(SOME (OriginBlock fuel sp),q')]) q' (dst ++ tail)
+  ?tail b suspended' initial' active_fuel' saved_fuels'.
+    tail <> [] /\ EVERY inl_return_copy_event (TL tail) /\
+    ^(inl_prefix_at ``pre ++ [(SOME (OriginBlock fuel sp),q')]
+          : (origin_event option # joint_config) list``
+        ``q':joint_config`` ``dst ++ tail : lower_budget_event list`` b suspended') /\
+    inl_fit_counted_live_history C' vs troot b suspended' initial' active_fuel' saved_fuels'
+      root_fuel remaining
 Proof
   BETA_TAC >> simp_tac (srw_ss()) [] >>
   disch_then (CONJUNCTS_THEN2
-    (qx_choosel_then [`discarded`,`n`,`owner`,`U`,`B`,`HP`,`H`,`f`,`fs`,`a`,
-      `suspended`,`sites`,`dyn`,`root`,`troot`,`src`,`marks`,`tmarks`,`tp`,`links`,`snapshots`]
+    (qx_choosel_then [`discarded`,`n`,`owner`,`U`,`B`,`HP`,`H`,`f`,`fs`,
+      `sites`,`dyn`,`root`,`src`,`marks`,`tmarks`,`tp`,`links`,`snapshots`]
       (MAP_EVERY assume_tac o CONJUNCTS))
-    (MAP_EVERY assume_tac o CONJUNCTS)) >>
+    (CONJUNCTS_THEN2 assume_tac (MAP_EVERY assume_tac o CONJUNCTS))) >>
   mp_tac (BETA_RULE (Q.INST [`row_ok` |-> `inl_boundary_saved_point snapshots`]
       (SPEC_ALL inl_boundary_block_saved_at))) >>
   impl_tac >- (asm_rewrite_tac[] >>
@@ -5229,10 +5609,21 @@ Proof
     (strip_assume_tac o SIMP_RULE bool_ss [EVERY_DEF] o BETA_RULE) >>
   qpat_assum `inl_boundary_active_params fs _ _ _ _ tq.bp_params _ _`
     (assume_tac o BETA_RULE) >>
-  qexists_tac `[suffix]` >>
-  simp_tac bool_ss [joint_config_case_def, NOT_CONS_NIL, TL, EVERY_DEF] >>
+  qexistsl_tac [`[suffix]`,`a'`,`suspended`,
+    `initial`,`PRE active_fuel`,`saved_fuels`] >> BETA_TAC >>
+  simp_tac bool_ss [NOT_CONS_NIL,TL,EVERY_DEF] >> reverse conj_tac
+  >- (`active_inst a'.ia_fn a'.ia_inst a'.ia_state` by
+        (fs[inl_site_boundary_projected_def,inl_at_activation_def] >> metis_tac[execution_prefix_active]) >>
+    mp_tac (Q.SPECL [`C'`,`vs`,`troot`,`a`,`a'`,`suspended`,`initial`,`active_fuel`,
+      `saved_fuels`,`root_fuel`,`remaining`,`tpost`]
+        (INST_TYPE [alpha |-> ``:inl_frame``, beta |-> ``:inl_frame list``] inl_counted_step_branch)) >>
+    impl_tac >- (conj_tac >- (BETA_TAC >> simp[] >> first_assum ACCEPT_TAC) >>
+      qpat_assum `joint_transition _ _ _ _` (strip_assume_tac o REWRITE_RULE [joint_transition_block_iff]) >>
+      rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+      simp[] >> strip_tac >> fs[is_terminator_def]) >> simp[]) >>
+  PURE_REWRITE_TAC [joint_config_case_def] >> BETA_TAC >>
   qexistsl_tac [`discarded'`,`n`,`owner`,`U`,`B`,`HP`,`entry_prov fn sp H`,`f'`,`fs`,
-    `a'`,`suspended`,`sites`,`dyn`,`root`,`troot`,
+    `sites`,`dyn`,`root`,
     `src ++ [BudgetStep (LENGTH src) p i fuel (OK sp) (inl_source_point
       (JointConfig stk PG (entry_prov fn sp G) (entry_taint_vars fn sp tn) fn inst' sn oms
         (origin_entry fn sp om) hs (h ++ [OriginBlock fuel sp; OriginObserve
@@ -5314,7 +5705,7 @@ Triviality inl_boundary_ordinary_packet:
     step_inst 0 C' a.ia_inst a.ia_state = OK tp /\
     (a.ia_inst.inst_opcode = i.inst_opcode \/
      is_param_opcode i.inst_opcode /\ a.ia_inst.inst_opcode = ASSIGN) /\
-    na.ia_fn = a.ia_fn /\
+    na.ia_fn = a.ia_fn /\ na.ia_entry = a.ia_entry /\
     na.ia_state = tp with vs_inst_idx := SUC a.ia_state.vs_inst_idx /\
     B' = occurrence_sites_step owner B i post /\ H' = occurrence_step owner HP H i post /\
     inl_site_boundary_projected discarded' vs C C' lo D site q'
@@ -5507,9 +5898,11 @@ Proof
   qexists_tac `fn` >> simp[] >> qexists_tac `inst` >> simp[]
 QED
 
-Triviality inl_boundary_prefix_ordinary:
-  inl_boundary_prefix opening_ok vs C C' lo D explicit site pre
-    (JointConfig stk PG G tn fn i s oms om hs h) dst /\
+Triviality inl_counted_prefix_ordinary:
+  ^(inl_prefix_at pre ``JointConfig stk PG G tn fn i s oms om hs h``
+      ``dst:lower_budget_event list`` a suspended) /\
+  inl_fit_counted_live_history C' vs troot a suspended initial active_fuel saved_fuels
+    root_fuel (SUC remaining) /\
   ~(i.inst_opcode = RETURNDATACOPY /\ in_revert_forward fn s /\ rfp_cut_safe_at fn s) /\
   access_ok lo G fn i s /\ taint_ok fn tn i s /\
   (~rfp_cut_safe_at fn s ==> access_ok lo G (fn with fn_blocks := []) i s) /\
@@ -5531,16 +5924,20 @@ Triviality inl_boundary_prefix_ordinary:
     (ctx_has_dalloca C' ==> point.bp_state.vs_alloca_next <= w2n vs.vs_initial_fmp)) /\
   joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
     (SOME (OriginOrdinary fuel post)) q' ==>
-  ?tail. tail <> [] /\ EVERY inl_return_copy_event (TL tail) /\
-    inl_boundary_prefix opening_ok vs C C' lo D explicit site
-      (pre ++ [(SOME (OriginOrdinary fuel post),q')]) q' (dst ++ tail)
+  ?tail b suspended' initial' active_fuel' saved_fuels'.
+    tail <> [] /\ EVERY inl_return_copy_event (TL tail) /\
+    ^(inl_prefix_at ``pre ++ [(SOME (OriginOrdinary fuel post),q')]
+          : (origin_event option # joint_config) list``
+        ``q':joint_config`` ``dst ++ tail : lower_budget_event list`` b suspended') /\
+    inl_fit_counted_live_history C' vs troot b suspended' initial' active_fuel' saved_fuels'
+      root_fuel remaining
 Proof
   BETA_TAC >> simp_tac (srw_ss()) [] >>
   disch_then (CONJUNCTS_THEN2
-    (qx_choosel_then [`discarded`,`n`,`owner`,`U`,`B`,`HP`,`H`,`f`,`fs`,`a`,
-      `suspended`,`sites`,`dyn`,`root`,`troot`,`src`,`marks`,`tmarks`,`tp`,`links`,`snapshots`]
+    (qx_choosel_then [`discarded`,`n`,`owner`,`U`,`B`,`HP`,`H`,`f`,`fs`,
+      `sites`,`dyn`,`root`,`src`,`marks`,`tmarks`,`tp`,`links`,`snapshots`]
       (MAP_EVERY assume_tac o CONJUNCTS))
-    (MAP_EVERY assume_tac o CONJUNCTS)) >>
+    (CONJUNCTS_THEN2 assume_tac (MAP_EVERY assume_tac o CONJUNCTS))) >>
   drule_all inl_boundary_source_inst_shape_at >> strip_tac >>
   drule_all lowerDloadPtrRawReachableTheory.active_inst_block_lookup >> strip_tac >>
   mp_tac (INST [mk_var ("discarded", ``:string set``) |->
@@ -5625,10 +6022,20 @@ Proof
     (strip_assume_tac o SIMP_RULE bool_ss [EVERY_DEF] o BETA_RULE) >>
   qpat_assum `inl_boundary_active_params fs _ _ _ _ tq.bp_params _ _`
     (assume_tac o BETA_RULE) >>
-  qexists_tac `[suffix]` >>
-  simp_tac bool_ss [joint_config_case_def, NOT_CONS_NIL, TL, EVERY_DEF] >>
+  qexistsl_tac [`[suffix]`,`a'`,`suspended`,
+    `initial`,`active_fuel`,`saved_fuels`] >> BETA_TAC >>
+  simp_tac bool_ss [NOT_CONS_NIL,TL,EVERY_DEF] >> reverse conj_tac
+  >- (`active_inst a'.ia_fn a'.ia_inst a'.ia_state` by
+        (fs[inl_site_boundary_projected_def,inl_at_activation_def] >> metis_tac[execution_prefix_active]) >>
+    mp_tac (Q.SPECL [`C'`,`vs`,`troot`,`a`,`a'`,`suspended`,`initial`,`active_fuel`,
+      `saved_fuels`,`root_fuel`,`remaining`,`tpost`]
+        (INST_TYPE [alpha |-> ``:inl_frame``, beta |-> ``:inl_frame list``] inl_counted_step_ordinary)) >>
+    impl_tac >- (conj_tac >- (BETA_TAC >> simp[] >> first_assum ACCEPT_TAC) >>
+      qpat_assum `joint_transition _ _ _ _` (strip_assume_tac o REWRITE_RULE [joint_transition_ordinary]) >>
+      fs[is_param_opcode_def,is_terminator_def] >> metis_tac[]) >> simp[]) >>
+  PURE_REWRITE_TAC [joint_config_case_def] >> BETA_TAC >>
   qexistsl_tac [`discarded'`,`n`,`owner`,`U`,`B'`,`HP`,`H'`,`f'`,`fs`,
-    `a'`,`suspended`,`sites'`,`dyn'`,`root`,`troot`,
+    `sites'`,`dyn'`,`root`,
     `src ++ [BudgetStep (LENGTH src) p i fuel (OK post) (inl_source_point
       (JointConfig stk PG (step_prov PG G i post) (step_taint i s post tn) fn inst'
         (post with vs_inst_idx := SUC s.vs_inst_idx) oms (origin_step PG om i post) hs
@@ -5649,21 +6056,27 @@ Proof
        qpat_assum `inl_boundary_target_stack tp suspended` (ACCEPT_TAC o SUBS [eq] o BETA_RULE))
 QED
 
-Triviality inl_boundary_prefix_call:
-  inl_boundary_prefix opening_ok vs C C' lo D explicit site pre
-    (JointConfig stk PG G tn fn ci s oms om hs h) dst /\
+Triviality inl_counted_prefix_call:
+  ^(inl_prefix_at pre ``JointConfig stk PG G tn fn ci s oms om hs h``
+      ``dst:lower_budget_event list`` a suspended) /\
+  inl_fit_counted_live_history C' vs troot a suspended initial active_fuel saved_fuels
+    root_fuel (SUC remaining) /\
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
   o1_run_state_ok vs /\ taint_ok fn tn ci s /\
   joint_transition C (JointConfig stk PG G tn fn ci s oms om hs h) NONE q' ==>
-  ?tail. tail <> [] /\ EVERY inl_return_copy_event (TL tail) /\
-    inl_boundary_prefix opening_ok vs C C' lo D explicit site (pre ++ [(NONE,q')]) q' (dst ++ tail)
+  ?tail b suspended' initial' active_fuel' saved_fuels'.
+    tail <> [] /\ EVERY inl_return_copy_event (TL tail) /\
+    ^(inl_prefix_at ``pre ++ [(NONE,q')] : (origin_event option # joint_config) list``
+        ``q':joint_config`` ``dst ++ tail : lower_budget_event list`` b suspended') /\
+    inl_fit_counted_live_history C' vs troot b suspended' initial' active_fuel' saved_fuels'
+      root_fuel remaining
 Proof
   BETA_TAC >> simp_tac (srw_ss()) [] >>
   disch_then (CONJUNCTS_THEN2
-    (qx_choosel_then [`discarded`,`n`,`owner`,`U`,`B`,`HP`,`H`,`f`,`fs`,`a`,
-      `suspended`,`sites`,`dyn`,`root`,`troot`,`src`,`marks`,`tmarks`,`tp`,`links`,`snapshots`]
+    (qx_choosel_then [`discarded`,`n`,`owner`,`U`,`B`,`HP`,`H`,`f`,`fs`,
+      `sites`,`dyn`,`root`,`src`,`marks`,`tmarks`,`tp`,`links`,`snapshots`]
       (MAP_EVERY assume_tac o CONJUNCTS))
-    (MAP_EVERY assume_tac o CONJUNCTS)) >>
+    (CONJUNCTS_THEN2 assume_tac (MAP_EVERY assume_tac o CONJUNCTS))) >>
   drule_all inl_boundary_source_inst_shape_at >> strip_tac >>
   drule_all lowerDloadPtrRawReachableTheory.active_inst_block_lookup >> strip_tac >>
   mp_tac (INST [mk_var ("discarded", ``:string set``) |->
@@ -5897,10 +6310,30 @@ Proof
     (strip_assume_tac o SIMP_RULE bool_ss [EVERY_DEF] o BETA_RULE) >>
   qpat_assum `inl_boundary_active_params fs' _ _ _ _ tq.bp_params _ _`
     (assume_tac o BETA_RULE) >>
-  qexists_tac `[dst_edge]` >>
-  simp_tac bool_ss [joint_config_case_def, NOT_CONS_NIL, TL, EVERY_DEF] >>
+  qexistsl_tac [`[dst_edge]`,`b`,`suspended'`,
+    `if fs' = [f] then initial else active_fuel`,`PRE active_fuel`,
+    `if fs' = [f] then saved_fuels else (initial,active_fuel)::saved_fuels`] >> BETA_TAC >>
+  simp_tac bool_ss [NOT_CONS_NIL, TL, EVERY_DEF] >>
+  (reverse conj_tac >- (
+    `active_inst b.ia_fn b.ia_inst b.ia_state` by
+      (fs[inl_site_boundary_projected_def, inl_at_activation_def] >>
+       metis_tac[execution_prefix_active]) >>
+    qpat_assum `(fs = [] /\ fs' = [f] /\ _) \/ _` (DISJ_CASES_THEN strip_assume_tac)
+    >- (mp_tac (Q.SPECL [`C'`,`vs`,`troot`,`a`,`b`,`suspended`,`initial`,`active_fuel`,`saved_fuels`,
+          `root_fuel`,`remaining`,`b.ia_state`]
+            (INST_TYPE [alpha |-> ``:inl_frame``, beta |-> ``:inl_frame list``] inl_counted_step_spliced_entry)) >>
+        impl_tac >-
+          (conj_tac >- (BETA_TAC >> simp_tac (srw_ss()) [] >> first_assum ACCEPT_TAC) >>
+           simp[]) >> simp[]) >>
+    mp_tac (Q.SPECL [`C'`,`vs`,`troot`,`a`,`b`,`f`,`fs`,`suspended`,`initial`,`active_fuel`,
+      `saved_fuels`,`root_fuel`,`remaining`]
+        (INST_TYPE [alpha |-> ``:inl_frame``, beta |-> ``:inl_frame list``] inl_counted_step_physical_call)) >>
+    impl_tac >-
+      (conj_tac >- (BETA_TAC >> simp_tac (srw_ss()) [] >> first_assum ACCEPT_TAC) >>
+       simp[]) >> simp[])) >>
+  PURE_REWRITE_TAC [joint_config_case_def] >> BETA_TAC >>
   qexistsl_tac [`discarded'`,`SUC n`,`n`,`u::U`,`B`,`MAP (op_prov H) ops`,`FEMPTY`,`g`,`fs'`,
-    `b`,`suspended'`,`sites`,`dyn`,`root`,`troot`,`src ++ [src_edge]`,
+    `sites`,`dyn`,`root`,`src ++ [src_edge]`,
     `marks`,`tmarks'`,`tq`,`links ++ [(LENGTH src,LENGTH dst)]`,`slot::snapshots`] >>
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
   TRY (qpat_assum `inl_boundary_windows_with opening_ok (inl_boundary_saved_point (slot::snapshots)) discarded' _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
@@ -5912,22 +6345,28 @@ Proof
   simp[LENGTH_APPEND]
 QED
 
-Triviality inl_boundary_prefix_return:
-  inl_boundary_prefix opening_ok vs C C' lo D explicit site pre
-    (JointConfig stk PG G tn fn i s oms om hs h) dst /\
+Triviality inl_counted_prefix_return:
+  ^(inl_prefix_at pre ``JointConfig stk PG G tn fn i s oms om hs h``
+      ``dst:lower_budget_event list`` a suspended) /\
+  inl_fit_counted_live_history C' vs troot a suspended initial active_fuel saved_fuels
+    root_fuel (SUC remaining) /\
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
   inliner_site_fresh C ist /\ o1_run_state_ok vs /\ fmp_free_ctx C /\
   (?P. EVERY (inliner_code_pred row_shape P) C.ctx_functions) /\ taint_ok fn tn i s /\
   joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
     (SOME (OriginResume fuel fn i s ret send post)) q' ==>
-  ?tail. tail <> [] /\ EVERY inl_return_copy_event (TL tail) /\
-    inl_boundary_prefix opening_ok vs C C' lo D explicit site
-      (pre ++ [(SOME (OriginResume fuel fn i s ret send post),q')]) q' (dst ++ tail)
+  ?tail b suspended' initial' active_fuel' saved_fuels'.
+    tail <> [] /\ EVERY inl_return_copy_event (TL tail) /\
+    ^(inl_prefix_at ``pre ++ [(SOME (OriginResume fuel fn i s ret send post),q')]
+          : (origin_event option # joint_config) list``
+        ``q':joint_config`` ``dst ++ tail : lower_budget_event list`` b suspended') /\
+    inl_fit_counted_live_history C' vs troot b suspended' initial' active_fuel' saved_fuels'
+      root_fuel remaining
 Proof
   BETA_TAC >> simp_tac (srw_ss()) [] >>
   disch_then (CONJUNCTS_THEN2
-    (qx_choosel_then [`discarded`,`n`,`owner`,`frames`,`B`,`HP`,`H`,`f`,`fs`,`a`,
-      `suspended`,`sites`,`dyn`,`root`,`troot`,`src`,`marks`,`tmarks`,`tp`,`links`,`snapshots`]
+    (qx_choosel_then [`discarded`,`n`,`owner`,`frames`,`B`,`HP`,`H`,`f`,`fs`,
+      `sites`,`dyn`,`root`,`src`,`marks`,`tmarks`,`tp`,`links`,`snapshots`]
       (MAP_EVERY assume_tac o CONJUNCTS))
     (MAP_EVERY assume_tac o CONJUNCTS)) >>
   qpat_assum `joint_transition _ _ _ _` (mp_tac o PURE_ONCE_REWRITE_RULE [joint_transition_return]) >>
@@ -5971,7 +6410,7 @@ Proof
   qabbrev_tac `H' = DRESTRICT u.of_prov keep` >>
   qabbrev_tac `discarded' = \serial:num. if serial = u.of_owner
     then discarded serial DIFF set outs else discarded serial` >>
-  `frame_reachable F vs C (cf::rest) PG G tn fn i s /\ ALL_DISTINCT (fn_labels fn)` by
+  `wf_function fn /\ frame_reachable F vs C (cf::rest) PG G tn fn i s /\ ALL_DISTINCT (fn_labels fn)` by
     (mp_tac (Q.INST [`stk` |-> `cf::rest`, `U` |-> `u::U`]
        (SPEC_ALL inl_boundary_source_inst_shape_at)) >> simp[Abbr `current`]) >>
   drule_all lowerDloadPtrRawReachableTheory.active_inst_block_lookup >> strip_tac >>
@@ -6050,10 +6489,19 @@ Proof
      mp_tac (BETA_RULE (Q.INST [`fn` |-> `cf.cf_fn`, `call_inst` |-> `cf.cf_inst`,
        `s` |-> `cf.cf_state`, `t` |-> `res`, `b0` |-> `ob`, `a` |-> `k`, `bk` |-> `cb`]
        (SPEC_ALL lower_budget_extend_call_resume_outside))) >> simp[]) >>
+  `active_inst a.ia_fn a.ia_inst a.ia_state /\ wf_function a.ia_fn` by
+    (`f.if_fn = fn /\ inl_at_activation vs C' a /\ inl_site_frame_position site f fs a` by
+       (qpat_assum `inl_site_boundary_projected discarded vs C C' lo D site current _ _ _ _ _ _ _ _ _ _ _ _`
+          (MAP_EVERY assume_tac o CONJUNCTS o PURE_REWRITE_RULE
+           [REWRITE_RULE [markerTheory.Abbrev_def] (ASSUME
+             ``Abbrev (current = JointConfig (cf::rest) PG G tn fn i s oms om hs h)``),inl_site_boundary_projected_def]) >>
+        rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     conj_tac >- (qpat_assum `inl_at_activation _ _ a` (ACCEPT_TAC o MATCH_MP execution_prefix_active o CONJUNCT2 o PURE_REWRITE_RULE [inl_at_activation_def])) >>
+     `wf_function f.if_fn` by simp[] >> drule_all inl_site_position_wf >> simp[]) >>
   suspend "return_edges"
 QED
 
-Resume inl_boundary_prefix_return[return_edges]:
+Resume inl_counted_prefix_return[return_edges]:
   SUBGOAL_THEN ``?b g' src_edge tail tq marks' tmarks'.
     inl_site_boundary_projected discarded' vs C C' lo D site q'
       n u.of_owner U B' u.of_params H' g' gs b saved sites0 dyn0 /\
@@ -6070,7 +6518,9 @@ Resume inl_boundary_prefix_return[return_edges]:
     inl_boundary_snapshot_stack rest gs tq earlier /\
     inl_boundary_active_ghosts discarded' lo sites0 dyn0 g' gs res b.ia_state
       u.of_params cf.cf_params (tn with t_var := DRESTRICT cf.cf_tvar keep)
-      tq.bp_params tq.bp_prov tq.bp_taint``
+      tq.bp_params tq.bp_prov tq.bp_taint /\
+    (?initial' active_fuel' saved_fuels'. inl_fit_counted_live_history C' vs troot b saved
+      initial' active_fuel' saved_fuels' root_fuel remaining)``
     (qx_choosel_then [`b`,`g'`,`src_edge`,`tail`,`tq`,`marks'`,`tmarks'`]
       (MAP_EVERY assume_tac o CONJUNCTS))
   >- (Cases_on `fs = []`
@@ -6078,7 +6528,7 @@ Resume inl_boundary_prefix_return[return_edges]:
   suspend "return_finish"
 QED
 
-Resume inl_boundary_prefix_return[retained]:
+Resume inl_counted_prefix_return[retained]:
   qpat_x_assum `fs = []` SUBST_ALL_TAC >>
   qpat_x_assum `if [] = [] then _ else _` (strip_assume_tac o SIMP_RULE bool_ss []) >>
   qpat_x_assum `suspended = _` SUBST_ALL_TAC >>
@@ -6161,10 +6611,21 @@ Resume inl_boundary_prefix_return[retained]:
      simp_tac (srw_ss()) [inl_reach_mem_taint_def, inl_reach_shared_taint_def] >>
      first_assum (ACCEPT_TAC o PURE_REWRITE_RULE [inl_reach_mem_taint_def, inl_reach_shared_taint_def])) >>
   qexistsl_tac [`b`,`g'`,`src_edge`,`[te]`,`tq`,`marks'`,`tmarks'`] >>
-  BETA_TAC >> simp[Abbr `tstk`, Abbr `tcf`]
+  BETA_TAC >> simp[Abbr `tstk`, Abbr `tcf`] >>
+  Cases_on `saved_fuels` >- (qpat_x_assum `LIST_REL _ _ []` mp_tac >> simp[listTheory.LIST_REL_def]) >> rename1 `LIST_REL _ _ (pair::sf)` >> PairCases_on `pair` >>
+  qpat_assum `LIST_REL _ _ ((pair0,pair1)::sf)` (MAP_EVERY assume_tac o CONJUNCTS o SIMP_RULE (srw_ss()) [LIST_REL_def]) >>
+  qexistsl_tac [`pair0`,`pair1`,`sf`] >>
+  mp_tac (Q.SPECL [`C'`,`vs`,`troot`,`a`,`a0`,`b`,`g`,`gs`,`saved`,`initial`,`active_fuel`,
+    `pair0`,`pair1`,`sf`,`root_fuel`,`remaining`,`0`,`ret`,`a.ia_state`,`tpost`]
+      (INST_TYPE [alpha |-> ``:inl_frame``, beta |-> ``:inl_frame list``] inl_counted_step_physical_return)) >>
+  impl_tac >- (BETA_TAC >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+    simp[] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+    qpat_assum `inl_site_boundary_projected discarded' _ _ _ _ _ _ q' _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
+    qpat_assum `q' = _` (PURE_ONCE_REWRITE_TAC o single) >>
+    simp[inl_site_boundary_projected_def,inl_at_activation_def] >> strip_tac >> imp_res_tac execution_prefix_active >> simp[]) >> simp[]
 QED
 
-Resume inl_boundary_prefix_return[flat]:
+Resume inl_counted_prefix_return[flat]:
   qpat_x_assum `~(fs = [])` (fn neq =>
     qpat_x_assum `if fs = [] then _ else _` (strip_assume_tac o SIMP_RULE bool_ss [neq])) >>
   qpat_x_assum `fs = [g]` SUBST_ALL_TAC >>
@@ -6195,7 +6656,7 @@ Resume inl_boundary_prefix_return[flat]:
     `successor` |-> `q'`, `bb` |-> `bb'`, `outs` |-> `cf.cf_inst.inst_outputs`]
     (SPEC_ALL inl_first_cut_record_projected_flat_return)) >>
   impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[Abbr `current`]) >>
-  disch_then (qx_choosel_then [`src_edge`,`tail`,`tq`,`marks'`,`tmarks'`]
+  disch_then (qx_choosel_then [`src_edge`,`tail`,`tq`,`marks'`,`tmarks'`,`last`,`jf`]
     (MAP_EVERY assume_tac o CONJUNCTS)) >>
   `f.if_owner = owner /\ g.if_owner = u.of_owner /\ g'.if_owner = u.of_owner` by
     (rpt conj_tac
@@ -6243,13 +6704,22 @@ Resume inl_boundary_prefix_return[flat]:
        ASSUME ``tq.bp_taint.t_imm = tp.bp_taint.t_imm``] >>
      first_assum (ACCEPT_TAC o PURE_REWRITE_RULE [inl_reach_mem_taint_def, inl_reach_shared_taint_def])) >>
   qexistsl_tac [`b`,`g'`,`src_edge`,`tail`,`tq`,`marks'`,`tmarks'`] >>
-  BETA_TAC >> simp[] >>
+  BETA_TAC >> simp[] >> reverse conj_tac
+  >- (qexistsl_tac [`initial`,`PRE active_fuel`,`saved_fuels`] >>
+      mp_tac (Q.SPECL [`C'`,`vs`,`troot`,`a`,`b`,`saved`,`initial`,`active_fuel`,`saved_fuels`,
+        `root_fuel`,`remaining`,`tp`,`PRE (LENGTH (tail:lower_budget_event list))`,`last`,`jf`,`jump_to site.site_return tpost`]
+         (INST_TYPE [alpha |-> ``:inl_frame``, beta |-> ``:inl_frame list``] inl_counted_step_spliced_return)) >>
+      impl_tac >- (BETA_TAC >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> TRY (simp[] >> NO_TAC)
+        >- (qpat_assum `bind_outputs _ _ a.ia_state = SOME tpost` (mp_tac o MATCH_MP venomStepPropsTheory.bind_outputs_ok_halted) >> simp[jump_to_def])
+        >> qpat_assum `inl_site_boundary_projected discarded' _ _ _ _ _ _ q' _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
+        qpat_assum `q' = _` (PURE_ONCE_REWRITE_TAC o single) >>
+        simp[inl_site_boundary_projected_def,inl_at_activation_def] >> strip_tac >> imp_res_tac execution_prefix_active >> simp[]) >> simp[]) >>
   qpat_assum `tp.bp_stack = MAP SND (FILTER FST (slot::earlier))` (fn eq =>
     qpat_assum `inl_boundary_target_stack tp saved` (mp_tac o SUBS [eq] o BETA_RULE)) >>
   simp[]
 QED
 
-Resume inl_boundary_prefix_return[return_finish]:
+Resume inl_counted_prefix_return[return_finish]:
   `inl_boundary_saved_with (inl_boundary_saved_point (slot::earlier)) discarded
      vs C C' lo D site rest U gs b saved sites0 dyn0` by
     (irule inl_boundary_saved_with_advance_maps >> qexistsl_tac [`a0`,`dyn0`,`sites0`] >>
@@ -6281,13 +6751,15 @@ Resume inl_boundary_prefix_return[return_finish]:
     (strip_assume_tac o SIMP_RULE bool_ss [EVERY_DEF] o BETA_RULE) >>
   qpat_assum `inl_splice_recorded_path C C' site root troot (src ++ [src_edge]) (dst ++ tail) _ _ _`
     (strip_assume_tac o MATCH_MP inl_splice_recorded_last_suffix) >>
-  qexists_tac `tail` >>
+  qpat_x_assum `?initial' active_fuel' saved_fuels'. _` (qx_choosel_then [`init`,`af`,`sf`] assume_tac) >>
+  qexistsl_tac [`tail`,`b`,`saved`,`init`,`af`,`sf`] >>
   simp_tac bool_ss [joint_config_case_def] >>
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- (qpat_assum `EVERY _ (TL tail)`
     (ACCEPT_TAC o SIMP_RULE (srw_ss()) [])) >>
+  reverse conj_tac >- (pop_assum (mp_tac o BETA_RULE) >> simp_tac (srw_ss()) []) >>
   qexistsl_tac [`discarded'`,`n`,`u.of_owner`,`U`,`B'`,`u.of_params`,`H'`,`g'`,`gs`,
-    `b`,`saved`,`sites0`,`dyn0`,`root`,`troot`,`src ++ [src_edge]`,
+    `sites0`,`dyn0`,`root`,`src ++ [src_edge]`,
     `marks'`,`tmarks'`,`tq`,`links ++ [(LENGTH src,LENGTH dst)]`,`earlier`] >>
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
   TRY (qpat_assum `inl_boundary_windows_with opening_ok (inl_boundary_saved_point earlier) discarded' _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
@@ -6299,7 +6771,7 @@ Resume inl_boundary_prefix_return[return_finish]:
   simp[LENGTH_APPEND]
 QED
 
-Finalise inl_boundary_prefix_return[local]
+Finalise inl_counted_prefix_return[local]
 
 Overload inl_before_first_cut[local] =
   ``\cfg. case cfg of JointConfig stk PG G tn fn i s oms om hs h =>
@@ -6400,10 +6872,12 @@ Proof
   metis_tac[o1SafeUptoTheory.taint_within_upto_whole]
 QED
 
-Triviality inl_boundary_prefix_step:
+Triviality inl_counted_prefix_step:
   inl_before_first_cut q /\ joint_transition C q ev q' /\
   inl_boundary_source_checks lo D C q /\
-  inl_boundary_prefix opening_ok vs C C' lo D explicit site pre q dst /\
+  ^(inl_prefix_at pre ``q:joint_config`` ``dst:lower_budget_event list`` a suspended) /\
+  inl_fit_counted_live_history C' vs troot a suspended initial active_fuel saved_fuels
+    root_fuel (SUC remaining) /\
   inl_site_layout C C' id ist ist' site /\
   inliner_shape_ok_at shape C /\ inliner_site_fresh C ist /\
   EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
@@ -6419,8 +6893,12 @@ Triviality inl_boundary_prefix_step:
     inliner_allocation_fits vs C' j point.bp_state /\
     point.bp_state.vs_alloca_next < dimword (:256) /\
     (ctx_has_dalloca C' ==> point.bp_state.vs_alloca_next <= w2n vs.vs_initial_fmp)) ==>
-  ?tail. tail <> [] /\ EVERY inl_return_copy_event (TL tail) /\
-    inl_boundary_prefix opening_ok vs C C' lo D explicit site (pre ++ [(ev,q')]) q' (dst ++ tail)
+  ?tail b suspended' initial' active_fuel' saved_fuels'.
+    tail <> [] /\ EVERY inl_return_copy_event (TL tail) /\
+    ^(inl_prefix_at ``pre ++ [(ev,q')] : (origin_event option # joint_config) list``
+        ``q':joint_config`` ``dst ++ tail : lower_budget_event list`` b suspended') /\
+    inl_fit_counted_live_history C' vs troot b suspended' initial' active_fuel' saved_fuels'
+      root_fuel remaining
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   namedCases_on `q` ["stk PG G tn fn i s oms om hs h"] >>
@@ -6428,17 +6906,18 @@ Proof
     (MAP_EVERY assume_tac o CONJUNCTS o SIMP_RULE bool_ss [joint_config_case_def] o BETA_RULE) >>
   qpat_x_assum `inl_boundary_source_checks lo D C (JointConfig stk PG G tn fn i s oms om hs h)`
     (MAP_EVERY assume_tac o CONJUNCTS o SIMP_RULE bool_ss [joint_config_case_def] o BETA_RULE) >>
+  RULE_ASSUM_TAC (BETA_RULE o PURE_REWRITE_RULE [joint_config_case_def]) >>
   `vs.vs_vars = FEMPTY /\ ~vs.vs_halted` by fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
   `ev = NONE \/ (?fuel post. ev = SOME (OriginOrdinary fuel post)) \/
     (?fuel post. ev = SOME (OriginBlock fuel post)) \/
     (?fuel ret send post. ev = SOME (OriginResume fuel fn i s ret send post))` by
     (qpat_assum `joint_transition C _ ev q'` (mp_tac o PURE_ONCE_REWRITE_RULE [joint_transition_cases]) >>
-     disch_then (REPEAT_TCL DISJ_CASES_THEN (REPEAT_TCL CHOOSE_THEN STRIP_ASSUME_TAC)) >> gvs[] >>
+     POP_ASSUM_LIST (K ALL_TAC) >> disch_then (REPEAT_TCL DISJ_CASES_THEN (REPEAT_TCL CHOOSE_THEN STRIP_ASSUME_TAC)) >> gvs[] >>
      metis_tac[])
   >- (qpat_x_assum `ev = NONE` SUBST_ALL_TAC >>
       mp_tac (Q.INST [`ci` |-> `i`]
-        (SPEC_ALL (INST_TYPE [alpha |-> ``:origin_event``] inl_boundary_prefix_call))) >>
-      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> disch_then ACCEPT_TAC)
+        (SPEC_ALL (INST_TYPE [alpha |-> ``:origin_event``] inl_counted_prefix_call))) >>
+      impl_tac >- (PURE_REWRITE_TAC [joint_config_case_def] >> BETA_TAC >> rpt conj_tac >> first_assum ACCEPT_TAC) >> disch_then (ACCEPT_TAC o BETA_RULE))
   >- (rename1 `ev = SOME (OriginOrdinary fuel post)` >>
       qpat_x_assum `ev = SOME (OriginOrdinary fuel post)` SUBST_ALL_TAC >>
       `inl_effect_request_scope D tn s (OK post)` by
@@ -6446,18 +6925,18 @@ Proof
            (MAP_EVERY assume_tac o CONJUNCTS o PURE_REWRITE_RULE [joint_transition_ordinary]) >>
          qpat_assum `!fuel post. _ ==> inl_effect_request_scope D tn s (OK post)`
            (qspecl_then [`fuel`,`post`] mp_tac) >> simp[]) >>
-      mp_tac (SPEC_ALL inl_boundary_prefix_ordinary) >>
-      impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[])) >> disch_then ACCEPT_TAC)
+      mp_tac (SPEC_ALL inl_counted_prefix_ordinary) >>
+      impl_tac >- (PURE_REWRITE_TAC [joint_config_case_def] >> BETA_TAC >> rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[])) >> disch_then (ACCEPT_TAC o BETA_RULE))
   >- (rename1 `ev = SOME (OriginBlock fuel post)` >>
       qpat_x_assum `ev = SOME (OriginBlock fuel post)` SUBST_ALL_TAC >>
-      mp_tac (Q.INST [`sp` |-> `post`] (SPEC_ALL inl_boundary_prefix_block_at)) >>
-      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> disch_then ACCEPT_TAC) >>
+      mp_tac (Q.INST [`sp` |-> `post`] (SPEC_ALL inl_counted_prefix_block_at)) >>
+      impl_tac >- (PURE_REWRITE_TAC [joint_config_case_def] >> BETA_TAC >> rpt conj_tac >> first_assum ACCEPT_TAC) >> disch_then (ACCEPT_TAC o BETA_RULE)) >>
   rename1 `ev = SOME (OriginResume fuel fn i s ret send post)` >>
   qpat_x_assum `ev = SOME (OriginResume fuel fn i s ret send post)` SUBST_ALL_TAC >>
-  mp_tac (SPEC_ALL inl_boundary_prefix_return) >>
-  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  mp_tac (SPEC_ALL inl_counted_prefix_return) >>
+  impl_tac >- (PURE_REWRITE_TAC [joint_config_case_def] >> BETA_TAC >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
     qexists_tac `P` >> first_assum ACCEPT_TAC) >>
-  disch_then ACCEPT_TAC
+  disch_then (ACCEPT_TAC o BETA_RULE)
 QED
 
 Overload inl_boundary_covers[local] =
@@ -6924,6 +7403,137 @@ Proof
   disch_then ACCEPT_TAC
 QED
 
+fun inl_forget_count_tac cfg =
+  pop_assum (mp_tac o CONJUNCT1) >> Cases_on cfg >>
+  PURE_REWRITE_TAC [joint_config_case_def] >> BETA_TAC >>
+  disch_then (qx_choosel_then [`d0`,`n0`,`o0`,`U0`,`B0`,`HP0`,`H0`,`f0'`,`fs0`,`sites0`,`dyn0`,
+    `root0`,`source0`,`marks0`,`tmarks0`,`tq0`,`links0`,`snapshots0`] assume_tac) >>
+  qexistsl_tac [`d0`,`n0`,`o0`,`U0`,`B0`,`HP0`,`H0`,`f0'`,`fs0`,`a`,`suspended`,`sites0`,`dyn0`,
+    `root0`,`troot`,`source0`,`marks0`,`tmarks0`,`tq0`,`links0`,`snapshots0`] >>
+  first_assum (ACCEPT_TAC o BETA_RULE);
+
+(* extra is what the source run still has to do after pre: the root's fuel
+   is one more than the whole length, and what is left at prior is the rest
+   of pre and extra. *)
+Triviality inl_counted_prefix_until_row:
+  joint_initial vs C start /\ joint_segment C start pre
+    (JointConfig stk PG G tn fn i s oms om hs h) /\
+  (!k. k < LENGTH pre ==>
+    inl_before_first_cut (EL k (start::MAP SND pre)) /\
+    within_cut (EL k (start::MAP SND pre))) /\
+  inl_site_layout C C' id ist ist' site /\
+  inliner_shape_ok_at shape C /\ ctx_wf C' /\ inliner_site_fresh C ist /\
+  EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
+  EVERY (\f. LENGTH (fn_entry_insts f) < dimword (:256))
+    (reachable_ctx C).ctx_functions /\
+  inliner_ptr_row_at row_shape C /\
+  o1_run_state_ok vs /\ dead_wf D /\ fmp_free_ctx C /\
+  EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
+  reserved_intervals_wf C.ctx_global_reserved /\ fixed_region_reserved lo C /\
+  lo <= vs.vs_alloca_next /\ source_ok start /\
+  (!pre q dst ev q'.
+    joint_segment C start pre q /\
+    (!k. k < LENGTH pre ==>
+      inl_before_first_cut (EL k (start::MAP SND pre)) /\
+      within_cut (EL k (start::MAP SND pre))) /\
+    ~limit dst /\ inl_before_first_cut q /\ within_cut q /\ joint_transition C q ev q' /\
+    inl_boundary_prefix opening_ok vs C C' lo D explicit site pre q dst /\ source_ok q ==>
+    inl_boundary_source_checks lo D C q /\ source_ok q') /\
+  (ctx_has_dalloca C' ==> vs.vs_alloca_next <= w2n vs.vs_initial_fmp) /\
+  (!history root marks point j.
+    ~limit history /\ lower_budget_entry_point vs C' root /\
+    lower_budget_path F (D,lo,explicit,C') root history marks point /\
+    raw_reachable vs C' point.bp_fn j point.bp_state ==>
+    opening_ok j point.bp_state /\
+    inliner_allocation_fits vs C' j point.bp_state /\
+    point.bp_state.vs_alloca_next < dimword (:256) /\
+    (ctx_has_dalloca C' ==> point.bp_state.vs_alloca_next <= w2n vs.vs_initial_fmp)) ==>
+  ?prior q dst a suspended troot initial active_fuel saved_fuels.
+    IS_PREFIX pre prior /\ joint_segment C start prior q /\
+    ((prior = pre /\ q = JointConfig stk PG G tn fn i s oms om hs h) \/ limit dst) /\
+    source_ok q /\
+    ^(inl_prefix_at ``prior : (origin_event option # joint_config) list`` ``q:joint_config``
+        ``dst:lower_budget_event list`` a suspended) /\
+    inl_fit_counted_live_history C' vs troot a suspended initial active_fuel saved_fuels
+      (SUC (LENGTH pre + extra)) (LENGTH pre - LENGTH prior + extra) /\
+    inl_boundary_covers source_ok opening_ok vs C C' lo D explicit site start prior dst
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_then (qx_choosel_then [`pol`,`foot`] (MAP_EVERY assume_tac o CONJUNCTS))
+    inliner_ptr_row_at_code_pred >>
+  `EVERY (inliner_code_pred row_shape pol) C.ctx_functions` by fs[EVERY_MEM] >>
+  `LENGTH (fn_entry_insts site.site_callee) < dimword (:256)` by
+    (qpat_assum `inl_site_layout C C' id ist ist' site`
+       (strip_assume_tac o SIMP_RULE bool_ss [inl_site_layout_def, LET_THM]) >>
+     fs[EVERY_MEM, scoped_count_reachable_ctx] >>
+     qpat_assum `!g. MEM g _ ==> LENGTH (fn_entry_insts g) < dimword (:256)`
+       (drule_then ACCEPT_TAC)) >>
+  mp_tac (BETA_RULE (Q.INST
+    [`row` |-> `\prefix q dst.
+       LENGTH prefix <= LENGTH (pre : (origin_event option # joint_config) list) ==> source_ok q /\
+       ?a suspended troot initial active_fuel saved_fuels.
+         ^(inl_prefix_at ``prefix : (origin_event option # joint_config) list``
+           ``q:joint_config`` ``dst:lower_budget_event list`` a suspended) /\
+         inl_fit_counted_live_history C' vs troot a suspended initial active_fuel saved_fuels
+           (SUC (LENGTH pre + extra)) (LENGTH pre - LENGTH prefix + extra)`,
+     `guard` |-> `\q. inl_before_first_cut q /\ within_cut q`, `internal` |-> `inl_return_copy_event`]
+      (INST_TYPE [alpha |-> ``:lower_budget_event``] inl_boundary_prefix_cuts))) >>
+  impl_tac >-
+    (conj_tac
+     >- (simp_tac bool_ss [LENGTH,arithmeticTheory.ZERO_LESS_EQ] >> conj_tac >- first_assum ACCEPT_TAC >>
+          mp_tac (Q.INST [`remaining` |-> `LENGTH (pre:(origin_event option # joint_config) list) + extra`]
+            (SPEC_ALL (INST_TYPE [alpha |-> ``:inl_frame``, beta |-> ``:inl_frame list``]
+              inl_counted_prefix_entry))) >>
+         impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+         disch_then (qx_choosel_then [`a`,`troot`] assume_tac) >>
+         qexistsl_tac [`a`,`[]`,`troot`,`SUC (LENGTH (pre:(origin_event option # joint_config) list) + extra)`,`LENGTH (pre:(origin_event option # joint_config) list) + extra`,`[]`] >>
+         pop_assum (CONJUNCTS_THEN2 assume_tac assume_tac) >> conj_tac >- first_assum (ACCEPT_TAC o SIMP_RULE bool_ss [LENGTH] o BETA_RULE) >>
+         PURE_REWRITE_TAC [arithmeticTheory.SUB_0] >> first_assum ACCEPT_TAC) >>
+     qx_genl_tac [`prefix`,`q`,`ev`,`q'`,`dst`] >>
+     disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+     Cases_on `LENGTH prefix < LENGTH pre`
+     >- (`LENGTH prefix <= LENGTH pre` by decide_tac >>
+       qpat_assum `LENGTH prefix <= LENGTH pre ==> _` (drule_then (CONJUNCTS_THEN2 assume_tac
+         (qx_choosel_then [`a`,`suspended`,`troot`,`initial`,`active_fuel`,`saved_fuels`] assume_tac))) >>
+       `inl_boundary_prefix opening_ok vs C C' lo D explicit site prefix q dst` by
+         (inl_forget_count_tac [QUOTE "q"]) >>
+       `inl_boundary_source_checks lo D C q /\ source_ok q'` by
+       (qpat_assum `!pre q dst ev q'. _ ==> inl_boundary_source_checks lo D C q /\ source_ok q'`
+          (qspecl_then [`prefix`,`q`,`dst`,`ev`,`q'`] mp_tac) >> BETA_TAC >>
+        impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> disch_then ACCEPT_TAC) >>
+
+       `LENGTH pre - LENGTH prefix + extra = SUC (LENGTH pre - SUC (LENGTH prefix) + extra)` by decide_tac >>
+       pop_assum (fn eq => qpat_assum `_ /\ inl_fit_counted_live_history _ _ _ _ _ _ _ _ _ _`
+         (MAP_EVERY assume_tac o CONJUNCTS o PURE_ONCE_REWRITE_RULE [eq])) >>
+       mp_tac (BETA_RULE (Q.INST [`pre` |-> `prefix`, `P` |-> `pol`,
+         `root_fuel` |-> `SUC (LENGTH pre + extra)`,
+         `remaining` |-> `LENGTH pre - SUC (LENGTH (prefix:(origin_event option # joint_config) list)) + extra`] (SPEC_ALL inl_counted_prefix_step))) >>
+       impl_tac >- (rpt conj_tac >> TRY (first_assum (ACCEPT_TAC o BETA_RULE)) >>
+         qx_genl_tac [`root`,`marks`,`point`,`j`] >>
+         qpat_assum `!history root marks point j. _ ==> opening_ok j point.bp_state /\ _`
+           (qspecl_then [`dst`,`root`,`marks`,`point`,`j`] mp_tac) >> simp[]) >>
+       disch_then (qx_choosel_then [`tail`,`b`,`saved`,`init`,`af`,`sf`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
+       qexists_tac `tail` >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+       strip_tac >> conj_tac >- first_assum ACCEPT_TAC >> qexistsl_tac [`b`,`saved`,`troot`,`init`,`af`,`sf`] >> simp[LENGTH_APPEND]) >>
+     qexists_tac `[HD dst]` >> simp[] >> decide_tac) >>
+  disch_then (qspecl_then [`pre`,`JointConfig stk PG G tn fn i s oms om hs h`] mp_tac) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  BETA_TAC >>
+  disch_then (qx_choosel_then [`prior`,`q`,`dst`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
+  drule_then assume_tac rich_listTheory.IS_PREFIX_LENGTH >>
+  qpat_assum `LENGTH prior <= LENGTH pre ==> _` (drule_then (CONJUNCTS_THEN2 assume_tac (qx_choosel_then [`aP`,`suspendedP`,`trootP`,`initialP`,`active_fuelP`,`saved_fuelsP`] assume_tac))) >>
+  qexistsl_tac [`prior`,`q`,`dst`,`aP`,`suspendedP`,`trootP`,`initialP`,`active_fuelP`,`saved_fuelsP`] >>
+  pop_assum (MAP_EVERY assume_tac o CONJUNCTS) >>
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  qx_gen_tac `k` >> strip_tac >> qpat_assum `!k. k <= LENGTH dst ==> _` (drule_then
+    (DISJ_CASES_THEN2 (qx_choosel_then [`prefix`,`q'`,`cut`] (MAP_EVERY assume_tac o CONJUNCTS)) assume_tac))
+  >- (disj1_tac >> qexistsl_tac [`prefix`,`q'`,`cut`] >> ntac 4 (conj_tac >- first_assum ACCEPT_TAC) >>
+      `LENGTH prefix <= LENGTH pre` by (imp_res_tac rich_listTheory.IS_PREFIX_LENGTH >> decide_tac) >>
+      qpat_assum `LENGTH prefix <= LENGTH pre ==> _` (drule_then
+        (CONJUNCTS_THEN2 assume_tac (qx_choosel_then [`a`,`suspended`,`troot`,`initial`,`active_fuel`,`saved_fuels`] assume_tac))) >>
+      conj_tac >- first_assum ACCEPT_TAC >> inl_forget_count_tac [QUOTE "q'"]) >> disj2_tac >> first_assum ACCEPT_TAC
+QED
+
 Triviality inl_boundary_prefix_until_row:
   joint_initial vs C start /\ joint_segment C start pre
     (JointConfig stk PG G tn fn i s oms om hs h) /\
@@ -6964,89 +7574,15 @@ Triviality inl_boundary_prefix_until_row:
     inl_boundary_covers source_ok opening_ok vs C C' lo D explicit site start prior dst
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  drule_then (qx_choosel_then [`pol`,`foot`] (MAP_EVERY assume_tac o CONJUNCTS))
-    inliner_ptr_row_at_code_pred >>
-  `EVERY (inliner_code_pred row_shape pol) C.ctx_functions` by fs[EVERY_MEM] >>
-  `LENGTH (fn_entry_insts site.site_callee) < dimword (:256)` by
-    (qpat_assum `inl_site_layout C C' id ist ist' site`
-       (strip_assume_tac o SIMP_RULE bool_ss [inl_site_layout_def, LET_THM]) >>
-     fs[EVERY_MEM, scoped_count_reachable_ctx] >>
-     qpat_assum `!g. MEM g _ ==> LENGTH (fn_entry_insts g) < dimword (:256)`
-       (drule_then ACCEPT_TAC)) >>
-  mp_tac (BETA_RULE (Q.INST
-    [`row` |-> `\prefix q dst.
-       source_ok q /\ inl_boundary_prefix opening_ok vs C C' lo D explicit site prefix q dst`,
-     `guard` |-> `\q. inl_before_first_cut q /\ within_cut q`, `internal` |-> `inl_return_copy_event`]
-      (INST_TYPE [alpha |-> ``:lower_budget_event``] inl_boundary_prefix_cuts))) >>
-  impl_tac >-
-    (conj_tac
-     >- (mp_tac (BETA_RULE (SPEC_ALL inl_boundary_prefix_entry)) >> simp[]) >>
-     qx_genl_tac [`prefix`,`q`,`ev`,`q'`,`dst`] >>
-     disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-     `inl_boundary_source_checks lo D C q /\ source_ok q'` by
-       (qpat_assum `!pre q dst ev q'. _ ==> inl_boundary_source_checks lo D C q /\ source_ok q'`
-          (qspecl_then [`prefix`,`q`,`dst`,`ev`,`q'`] mp_tac) >> BETA_TAC >>
-        impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> disch_then ACCEPT_TAC) >>
-     mp_tac (BETA_RULE (Q.INST [`pre` |-> `prefix`, `P` |-> `pol`] (SPEC_ALL inl_boundary_prefix_step))) >>
-     impl_tac >-
-       (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-        qx_genl_tac [`root`,`marks`,`point`,`j`] >>
-        qpat_assum `!history root marks point j. _ ==> opening_ok j point.bp_state /\ _`
-          (qspecl_then [`dst`,`root`,`marks`,`point`,`j`] mp_tac) >> simp[]) >>
-     disch_then (qx_choose_then `tail` (MAP_EVERY assume_tac o CONJUNCTS)) >>
-     qexists_tac `tail` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  disch_then (qspecl_then [`pre`,`JointConfig stk PG G tn fn i s oms om hs h`] mp_tac) >>
+  mp_tac (Q.INST [`extra` |-> `0`] (SPEC_ALL inl_counted_prefix_until_row)) >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  BETA_TAC >>
-  disch_then (qx_choosel_then [`prior`,`q`,`dst`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
-  qexistsl_tac [`prior`,`q`,`dst`] >> asm_rewrite_tac[]
+  disch_then (qx_choosel_then [`prior`,`q`,`dst`,`a`,`suspended`,`troot`,
+    `initial`,`active_fuel`,`saved_fuels`]
+    (fn th => MAP_EVERY assume_tac (CONJUNCTS th @ [funpow 4 CONJUNCT2 th]))) >>
+  qexistsl_tac [`prior`,`q`,`dst`] >> rpt conj_tac >>
+  TRY (first_assum ACCEPT_TAC) >> inl_forget_count_tac [QUOTE "q"]
 QED
 
-(* TEMPORARILY CHEATED - diagnostic replay, original tactic failed.
-Proof
-  ACCEPT_TAC (REWRITE_RULE [inliner_ptr_row_at_o1, inliner_code_pred_def]
-    (Q.INST [`row_shape` |-> `ShapeO1`] inl_boundary_prefix_until_row))
-QED
-*)
-(* TEMPORARILY CHEATED - verbatim replay failed.
-   The saved branch cannot establish the callee entry-instruction length bound.
-Proof
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  first_x_assum (qx_choosel_then [`pol`,`foot`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
-  `EVERY (fn_ptr_ok pol) C.ctx_functions` by fs[EVERY_MEM] >>
-  `LENGTH (fn_entry_insts site.site_callee) < dimword (:256)` by
-    (qpat_assum `inl_site_layout C C' id ist ist' site`
-       (strip_assume_tac o SIMP_RULE bool_ss [inl_site_layout_def, LET_THM]) >>
-     fs[EVERY_MEM]) >>
-  mp_tac (BETA_RULE (Q.INST
-    [`row` |-> `\prefix q dst.
-       source_ok q /\ inl_boundary_prefix opening_ok vs C C' lo D explicit site prefix q dst`,
-     `guard` |-> `inl_before_first_cut`, `internal` |-> `inl_return_copy_event`]
-      (INST_TYPE [alpha |-> ``:lower_budget_event``] inl_boundary_prefix_cuts))) >>
-  impl_tac >-
-    (conj_tac
-     >- (mp_tac (BETA_RULE (SPEC_ALL inl_boundary_prefix_entry)) >> simp[]) >>
-     qx_genl_tac [`prefix`,`q`,`ev`,`q'`,`dst`] >>
-     disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-     `inl_boundary_source_checks lo D C q /\ source_ok q'` by
-       (qpat_assum `!pre q dst ev q'. _ ==> inl_boundary_source_checks lo D C q /\ source_ok q'`
-          (qspecl_then [`prefix`,`q`,`dst`,`ev`,`q'`] mp_tac) >> BETA_TAC >>
-        impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> disch_then ACCEPT_TAC) >>
-     mp_tac (BETA_RULE (Q.INST [`pre` |-> `prefix`, `P` |-> `pol`] (SPEC_ALL inl_boundary_prefix_step))) >>
-     impl_tac >-
-       (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-        qx_genl_tac [`root`,`marks`,`point`,`j`] >>
-        qpat_assum `!history root marks point j. _ ==> opening_ok j point.bp_state /\ _`
-          (qspecl_then [`dst`,`root`,`marks`,`point`,`j`] mp_tac) >> simp[]) >>
-     disch_then (qx_choose_then `tail` (MAP_EVERY assume_tac o CONJUNCTS)) >>
-     qexists_tac `tail` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  disch_then (qspecl_then [`pre`,`JointConfig stk PG G tn fn i s oms om hs h`] mp_tac) >>
-  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  BETA_TAC >>
-  disch_then (qx_choosel_then [`prior`,`q`,`dst`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
-  qexistsl_tac [`prior`,`q`,`dst`] >> asm_rewrite_tac[]
-QED
-*)
 Triviality inl_boundary_prefix_until:
   joint_initial vs C start /\ joint_segment C start pre
     (JointConfig stk PG G tn fn i s oms om hs h) /\
@@ -7088,7 +7624,82 @@ Triviality inl_boundary_prefix_until:
     source_ok q /\ inl_boundary_prefix opening_ok vs C C' lo D explicit site prior q dst /\
     inl_boundary_covers source_ok opening_ok vs C C' lo D explicit site start prior dst
 Proof
-  cheat
+  PURE_REWRITE_TAC [scoped_count_reachable_ctx] >>
+  ACCEPT_TAC (PURE_REWRITE_RULE [inliner_ptr_row_at_o1, inliner_code_pred_def,
+    scoped_count_reachable_ctx, AND_CLAUSES]
+    (BETA_RULE (Q.INST [`row_shape` |-> `ShapeO1`, `within_cut` |-> `\q. T`]
+      (SPEC_ALL inl_boundary_prefix_until_row))))
+QED
+
+Triviality inl_counted_prefix_until_scoped:
+  joint_initial vs C start /\ joint_segment C start pre
+    (JointConfig stk PG G tn fn i s oms om hs h) /\
+  (!k. k < LENGTH pre ==> case EL k (start::MAP SND pre) of
+     JointConfig ks KP K kt kfn ki st kos ko khs kh =>
+       ~cut_safe_decode_stop K kt kfn st /\
+       ~(ki.inst_opcode = RETURNDATACOPY /\ in_revert_forward kfn st /\
+         rfp_cut_safe_at kfn st)) /\
+  inl_site_layout C C' id ist ist' site /\
+  inliner_shape_ok_at shape C /\ ctx_wf C' /\ inliner_site_fresh C ist /\
+  EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
+  EVERY (\f. LENGTH (fn_entry_insts f) < dimword (:256))
+    (reachable_ctx C).ctx_functions /\
+  inliner_ptr_row_at row_shape C /\
+  o1_run_state_ok vs /\ dead_wf D /\ fmp_free_ctx C /\
+  EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
+  reserved_intervals_wf C.ctx_global_reserved /\ fixed_region_reserved lo C /\
+  lo <= vs.vs_alloca_next /\ fmp_free_ctx C' /\
+  inl_boundary_scoped_access vs C lo D /\ vs.vs_alloca_next < dimword (:256) /\
+  (ctx_has_dalloca C' ==> vs.vs_alloca_next <= w2n vs.vs_initial_fmp) /\
+  (!history root marks point j.
+    ~limit history /\ lower_budget_entry_point vs C' root /\
+    lower_budget_path F (D,lo,explicit,C') root history marks point /\
+    raw_reachable vs C' point.bp_fn j point.bp_state ==>
+    opening_ok j point.bp_state /\
+    inl_scoped_headroom_at (inl_restore_interior_at point.bp_fn point.bp_state)
+      C' point.bp_fn j point.bp_state /\
+    inliner_allocation_fits vs C' j point.bp_state /\
+    point.bp_state.vs_alloca_next < dimword (:256) /\
+    (ctx_has_dalloca C' ==> point.bp_state.vs_alloca_next <= w2n vs.vs_initial_fmp)) ==>
+  ?prior q dst a suspended troot initial active_fuel saved_fuels.
+    IS_PREFIX pre prior /\ joint_segment C start prior q /\
+    ((prior = pre /\ q = JointConfig stk PG G tn fn i s oms om hs h) \/ limit dst) /\
+    inl_boundary_scoped_source vs C q /\
+    ^(inl_prefix_at ``prior : (origin_event option # joint_config) list`` ``q:joint_config``
+        ``dst:lower_budget_event list`` a suspended) /\
+    inl_fit_counted_live_history C' vs troot a suspended initial active_fuel saved_fuels
+      (SUC (LENGTH pre + extra)) (LENGTH pre - LENGTH prior + extra) /\
+    inl_boundary_covers (inl_boundary_scoped_source vs C) opening_ok
+      vs C C' lo D explicit site start prior dst
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `ctx_has_dalloca C ==> vs.vs_alloca_next <= w2n vs.vs_initial_fmp` by
+    metis_tac[inl_site_layout_has_dalloca_distinct, inliner_shape_context_functions_at] >>
+  `inl_boundary_scoped_source vs C start` by
+    (drule_all_then ACCEPT_TAC inl_boundary_scoped_source_initial) >>
+  drule_then (qx_choosel_then [`pol`,`foot`] (MAP_EVERY assume_tac o CONJUNCTS))
+    inliner_ptr_row_at_code_pred >>
+  `EVERY (inliner_code_pred row_shape pol) C.ctx_functions` by fs[EVERY_MEM] >>
+  mp_tac (Q.INST [`source_ok` |-> `inl_boundary_scoped_source vs C`,
+    `within_cut` |-> `\q. T`]
+    (SPEC_ALL inl_counted_prefix_until_row)) >> BETA_TAC >> PURE_REWRITE_TAC [AND_CLAUSES] >>
+  impl_tac >- (rpt conj_tac >> TRY (first_assum (ACCEPT_TAC o BETA_RULE))
+    >- (qx_genl_tac [`pre0`,`q`,`dst`,`ev`,`q'`] >>
+        disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+        mp_tac (Q.INST [`P` |-> `pol`,`pre` |-> `pre0`]
+          (SPEC_ALL (INST_TYPE [alpha |-> ``:origin_event option # joint_config``]
+            inl_boundary_scoped_source_advance))) >>
+        BETA_TAC >> impl_tac >- (rpt conj_tac >> TRY (first_assum (ACCEPT_TAC o BETA_RULE)) >>
+          qx_genl_tac [`root`,`marks`,`point`,`j`] >>
+          qpat_assum `!history root marks point j. _ ==> opening_ok j point.bp_state /\ _`
+            (qspecl_then [`dst`,`root`,`marks`,`point`,`j`] mp_tac) >>
+          simp[]) >>
+        disch_then ACCEPT_TAC) >>
+    qx_genl_tac [`history`,`root`,`marks`,`point`,`j`] >>
+    qpat_assum `!history root marks point j. _ ==> opening_ok j point.bp_state /\ _`
+      (qspecl_then [`history`,`root`,`marks`,`point`,`j`] mp_tac) >>
+    simp[]) >>
+  disch_then ACCEPT_TAC
 QED
 
 Triviality inl_boundary_prefix_until_scoped:
@@ -7128,33 +7739,13 @@ Triviality inl_boundary_prefix_until_scoped:
     inl_boundary_covers (inl_boundary_scoped_source vs C) opening_ok vs C C' lo D explicit site start prior dst
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  `ctx_has_dalloca C ==> vs.vs_alloca_next <= w2n vs.vs_initial_fmp` by
-    metis_tac[inl_site_layout_has_dalloca_distinct, inliner_shape_context_functions_at] >>
-  `inl_boundary_scoped_source vs C start` by
-    (drule_all_then ACCEPT_TAC inl_boundary_scoped_source_initial) >>
-  drule_then (qx_choosel_then [`pol`,`foot`] (MAP_EVERY assume_tac o CONJUNCTS))
-    inliner_ptr_row_at_code_pred >>
-  `EVERY (inliner_code_pred row_shape pol) C.ctx_functions` by fs[EVERY_MEM] >>
-  mp_tac (Q.INST [`source_ok` |-> `inl_boundary_scoped_source vs C`,
-    `within_cut` |-> `\q. T`]
-    (SPEC_ALL inl_boundary_prefix_until_row)) >> BETA_TAC >> PURE_REWRITE_TAC [AND_CLAUSES] >>
-  impl_tac >- (rpt conj_tac >> TRY (first_assum (ACCEPT_TAC o BETA_RULE))
-    >- (qx_genl_tac [`pre0`,`q`,`dst`,`ev`,`q'`] >>
-        disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-        mp_tac (Q.INST [`P` |-> `pol`,`pre` |-> `pre0`]
-          (SPEC_ALL (INST_TYPE [alpha |-> ``:origin_event option # joint_config``]
-            inl_boundary_scoped_source_advance))) >>
-        BETA_TAC >> impl_tac >- (rpt conj_tac >> TRY (first_assum (ACCEPT_TAC o BETA_RULE)) >>
-          qx_genl_tac [`root`,`marks`,`point`,`j`] >>
-          qpat_assum `!history root marks point j. _ ==> opening_ok j point.bp_state /\ _`
-            (qspecl_then [`dst`,`root`,`marks`,`point`,`j`] mp_tac) >>
-          simp[]) >>
-        disch_then ACCEPT_TAC) >>
-    qx_genl_tac [`history`,`root`,`marks`,`point`,`j`] >>
-    qpat_assum `!history root marks point j. _ ==> opening_ok j point.bp_state /\ _`
-      (qspecl_then [`history`,`root`,`marks`,`point`,`j`] mp_tac) >>
-    simp[]) >>
-  disch_then ACCEPT_TAC
+  mp_tac (Q.INST [`extra` |-> `0`] (SPEC_ALL inl_counted_prefix_until_scoped)) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (qx_choosel_then [`prior`,`q`,`dst`,`a`,`suspended`,`troot`,
+    `initial`,`active_fuel`,`saved_fuels`]
+    (fn th => MAP_EVERY assume_tac (CONJUNCTS th @ [funpow 4 CONJUNCT2 th]))) >>
+  qexistsl_tac [`prior`,`q`,`dst`] >> rpt conj_tac >>
+  TRY (first_assum ACCEPT_TAC) >> inl_forget_count_tac [QUOTE "q"]
 QED
 
 Triviality inl_boundary_allocation_fit:
@@ -13110,573 +13701,6 @@ Proof
   asm_rewrite_tac[]
 QED
 
-(* The path accounting uses the same source and target records as scoped replay. *)
-open frameCountedPrefixTheory;
-
-Overload inl_fit_counted_at[local] =
-  ``\C active saved initial fuel saved_fuels remaining.
-    remaining <= fuel /\
-    LIST_REL (\act (initial,remaining).
-      frameCountedPrefix$counted_execution_prefix C act.ia_fn act.ia_entry act.ia_inst act.ia_state
-        initial remaining)
-      (active::MAP (\(g,gs,act). act) saved) ((initial,fuel)::saved_fuels) /\
-    (!k. k < LENGTH saved ==>
-      SND (EL k saved_fuels) = FST (EL k ((initial,fuel)::saved_fuels)))``
-
-Overload inl_fit_root[local] =
-  ``\vs troot active saved initial fuel saved_fuels root_fuel.
-    FST (LAST ((initial,fuel)::saved_fuels)) = root_fuel /\
-    (LAST (active::MAP (\(g,gs,act). act) saved)).ia_fn = troot.bp_fn /\
-    (?lbl. fn_entry_label troot.bp_fn = SOME lbl /\
-      (LAST (active::MAP (\(g,gs,act). act) saved)).ia_entry =
-        (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>))``
-
-Overload inl_fit_counted_live_history[local] =
-  ``\C vs troot active saved initial fuel saved_fuels root_fuel remaining.
-    inl_fit_counted_at C active saved initial fuel saved_fuels remaining /\
-    inl_fit_root vs troot active saved initial fuel saved_fuels root_fuel``
-
-
-Theorem inl_counted_step_ordinary:
-  !C vs troot a b saved initial fuel saved_fuels root_fuel remaining post.
-    inl_fit_counted_live_history C vs troot a saved initial fuel saved_fuels
-      root_fuel (SUC remaining) /\
-    a.ia_inst.inst_opcode <> INVOKE /\ ~is_terminator a.ia_inst.inst_opcode /\
-    step_inst 0 C a.ia_inst a.ia_state = OK post /\
-    b.ia_fn = a.ia_fn /\ b.ia_entry = a.ia_entry /\
-    b.ia_state = (post with vs_inst_idx := SUC a.ia_state.vs_inst_idx) /\
-    active_inst b.ia_fn b.ia_inst b.ia_state ==>
-    inl_fit_counted_live_history C vs troot b saved initial fuel saved_fuels
-      root_fuel remaining
-Proof
-  rpt gen_tac >> BETA_TAC >> simp[] >> strip_tac >>
-  drule frameCountedExecutionTheory.counted_step_fits >> strip_tac >>
-  rpt conj_tac >> TRY decide_tac >>
-  TRY (Cases_on `saved` >> fs[LAST_DEF] >> NO_TAC) >>
-  gvs[] >>
-  imp_res_tac counted_execution_prefix_erases >> imp_res_tac execution_prefix_active >>
-  irule counted_execution_prefix_next >> simp[] >>
-  qexistsl_tac [`0`,`a.ia_inst`] >> gvs[is_terminator_def]
-QED
-
-Theorem inl_counted_step_restore:
-  !C vs troot a b saved initial fuel saved_fuels root_fuel remaining post.
-    inl_fit_counted_live_history C vs troot a saved initial fuel saved_fuels
-      root_fuel (SUC remaining) /\
-    a.ia_inst.inst_opcode = SETFMP /\
-    step_inst 0 C a.ia_inst a.ia_state = OK post /\
-    b.ia_fn = a.ia_fn /\ b.ia_entry = a.ia_entry /\
-    b.ia_state = (post with vs_inst_idx := SUC a.ia_state.vs_inst_idx) /\
-    active_inst b.ia_fn b.ia_inst b.ia_state ==>
-    inl_fit_counted_live_history C vs troot b saved initial fuel saved_fuels
-      root_fuel remaining
-Proof
-  rpt gen_tac >> BETA_TAC >> simp[] >> strip_tac >>
-  `a.ia_inst.inst_opcode <> INVOKE` by simp[] >>
-  drule frameCountedExecutionTheory.counted_step_fits >> strip_tac >>
-  rpt conj_tac >> TRY decide_tac >>
-  TRY (Cases_on `saved` >> fs[LAST_DEF] >> NO_TAC) >>
-  gvs[] >>
-  imp_res_tac counted_execution_prefix_erases >> imp_res_tac execution_prefix_active >>
-  irule counted_execution_prefix_next >> simp[] >>
-  qexistsl_tac [`0`,`a.ia_inst`] >> gvs[is_terminator_def]
-QED
-
-Theorem inl_counted_step_branch:
-  !C vs troot a b saved initial fuel saved_fuels root_fuel remaining post.
-    inl_fit_counted_live_history C vs troot a saved initial fuel saved_fuels
-      root_fuel (SUC remaining) /\
-    a.ia_inst.inst_opcode <> INVOKE /\ is_terminator a.ia_inst.inst_opcode /\
-    step_inst 0 C a.ia_inst a.ia_state = OK post /\ ~post.vs_halted /\
-    b.ia_fn = a.ia_fn /\ b.ia_entry = a.ia_entry /\
-    enters_block a.ia_fn post b.ia_state /\ active_inst b.ia_fn b.ia_inst b.ia_state ==>
-    inl_fit_counted_live_history C vs troot b saved initial (PRE fuel) saved_fuels
-      root_fuel remaining
-Proof
-  rpt gen_tac >> BETA_TAC >> simp[] >> strip_tac >>
-  Cases_on `fuel` >> fs[] >>
-  drule frameCountedExecutionTheory.counted_step_fits >> strip_tac >>
-  rpt conj_tac >> TRY decide_tac >>
-  TRY (Cases_on `saved` >> fs[LAST_DEF] >> NO_TAC) >>
-  gvs[] >>
-  imp_res_tac counted_execution_prefix_erases >> imp_res_tac execution_prefix_active >>
-  drule counted_execution_prefix_block >> disch_then (qspecl_then [`b.ia_inst`,`post`,`b.ia_state`,`0`] mp_tac) >> simp[]
-  >- (rpt strip_tac >> Cases_on `k` >> simp[]) >> Cases_on `saved_fuels` >> simp[]
-QED
-
-Theorem inl_counted_step_physical_call:
-  !C vs troot a b g gs saved initial fuel saved_fuels root_fuel remaining.
-    inl_fit_counted_live_history C vs troot a saved initial fuel saved_fuels
-      root_fuel (SUC remaining) /\
-    inl_target_call C a b /\
-    enters_block b.ia_fn b.ia_entry b.ia_state /\
-    active_inst b.ia_fn b.ia_inst b.ia_state ==>
-    inl_fit_counted_live_history C vs troot b ((g,gs,a)::saved) fuel (PRE fuel)
-      ((initial,fuel)::saved_fuels) root_fuel remaining
-Proof
-  rpt gen_tac >> BETA_TAC >> simp[] >> strip_tac >>
-  Cases_on `fuel` >> fs[] >>
-  conj_tac
-  >- (irule counted_execution_prefix_entry >> simp[]) >>
-  rpt strip_tac >> Cases_on `k` >> fs[]
-QED
-
-Triviality counted_enter_block_return:
-  enters_block fn entry s /\
-  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-  (exec_block fuel C bb s = IntRet ret send \/
-   ?post. exec_block fuel C bb s = OK post /\ ~post.vs_halted /\
-          run_blocks fuel C fn post = IntRet ret send) ==>
-  run_blocks (SUC fuel) C fn entry = IntRet ret send
-Proof
-  rw[enters_block_def] >>
-  drule eval_phis_preserves_current_bb >> strip_tac >>
-  fs[] >> gvs[] >> simp[Once run_blocks_def]
-QED
-
-Triviality counted_prefix_return_suffix:
-  !C fn entry i s initial fuel.
-    frameCountedPrefix$counted_execution_prefix C fn entry i s initial fuel ==>
-    ALL_DISTINCT (fn_labels fn) ==>
-    !ret send.
-      (?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-        (exec_block fuel C bb s = IntRet ret send \/
-         ?post. exec_block fuel C bb s = OK post /\ ~post.vs_halted /\
-                run_blocks fuel C fn post = IntRet ret send)) ==>
-      run_blocks initial C fn entry = IntRet ret send
-Proof
-  ho_match_mp_tac counted_execution_prefix_ind >>
-  rpt conj_tac >>
-  (rpt gen_tac >> strip_tac >> strip_tac >> rpt gen_tac >>
-   disch_then (qx_choose_then `suffix` (CONJUNCTS_THEN2 assume_tac assume_tac)))
-  >- (irule counted_enter_block_return >> qexistsl_tac [`suffix`,`s`] >> simp[])
-  >- (`?current. lookup_block s.vs_current_bb fn.fn_blocks = SOME current /\
-                 get_instruction current s.vs_inst_idx = SOME i` by
-        (irule lowerDloadPtrRawReachableTheory.active_inst_block_lookup >> simp[]) >>
-      `step_inst fuel C i s = OK post` by
-        (drule (cj 1 frameCountedExecutionTheory.counted_execution_realizable) >>
-         disch_then (qspec_then `fuel` mp_tac) >> simp[]) >>
-      drule_all step_preserves_control_flow >> strip_tac >>
-      first_x_assum irule >> simp[] >>
-      fs[] >>
-      `exec_block fuel C current s =
-       exec_block fuel C current (post with vs_inst_idx := SUC s.vs_inst_idx)` by
-        (CONV_TAC (LAND_CONV (REWR_CONV exec_block_def)) >> simp[]) >>
-      gvs[])
-  >> `?current. lookup_block s.vs_current_bb fn.fn_blocks = SOME current /\
-                get_instruction current s.vs_inst_idx = SOME i` by
-       (irule lowerDloadPtrRawReachableTheory.active_inst_block_lookup >> simp[]) >>
-  `step_inst (SUC fuel) C i s = OK post` by
-    (drule (cj 1 frameCountedExecutionTheory.counted_execution_realizable) >>
-     disch_then (qspec_then `SUC fuel` mp_tac) >> simp[]) >>
-  rename1 `enters_block fn post entered` >>
-  `run_blocks (SUC fuel) C fn post = IntRet ret send` by
-    (irule counted_enter_block_return >> qexistsl_tac [`suffix`,`entered`] >> simp[]) >>
-  first_x_assum irule >> simp[] >> disj2_tac >>
-  qexists_tac `post` >> simp[Once exec_block_def]
-QED
-
-Triviality counted_execution_prefix_return:
-  wf_function fn /\ frameCountedPrefix$counted_execution_prefix C fn entry i s initial fuel /\
-  step_inst ret_fuel C i s = IntRet ret send ==>
-  run_blocks initial C fn entry = IntRet ret send
-Proof
-  strip_tac >>
-  drule counted_execution_prefix_erases >> disch_then
-    (assume_tac o MATCH_MP execution_prefix_active) >>
-  `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
-  drule_all lowerDloadPtrRawReachableTheory.active_inst_block_lookup >> strip_tac >>
-  drule ptrSafeRunTheory.step_inst_intret_not_invoke >> strip_tac >>
-  qspecl_then [`fuel`,`ret_fuel`,`C`,`i`,`s`] mp_tac ptrSafeRunTheory.step_inst_non_invoke_fuel >>
-  simp[] >> strip_tac >>
-  drule counted_prefix_return_suffix >> simp[] >>
-  disch_then irule >> disj1_tac >> simp[Once exec_block_def]
-QED
-
-Theorem inl_counted_step_physical_return:
-  !C vs troot child parent b g gs saved child_initial child_fuel parent_initial
-      parent_fuel saved_fuels root_fuel remaining ret_fuel ret send post.
-    inl_fit_counted_live_history C vs troot child ((g,gs,parent)::saved)
-      child_initial child_fuel ((parent_initial,parent_fuel)::saved_fuels)
-      root_fuel (SUC remaining) /\
-    wf_function child.ia_fn /\ inl_target_call C parent child /\
-    step_inst ret_fuel C child.ia_inst child.ia_state = IntRet ret send /\
-    bind_outputs parent.ia_inst.inst_outputs ret.iret_values
-      (adopt_return_fmp ret (merge_callee_state parent.ia_state send)) = SOME post /\
-    b.ia_fn = parent.ia_fn /\ b.ia_entry = parent.ia_entry /\
-    b.ia_state = (post with vs_inst_idx := SUC parent.ia_state.vs_inst_idx) /\
-    active_inst b.ia_fn b.ia_inst b.ia_state ==>
-    inl_fit_counted_live_history C vs troot b saved parent_initial parent_fuel
-      saved_fuels root_fuel remaining
-Proof
-  rpt gen_tac >> BETA_TAC >> simp[] >> strip_tac >>
-  `parent_fuel = child_initial` by
-    (first_x_assum (qspec_then `0` mp_tac) >> simp[]) >>
-  `child_fuel < parent_fuel` by
-    (qpat_x_assum `frameCountedPrefix$counted_execution_prefix C child.ia_fn _ _ _ _ _`
-       (fn th => assume_tac th >> mp_tac (MATCH_MP counted_execution_prefix_entry_fuel th)) >>
-     simp[]) >>
-  `run_blocks parent_fuel C child.ia_fn child.ia_entry = IntRet ret send` by
-    (irule counted_execution_prefix_return >> simp[] >>
-     qexistsl_tac [`child_fuel`,`child.ia_inst`,`ret_fuel`,`child.ia_state`] >> simp[]) >>
-  `step_inst parent_fuel C parent.ia_inst parent.ia_state = OK post` by
-    (fs[inl_target_call_def] >> simp[Once step_inst_def] >> gvs[]) >>
-  drule frameCountedExecutionTheory.counted_step_fits >> strip_tac >>
-  `active_inst parent.ia_fn parent.ia_inst parent.ia_state` by
-    (qpat_x_assum `frameCountedPrefix$counted_execution_prefix C parent.ia_fn _ _ _ _ _`
-       (ACCEPT_TAC o MATCH_MP execution_prefix_active o
-        MATCH_MP counted_execution_prefix_erases)) >>
-  `~is_terminator parent.ia_inst.inst_opcode` by
-    fs[inl_target_call_def, is_terminator_def] >>
-  rpt conj_tac
-  >- decide_tac
-  >- (irule counted_execution_prefix_next >> simp[] >>
-      conj_tac >-
-        (qpat_x_assum `active_inst b.ia_fn b.ia_inst b.ia_state` mp_tac >> simp[]) >>
-      qexistsl_tac [`cost`,`parent.ia_inst`] >> gvs[])
-  >- (rpt strip_tac >> first_x_assum (qspec_then `SUC k` mp_tac) >> simp[])
-  >> Cases_on `saved` >> Cases_on `saved_fuels` >> fs[]
-QED
-
-Theorem inl_counted_step_spliced_entry:
-  !C vs troot a b saved initial fuel saved_fuels root_fuel remaining post.
-    inl_fit_counted_live_history C vs troot a saved initial fuel saved_fuels
-      root_fuel (SUC remaining) /\
-    a.ia_inst.inst_opcode = JMP /\
-    step_inst 0 C a.ia_inst a.ia_state = OK post /\ ~post.vs_halted /\
-    b.ia_fn = a.ia_fn /\ b.ia_entry = a.ia_entry /\
-    enters_block a.ia_fn post b.ia_state /\ active_inst b.ia_fn b.ia_inst b.ia_state ==>
-    inl_fit_counted_live_history C vs troot b saved initial (PRE fuel) saved_fuels
-      root_fuel remaining
-Proof
-  rpt gen_tac >> BETA_TAC >> simp[] >> strip_tac >>
-  Cases_on `fuel` >> fs[] >>
-  `a.ia_inst.inst_opcode <> INVOKE` by simp[] >>
-  drule frameCountedExecutionTheory.counted_step_fits >> strip_tac >>
-  rpt conj_tac >> TRY decide_tac >>
-  TRY (Cases_on `saved` >> fs[LAST_DEF] >> NO_TAC) >>
-  gvs[] >>
-  imp_res_tac counted_execution_prefix_erases >> imp_res_tac execution_prefix_active >>
-  drule counted_execution_prefix_block >> disch_then (qspecl_then [`b.ia_inst`,`post`,`b.ia_state`,`0`] mp_tac) >> simp[is_terminator_def]
-  >- (rpt strip_tac >> Cases_on `k` >> simp[]) >> Cases_on `saved_fuels` >> simp[]
-QED
-
-Triviality inl_counted_copies:
-  !k start last. inl_reach_copy_steps C k start last ==>
-    last.rc_fn = start.rc_fn /\ !init res entry. frameCountedPrefix$counted_execution_prefix C start.rc_fn entry start.rc_inst start.rc_state init res ==>
-      frameCountedPrefix$counted_execution_prefix C last.rc_fn entry last.rc_inst last.rc_state init res
-Proof
-  Induct >> simp[inl_reach_copy_steps_def] >> rpt strip_tac >>
-  first_x_assum drule >> strip_tac >> first_x_assum (qspecl_then [`init`,`res`,`entry`] mp_tac) >>
-  simp[] >> strip_tac >>
-  `step_inst 0 C p.rc_inst p.rc_state = OK post` by
-    (qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >> simp[step_inst_non_invoke]) >>
-  drule frameCountedExecutionTheory.counted_step_fits >> strip_tac >>
-  gvs[inl_reach_active_def] >> irule counted_execution_prefix_next >> simp[] >>
-  qexistsl_tac [`0`,`p.rc_inst`] >> fs[is_terminator_def]
-QED
-
-Theorem inl_counted_step_spliced_return:
-  !C vs troot a b saved initial fuel saved_fuels root_fuel remaining
-      p k last jump_fuel post.
-    inl_fit_counted_live_history C vs troot a saved initial fuel saved_fuels
-      root_fuel (SUC remaining) /\
-    p.bp_fn = a.ia_fn /\ p.bp_state = a.ia_state /\
-    inl_reach_active (inl_boundary_cursor p a.ia_inst) /\
-    inl_reach_copy_steps C k (inl_boundary_cursor p a.ia_inst) last /\
-    inl_reach_active last /\ last.rc_inst.inst_opcode = JMP /\
-    step_inst jump_fuel C last.rc_inst last.rc_state = OK post /\ ~post.vs_halted /\
-    b.ia_fn = a.ia_fn /\ b.ia_entry = a.ia_entry /\
-    enters_block a.ia_fn post b.ia_state /\ active_inst b.ia_fn b.ia_inst b.ia_state ==>
-    inl_fit_counted_live_history C vs troot b saved initial (PRE fuel) saved_fuels
-      root_fuel remaining
-Proof
-  rpt gen_tac >> BETA_TAC >> simp[] >> strip_tac >>
-  Cases_on `fuel` >> fs[] >>
-  drule inl_counted_copies >> simp[] >> strip_tac >>
-  first_x_assum (qspecl_then [`initial`,`SUC n`,`a.ia_entry`] mp_tac) >> simp[] >> strip_tac >>
-  `step_inst 0 C last.rc_inst last.rc_state = OK post` by
-    (qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >> simp[step_inst_non_invoke]) >>
-  drule frameCountedExecutionTheory.counted_step_fits >> strip_tac >>
-  rpt conj_tac >> TRY decide_tac >>
-  TRY (Cases_on `saved` >> fs[LAST_DEF] >> NO_TAC) >> gvs[inl_reach_active_def] >>
-  qpat_x_assum `frameCountedPrefix$counted_execution_prefix _ _ _ a.ia_inst _ _ _` kall_tac >>
-  drule counted_execution_prefix_block >> disch_then (qspecl_then [`b.ia_inst`,`post`,`b.ia_state`,`0`] mp_tac) >> simp[is_terminator_def]
-  >- (rpt strip_tac >> rename1 `FST (EL idx _) = _` >> Cases_on `idx` >> simp[]) >> Cases_on `saved_fuels` >> simp[]
-QED
-
-
-(* ===== The counted producers of the recorded prefix =====
-
-   The text of inl_boundary_prefix at a given target activation, suspended
-   stack and target root: the three the counted history speaks of.  The
-   other records stay hidden.  One spelling for hypothesis and conclusion. *)
-val pre = ``pre : (origin_event option # joint_config) list``;
-val a = ``a : inl_activation``;
-val b = ``b : inl_activation``;
-val suspended = ``suspended : (inl_frame # inl_frame list # inl_activation) list``;
-val suspended' = ``suspended' : (inl_frame # inl_frame list # inl_activation) list``;
-
-fun inl_prefix_at pre' cfg target act saved =
-  subst
-    [pre |-> pre', ``cfg:joint_config`` |-> cfg,
-     ``target:lower_budget_event list`` |-> target, ``act:inl_activation`` |-> act,
-     ``saved:(inl_frame # inl_frame list # inl_activation) list`` |-> saved]
-    ``case cfg of JointConfig stk PG G tn fn i s oms om hs h =>
-      ?discarded n owner U B HP H f fs sites dyn root source marks tmarks tq links snapshots.
-        inl_site_boundary_projected discarded vs C C' lo D site cfg
-          n owner U B HP H f fs act saved sites dyn /\
-        occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
-        inl_boundary_discarded fn s.vs_current_bb s.vs_inst_idx (discarded owner) /\
-        inl_boundary_saved_with (inl_boundary_saved_point snapshots) discarded
-          vs C C' lo D site stk U fs act saved sites dyn /\
-        inl_boundary_windows_with opening_ok (inl_boundary_saved_point snapshots) discarded
-          vs C C' lo D site stk PG fn n owner U HP fs saved sites dyn f act /\
-        lower_budget_path F (D,lo,explicit,C) root source marks (inl_source_point cfg) /\
-        lower_budget_path F (D,lo,explicit,C') troot target tmarks tq /\
-        inl_splice_recorded_path C C' site root troot source target (inl_source_point cfg) tq links /\
-        LENGTH source = LENGTH ^pre /\ inl_boundary_root vs C root /\ inl_boundary_root vs C' troot /\
-        tq.bp_fn = act.ia_fn /\ tq.bp_state = act.ia_state /\
-        inl_boundary_target_stack tq saved /\
-        inl_boundary_snapshot_stack stk fs tq snapshots /\
-        inl_boundary_active_ghosts discarded lo sites dyn f fs s act.ia_state
-          HP PG tn tq.bp_params tq.bp_prov tq.bp_taint``;
-
-Triviality inl_counted_prefix_entry:
-  joint_initial vs C start /\ inl_site_layout C C' id ist ist' site /\
-  o1_run_state_ok vs /\ inliner_shape_ok_at shape C /\ lo <= vs.vs_alloca_next /\
-  (ctx_has_dalloca C' ==> vs.vs_alloca_next <= w2n vs.vs_initial_fmp) ==>
-  ?a troot.
-    ^(inl_prefix_at ``[] : (origin_event option # joint_config) list`` ``start:joint_config``
-        ``[] : lower_budget_event list`` a
-        ``[] : (inl_frame # inl_frame list # inl_activation) list``) /\
-    inl_fit_counted_live_history C' vs troot a [] (SUC remaining) remaining []
-      (SUC remaining) remaining
-Proof
-  cheat
-QED
-
-Triviality inl_counted_prefix_ordinary:
-  ^(inl_prefix_at pre ``JointConfig stk PG G tn fn i s oms om hs h``
-      ``dst:lower_budget_event list`` a suspended) /\
-  inl_fit_counted_live_history C' vs troot a suspended initial active_fuel saved_fuels
-    root_fuel (SUC remaining) /\
-  ~(i.inst_opcode = RETURNDATACOPY /\ in_revert_forward fn s /\ rfp_cut_safe_at fn s) /\
-  access_ok lo G fn i s /\ taint_ok fn tn i s /\
-  (~rfp_cut_safe_at fn s ==> access_ok lo G (fn with fn_blocks := []) i s) /\
-  inl_boundary_saved_taint stk /\
-  (ctx_has_dalloca C ==> allocas_below_fmp s) /\
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
-  inliner_site_fresh C ist /\ fmp_free_ctx C /\ o1_run_state_ok vs /\
-  lo <= vs.vs_alloca_next /\ EVERY (inliner_code_pred row_shape P) C.ctx_functions /\
-  LENGTH (fn_entry_insts site.site_callee) < dimword (:256) /\
-  EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
-  inl_effect_request_scope D tn s (OK post) /\
-  (!troot tmarks point j.
-    lower_budget_entry_point vs C' troot /\
-    lower_budget_path F (D,lo,explicit,C') troot dst tmarks point /\
-    raw_reachable vs C' point.bp_fn j point.bp_state ==>
-    opening_ok j point.bp_state /\
-    inliner_allocation_fits vs C' j point.bp_state /\
-    point.bp_state.vs_alloca_next < dimword (:256) /\
-    (ctx_has_dalloca C' ==> point.bp_state.vs_alloca_next <= w2n vs.vs_initial_fmp)) /\
-  joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
-    (SOME (OriginOrdinary fuel post)) q' ==>
-  ?tail b suspended' initial' active_fuel' saved_fuels'.
-    tail <> [] /\ EVERY inl_return_copy_event (TL tail) /\
-    ^(inl_prefix_at ``pre ++ [(SOME (OriginOrdinary fuel post),q')]
-          : (origin_event option # joint_config) list``
-        ``q':joint_config`` ``dst ++ tail : lower_budget_event list`` b suspended') /\
-    inl_fit_counted_live_history C' vs troot b suspended' initial' active_fuel' saved_fuels'
-      root_fuel remaining
-Proof
-  cheat
-QED
-
-(* Not one of the four asked: the step's OriginBlock case is this one. *)
-Triviality inl_counted_prefix_block_at:
-  ^(inl_prefix_at pre ``JointConfig stk PG G tn fn i s oms om hs h``
-      ``dst:lower_budget_event list`` a suspended) /\
-  inl_fit_counted_live_history C' vs troot a suspended initial active_fuel saved_fuels
-    root_fuel (SUC remaining) /\
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
-  inliner_site_fresh C ist /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
-  EVERY (inliner_code_pred row_shape P) C.ctx_functions /\ taint_ok fn tn i s /\
-  joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
-    (SOME (OriginBlock fuel sp)) q' ==>
-  ?tail b suspended' initial' active_fuel' saved_fuels'.
-    tail <> [] /\ EVERY inl_return_copy_event (TL tail) /\
-    ^(inl_prefix_at ``pre ++ [(SOME (OriginBlock fuel sp),q')]
-          : (origin_event option # joint_config) list``
-        ``q':joint_config`` ``dst ++ tail : lower_budget_event list`` b suspended') /\
-    inl_fit_counted_live_history C' vs troot b suspended' initial' active_fuel' saved_fuels'
-      root_fuel remaining
-Proof
-  cheat
-QED
-
-Triviality inl_counted_prefix_call:
-  ^(inl_prefix_at pre ``JointConfig stk PG G tn fn ci s oms om hs h``
-      ``dst:lower_budget_event list`` a suspended) /\
-  inl_fit_counted_live_history C' vs troot a suspended initial active_fuel saved_fuels
-    root_fuel (SUC remaining) /\
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
-  o1_run_state_ok vs /\ taint_ok fn tn ci s /\
-  joint_transition C (JointConfig stk PG G tn fn ci s oms om hs h) NONE q' ==>
-  ?tail b suspended' initial' active_fuel' saved_fuels'.
-    tail <> [] /\ EVERY inl_return_copy_event (TL tail) /\
-    ^(inl_prefix_at ``pre ++ [(NONE,q')] : (origin_event option # joint_config) list``
-        ``q':joint_config`` ``dst ++ tail : lower_budget_event list`` b suspended') /\
-    inl_fit_counted_live_history C' vs troot b suspended' initial' active_fuel' saved_fuels'
-      root_fuel remaining
-Proof
-  cheat
-QED
-
-Triviality inl_counted_prefix_return:
-  ^(inl_prefix_at pre ``JointConfig stk PG G tn fn i s oms om hs h``
-      ``dst:lower_budget_event list`` a suspended) /\
-  inl_fit_counted_live_history C' vs troot a suspended initial active_fuel saved_fuels
-    root_fuel (SUC remaining) /\
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
-  inliner_site_fresh C ist /\ o1_run_state_ok vs /\ fmp_free_ctx C /\
-  (?P. EVERY (inliner_code_pred row_shape P) C.ctx_functions) /\ taint_ok fn tn i s /\
-  joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
-    (SOME (OriginResume fuel fn i s ret send post)) q' ==>
-  ?tail b suspended' initial' active_fuel' saved_fuels'.
-    tail <> [] /\ EVERY inl_return_copy_event (TL tail) /\
-    ^(inl_prefix_at ``pre ++ [(SOME (OriginResume fuel fn i s ret send post),q')]
-          : (origin_event option # joint_config) list``
-        ``q':joint_config`` ``dst ++ tail : lower_budget_event list`` b suspended') /\
-    inl_fit_counted_live_history C' vs troot b suspended' initial' active_fuel' saved_fuels'
-      root_fuel remaining
-Proof
-  cheat
-QED
-
-Triviality inl_counted_prefix_step:
-  inl_before_first_cut q /\ joint_transition C q ev q' /\
-  inl_boundary_source_checks lo D C q /\
-  ^(inl_prefix_at pre ``q:joint_config`` ``dst:lower_budget_event list`` a suspended) /\
-  inl_fit_counted_live_history C' vs troot a suspended initial active_fuel saved_fuels
-    root_fuel (SUC remaining) /\
-  inl_site_layout C C' id ist ist' site /\
-  inliner_shape_ok_at shape C /\ inliner_site_fresh C ist /\
-  EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
-  LENGTH (fn_entry_insts site.site_callee) < dimword (:256) /\
-  EVERY (inliner_code_pred row_shape P) C.ctx_functions /\
-  o1_run_state_ok vs /\ fmp_free_ctx C /\
-  lo <= vs.vs_alloca_next /\
-  (!troot tmarks point j.
-    lower_budget_entry_point vs C' troot /\
-    lower_budget_path F (D,lo,explicit,C') troot dst tmarks point /\
-    raw_reachable vs C' point.bp_fn j point.bp_state ==>
-    opening_ok j point.bp_state /\
-    inliner_allocation_fits vs C' j point.bp_state /\
-    point.bp_state.vs_alloca_next < dimword (:256) /\
-    (ctx_has_dalloca C' ==> point.bp_state.vs_alloca_next <= w2n vs.vs_initial_fmp)) ==>
-  ?tail b suspended' initial' active_fuel' saved_fuels'.
-    tail <> [] /\ EVERY inl_return_copy_event (TL tail) /\
-    ^(inl_prefix_at ``pre ++ [(ev,q')] : (origin_event option # joint_config) list``
-        ``q':joint_config`` ``dst ++ tail : lower_budget_event list`` b suspended') /\
-    inl_fit_counted_live_history C' vs troot b suspended' initial' active_fuel' saved_fuels'
-      root_fuel remaining
-Proof
-  cheat
-QED
-
-(* extra is what the source run still has to do after pre: the root's fuel
-   is one more than the whole length, and what is left at prior is the rest
-   of pre and extra. *)
-Triviality inl_counted_prefix_until_row:
-  joint_initial vs C start /\ joint_segment C start pre
-    (JointConfig stk PG G tn fn i s oms om hs h) /\
-  (!k. k < LENGTH pre ==>
-    inl_before_first_cut (EL k (start::MAP SND pre)) /\
-    within_cut (EL k (start::MAP SND pre))) /\
-  inl_site_layout C C' id ist ist' site /\
-  inliner_shape_ok_at shape C /\ ctx_wf C' /\ inliner_site_fresh C ist /\
-  EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
-  EVERY (\f. LENGTH (fn_entry_insts f) < dimword (:256))
-    (reachable_ctx C).ctx_functions /\
-  inliner_ptr_row_at row_shape C /\
-  o1_run_state_ok vs /\ dead_wf D /\ fmp_free_ctx C /\
-  EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
-  reserved_intervals_wf C.ctx_global_reserved /\ fixed_region_reserved lo C /\
-  lo <= vs.vs_alloca_next /\ source_ok start /\
-  (!pre q dst ev q'.
-    joint_segment C start pre q /\
-    (!k. k < LENGTH pre ==>
-      inl_before_first_cut (EL k (start::MAP SND pre)) /\
-      within_cut (EL k (start::MAP SND pre))) /\
-    ~limit dst /\ inl_before_first_cut q /\ within_cut q /\ joint_transition C q ev q' /\
-    inl_boundary_prefix opening_ok vs C C' lo D explicit site pre q dst /\ source_ok q ==>
-    inl_boundary_source_checks lo D C q /\ source_ok q') /\
-  (ctx_has_dalloca C' ==> vs.vs_alloca_next <= w2n vs.vs_initial_fmp) /\
-  (!history root marks point j.
-    ~limit history /\ lower_budget_entry_point vs C' root /\
-    lower_budget_path F (D,lo,explicit,C') root history marks point /\
-    raw_reachable vs C' point.bp_fn j point.bp_state ==>
-    opening_ok j point.bp_state /\
-    inliner_allocation_fits vs C' j point.bp_state /\
-    point.bp_state.vs_alloca_next < dimword (:256) /\
-    (ctx_has_dalloca C' ==> point.bp_state.vs_alloca_next <= w2n vs.vs_initial_fmp)) ==>
-  ?prior q dst a suspended troot initial active_fuel saved_fuels.
-    IS_PREFIX pre prior /\ joint_segment C start prior q /\
-    ((prior = pre /\ q = JointConfig stk PG G tn fn i s oms om hs h) \/ limit dst) /\
-    source_ok q /\
-    ^(inl_prefix_at ``prior : (origin_event option # joint_config) list`` ``q:joint_config``
-        ``dst:lower_budget_event list`` a suspended) /\
-    inl_fit_counted_live_history C' vs troot a suspended initial active_fuel saved_fuels
-      (SUC (LENGTH pre + extra)) (LENGTH pre - LENGTH prior + extra) /\
-    inl_boundary_covers source_ok opening_ok vs C C' lo D explicit site start prior dst
-Proof
-  cheat
-QED
-
-Triviality inl_counted_prefix_until_scoped:
-  joint_initial vs C start /\ joint_segment C start pre
-    (JointConfig stk PG G tn fn i s oms om hs h) /\
-  (!k. k < LENGTH pre ==> case EL k (start::MAP SND pre) of
-     JointConfig ks KP K kt kfn ki st kos ko khs kh =>
-       ~cut_safe_decode_stop K kt kfn st /\
-       ~(ki.inst_opcode = RETURNDATACOPY /\ in_revert_forward kfn st /\
-         rfp_cut_safe_at kfn st)) /\
-  inl_site_layout C C' id ist ist' site /\
-  inliner_shape_ok_at shape C /\ ctx_wf C' /\ inliner_site_fresh C ist /\
-  EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
-  EVERY (\f. LENGTH (fn_entry_insts f) < dimword (:256))
-    (reachable_ctx C).ctx_functions /\
-  inliner_ptr_row_at row_shape C /\
-  o1_run_state_ok vs /\ dead_wf D /\ fmp_free_ctx C /\
-  EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
-  reserved_intervals_wf C.ctx_global_reserved /\ fixed_region_reserved lo C /\
-  lo <= vs.vs_alloca_next /\ fmp_free_ctx C' /\
-  inl_boundary_scoped_access vs C lo D /\ vs.vs_alloca_next < dimword (:256) /\
-  (ctx_has_dalloca C' ==> vs.vs_alloca_next <= w2n vs.vs_initial_fmp) /\
-  (!history root marks point j.
-    ~limit history /\ lower_budget_entry_point vs C' root /\
-    lower_budget_path F (D,lo,explicit,C') root history marks point /\
-    raw_reachable vs C' point.bp_fn j point.bp_state ==>
-    opening_ok j point.bp_state /\
-    inl_scoped_headroom_at (inl_restore_interior_at point.bp_fn point.bp_state)
-      C' point.bp_fn j point.bp_state /\
-    inliner_allocation_fits vs C' j point.bp_state /\
-    point.bp_state.vs_alloca_next < dimword (:256) /\
-    (ctx_has_dalloca C' ==> point.bp_state.vs_alloca_next <= w2n vs.vs_initial_fmp)) ==>
-  ?prior q dst a suspended troot initial active_fuel saved_fuels.
-    IS_PREFIX pre prior /\ joint_segment C start prior q /\
-    ((prior = pre /\ q = JointConfig stk PG G tn fn i s oms om hs h) \/ limit dst) /\
-    inl_boundary_scoped_source vs C q /\
-    ^(inl_prefix_at ``prior : (origin_event option # joint_config) list`` ``q:joint_config``
-        ``dst:lower_budget_event list`` a suspended) /\
-    inl_fit_counted_live_history C' vs troot a suspended initial active_fuel saved_fuels
-      (SUC (LENGTH pre + extra)) (LENGTH pre - LENGTH prior + extra) /\
-    inl_boundary_covers (inl_boundary_scoped_source vs C) opening_ok
-      vs C C' lo D explicit site start prior dst
-Proof
-  cheat
-QED
 
 (* The two result facts inl_scoped_inline_at_site_layout_at asks.
    - ctx_wf reads the function names and the entry name only: the names by
@@ -13689,7 +13713,9 @@ Triviality inl_site_result_ctx_wf_at:
   inliner_shape_ok_at shape C ==>
   ctx_wf (C with ctx_functions := fns)
 Proof
-  cheat
+  strip_tac >> drule_then assume_tac inline_at_site_fn_names >>
+  drule_then mp_tac inliner_shape_ctx_wf_at >>
+  simp[ctx_wf_def, ctx_distinct_fn_names_def, ctx_has_entry_def, ctx_fn_names_def]
 QED
 
 Triviality inl_site_result_fmp_free_at:
@@ -13699,7 +13725,22 @@ Triviality inl_site_result_fmp_free_at:
   inliner_scoped_site_inv_at shape lo D C vs ist ==>
   fmp_free_ctx (C with ctx_functions := fns)
 Proof
-  cheat
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qpat_assum `inliner_scoped_site_inv_at _ _ _ _ _ _`
+    (MAP_EVERY assume_tac o CONJUNCTS o PURE_REWRITE_RULE [inliner_scoped_site_inv_at_def]) >>
+  qpat_assum `inliner_ptr_row_at shape C`
+    (qx_choosel_then [`pol`,`writes`] (MAP_EVERY assume_tac o CONJUNCTS) o
+     PURE_REWRITE_RULE [inliner_ptr_row_at_def]) >>
+  RULE_ASSUM_TAC (PURE_REWRITE_RULE [scoped_count_reachable_ctx]) >>
+  Cases_on `shape` >> FULL_SIMP_TAC bool_ss [inliner_fn_row_def, EVERY_MEM]
+  >- (mp_tac (Q.INST [`site_id` |-> `id`,`shape` |-> `ShapeO1`]
+        (Q.SPECL [`pol`,`writes`] functionInlinerSitePtrTheory.inline_at_site_ptr_ok_at)) >>
+      PURE_REWRITE_TAC [scoped_count_reachable_ctx, EVERY_MEM] >>
+      impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[]) >> simp[]) >>
+  mp_tac (Q.INST [`site_id` |-> `id`]
+    (Q.SPECL [`pol`,`writes`] functionInlinerSitePtrTheory.inline_at_site_o2_ptr_clauses)) >>
+  PURE_REWRITE_TAC [scoped_count_reachable_ctx, EVERY_MEM] >>
+  impl_tac >- (BETA_TAC >> rpt conj_tac >> first_assum ACCEPT_TAC) >> simp[]
 QED
 
 Triviality inl_scoped_counted_prefix_at:
@@ -13751,7 +13792,37 @@ Triviality inl_scoped_counted_prefix_at:
         (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)) /\
     root_fuel <= LENGTH pre + LENGTH suffix + 1
 Proof
-  cheat
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qpat_assum `inliner_scoped_site_inv_at shape lo D C vs ist`
+    (MAP_EVERY assume_tac o CONJUNCTS o PURE_REWRITE_RULE [inliner_scoped_site_inv_at_def]) >>
+  `vs.vs_alloca_next < dimword (:256) /\
+   (ctx_has_dalloca C' ==> vs.vs_alloca_next <= w2n vs.vs_initial_fmp)` by
+    (drule_all inl_fit_target_entry >> strip_tac >>
+     fs[inlined_frames_fit_def] >> metis_tac[]) >>
+  `!f j st. raw_reachable vs C' f j st ==>
+      inl_scoped_headroom_at (inl_restore_interior_at f st) C' f j st` by
+    fs[unitMemInvTheory.mem_inv_raw_reachable] >>
+  mp_tac (BETA_RULE (Q.INST [`extra` |-> `LENGTH (suffix:(origin_event option # joint_config) list)`, `limit` |-> `\(_ : lower_budget_event list). F`,
+    `opening_ok` |-> `inl_opening_room C'`] (Q.INST [`row_shape` |-> `shape`] (SPEC_ALL inl_counted_prefix_until_scoped)))) >>
+  impl_tac >-
+    (rpt conj_tac >> TRY (first_assum (ACCEPT_TAC o BETA_RULE)) >>
+     rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+     drule_all_then (MAP_EVERY assume_tac o CONJUNCTS) inl_boundary_allocation_fit >>
+     qpat_assum `!f j st. raw_reachable vs C' f j st ==> _` (drule_then assume_tac) >>
+     conj_tac >- (drule_then ACCEPT_TAC inl_opening_room_scoped) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  simp_tac bool_ss [] >>
+  disch_then (qx_choosel_then [`dst`,`a`,`suspended`,`troot`,`initial`,`active_fuel`,`saved_fuels`]
+    (MAP_EVERY assume_tac o CONJUNCTS)) >>
+  RULE_ASSUM_TAC (BETA_RULE o PURE_REWRITE_RULE [joint_config_case_def]) >>
+  BETA_TAC >>
+  qpat_x_assum `?discarded n owner U B HP H f fs sites dyn root source marks tmarks tq links snapshots. _`
+    (qx_choosel_then [`discarded`,`n`,`owner`,`U`,`B`,`HP`,`H`,`f`,`fs`,`sites`,`dyn`,
+      `root`,`source`,`marks`,`tmarks`,`tq`,`links`,`snapshots`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
+  qexistsl_tac [`discarded`,`n`,`owner`,`U`,`B`,`HP`,`H`,`f`,`fs`,`a`,`suspended`,`sites`,`dyn`,
+    `root`,`troot`,`source`,`dst`,`marks`,`tmarks`,`tq`,`links`,`snapshots`,`initial`,
+    `active_fuel`,`saved_fuels`] >>
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[]
 QED
 
 (* Port the indexed layout and static transport from the scoped site proof. *)
@@ -13764,7 +13835,14 @@ Triviality inl_scoped_inline_at_site_layout_at:
   ?site. inl_site_layout C (C with ctx_functions := fns) id ist ist' site /\
     ctx_wf (C with ctx_functions := fns) /\ fmp_free_ctx (C with ctx_functions := fns)
 Proof
-  cheat
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_all_then assume_tac inl_site_result_fmp_free_at >>
+  qpat_assum `inliner_scoped_site_inv_at _ _ _ _ _ _`
+    (MAP_EVERY assume_tac o CONJUNCTS o PURE_REWRITE_RULE [inliner_scoped_site_inv_at_def]) >>
+  drule_all_then assume_tac inl_site_result_ctx_wf_at >>
+  drule_then (MAP_EVERY assume_tac o CONJUNCTS) inliner_shape_context_functions_at >>
+  drule_all inl_site_layout_from_context_functions >> strip_tac >> simp[] >>
+  disj2_tac >> qexists_tac `site` >> first_assum ACCEPT_TAC
 QED
 
 Triviality inl_scoped_splice_terminates_at_fuel:
