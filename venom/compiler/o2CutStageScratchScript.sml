@@ -18,7 +18,8 @@ Ancestors
   o1PassLift gasEvents passSimulationDefs venomExecSemantics venomInst list
   midAc49EventPrefix frameFinitePrefix o1SafeUpto gasOracleReplay
   o2DynRootsDefs o2FmpLoweringHandoffDefs loadElimSites venomState
-  o2PtrInPlaceScratch venomPassSchedule
+  o2PtrInPlaceScratch venomPassSchedule o2DsePair o2RunAssignElim
+  o2ScfgVisitLegsScratch
 
 (* ===== Positions 37 to 56 ===== *)
 
@@ -527,6 +528,53 @@ QED
 
 Theorem prefix_forwarding_cut_stage:
   ^(cut_stage o2_prefix_forwarding)
+Proof
+  cheat
+QED
+
+(* ===== The pair texts of the passes with a landed pairing relation ===== *)
+
+(* af_cut_pair's conclusion at the pairing relation rel, from the hypotheses
+   of th and the entry safety before the cut.  The three relations at the
+   passes' whole-run driver statements: ip_pair (SCCP), ae_keep2_pair
+   (AssignElimination) and scfg_run_frame (SimplifyCFG). *)
+fun cut_pair th rel =
+  let
+    val body = snd (dest_imp (concl (SPEC_ALL af_cut_pair)))
+    val ip = find_term
+      (fn t => is_comb t andalso same_const (rator t) ``ip_pair``) body
+    val at = inst (match_type (type_of rel) (type_of ip))
+  in
+    mk_imp (mk_conj (at (list_mk_conj (snd (cut_hyps th))),
+                     ``o2_safe_cut D lo n C vs``),
+            subst [ip |-> at rel] body)
+  end;
+
+Theorem sccp_cut_pair:
+  ^(cut_pair sccp_run_stage ``ip_pair C'``)
+Proof
+  cheat
+QED
+
+Theorem ae_cut_pair:
+  ^(cut_pair ae_run_stage_same ``ae_keep2_pair C'``)
+Proof
+  cheat
+QED
+
+(* One round of memory dead-store elimination, at the boundary of
+   dse_one_round, whose B this is. *)
+Theorem dse_round_cut_pair:
+  ^(cut_pair dse_one_round
+      (first (fn v => fst (dest_var v) = "B")
+         (free_vars (concl (SPEC_ALL dse_one_round)))))
+Proof
+  cheat
+QED
+
+(* The positions are those of scfg_run_pulls_back. *)
+Theorem scfg_cut_pair:
+  MEM j [6; 12; 22:num] ==> ^(cut_pair scfg_run_stage ``scfg_run_frame``)
 Proof
   cheat
 QED
