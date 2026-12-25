@@ -1400,92 +1400,33 @@ fun mid_keep p pass own =
     (form ^q g) (form ^p g)``
   in mk_imp (list_mk_conj (strip_conj hyps @ own), rel) end;
 
-(* OWED PROOF.  The FmpLowering stage gives the arity at its output, as
-   fmp_stage_input_invoke_param_arity gives it at its input for O1. *)
-Theorem fmp_stage_output_invoke_param_arity:
-  ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
-    (walk_view_at ShapeO2 o2_fn_row_no_djmp rpolicy 38 (DROP 38 o2_fn_passes)) C C' /\
-  fmp_free_ctx C /\ o1_ctx_shape_at ShapeO2 C /\ o1_ctx_shape_at ShapeO2 C' ==>
-  ctx_invoke_param_arity_ok C'
-Proof
-  cheat
-QED
-
-(* PLACEHOLDER.  The callee case of stretch_entry_params_in_range, first half:
-   at an entry of a function that is not the context's, some form 38 holds an
-   INVOKE naming it.  Giver: fmp_stretch_entry, whose frame_reachable has the
-   caller's INVOKE at form 37 on its call step (the entry step is the context
-   entry's); FmpLowering keeps every INVOKE and its label
-   (fmp_lower_inst_def, fmp_resolve_invoke_def). *)
-Theorem stretch_callee_invoke_exists:
-  MEM g (ctx_fn_names C) /\
-  (!p g. 37 <= p /\ p <= 56 /\ MEM g (ctx_fn_names C) ==> (form p g).fn_name = g) /\
-  (!h. MEM h (ctx_fn_names C) ==>
-     ?observed sp out.
-       fn_pass_step rpolicy (EL 37 o2_fn_passes) observed sp (form 37 h) out /\
-       out.fpo_function = form 38 h /\
-       fmp_lowering_view (stretch_ctx C form 38 h) (form 37 h) observed) /\
-  ~fn_is_context_entry (all_at C form 37) (form 37 g) /\
-  fmp_stretch_entry D (all_at C form 37) (fmp_src_root vs' fmp gs) vs' fmp eom
-    sm lo stk PG G tn pr fl (form 37 g) (form 38 g) ei s u ==>
-  ?h i args.
-    MEM h (ctx_fn_names C) /\ MEM i (fn_insts (form 38 h)) /\
-    i.inst_opcode = INVOKE /\ decode_invoke i = SOME (g,args)
-Proof
-  cheat
-QED
-
-(* PLACEHOLDER.  The callee case, second half: the operand count of such an
-   INVOKE.  The flag is that of the callee h's lowering resolved, which
-   stretch_ctx holds at form 56 for h <> g.  Giver: the count of parameters
-   and of values at a frame that is not the context entry's, in
-   fmp_stretch_entry, for the user operands; fmp_resolve_invoke_def, which
-   checks them against the resolved callee, and fmp_lower_inst_def, which
-   appends one operand under its flag. *)
-Theorem stretch_callee_invoke_operand_count:
-  MEM g (ctx_fn_names C) /\
-  (!p g. 37 <= p /\ p <= 56 /\ MEM g (ctx_fn_names C) ==> (form p g).fn_name = g) /\
-  (!h. MEM h (ctx_fn_names C) ==>
-     ?observed sp out.
-       fn_pass_step rpolicy (EL 37 o2_fn_passes) observed sp (form 37 h) out /\
-       out.fpo_function = form 38 h /\
-       fmp_lowering_view (stretch_ctx C form 38 h) (form 37 h) observed) /\
-  ~fn_is_context_entry (all_at C form 37) (form 37 g) /\
-  fmp_stretch_entry D (all_at C form 37) (fmp_src_root vs' fmp gs) vs' fmp eom
-    sm lo stk PG G tn pr fl (form 37 g) (form 38 g) ei s u /\
-  MEM h (ctx_fn_names C) /\ MEM i (fn_insts (form 38 h)) /\
-  i.inst_opcode = INVOKE /\ decode_invoke i = SOME (g,args) /\
-  lookup_function g (stretch_ctx C form 38 h).ctx_functions = SOME callee ==>
-  LENGTH args <= LENGTH (fn_user_param_insts (form 37 g)) +
-    (if fmp_sig_flag (\sig. sig.fms_has_fmp_param) callee then 1 else 0)
+(* PLACEHOLDER.  FmpLowering's hidden parameter: its index is the number of user
+   parameters, and the function's own signature has the flag.  Giver: the
+   lowering step of the function itself, by fmp_checked_seal_def, whose
+   fmp_signature_syntax_wf holds the canonical prefix and ties the flag to the
+   hidden parameter; a function sealed before comes back unchanged and holds
+   the same by fmp_signature_matches_fn. *)
+Theorem fmp_lower_function_fmp_param:
+  fmp_lower_function ctx s fn = SOME (fn',s') /\
+  MEM i (fn_insts fn') /\ i.inst_opcode = FMP_PARAM ==>
+  i.inst_operands = [Lit (n2w (LENGTH (fn_user_param_insts fn')))] /\
+  fmp_sig_flag (\sig. sig.fms_has_fmp_param) fn'
 Proof
   cheat
 QED
 
 (* PLACEHOLDER.  The guard's addition at 39: at a target entry of the relation
-   up to 38 every parameter the function reads is in range.  Two cases:
-   - a callee frame: ctx_invoke_param_arity_ok, supplied at 38 by
-     fmp_stage_output_invoke_param_arity, with the parameter count of
-     fmp_stretch_entry;
-   - the entry function: it has no parameters, entry_fn_no_params in the
-     shape.
-   Of the root it reads the shape at 37 and the equal entry names, which
-   fmp_stretch_root holds and the cut root holds too. *)
+   up to 38 every parameter the function reads is in range.  One case, for the
+   context entry too: fmp_stretch_entry bounds the number of user parameters by
+   the values, strictly under form 38 g's own flag.  The step, by
+   fmp_fn_pass_step_result, gives the indices: PARAM by
+   fmp_lower_function_canonical_param_prefix, canonical_user_param_index and
+   fmp_lower_function_user_param_count, FMP_PARAM by
+   fmp_lower_function_fmp_param. *)
 Theorem stretch_entry_params_in_range:
-  MEM g (ctx_fn_names C) /\
-  (!p g. 37 <= p /\ p <= 56 /\ MEM g (ctx_fn_names C) ==> (form p g).fn_name = g) /\
-  (!h. MEM h (ctx_fn_names C) ==>
-     ?observed sp out.
-       fn_pass_step rpolicy (EL 37 o2_fn_passes) observed sp (form 37 h) out /\
-       out.fpo_function = form 38 h /\
-       fmp_lowering_view (stretch_ctx C form 38 h) (form 37 h) observed) /\
-  (~fn_is_context_entry (all_at C form 37) (form 37 g) ==>
-     ctx_invoke_param_arity_ok (all_at C form 38)) /\
-  (fn_is_context_entry (all_at C form 37) (form 37 g) ==>
-     o1_fn_shape_at ShapeO2 (stretch_ctx C form 38 g) (form 38 g)) /\
-  o1_ctx_shape_at ShapeO2 (all_at C form 37) /\
-  (stretch_ctx C form 38 g).ctx_entry = (all_at C form 37).ctx_entry /\
-  fmp_stretch_entry D (all_at C form 37) (fmp_src_root vs' fmp gs) vs' fmp eom
+  fn_pass_step rpolicy (EL 37 o2_fn_passes) observed sp (form 37 g) out /\
+  out.fpo_function = form 38 g /\
+  fmp_stretch_entry D X vs vs' fmp eom
     sm lo stk PG G tn pr fl (form 37 g) (form 38 g) ei s u ==>
   make_ssa_params_in_range (form 38 g) u
 Proof
@@ -1837,7 +1778,6 @@ Theorem o2_stretch_stage:
      "code_end" IN FDOM L /\
      (!ds. MEM ds (sections:data_section list) ==> ds.ds_label IN FDOM L) ==>
      ctx_labels_bound (stretch_ctx C form p g) L) /\
-  ctx_invoke_param_arity_ok (all_at C form 38) /\
   o2_late_ptr_row (all_at C form 38) ==>
   !g vs'. MEM g (ctx_fn_names C) /\
           "code_end" IN FDOM vs'.vs_labels /\
@@ -2048,15 +1988,9 @@ Proof
       rpt conj_tac >- simp[]
       >- (strip_tac >> `p = 38` by decide_tac >>
           qpat_x_assum `p = 38` SUBST_ALL_TAC >>
-          irule_at Any stretch_entry_params_in_range >>
-          qpat_x_assum `fmp_stretch_entry _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
-            (irule_at Any) >>
-          qpat_x_assum `fmp_stretch_root _ _ _ _ _ _ _`
-            (strip_assume_tac o REWRITE_RULE [fmp_stretch_root_def]) >>
-          qexists_tac `rpolicy` >> simp[] >> rpt strip_tac >>
           qpat_x_assum `!p g. 38 <= p /\ p <= 56 /\ MEM g _ ==> ?observed sp out. _`
-            (qspecl_then [`38`, `h`] mp_tac) >>
-          simp[] >> metis_tac[])
+            (qspecl_then [`38`, `f`] mp_tac) >>
+          simp[] >> strip_tac >> drule_all stretch_entry_params_in_range >> simp[])
       >- simp[] >> strip_tac >> conj_tac >- simp[] >>
       `p = 43` by decide_tac >> qpat_x_assum `p = 43` SUBST_ALL_TAC >>
       `(\e. FST e <> f /\ Del e \/
