@@ -119,7 +119,7 @@ Proof
   first_x_assum drule >> simp[] >> drule m2v_rewrite_insts_rows >> simp[]
 QED
 
-Triviality m2v_row_function:
+Theorem m2v_row_function:
   fn_pass_step rp (CFP_Simple VP_Mem2Var) unit s f out ==>
   LIST_REL m2v_row_blocks f.fn_blocks out.fpo_function.fn_blocks
 Proof
@@ -207,7 +207,7 @@ Proof
   simp[] >> metis_tac[]
 QED
 
-Triviality m2v_row_cfg:
+Theorem m2v_row_cfg:
   wf_function f /\ LIST_REL m2v_row_blocks f.fn_blocks g.fn_blocks ==>
   fn_labels g = fn_labels f /\ fn_cfg_edge g = fn_cfg_edge f /\
   fn_entry_label g = fn_entry_label f

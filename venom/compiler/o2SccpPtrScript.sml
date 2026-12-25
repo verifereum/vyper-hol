@@ -38,7 +38,7 @@ Proof
   rpt strip_tac >> res_tac >> gvs[] >> metis_tac[]
 QED
 
-Triviality ssa_form_implies_ptr_defs_ok:
+Theorem ssa_form_implies_ptr_defs_ok:
   ssa_form fn ==> ptr_defs_ok P fn
 Proof
   rw[ptr_defs_ok_def] >> drule_all ssa_form_ptr_def_ok >> simp[]

@@ -14,7 +14,10 @@ Ancestors
   o1ContractMakeSsaPtrOk o1ContractMakeSsaReplay o2PtrAddr
   o2WalkMakeSsa firstRepeatMakeSsaRetained makeSsaCurrentOrigin
   makeSsaCurrentInputOk makeSsaCurrentPlacementDefs makeSsaDefs
-  ptrDiscipline rich_list
+  ptrDiscipline rich_list mem2varDefs mem2varProofs irSupply
+  venomFnScheduleRunner venomPassDispatcher venomWf venomFnInstsProofs
+  pointerConfinedDefs pointerConfinedProps lowerDloadPtrClosure pred_set memLocDefs
+  o2RowMem2Var o2WalkReachable o2SccpPtr
 
 (* LowerDload at 27: lower_dload_stage_static_ptr_ok over the O2 row.  Of
    fn_ptr_ok's clauses its proof reads two that o2_ptr_ok lacks: an ADD on a
@@ -240,6 +243,369 @@ Proof
   simp[memLocDefsTheory.mem_write_ops_def, memLocDefsTheory.mem_read_ops_def]
 QED
 
+Overload m2v_inst_origin[local] = ``\f i j.
+  j = i \/
+  (?ao pv value. pv IN m2v_fresh_vars f /\ i.inst_opcode = MSTORE /\
+    i.inst_operands = [Var ao; value] /\
+    j = i with <| inst_opcode := ASSIGN; inst_operands := [value];
+                  inst_outputs := [pv] |>) \/
+  (?ao pv. pv IN m2v_fresh_vars f /\ i.inst_opcode = MLOAD /\
+    i.inst_operands = [Var ao] /\
+    j = i with <| inst_opcode := ASSIGN; inst_operands := [Var pv] |>) \/
+  (?ao pv sz size. MEM (ao,pv,sz) (m2v_promo_list f) /\
+    pv IN m2v_fresh_vars f /\ i.inst_opcode = RETURN /\
+    i.inst_operands = [Var ao; size] /\
+    j.inst_opcode = MSTORE /\ j.inst_operands = [Var ao; Var pv] /\
+    j.inst_outputs = [])``
+
+Theorem m2v_rewrite_pointer_cases[local]:
+  m2v_rewrite_inst_supply (m2v_promo_list f) s i = (out,t) ==>
+  (i.inst_opcode <> MSTORE /\ i.inst_opcode <> MLOAD ==> MEM i out) /\
+  (!j. MEM j out ==> m2v_inst_origin f i j)
+Proof
+  simp[m2v_rewrite_inst_supply_def] >> CASE_TAC >> simp[]
+  >- (strip_tac >> gvs[]) >>
+  PairCases_on `x` >> strip_tac >>
+  drule venomInstTheory.FIND_MEM >> strip_tac >>
+  drule m2v_promo_list_in_fresh_vars >> strip_tac >>
+  gvs[m2v_promote_inst_supply_def, m2v_promote_inst_def, fresh_inst_id_def] >>
+  rpt (IF_CASES_TAC >> gvs[]) >>
+  gvs[AllCaseEqs()]
+  >- (disj2_tac >> qexists_tac `x1` >> simp[])
+  >- (disj2_tac >> qexists_tac `x1` >> simp[]) >>
+  gen_tac >> strip_tac >> gvs[] >>
+  disj2_tac >> qexists_tac `x2` >> simp[]
+QED
+
+Theorem m2v_pointer_block_rewrites[local]:
+  !bs s bs' t. m2v_rewrite_blocks_supply (m2v_promo_list f) s bs = (bs',t) ==>
+  LIST_REL (\b b'. ?r r'. b'.bb_label = b.bb_label /\
+    m2v_rewrite_insts_supply (m2v_promo_list f) r b.bb_instructions =
+           (b'.bb_instructions,r')) bs bs'
+Proof
+  Induct >> simp[m2v_rewrite_blocks_supply_def] >> rpt gen_tac >>
+  Cases_on `m2v_rewrite_insts_supply (m2v_promo_list f) s h.bb_instructions` >>
+  Cases_on `m2v_rewrite_blocks_supply (m2v_promo_list f) r bs` >>
+  simp[] >> strip_tac >> gvs[] >>
+  metis_tac[]
+QED
+
+Theorem m2v_pointer_inst_rewrites[local]:
+  !xs s ys t. m2v_rewrite_insts_supply (m2v_promo_list f) s xs = (ys,t) ==>
+  (!i. MEM i xs ==> ?r zs r'.
+     m2v_rewrite_inst_supply (m2v_promo_list f) r i = (zs,r') /\
+     !j. MEM j zs ==> MEM j ys) /\
+  (!j. MEM j ys ==> ?i r zs r'. MEM i xs /\ MEM j zs /\
+     m2v_rewrite_inst_supply (m2v_promo_list f) r i = (zs,r'))
+Proof
+  Induct >> simp[m2v_rewrite_insts_supply_def] >> rpt gen_tac >>
+  Cases_on `m2v_rewrite_inst_supply (m2v_promo_list f) s h` >>
+  Cases_on `m2v_rewrite_insts_supply (m2v_promo_list f) r xs` >>
+  simp[] >> strip_tac >> gvs[MEM_APPEND] >>
+  first_x_assum drule >> strip_tac >>
+  simp[PULL_EXISTS] >> metis_tac[]
+QED
+
+Theorem m2v_pointer_step_rewrites[local]:
+  fn_pass_step rp (CFP_Simple VP_Mem2Var) unit s f out ==>
+  out.fpo_function.fn_name = f.fn_name /\
+  out.fpo_function.fn_forced_alloc_positions = f.fn_forced_alloc_positions /\
+  LIST_REL (\b b'. ?r r'. b'.bb_label = b.bb_label /\
+    m2v_rewrite_insts_supply (m2v_promo_list f) r b.bb_instructions =
+           (b'.bb_instructions,r')) f.fn_blocks out.fpo_function.fn_blocks
+Proof
+  simp[fn_pass_step_def, execute_configured_fn_pass_def, fn_pass_output_def,
+       m2v_transform_function_supply_def, m2v_transform_function_supply_checked_def,
+       m2v_transform_function_supply_raw_def, AllCaseEqs(), PULL_EXISTS] >>
+  rpt strip_tac >> gvs[] >> drule m2v_pointer_block_rewrites >> simp[]
+QED
+
+Theorem m2v_pointer_step_inst_origin[local]:
+  fn_pass_step rp (CFP_Simple VP_Mem2Var) unit s f out /\
+  MEM b' out.fpo_function.fn_blocks /\ MEM j b'.bb_instructions ==>
+  ?b i. MEM b f.fn_blocks /\ b.bb_label = b'.bb_label /\
+        MEM i b.bb_instructions /\ m2v_inst_origin f i j
+Proof
+  strip_tac >> drule m2v_pointer_step_rewrites >> strip_tac >>
+  drule_all_then strip_assume_tac LIST_REL_MEM_IMP_R >> gvs[] >>
+  drule m2v_pointer_inst_rewrites >> strip_tac >>
+  first_x_assum drule >> strip_tac >>
+  drule m2v_rewrite_pointer_cases >> strip_tac >>
+  first_x_assum drule >> metis_tac[]
+QED
+
+Theorem m2v_pointer_step_inst_keep[local]:
+  fn_pass_step rp (CFP_Simple VP_Mem2Var) unit s f out /\
+  MEM i (fn_insts f) /\ i.inst_opcode <> MSTORE /\ i.inst_opcode <> MLOAD ==>
+  MEM i (fn_insts out.fpo_function)
+Proof
+  strip_tac >> drule m2v_pointer_step_rewrites >> strip_tac >>
+  qpat_x_assum `MEM i (fn_insts f)` (strip_assume_tac o
+    REWRITE_RULE [fn_insts_def, fn_insts_blocks_MEM]) >>
+  drule_all_then strip_assume_tac LIST_REL_MEM_IMP >> gvs[] >>
+  drule m2v_pointer_inst_rewrites >> strip_tac >>
+  first_x_assum drule >> strip_tac >>
+  drule m2v_rewrite_pointer_cases >> strip_tac >>
+  simp[fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[]
+QED
+
+Theorem m2v_pointer_mem_origin[local]:
+  fn_pass_step rp (CFP_Simple VP_Mem2Var) unit s f out /\
+  MEM j (fn_insts out.fpo_function) ==>
+  ?i. MEM i (fn_insts f) /\ m2v_inst_origin f i j
+Proof
+  simp[fn_insts_def, fn_insts_blocks_MEM] >> strip_tac >>
+  drule_all m2v_pointer_step_inst_origin >> metis_tac[]
+QED
+
+Theorem m2v_pointer_kept_opcode[local]:
+  fn_pass_step rp (CFP_Simple VP_Mem2Var) unit s f out /\
+  ~MEM i.inst_opcode [ASSIGN; MSTORE; MLOAD] ==>
+  (MEM i (fn_insts out.fpo_function) <=> MEM i (fn_insts f))
+Proof
+  simp[] >> strip_tac >> eq_tac >> strip_tac
+  >- (drule_all m2v_pointer_mem_origin >> strip_tac >> gvs[]) >>
+  drule_all m2v_pointer_step_inst_keep >> simp[]
+QED
+
+Theorem m2v_pointer_roots[local]:
+  fn_pass_step rp (CFP_Simple VP_Mem2Var) unit s f out ==>
+  alloca_roots out.fpo_function = alloca_roots f /\
+  ptr_roots P out.fpo_function = ptr_roots P f
+Proof
+  strip_tac >> drule m2v_pointer_step_rewrites >> strip_tac >>
+  `!i. i.inst_opcode = ALLOCA \/ i.inst_opcode = DALLOCA \/ i.inst_opcode = PARAM ==>
+       (MEM i (fn_insts out.fpo_function) <=> MEM i (fn_insts f))` by
+    (simp[] >> rpt strip_tac >> irule m2v_pointer_kept_opcode >> simp[] >>
+     metis_tac[]) >>
+  `alloca_roots out.fpo_function = alloca_roots f` by
+    (simp[alloca_roots_def, EXTENSION] >> metis_tac[]) >>
+  simp[ptr_roots_def, EXTENSION] >> metis_tac[]
+QED
+
+Theorem m2v_store_value_scalar[local]:
+  o2_ptr_ok P f /\ MEM i (fn_insts f) /\ i.inst_opcode = MSTORE /\
+  i.inst_operands = [addr; Var v] ==> v NOTIN fn_pv P f
+Proof
+  strip_tac >> strip_tac >>
+  qpat_x_assum `o2_ptr_ok P f` (strip_assume_tac o REWRITE_RULE [o2_ptr_ok_def]) >>
+  qpat_x_assum `!i. MEM i (fn_insts f) ==> _` (qspec_then `i` mp_tac) >>
+  simp[ptr_use_o2_ok_def, is_pointer_preserving_op_def] >>
+  qexists_tac `v` >> Cases_on `addr = Var v` >>
+  simp[ptr_addr_only_def, m2v_mstore_read_ops, memLocDefsTheory.mem_write_ops_def]
+QED
+
+Theorem m2v_fresh_scalar[local]:
+  m2v_fresh_names_disjoint f /\ v IN m2v_fresh_vars f ==> v NOTIN fn_pv P f
+Proof
+  strip_tac >> strip_tac >>
+  fs[fn_pv_def] >> drule_then strip_assume_tac
+    (SIMP_RULE bool_ss [mssa_ptr_roots_finite]
+      (Q.INST [`roots` |-> `ptr_roots P f`] mssa_derived_producer))
+  >- (fs[ptr_roots_def, alloca_roots_def, m2v_fresh_names_disjoint_def] >>
+      metis_tac[basePtrConvergenceOrbitTheory.inst_output_member]) >>
+  fs[m2v_fresh_names_disjoint_def, fn_pv_def] >> metis_tac[]
+QED
+
+Theorem m2v_pointer_closure[local]:
+  fn_pass_step rp (CFP_Simple VP_Mem2Var) unit s f out /\
+  o2_ptr_ok P f /\ m2v_fresh_names_disjoint f /\
+  FINITE roots /\ roots SUBSET ptr_roots P f ==>
+  pointer_derived_vars out.fpo_function roots = pointer_derived_vars f roots
+Proof
+  strip_tac >>
+  `pointer_derived_vars f roots SUBSET fn_pv P f` by
+    (simp[fn_pv_def] >> irule pointer_derived_vars_mono >>
+     simp[mssa_ptr_roots_finite]) >>
+  irule SUBSET_ANTISYM >> conj_tac >> irule mssa_derived_least >>
+  simp[SUBSET_DEF, roots_in_pointer_derived_vars] >>
+  rpt gen_tac >> strip_tac
+  >- (drule_all m2v_pointer_mem_origin >> strip_tac >> gvs[is_pointer_preserving_op_def]
+      >- (drule_at Any mssa_derived_closed >> metis_tac[])
+      >- metis_tac[SUBSET_DEF, m2v_store_value_scalar] >>
+      metis_tac[SUBSET_DEF, m2v_fresh_scalar]) >>
+  `inst.inst_opcode <> MSTORE /\ inst.inst_opcode <> MLOAD` by
+    (Cases_on `inst.inst_opcode = MSTORE` >> fs[is_pointer_preserving_op_def] >>
+     Cases_on `inst.inst_opcode = MLOAD` >> fs[is_pointer_preserving_op_def]) >>
+  drule_all m2v_pointer_step_inst_keep >>
+  metis_tac[mssa_derived_closed]
+QED
+
+Theorem m2v_pointer_reachable_identity[local]:
+  fn_pass_step rp (CFP_Simple VP_Mem2Var) unit s f out /\
+  wf_function f /\ wf_ssa f /\ all_reachable f ==>
+  reachable_fn out.fpo_function = out.fpo_function
+Proof
+  strip_tac >> drule m2v_row_function >> strip_tac >>
+  drule_all m2v_row_cfg >> strip_tac >>
+  irule walk_reachable_preserved_phis >> qexists_tac `f` >> simp[] >>
+  rpt strip_tac >> drule_all m2v_pointer_step_inst_origin >> strip_tac >>
+  gvs[] >> metis_tac[]
+QED
+
+Theorem m2v_pointer_observed_back[local]:
+  fn_pass_step rp (CFP_Simple VP_Mem2Var) unit s f out /\
+  o2_ptr_ok P f /\ m2v_fresh_names_disjoint f /\
+  fn_obs out.fpo_function v /\ v IN fn_pv P f ==> fn_obs f v
+Proof
+  strip_tac >>
+  `!g v. fn_obs g v ==> g = out.fpo_function ==> v IN fn_pv P f ==> fn_obs f v`
+    suffices_by metis_tac[] >>
+  let
+    val copy_back =
+      rename1 `MEM src (fn_insts f)` >>
+      rename1 `MEM w src.inst_outputs` >> rename1 `fn_obs f u` >>
+      `w IN fn_pv P f` by
+        (simp[fn_pv_def] >> irule mssa_derived_closed >>
+         qexistsl_tac [`src`, `u`] >>
+         fs[fn_pv_def, is_pointer_preserving_op_def]) >>
+      irule (cj 3 fn_obs_rules) >> qexistsl_tac [`src`, `w`] >>
+      metis_tac[]
+  in
+    ho_match_mp_tac fn_obs_ind >> rpt conj_tac >> rpt strip_tac >> gvs[]
+    >- (drule_all m2v_pointer_mem_origin >> strip_tac >> gvs[]
+        >- (rename1 `MEM src (fn_insts f)` >>
+            irule (cj 1 fn_obs_rules) >> qexists_tac `src` >> simp[]) >>
+        imp_res_tac m2v_fresh_scalar >> gvs[] >>
+        rename1 `MEM src (fn_insts f)` >>
+        irule (cj 1 fn_obs_rules) >> qexists_tac `src` >> simp[])
+    >- (drule_all m2v_pointer_mem_origin >> strip_tac >> gvs[] >>
+        rename1 `MEM src (fn_insts f)` >>
+        irule (cj 2 fn_obs_rules) >> qexists_tac `src` >> simp[]) >>
+    drule_all m2v_pointer_mem_origin >> strip_tac >> gvs[]
+    >- copy_back
+    >- metis_tac[m2v_store_value_scalar]
+    >- metis_tac[m2v_fresh_scalar] >>
+    copy_back
+  end
+QED
+
+Theorem m2v_promo_alloca_only[local]:
+  ssa_form f /\ MEM (ao,pv,sz) (m2v_promo_list f) ==>
+  ao NOTIN pointer_derived_vars f (ptr_roots P f DIFF alloca_roots f)
+Proof
+  strip_tac >> drule m2v_promo_list_is_alloca >> strip_tac >>
+  strip_tac >>
+  `ao IN alloca_roots f` by
+    (simp[alloca_roots_def] >> qexists_tac `inst` >> simp[inst_output_def]) >>
+  mp_tac (Q.INST [`fn` |-> `f`, `v` |-> `ao`, `inst` |-> `inst`,
+                  `roots` |-> `ptr_roots P f DIFF alloca_roots f`]
+    mssa_derived_definition) >>
+  simp[mssa_nonalloca_roots_finite, is_pointer_preserving_op_def]
+QED
+
+Theorem m2v_inserted_mstore_use[local]:
+  i.inst_opcode = MSTORE /\ i.inst_operands = [Var ao; Var pv] /\
+  pv NOTIN roots /\ ao <> pv ==> ptr_use_o2_ok P roots i
+Proof
+  simp[ptr_use_o2_ok_def, is_pointer_preserving_op_def, ptr_addr_only_def,
+       m2v_mstore_read_ops, mem_write_ops_def] >> metis_tac[]
+QED
+
+Theorem m2v_target_pointer_use[local]:
+  fn_pass_step rp (CFP_Simple VP_Mem2Var) unit s f out /\
+  o2_ptr_ok P f /\ m2v_fresh_names_disjoint f /\
+  pre_fmp_syntax_ok out.fpo_function /\
+  MEM j (fn_insts out.fpo_function) ==>
+  j.inst_opcode <> BUMP /\
+  ((j.inst_opcode = SETFMP /\ pre_fmp_syntax_ok out.fpo_function) \/
+   j.inst_opcode <> MEMTOP /\ j.inst_opcode <> DRET /\
+   j.inst_opcode <> GETFMP /\ j.inst_opcode <> SETFMP /\
+   j.inst_opcode <> RETFMP /\ j.inst_opcode <> FMP_PARAM /\
+   ((j.inst_opcode = ISTORE \/ j.inst_opcode = ILOAD) ==>
+     !v. MEM (Var v) j.inst_operands ==> v NOTIN fn_pv P f) /\
+   ptr_use_o2_ok P (fn_pv P f) j)
+Proof
+  strip_tac >>
+  drule_all m2v_pointer_mem_origin >> strip_tac >> gvs[]
+  >- (qpat_x_assum `o2_ptr_ok _ _` (mp_tac o cj 2 o REWRITE_RULE [o2_ptr_ok_def]) >>
+      disch_then drule >> simp[] >> metis_tac[])
+  >- simp[ptr_use_o2_ok_def, is_pointer_preserving_op_def]
+  >- simp[ptr_use_o2_ok_def, is_pointer_preserving_op_def] >>
+  irule m2v_inserted_mstore_use >> simp[] >>
+  conj_tac
+  >- metis_tac[m2v_fresh_names_disjoint_def, MEM] >>
+  metis_tac[m2v_fresh_scalar]
+QED
+
+Theorem m2v_pointer_defs_step[local]:
+  fn_pass_step rp (CFP_Simple VP_Mem2Var) unit s f out /\
+  o2_ptr_ok P f /\ m2v_fresh_names_disjoint f /\ ssa_form f /\
+  fn_pv P out.fpo_function = fn_pv P f ==>
+  ptr_defs_ok P out.fpo_function
+Proof
+  strip_tac >>
+  drule ssa_form_implies_ptr_defs_ok >> disch_then (qspec_then `P` assume_tac) >>
+  drule m2v_pointer_step_rewrites >> strip_tac >>
+  drule m2v_pointer_roots >> strip_tac >>
+  simp[ptr_defs_ok_def] >> rpt strip_tac >>
+  `fn_obs out.fpo_function v` by fs[IN_DEF] >>
+  drule_all m2v_pointer_observed_back >> strip_tac >>
+  drule_all m2v_pointer_mem_origin >> strip_tac >> gvs[]
+  >- (qpat_x_assum `ptr_defs_ok _ _` (mp_tac o REWRITE_RULE [ptr_defs_ok_def]) >>
+      disch_then (qspecl_then [`i`, `v`] mp_tac) >> fs[IN_DEF])
+  >- metis_tac[m2v_fresh_scalar] >>
+  qpat_x_assum `ptr_defs_ok _ _` (mp_tac o REWRITE_RULE [ptr_defs_ok_def]) >>
+  disch_then (qspecl_then [`i`, `v`] mp_tac) >>
+  fs[is_pointer_preserving_op_def, IN_DEF]
+QED
+
+Theorem m2v_fn_static_o2_ptr_ok[local]:
+  fn_pass_step rp (CFP_Simple VP_Mem2Var) unit s f out /\
+  wf_function f /\ wf_ssa f /\ all_reachable f /\
+  pre_fmp_syntax_ok f /\ EVERY (\v. ~isPREFIX "alloca_" v) (fn_ir_vars f) /\
+  o2_ptr_ok P f ==>
+  o2_ptr_ok P out.fpo_function /\ o2_ptr_ok P (reachable_fn out.fpo_function) /\
+  ptr_defs_ok P out.fpo_function
+Proof
+  strip_tac >> drule_all m2v_pointer_reachable_identity >> strip_tac >>
+  drule_all m2v_row_fresh_names_disjoint >> strip_tac >>
+  drule_all o2_mem2var_pre_fmp_syntax_ok >> strip_tac >>
+  drule m2v_pointer_step_rewrites >> strip_tac >>
+  drule m2v_pointer_roots >> strip_tac >>
+  `ssa_form f` by fs[wf_ssa_def] >>
+  `!roots. FINITE roots /\ roots SUBSET ptr_roots P f ==>
+     pointer_derived_vars out.fpo_function roots = pointer_derived_vars f roots` by
+    (rpt strip_tac >> drule_all m2v_pointer_closure >> simp[]) >>
+  `alloca_roots f SUBSET ptr_roots P f` by simp[ptr_roots_def, SUBSET_DEF] >>
+  `pointer_derived_vars out.fpo_function (ptr_roots P f) =
+    pointer_derived_vars f (ptr_roots P f)` by simp[mssa_ptr_roots_finite] >>
+  `fn_pv P out.fpo_function = fn_pv P f` by simp[fn_pv_def] >>
+  `pointer_derived_vars out.fpo_function (alloca_roots f) =
+    pointer_derived_vars f (alloca_roots f)` by simp[FINITE_alloca_roots] >>
+  `pointer_derived_vars out.fpo_function (ptr_roots P f DIFF alloca_roots f) =
+    pointer_derived_vars f (ptr_roots P f DIFF alloca_roots f)` by
+    simp[mssa_nonalloca_roots_finite] >>
+  `o2_ptr_ok P out.fpo_function` by
+    (rewrite_tac [o2_ptr_ok_def] >> rpt conj_tac
+      >- fs[o2_ptr_ok_def]
+      >- (simp[] >> rpt strip_tac >> drule_all m2v_target_pointer_use >> simp[])
+      >- (fs[o2_ptr_ok_def, affine_pointer_ops_def] >>
+          rpt gen_tac >> strip_tac >> drule_all m2v_pointer_step_inst_origin >>
+          strip_tac >> gvs[] >> metis_tac[])
+      >- (qpat_assum `o2_ptr_ok P f`
+            (assume_tac o REWRITE_RULE [phi_ptr_ok_def] o cj 4 o
+              REWRITE_RULE [o2_ptr_ok_def]) >>
+          simp[phi_ptr_ok_def] >> rpt gen_tac >> strip_tac >> drule_all m2v_pointer_step_inst_origin >>
+          strip_tac >> gvs[] >>
+          qpat_x_assum `!bb inst. MEM bb f.fn_blocks /\ _ ==> _`
+            (qspecl_then [`b`, `i`] mp_tac) >>
+          impl_tac >- metis_tac[] >>
+          strip_tac >> simp[] >> strip_tac >>
+          `w IN fn_pv P f` by
+            (simp[fn_pv_def] >> irule mssa_derived_closed >>
+             qexistsl_tac [`i`, `v`] >>
+             fs[fn_pv_def, is_pointer_preserving_op_def, fn_insts_def,
+                fn_insts_blocks_MEM] >> metis_tac[]) >>
+          `fn_obs f w` by (irule m2v_pointer_observed_back >> metis_tac[IN_DEF]) >>
+          metis_tac[IN_DEF]) >>
+      simp[] >> rpt strip_tac >> drule_all m2v_pointer_mem_origin >>
+      strip_tac >> gvs[]
+      >- (fs[o2_ptr_ok_def] >> metis_tac[]) >>
+      gvs[mem_write_ops_def] >> metis_tac[m2v_promo_alloca_only]) >>
+  simp[] >> drule_all m2v_pointer_defs_step >> simp[]
+QED
+
 (* Mem2Var at 9.  Its output is not in SSA form, so ptr_defs_ok is owed
    here; its input is (R8 at 8), so the input owes none.  P is the input's:
    at another P the row can hold at the output and ptr_defs_ok fail. *)
@@ -250,7 +616,17 @@ Theorem m2v_stage_static_o2_ptr_ok:
   EVERY (\fn. o2_ptr_ok P fn /\ o2_ptr_ok P (reachable_fn fn) /\ ptr_defs_ok P fn)
     C'.ctx_functions
 Proof
-  cheat
+  simp[ctx_pass_stage_def, o1_ctx_shape_at_def, EVERY_MEM] >>
+  strip_tac >> gen_tac >> disch_tac >>
+  drule_all_then strip_assume_tac LIST_REL_MEM_IMP_R >> gvs[] >>
+  qpat_assum `!f. MEM f C.ctx_functions ==> o1_fn_shape_at _ _ _`
+    (drule_then assume_tac) >>
+  qpat_assum `!f. MEM f C.ctx_functions ==> o2_fn_row_djmp_inv _ _`
+    (drule_then assume_tac) >>
+  qpat_assum `!f. MEM f C.ctx_functions ==> o2_ptr_ok _ _ /\ _`
+    (drule_then strip_assume_tac) >>
+  fs[o2_fn_row_djmp_inv_def, o2_fn_row_def, o1_fn_shape_at_def, Excl "isPREFIX"] >>
+  drule_all m2v_fn_static_o2_ptr_ok >> simp[]
 QED
 
 (* The call arity at the walk's input, the reachable part of the inliner's
