@@ -12,7 +12,7 @@ Datatype:
   ricf_forward_event = <|
     rfe_ctx : icf_ctx;
     rfe_rule : icf_ctx -> ir_function -> basic_block -> instruction ->
-      (instruction # num) list -> instruction -> bool;
+      (instruction # num) list -> instruction -> bool option;
     rfe_live_fn : ir_function;
     rfe_index : num;
     rfe_source : string option;
@@ -32,7 +32,7 @@ End
 Definition ricf_event_ok_def:
   ricf_event_ok e bb <=>
     ricf_try_forward e.rfe_rule e.rfe_ctx e.rfe_live_fn bb e.rfe_index =
-      SOME (e.rfe_source, e.rfe_sites)
+      SOME (SOME (e.rfe_source, e.rfe_sites))
 End
 
 Definition ricf_event_apply_def:
@@ -273,19 +273,20 @@ Proof
   EVAL_TAC
 QED
 
-(* Moved unchanged from readonlyInvokeCopyFwdProofs for use below Sim. *)
+(* One step of ricf_pass_block at a fixed ctx: NONE where the try is NONE. *)
 Definition ricf_block_step_def:
   ricf_block_step rule (ctx : icf_ctx) (fn : ir_function) pre post
                   (changed : bool, cur_bb : basic_block) (i : num) =
-    if i >= LENGTH cur_bb.bb_instructions then (changed, cur_bb)
+    if i >= LENGTH cur_bb.bb_instructions then SOME (changed, cur_bb)
     else
       let inst = EL i cur_bb.bb_instructions in
-      if inst.inst_opcode <> MCOPY then (changed, cur_bb)
+      if inst.inst_opcode <> MCOPY then SOME (changed, cur_bb)
       else
         case ricf_try_forward rule ctx
                (fn with fn_blocks := pre ++ [cur_bb] ++ post) cur_bb i of
-          NONE => (changed, cur_bb)
-        | SOME (src_var_opt, rewrite_sites) =>
+          NONE => NONE
+        | SOME NONE => SOME (changed, cur_bb)
+        | SOME (SOME (src_var_opt, rewrite_sites)) =>
             let src_op =
               case src_var_opt of
                 SOME sv => Var sv
@@ -293,7 +294,7 @@ Definition ricf_block_step_def:
                   EL 1 (EL i cur_bb.bb_instructions).inst_operands in
             let new_insts = ricf_apply_forward
               cur_bb.bb_instructions i src_op rewrite_sites in
-            (T, cur_bb with bb_instructions := new_insts)
+            SOME (T, cur_bb with bb_instructions := new_insts)
 End
 
 Theorem ricf_block_step_certificate:
