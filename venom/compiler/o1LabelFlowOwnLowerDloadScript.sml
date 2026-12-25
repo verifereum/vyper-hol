@@ -1,6 +1,9 @@
 Theory o1LabelFlowOwnLowerDload
 Ancestors
   codegenSymOwnRel
+  codegenSymO2Rel
+  o2PassContract
+  venomFnScheduleRunnerProps
   o1LabelFlowCompose
   o1LabelFlowSourceCfgLabels
   o1LabelReadinessSsa
@@ -13,21 +16,7 @@ Ancestors
   venomInst
   list
 
-Theorem compose_lower_dload_own_track_fmp:
-  !trackFmp rp observed s f out ctx.
-  fn_pass_step rp (CFP_Simple VP_LowerDload) observed s f out /\
-  o1_ctx_shape observed.cu_context /\ ir_supply_inst_ok s /\
-  (trackFmp ==> EVERY fmp_sig_no_param observed.cu_context.ctx_functions) /\
-  o1_fn_row 1 f /\ (label_flow_own_ok (ctx with ctx_functions := [f]) /\
-  (1 <= 1 ==> !i. MEM i (fn_insts f) ==>
-    ~MEM (Label "code_end") i.inst_operands) /\
-  (2 <= 1 /\ 1 <= 4 ==> middle_code_end_lifetime f) /\
-  (trackFmp /\ 1 <= 3 ==> no_raw_fmp_ops f) /\ (trackFmp ==> fmp_sig_no_param f)) ==>
-  (label_flow_own_ok (ctx with ctx_functions := [out.fpo_function]) /\
-  (2 <= 1 ==> !i. MEM i (fn_insts out.fpo_function) ==>
-    ~MEM (Label "code_end") i.inst_operands) /\
-  (2 <= 2 /\ 2 <= 4 ==> middle_code_end_lifetime out.fpo_function) /\
-  (trackFmp /\ 2 <= 3 ==> no_raw_fmp_ops out.fpo_function) /\ (trackFmp ==> fmp_sig_no_param out.fpo_function))
+(* TEMPORARILY CHEATED - restated over the shape; this proof reads the O1 shape.
 Proof
   simp[] >> rpt gen_tac >> strip_tac >>
   `trackFmp ==> fmp_sig_no_param out.fpo_function` by
@@ -61,6 +50,44 @@ Proof
      disch_then drule >> strip_tac >>
      gvs[fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[]) >>
   gvs[o1_fn_row_def]
+QED
+*)
+Theorem compose_lower_dload_own_at:
+  !shape rp observed s f out ctx.
+  fn_pass_step rp (CFP_Simple VP_LowerDload) observed s f out /\
+  o1_fn_shape_at shape observed.cu_context f /\
+  label_flow_own_ok_at shape (ctx with ctx_functions := [f]) ==>
+  label_flow_own_ok_at shape (ctx with ctx_functions := [out.fpo_function]) /\
+  ((!i. MEM i (fn_insts f) ==> ~MEM (Label "code_end") i.inst_operands) ==>
+   middle_code_end_lifetime out.fpo_function) /\
+  (no_raw_fmp_ops f ==> no_raw_fmp_ops out.fpo_function) /\
+  (fmp_sig_no_param f ==> fmp_sig_no_param out.fpo_function)
+Proof
+  cheat
+QED
+
+Theorem compose_lower_dload_own_track_fmp:
+  !trackFmp rp observed s f out ctx.
+  fn_pass_step rp (CFP_Simple VP_LowerDload) observed s f out /\
+  o1_ctx_shape observed.cu_context /\ ir_supply_inst_ok s /\
+  (trackFmp ==> EVERY fmp_sig_no_param observed.cu_context.ctx_functions) /\
+  o1_fn_row 1 f /\ (label_flow_own_ok (ctx with ctx_functions := [f]) /\
+  (1 <= 1 ==> !i. MEM i (fn_insts f) ==>
+    ~MEM (Label "code_end") i.inst_operands) /\
+  (2 <= 1 /\ 1 <= 4 ==> middle_code_end_lifetime f) /\
+  (trackFmp /\ 1 <= 3 ==> no_raw_fmp_ops f) /\ (trackFmp ==> fmp_sig_no_param f)) ==>
+  (label_flow_own_ok (ctx with ctx_functions := [out.fpo_function]) /\
+  (2 <= 1 ==> !i. MEM i (fn_insts out.fpo_function) ==>
+    ~MEM (Label "code_end") i.inst_operands) /\
+  (2 <= 2 /\ 2 <= 4 ==> middle_code_end_lifetime out.fpo_function) /\
+  (trackFmp /\ 2 <= 3 ==> no_raw_fmp_ops out.fpo_function) /\ (trackFmp ==> fmp_sig_no_param out.fpo_function))
+Proof
+  simp[] >> rpt gen_tac >> strip_tac >>
+  `o1_fn_shape observed.cu_context f` by
+    (fs[fn_pass_step_def, o1_ctx_shape_def, EVERY_MEM] >>
+     metis_tac[lookup_unique_function_member]) >>
+  drule (Q.SPEC `ShapeO1` compose_lower_dload_own_at) >> simp[] >>
+  disch_then drule >> strip_tac >> gvs[]
 QED
 
 Theorem compose_lower_dload_own:

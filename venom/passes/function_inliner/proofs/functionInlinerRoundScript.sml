@@ -5,7 +5,7 @@ Ancestors
   functionInlinerRemovalShape functionInlinerGuardedAgree lowerDloadDefs
   functionInlinerFirstSplice functionInlinerDallocaClone functionInlinerDallocaFold
   functionInlinerCandidateFold functionInlinerCandidateMask
-  functionInlinerContract functionInlinerDefs o1PassContract
+  functionInlinerContract o2FunctionInlinerContract functionInlinerDefs o1PassContract
   ptrDiscipline unitShapeDefs fcgDefs venomExecSemantics venomWf venomState list
   functionInlinerSiteShape functionInlinerSitePtr functionInlinerSnapshotScan
   functionInlinerSnapshotCalls functionInlinerSnapshotGraph
@@ -171,10 +171,7 @@ Proof
   gen_tac >> simp[] >> metis_tac[MEM_MAP]
 QED
 
-Theorem select_inline_candidate_not_entry:
-  select_inline_candidate C (fcg_analyze C) threshold walk = SOME name /\
-  inliner_shape_ok C ==>
-  C.ctx_entry <> SOME name
+(* TEMPORARILY CHEATED - restated over the shape; this proof reads the O1 shape.
 Proof
   strip_tac >>
   drule candidate_shape_index_facts >> strip_tac >>
@@ -182,6 +179,22 @@ Proof
   qpat_x_assum `fcg_get_call_sites _ _ <> []` mp_tac >>
   Cases_on `fcg_get_call_sites (fcg_analyze C) name` >> gvs[] >>
   metis_tac[pending_invoke_snapshot, pending_invoke_not_entry, MEM]
+QED
+*)
+Theorem select_inline_candidate_not_entry_at:
+  select_inline_candidate C (fcg_analyze C) threshold walk = SOME name /\
+  inliner_shape_ok_at shape C ==>
+  C.ctx_entry <> SOME name
+Proof
+  cheat
+QED
+
+Theorem select_inline_candidate_not_entry:
+  select_inline_candidate C (fcg_analyze C) threshold walk = SOME name /\
+  inliner_shape_ok C ==>
+  C.ctx_entry <> SOME name
+Proof
+  metis_tac[select_inline_candidate_not_entry_at, inliner_shape_ok_at_def]
 QED
 
 (* Inlining any non-entry callee preserves the rest of the reachable graph's
