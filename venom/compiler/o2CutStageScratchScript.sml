@@ -468,7 +468,18 @@ Theorem af_cut_pair:
     (dload_offset_ok C fn i s ==> dload_offset_ok C' fn' j t) /\
     (dload_headroom_ok C fn i s ==> dload_headroom_ok C' fn' j t)
 Proof
-  cheat
+  strip_tac >>
+  `EVERY (\fn. wf_ssa fn) C.ctx_functions` by
+    (fs[EVERY_MEM, o2FnRowCheckTheory.o2_fn_row_djmp_inv_def,
+        o2FnRowCheckTheory.o2_fn_row_def, Excl "isPREFIX"] >> metis_tac[]) >>
+  `boundary_run_ok_where (gas_cut n vs) F lo vs C (ip_pair C')` by
+    (simp[boundary_run_ok_where_def] >> rpt gen_tac >> strip_tac >>
+     gvs[ip_pair_def, o2PtrRunDriverTheory.alloc_bound_ok_def] >>
+     disj1_tac >> irule af_ptr_state_ok_pair_upto >> metis_tac[]) >>
+  drule_all af_stage_pulls_back_cut >> strip_tac >>
+  drule_all af_taint_observations_cut >> strip_tac >>
+  asm_rewrite_tac[] >>
+  rpt gen_tac >> strip_tac >> drule_all af_ip_mem_carry_cut >> simp[]
 QED
 
 Theorem af_cut_stage:
