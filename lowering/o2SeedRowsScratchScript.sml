@@ -11,6 +11,7 @@
  *)
 Theory o2SeedRowsScratch
 Ancestors
+  o2FunctionInlinerContract functionInlinerPtrCheck ptrDiscipline callLayoutDefs
   o2IdleFwdTexts o2StepFactSchedule o2CompileEntry o2PolicySpec compileUnit
   vyperTypeContract vyperCompiler immSectionDead e2eEntry callRawVariant
   functionInlinerContract o1PassContract o2PassContract o2PassDataRefs
@@ -59,14 +60,14 @@ val pre_walk = ``
 val walk_start =
   ``(pre : compilation_unit) with cu_context := reachable_ctx pre.cu_context``;
 
-(* o2_pin_walk_input and o2_pin_walk_input_row at the current entry, whose
-   success gives their other premises: unit_wf of the lowered unit, an entry
+(* o2_pin_walk_input and o2_pin_walk_input_row at the current entry, guarded,
+   whose success gives their other premises: unit_wf of the lowered unit, an entry
    and an acyclic call graph.  The names clause asks no well-formedness of the
    whole pre-walk output, which can fail it. *)
 Theorem o2_walk_input_current_entry:
   !deploy mods exps rp runtime_bc unit layouts addr art out pre supply.
     ^compiled /\
-    o2_unit_pipeline rp unit = SOME out /\
+    o2_unit_pipeline_with idle_fwd_runner rp unit = SOME out /\
     ^pre_walk ==>
     ?entry.
       pre.cu_context.ctx_entry = SOME entry /\
@@ -87,11 +88,52 @@ QED
 Theorem o2_walk_input_no_label_pointer:
   !deploy mods exps rp runtime_bc unit layouts addr art out pre supply.
     ^compiled /\
-    o2_unit_pipeline rp unit = SOME out /\
+    o2_unit_pipeline_with idle_fwd_runner rp unit = SOME out /\
     ^pre_walk ==>
     label_flow_own_ok_at ShapeO2 (reachable_ctx pre.cu_context) /\
     !fn l z x. MEM fn (reachable_ctx pre.cu_context).ctx_functions ==>
                ~data_ptr_var fn l z x
+Proof
+  cheat
+QED
+
+(* The walk starts from the pruned unit, which is the unit cut to its reachable
+   part.  By the two definitions. *)
+Theorem prune_unit_fcg_unreachable_reachable_ctx:
+  !unit. prune_unit_fcg_unreachable unit (fcg_analyze unit.cu_context) =
+         unit with cu_context := reachable_ctx unit.cu_context
+Proof
+  cheat
+QED
+
+(* o1_pre_walk_stage and o1_pre_walk_rows (o1PipelineCompose) over the five O2
+   pre-walk stages.  The inliner can leave an unreachable function that names a
+   removed one, so the conclusions are of the reachable part.  The two copy
+   forwarding stages return their input in the guarded run.  Beyond O1's
+   premises are the inliner's: its shape, its pointer judgment, its bound on
+   the entry instructions, and no name with its own prefix. *)
+Theorem o2_pre_walk_shape_rows:
+  !rp unit s pre s'.
+    run_pipeline_stages_with idle_fwd_runner rp
+      o2_pipeline_spec.ps_pre_walk_stages unit s = SOME (pre,s') /\
+    o1_ctx_shape_at ShapeO2 unit.cu_context /\
+    unit_labels_wf unit /\ unit_data_refs_ok unit /\ ir_supply_inst_ok s /\
+    EVERY (o2_fn_row_no_djmp 0) unit.cu_context.ctx_functions /\
+    fmp_free_ctx unit.cu_context /\
+    inliner_shape_ok_at ShapeO2 unit.cu_context /\
+    (?P W. (!nm. W nm SUBSET P nm) /\
+           EVERY (\fn. fn_ptr_ok P fn /\ fn_ptr_ok P (reachable_fn fn))
+             unit.cu_context.ctx_functions /\
+           inline_ptr_ok P W (reachable_ctx unit.cu_context)) /\
+    EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256) /\
+                ~isPREFIX "inl" fn.fn_name /\ EVERY (\x. ~isPREFIX "inl" x) (fn_all_vars fn))
+      unit.cu_context.ctx_functions /\
+    EVERY (\l. ~isPREFIX "inl" l) (unit_label_namespace unit) /\
+    EVERY (\ds. ~isPREFIX "inl" ds.ds_label) unit.cu_data_segment ==>
+    o1_ctx_shape_at ShapeO2 (reachable_ctx pre.cu_context) /\
+    EVERY (o2_fn_row_no_djmp 0) (reachable_ctx pre.cu_context).ctx_functions /\
+    unit_labels_wf (^walk_start) /\ unit_data_refs_ok (^walk_start) /\
+    ir_supply_inst_ok s'
 Proof
   cheat
 QED
