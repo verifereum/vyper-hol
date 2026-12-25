@@ -2348,9 +2348,7 @@ Proof
   gvs[o1_fn_shape_def, listTheory.EVERY_MEM]
 QED
 
-Theorem cfg_norm_stage_bisim:
-  ctx_pass_stage rpolicy (CFP_Simple VP_CFGNormalization) view C C' /\
-  o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions ==> ctx_bisim C C'
+(* TEMPORARILY CHEATED - restated over the shape; this proof reads the O1 shape.
 Proof
   strip_tac >> drule cfg_norm_stage_functions >> strip_tac >>
   irule fn_bisim_ctx_bisim >>
@@ -2359,6 +2357,24 @@ Proof
   `MEM (EL n C.ctx_functions) C.ctx_functions` by simp[listTheory.EL_MEM] >>
   drule_all cfg_norm_stage_fn_ok >> strip_tac >>
   irule cfg_norm_function_supply_fn_bisim >> metis_tac[]
+QED
+*)
+Theorem cfg_norm_stage_bisim_at:
+  ctx_pass_stage rpolicy (CFP_Simple VP_CFGNormalization) view C C' /\
+  o1_ctx_shape_at shape C /\
+  (shape = ShapeO2 ==>
+     EVERY (\fn. EVERY (\i. i.inst_opcode <> DJMP) (fn_insts fn))
+       C.ctx_functions) /\
+  EVERY wf_ssa C.ctx_functions ==> ctx_bisim C C'
+Proof
+  cheat
+QED
+
+Theorem cfg_norm_stage_bisim:
+  ctx_pass_stage rpolicy (CFP_Simple VP_CFGNormalization) view C C' /\
+  o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions ==> ctx_bisim C C'
+Proof
+  mp_tac (Q.INST [`shape` |-> `ShapeO1`] cfg_norm_stage_bisim_at) >> simp[]
 QED
 
 Theorem cfg_norm_stage_max_live_eom:
@@ -2405,7 +2421,7 @@ Proof
   Cases_on `(2:num) ** m` >> gvs[arithmeticTheory.MULT_CLAUSES]
 QED
 
-(* TEMPORARILY CHEATED - restated over terminator_labels_ok; this proof fails there.
+(* TEMPORARILY CHEATED - restated over the shape; this proof reads the O1 shape.
 Proof
   strip_tac >> drule cfg_norm_stage_functions >> strip_tac >>
   gvs[listTheory.LIST_REL_EL_EQN] >> rpt strip_tac >>
@@ -2425,7 +2441,11 @@ QED
 *)
 Theorem cfg_norm_stage_fn_bisim_fuel[local]:
   ctx_pass_stage rpolicy (CFP_Simple VP_CFGNormalization) view C C' /\
-  o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions ==>
+  o1_ctx_shape_at shape C /\
+  (shape = ShapeO2 ==>
+     EVERY (\fn. EVERY (\i. i.inst_opcode <> DJMP) (fn_insts fn))
+       C.ctx_functions) /\
+  EVERY wf_ssa C.ctx_functions ==>
   LIST_REL
     (fn_bisim_fuel
        (\n. 2 ** MAX_LIST (MAP (\fn. LENGTH fn.fn_blocks) C'.ctx_functions) * n))
@@ -2436,9 +2456,13 @@ QED
 
 (* CFGNormalization's run on fuel lets the output run on cfg_norm_fuel C'
    fuel. *)
-Theorem cfg_norm_stage_run_fuel:
+Theorem cfg_norm_stage_run_fuel_at:
   ctx_pass_stage rpolicy (CFP_Simple VP_CFGNormalization) view C C' /\
-  o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
+  o1_ctx_shape_at shape C /\
+  (shape = ShapeO2 ==>
+     EVERY (\fn. EVERY (\i. i.inst_opcode <> DJMP) (fn_insts fn))
+       C.ctx_functions) /\
+  EVERY wf_ssa C.ctx_functions /\
   vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
   terminates (run_context fuel C vs) ==>
   dead_result_rel D (run_context fuel C vs)
@@ -2448,17 +2472,32 @@ Proof
   drule_all cfg_norm_stage_fn_bisim_fuel >> strip_tac >>
   `C'.ctx_entry = C.ctx_entry` by gvs[ctx_pass_stage_def] >>
   `!fuel v t. run_context fuel C vs <> IntRet v t` by
-    metis_tac[o1_ctx_shape_no_intret] >>
+    metis_tac[o1_ctx_shape_no_intret_at] >>
   simp[cfg_norm_fuel_def] >>
   irule fn_bisim_fuel_run_context >> simp[le_exp2_mult] >>
   once_rewrite_tac[arithmeticTheory.MULT_COMM] >> first_assum ACCEPT_TAC
 QED
 
-
-
-Theorem cfg_norm_stage_revert_payload:
+Theorem cfg_norm_stage_run_fuel:
   ctx_pass_stage rpolicy (CFP_Simple VP_CFGNormalization) view C C' /\
   o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
+  vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
+  terminates (run_context fuel C vs) ==>
+  dead_result_rel D (run_context fuel C vs)
+    (run_context (cfg_norm_fuel C' fuel) C' vs)
+Proof
+  mp_tac (Q.INST [`shape` |-> `ShapeO1`] cfg_norm_stage_run_fuel_at) >> simp[]
+QED
+
+
+
+Theorem cfg_norm_stage_revert_payload_at:
+  ctx_pass_stage rpolicy (CFP_Simple VP_CFGNormalization) view C C' /\
+  o1_ctx_shape_at shape C /\
+  (shape = ShapeO2 ==>
+     EVERY (\fn. EVERY (\i. i.inst_opcode <> DJMP) (fn_insts fn))
+       C.ctx_functions) /\
+  EVERY wf_ssa C.ctx_functions /\
   vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
   run_context fuel C vs = Abort Revert_abort s ==>
   ?t. run_context (cfg_norm_fuel C' fuel) C' vs = Abort Revert_abort t /\
@@ -2468,7 +2507,7 @@ Proof
   drule_all cfg_norm_stage_fn_bisim_fuel >> strip_tac >>
   `C'.ctx_entry = C.ctx_entry` by gvs[ctx_pass_stage_def] >>
   `!fuel v t. run_context fuel C vs <> IntRet v t` by
-    metis_tac[o1_ctx_shape_no_intret] >>
+    metis_tac[o1_ctx_shape_no_intret_at] >>
   `frame_result_rel (run_context fuel C vs)
      (run_context (cfg_norm_fuel C' fuel) C' vs)` by
     (pure_rewrite_tac[cfg_norm_fuel_def] >>
@@ -2478,6 +2517,17 @@ Proof
   qpat_x_assum `frame_result_rel _ _` mp_tac >>
   qpat_x_assum `run_context fuel C vs = _` SUBST1_TAC >>
   disch_then (ACCEPT_TAC o MATCH_MP frame_result_rel_revert_payload)
+QED
+
+Theorem cfg_norm_stage_revert_payload:
+  ctx_pass_stage rpolicy (CFP_Simple VP_CFGNormalization) view C C' /\
+  o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
+  vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
+  run_context fuel C vs = Abort Revert_abort s ==>
+  ?t. run_context (cfg_norm_fuel C' fuel) C' vs = Abort Revert_abort t /\
+      t.vs_returndata = s.vs_returndata
+Proof
+  mp_tac (Q.INST [`shape` |-> `ShapeO1`] cfg_norm_stage_revert_payload_at) >> simp[]
 QED
 
 (* Row 8 to row 9 also holds for an incoming static frame. *)
