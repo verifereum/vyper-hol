@@ -142,9 +142,10 @@ QED
    from the inliner's O2 stage invariant, then simplify_cfg_ptr_defs_ok_o2;
    at row 9 from m2v_stage_static_o2_ptr_ok),
    Mem2Var at 9 and MakeSSA at 10 their input rows, LowerDload at 27
-   callee_first, LoadElimination at 17 and 26 its run sites and the
-   stale-pointer fact at its input, and memory
-   dead-store elimination at 29 the value-operand labels.  No DLOAD or
+   callee_first, LoadElimination at 17 and 26 its run sites, and memory
+   dead-store elimination at 29 the value-operand labels.  Those two passes
+   and CSE at 34 read the stale-pointer fact at their input, as
+   o2_run_stage_family does.  No DLOAD or
    DLOADBYTES at 29 is the row's own conjunct (27 <= k <= 30). *)
 Theorem o2_prefix_mid:
   2 <= k /\ k <= 36 /\ ~MEM k [24; 25; 28; 30; 31; 33; 36] /\
@@ -162,10 +163,10 @@ Theorem o2_prefix_mid:
      EVERY m2v_promotable_wf (all_at C form (k - 1)).ctx_functions /\
      EVERY m2v_return_size_bounded (all_at C form (k - 1)).ctx_functions) /\
   (k = 29 ==> ^(value_labels (at k1) ``vs.vs_labels``)) /\
-  (* the stale fact at 28 and 33 is a row conjunct in o2_prefix_stale_fold *)
   o1_run_state_ok vs /\ src_inv_of F o2_ptr_ok D (all_at C form (k - 1)) vs /\
-  (MEM (k - 1) [16; 25] ==>
-     ^(le_run (at k1) vs) /\ o2_stale_run_ok (all_at C form (k - 1)) vs) ==>
+  (MEM (k - 1) [16; 25] ==> ^(le_run (at k1) vs)) /\
+  (MEM (k - 1) [16; 25; 28; 33] ==>
+     o2_stale_run_ok (all_at C form (k - 1)) vs) ==>
   ctx_sim_fuel I D (all_at C form (k - 1)) (all_at C form k) vs vs /\
   src_inv_of F o2_ptr_ok D (all_at C form k) vs /\
   ^(revert k1 k vs vs) /\ ^(prefix k1 k same vs vs)
@@ -1062,6 +1063,23 @@ val prefix_compose_rows =
    CODECOPY's data label, owed; callee_first at 26 and 36 is owed (O1's
    walk_callee_first carried along the O2 walk); LoadElimination's run sites
    at 16 and 25 have their supplier under ruling. *)
+(* TEMPORARILY CHEATED - the statement asks the stale fact at form 0 only, no
+   longer at 16 and 25, so the row the body below runs the fold at no longer
+   gives o2_prefix_mid its stale fact.  The body returns at the row of
+   specialize_stale_rows, once the rows step of prefix_compose_rows carries
+   the fact by o2_walk_stale_run_ok.
+Proof
+  strip_tac >>
+  mp_tac (specialize_prefix_rows o2_prefix_compose) >>
+  impl_tac
+  >- prefix_compose_rows >>
+  rewrite_with [DECIDE ``0 = 37 <=> F``] >>
+  strip_tac >> gen_tac >> strip_tac >>
+  first_x_assum (qspec_then `w` mp_tac) >>
+  impl_tac >- (rw[] >> metis_tac[]) >>
+  disch_then ACCEPT_TAC
+QED
+*)
 Theorem o2_prefix_stage:
   (!k. k < 37 ==>
      ?view. ctx_pass_stage rpolicy (EL k o2_fn_passes) view
@@ -1086,8 +1104,8 @@ Theorem o2_prefix_stage:
         gas_variant vs w /\
         (!D.
          dead_wf D /\ src_inv_of F o2_ptr_ok D (all_at C form 0) vs /\
-         (!k. MEM k [16; 25] ==>
-              ^(le_run (at k) vs) /\ o2_stale_run_ok (all_at C form k) vs) /\
+         (!k. MEM k [16; 25] ==> ^(le_run (at k) vs)) /\
+         o2_stale_run_ok (all_at C form 0) vs /\
          fmp_variant_room NONE (all_at C form 37) w ==>
          ctx_sim_fuel I D (all_at C form 0) (all_at C form 37) vs w /\
          ^(static_end ``all_at C form 37`` ``w:venom_state``) /\
@@ -1121,42 +1139,10 @@ Theorem o2_prefix_stage:
                    (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)) ++
               extra))
 Proof
-  strip_tac >>
-  mp_tac (specialize_prefix_rows o2_prefix_compose) >>
-  impl_tac
-  >- prefix_compose_rows >>
-  rewrite_with [DECIDE ``0 = 37 <=> F``] >>
-  strip_tac >> gen_tac >> strip_tac >>
-  first_x_assum (qspec_then `w` mp_tac) >>
-  impl_tac >- (rw[] >> metis_tac[]) >>
-  disch_then ACCEPT_TAC
+  cheat
 QED
 
 val prefix_hyps = fst (dest_imp (concl o2_prefix_stage));
-
-Theorem o2_prefix_row_36:
-  ^prefix_hyps ==>
-  !w. o1_run_state_ok w /\
-      (!k. k <= 37 ==> ctx_labels_bound (all_at C form k) w.vs_labels) /\
-      ^(value_labels (at ``28``) ``w.vs_labels``) ==>
-      ?vs. gas_variant vs w /\
-        !D. dead_wf D /\ src_inv_of F o2_ptr_ok D (all_at C form 0) vs /\
-            (!k. MEM k [16; 25] ==>
-                 ^(le_run (at k) vs) /\ o2_stale_run_ok (all_at C form k) vs) ==>
-            src_inv_of F o2_ptr_ok D (all_at C form 36) w
-Proof
-  strip_tac >>
-  mp_tac (specialize_prefix_rows o2_prefix_fold_inv) >>
-  impl_tac >- prefix_compose_rows >>
-  rewrite_with [DECIDE ``0 = 37 <=> F``] >>
-  disch_then (qspec_then `36` mp_tac) >>
-  simp_tac (srw_ss()) [] >>
-  strip_tac >> gen_tac >> strip_tac >>
-  first_x_assum (qspec_then `w` mp_tac) >>
-  impl_tac >- (rw[] >> metis_tac[]) >>
-  disch_then (qx_choose_then `vs` strip_assume_tac) >>
-  qexists_tac `vs` >> asm_rewrite_tac[] >> metis_tac[]
-QED
 
 (* ===== The stale fact ===== *)
 
@@ -1203,6 +1189,25 @@ Proof
   cheat
 QED
 
+(* The same across RemoveUnused at 28 and 33 alone, two states: o2_prefix_ru's
+   antecedents, over every padding of the target, and the stale fact.  Giver of
+   o2_walk_stale_run_ok at those two k. *)
+Theorem o2_prefix_ru_stale_run_ok:
+  MEM k [28; 33] /\
+  ctx_pass_stage rpolicy (EL (k - 1) o2_fn_passes) view
+    (all_at C form (k - 1)) (all_at C form k) /\
+  o1_ctx_shape_at ShapeO2 (all_at C form (k - 1)) /\ ^(bare_rows k1) /\ ^names_kept /\
+  dead_wf D /\
+  o1_run_state_ok vs' /\ gas_variant vs vs' /\
+  ^(pad k1 (ru_del k) vs vs') /\
+  ctx_labels_bound (all_at C form (k - 1)) vs.vs_labels /\
+  src_inv_of F o2_ptr_ok D (all_at C form (k - 1)) vs /\
+  o2_stale_run_ok (all_at C form (k - 1)) vs ==>
+  o2_stale_run_ok (all_at C form k) vs'
+Proof
+  cheat
+QED
+
 (* o2_prefix_fold_inv at that row.  Its conclusion at n = 28 and n = 33 has
    the stale fact at the state w of those forms.  Of the row's antecedents
    only the stale fact at form 0 is asked, not at 16 and 25. *)
@@ -1211,4 +1216,28 @@ Theorem o2_prefix_stale_fold:
   ^(snd (dest_imp (concl (specialize_stale_rows o2_prefix_fold_inv))))
 Proof
   cheat
+QED
+
+Theorem o2_prefix_row_36:
+  ^prefix_hyps ==>
+  !w. o1_run_state_ok w /\
+      (!k. k <= 37 ==> ctx_labels_bound (all_at C form k) w.vs_labels) /\
+      ^(value_labels (at ``28``) ``w.vs_labels``) ==>
+      ?vs. gas_variant vs w /\
+        !D. dead_wf D /\ src_inv_of F o2_ptr_ok D (all_at C form 0) vs /\
+            (!k. MEM k [16; 25] ==> ^(le_run (at k) vs)) /\
+            o2_stale_run_ok (all_at C form 0) vs ==>
+            src_inv_of F o2_ptr_ok D (all_at C form 36) w
+Proof
+  strip_tac >>
+  mp_tac o2_prefix_stale_fold >>
+  impl_tac >- asm_rewrite_tac[] >>
+  rewrite_with [DECIDE ``0 = 37 <=> F``] >>
+  disch_then (qspec_then `36` mp_tac) >>
+  simp_tac (srw_ss()) [] >>
+  strip_tac >> gen_tac >> strip_tac >>
+  first_x_assum (qspec_then `w` mp_tac) >>
+  impl_tac >- (rw[] >> metis_tac[]) >>
+  disch_then (qx_choose_then `vs` strip_assume_tac) >>
+  qexists_tac `vs` >> asm_rewrite_tac[] >> metis_tac[]
 QED

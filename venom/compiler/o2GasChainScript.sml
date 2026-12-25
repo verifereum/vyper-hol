@@ -9,8 +9,6 @@ Ancestors
   o2MiddleStretchDefs gasEventPadding gasEvents o1PassContract
   o2MemMergeDloadAbsenceTrial o2FnRowCheck o2ScfgDjumpInvariantDefs
   venomPassSchedule venomInst venomExecSemantics words rich_list list
-  codegenO2Vars[qualified,ignore_grammar] codegenSymO2Rel[qualified,ignore_grammar]
-  contextRawReachable[qualified,ignore_grammar] memSafeRun[qualified,ignore_grammar]
 
 (* The live-memory end is the same at 37 and 56: FmpLowering and every
    stretch pass keep each function's fn_eom.  The steps are the schedule's
@@ -97,15 +95,14 @@ val stretch_hyps =
   list_mk_conj (filter (fn t => not (exists (aconv t) given_by_prefix))
     (strip_conj (fst (dest_imp (concl o2StretchStageFoldTheory.o2_stretch_stage)))));
 
-(* Main's stage form from the walk input to position 56.  No consumer is
-   stated yet: the stages at 57 to 60 will take an input row at 56, and
-   whether the top needs exact events on normal exits is open, so the
-   chain carries neither.  One source state serves every D: the driver's
+(* Main's stage form from the walk input to position 56.  Citer: the driver
+   text, at the state o2_tail_fold gives for form 56 (o2TailStagesScratch).
+   Whether the top needs exact events on normal exits is open, so the chain
+   does not carry them.  One source state serves every D: the driver's
    context stage needs that.  The entry label at 56 is owed by the walk's
-   row step at 56.  The last conclusion is the bound on label pointers at 56,
-   born at LowerDload; the no-label-pointer facts are asked at its input, 26,
-   as the two copy forwarding passes before it have no text that carries
-   them. *)
+   row step at 56.  The stale fact is asked at form 0 only; the prefix carries
+   it to 16, 25, 28 and 33.  The bound on label pointers is not carried here:
+   o2_code_end_offset_ok_walk has it at the output. *)
 Theorem o2_gas_chain:
   ^prefix_hyps /\ ^stretch_hyps /\
   (!name. C.ctx_entry = SOME name ==> ?lbl. fn_entry_label (form 56 name) = SOME lbl) ==>
@@ -124,8 +121,8 @@ Theorem o2_gas_chain:
             (!stk PG G tn fn inst u.
                frame_reachable_while F (\G tn fn inst u. T) vs (all_at C form k)
                  stk PG G tn fn inst u /\
-               fn_entry_state fn u ==> le_sites_ok (all_at C form k) fn u) /\
-            o2_stale_run_ok (all_at C form k) vs) /\
+               fn_entry_state fn u ==> le_sites_ok (all_at C form k) fn u)) /\
+         o2_stale_run_ok (all_at C form 0) vs /\
          fmp_variant_room (SOME fmp) (all_at C form 56) w ==>
          ctx_sim_fuel I D (all_at C form 0) (all_at C form 56) vs w /\
          (!fuel u.
@@ -156,16 +153,7 @@ Theorem o2_gas_chain:
                           ~?i. MEM i (fn_insts (form p (FST e))) /\ i.inst_id = SND e)
                 (gas_events_blocks fuel (all_at C form 0) fn
                    (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)) ++
-              extra) /\
-         (mem_inv (\ctx fn inst s. memSafeRun$inst_dload_in_section inst s /\
-            s.vs_code = vs.vs_code /\
-            s.vs_data_section = vs.vs_data_section) (all_at C form 0) vs /\
-          LENGTH w.vs_data_section < dimword (:256) DIV 2 /\
-          codegenSymO2Rel$label_flow_own_ok_at ShapeO2 (all_at C form 26) /\
-          (!fn l z x. MEM fn (all_at C form 26).ctx_functions ==>
-             ~codegenO2Vars$data_ptr_var fn l z x) ==>
-          codegenSymO2Rel$code_end_offset_ok_at ShapeO2
-            (contextRawReachable$raw_reachable w) (all_at C form 56)))
+              extra))
 Proof
   cheat
 QED

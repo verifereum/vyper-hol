@@ -25,8 +25,8 @@ Theorem o2_prefix_missing_late_ptr:
              (!stk PG G tn fn inst u.
                 frame_reachable_while F (\G tn fn inst u. T) vs (all_at C form k)
                   stk PG G tn fn inst u /\
-                fn_entry_state fn u ==> le_sites_ok (all_at C form k) fn u) /\
-             o2_stale_run_ok (all_at C form k) vs))
+                fn_entry_state fn u ==> le_sites_ok (all_at C form k) fn u)) /\
+          o2_stale_run_ok (all_at C form 0) vs)
 Proof
   strip_tac >> gen_tac >> strip_tac >>
   qabbrev_tac `wr = w with <|vs_fmp := fmp; vs_initial_fmp := fmp|>` >>
