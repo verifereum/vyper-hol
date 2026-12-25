@@ -3540,6 +3540,17 @@ Proof
   simp[op_taint_def, op_prov_def] >> metis_tac[]
 QED
 
+Triviality sccp_return_taint:
+  ^sccp_in /\
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  active_inst fn' inst' s /\ inst'.inst_opcode = RETURN ==>
+  ret_taint tn inst' s SUBSET ret_taint tn inst s
+Proof
+  cheat
+QED
+
 Triviality sccp_subst_label:
   const_subst_op vals op = Label l <=> op = Label l
 Proof
