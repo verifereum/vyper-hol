@@ -59,7 +59,8 @@ Ancestors
   firstRepeatMakeSsaRetained o2WalkMakeSsa o1LowerDloadClosure
   o2M2vStageTermsScratch[qualified] o2DseSkeletonGenScratch[qualified]
   o2RunGasPrefixScratch o2ContractPhiElimination[qualified]
-  phiTransform[qualified] phiElimCorrectness[qualified] o2RowPreFmp[qualified]
+  phiTransform[qualified] phiElimCorrectness[qualified] phiSsa[qualified]
+  venomWeakSsaDefs[qualified] o2RowPreFmp[qualified]
   unitMemInv[qualified]
 Libs o2RunGasPrefixLib
 
@@ -1528,7 +1529,8 @@ QED
 
 (* The pointer-derived variables of o2_ptr_ok's three root sets, each taken
    at the function's own roots, are the same after PhiElimination, and it
-   adds no observed variable. *)
+   adds no observed variable.  The last conjunct would need: the origin of a
+   single-origin PHI is observed whenever the PHI's output is. *)
 val phi_elim_ptr_vars_eq = ``
   fn_pv P (phiTransform$transform_function fn) = fn_pv P fn /\
   pointer_derived_vars (phiTransform$transform_function fn)
@@ -1559,6 +1561,54 @@ Proof
   cheat
 QED
 
+(* The function half of phi_elim_ptr_same_roots, its consumer. *)
+Theorem phi_elim_ptr_functions_same_roots:
+  ^phi_elim_in /\ fixed_region_reserved lo C /\
+  EVERY (\fn. o2_ptr_ok P fn /\ o2_ptr_ok P (reachable_fn fn)) C.ctx_functions /\
+  ptr_run_ok F lo C vs ==>
+  EVERY (\fn. o2_ptr_ok P fn /\ o2_ptr_ok P (reachable_fn fn)) C'.ctx_functions
+Proof
+  strip_tac >>
+  `C'.ctx_functions = MAP phiTransform$transform_function C.ctx_functions` by
+    (fs[ctx_pass_stage_def, LIST_REL_EL_EQN, LIST_EQ_REWRITE, EL_MAP] >>
+     metis_tac[o2ContractPhiEliminationTheory.phi_elim_pass_step_function]) >>
+  fs[EVERY_MEM, MEM_MAP, PULL_EXISTS] >> qx_gen_tac `fn` >> strip_tac >>
+  `o1_fn_shape_at ShapeO2 C fn /\ o2_fn_row j fn /\ o2_ptr_ok P fn` by
+    fs[o1_ctx_shape_at_def, EVERY_MEM, o2_fn_row_djmp_inv_def] >>
+  `wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\ fn_pseudos_prefix fn /\
+   first_block_no_preds fn /\ first_block_no_phi fn` by
+    (fs[o1_fn_shape_at_def, o2UnitShapePropsTheory.fn_shape_ok_at_components] >>
+     gvs[o2_fn_row_def, Excl "isPREFIX"]) >>
+  `o2_ptr_ok P (phiTransform$transform_function fn)` by
+    (match_mp_tac phi_elim_function_o2_ptr_ok >> asm_rewrite_tac[] >>
+     match_mp_tac phi_elim_function_ptr_vars >> asm_rewrite_tac[]) >>
+  `wf_function (phiTransform$transform_function fn) /\
+   fn_inst_wf (phiTransform$transform_function fn) /\
+   wf_ssa (phiTransform$transform_function fn) /\
+   first_block_no_phi (phiTransform$transform_function fn)` by
+    simp[phiElimCorrectnessTheory.phi_elim_preserves_wf_function,
+      phiElimCorrectnessTheory.phi_elim_preserves_fn_inst_wf,
+      phiSsaTheory.phi_elim_preserves_wf_ssa] >>
+  drule_all venomWeakSsaDefsTheory.wf_ssa_ssa_weak >>
+  simp[venomWeakSsaDefsTheory.ssa_weak_def, inline_o2_ptr_reachable_from_defs,
+    ssa_form_implies_ptr_defs_ok]
+QED
+
+(* The run half of phi_elim_ptr_same_roots, its consumer.
+   Route: driver_ptr_run_carry (o2PtrRunDriver), which asks three facts:
+   - a pull-back of the output's visits to the source's at one pairing
+     relation;
+   - boundary_run_ok at that relation;
+   - no new DALLOCA: late_or_phi_elim_no_new_dalloca. *)
+Theorem phi_elim_ptr_run_same_roots:
+  ^phi_elim_in /\ fixed_region_reserved lo C /\
+  EVERY (\fn. o2_ptr_ok P fn /\ o2_ptr_ok P (reachable_fn fn)) C.ctx_functions /\
+  ptr_run_ok F lo C vs ==>
+  ptr_run_ok F lo C' vs
+Proof
+  cheat
+QED
+
 (* The pointer row and its run half across PhiElimination, at one root set
    and one region bound on both sides.  Consumer: phi_elim_run_stage.
    Giver of the added antecedents: src_inv_of's pointer witness, by
@@ -1570,7 +1620,9 @@ Theorem phi_elim_ptr_same_roots:
   EVERY (\fn. o2_ptr_ok P fn /\ o2_ptr_ok P (reachable_fn fn)) C'.ctx_functions /\
   ptr_run_ok F lo C' vs
 Proof
-  cheat
+  disch_tac >> conj_tac
+  >- first_assum (ACCEPT_TAC o MATCH_MP phi_elim_ptr_functions_same_roots) >>
+  first_assum (ACCEPT_TAC o MATCH_MP phi_elim_ptr_run_same_roots)
 QED
 
 (* PhiElimination at positions 3, 11, 18.
