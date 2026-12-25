@@ -13,6 +13,7 @@ Theory o2SourceCutClausesScratch
 Ancestors
   linkedRuntimeCertificateFocus linkedRuntimeDispatchedCertificate
   sourceUnitExecutionMods functionInlinerContract[qualified,ignore_grammar]
+  o2CutSafeTaintDownScratch calleeEntryTaintDrop
   o1SafeUpto ptrDiscipline decodeAbortDefs unitTransformDefs contextCodegenRel
   venomExecSemantics venomInst venomState list
 
@@ -145,7 +146,18 @@ Theorem lowered_inliner_ptr_state_upto_F:
         allocas_from 0 s /\
         (ctx_has_dalloca ^C ==> allocas_below_fmp s)``)
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
+  drule frame_reachable_while_taint_lift >>
+  disch_then (qspec_then
+    `\H hi func j u. ~functionInlinerContract$cut_safe_decode_stop H hi func u`
+    mp_tac) >>
+  impl_tac >- (simp[] >> metis_tac[cut_safe_decode_stop_down]) >>
+  disch_then (qx_choosel_then [`stk'`,`large`] strip_assume_tac) >>
+  mp_tac (Q.SPECL [`ret`,`marks`,`shadow_ctx`,`tx`,`am`,`vs`,
+                   `unit`,`rp`,`exps`,`mods`] lowered_inliner_ptr_state_upto) >>
+  impl_tac >- simp[] >>
+  disch_then (qspecl_then [`stk'`,`PG`,`G`,`large`,`fn`,`inst`,`s`] mp_tac) >>
+  simp[ptr_state_ok_def] >> metis_tac[taint_ok_down, cut_safe_decode_stop_down]
 QED
 
 (* The ranges of every access. *)

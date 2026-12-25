@@ -56,7 +56,7 @@ Proof
   simp[taint_le_def] >> metis_tac[op_taint_mono, SUBSET_EMPTY]
 QED
 
-Theorem taint_ok_down[local]:
+Theorem taint_ok_down:
   taint_le $SUBSET small large /\ taint_ok func large inst s ==>
   taint_ok func small inst s
 Proof
@@ -133,7 +133,7 @@ val callee_entry_taint_drop_statement = ``
 Overload call_frame_taint_le[local] =
   ``\f f'. f' = f with cf_tvar := f'.cf_tvar /\ vars_below f.cf_tvar f'.cf_tvar``
 
-Theorem frame_reachable_while_taint_lift[local]:
+Theorem frame_reachable_while_taint_lift:
   !Qsmall root ctx stk PG G small func inst s.
     frame_reachable_while F Qsmall root ctx stk PG G small func inst s ==>
     !Qlarge.
