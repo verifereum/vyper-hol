@@ -17,8 +17,9 @@
  *   stage takes o1_run_state_ok without its last conjunct, ~cc_static;
  * - src_inv_of retaint o2_ptr_ok D C vs: the previous stage's output, with
  *   the callee-entry-taint boolean.  It is a variable up to the pass at index
- *   23, so T and F are both instances, and F from index 24 on; a text whose
- *   rows lie on both sides asks ~retaint at the later ones.
+ *   23, so T and F are both instances, except at RevertToAssert, index 21,
+ *   whose stage is stated at F; and F from index 24 on; a text whose rows
+ *   lie on both sides asks ~retaint at the later ones.
  * The row at the output is not a stage's conclusion: the walk gives the
  * row at every position (the consumer's antecedent).
  *)
@@ -108,7 +109,7 @@ fun carried mode run_state =
 val stage = carried ``retaint:bool`` run_ok;
 val stage_any_static = carried ``retaint:bool`` any_static;
 
-(* Input rows from 24 on. *)
+(* Input rows from 24 on, and RevertToAssert's row 21. *)
 val late_stage = carried ``F`` run_ok;
 val late_stage_any_static = carried ``F`` any_static;
 
@@ -1291,8 +1292,8 @@ QED
 Theorem rta_taint_within:
   ctx_pass_stage rpolicy (CFP_Simple VP_RevertToAssert) view C C' /\
   o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_djmp_inv 21) C.ctx_functions /\
-  dead_wf D /\ ^any_static /\ src_inv_of retaint o2_ptr_ok D C vs ==>
-  taint_within retaint D C' vs
+  dead_wf D /\ ^any_static /\ src_inv_of F o2_ptr_ok D C vs ==>
+  taint_within F D C' vs
 Proof
   cheat
 QED
@@ -1308,7 +1309,7 @@ QED
    (some common terminating fuel), for a context with no INVOKE, and for
    the name-based transform_context, not the supply-threaded step. *)
 Theorem rta_run_stage:
-  ^(stage_any_static ``CFP_Simple VP_RevertToAssert`` ``[21]`` ``T``)
+  ^(late_stage_any_static ``CFP_Simple VP_RevertToAssert`` ``[21]`` ``T``)
 Proof
   cheat
 QED
@@ -1548,12 +1549,13 @@ val k1 = ``k - 1:num``;
 (* At each position of o2_prefix_mid's domain whose pass is stated above,
    the step: exactly the stage of EL (k - 1) o2_fn_passes at j = k - 1.
    Its antecedents are o2_prefix_mid's over the row instance, without
-   LoadElimination's run sites, and the stages' own antecedents guarded
-   by position, each to be mirrored by the consumer: 5 and 16
-   (AlgebraicOptimization's supplies; MakeSSA's steps at 2 and 10 choose
-   their own, make_ssa_pass_step_replay), 9 (Mem2Var), 10 (MakeSSA), 17 and
-   26 (LoadElimination's stale fact), 29 (dead stores), 34 (CSE's stale
-   fact).  callee_first at row 26 is o2_prefix_mid's own antecedent. *)
+   LoadElimination's run sites, ~retaint from 22 on (k numbers outputs:
+   RevertToAssert, index 21 of o2_fn_passes, is k = 22), and the stages'
+   own antecedents guarded by position, each to be mirrored by the
+   consumer: 5 and 16 (AlgebraicOptimization's supplies; MakeSSA's steps
+   at 2 and 10 choose their own, make_ssa_pass_step_replay), 9 (Mem2Var),
+   10 (MakeSSA), 17 and 26 (LoadElimination's stale fact), 29 (dead
+   stores), 34 (CSE's stale fact).  callee_first at row 26 is o2_prefix_mid's own antecedent. *)
 Triviality o2_run_stage_positions:
   k <= 36 /\ 2 <= k /\ ~MEM k [24; 25; 28; 30; 31; 33; 36] ==>
   MEM k [7; 13; 23; 6; 12; 20; 9; 2; 3; 4; 5; 8; 10; 11;
@@ -1577,7 +1579,7 @@ Theorem o2_run_stage_family:
   dead_wf D /\
   (MEM (k - 1) [1; 9] ==> ctx_invoke_param_arity_ok ^(at k1)) /\
   o1_run_state_ok vs /\ src_inv_of retaint o2_ptr_ok D ^(at k1) vs /\
-  (25 <= k ==> ~retaint) /\
+  (22 <= k ==> ~retaint) /\
   (MEM k [5; 16] ==>
      ^(ok_supply_steps ``EL (k - 1) o2_fn_passes`` (at k1) (at k))) /\
   (k = 9 ==>
