@@ -33,6 +33,8 @@ Ancestors
   rich_list singleUseExpansionSupplySim blockPrefixEquiv
   affineFoldingCorrectness affineFoldingProofs affineFoldingBoundary
   affineFoldingDefs passSimulationProps passTransform
+  phiElimCorrectness phiTransform phiOrigins phiSsa phiPrefixExecution phiOriginValues
+  gasEventsBlockLockstep dftIndexedExec simplifyCfgAvailability midRu45Padding
 
 val pass_at = LIST_CONJ (map (fn n => EVAL ``EL ^(numSyntax.term_of_int n) o2_fn_passes``)
   [37, 44, 47, 48, 49, 54, 55]);
@@ -1790,13 +1792,6 @@ fun mid_keep_free pass own =
     (form q g) (form p g)``
   in mk_imp (list_mk_conj (strip_conj hyps @ own), rel) end;
 
-Theorem mid_phi_fixed_filling:
-  ^(mid_keep_free ``VP_PhiElimination``
-      [``fn_pseudos_prefix ((form:num -> string -> ir_function) q g)``])
-Proof
-  cheat
-QED
-
 Triviality mid_ae_run_pair:
   !fuel X f root s t.
     wf_function f /\ wf_ssa f /\ fn_inst_wf f /\ fn_entry_state f root /\
@@ -2201,9 +2196,14 @@ Proof
   simp[runs_rel_def] >> metis_tac[]
 QED
 
-Triviality stretch_kept_fixed_filling:
-  gas_kept X f h Rb Rs /\
-  (!s. fn_entry_state f s ==> Rb s s) /\
+Triviality stretch_fixed_same_fuel:
+  (!s rs. fn_entry_state f s /\
+     (!fuel. gas_event_pad (\e. F) (gas_events_blocks fuel X f s) s.vs_gas_readings rs) ==>
+     (!fuel. ((?ir u. run_blocks fuel X f s = IntRet ir u) \/
+              (?u. run_blocks fuel X f s = Halt u)) ==>
+       gas_events_blocks fuel X h (s with vs_gas_readings := rs) = gas_events_blocks fuel X f s) /\
+     (!fuel. ?fuel' extra. gas_events_blocks fuel' X h (s with vs_gas_readings := rs) =
+                        gas_events_blocks fuel X f s ++ extra)) /\
   (!s fuel. fn_entry_state f s ==>
     result_equiv vars (run_blocks fuel X f s) (run_blocks fuel X h s)) /\
   fn_entry_label h = fn_entry_label f /\
@@ -2225,9 +2225,30 @@ Proof
       >- first_assum ACCEPT_TAC
       >- (qexists_tac `vars` >> simp[]) >>
       first_assum ACCEPT_TAC) >>
-  drule gas_kept_events >>
-  disch_then (qspecl_then [`s`, `rs`, `l`] mp_tac) >>
-  simp[] >> strip_tac >> first_assum ACCEPT_TAC
+  last_x_assum (qspecl_then [`s`, `rs`] mp_tac) >> simp[] >>
+  strip_tac >> first_assum ACCEPT_TAC
+QED
+
+Triviality stretch_kept_fixed_filling:
+  gas_kept X f h Rb Rs /\
+  (!s. fn_entry_state f s ==> Rb s s) /\
+  (!s fuel. fn_entry_state f s ==>
+    result_equiv vars (run_blocks fuel X f s) (run_blocks fuel X h s)) /\
+  fn_entry_label h = fn_entry_label f /\
+  EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts h) /\
+  EVERY (\g. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts g)) X.ctx_functions /\
+  ctx_agree R X Y /\ fn_calls_within R h ==>
+  mid_fn_rel Guard (\e. F) X Y f h
+Proof
+  strip_tac >> irule stretch_fixed_same_fuel >> simp[] >> rpt conj_tac
+  >- (rpt gen_tac >> strip_tac >>
+      drule gas_kept_events >>
+      disch_then (qspecl_then [`s`, `rs`, `s.vs_current_bb`] mp_tac) >>
+      `fn_entry_state f (s with vs_gas_readings := rs)` by fs[fn_entry_state_def] >>
+      `s with <|vs_current_bb := s.vs_current_bb; vs_gas_readings := rs |> =
+         s with vs_gas_readings := rs` by simp[venom_state_component_equality] >>
+      simp[] >> strip_tac >> first_assum ACCEPT_TAC) >>
+  metis_tac[]
 QED
 
 Triviality stretch_bo_entry_scope:
@@ -2439,6 +2460,197 @@ Proof
   qexistsl_tac [`\u v. u = v /\ boundary_state f
     (\x s. !vi. ALOOKUP (af_compute_fn_var_info f) x = SOME vi ==> vi_sound vi x s) u`, `Rs`] >>
   simp[boundary_state_entry]
+QED
+
+Triviality phi_prefix_eval_events_drop:
+  !xs bb k rest s.
+    EVERY (\i. is_param_opcode i.inst_opcode \/ i.inst_opcode = ASSIGN) xs /\
+    DROP k bb.bb_instructions = xs ++ rest ==>
+    gas_events_block fuel ctx owner bb (s with vs_inst_idx := k) =
+    case prefix_eval xs s of
+      OK t => gas_events_block fuel ctx owner bb
+                (t with vs_inst_idx := k + LENGTH xs)
+    | _ => []
+Proof
+  Induct >> simp[prefix_eval_def] >> rpt gen_tac >> strip_tac >>
+  `k < LENGTH bb.bb_instructions` by
+    (CCONTR_TAC >> fs[NOT_LESS, DROP_LENGTH_TOO_LONG]) >>
+  `EL k bb.bb_instructions = h /\ DROP (SUC k) bb.bb_instructions = xs ++ rest` by
+    fs[DROP_CONS_EL] >>
+  `get_instruction bb (s with vs_inst_idx := k).vs_inst_idx = SOME h` by
+    simp[get_instruction_def] >>
+  `~is_terminator h.inst_opcode /\ h.inst_opcode <> GAS /\ h.inst_opcode <> INVOKE` by
+    fs[is_param_opcode_iff, is_terminator_def] >>
+  drule gas_events_block_at >> disch_then (fn th =>
+    simp[Once th, gas_events_step_def, step_inst_non_invoke, step_inst_inst_idx_indep]) >>
+  Cases_on `step_inst_base h s` >>
+  simp[exec_result_map_def, ADD_CLAUSES, prefix_eval_inst_idx] >>
+  rename1 `step_inst_base h s = OK u` >>
+  Cases_on `prefix_eval xs u` >> simp[exec_result_map_def]
+QED
+
+Triviality phi_block_prefix_events:
+  bb.bb_instructions = ps ++ xs ++ rest /\
+  EVERY (\i. i.inst_opcode = PHI) ps /\
+  EVERY (\i. is_param_opcode i.inst_opcode \/ i.inst_opcode = ASSIGN) xs /\
+  EVERY (\i. i.inst_opcode <> PHI) rest ==>
+  (case eval_phis s bb.bb_instructions of
+     OK p => gas_events_block fuel ctx owner bb
+               (p with vs_inst_idx := phi_prefix_length bb.bb_instructions)
+   | _ => []) =
+  case (case eval_phis s ps of OK p => prefix_eval xs p | other => other) of
+    OK t => gas_events_block fuel ctx owner bb
+              (t with vs_inst_idx := LENGTH ps + LENGTH xs)
+  | _ => []
+Proof
+  strip_tac >>
+  `EVERY (\i. i.inst_opcode <> PHI) (xs ++ rest)` by
+    (fs[EVERY_MEM] >> rpt strip_tac >>
+     `is_param_opcode i.inst_opcode \/ i.inst_opcode = ASSIGN` by metis_tac[] >>
+     gvs[is_param_opcode_iff]) >>
+  `phi_prefix_length bb.bb_instructions = LENGTH ps` by
+    gvs[dft_phi_prefix_append, scfg_phi_prefix_length] >>
+  `eval_phis s bb.bb_instructions = eval_phis s ps` by gvs[dft_eval_phis_append] >>
+  simp[] >>
+  Cases_on `eval_phis s ps` >> simp[] >>
+  irule phi_prefix_eval_events_drop >> simp[DROP_APPEND]
+QED
+
+Triviality phi_block_events_correct:
+  wf_function fn /\ wf_ssa fn /\ fn_inst_wf fn /\
+  EVERY (\i. i.inst_opcode <> PHI) (HD fn.fn_blocks).bb_instructions /\
+  fn_entry_label fn = SOME s0.vs_current_bb /\ s0.vs_vars = FEMPTY /\
+  source_entry_reachable ctx fn s0 s /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\ pseudos_prefix bb ==>
+  (case eval_phis s (transform_block (dfg_build_function fn) bb).bb_instructions of
+     OK p => gas_events_block fuel ctx owner (transform_block (dfg_build_function fn) bb)
+               (p with vs_inst_idx := phi_prefix_length
+                  (transform_block (dfg_build_function fn) bb).bb_instructions)
+   | _ => []) =
+  (case eval_phis s bb.bb_instructions of
+     OK p => gas_events_block fuel ctx owner bb
+               (p with vs_inst_idx := phi_prefix_length bb.bb_instructions)
+   | _ => [])
+Proof
+  strip_tac >>
+  `MEM bb fn.fn_blocks` by metis_tac[venomExecProofsTheory.lookup_block_MEM] >>
+  `bb_well_formed bb` by fs[wf_function_def] >>
+  drule_all phi_complete_prefix_result >>
+  qabbrev_tac `ps = TAKE (phi_prefix_length bb.bb_instructions) bb.bb_instructions` >>
+  qabbrev_tac `qs = FILTER (\i. is_param_opcode i.inst_opcode) bb.bb_instructions` >>
+  qabbrev_tac `ks = FILTER (\i. phi_single_origin (dfg_build_function fn) i = NONE) ps` >>
+  qabbrev_tac `cs = MAP (transform_inst (dfg_build_function fn))
+    (FILTER (\i. ?r. phi_single_origin (dfg_build_function fn) i = SOME r) ps)` >>
+  qabbrev_tac `rest = DROP (LENGTH ps + LENGTH qs) bb.bb_instructions` >>
+  disch_tac >>
+  `bb.bb_instructions = ps ++ qs ++ rest /\
+   EVERY (\i. i.inst_opcode = PHI) ps /\
+   EVERY (\i. is_param_opcode i.inst_opcode) qs /\
+   EVERY (\i. ~is_pseudo i.inst_opcode) rest` by
+    (drule_all bb_pseudo_prefix_layout >> simp[Abbr `ps`, Abbr `qs`, Abbr `rest`]) >>
+  `EVERY (\i. i.inst_opcode = PHI) ks` by fs[Abbr `ks`, EVERY_FILTER, EVERY_MEM] >>
+  `EVERY (\i. is_param_opcode i.inst_opcode \/ i.inst_opcode = ASSIGN) (qs ++ cs)` by
+    (fs[EVERY_MEM, Abbr `cs`, MEM_MAP, MEM_FILTER] >> rpt strip_tac >>
+     simp[transform_inst_def] >> metis_tac[]) >>
+  `EVERY (\i. i.inst_opcode <> PHI) rest` by
+    (fs[EVERY_MEM] >> metis_tac[CONJUNCT1 is_pseudo_def]) >>
+  qabbrev_tac `bb' = transform_block (dfg_build_function fn) bb` >>
+  `bb'.bb_instructions = ks ++ (qs ++ cs) ++ rest` by
+    (drule_all transform_insts_pseudo_prefix_layout >>
+     simp[Abbr `bb'`, transform_block_def, LET_THM,
+          Abbr `ks`, Abbr `cs`, Abbr `ps`, Abbr `qs`, Abbr `rest`]) >>
+  `LENGTH ks + LENGTH (qs ++ cs) = LENGTH ps + LENGTH qs` by
+    (qspecl_then [`dfg_build_function fn`, `ps`] mp_tac transform_phi_prefix_lengths >>
+     simp[Abbr `ks`, Abbr `cs`] >> decide_tac) >>
+  `EVERY (\i. is_param_opcode i.inst_opcode \/ i.inst_opcode = ASSIGN) qs` by
+    fs[EVERY_APPEND] >>
+  mp_tac (Q.INST [`bb` |-> `bb'`, `ps` |-> `ks`,
+    `xs` |-> `qs ++ cs`] phi_block_prefix_events) >>
+  mp_tac (Q.INST [`xs` |-> `qs`] phi_block_prefix_events) >>
+  simp[] >> rpt disch_tac >> simp[] >>
+  Cases_on `case eval_phis s ks of OK k => prefix_eval (qs ++ cs) k | other => other` >>
+  simp[] >> irule gas_events_block_suffix_cong >>
+  qexists `rest` >> gvs[DROP_APPEND, APPEND_ASSOC]
+QED
+
+Triviality phi_elim_pass_events:
+  !fuel ctx (func:ir_function) s.
+    wf_function func /\
+    fn_inst_wf func /\
+    wf_ssa func /\
+    fn_pseudos_prefix func /\
+    first_block_no_preds func /\
+    first_block_no_phi func /\
+    fn_entry_label func = SOME s.vs_current_bb /\
+    s.vs_inst_idx = 0 /\
+    s.vs_prev_bb = NONE /\
+    s.vs_vars = FEMPTY
+  ==>
+    gas_events_blocks fuel ctx (transform_function func) s =
+    gas_events_blocks fuel ctx func s
+Proof
+  rpt strip_tac >> fs[first_block_no_phi_def] >>
+  mp_tac (Q.INST [`R` |-> `\a b. source_entry_reachable ctx func s a /\ b = a`,
+    `f` |-> `func`, `f'` |-> `transform_function func`,
+    `X` |-> `ctx`, `X'` |-> `ctx`] gas_events_blocks_block_lockstep) >>
+  simp_tac bool_ss [] >> impl_tac
+  >- (conj_tac >- simp[phi_transform_function_wf_ssa] >>
+      qx_genl_tac [`n`, `a`] >> strip_tac >>
+      simp[phi_transform_function_wf_ssa, lookup_block_transform] >>
+      namedCases_on `lookup_block a.vs_current_bb func.fn_blocks` ["", "bb"] >> simp[] >>
+      `pseudos_prefix bb` by
+        (fs[fn_pseudos_prefix_def] >> metis_tac[venomExecProofsTheory.lookup_block_MEM]) >>
+      conj_tac
+      >- (irule phi_block_events_correct >> simp[] >> qexists `s` >> simp[]) >>
+      `run_block n ctx (transform_block (dfg_build_function func) bb) a =
+       run_block n ctx bb a` by
+        (sym_tac >> irule phi_run_block_correct >> simp[] >> qexists `s` >> simp[]) >>
+      Cases_on `run_block n ctx bb a` >> simp[] >>
+      metis_tac[source_entry_reachable_step]) >>
+  disch_then irule >> simp[source_entry_reachable_seed]
+QED
+
+Theorem mid_phi_fixed_filling:
+  ^(mid_keep_free ``VP_PhiElimination``
+      [``fn_pseudos_prefix ((form:num -> string -> ir_function) q g)``])
+Proof
+  strip_tac >>
+  qabbrev_tac `X = stretch_ctx C form q g` >>
+  qabbrev_tac `Y = stretch_ctx C form p g` >>
+  qabbrev_tac `f = form q g` >>
+  qabbrev_tac `R = \nm. list_precedes nm g names` >>
+  `form p g = transform_function f` by
+    gvs[fn_pass_step_def, execute_configured_fn_pass_def, fn_pass_output_def] >>
+  `ctx_agree R X Y` by
+    (simp[Abbr `R`, Abbr `X`, Abbr `Y`] >> metis_tac[stretch_scope_agree]) >>
+  `wf_function f /\ fn_inst_wf f /\ first_block_no_preds f /\ first_block_no_phi f` by
+    fs[o1_fn_shape_at_def] >>
+  `EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts f)` by
+    (qpat_assum `lookup_function g X.ctx_functions = SOME f`
+       (assume_tac o MATCH_MP lookup_function_MEM) >> fs[EVERY_MEM] >> metis_tac[]) >>
+  `!j. MEM j (fn_insts (transform_function f)) /\ MEM j.inst_opcode [INVOKE; MEMTOP] ==>
+       MEM j (fn_insts f)` by
+    (rpt strip_tac >> drule phi_transform_function_inst_mem >> strip_tac >>
+     gvs[transform_inst_def, AllCaseEqs()]) >>
+  `fn_calls_within R (transform_function f) /\
+   EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts (transform_function f))` by
+    (fs[fn_calls_within_def, EVERY_MEM, inst_calls_within_def] >> metis_tac[]) >>
+  qpat_x_assum `form p g = transform_function f` SUBST_ALL_TAC >>
+  irule stretch_fixed_same_fuel >> simp[phi_transform_entry_label] >>
+  rpt conj_tac
+  >- (rpt gen_tac >> strip_tac >>
+      `fn_entry_state f (s with vs_gas_readings := rs)` by fs[fn_entry_state_def] >>
+      `!fuel. gas_events_blocks fuel X (transform_function f) (s with vs_gas_readings := rs) =
+         gas_events_blocks fuel X f s` by
+        (gen_tac >>
+         `gas_events_blocks fuel X (transform_function f) (s with vs_gas_readings := rs) =
+          gas_events_blocks fuel X f (s with vs_gas_readings := rs)` by
+            (irule phi_elim_pass_events >> fs[fn_entry_state_def]) >>
+         simp[] >> irule gas_events_blocks_prefix_equal >> fs[gas_event_pad_no_deletions]) >>
+      simp[] >> gen_tac >> qexistsl_tac [`fuel`, `[]`] >> simp[])
+  >- (qexists_tac `{}` >> simp[result_equiv_is_lift_result, fn_entry_state_def] >>
+      metis_tac[phi_elim_pass_correct]) >>
+  qexists_tac `R` >> simp[]
 QED
 
 (* PLACEHOLDER: CSE at 53, with its sites.  Supplier: cse_late_run_stage, the
