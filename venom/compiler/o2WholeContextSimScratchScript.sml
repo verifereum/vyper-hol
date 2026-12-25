@@ -22,7 +22,7 @@ Ancestors
   blockPrefixEquiv execEquivProofs execEquivParamBase execEquivParamProps
   venomExecProofs venomInstProofs venomExecProps stateEquiv stateEquivProps
   rtaDefs rtaSupplyProofs o2WalkRtaOrigin venomFnScheduleRunner pred_set rich_list
-  o2RunStagesScratch lowerDloadPtrStatic venomRetProps stateFrame
+  o2RunStagesScratch o2RunGasPrefixScratch lowerDloadPtrStatic venomRetProps stateFrame
   algebraicOptCorrectness algebraicOptMainShapeProofs algebraicOptDefs algebraicOptEntryScratch
   branchOptCorrectness branchOptDefs branchOptSupplyProofs livenessDefs
   affineFoldingCorrectness affineFoldingDefs affineFoldingProofs
