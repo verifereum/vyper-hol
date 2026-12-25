@@ -173,7 +173,17 @@ Theorem callee_first_stages:
      ?view. ctx_pass_stage rpolicy (EL k passes) view (stage k) (stage (SUC k))) ==>
   !k. k <= n ==> callee_first names (stage k).ctx_functions
 Proof
-  cheat
+  strip_tac >> Induct >- simp[] >>
+  strip_tac >>
+  `k < n /\ k <= n` by decide_tac >>
+  qpat_assum `!k. k < n ==> _`
+    (qspec_then `k` (drule_then strip_assume_tac)) >>
+  fs[ctx_pass_stage_def, callee_first_def] >>
+  rpt strip_tac >>
+  drule_all_then strip_assume_tac LIST_REL_MEM_IMP_R >> gvs[] >>
+  rename1 `fn_pass_step _ _ _ _ old out` >>
+  `MEM callee (fn_invoke_targets old)` by metis_tac[fn_pass_step_invoke_targets] >>
+  fs[fn_pass_step_def] >> metis_tac[]
 QED
 
 (* ===== Frame ends ===== *)
