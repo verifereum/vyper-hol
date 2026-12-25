@@ -15,11 +15,8 @@ fun events fuel X f st gs lbl = ``
                 vs_current_bb := ^lbl; vs_inst_idx := 0|>)``;
 
 val src = ``C:venom_context``;
-val tgt = ``C':venom_context``;
 fun source fuel = events fuel src ``fn:ir_function`` ``vs:venom_state``
   ``rs:bytes32 list`` ``lbl:string``;
-fun target fuel gs = events fuel tgt ``fn':ir_function`` ``w:venom_state``
-  gs ``lbl':string``;
 val fits = ``LIST_REL (\slot v. slot = NONE \/ slot = SOME v)
                (slots:bytes32 option list) raw``;
 
@@ -32,14 +29,11 @@ val fits = ``LIST_REL (\slot v. slot = NONE \/ slot = SOME v)
 Theorem gas_mask_projection_prefix:
   LENGTH slots = LENGTH tev /\
   PERM (MAP THE (FILTER IS_SOME slots) ++ unused) readings /\
-  (* the producer at the stage after the last RemoveUnused *)
-  (!raw tail fuel. ^fits ==> ^(target ``fuel:num`` ``(raw ++ tail) : bytes32 list``) <<= tev) /\
-  (* the stages between, up to the source's k-th event *)
-  (!rs ts k fuel.
-     k <= LENGTH (markf rs) /\ k <= LENGTH ^(source ``fuel:num``) /\
-     gas_event_pad del (TAKE k ^(source ``fuel:num``)) rs ts ==>
-     ?fuel'. FILTER (\e. ~del e) (TAKE k ^(source ``fuel:num``)) <<=
-             ^(target ``fuel':num`` ``ts:bytes32 list``)) /\
+  (* up to the marks, the kept ones among the source's events are tev's *)
+  (!rs raw tail k fuel.
+     ^fits /\ k <= LENGTH (markf rs) /\ k <= LENGTH ^(source ``fuel:num``) /\
+     gas_event_pad del (TAKE k ^(source ``fuel:num``)) rs (raw ++ tail) ==>
+     FILTER (\e. ~del e) (TAKE k ^(source ``fuel:num``)) <<= tev) /\
   (* the marks are the explicit sites along the source's events *)
   (!rs. ?fuel rest. MAP explicit ^(source ``fuel:num``) = markf rs ++ rest) /\
   (* one length for all fillings *)

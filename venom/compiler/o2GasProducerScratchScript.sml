@@ -17,6 +17,7 @@ Ancestors
   o2DataLayout o2CompileEntry o2MiddleStretchDefs
   functionInlinerContract gasEventPadding gasEvents contextRawReachable
   ptrDiscipline decodeStopReach frameExecutionHistory lowerDloadDefs
+  memSafeRun codegenSymO2Rel
   stackPlanGen fcgDefs irSupply venomPassSchedule venomCompilerTypes venomPipelineDriver
   venomPipelineRunner venomWf venomExecSemantics venomInst venomState
   codegenEntryRel codegenLabelDisciplined codegenSymO2Mode codegen
@@ -144,12 +145,17 @@ fun at_source tm =
 val source_run =
   events ``f:num`` ``unit.cu_context`` ``entryfn:ir_function`` source ``lbl:string``;
 
-(* The producer's premises on the source, one for each readings list: safety
-   and the marked events, both before the cut.  No premise speaks of the
-   lowered code. *)
+(* The producer's premises on the source, one for each readings list: safety,
+   the DLOADs inside the data section, and the marked events, all before the
+   cut.  No premise speaks of the lowered code.  Giver of the DLOAD clause, for
+   the runtime unit: linked_runtime_certificate_raw_entry_boundary
+   (linkedRuntimeCertificateFocus). *)
 val producer_source = ``
   !gs. ?D f extra.
     ^(at_source source_clauses) /\
+    (!fn inst s.
+       raw_reachable ^source unit.cu_context fn inst s /\
+       gas_cut ^cut ^source s ==> inst_dload_in_section inst s) /\
     MAP project ^source_run = markf gs ++ extra``;
 
 val deleted = ``\e:string # num. ?p. MEM p [28; 33; 36; 45; 50; 55; 57] /\
@@ -176,6 +182,11 @@ val target_cut = ``LENGTH (FILTER (\e. ~(^deleted) e) es)``;
    (o2WalkSrcInv), which inliner_room's supplier asks; fmp and the readings do
    not touch them.  At a call the state relation, machine_well_typed and the
    bound on the call trace give them, as in vyper_call_correct_guarded_mods.
+   The bound on label pointers before the cut at 58 is what the optimized
+   program's steps read.  It is born at LowerDload, 26, from the DLOAD clause
+   and the length of the data section, as o2_code_end_offset_ok_walk
+   (o2CodeEndTransport) has it for the whole run; no text has it at a cut.  At
+   a call, call_state_rel_mods bounds the installed code and so the section.
    Suppliers in order: o2_pre_walk_upto_F, gas_event_pad_of_source,
    o2_gas_chain_upto and o2_lowered_cut_56, o2_post_prune_cut_lowered_memory. *)
 Theorem o2_producer_cut_lowered_memory:
@@ -189,6 +200,7 @@ Theorem o2_producer_cut_lowered_memory:
   o2_fmp_room_check o2_dynamic_fmp_reserve
     (unit_alloca_budget (reachable_ctx pre.cu_context)) pre.cu_context /\
   o1_run_state_ok vs0 /\ unit_data_layout out.po_unit vs0 /\
+  LENGTH vs0.vs_data_section < dimword (:256) DIV 2 /\
   LENGTH vs0.vs_call_ctx.cc_calldata < 2 ** 64 /\
   LENGTH vs0.vs_outcomes < 2 ** 64 /\
   loweringBudgetAccountCodes$account_code_lengths_ok vs0.vs_accounts /\
@@ -219,6 +231,9 @@ Theorem o2_producer_cut_lowered_memory:
         mem_inv (\ctx fn inst s.
           gas_cut ^target_cut (^target) s ==>
           lowered_mem_fact cpl.cp_max_static_eom ctx fn inst s) (stage 58) (^target) /\
+        code_end_offset_ok_at ShapeO2
+          (\ctx fn inst s. raw_reachable (^target) ctx fn inst s /\
+                           gas_cut ^target_cut (^target) s) (stage 58) /\
         ?fuel' fn' lbl' extra'.
           (stage 58).ctx_entry = SOME name /\
           lookup_function name (stage 58).ctx_functions = SOME fn' /\
