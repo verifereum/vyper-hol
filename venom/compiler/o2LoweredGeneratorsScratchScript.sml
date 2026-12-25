@@ -18,7 +18,8 @@
  *   packaged_func_return_type, declared_func_return_type and
  *   live_callee_defaults_typed;
  * - acyclic_struct_metadata: lowered_compile_env_struct_metadata_acyclic.
- * The quotations env_ok, eq_clause and frame_pre are also in o2WalkSrcInv.
+ * The quotations env_ok, eq_clause and frame_pre are also in
+ * o2LoweredWordKindScratch.
  *)
 Theory o2LoweredGeneratorsScratch
 Ancestors
