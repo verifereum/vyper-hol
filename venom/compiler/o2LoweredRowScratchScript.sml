@@ -3267,6 +3267,236 @@ Proof
   impl_tac >- (fs[] >> rpt conj_tac >> first_assum ACCEPT_TAC) >> simp[]
 QED
 
+(* The stretch supplies the same entry geometry and callee scope on
+   both sides of each middle pass. *)
+Triviality mid_where_forms:
+  ^(conjs [forms ``p - 1n`` ``p:num``,
+    ``39 <= p /\ p <= 55 /\ fn_entry_state (^form (p - 1) g) s``]) ==>
+  ?observed sp out.
+    fn_pass_step rpolicy (EL (p - 1) o2_fn_passes) observed sp
+      (form (p - 1) g) out /\
+    out.fpo_function = form p g /\
+    (MEM p [39;48] ==> ir_supply_inst_ok sp) /\
+    (form (p - 1) g).fn_name = g /\
+    lookup_function g (stretch_ctx C form (p - 1) g).ctx_functions =
+      SOME (form (p - 1) g) /\
+    lookup_function g (stretch_ctx C form p g).ctx_functions =
+      SOME (form p g) /\
+    fn_calls_within (\h. list_precedes h g names) (form (p - 1) g) /\
+    fn_calls_within (\h. list_precedes h g names) (form p g) /\
+    ctx_agree (\h. list_precedes h g names) (stretch_ctx C form (p - 1) g)
+      (stretch_ctx C form p g) /\
+    fn_entry_state (form p g) s /\
+    wf_function (form (p - 1) g) /\ wf_function (form p g) /\
+    ALL_DISTINCT (fn_labels (form (p - 1) g)) /\
+    o1_fn_shape_at ShapeO2 (stretch_ctx C form (p - 1) g) (form (p - 1) g) /\
+    o2_fn_row_djmp_inv (p - 1) (form (p - 1) g) /\
+    EVERY (\fn. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn))
+      (stretch_ctx C form (p - 1) g).ctx_functions
+Proof
+  strip_tac >>
+  `37 <= p - 1 /\ p - 1 < p /\ p - 1 <= p /\
+   37 <= p /\ p <= 56 /\ p - 1 <= 56` by decide_tac >>
+  `(form (p - 1) g).fn_name = g /\ (form p g).fn_name = g /\
+    callee_first names (MAP (form (p - 1)) (ctx_fn_names C)) /\
+    callee_first names (MAP (form p) (ctx_fn_names C)) /\
+    callee_first names (MAP (form 56) (ctx_fn_names C))` by simp[] >>
+  `o1_fn_shape_at ShapeO2 (stretch_ctx C form (p - 1) g) (form (p - 1) g) /\
+    o1_fn_shape_at ShapeO2 (stretch_ctx C form p g) (form p g) /\
+    o2_fn_row_djmp_inv (p - 1) (form (p - 1) g)` by simp[] >>
+  `fn_entry_label (form (p - 1) g) = SOME g /\
+   fn_entry_label (form p g) = SOME g /\
+   wf_function (form (p - 1) g) /\ wf_function (form p g)` by
+     fs[o2PassContractTheory.o1_fn_shape_at_def,fn_shape_ok_at_def] >>
+  `fn_entry_state (form p g) s` by fs[fn_entry_state_def] >>
+  `ALL_DISTINCT (fn_labels (form (p - 1) g))` by fs[wf_function_def] >>
+  `fn_calls_within (\h. list_precedes h g names) (form (p - 1) g) /\
+   fn_calls_within (\h. list_precedes h g names) (form p g)` by
+    (conj_tac >> irule stretch_function_callee_scope >> simp[] >>
+     qexists_tac `C` >> simp[]) >>
+  `ctx_agree (\h. list_precedes h g names) (stretch_ctx C form (p - 1) g)
+       (stretch_ctx C form p g)` by
+    (irule stretch_contexts_agree_on_callees >> simp[]) >>
+  `lookup_function g (stretch_ctx C form (p - 1) g).ctx_functions =
+      SOME (form (p - 1) g) /\
+    lookup_function g (stretch_ctx C form p g).ctx_functions = SOME (form p g)` by
+    (conj_tac >> irule lookup_stretch_self >> simp[]) >>
+  qpat_assum `!q. _ ==> ?observed sp out. _` (qspec_then `p` mp_tac) >>
+  impl_tac >- simp[] >>
+  disch_then (qx_choosel_then [`observed`,`sp`,`out`] strip_assume_tac) >>
+  qexistsl_tac [`observed`,`sp`,`out`] >> fs[] >> first_assum ACCEPT_TAC
+QED
+
+Triviality ordinary_pairing_carries:
+  ^(conjs [closed tgt_ok, ordinary]) ==>
+  ^(fact_carried tgt_ok tgt_ok same_readings s)
+Proof
+  strip_tac >>
+  mp_tac (Q.INST [`src_ok` |-> `tgt_ok`, `s'` |-> `s:venom_state`,
+                  `E` |-> `\v u. v.vs_gas_readings = u.vs_gas_readings`]
+      access_pairing_carries) >>
+  impl_tac >- (simp_tac std_ss [BETA_THM] >> conj_tac
+    >- (rpt strip_tac >> qpat_assum `!v u. tgt_ok u /\ _ ==> tgt_ok v`
+          (qspecl_then [`v`,`u`] mp_tac) >> simp[]) >>
+    rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+    qpat_assum `!fuel' e i u. _ ==> ?fuel d k v. _`
+      (qspecl_then [`fuel'`,`e`,`i`,`u`] mp_tac) >>
+    simp[] >> disch_then (qx_choosel_then [`fuel`,`d`,`k`,`v`] strip_assume_tac) >>
+    qexistsl_tac [`fuel`,`d`,`k`,`v`] >> simp[] >>
+    rpt strip_tac >> fs[] >>
+    rpt strip_tac >> qexistsl_tac [`s2`,`w`] >>
+    asm_rewrite_tac[] >> simp[venom_state_component_equality]) >>
+  simp[]
+QED
+
+Triviality mid_lowered_row_where_ordinary:
+  MEM p [40;41;42;46;47;48;49;51;52;54] /\
+  ^(where_premises ``p:num``) ==> ^(where_row ``p:num``)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  mp_tac mid_where_forms >> impl_tac >- simp[] >>
+  disch_then (qx_choosel_then [`observed`,`sp`,`out`]
+    (map_every assume_tac o CONJUNCTS)) >>
+  `mid_fn_rel (\X f u. u = s) (\e. F)
+      (stretch_ctx C form (p - 1) g) (stretch_ctx C form p g)
+      (form (p - 1) g) (form p g)` by
+    (qpat_assum `MEM p [40;41;42;46;47;48;49;51;52;54]`
+       (strip_assume_tac o REWRITE_RULE [MEM]) >>
+     gvs[venomPassScheduleTheory.o2_fn_passes_def] >>
+     fs[o2_fn_row_djmp_inv_def,o2_fn_row_def]
+     >- (mp_tac (Q.INST [`Guard` |-> `\(X:venom_context) (f:ir_function) (u:venom_state). u = s`, `p` |-> `40`, `q` |-> `39`] mid_phi_fixed_filling) >> simp[o2_fn_row_djmp_inv_def,o2_fn_row_def])
+     >- (mp_tac (Q.INST [`Guard` |-> `\(X:venom_context) (f:ir_function) (u:venom_state). u = s`] mid_sccp41_fixed_filling) >> simp[o2_fn_row_djmp_inv_def,o2_fn_row_def])
+     >- (mp_tac (Q.INST [`Guard` |-> `\(X:venom_context) (f:ir_function) (u:venom_state). u = s`] mid_scfg42_fixed_filling) >> simp[o2_fn_row_djmp_inv_def,o2_fn_row_def])
+     >- (mp_tac (Q.INST [`Guard` |-> `\(X:venom_context) (f:ir_function) (u:venom_state). u = s`] mid_bo46_fixed_filling) >> simp[o2_fn_row_djmp_inv_def,o2_fn_row_def])
+     >- (mp_tac (Q.INST [`Guard` |-> `\(X:venom_context) (f:ir_function) (u:venom_state). u = s`] mid_af47_fixed_filling) >> simp[o2_fn_row_djmp_inv_def,o2_fn_row_def])
+     >- (mp_tac (Q.INST [`Guard` |-> `\(X:venom_context) (f:ir_function) (u:venom_state). u = s`] mid_ao48_fixed_filling) >> simp[o2_fn_row_djmp_inv_def,o2_fn_row_def])
+     >- (mp_tac (Q.INST [`Guard` |-> `\(X:venom_context) (f:ir_function) (u:venom_state). u = s`] mid_ac49_fixed_filling) >> simp[o2_fn_row_djmp_inv_def,o2_fn_row_def])
+     >- (mp_tac (Q.INST [`Guard` |-> `\(X:venom_context) (f:ir_function) (u:venom_state). u = s`, `p` |-> `51`, `q` |-> `50`] mid_phi_fixed_filling) >> simp[o2_fn_row_djmp_inv_def,o2_fn_row_def])
+     >- (mp_tac (Q.INST [`Guard` |-> `\(X:venom_context) (f:ir_function) (u:venom_state). u = s`, `p` |-> `52`, `q` |-> `51`] mid_ae_fixed_filling) >> simp[o2_fn_row_djmp_inv_def,o2_fn_row_def])
+     >- (mp_tac (Q.INST [`Guard` |-> `\(X:venom_context) (f:ir_function) (u:venom_state). u = s`, `p` |-> `54`, `q` |-> `53`] mid_ae_fixed_filling) >> simp[o2_fn_row_djmp_inv_def,o2_fn_row_def])) >>
+  `!fuel. EVERY (\e. ~^removed_at e) ^(events src_X src_f s)` by
+    (mp_tac (Q.INST [`Guard` |-> `\(X:venom_context) (f:ir_function) (u:venom_state). u = s`]
+       mid_input_events_kept) >> simp[CONJ_COMM]) >>
+  `^(at_form (lowered_where tgt_ok) ``p - 1n`` ``s with vs_gas_readings := rs``)` by
+    (mp_tac (Q.INST [`f` |-> `form (p - 1) (g:string)`,
+       `X` |-> `stretch_ctx C form (p - 1) g`, `del` |-> `\e. FST e = g /\ ~?i. MEM i (fn_insts (form (p:num) g)) /\ i.inst_id = SND e`]
+       kept_where_readings) >>
+     simp_tac std_ss [BETA_THM] >> impl_tac >-
+       (RULE_ASSUM_TAC (SIMP_RULE std_ss [BETA_THM,CONJ_COMM]) >>
+        simp_tac std_ss [BETA_THM,CONJ_COMM] >> rpt conj_tac >> first_assum ACCEPT_TAC) >> simp[]) >>
+  `fn_entry_state (^src_f) (s with vs_gas_readings := rs) /\
+   fn_entry_state (form p g) (s with vs_gas_readings := rs)` by fs[fn_entry_state_def] >>
+  `^(subst [``f:ir_function`` |-> src_f,
+             ``f':ir_function`` |-> ``^form p g``,
+             ``X:venom_context`` |-> src_X,
+             ``X':venom_context`` |-> ``stretch_ctx C ^form p g``,
+             s |-> ``s with vs_gas_readings := rs``] ordinary)` by
+    (qpat_assum `MEM p [40;41;42;46;47;48;49;51;52;54]`
+      (strip_assume_tac o REWRITE_RULE [MEM]) >>
+     gvs[venomPassScheduleTheory.o2_fn_passes_def] >>
+     fs[o2_fn_row_djmp_inv_def,o2_fn_row_def]
+     >- (mp_tac (Q.INST [`f` |-> `form 39 (g:string)`, `f'` |-> `form 40 (g:string)`,
+         `X` |-> `stretch_ctx C form 39 g`, `X'` |-> `stretch_ctx C form 40 g`,
+         `s` |-> `s with vs_gas_readings := rs`, `R` |-> `\h. list_precedes h (g:string) names`]
+         phi_elim_access_pairing) >> simp[])
+     >- (mp_tac (Q.INST [`f` |-> `form 40 (g:string)`, `f'` |-> `form 41 (g:string)`,
+         `X` |-> `stretch_ctx C form 40 g`, `X'` |-> `stretch_ctx C form 41 g`,
+         `s` |-> `s with vs_gas_readings := rs`, `R` |-> `\h. list_precedes h (g:string) names`]
+         sccp_access_pairing) >> simp[])
+     >- (mp_tac (Q.INST [`f` |-> `form 41 (g:string)`, `f'` |-> `form 42 (g:string)`,
+         `X` |-> `stretch_ctx C form 41 g`, `X'` |-> `stretch_ctx C form 42 g`,
+         `s` |-> `s with vs_gas_readings := rs`, `R` |-> `\h. list_precedes h (g:string) names`]
+         scfg_access_pairing) >> simp[])
+     >- (mp_tac (Q.INST [`f` |-> `form 45 (g:string)`, `f'` |-> `form 46 (g:string)`,
+         `X` |-> `stretch_ctx C form 45 g`, `X'` |-> `stretch_ctx C form 46 g`,
+         `s` |-> `s with vs_gas_readings := rs`, `R` |-> `\h. list_precedes h (g:string) names`]
+         bo_access_pairing) >> simp[])
+     >- (mp_tac (Q.INST [`f` |-> `form 46 (g:string)`, `f'` |-> `form 47 (g:string)`,
+         `X` |-> `stretch_ctx C form 46 g`, `X'` |-> `stretch_ctx C form 47 g`,
+         `s` |-> `s with vs_gas_readings := rs`, `R` |-> `\h. list_precedes h (g:string) names`]
+         af_access_pairing) >> simp[])
+     >- (mp_tac (Q.INST [`f` |-> `form 47 (g:string)`, `f'` |-> `form 48 (g:string)`,
+         `X` |-> `stretch_ctx C form 47 g`, `X'` |-> `stretch_ctx C form 48 g`,
+         `s` |-> `s with vs_gas_readings := rs`, `R` |-> `\h. list_precedes h (g:string) names`]
+         ao_access_pairing) >> simp[])
+     >- (mp_tac (Q.INST [`f` |-> `form 48 (g:string)`, `f'` |-> `form 49 (g:string)`,
+         `X` |-> `stretch_ctx C form 48 g`, `X'` |-> `stretch_ctx C form 49 g`,
+         `s` |-> `s with vs_gas_readings := rs`, `R` |-> `\h. list_precedes h (g:string) names`]
+         ac_access_pairing) >> simp[])
+     >- (mp_tac (Q.INST [`f` |-> `form 50 (g:string)`, `f'` |-> `form 51 (g:string)`,
+         `X` |-> `stretch_ctx C form 50 g`, `X'` |-> `stretch_ctx C form 51 g`,
+         `s` |-> `s with vs_gas_readings := rs`, `R` |-> `\h. list_precedes h (g:string) names`]
+         phi_elim_access_pairing) >> simp[])
+     >- (mp_tac (Q.INST [`f` |-> `form 51 (g:string)`, `f'` |-> `form 52 (g:string)`,
+         `X` |-> `stretch_ctx C form 51 g`, `X'` |-> `stretch_ctx C form 52 g`,
+         `s` |-> `s with vs_gas_readings := rs`, `R` |-> `\h. list_precedes h (g:string) names`]
+         ae_access_pairing) >> simp[])
+     >- (mp_tac (Q.INST [`f` |-> `form 53 (g:string)`, `f'` |-> `form 54 (g:string)`,
+         `X` |-> `stretch_ctx C form 53 g`, `X'` |-> `stretch_ctx C form 54 g`,
+         `s` |-> `s with vs_gas_readings := rs`, `R` |-> `\h. list_precedes h (g:string) names`]
+         ae_access_pairing) >> simp[])) >>
+  mp_tac (Q.INST [`f` |-> `form (p - 1) (g:string)`, `f'` |-> `form (p:num) (g:string)`,
+    `X` |-> `stretch_ctx C form (p - 1) g`, `X'` |-> `stretch_ctx C form p g`,
+    `s` |-> `s with vs_gas_readings := rs`] ordinary_pairing_carries) >>
+  impl_tac >- (conj_tac
+    >- (qpat_assum `!v u. _ ==> tgt_ok v` mp_tac >> simp[CONJ_COMM])
+    >> qpat_assum `!fuel' e i u. _ ==> ?fuel d k v. _` mp_tac >>
+       simp[CONJ_COMM]) >> strip_tac >>
+  `!v u. v.vs_gas_readings = u.vs_gas_readings /\ tgt_ok u ==> tgt_ok v` by
+    (rpt strip_tac >> qpat_assum `!v u. tgt_ok u /\ _ ==> tgt_ok v`
+        (qspecl_then [`v`,`u`] mp_tac) >> simp[]) >>
+  mp_tac (Q.INST [`f` |-> `form (p - 1) (g:string)`, `f'` |-> `form (p:num) (g:string)`,
+    `X` |-> `stretch_ctx C form (p - 1) g`, `X'` |-> `stretch_ctx C form p g`,
+    `s` |-> `s with vs_gas_readings := rs`, `s'` |-> `s with vs_gas_readings := rs`,
+    `src_ok` |-> `tgt_ok`, `E` |-> `\v u. v.vs_gas_readings = u.vs_gas_readings`,
+    `R` |-> `\h. list_precedes h (g:string) names`] paired_lowered_row) >>
+  impl_tac >- (RULE_ASSUM_TAC (SIMP_RULE std_ss [BETA_THM,CONJ_COMM]) >>
+    asm_simp_tac std_ss [BETA_THM,CONJ_COMM] >>
+    rpt conj_tac >> first_assum ACCEPT_TAC) >> simp[]
+QED
+
+Triviality mid_lowered_row_where_ru:
+  MEM p [45;50;55] /\ ^(where_premises ``p:num``) ==> ^(where_row ``p:num``)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  mp_tac mid_where_forms >> impl_tac >- simp[] >>
+  disch_then (qx_choosel_then [`observed`,`sp`,`out`]
+    (map_every assume_tac o CONJUNCTS)) >>
+  `EL (p - 1) o2_fn_passes = CFP_Simple VP_RemoveUnusedVariables /\
+   wf_ssa (^src_f) /\ EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts (^src_f))` by
+    (qpat_assum `MEM p [45;50;55]` (strip_assume_tac o REWRITE_RULE [MEM]) >>
+     gvs[venomPassScheduleTheory.o2_fn_passes_def,o2_fn_row_djmp_inv_def,o2_fn_row_def]) >>
+  `fn_pass_step rpolicy (CFP_Simple VP_RemoveUnusedVariables) observed sp
+      (form (p - 1) g) out` by fs[] >>
+  `MEM (^src_f) (^src_X).ctx_functions` by metis_tac[lookup_function_MEM] >>
+  `~list_precedes (^src_f).fn_name g names` by simp[o1LowerDloadStackFunctionsTheory.ld_list_precedes_irrefl] >>
+  `fn_entry_state (form p g) (s with vs_gas_readings := rs)` by fs[fn_entry_state_def] >>
+  mp_tac (Q.INST [`f` |-> `form (p - 1) (g:string)`, `f'` |-> `form (p:num) (g:string)`,
+    `X` |-> `stretch_ctx C form (p - 1) g`, `X'` |-> `stretch_ctx C form p g`,
+    `R` |-> `\h. list_precedes h (g:string) names`, `ok` |-> `tgt_ok`]
+    ru_access_pairing) >>
+  impl_tac >- (RULE_ASSUM_TAC (SIMP_RULE std_ss [BETA_THM,CONJ_COMM]) >>
+    asm_simp_tac std_ss [BETA_THM,CONJ_COMM] >>
+    rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+  mp_tac (Q.INST [`f` |-> `form (p - 1) (g:string)`, `f'` |-> `form (p:num) (g:string)`,
+    `X` |-> `stretch_ctx C form (p - 1) g`, `X'` |-> `stretch_ctx C form p g`,
+    `s'` |-> `s with vs_gas_readings := rs`,
+    `E` |-> `^(replay removed_at src_X src_f s rs)`]
+      access_pairing_carries) >>
+  impl_tac >- (conj_tac
+    >- (qpat_assum `!v u. _ ==> src_ok v` mp_tac >> simp[CONJ_COMM])
+    >> qpat_assum `!fuel' e i u. _ ==> ?fuel d k v. _` mp_tac >>
+       simp[CONJ_COMM]) >> strip_tac >>
+  mp_tac (Q.INST [`f` |-> `form (p - 1) (g:string)`, `f'` |-> `form (p:num) (g:string)`,
+    `X` |-> `stretch_ctx C form (p - 1) g`, `X'` |-> `stretch_ctx C form p g`,
+    `s'` |-> `s with vs_gas_readings := rs`, `R` |-> `\h. list_precedes h (g:string) names`,
+    `E` |-> `^(replay removed_at src_X src_f s rs)`]
+      paired_lowered_row) >>
+  impl_tac >- (RULE_ASSUM_TAC (SIMP_RULE std_ss [BETA_THM,CONJ_COMM]) >>
+    asm_simp_tac std_ss [BETA_THM,CONJ_COMM] >>
+    rpt conj_tac >> first_assum ACCEPT_TAC) >> simp[]
+QED
+
 (* ===== Position 56 ===== *)
 
 (* The entry of the input is the output's, with the hidden parameter put back.
