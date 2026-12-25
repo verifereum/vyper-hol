@@ -12,6 +12,9 @@ Ancestors
   venomFnScheduleRunner venomPassSchedule venomPassDispatcher venomWf
   gasEventPadding gasEvents gasCount passSimulationDefs
   venomExecSemantics venomInst venomState pred_set finite_map list
+  o1FnScheduleDecomp memLocDefs o2LateRowJoinScratch venomWeakSsaDefs
+  fmpStageFmpStepsRetInvokeObserved fmpStageFmpStepsCallAbi fmpStepBridge
+  fmpRestoreErase fmpLowerDefs
 
 (* ===== Labels in the mixed context ===== *)
 
@@ -22,7 +25,15 @@ Theorem ctx_labels_bound_stretch_ctx:
   MEM g (ctx_fn_names C) ==>
   ctx_labels_bound (stretch_ctx C form p g) L
 Proof
-  cheat
+  strip_tac >>
+  `!f. MEM f (stretch_ctx C form p g).ctx_functions ==>
+       MEM f (all_at C form p).ctx_functions \/
+       MEM f (all_at C form 56).ctx_functions` by
+    (simp[stretch_ctx_def, ctx_with_fn_def, replace_fn_def, MEM_MAP] >>
+     rpt strip_tac >>
+     Cases_on `y.fn_name = (form p g).fn_name` >> gvs[] >>
+     fs[ctx_fn_names_def, all_at_def, MEM_MAP] >> metis_tac[]) >>
+  fs[ctx_labels_bound_def] >> metis_tac[]
 QED
 
 (* The stretch stage's `sections`: one section for each label read. *)
@@ -35,7 +46,16 @@ Theorem stretch_label_sections:
       (!ds. MEM ds sections ==> ds.ds_label IN FDOM L) ==>
       ctx_labels_bound (stretch_ctx C form p g) L
 Proof
-  cheat
+  strip_tac >>
+  qexists_tac `MAP (\l. <| ds_label := l; ds_items := [] |>)
+                   (SET_TO_LIST (FDOM L0))` >>
+  simp[MEM_MAP, PULL_EXISTS, MEM_SET_TO_LIST] >> rpt strip_tac >>
+  irule ctx_labels_bound_stretch_ctx >>
+  simp[] >>
+  `p <= 56` by decide_tac >>
+  qpat_x_assum `!j. _ ==> ctx_labels_bound (all_at C form j) L0`
+    (fn th => assume_tac (Q.SPEC `p` th) >> assume_tac (Q.SPEC `56` th)) >>
+  fs[ctx_labels_bound_def] >> metis_tac[]
 QED
 
 (* ===== The late pointer row at 38 ===== *)
@@ -49,7 +69,39 @@ Theorem fn_static_ptr_ok_late_clauses:
   (!inst v. MEM inst (fn_insts fn) /\ inst.inst_opcode = DALLOCA /\
             MEM (Var v) inst.inst_operands ==> v NOTIN fn_pv P fn)
 Proof
-  cheat
+  simp[fn_static_ptr_ok_def, non_mem_addr_ok_def,
+       non_ptr_store_ok_def, GSYM fn_pv_def] >> strip_tac >>
+  `!i v. MEM i (fn_insts fn) /\ MEM (Var v) i.inst_operands /\
+         v IN fn_pv P fn /\ ~is_pointer_preserving_op i.inst_opcode /\
+         ~MEM i.inst_opcode [SETFMP; INVOKE; LT; GT; EQ] ==>
+         FILTER ($= (Var v)) i.inst_operands = [Var v] /\
+         ?ops. (mem_write_ops i = SOME ops \/ mem_read_ops i = SOME ops) /\
+               ops.iao_ofst = Var v` by
+    (rpt strip_tac >>
+     `ptr_use_static_ok P (fn_pv P fn) i` by
+       (qpat_x_assum `!inst. MEM inst (fn_insts fn) ==> _`
+          (qspec_then `i` mp_tac) >> fs[]) >>
+     fs[ptr_use_static_ok_def] >>
+     qpat_x_assum `!x. _ ==> _` (qspec_then `v` mp_tac) >> simp[]) >>
+  conj_tac >-
+    (rpt strip_tac >>
+     rename1 `i.inst_operands = Var v :: rest` >>
+     qpat_x_assum `!i v. _ ==> FILTER _ _ = _ /\ _`
+       (qspecl_then [`i`, `v`] mp_tac) >>
+     fs[le_nonmemory_opcodes_def] >> gvs[is_pointer_preserving_op_def,
+        mem_write_ops_def, mem_read_ops_def]) >>
+  conj_tac >-
+    (rpt strip_tac >>
+     rename1 `i.inst_operands = [a; Var v]` >>
+     qpat_x_assum `!i v. _ ==> FILTER _ _ = _ /\ _`
+       (qspecl_then [`i`, `v`] mp_tac) >>
+     simp[is_pointer_preserving_op_def, mem_write_ops_def, mem_read_ops_def] >>
+     Cases_on `a = Var v` >> gvs[]) >>
+  rpt strip_tac >>
+  rename1 `MEM (Var v) i.inst_operands` >>
+  qpat_x_assum `!i v. _ ==> FILTER _ _ = _ /\ _`
+    (qspecl_then [`i`, `v`] mp_tac) >>
+  simp[is_pointer_preserving_op_def, mem_write_ops_def, mem_read_ops_def]
 QED
 
 Theorem static_inv_late_ptr_row:
@@ -57,7 +109,15 @@ Theorem static_inv_late_ptr_row:
   o1_static_inv D X v ==>
   o2_late_ptr_row X'
 Proof
-  cheat
+  strip_tac >>
+  fs[o1_static_inv_def, fmp_free_ctx_def] >>
+  irule fmp_lower_late_ptr_row >>
+  qexistsl_tac [`X`, `P`, `rpolicy`] >>
+  conj_tac >- fs[EVERY_MEM] >>
+  conj_tac >- (fs[EVERY_MEM] >> metis_tac[fn_static_ptr_ok_late_clauses]) >>
+  fs[ctx_pass_stage_def] >>
+  irule LIST_REL_mono >> goal_assum (drule_at Any) >>
+  simp[] >> metis_tac[]
 QED
 
 (* ===== FMP signatures, 38 to 56 ===== *)
@@ -71,7 +131,31 @@ Theorem stretch_signature_constant:
   !p. 38 <= p /\ p <= 55 ==>
       (form p g).fn_fmp_signature = (form 55 g).fn_fmp_signature
 Proof
-  cheat
+  strip_tac >>
+  `EVERY (\pass. fn_pass_abi_effect (fn_pass_tag pass) =
+                FAE_PreserveFmpConvention)
+          (TAKE 17 (DROP 38 o2_fn_passes))` by EVAL_TAC >>
+  `!k. 38 <= k /\ k < 55 ==>
+       fn_pass_abi_effect (fn_pass_tag (EL k o2_fn_passes)) =
+       FAE_PreserveFmpConvention` by
+    (rpt strip_tac >>
+     `k - 38 < 17 /\ 38 + (k - 38) = k` by decide_tac >>
+     `MEM (EL k o2_fn_passes) (TAKE 17 (DROP 38 o2_fn_passes))` by
+       (simp[MEM_EL] >> qexists_tac `k - 38` >>
+        simp[EL_TAKE, EL_DROP, LENGTH_DROP, LENGTH_TAKE, o2_fn_passes_def]) >>
+     fs[EVERY_MEM]) >>
+  `!p. 38 <= p /\ p <= 55 ==>
+       (form p g).fn_fmp_signature = (form 38 g).fn_fmp_signature` by
+    (Induct >> simp[] >> strip_tac >>
+     Cases_on `p = 37` >- gvs[] >>
+     `38 <= p /\ p < 55 /\ p <= 55` by decide_tac >>
+     qpat_x_assum `!p. _ ==> ?obs sp out. _`
+       (qspec_then `SUC p` mp_tac) >>
+     simp[] >> strip_tac >>
+     `fn_pass_abi_effect (fn_pass_tag (EL p o2_fn_passes)) =
+        FAE_PreserveFmpConvention` by metis_tac[] >>
+     drule_all fmp_call_step_signature >> metis_tac[]) >>
+  metis_tac[arithmeticTheory.LESS_EQ_REFL, DECIDE ``38:num <= 55``]
 QED
 
 Theorem stretch_signature_nonpublishing:
@@ -88,7 +172,33 @@ Theorem stretch_signature_nonpublishing:
        out.fpo_function = form p g) ==>
   ?sig. (form 56 g).fn_fmp_signature = SOME sig /\ ~sig.fms_publishes
 Proof
-  cheat
+  strip_tac >>
+  `!p. p = 37 \/ p = 38 ==>
+       lookup_function g (all_at C form p).ctx_functions = SOME (form p g)` by
+    (rpt strip_tac >>
+     qpat_x_assum `!k. MEM k (ctx_fn_names C) ==> _` mp_tac >>
+     qpat_x_assum `MEM g (ctx_fn_names C)` mp_tac >>
+     simp[all_at_def, ctx_fn_names_def] >>
+     qspec_tac (`C.ctx_functions`, `fns`) >>
+     Induct >> rw[lookup_function_def, FIND_thm] >>
+     gvs[Once lookup_function_def]) >>
+  `lookup_function g (all_at C form 37).ctx_functions = SOME (form 37 g) /\
+   lookup_function g (all_at C form 38).ctx_functions = SOME (form 38 g)` by
+    metis_tac[] >>
+  drule_all fmp_return_stage_callee_signature >> strip_tac >> gvs[] >>
+  `(form 55 g).fn_fmp_signature = SOME sig` by
+    (mp_tac (Q.INST [`rpolicy` |-> `rpolicy`, `form` |-> `form`,
+       `g` |-> `g`] (INST_TYPE [alpha |-> ``:string``] stretch_signature_constant)) >>
+     impl_tac >-
+       (rpt strip_tac >>
+        `38 <= p /\ p <= 56` by decide_tac >>
+        metis_tac[]) >>
+     disch_then (qspec_then `38` mp_tac) >> simp[]) >>
+  qpat_x_assum `!p. _ ==> ?obs sp out. _` (qspec_then `56` mp_tac) >>
+  simp[o2_fn_passes_def] >> strip_tac >>
+  fs[fn_pass_step_def, fn_pass_effects_hold_def, fn_pass_tag_def,
+     fn_abi_effect_holds_def, fn_pass_abi_effect_def] >>
+  Cases_on `(form 56 g).fn_fmp_signature` >> gvs[]
 QED
 
 (* The context entry has no FMP parameter: fmp_stretch_entry asks it of the
@@ -103,7 +213,40 @@ Theorem stretch_entry_no_fmp_param:
        out.fpo_function = form p g) ==>
   ~fmp_sig_flag (\sig. sig.fms_has_fmp_param) (form 56 g)
 Proof
-  cheat
+  strip_tac >>
+  `fmp_sig_no_param (form 38 g)` by
+    (qpat_x_assum `!p. _ ==> ?obs sp out. _` (qspec_then `38` mp_tac) >>
+     simp[o2_fn_passes_def] >> strip_tac >>
+     drule fmp_fn_pass_step_result >> strip_tac >>
+     `(strip_dalloca_restores (form 37 g)).fn_fmp_signature = NONE` by
+       simp[strip_dalloca_restores_def] >>
+     `?sg. (form 38 g).fn_fmp_signature = SOME sg /\
+            fmp_signature_syntax_wf sg (form 38 g)` by
+       (fs[fmp_lower_function_def, fmp_lower_function_with_info_def,
+           AllCaseEqs()] >>
+        drule fmp_checked_seal_some >> metis_tac[]) >>
+     `fn_hidden_fmp_param (form 38 g) = NONE` by
+       (`no_param_insts (fn_entry_insts (form 38 g))` by
+          (Cases_on `(form 38 g).fn_blocks` >>
+           fs[entry_fn_no_params_def, no_param_insts_def, fn_entry_insts_def,
+              entry_block_def, fn_insts_def, fn_insts_blocks_def]) >>
+        drule no_param_insts_queries >> simp[fn_hidden_fmp_param_def]) >>
+     fs[fmp_sig_no_param_def, fmp_signature_syntax_wf_def]) >>
+  `fmp_sig_no_param (form 55 g)` by
+    (mp_tac (Q.INST [`rpolicy` |-> `rpolicy`, `form` |-> `form`,
+       `g` |-> `g`] stretch_signature_constant) >>
+     impl_tac >-
+       (rpt strip_tac >>
+        `38 <= p /\ p <= 56` by decide_tac >>
+        metis_tac[]) >>
+     disch_then (qspec_then `38` mp_tac) >>
+     fs[fmp_sig_no_param_def] >> metis_tac[]) >>
+  qpat_x_assum `!p. _ ==> ?obs sp out. _` (qspec_then `56` mp_tac) >>
+  simp[o2_fn_passes_def] >> strip_tac >>
+  drule fn_pass_step_fmp_sig_no_param >>
+  simp[fn_pass_tag_def] >>
+  Cases_on `(form 56 g).fn_fmp_signature` >>
+  gvs[fmp_sig_no_param_def, fmp_sig_flag_def]
 QED
 
 (* ===== The user PARAM count, 37 to 56 ===== *)
@@ -150,7 +293,8 @@ Theorem o2_fn_row_37_reach_cover:
   o2_fn_row 37 fn /\ wf_function fn ==>
   fn_defs_reach_uses fn /\ fn_phis_cover_preds fn
 Proof
-  cheat
+  simp[o2_fn_row_def] >> strip_tac >>
+  drule_all wf_ssa_ssa_weak >> simp[ssa_weak_def]
 QED
 
 Theorem o2_fn_row_37_stage_input:
@@ -158,7 +302,15 @@ Theorem o2_fn_row_37_stage_input:
   callee_first names X.ctx_functions /\ o1_static_inv D X v ==>
   fmp_stage_input D X v
 Proof
-  cheat
+  strip_tac >>
+  fs[o1_ctx_shape_at_def, EVERY_MEM] >>
+  simp[fmp_stage_input_def, EVERY_MEM] >> conj_tac >-
+    (gen_tac >> strip_tac >>
+     `wf_function fn` by metis_tac[o1_fn_shape_at_def] >>
+     `o2_fn_row 37 fn` by metis_tac[] >>
+     drule_all o2_fn_row_37_reach_cover >> strip_tac >>
+     fs[o2_fn_row_def, wf_ssa_def, EVERY_MEM]) >>
+  metis_tac[]
 QED
 
 (* ===== From the functions to the whole context ===== *)
