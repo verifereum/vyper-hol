@@ -533,7 +533,7 @@ QED
 
 (* The pointer row at a fixed map across SimplifyCFG at the O1 shape, from the
    landed per-function simplify_cfg_fn_shape_ptr_ok. *)
-Theorem scfg_fn_ptr_ok_o1[local]:
+Theorem scfg_fn_ptr_ok_o1:
   ctx_pass_stage rp (CFP_Simple VP_SimplifyCFG) view C C' /\ o1_ctx_shape C /\
   EVERY simplify_cfg_fn_ok C.ctx_functions /\
   EVERY (\fn. EVERY (\inst. inst.inst_opcode <> PHI) (fn_insts fn))
