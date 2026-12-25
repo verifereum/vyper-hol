@@ -5,12 +5,43 @@
  *)
 Theory o1ContractMakeSsaPtr
 Ancestors
+  o2PassContract
   o2PtrRunDriver o2PtrRow taintAgreeReadWindow
   makeSsaCurrentPlacementDefs
   o1PassContract ptrDiscipline unitMemInv venomPassSchedule list
   o1ContractMakeSsaReplay o1ContractMakeSsaPtrOk o1ContractMakeSsaPresort
   o1MakeSsaPresortPtr o1MakeSsaOrderStopped o1FrameLockstep
   unitTransformDefs contextCodegenRel
+
+Theorem make_ssa_stage_stopped_frame_at:
+  ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
+  o1_ctx_shape_at shape C /\ EVERY make_ssa_precondition C.ctx_functions /\
+  vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C' stk' PG G' tn' fn' inst' s' ==>
+  ?stk G tn fn inst s.
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs C stk PG G tn fn inst s /\
+    execution_frame s' = execution_frame s /\
+    (((ptr_state_ok lo G tn fn inst s \/ decode_stop G tn fn s) /\
+      allocas_from lo s /\ (ctx_has_dalloca C ==> allocas_below_fmp s)) ==>
+     (ptr_state_ok lo G' tn' fn' inst' s' \/ decode_stop G' tn' fn' s') /\
+     allocas_from lo s' /\ (ctx_has_dalloca C' ==> allocas_below_fmp s'))
+Proof
+  strip_tac >> drule_all make_ssa_stage_presort_at >>
+  disch_then (qx_choose_then `C0` strip_assume_tac) >>
+  qpat_x_assum `C' = ordered_ctx C0` SUBST_ALL_TAC >>
+  drule make_ssa_presort_wf >> strip_tac >>
+  drule_all make_ssa_order_stopped_frame >>
+  disch_then (qspec_then `lo`
+    (qx_choosel_then [`stk0`,`G0`,`tn0`,`fn0`,`inst0`,`s0`] strip_assume_tac)) >>
+  drule_all make_ssa_presort_stopped_frame_at >>
+  disch_then (qspec_then `lo`
+    (qx_choosel_then [`stk`,`G`,`tn`,`fn`,`inst`,`s`] strip_assume_tac)) >>
+  qexistsl_tac [`stk`,`G`,`tn`,`fn`,`inst`,`s`] >>
+  rpt conj_tac >- first_assum ACCEPT_TAC >- metis_tac[] >>
+  strip_tac >> metis_tac[]
+QED
 
 Theorem make_ssa_stage_stopped_frame:
   ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
@@ -27,19 +58,21 @@ Theorem make_ssa_stage_stopped_frame:
      (ptr_state_ok lo G' tn' fn' inst' s' \/ decode_stop G' tn' fn' s') /\
      allocas_from lo s' /\ (ctx_has_dalloca C' ==> allocas_below_fmp s'))
 Proof
-  strip_tac >> drule_all make_ssa_stage_presort >>
-  disch_then (qx_choose_then `C0` strip_assume_tac) >>
-  qpat_x_assum `C' = ordered_ctx C0` SUBST_ALL_TAC >>
-  drule make_ssa_presort_wf >> strip_tac >>
-  drule_all make_ssa_order_stopped_frame >>
-  disch_then (qspec_then `lo`
-    (qx_choosel_then [`stk0`,`G0`,`tn0`,`fn0`,`inst0`,`s0`] strip_assume_tac)) >>
-  drule_all make_ssa_presort_stopped_frame >>
-  disch_then (qspec_then `lo`
-    (qx_choosel_then [`stk`,`G`,`tn`,`fn`,`inst`,`s`] strip_assume_tac)) >>
-  qexistsl_tac [`stk`,`G`,`tn`,`fn`,`inst`,`s`] >>
-  rpt conj_tac >- first_assum ACCEPT_TAC >- metis_tac[] >>
-  strip_tac >> metis_tac[]
+  MATCH_ACCEPT_TAC (PURE_REWRITE_RULE [o1_ctx_shape_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] make_ssa_stage_stopped_frame_at))
+QED
+
+Theorem make_ssa_stage_ptr_at:
+  ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
+  o1_ctx_shape_at shape C /\ EVERY make_ssa_precondition C.ctx_functions /\
+  vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\ ptr_run_ok F lo C vs ==>
+  ptr_run_ok F lo C' vs
+Proof
+  rewrite_tac[ptr_run_ok_def] >> strip_tac >> simp[] >>
+  rpt gen_tac >> strip_tac >>
+  drule_all make_ssa_stage_stopped_frame_at >>
+  disch_then (qspec_then `lo` mp_tac) >> strip_tac >>
+  metis_tac[]
 QED
 
 Theorem make_ssa_stage_ptr:
@@ -48,11 +81,8 @@ Theorem make_ssa_stage_ptr:
   vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\ ptr_run_ok F lo C vs ==>
   ptr_run_ok F lo C' vs
 Proof
-  rewrite_tac[ptr_run_ok_def] >> strip_tac >> simp[] >>
-  rpt gen_tac >> strip_tac >>
-  drule_all make_ssa_stage_stopped_frame >>
-  disch_then (qspec_then `lo` mp_tac) >> strip_tac >>
-  metis_tac[]
+  MATCH_ACCEPT_TAC (PURE_REWRITE_RULE [o1_ctx_shape_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] make_ssa_stage_ptr_at))
 QED
 
 Theorem make_ssa_stage_ptr_initial:
