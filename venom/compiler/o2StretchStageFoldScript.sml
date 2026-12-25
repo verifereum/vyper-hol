@@ -31,6 +31,8 @@ Ancestors
   branchOptCorrectness branchOptProofs branchOptCheckProofs branchOptBoundary
   branchOptDefs ssaBoundaryState ssaAvailablePred lowerDloadPtrStatic dfgAnalysisProps
   rich_list singleUseExpansionSupplySim blockPrefixEquiv
+  affineFoldingCorrectness affineFoldingProofs affineFoldingBoundary
+  affineFoldingDefs passSimulationProps passTransform
 
 val pass_at = LIST_CONJ (map (fn n => EVAL ``EL ^(numSyntax.term_of_int n) o2_fn_passes``)
   [37, 44, 47, 48, 49, 54, 55]);
@@ -1643,13 +1645,15 @@ Proof
   simp[RTC_SINGLE, get_instruction_def, EL_APPEND2, Abbr `j`]
 QED
 
-Triviality stretch_bo_boundary_exit:
+Triviality stretch_boundary_exit:
   wf_function f /\ fn_inst_wf f /\ wf_ssa f /\
   lookup_block u.vs_current_bb f.fn_blocks = SOME bb /\
-  boundary_state f (bo_iszero_fact f) u /\
+  boundary_state f Q u /\
   get_instruction bb u.vs_inst_idx = SOME i /\ is_terminator i.inst_opcode /\
-  step_inst k X i u = OK w /\ ~w.vs_halted ==>
-  boundary_state f (bo_iszero_fact f) w
+  step_inst k X i u = OK w /\ ~w.vs_halted /\
+  (!s t. s.vs_labels = t.vs_labels /\ (!x. lookup_var x s = lookup_var x t) ==>
+    !x. Q x s <=> Q x t) ==>
+  boundary_state f Q w
 Proof
   strip_tac >>
   `MEM bb f.fn_blocks /\ bb.bb_label = u.vs_current_bb` by
@@ -1668,27 +1672,26 @@ Proof
   conj_tac >- metis_tac[fn_reachable_step] >>
   gen_tac >> strip_tac >>
   simp[boundary_pred_def, prefix_pred_def] >>
-  `dom_pred f w.vs_current_bb (\x. IS_SOME (lookup_var x u) /\ bo_iszero_fact f x u)` by
+  `dom_pred f w.vs_current_bb (\x. IS_SOME (lookup_var x u) /\ Q x u)` by
     (irule boundary_pred_exit >> simp[] >> qexistsl_tac [`bb`, `u.vs_inst_idx`] >>
      simp[] >> metis_tac[]) >>
-  `!op. eval_operand op w = eval_operand op u` by (Cases >> simp[eval_operand_def]) >>
-  `!x. bo_iszero_fact f x w <=> bo_iszero_fact f x u` by simp[bo_iszero_fact_def] >>
+  `!x. Q x w <=> Q x u` by metis_tac[] >>
   drule lookup_block_label >> simp[dom_pred_def] >> fs[dom_pred_def] >> metis_tac[]
 QED
 
-Triviality stretch_bo_boundary_visit:
-  wf_function f /\ fn_inst_wf f /\ wf_ssa f /\
+Triviality stretch_boundary_visit:
+  wf_function f /\ fn_inst_wf f /\ wf_ssa f /\ fn_local_fact f Q /\
   lookup_block u.vs_current_bb f.fn_blocks = SOME bb /\
-  boundary_state f (bo_iszero_fact f) u /\
+  boundary_state f Q u /\
   get_instruction bb u.vs_inst_idx = SOME i /\ ~is_terminator i.inst_opcode /\
   step_inst k X i u = OK w ==>
   lookup_block w.vs_current_bb f.fn_blocks = SOME bb /\
-  boundary_state f (bo_iszero_fact f) (w with vs_inst_idx := SUC u.vs_inst_idx)
+  boundary_state f Q (w with vs_inst_idx := SUC u.vs_inst_idx)
 Proof
   strip_tac >>
   `w.vs_current_bb = u.vs_current_bb` by metis_tac[step_preserves_control_flow] >>
   simp[] >> irule boundary_state_step >>
-  fs[get_instruction_def, AllCaseEqs(), bo_iszero_local_fact] >>
+  fs[get_instruction_def, AllCaseEqs()] >>
   metis_tac[step_inst_ok_imp_not_phi]
 QED
 
@@ -1699,6 +1702,7 @@ Triviality stretch_bo_gas_kept:
   ?Rs. gas_kept X f f' (\u v. boundary_state f (bo_iszero_fact f) u /\ state_equiv vars u v) Rs
 Proof
   strip_tac >>
+  `fn_local_fact f (bo_iszero_fact f)` by simp[bo_iszero_local_fact] >>
   qexists_tac `\bb tb u v. lookup_block u.vs_current_bb f.fn_blocks = SOME bb /\
     bo_block_rewrite f vars bb tb /\ boundary_state f (bo_iszero_fact f) u /\
     state_equiv vars u v` >>
@@ -1731,7 +1735,7 @@ Proof
       strip_tac >> rename1 `step_inst k X i v = OK t` >>
       qexists_tac `t with vs_inst_idx := SUC v.vs_inst_idx` >>
       `u.vs_inst_idx = v.vs_inst_idx` by fs[state_equiv_def] >>
-      drule_all stretch_bo_boundary_visit >> strip_tac >>
+      drule_all stretch_boundary_visit >> strip_tac >>
       simp[state_equiv_inst_idx] >> irule RTC_SINGLE >>
       simp[quiet_step_def] >> metis_tac[]) >>
   disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
@@ -1750,17 +1754,16 @@ Proof
   Cases_on `step_inst k X i u` >> Cases_on `step_inst k X j t` >>
   simp[result_equiv_def] >> strip_tac >>
   Cases_on `is_terminator i.inst_opcode` >> simp[]
-  >- metis_tac[state_equiv_halted, stretch_bo_boundary_exit] >>
+  >- (`!u0 u1. u0.vs_labels = u1.vs_labels /\ (!x. lookup_var x u0 = lookup_var x u1) ==>
+             !x. bo_iszero_fact f x u0 <=> bo_iszero_fact f x u1` by
+        (rpt strip_tac >> simp[bo_iszero_fact_def] >>
+         `!op. eval_operand op u0 = eval_operand op u1` by (Cases >> simp[eval_operand_def]) >>
+         simp[]) >>
+      conj_tac >- metis_tac[state_equiv_halted] >>
+      strip_tac >> drule_all_then ACCEPT_TAC stretch_boundary_exit) >>
   `i.inst_opcode <> JNZ` by (strip_tac >> gvs[is_terminator_def]) >>
   gvs[] >> `u.vs_inst_idx = t.vs_inst_idx` by fs[state_equiv_def] >>
-  metis_tac[state_equiv_inst_idx, stretch_bo_boundary_visit]
-QED
-
-(* AffineFolding at 47: af_transform_function_correct, an equality of runs. *)
-Theorem mid_af47_fixed_filling:
-  ^(mid_keep 47 ``VP_AffineFolding`` [])
-Proof
-  cheat
+  metis_tac[state_equiv_inst_idx, stretch_boundary_visit]
 QED
 
 (* PLACEHOLDERS: PhiElimination at 40 and 51 and AssignElimination at 52 and
@@ -2198,6 +2201,35 @@ Proof
   simp[runs_rel_def] >> metis_tac[]
 QED
 
+Triviality stretch_kept_fixed_filling:
+  gas_kept X f h Rb Rs /\
+  (!s. fn_entry_state f s ==> Rb s s) /\
+  (!s fuel. fn_entry_state f s ==>
+    result_equiv vars (run_blocks fuel X f s) (run_blocks fuel X h s)) /\
+  fn_entry_label h = fn_entry_label f /\
+  EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts h) /\
+  EVERY (\g. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts g)) X.ctx_functions /\
+  ctx_agree R X Y /\ fn_calls_within R h ==>
+  mid_fn_rel Guard (\e. F) X Y f h
+Proof
+  strip_tac >>
+  irule mid_fn_rel_padded_bridge >> simp[] >>
+  reverse conj_tac >- metis_tac[] >>
+  rpt gen_tac >> strip_tac >>
+  `s.vs_current_bb = l` by metis_tac[fn_entry_state_def, optionTheory.SOME_11] >>
+  `s with <|vs_current_bb := l; vs_gas_readings := rs |> = s with vs_gas_readings := rs` by
+    simp[venom_state_component_equality] >>
+  `fn_entry_state f (s with vs_gas_readings := rs)` by fs[fn_entry_state_def] >>
+  simp[] >> conj_tac
+  >- (irule stretch_replay_same_fuel >> rpt conj_tac
+      >- first_assum ACCEPT_TAC
+      >- (qexists_tac `vars` >> simp[]) >>
+      first_assum ACCEPT_TAC) >>
+  drule gas_kept_events >>
+  disch_then (qspecl_then [`s`, `rs`, `l`] mp_tac) >>
+  simp[] >> strip_tac >> first_assum ACCEPT_TAC
+QED
+
 Triviality stretch_bo_entry_scope:
   LIST_REL (bo_block_rewrite f vars) f.fn_blocks h.fn_blocks /\
   fn_calls_within R f /\ EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts f) ==>
@@ -2249,21 +2281,164 @@ Proof
   `ctx_agree R X Y` by
     (simp[Abbr `R`, Abbr `X`, Abbr `Y`] >> metis_tac[stretch_scope_agree]) >>
   drule_all stretch_bo_entry_scope >> strip_tac >>
-  irule mid_fn_rel_padded_bridge >> simp[] >>
-  reverse conj_tac >- metis_tac[] >>
-  rpt gen_tac >> strip_tac >>
-  `s.vs_current_bb = l` by metis_tac[fn_entry_state_def, optionTheory.SOME_11] >>
-  `s with <|vs_current_bb := l; vs_gas_readings := rs |> = s with vs_gas_readings := rs` by
-    simp[venom_state_component_equality] >>
-  `fn_entry_state f (s with vs_gas_readings := rs)` by fs[fn_entry_state_def] >>
-  simp[] >> conj_tac
-  >- (mp_tac stretch_replay_same_fuel >> simp[result_equiv_is_lift_result, Abbr `vars`] >>
-      metis_tac[branch_opt_function_supply_correct]) >>
   drule_all stretch_bo_gas_kept >>
   disch_then (qspec_then `X` strip_assume_tac) >>
-  drule gas_kept_events >>
-  disch_then (qspecl_then [`s`, `rs`, `l`] mp_tac) >>
-  simp[boundary_state_entry, state_equiv_refl] >> strip_tac >> first_assum ACCEPT_TAC
+  irule stretch_kept_fixed_filling >> simp[] >>
+  rpt conj_tac
+  >- (qexists_tac `vars` >>
+      simp[result_equiv_is_lift_result, Abbr `vars`] >>
+      metis_tac[branch_opt_function_supply_correct])
+  >- (qexists_tac `R` >> simp[]) >>
+  qexistsl_tac [`\u v. boundary_state f (bo_iszero_fact f) u /\ state_equiv vars u v`, `Rs`] >>
+  simp[boundary_state_entry, state_equiv_refl]
+QED
+
+Triviality stretch_af_get_inst:
+  get_instruction (af_transform_block dfg vi bb) n =
+  OPTION_MAP (af_transform_inst dfg vi) (get_instruction bb n)
+Proof
+  simp[af_transform_block_def, get_instruction_def, EL_MAP] >> rw[]
+QED
+
+Triviality stretch_af_special_inst:
+  (is_terminator i.inst_opcode \/ MEM i.inst_opcode [GAS; INVOKE; MEMTOP] \/
+   MEM (af_transform_inst dfg vi i).inst_opcode [GAS; INVOKE; MEMTOP]) ==>
+  af_transform_inst dfg vi i = i
+Proof
+  simp[af_transform_inst_def] >>
+  Cases_on `af_rewrite_inst dfg vi i` >> simp[] >>
+  drule af_rewrite_inst_cases >> strip_tac >> gvs[is_terminator_def]
+QED
+
+Triviality stretch_af_step:
+  wf_function f /\ wf_ssa f /\ fn_inst_wf f /\
+  lookup_block u.vs_current_bb f.fn_blocks = SOME bb /\
+  boundary_state f
+    (\x s. !vi. ALOOKUP (af_compute_fn_var_info f) x = SOME vi ==> vi_sound vi x s) u /\
+  get_instruction bb u.vs_inst_idx = SOME i /\
+  j = af_transform_inst (dfg_build_function f) (af_compute_fn_var_info f) i ==>
+    (!k. step_inst k X j u = step_inst k X i u) /\
+    (is_terminator j.inst_opcode <=> is_terminator i.inst_opcode) /\
+    ((is_terminator i.inst_opcode \/ MEM i.inst_opcode [GAS; INVOKE; MEMTOP] \/
+      MEM j.inst_opcode [GAS; INVOKE; MEMTOP]) ==> j = i)
+Proof
+  strip_tac >> gvs[] >> rpt conj_tac
+  >- (simp[af_transform_inst_def] >>
+      Cases_on `af_rewrite_inst (dfg_build_function f) (af_compute_fn_var_info f) i` >>
+      simp[] >> metis_tac[af_rewrite_step_at_boundary])
+  >- simp[affineFoldingProofsTheory.af_transform_inst_terminator] >>
+  strip_tac >> irule stretch_af_special_inst >> simp[]
+QED
+
+Triviality stretch_af_gas_kept:
+  wf_function f /\ wf_ssa f /\ fn_inst_wf f ==>
+  ?Rs. gas_kept X f (af_transform_function f)
+    (\u v. u = v /\ boundary_state f
+      (\x s. !vi. ALOOKUP (af_compute_fn_var_info f) x = SOME vi ==> vi_sound vi x s) u) Rs
+Proof
+  strip_tac >>
+  qabbrev_tac `Q = \x s. !vi. ALOOKUP (af_compute_fn_var_info f) x = SOME vi ==>
+                             vi_sound vi x s` >>
+  qabbrev_tac `bt = af_transform_block (dfg_build_function f) (af_compute_fn_var_info f)` >>
+  `fn_local_fact f Q` by simp[Abbr `Q`, af_local_fact] >>
+  `!lbl. lookup_block lbl (af_transform_function f).fn_blocks =
+    OPTION_MAP bt (lookup_block lbl f.fn_blocks)` by
+    simp[Abbr `bt`, af_transform_function_def, lookup_block_map, af_transform_block_label] >>
+  qexists_tac `\bb tb u v. u = v /\ tb = bt bb /\
+    lookup_block u.vs_current_bb f.fn_blocks = SOME bb /\ boundary_state f Q u` >>
+  simp[gas_kept_def, af_transform_function_def, GSYM markerTheory.Abbrev_def] >>
+  rpt conj_tac
+  >- (rpt strip_tac >> gvs[] >>
+      simp[Abbr `bt`, af_transform_block_def, eval_phis_af_transform_inst,
+           phi_prefix_length_af_transform_inst] >>
+      conj_tac >- metis_tac[eval_phis_preserves_current_bb] >>
+      drule_all_then ACCEPT_TAC boundary_state_phis) >>
+  rpt gen_tac
+  >- (simp[quiet_step_def] >> rpt strip_tac >> gvs[] >>
+      rename1 `get_instruction bb u.vs_inst_idx = SOME i` >>
+      drule_all stretch_boundary_visit >> strip_tac >>
+      qabbrev_tac `j = af_transform_inst (dfg_build_function f) (af_compute_fn_var_info f) i` >>
+      mp_tac (Q.INST [`f` |-> `f`, `u` |-> `u`, `bb` |-> `bb`, `i` |-> `i`,
+                       `X` |-> `X`, `j` |-> `j`] stretch_af_step) >>
+      impl_tac >- fs[Abbr `Q`, Abbr `j`] >>
+      strip_tac >> irule RTC_SINGLE >>
+      simp[quiet_step_def, Abbr `bt`, stretch_af_get_inst, GSYM markerTheory.Abbrev_def] >>
+      qexistsl_tac [`k`, `w`] >> fs[] >> metis_tac[]) >>
+  strip_tac >> gvs[] >>
+  rename1 `get_instruction bb u.vs_inst_idx = SOME i` >>
+  `af_transform_inst (dfg_build_function f) (af_compute_fn_var_info f) i = i` by
+    (irule stretch_af_special_inst >> simp[]) >>
+  qexistsl_tac [`u`, `i`] >>
+  simp[RTC_REFL, Abbr `bt`, stretch_af_get_inst] >>
+  gen_tac >> Cases_on `step_inst k X i u` >> simp[] >>
+  rename1 `step_inst k X i u = OK w` >>
+  `~is_terminator GAS /\ ~is_terminator INVOKE` by simp[is_terminator_def] >>
+  Cases_on `is_terminator i.inst_opcode` >> gvs[]
+  >- (`!s t. s.vs_labels = t.vs_labels /\ (!x. lookup_var x s = lookup_var x t) ==>
+          !x. Q x s <=> Q x t` by
+        (rpt strip_tac >> simp[Abbr `Q`] >>
+         `!op. eval_operand op s = eval_operand op t` by (Cases >> simp[eval_operand_def]) >>
+         Cases_on `ALOOKUP (af_compute_fn_var_info f) x` >> simp[] >>
+         rename1 `ALOOKUP _ _ = SOME vi` >>
+         Cases_on `vi` >> gvs[vi_sound_def, GSYM lookup_var_def]) >>
+      strip_tac >> drule_all_then ACCEPT_TAC stretch_boundary_exit) >>
+  `~is_terminator i.inst_opcode` by simp[] >>
+  drule_all_then ACCEPT_TAC stretch_boundary_visit
+QED
+
+Triviality stretch_af_entry_scope:
+  fn_calls_within R f /\ EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts f) ==>
+  fn_entry_label (af_transform_function f) = fn_entry_label f /\
+  fn_calls_within R (af_transform_function f) /\
+  EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts (af_transform_function f))
+Proof
+  strip_tac >> conj_tac
+  >- (simp[af_transform_function_def, GSYM function_map_transform_def] >>
+      irule fmt_preserves_entry_label >> simp[af_transform_block_label]) >>
+  `!j. MEM j (fn_insts (af_transform_function f)) /\ MEM j.inst_opcode [INVOKE; MEMTOP] ==>
+       MEM j (fn_insts f)` by
+    (simp[fn_insts_def, MEM_fn_insts_blocks_iff, af_transform_function_def,
+          af_transform_block_def, MEM_MAP] >>
+     gen_tac >> DISCH_THEN (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+     gvs[MEM_MAP] >>
+     rename1 `MEM i bb.bb_instructions` >>
+     `af_transform_inst (dfg_build_function f) (af_compute_fn_var_info f) i = i` by
+       (irule stretch_af_special_inst >> simp[]) >>
+     metis_tac[]) >>
+  fs[fn_calls_within_def, EVERY_MEM, inst_calls_within_def] >> metis_tac[]
+QED
+
+(* AffineFolding at 47: af_transform_function_correct, an equality of runs. *)
+Theorem mid_af47_fixed_filling:
+  ^(mid_keep 47 ``VP_AffineFolding`` [])
+Proof
+  strip_tac >>
+  qabbrev_tac `X = stretch_ctx C form 46 g` >>
+  qabbrev_tac `Y = stretch_ctx C form 47 g` >>
+  qabbrev_tac `f = form 46 g` >>
+  qabbrev_tac `h = form 47 g` >>
+  qabbrev_tac `R = \nm. list_precedes nm g names` >>
+  `h = af_transform_function f` by
+    gvs[fn_pass_step_def, execute_configured_fn_pass_def, fn_pass_output_def] >>
+  `wf_function f /\ fn_inst_wf f /\ wf_ssa f /\
+   EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts f)` by
+    fs[o1_fn_shape_at_def, o2_fn_row_djmp_inv_def, o2_fn_row_def] >>
+  `ctx_agree R X Y` by
+    (simp[Abbr `R`, Abbr `X`, Abbr `Y`] >> metis_tac[stretch_scope_agree]) >>
+  drule_all stretch_af_entry_scope >> strip_tac >>
+  qpat_x_assum `h = af_transform_function f` SUBST_ALL_TAC >>
+  drule_all stretch_af_gas_kept >>
+  disch_then (qspec_then `X` strip_assume_tac) >>
+  irule stretch_kept_fixed_filling >> simp[] >>
+  rpt conj_tac
+  >- (qexists_tac `{}` >> rpt strip_tac >>
+      `run_blocks fuel X (af_transform_function f) s = run_blocks fuel X f s` by
+        metis_tac[af_transform_function_correct] >>
+      simp[result_equiv_is_lift_result, lift_result_refl, state_equiv_refl, execution_equiv_refl])
+  >- (qexists_tac `R` >> simp[]) >>
+  qexistsl_tac [`\u v. u = v /\ boundary_state f
+    (\x s. !vi. ALOOKUP (af_compute_fn_var_info f) x = SOME vi ==> vi_sound vi x s) u`, `Rs`] >>
+  simp[boundary_state_entry]
 QED
 
 (* PLACEHOLDER: CSE at 53, with its sites.  Supplier: cse_late_run_stage, the
