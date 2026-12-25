@@ -4,7 +4,7 @@ Ancestors
   contextRawReachable contextCodegenRel venomExecProofs venomExecSemantics
   venomInstProofs venomInst venomState list
 
-Theorem trace_raw_reachable[local]:
+Theorem trace_raw_reachable:
   (!p d fuel ctx fn inst s. !vs0.
     raw_reachable vs0 ctx fn inst s ==>
     !key f i t. MEM (key,f,i,t) (trace_step p d fuel ctx fn inst s) ==>
@@ -98,7 +98,7 @@ Resume trace_raw_reachable[blocks]:
   qpat_x_assum `!vs0. fn_entry_inv _ _ _ out ==> _` irule >> metis_tac[]
 QED
 
-Finalise trace_raw_reachable[local]
+Finalise trace_raw_reachable
 
 Theorem dft_packet_trace_raw_reachable:
   !C nm root lbl entry key fn inst s F.

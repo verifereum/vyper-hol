@@ -23,6 +23,7 @@ Ancestors
   e2eO2Result[qualified,ignore_grammar]
   o2UntiedResult[qualified,ignore_grammar]
   e2eO2StaticExit[qualified,ignore_grammar]
+  o2StaticShadowRow[qualified,ignore_grammar]
   e2eCodeFrame ownSymSrcUnit
   e2eCallTraceBound
   runtimeSymSrcDynarrayAppend runtimeSymSrcModuleArgPreservation runtimeSymSrcRuntimeBoundary runtimeSymSrcStatements
