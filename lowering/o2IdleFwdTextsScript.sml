@@ -360,7 +360,12 @@ Theorem o2_idle_fwd_pre_walk_context:
       u1 s1 = SOME (u2,s2) ==>
     u2.cu_context = u1.cu_context
 Proof
-  cheat
+  simp[optionTheory.IS_SOME_EXISTS] >> rpt gen_tac >> strip_tac >>
+  gvs[o2_pipeline_spec_def, Once run_pipeline_stages_with_def, AllCaseEqs()] >>
+  gvs[Once run_pipeline_stages_with_def, AllCaseEqs()] >>
+  gvs[run_pipeline_stage_with_def, run_mapped_functions_with_def,
+      idle_fwd_scfg_same, run_pipeline_stage_def, run_mapped_functions_def] >>
+  drule idle_fwd_named_fixed >> strip_tac >> gvs[]
 QED
 
 (* ===== The driver's walk, guarded ===== *)
