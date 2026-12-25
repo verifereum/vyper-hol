@@ -292,6 +292,22 @@ Proof
   simp[inl_restore_live_cut_def]
 QED
 *)
+(* TEMPORARILY CHEATED - verbatim replay failed.
+   The final goal still asks for source-function membership in the reachable context.
+Proof
+  strip_tac >>
+  qhdtm_assum `inl_site_boundary_projected`
+    (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_projected_def]) >>
+  `f.if_state = s` by fs[inl_frame_projection_def] >>
+  `MEM a.ia_fn C'.ctx_functions /\ active_inst a.ia_fn a.ia_inst a.ia_state` by
+    (qpat_assum `inl_at_activation _ _ _` (strip_assume_tac o REWRITE_RULE [inl_at_activation_def]) >>
+     conj_tac >- metis_tac[inl_pending_context_reachable, raw_reachable_members] >>
+     metis_tac[execution_prefix_active]) >>
+  `get_instruction bb k = SOME i` by
+    metis_tac[lowerDloadPtrRawReachableTheory.active_inst_block_lookup, wf_function_def, optionTheory.SOME_11] >>
+  simp[inl_restore_live_cut_def]
+QED
+*)
 Theorem inl_boundary_live_cut:
   inl_site_boundary_projected discarded vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h)

@@ -15,7 +15,7 @@ Ancestors
   finite_map list rich_list option pair arithmetic string
 
 (* Establish source readiness before any of the destination PHIs write. *)
-Triviality source_phi_path:
+Theorem source_phi_path:
   EVERY wf_function C.ctx_functions /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
   frame_reachable F vs C stk PG G tn fn i s /\ wf_function fn /\ fn_inst_wf fn ==>
   ?pb path. lookup_block s.vs_current_bb fn.fn_blocks = SOME pb /\
@@ -28,7 +28,7 @@ Proof
   metis_tac[scfg_frame_path_defined]
 QED
 
-Triviality source_branch_successor:
+Theorem source_branch_successor:
   wf_function fn /\ active_inst fn i s /\ is_terminator i.inst_opcode /\
   step_inst_base i s = OK (jump_to l s) /\ ~s.vs_halted ==>
   ?pb sb. lookup_block s.vs_current_bb fn.fn_blocks = SOME pb /\
@@ -51,7 +51,7 @@ Proof
   fs[fn_labels_def] >> metis_tac[lookup_block_exists]
 QED
 
-Triviality source_branch_phi_ready:
+Theorem source_branch_phi_ready:
   wf_function fn /\ fn_inst_wf fn /\ fn_defs_reach_uses fn /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME pb /\
   lookup_block l fn.fn_blocks = SOME sb /\
@@ -112,7 +112,7 @@ Proof
   Cases_on `x` >> simp[AllCaseEqs()] >> metis_tac[]
 QED
 
-Triviality prefix_phi_selection:
+Theorem prefix_phi_selection:
   !is js. MAP inline_inst_fields js = MAP (inline_inst_fields o edit) is /\
   f.if_state.vs_prev_bb = SOME pred /\ tp.vs_prev_bb = SOME tpred /\
   (!j. MEM j js ==> ?v x. eval_one_phi tp j = SOME (v,x)) /\

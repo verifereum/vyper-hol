@@ -382,7 +382,7 @@ Proof
   metis_tac[]
 QED
 
-Triviality inl_reach_return_coframe_zero_offsets:
+Theorem inl_reach_return_coframe_zero_offsets:
   EVERY (\g. inl_reach_zero_offsets g tG t) fs /\
   bind_outputs outs vals (merge_callee_state t tu) = SOME tp ==>
   EVERY (\g. inl_reach_zero_offsets g

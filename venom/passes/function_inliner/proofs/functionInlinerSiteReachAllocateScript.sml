@@ -134,7 +134,7 @@ Proof
   strip_tac >> asm_simp_tac (srw_ss()) [step_inst_base_opcode_eqs]
 QED
 
-Theorem inl_reach_alloc_fields[local]:
+Theorem inl_reach_alloc_fields:
   i.inst_opcode = ALLOCA /\ i.inst_operands = [Lit sz] /\ i.inst_outputs = [v] /\
   step_inst_base i s = OK sp /\ FLOOKUP sp.vs_allocas i.inst_id = SOME (b,z) ==>
   sp.vs_allocas = s.vs_allocas |+ (i.inst_id,(b,z)) /\
@@ -314,7 +314,7 @@ Proof
   fs[inl_reach_mem_taint_def, IN_UNION] >> metis_tac[]
 QED
 
-Theorem inl_reach_prov_submaps[local]:
+Theorem inl_reach_prov_submaps:
   sites SUBMAP sites' /\ dyn SUBMAP dyn' /\ inl_reach_prov sites dyn h g q ==>
   inl_reach_prov sites' dyn' h g q
 Proof
@@ -368,7 +368,7 @@ Proof
   rpt (IF_CASES_TAC >> gvs[]) >> metis_tac[]
 QED
 
-Theorem inl_reach_dalloc_fields[local]:
+Theorem inl_reach_dalloc_fields:
   i.inst_opcode = DALLOCA /\ i.inst_operands = [op] /\ i.inst_outputs = [v] /\
   eval_operand op s = SOME sz /\ step_inst_base i s = OK sp /\
   w2n sp.vs_fmp = w2n s.vs_fmp + z ==>
@@ -423,7 +423,7 @@ Proof
   `w2n s.vs_fmp < dimword (:256)` by simp[w2n_lt] >> decide_tac
 QED
 
-Theorem inl_reach_alloc_static_mem[local]:
+Theorem inl_reach_alloc_static_mem:
   inl_reach_mem_taint lo sites dyn tn tt /\
   tn'.t_mem = tn.t_mem UNION freshS /\ tt'.t_mem = tt.t_mem UNION freshT /\
   lo <= c /\
@@ -431,7 +431,8 @@ Theorem inl_reach_alloc_static_mem[local]:
   (!d e l. FLOOKUP dyn (d,l) = SOME e ==> c+z <= e) /\
   (FLOOKUP sites id = SOME (b,c,z) /\ freshT = {} \/
    FLOOKUP sites id = NONE /\ freshS = {a | b <= a /\ a < b+z} /\
-   !jd d e l. FLOOKUP sites jd = SOME (d,e,l) ==> c+z <= e \/ e+l <= c) ==>
+   !jd d e l. FLOOKUP sites jd = SOME (d,e,l) /\ 0 < z /\ 0 < l ==>
+      c+z <= e \/ e+l <= c) ==>
   inl_reach_mem_taint lo (sites |+ (id,(b,c,z))) dyn tn' tt'
 Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
@@ -442,11 +443,12 @@ Proof
   qpat_x_assum `freshT = _ \/ _` (DISJ_CASES_THEN assume_tac) >>
   gvs[FLOOKUP_UPDATE] >> rpt conj_tac >> rpt gen_tac >>
   TRY (IF_CASES_TAC >> gvs[]) >> rpt strip_tac >>
-  TRY (qpat_assum `!jd d e l. FLOOKUP sites jd = SOME (d,e,l) ==> _` drule) >>
+  TRY (qpat_assum `!jd d e l. FLOOKUP sites jd = SOME (d,e,l) /\ _ ==> _`
+         (drule_at Any)) >>
   TRY (qpat_assum `!d e l. FLOOKUP dyn (d,l) = SOME e ==> _` drule) >> decide_tac
 QED
 
-Theorem inl_reach_alloc_dynamic_mem[local]:
+Theorem inl_reach_alloc_dynamic_mem:
   inl_reach_mem_taint lo sites dyn tn tt /\
   tn'.t_mem = tn.t_mem UNION {a | b <= a /\ a < b+z} /\
   tt'.t_mem = tt.t_mem UNION {a | c <= a /\ a < c+z} /\

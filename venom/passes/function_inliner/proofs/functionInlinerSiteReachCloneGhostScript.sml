@@ -3,7 +3,7 @@ Ancestors
   functionInlinerSiteReachSync functionInlinerSiteReachCalls ptrDiscipline
   venomState venomExecSemantics tailMergeStep finite_map pred_set list
 
-Theorem clone_return_prov_restrict[local]:
+Theorem clone_return_prov_restrict:
   sites0 SUBMAP sites /\ dyn0 SUBMAP dyn /\
   inl_reach_prov sites0 dyn0 h g tg0 /\ inl_reach_prov sites dyn h g tg ==>
   inl_reach_prov sites0 dyn0 h g tg
