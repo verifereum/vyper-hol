@@ -1552,8 +1552,11 @@ QED
 
 (* The pointer row's clauses across PhiElimination, given the equal derived
    sets and no new observed variable.  Givers: the last antecedent is
-   phi_elim_function_ptr_vars, the rest as there. *)
+   phi_elim_function_ptr_vars, the pass step is ctx_pass_stage's at fn, the
+   rest as there.  The step gives pre_fmp_syntax_ok its landed carry,
+   o2_phi_elimination_pre_fmp_syntax_ok. *)
 Theorem phi_elim_function_o2_ptr_ok:
+  fn_pass_step rpolicy (CFP_Simple VP_PhiElimination) observed s fn out /\
   wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ o2_ptr_ok P fn /\
   ^phi_elim_ptr_vars_eq ==>
   o2_ptr_ok P (phiTransform$transform_function fn)
@@ -1579,9 +1582,14 @@ Proof
    first_block_no_preds fn /\ first_block_no_phi fn` by
     (fs[o1_fn_shape_at_def, o2UnitShapePropsTheory.fn_shape_ok_at_components] >>
      gvs[o2_fn_row_def, Excl "isPREFIX"]) >>
+  `?observed s out.
+     fn_pass_step rpolicy (CFP_Simple VP_PhiElimination) observed s fn out` by
+    (fs[ctx_pass_stage_def, LIST_REL_EL_EQN, MEM_EL] >> metis_tac[]) >>
   `o2_ptr_ok P (phiTransform$transform_function fn)` by
-    (match_mp_tac phi_elim_function_o2_ptr_ok >> asm_rewrite_tac[] >>
-     match_mp_tac phi_elim_function_ptr_vars >> asm_rewrite_tac[]) >>
+    (mp_tac phi_elim_function_o2_ptr_ok >> impl_tac
+     >- (asm_rewrite_tac[] >>
+         match_mp_tac phi_elim_function_ptr_vars >> asm_rewrite_tac[]) >>
+     disch_then ACCEPT_TAC) >>
   `wf_function (phiTransform$transform_function fn) /\
    fn_inst_wf (phiTransform$transform_function fn) /\
    wf_ssa (phiTransform$transform_function fn) /\
