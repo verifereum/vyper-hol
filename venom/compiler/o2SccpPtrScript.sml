@@ -38,7 +38,7 @@ Proof
   rpt strip_tac >> res_tac >> gvs[] >> metis_tac[]
 QED
 
-Triviality ssa_form_implies_ptr_defs_ok:
+Theorem ssa_form_implies_ptr_defs_ok:
   ssa_form fn ==> ptr_defs_ok P fn
 Proof
   rw[ptr_defs_ok_def] >> drule_all ssa_form_ptr_def_ok >> simp[]
@@ -751,7 +751,7 @@ Proof
   strip_tac >> gvs[]
 QED
 
-Triviality sccp_pre_fmp_syntax:
+Theorem sccp_pre_fmp_syntax:
   wf_function fn /\ fn_inst_wf fn /\ o2_ptr_ok P fn /\ ptr_defs_ok P fn /\
   pre_fmp_syntax_ok fn /\ sccp_function fn = SOME fn' ==> pre_fmp_syntax_ok fn'
 Proof
