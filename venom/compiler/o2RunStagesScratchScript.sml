@@ -3273,6 +3273,17 @@ Proof
   first_x_assum drule >> simp[]
 QED
 
+Triviality sccp_input_function_wf:
+  MEM j [5; 11; 19] /\ o1_ctx_shape_at ShapeO2 C /\
+  EVERY (o2_fn_row_djmp_inv j) C.ctx_functions ==>
+  EVERY (\fn. wf_function fn /\ wf_ssa fn /\ fn_inst_wf fn) C.ctx_functions
+Proof
+  simp[o1_ctx_shape_at_def, EVERY_MEM] >> rpt strip_tac >>
+  qpat_x_assum `!f. MEM f _ ==> o1_fn_shape_at _ _ f` drule >>
+  qpat_x_assum `!f. MEM f _ ==> o2_fn_row_djmp_inv _ f` drule >>
+  fs[o1_fn_shape_at_def, o2_fn_row_djmp_inv_def, o2_fn_row_def]
+QED
+
 (* The SCCP stage's antecedents give sccp_tracked_bottom's: vs_vars from
    o1_run_state_ok (o1_initial_state_ok); wf_function and fn_inst_wf from
    o1_fn_shape_at ShapeO2 of each function; wf_ssa from R8 of the row at
@@ -3286,7 +3297,9 @@ Theorem sccp_stage_tracked_bottom:
       ``G:(string, num # num) fmap``) /\
   EVERY (\f. ^(sccp_point ``f.cf_fn`` ``f.cf_state`` ``f.cf_prov``)) stk
 Proof
-  cheat
+  strip_tac >> drule_all sccp_input_function_wf >> strip_tac >>
+  irule sccp_tracked_bottom >>
+  fs[o1_run_state_ok_def, o1_initial_state_ok_def] >> metis_tac[]
 QED
 
 (* The four texts below are SCCP's in-place facts (o2PtrInPlaceScratch) over
@@ -3310,17 +3323,6 @@ Proof
   drule_all (GEN_ALL o2AssignElimCopyRunTheory.ae_frame_reach_value) >> strip_tac >>
   irule o1ContractSueTheory.sue_frame_reach_operand_defined >>
   fs[EVERY_MEM] >> metis_tac[]
-QED
-
-Triviality sccp_input_function_wf:
-  MEM j [5; 11; 19] /\ o1_ctx_shape_at ShapeO2 C /\
-  EVERY (o2_fn_row_djmp_inv j) C.ctx_functions ==>
-  EVERY (\fn. wf_function fn /\ wf_ssa fn /\ fn_inst_wf fn) C.ctx_functions
-Proof
-  simp[o1_ctx_shape_at_def, EVERY_MEM] >> rpt strip_tac >>
-  qpat_x_assum `!f. MEM f _ ==> o1_fn_shape_at _ _ f` drule >>
-  qpat_x_assum `!f. MEM f _ ==> o2_fn_row_djmp_inv _ f` drule >>
-  fs[o1_fn_shape_at_def, o2_fn_row_djmp_inv_def, o2_fn_row_def]
 QED
 
 Triviality sccp_substitution_preserves_values:
@@ -3616,6 +3618,20 @@ Proof
   >- (irule sccp_ptr_state_ok_pair >> metis_tac[])
   >~ [`pullback_at`]
   >- (irule sccp_pullback >> metis_tac[])
+QED
+
+Triviality sccp_stage_pointer:
+  ^sccp_in /\
+  (!P. EVERY (o2_ptr_ok P) C.ctx_functions ==>
+       EVERY (\fn. o2_ptr_ok P fn /\ o2_ptr_ok P (reachable_fn fn)) C'.ctx_functions) ==>
+  ?lo. fixed_region_reserved lo C' /\ ptr_discipline_of F o2_ptr_ok lo C' vs
+Proof
+  strip_tac >>
+  `?lo. fixed_region_reserved lo C /\ ptr_discipline_of F o2_ptr_ok lo C vs`
+    by metis_tac[src_inv_of_def] >>
+  qexists_tac `lo` >> `ptr_run_ok F lo C' vs` by metis_tac[sccp_ptr_run_carry] >>
+  fs[ptr_discipline_of_run_ok, ctx_pass_stage_def, fixed_region_reserved_def] >>
+  fs[EVERY_MEM] >> metis_tac[]
 QED
 
 (* SCCP's positional origin gives the operand list to relate. *)
