@@ -103,7 +103,7 @@ Proof
   Cases_on `MEM i (state_insts b)` >> metis_tac[]
 QED
 
-Triviality eq_step_bind:
+Theorem eq_step_bind:
   ^(eq_step Type.alpha) Q P A m post /\
   (!v. ^(eq_step Type.beta) Q P (post v) (f v) R) ==>
   ^(eq_step Type.beta) Q P A (comp_bind m f) R
@@ -136,7 +136,7 @@ Proof
   pop_assum SUBST1_TAC >> ACCEPT_TAC eq_step_bind
 QED
 
-Triviality eq_step_no_new_eq:
+Theorem eq_step_no_new_eq:
   word_kind_step Q A m R /\
   (!a v b i u w. m a = (v,b) /\ MEM i (state_insts b) /\
        i.inst_opcode = EQ /\ i.inst_operands = [Var u;Var w] ==>
@@ -220,7 +220,7 @@ Proof
   simp[mk_inst_def, EVERY_MEM] >> disch_then (qspec_then `i` mp_tac) >> simp[]
 QED
 
-Triviality eq_step_ptr_load:
+Theorem eq_step_ptr_load:
   ^(eq_step ``:operand``) Q P (\WK st. P ==> word_kind_operand WK needle)
     (compile_ptr_load ctor imm loc addr)
     (\v WK st. P ==> word_kind_operand WK needle /\ word_kind_operand WK v)
@@ -473,7 +473,7 @@ Proof
   metis_tac[ensure_memory_eq_mem]
 QED
 
-Triviality eq_step_unwrap:
+Theorem eq_step_unwrap:
   ^(eq_step ``:operand``) Q P
     (\WK st. typed_word ==> is_word_type (vv_type child) /\
        (!t u. child = StackValue t (Var u) ==> u IN WK))
@@ -951,7 +951,7 @@ Proof
   first_assum ACCEPT_TAC
 QED
 
-Triviality eq_step_preserve_no_variable_eq:
+Theorem eq_step_preserve_no_variable_eq:
   word_kind_step Q A m R /\
   (!cs. EVERY (^no_variable_eq (state_insts cs)) (state_insts (SND (m cs)))) ==>
   ^eq_step_tm Q P A m R
@@ -962,7 +962,7 @@ Proof
   simp[EXISTS_MEM] >> qexists_tac `i` >> simp[]
 QED
 
-Triviality eq_step_carry:
+Theorem eq_step_carry:
   (!W W'. H W /\ W SUBSET W' ==> H W') /\
   ^eq_step_tm Q P A m R ==>
   ^eq_step_tm Q P (\WK st. A WK st /\ H WK) m
@@ -984,7 +984,7 @@ Proof
                                     `f` |-> `\r. n`] eq_step_bind))
 QED
 
-Triviality eq_step_emit_tracked:
+Theorem eq_step_emit_tracked:
   opc <> ALLOCA /\ opc <> DALLOCA /\ opc <> PARAM /\
   (is_pointer_preserving_op opc ==>
    !WK st u. P /\ A WK st /\ MEM (Var u) ops ==> u IN WK) /\
@@ -998,7 +998,7 @@ Proof
   irule word_kind_step_emit_cond_word >> simp[word_kind_operand_def] >> metis_tac[]
 QED
 
-Triviality eq_step_emit_void:
+Theorem eq_step_emit_void:
   opc <> EQ ==>
   ^(eq_step ``:unit``) Q P (\WK st. T) (emit_void opc ops) (\r WK st. T)
 Proof
@@ -1009,14 +1009,14 @@ Proof
   simp[SIMP_RULE (srw_ss()) [combinTheory.K_DEF] word_kind_keep_emit_void]
 QED
 
-Triviality eq_step_return:
+Theorem eq_step_return:
   (!WK st. A WK st ==> R r WK st) ==>
   ^eq_step_tm Q P A (comp_return r) R
 Proof
   simp[comp_return_def] >> rpt strip_tac >> qexists_tac `WK` >> simp[] >> metis_tac[]
 QED
 
-Triviality eq_step_bind_plain:
+Theorem eq_step_bind_plain:
   ^(eq_step Type.alpha) Q P A m (\v WK st. A WK st) /\
   (!v. ^(eq_step Type.beta) Q P A (f v) R) ==>
   ^(eq_step Type.beta) Q P A (comp_bind m f) R
@@ -1025,7 +1025,7 @@ Proof
     (Q.INST [`post` |-> `\v WK st. A WK st`] eq_step_bind))
 QED
 
-Triviality eq_step_keep_eq_free:
+Theorem eq_step_keep_eq_free:
   (!WK. word_kind_keep Q WK (K T) m (K (K T))) /\
   (!cs. EVERY (^no_variable_eq (state_insts cs)) (state_insts (SND (m cs)))) ==>
   ^eq_step_tm Q P (\WK st. H WK) m (\r WK st. H WK)
@@ -1037,7 +1037,7 @@ Proof
   simp[combinTheory.K_DEF]
 QED
 
-Triviality eq_step_emit_keep:
+Theorem eq_step_emit_keep:
   opc <> EQ \/ (!u w. ops <> [Var u;Var w]) ==>
   ^(eq_step ``:operand``) Q P (\WK st. H WK) (emit_op opc ops) (\r WK st. H WK)
 Proof
@@ -1321,7 +1321,7 @@ Proof
                           `x` |-> `eq_result:operand`] eq_step_iszero) >> simp[])
 QED
 
-Triviality eq_step_scalar_binop:
+Theorem eq_step_scalar_binop:
   ^(eq_step ``:operand``) Q P
     (\WK st. P ==> word_kind_operand WK x /\ word_kind_operand WK y)
     (compile_binop op x y ty bl el) ^tracked_operand
@@ -1624,7 +1624,7 @@ Proof
                  CHANGED_TAC (simp[EVERY_MEM, mk_inst_def]), no_variable_eq_tac >> NO_TAC])
 QED
 
-Triviality eq_abi_buffer_atoms:
+Theorem eq_abi_buffer_atoms:
   ^(eq_step ``:buffer``) Q P (\WK st. T) (compile_alloc_buffer n) (\r WK st. T) /\
   ^(eq_step ``:string``) Q P (\WK st. T) (fresh_label suffix) (\r WK st. T) /\
   ^(eq_step ``:string``) Q P (\WK st. T) (new_block lbl) (\r WK st. T) /\
@@ -1728,7 +1728,7 @@ Proof
   qexists_tac `Wout` >> simp[]
 QED
 
-Triviality eq_step_unwrap_plain:
+Theorem eq_step_unwrap_plain:
   ^(eq_step ``:operand``) Q P (\WK st. T)
     (unwrap_value ce vv) (\r WK st. T)
 Proof
@@ -1820,7 +1820,7 @@ Proof
   simp[]
 QED
 
-Triviality suffix_without_eq:
+Theorem suffix_without_eq:
   ci_mono st st' /\ EVERY (\i. i.inst_opcode <> EQ)
     (state_inst_suffix (LENGTH (state_insts st)) st') ==>
   EVERY (^no_variable_eq (state_insts st)) (state_insts st')
@@ -1869,7 +1869,7 @@ Proof
     [eq_step_store_same, eq_step_unwrap_plain, eq_step_abi_encode_to_buf])]
 QED
 
-Triviality eq_step_abi_encode_values:
+Theorem eq_step_abi_encode_values:
   ^(eq_step ``:operand``) Q P (\WK st. T)
     (compile_abi_encode_values_to_buf ce dst rows) (\r WK st. T)
 Proof
@@ -1878,7 +1878,7 @@ Proof
 QED
 
 
-Triviality eq_step_store_memory:
+Theorem eq_step_store_memory:
   acyclic_struct_metadata ce.ce_struct_fields ==>
   ^(eq_step ``:unit``) Q P (\WK st. T) (compile_store_memory ce src dst dt sty) (\r WK st. T)
 Proof
@@ -1945,7 +1945,7 @@ Proof
   eq_extcall_tac [eq_step_store_same, eq_step_unwrap_plain]
 QED
 
-Triviality eq_step_snapshot_vv:
+Theorem eq_step_snapshot_vv:
   ^(eq_step ``:vyper_value``) Q P (\WK st. T)
     (compile_snapshot_vv ce copy vv) (\r WK st. T)
 Proof
@@ -1953,7 +1953,7 @@ Proof
   eq_extcall_tac [eq_step_materialize_vv, eq_step_unwrap_plain]
 QED
 
-Triviality eq_step_ext_call_args:
+Theorem eq_step_ext_call_args:
   !es tys. (!e ty. MEM e es ==>
     ^(eq_step ``:vyper_value``) Q P (\WK st. T) (cfn ce ty e) (\r WK st. T)) ==>
   ^(eq_step ``:vyper_value list``) Q P (\WK st. T)
@@ -2328,7 +2328,7 @@ Proof
 QED
 
 
-Triviality eq_step_ptr_load_plain:
+Theorem eq_step_ptr_load_plain:
   ^(eq_step ``:operand``) Q P (\WK st. T) (compile_ptr_load ctor imm loc addr) (\r WK st. T)
 Proof
   mp_tac (Q.INST [`needle` |-> `Lit 0w`] eq_step_ptr_load) >>
@@ -3892,7 +3892,7 @@ Proof
   first_assum (MATCH_MP_TAC o Q.SPEC `arg:expr`) >> simp[]
 QED
 
-Triviality eq_step_pop_atoms:
+Theorem eq_step_pop_atoms:
   ((!e. MEM e (target_indices bt) ==> ^expr_arg_step Q P cfn ce e) ==>
     ^(eq_step target_ptr_ty) Q P (\WK st. T) (compile_get_target_ptr cfn ce bt) (\r WK st. T)) /\
   ^(eq_step ``:operand``) Q P (\WK st. T)

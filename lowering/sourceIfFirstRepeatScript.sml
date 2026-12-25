@@ -6,7 +6,7 @@ Ancestors
   emitHelper emitHelperProps fragExec loweringStateRelDefs loweringShapeDefs asmSplice
   venomInst venomState venomWf list rich_list pred_set arithmetic
 
-Triviality compile_if_fresh_branches:
+Theorem compile_if_fresh_branches:
   compile_stmt ce lc ty (If e xs ys) a = ((),final) ==>
   ?cond scope reserved head ts tl te es el ee then_label else_label exit_label oldh oldt.
     lower_value compile_expr ce (BaseT BoolT) e a = (cond,scope) /\
