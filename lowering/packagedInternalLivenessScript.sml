@@ -1149,18 +1149,6 @@ Theorem checked_unit_body_origins_by_mode:
      if mode then src = NONE /\ cf = SOME f
      else src = NONE /\ vis = External \/ MEM (src,^raw_fn) (exported_runtime_fns mods exps)))
 Proof
-  cheat
-QED
-
-Theorem checked_unit_body_origins:
-  ^checked_classification /\ MEM (src,f) ^unit_bodies ==>
-  ^getter_origin \/
-  (?tops vis mut nr rr name args ds ret ss.
-    ^declared_origin /\
-    (^ordered_caller \/
-     if mode then src = NONE /\ cf = SOME f
-     else src = NONE /\ vis = External \/ MEM (src,^raw_fn) (exported_runtime_fns mods exps)))
-Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qpat_x_assum `MEM (src,f) (_ ++ _)` (strip_assume_tac o REWRITE_RULE [MEM_APPEND])
   >- (`MEM (src,fn_decl_name f) (linked_live_functions mods exps)` by
@@ -1170,7 +1158,7 @@ Proof
       >- (disch_then assume_tac >> drule_all classified_pool_origin >> strip_tac >>
           `fn_decl_name f = name` by simp[fn_decl_name_def, subst_consts_fn_mods_def] >>
           fs[] >> drule_all linked_live_functions_function_live >> strip_tac >>
-          disj2_tac >>
+          FIRST [disj2_tac,ALL_TAC] >>
           qexistsl_tac [`vis`,`mut`,`nr`,`rr`,`name`,`args`,`dflts`,`ret`,`ss`] >>
           Cases_on `mode` >> fs[]) >>
       Cases_on `mode` >> fs[order_internals_unit_mem, MEM_APPEND]) >>
@@ -1190,6 +1178,19 @@ Proof
           qexistsl_tac [`External`,`mut`,`nr`,`rr`,`name`,`args`,`ds`,`ret`,`ss`] >>
           fs[check_function_body_in_mode_def, function_live_def]]) >>
    Cases_on `fb` >> fs[])
+QED
+
+Theorem checked_unit_body_origins:
+  ^checked_classification /\ MEM (src,f) ^unit_bodies ==>
+  ^getter_origin \/
+  (?tops vis mut nr rr name args ds ret ss.
+    ^declared_origin /\
+    (^ordered_caller \/
+     if mode then src = NONE /\ cf = SOME f
+     else src = NONE /\ vis = External \/ MEM (src,^raw_fn) (exported_runtime_fns mods exps)))
+Proof
+  disch_then (strip_assume_tac o MATCH_MP checked_unit_body_origins_by_mode) >>
+  metis_tac[]
 QED
 
 val callee_route = ``
