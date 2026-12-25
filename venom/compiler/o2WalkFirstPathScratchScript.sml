@@ -7,6 +7,14 @@
  *)
 Theory o2WalkFirstPathScratch
 Ancestors
+  contextRawReachable[qualified] fcgCorrectnessProof[qualified] functionInlinerSiteShape[qualified]
+  frameCfgBoundary[qualified] allocaFrontierBound[qualified] frameActivationSeparation[qualified]
+  ctorDeployMemoryFrontier[qualified] allocaFrontierRoom[qualified] ctxLookupAgree[qualified]
+  fcgPruning[qualified] functionInlinerOrigin[qualified] contextCodegenRel[qualified]
+  allocaBudgetProps[qualified] o1PassLift[qualified,ignore_grammar] o1CodeEndCfgRounds
+  o1CodeEndCfgCollapse simplifyCfgControl simplifyCfgSimTools
+  simplifyCfgShapeCore simplifyCfgStaticInterface simplifyCfgDefs[qualified,ignore_grammar]
+  simplifyCfgLabelProps[qualified,ignore_grammar] o1SimplifyCfgStageUpto[qualified,ignore_grammar]
   o2DallocaRootIsolationDefs
   o2PtrRowBase o2PtrRow taintAgreeReadWindow o2PtrRunDriver o2FunctionInlinerContract
   functionInlinerContract o2PassContract o1PassContract o1ContractSimplifyCfg
@@ -234,7 +242,39 @@ Theorem o2_lowered_src_code:
                 EVERY (\inst. inst.inst_opcode <> PHI) (fn_insts fn))
       unit.cu_context.ctx_functions
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  `reserved_intervals_wf unit.cu_context.ctx_global_reserved /\
+   fixed_region_reserved ^lowered_lo unit.cu_context` by
+    (Cases_on `deploy` >> gvs[]
+     >- (drule linkedRawUnitShapeTheory.lower_vyper_deploy_unit_global_reserved_mods >>
+         strip_tac >>
+         `imm_len_mods mods < 0x6000` by
+           (qpat_x_assum `lower_vyper_deploy_unit_mods _ _ _ _ = _` mp_tac >>
+            pure_rewrite_tac[lower_vyper_deploy_unit_mods_def, LET_THM,
+                             immSectionDeadTheory.imm_len_mods_def] >>
+            BETA_TAC >> pairarg_tac >> PURE_ASM_REWRITE_TAC[] >>
+            CONV_TAC (DEPTH_CONV pairLib.PAIRED_BETA_CONV) >>
+            IF_CASES_TAC >> fs[]) >>
+         Cases_on `imm_len_mods mods = 0` >>
+         fs[fixed_region_reserved_def, reserved_intervals_wf_def, reserved_interval_wf_def,
+            wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac) >>
+     drule linkedRawUnitShapeTheory.lower_vyper_runtime_unit_global_reserved_mods >>
+     simp[fixed_region_reserved_def, reserved_intervals_wf_def]) >>
+  `o1_source_unit_ok unit /\ unit_entry_no_params unit` by
+    (Cases_on `deploy` >> gvs[]
+     >- drule_all_then ACCEPT_TAC checked_lower_vyper_deploy_unit_source_shape_mods >>
+     drule_all_then ACCEPT_TAC lower_vyper_runtime_unit_source_unit_ok_mods) >>
+  `unit_defs_reach_uses unit /\ EVERY (\fn. fn.fn_eom = NONE) unit.cu_context.ctx_functions /\
+   unit_fmp_unsealed unit` by
+    (Cases_on `deploy` >> gvs[]
+     >- (drule linkedRawUnitShapeTheory.lower_vyper_deploy_unit_raw_shape_mods >> simp[]) >>
+     drule linkedRawUnitShapeTheory.lower_vyper_runtime_unit_raw_shape_mods >> simp[]) >>
+  drule_all source_fmp_free >> strip_tac >>
+  fs[unit_defs_reach_uses_def, EVERY_CONJ] >>
+  fs[unitShapeDefsTheory.o1_source_unit_ok_def, EVERY_MEM] >>
+  rpt strip_tac >>
+  qpat_x_assum `!fn. _ ==> !inst. _ ==> raw_opcode_ok _ \/ _` drule >>
+  disch_then drule >> simp[unitShapeDefsTheory.raw_opcode_ok_def]
 QED
 
 (* The inliner's pointer judgment at the lowered unit, at the lowered map and
@@ -503,7 +543,47 @@ Theorem o2_dret_identity:
     EVERY (fn_ptr_ok P) u.cu_context.ctx_functions ==>
     u'.cu_context = u.cu_context
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  `EVERY no_dret u.cu_context.ctx_functions` by
+    (fs[EVERY_MEM, no_dret_def] >> rpt strip_tac >>
+     qpat_assum `!fn. MEM fn u.cu_context.ctx_functions ==> _`
+       (drule_then (strip_assume_tac o REWRITE_RULE [fn_ptr_ok_def])) >>
+     qpat_assum `!inst. MEM inst (fn_insts _) ==> _` drule >> gvs[]) >>
+  `!name unit supply unit' supply'.
+    EVERY no_dret unit.cu_context.ctx_functions /\
+    run_configured_fn_passes execute_configured_fn_pass rp
+      [CFP_Simple VP_DretDesugar] name unit supply = SOME (unit',supply') ==>
+    unit' = unit /\ supply' = supply` by
+    (rpt gen_tac >> strip_tac >> drule run_configured_fn_passes_success >> strip_tac >>
+     drule venomFnScheduleRunnerPropsTheory.lookup_unique_function_member >> strip_tac >>
+     `no_dret fn` by fs[EVERY_MEM] >>
+     qpat_x_assum `run_configured_fn_pass_fold _ _ _ _ _ _ _ _ = _` mp_tac >>
+     simp[venomFnScheduleRunnerTheory.run_configured_fn_pass_fold_def,
+          venomPassDispatcherTheory.execute_configured_fn_pass_dret,
+          dretDesugarProofsTheory.dret_desugar_function_identity,
+          unitLabelMapTheory.resolve_label_map_def, unitLabelMapTheory.resolve_label_entries_def,
+          AllCaseEqs()] >>
+     strip_tac >> gvs[] >>
+     `MAP (\f. if f.fn_name = fn.fn_name then fn else f)
+          unit.cu_context.ctx_functions = MAP I unit.cu_context.ctx_functions` by
+       (irule MAP_CONG >> rw[] >> metis_tac[venomFnScheduleRunnerPropsTheory.lookup_unique_function_unique]) >>
+     fs[MAP_ID] >>
+     drule venomFnScheduleRunnerPropsTheory.lookup_unique_function_FILTER >> strip_tac >>
+     gvs[venomFnScheduleRunnerTheory.replace_unique_function_def,
+         ctorDeployLoweringNoCtorTheory.no_ctor_empty_label_map,
+         unitLabelMapTheory.apply_unit_data_relabels_def]) >>
+  `!names unit supply unit' supply'.
+    EVERY no_dret unit.cu_context.ctx_functions /\
+    run_named_fn_schedules execute_configured_fn_pass rp
+      [CFP_Simple VP_DretDesugar] names unit supply = SOME (unit',supply') ==>
+    unit' = unit /\ supply' = supply` by
+    (Induct >- simp[run_named_fn_schedules_def] >>
+     rpt gen_tac >> strip_tac >>
+     drule run_named_fn_schedules_cons_success >> strip_tac >>
+     qpat_assum `!name. !unit supply unit' supply'. EVERY no_dret _ /\
+       run_configured_fn_passes _ _ _ name _ _ = _ ==> _` (drule_all_then strip_assume_tac) >>
+     gvs[] >> metis_tac[]) >>
+  fs[run_pipeline_stage_def, run_mapped_functions_def] >> metis_tac[]
 QED
 
 (* ===== The prune ===== *)
@@ -738,7 +818,7 @@ Proof
   cheat
 QED
 
-Theorem probe_facts_chain[local]:
+Theorem probe_facts_chain:
   ^(chain ``u1.cu_context``) /\ ^pair_facts ==> ^(chain ``u2.cu_context``)
 Proof
   strip_tac >>

@@ -416,7 +416,7 @@ Proof
   simp[venomWfTheory.inst_wf_def, LENGTH_EQ_NUM_compute] >> metis_tac[]
 QED
 
-Theorem scalar_param_ghost[local]:
+Theorem scalar_param_ghost:
   inl_reach_param_ghost sites dyn HP PG tPG ==>
   inl_reach_prov sites dyn (if n < LENGTH HP then EL n HP else NONE)
      (if n < LENGTH PG then EL n PG else NONE)
@@ -429,7 +429,7 @@ Proof
   fs[inl_reach_prov_def]
 QED
 
-Theorem scalar_first_prov_two[local]:
+Theorem scalar_first_prov_two:
   inl_reach_prov sites dyn (op_prov H a) (op_prov G a) (op_prov tG a') /\
   inl_reach_prov sites dyn (op_prov H b) (op_prov G b) (op_prov tG b') /\
   (op_prov G a = NONE ==> op_prov H a = NONE) /\
@@ -496,7 +496,7 @@ Proof
   Cases_on `y = 1w` >> simp[]
 QED
 
-Theorem scalar_masked_taint[local]:
+Theorem scalar_masked_taint:
   inl_scalar_masked i.inst_opcode /\ j.inst_opcode = i.inst_opcode /\
   i.inst_operands = [a;b] /\ j.inst_operands = [a';b'] /\
   eval_operand a s = SOME x /\ eval_operand b s = SOME z /\

@@ -117,7 +117,7 @@ Proof
   metis_tac[LESS_EQ_ADD, LESS_EQ_LESS_TRANS, ADD_COMM]
 QED
 
-Theorem raw_reachable_call_path[local]:
+Theorem raw_reachable_call_path:
   !vs C fn inst s. raw_reachable vs C fn inst s ==>
     ?entry. C.ctx_entry = SOME entry /\ fcg_path C entry fn.fn_name
 Proof

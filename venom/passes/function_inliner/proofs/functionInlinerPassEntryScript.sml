@@ -3,6 +3,7 @@ Ancestors
   functionInlinerDefs functionInlinerContract functionInlinerSiteInv
   fcgPostorder fcgCorrectnessProof cfgHelpers fcgDefs ctxLookupAgreeHelpers
   o1PassContract ctxLookupAgree venomWf venomInst relation list
+  o2FunctionInlinerContract functionInlinerOrigin
 
 (* Only reachable callers need valid targets: the full context may contain
    dead callers whose targets are no longer present. *)
@@ -94,4 +95,40 @@ Proof
   simp[function_inliner_ctx_def] >>
   Cases_on `C.ctx_entry` >> simp[] >>
   irule entry_walk_reachable >> fs[inliner_stage_inv_def]
+QED
+
+Theorem reachable_callee_edge_at[local]:
+  ctx_wf C /\ inliner_shape_ok_at shape C /\
+  fcg_is_reachable (fcg_analyze C) caller /\
+  fcg_callee_edge (fcg_analyze C) caller callee ==>
+  fcg_is_reachable (fcg_analyze C) callee
+Proof
+  strip_tac >>
+  `fn_directly_calls C caller callee` by
+    (irule fcg_analyze_callees_sound_proof >>
+     fs[fcg_callee_edge_def, fmap_lookup_list_fcg_callees] >> metis_tac[]) >>
+  fs[fn_directly_calls_def] >>
+  `MEM func (reachable_ctx C).ctx_functions` by
+    (simp[reachable_ctx_def, MEM_FILTER] >>
+     metis_tac[lookup_function_MEM, lookup_function_selected_name]) >>
+  drule_all_then strip_assume_tac inliner_root_invoke_at >>
+  gvs[reachable_ctx_def, MEM_FILTER]
+QED
+
+Theorem entry_walk_reachable_at:
+  inliner_shape_ok_at shape C /\ C.ctx_entry = SOME entry ==>
+  EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm)
+    (build_call_walk (fcg_analyze C) entry)
+Proof
+  strip_tac >>
+  `ctx_wf C` by
+    metis_tac[inliner_shape_ctx_wf_at] >>
+  simp[EVERY_MEM, build_call_walk_eq_fcg_postorder, fcg_postorder_def] >>
+  `!nm. RTC (fcg_callee_edge (fcg_analyze C)) entry nm ==>
+        fcg_is_reachable (fcg_analyze C) nm` by
+    (ho_match_mp_tac RTC_ALT_RIGHT_INDUCT >> conj_tac
+     >- simp[fcg_analyze_entry_reachable] >>
+     metis_tac[reachable_callee_edge_at]) >>
+  rpt strip_tac >> drule dfs_post_walk_sound_thm >>
+  rewrite_tac[GSYM fcg_callee_edge_def, ETA_AX] >> simp[]
 QED

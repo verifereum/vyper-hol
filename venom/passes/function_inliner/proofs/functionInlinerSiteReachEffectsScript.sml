@@ -115,7 +115,7 @@ Proof
   strip_tac >> gvs[] >> metis_tac[]
 QED
 
-Theorem inl_reach_effect_shared[local]:
+Theorem inl_reach_effect_shared:
   inl_reach_shared_taint tn tt /\
   MEM i.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2] /\
   j.inst_opcode = i.inst_opcode /\
@@ -195,7 +195,7 @@ Proof
   gvs[step_writes_def, source_memory_write_ranges_def, range_bytes_def]
 QED
 
-Theorem inl_reach_effect_mem[local]:
+Theorem inl_reach_effect_mem:
   inl_reach_mem_taint lo sites dyn tn tt /\
   inl_reach_effect_inputs lo sites dyn i s j t (OK sp) /\
   j.inst_opcode = i.inst_opcode /\ sp.vs_returndata = tp.vs_returndata /\

@@ -197,7 +197,7 @@ Proof
   unabbrev_all_tac >> fs[]
 QED
 
-Triviality scalar_zero_operand:
+Theorem scalar_zero_operand:
   inl_reach_zero_offsets f tG t /\
   (!v. op = Var v ==> ~retpc_var f.if_fn v) /\
   op_prov f.if_occ op = NONE /\ op_prov f.if_prov op = SOME (b,0) /\

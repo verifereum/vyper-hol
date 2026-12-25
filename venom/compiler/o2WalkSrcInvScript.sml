@@ -9,6 +9,14 @@
  *)
 Theory o2WalkSrcInv
 Ancestors
+  o2InlinerOutput contextRawReachable[qualified] fcgCorrectnessProof[qualified]
+  functionInlinerSiteShape[qualified] frameCfgBoundary[qualified] allocaFrontierBound[qualified]
+  frameActivationSeparation[qualified] ctorDeployMemoryFrontier[qualified] allocaFrontierRoom[qualified]
+  ctxLookupAgree[qualified] fcgPruning[qualified] functionInlinerOrigin[qualified]
+  contextCodegenRel[qualified] allocaBudgetProps[qualified] o1PassLift[qualified,ignore_grammar]
+  o1CodeEndCfgRounds o1CodeEndCfgCollapse simplifyCfgControl
+  simplifyCfgSimTools simplifyCfgShapeCore simplifyCfgStaticInterface
+  simplifyCfgDefs[qualified,ignore_grammar] simplifyCfgLabelProps[qualified,ignore_grammar] o1SimplifyCfgStageUpto[qualified,ignore_grammar]
   o2WalkFirstPathScratch
   o2DallocaRootIsolationDefs
   o2PtrRowBase o2PtrRow taintAgreeReadWindow o2PtrRunDriver o2FunctionInlinerContract
@@ -1417,23 +1425,6 @@ Proof
   cheat
 QED
 
-(* The premises of the text above, less its equation for out. *)
-val inliner_output_inputs =
-  list_mk_conj (tl (strip_conj (#1 (dest_imp
-    (snd (strip_forall (concl o2_inliner_output_reachable_wf)))))))
-
-(* No run hypothesis.  Readers: o2_inliner_output_allocas_fit, which asks the
-   shape of the output.  Supplier: the text of the same name in
-   o2InlinerOutput at the guard lane's scratch head 378602c98d, proved there;
-   the import replaces it. *)
-Theorem o2_inliner_output_shape:
-  !C threshold P W.
-    ^inliner_output_inputs ==>
-    inliner_shape_ok_at ShapeO2 (function_inliner_ctx threshold C)
-Proof
-  cheat
-QED
-
 (* ===== Stage inputs ===== *)
 
 (* J at the pair's input.  From the lowering: both isolation facts at the
@@ -1580,7 +1571,21 @@ Theorem raw_reachable_inliner_ctx:
     raw_reachable vs C fn inst s ==>
     MEM fn (functionInlinerContract$reachable_ctx C).ctx_functions
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  drule raw_reachable_call_path >> strip_tac >>
+  drule contextRawReachableTheory.raw_reachable_members >> strip_tac >>
+  `?n root. C.ctx_entry = SOME n /\ lookup_function n C.ctx_functions = SOME root` by
+    (`!v G f i t. raw_reachable v G f i t ==>
+        ?n root. G.ctx_entry = SOME n /\ lookup_function n G.ctx_functions = SOME root` by
+       (ho_match_mp_tac contextRawReachableTheory.raw_reachable_ind >> metis_tac[]) >>
+     metis_tac[]) >>
+  `ctx_wf C` by
+    (simp[ctx_wf_def, ctx_distinct_fn_names_def, ctx_has_entry_def,
+          ctx_fn_names_def, MEM_MAP] >>
+     metis_tac[lookup_function_MEM, ctxLookupAgreeHelpersTheory.lookup_function_selected_name]) >>
+  simp[functionInlinerContractTheory.reachable_ctx_def, MEM_FILTER] >>
+  irule fcgCorrectnessProofTheory.fcg_analyze_reachable_complete_proof >>
+  gvs[ctx_fn_names_def, MEM_MAP] >> metis_tac[]
 QED
 
 (* Reader: o2_inliner_output_allocas_fit.  Supplier: raw_reachable_inliner_ctx,
@@ -1596,7 +1601,127 @@ Theorem raw_reachable_entry_no_allocas:
     MEM i (fn_insts fn) /\ i.inst_opcode = ALLOCA ==>
     FLOOKUP s.vs_allocas i.inst_id = NONE
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  drule inliner_shape_context_functions_at >> strip_tac >>
+  drule_all raw_reachable_inliner_ctx >> strip_tac >>
+  drule_all functionInlinerSiteShapeTheory.inliner_reachable_fn_shape_at >>
+  simp[o1_fn_shape_at_def] >> strip_tac >>
+  `bb = HD fn.fn_blocks` by fs[entry_block_def, AllCaseEqs()] >>
+  `phi_prefix_length bb.bb_instructions = 0` by
+    (Cases_on `bb.bb_instructions` >>
+     gvs[first_block_no_phi_def, venomExecSemanticsTheory.phi_prefix_length_def]) >>
+  qpat_x_assum `raw_reachable _ _ _ _ _` mp_tac >>
+  PURE_ONCE_REWRITE_TAC [contextRawReachableTheory.raw_reachable_cases] >> strip_tac
+  >- (drule allocaFrontierBoundTheory.enters_block_alloca_fields >>
+      fs[o1_run_state_ok_def, o1_initial_state_ok_def])
+  >- gvs[]
+  >- (drule_all frameCfgBoundaryTheory.active_terminator_cfg_transition >>
+      fs[fn_cfg_edge_def, unitShapeDefsTheory.first_block_no_preds_def, EVERY_MEM] >>
+      metis_tac[])
+  >> drule frameActivationSeparationTheory.setup_callee_allocation_frame >>
+  drule allocaFrontierBoundTheory.enters_block_alloca_fields >> simp[]
+QED
+
+Triviality o2_inliner_reachable_ctx_agree:
+  inliner_shape_ok_at ShapeO2 C ==>
+  ctx_agree (fcg_is_reachable (fcg_analyze C)) C (functionInlinerContract$reachable_ctx C)
+Proof
+  strip_tac >> rw[ctxLookupAgreeTheory.ctx_agree_def]
+  >- (mp_tac (Q.INST
+        [`unit` |-> `<|cu_context := C; cu_data_segment := []|>`,
+         `fcg` |-> `fcg_analyze C`] fcgPruningTheory.lookup_function_prune_fcg_reachable) >>
+      simp[prune_unit_fcg_unreachable_def, functionInlinerContractTheory.reachable_ctx_def]) >>
+  rw[ctxLookupAgreeTheory.fn_calls_within_def, EVERY_MEM, ctxLookupAgreeTheory.inst_calls_within_def] >>
+  `MEM fn (functionInlinerContract$reachable_ctx C).ctx_functions` by
+    (simp[functionInlinerContractTheory.reachable_ctx_def, MEM_FILTER] >>
+     metis_tac[lookup_function_MEM, ctxLookupAgreeHelpersTheory.lookup_function_selected_name]) >>
+  drule_all functionInlinerOriginTheory.inliner_root_invoke_at >> strip_tac >>
+  gvs[venomExecSemanticsTheory.decode_invoke_def, AllCaseEqs(),
+      functionInlinerContractTheory.reachable_ctx_def, MEM_FILTER]
+QED
+
+Triviality alloca_frontier_inv_from_entry_no_cycles:
+  lookup_function fn.fn_name ctx.ctx_functions = SOME fn /\
+  (!g. TC (fn_directly_calls ctx) fn.fn_name g ==>
+       ~TC (fn_directly_calls ctx) g g) /\
+  s.vs_alloca_next = k ==>
+  fn_entry_inv (alloca_frontier_inv_from k) ctx fn s
+Proof
+  rw[contextCodegenRelTheory.fn_entry_inv_def] >>
+  drule allocaFrontierBoundTheory.enters_block_alloca_fields >> strip_tac >>
+  `MEM fn ctx.ctx_functions` by metis_tac[lookup_function_MEM] >>
+  gvs[allocaFrontierRoomTheory.alloca_frontier_inv_from_def] >>
+  simp_tac bool_ss [unit_alloca_budget_def, LET_THM] >>
+  qmatch_goalsub_abbrev_tac `CARD below * frame` >>
+  qabbrev_tac `n = LENGTH (FILTER (\i. i.inst_opcode = INVOKE)
+                     (FLAT (MAP fn_insts ctx.ctx_functions)))` >>
+  `remaining_alloca_budget (fn_insts fn) s1 <= frame /\ CARD below <= n`
+    by simp[Abbr `below`, Abbr `frame`, Abbr `n`, allocaFrontierBoundTheory.call_targets_card,
+            allocaFrontierBoundTheory.remaining_alloca_budget_frame] >>
+  `CARD below * frame <= n * frame` by (irule arithmeticTheory.LESS_MONO_MULT >> simp[]) >>
+  full_simp_tac bool_ss [arithmeticTheory.RIGHT_ADD_DISTRIB, arithmeticTheory.MULT_LEFT_1] >> decide_tac
+QED
+
+Triviality o2_inliner_output_frontier_bound:
+  inliner_shape_ok_at ShapeO2 C /\ raw_reachable vs C fn inst s ==>
+  s.vs_alloca_next + remaining_alloca_budget (fn_insts fn) s <=
+    vs.vs_alloca_next + unit_alloca_budget (functionInlinerContract$reachable_ctx C)
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qabbrev_tac `R = functionInlinerContract$reachable_ctx C` >>
+  `ctx_agree (fcg_is_reachable (fcg_analyze C)) C R` by
+    simp[Abbr `R`, o2_inliner_reachable_ctx_agree] >>
+  `R.ctx_entry = C.ctx_entry` by simp[Abbr `R`, functionInlinerContractTheory.reachable_ctx_def] >>
+  `ctx_wf C` by metis_tac[functionInlinerOriginTheory.inliner_shape_ctx_wf_at] >>
+  `!n. C.ctx_entry = SOME n ==> fcg_is_reachable (fcg_analyze C) n` by
+    metis_tac[ctxLookupAgreeTheory.fcg_analyze_entry_reachable] >>
+  `?name entry. C.ctx_entry = SOME name /\
+                lookup_function name C.ctx_functions = SOME entry` by
+    (fs[ctx_wf_def, ctx_has_entry_def, ctx_fn_names_def] >>
+     metis_tac[venomInstTheory.lookup_function_not_mem, optionTheory.option_CASES]) >>
+  `lookup_function name R.ctx_functions = SOME entry` by
+    metis_tac[ctxLookupAgreeTheory.ctx_agree_def] >>
+  `entry.fn_name = name /\ MEM entry R.ctx_functions` by
+    metis_tac[ctxLookupAgreeHelpersTheory.lookup_function_selected_name, lookup_function_MEM] >>
+  `ctx_inst_ids_distinct R /\
+   EVERY (o1_fn_shape_at ShapeO2 R) R.ctx_functions /\
+   ?rank : string -> num. !a b. fn_directly_calls R a b ==> rank b < rank a` by
+    (fs[inliner_shape_ok_at_def, o1_ctx_shape_at_def, LET_THM, Abbr `R`] >>
+     metis_tac[]) >>
+  `fn_entry_label entry = SOME name` by
+    (fs[EVERY_MEM, o1_fn_shape_at_def, o2UnitShapeDefsTheory.fn_shape_ok_at_def] >> metis_tac[]) >>
+  `!a b. TC (fn_directly_calls R) a b ==> rank b < rank a` by
+    (ho_match_mp_tac relationTheory.TC_INDUCT >> metis_tac[arithmeticTheory.LESS_TRANS]) >>
+  `!g. ~TC (fn_directly_calls R) g g` by metis_tac[prim_recTheory.LESS_REFL] >>
+  `codegen_reachability_package (alloca_frontier_inv_from vs.vs_alloca_next) R vs` by
+    (simp[contextCodegenRelTheory.codegen_reachability_package_def, ctorDeployMemoryFrontierTheory.alloca_frontier_inv_from_closed] >>
+     irule alloca_frontier_inv_from_entry_no_cycles >> simp[]) >>
+  `raw_reachable vs R fn inst s` by
+    (mp_tac (Q.SPECL [`fcg_is_reachable (fcg_analyze C)`, `C`, `R`, `vs`]
+       ctxLookupAgreeTheory.raw_reachable_ctx_agree) >> simp[] >>
+     disch_then (qspecl_then [`fn`, `inst`, `s`] mp_tac) >> simp[]) >>
+  `alloca_frontier_inv_from vs.vs_alloca_next R fn inst s` by
+    metis_tac[contextRawReachableTheory.raw_reachable_least] >>
+  fs[allocaFrontierRoomTheory.alloca_frontier_inv_from_def, Abbr `R`] >> decide_tac
+QED
+
+Triviality reachable_fn_alloca_charge_le:
+  SUM (MAP alloca_size
+        (FILTER (\i. i.inst_opcode = ALLOCA) (fn_insts (reachable_fn fn)))) <=
+  SUM (MAP alloca_size
+        (FILTER (\i. i.inst_opcode = ALLOCA) (fn_insts fn)))
+Proof
+  `!xs lbl. FILTER (\i. i.inst_opcode = ALLOCA)
+                (MAP (reachable_inst fn lbl) xs) =
+             FILTER (\i. i.inst_opcode = ALLOCA) xs` by
+    (Induct >> simp[unitShapeDefsTheory.reachable_inst_fields] >>
+     rw[] >> fs[unitShapeDefsTheory.reachable_inst_fields]) >>
+  simp[unitShapeDefsTheory.reachable_fn_def, fn_insts_def] >>
+  qspec_tac (`fn.fn_blocks`, `blocks`) >>
+  Induct >> simp[] >> gen_tac >>
+  Cases_on `fn_reachable fn h.bb_label` >>
+  simp[fn_insts_blocks_def, FILTER_APPEND, MAP_APPEND, SUM_APPEND] >>
+  decide_tac
 QED
 
 (* Owed: raw_reachable_entry_no_allocas at the entry position, then from one
@@ -1609,7 +1734,20 @@ Theorem o2_inliner_output_allocas_fit:
     ^(output_room ``C:venom_context``) ==>
     inlined_allocas_fit vs C
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  Cases_on `global_reserved_end C.ctx_global_reserved 0` >> gvs[] >>
+  simp[inlined_allocas_fit_def, LET_THM] >> rpt strip_tac >>
+  drule_all o2_inliner_output_frontier_bound >> strip_tac >>
+  `FILTER (\i. i.inst_opcode = ALLOCA /\ i.inst_id NOTIN FDOM s.vs_allocas)
+          (fn_insts fn) = FILTER (\i. i.inst_opcode = ALLOCA) (fn_insts fn)` by
+    (simp[FILTER_EQ] >> qx_gen_tac `alloc` >> strip_tac >>
+     Cases_on `alloc.inst_opcode = ALLOCA` >> simp[] >>
+     `FLOOKUP s.vs_allocas alloc.inst_id = NONE` by metis_tac[raw_reachable_entry_no_allocas] >>
+     fs[FLOOKUP_DEF]) >>
+  mp_tac (Q.INST [`fn` |-> `fn`] reachable_fn_alloca_charge_le) >>
+  fs[allocaBudgetPropsTheory.remaining_alloca_budget_def, wordsTheory.dimword_def,
+     venomLayoutTheory.dimindex_256] >>
+  decide_tac
 QED
 
 (* The size row at the inliner's input, from the row at the lowered unit.
@@ -1629,7 +1767,76 @@ Theorem o2_pre_inline_dalloca_sizes_upto:
     ^(dalloca_size_row ``unit.cu_context``) ==>
     ^(dalloca_size_row ``u3.cu_context``)
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  `o1_ctx_shape unit.cu_context` by
+    metis_tac[lowered_source_unit_ok, o1_source_unit_ok_ctx_shape] >>
+  `ALL_DISTINCT (unit_label_namespace unit)` by
+    fs[venomCompilerWfTheory.unit_wf_def, unit_labels_wf_namespace] >>
+  `run_mapped_functions rp [CFP_Simple VP_SimplifyCFG] unit (init_ir_supply unit) =
+    SOME (u1,s1)` by fs[run_pipeline_stage_def] >>
+  `o1_step_contract rp (CFP_Simple VP_SimplifyCFG)` by
+    simp[o1ContractSimplifyCfgStepTheory.simplify_cfg_step_contract] >>
+  `ir_supply_inst_ok (init_ir_supply unit)` by simp[init_ir_supply_inst_ok] >>
+  drule_all_then strip_assume_tac mapped_pass_stage >>
+  drule_all_then strip_assume_tac o2_lowered_src_code >>
+  `EVERY simplify_cfg_fn_ok unit.cu_context.ctx_functions` by
+    (fs[EVERY_MEM, o1_ctx_shape_def, o1_fn_shape_def] >> rpt strip_tac >>
+     irule simplify_cfg_fn_ok_no_phi >> fs[EVERY_MEM] >> metis_tac[]) >>
+  `EVERY (\fn. EVERY (\i. i.inst_opcode <> PHI) (fn_insts fn))
+    unit.cu_context.ctx_functions` by fs[EVERY_CONJ] >>
+  `^(subst [``P : string -> num set`` |-> lowered_pmap]
+      (every_both ``fn_ptr_ok`` ``unit.cu_context``))` by
+    (mp_tac (Q.SPECL [`deploy`,`mods`,`exps`,`rp`,`runtime_bc`,
+      `unit`,`layouts`,`addr`,`art`] o2_lowered_fn_ptr_ok) >>
+     asm_simp_tac bool_ss [EVERY_MEM] >> metis_tac[]) >>
+  drule_all_then strip_assume_tac
+    (BETA_RULE (Q.INST [`P` |-> `^lowered_pmap`] scfg_fn_ptr_ok_o1)) >>
+  `u3.cu_context = u2.cu_context` by
+    (qspecl_then [`rp`,`u2`,`s2`,`u3`,`s3`,`^lowered_pmap`] mp_tac o2_dret_identity >>
+     fs[EVERY_MEM] >> metis_tac[]) >>
+  qpat_x_assum `u3.cu_context = u2.cu_context` SUBST1_TAC >>
+  qpat_x_assum `u2.cu_context = u1.cu_context` SUBST1_TAC >>
+  rpt gen_tac >> strip_tac >>
+  Cases_on `inst.inst_opcode = DALLOCA` >> simp[memSafeRunTheory.dalloca_size_bound_non_dalloca] >>
+  drule_all_then strip_assume_tac simplify_cfg_stage_frame_interface >>
+  `vs.vs_vars = FEMPTY /\ ~vs.vs_halted` by
+    fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
+  rename1 `raw_reachable vs u1.cu_context fn inst t` >>
+  `o1PassLift$frame_origin vs unit.cu_context u1.cu_context fn inst t` by
+    (irule o1PassLiftTheory.frame_sim_raw_origins >> asm_rewrite_tac[]) >>
+  qpat_x_assum `o1PassLift$frame_origin _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [o1PassLiftTheory.frame_origin_def]) >>
+  rename1 `lookup_function nm unit.cu_context.ctx_functions = SOME src_fn` >>
+  drule simplify_cfg_stage_functions >> strip_tac >>
+  `!f. (simplify_cfg_fn f).fn_name = f.fn_name` by
+    metis_tac[simplifyCfgLabelPropsTheory.simplify_cfg_fn_metadata, fn_identity_metadata_eq_def] >>
+  `fn = simplify_cfg_fn src_fn` by
+    (qpat_x_assum `lookup_function nm u1.cu_context.ctx_functions = SOME fn` mp_tac >>
+     asm_simp_tac (srw_ss()) [lookup_function_map]) >>
+  `scfg_static src_fn` by
+    (qpat_assum `lookup_function nm unit.cu_context.ctx_functions = SOME src_fn`
+       (mp_then Any assume_tac lookup_function_MEM) >>
+     fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM, scfg_static_def] >>
+     metis_tac[fn_shape_ok_scfg_shape]) >>
+  `frame_reach unit.cu_context (simplify_cfg_fn src_fn) s0 inst t` by
+    metis_tac[frame_reach_ctx_bisim] >>
+  `?s. frame_reach unit.cu_context src_fn s0 inst s /\ scfg_payload s t` by
+    (irule o1_code_end_iter_reach_back >>
+     conj_tac >- ACCEPT_TAC (CONJUNCT1 scfg_collapse_frame_observation_joint) >>
+     simp[is_terminator_def] >> qexists_tac `LENGTH src_fn.fn_blocks` >>
+     fs[simplifyCfgDefsTheory.simplify_cfg_fn_def,
+        simplifyCfgDefsTheory.simplify_cfg_fn_with_labels_def]) >>
+  rename1 `scfg_payload s t` >>
+  `raw_reachable vs unit.cu_context src_fn inst s` by
+    metis_tac[o1PassLiftTheory.frame_reach_raw_reachable] >>
+  `o1SafeUpto$gas_cut n vs s` by
+    (qpat_assum `scfg_payload s t`
+       (mp_tac o AP_TERM ``\st:venom_state. st.vs_gas_readings`` o
+        REWRITE_RULE [scfg_payload_def, scfg_ctrl_def]) >>
+     fs[o1SafeUptoTheory.gas_cut_def] >>
+     disch_then (SUBST1_TAC o SYM) >> first_assum ACCEPT_TAC) >>
+  `memSafeRun$dalloca_size_bound inst s` by metis_tac[] >>
+  fs[memSafeRunTheory.dalloca_size_bound_def] >> metis_tac[scfg_payload_operand]
 QED
 
 (* Cut safety at the inliner's input, from cut safety at the lowered unit.
@@ -1645,7 +1852,30 @@ Theorem o2_pre_inline_safe_upto:
     o1SafeUpto$o1_safe_upto D lo n unit.cu_context vs ==>
     o1SafeUpto$o1_safe_upto D lo n u3.cu_context vs
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  `o1_ctx_shape unit.cu_context` by
+    metis_tac[lowered_source_unit_ok, o1_source_unit_ok_ctx_shape] >>
+  `ALL_DISTINCT (unit_label_namespace unit)` by
+    fs[venomCompilerWfTheory.unit_wf_def, unit_labels_wf_namespace] >>
+  `run_mapped_functions rp [CFP_Simple VP_SimplifyCFG] unit (init_ir_supply unit) =
+    SOME (u1,s1)` by fs[run_pipeline_stage_def] >>
+  `o1_step_contract rp (CFP_Simple VP_SimplifyCFG)` by
+    simp[o1ContractSimplifyCfgStepTheory.simplify_cfg_step_contract] >>
+  `ir_supply_inst_ok (init_ir_supply unit)` by simp[init_ir_supply_inst_ok] >>
+  drule_all_then strip_assume_tac mapped_pass_stage >>
+  drule_all_then strip_assume_tac o2_lowered_src_code >>
+  `EVERY simplify_cfg_fn_ok unit.cu_context.ctx_functions` by
+    (fs[EVERY_MEM, o1_ctx_shape_def, o1_fn_shape_def] >> rpt strip_tac >>
+     irule simplify_cfg_fn_ok_no_phi >> fs[EVERY_MEM] >> metis_tac[]) >>
+  `EVERY (\fn. EVERY (\inst. inst.inst_opcode <> PHI) (fn_insts fn))
+    unit.cu_context.ctx_functions` by fs[EVERY_CONJ] >>
+  `o1_initial_state_ok vs` by fs[o1_run_state_ok_def] >>
+  drule_all_then assume_tac o1SimplifyCfgStageUptoTheory.simplify_cfg_stage_safe_upto >>
+  `?P. EVERY (fn_ptr_ok P) u1.cu_context.ctx_functions` by
+    (fs[o1SafeUptoTheory.o1_safe_upto_def, o1SafeUptoTheory.o1_ptr_safe_upto_def,
+        o1SafeUptoTheory.ptr_discipline_upto_def, EVERY_CONJ] >> metis_tac[]) >>
+  `u3.cu_context = u2.cu_context` by metis_tac[o2_dret_identity] >>
+  asm_rewrite_tac[]
 QED
 
 (* Supplier: NONE.  Owed by an induction along the output run, with

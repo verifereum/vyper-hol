@@ -150,7 +150,7 @@ Proof
   simp[is_terminator_def, is_alloca_op_def, is_ext_call_op_def]
 QED
 
-Theorem inl_reach_empty_fresh[local]:
+Theorem inl_reach_empty_fresh:
   inl_reach_memory_inputs R tn i s j t /\
   step_inst_base i s = OK sp /\ step_inst_base j t = OK tp ==>
   new_site_bytes s sp = {} /\ new_site_bytes t tp = {}
@@ -246,7 +246,7 @@ Proof
   simp[EXTENSION, IN_IMAGE] >> metis_tac[]
 QED
 
-Theorem inl_reach_memory_taint_mem[local]:
+Theorem inl_reach_memory_taint_mem:
   inl_reach_memory_inputs R tn i s j t /\
   (!a b a' b'. R a b /\ R a' b' ==> (a = a' <=> b = b')) /\
   LIST_REL (\a b. op_taint tt b SUBSET op_taint tn a) i.inst_operands j.inst_operands /\
@@ -279,7 +279,7 @@ val reach_memory_taint_cases_tac =
   gvs[inl_reach_memory_inputs_def, inl_eval_operands_list_rel, LIST_REL_CONS2,
       inl_reach_shared_taint_def];
 
-Theorem inl_reach_memory_taint_shared[local]:
+Theorem inl_reach_memory_taint_shared:
   inl_reach_memory_inputs R tn i s j t /\
   LIST_REL (\a b. op_taint tt b SUBSET op_taint tn a) i.inst_operands j.inst_operands /\
   inl_reach_shared_taint tn tt ==>
@@ -290,7 +290,7 @@ Proof
   irule key_update_mono >> simp[]
 QED
 
-Theorem inl_reach_memory_taint_out[local]:
+Theorem inl_reach_memory_taint_out:
   inl_reach_memory_inputs R tn i s j t /\
   inl_reach_shared_taint tn tt /\ demand_taint R tn.t_mem tt.t_mem ==>
   out_taint tt j t SUBSET out_taint tn i s
@@ -304,7 +304,7 @@ Proof
          rpt (CASE_TAC >> gvs[eval_operand_def])]
 QED
 
-Theorem inl_reach_noptr_prov[local]:
+Theorem inl_reach_noptr_prov:
   inl_reach_memory_inputs R tn i s j t ==>
   out_prov PG G i sp = NONE /\ occurrence_out owner HP H i sp = NONE /\
   out_prov tPG tG j tp = NONE
@@ -336,7 +336,7 @@ Proof
   drule_all scalar_ghost_coframes >> simp[]
 QED
 
-Theorem inl_reach_memory_output_count[local]:
+Theorem inl_reach_memory_output_count:
   inl_reach_memory_inputs R tn i s j t ==> LENGTH i.inst_outputs <= 1
 Proof
   disch_then (fn th => assume_tac th >> mp_tac (MATCH_MP inl_reach_memory_family th)) >>

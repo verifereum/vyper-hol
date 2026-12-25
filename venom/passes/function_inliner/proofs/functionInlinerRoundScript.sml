@@ -13,6 +13,7 @@ Ancestors
   fcgAnalysisProps venomInst venomFnInstsProofs fmpAnalysisProps relation
   ctxLookupAgreeHelpers
   functionInlinerCandidateTransport functionInlinerResultTransport
+  o2FunctionInlinerContract functionInlinerOrigin functionInlinerRestoreContract o2PtrRowBase
 
 Theorem candidate_shape_index_facts:
   inliner_shape_ok_at shape G ==>
@@ -174,7 +175,10 @@ Proof
   gen_tac >> simp[] >> metis_tac[MEM_MAP]
 QED
 
-(* TEMPORARILY CHEATED - restated over the shape; this proof reads the O1 shape.
+Theorem select_inline_candidate_not_entry:
+  select_inline_candidate C (fcg_analyze C) threshold walk = SOME name /\
+  inliner_shape_ok C ==>
+  C.ctx_entry <> SOME name
 Proof
   strip_tac >>
   drule (Q.INST [`shape` |-> `ShapeO1`] candidate_shape_index_facts
@@ -183,22 +187,6 @@ Proof
   qpat_x_assum `fcg_get_call_sites _ _ <> []` mp_tac >>
   Cases_on `fcg_get_call_sites (fcg_analyze C) name` >> gvs[] >>
   metis_tac[pending_invoke_snapshot, pending_invoke_not_entry, MEM]
-QED
-*)
-Theorem select_inline_candidate_not_entry_at:
-  select_inline_candidate C (fcg_analyze C) threshold walk = SOME name /\
-  inliner_shape_ok_at shape C ==>
-  C.ctx_entry <> SOME name
-Proof
-  cheat
-QED
-
-Theorem select_inline_candidate_not_entry:
-  select_inline_candidate C (fcg_analyze C) threshold walk = SOME name /\
-  inliner_shape_ok C ==>
-  C.ctx_entry <> SOME name
-Proof
-  metis_tac[select_inline_candidate_not_entry_at, inliner_shape_ok_at_def]
 QED
 
 (* Inlining any non-entry callee preserves the rest of the reachable graph's
@@ -596,4 +584,199 @@ Proof
   conj_tac >- FIRST_ASSUM ACCEPT_TAC >>
   drule_all inline_candidate_guarded_inv >> strip_tac >>
   gvs[] >> irule remove_function_guarded_inv >> simp[]
+QED
+
+Theorem pending_invoke_not_entry_at[local]:
+  inliner_shape_ok_at shape G /\ pending_invoke G k i ==> G.ctx_entry <> SOME k
+Proof
+  simp[pending_invoke_def] >> strip_tac >>
+  metis_tac[inliner_reachable_invoke_not_entry_at]
+QED
+
+Triviality inline_at_site_shape_ok_at:
+  inline_at_site reach callee site_id C.ctx_functions ist = (fns,ist') /\
+  MEM callee (reachable_ctx C).ctx_functions /\
+  EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) reach /\
+  inliner_shape_ok_at shape C /\ inliner_site_fresh C ist /\
+  EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
+    (reachable_ctx C).ctx_functions /\
+  EVERY (fn_ptr_ok P) fns ==>
+  inliner_shape_ok_at shape (C with ctx_functions := fns) /\
+  inliner_site_fresh (C with ctx_functions := fns) ist' /\
+  EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
+    (reachable_ctx (C with ctx_functions := fns)).ctx_functions
+Proof
+  Cases_on `shape`
+  >- (rewrite_tac[inliner_shape_ok_at_o1] >> ACCEPT_TAC inline_at_site_shape_ok) >>
+  strip_tac >>
+  `EVERY (\fn. ptr_defs_ok P fn /\ phi_ptr_ok P fn) fns` by
+    (fs[EVERY_MEM] >> metis_tac[fn_ptr_ok_ptr_defs_ok, fn_ptr_ok_def]) >>
+  drule_all inline_at_site_o2_shape_ok >> simp[]
+QED
+
+val restore_site_preservation = ``
+  !G caller callee site ist out st.
+    inliner_shape_ok_at shape G /\ inliner_site_fresh G ist /\
+    MEM caller (reachable_ctx G).ctx_functions /\
+    MEM callee (reachable_ctx G).ctx_functions /\
+    inl_restore_discipline caller /\ inl_restore_discipline callee /\
+    inline_one_site caller callee site ist = SOME (out,st) ==>
+    inl_restore_discipline out
+``;
+
+Triviality inline_at_site_restore_from_site:
+  ^restore_site_preservation /\
+  inline_at_site reach callee site_id G.ctx_functions ist = (fns,ist') /\
+  inliner_shape_ok_at shape G /\ inliner_site_fresh G ist /\
+  MEM callee (reachable_ctx G).ctx_functions /\
+  EVERY (\nm. fcg_is_reachable (fcg_analyze G) nm) reach /\
+  EVERY inl_restore_discipline G.ctx_functions ==>
+  EVERY inl_restore_discipline fns
+Proof
+  strip_tac >> drule inline_at_site_split >> strip_tac
+  >- asm_rewrite_tac[] >>
+  `MEM caller (reachable_ctx G).ctx_functions` by
+    (simp[reachable_ctx_def, MEM_FILTER] >>
+     fs[EVERY_MEM] >> metis_tac[MEM_APPEND, MEM]) >>
+  `inl_restore_discipline caller /\ inl_restore_discipline callee` by
+    fs[reachable_ctx_def, MEM_FILTER, EVERY_APPEND, EVERY_MEM] >>
+  first_x_assum (qspecl_then [`G`, `caller`, `callee`, `site_id`, `ist`, `caller'`, `ist'`] mp_tac) >>
+  fs[EVERY_APPEND]
+QED
+
+(* The callee itself need not stay reachable once the suffix is empty. *)
+Theorem candidate_snapshot_fold_shape_at[local]:
+  (keep_restore ==> ^restore_site_preservation) ==>
+  !reach callee scoped P W sites G ist fns ist'.
+    FOLDL (\(fs,st) site. inline_at_site reach callee site.inst_id fs st)
+      (G.ctx_functions,ist) sites = (fns,ist') /\
+    inliner_shape_ok_at shape G /\ inliner_site_fresh G ist /\
+    (if scoped then fmp_free_ctx G else
+       shape = ShapeO1 /\
+       EVERY (\fn. EVERY (\inst. inst.inst_opcode <> SETFMP) (fn_insts fn))
+         (reachable_ctx G).ctx_functions) /\
+    EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
+      (reachable_ctx G).ctx_functions /\
+    (!nm. W nm SUBSET P nm) /\
+    EVERY (\fn. fn_ptr_ok P fn /\ fn_ptr_ok P (reachable_fn fn)) G.ctx_functions /\
+    inline_ptr_ok P W (reachable_ctx G) /\
+    (keep_restore ==> EVERY inl_restore_discipline G.ctx_functions) /\
+    G.ctx_entry <> SOME callee.fn_name /\ MEM callee G.ctx_functions /\
+    (!nm. nm <> callee.fn_name ==>
+          (MEM nm reach <=> fcg_is_reachable (fcg_analyze G) nm)) /\
+    ALL_DISTINCT (MAP (\i. i.inst_id) sites) /\
+    (!i. pending_invoke G callee.fn_name i <=> MEM i sites) ==>
+    inliner_shape_ok_at shape (G with ctx_functions := fns) /\ ctx_wf (G with ctx_functions := fns) /\ inliner_site_fresh (G with ctx_functions := fns) ist' /\
+    (if scoped then fmp_free_ctx (G with ctx_functions := fns) else
+       shape = ShapeO1 /\
+       EVERY (\fn. EVERY (\inst. inst.inst_opcode <> SETFMP) (fn_insts fn))
+         (reachable_ctx (G with ctx_functions := fns)).ctx_functions) /\
+    EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
+      (reachable_ctx (G with ctx_functions := fns)).ctx_functions /\
+    EVERY (\fn. fn_ptr_ok P fn /\ fn_ptr_ok P (reachable_fn fn)) (G with ctx_functions := fns).ctx_functions /\
+    inline_ptr_ok P W (reachable_ctx (G with ctx_functions := fns)) /\
+    (keep_restore ==> EVERY inl_restore_discipline fns) /\
+    ~fcg_is_reachable (fcg_analyze (G with ctx_functions := fns)) callee.fn_name /\
+    (!nm. nm <> callee.fn_name ==>
+          (MEM nm reach <=> fcg_is_reachable (fcg_analyze (G with ctx_functions := fns)) nm))
+Proof
+  strip_tac >> ntac 5 gen_tac >> Induct >> simp[FOLDL]
+  >- (rpt gen_tac >> strip_tac >> gvs[] >>
+      drule candidate_shape_index_facts >> strip_tac >>
+      simp[] >> irule no_pending_invoke_unreachable >> simp[]) >>
+  rpt gen_tac >> strip_tac >>
+  rename1 `!i. pending_invoke G callee.fn_name i <=> i = site \/ MEM i sites` >>
+  rename1 `inline_ptr_ok P writes (reachable_ctx G)` >>
+  `pending_invoke G callee.fn_name site` by simp[] >>
+  Cases_on `inline_at_site reach callee site.inst_id G.ctx_functions ist` >>
+  rename1 `inline_at_site _ _ _ _ _ = (fs,st)` >> fs[] >>
+  drule_all candidate_snapshot_step_at >> simp[] >> strip_tac >>
+  mp_tac (Q.INST [`C` |-> `G`, `site_id` |-> `site.inst_id`,
+    `fns` |-> `fs`, `ist'` |-> `st`]
+    (Q.SPECL [`P:string -> num set`,`writes:string -> num set`] inline_at_site_ptr_ok_at)) >>
+  impl_tac
+  >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+      Cases_on `scoped` >> fs[]) >>
+  strip_tac >>
+  `EVERY (fn_ptr_ok P) fs` by fs[EVERY_MEM] >>
+  drule_all inline_at_site_shape_ok_at >> strip_tac >>
+  `(if scoped then fmp_free_ctx (G with ctx_functions := fs) else
+      shape = ShapeO1 /\
+      EVERY (\fn. EVERY (\inst. inst.inst_opcode <> SETFMP) (fn_insts fn))
+        (reachable_ctx (G with ctx_functions := fs)).ctx_functions)` by
+    (Cases_on `scoped` >> fs[inliner_shape_ok_at_o1] >>
+     drule_all_then ACCEPT_TAC inline_at_site_reachable_no_setfmp) >>
+  `(keep_restore ==> EVERY inl_restore_discipline fs)` by
+    (strip_tac >>
+     mp_tac (Q.INST [`site_id` |-> `site.inst_id`, `fns` |-> `fs`, `ist'` |-> `st`]
+       inline_at_site_restore_from_site) >>
+     impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE
+       first_assum (fn th => first_assum (ACCEPT_TAC o MP th)))) >>
+     disch_then ACCEPT_TAC) >>
+  first_x_assum (qspecl_then [`G with ctx_functions := fs`, `st`, `fns`, `ist'`] mp_tac) >>
+  simp[] >> disch_then irule >>
+  gen_tac >> simp[] >> metis_tac[MEM_MAP]
+QED
+
+Theorem select_inline_candidate_not_entry_at:
+  select_inline_candidate C (fcg_analyze C) threshold walk = SOME name /\
+  inliner_shape_ok_at shape C ==>
+  C.ctx_entry <> SOME name
+Proof
+  strip_tac >>
+  drule candidate_shape_index_facts >> strip_tac >>
+  drule select_inline_candidate_snapshot >> strip_tac >>
+  qpat_x_assum `fcg_get_call_sites _ _ <> []` mp_tac >>
+  Cases_on `fcg_get_call_sites (fcg_analyze C) name` >> gvs[] >>
+  metis_tac[pending_invoke_snapshot, pending_invoke_not_entry_at, MEM]
+QED
+
+Theorem inline_nonentry_candidate_preserves_at:
+  (keep_restore ==> ^restore_site_preservation) ==>
+  !C ist name callee C' ist' P W.
+    lookup_function name C.ctx_functions = SOME callee /\
+    C.ctx_entry <> SOME name /\
+    inline_candidate C (fcg_analyze C) callee ist = (C', ist') /\
+    inliner_shape_ok_at shape C /\ inliner_site_fresh C ist /\
+    (if scoped then fmp_free_ctx C else
+       shape = ShapeO1 /\
+       EVERY (\fn. EVERY (\inst. inst.inst_opcode <> SETFMP) (fn_insts fn))
+         (reachable_ctx C).ctx_functions) /\
+    EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
+      (reachable_ctx C).ctx_functions /\
+    (!nm. W nm SUBSET P nm) /\
+    EVERY (\fn. fn_ptr_ok P fn /\ fn_ptr_ok P (reachable_fn fn))
+      C.ctx_functions /\
+    inline_ptr_ok P W (reachable_ctx C) /\
+    (keep_restore ==> EVERY inl_restore_discipline C.ctx_functions) ==>
+    inliner_shape_ok_at shape C' /\ ctx_wf C' /\ inliner_site_fresh C' ist' /\
+    (if scoped then fmp_free_ctx C' else
+       shape = ShapeO1 /\
+       EVERY (\fn. EVERY (\inst. inst.inst_opcode <> SETFMP) (fn_insts fn))
+         (reachable_ctx C').ctx_functions) /\
+    EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
+      (reachable_ctx C').ctx_functions /\
+    EVERY (\fn. fn_ptr_ok P fn /\ fn_ptr_ok P (reachable_fn fn))
+      C'.ctx_functions /\
+    inline_ptr_ok P W (reachable_ctx C') /\
+    (keep_restore ==> EVERY inl_restore_discipline C'.ctx_functions) /\
+    ~fcg_is_reachable (fcg_analyze C') name /\
+    (!nm. nm <> name ==>
+      (fcg_is_reachable (fcg_analyze C) nm <=>
+       fcg_is_reachable (fcg_analyze C') nm))
+Proof
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  drule lookup_function_name >> strip_tac >>
+  drule venomInstTheory.lookup_function_MEM >> strip_tac >>
+  drule candidate_shape_index_facts >> strip_tac >>
+  qpat_x_assum `inline_candidate _ _ _ _ = _` mp_tac >>
+  simp[inline_candidate_def] >> pairarg_tac >> simp[] >> strip_tac >>
+  gvs[] >> rename1 `inline_ptr_ok P writes (reachable_ctx C)` >>
+  qpat_x_assum `keep_restore ==> !G caller callee site ist out st. _`
+    (mp_tac o MATCH_MP candidate_snapshot_fold_shape_at) >>
+  rename1 `FOLDL _ _ _ = (out_fns,out_st)` >>
+  disch_then (qspecl_then [`(fcg_analyze C).fcg_reachable`, `callee`,
+    `scoped`, `P`, `writes`, `fcg_get_call_sites (fcg_analyze C) callee.fn_name`,
+    `C`, `ist`, `out_fns`, `out_st`] mp_tac) >>
+  simp[snapshot_ids_distinct, pending_invoke_snapshot, fcg_is_reachable_def]
 QED

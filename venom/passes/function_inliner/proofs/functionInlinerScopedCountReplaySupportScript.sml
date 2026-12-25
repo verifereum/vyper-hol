@@ -42,7 +42,26 @@ Theorem inl_call_operand_clean_at:
   ~is_label_operand op /\ (!u. op = Var u ==> ~retpc_var cf.cf_fn u) /\
   op_taint (entry_taint with t_var := cf.cf_tvar) op = {}
 Proof
-  cheat
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `MEM cf.cf_inst (fn_insts cf.cf_fn)` by metis_tac[active_inst_mem_fn_insts] >>
+  `fn_shape_ok_at shape cf.cf_fn` by
+    (drule_all inliner_reachable_fn_shape_at >> strip_tac >>
+     Cases_on `shape` >> fs[o1_fn_shape_at_def, o1_fn_shape_def]) >>
+  `opaque_use_ok cf.cf_fn /\ inst_shape_ok_at shape cf.cf_inst` by
+    (fs[fn_shape_ok_at_components, EVERY_MEM] >> metis_tac[]) >>
+  `label_positions_ok cf.cf_inst` by
+    ((Cases_on `shape` >> fs[o2UnitShapeDefsTheory.inst_shape_ok_at_def, inst_shape_ok_def,
+                           o2UnitShapeDefsTheory.o2_label_positions_ok_def] >> (bossLib.gvs []))) >>
+  `MEM op cf.cf_inst.inst_operands` by simp[] >>
+  conj_tac
+  >- (qpat_x_assum `label_positions_ok _` mp_tac >>
+      simp[label_positions_ok_def, EVERY_MEM] >> metis_tac[]) >>
+  conj_tac
+  >- (rpt strip_tac >> gvs[] >>
+      `MEM (Var u) cf.cf_inst.inst_operands` by simp[] >>
+      drule_all opaque_use_ok_retpc_use >> simp[retpc_use_ok_def]) >>
+  drule_all taint_ok_invoke_operand >> strip_tac >>
+  Cases_on `op` >> gvs[op_taint_def]
 QED
 
 (* Owed support. Diagnostic only. *)
@@ -57,7 +76,28 @@ Theorem inl_fit_call_syntax_at:
   (!v. MEM (Var v) ops ==> ~retpc_var fn v) /\
   (!op. MEM op ops ==> op_taint tn op = {})
 Proof
-  cheat
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule inliner_shape_context_functions_at >> strip_tac >>
+  drule occ_frame_reachable_projection >> strip_tac >>
+  drule_all frameRawProjectionTheory.frame_reachable_raw >> strip_tac >>
+  drule_all raw_prefix_in_reachable_ctx >> strip_tac >>
+  `MEM ci (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
+  `ci.inst_operands = Label nm::ops` by fs[decode_invoke_def, AllCaseEqs()] >>
+  `wf_function fn` by
+    (drule_all inliner_reachable_fn_shape_at >> strip_tac >>
+     Cases_on `shape` >> fs[o1_fn_shape_at_def, o1_fn_shape_def]) >>
+  `~MEM nm (fn_labels fn)` by metis_tac[inliner_reachable_call_target_external_at] >>
+  `!op. MEM op ops ==> ~is_label_operand op /\ (!v. op = Var v ==> ~retpc_var fn v)` by
+    (rpt gen_tac >> disch_tac >>
+     mp_tac (Q.INST [`cf` |-> `<|cf_fn := fn; cf_inst := ci; cf_state := s;
+       cf_params := PG; cf_prov := G; cf_tvar := tn.t_var|>`, `ta` |-> `tn`]
+       (SPEC_ALL inl_call_operand_clean_at)) >> simp[] >>
+     disch_then irule >> qexistsl_tac [`C`,`nm`,`ops`,`shape`] >> simp[]) >>
+  simp[] >> rpt conj_tac
+  >- metis_tac[stackPlanTypesTheory.is_label_operand_def] >>
+  rpt strip_tac >>
+  `MEM op ci.inst_operands` by simp[] >>
+  drule_all taint_ok_invoke_operand >> simp[]
 QED
 
 Theorem inl_fit_clone_return_geometry_at:
@@ -162,7 +202,10 @@ Theorem inl_fit_invoke_outputs_at:
   MEM inst (fn_insts fn) /\ inst.inst_opcode = INVOKE ==>
   ALL_DISTINCT inst.inst_outputs
 Proof
-  cheat
+  Cases_on `shape` >>
+  simp[inliner_shape_ok_at_def, functionInlinerContractTheory.inliner_shape_ok_def,
+       LET_THM, EVERY_MEM] >>
+  metis_tac[]
 QED
 
 Theorem inl_raw_reachable_inst_shape_at:
@@ -256,7 +299,26 @@ Theorem inl_fit_ret_source_pre_fmp:
   step_inst_base i s = IntRet ret s /\ inliner_allocation_fits vs C i s /\
   ?ops pc. i.inst_operands = ops ++ [pc]
 Proof
-  cheat
+  strip_tac >>
+  `MEM fn C.ctx_functions` by
+    metis_tac[occ_frame_reachable_projection,
+              ptrSafeRunTheory.frame_reachable_functions_member] >>
+  `i.inst_opcode <> INVOKE` by metis_tac[ptrSafeRunTheory.step_inst_intret_not_invoke] >>
+  `step_inst_base i s = IntRet ret send` by fs[step_inst_non_invoke] >>
+  `pre_fmp_syntax_ok fn` by fs[fmp_free_ctx_def, EVERY_MEM] >>
+  `pre_fmp_opcode i.inst_opcode \/ i.inst_opcode = SETFMP` by
+    metis_tac[fmpRestoreErasePropsTheory.pre_fmp_syntax_ok_opcode, active_inst_mem_fn_insts] >>
+  `i.inst_opcode = RET` by
+    (drule opcodeClassTheory.step_inst_base_intret_opcodes >> strip_tac >>
+     fs[fmpRestoreCheckTheory.pre_fmp_opcode_def]) >>
+  `i.inst_operands <> []` by (strip_tac >> fs[step_inst_base_opcode_eqs,eval_operands_def]) >>
+  `?ops pc. i.inst_operands = ops ++ [pc]` by
+    (qexistsl_tac [`FRONT i.inst_operands`,`LAST i.inst_operands`] >> simp[APPEND_FRONT_LAST]) >>
+  `send = s /\ ret.iret_adopt_fmp = NONE` by
+    (qpat_x_assum `step_inst_base i s = _` mp_tac >>
+     asm_simp_tac (srw_ss()) [step_inst_base_opcode_eqs, AllCaseEqs()] >>
+     strip_tac >> gvs[]) >>
+  simp[functionInlinerSiteGuardTheory.inliner_allocation_fits_def, unitTransformDefsTheory.dalloca_no_wrap_def] >> metis_tac[]
 QED
 
 (* Owed support. Diagnostic only. *)
@@ -358,6 +420,32 @@ Proof
 QED
 
 (* Owed support. Diagnostic only. *)
+(* TEMPORARILY CHEATED - verbatim replay needs donor support.
+   Unavailable here: clone_return_prov_restrict.
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  PURE_REWRITE_TAC [inl_reach_live_ghost_def] >>
+  gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qpat_x_assum `v IN FDOM _` (assume_tac o SIMP_RULE (srw_ss()) [inl_reach_return_frame_def, LET_THM]) >>
+  simp_tac (srw_ss()) [inl_reach_return_frame_def, LET_THM,
+    ASSUME ``g.if_var = (I : string -> string)``] >>
+  qpat_assum `!v. op_taint tt' (Var v) = _` (qspec_then `v` assume_tac) >>
+  Cases_on `MEM v outs`
+  >- gvs[op_taint_def, FLOOKUP_DRESTRICT, inl_reach_prov_def] >>
+  `v NOTIN discarded` by gvs[] >>
+  `v IN FDOM g.if_state.vs_vars` by
+    (`lookup_var v sp = lookup_var v (merge_callee_state g.if_state s)` by
+       metis_tac[bind_outputs_lookup_outside] >>
+     Cases_on `v IN FDOM g.if_state.vs_vars` >>
+     gvs[lookup_var_def, merge_callee_state_def, FLOOKUP_DEF]) >>
+  qpat_x_assum `inl_reach_live_ghost discarded sites0 dyn0 g G0 tv0`
+    (qspec_then `v` mp_tac o REWRITE_RULE[inl_reach_live_ghost_def]) >>
+  qpat_x_assum `inl_reach_live_ghost discarded sites dyn g G tt.t_var`
+    (qspec_then `v` mp_tac o REWRITE_RULE[inl_reach_live_ghost_def]) >>
+  gvs[FLOOKUP_DRESTRICT, op_taint_def] >>
+  rpt strip_tac >> metis_tac[clone_return_prov_restrict]
+QED
+*)
 Theorem inl_reach_clone_return_live_ghost:
   sites0 SUBMAP sites /\ dyn0 SUBMAP dyn /\
   inl_reach_live_ghost discarded sites0 dyn0 g G0 tv0 /\
@@ -379,10 +467,58 @@ Theorem inl_reach_live_operand:
   inl_reach_prov sites dyn (op_prov f.if_occ op) (op_prov f.if_prov op)
     (op_prov tG (inl_map_operand f.if_var op))
 Proof
-  cheat
+  Cases_on `op` >> simp[inl_map_operand_def, op_taint_def, op_prov_def,
+    inl_reach_prov_def] >>
+  simp[inl_reach_live_ghost_def, op_taint_def] >> metis_tac[inl_reach_prov_def]
 QED
 
 (* Owed support. Diagnostic only. *)
+(* TEMPORARILY CHEATED - verbatim replay failed.
+   The donor requires canonical PARAM order from the current parameter layout.
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `wf_function site.site_caller /\ wf_function site.site_callee /\
+   MEM site.site_caller (reachable_ctx C).ctx_functions /\
+   MEM site.site_callee (reachable_ctx C).ctx_functions /\
+   lookup_block saved.vs_current_bb site.site_caller.fn_blocks = SOME site.site_block /\
+   (?call0 ops. get_instruction site.site_block site.site_index = SOME call0 /\
+       call0.inst_opcode = INVOKE /\ call0.inst_operands = Label site.site_callee.fn_name::ops)` by
+    fs[inl_site_layout_def, LET_THM] >>
+  `get_instruction site.site_block site.site_index = SOME call` by
+    metis_tac[active_inst_block_lookup, wf_function_def, optionTheory.SOME_11] >>
+  `call = call0` by metis_tac[optionTheory.SOME_11] >>
+  qpat_x_assum `call = call0` (SUBST_ALL_TAC o SYM) >>
+  `?cb. lookup_block s.vs_current_bb site.site_callee.fn_blocks = SOME cb /\
+        get_instruction cb s.vs_inst_idx = SOME i` by
+    metis_tac[active_inst_block_lookup, wf_function_def] >>
+  `is_param_opcode i.inst_opcode` by fs[is_param_opcode_def] >>
+  `canonical_param_prefix site.site_callee /\ retpc_shape_ok site.site_callee` by
+    (Cases_on `shape` >>
+     fs[inliner_shape_ok_at_def, inliner_shape_ok_def, LET_THM, EVERY_MEM] >>
+     metis_tac[]) >>
+  `IS_SOME (fn_retpc_param site.site_callee) /\
+   LENGTH (get_params (fn_entry_insts site.site_callee)) = SUC (LENGTH ops)` by
+    (`MEM call (fn_insts site.site_caller)` by metis_tac[active_inst_mem_fn_insts] >>
+     Cases_on `shape` >>
+     fs[inliner_shape_ok_at_def, inliner_shape_ok_def, LET_THM] >>
+     qpat_x_assum `!caller inst callee args. _ ==> IS_SOME _ /\ _`
+       (qspecl_then [`site.site_caller`,`call`,`site.site_callee`,`ops`] mp_tac) >>
+     simp[rotate_invoke_ops_def]) >>
+  drule_all inl_reach_param_source_fetch >> strip_tac >>
+  `s.vs_inst_idx < LENGTH (fn_entry_insts site.site_callee)` by metis_tac[get_params_el] >>
+  `j.inst_opcode = ASSIGN /\ j.inst_operands = [EL s.vs_inst_idx (ops ++ [Lit 0w])] /\
+   j.inst_outputs = MAP (STRCAT site.site_prefix) i.inst_outputs` by
+    (`s.vs_inst_idx < LENGTH (rotate_invoke_ops call.inst_operands)` by simp[rotate_invoke_ops_def] >>
+     fs[inl_clone_pc_def] >> drule_all inl_reach_param_target_fetch >> simp[rotate_invoke_ops_def]) >>
+  `(i.inst_opcode = RETPC_PARAM) ==> retpc_var site.site_callee v` by
+    (`MEM i (fn_insts site.site_callee)` by metis_tac[active_inst_mem_fn_insts] >>
+     `MEM v i.inst_outputs` by simp[] >>
+     `MEM i.inst_opcode [PARAM;FMP_PARAM;RETPC_PARAM]` by fs[] >>
+     drule_all symFrameBoundaryNumericTheory.param_output_retpc_kind >> simp[]) >>
+  qexistsl_tac [`ops`, `v`] >> gvs[] >>
+  Cases_on `fn_retpc_param site.site_callee` >> gvs[] >> decide_tac
+QED
+*)
 Theorem inl_reach_param_layout_fetch_at:
   inl_site_layout C C' id ist ist' site /\
   inliner_shape_ok_at shape C /\ LENGTH (fn_entry_insts site.site_callee) < dimword (:256) /\
@@ -418,7 +554,34 @@ Theorem inl_reach_projected_call_params:
   inl_reach_zero_param_offsets (MAP (op_prov H) ops) (MAP (op_prov G) ops)
     (MAP (op_prov tG) (MAP (inl_map_operand f.if_var) ops)) args targs
 Proof
-  cheat
+  simp[inl_eval_operands_list_rel, LIST_REL_EL_EQN] >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `f.if_state = s /\ f.if_prov = DRESTRICT G (COMPL discarded) /\
+   f.if_occ = DRESTRICT H (COMPL discarded)` by fs[inl_frame_projection_def] >>
+  `!k. k < LENGTH ops ==> eval_operand (EL k ops) f.if_state = SOME (EL k args) /\
+       eval_operand (inl_map_operand f.if_var (EL k ops)) t = SOME (EL k targs)` by
+    (rpt strip_tac >> fs[EL_MAP] >> metis_tac[]) >>
+  conj_tac
+  >- (simp[inl_reach_param_ghost_def, LIST_REL_EL_EQN, EL_ZIP, EL_MAP] >>
+      rpt strip_tac >>
+      `eval_operand (EL n ops) f.if_state = SOME (EL n args)` by metis_tac[] >>
+      Cases_on `EL n ops`
+      >- simp[op_prov_def, inl_map_operand_def, inl_reach_prov_def]
+      >- (rename1 `EL n ops = Var v` >>
+          `v NOTIN discarded` by metis_tac[EL_MEM] >>
+          `v IN FDOM f.if_state.vs_vars` by gvs[eval_operand_def, lookup_var_def, FLOOKUP_DEF] >>
+          fs[inl_reach_live_ghost_def, op_prov_def, inl_map_operand_def, FLOOKUP_DRESTRICT] >>
+          metis_tac[]) >>
+      simp[op_prov_def, inl_map_operand_def, inl_reach_prov_def]) >>
+  simp[inl_reach_zero_param_offsets_def, EL_MAP] >> rpt strip_tac >>
+  `eval_operand (EL k ops) f.if_state = SOME (EL k args) /\
+   eval_operand (inl_map_operand f.if_var (EL k ops)) t = SOME (EL k targs)` by metis_tac[] >>
+  Cases_on `EL k ops` >> gvs[EL_MAP, op_prov_def, inl_map_operand_def, eval_operand_def] >>
+  rename1 `EL k ops = Var v` >>
+  `v NOTIN discarded /\ ~retpc_var f.if_fn v` by metis_tac[EL_MEM] >>
+  qpat_x_assum `inl_reach_zero_offsets _ _ _` mp_tac >>
+  simp[inl_reach_zero_offsets_def, FLOOKUP_DRESTRICT] >>
+  disch_then (qspecl_then [`v`,`b0`,`b1`,`EL k args`] mp_tac) >> simp[]
 QED
 
 (* Owed support. Diagnostic only. *)
@@ -430,7 +593,9 @@ Theorem inl_reach_return_coframe_live_ghost:
     (DRESTRICT tG (COMPL (set (MAP ren outs))))
     (DRESTRICT tv (COMPL (set (MAP ren outs))))) fs
 Proof
-  cheat
+  simp[EVERY_MEM, inl_reach_live_ghost_def] >> rpt strip_tac >>
+  `~MEM (g.if_var v) (MAP ren outs)` by (simp[MEM_MAP] >> metis_tac[]) >>
+  fs[FLOOKUP_DRESTRICT, op_taint_def] >> metis_tac[]
 QED
 
 (* Owed support. Diagnostic only. *)
@@ -442,10 +607,28 @@ Theorem inl_reach_return_live_ghost:
     (DRESTRICT tG (COMPL (set (MAP f.if_var outs))))
     (DRESTRICT tv (COMPL (set (MAP f.if_var outs))))
 Proof
-  cheat
+  simp[inl_reach_live_ghost_def, inl_reach_return_frame_def, LET_THM] >>
+  strip_tac >> gen_tac >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >> Cases_on `MEM v outs`
+  >- (`MEM (f.if_var v) (MAP f.if_var outs)` by metis_tac[MEM_MAP] >>
+      simp[FLOOKUP_DRESTRICT, inl_reach_prov_def, op_taint_def]) >>
+  `~MEM (f.if_var v) (MAP f.if_var outs)` by
+    (fs[MEM_MAP, INJ_DEF] >> metis_tac[]) >>
+  `lookup_var v post = lookup_var v (merge_callee_state f.if_state u)` by
+    metis_tac[tailMergeStepTheory.bind_outputs_lookup_outside] >>
+  `v IN FDOM f.if_state.vs_vars` by
+    (Cases_on `v IN FDOM f.if_state.vs_vars` >>
+     gvs[lookup_var_def, merge_callee_state_def, FLOOKUP_DEF]) >>
+  fs[FLOOKUP_DRESTRICT, op_taint_def] >> metis_tac[]
 QED
 
 (* Owed support. Diagnostic only. *)
+(* TEMPORARILY CHEATED - verbatim replay needs donor support.
+   Unavailable here: functionInlinerSiteReachScalar.scalar_zero_operand.
+Proof
+  ACCEPT_TAC functionInlinerSiteReachScalarTheory.scalar_zero_operand
+QED
+*)
 Theorem inl_reach_zero_operand:
   inl_reach_zero_offsets f tG t /\
   (!v. op = Var v ==> ~retpc_var f.if_fn v) /\
@@ -575,10 +758,24 @@ Theorem inl_site_layout_has_dalloca_distinct:
   inl_site_layout C C' id ist ist' site /\ ALL_DISTINCT (MAP (\fn. fn.fn_name) C.ctx_functions) /\
   ctx_has_dalloca C ==> ctx_has_dalloca C'
 Proof
-  cheat
+  simp[inl_site_layout_def, LET_THM, ctx_has_dalloca_def, EXISTS_MEM] >>
+  strip_tac >>
+  rename1 `MEM f C.ctx_functions` >>
+  `lookup_function f.fn_name C.ctx_functions = SOME f` by
+    metis_tac[venomInstPropsTheory.lookup_function_self] >>
+  Cases_on `f.fn_name = site.site_caller.fn_name`
+  >- (gvs[] >> qexists_tac `site.site_target` >> simp[] >>
+      metis_tac[lookup_function_MEM, inline_one_site_retains_dalloca]) >>
+  qexists_tac `f` >> simp[] >> metis_tac[lookup_function_MEM]
 QED
 
 (* Owed export. Diagnostic only. *)
+(* TEMPORARILY CHEATED - verbatim replay needs donor support.
+   Unavailable here: functionInlinerSiteScalarStep.inl_site_scalar_param_ghost.
+Proof
+  ACCEPT_TAC functionInlinerSiteScalarStepTheory.inl_site_scalar_param_ghost
+QED
+*)
 Theorem scalar_param_ghost:
   inl_reach_param_ghost sites dyn HP PG tPG ==>
   inl_reach_prov sites dyn (if n < LENGTH HP then EL n HP else NONE)
@@ -589,6 +786,12 @@ Proof
 QED
 
 (* Owed export. Diagnostic only. *)
+(* TEMPORARILY CHEATED - verbatim replay needs donor support.
+   Unavailable here: functionInlinerSiteReachCalls.inl_site_reach_return_coframe_zero_offsets.
+Proof
+  ACCEPT_TAC functionInlinerSiteReachCallsTheory.inl_site_reach_return_coframe_zero_offsets
+QED
+*)
 Theorem inl_reach_return_coframe_zero_offsets:
   EVERY (\g. inl_reach_zero_offsets g tG t) fs /\
   bind_outputs outs vals (merge_callee_state t tu) = SOME tp ==>
