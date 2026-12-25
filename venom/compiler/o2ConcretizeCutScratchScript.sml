@@ -264,3 +264,12 @@ Theorem cml_cut_stage:
 Proof
   cheat
 QED
+
+(* The half of cml_cut_stage beside concretize_cut_static_row, under the
+   hypotheses of cml_cut_stage. *)
+Theorem concretize_cut_runs_agree:
+  ^(fst (dest_imp (concl (SPEC_ALL cml_cut_stage)))) ==>
+  runs_agree_upto D n C C' vs
+Proof
+  cheat
+QED
