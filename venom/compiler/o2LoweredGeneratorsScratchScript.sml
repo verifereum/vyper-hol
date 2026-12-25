@@ -26,7 +26,8 @@ Ancestors
   vyperCompiler compileUnit compileVyper compileEnv exprLowering
   vyperTypeContract vyperTypeSystem exprSimLayoutTransport
   context emitHelper venomInst vyperAST finite_map pred_set option pair list
-  loweringPackageInsts[qualified]
+  loweringPackageInsts[qualified] vyperTypeContractContext[qualified]
+  whitelistCheckerDecls[qualified] bodySelectedCheckedBodySupportEnvMods[qualified]
 
 val _ = Parse.hide "body";
 
@@ -288,7 +289,28 @@ Theorem live_declared_body_typed:
           well_formed_type denv.type_defs t) /\
        well_typed_exprs denv (subst_consts_exprs_mods (consts_env_mods mods) dflts)
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  drule_all_then assume_tac
+    vyperTypeContractContextTheory.check_contract_function_body_MEM >>
+  drule_then strip_assume_tac
+    bodySelectedCheckedBodySupportEnvModsTheory.selected_entry_formals_mods >>
+  qpat_x_assum `check_function_body _ _ _ _ _ _ _ _ _ _ _ _`
+    (MAP_EVERY ASSUME_TAC o CONJUNCTS o
+     SIMP_RULE bool_ss [check_function_body_def, LET_THM]) >>
+  conj_tac
+  >- (qpat_x_assum `IS_SOME (type_stmts _ _ (subst_consts_stmts_mods _ _))`
+        (strip_assume_tac o REWRITE_RULE [IS_SOME_EXISTS]) >>
+      rename1 `type_stmts _ _ (subst_consts_stmts_mods _ _) = SOME body_env` >>
+      qexistsl_tac [`function_entry_env art mods src vis args`, `body_env`] >>
+      SIMP_TAC bool_ss [whitelistCheckerDeclsTheory.function_entry_env_fn_sigs] >>
+      conj_tac
+      >- (rpt strip_tac >> irule assignable_type_well_formed >>
+          first_x_assum (drule_then strip_assume_tac) >> first_assum ACCEPT_TAC) >>
+      first_assum ACCEPT_TAC) >>
+  qexists_tac `defaults_env (function_entry_env art mods src vis args)` >>
+  reverse conj_tac
+  >- (conj_tac >- simp[defaults_env_def] >> first_assum ACCEPT_TAC) >>
+  simp[defaults_env_def, whitelistCheckerDeclsTheory.function_entry_env_fn_sigs]
 QED
 
 (* env_ok's return-type conjunct at each environment the unit lowering
