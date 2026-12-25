@@ -19,7 +19,7 @@ Ancestors
   midAc49EventPrefix frameFinitePrefix o1SafeUpto gasOracleReplay
   o2DynRootsDefs o2FmpLoweringHandoffDefs loadElimSites venomState
   o2PtrInPlaceScratch venomPassSchedule o2DsePair o2RunAssignElim
-  o2ScfgVisitLegsScratch
+  o2ScfgVisitLegsScratch o2DseSkeletonGenScratch[qualified]
 
 (* ===== Positions 37 to 56 ===== *)
 
@@ -575,6 +575,20 @@ QED
 (* The positions are those of scfg_run_pulls_back. *)
 Theorem scfg_cut_pair:
   MEM j [6; 12; 22:num] ==> ^(cut_pair scfg_run_stage ``scfg_run_frame``)
+Proof
+  cheat
+QED
+
+(* The relation is the one m2v_run_stage's proof runs over, read off
+   m2v_stopped_pullback.  It names the function supply of the rewrite, which
+   the stage does not: as in m2v_stage_dispatch some supply gives the
+   pass's output. *)
+val m2v_pull = rand (snd (dest_imp (concl
+  (SPEC_ALL o2DseSkeletonGenScratchTheory.m2v_stopped_pullback))));
+
+Theorem m2v_cut_pair:
+  ^(let val (hyps, pair) = dest_imp (beta (cut_pair m2v_run_stage m2v_pull))
+    in mk_imp (hyps, mk_exists (``fsup:ir_function -> ir_supply``, pair)) end)
 Proof
   cheat
 QED
