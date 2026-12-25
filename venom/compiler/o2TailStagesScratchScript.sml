@@ -17,7 +17,7 @@ Ancestors
   fcgDefs cfgNormDefs gasEventPadding gasEvents venomPassSchedule
   venomPipelineRunner venomExecSemantics compileUnit irSupply o1ContractCfgNorm
   venomWf venomInst venomState stackPlanGen list
-  o2CodeEndTransport unitMemInv staticAbortDefs dftRunRel contextRawReachable
+  o2CodeEndTransport o2PrefixStageFold unitMemInv staticAbortDefs dftRunRel contextRawReachable
   requestCutTraceRoute[qualified,ignore_grammar]
 
 fun entry vs lbl =

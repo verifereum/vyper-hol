@@ -311,6 +311,34 @@ Proof
   cheat
 QED
 
+(* cfg_norm_stage_mem_inv and cfg_norm_stage_mem_inv_lowered_abort
+   (o1ContractCfgNorm) at the O2 shape, the row at 59 giving wf_ssa and the
+   absence of a DJMP: the first two arms of dft_memory_row across the last
+   CFGNormalization.  Over frame_sim_rf_mem_inv,
+   frame_sim_rf_observation_mem_inv_lowered_abort and
+   o2_cfg_norm_function_supply_facts. *)
+Theorem o2_cfg_norm_stage_mem_inv:
+  ctx_pass_stage rpolicy (CFP_Simple VP_CFGNormalization) view C C' /\
+  o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_no_djmp 59) C.ctx_functions /\
+  vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
+  mem_corr_closed_rf M /\ mem_inv M C vs ==>
+  mem_inv M C' vs
+Proof
+  cheat
+QED
+
+Theorem o2_cfg_norm_stage_mem_inv_lowered_abort:
+  ctx_pass_stage rpolicy (CFP_Simple VP_CFGNormalization) view C C' /\
+  o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_no_djmp 59) C.ctx_functions /\
+  vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
+  mem_inv (\ctx fn inst s.
+    in_static_abort_prefix fn s \/ lowered_mem_fact eom ctx fn inst s) C vs ==>
+  mem_inv (\ctx fn inst s.
+    in_static_abort_prefix fn s \/ lowered_mem_fact eom ctx fn inst s) C' vs
+Proof
+  cheat
+QED
+
 (* The entry the stages up to 57 run at. *)
 Theorem o1_run_state_ok_gas_readings:
   o1_run_state_ok vs ==> o1_run_state_ok (vs with vs_gas_readings := rds)
