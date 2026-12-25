@@ -5,7 +5,7 @@ Ancestors
   dfAnalyzeDefs pointerClosure pointerConfinedDefs ptrDiscipline
   venomInst venomWf venomFnInstsProofs passSharedDefs o1PassContract list rich_list indexedLists pred_set
 
-Theorem sccp_late_inst_origins[local]:
+Theorem sccp_late_inst_origins:
   fn_inst_wf fn /\ sccp_function fn = SOME fn' /\ MEM j (fn_insts fn') ==>
   ?i. MEM i (fn_insts fn) /\
       (j = i \/

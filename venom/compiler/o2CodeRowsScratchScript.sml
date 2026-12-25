@@ -8,7 +8,7 @@
  *)
 Theory o2CodeRowsScratch
 Ancestors
-  o2PassContract o1PassContract o2FnRowCheck o2PtrRow o2PtrRowBase
+  o2PassContract o1PassContract o2FnRowCheck o2PtrRow o2PtrRowBase o2UnitShapeDefs
   o2FunctionInlinerContract functionInlinerDefs o2MiddleStretchDefs
   unitTransformDefs venomPassSchedule venomInst list
   o1ContractMakeSsaPtrOk o1ContractMakeSsaReplay o2PtrAddr
@@ -18,6 +18,13 @@ Ancestors
   venomFnScheduleRunner venomPassDispatcher venomWf venomFnInstsProofs
   pointerConfinedDefs pointerConfinedProps lowerDloadPtrClosure pred_set memLocDefs
   o2RowMem2Var o2WalkReachable o2SccpPtr
+  firstRepeatPhiOrigins phiTransform o2WalkAffine affineFoldingDefs affineFoldingProofs
+  o2WalkAlgebraic algebraicOptDefs algebraicOptMainShapeProofs
+  algebraicOptWfProofs algebraicOptCmpCoherenceProofs algebraicOptSsaCmpProofs
+  algebraicOptSupplyProofs alist
+  lowerDloadPtrStatic
+  o2LateSccp sccpDefs assignElimDefs assignElimStructure passSharedDefs
+  o1PassLift o1ContractSimplifyCfg simplifyCfgInvariant simplifyCfgDefs cfgTransform
   ctxLookupAgreeHelpers stackPlanGen paramLayout callLayoutDefs fnFrameBoundaryEntryParams venomExecSemantics words
 
 (* LowerDload at 27: lower_dload_stage_static_ptr_ok over the O2 row.  Of
@@ -705,6 +712,375 @@ Proof
   fs[rotate_invoke_ops_def] >> decide_tac
 QED
 
+Overload arity_opcode[local] =
+  ``\opc. MEM opc [INVOKE; PARAM; FMP_PARAM]``
+
+Overload arity_origin[local] =
+  ``\f j. arity_opcode j.inst_opcode ==>
+     ?i. MEM i (fn_insts f) /\ i.inst_opcode = j.inst_opcode /\
+         TAKE 1 i.inst_operands = TAKE 1 j.inst_operands /\
+         LENGTH i.inst_operands = LENGTH j.inst_operands``
+
+Theorem arity_origin_same[local]:
+  MEM i (fn_insts f) ==> arity_origin f i
+Proof
+  metis_tac[]
+QED
+
+Theorem scfg_arity_collapse[local]:
+  !f lm vis lbl. EVERY (arity_origin source) (fn_insts f) ==>
+    EVERY (arity_origin source) (fn_insts (FST (collapse_dfs f lm vis lbl)))
+Proof
+  qabbrev_tac `P = arity_origin source` >>
+  `!old new i. P i /\ is_terminator i.inst_opcode ==>
+     P (canon_jnz_inst (subst_label_inst old new i))` by
+    (simp[Abbr `P`] >> rpt gen_tac >> strip_tac >> Cases_on `i.inst_opcode` >>
+     gvs[is_terminator_def, subst_label_inst_def, canon_jnz_inst_def] >>
+     rpt CASE_TAC >> gvs[]) >>
+  `!al bl i. P i ==> P (update_phi_bypass al bl i)` by
+    (simp[Abbr `P`] >> rpt gen_tac >> Cases_on `i.inst_opcode = PHI` >>
+     rw[update_phi_bypass_def] >> gvs[]) >>
+  `!old new i. P i /\ i.inst_opcode = PHI ==>
+     P (subst_label_inst old new i)` by simp[Abbr `P`, subst_label_inst_def] >>
+  ho_match_mp_tac collapse_dfs_preserves_predicate >> simp[] >> conj_tac
+  >- (rpt strip_tac >> irule do_merge_jump_every >> asm_simp_tac bool_ss [] >>
+      qexistsl_tac [`a`, `b`, `f`, `lm`, `lm'`] >> simp[]) >>
+  rpt strip_tac >> irule chain_merge_every >> asm_simp_tac bool_ss []
+QED
+
+Theorem scfg_arity_round[local]:
+  EVERY (arity_origin source) (fn_insts f) ==>
+  EVERY (arity_origin source) (fn_insts (FST (simplify_cfg_round_with_labels f)))
+Proof
+  qabbrev_tac `P = arity_origin source` >> strip_tac >>
+  `!ps i. P i ==> P (fix_phi_inst ps i)` by
+    (simp[Abbr `P`] >> rpt gen_tac >> Cases_on `i.inst_opcode = PHI` >>
+     simp[fix_phi_inst_def] >> rpt CASE_TAC >> simp[]) >>
+  `EVERY P (fn_insts (fix_all_phis (remove_unreachable_blocks f)))` by
+    (irule fix_all_phis_every >> simp[] >> irule remove_unreachable_blocks_every >> simp[]) >>
+  simp[simplify_cfg_round_with_labels_def] >>
+  Cases_on `fn_entry_label f` >> simp[] >>
+  Cases_on `collapse_dfs (fix_all_phis (remove_unreachable_blocks f)) [] [] x` >>
+  rename1 `collapse_dfs _ _ _ _ = (g,lm)` >> simp[] >>
+  `EVERY P (fn_insts g)` by
+    (mp_tac (Q.SPECL [`fix_all_phis (remove_unreachable_blocks f)`, `[]`, `[]`, `x`]
+       scfg_arity_collapse) >> fs[Abbr `P`]) >>
+  PairCases_on `lm` >> gvs[] >>
+  rename1 `collapse_dfs _ _ _ _ = (g,labels,seen)` >>
+  irule fix_all_phis_every >> simp[] >>
+  irule remove_unreachable_blocks_every >>
+  Cases_on `labels = []` >> simp[] >>
+  irule subst_block_labels_fn_every >> simp[] >>
+  simp[Abbr `P`] >> rpt gen_tac >> Cases_on `i.inst_opcode` >>
+  simp[subst_block_labels_inst_def, subst_label_map_inst_def,
+       is_block_label_opcode_def, is_terminator_def]
+QED
+
+Theorem scfg_arity_iter[local]:
+  !n f. EVERY (arity_origin source) (fn_insts f) ==>
+    EVERY (arity_origin source) (fn_insts (FST (simplify_cfg_iter_with_labels n f)))
+Proof
+  qabbrev_tac `P = arity_origin source` >>
+  Induct >> simp[simplify_cfg_iter_with_labels_def] >>
+  rpt gen_tac >> strip_tac >>
+  Cases_on `simplify_cfg_round_with_labels f` >>
+  rename1 `simplify_cfg_round_with_labels f = (g,lm)` >> simp[] >>
+  Cases_on `g.fn_blocks = f.fn_blocks` >> simp[] >>
+  `EVERY P (fn_insts g)` by (mp_tac scfg_arity_round >> fs[Abbr `P`]) >>
+  Cases_on `simplify_cfg_iter_with_labels n g` >>
+  qpat_x_assum `!f. EVERY _ _ ==> _` (qspec_then `g` mp_tac) >> simp[]
+QED
+
+Theorem scfg_arity[local]:
+  EVERY (arity_origin f) (fn_insts (simplify_cfg_fn f))
+Proof
+  simp[simplify_cfg_fn_def, simplify_cfg_fn_with_labels_def] >>
+  irule (SIMP_RULE (srw_ss()) [] scfg_arity_iter) >> simp[EVERY_MEM] >> metis_tac[]
+QED
+
+Theorem arity_origin_map[local]:
+  MEM i (fn_insts f) /\ inst_wf i /\
+  (!l. h (Label l) = Label l) /\ (!w. h (Lit w) = Lit w) ==>
+  arity_origin f (i with inst_operands := MAP h i.inst_operands)
+Proof
+  strip_tac >> simp[] >> strip_tac >>
+  qexists_tac `i` >> gvs[inst_wf_def]
+QED
+
+Theorem phi_arity[local]:
+  EVERY (arity_origin f) (fn_insts (phiTransform$transform_function f))
+Proof
+  simp_tac bool_ss [EVERY_MEM] >> gen_tac >> disch_tac >>
+  drule phi_transform_instruction_origin >> strip_tac >> gvs[arity_origin_same] >>
+  Cases_on `phi_single_origin (dfg_build_function f) src` >>
+  simp[phiTransformTheory.transform_inst_def, arity_origin_same]
+QED
+
+Theorem affine_arity[local]:
+  EVERY (arity_origin f) (fn_insts (af_transform_function f))
+Proof
+  simp[affine_fn_insts, EVERY_MAP] >> simp_tac bool_ss [EVERY_MEM] >>
+  qx_gen_tac `i` >> disch_tac >>
+  simp[af_transform_inst_def, arity_origin_same] >>
+  Cases_on `af_rewrite_inst (dfg_build_function f) (af_compute_fn_var_info f) i` >>
+  simp[arity_origin_same] >> drule af_rewrite_inst_cases >> strip_tac >> gvs[]
+QED
+
+Theorem sccp_arity[local]:
+  fn_inst_wf f /\ sccp_function f = SOME g ==>
+  EVERY (arity_origin f) (fn_insts g)
+Proof
+  strip_tac >> simp_tac bool_ss [EVERY_MEM] >>
+  rpt gen_tac >> disch_tac >>
+  drule_all sccp_late_inst_origins >> strip_tac >> gvs[arity_origin_same] >>
+  `inst_wf i` by metis_tac[fn_inst_wf_def, fn_insts_mem_block] >>
+  mp_tac (Q.INST [`h` |-> `const_subst_op vals`] arity_origin_map) >>
+  simp[const_subst_op_def]
+QED
+
+Theorem assign_elim_arity[local]:
+  fn_inst_wf f ==> EVERY (arity_origin f) (fn_insts (assign_elim_function f))
+Proof
+  strip_tac >> simp_tac bool_ss [EVERY_MEM] >>
+  rpt gen_tac >> disch_tac >> drule assign_elim_output_inst >> strip_tac >>
+  Cases_on `i.inst_opcode = PHI` >> gvs[arity_origin_same, subst_operands_map_def] >>
+  `inst_wf i` by metis_tac[fn_inst_wf_def, fn_insts_mem_block] >>
+  qmatch_goalsub_rename_tac `MAP (subst_op_map sub) i.inst_operands` >>
+  mp_tac (Q.INST [`h` |-> `subst_op_map sub`] arity_origin_map) >>
+  simp[subst_op_map_def]
+QED
+
+Theorem make_ssa_step_arity[local]:
+  fn_pass_step rp (CFP_Simple VP_MakeSSA) observed s f out /\
+  o1_fn_shape_at ShapeO2 C f /\ o2_fn_row 1 f ==>
+  EVERY (arity_origin f) (fn_insts out.fpo_function)
+Proof
+  strip_tac >> drule make_ssa_pass_step_replay >> strip_tac >>
+  drule o2_fn_row_one_make_ssa_precondition >> strip_tac >>
+  fs[o1_fn_shape_at_def] >>
+  drule_all mssa_origin >> strip_tac >>
+  simp_tac bool_ss [EVERY_MEM] >> qx_gen_tac `e` >> disch_tac >>
+  qpat_x_assum `!i. _ ==> mssa_inst_origin _ _ i` drule >>
+  simp[mssa_inst_origin_def] >> strip_tac >> gvs[] >>
+  strip_tac >>
+  `inst_wf inst` by metis_tac[fn_inst_wf_def, fn_insts_mem_block] >>
+  `LENGTH inst.inst_operands = LENGTH e.inst_operands` by
+    (qpat_assum `MAP _ e.inst_operands = inst.inst_operands`
+       (mp_tac o AP_TERM ``LENGTH : operand list -> num``) >> simp[]) >>
+  qexists_tac `inst` >> simp[] >>
+  qpat_x_assum `inst_wf inst` mp_tac >> simp[inst_wf_def] >>
+  Cases_on `e.inst_operands` >> gvs[] >>
+  rename1 `e.inst_operands = op :: ops` >>
+  Cases_on `op` >> strip_tac >> gvs[]
+QED
+
+Theorem mem2var_step_arity[local]:
+  fn_pass_step rp (CFP_Simple VP_Mem2Var) observed s f out ==>
+  EVERY (arity_origin f) (fn_insts out.fpo_function)
+Proof
+  strip_tac >> simp_tac bool_ss [EVERY_MEM] >> qx_gen_tac `e` >>
+  disch_tac >> disch_tac >>
+  `~MEM e.inst_opcode [ASSIGN; MSTORE; MLOAD]` by gvs[] >>
+  drule_all (Q.INST [`i` |-> `e`] m2v_pointer_kept_opcode) >>
+  simp[] >> strip_tac >> qexists_tac `e` >> simp[]
+QED
+
+Theorem ao_handle_offset_arity_inst[local]:
+  arity_opcode (ao_handle_offset_inst i).inst_opcode ==>
+  ao_handle_offset_inst i = i
+Proof
+  simp[ao_handle_offset_inst_def] >> rpt CASE_TAC >> gvs[]
+QED
+
+Theorem ao_arity_main[local]:
+  fn_inst_wf f /\
+  f0 = f with fn_blocks := MAP (\bb. bb with bb_instructions :=
+    MAP ao_handle_offset_inst bb.bb_instructions) f.fn_blocks /\
+  ao_transform_blocks_supply (dfg_build_function f0) (range_analyze f0)
+    (ao_compute_fn_iszero_targets f0) s f0.fn_blocks = (bbs,t) ==>
+  EVERY (arity_origin f) (fn_insts_blocks bbs)
+Proof
+  strip_tac >> drule ao_offset_function_insts >> strip_tac >>
+  irule ao_transform_blocks_supply_every >>
+  qexistsl_tac [`f0.fn_blocks`, `dfg_build_function f0`, `range_analyze f0`,
+    `s`, `t`, `ao_compute_fn_iszero_targets f0`] >>
+  asm_simp_tac bool_ss [GSYM fn_insts_def, EVERY_MAP, combinTheory.o_DEF] >>
+  simp_tac bool_ss [EVERY_MEM] >> qx_gen_tac `i` >> disch_tac >>
+  rpt gen_tac >> disch_tac >> gen_tac >> strip_tac >>
+  rename1 `MEM j (ao_transform_inst _ _ lbl idx targets fr (ao_handle_offset_inst i))` >>
+  disch_tac >>
+  `inst_wf i` by metis_tac[fn_inst_wf_def, fn_insts_mem_block] >>
+  `j = ao_resolve_iszero_inst targets (ao_handle_offset_inst i)` by
+    (irule ao_transform_inst_protected_origin >>
+     simp[ao_handle_offset_inst_wf] >> conj_tac
+     >- (qexistsl_tac [`dfg_build_function f0`, `fr`, `idx`, `lbl`, `range_analyze f0`] >>
+         gvs[]) >>
+     gvs[]) >>
+  `ao_handle_offset_inst i = i` by
+    (irule ao_handle_offset_arity_inst >> gvs[ao_resolve_iszero_inst_def]) >>
+  gvs[ao_resolve_iszero_inst_def] >>
+  mp_tac (Q.INST [`h` |-> `ao_resolve_iszero_op targets i.inst_opcode`] arity_origin_map) >>
+  simp[ao_resolve_iszero_op_def]
+QED
+
+Theorem ao_arity_comparators[local]:
+  fn_inst_ids_distinct f /\ EVERY (arity_origin source) (fn_insts f) /\
+  ao_cmp_flip_function_supply (dfg_build_function f) s f = (g,t) ==>
+  EVERY (arity_origin source) (fn_insts g)
+Proof
+  strip_tac >>
+  Cases_on `ao_cmp_flip_scan (dfg_build_function f) (fn_insts f)` >>
+  PairCases_on `r` >>
+  rename1 `ao_cmp_flip_scan _ _ = (flips,removes,inserts)` >>
+  fs[ao_cmp_flip_function_supply_def] >>
+  Cases_on `NULL flips` >> gvs[] >>
+  Cases_on `ao_name_inserts_supply s inserts` >>
+  gvs[ao_cmp_flip_apply_fn_insts] >>
+  drule_all_then strip_assume_tac ao_cmp_flip_scan_lookup_safety >>
+  rename1 `ao_name_inserts_supply s inserts = (named,t)` >>
+  simp_tac bool_ss [EVERY_MEM, MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+  map_every qx_gen_tac [`j`,`i`] >> strip_tac >> disch_tac >>
+  `j = i` by
+    (Cases_on `ALOOKUP flips i.inst_id`
+     >- (fs[ao_cmp_flip_apply_inst_def] >>
+         Cases_on `MEM i.inst_id removes` >> gvs[] >>
+         Cases_on `ALOOKUP named i.inst_id` >> gvs[] >>
+         rename1 `ALOOKUP named i.inst_id = SOME entry` >>
+         PairCases_on `entry` >> gvs[] >>
+         rename1 `ALOOKUP named i.inst_id = SOME (v,id,z)` >>
+         `?c. MEM (i.inst_id,v,c) inserts` by metis_tac[ALOOKUP_MEM, ao_cmp_named_origin] >>
+         fs[ao_fn_inst_ids_distinct_alt] >>
+         drule_all ao_cmp_insert_lookup_cert >> simp[]) >>
+     rename1 `ALOOKUP flips i.inst_id = SOME flip_spec` >>
+     PairCases_on `flip_spec` >>
+     rename1 `ALOOKUP flips i.inst_id = SOME (opc,w,arg)` >>
+     `is_comparator opc` by metis_tac[] >>
+     gvs[ao_cmp_flip_apply_inst_def, is_comparator_def]) >>
+  gvs[EVERY_MEM]
+QED
+
+Theorem ao_arity_post[local]:
+  EVERY (arity_origin source) (fn_insts f) ==>
+  EVERY (arity_origin source) (fn_insts (ao_post_flip_cmp_function f))
+Proof
+  simp_tac bool_ss [ao_post_cmp_function_insts, EVERY_MAP, combinTheory.o_DEF] >>
+  simp_tac bool_ss [EVERY_MEM] >>
+  strip_tac >> qx_gen_tac `i` >> disch_tac >> disch_tac >>
+  `ao_post_flip_cmp_inst i = i` by
+    (fs[ao_post_flip_cmp_inst_def] >>
+     rpt CASE_TAC >> gvs[is_comparator_def,
+                         flip_comparison_opcode_def]) >>
+  fs[]
+QED
+
+Theorem ao_step_arity[local]:
+  o1_fn_shape_at ShapeO2 C f /\
+  fn_pass_step rp (CFP_Simple VP_AlgebraicOptimization) observed s f out ==>
+  EVERY (arity_origin f) (fn_insts out.fpo_function)
+Proof
+  strip_tac >>
+  drule fn_pass_step_input_covers_fn >> strip_tac >>
+  `wf_function f /\ fn_inst_wf f /\ fn_shape_ok_at ShapeO2 f` by fs[o1_fn_shape_at_def] >>
+  `EVERY o2_label_positions_ok (fn_insts f)` by
+    fs[fn_shape_ok_at_def, inst_shape_ok_at_def, EVERY_MEM] >>
+  `?t. ao_transform_function_supply s f = (out.fpo_function,t)` by
+    (Cases_on `ao_transform_function_supply s f` >>
+     gvs[fn_pass_step_def, execute_configured_fn_pass_def, fn_pass_output_def]) >>
+  qabbrev_tac `f0 = f with fn_blocks := MAP (\bb. bb with bb_instructions :=
+    MAP ao_handle_offset_inst bb.bb_instructions) f.fn_blocks` >>
+  Cases_on `ao_transform_blocks_supply (dfg_build_function f0) (range_analyze f0)
+    (ao_compute_fn_iszero_targets f0) s f0.fn_blocks` >>
+  rename1 `ao_transform_blocks_supply _ _ _ _ _ = (bbs,s1)` >>
+  qabbrev_tac `mid = f0 with fn_blocks := bbs` >>
+  Cases_on `ao_cmp_flip_function_supply (dfg_build_function mid) s1 mid` >>
+  rename1 `ao_cmp_flip_function_supply _ _ mid = (cmp,s2)` >>
+  `out.fpo_function = ao_post_flip_cmp_function cmp` by gvs[ao_transform_function_supply_def] >>
+  `fn_inst_ids_distinct mid` by
+    (mp_tac (Q.SPECL [`f`, `f0`, `s`, `bbs`, `s1`, `mid`]
+        ao_main_function_wf_and_bound) >>
+     simp[Abbr `f0`, Abbr `mid`, wf_function_def]) >>
+  `EVERY (arity_origin f) (fn_insts mid)` by
+    (mp_tac (Q.INST [`t` |-> `s1`] ao_arity_main) >>
+     simp[Abbr `f0`, Abbr `mid`, fn_insts_def]) >>
+  mp_tac (Q.INST [`f` |-> `cmp`, `source` |-> `f`] ao_arity_post) >>
+  impl_tac
+  >- (mp_tac (Q.INST [`f` |-> `mid`, `g` |-> `cmp`, `s` |-> `s1`,
+                     `t` |-> `s2`, `source` |-> `f`] ao_arity_comparators) >> simp[]) >>
+  simp[]
+QED
+
+Theorem o2_early_arity_function[local]:
+  k < 9 /\ o1_fn_shape_at ShapeO2 C f /\ o2_fn_row_djmp_inv k f /\
+  fn_pass_step rp (EL k o2_fn_passes) observed s f out ==>
+  EVERY (arity_origin f) (fn_insts out.fpo_function)
+Proof
+  strip_tac >>
+  `k = 0 \/ k = 1 \/ k = 2 \/ k = 3 \/ k = 4 \/ k = 5 \/ k = 6 \/ k = 7 \/ k = 8` by decide_tac >>
+  gvs[o2_fn_passes_def, o2_fn_row_djmp_inv_def]
+  >- (drule simplify_cfg_pass_step_function >> simp[SIMP_RULE (srw_ss()) [] scfg_arity])
+  >- (irule (SIMP_RULE (srw_ss()) [] make_ssa_step_arity) >> metis_tac[])
+  >- gvs[fn_pass_step_def, execute_configured_fn_pass_def, fn_pass_output_def,
+         SIMP_RULE (srw_ss()) [] phi_arity]
+  >- gvs[fn_pass_step_def, execute_configured_fn_pass_def, fn_pass_output_def,
+         SIMP_RULE (srw_ss()) [] affine_arity]
+  >- (irule (SIMP_RULE (srw_ss()) [] ao_step_arity) >> metis_tac[])
+  >- (gvs[fn_pass_step_def, execute_configured_fn_pass_def, fn_pass_output_def,
+          o1_fn_shape_at_def, AllCaseEqs()] >> irule (SIMP_RULE (srw_ss()) [] sccp_arity) >> simp[])
+  >- (drule simplify_cfg_pass_step_function >> simp[SIMP_RULE (srw_ss()) [] scfg_arity])
+  >- gvs[fn_pass_step_def, execute_configured_fn_pass_def, fn_pass_output_def,
+         o1_fn_shape_at_def, SIMP_RULE (srw_ss()) [] assign_elim_arity] >>
+  irule (SIMP_RULE (srw_ss()) [] mem2var_step_arity) >> metis_tac[]
+QED
+
+Theorem arity_origin_invoke[local]:
+  EVERY (arity_origin f) (fn_insts g) /\
+  MEM j (fn_insts g) /\ j.inst_opcode = INVOKE /\
+  decode_invoke j = SOME (name,args) ==>
+  ?i src_args. MEM i (fn_insts f) /\ i.inst_opcode = INVOKE /\
+    decode_invoke i = SOME (name,src_args) /\ LENGTH src_args = LENGTH args
+Proof
+  strip_tac >>
+  `arity_origin f j` by gvs[EVERY_MEM] >>
+  gvs[decode_invoke_def, AllCaseEqs()] >>
+  Cases_on `i.inst_operands` >> gvs[] >> metis_tac[]
+QED
+
+Theorem arity_origin_param[local]:
+  EVERY (arity_origin f) (fn_insts g) /\
+  MEM j (fn_insts g) /\ (j.inst_opcode = PARAM \/ j.inst_opcode = FMP_PARAM) /\
+  j.inst_operands = [Lit idx] ==>
+  ?i. MEM i (fn_insts f) /\ (i.inst_opcode = PARAM \/ i.inst_opcode = FMP_PARAM) /\
+    i.inst_operands = [Lit idx]
+Proof
+  strip_tac >>
+  `arity_origin f j` by gvs[EVERY_MEM] >> gvs[] >>
+  Cases_on `i.inst_operands` >> gvs[LENGTH_NIL] >> metis_tac[]
+QED
+
+Theorem list_rel_invoke_param_arity[local]:
+  LIST_REL (\f g. g.fn_name = f.fn_name /\ EVERY (arity_origin f) (fn_insts g))
+    C.ctx_functions C'.ctx_functions /\ ctx_invoke_param_arity_ok C ==>
+  ctx_invoke_param_arity_ok C'
+Proof
+  strip_tac >>
+  simp[ctx_invoke_param_arity_ok_def] >> rpt gen_tac >> strip_tac >>
+  drule_all LIST_REL_MEM_IMP_R >> simp_tac bool_ss [] >> strip_tac >>
+  rename1 `MEM source_caller C.ctx_functions` >>
+  drule_all arity_origin_invoke >> strip_tac >>
+  rename1 `decode_invoke source_inv = SOME (name,src_args)` >>
+  drule list_rel_lookup_function >> simp[] >>
+  disch_then (qspec_then `name` mp_tac) >>
+  Cases_on `lookup_function name C.ctx_functions` >>
+  simp[optionTheory.OPTREL_def] >> strip_tac >>
+  rename1 `lookup_function name C.ctx_functions = SOME source_callee` >>
+  mp_tac (Q.INST [`f` |-> `source_callee`, `g` |-> `callee`, `j` |-> `param`]
+    arity_origin_param) >> simp[] >>
+  strip_tac >> rename1 `MEM source_param (fn_insts source_callee)` >>
+  qpat_x_assum `ctx_invoke_param_arity_ok C` (mp_tac o REWRITE_RULE [ctx_invoke_param_arity_ok_def]) >>
+  disch_then (qspecl_then [`source_caller`, `source_inv`, `name`, `src_args`,
+                         `source_callee`, `source_param`, `idx`] mp_tac) >> simp[]
+QED
+
 (* One pass of the walk up to Mem2Var, forward: every INVOKE and parameter
    instruction of the output is one of the input, with the same callee,
    argument count and index.  O1's step goes backward from FmpLowering
@@ -717,7 +1093,17 @@ Theorem o2_early_stage_invoke_param_arity:
   ctx_invoke_param_arity_ok C ==>
   ctx_invoke_param_arity_ok C'
 Proof
-  cheat
+  strip_tac >> irule list_rel_invoke_param_arity >> qexists_tac `C` >> simp[] >>
+  fs[ctx_pass_stage_def, o1_ctx_shape_at_def, LIST_REL_EL_EQN] >>
+  gen_tac >> strip_tac >>
+  qpat_x_assum `!n. n < LENGTH C.ctx_functions ==> _` (qspec_then `n` mp_tac) >>
+  simp[] >> strip_tac >>
+  `MEM (EL n C.ctx_functions) C.ctx_functions` by metis_tac[EL_MEM] >>
+  gvs[] >>
+  conj_tac >- metis_tac[fn_pass_step_def] >>
+  qpat_assum `out.fpo_function = _` (SUBST1_TAC o SYM) >>
+  irule (SIMP_RULE (srw_ss()) [] o2_early_arity_function) >>
+  fs[EVERY_MEM] >> metis_tac[]
 QED
 
 (* The antecedent of o2_run_stage_family and o2_prefix_stage. *)
@@ -730,5 +1116,13 @@ Theorem o2_walk_invoke_param_arity:
   ctx_invoke_param_arity_ok (all_at C form 0) ==>
   !k. MEM k [1; 9] ==> ctx_invoke_param_arity_ok (all_at C form k)
 Proof
-  cheat
+  strip_tac >>
+  `!k. k <= 9 ==> ctx_invoke_param_arity_ok (all_at C form k)` by
+    (Induct >> simp[] >> rpt strip_tac >>
+     `k < 9 /\ k <= 9` by decide_tac >> fs[] >>
+     qpat_assum `!k. k < 9 ==> ?view. _` (qspec_then `k` mp_tac) >>
+     impl_tac >- simp[] >> strip_tac >>
+     irule o2_early_stage_invoke_param_arity >>
+     qexistsl_tac [`all_at C form k`, `k`, `rpolicy`, `view`] >> simp[]) >>
+  simp[] >> metis_tac[DECIDE ``1 <= 9 /\ 9 <= (9:num)``]
 QED
