@@ -67,6 +67,27 @@ Proof
   simp[] >> rpt conj_tac >> metis_tac[taint_within_upto_all]
 QED
 
+(* ===== The cut along a run ===== *)
+
+(* The readings only shrink along a run, so a point before the n-th reading,
+   or one step before a state that is, was reached through such points only.
+   The step may halt.  frame_reachable is the guard that always holds
+   (frame_reachable_unguarded). *)
+Theorem frame_reachable_while_cut:
+  frame_reachable_while retaint Q vs C stk PG G tn fn i s /\
+  (gas_cut n vs s \/
+   ?fuel t.
+     i.inst_opcode <> INVOKE /\
+     (step_inst fuel C i s = OK t \/ step_inst fuel C i s = Halt t \/
+      ?v. step_inst fuel C i s = IntRet v t) /\
+     gas_cut n vs t) ==>
+  gas_cut n vs s /\
+  frame_reachable_while retaint
+    (\G tn fn i s. Q G tn fn i s /\ gas_cut n vs s) vs C stk PG G tn fn i s
+Proof
+  cheat
+QED
+
 (* ===== The filtered pull-back ===== *)
 
 (* E is the readings conjunct, in both arms. *)
