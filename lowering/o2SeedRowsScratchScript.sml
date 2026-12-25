@@ -1,7 +1,6 @@
 (*
  * Scratch statements: what the margin of the compiled O2 seed asks of the
- * walk, and the start state it serves.  STATED, NOT PROVED: every Theorem here
- * ends in `cheat`.
+ * walk, and the start state it serves.
  *
  * The margin itself, seed + 2 ** 128 < 2 ** 254, is o2_compiled_seed_margin
  * (o2StaticWalkEntry at 49ff9570a3), not yet over the current entry.  Its
@@ -13,6 +12,7 @@ Theory o2SeedRowsScratch
 Ancestors
   o2FunctionInlinerContract functionInlinerPtrCheck ptrDiscipline callLayoutDefs
   o2IdleFwdTexts o2StepFactSchedule o2CompileEntry o2PolicySpec compileUnit
+  linkedOutputLayout[qualified]
   vyperTypeContract vyperCompiler immSectionDead e2eEntry callRawVariant
   functionInlinerContract o1PassContract o2PassContract o2PassDataRefs
   o2FnRowCheck unitShapeDefs lowerDloadDefs staticLayoutDefs stackPlanGen
@@ -232,7 +232,11 @@ Theorem o2_lowered_data_labels_not_inl:
     ^lowered ==>
     EVERY (\ds. ~isPREFIX "inl" ds.ds_label) unit.cu_data_segment
 Proof
-  cheat
+  Cases >> simp[] >> rpt strip_tac >>
+  FIRST
+    [drule_then SUBST1_TAC linkedOutputLayoutTheory.lower_vyper_deploy_unit_runtime_data_mods,
+     drule_then SUBST1_TAC linkedOutputLayoutTheory.lower_vyper_runtime_unit_data_empty_mods] >>
+  simp[]
 QED
 
 (* ===== The copy forwarding stage of the pre-walk ===== *)
