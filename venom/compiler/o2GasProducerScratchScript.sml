@@ -257,36 +257,37 @@ QED
 
 (* ===== The conjunct before the stop ===== *)
 
-val (producer_premises, producer_facts) =
-  let val (h, c) = dest_imp (snd (strip_forall (concl o2_producer_cut_lowered_memory)))
-  in (h, snd (strip_exists c)) end;
-
 (* ~in_revert_forward at every index before the stop of the final unit's joint
    trace, as focus_walk_stopped_selection_own concludes it over O1's stage 9.
    The trace is as long as asked, or it stops where the run ends, where the
    conjunct fails, or where a GAS finds no reading.  The last clause ties the
    index to the reading count: the k-th state is before the c-th reading when
    fewer than c GAS were run by then.  Codegen's two guards are no reason to
-   stop here.  A stand-in: it goes when the stopped selection is stated over
-   the shape. *)
+   stop here.  The premises are those of the final unit's shape and of its
+   start state: the trace is a run of that unit alone.  A stand-in: it goes
+   when the stopped selection is stated over the shape. *)
 Theorem o2_joint_trace_before_revert_forward:
-  ^producer_premises /\ ^producer_facts ==>
+  resolve_o1_policy policy = SOME rp /\
+  run_venom_pipeline (K T) (K T) (K T) rp o2_pipeline_spec unit = SOME out /\
+  o1_source_unit_ok unit /\ unit_entry_no_params unit /\
+  unit_defs_reach_uses unit /\ unit_fmp_unsealed unit /\
+  o1_run_state_ok vs0 ==>
   ?q0 evs qs stk PG G tn fn inst s oms om hs h.
-    joint_trace vs0 (stage 60) q0 evs qs
+    joint_trace vs0 out.po_unit.cu_context q0 evs qs
       (JointConfig stk PG G tn fn inst s oms om hs h) /\
     LENGTH evs <= m /\
     (LENGTH evs = m \/
      (inst.inst_opcode <> INVOKE /\
-      ((?u. step_inst 0 (stage 60) inst s = OK u /\ u.vs_halted) \/
-       (?u. step_inst 0 (stage 60) inst s = Halt u) \/
-       (?ex u. step_inst 0 (stage 60) inst s = Abort ex u) \/
-       (?err. step_inst 0 (stage 60) inst s = Error err))) \/
+      ((?u. step_inst 0 out.po_unit.cu_context inst s = OK u /\ u.vs_halted) \/
+       (?u. step_inst 0 out.po_unit.cu_context inst s = Halt u) \/
+       (?ex u. step_inst 0 out.po_unit.cu_context inst s = Abort ex u) \/
+       (?err. step_inst 0 out.po_unit.cu_context inst s = Error err))) \/
      in_revert_forward fn s \/
      (inst.inst_opcode = GAS /\ s.vs_gas_readings = []) \/
      (inst.inst_opcode = INVOKE /\
       ~(?callee_name ops callee args ent.
           decode_invoke inst = SOME (callee_name,ops) /\
-          lookup_function callee_name (stage 60).ctx_functions = SOME callee /\
+          lookup_function callee_name out.po_unit.cu_context.ctx_functions = SOME callee /\
           eval_operands ops s = SOME args /\
           setup_callee callee args s = SOME ent))) /\
     (!k. k < LENGTH evs ==>

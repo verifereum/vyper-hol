@@ -64,19 +64,29 @@ val one_list = ``
   LENGTH slots = LENGTH (tev : (string # num) list) /\
   PERM (MAP THE (FILTER IS_SOME slots) ++ unused) (gas_readings es)``;
 
+(* The final unit's joint trace up to its stop, for every length asked, as
+   o2_joint_trace_before_revert_forward concludes it, without the reading
+   count. *)
+val before_stop =
+  let
+    val (vars, body) = strip_exists (snd (dest_imp (snd (strip_forall
+      (concl o2GasProducerScratchTheory.o2_joint_trace_before_revert_forward)))))
+    val conjs = strip_conj body
+  in ``!m. ^(list_mk_exists (vars, list_mk_conj (List.take (conjs, length conjs - 1))))`` end;
+
 (* The code's side.  The run of the code is one, so tev and slots are chosen
    before the readings; a slot is NONE where the code no longer reads the gas.
    tail is what the run at 58 would read after tev's events, and j <= LENGTH
    tev is concluded, not asked.  The two facts at 58 are asked before the j-th
-   reading only; the second only for the optimized program.  Both carry
-   ~in_revert_forward there, as normal_frame_symbolic_trace_prefix_own_bounded_at
-   (fnFrameSymbolicPrefix) asks it.  The producer concludes both without it: no
-   O2 text gives it.  O1's focus_walk_stopped_selection_own fixes the same two
-   lists over its nine stages, stops where that conjunct or a guard first
-   fails, and so has it before the stop. *)
+   reading only, as the producer concludes them; the second only for the
+   optimized program.  ~in_revert_forward is asked once, on the final unit's
+   joint trace at the indices before its stop, as
+   normal_frame_symbolic_trace_prefix_own_bounded_at (fnFrameSymbolicPrefix)
+   asks it.  O1's focus_walk_stopped_selection_own fixes the same two lists
+   over its nine stages. *)
 Theorem o2_code_events_one_list:
   ^(gen_all ``
-  ^premises /\ ^stages ==>
+  ^premises /\ ^stages /\ ^before_stop ==>
   ?slots tev unused.
     ^one_list /\
     !raw tail j fuel name fn lbl.
@@ -87,12 +97,8 @@ Theorem o2_code_events_one_list:
       j <= LENGTH ^target_run /\
       mem_inv (\ctx fn inst s.
         gas_cut j (^target) s ==>
-        ~in_revert_forward fn s /\
         lowered_mem_fact cplan.cp_max_static_eom ctx fn inst s) (stage 58) (^target) /\
       (fin = asm_opt_finalizer ==>
-         (!fn inst s.
-            raw_reachable (^target) (stage 58) fn inst s /\
-            gas_cut j (^target) s ==> ~in_revert_forward fn s) /\
          code_end_offset_ok_at ShapeO2
            (\ctx fn inst s. raw_reachable (^target) ctx fn inst s /\
                             gas_cut j (^target) s) (stage 58)) ==>
