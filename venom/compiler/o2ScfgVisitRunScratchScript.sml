@@ -43,13 +43,15 @@ End
 
 (* A matched pair: the landed clause, the same ghosts, and O1's agreement in
    full, equal execution frames and equal variables, in the frame and in
-   every saved frame. *)
+   every saved frame.  The revert-forward fact goes from source to target in
+   the frame. *)
 Definition scfg_run_pair_def:
   scfg_run_pair stk PG G tn f i s stk' PG' G' tn' f' i' s' <=>
     (!e e'. visit_pair_ok $= (e',f',i',s') (e,f,i,s)) /\
     f' = simplify_cfg_fn f /\ scfg_inst_agree i i' /\ scfg_data_agree s s' /\
     PG' = PG /\ G' = G /\ tn' = tn /\
-    scfg_saved_stack (\f i s g j t. g = simplify_cfg_fn f) stk stk'
+    scfg_saved_stack (\f i s g j t. g = simplify_cfg_fn f) stk stk' /\
+    (in_revert_forward f s ==> in_revert_forward f' s')
 End
 
 (* A target-only visit is an ASSIGN that was a PHI, and its partner is the
@@ -117,14 +119,11 @@ Proof
   fs[scfg_data_agree_def, execution_frame_def, venom_state_component_equality]
 QED
 
-(* The revert-forward fact across a matched pair, by name only.  Nearest
-   landed texts: scfg_bypass_pos_revert_forward and
-   scfg_merge_pos_revert_forward, over the two position relations. *)
 Theorem scfg_run_pair_revert_forward:
   scfg_run_pair stk PG G tn f i s stk' PG' G' tn' f' i' s' ==>
   in_revert_forward f s ==> in_revert_forward f' s'
 Proof
-  cheat
+  simp[scfg_run_pair_def]
 QED
 
 (* The pointer state at the target's own instruction.  It cites
