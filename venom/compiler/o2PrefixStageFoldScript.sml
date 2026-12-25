@@ -994,58 +994,6 @@ fun rewrite_with facts =
   RULE_ASSUM_TAC (REWRITE_RULE (COND_CLAUSES :: facts)) >>
   REWRITE_TAC (COND_CLAUSES :: facts);
 
-fun specialize_prefix_rows th =
-  BETA_RULE (Q.SPECL [`\D k X w. if k = 37
-                                then ^(static_end ``X:venom_context`` ``w:venom_state``)
-                                else src_inv_of F o2_ptr_ok D X w`,
-                                `\j X s. MEM j [16; 25] ==> ^(le_run ``X:venom_context`` ``s:venom_state``) /\
-                                         o2_stale_run_ok X s`,
-                                `\j X L. j = 28 ==> ^(value_labels ``X:venom_context`` (mk_var ("L", type_of ``(s:venom_state).vs_labels``)))`]
-                       (Q.GENL [`Row`, `Run`, `Lbl`] th));
-
-val prefix_compose_rows =
-  rpt conj_tac
-      >- (rpt gen_tac >> strip_tac >> static_facts >>
-          Cases_on `k = 37`
-          >- (pop_assum SUBST_ALL_TAC >>
-              rewrite_with [DECIDE ``37 - 1 = 36 /\ (36 = 37 <=> F)``] >>
-              qpat_assum `!k. k < 37 ==> ?view. _` (qspec_then `36` mp_tac) >>
-              impl_tac >- decide_tac >> strip_tac >>
-              qpat_x_assum `MEM 36 _ ==> _` mp_tac >> impl_tac >- simp[] >>
-              disch_then SUBST_ALL_TAC >>
-              RULE_ASSUM_TAC (REWRITE_RULE [DECIDE ``SUC 36 = 37``]) >>
-              `MEM 36 [26; 36]` by simp[] >>
-              irule o2_prefix_last >> metis_tac[]) >>
-          position_facts >>
-          Cases_on `k = 1`
-          >- (pop_assum SUBST_ALL_TAC >>
-              rewrite_with [DECIDE ``1 - 1 = 0 /\ (1 = 37 <=> F) /\ (0 = 37 <=> F)``] >>
-              irule o2_prefix_first >> metis_tac[]) >>
-          `2 <= k /\ k <= 36` by decide_tac >>
-          Q.SUBGOAL_THEN `(k - 1 = 37 <=> F) /\ (k = 37 <=> F)`
-            (fn th => rewrite_with [th]) >- decide_tac >>
-          Cases_on `MEM k [24; 25]`
-          >- (`MEM (k - 1) [23; 24; 36]` by (gvs[] >> simp[]) >>
-              irule o2_prefix_forwarding >> metis_tac[]) >>
-          Cases_on `MEM k [30; 31]`
-          >- (irule o2_prefix_dse_store >> metis_tac[]) >>
-          `(MEM (k - 1) [16; 25] ==> k - 1 < 27) /\
-           (k - 1 = 26 ==> MEM 26 [26; 36]) /\
-           (k = 9 ==> k - 1 = 8) /\ (k = 10 ==> k - 1 = 9) /\
-           (k = 29 ==> k - 1 = 28)` by (rw[] >> simp[]) >>
-          `~MEM k [24; 25; 28; 30; 31; 33; 36]` by fs[] >>
-          irule o2_prefix_mid >> metis_tac[])
-      >- (rpt gen_tac >> strip_tac >>
-          `1 <= k /\ k <= 36` by gvs[] >>
-          static_facts >> position_facts >>
-          Q.SUBGOAL_THEN `(k - 1 = 37 <=> F) /\ (k = 37 <=> F)`
-            (fn th => rewrite_with [th]) >- gvs[] >>
-          `EVERY (o2_fn_row (k - 1)) (all_at C form (k - 1)).ctx_functions` by
-            metis_tac[EVERY_MONOTONIC, o2_fn_row_djmp_inv_def] >>
-          irule o2_prefix_ru >> metis_tac[])
-      >- first_assum ACCEPT_TAC >>
-      first_assum ACCEPT_TAC;
-
 (* Main's stage form from the walk input to position 37.  No equality of
    remaining readings at the exit: a context run's normal exit is a halt,
    nothing reads after it and dead_result_rel ignores readings; the
@@ -1069,23 +1017,146 @@ val prefix_compose_rows =
    CODECOPY's data label, owed; callee_first at 26 and 36 is owed (O1's
    walk_callee_first carried along the O2 walk); LoadElimination's run sites
    at 16 and 25 have their supplier under ruling. *)
-(* TEMPORARILY CHEATED - the statement asks the stale fact at form 0 only, no
-   longer at 16 and 25, so the row the body below runs the fold at no longer
-   gives o2_prefix_mid its stale fact.  The body returns at the row of
-   specialize_stale_rows, once the rows step of prefix_compose_rows carries
-   the fact by o2_walk_stale_run_ok.
+val prefix_hyps = ``
+  (!k. k < 37 ==>
+     ?view. ctx_pass_stage rpolicy (EL k o2_fn_passes) view
+              (all_at C form k) (all_at C form (SUC k)) /\
+            (MEM k [23; 24; 36] ==> view = ^(walk_view ``SUC k``))) /\
+  (!k. k <= 37 ==> o1_ctx_shape_at ShapeO2 (all_at C form k)) /\
+  (!k. k <= 37 ==> EVERY (o2_fn_row_djmp_inv k) (all_at C form k).ctx_functions) /\
+  (!j g. j <= 37 /\ MEM g (ctx_fn_names C) ==> (form j g).fn_name = g) /\
+  (!k. MEM k [1; 9] ==>
+     ctx_invoke_param_arity_ok (all_at C form k) /\
+     ?P. EVERY (\fn. o2_ptr_ok P fn /\ ptr_defs_ok P fn)
+           (all_at C form k).ctx_functions) /\
+  (!k. MEM k [26; 36] ==> ?names. callee_first names (all_at C form k).ctx_functions) /\
+  (!k. MEM k [5; 16] ==>
+     ^(ok_supply_steps ``EL (k - 1) o2_fn_passes`` (at k1) (at k))) /\
+  EVERY m2v_promotable_wf (all_at C form 8).ctx_functions /\
+  EVERY m2v_return_size_bounded (all_at C form 8).ctx_functions``;
+
+(* ===== The stale fact ===== *)
+
+(* The walk row with the stale fact beside src_inv_of up to 33, the last
+   input that asks it.  The fold's row is read at the fold's own state of
+   each form, so this conjunct is the slot at 28 and 33 as well as at 16 and
+   25, and the run slot keeps the site facts only. *)
+(* The stale fact across the pass at k, from the fold's state s of form
+   k - 1 to its state t of form k: one state, except that RemoveUnused at 28
+   and 33 changes the readings, where s and t are related as in
+   prefix_fold_hyps.
+   Route: per pass hist_thread_stale_run_carry; the four inputs that ask the
+   fact, 16, 25, 28 and 33, are met by o2_prefix_stale_fold.
+   Givers:
+   - at form 0: o2_stale_run_ok_at_input.  It asks inl_restore_discipline
+     there: lowered_, prewalk_ and inliner_inl_restore_discipline, admitted
+     in o2RunStagesScratch;
+   - make_ssa_retained_phis_non_degenerate at 9, asked by
+     make_ssa_hist_thread_steps: o2_make_ssa_input_retained, from the row and
+     the shape at 9;
+   - o1_run_state_ok s: the fold's, by gas_variant_run_state_ok from t.
+   The per-pass steps are owed by name. *)
+Theorem o2_walk_stale_run_ok:
+  ^prefix_hyps /\ 1 <= k /\ k <= 33 /\ dead_wf D /\
+  o1_run_state_ok s /\ o1_run_state_ok t /\
+  src_inv_of F o2_ptr_ok D (all_at C form (k - 1)) s /\
+  (k - 1 = 28 ==> ^(value_labels (at ``28``) ``s.vs_labels``)) /\
+  (if MEM k [28; 33] then
+     gas_variant s t /\ ctx_labels_bound (all_at C form (k - 1)) s.vs_labels /\
+     ^(pad ``k - 1n`` (ru_del ``k:num``) ``s:venom_state`` ``t:venom_state``)
+   else t = s) /\
+  o2_stale_run_ok (all_at C form (k - 1)) s ==>
+  o2_stale_run_ok (all_at C form k) t
 Proof
-  strip_tac >>
-  mp_tac (specialize_prefix_rows o2_prefix_compose) >>
-  impl_tac
-  >- prefix_compose_rows >>
-  rewrite_with [DECIDE ``0 = 37 <=> F``] >>
-  strip_tac >> gen_tac >> strip_tac >>
-  first_x_assum (qspec_then `w` mp_tac) >>
-  impl_tac >- (rw[] >> metis_tac[]) >>
-  disch_then ACCEPT_TAC
+  cheat
 QED
-*)
+
+(* The same across RemoveUnused at 28 and 33 alone, two states: o2_prefix_ru's
+   antecedents, over every padding of the target, and the stale fact.  Giver of
+   o2_walk_stale_run_ok at those two k. *)
+Theorem o2_prefix_ru_stale_run_ok:
+  MEM k [28; 33] /\
+  ctx_pass_stage rpolicy (EL (k - 1) o2_fn_passes) view
+    (all_at C form (k - 1)) (all_at C form k) /\
+  o1_ctx_shape_at ShapeO2 (all_at C form (k - 1)) /\ ^(bare_rows k1) /\ ^names_kept /\
+  dead_wf D /\
+  o1_run_state_ok vs' /\ gas_variant vs vs' /\
+  ^(pad k1 (ru_del k) vs vs') /\
+  ctx_labels_bound (all_at C form (k - 1)) vs.vs_labels /\
+  src_inv_of F o2_ptr_ok D (all_at C form (k - 1)) vs /\
+  o2_stale_run_ok (all_at C form (k - 1)) vs ==>
+  o2_stale_run_ok (all_at C form k) vs'
+Proof
+  cheat
+QED
+
+fun specialize_stale_rows th =
+  BETA_RULE (Q.SPECL [`\D k X w. if k = 37
+                                then ^(static_end ``X:venom_context`` ``w:venom_state``)
+                                else src_inv_of F o2_ptr_ok D X w /\
+                                     (k <= 33 ==> o2_stale_run_ok X w)`,
+                                `\j X s. MEM j [16; 25] ==> ^(le_run ``X:venom_context`` ``s:venom_state``)`,
+                                `\j X L. j = 28 ==> ^(value_labels ``X:venom_context`` (mk_var ("L", type_of ``(s:venom_state).vs_labels``)))`]
+                       (Q.GENL [`Row`, `Run`, `Lbl`] th));
+
+val prefix_compose_rows =
+  rpt conj_tac
+      >- (rpt gen_tac >> strip_tac >> static_facts >>
+          Cases_on `k = 37`
+          >- (pop_assum SUBST_ALL_TAC >>
+              rewrite_with [DECIDE ``37 - 1 = 36 /\ (36 = 37 <=> F)``] >>
+              qpat_assum `!k. k < 37 ==> ?view. _` (qspec_then `36` mp_tac) >>
+              impl_tac >- decide_tac >> strip_tac >>
+              qpat_x_assum `MEM 36 _ ==> _` mp_tac >> impl_tac >- simp[] >>
+              disch_then SUBST_ALL_TAC >>
+              RULE_ASSUM_TAC (REWRITE_RULE [DECIDE ``SUC 36 = 37``]) >>
+              `MEM 36 [26; 36]` by simp[] >>
+              irule o2_prefix_last >> metis_tac[]) >>
+          `k <= 36` by decide_tac >>
+          Q.SUBGOAL_THEN `(k - 1 = 37 <=> F) /\ (k = 37 <=> F)`
+            (fn th => rewrite_with [th]) >- decide_tac >>
+          `k <= 33 ==> o2_stale_run_ok (all_at C form k) vs` by
+            (strip_tac >>
+             `k - 1 <= 33` by decide_tac >>
+             `~MEM k [28; 33]` by fs[] >>
+             mp_tac (Q.INST [`s` |-> `vs`, `t` |-> `vs`] o2_walk_stale_run_ok) >>
+             impl_tac >- (asm_rewrite_tac[] >> metis_tac[]) >>
+             disch_then ACCEPT_TAC) >>
+          asm_rewrite_tac[] >> position_facts >>
+          Cases_on `k = 1`
+          >- (pop_assum SUBST_ALL_TAC >>
+              rewrite_with [DECIDE ``1 - 1 = 0 /\ (1 = 37 <=> F) /\ (0 = 37 <=> F)``] >>
+              irule o2_prefix_first >> metis_tac[]) >>
+          `2 <= k /\ k <= 36` by decide_tac >>
+          Cases_on `MEM k [24; 25]`
+          >- (`MEM (k - 1) [23; 24; 36]` by (gvs[] >> simp[]) >>
+              irule o2_prefix_forwarding >> metis_tac[]) >>
+          Cases_on `MEM k [30; 31]`
+          >- (irule o2_prefix_dse_store >> metis_tac[]) >>
+          `(MEM (k - 1) [16; 25] ==> k - 1 < 27) /\
+           (MEM (k - 1) [16; 25; 28; 33] ==> k - 1 <= 33) /\
+           (k - 1 = 26 ==> MEM 26 [26; 36]) /\
+           (k = 9 ==> k - 1 = 8) /\ (k = 10 ==> k - 1 = 9) /\
+           (k = 29 ==> k - 1 = 28)` by (rw[] >> simp[]) >>
+          `~MEM k [24; 25; 28; 30; 31; 33; 36]` by fs[] >>
+          irule o2_prefix_mid >> metis_tac[])
+      >- (rpt gen_tac >> strip_tac >>
+          `1 <= k /\ k <= 36` by gvs[] >>
+          static_facts >> position_facts >>
+          Q.SUBGOAL_THEN `(k - 1 = 37 <=> F) /\ (k = 37 <=> F)`
+            (fn th => rewrite_with [th]) >- gvs[] >>
+          `EVERY (o2_fn_row (k - 1)) (all_at C form (k - 1)).ctx_functions` by
+            metis_tac[EVERY_MONOTONIC, o2_fn_row_djmp_inv_def] >>
+          `k <= 33 ==> o2_stale_run_ok (all_at C form k) vs'` by
+            (strip_tac >>
+             `MEM k [28; 33] /\ k - 1 <= 33` by (fs[MEM] >> decide_tac) >>
+             mp_tac o2_prefix_ru_stale_run_ok >>
+             impl_tac >- (asm_rewrite_tac[] >> metis_tac[]) >>
+             disch_then ACCEPT_TAC) >>
+          asm_rewrite_tac[] >> irule o2_prefix_ru >> metis_tac[])
+      >- first_assum ACCEPT_TAC >>
+      first_assum ACCEPT_TAC;
+
 Theorem o2_prefix_stage:
   (!k. k < 37 ==>
      ?view. ctx_pass_stage rpolicy (EL k o2_fn_passes) view
@@ -1145,73 +1216,16 @@ Theorem o2_prefix_stage:
                    (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)) ++
               extra))
 Proof
-  cheat
-QED
-
-val prefix_hyps = fst (dest_imp (concl o2_prefix_stage));
-
-(* ===== The stale fact ===== *)
-
-(* The walk row with the stale fact beside src_inv_of up to 33, the last
-   input that asks it.  The fold's row is read at the fold's own state of
-   each form, so this conjunct is the slot at 28 and 33 as well as at 16 and
-   25, and the run slot keeps the site facts only. *)
-fun specialize_stale_rows th =
-  BETA_RULE (Q.SPECL [`\D k X w. if k = 37
-                                then ^(static_end ``X:venom_context`` ``w:venom_state``)
-                                else src_inv_of F o2_ptr_ok D X w /\
-                                     (k <= 33 ==> o2_stale_run_ok X w)`,
-                                `\j X s. MEM j [16; 25] ==> ^(le_run ``X:venom_context`` ``s:venom_state``)`,
-                                `\j X L. j = 28 ==> ^(value_labels ``X:venom_context`` (mk_var ("L", type_of ``(s:venom_state).vs_labels``)))`]
-                       (Q.GENL [`Row`, `Run`, `Lbl`] th));
-
-(* The stale fact across the pass at k, from the fold's state s of form
-   k - 1 to its state t of form k: one state, except that RemoveUnused at 28
-   and 33 changes the readings, where s and t are related as in
-   prefix_fold_hyps.
-   Route: per pass hist_thread_stale_run_carry; the four inputs that ask the
-   fact, 16, 25, 28 and 33, are met by o2_prefix_stale_fold.
-   Givers:
-   - at form 0: o2_stale_run_ok_at_input.  It asks inl_restore_discipline
-     there: lowered_, prewalk_ and inliner_inl_restore_discipline, admitted
-     in o2RunStagesScratch;
-   - make_ssa_retained_phis_non_degenerate at 9, asked by
-     make_ssa_hist_thread_steps: o2_make_ssa_input_retained, from the row and
-     the shape at 9;
-   - o1_run_state_ok s: the fold's, by gas_variant_run_state_ok from t.
-   The per-pass steps are owed by name. *)
-Theorem o2_walk_stale_run_ok:
-  ^prefix_hyps /\ 1 <= k /\ k <= 33 /\ dead_wf D /\
-  o1_run_state_ok s /\ o1_run_state_ok t /\
-  src_inv_of F o2_ptr_ok D (all_at C form (k - 1)) s /\
-  (k - 1 = 28 ==> ^(value_labels (at ``28``) ``s.vs_labels``)) /\
-  (if MEM k [28; 33] then
-     gas_variant s t /\ ctx_labels_bound (all_at C form (k - 1)) s.vs_labels /\
-     ^(pad ``k - 1n`` (ru_del ``k:num``) ``s:venom_state`` ``t:venom_state``)
-   else t = s) /\
-  o2_stale_run_ok (all_at C form (k - 1)) s ==>
-  o2_stale_run_ok (all_at C form k) t
-Proof
-  cheat
-QED
-
-(* The same across RemoveUnused at 28 and 33 alone, two states: o2_prefix_ru's
-   antecedents, over every padding of the target, and the stale fact.  Giver of
-   o2_walk_stale_run_ok at those two k. *)
-Theorem o2_prefix_ru_stale_run_ok:
-  MEM k [28; 33] /\
-  ctx_pass_stage rpolicy (EL (k - 1) o2_fn_passes) view
-    (all_at C form (k - 1)) (all_at C form k) /\
-  o1_ctx_shape_at ShapeO2 (all_at C form (k - 1)) /\ ^(bare_rows k1) /\ ^names_kept /\
-  dead_wf D /\
-  o1_run_state_ok vs' /\ gas_variant vs vs' /\
-  ^(pad k1 (ru_del k) vs vs') /\
-  ctx_labels_bound (all_at C form (k - 1)) vs.vs_labels /\
-  src_inv_of F o2_ptr_ok D (all_at C form (k - 1)) vs /\
-  o2_stale_run_ok (all_at C form (k - 1)) vs ==>
-  o2_stale_run_ok (all_at C form k) vs'
-Proof
-  cheat
+  strip_tac >>
+  mp_tac (specialize_stale_rows o2_prefix_compose) >>
+  impl_tac >- prefix_compose_rows >>
+  rewrite_with [DECIDE ``(0 = 37 <=> F) /\ 0 <= 33``] >>
+  strip_tac >> gen_tac >> strip_tac >>
+  first_x_assum (qspec_then `w` mp_tac) >>
+  impl_tac >- (rw[] >> metis_tac[]) >>
+  disch_then (qx_choose_then `vs` strip_assume_tac) >>
+  qexists_tac `vs` >> asm_rewrite_tac[] >>
+  metis_tac[]
 QED
 
 (* o2_prefix_fold_inv at that row.  Its conclusion at n = 28 and n = 33 has
@@ -1221,7 +1235,8 @@ Theorem o2_prefix_stale_fold:
   ^prefix_hyps ==>
   ^(snd (dest_imp (concl (specialize_stale_rows o2_prefix_fold_inv))))
 Proof
-  cheat
+  strip_tac >> mp_tac (specialize_stale_rows o2_prefix_fold_inv) >>
+  impl_tac >- prefix_compose_rows >> disch_then ACCEPT_TAC
 QED
 
 Theorem o2_prefix_row_36:
