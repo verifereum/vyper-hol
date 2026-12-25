@@ -160,11 +160,18 @@ QED
 
 (* Typed as in lowering_premises: exports_ok alone leaves the layouts
    polymorphic. *)
-fun premise_var nm =
-  first (fn v => fst (dest_var v) = nm) (free_vars lowering_premises)
+fun premise_var tm nm =
+  first (fn v => fst (dest_var v) = nm) (free_vars tm)
+
+(* lowering_premises at the address type, which the typing of the getters
+   under the word-kind row needs.  Readers: that row and its citers. *)
+val address_premises =
+  inst [type_of (premise_var lowering_premises "addr") |-> ``:address``]
+    lowering_premises
 
 val checked_exports =
-  ``exports_ok ^(premise_var "layouts") addr mods ^(premise_var "exps")``
+  ``exports_ok ^(premise_var address_premises "layouts") addr mods
+      ^(premise_var address_premises "exps")``
 
 (* ===== The equality line ===== *)
 
@@ -192,7 +199,7 @@ QED
    hypothesis, and the local statements above. *)
 Theorem o2_lowered_fn_word_kind:
   !deploy mods exps rp runtime_bc unit layouts addr art f.
-    ^lowering_premises /\ ^checked_exports /\
+    ^address_premises /\ ^checked_exports /\
     MEM f unit.cu_context.ctx_functions ==>
     ?WK. word_kind_closed (^lowered_pmap f.fn_name) (fn_insts f) WK /\
          !i u w. MEM i (fn_insts f) /\ i.inst_opcode = EQ /\
@@ -253,7 +260,7 @@ QED
 
 Theorem o2_lowered_word_kind:
   !deploy mods exps rp runtime_bc unit layouts addr art f fn.
-    ^lowering_premises /\ ^checked_exports /\
+    ^address_premises /\ ^checked_exports /\
     MEM f unit.cu_context.ctx_functions /\ (fn = f \/ fn = reachable_fn f) ==>
     ?WK. word_kind_closed (^lowered_pmap fn.fn_name) (fn_insts fn) WK /\
          !i u w. MEM i (fn_insts fn) /\ i.inst_opcode = EQ /\
@@ -265,7 +272,7 @@ QED
 
 Theorem o2_lowered_no_ptr_eq:
   !deploy mods exps rp runtime_bc unit layouts addr art f fn.
-    ^lowering_premises /\ ^checked_exports /\
+    ^address_premises /\ ^checked_exports /\
     MEM f unit.cu_context.ctx_functions /\ (fn = f \/ fn = reachable_fn f) ==>
     no_ptr_eq ^lowered_pmap fn
 Proof
@@ -609,7 +616,7 @@ val lowered_row =
   subst [``P : string -> num set`` |-> lowered_pmap] (ptr_eq_row ``unit.cu_context``)
 
 Theorem o2_lowered_chain:
-  ^lowering_premises /\ ^checked_exports /\ ^lowered_run_facts ==>
+  ^address_premises /\ ^checked_exports /\ ^lowered_run_facts ==>
   ^(subst [``P : string -> num set`` |-> lowered_pmap] (chain ``unit.cu_context``))
 Proof
   strip_tac >> drule_all o2_lowered_src_code >> strip_tac >>
@@ -618,8 +625,8 @@ Proof
           fn_ptr_ok ^lowered_pmap fn /\ no_ptr_eq ^lowered_pmap fn` by
     (rpt gen_tac >> rpt disch_tac >>
      MAP_EVERY (fn th =>
-       mp_tac (Q.SPECL [`deploy`,`mods`,`exps`,`rp`,`runtime_bc`,`unit`,
-                        `layouts`,`addr`,`art`,`f`,`fn`] th) >>
+       Q.ISPECL_THEN [`deploy`,`mods`,`exps`,`rp`,`runtime_bc`,`unit`,
+                      `layouts`,`addr`,`art`,`f`,`fn`] mp_tac th >>
        impl_tac >- asm_rewrite_tac[] >> strip_tac)
        [o2_lowered_fn_ptr_ok, o2_lowered_no_ptr_eq] >>
      asm_rewrite_tac[]) >>
@@ -717,7 +724,7 @@ QED
 val o2_walk_src_inv_from_lowering = ``
   !deploy mods exps rp runtime_bc unit layouts addr art threshold pre supply
    fcg walk D vs.
-    ^lowering_premises /\ ^checked_exports /\
+    ^address_premises /\ ^checked_exports /\
     ^(inst_count_bound ``unit.cu_context``) /\
     run_pipeline_stages rp
       [PS_MapFunctions [CFP_Simple VP_SimplifyCFG];
