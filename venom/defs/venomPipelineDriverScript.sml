@@ -33,14 +33,13 @@ Definition pipeline_spec_tags_def:
     pipeline_stage_tags spec.ps_post_walk_stages
 End
 
-(* Every FMP lowering is guarded by an earlier DRET desugaring, even when the
- * two passes occur in different pipeline scopes.  The Boolean accumulator
- * records whether DRET has already occurred in the strict prefix. *)
+(* FMP lowering and function inlining require DRET desugaring in the strict
+ * prefix, including across pipeline scopes. *)
 Definition dret_before_fmp_aux_def:
   (dret_before_fmp_aux seen [] = T) /\
   (dret_before_fmp_aux seen (tag::tags) =
      if tag = VP_DretDesugar then dret_before_fmp_aux T tags
-     else if tag = VP_FmpLowering then
+     else if tag = VP_FmpLowering \/ tag = VP_FunctionInliner then
        seen /\ dret_before_fmp_aux seen tags
      else dret_before_fmp_aux seen tags)
 End
@@ -53,6 +52,7 @@ Definition pass_target_supported_def:
   pass_target_supported caps tag <=>
     case tag of
       VP_DretDesugar => caps CapMcopy
+    | VP_MemMerge => caps CapMcopy
     | _ => T
 End
 
