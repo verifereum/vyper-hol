@@ -66,7 +66,15 @@ val walk_start =
 (* o2_pin_walk_input and o2_pin_walk_input_row at the current entry.
    The run's success gives their other premises: unit_wf of the lowered unit, an entry
    and an acyclic call graph.  The names clause asks no well-formedness of the
-   whole pre-walk output, which can fail it. *)
+   whole pre-walk output, which can fail it.
+   The shape and row clauses are o1_pre_walk_stage and o1_pre_walk_rows
+   (o1PipelineCompose) over the five O2 pre-walk stages.  The inliner can leave
+   an unreachable function that names a removed one, so they are of the
+   reachable part.  The copy forwarding stage carries them by
+   o2_pair_inliner_shape and o2_pair_row_0, its pointer judgment by
+   o2_pair_inline_ptr_ok (o2WalkSrcInv).  The inliner's shape at the lowered
+   unit is o2_lowered_inliner_shape_ok, no data label with its prefix
+   o2_lowered_data_labels_not_inl. *)
 Theorem o2_walk_input_current_entry:
   !deploy mods exps rp runtime_bc unit layouts addr art out pre supply.
     ^compiled /\
@@ -255,24 +263,6 @@ Theorem o2_pair_row_0:
     unit_labels_wf unit /\ unit_data_refs_ok unit /\ ir_supply_inst_ok s /\
     EVERY (o2_fn_row_no_djmp 0) unit.cu_context.ctx_functions ==>
     EVERY (o2_fn_row_no_djmp 0) unit'.cu_context.ctx_functions
-Proof
-  cheat
-QED
-
-(* o1_pre_walk_stage and o1_pre_walk_rows (o1PipelineCompose) over the five O2
-   pre-walk stages, at a compiled unit.  The inliner can leave an unreachable
-   function that names a removed one, so the conclusions are of the reachable
-   part.  The copy forwarding stage carries them by o2_pair_inliner_shape and
-   o2_pair_row_0, its pointer judgment by o2_pair_inline_ptr_ok (o2WalkSrcInv).
-   The inliner's shape at the lowered unit is o2_lowered_inliner_shape_ok, no
-   data label with its prefix o2_lowered_data_labels_not_inl. *)
-Theorem o2_pre_walk_shape_rows:
-  !deploy mods exps rp runtime_bc unit layouts addr art out pre supply.
-    ^ran /\ ^pre_walk ==>
-    o1_ctx_shape_at ShapeO2 (reachable_ctx pre.cu_context) /\
-    EVERY (o2_fn_row_no_djmp 0) (reachable_ctx pre.cu_context).ctx_functions /\
-    unit_labels_wf (^walk_start) /\ unit_data_refs_ok (^walk_start) /\
-    ir_supply_inst_ok supply
 Proof
   cheat
 QED
