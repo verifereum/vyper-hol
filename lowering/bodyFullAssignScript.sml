@@ -10,7 +10,6 @@ Theory bodyFullAssign
 Ancestors
   bodyAssignImmutableRhsTyping bodyPlaceWriteRootReadyMods bodyAssignSavedPhysicalSource[ignore_grammar,qualified] immutableWriteSectionBounds[ignore_grammar,qualified] bodyFullAssignImmutableFrontier augAssignFullImmutableDeadMask bodySingletonCallSupport immutableBytestringPath bodyImmutableStoreMemory[ignore_grammar,qualified] assignEmptyTargetBindMods
   placeDestinationBounds[qualified,ignore_grammar]
-  assignPlaceProvenance[qualified,ignore_grammar]
   bodyAssignCallSupport[qualified,ignore_grammar] bodyFlatTargetIndexPreMods[qualified,ignore_grammar]
   bodyStorageCases[qualified,ignore_grammar] bodyLinkedCallResolution[qualified,ignore_grammar]
   exprSimLayoutTransport[qualified,ignore_grammar]
@@ -63,7 +62,7 @@ Ancestors
   exprSimMemDefs assignBasePtrOffset emitHelperProps emitHelper fragGasSeqPtr
   exprPtrUnwrapCopyEdges instMemFrontier context venomExecSemantics
   valueEncoding representationCleanPtr targetPlaceSimCasesBase gasOutcomeFull gasStorage
-  vyperTypeExprResult vyperTypeExprSoundness vyperTypeValues vyperTyping bodyMemAssignTopCopyFacts bodySimStmtFacts
+  vyperTypeExprResult vyperTypeExprSoundness vyperTypeValues vyperTyping bodySimStmtFacts
   stmtSimAssignStorageCopy supportedProgram vyperLookupStorage option bodyDeclMemoryCore[qualified,ignore_grammar] stmtSimAssignStorageSparse[qualified,ignore_grammar]
   vyperStoragePlaceRegion[qualified,ignore_grammar]
   bodyFullAssignLocalEmpty bodyFullAssignLocalCopyFrame bodyFullAssignMemoryPlace
@@ -153,10 +152,9 @@ Ancestors
   exprSimAggregateEncoding
   bodyDynArraySource
   vyperTypeArgFits
-  immutableRootLinkedPost immutableAssignCompose immutableDeployAssignPathGhost immutableCopyWordsPath
+  immutableRootLinkedPost immutableCopyWordsPath
   immutableAssignStore
   immutableDeployAssignRestore immutableRegionWriteProps[qualified,ignore_grammar]
-  immutableRootStoreLinked[qualified,ignore_grammar]
   immutableBytestringFootprint
   immutableDeployAssignTransfer
   immutableBytestringRuntime

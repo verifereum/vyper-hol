@@ -304,12 +304,14 @@ Theorem focus_guarded_singleton[local]:
   i = inst
 Proof
   rw[dftStructuralTheory.from_block_def] >>
+  qpat_x_assum `is_flippable i.inst_opcode` mp_tac >>
+  Cases_on `i.inst_opcode` >>
+  simp[dftDefsTheory.is_flippable_def, venomEffectsTheory.is_commutative_def,
+       passSharedDefsTheory.is_comparator_def] >>
   Cases_on `i.inst_operands` >> gvs[dftDefsTheory.flip_operands_def] >>
   Cases_on `t` >> gvs[dftDefsTheory.flip_operands_def] >>
   Cases_on `t'` >> gvs[dftDefsTheory.flip_operands_def] >>
-  Cases_on `i.inst_opcode` >>
   gvs[dftDefsTheory.is_fallible_def, venomEffectsTheory.opcode_fail_class_def,
-      dftDefsTheory.is_flippable_def, venomEffectsTheory.is_commutative_def,
       passSharedDefsTheory.is_comparator_def, passSharedDefsTheory.flip_comparison_opcode_def]
 QED
 
@@ -367,7 +369,17 @@ Proof
   >- (gvs[] >>
       qpat_assum `!a e bb bt ps xs ys row_order in_state h0 body_entry c front closed brest.
         FLOOKUP blocks (a,e) = _ ==> _` (drule_then strip_assume_tac) >>
-      `is_pseudo inst.inst_opcode` by gvs[get_instruction_def,EL_APPEND_EQN,EVERY_EL] >>
+      `is_pseudo inst.inst_opcode` by
+        (qpat_x_assum `get_instruction _ _ = SOME inst`
+           (strip_assume_tac o SIMP_RULE (srw_ss()) [get_instruction_def, AllCaseEqs()]) >>
+         `EL s.vs_inst_idx ps = inst` by
+           (qpat_assum `bt.bb_instructions = ps ++ ys`
+              (fn append => qpat_assum `s.vs_inst_idx < LENGTH ps`
+                (fn bound => qpat_assum `EL s.vs_inst_idx bt.bb_instructions = inst`
+                  (ACCEPT_TAC o SIMP_RULE bool_ss [append, EL_APPEND_EQN, bound])))) >>
+         qpat_assum `EVERY (\i. is_pseudo i.inst_opcode) ps`
+           (qspec_then `s.vs_inst_idx` mp_tac o PURE_REWRITE_RULE [EVERY_EL]) >>
+         asm_simp_tac bool_ss []) >>
       asm_x "gate" assume_tac >>
       drule focus_selectable_opcode_not_pseudo >> simp[]) >>
   PairCases_on `x` >> gvs[] >>

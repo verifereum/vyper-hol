@@ -18,7 +18,7 @@ Ancestors
   exprLoweringProps fragExec venomInstProofs
   exprSimAbiEncodeSemantic[qualified,ignore_grammar]
   localPtrsProps[qualified,ignore_grammar]
-  ptrDiscipline ptrCoverage ghostPcTransportPtr emitHelperProps emitHelper compileEnv
+  ptrDiscipline ghostPcTransportPtr emitHelperProps emitHelper compileEnv
   venomExecSemantics venomState venomMemDefs venomInst finite_map
   valueEncodingProps words list rich_list arithmetic pred_set
 

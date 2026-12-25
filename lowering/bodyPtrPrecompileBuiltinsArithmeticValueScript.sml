@@ -3,7 +3,7 @@ Ancestors bodyPtrPrecompileBuiltinsArithmeticSource exprSimECArith exprPtrCleanB
           extCallOracle vfmExecution bn254 vfmBuffer vfmTypes byte list rich_list
           valueEncoding valueEncodingDefs valueEncodingProps valueEncodingProofs loweringPosts
           exprLowering exprSimDefs compileEnv loweringStateRelDefs vyperValue vyperValueOperation vyperTypeBuiltins vyperContext
-          bodyPtrDefs ptrCoverage representationCleanPtr exprSimProps venomState entryDecodeStaticProps vyperAST
+          bodyPtrDefs representationCleanPtr exprSimProps venomState entryDecodeStaticProps vyperAST
 
 Theorem clean_word_mem_agree:
   mem_agree_outside m mem mem' /\

@@ -5,7 +5,7 @@ Ancestors
   stateRelProj bodyInvCodeProps bodyInvMetadataProps exprBodyPreProps
   bodyFullRaiseReasonLiteralEntry bodyFullRaiseReasonLiteralEncoder
   bodyFullPreds bodySimFull bodyFullShared reasonCompilerProps reasonSourceProps
-  reasonResourcesPtr reasonTypingProps gasOutcomeFullCompose gasOutcomeFull
+  reasonResourcesPtr gasOutcomeFullCompose gasOutcomeFull
   bodyExprPreFacts exprSimHypsDefs bodySim supportedStmtTraverse supportedExprTraverse
   supportedStmts vyperTypeSystem exprSimHyps allocLimitsProps
   vyperTypeCallGraph compileEnv exprLoweringProps stmtLowering

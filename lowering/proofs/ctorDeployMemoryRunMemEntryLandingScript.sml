@@ -1,7 +1,6 @@
 Theory ctorDeployMemoryRunMemEntryLanding
 Ancestors
   loweringStateRelDefs
-  ctorDeployLoweringEntryStateRel
  ctorDeployMemoryRunMemEntrySourceWorld ctorDeployMemoryRunMemEntryZeroImmutables
  ctorDeployLoweringFrame
  ctorDeployLoweringEntryTransport entryStateRel compileEnv compileVyper

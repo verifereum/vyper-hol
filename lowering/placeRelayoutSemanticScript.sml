@@ -1,7 +1,7 @@
 (* Semantic layout and invariant boundary, independent of compiler states. *)
 Theory placeRelayoutSemantic
 Ancestors
-  placeRelayoutBounds placeRelayoutRawSource
+  placeRelayoutBounds
   bodySimAugPlaceLoad annassignRelayoutSource assignRelayoutCaller
   exprSimSource exprSimHyps vyperStoragePlaceProvenance typedMemoryCopy
   vyperTypeArgFits vyperTypeInvariants exprSimHypsDefs

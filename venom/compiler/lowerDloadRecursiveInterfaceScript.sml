@@ -1244,7 +1244,7 @@ QED
 
    CFGNorm supply_*_cong lemmas require equal-length LIST_REL with equal
    opcodes/outputs and identical ASSIGNs. They do not apply to a 1:N DLOAD
-   expansion. supply_block_image_revert_forward_pair is CFGNorm-specific.
+   expansion.
 
    Premise producers for the quotation below:
    - fn_pass_step: lookup_unique_function in observed, and covers_unit fa

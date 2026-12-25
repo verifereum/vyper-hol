@@ -7,7 +7,7 @@ Ancestors
   bodyFullIfExpReach[qualified,ignore_grammar] bodyFullHashKeccakFixed[qualified,ignore_grammar]
   bodyFullPreds bodyFullSimProjection bodyFullOfVV bodyFullExprGeneric bodyFullAllocGeneric
   bodyFullExtract32Prepare bodyFullExtract32Suffix bodyFullExtract32SuffixExit
-  bodyFullExtract32JoinFrame bodyPtrTypeBuiltinsSavedOperand wordArgsPtr
+  bodyFullExtract32JoinFrame wordArgsPtr
   gasShadowCompile gasShadowCompileStmtHelpers exprOperandVar exprLoweringProps stmtSimProps
   gasOutcomeFullCompose exprSimHyps exprSimSource exprSimExtract32Source
   vyperContext vyperInterpreter vyperState vyperAST

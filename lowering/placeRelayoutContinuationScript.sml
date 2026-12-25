@@ -1,7 +1,7 @@
 Theory placeRelayoutContinuation
 Ancestors
   placeRelayoutSource placeRelayoutPhysicalSource placeRelayoutMemoryRun
-  placeRelayoutStorageRun placeRelayoutCode exprSimProps loweringPosts
+  placeRelayoutStorageRun exprSimProps loweringPosts
   stmtSimDefs compileEnv loweringStateRelDefs exprLoweringProps exprSimHypsDefs
   placeMemoryLiveRegion bodySimAugPlaceLoad annassignRelayoutSource
   vyperStorageFootprint vyperStoragePlaceObserved

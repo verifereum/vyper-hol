@@ -1,7 +1,7 @@
 (* Restore the linked statement relation across a root immutable write. *)
 Theory immutableRootLinkedPost
 Ancestors
-  immutableAssignCompose immutableRegionTypingProps placeMemoryProtectedFrame
+  immutableRegionTypingProps placeMemoryProtectedFrame
   vyperBareGlobalName stateRelProj exprBodyPreProps localPtrsProps
   immutableDeployAssignStateFrame immutableDeployAssignSourceFrame
   vyperTypeInvariants vyperState finite_map alist bodyInvSplit bodyInvCodeProps exprSimHypsDefs
