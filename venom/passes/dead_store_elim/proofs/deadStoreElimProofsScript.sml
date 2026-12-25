@@ -261,10 +261,12 @@ Definition cex2_fn_def:
     <| bb_label := "A"; bb_instructions := [
       <| inst_id := 0; inst_opcode := MSTORE;
          inst_operands := [Lit 100w; Var "undef"];
-         inst_outputs := [] |>;
+         inst_outputs := [];
+         inst_error_msg := NONE; inst_alloc_pin := NONE |>;
       <| inst_id := 1; inst_opcode := STOP;
          inst_operands := [];
-         inst_outputs := [] |>
+         inst_outputs := [];
+         inst_error_msg := NONE; inst_alloc_pin := NONE |>
     ] |>
   ]
 End
@@ -297,9 +299,9 @@ Definition cex2_fn_trans_def:
   cex2_fn_trans = mk_raw_function "cex2" [
     <| bb_label := "A"; bb_instructions := [
       <| inst_id := 0; inst_opcode := NOP;
-         inst_operands := []; inst_outputs := [] |>;
+         inst_operands := []; inst_outputs := []; inst_error_msg := NONE; inst_alloc_pin := NONE |>;
       <| inst_id := 1; inst_opcode := STOP;
-         inst_operands := []; inst_outputs := [] |>
+         inst_operands := []; inst_outputs := []; inst_error_msg := NONE; inst_alloc_pin := NONE |>
     ] |>
   ]
 End
@@ -309,7 +311,7 @@ Definition cex2_fn_clear_def:
   cex2_fn_clear = mk_raw_function "cex2" [
     <| bb_label := "A"; bb_instructions := [
       <| inst_id := 1; inst_opcode := STOP;
-         inst_operands := []; inst_outputs := [] |>
+         inst_operands := []; inst_outputs := []; inst_error_msg := NONE; inst_alloc_pin := NONE |>
     ] |>
   ]
 End

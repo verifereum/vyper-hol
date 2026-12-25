@@ -13,7 +13,7 @@ QED
 Theorem le_computed_phi_inst_wf:
   compute_phi_action visit_supply m g r k lbl i = SOME (pa,visit_supply') ==>
   inst_wf <| inst_id := pa.pa_phi_id; inst_opcode := PHI;
-    inst_operands := pa.pa_phi_ops; inst_outputs := [pa.pa_phi_out] |>
+    inst_operands := pa.pa_phi_ops; inst_outputs := [pa.pa_phi_out]; inst_error_msg := NONE; inst_alloc_pin := NONE |>
 Proof
   strip_tac >> drule le_compute_phi_action_certificate >> strip_tac >>
   simp[inst_wf_def, le_phi_ops_well_formed]
@@ -22,7 +22,7 @@ QED
 Theorem le_collected_phi_inst_wf:
   MEM pa (FST (collect_phi_actions su m ctx g r original fn)) ==>
   inst_wf <| inst_id := pa.pa_phi_id; inst_opcode := PHI;
-    inst_operands := pa.pa_phi_ops; inst_outputs := [pa.pa_phi_out] |>
+    inst_operands := pa.pa_phi_ops; inst_outputs := [pa.pa_phi_out]; inst_error_msg := NONE; inst_alloc_pin := NONE |>
 Proof
   strip_tac >> drule collect_phi_actions_member >> strip_tac >>
   metis_tac[le_computed_phi_inst_wf]

@@ -1257,7 +1257,7 @@ fun rewrite_step_inst_base_opcode eq =
 
 Theorem step_inst_base_ILOAD:
   eval_operand op s = SOME off ==>
-  step_inst_base (instruction id ILOAD [op] [out]) s =
+  step_inst_base (instruction id ILOAD [op] [out] NONE NONE) s =
     OK (update_var out (mload (w2n off) s) s)
 Proof
   simp[step_inst_base_for ``ILOAD``, exec_read1_def]
@@ -1266,7 +1266,7 @@ QED
 Theorem step_inst_base_ISTORE:
   eval_operand offset_op s = SOME off /\
   eval_operand value_op s = SOME value ==>
-  step_inst_base (instruction id ISTORE [offset_op; value_op] []) s =
+  step_inst_base (instruction id ISTORE [offset_op; value_op] [] NONE NONE) s =
     OK (istore (w2n off) value s)
 Proof
   simp[step_inst_base_for ``ISTORE``, exec_write2_def]

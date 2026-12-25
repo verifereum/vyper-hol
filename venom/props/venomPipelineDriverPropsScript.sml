@@ -2,7 +2,7 @@
 
 Theory venomPipelineDriverProps
 Ancestors
-  venomPipelineDriver
+  venomPipelineDriver o2PolicySpec
 
 Theorem run_venom_pipeline_success_boundary:
   run_venom_pipeline mem_ok calling_ok post_ok rpolicy spec unit = SOME out ==>
@@ -43,6 +43,22 @@ Theorem o1_pipeline_spec_wf:
   pipeline_spec_wf rpolicy o1_pipeline_spec
 Proof
   metis_tac [o1_pipeline_spec_wf_resolved]
+QED
+
+Theorem o2_pipeline_spec_wf:
+  target_capabilities_wf rpolicy.rpol_target /\
+  rpolicy.rpol_target CapMcopy /\
+  rpolicy.rpol_final_assembly = FAP_Optimize ==>
+  pipeline_spec_wf rpolicy o2_pipeline_spec
+Proof
+  strip_tac >>
+  simp [pipeline_spec_wf_def, pipeline_stage_wf_def, pipeline_spec_tags_def,
+        pipeline_stage_tags_def, o2_pipeline_spec_def,
+        venomPassScheduleTheory.o2_fn_passes_def,
+        venomPassScheduleTheory.fn_pass_tag_def,
+        venomPassScheduleTheory.configured_fn_pass_wf_def,
+        dret_before_fmp_def, dret_before_fmp_aux_def, pass_target_supported_def] >>
+  EVAL_TAC
 QED
 
 Theorem o1_pipeline_post_lowering:

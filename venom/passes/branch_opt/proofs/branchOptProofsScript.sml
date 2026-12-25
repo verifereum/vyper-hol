@@ -113,7 +113,7 @@ Theorem jnz_iszero_insertion_core[local]:
       [Var v; Label fst_lbl; Label snd_lbl] /\
     iz = <| inst_id := id;
             inst_opcode := ISZERO;
-            inst_operands := [Var v]; inst_outputs := [tmp] |> /\
+            inst_operands := [Var v]; inst_outputs := [tmp]; inst_error_msg := NONE; inst_alloc_pin := NONE |> /\
     new_term = (LAST bb.bb_instructions) with inst_operands :=
       [Var tmp; Label snd_lbl; Label fst_lbl] /\
     bb'.bb_instructions = FRONT bb.bb_instructions ++ [iz; new_term] /\
@@ -432,7 +432,7 @@ Theorem bo_block_sim_iszero_insertion_from_idx[local]:
       (exec_block fuel ctx
         (bb with bb_instructions := FRONT bb.bb_instructions ++
           [<| inst_id := id; inst_opcode := ISZERO;
-              inst_operands := [Var v]; inst_outputs := [tmp] |>;
+              inst_operands := [Var v]; inst_outputs := [tmp]; inst_error_msg := NONE; inst_alloc_pin := NONE |>;
            (LAST bb.bb_instructions) with inst_operands :=
              [Var tmp; Label snd_lbl; Label fst_lbl]]) s)
 Proof
@@ -497,7 +497,7 @@ Definition bo_block_rewrite_def:
           bb' = bb with bb_instructions :=
             FRONT bb.bb_instructions ++
             [<|inst_id := id; inst_opcode := ISZERO;
-               inst_operands := [Var v]; inst_outputs := [tmp]|>;
+               inst_operands := [Var v]; inst_outputs := [tmp]; inst_error_msg := NONE; inst_alloc_pin := NONE|>;
              (LAST bb.bb_instructions) with inst_operands :=
                [Var tmp; Label no; Label yes]])))
 End
@@ -509,13 +509,13 @@ Proof
   rw[bo_block_rewrite_def] >> gvs[SUBSET_DEF] >> metis_tac[]
 QED
 
-Theorem bo_block_rewrite_label[local]:
+Theorem bo_block_rewrite_label:
   bo_block_rewrite fn vars bb bb' ==> bb'.bb_label = bb.bb_label
 Proof
   rw[bo_block_rewrite_def] >> gvs[]
 QED
 
-Theorem bo_rewrite_phi_prefix[local]:
+Theorem bo_rewrite_phi_prefix:
   bo_block_rewrite fn vars bb bb' ==>
   phi_prefix_length bb'.bb_instructions = phi_prefix_length bb.bb_instructions /\
   (!i. i < phi_prefix_length bb.bb_instructions ==>
@@ -640,7 +640,7 @@ Proof
   metis_tac[]
 QED
 
-Theorem bo_run_block_cross_sim[local]:
+Theorem bo_run_block_cross_sim:
   wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\
   lookup_block s1.vs_current_bb fn.fn_blocks = SOME bb /\
   state_equiv vars s1 s2 /\ boundary_state fn (bo_iszero_fact fn) s1 /\

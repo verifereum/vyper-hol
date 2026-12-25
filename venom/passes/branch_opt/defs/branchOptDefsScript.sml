@@ -113,7 +113,8 @@ Definition branch_opt_block_def:
                         let iz = <| inst_id := id;
                                     inst_opcode := ISZERO;
                                     inst_operands := [cond_op];
-                                    inst_outputs := [tmp] |> in
+                                    inst_outputs := [tmp];
+                                    inst_error_msg := NONE; inst_alloc_pin := NONE |> in
                         let new_term = term with inst_operands :=
                           [Var tmp; Label snd_lbl; Label fst_lbl] in
                         bb with bb_instructions :=
@@ -176,7 +177,8 @@ Definition branch_opt_block_supply_def:
                            let iz = <| inst_id := id;
                                        inst_opcode := ISZERO;
                                        inst_operands := [cond_op];
-                                       inst_outputs := [tmp] |> in
+                                       inst_outputs := [tmp];
+                                       inst_error_msg := NONE; inst_alloc_pin := NONE |> in
                            let new_term = term with inst_operands :=
                              [Var tmp; Label snd_lbl; Label fst_lbl] in
                            (bb with bb_instructions :=

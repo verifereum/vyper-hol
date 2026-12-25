@@ -22,9 +22,9 @@ Libs
    HOL4 treats instruction n o l l0 and <|inst_id:=n;...|> as
    syntactically different terms. This bridges them. *)
 Theorem instruction_to_literal[simp]:
-  instruction n op ops outs =
+  instruction n op ops outs NONE NONE =
     <|inst_id := n; inst_opcode := op;
-      inst_operands := ops; inst_outputs := outs|>
+      inst_operands := ops; inst_outputs := outs; inst_error_msg := NONE; inst_alloc_pin := NONE|>
 Proof
   simp[venomInstTheory.instruction_component_equality]
 QED
@@ -353,25 +353,6 @@ QED
 
 (* ===== Toolkit: ac_dfg_inv preservation ===== *)
 
-(* Constructor-form step lemmas (avoiding literal form requirement) *)
-Triviality step_iszero_con[local]:
-  !s input_op out iid v.
-    eval_operand input_op s = SOME v ==>
-    step_inst_base (instruction iid ISZERO [input_op] [out]) s =
-    OK (update_var out (bool_to_word (v = 0w)) s)
-Proof
-  rw[step_inst_base_def, exec_pure1_def, update_var_def]
-QED
-
-Triviality step_assign_con[local]:
-  !s src_op out iid v.
-    eval_operand src_op s = SOME v ==>
-    step_inst_base (instruction iid ASSIGN [src_op] [out]) s =
-    OK (update_var out v s)
-Proof
-  rw[step_inst_base_def, exec_pure1_def, update_var_def]
-QED
-
 (* Shared tactic for establishing eval_operand preservation *)
 val eval_op_preserved_tac =
   `!op. (!x. op = Var x ==> ~MEM x h.inst_outputs) ==>
@@ -446,8 +427,7 @@ Proof
         ASSUME_TAC >-
         (first_x_assum match_mp_tac >> rpt strip_tac >> metis_tac[MEM])) >>
       Cases_on `h` >> gvs[inst_wf_def, LENGTH_EQ_NUM_compute] >>
-      gvs[step_inst_non_invoke] >>
-      imp_res_tac step_iszero_con >>
+      gvs[step_inst_non_invoke, step_inst_base_opcode_eqs, exec_pure1_def] >>
       gvs[update_var_def, lookup_var_def,
           finite_mapTheory.FLOOKUP_UPDATE])
     >- ac_ssa_case2_tac `input_op`)
@@ -465,8 +445,7 @@ Proof
         ASSUME_TAC >-
         (first_x_assum match_mp_tac >> rpt strip_tac >> metis_tac[MEM])) >>
       Cases_on `h` >> gvs[inst_wf_def, LENGTH_EQ_NUM_compute] >>
-      gvs[step_inst_non_invoke] >>
-      imp_res_tac step_assign_con >>
+      gvs[step_inst_non_invoke, step_inst_base_opcode_eqs, exec_pure1_def] >>
       gvs[update_var_def, lookup_var_def, eval_operand_def,
           finite_mapTheory.FLOOKUP_UPDATE])
     >- ac_ssa_case2_tac `src_op`)
@@ -622,23 +601,17 @@ Proof
         >- (
           Cases_on `pending` >> fs[LET_THM]
           >- (
-            scan_ordered_ih `SOME (h.inst_id, x)` >>
+            scan_ordered_ih `SOME (h.inst_id, x, h.inst_error_msg)` >>
             rpt strip_tac >> gvs[] >>
             qexists_tac `LENGTH prefix` >> simp[EL_APPEND_EQN]
           )
           >- (
-            Cases_on `x'` >> fs[MEM]
-            >- (
-              (* emit case: mc is the record, witnesses are idx and LENGTH prefix *)
-              qexists_tac `idx` >> qexists_tac `LENGTH prefix` >>
-              simp[EL_APPEND_EQN]
-            )
-            >- (
-              (* tail recursive case *)
-              scan_ordered_ih `SOME (h.inst_id, x)` >>
-              rpt strip_tac >> gvs[] >>
-              qexists_tac `LENGTH prefix` >> simp[EL_APPEND_EQN]
-            )
+            PairCases_on `x'` >>
+            Cases_on `h.inst_error_msg = x'2` >> fs[MEM]
+            >- (qexistsl_tac [`idx`, `LENGTH prefix`] >> simp[EL_APPEND_EQN]) >>
+            scan_ordered_ih `SOME (h.inst_id, x, h.inst_error_msg)` >>
+            rpt strip_tac >> gvs[] >>
+            qexists_tac `LENGTH prefix` >> simp[EL_APPEND_EQN]
           )
         )
         >- scan_ordered_ih `NONE`
@@ -775,24 +748,7 @@ Theorem ac_scan_second_id_mem:
     MEM mc (ac_scan_block dfg insts pending) ==>
     ?i. MEM i insts /\ mc.mc_second_id = i.inst_id
 Proof
-  Induct_on `insts` >> simp[ac_scan_block_def] >>
-  rpt gen_tac >> strip_tac >>
-  Cases_on `h.inst_opcode = ASSERT` >> fs[]
-  >- (Cases_on `h.inst_operands` >> fs[]
-      >- (res_tac >> qexists_tac `i` >> simp[])
-      >- (Cases_on `t` >> fs[]
-          >- (Cases_on `ac_get_iszero_operand dfg {} h'` >> fs[]
-              >- (res_tac >> qexists_tac `i` >> simp[])
-              >- (Cases_on `pending` >> fs[]
-                  >- (res_tac >> qexists_tac `i` >> simp[])
-                  >- (Cases_on `x'` >> fs[LET_THM] >>
-                      gvs[MEM] >> res_tac >>
-                      metis_tac[])))
-          >- (Cases_on `ac_get_iszero_operand dfg {} h'` >> fs[]
-              >- (res_tac >> qexists_tac `i` >> simp[])
-              >- (res_tac >> qexists_tac `i` >> simp[]))))
-  >- (Cases_on `ac_is_safe_between h` >> fs[] >>
-      res_tac >> qexists_tac `i` >> simp[])
+  metis_tac[ac_scan_second_is_assert]
 QED
 
 (* mc_second_id values are unique when instruction IDs are distinct *)
@@ -839,7 +795,7 @@ Theorem ac_scan_edge_decompose:
     MEM mc (ac_scan_block dfg insts pending) ==>
     (?gap second suffix op.
        insts = gap ++ second :: suffix /\ EVERY ac_is_safe_between gap /\
-       pending = SOME (mc.mc_first_id, mc.mc_first_pred) /\
+       (?e. pending = SOME (mc.mc_first_id, mc.mc_first_pred, e)) /\
        second.inst_id = mc.mc_second_id /\ second.inst_opcode = ASSERT /\
        second.inst_operands = [op] /\
        ac_get_iszero_operand dfg {} op = SOME mc.mc_second_pred) \/
@@ -867,11 +823,14 @@ Proof
           >- (strip_tac >> first_x_assum drule >> strip_tac >> gvs[]
               >- (qexistsl_tac [`[]`, `h`] >> simp[] >> metis_tac[]) >>
               qexists_tac `h::prefix` >> simp[] >> metis_tac[]) >>
-          Cases_on `x'` >> simp[] >> strip_tac
+          PairCases_on `x'` >> Cases_on `h.inst_error_msg = x'2` >> simp[] >> strip_tac
           >- (gvs[] >> disj1_tac >> qexists_tac `[]` >> simp[] >> metis_tac[]) >>
-          first_x_assum drule >> strip_tac >> gvs[] >> disj2_tac
-          >- (qexistsl_tac [`[]`, `h`] >> simp[] >> metis_tac[]) >>
-          qexists_tac `h::prefix` >> simp[] >> metis_tac[]) >>
+          first_x_assum drule >> strip_tac >> gvs[] >> disj2_tac >>
+          FIRST
+            [qexistsl_tac [`[]`, `h`, `gap`, `second`, `suffix`, `h'`, `op`] >>
+             simp[] >> NO_TAC,
+             qexistsl_tac [`h::prefix`, `first`, `gap`, `second`, `suffix`, `op1`, `op2`] >>
+             simp[]]) >>
       Cases_on `ac_get_iszero_operand dfg {} h'` >> simp[] >>
       strip_tac >> first_x_assum drule >> simp[] >> strip_tac >>
       disj2_tac >> qexists_tac `h::prefix` >> simp[] >> metis_tac[]) >>
@@ -912,7 +871,8 @@ Proof
       Cases_on `ac_get_iszero_operand dfg {} h'` >> simp[] >>
       Cases_on `t` >> simp[]
       >- (Cases_on `pending` >> simp[] >>
-          Cases_on `x'` >> simp[MEM_MAP] >> conj_tac
+          PairCases_on `x'` >> Cases_on `h.inst_error_msg = x'2` >> simp[MEM_MAP] >>
+          TRY (first_x_assum irule >> gvs[] >> NO_TAC) >> conj_tac
           >- (rpt strip_tac >> drule ac_scan_first_is_assert >>
               strip_tac >> gvs[MEM_MAP] >> metis_tac[]) >>
           first_x_assum irule >> gvs[]) >>

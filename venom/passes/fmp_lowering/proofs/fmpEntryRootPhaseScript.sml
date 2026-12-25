@@ -225,6 +225,20 @@ Proof
   metis_tac[]
 QED
 
+Theorem fmp_make_entry_roots_metadata:
+  !labels supply roots out.
+    fmp_make_entry_roots cfg ends runner supply labels = SOME (roots,out) /\
+    FLOOKUP roots lbl = SOME inst ==>
+    inst.inst_error_msg = NONE /\ inst.inst_alloc_pin = NONE
+Proof
+  Induct >> simp[fmp_make_entry_roots_def, FLOOKUP_EMPTY, combinTheory.o_DEF] >>
+  rpt gen_tac >> Cases_on `fresh_inst_id supply` >> simp[] >>
+  qmatch_goalsub_rename_tac `fmp_make_entry_roots cfg ends runner supply1 labels` >>
+  Cases_on `fmp_make_entry_roots cfg ends runner supply1 labels` >> simp[] >>
+  PairCases_on `x` >> simp[] >> strip_tac >>
+  Cases_on `lbl = h` >> gvs[FLOOKUP_UPDATE, mk_inst_def] >> metis_tac[]
+QED
+
 Theorem fmp_entry_roots_domain:
   !labels supply roots out.
     fmp_make_entry_roots cfg ends runner supply labels = SOME (roots,out) ==>

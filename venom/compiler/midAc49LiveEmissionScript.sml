@@ -112,7 +112,7 @@ Resume ac_live_successful_emission[generated]:
     (mp_tac (Q.SPECL [`ac_fresh_vars supply fn`,`s`,`t`,`ov`,`zv`,`0w`,`0w`] ac_or_iszero_frame) >>
      simp[WORD_OR_CLAUSES]) >>
   `run_insts fuel C'
-    [instruction oi OR [q;p] [ov]; instruction zi ISZERO [Var ov] [zv]] t =
+    [instruction oi OR [q;p] [ov] NONE NONE; instruction zi ISZERO [Var ov] [zv] NONE NONE] t =
     OK (update_var zv (bool_to_word T) (update_var ov 0w t))` by
     (qspecl_then [`fuel`,`C'`,`t`,`q`,`p`,`0w`,`0w`,`oi`,`ov`,`zi`,`zv`]
        mp_tac ac_or_iszero_prefix >> simp[WORD_OR_CLAUSES]) >>

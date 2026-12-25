@@ -29,7 +29,7 @@ Proof
   drule lookup_blocks_filter_MEM >> strip_tac >> metis_tac[]
 QED
 
-Theorem make_ssa_current_rename_origins:
+Theorem make_ssa_current_rename_origins_consistency:
   wf_function fn /\ fn_inst_wf fn /\ ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
   add_phi_nodes_supply s df predmap live fn.fn_blocks
     (compute_defs (MAP THE (FILTER IS_SOME
@@ -38,7 +38,10 @@ Theorem make_ssa_current_rename_origins:
     (init_current_rename_state (compute_defs (MAP THE (FILTER IS_SOME
       (MAP (\lbl. lookup_block lbl fn.fn_blocks) labels))))) bbs1 succs tree =
     (ctrs,s2,bbs2) ==>
-  ?orig. EVERY (\bb. EVERY (origin_before_cleanup fn orig) bb.bb_instructions) bbs2
+  ?orig. EVERY (\bb. EVERY (origin_before_cleanup fn orig) bb.bb_instructions) bbs2 /\
+         EVERY (\bb. EVERY (\i. i.inst_opcode <> PHI ==>
+           !u v. MEM (Var u) i.inst_operands /\ MEM (Var v) i.inst_operands /\
+                 orig u = orig v ==> u = v) bb.bb_instructions) bbs2
 Proof
   strip_tac >>
   qabbrev_tac `ordered = MAP THE (FILTER IS_SOME
@@ -71,10 +74,25 @@ Proof
     (irule origin_init_covered >>
      gvs[ssa_vars_covered_def, EVERY_MEM, MEM_MAP, ssa_supply_extends_def] >>
      metis_tac[]) >>
-  drule (cj 1 origin_rename_tree) >>
-  disch_then (qspecl_then [`fn`, `I`] mp_tac) >>
-  (impl_tac >- simp[origin_blocks_covered_iff, origin_init_coherent]) >> strip_tac >>
+  drule (cj 1 origin_rename_tree_consistency) >>
+  disch_then (qspecl_then [`fn`, `I`, `T`] mp_tac) >>
+  (impl_tac >- simp[origin_blocks_covered_iff, origin_init_coherent]) >>
+  disch_then (strip_assume_tac o SIMP_RULE bool_ss []) >>
   qexists_tac `orig'` >> simp[]
+QED
+
+Theorem make_ssa_current_rename_origins:
+  wf_function fn /\ fn_inst_wf fn /\ ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
+  add_phi_nodes_supply s df predmap live fn.fn_blocks
+    (compute_defs (MAP THE (FILTER IS_SOME
+      (MAP (\lbl. lookup_block lbl fn.fn_blocks) labels)))) = (bbs1,s1) /\
+  rename_current_blocks s1
+    (init_current_rename_state (compute_defs (MAP THE (FILTER IS_SOME
+      (MAP (\lbl. lookup_block lbl fn.fn_blocks) labels))))) bbs1 succs tree =
+    (ctrs,s2,bbs2) ==>
+  ?orig. EVERY (\bb. EVERY (origin_before_cleanup fn orig) bb.bb_instructions) bbs2
+Proof
+  metis_tac[make_ssa_current_rename_origins_consistency]
 QED
 
 (* Intuition (the prover may ignore it).
@@ -100,6 +118,67 @@ QED
      prefix length is unchanged, so reassign_current_inst_ids leaves the ids
      of the instructions after the prefix alone.
    - Input PHIs have one output and Label/Var operands (fn_inst_wf). *)
+Theorem make_ssa_current_fn_origin_consistency:
+  fn_defs_reach_uses fn /\ fn_phi_operands_single_def fn /\
+  fn_phis_cover_preds fn /\
+  (!bb inst. MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions /\
+     inst.inst_opcode = PHI ==>
+     ALL_DISTINCT (MAP FST (phi_pairs inst.inst_operands)) /\
+     !l v. MEM (l,v) (phi_pairs inst.inst_operands) ==>
+       fn_cfg_edge fn l bb.bb_label) /\
+  fn_phi_outputs_single_def fn /\ make_ssa_retained_phis_non_degenerate fn /\
+  all_reachable fn /\ fn_inst_wf fn /\ wf_function fn /\
+  first_block_no_preds fn /\ first_block_no_phi fn /\
+  ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
+  make_ssa_current_fn s fn = (fn',s') ==>
+  ?orig.
+    (!inst'. MEM inst' (fn_insts fn') ==>
+      (?inst. MEM inst (fn_insts fn) /\ inst.inst_opcode <> PHI /\
+         inst'.inst_id = inst.inst_id /\
+         inst'.inst_opcode = inst.inst_opcode /\
+         MAP orig inst'.inst_outputs = inst.inst_outputs /\
+         MAP (\op. case op of Var u => Var (orig u) | _ => op)
+           inst'.inst_operands = inst.inst_operands) \/
+      (inst'.inst_opcode = NOP /\ inst'.inst_outputs = [] /\
+       inst'.inst_operands = []) \/
+      ((inst'.inst_opcode = PHI \/ inst'.inst_opcode = ASSIGN) /\
+       ?w inst. inst'.inst_outputs = [w] /\ MEM inst (fn_insts fn) /\
+         MEM (orig w) inst.inst_outputs /\
+         (inst'.inst_opcode = ASSIGN ==> ?u. inst'.inst_operands = [Var u]) /\
+         (!op. MEM op inst'.inst_operands ==> ?x. op = Var x \/ op = Label x) /\
+         !u. MEM (Var u) inst'.inst_operands ==>
+             orig u = orig w \/
+             (inst.inst_opcode = PHI /\ MEM (Var (orig u)) inst.inst_operands))) /\
+    (!inst'. MEM inst' (fn_insts fn') /\ inst'.inst_opcode <> PHI ==>
+     !u v. MEM (Var u) inst'.inst_operands /\ MEM (Var v) inst'.inst_operands /\
+           orig u = orig v ==> u = v)
+Proof
+  rpt strip_tac >>
+  `(?orig. !i. MEM i (fn_insts fn') ==>
+        origin_after_cleanup fn orig i /\
+        (i.inst_opcode <> PHI ==>
+         !u v. MEM (Var u) i.inst_operands /\ MEM (Var v) i.inst_operands /\
+               orig u = orig v ==> u = v))` suffices_by
+    (simp[origin_after_cleanup_def, origin_ordinary_def, origin_phi_def] >>
+     strip_tac >> qexists_tac `orig` >> conj_tac >> gen_tac >> strip_tac >>
+     first_x_assum drule >> disch_then (fn th =>
+       FIRST [ACCEPT_TAC (CONJUNCT1 th), match_mp_tac (CONJUNCT2 th)]) >>
+     first_assum ACCEPT_TAC) >>
+  rpt strip_tac >>
+  qpat_x_assum `make_ssa_current_fn _ _ = _` mp_tac >>
+  simp[make_ssa_current_fn_def] >> Cases_on `fn_entry_label fn` >> simp[]
+  >- (strip_tac >> gvs[] >> qexists_tac `I` >> simp[] >> rpt strip_tac >>
+      irule origin_before_after >> irule origin_input_identity >> simp[]) >>
+  pairarg_tac >> gvs[] >> pairarg_tac >> gvs[] >> strip_tac >> gvs[] >>
+  drule_all make_ssa_current_rename_origins_consistency >> strip_tac >>
+  mp_tac (Q.INST [`check` |-> `T`, `orig` |-> `orig`,
+                  `enabled` |-> `blocks_have_leading_phi fn.fn_blocks`,
+                  `bbs` |-> `bbs2`] origin_cleanup_blocks_consistency) >> simp[] >>
+  strip_tac >> qexists_tac `orig` >>
+  simp[fn_insts_def, make_ssa_order_blocks_insts_mem] >>
+  fs[EVERY_MEM, fn_insts_blocks_MEM] >> metis_tac[]
+QED
+
 Theorem make_ssa_current_fn_origin:
   fn_defs_reach_uses fn /\ fn_phi_operands_single_def fn /\
   fn_phis_cover_preds fn /\
@@ -132,18 +211,8 @@ Theorem make_ssa_current_fn_origin:
              orig u = orig w \/
              (inst.inst_opcode = PHI /\ MEM (Var (orig u)) inst.inst_operands))
 Proof
-  rpt strip_tac >>
-  `(?orig. !i. MEM i (fn_insts fn') ==> origin_after_cleanup fn orig i)` suffices_by
-    simp[origin_after_cleanup_def, origin_ordinary_def, origin_phi_def] >>
-  rpt strip_tac >>
-  qpat_x_assum `make_ssa_current_fn _ _ = _` mp_tac >>
-  simp[make_ssa_current_fn_def] >> Cases_on `fn_entry_label fn` >> simp[]
-  >- (strip_tac >> gvs[] >> qexists_tac `I` >> rpt strip_tac >>
-      irule origin_before_after >> irule origin_input_identity >> simp[]) >>
-  pairarg_tac >> gvs[] >> pairarg_tac >> gvs[] >> strip_tac >> gvs[] >>
-  drule_all make_ssa_current_rename_origins >> strip_tac >>
-  drule origin_cleanup_blocks >> disch_then (qspec_then `blocks_have_leading_phi fn.fn_blocks` mp_tac) >>
-  strip_tac >> qexists_tac `orig` >>
-  simp[fn_insts_def, make_ssa_order_blocks_insts_mem] >>
-  fs[EVERY_MEM, fn_insts_blocks_MEM] >> metis_tac[]
+  strip_tac >> mp_tac make_ssa_current_fn_origin_consistency >>
+  impl_tac >- asm_rewrite_tac [] >>
+  disch_then (qx_choose_then `orig` (fn th =>
+    qexists_tac `orig` >> ACCEPT_TAC (CONJUNCT1 th)))
 QED

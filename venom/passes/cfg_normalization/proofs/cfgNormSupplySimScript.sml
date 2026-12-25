@@ -1671,7 +1671,7 @@ Theorem supply_forward_replacement_assign:
     build_forwarding_assigns_supply s vars = (repls,insts,s') ==>
     !v w. MEM (v,w) repls ==>
       ?id. MEM <|inst_id := id; inst_opcode := ASSIGN;
-                 inst_operands := [Var v]; inst_outputs := [w]|> insts
+                 inst_operands := [Var v]; inst_outputs := [w]; inst_error_msg := NONE; inst_alloc_pin := NONE|> insts
 Proof
   Induct_on `vars` >> rpt gen_tac >> strip_tac
   >- gvs[build_forwarding_assigns_supply_def] >>
@@ -1697,7 +1697,8 @@ Proof
   drule supply_forward_replacement_assign >>
   disch_then (drule_then strip_assume_tac) >>
   qexists `<|inst_id := id; inst_opcode := ASSIGN;
-              inst_operands := [Var v]; inst_outputs := [w]|>` >> simp[]
+              inst_operands := [Var v]; inst_outputs := [w];
+              inst_error_msg := NONE; inst_alloc_pin := NONE|>` >> simp[]
 QED
 
 Theorem insert_split_supply_replacement_available:
@@ -2743,7 +2744,7 @@ Theorem supply_fresh_assign_agree:
   lookup_var src st' = SOME value ==>
   step_inst_base
     <|inst_id := id; inst_opcode := ASSIGN;
-      inst_operands := [Var src]; inst_outputs := [out]|> st' =
+      inst_operands := [Var src]; inst_outputs := [out]; inst_error_msg := NONE; inst_alloc_pin := NONE|> st' =
       OK (update_var out value st') /\
   supply_state_agree fn st (update_var out value st')
 Proof
@@ -2871,7 +2872,7 @@ Theorem supply_assigns_exec_jmp:
   run_insts fuel ctx insts st = OK out /\ ~out.vs_halted /\
   bb.bb_instructions = insts ++
     [<|inst_id := id; inst_opcode := JMP;
-       inst_operands := [Label target]; inst_outputs := []|>] ==>
+       inst_operands := [Label target]; inst_outputs := []; inst_error_msg := NONE; inst_alloc_pin := NONE|>] ==>
   exec_block fuel ctx bb (st with vs_inst_idx := 0) =
     OK (jump_to target (out with vs_inst_idx := LENGTH insts))
 Proof
@@ -3355,11 +3356,13 @@ QED
 Theorem supply_redirect_label_condition_probe:
   inst_wf <| inst_id := 0; inst_opcode := JNZ;
              inst_operands := [Label "t"; Label "t"; Label "exit"];
-             inst_outputs := [] |> /\
+             inst_outputs := [];
+             inst_error_msg := NONE; inst_alloc_pin := NONE |> /\
   (step_inst_base
     <| inst_id := 0; inst_opcode := JNZ;
        inst_operands := [Label "t"; Label "t"; Label "exit"];
-       inst_outputs := [] |>
+       inst_outputs := [];
+       inst_error_msg := NONE; inst_alloc_pin := NONE |>
     ((init_venom_state "p") with vs_labels := FEMPTY |+ ("t",0w) |+ ("q",1w)) =
    OK (jump_to "exit"
     ((init_venom_state "p") with vs_labels := FEMPTY |+ ("t",0w) |+ ("q",1w)))) /\
@@ -3367,7 +3370,8 @@ Theorem supply_redirect_label_condition_probe:
     (subst_label_inst "t" "q"
       <| inst_id := 0; inst_opcode := JNZ;
          inst_operands := [Label "t"; Label "t"; Label "exit"];
-         inst_outputs := [] |>)
+         inst_outputs := [];
+         inst_error_msg := NONE; inst_alloc_pin := NONE |>)
     ((init_venom_state "p") with vs_labels := FEMPTY |+ ("t",0w) |+ ("q",1w)) =
    OK (jump_to "q"
     ((init_venom_state "p") with vs_labels := FEMPTY |+ ("t",0w) |+ ("q",1w))))
@@ -3380,16 +3384,17 @@ Definition supply_probe_fn_def:
     [<| bb_label := "p"; bb_instructions :=
          [<| inst_id := 0; inst_opcode := JNZ;
              inst_operands := [Label "t"; Label "t"; Label "exit"];
-             inst_outputs := [] |>] |>;
+             inst_outputs := [];
+             inst_error_msg := NONE; inst_alloc_pin := NONE |>] |>;
      <| bb_label := "exit"; bb_instructions :=
          [<| inst_id := 1; inst_opcode := STOP;
-             inst_operands := []; inst_outputs := [] |>] |>;
+             inst_operands := []; inst_outputs := []; inst_error_msg := NONE; inst_alloc_pin := NONE |>] |>;
      <| bb_label := "other"; bb_instructions :=
          [<| inst_id := 2; inst_opcode := JMP;
-             inst_operands := [Label "t"]; inst_outputs := [] |>] |>;
+             inst_operands := [Label "t"]; inst_outputs := []; inst_error_msg := NONE; inst_alloc_pin := NONE |>] |>;
      <| bb_label := "t"; bb_instructions :=
          [<| inst_id := 3; inst_opcode := REVERT;
-             inst_operands := [Lit 0w; Lit 0w]; inst_outputs := [] |>] |>]
+             inst_operands := [Lit 0w; Lit 0w]; inst_outputs := []; inst_error_msg := NONE; inst_alloc_pin := NONE |>] |>]
 End
 
 Definition supply_probe_supply_def:
@@ -3413,13 +3418,14 @@ Definition supply_probe_fn'_def:
     [<| bb_label := "p"; bb_instructions :=
          [<| inst_id := 0; inst_opcode := JNZ;
              inst_operands := [Label "formal_label_0"; Label "formal_label_0"; Label "exit"];
-             inst_outputs := [] |>] |>;
+             inst_outputs := [];
+             inst_error_msg := NONE; inst_alloc_pin := NONE |>] |>;
      EL 1 supply_probe_fn.fn_blocks;
      EL 2 supply_probe_fn.fn_blocks;
      EL 3 supply_probe_fn.fn_blocks;
      <| bb_label := "formal_label_0"; bb_instructions :=
          [<| inst_id := 4; inst_opcode := JMP;
-             inst_operands := [Label "t"]; inst_outputs := [] |>] |>]
+             inst_operands := [Label "t"]; inst_outputs := []; inst_error_msg := NONE; inst_alloc_pin := NONE |>] |>]
 End
 
 Theorem supply_probe_transform:
@@ -3652,6 +3658,22 @@ Proof
   >- simp[label_positions_ok_def] >> simp[]
 QED
 
+(* The label rule P may be any between label_positions_ok and its demand at
+   terminators alone: label_positions_ok holds of every PHI, and the pass
+   rewrites labels only there and in terminators. *)
+Theorem supply_update_phis_label_rule:
+  (!i. label_positions_ok i ==> P i) /\ EVERY P bb.bb_instructions ==>
+  EVERY P (update_phis_for_split old new repls bb).bb_instructions
+Proof
+  rewrite_tac[update_phis_for_split_def] >>
+  simp_tac (srw_ss()) [] >>
+  pure_rewrite_tac[listTheory.EVERY_MAP, listTheory.EVERY_MEM] >>
+  rpt strip_tac >> rename1 `MEM inst _` >>
+  Cases_on `inst.inst_opcode = PHI` >> simp[] >>
+  qpat_x_assum `!i. label_positions_ok i ==> P i` irule >>
+  simp[label_positions_ok_def]
+QED
+
 Theorem supply_subst_terminator_label_positions:
   EVERY inst_wf bb.bb_instructions /\
   EVERY label_positions_ok bb.bb_instructions /\
@@ -3663,6 +3685,24 @@ Proof
   pure_rewrite_tac[listTheory.EVERY_MAP, listTheory.EVERY_MEM] >>
   rpt strip_tac >> rename1 `MEM inst _` >>
   Cases_on `is_terminator inst.inst_opcode` >> simp[] >>
+  irule supply_subst_label_preserves_label_positions >>
+  gvs[irSupplyTheory.block_ir_labels_def, listTheory.MEM_FLAT, listTheory.MEM_MAP] >>
+  metis_tac[]
+QED
+
+Theorem supply_subst_terminator_label_rule:
+  (!i. label_positions_ok i ==> P i) /\
+  (!i. is_terminator i.inst_opcode /\ P i ==> label_positions_ok i) /\
+  EVERY inst_wf bb.bb_instructions /\ EVERY P bb.bb_instructions /\
+  ~MEM new (block_ir_labels bb) ==>
+  EVERY P (subst_label_terminator old new bb).bb_instructions
+Proof
+  rewrite_tac[subst_label_terminator_def] >>
+  simp_tac (srw_ss()) [] >>
+  pure_rewrite_tac[listTheory.EVERY_MAP, listTheory.EVERY_MEM] >>
+  rpt strip_tac >> rename1 `MEM inst _` >>
+  Cases_on `is_terminator inst.inst_opcode` >> simp[] >>
+  qpat_x_assum `!i. label_positions_ok i ==> P i` irule >>
   irule supply_subst_label_preserves_label_positions >>
   gvs[irSupplyTheory.block_ir_labels_def, listTheory.MEM_FLAT, listTheory.MEM_MAP] >>
   metis_tac[]
@@ -3695,6 +3735,55 @@ Proof
   Cases_on `fresh_inst_id s2` >>
   gvs[build_split_block_supply_def, label_positions_ok_def] >>
   metis_tac[supply_forwarding_label_positions]
+QED
+
+Theorem insert_split_supply_label_rule:
+  (!i. label_positions_ok i ==> P i) /\
+  (!i. is_terminator i.inst_opcode /\ P i ==> label_positions_ok i) /\
+  ir_supply_covers_fn s fn /\
+  fn_inst_wf fn /\ EVERY P (fn_insts fn) /\
+  MEM pred fn.fn_blocks /\ MEM target fn.fn_blocks /\
+  insert_split_supply s fn pred target = (fn',s') ==>
+  EVERY P (fn_insts fn')
+Proof
+  rpt strip_tac >>
+  `!bb. MEM bb fn.fn_blocks ==> EVERY inst_wf bb.bb_instructions` by
+    (gvs[fn_inst_wf_def, listTheory.EVERY_MEM] >> metis_tac[]) >>
+  `!bb. MEM bb fn.fn_blocks ==> EVERY P bb.bb_instructions` by
+    (qpat_x_assum `EVERY P _` mp_tac >>
+     rewrite_tac[fn_insts_def, ctxLookupAgreeHelpersTheory.fn_insts_EVERY_block] >>
+     simp[listTheory.EVERY_MEM]) >>
+  drule_then strip_assume_tac insert_split_supply_labels >>
+  rename1 `build_split_block_supply s pred target = (split,repls,s')` >>
+  `~MEM split.bb_label s.irs_used_labels` by
+    (qpat_x_assum `build_split_block_supply _ _ _ = _` mp_tac >>
+     simp[build_split_block_supply_def] >>
+     Cases_on `fresh_ir_label s` >>
+     rename1 `fresh_ir_label s = (lbl,s0)` >>
+     drule irSupplyTheory.fresh_ir_label_contract >> strip_tac >>
+     Cases_on `build_forwarding_assigns_supply s0
+       (nub (phi_vars_needing_forward pred.bb_label pred target.bb_instructions))` >>
+     PairCases_on `r` >> Cases_on `fresh_inst_id r1` >>
+     simp[] >> strip_tac >> gvs[]) >>
+  `~MEM split.bb_label (block_ir_labels pred)` by
+    (gvs[ir_supply_covers_fn_def, list_subset_def, irSupplyTheory.fn_ir_labels_def,
+         listTheory.EVERY_MEM, listTheory.MEM_FLAT, listTheory.MEM_MAP] >>
+     metis_tac[]) >>
+  `EVERY P split.bb_instructions` by
+    metis_tac[supply_split_label_positions, listTheory.EVERY_MONOTONIC] >>
+  `EVERY P
+    (subst_label_terminator target.bb_label split.bb_label pred).bb_instructions` by
+    metis_tac[supply_subst_terminator_label_rule] >>
+  `!bb. MEM bb fn'.fn_blocks ==> EVERY P bb.bb_instructions` suffices_by
+    (rewrite_tac[fn_insts_def, ctxLookupAgreeHelpersTheory.fn_insts_EVERY_block] >>
+     simp[listTheory.EVERY_MEM]) >>
+  gvs[insert_split_supply_def, listTheory.MEM_APPEND] >>
+  rpt strip_tac >> gvs[] >> qpat_x_assum `MEM bb _` mp_tac >>
+  qid_spec_tac `bb` >> ho_match_mp_tac supply_replace_block_property >>
+  conj_tac
+  >- (ho_match_mp_tac supply_replace_block_property >> simp[]) >>
+  irule supply_update_phis_label_rule >>
+  Cases_on `pred.bb_label = target.bb_label` >> simp[]
 QED
 
 Theorem insert_split_supply_label_positions_ok:
@@ -3742,6 +3831,37 @@ Proof
   >- (ho_match_mp_tac supply_replace_block_property >> simp[]) >>
   irule supply_update_phis_label_positions >>
   Cases_on `pred.bb_label = target.bb_label` >> simp[]
+QED
+
+(* label_positions_ok asked of terminators only.  The pass and its simulation
+   read the rule nowhere else, so this holds at the O2 shape too, where
+   OFFSET, CODECOPY and ADD may name other labels. *)
+Definition terminator_labels_ok_def:
+  terminator_labels_ok inst <=>
+    is_terminator inst.inst_opcode ==> label_positions_ok inst
+End
+
+Theorem label_positions_ok_terminator_labels_ok:
+  label_positions_ok inst ==> terminator_labels_ok inst
+Proof
+  simp[terminator_labels_ok_def]
+QED
+
+Theorem every_label_positions_ok_terminator_labels_ok:
+  EVERY label_positions_ok insts ==> EVERY terminator_labels_ok insts
+Proof
+  simp[listTheory.EVERY_MEM, terminator_labels_ok_def]
+QED
+
+Theorem insert_split_supply_terminator_labels_ok:
+  ir_supply_covers_fn s fn /\
+  fn_inst_wf fn /\ EVERY terminator_labels_ok (fn_insts fn) /\
+  MEM pred fn.fn_blocks /\ MEM target fn.fn_blocks /\
+  insert_split_supply s fn pred target = (fn',s') ==>
+  EVERY terminator_labels_ok (fn_insts fn')
+Proof
+  mp_tac (Q.INST [`P` |-> `terminator_labels_ok`] insert_split_supply_label_rule) >>
+  simp[terminator_labels_ok_def]
 QED
 
 (* Reverse successful PHI entry uses the same fixed-snapshot operand equality. *)
@@ -4326,7 +4446,7 @@ QED
 
 Theorem supply_block_image_exec_body:
   wf_function fn /\ fn_inst_wf fn /\
-  EVERY label_positions_ok (fn_insts fn) /\ MEM bb fn.fn_blocks /\
+  EVERY terminator_labels_ok (fn_insts fn) /\ MEM bb fn.fn_blocks /\
   supply_state_agree fn st st' /\
   st.vs_current_bb = st'.vs_current_bb /\ st.vs_inst_idx = st'.vs_inst_idx /\
   phi_prefix_length bb.bb_instructions <= st.vs_inst_idx ==>
@@ -4343,14 +4463,15 @@ Proof
   >- (`(EL st.vs_inst_idx bb.bb_instructions).inst_opcode <> PHI` by
         metis_tac[supply_body_non_phi] >>
       `inst_wf (EL st.vs_inst_idx bb.bb_instructions) /\
-       label_positions_ok (EL st.vs_inst_idx bb.bb_instructions)` by
-        (qpat_x_assum `EVERY label_positions_ok _` mp_tac >>
+       terminator_labels_ok (EL st.vs_inst_idx bb.bb_instructions)` by
+        (qpat_x_assum `EVERY terminator_labels_ok _` mp_tac >>
          rewrite_tac[fn_insts_def, ctxLookupAgreeHelpersTheory.fn_insts_EVERY_block] >>
          gvs[fn_inst_wf_def, listTheory.EVERY_MEM] >>
          metis_tac[listTheory.EL_MEM]) >>
       Cases_on `is_terminator (EL st.vs_inst_idx bb.bb_instructions).inst_opcode`
       >- (`EL st.vs_inst_idx bb.bb_instructions = LAST bb.bb_instructions` by
             (gvs[bb_well_formed_def, listTheory.LAST_EL] >> metis_tac[]) >>
+          fs[terminator_labels_ok_def] >>
           mp_tac (Q.INST [`i` |-> `st.vs_inst_idx`,
             `inst` |-> `EL st.vs_inst_idx bb.bb_instructions`]
             supply_block_image_step_terminator) >>
@@ -4536,27 +4657,36 @@ Proof
      simp[stackPlanTypesTheory.is_label_operand_def, venomStateTheory.get_label_def]) >> simp[]
 QED
 
-Theorem supply_multi_successor_jump:
-  EVERY label_positions_ok bb.bb_instructions /\ 1 < num_succs bb ==>
+Theorem supply_multi_successor_jump_terminator_labels:
+  EVERY terminator_labels_ok bb.bb_instructions /\ 1 < num_succs bb ==>
   (LAST bb.bb_instructions).inst_opcode = JMP \/
   (LAST bb.bb_instructions).inst_opcode = JNZ
 Proof
   strip_tac >>
   `bb.bb_instructions <> []` by
     (Cases_on `bb.bb_instructions` >> gvs[num_succs_def, bb_succs_def]) >>
-  `label_positions_ok (LAST bb.bb_instructions)` by
+  `terminator_labels_ok (LAST bb.bb_instructions)` by
     (gvs[listTheory.EVERY_EL, listTheory.LAST_EL] >>
      first_x_assum irule >> Cases_on `bb.bb_instructions` >> gvs[]) >>
   spose_not_then strip_assume_tac >>
   `get_successors (LAST bb.bb_instructions) = []` by
-    (Cases_on `(LAST bb.bb_instructions).inst_opcode` >>
-     simp[get_successors_def, is_terminator_def] >>
-     gvs[label_positions_ok_def] >>
-     imp_res_tac supply_get_successors_no_labels >>
-     qpat_x_assum `get_successors _ = []` mp_tac >>
-     simp[get_successors_def, is_terminator_def]) >>
+    (Cases_on `is_terminator (LAST bb.bb_instructions).inst_opcode`
+     >- (irule supply_get_successors_no_labels >>
+         Cases_on `(LAST bb.bb_instructions).inst_opcode` >>
+         gvs[terminator_labels_ok_def, label_positions_ok_def, is_terminator_def]) >>
+     simp[get_successors_def]) >>
   gvs[num_succs_def, bb_succs_def] >>
   Cases_on `bb.bb_instructions` >> gvs[]
+QED
+
+Theorem supply_multi_successor_jump:
+  EVERY label_positions_ok bb.bb_instructions /\ 1 < num_succs bb ==>
+  (LAST bb.bb_instructions).inst_opcode = JMP \/
+  (LAST bb.bb_instructions).inst_opcode = JNZ
+Proof
+  metis_tac[supply_multi_successor_jump_terminator_labels,
+            label_positions_ok_terminator_labels_ok,
+            every_label_positions_ok_terminator_labels_ok]
 QED
 
 Theorem no_djmp_num_succs:
@@ -4615,7 +4745,7 @@ QED
 
 Theorem supply_ready_run_block_body:
   wf_function fn /\ fn_inst_wf fn /\
-  EVERY label_positions_ok (fn_insts fn) /\
+  EVERY terminator_labels_ok (fn_insts fn) /\
   supply_ready fn pred target split repls u v /\
   lookup_block u.vs_current_bb fn.fn_blocks = SOME bb ==>
   lift_result (supply_body_exit fn pred target split bb)
@@ -4671,7 +4801,7 @@ QED
 
 Theorem supply_body_exit_entry_pair:
   wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\
-  EVERY label_positions_ok (fn_insts fn) /\
+  EVERY terminator_labels_ok (fn_insts fn) /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
   MEM pred fn.fn_blocks /\ MEM target fn.fn_blocks /\ 1 < num_succs pred /\
   build_split_block_supply s pred target = (split,repls,s') /\
@@ -4693,13 +4823,13 @@ Proof
   `split.bb_label <> bb.bb_label` by
     (drule_all supply_split_label_not_old >>
      simp[fn_labels_def, listTheory.MEM_MAP] >> metis_tac[]) >>
-  `EVERY label_positions_ok pred.bb_instructions` by
-    (qpat_x_assum `EVERY label_positions_ok _` mp_tac >>
+  `EVERY terminator_labels_ok pred.bb_instructions` by
+    (qpat_x_assum `EVERY terminator_labels_ok _` mp_tac >>
      rewrite_tac[fn_insts_def, ctxLookupAgreeHelpersTheory.fn_insts_EVERY_block] >>
      simp[listTheory.EVERY_MEM] >> metis_tac[]) >>
   `bb = pred ==> ((LAST bb.bb_instructions).inst_opcode = JMP \/
     (LAST bb.bb_instructions).inst_opcode = JNZ)` by
-    metis_tac[supply_multi_successor_jump] >>
+    metis_tac[supply_multi_successor_jump_terminator_labels] >>
   Cases_on `bb = pred /\ m.vs_current_bb = target.bb_label`
   >- (gvs[supply_entry_pair_def] >> disj2_tac >>
       simp[supply_pending_def] >>
@@ -4712,7 +4842,7 @@ QED
 
 Theorem supply_ready_run_block:
   wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\
-  EVERY label_positions_ok (fn_insts fn) /\
+  EVERY terminator_labels_ok (fn_insts fn) /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
   MEM pred fn.fn_blocks /\ MEM target fn.fn_blocks /\ 1 < num_succs pred /\
   build_split_block_supply s pred target = (split,repls,s') /\
@@ -4746,7 +4876,9 @@ Theorem supply_ready_run_block_forward:
     lift_result (supply_entry_pair fn s pred target split repls)
       (supply_state_agree fn) (supply_state_agree fn) r r'
 Proof
-  strip_tac >> drule_all supply_ready_run_block >>
+  strip_tac >>
+  drule every_label_positions_ok_terminator_labels_ok >> strip_tac >>
+  drule_all supply_ready_run_block >>
   disch_then (qspecl_then [`fuel`, `ctx`] mp_tac) >> simp[]
 QED
 
@@ -4764,7 +4896,9 @@ Theorem supply_ready_run_block_reverse:
     lift_result (supply_entry_pair fn s pred target split repls)
       (supply_state_agree fn) (supply_state_agree fn) r r'
 Proof
-  strip_tac >> drule_all supply_ready_run_block >>
+  strip_tac >>
+  drule every_label_positions_ok_terminator_labels_ok >> strip_tac >>
+  drule_all supply_ready_run_block >>
   disch_then (qspecl_then [`fuel`, `ctx`] mp_tac) >> simp[]
 QED
 
@@ -4819,7 +4953,7 @@ QED
    block on less, since a terminating block run is fuel-monotone. *)
 Theorem supply_ready_run_block_fuel[local]:
   wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\
-  EVERY label_positions_ok (fn_insts fn) /\
+  EVERY terminator_labels_ok (fn_insts fn) /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
   MEM pred fn.fn_blocks /\ MEM target fn.fn_blocks /\ 1 < num_succs pred /\
   build_split_block_supply s pred target = (split,repls,s') /\
@@ -4852,7 +4986,7 @@ QED
    step more. *)
 Theorem supply_run_blocks_forward_fuel:
   wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\
-  EVERY label_positions_ok (fn_insts fn) /\
+  EVERY terminator_labels_ok (fn_insts fn) /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
   MEM pred fn.fn_blocks /\ MEM target fn.fn_blocks /\ 1 < num_succs pred /\
   build_split_block_supply s pred target = (split,repls,s') /\
@@ -4933,7 +5067,7 @@ Finalise supply_run_blocks_forward_fuel
 
 Theorem supply_run_blocks_forward:
   wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\
-  EVERY label_positions_ok (fn_insts fn) /\
+  EVERY terminator_labels_ok (fn_insts fn) /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
   MEM pred fn.fn_blocks /\ MEM target fn.fn_blocks /\ 1 < num_succs pred /\
   build_split_block_supply s pred target = (split,repls,s') /\
@@ -4966,7 +5100,7 @@ QED
 
 Theorem supply_run_blocks_reverse:
   wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\
-  EVERY label_positions_ok (fn_insts fn) /\
+  EVERY terminator_labels_ok (fn_insts fn) /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
   MEM pred fn.fn_blocks /\ MEM target fn.fn_blocks /\ 1 < num_succs pred /\
   build_split_block_supply s pred target = (split,repls,s') /\
@@ -6667,6 +6801,7 @@ Resume supply_run_blocks_gas_events_prefix[ready]:
   drule_all supply_ready_image_lookup >> strip_tac >>
   drule_all supply_ready_gas_events_body >>
   disch_then (qspecl_then [`fn.fn_name`, `k`, `ctx`] assume_tac) >>
+  drule every_label_positions_ok_terminator_labels_ok >> strip_tac >>
   drule_all supply_ready_run_block >>
   disch_then (qspecl_then [`k`, `ctx`] mp_tac) >>
   `fn'.fn_name = fn.fn_name` by metis_tac[insert_split_supply_name] >>
