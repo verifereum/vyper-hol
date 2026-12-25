@@ -2786,6 +2786,31 @@ QED
 
 (* ===== One position of the fold ===== *)
 
+(* ADMITTED: the step below at SUC p = 53, for its case p = 52.  The
+   hypotheses are the ones stretch_mid_position has there; its clauses for
+   other positions are vacuous and left out.
+   Owed route: stretch_entry_le_sites_52 (o2DynSepComposeScratch) with the
+   relation at 44, 49 and 52 together. *)
+Theorem stretch_mid_position_53[local]:
+  MEM g (ctx_fn_names C) /\
+  lookup_function g (stretch_ctx C form 52 g).ctx_functions = SOME (form 52 g) /\
+  lookup_function g (stretch_ctx C form 53 g).ctx_functions = SOME (form 53 g) /\
+  (?observed sp out.
+     fn_pass_step rpolicy (EL 52 o2_fn_passes) observed sp (form 52 g) out /\
+     out.fpo_function = form 53 g) /\
+  o1_fn_shape_at ShapeO2 (stretch_ctx C form 52 g) (form 52 g) /\
+  o2_fn_row_djmp_inv 52 (form 52 g) /\
+  fn_calls_within (\h. list_precedes h g names) (form 52 g) /\
+  callee_first names (MAP (form 56) (ctx_fn_names C)) /\
+  EVERY (\fn. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn))
+    (stretch_ctx C form 52 g).ctx_functions ==>
+  mid_fn_rel (\X fn s. ctx_labels_bound X s.vs_labels) (\e. F)
+    (stretch_ctx C form 52 g) (stretch_ctx C form 53 g)
+    (form 52 g) (form 53 g)
+Proof
+  cheat
+QED
+
 (* TEMPORARILY CHEATED - the step at input 52 has the label guard
    but no site fact at input 43 to carry.
 Proof
