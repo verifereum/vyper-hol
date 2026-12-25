@@ -2,8 +2,9 @@
  * Scratch: code rows of the O2 walk that had no text.  Every Theorem whose
  * proof is `cheat` is a statement only, not a result.
  *
- * - the O2 pointer row at the output of LowerDload (27), MakeSSA (2, 10)
- *   and Mem2Var (9), each at the input's own P;
+ * - the O2 pointer row at the output of LowerDload (27), MakeSSA (2, 10),
+ *   Mem2Var (9), AffineFolding (4, 15) and SCCP (6, 12, 20), each at the
+ *   input's own P;
  * - ctx_invoke_param_arity_ok at rows 1 and 9.
  *)
 Theory o2CodeRowsScratch
@@ -811,6 +812,26 @@ Proof
     (drule_then strip_assume_tac) >>
   fs[o2_fn_row_djmp_inv_def, o2_fn_row_def, o1_fn_shape_at_def, Excl "isPREFIX"] >>
   drule_all m2v_fn_static_o2_ptr_ok >> simp[]
+QED
+
+(* The between-text of af_stage_static_o2_ptr_ok's first conjunct.  The pass
+   keeps the pointer-derived variables of o2_ptr_ok's three root sets, each
+   taken at the function's own roots, and adds no observed variable; the
+   PHIs are the input's.  Givers at af_stage_static_o2_ptr_ok: wf_function
+   and fn_inst_wf the shape, wf_ssa the row (R8 at 3 and 14). *)
+Theorem af_transform_function_ptr_vars:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn ==>
+  fn_pv P (af_transform_function fn) = fn_pv P fn /\
+  pointer_derived_vars (af_transform_function fn)
+      (alloca_roots (af_transform_function fn)) =
+    pointer_derived_vars fn (alloca_roots fn) /\
+  pointer_derived_vars (af_transform_function fn)
+      (ptr_roots P (af_transform_function fn) DIFF
+       alloca_roots (af_transform_function fn)) =
+    pointer_derived_vars fn (ptr_roots P fn DIFF alloca_roots fn) /\
+  fn_obs (af_transform_function fn) SUBSET fn_obs fn
+Proof
+  cheat
 QED
 
 Theorem inliner_param_index_before_retpc[local]:
