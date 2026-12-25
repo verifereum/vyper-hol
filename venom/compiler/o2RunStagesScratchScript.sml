@@ -2677,6 +2677,24 @@ Proof
   cheat
 QED
 
+(* The carries of the ten passes above that have none, at the pass's function
+   transform: a function at the walk's row and shape keeps the discipline.
+   C is the pass's input context.  Suppliers: o1_fn_shape_at from
+   o1_ctx_shape_at ShapeO2 C; the row from the walk's row family at j; the
+   transform's equation and the supply clause from fn_pass_step. *)
+fun transform_keep js hyps result = ``
+  MEM j ^js /\ o1_fn_shape_at ShapeO2 C fn /\ o2_fn_row_djmp_inv j fn /\
+  ^hyps /\ ^(nb ``^o2_restore_discipline fn``) ==>
+  ^(nb ``^o2_restore_discipline ^result``)``;
+
+(* SCCP at positions 6, 12 and 20. *)
+Theorem sccp_function_o2_restore_discipline:
+  ^(transform_keep ``[5; 11; 19]`` ``sccpDefs$sccp_function fn = SOME fn'``
+      ``fn':ir_function``)
+Proof
+  cheat
+QED
+
 (* ===== The joint isolation fact J under the called-function guard ===== *)
 
 (* The forwarding lane's definition (ricfRev4rPreflight), verbatim. *)
