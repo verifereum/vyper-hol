@@ -560,19 +560,6 @@ Proof
   rpt strip_tac >> drule frag_reachable_own_or_call_ind >> simp[]
 QED
 
-(* Readings that agree at every event of f's run keep the row, so the pairing of
-   a pass that deletes no GAS instruction is stated at one state. *)
-Theorem lowered_row_same_readings:
-  ALL_DISTINCT (fn_labels f) /\ (^(distinct_labels ``X:venom_context``)) /\
-  (!fuel. gas_event_pad (\e. F) (gas_events_blocks fuel X f s)
-            s.vs_gas_readings rs) /\
-  ^(lowered ``X:venom_context`` ``f:ir_function`` s) ==>
-  ^(lowered ``X:venom_context`` ``f:ir_function``
-      ``s with vs_gas_readings := rs``)
-Proof
-  cheat
-QED
-
 (* The filtered form of lowered_row_same_readings, on the states themselves:
    f's run on rs, up to a state in ok, is its run on s's own readings.  Read
    for the readings' change at a pass that deletes no GAS, and for a callee of
@@ -822,6 +809,31 @@ Proof
     (fn th => PURE_REWRITE_TAC[GSYM (SIMP_RULE (srw_ss()) [] th)]) >> simp[]) >>
   qexistsl_tac [`fuel`,`m`] >> simp[LENGTH_TAKE_EQ]
 
+QED
+
+(* Readings that agree at every event of f's run keep the row, so the pairing of
+   a pass that deletes no GAS instruction is stated at one state. *)
+Theorem lowered_row_same_readings:
+  ALL_DISTINCT (fn_labels f) /\ (^(distinct_labels ``X:venom_context``)) /\
+  (!fuel. gas_event_pad (\e. F) (gas_events_blocks fuel X f s)
+            s.vs_gas_readings rs) /\
+  ^(lowered ``X:venom_context`` ``f:ir_function`` s) ==>
+  ^(lowered ``X:venom_context`` ``f:ir_function``
+      ``s with vs_gas_readings := rs``)
+Proof
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  mp_tac (Q.INST [`ok` |-> `\w:venom_state. T`, `u` |-> `v`]
+    frag_reachable_replay) >> simp[] >>
+  impl_tac >-
+    (rpt strip_tac >> irule midRu45PaddingTheory.gas_event_pad_prefix >>
+     qexists_tac `gas_events_blocks fuel X f s` >> simp[] >>
+     simp[rich_listTheory.IS_PREFIX_APPEND] >>
+     qexists_tac `DROP m (gas_events_blocks fuel X f s)` >> simp[]) >>
+  disch_then (qx_choosel_then [`s2`,`w`] strip_assume_tac) >>
+  `lowered_mem_fact eom X fn inst w` by metis_tac[] >>
+  qpat_x_assum `v = w with vs_gas_readings := _`
+    (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
+  asm_rewrite_tac[dftContractGasTheory.lowered_mem_fact_gas_readings]
 QED
 
 (* Reader: le_sites_replay, whose dyn_sep and le_static_access_ok ask
