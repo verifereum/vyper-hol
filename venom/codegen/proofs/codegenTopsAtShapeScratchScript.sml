@@ -389,6 +389,38 @@ Proof
   simp[venom_frame_rel_def] >> metis_tac[]
 QED
 
+(* codegen_correct_fin (e2eCorrectness) at either shape: codegen_correct_at for
+   the identity finalizer, codegen_correct_asm_opt_own_at for the optimizer.
+   A ShapeO2 unit whose data names no label meets opt_result_transfer, which
+   the latter asks. *)
+Theorem codegen_correct_fin_at:
+  !sh fuel fin rpolicy unit cplan prog prog' Inv vs es.
+    fin IN accepted_finalizers /\
+    generate_context_plan unit.cu_context = SOME cplan /\
+    codegen_assembly rpolicy unit = SOME prog /\
+    fin rpolicy prog = SOME prog' /\
+    unit_shape_ok_at sh unit /\
+    codegen_context_obligations Inv unit.cu_context cplan /\
+    codegen_reachability_package Inv unit.cu_context vs /\
+    (fin = K SOME ==> initial_ctx_rel cplan prog unit.cu_context vs es) /\
+    (fin = asm_opt_finalizer ==>
+      label_flow_own_ok_at sh unit.cu_context /\
+      code_end_offset_ok_at sh Inv unit.cu_context /\
+      sym_unit_static_ok_at sh unit /\
+      (sh = ShapeO2 ==>
+         unit_data_refs_ok unit /\ unit_data_label_refs unit = []) /\
+      vs.vs_code = assemble prog' ++ vs.vs_data_section /\
+      codegen_asm_entry_rel_reloc (lo_reloc prog prog') cplan prog vs
+        (entry_asm_state vs es) /\
+      asm_frame_rel prog' vs.vs_data_section es (entry_asm_state vs es) es)
+    ==>
+    ?r es'. run_call es = SOME (r, es') /\
+            (frame_resource_starved es r es' \/
+             venom_frame_rel es r es' (run_context fuel unit.cu_context vs))
+Proof
+  cheat
+QED
+
 Overload cut_gas[local] = ``2 * dimword (:256)``
 
 Overload cut_suffix_steps[local] = ``\ctx prog.
