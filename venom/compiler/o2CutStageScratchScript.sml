@@ -281,8 +281,8 @@ fun cut_stage th =
 
 (* ===== The passes with a filtered pull-back ===== *)
 
-(* The stale fact at 28 and 33 has no row that gives it: the restore
-   discipline of o2_stale_run_upto_of_safe is a row at 16 and 25 only. *)
+(* The stale fact at 28 and 33: o2_stale_run_upto_of_safe, its restore
+   discipline there by o2_restore_discipline_fold. *)
 Theorem dse_memory_cut_stage:
   ^(cut_stage dse_memory_run_stage)
 Proof

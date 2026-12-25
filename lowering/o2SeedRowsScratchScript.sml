@@ -14,7 +14,8 @@ Ancestors
   o2FunctionInlinerContract functionInlinerPtrCheck ptrDiscipline callLayoutDefs
   o2IdleFwdTexts o2StepFactSchedule o2CompileEntry o2PolicySpec compileUnit
   vyperTypeContract vyperCompiler immSectionDead e2eEntry callRawVariant
-  functionInlinerContract o1PassContract o2PassContract o2PassDataRefs
+  functionInlinerContract functionInlinerRestoreContract o1PassContract
+  o2PassContract o2PassDataRefs
   o2FnRowCheck unitShapeDefs lowerDloadDefs staticLayoutDefs stackPlanGen
   codegen codegenO2Vars codegenSymO2Rel fcgDefs irSupply venomCompilerTypes venomFnScheduleRunner
   venomPassDispatcher venomPassSchedule venomPipelineRunner venomPolicyTypes
@@ -257,6 +258,19 @@ Theorem lowered_invoke_matches_callee:
       LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts callee)) /\
     EVERY (\r. raw_return_user_arity r = SOME (LENGTH inst.inst_outputs))
       (fn_return_insts callee)
+Proof
+  cheat
+QED
+
+(* The restore discipline at the walk's input, over the five pre-walk stages:
+   lowered_inl_restore_discipline, prewalk_inl_restore_discipline at each stage
+   but the inliner and inliner_inl_restore_discipline there (all three in
+   o2RunStagesScratch).  The inliner's shape is o2_lowered_inliner_shape_ok's,
+   carried to it by o2_pair_inliner_shape. *)
+Theorem o2_walk_input_restore_discipline:
+  !deploy mods exps rp runtime_bc unit layouts addr art out pre supply.
+    ^ran /\ ^pre_walk ==>
+    EVERY inl_restore_discipline (reachable_ctx pre.cu_context).ctx_functions
 Proof
   cheat
 QED

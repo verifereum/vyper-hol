@@ -150,12 +150,41 @@ val source_events = ``
   gas_events_blocks fuel (all_at C form 0) fn
     ^(entry ``vs:venom_state`` ``lbl:string``)``;
 
+(* The single-definition hypothesis of make_ssa_o2_restore_discipline, at
+   form 1. *)
+val window_single_at_1 =
+  subst [``unit.cu_context`` |-> ``all_at C form 1``]
+    (snd (dest_imp (concl lowered_window_single_def)));
+
+(* The pass carries of the restore discipline, joined.  Users: upto_hyps at 16
+   and 25, dse_memory_cut_stage at 28 and cse_cut_stage at 33.
+   By the index of the pass, whose input is the form of that index:
+   - 0: inl_restore_discipline_simplify_cfg_no_phis (landed), then
+     o2_restore_discipline_of_inl;
+   - 1 and 9: make_ssa_, 7, 13, 18, 20 and 31: ae_, 24: ricf_, 27 and 32: ru_,
+     28, 29 and 30: dse_o2_restore_discipline (o2RunStagesScratch);
+   - no text: PhiElimination at 2, 10 and 17, AffineFolding at 3 and 14,
+     AlgebraicOptimization at 4 and 15, SCCP at 5, 11 and 19, SimplifyCFG at 6,
+     12 and 22, Mem2Var at 8, LoadElimination at 16 and 25, RevertToAssert at
+     21, InternalReturnCopyForwarding at 23, LowerDload at 26.
+   Givers of the hypotheses:
+   - the discipline at 0: o2_walk_input_restore_discipline (o2SeedRowsScratch);
+   - the single definitions at 1: lowered_window_single_def, and the carries
+     from it to 1, owed; at 9 they come inside, by m2v_window_single_def;
+   - the pointer clause at 8 and 24: o2_safe_cut there.  It is asked below k
+     only, since the safety at 24 itself reads the discipline at 16. *)
+Theorem o2_restore_discipline_fold:
+  ^code_hyps /  EVERY inl_restore_discipline (all_at C form 0).ctx_functions /  ^window_single_at_1 /  MEM k [16; 25; 28; 33] /  (!j. MEM j [8; 24] /\ j < k ==>
+       ?P. EVERY (o2_ptr_ok P) (all_at C form j).ctx_functions) ==>
+  EVERY ^discipline (all_at C form k).ctx_functions
+Proof
+  cheat
+QED
+
 (* The facts of one readings list: vs is the source's entry state with that
    list, w the target's, and they agree on the first n events.
    Suppliers:
-   - the discipline at 16 and 25: lowered_, prewalk_ and
-     inliner_inl_restore_discipline to the walk's input, and the pass carries
-     of o2RunStagesScratch; the carries 1 to 16 and 17 to 25 are not joined.
+   - the discipline at 16 and 25: o2_restore_discipline_fold.
      It is a code antecedent gated by two reviews, the candidates review and
      the separation review: nothing is proved under it before both;
    - the shape at 56: the schedule's;
