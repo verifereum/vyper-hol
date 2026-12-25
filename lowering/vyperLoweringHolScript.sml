@@ -25,7 +25,6 @@ Ancestors
   e2eO2StaticExit[qualified,ignore_grammar]
   e2eCodeFrame ownSymSrcUnit
   e2eCallTraceBound
-  runtimeSymSrcDynarrayAppend runtimeSymSrcModuleArgPreservation runtimeSymSrcRuntimeBoundary runtimeSymSrcStatements
   e2eTransactionBoundary
   (* definitions *)
   moduleLowering compileUnit
@@ -33,10 +32,8 @@ Ancestors
   totalBalanceOverflow
   dallocaBlueprintArgs
   dallocaCreateCopy dallocaCreateGeometry
-  createCtorStraightBand createMarkedPath createSizeEdgePC createSourceOrderProps
-  rawCallCalldataPeakMemory
+  createMarkedPath createSourceOrderProps
   runtimePeakMemoryBound
-  loweringRuntimeAllocationHistory loweringRuntimeRawVariantHistory
   loweringCallBudgetBounds
   moduleLoweringProps entryDispatchProps entryDecodeProps
   abiDecodeStaticProps entryDecodeStaticProps entryDecodePlanProps
@@ -55,7 +52,6 @@ Ancestors
   stmtSimReason stmtSimReasonExpr stmtSimReasonStorage stmtSimForRange
   stmtSimDeclMem stmtSimDeclEmpty exprSimStorageCopy stmtSimAssignStore stmtSimAugAssign
   stmtSimAssign stmtSimAssignMem stmtSimAssignTuple
-  storageCopyBodyRaisePtr
   storageDecodeAgree
   stmtSimAssignStorage stmtSimStoreCopy storageCopyLive stmtSimAssignStorageCopy
   stmtSimAssignAttr
@@ -114,8 +110,6 @@ Ancestors
   (* closed-world request-cut guard and producer *)
   e2eOutcomesProducer requestCutSelectedReplay
   (* providers awaiting their consumers *)
-  bodyPtrTypeBuiltinsBytesUintSemantics
-  bodyFullCustomErrorTailMods
   internalReturnMemoryMem bodyFullIntCallByteFrame
   bodyFullIntCall bodyFullIntCallCallee[qualified,ignore_grammar]
   bodyFullIntCallArgs[qualified,ignore_grammar] compileExprAllocaFresh
