@@ -292,7 +292,9 @@ QED
 
 (* o2_schedule_stages_supply at o2_fn_passes and o2_fn_row_no_djmp, with
    o2_walk_rows_linear and o2_fn_passes_data_refs_ok for its two premises on
-   the passes. *)
+   the passes.  The last antecedent is that text's two Mem2Var hypotheses, on
+   the function each step at position 8 of this run is given.  They have no
+   giver yet and go no higher than this text. *)
 Theorem o2_walk_stages_idle_fwd:
   !policy rp names u s u' s'.
   resolve_o1_policy policy = SOME rp /\
@@ -302,7 +304,15 @@ Theorem o2_walk_stages_idle_fwd:
   o1_ctx_shape_at ShapeO2 u.cu_context /\
   unit_labels_wf u /\ unit_data_refs_ok u /\
   ALL_DISTINCT names /\ (!n. MEM n names <=> MEM n (ctx_fn_names u.cu_context)) /\
-  ir_supply_inst_ok s ==>
+  ir_supply_inst_ok s /\
+  (!done name todo cur su fn f0 ls ds s0.
+     names = done ++ name::todo /\
+     run_named_fn_schedules execute_configured_fn_pass rp o2_fn_passes done
+       u s = SOME (cur,su) /\
+     lookup_unique_function name cur.cu_context.ctx_functions = SOME fn /\
+     run_configured_fn_pass_fold execute_configured_fn_pass rp
+       (TAKE 8 o2_fn_passes) cur su fn [] [] = SOME (f0,ls,ds,s0) ==>
+     m2v_promotable_wf f0 /\ m2v_return_size_bounded f0) ==>
   unit_labels_wf u' /\ unit_data_refs_ok u' /\ ir_supply_inst_ok s' /\
   ?stage relss.
     observed_steps rp o2_fn_passes names stage /\

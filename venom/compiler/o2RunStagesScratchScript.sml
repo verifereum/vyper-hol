@@ -1599,6 +1599,24 @@ Proof
   cheat
 QED
 
+(* MakeSSA's pointer antecedent at position 1, the output of the walk's first
+   SimplifyCFG, in the form m2v_stage_static_o2_ptr_ok gives it at 9.
+   - The pointer rows at the input: inliner_stage_inv_at ShapeO2, on its own P;
+     the walk's input is the reachable part of the inliner's context.
+   - Function by function: simplify_cfg_ptr_ok_o2 and
+     simplify_cfg_ptr_defs_ok_o2.  Their no-PHI premise is R2 at 0, which
+     leaves only vacuous PHI facts to simplify_cfg_fn_ok. *)
+Theorem simplify_cfg_first_stage_static_o2_ptr_ok:
+  ctx_pass_stage rpolicy (CFP_Simple VP_SimplifyCFG) view C C' /\
+  o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_djmp_inv 0) C.ctx_functions /\
+  EVERY (\fn. o2_ptr_ok P fn /\ o2_ptr_ok P (reachable_fn fn) /\
+              ptr_defs_ok P (reachable_fn fn)) C.ctx_functions ==>
+  EVERY (\fn. o2_ptr_ok P fn /\ o2_ptr_ok P (reachable_fn fn) /\ ptr_defs_ok P fn)
+    C'.ctx_functions
+Proof
+  cheat
+QED
+
 (* MakeSSA at positions 2, 10.
    - make_ssa_precondition: o2_make_ssa_input_precondition at 9, from the
      row and the shape; at 1, R7, R5 and R2 (no PHI) make its PHI conjuncts

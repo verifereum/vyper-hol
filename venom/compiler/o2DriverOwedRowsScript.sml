@@ -39,6 +39,7 @@ Ancestors
   o2ScfgDjumpSccpRow o2RunAssignElim o2DseStale o2StaticStageLift staticShadowDefs dftWaveStaticGasContract
   o2PtrRow o2LateRow loadElimSites ptrDiscipline contextRawReachable venomWf
   unitTransformDefs unitMemInv venomPipelineRunner venomPipelineDriver
+  venomFnScheduleRunner mem2varDefs[qualified]
   venomPassSchedule venomCompilerWf o2DataLayout irSupply callLayoutDefs fcgDefs
   codegenRel stackPlanGen passSimulationDefs venomExecSemantics venomInst callRawVariant
   venomState list codegenSymO2Rel staticAbortDefs dftGasOracleDefs o2FinalDataLabelResolve[qualified] asmOptO2Output[qualified]
@@ -347,17 +348,33 @@ QED
 
 (* ===== 5. The output's O2 shape ===== *)
 
-(* All 60 row contracts as one, the antecedent of o2_schedule_stages.  Main
-   has them one by one except at k = 0, 8, 23, 24 and 37. *)
+(* The 60 row contracts.  Mem2Var's, from row 8 to row 9, has two hypotheses
+   on the function it is given; no other step has one.  Main has the contracts
+   one by one except at k = 0, 8, 23, 24 and 37. *)
 Theorem o2_walk_rows_linear:
   resolve_o1_policy policy = SOME rpolicy ==>
-  rows_step_contracts_from_with_shape ShapeO2 o2_fn_row_no_djmp rpolicy 0 o2_fn_passes
+  rows_step_contracts_from_with_shape ShapeO2 o2_fn_row_no_djmp rpolicy 0
+    (TAKE 8 o2_fn_passes) /\
+  (!observed s fn out.
+     m2v_promotable_wf fn /\ m2v_return_size_bounded fn /\
+     fn_pass_step rpolicy (EL 8 o2_fn_passes) observed s fn out /\
+     o1_ctx_shape_at ShapeO2 observed.cu_context /\ ir_supply_inst_ok s /\
+     EVERY (\g. ?j. o2_fn_row_no_djmp j g) observed.cu_context.ctx_functions /\
+     o2_fn_row_no_djmp 8 fn ==>
+     o1_fn_shape_at ShapeO2 observed.cu_context out.fpo_function /\
+     fresh_names_ok s fn out.fpo_function /\
+     label_map_sources_ok fn out.fpo_function out.fpo_label_map /\
+     ir_supply_inst_ok out.fpo_supply /\
+     o2_fn_row_no_djmp 9 out.fpo_function) /\
+  rows_step_contracts_from_with_shape ShapeO2 o2_fn_row_no_djmp rpolicy 9
+    (DROP 9 o2_fn_passes)
 Proof
   cheat
 QED
 
 (* The antecedents on the walk's input are facts of the pruned pre-walk
-   output, which the walk-input text concludes. *)
+   output, which the walk-input text concludes.  The last one is the two
+   Mem2Var hypotheses of o2_walk_rows_linear, as in o2_walk_stages_idle_fwd. *)
 val output_hyps = ``
   resolve_o1_policy policy = SOME rpolicy /\
   run_venom_pipeline (K T) (K T) (K T) rpolicy o2_pipeline_spec unit = SOME out /\
@@ -366,7 +383,16 @@ val output_hyps = ``
   walk = prune_unit_fcg_unreachable pre (fcg_analyze pre.cu_context) /\
   o1_ctx_shape_at ShapeO2 walk.cu_context /\
   unit_labels_wf walk /\ unit_data_refs_ok walk /\ ir_supply_inst_ok supply /\
-  EVERY (o2_fn_row_no_djmp 0) walk.cu_context.ctx_functions``;
+  EVERY (o2_fn_row_no_djmp 0) walk.cu_context.ctx_functions /\
+  pre.cu_context.ctx_entry = SOME entry /\
+  (!done name todo cur su fn f0 ls ds s0.
+     fcg_postorder (fcg_analyze pre.cu_context) entry = done ++ name::todo /\
+     run_named_fn_schedules execute_configured_fn_pass rpolicy o2_fn_passes done
+       walk supply = SOME (cur,su) /\
+     lookup_unique_function name cur.cu_context.ctx_functions = SOME fn /\
+     run_configured_fn_pass_fold execute_configured_fn_pass rpolicy
+       (TAKE 8 o2_fn_passes) cur su fn [] [] = SOME (f0,ls,ds,s0) ==>
+     m2v_promotable_wf f0 /\ m2v_return_size_bounded f0)``;
 
 Theorem o2_output_shape:
   ^output_hyps ==> o1_ctx_shape_at ShapeO2 out.po_unit.cu_context
