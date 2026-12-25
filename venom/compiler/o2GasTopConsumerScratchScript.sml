@@ -174,7 +174,11 @@ val window_single_at_1 =
    - the pointer clause at 8 and 24: o2_safe_cut there.  It is asked below k
      only, since the safety at 24 itself reads the discipline at 16. *)
 Theorem o2_restore_discipline_fold:
-  ^code_hyps /  EVERY inl_restore_discipline (all_at C form 0).ctx_functions /  ^window_single_at_1 /  MEM k [16; 25; 28; 33] /  (!j. MEM j [8; 24] /\ j < k ==>
+  ^code_hyps /\
+  EVERY inl_restore_discipline (all_at C form 0).ctx_functions /\
+  ^window_single_at_1 /\
+  MEM k [16; 25; 28; 33] /\
+  (!j. MEM j [8; 24] /\ j < k ==>
        ?P. EVERY (o2_ptr_ok P) (all_at C form j).ctx_functions) ==>
   EVERY ^discipline (all_at C form k).ctx_functions
 Proof
