@@ -97,11 +97,14 @@ QED
 
 (* ===== The whole row: one P for every form from 37 to 47 ===== *)
 
+(* No row at 37: the syntax fact FmpLowering's input needs is in
+   o1_static_inv, by fmp_free_ctx. *)
+
 Theorem o2_late_ptr_use_37_47:
   o1_static_inv D (all_at C form 37) vs /\
   (!g. MEM g (ctx_fn_names C) ==> (^(at ``37n``)).fn_name = g) /\
   (!p g. 38 <= p /\ p <= 47 /\ MEM g (ctx_fn_names C) ==>
-     o2_fn_row_djmp_inv (p - 1) ^(at ``p - 1n``) /\
+     (p <> 38 ==> o2_fn_row_djmp_inv (p - 1) ^(at ``p - 1n``)) /\
      ?observed s out.
        fn_pass_step rpolicy (EL (p - 1) o2_fn_passes) observed s
          ^(at ``p - 1n``) out /\
