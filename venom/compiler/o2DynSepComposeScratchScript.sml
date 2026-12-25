@@ -138,7 +138,7 @@ Proof
   disch_tac >>
   `!i. i < LENGTH xs ==> roots_at (xs ++ ys) i = roots_at xs i /\
                           EL i (xs ++ ys) = EL i xs` by
-    simp[roots_at_def, TAKE_APPEND1, EL_APPEND1] >>
+    simp[roots_at_def, TAKE_APPEND1, rich_listTheory.EL_APPEND1] >>
   `!i g. gen_demanded xs i g ==> gen_demanded (xs ++ ys) i g` by
     (rw[gen_demanded_def] >> qexistsl_tac [`j`, `r`] >> simp[]) >>
   qpat_x_assum `dyn_sep _` (mp_tac o REWRITE_RULE [dyn_sep_def]) >>
@@ -198,7 +198,7 @@ Proof
      rpt gen_tac >> strip_tac >> irule trace_function_gas_cut_earlier >>
      qexists_tac `j` >> simp[]) >>
   `FILTER cut (frame_visits [] visits) = frame_visits [] (FILTER cut visits)` by
-    simp[frame_visits_def, FILTER_FILTER, CONJ_COMM] >>
+    simp[frame_visits_def, rich_listTheory.FILTER_FILTER, CONJ_COMM] >>
   `frame_visits [] visits =
     frame_visits [] (FILTER cut visits) ++ frame_visits [] suffix` by
     (qpat_x_assum `visits = _ ++ _` (mp_tac o AP_TERM ``frame_visits []``) >>

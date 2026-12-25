@@ -143,7 +143,7 @@ Theorem fmp_cut_variant_visit:
   gas_cut n (fmp_src_root vs' fmp gf) (s with vs_gas_readings := zs0)
 Proof
   rw[gas_cut_def, fmp_src_root_def] >>
-  imp_res_tac IS_PREFIX_LENGTH >> fs[LENGTH_APPEND] >> decide_tac
+  imp_res_tac rich_listTheory.IS_PREFIX_LENGTH >> fs[LENGTH_APPEND] >> decide_tac
 QED
 
 (* fmp_stretch_jump_operands over root_cut, at a visit inside the cut. *)

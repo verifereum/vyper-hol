@@ -489,7 +489,7 @@ Proof
   conj_tac >- fs[inl_reach_shared_taint_def] >>
   irule inl_reach_alloc_dynamic_mem >>
   rpt conj_tac
-  >- (fs[ld_dyn_floor_ok_def] >> metis_tac[LESS_EQ_TRANS])
+  >- (fs[ld_dyn_floor_ok_def] >> metis_tac[arithmeticTheory.LESS_EQ_TRANS])
   >- (qpat_assum `inl_dynamic_geometry fl dyn s t` mp_tac >>
       rpt (pop_assum kall_tac) >> simp[inl_dynamic_geometry_def] >> metis_tac[])
   >- (fs[ld_dyn_floor_ok_def] >> decide_tac) >>
