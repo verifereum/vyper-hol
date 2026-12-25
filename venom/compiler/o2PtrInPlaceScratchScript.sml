@@ -176,7 +176,7 @@ Proof
   simp[]
 QED
 
-Theorem ip_active[local]:
+Theorem ip_active:
   same_layout fn fn' /\ active_inst fn' j s ==>
   ?i. active_inst fn i s /\ inst_same_class i j
 Proof
@@ -302,10 +302,14 @@ QED
    entry by identical PHIs; a call by the INVOKE clause, with the callee
    paired by name and the frame differing only in function and call
    instruction. *)
-Theorem ip_pullback:
+Theorem ip_pullback_same_class[local]:
   ctx_same_layout C C' /\ ip_steps_ok retaint Q vs C C' /\
   frame_reachable_while retaint Q vs C' stk' PG' G' tn' fn' inst' t ==>
-  pullback_at retaint Q vs C (ip_pair C') stk' PG' G' tn' fn' inst' t
+  pullback_at retaint Q vs C
+    (\stk PG G tn fn i s stk' PG' G' tn' fn' j t.
+       ip_pair C' stk PG G tn fn i s stk' PG' G' tn' fn' j t /\
+       active_inst fn i s /\ inst_same_class i j)
+    stk' PG' G' tn' fn' inst' t
 Proof
   strip_tac >>
   qabbrev_tac `B = \stk (PG:(num # num) option list)
@@ -314,7 +318,7 @@ Proof
     active_inst fn i s /\ inst_same_class i j` >>
   `pullback_cases retaint Q vs C' (pullback_at retaint Q vs C B)` suffices_by
     (strip_tac >> drule_all frame_pullback_from_cases >>
-     simp[pullback_at_def, Abbr `B`] >> metis_tac[]) >>
+     simp[Abbr `B`]) >>
   rw[pullback_cases_def, pullback_return_case_def, pullback_at_def, Abbr `B`, ip_pair_def]
   >- (drule_all ip_lookup_function >> strip_tac >>
       drule_all ip_active >> strip_tac >>
@@ -392,6 +396,15 @@ Proof
   irule frame_reachable_while_ret >> metis_tac[]
 QED
 
+Theorem ip_pullback:
+  ctx_same_layout C C' /\ ip_steps_ok retaint Q vs C C' /\
+  frame_reachable_while retaint Q vs C' stk' PG' G' tn' fn' inst' t ==>
+  pullback_at retaint Q vs C (ip_pair C') stk' PG' G' tn' fn' inst' t
+Proof
+  strip_tac >> drule_all ip_pullback_same_class >>
+  simp[pullback_at_def] >> metis_tac[]
+QED
+
 (* The first antecedent of taint_within_observation_transport at
    vs' := vs: a target step that lengthens the requests has a source step
    that does. *)
@@ -405,7 +418,23 @@ Theorem ip_request_observations:
   ip_steps_ok F (\G tn fn i s. ~decode_stop G tn fn s) vs C C' ==>
   ^request_observations
 Proof
-  cheat
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  `~MEM j.inst_opcode [MLOAD; ILOAD; SHA3] /\
+   ~pure_decode_opcode j.inst_opcode /\ j.inst_opcode <> ASSERT /\
+   j.inst_opcode <> NOP` by
+    (spose_not_then assume_tac >>
+     mp_tac (Q.INST [`inst` |-> `j`, `ctx` |-> `C'`, `s` |-> `t`]
+       decode_window_no_taint_observations) >>
+     impl_tac >- metis_tac[] >> metis_tac[prim_recTheory.LESS_REFL]) >>
+  drule_all_then strip_assume_tac frame_reachable_while_not_decode_stop >>
+  drule_all ip_pullback_same_class >>
+  simp[pullback_at_def, ip_pair_def] >> strip_tac >> gvs[] >>
+  rename1 `frame_reachable_while _ _ _ C stk0 PG G tt fn0 i t` >>
+  `i.inst_opcode <> INVOKE` by fs[inst_same_class_def] >>
+  `step_inst fuel C i t = OK t'` by (fs[ip_steps_ok_def] >> metis_tac[]) >>
+  qexistsl_tac [`stk0`, `PG`, `G`, `tt`, `fn0`, `i`, `t`, `t'`, `fuel`] >>
+  simp[storage_agree_except_def, word_agree_except_def, SUBSET_REFL] >>
+  metis_tac[frame_reachable_while_unrestricted]
 QED
 
 (* The per-pass memory certificate: at every reached source state, decode

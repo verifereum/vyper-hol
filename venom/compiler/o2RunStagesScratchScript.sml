@@ -3770,6 +3770,50 @@ Proof
   simp[const_subst_op_def]
 QED
 
+Triviality sccp_halt_taint_pair:
+  ^sccp_in /\
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn i s /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  active_inst fn' k s /\ step_inst fuel C' k s = Halt h ==>
+  step_taint k s h tn = step_taint i s h tn /\
+  ret_taint tn k s SUBSET ret_taint tn i s
+Proof
+  strip_tac >> reverse conj_tac
+  >- (Cases_on `k.inst_opcode = RETURN`
+      >- (mp_tac (Q.INST [`inst` |-> `i`, `inst'` |-> `k`] sccp_return_taint) >>
+          simp[]) >>
+      simp[ret_taint_def]) >>
+  drule_then assume_tac frame_reachable_while_unrestricted >>
+  drule_all sccp_input_function_wf >> strip_tac >>
+  `EVERY wf_function C.ctx_functions /\ EVERY (\f. wf_ssa f) C.ctx_functions`
+    by fs[EVERY_MEM] >>
+  `active_inst fn i s` by metis_tac[o1ContractSimplifyCfgSrcFrameTheory.scfg_frame_reachable_active] >>
+  drule_all (GEN_ALL frameRawProjectionTheory.frame_reachable_raw) >> strip_tac >>
+  drule_then assume_tac contextRawReachableTheory.raw_reachable_lookup >>
+  `~MEM k.inst_opcode [JMP; NOP]` by
+    (drule opcodeClassTheory.step_inst_halt_opcodes >> strip_tac >> gvs[]) >>
+  drule_all sccp_active_inst_origin >> simp[] >>
+  disch_then (DISJ_CASES_THEN2 SUBST1_TAC strip_assume_tac) >- simp[] >>
+  drule_all sccp_wf_at_visit >> strip_tac >>
+  `vs.vs_vars = FEMPTY /\ ~vs.vs_halted` by
+    fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
+  `!v. MEM (Var v) i.inst_operands ==> v IN FDOM s.vs_vars` by
+    metis_tac[frame_reachable_operand_defined] >>
+  qabbrev_tac `lat = df_at sccp_bottom (sccp_df_analyze fn) s.vs_current_bb s.vs_inst_idx` >>
+  `sccp_lattice_agrees lat s` by
+    (unabbrev_all_tac >> metis_tac[sccp_stage_tracked_bottom]) >>
+  fs[sccp_lattice_agrees_def] >>
+  `!op. MEM op i.inst_operands ==>
+      eval_operand (const_subst_op lat.sl_vals op) s = eval_operand op s` by
+    metis_tac[sccp_subst_map_values] >>
+  `!op. MEM op i.inst_operands ==>
+      op_prov G (const_subst_op lat.sl_vals op) = op_prov G op /\
+      op_taint tn (const_subst_op lat.sl_vals op) = op_taint tn op` by
+    metis_tac[sccp_subst_ghosts, markerTheory.Abbrev_def] >>
+  metis_tac[sccp_map_step_ghosts]
+QED
+
 (* The run carry at 6, 12 and 20, as at 4 and 15. *)
 Theorem sccp_ptr_run_carry:
   ^sccp_in /\
