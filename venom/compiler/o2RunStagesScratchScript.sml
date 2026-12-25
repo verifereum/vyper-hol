@@ -49,6 +49,10 @@ Ancestors
   passSharedSubst[qualified] sccpWeakSsa[qualified] o1ContractSimplifyCfgSrcFrame[qualified] contextRawReachable[qualified]
   affineFoldingProofs affineFoldingCorrectness affineFoldingBoundary
   affineFoldingDefs ssaBoundaryState ssaAvailablePred passSimulationProps
+  o1ContractMakeSsaPresort o1ContractMakeSsaPtr o1ContractMakeSsaSrc
+  o1ContractMakeSsaTaint o1MakeSsaStageFrame o1MakeSsaParams makeSsaOrderCtx
+  gasFocusMakeSsaPresortContext gasFocusMakeSsaOrder o2CodeRowsScratch
+  firstRepeatMakeSsaRetained o2WalkMakeSsa o1LowerDloadClosure
 
 (* ===== Clause templates ===== *)
 
@@ -1617,6 +1621,37 @@ Proof
   cheat
 QED
 
+Theorem make_ssa_stage_event_prefix[local]:
+  ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
+  o1_ctx_shape_at shape C /\ EVERY make_ssa_precondition C.ctx_functions /\
+  ctx_invoke_param_arity_ok C /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted ==>
+  ^(prefix_in ``C:venom_context`` ``C':venom_context``)
+Proof
+  strip_tac >> drule_all make_ssa_stage_presort_at >> strip_tac >>
+  rpt gen_tac >> strip_tac >>
+  `?fn0. lookup_function name C0.ctx_functions = SOME fn0 /\
+         fn_entry_label fn0 = SOME lbl` by
+    (drule_all make_ssa_presort_lookup_events_at >>
+     disch_then (qspec_then `name` mp_tac) >>
+     Cases_on `lookup_function name C0.ctx_functions` >> simp[optionTheory.OPTREL_def]) >>
+  qpat_x_assum `C' = ordered_ctx C0` SUBST_ALL_TAC >>
+  `fn' = ordered_fn fn0 /\ lbl' = lbl` by gvs[lookup_function_map] >>
+  gvs[] >>
+  `C0.ctx_entry = C.ctx_entry` by simp[] >>
+  qabbrev_tac `st = vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>` >>
+  `fn_entry_state fn st` by simp[Abbr `st`, fn_entry_state_def] >>
+  `?m extra. gas_events_blocks m C0 fn0 st = gas_events_blocks fuel C fn st ++ extra` by
+    (drule_all make_ssa_presort_context_events_at >>
+     disch_then (qspec_then `fuel` mp_tac) >>
+     simp[] >> metis_tac[]) >>
+  `ctx_invoke_param_arity_ok C0` by metis_tac[make_ssa_presort_arity_at] >>
+  `EVERY (\fn. wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn) C0.ctx_functions` by
+    metis_tac[make_ssa_presort_wf] >>
+  `entry_fn_no_params fn0` by metis_tac[make_ssa_presort_no_entry_params_at] >>
+  qexistsl_tac [`m`, `extra`] >>
+  metis_tac[make_ssa_order_ctx_gas_events, lookup_function_MEM, make_ssa_no_entry_params_in_range]
+QED
+
 (* MakeSSA at positions 2, 10.
    - make_ssa_precondition: o2_make_ssa_input_precondition at 9, from the
      row and the shape; at 1, R7, R5 and R2 (no PHI) make its PHI conjuncts
@@ -1631,7 +1666,51 @@ Theorem make_ssa_run_stage:
      ``ctx_invoke_param_arity_ok C /\
        ?P. EVERY (\fn. o2_ptr_ok P fn /\ ptr_defs_ok P fn) C.ctx_functions``)
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_x_assum `?P. EVERY _ _` strip_assume_tac >>
+  `vs.vs_vars = FEMPTY /\ ~vs.vs_halted` by
+    fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
+  `EVERY make_ssa_precondition C.ctx_functions` by
+    (simp[EVERY_MEM] >> rpt strip_tac >>
+     rename1 `MEM fn C.ctx_functions` >>
+     `o1_fn_shape_at ShapeO2 C fn /\ o2_fn_row j fn` by
+       (fs[o1_ctx_shape_at_def, EVERY_MEM, o2_fn_row_djmp_inv_def] >> metis_tac[]) >>
+     gvs[] >> metis_tac[o2_fn_row_one_make_ssa_precondition, o2_make_ssa_input_precondition, MEM]) >>
+  `!fuel. terminates (run_context fuel C vs) ==>
+    frame_result_rel (run_context fuel C vs) (run_context fuel C' vs)` by
+    (rpt strip_tac >> drule_all make_ssa_stage_run_context_frame_at >> simp[]) >>
+  `ctx_sim_fuel I D C C' vs vs` by
+    (simp[ctx_sim_fuel_def] >> rpt strip_tac >>
+     irule unit_result_rel_dead_result_rel >> irule frame_result_rel_unit >>
+     metis_tac[o1_ctx_shape_no_intret_at]) >>
+  `^(revert_in ``C:venom_context`` ``C':venom_context``)` by
+    (rpt strip_tac >> first_x_assum (qspec_then `fuel` mp_tac) >>
+     simp[terminates_def, frame_result_rel_revert_payload]) >>
+  `^(prefix_in ``C:venom_context`` ``C':venom_context``)` by
+    (mp_tac (Q.INST [`rpolicy` |-> `rpolicy`, `view` |-> `view`,
+       `shape` |-> `ShapeO2`, `C` |-> `C`, `C'` |-> `C'`, `vs` |-> `vs`]
+       make_ssa_stage_event_prefix) >> simp[]) >>
+  qpat_x_assum `src_inv_of _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [src_inv_of_def, ptr_discipline_of_run_ok]) >>
+  drule o1ContractMakeSsaReplayTheory.make_ssa_stage_functions >> strip_tac >>
+  simp[src_inv_of_def, ptr_discipline_of_run_ok] >> rpt conj_tac
+  >- (drule_all make_ssa_stage_named_frame_at >>
+      disch_then (qspec_then `vs.vs_labels` assume_tac) >>
+      mp_tac (Q.INST [`C` |-> `C`, `C'` |-> `C'`, `vs` |-> `vs`,
+                      `M` |-> `raw_mem_ok`] frame_sim_rf_mem_inv) >>
+      simp[mem_corr_closed_rf_raw_mem_ok])
+  >- (rw[EVERY_MEM] >> drule_all make_ssa_src_stage_fn_at >> strip_tac >>
+      drule makeSsaCurrentPropsTheory.make_ssa_current_fn_metadata >>
+      fs[EVERY_MEM, fn_static_layout_eq_def])
+  >- (qexists_tac `lo` >> conj_tac >- metis_tac[fixed_region_reserved_def] >>
+      conj_tac >- metis_tac[make_ssa_stage_ptr_at] >>
+      drule_all make_ssa_stage_static_o2_ptr_ok >> metis_tac[])
+  >- (drule_all make_ssa_stage_taint_at >> simp[])
+  >- (`EVERY (\fn. affine_pointer_ops fn (ptr_roots (K {}) fn)) C.ctx_functions` by
+        (fs[EVERY_MEM, o2_ptr_ok_def] >> metis_tac[affine_pointer_ops_empty_roots]) >>
+      drule_all make_ssa_src_stage_fmp_free_at >> simp[])
+  >- (drule_all make_ssa_src_stage_dload_ok_at >> simp[])
+  >> drule_all make_ssa_src_stage_headroom_at >> simp[]
 QED
 
 (* LowerDload at position 27.
