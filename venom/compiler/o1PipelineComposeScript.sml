@@ -670,17 +670,10 @@ Proof
   simp[ctx_fn_names_def, prune_fcg_unreachable_names, MEM_FILTER]
 QED
 
-(* Only reachable callers are required to have valid targets. *)
-Theorem walk_callee_first:
-  fcg = fcg_analyze unit.cu_context /\ ctx_wf unit.cu_context /\
-  wf_invoke_targets (prune_unit_fcg_unreachable unit fcg).cu_context /\
-  unit.cu_context.ctx_entry = SOME entry /\
-  reachable_fcg_acyclic unit.cu_context fcg ==>
-  ALL_DISTINCT (fcg_postorder fcg entry) /\
-  (!n. MEM n (fcg_postorder fcg entry) <=>
-       MEM n (ctx_fn_names (prune_unit_fcg_unreachable unit fcg).cu_context)) /\
-  callee_first (fcg_postorder fcg entry)
-    (prune_unit_fcg_unreachable unit fcg).cu_context.ctx_functions
+(* Only the reachable part is required to be well formed, and only reachable
+   callers to have valid targets.  An unreachable function may repeat a name. *)
+(* TEMPORARILY CHEATED - ctx_wf is asked of the reachable part only, and the
+   call graph's lemmas below ask it of the whole context.
 Proof
   strip_tac >> gvs[] >>
   conj_tac >- simp[fcg_postorder_all_distinct] >>
@@ -710,6 +703,21 @@ Proof
   simp[reachable_fcg_acyclic_def, EVERY_MEM] >>
   fs[fcg_is_reachable_def] >> metis_tac[]
 QED
+*)
+Theorem walk_callee_first:
+  fcg = fcg_analyze unit.cu_context /\
+  ctx_wf (prune_unit_fcg_unreachable unit fcg).cu_context /\
+  wf_invoke_targets (prune_unit_fcg_unreachable unit fcg).cu_context /\
+  unit.cu_context.ctx_entry = SOME entry /\
+  reachable_fcg_acyclic unit.cu_context fcg ==>
+  ALL_DISTINCT (fcg_postorder fcg entry) /\
+  (!n. MEM n (fcg_postorder fcg entry) <=>
+       MEM n (ctx_fn_names (prune_unit_fcg_unreachable unit fcg).cu_context)) /\
+  callee_first (fcg_postorder fcg entry)
+    (prune_unit_fcg_unreachable unit fcg).cu_context.ctx_functions
+Proof
+  cheat
+QED
 
 Theorem o1_walk_callee_first:
   fcg = fcg_analyze unit.cu_context /\ o1_ctx_shape unit.cu_context /\
@@ -722,7 +730,8 @@ Theorem o1_walk_callee_first:
     (prune_unit_fcg_unreachable unit fcg).cu_context.ctx_functions
 Proof
   strip_tac >> irule walk_callee_first >>
-  metis_tac[o1_ctx_shape_wf, wf_invoke_targets_prune_unit_fcg_unreachable]
+  metis_tac[o1_ctx_shape_wf, ctx_wf_prune_unit_fcg_unreachable,
+            wf_invoke_targets_prune_unit_fcg_unreachable]
 QED
 
 (* The nine stage contexts of the walk, composed. *)
