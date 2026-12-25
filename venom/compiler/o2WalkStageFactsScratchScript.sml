@@ -15,7 +15,7 @@
  *)
 Theory o2WalkStageFactsScratch
 Ancestors
-  o2WalkSrcInv
+  o2WalkFirstPathScratch o2WalkSrcInv
   o2FunctionInlinerContract functionInlinerContract functionInlinerDefs
   o2PassContract o1PassContract ptrDiscipline unitMemInv compileUnit cfgWf
   lowerDloadDefs venomPipelineRunner venomWf venomInst callLayoutDefs

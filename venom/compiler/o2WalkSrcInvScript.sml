@@ -2989,17 +2989,6 @@ QED
 
 (* ===== Position 3: DretDesugar ===== *)
 
-(* fn_ptr_ok refuses DRET: scratch dret_desugar_mapped_identity. *)
-Theorem o2_dret_identity:
-  !rp u sp u' sp' P.
-    run_pipeline_stage rp (PS_MapFunctions [CFP_Simple VP_DretDesugar]) u sp =
-      SOME (u',sp') /\
-    EVERY (fn_ptr_ok P) u.cu_context.ctx_functions ==>
-    u'.cu_context = u.cu_context
-Proof
-  cheat
-QED
-
 (* The entry function has no PARAM: its carries across the pair, DRET and the
    inliner, beside the landed SimplifyCFG, LowerDload, MakeSSA and FMP ones.
    The pair keeps opcodes or writes NOPs (ircf_opcode_origin,
@@ -3177,29 +3166,6 @@ Proof
   cheat
 QED
 
-(* The guard lane's export o2_inliner_output_reachable_wf (o2InlinerOutputWf
-   at its scratch head 378602c98d, proved there), restated as text until it
-   lands; the import replaces it. *)
-Theorem o2_inliner_output_reachable_wf:
-  !C threshold out P W.
-    out = function_inliner_ctx threshold C /\
-    inliner_shape_ok_at ShapeO2 C /\
-    inliner_site_fresh C
-      <| is_inline_count := 0; is_label_counter := 0;
-         is_next_inst_id := FOLDL (\n id. MAX n (SUC id)) 0
-           (FLAT (MAP fn_ir_inst_ids C.ctx_functions)) |> /\
-    EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
-      (functionInlinerContract$reachable_ctx C).ctx_functions /\
-    fmp_free_ctx C /\
-    (!nm. W nm SUBSET P nm) /\
-    EVERY (\fn. fn_ptr_ok P fn /\ fn_ptr_ok P (reachable_fn fn))
-      C.ctx_functions /\
-    inline_ptr_ok P W (functionInlinerContract$reachable_ctx C) ==>
-    wf_invoke_targets (functionInlinerContract$reachable_ctx out) /\ ctx_wf (functionInlinerContract$reachable_ctx out)
-Proof
-  cheat
-QED
-
 (* The premises of the text above, less its equation for out. *)
 val inliner_output_inputs =
   list_mk_conj (tl (strip_conj (#1 (dest_imp
@@ -3263,46 +3229,6 @@ Proof
   cheat
 QED
 
-val lowered_u3_ptr_row =
-  subst [``P : string -> num set`` |-> lowered_pmap]
-    (every_both ``fn_ptr_ok`` ``u3.cu_context``)
-
-(* The code facts the stages ask beyond the chain, from the code alone: no
-   dead set, no run state.  The entry member reads the inliner's input shape
-   here at any entry state. *)
-Theorem o2_pre_walk_stage_code:
-  !deploy mods exps rp runtime_bc unit layouts addr art u1 s1 u2 s2 u3 s3.
-    ^lowering_premises /\
-    run_pipeline_stage rp (PS_MapFunctions [CFP_Simple VP_SimplifyCFG])
-      unit (init_ir_supply unit) = SOME (u1,s1) /\
-    run_pipeline_stage rp ^pair_stage u1 s1 = SOME (u2,s2) /\
-    run_pipeline_stage rp (PS_MapFunctions [CFP_Simple VP_DretDesugar]) u2 s2 =
-      SOME (u3,s3) /\
-    (* the count bound at the DRET input, by the two count lemmas *)
-    ^(inst_count_bound ``u2.cu_context``) ==>
-    (* the walk-input supplier: the shapes at ShapeO2 *)
-    o1_ctx_shape_at ShapeO2 u1.cu_context /\
-    inliner_shape_ok_at ShapeO2 u3.cu_context /\
-    (* the pointer row at the lowered map; the pointer judgment is folded
-       from its stage rows in o2_walk_src_inv_from_lowering *)
-    ^lowered_u3_ptr_row /\
-    (* text under replacement *)
-    inliner_input_guard u3.cu_context /\
-    (* the two rows o2_inliner_output_reachable_wf asks beyond the chain, at
-       the inliner's input: both follow from inliner_input_guard above by
-       landed inliner_initial_id_bound and inliner_input_guard_names (site
-       freshness); the entry length from the count bound (u3 = u2) *)
-    inliner_site_fresh u3.cu_context
-      <| is_inline_count := 0; is_label_counter := 0;
-         is_next_inst_id := FOLDL (\n id. MAX n (SUC id)) 0
-           (FLAT (MAP fn_ir_inst_ids u3.cu_context.ctx_functions)) |> /\
-    EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
-      (functionInlinerContract$reachable_ctx u3.cu_context).ctx_functions /\
-    fmp_free_ctx u3.cu_context
-Proof
-  cheat
-QED
-
 (* ===== The fold ===== *)
 
 Theorem scfg_no_phi[local]:
@@ -3348,99 +3274,6 @@ QED
 val universal_windows = ``
   \fn. !opening a mids closing r. extend_decode_window_ok fn opening a mids closing r
 ``;
-
-val prune_input = ``
-  \fn. wf_function fn /\
-    EVERY (\bb. bb_well_formed bb /\
-      extend_window_targets (LAST bb.bb_instructions) =
-        get_successors (LAST bb.bb_instructions)) fn.fn_blocks
-``;
-
-val forwarding_pair = ``
-  PS_MapFunctions [CFP_Simple VP_InternalReturnCopyForwarding;
-                   CFP_Simple VP_ReadonlyInvokeArgCopyForwarding]
-``;
-
-val pre_inliner_runs = ``
-  \rp raw st cfg st1 copied st2 src st3.
-    run_pipeline_stage rp (PS_MapFunctions [CFP_Simple VP_SimplifyCFG])
-      raw st = SOME (cfg,st1) /\
-    run_pipeline_stage rp ^forwarding_pair cfg st1 = SOME (copied,st2) /\
-    run_pipeline_stage rp (PS_MapFunctions [CFP_Simple VP_DretDesugar])
-      copied st2 = SOME (src,st3)
-``;
-
-val reachable_restore_geometry = ``
-  \fn. ^prune_input fn /\
-    (!bb. MEM bb fn.fn_blocks ==> fn_reachable fn bb.bb_label) /\
-    (!i j v. MEM i (fn_insts fn) /\ MEM j (fn_insts fn) /\
-      i.inst_opcode = DALLOCA /\ j.inst_opcode = DALLOCA /\
-      i.inst_outputs = [v] /\ j.inst_outputs = [v] ==> i = j)
-``;
-
-(* copy, dropped when the heads merge *)
-Theorem lowered_unit_witness_decode_windows_pre_inliner:
-  (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
-   else lower_vyper_runtime_unit_mods mods exps rp) = SOME raw /\
-  check_contract deploy layouts addr mods = SOME art /\
-  EVERY wf_function raw.cu_context.ctx_functions /\
-  ^pre_inliner_runs rp raw st cfg st1 copied st2 src st3 /\
-  o1_ctx_shape raw.cu_context /\ ALL_DISTINCT (unit_label_namespace raw) /\
-  ir_supply_inst_ok st /\
-  EVERY (\fn. scfg_static fn /\ EVERY no_phis fn.fn_blocks)
-    raw.cu_context.ctx_functions /\
-  EVERY wf_function cfg.cu_context.ctx_functions /\
-  EVERY no_dret copied.cu_context.ctx_functions /\
-  EVERY ^reachable_restore_geometry src.cu_context.ctx_functions ==>
-  EVERY ^universal_windows src.cu_context.ctx_functions
-Proof
-  cheat
-QED
-
-(* Its proof uses o2_pre_walk_stage_code, o2_scfg_all_reachable,
-   o2_scfg_outputs_single and o2_dret_identity. *)
-Theorem o2_pre_inline_restore_geometry:
-  !deploy mods exps rp runtime_bc unit layouts addr art u1 s1 u2 s2 u3 s3.
-    ^lowering_premises /\
-    run_pipeline_stage rp (PS_MapFunctions [CFP_Simple VP_SimplifyCFG])
-      unit (init_ir_supply unit) = SOME (u1,s1) /\
-    run_pipeline_stage rp ^pair_stage u1 s1 = SOME (u2,s2) /\
-    run_pipeline_stage rp (PS_MapFunctions [CFP_Simple VP_DretDesugar])
-      u2 s2 = SOME (u3,s3) ==>
-    EVERY ^reachable_restore_geometry u3.cu_context.ctx_functions
-Proof
-  cheat
-QED
-
-Theorem o2_pre_inline_defs_reach_uses:
-  !deploy mods exps rp runtime_bc unit layouts addr art u1 s1 u2 s2 u3 s3.
-    ^lowering_premises /\
-    run_pipeline_stage rp (PS_MapFunctions [CFP_Simple VP_SimplifyCFG])
-      unit (init_ir_supply unit) = SOME (u1,s1) /\
-    run_pipeline_stage rp ^pair_stage u1 s1 = SOME (u2,s2) /\
-    run_pipeline_stage rp (PS_MapFunctions [CFP_Simple VP_DretDesugar])
-      u2 s2 = SOME (u3,s3) ==>
-    EVERY fn_defs_reach_uses u3.cu_context.ctx_functions
-Proof
-  cheat
-QED
-
-Theorem o2_walk_inline_stage_inv_remainder:
-  !C C' D vs threshold.
-    C' = function_inliner_ctx threshold C /\
-    o1_run_state_ok vs /\ dead_wf D /\
-    inliner_stage_inv_at ShapeO2 D C vs /\
-    inliner_scoped_input_guard C /\
-    EVERY ^universal_windows (functionInlinerContract$reachable_ctx C).ctx_functions /\
-    inliner_o2_input_memory_ok_at F C vs /\
-    inlined_allocas_fit vs C' /\ inlined_dallocas_fit vs C' /\
-    mem_inv (\ctx fn inst s.
-      s.vs_alloca_next + 32 * ctx_dload_count ctx < 2 ** 254 /\
-      inl_scoped_headroom_at (inl_restore_interior_at fn s) ctx fn inst s) C' vs ==>
-    inliner_stage_inv_at ShapeO2 D C' vs
-Proof
-  cheat
-QED
 
 (* ===== Stage inputs, up to the n-th gas reading ===== *)
 
@@ -3624,36 +3457,6 @@ Proof
   cheat
 QED
 
-(* The room rows of o2_pre_walk_upto_F at the inliner's output, before the
-   n-th gas reading, with the pointer clause in the scoped form.  The whole run
-   is n = SUC (LENGTH vs.vs_gas_readings).  The static frame row has no cut.
-   The code rows are o2_pre_walk_stage_code's, which asks the count bound at u2;
-   the caller has it in lowered_pair_facts.  Cut safety and the size row
-   are asked at the inliner's input, as o2_inliner_output_dalloca_sizes_upto
-   takes them, so no run row before the inliner is owed here and one text serves
-   both paths.  On the first path they are o2_pre_inline_safe_upto and
-   o2_pre_inline_dalloca_sizes_upto. *)
-Theorem o2_pre_walk_stage_inputs:
-  !deploy mods exps rp runtime_bc unit layouts addr art threshold
-   u1 s1 u2 s2 u3 s3 u4 s4 D lo n vs.
-    ^lowering_premises /\ ^pre_inline_runs /\
-    run_pipeline_stage rp (PS_InlineFunctions threshold) u3 s3 = SOME (u4,s4) /\
-    ^(inst_count_bound ``u2.cu_context``) /\
-    dead_wf D /\ o1_run_state_ok vs /\
-    o1SafeUpto$o1_safe_upto D lo n u3.cu_context vs /\
-    ^(dalloca_size_row ``u3.cu_context``) /\
-    ^(output_room ``u4.cu_context``) /\ ^start_bounds ==>
-    inlined_allocas_fit vs u4.cu_context /\
-    mem_inv (\ctx fn inst s.
-      o1SafeUpto$gas_cut n vs s ==>
-      dalloca_no_wrap inst s /\
-      s.vs_alloca_next + 32 * ctx_dload_count ctx < 2 ** 254 /\
-      inl_scoped_headroom_at (inl_restore_interior_at fn s) ctx fn inst s)
-      u4.cu_context vs
-Proof
-  cheat
-QED
-
 val o2_walk_src_inv_from_lowering = ``
   !deploy mods exps rp runtime_bc unit layouts addr art threshold pre supply
    fcg walk D vs.
@@ -3696,16 +3499,6 @@ val pair_facts = ``
   u2.cu_context.ctx_global_reserved = u1.cu_context.ctx_global_reserved /\
   inline_ptr_ok P Wp (functionInlinerContract$reachable_ctx u2.cu_context) /\
   ^(inst_count_bound ``u2.cu_context``)``
-
-Theorem probe_facts_chain[local]:
-  ^(chain ``u1.cu_context``) /\ ^pair_facts ==> ^(chain ``u2.cu_context``)
-Proof
-  strip_tac >>
-  qpat_assum `o1_src_inv _ _ _` (strip_assume_tac o REWRITE_RULE [o1_src_inv_parts]) >>
-  `fixed_region_reserved lo u2.cu_context` by fs[fixed_region_reserved_def] >>
-  `fmp_free_ctx u2.cu_context` by fs[fmp_free_ctx_def, EVERY_CONJ] >>
-  res_tac >> rewrite_tac[o1_src_inv_parts] >> fs[] >> metis_tac[]
-QED
 
 (* The body and the first path's supplier are in o2WalkFirstPathScratch. *)
 
