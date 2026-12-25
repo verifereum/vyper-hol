@@ -4288,6 +4288,109 @@ Proof
   fs[src_inv_of_def, ctx_pass_stage_def] >> qexists_tac `lo` >> simp[]
 QED
 
+(* ===== The assembly of af_run_stage: AffineFolding's own inputs ===== *)
+
+(* Placeholders, each the counterpart at 3 and 14 of the SCCP text it is named
+   after.  sccp_input_function_wf has none here: its row list is to be widened.
+   The simulation and the revert payload have none either: sccp_run_stage reads
+   both off the context result inside its own proof. *)
+
+Theorem af_stage_pairs:
+  ^af_in ==>
+  LIST_REL (\f g. wf_function f /\ wf_ssa f /\ fn_inst_wf f /\
+    g.fn_name = f.fn_name /\ fn_entry_label g = fn_entry_label f /\
+    af_transform_function f = g) C.ctx_functions C'.ctx_functions
+Proof
+  cheat
+QED
+
+Theorem af_entry_frame_result:
+  wf_function f /\ wf_ssa f /\ fn_inst_wf f /\ af_transform_function f = g /\
+  fn_entry_state f s /\ terminates (run_blocks fuel ctx f s) ==>
+  frame_result_rel (run_blocks fuel ctx f s) (run_blocks fuel ctx g s)
+Proof
+  cheat
+QED
+
+Theorem af_stage_context_result:
+  ^af_in /\ terminates (run_context fuel C vs) ==>
+  frame_result_rel (run_context fuel C vs) (run_context fuel C' vs)
+Proof
+  cheat
+QED
+
+Theorem af_stage_prefix:
+  ^af_in ==> ^(prefix_in ``C:venom_context`` ``C':venom_context``)
+Proof
+  cheat
+QED
+
+Theorem af_stage_fmp_free:
+  ^af_in ==> EVERY (\f. f.fn_eom = NONE) C'.ctx_functions /\ fmp_free_ctx C'
+Proof
+  cheat
+QED
+
+Theorem af_stage_pulls_back:
+  ^af_in ==> pulls_back F vs vs C C' (ip_pair C')
+Proof
+  cheat
+QED
+
+(* typed on the static-call head, join owed at the cut *)
+Theorem af_stage_static_o2_ptr_ok:
+  MEM j [3; 14] /\
+  ctx_pass_stage rpolicy (CFP_Simple VP_AffineFolding) view C C' /\
+  o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_djmp_inv j) C.ctx_functions /\
+  EVERY (\fn. o2_ptr_ok P fn) C.ctx_functions ==>
+  EVERY (\fn. o2_ptr_ok P fn /\ o2_ptr_ok P (reachable_fn fn)) C'.ctx_functions
+Proof
+  cheat
+QED
+
+Theorem af_stage_pointer:
+  ^af_in /\
+  (!P. EVERY (o2_ptr_ok P) C.ctx_functions ==>
+       EVERY (\fn. o2_ptr_ok P fn /\ o2_ptr_ok P (reachable_fn fn)) C'.ctx_functions) ==>
+  ?lo. fixed_region_reserved lo C' /\ ptr_discipline_of F o2_ptr_ok lo C' vs
+Proof
+  cheat
+QED
+
+(* The second conjunct of sccp_no_new_dalloca; af_no_new_dalloca is the
+   first. *)
+Theorem af_dload_count:
+  ctx_pass_stage rpolicy (CFP_Simple VP_AffineFolding) view C C' ==>
+  ctx_dload_count C' <= ctx_dload_count C
+Proof
+  cheat
+QED
+
+Theorem af_ip_mem_kept:
+  ^af_in ==> ip_mem_kept vs C C'
+Proof
+  cheat
+QED
+
+Theorem af_ip_mem_carry:
+  ^af_in /\
+  frame_reachable F vs C stk PG G tn fn i s /\
+  ip_pair C' stk PG G tn fn i s stk' PG' G' tn' fn' i' t ==>
+  (raw_mem_ok C fn i s ==> raw_mem_ok C' fn' i' t) /\
+  (dload_offset_ok C fn i s ==> dload_offset_ok C' fn' i' t) /\
+  (dload_headroom_ok C fn i s ==> dload_headroom_ok C' fn' i' t)
+Proof
+  cheat
+QED
+
+Theorem af_stage_memory:
+  ^af_in ==>
+  mem_inv raw_mem_ok C' vs /\ mem_inv dload_offset_ok C' vs /\
+  mem_inv dload_headroom_ok C' vs
+Proof
+  cheat
+QED
+
 Resume o2_run_stage_family[sccp5]:
   run_stage_at `5` sccp_run_stage
 QED
