@@ -1551,6 +1551,30 @@ Proof
   drule_all supply_run_blocks_reverse >> simp[]
 QED
 
+(* supply_round_relation over any function rule every split keeps. *)
+Theorem supply_round_rule_relation:
+  (!s f t g pred target split repls.
+    supply_norm_inv s f /\ rule_ok f /\
+    MEM pred f.fn_blocks /\ MEM target f.fn_blocks /\
+    1 < num_succs pred /\ fn_cfg_edge f pred.bb_label target.bb_label /\
+    build_split_block_supply s pred target = (split,repls,t) /\
+    insert_split_supply s f pred target = (g,t) ==> rule_ok g) /\
+  (!s f. supply_norm_inv s f /\ rule_ok f ==> R f f) /\
+  (!f g h. R f g /\ R g h ==> R f h) /\
+  (!s f t g pred target split repls.
+    supply_norm_inv s f /\ rule_ok f /\
+    MEM pred f.fn_blocks /\ MEM target f.fn_blocks /\
+    1 < num_succs pred /\ fn_cfg_edge f pred.bb_label target.bb_label /\
+    build_split_block_supply s pred target = (split,repls,t) /\
+    insert_split_supply s f pred target = (g,t) ==> R f g) ==>
+  !s f t g changed rels.
+    supply_norm_inv s f /\ rule_ok f /\
+    cfg_norm_round_supply s f = SOME (g,changed,rels,t) ==>
+    supply_norm_inv t g /\ rule_ok g /\ R f g
+Proof
+  cheat
+QED
+
 Theorem supply_round_relation:
   (!s f. supply_norm_inv s f /\ EVERY label_positions_ok (fn_insts f) ==> R f f) /\
   (!f g h. R f g /\ R g h ==> R f h) /\
@@ -1603,6 +1627,27 @@ Proof
       metis_tac[insert_split_supply_fn_bisim, insert_split_supply_frame_sim,
                 insert_split_supply_entry]) >>
   metis_tac[]
+QED
+
+(* supply_iter_relation over any function rule every split keeps. *)
+Theorem supply_iter_rule_relation:
+  (!s f t g pred target split repls.
+    supply_norm_inv s f /\ rule_ok f /\
+    MEM pred f.fn_blocks /\ MEM target f.fn_blocks /\
+    1 < num_succs pred /\ fn_cfg_edge f pred.bb_label target.bb_label /\
+    build_split_block_supply s pred target = (split,repls,t) /\
+    insert_split_supply s f pred target = (g,t) ==> rule_ok g) /\
+  (!s fn. supply_norm_inv s fn /\ rule_ok fn ==> R fn fn) /\
+  (!f g h. R f g /\ R g h ==> R f h) /\
+  (!s fn fn' changed rels s'.
+    supply_norm_inv s fn /\ rule_ok fn /\
+    cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==> R fn fn') ==>
+  !n s fn fn' rels s'.
+    supply_norm_inv s fn /\ rule_ok fn /\
+    cfg_norm_iter_supply n s fn = SOME (fn',rels,s') ==>
+    R fn fn'
+Proof
+  cheat
 QED
 
 Theorem supply_iter_relation:

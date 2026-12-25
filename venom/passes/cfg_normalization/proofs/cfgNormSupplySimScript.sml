@@ -3658,6 +3658,16 @@ Proof
   >- simp[label_positions_ok_def] >> simp[]
 QED
 
+(* The label rule P may be any between label_positions_ok and its demand at
+   terminators alone: label_positions_ok holds of every PHI, and the pass
+   rewrites labels only there and in terminators. *)
+Theorem supply_update_phis_label_rule:
+  (!i. label_positions_ok i ==> P i) /\ EVERY P bb.bb_instructions ==>
+  EVERY P (update_phis_for_split old new repls bb).bb_instructions
+Proof
+  cheat
+QED
+
 Theorem supply_subst_terminator_label_positions:
   EVERY inst_wf bb.bb_instructions /\
   EVERY label_positions_ok bb.bb_instructions /\
@@ -3672,6 +3682,16 @@ Proof
   irule supply_subst_label_preserves_label_positions >>
   gvs[irSupplyTheory.block_ir_labels_def, listTheory.MEM_FLAT, listTheory.MEM_MAP] >>
   metis_tac[]
+QED
+
+Theorem supply_subst_terminator_label_rule:
+  (!i. label_positions_ok i ==> P i) /\
+  (!i. is_terminator i.inst_opcode /\ P i ==> label_positions_ok i) /\
+  EVERY inst_wf bb.bb_instructions /\ EVERY P bb.bb_instructions /\
+  ~MEM new (block_ir_labels bb) ==>
+  EVERY P (subst_label_terminator old new bb).bb_instructions
+Proof
+  cheat
 QED
 
 Theorem supply_forwarding_label_positions:
@@ -3701,6 +3721,18 @@ Proof
   Cases_on `fresh_inst_id s2` >>
   gvs[build_split_block_supply_def, label_positions_ok_def] >>
   metis_tac[supply_forwarding_label_positions]
+QED
+
+Theorem insert_split_supply_label_rule:
+  (!i. label_positions_ok i ==> P i) /\
+  (!i. is_terminator i.inst_opcode /\ P i ==> label_positions_ok i) /\
+  ir_supply_covers_fn s fn /\
+  fn_inst_wf fn /\ EVERY P (fn_insts fn) /\
+  MEM pred fn.fn_blocks /\ MEM target fn.fn_blocks /\
+  insert_split_supply s fn pred target = (fn',s') ==>
+  EVERY P (fn_insts fn')
+Proof
+  cheat
 QED
 
 Theorem insert_split_supply_label_positions_ok:
@@ -3748,6 +3780,24 @@ Proof
   >- (ho_match_mp_tac supply_replace_block_property >> simp[]) >>
   irule supply_update_phis_label_positions >>
   Cases_on `pred.bb_label = target.bb_label` >> simp[]
+QED
+
+(* label_positions_ok asked of terminators only.  The pass and its simulation
+   read the rule nowhere else, so this holds at the O2 shape too, where
+   OFFSET, CODECOPY and ADD may name other labels. *)
+Definition terminator_labels_ok_def:
+  terminator_labels_ok inst <=>
+    is_terminator inst.inst_opcode ==> label_positions_ok inst
+End
+
+Theorem insert_split_supply_terminator_labels_ok:
+  ir_supply_covers_fn s fn /\
+  fn_inst_wf fn /\ EVERY terminator_labels_ok (fn_insts fn) /\
+  MEM pred fn.fn_blocks /\ MEM target fn.fn_blocks /\
+  insert_split_supply s fn pred target = (fn',s') ==>
+  EVERY terminator_labels_ok (fn_insts fn')
+Proof
+  cheat
 QED
 
 (* Reverse successful PHI entry uses the same fixed-snapshot operand equality. *)
