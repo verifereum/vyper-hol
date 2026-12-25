@@ -2754,8 +2754,8 @@ Proof
 QED
 
 (* InternalReturnCopyForwarding at position 24, by name and statement only.
-   obs is the context the pass reads, the runner's observed one: the
-   functions before fn are already rewritten in it. *)
+   obs is the context the pass reads, the runner's observed one, which is not
+   C in general. *)
 Theorem ircf_transform_function_o2_restore_discipline:
   ^(transform_keep ``[23]`` ``
       lookup_unique_function fn.fn_name obs.ctx_functions = SOME fn``
