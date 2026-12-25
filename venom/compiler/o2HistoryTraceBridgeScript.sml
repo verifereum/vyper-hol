@@ -345,3 +345,19 @@ Proof
   strip_tac >> drule_all le_occ_prefix_trace_cursor >>
   disch_then (mp_tac o MATCH_MP trace_cursor_prefix) >> simp[]
 QED
+
+Theorem frame_reach_trace_function_visit:
+  wf_function f /\ fn_entry_state f s0 /\ frame_reach X f s0 i s ==>
+  ?fuel j e. j < LENGTH (frame_visits [] (trace_function fuel X f s0)) /\
+    EL j (frame_visits [] (trace_function fuel X f s0)) = (e,f,i,s)
+Proof
+  strip_tac >> drule_all le_occ_prefix_annotate >>
+  disch_then (qx_choose_then `es` assume_tac) >>
+  drule_all le_occ_prefix_trace_visits >>
+  disch_then (qx_choosel_then [`fuel`, `pre`, `rest`] strip_assume_tac) >>
+  `LENGTH (le_occ_visits es) < LENGTH (le_occ_visits es ++ [(i,s)])` by simp[] >>
+  drule_all frame_history_trace_prefix_index >>
+  disch_then (qspec_then `rest` strip_assume_tac) >>
+  qexistsl_tac [`fuel`, `LENGTH (le_occ_visits es)`] >>
+  fs[EL_APPEND_EQN]
+QED
