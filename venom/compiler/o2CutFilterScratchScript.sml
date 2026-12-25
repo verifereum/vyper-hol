@@ -30,29 +30,6 @@ val not_stopped = ``\G tn fn (i:instruction) s. ~decode_stop G tn fn s``;
 
 (* ===== The filtered run driver ===== *)
 
-(* E is the readings conjunct, in both arms. *)
-Definition pullback_or_stopped_where_def:
-  pullback_or_stopped_where E retaint Q vs C B stk' PG' G' tn' fn' j t <=>
-    pullback_at retaint Q vs C
-      (\stk PG G tn fn i s stk' PG' G' tn' fn' j t.
-         B stk PG G tn fn i s stk' PG' G' tn' fn' j t /\
-         ~decode_stop G tn fn s /\ E s t)
-      stk' PG' G' tn' fn' j t \/
-    decode_stop G' tn' fn' t /\
-    ?stk PG G tn fn i s.
-      frame_reachable_while retaint Q vs C stk PG G tn fn i s /\
-      alloc_bound_ok s t /\ E s t
-End
-
-Definition pulls_back_where_def:
-  pulls_back_where tgt_ok E retaint vs vs' C C' B <=>
-    !stk PG G tn fn i s.
-      frame_reachable_while retaint (\G tn fn i s. ~decode_stop G tn fn s)
-        vs' C' stk PG G tn fn i s /\ tgt_ok s ==>
-      pullback_or_stopped_where E retaint
-        (\G tn fn i s. ~decode_stop G tn fn s) vs C B stk PG G tn fn i s
-End
-
 Definition boundary_run_ok_where_def:
   boundary_run_ok_where src_ok retaint lo vs C B <=>
     !stk PG G tn fn i s stk' PG' G' tn' fn' j t.
@@ -220,21 +197,6 @@ Proof
 QED
 
 (* ===== Safety before the n-th reading ===== *)
-
-(* Whole-run safety is the cut one past the end of the readings, so a stage
-   needs one text and not two. *)
-Theorem o2_safe_cut_whole:
-  src_inv_of F o2_ptr_ok D C vs <=>
-  ?lo. o2_safe_cut D lo (SUC (LENGTH vs.vs_gas_readings)) C vs
-Proof
-  simp[src_inv_of_def, o2_safe_cut_def, ptr_run_where_def,
-       taintAgreeReadWindowTheory.ptr_discipline_of_def, mem_inv_raw_reachable] >>
-  eq_tac >> strip_tac
-  >- (rename1 `fixed_region_reserved lower C` >>
-      qexists_tac `lower` >> simp[] >> rpt conj_tac >>
-      metis_tac[taint_within_upto_whole]) >>
-  simp[] >> rpt conj_tac >> metis_tac[taint_within_upto_all]
-QED
 
 Triviality raw_reachable_gas_replay:
   !vs C fn inst s. raw_reachable vs C fn inst s ==>

@@ -58,7 +58,7 @@ Ancestors
   gasFocusMakeSsaPresortContext gasFocusMakeSsaOrder o2CodeRowsScratch
   firstRepeatMakeSsaRetained o2WalkMakeSsa o1LowerDloadClosure
   o2M2vStageTermsScratch[qualified] o2DseSkeletonGenScratch[qualified]
-  o2RunGasPrefixScratch
+  o2RunGasPrefixScratch o2ConcretizeCutScratch o1SafeUpto
 Libs o2RunGasPrefixLib
 
 open o2RunGasPrefixLib
@@ -1097,6 +1097,12 @@ val sccp_in = fst (dest_imp
   (stage ``CFP_Simple VP_SCCP`` ``[5; 11; 19]`` ``T``));
 val af_in = fst (dest_imp
   (stage ``CFP_Simple VP_AffineFolding`` ``[3; 14]`` ``T``));
+(* The same hypotheses with the input safe before the n-th reading. *)
+val af_cut_in = list_mk_conj (map
+  (subst [``src_inv_of F o2_ptr_ok D C vs`` |-> ``o2_safe_cut D lo n C vs``])
+  (filter (not o aconv T) (strip_conj af_in)));
+val same_readings =
+  ``\(s:venom_state) (t:venom_state). s.vs_gas_readings = t.vs_gas_readings``;
 val phi_elim_in = fst (dest_imp
   (stage ``CFP_Simple VP_PhiElimination`` ``[2; 10; 17]`` ``T``));
 
@@ -4399,10 +4405,24 @@ Proof
   metis_tac[]
 QED
 
+Theorem af_stage_pulls_back_cut:
+  ^af_cut_in ==>
+  pulls_back_where (gas_cut n vs) ^same_readings F vs vs C C' (ip_pair C')
+Proof
+  cheat
+QED
+
 Theorem af_stage_pulls_back:
   ^af_in ==> pulls_back F vs vs C C' (ip_pair C')
 Proof
-  cheat
+  strip_tac >>
+  qpat_x_assum `src_inv_of _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [o2_safe_cut_whole]) >>
+  drule_all af_stage_pulls_back_cut >>
+  simp[pulls_back_where_def, pulls_back_def, gas_cut_def,
+       pullback_or_stopped_where_def, pullback_or_stopped_def,
+       pullback_at_def] >>
+  metis_tac[]
 QED
 
 (* typed on the static-call head, join owed at the cut *)
