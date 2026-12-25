@@ -6,11 +6,11 @@ Ancestors
   o1CtxShapeProps o1RequestContract o1FrameLockstep
   o1PassLift o1PassContract venomInst venomWf venomExecSemantics
   o1ContractMakeSsaPtrOk list relation finite_map
-  makeSsaCurrentPlacementDefs
+  makeSsaCurrentPlacementDefs o2PassContract dftPacketShapeFacts[qualified]
 
-Theorem make_ssa_stage_presort:
+Theorem make_ssa_stage_presort_at:
   ctx_pass_stage rp (CFP_Simple VP_MakeSSA) view C C' /\
-  o1_ctx_shape C /\ EVERY make_ssa_precondition C.ctx_functions ==>
+  o1_ctx_shape_at shape C /\ EVERY make_ssa_precondition C.ctx_functions ==>
   ?C0. C' = ordered_ctx C0 /\ C0.ctx_entry = C.ctx_entry /\
     C0.ctx_global_reserved = C.ctx_global_reserved /\
     LIST_REL make_ssa_presort_run C.ctx_functions C0.ctx_functions
@@ -25,16 +25,28 @@ Proof
        (qspec_then `i` (fn th => strip_assume_tac
          (MP th (ASSUME ``i < LENGTH C.ctx_functions``)))) >>
      `MEM (EL i C.ctx_functions) C.ctx_functions` by simp[EL_MEM] >>
-     `o1_fn_shape C (EL i C.ctx_functions) /\
+     `o1_fn_shape_at shape C (EL i C.ctx_functions) /\
       make_ssa_precondition (EL i C.ctx_functions)` by
-       metis_tac[o1_ctx_shape_def, EVERY_MEM] >>
-     fs[make_ssa_precondition_def, o1_fn_shape_def] >>
+       metis_tac[dftPacketShapeFactsTheory.dft_packet_shape_member_fn, EVERY_MEM] >>
+     Cases_on `shape` >>
+     fs[make_ssa_precondition_def, o1_fn_shape_at_def, o1_fn_shape_def] >>
      drule_all make_ssa_current_fn_presort_wf_ssa >>
      simp[make_ssa_presort_run_def] >> metis_tac[]) >>
   pop_assum mp_tac >> simp[LIST_REL_O, relationTheory.O_DEF] >> strip_tac >>
   rename1 `LIST_REL make_ssa_presort_run C.ctx_functions fs` >>
   qexists_tac `C with ctx_functions := fs` >>
   gvs[LIST_REL_EL_EQN, venom_context_component_equality, LIST_EQ_REWRITE, EL_MAP]
+QED
+
+Theorem make_ssa_stage_presort:
+  ctx_pass_stage rp (CFP_Simple VP_MakeSSA) view C C' /\
+  o1_ctx_shape C /\ EVERY make_ssa_precondition C.ctx_functions ==>
+  ?C0. C' = ordered_ctx C0 /\ C0.ctx_entry = C.ctx_entry /\
+    C0.ctx_global_reserved = C.ctx_global_reserved /\
+    LIST_REL make_ssa_presort_run C.ctx_functions C0.ctx_functions
+Proof
+  MATCH_ACCEPT_TAC (REWRITE_RULE [o1_ctx_shape_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] make_ssa_stage_presort_at))
 QED
 
 Theorem make_ssa_presort_run_name[local]:
