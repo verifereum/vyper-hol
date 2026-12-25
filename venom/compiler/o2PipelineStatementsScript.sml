@@ -30,7 +30,7 @@ Ancestors
   functionInlinerContract functionInlinerFuel venomPipelineRunner o2CompileEntry
   o1StaticPipelineCorrect o2PassContract o2UnitShapeDefs venomPipelineDriver
   venomPassSchedule venomCompilerTypes venomPolicyTypes o2ScheduleDecomp
-  o2MiddleStretchDefs o2PolicySpec o2StaticStageLift o2DataLayout
+  o2MiddleStretchDefs o2PolicySpec o2StaticStageLift o2DataLayout venomCompilerWf
 
 Theorem o2_pipeline_spec_wf_resolved:
   resolve_o1_policy policy = SOME rpolicy ==>
@@ -61,7 +61,13 @@ Theorem o2_driver_runs:
       (prune_unit_fcg_unreachable pre (fcg_analyze pre.cu_context)) t =
       SOME (out.po_unit,t')
 Proof
-  cheat
+  sg `o2_pipeline_spec.ps_prune_unreachable /\
+      o2_pipeline_spec.ps_require_acyclic_calls /\
+      o2_pipeline_spec.ps_fn_passes = o2_fn_passes /\
+      o2_pipeline_spec.ps_post_walk_stages = []`
+  >- simp[o2_pipeline_spec_def] >>
+  simp[run_venom_pipeline_def, run_pipeline_stages_def, LET_THM] >>
+  simp[AllCaseEqs()] >> rpt strip_tac >> gvs[unit_wf_def, unit_labels_wf_def] >> metis_tac[]
 QED
 
 Theorem o2_run_venom_pipeline_fuel:
