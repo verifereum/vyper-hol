@@ -81,12 +81,8 @@ Proof
   metis_tac[LAST_MEM]
 QED
 
-Triviality path_left:
-  is_fn_path f (pre ++ rest) ==> is_fn_path f pre
-Proof
-  disch_then (mp_tac o Q.SPEC `LENGTH (pre : string list)` o MATCH_MP is_fn_path_take) >>
-  PURE_REWRITE_TAC [TAKE_LENGTH_APPEND] >> simp[]
-QED
+val path_left = REWRITE_RULE [TAKE_LENGTH_APPEND]
+  (Q.SPECL [`pre ++ rest`, `LENGTH (pre : string list)`] is_fn_path_take)
 
 Triviality clone_projection:
   inline_cfg_edges caller callee out cut r p ce exit /\
