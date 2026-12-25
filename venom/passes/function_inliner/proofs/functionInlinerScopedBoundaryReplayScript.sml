@@ -1260,7 +1260,7 @@ Resume inl_first_cut_cloned_param_effect[parameter]:
      simp[LIST_REL_EL_EQN] >> strip_tac >>
      qpat_x_assum `!k. k < LENGTH ops ==> _` (qspec_then `ordinal` mp_tac) >>
      simp[Abbr`op`]) >>
-  `MEM caller.cf_fn (reachable_ctx C).ctx_functions` by fs[inl_site_layout_def, LET_THM] >>
+  `MEM caller.cf_fn (functionInlinerContract$reachable_ctx C).ctx_functions` by fs[inl_site_layout_def, LET_THM] >>
   `?ta. taint_ok caller.cf_fn ta caller.cf_inst caller.cf_state /\ ta.t_var = caller.cf_tvar` by
     (qpat_assum `stk = caller::stail` (fn stk_eq =>
        qhdtm_assum `frame_reachable_while`
