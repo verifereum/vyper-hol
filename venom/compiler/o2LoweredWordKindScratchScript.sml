@@ -7,7 +7,10 @@
  *)
 Theory o2LoweredWordKindScratch
 Ancestors
-  o2WalkExprEq
+  o2WalkExprEq loweringShapeProps
+  whitelistCheckerDecls exprSafeOperand defaultDispatchModsGetter vyperTypeContractGetter vyperGetter constSubstMods
+  linkedGetterConstantSubstitution linkedConstantReplacementTyping linkedConstantReplacementValue
+  vyperLinkedConstantSlotReplay vyperTypeEntryDefaults venomFnInstsProofs
   bodyIntCallOmittedDefaultsMods compileEnv constSubstCorrect ctorCallFreeRules
   ctorCallFreeValues exprLoweringProps loweringShapeDefs loweringStateRelDefs
   vyperTypeContractContext vyperTypeContractStaticMaps vyperTypeExternalDefaults
@@ -53,17 +56,29 @@ Theorem o2_lowered_bodies_live:
            (runtime_internal_order_unit (exported_runtime_fns mods exps)
               (main_module mods) ints) ints ++
          (case fb of NONE => [] | SOME p => [p])) ==>
-    (src = NONE /\
-     MEM f (MAP (subst_consts_fn_mods (consts_env_mods mods))
-              (public_getters (main_module mods)))) \/
-    ?tops vis mut nr rr name args dflts ret body.
-      ALOOKUP mods src = SOME tops /\
-      MEM (FunctionDecl vis mut nr rr name args dflts ret body) tops /\
-      f = subst_consts_fn_mods (consts_env_mods mods)
-            (mut,nr,rr,name,args,dflts,ret,body) /\
-      function_live layouts addr mods (live_functions layouts addr mods)
-        (src,name) /\
-      check_function_body_in_mode deploy vis
+    ((?tops decl getter.
+        ALOOKUP mods src = SOME tops /\
+        module_allocated layouts addr src tops /\
+        MEM decl tops /\ public_getter_src src decl = SOME getter /\
+        f = subst_consts_fn_mods (consts_env_mods mods) getter) \/
+     (?tops vis mut nr rr name args dflts ret body.
+        ALOOKUP mods src = SOME tops /\
+        MEM (FunctionDecl vis mut nr rr name args dflts ret body) tops /\
+        f = subst_consts_fn_mods (consts_env_mods mods)
+              (mut,nr,rr,name,args,dflts,ret,body) /\
+        function_live layouts addr mods (live_functions layouts addr mods)
+          (src,name) /\
+        check_function_body_in_mode deploy vis)) /\
+    (!mut nr rr name args dflts ret body callee_src callee_name.
+       f = (mut,nr,rr,name,args,dflts,ret,body) /\
+       MEM (callee_src,callee_name) (function_int_calls dflts body) ==>
+       ?sig callee.
+         FLOOKUP art.cta_fn_sigs (callee_src,callee_name) = SOME sig /\
+         venomInst$lookup_function
+           (internal_fn_label
+             (build_func_ids_mods 0 mods (nsid_to_string (callee_src,callee_name)))
+             (nsid_to_string (callee_src,callee_name)) sig.param_types deploy)
+           unit.cu_context.ctx_functions = SOME callee)
 Proof
   cheat
 QED
@@ -140,7 +155,9 @@ val ret_tie = ``rt = ty \/ rt = NoneT``
 
 fun word_kind_stmt_clause compiled typed = ``
   acyclic_struct_metadata cenv.ce_struct_fields /\
-  ^compiled = (r, cs') /\ ^frame_pre ==>
+  ^compiled = (r, cs') /\ ^frame_pre /\
+  loweringShapeProps$cenv_shape_mode_ok (\x. x NOTIN WK) F cs cenv /\
+  shape_state cs /\ loop_ctx_shape_ok lctx ==>
   ?WK'. word_kind_extension Q cs WK cs' WK' /\
         (!env rt. IS_SOME ^typed /\ ^ret_tie /\ ^env_ok ==> ^eq_clause)``
 
@@ -197,19 +214,116 @@ QED
    the artifact's signatures and well-formed local types.  Landed only for
    one supported module (external_lookup_body_typing, via
    external_getter_tuple). *)
+Theorem getter_body_without_replacement[local]:
+  is_public_getter_decl name decl /\
+  external_getter_tuple src decl = SOME (mut,nr,args,dflts,ret,ss) /\
+  ~(?vis init g id ty slot. decl = VariableDecl vis (Constant init (SOME g)) id ty slot) /\
+  ALOOKUP E (src,name) = NONE ==>
+  subst_consts_stmts_mods E ss = ss
+Proof
+  `!e k v. subst_consts_expr_mods E (SND (SND (build_getter e k v 0))) =
+       SND (SND (build_getter (subst_consts_expr_mods E e) k v 0))` by
+    (rpt gen_tac >> Cases_on `build_getter e k v 0` >> Cases_on `r` >>
+     drule_then (qspec_then `E` mp_tac) build_getter_subst_mods >> simp[]) >>
+  Cases_on `decl` >> simp[external_getter_tuple_def, is_public_getter_decl_def] >>
+  Cases_on `v` >> simp[external_getter_tuple_def, is_public_getter_decl_def] >>
+  simp[variable_getter_def, getter_def, pairTheory.UNCURRY, AllCaseEqs()] >>
+  rpt strip_tac >> gvs[subst_consts_stmt_mods_def, subst_consts_expr_mods_def]
+QED
+
+(* The getter disjunct of o2_lowered_bodies_live supplies the owner and
+   source declaration of the synthesized getter. *)
 Theorem public_getters_typed:
-  !layouts addr mods art mut nr rr name args dflts ret body.
+  !layouts (addr:160 word) mods art src tops decl mut nr rr name args dflts ret body.
     check_contract F layouts addr mods = SOME art /\
-    MEM (mut,nr,rr,name,args,dflts,ret,body)
-      (MAP (subst_consts_fn_mods (consts_env_mods mods))
-         (public_getters (main_module mods))) ==>
+    EVERY (no_neg_exp_expr o SND) (consts_env_mods mods) /\
+    ALOOKUP mods src = SOME tops /\ module_allocated layouts addr src tops /\
+    MEM decl tops /\
+    public_getter_src src decl = SOME (mut,nr,rr,name,args,dflts,ret,body) ==>
     ?env env'.
       env.fn_sigs = art.cta_fn_sigs /\
       (!id t. FLOOKUP env.var_types id = SOME t ==>
          well_formed_type env.type_defs t) /\
-      type_stmts env ret body = SOME env'
+      type_stmts env ret (subst_consts_stmts_mods (consts_env_mods mods) body) =
+        SOME env'
 Proof
-  cheat
+  rpt gen_tac >> simp[tagged_getter_source_tuple] >> strip_tac >>
+  drule_all checked_public_getter_body_typing_package >> strip_tac >>
+  drule_all checked_public_getter_args_well_formed >> strip_tac >>
+  qabbrev_tac `env = function_entry_env art mods src External args` >>
+  `env.type_defs = type_env_all_modules mods` by
+    (simp[Abbr `env`, function_entry_env_def] >>
+     `!xs en. (FOLDL (\e (id,ty). extend_local e id ty F) en xs).type_defs = en.type_defs`
+       suffices_by simp[artifact_env_def] >>
+     Induct >> simp[] >> Cases >> simp[vyperTypeSystemTheory.extend_local_def]) >>
+  `env.fn_sigs = art.cta_fn_sigs` by simp[Abbr `env`, function_entry_env_fn_sigs] >>
+  `!id t. FLOOKUP env.var_types id = SOME t ==> well_formed_type env.type_defs t` by
+    (rpt gen_tac >> strip_tac >>
+     qpat_assum `!n ty. FLOOKUP env.var_types n = SOME ty ==> ?id. _`
+       (drule_then (qx_choose_then `arg_id` strip_assume_tac)) >>
+     qpat_assum `!arg. MEM arg args ==> _` (qspec_then `(arg_id,t)` assume_tac) >>
+     res_tac >> fs[pairTheory.SND] >> first_assum ACCEPT_TAC) >>
+  rename1 `external_getter_tuple src decl = SOME (mut,nr,args,dflts,ret,getter_body)` >>
+  `?out. type_stmts env ret (subst_consts_stmts_mods (consts_env_mods mods) getter_body) = SOME out`
+    suffices_by (disch_then (qx_choose_then `out` assume_tac) >>
+                 qexistsl_tac [`env`,`out`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  Cases_on `?vis init g id ty slot. decl = VariableDecl vis (Constant init (SOME g)) id ty slot`
+  >- (gvs[] >> Cases_on `vis` >> gvs[is_public_getter_decl_def] >>
+      drule_all check_contract_toplevel_decl_MEM_checked >> strip_tac >>
+      drule_all constant_public_getter_base_typing_mods >> simp[Abbr `env`]) >>
+  Cases_on `ALOOKUP (consts_env_mods mods) (src,name)`
+  >- (drule_all getter_body_without_replacement >> strip_tac >>
+      qexists_tac `env_after` >> asm_rewrite_tac []) >>
+  rename1 `ALOOKUP (consts_env_mods mods) (src,name) = SOME replacement` >>
+  `?init last. initial_immutables (type_env_all_modules mods) mods = SOME init /\
+      constants_fold mods init (constants_order mods) = SOME last` by
+    (qpat_assum `check_contract F _ _ _ = _` mp_tac >>
+     simp[NoAsms, check_contract_def, LET_THM, contract_constants_ok_def, AllCaseEqs()] >>
+     strip_tac >> Cases_on `initial_immutables (type_env_all_modules mods) mods` >>
+     gvs[optionTheory.IS_SOME_EXISTS]) >>
+  `!s ts. MEM (s,ts) mods ==>
+     ?cells. constants_fold_module mods last s ts FEMPTY = SOME cells /\
+       cells SUBMAP get_source_immutables s last` by
+    (mp_tac (Q.INST [`dst` |-> `last`, `mode` |-> `F`]
+       (INST_TYPE [alpha |-> ``:160 word``] checked_ordered_fold_slot_replay_mode)) >>
+     simp[]) >>
+  drule_all checked_linked_constant_replacement_value >> strip_tac >>
+  `well_typed_expr (artifact_env art mods src) replacement` by
+    (drule_all checked_linked_constant_replacements_typed >>
+     disch_then (qspec_then `src` ACCEPT_TAC)) >>
+  `ts = tops` by
+    (qpat_assum `ALOOKUP mods src = SOME tops` (fn owner =>
+       qpat_assum `ALOOKUP mods src = SOME ts` (ACCEPT_TAC o REWRITE_RULE [owner, optionTheory.SOME_11] o SYM))) >>
+  qpat_x_assum `ts = tops` SUBST_ALL_TAC >>
+  `decl = VariableDecl vis (Constant init' gb) name ty slot` by
+    (`ALL_DISTINCT (FLAT (MAP (toplevel_vtype_keys_toplevel src) tops))` by
+       (drule_then assume_tac check_contract_runtime_namespaces >>
+        irule contract_namespaces_ok_module_toplevel_vtype_keys >>
+        metis_tac[ALOOKUP_MEM]) >>
+     irule (INST_TYPE [beta |-> ``:num option # string``] all_distinct_flat_map_unique) >>
+     qexistsl_tac [`toplevel_vtype_keys_toplevel src`,`tops`,`(src,name)`] >>
+     simp[toplevel_vtype_keys_toplevel_def] >>
+     qpat_x_assum `is_public_getter_decl name decl` mp_tac >>
+     Cases_on `decl` >> simp[NoAsms, is_public_getter_decl_def, toplevel_vtype_keys_toplevel_def] >>
+     (rename1 `is_public_getter_decl name (VariableDecl visibility _ _ _ _) ==> _` ORELSE
+      rename1 `is_public_getter_decl name (HashMapDecl visibility _ _ _ _ _) ==> _`) >>
+     Cases_on `visibility` >> simp[NoAsms, is_public_getter_decl_def]) >>
+  `well_typed_expr env replacement` by
+    (simp[Abbr `env`] >> irule constant_expr_function_entry_typing >> simp[]) >>
+  `well_formed_type env.type_defs ty` by
+    (qpat_assum `expr_type replacement = _` (SUBST1_TAC o SYM) >>
+     irule well_typed_expr_type_well_formed >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  Cases_on `vis` >> Cases_on `gb` >> gvs[is_public_getter_decl_def] >>
+  qexists_tac `env_after` >>
+  rename1 `external_getter_tuple src (VariableDecl (Public guard) (Constant init' NONE) name _ slot) = _` >>
+  mp_tac (Q.INST [`gb` |-> `NONE`, `init` |-> `init'`, `vis` |-> `guard`,
+     `ty` |-> `expr_type replacement`, `r` |-> `replacement`, `mods` |-> `mods`,
+     `src` |-> `src`, `name` |-> `name`, `slot` |-> `slot`, `args` |-> `args`,
+     `mut` |-> `mut`, `nr` |-> `nr`, `fbody` |-> `getter_body`,
+     `ret` |-> `ret`, `E` |-> `consts_env_mods mods`, `env` |-> `env`,
+     `env'` |-> `env_after`] constant_public_getter_typing_mods) >>
+  simp[] >> rpt strip_tac >>
+  qpat_assum `!id ty. MEM (id,ty) args ==> _ /\ _` (drule_then (ACCEPT_TAC o CONJUNCT1))
 QED
 
 (* ----- Local EQ emitters reached outside compile_expr ----- *)
@@ -665,7 +779,9 @@ Theorem compile_guarded_body_word_kind_eq:
   !cenv nr nkey ut iv body ret cs r cs' Q WK.
     acyclic_struct_metadata cenv.ce_struct_fields /\
     compile_guarded_body cenv nr nkey ut iv body ret cs = (r, cs') /\
-    ^frame_pre ==>
+    ^frame_pre /\
+    loweringShapeProps$cenv_shape_mode_ok (\x. x NOTIN WK) F cs cenv /\
+    shape_state cs ==>
     ?WK'. word_kind_extension Q cs WK cs' WK' /\
           (!env rt. IS_SOME (type_stmts env rt body) /\
              (rt = (case ret of SOME t => t | NONE => BaseT BoolT) \/
