@@ -9,7 +9,7 @@
  *)
 Theory o2CodeRowsScratch
 Ancestors
-  basePtrConvergenceOrbit dfgAnalysisProps o2DynSepGuards pointerClosure
+  basePtrConvergenceOrbit allocaRemapSSA[qualified] dfgAnalysisProps o2DynSepGuards pointerClosure
   o2PassContract o1PassContract o2FnRowCheck o2PtrRow o2PtrRowBase o2UnitShapeDefs
   o2FunctionInlinerContract functionInlinerDefs o2MiddleStretchDefs
   unitTransformDefs venomPassSchedule venomInst list
@@ -997,11 +997,11 @@ Proof
     drule dfg_build_function_correct >> strip_tac >>
     qpat_x_assum `?k u. _` strip_assume_tac >> gvs[] >>
     (Cases_on `k`
-     >- (gvs[] >> sg `root = prod` >- metis_tac[ssa_unique_output] >> gvs[]) >>
+     >- (gvs[] >> sg `root = prod` >- metis_tac[allocaRemapSSATheory.ssa_unique_output] >> gvs[]) >>
      fs[arithmeticTheory.NRC_SUC_RECURSE_LEFT] >>
      qpat_assum `!u v. R u v <=> _` (qspecl_then [`z`,`u`] mp_tac) >>
      simp[] >> strip_tac >>
-     sg `i = prod` >- metis_tac[ssa_unique_output] >>
+     sg `i = prod` >- metis_tac[allocaRemapSSATheory.ssa_unique_output] >>
      gvs[] >> metis_tac[arithmeticTheory.LESS_EQ_SUC_REFL, arithmeticTheory.LESS_EQ_TRANS])) >>
   simp[]
 QED
