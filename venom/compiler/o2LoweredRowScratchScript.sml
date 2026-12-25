@@ -406,6 +406,35 @@ Proof
   cheat
 QED
 
+(* Position 53, CSE, before the cut: the first m events of the input's run
+   are none of removed_at when a state that has read m times from s is in
+   src_ok.  Those are the events that padded_where reads at a target state u:
+   linked puts in src_ok every v that has read m times.
+   mid_input_events_kept does not serve here, for its clause asks the site
+   facts on the whole run.  mid_lowered_row_where at 53 holds every hypothesis
+   on s and src_ok.  Givers:
+   - the forms from 52 to 53 and the entry state: where_premises, whose forms
+     are a part of o2_stretch_lowered_row's (this file, admitted);
+   - the site facts in src_ok: cse53_cut_sites (o2CutStageScratch, admitted, at
+     d6a9ecf7cf9a), which takes their carry from 44 to 52 as a hypothesis with
+     no giver;
+   - src_ok closed: gas_cut_def at a gas cut;
+   - m within the events: the target state's own premise in padded_where;
+   - v in src_ok with its readings: linked, from replay_gas_cut (this file,
+     proved), at the source state that has read m times. *)
+Theorem cse_cut_input_events_kept:
+  ^(conjs [forms ``52n`` ``53n``, ``fn_entry_state (^form 52 g) s``,
+      le_sites_where src_ok ``stretch_ctx C ^form 52 g`` ``^form 52 g`` s,
+      closed src_ok]) ==>
+  !fuel m v.
+    m <= LENGTH ^(events ``stretch_ctx C ^form 52 g`` ``^form 52 g`` s) /\
+    v.vs_gas_readings = DROP m s.vs_gas_readings /\ ^src_ok v ==>
+    EVERY (\e. ~^(subst [``p:num`` |-> ``53n``] removed_at) e)
+      (TAKE m ^(events ``stretch_ctx C ^form 52 g`` ``^form 52 g`` s))
+Proof
+  cheat
+QED
+
 (* The two filters of a cut are linked, and rs pads up to the target's cut.
    With no fuel reaching n events, k is free and every state is inside. *)
 Triviality gas_cut_filter_mono:
