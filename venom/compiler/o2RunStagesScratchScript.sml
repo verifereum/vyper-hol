@@ -1506,6 +1506,38 @@ Proof
   cheat
 QED
 
+(* The source visit behind each raw visit of the context after
+   PhiElimination, held visits included, with the three memory rows carried
+   from it.  Consumer: phi_elim_run_stage, through mem_inv_transport.
+   Route: the generic lift frame_sim_raw_origins (o1PassLift), from the
+   pass's per-function frame simulation, which is owed; then the three
+   implications at one frame's visit.  mem_corr alone does not give them:
+   it does not see a DLOAD's operands. *)
+Theorem phi_elim_ctx_raw_visits:
+  ^phi_elim_in /\ raw_reachable vs C' fn' inst' s' ==>
+  ?fn inst s.
+    raw_reachable vs C fn inst s /\
+    (raw_mem_ok C fn inst s ==> raw_mem_ok C' fn' inst' s') /\
+    (dload_offset_ok C fn inst s ==> dload_offset_ok C' fn' inst' s') /\
+    (dload_headroom_ok C fn inst s ==> dload_headroom_ok C' fn' inst' s')
+Proof
+  cheat
+QED
+
+(* The pointer row and its run half across PhiElimination, at one root set
+   and one region bound on both sides.  Consumer: phi_elim_run_stage.
+   Giver of the added antecedents: src_inv_of's pointer witness, by
+   ptr_discipline_of_run_ok. *)
+Theorem phi_elim_ptr_same_roots:
+  ^phi_elim_in /\ fixed_region_reserved lo C /\
+  EVERY (\fn. o2_ptr_ok P fn /\ o2_ptr_ok P (reachable_fn fn)) C.ctx_functions /\
+  ptr_run_ok F lo C vs ==>
+  EVERY (\fn. o2_ptr_ok P fn /\ o2_ptr_ok P (reachable_fn fn)) C'.ctx_functions /\
+  ptr_run_ok F lo C' vs
+Proof
+  cheat
+QED
+
 (* PhiElimination at positions 3, 11, 18.
    - wf_ssa: R8; fn_pseudos_prefix: R10 at 2, 10, 17; the rest: the
      shape. *)
