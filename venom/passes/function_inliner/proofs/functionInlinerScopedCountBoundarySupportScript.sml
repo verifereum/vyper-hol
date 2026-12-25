@@ -4,6 +4,8 @@ Ancestors
   functionInlinerDecodeHeadroom
   functionInlinerRestoreLive
   functionInlinerScopedCountDefs
+  functionInlinerScopedCountReplaySupport
+  functionInlinerSiteRel frameRelocationGuardedValues o1LowerDloadOccurrence
   functionInlinerScopedFitCuts
   functionInlinerScopedRoom
   functionInlinerSiteAccessWindow
@@ -952,5 +954,44 @@ Theorem inl_boundary_live_affine_at:
   occurrence_env_ok (dyn_floor C vs) B owners f.if_occ f.if_prov ==>
   inl_restore_live_affine f t i
 Proof
-  cheat
+  strip_tac >> PURE_REWRITE_TAC [inl_restore_live_affine_def] >>
+  qx_genl_tac [`lhs`,`rhs`] >> strip_tac >>
+  `MEM i.inst_opcode [ADD;SUB;EQ;LT;GT;SHL;SHR;SAR;MUL]` by fs[MEM] >>
+  drule_all_then strip_assume_tac inl_binary_step_operands >>
+  `a = lhs /\ b = rhs` by metis_tac[listTheory.CONS_11] >>
+  `op_prov G rhs = NONE \/ i.inst_opcode = ADD /\ op_prov G lhs = NONE` by
+    (irule inl_fit_affine_prov_at >> simp[] >>
+     qexistsl_tac [`C`,`P`,`PG`,`fn`,`row_shape`,`s`,`stk`,`tn`,`vs`] >> simp[]) >>
+  `f.if_state = s` by fs[inl_frame_projection_def] >>
+  `!op word. MEM op i.inst_operands /\ op_prov G op = NONE /\
+             eval_operand op s = SOME word ==>
+    op_prov f.if_prov op = NONE /\
+    eval_operand (inl_map_operand f.if_var op) t = SOME word` suffices_by
+    (strip_tac >> fs[] >> metis_tac[]) >>
+  rpt strip_tac >>
+  `op_prov f.if_prov op = NONE /\
+   op_taint (tn with t_var := f.if_tvar) op = op_taint tn op` by
+    (Cases_on `op` >> simp[op_prov_def,op_taint_def] >>
+     rename1 `MEM (Var operand_name) i.inst_operands` >>
+     `operand_name NOTIN discarded` by metis_tac[] >>
+     qpat_assum `inl_frame_projection discarded f s G H tn.t_var`
+       (strip_assume_tac o REWRITE_RULE [inl_frame_projection_def]) >>
+     gvs[op_prov_def,FLOOKUP_DRESTRICT,inl_decode_mask_tvar_unmasked]) >>
+  `!v. op = Var v ==> ~retpc_var f.if_fn v` by
+    (gen_tac >> disch_then SUBST_ALL_TAC >> irule inl_fit_regular_operand_non_retpc >> simp[] >>
+     qexistsl_tac [`i`,`s`] >> fs[MEM]) >>
+  `op_taint tn op = {}` by
+    (irule (INST_TYPE [alpha |-> ``:ir_function``]
+       frameRelocationCleanOperandsTheory.taint_ok_operand_exclusion) >>
+     qexistsl_tac [`fn`,`i`,`s`] >> asm_rewrite_tac[] >>
+     qpat_assum `MEM i.inst_opcode [ADD;SUB]` mp_tac >>
+     simp[] >> strip_tac >> gvs[]) >>
+  `op_prov f.if_occ op = NONE` by
+    (drule occurrence_op_erasure >> disch_then (qspec_then `op` mp_tac) >>
+     simp[occurrence_param_ok_def]) >>
+  mp_tac (Q.INST [`a` |-> `op`, `tn` |-> `tn with t_var := f.if_tvar`,
+      `clone_ids` |-> `inl_site_clone_ids site`, `rest` |-> `fs`, `x` |-> `word`]
+    (SPEC_ALL inl_fit_eval_unmasked_mapped)) >>
+  simp[inl_R_var_taint,inl_value_agree_bounded_def,inl_value_agree_def] >>
+  metis_tac[word_agree_except_empty]
 QED
