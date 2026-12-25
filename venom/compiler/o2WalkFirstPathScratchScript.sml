@@ -26,7 +26,7 @@ Ancestors
   callLayoutDefs simplifyCfgPhiProps list readonlyMemoryArgsSound readonlyMemoryArgsDefs
   finite_map pred_set alist indexedLists rich_list While venomFnInstsProofs
   invokeCopyFwdCommonDefs invokeCopyFwdTransport readonlyMemoryArgsOrigin dfgAnalysisProps
-  internalReturnCopyFwdPlan internalReturnCopyFwdDefs memLocDefs
+  internalReturnCopyFwdPlan internalReturnCopyFwdDefs memLocDefs firstRepeatPhi
   internalReturnCopyFwdProofs internalReturnCopyFwdSim passSharedDefs o1FnScheduleDecompHelpers
   readonlyInvokeCopyFwdPlan readonlyInvokeCopyFwdDefs dfgCorrectnessProof
   pointerClosure pointerConfinedDefs basePtrDefs mmDfgProofs venomInstIdsProps
@@ -277,10 +277,109 @@ Proof
   disch_then drule >> simp[unitShapeDefsTheory.raw_opcode_ok_def]
 QED
 
+(* ===== The pieces of o2_lowered_inline_ptr_ok ===== *)
+
+(* A name with one definition takes its roots from one name: affine_pointer_ops
+   leaves ADD and SUB one derived operand, ASSIGN has one operand, and no other
+   op passes a pointer on.  So two roots can only meet at a name with several
+   definitions, and fn_nonassign_outputs_single_def leaves those to ASSIGN. *)
+Theorem single_root_of_reassigned_sources:
+  !P fn v.
+    EVERY (\i. i.inst_opcode <> PHI) (fn_insts fn) /\ fn_inst_wf fn /\
+    fn_nonassign_outputs_single_def fn /\
+    affine_pointer_ops fn (ptr_roots P fn) /\
+    (!w. v IN pointer_derived_vars fn {w} /\
+         1 < LENGTH (FILTER (\i. MEM w i.inst_outputs) (fn_insts fn)) ==>
+         inline_ptr_single_root P fn (Var w)) ==>
+    inline_ptr_single_root P fn (Var v)
+Proof
+  cheat
+QED
+
+(* Rests on the emitters taking every output fresh but those of the ASSIGNs to
+   a merge variable or a loop counter.  It gives inline_ptr_ok's first
+   conjunct too, a PARAM having one output. *)
+Theorem o2_lowered_nonassign_outputs_single_def:
+  !deploy mods exps rp runtime_bc unit layouts addr art fn.
+    ^lowering_premises /\
+    MEM fn (^(reach_fns ``unit.cu_context``)).ctx_functions ==>
+    fn_nonassign_outputs_single_def fn
+Proof
+  cheat
+QED
+
+(* The names with several definitions that a write address derives from.  Rests
+   on the destination rows of the word-kind trial: the passing rows, and their
+   givers, the allocations and word_kind_step_target_operand. *)
+Theorem o2_lowered_write_address_sources:
+  !deploy mods exps rp runtime_bc unit layouts addr art fn inst ops v w.
+    ^lowering_premises /\
+    MEM fn (^(reach_fns ``unit.cu_context``)).ctx_functions /\
+    MEM inst (fn_insts fn) /\ mem_write_ops inst = SOME ops /\
+    ops.iao_ofst = Var v /\ v IN pointer_derived_vars fn {w} /\
+    1 < LENGTH (FILTER (\i. MEM w i.inst_outputs) (fn_insts fn)) ==>
+    inline_ptr_single_root ^lowered_pmap fn (Var w)
+Proof
+  cheat
+QED
+
+(* The same for an argument at a write-reaching position.  Rests on the two
+   staging rows and the return buffer's allocation. *)
+Theorem o2_lowered_write_argument_sources:
+  !deploy mods exps rp runtime_bc unit layouts addr art fn inst nm args k v w.
+    ^lowering_premises /\
+    MEM fn (^(reach_fns ``unit.cu_context``)).ctx_functions /\
+    MEM inst (fn_insts fn) /\ inst.inst_opcode = INVOKE /\
+    decode_invoke inst = SOME (nm,args) /\ k < LENGTH args /\
+    k IN ^lowered_w nm /\ EL k args = Var v /\
+    v IN pointer_derived_vars fn {w} /\
+    1 < LENGTH (FILTER (\i. MEM w i.inst_outputs) (fn_insts fn)) ==>
+    inline_ptr_single_root ^lowered_pmap fn (Var w)
+Proof
+  cheat
+QED
+
+(* Left to right in the INVOKE clause.  Rests on the same rows and on a pointer
+   position of the callee being its return buffer's or a memory-passed
+   parameter's (the trial's callee_positions). *)
+Theorem o2_lowered_pointer_argument_derived:
+  !deploy mods exps rp runtime_bc unit layouts addr art fn inst nm args k.
+    ^lowering_premises /\
+    MEM fn (^(reach_fns ``unit.cu_context``)).ctx_functions /\
+    MEM inst (fn_insts fn) /\ inst.inst_opcode = INVOKE /\
+    decode_invoke inst = SOME (nm,args) /\ k < LENGTH args /\
+    k IN ^lowered_pmap nm ==>
+    ?v. EL k args = Var v /\ v IN fn_pv ^lowered_pmap fn
+Proof
+  cheat
+QED
+
+(* The write-reaching positions are closed.  Rests on no emitter: on an acyclic
+   call graph write_params_step is at its fixed point after one round per
+   function. *)
+Theorem o2_lowered_param_reach:
+  !deploy mods exps rp runtime_bc unit layouts addr art fn inst.
+    ^lowering_premises /\
+    MEM fn (^(reach_fns ``unit.cu_context``)).ctx_functions /\
+    MEM inst (fn_insts fn) ==>
+    (!ops. mem_write_ops inst = SOME ops ==>
+       inline_param_reach_ok ^lowered_pmap ^lowered_w fn ops.iao_ofst) /\
+    !nm args k.
+      inst.inst_opcode = INVOKE /\ decode_invoke inst = SOME (nm,args) /\
+      k < LENGTH args /\ k IN ^lowered_w nm ==>
+      inline_param_reach_ok ^lowered_pmap ^lowered_w fn (EL k args)
+Proof
+  cheat
+QED
+
 (* The inliner's pointer judgment at the lowered unit, at the lowered map and
    its own write-reaching positions, on each function's reachable part
    (SimplifyCFG's output agrees with that part).  The per-k INVOKE statement
-   and the write-address lemma of the inliner judgment's package. *)
+   and the write-address lemma of the inliner judgment's package.
+   From the pieces above: the single roots by single_root_of_reassigned_sources
+   (no PHI and well-formed instructions from o2_lowered_shape_o2, the affine ops
+   from o2_lowered_fn_ptr_ok); at INVOKE, the decoding and right to left from
+   ptr_use_ok in fn_ptr_ok. *)
 Theorem o2_lowered_inline_ptr_ok:
   !deploy mods exps rp runtime_bc unit layouts addr art.
     ^lowering_premises ==>
