@@ -83,6 +83,13 @@ Proof
       metis_tac[phi_elim_preserves_fn_inst_ids_distinct])
 QED
 
+(* Every instruction stays well-formed after PHI elimination. *)
+Theorem phi_elim_preserves_fn_inst_wf:
+  fn_inst_wf fn ==> fn_inst_wf (transform_function fn)
+Proof
+  cheat
+QED
+
 Theorem phi_run_blocks_correct[local]:
   !fuel ctx fn s0 s.
   wf_function fn /\ wf_ssa fn /\ fn_inst_wf fn /\ fn_pseudos_prefix fn /\

@@ -1195,6 +1195,17 @@ Proof
   fs[EVERY_MEM] >> metis_tac[]
 QED
 
+(* late_no_new_dalloca with PhiElimination in the list. *)
+Theorem late_or_phi_elim_no_new_dalloca:
+  ctx_pass_stage rpolicy pass view C C' /\
+  MEM pass [CFP_Simple VP_RemoveUnusedVariables;
+            CFP_Simple VP_AssignElimination; CFP_CSE 6;
+            CFP_Simple VP_PhiElimination] ==>
+  (ctx_has_dalloca C' ==> ctx_has_dalloca C)
+Proof
+  cheat
+QED
+
 Theorem ae_dload_count_list[local]:
   !xs. LENGTH (FILTER (\i. i.inst_opcode = DLOAD)
     (FLAT (MAP (assign_elim_inst pv m) xs))) =
