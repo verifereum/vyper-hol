@@ -201,7 +201,7 @@ Proof
       optionTheory.IS_SOME_EQ_NOT_NONE] >> metis_tac[]
 QED
 
-Theorem af_block_eq_from_boundary[local]:
+Theorem af_block_eq_from_boundary:
   wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   boundary_state fn

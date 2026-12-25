@@ -47,6 +47,8 @@ Ancestors
   contextActiveInstProps venomFnInstsProofs venomWf
   o2SccpPtr functionInlinerSitePtr o2ScfgDjumpSccpRow o1CtxShapeProps
   passSharedSubst[qualified] sccpWeakSsa[qualified] o1ContractSimplifyCfgSrcFrame[qualified] contextRawReachable[qualified]
+  affineFoldingProofs affineFoldingCorrectness affineFoldingBoundary
+  affineFoldingDefs ssaBoundaryState ssaAvailablePred passSimulationProps
 
 (* ===== Clause templates ===== *)
 
@@ -4023,12 +4025,103 @@ Proof
   cheat
 QED
 
-(* Open: the same of AffineFolding, whose function is total. *)
+Triviality af_block_events:
+  wf_function f /\ wf_ssa f /\ fn_inst_wf f ==>
+  !s. lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
+    boundary_state f
+      (\v u. !vi. ALOOKUP (af_compute_fn_var_info f) v = SOME vi ==> vi_sound vi v u)
+      s ==>
+    gas_events_block fuel ctx owner
+      (af_transform_block (dfg_build_function f) (af_compute_fn_var_info f) bb) s =
+    gas_events_block fuel ctx owner bb s
+Proof
+  strip_tac >> gen_tac >>
+  measureInduct_on `LENGTH bb.bb_instructions - s.vs_inst_idx` >>
+  rpt strip_tac >>
+  qabbrev_tac `ft = af_transform_inst (dfg_build_function f) (af_compute_fn_var_info f)` >>
+  `!k. get_instruction
+     (af_transform_block (dfg_build_function f) (af_compute_fn_var_info f) bb) k =
+     OPTION_MAP ft (get_instruction bb k)` by
+    (simp[Abbr `ft`, af_transform_block_def, get_instruction_def, EL_MAP] >> rw[]) >>
+  PURE_ONCE_REWRITE_TAC [gas_events_block_def] >>
+  Cases_on `get_instruction bb s.vs_inst_idx` >> simp[] >>
+  rename1 `get_instruction bb s.vs_inst_idx = SOME i` >>
+  `step_inst fuel ctx (ft i) s = step_inst fuel ctx i s /\
+    gas_events_step fuel ctx owner (ft i) s = gas_events_step fuel ctx owner i s` by
+    (simp[Abbr `ft`, af_transform_inst_def] >>
+     Cases_on `af_rewrite_inst (dfg_build_function f) (af_compute_fn_var_info f) i` >>
+     simp[] >> conj_tac >- metis_tac[af_rewrite_step_at_boundary] >>
+     drule af_rewrite_inst_cases >> strip_tac >> gvs[gas_events_step_def]) >>
+  `is_terminator (ft i).inst_opcode = is_terminator i.inst_opcode` by
+    simp[Abbr `ft`, af_transform_inst_terminator] >>
+  simp[] >> Cases_on `step_inst fuel ctx i s` >> simp[] >>
+  Cases_on `is_terminator i.inst_opcode` >> simp[] >>
+  rename1 `step_inst fuel ctx i s = OK next` >>
+  `next.vs_current_bb = s.vs_current_bb` by metis_tac[step_preserves_control_flow] >>
+  `i.inst_opcode <> PHI` by metis_tac[step_inst_ok_imp_not_phi] >>
+  `s.vs_inst_idx < LENGTH bb.bb_instructions /\
+    EL s.vs_inst_idx bb.bb_instructions = i` by gvs[get_instruction_def, AllCaseEqs()] >>
+  `boundary_state f
+     (\v u. !vi. ALOOKUP (af_compute_fn_var_info f) v = SOME vi ==> vi_sound vi v u)
+     (next with vs_inst_idx := SUC s.vs_inst_idx)` by
+    metis_tac[boundary_state_step, af_local_fact] >>
+  qpat_x_assum `!k:num. _ ==> !u. _`
+    (qspec_then `SUC s.vs_inst_idx` mp_tac) >>
+  impl_tac >- decide_tac >>
+  disch_then (qspec_then `next with vs_inst_idx := SUC s.vs_inst_idx` mp_tac) >>
+  simp[]
+QED
+
 Theorem af_function_events:
   ^(sccp_function_events |> SPEC_ALL |> concl
     |> subst [``sccp_function f = SOME g`` |-> ``af_transform_function f = g``])
 Proof
-  cheat
+  strip_tac >> gvs[] >>
+  qabbrev_tac `Q = \v u. !vi. ALOOKUP (af_compute_fn_var_info f) v = SOME vi ==>
+                              vi_sound vi v u` >>
+  `boundary_state f Q s` by
+    (simp[boundary_state_def, fn_boundary_def, fn_reachable_def, boundary_pred_def] >>
+     metis_tac[lookup_block_label, dom_pred_entry]) >>
+  `!u. boundary_state f Q u ==>
+    gas_events_blocks fuel ctx (af_transform_function f) u =
+    gas_events_blocks fuel ctx f u` suffices_by metis_tac[] >>
+  qabbrev_tac `bt = af_transform_block (dfg_build_function f) (af_compute_fn_var_info f)` >>
+  `!lbl. lookup_block lbl (af_transform_function f).fn_blocks =
+    OPTION_MAP bt (lookup_block lbl f.fn_blocks)` by
+    simp[Abbr `bt`, af_transform_function_def, ir_function_accfupds,
+         lookup_block_map, af_transform_block_label] >>
+  `(af_transform_function f).fn_name = f.fn_name` by
+    simp[af_transform_function_def, ir_function_accfupds] >>
+  Induct_on `fuel` >- simp[Once gas_events_blocks_def, SimpLHS, Once gas_events_blocks_def] >>
+  gen_tac >> strip_tac >> PURE_ONCE_REWRITE_TAC [gas_events_blocks_def] >>
+  Cases_on `lookup_block u.vs_current_bb f.fn_blocks` >> simp[] >>
+  rename1 `lookup_block u.vs_current_bb f.fn_blocks = SOME bb` >>
+  `eval_phis u (bt bb).bb_instructions = eval_phis u bb.bb_instructions /\
+    phi_prefix_length (bt bb).bb_instructions = phi_prefix_length bb.bb_instructions` by
+    simp[Abbr `bt`, af_transform_block_def, eval_phis_af_transform_inst,
+         phi_prefix_length_af_transform_inst] >>
+  Cases_on `eval_phis u bb.bb_instructions` >> simp[] >>
+  rename1 `eval_phis u bb.bb_instructions = OK p` >>
+  qabbrev_tac `bstart = p with vs_inst_idx := phi_prefix_length bb.bb_instructions` >>
+  `bstart.vs_current_bb = u.vs_current_bb` by
+    (simp[Abbr `bstart`] >> drule eval_phis_preserves_current_bb >> simp[]) >>
+  `fn_local_fact f Q /\ boundary_state f Q bstart` by
+    (simp[Abbr `bstart`, Abbr `Q`, af_local_fact] >>
+     metis_tac[boundary_state_phis, af_local_fact]) >>
+  `gas_events_block fuel ctx f.fn_name (bt bb) bstart =
+    gas_events_block fuel ctx f.fn_name bb bstart` by
+    (simp[Abbr `bt`] >> irule af_block_events >> fs[Abbr `Q`]) >>
+  `run_block fuel ctx (bt bb) u = run_block fuel ctx bb u` by
+    (simp[Abbr `bt`] >> irule af_block_eq_from_boundary >> fs[Abbr `Q`]) >>
+  `exec_block fuel ctx (bt bb) bstart = exec_block fuel ctx bb bstart` by
+    (qpat_assum `run_block _ _ (bt bb) _ = _`
+       (mp_tac o PURE_REWRITE_RULE [venomExecSemanticsTheory.run_block_def]) >>
+     simp[Abbr `bstart`]) >>
+  simp[] >> Cases_on `exec_block fuel ctx bb bstart` >> simp[] >>
+  rename1 `exec_block fuel ctx bb bstart = OK next` >>
+  `run_block fuel ctx bb u = OK next` by
+    simp[venomExecSemanticsTheory.run_block_def, Abbr `bstart`] >>
+  metis_tac[boundary_state_block]
 QED
 
 Triviality sccp_stage_pairs:
