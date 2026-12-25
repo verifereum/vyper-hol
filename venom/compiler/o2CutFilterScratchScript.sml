@@ -1067,3 +1067,80 @@ Theorem dse_round_hist_pulls_back_where:
 Proof
   cheat
 QED
+
+(* ===== The three carriers of the same-state step ===== *)
+
+(* What cut_step's readers ask of the entry function of the two contexts. *)
+val entry_kept = ``
+  C'.ctx_entry = C.ctx_entry /\
+  !name fn lbl.
+    C.ctx_entry = SOME name /\ lookup_function name C.ctx_functions = SOME fn /\
+    fn_entry_label fn = SOME lbl ==>
+    ?fn' lbl'. lookup_function name C'.ctx_functions = SOME fn' /\
+               fn_entry_label fn' = SOME lbl'``;
+
+(* The memory clause of o2_safe_cut, from a pull-back in one of the two
+   driver forms and the three memory rows at one pair.
+   pullback_mem_coverage and pullback_plain_coverage before the cut, with
+   mem_inv_transport.  Reader: mem_cut at C' in the same-state step; vs' is
+   free for a stage that deletes readings. *)
+val at_frames = inst [alpha |-> ``:call_frame list``,
+                       beta |-> ``:(num # num) option list``];
+
+fun mem_carry (boundary, pulls) = ``
+  ^entry_kept /\ o1_ctx_shape_at ShapeO2 C /\
+  (ctx_has_dalloca C' ==> ctx_has_dalloca C) /\
+  ctx_dload_count C' <= ctx_dload_count C /\
+  o2_safe_cut D lo n C vs /\
+  ^(at_frames boundary) (gas_cut n vs) F lo vs C B /\
+  ^pulls (gas_cut k vs') E F vs vs' C C' B /\
+  (!s t. E s t /\ gas_cut k vs' t ==> gas_cut n vs s) /\
+  (!stk PG G tn fn i s stk' PG' G' tn' fn' j t.
+     frame_reachable F vs C stk PG G tn fn i s /\ gas_cut n vs s /\
+     B stk PG G tn fn i s stk' PG' G' tn' fn' j t /\ E s t ==>
+     (raw_mem_ok C fn i s ==> raw_mem_ok C' fn' j t) /\
+     (dload_offset_ok C fn i s ==> dload_offset_ok C' fn' j t) /\
+     (dload_headroom_ok C fn i s ==> dload_headroom_ok C' fn' j t)) ==>
+  ^(subst [``n:num`` |-> ``k:num``, ``C:venom_context`` |-> ``C':venom_context``,
+           ``vs:venom_state`` |-> ``vs':venom_state``] mem_cut)``;
+
+Theorem mem_row_carry_where:
+  ^(mem_carry (``boundary_run_ok_where``, ``pulls_back_where``))
+Proof
+  cheat
+QED
+
+Theorem mem_row_carry_plain_where:
+  ^(mem_carry (``boundary_union_ok_where``, ``pulls_back_plain_where``))
+Proof
+  cheat
+QED
+
+(* The five code conjuncts of o2_safe_cut over one step of the walk before
+   ConcretizeMemLoc, and the entry fact.  The pointer conjunct is the pass's
+   own static text, <pass>_stage_static_o2_ptr_ok; the other four are read
+   off ctx_pass_stage and the pre-FMP clause of the row. *)
+val code_cut = list_mk_conj (List.take
+  (strip_conj (rhs (snd (strip_forall (concl o2_safe_cut_def)))), 5));
+
+Theorem code_row_carry:
+  j < 36 /\ EL j o2_fn_passes = pass /\ ctx_pass_stage rpolicy pass view C C' /\
+  o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_djmp_inv j) C.ctx_functions /\
+  (!P. EVERY (\fn. o2_ptr_ok P fn) C.ctx_functions ==>
+       ?P'. EVERY (\fn. o2_ptr_ok P' fn /\ o2_ptr_ok P' (reachable_fn fn))
+              C'.ctx_functions) /\
+  ^code_cut ==>
+  ^(subst [``C:venom_context`` |-> ``C':venom_context``] code_cut) /\
+  ^entry_kept
+Proof
+  cheat
+QED
+
+(* The whole-run agreement gives the agreement before every reading.  It
+   serves a pass whose runs agree with no safety of the input. *)
+Theorem runs_agree_upto_of_whole:
+  runs_agree_upto D (SUC (LENGTH vs.vs_gas_readings)) C C' vs ==>
+  runs_agree_upto D n C C' vs
+Proof
+  cheat
+QED

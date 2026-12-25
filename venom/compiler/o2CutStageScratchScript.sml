@@ -18,6 +18,7 @@ Ancestors
   o1PassLift gasEvents passSimulationDefs venomExecSemantics venomInst list
   midAc49EventPrefix frameFinitePrefix o1SafeUpto gasOracleReplay
   o2DynRootsDefs o2FmpLoweringHandoffDefs loadElimSites venomState
+  o2PtrInPlaceScratch venomPassSchedule
 
 (* ===== Positions 37 to 56 ===== *)
 
@@ -95,6 +96,71 @@ Definition same_state_step_def:
     !lo. o2_safe_cut D lo n C vs ==>
          o2_safe_cut D lo n C' vs /\ runs_agree_upto D n C C' vs
 End
+
+(* ===== The generic step ===== *)
+
+val same_readings =
+  ``\(s:venom_state) (t:venom_state). s.vs_gas_readings = t.vs_gas_readings``;
+
+(* o2_safe_cut's clauses at the output, and the two pull-back hypotheses of
+   taint_within_upto_transport, at one initial state. *)
+val safe_clauses =
+  strip_conj (rhs (snd (strip_forall (concl o2_safe_cut_def))));
+fun at_output tm =
+  subst [``C:venom_context`` |-> ``C':venom_context``] tm;
+val code_out = at_output (list_mk_conj (List.take (safe_clauses, 5)));
+val mem_out = at_output (last safe_clauses);
+
+fun no_beta tm = rhs (concl (QCONV (DEPTH_CONV BETA_CONV) tm));
+val taint_pullbacks =
+  let
+    val hyps = strip_conj (fst (dest_imp
+                 (concl (SPEC_ALL taint_within_upto_transport))))
+    val _ = length hyps = 5 orelse raise Fail "taint transport changed"
+  in
+    no_beta (subst [``k:num`` |-> ``n:num``,
+                    ``vs':venom_state`` |-> ``vs:venom_state``,
+                    ``E:venom_state -> venom_state -> bool`` |-> same_readings]
+      (list_mk_conj (List.take (List.drop (hyps, 2), 2))))
+  end;
+
+val at_frames = inst [alpha |-> ``:call_frame list``,
+                       Type.beta |-> ``:(num # num) option list``];
+
+fun pair_at (boundary, pulls) = ``
+  ^(at_frames boundary) (gas_cut n vs) F lo vs C B /\
+  ^pulls (gas_cut n vs) ^same_readings F vs vs C C' B``;
+
+(* The pass-level hypothesis, asked where the input is safe before the cut.
+   Per clause of the output's safety:
+   - code_row_carry gives the code clauses;
+   - the pointer clause is the driver of the named form at the pair;
+   - taint_within_upto_transport gives the taint clause at the two pull-backs;
+   - mem_row_carry_where, or its plain twin, gives the memory clause;
+   - runs_agree_upto_of_whole gives the runs of a pass that needs no safety
+     for them.
+   The two driver forms do not imply each other: a plain pull-back may land on
+   a stopped partner of a state that is not stopped. *)
+fun step_of form = ``
+  dead_wf D /\ (ctx_has_dalloca C' ==> ctx_has_dalloca C) /\
+  (!lo. o2_safe_cut D lo n C vs ==>
+     ^code_out /\ ^mem_out /\ runs_agree_upto D n C C' vs /\
+     ^taint_pullbacks /\ ?B. ^(pair_at form)) ==>
+  same_state_step D n C C' vs``;
+
+val where_form = (``boundary_run_ok_where``, ``pulls_back_where``);
+
+Theorem same_state_step_where:
+  ^(step_of where_form)
+Proof
+  cheat
+QED
+
+Theorem same_state_step_plain_where:
+  ^(step_of (``boundary_union_ok_where``, ``pulls_back_plain_where``))
+Proof
+  cheat
+QED
 
 (* ===== The two ends of the step ===== *)
 
@@ -353,10 +419,92 @@ Proof
   cheat
 QED
 
+(* AffineFolding, assembled from the generic step and the three carriers.
+   The two texts before it are what no typed text gives: af_run_stage's
+   own parts take src_inv_of at the input, which is not there before the
+   cut. *)
+val af_cut_hyps = list_mk_conj (snd (cut_hyps af_run_stage));
+
+(* The pairing relation B of tm, taken to be ip_pair at the output. *)
+fun ip_pair_for tm =
+  let
+    val b = first (fn v => fst (dest_var v) = "B") (free_vars tm)
+    val pair = ``ip_pair C'``
+  in
+    b |-> inst (match_type (type_of pair) (type_of b)) pair
+  end;
+fun at_ip_pair tm = subst [ip_pair_for tm] tm;
+
+(* af_stage_context_result and af_stage_prefix in the form the step asks:
+   neither takes the entry safety. *)
+Theorem af_stage_runs_whole:
+  ^af_cut_hyps ==>
+  runs_agree_upto D (SUC (LENGTH vs.vs_gas_readings)) C C' vs
+Proof
+  strip_tac >> rewrite_tac[runs_agree_upto_whole] >> rpt conj_tac
+  >- (simp[ctx_sim_fuel_def] >> rpt strip_tac >>
+      drule_all af_stage_context_result >> strip_tac >>
+      irule unit_result_rel_dead_result_rel >> irule frame_result_rel_unit >>
+      metis_tac[o1CtxShapePropsTheory.o1_ctx_shape_no_intret_at])
+  >- (rpt strip_tac >>
+      `terminates (run_context fuel C vs)` by simp[terminates_def] >>
+      drule_all af_stage_context_result >>
+      metis_tac[frame_result_rel_revert_payload]) >>
+  mp_tac af_stage_prefix >> impl_tac >- asm_rewrite_tac[] >>
+  disch_then ACCEPT_TAC
+QED
+
+(* af_ptr_state_ok_pair, af_stage_pulls_back, af_taint_observations and
+   af_ip_mem_carry before the cut. *)
+Theorem af_cut_pair:
+  ^af_cut_hyps /\ o2_safe_cut D lo n C vs ==>
+  ^(at_ip_pair (pair_at where_form)) /\
+  ^taint_pullbacks /\
+  !stk PG G tn fn i s stk' PG' G' tn' fn' j t.
+    frame_reachable F vs C stk PG G tn fn i s /\ gas_cut n vs s /\
+    ip_pair C' stk PG G tn fn i s stk' PG' G' tn' fn' j t ==>
+    (raw_mem_ok C fn i s ==> raw_mem_ok C' fn' j t) /\
+    (dload_offset_ok C fn i s ==> dload_offset_ok C' fn' j t) /\
+    (dload_headroom_ok C fn i s ==> dload_headroom_ok C' fn' j t)
+Proof
+  cheat
+QED
+
 Theorem af_cut_stage:
   ^(cut_stage af_run_stage)
 Proof
-  cheat
+  strip_tac >>
+  `j < 36 /\ EL j o2_fn_passes = CFP_Simple VP_AffineFolding` by
+    gvs[o2_fn_passes_def] >>
+  `!P. EVERY (\fn. o2_ptr_ok P fn) C.ctx_functions ==>
+       ?P'. EVERY (\fn. o2_ptr_ok P' fn /\ o2_ptr_ok P' (reachable_fn fn))
+              C'.ctx_functions` by
+    metis_tac[af_stage_static_o2_ptr_ok] >>
+  `ctx_has_dalloca C' ==> ctx_has_dalloca C` by metis_tac[af_no_new_dalloca] >>
+  `ctx_dload_count C' <= ctx_dload_count C` by metis_tac[af_dload_count] >>
+  irule same_state_step_where >> rpt conj_tac >>
+  TRY (first_assum ACCEPT_TAC) >>
+  gen_tac >> strip_tac >>
+  mp_tac (Q.INST [`pass` |-> `CFP_Simple VP_AffineFolding`] code_row_carry) >>
+  impl_tac
+  >- (qpat_assum `o2_safe_cut D lo n C vs`
+        (EVERY o map assume_tac o CONJUNCTS o REWRITE_RULE [o2_safe_cut_def]) >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  strip_tac >>
+  mp_tac af_cut_pair >> impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  strip_tac >>
+  mp_tac (INST [ip_pair_for (concl mem_row_carry_where),
+                ``E:venom_state -> venom_state -> bool`` |-> same_readings,
+                ``k:num`` |-> ``n:num``, ``vs':venom_state`` |-> ``vs:venom_state``]
+            mem_row_carry_where) >>
+  impl_tac
+  >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> BETA_TAC
+      >- simp[gas_cut_def] >>
+      metis_tac[]) >>
+  strip_tac >>
+  `runs_agree_upto D n C C' vs` by
+    metis_tac[af_stage_runs_whole, runs_agree_upto_of_whole] >>
+  asm_rewrite_tac[] >> metis_tac[]
 QED
 
 Theorem ao_cut_stage:

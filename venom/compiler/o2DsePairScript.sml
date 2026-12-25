@@ -4260,7 +4260,7 @@ QED
 val dse_ordinary_revert_payload_statement =
   ``frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
-    o1_run_state_ok vs /\ taintAgreeReadWindow$ptr_discipline_of F o2_ptr_ok lo C vs /\
+    (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\ taintAgreeReadWindow$ptr_discipline_of F o2_ptr_ok lo C vs /\
     inst.inst_opcode = REVERT /\ ~in_revert_forward fn s /\
     taint_agree (ctx_has_dalloca C) D Fr tn s t /\ dse_reads_none Fr inst s /\
     step_inst_base inst s = Abort Revert_abort se ==>
@@ -4271,7 +4271,7 @@ val _ =
   if type_of dse_ordinary_revert_payload_statement = bool
   then () else raise Fail "ordinary REVERT payload statement is not a bool"
 
-Theorem dse_ordinary_revert_payload[local]:
+Theorem dse_ordinary_revert_payload:
   ^dse_ordinary_revert_payload_statement
 Proof
   strip_tac >>
@@ -4459,7 +4459,8 @@ Proof
   qexists_tac `t'` >> simp[] >> strip_tac >>
   qpat_x_assum `reason = Revert_abort` SUBST_ALL_TAC >>
   Cases_on `inst.inst_opcode = REVERT`
-  >- (drule_all_then strip_assume_tac dse_ordinary_revert_payload >> gvs[]) >>
+  >- (qpat_assum `o1_run_state_ok vs` (strip_assume_tac o REWRITE_RULE [o1_run_state_ok_def]) >>
+      drule_all_then strip_assume_tac dse_ordinary_revert_payload >> gvs[]) >>
   `se.vs_returndata = [] /\ t'.vs_returndata = []` by
     metis_tac[passSharedFrameTheory.step_inst_base_nonrevert_revert_empty] >>
   simp[]
@@ -5448,7 +5449,7 @@ in
   [BETA_RULE (PART_MATCH (rator o lhs) COND_RAND project)]
 end
 
-Theorem dse_kept_step_terminates[local]:
+Theorem dse_kept_step_terminates:
   ^dse_kept_step_terminates_statement
 Proof
   strip_tac >>
@@ -5971,7 +5972,8 @@ val dse_pair_request_taint_statement =
   ``frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
     taint_within F D C vs /\ dead_wf D /\ inst.inst_opcode <> INVOKE /\
     step_inst_base inst s = OK s' /\
-    taint_agree dyn D Fr tn s t /\ taint_below_free Fr tg tn /\
+    taint_agree dyn D Fr tn s t /\ tg.t_stor SUBSET tn.t_stor /\
+    tg.t_trans SUBSET tn.t_trans /\
     taint_agree dyn D Fr' tn' s' t' /\
     LENGTH t.vs_requests < LENGTH t'.vs_requests ==>
     tg.t_stor SUBSET D.d_stor t.vs_call_ctx.cc_address
@@ -9097,4 +9099,99 @@ Proof
   impl_tac >- (rpt conj_tac >> FIRST [FIRST_ASSUM ACCEPT_TAC, simp[Abbr `B`]]) >>
   strip_tac >>
   drule_all driver_setfmp_run_carry >> disch_then ACCEPT_TAC
+QED
+
+Theorem dse_pair_kept_base_empty_allocas:
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs C stk PG G tn fn inst s /\
+    ~decode_stop G tn fn s /\
+    o1_ctx_shape_at ShapeO2 C /\ vs.vs_allocas = FEMPTY /\
+    src_inv_of F o2_ptr_ok D C vs /\ dead_wf D /\
+    inst.inst_opcode <> INVOKE /\
+    taint_agree (ctx_has_dalloca C) D Fr tn s t /\
+    dse_reads_none Fr inst s /\ step_inst_base inst s = r /\ terminates r ==>
+    (!s'. r = OK s' ==>
+          ?t'. step_inst_base inst t = OK t' /\
+               taint_agree (ctx_has_dalloca C) D Fr (step_taint inst s s' tn) s' t') /\
+    (!ret s'. r = IntRet ret s' ==>
+          ?t'. step_inst_base inst t = IntRet ret t' /\
+               taint_agree (ctx_has_dalloca C) D Fr tn s' t') /\
+    (!s'. r = Halt s' ==>
+          ?t'. step_inst_base inst t = Halt t' /\
+               dead_result_rel D (Halt s') (Halt t')) /\
+    (!a s'. r = Abort a s' ==>
+          ?t'. step_inst_base inst t = Abort a t')
+Proof
+  strip_tac >>
+  drule_then assume_tac frame_reachable_while_unrestricted >>
+  drule_then strip_assume_tac frame_reachable_functions_member >>
+  `active_inst fn inst s` by
+    (qpat_x_assum `frame_reachable F _ _ _ _ _ _ _ _ _` mp_tac >>
+     simp[Once frame_reachable_cases] >> metis_tac[]) >>
+  `wf_function fn /\ fn_inst_wf fn` by
+    fs[o2PassContractTheory.o1_ctx_shape_at_def,
+       o2PassContractTheory.o1_fn_shape_at_def, EVERY_MEM] >>
+  fs[src_inv_of_def] >>
+  `taintAgreeReadWindow$ptr_discipline_of F o2_ptr_ok lo C vs` by
+    (fs[ptr_discipline_of_run_ok, ptr_run_ok_def] >> metis_tac[]) >>
+  `taint_agree_ptr_policy o2_ptr_ok` by
+    (rw[taintAgreeReadWindowTheory.taint_agree_ptr_policy_def] >>
+     fs[o2_ptr_ok_def] >> metis_tac[]) >>
+  irule (Q.INST_TYPE [`:'a` |-> `:string -> num -> bool`] taint_agree_step_base) >>
+  simp[] >>
+  conj_tac >- metis_tac[ADD_COMM] >>
+  qexistsl_tac [`G`, `o2_ptr_ok`, `PG`, `fn`, `lo`, `stk`, `vs`] >>
+  asm_rewrite_tac[]
+QED
+
+Theorem dse_single_pass_taint_projected:
+  taint_within F D C vs /\ dead_wf D /\
+  (!fn t. (project fn t).vs_requests = t.vs_requests /\
+          (project fn t).vs_call_ctx = t.vs_call_ctx /\
+          (project fn t).vs_accounts = t.vs_accounts /\
+          (project fn t).vs_transient = t.vs_transient /\
+          (project fn t).vs_immutables = t.vs_immutables /\
+          (project fn t).vs_returndata = t.vs_returndata) /\
+  (!stk' PG' G' tg fn' j t te.
+     frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
+       vs C' stk' PG' G' tg fn' j t /\
+     ~decode_stop G' tg fn' t /\ j.inst_opcode <> INVOKE /\
+     step_inst_base j t = OK te /\ LENGTH t.vs_requests < LENGTH te.vs_requests ==>
+     ?stk PG G tn fn i s se X X' tn'.
+       frame_reachable F vs C stk PG G tn fn i s /\ active_inst fn i s /\
+       i.inst_opcode <> INVOKE /\ step_inst_base i s = OK se /\
+       taint_agree (ctx_has_dalloca C) D X tn s (project fn t) /\
+       taint_agree (ctx_has_dalloca C) D X' tn' se (project fn te) /\
+       tg.t_stor SUBSET tn.t_stor /\ tg.t_trans SUBSET tn.t_trans) /\
+  (!stk' PG' G' tg fn' j t te.
+     frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
+       vs C' stk' PG' G' tg fn' j t /\
+     ~decode_stop G' tg fn' t /\ step_inst_base j t = Halt te ==>
+     ?stk PG G tn fn i s se.
+       frame_reachable F vs C stk PG G tn fn i s /\ active_inst fn i s /\
+       i.inst_opcode <> INVOKE /\ step_inst_base i s = Halt se /\
+       se.vs_call_ctx = (project fn te).vs_call_ctx /\
+       dead_result_rel D (Halt se) (Halt (project fn te)) /\
+       (step_taint j t te tg).t_stor SUBSET (step_taint i s se tn).t_stor /\
+       (step_taint j t te tg).t_trans SUBSET (step_taint i s se tn).t_trans /\
+       (step_taint j t te tg).t_imm SUBSET (step_taint i s se tn).t_imm /\
+       ret_taint tg j t SUBSET ret_taint tn i s) ==>
+  taint_within F D C' vs
+Proof
+  strip_tac >> irule (Q.INST [`C` |-> `C'`] dse_taint_within_after_decode) >>
+  conj_tac >> rpt gen_tac >> strip_tac
+  >- (rename1 `step_inst_base _ target = OK target_after` >>
+      qpat_assum `!stk' PG' G' tg fn' j t te. _ ==> ?stk PG G tn fn i s se X X' tn'. _`
+        drule_all >> strip_tac >>
+      rename1 `taint_agree _ _ _ _ _ (project source_fn target)` >>
+      `LENGTH (project source_fn target).vs_requests <
+       LENGTH (project source_fn target_after).vs_requests` by simp[] >>
+      drule_all_then mp_tac dse_pair_request_taint >> simp[]) >>
+  qpat_assum `!stk' PG' G' tg fn' j t te. _ ==> ?stk PG G tn fn i s se. _`
+    drule_all >> strip_tac >>
+  drule_all_then assume_tac taint_agree_final_taint >>
+  qpat_assum `taint_within F D C vs`
+    (drule_then strip_assume_tac o CONJUNCT2 o REWRITE_RULE [taint_within_def]) >>
+  fs[dead_result_rel_def, dead_wf_def, accounts_agree_except_def, transient_agree_except_def] >>
+  metis_tac[SUBSET_TRANS]
 QED
