@@ -18,7 +18,7 @@ Ancestors
   ptrDiscipline rich_list mem2varDefs mem2varProofs irSupply
   venomFnScheduleRunner venomPassDispatcher venomWf venomFnInstsProofs
   pointerConfinedDefs pointerConfinedProps lowerDloadPtrClosure pred_set memLocDefs
-  o2RowMem2Var o2WalkReachable o2SccpPtr
+  o2RowMem2Var o2WalkReachable o2SccpPtr affineFoldingDefs
 
 (* LowerDload at 27: lower_dload_stage_static_ptr_ok over the O2 row.  Of
    fn_ptr_ok's clauses its proof reads two that o2_ptr_ok lacks: an ADD on a
@@ -628,6 +628,26 @@ Proof
     (drule_then strip_assume_tac) >>
   fs[o2_fn_row_djmp_inv_def, o2_fn_row_def, o1_fn_shape_at_def, Excl "isPREFIX"] >>
   drule_all m2v_fn_static_o2_ptr_ok >> simp[]
+QED
+
+(* The between-text of af_stage_static_o2_ptr_ok's first conjunct.  The pass
+   keeps the pointer-derived variables of o2_ptr_ok's three root sets, each
+   taken at the function's own roots, and adds no observed variable; the
+   PHIs are the input's.  Givers at af_stage_static_o2_ptr_ok: wf_function
+   and fn_inst_wf the shape, wf_ssa the row (R8 at 3 and 14). *)
+Theorem af_transform_function_ptr_vars:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn ==>
+  fn_pv P (af_transform_function fn) = fn_pv P fn /\
+  pointer_derived_vars (af_transform_function fn)
+      (alloca_roots (af_transform_function fn)) =
+    pointer_derived_vars fn (alloca_roots fn) /\
+  pointer_derived_vars (af_transform_function fn)
+      (ptr_roots P (af_transform_function fn) DIFF
+       alloca_roots (af_transform_function fn)) =
+    pointer_derived_vars fn (ptr_roots P fn DIFF alloca_roots fn) /\
+  fn_obs (af_transform_function fn) SUBSET fn_obs fn
+Proof
+  cheat
 QED
 
 (* AffineFolding at 4 and 15.  The input is wf_ssa and all_reachable (R8, R7
