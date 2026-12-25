@@ -162,10 +162,14 @@ fun walked a b = ``
      o1_fn_shape_at ShapeO2 (stretch_ctx C form q g) (form q g) /\
      o2_fn_row_djmp_inv q (form q g))``;
 
-(* With the callees' rows, at 56. *)
+(* With no MEMTOP in the callees, which are at form 56: LoadElimination's and
+   RemoveUnused's guards ask it.  Giver: o2_stretch_stage's own antecedent,
+   for every p with 38 <= p < 56. *)
 fun forms a b = ``
   ^(walked a b) /\
-  (!h. MEM h (ctx_fn_names C) ==> o2_fn_row_djmp_inv 56 (form 56 h))``;
+  (!q. ^a <= q /\ q <= ^b ==>
+     EVERY (\fn. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn))
+       (stretch_ctx C form q g).ctx_functions)``;
 
 (* The filling after RemoveUnused has taken form q to form q', with the
    label premise of its carry at form q; the rows give the opcode ones. *)
@@ -238,7 +242,7 @@ fun late_ptr_use f = ``
    becomes an ASSIGN of a stored value or of a PHI of such values: the pointer
    row keeps a pointer out of a stored value, so no variable gains a root.
    The guard at the input is also the site fact that makes the two runs
-   agree.  Suppliers: no ALLOCA and no MEMTOP, the rows at 43 and 56; labels
+   agree.  Suppliers: no ALLOCA and no MEMTOP, forms at 43; labels
    and the non-static entry, mid_le44_fixed_filling's Guard. *)
 Theorem le_dyn_sep_guard:
   fn_pass_step rpolicy (CFP_Simple VP_LoadElimination) observed sp f out /\
