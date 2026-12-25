@@ -3249,17 +3249,7 @@ Proof
   simp[EVERY_MEM] >> metis_tac[]
 QED
 
-(* READ OWED: nothing cites this before an independent truth read.
-   ADMITTED BY NAME (design item 6).  An operand of a reached instruction
-   that is tainted, or has a provenance record, is not an SCCP constant
-   there.  The provenance is op_prov, as access_ok reads it at an access's
-   address; its comparison clause reads u IN FDOM G, the same fact.
-   The tainted case: by induction over the run: SCCP folds only
-   when every operand is a constant, loads and other unfoldable outputs
-   are not constants, and out_taint is empty on every foldable opcode
-   except MUL and the shifts, whose operands are then constants and so
-   untainted.  A PHI's constant is the meet over executable edges, and the
-   edge the run took is executable. *)
+(* Tracked provenance forces bottom. The taint-only branch remains open. *)
 Theorem sccp_tainted_not_constant:
   EVERY (\fn. wf_ssa fn) C.ctx_functions /\
   o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\
@@ -3271,7 +3261,16 @@ Theorem sccp_tainted_not_constant:
         (df_at sccp_bottom (sccp_df_analyze fn)
            s.vs_current_bb s.vs_inst_idx).sl_vals v <> CL_Const c
 Proof
-  cheat
+  strip_tac
+  >- cheat >>
+  `EVERY (\f. wf_function f /\ wf_ssa f /\ fn_inst_wf f) C.ctx_functions` by
+    fs[EVERY_MEM, o1_ctx_shape_at_def, o1_fn_shape_at_def] >>
+  `vs.vs_vars = FEMPTY` by fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
+  `frame_reachable F vs C stk PG G tn fn inst s` by
+    metis_tac[frame_reachable_while_unrestricted] >>
+  `v IN FDOM G` by fs[op_prov_def, FLOOKUP_DEF] >>
+  drule_all sccp_tracked_bottom >> strip_tac >>
+  first_x_assum drule >> simp[]
 QED
 
 (* The SCCP stage's antecedents give sccp_tracked_bottom's: vs_vars from
