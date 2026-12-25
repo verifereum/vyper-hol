@@ -1,9 +1,8 @@
 (*
- * Scratch, statements only: the run stages outside the walk's fold.  The
+ * Scratch: the run stages outside the walk's fold.  The
  * first SimplifyCFG and the prune before position 1, and positions 57 and 58
  * after FmpPrune.  Positions 59 and 60 are one text, o2_dft_cfg_norm_exit
  * (o2CodeEndTransport).  o2_tail_fold joins the four passes 56 to 59.
- * Every Theorem is a statement (`cheat`), not a result.
  *
  * The output row of 57 and 58 is o1_lowered_inv, which the O2 driver
  * statement concludes at the final context.  Each stage carries it from its
@@ -18,6 +17,9 @@ Ancestors
   venomPipelineRunner venomExecSemantics compileUnit irSupply o1ContractCfgNorm
   venomWf venomInst venomState stackPlanGen list
   o2CodeEndTransport o2PrefixStageFold unitMemInv staticAbortDefs dftRunRel contextRawReachable
+  dftContractGas dftAbortOrder dftDefs o1ComposeSupport o1PassLift
+  createHaltRun venomPassDispatcher passSimulationDefs
+  o1StaticPipelineCorrect[qualified,ignore_grammar]
   requestCutTraceRoute[qualified,ignore_grammar]
 
 fun entry vs lbl =
@@ -160,6 +162,26 @@ val (static_arm, trace_arm) =
                 MEM j.inst_opcode [CREATE; CREATE2] /\ ~inst_create_size_ok j u``]
   |> dest_disj;
 
+Triviality tail_dft_rel:
+  ctx_pass_stage rp (CFP_Simple VP_DFT) view C C' /\
+  o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_no_djmp 58) C.ctx_functions ==>
+  LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
+  LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions
+Proof
+  strip_tac >> drule ctx_pass_stage_dft >> strip_tac >> conj_tac >- first_assum ACCEPT_TAC >>
+  `LIST_REL dft_fallible_order_kept C.ctx_functions C'.ctx_functions` by
+    (fs[LIST_REL_EL_EQN, o1_ctx_shape_at_def, EVERY_EL, o1_fn_shape_at_def,
+        o2_fn_row_no_djmp_def, o2_fn_row_def] >>
+     rpt strip_tac >> gvs[] >> irule dft_fn_fallible_order_kept >> metis_tac[]) >>
+  irule (Q.INST [`shape` |-> `ShapeO2`] dft_fn_rel_stage) >>
+  fs[EVERY_MEM, o2_fn_row_no_djmp_def, o2_fn_row_def] >> metis_tac[]
+QED
+
+val tail_back =
+  qpat_assum `ctx_sim_fuel I D (stage 56) (stage 58) w v`
+    (fn th => match_mp_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
+      o1StaticPipelineCorrectTheory.ctx_sim_fuel_exhalt_back) th)) >> simp[];
+
 (* The passes 56 to 59, from the form 56 at w to the output at vs_out.  w is
    vs_out with other readings: DFT's rds, padded at the GAS instructions the
    RemoveUnused at 56 deletes.
@@ -199,5 +221,103 @@ Theorem o2_tail_fold:
        !fuel. terminates (run_context fuel (stage 56) w) ==>
               ?u. run_context fuel (stage 56) w = Abort ExHalt_abort u)
 Proof
-  cheat
+  `LENGTH o2_fn_passes = 60` by EVAL_TAC >>
+  simp[] >> strip_tac >>
+  qpat_x_assum `!k. _ ==> ctx_pass_stage _ _ _ _ _`
+    (fn th => map_every (fn i => assume_tac (SIMP_RULE (srw_ss()) [] (Q.SPEC i th)))
+                        [`56`,`57`,`58`,`59`]) >>
+  qpat_x_assum `!k. _ ==> _ /\ EVERY _ _`
+    (fn th => map_every (fn i => map_every assume_tac
+       (CONJUNCTS (SIMP_RULE (srw_ss()) [] (Q.SPEC i th)))) [`56`,`57`,`58`,`59`,`60`]) >>
+  `EL 56 o2_fn_passes = CFP_Simple VP_RemoveUnusedVariables /\
+   EL 57 o2_fn_passes = CFP_Simple VP_SingleUseExpansion /\
+   EL 58 o2_fn_passes = CFP_Simple VP_DFT /\
+   EL 59 o2_fn_passes = CFP_Simple VP_CFGNormalization` by EVAL_TAC >>
+  fs[] >>
+  `max_live_eom (stage 60) = max_live_eom (stage 59)` by
+    (irule cfg_norm_stage_max_live_eom >> goal_assum (drule_at Any)) >>
+  conj_tac >-
+    (map_every (fn k => qpat_assum `ctx_pass_stage _ _ _ (stage ^k) _`
+       (mp_tac o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ctx_pass_stage_max_live_eom)))
+       [``56``,``57``,``58``] >>
+     simp[fn_pass_static_layout_effect_def, fn_pass_tag_def]) >>
+  drule_all (Q.INST [`C` |-> `stage 58`] tail_dft_rel) >> strip_tac >>
+  drule_all (Q.INST [`s` |-> `vs_out`, `shape` |-> `ShapeO2`] dft_ctx_gas_replay_witness_at) >>
+  disch_then (qspec_then `vs_out` (qx_choose_then `orc` (qx_choose_then `rds` strip_assume_tac))) >>
+  qabbrev_tac `v = vs_out with vs_gas_readings := rds` >>
+  mp_tac (Q.INST [`X` |-> `stage 56`, `w` |-> `v`,
+    `del` |-> `^(subst [``C':venom_context`` |-> ``stage 57:venom_context``] removed)`]
+    o2_prefix_choose_readings) >>
+  impl_tac >- simp[] >> disch_then (qx_choose_then `w` strip_assume_tac) >>
+  `gas_variant v vs_out` by simp[gas_variant_def, Abbr `v`] >>
+  `gas_variant w vs_out` by metis_tac[gas_variant_trans] >>
+  `o1_run_state_ok v /\ o1_run_state_ok w` by metis_tac[gas_variant_run_state_ok] >>
+  `w.vs_labels = vs_out.vs_labels` by
+    (qpat_assum `gas_variant w vs_out` (mp_tac o REWRITE_RULE [gas_variant_def]) >>
+     disch_then (mp_tac o AP_TERM ``\s:venom_state. s.vs_labels``) >> simp[]) >>
+  qexists_tac `w` >> simp[] >> gen_tac >> disch_tac >>
+  drule_all ru_tail_stage >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  mp_tac (Q.INST [`vs` |-> `v`, `D` |-> `D`, `C` |-> `stage 57`, `C'` |-> `stage 58`,
+    `view` |-> `walk_view_at ShapeO2 o2_fn_row_no_djmp rpolicy 58 (DROP 58 o2_fn_passes)`] sue_tail_stage) >>
+  impl_tac >- asm_rewrite_tac[] >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  mp_tac (Q.INST [`orc` |-> `orc`, `rds` |-> `rds`, `C` |-> `stage 58`,
+    `C'` |-> `stage 59`, `C''` |-> `stage 60`, `D` |-> `D`, `vs` |-> `vs_out`,
+    `view` |-> `walk_view_at ShapeO2 o2_fn_row_no_djmp rpolicy 59 (DROP 59 o2_fn_passes)`,
+    `view'` |-> `walk_view_at ShapeO2 o2_fn_row_no_djmp rpolicy 60 (DROP 60 o2_fn_passes)`]
+    o2_dft_cfg_norm_exit) >>
+  qpat_assum `Abbrev (v = _)`
+    (fn th => PURE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+  impl_tac >- asm_rewrite_tac[] >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `ctx_sim_fuel I D (stage 56) (stage 58) w v` by
+    (`ctx_sim_fuel (I o I) D (stage 56) (stage 58) w v` suffices_by simp[combinTheory.I_o_ID] >>
+     irule ctx_sim_fuel_trans >> metis_tac[]) >>
+  conj_tac
+  >- (`ctx_sim_fuel (cfg_norm_fuel (stage 60) o I) D (stage 56) (stage 60) w vs_out`
+      suffices_by simp[combinTheory.I_o_ID] >> irule ctx_sim_fuel_trans >> metis_tac[]) >>
+  conj_tac >-
+    (rpt strip_tac >> fs[] >>
+     map_every (fn k => qpat_x_assum `!fuel u. run_context fuel (stage ^k) _ = Abort Revert_abort u ==> _`
+       (fn th => drule th >> strip_tac)) [``56``,``57``,``58``] >> metis_tac[]) >>
+  strip_tac >>
+  `o1_lowered_inv (stage 58) v` by metis_tac[] >>
+  qpat_assum `o1_run_state_ok vs_out` (map_every assume_tac o CONJUNCTS o REWRITE_RULE [o1_run_state_ok_def,o1_initial_state_ok_def]) >>
+  qpat_x_assum `o1_lowered_inv (stage 58) v ==> _` mp_tac >> impl_tac >- simp[] >>
+  disch_then (DISJ_CASES_THEN2 mp_tac mp_tac)
+  >- (disch_then (DISJ_CASES_THEN2 mp_tac strip_assume_tac)
+      >- (simp[o1_lowered_inv_def] >>
+          strip_tac >> disj1_tac >> qexists_tac `eom` >> simp[] >>
+          irule o2_cfg_norm_stage_mem_inv >> metis_tac[mem_corr_closed_rf_lowered_mem_fact]) >>
+      disj2_tac >> conj_tac
+      >- (disj1_tac >> qexists_tac `eom` >> simp[] >>
+          irule o2_cfg_norm_stage_mem_inv_lowered_abort >> metis_tac[]) >>
+      tail_back) >>
+  strip_tac >> disj2_tac >> reverse conj_tac
+  >- (tail_back >> gen_tac >> disch_tac >> first_x_assum drule >> metis_tac[]) >>
+  qabbrev_tac `X = ?gs f j u.
+    raw_reachable (vs_out with vs_gas_readings := gs) (stage 58) f j u /\
+    MEM j.inst_opcode [CREATE; CREATE2] /\ ~inst_create_size_ok j u` >>
+  qpat_assum `ctx_pass_stage _ _ _ (stage 59) _` (fn th =>
+    mp_tac (SPECL [``X:bool``,``vs_out:venom_state``,``eom:num``,
+      ``stage 60:venom_context``,``stage 59:venom_context``,List.nth (snd (strip_comb (concl th)),2),
+      List.hd (snd (strip_comb (concl th)))] o2_cfg_norm_create_exempt_join)) >>
+  impl_tac >-
+    (simp[] >>
+     qpat_x_assum `mem_inv _ (stage 59) vs_out`
+       (map_every assume_tac o CONJUNCTS o BETA_RULE o REWRITE_RULE [mem_inv_raw_reachable]) >>
+     PURE_REWRITE_TAC [mem_inv_raw_reachable] >> BETA_TAC >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     rpt gen_tac >> strip_tac >>
+     qpat_assum `!fn inst s. raw_reachable _ _ _ _ _ ==> _` (qspecl_then [`fn`,`inst`,`s`] mp_tac) >> impl_tac >- simp[] >> strip_tac
+     >- (DISJ1_TAC >> irule create_halt_exempt_mono >> conj_tac
+         >- (`MEM fn (stage 59).ctx_functions` by metis_tac[raw_reachable_members] >>
+             `fn_inst_wf fn` by
+               (fs[o1_ctx_shape_at_def, o1_fn_shape_at_def, EVERY_MEM] >> metis_tac[]) >>
+             fs[fn_inst_wf_def, EVERY_MEM] >> metis_tac[]) >>
+         qpat_assum `create_halt_exempt _ fn s`
+           (EXISTS_TAC o hd o snd o strip_comb o concl) >>
+         simp[] >> rpt gen_tac >> strip_tac >> simp[] >>
+         DISJ1_TAC >> simp[Abbr `X`, Abbr `v`] >>
+         qexists_tac `rds` >> metis_tac[]) >>
+     simp[]) >>
+  simp[Abbr `X`]
 QED

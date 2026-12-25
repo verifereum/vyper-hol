@@ -758,7 +758,7 @@ Proof
   simp[FILTER_EQ, CONJ_COMM]
 QED
 
-Triviality o2_prefix_choose_readings:
+Theorem o2_prefix_choose_readings:
   o1_ctx_shape_at ShapeO2 X ==>
   ?u. gas_variant u w /\
       ^(pad_in ``X:venom_context`` ``del:string # num -> bool``
