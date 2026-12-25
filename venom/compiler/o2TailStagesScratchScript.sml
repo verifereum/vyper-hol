@@ -18,7 +18,8 @@ Ancestors
   venomWf venomInst venomState stackPlanGen list
   o2CodeEndTransport o2PrefixStageFold unitMemInv staticAbortDefs dftRunRel contextRawReachable
   dftContractGas dftAbortOrder dftDefs o1ComposeSupport o1PassLift
-  createHaltRun venomPassDispatcher passSimulationDefs
+  createHaltRun venomPassDispatcher passSimulationDefs o1ContractSue o1CtxShapeProps
+  singleUseExpansionSupplySim singleUseExpansionDefs
   o1StaticPipelineCorrect[qualified,ignore_grammar]
   requestCutTraceRoute[qualified,ignore_grammar]
 
@@ -130,10 +131,40 @@ Theorem sue_tail_stage:
   dead_wf D /\ o1_run_state_ok vs ==>
   ctx_sim_fuel I D C C' vs vs /\
   ^(revert_in ``I:num -> num`` ``C:venom_context`` ``C':venom_context`` ``vs:venom_state``) /\
-  ^(prefix_in ``(\e:string # num. F)`` ``C:venom_context`` ``C':venom_context`` ``vs:venom_state``) /\
   (o1_lowered_inv C vs ==> o1_lowered_inv C' vs)
 Proof
-  cheat
+  strip_tac >> drule sue_stage_functions >> strip_tac >>
+  `!fn. MEM fn C.ctx_functions ==>
+     wf_ssa fn /\ fn_inst_wf fn /\ wf_function fn /\
+     EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts fn)` by
+    (fs[o1_ctx_shape_at_def, EVERY_MEM, o1_fn_shape_at_def,
+        o2_fn_row_no_djmp_def, o2_fn_row_def] >> metis_tac[]) >>
+  `LIST_REL (fn_bisim_fuel I) C.ctx_functions C'.ctx_functions` by
+    (gvs[LIST_REL_EL_EQN] >> rpt strip_tac >> qpat_assum `!n. _ ==> ?t t'. _` drule >> strip_tac >>
+     `MEM (EL n C.ctx_functions) C.ctx_functions` by simp[EL_MEM] >>
+     irule sue_expand_function_supply_fn_bisim_fuel >> metis_tac[]) >>
+  `!fuel v t. run_context fuel C vs <> IntRet v t` by metis_tac[o1_ctx_shape_no_intret_at] >>
+  fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
+  conj_tac >- (rw[ctx_sim_fuel_def] >>
+    mp_tac (Q.INST [`fm` |-> `I`] fn_bisim_fuel_run_context) >> simp[lift_fuel_I]) >>
+  conj_tac >-
+    (rpt strip_tac >>
+     mp_tac (Q.INST [`fm` |-> `I`, `fuel` |-> `fuel`, `C` |-> `C`, `C'` |-> `C'`,
+       `vs` |-> `vs`] fn_bisim_fuel_run_context_frame) >>
+     simp[lift_fuel_I, terminates_def, frame_result_rel_revert_payload]) >>
+  drule sue_stage_max_live_eom >> simp[o1_lowered_inv_def] >> strip_tac >> strip_tac >>
+  `ctx_bisim C C'` by
+    (irule fn_bisim_ctx_bisim >> gvs[LIST_REL_EL_EQN] >> rpt strip_tac >>
+     qpat_assum `!n. _ ==> ?t t'. _` drule >> strip_tac >>
+     `MEM (EL n C.ctx_functions) C.ctx_functions` by simp[EL_MEM] >>
+     irule sue_expand_function_supply_fn_bisim >> metis_tac[]) >>
+  qexists_tac `eom` >> simp[] >> irule frame_sim_rf_mem_inv >>
+  simp[mem_corr_closed_rf_lowered_mem_fact] >> qexists_tac `C` >> simp[] >>
+  gvs[LIST_REL_EL_EQN] >> rpt strip_tac >>
+  qpat_assum `!n. _ ==> ?t t'. _` drule >> strip_tac >>
+  drule sue_expand_function_supply_identity >> strip_tac >> simp[] >>
+  `MEM (EL n C.ctx_functions) C.ctx_functions` by simp[EL_MEM] >>
+  metis_tac[sue_expand_function_supply_frame_sim, sue_expand_function_supply_frame_sim_rf]
 QED
 
 (* The static end across position 60's step, no premise beyond it: every

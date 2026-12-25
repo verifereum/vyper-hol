@@ -373,13 +373,6 @@ Proof
   tail_cfg_memory frame_sim_rf_observation_mem_inv_lowered_abort
 QED
 
-(* The entry the stages up to 57 run at. *)
-Theorem o1_run_state_ok_gas_readings:
-  o1_run_state_ok vs ==> o1_run_state_ok (vs with vs_gas_readings := rds)
-Proof
-  cheat
-QED
-
 (* o1_code_end_dft_exit_fixed at ShapeO2.  From a non-static entry no reached
    state is in a static abort prefix, so the bound comes whole and without the
    second arm. *)
