@@ -1,6 +1,6 @@
 (*
- * Scratch, statements only: what the walk caller of o2WalkSrcInv asks beyond
- * the pair facts, and the caller with all of it as hypotheses.  Every text
+ * Scratch, statements only: what the walk caller of o2WalkFirstPathScratch asks
+ * beyond the pair facts, and the caller with all of it as hypotheses.  Every text
  * here is admitted.
  *
  * - o2_pre_walk_stage_code_scoped replaces o2_pre_walk_stage_code.
@@ -10,8 +10,8 @@
  *   over the whole run.
  * - o2_pre_walk_stage_inputs stays one text, for both paths.
  *
- * Premises and conclusions are read off o2WalkSrcInv's theorems, so they are
- * the same terms.
+ * Premises and conclusions are read off the theorems of
+ * o2WalkFirstPathScratch and o2WalkSrcInv, so they are the same terms.
  *)
 Theory o2WalkStageFactsScratch
 Ancestors
@@ -230,49 +230,6 @@ Theorem o2_walk_src_inv_from_pair_and_stage_facts:
   !deploy mods exps rp runtime_bc unit layouts addr art threshold pre supply
    fcg walk D vs u1 s1 u2 s2 u3 s3 u4 s4.
     ^body_premises /\ ^stage_runs /\ ^stage_facts ==> ^body_conclusion
-Proof
-  cheat
-QED
-
-val at_lowered_maps =
-  let
-    val (_, inline_ptr) = premises_and_conclusion o2_lowered_inline_ptr_ok
-    val lowered_w = hd (tl (#2 (strip_comb inline_ptr)))
-  in subst [``P : string -> num set`` |-> lowered_pmap,
-            ``Wp : string -> num set`` |-> lowered_w] end
-
-(* The premises of the caller that speak of the lowering and the run state.  Its
-   room premise speaks of pre and is asked at u4 below. *)
-val lowering_side =
-  filter (not o mentions ["pre","supply","fcg","walk","threshold"])
-    (strip_conj (#1 (premises_and_conclusion o2_walk_src_inv_from_lowering)))
-
-val room_at_u4 =
-  subst [``pre:compilation_unit`` |-> ``u4:compilation_unit``]
-    (valOf (List.find TypeBase.is_case
-       (strip_conj (#1 (premises_and_conclusion o2_walk_src_inv_from_lowering)))))
-
-val (pair_text_premises, pair_facts) =
-  premises_and_conclusion o2_pair_facts_from_pair_texts
-
-(* The general suppliers: o2_pair_facts_from_pair_texts at the lowered maps,
-   o2_pre_walk_stage_code_scoped, o2_pre_walk_stage_inputs at the whole run,
-   o2_pre_inline_input_memory,
-   o2_pre_inline_restore_geometry and o2_pre_inline_defs_reach_uses.
-   The in-section row at the inliner's input is a hypothesis, asked at the
-   whole run; its supplier is o2_pre_inline_dload_in_section. *)
-Theorem o2_pair_and_stage_facts_from_general_texts:
-  !deploy mods exps rp runtime_bc unit layouts addr art threshold D vs
-   u1 s1 u2 s2 u3 s3 u4 s4.
-    ^(list_mk_conj (op_mk_set aconv
-        (lowering_side @
-         strip_conj ``
-           run_pipeline_stage rp (PS_MapFunctions [CFP_Simple VP_SimplifyCFG])
-             unit (init_ir_supply unit) = SOME (u1,s1) /\ ^stage_runs`` @
-         [room_at_u4] @
-         strip_conj (at_lowered_maps pair_text_premises) @
-         [whole_run_conclusion o2_pre_inline_dload_in_section]))) ==>
-    ^(at_lowered_maps pair_facts) /\ ^stage_facts
 Proof
   cheat
 QED
