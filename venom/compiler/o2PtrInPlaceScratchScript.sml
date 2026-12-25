@@ -1329,8 +1329,13 @@ QED
    which keeps the operand untainted.  The guard transfer needs opaque_use_ok (in
    fn_shape_ok_at ShapeO2): without it a fold through a return-PC variable
    stops the source and not the target. *)
-(* TEMPORARILY CHEATED - built until ip_steps_ok_def gained its halting-step
-   clause; that clause is what is left to prove.
+Theorem af_steps_ok:
+  ctx_pass_stage rpolicy (CFP_Simple VP_AffineFolding) view C C' /\
+  EVERY (\fn. wf_ssa fn) C.ctx_functions /\
+  dead_wf D /\ o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\
+  src_inv_of F o2_ptr_ok D C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline_of F o2_ptr_ok lo C vs ==>
+  ip_steps_ok F (\G tn fn i s. ~decode_stop G tn fn s) vs C C'
 Proof
   strip_tac >> simp[ip_steps_ok_def] >> rpt gen_tac >> strip_tac >>
   conj_tac >-
@@ -1340,7 +1345,8 @@ Proof
        (fs[o1_ctx_shape_at_def, o1_fn_shape_at_def, EVERY_MEM] >> metis_tac[]) >>
      metis_tac[ip_guard_of_stop_transfer]) >>
   strip_tac >> drule_all af_active >> strip_tac >>
-  Cases_on `af_rewrite_inst (dfg_build_function fn) (af_compute_fn_var_info fn) i` >>
+  Cases_on `af_rewrite_inst (dfg_build_function fn) (af_compute_fn_var_info fn) i`
+  >- gvs[af_transform_inst_def, step_inst_non_invoke, SUBSET_REFL] >>
   gvs[af_transform_inst_def, step_inst_non_invoke] >>
   rename1 `af_rewrite_inst _ _ i = SOME x` >>
   `!fuel ctx. step_inst fuel ctx x s = step_inst fuel ctx i s` by
@@ -1350,22 +1356,14 @@ Proof
   `ptr_run_ok F lo C vs` by metis_tac[ptr_discipline_of_run_ok] >>
   `taint_ok fn tn i s` by metis_tac[ptr_run_ok_def, ptr_state_ok_def] >>
   drule_all af_rewrite_ghosts >> strip_tac >>
+  `!fuel h. step_inst fuel C i s <> Halt h` by
+    (rpt strip_tac >> drule opcodeClassTheory.step_inst_halt_opcodes >>
+     strip_tac >> gvs[]) >>
   gvs[step_inst_non_invoke, step_prov_def, out_prov_def, first_prov_def, op_prov_def,
       step_taint_def, out_taint_def, mem_taint_def, store_taint_def, imm_taint_def,
       step_writes_def, written_taint_def, source_memory_write_ranges_def, range_bytes_def,
       adopt_reset_def, eval_operand_def] >>
   Cases_on `eval_operand a s` >> Cases_on `eval_operand b s` >> simp[]
-QED
-*)
-Theorem af_steps_ok:
-  ctx_pass_stage rpolicy (CFP_Simple VP_AffineFolding) view C C' /\
-  EVERY (\fn. wf_ssa fn) C.ctx_functions /\
-  dead_wf D /\ o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\
-  src_inv_of F o2_ptr_ok D C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline_of F o2_ptr_ok lo C vs ==>
-  ip_steps_ok F (\G tn fn i s. ~decode_stop G tn fn s) vs C C'
-Proof
-  cheat
 QED
 
 Theorem af_pullback:
