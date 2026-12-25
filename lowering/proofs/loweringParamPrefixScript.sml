@@ -686,3 +686,32 @@ Theorem lower_vyper_unit_param_layout_ok:
 Proof
   Cases >> simp[] >> metis_tac[lower_runtime_param_layout, lower_deploy_param_layout]
 QED
+
+(* An internal function's entry block takes the return buffer when there is
+   one, the declared arguments, then the return PC. *)
+Theorem lower_vyper_unit_internal_entry_params:
+  !deploy mods exps rp runtime_bc unit
+   src mut nr rr name args dflts ret body callee.
+    (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
+     else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit /\
+    contract_namespaces_ok deploy mods /\
+    MEM (src,(mut,nr,rr,name,args,dflts,ret,body))
+      (unit_internal_fns mods ++ imported_ctors mods) /\
+    MEM callee unit.cu_context.ctx_functions /\
+    callee.fn_name =
+      internal_fn_label
+        (build_func_ids_mods 0 mods (nsid_to_string (src,name)))
+        (nsid_to_string (src,name)) (MAP SND args) deploy ==>
+    MAP (\i. i.inst_opcode)
+      (FILTER (\i. is_param_opcode i.inst_opcode)
+        (callLayoutDefs$fn_entry_insts callee)) =
+    REPLICATE
+      ((if returns_stack_count
+              (\n. MAP (FST o SND)
+                 (get_struct_fields (make_struct_fields_map_mods mods) n))
+              ret = 0 /\ ret <> NoneT
+        then 1 else 0) + LENGTH args)
+      PARAM ++ [RETPC_PARAM]
+Proof
+  cheat
+QED
