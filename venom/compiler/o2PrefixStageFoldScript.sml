@@ -162,7 +162,7 @@ Theorem o2_prefix_mid:
      EVERY m2v_promotable_wf (all_at C form (k - 1)).ctx_functions /\
      EVERY m2v_return_size_bounded (all_at C form (k - 1)).ctx_functions) /\
   (k = 29 ==> ^(value_labels (at k1) ``vs.vs_labels``)) /\
-  (* slot: the stale-pointer fact at 29, under review *)
+  (* the stale fact at 28 and 33 is a row conjunct in o2_prefix_stale_fold *)
   o1_run_state_ok vs /\ src_inv_of F o2_ptr_ok D (all_at C form (k - 1)) vs /\
   (MEM (k - 1) [16; 25] ==>
      ^(le_run (at k1) vs) /\ o2_stale_run_ok (all_at C form (k - 1)) vs) ==>
@@ -1158,25 +1158,57 @@ Proof
   qexists_tac `vs` >> asm_rewrite_tac[] >> metis_tac[]
 QED
 
-(* The stale fact at the four inputs that ask it, from the walk input:
-   LoadElimination at 16 and 25 as this fold asks it, memory dead-store
-   elimination at 28 and CSE at 33 as o2_run_stage_family asks it.  RemoveUnused
-   at 28 and 33 changes the readings, so the last two are at the states there,
-   v28 and v33, related as in o2_prefix_ru.
-   Route: per pass hist_thread_stale_run_carry, src_inv_of along the walk from
-   o2_run_stage_family.  Supplier at 0: o2_stale_run_ok_at_input, from the
-   inliner's restore discipline.  The per-pass steps are owed by name. *)
+(* ===== The stale fact ===== *)
+
+(* The walk row with the stale fact beside src_inv_of up to 33, the last
+   input that asks it.  The fold's row is read at the fold's own state of
+   each form, so this conjunct is the slot at 28 and 33 as well as at 16 and
+   25, and the run slot keeps the site facts only. *)
+fun specialize_stale_rows th =
+  BETA_RULE (Q.SPECL [`\D k X w. if k = 37
+                                then ^(static_end ``X:venom_context`` ``w:venom_state``)
+                                else src_inv_of F o2_ptr_ok D X w /\
+                                     (k <= 33 ==> o2_stale_run_ok X w)`,
+                                `\j X s. MEM j [16; 25] ==> ^(le_run ``X:venom_context`` ``s:venom_state``)`,
+                                `\j X L. j = 28 ==> ^(value_labels ``X:venom_context`` (mk_var ("L", type_of ``(s:venom_state).vs_labels``)))`]
+                       (Q.GENL [`Row`, `Run`, `Lbl`] th));
+
+(* The stale fact across the pass at k, from the fold's state s of form
+   k - 1 to its state t of form k: one state, except that RemoveUnused at 28
+   and 33 changes the readings, where s and t are related as in
+   prefix_fold_hyps.
+   Route: per pass hist_thread_stale_run_carry; the four inputs that ask the
+   fact, 16, 25, 28 and 33, are met by o2_prefix_stale_fold.
+   Givers:
+   - at form 0: o2_stale_run_ok_at_input.  It asks inl_restore_discipline
+     there: lowered_, prewalk_ and inliner_inl_restore_discipline, admitted
+     in o2RunStagesScratch;
+   - make_ssa_retained_phis_non_degenerate at 9, asked by
+     make_ssa_hist_thread_steps: o2_make_ssa_input_retained, from the row and
+     the shape at 9;
+   - o1_run_state_ok s: the fold's, by gas_variant_run_state_ok from t.
+   The per-pass steps are owed by name. *)
 Theorem o2_walk_stale_run_ok:
-  ^prefix_hyps /\ dead_wf D /\ o1_run_state_ok vs /\
-  (!k. k <= 37 ==> ctx_labels_bound (all_at C form k) vs.vs_labels) /\
-  ^(value_labels (at ``28``) ``vs.vs_labels``) /\
-  src_inv_of F o2_ptr_ok D (all_at C form 0) vs /\
-  gas_variant vs v28 /\ ^(pad ``27`` (ru_del ``28``) ``vs:venom_state`` ``v28:venom_state``) /\
-  gas_variant v28 v33 /\ ^(pad ``32`` (ru_del ``33``) ``v28:venom_state`` ``v33:venom_state``) /\
-  o2_stale_run_ok (all_at C form 0) vs ==>
-  (!k. MEM k [16; 25] ==> o2_stale_run_ok (all_at C form k) vs) /\
-  o2_stale_run_ok (all_at C form 28) v28 /\
-  o2_stale_run_ok (all_at C form 33) v33
+  ^prefix_hyps /\ 1 <= k /\ k <= 33 /\ dead_wf D /\
+  o1_run_state_ok s /\ o1_run_state_ok t /\
+  src_inv_of F o2_ptr_ok D (all_at C form (k - 1)) s /\
+  (k - 1 = 28 ==> ^(value_labels (at ``28``) ``s.vs_labels``)) /\
+  (if MEM k [28; 33] then
+     gas_variant s t /\ ctx_labels_bound (all_at C form (k - 1)) s.vs_labels /\
+     ^(pad ``k - 1n`` (ru_del ``k:num``) ``s:venom_state`` ``t:venom_state``)
+   else t = s) /\
+  o2_stale_run_ok (all_at C form (k - 1)) s ==>
+  o2_stale_run_ok (all_at C form k) t
+Proof
+  cheat
+QED
+
+(* o2_prefix_fold_inv at that row.  Its conclusion at n = 28 and n = 33 has
+   the stale fact at the state w of those forms.  Of the row's antecedents
+   only the stale fact at form 0 is asked, not at 16 and 25. *)
+Theorem o2_prefix_stale_fold:
+  ^prefix_hyps ==>
+  ^(snd (dest_imp (concl (specialize_stale_rows o2_prefix_fold_inv))))
 Proof
   cheat
 QED
