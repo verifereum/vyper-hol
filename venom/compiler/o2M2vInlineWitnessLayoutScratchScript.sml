@@ -116,7 +116,8 @@ Proof
   qexistsl [`tb`,
     `<|inst_id := n; inst_opcode := JMP;
        inst_operands := [Label (case (clone_function p callee).fn_blocks of
-         [] => "" | eb::_ => eb.bb_label)]; inst_outputs := []|>`, `clones`] >>
+         [] => "" | eb::_ => eb.bb_label)]; inst_outputs := [];
+       inst_error_msg := NONE; inst_alloc_pin := NONE|>`, `clones`] >>
   conj_tac >- fs[Abbr `clones`] >>
   simp[Abbr `tb`] >>
   conj_tac
