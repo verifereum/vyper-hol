@@ -3542,7 +3542,34 @@ Triviality sccp_return_taint:
   active_inst fn' inst' s /\ inst'.inst_opcode = RETURN ==>
   ret_taint tn inst' s SUBSET ret_taint tn inst s
 Proof
-  cheat
+  strip_tac >> drule_all sccp_input_function_wf >> strip_tac >>
+  `EVERY wf_function C.ctx_functions` by fs[EVERY_MEM] >>
+  drule_then assume_tac frame_reachable_while_unrestricted >>
+  `active_inst fn inst s` by metis_tac[o1ContractSimplifyCfgSrcFrameTheory.scfg_frame_reachable_active] >>
+  drule_all (GEN_ALL frameRawProjectionTheory.frame_reachable_raw) >> strip_tac >>
+  drule_then assume_tac contextRawReachableTheory.raw_reachable_lookup >>
+  drule_all sccp_active_inst_rewrite >> strip_tac >>
+  qabbrev_tac `lat = df_at sccp_bottom (sccp_df_analyze fn) s.vs_current_bb s.vs_inst_idx` >>
+  `inst' = inst \/ (inst.inst_opcode = RETURN /\
+    inst' = inst with inst_operands := MAP (const_subst_op lat.sl_vals) inst.inst_operands)` by
+    (qpat_x_assum `inst' = _` mp_tac >> simp[sccp_inst_def, LET_THM, AllCaseEqs()] >>
+     rpt strip_tac >> gvs[passSharedDefsTheory.mk_nop_inst_def])
+  >- simp[] >>
+  `vs.vs_vars = FEMPTY /\ ~vs.vs_halted` by fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
+  `inst.inst_opcode <> PHI` by simp[] >>
+  `!v. MEM (Var v) inst.inst_operands ==> v IN FDOM s.vs_vars` by
+    metis_tac[frame_reachable_operand_defined] >>
+  `sccp_lattice_agrees lat s` by
+    (unabbrev_all_tac >> metis_tac[sccp_stage_tracked_bottom]) >>
+  qpat_x_assum `inst' = if _ then _ else _` kall_tac >>
+  fs[sccp_lattice_agrees_def] >>
+  `!op. MEM op inst.inst_operands ==>
+    eval_operand (const_subst_op lat.sl_vals op) s = eval_operand op s` by
+    metis_tac[sccp_subst_map_values] >>
+  Cases_on `inst.inst_operands` >> simp[ret_taint_def] >>
+  rename1 `inst.inst_operands = a::ops` >> Cases_on `ops` >> simp[ret_taint_def] >>
+  rename1 `inst.inst_operands = a::n::rest` >> Cases_on `rest` >>
+  fs[ret_taint_def, FORALL_AND_THM]
 QED
 
 Triviality sccp_subst_label:
