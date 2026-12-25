@@ -2289,16 +2289,6 @@ Proof
       is_terminator_def]
 QED
 
-(* TEMPORARILY CHEATED - restated over the shape; this proof reads the O1 shape.
-Proof
-  strip_tac >>
-  `o1_fn_shape C fn` by
-    (gvs[o1_ctx_shape_def, listTheory.EVERY_MEM] >> metis_tac[]) >>
-  `EVERY label_positions_ok (fn_insts fn)` by
-    metis_tac[o1_fn_shape_label_positions_ok] >>
-  gvs[o1_fn_shape_def, listTheory.EVERY_MEM]
-QED
-*)
 (* The input facts both per-function lemmas assume. *)
 Theorem cfg_norm_stage_fn_ok_at:
   o1_ctx_shape_at shape C /\
@@ -2310,7 +2300,20 @@ Theorem cfg_norm_stage_fn_ok_at:
   EVERY terminator_labels_ok (fn_insts fn) /\
   (shape = ShapeO1 ==> EVERY label_positions_ok (fn_insts fn))
 Proof
-  cheat
+  strip_tac >>
+  `wf_ssa fn` by fs[listTheory.EVERY_MEM] >>
+  Cases_on `shape`
+  >- (fs[] >>
+      `o1_fn_shape C fn` by
+        (gvs[o1_ctx_shape_def, listTheory.EVERY_MEM] >> metis_tac[]) >>
+      `EVERY label_positions_ok (fn_insts fn)` by
+        metis_tac[o1_fn_shape_label_positions_ok] >>
+      fs[o1_fn_shape_def, every_label_positions_ok_terminator_labels_ok]) >>
+  fs[o2PassContractTheory.o1_ctx_shape_at_def, listTheory.EVERY_MEM] >>
+  `o1_fn_shape_at ShapeO2 C fn` by metis_tac[] >>
+  fs[o2PassContractTheory.o1_fn_shape_at_def, o2UnitShapeDefsTheory.fn_shape_ok_at_def,
+     o2UnitShapeDefsTheory.inst_shape_ok_at_def, listTheory.EVERY_MEM] >>
+  metis_tac[o2_label_positions_ok_terminator_labels_ok]
 QED
 
 Theorem cfg_norm_stage_fn_ok:
@@ -2321,17 +2324,6 @@ Proof
   mp_tac (Q.INST [`shape` |-> `ShapeO1`] cfg_norm_stage_fn_ok_at) >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - restated over the shape; this proof reads the O1 shape.
-Proof
-  strip_tac >> drule cfg_norm_stage_functions >> strip_tac >>
-  irule fn_bisim_ctx_bisim >>
-  gvs[listTheory.LIST_REL_EL_EQN] >> rpt strip_tac >>
-  first_x_assum drule >> strip_tac >>
-  `MEM (EL n C.ctx_functions) C.ctx_functions` by simp[listTheory.EL_MEM] >>
-  drule_all cfg_norm_stage_fn_ok >> strip_tac >>
-  irule cfg_norm_function_supply_fn_bisim >> metis_tac[]
-QED
-*)
 Theorem cfg_norm_stage_bisim_at:
   ctx_pass_stage rpolicy (CFP_Simple VP_CFGNormalization) view C C' /\
   o1_ctx_shape_at shape C /\
@@ -2340,7 +2332,13 @@ Theorem cfg_norm_stage_bisim_at:
        C.ctx_functions) /\
   EVERY wf_ssa C.ctx_functions ==> ctx_bisim C C'
 Proof
-  cheat
+  strip_tac >> drule cfg_norm_stage_functions >> strip_tac >>
+  irule fn_bisim_ctx_bisim >>
+  gvs[listTheory.LIST_REL_EL_EQN] >> rpt strip_tac >>
+  first_x_assum drule >> strip_tac >>
+  `MEM (EL n C.ctx_functions) C.ctx_functions` by simp[listTheory.EL_MEM] >>
+  drule_all cfg_norm_stage_fn_ok_at >> strip_tac >>
+  irule cfg_norm_function_supply_fn_bisim_terminator_labels >> metis_tac[]
 QED
 
 Theorem cfg_norm_stage_bisim:
