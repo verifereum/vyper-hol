@@ -279,8 +279,8 @@ val kept_prefix =
    o2_code_events_one_list, whose last clause has TAKE j of the run at 58 as a
    prefix of tev, and o2_producer_cut_lowered_memory, whose last conjunct has
    the walk's first events without the deleted ones begin the run at 58.  The
-   route premise is that text's, for the stages at hand; it speaks of the
-   first MIN (LENGTH (markf gs)) (LENGTH gs) events. *)
+   route premise is that text's, for the stages at hand; like
+   this one it speaks of the first MIN (LENGTH (markf gs)) (LENGTH gs) events. *)
 Theorem o2_walk_kept_events_prefix:
   ^(gen_all ``
   ^reserved_premises /\ ^stages /\ ^before_stop /\

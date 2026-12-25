@@ -25,24 +25,31 @@ val fits = ``LIST_REL (\slot v. slot = NONE \/ slot = SOME v)
    The target's events are one list tev for every filling, so the tied
    values are one list, the slots of tev's explicit events in order.  The
    source event after k readings depends on those readings only
-   (gas_events_readings_causal), and mask reads it. *)
+   (gas_events_readings_causal), and mask reads it.  No premise asks about
+   an event past the end of rs: the producer gives none there. *)
 Theorem gas_mask_projection_prefix:
   LENGTH slots = LENGTH tev /\
   PERM (MAP THE (FILTER IS_SOME slots) ++ unused) readings /\
   (* up to the marks, the kept ones among the source's events are tev's *)
   (!rs raw tail k fuel.
-     ^fits /\ k <= LENGTH (markf rs) /\ k <= LENGTH ^(source ``fuel:num``) /\
+     ^fits /\ k <= LENGTH (markf rs) /\ k <= LENGTH rs /\
+     k <= LENGTH ^(source ``fuel:num``) /\
      gas_event_pad del (TAKE k ^(source ``fuel:num``)) rs (raw ++ tail) ==>
      FILTER (\e. ~del e) (TAKE k ^(source ``fuel:num``)) <<= tev) /\
   (* the marks are the explicit sites along the source's events *)
-  (!rs. ?fuel rest. MAP explicit ^(source ``fuel:num``) = markf rs ++ rest) /\
+  (!rs. ?fuel.
+     MAP explicit (TAKE (MIN (LENGTH (markf rs)) (LENGTH rs))
+                     ^(source ``fuel:num``)) =
+     TAKE (MIN (LENGTH (markf rs)) (LENGTH rs)) (markf rs)) /\
   (* one length for all fillings *)
   (!rs raw k fuel.
-     ^fits /\ k <= LENGTH (markf rs) /\ k <= LENGTH ^(source ``fuel:num``) /\
+     ^fits /\ k <= LENGTH (markf rs) /\ k <= LENGTH rs /\
+     k <= LENGTH ^(source ``fuel:num``) /\
      gas_event_pad del (TAKE k ^(source ``fuel:num``)) rs raw ==> k <= n) /\
   (* the result at every filling *)
   (!rs raw fuel.
-     ^fits /\ LENGTH (markf rs) <= LENGTH ^(source ``fuel:num``) /\
+     ^fits /\ LENGTH (markf rs) <= LENGTH rs /\
+     LENGTH (markf rs) <= LENGTH ^(source ``fuel:num``) /\
      gas_event_pad del (TAKE (LENGTH (markf rs)) ^(source ``fuel:num``)) rs raw ==>
      !suffix. P (gas_explicit (markf rs) rs ++ suffix)) ==>
   gas_readings_mask_rel readings P
