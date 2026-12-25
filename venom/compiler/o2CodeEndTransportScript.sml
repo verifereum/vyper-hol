@@ -19,6 +19,9 @@ Ancestors
   venomExecSemantics venomInst venomState list words finite_map
   o2ScheduleSupplyScratch o2DataLabelRefs o2PtrRowBase o2DseStale loadElimSites
   mem2varDefs dftGasAheadDefs createHaltDefs staticAbortDefs stackPlanGen o1ContractCfgNorm
+  o1PassLift cfgNormDefs irSupply
+  dftWaveStaticGasContract[qualified,ignore_grammar]
+  requestCutTraceRoute[qualified,ignore_grammar]
 
 (* ===== The relation and the one walk lemma ===== *)
 
@@ -231,26 +234,19 @@ val dft_exit_hyps = ``
      ?ws. raw_reachable (vs with vs_gas_readings := rds) C fn inst
             (t with vs_gas_readings := ws))``;
 
-(* The row of X where DFT's input C reaches a CREATE of too large a size: the
-   second arm of dft_ctx_replay_gas_wave_witness_at that a non-static entry
-   can take. *)
-fun create_halt_arm X = ``
-  ?eom.
-    max_live_eom ^X = SOME eom /\
-    mem_inv (\ctx fn inst s.
-      create_halt_exempt
-        (\fn' i u. lowered_mem_fact eom ctx fn' i u /\
-           ((?f j w. raw_reachable (vs with vs_gas_readings := rds) C f j w /\
-                     MEM j.inst_opcode [CREATE; CREATE2] /\
-                     ~inst_create_size_ok j w) \/
-            inst_create_size_ok i u)) fn s \/
-      lowered_mem_fact eom ctx fn inst s) ^X vs``;
+(* The memory row of dft_ctx_replay_gas_wave_witness_at, word for word: the
+   three arms at DFT's output C'. *)
+val dft_memory_row =
+  dftWaveStaticGasContractTheory.dft_ctx_replay_gas_wave_witness_at
+  |> concl |> dest_imp |> snd |> strip_conj |> last
+  |> subst [``vs':venom_state`` |-> ``vs:venom_state``];
 
 (* The two stages in one: C runs on the readings rds, the output on vs's.
-   Suppliers: dft_ctx_replay_gas_wave_witness_at at ShapeO2, then
-   cfg_norm_stage_bisim, cfg_norm_stage_run_fuel and
-   cfg_norm_stage_revert_payload, landed at the O1 shape only and owed at
-   ShapeO2. *)
+   The runs are compared at the output C'', the memory row is at C'.
+   Suppliers: dft_ctx_replay_gas_wave_witness_at at ShapeO2, then the ShapeO2
+   forms of cfg_norm_stage_bisim, cfg_norm_stage_run_fuel and
+   cfg_norm_stage_revert_payload, which o2_cfg_norm_function_supply_facts
+   gives. *)
 Theorem o2_dft_cfg_norm_exit:
   ^dft_exit_hyps /\ dead_wf D /\
   (!fuel. gas_res_rel (run_context fuel C' vs) (ev_context orc fuel C' vs)) /\
@@ -263,23 +259,54 @@ Theorem o2_dft_cfg_norm_exit:
      run_context fuel C (vs with vs_gas_readings := rds) = Abort Revert_abort u ==>
      ?u'. run_context (cfg_norm_fuel C'' fuel) C'' vs = Abort Revert_abort u' /\
           u'.vs_returndata = u.vs_returndata) /\
-  (o1_lowered_inv C (vs with vs_gas_readings := rds) ==>
-   o1_lowered_inv C'' vs \/
-   ^(create_halt_arm ``C'':venom_context``) /\
-   !fuel. terminates (run_context fuel C (vs with vs_gas_readings := rds)) ==>
-          ?u. run_context fuel C (vs with vs_gas_readings := rds) =
-              Abort ExHalt_abort u)
+  ^dft_memory_row
 Proof
   cheat
 QED
 
-(* The same row across CFGNormalization alone. *)
-Theorem o2_cfg_norm_create_halt_arm:
-  ctx_pass_stage rpolicy (CFP_Simple VP_CFGNormalization) view' C' C'' /\
-  o1_ctx_shape_at ShapeO2 C' /\
-  EVERY (o2_fn_row_no_djmp 59) C'.ctx_functions /\ o1_run_state_ok vs /\
-  ^(create_halt_arm ``C':venom_context``) ==>
-  ^(create_halt_arm ``C'':venom_context``)
+(* CFGNormalization on one function of the O2 shape: the premises of
+   cfg_norm_function_supply_fn_bisim, cfg_norm_function_supply_fuel and the
+   frame_sim texts beside them, with o2_label_positions_ok for
+   label_positions_ok.  That predicate lets a DJMP through, so its absence is
+   asked too.  Both are clauses of what holds at 59: o1_ctx_shape_at ShapeO2
+   and o2_fn_row_no_djmp. *)
+Theorem o2_cfg_norm_function_supply_facts:
+  wf_ssa fn /\ fn_inst_wf fn /\ wf_function fn /\ first_block_no_preds fn /\
+  EVERY o2_label_positions_ok (fn_insts fn) /\
+  EVERY (\inst. inst.inst_opcode <> DJMP) (fn_insts fn) /\
+  ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
+  cfg_norm_function_supply s fn = SOME (fn',rels,s') ==>
+  fn_bisim fn fn' /\
+  (!b. LENGTH fn'.fn_blocks <= b ==> fn_bisim_fuel (\n. 2 ** b * n) fn fn') /\
+  !L C C'. ctx_bisim C C' ==>
+    frame_sim L C C' fn fn' /\ frame_sim_rf L C C' fn fn' /\
+    !P. frame_sim_rf_observation
+          (\f st. in_static_abort_prefix f st \/ ~P st.vs_requests) L C C' fn fn'
+Proof
+  cheat
+QED
+
+(* What cfg_norm_create_exempt_join concludes, word for word. *)
+val exempt_join_arms =
+  requestCutTraceRouteTheory.cfg_norm_create_exempt_join
+  |> concl |> strip_forall |> snd |> dest_imp |> snd;
+
+(* cfg_norm_create_exempt_join at the O2 shape: the third arm of the memory
+   row, at CFGNormalization's input C8, becomes the static arm or the trace
+   form the driver concludes, at its output C9.  X is the arm's closed
+   condition on a CREATE of too large a size. *)
+Theorem o2_cfg_norm_create_exempt_join:
+  !(X:bool) (vs_out:venom_state) eom C9 C8 view rp.
+    ctx_pass_stage rp (CFP_Simple VP_CFGNormalization) view C8 C9 /\
+    o1_ctx_shape_at ShapeO2 C8 /\ o1_ctx_shape_at ShapeO2 C9 /\
+    EVERY (o2_fn_row_no_djmp 59) C8.ctx_functions /\
+    max_live_eom C8 = SOME eom /\
+    vs_out.vs_vars = FEMPTY /\ ~vs_out.vs_halted /\
+    mem_inv (\ctx fn inst s.
+      create_halt_exempt (\fn' i u. lowered_mem_fact eom ctx fn' i u /\
+                                     (X \/ inst_create_size_ok i u)) fn s \/
+      lowered_mem_fact eom ctx fn inst s) C8 vs_out ==>
+    ^exempt_join_arms
 Proof
   cheat
 QED
