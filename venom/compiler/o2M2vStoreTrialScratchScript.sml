@@ -47,31 +47,6 @@ Ancestors
        value lies below the edge's transferred value in the constant
        lattice (const_meet J e = J, pointwise through const_lookup). *)
 
-Theorem sccp_executable_has_contributing_edge:
-  !fn lbl.
-    wf_function fn /\
-    MEM lbl (cfg_analyze fn).cfg_dfs_pre /\
-    (df_at sccp_bottom (sccp_df_analyze fn) lbl 0).sl_executable ==>
-    (?e. fn_entry_label fn = SOME e /\
-         (\p l. MEM p (cfg_preds_of (cfg_analyze fn) l) /\
-                (df_boundary sccp_bottom (sccp_df_analyze fn) p).sl_executable /\
-                FLOOKUP (df_boundary sccp_bottom (sccp_df_analyze fn) p).sl_targets
-                  l <> NONE)^* e lbl) /\
-    (!p x.
-       MEM p (cfg_preds_of (cfg_analyze fn) lbl) /\
-       (df_boundary sccp_bottom (sccp_df_analyze fn) p).sl_executable /\
-       FLOOKUP (df_boundary sccp_bottom (sccp_df_analyze fn) p).sl_targets lbl
-         <> NONE ==>
-       const_meet
-         (const_lookup (df_at sccp_bottom (sccp_df_analyze fn) lbl 0).sl_vals x)
-         (const_lookup
-            (sccp_edge_transfer fn p lbl
-               (df_boundary sccp_bottom (sccp_df_analyze fn) p)).sl_vals x) =
-       const_lookup (df_at sccp_bottom (sccp_df_analyze fn) lbl 0).sl_vals x)
-Proof
-  cheat
-QED
-
 (* Q1: which way the const_meet order runs, and why the analysis value of
    v's JNZ condition cannot sit above the constant branch_forces computes.
 
@@ -1262,26 +1237,6 @@ Theorem compile_copy_sarray_typed_forces_body:
            lookup_block vb.bb_label fn.fn_blocks = SOME vb /\
            lookup_block wb.bb_label fn.fn_blocks = SOME wb ==>
            branch_forces T fn ub.bb_label vb.bb_label wb.bb_label
-Proof
-  cheat
-QED
-
-(* ----- 4. AlgebraicOptimization 4 -> 5 carry --------------------------- *)
-
-(* Same text as the frozen carry (carries :5587), over the amended line.
-   Disjunct case: AO keeps constant evaluation (a CL_Const input stays
-   CL_Const under each peephole; LT [c; Lit 1w] to ISZERO, the JNZ flip
-   swaps targets and keeps the forced one), keeps JMP terminators, and must
-   not rewrite a two-Var ADD with a W operand (owed: read of ao_opt_addsub,
-   algebraicOptDefs:330-334). *)
-Theorem m2v_store_line_algebraic_opt_carry:
-  !s fn fn' s'.
-    wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
-    EVERY o2_label_positions_ok (fn_insts fn) /\
-    ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
-    ao_transform_function_supply s fn = (fn',s') /\
-    m2v_store_line 4 fn ==>
-    m2v_store_line 5 fn'
 Proof
   cheat
 QED
