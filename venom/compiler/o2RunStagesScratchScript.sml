@@ -21,6 +21,7 @@
  *)
 Theory o2RunStagesScratch
 Ancestors
+  makeSsaRestoreCarryScratch[qualified]
   finite_map pred_set sccpSound venomState dfAnalyzeDefs venomWfProps
   sccpConvergence tailMergeStep venomInstProofs1 rich_list
   o2LateSccp o2FmpHandoffDynRoots frameCfgBoundary cfgAnalysisProps
@@ -2769,7 +2770,7 @@ Theorem make_ssa_o2_restore_discipline:
     EVERY make_ssa_precondition C.ctx_functions /\
     ^(window_single_def ``C:venom_context``)``)
 Proof
-  cheat
+  MATCH_ACCEPT_TAC makeSsaRestoreCarryScratchTheory.make_ssa_o2_restore_discipline
 QED
 
 (* Row 1's supplier, at the lowering: a window's derived variables are
