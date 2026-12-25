@@ -170,6 +170,8 @@ Definition pulls_back_plain_def:
         vs C B stk PG G tn fn i s
 End
 
+(* What a carried ptr_run_ok reads of a pair, at the run's own lo and with
+   the dynamic region asked only of a context that allocates in it. *)
 Definition boundary_union_ok_def:
   boundary_union_ok retaint lo vs C B <=>
     !stk PG G tn fn i s stk' PG' G' tn' fn' j t.
@@ -178,7 +180,10 @@ Definition boundary_union_ok_def:
       B stk PG G tn fn i s stk' PG' G' tn' fn' j t /\
       (ptr_state_ok lo G tn fn i s \/ decode_stop G tn fn s) ==>
       (ptr_state_ok lo G' tn' fn' j t \/ decode_stop G' tn' fn' t) /\
-      alloc_bound_ok s t
+      t.vs_fmp = s.vs_fmp /\ t.vs_initial_fmp = s.vs_initial_fmp /\
+      t.vs_alloca_next <= s.vs_alloca_next /\
+      (allocas_from lo s ==> allocas_from lo t) /\
+      (ctx_has_dalloca C /\ allocas_below_fmp s ==> allocas_below_fmp t)
 End
 
 Theorem driver_ptr_run_carry_plain:

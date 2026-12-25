@@ -773,7 +773,7 @@ Proof
   qexistsl [`raw`, `ops`, `w`, `n`, `b`, `z`] >> gvs[]
 QED
 
-Triviality le_unbounded_bp_origins:
+Theorem le_unbounded_bp_origins:
   ssa_form fn ==> ptr_bp_origins fn (bp_analyze cfg fn)
 Proof
   strip_tac >> irule (BETA_RULE (Q.SPECL

@@ -44,6 +44,28 @@ Proof
   gvs[set_prov_def, FLOOKUP_UPDATE, FLOOKUP_DRESTRICT, ld_env_agree_def]
 QED
 
+Theorem ld_joint_param_step:
+  ld_joint_core fl lo D owners B H G sites fn tn s t /\
+  ld_params_agree sites HP s t /\ inst.inst_opcode = PARAM /\
+  step_inst fuel C inst s = OK s1 ==>
+  ?idx out. inst.inst_operands = [Lit idx] /\ inst.inst_outputs = [out] /\
+    s1 = update_var out (EL (w2n idx) s.vs_params) s /\
+    step_inst fuel C' inst t = OK (update_var out (EL (w2n idx) t.vs_params) t) /\
+    ld_env_agree sites fn (occurrence_step a HP H inst s1)
+      (step_taint inst s s1 tn) s1 (update_var out (EL (w2n idx) t.vs_params) t)
+Proof
+  strip_tac >>
+  `?idx out. inst.inst_operands = [Lit idx] /\ inst.inst_outputs = [out] /\
+    w2n idx < LENGTH s.vs_params /\
+    s1 = update_var out (EL (w2n idx) s.vs_params) s` by
+    metis_tac[ld_param_success_iff] >>
+  `LENGTH s.vs_params = LENGTH t.vs_params` by fs[ld_params_agree_def] >>
+  `ld_env_agree sites fn H tn s t` by fs[ld_joint_core_def] >>
+  qexistsl_tac [`idx`,`out`] >> simp[] >>
+  conj_tac >- (simp[ld_param_success_iff] >> metis_tac[]) >>
+  irule ld_env_param_update >> simp[]
+QED
+
 Theorem ld_joint_param_next:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts /\ o1_ctx_shape C /\
@@ -60,17 +82,11 @@ Theorem ld_joint_param_next:
       n a U B HP (occurrence_step a HP H inst s1) sites X ts
 Proof
   strip_tac >>
-  `?idx out. inst.inst_operands = [Lit idx] /\ inst.inst_outputs = [out] /\
-    w2n idx < LENGTH s.vs_params /\
-    s1 = update_var out (EL (w2n idx) s.vs_params) s` by
-    metis_tac[ld_param_success_iff] >>
   `ld_params_agree sites HP s t` by
     fs[ld_joint_boundary_def, ld_joint_frame_def] >>
-  `LENGTH s.vs_params = LENGTH t.vs_params` by fs[ld_params_agree_def] >>
-  `ld_env_agree sites fn H tn s t` by metis_tac[ld_joint_environment] >>
-  drule_all ld_env_param_update >> strip_tac >>
-  `step_inst fuel C' inst t = OK (update_var out (EL (w2n idx) t.vs_params) t)` by
-    (simp[ld_param_success_iff] >> metis_tac[]) >>
+  drule_then assume_tac ld_joint_boundary_core >>
+  drule_all ld_joint_param_step >>
+  disch_then (qspecl_then [`a`,`C'`] strip_assume_tac) >>
   `occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H` by
     metis_tac[ld_joint_source] >>
   `occurrence_annotation_ok (dyn_floor C vs) n a U B HP H stk PG G s` by

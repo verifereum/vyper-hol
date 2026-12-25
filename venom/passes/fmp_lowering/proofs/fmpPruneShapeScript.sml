@@ -781,7 +781,7 @@ Proof
     (Q.INST [`shape` |-> `ShapeO1`] fmp_prune_kept_inst_static_at))
 QED
 
-Triviality fmp_prune_delete_inst_origin:
+Theorem fmp_prune_delete_inst_origin:
   fn'.fn_blocks = (fmp_prune_delete fn param removed).fn_blocks /\
   MEM j (fn_insts fn') ==>
   ?i first. MEM i (fn_insts fn) /\

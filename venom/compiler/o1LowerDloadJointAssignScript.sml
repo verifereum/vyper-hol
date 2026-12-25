@@ -5,7 +5,7 @@ Ancestors
   lowerDloadDefs contextCodegenRel venomExecSemantics venomExecProps
   venomInst irSupply list finite_map venomState ptrDiscipline
   o1LowerDloadEnvironment o1LowerDloadOpaque o1LowerDloadOccurrence
-  o1PassContract venomWf o1LowerDloadShared
+  o1PassContract venomWf o1LowerDloadShared contextActiveInstProps
 
 Theorem ld_supply_insts_append:
   !u as u1 bs u2.
@@ -122,14 +122,14 @@ Proof
 QED
 
 Theorem ld_joint_assign_step:
-  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ active_inst fn inst s /\
+  ld_joint_core fl lo D owners B H G sites func tn s t /\
+  MEM inst (fn_insts func) /\
   inst.inst_opcode = ASSIGN /\ step_inst fuel C inst s = OK s1 ==>
   ?op out x y. inst.inst_operands = [op] /\ inst.inst_outputs = [out] /\
     eval_operand op s = SOME x /\ eval_operand op t = SOME y /\
     s1 = update_var out x s /\
     step_inst fuel C' inst t = OK (update_var out y t) /\
-    ld_env_agree sites fn (occurrence_step a HP H inst s1)
+    ld_env_agree sites func (occurrence_step a HP H inst s1)
       (step_taint inst s s1 tn) s1 (update_var out y t)
 Proof
   strip_tac >>
@@ -137,24 +137,16 @@ Proof
      eval_operand op s = SOME x /\ s1 = update_var out x s` by
     metis_tac[ld_assign_success_iff] >>
   rename1 `inst.inst_operands = [op]` >>
-  `MEM inst (fn_insts fn)` by
-    (fs[active_inst_def, fn_insts_def, o1PassContractTheory.fn_insts_blocks_MEM] >>
-     metis_tac[MEM_EL]) >>
-  `!v. op = Var v ==> MEM v (fn_ir_vars fn)` by
+  `!v. op = Var v ==> MEM v (fn_ir_vars func)` by
     (rpt strip_tac >>
-     fs[fn_ir_vars_def, block_ir_vars_def, inst_ir_vars_def,
-        inst_uses_def, MEM_FLAT, MEM_MAP, fn_insts_def,
-        o1PassContractTheory.fn_insts_blocks_MEM] >>
-     qexists_tac `FLAT (MAP inst_ir_vars bb.bb_instructions)` >>
-     conj_tac >- (qexists_tac `bb` >> simp[]) >>
-     simp[MEM_FLAT, MEM_MAP] >> qexists_tac `inst_ir_vars inst` >>
-     conj_tac >- (qexists_tac `inst` >> simp[]) >>
-     simp[inst_ir_vars_def, inst_uses_def, operand_vars_def, operand_var_def]) >>
-  drule_all ld_joint_operand_defined >>
+     fs[fn_insts_def, o1PassContractTheory.fn_insts_blocks_MEM] >>
+     simp[fn_ir_vars_member] >> qexistsl_tac [`bb`,`inst`] >>
+     simp[inst_uses_def, operand_vars_def, operand_var_def]) >>
+  drule_all ld_core_operand_defined >>
   Cases_on `eval_operand op t` >> simp[] >>
   conj_tac >- (simp[ld_assign_success_iff] >> metis_tac[]) >>
   irule ld_env_assign_update >> simp[] >>
-  metis_tac[ld_joint_environment, ld_joint_labels]
+  fs[ld_joint_core_def, ld_joint_local_fields_def] >> metis_tac[]
 QED
 
 Theorem ld_joint_var_update_next:
@@ -226,7 +218,10 @@ Theorem ld_joint_assign_next:
       (t1 with vs_inst_idx := SUC t.vs_inst_idx)
       n a U B HP (occurrence_step a HP H inst s1) sites X ts
 Proof
-  strip_tac >> drule_all ld_joint_assign_step >> strip_tac >>
+  strip_tac >> drule ld_joint_boundary_core >> strip_tac >>
+  `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
+  drule_all ld_joint_assign_step >>
+  disch_then (qspecl_then [`a`,`HP`,`C'`] strip_assume_tac) >>
   `occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H` by
     metis_tac[ld_joint_source] >>
   `occurrence_annotation_ok (dyn_floor C vs) n a U B HP H stk PG G s` by

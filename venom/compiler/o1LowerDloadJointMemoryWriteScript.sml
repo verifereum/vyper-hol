@@ -8,7 +8,7 @@ Ancestors
   o1LowerDloadJointMemoryRead o1LowerDloadJointScalar o1LowerDloadOccurrence
   o1LowerDloadAddressArithmetic venomExecSemantics list unitShapeDefs memLocDefs
   o1PassContract pointerConfinedDefs venomInst contextCodegenRel
-  o1LowerDloadEnvironment o1LowerDloadOpaque venomWf
+  o1LowerDloadEnvironment o1LowerDloadOpaque venomWf o2PtrRow o2PtrRowBase
 
 Theorem ld_memory_agree_mstore_geometry:
   ld_memory_agree sites lo mask s.vs_memory t.vs_memory /\
@@ -120,60 +120,69 @@ Proof
   simp[] >> first_x_assum irule >> gvs[]
 QED
 
+Theorem ld_joint_address_operand_premises:
+  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t n a U B HP H sites X ts /\
+  ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
+  opaque_use_ok fn /\ active_inst fn inst s /\
+  ~MEM inst.inst_opcode [SETFMP; INVOKE; LT; GT; EQ; MLOAD; ILOAD; SHA3; ASSERT; NOP] /\
+  ~pure_decode_opcode inst.inst_opcode /\ ~is_pointer_preserving_op inst.inst_opcode /\
+  (!v. ~retpc_use_ok inst v) ==>
+  ld_joint_core (dyn_floor C vs) lo D (a::MAP (\u. u.of_owner) U) B H G sites fn tn s t /\
+  ptr_state_ok lo G tn fn inst s /\
+  (!v. MEM (Var v) inst.inst_operands ==> MEM v (fn_ir_vars fn) /\ ~retpc_var fn v) /\
+  (!v. MEM (Var v) inst.inst_operands /\ v IN FDOM G ==> ptr_addr_only v inst)
+Proof
+  strip_tac >> drule ld_joint_boundary_core >> strip_tac >>
+  `frame_reachable F vs C stk PG G tn fn inst s` by
+    metis_tac[ld_joint_source, occ_frame_reachable_projection] >>
+  `ptr_state_ok lo G tn fn inst s` by
+    (`~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+      inst.inst_opcode <> ASSERT /\ inst.inst_opcode <> NOP` by fs[MEM] >>
+     drule_all_then strip_assume_tac ptr_discipline_upto_nonwindow >> simp[ptr_state_ok_def]) >>
+  simp[] >> conj_tac
+  >- metis_tac[ld_active_operand_ir_var, ld_active_operand_non_retpc] >>
+  `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by metis_tac[ptr_discipline_upto_fn_ptr_ok] >>
+  `MEM fn C.ctx_functions /\ FDOM G SUBSET fn_pv P fn` by
+    metis_tac[o1LowerDloadGhostTheory.frame_reachable_prov_support] >>
+  `ptr_use_ok P (fn_pv P fn) inst` by
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >> fs[EVERY_MEM, MEM] >>
+     metis_tac[contextActiveInstPropsTheory.active_inst_mem_fn_insts]) >>
+  fs[ptr_use_ok_def, MEM, SUBSET_DEF] >> metis_tac[ptr_addr_only_single]
+QED
+
 Theorem ld_joint_mstore_operands[local]:
-  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
-  opaque_use_ok fn /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
+  ld_joint_core fl lo D owners B H G sites func tn s t /\
+  ptr_state_ok lo G tn fn inst s /\ ~in_revert_forward fn s /\
+  (!u. MEM (Var u) inst.inst_operands ==> MEM u (fn_ir_vars func) /\ ~retpc_var func u) /\
+  (!u. MEM (Var u) inst.inst_operands /\ u IN FDOM G ==> ptr_addr_only u inst) /\
   inst.inst_opcode = MSTORE /\ inst.inst_operands = [p;vop] /\
   eval_operand p s = SOME x /\ eval_operand vop s = SOME v ==>
   ?y w. eval_operand p t = SOME y /\ eval_operand vop t = SOME w /\
     word_agree_except (op_taint tn vop) v w /\
     ((w2n x=w2n y /\ (w2n x+32<=lo \/
-       dyn_floor C vs<=w2n x /\ w2n x+32<=dimword (:256))) \/
+       fl<=w2n x /\ w2n x+32<=dimword (:256))) \/
      (?id b c z j. FLOOKUP sites id = SOME (b,c,z) /\ j+32 <= z /\
        w2n x = b+j /\ w2n y = c+j))
 Proof
   strip_tac >>
-  `frame_reachable F vs C stk PG G tn fn inst s` by
-    metis_tac[ld_joint_source, occ_frame_reachable_projection] >>
   `access_ok lo G fn inst s /\ taint_ok fn tn inst s` by
-    (`~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
-      inst.inst_opcode <> NOP` by
-       simp[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
-          decodeAbortDefsTheory.operand_only_opcode_def] >>
-     metis_tac[ptr_discipline_upto_nonwindow]) >>
+    fs[ptr_state_ok_def] >>
   `op_taint tn p = {}` by
     (qpat_x_assum `taint_ok _ _ _ _` mp_tac >> gvs[taint_ok_def] >> metis_tac[]) >>
-  `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by metis_tac[ptr_discipline_upto_fn_ptr_ok] >>
-  `MEM fn C.ctx_functions /\ FDOM G SUBSET fn_pv P fn` by
-    metis_tac[o1LowerDloadGhostTheory.frame_reachable_prov_support] >>
-  `ptr_use_ok P (fn_pv P fn) inst` by
-    (irule (cj 8 fn_ptr_ok_non_setfmp) >> fs[EVERY_MEM] >>
-     metis_tac[contextActiveInstPropsTheory.active_inst_mem_fn_insts]) >>
   `op_prov G vop = NONE` by
     (Cases_on `vop` >> simp[op_prov_def] >> rename1 `FLOOKUP G vv` >>
      Cases_on `FLOOKUP G vv` >> simp[] >>
-     `vv IN fn_pv P fn` by (fs[SUBSET_DEF, FLOOKUP_DEF] >> metis_tac[]) >>
-     qpat_x_assum `ptr_use_ok _ _ _` mp_tac >>
-     simp[ptr_use_ok_def, is_pointer_preserving_op_def, mem_write_ops_def,
-          mem_read_ops_def] >>
-     qexists_tac `vv` >> Cases_on `p = Var vv` >> simp[]) >>
-  `!op v. MEM op [p;vop] /\ op = Var v ==> MEM v (fn_ir_vars fn)` by
-    metis_tac[ld_active_operand_ir_var] >>
-  `!op v. MEM op [p;vop] /\ op = Var v ==> ~retpc_var fn v` by
-    (`!v. ~retpc_use_ok inst v` by simp[retpc_use_ok_def] >>
-     metis_tac[ld_active_operand_non_retpc]) >>
+     `vv IN FDOM G` by metis_tac[FLOOKUP_DEF, optionTheory.NOT_NONE_SOME] >>
+     qpat_x_assum `!u. _ ==> ptr_addr_only u inst` (qspec_then `vv` mp_tac) >>
+     Cases_on `p = Var vv` >> gvs[ptr_addr_only_def, mem_write_ops_def, mem_read_ops_def]) >>
   `?y. eval_operand p t = SOME y /\
     ld_value_agree sites (op_prov H p) (op_taint tn p) x y` by
-    (irule ld_joint_operand_value >> metis_tac[MEM]) >>
+    (irule ld_core_operand_value >> metis_tac[MEM]) >>
   `?w. eval_operand vop t = SOME w /\
     ld_value_agree sites (op_prov H vop) (op_taint tn vop) v w` by
-    (irule ld_joint_operand_value >> metis_tac[MEM]) >>
-  `occurrence_env_ok (dyn_floor C vs) B (a::MAP (\u. u.of_owner) U) H G /\
-   ld_joint_erasure sites B /\
-   ld_joint_geometry sites X lo (a::MAP (\u. u.of_owner) U)` by
-    fs[ld_joint_boundary_def, occurrence_annotation_ok_def] >>
+    (irule ld_core_operand_value >> metis_tac[MEM]) >>
+  qpat_x_assum `ld_joint_core _ _ _ _ _ _ _ _ _ _ _ _`
+    (map_every assume_tac o CONJUNCTS o SRULE[ld_joint_core_def]) >>
   `op_prov H vop = NONE` by
     (drule occurrence_op_erasure >> disch_then (qspec_then `vop` mp_tac) >>
      Cases_on `op_prov H vop` >> simp[occurrence_param_ok_def]) >>
@@ -195,7 +204,7 @@ Proof
   gvs[occurrence_param_ok_def, ld_value_agree_pointer] >>
   gvs[op_prov_def] >>
   `FLOOKUP B x' = SOME (b,z)` by
-    (drule ld_joint_erasure_lookup >> metis_tac[]) >> gvs[] >>
+    metis_tac[] >> gvs[] >>
   `b+z < dimword (:256) /\ c+z < dimword (:256)` by
     metis_tac[ld_joint_geometry_def] >>
   `w2n (x + n2w c - n2w b) = c + (w2n x-b)` by
@@ -205,14 +214,15 @@ Proof
 QED
 
 Theorem ld_joint_mstore_step:
-  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
-  opaque_use_ok fn /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
+  ld_joint_core fl lo D owners B H G sites func tn s t /\
+  ptr_state_ok lo G tn fn inst s /\ ~in_revert_forward fn s /\
+  (!u. MEM (Var u) inst.inst_operands ==> MEM u (fn_ir_vars func) /\ ~retpc_var func u) /\
+  (!u. MEM (Var u) inst.inst_operands /\ u IN FDOM G ==> ptr_addr_only u inst) /\
   inst.inst_opcode = MSTORE /\ step_inst fuel C inst s = OK s1 ==>
   ?t1. step_inst fuel C' inst t = OK t1 /\
     ld_memory_agree sites lo (mem_taint tn inst s s1)
       s1.vs_memory t1.vs_memory /\
-    ld_dyn_agree (dyn_floor C vs) (mem_taint tn inst s s1)
+    ld_dyn_agree fl (mem_taint tn inst s s1)
       s1.vs_memory t1.vs_memory
 Proof
   strip_tac >>
@@ -224,10 +234,12 @@ Proof
   `?y w. eval_operand p t = SOME y /\ eval_operand vop t = SOME w /\
     word_agree_except (op_taint tn vop) v w /\
     ((w2n x=w2n y /\ (w2n x+32<=lo \/
-       dyn_floor C vs<=w2n x /\ w2n x+32<=dimword (:256))) \/
+       fl<=w2n x /\ w2n x+32<=dimword (:256))) \/
      (?id b c z j. FLOOKUP sites id = SOME (b,c,z) /\ j+32 <= z /\
        w2n x = b+j /\ w2n y = c+j))` by
-    (irule ld_joint_mstore_operands >> metis_tac[]) >>
+    (irule ld_joint_mstore_operands >>
+     qexistsl_tac [`B`,`D`,`G`,`H`,`fn`,`func`,`inst`,`owners`,`s`] >>
+     simp[] >> conj_tac >> first_assum ACCEPT_TAC) >>
   (qexists_tac `mstore (w2n y) w t` >> conj_tac
    >- (qexists_tac `y` >> simp[] >> qexists_tac `w` >> simp[])) >>
   `mem_taint tn inst s (mstore (w2n x) v s) =
@@ -235,13 +247,13 @@ Proof
      {w2n x+k | k IN op_taint tn vop})` by
     (irule ld_mem_taint_mstore >> simp[] >> metis_tac[w2n_lt]) >>
   asm_rewrite_tac[] >>
-  `ld_joint_geometry sites X lo (a::MAP (\u. u.of_owner) U) /\
+  `ld_joint_geometry sites (FEMPTY : (num # num) |-> (num # num)) lo owners /\
    ld_memory_agree sites lo tn.t_mem s.vs_memory t.vs_memory /\
-   ld_dyn_agree (dyn_floor C vs) tn.t_mem s.vs_memory t.vs_memory /\
-   ld_dyn_floor_ok (dyn_floor C vs) lo sites X` by
-    fs[ld_joint_boundary_def] >>
-  `lo <= dyn_floor C vs /\ !id b c z. FLOOKUP sites id = SOME (b,c,z) ==>
-     b+z <= dyn_floor C vs /\ c+z <= dyn_floor C vs` by
+   ld_dyn_agree fl tn.t_mem s.vs_memory t.vs_memory /\
+   ld_dyn_floor_ok fl lo sites (FEMPTY : (num # num) |-> (num # num))` by
+    fs[ld_joint_core_def] >>
+  `lo <= fl /\ !id b c z. FLOOKUP sites id = SOME (b,c,z) ==>
+     b+z <= fl /\ c+z <= fl` by
     (fs[ld_dyn_floor_ok_def] >> metis_tac[])
   (* the operand fact was split on use: fixed, dynamic, site *)
   >> FIRST [
@@ -249,7 +261,7 @@ Proof
     >- (drule_at (Pat `ld_joint_geometry _ _ _ _`) ld_memory_agree_mstore_geometry >>
         disch_then irule >> simp[] >> metis_tac[]) >>
     irule ld_dyn_agree_mstore_below >> simp[] >> decide_tac,
-    qpat_assum `dyn_floor C vs <= w2n x` (K ALL_TAC) >>
+    qpat_assum `fl <= w2n x` (K ALL_TAC) >>
     qpat_x_assum `w2n x = w2n y` (SUBST_ALL_TAC o SYM) >> conj_tac
     >- (drule_at (Pat `ld_dyn_floor_ok _ _ _ _`) ld_memory_agree_mstore_dyn >>
           disch_then irule >> metis_tac[]) >>
@@ -257,7 +269,7 @@ Proof
     conj_tac
     >- (drule_at (Pat `ld_joint_geometry _ _ _ _`) ld_memory_agree_mstore_geometry >>
         disch_then irule >> simp[] >> metis_tac[]) >>
-    `b+z <= dyn_floor C vs /\ c+z <= dyn_floor C vs` by metis_tac[] >>
+    `b+z <= fl /\ c+z <= fl` by metis_tac[] >>
     irule ld_dyn_agree_mstore_below >> simp[] >> decide_tac
   ]
 QED
@@ -328,7 +340,12 @@ Theorem ld_joint_mstore_next:
       (t1 with vs_inst_idx := SUC t.vs_inst_idx)
       n a U B HP (occurrence_step a HP H inst s1) sites X ts
 Proof
-  strip_tac >> drule_all ld_joint_mstore_step >> strip_tac >>
+  strip_tac >> drule ld_joint_address_operand_premises >>
+  disch_then (drule_at (Pat `ptr_discipline_upto _ _ _ _ _`)) >>
+  (impl_tac >- gvs[retpc_use_ok_def, pure_decode_opcode_def, operand_only_opcode_def,
+                   is_pointer_preserving_op_def]) >>
+  strip_tac >> drule_all ld_joint_mstore_step >>
+  disch_then (qspec_then `C'` strip_assume_tac) >>
   `occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H` by
     metis_tac[ld_joint_source] >>
   `occurrence_annotation_ok (dyn_floor C vs) n a U B HP H stk PG G s` by

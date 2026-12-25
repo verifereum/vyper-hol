@@ -9,7 +9,7 @@ Ancestors
   o1LowerDloadJointRelation o1LowerDloadEnvironment o1LowerDloadOccurrence
   o1LowerDloadJointScalar o1LowerDloadRelocationKernel
   ptrDiscipline venomState venomExecSemantics venomInst
-  memLocDefs words pointerConfinedDefs
+  memLocDefs words pointerConfinedDefs o2PtrRow
   finite_map list pred_set unitShapeDefs o1PassContract venomWf codegenRel contextCodegenRel
 
 Theorem ld_joint_internal_update_next:
@@ -83,70 +83,18 @@ Proof
   simp[ld_shared_agree_def]
 QED
 
-Theorem ld_joint_istore_operands[local]:
-  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
-  opaque_use_ok fn /\ active_inst fn inst s /\
-  inst.inst_opcode = ISTORE /\ inst.inst_operands = [p;vop] /\
-  eval_operand p s = SOME x /\ eval_operand vop s = SOME v ==>
-  ?w. eval_operand p t = SOME x /\ eval_operand vop t = SOME w /\
-    word_agree_except (op_taint tn vop) v w /\ op_prov G p = NONE
-Proof
-  strip_tac >>
-  `frame_reachable F vs C stk PG G tn fn inst s` by
-    metis_tac[ld_joint_source, occ_frame_reachable_projection] >>
-  `taint_ok fn tn inst s` by (
-    `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-     ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
-     inst.inst_opcode <> NOP` by
-      gvs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
-          decodeAbortDefsTheory.operand_only_opcode_def] >>
-    metis_tac[ptr_discipline_upto_nonwindow]) >>
-  `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by metis_tac[ptr_discipline_upto_fn_ptr_ok] >>
-  `MEM fn C.ctx_functions /\ FDOM G SUBSET fn_pv P fn` by
-    metis_tac[o1LowerDloadGhostTheory.frame_reachable_prov_support] >>
-  `MEM inst (fn_insts fn)` by
-    (fs[active_inst_def, fn_insts_def, o1PassContractTheory.fn_insts_blocks_MEM] >>
-     metis_tac[MEM_EL]) >>
-  `!vv. MEM (Var vv) inst.inst_operands ==> vv NOTIN fn_pv P fn` by
-    (`fn_ptr_ok P fn /\ inst.inst_opcode <> SETFMP` by fs[EVERY_MEM] >>
-     drule_all fn_ptr_ok_non_setfmp >> simp[] >>
-     strip_tac >> first_assum ACCEPT_TAC) >>
-  `!op. MEM op inst.inst_operands ==> op_prov H op = NONE` by
-    (rpt strip_tac >>
-     `op_prov G op = NONE` by
-       (Cases_on `op` >> simp[op_prov_def] >>
-        rename1 `FLOOKUP G vv` >> Cases_on `FLOOKUP G vv` >> simp[] >>
-        fs[SUBSET_DEF, FLOOKUP_DEF] >> metis_tac[]) >>
-     `occurrence_env_ok (dyn_floor C vs) B (a::MAP (\u. u.of_owner) U) H G` by
-       fs[ld_joint_boundary_def, occurrence_annotation_ok_def] >>
-     drule occurrence_op_erasure >> disch_then (qspec_then `op` mp_tac) >>
-     simp[occurrence_param_ok_def]) >>
-  `op_taint tn p = {}` by
-    (qpat_x_assum `taint_ok _ _ _ _` mp_tac >> simp[taint_ok_def] >> metis_tac[]) >>
-  `!vv. ~retpc_use_ok inst vv` by simp[retpc_use_ok_def] >>
-  `eval_operand p s = eval_operand p t` by
-    (irule ld_joint_operand_clean >>
-     metis_tac[ld_active_operand_ir_var, ld_active_operand_non_retpc, MEM]) >>
-  `?w. eval_operand vop t = SOME w /\
-    ld_value_agree sites (op_prov H vop) (op_taint tn vop) v w` by
-    (irule ld_joint_operand_value >>
-     metis_tac[ld_active_operand_ir_var, ld_active_operand_non_retpc, MEM]) >>
-  qexists_tac `w` >> gvs[ld_value_agree_def] >>
-  Cases_on `p` >> simp[op_prov_def] >>
-  rename1 `FLOOKUP G vv` >> Cases_on `FLOOKUP G vv` >> simp[] >>
-  fs[SUBSET_DEF, FLOOKUP_DEF] >> metis_tac[]
-QED
-
-Theorem ld_joint_istore_step[local]:
-  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
-  opaque_use_ok fn /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
+Theorem ld_joint_istore_step:
+  ld_joint_core fl lo D owners B H G sites func tn s t /\
+  ptr_state_ok lo G tn fn inst s /\ ~in_revert_forward fn s /\
+  (!u. MEM (Var u) inst.inst_operands ==> MEM u (fn_ir_vars func) /\ ~retpc_var func u) /\
+  (!op. MEM op inst.inst_operands ==> op_prov G op = NONE) /\
   inst.inst_opcode = ISTORE /\ step_inst fuel C inst s = OK s1 ==>
   ?t1. step_inst fuel C' inst t = OK t1 /\
     ld_memory_agree sites lo (mem_taint tn inst s s1) s1.vs_memory t1.vs_memory /\
-    ld_dyn_agree (dyn_floor C vs) (mem_taint tn inst s s1) s1.vs_memory t1.vs_memory /\
-    ld_shared_agree D s.vs_call_ctx.cc_address (step_taint inst s s1 tn) s1 t1
+    ld_dyn_agree fl (mem_taint tn inst s s1) s1.vs_memory t1.vs_memory /\
+    ld_shared_agree D s.vs_call_ctx.cc_address (step_taint inst s s1 tn) s1 t1 /\
+    s1 = s with <|vs_memory := s1.vs_memory; vs_immutables := s1.vs_immutables|> /\
+    t1 = t with <|vs_memory := t1.vs_memory; vs_immutables := t1.vs_immutables|>
 Proof
   strip_tac >>
   qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >>
@@ -156,29 +104,26 @@ Proof
   rename1 `inst.inst_operands = [p;vop]` >>
   rename1 `eval_operand p s = SOME x` >>
   rename1 `eval_operand vop s = SOME v` >>
+  `!op. MEM op inst.inst_operands ==> op_prov H op = NONE` by
+    (drule ld_core_scalar_no_provenance >>
+     disch_then (qspec_then `inst` mp_tac) >> simp[] >> metis_tac[]) >>
+  `op_taint tn p = {} /\ access_ok lo G fn inst s` by
+    (gvs[ptr_state_ok_def, taint_ok_def] >> metis_tac[MEM]) >>
+  `op_prov G p = NONE` by fs[MEM] >>
   `?w. eval_operand p t = SOME x /\ eval_operand vop t = SOME w /\
-    word_agree_except (op_taint tn vop) v w /\ op_prov G p = NONE` by
-    (irule ld_joint_istore_operands >> metis_tac[]) >>
+    word_agree_except (op_taint tn vop) v w` by
+    (irule ld_joint_store_operands >> metis_tac[MEM]) >>
   qexists_tac `istore (w2n x) w t` >> simp[] >>
   `ld_shared_agree D s.vs_call_ctx.cc_address tn s t /\
    ld_memory_agree sites lo tn.t_mem s.vs_memory t.vs_memory /\
-   ld_joint_geometry sites X lo (a::MAP (\u. u.of_owner) U)` by
-    fs[ld_joint_boundary_def] >>
-  `frame_reachable F vs C stk PG G tn fn inst s` by
-    metis_tac[ld_joint_source, occ_frame_reachable_projection] >>
-  `access_ok lo G fn inst s` by
-    (`~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
-      inst.inst_opcode <> NOP` by
-       fs[decodeAbortDefsTheory.pure_decode_opcode_def,
-          decodeAbortDefsTheory.operand_only_opcode_def] >>
-     drule_all_then strip_assume_tac o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_nonwindow >>
-     simp[]) >>
+   ld_joint_geometry sites (FEMPTY : (num # num) |-> (num # num)) lo owners` by
+    fs[ld_joint_core_def] >>
   `w2n x+32 <= lo` by
     (qpat_x_assum `access_ok _ _ _ _ _` mp_tac >>
      gvs[access_ok_def, source_memory_write_ranges_def, mem_write_ops_def,
          fixed_source_write_range_def] >>
-     Cases_on `p` >> gvs[op_prov_def] >> metis_tac[arithmeticTheory.NOT_LESS]) >>
+     Cases_on `p` >> gvs[DISJ_IMP_THM, FORALL_AND_THM, op_prov_def] >>
+     metis_tac[arithmeticTheory.NOT_LESS]) >>
   `mem_taint tn inst s (istore (w2n x) v s) =
     ((tn.t_mem DIFF {i | w2n x <= i /\ i < w2n x+32}) UNION
      {w2n x+k | k IN op_taint tn vop})` by
@@ -186,9 +131,8 @@ Proof
           fixed_source_write_range_def, written_taint_def,
           new_site_bytes_def, istore_def, mstore_def, range_bytes_def] >>
      simp[EXTENSION, FLOOKUP_DEF] >> metis_tac[]) >>
-  `ld_dyn_agree (dyn_floor C vs) tn.t_mem s.vs_memory t.vs_memory /\
-   lo <= dyn_floor C vs` by
-    fs[ld_joint_boundary_def, ld_dyn_floor_ok_def] >>
+  `ld_dyn_agree fl tn.t_mem s.vs_memory t.vs_memory /\ lo <= fl` by
+    fs[ld_joint_core_def, ld_dyn_floor_ok_def] >>
   conj_tac
   >- (asm_rewrite_tac[] >>
       drule_at (Pat `ld_joint_geometry _ _ _ _`) ld_memory_agree_mstore_geometry >>
@@ -196,72 +140,50 @@ Proof
   conj_tac
   >- (asm_rewrite_tac[venomExecSemanticsTheory.istore_memory] >>
       irule ld_dyn_agree_mstore_below >> simp[] >> decide_tac) >>
-  `ld_shared_agree D s.vs_call_ctx.cc_address
-     (tn with t_imm := key_update tn.t_imm (w2n x) (op_taint tn vop))
-     (istore (w2n x) v s) (istore (w2n x) w t)` by
-    (irule ld_shared_istore >> simp[]) >>
-  gvs[step_taint_def, store_taint_def, imm_taint_def, adopt_reset_def,
-      ld_shared_agree_def]
+  conj_tac
+  >- (`ld_shared_agree D s.vs_call_ctx.cc_address
+       (tn with t_imm := key_update tn.t_imm (w2n x) (op_taint tn vop))
+       (istore (w2n x) v s) (istore (w2n x) w t)` by
+      (irule ld_shared_istore >> simp[]) >>
+      gvs[step_taint_def, store_taint_def, imm_taint_def, adopt_reset_def,
+          ld_shared_agree_def]) >>
+  simp[istore_def, mstore_def, venom_state_component_equality]
 QED
 
 
 Theorem ld_joint_log_scalar[local]:
-  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
-  opaque_use_ok fn /\ active_inst fn inst s /\
+  ld_joint_core fl lo D owners B H G sites func tn s t /\
+  ptr_state_ok lo G tn fn inst s /\
+  (!v. MEM (Var v) inst.inst_operands ==> MEM v (fn_ir_vars func) /\ ~retpc_var func v) /\
+  (!v. MEM (Var v) inst.inst_operands /\ v IN FDOM G ==> ptr_addr_only v inst) /\
   inst.inst_opcode = LOG /\ inst.inst_operands = Lit tc :: REVERSE (p::sz::tops) /\
   MEM op (sz::tops) ==>
   eval_operand op s = eval_operand op t
 Proof
-  rpt gen_tac >> disch_tac >> gns[] >>
-  `frame_reachable F vs C stk PG G tn fn inst s` by
-    metis_tac[ld_joint_source, occ_frame_reachable_projection] >>
-  `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by metis_tac[ptr_discipline_upto_fn_ptr_ok] >>
-  `MEM fn C.ctx_functions /\ FDOM G SUBSET fn_pv P fn` by
-    metis_tac[o1LowerDloadGhostTheory.frame_reachable_prov_support] >>
-  `ptr_use_ok P (fn_pv P fn) inst` by
-    (irule (cj 8 fn_ptr_ok_non_setfmp) >> fs[EVERY_MEM] >>
-     metis_tac[contextActiveInstPropsTheory.active_inst_mem_fn_insts]) >>
+  strip_tac >>
+  `MEM op inst.inst_operands` by fs[MEM_REVERSE] >>
   `op_prov G op = NONE` by
-    (Cases_on `op` >> simp[op_prov_def] >> rename1 `FLOOKUP G vv` >>
-     Cases_on `FLOOKUP G vv` >> simp[] >>
-     `vv IN fn_pv P fn` by (fs[SUBSET_DEF, FLOOKUP_DEF] >> metis_tac[]) >>
-     qpat_x_assum `ptr_use_ok _ _ _` mp_tac >>
-     simp[ptr_use_ok_def, is_pointer_preserving_op_def, mem_write_ops_def,
-          mem_read_ops_def] >>
-     qexists_tac `vv` >> simp[MEM_REVERSE, REVERSE_APPEND] >>
-     Cases_on `p = Var vv` >>
-     gvs[FILTER_APPEND_DISTRIB, FILTER_REVERSE, REVERSE_EQ_SING, FILTER_EQ_NIL] >>
-     Cases_on `tops` >> gvs[] >>
-     IF_CASES_TAC >> gvs[] >>
-     strip_tac >>
-     qpat_x_assum `_ = [Var vv]` (mp_tac o AP_TERM ``LENGTH : operand list -> num``) >>
-     simp[] >> IF_CASES_TAC >> simp[FILTER_EQ_NIL, EVERY_MEM] >> metis_tac[]) >>
-  `op_prov H op = NONE` by
-    (`occurrence_env_ok (dyn_floor C vs) B (a::MAP (\u. u.of_owner) U) H G` by
-       fs[ld_joint_boundary_def, occurrence_annotation_ok_def] >>
-     drule occurrence_op_erasure >> disch_then (qspec_then `op` mp_tac) >>
-     Cases_on `op_prov H op` >> simp[occurrence_param_ok_def]) >>
-  `taint_ok fn tn inst s` by (
-    `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-     ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
-     inst.inst_opcode <> NOP` by
-      gvs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
-          decodeAbortDefsTheory.operand_only_opcode_def] >>
-    metis_tac[ptr_discipline_upto_nonwindow]) >>
+    (Cases_on `op` >> simp[op_prov_def] >> rename1 `FLOOKUP G v` >>
+     Cases_on `FLOOKUP G v` >> simp[] >>
+     `v IN FDOM G` by fs[FLOOKUP_DEF] >>
+     `ptr_addr_only v inst` by simp[] >>
+     `mem_write_ops inst = NONE` by simp[mem_write_ops_def] >>
+     `FILTER ($= (Var v)) inst.inst_operands = [Var v] /\ p = Var v` by
+       (Cases_on `tops` >> fs[ptr_addr_only_def, mem_read_ops_def, REVERSE_APPEND]) >>
+     qpat_x_assum `FILTER _ _ = [_]` (mp_tac o AP_TERM ``LENGTH : operand list -> num``) >>
+     simp[REVERSE_APPEND, FILTER_APPEND_DISTRIB, FILTER_REVERSE] >>
+     Cases_on `Var v = sz` >> fs[FILTER_EQ_NIL, EVERY_MEM] >> metis_tac[]) >>
   `op_taint tn op = {}` by
-    (qpat_x_assum `taint_ok _ _ _ _` mp_tac >>
-     gs[taint_ok_def, MEM_REVERSE] >> metis_tac[]) >>
-  irule ld_joint_operand_clean >>
-  `MEM op inst.inst_operands /\ (!v. ~retpc_use_ok inst v)` by
-    gs[retpc_use_ok_def, MEM_REVERSE] >>
-  metis_tac[ld_active_operand_ir_var, ld_active_operand_non_retpc]
+    (qpat_x_assum `ptr_state_ok _ _ _ _ _ _` mp_tac >>
+     simp[ptr_state_ok_def, taint_ok_def] >> metis_tac[MEM]) >>
+  drule ld_core_nonaddress_operand >> disch_then irule >> metis_tac[]
 QED
 
 Theorem ld_joint_log_read[local]:
-  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
-  opaque_use_ok fn /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
+  ld_joint_core fl lo D owners B H G sites func tn s t /\
+  ptr_state_ok lo G tn fn inst s /\ ~in_revert_forward fn s /\
+  (!v. MEM (Var v) inst.inst_operands ==> MEM v (fn_ir_vars func) /\ ~retpc_var func v) /\
+  (!v. MEM (Var v) inst.inst_operands /\ v IN FDOM G ==> ptr_addr_only v inst) /\
   inst.inst_opcode = LOG /\ inst.inst_operands = Lit tc :: REVERSE (p::sz::tops) /\
   LENGTH tops = w2n tc /\ eval_operand p s = SOME x /\
   eval_operand sz s = SOME l /\ eval_operands tops s = SOME topics ==>
@@ -276,24 +198,7 @@ Proof
   `eval_operands tops s = eval_operands tops t` by
     (irule eval_operands_agree >> metis_tac[MEM]) >>
   `eval_operands tops t = SOME topics` by metis_tac[] >>
-  `frame_reachable F vs C stk PG G tn fn inst s` by
-    metis_tac[ld_joint_source, occ_frame_reachable_projection] >>
-  `~decode_stop G tn fn s` by
-    (`~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
-      inst.inst_opcode <> NOP` by
-       fs[decodeAbortDefsTheory.pure_decode_opcode_def,
-          decodeAbortDefsTheory.operand_only_opcode_def] >>
-     drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
-     simp[]) >>
-  `taint_ok fn tn inst s` by
-    (`~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
-      inst.inst_opcode <> NOP` by
-       fs[decodeAbortDefsTheory.pure_decode_opcode_def,
-          decodeAbortDefsTheory.operand_only_opcode_def] >>
-     drule_all_then strip_assume_tac o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_nonwindow >>
-     simp[]) >>
+  `taint_ok fn tn inst s` by fs[ptr_state_ok_def] >>
   `op_taint tn p = {}` by
     (qpat_assum `taint_ok _ _ _ _` mp_tac >>
      gvs[taint_ok_def, MEM_REVERSE] >> metis_tac[]) >>
@@ -301,10 +206,11 @@ Proof
     simp[source_memory_read_ranges_def, memory_range_of_operands_def, REVERSE_APPEND] >>
   `?y. eval_operand p t = SOME y /\
     (w2n l=0 \/ (w2n x=w2n y /\ (w2n x+w2n l<=lo \/
-       dyn_floor C vs<=w2n x /\ w2n x+w2n l<=dimword (:256))) \/
+       fl<=w2n x /\ w2n x+w2n l<=dimword (:256))) \/
      (?id b c z j. FLOOKUP sites id = SOME (b,c,z) /\ j+w2n l<=z /\
                     w2n x=b+j /\ w2n y=c+j))` by
-    (drule ld_joint_read_operand_range >> disch_then (drule_at (Pat `gas_cut _ _ _`)) >>
+    (drule ld_core_read_operand_range >>
+     disch_then (drule_at (Pat `ptr_state_ok _ _ _ _ _ _`)) >>
      disch_then (qspecl_then [`x`,`<|iao_ofst := p; iao_size := SOME sz; iao_max_size := SOME sz|>`,`p`,`w2n l`] mp_tac) >>
      simp[mem_read_ops_def, REVERSE_APPEND] >>
      disch_then irule >> simp[retpc_use_ok_def, MEM_REVERSE] >>
@@ -317,8 +223,8 @@ Proof
      disj2_tac >> qexistsl_tac [`w2n x`,`w2n l`,`w2n x+k`] >>
      simp[arithmeticTheory.ADD_COMM]) >>
   `ld_memory_agree sites lo tn.t_mem s.vs_memory t.vs_memory /\
-   ld_dyn_agree (dyn_floor C vs) tn.t_mem s.vs_memory t.vs_memory` by
-    fs[ld_joint_boundary_def] >>
+   ld_dyn_agree fl tn.t_mem s.vs_memory t.vs_memory` by
+    fs[ld_joint_core_def] >>
   qexists_tac `y` >> simp[] >> irule ld_memory_agree_clean_slice >>
   metis_tac[arithmeticTheory.ADD_COMM]
 QED
@@ -333,15 +239,17 @@ Proof
   Cases_on `eval_operands ops s` >> gvs[]
 QED
 
-Theorem ld_joint_log_step[local]:
-  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
-  opaque_use_ok fn /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
+Theorem ld_joint_log_step:
+  ld_joint_core fl lo D owners B H G sites func tn s t /\
+  ptr_state_ok lo G tn fn inst s /\ ~in_revert_forward fn s /\
+  (!v. MEM (Var v) inst.inst_operands ==> MEM v (fn_ir_vars func) /\ ~retpc_var func v) /\
+  (!v. MEM (Var v) inst.inst_operands /\ v IN FDOM G ==> ptr_addr_only v inst) /\
   inst.inst_opcode = LOG /\ step_inst fuel C inst s = OK s1 ==>
   ?t1. step_inst fuel C' inst t = OK t1 /\
     ld_memory_agree sites lo (mem_taint tn inst s s1) s1.vs_memory t1.vs_memory /\
-    ld_dyn_agree (dyn_floor C vs) (mem_taint tn inst s s1) s1.vs_memory t1.vs_memory /\
-    ld_shared_agree D s.vs_call_ctx.cc_address (step_taint inst s s1 tn) s1 t1
+    ld_dyn_agree fl (mem_taint tn inst s s1) s1.vs_memory t1.vs_memory /\
+    ld_shared_agree D s.vs_call_ctx.cc_address (step_taint inst s s1 tn) s1 t1 /\
+    s1 = s with vs_logs := s1.vs_logs /\ t1 = t with vs_logs := t1.vs_logs
 Proof
   strip_tac >>
   qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >>
@@ -365,14 +273,15 @@ Proof
   `?y. eval_operand p t = SOME y /\ eval_operand szop t = SOME sz /\
     eval_operands tops t = SOME topics /\
     read_memory (w2n off) (w2n sz) s = read_memory (w2n y) (w2n sz) t` by
-    (irule ld_joint_log_read >> simp[] >> metis_tac[]) >>
+    (drule ld_joint_log_read >>
+     disch_then (drule_at (Pat `ptr_state_ok _ _ _ _ _ _`)) >> simp[DISJ_ASSOC] >>
+     impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >> simp[]) >>
   `s.vs_call_ctx = t.vs_call_ctx /\
    ld_shared_agree D s.vs_call_ctx.cc_address tn s t /\
    ld_memory_agree sites lo tn.t_mem s.vs_memory t.vs_memory` by
-    fs[ld_joint_boundary_def, ld_joint_frame_def, ld_joint_local_fields_def] >>
+    fs[ld_joint_core_def, ld_joint_local_fields_def] >>
   `~t.vs_call_ctx.cc_static` by metis_tac[] >>
-  `ld_dyn_agree (dyn_floor C vs) tn.t_mem s.vs_memory t.vs_memory` by
-    fs[ld_joint_boundary_def] >>
+  `ld_dyn_agree fl tn.t_mem s.vs_memory t.vs_memory` by fs[ld_joint_core_def] >>
   qexists_tac `t with vs_logs := t.vs_logs ++
     [<|logger := t.vs_call_ctx.cc_address; topics := topics;
        data := read_memory (w2n y) (w2n sz) t|>]` >>
@@ -407,13 +316,34 @@ Theorem ld_joint_internal_effect_next:
       n a U B HP (occurrence_step a HP H inst s1) sites X ts
 Proof
   strip_tac >>
+  drule ld_joint_address_operand_premises >>
+  disch_then (drule_at (Pat `ptr_discipline_upto _ _ _ _ _`)) >>
+  impl_tac >- gvs[MEM, pure_decode_opcode_def, operand_only_opcode_def,
+                   retpc_use_ok_def, is_pointer_preserving_op_def] >>
+  strip_tac >>
   `?t1. step_inst fuel C' inst t = OK t1 /\
     ld_memory_agree sites lo (mem_taint tn inst s s1) s1.vs_memory t1.vs_memory /\
     ld_dyn_agree (dyn_floor C vs) (mem_taint tn inst s s1) s1.vs_memory t1.vs_memory /\
     ld_shared_agree D s.vs_call_ctx.cc_address (step_taint inst s s1 tn) s1 t1` by
     (Cases_on `inst.inst_opcode = ISTORE`
-     >- (irule ld_joint_istore_step >> metis_tac[]) >>
-     irule ld_joint_log_step >> gvs[MEM] >> metis_tac[]) >>
+     >- (`frame_reachable F vs C stk PG G tn fn inst s` by
+           metis_tac[ld_joint_source, occ_frame_reachable_projection] >>
+         `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by metis_tac[ptr_discipline_upto_fn_ptr_ok] >>
+         `MEM fn C.ctx_functions /\ FDOM G SUBSET fn_pv P fn` by
+           metis_tac[o1LowerDloadGhostTheory.frame_reachable_prov_support] >>
+         `MEM inst (fn_insts fn)` by
+           metis_tac[contextActiveInstPropsTheory.active_inst_mem_fn_insts] >>
+         `!v. MEM (Var v) inst.inst_operands ==> v NOTIN fn_pv P fn` by
+           (`fn_ptr_ok P fn /\ inst.inst_opcode <> SETFMP` by fs[EVERY_MEM] >>
+            drule_all fn_ptr_ok_non_setfmp >> simp[] >>
+            strip_tac >> first_assum ACCEPT_TAC) >>
+         `!op. MEM op inst.inst_operands ==> op_prov G op = NONE` by
+           (Cases >> simp[op_prov_def] >> fs[SUBSET_DEF, FLOOKUP_DEF] >> metis_tac[]) >>
+         drule_all ld_joint_istore_step >>
+         disch_then (qspec_then `C'` mp_tac) >> metis_tac[]) >>
+     `inst.inst_opcode = LOG` by fs[MEM] >>
+     drule_all ld_joint_log_step >>
+     disch_then (qspec_then `C'` mp_tac) >> metis_tac[]) >>
   `occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H` by
     metis_tac[ld_joint_source] >>
   `occurrence_annotation_ok (dyn_floor C vs) n a U B HP H stk PG G s` by

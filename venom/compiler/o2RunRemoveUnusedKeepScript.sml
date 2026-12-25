@@ -870,7 +870,7 @@ Proof
   metis_tac[]) >> metis_tac[]
 QED
 
-Theorem ru_stage_functions[local]:
+Theorem ru_stage_functions:
   ctx_pass_stage rpolicy (CFP_Simple VP_RemoveUnusedVariables) view C C' ==>
   C'.ctx_functions = MAP remove_unused_function C.ctx_functions
 Proof
@@ -1091,10 +1091,9 @@ Proof
   metis_tac[]
 QED
 
-Theorem ru_keep_half_shape:
-  ctx_pass_stage rpolicy (CFP_Simple VP_RemoveUnusedVariables) view C C' /\
+Theorem ru_context_shape:
   EVERY (\fn. wf_ssa fn) C.ctx_functions /\ o1_ctx_shape_at ShapeO2 C /\
-  Ck = remove_unused_context_with remove_unused_keep_alloca_op C ==>
+  Ck = remove_unused_context_with preserve C ==>
   o1_ctx_shape_at ShapeO2 Ck /\ EVERY (\fn. wf_ssa fn) Ck.ctx_functions
 Proof
   strip_tac >>
@@ -1108,10 +1107,19 @@ Proof
   `ctx_inst_ids_distinct Ck` by metis_tac[ru_context_ids] >>
   `!fn'. MEM fn' Ck.ctx_functions ==> o1_fn_shape_at ShapeO2 Ck fn' /\ wf_ssa fn'` by
     (rpt strip_tac >>
-     `?fn. MEM fn C.ctx_functions /\ fn' = remove_unused_function_with remove_unused_keep_alloca_op fn` by
+     `?fn. MEM fn C.ctx_functions /\ fn' = remove_unused_function_with preserve fn` by
        (qpat_x_assum `MEM fn' Ck.ctx_functions` mp_tac >> simp[remove_unused_context_with_def,MEM_MAP] >> metis_tac[]) >>
      metis_tac[ru_fn_shape,EVERY_MEM]) >>
   PURE_REWRITE_TAC [o1_ctx_shape_at_def,EVERY_MEM] >> metis_tac[]
+QED
+
+Theorem ru_keep_half_shape:
+  ctx_pass_stage rpolicy (CFP_Simple VP_RemoveUnusedVariables) view C C' /\
+  EVERY (\fn. wf_ssa fn) C.ctx_functions /\ o1_ctx_shape_at ShapeO2 C /\
+  Ck = remove_unused_context_with remove_unused_keep_alloca_op C ==>
+  o1_ctx_shape_at ShapeO2 Ck /\ EVERY (\fn. wf_ssa fn) Ck.ctx_functions
+Proof
+  metis_tac[ru_context_shape]
 QED
 
 Theorem ru_keep_operand_defs_kept:
@@ -1123,7 +1131,7 @@ Proof
   metis_tac[ru_function_operand_defs]
 QED
 
-Theorem ru_pointer_subset[local]:
+Theorem ru_pointer_subset:
   FINITE roots /\ (!i. MEM i (fn_insts g) ==> MEM i (fn_insts f)) ==>
   pointer_derived_vars g roots SUBSET pointer_derived_vars f roots
 Proof
@@ -1152,7 +1160,7 @@ Proof
   metis_tac[]
 QED
 
-Theorem ru_obs_subset[local]:
+Theorem ru_obs_subset:
   (!i. MEM i (fn_insts g) ==> MEM i (fn_insts f)) ==>
   fn_obs g SUBSET fn_obs f
 Proof
@@ -1163,7 +1171,7 @@ Proof
   metis_tac[fn_obs_rules]
 QED
 
-Theorem ru_pre_fmp_filter[local]:
+Theorem ru_pre_fmp_filter:
   pre_fmp_syntax_ok f /\ sublist (fn_insts g) (fn_insts f) /\
   (!i j v. MEM i (fn_insts g) /\ MEM (Var v) i.inst_operands /\
     MEM j (fn_insts f) /\ MEM v j.inst_outputs ==> MEM j (fn_insts g)) ==>
@@ -1189,7 +1197,7 @@ Proof
   Cases_on `t` >> gvs[]
 QED
 
-Theorem ru_ptr_use_filter[local]:
+Theorem ru_ptr_use_filter:
   ptr_use_o2_ok P A i /\ B SUBSET A /\
   (!v. MEM (Var v) i.inst_operands /\ v IN A ==> v IN B) ==>
   ptr_use_o2_ok P B i

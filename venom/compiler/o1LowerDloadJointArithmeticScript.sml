@@ -10,16 +10,11 @@ Ancestors
   venomExecProps memLocDefs
 
 Theorem ld_joint_arithmetic_operand_taint:
-  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
-    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
-  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
+  ptr_state_ok lo G tn fn inst s /\
   MEM inst.inst_opcode [ADD; SUB] /\ MEM op inst.inst_operands ==>
   op_taint tn op = {}
 Proof
-  strip_tac >>
-  `taint_ok fn tn inst s` by
-    (fs[ptr_discipline_upto_def, ptr_state_ok_def] >> metis_tac[]) >>
+  strip_tac >> fs[ptr_state_ok_def] >>
   qpat_x_assum `taint_ok fn tn inst s`
     (strip_assume_tac o REWRITE_RULE [taint_ok_def]) >>
   qpat_x_assum `!op. MEM op inst.inst_operands /\ _ ==> _`
@@ -27,32 +22,37 @@ Proof
 QED
 
 Theorem ld_joint_arithmetic_operand_value:
-  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
-    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
-  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
-  opaque_use_ok fn /\ active_inst fn inst s /\
+  ld_joint_core fl lo D owners B H G sites func tn s t /\
+  ptr_state_ok lo G tn fn inst s /\
+  (!v. MEM (Var v) inst.inst_operands ==> MEM v (fn_ir_vars func) /\ ~retpc_var func v) /\
   MEM inst.inst_opcode [ADD; SUB] /\ MEM op inst.inst_operands /\
   eval_operand op s = SOME x ==>
   ?y. eval_operand op t = SOME y /\ ld_value_agree sites (op_prov H op) {} x y
 Proof
   strip_tac >>
   `op_taint tn op = {}` by metis_tac[ld_joint_arithmetic_operand_taint] >>
-  `!v. op = Var v ==> MEM v (fn_ir_vars fn)` by
-    metis_tac[ld_active_operand_ir_var] >>
-  `!v. op = Var v ==> ~retpc_var fn v` by
-    (rpt gen_tac >> disch_tac >> irule ld_active_operand_non_retpc >>
-     simp[] >> qexistsl_tac [`inst`,`s`] >> gvs[retpc_use_ok_def] >> metis_tac[]) >>
-  drule_all ld_joint_operand_value >> simp[]
+  `!v. op = Var v ==> MEM v (fn_ir_vars func)` by metis_tac[] >>
+  `!v. op = Var v ==> ~retpc_var func v` by metis_tac[] >>
+  drule_all ld_core_operand_value >> simp[]
 QED
 
 Theorem ld_joint_arithmetic_affine:
+  ld_joint_core fl lo D owners B H G sites func tn s t /\
+  (op_prov G op1 = NONE \/ op_prov G op2 = NONE) /\
+  (inst.inst_opcode = SUB ==> op_prov G op2 = NONE) ==>
+  (op_prov H op1 = NONE \/ op_prov H op2 = NONE) /\
+  (inst.inst_opcode = SUB ==> op_prov H op2 = NONE)
+Proof
+  metis_tac[ld_core_nonaddress_no_provenance]
+QED
+
+Theorem ld_arithmetic_source_affine[local]:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
   active_inst fn inst s /\ MEM inst.inst_opcode [ADD; SUB] /\
   inst.inst_operands = [op1;op2] ==>
-  (op_prov H op1 = NONE \/ op_prov H op2 = NONE) /\
-  (inst.inst_opcode = SUB ==> op_prov H op2 = NONE)
+  (op_prov G op1 = NONE \/ op_prov G op2 = NONE) /\
+  (inst.inst_opcode = SUB ==> op_prov G op2 = NONE)
 Proof
   strip_tac >>
   `frame_reachable F vs C stk PG G tn fn inst s` by
@@ -63,10 +63,6 @@ Proof
   disch_then (qspec_then `P` mp_tac) >> simp[] >> strip_tac >>
   `affine_pointer_ops fn (ptr_roots P fn)` by
     (gvs[EVERY_MEM, fn_ptr_ok_def] >> metis_tac[]) >>
-  `occurrence_env_ok (dyn_floor C vs) B (a::MAP (\u. u.of_owner) U) H G` by
-    fs[ld_joint_boundary_def, occurrence_annotation_ok_def] >>
-  drule occurrence_op_erasure >> disch_then (qspec_then `op1` assume_tac) >>
-  drule occurrence_op_erasure >> disch_then (qspec_then `op2` assume_tac) >>
   `?bb. MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions` by
     (fs[active_inst_def] >> metis_tac[MEM_EL]) >>
   qpat_x_assum `affine_pointer_ops _ _`
@@ -74,7 +70,7 @@ Proof
   disch_then (qspecl_then [`bb`,`inst`,`op1`,`op2`] mp_tac) >>
   simp[] >> strip_tac >>
   Cases_on `op1` >> Cases_on `op2` >>
-  gvs[op_prov_def, occurrence_param_ok_def, fn_pv_def] >>
+  gvs[op_prov_def, fn_pv_def] >>
   gvs[FLOOKUP_DEF, SUBSET_DEF] >> metis_tac[]
 QED
 
@@ -122,16 +118,17 @@ Proof
 QED
 
 Theorem ld_joint_arithmetic_step:
-  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
-    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
-  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
-  opaque_use_ok fn /\ active_inst fn inst s /\
+  ld_joint_core fl lo D owners B H G sites func tn s t /\
+  ptr_state_ok lo G tn fn inst s /\
+  (!v. MEM (Var v) inst.inst_operands ==> MEM v (fn_ir_vars func) /\ ~retpc_var func v) /\
+  (!op1 op2. inst.inst_operands = [op1;op2] ==>
+    (op_prov G op1 = NONE \/ op_prov G op2 = NONE) /\
+    (inst.inst_opcode = SUB ==> op_prov G op2 = NONE)) /\
   MEM inst.inst_opcode [ADD; SUB] /\
   step_inst fuel C inst s = OK s1 ==>
   ?out x y. s1 = update_var out x s /\
     step_inst fuel C' inst t = OK (update_var out y t) /\
-    ld_env_agree sites fn (occurrence_step a HP H inst s1)
+    ld_env_agree sites func (occurrence_step a HP H inst s1)
       (step_taint inst s s1 tn) s1 (update_var out y t)
 Proof
   strip_tac >>
@@ -150,7 +147,7 @@ Proof
      (metis_tac[ld_joint_arithmetic_operand_value, MEM]) >>
    `(op_prov H op1 = NONE \/ op_prov H op2 = NONE) /\
     (inst.inst_opcode = SUB ==> op_prov H op2 = NONE)` by
-     metis_tac[ld_joint_arithmetic_affine, MEM] >>
+     (drule ld_joint_arithmetic_affine >> disch_then irule >> simp[]) >>
    (qmatch_goalsub_abbrev_tac `update_var out value s` >>
    qexistsl_tac [`out`,`value`,
      `if inst.inst_opcode = ADD then y1 + y2 else y1 - y2`] >> simp[] >>
@@ -161,7 +158,7 @@ Proof
        Cases_on `op_prov H op1` >> Cases_on `op_prov H op2` >> gvs[] >>
        imp_res_tac ld_value_agree_add >> gvs[] >>
        metis_tac[SRULE [] ld_value_agree_sub]) >>
-   drule ld_joint_environment >> simp[]))
+   fs[ld_joint_core_def]))
 QED
 
 Theorem ld_joint_arithmetic_next:
@@ -182,7 +179,18 @@ Theorem ld_joint_arithmetic_next:
       (t1 with vs_inst_idx := SUC t.vs_inst_idx)
       n a U B HP (occurrence_step a HP H inst s1) sites X ts
 Proof
-  strip_tac >> drule_all ld_joint_arithmetic_step >> strip_tac >>
+  strip_tac >> drule ld_joint_boundary_core >> strip_tac >>
+  `ptr_state_ok lo G tn fn inst s` by (fs[ptr_discipline_upto_def] >> metis_tac[]) >>
+  `!v. MEM (Var v) inst.inst_operands ==> MEM v (fn_ir_vars fn) /\ ~retpc_var fn v` by
+    (`!v. ~retpc_use_ok inst v` by gvs[retpc_use_ok_def] >>
+     metis_tac[ld_active_operand_ir_var, ld_active_operand_non_retpc]) >>
+  `!op1 op2. inst.inst_operands = [op1;op2] ==>
+     (op_prov G op1 = NONE \/ op_prov G op2 = NONE) /\
+     (inst.inst_opcode = SUB ==> op_prov G op2 = NONE)` by
+    (rpt gen_tac >> drule ld_arithmetic_source_affine >>
+     disch_then (qspecl_then [`op2`,`op1`,`ncut`] mp_tac) >> simp[]) >>
+  drule_all ld_joint_arithmetic_step >>
+  disch_then (qspecl_then [`a`,`HP`,`C'`] strip_assume_tac) >>
   `occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H` by
     metis_tac[ld_joint_source] >>
   `occurrence_annotation_ok (dyn_floor C vs) n a U B HP H stk PG G s` by
@@ -195,24 +203,6 @@ Proof
      (s1 with vs_inst_idx := SUC s.vs_inst_idx) n a U B HP
      (occurrence_step a HP H inst s1)` by
     (drule_all occ_frame_reachable_next >> simp[occurrence_sites_step_def] >> gvs[]) >>
-  `!o1 o2. inst.inst_operands = [o1; o2] ==>
-     op_prov G o1 = NONE \/ op_prov G o2 = NONE` by
-    (rpt strip_tac >>
-     `frame_reachable F vs C stk PG G tn fn inst s` by
-       metis_tac[ld_joint_source, occ_frame_reachable_projection] >>
-     qpat_assum `ptr_discipline_upto F _ _ _ _`
-       (strip_assume_tac o MATCH_MP ptr_discipline_upto_fn_ptr_ok) >>
-     drule frame_reachable_prov_support >>
-     disch_then (qspec_then `P` mp_tac) >> simp[] >> strip_tac >>
-     `affine_pointer_ops fn (ptr_roots P fn)` by
-       (gvs[EVERY_MEM, fn_ptr_ok_def] >> metis_tac[]) >>
-     `?bb. MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions` by
-       (fs[active_inst_def] >> metis_tac[MEM_EL]) >>
-     qpat_x_assum `affine_pointer_ops _ _`
-       (mp_tac o SRULE [affine_pointer_ops_def, LET_THM]) >>
-     disch_then (qspecl_then [`bb`,`inst`,`o1`,`o2`] mp_tac) >> simp[] >>
-     Cases_on `o1` >> Cases_on `o2` >> simp[op_prov_def] >>
-     gvs[FLOOKUP_DEF, SUBSET_DEF, fn_pv_def] >> metis_tac[]) >>
   `occurrence_annotation_ok (dyn_floor C vs) n a U B HP (occurrence_step a HP H inst s1)
      stk PG (step_prov PG G inst s1) (s1 with vs_inst_idx := SUC s.vs_inst_idx)` by
     (drule occurrence_annotation_next >>

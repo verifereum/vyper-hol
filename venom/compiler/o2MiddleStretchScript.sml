@@ -19,7 +19,7 @@ Proof
   metis_tac[callee_first_def, ld_list_precedes_trans]
 QED
 
-Triviality stretch_lookup_other:
+Theorem stretch_lookup_other:
   (form p g).fn_name = g /\ h <> g ==>
   lookup_function h (stretch_ctx C form p g).ctx_functions =
   lookup_function h (all_at C form 56).ctx_functions

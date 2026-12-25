@@ -8,7 +8,7 @@ Ancestors
   ptrDiscipline venomExecSemantics venomState words list pred_set unitShapeDefs
   pointerConfinedDefs o1PassContract rich_list o1LowerDloadJointScalar
   finite_map o1LowerDloadJointRelation o1LowerDloadOccurrence o1LowerDloadOpaque
-  o1LowerDloadRelocationKernel contextCodegenRel memLocDefs
+  o1LowerDloadRelocationKernel contextCodegenRel memLocDefs o2PtrRow
 
 Theorem ld_mload_range_masked:
   ld_memory_agree sites lo mask s.vs_memory t.vs_memory /\
@@ -32,10 +32,10 @@ Proof
 QED
 
 Theorem ld_joint_iload_read:
-  ~decode_stop G tn fn s /\
-  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
-  opaque_use_ok fn /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
+  ld_joint_core fl lo D owners B H G sites func tn s t /\
+  ptr_state_ok lo G tn fn inst s /\
+  (!v. MEM (Var v) inst.inst_operands ==> MEM v (fn_ir_vars func) /\ ~retpc_var func v) /\
+  ~in_revert_forward fn s /\
   inst.inst_opcode = ILOAD /\ inst.inst_operands = [p] /\
   eval_operand p s = SOME x ==>
   ?y. eval_operand p t = SOME y /\
@@ -43,40 +43,34 @@ Theorem ld_joint_iload_read:
       (mload (w2n x) s) (mload (w2n y) t)
 Proof
   strip_tac >>
-  `frame_reachable F vs C stk PG G tn fn inst s` by
-    metis_tac[ld_joint_source, occ_frame_reachable_projection] >>
-  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
-      vs C stk PG G tn fn inst s` by
-    (irule o1LowerDloadPtrDisciplineTheory.ld_frame_reachable_before_read >>
-     simp[mem_read_ops_def] >> metis_tac[]) >>
-  `taint_ok fn tn inst s` by (fs[ptr_discipline_upto_def, ptr_state_ok_def] >> metis_tac[]) >>
+  `taint_ok fn tn inst s` by fs[ptr_state_ok_def] >>
   `op_taint tn p = {}` by
     (qpat_x_assum `taint_ok _ _ _ _` mp_tac >> gvs[taint_ok_def] >> metis_tac[]) >>
   `?y. eval_operand p t = SOME y /\
     (32=0 \/ (w2n x=w2n y /\ (w2n x+32<=lo \/
-       dyn_floor C vs<=w2n x /\ w2n x+32<=dimword (:256))) \/
+       fl<=w2n x /\ w2n x+32<=dimword (:256))) \/
      (?id b c z j. FLOOKUP sites id = SOME (b,c,z) /\ j+32<=z /\
                     w2n x=b+j /\ w2n y=c+j))` by
-    (drule ld_joint_read_operand_range >> disch_then (drule_at (Pat `gas_cut _ _ _`)) >>
+    (drule ld_core_read_operand_range >> disch_then (drule_at (Pat `ptr_state_ok _ _ _ _ _ _`)) >>
      disch_then (qspecl_then [`x`,`<|iao_ofst := p; iao_size := SOME (Lit 32w); iao_max_size := SOME (Lit 32w)|>`,`p`,`32`] mp_tac) >>
      simp[mem_read_ops_def] >> disch_then irule >> simp[] >>
      simp[mem_read_ops_def, source_memory_read_ranges_def, eval_operand_def,
           retpc_use_ok_def] >> metis_tac[]) >>
   `ld_memory_agree sites lo tn.t_mem s.vs_memory t.vs_memory /\
-   ld_dyn_agree (dyn_floor C vs) tn.t_mem s.vs_memory t.vs_memory` by
-    fs[ld_joint_boundary_def] >>
+   ld_dyn_agree (fl) tn.t_mem s.vs_memory t.vs_memory` by
+    fs[ld_joint_core_def] >>
   gvs[] >> irule ld_mload_range_masked >> metis_tac[]
 QED
 
 Theorem ld_joint_iload_step:
-  ~decode_stop G tn fn s /\
-  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
-  opaque_use_ok fn /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
+  ld_joint_core fl lo D owners B H G sites func tn s t /\
+  ptr_state_ok lo G tn fn inst s /\
+  (!v. MEM (Var v) inst.inst_operands ==> MEM v (fn_ir_vars func) /\ ~retpc_var func v) /\
+  ~in_revert_forward fn s /\
   inst.inst_opcode = ILOAD /\ step_inst fuel C inst s = OK s1 ==>
   ?out x y. s1 = update_var out x s /\
     step_inst fuel C' inst t = OK (update_var out y t) /\
-    ld_env_agree sites fn (occurrence_step a HP H inst s1)
+    ld_env_agree sites func (occurrence_step a HP H inst s1)
       (step_taint inst s s1 tn) s1 (update_var out y t)
 Proof
   strip_tac >>
@@ -95,7 +89,7 @@ Proof
   irule ld_env_masked_update >> simp[] >>
   conj_tac >- simp[occurrence_out_def, out_prov_def] >>
   conj_tac >- gvs[out_taint_def, Abbr `value`] >>
-  metis_tac[ld_joint_environment]
+  fs[ld_joint_core_def]
 QED
 
 Theorem ld_memory_agree_clean_slice:
@@ -122,34 +116,32 @@ Proof
 QED
 
 Theorem ld_joint_sha3_length:
-  ~decode_stop G tn fn s /\
-  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
-  opaque_use_ok fn /\ active_inst fn inst s /\
+  ld_joint_core fl lo D owners B H G sites func tn s t /\
+  ptr_state_ok lo G tn fn inst s /\
+  (!v. MEM (Var v) inst.inst_operands ==> MEM v (fn_ir_vars func) /\ ~retpc_var func v) /\
+  (!v. MEM (Var v) inst.inst_operands /\ v IN FDOM G ==> ptr_addr_only v inst) /\
   inst.inst_opcode = SHA3 /\ inst.inst_operands = [addr;sz] ==>
   eval_operand sz s = eval_operand sz t
 Proof
   strip_tac >>
-  `frame_reachable F vs C stk PG G tn fn inst s` by
-    metis_tac[ld_joint_source, occ_frame_reachable_projection] >>
-  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
-      vs C stk PG G tn fn inst s` by
-    (irule o1LowerDloadPtrDisciplineTheory.ld_frame_reachable_before_read >>
-     simp[mem_read_ops_def] >> metis_tac[]) >>
-  `taint_ok fn tn inst s` by (fs[ptr_discipline_upto_def, ptr_state_ok_def] >> metis_tac[]) >>
+  `taint_ok fn tn inst s` by fs[ptr_state_ok_def] >>
   `op_taint tn sz = {}` by
     (qpat_x_assum `taint_ok _ _ _ _` mp_tac >> gvs[taint_ok_def] >> metis_tac[]) >>
-  drule ld_joint_nonaddress_operand >> disch_then (drule_at (Pat `gas_cut _ _ _`)) >> disch_then irule >>
-  gvs[is_pointer_preserving_op_def, retpc_use_ok_def] >>
-  Cases_on `addr = sz` >>
-  simp[mem_read_ops_def, mem_write_ops_def]
+  `op_prov G sz = NONE` by
+    (Cases_on `sz` >> simp[op_prov_def] >> rename1 `FLOOKUP G v` >>
+     Cases_on `FLOOKUP G v` >> simp[] >>
+     `v IN FDOM G` by metis_tac[FLOOKUP_DEF, optionTheory.NOT_NONE_SOME] >>
+     qpat_x_assum `!v. _ ==> ptr_addr_only v inst` (qspec_then `v` mp_tac) >>
+     Cases_on `addr = Var v` >> gvs[ptr_addr_only_def, mem_read_ops_def, mem_write_ops_def]) >>
+  drule ld_core_nonaddress_operand >> disch_then irule >> metis_tac[MEM]
 QED
 
 Theorem ld_joint_sha3_read:
-  ~decode_stop G tn fn s /\
-  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
-  opaque_use_ok fn /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
+  ld_joint_core fl lo D owners B H G sites func tn s t /\
+  ptr_state_ok lo G tn fn inst s /\
+  (!v. MEM (Var v) inst.inst_operands ==> MEM v (fn_ir_vars func) /\ ~retpc_var func v) /\
+  ~in_revert_forward fn s /\
+  (!v. MEM (Var v) inst.inst_operands /\ v IN FDOM G ==> ptr_addr_only v inst) /\
   inst.inst_opcode = SHA3 /\ inst.inst_operands = [p;sz] /\
   eval_operand p s = SOME x /\ eval_operand sz s = SOME l ==>
   ?y. eval_operand p t = SOME y /\ eval_operand sz t = SOME l /\
@@ -159,25 +151,19 @@ Proof
   `eval_operand sz s = eval_operand sz t` by
     (irule ld_joint_sha3_length >> metis_tac[]) >>
   `eval_operand sz t = SOME l` by metis_tac[] >>
-  `frame_reachable F vs C stk PG G tn fn inst s` by
-    metis_tac[ld_joint_source, occ_frame_reachable_projection] >>
-  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
-      vs C stk PG G tn fn inst s` by
-    (irule o1LowerDloadPtrDisciplineTheory.ld_frame_reachable_before_read >>
-     simp[mem_read_ops_def] >> metis_tac[]) >>
-  `taint_ok fn tn inst s` by (fs[ptr_discipline_upto_def, ptr_state_ok_def] >> metis_tac[]) >>
+  `taint_ok fn tn inst s` by fs[ptr_state_ok_def] >>
   `op_taint tn p = {}` by
     (qpat_assum `taint_ok _ _ _ _` mp_tac >> gvs[taint_ok_def] >> metis_tac[]) >>
   `MEM (w2n x,w2n l) (source_memory_read_ranges inst s)` by
     simp[source_memory_read_ranges_def, memory_range_of_operands_def] >>
   `?y. eval_operand p t = SOME y /\
     (w2n l=0 \/ (w2n x=w2n y /\ (w2n x+w2n l<=lo \/
-       dyn_floor C vs<=w2n x /\ w2n x+w2n l<=dimword (:256))) \/
+       fl<=w2n x /\ w2n x+w2n l<=dimword (:256))) \/
      (?id b c z j. FLOOKUP sites id = SOME (b,c,z) /\ j+w2n l<=z /\
                     w2n x=b+j /\ w2n y=c+j))` by
-    (drule ld_joint_read_operand_range >> disch_then (drule_at (Pat `gas_cut _ _ _`)) >>
+    (drule ld_core_read_operand_range >> disch_then (drule_at (Pat `ptr_state_ok _ _ _ _ _ _`)) >>
      disch_then (qspecl_then [`x`,`<|iao_ofst := p; iao_size := SOME sz; iao_max_size := SOME sz|>`,`p`,`w2n l`] mp_tac) >>
-     simp[mem_read_ops_def] >> disch_then irule >> simp[retpc_use_ok_def]) >>
+     simp[mem_read_ops_def] >> disch_then irule >> simp[]) >>
   `!k. k<w2n l ==> w2n x+k NOTIN tn.t_mem` by
     (rpt strip_tac >>
      `w2n x <= w2n x+k /\ w2n x+k < w2n x+w2n l` by decide_tac >>
@@ -186,21 +172,22 @@ Proof
      disj2_tac >> qexistsl_tac [`w2n x`,`w2n l`,`w2n x+k`] >>
      simp[arithmeticTheory.ADD_COMM]) >>
   `ld_memory_agree sites lo tn.t_mem s.vs_memory t.vs_memory /\
-   ld_dyn_agree (dyn_floor C vs) tn.t_mem s.vs_memory t.vs_memory` by
-    fs[ld_joint_boundary_def] >>
+   ld_dyn_agree (fl) tn.t_mem s.vs_memory t.vs_memory` by
+    fs[ld_joint_core_def] >>
   qexists_tac `y` >> simp[] >> irule ld_memory_agree_clean_slice >>
   metis_tac[arithmeticTheory.ADD_COMM]
 QED
 
 Theorem ld_joint_sha3_step:
-  ~decode_stop G tn fn s /\
-  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
-  opaque_use_ok fn /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
+  ld_joint_core fl lo D owners B H G sites func tn s t /\
+  ptr_state_ok lo G tn fn inst s /\
+  (!v. MEM (Var v) inst.inst_operands ==> MEM v (fn_ir_vars func) /\ ~retpc_var func v) /\
+  ~in_revert_forward fn s /\
+  (!v. MEM (Var v) inst.inst_operands /\ v IN FDOM G ==> ptr_addr_only v inst) /\
   inst.inst_opcode = SHA3 /\ step_inst fuel C inst s = OK s1 ==>
   ?out x y. s1 = update_var out x s /\
     step_inst fuel C' inst t = OK (update_var out y t) /\
-    ld_env_agree sites fn (occurrence_step a HP H inst s1)
+    ld_env_agree sites func (occurrence_step a HP H inst s1)
       (step_taint inst s s1 tn) s1 (update_var out y t)
 Proof
   strip_tac >>
@@ -213,7 +200,9 @@ Proof
   rename1 `eval_operand sz s = SOME l` >>
   `?y. eval_operand p t = SOME y /\ eval_operand sz t = SOME l /\
     read_memory (w2n x) (w2n l) s = read_memory (w2n y) (w2n l) t` by
-    (irule ld_joint_sha3_read >> metis_tac[]) >>
+    (drule ld_joint_sha3_read >>
+     disch_then (drule_at (Pat `ptr_state_ok _ _ _ _ _ _`)) >>
+     disch_then irule >> simp[] >> metis_tac[]) >>
   qmatch_goalsub_abbrev_tac `update_var out value s` >>
   qexistsl_tac [`out`,`value`,`value`] >> simp[] >> conj_tac
   >- (simp[step_inst_non_invoke] >>
@@ -222,7 +211,7 @@ Proof
   irule ld_env_masked_update >> simp[] >>
   conj_tac >- simp[occurrence_out_def, out_prov_def] >>
   conj_tac >- simp[out_taint_def, word_agree_except_def] >>
-  metis_tac[ld_joint_environment]
+  fs[ld_joint_core_def]
 QED
 
 Theorem ld_joint_range_read_next:
@@ -242,7 +231,34 @@ Theorem ld_joint_range_read_next:
       (t1 with vs_inst_idx := SUC t.vs_inst_idx)
       n a U B HP (occurrence_step a HP H inst s1) sites X ts
 Proof
-  strip_tac >>
+  strip_tac >> drule ld_joint_boundary_core >> strip_tac >>
+  `mem_read_ops inst <> NONE` by
+    (qpat_x_assum `step_inst fuel C inst s = OK s1` mp_tac >>
+     qpat_x_assum `MEM inst.inst_opcode _` (strip_assume_tac o REWRITE_RULE[MEM]) >>
+     simp[step_inst_non_invoke] >>
+     asm_simp_tac (srw_ss()) [step_inst_base_opcode_eqs] >>
+     simp[exec_read1_def, mem_read_ops_def, AllCaseEqs()] >> strip_tac >> gvs[]) >>
+  `frame_reachable F vs C stk PG G tn fn inst s` by
+    metis_tac[ld_joint_source, occ_frame_reachable_projection] >>
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs C stk PG G tn fn inst s` by
+    metis_tac[o1LowerDloadPtrDisciplineTheory.ld_frame_reachable_before_read] >>
+  `ptr_state_ok lo G tn fn inst s` by (fs[ptr_discipline_upto_def] >> metis_tac[]) >>
+  `!v. ~retpc_use_ok inst v` by gvs[MEM, retpc_use_ok_def] >>
+  `!v. MEM (Var v) inst.inst_operands ==> MEM v (fn_ir_vars fn) /\ ~retpc_var fn v` by
+    metis_tac[ld_active_operand_ir_var, ld_active_operand_non_retpc] >>
+  `inst.inst_opcode = SHA3 ==>
+    !v. MEM (Var v) inst.inst_operands /\ v IN FDOM G ==> ptr_addr_only v inst` by
+    (strip_tac >>
+     `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
+       metis_tac[o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_fn_ptr_ok] >>
+     `MEM fn C.ctx_functions /\ FDOM G SUBSET fn_pv P fn` by
+       metis_tac[o1LowerDloadGhostTheory.frame_reachable_prov_support] >>
+     `ptr_use_ok P (fn_pv P fn) inst` by
+       (irule (cj 8 fn_ptr_ok_non_setfmp) >> fs[EVERY_MEM, MEM] >>
+        metis_tac[contextActiveInstPropsTheory.active_inst_mem_fn_insts]) >>
+     gvs[ptr_use_ok_def, MEM, SUBSET_DEF, is_pointer_preserving_op_def] >>
+     metis_tac[o2PtrRowBaseTheory.ptr_addr_only_single]) >>
   `?out x y. s1 = update_var out x s /\
     step_inst fuel C' inst t = OK (update_var out y t) /\
     ld_env_agree sites fn (occurrence_step a HP H inst s1)
