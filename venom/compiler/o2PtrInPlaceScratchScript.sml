@@ -44,6 +44,7 @@ Ancestors
   passSharedDefs venomFnInstsProofs sccpCorrectnessProofs
   affineFoldingCorrectness venomInstProps o1LowerDloadGhost frameCfgBoundary
   o2FmpFrameInvariant instIdxIndep o1PassLift venomExecProps passSimulationProps
+  ssaAvailablePred tailMergeStep frameHistoryCfg o1FrameLockstep venomExecProofs
 
 Theorem af_o2_positions:
   EL 3 o2_fn_passes = CFP_Simple VP_AffineFolding /\
@@ -645,6 +646,366 @@ Theorem af_guard_pulls_back:
     vs C inst_same_class (\fn i. F) (ip_pair C')
 Proof
   cheat
+QED
+
+Theorem af_other_output_record[local]:
+  wf_ssa fn /\ MEM inst (fn_insts fn) /\ MEM v inst.inst_outputs /\
+  ~MEM inst.inst_opcode [ADD; SUB; ASSIGN] /\
+  ALOOKUP (af_compute_fn_var_info fn) v = SOME vi ==>
+  vi = VarInfo (SOME (Var v)) 0w
+Proof
+  strip_tac >>
+  `?pre tail. fn_insts fn = pre ++ inst::tail` by metis_tac[MEM_SPLIT] >>
+  `~MEM v (FLAT (MAP (\i. i.inst_outputs) pre))` by
+    (fs[wf_ssa_def, ssa_form_def, MAP_APPEND, FLAT_APPEND, ALL_DISTINCT_APPEND] >>
+     metis_tac[]) >>
+  `ALOOKUP (FOLDL af_compute_info_step [] pre) v = NONE` by
+    (drule af_info_fold_other >> disch_then (qspec_then `[]` mp_tac) >> simp[]) >>
+  drule_all af_info_at_definition >> strip_tac >>
+  Cases_on `inst.inst_outputs` >> gvs[af_compute_info_step_def] >>
+  Cases_on `t` >> gvs[af_compute_info_step_def]
+QED
+
+Theorem af_resume_boundary_value[local]:
+  wf_function fn /\ wf_ssa fn /\ fn_inst_wf fn /\ active_inst fn callinst s /\
+  callinst.inst_opcode = INVOKE /\
+  boundary_state fn
+    (\v s. !vi. ALOOKUP (af_compute_fn_var_info fn) v = SOME vi ==>
+                vi_sound vi v s) s /\
+  bind_outputs callinst.inst_outputs ret.iret_values
+    (adopt_return_fmp ret (merge_callee_state s last)) = SOME t ==>
+  boundary_state fn
+    (\v s. !vi. ALOOKUP (af_compute_fn_var_info fn) v = SOME vi ==>
+                vi_sound vi v s) (t with vs_inst_idx := SUC s.vs_inst_idx)
+Proof
+  strip_tac >>
+  `t.vs_current_bb = s.vs_current_bb` by metis_tac[return_binding_current_bb] >>
+  `t.vs_labels = s.vs_labels` by metis_tac[bind_outputs_labels,return_state_labels] >>
+  `!v. ~MEM v callinst.inst_outputs ==> lookup_var v t = lookup_var v s` by
+    (rpt strip_tac >> drule_all bind_outputs_lookup_outside >>
+     Cases_on `ret.iret_adopt_fmp` >>
+     simp[merge_callee_state_def,adopt_return_fmp_def,lookup_var_def]) >>
+  `!v. MEM v callinst.inst_outputs ==> IS_SOME (lookup_var v t)` by
+    (drule bind_outputs_fdom >> simp[lookup_var_def,FLOOKUP_DEF] >> metis_tac[]) >>
+  `MEM callinst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
+  `fn_local_fact fn (\v s. !vi. ALOOKUP (af_compute_fn_var_info fn) v = SOME vi ==>
+                             vi_sound vi v s)` by metis_tac[af_local_fact] >>
+  fs[active_inst_def] >>
+  rename1 `MEM bb fn.fn_blocks` >>
+  `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` by
+    metis_tac[MEM_lookup_block,wf_function_def,fn_labels_def] >>
+  `!vi v n. vi_sound vi v (t with vs_inst_idx := n) = vi_sound vi v t` by
+    (Cases >> Cases >> simp[vi_sound_def] >> Cases_on `x` >> simp[eval_operand_def,lookup_var_def]) >>
+  `!v n. lookup_var v (t with vs_inst_idx := n) = lookup_var v t` by simp[lookup_var_def] >>
+  gvs[boundary_state_def,fn_boundary_def,boundary_pred_def] >>
+  conj_tac
+  >- (mp_tac (BETA_RULE (Q.INST [`Q` |->
+        `\v s. !vi. ALOOKUP (af_compute_fn_var_info fn) v = SOME vi ==> vi_sound vi v s`,
+        `bb` |-> `bb`, `s` |-> `s`, `s'` |-> `t`] dom_facts_frame)) >>
+      fs[wf_ssa_def] >> metis_tac[EL_MEM]) >>
+  irule prefix_pred_suc >> simp[] >> conj_tac
+  >- (rpt strip_tac >>
+      `vi = VarInfo (SOME (Var v)) 0w` by
+        (irule af_other_output_record >>
+         qexistsl_tac [`fn`,`EL s.vs_inst_idx bb.bb_instructions`] >> simp[]) >>
+      simp[vi_sound_value,af_vi_value_def,eval_operand_def,GSYM lookup_var_def,
+           wordsTheory.WORD_ADD_0]) >>
+  mp_tac (BETA_RULE (Q.INST [`Q` |->
+    `\v s. !vi. ALOOKUP (af_compute_fn_var_info fn) v = SOME vi ==> vi_sound vi v s`,
+    `bb` |-> `bb`, `s` |-> `s`, `s'` |-> `t`,
+    `n` |-> `s.vs_inst_idx`] prefix_facts_step)) >>
+  fs[wf_ssa_def]
+QED
+
+Theorem af_boundary_value_entry[local]:
+  wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\
+  fn_entry_label fn = SOME s.vs_current_bb /\ s.vs_inst_idx = 0 /\
+  enters_block fn s u ==>
+  boundary_state fn
+    (\v s. !vi. ALOOKUP (af_compute_fn_var_info fn) v = SOME vi ==> vi_sound vi v s) u
+Proof
+  strip_tac >>
+  `boundary_state fn
+    (\v s. !vi. ALOOKUP (af_compute_fn_var_info fn) v = SOME vi ==> vi_sound vi v s) s`
+    by (simp[boundary_state_def,fn_boundary_def,fn_reachable_def,boundary_pred_def] >>
+        metis_tac[lookup_block_label,dom_pred_entry]) >>
+  fs[enters_block_def] >>
+  irule boundary_state_phis >> simp[] >> metis_tac[af_local_fact]
+QED
+
+Theorem af_boundary_value_stack[local]:
+  !guard vs C stk PG G tn fn inst s.
+    frame_reachable_while F guard vs C stk PG G tn fn inst s ==>
+    EVERY (\fn. wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn) C.ctx_functions ==>
+    MEM fn C.ctx_functions /\
+    boundary_state fn
+      (\v s. !vi. ALOOKUP (af_compute_fn_var_info fn) v = SOME vi ==> vi_sound vi v s) s /\
+    EVERY (\f. MEM f.cf_fn C.ctx_functions /\
+      active_inst f.cf_fn f.cf_inst f.cf_state /\ f.cf_inst.inst_opcode = INVOKE /\
+      boundary_state f.cf_fn
+        (\v s. !vi. ALOOKUP (af_compute_fn_var_info f.cf_fn) v = SOME vi ==> vi_sound vi v s)
+        f.cf_state) stk
+Proof
+  ho_match_mp_tac (Q.SPEC `F` frame_reachable_while_ind) >> rpt conj_tac >> rpt gen_tac >>
+  strip_tac >> simp[EVERY_MEM] >> strip_tac >> fs[EVERY_MEM]
+  >- (drule lookup_function_MEM >> strip_tac >> simp[] >>
+      irule af_boundary_value_entry >> simp[] >>
+      qexists_tac `vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>` >>
+      simp[])
+  >- (res_tac >> simp[] >>
+      `inst.inst_opcode <> PHI` by metis_tac[venomExecProofsTheory.step_inst_ok_imp_not_phi] >>
+      fs[active_inst_def] >>
+      `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` by
+        metis_tac[MEM_lookup_block,wf_function_def,fn_labels_def] >>
+      irule boundary_state_step >> simp[] >> metis_tac[af_local_fact])
+  >- (res_tac >> simp[] >>
+      drule_all active_terminator_cfg_transition >> strip_tac >>
+      drule enters_block_control_labels >> strip_tac >>
+      fs[active_inst_def] >>
+      `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` by
+        metis_tac[MEM_lookup_block,wf_function_def,fn_labels_def] >>
+      irule af_boundary_enter >> simp[af_local_fact] >>
+      first_assum (irule_at Any) >>
+      `inst.inst_opcode <> INVOKE` by (strip_tac >> fs[is_terminator_def]) >>
+      `s'.vs_inst_idx = 0` by
+        metis_tac[step_inst_non_invoke, terminator_OK_inst_idx_0] >>
+      irule boundary_state_jump >> simp[af_local_fact] >>
+      qexistsl_tac [`bb`,`s`] >> simp[] >>
+      metis_tac[step_terminator_preserves_vars,step_inst_preserves_labels_always])
+  >- (res_tac >> simp[] >>
+      drule lookup_function_MEM >> strip_tac >> simp[] >>
+      irule af_boundary_value_entry >> simp[] >>
+      drule setup_callee_fn_entry_state >> fs[fn_entry_state_def] >> metis_tac[]) >>
+  res_tac >> simp[] >> metis_tac[af_resume_boundary_value]
+QED
+
+Overload af_ghost_fact[local] =
+  ``\fn G tn v. !vi. ALOOKUP (af_compute_fn_var_info fn) v = SOME vi ==>
+     op_prov G (Var v) =
+       (case vi_base vi of NONE => NONE | SOME b => op_prov G b) /\
+     op_taint tn (Var v) =
+       (case vi_base vi of NONE => {} | SOME b => op_taint tn b)``
+
+Theorem af_operand_ghost[local]:
+  wf_ssa fn /\ fn_insts fn = pre ++ inst::tail /\
+  (!v. MEM (Var v) inst.inst_operands ==> af_ghost_fact fn G tn v) /\
+  MEM op inst.inst_operands ==>
+  op_prov G op =
+    (case vi_base (vi_lookup (FOLDL af_compute_info_step [] pre) op) of
+       NONE => NONE | SOME b => op_prov G b) /\
+  op_taint tn op =
+    (case vi_base (vi_lookup (FOLDL af_compute_info_step [] pre) op) of
+       NONE => {} | SOME b => op_taint tn b)
+Proof
+  Cases_on `op` >> simp[vi_lookup_def, vi_base_def, op_prov_def, op_taint_def] >>
+  strip_tac >>
+  Cases_on `ALOOKUP (FOLDL af_compute_info_step [] pre) s` >>
+  simp[vi_base_def, op_prov_def, op_taint_def] >>
+  `ALOOKUP (af_compute_fn_var_info fn) s = SOME x` by
+    (simp[af_compute_fn_var_info_def, af_compute_var_info_def] >>
+     mp_tac (Q.SPECL [`pre`, `x`]
+       (Q.INST [`v` |-> `s`, `tail` |-> `inst::tail`] af_info_prefix_agrees)) >>
+     fs[wf_ssa_def, ssa_form_def] >> metis_tac[APPEND, APPEND_ASSOC]) >>
+  metis_tac[op_prov_def, op_taint_def]
+QED
+
+Theorem af_step_ghost_lookup[local]:
+  (!v. ~MEM v i.inst_outputs ==>
+      op_prov (step_prov PG G i t) (Var v) = op_prov G (Var v) /\
+      op_taint (step_taint i s t tn) (Var v) = op_taint tn (Var v)) /\
+  (!v. i.inst_outputs = [v] ==>
+      op_prov (step_prov PG G i t) (Var v) = out_prov PG G i t /\
+      op_taint (step_taint i s t tn) (Var v) = out_taint tn i s)
+Proof
+  Cases_on `i.inst_outputs`
+  >- simp[step_prov_def, set_prov_def, step_taint_def, set_var_taint_def,
+          op_prov_def, op_taint_def, FLOOKUP_DRESTRICT] >>
+  rename1 `i.inst_outputs = out::rest` >> Cases_on `rest` >>
+  Cases_on `out_prov PG G i t` >>
+  simp[step_prov_def, set_prov_def, step_taint_def, set_var_taint_def,
+       op_prov_def, op_taint_def, FLOOKUP_DRESTRICT, FLOOKUP_UPDATE]
+QED
+
+Theorem af_output_ghost[local]:
+  wf_ssa fn /\ MEM i (fn_insts fn) /\ MEM v i.inst_outputs /\
+  (!u. MEM (Var u) i.inst_operands ==> af_ghost_fact fn G tn u) /\
+  taint_ok fn tn i s /\ step_inst fuel C i s = OK t ==>
+  af_ghost_fact fn (step_prov PG G i t) (step_taint i s t tn) v
+Proof
+  strip_tac >> rpt gen_tac >> disch_tac >>
+  Cases_on `~MEM i.inst_opcode [ADD;SUB;ASSIGN]`
+  >- metis_tac[af_other_output_record, vi_base_def, optionTheory.option_case_def] >>
+  `?pre tail. fn_insts fn = pre ++ i::tail` by metis_tac[MEM_SPLIT] >>
+  drule_all af_info_at_definition >> strip_tac >>
+  `~MEM v (FLAT (MAP (\i. i.inst_outputs) pre))` by
+    (fs[wf_ssa_def, ssa_form_def, MAP_APPEND, FLAT_APPEND, ALL_DISTINCT_APPEND] >>
+     metis_tac[]) >>
+  `ALOOKUP (FOLDL af_compute_info_step [] pre) v = NONE` by
+    (drule af_info_fold_other >> disch_then (qspec_then `[]` mp_tac) >> simp[]) >>
+  `i.inst_outputs = [v]` by
+    (Cases_on `i.inst_outputs` >> gvs[af_compute_info_step_def] >>
+     Cases_on `t'` >> gvs[af_compute_info_step_def]) >>
+  `op_prov (step_prov PG G i t) (Var v) = out_prov PG G i t /\
+   op_taint (step_taint i s t tn) (Var v) = out_taint tn i s` by
+    metis_tac[af_step_ghost_lookup] >>
+  `!b. b <> Var v ==>
+       op_prov (step_prov PG G i t) b = op_prov G b /\
+       op_taint (step_taint i s t tn) b = op_taint tn b` by
+    (Cases >> simp[op_prov_def, op_taint_def] >> strip_tac >>
+     mp_tac (Q.SPEC `s'` (CONJUNCT1 af_step_ghost_lookup)) >>
+     simp[op_prov_def, op_taint_def]) >>
+  `!op. MEM op i.inst_operands ==>
+       op_prov G op =
+         (case vi_base (vi_lookup (FOLDL af_compute_info_step [] pre) op) of
+            NONE => NONE | SOME b => op_prov G b) /\
+       op_taint tn op =
+         (case vi_base (vi_lookup (FOLDL af_compute_info_step [] pre) op) of
+            NONE => {} | SOME b => op_taint tn b)` by
+    (rpt strip_tac >> drule_all af_operand_ghost >> simp[]) >>
+  qabbrev_tac `info = FOLDL af_compute_info_step [] pre` >>
+  Cases_on `i.inst_opcode = ASSIGN`
+  >- (fs[step_inst_non_invoke, step_inst_base_ASSIGN, AllCaseEqs()] >>
+      rename1 `i.inst_operands = [a]` >>
+      first_x_assum (qspec_then `a` mp_tac) >> simp[] >>
+      Cases_on `vi_lookup info a` >>
+      gvs[af_compute_info_step_def, transfer_assign_def, vi_base_def] >>
+      Cases_on `o'` >> gvs[out_prov_def, out_taint_def, first_prov_def] >>
+      Cases_on `x = Var v` >> Cases_on `op_prov G a` >> fs[]) >>
+  `i.inst_opcode = ADD \/ i.inst_opcode = SUB` by fs[] >>
+  `!a. MEM a i.inst_operands ==> op_taint tn a = {}` by
+    (fs[taint_ok_def] >> metis_tac[]) >>
+  `?a b. i.inst_operands = [a;b]` by
+    (qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >>
+     strip_tac >>
+     gvs[step_inst_non_invoke, step_inst_base_ADD, step_inst_base_SUB,
+         exec_pure2_def, AllCaseEqs()]) >>
+  qpat_assum `!op. MEM op _ ==> _ = _ /\ _ = _`
+    (fn th => mp_tac (Q.SPEC `a` th) >> mp_tac (Q.SPEC `b` th)) >> simp[] >>
+  Cases_on `vi_lookup info a` >> Cases_on `vi_lookup info b` >>
+  rename1 `vi_lookup info a = VarInfo va ka` >>
+  rename1 `vi_lookup info b = VarInfo vb kb` >>
+  Cases_on `eval_operand a s` >> Cases_on `va` >> Cases_on `vb` >>
+  fs[af_compute_info_step_def, transfer_add_def, transfer_sub_def, vi_base_def,
+     out_prov_def, out_taint_def, first_prov_def] >>
+  rpt strip_tac >> gvs[vi_base_def] >>
+  Cases_on `op_prov G a` >> fs[] >>
+  FIRST [qmatch_goalsub_rename_tac `op_prov (step_prov PG G i t) base_op`,
+         qmatch_goalsub_rename_tac `op_taint (step_taint i s t tn) base_op`] >>
+  Cases_on `base_op = Var v` >> fs[] >>
+  Cases_on `op_prov G base_op` >> fs[]
+QED
+
+Theorem af_ghost_frame[local]:
+  wf_ssa fn /\ wf_function fn /\
+  MEM bb fn.fn_blocks /\ MEM i bb.bb_instructions /\ MEM v i.inst_outputs /\
+  (!u. u = v \/ def_available_at fn bb (SOME i) u ==>
+      op_prov H (Var u) = op_prov G (Var u) /\
+      op_taint tt (Var u) = op_taint tn (Var u)) /\
+  af_ghost_fact fn G tn v ==> af_ghost_fact fn H tt v
+Proof
+  strip_tac >> rpt gen_tac >> disch_tac >>
+  qpat_x_assum `af_ghost_fact fn G tn v` drule >> strip_tac >>
+  Cases_on `vi_base vi` >> gvs[] >>
+  Cases_on `x` >> gvs[] >> simp[op_prov_def, op_taint_def] >>
+  fs[op_prov_def, op_taint_def] >>
+  metis_tac[af_var_info_base_available]
+QED
+
+Theorem af_dominator_ghost_frame[local]:
+  wf_ssa fn /\ wf_function fn /\ MEM bb fn.fn_blocks /\
+  (!u. (!i. MEM i bb.bb_instructions ==> ~MEM u i.inst_outputs) ==>
+       op_prov H (Var u) = op_prov G (Var u) /\
+       op_taint tt (Var u) = op_taint tn (Var u)) /\
+  dom_pred fn bb.bb_label (af_ghost_fact fn G tn) ==>
+  dom_pred fn bb.bb_label (af_ghost_fact fn H tt)
+Proof
+  simp[dom_pred_def] >> strip_tac >> rpt gen_tac >> strip_tac >>
+  mp_tac (Q.INST [`bb` |-> `db`, `i` |-> `di`] af_ghost_frame) >>
+  impl_tac >- (fs[wf_ssa_def] >> metis_tac[strict_dominator_reads_exclude_output]) >>
+  simp[]
+QED
+
+Theorem af_boundary_ghost_next[local]:
+  wf_ssa fn /\ wf_function fn /\ MEM bb fn.fn_blocks /\
+  n < LENGTH bb.bb_instructions /\
+  (!v. ~MEM v (EL n bb.bb_instructions).inst_outputs ==>
+      op_prov H (Var v) = op_prov G (Var v) /\
+      op_taint tt (Var v) = op_taint tn (Var v)) /\
+  (!v. MEM v (EL n bb.bb_instructions).inst_outputs ==> af_ghost_fact fn H tt v) /\
+  boundary_pred fn bb n (af_ghost_fact fn G tn) ==>
+  boundary_pred fn bb (SUC n) (af_ghost_fact fn H tt)
+Proof
+  strip_tac >> fs[boundary_pred_def] >> conj_tac
+  >- (irule af_dominator_ghost_frame >> simp[] >>
+      qexistsl_tac [`G`, `tn`] >> metis_tac[EL_MEM]) >>
+  irule prefix_pred_suc >> simp[] >>
+  fs[prefix_pred_def] >> rpt gen_tac >> strip_tac >>
+  mp_tac (Q.INST [`i` |-> `EL j bb.bb_instructions`] af_ghost_frame) >>
+  impl_tac >- (fs[EL_MEM,wf_ssa_def] >> metis_tac[earlier_reads_exclude_output]) >>
+  simp[]
+QED
+
+Theorem af_phi_ghost_frame[local]:
+  !is. (!i. MEM i is ==> ~MEM v i.inst_outputs) ==>
+  op_prov (phis_prov prev G is) (Var v) = op_prov G (Var v) /\
+  op_taint (tn with t_var := phis_taint prev tn is) (Var v) = op_taint tn (Var v)
+Proof
+  Induct >> simp[phis_prov_def, phis_taint_def, op_taint_var] >>
+  gen_tac >> strip_tac >>
+  `~MEM v h.inst_outputs` by (first_x_assum (qspec_then `h` mp_tac) >> simp[]) >>
+  `h.inst_outputs <> [v]` by (strip_tac >> fs[]) >>
+  Cases_on `h.inst_opcode = PHI` >>
+  fs[phis_prov_def, phis_taint_def, op_prov_def, op_taint_var,
+     FLOOKUP_set_prov, var_taint_set]
+QED
+
+Theorem af_boundary_ghost_phis[local]:
+  wf_ssa fn /\ wf_function fn /\
+  lookup_block post.vs_current_bb fn.fn_blocks = SOME bb /\
+  enters_block fn post s /\
+  dom_pred fn bb.bb_label (af_ghost_fact fn G tn) ==>
+  fn_boundary fn (af_ghost_fact fn (entry_prov fn post G) (entry_taint_vars fn post tn)) s
+Proof
+  strip_tac >> fs[enters_block_def, fn_boundary_def, boundary_pred_def,
+                  entry_prov_def, entry_taint_vars_def] >>
+  `MEM bb fn.fn_blocks` by metis_tac[lookup_block_MEM] >>
+  `s_phi.vs_current_bb = post.vs_current_bb` by
+    metis_tac[eval_phis_preserves_current_bb] >>
+  gvs[] >> conj_tac
+  >- (irule af_dominator_ghost_frame >> simp[] >>
+      qexistsl_tac [`G`, `tn`] >> simp[af_phi_ghost_frame]) >>
+  simp[prefix_pred_def] >> rpt strip_tac >>
+  `(EL j bb.bb_instructions).inst_opcode = PHI` by
+    metis_tac[phi_prefix_length_el_phi] >>
+  `MEM (EL j bb.bb_instructions) (fn_insts fn)` by
+    metis_tac[EL_MEM,MEM_fn_insts] >>
+  `~MEM (EL j bb.bb_instructions).inst_opcode [ADD;SUB;ASSIGN]` by simp[] >>
+  rpt strip_tac >>
+  drule_all af_other_output_record >> simp[vi_base_def]
+QED
+
+Theorem af_boundary_ghost_jump[local]:
+  wf_function fn /\ wf_ssa fn /\ fn_inst_wf fn /\
+  active_inst fn inst s /\ fn_reachable fn s.vs_current_bb /\
+  fn_boundary fn (af_ghost_fact fn G tn) s /\
+  is_terminator inst.inst_opcode /\ step_inst fuel C inst s = OK post /\
+  ~post.vs_halted /\ enters_block fn post t ==>
+  fn_boundary fn (af_ghost_fact fn (entry_prov fn post G) (entry_taint_vars fn post tn)) t
+Proof
+  strip_tac >> drule_all active_terminator_cfg_transition >> strip_tac >>
+  `t.vs_current_bb = post.vs_current_bb` by metis_tac[enters_block_control_labels] >>
+  `?bb'. lookup_block post.vs_current_bb fn.fn_blocks = SOME bb'` by
+    fs[enters_block_def] >>
+  irule (Q.INST [`bb` |-> `bb'`, `post` |-> `post`] af_boundary_ghost_phis) >>
+  simp[] >>
+  fs[fn_boundary_def,active_inst_def] >>
+  `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` by
+     metis_tac[wf_lookup_block] >>
+  `bb'.bb_label = post.vs_current_bb` by metis_tac[lookup_block_label] >>
+  `bb_well_formed bb` by fs[wf_function_def,EVERY_MEM] >>
+  mp_tac (BETA_RULE (Q.INST [`bb` |-> `bb`, `n` |-> `s.vs_inst_idx`,
+    `lbl` |-> `bb'.bb_label`, `P` |-> `af_ghost_fact fn G tn`]
+    boundary_pred_exit)) >> fs[]
 QED
 
 (* Owed.  af_local_fact along a run, with two ghost clauses beside the value:

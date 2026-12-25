@@ -129,7 +129,7 @@ Proof
   every_case_tac >> simp[]
 QED
 
-Theorem af_info_fold_other[local]:
+Theorem af_info_fold_other:
   !insts info.
     ~MEM v (FLAT (MAP (\i. i.inst_outputs) insts)) ==>
     ALOOKUP (FOLDL af_compute_info_step info insts) v = ALOOKUP info v
