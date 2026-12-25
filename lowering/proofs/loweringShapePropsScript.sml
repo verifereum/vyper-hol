@@ -14059,6 +14059,12 @@ Proof
   fs[loc_shape_ok_def, plain_operand_def]
 QED
 
+Theorem internal_comp_bind_return[local]:
+  comp_bind (comp_return x) f = f x
+Proof
+  simp[FUN_EQ_THM, comp_bind_def, comp_return_def]
+QED
+
 Triviality array_prefix_at_copy:
   ^array_prefix = comp_bind ^array_pre_copy_prefix
     (\(env,exit_lbl,incr_lbl,cond_lbl,counter,elem_ptr,staged,loc).
@@ -14067,7 +14073,7 @@ Triviality array_prefix_at_copy:
                     ``sty:type`` |-> array_element_type] array_loop_copy) (FLOOKUP env.ce_vars id))
          (comp_return (env,exit_lbl,incr_lbl,cond_lbl,counter)))
 Proof
-  simp[comp_ignore_bind_def, comp_bind_assoc, fragFuelTheory.comp_bind_return, LET_THM]
+  simp[comp_ignore_bind_def, comp_bind_assoc, internal_comp_bind_return, LET_THM]
 QED
 
 Theorem array_loop_prefix_shape:
@@ -15964,12 +15970,6 @@ Proof
   mp_tac (Q.SPECL [`T`, `compiler_label`, `\st. retpc_operand st pc`]
     shape_step_comp_get_mode) >>
   rewrite_tac[shape_mode_step_def] >> metis_tac[]
-QED
-
-Theorem internal_comp_bind_return[local]:
-  comp_bind (comp_return x) f = f x
-Proof
-  simp[FUN_EQ_THM, comp_bind_def, comp_return_def]
 QED
 
 Theorem cenv_shape_ok_install_imm_alloca_mode:
