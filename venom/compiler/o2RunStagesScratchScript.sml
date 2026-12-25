@@ -13,8 +13,7 @@
  * - ctx_pass_stage: the schedule's chain (the consumer's antecedent);
  * - o1_ctx_shape_at ShapeO2 C and EVERY (o2_fn_row_djmp_inv j): the
  *   walk's shape and row family at j (the consumer's antecedents);
- * - dead_wf D, o1_run_state_ok vs: the top's antecedents; a stage_any_static
- *   stage takes o1_run_state_ok without its last conjunct, ~cc_static;
+ * - dead_wf D, o1_run_state_ok vs: the top's antecedents;
  * - src_inv_of F o2_ptr_ok D C vs: the previous stage's output, with the
  *   callee-entry-taint boolean at F at every row.
  * The row at the output is not a stage's conclusion: the walk gives the
@@ -115,7 +114,6 @@ fun carried mode run_state =
   stage_in mode run_state ``src_inv_of ^mode o2_ptr_ok D C' vs``;
 
 val stage = carried ``F`` run_ok;
-val stage_any_static = carried ``F`` any_static;
 
 (* ===== The generalized run lift ===== *)
 
@@ -1581,7 +1579,7 @@ QED
    (some common terminating fuel), for a context with no INVOKE, and for
    the name-based transform_context, not the supply-threaded step. *)
 Theorem rta_run_stage:
-  ^(stage_any_static ``CFP_Simple VP_RevertToAssert`` ``[21]`` ``T``)
+  ^(stage ``CFP_Simple VP_RevertToAssert`` ``[21]`` ``T``)
 Proof
   cheat
 QED
