@@ -188,6 +188,57 @@ val call_buffer = ``
   FST (build_func_info_mods ^struct_types ^mods ^fn_key) = 0 /\
   0 < FST (SND (build_func_info_mods ^struct_types ^mods ^fn_key))``;
 
+(* The call site's register count: the outputs compile_call gives the INVOKE. *)
+val return_count = ``FST (build_func_info_mods ^struct_types ^mods ^fn_key)``;
+
+(* What the lowering emits as an INVOKE: its target is the label of a packaged
+   internal function, and against that function's declaration the operands
+   number the buffer and the parameters, the outputs the registers returned. *)
+val invoke_form = ``\inst.
+  inst.inst_opcode = INVOKE ==>
+  (?src f args.
+     ^internal_source /\ inst.inst_operands = Label ^internal_label :: args) /\
+  !src f args.
+    ^internal_source /\ inst.inst_operands = Label ^internal_label :: args ==>
+    LENGTH args = (if ^call_buffer then 1 else 0) + LENGTH ^param_types /\
+    LENGTH inst.inst_outputs = ^return_count``;
+
+(* Forward from the one emitter, compile_call's IntCall case
+   (compile_call_intcall_shape), over every generator. *)
+Theorem lowered_invoke_form:
+  !deploy mods exps rp runtime_bc unit layouts addr art.
+    ^compiled ==>
+    EVERY (\fn. EVERY ^invoke_form (fn_insts fn)) unit.cu_context.ctx_functions
+Proof
+  cheat
+QED
+
+(* A source declaration's packaged callee opens with one PARAM per buffer and
+   declared parameter.  Intended suppliers: lower_vyper_unit_param_layout_ok
+   and compile_internal_entry_prefix_shape. *)
+Theorem lowered_internal_callee_params:
+  !deploy mods exps rp runtime_bc unit layouts addr art src f callee.
+    ^compiled /\ ^internal_source /\
+    MEM callee (^reachable).ctx_functions /\ callee.fn_name = ^internal_label ==>
+    MAP (\i. i.inst_opcode)
+      (FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts callee)) =
+    REPLICATE ((if ^callee_buffer then 1 else 0) + LENGTH ^param_types)
+      PARAM ++ [RETPC_PARAM]
+Proof
+  cheat
+QED
+
+(* Every return of that callee carries the declared register count. *)
+Theorem lowered_internal_callee_returns:
+  !deploy mods exps rp runtime_bc unit layouts addr art src f callee.
+    ^compiled /\ ^internal_source /\
+    MEM callee (^reachable).ctx_functions /\ callee.fn_name = ^internal_label ==>
+    EVERY (\r. raw_return_user_arity r = SOME ^return_count)
+      (fn_return_insts callee)
+Proof
+  cheat
+QED
+
 (* Every INVOKE is the internal call's, and its target opens with the internal
    prologue.  Intended suppliers: compile_call_intcall_shape (intCallStep) and
    compile_internal_entry_prefix_shape (intCallCallee). *)
@@ -261,7 +312,26 @@ Theorem lowered_invoke_matches_callee:
     EVERY (\r. raw_return_user_arity r = SOME (LENGTH inst.inst_outputs))
       (fn_return_insts callee)
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  drule_all_then assume_tac lowered_return_arity >>
+  drule_all_then
+    (qx_choosel_then [`src`, `f`, `actual_args`]
+       (MAP_EVERY assume_tac o CONJUNCTS)) lowered_invoke_target_internal >>
+  drule_all_then assume_tac lowered_invoke_arg_count >>
+  drule_all_then assume_tac lowered_invoke_buffer_agrees >>
+  qpat_x_assum `!g. _ ==> MAP _ _ = _` (qspec_then `callee` mp_tac) >>
+  gvs[Excl "MEM_APPEND"] >> disch_tac >>
+  (conj_tac
+   >- (`MEM RETPC_PARAM
+           (MAP (\i. i.inst_opcode)
+              (FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts callee)))` by
+         (qpat_assum `MAP _ _ = _` (fn th => simp[th])) >>
+       fs[MEM_MAP, MEM_FILTER, fn_retpc_param_def,
+          mem2varBlockSimHelpersTheory.FIND_NONE_EVERY, EVERY_MEM, combinTheory.o_DEF,
+          optionTheory.IS_SOME_EQ_NOT_NONE] >>
+       metis_tac[]) >>
+   qpat_x_assum `MAP _ _ = _` (mp_tac o AP_TERM ``LENGTH : opcode list -> num``) >>
+   fs[functionInlinerDefsTheory.rotate_invoke_ops_def])
 QED
 
 (* The restore discipline at the walk's input, over the five pre-walk stages:
