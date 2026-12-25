@@ -75,6 +75,21 @@ Proof
   cheat
 QED
 
+(* Generated accesses stay in their sites, and two generations with later
+   accesses have disjoint ones: the first clause of le_sites_ok at a frame
+   entry of the run. *)
+Theorem o2_early_dyn_sep:
+  ^rows /\ o1_initial_state_ok vs /\
+  vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
+  ptr_run_ok retaint lo C vs /\ mem_inv raw_mem_ok C vs /\
+  o2_stale_run_ok C vs /\
+  frame_reachable_while retaint (\G tn fn inst u. T) vs C stk PG G tn fn inst u /\
+  fn_entry_state fn u ==>
+  dyn_sep ^visits
+Proof
+  cheat
+QED
+
 (* ===== The sites facts ===== *)
 
 (* Suppliers, all at the pass input.  Pointer run, raw memory and o2_ptr_ok:
