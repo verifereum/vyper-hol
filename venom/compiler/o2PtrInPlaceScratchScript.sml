@@ -522,7 +522,7 @@ QED
    a variable has the provenance and the taint of its recorded base, and a
    variable recorded as a constant has neither.  boundary_state is the
    landed invariant with Q := the three clauses at the point's own ghosts.
-   The taint clause needs its operand untainted where ADD or SUB defines the
+   The taint clause needs its base-carrying operand untainted where ADD or SUB defines the
    variable.  taint_ok gives that at a reached point that is not a decode
    stop, so the run is the guarded one that ptr_run_ok speaks of. *)
 Theorem af_run_fact:
