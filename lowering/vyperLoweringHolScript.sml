@@ -83,6 +83,9 @@ Ancestors
   structFieldsProps
   (* compiler + correctness *)
   vyperCompiler
+  (* the O2 compile entry: what its success gives, and when its room check holds *)
+  o2EntryProjection[qualified,ignore_grammar]
+  o2LoweredBudgetRoom[qualified,ignore_grammar]
   vyperLoweringCorrect
   rawReturnHalt rawReturnValue rawReturnHeader rawReturnMem
   loweringMemCorrect
