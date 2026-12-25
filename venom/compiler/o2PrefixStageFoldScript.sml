@@ -1157,3 +1157,26 @@ Proof
   disch_then (qx_choose_then `vs` strip_assume_tac) >>
   qexists_tac `vs` >> asm_rewrite_tac[] >> metis_tac[]
 QED
+
+(* The stale fact at the four inputs that ask it, from the walk input:
+   LoadElimination at 16 and 25 as this fold asks it, memory dead-store
+   elimination at 28 and CSE at 33 as o2_run_stage_family asks it.  RemoveUnused
+   at 28 and 33 changes the readings, so the last two are at the states there,
+   v28 and v33, related as in o2_prefix_ru.
+   Route: per pass hist_thread_stale_run_carry, src_inv_of along the walk from
+   o2_run_stage_family.  Supplier at 0: o2_stale_run_ok_at_input, from the
+   inliner's restore discipline.  The per-pass steps are owed by name. *)
+Theorem o2_walk_stale_run_ok:
+  ^prefix_hyps /\ dead_wf D /\ o1_run_state_ok vs /\
+  (!k. k <= 37 ==> ctx_labels_bound (all_at C form k) vs.vs_labels) /\
+  ^(value_labels (at ``28``) ``vs.vs_labels``) /\
+  src_inv_of F o2_ptr_ok D (all_at C form 0) vs /\
+  gas_variant vs v28 /\ ^(pad ``27`` (ru_del ``28``) ``vs:venom_state`` ``v28:venom_state``) /\
+  gas_variant v28 v33 /\ ^(pad ``32`` (ru_del ``33``) ``v28:venom_state`` ``v33:venom_state``) /\
+  o2_stale_run_ok (all_at C form 0) vs ==>
+  (!k. MEM k [16; 25] ==> o2_stale_run_ok (all_at C form k) vs) /\
+  o2_stale_run_ok (all_at C form 28) v28 /\
+  o2_stale_run_ok (all_at C form 33) v33
+Proof
+  cheat
+QED

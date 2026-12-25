@@ -1764,6 +1764,32 @@ fun hist_inst pairs =
     nb (subst (List.concat (map bind pairs)) tm)
   end;
 
+(* From the threaded walk to the landed stale carry (driver_stale_run_carry):
+   hist_thread_walk gives hist_pulls_back and stale_boundary_ok at H, the frame
+   view of P.  The first hypothesis is what a *_hist_thread_steps text
+   concludes.  The other two, per pass:
+   - an escape point reached under the guard touches no stale pointer.  An
+     earlier stop contradicts the guard, as in the landed dse_hist_walk; the
+     stop arm of AssignElimination says it itself;
+   - P carries the access: a conjunct of ae_pair_P and aligned_P; at
+     dse_pair_P the landed dse_round_stale_boundary_ok; at ms_pair_P owed. *)
+Theorem hist_thread_stale_run_carry:
+  ^(hist_inst [("Qsrc", no_stop), ("Qtgt", no_stop)]) /\
+  (!stk PG G tn fn j t hs h.
+     Ex stk PG G tn fn j t hs h /\
+     frame_history vs' C' stk PG G tn fn j t hs h /\
+     frame_reachable_while F ^no_stop vs' C' stk PG G tn fn j t ==>
+     !stale. dse_stale_access_ok stale j t) /\
+  (!stk PG G tn fn i s hs h stk' PG' G' tn' fn' j t hs' h'.
+     P stk PG G tn fn i s hs h stk' PG' G' tn' fn' j t hs' h' /\
+     dse_stale_access_ok (dse_stale_vars fn PG h) i s ==>
+     dse_stale_access_ok (dse_stale_vars fn' PG' h') j t) /\
+  o2_stale_run_ok C vs ==>
+  o2_stale_run_ok C' vs'
+Proof
+  cheat
+QED
+
 val prior_stop = ``\stk PG G tn fn j t hs (h:(instruction # venom_state) list).
   ?k. SUC k < LENGTH h /\ in_decode_abort_prefix fn (SND (EL k h))``;
 
