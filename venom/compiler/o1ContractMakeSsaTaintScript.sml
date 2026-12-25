@@ -1,6 +1,6 @@
 Theory o1ContractMakeSsaTaint
 Ancestors
-  o2PtrAddrScratch o2PtrAddr o2PtrRow
+  o2PassContract o2PtrAddrScratch o2PtrAddr o2PtrRow
   makeSsaCurrentPlacementDefs
   o1PassContract ptrDiscipline unitMemInv venomPassSchedule list
   o1ContractMakeSsaPresort o1FrameLockstep unitTransformDefs o1MakeSsaOrderRequests
@@ -22,6 +22,22 @@ Proof
   first_x_assum drule >> imp_res_tac execution_frame_fields >> gvs[]
 QED
 
+Theorem make_ssa_stage_taint_at:
+  ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
+  o1_ctx_shape_at shape C /\ EVERY make_ssa_precondition C.ctx_functions /\
+  vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\ taint_within F D C vs ==>
+  taint_within F D C' vs
+Proof
+  strip_tac >>
+  drule_all make_ssa_stage_presort_at >> strip_tac >>
+  `EVERY (\f. wf_function f /\ fn_inst_wf f /\ wf_ssa f) C0.ctx_functions` by
+    metis_tac[make_ssa_presort_wf] >>
+  drule_all make_ssa_presort_lockstep_at >>
+  disch_then (qspec_then `vs.vs_labels` assume_tac) >>
+  `taint_within F D C0 vs` by metis_tac[taint_within_lockstep] >>
+  metis_tac[taint_within_ordered]
+QED
+
 Theorem make_ssa_stage_taint_initial_addr[local]:
   !rpolicy D view C C' vs.
     ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
@@ -31,15 +47,10 @@ Theorem make_ssa_stage_taint_initial_addr[local]:
     taint_within F D C' vs
 Proof
   rpt strip_tac >>
-  `vs.vs_vars = FEMPTY /\ ~vs.vs_halted` by gvs[o1_initial_state_ok_def] >>
-  `taint_within F D C vs` by fs[src_inv_of_def] >>
-  drule_all make_ssa_stage_presort >> strip_tac >>
-  `EVERY (\f. wf_function f /\ fn_inst_wf f /\ wf_ssa f) C0.ctx_functions` by
-    metis_tac[make_ssa_presort_wf] >>
-  drule_all make_ssa_presort_lockstep >>
-  disch_then (qspec_then `vs.vs_labels` assume_tac) >>
-  `taint_within F D C0 vs` by metis_tac[taint_within_lockstep] >>
-  metis_tac[taint_within_ordered]
+  `vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\ taint_within F D C vs` by
+    fs[src_inv_of_def, o1_initial_state_ok_def] >>
+  drule_all (PURE_REWRITE_RULE [o1_ctx_shape_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] make_ssa_stage_taint_at)) >> simp[]
 QED
 
 Theorem make_ssa_stage_taint_initial:

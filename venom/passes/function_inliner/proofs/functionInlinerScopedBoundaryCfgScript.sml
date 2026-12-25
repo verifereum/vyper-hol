@@ -1,5 +1,6 @@
 Theory functionInlinerScopedBoundaryCfg
 Ancestors
+  functionInlinerContract[qualified,ignore_grammar] fcgReachableContext[qualified,ignore_grammar]
   functionInlinerScopedBoundaryReplay functionInlinerRestoreLive
   functionInlinerRestoreDiscipline relation functionInlinerSiteFitBlock
   frameRelocationGuardedValues cfgNormBase functionInlinerSiteFitOrdinarySupport
@@ -295,6 +296,8 @@ Proof
      metis_tac[execution_prefix_active]) >>
   `get_instruction bb k = SOME i` by
     metis_tac[lowerDloadPtrRawReachableTheory.active_inst_block_lookup, wf_function_def, optionTheory.SOME_11] >>
+  `functionInlinerContract$reachable_ctx C = fcgReachableContext$reachable_ctx C` by
+    simp[functionInlinerContractTheory.reachable_ctx_def, fcgReachableContextTheory.reachable_ctx_def] >>
   simp[inl_restore_live_cut_def]
 QED
 

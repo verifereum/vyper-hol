@@ -14,13 +14,17 @@ Ancestors
   o2IdleFwdTexts o2StepFactSchedule o2CompileEntry o2PolicySpec compileUnit
   linkedOutputLayout[qualified]
   vyperTypeContract vyperCompiler immSectionDead e2eEntry callRawVariant
-  functionInlinerContract o1PassContract o2PassContract o2PassDataRefs
+  functionInlinerContract functionInlinerRestoreContract o1PassContract
+  o2PassContract o2PassDataRefs
   o2FnRowCheck unitShapeDefs lowerDloadDefs staticLayoutDefs stackPlanGen
   codegen codegenO2Vars codegenSymO2Rel fcgDefs irSupply venomCompilerTypes venomFnScheduleRunner
   venomPassDispatcher venomPassSchedule venomPipelineRunner venomPolicyTypes
   venomLayout venomWf venomInst venomState rich_list list
   o1PartialSchedule o1FnScheduleDecomp o1FnScheduleDecompHelpers
   venomFnScheduleRunnerProps venomPipelineRunnerProps o2PassLabelRefs
+  bodyFullIntCallReturnLayout[qualified] linkedStructMemorySize[qualified]
+  vyperTypeContractContext[qualified] valueEncodingProps[qualified]
+  bodyIntCallRegisterCount[qualified]
 
 val _ = Parse.hide "tops";
 
@@ -158,6 +162,216 @@ Proof
   cheat
 QED
 
+(* The four facts under lowered_invoke_matches_callee, over the lowered unit.
+   src and f name a source function that is compiled as an internal one: the
+   internal functions, and at deploy the imported constructors. *)
+val mods = ``mods : (num option # toplevel list) list``;
+
+val internal_source =
+  ``MEM (src,f) (unit_internal_fns ^mods ++ imported_ctors ^mods)``;
+
+val fn_key = ``nsid_to_string (src, fn_decl_name f)``;
+
+val param_types = ``build_func_param_types_mods ^mods ^fn_key``;
+
+val internal_label = ``
+  internal_fn_label (build_func_ids_mods 0 ^mods ^fn_key) ^fn_key ^param_types
+    deploy``;
+
+val struct_types = ``get_struct_fields (make_struct_fields_map_mods ^mods)``;
+
+(* The callee takes a return buffer: has_ret_buf of package_internal_fn_unit. *)
+val callee_buffer = ``
+  returns_stack_count (\n. MAP (FST o SND) (^struct_types n))
+    (build_func_return_type_mods ^mods ^fn_key) = 0 /\
+  build_func_return_type_mods ^mods ^fn_key <> NoneT``;
+
+(* The call site passes one: buf_prefix of compile_call. *)
+val call_buffer = ``
+  FST (build_func_info_mods ^struct_types ^mods ^fn_key) = 0 /\
+  0 < FST (SND (build_func_info_mods ^struct_types ^mods ^fn_key))``;
+
+(* The call site's register count: the outputs compile_call gives the INVOKE. *)
+val return_count = ``FST (build_func_info_mods ^struct_types ^mods ^fn_key)``;
+
+(* What the lowering emits as an INVOKE: its target is the label of a packaged
+   internal function, and against that function's declaration the operands
+   number the buffer and the parameters, the outputs the registers returned. *)
+val invoke_form = ``\inst.
+  inst.inst_opcode = INVOKE ==>
+  (?src f args.
+     ^internal_source /\ inst.inst_operands = Label ^internal_label :: args) /\
+  !src f args.
+    ^internal_source /\ inst.inst_operands = Label ^internal_label :: args ==>
+    LENGTH args = (if ^call_buffer then 1 else 0) + LENGTH ^param_types /\
+    LENGTH inst.inst_outputs = ^return_count``;
+
+(* Forward from the one emitter, compile_call's IntCall case
+   (compile_call_intcall_shape), over every generator. *)
+Theorem lowered_invoke_form:
+  !deploy mods exps rp runtime_bc unit layouts addr art.
+    ^compiled ==>
+    EVERY (\fn. EVERY ^invoke_form (fn_insts fn)) unit.cu_context.ctx_functions
+Proof
+  cheat
+QED
+
+(* A source declaration's packaged callee opens with one PARAM per buffer and
+   declared parameter.  Intended suppliers: lower_vyper_unit_param_layout_ok
+   and compile_internal_entry_prefix_shape. *)
+Theorem lowered_internal_callee_params:
+  !deploy mods exps rp runtime_bc unit layouts addr art src f callee.
+    ^compiled /\ ^internal_source /\
+    MEM callee (^reachable).ctx_functions /\ callee.fn_name = ^internal_label ==>
+    MAP (\i. i.inst_opcode)
+      (FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts callee)) =
+    REPLICATE ((if ^callee_buffer then 1 else 0) + LENGTH ^param_types)
+      PARAM ++ [RETPC_PARAM]
+Proof
+  cheat
+QED
+
+(* Every return of that callee carries the declared register count. *)
+Theorem lowered_internal_callee_returns:
+  !deploy mods exps rp runtime_bc unit layouts addr art src f callee.
+    ^compiled /\ ^internal_source /\
+    MEM callee (^reachable).ctx_functions /\ callee.fn_name = ^internal_label ==>
+    EVERY (\r. raw_return_user_arity r = SOME ^return_count)
+      (fn_return_insts callee)
+Proof
+  cheat
+QED
+
+(* Every INVOKE is the internal call's, and its target opens with the internal
+   prologue.  Intended suppliers: compile_call_intcall_shape (intCallStep) and
+   compile_internal_entry_prefix_shape (intCallCallee). *)
+Theorem lowered_invoke_target_internal:
+  !deploy mods exps rp runtime_bc unit layouts addr art caller inst.
+    ^compiled /\
+    MEM caller (^reachable).ctx_functions /\ MEM inst (fn_insts caller) /\
+    inst.inst_opcode = INVOKE ==>
+    ?src f args.
+      ^internal_source /\ inst.inst_operands = Label ^internal_label :: args /\
+      !callee.
+        MEM callee (^reachable).ctx_functions /\
+        callee.fn_name = ^internal_label ==>
+        MAP (\i. i.inst_opcode)
+          (FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts callee)) =
+        REPLICATE ((if ^callee_buffer then 1 else 0) + LENGTH ^param_types)
+          PARAM ++ [RETPC_PARAM]
+Proof
+  cheat
+QED
+
+(* Supplied and defaulted operands number the declared parameters, after the
+   buffer the call site passes.  Intended supplier: compile_call_intcall_shape. *)
+Theorem lowered_invoke_arg_count:
+  !deploy mods exps rp runtime_bc unit layouts addr art caller inst src f args.
+    ^compiled /\
+    MEM caller (^reachable).ctx_functions /\ MEM inst (fn_insts caller) /\
+    inst.inst_opcode = INVOKE /\ ^internal_source /\
+    inst.inst_operands = Label ^internal_label :: args ==>
+    LENGTH args = (if ^call_buffer then 1 else 0) + LENGTH ^param_types
+Proof
+  cheat
+QED
+
+Triviality lowered_return_type_src_checked:
+  !tops returns.
+    (returns key = NoneT \/ assignable_type tenv (returns key)) /\
+    (!vis mut nr rr name args dflts ret body.
+      MEM (FunctionDecl vis mut nr rr name args dflts ret body) tops ==>
+      ret = NoneT \/ assignable_type tenv ret) ==>
+    (build_func_return_type_src src tops returns key = NoneT \/
+     assignable_type tenv (build_func_return_type_src src tops returns key))
+Proof
+  Induct_on `tops` >- simp[build_func_return_type_src_def] >>
+  Cases_on `h` >> simp[build_func_return_type_src_def] >>
+  rpt strip_tac >> rpt (COND_CASES_TAC >> gvs[]) >> metis_tac[]
+QED
+
+Triviality lowered_return_type_mods_checked:
+  !mods.
+    (!src tops vis mut nr rr name args dflts ret body.
+      MEM (src,tops) mods /\
+      MEM (FunctionDecl vis mut nr rr name args dflts ret body) tops ==>
+      ret = NoneT \/ assignable_type tenv ret) ==>
+    (build_func_return_type_mods mods key = NoneT \/
+     assignable_type tenv (build_func_return_type_mods mods key))
+Proof
+  Induct_on `mods` >- simp[build_func_return_type_mods_def] >>
+  Cases_on `h` >> simp[build_func_return_type_mods_def] >>
+  strip_tac >> irule lowered_return_type_src_checked >> metis_tac[]
+QED
+
+(* check_contract makes a declared return type assignable, so it has a size. *)
+Theorem lowered_invoke_buffer_agrees:
+  !deploy mods exps rp runtime_bc unit layouts addr art caller inst src f args.
+    ^compiled /\
+    MEM caller (^reachable).ctx_functions /\ MEM inst (fn_insts caller) /\
+    inst.inst_opcode = INVOKE /\ ^internal_source /\
+    inst.inst_operands = Label ^internal_label :: args ==>
+    (^call_buffer <=> ^callee_buffer)
+Proof
+  rpt gen_tac >> strip_tac >>
+  drule_then assume_tac vyperTypeContractContextTheory.check_contract_namespaces_ok >>
+  `!src0 tops vis mut nr rr name params dflts ret body.
+     MEM (src0,tops) mods /\
+     MEM (FunctionDecl vis mut nr rr name params dflts ret body) tops ==>
+     ret = NoneT \/ assignable_type (type_env_all_modules mods) ret` by
+    (rpt strip_tac >>
+     `ALOOKUP mods src0 = SOME tops` by
+       (irule alistTheory.ALOOKUP_ALL_DISTINCT_MEM >> fs[contract_namespaces_ok_def]) >>
+     drule_all_then mp_tac
+       vyperTypeContractStaticMapsTheory.check_contract_toplevel_decl_MEM_checked >>
+     simp[check_toplevel_decl_def]) >>
+  qabbrev_tac `key = ^fn_key` >>
+  qabbrev_tac `sft = ^struct_types` >>
+  mp_tac (Q.SPEC `mods` (Q.INST
+    [`key` |-> `key`, `tenv` |-> `type_env_all_modules mods`]
+    lowered_return_type_mods_checked)) >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  disch_then assume_tac >>
+  assume_tac (Q.SPEC `mods` (Q.INST [`sft` |-> `sft`, `key` |-> `key`]
+    bodyIntCallRegisterCountTheory.register_count_mods)) >>
+  mp_tac (Q.SPEC `mods` (Q.INST [`sft` |-> `sft`, `key` |-> `key`]
+    bodyFullIntCallReturnLayoutTheory.return_layout_mods)) >>
+  disch_then SUBST1_TAC >>
+  qabbrev_tac `ret = build_func_return_type_mods mods key` >>
+  Cases_on `ret = NoneT` >- simp[] >>
+  `assignable_type (type_env_all_modules mods) ret` by metis_tac[] >>
+  `?tv. evaluate_type (type_env_all_modules mods) ret = SOME tv` by
+    (drule_then mp_tac vyperTypeSystemTheory.assignable_type_well_formed >>
+     simp[vyperTypeSystemTheory.well_formed_type_def, optionTheory.IS_SOME_EXISTS]) >>
+  qabbrev_tac `ce = (ARB:compile_env) with ce_struct_fields := make_struct_fields_map_mods mods` >>
+  `type_memory_bytes ce ret = type_memory_size tv` by
+    (mp_tac (Q.INST [`dep` |-> `deploy`, `env` |-> `type_env_all_modules mods`,
+                     `ce` |-> `ce`, `ty` |-> `ret`, `tv` |-> `tv`]
+       (SPEC_ALL linkedStructMemorySizeTheory.make_struct_fields_map_mods_memory_size)) >>
+     simp[Abbr `ce`]) >>
+  `type_mem_bytes sft ret = type_memory_size tv` by
+    (qspecl_then [`ce`, `ret`] mp_tac structFieldsPropsTheory.type_mem_bytes_type_memory_bytes >>
+     simp[Abbr `ce`, Abbr `sft`]) >>
+  `0 < type_memory_size tv` by
+    metis_tac[vyperTypeSystemTheory.assignable_type_slot_size_pos,
+              cj 1 valueEncodingPropsTheory.type_memory_size_pos] >>
+  Cases_on `returns_stack_count (\n. MAP (FST o SND) (sft n)) ret = 0` >> fs[]
+QED
+
+(* The third conjunct of the clause.  Intended supplier that the returns are RET
+   and not DRET: inl_lowered_units_no_dret. *)
+Theorem lowered_return_arity:
+  !deploy mods exps rp runtime_bc unit layouts addr art caller inst callee args.
+    ^compiled /\
+    MEM caller (^reachable).ctx_functions /\ MEM inst (fn_insts caller) /\
+    MEM callee (^reachable).ctx_functions /\ inst.inst_opcode = INVOKE /\
+    inst.inst_operands = Label callee.fn_name :: args ==>
+    EVERY (\r. raw_return_user_arity r = SOME (LENGTH inst.inst_outputs))
+      (fn_return_insts callee)
+Proof
+  cheat
+QED
+
 (* The return PC parameter, the argument count and the return arity. *)
 Theorem lowered_invoke_matches_callee:
   !deploy mods exps rp runtime_bc unit layouts addr art caller inst callee args.
@@ -170,6 +384,38 @@ Theorem lowered_invoke_matches_callee:
       LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts callee)) /\
     EVERY (\r. raw_return_user_arity r = SOME (LENGTH inst.inst_outputs))
       (fn_return_insts callee)
+Proof
+  rpt gen_tac >> strip_tac >>
+  drule_all_then assume_tac lowered_return_arity >>
+  drule_all_then
+    (qx_choosel_then [`src`, `f`, `actual_args`]
+       (MAP_EVERY assume_tac o CONJUNCTS)) lowered_invoke_target_internal >>
+  drule_all_then assume_tac lowered_invoke_arg_count >>
+  drule_all_then assume_tac lowered_invoke_buffer_agrees >>
+  qpat_x_assum `!g. _ ==> MAP _ _ = _` (qspec_then `callee` mp_tac) >>
+  gvs[Excl "MEM_APPEND"] >> disch_tac >>
+  (conj_tac
+   >- (`MEM RETPC_PARAM
+           (MAP (\i. i.inst_opcode)
+              (FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts callee)))` by
+         (qpat_assum `MAP _ _ = _` (fn th => simp[th])) >>
+       fs[MEM_MAP, MEM_FILTER, fn_retpc_param_def,
+          mem2varBlockSimHelpersTheory.FIND_NONE_EVERY, EVERY_MEM, combinTheory.o_DEF,
+          optionTheory.IS_SOME_EQ_NOT_NONE] >>
+       metis_tac[]) >>
+   qpat_x_assum `MAP _ _ = _` (mp_tac o AP_TERM ``LENGTH : opcode list -> num``) >>
+   fs[functionInlinerDefsTheory.rotate_invoke_ops_def])
+QED
+
+(* The restore discipline at the walk's input, over the five pre-walk stages:
+   lowered_inl_restore_discipline, prewalk_inl_restore_discipline at each stage
+   but the inliner and inliner_inl_restore_discipline there (all three in
+   o2RunStagesScratch).  The inliner's shape is o2_lowered_inliner_shape_ok's,
+   carried to it by o2_pair_inliner_shape. *)
+Theorem o2_walk_input_restore_discipline:
+  !deploy mods exps rp runtime_bc unit layouts addr art out pre supply.
+    ^ran /\ ^pre_walk ==>
+    EVERY inl_restore_discipline (reachable_ctx pre.cu_context).ctx_functions
 Proof
   cheat
 QED

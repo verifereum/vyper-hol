@@ -5,6 +5,7 @@
  *)
 Theory o1MakeSsaPresortPtr
 Ancestors
+  o2PassContract dftPacketShapeFacts[qualified]
   o1PassContract ptrDiscipline unitMemInv venomPassSchedule list makeSsaCurrentOrigin
   makeSsaCurrentLockstep makeSsaCurrentProps
   makeSsaCurrentRevertForward o1ContractMakeSsaReplay o1PassLift
@@ -362,7 +363,7 @@ Proof
 QED
 
 Triviality mssa_presort_dalloca:
-  o1_ctx_shape C /\ EVERY make_ssa_precondition C.ctx_functions /\
+  o1_ctx_shape_at shape C /\ EVERY make_ssa_precondition C.ctx_functions /\
   LIST_REL make_ssa_presort_run C.ctx_functions C0.ctx_functions /\
   ctx_has_dalloca C0 ==>
   ctx_has_dalloca C
@@ -370,9 +371,10 @@ Proof
   simp[ctx_has_dalloca_def, EXISTS_MEM] >> rpt strip_tac >>
   drule_all LIST_REL_MEM_IMP_R >> strip_tac >>
   rename1 `make_ssa_presort_run src dst` >>
-  `make_ssa_precondition src /\ o1_fn_shape C src` by metis_tac[o1_ctx_shape_def, EVERY_MEM] >>
+  `make_ssa_precondition src /\ o1_fn_shape_at shape C src` by
+    metis_tac[dftPacketShapeFactsTheory.dft_packet_shape_member_fn, EVERY_MEM] >>
   `fn_inst_wf src /\ wf_function src /\ first_block_no_preds src /\ first_block_no_phi src`
-    by fs[o1_fn_shape_def] >>
+    by (Cases_on `shape` >> fs[o1_fn_shape_at_def, o1_fn_shape_def]) >>
   qpat_x_assum `make_ssa_presort_run src dst`
     (strip_assume_tac o REWRITE_RULE [make_ssa_presort_run_def]) >>
   `EXISTS (\i. i.inst_opcode = DALLOCA) (fn_insts (ordered_fn dst))` by
@@ -418,8 +420,8 @@ Proof
     source_memory_read_ranges_def, codegenRelTheory.source_memory_write_ranges_def]
 QED
 
-Theorem make_ssa_presort_stopped_frame:
-  o1_ctx_shape C /\ EVERY make_ssa_precondition C.ctx_functions /\
+Theorem make_ssa_presort_stopped_frame_at:
+  o1_ctx_shape_at shape C /\ EVERY make_ssa_precondition C.ctx_functions /\
   C'.ctx_entry = C.ctx_entry /\
   LIST_REL make_ssa_presort_run C.ctx_functions C'.ctx_functions /\
   vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
@@ -435,7 +437,7 @@ Theorem make_ssa_presort_stopped_frame:
      allocas_from lo s' /\ (ctx_has_dalloca C' ==> allocas_below_fmp s'))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  `ctx_bisim C C'` by metis_tac[make_ssa_stage_presort_bisim] >>
+  `ctx_bisim C C'` by metis_tac[make_ssa_stage_presort_bisim_at] >>
   `ctx_has_dalloca C' ==> ctx_has_dalloca C` by metis_tac[mssa_presort_dalloca] >>
   qabbrev_tac `cert = \f g pos R.
     pos = make_ssa_pos f g /\ make_ssa_precondition f /\ fn_inst_wf f /\
@@ -453,10 +455,10 @@ Proof
      qabbrev_tac `f = EL n C.ctx_functions` >>
      qabbrev_tac `g = EL n C'.ctx_functions` >>
      `MEM f C.ctx_functions` by simp[Abbr `f`, EL_MEM] >>
-     `o1_fn_shape C f /\ make_ssa_precondition f` by metis_tac[o1_ctx_shape_def, EVERY_MEM] >>
+     `o1_fn_shape_at shape C f /\ make_ssa_precondition f` by metis_tac[dftPacketShapeFactsTheory.dft_packet_shape_member_fn, EVERY_MEM] >>
      `make_ssa_presort_run f g` by fs[Abbr `f`, Abbr `g`, LIST_REL_EL_EQN] >>
      `fn_inst_wf f /\ wf_function f /\ first_block_no_preds f /\ first_block_no_phi f`
-       by fs[o1_fn_shape_def] >>
+       by (Cases_on `shape` >> fs[o1_fn_shape_at_def, o1_fn_shape_def]) >>
      `fn_entry_label g = fn_entry_label f /\ first_block_no_phi g` by
        metis_tac[mssa_presort_entry_shape] >>
      `?eb. entry_block f = SOME eb` by
@@ -512,4 +514,24 @@ Proof
           drule_all lockstep_ptr_rows >> simp[]) >>
       disj2_tac >> drule_all mssa_replay_stop >> simp[]) >>
   disj1_tac >> irule mssa_unpaired_ptr_ok >> fs[]
+QED
+
+Theorem make_ssa_presort_stopped_frame:
+  o1_ctx_shape C /\ EVERY make_ssa_precondition C.ctx_functions /\
+  C'.ctx_entry = C.ctx_entry /\
+  LIST_REL make_ssa_presort_run C.ctx_functions C'.ctx_functions /\
+  vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C' stk' PG G' tn' fn' inst' s' ==>
+  ?stk G tn fn inst s.
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs C stk PG G tn fn inst s /\
+    execution_frame s' = execution_frame s /\
+    (((ptr_state_ok lo G tn fn inst s \/ decode_stop G tn fn s) /\
+      allocas_from lo s /\ (ctx_has_dalloca C ==> allocas_below_fmp s)) ==>
+     (ptr_state_ok lo G' tn' fn' inst' s' \/ decode_stop G' tn' fn' s') /\
+     allocas_from lo s' /\ (ctx_has_dalloca C' ==> allocas_below_fmp s'))
+Proof
+  MATCH_ACCEPT_TAC (PURE_REWRITE_RULE [o1_ctx_shape_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] make_ssa_presort_stopped_frame_at))
 QED

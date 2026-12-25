@@ -18,10 +18,14 @@
  *   callee-entry-taint boolean at F at every row.
  * The row at the output is not a stage's conclusion: the walk gives the
  * row at every position (the consumer's antecedent).
+ * Owed, each an admitted text here: lowered_window_single_def and
+ * m2v_window_single_def, the single-definition hypothesis of MakeSSA's
+ * restore carry at rows 1 and 9.
  *)
 Theory o2RunStagesScratch
 Ancestors
   affineFoldingWfSsa gasEventsBlockLockstep memLocDefs o1ContractMakeSsaPtrOk o2CodeRowsScratch o2RowPreFmp pointerClosure pointerConfinedDefs venomPassDispatcher
+  makeSsaRestoreCarryScratch[qualified]
   finite_map pred_set sccpSound venomState dfAnalyzeDefs venomWfProps
   sccpConvergence tailMergeStep venomInstProofs1 rich_list
   o2LateSccp o2FmpHandoffDynRoots frameCfgBoundary cfgAnalysisProps
@@ -50,6 +54,10 @@ Ancestors
   passSharedSubst[qualified] sccpWeakSsa o1ContractSimplifyCfgSrcFrame[qualified] contextRawReachable[qualified]
   affineFoldingProofs affineFoldingCorrectness affineFoldingBoundary
   affineFoldingDefs ssaBoundaryState ssaAvailablePred passSimulationProps
+  o1ContractMakeSsaPresort o1ContractMakeSsaPtr o1ContractMakeSsaSrc
+  o1ContractMakeSsaTaint o1MakeSsaStageFrame o1MakeSsaParams makeSsaOrderCtx
+  gasFocusMakeSsaPresortContext gasFocusMakeSsaOrder o2CodeRowsScratch
+  firstRepeatMakeSsaRetained o2WalkMakeSsa o1LowerDloadClosure
 
 (* ===== Clause templates ===== *)
 
@@ -1426,6 +1434,8 @@ val sccp_in = fst (dest_imp
   (stage ``CFP_Simple VP_SCCP`` ``[5; 11; 19]`` ``T``));
 val af_in = fst (dest_imp
   (stage ``CFP_Simple VP_AffineFolding`` ``[3; 14]`` ``T``));
+val phi_elim_in = fst (dest_imp
+  (stage ``CFP_Simple VP_PhiElimination`` ``[2; 10; 17]`` ``T``));
 
 (* The two transport antecedents of taint_within_observation_transport, at
    vs' := vs. *)
@@ -1650,6 +1660,37 @@ Proof
   cheat
 QED
 
+Theorem make_ssa_stage_event_prefix[local]:
+  ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
+  o1_ctx_shape_at shape C /\ EVERY make_ssa_precondition C.ctx_functions /\
+  ctx_invoke_param_arity_ok C /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted ==>
+  ^(prefix_in ``C:venom_context`` ``C':venom_context``)
+Proof
+  strip_tac >> drule_all make_ssa_stage_presort_at >> strip_tac >>
+  rpt gen_tac >> strip_tac >>
+  `?fn0. lookup_function name C0.ctx_functions = SOME fn0 /\
+         fn_entry_label fn0 = SOME lbl` by
+    (drule_all make_ssa_presort_lookup_events_at >>
+     disch_then (qspec_then `name` mp_tac) >>
+     Cases_on `lookup_function name C0.ctx_functions` >> simp[optionTheory.OPTREL_def]) >>
+  qpat_x_assum `C' = ordered_ctx C0` SUBST_ALL_TAC >>
+  `fn' = ordered_fn fn0 /\ lbl' = lbl` by gvs[lookup_function_map] >>
+  gvs[] >>
+  `C0.ctx_entry = C.ctx_entry` by simp[] >>
+  qabbrev_tac `st = vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>` >>
+  `fn_entry_state fn st` by simp[Abbr `st`, fn_entry_state_def] >>
+  `?m extra. gas_events_blocks m C0 fn0 st = gas_events_blocks fuel C fn st ++ extra` by
+    (drule_all make_ssa_presort_context_events_at >>
+     disch_then (qspec_then `fuel` mp_tac) >>
+     simp[] >> metis_tac[]) >>
+  `ctx_invoke_param_arity_ok C0` by metis_tac[make_ssa_presort_arity_at] >>
+  `EVERY (\fn. wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn) C0.ctx_functions` by
+    metis_tac[make_ssa_presort_wf] >>
+  `entry_fn_no_params fn0` by metis_tac[make_ssa_presort_no_entry_params_at] >>
+  qexistsl_tac [`m`, `extra`] >>
+  metis_tac[make_ssa_order_ctx_gas_events, lookup_function_MEM, make_ssa_no_entry_params_in_range]
+QED
+
 (* MakeSSA at positions 2, 10.
    - make_ssa_precondition: o2_make_ssa_input_precondition at 9, from the
      row and the shape; at 1, R7, R5 and R2 (no PHI) make its PHI conjuncts
@@ -1665,7 +1706,51 @@ Theorem make_ssa_run_stage:
      ``ctx_invoke_param_arity_ok C /\
        ?P. EVERY (\fn. o2_ptr_ok P fn /\ ptr_defs_ok P fn) C.ctx_functions``)
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_x_assum `?P. EVERY _ _` strip_assume_tac >>
+  `vs.vs_vars = FEMPTY /\ ~vs.vs_halted` by
+    fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
+  `EVERY make_ssa_precondition C.ctx_functions` by
+    (simp[EVERY_MEM] >> rpt strip_tac >>
+     rename1 `MEM fn C.ctx_functions` >>
+     `o1_fn_shape_at ShapeO2 C fn /\ o2_fn_row j fn` by
+       (fs[o1_ctx_shape_at_def, EVERY_MEM, o2_fn_row_djmp_inv_def] >> metis_tac[]) >>
+     gvs[] >> metis_tac[o2_fn_row_one_make_ssa_precondition, o2_make_ssa_input_precondition, MEM]) >>
+  `!fuel. terminates (run_context fuel C vs) ==>
+    frame_result_rel (run_context fuel C vs) (run_context fuel C' vs)` by
+    (rpt strip_tac >> drule_all make_ssa_stage_run_context_frame_at >> simp[]) >>
+  `ctx_sim_fuel I D C C' vs vs` by
+    (simp[ctx_sim_fuel_def] >> rpt strip_tac >>
+     irule unit_result_rel_dead_result_rel >> irule frame_result_rel_unit >>
+     metis_tac[o1_ctx_shape_no_intret_at]) >>
+  `^(revert_in ``C:venom_context`` ``C':venom_context``)` by
+    (rpt strip_tac >> first_x_assum (qspec_then `fuel` mp_tac) >>
+     simp[terminates_def, frame_result_rel_revert_payload]) >>
+  `^(prefix_in ``C:venom_context`` ``C':venom_context``)` by
+    (mp_tac (Q.INST [`rpolicy` |-> `rpolicy`, `view` |-> `view`,
+       `shape` |-> `ShapeO2`, `C` |-> `C`, `C'` |-> `C'`, `vs` |-> `vs`]
+       make_ssa_stage_event_prefix) >> simp[]) >>
+  qpat_x_assum `src_inv_of _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [src_inv_of_def, ptr_discipline_of_run_ok]) >>
+  drule o1ContractMakeSsaReplayTheory.make_ssa_stage_functions >> strip_tac >>
+  simp[src_inv_of_def, ptr_discipline_of_run_ok] >> rpt conj_tac
+  >- (drule_all make_ssa_stage_named_frame_at >>
+      disch_then (qspec_then `vs.vs_labels` assume_tac) >>
+      mp_tac (Q.INST [`C` |-> `C`, `C'` |-> `C'`, `vs` |-> `vs`,
+                      `M` |-> `raw_mem_ok`] frame_sim_rf_mem_inv) >>
+      simp[mem_corr_closed_rf_raw_mem_ok])
+  >- (rw[EVERY_MEM] >> drule_all make_ssa_src_stage_fn_at >> strip_tac >>
+      drule makeSsaCurrentPropsTheory.make_ssa_current_fn_metadata >>
+      fs[EVERY_MEM, fn_static_layout_eq_def])
+  >- (qexists_tac `lo` >> conj_tac >- metis_tac[fixed_region_reserved_def] >>
+      conj_tac >- metis_tac[make_ssa_stage_ptr_at] >>
+      drule_all make_ssa_stage_static_o2_ptr_ok >> metis_tac[])
+  >- (drule_all make_ssa_stage_taint_at >> simp[])
+  >- (`EVERY (\fn. affine_pointer_ops fn (ptr_roots (K {}) fn)) C.ctx_functions` by
+        (fs[EVERY_MEM, o2_ptr_ok_def] >> metis_tac[affine_pointer_ops_empty_roots]) >>
+      drule_all make_ssa_src_stage_fmp_free_at >> simp[])
+  >- (drule_all make_ssa_src_stage_dload_ok_at >> simp[])
+  >> drule_all make_ssa_src_stage_headroom_at >> simp[]
 QED
 
 (* LowerDload at position 27.
@@ -1700,6 +1785,14 @@ Proof
   cheat
 QED
 
+(* The two transport antecedents of taint_within_observation_transport at
+   PhiElimination.  Consumer: phi_elim_run_stage. *)
+Theorem phi_elim_taint_observations:
+  ^phi_elim_in ==> ^taint_observations
+Proof
+  cheat
+QED
+
 (* PhiElimination at positions 3, 11, 18.
    - wf_ssa: R8; fn_pseudos_prefix: R10 at 2, 10, 17; the rest: the
      shape. *)
@@ -1723,6 +1816,25 @@ Proof
   `ip_steps_ok F (\G tn fn i s. ~decode_stop G tn fn s) vs C C'` by
     (irule af_steps_ok >> metis_tac[]) >>
   metis_tac[ip_request_observations, ip_final_observations]
+QED
+
+(* The function-pair premise of prefix_in_of_fn_events across
+   AssignElimination, on the first four antecedents of ae_run_stage_same.
+   Givers:
+   - the function map, names and entry labels: ae_stage_functions and
+     assign_elim_pin_fn_bisim_fuel, which also gives the ending runs;
+   - wf_function, fn_inst_wf, o2_label_positions_ok: the O2 shape;
+   - ssa_form, fn_defs_reach_uses: R8, and R9 at 20;
+   - fn_entry_state: the lift, in the conclusion.
+   Owed: the events at the same fuel, a copy dropped emitting none. *)
+Theorem ae_fn_events:
+  MEM j [7; 13; 18; 20; 31; 34] /\
+  ctx_pass_stage rpolicy (CFP_Simple VP_AssignElimination) view C C' /\
+  o1_ctx_shape_at ShapeO2 C /\
+  EVERY (o2_fn_row_djmp_inv j) C.ctx_functions ==>
+  ^(prefix_in_of_fn_events |> concl |> dest_imp |> fst |> strip_conj |> hd)
+Proof
+  cheat
 QED
 
 (* AssignElimination at positions 8, 14, 19, 21, 32, 35, same state.  Not
@@ -2793,6 +2905,26 @@ fun window_single_def X = ``
           MEM w di.inst_outputs) /\
     LENGTH (FILTER (\i. MEM w i.inst_outputs) (fn_insts fn)) <= 1``;
 
+(* The deciding lemma of the carry below: no PHI that the output has in a
+   middle block of a window, or at the head of its closing block, reads a
+   variable derived from the window's pointer.  The window is the input's; d is
+   its DALLOCA in the output and v' the pointer's name there.  With one block
+   for both ends the head stands before the DALLOCA, outside the window. *)
+Theorem make_ssa_window_phi_clean:
+  ^(fst (dest_imp (restore_carry ``CFP_Simple VP_MakeSSA`` ``[1; 9]`` ``
+      EVERY make_ssa_precondition C.ctx_functions /\
+      ^(window_single_def ``C:venom_context``)``))) /\
+  MEM fn C.ctx_functions /\ MEM g C'.ctx_functions /\ g.fn_name = fn.fn_name /\
+  ^(nb ``^phi_window fn b0 a mids bk r v``) /\ b0 <> bk /\
+  MEM d (fn_insts g) /\ d.inst_id = (EL a b0.bb_instructions).inst_id /\
+  d.inst_outputs = [v'] /\
+  MEM b g.fn_blocks /\ MEM b.bb_label (MAP (\b. b.bb_label) (bk::mids)) /\
+  MEM p b.bb_instructions /\ p.inst_opcode = PHI ==>
+  ^(nb ``^phi_clean g v' p``)
+Proof
+  cheat
+QED
+
 (* MakeSSA at positions 2 and 10.  Its PHIs in a window are the counters'
    (loops start them at Lit 0w and step them by ADD [Var counter; Lit 1w]).
    The single-definition hypothesis is this carry's only, so MakeSSA
@@ -2802,7 +2934,7 @@ Theorem make_ssa_o2_restore_discipline:
     EVERY make_ssa_precondition C.ctx_functions /\
     ^(window_single_def ``C:venom_context``)``)
 Proof
-  cheat
+  MATCH_ACCEPT_TAC makeSsaRestoreCarryScratchTheory.make_ssa_o2_restore_discipline
 QED
 
 (* Row 1's supplier, at the lowering: a window's derived variables are
