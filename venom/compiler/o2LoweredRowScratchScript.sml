@@ -2663,7 +2663,58 @@ QED
 Theorem bo_access_pairing:
   ^(ordinary_text bo_dyn_sep_guard)
 Proof
-  cheat
+  strip_tac >> drule lowerDloadPtrStaticTheory.fn_pass_step_input_covers_fn >> strip_tac >>
+  qpat_x_assum `fn_pass_step _ _ _ _ _ _` (mp_tac o cj 2 o REWRITE_RULE [o1PassContractTheory.fn_pass_step_def]) >>
+  simp[venomPassDispatcherTheory.execute_configured_fn_pass_def,
+    branchOptDefsTheory.branch_opt_function_supply_def,AllCaseEqs()] >> strip_tac >>
+  drule branchOptCorrectnessTheory.bo_supply_blocks_rewrite >> strip_tac >>
+  qabbrev_tac `mask = set out.fpo_supply.irs_used_vars DIFF set sp.irs_used_vars` >>
+  `DISJOINT mask (set (fn_ir_vars f))` by
+    (fs[Abbr `mask`,pred_setTheory.IN_DISJOINT,venomFnScheduleRunnerTheory.ir_supply_covers_fn_def,
+        venomFnScheduleRunnerTheory.list_subset_def,EVERY_MEM] >>
+     gen_tac >> Cases_on `MEM x (fn_ir_vars f)` >> simp[] >> res_tac) >>
+  `LIST_REL (bo_block_rewrite f mask) f.fn_blocks f'.fn_blocks` by
+    gvs[Abbr `mask`,venomPassDispatcherTheory.fn_pass_output_def] >>
+  `fn_entry_label f' = fn_entry_label f` by
+    (Cases_on `f.fn_blocks` >> Cases_on `f'.fn_blocks` >>
+     gvs[fn_entry_label_def,entry_block_def] >> metis_tac[branchOptProofsTheory.bo_block_rewrite_label]) >>
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `frame_visits [] (trace_function fuel' X f' s) = frame_visits [] (trace_function fuel' X' f' s)` by
+    (irule scfg_frame_trace_ctx_agree >> qexists_tac `R` >> simp[]) >>
+  `?d v. MEM (d,f,i,v) (frame_visits [] (trace_function fuel' X f s)) /\
+     state_equiv mask v u /\ (mem_check_exempt f i v ==> mem_check_exempt f' i u)` by
+    (drule ssaBoundaryStateTheory.boundary_state_entry >> disch_then (qspec_then `bo_iszero_fact f` assume_tac) >>
+     fs[o2PassContractTheory.o1_fn_shape_at_def,dretDesugarDefsTheory.no_dret_def,fn_entry_state_def] >>
+     `s with <|vs_current_bb := s.vs_current_bb; vs_inst_idx := 0|> = s` by
+       simp[venom_state_component_equality] >>
+     `fn_entry_label f' = SOME s.vs_current_bb` by metis_tac[] >>
+     `trace_function fuel' X f s = trace_blocks [] 0 fuel' X f s` by
+       (simp[dftGasFromListTraceDefsTheory.trace_function_def] >> metis_tac[]) >>
+     fs[dftGasFromListTraceDefsTheory.trace_function_def] >>
+     mp_tac (BETA_RULE (Q.SPECL [`fuel'`,`X`,`f`,`f'`,`s`,`s`,`mask`,`[]`,`0`,`0`] bo_function_access_visits)) >>
+     (impl_tac >- simp[stateEquivPropsTheory.state_equiv_refl,EVERY_MEM] >>
+      disch_then (qspecl_then [`e`,`i`,`u`] mp_tac) >>
+      fs[inst_mem_ranges_def] >> metis_tac[])) >>
+  `MEM i (fn_insts f)` by metis_tac[loadElimFrameVisitsTheory.le_frame_visits_insts] >>
+  `!x. MEM (Var x) i.inst_operands ==> x NOTIN mask` by
+    (fs[pred_setTheory.IN_DISJOINT] >> metis_tac[irSupplyTheory.fn_ir_vars_member,fn_insts_mem_block,operand_var_in_inst_uses]) >>
+  `!op. MEM op i.inst_operands ==> eval_operand op u = eval_operand op v` by
+    (rpt strip_tac >> metis_tac[stateEquivProofsTheory.eval_operand_equiv]) >>
+  `inst_wf i /\ i.inst_opcode <> DRET` by
+    (fs[o2PassContractTheory.o1_fn_shape_at_def,fn_inst_wf_def,dretDesugarDefsTheory.no_dret_def,EVERY_MEM] >>
+     metis_tac[fn_insts_mem_block]) >>
+  `inst_mem_ranges i u = inst_mem_ranges i v` by
+    (mp_tac (Q.INST [`f` |-> `I:operand -> operand`,`s` |-> `v`,`t` |-> `u`] o2Keep2AccessTheory.keep2_ranges_map) >>
+     simp[inst_mem_ranges_def] >> metis_tac[]) >>
+  `u.vs_initial_fmp = v.vs_initial_fmp /\ v.vs_gas_readings = u.vs_gas_readings` by
+    fs[state_equiv_def,execution_equiv_def,execution_frame_def] >>
+  qexistsl_tac [`fuel'`,`d`,`i`,`v`] >> simp[] >> conj_tac >- metis_tac[] >>
+  rpt strip_tac >> simp[] >>
+  `i.inst_operands = Label nm::ops` by fs[venomExecSemanticsTheory.decode_invoke_def,AllCaseEqs()] >>
+  `eval_operands ops v = eval_operands ops u` by
+    (irule stateEquivProofsTheory.eval_operands_state_equiv >> qexists_tac `mask` >> simp[] >> metis_tac[MEM]) >>
+  `setup_callee h args v = setup_callee h args u` by metis_tac[stateEquivProofsTheory.setup_callee_state_equiv] >>
+  metis_tac[]
 QED
 
 (* 47 *)
