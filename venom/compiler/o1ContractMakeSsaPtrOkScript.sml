@@ -4,7 +4,7 @@
  *)
 Theory o1ContractMakeSsaPtrOk
 Ancestors
-  makeSsaCurrentPlacementDefs
+  makeSsaCurrentPlacementDefs o2PtrAddr o2PtrRowBase ptrStaticDiscipline
   ptrDiscipline pointerConfinedDefs pointerConfinedProps unitShapeDefs
   venomInst venomWf cfgWf o1PassContract makeSsaDefs makeSsaCurrentProps
   makeSsaPresortShape makeSsaCurrentCfg makeSsaCurrentOrigin makeSsaCurrentWfSsa
@@ -377,7 +377,7 @@ Proof
 QED
 
 Theorem mssa_nonalloca_definition:
-  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  ptr_defs_ok P fn /\ MEM inst (fn_insts fn) /\
   MEM v inst.inst_outputs /\ v IN ptr_roots P fn /\ v IN fn_obs fn /\
   (inst.inst_opcode = DALLOCA \/ inst.inst_opcode = PARAM) ==>
   v NOTIN alloca_roots fn
@@ -385,14 +385,14 @@ Proof
   strip_tac >>
   `v IN fn_pv P fn` by
     (simp[fn_pv_def] >> irule mssa_derived_initial >> simp[mssa_ptr_roots_finite]) >>
-  gvs[fn_ptr_ok_def] >>
+  gvs[ptr_defs_ok_def] >>
   qpat_x_assum `!inst v. _` (drule_at Any) >>
   simp[] >> disch_then (qspec_then `inst` mp_tac) >>
   simp[is_pointer_preserving_op_def]
 QED
 
 Theorem mssa_nonalloca_roots_origin:
-  fn_inst_wf fn /\ fn_ptr_ok P fn /\ fn'.fn_name = fn.fn_name /\
+  fn_inst_wf fn /\ ptr_defs_ok P fn /\ fn'.fn_name = fn.fn_name /\
   (!i. MEM i (fn_insts fn') ==> mssa_inst_origin orig fn i) /\
   v IN ptr_roots P fn' DIFF alloca_roots fn' /\
   orig v IN fn_obs fn ==>
@@ -489,7 +489,7 @@ Proof
 QED
 
 Theorem mssa_nonalloca_forward:
-  fn_inst_wf fn /\ fn_ptr_ok P fn /\ fn'.fn_name = fn.fn_name /\
+  fn_inst_wf fn /\ ptr_defs_ok P fn /\ fn'.fn_name = fn.fn_name /\
   (!i. MEM i (fn_insts fn') ==> mssa_inst_origin orig fn i) /\
   v IN pointer_derived_vars fn' (ptr_roots P fn' DIFF alloca_roots fn') /\
   v IN fn_obs fn' ==>
@@ -513,7 +513,7 @@ Proof
 QED
 
 Theorem mssa_input_pointer_definition:
-  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  ptr_defs_ok P fn /\ MEM inst (fn_insts fn) /\
   MEM v inst.inst_outputs /\ v IN fn_pv P fn /\ v IN fn_obs fn ==>
   inst.inst_opcode = ALLOCA \/
   ((inst.inst_opcode = DALLOCA \/
@@ -523,18 +523,18 @@ Theorem mssa_input_pointer_definition:
   (is_pointer_preserving_op inst.inst_opcode /\
    ?u. MEM (Var u) inst.inst_operands /\ u IN fn_pv P fn)
 Proof
-  simp[fn_ptr_ok_def] >> metis_tac[]
+  simp[ptr_defs_ok_def] >> metis_tac[]
 QED
 
 Theorem mssa_input_phi_pointer_operand:
-  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  fn_ptr_addr_ok P fn /\ ptr_defs_ok P fn /\ MEM inst (fn_insts fn) /\
   MEM v inst.inst_outputs /\ v IN fn_pv P fn /\ v IN fn_obs fn /\
   inst.inst_opcode = PHI /\ MEM (Var u) inst.inst_operands ==>
   u IN fn_pv P fn
 Proof
   strip_tac >> drule_all mssa_input_pointer_definition >> simp[] >> strip_tac >>
-  qpat_x_assum `fn_ptr_ok _ _` mp_tac >>
-  simp[fn_ptr_ok_def, phi_ptr_ok_def] >>
+  `phi_ptr_ok P fn` by fs[fn_ptr_addr_ok_def] >>
+  pop_assum mp_tac >> simp[phi_ptr_ok_def] >>
   gvs[fn_insts_def, MEM_fn_insts_blocks_iff, fn_pv_def] >> metis_tac[]
 QED
 
@@ -569,7 +569,7 @@ Proof
 QED
 
 Theorem mssa_renamed_pointer_definition:
-  fn_inst_wf fn /\ fn_ptr_ok P fn /\ fn'.fn_name = fn.fn_name /\
+  fn_inst_wf fn /\ ptr_defs_ok P fn /\ fn'.fn_name = fn.fn_name /\
   MEM inst' (fn_insts fn') /\ MEM inst (fn_insts fn) /\
   inst.inst_opcode <> PHI /\
   MAP orig inst'.inst_outputs = inst.inst_outputs /\
@@ -594,7 +594,7 @@ Proof
 QED
 
 Theorem mssa_pointer_definition_cases:
-  fn_inst_wf fn /\ fn_ptr_ok P fn /\ fn'.fn_name = fn.fn_name /\
+  fn_inst_wf fn /\ fn_ptr_addr_ok P fn /\ ptr_defs_ok P fn /\ fn'.fn_name = fn.fn_name /\
   MEM inst' (fn_insts fn') /\ mssa_inst_origin orig fn inst' /\
   MEM v inst'.inst_outputs /\ orig v IN fn_pv P fn /\ orig v IN fn_obs fn ==>
   v IN ptr_roots P fn' \/
@@ -613,7 +613,7 @@ Proof
 QED
 
 Theorem mssa_pointer_output_on_path:
-  fn_inst_wf fn /\ fn_ptr_ok P fn /\ fn'.fn_name = fn.fn_name /\
+  fn_inst_wf fn /\ fn_ptr_addr_ok P fn /\ ptr_defs_ok P fn /\ fn'.fn_name = fn.fn_name /\
   (!i. MEM i (fn_insts fn') ==> mssa_inst_origin orig fn i) /\
   fn_defs_reach_uses fn' /\ ssa_form fn' /\ fn_phis_cover_preds fn' /\
   (!bb inst. MEM bb fn'.fn_blocks /\ MEM inst bb.bb_instructions /\
@@ -680,7 +680,7 @@ QED
 Finalise mssa_pointer_output_on_path
 
 Theorem mssa_pointer_output_backward:
-  fn_inst_wf fn /\ fn_ptr_ok P fn /\ fn'.fn_name = fn.fn_name /\
+  fn_inst_wf fn /\ fn_ptr_addr_ok P fn /\ ptr_defs_ok P fn /\ fn'.fn_name = fn.fn_name /\
   (!i. MEM i (fn_insts fn') ==> mssa_inst_origin orig fn i) /\
   fn_defs_reach_uses fn' /\ ssa_form fn' /\ fn_phis_cover_preds fn' /\
   all_reachable fn' /\
@@ -701,8 +701,8 @@ Proof
     (simp[] >> metis_tac[]) >>
   irule mssa_pointer_output_on_path >> simp[] >> conj_tac
   >- metis_tac[] >> conj_tac
-  >- (qexistsl_tac [`fn`, `orig`] >> simp[] >> metis_tac[]) >>
-  qexistsl_tac [`bb`, `j`, `path`] >> simp[]
+  >- (qexistsl_tac [`bb`, `j`, `path`] >> simp[]) >>
+  qexistsl_tac [`fn`, `orig`] >> simp[] >> metis_tac[]
 QED
 
 Theorem mssa_operand_has_definition:
@@ -723,7 +723,7 @@ Proof
 QED
 
 Theorem mssa_pointer_operand_backward:
-  fn_inst_wf fn /\ fn_ptr_ok P fn /\ fn'.fn_name = fn.fn_name /\
+  fn_inst_wf fn /\ fn_ptr_addr_ok P fn /\ ptr_defs_ok P fn /\ fn'.fn_name = fn.fn_name /\
   (!i. MEM i (fn_insts fn') ==> mssa_inst_origin orig fn i) /\
   fn_defs_reach_uses fn' /\ wf_ssa fn' /\ fn_phis_cover_preds fn' /\
   all_reachable fn' /\
@@ -1109,12 +1109,12 @@ Proof
 QED
 
 Theorem mssa_ok_write:
-  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  fn_ptr_addr_ok P fn /\ MEM inst (fn_insts fn) /\
   mem_write_ops inst = SOME ops /\ ops.iao_ofst = Var v ==>
   ~(v IN pointer_derived_vars fn (alloca_roots fn) /\
     v IN pointer_derived_vars fn (ptr_roots P fn DIFF alloca_roots fn))
 Proof
-  rewrite_tac [fn_ptr_ok_def] >> strip_tac >>
+  rewrite_tac [fn_ptr_addr_ok_def] >> strip_tac >>
   qpat_x_assum `!inst ops v. _` drule_all >> simp[]
 QED
 
@@ -1164,7 +1164,7 @@ Proof
 QED
 
 Theorem mssa_phi_operand_pv:
-  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  fn_ptr_addr_ok P fn /\ ptr_defs_ok P fn /\ MEM inst (fn_insts fn) /\
   MEM (orig w) inst.inst_outputs /\ orig w IN fn_pv P fn /\
   (orig u = orig w \/
    (orig w IN fn_obs fn /\ inst.inst_opcode = PHI /\
@@ -1175,7 +1175,7 @@ Proof
 QED
 
 Theorem mssa_affine:
-  fn_ptr_ok P fn /\
+  fn_ptr_addr_ok P fn /\
   (!i. MEM i (fn_insts fn') ==> mssa_inst_origin orig fn i) /\
   (!inst v. MEM inst (fn_insts fn') /\
      (inst.inst_opcode = ADD \/ inst.inst_opcode = SUB) /\
@@ -1184,7 +1184,8 @@ Theorem mssa_affine:
   affine_pointer_ops fn' (ptr_roots P fn')
 Proof
   strip_tac >>
-  `affine_pointer_ops fn (ptr_roots P fn)` by gvs[fn_ptr_ok_def] >>
+  `affine_pointer_ops fn (ptr_roots P fn)` by
+    gvs[fn_ptr_addr_ok_def, fn_static_o2_ptr_ok_def] >>
   pop_assum mp_tac >>
   simp[affine_pointer_ops_def, LET_THM, GSYM fn_pv_def] >>
   strip_tac >> rpt gen_tac >> strip_tac >>
@@ -1204,7 +1205,7 @@ Proof
 QED
 
 Theorem mssa_phi_all_var:
-  fn_ptr_ok P fn /\
+  fn_ptr_addr_ok P fn /\ ptr_defs_ok P fn /\
   (!i. MEM i (fn_insts fn') ==> mssa_inst_origin orig fn i) /\
   (!inst v. MEM inst (fn_insts fn') /\ MEM (Var v) inst.inst_operands /\ v IN fn_obs fn' ==>
      (v IN fn_pv P fn' <=> orig v IN fn_pv P fn)) ==>
@@ -1230,7 +1231,7 @@ Proof
 QED
 
 Theorem mssa_write_disjoint:
-  fn_inst_wf fn /\ fn_ptr_ok P fn /\ fn'.fn_name = fn.fn_name /\
+  fn_inst_wf fn /\ fn_ptr_addr_ok P fn /\ ptr_defs_ok P fn /\ fn'.fn_name = fn.fn_name /\
   (!i. MEM i (fn_insts fn') ==> mssa_inst_origin orig fn i) /\
   MEM inst' (fn_insts fn') /\ mem_write_ops inst' = SOME ops' /\
   ops'.iao_ofst = Var v ==>
@@ -1271,6 +1272,8 @@ Theorem mssa_pv_definition:
    ?u. MEM (Var u) inst'.inst_operands /\ u IN fn_pv P fn')
 Proof
   strip_tac >>
+  `fn_ptr_addr_ok P fn /\ ptr_defs_ok P fn` by
+    metis_tac[fn_ptr_ok_addr, fn_ptr_ok_ptr_defs_ok] >>
   `orig v IN fn_pv P fn` by (irule mssa_pv_forward >> metis_tac[]) >>
   `orig v IN fn_obs fn` by metis_tac[mssa_observed] >>
   `!u. MEM (Var u) inst'.inst_operands ==> u IN fn_obs fn'` by
@@ -1369,6 +1372,8 @@ Theorem make_ssa_current_fn_ptr_ok:
   fn_ptr_ok P fn' /\ fn_ptr_ok P (reachable_fn fn')
 Proof
   strip_tac >>
+  `fn_ptr_addr_ok P fn /\ ptr_defs_ok P fn` by
+    metis_tac[fn_ptr_ok_addr, fn_ptr_ok_ptr_defs_ok] >>
   `reachable_fn fn' = fn'` by
     (irule mssa_reachable_output_identity >> metis_tac[]) >>
   simp[] >>

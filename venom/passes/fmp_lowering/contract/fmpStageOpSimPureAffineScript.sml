@@ -8,7 +8,7 @@ Ancestors
   finite_map list pred_set words
 
 Theorem fmp_affine_provenance[local]:
-  FDOM G SUBSET fn_pv P fn /\ fn_static_ptr_ok P fn /\
+  FDOM G SUBSET fn_pv P fn /\ fn_static_o2_ptr_ok P fn /\
   MEM inst (fn_insts fn) /\ MEM inst.inst_opcode [ADD; SUB] /\
   inst.inst_operands = [op1;op2] ==>
   (op_prov G op1 = NONE \/ op_prov G op2 = NONE) /\
@@ -18,7 +18,7 @@ Proof
   `?bb. MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions` by
     (gvs[fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[]) >>
   `affine_pointer_ops fn (ptr_roots P fn)` by
-    gvs[fn_static_ptr_ok_def] >>
+    gvs[fn_static_o2_ptr_ok_def] >>
   qpat_x_assum `affine_pointer_ops _ _`
     (mp_tac o SRULE [affine_pointer_ops_def, LET_THM]) >>
   disch_then (qspecl_then [`bb`,`inst`,`op1`,`op2`] mp_tac) >>
@@ -52,7 +52,7 @@ QED
 
 Theorem fmp_affine_step[local]:
   wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
-  taint_ok fn tn inst s /\ fn_static_ptr_ok P fn /\ FDOM G SUBSET fn_pv P fn /\
+  taint_ok fn tn inst s /\ fn_static_o2_ptr_ok P fn /\ FDOM G SUBSET fn_pv P fn /\
   fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
     fn fn' PG G tn.t_var s t /\
   MEM inst.inst_opcode [ADD; SUB] /\ step_inst k C inst s = OK s1 ==>
@@ -197,7 +197,7 @@ QED
 
 Theorem fmp_focus_affine_update:
   wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
-  taint_ok fn tn inst s /\ fn_static_ptr_ok P fn /\ FDOM G SUBSET fn_pv P fn /\
+  taint_ok fn tn inst s /\ fn_static_o2_ptr_ok P fn /\ FDOM G SUBSET fn_pv P fn /\
   fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
     fn fn' PG G tn.t_var s t /\
   MEM inst.inst_opcode [ADD; SUB] /\ step_inst k C inst s = r /\ terminates r ==>
@@ -274,7 +274,7 @@ Proof
   `taint_ok fn tn inst s` by metis_tac[] >>
   `FDOM G SUBSET fn_pv P fn` by
     (drule fmp_stage_prov_support >> disch_then (qspec_then `P` mp_tac) >> simp[]) >>
-  `fn_static_ptr_ok P fn` by fs[EVERY_MEM] >>
+  `fn_static_o2_ptr_ok P fn` by fs[EVERY_MEM] >>
   qpat_x_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [fmp_stage_rel_focus_iff]) >>
   qpat_assum `fmp_focus_rel_at _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`

@@ -118,7 +118,7 @@ Proof
      PURE_REWRITE_TAC [ASSUME ``(s with vs_gas_readings := pt.fdp_source.vs_gas_readings) = pt.fdp_source``] >> simp[]) >>
   pop_assum strip_assume_tac >>
   drule_all fmp_stretch_source_sites_static >> strip_tac >>
-  qpat_x_assum `fn_static_ptr_ok _ fr.hfr_fn` kall_tac >>
+  qpat_x_assum `fn_static_o2_ptr_ok _ fr.hfr_fn` kall_tac >>
   `o1_fn_shape_at ShapeO2 fr.hfr_source fr.hfr_fn` by
     fs[fmp_stretch_root_def, o1_ctx_shape_at_def, EVERY_MEM] >>
   `opaque_use_ok fr.hfr_fn` by fs[o1_fn_shape_at_def, fn_shape_ok_at_def] >>
@@ -127,10 +127,10 @@ Proof
     (strip_assume_tac o REWRITE_RULE [fmp_stretch_root_def]) >>
   qpat_x_assum `o2FmpLoweringHandoffDefs$fmp_stage_input _ _ _`
     (strip_assume_tac o REWRITE_RULE [fmp_stage_input_def, o1_static_inv_def]) >>
-  rename1 `EVERY (fn_static_ptr_ok P) fr.hfr_source.ctx_functions` >>
-  `FDOM pt.fdp_prov SUBSET fn_pv P fr.hfr_fn /\ fn_static_ptr_ok P fr.hfr_fn` by
+  rename1 `EVERY (fn_static_o2_ptr_ok P) fr.hfr_source.ctx_functions` >>
+  `FDOM pt.fdp_prov SUBSET fn_pv P fr.hfr_fn /\ fn_static_o2_ptr_ok P fr.hfr_fn` by
     metis_tac[fmp_stage_prov_support, EVERY_MEM] >>
-  `ptr_use_static_ok P (fn_pv P fr.hfr_fn) pt.fdp_inst` by
+  `ptr_use_static_o2_ok P (fn_pv P fr.hfr_fn) pt.fdp_inst` by
     (irule fmp_static_use_retained >> fs[] >> metis_tac[]) >>
   `taint_ok fr.hfr_fn pt.fdp_taint pt.fdp_inst pt.fdp_source` by
     metis_tac[ptr_state_ok_def] >>

@@ -18,14 +18,14 @@ Ancestors
   fmpLowerProps fmpLowerIndexedProps dftGasToListReachBoundary
 
 Theorem fmp_run_ret_clean:
-  ptr_use_static_ok P pv inst /\ inst.inst_opcode = RET /\
+  ptr_use_static_o2_ok P pv inst /\ inst.inst_opcode = RET /\
   FDOM G SUBSET pv /\ MEM op inst.inst_operands ==>
   op_prov G op = NONE
 Proof
   strip_tac >> Cases_on `op` >> simp[op_prov_def] >>
   rename1 `MEM (Var v) inst.inst_operands` >>
   `v NOTIN pv` by
-    (strip_tac >> gvs[ptr_use_static_ok_def, is_pointer_preserving_op_def,
+    (strip_tac >> gvs[ptr_use_static_o2_ok_def, ptr_addr_only_def, is_pointer_preserving_op_def,
        mem_read_ops_def, mem_write_ops_def] >> metis_tac[]) >>
   fs[SUBSET_DEF, FLOOKUP_DEF] >> metis_tac[]
 QED
@@ -45,7 +45,7 @@ Theorem fmp_stage_ret_facts:
   inst.inst_opcode = RET ==>
   wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\
   taint_ok fn tn inst s /\
-  ?P. ptr_use_static_ok P (fn_pv P fn) inst /\ FDOM G SUBSET fn_pv P fn
+  ?P. ptr_use_static_o2_ok P (fn_pv P fn) inst /\ FDOM G SUBSET fn_pv P fn
 Proof
   strip_tac >>
   `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
@@ -57,7 +57,7 @@ Proof
      metis_tac[]) >>
   drule_all fmp_stage_frame_facts >> strip_tac >>
   fs[o1_fn_shape_def, unitShapeDefsTheory.fn_shape_ok_def, make_ssa_input_ok_def] >>
-  `ptr_use_static_ok P (fn_pv P fn) inst` by
+  `ptr_use_static_o2_ok P (fn_pv P fn) inst` by
     (irule fmp_static_use_retained >> fs[EVERY_MEM, MEM]) >>
   drule fmp_stage_prov_support >> disch_then (qspec_then `P` mp_tac) >>
   simp[] >> metis_tac[]
@@ -66,7 +66,7 @@ QED
 Triviality fmp_frame_ret_front_operand_at:
   wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\
   taint_ok fn tn inst s /\ active_inst fn inst s /\
-  ptr_use_static_ok P (fn_pv P fn) inst /\ FDOM G SUBSET fn_pv P fn /\
+  ptr_use_static_o2_ok P (fn_pv P fn) inst /\ FDOM G SUBSET fn_pv P fn /\
   inst.inst_opcode = RET /\ inst.inst_operands <> [] /\
   fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
     fn fn' PG G tn.t_var s t /\
@@ -88,13 +88,13 @@ Proof
 QED
 
 (* Why: fmp_stage_result's RET case.  RET returns its front operands,
-   which carry no provenance (no pointer reaches RET: ptr_use_static_ok)
+   which carry no provenance (no pointer reaches RET: ptr_use_static_o2_ok)
    and no taint (taint_ok) and aren't the return pc (opaque_use_ok), so
    the relation makes them equal; RET changes no state. *)
 Theorem fmp_frame_ret_step_at:
   wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\
   taint_ok fn tn inst s /\ active_inst fn inst s /\
-  ptr_use_static_ok P (fn_pv P fn) inst /\ FDOM G SUBSET fn_pv P fn /\
+  ptr_use_static_o2_ok P (fn_pv P fn) inst /\ FDOM G SUBSET fn_pv P fn /\
   inst.inst_opcode = RET /\
   fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
     fn fn' PG G tn.t_var s t /\

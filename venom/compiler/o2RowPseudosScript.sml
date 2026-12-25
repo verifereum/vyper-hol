@@ -1220,23 +1220,23 @@ Proof
 QED
 
 Triviality mm_row_flat_map:
-  (!i. MEM i a.bb_instructions ==> mm_rewrite_row_inst i (emit i)) /\
-  b.bb_instructions = FLAT (MAP emit a.bb_instructions) ==>
+  (!i. MEM i a.bb_instructions ==> mm_rewrite_row_inst i (emit_row i)) /\
+  b.bb_instructions = FLAT (MAP emit_row a.bb_instructions) ==>
   mm_rewrite_row_block a b
 Proof
   strip_tac >> irule mm_row_chunks >>
-  qexists_tac `MAP emit a.bb_instructions` >>
+  qexists_tac `MAP emit_row a.bb_instructions` >>
   fs[LIST_REL_EL_EQN, EL_MAP, EL_MEM] >> rpt strip_tac >> res_tac >> gvs[EL_MEM]
 QED
 
 Triviality mm_row_flat_supply:
   !xs s ys t.
-    mm_flat_map_supply emit s xs = (ys,t) /\
-    (!u i. MEM i xs ==> mm_rewrite_row_inst i (FST (emit u i))) ==>
+    mm_flat_map_supply emit_row s xs = (ys,t) /\
+    (!u i. MEM i xs ==> mm_rewrite_row_inst i (FST (emit_row u i))) ==>
     ?parts. LIST_REL mm_rewrite_row_inst xs parts /\ ys = FLAT parts
 Proof
   Induct >> simp[mm_flat_map_supply_def] >> rpt gen_tac >>
-  Cases_on `emit s h` >> Cases_on `mm_flat_map_supply emit r xs` >> simp[] >> strip_tac >> gvs[] >>
+  Cases_on `emit_row s h` >> Cases_on `mm_flat_map_supply emit_row r xs` >> simp[] >> strip_tac >> gvs[] >>
   first_assum (drule_at (Pat `mm_flat_map_supply _ _ _ = _`)) >>
   strip_tac >>
   qexists_tac `q::parts` >> gvs[] >>
@@ -1285,7 +1285,7 @@ Proof
       Induct_on `xs` >> simp[]) >>
   rename1 `FIND _ _ = SOME rep` >>
   pairarg_tac >> simp[] >> strip_tac >> gvs[] >>
-  qmatch_goalsub_abbrev_tac `FLAT (MAP emit xs)` >>
+  qmatch_goalsub_abbrev_tac `FLAT (MAP emit_row xs)` >>
   `MEM rep xs /\ MEM rep.inst_id cg.cg_inst_ids` by
     (imp_res_tac FIND_MEM >> imp_res_tac FIND_P >> fs[MEM_REVERSE]) >>
   `EVERY (\i. ~is_pseudo i.inst_opcode /\ i.inst_opcode <> ADD) replacement` by
@@ -1293,22 +1293,22 @@ Proof
      gvs[apply_groups_inst_supply_def, mk_bulk_copy_inst_def, mk_load_inst_def,
          mk_mstore_from_load_def, mode_load_opcode_def, mode_copy_opcode_def, AllCaseEqs()] >>
      rpt strip_tac >> gvs[is_pseudo_def]) >>
-  `!i. MEM i xs /\ is_pseudo i.inst_opcode ==> emit i = [i]` by
-    (simp[Abbr `emit`] >> rpt strip_tac >>
+  `!i. MEM i xs /\ is_pseudo i.inst_opcode ==> emit_row i = [i]` by
+    (simp[Abbr `emit_row`] >> rpt strip_tac >>
      `i.inst_id <> rep.inst_id` by metis_tac[] >>
      simp[] >> metis_tac[mm_copy_group_nop_member]) >>
-  `!i. emit i = [i] \/ EVERY (\j. ~is_pseudo j.inst_opcode /\ j.inst_opcode <> ADD) (emit i)` by
-    (simp[Abbr `emit`] >> gen_tac >> rpt (IF_CASES_TAC >> gvs[mk_nop_from_def, is_pseudo_def])) >>
+  `!i. emit_row i = [i] \/ EVERY (\j. ~is_pseudo j.inst_opcode /\ j.inst_opcode <> ADD) (emit_row i)` by
+    (simp[Abbr `emit_row`] >> gen_tac >> rpt (IF_CASES_TAC >> gvs[mk_nop_from_def, is_pseudo_def])) >>
   conj_tac
-  >- (qexists_tac `MAP emit xs` >> simp[LIST_REL_EL_EQN, EL_MAP] >>
+  >- (qexists_tac `MAP emit_row xs` >> simp[LIST_REL_EL_EQN, EL_MAP] >>
       rpt strip_tac >> `MEM (EL n xs) xs` by simp[EL_MEM] >>
       Cases_on `is_pseudo (EL n xs).inst_opcode`
       >- (res_tac >> gvs[no_param_insts_def]) >>
-      qpat_assum `!i. emit i = [i] \/ _`
+      qpat_assum `!i. emit_row i = [i] \/ _`
         (qspec_then `EL n xs` strip_assume_tac) >>
       gvs[EVERY_MEM, no_param_insts_def, fmpStepContractTheory.is_pseudo_param_or_phi]) >>
   simp[MEM_FLAT, MEM_MAP, PULL_EXISTS] >> rpt strip_tac >>
-  qpat_assum `!i. emit i = [i] \/ _` (qspec_then `y` strip_assume_tac) >>
+  qpat_assum `!i. emit_row i = [i] \/ _` (qspec_then `y` strip_assume_tac) >>
   gvs[EVERY_MEM] >> res_tac
 QED
 

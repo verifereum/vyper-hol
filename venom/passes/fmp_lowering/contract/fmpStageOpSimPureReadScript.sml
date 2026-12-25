@@ -12,7 +12,7 @@ val reads = ``[GAS; CALLER; ADDRESS; CALLVALUE; ORIGIN; GASPRICE; CHAINID;
 
 Theorem fmp_read_operand[local]:
   wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
-  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_o2_ok P (fn_pv P fn) inst /\
   taint_ok fn tn inst s /\
   fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
     fn fn' PG G tn.t_var s t /\
@@ -25,7 +25,7 @@ Proof
     (Cases_on `op` >> simp[op_prov_def]
      >- simp[op_taint_def]
      >~ [`op_taint tn (Label _)`] >- simp[op_taint_def] >>
-     gvs[op_prov_def, FLOOKUP_DEF, SUBSET_DEF, ptr_use_static_ok_def,
+     gvs[op_prov_def, FLOOKUP_DEF, SUBSET_DEF, ptr_use_static_o2_ok_def, ptr_addr_only_def,
          mem_read_ops_def, mem_write_ops_def, is_pointer_preserving_op_def,
          taint_ok_def, MEM] >> metis_tac[]) >>
   `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
@@ -40,7 +40,7 @@ QED
 
 Theorem fmp_read_step[local]:
   wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
-  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_o2_ok P (fn_pv P fn) inst /\
   taint_ok fn tn inst s /\
   fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
     fn fn' PG G tn.t_var s t /\
@@ -205,7 +205,7 @@ QED
 
 Theorem fmp_read_step_with_gas[local]:
   wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
-  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_o2_ok P (fn_pv P fn) inst /\
   taint_ok fn tn inst s /\
   fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
     fn fn' PG G tn.t_var s t /\
@@ -230,7 +230,7 @@ QED
 
 Theorem fmp_focus_read_update:
   wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
-  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_o2_ok P (fn_pv P fn) inst /\
   taint_ok fn tn inst s /\
   fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
     fn fn' PG G tn.t_var s t /\
@@ -316,9 +316,9 @@ Proof
   `taint_ok fn tn inst s` by metis_tac[] >>
   `FDOM G SUBSET fn_pv P fn` by
     (drule fmp_stage_prov_support >> disch_then (qspec_then `P` mp_tac) >> simp[]) >>
-  `fn_static_ptr_ok P fn` by fs[EVERY_MEM] >>
+  `fn_static_o2_ptr_ok P fn` by fs[EVERY_MEM] >>
   `inst.inst_opcode <> SETFMP` by fs[MEM] >>
-  `ptr_use_static_ok P (fn_pv P fn) inst` by metis_tac[fmp_static_use_retained] >>
+  `ptr_use_static_o2_ok P (fn_pv P fn) inst` by metis_tac[fmp_static_use_retained] >>
   qpat_x_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [fmp_stage_rel_focus_iff]) >>
   qpat_assum `fmp_focus_rel_at _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
