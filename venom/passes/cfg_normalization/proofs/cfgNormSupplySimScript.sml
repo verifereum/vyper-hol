@@ -3665,7 +3665,13 @@ Theorem supply_update_phis_label_rule:
   (!i. label_positions_ok i ==> P i) /\ EVERY P bb.bb_instructions ==>
   EVERY P (update_phis_for_split old new repls bb).bb_instructions
 Proof
-  cheat
+  rewrite_tac[update_phis_for_split_def] >>
+  simp_tac (srw_ss()) [] >>
+  pure_rewrite_tac[listTheory.EVERY_MAP, listTheory.EVERY_MEM] >>
+  rpt strip_tac >> rename1 `MEM inst _` >>
+  Cases_on `inst.inst_opcode = PHI` >> simp[] >>
+  qpat_x_assum `!i. label_positions_ok i ==> P i` irule >>
+  simp[label_positions_ok_def]
 QED
 
 Theorem supply_subst_terminator_label_positions:
@@ -3691,7 +3697,15 @@ Theorem supply_subst_terminator_label_rule:
   ~MEM new (block_ir_labels bb) ==>
   EVERY P (subst_label_terminator old new bb).bb_instructions
 Proof
-  cheat
+  rewrite_tac[subst_label_terminator_def] >>
+  simp_tac (srw_ss()) [] >>
+  pure_rewrite_tac[listTheory.EVERY_MAP, listTheory.EVERY_MEM] >>
+  rpt strip_tac >> rename1 `MEM inst _` >>
+  Cases_on `is_terminator inst.inst_opcode` >> simp[] >>
+  qpat_x_assum `!i. label_positions_ok i ==> P i` irule >>
+  irule supply_subst_label_preserves_label_positions >>
+  gvs[irSupplyTheory.block_ir_labels_def, listTheory.MEM_FLAT, listTheory.MEM_MAP] >>
+  metis_tac[]
 QED
 
 Theorem supply_forwarding_label_positions:
@@ -3732,7 +3746,44 @@ Theorem insert_split_supply_label_rule:
   insert_split_supply s fn pred target = (fn',s') ==>
   EVERY P (fn_insts fn')
 Proof
-  cheat
+  rpt strip_tac >>
+  `!bb. MEM bb fn.fn_blocks ==> EVERY inst_wf bb.bb_instructions` by
+    (gvs[fn_inst_wf_def, listTheory.EVERY_MEM] >> metis_tac[]) >>
+  `!bb. MEM bb fn.fn_blocks ==> EVERY P bb.bb_instructions` by
+    (qpat_x_assum `EVERY P _` mp_tac >>
+     rewrite_tac[fn_insts_def, ctxLookupAgreeHelpersTheory.fn_insts_EVERY_block] >>
+     simp[listTheory.EVERY_MEM]) >>
+  drule_then strip_assume_tac insert_split_supply_labels >>
+  rename1 `build_split_block_supply s pred target = (split,repls,s')` >>
+  `~MEM split.bb_label s.irs_used_labels` by
+    (qpat_x_assum `build_split_block_supply _ _ _ = _` mp_tac >>
+     simp[build_split_block_supply_def] >>
+     Cases_on `fresh_ir_label s` >>
+     rename1 `fresh_ir_label s = (lbl,s0)` >>
+     drule irSupplyTheory.fresh_ir_label_contract >> strip_tac >>
+     Cases_on `build_forwarding_assigns_supply s0
+       (nub (phi_vars_needing_forward pred.bb_label pred target.bb_instructions))` >>
+     PairCases_on `r` >> Cases_on `fresh_inst_id r1` >>
+     simp[] >> strip_tac >> gvs[]) >>
+  `~MEM split.bb_label (block_ir_labels pred)` by
+    (gvs[ir_supply_covers_fn_def, list_subset_def, irSupplyTheory.fn_ir_labels_def,
+         listTheory.EVERY_MEM, listTheory.MEM_FLAT, listTheory.MEM_MAP] >>
+     metis_tac[]) >>
+  `EVERY P split.bb_instructions` by
+    metis_tac[supply_split_label_positions, listTheory.EVERY_MONOTONIC] >>
+  `EVERY P
+    (subst_label_terminator target.bb_label split.bb_label pred).bb_instructions` by
+    metis_tac[supply_subst_terminator_label_rule] >>
+  `!bb. MEM bb fn'.fn_blocks ==> EVERY P bb.bb_instructions` suffices_by
+    (rewrite_tac[fn_insts_def, ctxLookupAgreeHelpersTheory.fn_insts_EVERY_block] >>
+     simp[listTheory.EVERY_MEM]) >>
+  gvs[insert_split_supply_def, listTheory.MEM_APPEND] >>
+  rpt strip_tac >> gvs[] >> qpat_x_assum `MEM bb _` mp_tac >>
+  qid_spec_tac `bb` >> ho_match_mp_tac supply_replace_block_property >>
+  conj_tac
+  >- (ho_match_mp_tac supply_replace_block_property >> simp[]) >>
+  irule supply_update_phis_label_rule >>
+  Cases_on `pred.bb_label = target.bb_label` >> simp[]
 QED
 
 Theorem insert_split_supply_label_positions_ok:
@@ -3797,7 +3848,8 @@ Theorem insert_split_supply_terminator_labels_ok:
   insert_split_supply s fn pred target = (fn',s') ==>
   EVERY terminator_labels_ok (fn_insts fn')
 Proof
-  cheat
+  mp_tac (Q.INST [`P` |-> `terminator_labels_ok`] insert_split_supply_label_rule) >>
+  simp[terminator_labels_ok_def]
 QED
 
 (* Reverse successful PHI entry uses the same fixed-snapshot operand equality. *)
