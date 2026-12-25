@@ -1130,31 +1130,6 @@ Proof
   strip_tac >> drule_all sccp_active_inst_operands >> simp[] >> metis_tac[]
 QED
 
-(* READ OWED: nothing cites this before an independent truth read.
-   ADMITTED BY NAME (design item 6).  An operand of a reached instruction
-   that is tainted, or has a provenance record, is not an SCCP constant
-   there.  The provenance is op_prov, as access_ok reads it at an access's
-   address; its comparison clause reads u IN FDOM G, the same fact.
-   The tainted case: by induction over the run: SCCP folds only
-   when every operand is a constant, loads and other unfoldable outputs
-   are not constants, and out_taint is empty on every foldable opcode
-   except MUL and the shifts, whose operands are then constants and so
-   untainted.  A PHI's constant is the meet over executable edges, and the
-   edge the run took is executable. *)
-Theorem sccp_tainted_not_constant:
-  EVERY (\fn. wf_ssa fn) C.ctx_functions /\
-  o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\
-  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
-    vs C stk PG G tn fn inst s /\
-  MEM (Var v) inst.inst_operands /\
-  (op_taint tn (Var v) <> {} \/ op_prov G (Var v) <> NONE) ==>
-  !c. const_lookup
-        (df_at sccp_bottom (sccp_df_analyze fn)
-           s.vs_current_bb s.vs_inst_idx).sl_vals v <> CL_Const c
-Proof
-  cheat
-QED
-
 (* Owed.  As af_guard_pulls_back. *)
 Theorem sccp_guard_pulls_back:
   ctx_pass_stage rpolicy (CFP_Simple VP_SCCP) view C C' /\

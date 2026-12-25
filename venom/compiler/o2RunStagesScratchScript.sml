@@ -21,6 +21,9 @@
  *)
 Theory o2RunStagesScratch
 Ancestors
+  finite_map pred_set sccpSound venomState dfAnalyzeDefs venomWfProps
+  sccpConvergence tailMergeStep venomInstProofs1 rich_list
+  o2LateSccp o2FmpHandoffDynRoots frameCfgBoundary cfgAnalysisProps
   o2DallocaRootIsolationDefs
   o2FnRowCheck o2PtrRow o2PassContract o1PassContract o2MiddleStretchDefs
   loadElimSites ctxLookupAgree fcgDefs o2FmpLoweringHandoffDefs
@@ -40,7 +43,7 @@ Ancestors
   loadElimMemoryRel loadElimPaddedNoncall loadElimPaddedCalls loadElimPaddedSimHelpers
   o2PtrInPlaceScratch o1ContractLowerDloadTaint[qualified]
   o2AssignElimCopyRun[qualified] o1ContractSue[qualified]
-  sccpDefs sccpProofsBase[qualified] o2Keep2Step[qualified] o2Keep2Access[qualified]
+  sccpDefs sccpProofsBase o2Keep2Step[qualified] o2Keep2Access[qualified]
   contextActiveInstProps venomFnInstsProofs venomWf
   passSharedSubst[qualified] sccpWeakSsa[qualified] o1ContractSimplifyCfgSrcFrame[qualified] contextRawReachable[qualified]
 
@@ -2985,6 +2988,249 @@ fun sccp_point f s G = ``
         (df_at sccp_bottom (sccp_df_analyze ^f) ^s.vs_current_bb
            ^s.vs_inst_idx).sl_vals v = CL_Bottom``;
 
+Theorem sccp_block_bottom:
+  wf_function fn /\ wf_ssa fn /\ fn_inst_wf fn /\
+  active_inst fn inst s /\ is_terminator inst.inst_opcode /\
+  step_inst fuel ctx inst s = OK t /\ ~t.vs_halted /\ enters_block fn t u /\
+  (^(sccp_point ``fn:ir_function`` ``s:venom_state`` ``G:(string, num # num) fmap``)) ==>
+  !v. v IN FDOM (entry_prov fn t G) ==>
+      const_lookup (df_at sccp_bottom (sccp_df_analyze fn) u.vs_current_bb
+        u.vs_inst_idx).sl_vals v = CL_Bottom
+Proof
+  strip_tac >>
+  drule_all active_terminator_cfg_transition >> strip_tac >>
+  drule enters_block_control_labels >> strip_tac >>
+  `MEM u.vs_current_bb (cfg_analyze fn).cfg_dfs_pre` by
+    metis_tac[fn_cfg_edge_in_dfs_pre] >>
+  `MEM s.vs_current_bb (cfg_preds_of (cfg_analyze fn) u.vs_current_bb)` by
+    metis_tac[fn_cfg_edge_succs, cfg_edge_symmetry_uncond] >>
+  fs[active_inst_def] >>
+  `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` by metis_tac[wf_lookup_block] >>
+  `inst_wf inst` by metis_tac[fn_inst_wf_every_bb, EVERY_EL] >>
+  `SUC s.vs_inst_idx = LENGTH bb.bb_instructions` by
+    ( `bb_well_formed bb` by metis_tac[wf_function_def] >>
+      `s.vs_inst_idx = PRE (LENGTH bb.bb_instructions)` by
+        metis_tac[bb_well_formed_def] >> decide_tac) >>
+  `df_at sccp_bottom (sccp_df_analyze fn) s.vs_current_bb (LENGTH bb.bb_instructions) =
+    sccp_transfer_inst fn inst
+      (df_at sccp_bottom (sccp_df_analyze fn) s.vs_current_bb s.vs_inst_idx)` by
+    metis_tac[sccp_intra_fwd, arithmeticTheory.LESS_EQ_REFL] >>
+  `t.vs_current_bb IN FDOM
+    (df_at sccp_bottom (sccp_df_analyze fn) s.vs_current_bb
+       (LENGTH bb.bb_instructions)).sl_targets` by
+    (fs[sccp_lattice_agrees_def] >> metis_tac[sccp_term_successor]) >>
+  fs[enters_block_def] >>
+  rename1 `lookup_block t.vs_current_bb fn.fn_blocks = SOME dst` >>
+  `dst.bb_label = t.vs_current_bb /\ MEM dst fn.fn_blocks` by
+    metis_tac[lookup_block_label, lookup_block_MEM] >>
+  `df_at sccp_bottom (sccp_df_analyze fn) t.vs_current_bb
+     (phi_prefix_length dst.bb_instructions) =
+   df_at sccp_bottom (sccp_df_analyze fn) t.vs_current_bb 0` by
+    metis_tac[sccp_phi_prefix_df_eq, arithmeticTheory.LESS_EQ_REFL] >>
+  drule eval_phis_preserves_current_bb >> strip_tac >>
+  gvs[entry_prov_def] >>
+  mp_tac (Q.INST [`lbl` |-> `t.vs_current_bb`, `bb` |-> `dst`] sccp_rooted_bottom) >>
+  impl_tac >- simp[] >>
+  disch_then (mp_tac o Q.SPECL [`s.vs_current_bb`,`bb`,`G`] o CONJUNCT2) >>
+  simp[fmp_dyn_phi_roots_as_prov, flookup_thm, sccp_transfer_terminator_vals]
+QED
+
+Theorem sccp_block_point[local]:
+  wf_function fn /\ wf_ssa fn /\ fn_inst_wf fn /\
+  active_inst fn inst s /\ is_terminator inst.inst_opcode /\
+  step_inst fuel ctx inst s = OK t /\ ~t.vs_halted /\ enters_block fn t u /\
+  (^(sccp_point ``fn:ir_function`` ``s:venom_state`` ``G:(string, num # num) fmap``)) ==>
+  ^(sccp_point ``fn:ir_function`` ``u:venom_state`` ``entry_prov fn t G``)
+Proof
+  strip_tac >>
+  drule_all active_terminator_cfg_transition >> strip_tac >>
+  drule enters_block_control_labels >> strip_tac >>
+  conj_asm1_tac >- metis_tac[fn_cfg_edge_in_dfs_pre] >>
+  reverse conj_tac >- metis_tac[sccp_block_bottom] >>
+  `MEM s.vs_current_bb (cfg_preds_of (cfg_analyze fn) u.vs_current_bb)` by
+    metis_tac[fn_cfg_edge_succs, cfg_edge_symmetry_uncond] >>
+  fs[active_inst_def] >>
+  `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` by metis_tac[wf_lookup_block] >>
+  `inst_wf inst` by metis_tac[fn_inst_wf_every_bb, EVERY_EL] >>
+  `SUC s.vs_inst_idx = LENGTH bb.bb_instructions` by
+    ( `bb_well_formed bb` by metis_tac[wf_function_def] >>
+      `s.vs_inst_idx = PRE (LENGTH bb.bb_instructions)` by
+        metis_tac[bb_well_formed_def] >> decide_tac) >>
+  `df_at sccp_bottom (sccp_df_analyze fn) s.vs_current_bb (LENGTH bb.bb_instructions) =
+    sccp_transfer_inst fn inst
+      (df_at sccp_bottom (sccp_df_analyze fn) s.vs_current_bb s.vs_inst_idx)` by
+    metis_tac[sccp_intra_fwd, arithmeticTheory.LESS_EQ_REFL] >>
+  mp_tac (Q.SPECL [`fn`,`bb`,`t`] sccp_boundary_exit_agrees) >>
+  (impl_tac >- (fs[sccp_lattice_agrees_def, sccp_transfer_executable] >>
+    metis_tac[sccp_term_successor,sccp_transfer_values_agree])) >>
+  strip_tac >> fs[enters_block_def] >>
+  rename1 `lookup_block t.vs_current_bb fn.fn_blocks = SOME dst` >>
+  drule eval_phis_preserves_current_bb >> strip_tac >> gvs[] >>
+  `dst.bb_label = t.vs_current_bb /\ MEM dst fn.fn_blocks` by
+    metis_tac[lookup_block_label,lookup_block_MEM] >>
+  `bb_well_formed dst` by metis_tac[wf_function_bb_well_formed] >>
+  `df_at sccp_bottom (sccp_df_analyze fn) t.vs_current_bb
+      (phi_prefix_length dst.bb_instructions) =
+   sccp_joined fn (sccp_df_analyze fn) t.vs_current_bb` by
+    metis_tac[sccp_phi_prefix_df_eq, arithmeticTheory.LESS_EQ_REFL,sccp_inter_fwd] >>
+  simp[] >>
+  mp_tac (Q.SPECL [`fn`,`dst`,`s.vs_current_bb`,
+    `df_boundary sccp_bottom (sccp_df_analyze fn) s.vs_current_bb`,`t`,`s_phi`]
+    sccp_selected_edge_agrees) >>
+  simp[] >> strip_tac >> drule_all sccp_joined_agrees >>
+  simp[sccp_lattice_agrees_def,sccp_values_agree_def]
+QED
+
+Theorem sccp_prov_transfer[local]:
+  sccp_lattice_agrees lat s /\ inst_wf inst /\
+  step_inst fuel ctx inst s = OK t /\
+  (!x. x IN FDOM G ==> const_lookup lat.sl_vals x = CL_Bottom) /\
+  v IN FDOM (step_prov PG G inst t) ==>
+  const_lookup (sccp_transfer_inst fn inst lat).sl_vals v = CL_Bottom
+Proof
+  simp[step_prov_def,sccp_set_prov_domain,sccp_lattice_agrees_def] >>
+  strip_tac >- simp[sccp_transfer_keeps_unwritten] >>
+  `~is_terminator inst.inst_opcode` by metis_tac[terminator_no_outputs,MEM] >>
+  reverse (Cases_on `is_sccp_foldable inst.inst_opcode \/ inst.inst_opcode = ASSIGN`)
+  >- (imp_res_tac step_inst_ok_imp_not_phi >>
+      `MEM v inst.inst_outputs` by simp[] >>
+      mp_tac (Q.SPECL [`fn`,`inst`,`lat`,`v`] sccp_transfer_nonfoldable_bottom) >>
+      fs[const_lookup_def]) >>
+  `IS_SOME (first_prov G inst.inst_operands)` by
+    (Cases_on `inst.inst_opcode` >> fs[is_sccp_foldable_def,out_prov_def]) >>
+  fs[optionTheory.IS_SOME_EXISTS] >>
+  drule first_prov_origin >> strip_tac >>
+  `inst.inst_opcode = ADD \/ inst.inst_opcode = SUB \/ inst.inst_opcode = ASSIGN` by
+    (Cases_on `inst.inst_opcode` >> fs[is_sccp_foldable_def,out_prov_def]) >>
+  gvs[sccp_transfer_inst_def, is_terminator_def, is_sccp_foldable_def,
+      sccp_update_lookup, inst_wf_def, LENGTH_EQ_NUM_compute, const_eval_operand_def,
+      flookup_thm] >>
+  irule sccp_fold_pair_bottom >>
+  gvs[step_inst_non_invoke, step_inst_base_opcode_eqs, exec_pure2_def, AllCaseEqs()] >>
+  metis_tac[sccp_operand_defined, const_eval_operand_def]
+QED
+
+Theorem sccp_start_point[local]:
+  wf_function fn /\ fn_inst_wf fn /\ fn_entry_label fn = SOME t.vs_current_bb /\
+  t.vs_vars = FEMPTY /\ enters_block fn t u ==>
+  ^(sccp_point ``fn:ir_function`` ``u:venom_state`` ``FEMPTY:(string,num # num) fmap``)
+Proof
+  strip_tac >>
+  mp_tac (Q.SPECL [`fn`,`t`] sccp_state_agrees_entry) >>
+  simp[sccp_state_agrees_def] >> strip_tac >>
+  fs[enters_block_def] >> drule eval_phis_preserves_current_bb >> strip_tac >>
+  `bb.bb_label = t.vs_current_bb /\ MEM bb fn.fn_blocks` by
+    metis_tac[lookup_block_label,lookup_block_MEM] >>
+  `df_at sccp_bottom (sccp_df_analyze fn) t.vs_current_bb
+     (phi_prefix_length bb.bb_instructions) =
+   df_at sccp_bottom (sccp_df_analyze fn) t.vs_current_bb 0` by
+    metis_tac[sccp_phi_prefix_df_eq, arithmeticTheory.LESS_EQ_REFL] >>
+  fs[sccp_lattice_agrees_def,sccp_values_agree_def] >> metis_tac[]
+QED
+
+Theorem sccp_next_point[local]:
+  wf_function fn /\ fn_inst_wf fn /\ active_inst fn inst s /\
+  (^(sccp_point ``fn:ir_function`` ``s:venom_state`` ``G:(string,num # num) fmap``)) /\
+  t.vs_current_bb = s.vs_current_bb /\
+  sccp_values_agree (sccp_transfer_inst fn inst
+    (df_at sccp_bottom (sccp_df_analyze fn) s.vs_current_bb s.vs_inst_idx)).sl_vals t /\
+  (!v. v IN FDOM H ==> const_lookup (sccp_transfer_inst fn inst
+    (df_at sccp_bottom (sccp_df_analyze fn) s.vs_current_bb s.vs_inst_idx)).sl_vals v =
+    CL_Bottom) ==>
+  ^(sccp_point ``fn:ir_function`` ``t with vs_inst_idx := SUC s.vs_inst_idx``
+      ``H:(string,num # num) fmap``)
+Proof
+  strip_tac >> fs[active_inst_def] >>
+  `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` by metis_tac[wf_lookup_block] >>
+  `df_at sccp_bottom (sccp_df_analyze fn) s.vs_current_bb (SUC s.vs_inst_idx) =
+    sccp_transfer_inst fn inst
+      (df_at sccp_bottom (sccp_df_analyze fn) s.vs_current_bb s.vs_inst_idx)` by
+    (mp_tac (Q.SPECL [`fn`,`s.vs_current_bb`,`bb`,`s.vs_inst_idx`] sccp_intra_fwd) >> simp[]) >>
+  fs[sccp_lattice_agrees_def,sccp_transfer_executable,sccp_values_agree_def]
+QED
+
+Theorem sccp_next_step[local]:
+  wf_function fn /\ fn_inst_wf fn /\ active_inst fn inst s /\
+  ~is_terminator inst.inst_opcode /\ step_inst fuel ctx inst s = OK t /\
+  (^(sccp_point ``fn:ir_function`` ``s:venom_state`` ``G:(string,num # num) fmap``)) ==>
+  ^(sccp_point ``fn:ir_function`` ``t with vs_inst_idx := SUC s.vs_inst_idx``
+      ``step_prov PG G inst t``)
+Proof
+  strip_tac >>
+  `inst_wf inst` by metis_tac[active_inst_def,fn_inst_wf_every_bb,EVERY_EL] >>
+  drule_all step_preserves_control_flow >> strip_tac >>
+  match_mp_tac (Q.INST [`inst` |-> `inst`, `G` |-> `G`] sccp_next_point) >>
+  fs[sccp_lattice_agrees_def] >>
+  metis_tac[sccp_transfer_values_agree,sccp_prov_transfer,sccp_lattice_agrees_def]
+QED
+
+Theorem sccp_resume_point[local]:
+  wf_function fn /\ fn_inst_wf fn /\ active_inst fn callinst s /\
+  callinst.inst_opcode = INVOKE /\
+  bind_outputs callinst.inst_outputs vals (adopt_return_fmp ret (merge_callee_state s last)) =
+    SOME t /\
+  (^(sccp_point ``fn:ir_function`` ``s:venom_state`` ``G:(string,num # num) fmap``)) ==>
+  ^(sccp_point ``fn:ir_function`` ``t with vs_inst_idx := SUC s.vs_inst_idx``
+      ``DRESTRICT (G:(string,num # num) fmap) (COMPL (set callinst.inst_outputs))``)
+Proof
+  strip_tac >>
+  `inst_wf callinst` by metis_tac[active_inst_def,fn_inst_wf_every_bb,EVERY_EL] >>
+  match_mp_tac (Q.INST [`inst` |-> `callinst`, `G` |-> `G`] sccp_next_point) >>
+  simp[FDOM_DRESTRICT,sccp_transfer_keeps_unwritten] >>
+  conj_tac >- (
+    drule (Q.ISPEC `\z:venom_state. z.vs_current_bb` bind_outputs_preserves
+      |> SIMP_RULE (srw_ss()) [update_var_def]) >>
+    simp[adopt_return_fmp_def,merge_callee_state_def,AllCaseEqs()] >>
+    Cases_on `ret.iret_adopt_fmp` >> simp[]) >>
+  rw[sccp_values_agree_def] >>
+  Cases_on `MEM x callinst.inst_outputs`
+  >- (fs[sccp_lattice_agrees_def] >>
+      `const_lookup (sccp_transfer_inst fn callinst
+        (df_at sccp_bottom (sccp_df_analyze fn) s.vs_current_bb s.vs_inst_idx)).sl_vals x =
+        CL_Bottom` by
+        (mp_tac (Q.SPECL [`fn`,`callinst`,
+           `df_at sccp_bottom (sccp_df_analyze fn) s.vs_current_bb s.vs_inst_idx`,
+           `x`] sccp_transfer_nonfoldable_bottom) >>
+         simp[is_terminator_def,is_sccp_foldable_def,const_lookup_def]) >>
+      simp[sccp_value_agrees_def]) >>
+  drule_all bind_outputs_lookup_outside >> strip_tac >>
+  drule bind_outputs_labels >> strip_tac >> Cases_on `ret.iret_adopt_fmp` >>
+  fs[sccp_transfer_keeps_unwritten,sccp_lattice_agrees_def,sccp_values_agree_def,
+     lookup_var_def,adopt_return_fmp_def,merge_callee_state_def,AllCaseEqs()] >>
+  metis_tac[]
+QED
+
+Theorem sccp_frame_points[local]:
+  !vs C stk PG G tn fn inst s.
+    frame_reachable retaint vs C stk PG G tn fn inst s ==>
+    vs.vs_vars = FEMPTY /\
+    EVERY (\f. wf_function f /\ wf_ssa f /\ fn_inst_wf f) C.ctx_functions ==>
+    MEM fn C.ctx_functions /\
+    (^(sccp_point ``fn:ir_function`` ``s:venom_state`` ``G:(string,num # num) fmap``)) /\
+    EVERY (\f. MEM f.cf_fn C.ctx_functions /\ active_inst f.cf_fn f.cf_inst f.cf_state /\
+      f.cf_inst.inst_opcode = INVOKE /\
+      (^(sccp_point ``f.cf_fn`` ``f.cf_state`` ``f.cf_prov``))) stk
+Proof
+  ho_match_mp_tac frame_reachable_ind >>
+  rpt conj_tac >> rpt gen_tac >> strip_tac >>
+  simp[EVERY_MEM] >> strip_tac >> fs[EVERY_MEM]
+  >- (drule lookup_function_MEM >> strip_tac >>
+      mp_tac (Q.INST [`t` |-> `vs with <| vs_prev_bb := NONE; vs_current_bb := lbl;
+                         vs_inst_idx := 0 |>`, `u` |-> `s`] sccp_start_point) >>
+      simp[] >> metis_tac[])
+  >- (res_tac >> mp_tac (Q.INST [`PG` |-> `PG`, `inst` |-> `inst`, `ctx` |-> `C`,
+       `s` |-> `s`, `t` |-> `s'`] sccp_next_step) >> simp[] >> metis_tac[])
+  >- (res_tac >> drule_all sccp_block_point >> simp[])
+  >- (drule lookup_function_MEM >> strip_tac >>
+      drule setup_callee_fn_entry_state >> simp[fn_entry_state_def] >> strip_tac >>
+      mp_tac (Q.INST [`fn` |-> `fn'`, `t` |-> `cs`, `u` |-> `s''`] sccp_start_point) >>
+      simp[] >> metis_tac[])
+  >- (res_tac >>
+      mp_tac (Q.INST [`callinst` |-> `f.cf_inst`,`fn` |-> `f.cf_fn`,`s` |-> `f.cf_state`,
+        `last` |-> `s_end`,`ret` |-> `ret`,`vals` |-> `ret.iret_values`,`t` |-> `s'`,
+        `G` |-> `f.cf_prov`] sccp_resume_point) >> simp[])
+QED
+
 (* At every executed visit and at every saved caller frame's INVOKE, a
    variable the run tracker holds is at bottom.  By rule induction on
    frame_reachable; the frame clause is what the return rule needs.
@@ -2998,6 +3244,32 @@ Theorem sccp_tracked_bottom:
     ^(sccp_point ``fn:ir_function`` ``s:venom_state``
         ``G:(string, num # num) fmap``) /\
     EVERY (\f. ^(sccp_point ``f.cf_fn`` ``f.cf_state`` ``f.cf_prov``)) stk
+Proof
+  rpt gen_tac >> strip_tac >> drule_all sccp_frame_points >>
+  simp[EVERY_MEM] >> metis_tac[]
+QED
+
+(* READ OWED: nothing cites this before an independent truth read.
+   ADMITTED BY NAME (design item 6).  An operand of a reached instruction
+   that is tainted, or has a provenance record, is not an SCCP constant
+   there.  The provenance is op_prov, as access_ok reads it at an access's
+   address; its comparison clause reads u IN FDOM G, the same fact.
+   The tainted case: by induction over the run: SCCP folds only
+   when every operand is a constant, loads and other unfoldable outputs
+   are not constants, and out_taint is empty on every foldable opcode
+   except MUL and the shifts, whose operands are then constants and so
+   untainted.  A PHI's constant is the meet over executable edges, and the
+   edge the run took is executable. *)
+Theorem sccp_tainted_not_constant:
+  EVERY (\fn. wf_ssa fn) C.ctx_functions /\
+  o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\
+  MEM (Var v) inst.inst_operands /\
+  (op_taint tn (Var v) <> {} \/ op_prov G (Var v) <> NONE) ==>
+  !c. const_lookup
+        (df_at sccp_bottom (sccp_df_analyze fn)
+           s.vs_current_bb s.vs_inst_idx).sl_vals v <> CL_Const c
 Proof
   cheat
 QED

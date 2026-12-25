@@ -583,7 +583,7 @@ Proof
   metis_tac[pred_setTheory.SUBSET_DEF]
 QED
 
-Triviality sccp_phi_prefix_df_eq[local]:
+Theorem sccp_phi_prefix_df_eq:
   !idx f bb.
     wf_function f /\ MEM bb f.fn_blocks /\
     MEM bb.bb_label (cfg_analyze f).cfg_dfs_pre /\
@@ -808,7 +808,7 @@ Proof
   strip_tac >> fs[sccp_value_agrees_def]
 QED
 
-Triviality sccp_operand_agrees[local]:
+Theorem sccp_operand_agrees:
   !vals s op w.
     sccp_values_agree vals s /\ eval_operand op s = SOME w ==>
     sccp_value_agrees (const_eval_operand vals op) s.vs_labels w
@@ -878,7 +878,7 @@ Proof
   drule_all sccp_operand_agrees >> simp[sccp_value_agrees_def]
 QED
 
-Triviality sccp_transfer_values_agree[local]:
+Theorem sccp_transfer_values_agree:
   !f inst lat fuel ctx s v.
     inst_wf inst /\ lat.sl_executable /\ sccp_values_agree lat.sl_vals s /\
     step_inst fuel ctx inst s = OK v ==>
@@ -917,7 +917,7 @@ Proof
   simp[sccp_values_agree_def]
 QED
 
-Triviality sccp_term_successor[local]:
+Theorem sccp_term_successor:
   !f lat inst fuel ctx s v.
     inst_wf inst /\ is_terminator inst.inst_opcode /\
     lat.sl_executable /\ sccp_values_agree lat.sl_vals s /\
@@ -991,7 +991,7 @@ Proof
   simp[sccp_transfer_executable] >> decide_tac
 QED
 
-Triviality sccp_phi_pairs_resolve[local]:
+Theorem sccp_phi_pairs_resolve:
   !pred ops.
     resolve_phi pred ops =
       OPTION_MAP SND (FIND (\(lbl, op). lbl = pred) (sccp_phi_pairs ops))
@@ -1084,7 +1084,7 @@ Proof
   first_x_assum irule >> metis_tac[sccp_join_agrees]
 QED
 
-Triviality sccp_joined_agrees[local]:
+Theorem sccp_joined_agrees:
   !f st src dst s.
     MEM src (cfg_preds_of (cfg_analyze f) dst) /\
     sccp_lattice_agrees
@@ -1117,7 +1117,7 @@ Proof
   IF_CASES_TAC >> simp[] >> every_case_tac >> simp[]
 QED
 
-Triviality sccp_selected_edge_agrees[local]:
+Theorem sccp_selected_edge_agrees:
   !f bb src lat s u.
     wf_ssa f /\ MEM bb f.fn_blocks /\ bb_well_formed bb /\
     lookup_block bb.bb_label f.fn_blocks = SOME bb /\
@@ -1141,7 +1141,7 @@ Proof
   fs[bb_well_formed_def, sccp_values_agree_def] >> metis_tac[]
 QED
 
-Triviality sccp_boundary_exit_agrees[local]:
+Theorem sccp_boundary_exit_agrees:
   !f bb s.
     wf_function f /\ lookup_block bb.bb_label f.fn_blocks = SOME bb /\
     MEM bb.bb_label (cfg_analyze f).cfg_dfs_pre /\
@@ -1172,7 +1172,7 @@ Definition sccp_state_agrees_def:
       sccp_lattice_agrees (df_at sccp_bottom (sccp_df_analyze f) s.vs_current_bb 0) u
 End
 
-Triviality sccp_state_agrees_entry[local]:
+Theorem sccp_state_agrees_entry:
   !f s.
     wf_function f /\ fn_inst_wf f /\ fn_entry_label f = SOME s.vs_current_bb /\
     FDOM s.vs_vars = {} ==> sccp_state_agrees f s
