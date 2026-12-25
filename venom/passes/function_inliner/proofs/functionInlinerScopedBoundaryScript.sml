@@ -728,9 +728,10 @@ Proof
         (qpat_assum `inl_site_layout _ _ _ _ _ _`
            (strip_assume_tac o SIMP_RULE bool_ss [inl_site_layout_def, LET_THM]) >>
          `lookup_function site.site_callee.fn_name C.ctx_functions = SOME site.site_callee` by
-           (irule inl_boundary_reachable_lookup_at >> qexists_tac `shape` >>
+           (irule inl_boundary_reachable_lookup_at >> reverse conj_tac
+            >- (qexists_tac `shape` >> simp[]) >>
             fs[functionInlinerContractTheory.reachable_ctx_def,
-               fcgReachableContextTheory.reachable_ctx_def]) >>
+               fcgReachableContextTheory.reachable_ctx_def] >> metis_tac[]) >>
          metis_tac[inline_one_site_name, optionTheory.SOME_11]) >>
       metis_tac[]) >>
   gvs[inl_site_frame_position_def, inl_saved_frame_projected_def,
