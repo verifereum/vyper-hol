@@ -21,6 +21,9 @@ Ancestors
   venomLayout venomWf venomInst venomState rich_list list
   o1PartialSchedule o1FnScheduleDecomp o1FnScheduleDecompHelpers
   venomFnScheduleRunnerProps venomPipelineRunnerProps o2PassLabelRefs
+  bodyFullIntCallReturnLayout[qualified] linkedStructMemorySize[qualified]
+  vyperTypeContractContext[qualified] valueEncodingProps[qualified]
+  bodyIntCallRegisterCount[qualified]
 
 val _ = Parse.hide "tops";
 
@@ -221,6 +224,34 @@ Proof
   cheat
 QED
 
+Triviality lowered_return_type_src_checked:
+  !tops returns.
+    (returns key = NoneT \/ assignable_type tenv (returns key)) /\
+    (!vis mut nr rr name args dflts ret body.
+      MEM (FunctionDecl vis mut nr rr name args dflts ret body) tops ==>
+      ret = NoneT \/ assignable_type tenv ret) ==>
+    (build_func_return_type_src src tops returns key = NoneT \/
+     assignable_type tenv (build_func_return_type_src src tops returns key))
+Proof
+  Induct_on `tops` >- simp[build_func_return_type_src_def] >>
+  Cases_on `h` >> simp[build_func_return_type_src_def] >>
+  rpt strip_tac >> rpt (COND_CASES_TAC >> gvs[]) >> metis_tac[]
+QED
+
+Triviality lowered_return_type_mods_checked:
+  !mods.
+    (!src tops vis mut nr rr name args dflts ret body.
+      MEM (src,tops) mods /\
+      MEM (FunctionDecl vis mut nr rr name args dflts ret body) tops ==>
+      ret = NoneT \/ assignable_type tenv ret) ==>
+    (build_func_return_type_mods mods key = NoneT \/
+     assignable_type tenv (build_func_return_type_mods mods key))
+Proof
+  Induct_on `mods` >- simp[build_func_return_type_mods_def] >>
+  Cases_on `h` >> simp[build_func_return_type_mods_def] >>
+  strip_tac >> irule lowered_return_type_src_checked >> metis_tac[]
+QED
+
 (* check_contract makes a declared return type assignable, so it has a size. *)
 Theorem lowered_invoke_buffer_agrees:
   !deploy mods exps rp runtime_bc unit layouts addr art caller inst src f args.
@@ -230,7 +261,49 @@ Theorem lowered_invoke_buffer_agrees:
     inst.inst_operands = Label ^internal_label :: args ==>
     (^call_buffer <=> ^callee_buffer)
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  drule_then assume_tac vyperTypeContractContextTheory.check_contract_namespaces_ok >>
+  `!src0 tops vis mut nr rr name params dflts ret body.
+     MEM (src0,tops) mods /\
+     MEM (FunctionDecl vis mut nr rr name params dflts ret body) tops ==>
+     ret = NoneT \/ assignable_type (type_env_all_modules mods) ret` by
+    (rpt strip_tac >>
+     `ALOOKUP mods src0 = SOME tops` by
+       (irule alistTheory.ALOOKUP_ALL_DISTINCT_MEM >> fs[contract_namespaces_ok_def]) >>
+     drule_all_then mp_tac
+       vyperTypeContractStaticMapsTheory.check_contract_toplevel_decl_MEM_checked >>
+     simp[check_toplevel_decl_def]) >>
+  qabbrev_tac `key = ^fn_key` >>
+  qabbrev_tac `sft = ^struct_types` >>
+  mp_tac (Q.SPEC `mods` (Q.INST
+    [`key` |-> `key`, `tenv` |-> `type_env_all_modules mods`]
+    lowered_return_type_mods_checked)) >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  disch_then assume_tac >>
+  assume_tac (Q.SPEC `mods` (Q.INST [`sft` |-> `sft`, `key` |-> `key`]
+    bodyIntCallRegisterCountTheory.register_count_mods)) >>
+  mp_tac (Q.SPEC `mods` (Q.INST [`sft` |-> `sft`, `key` |-> `key`]
+    bodyFullIntCallReturnLayoutTheory.return_layout_mods)) >>
+  disch_then SUBST1_TAC >>
+  qabbrev_tac `ret = build_func_return_type_mods mods key` >>
+  Cases_on `ret = NoneT` >- simp[] >>
+  `assignable_type (type_env_all_modules mods) ret` by metis_tac[] >>
+  `?tv. evaluate_type (type_env_all_modules mods) ret = SOME tv` by
+    (drule_then mp_tac vyperTypeSystemTheory.assignable_type_well_formed >>
+     simp[vyperTypeSystemTheory.well_formed_type_def, optionTheory.IS_SOME_EXISTS]) >>
+  qabbrev_tac `ce = (ARB:compile_env) with ce_struct_fields := make_struct_fields_map_mods mods` >>
+  `type_memory_bytes ce ret = type_memory_size tv` by
+    (mp_tac (Q.INST [`dep` |-> `deploy`, `env` |-> `type_env_all_modules mods`,
+                     `ce` |-> `ce`, `ty` |-> `ret`, `tv` |-> `tv`]
+       (SPEC_ALL linkedStructMemorySizeTheory.make_struct_fields_map_mods_memory_size)) >>
+     simp[Abbr `ce`]) >>
+  `type_mem_bytes sft ret = type_memory_size tv` by
+    (qspecl_then [`ce`, `ret`] mp_tac structFieldsPropsTheory.type_mem_bytes_type_memory_bytes >>
+     simp[Abbr `ce`, Abbr `sft`]) >>
+  `0 < type_memory_size tv` by
+    metis_tac[vyperTypeSystemTheory.assignable_type_slot_size_pos,
+              cj 1 valueEncodingPropsTheory.type_memory_size_pos] >>
+  Cases_on `returns_stack_count (\n. MAP (FST o SND) (sft n)) ret = 0` >> fs[]
 QED
 
 (* The third conjunct of the clause.  Intended supplier that the returns are RET

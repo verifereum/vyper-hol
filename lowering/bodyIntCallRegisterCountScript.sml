@@ -16,7 +16,7 @@ Proof
   IF_CASES_TAC >> simp[compute_func_info_def]
 QED
 
-Triviality register_count_mods:
+Theorem register_count_mods:
   !mods. FST (build_func_info_mods sft mods key) =
     returns_stack_count (\n. MAP (FST o SND) (sft n))
       (build_func_return_type_mods mods key)
