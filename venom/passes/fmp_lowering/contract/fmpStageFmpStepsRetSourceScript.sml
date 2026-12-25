@@ -3,6 +3,7 @@ Ancestors
   decodeStopReach decodeAbortDefs
   fmpStageReclaimSound fmpStageOpBase ptrDiscipline list
   fmpRestoreErase livenessDefs venomInst
+  ptrStaticDiscipline
 
 Theorem fmp_stage_saved_source:
   !vs C stk PG G tn fn inst s.
@@ -41,7 +42,7 @@ Theorem fmp_stage_saved_facts:
     EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts f.cf_fn) /\
     access_ok eom f.cf_prov f.cf_fn f.cf_inst f.cf_state /\
     taint_ok f.cf_fn tn0 f.cf_inst f.cf_state /\
-    (?P. EVERY (fn_static_ptr_ok P) C.ctx_functions) /\
+    (?P. EVERY (fn_static_o2_ptr_ok P) C.ctx_functions) /\
     w2n fmp <= fmp_frame_base (w2n fmp) rest /\
     fmp_frame_base (w2n fmp) rest <= w2n f.cf_state.vs_fmp /\
     EVERY (\g. w2n g.cf_state.vs_fmp <= w2n f.cf_state.vs_fmp) rest /\
