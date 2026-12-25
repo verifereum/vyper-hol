@@ -29,7 +29,7 @@ Proof
   gvs[fresh_inst_id_def] >> metis_tac[]
 QED
 
-Theorem bo_supply_blocks_rewrite[local]:
+Theorem bo_supply_blocks_rewrite:
   !bbs supply bbs' supply_out.
     branch_opt_blocks_supply (dfg_build_function fn) live_at supply bbs = (bbs',supply_out) ==>
     set supply.irs_used_vars SUBSET set supply_out.irs_used_vars /\
