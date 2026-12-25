@@ -13406,6 +13406,302 @@ Proof
 QED
 
 
+(* ===== The counted producers of the recorded prefix =====
+
+   The text of inl_boundary_prefix at a given target activation, suspended
+   stack and target root: the three the counted history speaks of.  The
+   other records stay hidden.  One spelling for hypothesis and conclusion. *)
+val pre = ``pre : (origin_event option # joint_config) list``;
+val a = ``a : inl_activation``;
+val b = ``b : inl_activation``;
+val suspended = ``suspended : (inl_frame # inl_frame list # inl_activation) list``;
+val suspended' = ``suspended' : (inl_frame # inl_frame list # inl_activation) list``;
+
+fun inl_prefix_at pre' cfg target act saved =
+  subst
+    [pre |-> pre', ``cfg:joint_config`` |-> cfg,
+     ``target:lower_budget_event list`` |-> target, ``act:inl_activation`` |-> act,
+     ``saved:(inl_frame # inl_frame list # inl_activation) list`` |-> saved]
+    ``case cfg of JointConfig stk PG G tn fn i s oms om hs h =>
+      ?discarded n owner U B HP H f fs sites dyn root source marks tmarks tq links snapshots.
+        inl_site_boundary_projected discarded vs C C' lo D site cfg
+          n owner U B HP H f fs act saved sites dyn /\
+        occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
+        inl_boundary_discarded fn s.vs_current_bb s.vs_inst_idx (discarded owner) /\
+        inl_boundary_saved_with (inl_boundary_saved_point snapshots) discarded
+          vs C C' lo D site stk U fs act saved sites dyn /\
+        inl_boundary_windows_with opening_ok (inl_boundary_saved_point snapshots) discarded
+          vs C C' lo D site stk PG fn n owner U HP fs saved sites dyn f act /\
+        lower_budget_path F (D,lo,explicit,C) root source marks (inl_source_point cfg) /\
+        lower_budget_path F (D,lo,explicit,C') troot target tmarks tq /\
+        inl_splice_recorded_path C C' site root troot source target (inl_source_point cfg) tq links /\
+        LENGTH source = LENGTH ^pre /\ inl_boundary_root vs C root /\ inl_boundary_root vs C' troot /\
+        tq.bp_fn = act.ia_fn /\ tq.bp_state = act.ia_state /\
+        inl_boundary_target_stack tq saved /\
+        inl_boundary_snapshot_stack stk fs tq snapshots /\
+        inl_boundary_active_ghosts discarded lo sites dyn f fs s act.ia_state
+          HP PG tn tq.bp_params tq.bp_prov tq.bp_taint``;
+
+Triviality inl_counted_prefix_entry:
+  joint_initial vs C start /\ inl_site_layout C C' id ist ist' site /\
+  o1_run_state_ok vs /\ inliner_shape_ok_at shape C /\ lo <= vs.vs_alloca_next /\
+  (ctx_has_dalloca C' ==> vs.vs_alloca_next <= w2n vs.vs_initial_fmp) ==>
+  ?a troot.
+    ^(inl_prefix_at ``[] : (origin_event option # joint_config) list`` ``start:joint_config``
+        ``[] : lower_budget_event list`` a
+        ``[] : (inl_frame # inl_frame list # inl_activation) list``) /\
+    inl_fit_counted_live_history C' vs troot a [] (SUC remaining) remaining []
+      (SUC remaining) remaining
+Proof
+  cheat
+QED
+
+Triviality inl_counted_prefix_ordinary:
+  ^(inl_prefix_at pre ``JointConfig stk PG G tn fn i s oms om hs h``
+      ``dst:lower_budget_event list`` a suspended) /\
+  inl_fit_counted_live_history C' vs troot a suspended initial active_fuel saved_fuels
+    root_fuel (SUC remaining) /\
+  ~(i.inst_opcode = RETURNDATACOPY /\ in_revert_forward fn s /\ rfp_cut_safe_at fn s) /\
+  access_ok lo G fn i s /\ taint_ok fn tn i s /\
+  (~rfp_cut_safe_at fn s ==> access_ok lo G (fn with fn_blocks := []) i s) /\
+  inl_boundary_saved_taint stk /\
+  (ctx_has_dalloca C ==> allocas_below_fmp s) /\
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
+  inliner_site_fresh C ist /\ fmp_free_ctx C /\ o1_run_state_ok vs /\
+  lo <= vs.vs_alloca_next /\ EVERY (inliner_code_pred row_shape P) C.ctx_functions /\
+  LENGTH (fn_entry_insts site.site_callee) < dimword (:256) /\
+  EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
+  inl_effect_request_scope D tn s (OK post) /\
+  (!troot tmarks point j.
+    lower_budget_entry_point vs C' troot /\
+    lower_budget_path F (D,lo,explicit,C') troot dst tmarks point /\
+    raw_reachable vs C' point.bp_fn j point.bp_state ==>
+    opening_ok j point.bp_state /\
+    inliner_allocation_fits vs C' j point.bp_state /\
+    point.bp_state.vs_alloca_next < dimword (:256) /\
+    (ctx_has_dalloca C' ==> point.bp_state.vs_alloca_next <= w2n vs.vs_initial_fmp)) /\
+  joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
+    (SOME (OriginOrdinary fuel post)) q' ==>
+  ?tail b suspended' initial' active_fuel' saved_fuels'.
+    tail <> [] /\ EVERY inl_return_copy_event (TL tail) /\
+    ^(inl_prefix_at ``pre ++ [(SOME (OriginOrdinary fuel post),q')]
+          : (origin_event option # joint_config) list``
+        ``q':joint_config`` ``dst ++ tail : lower_budget_event list`` b suspended') /\
+    inl_fit_counted_live_history C' vs troot b suspended' initial' active_fuel' saved_fuels'
+      root_fuel remaining
+Proof
+  cheat
+QED
+
+(* Not one of the four asked: the step's OriginBlock case is this one. *)
+Triviality inl_counted_prefix_block_at:
+  ^(inl_prefix_at pre ``JointConfig stk PG G tn fn i s oms om hs h``
+      ``dst:lower_budget_event list`` a suspended) /\
+  inl_fit_counted_live_history C' vs troot a suspended initial active_fuel saved_fuels
+    root_fuel (SUC remaining) /\
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
+  inliner_site_fresh C ist /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
+  EVERY (inliner_code_pred row_shape P) C.ctx_functions /\ taint_ok fn tn i s /\
+  joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
+    (SOME (OriginBlock fuel sp)) q' ==>
+  ?tail b suspended' initial' active_fuel' saved_fuels'.
+    tail <> [] /\ EVERY inl_return_copy_event (TL tail) /\
+    ^(inl_prefix_at ``pre ++ [(SOME (OriginBlock fuel sp),q')]
+          : (origin_event option # joint_config) list``
+        ``q':joint_config`` ``dst ++ tail : lower_budget_event list`` b suspended') /\
+    inl_fit_counted_live_history C' vs troot b suspended' initial' active_fuel' saved_fuels'
+      root_fuel remaining
+Proof
+  cheat
+QED
+
+Triviality inl_counted_prefix_call:
+  ^(inl_prefix_at pre ``JointConfig stk PG G tn fn ci s oms om hs h``
+      ``dst:lower_budget_event list`` a suspended) /\
+  inl_fit_counted_live_history C' vs troot a suspended initial active_fuel saved_fuels
+    root_fuel (SUC remaining) /\
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
+  o1_run_state_ok vs /\ taint_ok fn tn ci s /\
+  joint_transition C (JointConfig stk PG G tn fn ci s oms om hs h) NONE q' ==>
+  ?tail b suspended' initial' active_fuel' saved_fuels'.
+    tail <> [] /\ EVERY inl_return_copy_event (TL tail) /\
+    ^(inl_prefix_at ``pre ++ [(NONE,q')] : (origin_event option # joint_config) list``
+        ``q':joint_config`` ``dst ++ tail : lower_budget_event list`` b suspended') /\
+    inl_fit_counted_live_history C' vs troot b suspended' initial' active_fuel' saved_fuels'
+      root_fuel remaining
+Proof
+  cheat
+QED
+
+Triviality inl_counted_prefix_return:
+  ^(inl_prefix_at pre ``JointConfig stk PG G tn fn i s oms om hs h``
+      ``dst:lower_budget_event list`` a suspended) /\
+  inl_fit_counted_live_history C' vs troot a suspended initial active_fuel saved_fuels
+    root_fuel (SUC remaining) /\
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
+  inliner_site_fresh C ist /\ o1_run_state_ok vs /\ fmp_free_ctx C /\
+  (?P. EVERY (inliner_code_pred row_shape P) C.ctx_functions) /\ taint_ok fn tn i s /\
+  joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
+    (SOME (OriginResume fuel fn i s ret send post)) q' ==>
+  ?tail b suspended' initial' active_fuel' saved_fuels'.
+    tail <> [] /\ EVERY inl_return_copy_event (TL tail) /\
+    ^(inl_prefix_at ``pre ++ [(SOME (OriginResume fuel fn i s ret send post),q')]
+          : (origin_event option # joint_config) list``
+        ``q':joint_config`` ``dst ++ tail : lower_budget_event list`` b suspended') /\
+    inl_fit_counted_live_history C' vs troot b suspended' initial' active_fuel' saved_fuels'
+      root_fuel remaining
+Proof
+  cheat
+QED
+
+Triviality inl_counted_prefix_step:
+  inl_before_first_cut q /\ joint_transition C q ev q' /\
+  inl_boundary_source_checks lo D C q /\
+  ^(inl_prefix_at pre ``q:joint_config`` ``dst:lower_budget_event list`` a suspended) /\
+  inl_fit_counted_live_history C' vs troot a suspended initial active_fuel saved_fuels
+    root_fuel (SUC remaining) /\
+  inl_site_layout C C' id ist ist' site /\
+  inliner_shape_ok_at shape C /\ inliner_site_fresh C ist /\
+  EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
+  LENGTH (fn_entry_insts site.site_callee) < dimword (:256) /\
+  EVERY (inliner_code_pred row_shape P) C.ctx_functions /\
+  o1_run_state_ok vs /\ fmp_free_ctx C /\
+  lo <= vs.vs_alloca_next /\
+  (!troot tmarks point j.
+    lower_budget_entry_point vs C' troot /\
+    lower_budget_path F (D,lo,explicit,C') troot dst tmarks point /\
+    raw_reachable vs C' point.bp_fn j point.bp_state ==>
+    opening_ok j point.bp_state /\
+    inliner_allocation_fits vs C' j point.bp_state /\
+    point.bp_state.vs_alloca_next < dimword (:256) /\
+    (ctx_has_dalloca C' ==> point.bp_state.vs_alloca_next <= w2n vs.vs_initial_fmp)) ==>
+  ?tail b suspended' initial' active_fuel' saved_fuels'.
+    tail <> [] /\ EVERY inl_return_copy_event (TL tail) /\
+    ^(inl_prefix_at ``pre ++ [(ev,q')] : (origin_event option # joint_config) list``
+        ``q':joint_config`` ``dst ++ tail : lower_budget_event list`` b suspended') /\
+    inl_fit_counted_live_history C' vs troot b suspended' initial' active_fuel' saved_fuels'
+      root_fuel remaining
+Proof
+  cheat
+QED
+
+(* extra is what the source run still has to do after pre: the root's fuel
+   is one more than the whole length, and what is left at prior is the rest
+   of pre and extra. *)
+Triviality inl_counted_prefix_until_row:
+  joint_initial vs C start /\ joint_segment C start pre
+    (JointConfig stk PG G tn fn i s oms om hs h) /\
+  (!k. k < LENGTH pre ==>
+    inl_before_first_cut (EL k (start::MAP SND pre)) /\
+    within_cut (EL k (start::MAP SND pre))) /\
+  inl_site_layout C C' id ist ist' site /\
+  inliner_shape_ok_at shape C /\ ctx_wf C' /\ inliner_site_fresh C ist /\
+  EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
+  EVERY (\f. LENGTH (fn_entry_insts f) < dimword (:256))
+    (reachable_ctx C).ctx_functions /\
+  inliner_ptr_row_at row_shape C /\
+  o1_run_state_ok vs /\ dead_wf D /\ fmp_free_ctx C /\
+  EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
+  reserved_intervals_wf C.ctx_global_reserved /\ fixed_region_reserved lo C /\
+  lo <= vs.vs_alloca_next /\ source_ok start /\
+  (!pre q dst ev q'.
+    joint_segment C start pre q /\
+    (!k. k < LENGTH pre ==>
+      inl_before_first_cut (EL k (start::MAP SND pre)) /\
+      within_cut (EL k (start::MAP SND pre))) /\
+    ~limit dst /\ inl_before_first_cut q /\ within_cut q /\ joint_transition C q ev q' /\
+    inl_boundary_prefix opening_ok vs C C' lo D explicit site pre q dst /\ source_ok q ==>
+    inl_boundary_source_checks lo D C q /\ source_ok q') /\
+  (ctx_has_dalloca C' ==> vs.vs_alloca_next <= w2n vs.vs_initial_fmp) /\
+  (!history root marks point j.
+    ~limit history /\ lower_budget_entry_point vs C' root /\
+    lower_budget_path F (D,lo,explicit,C') root history marks point /\
+    raw_reachable vs C' point.bp_fn j point.bp_state ==>
+    opening_ok j point.bp_state /\
+    inliner_allocation_fits vs C' j point.bp_state /\
+    point.bp_state.vs_alloca_next < dimword (:256) /\
+    (ctx_has_dalloca C' ==> point.bp_state.vs_alloca_next <= w2n vs.vs_initial_fmp)) ==>
+  ?prior q dst a suspended troot initial active_fuel saved_fuels.
+    IS_PREFIX pre prior /\ joint_segment C start prior q /\
+    ((prior = pre /\ q = JointConfig stk PG G tn fn i s oms om hs h) \/ limit dst) /\
+    source_ok q /\
+    ^(inl_prefix_at ``prior : (origin_event option # joint_config) list`` ``q:joint_config``
+        ``dst:lower_budget_event list`` a suspended) /\
+    inl_fit_counted_live_history C' vs troot a suspended initial active_fuel saved_fuels
+      (SUC (LENGTH pre + extra)) (LENGTH pre - LENGTH prior + extra) /\
+    inl_boundary_covers source_ok opening_ok vs C C' lo D explicit site start prior dst
+Proof
+  cheat
+QED
+
+Triviality inl_counted_prefix_until_scoped:
+  joint_initial vs C start /\ joint_segment C start pre
+    (JointConfig stk PG G tn fn i s oms om hs h) /\
+  (!k. k < LENGTH pre ==> case EL k (start::MAP SND pre) of
+     JointConfig ks KP K kt kfn ki st kos ko khs kh =>
+       ~cut_safe_decode_stop K kt kfn st /\
+       ~(ki.inst_opcode = RETURNDATACOPY /\ in_revert_forward kfn st /\
+         rfp_cut_safe_at kfn st)) /\
+  inl_site_layout C C' id ist ist' site /\
+  inliner_shape_ok_at shape C /\ ctx_wf C' /\ inliner_site_fresh C ist /\
+  EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
+  EVERY (\f. LENGTH (fn_entry_insts f) < dimword (:256))
+    (reachable_ctx C).ctx_functions /\
+  inliner_ptr_row_at row_shape C /\
+  o1_run_state_ok vs /\ dead_wf D /\ fmp_free_ctx C /\
+  EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
+  reserved_intervals_wf C.ctx_global_reserved /\ fixed_region_reserved lo C /\
+  lo <= vs.vs_alloca_next /\ fmp_free_ctx C' /\
+  inl_boundary_scoped_access vs C lo D /\ vs.vs_alloca_next < dimword (:256) /\
+  (ctx_has_dalloca C' ==> vs.vs_alloca_next <= w2n vs.vs_initial_fmp) /\
+  (!history root marks point j.
+    ~limit history /\ lower_budget_entry_point vs C' root /\
+    lower_budget_path F (D,lo,explicit,C') root history marks point /\
+    raw_reachable vs C' point.bp_fn j point.bp_state ==>
+    opening_ok j point.bp_state /\
+    inl_scoped_headroom_at (inl_restore_interior_at point.bp_fn point.bp_state)
+      C' point.bp_fn j point.bp_state /\
+    inliner_allocation_fits vs C' j point.bp_state /\
+    point.bp_state.vs_alloca_next < dimword (:256) /\
+    (ctx_has_dalloca C' ==> point.bp_state.vs_alloca_next <= w2n vs.vs_initial_fmp)) ==>
+  ?prior q dst a suspended troot initial active_fuel saved_fuels.
+    IS_PREFIX pre prior /\ joint_segment C start prior q /\
+    ((prior = pre /\ q = JointConfig stk PG G tn fn i s oms om hs h) \/ limit dst) /\
+    inl_boundary_scoped_source vs C q /\
+    ^(inl_prefix_at ``prior : (origin_event option # joint_config) list`` ``q:joint_config``
+        ``dst:lower_budget_event list`` a suspended) /\
+    inl_fit_counted_live_history C' vs troot a suspended initial active_fuel saved_fuels
+      (SUC (LENGTH pre + extra)) (LENGTH pre - LENGTH prior + extra) /\
+    inl_boundary_covers (inl_boundary_scoped_source vs C) opening_ok
+      vs C C' lo D explicit site start prior dst
+Proof
+  cheat
+QED
+
+(* The two result facts inl_scoped_inline_at_site_layout_at asks.
+   - ctx_wf reads the function names and the entry name only: the names by
+     inline_at_site_fn_names, ctx_wf C by inliner_shape_ctx_wf_at;
+   - fmp_free_ctx: at ShapeO1 inline_at_site_ptr_ok_at, at ShapeO2
+     inline_at_site_o2_ptr_clauses, each at the maps of
+     inliner_ptr_row_at shape C. *)
+Triviality inl_site_result_ctx_wf_at:
+  inline_at_site reach callee id C.ctx_functions ist = (fns,ist') /\
+  inliner_shape_ok_at shape C ==>
+  ctx_wf (C with ctx_functions := fns)
+Proof
+  cheat
+QED
+
+Triviality inl_site_result_fmp_free_at:
+  inline_at_site reach callee id C.ctx_functions ist = (fns,ist') /\
+  MEM callee (functionInlinerContract$reachable_ctx C).ctx_functions /\
+  EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) reach /\
+  inliner_scoped_site_inv_at shape lo D C vs ist ==>
+  fmp_free_ctx (C with ctx_functions := fns)
+Proof
+  cheat
+QED
+
 Triviality inl_scoped_counted_prefix_at:
   joint_initial vs C start /\
   joint_segment C start pre (JointConfig stk PG G tn fn i s oms om hs h) /\
