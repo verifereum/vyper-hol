@@ -1250,20 +1250,38 @@ Theorem af_ghost_stack_upto[local]:
       fn_boundary f.cf_fn
         (af_ghost_fact f.cf_fn f.cf_prov (entry_taint with t_var := f.cf_tvar)) f.cf_state) stk
 Proof
-  cheat
-QED
-
-Theorem af_ghost_stack[local]:
-  !guard vs C stk PG G tn fn inst s.
-    frame_reachable_while F guard vs C stk PG G tn fn inst s ==>
-    guard = (\G tn fn i s. ~decode_stop G tn fn s) /\ ptr_run_ok F lo C vs /\
-    EVERY (\fn. wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn) C.ctx_functions ==>
-    MEM fn C.ctx_functions /\ fn_boundary fn (af_ghost_fact fn G tn) s /\
-    EVERY (\f. MEM f.cf_fn C.ctx_functions /\
-      active_inst f.cf_fn f.cf_inst f.cf_state /\ f.cf_inst.inst_opcode = INVOKE /\
-      fn_boundary f.cf_fn
-        (af_ghost_fact f.cf_fn f.cf_prov (entry_taint with t_var := f.cf_tvar)) f.cf_state) stk
-Proof
+  `!guard vs C stk PG G tn fn inst s.
+      frame_reachable_while F guard vs C stk PG G tn fn inst s ==>
+      guard = (\G tn fn i s. ~decode_stop G tn fn s /\ gas_cut n vs s) ==>
+      frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
+        vs C stk PG G tn fn inst s` by
+    (ho_match_mp_tac frame_reachable_while_ind >>
+     rpt conj_tac >> rpt gen_tac >> strip_tac >> strip_tac >> fs[]
+     >- (irule frame_reachable_while_entry >> simp[] >> metis_tac[])
+     >- (irule (SRULE [mode_step_taint_false] (Q.SPEC `F` frame_reachable_while_next)) >>
+         simp[] >> metis_tac[])
+     >- (irule frame_reachable_while_block >> simp[] >> metis_tac[])
+     >- (irule (SRULE [callee_entry_taint_false] (Q.SPEC `F` frame_reachable_while_call)) >>
+         simp[] >> metis_tac[]) >>
+     irule frame_reachable_while_ret >> simp[] >> metis_tac[]) >>
+  `!guard vs C stk PG G tn fn inst s.
+      frame_reachable_while F guard vs C stk PG G tn fn inst s ==>
+      guard = (\G tn fn i s. ~decode_stop G tn fn s /\ gas_cut n vs s) /\
+      ptr_run_where (gas_cut n vs) F lo C vs /\
+      EVERY (\fn. wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn) C.ctx_functions ==>
+      MEM fn C.ctx_functions /\ fn_boundary fn (af_ghost_fact fn G tn) s /\
+      EVERY (\f. MEM f.cf_fn C.ctx_functions /\
+        active_inst f.cf_fn f.cf_inst f.cf_state /\ f.cf_inst.inst_opcode = INVOKE /\
+        fn_boundary f.cf_fn
+          (af_ghost_fact f.cf_fn f.cf_prov (entry_taint with t_var := f.cf_tvar)) f.cf_state) stk`
+  suffices_by
+    (rpt strip_tac >>
+     `frame_reachable_while F
+       (\G tn fn i s. ~decode_stop G tn fn s /\ gas_cut n vs s)
+       vs C stk PG G tn fn inst s` by
+       (mp_tac (Q.INST [`retaint` |-> `F`, `Q` |-> `\G tn fn i s. ~decode_stop G tn fn s`,
+                        `i` |-> `inst`] frame_reachable_while_cut) >> fs[]) >>
+     res_tac >> fs[]) >>
   ho_match_mp_tac frame_reachable_while_strongind >> rpt conj_tac >>
   rpt gen_tac >> strip_tac >> simp[EVERY_MEM] >> strip_tac >> fs[EVERY_MEM]
   >- (`!v. af_ghost_fact fn FEMPTY entry_taint v` by
@@ -1277,7 +1295,7 @@ Proof
       qexistsl_tac [`G`, `inst`, `s`, `tn`] >>
       simp[af_step_ghost_lookup] >> gen_tac >> disch_tac >>
       `taint_ok fn tn inst s` by
-        (fs[ptr_run_ok_def,ptr_state_ok_def] >> metis_tac[]) >>
+        (fs[ptr_run_where_def,ptr_state_ok_def] >> metis_tac[]) >>
       mp_tac (Q.INST [`i` |-> `inst`, `t` |-> `s'`] af_output_ghost) >>
       impl_tac >-
         (`MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
@@ -1319,6 +1337,25 @@ Proof
   simp[vi_base_def,op_prov_def,op_taint_def]
 QED
 
+Theorem af_ghost_stack[local]:
+  !guard vs C stk PG G tn fn inst s.
+    frame_reachable_while F guard vs C stk PG G tn fn inst s ==>
+    guard = (\G tn fn i s. ~decode_stop G tn fn s) /\ ptr_run_ok F lo C vs /\
+    EVERY (\fn. wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn) C.ctx_functions ==>
+    MEM fn C.ctx_functions /\ fn_boundary fn (af_ghost_fact fn G tn) s /\
+    EVERY (\f. MEM f.cf_fn C.ctx_functions /\
+      active_inst f.cf_fn f.cf_inst f.cf_state /\ f.cf_inst.inst_opcode = INVOKE /\
+      fn_boundary f.cf_fn
+        (af_ghost_fact f.cf_fn f.cf_prov (entry_taint with t_var := f.cf_tvar)) f.cf_state) stk
+Proof
+  rpt strip_tac >>
+  `ptr_run_where (gas_cut (SUC (LENGTH vs.vs_gas_readings)) vs) F lo C vs` by
+    (fs[ptr_run_where_def,ptr_run_ok_def] >> first_assum ACCEPT_TAC) >>
+  mp_tac (Q.INST [`n` |-> `SUC (LENGTH vs.vs_gas_readings)`]
+    (Q.SPECL [`guard`,`vs`,`C`,`stk`,`PG`,`G`,`tn`,`fn`,`inst`,`s`] af_ghost_stack_upto)) >>
+  fs[]
+QED
+
 Theorem af_run_fact_upto:
   EVERY (\fn. wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn) C.ctx_functions /\
   ptr_run_where (gas_cut n vs) F lo C vs /\ gas_cut n vs s /\
@@ -1332,7 +1369,11 @@ Theorem af_run_fact_upto:
        op_taint tn (Var v) =
          (case vi_base vi of NONE => {} | SOME b => op_taint tn b)) s
 Proof
-  cheat
+  strip_tac >>
+  drule af_boundary_value_stack >> simp[] >> strip_tac >>
+  qpat_x_assum `frame_reachable_while _ _ _ _ _ _ _ _ _ _ _` (mp_tac o MATCH_MP af_ghost_stack_upto) >>
+  simp[] >> strip_tac >>
+  fs[boundary_state_def,fn_boundary_avail] >> metis_tac[]
 QED
 
 (* The value and ghost invariants meet at the SSA boundary. The ghost step
@@ -1350,11 +1391,8 @@ Theorem af_run_fact:
        op_taint tn (Var v) =
          (case vi_base vi of NONE => {} | SOME b => op_taint tn b)) s
 Proof
-  strip_tac >>
-  drule af_boundary_value_stack >> simp[] >> strip_tac >>
-  qpat_x_assum `frame_reachable_while _ _ _ _ _ _ _ _ _ _ _` (mp_tac o MATCH_MP af_ghost_stack) >>
-  simp[] >> strip_tac >>
-  fs[boundary_state_def,fn_boundary_avail] >> metis_tac[]
+  mp_tac (Q.INST [`n` |-> `SUC (LENGTH vs.vs_gas_readings)`] af_run_fact_upto) >>
+  simp[ptr_run_where_def,ptr_run_ok_def]
 QED
 
 Theorem af_rewrite_base[local]:
@@ -1441,27 +1479,10 @@ Theorem af_rewrite_ghosts_upto[local]:
      x.inst_opcode = ADD /\ ?k. x.inst_operands = [Lit k; b]) /\
     op_prov G a = op_prov G b /\ op_taint tn b = {}
 Proof
-  cheat
-QED
-
-Theorem af_rewrite_ghosts[local]:
-  o1_ctx_shape_at ShapeO2 C /\ EVERY (\fn. wf_ssa fn) C.ctx_functions /\
-  ptr_run_ok F lo C vs /\
-  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
-    vs C stk PG G tn fn i s /\ taint_ok fn tn i s /\
-  af_rewrite_inst (dfg_build_function fn) (af_compute_fn_var_info fn) i = SOME x ==>
-  ?a b l out.
-    i.inst_outputs = [out] /\ x.inst_outputs = [out] /\
-    (i.inst_opcode = ADD /\ (i.inst_operands = [a; Lit l] \/ i.inst_operands = [Lit l; a]) \/
-     i.inst_opcode = SUB /\ i.inst_operands = [a; Lit l]) /\
-    (x.inst_opcode = ASSIGN /\ x.inst_operands = [b] \/
-     x.inst_opcode = ADD /\ ?k. x.inst_operands = [Lit k; b]) /\
-    op_prov G a = op_prov G b /\ op_taint tn b = {}
-Proof
   strip_tac >>
   `EVERY (\fn. wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn) C.ctx_functions` by
     fs[o1_ctx_shape_at_def, o1_fn_shape_at_def, EVERY_MEM] >>
-  drule_all af_run_fact >> strip_tac >>
+  drule_all af_run_fact_upto >> strip_tac >>
   drule_then assume_tac frame_reachable_while_unrestricted >>
   `MEM fn C.ctx_functions /\ active_inst fn i s` by
     metis_tac[frame_reachable_functions_member, frame_reachable_active_inst] >>
@@ -1501,6 +1522,24 @@ Proof
    impl_tac >- simp[] >>
    qpat_assum `vi_base binfo = SOME root_op` (fn th => REWRITE_TAC [th, optionTheory.option_case_def]) >>
    metis_tac[])
+QED
+
+Theorem af_rewrite_ghosts[local]:
+  o1_ctx_shape_at ShapeO2 C /\ EVERY (\fn. wf_ssa fn) C.ctx_functions /\
+  ptr_run_ok F lo C vs /\
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn i s /\ taint_ok fn tn i s /\
+  af_rewrite_inst (dfg_build_function fn) (af_compute_fn_var_info fn) i = SOME x ==>
+  ?a b l out.
+    i.inst_outputs = [out] /\ x.inst_outputs = [out] /\
+    (i.inst_opcode = ADD /\ (i.inst_operands = [a; Lit l] \/ i.inst_operands = [Lit l; a]) \/
+     i.inst_opcode = SUB /\ i.inst_operands = [a; Lit l]) /\
+    (x.inst_opcode = ASSIGN /\ x.inst_operands = [b] \/
+     x.inst_opcode = ADD /\ ?k. x.inst_operands = [Lit k; b]) /\
+    op_prov G a = op_prov G b /\ op_taint tn b = {}
+Proof
+  mp_tac (Q.INST [`n` |-> `SUC (LENGTH vs.vs_gas_readings)`] af_rewrite_ghosts_upto) >>
+  simp[ptr_run_where_def,ptr_run_ok_def]
 QED
 
 (* Owed.  A fold of ADD/SUB [x; c] to ASSIGN [b] or ADD [Lit d; b] keeps
@@ -1655,7 +1694,17 @@ Theorem af_ptr_state_ok_pair_upto:
   ptr_state_ok lo G tn fn inst s ==>
   ptr_state_ok lo G tn fn' inst' s
 Proof
-  cheat
+  strip_tac >> drule_all af_active >> strip_tac >>
+  Cases_on `af_rewrite_inst (dfg_build_function fn) (af_compute_fn_var_info fn) inst`
+  >- (gvs[af_transform_inst_def, ptr_state_ok_def, taint_ok_def, access_ok_def] >>
+      metis_tac[af_in_revert_forward]) >>
+  gvs[af_transform_inst_def] >>
+  `ptr_run_where (gas_cut n vs) F lo C vs` by fs[o2_safe_cut_def] >>
+  `taint_ok fn tn inst s` by fs[ptr_state_ok_def] >>
+  drule_all af_rewrite_ghosts_upto >> strip_tac >>
+  gvs[ptr_state_ok_def, taint_ok_def, access_ok_def, source_memory_read_ranges_def,
+      source_memory_write_ranges_def, op_taint_def] >>
+  gen_tac >> Cases_on `op = Lit k` >> Cases_on `op = b` >> gvs[]
 QED
 
 (* Owed.  The rewritten instruction is an ASSIGN, whose access and taint
@@ -1674,17 +1723,12 @@ Theorem af_ptr_state_ok_pair:
   ptr_state_ok lo G tn fn inst s ==>
   ptr_state_ok lo G tn fn' inst' s
 Proof
-  strip_tac >> drule_all af_active >> strip_tac >>
-  Cases_on `af_rewrite_inst (dfg_build_function fn) (af_compute_fn_var_info fn) inst`
-  >- (gvs[af_transform_inst_def, ptr_state_ok_def, taint_ok_def, access_ok_def] >>
-      metis_tac[af_in_revert_forward]) >>
-  gvs[af_transform_inst_def] >>
-  `ptr_run_ok F lo C vs` by metis_tac[ptr_discipline_of_run_ok] >>
-  `taint_ok fn tn inst s` by fs[ptr_state_ok_def] >>
-  drule_all af_rewrite_ghosts >> strip_tac >>
-  gvs[ptr_state_ok_def, taint_ok_def, access_ok_def, source_memory_read_ranges_def,
-      source_memory_write_ranges_def, op_taint_def] >>
-  gen_tac >> Cases_on `op = Lit k` >> Cases_on `op = b` >> gvs[]
+  strip_tac >>
+  `o2_safe_cut D lo (SUC (LENGTH vs.vs_gas_readings)) C vs` by
+    (fs[o2_safe_cut_def,src_inv_of_def,ptr_run_where_def,
+        taintAgreeReadWindowTheory.ptr_discipline_of_def,mem_inv_raw_reachable] >>
+     metis_tac[taint_within_upto_whole]) >>
+  metis_tac[af_ptr_state_ok_pair_upto,gas_cut_whole]
 QED
 
 (* The run carry at 4 and 15, from af_pullback, the guard clause of
