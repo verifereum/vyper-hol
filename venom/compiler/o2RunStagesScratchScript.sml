@@ -2687,9 +2687,33 @@ fun transform_keep js hyps result = ``
   ^hyps /\ ^(nb ``^o2_restore_discipline fn``) ==>
   ^(nb ``^o2_restore_discipline ^result``)``;
 
-(* SCCP at positions 6, 12 and 20. *)
+(* SCCP rewrites each instruction at its own position in its own block.
+   Supplier: sccp_block_image (sccpWeakSsa), read at one position. *)
+Theorem sccp_function_block_positions:
+  sccpDefs$sccp_function fn = SOME fn' ==>
+  LIST_REL (\b b'.
+      b'.bb_label = b.bb_label /\
+      LENGTH b'.bb_instructions = LENGTH b.bb_instructions /\
+      !k. k < LENGTH b.bb_instructions ==>
+        EL k b'.bb_instructions =
+          if (df_at sccp_bottom (sccp_df_analyze fn) b.bb_label k).sl_executable
+          then sccp_inst
+            (df_at sccp_bottom (sccp_df_analyze fn) b.bb_label k).sl_vals
+            (EL k b.bb_instructions)
+          else EL k b.bb_instructions)
+    fn.fn_blocks fn'.fn_blocks
+Proof
+  cheat
+QED
+
+(* SCCP at positions 6, 12 and 20.  Giver of the pointer clause: the walk's
+   pointer row at 5, 11 and 19.  ptr_defs_ok is no second hypothesis: the
+   row's wf_ssa (R8) gives it by ssa_form_implies_ptr_defs_ok (o2SccpPtr).
+   The closing SETFMP is kept by sccp_setfmp_unchanged (o2SccpPtr), its
+   position by sccp_function_block_positions. *)
 Theorem sccp_function_o2_restore_discipline:
-  ^(transform_keep ``[5; 11; 19]`` ``sccpDefs$sccp_function fn = SOME fn'``
+  ^(transform_keep ``[5; 11; 19]`` ``
+      (?P. o2_ptr_ok P fn) /\ sccpDefs$sccp_function fn = SOME fn'``
       ``fn':ir_function``)
 Proof
   cheat
