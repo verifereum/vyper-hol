@@ -11,35 +11,6 @@ Ancestors
   o2MiddleStretchDefs o1PassContract venomPassSchedule venomWf
   o2ScfgDjumpInvariantDefs o2FnRowCheck invokeCopyFwdCommonDefs pred_set
 
-(* TRIAL (i): dynamic separation at one entry state survives each pass from
-   39 to 43. *)
-Theorem mid_dyn_sep_carry:
-  39 <= p /\ p <= 43 /\ MEM g (ctx_fn_names C) /\
-  lookup_function g (stretch_ctx C form (p - 1) g).ctx_functions =
-    SOME (form (p - 1) g) /\
-  lookup_function g (stretch_ctx C form p g).ctx_functions = SOME (form p g) /\
-  fn_pass_step rpolicy (EL (p - 1) o2_fn_passes) observed sp (form (p - 1) g) out /\
-  out.fpo_function = form p g /\ (p = 39 ==> ir_supply_inst_ok sp) /\
-  o1_fn_shape_at ShapeO2 (stretch_ctx C form (p - 1) g) (form (p - 1) g) /\
-  o2_fn_row_djmp_inv (p - 1) (form (p - 1) g) /\
-  (!k. 37 <= k /\ k <= 56 ==> callee_first names (MAP (form k) (ctx_fn_names C))) /\
-  fn_entry_state (form (p - 1) g) s /\ fn_entry_state (form p g) s /\
-  LENGTH s.vs_call_ctx.cc_calldata < dimword (:256) /\
-  (p = 39 ==>
-   ?runner.
-     DISJOINT (COMPL {runner}) (icf_multi_defined_vars (form 38 g)) /\
-     !i. MEM i (fn_insts (form 38 g)) /\ MEM (Var runner) i.inst_operands ==>
-         (i.inst_opcode = BUMP /\
-          ?size. i.inst_operands = [Var runner; size] /\ size <> Var runner) \/
-         (i.inst_opcode = INVOKE /\
-          ?front. i.inst_operands = front ++ [Var runner] /\
-                  ~MEM (Var runner) front)) /\
-  dyn_sep_guard (stretch_ctx C form (p - 1) g) (form (p - 1) g) s ==>
-  dyn_sep_guard (stretch_ctx C form p g) (form p g) s
-Proof
-  cheat
-QED
-
 (* TRIAL (i): with no ALLOCA the static site facts are vacuous, so the
    LoadElimination site fact is dynamic separation. *)
 Theorem le_sites_ok_dyn_sep_guard:

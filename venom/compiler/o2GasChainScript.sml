@@ -25,9 +25,16 @@ QED
 
 val prefix_hyps =
   fst (dest_imp (concl o2PrefixStageFoldTheory.o2_prefix_stage));
-(* The row at 38 is state-free; it follows under D from the prefix invariant at 36 and o2_late_ptr_row_entry. *)
+(* The row at 38 is state-free; it follows under D from the prefix invariant at 36 and o2_late_ptr_row_entry.
+   No DLOAD at 42 follows by o2_no_dload_form_42 (o2GasTopConsumerScratch) from
+   the stages 30 to 36 and the row at 30 of prefix_hyps and the stretch's steps. *)
+val given_by_prefix =
+  [``o2_late_ptr_row (all_at C form 38)``,
+   ``!g. MEM g (ctx_fn_names C) ==>
+         EVERY (\i. i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES)
+           (fn_insts (form 42 g))``];
 val stretch_hyps =
-  list_mk_conj (filter (not o aconv ``o2_late_ptr_row (all_at C form 38)``)
+  list_mk_conj (filter (fn t => not (exists (aconv t) given_by_prefix))
     (strip_conj (fst (dest_imp (concl o2StretchStageFoldTheory.o2_stretch_stage)))));
 
 (* Main's stage form from the walk input to position 56.  No consumer is
