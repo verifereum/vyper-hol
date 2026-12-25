@@ -3,7 +3,8 @@ Ancestors
   loadElimDefs loadElimTransferProvenance loadElimRoundNames
   loadElimConvergence loadElimLatticeSoundHelpers
   loadElimKeyShapeInvariant o2PtrRow o1ContractMakeSsaPtrOk
-  lowerDloadPtrClosure ptrDiscipline memLocDefs pointerConfinedDefs
+  lowerDloadPtrClosure o1LowerDloadClosure[qualified]
+  ptrDiscipline memLocDefs pointerConfinedDefs pointerConfinedProps
   allocaRemapSSA cfgTransform venomFnInstsProofs pred_set
   loadElimRoundComposition loadElimActionFreshness loadElimOriginHelpers
   loadElimPhiCapture loadElimStaticPointClosure loadElimStaticPhiClosure
@@ -394,4 +395,45 @@ Proof
    LENGTH t.bb_instructions - LENGTH b.bb_instructions +
    (k - (LENGTH t.bb_instructions - LENGTH b.bb_instructions)) = k` by decide_tac >>
   metis_tac[]
+QED
+
+Theorem le_aligned_readers:
+  wf_function fn /\ wf_function g /\ fn_labels g = fn_labels fn /\
+  le_window_alignment D fn g /\
+  MEM i (fn_insts g) /\ w IN D /\ MEM (Var w) i.inst_operands ==>
+  ?b k t. MEM b fn.fn_blocks /\ k < LENGTH b.bb_instructions /\
+    lookup_block b.bb_label g.fn_blocks = SOME t /\
+    i = EL k b.bb_instructions /\
+    LENGTH t.bb_instructions - LENGTH b.bb_instructions + k < LENGTH t.bb_instructions /\
+    i = EL (LENGTH t.bb_instructions - LENGTH b.bb_instructions + k) t.bb_instructions
+Proof
+  strip_tac >>
+  `?t j. MEM t g.fn_blocks /\ j < LENGTH t.bb_instructions /\ i = EL j t.bb_instructions`
+    by metis_tac[fn_insts_mem_block, MEM_EL] >> pop_assum strip_assume_tac >>
+  `lookup_block t.bb_label g.fn_blocks = SOME t /\
+   ?b. lookup_block t.bb_label fn.fn_blocks = SOME b` by
+    metis_tac[wf_lookup_block, le_round_current_label_lookup] >>
+  pop_assum strip_assume_tac >>
+  mp_tac (Q.INST [`D` |-> `D`, `l` |-> `t.bb_label`, `t` |-> `t`,
+    `b` |-> `b`, `k` |-> `j`] (BETA_RULE le_window_position_source)) >>
+  impl_tac >- ASM_REWRITE_TAC[] >>
+  disch_then (DISJ_CASES_THEN2 assume_tac strip_assume_tac)
+  >- (fs[] >> metis_tac[]) >>
+  rename1 `k < LENGTH b.bb_instructions` >>
+  qexistsl_tac [`b`, `k`, `t`] >>
+  `b.bb_label = t.bb_label` by metis_tac[lookup_block_label] >>
+  ASM_REWRITE_TAC[] >> metis_tac[lookup_block_MEM]
+QED
+
+Theorem le_aligned_pointer_subset:
+  wf_function fn /\ wf_function g /\ fn_labels g = fn_labels fn /\
+  le_window_alignment (pointer_derived_vars fn {v}) fn g ==>
+  pointer_derived_vars g {v} SUBSET pointer_derived_vars fn {v}
+Proof
+  strip_tac >> irule o1LowerDloadClosureTheory.pointer_derived_vars_least >>
+  simp[roots_in_pointer_derived_vars] >> rpt strip_tac >>
+  drule_all (Q.INST [`D` |-> `pointer_derived_vars fn {v}`, `i` |-> `inst`, `w` |-> `u`]
+    (BETA_RULE le_aligned_readers)) >> strip_tac >>
+  metis_tac[o1LowerDloadClosureTheory.pointer_derived_vars_forward, FINITE_SING,
+    mem_fn_insts_intro, EL_MEM]
 QED
