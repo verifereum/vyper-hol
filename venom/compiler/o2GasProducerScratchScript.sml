@@ -20,6 +20,7 @@ Ancestors
   memSafeRun codegenSymO2Rel
   stackPlanGen fcgDefs irSupply venomPassSchedule venomCompilerTypes venomPipelineDriver
   venomPipelineRunner venomWf venomExecSemantics venomInst venomState
+  frameJointTransition frameJointTrace contextCodegenRel
   codegenEntryRel codegenLabelDisciplined codegenSymO2Mode codegen
   asmOptimizer
   loweringBudgetAccountCodes[qualified,ignore_grammar]
@@ -250,6 +251,54 @@ Theorem o2_producer_cut_lowered_memory:
           ^(events ``fuel':num`` ``(stage:num -> venom_context) 58``
               ``fn':ir_function`` target ``lbl':string``) =
           FILTER (\e. ~(^deleted) e) es ++ extra'
+Proof
+  cheat
+QED
+
+(* ===== The conjunct before the stop ===== *)
+
+val (producer_premises, producer_facts) =
+  let val (h, c) = dest_imp (snd (strip_forall (concl o2_producer_cut_lowered_memory)))
+  in (h, snd (strip_exists c)) end;
+
+(* ~in_revert_forward at every index before the stop of the final unit's joint
+   trace, as focus_walk_stopped_selection_own concludes it over O1's stage 9.
+   The trace is as long as asked, or it stops where the run ends, where the
+   conjunct fails, or where a GAS finds no reading.  The last clause ties the
+   index to the reading count: the k-th state is before the c-th reading when
+   fewer than c GAS were run by then.  Codegen's two guards are no reason to
+   stop here.  A stand-in: it goes when the stopped selection is stated over
+   the shape. *)
+Theorem o2_joint_trace_before_revert_forward:
+  ^producer_premises /\ ^producer_facts ==>
+  ?q0 evs qs stk PG G tn fn inst s oms om hs h.
+    joint_trace vs0 (stage 60) q0 evs qs
+      (JointConfig stk PG G tn fn inst s oms om hs h) /\
+    LENGTH evs <= m /\
+    (LENGTH evs = m \/
+     (inst.inst_opcode <> INVOKE /\
+      ((?u. step_inst 0 (stage 60) inst s = OK u /\ u.vs_halted) \/
+       (?u. step_inst 0 (stage 60) inst s = Halt u) \/
+       (?ex u. step_inst 0 (stage 60) inst s = Abort ex u) \/
+       (?err. step_inst 0 (stage 60) inst s = Error err))) \/
+     in_revert_forward fn s \/
+     (inst.inst_opcode = GAS /\ s.vs_gas_readings = []) \/
+     (inst.inst_opcode = INVOKE /\
+      ~(?callee_name ops callee args ent.
+          decode_invoke inst = SOME (callee_name,ops) /\
+          lookup_function callee_name (stage 60).ctx_functions = SOME callee /\
+          eval_operands ops s = SOME args /\
+          setup_callee callee args s = SOME ent))) /\
+    (!k. k < LENGTH evs ==>
+       case EL k (q0::qs) of
+         JointConfig stk PG G tn fn inst s oms om hs h => ~in_revert_forward fn s) /\
+    (!k c. k <= LENGTH evs ==>
+       case EL k (q0::qs) of
+         JointConfig stk PG G tn fn inst s oms om hs h =>
+           (gas_cut c vs0 s <=>
+            LENGTH (FILTER (\q. case q of
+                JointConfig stk PG G tn fn inst s oms om hs h => inst.inst_opcode = GAS)
+              (TAKE k (q0::qs))) < c))
 Proof
   cheat
 QED
