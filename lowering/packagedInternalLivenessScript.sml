@@ -1139,6 +1139,19 @@ Proof
   PairCases_on `f'` >> qspec_then `x` mp_tac classify_fold_fallback_mem >> simp[] >> metis_tac[]
 QED
 
+(* A public getter's body is packaged in the runtime unit only. *)
+Theorem checked_unit_body_origins_by_mode:
+  ^checked_classification /\ MEM (src,f) ^unit_bodies ==>
+  ~mode /\ ^getter_origin \/
+  (?tops vis mut nr rr name args ds ret ss.
+    ^declared_origin /\
+    (^ordered_caller \/
+     if mode then src = NONE /\ cf = SOME f
+     else src = NONE /\ vis = External \/ MEM (src,^raw_fn) (exported_runtime_fns mods exps)))
+Proof
+  cheat
+QED
+
 Theorem checked_unit_body_origins:
   ^checked_classification /\ MEM (src,f) ^unit_bodies ==>
   ^getter_origin \/
