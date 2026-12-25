@@ -1726,7 +1726,92 @@ QED
 Theorem ae_run_stage_same:
   ^(stage ``CFP_Simple VP_AssignElimination`` ``[7; 13; 18; 20; 31; 34]`` ``T``)
 Proof
-  cheat
+  strip_tac >>
+  drule o2RunAssignElimTheory.ae_stage_functions >> strip_tac >>
+  `C'.ctx_entry = C.ctx_entry /\ C'.ctx_global_reserved = C.ctx_global_reserved`
+    by fs[ctx_pass_stage_def] >>
+  `vs.vs_vars = FEMPTY /\ ~vs.vs_halted` by
+    fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
+  `!fn. MEM fn C.ctx_functions ==>
+    wf_function fn /\ fn_inst_wf fn /\ first_block_no_phi fn /\ ssa_weak fn /\
+    EVERY (inst_shape_ok_at ShapeO2) (fn_insts fn)` by
+    (gen_tac >> strip_tac >>
+     `o1_fn_shape_at ShapeO2 C fn /\ o2_fn_row j fn` by
+       metis_tac[o1_ctx_shape_at_def, EVERY_MEM, o2_fn_row_djmp_inv_def] >>
+     fs[o1_fn_shape_at_def, o2UnitShapePropsTheory.fn_shape_ok_at_components] >>
+     gvs[o2_fn_row_def, Excl "isPREFIX"] >>
+     metis_tac[venomWeakSsaDefsTheory.wf_ssa_ssa_weak]) >>
+  `LIST_REL (fn_bisim_fuel I) C.ctx_functions C'.ctx_functions` by
+    (simp[LIST_REL_MAP2, LIST_REL_EL_EQN, EL_MAP] >> rpt strip_tac >>
+     irule assignElimPassProofsTheory.assign_elim_pin_fn_bisim_fuel >> metis_tac[venomWeakSsaDefsTheory.ssa_weak_def, EL_MEM]) >>
+  `!fuel. terminates (run_context fuel C vs) ==>
+     frame_result_rel (run_context fuel C vs) (run_context fuel C' vs)` by
+    (rpt strip_tac >>
+     mp_tac (Q.INST [`fm` |-> `I`] fn_bisim_fuel_run_context_frame) >>
+     simp[lift_fuel_I] >> metis_tac[o1_ctx_shape_no_intret_at]) >>
+  `ctx_sim_fuel I D C C' vs vs` by
+    (simp[ctx_sim_fuel_def] >> rpt strip_tac >>
+     irule unit_result_rel_dead_result_rel >> irule frame_result_rel_unit >>
+     metis_tac[o1_ctx_shape_no_intret_at]) >>
+  `^(revert_in ``C:venom_context`` ``C':venom_context``)` by
+    (rpt strip_tac >>
+     `terminates (run_context fuel C vs)` by simp[terminates_def] >>
+     metis_tac[frame_result_rel_revert_payload]) >>
+  `^(prefix_in ``C:venom_context`` ``C':venom_context``)` by
+    (mp_tac prefix_in_of_fn_events >>
+     impl_tac >- (asm_rewrite_tac[] >> drule_all ae_fn_events >> simp[]) >>
+     disch_then ACCEPT_TAC) >>
+  `?lo. fixed_region_reserved lo C /\ ptr_discipline_of F o2_ptr_ok lo C vs` by
+    metis_tac[src_inv_of_def] >>
+  pop_assum strip_assume_tac >>
+  `o2_src_pre D lo C vs` by
+    (simp[o2RunAssignElimTheory.o2_src_pre_def, EVERY_MEM] >> metis_tac[venomWeakSsaDefsTheory.ssa_weak_def]) >>
+  drule_all ae_keep2_mem_inv >> strip_tac >>
+  drule_all ae_keep2_taint_within >> strip_tac >>
+  drule_all ae_keep2_ptr_run_carry >> strip_tac >>
+  `?P. EVERY (\fn. o2_ptr_ok P fn /\ o2_ptr_ok P (reachable_fn fn)) C.ctx_functions` by
+    metis_tac[ptr_discipline_of_run_ok] >>
+  pop_assum strip_assume_tac >>
+  `EVERY (\fn. o2_ptr_ok P fn /\ o2_ptr_ok P (reachable_fn fn)) C'.ctx_functions` by
+    (qpat_assum `C'.ctx_functions = MAP _ _` (fn th => REWRITE_TAC[th]) >>
+     simp[EVERY_MAP, combinTheory.o_DEF, EVERY_MEM] >>
+     gen_tac >> strip_tac >>
+     rename1 `MEM f C.ctx_functions` >>
+     `wf_function f /\ fn_inst_wf f /\ first_block_no_phi f /\ ssa_weak f /\
+       EVERY (inst_shape_ok_at ShapeO2) (fn_insts f)` by metis_tac[] >>
+     `o2_ptr_ok P f` by fs[EVERY_MEM] >>
+     drule_all o2AssignElimPtrTheory.assign_elim_pin_ptr_carry >> strip_tac >> simp[] >>
+     `first_block_no_phi (assign_elim_function f)` by
+       (qpat_x_assum `first_block_no_phi f`
+          (assume_tac o REWRITE_RULE[first_block_no_phi_def]) >>
+        Cases_on `f.fn_blocks` >- fs[wf_function_def, fn_has_entry_def] >>
+        fs[first_block_no_phi_def, assignElimDefsTheory.assign_elim_function_def,
+           passTransformTheory.function_map_transform_def, EVERY_MEM,
+           assignElimStructureTheory.pin_list_mem, passSharedDefsTheory.subst_operands_map_def, PULL_EXISTS] >>
+        metis_tac[]) >>
+     `assign_elim_pin_label_safe f` by metis_tac[assignElimPassProofsTheory.assign_elim_pin_shape_o2_label_safe] >>
+     metis_tac[inline_o2_ptr_reachable_from_defs, venomWeakSsaDefsTheory.ssa_weak_def, ssa_form_implies_ptr_defs_ok,
+               assignElimPassProofsTheory.assign_elim_pin_preserves_wf_function, assignElimPassProofsTheory.assign_elim_pin_preserves_fn_inst_wf]) >>
+  `EVERY (\f. f.fn_eom = NONE) C'.ctx_functions /\ fmp_free_ctx C'` by
+    (`!g. MEM g C'.ctx_functions ==>
+       g.fn_eom = NONE /\ g.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok g` by
+       (gen_tac >> disch_tac >>
+        qpat_x_assum `LIST_REL (fn_bisim_fuel I) _ _` kall_tac >>
+        qpat_x_assum `ctx_pass_stage _ _ _ _ _`
+          (strip_assume_tac o REWRITE_RULE[ctx_pass_stage_def]) >>
+        drule_all_then (strip_assume_tac o BETA_RULE) LIST_REL_MEM_IMP_R >>
+        rename1 `fn_pass_step _ _ _ _ f out` >>
+        `ssa_form f` by metis_tac[venomWeakSsaDefsTheory.ssa_weak_def] >>
+        `f.fn_eom = NONE /\ f.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok f` by
+          (fs[src_inv_of_def, fmp_free_ctx_def, EVERY_MEM] >> metis_tac[]) >>
+        drule_all o2RowPreFmpTheory.o2_assign_elimination_pre_fmp_syntax_ok >>
+        strip_tac >>
+        fs[fn_pass_step_def, venomPassDispatcherTheory.execute_configured_fn_pass_def,
+           venomPassDispatcherTheory.fn_pass_output_def, assignElimDefsTheory.assign_elim_function_def,
+           passTransformTheory.function_map_transform_def] >> gvs[]) >>
+     simp[fmp_free_ctx_def, EVERY_MEM] >> metis_tac[]) >>
+  fs[src_inv_of_def, ptr_discipline_of_run_ok, fixed_region_reserved_def] >>
+  metis_tac[]
 QED
 
 (* LoadElimination at positions 17, 26.  The row at the input and nothing
