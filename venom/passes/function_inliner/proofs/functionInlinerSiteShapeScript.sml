@@ -3067,7 +3067,8 @@ Proof
         (qpat_x_assum `is_param_opcode _` mp_tac >>
          simp[is_param_opcode_iff] >> strip_tac >> fs[inst_wf_def, LENGTH_EQ_NUM_compute]) >>
       `~is_label_operand (EL k args)` by fs[EVERY_EL] >>
-      simp[inst_wf_def, inst_shape_ok_def, label_positions_ok_def, is_read0_opcode_def]) >>
+      simp[inst_wf_def, inst_shape_ok_at_regular_opcode, inst_shape_ok_def,
+           label_positions_ok_def, is_read0_opcode_def]) >>
   Cases_on `i.inst_opcode = RET \/ i.inst_opcode = RETFMP` >> simp[] >>
   conj_tac
   >- (simp[EVERY_MEM, indexedListsTheory.MEM_MAPi, PULL_EXISTS] >> qx_gen_tac `k'` >> disch_tac >>
@@ -3078,7 +3079,8 @@ Proof
         (TAKE (LENGTH i.inst_operands - 1) i.inst_operands))` >>
       mp_tac (Q.INST [`id` |-> `0`, `v` |-> `EL k' outs`] inline_assign_syntax) >>
       simp[mk_inst_def]) >>
-  simp[inst_wf_def, inst_shape_ok_def, label_positions_ok_def, is_read0_opcode_def]
+  simp[inst_wf_def, inst_shape_ok_at_regular_opcode, inst_shape_ok_def,
+       label_positions_ok_def, is_read0_opcode_def]
 QED
 
 Theorem inline_rewrite_insts_every[local]:
