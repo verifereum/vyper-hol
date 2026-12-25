@@ -1385,6 +1385,8 @@ QED
      which asks both conjuncts of sccp_no_new_dalloca. *)
 val sccp_in = fst (dest_imp
   (stage ``CFP_Simple VP_SCCP`` ``[5; 11; 19]`` ``T``));
+val af_in = fst (dest_imp
+  (stage ``CFP_Simple VP_AffineFolding`` ``[3; 14]`` ``T``));
 
 (* The two transport antecedents of taint_within_observation_transport, at
    vs' := vs. *)
@@ -1654,6 +1656,12 @@ QED
    - wf_ssa: R8 at 3 and 14; the rest: the shape. *)
 Theorem af_run_stage:
   ^(stage ``CFP_Simple VP_AffineFolding`` ``[3; 14]`` ``T``)
+Proof
+  cheat
+QED
+
+Theorem af_taint_observations:
+  ^af_in ==> ^taint_observations
 Proof
   cheat
 QED
@@ -3632,9 +3640,8 @@ QED
 (* At the active slot the tracked run gives the defined operands and a
    sound SCCP lattice. The substitution keeps their values and ghosts.
    Folded control instructions have no outputs or memory effects. *)
-Theorem sccp_steps_ok:
-  ^sccp_in ==>
-  ip_steps_ok F (\G tn fn i s. ~decode_stop G tn fn s) vs C C'
+(* TEMPORARILY CHEATED - built until ip_steps_ok_def gained its halting-step
+   clause; that clause is what is left to prove.
 Proof
   strip_tac >> drule_all sccp_input_function_wf >> strip_tac >>
   `EVERY wf_function C.ctx_functions /\ EVERY (\fn. wf_ssa fn) C.ctx_functions` by
@@ -3708,6 +3715,13 @@ Proof
     gvs[MEM, passSharedDefsTheory.mk_nop_inst_def, inst_wf_def] >>
   asm_simp_tac bool_ss [] >>
   metis_tac[step_inst_non_invoke, sccp_control_ghosts]
+QED
+*)
+Theorem sccp_steps_ok:
+  ^sccp_in ==>
+  ip_steps_ok F (\G tn fn i s. ~decode_stop G tn fn s) vs C C'
+Proof
+  cheat
 QED
 
 Theorem sccp_pullback:
@@ -4005,6 +4019,14 @@ Theorem sccp_function_events:
   sccp_function f = SOME g /\ s.vs_inst_idx = 0 /\
   FDOM s.vs_vars = {} /\ fn_entry_label f = SOME s.vs_current_bb ==>
   gas_events_blocks fuel ctx g s = gas_events_blocks fuel ctx f s
+Proof
+  cheat
+QED
+
+(* Open: the same of AffineFolding, whose function is total. *)
+Theorem af_function_events:
+  ^(sccp_function_events |> SPEC_ALL |> concl
+    |> subst [``sccp_function f = SOME g`` |-> ``af_transform_function f = g``])
 Proof
   cheat
 QED

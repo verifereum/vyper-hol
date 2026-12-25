@@ -112,7 +112,9 @@ End
 
 (* The per-pass obligation, at reached source states and the target
    instruction at the same position.  The guard clause runs from target to
-   source: the pull-back steps the source only where the target stepped. *)
+   source: the pull-back steps the source only where the target stepped.
+   At a halting step only what final_taint shows is asked: the storage,
+   transient and immutable taints and the return data's. *)
 Definition ip_steps_ok_def:
   ip_steps_ok retaint Q vs C C' <=>
     !stk PG G tn fn inst s fn' inst'.
@@ -123,10 +125,18 @@ Definition ip_steps_ok_def:
       (Q G tn fn inst s ==>
        (inst.inst_opcode <> INVOKE ==>
           (!fuel. step_inst fuel C' inst' s = step_inst fuel C inst s) /\
-          !fuel s'. step_inst fuel C inst s = OK s' ==>
-                    step_prov PG G inst' s' = step_prov PG G inst s' /\
-                    mode_step_taint retaint inst' s s' tn =
-                      mode_step_taint retaint inst s s' tn) /\
+          (!fuel s'. step_inst fuel C inst s = OK s' ==>
+                     step_prov PG G inst' s' = step_prov PG G inst s' /\
+                     mode_step_taint retaint inst' s s' tn =
+                       mode_step_taint retaint inst s s' tn) /\
+          !fuel h. step_inst fuel C inst s = Halt h ==>
+                   (step_taint inst' s h tn).t_stor SUBSET
+                     (step_taint inst s h tn).t_stor /\
+                   (step_taint inst' s h tn).t_trans SUBSET
+                     (step_taint inst s h tn).t_trans /\
+                   (step_taint inst' s h tn).t_imm SUBSET
+                     (step_taint inst s h tn).t_imm /\
+                   ret_taint tn inst' s SUBSET ret_taint tn inst s) /\
        (inst.inst_opcode = INVOKE ==>
           !nm ops'. decode_invoke inst' = SOME (nm, ops') ==>
             ?ops. decode_invoke inst = SOME (nm, ops) /\
@@ -405,13 +415,15 @@ Proof
   simp[pullback_at_def] >> metis_tac[]
 QED
 
-(* The first antecedent of taint_within_observation_transport at
+(* The two observation antecedents of taint_within_observation_transport at
    vs' := vs: a target step that lengthens the requests has a source step
-   that does. *)
-val request_observations =
+   that does, and a halted target run has a halted source run. *)
+val observations =
   o1ContractLowerDloadTaintTheory.taint_within_observation_transport
   |> Q.INST [`vs'` |-> `vs`] |> concl |> dest_imp |> fst |> strip_conj
-  |> filter is_forall |> hd;
+  |> filter is_forall;
+val request_observations = el 1 observations;
+val final_observations = el 2 observations;
 
 Theorem ip_request_observations:
   ctx_same_layout C C' /\
@@ -435,6 +447,15 @@ Proof
   qexistsl_tac [`stk0`, `PG`, `G`, `tt`, `fn0`, `i`, `t`, `t'`, `fuel`] >>
   simp[storage_agree_except_def, word_agree_except_def, SUBSET_REFL] >>
   metis_tac[frame_reachable_while_unrestricted]
+QED
+
+(* The halting-step clause gives the taints; the states are equal. *)
+Theorem ip_final_observations:
+  ctx_same_layout C C' /\
+  ip_steps_ok F (\G tn fn i s. ~decode_stop G tn fn s) vs C C' ==>
+  ^final_observations
+Proof
+  cheat
 QED
 
 (* The per-pass memory certificate: at every reached source state, decode
@@ -1308,13 +1329,8 @@ QED
    which keeps the operand untainted.  The guard transfer needs opaque_use_ok (in
    fn_shape_ok_at ShapeO2): without it a fold through a return-PC variable
    stops the source and not the target. *)
-Theorem af_steps_ok:
-  ctx_pass_stage rpolicy (CFP_Simple VP_AffineFolding) view C C' /\
-  EVERY (\fn. wf_ssa fn) C.ctx_functions /\
-  dead_wf D /\ o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\
-  src_inv_of F o2_ptr_ok D C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline_of F o2_ptr_ok lo C vs ==>
-  ip_steps_ok F (\G tn fn i s. ~decode_stop G tn fn s) vs C C'
+(* TEMPORARILY CHEATED - built until ip_steps_ok_def gained its halting-step
+   clause; that clause is what is left to prove.
 Proof
   strip_tac >> simp[ip_steps_ok_def] >> rpt gen_tac >> strip_tac >>
   conj_tac >-
@@ -1339,6 +1355,17 @@ Proof
       step_writes_def, written_taint_def, source_memory_write_ranges_def, range_bytes_def,
       adopt_reset_def, eval_operand_def] >>
   Cases_on `eval_operand a s` >> Cases_on `eval_operand b s` >> simp[]
+QED
+*)
+Theorem af_steps_ok:
+  ctx_pass_stage rpolicy (CFP_Simple VP_AffineFolding) view C C' /\
+  EVERY (\fn. wf_ssa fn) C.ctx_functions /\
+  dead_wf D /\ o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\
+  src_inv_of F o2_ptr_ok D C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline_of F o2_ptr_ok lo C vs ==>
+  ip_steps_ok F (\G tn fn i s. ~decode_stop G tn fn s) vs C C'
+Proof
+  cheat
 QED
 
 Theorem af_pullback:
