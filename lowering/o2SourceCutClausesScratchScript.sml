@@ -128,6 +128,26 @@ Proof
   cheat
 QED
 
+(* The same with the callee's starting taint at F: the pointer clause
+   o2_pre_walk_upto_F asks of the source.  Givers: lowered_inliner_ptr_state_upto;
+   frame_reachable_while_taint_lift and taint_ok_down (calleeEntryTaintDrop,
+   local there today); and that a stop at a larger taint is one at a smaller,
+   cut_safe_decode_stop_down, being proved in o2CutSafeTaintDownScratch. *)
+Theorem lowered_inliner_ptr_state_upto_F:
+  ^(closed ``
+      !stk PG G tn fn inst s.
+        frame_reachable_while F
+          (\G tn fn inst s.
+             ~functionInlinerContract$cut_safe_decode_stop G tn fn s)
+          vs ^C stk PG G tn fn inst s /\ gas_cut ^n vs s ==>
+        (ptr_state_ok 0 G tn fn inst s \/
+         functionInlinerContract$cut_safe_decode_stop G tn fn s) /\
+        allocas_from 0 s /\
+        (ctx_has_dalloca ^C ==> allocas_below_fmp s)``)
+Proof
+  cheat
+QED
+
 (* The ranges of every access. *)
 Theorem lowered_inliner_access_upto:
   ^(closed ``

@@ -1,6 +1,6 @@
 (*
- * Scratch statement: the first O2 top with the guarded-run premise.
- * STATED, NOT PROVED.  Apart from o2IdleFwdTexts because the source premises
+ * Scratch statements: the first O2 top with the guarded-run premise, and its
+ * entry relation.  STATED, NOT PROVED.  Apart from o2IdleFwdTexts because the source premises
  * need the end-to-end theories.
  *)
 Theory o2IdleFwdTop
@@ -8,6 +8,21 @@ Ancestors
   o2IdleFwdTexts o2UntiedResult o2CompileEntry e2eModsDefs e2eDefs
   e2eCorrectness[qualified] compileUnit vyperCompiler asmOptimizer
   callTrace frameOutcome vfmExecution venomCompilerTypes venomPolicyTypes
+  linkedCallEntry codegenSymO2Mode
+
+(* The entry relation at O2's label map.  Giver:
+   opt_entry_initial_venom_state_rel_mods (linkedCallEntry), the same state at
+   O1's map: initial_venom_state_rel_mods does not read vs_labels.  Citer:
+   vyper_call_correct_mods_o2_idle_fwd. *)
+Theorem o2_entry_initial_venom_state_rel_mods:
+  !mods exps prog prog' am tx es cplan.
+    call_state_rel_mods mods exps (assemble prog') am tx es ==>
+    initial_venom_state_rel_mods mods am tx
+      (entry_venom_state prog' cplan es with
+         vs_labels := n2w o_f lo_reloc_o2 prog prog')
+Proof
+  cheat
+QED
 
 (* vyper_call_correct_mods_o2 with the premise added after the compile
    equation.  The compile equation already gives rpolicy and unit; the
