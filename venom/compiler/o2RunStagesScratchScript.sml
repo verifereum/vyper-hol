@@ -18,6 +18,9 @@
  *   callee-entry-taint boolean at F at every row.
  * The row at the output is not a stage's conclusion: the walk gives the
  * row at every position (the consumer's antecedent).
+ * Owed, each an admitted text here: lowered_window_single_def and
+ * m2v_window_single_def, the single-definition hypothesis of MakeSSA's
+ * restore carry at rows 1 and 9.
  *)
 Theory o2RunStagesScratch
 Ancestors
@@ -2760,6 +2763,26 @@ fun window_single_def X = ``
     (?di. MEM di (fn_insts fn) /\ di.inst_opcode <> PHI /\
           MEM w di.inst_outputs) /\
     LENGTH (FILTER (\i. MEM w i.inst_outputs) (fn_insts fn)) <= 1``;
+
+(* The deciding lemma of the carry below: no PHI that the output has in a
+   middle block of a window, or at the head of its closing block, reads a
+   variable derived from the window's pointer.  The window is the input's; d is
+   its DALLOCA in the output and v' the pointer's name there.  With one block
+   for both ends the head stands before the DALLOCA, outside the window. *)
+Theorem make_ssa_window_phi_clean:
+  ^(fst (dest_imp (restore_carry ``CFP_Simple VP_MakeSSA`` ``[1; 9]`` ``
+      EVERY make_ssa_precondition C.ctx_functions /\
+      ^(window_single_def ``C:venom_context``)``))) /\
+  MEM fn C.ctx_functions /\ MEM g C'.ctx_functions /\ g.fn_name = fn.fn_name /\
+  ^(nb ``^phi_window fn b0 a mids bk r v``) /\ b0 <> bk /\
+  MEM d (fn_insts g) /\ d.inst_id = (EL a b0.bb_instructions).inst_id /\
+  d.inst_outputs = [v'] /\
+  MEM b g.fn_blocks /\ MEM b.bb_label (MAP (\b. b.bb_label) (bk::mids)) /\
+  MEM p b.bb_instructions /\ p.inst_opcode = PHI ==>
+  ^(nb ``^phi_clean g v' p``)
+Proof
+  cheat
+QED
 
 (* MakeSSA at positions 2 and 10.  Its PHIs in a window are the counters'
    (loops start them at Lit 0w and step them by ADD [Var counter; Lit 1w]).
