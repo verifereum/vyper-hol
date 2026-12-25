@@ -1,7 +1,6 @@
 (*
  * Scratch statements: how the bound on label pointers read by CODECOPY,
  * code_end_offset_ok_at ShapeO2, gets from the lowered unit to the output.
- * Every Theorem here is a statement only, its proof is `cheat`.
  *
  * The bound is born at LowerDload and carried along the walk's stages.
  * Positions count from 0, as in EL k o2_fn_passes.  The walk is taken from a
@@ -19,7 +18,7 @@ Ancestors
   venomExecSemantics venomInst venomState list words finite_map
   o2ScheduleSupplyScratch o2DataLabelRefs o2PtrRowBase o2DseStale loadElimSites
   mem2varDefs dftGasAheadDefs createHaltDefs staticAbortDefs stackPlanGen o1ContractCfgNorm
-  o1PassLift cfgNormDefs irSupply
+  o1PassLift cfgNormDefs irSupply cfgWf o2PassContract o2UnitShapeDefs
   dftWaveStaticGasContract[qualified,ignore_grammar]
   requestCutTraceRoute[qualified,ignore_grammar]
 
@@ -311,6 +310,41 @@ Proof
   cheat
 QED
 
+Triviality tail_cfg_functions:
+  ctx_pass_stage rp (CFP_Simple VP_CFGNormalization) view C C' /\
+  o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_no_djmp 59) C.ctx_functions ==>
+  C'.ctx_entry = C.ctx_entry /\
+  LIST_REL (\fn fn'. fn'.fn_name = fn.fn_name /\ fn_entry_label fn' = fn_entry_label fn /\
+    fn_bisim fn fn' /\ !L. ctx_bisim C C' ==>
+      frame_sim L C C' fn fn' /\ frame_sim_rf L C C' fn fn' /\
+      frame_sim_rf_observation in_static_abort_prefix L C C' fn fn')
+    C.ctx_functions C'.ctx_functions
+Proof
+  strip_tac >> drule cfg_norm_stage_functions >> strip_tac >> simp[] >>
+  gvs[LIST_REL_EL_EQN] >> gen_tac >> disch_tac >>
+  first_x_assum drule >> strip_tac >>
+  drule cfg_norm_function_supply_identity >> strip_tac >> simp[] >>
+  `MEM (EL n C.ctx_functions) C.ctx_functions` by simp[EL_MEM] >>
+  `o1_fn_shape_at ShapeO2 C (EL n C.ctx_functions) /\
+   o2_fn_row_no_djmp 59 (EL n C.ctx_functions)` by
+    metis_tac[o1_ctx_shape_at_def, EVERY_MEM] >>
+  drule_at Any o2_cfg_norm_function_supply_facts >>
+  impl_tac >-
+    (fs[o1_fn_shape_at_def, fn_shape_ok_at_def, o2_fn_row_no_djmp_def,
+        o2_fn_row_def, EVERY_MEM, inst_shape_ok_at_def] >> metis_tac[]) >>
+  disch_then (map_every assume_tac o CONJUNCTS) >> simp[] >> gen_tac >> disch_tac >>
+  qpat_assum `!L C C'. ctx_bisim _ _ ==> _` (qspecl_then [`L`,`C`,`C'`] drule) >>
+  disch_then (qspec_then `L` (fn th =>
+    mp_tac (Q.SPEC `\_. T` (last (CONJUNCTS th))) >> simp[th,frame_sim_rf_observation_def]))
+QED
+
+val tail_cfg_memory = fn rule =>
+  strip_tac >> drule_all tail_cfg_functions >> strip_tac >>
+  `ctx_bisim C C'` by
+    (irule fn_bisim_ctx_bisim >> fs[LIST_REL_EL_EQN] >> metis_tac[]) >>
+  irule rule >> simp[] >> qexists_tac `C` >> simp[] >>
+  fs[LIST_REL_EL_EQN] >> rpt strip_tac >> metis_tac[];
+
 (* cfg_norm_stage_mem_inv and cfg_norm_stage_mem_inv_lowered_abort
    (o1ContractCfgNorm) at the O2 shape, the row at 59 giving wf_ssa and the
    absence of a DJMP: the first two arms of dft_memory_row across the last
@@ -324,7 +358,7 @@ Theorem o2_cfg_norm_stage_mem_inv:
   mem_corr_closed_rf M /\ mem_inv M C vs ==>
   mem_inv M C' vs
 Proof
-  cheat
+  tail_cfg_memory frame_sim_rf_mem_inv
 QED
 
 Theorem o2_cfg_norm_stage_mem_inv_lowered_abort:
@@ -336,7 +370,7 @@ Theorem o2_cfg_norm_stage_mem_inv_lowered_abort:
   mem_inv (\ctx fn inst s.
     in_static_abort_prefix fn s \/ lowered_mem_fact eom ctx fn inst s) C' vs
 Proof
-  cheat
+  tail_cfg_memory frame_sim_rf_observation_mem_inv_lowered_abort
 QED
 
 (* The entry the stages up to 57 run at. *)
