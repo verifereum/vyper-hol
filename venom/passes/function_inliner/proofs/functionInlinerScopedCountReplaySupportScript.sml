@@ -28,6 +28,8 @@ Ancestors
   functionInlinerSiteRel o1LowerDloadOccurrence ptrDiscipline list
   functionInlinerSiteReplayAdvanceCode functionInlinerSiteLayout
   functionInlinerDefs frameExecutionPrefix lowerDloadPtrRawReachable contextActiveInstProps
+  frameRawProjection lowerDloadPtrRuntimeSupport functionInlinerSiteCall
+  functionInlinerSiteFitFreshVars contextRawReachable functionInlinerContract cfgTransformProofs
 
 (* Owed support. Diagnostic only. *)
 Theorem inl_call_operand_clean_at:
@@ -73,7 +75,39 @@ Theorem inl_fit_clone_return_geometry_at:
   (!v. MEM v cf.cf_inst.inst_outputs ==>
     ~MEM (Var v) (MAP (clone_operand site.site_prefix (fn_labels site.site_callee)) ops))
 Proof
-  cheat
+  strip_tac >>
+  drule inl_reachable_stack_frontier >> simp[inl_stack_frontier_def] >> strip_tac >>
+  drule_all dload_frame_alloca_support >> simp[] >> strip_tac >>
+  `!fn. set (MAP (\i. i.inst_id) (FILTER (\i. i.inst_opcode = ALLOCA) (fn_insts fn))) =
+     {j.inst_id | MEM j (fn_insts fn) /\ j.inst_opcode = ALLOCA}` by
+    (simp[EXTENSION,MEM_MAP,MEM_FILTER] >> metis_tac[]) >>
+  `INJ f.if_alloca_id (FDOM f.if_state.vs_allocas) UNIV /\
+   DISJOINT (IMAGE f.if_alloca_id (FDOM f.if_state.vs_allocas)) (inl_paid_allocas [g]) /\
+   IMAGE f.if_alloca_id (FDOM f.if_state.vs_allocas) SUBSET inl_site_clone_ids site` by
+    (irule inl_fit_clone_cache_names >> simp[] >> rpt conj_tac
+     >- metis_tac[] >- metis_tac[] >- metis_tac[] >>
+     qexistsl_tac [`C`,`C'`,`id`,`ist`,`ist'`] >> simp[]) >>
+  gvs[] >>
+  drule_then strip_assume_tac inliner_shape_context_functions_at >>
+  drule_all frame_reachable_saved_raw >> simp[] >> strip_tac >>
+  `cf.cf_fn = site.site_caller /\ cf.cf_state.vs_current_bb = site.site_block.bb_label /\
+   cf.cf_state.vs_inst_idx = site.site_index` by gvs[inl_site_frame_position_def] >>
+  `active_inst site.site_caller cf.cf_inst cf.cf_state` by metis_tac[raw_reachable_active] >>
+  fs[inl_site_layout_def,LET_THM] >>
+  `ALL_DISTINCT (fn_labels site.site_caller)` by fs[wf_function_def] >>
+  drule_all active_inst_block_lookup >> strip_tac >> gvs[] >>
+  rename1 `active_inst site.site_caller ivk _` >>
+  `MEM ivk (fn_insts site.site_caller)` by metis_tac[active_inst_mem_fn_insts] >>
+  conj_tac
+  >- (Cases_on `shape` >> fs[inliner_shape_ok_at_def,inliner_shape_ok_def,LET_THM,EVERY_MEM] >>
+      metis_tac[]) >>
+  gen_tac >> strip_tac >>
+  `MEM v (fn_all_vars site.site_caller)` by
+    (qpat_x_assum `MEM ivk (fn_insts _)` mp_tac >>
+     simp[fn_insts_def,MEM_fn_insts_blocks_iff] >> metis_tac[inst_output_in_fn_all_vars]) >>
+  `!w. v <> STRCAT (inline_prefix ist.is_inline_count) w` by
+    metis_tac[inl_fit_reachable_var_fresh] >>
+  simp[functionInlinerSiteShapeTheory.inline_da_clone_operand_var] >> metis_tac[]
 QED
 
 (* Owed support. Diagnostic only. *)
