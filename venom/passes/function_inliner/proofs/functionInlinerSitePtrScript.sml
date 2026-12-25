@@ -1517,7 +1517,7 @@ Definition inline_ptr_instruction_map_def:
          !nm args. decode_invoke i = SOME (nm,args) ==> f (Label nm) = Label nm)
 End
 
-Theorem inline_ptr_map_decode[local]:
+Theorem inline_ptr_map_decode:
   j.inst_operands = MAP f i.inst_operands /\
   decode_invoke i = SOME (nm,args) /\ f (Label nm) = Label nm ==>
   decode_invoke j = SOME (nm, MAP f args) /\

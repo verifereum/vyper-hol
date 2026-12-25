@@ -6,11 +6,12 @@ Ancestors
   o1CtxShapeProps o1RequestContract o1FrameLockstep
   o1PassLift o1PassContract venomInst venomWf venomExecSemantics
   o1ContractMakeSsaPtrOk list relation finite_map
-  makeSsaCurrentPlacementDefs
+  makeSsaCurrentPlacementDefs o2PassContract dftPacketShapeFacts[qualified]
+  functionInlinerSitePtr[qualified]
 
-Theorem make_ssa_stage_presort:
+Theorem make_ssa_stage_presort_at:
   ctx_pass_stage rp (CFP_Simple VP_MakeSSA) view C C' /\
-  o1_ctx_shape C /\ EVERY make_ssa_precondition C.ctx_functions ==>
+  o1_ctx_shape_at shape C /\ EVERY make_ssa_precondition C.ctx_functions ==>
   ?C0. C' = ordered_ctx C0 /\ C0.ctx_entry = C.ctx_entry /\
     C0.ctx_global_reserved = C.ctx_global_reserved /\
     LIST_REL make_ssa_presort_run C.ctx_functions C0.ctx_functions
@@ -25,16 +26,28 @@ Proof
        (qspec_then `i` (fn th => strip_assume_tac
          (MP th (ASSUME ``i < LENGTH C.ctx_functions``)))) >>
      `MEM (EL i C.ctx_functions) C.ctx_functions` by simp[EL_MEM] >>
-     `o1_fn_shape C (EL i C.ctx_functions) /\
+     `o1_fn_shape_at shape C (EL i C.ctx_functions) /\
       make_ssa_precondition (EL i C.ctx_functions)` by
-       metis_tac[o1_ctx_shape_def, EVERY_MEM] >>
-     fs[make_ssa_precondition_def, o1_fn_shape_def] >>
+       metis_tac[dftPacketShapeFactsTheory.dft_packet_shape_member_fn, EVERY_MEM] >>
+     Cases_on `shape` >>
+     fs[make_ssa_precondition_def, o1_fn_shape_at_def, o1_fn_shape_def] >>
      drule_all make_ssa_current_fn_presort_wf_ssa >>
      simp[make_ssa_presort_run_def] >> metis_tac[]) >>
   pop_assum mp_tac >> simp[LIST_REL_O, relationTheory.O_DEF] >> strip_tac >>
   rename1 `LIST_REL make_ssa_presort_run C.ctx_functions fs` >>
   qexists_tac `C with ctx_functions := fs` >>
   gvs[LIST_REL_EL_EQN, venom_context_component_equality, LIST_EQ_REWRITE, EL_MAP]
+QED
+
+Theorem make_ssa_stage_presort:
+  ctx_pass_stage rp (CFP_Simple VP_MakeSSA) view C C' /\
+  o1_ctx_shape C /\ EVERY make_ssa_precondition C.ctx_functions ==>
+  ?C0. C' = ordered_ctx C0 /\ C0.ctx_entry = C.ctx_entry /\
+    C0.ctx_global_reserved = C.ctx_global_reserved /\
+    LIST_REL make_ssa_presort_run C.ctx_functions C0.ctx_functions
+Proof
+  MATCH_ACCEPT_TAC (REWRITE_RULE [o1_ctx_shape_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] make_ssa_stage_presort_at))
 QED
 
 Theorem make_ssa_presort_run_name[local]:
@@ -45,31 +58,32 @@ Proof
 QED
 
 Theorem make_ssa_presort_run_bisim[local]:
-  o1_fn_shape C fn /\ make_ssa_precondition fn /\ make_ssa_presort_run fn fn0 ==>
+  o1_fn_shape_at shape C fn /\ make_ssa_precondition fn /\ make_ssa_presort_run fn fn0 ==>
   fn_bisim fn fn0 /\ fn_bisim_fuel I fn fn0
 Proof
   simp[make_ssa_presort_run_def, PULL_EXISTS] >> rpt gen_tac >> strip_tac >>
   `wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\
-   first_block_no_phi fn` by fs[o1_fn_shape_def] >>
+   first_block_no_phi fn` by (Cases_on `shape` >> fs[o1_fn_shape_at_def, o1_fn_shape_def]) >>
   mp_tac (Q.INST [`fn'` |-> `ordered_fn fn0`, `fn0` |-> `fn0`]
     make_ssa_presort_entry_shape) >> simp[] >> strip_tac >>
   drule_all make_ssa_presort_fn_bisim >> simp[]
 QED
 
 Theorem make_ssa_presort_run_origin[local]:
-  o1_fn_shape C fn /\ make_ssa_precondition fn /\ make_ssa_presort_run fn fn0 /\
+  o1_fn_shape_at shape C fn /\ make_ssa_precondition fn /\ make_ssa_presort_run fn fn0 /\
   MEM i (fn_insts fn0) /\ ~MEM i.inst_opcode [PHI; ASSIGN; NOP] ==>
   ?j orig. MEM j (fn_insts fn) /\ j.inst_opcode = i.inst_opcode /\
     j.inst_operands = MAP (\op. case op of Var u => Var (orig u) | _ => op)
       i.inst_operands
 Proof
   simp[make_ssa_presort_run_def, PULL_EXISTS] >> rpt strip_tac >>
-  fs[make_ssa_precondition_def, o1_fn_shape_def] >>
+  Cases_on `shape` >>
+  fs[make_ssa_precondition_def, o1_fn_shape_at_def, o1_fn_shape_def] >>
   drule_all (SIMP_RULE (srw_ss()) [] make_ssa_presort_inst_origin) >> simp[]
 QED
 
 Theorem make_ssa_presort_run_invoke[local]:
-  o1_fn_shape C fn /\ make_ssa_precondition fn /\ make_ssa_presort_run fn fn0 /\
+  o1_fn_shape_at shape C fn /\ make_ssa_precondition fn /\ make_ssa_presort_run fn fn0 /\
   MEM call (fn_insts fn0) /\ call.inst_opcode = INVOKE /\
   decode_invoke call = SOME (name,args) ==>
   ?j ops. MEM j (fn_insts fn) /\ j.inst_opcode = INVOKE /\
@@ -78,16 +92,16 @@ Proof
   strip_tac >>
   `~MEM call.inst_opcode [PHI; ASSIGN; NOP]` by simp[] >>
   drule_all make_ssa_presort_run_origin >> strip_tac >>
-  `decode_invoke j = decode_invoke (call with inst_operands := j.inst_operands)` by
-    (simp[venomExecSemanticsTheory.decode_invoke_def] >>
-     Cases_on `j.inst_operands` >> simp[]) >>
-  gvs[mssa_decode_invoke_map] >>
+  mp_tac (Q.INST [`i` |-> `call`, `nm` |-> `name`,
+    `f` |-> `\op. case op of Var u => Var (orig u) | _ => op`]
+    functionInlinerSitePtrTheory.inline_ptr_map_decode) >>
+  simp[] >> strip_tac >>
   qexistsl_tac [`j`, `MAP (\op. case op of Var u => Var (orig u) | _ => op) args`] >>
   simp[]
 QED
 
 Theorem make_ssa_presort_run_param[local]:
-  o1_fn_shape C fn /\ make_ssa_precondition fn /\ make_ssa_presort_run fn fn0 /\
+  o1_fn_shape_at shape C fn /\ make_ssa_precondition fn /\ make_ssa_presort_run fn fn0 /\
   MEM i (fn_insts fn0) /\ is_param_opcode i.inst_opcode ==>
   ?j. MEM j (fn_insts fn) /\ j.inst_opcode = i.inst_opcode /\
     !idx. i.inst_operands = [Lit idx] ==> j.inst_operands = [Lit idx]
@@ -111,8 +125,8 @@ Proof
   Cases_on `lookup_function name C.ctx_functions` >> simp[]
 QED
 
-Theorem make_ssa_presort_arity:
-  o1_ctx_shape C /\ EVERY make_ssa_precondition C.ctx_functions /\
+Theorem make_ssa_presort_arity_at:
+  o1_ctx_shape_at shape C /\ EVERY make_ssa_precondition C.ctx_functions /\
   ctx_invoke_param_arity_ok C /\
   LIST_REL make_ssa_presort_run C.ctx_functions C0.ctx_functions ==>
   ctx_invoke_param_arity_ok C0
@@ -124,9 +138,9 @@ Proof
   rename1 `lookup_function name C.ctx_functions = SOME fn` >>
   rename1 `make_ssa_presort_run caller0 caller` >>
   `MEM fn C.ctx_functions` by metis_tac[lookup_function_MEM] >>
-  `o1_fn_shape C fn /\ make_ssa_precondition fn /\
-   o1_fn_shape C caller0 /\ make_ssa_precondition caller0` by
-    metis_tac[o1_ctx_shape_def, EVERY_MEM] >>
+  `o1_fn_shape_at shape C fn /\ make_ssa_precondition fn /\
+   o1_fn_shape_at shape C caller0 /\ make_ssa_precondition caller0` by
+    metis_tac[dftPacketShapeFactsTheory.dft_packet_shape_member_fn, EVERY_MEM] >>
   `is_param_opcode param.inst_opcode` by simp[is_param_opcode_def] >>
   drule_all make_ssa_presort_run_param >> strip_tac >>
   rename1 `MEM p (fn_insts fn)` >>
@@ -138,8 +152,18 @@ Proof
   simp[]
 QED
 
-Theorem make_ssa_presort_no_entry_params:
+Theorem make_ssa_presort_arity:
   o1_ctx_shape C /\ EVERY make_ssa_precondition C.ctx_functions /\
+  ctx_invoke_param_arity_ok C /\
+  LIST_REL make_ssa_presort_run C.ctx_functions C0.ctx_functions ==>
+  ctx_invoke_param_arity_ok C0
+Proof
+  MATCH_ACCEPT_TAC (PURE_REWRITE_RULE [o1_ctx_shape_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] make_ssa_presort_arity_at))
+QED
+
+Theorem make_ssa_presort_no_entry_params_at:
+  o1_ctx_shape_at shape C /\ EVERY make_ssa_precondition C.ctx_functions /\
   C0.ctx_entry = C.ctx_entry /\ LIST_REL make_ssa_presort_run C.ctx_functions C0.ctx_functions /\
   C0.ctx_entry = SOME name /\ lookup_function name C0.ctx_functions = SOME fn0 ==>
   entry_fn_no_params fn0
@@ -147,20 +171,40 @@ Proof
   strip_tac >> drule_all make_ssa_presort_lookup >> strip_tac >>
   `MEM fn C.ctx_functions /\ fn.fn_name = name` by
     metis_tac[lookup_function_MEM, fmpAnalysisPropsTheory.lookup_function_name] >>
-  `o1_fn_shape C fn /\ make_ssa_precondition fn` by metis_tac[o1_ctx_shape_def, EVERY_MEM] >>
-  `entry_fn_no_params fn` by fs[o1_fn_shape_def] >>
+  `o1_fn_shape_at shape C fn /\ make_ssa_precondition fn` by metis_tac[dftPacketShapeFactsTheory.dft_packet_shape_member_fn, EVERY_MEM] >>
+  `entry_fn_no_params fn` by (Cases_on `shape` >> fs[o1_fn_shape_at_def, o1_fn_shape_def]) >>
   fs[entry_fn_no_params_def, EVERY_MEM] >> rpt strip_tac >>
   drule_all make_ssa_presort_run_param >> strip_tac >> metis_tac[]
 QED
 
-Theorem make_ssa_presort_all_bisim[local]:
+Theorem make_ssa_presort_no_entry_params:
   o1_ctx_shape C /\ EVERY make_ssa_precondition C.ctx_functions /\
+  C0.ctx_entry = C.ctx_entry /\ LIST_REL make_ssa_presort_run C.ctx_functions C0.ctx_functions /\
+  C0.ctx_entry = SOME name /\ lookup_function name C0.ctx_functions = SOME fn0 ==>
+  entry_fn_no_params fn0
+Proof
+  MATCH_ACCEPT_TAC (PURE_REWRITE_RULE [o1_ctx_shape_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] make_ssa_presort_no_entry_params_at))
+QED
+
+Theorem make_ssa_presort_all_bisim[local]:
+  o1_ctx_shape_at shape C /\ EVERY make_ssa_precondition C.ctx_functions /\
   LIST_REL make_ssa_presort_run C.ctx_functions C0.ctx_functions ==>
   LIST_REL (\f g. fn_bisim f g /\ fn_bisim_fuel I f g) C.ctx_functions C0.ctx_functions
 Proof
   strip_tac >> fs[LIST_REL_EL_EQN] >> simp[] >> rpt strip_tac >>
   `MEM (EL n C.ctx_functions) C.ctx_functions` by simp[EL_MEM] >>
-  metis_tac[o1_ctx_shape_def, EVERY_MEM, make_ssa_presort_run_bisim]
+  metis_tac[dftPacketShapeFactsTheory.dft_packet_shape_member_fn, EVERY_MEM, make_ssa_presort_run_bisim]
+QED
+
+Theorem make_ssa_stage_presort_bisim_at:
+  o1_ctx_shape_at shape C /\ EVERY make_ssa_precondition C.ctx_functions /\
+  LIST_REL make_ssa_presort_run C.ctx_functions C0.ctx_functions ==>
+  ctx_bisim C C0
+Proof
+  strip_tac >> drule_all make_ssa_presort_all_bisim >>
+  simp[LIST_REL_CONJ, SF ETA_ss] >> strip_tac >>
+  irule fn_bisim_ctx_bisim >> simp[]
 QED
 
 Theorem make_ssa_stage_presort_bisim:
@@ -168,9 +212,8 @@ Theorem make_ssa_stage_presort_bisim:
   LIST_REL make_ssa_presort_run C.ctx_functions C0.ctx_functions ==>
   ctx_bisim C C0
 Proof
-  strip_tac >> drule_all make_ssa_presort_all_bisim >>
-  simp[LIST_REL_CONJ, SF ETA_ss] >> strip_tac >>
-  irule fn_bisim_ctx_bisim >> simp[]
+  MATCH_ACCEPT_TAC (PURE_REWRITE_RULE [o1_ctx_shape_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] make_ssa_stage_presort_bisim_at))
 QED
 
 Theorem make_ssa_presort_wf:
@@ -181,6 +224,29 @@ Proof
   drule_all LIST_REL_MEM_IMP_R >> simp[make_ssa_presort_run_def] >> strip_tac >> simp[]
 QED
 
+Theorem make_ssa_stage_run_context_frame_at:
+  ctx_pass_stage rp (CFP_Simple VP_MakeSSA) view C C' /\
+  o1_ctx_shape_at shape C /\ EVERY make_ssa_precondition C.ctx_functions /\
+  ctx_invoke_param_arity_ok C /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
+  terminates (run_context fuel C vs) ==>
+  frame_result_rel (run_context fuel C vs) (run_context fuel C' vs)
+Proof
+  strip_tac >> drule_all make_ssa_stage_presort_at >> strip_tac >>
+  drule_all make_ssa_presort_all_bisim >> simp[LIST_REL_CONJ, SF ETA_ss] >> strip_tac >>
+  `!n v t. run_context n C vs <> IntRet v t` by metis_tac[o1_ctx_shape_no_intret_at] >>
+  `frame_result_rel (run_context fuel C vs) (run_context fuel C0 vs)` by
+    (mp_tac (Q.INST [`fm` |-> `I`, `C'` |-> `C0`] fn_bisim_fuel_run_context_frame) >>
+     simp[lift_fuel_I]) >>
+  `ctx_invoke_param_arity_ok C0` by metis_tac[make_ssa_presort_arity_at] >>
+  `EVERY (\fn. wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn) C0.ctx_functions` by
+    metis_tac[make_ssa_presort_wf] >>
+  `!name fn0. C0.ctx_entry = SOME name /\
+    lookup_function name C0.ctx_functions = SOME fn0 ==> entry_fn_no_params fn0` by
+    metis_tac[make_ssa_presort_no_entry_params_at] >>
+  mp_tac (Q.INST [`C` |-> `C0`] make_ssa_order_ctx_run_context) >>
+  simp[] >> metis_tac[frame_result_rel_trans]
+QED
+
 Theorem make_ssa_stage_run_context_frame:
   ctx_pass_stage rp (CFP_Simple VP_MakeSSA) view C C' /\
   o1_ctx_shape C /\ EVERY make_ssa_precondition C.ctx_functions /\
@@ -188,20 +254,8 @@ Theorem make_ssa_stage_run_context_frame:
   terminates (run_context fuel C vs) ==>
   frame_result_rel (run_context fuel C vs) (run_context fuel C' vs)
 Proof
-  strip_tac >> drule_all make_ssa_stage_presort >> strip_tac >>
-  drule_all make_ssa_presort_all_bisim >> simp[LIST_REL_CONJ, SF ETA_ss] >> strip_tac >>
-  `!n v t. run_context n C vs <> IntRet v t` by metis_tac[o1_ctx_shape_no_intret] >>
-  `frame_result_rel (run_context fuel C vs) (run_context fuel C0 vs)` by
-    (mp_tac (Q.INST [`fm` |-> `I`, `C'` |-> `C0`] fn_bisim_fuel_run_context_frame) >>
-     simp[lift_fuel_I]) >>
-  `ctx_invoke_param_arity_ok C0` by metis_tac[make_ssa_presort_arity] >>
-  `EVERY (\fn. wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn) C0.ctx_functions` by
-    metis_tac[make_ssa_presort_wf] >>
-  `!name fn0. C0.ctx_entry = SOME name /\
-    lookup_function name C0.ctx_functions = SOME fn0 ==> entry_fn_no_params fn0` by
-    metis_tac[make_ssa_presort_no_entry_params] >>
-  mp_tac (Q.INST [`C` |-> `C0`] make_ssa_order_ctx_run_context) >>
-  simp[] >> metis_tac[frame_result_rel_trans]
+  MATCH_ACCEPT_TAC (PURE_REWRITE_RULE [o1_ctx_shape_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] make_ssa_stage_run_context_frame_at))
 QED
 
 Theorem make_ssa_current_fn_row_four_bisim:
@@ -313,17 +367,32 @@ Proof
 QED
 
 Theorem make_ssa_presort_run_lockstep[local]:
-  ctx_bisim C C0 /\ o1_fn_shape C fn /\ make_ssa_precondition fn /\
+  ctx_bisim C C0 /\ o1_fn_shape_at shape C fn /\ make_ssa_precondition fn /\
   make_ssa_presort_run fn fn0 ==>
   fn_entry_label fn0 = fn_entry_label fn /\
   frame_lockstep L C C0 fn fn0 (make_ssa_pos fn fn0)
 Proof
   simp[make_ssa_presort_run_def, PULL_EXISTS] >> rpt gen_tac >> strip_tac >>
   `wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\
-   first_block_no_phi fn` by fs[o1_fn_shape_def] >>
+   first_block_no_phi fn` by (Cases_on `shape` >> fs[o1_fn_shape_at_def, o1_fn_shape_def]) >>
   mp_tac (Q.INST [`fn'` |-> `ordered_fn fn0`, `fn0` |-> `fn0`]
     make_ssa_presort_entry_shape) >> simp[] >> strip_tac >>
   drule_all make_ssa_presort_frame_lockstep >> simp[]
+QED
+
+Theorem make_ssa_presort_lockstep_at:
+  o1_ctx_shape_at shape C /\ EVERY make_ssa_precondition C.ctx_functions /\
+  C0.ctx_entry = C.ctx_entry /\ LIST_REL make_ssa_presort_run C.ctx_functions C0.ctx_functions ==>
+  lockstep_ctx (\fn fn0 pos. pos = make_ssa_pos fn fn0 /\
+    o1_fn_shape_at shape C fn /\ make_ssa_precondition fn /\ make_ssa_presort_run fn fn0) L C C0
+Proof
+  strip_tac >> `ctx_bisim C C0` by metis_tac[make_ssa_stage_presort_bisim_at] >>
+  fs[lockstep_ctx_def, LIST_REL_EL_EQN] >> simp[] >> gen_tac >> strip_tac >>
+  `n < LENGTH C.ctx_functions` by gvs[] >>
+  `MEM (EL n C.ctx_functions) C.ctx_functions` by simp[EL_MEM] >>
+  `o1_fn_shape_at shape C (EL n C.ctx_functions) /\ make_ssa_precondition (EL n C.ctx_functions)` by
+    metis_tac[dftPacketShapeFactsTheory.dft_packet_shape_member_fn, EVERY_MEM] >>
+  metis_tac[make_ssa_presort_run_name, make_ssa_presort_run_lockstep]
 QED
 
 Theorem make_ssa_presort_lockstep:
@@ -332,11 +401,6 @@ Theorem make_ssa_presort_lockstep:
   lockstep_ctx (\fn fn0 pos. pos = make_ssa_pos fn fn0 /\
     o1_fn_shape C fn /\ make_ssa_precondition fn /\ make_ssa_presort_run fn fn0) L C C0
 Proof
-  strip_tac >> `ctx_bisim C C0` by metis_tac[make_ssa_stage_presort_bisim] >>
-  fs[lockstep_ctx_def, LIST_REL_EL_EQN] >> simp[] >> gen_tac >> strip_tac >>
-  `n < LENGTH C.ctx_functions` by gvs[] >>
-  `MEM (EL n C.ctx_functions) C.ctx_functions` by simp[EL_MEM] >>
-  `o1_fn_shape C (EL n C.ctx_functions) /\ make_ssa_precondition (EL n C.ctx_functions)` by
-    metis_tac[o1_ctx_shape_def, EVERY_MEM] >>
-  metis_tac[make_ssa_presort_run_name, make_ssa_presort_run_lockstep]
+  MATCH_ACCEPT_TAC (PURE_REWRITE_RULE [o1_ctx_shape_at_o1, o1_fn_shape_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] make_ssa_presort_lockstep_at))
 QED
