@@ -216,7 +216,7 @@ Proof
   qexists_tac ‘s’ >> fs[Abbr‘i’, lookup_var_def]
 QED
 
-Theorem boundary_state_jump[local]:
+Theorem boundary_state_jump:
   wf_function fn /\ fn_inst_wf fn /\ fn_local_fact fn Q /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   boundary_state fn Q s /\ s.vs_inst_idx < LENGTH bb.bb_instructions /\

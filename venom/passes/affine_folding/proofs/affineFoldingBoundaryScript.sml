@@ -138,7 +138,7 @@ Proof
   first_x_assum drule >> simp[af_info_step_other]
 QED
 
-Theorem af_info_prefix_agrees[local]:
+Theorem af_info_prefix_agrees:
   !pre info.
     ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) (pre ++ tail))) /\
     ALOOKUP (FOLDL af_compute_info_step [] pre) v = SOME info ==>
@@ -154,7 +154,7 @@ Proof
   disch_then (qspec_then ‘FOLDL af_compute_info_step [] pre’ mp_tac) >> simp[]
 QED
 
-Theorem af_info_at_definition[local]:
+Theorem af_info_at_definition:
   wf_ssa fn /\ fn_insts fn = pre ++ inst::tail /\ MEM v inst.inst_outputs ==>
   ALOOKUP (af_compute_fn_var_info fn) v =
   ALOOKUP (af_compute_info_step (FOLDL af_compute_info_step [] pre) inst) v

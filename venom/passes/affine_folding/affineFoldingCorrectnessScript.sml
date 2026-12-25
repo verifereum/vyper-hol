@@ -127,7 +127,7 @@ Proof
      af_transform_inst_phi, af_transform_inst_not_phi]
 QED
 
-Theorem af_rewrite_step_at_boundary[local]:
+Theorem af_rewrite_step_at_boundary:
   wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME inst /\
