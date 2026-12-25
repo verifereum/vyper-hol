@@ -1575,7 +1575,7 @@ Proof
   `eval_operand op v = eval_operand op u` by metis_tac[eval_operand_equiv] >>
   `state_equiv vars v u` by metis_tac[state_equiv_sym] >>
   `(i with inst_operands := [Var c; Label yes; Label no]) = i` by
-    (Cases_on `i` >> fs[]) >>
+    simp[instruction_component_equality] >>
   `result_equiv vars
     (step_inst k X (i with inst_operands := [op; Label no; Label yes]) v)
     (step_inst k X i u)` by
@@ -1675,11 +1675,41 @@ Proof
      metis_tac[MEM_fn_insts, lookup_block_MEM, EL_MEM, MEM]) >>
   `get_instruction (bb with bb_instructions := FRONT bb.bb_instructions ++
     [<|inst_id := id; inst_opcode := ISZERO;
-       inst_operands := [Var cond]; inst_outputs := [tmp]|>; j]) v.vs_inst_idx =
+       inst_operands := [Var cond]; inst_outputs := [tmp];
+       inst_error_msg := NONE; inst_alloc_pin := NONE|>; j]) v.vs_inst_idx =
     SOME <|inst_id := id; inst_opcode := ISZERO;
-           inst_operands := [Var cond]; inst_outputs := [tmp]|>` by
+           inst_operands := [Var cond]; inst_outputs := [tmp];
+       inst_error_msg := NONE; inst_alloc_pin := NONE|>` by
     simp[get_instruction_def, EL_APPEND2] >>
-  drule_all stretch_bo_jnz_insert >>
+  `!inst c yes no u v vars tmp x tb id X.
+    inst.inst_opcode = JNZ /\ inst.inst_operands = [Var c; Label yes; Label no] /\
+    state_equiv vars u v /\ c NOTIN vars /\ tmp IN vars /\
+    lookup_var c u = SOME x /\
+    get_instruction tb v.vs_inst_idx =
+      SOME <|inst_id := id; inst_opcode := ISZERO;
+             inst_operands := [Var c]; inst_outputs := [tmp];
+             inst_error_msg := NONE; inst_alloc_pin := NONE|> ==>
+    ?v'. quiet_step X tb v v' /\ v'.vs_inst_idx = SUC v.vs_inst_idx /\
+         (!k. result_equiv vars (step_inst k X inst u)
+           (step_inst k X (inst with inst_operands := [Var tmp; Label no; Label yes]) v'))` by
+    (rpt (pop_assum kall_tac) >> rpt gen_tac >>
+     strip_tac >>
+     `lookup_var c v = SOME x` by metis_tac[state_equiv_def, execution_equiv_def] >>
+     qabbrev_tac `w = update_var tmp (bool_to_word (x = 0w)) v` >>
+     qexists_tac `w with vs_inst_idx := SUC v.vs_inst_idx` >> simp[] >>
+     conj_tac
+     >- (simp[quiet_step_def, is_terminator_def] >>
+         qexistsl_tac [`0`, `w`] >>
+         simp[step_inst_non_invoke, step_inst_base_ISZERO, exec_pure1_def,
+              eval_operand_def, Abbr `w`]) >>
+     gen_tac >>
+     simp[step_inst_non_invoke, step_inst_base_opcode_eqs, eval_operand_def,
+          Abbr `w`, lookup_var_def, update_var_def, FLOOKUP_UPDATE] >>
+     Cases_on `x = 0w` >>
+     fs[bool_to_word_def, jump_to_def, result_equiv_def, state_equiv_def,
+        execution_equiv_def, execution_frame_def, lookup_var_def, FLOOKUP_UPDATE] >>
+     metis_tac[]) >>
+  pop_assum drule_all >>
   disch_then (qspec_then `X` (qx_choose_then `next` strip_assume_tac)) >>
   qexistsl_tac [`next`, `j`] >>
   simp[RTC_SINGLE, get_instruction_def, EL_APPEND2, Abbr `j`]
