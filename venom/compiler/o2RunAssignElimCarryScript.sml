@@ -1484,6 +1484,31 @@ Proof
   rpt strip_tac >> res_tac >> res_tac >> decide_tac
 QED
 
+Theorem keep2_mem_list_rel:
+  inst_wf i /\ i.inst_opcode <> DRET /\ j.inst_opcode = i.inst_opcode /\
+  LIST_REL (\op newop. eval_operand newop t = eval_operand op s /\
+                      (!w. op = Lit w ==> newop = op))
+    i.inst_operands j.inst_operands /\
+  execution_frame (s with vs_gas_readings := []) = execution_frame (t with vs_gas_readings := []) /\
+  (mem_check_exempt fn i s ==> mem_check_exempt fn' j t) ==>
+  (raw_mem_ok C fn i s ==> raw_mem_ok C' fn' j t) /\
+  (dload_offset_ok C fn i s ==> dload_offset_ok C' fn' j t)
+Proof
+  strip_tac >>
+  `t.vs_alloca_next = s.vs_alloca_next /\ t.vs_fmp = s.vs_fmp /\
+   t.vs_initial_fmp = s.vs_initial_fmp /\ t.vs_code = s.vs_code /\
+   t.vs_data_section = s.vs_data_section` by
+    fs[execution_frame_def, venom_state_component_equality] >>
+  drule_all_then strip_assume_tac keep2_ranges_list_rel >>
+  conj_tac
+  >- (simp[raw_mem_ok_def, inst_mem_ok_in_fn_def, inst_mem_below_frontiers_def,
+           GSYM in_revert_forward_def, GSYM mem_check_exempt_def] >>
+      disch_then (map_every ASSUME_TAC o CONJUNCTS) >> conj_tac >- metis_tac[] >>
+      qpat_x_assum `dalloca_no_wrap i s` mp_tac >>
+      rw[dalloca_no_wrap_def] >> gvs[LIST_REL_CONS2] >> metis_tac[]) >>
+  rw[dload_offset_ok_def] >> gvs[LIST_REL_CONS2] >> metis_tac[]
+QED
+
 Theorem keep2_mem_map:
   inst_wf i /\ i.inst_opcode <> DRET /\ (!w. f (Lit w) = Lit w) /\
   j = i with inst_operands := MAP f i.inst_operands /\
@@ -1494,23 +1519,8 @@ Theorem keep2_mem_map:
   (raw_mem_ok C fn i s ==> raw_mem_ok C' fn' j t) /\
   (dload_offset_ok C fn i s ==> dload_offset_ok C' fn' j t)
 Proof
-  strip_tac >>
-  `t.vs_alloca_next = s.vs_alloca_next /\ t.vs_fmp = s.vs_fmp /\
-   t.vs_initial_fmp = s.vs_initial_fmp /\ t.vs_code = s.vs_code /\
-   t.vs_data_section = s.vs_data_section` by
-    fs[execution_frame_def,venom_state_component_equality] >>
-  `source_memory_read_ranges j t = source_memory_read_ranges i s /\
-   source_memory_write_ranges j t = source_memory_write_ranges i s` by
-     metis_tac[keep2_ranges_map] >>
-  conj_tac
-  >- (simp[raw_mem_ok_def,inst_mem_ok_in_fn_def,inst_mem_below_frontiers_def,GSYM in_revert_forward_def] >>
-      disch_then (map_every ASSUME_TAC o CONJUNCTS) >> conj_tac >- metis_tac[] >>
-      qpat_x_assum `dalloca_no_wrap i s` mp_tac >>
-      simp[dalloca_no_wrap_def,MAP_EQ_CONS,PULL_EXISTS] >>
-      rpt strip_tac >> gvs[] >> metis_tac[]) >>
-  simp[dload_offset_ok_def,MAP_EQ_CONS,PULL_EXISTS] >>
-  rpt strip_tac >> gvs[] >> metis_tac[]
-
+  strip_tac >> gvs[] >> irule keep2_mem_list_rel >>
+  fs[LIST_REL_EL_EQN, EL_MAP, EL_MEM, mem_check_exempt_def] >> metis_tac[]
 QED
 
 Theorem ae_keep2_mem_carry:

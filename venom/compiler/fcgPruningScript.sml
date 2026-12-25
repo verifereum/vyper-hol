@@ -318,3 +318,33 @@ Proof
     (irule lookup_function_prune_fcg_reachable >> simp[]) >>
   gvs[]
 QED
+
+(* Only the calls of the functions retained by pruning enter the DFS. *)
+Theorem fcg_analyze_prune_reachable_wf:
+  fcg = fcg_analyze unit.cu_context /\
+  ctx_has_entry (prune_unit_fcg_unreachable unit fcg).cu_context /\
+  wf_invoke_targets (prune_unit_fcg_unreachable unit fcg).cu_context ==>
+  fcg_analyze (prune_unit_fcg_unreachable unit fcg).cu_context = fcg
+Proof
+  strip_tac >>
+  qpat_x_assum `ctx_has_entry _` (strip_assume_tac o SIMP_RULE bool_ss
+    [ctx_has_entry_def, prune_unit_fcg_unreachable_fields,
+     ctx_fn_names_def, prune_fcg_unreachable_names, listTheory.MEM_FILTER]) >>
+  `fcg_analyze (prune_unit_fcg_unreachable unit fcg).cu_context =
+   fcg_analyze unit.cu_context` suffices_by metis_tac[] >>
+  qpat_x_assum `fcg = _` kall_tac >>
+  simp[fcg_analyze_def, prune_unit_fcg_unreachable_fields] >>
+  irule fcg_dfs_lookup_sim >>
+  qexists_tac `fcg_is_reachable fcg` >>
+  simp[lookup_function_prune_fcg_reachable] >>
+  rpt strip_tac >>
+  `fn_directly_calls (prune_unit_fcg_unreachable unit fcg).cu_context
+     name callee` by
+    (fs[fn_directly_calls_def] >> metis_tac[lookup_function_prune_fcg_reachable]) >>
+  pop_assum mp_tac >> simp[fn_directly_calls_def] >>
+  disch_then (qx_choosel_then [`func`,`inst`,`rest`] strip_assume_tac) >>
+  qpat_x_assum `wf_invoke_targets _`
+    (qspecl_then [`func`,`inst`] mp_tac o REWRITE_RULE [wf_invoke_targets_def]) >>
+  impl_tac >- metis_tac[lookup_function_MEM] >>
+  simp[ctx_fn_names_def, prune_fcg_unreachable_names, listTheory.MEM_FILTER]
+QED

@@ -7,7 +7,7 @@ Ancestors
   ptrDiscipline venomWf venomState list pred_set
 
 (* Widen the shared-state agreement masks to the source dead sets. *)
-Theorem guarded_shared_storage_taint[local]:
+Theorem guarded_shared_storage_taint:
   dead_wf D /\ s.vs_call_ctx.cc_address = t.vs_call_ctx.cc_address /\
   ld_shared_agree D s.vs_call_ctx.cc_address tn s t /\
   tn.t_stor SUBSET D.d_stor s.vs_call_ctx.cc_address

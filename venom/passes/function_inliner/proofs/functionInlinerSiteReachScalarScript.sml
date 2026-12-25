@@ -244,7 +244,7 @@ Proof
   simp[lookup_var_def]
 QED
 
-Triviality scalar_zero_param:
+Theorem inl_reach_zero_param_output:
   i.inst_opcode = PARAM /\ j.inst_opcode = PARAM /\
   inst_wf i /\
   i.inst_outputs = [out] /\ j.inst_outputs = [f.if_var out] /\
@@ -447,7 +447,7 @@ Proof
          irule (Q.INST [`HP` |-> `w.rw_occ_params`, `PG` |-> `s.rc_params`,
                         `tPG` |-> `t.rc_params`, `i` |-> `s.rc_inst`, `j` |-> `t.rc_inst`,
                         `sp` |-> `sp`, `target` |-> `t.rc_state`, `tG` |-> `t.rc_prov`]
-                       scalar_zero_param) >>
+                       inl_reach_zero_param_output) >>
          qexistsl_tac [`s`,`sp`,`t`,`w`] >> fs[]) >>
      `inl_scalar_affine s.rc_inst.inst_opcode` by
        (`out_prov s.rc_params s.rc_prov s.rc_inst sp <> NONE` by simp[] >>

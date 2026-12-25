@@ -138,7 +138,7 @@ Proof
   drule_at (Pos last) fmp_context_focus_floor_geometry >> gvs[] >> simp[fmp_sites_ok_def, FLOOKUP_EMPTY]
 QED
 
-Triviality raw_reachable_no_phi:
+Theorem raw_reachable_no_phi:
   !vr X g i s. raw_reachable vr X g i s ==>
   EVERY wf_function X.ctx_functions ==> i.inst_opcode <> PHI
 Proof

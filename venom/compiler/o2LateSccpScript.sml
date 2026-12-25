@@ -65,7 +65,7 @@ Proof
      irule LIST_REL_refl >> simp[const_subst_var_preimage]) >> simp[]
 QED
 
-Triviality sccp_update_lookup:
+Theorem sccp_update_lookup:
   const_lookup (vals |+ (out,c)) v =
     if v = out then c else const_lookup vals v
 Proof
@@ -114,7 +114,7 @@ Proof
   IF_CASES_TAC >> gvs[] >> irule sccp_join_keeps_bottom >> simp[]
 QED
 
-Triviality sccp_operand_defined:
+Theorem sccp_operand_defined:
   sccp_values_agree vals s /\ eval_operand op s = SOME w ==>
   const_eval_operand vals op <> CL_Top
 Proof
@@ -122,7 +122,7 @@ Proof
   Cases_on `const_eval_operand vals op` >> simp[sccp_value_agrees_def]
 QED
 
-Triviality sccp_fold_pair_bottom:
+Theorem sccp_fold_pair_bottom:
   const_eval_operand vals a <> CL_Top /\
   (const_eval_operand vals a = CL_Bottom \/
    const_eval_operand vals b = CL_Bottom) ==>
@@ -131,7 +131,7 @@ Proof
   Cases_on `const_eval_operand vals a` >> simp[const_try_fold_def, const_eval_ops_def]
 QED
 
-Triviality sccp_transfer_keeps_unwritten:
+Theorem sccp_transfer_keeps_unwritten:
   ~MEM v inst.inst_outputs ==>
   const_lookup (sccp_transfer_inst fn inst lat).sl_vals v =
   const_lookup lat.sl_vals v
@@ -139,7 +139,7 @@ Proof
   simp[const_lookup_def, sccp_transfer_non_output_flookup]
 QED
 
-Triviality sccp_set_prov_domain:
+Theorem sccp_set_prov_domain:
   v IN FDOM (set_prov G outs site) <=>
     (v IN FDOM G /\ ~MEM v outs) \/ (outs = [v] /\ IS_SOME site)
 Proof

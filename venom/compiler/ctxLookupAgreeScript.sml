@@ -319,3 +319,19 @@ Proof
   simp[fn_directly_calls_def] >>
   gvs[decode_invoke_def, AllCaseEqs()] >> metis_tac[]
 QED
+
+Theorem prune_unit_ctx_agree_reachable_wf:
+  wf_invoke_targets (prune_unit_fcg_unreachable unit fcg).cu_context ==>
+  ctx_agree (fcg_is_reachable fcg) unit.cu_context
+    (prune_unit_fcg_unreachable unit fcg).cu_context
+Proof
+  strip_tac >> irule ctx_agree_sym >>
+  rw[ctx_agree_def]
+  >- simp[lookup_function_prune_fcg_reachable] >>
+  rw[fn_calls_within_def, EVERY_MEM, inst_calls_within_def] >>
+  `MEM fn (prune_unit_fcg_unreachable unit fcg).cu_context.ctx_functions`
+    by metis_tac[lookup_function_MEM] >>
+  qpat_x_assum `wf_invoke_targets _`
+    (drule_all_then strip_assume_tac o REWRITE_RULE [wf_invoke_targets_def]) >>
+  gvs[decode_invoke_def, ctx_fn_names_def, prune_fcg_unreachable_names, MEM_FILTER]
+QED

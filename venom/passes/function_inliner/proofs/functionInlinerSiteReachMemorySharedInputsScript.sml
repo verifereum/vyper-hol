@@ -5,7 +5,7 @@ Ancestors
   venomExecSemantics venomState venomWf venomInst ptrDiscipline codegenRel
   contextCodegenRel memLocDefs list arithmetic words option pred_set
 
-Theorem shared_target_operands[local]:
+Theorem inl_reach_shared_step_operands_defined:
   MEM j.inst_opcode [SLOAD;TLOAD;ILOAD;SSTORE;TSTORE;ISTORE] /\
   step_inst fuel C' j ts = OK tp ==>
   IS_SOME (eval_operands j.inst_operands ts)
@@ -79,7 +79,7 @@ Theorem inl_reach_memory_inputs_shared:
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   `IS_SOME (eval_operands j.inst_operands ts)` by
-    (irule shared_target_operands >> metis_tac[]) >>
+    (irule inl_reach_shared_step_operands_defined >> metis_tac[]) >>
   `!a. MEM a i.inst_operands ==>
     ?x y. eval_operand a ss = SOME x /\ eval_operand (M a) ts = SOME y /\
           op_prov G a = NONE /\ word_agree_except (op_taint tn a) x y` by

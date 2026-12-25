@@ -3,7 +3,7 @@ Ancestors
   venomInstructionLookup contextActiveInstProps
   pointerConfinedDefs[qualified,ignore_grammar] memLocDefs[qualified,ignore_grammar]
   functionInlinerSiteRel functionInlinerSiteStep functionInlinerSiteCall
-  functionInlinerSiteShape venomRetProps
+  functionInlinerSiteShape o2FunctionInlinerContract o2PassContract venomRetProps
   o1LowerDloadRangeTransport frameRelocationCleanOperands
   o1LowerDloadJointRelation o1LowerDloadRelocationKernel o1LowerDloadShared o1PassContract functionInlinerSiteInv
   o1ContractSimplifyCfgSrcFrame lowerDloadConfiguredOrigins contextCodegenRel
@@ -1131,8 +1131,15 @@ Proof
   simp[]
 QED
 
-Theorem inl_finite_context_start:
-  run_context fuel C vs = r /\ terminates r /\ inliner_shape_ok C ==>
+Theorem inliner_shape_context_functions_at:
+  inliner_shape_ok_at shape C ==>
+  EVERY wf_function C.ctx_functions /\ ALL_DISTINCT (MAP (\fn. fn.fn_name) C.ctx_functions)
+Proof
+  Cases_on `shape` >> simp[inliner_shape_context_functions, inliner_shape_ok_at_def]
+QED
+
+Theorem inl_finite_context_start_at:
+  run_context fuel C vs = r /\ terminates r /\ inliner_shape_ok_at shape C ==>
   ?fn entry q w qe d.
     joint_initial vs C q /\ decorated_run C fn entry r q 0 w qe d
 Proof
@@ -1148,7 +1155,7 @@ Proof
   `joint_initial vs C q` by
     (simp[Abbr`q`] >> metis_tac[joint_initial_entry]) >>
   `ALL_DISTINCT (fn_labels fn) /\ EVERY (\f. ALL_DISTINCT (fn_labels f)) C.ctx_functions`
-    by (drule_then strip_assume_tac inliner_shape_context_functions >>
+    by (drule_then strip_assume_tac inliner_shape_context_functions_at >>
         fs[EVERY_MEM, wf_function_def] >> metis_tac[lookup_function_MEM]) >>
   qpat_assum `finite_run C fn s0 r`
     (mp_tac o MATCH_MP (cj 3 finite_decoration_complete)) >>
@@ -1157,13 +1164,31 @@ Proof
   metis_tac[]
 QED
 
+Theorem inl_finite_context_start:
+  run_context fuel C vs = r /\ terminates r /\ inliner_shape_ok C ==>
+  ?fn entry q w qe d.
+    joint_initial vs C q /\ decorated_run C fn entry r q 0 w qe d
+Proof
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inl_finite_context_start_at))
+QED
+
+Theorem inl_terminating_context_path_at:
+  run_context fuel C vs = r /\ terminates r /\ inliner_shape_ok_at shape C ==>
+  ?q w qe.
+    joint_initial vs C q /\ joint_segment C q w qe /\ decoration_finish C r qe
+Proof
+  strip_tac >> drule_all inl_finite_context_start_at >> strip_tac >>
+  metis_tac[cj 3 decorated_execution_segment, cj 3 decorated_execution_finish]
+QED
+
 Theorem inl_terminating_context_path:
   run_context fuel C vs = r /\ terminates r /\ inliner_shape_ok C ==>
   ?q w qe.
     joint_initial vs C q /\ joint_segment C q w qe /\ decoration_finish C r qe
 Proof
-  strip_tac >> drule_all inl_finite_context_start >> strip_tac >>
-  metis_tac[cj 3 decorated_execution_segment, cj 3 decorated_execution_finish]
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inl_terminating_context_path_at))
 QED
 
 Theorem inl_scalar_operand_provenance:
@@ -1283,21 +1308,33 @@ Proof
   fs[fn_labels_def, fn_shape_ok_def, MEM_MAP, EVERY_MEM] >> metis_tac[]
 QED
 
-Theorem inl_context_result_cases:
-  run_context fuel C vs = r /\ terminates r /\ inliner_shape_ok C ==>
+Theorem inl_context_result_cases_at:
+  run_context fuel C vs = r /\ terminates r /\ inliner_shape_ok_at shape C ==>
   (?post. r = Halt post) \/ (?tag post. r = Abort tag post)
 Proof
   strip_tac >>
   `!vals t. run_context fuel C vs <> IntRet vals t` by
     (rpt gen_tac >> irule run_context_not_int_ret >> rpt strip_tac >>
      `fn.fn_name = name` by metis_tac[lookup_function_selected_name] >>
-     `ctx_wf C` by metis_tac[inliner_shape_ctx_wf] >>
+     `ctx_wf C` by metis_tac[inliner_shape_ctx_wf_at] >>
      `MEM fn (reachable_ctx C).ctx_functions` by
        (simp[reachable_ctx_def, MEM_FILTER] >>
         metis_tac[fcg_analyze_entry_reachable, lookup_function_MEM]) >>
-     `o1_fn_shape (reachable_ctx C) fn` by metis_tac[inliner_reachable_fn_shape] >>
-     gvs[o1_fn_shape_def, entry_fn_no_return_def, reachable_ctx_def]) >>
+     `o1_fn_shape_at shape (reachable_ctx C) fn` by
+       (Cases_on `shape` >>
+        fs[inliner_shape_ok_at_def, inliner_shape_ok_def, o1_ctx_shape_at_def,
+           o1_ctx_shape_def, o1_fn_shape_at_def, EVERY_MEM] >> metis_tac[]) >>
+     Cases_on `shape` >>
+     gvs[o1_fn_shape_at_def, o1_fn_shape_def, entry_fn_no_return_def, reachable_ctx_def]) >>
   Cases_on `r` >> gvs[terminates_def] >> metis_tac[run_context_not_ok]
+QED
+
+Theorem inl_context_result_cases:
+  run_context fuel C vs = r /\ terminates r /\ inliner_shape_ok C ==>
+  (?post. r = Halt post) \/ (?tag post. r = Abort tag post)
+Proof
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inl_context_result_cases_at))
 QED
 
 Theorem inl_execution_prefix_after_block:
@@ -2620,7 +2657,7 @@ Proof
   drule get_instruction_drop >> simp[]
 QED
 
-Triviality inl_revert_forward_head:
+Theorem inl_revert_forward_head:
   get_instruction bb s.vs_inst_idx = SOME a /\ a.inst_opcode = RETURNDATACOPY /\
   a.inst_operands = [p; Lit 0w; n] /\ exec_block fuel C bb s = r /\
   ((?post. r = Halt post) \/ (?tag post. r = Abort tag post)) ==>
@@ -3024,11 +3061,11 @@ Definition inl_site_boundary_projected_def:
      | _ => F)
 End
 
-Definition inl_site_boundary_def:
-  inl_site_boundary vs C C' lo D site
+Definition inl_site_boundary_at_def:
+  inl_site_boundary_at retaint vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h) n owner U B HP H
     (f:inl_frame) fs active suspended sites dyn <=>
-    occ_frame_reachable vs C stk PG G tn fn i s n owner U B HP H /\
+    occ_frame_reachable_at retaint vs C stk PG G tn fn i s n owner U B HP H /\
     f.if_fn = fn /\ f.if_state = s /\ f.if_owner = owner /\
     f.if_occ = H /\ f.if_prov = G /\ f.if_tvar = tn.t_var /\
     inl_at_activation vs C' active /\
@@ -3050,6 +3087,14 @@ Definition inl_site_boundary_def:
           inl_saved_activations vs C' lo D site sites dyn active stk' U' suspended
      | _ => F)
 End
+
+Definition inl_site_boundary_f_def:
+  inl_site_boundary = inl_site_boundary_at F
+End
+
+Theorem inl_site_boundary_def =
+  PURE_REWRITE_RULE [GSYM inl_site_boundary_f_def]
+    (Q.INST [`retaint` |-> `F`] (SPEC_ALL inl_site_boundary_at_def))
 
 Definition inl_target_result_def:
   inl_target_result D C' vs r <=>
@@ -3309,9 +3354,10 @@ Proof
   disch_then (qspec_then `lo` mp_tac) >> simp[occurrence_annotation_ok_def]
 QED
 
-Theorem inl_site_layout:
+Theorem inl_site_layout_from_context_functions:
   inline_at_site reach callee id C.ctx_functions ist = (fns,ist') /\
-  inliner_shape_ok C /\ inliner_site_fresh C ist /\
+  EVERY wf_function C.ctx_functions /\
+  ALL_DISTINCT (MAP (\fn. fn.fn_name) C.ctx_functions) /\ inliner_site_fresh C ist /\
   MEM callee (reachable_ctx C).ctx_functions /\
   EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) reach ==>
   fns = C.ctx_functions /\ ist' = ist \/
@@ -3319,9 +3365,6 @@ Theorem inl_site_layout:
     inl_site_layout C (C with ctx_functions := fns) id ist ist' site
 Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
-  `EVERY wf_function C.ctx_functions /\
-    ALL_DISTINCT (MAP (\fn. fn.fn_name) C.ctx_functions)` by
-    metis_tac[inliner_shape_context_functions] >>
   drule_all inl_site_context_lookup >> strip_tac >> simp[] >>
   disj2_tac >>
   `MEM caller C.ctx_functions /\ MEM callee C.ctx_functions /\
@@ -3385,6 +3428,20 @@ Proof
   simp[inl_site_layout_def, LET_THM, inl_site_clone_ids_def] >>
   qexistsl_tac [`EL x1 bb.bb_instructions`, `args`] >>
   simp[get_instruction_def]
+QED
+
+Theorem inl_site_layout:
+  inline_at_site reach callee id C.ctx_functions ist = (fns,ist') /\
+  inliner_shape_ok C /\ inliner_site_fresh C ist /\
+  MEM callee (reachable_ctx C).ctx_functions /\
+  EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) reach ==>
+  fns = C.ctx_functions /\ ist' = ist \/
+  ?site. site.site_callee = callee /\
+    inl_site_layout C (C with ctx_functions := fns) id ist ist' site
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_then (MAP_EVERY assume_tac o CONJUNCTS) inliner_shape_context_functions >>
+  drule_all_then ACCEPT_TAC inl_site_layout_from_context_functions
 QED
 
 Triviality inl_site_layout_clone_fields:
@@ -3479,8 +3536,29 @@ Proof
   simp[inl_operands_mapped_def]
 QED
 
-Theorem inl_site_layout_value_inst:
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+Theorem inl_site_djmp_retained:
+  inliner_shape_ok_at shape C /\
+  MEM f.if_fn (reachable_ctx C).ctx_functions /\ MEM i (fn_insts f.if_fn) /\
+  inl_site_layout C C' id ist ist' site /\ inl_site_frame_position site f fs a /\
+  i.inst_opcode = DJMP ==>
+  fs = []
+Proof
+  strip_tac >> drule_all inliner_reachable_djmp_entry_at >> strip_tac >>
+  Cases_on `fs` >- simp[] >>
+  fs[inl_site_frame_position_def] >>
+  qpat_x_assum `inl_site_layout _ _ _ _ _ _`
+    (strip_assume_tac o SIMP_RULE bool_ss [inl_site_layout_def, LET_THM]) >>
+  `MEM call (fn_insts site.site_caller)` by
+    (simp[fn_insts_def, MEM_fn_insts_blocks_iff] >>
+     qexists_tac `site.site_block` >>
+     conj_tac >- metis_tac[lookup_block_MEM] >>
+     qpat_x_assum `get_instruction _ _ = SOME call` mp_tac >>
+     simp_tac (srw_ss()) [get_instruction_def, AllCaseEqs()] >> metis_tac[EL_MEM]) >>
+  metis_tac[inliner_reachable_invoke_not_entry_at]
+QED
+
+Theorem inl_site_layout_value_inst_at:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
   inl_site_frame_position site f fs a /\
   wf_function f.if_fn /\ active_inst f.if_fn inst f.if_state /\
   ~MEM inst.inst_opcode [JMP; JNZ; PHI; INVOKE; RET; RETFMP] /\
@@ -3509,25 +3587,22 @@ Proof
       fs[] >> qexists_tac `inst` >> simp[inl_identity_operands] >>
       irule contextCodegenRelPropsTheory.lookup_instruction_active >>
       metis_tac[]) >>
+  `MEM site.site_callee (reachable_ctx C).ctx_functions` by
+    fs[inl_site_layout_def, LET_THM] >>
+  `f.if_fn = site.site_callee` by fs[inl_site_frame_position_def] >>
+  `MEM inst (fn_insts site.site_callee)` by
+    metis_tac[active_inst_mem_fn_insts] >>
+  `inst.inst_opcode <> DJMP` by metis_tac[inl_site_djmp_retained, NOT_CONS_NIL] >>
   fs[inl_site_frame_position_def] >>
   qpat_assum `f.if_fn = site.site_callee` (RULE_ASSUM_TAC o ONCE_REWRITE_RULE o single) >>
   mp_tac (Q.INST [`l` |-> `f.if_state.vs_current_bb`, `k` |-> `f.if_state.vs_inst_idx`]
     (SPEC_ALL inl_site_layout_clone_inst)) >>
   impl_tac >- fs[] >> strip_tac >>
-  `fn_shape_ok site.site_callee` by
-    (fs[inliner_shape_ok_def, o1_ctx_shape_def, LET_THM, EVERY_MEM] >>
-     qpat_assum `inl_site_layout C C' id ist ist' site` mp_tac >>
-     simp_tac (srw_ss()) [inl_site_layout_def, LET_THM] >>
-     metis_tac[o1_fn_shape_def]) >>
   `MAP (clone_operand site.site_prefix (fn_labels site.site_callee)) inst.inst_operands =
     MAP (inl_map_operand (STRCAT site.site_prefix)) inst.inst_operands` by
-    (`inl_map_operand (STRCAT site.site_prefix) =
-       (\op. case op of Var v => Var (STRCAT site.site_prefix v) | _ => op)` by
-       simp[inl_map_operand_fn] >>
-     qpat_assum `inl_map_operand (STRCAT site.site_prefix) = _`
-       (PURE_ONCE_REWRITE_TAC o single) >>
-     irule inl_clone_value_operands >>
-     simp[] >> metis_tac[]) >>
+    (irule inl_clone_unrenamed_label_operands >> rpt strip_tac >>
+     mp_tac (Q.INST [`fn` |-> `site.site_callee`] (SPEC_ALL inline_source_value_label_at)) >>
+     simp[MEM]) >>
   qexists_tac `j` >>
   simp[inl_operands_mapped_def] >>
   conj_tac
@@ -3537,20 +3612,35 @@ Proof
   irule MAP_CONG >> simp[]
 QED
 
+Theorem inl_site_layout_value_inst:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inl_site_frame_position site f fs a /\
+  wf_function f.if_fn /\ active_inst f.if_fn inst f.if_state /\
+  ~MEM inst.inst_opcode [JMP; JNZ; PHI; INVOKE; RET; RETFMP] /\
+  ~is_param_opcode inst.inst_opcode ==>
+  ?j. active_inst a.ia_fn j a.ia_state /\ j.inst_opcode = inst.inst_opcode /\
+      inl_operands_mapped f.if_var inst j /\
+      j.inst_outputs = MAP f.if_var inst.inst_outputs /\
+      (inst.inst_opcode = ALLOCA ==> j.inst_id = f.if_alloca_id inst.inst_id)
+Proof
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inl_site_layout_value_inst_at))
+QED
+
 Overload decode_window_opcode[local] =
   ``\op. pure_decode_opcode op \/ MEM op [MLOAD; ILOAD; SHA3; ASSERT]``
 
 Triviality inl_decode_window_regular:
   (decode_window_opcode i.inst_opcode \/
    (i.inst_opcode = NOP /\ i.inst_operands = [] /\ i.inst_outputs = [])) ==>
-  ~MEM i.inst_opcode [JMP; JNZ; PHI; INVOKE; RET; RETFMP] /\ ~is_param_opcode i.inst_opcode
+  ~MEM i.inst_opcode [DJMP; JMP; JNZ; PHI; INVOKE; RET; RETFMP] /\ ~is_param_opcode i.inst_opcode
 Proof
   simp[pure_decode_opcode_def, operand_only_opcode_def, is_param_opcode_def] >>
   rpt strip_tac >> gvs[is_param_opcode_def]
 QED
 
-Theorem inl_site_decode_window_layout:
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+Theorem inl_site_decode_window_layout_at:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
   inl_site_frame_position site f fs a /\ wf_function f.if_fn /\
   lookup_block f.if_state.vs_current_bb f.if_fn.fn_blocks = SOME bb /\
   f.if_state.vs_inst_idx <= m /\ m < LENGTH bb.bb_instructions /\
@@ -3673,23 +3763,20 @@ Proof
      disch_then (qx_choosel_then [`tb`, `j`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
      qexistsl_tac [`tb`, `j`] >> fs[] >>
      disch_then (strip_assume_tac o MATCH_MP (SIMP_RULE (srw_ss()) [] inl_decode_window_regular)) >>
-     `fn_shape_ok site.site_callee` by
-       metis_tac[inliner_reachable_fn_shape, o1_fn_shape_def,
-         SIMP_RULE (srw_ss()) [inl_site_layout_def, LET_THM]
-           (ASSUME ``inl_site_layout C C' id ist ist' site``)] >>
+     `MEM site.site_callee (reachable_ctx C).ctx_functions` by
+       fs[inl_site_layout_def, LET_THM] >>
+     `MEM (EL k bb.bb_instructions) (fn_insts site.site_callee)` by
+       metis_tac[fragFuelTheory.lookup_block_get_instruction_fn_insts] >>
      qpat_assum `_ ==> inline_inst_fields j = _` (drule_then assume_tac) >>
-     `active_inst site.site_callee (EL k bb.bb_instructions)
-        (f.if_state with vs_inst_idx := k)` by
-       (irule contextCodegenRelPropsTheory.lookup_instruction_active >>
-        qexists_tac `bb` >> simp[]) >>
      simp[inl_operands_mapped_def] >>
      qpat_x_assum `inline_inst_fields j = _`
        (MAP_EVERY assume_tac o CONJUNCTS o
         SIMP_RULE (srw_ss()) [inline_inst_fields_def, clone_instruction_def]) >>
      asm_rewrite_tac[] >>
-     pure_rewrite_tac [inl_map_operand_fn] >>
-     irule inl_clone_value_operands >>
-     simp[] >> metis_tac[]) >>
+     irule inl_clone_unrenamed_label_operands >> rpt strip_tac >>
+     mp_tac (Q.INST [`fn` |-> `site.site_callee`, `inst` |-> `EL k bb.bb_instructions`]
+       (SPEC_ALL inline_source_value_label_at)) >>
+     fs[MEM]) >>
   qpat_assum `!k. k <= m ==> _` (qspec_then `m` mp_tac) >>
   impl_tac >- simp[] >>
   disch_then (qx_choosel_then [`tb`, `last`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
@@ -3703,6 +3790,36 @@ Proof
   gen_tac >> disch_tac >>
   qpat_assum `!k. k <= m ==> k < LENGTH tb.bb_instructions /\ _`
     (drule_then (mp_tac o last o CONJUNCTS)) >> simp[]
+QED
+
+Theorem inl_site_decode_window_layout:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inl_site_frame_position site f fs a /\ wf_function f.if_fn /\
+  lookup_block f.if_state.vs_current_bb f.if_fn.fn_blocks = SOME bb /\
+  f.if_state.vs_inst_idx <= m /\ m < LENGTH bb.bb_instructions /\
+  (!k. f.if_state.vs_inst_idx <= k /\ k <= m ==>
+      (decode_window_opcode (EL k bb.bb_instructions).inst_opcode \/
+       ((EL k bb.bb_instructions).inst_opcode = NOP /\
+        (EL k bb.bb_instructions).inst_operands = [] /\
+        (EL k bb.bb_instructions).inst_outputs = []))) ==>
+  ?tb cut. lookup_block a.ia_state.vs_current_bb a.ia_fn.fn_blocks = SOME tb /\
+    INJ f.if_var UNIV UNIV /\
+    cut <= f.if_state.vs_inst_idx /\ a.ia_state.vs_inst_idx = f.if_state.vs_inst_idx - cut /\
+    (cut = 0 \/ (EL (PRE cut) bb.bb_instructions).inst_opcode = INVOKE) /\
+    !k. cut <= k /\ k <= m ==>
+      k - cut < LENGTH tb.bb_instructions /\
+      (EL (k - cut) tb.bb_instructions).inst_outputs = MAP f.if_var (EL k bb.bb_instructions).inst_outputs /\
+      ((EL (k - cut) tb.bb_instructions).inst_opcode = INVOKE <=>
+       (EL k bb.bb_instructions).inst_opcode = INVOKE) /\
+      ((decode_window_opcode (EL k bb.bb_instructions).inst_opcode \/
+       ((EL k bb.bb_instructions).inst_opcode = NOP /\
+        (EL k bb.bb_instructions).inst_operands = [] /\
+        (EL k bb.bb_instructions).inst_outputs = [])) ==>
+        (EL (k - cut) tb.bb_instructions).inst_opcode = (EL k bb.bb_instructions).inst_opcode /\
+        inl_operands_mapped f.if_var (EL k bb.bb_instructions) (EL (k - cut) tb.bb_instructions))
+Proof
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inl_site_decode_window_layout_at))
 QED
 
 Theorem inl_revert_forward_ops:
@@ -3754,8 +3871,8 @@ Proof
   simp[inl_site_frame_position_def, inl_clone_pc_def]
 QED
 
-Theorem inl_site_value_window:
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+Theorem inl_site_value_window_at:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
   inl_site_frame_position site f fs a /\ wf_function f.if_fn /\
   lookup_block f.if_state.vs_current_bb f.if_fn.fn_blocks = SOME bb /\
   (!k. k < SUC sz ==> ?inst.
@@ -3796,7 +3913,7 @@ Proof
      `active_inst f'.if_fn inst f'.if_state` by
        (simp[Abbr`f'`] >> irule contextCodegenRelPropsTheory.lookup_instruction_active >>
         qexists_tac `bb` >> simp[] >> metis_tac[ADD_COMM]) >>
-     mp_tac (Q.INST [`f` |-> `f'`, `a` |-> `a'`] (SPEC_ALL inl_site_layout_value_inst)) >>
+     mp_tac (Q.INST [`f` |-> `f'`, `a` |-> `a'`] (SPEC_ALL inl_site_layout_value_inst_at)) >>
      impl_tac >- simp[Abbr`f'`] >>
      strip_tac >>
      `ALL_DISTINCT (fn_labels a'.ia_fn)` by simp[Abbr`a'`] >>
@@ -3807,6 +3924,46 @@ Proof
   qpat_assum `!k. k < SUC sz ==> ?tb i j. _`
     (qspec_then `0` (strip_assume_tac o (fn th => MATCH_MP th (DECIDE ``0 < SUC sz``)))) >>
   qexists_tac `tb` >> simp[] >> metis_tac[optionTheory.SOME_11, ADD_COMM]
+QED
+
+Theorem inl_site_value_window:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inl_site_frame_position site f fs a /\ wf_function f.if_fn /\
+  lookup_block f.if_state.vs_current_bb f.if_fn.fn_blocks = SOME bb /\
+  (!k. k < SUC sz ==> ?inst.
+     get_instruction bb (f.if_state.vs_inst_idx + k) = SOME inst /\
+     ~MEM inst.inst_opcode [JMP; JNZ; PHI; INVOKE; RET; RETFMP] /\
+     ~is_param_opcode inst.inst_opcode) ==>
+  ?tb. lookup_block a.ia_state.vs_current_bb a.ia_fn.fn_blocks = SOME tb /\
+    !k. k < SUC sz ==> ?i j.
+      get_instruction bb (f.if_state.vs_inst_idx + k) = SOME i /\
+      get_instruction tb (a.ia_state.vs_inst_idx + k) = SOME j /\
+      j.inst_opcode = i.inst_opcode /\ inl_operands_mapped f.if_var i j /\
+      j.inst_outputs = MAP f.if_var i.inst_outputs
+Proof
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inl_site_value_window_at))
+QED
+
+Theorem inl_site_forward_window_at:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
+  inl_site_frame_position site f fs a /\ wf_function f.if_fn /\
+  lookup_block f.if_state.vs_current_bb f.if_fn.fn_blocks = SOME bb /\
+  revert_forward_pair bb f.if_state.vs_inst_idx (f.if_state.vs_inst_idx + sz) ==>
+  ?tb. lookup_block a.ia_state.vs_current_bb a.ia_fn.fn_blocks = SOME tb /\
+    !k. k < SUC sz ==> ?i j.
+      get_instruction bb (f.if_state.vs_inst_idx + k) = SOME i /\
+      get_instruction tb (a.ia_state.vs_inst_idx + k) = SOME j /\
+      j.inst_opcode = i.inst_opcode /\ inl_operands_mapped f.if_var i j /\
+      j.inst_outputs = MAP f.if_var i.inst_outputs
+Proof
+  strip_tac >> irule inl_site_value_window_at >> simp[] >>
+  reverse conj_tac >- (qexistsl_tac [`C`, `C'`, `fs`, `id`, `ist`, `ist'`, `shape`, `site`] >> simp[]) >>
+  drule inl_revert_forward_ops >> strip_tac >>
+  rpt strip_tac >>
+  `f.if_state.vs_inst_idx <= f.if_state.vs_inst_idx + k /\
+   f.if_state.vs_inst_idx + k <= f.if_state.vs_inst_idx + sz` by decide_tac >>
+  first_x_assum drule_all >> strip_tac >> qexists_tac `inst` >> fs[is_param_opcode_def]
 QED
 
 Theorem inl_site_forward_window:
@@ -3821,13 +3978,8 @@ Theorem inl_site_forward_window:
       j.inst_opcode = i.inst_opcode /\ inl_operands_mapped f.if_var i j /\
       j.inst_outputs = MAP f.if_var i.inst_outputs
 Proof
-  strip_tac >> irule inl_site_value_window >> simp[] >>
-  reverse conj_tac >- (qexistsl_tac [`C`, `C'`, `fs`, `id`, `ist`, `ist'`, `site`] >> simp[]) >>
-  drule inl_revert_forward_ops >> strip_tac >>
-  rpt strip_tac >>
-  `f.if_state.vs_inst_idx <= f.if_state.vs_inst_idx + k /\
-   f.if_state.vs_inst_idx + k <= f.if_state.vs_inst_idx + sz` by decide_tac >>
-  first_x_assum drule_all >> strip_tac >> qexists_tac `inst` >> fs[is_param_opcode_def]
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inl_site_forward_window_at))
 QED
 
 Theorem inl_scalar_operand_value:

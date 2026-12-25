@@ -56,7 +56,7 @@ Proof
   qexistsl_tac [`t1`, `fn''`] >> simp[adopt_return_fmp_def] >>
   simp[ld_joint_boundary_def] >> rpt conj_tac >>
   FIRST [
-    ld_on_head "occ_frame_reachable"
+    ld_on_head "occ_frame_reachable_at"
      (irule (last (CONJUNCTS occ_frame_reachable_rules)) >>
       fs[adopt_return_fmp_def] >>
       goal_assum (drule_at (Pat `occ_frame_reachable _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>

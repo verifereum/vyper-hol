@@ -1,7 +1,32 @@
 Theory o2Keep2Access
 Ancestors
   o1ContractSue o2PtrRowBase ptrDiscipline memLocDefs contextCodegenRel codegenRel
-  venomWf venomInst venomState venomExecSemantics list finite_map words
+  venomWf venomInst venomState venomExecSemantics list finite_map words dretShapeDefs
+
+Theorem keep2_ranges_list_rel:
+  inst_wf i /\ i.inst_opcode <> DRET /\ j.inst_opcode = i.inst_opcode /\
+  LIST_REL (\op newop. eval_operand newop t = eval_operand op s /\
+                      (!w. op = Lit w ==> newop = op))
+    i.inst_operands j.inst_operands ==>
+  source_memory_read_ranges j t = source_memory_read_ranges i s /\
+  source_memory_write_ranges j t = source_memory_write_ranges i s
+Proof
+  strip_tac >>
+  `LIST_REL (\op newop. eval_operand newop t = eval_operand op s)
+      i.inst_operands j.inst_operands` by
+    (fs[LIST_REL_EL_EQN] >> metis_tac[]) >>
+  qabbrev_tac `k = i with inst_operands := j.inst_operands` >>
+  `source_memory_read_ranges j t = source_memory_read_ranges k t /\
+    source_memory_write_ranges j t = source_memory_write_ranges k t` by
+    (simp[Abbr `k`, source_memory_read_ranges_def, source_memory_write_ranges_def,
+          dret_memory_read_ranges_def, parse_dret_shape_def]) >>
+  simp[] >> unabbrev_all_tac >> conj_tac
+  >- (Cases_on `i.inst_opcode = LOG` >-
+        (irule sue_rewritten_log_ranges >> simp[] >>
+         fs[inst_wf_def, AllCaseEqs(), LIST_REL_CONS1] >> gvs[]) >>
+      irule sue_rewritten_read_ranges_plain >> simp[]) >>
+  irule sue_rewritten_write_ranges_plain >> simp[]
+QED
 
 Theorem keep2_ranges_map:
   inst_wf i /\ i.inst_opcode <> DRET /\ (!w. f (Lit w) = Lit w) /\
@@ -11,15 +36,8 @@ Theorem keep2_ranges_map:
   source_memory_write_ranges (i with inst_operands := MAP f i.inst_operands) t =
     source_memory_write_ranges i s
 Proof
-  strip_tac >>
-  `LIST_REL (\op newop. eval_operand newop t = eval_operand op s) i.inst_operands (MAP f i.inst_operands)` by
-    simp[LIST_REL_EL_EQN,EL_MAP,EL_MEM] >>
-  conj_tac
-  >- (Cases_on `i.inst_opcode = LOG`
-      >- (irule sue_rewritten_log_ranges >> simp[] >>
-          qpat_x_assum `inst_wf i` mp_tac >> simp[inst_wf_def] >> strip_tac >> simp[]) >>
-      irule sue_rewritten_read_ranges_plain >> simp[]) >>
-  irule sue_rewritten_write_ranges_plain >> simp[]
+  strip_tac >> irule keep2_ranges_list_rel >> simp[LIST_REL_EL_EQN, EL_MAP, EL_MEM]
+
 QED
 
 Theorem mem_ofst_operand[local]:

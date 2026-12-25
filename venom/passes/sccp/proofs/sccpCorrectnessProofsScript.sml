@@ -1084,7 +1084,7 @@ Proof
   first_x_assum irule >> metis_tac[sccp_join_agrees]
 QED
 
-Triviality sccp_joined_agrees[local]:
+Theorem sccp_joined_agrees:
   !f st src dst s.
     MEM src (cfg_preds_of (cfg_analyze f) dst) /\
     sccp_lattice_agrees
@@ -1117,7 +1117,7 @@ Proof
   IF_CASES_TAC >> simp[] >> every_case_tac >> simp[]
 QED
 
-Triviality sccp_selected_edge_agrees[local]:
+Theorem sccp_selected_edge_agrees:
   !f bb src lat s u.
     wf_ssa f /\ MEM bb f.fn_blocks /\ bb_well_formed bb /\
     lookup_block bb.bb_label f.fn_blocks = SOME bb /\
@@ -1141,7 +1141,7 @@ Proof
   fs[bb_well_formed_def, sccp_values_agree_def] >> metis_tac[]
 QED
 
-Triviality sccp_boundary_exit_agrees[local]:
+Theorem sccp_boundary_exit_agrees:
   !f bb s.
     wf_function f /\ lookup_block bb.bb_label f.fn_blocks = SOME bb /\
     MEM bb.bb_label (cfg_analyze f).cfg_dfs_pre /\
@@ -1507,6 +1507,80 @@ Proof
       strict_dom_vars_defined f' s' /\ _ ==> _`
       (qspecl_then [`f`, `s'`] irule) >> simp[] >>
     qexists_tac `entry_s` >> simp[] >>
+    irule (cj 2 relationTheory.RTC_RULES_RIGHT1) >> simp[] >>
+    qexists_tac `s` >> simp[] >>
+    metis_tac[])
+  >> simp[result_equiv_def, execution_equiv_refl]
+QED
+
+Theorem sccp_run_blocks_equiv_same_context:
+  !fuel ctx f entry s.
+    wf_function f /\ fn_inst_wf f /\ wf_ssa f /\
+    fn_entry_label f = SOME entry.vs_current_bb /\ FDOM entry.vs_vars = {} /\
+    s.vs_inst_idx = 0 /\ strict_dom_vars_defined f s /\
+    fn_reachable f s.vs_current_bb /\
+    RTC (\a b. ?bb steps.
+      lookup_block a.vs_current_bb f.fn_blocks = SOME bb /\
+      run_block steps ctx bb a = OK b /\ ~b.vs_halted) entry s ==>
+    result_equiv {}
+      (run_blocks fuel ctx f s) (run_blocks fuel ctx (sccp_fn f) s)
+Proof
+  Induct >> rpt gen_tac >> strip_tac
+  >- simp[run_blocks_def, result_equiv_def] >>
+  ONCE_REWRITE_TAC[run_blocks_unfold] >> simp[] >>
+  Cases_on `lookup_block s.vs_current_bb f.fn_blocks`
+  >- (`lookup_block s.vs_current_bb (sccp_fn f).fn_blocks = NONE` by
+        metis_tac[lookup_block_sccp_fn_none] >>
+      simp[result_equiv_def]) >>
+  rename1 `lookup_block _ _ = SOME bb` >>
+  `MEM bb f.fn_blocks /\ bb.bb_label = s.vs_current_bb` by
+    metis_tac[lookup_block_MEM, lookup_block_label] >>
+  `bb_well_formed bb` by metis_tac[wf_function_bb_well_formed] >>
+  `EVERY inst_wf bb.bb_instructions` by
+    (fs[fn_inst_wf_def] >> simp[EVERY_MEM] >> metis_tac[]) >>
+  qabbrev_tac `bt_bb = case sccp_function f of NONE => bb
+    | SOME _ => sccp_transform_block f bb` >>
+  `lookup_block s.vs_current_bb (sccp_fn f).fn_blocks = SOME bt_bb` by
+    simp[Abbr `bt_bb`, lookup_block_sccp_fn_some] >>
+  simp[] >>
+  `sccp_state_agrees f s` by metis_tac[sccp_state_agrees_trace] >>
+  `MEM bb.bb_label (cfg_analyze f).cfg_dfs_pre /\
+    !s_phi. eval_phis s bb.bb_instructions = OK s_phi ==>
+      cond_const_sound
+        (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label 0).sl_vals s_phi` by
+    (fs[sccp_state_agrees_def, sccp_lattice_agrees_def] >>
+     metis_tac[sccp_agree_cond_const]) >>
+  `result_equiv {} (run_block fuel ctx bb s) (run_block fuel ctx bt_bb s)` by
+    (Cases_on `sccp_function f` >>
+     simp[Abbr `bt_bb`, result_equiv_refl_local] >>
+     simp[sccp_transform_block_def] >>
+     irule sccp_run_block_analysis_equiv >> simp[]) >>
+  Cases_on `run_block fuel ctx bb s` >>
+  Cases_on `run_block fuel ctx bt_bb s` >>
+  fs[result_equiv_def]
+  >- (
+    imp_res_tac state_equiv_empty_eq >> BasicProvers.VAR_EQ_TAC >>
+    rename1 `run_block fuel ctx bb s = OK next` >>
+    Cases_on `next.vs_halted` >> simp[result_equiv_def, execution_equiv_refl] >>
+    `next.vs_inst_idx = 0` by metis_tac[run_block_OK_inst_idx_0] >>
+    `strict_dom_vars_defined f next` by
+      (mp_tac (Q.SPECL [`f`, `bb`, `s`, `next`, `fuel`, `ctx`]
+         strict_dom_vars_defined_preserved_run_block) >>
+       (impl_tac >- fs[wf_ssa_def]) >> simp[]) >>
+    `MEM next.vs_current_bb (bb_succs bb)` by (
+      mp_tac (Q.SPECL [`fuel`, `ctx`, `bb`, `s`, `next`]
+        run_block_current_bb_in_succs) >>
+      simp[] >> disch_then irule >>
+      fs[bb_well_formed_def] >>
+      rpt strip_tac >>
+      `i = PRE (LENGTH bb.bb_instructions)` by
+        (qpat_x_assum `!i. _ /\ is_terminator _ ==> _` irule >> simp[]) >>
+      decide_tac) >>
+    `fn_reachable f next.vs_current_bb` by
+      (irule fn_reachable_step >> qexists_tac `s.vs_current_bb` >> simp[] >>
+       simp[fn_cfg_edge_def] >> qexists_tac `bb` >> simp[]) >>
+    first_x_assum (qspecl_then [`ctx`, `f`, `entry`, `next`] mp_tac) >> simp[] >>
+    disch_then irule >>
     irule (cj 2 relationTheory.RTC_RULES_RIGHT1) >> simp[] >>
     qexists_tac `s` >> simp[] >>
     metis_tac[])

@@ -1,0 +1,522 @@
+(*
+ * Scratch statements: the SimplifyCFG run legs at rows 6, 12 and 22 over
+ * the visit pair, and the bridges between visits and frames.  Every Theorem
+ * here is a statement only, its proof is `cheat`.
+ *)
+Theory o2ScfgVisitLegsScratch
+Ancestors
+  o2ScfgVisitRunScratch o2RunStagesScratch o2DynSepTransport
+  frameExecutionHistory o1ContractSimplifyCfgSrcFrame
+  o2PtrRunDriver o2PtrRow o1PassContract
+  o2PassContract ptrDiscipline o1PassLift venomInst venomState
+  contextCodegenRel contextCodegenRelProps venomExecProps venomExecProofs
+  venomInstProofs venomWf o2HistoryTraceBridge loadElimFrameVisits
+  dftGasFromListTraceDefs o2DynRootsDefs dftGasFromListTraceNames
+  o1LowerDloadSourceEntry o1LowerDloadEntryFetch arithmetic
+  venomExecSemantics list rich_list finite_map
+  decodeStopReach venomInstProps o2UnitShapeDefs unitTransformDefs
+  ctxLookupAgreeHelpers
+
+val scfg_in = mk_conj (``MEM j [6; 12; 22:num]``,
+  fst (dest_imp (concl (SPEC_ALL scfg_run_stage))));
+
+fun visits fuel X f s = ``frame_visits [] (trace_function ^fuel ^X ^f ^s)``;
+
+(* ===== F3: source visits are frames ===== *)
+
+Overload history_block_reach[local] =
+  ``\vs C stk PG G tn fn s hs prefix.
+    !s1 inst. enters_block fn s s1 /\ active_inst fn inst s1 ==>
+      frame_history vs C stk PG G tn fn inst s1 hs (prefix ++ [(inst,s1)])``
+
+(* The successful run induction retains each suspended history and appends
+   the caller's next point after a completed invocation. *)
+Theorem history_walk_mutual[local]:
+  (!fuel C inst s vs stk PG G tn fn hs h s'.
+     frame_history vs C stk PG G tn fn inst s hs h /\
+     active_inst fn inst s /\ ~is_terminator inst.inst_opcode /\
+     step_inst fuel C inst s = OK s' ==>
+     ?G' tn'. !inst'.
+       active_inst fn inst' (s' with vs_inst_idx := SUC s.vs_inst_idx) ==>
+       frame_history vs C stk PG G' tn' fn inst'
+         (s' with vs_inst_idx := SUC s.vs_inst_idx) hs
+         (h ++ [(inst',s' with vs_inst_idx := SUC s.vs_inst_idx)])) /\
+  (!fuel C bb s vs stk PG G tn fn hs h r.
+     frame_history vs C stk PG G tn fn
+       (EL s.vs_inst_idx bb.bb_instructions) s hs h /\
+     MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb /\
+     s.vs_inst_idx < LENGTH bb.bb_instructions /\ exec_block fuel C bb s = r ==>
+     (!s'. r = OK s' ==> ?G' tn' prefix.
+       history_block_reach vs C stk PG G' tn' fn s' hs prefix) /\
+     (!v se. r = IntRet v se ==>
+       ?G' tn' rinst sr hr fuel'.
+         frame_history vs C stk PG G' tn' fn rinst sr hs hr /\
+         active_inst fn rinst sr /\ step_inst fuel' C rinst sr = IntRet v se)) /\
+  (!fuel C fn s vs stk PG G tn hs prefix v se.
+     history_block_reach vs C stk PG G tn fn s hs prefix /\
+     run_blocks fuel C fn s = IntRet v se ==>
+     ?G' tn' rinst sr hr fuel'.
+       frame_history vs C stk PG G' tn' fn rinst sr hs hr /\
+       active_inst fn rinst sr /\ step_inst fuel' C rinst sr = IntRet v se)
+Proof
+  ho_match_mp_tac run_defs_ind >> rpt conj_tac
+  >- suspend "step"
+  >- suspend "block"
+  >> suspend "run"
+QED
+
+Resume history_walk_mutual[step]:
+  rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
+  Cases_on `inst.inst_opcode = INVOKE`
+  >- (qpat_x_assum `step_inst _ _ _ _ = OK _` mp_tac >>
+      simp[Once step_inst_def] >> strip_tac >>
+      gvs[AllCaseEqs()] >>
+      qabbrev_tac `saved = <|cf_fn := fn; cf_inst := inst; cf_state := s;
+                            cf_params := PG; cf_prov := G; cf_tvar := tn.t_var|>` >>
+      `history_block_reach vs C (saved::stk) (MAP (op_prov G) arg_ops)
+        FEMPTY (tn with t_var := FEMPTY) callee_fn callee_s (h::hs) []` by
+        (rpt strip_tac >> fs[Abbr `saved`] >>
+         irule (cj 4 frame_history_rules) >> goal_assum (drule_at Any) >>
+         simp[] >> metis_tac[]) >>
+      first_x_assum drule >> strip_tac >>
+      qexistsl [`DRESTRICT G (COMPL (set inst.inst_outputs))`,
+        `tn' with t_var := DRESTRICT tn.t_var (COMPL (set inst.inst_outputs))`] >>
+      rpt strip_tac >>
+      drule (cj 5 frame_history_rules) >> simp[Abbr `saved`] >>
+      disch_then irule >> goal_assum (drule_at Any) >> simp[] >>
+      metis_tac[])
+  >> qexistsl [`step_prov PG G inst s'`, `step_taint inst s s' tn`] >>
+  rpt strip_tac >> irule (cj 2 frame_history_rules) >>
+  goal_assum (drule_at Any) >> simp[] >> metis_tac[]
+QED
+
+Resume history_walk_mutual[block]:
+  rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
+  `active_inst fn (EL s.vs_inst_idx bb.bb_instructions) s` by
+    (simp[active_inst_def] >> metis_tac[]) >>
+  qpat_x_assum `exec_block _ _ _ _ = _` mp_tac >>
+  simp[Once exec_block_def, get_instruction_def] >>
+  Cases_on `step_inst fuel C (EL s.vs_inst_idx bb.bb_instructions) s` >>
+  simp[] >> strip_tac >> gvs[]
+  >- (Cases_on `is_terminator (EL s.vs_inst_idx bb.bb_instructions).inst_opcode`
+      >- (gvs[AllCaseEqs()] >> rpt strip_tac >>
+          qexistsl [`entry_prov fn v G`, `entry_taint_vars fn v tn`, `h`] >>
+          rpt strip_tac >> irule (cj 3 frame_history_rules) >>
+          goal_assum (drule_at Any) >> simp[] >> metis_tac[]) >>
+      drule_all step_preserves_control_flow >> strip_tac >>
+      Cases_on `SUC s.vs_inst_idx < LENGTH bb.bb_instructions`
+      >- (gvs[get_instruction_def] >>
+          qpat_x_assum `!vs stk PG G tn fn hs h. _ ==> ?G' tn'. _`
+            drule_all >> strip_tac >>
+          `active_inst fn (EL (SUC s.vs_inst_idx) bb.bb_instructions)
+             (v with vs_inst_idx := SUC s.vs_inst_idx)` by
+            (simp[active_inst_def] >> metis_tac[]) >>
+          first_x_assum drule >> strip_tac >>
+          first_x_assum drule_all >> simp[]) >>
+      conj_tac >> simp[Once exec_block_def, get_instruction_def]) >>
+  rpt strip_tac >> gvs[] >> metis_tac[]
+QED
+
+Resume history_walk_mutual[run]:
+  rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
+  qpat_x_assum `run_blocks _ _ _ _ = _` mp_tac >>
+  simp[Once run_blocks_def] >>
+  Cases_on `fuel` >> simp[] >>
+  Cases_on `lookup_block s.vs_current_bb fn.fn_blocks` >> simp[] >>
+  rename1 `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` >>
+  qspecl_then [`s`, `bb.bb_instructions`] strip_assume_tac
+    eval_phis_ok_or_error_defs >> simp[] >> strip_tac >>
+  gvs[AllCaseEqs()] >>
+  rename1 `eval_phis s bb.bb_instructions = OK sphi` >>
+  `MEM bb fn.fn_blocks /\ bb.bb_label = sphi.vs_current_bb` by
+    (drule eval_phis_preserves_current_bb >>
+     metis_tac[lookup_block_MEM, lookup_block_label]) >>
+  `phi_prefix_length bb.bb_instructions < LENGTH bb.bb_instructions` by
+    (spose_not_then assume_tac >> gvs[Once exec_block_def, get_instruction_def]) >>
+  (`active_inst fn (EL (phi_prefix_length bb.bb_instructions) bb.bb_instructions)
+          (sphi with vs_inst_idx := phi_prefix_length bb.bb_instructions)` by
+        (simp[active_inst_def] >> metis_tac[]) >>
+      `frame_history vs C stk PG G tn fn
+         (EL (phi_prefix_length bb.bb_instructions) bb.bb_instructions)
+         (sphi with vs_inst_idx := phi_prefix_length bb.bb_instructions) hs
+         (prefix ++ [(EL (phi_prefix_length bb.bb_instructions) bb.bb_instructions,
+                       sphi with vs_inst_idx := phi_prefix_length bb.bb_instructions)])` by
+        (first_x_assum irule >> simp[enters_block_def] >> metis_tac[]) >>
+      first_x_assum drule_all >> strip_tac >> metis_tac[])
+QED
+
+Finalise history_walk_mutual
+
+Theorem trace_no_phi_first_visit[local]:
+  wf_function fn /\ first_block_no_phi fn /\
+  frame_visits [] (trace_function fuel C fn s) <> [] ==>
+  ?lbl i. fn_entry_label fn = SOME lbl /\
+    EL 0 (frame_visits [] (trace_function fuel C fn s)) =
+      (([],1,i.inst_id),fn,i,s with <|vs_current_bb := lbl; vs_inst_idx := 0|>) /\
+    enters_block fn (s with <|vs_current_bb := lbl; vs_inst_idx := 0|>)
+      (s with <|vs_current_bb := lbl; vs_inst_idx := 0|>) /\
+    active_inst fn i (s with <|vs_current_bb := lbl; vs_inst_idx := 0|>)
+Proof
+  strip_tac >>
+  Cases_on `fn.fn_blocks`
+  >- gvs[trace_function_def, fn_entry_label_def, entry_block_def, frame_visits_def] >>
+  rename1 `fn.fn_blocks = bb::rest` >>
+  `fn_entry_label fn = SOME bb.bb_label` by
+    gvs[fn_entry_label_def, entry_block_def] >>
+  `lookup_block bb.bb_label fn.fn_blocks = SOME bb` by
+    gvs[lookup_block_def, FIND_thm] >>
+  `EVERY (\i. i.inst_opcode <> PHI) bb.bb_instructions` by
+    gvs[first_block_no_phi_def] >>
+  `bb.bb_instructions <> []` by
+    gvs[wf_function_def, bb_well_formed_def] >>
+  qabbrev_tac `entry = s with <|vs_current_bb := bb.bb_label; vs_inst_idx := 0|>` >>
+  `lookup_block entry.vs_current_bb fn.fn_blocks = SOME bb /\
+   get_instruction bb entry.vs_inst_idx = SOME (HD bb.bb_instructions)` by
+    (simp[Abbr `entry`, get_instruction_def] >> Cases_on `bb.bb_instructions` >> gvs[]) >>
+  `eval_phis entry bb.bb_instructions = OK entry /\
+   phi_prefix_length bb.bb_instructions = 0` by
+    simp[eval_phis_no_phis, no_phis_phi_prefix_length_zero] >>
+  `entry with vs_inst_idx := 0 = entry` by simp[Abbr `entry`] >>
+  `trace_function fuel C fn s = trace_blocks [] 0 fuel C fn entry` by
+    simp[trace_function_def, Abbr `entry`] >>
+  Cases_on `fuel` >- gvs[frame_visits_def] >>
+  rename1 `trace_function (SUC n) C fn s = _` >>
+  qexistsl [`bb.bb_label`, `HD bb.bb_instructions`] >>
+  simp[] >>
+  `entry = s with <|vs_current_bb := bb.bb_label; vs_inst_idx := 0|>` by
+    simp[Abbr `entry`] >>
+  qpat_x_assum `entry = _` (SUBST1_TAC o SYM) >>
+  conj_tac
+  >- (mp_tac (Q.INST [`p` |-> `[]`, `d` |-> `0`, `fuel` |-> `n`,
+         `ctx` |-> `C`, `fn` |-> `fn`, `s` |-> `entry`,
+         `sp` |-> `entry`, `bb` |-> `bb`] trace_blocks_enter) >>
+      simp[] >> disch_then (ONCE_REWRITE_TAC o single) >>
+      mp_tac (Q.INST [`p` |-> `[]`, `d` |-> `1`, `fuel` |-> `n`,
+         `ctx` |-> `C`, `fn` |-> `fn`, `bb` |-> `bb`, `s` |-> `entry`,
+         `inst` |-> `HD bb.bb_instructions`] trace_block_visit) >>
+      simp[] >> disch_then (ONCE_REWRITE_TAC o single) >>
+      simp[frame_visits_def, FILTER_APPEND_DISTRIB]) >>
+  conj_tac >- (simp[enters_block_def] >> metis_tac[]) >>
+  metis_tac[lookup_instruction_active]
+QED
+
+Theorem visit_frame_at_index[local]:
+  visit_frame vs C stk PG G tn fn i s k L ==>
+  ?e. EL k L = (e,fn,i,s)
+Proof
+  simp[visit_frame_def] >> strip_tac >>
+  drule frame_history_current_endpoint >> strip_tac >>
+  `LENGTH h = SUC k` by metis_tac[LIST_REL_LENGTH, LENGTH_TAKE, arithmeticTheory.LESS_EQ] >>
+  `EL k h = (i,s)` by
+    (drule LAST_EL >> simp[]) >>
+  qpat_x_assum `LIST_REL _ _ _` mp_tac >>
+  simp[LIST_REL_EL_EQN, LENGTH_TAKE, EL_TAKE] >> strip_tac >>
+  first_x_assum (qspec_then `k` mp_tac) >> simp[EL_TAKE] >>
+  qabbrev_tac `v = EL k L` >> PairCases_on `v` >> simp[]
+QED
+
+Theorem visit_frame_next[local]:
+  visit_frame vs C stk PG G tn fn i s k L /\
+  SUC k < LENGTH L /\ EL (SUC k) L = (e,fn,i',s') /\
+  active_inst fn i s /\ active_inst fn i' s' /\
+  step_inst n C i s = OK t /\
+  ((~is_terminator i.inst_opcode /\ s' = t with vs_inst_idx := SUC s.vs_inst_idx) \/
+   (is_terminator i.inst_opcode /\ ~t.vs_halted /\ enters_block fn t s')) ==>
+  ?G' tn'. visit_frame vs C stk PG G' tn' fn i' s' (SUC k) L
+Proof
+  simp[visit_frame_def] >> strip_tac >>
+  `TAKE (SUC (SUC k)) L = TAKE (SUC k) L ++ [(e,fn,i',s')]` by
+    simp[TAKE_SUC_BY_TAKE, SNOC_APPEND] >>
+  `LIST_REL (\(i,u) (e,g,j,t). g = fn /\ j = i /\ t = u)
+    (h ++ [(i',s')]) (TAKE (SUC (SUC k)) L)` by
+    (asm_rewrite_tac[] >> irule LIST_REL_APPEND_suff >> simp[]) >>
+  `?G' tn'. frame_history vs C stk PG G' tn' fn i' s' hs (h ++ [(i',s')])` by
+    (Cases_on `is_terminator i.inst_opcode`
+     >- (fs[] >> qexistsl [`entry_prov fn t G`, `entry_taint_vars fn t tn`] >>
+         irule (cj 3 frame_history_rules) >> goal_assum (drule_at Any) >> simp[] >> metis_tac[]) >>
+     fs[] >> metis_tac[cj 1 history_walk_mutual]) >>
+  metis_tac[]
+QED
+
+(* Along one activation: once its first visit is a frame under stk, every
+   later one is.  The callees in between return, so the ghosts at k exist but
+   are not read off the visits. *)
+Theorem visit_frame_along:
+  o1_ctx_shape_at ShapeO2 C /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
+  visit_frame vs C stk PG G0 tn0 fn i0 u0 0 ^(visits ``fuel:num`` ``C:venom_context`` ``fn:ir_function`` ``s0:venom_state``) /\
+  k < LENGTH ^(visits ``fuel:num`` ``C:venom_context`` ``fn:ir_function`` ``s0:venom_state``) ==>
+  ?G tn i s. visit_frame vs C stk PG G tn fn i s k
+    ^(visits ``fuel:num`` ``C:venom_context`` ``fn:ir_function`` ``s0:venom_state``)
+Proof
+  qabbrev_tac `L = frame_visits [] (trace_function fuel C fn s0)` >>
+  strip_tac >>
+  `L <> []` by (Cases_on `L` >> fs[]) >>
+  qpat_x_assum `visit_frame _ _ _ _ _ _ _ _ _ _ _`
+    (fn th => assume_tac th >> strip_assume_tac (REWRITE_RULE [visit_frame_def] th)) >>
+  `MEM fn C.ctx_functions` by
+    metis_tac[frame_history_erasure, ptrSafeRunTheory.frame_reachable_functions_member] >>
+  `wf_function fn /\ first_block_no_phi fn` by
+    (fs[o1_ctx_shape_at_def, o1_fn_shape_at_def, EVERY_MEM] >> metis_tac[]) >>
+  `h = [(i0,u0)]` by
+    (drule frame_history_current_endpoint >> strip_tac >>
+     `LENGTH h = 1` by (Cases_on `L` >> fs[LIST_REL_EL_EQN]) >>
+     Cases_on `h` >> fs[] >> Cases_on `t` >> fs[]) >>
+  drule frame_history_trace_prefix >> simp[] >> strip_tac >>
+  rename1 `fn_entry_state fn entry` >>
+  rename1 `frame_visits [] (trace_function m C fn entry) = pre ++ suf` >>
+  `?e. pre = [(e,fn,i0,u0)]` by
+    (rename1 `pre = [y]` >> PairCases_on `y` >> gvs[]) >>
+  `?e. EL 0 (frame_visits [] (trace_function m C fn entry)) = (e,fn,i0,u0)` by
+    gvs[] >>
+  `frame_visits [] (trace_function m C fn entry) <> []` by fs[] >>
+  `u0 = entry` by
+    (mp_tac (Q.INST [`fuel` |-> `m`, `s` |-> `entry`] trace_no_phi_first_visit) >>
+     simp[] >> strip_tac >>
+     gvs[fn_entry_state_def, venom_state_component_equality]) >>
+  `?e. EL 0 L = (e,fn,i0,u0)` by metis_tac[visit_frame_at_index] >>
+  `L = frame_visits [] (trace_function fuel C fn u0)` by
+    (qpat_x_assum `Abbrev (L = _)` mp_tac >> simp[markerTheory.Abbrev_def] >> strip_tac >>
+     `?lbl i. fn_entry_label fn = SOME lbl /\
+       EL 0 L = (([],1,i.inst_id),fn,i,s0 with <|vs_current_bb := lbl; vs_inst_idx := 0|>)` by
+       metis_tac[trace_no_phi_first_visit] >>
+     `u0 = s0 with <|vs_current_bb := lbl; vs_inst_idx := 0|>` by gvs[] >>
+     `entry = s0 with <|vs_current_bb := lbl; vs_inst_idx := 0|>` by gvs[] >>
+     asm_rewrite_tac[] >> simp[trace_function_def, venom_state_component_equality]) >>
+  `fn_entry_state fn u0` by simp[] >>
+  drule_all le_frame_visits_execution >> strip_tac >>
+  qpat_x_assum `L = frame_visits [] (trace_function fuel C fn u0)` kall_tac >>
+  qpat_x_assum `k < LENGTH L` mp_tac >>
+  Induct_on `k` >- metis_tac[] >> strip_tac >>
+  `k < LENGTH L` by decide_tac >>
+  first_x_assum drule >> strip_tac >>
+  qpat_assum `!j. j < LENGTH L ==> _`
+    (strip_assume_tac o UNDISCH o Q.SPEC `k`) >>
+  rename1 `EL k L = (tag,fn,inst,u)` >>
+  `active_inst fn inst u` by
+    (irule lookup_instruction_active >> simp[get_instruction_def] >> metis_tac[]) >>
+  qpat_x_assum `SUC k < LENGTH L ==> _` (strip_assume_tac o UNDISCH) >>
+  qpat_x_assum `!j. j < LENGTH L ==> _`
+    (strip_assume_tac o UNDISCH o Q.SPEC `SUC k`) >>
+  rename1 `EL (SUC k) L = (tag2,fn,j,v)` >>
+  `active_inst fn j v` by
+    (irule lookup_instruction_active >> simp[get_instruction_def] >> metis_tac[]) >>
+  `?e. EL k L = (e,fn,i,s)` by metis_tac[visit_frame_at_index] >>
+  gvs[] >>
+  metis_tac[visit_frame_next]
+QED
+
+(* Into a callee: the first visit of the callee is a frame whose stack is the
+   caller's visit pushed on the caller's stack. *)
+Theorem visit_frame_call:
+  o1_ctx_shape_at ShapeO2 C /\
+  visit_frame vs C stk PG G tn caller call s k L /\
+  call.inst_opcode = INVOKE /\ decode_invoke call = SOME (nm,ops) /\
+  lookup_function nm C.ctx_functions = SOME callee /\
+  eval_operands ops s = SOME args /\ setup_callee callee args s = SOME cs /\
+  ^(visits ``fuel:num`` ``C:venom_context`` ``callee:ir_function`` ``cs:venom_state``) <> [] ==>
+  ?i u. visit_frame vs C
+    (<|cf_fn := caller; cf_inst := call; cf_state := s;
+       cf_params := PG; cf_prov := G; cf_tvar := tn.t_var|> :: stk)
+    (MAP (op_prov G) ops) FEMPTY (tn with t_var := FEMPTY) callee i u 0
+    ^(visits ``fuel:num`` ``C:venom_context`` ``callee:ir_function`` ``cs:venom_state``)
+Proof
+  strip_tac >>
+  `MEM callee C.ctx_functions` by metis_tac[lookup_function_MEM] >>
+  `wf_function callee /\ first_block_no_phi callee` by
+    (fs[o1_ctx_shape_at_def, o1_fn_shape_at_def, EVERY_MEM] >> metis_tac[]) >>
+  `fn_entry_state callee cs` by metis_tac[setup_callee_fn_entry_state] >>
+  drule_all trace_no_phi_first_visit >> strip_tac >>
+  `cs with <|vs_current_bb := lbl; vs_inst_idx := 0|> = cs` by
+    gvs[fn_entry_state_def, venom_state_component_equality] >>
+  qpat_x_assum `visit_frame _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [visit_frame_def]) >>
+  `active_inst caller call s` by
+    metis_tac[frame_history_erasure, scfg_frame_reachable_active] >>
+  qexistsl [`i`, `cs`] >> simp[visit_frame_def] >>
+  conj_tac >- (Cases_on `frame_visits [] (trace_function fuel C callee cs)` >> fs[]) >>
+  qexistsl [`h::hs`, `[(i,cs)]`] >>
+  conj_tac
+  >- (irule (cj 4 frame_history_rules) >> gvs[]) >>
+  Cases_on `frame_visits [] (trace_function fuel C callee cs)` >> gvs[]
+QED
+
+(* A target frame's source frame: matched, or the partner of a repaired
+   PHI. *)
+Definition scfg_run_frame_def:
+  scfg_run_frame stk PG G tn f i s stk' PG' G' tn' f' i' s' <=>
+    scfg_run_pair stk PG G tn f i s stk' PG' G' tn' f' i' s' \/
+    scfg_run_partner stk PG G tn f i s stk' PG' G' tn' f' i' s'
+End
+
+val frames_back = ``
+  !stk' PG' G' tn' f' i' s'.
+    frame_reachable F vs C' stk' PG' G' tn' f' i' s' ==>
+    ?stk PG G tn f i s.
+      frame_reachable F vs C stk PG G tn f i s /\
+      scfg_run_frame stk PG G tn f i s stk' PG' G' tn' f' i' s'``;
+
+(* scfg_run_visit_sim_stage read at frames. *)
+Theorem scfg_run_frames_back:
+  ^scfg_in ==> ^frames_back
+Proof
+  cheat
+QED
+
+(* Admitted, by statement only; the supplier's proof is the glue from the visit
+   simulation to a plainly reachable source frame in scfg_run_frame, then one
+   citation of this text. *)
+Theorem scfg_run_frame_pullback_or_stopped:
+  ^scfg_in /\
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s) vs C'
+    stk' PG' G' tn' f' i' s' /\
+  frame_reachable F vs C stk PG G tn f i s /\
+  scfg_run_frame stk PG G tn f i s stk' PG' G' tn' f' i' s' ==>
+  pullback_or_stopped F (\G tn fn i s. ~decode_stop G tn fn s) vs C
+    scfg_run_frame stk' PG' G' tn' f' i' s'
+Proof
+  cheat
+QED
+
+(* The same simulation read at the frames before a stop: the two legs'
+   pulls_back, as ru_keep_pulls_back gives RemoveUnused's.  The simulation is
+   scfg_run_visit_sim_stage's conclusion.
+
+   o1_ctx_shape_at ShapeO2 C' is the input shape of the following position.
+   At each of the three it is the shape conjunct of the landed
+   o2_schedule_stages, at the stage after the pass:
+   - after 6: stage 7, which ae_run_stage_same asks at 7;
+   - after 12: stage 13, which ae_run_stage_same asks at 13;
+   - after 22: stage 23, the input of InternalReturnCopyForwarding, which has
+     no run stage in o2_run_stage_family. *)
+Theorem reachable_frame_visit[local]:
+  frame_reachable F vs C stk PG G tn fn i s /\
+  o1_ctx_shape_at ShapeO2 C /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted ==>
+  ?fuel entry k. fn_entry_state fn entry /\
+    visit_frame vs C stk PG G tn fn i s k
+      (frame_visits [] (trace_function fuel C fn entry))
+Proof
+  strip_tac >>
+  drule_then strip_assume_tac frame_reachable_has_history >>
+  drule_all_then strip_assume_tac frame_history_trace_prefix >>
+  drule_then strip_assume_tac frame_history_current_endpoint >>
+  `LENGTH prefix = LENGTH h` by metis_tac[LIST_REL_LENGTH] >>
+  `0 < LENGTH h` by (Cases_on `h` >> fs[]) >>
+  qexistsl [`fuel`, `s0`, `PRE (LENGTH h)`] >>
+  simp[visit_frame_def] >>
+  `SUC (PRE (LENGTH h)) = LENGTH prefix` by decide_tac >>
+  qexistsl [`hs`, `h`] >> simp[] >>
+  qpat_x_assum `LENGTH prefix = LENGTH h` (SUBST1_TAC o SYM) >>
+  simp[TAKE_LENGTH_APPEND] >>
+  qpat_x_assum `LIST_REL _ h prefix` mp_tac >>
+  simp[EQ_SYM_EQ]
+QED
+
+Theorem stage_entry_lookup_back[local]:
+  ctx_pass_stage rpolicy pass view C C' /\
+  o1_ctx_shape_at ShapeO2 C /\ o1_ctx_shape_at ShapeO2 C' /\
+  MEM fn' C'.ctx_functions ==>
+  ?fn. lookup_function fn'.fn_name C.ctx_functions = SOME fn /\
+    lookup_function fn'.fn_name C'.ctx_functions = SOME fn' /\
+    fn_entry_label fn = fn_entry_label fn'
+Proof
+  strip_tac >>
+  `lookup_function fn'.fn_name C'.ctx_functions = SOME fn'` by
+    (irule lookup_function_self >>
+     fs[o1_ctx_shape_at_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def]) >>
+  `lookup_function fn'.fn_name C.ctx_functions <> NONE` by
+    (fs[ctx_pass_stage_def] >>
+     drule list_rel_lookup_failure >>
+     impl_tac >- (rpt strip_tac >> gvs[fn_pass_step_def]) >>
+     disch_then (qspec_then `fn'.fn_name` mp_tac) >> simp[]) >>
+  Cases_on `lookup_function fn'.fn_name C.ctx_functions` >> fs[] >>
+  rename1 `lookup_function fn'.fn_name C.ctx_functions = SOME fn` >>
+  `fn.fn_name = fn'.fn_name /\ MEM fn C.ctx_functions` by
+    metis_tac[lookup_function_selected_name, lookup_function_MEM] >>
+  fs[o1_ctx_shape_at_def, EVERY_MEM, o1_fn_shape_at_def, fn_shape_ok_at_def] >>
+  metis_tac[]
+QED
+
+Theorem scfg_run_pulls_back:
+  o1_ctx_shape_at ShapeO2 C' /\ ^scfg_in /\
+  (!nm f f' s.
+     lookup_function nm C.ctx_functions = SOME f /\
+     lookup_function nm C'.ctx_functions = SOME f' /\ fn_entry_state f s ==>
+     !fuel'. ?fuel St m.
+       scfg_run_visit_sim vs C C' St m
+         ^(visits ``fuel:num`` ``C:venom_context`` ``f:ir_function`` ``s:venom_state``)
+         ^(visits ``fuel':num`` ``C':venom_context`` ``f':ir_function`` ``s:venom_state``)) ==>
+  pulls_back F vs vs C C' scfg_run_frame
+Proof
+  disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  simp[pulls_back_def] >> rpt gen_tac >> disch_then assume_tac >>
+  drule_then assume_tac frame_reachable_while_unrestricted >>
+  `vs.vs_vars = FEMPTY /\ ~vs.vs_halted` by
+    fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
+  drule_all_then strip_assume_tac reachable_frame_visit >>
+  rename1 `visit_frame vs C' stk PG G tn fn i s k
+     (frame_visits [] (trace_function fuel' C' fn entry))` >>
+  `MEM fn C'.ctx_functions` by
+    metis_tac[ptrSafeRunTheory.frame_reachable_functions_member] >>
+  drule_all_then strip_assume_tac stage_entry_lookup_back >>
+  rename1 `lookup_function fn.fn_name C.ctx_functions = SOME f` >>
+  `fn_entry_state f entry` by fs[fn_entry_state_def] >>
+  qpat_x_assum `!nm f f' s. _`
+    (qspecl_then [`fn.fn_name`,`f`,`fn`,`entry`] mp_tac) >>
+  simp[] >> disch_then (qspec_then `fuel'` strip_assume_tac) >>
+  qpat_x_assum `scfg_run_visit_sim _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [scfg_run_visit_sim_def]) >>
+  first_x_assum drule >> strip_tac >>
+  rename1 `visit_frame vs C stk0 PG0 G0 tn0 f0 i0 s0 (m k) _` >>
+  qpat_x_assum `visit_frame vs C stk0 PG0 G0 tn0 f0 i0 s0 _ _`
+    (strip_assume_tac o REWRITE_RULE [visit_frame_def]) >>
+  `frame_reachable F vs C stk0 PG0 G0 tn0 f0 i0 s0` by
+    metis_tac[frame_history_erasure] >>
+  `scfg_run_frame stk0 PG0 G0 tn0 f0 i0 s0 stk PG G tn fn i s` by
+    (Cases_on `St k` >> fs[scfg_run_frame_def]) >>
+  irule scfg_run_frame_pullback_or_stopped >>
+  goal_assum (drule_at Any) >> simp[] >>
+  conj_tac >- (qexists_tac `j` >> gvs[] >> metis_tac[]) >>
+  conj_tac >- (qexists_tac `D` >> simp[]) >>
+  conj_tac >- (qexistsl [`C'`,`rpolicy`,`view`] >> simp[]) >>
+  qexistsl [`G0`,`PG0`,`f0`,`i0`,`s0`,`stk0`,`tn0`] >> simp[]
+QED
+
+(* ===== F2: the run legs ===== *)
+
+(* src_inv_of F's pointer conjunct at C'.  pulls_back is
+   driver_ptr_run_carry's, over the frames before a stop: scfg_run_pulls_back.
+   frames_back speaks of all frames and does not give it. *)
+Theorem scfg_run_ptr_leg:
+  ^scfg_in /\ pulls_back F vs vs C C' scfg_run_frame ==>
+  ?lo. fixed_region_reserved lo C' /\ ptr_discipline_of F o2_ptr_ok lo C' vs
+Proof
+  cheat
+QED
+
+val (taint_frames, _) =
+  dest_conj (rhs (concl (Q.SPECL [`F`,`D`,`C'`,`vs`] taint_within_def)));
+
+(* taint_within F D C' vs, its frame conjunct. *)
+Theorem scfg_run_taint_leg:
+  ^scfg_in /\ ^frames_back ==> ^taint_frames
+Proof
+  cheat
+QED
+
+(* What gives its final_taint conjunct: the source halts too, with the same
+   taints, in an agreeing state.  O1's is scfg_context_trace_final_taint_back. *)
+Theorem scfg_run_final_taint_back:
+  ^scfg_in /\ ^frames_back /\ final_taint F vs C' t_h tn R ==>
+  ?s_h. final_taint F vs C s_h tn R /\ scfg_data_agree s_h t_h
+Proof
+  cheat
+QED
+
+(* src_inv_of F's three memory rows at C'. *)
+Theorem scfg_run_mem_leg:
+  ^scfg_in /\ pulls_back F vs vs C C' scfg_run_frame ==>
+  mem_inv raw_mem_ok C' vs /\ mem_inv dload_offset_ok C' vs /\
+  mem_inv dload_headroom_ok C' vs
+Proof
+  cheat
+QED

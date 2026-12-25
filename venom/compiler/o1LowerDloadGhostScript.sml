@@ -164,7 +164,7 @@ Proof
   gvs[FDOM_DRESTRICT, SUBSET_DEF]
 QED
 
-Theorem frame_reachable_active_inst[local]:
+Theorem frame_reachable_active_inst:
   frame_reachable F vs C stk PG G tn fn inst s ==> active_inst fn inst s
 Proof
   simp[Once frame_reachable_cases] >> metis_tac[]

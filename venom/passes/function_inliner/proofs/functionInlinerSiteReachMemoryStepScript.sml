@@ -592,3 +592,12 @@ Proof
 QED
 
 (* Retain the aligned interface by packing the exact ordinary successor. *)
+
+Theorem inl_reach_memory_source_operands_defined:
+  inl_reach_memory_inputs R tn i s j t ==>
+  IS_SOME (eval_operands i.inst_operands s)
+Proof
+  Cases_on `i.inst_opcode` >>
+  simp[inl_reach_memory_inputs_def] >> strip_tac >>
+  simp[eval_operands_def, eval_operand_def]
+QED

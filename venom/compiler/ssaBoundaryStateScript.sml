@@ -68,7 +68,7 @@ Proof
   metis_tac[lookup_block_label, dom_pred_entry]
 QED
 
-Theorem strict_dominator_reads_exclude_output[local]:
+Theorem strict_dominator_reads_exclude_output:
   wf_function fn /\ ssa_form fn /\
   MEM db fn.fn_blocks /\ MEM di db.bb_instructions /\
   MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions /\
@@ -83,7 +83,7 @@ Proof
   gvs[] >> metis_tac[fn_dominates_antisymmetric]
 QED
 
-Theorem earlier_reads_exclude_output[local]:
+Theorem earlier_reads_exclude_output:
   wf_function fn /\ ssa_form fn /\ MEM bb fn.fn_blocks /\
   i < j /\ j < LENGTH bb.bb_instructions /\
   MEM w (EL j bb.bb_instructions).inst_outputs ==>
@@ -109,7 +109,7 @@ Proof
   decide_tac
 QED
 
-Theorem dom_facts_frame[local]:
+Theorem dom_facts_frame:
   wf_function fn /\ ssa_form fn /\ fn_local_fact fn Q /\
   MEM bb fn.fn_blocks /\ s'.vs_labels = s.vs_labels /\
   (!w. (!inst. MEM inst bb.bb_instructions ==> ~MEM w inst.inst_outputs) ==>
@@ -154,7 +154,7 @@ Proof
   metis_tac[EL_MEM, phi_prefix_length_el_phi]
 QED
 
-Theorem prefix_facts_step[local]:
+Theorem prefix_facts_step:
   wf_function fn /\ ssa_form fn /\ fn_local_fact fn Q /\
   MEM bb fn.fn_blocks /\ n < LENGTH bb.bb_instructions /\
   s'.vs_labels = s.vs_labels /\
@@ -242,7 +242,7 @@ Proof
   qexists_tac ‘s’ >> fs[Abbr‘i’, lookup_var_def]
 QED
 
-Theorem boundary_state_jump[local]:
+Theorem boundary_state_jump:
   wf_function fn /\ fn_inst_wf fn /\ fn_local_fact fn Q /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   boundary_state fn Q s /\ s.vs_inst_idx < LENGTH bb.bb_instructions /\

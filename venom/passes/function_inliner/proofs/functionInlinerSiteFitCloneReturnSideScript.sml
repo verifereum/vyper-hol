@@ -14,7 +14,7 @@ Ancestors
   finite_map pred_set words list arithmetic
 
 (* With the guarded no-wrap check, a source non-call step cannot lower FMP. *)
-Triviality inl_fit_clone_cache_names:
+Theorem inl_fit_clone_cache_names:
   inl_site_layout C C' id ist ist' site /\
   inl_site_frame_position site f [g] a /\
   FDOM f.if_state.vs_allocas SUBSET

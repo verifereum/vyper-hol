@@ -1,5 +1,6 @@
 Theory functionInlinerScopedRoom
 Ancestors
+  o2FunctionInlinerContract
   functionInlinerSiteFitHistory functionInlinerSiteFitStatic
   functionInlinerSiteReachSync functionInlinerSiteRun functionInlinerSiteRel
   functionInlinerSiteInv functionInlinerRestoreDiscipline functionInlinerSiteShape
@@ -21,7 +22,10 @@ Definition inl_room_decoder_position_def:
         pure_decode_opcode (EL k bb.bb_instructions).inst_opcode \/
         (EL k bb.bb_instructions).inst_opcode = ASSERT \/
         (k = s.vs_inst_idx /\
-         MEM (EL k bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3])
+         MEM (EL k bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3]) \/
+        ((EL k bb.bb_instructions).inst_opcode = NOP /\
+         (EL k bb.bb_instructions).inst_operands = [] /\
+         (EL k bb.bb_instructions).inst_outputs = [])
 End
 
 Definition inl_room_history_restore_def:
@@ -249,8 +253,33 @@ Definition inl_scoped_headroom_at_def:
      w2n s.vs_fmp < 2 ** 254)
 End
 
-Theorem inl_room_decoder_position_splice:
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+Theorem inl_cut_safe_decode_stop_position:
+  cut_safe_decode_stop G tn fn s ==> inl_room_decoder_position fn s
+Proof
+  simp_tac (srw_ss()) [cut_safe_decode_stop_def, decode_stop_def,
+                       in_decode_abort_prefix_def, inl_room_decoder_position_def] >>
+  strip_tac >> qexists_tac `bb` >> simp[] >>
+  qpat_x_assum `decode_abort_prefix_at bb s` mp_tac >>
+  simp_tac bool_ss [decode_abort_prefix_at_def] >>
+  IF_CASES_TAC >> strip_tac
+  >- (qexists_tac `m` >> fs[read_window_anchored_def] >>
+      rpt strip_tac >> Cases_on `k = s.vs_inst_idx` >> simp[] >>
+      `s.vs_inst_idx < k /\ k <= m` by decide_tac >> metis_tac[]) >>
+  drule pure_decode_run_first_fault_prefix >> strip_tac >>
+  rename1 `j < LENGTH (DROP s.vs_inst_idx bb.bb_instructions)` >>
+  `j + s.vs_inst_idx < LENGTH bb.bb_instructions` by fs[LENGTH_DROP] >>
+  qexists_tac `j + s.vs_inst_idx` >> simp[] >>
+  conj_tac >- fs[decode_fault_at_def, EL_DROP] >>
+  rpt strip_tac >>
+  `k - s.vs_inst_idx < j /\ k - s.vs_inst_idx + s.vs_inst_idx = k` by decide_tac >>
+  qpat_assum `!d. d < j ==> _` (qspec_then `k - s.vs_inst_idx` mp_tac) >>
+  `EL (k - s.vs_inst_idx) (DROP s.vs_inst_idx bb.bb_instructions) = EL k bb.bb_instructions` by
+    (simp[EL_DROP] >> decide_tac) >>
+  simp[] >> metis_tac[]
+QED
+
+Theorem inl_room_decoder_position_splice_at:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
   inl_site_frame_position site f fs a /\ wf_function f.if_fn /\
   inl_room_decoder_position f.if_fn f.if_state ==>
   inl_room_decoder_position a.ia_fn a.ia_state
@@ -267,7 +296,7 @@ Proof
      `k < m` by decide_tac >>
      qpat_x_assum `!k. _ ==> _` (qspec_then `k` mp_tac) >>
      simp[] >> metis_tac[]) >>
-  drule_all inl_site_decode_window_layout >> strip_tac >>
+  drule_all inl_site_decode_window_layout_at >> strip_tac >>
   qexistsl_tac [`tb`, `m - cut`] >>
   `m - cut < LENGTH tb.bb_instructions /\
     (EL (m - cut) tb.bb_instructions).inst_opcode = ASSERT` by
@@ -282,13 +311,26 @@ Proof
   `pure_decode_opcode (EL j bb.bb_instructions).inst_opcode \/
     (EL j bb.bb_instructions).inst_opcode = ASSERT \/
     (j = f.if_state.vs_inst_idx /\
-     MEM (EL j bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3])` by
+     MEM (EL j bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3]) \/
+    ((EL j bb.bb_instructions).inst_opcode = NOP /\
+     (EL j bb.bb_instructions).inst_operands = [] /\
+     (EL j bb.bb_instructions).inst_outputs = [])` by
     (qpat_assum `!k. f.if_state.vs_inst_idx <= k /\ k < m ==> _`
        (qspec_then `j` mp_tac) >> simp[]) >>
   qpat_assum `!k. cut <= k /\ k <= m ==> _` (qspec_then `j` mp_tac) >>
   `cut <= j /\ j <= m` by decide_tac >>
   simp[] >> fs[] >>
-  rpt strip_tac >> gvs[] >> metis_tac[]
+  rpt strip_tac >> gvs[inl_operands_mapped_def] >> metis_tac[]
+QED
+
+Theorem inl_room_decoder_position_splice:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inl_site_frame_position site f fs a /\ wf_function f.if_fn /\
+  inl_room_decoder_position f.if_fn f.if_state ==>
+  inl_room_decoder_position a.ia_fn a.ia_state
+Proof
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inl_room_decoder_position_splice_at))
 QED
 
 Triviality inl_scoped_headroom_monotone:

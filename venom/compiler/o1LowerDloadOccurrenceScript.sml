@@ -36,7 +36,7 @@ Definition occurrence_sites_step_def:
     else B
 End
 
-Inductive occ_frame_reachable:
+Inductive occ_frame_reachable_at:
 [~entry:]
   (!vs0 ctx name fn lbl inst s1.
      ctx.ctx_entry = SOME name /\
@@ -46,49 +46,49 @@ Inductive occ_frame_reachable:
        (vs0 with <| vs_prev_bb := NONE; vs_current_bb := lbl;
                     vs_inst_idx := 0 |>) s1 /\
      active_inst fn inst s1 ==>
-     occ_frame_reachable vs0 ctx [] [] FEMPTY entry_taint fn inst s1
+     occ_frame_reachable_at retaint vs0 ctx [] [] FEMPTY entry_taint fn inst s1
        1 0 [] FEMPTY [] FEMPTY)
 [~next:]
   (!vs0 ctx stk PG G tn fn inst inst' s s' fuel n a U B HP H.
-     occ_frame_reachable vs0 ctx stk PG G tn fn inst s n a U B HP H /\
+     occ_frame_reachable_at retaint vs0 ctx stk PG G tn fn inst s n a U B HP H /\
      active_inst fn inst s /\
      ~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\
      step_inst fuel ctx inst s = OK s' /\
      active_inst fn inst' (s' with vs_inst_idx := SUC s.vs_inst_idx) ==>
-     occ_frame_reachable vs0 ctx stk PG (step_prov PG G inst s')
-       (step_taint inst s s' tn) fn inst'
+     occ_frame_reachable_at retaint vs0 ctx stk PG (step_prov PG G inst s')
+       (mode_step_taint retaint inst s s' tn) fn inst'
        (s' with vs_inst_idx := SUC s.vs_inst_idx)
        n a U (occurrence_sites_step a B inst s') HP
        (occurrence_step a HP H inst s'))
 [~block:]
   (!vs0 ctx stk PG G tn fn inst inst' s s' s1 fuel n a U B HP H.
-     occ_frame_reachable vs0 ctx stk PG G tn fn inst s n a U B HP H /\
+     occ_frame_reachable_at retaint vs0 ctx stk PG G tn fn inst s n a U B HP H /\
      active_inst fn inst s /\
      is_terminator inst.inst_opcode /\ step_inst fuel ctx inst s = OK s' /\
      ~s'.vs_halted /\ enters_block fn s' s1 /\ active_inst fn inst' s1 ==>
-     occ_frame_reachable vs0 ctx stk PG (entry_prov fn s' G)
+     occ_frame_reachable_at retaint vs0 ctx stk PG (entry_prov fn s' G)
        (entry_taint_vars fn s' tn) fn inst' s1
        n a U B HP (entry_prov fn s' H))
 [~call:]
   (!vs0 ctx stk PG G tn caller inv s nm ops callee args cs s1 inst
       n a U B HP H.
-     occ_frame_reachable vs0 ctx stk PG G tn caller inv s n a U B HP H /\
+     occ_frame_reachable_at retaint vs0 ctx stk PG G tn caller inv s n a U B HP H /\
      active_inst caller inv s /\
      inv.inst_opcode = INVOKE /\ decode_invoke inv = SOME (nm, ops) /\
      lookup_function nm ctx.ctx_functions = SOME callee /\
      eval_operands ops s = SOME args /\ setup_callee callee args s = SOME cs /\
      enters_block callee cs s1 /\ active_inst callee inst s1 ==>
-     occ_frame_reachable vs0 ctx
+     occ_frame_reachable_at retaint vs0 ctx
        (<| cf_fn := caller; cf_inst := inv; cf_state := s;
            cf_params := PG; cf_prov := G; cf_tvar := tn.t_var |> :: stk)
-       (MAP (op_prov G) ops) FEMPTY (tn with t_var := FEMPTY) callee inst s1
+       (MAP (op_prov G) ops) FEMPTY (callee_entry_taint retaint G tn callee inv) callee inst s1
        (SUC n) n
        (<| of_owner := a; of_prov := H; of_params := HP |> :: U)
        B (MAP (op_prov H) ops) FEMPTY)
 [~ret:]
   (!vs0 ctx f stk PG G tn fn rinst s ret s_end s' inst' fuel
       n a u U B HP H.
-     occ_frame_reachable vs0 ctx (f::stk) PG G tn fn rinst s
+     occ_frame_reachable_at retaint vs0 ctx (f::stk) PG G tn fn rinst s
        n a (u::U) B HP H /\
      active_inst fn rinst s /\
      step_inst fuel ctx rinst s = IntRet ret s_end /\
@@ -97,13 +97,51 @@ Inductive occ_frame_reachable:
        SOME s' /\
      active_inst f.cf_fn inst'
        (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx) ==>
-     occ_frame_reachable vs0 ctx stk f.cf_params
+     occ_frame_reachable_at retaint vs0 ctx stk f.cf_params
        (DRESTRICT f.cf_prov (COMPL (set f.cf_inst.inst_outputs)))
        (tn with t_var := DRESTRICT f.cf_tvar (COMPL (set f.cf_inst.inst_outputs)))
        f.cf_fn inst' (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx)
        n u.of_owner U (DRESTRICT B {id | FST id <> a}) u.of_params
        (DRESTRICT u.of_prov (COMPL (set f.cf_inst.inst_outputs))))
 End
+
+Overload occ_frame_reachable = ``occ_frame_reachable_at F``
+
+Theorem occ_frame_reachable_entry =
+  REWRITE_RULE [mode_step_taint_false, callee_entry_taint_false]
+    (Q.SPEC `F` occ_frame_reachable_at_entry)
+
+Theorem occ_frame_reachable_next =
+  REWRITE_RULE [mode_step_taint_false, callee_entry_taint_false]
+    (Q.SPEC `F` occ_frame_reachable_at_next)
+
+Theorem occ_frame_reachable_block =
+  REWRITE_RULE [mode_step_taint_false, callee_entry_taint_false]
+    (Q.SPEC `F` occ_frame_reachable_at_block)
+
+Theorem occ_frame_reachable_call =
+  REWRITE_RULE [mode_step_taint_false, callee_entry_taint_false]
+    (Q.SPEC `F` occ_frame_reachable_at_call)
+
+Theorem occ_frame_reachable_ret =
+  REWRITE_RULE [mode_step_taint_false, callee_entry_taint_false]
+    (Q.SPEC `F` occ_frame_reachable_at_ret)
+
+Theorem occ_frame_reachable_rules =
+  REWRITE_RULE [mode_step_taint_false, callee_entry_taint_false]
+    (Q.SPEC `F` occ_frame_reachable_at_rules)
+
+Theorem occ_frame_reachable_ind =
+  REWRITE_RULE [mode_step_taint_false, callee_entry_taint_false]
+    (Q.SPEC `F` occ_frame_reachable_at_ind)
+
+Theorem occ_frame_reachable_strongind =
+  REWRITE_RULE [mode_step_taint_false, callee_entry_taint_false]
+    (Q.SPEC `F` occ_frame_reachable_at_strongind)
+
+Theorem occ_frame_reachable_cases =
+  REWRITE_RULE [mode_step_taint_false, callee_entry_taint_false]
+    (Q.SPEC `F` occ_frame_reachable_at_cases)
 
 Theorem occ_frame_unique_dalloca_unselected:
   !vs C stk PG G tn fn inst s n a U B HP H.
