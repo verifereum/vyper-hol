@@ -21,6 +21,7 @@ Ancestors
   vyperCompiler compileUnit compileVyper compileEnv exprLowering
   vyperTypeContract vyperTypeSystem exprSimLayoutTransport
   context emitHelper venomInst vyperAST finite_map pred_set option pair list
+  loweringPackageInsts[qualified]
 
 val _ = Parse.hide "body";
 
@@ -239,7 +240,11 @@ Theorem extract_context_word_kind_eq:
       !i u w. MEM i (fn_insts f) /\ i.inst_opcode = EQ /\
               i.inst_operands = [Var u; Var w] ==> u IN WK \/ w IN WK
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  `EVERY (\i. MEM i (state_insts st1)) (state_insts st1)` by simp[EVERY_MEM] >>
+  drule_all_then assume_tac
+    loweringPackageInstsTheory.extract_context_with_internals_every >>
+  fs[EVERY_MEM, word_kind_closed_def] >> rpt strip_tac >> metis_tac[IN_UNIV]
 QED
 
 (* ===== The typing suppliers ===== *)
