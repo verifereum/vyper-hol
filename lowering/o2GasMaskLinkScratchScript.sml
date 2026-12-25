@@ -13,6 +13,7 @@ Theory o2GasMaskLinkScratch
 Ancestors
   o2GasProducerScratch[qualified,ignore_grammar]
   o2GasMaskProjectionScratch[qualified,ignore_grammar]
+  o2StoppedSelectionScratch[qualified,ignore_grammar]
   gasReadingsMaskScratch
   o2IdleFwdDriver o2IdleFwdTexts o2CompileEntry e2eModsDefs e2eDefs e2eEntry
   compileUnit vyperCompiler vyperTypeContract sourceUnitExecutionMods
@@ -64,15 +65,40 @@ val one_list = ``
   LENGTH slots = LENGTH (tev : (string # num) list) /\
   PERM (MAP THE (FILTER IS_SOME slots) ++ unused) (gas_readings es)``;
 
-(* The final unit's joint trace up to its stop, for every length asked, as
-   o2_joint_trace_before_revert_forward concludes it, without the reading
-   count. *)
+(* focus_walk_stopped_selection_own_at at O2 and at a call: n is 58 and the
+   label map is lo_reloc. *)
+val (selection_hyps, selection_concl) =
+  o2StoppedSelectionScratchTheory.focus_walk_stopped_selection_own_at
+  |> INST_TYPE [``:'g`` |-> ``:bytes32 list # bytes32 list``]
+  |> Q.INST [`n` |-> `58`, `shape` |-> `ShapeO2`, `lo` |-> `lo_reloc prog prog'`,
+             `cpl` |-> `cplan`, `es0` |-> `es`]
+  |> PURE_REWRITE_RULE [DECIDE ``58 + 1 = 59n``, DECIDE ``58 + 2 = 60n``]
+  |> concl |> dest_imp;
+
+(* What it concludes of the two joint traces: their start, their one stop, and
+   ~in_revert_forward before the stop. *)
 val before_stop =
   let
-    val (vars, body) = strip_exists (snd (dest_imp (snd (strip_forall
-      (concl o2GasProducerScratchTheory.o2_joint_trace_before_revert_forward)))))
-    val conjs = strip_conj body
-  in ``!m. ^(list_mk_exists (vars, list_mk_conj (List.take (conjs, length conjs - 1))))`` end;
+    val (vars, body) = strip_exists selection_concl
+    val traces = ["root_entry","root_sf","root_tf","lbl7","N","q80","q90","evs8",
+                  "qs8","evs9","qs9","j","p","d","raw_slots","sites"]
+    val states = List.concat (map (fn i => map (fn x => x ^ i)
+                   ["stk","PG","G","tn","fn","inst","s","oms","om","hs","hist"]) ["8","9"])
+    val given = ["vs0","stage","nm","prog","prog'","cplan"]
+    val known = traces @ states @ given
+    fun kept c = List.all (fn v => mem (fst (dest_var v)) known) (free_vars c)
+    val conjs = filter kept (strip_conj body)
+    fun trace name = valOf (List.find (fn v => fst (dest_var v) = name) vars)
+    val revert = ``!k. k < LENGTH ^(trace "evs9") ==>
+      case EL k (^(trace "q90") :: ^(trace "qs9")) of
+        JointConfig stk PG G tn fn inst s oms om hs h => ~in_revert_forward fn s``
+    val all = list_mk_conj (conjs @ [revert])
+    val bound = filter (fn v => not (mem (fst (dest_var v))
+                  ["vs0","stage","prog","prog'","cplan"])) (free_vars all)
+    val names = map (fst o dest_var) bound
+    val _ = length (mk_set names) = length names orelse
+      raise Fail "one name at two types"
+  in list_mk_exists (bound, all) end;
 
 (* The code's side.  The run of the code is one, so tev and slots are chosen
    before the readings; a slot is NONE where the code no longer reads the gas.
@@ -81,8 +107,7 @@ val before_stop =
    reading only, as the producer concludes them; the second only for the
    optimized program.  ~in_revert_forward is asked once, on the final unit's
    joint trace at the indices before its stop, as
-   normal_frame_symbolic_trace_prefix_own_bounded_at (fnFrameSymbolicPrefix)
-   asks it.  O1's focus_walk_stopped_selection_own fixes the same two lists
+   focus_walk_stopped_selection_own_at concludes it.  O1's focus_walk_stopped_selection_own fixes the same two lists
    over its nine stages. *)
 Theorem o2_code_events_one_list:
   ^(gen_all ``
@@ -103,6 +128,72 @@ Theorem o2_code_events_one_list:
            (\ctx fn inst s. raw_reachable (^target) ctx fn inst s /\
                             gas_cut j (^target) s) (stage 58)) ==>
       TAKE j ^target_run <<= tev``)
+Proof
+  cheat
+QED
+
+(* The route that text asks, as the producer has it.  An index is a source list
+   gs with a tail.  es gs are the walk's first events at gs, fill keeps their
+   readings but the deleted events', then the tail, and marks names the source
+   events of the kept ones. *)
+val (producer_route, producer_origin) =
+  let
+    val body = o2GasProducerScratchTheory.o2_producer_cut_lowered_memory
+      |> concl |> dest_imp |> snd |> strip_exists |> snd
+      |> subst [``cpl:context_plan`` |-> ``cplan:context_plan``]
+    val route = last (strip_conj body)
+    val origin = route |> dest_forall |> snd |> strip_exists |> snd |> strip_conj
+      |> filter (fn c => can (find_term (aconv ``origin:string # num -> string # num``)) c)
+  in (route, hd origin) end;
+
+val producer_cut = producer_origin |> rhs |> rator |> rand;
+
+Theorem o2_producer_route_at:
+  ^(gen_all ``
+  ^producer_route /\
+  (stage 58).ctx_entry = SOME name /\
+  lookup_function name (stage 58).ctx_functions = SOME stagefn /\
+  fn_entry_label stagefn = SOME lbl58 ==>
+  ?es.
+    (!gs. LENGTH (es gs) = ^producer_cut /\
+          MAP (project o origin) (es gs) = TAKE ^producer_cut (markf gs)) /\
+    ^(let
+        val del = ``\e:string # num. ?p. MEM p [28; 33; 36; 45; 50; 55; 57] /\
+          ~?fn i. lookup_function (FST e) (stage p).ctx_functions = SOME fn /\
+                  MEM i (fn_insts fn) /\ i.inst_id = SND e``
+        val marks = ``\(gs:bytes32 list,tail:bytes32 list).
+          MAP ((project : string # num -> 'm) o (origin : string # num -> string # num))
+            (FILTER (\e. ~^del e) (es gs))``
+        val fill = ``\(gs:bytes32 list,tail:bytes32 list).
+          MAP SND (FILTER (\(e,w). ~^del e)
+                     (ZIP (es gs, TAKE (LENGTH (es gs)) gs))) ++ tail``
+      in
+        last (strip_conj selection_hyps)
+        |> subst [``marks : bytes32 list # bytes32 list -> 'm list`` |-> marks,
+                  ``fill : bytes32 list # bytes32 list -> bytes32 list`` |-> fill,
+                  ``project : string # num -> 'm`` |->
+                    ``(project : string # num -> 'm) o
+                      (origin : string # num -> string # num)``,
+                  ``lbl:string`` |-> ``lbl58:string``]
+      end)``)
+Proof
+  cheat
+QED
+
+(* What that text asks of the start state at an O2 call, over the premises with
+   no condition on a static entry. *)
+val call_premises =
+  strip_conj premises |> filter (not o aconv ``~txp.is_static``) |> list_mk_conj;
+
+Theorem o2_call_start_state:
+  ^(gen_all ``
+  ^call_premises ==>
+  unit_data_layout out.po_unit vs0 /\
+  LENGTH (assemble prog') < 65536 /\
+  code_layout_valid vs0 /\
+  vs0.vs_code = assemble prog' ++ vs0.vs_data_section /\
+  asm_frame_rel_tail [] prog' vs0.vs_data_section es (entry_asm_state vs0 es) es /\
+  LENGTH vs0.vs_data_section < dimword (:256) DIV 2``)
 Proof
   cheat
 QED
