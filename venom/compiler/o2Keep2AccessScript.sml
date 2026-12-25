@@ -32,6 +32,34 @@ Proof
   metis_tac[MEM,MEM_REVERSE]
 QED
 
+Theorem keep2_visit_memory_map:
+  inst_wf i /\ i.inst_opcode <> DRET /\ j = i with inst_operands := MAP f i.inst_operands /\
+  (!w. f (Lit w) = Lit w) /\
+  (!op. MEM op i.inst_operands ==> eval_operand (f op) t = eval_operand op s) /\
+  (!op. MEM op i.inst_operands /\ f op = Var u ==>
+     ?v. op = Var v /\ (V u v \/ ?x. V u x /\ FLOOKUP E v = FLOOKUP E x)) /\
+  a.iao_ofst = Var u /\
+  ((mem_write_ops j = SOME a /\ MEM r (source_memory_write_ranges j t)) \/
+   (mem_read_ops j = SOME a /\ MEM r (source_memory_read_ranges j t))) ==>
+  ?b v. b.iao_ofst = Var v /\ f (Var v) = Var u /\
+    (V u v \/ ?x. V u x /\ FLOOKUP E v = FLOOKUP E x) /\
+    ((mem_write_ops i = SOME b /\ MEM r (source_memory_write_ranges i s)) \/
+     (mem_read_ops i = SOME b /\ MEM r (source_memory_read_ranges i s)))
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >> drule_all keep2_ranges_map >> strip_tac >>
+  `OPTION_MAP (\ops. ops.iao_ofst) (mem_write_ops j) =
+      OPTION_MAP (\ops. f ops.iao_ofst) (mem_write_ops i) /\
+    OPTION_MAP (\ops. ops.iao_ofst) (mem_read_ops j) =
+      OPTION_MAP (\ops. f ops.iao_ofst) (mem_read_ops i)` by
+    simp[mem_write_address_map,mem_read_address_map] >>
+  `?b. f b.iao_ofst = Var u /\
+    ((mem_write_ops i = SOME b /\ MEM r (source_memory_write_ranges i s)) \/
+     (mem_read_ops i = SOME b /\ MEM r (source_memory_read_ranges i s)))` by
+    (Cases_on `mem_write_ops i` >> Cases_on `mem_read_ops i` >> gvs[] >> metis_tac[]) >>
+  `MEM b.iao_ofst i.inst_operands` by metis_tac[mem_ofst_operand] >>
+  metis_tac[]
+QED
+
 Overload range_ok[local] = ``\lo G a rs.
   !off len. MEM (off,len) rs /\ len <> 0 /\
     (lo < off + len \/ ?ops. a = SOME ops /\ op_prov G ops.iao_ofst <> NONE) ==>

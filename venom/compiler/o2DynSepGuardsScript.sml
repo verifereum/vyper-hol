@@ -16,7 +16,7 @@ Ancestors
   relation ssaBoundaryState readWindowTransport execEquivParamProps
   blockPrefixEquiv branchOptCorrectness branchOptProofs branchOptBoundary
 
-Triviality dyn_root_operands_corr:
+Theorem dyn_root_operands_corr:
   i'.inst_opcode = i.inst_opcode /\
   LIST_REL (\op' op. op_root E op = OPTION_MAP G (op_root E' op'))
     i'.inst_operands i.inst_operands ==>
@@ -26,7 +26,7 @@ Proof
   rpt (CASE_TAC >> fs[]) >> gvs[]
 QED
 
-Theorem dyn_set_prov_corr[local]:
+Theorem dyn_set_prov_corr:
   env_corr V G E' E /\ LENGTH outs' = LENGTH outs /\
   (!v u. V v u ==> (MEM v outs' <=> MEM u outs)) /\ r = OPTION_MAP G r' ==>
   env_corr V G (set_prov E' outs' r') (set_prov E outs r)
@@ -703,7 +703,7 @@ Proof
   impl_tac >- simp[] >> strip_tac >> qexistsl_tac [`n`,`v`] >> fs[]
 QED
 
-Theorem ae_decode_read_shift[local]:
+Theorem ae_decode_read_shift:
   wf_function f /\ wf_ssa f /\ fn_inst_wf f /\ fn_entry_state f s0 /\
   f' = assign_elim_function f /\
   lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
@@ -815,7 +815,7 @@ Proof
   first_assum ACCEPT_TAC
 QED
 
-Theorem ae_revert_forward_shift[local]:
+Theorem ae_revert_forward_shift:
   wf_function f /\ wf_ssa f /\ fn_inst_wf f /\ fn_entry_state f s0 /\
   f' = assign_elim_function f /\
   lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
@@ -1745,7 +1745,7 @@ Proof
   impl_tac >- first_assum ACCEPT_TAC >> fs[]
 QED
 
-Theorem ae_frame_trace_align[local]:
+Theorem ae_frame_trace_align:
   ^ae_frame_trace_align_term
 Proof
   Induct >- simp[dftGasFromListTraceDefsTheory.trace_blocks_zero,frame_visits_def] >>
@@ -2453,7 +2453,7 @@ Proof
   metis_tac[]
 QED
 
-Triviality af_function_visits_align:
+Theorem af_function_visits_align:
   wf_function f /\ wf_ssa f /\ fn_inst_wf f /\ fn_entry_state f s ==>
   LIST_REL (af_aligned_visit f) (frame_visits [] (trace_function fuel X f s))
     (frame_visits [] (trace_function fuel X (af_transform_function f) s))
@@ -2770,7 +2770,7 @@ Proof
   drule af_rewrite_inst_cases >> strip_tac >> gvs[mem_read_ops_def,mem_write_ops_def]
 QED
 
-Triviality af_visit_exempt:
+Theorem af_visit_exempt:
   wf_function f /\ wf_ssa f /\ fn_inst_wf f /\ af_boundary f u /\
   lookup_block u.vs_current_bb f.fn_blocks = SOME b /\ get_instruction b u.vs_inst_idx = SOME i /\
   visit_exempt (e,f,i,u) ==> visit_exempt (e,af_transform_function f,af_inst f i,u)
@@ -2977,15 +2977,7 @@ Proof
   metis_tac[]
 QED
 
-Triviality bo_phi_roots_take:
-  !ps. phis_roots prev E ps = phis_roots prev E (TAKE (phi_prefix_length ps) ps)
-Proof
-  Induct >- simp[phi_prefix_length_def] >> gen_tac >>
-  Cases_on `h.inst_opcode = PHI` >>
-  simp[phi_prefix_length_def,phis_roots_def,TAKE_def]
-QED
-
-Triviality bo_empty_gap:
+Theorem bo_empty_gap:
   lookup_block s.vs_current_bb f.fn_blocks = SOME b /\
   lookup_block t.vs_current_bb g.fn_blocks = SOME c /\
   s.vs_inst_idx = t.vs_inst_idx /\ s.vs_prev_bb = t.vs_prev_bb /\
@@ -2997,7 +2989,7 @@ Triviality bo_empty_gap:
 Proof
   strip_tac >> simp[visit_gap_ok_def,visit_roots_def,block_entry_visit_def,entry_roots_def] >>
   rpt strip_tac >> IF_CASES_TAC >> simp[] >>
-  PURE_ONCE_REWRITE_TAC [bo_phi_roots_take] >> simp[] >>
+  PURE_ONCE_REWRITE_TAC [phis_roots_take_prefix] >> simp[] >>
   irule bo_phi_roots_corr >> simp[] >> metis_tac[MEM_TAKE]
 QED
 
@@ -3362,6 +3354,181 @@ Proof
     conj_tac >- first_assum ACCEPT_TAC >>
     first_x_assum irule >> simp[] >> qexists_tac `mask` >> simp[]) >>
   first_assum ACCEPT_TAC
+QED
+
+(* A separate visit projection for accesses and calls. *)
+Overload bo_access[local] = ``\i u. source_memory_read_ranges i u <> [] \/
+  source_memory_write_ranges i u <> [] \/ i.inst_opcode = INVOKE``
+
+Overload bo_access_visits[local] = ``\mask f g vs ws.
+  !e i u. MEM (e,g,i,u) ws /\ bo_access i u ==>
+    ?d v. MEM (d,f,i,v) vs /\ state_equiv mask v u /\
+      (mem_check_exempt f i v ==> mem_check_exempt g i u)``
+
+Triviality bo_accessless_tail:
+  !xs t. DROP t.vs_inst_idx c.bb_instructions = xs /\
+    EVERY (\i. !u. ~bo_access i u) xs ==>
+    !e i u. MEM (e,g,i,u) (frame_visits p (trace_block p d fuel C g c t)) ==>
+    ~bo_access i u
+Proof
+  Induct >- simp[bo_empty_block_visits] >> rpt gen_tac >> strip_tac >>
+  drule get_instruction_drop >> strip_tac >>
+  qpat_assum `get_instruction c _ = SOME h`
+    (fn th => PURE_ONCE_REWRITE_TAC [MATCH_MP o2FmpHandoffDynTraceTheory.fmp_dyn_trace_block th]) >>
+  Cases_on `step_inst fuel C h t` >> simp[] >>
+  Cases_on `is_terminator h.inst_opcode` >> simp[] >> rpt strip_tac >>
+  gvs[] >> rename1 `step_inst fuel C h t = OK w` >>
+  qpat_x_assum `!t'. _ ==> _` (qspec_then `w with vs_inst_idx := SUC t.vs_inst_idx` mp_tac) >>
+  simp[] >> metis_tac[]
+QED
+
+Triviality bo_access_prefix:
+  bb_well_formed b /\
+  (!i v. MEM i b.bb_instructions /\ MEM (Var v) i.inst_operands ==> v NOTIN mask) /\
+  (b = c \/ ?pre j ys. b.bb_instructions = pre ++ [j] /\ j.inst_opcode = JNZ /\
+    c.bb_instructions = pre ++ ys) /\
+  EVERY (\i. !u. ~bo_access i u) ct ==>
+  !xs s t. bo_block_states mask f g b c s t /\
+    DROP s.vs_inst_idx b.bb_instructions = xs ++ bt /\
+    DROP t.vs_inst_idx c.bb_instructions = xs ++ ct ==>
+    bo_access_visits mask f g (frame_visits p (trace_block p d fuel C f b s))
+      (frame_visits p (trace_block p e fuel C g c t))
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >> Induct >- (simp[] >> metis_tac[bo_accessless_tail]) >>
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS o BETA_RULE) >>
+  RULE_ASSUM_TAC (REWRITE_RULE [APPEND]) >> qpat_x_assum `DROP s.vs_inst_idx b.bb_instructions = h::_` (strip_assume_tac o MATCH_MP get_instruction_drop) >>
+  qpat_x_assum `DROP t.vs_inst_idx c.bb_instructions = h::_` (strip_assume_tac o MATCH_MP get_instruction_drop) >>
+  `MEM h b.bb_instructions` by
+    (qpat_assum `get_instruction b _ = SOME h` mp_tac >>
+     simp_tac (srw_ss()) [get_instruction_def,AllCaseEqs()] >> metis_tac[EL_MEM]) >>
+  `(decode_read_at f h s ==> decode_read_at g h t) /\
+    (in_revert_forward f s ==> in_revert_forward g t)` by metis_tac[bo_common_exempt] >>
+  `mem_check_exempt f h s ==> mem_check_exempt g h t` by (simp[mem_check_exempt_def] >> metis_tac[]) >>
+  `lift_result (state_equiv mask) (execution_equiv mask) (execution_equiv mask)
+    (step_inst fuel C h s) (step_inst fuel C h t)` by
+    (irule execEquivParamPropsTheory.step_inst_preserves_R >>
+     simp[state_equiv_execution_equiv_valid_state_rel] >> metis_tac[state_equiv_lookup]) >>
+  mp_tac (Q.INST [`bb` |-> `b`,`s` |-> `s`,`fn` |-> `f`,`ctx` |-> `C`,
+    `inst` |-> `h`] o2FmpHandoffDynTraceTheory.fmp_dyn_trace_block) >>
+  impl_tac >- first_assum ACCEPT_TAC >> disch_then (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
+  mp_tac (Q.INST [`bb` |-> `c`,`s` |-> `t`,`fn` |-> `g`,`ctx` |-> `C`,`d` |-> `e`,
+    `inst` |-> `h`] o2FmpHandoffDynTraceTheory.fmp_dyn_trace_block) >>
+  impl_tac >- metis_tac[] >> disch_then (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
+  Cases_on `step_inst fuel C h s` >> Cases_on `step_inst fuel C h t` >>
+  fs[lift_result_def] >> Cases_on `is_terminator h.inst_opcode` >> simp[] >>
+  rpt strip_tac >> gvs[] >>
+  FIRST [qexistsl_tac [`(p,d,h.inst_id)`,`s`] >> simp[] >> NO_TAC,
+    qexists_tac `s` >> simp[] >> NO_TAC,
+    (rename1 `step_inst fuel C h s = OK w` >> rename1 `step_inst fuel C h t = OK z` >>
+     qpat_x_assum `!s'' t'. _ ==> _`
+       (qspecl_then [`w with vs_inst_idx := SUC s.vs_inst_idx`,
+         `z with vs_inst_idx := SUC t.vs_inst_idx`] mp_tac) >>
+     impl_tac >- (imp_res_tac venomInstPropsTheory.step_preserves_control_flow >>
+       fs[execEquivProofsTheory.state_equiv_inst_idx,state_equiv_def,execution_equiv_def,lookup_var_def,stateFrameTheory.execution_frame_def] >> metis_tac[]) >>
+     simp[] >> metis_tac[])]
+QED
+
+Triviality bo_access_block:
+  bo_block_states mask f g b c s t /\ bb_well_formed b /\
+  (!i v. MEM i b.bb_instructions /\ MEM (Var v) i.inst_operands ==> v NOTIN mask) /\
+  bo_block_rewrite f mask b c /\
+  s.vs_inst_idx = phi_prefix_length b.bb_instructions ==>
+  bo_access_visits mask f g (frame_visits p (trace_block p d fuel C f b s))
+    (frame_visits p (trace_block p e fuel C g c t))
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS o BETA_RULE) >>
+  `s.vs_inst_idx = t.vs_inst_idx` by fs[state_equiv_def] >>
+  Cases_on `c = b`
+  >- (gvs[] >> mp_tac (BETA_RULE (Q.INST [`bt` |-> `[]:instruction list`,
+          `ct` |-> `[]:instruction list`,`c` |-> `b`] bo_access_prefix)) >>
+      impl_tac >- (simp[] >> first_assum ACCEPT_TAC) >>
+      disch_then (qspecl_then [`DROP s.vs_inst_idx b.bb_instructions`,`s`,`t`] mp_tac) >> simp[]) >>
+  qpat_x_assum `bo_block_rewrite _ _ _ _` mp_tac >> simp[bo_block_rewrite_def] >> strip_tac >>
+  qabbrev_tac `pre = FRONT b.bb_instructions` >>
+  qabbrev_tac `i = LAST b.bb_instructions` >>
+  `b.bb_instructions = pre ++ [i]` by fs[Abbr `pre`,Abbr `i`,APPEND_FRONT_LAST,NULL_EQ] >>
+  `phi_prefix_length b.bb_instructions <= LENGTH pre` by
+    (fs[] >> irule blockPrefixEquivTheory.phi_prefix_length_non_phi >> simp[EL_APPEND_EQN]) >>
+  qmatch_asmsub_abbrev_tac `c = b with bb_instructions := pre ++ ys` >>
+  `c.bb_instructions = pre ++ ys` by fs[] >>
+  `EVERY (\i. !u. ~bo_access i u) ys` by
+    fs[Abbr `ys`,source_memory_read_ranges_def,source_memory_write_ranges_def] >>
+  `phi_prefix_length (pre ++ [i]) <= LENGTH pre` by metis_tac[] >>
+  mp_tac (BETA_RULE (Q.INST [`bt` |-> `[i]`,`ct` |-> `ys`] bo_access_prefix)) >>
+  (impl_tac >- (fs[] >> metis_tac[]) >>
+   disch_then (qspecl_then [`DROP s.vs_inst_idx pre`,`s`,`t`] mp_tac) >>
+   fs[DROP_APPEND1])
+QED
+
+Theorem bo_function_access_visits:
+  !fuel C f g s t mask p d e.
+    wf_ssa f /\ wf_function f /\ fn_inst_wf f /\
+    EVERY (\i. i.inst_opcode <> DRET) (fn_insts f) /\
+    DISJOINT mask (set (fn_ir_vars f)) /\
+    LIST_REL (bo_block_rewrite f mask) f.fn_blocks g.fn_blocks /\
+    boundary_state f (bo_iszero_fact f) s /\ state_equiv mask s t ==>
+    bo_access_visits mask f g (frame_visits p (trace_blocks p d fuel C f s))
+      (frame_visits p (trace_blocks p e fuel C g t))
+Proof
+  Induct >- simp[frame_visits_def] >> rpt gen_tac >> strip_tac >>
+  `t.vs_current_bb = s.vs_current_bb` by fs[state_equiv_def] >>
+  qspecl_then [`f.fn_blocks`,`g.fn_blocks`,`bo_block_rewrite f mask`,`s.vs_current_bb`] mp_tac
+    branchOptCheckProofsTheory.lookup_block_LIST_REL >>
+  impl_tac >- (simp[] >> metis_tac[bo_block_rewrite_label]) >> strip_tac >>
+  Cases_on `lookup_block s.vs_current_bb f.fn_blocks`
+  >- (PURE_ONCE_REWRITE_TAC [cj 3 dftGasFromListTraceDefsTheory.trace_defs] >> fs[frame_visits_def]) >>
+  rename1 `lookup_block s.vs_current_bb f.fn_blocks = SOME b` >>
+  qpat_x_assum `!b. SOME _ = SOME b ==> _` (qspec_then `b` mp_tac) >> simp[] >> strip_tac >>
+  rename1 `bo_block_rewrite f mask b c` >>
+  `!bb i v. MEM bb f.fn_blocks /\ MEM i bb.bb_instructions /\ MEM (Var v) i.inst_operands ==>
+      v NOTIN mask` by metis_tac[bo_source_vars] >>
+  `EVERY (\i. i.inst_opcode = PHI ==> !x. MEM (Var x) i.inst_operands ==> x NOTIN mask)
+    b.bb_instructions` by (simp[EVERY_MEM] >> metis_tac[]) >>
+  drule bo_rewrite_phi_prefix >> strip_tac >>
+  `eval_phis t c.bb_instructions = eval_phis t b.bb_instructions` by
+    (irule eval_phis_same_phi_prefix >> simp[]) >>
+  qspecl_then [`s`,`b.bb_instructions`] strip_assume_tac eval_phis_ok_or_error_defs
+  >| [ALL_TAC,
+      qspecl_then [`t`,`b.bb_instructions`] strip_assume_tac eval_phis_ok_or_error_defs
+      >- metis_tac[eval_phis_state_equiv,state_equiv_sym,exec_result_distinct] >>
+      PURE_ONCE_REWRITE_TAC [cj 3 dftGasFromListTraceDefsTheory.trace_defs] >> simp[frame_visits_def]] >>
+  rename1 `eval_phis s b.bb_instructions = OK u` >>
+  drule_all eval_phis_state_equiv >> strip_tac >>
+  rename1 `eval_phis t b.bb_instructions = OK v` >>
+  qabbrev_tac `u' = u with vs_inst_idx := phi_prefix_length b.bb_instructions` >>
+  qabbrev_tac `v' = v with vs_inst_idx := phi_prefix_length c.bb_instructions` >>
+  mp_tac (BETA_RULE (Q.INST [`s` |-> `u'`,`t` |-> `v'`,`d` |-> `SUC d`,`e` |-> `SUC e`]
+    bo_access_block)) >>
+  impl_tac >- (fs[Abbr `u'`,Abbr `v'`,execEquivProofsTheory.state_equiv_inst_idx] >>
+    rpt conj_tac >> metis_tac[eval_phis_preserves_current_bb,wf_function_bb_well_formed]) >>
+  disch_then ASSUME_TAC >>
+  `lift_result (state_equiv mask) (execution_equiv mask) (execution_equiv mask)
+    (run_block fuel C b s) (run_block fuel C c t)` by
+    (irule bo_run_block_cross_sim >> simp[] >> qexists_tac `f` >> simp[] >> first_assum ACCEPT_TAC) >>
+  `run_block fuel C b s = exec_block fuel C b u' /\
+    run_block fuel C c t = exec_block fuel C c v'` by
+    (conj_tac >> simp[Once run_block_def,Abbr `u'`,Abbr `v'`]) >>
+  mp_tac (Q.INST [`fn` |-> `f`,`bb` |-> `b`,`n` |-> `fuel`,`ctx` |-> `C`,
+    `t` |-> `u'`] o2FmpHandoffDynTraceTheory.fmp_dyn_trace_blocks_entered) >>
+  impl_tac >- simp[Abbr `u'`] >> disch_then SUBST1_TAC >>
+  mp_tac (Q.INST [`fn` |-> `g`,`bb` |-> `c`,`n` |-> `fuel`,`ctx` |-> `C`,
+    `s` |-> `t`,`d` |-> `e`,`u` |-> `v`,`t` |-> `v'`]
+    o2FmpHandoffDynTraceTheory.fmp_dyn_trace_blocks_entered) >>
+  impl_tac >- simp[Abbr `v'`] >> disch_then SUBST1_TAC >>
+  qpat_x_assum `run_block fuel C b s = _` (PURE_REWRITE_TAC o single o GSYM) >>
+  qpat_x_assum `run_block fuel C c t = _` (PURE_REWRITE_TAC o single o GSYM) >>
+  Cases_on `run_block fuel C b s` >> Cases_on `run_block fuel C c t` >>
+  qpat_x_assum `lift_result _ _ _ _ _` (mp_tac o REWRITE_RULE [lift_result_def]) >>
+  simp_tac bool_ss [exec_result_case_def,APPEND_NIL] >> REPEAT DISCH_TAC
+  >- (rename1 `run_block fuel C b s = OK w` >>
+    rename1 `run_block fuel C c t = OK z` >>
+    `~w.vs_halted /\ ~z.vs_halted` by metis_tac[run_block_OK_not_halted] >>
+    `fn_local_fact f (bo_iszero_fact f)` by simp[bo_iszero_local_fact] >>
+    `boundary_state f (bo_iszero_fact f) w` by (drule_all boundary_state_block >> simp[]) >>
+    asm_simp_tac bool_ss [] >>
+    first_x_assum (qspecl_then [`C`,`f`,`g`,`w`,`z`,`mask`,`p`,`SUC d`,`SUC e`] mp_tac) >>
+    impl_tac >- simp[] >> simp[MEM_APPEND] >> metis_tac[]) >>
+  qpat_assum `bo_access_visits _ _ _ _ _` (mp_tac o BETA_RULE) >> simp[]
 QED
 
 Theorem bo_dyn_sep_guard:
