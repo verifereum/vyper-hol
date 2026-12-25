@@ -1,7 +1,7 @@
 (* Conditional assembly: dynamic bytes source and unsigned offset only. *)
 Theory exprSimExtract32Ready
 Ancestors
-  exprSimExtract32Tail exprSimExtract32Source exprSimExtract32Counted
+  exprSimExtract32Source exprSimExtract32Counted
   exprSimExtract32ReadyFacts exprSimExtract32TailBoundary exprBopSimProps
   exprSimExtract32Lift exprSimExtract32TailLift exprOperandVar gasSummaryCompose gasSummary fragGasMode fragGasPath
   exprSimExtract32Post exprSimExtract32Assembly exprSimHypsDefs exprSimDefs

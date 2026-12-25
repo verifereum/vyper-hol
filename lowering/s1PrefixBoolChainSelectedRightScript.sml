@@ -1,7 +1,7 @@
 (* Lift a selected request from the continuing side of a source bind. *)
 Theory s1PrefixBoolChainSelectedRight
 Ancestors
-  s1PrefixBoolChainSourcePosition s1PrefixCompose s1PrefixProps
+  s1PrefixCompose s1PrefixProps
   gasOutcomeFull vyperStorageTrace vyperState list rich_list
 
 Theorem bool_chain_selected_right_site:

@@ -73,7 +73,7 @@ Ancestors
   (* assignment-to-place pieces the deleted stmtSimAssignPlace imported *)
   immutableAssignMetadata immutableAssignRepresentation immutableAssignStore
   immutableDeployAssignRestore immutableAssignCode immutableAssignEmpty
-  immutableAssignCompose immutableAssignOpen
+  immutableAssignOpen
   assignPlacePureCode assignPlaceEmpty
   assignPlaceEmptyCompose
   assignPlaceGasCompose
@@ -125,3 +125,12 @@ Ancestors
   createCtorSegmentArrival[qualified,ignore_grammar]
   runtimeSymSrcGetterSource[qualified,ignore_grammar]
   runtimeSymSrcStatementRange[qualified,ignore_grammar]
+  abiEncodeTupleCongruence[qualified,ignore_grammar]
+  abiEncodeZeroSupplier[qualified,ignore_grammar]
+  abiTupleEncodeOpenAssembly[qualified,ignore_grammar]
+  abiTupleEncodeOpenPrepare[qualified,ignore_grammar]
+  abiTupleEncodeOpenStatic[qualified,ignore_grammar]
+  exprSimAbiEncodeRegionInput[qualified,ignore_grammar]
+  exprSimAbiEncodeTupleOpen[qualified,ignore_grammar]
+  immutableAssignNormalizeFrame[qualified,ignore_grammar]
+  tuplePlaceChildSize[qualified,ignore_grammar]
