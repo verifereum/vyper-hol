@@ -23,7 +23,7 @@ Ancestors
   algebraicOptSsaTransport algebraicOptWfProofs algebraicOptWfSsa algebraicOptShapeProofs
   algebraicOptRangeClosureProofs algebraicOptOffsetProofs rangeEvalDefs
   algebraicOptCmpCoherenceProofs algebraicOptMainPhiProofs execEquivParamProps
-  runInstsExecBlockProps
+  runInstsExecBlockProps algebraicOptCmpBlockProofs
 
 (* The ranges ra are right at every state f0's run reaches: the one thing the
    fold's texts ask of them, for the pass takes them from the function before
@@ -2722,7 +2722,34 @@ Theorem ao_cmp_applied_chunk:
     (ao_cmp_exec_chunk k ctx
        (FLAT (MAP (ao_cmp_flip_apply_inst flips removes named) chunk)) t)
 Proof
-  cheat
+  map_every qid_spec_tac [`t`, `s`] >> Induct_on `chunk`
+  >- (simp[ao_cmp_exec_chunk_def, lift_result_def] >> metis_tac[]) >>
+  simp[ao_cmp_exec_chunk_def] >> rpt gen_tac >> strip_tac >>
+  `(h.inst_opcode = ISZERO \/ h.inst_opcode = ASSERT) ==> LENGTH h.inst_operands = 1` by
+    metis_tac[ao_inst_wf_unary] >>
+  mp_tac (Q.SPECL [`fn`,`flips`,`removes`,`inserts`,`supply`,`named`,`supply'`,
+    `h`,`ignored`,`changed`,`k`,`ctx`,`s`,`t`,`insts`] ao_cmp_instruction_boundary) >>
+  asm_simp_tac bool_ss [] >> impl_tac >- first_assum ACCEPT_TAC >>
+  disch_then (DISJ_CASES_THEN2 strip_assume_tac assume_tac)
+  >- simp[] >>
+  Cases_on `is_terminator h.inst_opcode`
+  >- (`ao_cmp_flip_apply_inst flips removes named h = [h]` by
+        (irule ao_cmp_untouched_apply >>
+         mp_tac (Q.SPECL [`fn`,`flips`,`removes`,`inserts`,`supply`,`named`,`supply'`,`h`,`insts`]
+           ao_cmp_selected_chunk_shape) >> asm_simp_tac bool_ss [] >> metis_tac[]) >>
+      fs[] >> simp[ao_cmp_exec_chunk_def] >>
+      Cases_on `step_inst k ctx h s` >> Cases_on `step_inst k ctx h t` >>
+      fs[lift_result_def] >>
+      first_x_assum (qspecl_then [`v with vs_inst_idx := SUC s.vs_inst_idx`,
+                                `v' with vs_inst_idx := SUC t.vs_inst_idx`] mp_tac) >>
+      simp[ao_cmp_state_rel_indices]) >>
+  simp[ao_cmp_exec_chunk_append] >>
+  Cases_on `step_inst k ctx h s` >>
+  Cases_on `ao_cmp_exec_chunk k ctx (ao_cmp_flip_apply_inst flips removes named h) t` >>
+  fs[lift_result_def] >>
+  first_x_assum (qspecl_then [`v with vs_inst_idx := SUC s.vs_inst_idx`,`v'`] mp_tac) >>
+  mp_tac (Q.SPECL [`ignored`,`changed`,`v`,`v'`,`SUC s.vs_inst_idx`,`v'.vs_inst_idx`]
+    ao_cmp_state_rel_indices) >> simp[]
 QED
 
 Theorem ao_cmp_flip_place_inv:
