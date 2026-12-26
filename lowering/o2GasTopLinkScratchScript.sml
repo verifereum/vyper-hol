@@ -13,7 +13,8 @@
  *)
 Theory o2GasTopLinkScratch
 Ancestors
-  o2GasTopConsumerScratch[qualified,ignore_grammar] o2IdleFwdDriver
+  o2GasTopConsumerScratch[qualified,ignore_grammar]
+  o2SourceCutClausesScratch[qualified,ignore_grammar] o2IdleFwdDriver
   o2IdleFwdTexts o2CompileEntry e2eModsDefs e2eDefs e2eEntry compileUnit
   vyperCompiler vyperTypeContract sourceUnitExecutionMods gasSummary
   callTrace frameOutcome vfmExecution asmOptimizer o1PassContract
@@ -21,15 +22,24 @@ Ancestors
 
 val _ = Parse.hide "tops";
 
-(* The static link's premises with txp.is_static negated. *)
+(* The static link's premises with txp.is_static negated and the callee's
+   starting taint at T in the certificate, as retaint_premises
+   (o2GasMaskLinkScratch) has it at step 2.  Giver at the call:
+   linked_runtime_certificate_at_T.  The static link's own text keeps the
+   ordinary certificate. *)
 val premises =
   let
     val static = ``txp.is_static``
+    val old = ``source_unit_execution_correct_with_mods``
+    val new = ``o2SourceCutClausesScratch$source_unit_execution_correct_retaint T``
     val hyps = strip_conj (fst (dest_imp (snd (strip_forall
                  (concl o2_static_call_gas_link_idle_fwd)))))
     val _ = List.exists (aconv static) hyps orelse
       raise Fail "txp.is_static not found"
-  in list_mk_conj (map (fn h => if aconv h static then mk_neg h else h) hyps) end;
+    val _ = length (filter (free_in old) hyps) = 1 orelse
+      raise Fail "one certificate expected"
+  in list_mk_conj (map (fn h => if aconv h static then mk_neg h
+                                else Term.subst [old |-> new] h) hyps) end;
 
 Theorem o2_call_gas_link_idle_fwd:
   ^(gen_all ``^premises ==>
