@@ -941,6 +941,83 @@ Proof
   cheat
 QED
 
+(* ===== scfg_own_sim along the composition of the pass's steps ===== *)
+
+(* Two steps, at the witnesses dyn_visit_sim_eq_compose gives for the landed
+   part, so the two hold together.  The bound on n is a conjunct of
+   dyn_visit_sim. *)
+Theorem scfg_own_sim_trans:
+  scfg_own_sim f St1 m us vs /\ scfg_own_sim g St2 n vs ws /\
+  (!j. j < LENGTH ws ==> n j < LENGTH vs) /\
+  (!p. MEM p (fn_insts g) /\ p.inst_opcode = PHI ==>
+       ?q. MEM q (fn_insts f) /\ q.inst_opcode = PHI /\
+           q.inst_outputs = p.inst_outputs) /\
+  (!p. MEM p (fn_insts h) /\ p.inst_opcode = PHI ==>
+       ?q. MEM q (fn_insts g) /\ q.inst_opcode = PHI /\
+           q.inst_outputs = p.inst_outputs) ==>
+  scfg_own_sim f (\j. St2 j \/ St1 (n j)) (\j. m (n j)) us ws /\
+  (!p. MEM p (fn_insts h) /\ p.inst_opcode = PHI ==>
+       ?q. MEM q (fn_insts f) /\ q.inst_opcode = PHI /\
+           q.inst_outputs = p.inst_outputs)
+Proof
+  cheat
+QED
+
+(* One function against itself, at dyn_visit_sim_no_stutter's witnesses. *)
+Theorem scfg_own_sim_refl:
+  scfg_own_sim f (K F) I us us
+Proof
+  cheat
+QED
+
+(* Across the removal of unreachable blocks, at the witnesses of
+   scfg_restriction_dyn_visit_sim. *)
+Theorem scfg_restriction_own_sim:
+  wf_function f /\ fn_inst_wf f ==>
+  scfg_own_sim f (K F) I (frame_visits [] (trace_function fuel X f s))
+    (frame_visits [] (trace_function fuel X (remove_unreachable_blocks f) s))
+Proof
+  cheat
+QED
+
+(* Every PHI of the result has the outputs of a PHI of the input: the PHI
+   clause of scfg_visit_relation_pair, for the pass's three steps that keep
+   PHIs. *)
+Theorem scfg_chain_phi_outputs:
+  lookup_block a.bb_label f.fn_blocks = SOME a /\
+  lookup_block b.bb_label f.fn_blocks = SOME b ==>
+  !p. MEM p (fn_insts (scfg_chain f a b)) /\ p.inst_opcode = PHI ==>
+       ?q. MEM q (fn_insts f) /\ q.inst_opcode = PHI /\
+           q.inst_outputs = p.inst_outputs
+Proof
+  cheat
+QED
+
+Theorem scfg_bypass_phi_outputs:
+  lookup_block a.bb_label f.fn_blocks = SOME a /\
+  do_merge_jump f a b lm = SOME (g,lm') ==>
+  !p. MEM p (fn_insts g) /\ p.inst_opcode = PHI ==>
+       ?q. MEM q (fn_insts f) /\ q.inst_opcode = PHI /\
+           q.inst_outputs = p.inst_outputs
+Proof
+  cheat
+QED
+
+Theorem scfg_restriction_phi_outputs:
+  !p. MEM p (fn_insts (remove_unreachable_blocks f)) /\ p.inst_opcode = PHI ==>
+       ?q. MEM q (fn_insts f) /\ q.inst_opcode = PHI /\
+           q.inst_outputs = p.inst_outputs
+Proof
+  cheat
+QED
+
+(* A frame without visits has no ghosts. *)
+Theorem own_visit_ghosts_nil:
+  ~own_visit_ghosts call PG G0 tn0 [] k G tn
+Proof
+  cheat
+QED
+
 (* scfg_dyn_visit_sim with scfg_own_sim beside it, under its own antecedent;
    it is this text's first conjunct.  Its proof is the landed one: the
    relation above through collapse_property_joint, no further induction.
