@@ -4309,6 +4309,45 @@ Proof
   fs[lift_result_def, ao_same_frame_def, state_equiv_def, execution_equiv_def, lookup_var_def, Abbr `V`]
 QED
 
+Triviality ao_place_run_from:
+  !fuel s t.
+    wf_function f0 /\ wf_ssa f0 /\ fn_inst_wf f0 /\ all_reachable f0 /\
+    ao_place_inv ctx f0 s0 truthy flipped rest g supply /\
+    ao_source_prefix ctx f0 s0 n fuel T s /\ ao_same_frame s t /\
+    (!x. MEM x (fn_ir_vars f0) ==>
+       ao_value_rel truthy flipped x (lookup_var x s) (lookup_var x t)) ==>
+    (?e. run_blocks fuel ctx f0 s = Error e) \/
+    lift_result R (execution_equiv UNIV) (execution_equiv UNIV)
+      (run_blocks fuel ctx f0 s) (run_blocks fuel ctx g t)
+Proof
+  Induct >- simp[Once run_blocks_def] >>
+  rpt gen_tac >> strip_tac >>
+  once_rewrite_tac[run_blocks_unfold] >>
+  Cases_on `lookup_block s.vs_current_bb f0.fn_blocks` >> simp[] >>
+  rename1 `lookup_block s.vs_current_bb _ = SOME b0` >>
+  `t.vs_current_bb = s.vs_current_bb` by fs[ao_same_frame_def, state_equiv_def] >>
+  `?b. lookup_block s.vs_current_bb g.fn_blocks = SOME b` by
+    (mp_tac (Q.SPECL [`f0.fn_blocks`,`g.fn_blocks`]
+       (Q.INST [`label` |-> `s.vs_current_bb`, `R` |-> `\b c. T`] ao_lookup_paired)) >>
+     impl_tac >-
+       (irule LIST_REL_mono >> qexists_tac `\d e. e.bb_label = d.bb_label` >>
+        fs[ao_place_inv_def, ao_fold_shape_def] >> metis_tac[]) >>
+     Cases_on `lookup_block s.vs_current_bb g.fn_blocks` >> simp[]) >>
+  simp[] >>
+  `(?e. run_block fuel ctx b0 s = Error e) \/
+    lift_result
+      (\u v. ao_source_prefix ctx f0 s0 n fuel T u /\ ao_same_frame u v /\
+             !x. MEM x (fn_ir_vars f0) ==>
+               ao_value_rel truthy flipped x (lookup_var x u) (lookup_var x v))
+      (execution_equiv UNIV) (execution_equiv UNIV)
+      (run_block fuel ctx b0 s) (run_block fuel ctx b t)` by
+    metis_tac[ao_place_inv_block_step] >>
+  Cases_on `run_block fuel ctx b0 s` >>
+  Cases_on `run_block fuel ctx b t` >>
+  fs[lift_result_def] >>
+  metis_tac[venomExecPropsTheory.run_block_OK_not_halted]
+QED
+
 (* The run of the function carried against f0's, at any point of the fold; the
    end run is rest = [].  supply0 is the supply the fold starts from.  The
    relation at OK is the one of ao_transform_function_correct; run_blocks
@@ -4323,5 +4362,18 @@ Theorem ao_place_inv_run:
     (execution_equiv UNIV) (execution_equiv UNIV)
     (run_blocks fuel ctx f0 s0) (run_blocks fuel ctx g s0)
 Proof
-  cheat
+  strip_tac >>
+  qspecl_then [`fuel`,`s0`,`s0`] mp_tac (Q.INST
+    [`n` |-> `fuel`, `s0` |-> `s0`, `truthy` |-> `truthy`, `flipped` |-> `flipped`,
+     `rest` |-> `rest`, `supply` |-> `supply`,
+     `R` |-> `state_equiv (set supply.irs_used_vars DIFF set supply0.irs_used_vars)`]
+    ao_place_run_from) >>
+  simp[ao_source_prefix_rules, ao_same_frame_def, stateEquivProofsTheory.state_equiv_refl,
+       ao_value_rel_def] >>
+  impl_tac >-
+    (rpt strip_tac >>
+     `lookup_var x s0 = NONE` by
+       (fs[ao_place_inv_def, ao_fold_shape_def] >> metis_tac[]) >>
+     simp[]) >>
+  simp[]
 QED
