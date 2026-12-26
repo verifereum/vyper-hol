@@ -4684,7 +4684,7 @@ Proof
   qexists_tac `bb` >> simp[]
 QED
 
-Theorem inl_restore_bypass_inside[local]:
+Theorem inl_restore_bypass_inside:
   wf_function fn /\ MEM opening fn.fn_blocks /\ MEM closing fn.fn_blocks /\
   EVERY (\bb. MEM bb fn.fn_blocks) mids /\
   MEM bb fn.fn_blocks /\ bb.bb_label <> b.bb_label ==>

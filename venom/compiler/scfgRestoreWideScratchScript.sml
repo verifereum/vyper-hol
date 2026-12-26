@@ -483,6 +483,23 @@ Proof
   cheat
 QED
 
+(* Serves inl_restore_bypass_derived (:4794). *)
+Theorem scfg_wide_bypass_derived:
+  ^(nb ``
+  ^bypass_hyp fn a b out ==>
+  pointer_derived_vars out {v} SUBSET pointer_derived_vars fn {v}``)
+Proof
+  cheat
+QED
+
+(* A position inside a window lies in one of the window's blocks. *)
+Theorem inl_restore_inside_block:
+  inl_restore_inside opening j mids closing r bb k ==>
+  bb = opening \/ MEM bb mids \/ bb = closing
+Proof
+  rw[inl_restore_inside_def] >> metis_tac[]
+QED
+
 (* Serves inl_restore_bypass_window (:4730). *)
 Theorem scfg_wide_bypass_window:
   ^(nb ``
@@ -491,16 +508,53 @@ Theorem scfg_wide_bypass_window:
     (MAP (scfg_bypass_block a b) (FILTER (\bb. bb.bb_label <> b.bb_label) mids))
     (scfg_bypass_block a b closing) r v``)
 Proof
-  cheat
-QED
-
-(* Serves inl_restore_bypass_derived (:4794). *)
-Theorem scfg_wide_bypass_derived:
-  ^(nb ``
-  ^bypass_hyp fn a b out ==>
-  pointer_derived_vars out {v} SUBSET pointer_derived_vars fn {v}``)
-Proof
-  cheat
+  strip_tac >>
+  `opening.bb_label <> b.bb_label /\ closing.bb_label <> b.bb_label /\
+    EL j (scfg_bypass_block a b opening).bb_instructions = EL j opening.bb_instructions /\
+    EL r (scfg_bypass_block a b closing).bb_instructions = EL r closing.bb_instructions` by
+    (mp_tac (Q.INST [`bb` |-> `opening:basic_block`, `k` |-> `j:num`] scfg_wide_bypass_anchors) >>
+     mp_tac (Q.INST [`bb` |-> `closing:basic_block`, `k` |-> `r:num`] scfg_wide_bypass_anchors) >>
+     ASM_REWRITE_TAC[MEM] >> metis_tac[]) >>
+  qabbrev_tac `kept = MAP (scfg_bypass_block a b) (FILTER (\bb. bb.bb_label <> b.bb_label) mids)` >>
+  `!bb. MEM bb fn.fn_blocks /\ bb.bb_label <> b.bb_label ==>
+    MEM (scfg_bypass_block a b bb) out.fn_blocks` by
+    (rpt strip_tac >>
+     mp_tac (Q.INST [`bb'` |-> `scfg_bypass_block a b bb`] scfg_wide_bypass_members) >>
+     (impl_tac >- (ASM_REWRITE_TAC[] >> metis_tac[])) >> disch_then (irule o iffRL) >>
+     qexists_tac `bb` >> ASM_REWRITE_TAC[]) >>
+  `EVERY (\bb. MEM bb out.fn_blocks) kept` by
+    (fs[Abbr `kept`, EVERY_MAP, EVERY_FILTER, EVERY_MEM] >> metis_tac[]) >>
+  `MEM (scfg_bypass_block a b opening) out.fn_blocks /\
+    MEM (scfg_bypass_block a b closing) out.fn_blocks` by metis_tac[] >>
+  `pointer_derived_vars out {v} SUBSET pointer_derived_vars fn {v}` by
+    (irule scfg_wide_bypass_derived >> (ASM_REWRITE_TAC[] >> metis_tac[])) >>
+  simp[] >> conj_tac
+  >- (simp[EVERY_MEM, restore_interior_as_positions, PULL_EXISTS] >> rpt gen_tac >> strip_tac >>
+      `MEM bb out.fn_blocks` by
+        (drule inl_restore_inside_block >> fs[EVERY_MEM] >> metis_tac[]) >>
+      mp_tac (Q.INST [`bb'` |-> `bb:basic_block`] scfg_wide_bypass_members) >>
+      (impl_tac >- (ASM_REWRITE_TAC[] >> metis_tac[])) >> simp[] >>
+      disch_then (qx_choose_then `src` strip_assume_tac) >>
+      `k < LENGTH src.bb_instructions` by fs[] >>
+      `inl_restore_inside opening j mids closing r src k` by
+        (fs[Abbr `kept`] >> metis_tac[inl_restore_bypass_inside]) >>
+      `MEM (EL k src.bb_instructions) (inl_restore_interior opening j mids closing r)` by
+        metis_tac[restore_interior_as_positions] >>
+      qpat_x_assum `EVERY _ (inl_restore_interior opening j mids closing r)`
+        (qspec_then `EL k src.bb_instructions` mp_tac o REWRITE_RULE [EVERY_MEM]) >>
+      simp[scfg_bypass_block_def, EL_MAP] >>
+      mp_tac (Q.INST [`A` |-> `a.bb_label`, `B` |-> `b.bb_label`,
+        `target` |-> `HD (bb_succs b)`, `l` |-> `src.bb_label`,
+        `i` |-> `EL k src.bb_instructions`] scfg_bypass_image_opcode) >>
+      simp[] >> strip_tac >> strip_tac >> simp[] >>
+      fs[SUBSET_DEF] >> metis_tac[scfg_bypass_image_var]) >>
+  `scfg_bypass_block a b opening = scfg_bypass_block a b closing <=> opening = closing` by
+    (eq_tac >> strip_tac >> simp[] >>
+     `opening.bb_label = closing.bb_label` by metis_tac[scfg_bypass_block_label] >>
+     metis_tac[venomExecProofsTheory.same_label_same_block]) >>
+  Cases_on `opening = closing` >> fs[Abbr `kept`] >>
+  mp_tac (Q.INST [`opening` |-> `opening:basic_block`, `mids` |-> `mids:basic_block list`,
+    `closing` |-> `closing:basic_block`] scfg_wide_bypass_region) >> simp[] >> metis_tac[]
 QED
 
 (* Serves inl_restore_bypass_redefined (:4818). *)
@@ -897,14 +951,6 @@ Proof
       rename1 `filter_phi_ops _ _ = l::x::rest` >>
       Cases_on `rest` >> simp[]) >>
   metis_tac[fix_phi_inst_var_subset]
-QED
-
-(* A position inside a window lies in one of the window's blocks. *)
-Theorem inl_restore_inside_block:
-  inl_restore_inside opening j mids closing r bb k ==>
-  bb = opening \/ MEM bb mids \/ bb = closing
-Proof
-  rw[inl_restore_inside_def] >> metis_tac[]
 QED
 
 (* The fix-up of one block, position by position: PHIs may trade places among
