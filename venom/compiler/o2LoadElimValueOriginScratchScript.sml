@@ -1,5 +1,6 @@
 Theory o2LoadElimValueOriginScratch
 Ancestors
+  o2PositionAlignmentScratch
   loadElimDefs loadElimTransferProvenance loadElimRoundNames
   loadElimConvergence loadElimLatticeSoundHelpers
   loadElimKeyShapeInvariant o2PtrRow o1ContractMakeSsaPtrOk
@@ -436,4 +437,24 @@ Proof
     (BETA_RULE le_aligned_readers)) >> strip_tac >>
   metis_tac[o1LowerDloadClosureTheory.pointer_derived_vars_forward, FINITE_SING,
     mem_fn_insts_intro, EL_MEM]
+QED
+
+(* This pass's alignment is the general one: its insertions stand before the
+   block's source instructions, so a pair is a shift by their number. *)
+Theorem le_window_alignment_positions:
+  le_window_alignment D fn g ==>
+  position_alignment le_window_rewrite le_clean_phi
+    (\l n. LENGTH (THE (lookup_block l g.fn_blocks)).bb_instructions -
+           LENGTH (THE (lookup_block l fn.fn_blocks)).bb_instructions + n)
+    D fn g
+Proof
+  strip_tac >> PURE_REWRITE_TAC[position_alignment_def] >> BETA_TAC >> rpt gen_tac >> strip_tac >>
+  first_x_assum (qspecl_then [`l`,`b`,`t`] mp_tac) >> ASM_REWRITE_TAC[optionTheory.THE_DEF] >>
+  strip_tac >> conj_tac >- simp[] >> conj_tac >-
+    (gen_tac >> disch_tac >> conj_tac >-
+      (qpat_assum `LENGTH b.bb_instructions <= _` mp_tac >> qpat_assum `i < _` mp_tac >> decide_tac) >>
+     first_x_assum (qspec_then `i` mp_tac) >> ASM_REWRITE_TAC[]) >>
+  rpt strip_tac >> `k < LENGTH t.bb_instructions - LENGTH b.bb_instructions` by
+    (CCONTR_TAC >> qpat_assum `!i. i < LENGTH b.bb_instructions ==> _ <> k`
+      (qspec_then `k - (LENGTH t.bb_instructions - LENGTH b.bb_instructions)` mp_tac) >> decide_tac) >> res_tac
 QED
