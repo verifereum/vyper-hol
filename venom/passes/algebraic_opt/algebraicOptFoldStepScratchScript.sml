@@ -682,6 +682,37 @@ Proof
   qexists_tac `y` >> simp[MEM_FLAT] >> metis_tac[]
 QED
 
+(* Two texts for the chunks of ao_put_place_inv.  An instruction of g with an id
+   of f0 stands in the chunk of f0's instruction with that id and in no other. *)
+Theorem ao_place_inv_owner:
+  ao_place_inv ctx f0 s0 truthy flipped rest g supply /\
+  MEM (b0,b) (ZIP (f0.fn_blocks,g.fn_blocks)) /\
+  b.bb_instructions = FLAT cs /\
+  LIST_REL (\i c. ?j. MEM j c /\ j.inst_id = i.inst_id)
+    b0.bb_instructions cs /\
+  MEM (i,c) (ZIP (b0.bb_instructions,cs)) /\ MEM j c /\
+  MEM j.inst_id (MAP (\i. i.inst_id) (fn_insts f0)) ==>
+  j.inst_id = i.inst_id
+Proof
+  cheat
+QED
+
+(* A chunk the put did not touch, once more variables are truthy: only truthy
+   instructions of it read them, and i writes none of them.  Its run from t is
+   its run from t with those variables set to their values in s, for a truthy
+   instruction does the same at both. *)
+Theorem ao_place_more_truthy:
+  ao_place ctx f0 s0 (ao_value_rel truthy flipped) bb i chunk /\
+  truthy SUBSET truthy' /\
+  (!x. x IN truthy' /\ x NOTIN truthy ==>
+     ~MEM x i.inst_outputs /\
+     !u. MEM u chunk /\ MEM (Var x) u.inst_operands ==>
+         is_truthy_inst u.inst_opcode) ==>
+  ao_place ctx f0 s0 (ao_value_rel truthy' flipped) bb i chunk
+Proof
+  cheat
+QED
+
 (* A put on the visited slot.  The new chunk is a place, whatever else the
    slot held; a variable that becomes truthy is an output of the visited
    instruction, with truthy uses only. *)
