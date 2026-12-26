@@ -203,7 +203,62 @@ Theorem ao_main_guards[local]:
       (fn0,s) (ao_places fn0) = (mid,s1) ==>
   EVERY (ao_guard ctx fn) (fn_insts mid)
 Proof
-  cheat
+  strip_tac >> imp_res_tac ao_offset_function_insts >> imp_res_tac ao_offset_function_ids_outputs >>
+  `EVERY o2_label_positions_ok (fn_insts fn0)` by
+    (fs[EVERY_MEM, MEM_MAP] >> metis_tac[ao_handle_offset_label_positions, inst_shape_ok_at_def]) >>
+  qabbrev_tac `P = \i. (inst_wf i /\ inst_shape_ok_at ShapeO2 i) /\ ao_guard ctx fn i /\
+    (i.inst_opcode = ADD ==> ~(?a l. i.inst_operands = [a; Label l])) /\ ao_handle_offset_inst i = i` >>
+  `EVERY P (fn_insts fn0)` by
+    (qpat_x_assum `fn_insts fn0 = _` SUBST1_TAC >>
+     simp[Abbr `P`, EVERY_MAP, combinTheory.o_DEF, EVERY_MEM] >> gen_tac >> disch_tac >>
+     rename1 `MEM i (fn_insts fn)` >> fs[EVERY_MEM] >> res_tac >>
+     `ao_guard ctx fn (ao_handle_offset_inst i)` by (irule ao_offset_guard >> fs[]) >>
+     simp[ao_handle_offset_inst_wf, ao_handle_offset_inst_idem] >>
+     Cases_on `ao_handle_offset_inst i = i` >- simp[] >>
+     `o2_label_positions_ok (ao_handle_offset_inst i)` by metis_tac[inst_shape_ok_at_def, ao_handle_offset_label_positions] >>
+     qpat_x_assum `ao_handle_offset_inst i <> i` mp_tac >> simp[ao_handle_offset_inst_def] >>
+     rpt CASE_TAC >> gvs[inst_shape_ok_at_def, ao_handle_offset_inst_def, is_read0_opcode_def]) >>
+  `EVERY P (fn_insts mid)` suffices_by simp[Abbr `P`, EVERY_CONJ] >>
+  mp_tac (Q.SPECL [`ao_places fn0`,`fn0`,`s`,`mid`,`s1`] (Q.INST [`Q` |-> `\ps g t. EVERY P (fn_insts g)`,
+    `ra` |-> `range_analyze fn`, `targets` |-> `ao_compute_fn_iszero_targets fn0`] ao_fold_ids)) >>
+  impl_tac >- (conj_tac >- (simp[] >> qx_gen_tac `place` >> rpt gen_tac >> strip_tac >> PairCases_on `place` >>
+    Cases_on `FIND (\i. i.inst_id = place2) (fn_insts g)` >- gvs[ao_visit_def] >>
+    rename1 `FIND _ _ = SOME i` >> Cases_on `ao_alloc_fresh t` >> rename1 `ao_alloc_fresh t = (fr,next)` >>
+    qabbrev_tac `live = ao_live_targets (dfg_build_function g) (ao_compute_fn_iszero_targets fn0)` >>
+    qabbrev_tac `out = ao_transform_inst (dfg_build_function (ao_put place2 [ao_resolve_iszero_inst live i] g))
+      (range_analyze fn) place0 place1 live fr i` >>
+    qabbrev_tac `put = ao_put place2 out g` >>
+    `set live SUBSET set (ao_compute_iszero_targets (fn_insts fn0))` by
+      simp[Abbr `live`, ao_compute_fn_iszero_targets_def, ao_live_targets_subset] >>
+    `EVERY P out` by
+      (qpat_x_assum `EVERY P (fn_insts g)` (mp_tac o Q.SPEC `i` o REWRITE_RULE [EVERY_MEM]) >>
+       imp_res_tac venomInstTheory.FIND_MEM >> simp[Abbr `P`, Abbr `out`] >> strip_tac >>
+       imp_res_tac (Q.INST [`insts` |-> `fn_insts fn0`, `targets` |-> `live`] ao_compute_iszero_targets_no_labels_wide) >>
+       map_every (mp_tac o GEN ``j:instruction`` o Q.INST [`insts` |-> `fn_insts fn0`, `inst` |-> `i`, `targets` |-> `live`,
+         `ra` |-> `range_analyze fn`, `lbl` |-> `place0`, `idx` |-> `place1`,
+         `dfg` |-> `dfg_build_function (ao_put place2 [ao_resolve_iszero_inst live i] g)`])
+         [ao_transform_offset_inst_o2, ao_inst_no_label_second_add_wide, ao_main_guard_inst] >>
+       simp[NOT_EXISTS_THM, EVERY_MEM] >> rpt strip_tac >> res_tac >> simp[] >> metis_tac[]) >>
+    `EVERY P (fn_insts put) /\ set out SUBSET set (fn_insts put)` by
+      (imp_res_tac venomInstTheory.FIND_MEM >> imp_res_tac venomInstTheory.FIND_P >>
+       fs[Abbr `put`, ao_put_def, fn_insts_def, venomFnInstsProofsTheory.fn_insts_blocks_flat,
+          MAP_MAP_o, combinTheory.o_DEF, MAP_FLAT, rich_listTheory.FLAT_FLAT, EVERY_FLAT, EVERY_MAP,
+          EVERY_MEM, SUBSET_DEF, MEM_FLAT, MEM_MAP, PULL_EXISTS, COND_RAND, COND_EXPAND] >> metis_tac[MEM]) >>
+    `fn_inst_ids_distinct put` by (drule ao_alloc_fresh_props >> strip_tac >> simp[Abbr `put`] >>
+       irule ao_put_ids_distinct >> simp[] >> qexistsl_tac [`fr`,`t`,`next`] >> simp[Abbr `out`, ao_transform_inst_layout]) >>
+    `ao_cmp_flip_function_supply (dfg_build_function put) next out put = (g',t')` by
+      (gvs[ao_visit_def, Abbr `put`, Abbr `out`, Abbr `live`] >>
+       metis_tac[algebraicOptCmpScanProofsTheory.ao_visit_flip_dfg]) >>
+    drule ao_cmp_flip_function_supply_cases >> strip_tac >- (qpat_x_assum `g' = put` SUBST1_TAC >> simp[]) >>
+    fs[Abbr `P`, EVERY_CONJ] >> drule_all (SIMP_RULE (srw_ss()) [EVERY_CONJ] ao_cmp_flip_function_inst_shape_o2) >>
+    simp[] >> strip_tac >> mp_tac (Q.INST [`mid` |-> `put`, `s` |-> `next`, `insts` |-> `out`, `t` |-> `t'`,
+      `cmp` |-> `ao_cmp_flip_apply_fn flips removes named put`] ao_cmp_guards) >> fs[ETA_THM, EVERY_CONJ] >> strip_tac >>
+    RULE_ASSUM_TAC (REWRITE_RULE [ETA_THM]) >> res_tac >> REWRITE_TAC [ETA_THM] >> asm_rewrite_tac [] >>
+    drule ao_cmp_flip_scan_opcodes >> strip_tac >>
+    simp[GSYM EVERY_CONJ, ao_cmp_flip_apply_fn_insts, EVERY_FLAT, EVERY_MAP, combinTheory.o_DEF] >>
+    SIMP_TAC bool_ss [Once EVERY_MEM] >> rpt strip_tac >> irule (SIMP_RULE (srw_ss()) [] ao_cmp_apply_no_label_second_add) >>
+    fs[EVERY_MEM, pairTheory.FORALL_PROD] >> metis_tac[ALOOKUP_MEM]) >>
+    qpat_x_assum `fn0 = _` kall_tac >> fs[ao_fn_inst_ids_distinct_alt, EVERY_MAP, ao_handle_offset_inst_shape]) >> simp[]
 QED
 
 Theorem ao_transform_function_supply_guards:
