@@ -695,7 +695,29 @@ Theorem ao_place_inv_owner:
   MEM j.inst_id (MAP (\i. i.inst_id) (fn_insts f0)) ==>
   j.inst_id = i.inst_id
 Proof
-  cheat
+  strip_tac >> fs[MEM_MAP, unitLabelMapIdentityTheory.fn_insts_MEM] >> rename1 `MEM source other.bb_instructions` >>
+  qpat_x_assum `LIST_REL _ b0.bb_instructions cs` (strip_assume_tac o REWRITE_RULE [LIST_REL_EL_EQN]) >>
+  qpat_x_assum `MEM (i,c) _` (qx_choose_then `m` strip_assume_tac o SIMP_RULE (srw_ss()) [MEM_ZIP, ASSUME ``LENGTH b0.bb_instructions = LENGTH (cs:instruction list list)``]) >>
+  qpat_x_assum `ao_place_inv _ _ _ _ _ _ _ _` (strip_assume_tac o REWRITE_RULE [ao_place_inv_def]) >>
+  qpat_x_assum `MEM _ f0.fn_blocks` (qx_choose_then `a` strip_assume_tac o REWRITE_RULE [MEM_EL]) >>
+  qpat_x_assum `LIST_REL _ f0.fn_blocks g.fn_blocks` (strip_assume_tac o REWRITE_RULE [LIST_REL_EL_EQN]) >>
+  qpat_x_assum `MEM (b0,b) _` (qx_choose_then `d` strip_assume_tac o SIMP_RULE (srw_ss()) [MEM_ZIP, ASSUME ``LENGTH f0.fn_blocks = LENGTH g.fn_blocks``]) >>
+  qpat_x_assum `!n. n < LENGTH f0.fn_blocks ==> _` (qspec_then `a` mp_tac) >> asm_simp_tac bool_ss [] >> strip_tac >>
+  qpat_x_assum `MEM source other.bb_instructions` (qx_choose_then `h0` strip_assume_tac o REWRITE_RULE [MEM_EL]) >>
+  qpat_x_assum `!n. n < LENGTH (EL a f0.fn_blocks).bb_instructions ==> _` (qspec_then `h0` mp_tac) >> impl_tac >- metis_tac[] >> strip_tac >>
+  qpat_x_assum `ao_place _ _ _ _ _ _ _` (strip_assume_tac o cj 6 o REWRITE_RULE [ao_place_def]) >>
+  `d = a` by
+    (qspecl_then [`g.fn_blocks`, `\bb. MAP (\u. u.inst_id) bb.bb_instructions`, `d`, `a`, `j.inst_id`]
+      mp_tac all_distinct_flat_map_el_disjoint >>
+     fs[fn_inst_ids_distinct_def, MEM_FLAT, MEM_MAP] >> metis_tac[EL_MEM]) >>
+  qpat_x_assum `d = a` SUBST_ALL_TAC >>
+  qpat_x_assum `!n. n < LENGTH b0.bb_instructions ==> _` (qspec_then `h0` mp_tac) >> impl_tac >- metis_tac[] >> strip_tac >>
+  `ALL_DISTINCT (FLAT (MAP (MAP (\u. u.inst_id)) cs))` by
+    (simp[GSYM MAP_FLAT] >> metis_tac[fn_inst_ids_block_distinct, EL_MEM]) >>
+  `h0 = m` by
+    (qspecl_then [`cs`, `MAP (\u. u.inst_id)`, `m`, `h0`, `j.inst_id`]
+      mp_tac all_distinct_flat_map_el_disjoint >> fs[MEM_MAP] >> metis_tac[]) >>
+  gvs[]
 QED
 
 (* A truthy instruction sees a variable only through zero or non-zero:
