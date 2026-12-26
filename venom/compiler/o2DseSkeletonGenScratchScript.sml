@@ -1234,6 +1234,31 @@ Proof
   cheat
 QED
 
+(* m2v_ne_caches_below (o2M2vNoEscapeSplitScratch) and ld_guarded_frame_sites
+   (taintAgreeReadWindow) at src_ok. *)
+Theorem m2v_ne_caches_below_where:
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs0 ctx stk PG G tn fn inst s /\
+  ^m2v_src_ok_back /\ src_ok s /\
+  ptr_run_where src_ok F lo ctx vs0 /\ ctx_has_dalloca ctx ==>
+  (!aid b sz. FLOOKUP s.vs_allocas aid = SOME (b,sz) ==>
+     b + sz <= w2n vs0.vs_initial_fmp) /\
+  !f aid b sz. MEM f stk /\ FLOOKUP f.cf_state.vs_allocas aid = SOME (b,sz) ==>
+    b + sz <= w2n vs0.vs_initial_fmp
+Proof
+  cheat
+QED
+
+Theorem ld_guarded_frame_sites_where:
+  !Guard vs C stk PG G tn fn inst s.
+  frame_reachable_while F Guard vs C stk PG G tn fn inst s ==>
+  Guard = (\G tn fn inst s. ~decode_stop G tn fn s) /\
+  ^m2v_src_ok_back /\ src_ok s /\ ptr_run_where src_ok F lo C vs ==>
+  frame_sites (dyn_site C vs) stk PG G s /\ saved_sites (dyn_site C vs) stk
+Proof
+  cheat
+QED
+
 (* m2v_saved_promoted_no_escape (o2M2vNoEscapeSplitScratch) at src_ok. *)
 Theorem m2v_saved_promoted_no_escape_where:
   o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_djmp_inv 8) C.ctx_functions /\
