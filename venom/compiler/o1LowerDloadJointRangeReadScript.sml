@@ -1,6 +1,7 @@
 (* Relocated normal-path word and slice reads. *)
 Theory o1LowerDloadJointRangeRead
 Ancestors
+  ptrStaticDiscipline
   o1SafeUpto
   o1LowerDloadJointRangeCopy o1LowerDloadJointMemoryRead
   o1LowerDloadRangeTransport o1LowerDloadJointAssign

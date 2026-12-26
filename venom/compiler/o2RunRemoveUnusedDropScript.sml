@@ -5,6 +5,7 @@
  *)
 Theory o2RunRemoveUnusedDrop
 Ancestors
+  ptrStaticDiscipline
   o2TransportDrop o2RemoveUnusedDropRelation o2RemoveUnusedDropAlloca
   o1LowerDloadJointRelation o1LowerDloadJointArithmetic o1LowerDloadJointCompare
   o1LowerDloadJointShift o1LowerDloadJointTernary o1LowerDloadJointResidualScalar

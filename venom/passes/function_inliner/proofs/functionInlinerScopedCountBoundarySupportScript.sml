@@ -1,5 +1,6 @@
 Theory functionInlinerScopedCountBoundarySupport
 Ancestors
+  ptrStaticDiscipline
   functionInlinerSiteStep o1LowerDloadJointRelation o1LowerDloadJointScalar unitTransformDefs venomState venomWf
   memLocDefs
   functionInlinerDecodeHeadroom

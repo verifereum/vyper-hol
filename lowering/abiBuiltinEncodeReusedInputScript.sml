@@ -7,7 +7,7 @@ Ancestors
   valueEncoding vyperABI venomMemDefs venomState venomExecSemantics finite_map words list
   arithmetic abiTupleEncodePrepare abiTupleEncodeContext abiTupleEncodeLayout abiTupleProps
   abiBuiltinEncodeSource abiBuiltinEncodeStagedEffect fragExec vyperContext vyperAST
-  vyperTypeSystem contractABI abiBuiltinEncodeWord abiTupleEncodeEntryResources
+  vyperTypeSystem contractABI abiBuiltinEncodeWord
   abiTupleEncodeMemory abiTupleEncodeCounters context abiCallerAllocation
   abiScratchBuiltinSource abiEncoder
 

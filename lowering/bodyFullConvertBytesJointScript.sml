@@ -7,7 +7,7 @@ Ancestors
   bodyFullConvertCopyRun bodyFullConvertCopyPosts bodyFullConvertEndpointPosts
   bodyFullConvertCastOrigin bodyPtrTypeBuiltinsMemoryInterface
   bodyPtrTypeBuiltinsMemoryBounds bodyPtrTypeBuiltinsMemoryOperandResources
-  assignTuplePtrBytesResources bodyPtrIfExpCopyHeader exprOperandVar
+  bodyPtrIfExpCopyHeader exprOperandVar
   exprSimConvertBytes exprSimConvert exprSimHyps exprSimSource
   bodyPtrSignedConvertSourceTyping
   gasShadowCompile gasShadowState exprLowering exprLoweringProps compileEnv

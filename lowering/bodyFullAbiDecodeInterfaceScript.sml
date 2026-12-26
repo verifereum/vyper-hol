@@ -1,10 +1,8 @@
-(* Syntactic interfaces only: no recursive execution premise is proved here.
-   The owned quotations reproduce LeafCases:170-200,254-307.  MotiveProbe
-   remains unchanged; the independent expansion checks below relate its
-   original state to the extra ownership conjuncts in LeafCases. *)
+(* Compare the decoder interface with its independent expansion, separating
+   the extra ownership conjuncts from the original decoder state. *)
 Theory bodyFullAbiDecodeInterface
 Ancestors
-  bodyFullAbiDecodeMotiveProbe abiBuiltinDecodeSetup abiDecodePtrMemberFrame
+  abiBuiltinDecodeSetup abiDecodePtrMemberFrame
 
 val owned_decoder_state = ``\st s G tn.
   alloca_history fn s /\ lo <= s.vs_alloca_next /\
@@ -97,7 +95,6 @@ val owned_to_buf_motive = ``\dst src opc base_op hi info.
       start finish s G tn d ==>
     (^owned_decoder_post) start finish s G tn``;
 
-(* These are merely the additional owned-state conjuncts in LeafCases. *)
 val owned_extras = ``\st s.
   (?inst. MEM inst (fn_insts fn) /\ inst.inst_opcode = ALLOCA /\
     inst.inst_outputs = [output] /\ inst.inst_id = output_id) /\
@@ -108,7 +105,7 @@ val owned_extras = ``\st s.
   origin.cs_next_var <= st.cs_next_var /\
   EVERY (\(aid:num,p:string,b:num,k:num,bytes:word8 list). not_fresh_at st p) live``;
 
-(* Independent source expansion of the pre-ownership MotiveProbe state. *)
+(* Independent expansion of the decoder state before adding ownership. *)
 val source_joint_state = ``\st s G tn.
   alloca_history fn s /\ lo <= s.vs_alloca_next /\
   s0.vs_alloca_next <= s.vs_alloca_next /\

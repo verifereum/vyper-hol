@@ -1,5 +1,6 @@
 Theory functionInlinerScopedCountReplaySupport
 Ancestors
+  ptrStaticDiscipline
   fnEntryStep tailMergeStep
   functionInlinerSiteScalarStep
   functionInlinerOrigin

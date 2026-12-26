@@ -8,7 +8,7 @@ Ancestors
 
 Theorem fmp_scalar_operand[local]:
   wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
-  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_o2_ok P (fn_pv P fn) inst /\
   fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
     fn fn' PG G tn.t_var s t /\
   MEM inst.inst_opcode [MUL; Div; Mod; SDIV; SMOD; Exp; ADDMOD; MULMOD;
@@ -18,10 +18,14 @@ Theorem fmp_scalar_operand[local]:
 Proof
   strip_tac >>
   `op_prov G op = NONE` by
-    (Cases_on `op` >>
-     gvs[op_prov_def, FLOOKUP_DEF, SUBSET_DEF, ptr_use_static_ok_def,
-         mem_read_ops_def, mem_write_ops_def, is_pointer_preserving_op_def,
-         MEM] >> metis_tac[]) >>
+    (Cases_on `op` >> simp[op_prov_def] >>
+     rename1 `FLOOKUP G v` >> Cases_on `FLOOKUP G v` >> simp[] >>
+     `v IN fn_pv P fn` by (fs[SUBSET_DEF, FLOOKUP_DEF] >> metis_tac[]) >>
+     qpat_x_assum `ptr_use_static_o2_ok _ _ _`
+       (mp_tac o REWRITE_RULE [ptr_use_static_o2_ok_def]) >>
+     disch_then (CONJUNCTS_THEN2 kall_tac (qspec_then `v` mp_tac)) >>
+     gvs[MEM, is_pointer_preserving_op_def, ptr_addr_only_def,
+         mem_read_ops_def, mem_write_ops_def]) >>
   `MEM inst (fn_insts fn)` by metis_tac[contextActiveInstPropsTheory.active_inst_mem_fn_insts] >>
   `!v. op = Var v ==> ~retpc_var fn v` by
     (rpt strip_tac >>
@@ -34,7 +38,7 @@ QED
 
 Theorem fmp_clean_operand[local]:
   wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
-  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_o2_ok P (fn_pv P fn) inst /\
   taint_ok fn tn inst s /\
   fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
     fn fn' PG G tn.t_var s t /\
@@ -80,7 +84,7 @@ QED
 
 Theorem fmp_mul_operands[local]:
   wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
-  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_o2_ok P (fn_pv P fn) inst /\
   taint_ok fn tn inst s /\
   fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
     fn fn' PG G tn.t_var s t /\
@@ -141,7 +145,7 @@ QED
 
 Theorem fmp_mul_step[local]:
   wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
-  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_o2_ok P (fn_pv P fn) inst /\
   taint_ok fn tn inst s /\
   fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
     fn fn' PG G tn.t_var s t /\
@@ -167,7 +171,7 @@ QED
 
 Theorem fmp_clean_step[local]:
   wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
-  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_o2_ok P (fn_pv P fn) inst /\
   taint_ok fn tn inst s /\
   fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
     fn fn' PG G tn.t_var s t /\
@@ -277,7 +281,7 @@ QED
 
 Theorem fmp_focus_clean_scalar_update:
   wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
-  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_o2_ok P (fn_pv P fn) inst /\
   fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
     fn fn' PG G tn.t_var s t /\
   taint_ok fn tn inst s /\
@@ -368,7 +372,7 @@ Proof
   `wf_function fn /\ all_reachable fn /\ opaque_use_ok fn` by
     fs[o1_fn_shape_def, make_ssa_input_ok_def, unitShapeDefsTheory.fn_shape_ok_def] >>
   `inst.inst_opcode <> SETFMP` by fs[MEM] >>
-  `?P. FDOM G SUBSET fn_pv P fn /\ ptr_use_static_ok P (fn_pv P fn) inst` by
+  `?P. FDOM G SUBSET fn_pv P fn /\ ptr_use_static_o2_ok P (fn_pv P fn) inst` by
     (drule fmp_stage_prov_support >>
      disch_then (qspec_then `P` mp_tac) >> simp[] >> strip_tac >>
      qexists_tac `P` >> fs[EVERY_MEM] >> metis_tac[fmp_static_use_retained]) >>

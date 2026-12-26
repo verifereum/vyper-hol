@@ -1,6 +1,6 @@
 Theory bodyFullAbiDecodeDecoderFrame
 Ancestors
-  bodyFullAbiDecodeDecoderBase bodyFullUnwrapSlotPost
+  bodyFullUnwrapSlotPost
   bodyFullAllocGeneric bodyPtrIfExpAllocSource bodyPtrIfExpAllocKept
   bodyPtrHashBuiltinsAllocFrame allocationPtr
   abiDecodePtrMemberFrame revertReasonPrefixPtr

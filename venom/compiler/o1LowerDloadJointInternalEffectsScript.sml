@@ -1,6 +1,7 @@
 (* Structural boundary for combined memory, immutable and log effects. *)
 Theory o1LowerDloadJointInternalEffects
 Ancestors
+  ptrStaticDiscipline
   decodeAbortDefs
   o1SafeUpto
   o1LowerDloadPtrDiscipline o1LowerDloadJointStorageWrite o1LowerDloadJointMemoryWrite

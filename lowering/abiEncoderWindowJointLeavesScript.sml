@@ -6,7 +6,7 @@ Ancestors fragExecPtr exprPtrCtorImmStore
   abiEncoderMemory abiEncoderPrimitiveEffect valueEncodingProps
   abiEncoderReentryLeaves emitHelperProps emitHelper
   abiEncoderWindowContract abiEncoderInputFrame representationCleanPtr
-  wordLoadStorePtr fragGasSeqPtr bodyPtrDefs ptrCoverage ptrSafetyTransport
+  wordLoadStorePtr fragGasSeqPtr bodyPtrDefs ptrSafetyTransport
   ghostPcTransportPtr compileEnv contextCodegenRel ptrSafeRun ptrDiscipline
   venomExecSemantics venomState venomInst words list arithmetic finite_map
 

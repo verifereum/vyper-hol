@@ -1,5 +1,6 @@
 Theory o2Mem2VarPtrKeepScratch
 Ancestors
+  ptrStaticDiscipline
   o2PtrRow o2PtrRowBase ptrDiscipline memLocDefs mem2varDefs
   mem2varProofs mem2varBlockSimHelpers mem2varSupplyIdEquiv venomRunIdEquiv
   o1LowerDloadClosure o1ContractMakeSsaPtrOk

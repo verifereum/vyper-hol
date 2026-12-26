@@ -4,7 +4,7 @@
  *)
 Theory o1ContractMakeSsaPtrOk
 Ancestors
-  makeSsaCurrentPlacementDefs o2PtrAddr o2PtrRowBase
+  makeSsaCurrentPlacementDefs o2PtrAddr o2PtrRowBase ptrStaticDiscipline
   ptrDiscipline pointerConfinedDefs pointerConfinedProps unitShapeDefs
   venomInst venomWf cfgWf o1PassContract makeSsaDefs makeSsaCurrentProps
   makeSsaPresortShape makeSsaCurrentCfg makeSsaCurrentOrigin makeSsaCurrentWfSsa

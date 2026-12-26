@@ -221,7 +221,7 @@ Proof
         fs[o1_fn_shape_def, fn_shape_ok_def, make_ssa_input_ok_def] >>
       `taint_ok fn tn inst s` by metis_tac[] >>
       `FDOM G SUBSET fn_pv P fn` by metis_tac[fmpStageOpBaseTheory.fmp_stage_prov_support] >>
-      `ptr_use_static_ok P (fn_pv P fn) inst` by
+      `ptr_use_static_o2_ok P (fn_pv P fn) inst` by
         (irule fmpStageOpBaseTheory.fmp_static_use_retained >> fs[EVERY_MEM]) >>
       drule fmp_mem_frontier_bound >> strip_tac >>
       qpat_x_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`

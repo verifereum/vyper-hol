@@ -1,7 +1,7 @@
 (*
- * Scratch statements: static-write freedom of a static run, and its carry
- * through an O2 pass read on the non-static shadow.
- * Every Theorem whose proof is `cheat` is a statement only.
+ * Static-write freedom and its obligations for O2 passes, expressed on
+ * runs with the static flag cleared. The carry composes through stage
+ * simulations, including stages that choose a variant input state.
  *)
 Theory o2StaticStageLift
 Ancestors

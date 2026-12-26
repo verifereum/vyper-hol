@@ -4,7 +4,7 @@
 Theory abiScratchMemberStep
 Ancestors
   abiScratchMemberAdapter
-  abiScratchStatic abiScratchDynamicChild abiScratchPrefix abiScratchEncoderContract
+  abiScratchStatic abiScratchPrefix abiScratchEncoderContract
   abiScratchSubset abiScratchFootprint abiEncoderTuple abiDecoderAllocation abiDecoderFootprint
   abiDecoderFrame abiDecoderReentry abiDecoderContract abiDecoderLoop compileEnv valueEncoding
   valueEncodingProps abiCanonicalWindows contractABI venomState finite_map pred_set words list

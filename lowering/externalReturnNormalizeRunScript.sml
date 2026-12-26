@@ -1,7 +1,7 @@
 (* Return-facing composition of the actual normalization allocation and store. *)
 Theory externalReturnNormalizeRun
 Ancestors
-  externalNormalizePremises typedNormalizeRankMem typedNormalizeContinuation
+  externalNormalizePremises typedNormalizeContinuation
   actualAllocExec memContinuation allocaFootprint fragExecMem typedStoreEndpoint localPtrsProps
   externalReturnBounds abiBuiltinAllocation finite_map allocaSiteResource
   typedNormalizeEntryBoundary

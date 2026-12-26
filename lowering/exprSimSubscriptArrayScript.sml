@@ -17,8 +17,7 @@ Ancestors words[qualified,ignore_grammar]
   abiEncodeArgsSim abiEncodeArgsCase exprSimAbiEncodeArgsMaterializePath targetSubscriptMemory
   exprSimSliceOrdinaryContinue
   exprLowering placeTypingProps vyperAST vyperTypeSystem vyperTypeCallGraph
-  exprSimSubscriptArrayLiveMemory exprSimSubscriptArrayLiveMemoryValue
-  exprSimSubscriptArrayLiveImmutable exprSimSubscriptArrayLiveStorageSuffix exprReasonOperand
+  exprReasonOperand
   gasOriginPtrLabels[qualified] fragGasOrigin[qualified]
   evalNoHalt
   popTargetPre[qualified] exprSimPopNestedLocalPost[qualified] exprSimPopNestedLocalRun[qualified]

@@ -9,6 +9,7 @@
  *)
 Theory o2CodeRowsScratch
 Ancestors
+  ptrStaticDiscipline
   basePtrConvergenceOrbit allocaRemapSSA[qualified] dfgAnalysisProps o2DynSepGuards pointerClosure
   o2PassContract o1PassContract o2FnRowCheck o2PtrRow o2PtrRowBase o2UnitShapeDefs
   o2FunctionInlinerContract functionInlinerDefs o2MiddleStretchDefs

@@ -7,6 +7,7 @@ Ancestors
   ptrDiscipline contextCodegenRel codegenRel dftGasFromListTraceDefs
   o1PassLift venomExecSemantics venomInst
   venomState passSimulationDefs finite_map list option
+  ptrStaticDiscipline
 
 (* Read a flag from a function's optional FMP signature. *)
 Definition fmp_sig_flag_def:
@@ -26,7 +27,23 @@ Definition fmp_stage_input_def:
     EVERY (\fn. EVERY (\inst. inst.inst_opcode <> ALLOCA) (fn_insts fn) /\
                 all_reachable fn /\ fn_defs_reach_uses fn /\
                 fn_phis_cover_preds fn /\ ssa_form fn) X.ctx_functions /\
-    o1_static_inv D X vs /\
+    (?eom. max_live_eom X = SOME eom /\ mem_inv (static_mem_ok eom) X vs /\
+           (!entry out.
+              X.ctx_entry = SOME entry /\ lookup_function entry X.ctx_functions = SOME out ==>
+              (!lbl bound. FLOOKUP out.fn_bb_eom lbl = SOME bound ==> bound <= eom) /\
+              (!stk PG G tn fn inst s bound.
+                 frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
+                   vs X stk PG G tn fn inst s /\
+                 FLOOKUP out.fn_bb_eom
+                   (if stk = [] then s.vs_current_bb else (LAST stk).cf_state.vs_current_bb) =
+                   SOME bound ==>
+                 decode_stop G tn fn s \/ access_ok bound G fn inst s)) /\
+           ?P. EVERY (fn_static_o2_ptr_ok P) X.ctx_functions /\
+               !stk PG G tn fn inst s.
+                 frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
+                   vs X stk PG G tn fn inst s ==>
+                 ptr_state_ok eom G tn fn inst s \/ decode_stop G tn fn s) /\
+    taint_within F D X vs /\ fmp_free_ctx X /\
     ?names. callee_first names X.ctx_functions
 End
 

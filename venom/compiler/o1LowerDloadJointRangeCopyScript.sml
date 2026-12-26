@@ -1,6 +1,7 @@
 (* Relocated address ranges for ordinary copy instructions. *)
 Theory o1LowerDloadJointRangeCopy
 Ancestors
+  ptrStaticDiscipline
   decodeAbortDefs
   o1SafeUpto
   o1LowerDloadPtrDiscipline o1LowerDloadRangeTransport o1LowerDloadJointMemoryWrite

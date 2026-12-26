@@ -38,7 +38,7 @@ Theorem fmp_stage_memory_read_facts[local]:
     access_ok (fmp_memory_ceiling eom floor) G fn inst s /\
     ld_memory_agree (fmp_ld_sites sm) (fmp_memory_ceiling eom floor)
       tn.t_mem s.vs_memory t.vs_memory /\
-    FDOM G SUBSET fn_pv P fn /\ ptr_use_static_ok P (fn_pv P fn) inst
+    FDOM G SUBSET fn_pv P fn /\ ptr_use_static_o2_ok P (fn_pv P fn) inst
 Proof
   strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
   `wf_function fn /\ all_reachable fn /\ opaque_use_ok fn` by
@@ -51,7 +51,7 @@ Proof
     (drule_all fmp_stage_frame_access_ceiling >> simp[]) >>
   `FDOM G SUBSET fn_pv P fn` by
     (drule fmp_stage_prov_support >> disch_then (qspec_then `P` mp_tac) >> simp[]) >>
-  `ptr_use_static_ok P (fn_pv P fn) inst` by
+  `ptr_use_static_o2_ok P (fn_pv P fn) inst` by
     (irule fmp_static_use_retained >> fs[EVERY_MEM, MEM]) >>
   simp[] >> qexistsl [`fn'`, `floor`, `infos`, `ctx`, `runner`, `seed`, `P`] >> simp[]
 QED
@@ -131,7 +131,7 @@ Proof
 QED
 
 Theorem fmp_mem_sha3_size_prov[local]:
-  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_o2_ok P (fn_pv P fn) inst /\
   inst.inst_opcode = SHA3 /\ inst.inst_operands = [p;sz] ==>
   op_prov G sz = NONE
 Proof
@@ -139,13 +139,13 @@ Proof
   Cases_on `sz` >> simp[op_prov_def] >>
   rename1 `FLOOKUP G v` >> Cases_on `FLOOKUP G v` >> simp[] >>
   `v IN fn_pv P fn` by (fs[SUBSET_DEF, FLOOKUP_DEF] >> metis_tac[]) >>
-  gvs[ptr_use_static_ok_def, is_pointer_preserving_op_def,
+  gvs[ptr_use_static_o2_ok_def, ptr_addr_only_def, is_pointer_preserving_op_def,
       mem_read_ops_def, mem_write_ops_def] >>
   Cases_on `p = Var v` >> gvs[]
 QED
 
 Theorem fmp_focus_mem_sha3_read[local]:
-  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_o2_ok P (fn_pv P fn) inst /\
   wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
   taint_ok fn tn inst s /\ fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp /\ lo < dimword (:256) /\
   fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
@@ -248,7 +248,7 @@ Proof
 QED
 
 Theorem fmp_focus_mem_sha3_step[local]:
-  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_o2_ok P (fn_pv P fn) inst /\
   wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
   taint_ok fn tn inst s /\ fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp /\ lo < dimword (:256) /\
   fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
@@ -306,7 +306,7 @@ Proof
 QED
 
 Theorem fmp_focus_mem_reads_update:
-  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_o2_ok P (fn_pv P fn) inst /\
   wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
   taint_ok fn tn inst s /\ fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp /\ lo < dimword (:256) /\
   fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored

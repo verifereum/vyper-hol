@@ -1,5 +1,6 @@
 Theory functionInlinerSiteReachMemoryBytes
 Ancestors
+  ptrStaticDiscipline
   functionInlinerSiteReachMemoryStep functionInlinerSiteReachSync
   functionInlinerSiteRel lowerDloadSafetyValues ptrDiscipline memLocDefs o2PtrRow
   contextCodegenRel codegenRel venomExecSemantics venomState venomWf venomInst

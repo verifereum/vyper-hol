@@ -1,5 +1,6 @@
 Theory functionInlinerSitePtr
 Ancestors
+  ptrStaticDiscipline
   functionInlinerSiteFitFreshVars
   lowerDloadPtrStatic
   functionInlinerSiteShape functionInlinerSiteInv functionInlinerContract

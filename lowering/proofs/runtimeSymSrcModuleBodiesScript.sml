@@ -1,7 +1,7 @@
 Theory runtimeSymSrcModuleBodies
 Ancestors
   runtimeSymSrcEmission runtimeSymSrcInterfaces moduleLowering
-  runtimeSymSrcRuntimePackaging compileEnv context venomInst list emitHelper loweringShapeDefs stackPlanTypes
+  compileEnv context venomInst list emitHelper loweringShapeDefs stackPlanTypes
 
 Theorem runtime_sym_internal_param_decls:
   !params idx s captured next s'.

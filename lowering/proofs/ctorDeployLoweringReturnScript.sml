@@ -20,7 +20,7 @@ Ancestors
   vyperInterpreter supportedDecls symbolResolve ctorDeployInitcodeAsm
   codegenEncodingWf ctorDeployShape o1PipelineCorrect asmToBytecodeProofs list rich_list venomPipelineData unitLabelMap venomFnScheduleRunner
   venomPipelineRunner venomPipelineDriver vyperCompiler compileVyper asmIR
-  ctorDeployLoweringReturnPending ctorDeployDefsReach
+  ctorDeployDefsReach
   vyperTypeContract vyperTypeContractStaticMaps vyperTypeContractSoundness
   vyperImmutableMetadataFrame
   entryStateRel structFieldsProps vyperTypeDeploymentSoundness moduleLowering compileEnv loweringStateRelDefs

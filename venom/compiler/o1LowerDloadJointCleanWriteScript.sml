@@ -1,6 +1,7 @@
 (* Normal clean-payload memory-write family. *)
 Theory o1LowerDloadJointCleanWrite
 Ancestors
+  ptrStaticDiscipline
   decodeAbortDefs
   o1SafeUpto
   o1LowerDloadPtrDiscipline o1LowerDloadJointRead1 o1LowerDloadShared

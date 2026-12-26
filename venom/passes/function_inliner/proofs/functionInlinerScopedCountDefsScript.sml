@@ -1,5 +1,6 @@
 Theory functionInlinerScopedCountDefs
 Ancestors
+  ptrStaticDiscipline
   ptrDiscipline list
   functionInlinerRestoreContract functionInlinerSiteReachSync
   functionInlinerSiteInv o2FunctionInlinerContract o2PtrRow o2PtrRowBase

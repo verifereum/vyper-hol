@@ -1,5 +1,6 @@
 Theory functionInlinerSiteFitObservedEffects
 Ancestors
+  ptrStaticDiscipline
   functionInlinerSiteFitOrdinarySupport functionInlinerSiteStep
   functionInlinerSiteReachMemoryStep functionInlinerSiteReachEffects o2PtrRow
   functionInlinerSiteRun functionInlinerSiteRel functionInlinerSiteGuard

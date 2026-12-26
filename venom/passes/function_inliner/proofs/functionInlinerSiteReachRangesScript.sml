@@ -1,5 +1,6 @@
 Theory functionInlinerSiteReachRanges
 Ancestors
+  ptrStaticDiscipline
   o2PtrRow
   functionInlinerSiteReachSync functionInlinerSiteStep functionInlinerSiteRun
   functionInlinerSiteRel o1LowerDloadOccurrence o1LowerDloadRelocationKernel

@@ -9,6 +9,7 @@
  *)
 Theory o1ContractMakeSsaSrc
 Ancestors
+  ptrStaticDiscipline
   o2PassContract dftPacketShapeFacts[qualified]
   o2PtrAddrScratch o2PtrAddr o2PtrRow
   makeSsaCurrentPlacementDefs

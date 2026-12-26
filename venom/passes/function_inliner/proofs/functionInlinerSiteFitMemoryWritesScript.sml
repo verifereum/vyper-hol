@@ -1,5 +1,6 @@
 Theory functionInlinerSiteFitMemoryWrites
 Ancestors
+  ptrStaticDiscipline
   functionInlinerSiteFitOrdinarySupport functionInlinerSiteStep
   functionInlinerSiteRun functionInlinerSiteRel o1LowerDloadOccurrence allocaFrontierBound
   o1LowerDloadJointRelation pointerConfinedDefs ptrDiscipline memLocDefs

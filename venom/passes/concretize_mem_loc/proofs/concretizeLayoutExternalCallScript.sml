@@ -444,9 +444,10 @@ Theorem ext_call_base_envelope[local]:
     exec_ext_call inst s gas addr value off sz ro rs
       (inst.inst_opcode = STATICCALL \/ s.vs_call_ctx.cc_static) = OK post
 Proof
-  strip_tac >> qpat_x_assum `step_inst_base inst s = OK post` mp_tac >>
-  pure_once_rewrite_tac[step_inst_base_def] >>
-  fs[MEM] >> asm_rewrite_tac[venomInstTheory.opcode_case_def] >>
+  strip_tac >>
+  qpat_x_assum `MEM inst.inst_opcode _` mp_tac >> simp[MEM] >> strip_tac >>
+  qpat_x_assum `step_inst_base inst s = OK post` mp_tac >>
+  asm_simp_tac bool_ss [step_inst_base_opcode_eqs] >>
   simp[AllCaseEqs(), Excl "consume_call_outcome_eq"] >>
   rpt strip_tac >> gvs[Excl "consume_call_outcome_eq"] >>
   metis_tac[]

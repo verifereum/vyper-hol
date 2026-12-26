@@ -3,8 +3,8 @@ Ancestors stateFrame[qualified,ignore_grammar] bodyPtrDefs[qualified,ignore_gram
   stateRelProj exprBodyPreProps[qualified,ignore_grammar]
   bodyTypedTargetScope augAssignFullTargetRoutes augAssignFullEntryPre augAssignFullCodeStages
   augAssignFullBindStages augAssignFullSourceReplay augAssignFullRhsSaved
-  augAssignFullLoad augAssignFullImmutableValidLoad augAssignFullImmutableCertificate
-  augAssignFullStageFrames augAssignFullImmutableStageFrames augAssignFullWriteback
+  augAssignFullLoad augAssignFullImmutableValidLoad
+  augAssignFullWriteback
   augAssignFullOperandReady augAssignFullOperatorSource
   augAssignFullCurrentSource augAssignFullOperator bodyFullBuiltinWordPowCompose
   exprSimSource targetPlaceSim

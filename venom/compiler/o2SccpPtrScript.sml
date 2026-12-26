@@ -7,6 +7,7 @@ Ancestors
   o1ContractMakeSsaPtrOk allocaRemapSSA basePtrConvergenceOrbit words
   memLocDefs fmpRestoreCheck venomExecSemantics unitShapeDefs
   finite_map pred_set list indexedLists
+  ptrStaticDiscipline
 Libs
   pairLib
 

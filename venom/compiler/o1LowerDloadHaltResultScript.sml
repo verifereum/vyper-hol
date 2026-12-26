@@ -1,6 +1,7 @@
 (* Terminal observations at a joint source instruction boundary. *)
 Theory o1LowerDloadHaltResult
 Ancestors
+  ptrStaticDiscipline
   o1SafeUpto
   o1LowerDloadJointRangeCopy o1LowerDloadShared o1LowerDloadJointRelation
   o1LowerDloadOccurrence ptrDiscipline venomExecSemantics opcodeClass

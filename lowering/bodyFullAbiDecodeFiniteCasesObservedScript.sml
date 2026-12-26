@@ -4,7 +4,7 @@ Ancestors bodyPtrBopScalarSeq[qualified,ignore_grammar]
   bodyFullAbiDecodeInputOrigin calldataOverwritePtr
   assignTuplePtrStoreWord exprSimProps emitHelperProps
   fragGasSeqPtr exprLoweringProps venomInst venomExecSemantics pred_set words
-  bodyFullAbiDecodeDecoderFrame bodyFullAbiDecodeLeafCases stateRelProj
+  bodyFullAbiDecodeDecoderFrame stateRelProj
   stateFrame wordLoadStorePtr bodyPtrDefs compileEnv loweringStateRelDefs
   venomState finite_map list rich_list valueEncodingProps exprSimCopy
   abiDecodePtrMemberFrame bodyFullAbiDecodeRelativeLoadExact

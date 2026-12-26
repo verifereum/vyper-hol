@@ -2,6 +2,7 @@
    whole-suffix guard and a per-frame stack invariant; statements only. *)
 Theory o2DseSkeletonGenScratch
 Ancestors
+  ptrStaticDiscipline
   o2DsePair deadStoreElimStructure mem2varDefs mem2varFrame o2FnRowCheck
   o2PtrRow unitTransformDefs contextCodegenRel mem2varBlockSimHelpers
   venomState finite_map pred_set ptrDiscipline venomMemDefs

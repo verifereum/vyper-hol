@@ -527,6 +527,10 @@ Theorem fmp_cut_event_completed[local]:
         gas_events_blocks m C4 fn4 p = gas_events_blocks k C fn s)
 Proof
   strip_tac >> drule fmp_cut_event_static >> strip_tac >>
+  `!stk PG G tn fn inst s.
+      frame_reachable F vs C3 stk PG G tn fn inst s /\ gas_cut n vs s ==>
+      ?P. fn_static_o2_ptr_ok P fn` by
+    metis_tac[fn_static_ptr_ok_o2] >>
   ho_match_mp_tac decorated_step_strongind >>
   rpt conj_tac >> rpt gen_tac >> strip_tac
   >- (rpt strip_tac >>

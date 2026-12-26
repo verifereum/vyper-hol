@@ -4,6 +4,7 @@
  *)
 Theory o2LateRowJoinScratch
 Ancestors
+  ptrStaticDiscipline
   o2DynRootsDefs o2LateRow o2PtrRow o2FnRowCheck o1PassContract o2PassContract unitShapeDefs
   venomPassSchedule venomPassDispatcher venomFnScheduleRunner irSupply
   fmpRestoreCheck pointerConfinedDefs ptrDiscipline venomInst list

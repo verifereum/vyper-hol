@@ -1,5 +1,6 @@
 Theory o2Mem2VarPtrRowScratch
 Ancestors
+  ptrStaticDiscipline
   o2PtrRow mem2varDefs venomWf
   o2Mem2VarPtrKeepScratch mem2varProofs mem2varBlockSimHelpers
   mem2varSupplyIdEquiv venomRunIdEquiv venomExecSemantics ptrDiscipline

@@ -1,10 +1,7 @@
 (*
- * Scratch statements: the static row's step 4 (a static run and its
- * non-static shadow agree visit by visit until a static-write abort, a
- * fact of the Venom semantics) with its GAS-event corollary, and step 3
- * (the entry rows hold at the shadow of a static entry whose run is free
- * of static-write aborts).  Every Theorem whose proof is `cheat` is a
- * statement only.
+ * Relates static Venom runs to runs with the static flag cleared. Visits
+ * and GAS events agree up to a static-write abort. In the write-free
+ * case, the entry invariants and static requests carry to the shadow.
  *)
 Theory o2StaticShadowRow
 Ancestors
@@ -17,7 +14,7 @@ Ancestors
   dftGasFromListTraceLift dftGasFromListOpenTrace dftGasFromListLookup dftGasFromListLocator
   lowerDloadPtrRawReachable jointRequestCut calleeTransport ptrSafeRun
   readWindowTransport[qualified] dftFinitePacketReachability[qualified]
-  oracleExecProps[qualified] passSharedFrame[qualified]
+  oracleExecProps[qualified] passSharedFrame[qualified] frameRawProjection[qualified]
 Libs
   stepInstBaseLib
 
@@ -355,7 +352,7 @@ Resume static_shadow_execution_mutual[run]:
       Cases_on `exec_block n C bb bs` >> Cases_on `exec_block n C bb bh` >> simp[])
 QED
 
-Finalise static_shadow_execution_mutual
+Finalise static_shadow_execution_mutual[local]
 
 fun through_cases predicate =
   map (BETA_RULE o ISPEC predicate)
@@ -1005,14 +1002,6 @@ Proof
   simp[entry_prov_def, entry_taint_vars_def] >> CASE_TAC >> simp[]
 QED
 
-Theorem shadow_frame_raw[local]:
-  EVERY wf_function C.ctx_functions /\ frame_reachable F vs C stk PG G tn fn i s ==>
-  raw_reachable vs C fn i s
-Proof
-  strip_tac >> drule frame_reachable_raw_certificate_labels >>
-  fs[listTheory.EVERY_MEM, wf_function_def]
-QED
-
 Theorem shadow_reached_intret[local]:
   s.vs_call_ctx.cc_static /\ static_shadow_rel s sh /\
   s.vs_outcomes = DROP k vs.vs_outcomes /\
@@ -1065,7 +1054,7 @@ Theorem shadow_frame_step[local]:
       step_taint i s t tn = step_taint i sh th tn /\
       (step_taint i sh th tn).t_stor = {} /\ (step_taint i sh th tn).t_trans = {}
 Proof
-  strip_tac >> drule_all shadow_frame_raw >> strip_tac >>
+  strip_tac >> drule_all frameRawProjectionTheory.frame_reachable_raw >> strip_tac >>
   drule_all shadow_reached_ok >> strip_tac >>
   drule_all shadow_static_ok_no_store >> strip_tac >>
   mp_tac (Q.INST [`s` |-> `s`, `sh` |-> `sh`, `t` |-> `t`, `th` |-> `th`]
@@ -1081,7 +1070,7 @@ Proof
   qid_spec_tac `stk` >> Induct_on `stk0` >> Cases >> simp[] >> metis_tac[]
 QED
 
-Theorem shadow_guarded_frame_reachable_induction:
+Theorem shadow_guarded_frame_reachable_induction[local]:
   !Q sh0 C stk PG G tn fn inst sh.
     frame_reachable_while F Q sh0 C stk PG G tn fn inst sh ==>
     !vs. sh0 = static_shadow vs /\ vs.vs_call_ctx.cc_static /\
@@ -1129,7 +1118,7 @@ Resume shadow_guarded_frame_reachable_induction[block]:
   rpt gen_tac >> strip_tac >> gen_tac >> strip_tac >> gvs[] >>
   qpat_x_assum `!vs'. _` (qspec_then `vs` mp_tac) >> simp[] >> strip_tac >>
   imp_res_tac decodeStopReachTheory.frame_reachable_while_unrestricted >>
-  drule_all shadow_frame_raw >> strip_tac >>
+  drule_all frameRawProjectionTheory.frame_reachable_raw >> strip_tac >>
   drule_all shadow_reached_ok >> strip_tac >>
   drule_all shadow_reached_block >> strip_tac >>
   `entry_prov fn t G = entry_prov fn s' G /\
@@ -1166,7 +1155,7 @@ Resume shadow_guarded_frame_reachable_induction[ret]:
     (qpat_assum `saved with cf_state := f.cf_state = f` mp_tac >>
      simp[call_frame_component_equality]) >>
   imp_res_tac decodeStopReachTheory.frame_reachable_while_unrestricted >>
-  drule_all shadow_frame_raw >> strip_tac >>
+  drule_all frameRawProjectionTheory.frame_reachable_raw >> strip_tac >>
   drule_all shadow_reached_intret >> strip_tac >>
   rename1 `step_inst fuel C inst s = IntRet ret returned` >>
   drule_all shadow_reached_return >> strip_tac >>
@@ -1443,7 +1432,7 @@ Proof
   rename1 `frame_reachable F (static_shadow vs) C stk PG G T0 fn inst sh` >>
   rename1 `frame_reachable F vs C stk0 PG G T0 fn inst s` >>
   rename1 `step_inst fuel C inst sh = Halt th` >>
-  drule_all shadow_frame_raw >> strip_tac >>
+  drule_all frameRawProjectionTheory.frame_reachable_raw >> strip_tac >>
   drule_all shadow_reachable_agree >> disch_then (qspec_then `fuel` mp_tac) >>
   Cases_on `step_inst fuel C inst s` >> simp[] >> strip_tac >> gvs[] >>
   rename1 `step_inst fuel C inst s = Halt t` >>
@@ -1570,7 +1559,7 @@ Proof
   drule step_inst_intret_requests >> strip_tac >> qexists_tac `[]` >> simp[]
 QED
 
-Theorem static_requests_run:
+Theorem static_requests_run[local]:
   (!fuel C inst s. s.vs_call_ctx.cc_static ==>
     static_request_result s.vs_requests (step_inst fuel C inst s)) /\
   (!fuel C bb s. s.vs_call_ctx.cc_static ==>

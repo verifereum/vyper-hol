@@ -16,7 +16,7 @@ Ancestors
   compileEnv
   ctorDeployMemoryRunPtrDefs ctorDeployLoweringDefs gasSummary ptrSafeRun
   stmtSimDefs venomInst loweringStateRelDefs
-  ctorDeployMemoryRunPtrPrefixInit ctorDeployMemoryRunPtrPrefixPrepare
+  ctorDeployMemoryRunPtrPrefixPrepare
   ctorDeployMemoryRunPtrPrefixRegisterList
   ctorDeployMemoryRunPtrPrefixCompleteCoherent
   ctorDeployLoweringEntryInputs ctorDeployImmBudget

@@ -685,8 +685,9 @@ Proof
        call_result_rel_def, p23_delegated_trace] >>
   disch_then (qx_choose_then `gs` (mp_tac o CONJUNCT1) o
     BETA_RULE o MATCH_MP gas_readings_rel_exists) >>
-  simp[call_result_rel_at_def, SIMP_RULE (srw_ss()) [] p23_delegated_trace,
-       delegated_src_call, delegated_abi_return, LET_THM] >>
+  PURE_REWRITE_TAC [call_result_rel_at_def, LET_THM] >>
+  simp[SIMP_RULE (srw_ss()) [] p23_delegated_trace] >>
+  simp[delegated_src_call, delegated_abi_return] >>
   strip_tac >> fs[]
 QED
 

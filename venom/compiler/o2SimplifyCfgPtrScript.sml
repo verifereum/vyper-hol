@@ -13,6 +13,7 @@ Ancestors
   o1LowerDloadClosure simplifyCfgOpaque pointerConfinedProps venomWfProps
   o2ReachablePtr allocaRemapSSA functionInlinerSiteShape venomExecSemantics
   makeSsaOriginInsert simplifyCfgPhiLabels simplifyCfgPhiPreds
+  ptrStaticDiscipline
 
 Theorem o2_scfg_reachuses_inv[local]:
   o1_fn_shape_at ShapeO2 C f /\ simplify_cfg_fn_ok f ==>

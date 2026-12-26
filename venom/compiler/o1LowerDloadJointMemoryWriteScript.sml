@@ -1,6 +1,7 @@
 (* Masked writes under occurrence geometry, including empty protected sites. *)
 Theory o1LowerDloadJointMemoryWrite
 Ancestors
+  ptrStaticDiscipline
   decodeAbortDefs
   o1SafeUpto
   o1LowerDloadPtrDiscipline o1LowerDloadJointRelation o1LowerDloadMemoryConsumer

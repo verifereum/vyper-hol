@@ -1,5 +1,6 @@
 Theory o2LoadElimValueOriginScratch
 Ancestors
+  ptrStaticDiscipline
   o2PositionAlignmentScratch
   loadElimDefs loadElimTransferProvenance loadElimRoundNames
   loadElimConvergence loadElimLatticeSoundHelpers
