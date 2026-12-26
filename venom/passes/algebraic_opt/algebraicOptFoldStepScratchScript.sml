@@ -4748,7 +4748,10 @@ Resume ao_cmp_flip_place_inv[user_run]:
      GSYM (REWRITE_RULE [markerTheory.Abbrev_def]
      (ASSUME ``Abbrev (replay = FLAT (MAP (ao_cmp_flip_apply_inst flips removes named) chunk))``))] >>
   disch_then (DISJ_CASES_THEN2 strip_assume_tac assume_tac)
-  >- (Cases_on `step_inst k ctx source s` >> fs[lift_result_def]) >>
+  >- (qpat_assum `lift_result _ _ _ (step_inst k ctx source s) (ao_cmp_exec_chunk k ctx chunk old)` mp_tac >>
+      qpat_assum `ao_cmp_exec_chunk k ctx chunk old = Error _` (PURE_REWRITE_TAC o single) >>
+      qpat_assum `!e. step_inst k ctx source s <> Error e` mp_tac >>
+      rpt (pop_assum kall_tac) >> Cases_on `step_inst k ctx source s` >> simp[lift_result_def]) >>
   `!v. MEM v source.inst_outputs ==> MEM v supply.irs_used_vars` by
     (fs[ir_supply_covers_fn_def, list_subset_def, EVERY_MEM, fn_ir_vars_member] >> metis_tac[]) >>
   qpat_assum `lift_result _ _ _ (step_inst _ _ _ _) _` mp_tac >>
