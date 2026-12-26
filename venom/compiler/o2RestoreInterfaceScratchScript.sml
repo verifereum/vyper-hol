@@ -45,8 +45,7 @@ Proof
 QED
 
 (* A path that does not write w either does not write u, or reaches, still
-   without writing w, a position whose instruction outputs u.  STATED, NOT
-   PROVED. *)
+   without writing w, a position whose instruction outputs u. *)
 Theorem inl_restore_unwritten_edge_at_positions:
   RTC (inl_restore_unwritten_edge fn w) start last ==>
   RTC (inl_restore_unwritten_edge fn u) start last \/
@@ -55,14 +54,32 @@ Theorem inl_restore_unwritten_edge_at_positions:
     lookup_block lbl fn.fn_blocks = SOME b /\ k < LENGTH b.bb_instructions /\
     MEM u (EL k b.bb_instructions).inst_outputs
 Proof
-  cheat
+  `!p q. inl_restore_unwritten_edge fn w p q ==>
+    inl_restore_unwritten_edge fn u p q \/
+    ?b. lookup_block (FST p) fn.fn_blocks = SOME b /\
+        SND p < LENGTH b.bb_instructions /\
+        MEM u (EL (SND p) b.bb_instructions).inst_outputs` by
+    (Cases >> gen_tac >>
+     ONCE_REWRITE_TAC[inl_restore_unwritten_edge_def] >>
+     simp[get_instruction_def, AllCaseEqs()] >> metis_tac[]) >>
+  mp_tac (Q.ISPECL [`inl_restore_unwritten_edge fn w`,
+    `\p. RTC (inl_restore_unwritten_edge fn u) p last \/
+      ?lbl k b. RTC (inl_restore_unwritten_edge fn w) p (lbl,k) /\
+        lookup_block lbl fn.fn_blocks = SOME b /\
+        k < LENGTH b.bb_instructions /\
+        MEM u (EL k b.bb_instructions).inst_outputs`, `last:string # num`] RTC_ALT_INDUCT) >>
+  BETA_TAC >> impl_tac >-
+    (conj_tac >- metis_tac[RTC_REFL] >>
+     Cases >> gen_tac >> strip_tac
+     >- (first_x_assum drule >> simp[] >> metis_tac[RTC_RULES])
+     >> metis_tac[RTC_RULES]) >>
+  metis_tac[]
 QED
 
 (* link u x: whatever outputs u reads x.  On a path from the restore that does
    not write w, no position reads a name from which links lead to w: by
    induction along the links from w, the name's own fact holds where the path
-   does not write it, and where it does, the writer reads the next name.
-   STATED, NOT PROVED. *)
+   does not write it, and where it does, the writer reads the next name. *)
 Theorem inl_restore_links_redefined_before_use:
   inl_restore_redefined_before_use fn closing r D /\
   (!u x i. link u x /\ MEM i (fn_insts fn) /\ MEM u i.inst_outputs ==>
@@ -73,5 +90,28 @@ Theorem inl_restore_links_redefined_before_use:
   lookup_block lbl fn.fn_blocks = SOME b /\ k < LENGTH b.bb_instructions ==>
   ~MEM (Var u) (EL k b.bb_instructions).inst_operands
 Proof
-  cheat
+  strip_tac >>
+  mp_tac (Q.ISPECL [`link:string -> string -> bool`,
+    `\x. x IN D /\
+      !l n block. RTC (inl_restore_unwritten_edge fn w)
+        (closing.bb_label,SUC r) (l,n) /\
+        lookup_block l fn.fn_blocks = SOME block /\ n < LENGTH block.bb_instructions ==>
+        ~MEM (Var x) (EL n block.bb_instructions).inst_operands`,
+    `w:string`] RTC_ALT_INDUCT) >>
+  BETA_TAC >> impl_tac
+  >- (conj_tac
+      >- metis_tac[inl_restore_redefined_before_use_at_positions] >>
+      rpt gen_tac >> strip_tac >> conj_tac >- metis_tac[] >>
+      rpt gen_tac >> strip_tac >>
+      mp_tac (Q.INST [`u` |-> `x:string`, `w` |-> `w:string`, `fn` |-> `fn:ir_function`,
+        `start` |-> `(closing.bb_label,SUC r)`, `last` |-> `(l,n)`]
+        inl_restore_unwritten_edge_at_positions) >>
+      impl_tac >- first_assum ACCEPT_TAC >>
+      disch_then (DISJ_CASES_THEN2 assume_tac strip_assume_tac)
+      >- metis_tac[inl_restore_redefined_before_use_at_positions] >>
+      rename1 `MEM x (EL n' writer.bb_instructions).inst_outputs` >>
+      `MEM (EL n' writer.bb_instructions) (fn_insts fn)` by
+        metis_tac[MEM_fn_insts, EL_MEM, venomExecProofsTheory.lookup_block_MEM] >>
+      metis_tac[]) >>
+  disch_then (qspec_then `u` mp_tac) >> simp[] >> metis_tac[]
 QED
