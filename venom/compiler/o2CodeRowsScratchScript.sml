@@ -97,7 +97,7 @@ Proof
   gvs[] >> metis_tac[]
 QED
 
-Theorem o2_ptr_ok_dload_use[local]:
+Theorem o2_ptr_ok_dload_use:
   o2_ptr_ok P f /\ MEM i (fn_insts f) /\ MEM i.inst_opcode [DLOAD; DLOADBYTES] ==>
   ptr_use_ok P (fn_pv P f) i
 Proof

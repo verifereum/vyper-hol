@@ -7299,7 +7299,208 @@ Theorem lower_dload_function_o2_restore_discipline:
   ^(transform_keep ``[26]`` ``ir_supply_covers_fn s fn /\ ir_supply_inst_ok s``
       ``FST (lowerDloadDefs$lower_dload_function_supply s fn)``)
 Proof
-  cheat
+  strip_tac >>
+  `wf_function fn /\ fn_inst_wf fn /\ ssa_form fn` by
+    fs[o1_fn_shape_at_def,fn_shape_ok_at_def,o2_fn_row_djmp_inv_def,o2_fn_row_def,wf_ssa_def] >>
+  qabbrev_tac `g = FST (lowerDloadDefs$lower_dload_function_supply s fn)` >>
+  `lowerDloadDefs$lower_dload_function_supply s fn = (g,SND (lowerDloadDefs$lower_dload_function_supply s fn))`
+    by simp[Abbr `g`,pairTheory.PAIR] >>
+  `wf_function g /\ fn_labels g = fn_labels fn /\ ssa_form g` by
+    metis_tac[o1ContractLowerDloadTheory.lower_dload_function_supply_wf_function,
+      o1ContractLowerDloadTheory.lower_dload_function_supply_labels,
+      o1ContractLowerDloadTheory.lower_dload_function_supply_ssa_form] >>
+  qabbrev_tac `B = \b. THE (lookup_block b.bb_label g.fn_blocks)` >>
+  mp_tac (Q.INST [`g` |-> `g:ir_function`] makeSsaRestoreCarryScratchTheory.restore_aligned_block_map) >>
+  impl_tac >- simp[Abbr `B`] >> strip_tac >>
+  qpat_assum `Abbrev (g = _)` (PURE_REWRITE_TAC o single o GSYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  rpt gen_tac >> strip_tac >> `?oc. MEM oc fn.fn_blocks /\ closing = B oc` by metis_tac[MEM_MAP] >>
+  pop_assum strip_assume_tac >> qpat_x_assum `closing = B oc` SUBST_ALL_TAC >>
+  qabbrev_tac `Ins = \(D:string set) j. MEM j.inst_opcode [ALLOCA; ADD; CODECOPY] /\ !w. w IN D ==> ~MEM w j.inst_outputs` >>
+  qabbrev_tac `R = \(D:string set) i j. j = i \/
+     (i.inst_opcode = DLOAD /\ j.inst_opcode = MLOAD \/ i.inst_opcode = DLOADBYTES /\ j.inst_opcode = CODECOPY) /\
+     j.inst_outputs = i.inst_outputs /\ !w. w IN D /\ MEM (Var w) j.inst_operands ==> MEM (Var w) i.inst_operands` >>
+  qpat_assum `Abbrev (g = _)` (fn head => qpat_assum `Abbrev (R = _)` (fn rel =>
+    qpat_assum `Abbrev (Ins = _)` (fn insert =>
+      ASSUME_TAC (Q.GEN `roots` (PURE_REWRITE_RULE (map (GSYM o REWRITE_RULE [markerTheory.Abbrev_def])
+        [head,rel,insert]) lower_dload_function_partition_alignment))))) >>
+  qpat_assum `!roots. wf_function fn /\ fn_inst_wf fn /\ _ ==> _` (qspec_then `{}:string set` mp_tac) >>
+  impl_tac >- simp[] >> disch_then (Q.X_CHOOSE_THEN `c0` strip_assume_tac) >>
+  `lookup_block oc.bb_label fn.fn_blocks = SOME oc /\
+   lookup_block oc.bb_label g.fn_blocks = SOME (B oc)` by metis_tac[wf_lookup_block] >>
+  drule_all partition_alignment_source >>
+  qpat_assum `Abbrev (R = _)` (fn rel => qpat_assum `Abbrev (Ins = _)` (fn insert =>
+    PURE_REWRITE_TAC (map (REWRITE_RULE [markerTheory.Abbrev_def]) [rel,insert]))) >>
+  qpat_assum `(EL r (B oc).bb_instructions).inst_opcode = SETFMP` (fn op_eq => simp[NoAsms,op_eq]) >>
+  disch_then (Q.X_CHOOSE_THEN `r0` strip_assume_tac) >>
+  `(EL r0 oc.bb_instructions).inst_opcode = SETFMP` by metis_tac[] >>
+  qpat_x_assum `!closing r. _ ==> ?opening a mids v. _` (qspecl_then [`oc`,`r0`] mp_tac) >>
+  impl_tac >- ASM_REWRITE_TAC[] >>
+  disch_then (Q.X_CHOOSE_THEN `oa` (Q.X_CHOOSE_THEN `a` (Q.X_CHOOSE_THEN `om`
+    (Q.X_CHOOSE_THEN `v` (fn th => assume_tac (CONJUNCT1 th) >> strip_assume_tac th))))) >>
+  `{v} SUBSET ptr_roots P fn` by
+    (simp[ptr_roots_def] >> disj1_tac >> disj2_tac >> qexists_tac `EL a oa.bb_instructions` >>
+     simp[inst_output_def] >> metis_tac[MEM_fn_insts,EL_MEM]) >>
+  qabbrev_tac `D = pointer_derived_vars fn {v}` >>
+  `pointer_derived_vars g {v} = D` by
+    (simp[Abbr `D`] >> irule lower_dload_function_supply_old_closure_from_dloads >>
+     metis_tac[o2_ptr_ok_dload_use,FINITE_SING]) >>
+  qpat_x_assum `partition_alignment _ _ c0 _ _ _ _ _` kall_tac >>
+  qpat_x_assum `!l b t. _ ==> c0 _ _ = _ /\ _` kall_tac >>
+  qpat_x_assum `!roots. wf_function fn /\ fn_inst_wf fn /\ _ ==> _` (qspec_then `{v}:string set` mp_tac) >>
+  impl_tac >- ASM_REWRITE_TAC[] >>
+  qpat_assum `Abbrev (D = _)` (PURE_REWRITE_TAC o single o GSYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  disch_then (Q.X_CHOOSE_THEN `c` strip_assume_tac) >>
+  `!b k. MEM b fn.fn_blocks /\ k < LENGTH b.bb_instructions ==>
+      c b.bb_label k < LENGTH (B b).bb_instructions /\
+      R D (EL k b.bb_instructions) (EL (c b.bb_label k) (B b).bb_instructions)` by
+    (rpt gen_tac >> strip_tac >> qpat_assum `partition_alignment _ _ c _ _ _ _ _`
+       (qspecl_then [`b.bb_label`,`b`,`(B:basic_block -> basic_block) b`] mp_tac o REWRITE_RULE [partition_alignment_def]) >>
+     impl_tac >- metis_tac[wf_lookup_block] >> disch_then (qspec_then `k:num` mp_tac o CONJUNCT1 o CONJUNCT2) >> simp[]) >>
+  qabbrev_tac `a' = c oa.bb_label a` >>
+  `a' < LENGTH (B oa).bb_instructions /\ EL a' (B oa).bb_instructions = EL a oa.bb_instructions /\
+    c oc.bb_label r0 < LENGTH (B oc).bb_instructions /\
+      EL (c oc.bb_label r0) (B oc).bb_instructions = EL r0 oc.bb_instructions` by
+    (qpat_assum `!b k. _ ==> _ /\ R _ _ _`
+       (qspecl_then [`oa`,`a`] mp_tac) >> impl_tac >- ASM_REWRITE_TAC[] >>
+     qpat_assum `!b k. _ ==> _ /\ R _ _ _`
+       (qspecl_then [`oc`,`r0`] mp_tac) >> impl_tac >- ASM_REWRITE_TAC[] >>
+     qpat_assum `(EL a oa.bb_instructions).inst_opcode = DALLOCA` (fn open_op =>
+       qpat_assum `(EL r0 oc.bb_instructions).inst_opcode = SETFMP` (fn close_op =>
+         simp[NoAsms,Abbr `R`,Abbr `a'`,open_op,close_op]))) >>
+  `r = c oc.bb_label r0` by
+    (mp_tac (Q.INST [`fn` |-> `g:ir_function`,
+       `bb` |-> `(B:basic_block -> basic_block) oc`,`cb` |-> `(B:basic_block -> basic_block) oc`,
+       `i` |-> `r:num`,`j` |-> `c oc.bb_label (r0:num)`] fn_inst_ids_distinct_position_unique) >> asm_rewrite_tac[] >>
+     metis_tac[wf_function_def]) >>
+  `!b i k. MEM b fn.fn_blocks /\ i < k /\ k < LENGTH b.bb_instructions ==> c b.bb_label i < c b.bb_label k` by
+    (rpt gen_tac >> strip_tac >> qpat_assum `partition_alignment _ _ c _ _ _ _ _`
+       (qspecl_then [`b.bb_label`,`b`,`(B:basic_block -> basic_block) b`] mp_tac o REWRITE_RULE [partition_alignment_def]) >>
+     simp[prefix_crossed_def] >> metis_tac[wf_lookup_block]) >>
+  `!b. MEM b fn.fn_blocks ==> (MEM (B b) (MAP B om) <=> MEM b om)` by
+    (qpat_assum `EVERY _ om` mp_tac >> qpat_assum `!b d. _ ==> (B b = B d <=> _)` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> simp[MEM_MAP,EVERY_MEM] >> metis_tac[]) >>
+  `MEM (HD fn.fn_blocks) fn.fn_blocks` by
+    (qpat_assum `wf_function fn` (mp_tac o REWRITE_RULE [wf_function_def,fn_has_entry_def]) >> Cases_on `fn.fn_blocks` >> simp[]) >>
+  `!b i. MEM b fn.fn_blocks /\ i < LENGTH b.bb_instructions ==>
+      (b = oc <=> B b = B oc) /\ (b = oc /\ i = r0 <=> B b = B oc /\ c b.bb_label i = r) /\
+      (^(nb ``^phi_region oa a om oc r0 b (i:num)``) <=>
+       ^(nb ``^phi_region ((B:basic_block -> basic_block) oa) a' (MAP B om) (B oc) r (B b) ((c:string -> num -> num) b.bb_label i)``))` by
+    (rpt gen_tac >> strip_tac >>
+     `(b = oa ==> (a < i <=> a' < c b.bb_label i)) /\
+       (b = oc ==> (i <= r0 <=> c b.bb_label i <= r) /\ (i = r0 <=> c b.bb_label i = r))` by
+       (simp[Abbr `a'`] >> metis_tac[DECIDE “x < y:num \/ x = y \/ y < x”,
+          DECIDE “x < y:num ==> ~(y <= x) /\ x <> y”,DECIDE “x <= y:num <=> x < y \/ x = y”]) >>
+     conj_tac >- metis_tac[] >> conj_tac >- metis_tac[] >>
+     irule makeSsaRestoreCarryScratchTheory.restore_window_region_at_rank >> metis_tac[]) >>
+  `!t k. MEM t g.fn_blocks /\ k < LENGTH t.bb_instructions ==>
+     Ins D (EL k t.bb_instructions) \/ ?b i. MEM b fn.fn_blocks /\ t = B b /\ i < LENGTH b.bb_instructions /\
+       k = c b.bb_label i /\ R D (EL i b.bb_instructions) (EL k t.bb_instructions)` by
+    (rpt strip_tac >> `?b. MEM b fn.fn_blocks /\ t = B b` by metis_tac[MEM_MAP] >> pop_assum strip_assume_tac >>
+     `lookup_block b.bb_label fn.fn_blocks = SOME b /\ lookup_block b.bb_label g.fn_blocks = SOME t` by metis_tac[wf_lookup_block] >>
+     drule_all partition_alignment_source >> BETA_TAC >> metis_tac[]) >>
+  qexistsl_tac [`(B:basic_block -> basic_block) oa`,`a':num`,`MAP B om`,`v:string`] >>
+  Q.SUBGOAL_THEN `^(nb ``^phi_window g ((B:basic_block -> basic_block) oa) a' (MAP B om) (B oc) r v``)` ASSUME_TAC
+  >- (match_mp_tac (Q.INST [`fn` |-> `fn:ir_function`,`oa` |-> `oa:basic_block`,`om` |-> `om:basic_block list`,
+        `oc` |-> `oc:basic_block`,`a` |-> `a:num`,`r` |-> `r0:num`,`v` |-> `v:string`]
+        makeSsaRestoreCarryScratchTheory.restore_window_geometry_insert) >>
+      qpat_assum `MEM oa fn.fn_blocks /\ MEM oc fn.fn_blocks /\ EVERY _ om /\ _` mp_tac >>
+      simp[NoAsms] >> disch_then (fn th => PURE_ONCE_REWRITE_TAC[EQT_INTRO th] >> map_every assume_tac (CONJUNCTS th)) >>
+      qpat_assum `EVERY _ om` (assume_tac o SIMP_RULE (srw_ss()) [EVERY_MEM]) >>
+      asm_simp_tac (srw_ss()) [EVERY_MAP,EVERY_MEM,MEM_MAP,MAP_MAP_o,MAP_EQ_f] >> rpt conj_tac
+      >- FIRST_ASSUM ACCEPT_TAC
+      >- (qpat_assum `oa <> oc ==> _ /\ (!b k lbl. _)` mp_tac >>
+          POP_ASSUM_LIST (K ALL_TAC) >> simp[NoAsms,MEM_MAP] >> metis_tac[])
+      >- metis_tac[] >- metis_tac[]
+      >- (rpt strip_tac >> rename1 `k < LENGTH dst.bb_instructions` >>
+          `MEM dst g.fn_blocks /\ MEM (B oa) g.fn_blocks /\ fn_inst_ids_distinct g` by metis_tac[MEM_MAP,wf_function_def] >>
+          `MEM (EL a' (B oa).bb_instructions) (B oa).bb_instructions /\ MEM (EL k dst.bb_instructions) dst.bb_instructions` by simp[EL_MEM] >>
+          CCONTR_TAC >>
+          `EL k dst.bb_instructions = EL a' (B oa).bb_instructions` by
+            (mp_tac (Q.INST [`fn` |-> `g:ir_function`,`bb` |-> `(B:basic_block -> basic_block) oa`,`bb'` |-> `dst:basic_block`,
+              `inst` |-> `EL a' ((B:basic_block -> basic_block) oa).bb_instructions`,`inst'` |-> `EL k dst.bb_instructions`,`v` |-> `v:string`] ssa_form_output_unique) >>
+             ASM_REWRITE_TAC[] >> simp[EL_MEM]) >>
+          `(EL k dst.bb_instructions).inst_id = (EL a' (B oa).bb_instructions).inst_id` by simp[] >>
+          drule_all fn_inst_ids_distinct_position_unique >> disch_then (fn eq =>
+            qpat_assum `dst = B oa ==> _` (fn th => mp_tac (MATCH_MP th (CONJUNCT1 eq)) >> REWRITE_TAC[CONJUNCT2 eq])))
+      >- (rpt gen_tac >> strip_tac >> rename1 `k < LENGTH dst.bb_instructions` >>
+          qpat_assum `!t k. MEM t g.fn_blocks /\ k < _ ==> _` (qspecl_then [`dst`,`k:num`] mp_tac) >>
+          impl_tac >- metis_tac[MEM_MAP] >>
+          qpat_assum `(EL k dst.bb_instructions).inst_opcode = PHI` (fn op_eq => simp[NoAsms,Abbr `Ins`,Abbr `R`,op_eq]) >>
+          disch_then (Q.X_CHOOSE_THEN `src` (Q.X_CHOOSE_THEN `idx` strip_assume_tac)) >>
+          qpat_assum `EL k dst.bb_instructions = EL idx src.bb_instructions` SUBST1_TAC >>
+          mp_tac (Q.INST [`opening` |-> `oa:basic_block`,`closing` |-> `oc:basic_block`,`mids` |-> `om:basic_block list`,
+            `j` |-> `a:num`,`r` |-> `r0:num`,`i` |-> `EL idx src.bb_instructions`] o2_restore_window_phi_no_read) >>
+          qpat_assum `Abbrev (D = _)` (PURE_REWRITE_TAC o single o GSYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+          impl_tac >- (ASM_REWRITE_TAC[] >> metis_tac[MEM_fn_insts,EL_MEM]) >> disch_then ACCEPT_TAC)
+      >> rpt gen_tac >> strip_tac >> rename1 `k < LENGTH dst.bb_instructions` >>
+      qpat_assum `!t k. MEM t g.fn_blocks /\ k < _ ==> _` (qspecl_then [`dst`,`k:num`] mp_tac) >>
+      impl_tac >- metis_tac[MEM_MAP] >>
+      disch_then (DISJ_CASES_THEN2 ASSUME_TAC (Q.X_CHOOSE_THEN `src` (Q.X_CHOOSE_THEN `idx` strip_assume_tac)))
+      >- (disj1_tac >> qpat_assum `Ins D _` mp_tac >> simp[NoAsms,Abbr `Ins`] >>
+          disch_then (REPEAT_TCL DISJ_CASES_THEN (fn op_eq => simp[NoAsms,op_eq]) o CONJUNCT1)) >>
+      qpat_assum `R D _ _` mp_tac >> simp[NoAsms,Abbr `R`] >>
+      disch_then (DISJ_CASES_THEN2 ASSUME_TAC strip_assume_tac)
+      >- (disj2_tac >> qexistsl_tac [`src`,`idx:num`] >> gvs[] >> metis_tac[]) >>
+      asm_simp_tac (srw_ss()) []) >>
+  qpat_assum `g.fn_blocks = MAP B fn.fn_blocks` (fn blocks =>
+    qpat_assum `MEM (B oa) g.fn_blocks /\ _` (fn window =>
+      PURE_ONCE_REWRITE_TAC (CONJUNCTS (SIMP_RULE (srw_ss()) [blocks] window)))) >>
+  ASM_REWRITE_TAC[] >> conj_tac
+  >- (qpat_assum `MEM (B oa) g.fn_blocks /\ _` (mp_tac o List.last o CONJUNCTS) >>
+      qpat_assum `g.fn_blocks = MAP B fn.fn_blocks` (fn blocks =>
+        qpat_assum `HD g.fn_blocks = B (HD fn.fn_blocks)` (fn entry =>
+          qpat_assum `(r:num) = c oc.bb_label r0` (fn close =>
+            POP_ASSUM_LIST (K ALL_TAC) >> simp[blocks,entry,close] >> metis_tac[])))) >>
+  `B = (\b. THE (lookup_block b.bb_label g.fn_blocks)) /\ a' = c oa.bb_label a` by simp[Abbr `B`,Abbr `a'`] >>
+  `!i j w. R D i j /\ w IN D /\ MEM (Var w) j.inst_operands ==>
+         MEM (Var w) i.inst_operands` by
+    (rpt gen_tac >> strip_tac >> qpat_assum `R D _ _` mp_tac >>
+     simp[NoAsms,Abbr `R`] >> metis_tac[]) >>
+  `!l b t k w.
+     lookup_block l fn.fn_blocks = SOME b /\ lookup_block l g.fn_blocks = SOME t /\
+     k < LENGTH t.bb_instructions /\ (!n. n < LENGTH b.bb_instructions ==> c l n <> k) /\
+     w IN D /\ MEM (Var w) (EL k t.bb_instructions).inst_operands ==>
+     ?i. i < LENGTH b.bb_instructions /\ k < c l i /\
+         (!m n. k <= m /\ m < c l i /\ n < LENGTH b.bb_instructions ==> c l n <> m) /\
+         MEM (Var w) (EL i b.bb_instructions).inst_operands` by
+    (qpat_assum `!l b t. _ ==> c l (LENGTH b.bb_instructions) = _ /\ _` mp_tac >>
+       qpat_assum `g.fn_blocks = MAP B fn.fn_blocks` (fn blocks =>
+         POP_ASSUM_LIST (K ALL_TAC) >> REWRITE_TAC[blocks]) >>
+       disch_then (fn bounds => rpt gen_tac >> strip_tac >> mp_tac (Q.SPECL [`l`,`b`,`t`] bounds)) >>
+       impl_tac >- ASM_REWRITE_TAC[] >>
+       disch_then (qspecl_then [`k:num`,`w`] mp_tac o CONJUNCT2 o CONJUNCT2) >>
+       impl_tac >- ASM_REWRITE_TAC[] >> disch_then (Q.X_CHOOSE_THEN `i` strip_assume_tac) >>
+       qexists_tac `i:num` >> ASM_REWRITE_TAC[] >> metis_tac[]) >>
+  conj_tac
+  >- (match_mp_tac (Q.INST [`fn` |-> `fn:ir_function`,`oa` |-> `oa`,`om` |-> `om`,`oc` |-> `oc`,`a` |-> `a`,`r` |-> `r0`,
+        `v` |-> `v`,`cursor` |-> `c`,`rewrite` |-> `R`,`inserted` |-> `Ins`,`dropped` |-> `\l i. F`]
+        makeSsaRestoreCarryScratchTheory.restore_confined_insert) >>
+      qpat_assum `Abbrev (D = _)` (PURE_REWRITE_TAC o single o GSYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+      BETA_TAC >> REWRITE_TAC[] >>
+      qpat_assum `(r:num) = c oc.bb_label r0` (PURE_ONCE_REWRITE_TAC o single o SYM) >>
+      REWRITE_TAC[] >> rpt conj_tac >> TRY (FIRST_ASSUM (FIRST o map ACCEPT_TAC o CONJUNCTS))
+      >- (qpat_assum `pointer_derived_vars g {v} = D` (PURE_REWRITE_TAC o single) >> REWRITE_TAC[SUBSET_REFL])
+      >> NO_TAC)
+  >> qpat_assum `pointer_derived_vars g {v} = D` (PURE_ONCE_REWRITE_TAC o single o SYM) >>
+  match_mp_tac (Q.INST [`fn` |-> `fn:ir_function`,`oc` |-> `oc:basic_block`,`r` |-> `r0:num`,
+       `cursor` |-> `c:string -> num -> num`,`rewrite` |-> `R`,`inserted` |-> `Ins`,`dropped` |-> `\l i. F`]
+       makeSsaRestoreCarryScratchTheory.restore_redefined_insert) >>
+  qpat_assum `Abbrev (D = _)` (PURE_REWRITE_TAC o single o GSYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  BETA_TAC >> REWRITE_TAC[] >> rpt conj_tac >> TRY (FIRST_ASSUM (FIRST o map ACCEPT_TAC o CONJUNCTS))
+  >- (qpat_assum `!l b t. _ ==> c l (LENGTH b.bb_instructions) = _ /\ _` mp_tac >>
+      qpat_assum `g.fn_blocks = MAP B fn.fn_blocks` (fn blocks =>
+        POP_ASSUM_LIST (K ALL_TAC) >> REWRITE_TAC[blocks]) >> metis_tac[])
+  >- (rpt gen_tac >> simp[NoAsms,Abbr `R`] >> metis_tac[])
+  >- (rpt strip_tac >>
+      `i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES` by
+        (qpat_assum `is_terminator i.inst_opcode` mp_tac >>
+         POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[is_terminator_def]) >>
+      qpat_assum `R D i j'` mp_tac >>
+      qpat_assum `i.inst_opcode <> DLOAD` (fn load =>
+        qpat_assum `i.inst_opcode <> DLOADBYTES` (fn bytes => simp[NoAsms,Abbr `R`,load,bytes])) >>
+      disch_then SUBST_ALL_TAC >> FIRST_ASSUM ACCEPT_TAC)
+  >- (rpt gen_tac >> simp[NoAsms,Abbr `Ins`] >> metis_tac[]) >>
+  qpat_assum `pointer_derived_vars g {v} = D` (PURE_REWRITE_TAC o single) >> REWRITE_TAC[SUBSET_REFL]
 QED
 
 (* ===== The joint isolation fact J under the called-function guard ===== *)
