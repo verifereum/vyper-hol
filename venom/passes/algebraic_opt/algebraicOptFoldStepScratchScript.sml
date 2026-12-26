@@ -2239,7 +2239,42 @@ Theorem ao_comparator_put_inv:
   ao_place_inv ctx f0 s0 truthy flipped rest (ao_put id out g) supply' /\
   !u. MEM u out /\ is_comparator u.inst_opcode ==> u.inst_id = id
 Proof
-  cheat
+  strip_tac >> drule_all ao_place_inv_slot >> strip_tac >>
+  rename1 `get_instruction bb idx = SOME src` >>
+  `i = src` by gvs[is_comparator_def] >>
+  `MEM i (fn_insts g)` by metis_tac[venomInstTheory.FIND_MEM] >>
+  `MEM src bb.bb_instructions` by
+    (fs[get_instruction_def, AllCaseEqs()] >> metis_tac[EL_MEM]) >>
+  `MEM src (fn_insts f0)` by metis_tac[MEM_fn_insts] >>
+  qpat_x_assum `i = src` (SUBST_ALL_TAC o SYM) >>
+  drule algebraicOptSupplyProofsTheory.ao_alloc_fresh_props >> strip_tac >>
+  `ao_rewrite_layout i fr out` by metis_tac[ao_transform_inst_layout] >>
+  `set (inst_ir_vars i) SUBSET set supply.irs_used_vars` by
+    (fs[ao_place_inv_def, ao_fold_shape_def] >> metis_tac[ao_cmp_covered_inst_vars]) >>
+  reverse conj_tac
+  >- (rpt strip_tac >>
+      `u.inst_outputs = i.inst_outputs` by
+        (qpat_assum `out = _` (fn eq => mp_tac (PART_MATCH rand
+          algebraicOptCmpProvenanceProofsTheory.ao_transform_inst_comparator_outputs (rhs (concl eq))
+          |> REWRITE_RULE [GSYM eq, EVERY_MEM] |> Q.SPEC `u`)) >> asm_simp_tac bool_ss []) >>
+      `MEM (u.inst_id,u.inst_outputs) (MAP (\u. (u.inst_id,u.inst_outputs)) out)` by
+        (simp_tac (srw_ss()) [MEM_MAP] >> qexists_tac `u` >> asm_simp_tac bool_ss []) >>
+      gvs[ao_rewrite_layout_def, inst_ir_vars_def, SUBSET_DEF] >> metis_tac[]) >>
+  `ao_place ctx f0 s0 (ao_value_rel truthy flipped) bb i out` by
+    (mp_tac (Q.INST [`dfg0` |-> `dfg_build_function g`] ao_comparator_place) >>
+     asm_simp_tac bool_ss [] >> metis_tac[]) >>
+  mp_tac (Q.INST [`targets` |-> `live`, `dfg0` |-> `dfg_build_function g`,
+    `g'` |-> `ao_put id out g`, `rest` |-> `(lbl,idx,id)::rest`]
+    ao_place_inv_put_supply) >> asm_simp_tac bool_ss [] >> strip_tac >>
+  irule ao_put_place_inv >> asm_simp_tac bool_ss [] >>
+  qexistsl_tac [`bb`, `g`, `i`, `i`, `out`, `(lbl,idx,id)`, `supply`, `truthy`] >>
+  asm_simp_tac bool_ss [SUBSET_REFL, pairTheory.SND] >> rpt conj_tac
+  >~ [`ao_waiting _ _ _ (_ ++ [_] ++ _) ==> _`] >-
+    (rpt strip_tac >> `pre ++ [i] ++ post = [i]` by fs[is_comparator_def] >>
+     gvs[APPEND_EQ_SING]) >>
+  mp_tac (Q.INST [`p` |-> `(lbl,idx,id)`, `j` |-> `i`, `targets` |-> `live`,
+    `dfg0` |-> `dfg_build_function g`] ao_place_inv_put_reads) >>
+  asm_simp_tac bool_ss [pairTheory.SND] >> fs[is_comparator_def] >> metis_tac[]
 QED
 
 (* The second half, the flip over the function after the put.  i is f0's
