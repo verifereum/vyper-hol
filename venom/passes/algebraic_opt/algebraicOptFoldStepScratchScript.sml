@@ -1267,6 +1267,29 @@ Proof
   goal_assum (drule_at Any) >>
   simp[Abbr `G`] >> metis_tac[]
 QED
+
+(* The PHI i of f0 read at the block entry s against i resolved at t.  The
+   operand clause is ao_resolve_inst_step's; a PHI is not truthy, so it says the
+   variables are equal. *)
+Theorem ao_resolve_phi_step:
+  wf_function f0 /\ wf_ssa f0 /\ fn_inst_wf f0 /\ all_reachable f0 /\
+  s0.vs_prev_bb = NONE /\
+  (!i x. MEM i (fn_insts f0) /\ MEM x i.inst_outputs ==>
+     lookup_var x s0 = NONE) /\
+  ao_source_prefix ctx f0 s0 n k T s /\
+  lookup_block s.vs_current_bb f0.fn_blocks = SOME bb /\
+  MEM i bb.bb_instructions /\ i.inst_opcode = PHI /\
+  inst = ao_resolve_iszero_inst
+           (ao_live_targets dfg (ao_compute_fn_iszero_targets f0)) i /\
+  ao_same_frame s t /\
+  (!x. MEM (Var x) inst.inst_operands ==>
+     ao_main_lookup (~is_truthy_inst i.inst_opcode)
+       (lookup_var x s) (lookup_var x t)) /\
+  eval_one_phi s i = SOME (out,u) ==>
+  eval_one_phi t inst = SOME (out,u)
+Proof
+  cheat
+QED
 Resume ao_resolve_inst_step[invoke]:
   `!name ops. decode_invoke i = SOME (name,ops) ==>
     ?ops'. decode_invoke inst = SOME (name,ops') /\
