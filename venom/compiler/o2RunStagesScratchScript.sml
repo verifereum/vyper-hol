@@ -2937,7 +2937,31 @@ Theorem o2_restore_window_phi_no_read:
   w IN pointer_derived_vars fn {v} /\ MEM i (fn_insts fn) /\ i.inst_opcode = PHI ==>
   ~MEM (Var w) i.inst_operands
 Proof
-  cheat
+  strip_tac >> strip_tac >>
+  `?b k. MEM b fn.fn_blocks /\ k < LENGTH b.bb_instructions /\
+         EL k b.bb_instructions = i` by metis_tac[fn_insts_mem_block, MEM_EL] >>
+  `MEM i (inl_restore_interior opening j mids closing r)` by
+    (qpat_x_assum `inl_restore_confined _ _ _ _ _ _` mp_tac >>
+     simp[inl_restore_confined_at_positions] >> strip_tac >>
+     `i = EL r closing.bb_instructions \/ MEM i (inl_restore_interior opening j mids closing r)` by
+       metis_tac[] >> fs[]) >>
+  `inl_restore_inside opening j mids closing r b k` by
+    metis_tac[makeSsaRestoreCarryScratchTheory.restore_interior_position] >>
+  `!p q. MEM p fn.fn_blocks /\ MEM q fn.fn_blocks ==>
+         (p.bb_label = q.bb_label <=> p = q)` by metis_tac[wf_lookup_block, SOME_11] >>
+  `b.bb_label IN set (MAP (\d. d.bb_label) mids) <=> MEM b mids` by
+    (simp[MEM_MAP] >> fs[EVERY_MEM] >> metis_tac[]) >>
+  mp_tac (Q.INST [`fn` |-> `fn`, `opening` |-> `opening`, `closing` |-> `closing`,
+                  `mids` |-> `mids`, `bb` |-> `b`, `j` |-> `j`, `k` |-> `k`, `r` |-> `r`]
+    functionInlinerRestoreDisciplineTheory.inl_restore_inside_by_label) >>
+  impl_tac >- metis_tac[wf_function_def] >>
+  `opening.bb_label = closing.bb_label <=> opening = closing` by metis_tac[] >>
+  `b.bb_label = opening.bb_label <=> b = opening` by metis_tac[] >>
+  `b.bb_label = closing.bb_label <=> b = closing` by metis_tac[] >>
+  ASM_REWRITE_TAC[] >> strip_tac >>
+  qpat_x_assum `!b j. _ ==> ~MEM v _ /\ _` (qspecl_then [`b`,`k`] mp_tac) >>
+  impl_tac >- (Cases_on `opening = closing` >> Cases_on `b = closing` >> gvs[] >> decide_tac) >>
+  metis_tac[]
 QED
 
 Theorem o2_restore_branch_source_phi:
