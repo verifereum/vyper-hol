@@ -3411,7 +3411,66 @@ Theorem ao_cmp_flip_own_place:
   ao_place ctx f0 s0 (ao_value_rel truthy flipped') bb i
     (FLAT (MAP (ao_cmp_flip_apply_inst flips removes named) out))
 Proof
-  cheat
+  strip_tac >>
+  `?u opc w' op. out = [u] /\ ALOOKUP flips u.inst_id = SOME (opc,w',op)` by
+    (Cases_on `flips` >> fs[] >> PairCases_on `h` >>
+     mp_tac (Q.SPECL [`dfg_build_function g`, `out`, `(h0,h1,h2,h3)::t`, `removes`, `inserts`, `h0`, `h1`, `h2`, `h3`]
+       algebraicOptCmpScanProofsTheory.ao_cmp_flip_scan_flip_origin) >>
+     asm_simp_tac (srw_ss()) [] >> metis_tac[]) >>
+  `ALL_DISTINCT (MAP (\j. j.inst_id) out) /\ MEM u out` by simp[] >>
+  drule_all ao_cmp_producer_apply >> disch_then (qspec_then `named` strip_assume_tac) >>
+  drule algebraicOptCmpScanProofsTheory.ao_cmp_flip_cert_origin >>
+  disch_then (REPEAT_TCL CHOOSE_THEN (map_every assume_tac o CONJUNCTS)) >>
+  `i.inst_outputs = [v] /\ i.inst_opcode <> PHI /\ ~is_terminator i.inst_opcode /\ u.inst_opcode <> PHI` by
+    (qpat_assum `ao_place _ _ _ _ _ _ _`
+       (mp_tac o REWRITE_RULE [ASSUME ``out = [u:instruction]``, ao_place_def]) >>
+     qpat_assum `is_comparator u.inst_opcode` (strip_assume_tac o REWRITE_RULE [is_comparator_def]) >>
+     asm_simp_tac (srw_ss()) [is_terminator_def]) >>
+  `ao_cmp_flipped (dfg_build_function g) out flips = {v}` by
+    (simp[EXTENSION, ao_cmp_flipped_def] >> metis_tac[alistTheory.ALOOKUP_MEM]) >>
+  `op <> Var v` by
+    (strip_tac >> `MEM u (fn_insts g) /\ MEM v (operand_vars u.inst_operands)` by fs[SUBSET_DEF, MEM_operand_vars_eq_Var] >>
+     drule_all dfg_build_function_uses_complete >> strip_tac >>
+     gvs[is_comparator_def]) >>
+  qpat_x_assum `ao_place _ _ _ _ _ _ _`
+    (map_every assume_tac o CONJUNCTS o REWRITE_RULE [ASSUME ``out = [u:instruction]``, ao_place_def]) >>
+  qabbrev_tac `emit = u with <|inst_opcode := opc; inst_operands := [op; Lit w']|>` >>
+  `emit.inst_opcode = opc /\ emit.inst_operands = [op; Lit w'] /\
+   emit.inst_id = u.inst_id /\ emit.inst_outputs = [v]` by simp[Abbr `emit`] >>
+  `inst_wf emit /\ emit.inst_opcode <> PHI /\ ~is_terminator emit.inst_opcode /\
+   emit.inst_opcode <> ADDRESS /\ emit.inst_opcode <> SIGNEXTEND` by
+    (qpat_assum `is_comparator u.inst_opcode` (strip_assume_tac o REWRITE_RULE [is_comparator_def]) >>
+     asm_simp_tac (srw_ss()) [inst_wf_def, is_terminator_def, passSharedDefsTheory.flip_comparison_opcode_def]) >>
+  qpat_assum `!m. m < LENGTH [u] ==> _`
+    (qspec_then `0` (assume_tac o SIMP_RULE (srw_ss())
+       [ASSUME ``u.inst_opcode <> PHI``, ASSUME ``u.inst_operands = [op; Lit w]``])) >>
+  asm_simp_tac (srw_ss()) [Once ao_place_def] >> conj_tac >- metis_tac[] >>
+  rpt strip_tac >>
+  `!x. Var x = op /\ MEM x (fn_ir_vars f0) ==>
+        ao_value_rel truthy flipped x (lookup_var x s) (lookup_var x t)` by
+    (rpt strip_tac >> `x <> v` by metis_tac[] >>
+     qpat_x_assum `!x. Var x = op /\ _ ==> _` (qspec_then `x` mp_tac) >>
+     asm_simp_tac (srw_ss()) [ao_value_rel_def]) >>
+  qpat_x_assum `!n k s t. lookup_block _ _ = _ /\ _ ==> _`
+    (qspecl_then [`n`,`k`,`s`,`t`] mp_tac) >>
+  asm_simp_tac (srw_ss()) [] >> strip_tac >>
+  namedCases_on `eval_operand op t` ["", "input"]
+  >- (`step_inst k ctx u t = Error "undefined operand"` by
+        (qpat_assum `is_comparator u.inst_opcode` (strip_assume_tac o REWRITE_RULE [is_comparator_def]) >>
+         simp[step_inst_non_invoke] >> PURE_ASM_REWRITE_TAC[step_inst_base_def] >>
+         simp[exec_pure2_def, eval_operand_def]) >>
+      Cases_on `step_inst k ctx i s` >> fs[ao_cmp_exec_chunk_single, lift_result_def]) >>
+  `?b. step_inst k ctx u t = OK (update_var v (bool_to_word b) t) /\
+       step_inst k ctx emit t = OK (update_var v (bool_to_word (~b)) t)` by
+    (mp_tac (Q.SPECL [`k`,`ctx`,`u`,`op`,`v`,`t`,`t`,`input`,`w`,
+       `u.inst_opcode = SGT \/ u.inst_opcode = SLT`, `u.inst_opcode = GT \/ u.inst_opcode = SGT`,
+       `lo`,`never`,`hi`] algebraicOptCmpLocalProofsTheory.ao_cmp_producer_refresh) >>
+     qpat_assum `is_comparator u.inst_opcode` (strip_assume_tac o REWRITE_RULE [is_comparator_def]) >>
+     asm_simp_tac (srw_ss()) [Abbr `emit`]) >>
+  Cases_on `step_inst k ctx i s` >> fs[ao_cmp_exec_chunk_single, lift_result_def] >>
+  Cases_on `b` >> gvs[ao_same_frame_def, state_equiv_def, execution_equiv_def, ao_value_rel_def, ao_main_lookup_def,
+      bool_to_word_def, lookup_var_def, update_var_def, finite_mapTheory.FLOOKUP_UPDATE] >>
+  metis_tac[]
 QED
 
 Theorem ao_cmp_flip_place_inv:
