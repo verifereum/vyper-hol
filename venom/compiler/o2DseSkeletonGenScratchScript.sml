@@ -1216,6 +1216,42 @@ Proof
   irule alloca_bridge_undef >> gvs[setup_callee_def, lookup_var_def, AllCaseEqs()]
 QED
 
+(* The wide forms of the helpers under m2v_pull_step, each after its proved
+   text, which keeps its proof until the wide form is proved.  A _where text
+   knows the safety at the states of src_ok only, and src_ok holds wherever at
+   least as many readings are left; an _upto text is the case gas_cut n vs. *)
+val m2v_src_ok_back = ``!u v:venom_state.
+  LENGTH v.vs_gas_readings <= LENGTH u.vs_gas_readings /\ src_ok v ==> src_ok u``;
+
+Theorem m2v_raw_alloca_bridge_where:
+  !vs C fn inst s.
+    raw_reachable vs C fn inst s ==>
+    o1_initial_state_ok vs /\ ^m2v_src_ok_back /\ src_ok s /\
+    mem_inv (\ctx fn i s. src_ok s ==> raw_mem_ok ctx fn i s) C vs /\
+    (!f. MEM f C.ctx_functions ==> wf_function f /\ ssa_form f) ==>
+    alloca_bridge fn s
+Proof
+  cheat
+QED
+
+(* m2v_saved_promoted_no_escape (o2M2vNoEscapeSplitScratch) at src_ok. *)
+Theorem m2v_saved_promoted_no_escape_where:
+  o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_djmp_inv 8) C.ctx_functions /\
+  o1_initial_state_ok vs /\ ^m2v_src_ok_back /\ src_ok s /\
+  ptr_run_where src_ok F lo C vs /\
+  EVERY m2v_promotable_wf C.ctx_functions /\
+  EVERY m2v_return_size_bounded C.ctx_functions /\
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\
+  MEM f stk /\ aid IN m2v_promoted_ids f.cf_fn /\
+  FLOOKUP f.cf_state.vs_allocas aid = SOME (pb, 32) ==>
+  vs.vs_alloca_next <= pb /\
+  (!v b sz. FLOOKUP G v = SOME (b, sz) ==> pb + 32 <= b \/ b + sz <= pb) /\
+  EVERY (\p. !b sz. p = SOME (b, sz) ==> pb + 32 <= b \/ b + sz <= pb) PG
+Proof
+  cheat
+QED
+
 Triviality m2v_mstore_base_provenance:
   access_ok lo G fn inst s /\ ~in_revert_forward fn s /\ lo <= w2n a /\
   inst.inst_opcode = MSTORE /\ inst.inst_operands = [Var ao; value] /\
@@ -1266,6 +1302,22 @@ Proof
   simp[regions_disjoint_def] >> strip_tac >>
   `w2n addr + 32 <= b \/ b + sz <= w2n addr` by metis_tac[] >>
   decide_tac
+QED
+
+Theorem m2v_store_saved_regions_upto:
+  ^(bnorm m2v_cut_hyps) /\ gas_cut n vs s /\
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
+  ~in_revert_forward fn s /\
+  inst.inst_opcode = MSTORE /\ inst.inst_operands = [Var ao; value] /\
+  lookup_var ao s = SOME a /\ eval_operand value s = SOME x /\
+  FLOOKUP s.vs_allocas aid = SOME (w2n a,32) ==>
+  !f root p addr.
+    MEM f stk /\ MEM (root,p,32) (m2v_promo_list f.cf_fn) /\
+    lookup_var root f.cf_state = SOME addr ==>
+    regions_disjoint (w2n a,32) (w2n addr,32)
+Proof
+  cheat
 QED
 
 Triviality m2v_store_saved_word:
@@ -2446,6 +2498,17 @@ Proof
   Cases_on `step_inst_base i s` >> fs[passSimulationDefsTheory.terminates_def]
 QED
 
+Theorem m2v_pull_source_progress_upto:
+  ^(bnorm ``^m2v_cut_hyps /\ gas_cut n vs s /\
+    ^m2v_pair vs C D stk stk' PG G tn tg fn i s t /\
+    ~(i.inst_opcode = RETURN /\ ^m2v_Ti fn i <> i) /\
+    ~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE /\
+    step_inst_base (^m2v_Ti fn i) t = OK te ==>
+    !e. step_inst_base i s <> Error e``)
+Proof
+  cheat
+QED
+
 (* The provenance clause of m2v_pull across a promoted store: the stored
    value has no provenance at a reachable point (o2_ptr_ok's address-only
    use of a pointer variable at MSTORE, and provenance only on fn_pv). *)
@@ -2474,6 +2537,17 @@ Proof
        mem_write_ops_def, mem_read_ops_def] >>
   disch_then (qspec_then `v` mp_tac) >> Cases_on `ao = v` >> simp[] >>
   fs[SUBSET_DEF, flookup_thm] >> metis_tac[]
+QED
+
+(* No point is asked: the text reads the static part of the hypotheses only. *)
+Theorem m2v_promoted_store_no_prov_upto:
+  ^(bnorm ``^m2v_cut_hyps /\
+    frame_reachable_while F ^m2v_Q vs C stk PG G tn fn inst s /\
+    inst.inst_opcode = MSTORE /\ inst.inst_operands = [Var ao; value] /\
+    MEM (ao,pvar,32) (m2v_promo_list fn) ==>
+    op_prov G value = NONE``)
+Proof
+  cheat
 QED
 
 
@@ -3405,6 +3479,16 @@ Proof
   metis_tac[argument_origins_restrict, origin_frame_reachable_ret]
 QED
 
+Theorem m2v_guarded_arguments_where:
+  !Q vs C stk PG G tn fn i s. frame_reachable_while F Q vs C stk PG G tn fn i s ==>
+    Q = ^m2v_Q /\ ^m2v_src_ok_back /\ src_ok s /\
+    ptr_run_where src_ok F lo C vs ==> ?oms om.
+      origin_frame_reachable vs C stk PG G tn fn i s oms om /\
+      argument_frame (dyn_site C vs) stk oms PG om /\ argument_stack (dyn_site C vs) stk oms
+Proof
+  cheat
+QED
+
 val m2v_local_roots = ``\fn (om:string |-> frame_origin # num # num). !v aid site.
   wf_function fn /\ aid IN m2v_promoted_ids fn /\ FLOOKUP om v = SOME (OriginLocal aid,site) ==>
   ?a. MEM a (fn_insts fn) /\ a.inst_id = aid /\ a.inst_opcode = ALLOCA /\
@@ -3646,6 +3730,41 @@ val m2v_kept_pair_carry_statement = bnorm ``
         (se with vs_inst_idx := SUC s.vs_inst_idx)
         (te with vs_inst_idx := SUC t.vs_inst_idx)``
 
+(* For the step row these two serve in place of wide forms of
+   ld_frame_reachable_read_byte_window and m2v_kept_access_disjoint. *)
+Theorem ld_frame_reachable_access_read_byte_window_where:
+  frame_reachable_while F ^m2v_Q vs C stk PG G tn fn inst s /\
+  ^m2v_src_ok_back /\ src_ok s /\
+  vs.vs_allocas = FEMPTY /\ ptr_run_where src_ok F lo C vs /\
+  ~in_revert_forward fn s /\ access_ok lo G fn inst s /\
+  MEM (off,len) (source_memory_read_ranges inst s) /\
+  off <= i /\ i < off + len ==>
+  i < s.vs_alloca_next \/ (ctx_has_dalloca C /\ w2n s.vs_initial_fmp <= i)
+Proof
+  cheat
+QED
+
+Theorem m2v_kept_access_excludes_promoted_where:
+  ^(bnorm ``
+    !vs C stk PG G tn fn i s.
+      o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_djmp_inv 8) C.ctx_functions /\
+      o1_initial_state_ok vs /\ ^m2v_src_ok_back /\ src_ok s /\
+      ptr_run_where src_ok F lo C vs /\
+      mem_inv (\ctx fn i s. src_ok s ==> raw_mem_ok ctx fn i s) C vs /\
+      EVERY m2v_promotable_wf C.ctx_functions /\
+      EVERY m2v_return_size_bounded C.ctx_functions /\
+      EVERY m2v_promo_sizes_bounded C.ctx_functions /\
+      frame_reachable_while F ^m2v_Q vs C stk PG G tn fn i s /\
+      active_inst fn i s /\ ~decode_stop G tn fn s /\
+      ~in_revert_forward fn s /\
+      (!v p. MEM (v,p,32) (m2v_promo_list fn) ==> ~MEM (Var v) i.inst_operands) ==>
+      !off len b.
+        MEM (off,len) (source_memory_read_ranges i s ++ source_memory_write_ranges i s) /\
+        off <= b /\ b < off + len ==> b NOTIN ^m2v_promoted_bytes fn s stk``)
+Proof
+  cheat
+QED
+
 Theorem m2v_kept_pair_carry[local]:
   ^m2v_kept_pair_carry_statement
 Proof
@@ -3764,12 +3883,50 @@ Proof
   >- (rpt strip_tac >> res_tac >> metis_tac[SUBSET_TRANS])
 QED
 
+val m2v_kept_pair_carry_upto_statement =
+  let val (xs, body) = strip_forall m2v_kept_pair_carry_statement
+  in list_mk_forall (xs @ [``lo:num``, ``n:num``],
+       subst [``src_inv_of F o2_ptr_ok D C vs`` |->
+              ``o2_safe_cut D lo n C vs /\ gas_cut n vs s``] body)
+  end;
+
+Theorem m2v_kept_pair_carry_upto:
+  ^m2v_kept_pair_carry_upto_statement
+Proof
+  cheat
+QED
+
 val _ =
   app (fn tm =>
     if null (free_vars tm) then ()
     else raise Fail ("Unbound variables in kept Mem2Var statement: " ^ term_to_string tm))
     [m2v_kept_access_statement, m2v_kept_restrict_step_statement,
      m2v_kept_pair_carry_statement]
+
+(* dse_pair_kept_base_empty_allocas (o2DsePair) before the n-th reading. *)
+Theorem dse_pair_kept_base_empty_allocas_upto:
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs C stk PG G tn fn inst s /\
+    ~decode_stop G tn fn s /\
+    o1_ctx_shape_at ShapeO2 C /\ vs.vs_allocas = FEMPTY /\
+    o2_safe_cut D lo n C vs /\ gas_cut n vs s /\ dead_wf D /\
+    inst.inst_opcode <> INVOKE /\
+    taint_agree (ctx_has_dalloca C) D Fr tn s t /\
+    dse_reads_none Fr inst s /\ step_inst_base inst s = r /\ terminates r ==>
+    (!s'. r = OK s' ==>
+          ?t'. step_inst_base inst t = OK t' /\
+               taint_agree (ctx_has_dalloca C) D Fr (step_taint inst s s' tn) s' t') /\
+    (!ret s'. r = IntRet ret s' ==>
+          ?t'. step_inst_base inst t = IntRet ret t' /\
+               taint_agree (ctx_has_dalloca C) D Fr tn s' t') /\
+    (!s'. r = Halt s' ==>
+          ?t'. step_inst_base inst t = Halt t' /\
+               dead_result_rel D (Halt s') (Halt t')) /\
+    (!a s'. r = Abort a s' ==>
+          ?t'. step_inst_base inst t = Abort a t')
+Proof
+  cheat
+QED
 
 Resume m2v_pull_step[kept_pair]:
   qabbrev_tac `X = ^(bnorm ``^m2v_promoted_bytes fn s stk``)` >>
@@ -3912,6 +4069,17 @@ Proof
   `^(bnorm ``^m2v_Ti fn i``) = i` by fs[m2v_supply_keeps_other_opcodes] >>
   qpat_assum `(_ with inst_id := _) = _`
     (mp_tac o AP_TERM ``\u:instruction. u.inst_opcode``) >> fs[]
+QED
+
+(* Static part only, as for m2v_promoted_store_no_prov_upto. *)
+Theorem m2v_pull_control_pair_upto:
+  ^(bnorm ``^m2v_cut_hyps /\
+    frame_reachable_while F ^m2v_Q vs C stk PG G tn fn i s /\
+    ^m2v_pull vs C D stk PG G tn fn i s stk' PG' G' tg fn' j t /\
+    ~MEM j.inst_opcode [ASSIGN; REVERT; MSTORE; RETURN] ==>
+    j = i /\ ^m2v_pair vs C D stk stk' PG G tn tg fn i s t``)
+Proof
+  cheat
 QED
 
 Triviality m2v_supply_nonphi_head:
@@ -7901,10 +8069,8 @@ QED
    (o2M2vForwardKernelsScratch).  Each reads the safety along the whole path to
    s, so src_ok must hold wherever at least as many readings are left;
    gas_cut n vs does (gas_cut_readings_mono).  At src_ok = K T they give the
-   originals, which keep their proofs until these are proved. *)
-val m2v_src_ok_back = ``!u v:venom_state.
-  LENGTH v.vs_gas_readings <= LENGTH u.vs_gas_readings /\ src_ok v ==> src_ok u``;
-
+   originals, which keep their proofs until these are proved.  The second and
+   the third stand above m2v_kept_pair_carry, for the step row. *)
 Theorem m2v_bound_slot_prov_where:
   !vs C stk PG G tn fn inst s.
     frame_reachable F vs C stk PG G tn fn inst s ==>
@@ -7915,39 +8081,6 @@ Theorem m2v_bound_slot_prov_where:
     EVERY (\f. active_inst f.cf_fn f.cf_inst f.cf_state /\
                 f.cf_inst.inst_opcode = INVOKE /\
                 m2v_slot_prov f.cf_fn f.cf_state f.cf_prov) stk
-Proof
-  cheat
-QED
-
-Theorem ld_frame_reachable_access_read_byte_window_where:
-  frame_reachable_while F ^m2v_Q vs C stk PG G tn fn inst s /\
-  ^m2v_src_ok_back /\ src_ok s /\
-  vs.vs_allocas = FEMPTY /\ ptr_run_where src_ok F lo C vs /\
-  ~in_revert_forward fn s /\ access_ok lo G fn inst s /\
-  MEM (off,len) (source_memory_read_ranges inst s) /\
-  off <= i /\ i < off + len ==>
-  i < s.vs_alloca_next \/ (ctx_has_dalloca C /\ w2n s.vs_initial_fmp <= i)
-Proof
-  cheat
-QED
-
-Theorem m2v_kept_access_excludes_promoted_where:
-  ^(bnorm ``
-    !vs C stk PG G tn fn i s.
-      o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_djmp_inv 8) C.ctx_functions /\
-      o1_initial_state_ok vs /\ ^m2v_src_ok_back /\ src_ok s /\
-      ptr_run_where src_ok F lo C vs /\
-      mem_inv (\ctx fn i s. src_ok s ==> raw_mem_ok ctx fn i s) C vs /\
-      EVERY m2v_promotable_wf C.ctx_functions /\
-      EVERY m2v_return_size_bounded C.ctx_functions /\
-      EVERY m2v_promo_sizes_bounded C.ctx_functions /\
-      frame_reachable_while F ^m2v_Q vs C stk PG G tn fn i s /\
-      active_inst fn i s /\ ~decode_stop G tn fn s /\
-      ~in_revert_forward fn s /\
-      (!v p. MEM (v,p,32) (m2v_promo_list fn) ==> ~MEM (Var v) i.inst_operands) ==>
-      !off len b.
-        MEM (off,len) (source_memory_read_ranges i s ++ source_memory_write_ranges i s) /\
-        off <= b /\ b < off + len ==> b NOTIN ^m2v_promoted_bytes fn s stk``)
 Proof
   cheat
 QED
