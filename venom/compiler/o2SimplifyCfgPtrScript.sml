@@ -924,6 +924,55 @@ Proof
   rpt conj_tac >> rpt strip_tac >> metis_tac[]
 QED
 
+Theorem simplify_cfg_reachable_nonterm_no_phi:
+  wf_function f /\ EVERY (\i. i.inst_opcode <> PHI) (fn_insts f) /\
+  MEM i (fn_insts (simplify_cfg_fn f)) /\ ~is_terminator i.inst_opcode ==>
+  MEM i (fn_insts (reachable_fn f))
+Proof
+  strip_tac >> drule_all simplify_cfg_reachable_inst_origin >>
+  BETA_TAC >> strip_tac >> gvs[] >>
+  drule reachable_fn_insts_mem >> strip_tac >>
+  fs[reachable_inst_fields, EVERY_MEM] >> metis_tac[]
+QED
+
+Theorem simplify_cfg_reachable_pv_subset_no_phi:
+  wf_function f /\ EVERY (\i. i.inst_opcode <> PHI) (fn_insts f) ==>
+  fn_pv P (simplify_cfg_fn f) SUBSET fn_pv P (reachable_fn f)
+Proof
+  strip_tac >>
+  qabbrev_tac `g = simplify_cfg_fn f` >>
+  qabbrev_tac `r = reachable_fn f` >>
+  `g.fn_name = r.fn_name` by
+    (mp_tac (Q.INST [`func` |-> `f`] simplify_cfg_fn_metadata) >>
+     simp[fn_identity_metadata_eq_def, reachable_fn_def, Abbr `g`, Abbr `r`]) >>
+  `!i. MEM i (fn_insts g) /\ ~is_terminator i.inst_opcode ==>
+       MEM i (fn_insts r)` by metis_tac[simplify_cfg_reachable_nonterm_no_phi] >>
+  `ptr_roots P g SUBSET ptr_roots P r` by
+    (simp[ptr_roots_def, alloca_roots_def, SUBSET_DEF] >>
+     metis_tac[is_terminator_def]) >>
+  PURE_REWRITE_TAC[fn_pv_def] >> irule pointer_derived_vars_least >>
+  simp[FINITE_ptr_roots] >> conj_tac
+  >- (rpt strip_tac >>
+      `~is_terminator inst.inst_opcode` by
+        (Cases_on `inst.inst_opcode` >> gvs[is_pointer_preserving_op_def, is_terminator_def]) >>
+      `MEM inst (fn_insts r)` by metis_tac[] >>
+      irule pointer_derived_vars_forward >> simp[FINITE_ptr_roots] >>
+      qexistsl_tac [`inst`, `u`] >> simp[]) >>
+  irule SUBSET_TRANS >> qexists_tac `ptr_roots P r` >>
+  simp[SUBSET_DEF, roots_in_pointer_derived_vars, FINITE_ptr_roots]
+QED
+
+Theorem simplify_cfg_no_ptr_eq:
+  wf_function f /\ EVERY (\i. i.inst_opcode <> PHI) (fn_insts f) /\
+  no_ptr_eq P (reachable_fn f) ==> no_ptr_eq P (simplify_cfg_fn f)
+Proof
+  strip_tac >> drule_all simplify_cfg_reachable_pv_subset_no_phi >>
+  simp[SUBSET_DEF, no_ptr_eq_def] >> rpt strip_tac >>
+  `MEM inst (fn_insts (reachable_fn f))` by
+    (irule simplify_cfg_reachable_nonterm_no_phi >> simp[is_terminator_def]) >>
+  fs[no_ptr_eq_def] >> metis_tac[]
+QED
+
 Triviality terminator_not_copy_or_dalloca:
   is_terminator op ==> op <> ASSIGN /\ op <> PHI /\ op <> DALLOCA
 Proof

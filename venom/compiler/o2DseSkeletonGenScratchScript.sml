@@ -4915,14 +4915,18 @@ Theorem o2_callee_entry_taint_drop:
     ptr_discipline_of T o2_ptr_ok lo ctx vs ==>
     ptr_discipline_of F o2_ptr_ok lo ctx vs
 Proof
-  cheat
+  simp[ptr_discipline_of_run_ok, ptr_run_ok_def] >>
+  metis_tac[SIMP_RULE (srw_ss()) []
+    (Q.INST [`cut` |-> `\s. T`] calleeEntryTaintDropTheory.reachable_ptr_state_down)]
 QED
 
 Theorem o2_src_inv_taint_drop:
   !D C vs.
     src_inv_of T o2_ptr_ok D C vs ==> src_inv_of F o2_ptr_ok D C vs
 Proof
-  cheat
+  simp[src_inv_of_def] >>
+  metis_tac[o2_callee_entry_taint_drop,
+    List.nth (CONJUNCTS (SPEC_ALL calleeEntryTaintDropTheory.callee_entry_taint_drop), 1)]
 QED
 
 Triviality m2v_frame_reachable_to_false:

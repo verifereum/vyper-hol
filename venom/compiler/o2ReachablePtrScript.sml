@@ -144,3 +144,11 @@ Proof
     (qspecl_then [`bb`, `i`] mp_tac o REWRITE_RULE [fn_defs_reach_uses_def]) >>
   simp[] >> metis_tac[]
 QED
+
+Theorem no_ptr_eq_reachable:
+  no_ptr_eq P fn ==> no_ptr_eq P (reachable_fn fn)
+Proof
+  simp[no_ptr_eq_def] >> strip_tac >> rpt strip_tac >>
+  `MEM inst (fn_insts fn)` by (irule reachable_fn_insts_nonphi >> simp[]) >>
+  metis_tac[reachable_pv_subset, SUBSET_DEF]
+QED

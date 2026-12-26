@@ -169,18 +169,6 @@ QED
 
 val uncut = subst [``retaint:bool`` |-> F]
   (snd (dest_imp (concl (SPEC_ALL scfg_run_stage))));
-val uncut_runs = list_mk_conj
-  (filter (not o same_const ``src_inv_of`` o fst o strip_comb)
-     (strip_conj uncut));
-
-(* At the whole-run index the step is the uncut stage. *)
-Theorem runs_agree_upto_whole:
-  runs_agree_upto D (SUC (LENGTH vs.vs_gas_readings)) C C' vs <=> ^uncut_runs
-Proof
-  `!r. ends_before (SUC (LENGTH vs.vs_gas_readings)) vs r <=> terminates r` by
-    (Cases >> simp[ends_before_def, terminates_def]) >>
-  simp[runs_agree_upto_def, ctx_sim_fuel_def]
-QED
 
 (* One way only: src_inv_of hides lo, so the uncut stage does not say that
    its output is safe at the input's lo. *)

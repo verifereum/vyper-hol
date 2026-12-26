@@ -7,6 +7,7 @@
  *)
 Theory o2WalkFirstPathScratch
 Ancestors
+  o2ReachablePtr[qualified] o2SimplifyCfgPtr[qualified]
   o2LoweredWordKindScratch o2LoweredGeneratorsScratch
   loweringShapeProps[qualified] packagedInternalLiveness[qualified] defaultDispatchModsGetter[qualified]
   vyperReadOnlySyntax[qualified] publicGetterProps[qualified] constSubstCorrect[qualified] compileUnitPackageShape
@@ -705,7 +706,16 @@ Theorem simplify_cfg_stage_no_ptr_eq:
     ^(every_both ``fn_ptr_ok`` ``C:venom_context``) ==>
     ^(every_both ``no_ptr_eq`` ``C':venom_context``)
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  drule simplify_cfg_stage_functions >> strip_tac >>
+  asm_rewrite_tac[] >> simp[EVERY_MAP, EVERY_MEM] >> rpt strip_tac >>
+  rename1 `MEM f C.ctx_functions` >>
+  `wf_function f` by
+    (Cases_on `shape` >> fs[o1_ctx_shape_at_def, o1_ctx_shape_def,
+       o1_fn_shape_at_def, o1_fn_shape_def, EVERY_MEM] >> metis_tac[]) >>
+  `no_ptr_eq P (simplify_cfg_fn f)` by
+    (irule o2SimplifyCfgPtrTheory.simplify_cfg_no_ptr_eq >> fs[EVERY_MEM] >> metis_tac[]) >>
+  metis_tac[o2ReachablePtrTheory.no_ptr_eq_reachable]
 QED
 
 (* The kept non-terminators are those of the reachable part

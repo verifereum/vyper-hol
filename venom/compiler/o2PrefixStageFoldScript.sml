@@ -12,6 +12,7 @@
  *)
 Theory o2PrefixStageFold
 Ancestors
+  o1SafeUpto[qualified] passSimulationDefs
   o2ConcretizeCutScratch o2RunStagesScratch o2RunRemoveUnusedDrop
   o2FnRowCheck o2MiddleStretchDefs o2FmpLoweringHandoffDefs o2PtrRow
   o2PtrRunDriver o2DseStale o2RunKeepBoundary o2TransportDrop
@@ -569,20 +570,21 @@ fun static_end X s = subst
    ``C:venom_context`` |-> X, ``vs:venom_state`` |-> s]
   (rhs (concl (SPEC_ALL o1_static_inv_def)));
 
-(* TEMPORARILY CHEATED - the stage it cited is deleted.  Its one text is now
-   cml_cut_stage, here at the whole run, n = SUC (LENGTH vs.vs_gas_readings).
+val uncut = subst [``retaint:bool`` |-> F]
+  (snd (dest_imp (concl (SPEC_ALL scfg_run_stage))));
+val uncut_runs = list_mk_conj
+  (filter (not o same_const ``src_inv_of`` o fst o strip_comb)
+     (strip_conj uncut));
+
+(* At the whole-run index the step is the uncut stage. *)
+Theorem runs_agree_upto_whole:
+  runs_agree_upto D (SUC (LENGTH vs.vs_gas_readings)) C C' vs <=> ^uncut_runs
 Proof
-  strip_tac >>
-  `EL 36 o2_fn_passes = CFP_Simple VP_ConcretizeMemLoc` by
-    EVAL_TAC >>
-  mp_tac (Q.INST [`j` |-> `36`, `C` |-> `all_at C form 36`,
-      `C'` |-> `all_at C form 37`, `view` |-> `^(walk_view ``37``)`]
-      o2RunStagesScratchTheory.cml_run_stage) >>
-  asm_simp_tac std_ss [MEM] >>
-  impl_tac >- metis_tac[] >>
-  disch_then ACCEPT_TAC
+  `!r. ends_before (SUC (LENGTH vs.vs_gas_readings)) vs r <=> terminates r` by
+    (Cases >> simp[ends_before_def, terminates_def]) >>
+  simp[runs_agree_upto_def, ctx_sim_fuel_def]
 QED
-*)
+
 (* ConcretizeMemLoc at 37 gives the static row the stretch root takes. *)
 Theorem o2_prefix_last:
   ctx_pass_stage rpolicy (EL 36 o2_fn_passes) ^(walk_view ``37``)
@@ -596,7 +598,16 @@ Theorem o2_prefix_last:
   ^(static_end ``all_at C form 37`` ``vs:venom_state``) /\
   ^(revert ``36`` ``37`` vs vs) /\ ^(prefix ``36`` ``37`` same vs vs)
 Proof
-  cheat
+  strip_tac >>
+  `EL 36 o2_fn_passes = CFP_Simple VP_ConcretizeMemLoc` by EVAL_TAC >>
+  fs[] >>
+  drule (iffLR o2_safe_cut_whole) >> strip_tac >>
+  mp_tac (Q.INST [`C` |-> `all_at C form 36`, `C'` |-> `all_at C form 37`,
+      `n` |-> `SUC (LENGTH vs.vs_gas_readings)`] cml_cut_stage) >>
+  impl_tac >- metis_tac[] >>
+  simp[runs_agree_upto_whole] >> strip_tac >>
+  gvs[unitMemInvTheory.mem_inv_raw_reachable] >>
+  metis_tac[o1SafeUptoTheory.taint_within_upto_all]
 QED
 
 Triviality gas_event_pad_source_prefix:
