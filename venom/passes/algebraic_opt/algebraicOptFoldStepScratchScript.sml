@@ -2646,7 +2646,16 @@ Theorem ao_transform_inst_comparator_label_free:
   (!v chain op. ALOOKUP live v = SOME chain /\ MEM op chain ==> ~is_label_operand op) ==>
   EVERY (\op. !l. op <> Label l) out.inst_operands
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `!l. ~MEM (Label l) inst.inst_operands` by
+    (qpat_x_assum `o2_label_positions_ok inst \/ _` strip_assume_tac
+     >- (qpat_x_assum `is_comparator inst.inst_opcode` (strip_assume_tac o REWRITE_RULE [is_comparator_def]) >>
+         qpat_x_assum `o2_label_positions_ok inst` mp_tac >>
+         asm_simp_tac (srw_ss()) [Once o2_label_positions_ok_def] >>
+         asm_simp_tac (srw_ss()) [Once unitShapeDefsTheory.label_positions_ok_def, EVERY_MEM] >> metis_tac[stackPlanTypesTheory.is_label_operand_def]) >>
+     fs[EVERY_MEM] >> metis_tac[]) >>
+  drule ao_transform_inst_labels >> disch_then drule >>
+  simp[SUBSET_DEF, inst_ir_labels_def, MEM_operand_ir_labels, EVERY_MEM] >> metis_tac[]
 QED
 
 (* ao_visit_tracks at one visit, of a BALANCE or a SIGNEXTEND the producer
