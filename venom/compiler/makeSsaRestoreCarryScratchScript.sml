@@ -1496,80 +1496,6 @@ Proof
   Cases >> simp[is_pseudo_def]
 QED
 
-Theorem restore_window_geometry:
-  ^(nb ``^phi_window fn oa a om oc r v``) /\
-  MEM ta g.fn_blocks /\ MEM tc g.fn_blocks /\ EVERY (\b. MEM b g.fn_blocks) tm /\
-  a' < LENGTH ta.bb_instructions /\ r' < LENGTH tc.bb_instructions /\
-  (EL a' ta.bb_instructions).inst_opcode = DALLOCA /\
-  (EL a' ta.bb_instructions).inst_outputs = [n] /\
-  (EL r' tc.bb_instructions).inst_opcode = SETFMP /\
-  (EL r' tc.bb_instructions).inst_operands = [Var n] /\
-  ~MEM tc tm /\ ~MEM ta tm /\ (ta = tc ==> a' < r') /\
-  (ta = tc <=> oa = oc) /\
-  (ta <> tc ==> ~MEM (HD g.fn_blocks) (tc::tm)) /\
-  tc.bb_label = oc.bb_label /\ MAP (\b. b.bb_label) tm = MAP (\b. b.bb_label) om /\
-  (!b j. MEM b g.fn_blocks /\ j < LENGTH b.bb_instructions /\
-       (b <> ta \/ j <> a') ==> ~MEM n (EL j b.bb_instructions).inst_outputs) /\
-  (!b j w. MEM b g.fn_blocks /\ j < LENGTH b.bb_instructions /\
-      (EL j b.bb_instructions).inst_opcode = PHI /\ w IN pointer_derived_vars g {n} ==>
-      ~MEM (Var w) (EL j b.bb_instructions).inst_operands) /\
-  (!b j. MEM b g.fn_blocks /\ j < LENGTH b.bb_instructions ==>
-    (is_pseudo (EL j b.bb_instructions).inst_opcode \/
-     MEM (EL j b.bb_instructions).inst_opcode [ASSIGN; NOP]) \/
-    ?d i. MEM d fn.fn_blocks /\ i < LENGTH d.bb_instructions /\
-      (EL i d.bb_instructions).inst_opcode = (EL j b.bb_instructions).inst_opcode /\
-      (d = oc <=> b = tc) /\ (d = oc /\ i = r <=> b = tc /\ j = r') /\
-      (^(nb ``^phi_region oa a om oc r d i``) <=> ^(nb ``^phi_region ta a' tm tc r' b j``)) /\
-      (MEM (EL j b.bb_instructions).inst_opcode [JMP; JNZ; DJMP] ==>
-       extend_window_targets (EL i d.bb_instructions) = extend_window_targets (EL j b.bb_instructions))) ==>
-  ^(nb ``^phi_window g ta a' tm tc r' n``)
-Proof
-  strip_tac >>
-  `!b j. ^(nb ``^phi_region ta a' tm tc r' b j``) ==>
-    MEM b g.fn_blocks /\ (b <> ta \/ j <> a')` by
-    (rpt gen_tac >> IF_CASES_TAC >> strip_tac >>
-     fs[EVERY_MEM] >> metis_tac[numLib.DECIDE ``!i:num k. i < k ==> i <> k``]) >>
-  asm_rewrite_tac[] >>
-  conj_tac >- (
-    rpt gen_tac >> strip_tac >>
-    `MEM b g.fn_blocks` by metis_tac[] >>
-    conj_tac >- metis_tac[] >>
-    conj_tac >- (
-      qpat_assum `!b j. MEM b g.fn_blocks /\ j < LENGTH b.bb_instructions ==> _`
-        (qspecl_then [`b`,`j`] mp_tac) >>
-      impl_tac >- simp[] >> disch_then (DISJ_CASES_THEN2 ASSUME_TAC strip_assume_tac)
-      >- (metis_tac[restore_window_prefix_safe]) >>
-      qpat_x_assum `!b j. _ ==> ~MEM v _ /\ _`
-        (qspecl_then [`d`,`i`] mp_tac) >>
-      impl_tac >- metis_tac[] >> metis_tac[]) >>
-    metis_tac[]) >>
-  conj_tac >- (
-    rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-    `MEM b g.fn_blocks` by metis_tac[] >>
-    qpat_assum `!b j. MEM b g.fn_blocks /\ j < LENGTH b.bb_instructions ==> _`
-      (qspecl_then [`b`,`j`] mp_tac) >>
-    impl_tac >- simp[] >> disch_then (DISJ_CASES_THEN2 ASSUME_TAC strip_assume_tac)
-    >- (metis_tac[restore_window_prefix_safe]) >>
-    qpat_x_assum `!b j. _ ==> ~MEM _ [JMP; JNZ; DJMP]`
-      (qspecl_then [`d`,`i`] mp_tac) >>
-    impl_tac >- metis_tac[] >> metis_tac[]) >>
-  strip_tac >> simp[] >> rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  `MEM (EL j b.bb_instructions).inst_opcode [JMP; JNZ; DJMP]` by simp[] >>
-  qpat_assum `!b j. MEM b g.fn_blocks /\ j < LENGTH b.bb_instructions ==> _`
-    (qspecl_then [`b`,`j`] mp_tac) >>
-  impl_tac >- simp[] >> disch_then (DISJ_CASES_THEN2 ASSUME_TAC strip_assume_tac)
-  >- (drule restore_window_prefix_safe >> simp[]) >>
-  qpat_x_assum `oa <> oc ==> _` mp_tac >>
-  impl_tac >- metis_tac[] >> strip_tac >>
-  first_x_assum (qspecl_then [`d`,`i`,`lbl`] mp_tac) >>
-  impl_tac >- metis_tac[] >> gvs[]
-QED
-
-(* restore_window_geometry with its hypothesis on each result position weaker.
-   Either the instruction there has none of the opcodes the window excludes,
-   inserted or rewritten, or a source position in the same place of the window
-   has its opcode, or is a jump to all of its targets and maybe more.  So
-   restore_window_geometry is its instance.  STATED, NOT PROVED. *)
 Theorem restore_window_geometry_insert:
   ^(nb ``^phi_window fn oa a om oc r v``) /\
   MEM ta g.fn_blocks /\ MEM tc g.fn_blocks /\ EVERY (\b. MEM b g.fn_blocks) tm /\
@@ -1601,7 +1527,91 @@ Theorem restore_window_geometry_insert:
       else (EL i d.bb_instructions).inst_opcode = (EL j b.bb_instructions).inst_opcode) ==>
   ^(nb ``^phi_window g ta a' tm tc r' n``)
 Proof
-  cheat
+  strip_tac >>
+  `!b j. ^(nb ``^phi_region ta a' tm tc r' b j``) ==>
+    MEM b g.fn_blocks /\ (b <> ta \/ j <> a')` by
+    (rpt gen_tac >> IF_CASES_TAC >> strip_tac >>
+     fs[EVERY_MEM] >> metis_tac[numLib.DECIDE ``!i:num k. i < k ==> i <> k``]) >>
+  asm_rewrite_tac[] >>
+  conj_tac >- (
+    rpt gen_tac >> strip_tac >>
+    `MEM b g.fn_blocks` by metis_tac[] >>
+    conj_tac >- metis_tac[] >>
+    conj_tac >- (
+      qpat_assum `!b j. MEM b g.fn_blocks /\ j < LENGTH b.bb_instructions ==> _`
+        (qspecl_then [`b`,`j`] mp_tac) >>
+      impl_tac >- simp[] >> disch_then (DISJ_CASES_THEN2 ASSUME_TAC strip_assume_tac)
+      >- (pop_assum mp_tac >> simp[MEM]) >>
+      Cases_on `MEM (EL j b.bb_instructions).inst_opcode [JMP; JNZ; DJMP]`
+      >- (pop_assum mp_tac >> simp[MEM] >> strip_tac >> gvs[]) >>
+      fs[] >>
+      qpat_x_assum `!b j. _ ==> ~MEM v _ /\ _`
+        (qspecl_then [`d`,`i`] mp_tac) >>
+      impl_tac >- metis_tac[] >> metis_tac[]) >>
+    metis_tac[]) >>
+  conj_tac >- (
+    rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+    `MEM b g.fn_blocks` by metis_tac[] >>
+    qpat_assum `!b j. MEM b g.fn_blocks /\ j < LENGTH b.bb_instructions ==> _`
+      (qspecl_then [`b`,`j`] mp_tac) >>
+    impl_tac >- simp[] >> disch_then (DISJ_CASES_THEN2 ASSUME_TAC strip_assume_tac)
+    >- (pop_assum mp_tac >> simp[MEM]) >>
+    Cases_on `MEM (EL j b.bb_instructions).inst_opcode [JMP; JNZ; DJMP]`
+    >> asm_rewrite_tac[] >>
+    qpat_x_assum `if _ then _ else _` mp_tac >> asm_rewrite_tac[] >> strip_tac >>
+    qpat_x_assum `!b j. _ ==> ~MEM _ [JMP; JNZ; DJMP]`
+      (qspecl_then [`d`,`i`] mp_tac) >>
+    impl_tac >- metis_tac[] >> metis_tac[]) >>
+  strip_tac >> asm_simp_tac bool_ss [] >> rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `MEM (EL j b.bb_instructions).inst_opcode [JMP; JNZ; DJMP]` by simp[] >>
+  qpat_assum `!b j. MEM b g.fn_blocks /\ j < LENGTH b.bb_instructions ==> _`
+    (qspecl_then [`b`,`j`] mp_tac) >>
+  impl_tac >- simp[] >> disch_then (DISJ_CASES_THEN2 ASSUME_TAC strip_assume_tac)
+  >- (pop_assum mp_tac >> pop_assum mp_tac >> simp[MEM]) >>
+  qpat_x_assum `if _ then _ else _` mp_tac >> asm_rewrite_tac[] >> strip_tac >>
+  qpat_x_assum `oa <> oc ==> _` mp_tac >>
+  impl_tac >- metis_tac[] >> strip_tac >>
+  first_x_assum (qspecl_then [`d`,`i`,`lbl`] mp_tac) >>
+  impl_tac >- metis_tac[] >> fs[] >> metis_tac[]
+QED
+
+Theorem restore_window_geometry:
+  ^(nb ``^phi_window fn oa a om oc r v``) /\
+  MEM ta g.fn_blocks /\ MEM tc g.fn_blocks /\ EVERY (\b. MEM b g.fn_blocks) tm /\
+  a' < LENGTH ta.bb_instructions /\ r' < LENGTH tc.bb_instructions /\
+  (EL a' ta.bb_instructions).inst_opcode = DALLOCA /\
+  (EL a' ta.bb_instructions).inst_outputs = [n] /\
+  (EL r' tc.bb_instructions).inst_opcode = SETFMP /\
+  (EL r' tc.bb_instructions).inst_operands = [Var n] /\
+  ~MEM tc tm /\ ~MEM ta tm /\ (ta = tc ==> a' < r') /\
+  (ta = tc <=> oa = oc) /\
+  (ta <> tc ==> ~MEM (HD g.fn_blocks) (tc::tm)) /\
+  tc.bb_label = oc.bb_label /\ MAP (\b. b.bb_label) tm = MAP (\b. b.bb_label) om /\
+  (!b j. MEM b g.fn_blocks /\ j < LENGTH b.bb_instructions /\
+       (b <> ta \/ j <> a') ==> ~MEM n (EL j b.bb_instructions).inst_outputs) /\
+  (!b j w. MEM b g.fn_blocks /\ j < LENGTH b.bb_instructions /\
+      (EL j b.bb_instructions).inst_opcode = PHI /\ w IN pointer_derived_vars g {n} ==>
+      ~MEM (Var w) (EL j b.bb_instructions).inst_operands) /\
+  (!b j. MEM b g.fn_blocks /\ j < LENGTH b.bb_instructions ==>
+    (is_pseudo (EL j b.bb_instructions).inst_opcode \/
+     MEM (EL j b.bb_instructions).inst_opcode [ASSIGN; NOP]) \/
+    ?d i. MEM d fn.fn_blocks /\ i < LENGTH d.bb_instructions /\
+      (EL i d.bb_instructions).inst_opcode = (EL j b.bb_instructions).inst_opcode /\
+      (d = oc <=> b = tc) /\ (d = oc /\ i = r <=> b = tc /\ j = r') /\
+      (^(nb ``^phi_region oa a om oc r d i``) <=> ^(nb ``^phi_region ta a' tm tc r' b j``)) /\
+      (MEM (EL j b.bb_instructions).inst_opcode [JMP; JNZ; DJMP] ==>
+       extend_window_targets (EL i d.bb_instructions) = extend_window_targets (EL j b.bb_instructions))) ==>
+  ^(nb ``^phi_window g ta a' tm tc r' n``)
+Proof
+  strip_tac >>
+  match_mp_tac (BETA_RULE restore_window_geometry_insert) >>
+  asm_rewrite_tac[] >> rpt gen_tac >> strip_tac >>
+  qpat_assum `!b j. MEM b g.fn_blocks /\ j < LENGTH b.bb_instructions ==> _`
+    (qspecl_then [`b`, `j`] mp_tac) >>
+  impl_tac >- asm_rewrite_tac[] >> disch_then (DISJ_CASES_THEN2 ASSUME_TAC strip_assume_tac)
+  >- (drule restore_window_prefix_safe >> simp[MEM]) >>
+  disj2_tac >> qexistsl_tac [`d`, `i`] >> asm_rewrite_tac[] >>
+  Cases_on `MEM (EL j b.bb_instructions).inst_opcode [JMP; JNZ; DJMP]` >> fs[]
 QED
 
 
