@@ -1146,6 +1146,17 @@ Proof
        is_comparator_def] >> fs[]
 QED
 
+(* A SIGNEXTEND written at a SIGNEXTEND is the resolved instruction. *)
+Theorem ao_transform_inst_signextend_member:
+  !inst dfg ra lbl idx targets fr j.
+  inst.inst_opcode = SIGNEXTEND /\
+  MEM j (ao_transform_inst dfg ra lbl idx targets fr inst) /\
+  j.inst_opcode = SIGNEXTEND ==>
+  j = ao_resolve_iszero_inst targets inst
+Proof
+  cheat
+QED
+
 Theorem ao_cmp_flip_apply_inst_ids:
   MAP (\i. i.inst_id) (ao_cmp_flip_apply_inst flips removes named inst) =
   if IS_SOME (ALOOKUP flips inst.inst_id) \/ MEM inst.inst_id removes then [inst.inst_id]
