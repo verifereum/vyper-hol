@@ -20,7 +20,7 @@ Ancestors
   dfgDefs rangeAnalysisDefs irSupply venomFnScheduleRunner
   stateEquiv venomExecSemantics venomWf venomInst venomState
   list rich_list indexedLists pred_set cfgWf venomFnInstsProofs
-  algebraicOptSsaTransport algebraicOptWfProofs algebraicOptShapeProofs
+  algebraicOptSsaTransport algebraicOptWfProofs algebraicOptWfSsa algebraicOptShapeProofs
   algebraicOptRangeClosureProofs algebraicOptOffsetProofs rangeEvalDefs
   algebraicOptCmpCoherenceProofs
 
@@ -614,7 +614,16 @@ Theorem ao_live_resolved_available:
     (ao_live_targets dfg (ao_compute_fn_iszero_targets fn)) opc op = Var z ==>
   def_available_at fn bb use_opt z
 Proof
-  cheat
+  Cases_on `op` >> simp[ao_resolve_iszero_op_def] >>
+  rename1 `ALOOKUP (ao_live_targets _ _) v` >>
+  Cases_on `ALOOKUP (ao_live_targets dfg (ao_compute_fn_iszero_targets fn)) v` >> simp[] >>
+  rpt strip_tac >> gvs[AllCaseEqs()] >>
+  `ALOOKUP (ao_compute_fn_iszero_targets fn) v = SOME x` by
+    (irule alookup_filter_distinct >> fs[ao_live_targets_def] >>
+     metis_tac[ao_compute_fn_iszero_targets_distinct, wf_ssa_def]) >>
+  fs[ao_compute_fn_iszero_targets_def] >>
+  drule ao_compute_iszero_targets_witnesses >> strip_tac >>
+  irule ao_chain_available >> simp[] >> qexists_tac `x` >> simp[] >> metis_tac[EL_MEM]
 QED
 
 Theorem ao_live_resolved_phi_edges:
@@ -633,7 +642,31 @@ Theorem ao_live_resolved_wf:
     (ao_resolve_iszero_inst
        (ao_live_targets dfg (ao_compute_fn_iszero_targets fn)) inst)
 Proof
-  cheat
+  qabbrev_tac `live = ao_live_targets dfg (ao_compute_fn_iszero_targets fn)` >>
+  `!v. ?z. ao_resolve_iszero_op live PHI (Var v) = Var z` by
+    (gen_tac >> simp[ao_resolve_iszero_op_def] >>
+     Cases_on `ALOOKUP live v` >> simp[] >> rename1 `ALOOKUP live v = SOME (chn:operand list)` >>
+     IF_CASES_TAC >> simp[] >>
+     qpat_x_assum `ALOOKUP live v = _` (mp_tac o MATCH_MP alistTheory.ALOOKUP_MEM) >>
+     simp[Abbr `live`, ao_live_targets_def, MEM_FILTER] >> strip_tac >>
+     qabbrev_tac `idx = 2 - (LENGTH chn - 1) MOD 2` >>
+     `(LENGTH chn - 1) MOD 2 < 2` by simp[] >>
+     `0 < idx /\ idx < LENGTH chn` by (unabbrev_all_tac >> decide_tac) >>
+     Cases_on `chn` >> Cases_on `idx` >> fs[EVERY_EL] >>
+     rename1 `?z. EL n ops = Var z` >> qpat_x_assum `!k. k < LENGTH ops ==> _` (qspec_then `n` mp_tac) >>
+     simp[] >> Cases_on `EL n ops` >> simp[]) >>
+  `!ops. phi_well_formed ops ==> phi_well_formed (MAP (ao_resolve_iszero_op live PHI) ops)` by
+    (recInduct phi_well_formed_ind >> simp[phi_well_formed_def] >> rpt strip_tac >>
+     qpat_x_assum `!v. ?z. _` (qspec_then `v` strip_assume_tac) >>
+     asm_simp_tac bool_ss [Once ao_resolve_iszero_op_def, operand_case_def, phi_well_formed_def]) >>
+  `!ops opc. EVERY (\op. IS_SOME (get_label op)) ops ==>
+     MAP (ao_resolve_iszero_op live opc) ops = ops` by
+    (Induct >> simp[] >> Cases >> simp[get_label_def, ao_resolve_iszero_op_def]) >>
+  Cases_on `inst.inst_opcode = DRET` >-
+    (simp[inst_wf_def, ao_resolve_iszero_inst_fields, optionTheory.IS_SOME_EXISTS] >>
+     metis_tac[algebraicOptMainResidualProofsTheory.ao_resolve_dret_shape]) >>
+  simp_tac (srw_ss()) [inst_wf_def, ao_resolve_iszero_inst_def] >> Cases_on `inst.inst_opcode` >> fs[] >>
+  rpt strip_tac >> fs[ao_resolve_iszero_op_def] >> metis_tac[]
 QED
 
 (* ===== The invariant: start, supply, outputs ===== *)
