@@ -2380,7 +2380,18 @@ Theorem restore_inserted_path:
   ^(nb ``^inserted_run cursor dropped l b k i``) /\ w IN D ==>
   RTC (inl_restore_unwritten_edge g w) (l,k) (l,cursor l i)
 Proof
-  cheat
+  strip_tac >>
+  qpat_assum `partition_alignment _ _ _ _ _ _ _ _`
+    (qspecl_then [`l`, `b`, `t`] mp_tac o REWRITE_RULE [partition_alignment_def]) >>
+  impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  irule inl_restore_unwritten_interval_path >>
+  qexists_tac `t` >> asm_rewrite_tac[] >>
+  `cursor l i < LENGTH t.bb_instructions` by metis_tac[] >>
+  `bb_well_formed t` by metis_tac[wf_function_def, EVERY_MEM, lookup_block_MEM] >>
+  simp[inl_restore_unwritten_interval_def] >>
+  rpt strip_tac >> rename1 `k <= m` >>
+  `inserted D (EL m t.bb_instructions)` by metis_tac[arithmeticTheory.LESS_TRANS] >>
+  metis_tac[]
 QED
 
 (* An inserted run before the closing position, or before a kept position inside
@@ -2398,7 +2409,28 @@ Theorem restore_inserted_inside:
    inl_restore_inside ta a' tm tc r' t (cursor t.bb_label i)) ==>
   inl_restore_inside ta a' tm tc r' t k
 Proof
-  cheat
+  strip_tac >>
+  `!x y. MEM x g.fn_blocks /\ MEM y g.fn_blocks ==> (x.bb_label = y.bb_label <=> x = y)`
+    by metis_tac[wf_lookup_block, optionTheory.SOME_11] >>
+  `ALL_DISTINCT (fn_labels g)` by fs[wf_function_def] >>
+  `!q. inl_restore_inside ta a' tm tc r' t q <=>
+        if ta = tc then t = ta /\ a' < q /\ q < r'
+        else (t = ta /\ a' < q) \/ MEM t tm \/ (t = tc /\ q < r')` by
+    (gen_tac >>
+     mp_tac (Q.INST [`fn` |-> `g`, `opening` |-> `ta`, `j` |-> `a'`,
+       `mids` |-> `tm`, `closing` |-> `tc`, `r` |-> `r'`, `bb` |-> `t`,
+       `k` |-> `q`] inl_restore_inside_by_label) >>
+     asm_rewrite_tac[] >>
+     `(t.bb_label IN set (MAP (\b. b.bb_label) tm)) <=> MEM t tm` by
+       (fs[EVERY_MEM, MEM_MAP] >> metis_tac[]) >>
+     metis_tac[]) >>
+  `t = ta /\ a' < cursor t.bb_label i ==> a' < k` by
+    (strip_tac >> CCONTR_TAC >>
+     `k <= a'` by decide_tac >>
+     qpat_x_assum `t = ta ==> ?n. _` drule >> strip_tac >>
+     metis_tac[]) >>
+  Cases_on `ta = tc` >> fs[] >> rpt strip_tac >>
+  metis_tac[arithmeticTheory.LESS_TRANS]
 QED
 
 (* Confinement for a pass that inserts instructions, drops some and moves none.
