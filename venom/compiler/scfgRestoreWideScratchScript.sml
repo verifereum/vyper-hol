@@ -774,6 +774,15 @@ Proof
   cheat
 QED
 
+(* Serves inl_restore_chain_derived (:5411). *)
+Theorem scfg_wide_chain_derived:
+  ^(nb ``
+  ^chain_hyp fn a b ==>
+  pointer_derived_vars (scfg_chain fn a b) {v} SUBSET pointer_derived_vars fn {v}``)
+Proof
+  cheat
+QED
+
 (* Serves inl_restore_chain_window (:5351). *)
 Theorem scfg_wide_chain_window:
   ^(nb ``
@@ -783,16 +792,50 @@ Theorem scfg_wide_chain_window:
     (inl_restore_chain_mids a b opening mids closing)
     (inl_restore_chain_block a b closing) (inl_restore_chain_index a b closing r) v``)
 Proof
-  cheat
-QED
-
-(* Serves inl_restore_chain_derived (:5411). *)
-Theorem scfg_wide_chain_derived:
-  ^(nb ``
-  ^chain_hyp fn a b ==>
-  pointer_derived_vars (scfg_chain fn a b) {v} SUBSET pointer_derived_vars fn {v}``)
-Proof
-  cheat
+  strip_tac >>
+  mp_tac scfg_wide_chain_window_roles >>
+  impl_tac >- ASM_REWRITE_TAC[] >> strip_tac >>
+  `(opening = a ==> j < LENGTH (FRONT a.bb_instructions)) /\
+    (closing = a ==> r < LENGTH (FRONT a.bb_instructions))` by metis_tac[] >>
+  `inl_restore_chain_index a b opening j <
+      LENGTH (inl_restore_chain_block a b opening).bb_instructions /\
+    inl_restore_chain_index a b closing r <
+      LENGTH (inl_restore_chain_block a b closing).bb_instructions /\
+    EL (inl_restore_chain_index a b opening j) (inl_restore_chain_block a b opening).bb_instructions =
+      EL j opening.bb_instructions /\
+    EL (inl_restore_chain_index a b closing r) (inl_restore_chain_block a b closing).bb_instructions =
+      EL r closing.bb_instructions` by
+    (mp_tac (Q.INST [`bb` |-> `opening:basic_block`, `k` |-> `j:num`] scfg_wide_chain_point) >>
+     impl_tac >- ASM_REWRITE_TAC[] >> strip_tac >>
+     mp_tac (Q.INST [`bb` |-> `closing:basic_block`, `k` |-> `r:num`] scfg_wide_chain_point) >>
+     impl_tac >- ASM_REWRITE_TAC[] >> strip_tac >>
+     simp[scfg_phi_image_nonphi]) >>
+  `MEM (inl_restore_chain_block a b opening) (scfg_chain fn a b).fn_blocks /\
+    MEM (inl_restore_chain_block a b closing) (scfg_chain fn a b).fn_blocks /\
+    EVERY (\bb. MEM bb (scfg_chain fn a b).fn_blocks)
+      (inl_restore_chain_mids a b opening mids closing)` by
+    metis_tac[scfg_wide_chain_block_mem, scfg_wide_chain_mids_members] >>
+  `pointer_derived_vars (scfg_chain fn a b) {v} SUBSET pointer_derived_vars fn {v}` by
+    (irule scfg_wide_chain_derived >> ASM_REWRITE_TAC[]) >>
+  simp[] >> conj_tac
+  >- (simp[EVERY_MEM, restore_interior_as_positions, PULL_EXISTS] >> rpt gen_tac >> strip_tac >>
+      `MEM bb (scfg_chain fn a b).fn_blocks` by
+        (drule inl_restore_inside_block >> fs[EVERY_MEM] >> metis_tac[]) >>
+      mp_tac (Q.INST [`bb` |-> `bb:basic_block`, `k` |-> `k:num`] scfg_wide_chain_point_origin) >>
+      impl_tac >- ASM_REWRITE_TAC[] >>
+      disch_then (qx_choosel_then [`src`, `k0`] strip_assume_tac) >>
+      `inl_restore_inside opening j mids closing r src k0` by
+        (mp_tac (Q.INST [`k` |-> `k0:num`] scfg_wide_chain_inside) >>
+         impl_tac >- ASM_REWRITE_TAC[] >>
+         disch_then (irule o iffLR) >> gvs[]) >>
+      `MEM (EL k0 src.bb_instructions) (inl_restore_interior opening j mids closing r)` by
+        metis_tac[restore_interior_as_positions] >>
+      qpat_x_assum `EVERY _ (inl_restore_interior opening j mids closing r)`
+        (qspec_then `EL k0 src.bb_instructions` mp_tac o REWRITE_RULE [EVERY_MEM]) >>
+      simp[scfg_phi_image_var] >> fs[SUBSET_DEF] >> metis_tac[]) >>
+  IF_CASES_TAC
+  >- (mp_tac scfg_wide_chain_same_window >> asm_rewrite_tac[]) >>
+  mp_tac scfg_wide_chain_cfg_region >> asm_rewrite_tac[]
 QED
 
 (* Serves inl_restore_chain_confined (:5425). *)
