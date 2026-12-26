@@ -6075,7 +6075,22 @@ Theorem scfg_fn_o2_restore_discipline:
   ^(transform_keep ``[0; 6; 12; 22]`` ``T``
       ``FST (simplifyCfgDefs$simplify_cfg_fn_with_labels fn)``)
 Proof
-  cheat
+  strip_tac >>
+  `wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\
+   retpc_shape_ok fn /\ EVERY (inst_shape_ok_at ShapeO2) (fn_insts fn)` by
+    fs[o1_fn_shape_at_def, fn_shape_ok_at_def] >>
+  `EVERY o2_label_positions_ok (fn_insts fn) /\
+   !i. MEM i (fn_insts fn) /\ i.inst_opcode = PHI ==>
+       ALL_DISTINCT (MAP FST (phi_pairs i.inst_operands))` by
+    (fs[EVERY_MEM, inst_shape_ok_at_def] >> metis_tac[]) >>
+  `ssa_form fn \/ EVERY no_phis fn.fn_blocks` by
+    (Cases_on `j = 0` >>
+     fs[o2_fn_row_djmp_inv_def, o2_fn_row_def, EVERY_MEM, no_phis_def,
+        venomWeakSsaDefsTheory.ssa_weak_def] >>
+     metis_tac[MEM_fn_insts]) >>
+  mp_tac (Q.INST [`e` |-> `(HD fn.fn_blocks).bb_label`]
+    scfgRestoreWideScratchTheory.scfg_wide_o2_restore_discipline) >>
+  ASM_REWRITE_TAC[]
 QED
 
 (* What Mem2Var does to one kept instruction, as the restore carry reads it: a
