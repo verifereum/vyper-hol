@@ -1072,9 +1072,32 @@ fun scfg_no_djmp j C = ``
           bb.bb_instructions <> [] ==>
           (LAST bb.bb_instructions).inst_opcode <> DJMP``;
 
+(* The label positions the O2 shape gives; used by SimplifyCFG's
+   simplify_cfg_djmp_bisim_o2 and AlgebraicOptimization's
+   ao_preserves_wf_function. *)
+Theorem o1_fn_shape_at_o2_label_positions_ok:
+  o1_fn_shape_at ShapeO2 ctx fn ==> EVERY o2_label_positions_ok (fn_insts fn)
+Proof
+  simp[o1_fn_shape_at_def, o2UnitShapeDefsTheory.fn_shape_ok_at_def, EVERY_MEM] >>
+  metis_tac[o2UnitShapeDefsTheory.inst_shape_ok_at_def]
+QED
+
 Theorem scfg_run_stage:
   ^(stage ``CFP_Simple VP_SimplifyCFG`` ``[0; 6; 12; 22]``
      (scfg_no_djmp ``j:num`` ``C:venom_context``))
+Proof
+  cheat
+QED
+
+(* The O2 shape at SimplifyCFG's output.  The first two hypotheses are the
+   stage's own; ctx_inst_ids_distinct C' and the supplies are not in it. *)
+Theorem scfg_stage_ctx_shape:
+  ctx_pass_stage rpolicy (CFP_Simple VP_SimplifyCFG) view C C' /\
+  o1_ctx_shape_at ShapeO2 C /\
+  ctx_inst_ids_distinct C' /\
+  ^(ok_supply_steps ``CFP_Simple VP_SimplifyCFG``
+      ``C:venom_context`` ``C':venom_context``) ==>
+  o1_ctx_shape_at ShapeO2 C'
 Proof
   cheat
 QED
