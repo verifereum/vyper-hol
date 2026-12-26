@@ -489,36 +489,6 @@ Proof
   gvs[insert_phi_at_block_def, build_phi_inst_supply_def]
 QED
 
-(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
-Proof
-  Induct >> simp[ao_transform_insts_supply_def] >> rpt strip_tac >>
-  Cases_on `ao_alloc_fresh s` >>
-  Cases_on `ao_transform_insts_supply dfg ra lbl targets r (SUC idx) xs` >>
-  gvs[EVERY_APPEND] >> first_x_assum (qspecl_then [`r`, `SUC idx`] mp_tac) >> simp[]
-QED
-*)
-Triviality ao_seq_no_label_second_add:
-  EVERY (\i. inst_wf i /\ inst_shape_ok_at ShapeO2 i /\ no_second_label_add i /\
-             ao_handle_offset_inst i = i) (fn_insts f) ==>
-  EVERY no_second_label_add
-    (fn_insts (FST (ao_visit ra (ao_compute_fn_iszero_targets f) (f,s) p)))
-Proof
-  cheat
-QED
-
-(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
-Proof
-  Induct >> simp[ao_transform_blocks_supply_def] >> rpt gen_tac >>
-  Cases_on `ao_transform_block_supply dfg ra targets s h` >>
-  Cases_on `ao_transform_blocks_supply dfg ra targets r bbs` >> simp[] >>
-  strip_tac >> gvs[] >> conj_tac
-  >- (fs[ao_transform_block_supply_def, AllCaseEqs()] >>
-      qspecl_then [`h.bb_instructions`, `s`, `0`] mp_tac
-        (Q.INST [`lbl` |-> `h.bb_label`]
-           (SIMP_RULE (srw_ss()) [] ao_seq_no_label_second_add)) >> gvs[]) >>
-  first_x_assum (qspec_then `r` mp_tac) >> simp[]
-QED
-*)
 Triviality ao_blocks_no_label_second_add:
   EVERY (\i. inst_wf i /\ inst_shape_ok_at ShapeO2 i /\ no_second_label_add i /\
              ao_handle_offset_inst i = i) (fn_insts f) ==>
@@ -543,25 +513,6 @@ Proof
   simp_tac bool_ss [fn_insts_def, fn_insts_EVERY_block] >> simp_tac bool_ss [EVERY_MEM] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
-Proof
-  simp[ao_cmp_flip_function_supply_def] >> pairarg_tac >> simp[] >>
-  IF_CASES_TAC >> simp[] >>
-  Cases_on `ao_name_inserts_supply s inserts` >>
-  simp[ao_cmp_flip_apply_fn_def, EVERY_MAP, EVERY_FLAT, combinTheory.o_DEF] >>
-  simp[EVERY_MEM, MEM_MAP, PULL_EXISTS] >> rpt strip_tac >> gvs[MEM_MAP, MEM_FLAT, PULL_EXISTS] >> res_tac >> gvs[] >>
-  metis_tac[REWRITE_RULE [EVERY_MEM]
-    (SIMP_RULE (srw_ss()) [] ao_cmp_apply_no_label_second_add)]
-QED
-*)
-Triviality ao_cmp_no_label_second_add:
-  blocks_no_label_second_add f.fn_blocks /\
-  ao_cmp_flip_function_supply dfg s insts f = (g,t) ==>
-  blocks_no_label_second_add g.fn_blocks
-Proof
-  cheat
-QED
-
 Triviality ao_post_flip_cmp_no_label_second_add:
   no_second_label_add i ==> no_second_label_add (ao_post_flip_cmp_inst i)
 Proof
@@ -569,38 +520,6 @@ Proof
   fs[is_comparator_def, flip_comparison_opcode_def]
 QED
 
-(* PARKED FOR A TYPECHECK ONLY
-Proof
-  simp[ao_transform_function_supply_def, AllCaseEqs(), fn_insts_def,
-       fn_insts_EVERY_block] >> rpt strip_tac >>
-  qmatch_asmsub_abbrev_tac `ao_transform_blocks_supply dfg ra targets s input` >>
-  `targets = ao_compute_iszero_targets (fn_insts f)` by
-    (qspec_then `fn_insts f` mp_tac ao_compute_iszero_targets_offset >>
-     simp[Abbr `targets`, Abbr `input`, ao_compute_fn_iszero_targets_def,
-          fn_insts_def, fn_insts_blocks_flat, MAP_FLAT, MAP_MAP_o, combinTheory.o_DEF]) >>
-  `EVERY o2_label_positions_ok (fn_insts f)` by
-    (fs[fn_insts_def, fn_insts_EVERY_block, EVERY_MEM, MEM_fn_insts_blocks_iff, inst_shape_ok_at_def] >> metis_tac[]) >>
-  drule (SIMP_RULE (srw_ss()) [fn_insts_def] ao_compute_iszero_targets_no_labels) >> strip_tac >>
-  `blocks_no_label_second_add bbs` by
-    (mp_tac (Q.INST [`dfg` |-> `dfg`, `ra` |-> `ra`, `targets` |-> `targets`]
-         (Q.SPECL [`input`, `s`] (SIMP_RULE (srw_ss()) [] ao_blocks_no_label_second_add))) >>
-     simp[] >> impl_tac >-
-       (fs[Abbr `input`, EVERY_MEM, MEM_MAP, PULL_EXISTS] >>
-        rpt strip_tac >> gvs[] >>
-        mp_tac (Q.INST [`i` |-> `y`, `ins` |-> `fn_insts f`, `dfg` |-> `dfg`,
-            `ra` |-> `ra`, `lbl` |-> `bb.bb_label`, `idx` |-> `idx`, `fr` |-> `fr`]
-              ao_inst_no_label_second_add) >>
-        simp[EVERY_MEM, EXISTS_MEM, combinTheory.o_DEF] >> res_tac >> gvs[] >> metis_tac[]) >> simp[]) >>
-  mp_tac (Q.INST [`f` |-> `f with fn_blocks := bbs`, `g` |-> `fn2`,
-    `dfg` |-> `dfg_build_function (f with fn_blocks := bbs)`,
-    `s` |-> `s1`, `t` |-> `t`] ao_cmp_no_label_second_add) >>
-  simp[] >> impl_tac >- fs[] >> strip_tac >>
-  qpat_x_assum `ao_post_flip_cmp_function _ = _` (SUBST1_TAC o SYM) >>
-  simp[ao_post_flip_cmp_function_def, EVERY_MAP, combinTheory.o_DEF] >>
-  fs[EVERY_MEM] >> rpt strip_tac >> res_tac >>
-  metis_tac[SIMP_RULE (srw_ss()) [] ao_post_flip_cmp_no_label_second_add]
-QED
-*)
 Theorem o2_algebraic_opt_no_label_second_add:
   ao_transform_function_supply s f = (g,t) /\
   EVERY (\i. inst_wf i /\ inst_shape_ok_at ShapeO2 i /\ no_second_label_add i)
