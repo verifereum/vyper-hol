@@ -859,6 +859,20 @@ Proof
     stateEquivProofsTheory.revert_state_preserves, state_equiv_def]
 QED
 
+(* A place under another relation: R' follows from R on what i writes, and gives
+   R back on what the chunk reads. *)
+Theorem ao_place_other_rel:
+  ao_place ctx f0 s0 R bb i chunk /\
+  (!x a b. MEM x i.inst_outputs /\ R x a b ==> R' x a b) /\
+  (!u x a b.
+     MEM u chunk /\ MEM (Var x) u.inst_operands /\ MEM x (fn_ir_vars f0) /\
+     R' x a b ==>
+     R x a b) ==>
+  ao_place ctx f0 s0 R' bb i chunk
+Proof
+  cheat
+QED
+
 (* A chunk the put did not touch, once more variables are truthy: only truthy
    instructions of it read them, and i writes none of them.  Its run from t is
    its run from t with those variables set to their values in s, for a truthy
@@ -952,6 +966,25 @@ Proof
        state_equiv_def, execution_equiv_def, NOT_IN_EMPTY] >>
      fs[EVERY_MEM, Abbr `D`, is_truthy_inst_def] >> metis_tac[]) >>
   metis_tac[]
+QED
+
+(* What a visit's put owes besides its places, at any opcode: the names it
+   writes, the ids, the SSA form and the supply.  dfg0 and dfg are any. *)
+Theorem ao_place_inv_put_supply:
+  ao_place_inv ctx f0 s0 truthy flipped rest g supply /\
+  FIND (\i. i.inst_id = id) (fn_insts g) = SOME i /\
+  ao_alloc_fresh supply = (fr,supply') /\
+  targets = ao_live_targets dfg0 (ao_compute_fn_iszero_targets f0) /\
+  out = ao_transform_inst dfg ra lbl idx targets fr i /\
+  g' = ao_put id out g ==>
+  (!u x. MEM u out /\ MEM x u.inst_outputs ==>
+     MEM x i.inst_outputs \/ ~MEM x supply.irs_used_vars) /\
+  fn_inst_ids_distinct g' /\ ssa_form g' /\
+  set supply.irs_used_vars SUBSET set supply'.irs_used_vars /\
+  ir_supply_inst_ok supply' /\ ir_supply_covers_fn supply' f0 /\
+  ir_supply_covers_fn supply' g'
+Proof
+  cheat
 QED
 
 (* A put on the visited slot.  The new chunk is a place, whatever else the
