@@ -83,7 +83,37 @@ Theorem frame_reachable_while_where:
     (\G tn fn i s. Q G tn fn i s /\ src_ok s) vs C stk PG G tn fn i s /\
   EVERY (\f. src_ok f.cf_state) stk
 Proof
-  cheat
+  ONCE_REWRITE_TAC[GSYM AND_IMP_INTRO] >>
+  map_every qid_spec_tac [`s`,`i`,`fn`,`tn`,`G`,`PG`,`stk`,`C`,`vs`,`Q`] >>
+  ho_match_mp_tac frame_reachable_while_ind >> rpt conj_tac >>
+  rpt gen_tac >> strip_tac >> strip_tac
+  >- (simp[] >> irule frame_reachable_while_entry >> metis_tac[])
+  >- (`src_ok s` by
+        (qpat_x_assum `!u v. _` irule >> goal_assum (drule_at Any) >> simp[] >>
+         metis_tac[concretizeLayoutCutSafeTheory.step_inst_noninvoke_readings_le]) >>
+      qpat_x_assum `_ ==> _` mp_tac >> impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      strip_tac >> fs[] >>
+      irule frame_reachable_while_next >> simp[] >> metis_tac[])
+  >- (drule concretizeLayoutCutSafeTheory.enters_block_readings >> strip_tac >>
+      `i.inst_opcode <> INVOKE` by (strip_tac >> gvs[is_terminator_def]) >>
+      `src_ok s` by
+        (qpat_x_assum `!u v. _` irule >> goal_assum (drule_at Any) >> simp[] >>
+         metis_tac[concretizeLayoutCutSafeTheory.step_inst_noninvoke_readings_le]) >>
+      qpat_x_assum `_ ==> _` mp_tac >> impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      strip_tac >> fs[] >>
+      irule frame_reachable_while_block >> simp[] >> metis_tac[])
+  >- (drule concretizeLayoutCutSafeTheory.enters_block_readings >>
+      drule gasOracleReplayTheory.gas_setup_callee_readings >> strip_tac >> strip_tac >>
+      `src_ok s` by metis_tac[arithmeticTheory.LESS_EQ_REFL] >> fs[] >>
+      qpat_x_assum `_ ==> _` mp_tac >> impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      strip_tac >> fs[] >>
+      irule frame_reachable_while_call >> simp[] >> metis_tac[]) >>
+  `src_ok s` by
+    (qpat_x_assum `!u v. _` irule >> goal_assum (drule_at Any) >> simp[] >>
+     metis_tac[concretizeLayoutCutSafeTheory.return_readings_le]) >>
+  qpat_x_assum `_ ==> _` mp_tac >> impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      strip_tac >> fs[] >>
+      irule frame_reachable_while_ret >> simp[] >> metis_tac[]
 QED
 
 (* The same back along each rule of raw_reachable, whose next step may be a
@@ -96,7 +126,12 @@ Theorem raw_step_src_ok_back:
   (!fn s t. enters_block fn s t /\ src_ok t ==> src_ok s) /\
   (!callee args s t. setup_callee callee args s = SOME t /\ src_ok t ==> src_ok s)
 Proof
-  cheat
+  strip_tac >> rpt conj_tac >> rpt gen_tac >> strip_tac
+  >- (mp_tac (Q.SPECL [`fuel`, `C`, `i`, `s`] (cj 1 gasCountTheory.gas_count_suffix)) >>
+      simp[gasCountTheory.gas_count_suffix_def] >> strip_tac >>
+      first_x_assum irule >> first_assum (irule_at Any) >> simp[])
+  >- metis_tac[concretizeLayoutCutSafeTheory.enters_block_readings, arithmeticTheory.LESS_EQ_REFL] >>
+  metis_tac[gasOracleReplayTheory.gas_setup_callee_readings, arithmeticTheory.LESS_EQ_REFL]
 QED
 
 (* The readings only shrink along a run, so a point before the n-th reading,
