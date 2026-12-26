@@ -2208,8 +2208,71 @@ Theorem ao_visit_tracks_all:
     ao_visit_tracks ctx f0 s0 ra is_comparator ==>
     ao_visit_tracks ctx f0 s0 ra (K T)
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >> simp[ao_visit_tracks_def] >> rpt strip_tac >>
+  qpat_assum `ao_place_inv _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [ao_place_inv_def, ao_fold_shape_def]) >>
+  `MEM (SND (SND p)) (MAP (\i. i.inst_id) (fn_insts f0))` by
+    (rewrite_tac[GSYM ao_places_ids] >> simp[MEM_MAP, PULL_EXISTS] >>
+     qexists_tac `p` >> simp[MEM_APPEND]) >>
+  `?j. MEM j (fn_insts g) /\ j.inst_id = SND (SND p)` by
+    (fs[MEM_MAP] >> drule_all ao_place_inv_outputs >> metis_tac[]) >>
+  Cases_on `FIND (\i. i.inst_id = SND (SND p)) (fn_insts g)`
+  >- (`!xs. FIND (\i. i.inst_id = SND (SND p)) xs = NONE <=>
+            ~EXISTS (\i. i.inst_id = SND (SND p)) xs` by (Induct >> rw[FIND_thm]) >>
+      fs[EVERY_MEM] >> metis_tac[]) >>
+  rename1 `FIND _ _ = SOME i` >>
+  drule venomInstTheory.FIND_MEM >> strip_tac >>
+  drule venomInstTheory.FIND_P >> disch_then (assume_tac o CONV_RULE BETA_CONV) >>
+  (Cases_on `is_comparator i.inst_opcode`
+   >- (qpat_x_assum `ao_visit_tracks _ _ _ _ is_comparator`
+         (qspecl_then [`truthy`, `flipped`, `p`, `rest`, `g`, `supply`, `g'`, `supply'`] mp_tac o
+          REWRITE_RULE [ao_visit_tracks_def]) >>
+       impl_tac >- (simp[] >> metis_tac[fn_insts_id_unique]) >> simp[])) >>
+  (Cases_on `i.inst_opcode = EXTCODESIZE`
+   >- (drule_all ao_visit_extcodesize_tracks >> strip_tac >>
+       qexistsl_tac [`truthy'`, `flipped`] >> simp[SUBSET_REFL])) >>
+  qabbrev_tac `live = ao_live_targets (dfg_build_function g) (ao_compute_fn_iszero_targets f0)` >>
+  qabbrev_tac `inst = ao_resolve_iszero_inst live i` >>
+  qabbrev_tac `dfg = dfg_build_function (ao_put i.inst_id [inst] g)` >>
+  `inst.inst_opcode = i.inst_opcode` by simp[Abbr `inst`, ao_resolve_iszero_inst_def] >>
+  Cases_on `ao_opt_producer dfg inst` >- suspend "no_producer" >>
+  suspend "producer"
 QED
+Resume ao_visit_tracks_all[no_producer]:
+  `i.inst_opcode <> BALANCE` by
+    (strip_tac >> qpat_x_assum `ao_opt_producer dfg inst = NONE`
+       (mp_tac o REWRITE_RULE [ao_opt_producer_def]) >>
+     asm_simp_tac bool_ss [] >> BasicProvers.every_case_tac >> simp[]) >>
+  Cases_on `MEM i.inst_opcode
+    [SHL; SHR; SAR; SIGNEXTEND; Exp; ADD; SUB; XOR; AND; MUL;
+     Div; SDIV; Mod; SMOD; OR; EQ]` >- suspend "peephole" >>
+  suspend "identity"
+QED
+Resume ao_visit_tracks_all[peephole]:
+  FULL_SIMP_TAC bool_ss [Abbr `dfg`, Abbr `inst`, Abbr `live`] >>
+  drule_all (Q.INST [`inst` |-> `ao_resolve_iszero_inst
+      (ao_live_targets (dfg_build_function g) (ao_compute_fn_iszero_targets f0)) i`]
+      ao_visit_peephole_tracks |> SIMP_RULE bool_ss []) >> strip_tac >>
+  qexistsl_tac [`truthy'`, `flipped`] >> simp[SUBSET_REFL]
+QED
+Resume ao_visit_tracks_all[identity]:
+  `~MEM i.inst_opcode
+    [BALANCE; EXTCODESIZE; SHL; SHR; SAR; SIGNEXTEND; Exp; ADD; SUB; XOR; AND;
+     MUL; Div; SDIV; Mod; SMOD; OR; EQ]` by fs[] >>
+  drule_all ao_visit_identity_tracks >> strip_tac >>
+  qexistsl_tac [`truthy'`, `flipped`] >> simp[SUBSET_REFL]
+QED
+Resume ao_visit_tracks_all[producer]:
+  rename1 `ao_opt_producer dfg inst = SOME out` >>
+  `i.inst_opcode = BALANCE \/ i.inst_opcode = SIGNEXTEND` by
+    (qpat_assum `ao_opt_producer dfg inst = SOME out` (mp_tac o REWRITE_RULE [ao_opt_producer_def]) >>
+     asm_simp_tac bool_ss [] >> rpt (IF_CASES_TAC >> fs[])) >>
+  FULL_SIMP_TAC bool_ss [Abbr `dfg`, Abbr `inst`, Abbr `live`] >>
+  mp_tac (Q.INST [`inst` |-> `ao_resolve_iszero_inst
+      (ao_live_targets (dfg_build_function g) (ao_compute_fn_iszero_targets f0)) i`]
+      ao_visit_producer_tracks) >> simp[]
+QED
+Finalise ao_visit_tracks_all
 
 (* ===== The fold ===== *)
 
