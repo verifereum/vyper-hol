@@ -185,7 +185,15 @@ Theorem ao_put_covers:
              set (inst_ir_labels j) SUBSET set supply.irs_used_labels) out ==>
   ir_supply_covers_fn supply (ao_put id out g)
 Proof
-  cheat
+  simp[ir_supply_covers_fn_def, list_subset_def,
+       fn_ir_inst_ids_def, fn_ir_vars_def, fn_ir_labels_def,
+       block_ir_inst_ids_def, block_ir_vars_def, block_ir_labels_def,
+       ao_put_def, MAP_MAP_o, combinTheory.o_DEF] >>
+  simp[MEM_FLAT, MEM_MAP, EVERY_MEM, SUBSET_DEF, PULL_EXISTS] >>
+  rpt strip_tac >>
+  gvs[block_ir_inst_ids_def, block_ir_vars_def, block_ir_labels_def,
+      MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+  Cases_on `i.inst_id = id` >> fs[] >> metis_tac[]
 QED
 
 (* Its ids are distinct by ao_put_ids_distinct. *)
