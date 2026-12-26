@@ -984,7 +984,81 @@ Theorem ao_place_inv_put_supply:
   ir_supply_inst_ok supply' /\ ir_supply_covers_fn supply' f0 /\
   ir_supply_covers_fn supply' g'
 Proof
-  cheat
+  strip_tac >> drule_all ao_place_inv_fresh >> strip_tac >>
+  `fn_inst_ids_distinct g /\ ssa_form g /\ ir_supply_inst_ok supply /\
+    ir_supply_covers_fn supply g /\ ir_supply_covers_fn supply f0 /\
+    EVERY o2_label_positions_ok (fn_insts f0) /\
+    ir_supply_inst_ok supply' /\ ir_supply_covers_fn supply' f0 /\
+    ir_supply_covers_fn supply' g` by fs[ao_place_inv_def, ao_fold_shape_def] >>
+  drule venomInstTheory.FIND_MEM >> strip_tac >>
+  drule algebraicOptSupplyProofsTheory.ao_alloc_fresh_bounds >> strip_tac >>
+  drule algebraicOptSupplyProofsTheory.ao_alloc_fresh_props >> strip_tac >>
+  `ao_rewrite_layout i fr out` by simp[ao_transform_inst_layout] >>
+  `fn_inst_ids_distinct g' /\ ssa_form g'` by
+    metis_tac[ao_put_ids_distinct, ao_put_distinct,
+              algebraicOptSupplyProofsTheory.ao_initial_inst_id_bound] >>
+  qpat_assum `out = _` (fn def =>
+    mp_tac (Q.SPECL [`supply`, `fr`, `supply'`, `i`]
+      algebraicOptMainShapeProofsTheory.ao_transform_inst_supply_keys
+      |> REWRITE_RULE [GSYM def])) >>
+  asm_simp_tac bool_ss [] >> strip_tac >>
+  `!u x. MEM u out /\ MEM x u.inst_outputs ==>
+      MEM x i.inst_outputs \/ ~MEM x supply.irs_used_vars` by
+    (qpat_assum `set (FLAT _) SUBSET _`
+       (mp_tac o SIMP_RULE (srw_ss()) [SUBSET_DEF, MEM_FLAT, MEM_MAP, PULL_EXISTS]) >>
+     metis_tac[]) >>
+  simp[] >>
+  `!v chain. ALOOKUP targets v = SOME chain ==>
+      MEM (v,chain) (ao_compute_iszero_targets (fn_insts f0))` by
+    (rpt strip_tac >> drule alistTheory.ALOOKUP_MEM >>
+     fs[ao_live_targets_def, ao_compute_fn_iszero_targets_def, MEM_FILTER]) >>
+  (conj_tac >- metis_tac[]) >>
+  qabbrev_tac `P = \op. set (operand_vars [op]) SUBSET set supply.irs_used_vars /\
+    ~is_label_operand op` >>
+  `EVERY (\j. j.inst_opcode = ISZERO ==> EVERY P j.inst_operands /\
+    EVERY (P o Var) j.inst_outputs) (fn_insts f0)` by
+    (simp[EVERY_MEM] >> gen_tac >> ntac 2 strip_tac >>
+     `set (inst_ir_vars j) SUBSET set supply.irs_used_vars` by
+       metis_tac[ao_cmp_covered_inst_vars] >>
+     `o2_label_positions_ok j` by fs[EVERY_MEM] >>
+     qpat_x_assum `o2_label_positions_ok j` mp_tac >>
+     asm_simp_tac (srw_ss()) [o2_label_positions_ok_def, unitShapeDefsTheory.label_positions_ok_def,
+                             EVERY_MEM] >> strip_tac >>
+     qpat_x_assum `set (inst_ir_vars j) SUBSET _` mp_tac >>
+     simp[inst_ir_vars_def, LIST_TO_SET_APPEND, UNION_SUBSET, inst_uses_def] >>
+     pure_once_rewrite_tac[ao_operand_support] >>
+     simp[Abbr `P`, EVERY_MEM, combinTheory.o_DEF, operand_vars_def, operand_var_def,
+          stackPlanTypesTheory.is_label_operand_def, SUBSET_DEF] >> metis_tac[]) >>
+  drule algebraicOptMainShapeProofsTheory.ao_compute_iszero_targets_member_property >>
+  simp[EVERY_MEM, Abbr `P`] >> strip_tac >>
+  `MEM i.inst_id supply'.irs_used_inst_ids /\
+    set (inst_ir_labels i) SUBSET set supply'.irs_used_labels` by
+    (fs[ir_supply_covers_fn_def, list_subset_def, EVERY_MEM, SUBSET_DEF,
+        fn_ir_inst_ids_def, block_ir_inst_ids_def, fn_ir_labels_def, blocks_ir_labels_mem,
+        unitLabelMapIdentityTheory.fn_insts_MEM, MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+     metis_tac[unitShapeDefsTheory.MEM_fn_insts_blocks_iff]) >>
+  qpat_assum `out = _` (fn th => REWRITE_TAC [GSYM th]) >> irule ao_put_covers >>
+  simp_tac bool_ss [ASSUME ``ir_supply_covers_fn supply' g``] >>
+  `set (inst_ir_vars i) SUBSET set supply.irs_used_vars` by metis_tac[ao_cmp_covered_inst_vars] >>
+  `!v chain op. ALOOKUP targets v = SOME chain /\ MEM op chain ==>
+     set (operand_vars [op]) SUBSET set supply.irs_used_vars` by metis_tac[] >>
+  drule_all algebraicOptMainShapeProofsTheory.ao_transform_inst_supply_vars >> strip_tac >>
+  `!v chain op. ALOOKUP targets v = SOME chain /\ MEM op chain ==> ~is_label_operand op`
+    by metis_tac[] >>
+  drule (Q.INST [`inst` |-> `i`, `dfg` |-> `dfg`, `ra` |-> `ra`, `lbl` |-> `lbl`,
+                 `idx` |-> `idx`, `fr` |-> `fr`] ao_transform_inst_labels) >> strip_tac >>
+  qpat_x_assum `targets = _` SUBST_ALL_TAC >>
+  simp_tac bool_ss [EVERY_MEM] >> qx_gen_tac `j` >> strip_tac >>
+  `MEM j.inst_id supply'.irs_used_inst_ids` by
+    (qpat_x_assum `set (MAP (\i. i.inst_id) _) SUBSET _`
+      (qspec_then `j` mp_tac o SIMP_RULE (srw_ss()) [SUBSET_DEF, MEM_MAP, PULL_EXISTS]) >>
+     qpat_x_assum `MEM i.inst_id supply'.irs_used_inst_ids` mp_tac >> simp[] >> metis_tac[]) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- (qpat_x_assum `ir_supply_inst_ok supply'` (mp_tac o REWRITE_RULE [ir_supply_inst_ok_def, EVERY_MEM]) >>
+               metis_tac[]) >>
+  conj_tac >- (qpat_assum `!ra lbl idx dfg. EVERY _ _` (qspecl_then [`ra`, `lbl`, `idx`, `dfg`] mp_tac) >>
+               simp_tac bool_ss [EVERY_MEM] >> metis_tac[]) >>
+  metis_tac[SUBSET_TRANS]
 QED
 
 (* A put on the visited slot.  The new chunk is a place, whatever else the
