@@ -44,7 +44,37 @@ Theorem ao_offset_source_prefix:
   ao_source_prefix ctx (ao_offset_function fn) s0 n k phase s <=>
   ao_source_prefix ctx fn s0 n k phase s
 Proof
-  cheat
+  `!ctx fn s0 n k phase s.
+      ao_source_prefix ctx fn s0 n k phase s ==>
+      ao_source_prefix ctx (ao_offset_function fn) s0 n k phase s` by
+    (ho_match_mp_tac ao_source_prefix_ind >>
+     conj_tac >- simp[ao_source_prefix_rules] >>
+     rpt conj_tac >> rpt gen_tac >> strip_tac
+     >- (qspecl_then [`ctx`, `ao_offset_function fn`, `s0`, `n`, `k`, `s`,
+           `bb with bb_instructions := MAP ao_handle_offset_inst bb.bb_instructions`, `p`]
+           mp_tac (cj 2 ao_source_prefix_rules) >>
+         simp[ao_offset_lookup_block, ao_offset_eval_phis, ao_offset_phi_prefix])
+     >- (irule (cj 3 ao_source_prefix_rules) >> simp[] >>
+         qexistsl_tac [`bb with bb_instructions := MAP ao_handle_offset_inst bb.bb_instructions`,
+                       `ao_handle_offset_inst inst`] >>
+         simp[ao_offset_lookup_block, ao_offset_get_instruction, ao_offset_step,
+              ao_handle_offset_inst_shape]) >>
+     irule (cj 4 ao_source_prefix_rules) >> simp[] >>
+     qexistsl_tac [`bb with bb_instructions := MAP ao_handle_offset_inst bb.bb_instructions`,
+                   `ao_handle_offset_inst inst`, `s`] >>
+     simp[ao_offset_lookup_block, ao_offset_get_instruction, ao_offset_step,
+          ao_handle_offset_inst_shape]) >>
+  `!ctx g s0 n k phase s.
+      ao_source_prefix ctx g s0 n k phase s ==>
+      !fn. g = ao_offset_function fn ==> ao_source_prefix ctx fn s0 n k phase s` by
+    (ho_match_mp_tac ao_source_prefix_ind >>
+     conj_tac >- (rpt strip_tac >> simp[ao_source_prefix_rules]) >>
+     rpt conj_tac >> rpt gen_tac >> rpt strip_tac >>
+     gvs[ao_offset_lookup_block, ao_offset_eval_phis, ao_offset_phi_prefix,
+         ao_offset_get_instruction, ao_offset_step, ao_handle_offset_inst_shape,
+         optionTheory.OPTION_MAP_EQ_SOME] >>
+     metis_tac[ao_source_prefix_rules]) >>
+  metis_tac[]
 QED
 
 Theorem ao_offset_ranges_sound:
@@ -56,7 +86,8 @@ Theorem ao_offset_ranges_sound:
      lookup_var x s0 = NONE) ==>
   ao_ranges_sound ctx (ao_offset_function fn) s0 (range_analyze fn)
 Proof
-  cheat
+  simp[ao_offset_source_prefix] >> rpt strip_tac >>
+  drule_all ao_source_prefix_operand_range_sound >> simp[]
 QED
 
 (* ===== Places and puts as lists ===== *)
@@ -82,13 +113,6 @@ Proof
   cheat
 QED
 
-Theorem ao_put_insts:
-  fn_inst_ids_distinct g /\ fn_insts g = front ++ [i] ++ back ==>
-  fn_insts (ao_put i.inst_id out g) = front ++ out ++ back
-Proof
-  cheat
-QED
-
 (* In a block cut into chunks a put touches one chunk. *)
 Theorem ao_put_chunk:
   ALL_DISTINCT (MAP (\i. i.inst_id) (FLAT cs)) /\ m < LENGTH cs /\
@@ -96,21 +120,61 @@ Theorem ao_put_chunk:
   FLAT (MAP (\j. if j.inst_id = i.inst_id then out else [j]) (FLAT cs)) =
     FLAT (LUPDATE (pre ++ out ++ post) m cs)
 Proof
-  cheat
+  strip_tac >>
+  qabbrev_tac `head = TAKE m cs` >>
+  qabbrev_tac `tail = DROP (SUC m) cs` >>
+  `cs = head ++ (pre ++ [i] ++ post)::tail` by
+    (qspecl_then [`m`, `cs`] mp_tac rich_listTheory.DROP_CONS_EL >>
+     simp[Abbr `head`, Abbr `tail`] >>
+     disch_then (fn drop =>
+       CONV_TAC (LAND_CONV (REWR_CONV (GSYM (Q.SPECL [`m`, `cs`] TAKE_DROP)))) >>
+       REWRITE_TAC[drop, GSYM APPEND_ASSOC, APPEND])) >>
+  `LENGTH head = m` by simp[Abbr `head`] >>
+  qpat_x_assum `cs = _` SUBST_ALL_TAC >>
+  `!xs. ~MEM i.inst_id (MAP (\j. j.inst_id) xs) ==>
+    FLAT (MAP (\j. if j.inst_id = i.inst_id then out else [j]) xs) = xs` by
+    (Induct >> simp[]) >>
+  fs[MAP_APPEND, ALL_DISTINCT_APPEND] >>
+  qspecl_then [`head`, `(pre ++ [i] ++ post)::tail`, `m`, `pre ++ out ++ post`]
+    mp_tac rich_listTheory.LUPDATE_APPEND2 >>
+  simp[LUPDATE_def, MAP_APPEND]
+QED
+
+Theorem ao_put_insts:
+  fn_inst_ids_distinct g /\ fn_insts g = front ++ [i] ++ back ==>
+  fn_insts (ao_put i.inst_id out g) = front ++ out ++ back
+Proof
+  strip_tac >>
+  `FLAT (MAP (\j. if j.inst_id = i.inst_id then out else [j]) (fn_insts g)) =
+    front ++ out ++ back` by
+    (mp_tac (Q.INST [`cs` |-> `[fn_insts g]`, `m` |-> `0`, `pre` |-> `front`,
+       `post` |-> `back`] ao_put_chunk) >>
+     fs[algebraicOptSupplyProofsTheory.ao_fn_inst_ids_distinct_alt, LUPDATE_def]) >>
+  qpat_x_assum `FLAT (MAP _ (fn_insts g)) = _` (SUBST1_TAC o SYM) >>
+  qpat_x_assum `fn_insts g = _` kall_tac >>
+  simp[ao_put_def, fn_insts_def, fn_insts_blocks_flat, MAP_MAP_o,
+       combinTheory.o_DEF, MAP_FLAT, rich_listTheory.FLAT_FLAT]
 QED
 
 Theorem ao_put_member:
   FIND (\i. i.inst_id = id) (fn_insts g) = SOME i /\ MEM j out ==>
   MEM j (fn_insts (ao_put id out g))
 Proof
-  cheat
+  strip_tac >>
+  drule venomInstTheory.FIND_MEM >> strip_tac >>
+  drule venomInstTheory.FIND_P >> strip_tac >>
+  fs[ao_put_def, fn_insts_def, fn_insts_blocks_flat,
+     MAP_MAP_o, combinTheory.o_DEF, MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+  metis_tac[]
 QED
 
 Theorem ao_put_labels:
   fn_labels (ao_put id out g) = fn_labels g /\
   fn_entry_label (ao_put id out g) = fn_entry_label g
 Proof
-  cheat
+  Cases_on `g.fn_blocks` >>
+  simp[ao_put_def, fn_labels_def, fn_entry_label_def, entry_block_def,
+       MAP_MAP_o, combinTheory.o_DEF]
 QED
 
 Theorem ao_put_covers:
@@ -388,7 +452,7 @@ Theorem ao_put_layout:
     MAP (\i. (i.inst_id,i.inst_outputs)) out ++
     MAP (\i. (i.inst_id,i.inst_outputs)) back
 Proof
-  cheat
+  strip_tac >> drule_all ao_put_insts >> simp[MAP_APPEND]
 QED
 
 (* A visit of an instruction whose opcode satisfies P keeps every place in
@@ -584,7 +648,12 @@ Theorem ao_place_inv_fresh:
   ao_alloc_fresh supply = (fr,supply') ==>
   ao_place_inv ctx f0 s0 truthy flipped rest g supply'
 Proof
-  cheat
+  strip_tac >>
+  fs[ao_place_inv_def, ao_fold_shape_def] >>
+  drule_all algebraicOptSupplyProofsTheory.ao_alloc_fresh_contract >>
+  strip_tac >>
+  gvs[ir_supply_covers_fn_def, list_subset_def, EVERY_MEM] >>
+  rpt strip_tac >> res_tac >> simp[]
 QED
 
 Theorem ao_place_inv_outputs:
@@ -592,7 +661,17 @@ Theorem ao_place_inv_outputs:
   ?j. MEM j (fn_insts g) /\ j.inst_id = i.inst_id /\
       j.inst_outputs = i.inst_outputs
 Proof
-  cheat
+  strip_tac >>
+  qpat_x_assum `ao_place_inv _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [ao_place_inv_def]) >>
+  qpat_x_assum `MEM i (fn_insts f0)` (strip_assume_tac o REWRITE_RULE
+    [unitLabelMapIdentityTheory.fn_insts_MEM]) >>
+  drule_all LIST_REL_MEM_IMP >> disch_then (strip_assume_tac o BETA_RULE) >>
+  drule_all LIST_REL_MEM_IMP >> disch_then (strip_assume_tac o BETA_RULE) >>
+  qpat_x_assum `ao_place _ _ _ _ _ _ _`
+    (strip_assume_tac o cj 6 o REWRITE_RULE [ao_place_def]) >>
+  qexists_tac `j` >> simp[unitLabelMapIdentityTheory.fn_insts_MEM] >>
+  qexists_tac `y` >> simp[MEM_FLAT] >> metis_tac[]
 QED
 
 (* A put on the visited slot.  The new chunk is a place, whatever else the
