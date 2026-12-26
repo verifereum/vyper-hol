@@ -1443,3 +1443,77 @@ Proof
   first_x_assum (qspecl_then [`g`,`t`,`fn'`,`s'`] mp_tac) >> simp[] >>
   impl_tac >- first_assum ACCEPT_TAC >> simp[]
 QED
+
+(* Off the comparator arm a visit is one put: no flip follows it. *)
+Theorem ao_visit_one_put:
+  FIND (\i. i.inst_id = id) (fn_insts g) = SOME i /\
+  ~is_comparator i.inst_opcode /\ ao_alloc_fresh supply = (fr,supply') /\
+  live = ao_live_targets (dfg_build_function g) targets ==>
+  ao_visit ra targets (g,supply) (lbl,idx,id) =
+    (ao_put id
+       (ao_transform_inst
+          (dfg_build_function (ao_put id [ao_resolve_iszero_inst live i] g))
+          ra lbl idx live fr i) g, supply')
+Proof
+  strip_tac >> simp_tac bool_ss [ao_visit_def, LET_THM] >>
+  asm_simp_tac bool_ss [LET_THM] >>
+  qpat_x_assum `live = _` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
+  qabbrev_tac `dfg = dfg_build_function (ao_put id [ao_resolve_iszero_inst live i] g)` >>
+  qabbrev_tac `chunk = ao_transform_inst dfg ra lbl idx live fr i` >>
+  `!xs. EVERY (\u. ~is_comparator u.inst_opcode) xs ==> ao_cmp_flip_scan dfg xs = ([],[],[])` by
+    (Induct >> simp[ao_cmp_flip_scan_def]) >>
+  `EVERY (\u. ~is_comparator u.inst_opcode) chunk` by
+    (simp_tac bool_ss [Abbr `chunk`, ao_transform_inst_def, LET_THM] >>
+     qabbrev_tac `r = ao_resolve_iszero_inst live i` >>
+     `~is_comparator r.inst_opcode` by simp[Abbr `r`, ao_resolve_iszero_inst_fields] >>
+     rpt (IF_CASES_TAC >> simp[]) >>
+     `!xs. EVERY (\u. ~is_comparator u.inst_opcode) xs ==>
+       EVERY (\u. ~is_comparator u.inst_opcode) (ao_post_flip_result xs)` by
+       (simp[EVERY_MEM] >> rpt strip_tac >> drule ao_post_flip_result_mem >> strip_tac >>
+        gvs[ao_post_flip_inst_shape] >> metis_tac[]) >>
+     Cases_on `ao_opt_producer dfg r` >> simp[] >> first_x_assum irule
+     >~ [`ao_opt_producer dfg r = SOME _`] >-
+       (qpat_x_assum `ao_opt_producer dfg r = SOME _` mp_tac >>
+        simp[ao_opt_producer_def, AllCaseEqs()] >> rpt strip_tac >> gvs[is_comparator_def]) >>
+     qabbrev_tac `p = ao_pre_flip_inst r` >>
+     `~is_comparator p.inst_opcode` by simp[Abbr `p`, ao_pre_flip_inst_shape] >>
+     Cases_on `p.inst_opcode` >> fs[is_comparator_def, ao_peephole_inst_def] >>
+     simp[ao_opt_shift_def, ao_opt_signextend_def, ao_opt_exp_def, ao_opt_addsub_def,
+          ao_opt_and_def, ao_opt_muldiv_def, ao_opt_or_def, ao_opt_eq_def, is_comparator_def] >>
+     rpt ((IF_CASES_TAC ORELSE BasicProvers.TOP_CASE_TAC ORELSE pairarg_tac) >>
+          simp[is_comparator_def])) >>
+  res_tac >> simp[ao_cmp_flip_function_supply_def]
+QED
+
+(* A comparator the transform emits is all it emits. *)
+Theorem ao_transform_inst_comparator_singleton:
+  is_comparator inst.inst_opcode /\
+  MEM u (ao_transform_inst dfg ra lbl idx targets fr inst) /\
+  is_comparator u.inst_opcode ==>
+  ao_transform_inst dfg ra lbl idx targets fr inst = [u]
+Proof
+  strip_tac >> qabbrev_tac `r = ao_resolve_iszero_inst targets inst` >>
+  `is_comparator r.inst_opcode` by simp[Abbr `r`, ao_resolve_iszero_inst_fields] >>
+  qpat_x_assum `MEM u _` mp_tac >> simp_tac bool_ss [ao_transform_inst_def, LET_THM] >>
+  qpat_assum `Abbrev (r = _)` (PURE_REWRITE_TAC o single o GSYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  Cases_on `r.inst_outputs = []` >- simp[] >>
+  `r.inst_opcode <> ASSIGN /\ r.inst_opcode <> PHI /\ r.inst_opcode <> PARAM` by fs[is_comparator_def] >>
+  asm_simp_tac bool_ss [] >> Cases_on `ao_opt_producer dfg r` >> simp[]
+  >- (qabbrev_tac `p = ao_pre_flip_inst r` >>
+      `ao_peephole_inst dfg ra lbl idx fr p = ao_opt_comparator dfg ra lbl idx fr p` by
+        (`is_comparator p.inst_opcode /\ p.inst_outputs <> []` by simp[Abbr `p`, ao_pre_flip_inst_shape] >>
+         fs[is_comparator_def] >> simp[ao_peephole_inst_def]) >>
+      asm_simp_tac bool_ss [] >>
+      Cases_on `p.inst_operands` >> simp[ao_opt_comparator_def, ao_post_flip_result_def] >>
+      Cases_on `t` >> simp[ao_opt_comparator_def, ao_post_flip_result_def] >>
+      Cases_on `t'` >> simp[ao_opt_comparator_def, ao_post_flip_result_def] >>
+      Cases_on `h = h'` >> simp[] >>
+      Cases_on `ao_opt_cmp_range ra lbl idx p (p.inst_opcode = GT \/ p.inst_opcode = SGT)
+        (p.inst_opcode = SGT \/ p.inst_opcode = SLT)` >> simp[ao_post_flip_result_def] >>
+      pairarg_tac >> simp[] >> rpt (IF_CASES_TAC >> simp[ao_post_flip_result_def]) >>
+      Cases_on `fr "not"` >> Cases_on `fr "xor"` >> Cases_on `fr "iz"` >>
+      simp[ao_cmp_prefer_iz_zero_def, ao_cmp_prefer_iz_max_def,
+           ao_cmp_prefer_iz_general_def, ao_post_flip_result_def] >>
+      rpt strip_tac >> gvs[ao_post_flip_inst_shape, is_comparator_def]) >>
+  drule ao_opt_producer_shape >> strip_tac >> simp[ao_post_flip_result_def]
+QED
