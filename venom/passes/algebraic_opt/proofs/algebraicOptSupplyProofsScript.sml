@@ -151,7 +151,16 @@ Theorem ao_transform_insts_supply_used_vars:
   set s.irs_used_vars SUBSET set s'.irs_used_vars /\
   s.irs_next_inst <= s'.irs_next_inst
 Proof
-  cheat
+  PairCases_on `p` >> simp[ao_visit_def] >>
+  Cases_on `FIND (\i. i.inst_id = p2) (fn_insts fn)` >> simp[] >>
+  Cases_on `ao_alloc_fresh s` >> simp[LET_THM, ao_cmp_flip_function_supply_def] >>
+  pairarg_tac >> simp[] >> IF_CASES_TAC
+  >- (strip_tac >> gvs[] >> drule ao_alloc_fresh_bounds >> simp[]) >>
+  rename1 `ao_cmp_flip_scan _ _ = (_,_,inserts)` >>
+  Cases_on `ao_name_inserts_supply r inserts` >> simp[] >> strip_tac >> gvs[] >>
+  drule ao_alloc_fresh_bounds >> drule ao_named_inserts_extend >> strip_tac >>
+  fs[ir_supply_extends_def, list_subset_def, GSYM SUBSET_DEF, EVERY_MEM] >>
+  metis_tac[SUBSET_TRANS, arithmeticTheory.LESS_EQ_TRANS]
 QED
 
 (* TO DELETE - it is stated over a removed definition.
@@ -185,7 +194,12 @@ Theorem ao_transform_blocks_supply_used_vars:
   set s.irs_used_vars SUBSET set s'.irs_used_vars /\
   s.irs_next_inst <= s'.irs_next_inst
 Proof
-  cheat
+  map_every qid_spec_tac [`s`, `fn`, `ps`] >> Induct >> simp[] >>
+  rpt gen_tac >> Cases_on `ao_visit ra targets (fn,s) h` >> simp[] >>
+  rename1 `ao_visit _ _ _ _ = (g,t)` >> strip_tac >>
+  last_x_assum (qspecl_then [`g`, `t`] drule) >> strip_tac >>
+  drule ao_transform_insts_supply_used_vars >>
+  metis_tac[SUBSET_TRANS, arithmeticTheory.LESS_EQ_TRANS]
 QED
 
 (* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
@@ -213,7 +227,25 @@ Theorem ao_transform_insts_supply_mono:
   set s.irs_used_vars SUBSET set s'.irs_used_vars /\
   s'.irs_used_labels = s.irs_used_labels
 Proof
-  cheat
+  `!(ins:(num # string # num) list) sp ns st. ao_name_inserts_supply sp ins = (ns,st) /\ ir_supply_inst_ok sp ==>
+     ir_supply_inst_ok st /\ st.irs_used_labels = sp.irs_used_labels` by
+    (Induct >> simp[ao_name_inserts_supply_def] >> rpt gen_tac >> PairCases_on `h` >>
+     Cases_on `fresh_inst_id sp` >> rename1 `fresh_inst_id sp = (id,sp1)` >>
+     Cases_on `fresh_ir_var sp1` >> rename1 `fresh_ir_var sp1 = (v,sp2)` >>
+     Cases_on `ao_name_inserts_supply sp2 ins` >> gvs[ao_name_inserts_supply_def] >> strip_tac >> gvs[] >>
+     drule_all fresh_inst_id_contract >> strip_tac >>
+     drule_all fresh_ir_var_inst_ok >> strip_tac >>
+     drule_then strip_assume_tac fresh_ir_var_contract >>
+     first_x_assum drule_all >> simp[]) >>
+  PairCases_on `p` >> simp[ao_visit_def] >>
+  Cases_on `FIND (\i. i.inst_id = p2) (fn_insts fn)` >> simp[] >- (strip_tac >> gvs[]) >>
+  Cases_on `ao_alloc_fresh s` >> simp[LET_THM, ao_cmp_flip_function_supply_def] >>
+  pairarg_tac >> simp[] >> IF_CASES_TAC
+  >- (strip_tac >> gvs[] >> drule_all ao_alloc_fresh_contract >> simp[SUBSET_DEF]) >>
+  rename1 `ao_cmp_flip_scan _ _ = (_,_,inserts)` >>
+  Cases_on `ao_name_inserts_supply r inserts` >> simp[] >> strip_tac >> gvs[] >>
+  drule_all ao_alloc_fresh_contract >> strip_tac >> drule ao_named_inserts_extend >> strip_tac >>
+  first_x_assum drule_all >> fs[ir_supply_extends_def, list_subset_def, SUBSET_DEF, EVERY_MEM]
 QED
 
 (* TO DELETE - it is stated over a removed definition.
@@ -253,7 +285,12 @@ Theorem ao_transform_blocks_supply_mono:
   set s.irs_used_vars SUBSET set s'.irs_used_vars /\
   s'.irs_used_labels = s.irs_used_labels
 Proof
-  cheat
+  map_every qid_spec_tac [`s`, `fn`, `ps`] >> Induct >> simp[] >>
+  rpt gen_tac >> Cases_on `ao_visit ra targets (fn,s) h` >> simp[] >>
+  rename1 `ao_visit _ _ _ _ = (g,t)` >> strip_tac >>
+  drule_all ao_transform_insts_supply_mono >> strip_tac >>
+  last_x_assum (qspecl_then [`g`, `t`] mp_tac) >> simp[] >>
+  metis_tac[SUBSET_TRANS]
 QED
 
 Theorem ao_fn_inst_ids_distinct_alt:
