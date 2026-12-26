@@ -1148,54 +1148,7 @@ QED
 val m2v_src_ok_back = ``!u v:venom_state.
   LENGTH v.vs_gas_readings <= LENGTH u.vs_gas_readings /\ src_ok v ==> src_ok u``;
 
-(* m2v_ne_caches_below (o2M2vNoEscapeSplitScratch) and ld_guarded_frame_sites
-   (taintAgreeReadWindow) at src_ok. *)
-Theorem m2v_ne_caches_below_where:
-  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
-    vs0 ctx stk PG G tn fn inst s /\
-  ^m2v_src_ok_back /\ src_ok s /\
-  ptr_run_where src_ok F lo ctx vs0 /\ ctx_has_dalloca ctx ==>
-  (!aid b sz. FLOOKUP s.vs_allocas aid = SOME (b,sz) ==>
-     b + sz <= w2n vs0.vs_initial_fmp) /\
-  !f aid b sz. MEM f stk /\ FLOOKUP f.cf_state.vs_allocas aid = SOME (b,sz) ==>
-    b + sz <= w2n vs0.vs_initial_fmp
-Proof
-  cheat
-QED
 
-Theorem ld_guarded_frame_sites_where:
-  !Guard vs C stk PG G tn fn inst s.
-  frame_reachable_while F Guard vs C stk PG G tn fn inst s ==>
-  Guard = (\G tn fn inst s. ~decode_stop G tn fn s) /\
-  ^m2v_src_ok_back /\ src_ok s /\ ptr_run_where src_ok F lo C vs ==>
-  frame_sites (dyn_site C vs) stk PG G s /\ saved_sites (dyn_site C vs) stk
-Proof
-  cheat
-QED
-
-(* m2v_ne_own_promoted_root (o2M2vNoEscapeSplitScratch) at src_ok. *)
-Theorem m2v_ne_own_promoted_root_where:
-  o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_djmp_inv 8) C.ctx_functions /\
-  o1_initial_state_ok vs /\ ^m2v_src_ok_back /\ src_ok s /\
-  ptr_run_where src_ok F lo C vs /\
-  EVERY m2v_promotable_wf C.ctx_functions /\
-  EVERY m2v_return_size_bounded C.ctx_functions /\
-  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
-    vs C stk PG G tn fn inst s ==>
-  (!aid pb v.
-     aid IN m2v_promoted_ids fn /\ FLOOKUP s.vs_allocas aid = SOME (pb,32) /\
-     FLOOKUP G v = SOME (pb,32) ==>
-     ?a. MEM a (fn_insts fn) /\ a.inst_id = aid /\
-         a.inst_opcode = ALLOCA /\ a.inst_outputs = [v]) /\
-  !f aid pb v.
-    MEM f stk /\ aid IN m2v_promoted_ids f.cf_fn /\
-    FLOOKUP f.cf_state.vs_allocas aid = SOME (pb,32) /\
-    FLOOKUP f.cf_prov v = SOME (pb,32) ==>
-    ?a. MEM a (fn_insts f.cf_fn) /\ a.inst_id = aid /\
-        a.inst_opcode = ALLOCA /\ a.inst_outputs = [v]
-Proof
-  cheat
-QED
 
 (* m2v_ne_saved_promoted_not_in_prov (o2M2vNoEscapeSplitScratch) at src_ok. *)
 Theorem m2v_ne_saved_promoted_not_in_prov_where:
