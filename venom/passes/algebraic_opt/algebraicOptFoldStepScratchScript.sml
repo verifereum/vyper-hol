@@ -626,16 +626,6 @@ Proof
   irule ao_chain_available >> simp[] >> qexists_tac `x` >> simp[] >> metis_tac[EL_MEM]
 QED
 
-Theorem ao_live_resolved_phi_edges:
-  wf_function fn /\ wf_ssa fn /\ inst.inst_opcode = PHI /\
-  phi_edge_uses_wf fn bb inst ==>
-  phi_edge_uses_wf fn bb
-    (ao_resolve_iszero_inst
-       (ao_live_targets dfg (ao_compute_fn_iszero_targets fn)) inst)
-Proof
-  cheat
-QED
-
 Theorem ao_live_resolved_wf:
   inst_wf inst ==>
   inst_wf
@@ -667,6 +657,16 @@ Proof
      metis_tac[algebraicOptMainResidualProofsTheory.ao_resolve_dret_shape]) >>
   simp_tac (srw_ss()) [inst_wf_def, ao_resolve_iszero_inst_def] >> Cases_on `inst.inst_opcode` >> fs[] >>
   rpt strip_tac >> fs[ao_resolve_iszero_op_def] >> metis_tac[]
+QED
+
+Theorem ao_live_resolved_phi_edges:
+  wf_function fn /\ wf_ssa fn /\ inst.inst_opcode = PHI /\
+  phi_edge_uses_wf fn bb inst ==>
+  phi_edge_uses_wf fn bb
+    (ao_resolve_iszero_inst
+       (ao_live_targets dfg (ao_compute_fn_iszero_targets fn)) inst)
+Proof
+  cheat
 QED
 
 (* ===== The invariant: start, supply, outputs ===== *)
