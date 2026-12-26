@@ -1176,7 +1176,27 @@ Theorem ao_chunk_replay:
       (execution_equiv vars) (execution_equiv vars)
       (ao_cmp_exec_chunk k ctx chunk s) (ao_cmp_exec_chunk k ctx chunk t)
 Proof
-  cheat
+  Induct >- simp[ao_cmp_exec_chunk_def, lift_result_def] >>
+  rpt gen_tac >> strip_tac >> fs[MEM] >>
+  `result_equiv vars (step_inst k ctx h s)
+      (step_inst k ctx h (t with vs_inst_idx := s.vs_inst_idx))` by
+    (irule execEquivProofsTheory.step_inst_result_equiv_full >> simp[] >> metis_tac[]) >>
+  `result_idx_zero (step_inst k ctx h (t with vs_inst_idx := s.vs_inst_idx)) =
+     result_idx_zero (step_inst k ctx h t)` by simp[step_inst_idx_zero] >>
+  Cases_on `step_inst k ctx h s` >>
+  Cases_on `step_inst k ctx h (t with vs_inst_idx := s.vs_inst_idx)` >>
+  gvs[result_equiv_def] >>
+  Cases_on `step_inst k ctx h t` >>
+  gvs[result_idx_zero_def, instIdxIndepTheory.exec_result_map_def,
+      result_equiv_def, ao_cmp_exec_chunk_def, lift_result_def]
+  >- (first_x_assum irule >> conj_tac >- metis_tac[] >>
+      qpat_assum `_ with vs_inst_idx := 0 = _ with vs_inst_idx := 0`
+        (assume_tac o AP_TERM ``\u:venom_state. u with vs_inst_idx := SUC s.vs_inst_idx``) >>
+      fs[] >> metis_tac[execEquivProofsTheory.state_equiv_inst_idx]) >>
+  qpat_assum `_ with vs_inst_idx := 0 = _ with vs_inst_idx := 0`
+    (fn th => map_every assume_tac [AP_TERM ``\u:venom_state. u.vs_vars`` th,
+                                   AP_TERM ``execution_frame`` th]) >>
+  fs[execution_equiv_def, lookup_var_def] >> metis_tac[]
 QED
 
 (* A chunk the put did not touch, once more variables are truthy: only truthy
