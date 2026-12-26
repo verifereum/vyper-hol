@@ -6347,7 +6347,7 @@ Proof
   `reserved_label l ==> ~MEM l (fn_labels fn)` by
     (fs[fn_shape_ok_at_components, fn_labels_def, EVERY_MEM, MEM_MAP] >> metis_tac[]) >>
   Cases_on `shape`
-  >- (fs[] >> drule_all inline_label_positions_partition >> fs[MEM]) >>
+  >- (fs[inst_shape_ok_def] >> drule_all inline_label_positions_partition >> fs[MEM]) >>
   Cases_on `MEM inst.inst_opcode [OFFSET;CODECOPY]`
   >- (drule_all_then ACCEPT_TAC inline_source_data_labels) >>
   Cases_on `inst.inst_opcode = ADD`
@@ -6361,7 +6361,7 @@ Proof
   `inst_shape_ok inst` by
     (mp_tac (Q.INST [`shape` |-> `ShapeO2`] inst_shape_ok_at_regular_opcode) >>
      fs[MEM]) >>
-  drule_all inline_label_positions_partition >> fs[MEM]
+  fs[inst_shape_ok_def] >> drule_all inline_label_positions_partition >> fs[MEM]
 QED
 
 Theorem copy_phi_var_not_pointer_from_defs[local]:
