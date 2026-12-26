@@ -476,8 +476,10 @@ QED
 (* Serves inl_restore_bypass_members (:4640). *)
 Theorem scfg_wide_bypass_members:
   ^(nb ``
-  ^bypass_hyp fn a b out /\ MEM bb fn.fn_blocks /\ bb.bb_label <> b.bb_label ==>
-  MEM (scfg_bypass_block a b bb) out.fn_blocks``)
+  ^bypass_hyp fn a b out ==>
+  (MEM bb' out.fn_blocks <=>
+   ?bb. MEM bb fn.fn_blocks /\ bb.bb_label <> b.bb_label /\
+     bb' = scfg_bypass_block a b bb)``)
 Proof
   cheat
 QED
