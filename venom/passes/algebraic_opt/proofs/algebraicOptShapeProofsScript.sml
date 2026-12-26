@@ -1204,5 +1204,21 @@ Theorem ao_put_ids_distinct:
   ao_rewrite_layout i fr out ==>
   fn_inst_ids_distinct (ao_put id out g)
 Proof
-  cheat
+  strip_tac >> drule venomInstTheory.FIND_P >> disch_then (assume_tac o CONV_RULE BETA_CONV) >>
+  drule venomInstTheory.FIND_MEM >> rewrite_tac[MEM_SPLIT] >> strip_tac >>
+  `!xs. ~MEM id (MAP (\j. j.inst_id) xs) ==>
+    FLAT (MAP (\j. if j.inst_id = id then out else [j]) xs) = xs` by (Induct >> simp[]) >>
+  `FLAT (MAP (\j. if j.inst_id = id then out else [j]) (fn_insts g)) = l1 ++ out ++ l2` by
+    fs[ao_fn_inst_ids_distinct_alt,MAP_APPEND,ALL_DISTINCT_APPEND,FLAT_APPEND] >>
+  `fn_insts (ao_put id out g) = l1 ++ out ++ l2` by
+    (qpat_x_assum `FLAT (MAP _ (fn_insts g)) = _` (SUBST1_TAC o SYM) >>
+     qpat_x_assum `fn_insts g = _` kall_tac >>
+     simp[ao_put_def,fn_insts_def,venomFnInstsProofsTheory.fn_insts_blocks_flat,
+          MAP_MAP_o,combinTheory.o_DEF,MAP_FLAT,rich_listTheory.FLAT_FLAT]) >>
+  drule ao_alloc_fresh_props >> strip_tac >>
+  `ALL_DISTINCT (MAP (\j. j.inst_id) out)` by
+    (irule ao_rewrite_layout_distinct_ids >> qexistsl_tac [`fr`,`i`] >> fs[EVERY_APPEND]) >>
+  drule ao_rewrite_layout_ids >> strip_tac >>
+  fs[ao_fn_inst_ids_distinct_alt,MAP_APPEND,ALL_DISTINCT_APPEND,EVERY_APPEND,EVERY_MEM,SUBSET_DEF] >>
+  rpt strip_tac >> gvs[MEM_MAP] >> metis_tac[DECIDE ``!n:num. ~(n < n) /\ ~(SUC n < n)``]
 QED
