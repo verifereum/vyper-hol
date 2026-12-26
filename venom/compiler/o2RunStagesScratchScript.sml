@@ -3269,6 +3269,44 @@ Proof
   cheat
 QED
 
+(* What PhiElimination does to one instruction, as the restore carry reads it:
+   a PHI stays or becomes an ASSIGN of the same outputs, which reads a name of
+   D only if the PHI reads one.  STATED, NOT PROVED. *)
+Overload "phi_window_rewrite"[local] = ``
+  \(D:string set) i j. j.inst_outputs = i.inst_outputs /\
+    (i.inst_opcode <> PHI ==> j = i) /\
+    (i.inst_opcode = PHI ==> MEM j.inst_opcode [PHI; ASSIGN]) /\
+    (!w. w IN D /\ MEM (Var w) j.inst_operands ==>
+         ?u. u IN D /\ MEM (Var u) i.inst_operands)``;
+
+(* The PHIs the pass converts, which its partition puts behind the block's
+   other pseudo instructions. *)
+Overload "phi_window_moved"[local] = ``
+  \fn l i. ?b. lookup_block l fn.fn_blocks = SOME b /\
+    i < LENGTH b.bb_instructions /\
+    cfg_reachable_of (cfg_analyze fn) l /\
+    phiOrigins$phi_single_origin (dfg_build_function fn)
+      (EL i b.bb_instructions) <> NONE``;
+
+(* The two end facts are the ones partition_alignment_path_premises_targets
+   asks of its cursor.  Both hypotheses are in
+   phi_transform_function_o2_restore_discipline: wf_function by the shape,
+   fn_pseudos_prefix by the row (R10 at 2, 10 and 17). *)
+Theorem phi_transform_function_partition_alignment:
+  wf_function fn /\ fn_pseudos_prefix fn ==>
+  ?pairing.
+    partition_alignment phi_window_rewrite (\D i. F) pairing
+      (phi_window_moved fn) (pointer_derived_vars fn (set roots)) fn
+      (phiTransform$transform_function fn) /\
+    !l b t.
+      lookup_block l fn.fn_blocks = SOME b /\
+      lookup_block l (phiTransform$transform_function fn).fn_blocks = SOME t ==>
+      pairing l (LENGTH b.bb_instructions) = LENGTH t.bb_instructions /\
+      pairing l (LENGTH b.bb_instructions - 1) = LENGTH t.bb_instructions - 1
+Proof
+  cheat
+QED
+
 (* PhiElimination at positions 3, 11 and 18. *)
 Theorem phi_transform_function_o2_restore_discipline:
   ^(transform_keep ``[2; 10; 17]`` ``T``

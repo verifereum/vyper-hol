@@ -1981,6 +1981,27 @@ Proof
   fs[EVERY_MEM] >> metis_tac[]
 QED
 
+(* The same along partition_alignment.  Supplier of the two conditions on the
+   window's ends: they are a DALLOCA and a SETFMP, and prefix_crossed speaks of
+   pseudo instructions only.  STATED, NOT PROVED. *)
+Theorem partition_alignment_restore_interior:
+  wf_function fn /\ partition_alignment rewrite inserted c moved D fn g /\
+  (!b. MEM b fn.fn_blocks ==> lookup_block b.bb_label g.fn_blocks = SOME (B b)) /\
+  MEM oa fn.fn_blocks /\ MEM oc fn.fn_blocks /\ EVERY (\b. MEM b fn.fn_blocks) om /\
+  a < LENGTH oa.bb_instructions /\ r < LENGTH oc.bb_instructions /\
+  (!k. ~prefix_crossed moved oa.bb_label oa a k /\
+       ~prefix_crossed moved oa.bb_label oa k a) /\
+  (!k. ~prefix_crossed moved oc.bb_label oc r k /\
+       ~prefix_crossed moved oc.bb_label oc k r) /\
+  MEM d fn.fn_blocks /\ i < LENGTH d.bb_instructions ==>
+  (d = oa <=> B d = B oa) /\ (d = oc <=> B d = B oc) /\
+  (MEM d om <=> ?y. B d = B y /\ MEM y om) /\
+  (d = oa ==> (a < i <=> c oa.bb_label a < c d.bb_label i)) /\
+  (d = oc ==> (i < r <=> c d.bb_label i < c oc.bb_label r))
+Proof
+  cheat
+QED
+
 (* The block and window premises of restore_unwritten_path_pullback, with the
    pairing as the cursor.  The pairing at a block's end and at its last
    instruction, and the two things the rewrite keeps, are hypotheses:
@@ -2044,6 +2065,34 @@ Proof
     (qspecl_then [`closing.bb_label`,`closing`,`t`] mp_tac o REWRITE_RULE [position_alignment_def]) >>
   impl_tac >- metis_tac[lookup_block_label, lookup_block_MEM] >>
   metis_tac[prim_recTheory.LESS_SUC_REFL, arithmeticTheory.LESS_EQ]
+QED
+
+(* The same along partition_alignment, for
+   restore_unwritten_path_pullback_partition.  STATED, NOT PROVED. *)
+Theorem partition_alignment_path_premises_targets:
+  wf_function fn /\ fn_labels g = fn_labels fn /\
+  partition_alignment rewrite inserted cursor moved D fn g /\
+  (!l b t. lookup_block l fn.fn_blocks = SOME b /\ lookup_block l g.fn_blocks = SOME t ==>
+     cursor l (LENGTH b.bb_instructions) = LENGTH t.bb_instructions /\
+     cursor l (LENGTH b.bb_instructions - 1) = LENGTH t.bb_instructions - 1) /\
+  (!i j. rewrite D i j ==> j.inst_outputs = i.inst_outputs) /\
+  (!i j. rewrite D i j /\ is_terminator i.inst_opcode ==> T1 i j) /\
+  MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
+  (EL r closing.bb_instructions).inst_opcode = SETFMP /\
+  r' = cursor closing.bb_label r ==>
+  (!l out. lookup_block l g.fn_blocks = SOME out ==>
+    ?old. lookup_block l fn.fn_blocks = SOME old /\
+      cursor l (LENGTH old.bb_instructions) = LENGTH out.bb_instructions /\
+      T1 (LAST old.bb_instructions) (LAST out.bb_instructions) /\
+      (!i k. i < k /\ k <= LENGTH old.bb_instructions /\ ~prefix_crossed moved l old i k ==>
+             cursor l i < cursor l k) /\
+      (!i. i < LENGTH old.bb_instructions /\ MEM v (EL i old.bb_instructions).inst_outputs ==>
+           MEM v (EL (cursor l i) out.bb_instructions).inst_outputs)) /\
+  (!old. lookup_block closing.bb_label fn.fn_blocks = SOME old ==>
+    SUC r < LENGTH old.bb_instructions /\ cursor closing.bb_label r = r' /\
+    !i. i <= LENGTH old.bb_instructions ==> (r < i <=> r' < cursor closing.bb_label i))
+Proof
+  cheat
 QED
 
 Theorem position_alignment_path_premises:

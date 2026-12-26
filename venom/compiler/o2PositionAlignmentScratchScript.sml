@@ -86,6 +86,18 @@ Proof
   cheat
 QED
 
+Theorem partition_alignment_source:
+  partition_alignment rewrite inserted pairing moved D fn g /\
+  lookup_block l fn.fn_blocks = SOME b /\
+  lookup_block l g.fn_blocks = SOME t /\
+  k < LENGTH t.bb_instructions ==>
+  inserted D (EL k t.bb_instructions) \/
+  ?i. i < LENGTH b.bb_instructions /\ k = pairing l i /\
+      rewrite D (EL i b.bb_instructions) (EL k t.bb_instructions)
+Proof
+  cheat
+QED
+
 (* A reader of D in the result is inserted, or is the image, at the paired
    position, of a source instruction that reads a name of D.  The condition on
    the rewrite is asked at the source function's own instructions, so an
@@ -96,6 +108,25 @@ Theorem position_alignment_readers:
            ?u. u IN D /\ MEM (Var u) i.inst_operands) /\
   wf_function g /\ fn_labels g = fn_labels fn /\
   position_alignment rewrite inserted pairing D fn g /\
+  MEM inst (fn_insts g) /\ w IN D /\ MEM (Var w) inst.inst_operands ==>
+  inserted D inst \/
+  ?b k t u.
+    MEM b fn.fn_blocks /\ k < LENGTH b.bb_instructions /\
+    lookup_block b.bb_label g.fn_blocks = SOME t /\
+    pairing b.bb_label k < LENGTH t.bb_instructions /\
+    inst = EL (pairing b.bb_label k) t.bb_instructions /\
+    rewrite D (EL k b.bb_instructions) inst /\
+    u IN D /\ MEM (Var u) (EL k b.bb_instructions).inst_operands
+Proof
+  cheat
+QED
+
+Theorem partition_alignment_readers:
+  (!i j w. MEM i (fn_insts fn) /\ rewrite D i j /\
+           w IN D /\ MEM (Var w) j.inst_operands ==>
+           ?u. u IN D /\ MEM (Var u) i.inst_operands) /\
+  wf_function g /\ fn_labels g = fn_labels fn /\
+  partition_alignment rewrite inserted pairing moved D fn g /\
   MEM inst (fn_insts g) /\ w IN D /\ MEM (Var w) inst.inst_operands ==>
   inserted D inst \/
   ?b k t u.
@@ -127,6 +158,27 @@ Theorem position_alignment_pointer_subset:
      ~MEM (Var w) j.inst_operands) /\
   wf_function g /\ fn_labels g = fn_labels fn /\
   position_alignment rewrite inserted pairing D fn g ==>
+  pointer_derived_vars g roots SUBSET pointer_derived_vars fn roots
+Proof
+  cheat
+QED
+
+(* The same along partition_alignment, its first condition weaker: the source
+   may read another name of D. *)
+Theorem partition_alignment_pointer_subset:
+  FINITE roots /\ D = pointer_derived_vars fn roots /\
+  (!i j w.
+     MEM i (fn_insts fn) /\ rewrite D i j /\
+     is_pointer_preserving_op j.inst_opcode /\
+     w IN D /\ MEM (Var w) j.inst_operands ==>
+     is_pointer_preserving_op i.inst_opcode /\
+     (?u. u IN D /\ MEM (Var u) i.inst_operands) /\
+     set j.inst_outputs SUBSET set i.inst_outputs) /\
+  (!j w.
+     inserted D j /\ is_pointer_preserving_op j.inst_opcode /\ w IN D ==>
+     ~MEM (Var w) j.inst_operands) /\
+  wf_function g /\ fn_labels g = fn_labels fn /\
+  partition_alignment rewrite inserted pairing moved D fn g ==>
   pointer_derived_vars g roots SUBSET pointer_derived_vars fn roots
 Proof
   cheat
