@@ -709,7 +709,57 @@ Theorem ao_transform_block_supply_successors:
   MAP (\bb. (bb.bb_label,bb_succs bb)) fn'.fn_blocks =
   MAP (\bb. (bb.bb_label,bb_succs bb)) fn.fn_blocks
 Proof
-  cheat
+  `!bb f. (!i. MEM i bb.bb_instructions ==> f i <> [] /\
+           get_successors (LAST (f i)) = get_successors i) ==>
+    bb_succs (bb with bb_instructions := FLAT (MAP f bb.bb_instructions)) = bb_succs bb` by
+    (`!b. bb_succs b = if b.bb_instructions = [] then [] else
+          REVERSE (nub (get_successors (LAST b.bb_instructions)))` by
+       (gen_tac >> Cases_on `b.bb_instructions` >> simp[bb_succs_def]) >>
+     rpt gen_tac >> qspec_then `bb.bb_instructions` strip_assume_tac SNOC_CASES
+     >- simp[] >>
+     simp[SNOC_APPEND, MAP_APPEND, FLAT_APPEND, MEM_APPEND] >> strip_tac >>
+     first_x_assum (qspec_then `x` mp_tac) >> simp[] >> strip_tac >> simp[rich_listTheory.LAST_APPEND_NOT_NIL]) >>
+  strip_tac >> PairCases_on `p` >> Cases_on `FIND (\i. i.inst_id = p2) (fn_insts fn)`
+  >- gvs[ao_visit_def] >> rename1 `FIND _ _ = SOME i` >>
+  Cases_on `ao_alloc_fresh s` >> rename1 `ao_alloc_fresh s = (fr,t)` >>
+  qabbrev_tac `live = ao_live_targets (dfg_build_function fn) targets` >>
+  qabbrev_tac `d = dfg_build_function (ao_put p2 [ao_resolve_iszero_inst live i] fn)` >>
+  qabbrev_tac `out = ao_transform_inst d ra p0 p1 live fr i` >>
+  qabbrev_tac `mid = ao_put p2 out fn` >>
+  `p2 = i.inst_id` by (drule FIND_P >> simp[]) >>
+  `MAP (\bb. (bb.bb_label,bb_succs bb)) mid.fn_blocks =
+    MAP (\bb. (bb.bb_label,bb_succs bb)) fn.fn_blocks` by
+    (simp[Abbr `mid`, ao_put_def, MAP_MAP_o, combinTheory.o_DEF] >>
+     irule MAP_CONG >> simp[] >> rpt strip_tac >> first_x_assum irule >>
+     gen_tac >> strip_tac >> Cases_on `i'.inst_id = i.inst_id` >> simp[] >>
+     `i' = i` by (irule ao_fn_inst_id_injective >> simp[] >> qexists_tac `fn` >>
+       drule venomInstTheory.FIND_MEM >> metis_tac[venomFnInstsProofsTheory.MEM_fn_insts]) >>
+     simp[Abbr `out`, ao_transform_inst_nonempty] >> irule ao_transform_inst_successors >>
+     simp[Abbr `live`] >> rpt strip_tac >> drule_then assume_tac ALOOKUP_MEM >> fs[ao_live_targets_def, MEM_FILTER] >> res_tac) >>
+  Cases_on `~is_comparator i.inst_opcode` >-
+    (mp_tac (Q.INST [`g` |-> `fn`, `supply` |-> `s`, `supply' ` |-> `t`, `id` |-> `p2`,
+        `lbl` |-> `p0`, `idx` |-> `p1`] ao_visit_one_put) >>
+     gvs[Abbr `mid`, Abbr `out`, Abbr `d`, Abbr `live`]) >>
+  `ao_cmp_flip_function_supply (dfg_build_function mid) t out mid = (fn',s')` by
+    (fs[ao_visit_def, LET_THM, Abbr `mid`] >> metis_tac[algebraicOptCmpScanProofsTheory.ao_visit_flip_dfg, markerTheory.Abbrev_def]) >>
+  Cases_on `ao_cmp_flip_scan (dfg_build_function mid) out` >> PairCases_on `r` >>
+  Cases_on `NULL q` >- gvs[ao_cmp_flip_function_supply_def] >>
+  `?u. out = [u] /\ u.inst_id = i.inst_id` by
+    (Cases_on `q` >> fs[] >> PairCases_on `h` >>
+     `MEM (h0,h1,h2,h3) ((h0,h1,h2,h3)::t')` by simp[] >> drule_all algebraicOptCmpScanProofsTheory.ao_cmp_flip_scan_flip_origin >> strip_tac >>
+     `out = [inst]` by fs[Abbr `out`, ao_transform_inst_comparator_singleton] >>
+     `ao_rewrite_layout i fr out` by metis_tac[ao_alloc_fresh_props, ao_transform_inst_layout, markerTheory.Abbrev_def] >>
+     qexists_tac `inst` >> gvs[ao_rewrite_layout_def]) >>
+  `fn_insts mid = MAP (\j. if j.inst_id = i.inst_id then u else j) (fn_insts fn)` by
+    (simp[Abbr `mid`, ao_put_def, fn_insts_def, venomFnInstsProofsTheory.fn_insts_blocks_flat, MAP_FLAT, MAP_MAP_o, combinTheory.o_DEF] >>
+     AP_TERM_TAC >> irule MAP_CONG >> simp[] >> rpt strip_tac >> qabbrev_tac `xs = x.bb_instructions` >>
+     pop_assum kall_tac >> Induct_on `xs` >> simp[] >> gen_tac >> CASE_TAC >> simp[]) >>
+  `MAP (\j. j.inst_id) (fn_insts mid) = MAP (\j. j.inst_id) (fn_insts fn)` by
+    (simp[MAP_MAP_o, combinTheory.o_DEF, MAP_EQ_f] >> rw[]) >>
+  `set out SUBSET set (fn_insts mid)` by
+    (drule FIND_P >> drule venomInstTheory.FIND_MEM >> fs[SUBSET_DEF, MEM_MAP] >> metis_tac[]) >>
+  `fn_inst_ids_distinct mid` by fs[ao_fn_inst_ids_distinct_alt] >>
+  drule_all ao_cmp_flip_function_supply_successors >> simp[]
 QED
 
 (* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
