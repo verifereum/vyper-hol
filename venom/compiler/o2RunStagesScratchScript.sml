@@ -58,6 +58,7 @@ Ancestors
   o1ContractMakeSsaTaint o1MakeSsaStageFrame o1MakeSsaParams makeSsaOrderCtx
   gasFocusMakeSsaPresortContext gasFocusMakeSsaOrder o2CodeRowsScratch
   firstRepeatMakeSsaRetained o2WalkMakeSsa o1LowerDloadClosure firstRepeatTargetScope
+  o2PositionAlignmentScratch o2UnitShapeDefs o2ScfgDjumpSccp o2ScfgDjumpSccpO2Shape indexedLists
   o2M2vStageTermsScratch[qualified] o2DseSkeletonGenScratch[qualified]
   o2RunGasPrefixScratch o2ConcretizeCutScratch o1SafeUpto
   o2ContractPhiElimination[qualified] phiTransform[qualified]
@@ -3213,6 +3214,27 @@ Proof
   metis_tac[inst_shape_ok_at_full_targets, sccp_inst_successor]
 QED
 
+Triviality sccp_restore_instruction:
+  wf_function fn /\ fn_inst_wf fn /\ o2_ptr_ok P fn /\ ptr_defs_ok P fn /\
+  pre_fmp_syntax_ok fn /\ fn_shape_ok_at ShapeO2 fn /\ MEM i (fn_insts fn) /\
+  j = (if (df_at sccp_bottom (sccp_df_analyze fn) bb.bb_label k).sl_executable
+       then sccp_inst (df_at sccp_bottom (sccp_df_analyze fn) bb.bb_label k).sl_vals i
+       else i) ==>
+  sccp_window_rewrite D i j
+Proof
+  strip_tac >>
+  `inst_wf i /\ inst_shape_ok_at ShapeO2 i` by
+    (fs[fn_shape_ok_at_def, EVERY_MEM] >> metis_tac[fn_inst_wf_def, fn_insts_mem_block]) >>
+  `inst_shape_ok_at ShapeO2 j` by metis_tac[sccp_image_inst_shape] >>
+  drule_all sccp_rewrite_vars >> strip_tac >>
+  `i.inst_opcode = SETFMP ==> j = i` by metis_tac[sccp_setfmp_unchanged] >>
+  `j.inst_opcode = SETFMP ==> i.inst_opcode = SETFMP` by
+    (mp_tac (Q.INST [`inst` |-> `i`, `fn` |-> `fn`, `bb` |-> `bb`, `idx` |-> `k`]
+       sccp_rewrite_form) >>
+     asm_rewrite_tac[] >> strip_tac >> fs[passSharedDefsTheory.mk_nop_inst_def]) >>
+  metis_tac[sccp_restore_targets_subset]
+QED
+
 (* SCCP pairs each instruction with the one at its own index and inserts
    none.  Suppliers: sccp_rewrite_vars and sccp_setfmp_unchanged (o2SccpPtr);
    for the targets sccp_inst_successor (sccpWeakSsa) with
@@ -3224,7 +3246,16 @@ Theorem sccp_function_position_alignment:
   pre_fmp_syntax_ok fn /\ fn_shape_ok_at ShapeO2 fn ==>
   position_alignment sccp_window_rewrite (\D i. F) (\l n. n) D fn fn'
 Proof
-  cheat
+  strip_tac >> simp[position_alignment_def] >> rpt gen_tac >> strip_tac >>
+  `t = sccp_transform_block fn b` by
+    (mp_tac (Q.SPECL [`l`, `fn`, `b`] lookup_block_sccp_fn_some) >>
+     simp[sccp_fn_def]) >>
+  `MEM b fn.fn_blocks` by metis_tac[lookup_block_MEM] >>
+  simp[scfg_sccp_block_image, LENGTH_MAPi, EL_MAPi] >>
+  gen_tac >> disch_tac >> rename1 `k < LENGTH b.bb_instructions` >>
+  irule (Q.INST [`fn` |-> `fn`, `P` |-> `P`, `bb` |-> `b`, `k` |-> `k`]
+    sccp_restore_instruction) >>
+  simp[] >> metis_tac[MEM_fn_insts, EL_MEM]
 QED
 
 (* SCCP at positions 6, 12 and 20.  ptr_defs_ok is no second hypothesis: the
