@@ -230,6 +230,15 @@ Proof
   Cases_on `opc` >> simp[is_comparator_def, flip_comparison_opcode_def]
 QED
 
+Theorem ao_cmp_flip_scan_opcodes:
+  ao_cmp_flip_scan dfg insts = (flips,removes,inserts) ==>
+  EVERY (\(id,opc,w,op). is_comparator opc /\ opc <> ADD) flips
+Proof
+  simp[EVERY_MEM, pairTheory.FORALL_PROD] >> rpt strip_tac >>
+  drule_all algebraicOptCmpScanProofsTheory.ao_cmp_flip_scan_flip_origin >> strip_tac >>
+  imp_res_tac ao_flip_comparison_comparator >> gvs[is_comparator_def]
+QED
+
 Theorem ao_cmp_flip_scan_provenance:
   EVERY (\i. MEM i (fn_insts fn)) insts /\
   ao_cmp_flip_scan (dfg_build_function fn) insts = (flips,removes,inserts) ==>
