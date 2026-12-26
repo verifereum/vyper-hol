@@ -670,6 +670,33 @@ Proof
   rpt strip_tac >> fs[ao_resolve_iszero_op_def] >> metis_tac[]
 QED
 
+(* Two clauses of ao_place for what the transform emits, at any opcode: the
+   owner is among it, and an operand is available at i or written before. *)
+Theorem ao_transform_inst_owner:
+  ao_alloc_fresh supply = (fr,supply') ==>
+  ?j. MEM j (ao_transform_inst dfg ra lbl idx live fr i) /\
+      j.inst_id = i.inst_id /\ j.inst_outputs = i.inst_outputs
+Proof
+  cheat
+QED
+
+Theorem ao_transform_inst_available:
+  wf_function f0 /\ wf_ssa f0 /\
+  MEM bb f0.fn_blocks /\ get_instruction bb idx = SOME i /\
+  i.inst_opcode <> PHI /\
+  live = ao_live_targets dfg0 (ao_compute_fn_iszero_targets f0) /\
+  chunk = ao_transform_inst dfg ra lbl idx live fr i ==>
+  !m. m < LENGTH chunk ==>
+    if (EL m chunk).inst_opcode = PHI then
+      phi_edge_uses_wf f0 bb (EL m chunk)
+    else
+      !v. MEM (Var v) (EL m chunk).inst_operands ==>
+        def_available_at f0 bb (SOME i) v \/
+        ?h. h < m /\ MEM v (EL h chunk).inst_outputs
+Proof
+  cheat
+QED
+
 Theorem ao_live_resolved_phi_edges:
   wf_function fn /\ wf_ssa fn /\ inst.inst_opcode = PHI /\
   phi_edge_uses_wf fn bb inst ==>
