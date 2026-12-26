@@ -624,7 +624,38 @@ Theorem scfg_wide_bypass_confined:
     (MAP (scfg_bypass_block a b) (FILTER (\bb. bb.bb_label <> b.bb_label) mids))
     (scfg_bypass_block a b closing) r``)
 Proof
-  cheat
+  strip_tac >>
+  `opening.bb_label <> b.bb_label /\ closing.bb_label <> b.bb_label /\
+    EL j (scfg_bypass_block a b opening).bb_instructions = EL j opening.bb_instructions /\
+    EL r (scfg_bypass_block a b closing).bb_instructions = EL r closing.bb_instructions` by
+    (mp_tac (Q.INST [`bb` |-> `opening:basic_block`, `k` |-> `j:num`] scfg_wide_bypass_anchors) >>
+     mp_tac (Q.INST [`bb` |-> `closing:basic_block`, `k` |-> `r:num`] scfg_wide_bypass_anchors) >>
+     ASM_REWRITE_TAC[MEM] >> metis_tac[]) >>
+  qpat_x_assum `inl_restore_confined fn _ _ _ _ _`
+    (mp_tac o REWRITE_RULE [inl_restore_confined_at_positions]) >>
+  simp[] >> strip_tac >>
+  PURE_REWRITE_TAC[inl_restore_confined_at_positions] >>
+  qexists_tac `v` >> simp[] >> rpt strip_tac >>
+  rename1 `MEM bb out.fn_blocks` >>
+  mp_tac (Q.INST [`bb'` |-> `bb:basic_block`] scfg_wide_bypass_members) >>
+  (impl_tac >- (ASM_REWRITE_TAC[] >> metis_tac[])) >> simp[] >>
+  disch_then (qx_choose_then `src` strip_assume_tac) >>
+  `k < LENGTH src.bb_instructions` by fs[] >>
+  `w IN pointer_derived_vars fn {v}` by
+    (mp_tac scfg_wide_bypass_derived >>
+     (impl_tac >- (ASM_REWRITE_TAC[] >> metis_tac[])) >> simp[SUBSET_DEF]) >>
+  `MEM (Var w) (EL k src.bb_instructions).inst_operands` by
+    (fs[scfg_bypass_block_def, EL_MAP] >> metis_tac[scfg_bypass_image_var]) >>
+  qpat_assum `!b k w. _ ==> _ = _ \/ _` (qspecl_then [`src`, `k`, `w`] mp_tac) >>
+  impl_tac >- ASM_REWRITE_TAC[] >>
+  disch_then DISJ_CASES_TAC
+  >- (`src = closing /\ k = r` by metis_tac[venomInstructionPositionPropsTheory.fn_inst_ids_distinct_position_unique, wf_function_def] >>
+      gvs[]) >>
+  `inl_restore_inside opening j mids closing r src k` by metis_tac[restore_interior_position] >>
+  disj2_tac >> simp[restore_interior_as_positions] >>
+  qexistsl_tac [`bb`, `k`] >> asm_rewrite_tac[] >>
+  mp_tac (Q.INST [`bb` |-> `src:basic_block`] inl_restore_bypass_inside) >>
+  asm_rewrite_tac[] >> gvs[]
 QED
 
 (* Serves inl_restore_discipline_bypass (:4887). *)
@@ -896,7 +927,39 @@ Theorem scfg_wide_chain_confined:
     (inl_restore_chain_mids a b opening mids closing)
     (inl_restore_chain_block a b closing) (inl_restore_chain_index a b closing r)``)
 Proof
-  cheat
+  strip_tac >>
+  mp_tac scfg_wide_chain_window_roles >>
+  impl_tac >- ASM_REWRITE_TAC[] >> strip_tac >>
+  `(opening = a ==> j < LENGTH (FRONT a.bb_instructions)) /\
+    (closing = a ==> r < LENGTH (FRONT a.bb_instructions))` by metis_tac[] >>
+  mp_tac (Q.INST [`bb` |-> `opening:basic_block`, `k` |-> `j:num`] scfg_wide_chain_point) >>
+  impl_tac >- ASM_REWRITE_TAC[] >> strip_tac >>
+  mp_tac (Q.INST [`bb` |-> `closing:basic_block`, `k` |-> `r:num`] scfg_wide_chain_point) >>
+  impl_tac >- ASM_REWRITE_TAC[] >> strip_tac >>
+  qpat_x_assum `inl_restore_confined fn _ _ _ _ _`
+    (mp_tac o REWRITE_RULE [inl_restore_confined_at_positions]) >>
+  simp[] >> strip_tac >>
+  PURE_REWRITE_TAC[inl_restore_confined_at_positions] >>
+  qexists_tac `v` >> simp[scfg_phi_image_nonphi] >> rpt strip_tac >>
+  rename1 `MEM bb (scfg_chain fn a b).fn_blocks` >>
+  mp_tac (Q.INST [`bb` |-> `bb:basic_block`, `k` |-> `k:num`] scfg_wide_chain_point_origin) >>
+  impl_tac >- ASM_REWRITE_TAC[] >>
+  disch_then (qx_choosel_then [`src`, `k0`] strip_assume_tac) >>
+  `w IN pointer_derived_vars fn {v}` by
+    (mp_tac scfg_wide_chain_derived >> simp[SUBSET_DEF]) >>
+  `MEM (Var w) (EL k0 src.bb_instructions).inst_operands` by
+    metis_tac[scfg_phi_image_var] >>
+  qpat_assum `!b k w. _ ==> _ = _ \/ _` (qspecl_then [`src`, `k0`, `w`] mp_tac) >>
+  impl_tac >- ASM_REWRITE_TAC[] >>
+  disch_then DISJ_CASES_TAC
+  >- (`src = closing /\ k0 = r` by
+        metis_tac[venomInstructionPositionPropsTheory.fn_inst_ids_distinct_position_unique, wf_function_def] >>
+      gvs[scfg_phi_image_nonphi]) >>
+  `inl_restore_inside opening j mids closing r src k0` by metis_tac[restore_interior_position] >>
+  disj2_tac >> simp[restore_interior_as_positions] >>
+  qexistsl_tac [`bb`, `k`] >> asm_rewrite_tac[] >>
+  mp_tac (Q.INST [`k` |-> `k0:num`] scfg_wide_chain_inside) >>
+  impl_tac >- ASM_REWRITE_TAC[] >> disch_then (irule o iffRL) >> gvs[]
 QED
 
 (* Serves inl_restore_chain_source_pos_index (:5484). *)
