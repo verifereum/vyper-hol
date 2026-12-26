@@ -813,7 +813,8 @@ Proof
   strip_tac >>
   `!i x c. MEM i vb.bb_instructions /\ MEM x i.inst_outputs ==> const_lookup a1.sl_vals x <> CL_Const c` by
     (rpt strip_tac >> qpat_x_assum `!v c. const_lookup a1.sl_vals v = _ ==> ?j. _` drule >> strip_tac >>
-     metis_tac[m2v_af_distinct_block_outputs]) >>
+     mp_tac (Q.INST [`i` |-> `j`, `j` |-> `i`] m2v_af_distinct_block_outputs) >>
+     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> asm_rewrite_tac[]) >>
   qabbrev_tac `a2 = sccp_edge_transfer fn u v a1` >>
   qabbrev_tac `b2 = sccp_edge_transfer f u v b1` >>
   mp_tac (Q.INST [`fn` |-> `fn`,`blk` |-> `vb`,`u` |-> `u`,`v` |-> `v`,
