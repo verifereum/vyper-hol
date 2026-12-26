@@ -549,6 +549,15 @@ Proof
   metis_tac[ao_fn_inst_id_injective]
 QED
 
+Theorem ao_cmp_flip_function_supply_successors:
+  fn_inst_ids_distinct fn /\ set insts SUBSET set (fn_insts fn) /\
+  ao_cmp_flip_function_supply (dfg_build_function fn) s insts fn = (fn',s') ==>
+  MAP (\bb. (bb.bb_label,bb_succs bb)) fn'.fn_blocks =
+  MAP (\bb. (bb.bb_label,bb_succs bb)) fn.fn_blocks
+Proof
+  cheat
+QED
+
 (* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   strip_tac >>
