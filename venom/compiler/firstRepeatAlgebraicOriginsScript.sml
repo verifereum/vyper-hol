@@ -43,7 +43,6 @@ QED
 *)
 Triviality cmp_inst_origin:
   MEM i (fn_insts fn) /\
-  EVERY (\i. set (inst_ir_vars i) SUBSET set s.irs_used_vars) (fn_insts fn) /\
   fn_inst_ids_distinct fn /\ ir_supply_inst_ok s /\
   set insts SUBSET set (fn_insts fn) /\
   ao_cmp_flip_scan (dfg_build_function fn) insts =
@@ -74,7 +73,6 @@ QED
 Triviality main_insts_origin:
   fn_inst_ids_distinct fn /\
   EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts fn) /\
-  EVERY (\i. set (inst_ir_vars i) SUBSET set s.irs_used_vars) (fn_insts fn) /\
   ir_supply_inst_ok s /\ MEM v s.irs_used_vars /\
   ao_visit ra targets (fn,s) p = (fn',s') /\
   MEM j (fn_insts fn') /\ MEM v j.inst_outputs /\
@@ -106,7 +104,6 @@ QED
 Triviality main_blocks_origin:
   fn_inst_ids_distinct fn /\
   EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts fn) /\
-  EVERY (\i. set (inst_ir_vars i) SUBSET set s.irs_used_vars) (fn_insts fn) /\
   ir_supply_inst_ok s /\ MEM v s.irs_used_vars /\
   FOLDL (ao_visit ra targets) (fn,s) ps = (fn',s') /\
   MEM j (fn_insts fn') /\ MEM v j.inst_outputs /\
