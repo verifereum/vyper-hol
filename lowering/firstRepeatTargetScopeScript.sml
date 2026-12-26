@@ -115,3 +115,11 @@ Proof
   fs[inst_shape_ok_def, label_positions_ok_def] >>
   simp[scfg_nonlabel_successors]
 QED
+
+(* The same at either shape.  STATED, NOT PROVED; once proved,
+   inst_shape_ok_full_targets is its ShapeO1 instance (inst_shape_ok_at_o1). *)
+Theorem inst_shape_ok_at_full_targets:
+  inst_shape_ok_at shape i ==> get_successors i = extend_window_targets i
+Proof
+  cheat
+QED

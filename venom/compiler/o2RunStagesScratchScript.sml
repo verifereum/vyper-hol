@@ -3204,13 +3204,12 @@ Overload "sccp_window_rewrite"[local] = ``
 (* SCCP pairs each instruction with the one at its own index and inserts
    none.  Suppliers: sccp_rewrite_vars and sccp_setfmp_unchanged (o2SccpPtr);
    for the targets sccp_inst_successor (sccpWeakSsa) with
-   inst_shape_ok_full_targets (firstRepeatTargetScope), which excludes DJMP:
-   hence the last hypothesis, o2_fn_chain_opcode_absence's conclusion. *)
+   inst_shape_ok_at_full_targets (firstRepeatTargetScope), whose hypothesis
+   is a conjunct of fn_shape_ok_at_def. *)
 Theorem sccp_function_position_alignment:
   sccpDefs$sccp_function fn = SOME fn' /\
   wf_function fn /\ fn_inst_wf fn /\ o2_ptr_ok P fn /\ ptr_defs_ok P fn /\
-  pre_fmp_syntax_ok fn /\ fn_shape_ok_at ShapeO2 fn /\
-  EVERY (\i. i.inst_opcode <> DJMP) (fn_insts fn) ==>
+  pre_fmp_syntax_ok fn /\ fn_shape_ok_at ShapeO2 fn ==>
   position_alignment sccp_window_rewrite (\D i. F) (\l n. n) D fn fn'
 Proof
   cheat
