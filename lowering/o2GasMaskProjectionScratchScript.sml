@@ -300,6 +300,38 @@ Proof
   simp[]
 QED
 
+(* An explicit event i that is kept and whose slot holds v.  The mask picks
+   v out of the fixed list of tied values at the event's rank among the
+   explicit ones, and v is the explicit reading of that rank.  The mask is
+   the one gas_mask_filling_explicit's proof picks; marks is markf rs. *)
+Triviality gas_mask_tied_rank:
+  ev = ^mask_events /\
+  (!pre. mask pre <=>
+     ?f h es.
+       es = ev f (FST (gas_mask_filling ev del explicit slots pre [] (SUC n))) /\
+       h < SUC n /\ h < LENGTH es /\
+       LENGTH (FILTER explicit (TAKE h es)) = LENGTH pre /\
+       explicit (EL h es) /\ ~del (EL h es) /\
+       LENGTH (FILTER (\e. ~del e) (TAKE h es)) < LENGTH slots /\
+       IS_SOME (EL (LENGTH (FILTER (\e. ~del e) (TAKE h es))) slots)) /\
+  LENGTH slots = LENGTH tev /\ LENGTH gobs = SUC n /\
+  gas_mask_filling ev del explicit slots gobs [] (SUC n) = (rs,raw) /\
+  LENGTH marks <= n /\ LENGTH marks <= LENGTH (ev fuel rs) /\
+  MAP explicit (TAKE (LENGTH marks) (ev fuel rs)) = marks /\
+  FILTER (\e. ~del e) (TAKE (LENGTH marks) (ev fuel rs)) <<= tev /\
+  i < LENGTH marks /\
+  explicit (EL i (ev fuel rs)) /\ ~del (EL i (ev fuel rs)) /\
+  j = LENGTH (FILTER explicit (TAKE i (ev fuel rs))) /\
+  EL (LENGTH (FILTER (\e. ~del e) (TAKE i (ev fuel rs)))) slots = SOME v ==>
+  EL j (gas_mask_slots mask []
+          (MAP THE (FILTER IS_SOME
+             (MAP SND (FILTER (\(e,slot). explicit e) (ZIP (tev,slots))))))
+          gobs) = SOME v /\
+  EL j (gas_explicit marks rs) = v
+Proof
+  cheat
+QED
+
 (* The explicit readings are the given ones.  One mask and one list of tied
    values, the slots of tev's explicit events in order, serve every gobs. *)
 Theorem gas_mask_filling_explicit:
