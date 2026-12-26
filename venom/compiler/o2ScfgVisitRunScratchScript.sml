@@ -1507,6 +1507,35 @@ Proof
   `0 < LENGTH vs` by simp[LENGTH_NON_NIL] >> decide_tac
 QED
 
+Triviality scfg_bypass_matched_terminator:
+  fn_inst_wf f /\ EVERY o2_label_positions_ok (fn_insts f) /\
+  lookup_block a.bb_label f.fn_blocks = SOME a /\
+  lookup_block bb.bb_label f.fn_blocks = SOME bb /\
+  bb.bb_label = a.bb_label /\ bb_well_formed bb /\ can_bypass_jump f a b /\
+  (LAST a.bb_instructions).inst_opcode <> DJMP /\
+  get_instruction bb n = SOME i /\ is_terminator i.inst_opcode ==>
+  bb = a /\ i = LAST a.bb_instructions /\ i.inst_opcode = JNZ
+Proof
+  strip_tac >>
+  `bb = a` by metis_tac[optionTheory.SOME_11] >>
+  qpat_x_assum `bb = a` SUBST_ALL_TAC >>
+  `n < LENGTH a.bb_instructions /\ i = EL n a.bb_instructions` by
+    (qpat_x_assum `get_instruction a n = SOME i` mp_tac >>
+     simp[get_instruction_def,AllCaseEqs(),EQ_SYM_EQ]) >>
+  `n = PRE (LENGTH a.bb_instructions) /\ a.bb_instructions <> []` by
+    fs[bb_well_formed_def] >>
+  `i = LAST a.bb_instructions` by metis_tac[LAST_EL] >>
+  simp[] >>
+  `MEM a f.fn_blocks /\ MEM i a.bb_instructions` by
+    metis_tac[lookup_block_member_label,EL_MEM] >>
+  `inst_wf i /\ o2_label_positions_ok i` by
+    metis_tac[fn_inst_wf_def,EVERY_MEM,unitLabelMapIdentityTheory.fn_insts_MEM] >>
+  `LENGTH (nub (get_successors i)) = 2` by
+    (fs[can_bypass_jump_def,cfgTransformTheory.num_succs_def] >>
+     Cases_on `a.bb_instructions` >> gvs[bb_succs_def]) >>
+  metis_tac[o2ScfgDjumpTransferTheory.o2_two_successors_jnz]
+QED
+
 (* scfg_bypass_visit_step with scfg_own_sim, in the same two arms. *)
 Theorem scfg_bypass_visit_step_pair:
   scfg_visit_normal f /\ wf_function g /\ lookup_block a.bb_label f.fn_blocks = SOME a /\
