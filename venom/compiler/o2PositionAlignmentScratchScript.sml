@@ -29,6 +29,51 @@ Definition position_alignment_def:
            inserted D (EL k t.bb_instructions))
 End
 
+(* Two pseudo instructions of the block b, labelled l, that a stable partition
+   of its pseudo prefix swaps: the first is moved behind the second. *)
+Definition prefix_crossed_def:
+  prefix_crossed moved l b i j <=>
+    i < j /\ j < LENGTH b.bb_instructions /\ moved l i /\ ~moved l j /\
+    is_pseudo (EL i b.bb_instructions).inst_opcode /\
+    is_pseudo (EL j b.bb_instructions).inst_opcode
+End
+
+(* position_alignment for a pass that also partitions each block's pseudo
+   prefix: the moved instructions stand behind the others, each kind in the
+   source's order, and every other pair keeps its order. *)
+Definition partition_alignment_def:
+  partition_alignment rewrite inserted pairing moved (D:string set) fn g <=>
+    !l b t.
+      lookup_block l fn.fn_blocks = SOME b /\
+      lookup_block l g.fn_blocks = SOME t ==>
+      (!i j. i < j /\ j < LENGTH b.bb_instructions ==>
+             if prefix_crossed moved l b i j then pairing l j < pairing l i
+             else pairing l i < pairing l j) /\
+      (!i. i < LENGTH b.bb_instructions ==>
+           pairing l i < LENGTH t.bb_instructions /\
+           rewrite D (EL i b.bb_instructions)
+             (EL (pairing l i) t.bb_instructions)) /\
+      (!k. k < LENGTH t.bb_instructions /\
+           (!i. i < LENGTH b.bb_instructions ==> pairing l i <> k) ==>
+           inserted D (EL k t.bb_instructions))
+End
+
+Theorem position_alignment_partition:
+  position_alignment rewrite inserted pairing D fn g <=>
+  partition_alignment rewrite inserted pairing (\l i. F) D fn g
+Proof
+  simp[position_alignment_def, partition_alignment_def, prefix_crossed_def]
+QED
+
+(* The instruction j does not read v where a writer of v was moved behind
+   it. *)
+Definition prefix_reader_clear_def:
+  prefix_reader_clear moved v l b j <=>
+    !i. prefix_crossed moved l b i j /\
+        MEM v (EL i b.bb_instructions).inst_outputs ==>
+        ~MEM (Var v) (EL j b.bb_instructions).inst_operands
+End
+
 Theorem position_alignment_source:
   position_alignment rewrite inserted pairing D fn g /\
   lookup_block l fn.fn_blocks = SOME b /\

@@ -1159,6 +1159,35 @@ Proof
   metis_tac[inl_restore_unwritten_interval_path,inl_restore_unwritten_jumps_path,RTC_TRANSITIVE,transitive_def]
 QED
 
+(* The same along partition_alignment, at a position that reads v.  The cursor
+   keeps the order from a writer of v on, but where the partition swaps the
+   two, and prefix_reader_clear speaks for that case.  The closing position
+   splits its block as its cursor splits the result's.  STATED, NOT PROVED. *)
+Theorem restore_unwritten_path_pullback_partition:
+  wf_function fn /\ wf_function g /\
+  lookup_block h g.fn_blocks = SOME target /\ lookup_block h fn.fn_blocks = SOME source /\
+  j' < LENGTH target.bb_instructions /\ j < LENGTH source.bb_instructions /\
+  j' = cursor h j /\
+  (!l out. lookup_block l g.fn_blocks = SOME out ==>
+    ?old. lookup_block l fn.fn_blocks = SOME old /\
+      cursor l (LENGTH old.bb_instructions) = LENGTH out.bb_instructions /\
+      (!dst. MEM dst (extend_window_targets (LAST out.bb_instructions)) ==>
+             MEM dst (extend_window_targets (LAST old.bb_instructions))) /\
+      (!i. i < LENGTH old.bb_instructions /\ MEM v (EL i old.bb_instructions).inst_outputs ==>
+           MEM n (EL (cursor l i) out.bb_instructions).inst_outputs /\
+           !k. i < k /\ k <= LENGTH old.bb_instructions /\ ~prefix_crossed moved l old i k ==>
+               cursor l i < cursor l k)) /\
+  (!old. lookup_block c fn.fn_blocks = SOME old ==>
+    SUC r < LENGTH old.bb_instructions /\ cursor c r = r' /\
+    !i. i <= LENGTH old.bb_instructions ==> (r < i <=> r' < cursor c i)) /\
+  prefix_reader_clear moved v h source j /\
+  MEM (Var v) (EL j source.bb_instructions).inst_operands /\
+  RTC (inl_restore_unwritten_edge g n) (c,SUC r') (h,j') ==>
+  RTC (inl_restore_unwritten_edge fn v) (c,SUC r) (h,j)
+Proof
+  cheat
+QED
+
 Theorem restore_unwritten_path_pullback:
   wf_function fn /\ wf_function g /\
   lookup_block h g.fn_blocks = SOME target /\ lookup_block h fn.fn_blocks = SOME source /\
