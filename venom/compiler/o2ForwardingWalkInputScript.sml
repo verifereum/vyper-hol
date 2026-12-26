@@ -55,8 +55,8 @@ Theorem o2_forwarding_stage_shape_with:
   EVERY P unit.cu_context.ctx_functions /\
   (!meta fns rma fn. o1_fn_shape_at ShapeO2 unit.cu_context fn /\ o1_fn_row 0 fn /\ P fn ==>
      P (ircf_transform_function meta fns rma fn)) /\
-  (!rule meta fns rma fn. o1_fn_shape_at ShapeO2 unit.cu_context fn /\ o1_fn_row 0 fn /\ P fn ==>
-     P (ricf_transform_function rule meta fns rma fn)) /\
+  (!rule meta fns rma fn fn'. o1_fn_shape_at ShapeO2 unit.cu_context fn /\
+     o1_fn_row 0 fn /\ P fn /\ ricf_transform_function rule meta fns rma fn = SOME fn' ==> P fn') /\
   run_pipeline_stage rp (PS_MapFunctions ^forwarding_pair) unit supply =
     SOME (out,supply') ==>
   o1_ctx_shape_at ShapeO2 out.cu_context /\
@@ -81,10 +81,12 @@ Proof
           disch_then strip_assume_tac >> simp[] >>
           qexists_tac `old` >> simp[] >> metis_tac[SUBSET_TRANS]) >>
       rpt gen_tac >> strip_tac >>
-      mp_tac (BETA_RULE (Q.INST [`ctx` |-> `unit.cu_context`, `f` |-> `fn`]
-        ricf_pre_walk_fn_shape)) >> simp[] >>
-      disch_then strip_assume_tac >> simp[] >>
-      qexists_tac `old` >> simp[] >> metis_tac[SUBSET_TRANS]) >>
+      rename1 `ricf_transform_function _ _ _ _ fn = SOME next_fn` >>
+      mp_tac (BETA_RULE (Q.INST [`ctx` |-> `unit.cu_context`, `f` |-> `fn`,
+        `g` |-> `next_fn`] ricf_pre_walk_fn_shape)) >> simp[] >>
+      disch_then strip_assume_tac >> simp[] >> conj_tac
+      >- (qexists_tac `old` >> simp[] >> metis_tac[SUBSET_TRANS]) >>
+      metis_tac[]) >>
   strip_tac >>
   `ctx_fn_names out.cu_context = ctx_fn_names unit.cu_context` by
     (qpat_assum `MAP _ _ = MAP _ _`
@@ -140,12 +142,13 @@ Proof
           mp_tac (BETA_RULE (Q.INST [`f` |-> `fn`, `input_ctx` |-> `unit.cu_context`]
             ircf_pre_ssa_invoke_disjoint)) >>
           fs[o1_fn_row_def]) >>
+      rename1 `ricf_transform_function _ _ _ _ fn = SOME next_fn` >>
       imp_res_tac (BETA_RULE ricf_pre_walk_fn_shape) >>
       simp[] >> strip_tac >>
       `retpc_shape_ok fn /\ opaque_use_ok fn` by
         fs[o1_fn_shape_at_def, o2UnitShapeDefsTheory.fn_shape_ok_at_def] >>
-      mp_tac (BETA_RULE (Q.INST [`f` |-> `fn`, `input_ctx` |-> `unit.cu_context`]
-        ricf_pre_ssa_invoke_disjoint)) >>
+      mp_tac (BETA_RULE (Q.INST [`f` |-> `fn`, `out` |-> `next_fn`,
+        `input_ctx` |-> `unit.cu_context`] ricf_pre_ssa_invoke_disjoint)) >>
       fs[o1_fn_row_def]) >>
   simp[]
 QED
@@ -229,12 +232,13 @@ Proof
             forwarding_call_arity_origins_trans)) >> asm_rewrite_tac[] >>
           MATCH_MP_TAC (BETA_RULE (Q.INST [`input_ctx` |-> `unit.cu_context`]
             ircf_pre_walk_call_arity_origins)) >> first_assum ACCEPT_TAC) >>
+      rename1 `ricf_transform_function _ _ _ _ fn = SOME next_fn` >>
       qexists_tac `old` >> conj_tac >- simp[] >> conj_tac
       >- metis_tac[BETA_RULE ricf_pre_walk_fn_shape] >>
       MATCH_MP_TAC (BETA_RULE (Q.INST [`f` |-> `old`, `g` |-> `fn`,
-        `h` |-> `ricf_transform_function rule meta fns rma fn`]
+        `h` |-> `next_fn`]
         forwarding_call_arity_origins_trans)) >> asm_rewrite_tac[] >>
       MATCH_MP_TAC (BETA_RULE (Q.INST [`input_ctx` |-> `unit.cu_context`]
-        ricf_pre_walk_call_arity_origins)) >> first_assum ACCEPT_TAC) >>
+        ricf_pre_walk_call_arity_origins)) >> asm_rewrite_tac[]) >>
   simp[]
 QED
