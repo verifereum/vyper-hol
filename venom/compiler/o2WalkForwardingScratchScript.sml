@@ -5,8 +5,8 @@
  * last, which stood in o2WalkStageFactsScratch.  Statements and proofs are
  * verbatim.
  *
- * THIS THEORY DOES NOT BUILD: 18 statements are in the argument order the
- * steps had before main changed it.  No theory imports it.  A quotation it
+ * THIS THEORY DOES NOT BUILD: its proved statements over the steps are in the
+ * form the steps had before main changed it.  No theory imports it.  A quotation it
  * shares with o2WalkSrcInv is written in both.
  *)
 Theory o2WalkForwardingScratch
@@ -1908,15 +1908,15 @@ QED
    forwarded position is readonly-marked, so it is outside W and its
    write-set clause is vacuous. *)
 Theorem ricf_inline_ptr_ok_fn:
-  !fn_meta fns rma fn C P W.
+  !rule fn_meta fns rma fn fn' C P W.
     fn_inst_ids_distinct fn /\
     dalloca_roots_isolated P fn /\ untracked_copy_dst_isolated P fn /\
     o2_ptr_ok P fn /\ all_reachable fn /\ wf_function fn /\ fn_inst_wf fn /\
     scfg_opcode_outputs_single {ALLOCA; DALLOCA} fn /\
     (!nm k. rma_is_readonly rma nm k ==> k NOTIN W nm) /\
+    ricf_transform_function rule fn_meta fns rma fn = SOME fn' /\
     inline_ptr_ok P W (C with ctx_functions := [fn]) ==>
-    inline_ptr_ok P W
-      (C with ctx_functions := [ricf_transform_function fn_meta fns rma fn])
+    inline_ptr_ok P W (C with ctx_functions := [fn'])
 Proof
   cheat
 QED

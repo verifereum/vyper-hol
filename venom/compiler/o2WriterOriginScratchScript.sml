@@ -42,7 +42,8 @@ Proof
 QED
 
 Theorem ricf_writer_origin:
-  writer_origin fn (ricf_transform_function rule fn_meta ctx_fns rma fn)
+  ricf_transform_function rule fn_meta ctx_fns rma fn = SOME fn' ==>
+  writer_origin fn fn'
 Proof
   cheat
 QED
@@ -72,8 +73,9 @@ Proof
 QED
 
 Theorem ricf_transform_function_inst_ids_distinct:
-  fn_inst_ids_distinct fn ==>
-  fn_inst_ids_distinct (ricf_transform_function rule fn_meta ctx_fns rma fn)
+  fn_inst_ids_distinct fn /\
+  ricf_transform_function rule fn_meta ctx_fns rma fn = SOME fn' ==>
+  fn_inst_ids_distinct fn'
 Proof
   cheat
 QED
@@ -89,8 +91,9 @@ Proof
 QED
 
 Theorem ricf_preserves_wf_function:
-  wf_function fn ==>
-  wf_function (ricf_transform_function rule fn_meta ctx_fns rma fn)
+  wf_function fn /\
+  ricf_transform_function rule fn_meta ctx_fns rma fn = SOME fn' ==>
+  wf_function fn'
 Proof
   cheat
 QED
@@ -103,8 +106,9 @@ Proof
 QED
 
 Theorem ricf_preserves_all_reachable:
-  wf_function fn /\ all_reachable fn ==>
-  all_reachable (ricf_transform_function rule fn_meta ctx_fns rma fn)
+  wf_function fn /\ all_reachable fn /\
+  ricf_transform_function rule fn_meta ctx_fns rma fn = SOME fn' ==>
+  all_reachable fn'
 Proof
   cheat
 QED
@@ -215,9 +219,9 @@ QED
 
 (* Operands are rewritten by instruction id, hence the distinct ids. *)
 Theorem ricf_forwarding_image:
-  fn_inst_ids_distinct fn ==>
-  ^(forwarding_image (ricf_step,
-      ``ricf_transform_function rule fn_meta ctx_fns rma fn``))
+  fn_inst_ids_distinct fn /\
+  ricf_transform_function rule fn_meta ctx_fns rma fn = SOME fn' ==>
+  ^(forwarding_image (ricf_step, ``fn':ir_function``))
 Proof
   cheat
 QED
@@ -281,7 +285,7 @@ QED
 
 Theorem ricf_window_mcopy_origin:
   ^window_input /\
-  ricf_transform_function rule fn_meta ctx_fns rma fn = fn' ==>
+  ricf_transform_function rule fn_meta ctx_fns rma fn = SOME fn' ==>
   ^window_mcopy_origin
 Proof
   cheat
