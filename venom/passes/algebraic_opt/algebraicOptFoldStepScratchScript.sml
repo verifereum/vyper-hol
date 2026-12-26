@@ -1331,7 +1331,84 @@ Theorem ao_put_place_inv_chunk:
        MEM (i,pre ++ out ++ post) (ZIP (bb.bb_instructions,chunks))
 Proof
   strip_tac >>
-  reverse conj_tac >- cheat >>
+  reverse conj_tac >-
+    (drule venomInstTheory.FIND_MEM >> strip_tac >> drule venomInstTheory.FIND_P >> strip_tac >>
+     qpat_assum `ao_place_inv _ _ _ _ _ _ _ _`
+       (strip_assume_tac o REWRITE_RULE [ao_place_inv_def, ao_fold_shape_def]) >>
+     qpat_assum `MEM bb f0.fn_blocks` (qx_choose_then `n` strip_assume_tac o REWRITE_RULE [MEM_EL]) >>
+     qpat_x_assum `bb = _` (assume_tac o SYM) >>
+     qpat_assum `LIST_REL (\b0 b. ?chunks. _) _ _` (strip_assume_tac o BETA_RULE o ONCE_REWRITE_RULE [LIST_REL_EL_EQN]) >>
+     qpat_x_assum `!k. k < LENGTH f0.fn_blocks ==> ?chunks. _` (qspec_then `n` mp_tac) >> asm_simp_tac bool_ss [] >> strip_tac >>
+     rename1 `(EL n g.fn_blocks).bb_instructions = FLAT parts` >>
+     qpat_assum `MEM i bb.bb_instructions` (qx_choose_then `m` strip_assume_tac o REWRITE_RULE [MEM_EL]) >> qpat_x_assum `i = _` (assume_tac o SYM) >>
+     qpat_assum `LIST_REL _ bb.bb_instructions parts` (strip_assume_tac o BETA_RULE o ONCE_REWRITE_RULE [LIST_REL_EL_EQN]) >>
+     qpat_assum `!k. k < LENGTH bb.bb_instructions ==> _` (fn th =>
+       strip_assume_tac (REWRITE_RULE [ASSUME ``EL m bb.bb_instructions = i``]
+         (MATCH_MP (Q.SPEC `m` th) (ASSUME ``m < LENGTH bb.bb_instructions``)))) >>
+     `?owner. MEM owner (EL m parts) /\ owner.inst_id = i.inst_id /\ owner.inst_outputs = i.inst_outputs` by
+       first_assum (ACCEPT_TAC o cj 6 o REWRITE_RULE [ao_place_def]) >>
+     `!u. MEM u (EL m parts) ==> MEM u (fn_insts g)` by metis_tac[MEM_FLAT, MEM_fn_insts, EL_MEM] >>
+     `MEM j (EL m parts)` by metis_tac[fn_insts_id_unique] >>
+     `j.inst_id = SND (SND p)` by metis_tac[] >>
+     `ao_waiting f0 (truthy UNION flipped) i (EL m parts)` by
+       (qpat_assum `MEM i.inst_id _ ==> ao_waiting _ _ i _` mp_tac >> simp[]) >>
+     qpat_assum `MEM j (EL m parts)` (qx_choose_then `pre` (qx_choose_then `post` assume_tac) o REWRITE_RULE [MEM_SPLIT]) >>
+     `ALL_DISTINCT (MAP (\u. u.inst_id) (FLAT parts))` by metis_tac[fn_inst_ids_block_distinct, EL_MEM] >>
+     `ALL_DISTINCT (MAP (\u. u.inst_id) bb.bb_instructions)` by metis_tac[fn_inst_ids_block_distinct] >>
+     qabbrev_tac `cs = LUPDATE (pre ++ out ++ post) m parts` >>
+     `LENGTH g'.fn_blocks = LENGTH f0.fn_blocks` by simp[ao_put_def] >>
+     `LENGTH cs = LENGTH bb.bb_instructions` by simp[Abbr`cs`] >>
+     `MEM (bb,EL n g'.fn_blocks) (ZIP (f0.fn_blocks,g'.fn_blocks))` by
+       (simp[MEM_ZIP] >> qexists_tac `n` >> simp[]) >>
+     `(EL n g'.fn_blocks).bb_instructions = FLAT cs` by
+       (qpat_assum `g' = _` SUBST1_TAC >> simp[ao_put_def, Abbr`cs`, EL_MAP] >>
+        mp_tac (Q.INST [`cs` |-> `parts`, `m` |-> `m`, `i` |-> `j`,
+          `pre` |-> `pre`, `post` |-> `post`] ao_put_chunk) >> simp[]) >>
+     `!k. k < LENGTH bb.bb_instructions /\ k <> m ==>
+       ao_place ctx f0 s0 (ao_value_rel truthy' flipped) bb (EL k bb.bb_instructions) (EL k cs) /\
+       (MEM (EL k bb.bb_instructions).inst_id (MAP (SND o SND) rest) ==>
+        ao_waiting f0 (truthy' UNION flipped) (EL k bb.bb_instructions) (EL k cs))` by
+       (gen_tac >> strip_tac >>
+        `EL k cs = EL k parts` by simp[Abbr`cs`, EL_LUPDATE] >>
+        qpat_assum `!q. q < LENGTH bb.bb_instructions ==> _` (fn th =>
+          strip_assume_tac (MATCH_MP (Q.SPEC `k` th) (ASSUME ``k < LENGTH bb.bb_instructions``))) >>
+        `!u. MEM u (EL k parts) ==> MEM u (fn_insts g')` by
+          (rpt strip_tac >> `MEM u (EL k cs)` by metis_tac[] >>
+           metis_tac[MEM_FLAT, MEM_fn_insts, EL_MEM]) >>
+        `EL k bb.bb_instructions <> i` by
+          (strip_tac >>
+           qpat_assum `ALL_DISTINCT (MAP _ bb.bb_instructions)` (mp_tac o Q.SPECL [`k`, `m`] o REWRITE_RULE [EL_ALL_DISTINCT_EL_EQ]) >>
+           simp[EL_MAP]) >>
+        conj_tac >-
+          (irule ao_place_more_truthy >> qexists_tac `truthy` >> simp[] >> rpt strip_tac
+           >- (`MEM x i.inst_outputs` by metis_tac[] >>
+               `EL k bb.bb_instructions = i` by
+                 (irule venomWfPropsTheory.ssa_outputs_same_inst >>
+                  simp[GSYM fn_insts_def] >> conj_tac
+                  >- (qexists_tac `f0` >> fs[wf_ssa_def] >> metis_tac[MEM_fn_insts, EL_MEM]) >>
+                  qexists_tac `x` >> simp[]) >>
+               metis_tac[]) >>
+           metis_tac[]) >>
+        strip_tac >>
+        `ao_waiting f0 (truthy UNION flipped) (EL k bb.bb_instructions) (EL k parts)` by
+          (qpat_assum `MEM (EL k bb.bb_instructions).inst_id _ ==> ao_waiting _ _ _ _` mp_tac >> simp[]) >>
+        fs[ao_waiting_def, SUBSET_DEF] >> metis_tac[]) >>
+     `~MEM i.inst_id (MAP (SND o SND) rest)` by metis_tac[ao_place_id_not_ahead] >>
+     `EL m cs = pre ++ out ++ post` by simp[Abbr`cs`, EL_LUPDATE] >>
+     `ao_waiting f0 (truthy UNION flipped) i (pre ++ [j] ++ post)` by
+       (qpat_assum `EL m parts = _` (fn th =>
+          qpat_assum `ao_waiting f0 (truthy UNION flipped) i (EL m parts)` (mp_tac o REWRITE_RULE [th])) >>
+        REWRITE_TAC[GSYM APPEND_ASSOC, APPEND]) >>
+     `ao_place ctx f0 s0 (ao_value_rel truthy' flipped) bb i (EL m cs)` by metis_tac[] >>
+     `LIST_REL (\src c. ao_place ctx f0 s0 (ao_value_rel truthy' flipped) bb src c /\
+        (MEM src.inst_id (MAP (SND o SND) rest) ==> ao_waiting f0 (truthy' UNION flipped) src c))
+        bb.bb_instructions cs` by
+       (simp[LIST_REL_EL_EQN] >> rpt strip_tac >>
+        rename1 `k < LENGTH bb.bb_instructions` >> Cases_on `k = m` >> fs[] >> metis_tac[]) >>
+     qexistsl_tac [`EL n g'.fn_blocks`, `cs`, `pre`, `post`] >>
+     asm_simp_tac bool_ss [] >>
+     simp[MEM_ZIP] >> conj_tac >- metis_tac[] >>
+     qexists_tac `m` >> simp[]) >>
   drule venomInstTheory.FIND_MEM >> strip_tac >>
   drule venomInstTheory.FIND_P >> strip_tac >>
   qpat_assum `ao_place_inv _ _ _ _ _ _ _ _`
