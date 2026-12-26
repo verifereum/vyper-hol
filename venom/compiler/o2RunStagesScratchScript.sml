@@ -3519,10 +3519,89 @@ Proof
   DISCH_THEN ACCEPT_TAC
 QED
 
+(* What PhiElimination does to one instruction, as the restore carry reads it:
+   a PHI stays or becomes an ASSIGN of the same outputs, which reads a name of
+   D only if the PHI reads one.  STATED, NOT PROVED. *)
+Overload "phi_window_rewrite"[local] = ``
+  \(D:string set) i j. j.inst_outputs = i.inst_outputs /\
+    (i.inst_opcode <> PHI ==> j = i) /\
+    (i.inst_opcode = PHI ==> MEM j.inst_opcode [PHI; ASSIGN]) /\
+    (!w. w IN D /\ MEM (Var w) j.inst_operands ==>
+         ?u. u IN D /\ MEM (Var u) i.inst_operands)``;
+
+(* The PHIs the pass converts, which its partition puts behind the block's
+   other pseudo instructions. *)
+Overload "phi_window_moved"[local] = ``
+  \fn l i. ?b. lookup_block l fn.fn_blocks = SOME b /\
+    i < LENGTH b.bb_instructions /\
+    cfg_reachable_of (cfg_analyze fn) l /\
+    phiOrigins$phi_single_origin (dfg_build_function fn)
+      (EL i b.bb_instructions) <> NONE``;
+
+(* The two end facts are the ones partition_alignment_path_premises_targets
+   asks of its cursor.  Both hypotheses are in
+   phi_transform_function_o2_restore_discipline: wf_function by the shape,
+   fn_pseudos_prefix by the row (R10 at 2, 10 and 17). *)
+Theorem phi_transform_function_partition_alignment:
+  wf_function fn /\ fn_pseudos_prefix fn ==>
+  ?pairing.
+    partition_alignment phi_window_rewrite (\D i. F) pairing
+      (phi_window_moved fn) (pointer_derived_vars fn (set roots)) fn
+      (phiTransform$transform_function fn) /\
+    !l b t.
+      lookup_block l fn.fn_blocks = SOME b /\
+      lookup_block l (phiTransform$transform_function fn).fn_blocks = SOME t ==>
+      pairing l (LENGTH b.bb_instructions) = LENGTH t.bb_instructions /\
+      pairing l (LENGTH b.bb_instructions - 1) = LENGTH t.bb_instructions - 1
+Proof
+  cheat
+QED
+
 (* PhiElimination at positions 3, 11 and 18. *)
 Theorem phi_transform_function_o2_restore_discipline:
   ^(transform_keep ``[2; 10; 17]`` ``T``
       ``phiTransform$transform_function fn``)
+Proof
+  cheat
+QED
+
+(* What AffineFolding does to one instruction, as the restore carry reads it:
+   sccp_window_rewrite with the operand clause widened by the one new name, the
+   effective base of a name the source instruction reads.  STATED, NOT
+   PROVED. *)
+Overload "af_window_rewrite"[local] = ``
+  \fn (D:string set) i j. j.inst_outputs = i.inst_outputs /\
+    (!w. MEM (Var w) j.inst_operands ==>
+         MEM (Var w) i.inst_operands \/
+         ?u target. MEM (Var u) i.inst_operands /\
+           af_effective_base (dfg_build_function fn) {} (Var u) target = Var w) /\
+    (j.inst_opcode = DALLOCA <=> i.inst_opcode = DALLOCA) /\
+    (j.inst_opcode = SETFMP <=> i.inst_opcode = SETFMP) /\
+    (i.inst_opcode = SETFMP ==> j = i) /\
+    (is_terminator i.inst_opcode ==>
+       !dst. MEM dst (extend_window_targets j) ==>
+             MEM dst (extend_window_targets i))``
+
+(* AffineFolding maps each block's instructions in place and inserts none.
+   Suppliers: af_transform_function_def; af_ptr_rewrite_operands
+   (o2CodeRowsScratch, local) at a rewritten ADD or SUB. *)
+Theorem af_transform_function_position_alignment:
+  position_alignment (af_window_rewrite fn) (\D i. F) (\l n. n) D fn
+    (affineFoldingDefs$af_transform_function fn)
+Proof
+  cheat
+QED
+
+(* On a path from the restore that does not write the effective base, no
+   position reads the name the base was found from.  R8 gives ssa_form. *)
+Theorem af_effective_base_redefined_before_use:
+  wf_function fn /\ ssa_form fn /\
+  inl_restore_redefined_before_use fn closing r (pointer_derived_vars fn {v}) /\
+  af_effective_base (dfg_build_function fn) {} (Var u) target = Var w /\
+  w IN pointer_derived_vars fn {v} /\
+  RTC (inl_restore_unwritten_edge fn w) (closing.bb_label,SUC r) (lbl,k) /\
+  lookup_block lbl fn.fn_blocks = SOME b /\ k < LENGTH b.bb_instructions ==>
+  ~MEM (Var u) (EL k b.bb_instructions).inst_operands
 Proof
   cheat
 QED
