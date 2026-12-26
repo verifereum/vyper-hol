@@ -3277,6 +3277,47 @@ Proof
   cheat
 QED
 
+(* What AffineFolding does to one instruction, as the restore carry reads it:
+   sccp_window_rewrite with the operand clause widened by the one new name, the
+   effective base of a name the source instruction reads.  STATED, NOT
+   PROVED. *)
+Overload "af_window_rewrite"[local] = ``
+  \fn (D:string set) i j. j.inst_outputs = i.inst_outputs /\
+    (!w. MEM (Var w) j.inst_operands ==>
+         MEM (Var w) i.inst_operands \/
+         ?u target. MEM (Var u) i.inst_operands /\
+           af_effective_base (dfg_build_function fn) {} (Var u) target = Var w) /\
+    (j.inst_opcode = DALLOCA <=> i.inst_opcode = DALLOCA) /\
+    (j.inst_opcode = SETFMP <=> i.inst_opcode = SETFMP) /\
+    (i.inst_opcode = SETFMP ==> j = i) /\
+    (is_terminator i.inst_opcode ==>
+       !dst. MEM dst (extend_window_targets j) ==>
+             MEM dst (extend_window_targets i))``
+
+(* AffineFolding maps each block's instructions in place and inserts none.
+   Suppliers: af_transform_function_def; af_ptr_rewrite_operands
+   (o2CodeRowsScratch, local) at a rewritten ADD or SUB. *)
+Theorem af_transform_function_position_alignment:
+  position_alignment (af_window_rewrite fn) (\D i. F) (\l n. n) D fn
+    (affineFoldingDefs$af_transform_function fn)
+Proof
+  cheat
+QED
+
+(* On a path from the restore that does not write the effective base, no
+   position reads the name the base was found from.  R8 gives ssa_form. *)
+Theorem af_effective_base_redefined_before_use:
+  wf_function fn /\ ssa_form fn /\
+  inl_restore_redefined_before_use fn closing r (pointer_derived_vars fn {v}) /\
+  af_effective_base (dfg_build_function fn) {} (Var u) target = Var w /\
+  w IN pointer_derived_vars fn {v} /\
+  RTC (inl_restore_unwritten_edge fn w) (closing.bb_label,SUC r) (lbl,k) /\
+  lookup_block lbl fn.fn_blocks = SOME b /\ k < LENGTH b.bb_instructions ==>
+  ~MEM (Var u) (EL k b.bb_instructions).inst_operands
+Proof
+  cheat
+QED
+
 (* AffineFolding at positions 4 and 15. *)
 Theorem af_transform_function_o2_restore_discipline:
   ^(transform_keep ``[3; 14]`` ``T``
