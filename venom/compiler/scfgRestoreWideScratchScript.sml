@@ -410,32 +410,6 @@ Proof
      fs[MEM_MAP, Abbr `k`] >> metis_tac[DECIDE “r < k:num ==> ~(k <= r)”]
 QED
 
-(* ===== Removing unreachable blocks ===== *)
-
-(* Serves inl_restore_remove_unreachable_window (:4211). *)
-Theorem scfg_wide_remove_unreachable_window:
-  ^(nb ``
-  wf_function fn /\
-  ^edge_fact fn /\
-  ^window phis fn opening a mids closing r v /\
-  MEM closing (remove_unreachable_blocks fn).fn_blocks ==>
-  ^window phis (remove_unreachable_blocks fn)
-    opening a (FILTER (\bb. fn_reachable fn bb.bb_label) mids) closing r v``)
-Proof
-  cheat
-QED
-
-(* Serves inl_restore_discipline_remove_unreachable (:4300). *)
-Theorem scfg_wide_discipline_remove_unreachable:
-  ^(nb ``
-  wf_function fn /\
-  ^edge_fact fn /\
-  ^discipline phis fn ==>
-  ^discipline phis (remove_unreachable_blocks fn)``)
-Proof
-  cheat
-QED
-
 (* ===== The bypass ===== *)
 
 (* Serves inl_restore_bypass_label_region (:4348). *)
