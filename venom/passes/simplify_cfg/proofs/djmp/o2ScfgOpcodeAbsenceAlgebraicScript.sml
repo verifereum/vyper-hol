@@ -158,7 +158,9 @@ Theorem cmp_flip_scan_opcode_absence:
   ao_cmp_flip_scan dfg xs = (flips,removes,inserts) ==>
   !id op w orig. MEM (id,op,w,orig) flips ==> op <> excluded
 Proof
-  cheat
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  drule_all ao_cmp_flip_scan_flip_origin >> strip_tac >>
+  metis_tac[comparator_flip_opcode_absence]
 QED
 
 Theorem apply_flip_opcode_absence:
