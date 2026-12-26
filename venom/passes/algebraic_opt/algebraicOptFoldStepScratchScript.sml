@@ -15,7 +15,7 @@ Ancestors
   algebraicOptDefs algebraicOptReachabilityProofs algebraicOptRelationProofs
   algebraicOptChainProofs algebraicOptChainAvailabilityProofs venomExecProps
   algebraicOptTraceProofs
-  algebraicOptCmpChunkProofs o2UnitShapeDefs passSharedDefs
+  algebraicOptCmpChunkProofs algebraicOptCmpPhiProofs o2UnitShapeDefs passSharedDefs
   algebraicOptMainProducerProofs allocaRemapSSA dfgAnalysisProps
   dfgDefs rangeAnalysisDefs irSupply venomFnScheduleRunner
   stateEquiv venomExecSemantics venomWf venomInst venomState
@@ -743,7 +743,86 @@ Theorem ao_place_more_truthy:
          is_truthy_inst u.inst_opcode) ==>
   ao_place ctx f0 s0 (ao_value_rel truthy' flipped) bb i chunk
 Proof
-  cheat
+  strip_tac >>
+  qabbrev_tac `D = {x | x IN truthy' /\ x NOTIN truthy /\ x NOTIN flipped /\
+    MEM x (fn_ir_vars f0) /\ ?u. MEM u chunk /\ MEM (Var x) u.inst_operands}` >>
+  `!cs k a b. EVERY (\u. inst_wf u /\
+        (!x. x IN D ==> ~MEM x u.inst_outputs /\
+          (MEM (Var x) u.inst_operands ==> is_truthy_inst u.inst_opcode))) cs /\
+      (1 < LENGTH cs ==> EVERY (\u. ~is_terminator u.inst_opcode) cs) /\
+      state_equiv D a b /\
+      (!x. x IN D ==> ao_main_lookup F (lookup_var x a) (lookup_var x b)) ==>
+      result_equiv D (ao_cmp_exec_chunk k ctx cs a) (ao_cmp_exec_chunk k ctx cs b)` by
+    (Induct >> simp[ao_cmp_exec_chunk_def, result_equiv_def] >> rpt gen_tac >> strip_tac >>
+     `result_equiv D (step_inst k ctx h a) (step_inst k ctx h b)` by
+       (Cases_on `is_truthy_inst h.inst_opcode`
+        >- (rewrite_tac[stateEquivPropsTheory.result_equiv_is_lift_result] >>
+            irule ao_truthy_step_equiv >> simp[] >> rpt strip_tac >>
+            Cases_on `x IN D` >> fs[ao_main_lookup_def, state_equiv_def, execution_equiv_def] >>
+            Cases_on `lookup_var x b` >> metis_tac[]) >>
+        irule execEquivProofsTheory.step_inst_result_equiv_full >> simp[] >> metis_tac[]) >>
+     Cases_on `step_inst k ctx h a` >> Cases_on `step_inst k ctx h b` >>
+     gvs[result_equiv_def] >>
+     rename1 `step_inst k ctx h a = OK c` >>
+     rename1 `step_inst k ctx h b = OK d` >>
+     `state_equiv D (c with vs_inst_idx := SUC a.vs_inst_idx)
+                      (d with vs_inst_idx := SUC b.vs_inst_idx)` by
+       fs[state_equiv_def, execution_equiv_def, lookup_var_def] >>
+     Cases_on `cs` >- simp[ao_cmp_exec_chunk_def, result_equiv_def] >>
+     first_x_assum irule >> simp[] >>
+     `~is_terminator h.inst_opcode` by fs[] >>
+     simp[lookup_var_def] >> rpt strip_tac >>
+     metis_tac[venomInstPropsTheory.step_preserves_non_output_vars, lookup_var_def]) >>
+  qpat_x_assum `ao_place _ _ _ _ _ _ _` (strip_assume_tac o REWRITE_RULE [ao_place_def]) >>
+  rewrite_tac[ao_place_def] >> asm_simp_tac bool_ss [] >>
+  conj_tac >- (qexists_tac `j` >> simp[]) >>
+  ntac 3 (conj_tac >- first_assum ACCEPT_TAC) >>
+  map_every qx_gen_tac [`n`, `k`, `s`, `t`] >> strip_tac >>
+  qabbrev_tac `r = t with vs_vars :=
+    FUNION (DRESTRICT s.vs_vars D) (DRESTRICT t.vs_vars (COMPL D))` >>
+  `!x. lookup_var x r = if x IN D then lookup_var x s else lookup_var x t` by
+    (rw[Abbr `r`, lookup_var_def, finite_mapTheory.FLOOKUP_DRESTRICT, finite_mapTheory.FLOOKUP_FUNION] >>
+     CASE_TAC >> simp[]) >>
+  `ao_same_frame s r /\ state_equiv D r t` by
+    fs[ao_same_frame_def, state_equiv_def, execution_equiv_def, Abbr `r`] >>
+  `!j x. MEM j chunk /\ MEM (Var x) j.inst_operands /\ MEM x (fn_ir_vars f0) ==>
+    ao_value_rel truthy flipped x (lookup_var x s) (lookup_var x r)` by
+    (map_every qx_gen_tac [`u`, `x`] >> strip_tac >> Cases_on `x IN D`
+     >- (`x NOTIN flipped /\ x NOTIN truthy` by fs[Abbr `D`] >>
+         Cases_on `lookup_var x s` >> simp[ao_value_rel_def, ao_main_lookup_def]) >>
+     `x NOTIN flipped ==> (x IN truthy <=> x IN truthy')` by
+       (qpat_x_assum `x NOTIN D` mp_tac >> simp[Abbr `D`] >> metis_tac[SUBSET_DEF]) >>
+     qpat_x_assum `!j x. _ ==> ao_value_rel truthy' flipped _ _ _`
+       (qspecl_then [`u`, `x`] mp_tac) >>
+     Cases_on `x IN flipped` >> fs[ao_value_rel_def]) >>
+  qpat_x_assum `!n k s t. _ ==> _ /\ _` (qspecl_then [`n`, `k`, `s`, `r`] mp_tac) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+  `!x. x IN D ==> x NOTIN flipped /\ ~MEM x i.inst_outputs /\
+     ao_main_lookup F (lookup_var x r) (lookup_var x t)` by
+    (rw[Abbr `D`] >> rename1 `MEM u chunk` >>
+     qpat_assum `!j x. _ ==> ao_value_rel truthy' flipped _ _ _`
+       (qspecl_then [`u`, `x`] mp_tac) >> fs[ao_value_rel_def]) >>
+  `!x a b. ao_value_rel truthy flipped x a b ==> ao_value_rel truthy' flipped x a b` by
+    (rpt strip_tac >> Cases_on `x IN flipped` >> Cases_on `x IN truthy` >> Cases_on `x IN truthy'` >>
+     gvs[SUBSET_DEF, ao_value_rel_def, ao_main_lookup_def] >> Cases_on `a` >> fs[]) >>
+  conj_tac
+  >- (strip_tac >>
+      `result_equiv D (ao_cmp_exec_chunk k ctx chunk r) (ao_cmp_exec_chunk k ctx chunk t)` by
+        (first_x_assum irule >> fs[EVERY_MEM] >> rpt strip_tac >>
+         fs[Abbr `D`] >> metis_tac[]) >>
+      Cases_on `ao_cmp_exec_chunk k ctx chunk r` >> Cases_on `ao_cmp_exec_chunk k ctx chunk t` >>
+      fs[result_equiv_def] >> Cases_on `step_inst k ctx i s` >> fs[lift_result_def] >>
+      qpat_x_assum `!cs k a b. _` kall_tac >>
+      FULL_SIMP_TAC bool_ss [ao_same_frame_def, state_equiv_def, execution_equiv_def,
+        IN_UNIV, stateFrameTheory.execution_frame_updates, venom_state_accfupds] >> metis_tac[]) >>
+  qpat_x_assum `!cs k a b. _` kall_tac >> rpt strip_tac >>
+  `MEM (HD chunk) chunk` by (Cases_on `chunk` >> fs[]) >>
+  `eval_one_phi r (HD chunk) = eval_one_phi t (HD chunk)` by
+    (match_mp_tac (Q.SPECL [`D`, `{}`, `r`, `t`, `HD chunk`] ao_cmp_eval_one_phi) >>
+     FULL_SIMP_TAC bool_ss [algebraicOptCmpSimulationProofsTheory.ao_cmp_state_rel_def,
+       state_equiv_def, execution_equiv_def, NOT_IN_EMPTY] >>
+     fs[EVERY_MEM, Abbr `D`, is_truthy_inst_def] >> metis_tac[]) >>
+  metis_tac[]
 QED
 
 (* A put on the visited slot.  The new chunk is a place, whatever else the
