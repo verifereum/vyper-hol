@@ -847,11 +847,12 @@ QED
 
 (* Cut is the index of the source jump that the chain splice drops.
    The terminal common visit can be matched without stepping past it. *)
-Triviality scfg_chain_own_visit_pair:
-  m = (\j. if j < cut then j else SUC j) /\
+Triviality scfg_own_visit_pair_cut:
+  (!j. j < LENGTH ws ==> m j = if j < cut then j else SUC j) /\
   (!j. j < LENGTH ws ==> m j < LENGTH us /\
-    ?e e' f g i s t. EL (m j) us = (e,f,i,s) /\ EL j ws = (e',g,i,t) /\
-      scfg_data_agree s t /\ (SUC j < LENGTH ws ==> ~is_terminator i.inst_opcode)) /\
+    ?e e' f g i i' s t. EL (m j) us = (e,f,i,s) /\ EL j ws = (e',g,i',t) /\
+      scfg_inst_agree i i' /\ scfg_data_agree s t /\
+      (SUC j < LENGTH ws ==> i' = i /\ ~is_terminator i.inst_opcode)) /\
   (cut < LENGTH ws ==> ?e f i s t. EL cut us = (e,f,i,s) /\
      is_terminator i.inst_opcode /\ step_inst_base i s = OK t /\
      !G tn. entry_prov f t G = G /\ entry_taint_vars f t tn = tn) ==>
@@ -859,7 +860,7 @@ Triviality scfg_chain_own_visit_pair:
 Proof
   strip_tac >> simp[scfg_own_sim_def] >> conj_tac
   >- (rpt gen_tac >> strip_tac >>
-      qpat_assum `!j. j < LENGTH ws ==> _`
+      qpat_assum `!j. j < LENGTH ws ==> m j < LENGTH us /\ _`
         (qspec_then `k` mp_tac) >> impl_tac >- first_assum ACCEPT_TAC >>
       strip_tac >> gvs[scfg_inst_agree_def]) >>
   qx_genl_tac [`call`,`PG`,`G0`,`tn0`,`k`,`G'`,`tn'`] >>
@@ -873,17 +874,19 @@ Proof
       `us <> []` by (Cases_on `us` >> fs[]) >>
       `own_visit_ghosts call PG G0 tn0 us 0 G0 tn0` by
         metis_tac[cj 1 own_visit_ghosts_rules] >>
+      `m 0 = if 0 < cut then 0 else 1` by simp[] >>
       Cases_on `cut` >> gvs[] >>
       metis_tac[SIMP_RULE (srw_ss()) []
         (Q.INST [`cut` |-> `0`] scfg_own_ghost_skip_jump)]) >>
   rpt gen_tac >> strip_tac >>
   `SUC k < LENGTH ws` by metis_tac[scfg_own_ghost_index] >>
   `k < LENGTH ws` by decide_tac >>
-  qpat_assum `!j. j < LENGTH ws ==> _` (qspec_then `k` mp_tac) >>
+  qpat_assum `!j. j < LENGTH ws ==> m j < LENGTH us /\ _` (qspec_then `k` mp_tac) >>
   impl_tac >- first_assum ACCEPT_TAC >> strip_tac >>
   `m (SUC k) < LENGTH us` by metis_tac[] >>
-  `SUC (m k) <= m (SUC k)` by
-    (qpat_assum `m = _` SUBST1_TAC >> simp[] >> decide_tac) >>
+  `m k = if k < cut then k else SUC k` by simp[] >>
+  `m (SUC k) = if SUC k < cut then SUC k else SUC (SUC k)` by simp[] >>
+  `SUC (m k) <= m (SUC k)` by decide_tac >>
   `own_visit_ghosts call PG G0 tn0 us (SUC (m k)) G' tn'` by
     (irule scfg_own_ghost_ordinary_pair >>
      conj_tac >- first_assum ACCEPT_TAC >> conj_tac >- decide_tac >>
@@ -893,9 +896,24 @@ Proof
   >- (`m k = k /\ m (SUC k) = SUC cut` by simp[] >>
       `cut < LENGTH ws` by decide_tac >>
       metis_tac[scfg_own_ghost_skip_jump]) >>
-  `m (SUC k) = SUC (m k)` by
-    (qpat_assum `m = _` SUBST1_TAC >> simp[] >> decide_tac) >>
+  `m (SUC k) = SUC (m k)` by decide_tac >>
   metis_tac[]
+QED
+
+Triviality scfg_chain_own_visit_pair:
+  m = (\j. if j < cut then j else SUC j) /\
+  (!j. j < LENGTH ws ==> m j < LENGTH us /\
+    ?e e' f g i s t. EL (m j) us = (e,f,i,s) /\ EL j ws = (e',g,i,t) /\
+      scfg_data_agree s t /\ (SUC j < LENGTH ws ==> ~is_terminator i.inst_opcode)) /\
+  (cut < LENGTH ws ==> ?e f i s t. EL cut us = (e,f,i,s) /\
+     is_terminator i.inst_opcode /\ step_inst_base i s = OK t /\
+     !G tn. entry_prov f t G = G /\ entry_taint_vars f t tn = tn) ==>
+  scfg_own_sim fn (K F) m us ws
+Proof
+  strip_tac >>
+  irule scfg_own_visit_pair_cut >> conj_tac
+  >- metis_tac[scfg_inst_agree_def] >>
+  qexists_tac `cut` >> simp[]
 QED
 
 Triviality scfg_trace_block_own_nonlast:
