@@ -14,7 +14,7 @@ Ancestors
   venomExecSemantics venomInst venomState pred_set finite_map list
   o1FnScheduleDecomp memLocDefs o2LateRowJoinScratch venomWeakSsaDefs
   fmpStageFmpStepsRetInvokeObserved fmpStageFmpStepsCallAbi fmpStepBridge
-  fmpRestoreErase fmpLowerDefs
+  fmpRestoreErase fmpLowerDefs fmpStageOpBase
 
 (* ===== Labels in the mixed context ===== *)
 
@@ -310,7 +310,8 @@ Proof
      `o2_fn_row 37 fn` by metis_tac[] >>
      drule_all o2_fn_row_37_reach_cover >> strip_tac >>
      fs[o2_fn_row_def, wf_ssa_def, EVERY_MEM]) >>
-  metis_tac[]
+  drule o1_static_inv_fmp_input_clauses >> strip_tac >>
+  fs[EVERY_MEM] >> metis_tac[]
 QED
 
 (* ===== From the functions to the whole context ===== *)
