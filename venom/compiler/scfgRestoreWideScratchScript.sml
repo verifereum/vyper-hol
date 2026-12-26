@@ -857,7 +857,7 @@ Theorem inl_restore_inside_block:
   inl_restore_inside opening j mids closing r bb k ==>
   bb = opening \/ MEM bb mids \/ bb = closing
 Proof
-  cheat
+  rw[inl_restore_inside_def] >> metis_tac[]
 QED
 
 (* The fix-up of one block, position by position: PHIs may trade places among
