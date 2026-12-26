@@ -2485,6 +2485,56 @@ Proof
      impl_tac >- (ASM_REWRITE_TAC[] >> Cases_on `bb_succs b` >> fs[LENGTH_EQ_NUM_compute]) >> metis_tac[]) >> simp[]
 QED
 
+Theorem scfg_visit_run_fold_pair:
+  (!us St m. Q St m us []) /\
+  (!n k d d' s t. 2 * SUC n <= k /\ A s t ==>
+    ?us xs vs St m.
+      frame_visits p (trace_blocks p d k C f s) = us ++ vs /\
+      scfg_visit_map us xs St m /\
+      ((frame_visits p (trace_blocks p d' (SUC n) C g t) = xs /\
+        Q St m (us ++ vs) xs) \/
+       ?k' ds u v.
+         2 * n <= k' /\ A u v /\
+         vs = frame_visits p (trace_blocks p ds k' C f u) /\
+         frame_visits p (trace_blocks p d' (SUC n) C g t) =
+           xs ++ frame_visits p (trace_blocks p (SUC d') n C g v) /\
+         xs <> [] /\ ~St (LENGTH xs - 1) /\
+         EVERY (\w. (!R. (visit_step R w).re_vars = R.re_vars) /\
+           (case w of (e,fn,i,z) => dyn_alloc_site i z = NONE))
+           (DROP (SUC (m (LENGTH xs - 1))) us) /\
+         !ys St2 m2.
+           ys = frame_visits p (trace_blocks p (SUC d') n C g v) /\
+           scfg_visit_map vs ys St2 m2 /\ Q St2 m2 vs ys ==>
+           Q (\j. if j < LENGTH xs then St j else St2 (j - LENGTH xs))
+             (\j. if j < LENGTH xs then m j
+                  else LENGTH us + m2 (j - LENGTH xs))
+             (us ++ vs) (xs ++ ys))) ==>
+  !n k d d' s t. 2 * n <= k /\ A s t ==>
+    ?St m.
+      scfg_visit_map (frame_visits p (trace_blocks p d k C f s))
+        (frame_visits p (trace_blocks p d' n C g t)) St m /\
+      Q St m (frame_visits p (trace_blocks p d k C f s))
+        (frame_visits p (trace_blocks p d' n C g t))
+Proof
+  disch_then (CONJUNCTS_THEN2 assume_tac assume_tac) >> Induct
+  >- (rpt strip_tac >> qexistsl_tac [`K F`,`I`] >>
+      simp[trace_blocks_zero,frame_visits_def,dyn_visit_sim_def]) >>
+  rpt strip_tac >>
+  qpat_assum `!n k d d' s t. _ ==> _` (qspecl_then [`n`,`k`,`d`,`d'`,`s`,`t`] mp_tac) >>
+  impl_tac >- simp[] >> strip_tac >>
+  qpat_assum `frame_visits p (trace_blocks p d k C f s) = _` SUBST1_TAC
+  >- (qexistsl_tac [`St`,`m`] >> asm_rewrite_tac[] >> irule scfg_visit_map_source_append >> BETA_TAC >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  qpat_x_assum `!k d d' s t. _ ==> _` (qspecl_then [`k'`,`ds`,`SUC d'`,`u`,`v`] mp_tac) >>
+  impl_tac >- simp[] >> strip_tac >>
+  qpat_assum `vs = _` (fn th => RULE_ASSUM_TAC (REWRITE_RULE [GSYM th])) >>
+  qpat_assum `frame_visits p (trace_blocks p d' (SUC n) C g t) = _` SUBST1_TAC >>
+  rename1 `dyn_visit_sim $= St2 m2 vs _` >>
+  qexistsl_tac [`\j. if j < LENGTH xs then St j else St2 (j-LENGTH xs)`,
+    `\j. if j < LENGTH xs then m j else LENGTH us + m2 (j-LENGTH xs)`] >>
+  conj_tac >- (irule scfg_visit_map_append >> BETA_TAC >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  first_x_assum irule >> simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC
+QED
+
 Theorem scfg_visit_run_fold:
   (!n k d d' s t. 2 * SUC n <= k /\ A s t ==>
     ?us xs vs St m.
@@ -2504,22 +2554,9 @@ Theorem scfg_visit_run_fold:
     ?St m. scfg_visit_map (frame_visits p (trace_blocks p d k C f s))
       (frame_visits p (trace_blocks p d' n C g t)) St m
 Proof
-  strip_tac >> Induct
-  >- (rpt strip_tac >> qexistsl_tac [`K F`,`I`] >>
-      simp[trace_blocks_zero,frame_visits_def,dyn_visit_sim_def]) >>
-  rpt strip_tac >>
-  qpat_assum `!n k d d' s t. _ ==> _` (qspecl_then [`n`,`k`,`d`,`d'`,`s`,`t`] mp_tac) >>
-  impl_tac >- simp[] >> strip_tac >>
-  qpat_assum `frame_visits p (trace_blocks p d k C f s) = _` SUBST1_TAC
-  >- (qexistsl_tac [`St`,`m`] >> asm_rewrite_tac[] >> irule scfg_visit_map_source_append >> BETA_TAC >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  qpat_x_assum `!k d d' s t. _ ==> _` (qspecl_then [`k'`,`ds`,`SUC d'`,`u`,`v`] mp_tac) >>
-  impl_tac >- simp[] >> strip_tac >>
-  qpat_assum `vs = _` (fn th => RULE_ASSUM_TAC (REWRITE_RULE [GSYM th])) >>
-  qpat_assum `frame_visits p (trace_blocks p d' (SUC n) C g t) = _` SUBST1_TAC >>
-  rename1 `dyn_visit_sim $= St2 m2 vs _` >>
-  qexistsl_tac [`\j. if j < LENGTH xs then St j else St2 (j-LENGTH xs)`,
-    `\j. if j < LENGTH xs then m j else LENGTH us + m2 (j-LENGTH xs)`] >>
-  irule scfg_visit_map_append >> BETA_TAC >> rpt conj_tac >> first_assum ACCEPT_TAC
+  disch_tac >>
+  mp_tac (BETA_RULE (Q.INST [`Q` |-> `\St m us ws. T`] scfg_visit_run_fold_pair)) >>
+  simp[]
 QED
 
 Theorem scfg_chain_visit_step_geometry:
@@ -3670,6 +3707,79 @@ Proof
     simplifyCfgPhiSemanticsTheory.scfg_fix_phi_retained_resolve]
 QED
 
+Theorem scfg_fix_phi_visit_fold_pair:
+  wf_function f /\ fn_inst_wf f /\ simplify_cfg_fn_ok f /\ all_reachable f /\
+  fn_entry_state f s0 /\
+  (!s bb fuel d us ws St m.
+     scfg_bprefix C f s0 s /\ lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
+     scfg_visit_map us ws St m /\ Q St m us ws /\ E s St m us ws ==>
+    ?u v St' m'.
+      eval_phis s bb.bb_instructions = OK u /\
+      eval_phis s (fix_phis_in_block (pred_labels f bb.bb_label) bb).bb_instructions = OK v /\
+      run_block fuel C (fix_phis_in_block (pred_labels f bb.bb_label) bb) s = run_block fuel C bb s /\
+      scfg_visit_map
+        (us ++ frame_visits p (trace_block p d fuel C f bb
+          (u with vs_inst_idx := phi_prefix_length bb.bb_instructions)))
+        (ws ++ frame_visits p (trace_block p d fuel C (fix_all_phis f)
+          (fix_phis_in_block (pred_labels f bb.bb_label) bb)
+          (v with vs_inst_idx := phi_prefix_length
+            (fix_phis_in_block (pred_labels f bb.bb_label) bb).bb_instructions))) St' m' /\
+      Q St' m'
+        (us ++ frame_visits p (trace_block p d fuel C f bb
+          (u with vs_inst_idx := phi_prefix_length bb.bb_instructions)))
+        (ws ++ frame_visits p (trace_block p d fuel C (fix_all_phis f)
+          (fix_phis_in_block (pred_labels f bb.bb_label) bb)
+          (v with vs_inst_idx := phi_prefix_length
+            (fix_phis_in_block (pred_labels f bb.bb_label) bb).bb_instructions))) /\
+      (!z. run_block fuel C bb s = OK z ==> E z St' m'
+        (us ++ frame_visits p (trace_block p d fuel C f bb
+          (u with vs_inst_idx := phi_prefix_length bb.bb_instructions)))
+        (ws ++ frame_visits p (trace_block p d fuel C (fix_all_phis f)
+          (fix_phis_in_block (pred_labels f bb.bb_label) bb)
+          (v with vs_inst_idx := phi_prefix_length
+            (fix_phis_in_block (pred_labels f bb.bb_label) bb).bb_instructions))))) ==>
+  !fuel d s us ws St m.
+    scfg_bprefix C f s0 s /\
+    scfg_visit_map us ws St m /\ Q St m us ws /\ E s St m us ws ==>
+    ?St' m'.
+      scfg_visit_map (us ++ frame_visits p (trace_blocks p d fuel C f s))
+        (ws ++ frame_visits p (trace_blocks p d fuel C (fix_all_phis f) s)) St' m' /\
+      Q St' m' (us ++ frame_visits p (trace_blocks p d fuel C f s))
+        (ws ++ frame_visits p (trace_blocks p d fuel C (fix_all_phis f) s))
+Proof
+  strip_tac >> Induct
+  >- (rpt strip_tac >> qexistsl_tac [`St`,`m`] >> BETA_TAC >> simp[trace_blocks_zero,frame_visits_def] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  rpt strip_tac >>
+  `lookup_block s.vs_current_bb (fix_all_phis f).fn_blocks =
+    OPTION_MAP (\bb. fix_phis_in_block (pred_labels f bb.bb_label) bb) (lookup_block s.vs_current_bb f.fn_blocks)` by
+    metis_tac[simplifyCfgFixupSemanticsTheory.scfg_fix_all_phis_lookup] >>
+  Cases_on `lookup_block s.vs_current_bb f.fn_blocks`
+  >- (qexistsl_tac [`St`,`m`] >> BETA_TAC >>
+      pure_once_rewrite_tac[cj 3 trace_defs] >> simp[frame_visits_def] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  rename1 `lookup_block s.vs_current_bb f.fn_blocks = SOME bb` >>
+  qpat_x_assum `!s bb fuel d us ws St m. _ ==> _` (qspecl_then [`s`,`bb`,`fuel`,`SUC d`,`us`,`ws`,`St`,`m`] mp_tac) >>
+  impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+  qabbrev_tac `fb = fix_phis_in_block (pred_labels f bb.bb_label) bb` >>
+  pure_once_rewrite_tac[cj 3 trace_defs] >> simp[fmp_dyn_frame_visits_append,run_block_def] >>
+  `run_block_non_phis fuel C fb (v with vs_inst_idx := phi_prefix_length fb.bb_instructions) =
+    run_block_non_phis fuel C bb (u with vs_inst_idx := phi_prefix_length bb.bb_instructions)` by
+    (qpat_assum `run_block fuel C fb s = _` mp_tac >> pure_rewrite_tac[run_block_def] >>
+      asm_simp_tac (srw_ss()) []) >> simp[] >>
+  `frame_visits p [] = []` by simp[frame_visits_def] >>
+  Cases_on `run_block_non_phis fuel C bb (u with vs_inst_idx := phi_prefix_length bb.bb_instructions)` >> simp[] >>
+  RULE_ASSUM_TAC BETA_RULE
+  >- (rename1 `frame_visits p (if z.vs_halted then [] else _)` >> Cases_on `z.vs_halted` >> simp[]
+  >- (qexistsl_tac [`St'`,`m'`] >> fs[] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  `run_block fuel C bb s = OK z` by simp[run_block_def] >>
+  `scfg_bprefix C f s0 z` by metis_tac[scfg_bprefix_single,scfg_bprefix_trans] >>
+  first_x_assum (qspecl_then [`SUC d`,`z`] mp_tac) >>
+  disch_then (qspecl_then [
+    `us ++ frame_visits p (trace_block p (SUC d) fuel C f bb (u with vs_inst_idx := phi_prefix_length bb.bb_instructions))`,
+    `ws ++ frame_visits p (trace_block p (SUC d) fuel C (fix_all_phis f) fb (v with vs_inst_idx := phi_prefix_length fb.bb_instructions))`,
+    `St'`,`m'`] mp_tac) >> impl_tac >- (fs[] >> metis_tac[]) >> simp[APPEND_ASSOC]) >>
+  qexistsl_tac [`St'`,`m'`] >> fs[] >> rpt conj_tac >> first_assum ACCEPT_TAC
+QED
+
 Triviality scfg_fix_phi_visit_fold:
   wf_function f /\ fn_inst_wf f /\ simplify_cfg_fn_ok f /\ all_reachable f /\
   fn_entry_state f s0 /\
@@ -3690,47 +3800,29 @@ Triviality scfg_fix_phi_visit_fold:
   ?St m. scfg_visit_map (frame_visits p (trace_blocks p d fuel C f s))
     (frame_visits p (trace_blocks p d fuel C (fix_all_phis f) s)) St m
 Proof
-  strip_tac >> Induct
-  >- (rpt strip_tac >> qexistsl_tac [`K F`,`I`] >> BETA_TAC >> simp[trace_blocks_zero,frame_visits_def,dyn_visit_sim_def]) >>
-  rpt strip_tac >>
-  `lookup_block s.vs_current_bb (fix_all_phis f).fn_blocks =
-    OPTION_MAP (\bb. fix_phis_in_block (pred_labels f bb.bb_label) bb) (lookup_block s.vs_current_bb f.fn_blocks)` by
-    metis_tac[simplifyCfgFixupSemanticsTheory.scfg_fix_all_phis_lookup] >>
-  Cases_on `lookup_block s.vs_current_bb f.fn_blocks`
-  >- (qexistsl_tac [`K F`,`I`] >> BETA_TAC >>
-      pure_once_rewrite_tac[cj 3 trace_defs] >> simp[frame_visits_def,dyn_visit_sim_def]) >>
-  rename1 `lookup_block s.vs_current_bb f.fn_blocks = SOME bb` >>
-  qpat_x_assum `!s bb fuel d. _ ==> _` (qspecl_then [`s`,`bb`,`fuel`,`SUC d`] mp_tac) >>
-  impl_tac >- simp[] >> strip_tac >>
-  qabbrev_tac `fb = fix_phis_in_block (pred_labels f bb.bb_label) bb` >>
-  qabbrev_tac `us = frame_visits p (trace_block p (SUC d) fuel C f bb (u with vs_inst_idx := phi_prefix_length bb.bb_instructions))` >>
-  qabbrev_tac `xs = frame_visits p (trace_block p (SUC d) fuel C (fix_all_phis f) fb (v with vs_inst_idx := phi_prefix_length fb.bb_instructions))` >>
-  pure_once_rewrite_tac[cj 3 trace_defs] >> simp[fmp_dyn_frame_visits_append,run_block_def] >>
-  `run_block_non_phis fuel C fb (v with vs_inst_idx := phi_prefix_length fb.bb_instructions) =
-    run_block_non_phis fuel C bb (u with vs_inst_idx := phi_prefix_length bb.bb_instructions)` by
-    (qpat_assum `run_block fuel C fb s = _` mp_tac >> pure_rewrite_tac[run_block_def] >>
-      asm_simp_tac (srw_ss()) []) >> simp[] >>
-  `frame_visits p [] = []` by simp[frame_visits_def] >>
-  Cases_on `run_block_non_phis fuel C bb (u with vs_inst_idx := phi_prefix_length bb.bb_instructions)` >> simp[] >>
-  RULE_ASSUM_TAC BETA_RULE
-  >~ [`frame_visits p (if z.vs_halted then [] else _) `] >- (
-  Cases_on `z.vs_halted` >> simp[]
-  >- (qexistsl_tac [`\j. j < pre`,`\j. j - pre`] >> BETA_TAC >> gvs[] >> first_assum ACCEPT_TAC) >>
-  `run_block fuel C bb s = OK z` by simp[run_block_def] >>
-  `scfg_bprefix C f s0 z` by metis_tac[scfg_bprefix_single,scfg_bprefix_trans] >>
-  first_x_assum (qspecl_then [`SUC d`,`z`] mp_tac) >> simp[] >> strip_tac >>
-  qexistsl_tac [`\j. if j < LENGTH xs then j < pre else St (j - LENGTH xs)`,
-     `\j. if j < LENGTH xs then j - pre else LENGTH us + m (j - LENGTH xs)`] >>
-  `0 < LENGTH us` by (Cases_on `us` >> fs[]) >>
-  `SUC (LENGTH xs - 1 - pre) = LENGTH us` by decide_tac >>
-  mp_tac (Q.INST [`us` |-> `us`,`xs` |-> `xs`,
-    `vs` |-> `frame_visits p (trace_blocks p (SUC d) fuel C f z)`,
-    `ys` |-> `frame_visits p (trace_blocks p (SUC d) fuel C (fix_all_phis f) z)`,
-    `St1` |-> `\j. j < pre`,`m` |-> `\j. j - pre`,`St2` |-> `St`,`n` |-> `m`] scfg_visit_map_append) >>
-  BETA_TAC >> impl_tac >- (`xs <> []` by (Cases_on `xs` >> fs[]) >>
-    gvs[DROP_LENGTH_TOO_LONG] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  disch_then (mp_tac o BETA_RULE) >> gvs[] >> strip_tac >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  qexistsl_tac [`\j. j < pre`,`\j. j - pre`] >> BETA_TAC >> gvs[] >> first_assum ACCEPT_TAC
+  strip_tac >>
+  mp_tac (BETA_RULE (Q.INST [`Q` |-> `\St m us ws. T`,
+    `E` |-> `\s St m us ws. (us = [] /\ ws = []) \/
+      (ws <> [] /\ ~St (LENGTH ws - 1) /\ SUC (m (LENGTH ws - 1)) = LENGTH us)`]
+    scfg_fix_phi_visit_fold_pair)) >>
+  impl_tac >- (
+    simp[] >> rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+    first_x_assum (qspecl_then [`s`,`bb`,`fuel`,`d`] mp_tac) >>
+    impl_tac >- fs[] >> strip_tac >>
+    qexistsl_tac [`u`,`v`] >>
+    qmatch_asmsub_abbrev_tac `dyn_visit_sim $= (\j. j < pre) _ xs ys` >>
+    Cases_on `xs = []` >> fs[] >>
+    `0 < LENGTH xs` by (Cases_on `xs` >> fs[]) >>
+    TRY (qexistsl_tac [`\j. j < pre`,`\j. j - pre`] >> fs[] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> rpt strip_tac >> fs[] >> decide_tac >> NO_TAC) >>
+    qexistsl_tac [`\j. if j < LENGTH ws then St j else j - LENGTH ws < pre`,
+      `\j. if j < LENGTH ws then m j else LENGTH us + (j - LENGTH ws - pre)`] >>
+    conj_tac >- (mp_tac (Q.INST [`us` |-> `us`,`xs` |-> `ws`,`vs` |-> `xs`,`ys` |-> `ys`,
+      `St1` |-> `St`,`m` |-> `m`,`St2` |-> `\j. j < pre`,`n` |-> `\j. j - pre`] scfg_visit_map_append) >>
+      BETA_TAC >> impl_tac >- (asm_rewrite_tac[DROP_LENGTH_NIL,EVERY_DEF] >> rpt conj_tac >> first_assum ACCEPT_TAC) >> qpat_assum `LENGTH ys = _` (fn th => simp[th]) >> strip_tac >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+    `ys <> []` by (strip_tac >> fs[]) >> simp[] >> decide_tac) >>
+  disch_then (fn th => rpt strip_tac >>
+    mp_tac (Q.SPECL [`fuel`,`d`,`s`,`[]`,`[]`,`K F`,`I`] th)) >>
+  simp[dyn_visit_sim_def]
 QED
 
 Triviality scfg_fix_phi_visit_relation:
