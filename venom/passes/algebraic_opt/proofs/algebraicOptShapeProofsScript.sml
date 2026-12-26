@@ -1138,7 +1138,12 @@ Theorem ao_transform_inst_scalar_dispatch:
    ao_opt_signextend ra lbl idx
      (ao_pre_flip_inst (ao_resolve_iszero_inst targets inst)))
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >> conj_tac
+  >- (qpat_x_assum `MEM _ _` mp_tac >> simp[MEM] >>
+      rw[ao_transform_inst_def, ao_resolve_iszero_inst_fields] >> fs[]) >>
+  strip_tac >>
+  simp[ao_peephole_inst_def, ao_pre_flip_inst_shape, ao_resolve_iszero_inst_fields,
+       is_comparator_def] >> fs[]
 QED
 
 Theorem ao_cmp_flip_apply_inst_ids:
