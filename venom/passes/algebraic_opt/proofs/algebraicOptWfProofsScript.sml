@@ -480,31 +480,6 @@ QED
 
 (* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
-  Induct >> simp[Once ao_transform_insts_supply_def] >>
-  rpt gen_tac >> strip_tac >>
-  Cases_on `ao_alloc_fresh s` >> rename1 `ao_alloc_fresh s = (fr,s1)` >>
-  Cases_on `ao_transform_insts_supply dfg ra lbl targets s1 (SUC idx) insts` >>
-  gvs[Once ao_transform_insts_supply_def, FILTER_APPEND_DISTRIB] >>
-  first_x_assum drule_all >>
-  simp[ao_transform_inst_phis] >> strip_tac >>
-  Cases_on `h.inst_opcode = PHI` >> simp[]
-QED
-*)
-Theorem ao_transform_insts_supply_phis:
-  fn_inst_ids_distinct fn /\
-  ao_visit ra targets (fn,s) (lbl,idx,id) = (fn',s') ==>
-  FILTER (\i. i.inst_opcode = PHI) (fn_insts fn') =
-    MAP (\i. if i.inst_id = id then
-               ao_resolve_iszero_inst
-                 (ao_live_targets (dfg_build_function fn) targets) i
-             else i)
-      (FILTER (\i. i.inst_opcode = PHI) (fn_insts fn))
-Proof
-  cheat
-QED
-
-(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
-Proof
   strip_tac >>
   `bb.bb_instructions <> []` by fs[bb_well_formed_def] >>
   drule_all ao_transform_block_supply_last >> strip_tac >>

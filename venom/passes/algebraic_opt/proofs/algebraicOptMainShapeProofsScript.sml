@@ -651,28 +651,6 @@ Proof
 QED
 *)
 
-(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
-Proof
-  Induct >> simp[Once ao_transform_insts_supply_def] >>
-  rpt gen_tac >> strip_tac >>
-  Cases_on `ao_alloc_fresh s` >> rename1 `ao_alloc_fresh s = (fr,s1)` >>
-  Cases_on `ao_transform_insts_supply dfg ra lbl targets s1 (SUC idx) insts` >>
-  gvs[Once ao_transform_insts_supply_def] >>
-  first_x_assum drule_all >> strip_tac >>
-  drule ao_transform_inst_labels >> strip_tac >>
-  gvs[SUBSET_DEF, MEM_FLAT, MEM_MAP] >> metis_tac[]
-QED
-*)
-Theorem ao_transform_insts_supply_labels:
-  (!v chain op. MEM (v,chain) targets /\ MEM op chain ==>
-     ~is_label_operand op) /\
-  ao_visit ra targets (fn,s) p = (fn',s') ==>
-  set (FLAT (MAP inst_ir_labels (fn_insts fn'))) SUBSET
-    set (FLAT (MAP inst_ir_labels (fn_insts fn)))
-Proof
-  cheat
-QED
-
 (* TO DELETE - it is stated over a removed definition.
 Theorem ao_transform_block_supply_labels:
   (!v chain op. ALOOKUP targets v = SOME chain /\ MEM op chain ==>
