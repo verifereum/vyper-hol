@@ -63,14 +63,7 @@ Proof
   cheat
 QED
 
-(* ----- Distinct ids at the two forwarding passes ----- *)
-
-Theorem ircf_transform_function_inst_ids_distinct:
-  fn_inst_ids_distinct fn ==>
-  fn_inst_ids_distinct (ircf_transform_function fn_meta ctx_fns rma fn)
-Proof
-  cheat
-QED
+(* ----- Distinct ids at the second forwarding pass ----- *)
 
 Theorem ricf_transform_function_inst_ids_distinct:
   fn_inst_ids_distinct fn /\

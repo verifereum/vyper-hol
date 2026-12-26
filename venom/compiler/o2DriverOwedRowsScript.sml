@@ -26,7 +26,6 @@
  *      o2_deploy_entry_code_layout_valid_mods
  *                                          the driver's code layout at the entry
  *      lo_reloc_code_end                   its label premise at the entry's label map
- *  13  o2_pin_walk_input_row               the function row at the walk's input
  *  14  o2_prune_sim                        the prune before the walk
  *)
 Theory o2DriverOwedRows
@@ -644,32 +643,6 @@ Proof
        fcpLib.INDEX_CONV ``dimindex(:256)``] >>
   qpat_assum `LENGTH args_bytes < 2 ** 128` (mp_tac o REWRITE_RULE [EVAL ``2 ** 128 : num``]) >>
   decide_tac
-QED
-
-(* ===== 13. The function row at the walk's input ===== *)
-
-(* The premises are o2_pin_walk_input's.  A successful lowering has linear
-   dispatch (lowering_policy_ok_def); a table dispatch would give the entry a
-   DJMP. *)
-Theorem o2_pin_walk_input_row:
-  (if deploy then compileUnit$lower_vyper_deploy_unit_mods mods exps rp runtime_bc
-   else compileUnit$lower_vyper_runtime_unit_mods mods exps rp) = SOME unit /\
-  vyperTypeContract$check_contract deploy layouts addr mods = SOME art /\
-  vyperTypeContract$exports_ok layouts addr mods exps /\ unit_wf unit /\
-  run_pipeline_stages rp
-    [PS_MapFunctions [CFP_Simple VP_SimplifyCFG];
-     PS_MapFunctions [CFP_Simple VP_InternalReturnCopyForwarding;
-                      CFP_Simple VP_ReadonlyInvokeArgCopyForwarding];
-     PS_MapFunctions [CFP_Simple VP_DretDesugar];
-     PS_InlineFunctions threshold; PS_DiscardAnalyses]
-    unit (init_ir_supply unit) = SOME (pre,supply) /\
-  pre.cu_context.ctx_entry = SOME entry /\
-  reachable_fcg_acyclic pre.cu_context (fcg_analyze pre.cu_context) ==>
-  EVERY (o2_fn_row_no_djmp 0)
-    (prune_unit_fcg_unreachable pre
-       (fcg_analyze pre.cu_context)).cu_context.ctx_functions
-Proof
-  cheat
 QED
 
 (* ===== 14. The prune between the pre-walk and the walk ===== *)
