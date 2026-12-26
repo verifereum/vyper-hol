@@ -9,7 +9,7 @@ Ancestors
   algebraicOptCmpScanProofs dfgAnalysisProps passSharedDefs
   algebraicOptOffsetProofs venomWf venomInst venomFnInstsProofs list rich_list stackPlanTypes
 
-Triviality ao_chain_available:
+Theorem ao_chain_available:
   !chn.
     wf_function fn /\ wf_ssa fn /\ chn <> [] /\
     ao_chain_edges (fn_insts fn) chn /\
