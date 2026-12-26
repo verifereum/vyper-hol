@@ -839,6 +839,58 @@ Proof
   cheat
 QED
 
+(* ===== Pair forms of the texts the three steps feed ===== *)
+
+(* Widens the landed scfg_visit_run_fold by a relation Q on the two runs.
+   Q = scfg_own_sim f takes scfg_chain_visit_step_pair and
+   scfg_bypass_visit_step_pair; Q = \St m us ws. T is the landed text. *)
+Theorem scfg_visit_run_fold_pair:
+  (!us St m. Q St m us []) /\
+  (!n k d d' s t. 2 * SUC n <= k /\ A s t ==>
+    ?us xs vs St m.
+      frame_visits p (trace_blocks p d k C f s) = us ++ vs /\
+      scfg_visit_map us xs St m /\
+      ((frame_visits p (trace_blocks p d' (SUC n) C g t) = xs /\
+        Q St m (us ++ vs) xs) \/
+       ?k' ds u v.
+         2 * n <= k' /\ A u v /\
+         vs = frame_visits p (trace_blocks p ds k' C f u) /\
+         frame_visits p (trace_blocks p d' (SUC n) C g t) =
+           xs ++ frame_visits p (trace_blocks p (SUC d') n C g v) /\
+         xs <> [] /\ ~St (LENGTH xs - 1) /\
+         EVERY (\w. (!R. (visit_step R w).re_vars = R.re_vars) /\
+           (case w of (e,fn,i,z) => dyn_alloc_site i z = NONE))
+           (DROP (SUC (m (LENGTH xs - 1))) us) /\
+         !ys St2 m2.
+           ys = frame_visits p (trace_blocks p (SUC d') n C g v) /\
+           scfg_visit_map vs ys St2 m2 /\ Q St2 m2 vs ys ==>
+           Q (\j. if j < LENGTH xs then St j else St2 (j - LENGTH xs))
+             (\j. if j < LENGTH xs then m j
+                  else LENGTH us + m2 (j - LENGTH xs))
+             (us ++ vs) (xs ++ ys))) ==>
+  !n k d d' s t. 2 * n <= k /\ A s t ==>
+    ?St m.
+      scfg_visit_map (frame_visits p (trace_blocks p d k C f s))
+        (frame_visits p (trace_blocks p d' n C g t)) St m /\
+      Q St m (frame_visits p (trace_blocks p d k C f s))
+        (frame_visits p (trace_blocks p d' n C g t))
+Proof
+  cheat
+QED
+
+(* Widens the landed scfg_fix_phi_visit_relation by scfg_own_sim and the PHI
+   clause, under the landed text's own antecedent, which is also that of
+   scfg_fix_phi_block_extension. *)
+Theorem scfg_fix_phi_visit_relation_pair:
+  wf_function f /\ fn_inst_wf f /\ simplify_cfg_fn_ok f /\
+  all_reachable f /\ ssa_form f /\
+  (!i. MEM i (fn_insts f) /\ i.inst_opcode = PHI ==>
+       ALL_DISTINCT (MAP FST (phi_pairs i.inst_operands))) ==>
+  scfg_visit_relation_pair f (fix_all_phis f)
+Proof
+  cheat
+QED
+
 (* scfg_dyn_visit_sim with scfg_own_sim beside it, under its own antecedent;
    it is this text's first conjunct.  Its proof is the landed one: the
    relation above through collapse_property_joint, no further induction.
