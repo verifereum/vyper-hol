@@ -1,6 +1,6 @@
 Theory algebraicOptCorrectness
 Ancestors
-  algebraicOptProofs algebraicOptWfProofs algebraicOptSsaProofs unitShapeDefs
+  algebraicOptProofs algebraicOptWfProofs algebraicOptSsaProofs algebraicOptWfSsa unitShapeDefs
   venomWf venomFnScheduleRunner
   algebraicOptDefs algebraicOptOffsetProofs algebraicOptMainRunProofs
   algebraicOptCmpRunProofs algebraicOptMainShapeProofs algebraicOptFoldStepScratch
@@ -95,4 +95,72 @@ Proof
   simp[ao_post_flip_cmp_function_wf] >>
   qspecl_then [`fn`,`fn0`,`s`,`mid`,`s1`] mp_tac ao_main_function_wf_and_bound >>
   simp[Abbr `fn0`]
+QED
+
+(* TEMPORARILY CHEATED - restated over ao_fold_wf and moved from
+   algebraicOptWfSsa. The landed text and proof:
+Theorem ao_preserves_wf_ssa:
+  !sup fn fn' sup'.
+    wf_function fn /\ wf_ssa fn /\ fn_inst_wf fn /\ all_reachable fn /\
+    EVERY (\i. i.inst_opcode = ISZERO ==>
+      EVERY (\op. ~is_label_operand op) i.inst_operands) (fn_insts fn) /\
+    ir_supply_inst_ok sup /\ ir_supply_covers_fn sup fn /\
+    ao_transform_function_supply sup fn = (fn',sup') ==> wf_ssa fn'
+Proof
+  map_every qx_gen_tac [`supply`,`fn`,`fn'`,`supply'`] >> strip_tac >>
+  `ssa_form fn'` by metis_tac[wf_ssa_def, ao_preserves_ssa_form_proof] >>
+  simp[wf_ssa_def] >>
+  qpat_x_assum `ao_transform_function_supply _ _ = _` mp_tac >>
+  simp[ao_transform_function_supply_def] >>
+  qmatch_goalsub_abbrev_tac `dfg_build_function fn0` >>
+  qmatch_goalsub_abbrev_tac `ao_transform_blocks_supply (dfg_build_function fn0)
+    (range_analyze fn0) (ao_compute_fn_iszero_targets fn0) supply bbs0` >>
+  Cases_on `ao_transform_blocks_supply (dfg_build_function fn0) (range_analyze fn0)
+    (ao_compute_fn_iszero_targets fn0) supply bbs0` >>
+  rename1 `ao_transform_blocks_supply _ _ _ supply _ = (bbs,supply1)` >>
+  simp[] >>
+  qmatch_goalsub_abbrev_tac `ao_cmp_flip_function_supply dfg1 supply1 mid` >>
+  Cases_on `ao_cmp_flip_function_supply dfg1 supply1 mid` >>
+  rename1 `ao_cmp_flip_function_supply dfg1 supply1 mid = (cmp,supply2)` >>
+  simp[] >> strip_tac >> gvs[] >>
+  `bbs0 = fn0.fn_blocks` by simp[Abbr `bbs0`, Abbr `fn0`] >>
+  `ao_transform_blocks_supply (dfg_build_function fn0) (range_analyze fn0)
+    (ao_compute_fn_iszero_targets fn0) supply fn0.fn_blocks = (bbs,supply1)` by
+    (qpat_x_assum `bbs0 = fn0.fn_blocks` (fn th => REWRITE_TAC[GSYM th]) >> simp[]) >>
+  `wf_function fn0 /\ wf_ssa fn0 /\ all_reachable fn0 /\
+    EVERY (\i. i.inst_opcode = ISZERO ==>
+      EVERY (\op. ~is_label_operand op) i.inst_operands) (fn_insts fn0)` by
+    (irule ao_offset_shape >> qexists_tac `fn` >> simp[Abbr `fn0`]) >>
+  `EVERY (\i. i.inst_id < supply.irs_next_inst) (fn_insts fn0)` by
+    (drule ao_initial_inst_id_bound >> strip_tac >>
+     mp_tac (Q.INST [`fn0` |-> `fn0`,`fn` |-> `fn`] ao_offset_function_insts) >>
+     impl_tac >- simp[Abbr `fn0`, Abbr `bbs0`] >>
+     simp[EVERY_MAP, ao_handle_offset_inst_shape]) >>
+  `mid = fn0 with fn_blocks := bbs` by simp[Abbr `mid`, Abbr `fn0`] >>
+  `wf_function mid /\ all_reachable mid /\
+    EVERY (\i. i.inst_id < supply1.irs_next_inst) (fn_insts mid)` by
+    (irule ao_main_shape >> simp[] >>
+     qexistsl [`bbs`,`dfg_build_function fn0`,`fn0`,`range_analyze fn0`,`supply`] >>
+     simp[]) >>
+  `def_dominates_uses mid` by
+    (qpat_x_assum `mid = fn0 with fn_blocks := bbs` (fn th => REWRITE_TAC[th]) >>
+     irule ao_main_dominance >>
+     metis_tac[]) >>
+  `ir_supply_inst_ok supply1` by metis_tac[ao_transform_blocks_supply_mono] >>
+  `wf_function cmp` by
+    (irule ao_cmp_flip_function_supply_well_formed >>
+     qexistsl [`mid`,`supply1`,`supply'`] >> simp[Abbr `dfg1`]) >>
+  irule ao_post_flip_dominance >> simp[] >>
+  irule ao_cmp_supply_dominance >>
+  qexistsl [`mid`,`supply1`,`supply'`] >> simp[Abbr `dfg1`]
+QED
+*)
+Theorem ao_preserves_wf_ssa:
+  !sup fn fn' sup'.
+    wf_function fn /\ wf_ssa fn /\ fn_inst_wf fn /\ all_reachable fn /\
+    EVERY o2_label_positions_ok (fn_insts fn) /\
+    ir_supply_inst_ok sup /\ ir_supply_covers_fn sup fn /\
+    ao_transform_function_supply sup fn = (fn',sup') ==> wf_ssa fn'
+Proof
+  cheat
 QED

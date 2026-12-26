@@ -308,7 +308,7 @@ Proof
   simp[EVERY_MAP] >> fs[EVERY_MEM] >> metis_tac[]
 QED
 
-Triviality ao_post_flip_dominance:
+Theorem ao_post_flip_dominance:
   wf_function fn /\ def_dominates_uses fn ==>
   def_dominates_uses (ao_post_flip_cmp_function fn)
 Proof
@@ -495,36 +495,4 @@ Proof
   Cases_on `NULL flips` >> gvs[ao_cmp_flip_function_supply_def] >>
   Cases_on `ao_name_inserts_supply supply inserts` >>
   gvs[] >> metis_tac[ao_cmp_apply_dominance]
-QED
-
-Theorem ao_preserves_wf_ssa:
-  !sup fn fn' sup'.
-    wf_function fn /\ wf_ssa fn /\ fn_inst_wf fn /\ all_reachable fn /\
-    EVERY (\i. i.inst_opcode = ISZERO ==>
-      EVERY (\op. ~is_label_operand op) i.inst_operands) (fn_insts fn) /\
-    ir_supply_inst_ok sup /\ ir_supply_covers_fn sup fn /\
-    ao_transform_function_supply sup fn = (fn',sup') ==> wf_ssa fn'
-Proof
-  map_every qx_gen_tac [`s`,`fn`,`out`,`t`] >> strip_tac >>
-  `ssa_form out` by metis_tac[wf_ssa_def, ao_preserves_ssa_form_proof] >>
-  simp[wf_ssa_def] >>
-  qabbrev_tac `fn0 = fn with fn_blocks :=
-    MAP (\bb. bb with bb_instructions := MAP ao_handle_offset_inst bb.bb_instructions)
-      fn.fn_blocks` >>
-  Cases_on `FOLDL (ao_visit (range_analyze fn) (ao_compute_fn_iszero_targets fn0))
-    (fn0,s) (ao_places fn0)` >>
-  rename1 `_ = (mid,s1)` >>
-  `out = ao_post_flip_cmp_function mid` by
-    fs[ao_transform_function_supply_def, Abbr `fn0`] >>
-  `wf_function fn0 /\ wf_ssa fn0 /\ all_reachable fn0 /\
-    EVERY (\i. i.inst_opcode = ISZERO ==>
-      EVERY (\op. ~is_label_operand op) i.inst_operands) (fn_insts fn0)` by
-    (irule ao_offset_shape >> qexists_tac `fn` >> simp[Abbr `fn0`]) >>
-  `ir_supply_covers_fn s fn0` by
-    (irule ao_offset_function_coverage >> qexists_tac `fn` >> simp[Abbr `fn0`]) >>
-  `EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts fn0)` by
-    metis_tac[ao_initial_inst_id_bound] >>
-  `wf_function mid` by metis_tac[ao_main_shape] >>
-  `def_dominates_uses mid` by metis_tac[ao_main_dominance] >>
-  simp[] >> irule ao_post_flip_dominance >> simp[]
 QED
