@@ -818,7 +818,8 @@ Proof
 QED
 
 (* What scfg_fn_o2_restore_discipline (o2RunStagesScratch) asks: the shape
-   core from o1_fn_shape_at ShapeO2, phi_supply from the row's ssa_weak. *)
+   core from o1_fn_shape_at ShapeO2, phi_supply from the row: ssa_weak at 6, 12
+   and 22, no PHI at 0. *)
 Theorem scfg_wide_o2_restore_discipline:
   ^(nb ``
   ^o2_shape_core e fn /\ ^phi_supply fn /\ ^o2_restore_discipline fn ==>
