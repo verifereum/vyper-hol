@@ -306,7 +306,7 @@ Proof
 QED
 
 (* FOLDL invariant: every accumulated promo entry has pvar = m2v_fresh_var ao c *)
-Theorem m2v_promo_foldl_pvar_fresh[local]:
+Theorem m2v_promo_foldl_pvar_fresh:
   !xs dfg ctr0 promos0 fresh0.
     (!ao pvar sz. MEM (ao,pvar,sz) promos0 ==> ?c. pvar = m2v_fresh_var ao c) ==>
     !ao pvar sz. MEM (ao,pvar,sz)
@@ -322,7 +322,7 @@ Proof
 QED
 
 (* Top-level: promo list entries have pvar = m2v_fresh_var ao c *)
-Theorem m2v_promo_list_pvar_is_fresh[local]:
+Theorem m2v_promo_list_pvar_is_fresh:
   !fn ao pvar sz.
     MEM (ao,pvar,sz) (m2v_promo_list fn) ==> ?c. pvar = m2v_fresh_var ao c
 Proof

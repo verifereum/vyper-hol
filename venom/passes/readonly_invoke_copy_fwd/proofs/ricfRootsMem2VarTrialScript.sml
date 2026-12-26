@@ -82,31 +82,6 @@ Proof
   Cases_on `addr = Var v` >> simp[]
 QED
 
-(* The next two are local in mem2varProofs; copied verbatim. *)
-Triviality m2v_promo_foldl_pvar_fresh:
-  !xs dfg ctr0 promos0 fresh0.
-    (!ao pvar sz. MEM (ao,pvar,sz) promos0 ==> ?c. pvar = m2v_fresh_var ao c) ==>
-    !ao pvar sz. MEM (ao,pvar,sz)
-      (FST (SND (FOLDL (m2v_scan_step dfg) (ctr0,promos0,fresh0) xs))) ==>
-    ?c. pvar = m2v_fresh_var ao c
-Proof
-  Induct >- simp[] >> rpt gen_tac >> strip_tac >>
-  Cases_on `m2v_scan_step dfg (ctr0,promos0,fresh0) h` >>
-  Cases_on `r` >> simp[] >>
-  first_x_assum (qspecl_then [`dfg`,`q`,`q'`,`r''`] mp_tac) >>
-  (impl_tac >- (gvs[m2v_scan_step_def, AllCaseEqs()] >> metis_tac[])) >>
-  simp[]
-QED
-
-Triviality m2v_promo_list_pvar_is_fresh:
-  !fn ao pvar sz.
-    MEM (ao,pvar,sz) (m2v_promo_list fn) ==> ?c. pvar = m2v_fresh_var ao c
-Proof
-  rpt strip_tac >> fs[m2v_promo_list_def, m2v_scan_def] >>
-  irule m2v_promo_foldl_pvar_fresh >>
-  goal_assum (drule_at Any) >> simp[]
-QED
-
 Triviality m2v_promo_nonptr:
   EVERY (\v. ~isPREFIX "alloca_" v) (fn_ir_vars fn) /\
   MEM (ao,pv,sz) (m2v_promo_list fn) ==>
