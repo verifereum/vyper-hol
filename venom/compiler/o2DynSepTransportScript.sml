@@ -2950,6 +2950,62 @@ Proof
 QED
 
 
+(* scfg_visit_relation with a clause P on the two functions and a clause Q,
+   relative to the source function, on the visit map. *)
+Overload scfg_visit_relation_with[local] = Term `\P Q f g.
+  fn_entry_label g = fn_entry_label f /\ P f g /\
+  !C s n. fn_entry_state f s ==> ?k St m.
+    scfg_visit_map (frame_visits [] (trace_function k C f s))
+      (frame_visits [] (trace_function n C g s)) St m /\
+    Q f St m (frame_visits [] (trace_function k C f s))
+      (frame_visits [] (trace_function n C g s))`
+
+(* Wide form of scfg_visit_chain_clause, STATED, NOT PROVED.  The step
+   hypothesis is scfg_chain_visit_step with Q, in the two arms
+   scfg_visit_run_fold_pair reads.  It stands above scfg_chain_visit_relation
+   because that text is its instance too, at g for f by reflexivity. *)
+Theorem scfg_visit_chain_clause_rel:
+  (!f us St m. Q f St m us []) /\
+  (!f g h. scfg_visit_relation_with P Q f g /\ scfg_visit_relation_with P Q g h ==>
+     scfg_visit_relation_with P Q f h) /\
+  (!f a b. lookup_block a.bb_label f.fn_blocks = SOME a /\
+     lookup_block b.bb_label f.fn_blocks = SOME b ==> P f (scfg_chain f a b)) /\
+  (!f a b C s0 s t n k p d d'.
+     scfg_visit_normal f /\ lookup_block a.bb_label f.fn_blocks = SOME a /\
+     lookup_block b.bb_label f.fn_blocks = SOME b /\ can_merge_blocks f a b /\
+     (LAST a.bb_instructions).inst_opcode <> DJMP /\ fn_entry_state f s0 /\
+     scfg_bprefix C f s0 s /\ ~s.vs_halted /\ scfg_chain_exit a b s t /\
+     2 * SUC n <= k ==>
+     ?us xs vs St m.
+       frame_visits p (trace_blocks p d k C f s) = us ++ vs /\
+       scfg_visit_map us xs St m /\
+       ((frame_visits p (trace_blocks p d' (SUC n) C (scfg_chain f a b) t) = xs /\
+         Q f St m (us ++ vs) xs) \/
+        ?k' ds u v. 2 * n <= k' /\ scfg_bprefix C f s0 u /\ ~u.vs_halted /\
+          scfg_chain_exit a b u v /\ vs = frame_visits p (trace_blocks p ds k' C f u) /\
+          frame_visits p (trace_blocks p d' (SUC n) C (scfg_chain f a b) t) =
+            xs ++ frame_visits p (trace_blocks p (SUC d') n C (scfg_chain f a b) v) /\
+          xs <> [] /\ ~St (LENGTH xs - 1) /\
+          EVERY (\w. (!R. (visit_step R w).re_vars = R.re_vars) /\
+            (case w of (e,fn,i,z) => dyn_alloc_site i z = NONE))
+            (DROP (SUC (m (LENGTH xs - 1))) us) /\
+          !ys St2 m2.
+            ys = frame_visits p (trace_blocks p (SUC d') n C (scfg_chain f a b) v) /\
+            scfg_visit_map vs ys St2 m2 /\ Q f St2 m2 vs ys ==>
+            Q f
+              (\j. if j < LENGTH xs then St j else St2 (j - LENGTH xs))
+              (\j. if j < LENGTH xs then m j
+                   else LENGTH us + m2 (j - LENGTH xs))
+              (us ++ vs) (xs ++ ys))) ==>
+  scfg_visit_normal g /\ scfg_visit_relation_with P Q f g /\
+  lookup_block a.bb_label g.fn_blocks = SOME a /\
+  lookup_block b.bb_label g.fn_blocks = SOME b /\ can_merge_blocks g a b ==>
+  scfg_visit_normal (scfg_chain g a b) /\
+  scfg_visit_relation_with P Q f (scfg_chain g a b)
+Proof
+  cheat
+QED
+
 Triviality scfg_chain_visit_relation:
   scfg_visit_normal g /\ lookup_block a.bb_label g.fn_blocks = SOME a /\
   lookup_block b.bb_label g.fn_blocks = SOME b /\ can_merge_blocks g a b /\
@@ -3421,6 +3477,53 @@ Proof
   >> Cases_on `ys` >> fs[]
 QED
 
+
+(* Wide form of scfg_visit_bypass_clause, STATED, NOT PROVED.  The step
+   hypothesis is scfg_bypass_visit_step with Q, in the same two arms. *)
+Theorem scfg_visit_bypass_clause_rel:
+  (!f us St m. Q f St m us []) /\
+  (!f g h. scfg_visit_relation_with P Q f g /\ scfg_visit_relation_with P Q g h ==>
+     scfg_visit_relation_with P Q f h) /\
+  (!f g a b lm lm'. lookup_block a.bb_label f.fn_blocks = SOME a /\
+     do_merge_jump f a b lm = SOME (g,lm') ==> P f g) /\
+  (!f g a b lm lm' dest C s0 s t n k p d d'.
+     scfg_visit_normal f /\ wf_function g /\ lookup_block a.bb_label f.fn_blocks = SOME a /\
+     lookup_block b.bb_label f.fn_blocks = SOME b /\ can_bypass_jump f a b /\
+     do_merge_jump f a b lm = SOME (g,lm') /\
+     (LAST a.bb_instructions).inst_opcode <> DJMP /\ (LAST b.bb_instructions).inst_opcode <> DJMP /\
+     lookup_block (HD (bb_succs b)) f.fn_blocks = SOME dest /\
+     phi_values_agree a.bb_label b.bb_label dest.bb_instructions /\
+     fn_entry_state f s0 /\ scfg_bprefix C f s0 s /\ ~s.vs_halted /\ s.vs_inst_idx = 0 /\
+     scfg_bypass_aligned a b s t /\ 2 * SUC n <= k ==>
+     ?us xs vs St m.
+       frame_visits p (trace_blocks p d k C f s) = us ++ vs /\
+       scfg_visit_map us xs St m /\
+       ((frame_visits p (trace_blocks p d' (SUC n) C g t) = xs /\
+         Q f St m (us ++ vs) xs) \/
+        ?k' ds u v. 2 * n <= k' /\ scfg_bprefix C f s0 u /\ ~u.vs_halted /\
+          u.vs_inst_idx = 0 /\ scfg_bypass_aligned a b u v /\
+          vs = frame_visits p (trace_blocks p ds k' C f u) /\
+          frame_visits p (trace_blocks p d' (SUC n) C g t) =
+            xs ++ frame_visits p (trace_blocks p (SUC d') n C g v) /\
+          xs <> [] /\ ~St (LENGTH xs - 1) /\
+          EVERY (\w. (!R. (visit_step R w).re_vars = R.re_vars) /\
+            (case w of (e,fn,i,z) => dyn_alloc_site i z = NONE))
+            (DROP (SUC (m (LENGTH xs - 1))) us) /\
+          !ys St2 m2.
+            ys = frame_visits p (trace_blocks p (SUC d') n C g v) /\
+            scfg_visit_map vs ys St2 m2 /\ Q f St2 m2 vs ys ==>
+            Q f
+              (\j. if j < LENGTH xs then St j else St2 (j - LENGTH xs))
+              (\j. if j < LENGTH xs then m j
+                   else LENGTH us + m2 (j - LENGTH xs))
+              (us ++ vs) (xs ++ ys))) ==>
+  scfg_visit_normal g /\ scfg_visit_relation_with P Q f g /\
+  lookup_block a.bb_label g.fn_blocks = SOME a /\
+  try_bypass g lm a succs = (h,lm',T) ==>
+  scfg_visit_normal h /\ scfg_visit_relation_with P Q f h
+Proof
+  cheat
+QED
 
 Theorem scfg_visit_bypass_clause:
   scfg_visit_normal g /\ scfg_visit_relation f g /\
@@ -3969,6 +4072,37 @@ Proof
   metis_tac[fix_all_phis_o2_label_positions_ok,remove_unreachable_blocks_o2_label_positions_ok]
 QED
 
+(* What a relation between a function and a later form of it needs for the PHI
+   repair and for the collapse.  The last two clauses are the conclusions of
+   scfg_visit_chain_clause_rel and scfg_visit_bypass_clause_rel. *)
+Overload scfg_repair_closed[local] = Term `\V.
+  (!f g h. V f g /\ V g h ==> V f h) /\
+  (!f. wf_function f /\ fn_inst_wf f ==> V f (remove_unreachable_blocks f)) /\
+  (!f. wf_function f /\ fn_inst_wf f /\ simplify_cfg_fn_ok f /\
+       all_reachable f /\ ssa_form f /\
+       (!i. MEM i (fn_insts f) /\ i.inst_opcode = PHI ==>
+            ALL_DISTINCT (MAP FST (phi_pairs i.inst_operands))) ==>
+       V f (fix_all_phis f))`
+Overload scfg_collapse_closed[local] = Term `\V.
+  (!f. V f f) /\
+  (!f g a b. scfg_visit_normal g /\ V f g /\
+     lookup_block a.bb_label g.fn_blocks = SOME a /\
+     lookup_block b.bb_label g.fn_blocks = SOME b /\ can_merge_blocks g a b ==>
+     scfg_visit_normal (scfg_chain g a b) /\ V f (scfg_chain g a b)) /\
+  (!f g h a lm lm' succs. scfg_visit_normal g /\ V f g /\
+     lookup_block a.bb_label g.fn_blocks = SOME a /\
+     try_bypass g lm a succs = (h,lm',T) ==>
+     scfg_visit_normal h /\ V f h)`
+
+(* Wide form of scfg_visit_phi_repair, STATED, NOT PROVED. *)
+Theorem scfg_visit_phi_repair_rel:
+  scfg_repair_closed V /\ scfg_visit_static f ==>
+  scfg_visit_normal (fix_all_phis (remove_unreachable_blocks f)) /\
+  V f (fix_all_phis (remove_unreachable_blocks f))
+Proof
+  cheat
+QED
+
 Theorem scfg_visit_phi_repair:
   scfg_visit_static f ==>
   scfg_visit_normal (fix_all_phis (remove_unreachable_blocks f)) /\
@@ -3987,6 +4121,15 @@ Proof
     remove_unreachable_blocks_reachable,remove_unreachable_blocks_ssa,simplify_cfg_fn_ok_phi_safe,
     remove_unreachable_blocks_phi_safe,simplifyCfgDataflowTheory.remove_unreachable_blocks_defs_reach_uses] >>
   metis_tac[BETA_RULE simplifyCfgPhiLabelsTheory.remove_unreachable_blocks_phi_distinct]
+QED
+
+(* Wide form of scfg_visit_collapse, STATED, NOT PROVED. *)
+Theorem scfg_visit_collapse_rel:
+  scfg_collapse_closed V /\ scfg_visit_normal f ==>
+  scfg_visit_normal (FST (collapse_dfs f lm vis lbl)) /\
+  V f (FST (collapse_dfs f lm vis lbl))
+Proof
+  cheat
 QED
 
 Triviality scfg_visit_collapse:
@@ -4008,6 +4151,15 @@ Proof
   disch_then (qspecl_then [`f`,`lm`,`vis`,`lbl`] mp_tac o CONJUNCT1) >>
   impl_tac >- (conj_tac >- first_assum ACCEPT_TAC >> MATCH_ACCEPT_TAC (BETA_RULE scfg_visit_relation_refl)) >>
   simp[]
+QED
+
+(* Wide form of scfg_visit_round, STATED, NOT PROVED. *)
+Theorem scfg_visit_round_rel:
+  scfg_repair_closed V /\ scfg_collapse_closed V /\ scfg_visit_static f ==>
+  scfg_visit_static (FST (simplify_cfg_round_with_labels f)) /\
+  V f (FST (simplify_cfg_round_with_labels f))
+Proof
+  cheat
 QED
 
 Triviality scfg_visit_round:
@@ -4057,6 +4209,15 @@ Proof
   disch_then ACCEPT_TAC
 QED
 
+(* Wide form of scfg_visit_iter, STATED, NOT PROVED. *)
+Theorem scfg_visit_iter_rel:
+  scfg_repair_closed V /\ scfg_collapse_closed V ==>
+  !n f. scfg_visit_static f ==>
+  V f (FST (simplify_cfg_iter_with_labels n f))
+Proof
+  cheat
+QED
+
 Triviality scfg_visit_iter:
   !n f. scfg_visit_static f ==>
   scfg_visit_relation f (FST (simplify_cfg_iter_with_labels n f))
@@ -4081,6 +4242,19 @@ Proof
   pop_assum SUBST1_TAC >>
   match_mp_tac (Q.INST [`g` |-> `mid`] scfg_visit_relation_trans) >>
   conj_tac >> first_assum ACCEPT_TAC
+QED
+
+(* Wide form of the part of scfg_dyn_visit_sim before the change of context:
+   the step's shape gives scfg_visit_static and the iteration.  STATED, NOT
+   PROVED. *)
+Theorem scfg_visit_pass_step_rel:
+  scfg_repair_closed V /\ scfg_collapse_closed V /\
+  fn_pass_step rpolicy (CFP_Simple VP_SimplifyCFG) observed sp f out /\
+  out.fpo_function = f' /\
+  o1_fn_shape_at ShapeO2 X f /\ ssa_weak f /\ scfg_djmp_inv F f ==>
+  V f f'
+Proof
+  cheat
 QED
 
 (* Compose the elementary visit relations through the landed O2 collapse. *)
