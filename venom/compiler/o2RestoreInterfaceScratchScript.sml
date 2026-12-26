@@ -1,6 +1,6 @@
 (*
- * Scratch statements: two folded names of the restore discipline as facts at
- * the positions of one function.
+ * Scratch statements: three folded names of the restore discipline as facts
+ * at the positions of one function.
  *
  * A carry concludes a name for its output function by the right-to-left half
  * and reads it off its source by the left-to-right half, so it unfolds neither.
@@ -42,4 +42,36 @@ Theorem inl_restore_redefined_before_use_at_positions:
     ~MEM (Var w) (EL k b.bb_instructions).inst_operands
 Proof
   simp[inl_restore_redefined_before_use_def, get_instruction_def, AllCaseEqs()]
+QED
+
+(* A path that does not write w either does not write u, or reaches, still
+   without writing w, a position whose instruction outputs u.  STATED, NOT
+   PROVED. *)
+Theorem inl_restore_unwritten_edge_at_positions:
+  RTC (inl_restore_unwritten_edge fn w) start last ==>
+  RTC (inl_restore_unwritten_edge fn u) start last \/
+  ?lbl k b.
+    RTC (inl_restore_unwritten_edge fn w) start (lbl,k) /\
+    lookup_block lbl fn.fn_blocks = SOME b /\ k < LENGTH b.bb_instructions /\
+    MEM u (EL k b.bb_instructions).inst_outputs
+Proof
+  cheat
+QED
+
+(* link u x: whatever outputs u reads x.  On a path from the restore that does
+   not write w, no position reads a name from which links lead to w: by
+   induction along the links from w, the name's own fact holds where the path
+   does not write it, and where it does, the writer reads the next name.
+   STATED, NOT PROVED. *)
+Theorem inl_restore_links_redefined_before_use:
+  inl_restore_redefined_before_use fn closing r D /\
+  (!u x i. link u x /\ MEM i (fn_insts fn) /\ MEM u i.inst_outputs ==>
+           MEM (Var x) i.inst_operands) /\
+  (!u x. link u x /\ x IN D ==> u IN D) /\
+  RTC link u w /\ w IN D /\
+  RTC (inl_restore_unwritten_edge fn w) (closing.bb_label,SUC r) (lbl,k) /\
+  lookup_block lbl fn.fn_blocks = SOME b /\ k < LENGTH b.bb_instructions ==>
+  ~MEM (Var u) (EL k b.bb_instructions).inst_operands
+Proof
+  cheat
 QED
