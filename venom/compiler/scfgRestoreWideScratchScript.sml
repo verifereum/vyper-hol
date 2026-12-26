@@ -917,7 +917,30 @@ Theorem scfg_wide_chain_source_pos_join:
   ^chain_hyp fn a b ==>
   inl_restore_unwritten_edge fn v (a.bb_label,LENGTH (FRONT a.bb_instructions)) (b.bb_label,0)``)
 Proof
-  cheat
+  strip_tac >>
+  `MEM a fn.fn_blocks` by metis_tac[lookup_block_member_label] >>
+  `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
+  `bb_well_formed a /\
+    extend_window_targets (LAST a.bb_instructions) = get_successors (LAST a.bb_instructions)` by
+    fs[EVERY_MEM] >>
+  `a.bb_instructions <> []` by fs[bb_well_formed_def] >>
+  `get_instruction a (LENGTH (FRONT a.bb_instructions)) = SOME (LAST a.bb_instructions)` by
+    (simp[get_instruction_def, LENGTH_FRONT, EL_PRE_LENGTH, GSYM NULL_EQ] >>
+     Cases_on `a.bb_instructions` >> gvs[]) >>
+  `is_terminator (LAST a.bb_instructions).inst_opcode` by fs[bb_well_formed_def] >>
+  `(LAST a.bb_instructions).inst_outputs = []` by
+    (irule venomExecProofsTheory.terminator_no_outputs >>
+     simp[] >>
+     fs[fn_inst_wf_def, EVERY_MEM] >>
+     qpat_x_assum `!bb inst. MEM bb fn.fn_blocks /\ _ ==> _` irule >> qexists_tac `a` >>
+     conj_tac >- metis_tac[lookup_block_member_label] >>
+     simp[MEM_EL] >> qexists_tac `LENGTH (FRONT a.bb_instructions)` >>
+     fs[get_instruction_def, AllCaseEqs()]) >>
+  `MEM b.bb_label (extend_window_targets (LAST a.bb_instructions))` by
+    (mp_tac (Q.INST [`l` |-> `a.bb_label`, `bb` |-> `a:basic_block`, `dst` |-> `b.bb_label`]
+       inl_restore_term_target) >> simp[scfg_wide_chain_edge_ab]) >>
+  simp[inl_restore_unwritten_edge_def] >>
+  qexistsl_tac [`a`, `LAST a.bb_instructions`] >> simp[]
 QED
 
 (* Serves inl_restore_chain_source_pos_before_join (:5530). *)
@@ -962,7 +985,43 @@ Theorem scfg_wide_chain_step:
   RTC (inl_restore_unwritten_edge fn v)
     (inl_restore_chain_source_pos a b p) (inl_restore_chain_source_pos a b q)``)
 Proof
-  cheat
+  Cases_on `p` >> rename1 `(l,k)` >>
+  simp[inl_restore_unwritten_edge_def] >> rpt strip_tac >>
+  mp_tac scfg_wide_chain_lookup_instruction >>
+  impl_tac >- ASM_REWRITE_TAC[] >> strip_tac >>
+  `(EL j src.bb_instructions).inst_outputs = inst.inst_outputs /\
+    (EL j src.bb_instructions).inst_opcode = inst.inst_opcode` by
+    metis_tac[scfg_phi_image_outputs, scfg_phi_image_opcode] >>
+  `get_instruction src j = SOME (EL j src.bb_instructions)` by simp[get_instruction_def] >>
+  `~MEM v (EL j src.bb_instructions).inst_outputs` by metis_tac[] >>
+  qpat_x_assum `(EL j src.bb_instructions).inst_outputs = inst.inst_outputs` kall_tac >>
+  Cases_on `is_terminator inst.inst_opcode`
+  >- (qpat_x_assum `if is_terminator inst.inst_opcode then _ else _` mp_tac >>
+      asm_simp_tac bool_ss [] >> strip_tac >>
+      rename1 `MEM dst (extend_window_targets _)` >>
+      `(EL j src.bb_instructions).inst_opcode <> PHI` by metis_tac[is_terminator_def] >>
+      `MEM dst (extend_window_targets (EL j src.bb_instructions))` by
+        metis_tac[scfg_phi_image_nonphi] >>
+      `inl_restore_unwritten_edge fn v (src.bb_label,j) (dst,0)` by
+        (PURE_REWRITE_TAC [inl_restore_unwritten_edge_def] >>
+         qexistsl_tac [`src`, `EL j src.bb_instructions`] >>
+         asm_simp_tac bool_ss [pairTheory.PAIR_EQ] >> metis_tac[]) >>
+      PURE_ASM_REWRITE_TAC [] >> irule RTC_RTC >>
+      qexists_tac `(dst,0)` >> conj_tac >- metis_tac[RTC_SINGLE] >>
+      irule scfg_wide_chain_source_pos_before_join >> simp[]) >>
+  `~is_terminator (EL j src.bb_instructions).inst_opcode` by metis_tac[] >>
+  qpat_x_assum `(EL j src.bb_instructions).inst_opcode = inst.inst_opcode` kall_tac >>
+  `inl_restore_unwritten_edge fn v (src.bb_label,j) (src.bb_label,SUC j)` by
+    (PURE_REWRITE_TAC [inl_restore_unwritten_edge_def] >>
+     qexistsl_tac [`src`, `EL j src.bb_instructions`] >> asm_simp_tac bool_ss []) >>
+  qpat_x_assum `if is_terminator inst.inst_opcode then _ else _` mp_tac >>
+  asm_simp_tac bool_ss [] >> strip_tac >>
+  irule RTC_RTC >> qexists_tac `(src.bb_label,SUC j)` >>
+  conj_tac >- metis_tac[RTC_SINGLE] >>
+  `MEM src fn.fn_blocks` by metis_tac[lookup_block_member_label] >>
+  mp_tac (Q.INST [`v` |-> `v:string`] scfg_wide_chain_fallthrough_pos) >>
+  impl_tac >- simp[] >>
+  disch_then (fn th => ACCEPT_TAC (REWRITE_RULE [] th))
 QED
 
 (* Serves inl_restore_chain_path (:5627). *)
