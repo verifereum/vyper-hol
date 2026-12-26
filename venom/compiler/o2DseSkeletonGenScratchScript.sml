@@ -1701,7 +1701,7 @@ val m2v_pull_cut_rows =
 
 fun m2v_pull_cut_row k = List.nth (m2v_pull_cut_rows, k)
 
-Triviality m2v_rewrite_supply_cursor:
+Theorem m2v_rewrite_supply_cursor:
   ^(bnorm ``!fn su1 su2 i.
     (?j. FST (m2v_rewrite_inst_supply (m2v_promo_list fn) su1 i) = [j] /\
          FST (m2v_rewrite_inst_supply (m2v_promo_list fn) su2 i) = [j] /\
@@ -1735,7 +1735,7 @@ Proof
   gvs[] >> first_x_assum (qspecl_then [`n`, `fn`, `su1`] mp_tac) >> simp[]
 QED
 
-Triviality m2v_lookup_supply_block:
+Theorem m2v_lookup_supply_block:
   !bbs fn su lbl bb.
     lookup_block lbl bbs = SOME bb ==>
     ?sb. lookup_block lbl

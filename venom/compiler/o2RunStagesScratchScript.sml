@@ -66,6 +66,8 @@ Ancestors
   o2WalkDseRound deadStoreElimDefs deadStoreElimRefDefs deadStoreElimStructure
   deadStoreElimFmpSteps passTransform
   o2M2vStageTermsScratch[qualified] o2DseSkeletonGenScratch[qualified]
+  o2Mem2VarPtrKeepScratch[qualified] mem2varCorrectness[qualified]
+  mem2varBlockSimHelpers[qualified]
   o2RunGasPrefixScratch o2ConcretizeCutScratch o1SafeUpto
   o2ContractPhiElimination[qualified] phiTransform[qualified]
   phiElimCorrectness[qualified] phiSsa[qualified]
@@ -5238,7 +5240,128 @@ Theorem m2v_transform_function_partition_alignment:
               MEM (Var w) (EL k t.bb_instructions).inst_operands ==>
               MEM (Var w) (EL k b.bb_instructions).inst_operands
 Proof
-  cheat
+  strip_tac >>
+  qabbrev_tac `D = pointer_derived_vars fn roots` >>
+  `D SUBSET fn_pv P fn` by
+    (simp[Abbr `D`, fn_pv_def] >>
+     irule lowerDloadPtrClosureTheory.pointer_derived_vars_mono >> simp[FINITE_ptr_roots] >>
+     metis_tac[SUBSET_FINITE, FINITE_ptr_roots]) >>
+  `!ao p sz. MEM (ao,p,sz) (m2v_promo_list fn) ==> p NOTIN D` by
+    metis_tac[SUBSET_DEF, o2Mem2VarPtrKeepScratchTheory.m2v_fresh_names_untracked] >>
+  `!i a u. MEM i (fn_insts fn) /\ i.inst_opcode = MSTORE /\
+     i.inst_operands = [a; Var u] ==> u NOTIN D` by
+    metis_tac[SUBSET_DEF, o2Mem2VarPtrKeepScratchTheory.o2_ptr_ok_mstore_value_untracked] >>
+  qabbrev_tac `promoted = \i. i.inst_opcode = MSTORE /\
+    mem2varBlockSimHelpers$m2v_rewrite_inst fn i <> [i]` >>
+  `!i su out su'. MEM i (fn_insts fn) /\
+    m2v_rewrite_inst_supply (m2v_promo_list fn) su i = (out,su') ==>
+    ((?j. out = [j] /\
+      (if promoted i then m2v_window_inserted D j /\ j.inst_opcode = ASSIGN else m2v_window_rewrite D i j) /\
+      (is_terminator i.inst_opcode ==> j = i)) \/
+     (?j. out = [j;i] /\ i.inst_opcode = RETURN /\
+       j.inst_opcode = MSTORE /\ j.inst_outputs = [] /\
+       !w. w IN D /\ MEM (Var w) j.inst_operands ==> MEM (Var w) i.inst_operands))` by
+    (rpt gen_tac >> strip_tac >>
+     drule mem2varCorrectnessTheory.m2v_rewrite_inst_supply_cases >> strip_tac
+     >- (disj1_tac >> qexists_tac `x` >> simp[] >>
+         qspecl_then [`fn`, `su`, `su`, `i`] strip_assume_tac
+           o2DseSkeletonGenScratchTheory.m2v_rewrite_supply_cursor >> gvs[] >>
+         mp_tac (Q.INST [`k` |-> `j:instruction`]
+           o2Mem2VarPtrKeepScratchTheory.m2v_rewrite_ptr_cases) >> simp[] >> strip_tac >>
+         gvs[Abbr `promoted`, is_terminator_def] >> metis_tac[operand_distinct, operand_11]) >>
+     qspecl_then [`fn`, `su`, `su`, `i`] strip_assume_tac
+       o2DseSkeletonGenScratchTheory.m2v_rewrite_supply_cursor >> gvs[] >>
+     `MEM y (mem2varBlockSimHelpers$m2v_rewrite_inst fn i)` by simp[] >>
+     drule o2Mem2VarPtrKeepScratchTheory.m2v_rewrite_ptr_cases >> strip_tac >>
+     gvs[] >> metis_tac[]) >>
+  `!xs x su. EVERY (\i. ~is_terminator i.inst_opcode /\ MEM i (fn_insts fn)) xs /\
+    is_terminator x.inst_opcode /\ MEM x (fn_insts fn) ==>
+    ?ys ins. FST (m2v_rewrite_insts_supply (m2v_promo_list fn) su (xs ++ [x])) =
+      ys ++ ins ++ [x] /\
+      LIST_REL (\i j. if promoted i then m2v_window_inserted D j /\ j.inst_opcode = ASSIGN
+                     else m2v_window_rewrite D i j) xs ys /\
+      (ins = [] \/ ?j. ins = [j] /\ x.inst_opcode = RETURN /\
+         j.inst_opcode = MSTORE /\ j.inst_outputs = [] /\
+         !w. w IN D /\ MEM (Var w) j.inst_operands ==> MEM (Var w) x.inst_operands)` by
+    (Induct >> simp[] >> rpt gen_tac >> strip_tac
+     >- (Cases_on `m2v_rewrite_inst_supply (m2v_promo_list fn) su x` >>
+         res_tac >> gvs[m2v_rewrite_insts_supply_def] >> metis_tac[]) >>
+     Cases_on `m2v_rewrite_inst_supply (m2v_promo_list fn) su h` >>
+     rename1 `_ = (out,su1)` >> res_tac >> gvs[is_terminator_def] >>
+     first_x_assum (qspecl_then [`x`, `su1`] mp_tac) >>
+     simp[] >> strip_tac >>
+     Cases_on `m2v_rewrite_insts_supply (m2v_promo_list fn) su1 (xs ++ [x])` >>
+     gvs[m2v_rewrite_insts_supply_def] >> qexists_tac `j::ys` >> simp[] >> metis_tac[]) >>
+  `?raw. m2v_transform_function_supply_raw s fn = (fn',raw)` by
+    (Cases_on `m2v_transform_function_supply_raw s fn` >>
+     fs[m2v_transform_function_supply_def, m2v_transform_function_supply_checked_def,
+        AllCaseEqs(), LET_THM] >> simp[]) >>
+  qexists_tac `\l i.
+    let old = THE (lookup_block l fn.fn_blocks);
+        out = THE (lookup_block l fn'.fn_blocks)
+    in if i < LENGTH old.bb_instructions - 1 then i
+       else if i = LENGTH old.bb_instructions - 1 then LENGTH out.bb_instructions - 1
+       else LENGTH out.bb_instructions` >>
+  simp[partition_alignment_def, prefix_crossed_def, LET_THM, GSYM FORALL_AND_THM,
+       GSYM IMP_CONJ_THM] >>
+  rpt gen_tac >> strip_tac >>
+  `MEM b fn.fn_blocks` by metis_tac[lookup_block_MEM] >>
+  `bb_well_formed b` by metis_tac[wf_function_def, EVERY_MEM] >>
+  qabbrev_tac `xs = FRONT b.bb_instructions` >>
+  qabbrev_tac `x = LAST b.bb_instructions` >>
+  `b.bb_instructions = xs ++ [x] /\ is_terminator x.inst_opcode` by
+    (fs[Abbr `xs`, Abbr `x`, bb_well_formed_def] >> metis_tac[APPEND_FRONT_LAST]) >>
+  `EVERY (\i. ~is_terminator i.inst_opcode /\ MEM i (fn_insts fn)) xs /\
+   MEM x (fn_insts fn)` by
+    (drule mem2varBlockSimHelpersTheory.wf_block_front_nonterm >>
+     simp[GSYM (ASSUME “xs = FRONT b.bb_instructions”), EVERY_MEM] >>
+     metis_tac[MEM_fn_insts, MEM_APPEND, MEM]) >>
+  qspecl_then [`fn.fn_blocks`, `fn`, `s`, `l`, `b`] mp_tac
+    o2DseSkeletonGenScratchTheory.m2v_lookup_supply_block >>
+  asm_rewrite_tac[] >> strip_tac >>
+  Cases_on `m2v_rewrite_blocks_supply (m2v_promo_list fn) s fn.fn_blocks` >>
+  gvs[m2v_transform_function_supply_raw_def] >>
+  qpat_assum `!xs x su. EVERY _ xs /\ _ ==> _`
+    (qspecl_then [`xs`, `x`, `sb`] mp_tac) >>
+  impl_tac >- asm_rewrite_tac[] >> strip_tac >> fs[LIST_REL_EL_EQN] >>
+  simp[EL_APPEND_EQN, Abbr `promoted`] >>
+  `x.inst_opcode <> MSTORE` by (strip_tac >> gvs[is_terminator_def]) >>
+  qpat_x_assum `!xs x su. EVERY _ xs /\ _ ==> _` kall_tac >>
+  qpat_x_assum `!i su out su'. _ ==> _` kall_tac >>
+  gvs[EL_APPEND_EQN] >>
+  `!n. n < LENGTH ys ==>
+    ((EL n xs).inst_opcode = MSTORE /\
+     mem2varBlockSimHelpers$m2v_rewrite_inst fn (EL n xs) <> [EL n xs] ==>
+       m2v_window_inserted D (EL n ys) /\ (EL n ys).inst_opcode = ASSIGN) /\
+    (( (EL n xs).inst_opcode = MSTORE ==>
+        mem2varBlockSimHelpers$m2v_rewrite_inst fn (EL n xs) = [EL n xs]) ==>
+     m2v_window_rewrite D (EL n xs) (EL n ys))` by
+    (rpt gen_tac >> strip_tac >>
+     qpat_x_assum `!n. n < LENGTH (ys:instruction list) ==> _` (qspec_then `n:num` mp_tac) >>
+     Cases_on `(EL n xs).inst_opcode = MSTORE /\
+       mem2varBlockSimHelpers$m2v_rewrite_inst fn (EL n xs) <> [EL n xs]` >>
+     fs[COND_EXPAND] >> metis_tac[]) >>
+  rpt conj_tac >> rpt strip_tac >>
+  Cases_on `k < LENGTH ys` >> gvs[]
+  >~ [`m2v_window_inserted D (EL k ys)`]
+  >- (qpat_x_assum `!i:num. (_ /\ _) ==> (_:num) <> _` (qspec_then `k:num` mp_tac) >>
+      qpat_x_assum `!n. n < LENGTH (ys:instruction list) ==> _` (qspec_then `k:num` mp_tac) >>
+      asm_simp_tac bool_ss [COND_CLAUSES] >>
+      metis_tac[DECIDE “k < n:num ==> k < n + 1”]) >>
+  TRY (Cases_on `k = LENGTH ys` >> gvs[]) >>
+  TRY (Cases_on `k = LENGTH ys + 1` >> gvs[]) >>
+  TRY decide_tac >>
+  TRY (qexists_tac `k:num` >>
+       `k < LENGTH ys + 1` by decide_tac >> fs[] >>
+       qpat_x_assum `!n. n < LENGTH (ys:instruction list) ==> _` (qspec_then `k:num` mp_tac) >>
+       asm_rewrite_tac[] >> strip_tac >> CCONTR_TAC >> gvs[]) >>
+  TRY (qpat_x_assum `!i:num. (_ /\ _) ==> (_:num) <> _`
+         (qspec_then `LENGTH (ys:instruction list)` mp_tac) >> fs[DECIDE “n < n + 1n”] >> NO_TAC) >>
+  `k < LENGTH ys + 1` by decide_tac >>
+  qpat_x_assum `!i:num. (_ /\ _) ==> (_:num) <> _` (qspec_then `k:num` mp_tac) >>
+  qpat_x_assum `!n. n < LENGTH (ys:instruction list) ==> _` (qspec_then `k:num` mp_tac) >>
+  asm_simp_tac bool_ss [COND_CLAUSES] >>
+  metis_tac[EQT_ELIM (SIMP_CONV (srw_ss()) [] “ASSIGN <> MSTORE”)]
 QED
 
 (* Mem2Var at position 9. *)
