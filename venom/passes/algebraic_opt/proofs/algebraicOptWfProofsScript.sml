@@ -400,33 +400,6 @@ Theorem ao_expand_insts_well_formed:
     f i <> [] /\
     EVERY (\j. (j.inst_opcode = PHI <=> i.inst_opcode = PHI) /\
                (is_terminator j.inst_opcode = is_terminator i.inst_opcode)) (f i) /\
-    (is_terminator i.inst_opcode ==> f i = [i])) /\
-  bb_well_formed (bb with bb_instructions := insts) ==>
-  bb_well_formed (bb with bb_instructions := FLAT (MAP f insts))
-Proof
-  Induct_on `insts`
-  >- simp[bb_well_formed_def] >>
-  rpt strip_tac >>
-  Cases_on `insts = []`
-  >- (gvs[bb_well_formed_def] >> metis_tac[]) >>
-  gvs[ao_bb_cons_well_formed] >>
-  (`bb_well_formed (bb with bb_instructions := FLAT (MAP f insts))` by metis_tac[] >>
-   simp[] >> irule ao_bb_prefix_well_formed >> simp[] >>
-   conj_tac
-   >- (gvs[EVERY_MEM] >> metis_tac[]) >>
-   Cases_on `h.inst_opcode = PHI`
-   >- (disj1_tac >> gvs[EVERY_MEM] >> metis_tac[]) >>
-   disj2_tac >>
-   gvs[EVERY_FLAT, EVERY_MAP, EVERY_MEM] >>
-   metis_tac[])
-QED
-
-(* The wide form: a terminator may be rewritten, not only kept. *)
-Theorem ao_expand_insts_well_formed_wide:
-  (!i. MEM i insts ==>
-    f i <> [] /\
-    EVERY (\j. (j.inst_opcode = PHI <=> i.inst_opcode = PHI) /\
-               (is_terminator j.inst_opcode = is_terminator i.inst_opcode)) (f i) /\
     (is_terminator i.inst_opcode ==> LENGTH (f i) = 1)) /\
   bb_well_formed (bb with bb_instructions := insts) ==>
   bb_well_formed (bb with bb_instructions := FLAT (MAP f insts))
@@ -486,7 +459,7 @@ Proof
         irule ao_cmp_flip_apply_inst_structure >> simp[]) >>
   conj_tac
   >- (irule ao_expand_insts_well_formed >> simp[] >>
-      gvs[EVERY_MEM] >> metis_tac[]) >>
+      gvs[EVERY_MEM] >> metis_tac[LENGTH]) >>
   `bb.bb_instructions <> [] /\ is_terminator (LAST bb.bb_instructions).inst_opcode`
     by gvs[bb_well_formed_def] >>
   `FLAT (MAP (ao_cmp_flip_apply_inst flips removes named) bb.bb_instructions) <> [] /\
@@ -630,7 +603,7 @@ Proof
   `p2 = i.inst_id` by (drule venomInstTheory.FIND_P >> simp[]) >>
   `EVERY bb_well_formed mid.fn_blocks` by
     (simp[Abbr `mid`, ao_put_def, EVERY_MEM, MEM_MAP, PULL_EXISTS] >> rpt strip_tac >> gvs[] >>
-     irule ao_expand_insts_well_formed_wide >> fs[EVERY_MEM] >> rpt gen_tac >> strip_tac >>
+     irule ao_expand_insts_well_formed >> fs[EVERY_MEM] >> rpt gen_tac >> strip_tac >>
      Cases_on `i'.inst_id = i.inst_id` >> simp[] >> `i' = i` by
        (irule ao_fn_inst_id_injective >> simp[] >> qexists_tac `fn` >>
         drule venomInstTheory.FIND_MEM >> fs[fn_insts_def, unitShapeDefsTheory.MEM_fn_insts_blocks_iff] >> metis_tac[]) >>

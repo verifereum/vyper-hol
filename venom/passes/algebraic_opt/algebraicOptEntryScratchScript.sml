@@ -152,7 +152,7 @@ QED
 
 Finalise ao_run_event_prefix
 
-Triviality ao_chunk_event_boundary_wide:
+Triviality ao_chunk_event_boundary:
   DROP t.vs_inst_idx bb'.bb_instructions = chunk ++ rest /\
   ((?pre post u.
       chunk = pre ++ [j] ++ post /\
@@ -234,35 +234,6 @@ Proof
   Cases_on `ao_cmp_exec_chunk k ctx chunk t` >>
   gvs[lift_result_def] >> drule ao_cmp_exec_chunk_index >>
   strip_tac >> qexists_tac `v'` >> simp[arithmeticTheory.ADD_COMM]
-QED
-
-Triviality ao_chunk_event_boundary:
-  DROP t.vs_inst_idx bb'.bb_instructions = chunk ++ rest /\
-  ((chunk = [j] /\ is_terminator j.inst_opcode = is_terminator i.inst_opcode /\
-    IS_PREFIX (gas_events_step k ctx owner j t) (gas_events_step k ctx owner i s) /\
-    ((!e. step_inst k ctx i s <> Error e) ==>
-     gas_events_step k ctx owner j t = gas_events_step k ctx owner i s)) \/
-   (~is_terminator i.inst_opcode /\ gas_events_step k ctx owner i s = [] /\
-    EVERY (\j. ~is_terminator j.inst_opcode /\
-                j.inst_opcode <> GAS /\ j.inst_opcode <> INVOKE) chunk)) /\
-  ((?e. step_inst k ctx i s = Error e) \/
-   lift_result R (execution_equiv UNIV) (execution_equiv UNIV)
-     (step_inst k ctx i s)
-     (if is_terminator i.inst_opcode then step_inst k ctx j t
-      else ao_cmp_exec_chunk k ctx chunk t)) ==>
-  ?extra. gas_events_block k ctx owner bb' t = gas_events_step k ctx owner i s ++ extra /\
-    case step_inst k ctx i s of
-      OK u => if is_terminator i.inst_opcode then extra = [] else
-        ?v. R u v /\ v.vs_inst_idx = t.vs_inst_idx + LENGTH chunk /\
-            extra = gas_events_block k ctx owner bb' v
-    | Error _ => T
-    | _ => extra = []
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  irule ao_chunk_event_boundary_wide >> conj_tac >- metis_tac[] >>
-  qexists_tac `j` >> simp[] >>
-  qpat_x_assum `_ \/ (~is_terminator _ /\ _)` strip_assume_tac >> simp[] >>
-  disj1_tac >> qexistsl_tac [`[]`,`[]`,`t`] >> simp[ao_cmp_exec_chunk_def]
 QED
 
 (* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
@@ -1602,7 +1573,7 @@ Proof
     `rest` |-> `FLAT (DROP (SUC s.vs_inst_idx) cs)`,
     `R` |-> `\u v. ~is_terminator i.inst_opcode ==>
                      ao_cmp_exec_chunk k ctx chunk t = OK v`]
-    ao_chunk_event_boundary_wide) >>
+    ao_chunk_event_boundary) >>
   impl_tac >-
     (simp[] >> conj_tac
      >- (disj1_tac >> qexistsl_tac [`pre`,`post`,`u`] >>

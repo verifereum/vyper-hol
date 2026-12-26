@@ -400,7 +400,7 @@ Triviality place_block:
   bb_succs (bb with bb_instructions := FLAT (MAP k bb.bb_instructions)) = bb_succs bb
 Proof
   strip_tac >> conj_tac
-  >- (irule ao_expand_insts_well_formed_wide >> simp[] >>
+  >- (irule ao_expand_insts_well_formed >> simp[] >>
       fs[ao_place_def, EVERY_MEM] >> metis_tac[MEM]) >>
   `bb.bb_instructions <> [] /\ is_terminator (LAST bb.bb_instructions).inst_opcode`
     by fs[bb_well_formed_def] >>
