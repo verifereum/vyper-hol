@@ -2240,6 +2240,22 @@ Proof
   res_tac >> simp[ao_cmp_flip_function_supply_def]
 QED
 
+(* A comparator's visit makes the same put, then flips what it wrote. *)
+Theorem ao_visit_comparator_put:
+  FIND (\i. i.inst_id = id) (fn_insts g) = SOME i /\
+  fn_inst_ids_distinct g /\
+  is_comparator i.inst_opcode /\ ao_alloc_fresh supply = (fr,supply') /\
+  live = ao_live_targets (dfg_build_function g) targets /\
+  out = ao_transform_inst
+          (dfg_build_function (ao_put id [ao_resolve_iszero_inst live i] g))
+          ra lbl idx live fr i ==>
+  ao_visit ra targets (g,supply) (lbl,idx,id) =
+    ao_cmp_flip_function_supply (dfg_build_function (ao_put id out g))
+      supply' out (ao_put id out g)
+Proof
+  cheat
+QED
+
 (* ao_visit_tracks at one visit, of a BALANCE or a SIGNEXTEND the producer
    arm answers.  The producer arm reads no range.  Its SELFBALANCE arm takes
    its value from f0's run, not from ao_place_producer_value: the new
