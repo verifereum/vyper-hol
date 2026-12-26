@@ -788,6 +788,44 @@ Proof
   gvs[]
 QED
 
+(* The visited place: the block and instruction i of f0 there, against the
+   instruction j of g the visit finds.  Only an ISZERO of f0 may stand in g as
+   an ASSIGN.  An i that is neither ISZERO nor ASSERT stands there as it is,
+   alone in its chunk. *)
+Theorem ao_place_inv_slot:
+  ao_place_inv ctx f0 s0 truthy flipped ((lbl,idx,id)::rest) g supply /\
+  FIND (\i. i.inst_id = id) (fn_insts g) = SOME j ==>
+  ?bb i.
+    MEM bb f0.fn_blocks /\ bb.bb_label = lbl /\
+    get_instruction bb idx = SOME i /\ i.inst_id = id /\
+    (j.inst_opcode <> ASSIGN ==> j.inst_opcode = i.inst_opcode) /\
+    (i.inst_opcode <> ISZERO /\ i.inst_opcode <> ASSERT ==>
+       j = i /\
+       !chunk. ao_waiting f0 (truthy UNION flipped) i chunk ==> chunk = [i])
+Proof
+  cheat
+QED
+
+(* An instruction of g that is neither truthy nor an ASSIGN reads, once
+   resolved, no variable whose value the fold has changed; nor does what the
+   pass makes of it, at f0's variables.  dfg0 and dfg are any. *)
+Theorem ao_place_inv_exact_reads:
+  wf_ssa f0 /\
+  ao_place_inv ctx f0 s0 truthy flipped rest g supply /\
+  MEM i (fn_insts g) /\
+  ~is_truthy_inst i.inst_opcode /\ i.inst_opcode <> ASSIGN /\
+  ao_alloc_fresh supply = (fr,supply') /\
+  live = ao_live_targets dfg0 (ao_compute_fn_iszero_targets f0) /\
+  out = ao_transform_inst dfg ra lbl idx live fr i ==>
+  (!x. MEM (Var x) (ao_resolve_iszero_inst live i).inst_operands ==>
+     x NOTIN truthy UNION flipped) /\
+  (!u x. MEM u out /\ MEM (Var x) u.inst_operands /\
+         MEM x (fn_ir_vars f0) ==>
+     x NOTIN truthy UNION flipped)
+Proof
+  cheat
+QED
+
 (* A truthy instruction sees a variable only through zero or non-zero:
    step_inst_result_equiv with that in place of its unread variables. *)
 Theorem ao_truthy_step_equiv:
