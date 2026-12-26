@@ -2253,7 +2253,13 @@ Theorem ao_visit_comparator_put:
     ao_cmp_flip_function_supply (dfg_build_function (ao_put id out g))
       supply' out (ao_put id out g)
 Proof
-  cheat
+  strip_tac >> simp_tac (srw_ss()) [ao_visit_def, LET_THM] >>
+  asm_simp_tac (srw_ss()) [LET_THM] >>
+  qpat_assum `live = _` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
+  qpat_assum `out = _` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
+  irule algebraicOptCmpScanProofsTheory.ao_visit_flip_dfg >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qexistsl_tac [`fr`, `idx`, `i`, `lbl`, `live`, `ra`] >> asm_simp_tac bool_ss []
 QED
 
 (* ao_visit_tracks at one visit, of a BALANCE or a SIGNEXTEND the producer
