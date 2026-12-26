@@ -2337,13 +2337,30 @@ QED
 (* The source guard from the target's: a decode stop of the source is one of
    the target at the related point.  Asked where the source instruction is a
    decode opcode (MLOAD, ILOAD, SHA3, a pure decode opcode, ASSERT, NOP);
-   elsewhere frame_reachable_while_not_decode_stop gives it. *)
+   elsewhere frame_reachable_while_not_decode_stop gives it.  Entry safety is
+   asked before the n-th reading only, at a source point before it. *)
+Theorem m2v_pull_decode_stop_upto:
+  ^(bnorm ``^m2v_cut_hyps /\ gas_cut n vs s /\
+    ^m2v_pull vs C D stk PG G tn fn i s stk' PG' G' tg fn' j t /\
+    decode_stop G tn fn s ==> decode_stop G' tg fn' t``)
+Proof
+  cheat
+QED
+
+(* The whole run is the cut one past the end of the readings. *)
 Theorem m2v_pull_decode_stop:
   ^(bnorm ``^m2v_hyps /\
     ^m2v_pull vs C D stk PG G tn fn i s stk' PG' G' tg fn' j t /\
     decode_stop G tn fn s ==> decode_stop G' tg fn' t``)
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_x_assum `src_inv_of F _ _ _ _` (qx_choose_then `lo` assume_tac o
+    REWRITE_RULE [o2ConcretizeCutScratchTheory.o2_safe_cut_whole]) >>
+  match_mp_tac (Q.INST [`n` |-> `SUC (LENGTH (vs:venom_state).vs_gas_readings)`]
+    m2v_pull_decode_stop_upto) >>
+  rpt conj_tac >~ [`gas_cut _ _ _`]
+  >- rewrite_tac[o1SafeUptoTheory.gas_cut_whole] >>
+  first_assum ACCEPT_TAC
 QED
 
 Triviality m2v_decode_head_not_error:
