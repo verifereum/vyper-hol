@@ -85,7 +85,7 @@ Proof
   >- (rename1 `ops.iao_max_size = SOME (Var v)` >>
       `inst.inst_opcode <> SETFMP` by
         (strip_tac >> fs[mem_read_ops_def, mem_write_ops_def]) >>
-      `ptr_use_static_ok P (fn_pv P fn) inst` by simp[] >>
+      `ptr_use_static_o2_ok P (fn_pv P fn) inst` by simp[] >>
       `v NOTIN fn_pv P fn` by
         (drule_all fmp_static_descriptor_size_nonpointer >> simp[]) >>
       `op_prov G (Var v) = NONE` by
