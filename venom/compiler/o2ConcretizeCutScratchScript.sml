@@ -18,6 +18,7 @@ Ancestors
   lowerDloadDefs unitMemInv unitTransformDefs contextRawReachable
   passSimulationDefs venomPassSchedule venomExecSemantics venomWf venomInst
   venomState gasEvents o1PassLift list o2PtrRunDriver decodeStopReach
+  gasCount[qualified] concretizeLayoutCutSafe[qualified]
 
 (* ===== The cut predicate ===== *)
 
@@ -69,6 +70,35 @@ QED
 
 (* ===== The cut along a run ===== *)
 
+(* A set of states closed under more readings left, which holds at a point of a
+   run, holds at every earlier point and at the saved frames.  For
+   frame_reachable take Q true (frame_reachable_unguarded). *)
+Theorem frame_reachable_while_where:
+  frame_reachable_while retaint Q vs C stk PG G tn fn i s /\
+  (!u v:venom_state.
+     LENGTH v.vs_gas_readings <= LENGTH u.vs_gas_readings /\ src_ok v ==>
+     src_ok u) /\
+  src_ok s ==>
+  frame_reachable_while retaint
+    (\G tn fn i s. Q G tn fn i s /\ src_ok s) vs C stk PG G tn fn i s /\
+  EVERY (\f. src_ok f.cf_state) stk
+Proof
+  cheat
+QED
+
+(* The same back along each rule of raw_reachable, whose next step may be a
+   whole INVOKE. *)
+Theorem raw_step_src_ok_back:
+  (!u v:venom_state.
+     LENGTH v.vs_gas_readings <= LENGTH u.vs_gas_readings /\ src_ok v ==>
+     src_ok u) ==>
+  (!fuel C i s t. step_inst fuel C i s = OK t /\ src_ok t ==> src_ok s) /\
+  (!fn s t. enters_block fn s t /\ src_ok t ==> src_ok s) /\
+  (!callee args s t. setup_callee callee args s = SOME t /\ src_ok t ==> src_ok s)
+Proof
+  cheat
+QED
+
 (* The readings only shrink along a run, so a point before the n-th reading,
    or one step before a state that is, was reached through such points only.
    The step may halt.  frame_reachable is the guard that always holds
@@ -85,7 +115,15 @@ Theorem frame_reachable_while_cut:
   frame_reachable_while retaint
     (\G tn fn i s. Q G tn fn i s /\ gas_cut n vs s) vs C stk PG G tn fn i s
 Proof
-  cheat
+  strip_tac >>
+  `gas_cut n vs s` by
+    (gvs[] >>
+     mp_tac (Q.SPECL [`fuel`, `C`, `i`, `s`] (cj 1 gasCountTheory.gas_count_suffix)) >>
+     simp[gasCountTheory.gas_count_suffix_def] >> strip_tac >> gvs[gas_cut_def]) >>
+  drule (Q.INST [`src_ok` |-> `gas_cut n vs`] frame_reachable_while_where) >>
+  disch_then (qspec_then `n` mp_tac) >>
+  (impl_tac >- metis_tac[concretizeLayoutCutSafeTheory.gas_cut_readings_mono]) >>
+  simp[]
 QED
 
 (* ===== The filtered pull-back ===== *)

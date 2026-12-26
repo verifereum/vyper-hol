@@ -27,6 +27,8 @@ fun checked_statement name expected tm =
   end;
 
 val (m2v_stage_hyps, _) = dest_imp (statement m2v_pullback);
+val m2v_stage_cut_hyps = subst
+  [``src_inv_of F o2_ptr_ok D C vs`` |-> ``o2_safe_cut D lo n C vs``] m2v_stage_hyps;
 
 val stage_dispatch_text = checked_statement "dispatch"
   ["rpolicy", "view", "C", "C'", "D", "vs"] ``
@@ -174,6 +176,15 @@ Proof
     MAP (\u. FST (m2v_transform_function_supply_raw (stage_supply u) u)) C.ctx_functions` >>
   qexists_tac `stage_supply` >> asm_rewrite_tac[] >>
   simp[venomInstTheory.venom_context_component_equality]
+QED
+
+(* m2v_stage_dispatch with the entry safety asked before the n-th reading;
+   it hands on the hypotheses of m2v_boundary_run_upto. *)
+Theorem m2v_stage_dispatch_upto:
+  ^(subst [``src_inv_of F o2_ptr_ok D C vs`` |-> ``o2_safe_cut D lo n C vs``]
+      (statement m2v_stage_dispatch))
+Proof
+  cheat
 QED
 
 Triviality m2v_stage_member:
@@ -679,6 +690,16 @@ Proof
   BETA_TAC >> (impl_tac >- first_assum ACCEPT_TAC) >> simp[]
 QED
 
+Theorem m2v_mem_raw_frame_upto:
+  ^m2v_stage_cut_hyps /\ gas_cut n vs s /\ raw_mem_ok C fn i s /\
+  frame_reachable F vs C stk PG G tn fn i s /\ active_inst fn' j t ==>
+  ^(List.last (snd (strip_comb (snd (dest_imp (statement m2v_stopped_pullback))))))
+    stk PG G tn fn i s stk' PG' G' tg fn' j t ==>
+  raw_mem_ok C' fn' j t
+Proof
+  cheat
+QED
+
 Theorem m2v_stage_raw_mem:
   !(fsup :ir_function -> ir_supply) (C' :venom_context) (C :venom_context)
       (D :dead) (vs :venom_state).
@@ -800,6 +821,21 @@ Proof
   `dload_offset_ok C source i s` by fs[src_inv_of_def, mem_inv_raw_reachable] >>
   irule m2v_mem_offset_kept >>
   metis_tac[]
+QED
+
+Theorem m2v_mem_offset_frame_upto:
+  o2_safe_cut D lo n C vs /\ gas_cut n vs s /\
+  EVERY (o2_fn_row_djmp_inv 8) C.ctx_functions /\
+  raw_reachable vs C source i s /\ frame_reachable F vs C stk PG G tn source i s /\
+  (j.inst_opcode = DLOAD \/ j.inst_opcode = DLOADBYTES) /\
+  (j with inst_id := (HD (FST (m2v_rewrite_inst_supply
+     (m2v_promo_list source) supply i))).inst_id) =
+      HD (FST (m2v_rewrite_inst_supply (m2v_promo_list source) supply i)) /\
+  taint_agree (ctx_has_dalloca C) D X tn s
+    (t with vs_vars := DRESTRICT t.vs_vars (COMPL (m2v_fresh_vars source))) ==>
+  dload_offset_ok C' target j t
+Proof
+  cheat
 QED
 
 Theorem m2v_stage_dload_offset:
