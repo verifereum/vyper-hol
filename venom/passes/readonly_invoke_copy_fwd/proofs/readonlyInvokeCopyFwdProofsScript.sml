@@ -9,7 +9,7 @@
 Theory readonlyInvokeCopyFwdProofs
 Ancestors
   invokeCopyFwdTransport
-  basePtrDefs cfgAnalysis
+  basePtrDefs basePtrConvergenceOrbit cfgAnalysis
   readonlyInvokeCopyFwdProtectionProducers
   readonlyInvokeCopyFwdHistoryCopyAbort readonlyInvokeCopyFwdHistoryInheritedAccess
   readonlyInvokeCopyFwdHistorySuspension readonlyInvokeCopyFwdOpaqueStep
@@ -198,8 +198,8 @@ Theorem ricf_witness_try_forward_3[simp]:
          mk_inst 7 STOP [] []
        ] |>
     3 =
-  SOME (SOME "%src",
-        [(mk_inst 5 INVOKE [Label "callee"; Var "%dst"] ["%res"], 1)])
+  SOME (SOME (SOME "%src",
+        [(mk_inst 5 INVOKE [Label "callee"; Var "%dst"] ["%res"], 1)]))
 Proof
   simp[ricf_try_forward_def, icf_build_ctx_def, ricf_witness_bp,
        icf_is_assign_output_use_def, findi_def, INDEX_FIND_def,
@@ -242,7 +242,7 @@ QED
 Theorem ricf_block_step_non_mcopy[simp]:
   i < LENGTH cur_bb.bb_instructions /\
   (EL i cur_bb.bb_instructions).inst_opcode <> MCOPY ==>
-  ricf_block_step rule ctx fn pre post (changed, cur_bb) i = (changed, cur_bb)
+  ricf_block_step rule ctx fn pre post (changed, cur_bb) i = SOME (changed, cur_bb)
 Proof
   rw[ricf_block_step_def]
 QED
@@ -253,9 +253,10 @@ Theorem ricf_block_step_mcopy[simp]:
   ricf_block_step rule ctx fn pre post (changed, cur_bb) i =
     case ricf_try_forward rule ctx
            (fn with fn_blocks := pre ++ [cur_bb] ++ post) cur_bb i of
-      NONE => (changed, cur_bb)
-    | SOME (src_var_opt, rewrite_sites) =>
-        (T, cur_bb with bb_instructions :=
+      NONE => NONE
+    | SOME NONE => SOME (changed, cur_bb)
+    | SOME (SOME (src_var_opt, rewrite_sites)) =>
+        SOME (T, cur_bb with bb_instructions :=
           ricf_apply_forward cur_bb.bb_instructions i
             (case src_var_opt of
                SOME sv => Var sv
@@ -273,7 +274,7 @@ Theorem ricf_witness_step_1[simp]:
        (FEMPTY |+ ("callee", [T]) |+ ("main", []))
        ricf_witness_main)
     ricf_witness_main =
-  (T, (icf_build_ctx (icf_fn_meta_of ricf_witness_ctx)
+  SOME (T, (icf_build_ctx (icf_fn_meta_of ricf_witness_ctx)
          ricf_witness_ctx.ctx_functions
          (FEMPTY |+ ("callee", [T]) |+ ("main", [])) ricf_witness_main)
         with icf_dfg := dfg_build_function
@@ -288,24 +289,24 @@ Proof
   qabbrev_tac `ctx1 = ctx0 with icf_dfg := dfg_build_function
     (ricf_witness_main with fn_blocks := [ricf_witness_bb1])` >>
   `ricf_pass_block rule ctx0 ricf_witness_main [] [] old_bb =
-     (T,ctx1,ricf_witness_bb1)`
+     SOME (T,ctx1,ricf_witness_bb1)`
     suffices_by (simp[] >> simp[Abbr `ctx1`, Abbr `ctx0`]) >>
   simp[Once ricf_pass_block_def] >>
-  qmatch_goalsub_abbrev_tac `FOLDL fold_block (F,ctx0,old_bb) _` >>
+  qmatch_goalsub_abbrev_tac `FOLDL fold_block (SOME (F,ctx0,old_bb)) _` >>
   `LENGTH old_bb.bb_instructions = 7` by simp[Abbr `old_bb`] >>
-  `fold_block (F,ctx0,old_bb) 0 = (F,ctx0,old_bb) /\
-   fold_block (F,ctx0,old_bb) 1 = (F,ctx0,old_bb) /\
-   fold_block (F,ctx0,old_bb) 2 = (F,ctx0,old_bb)` by
+  `fold_block (SOME (F,ctx0,old_bb)) 0 = SOME (F,ctx0,old_bb) /\
+   fold_block (SOME (F,ctx0,old_bb)) 1 = SOME (F,ctx0,old_bb) /\
+   fold_block (SOME (F,ctx0,old_bb)) 2 = SOME (F,ctx0,old_bb)` by
     simp[Abbr `fold_block`, Abbr `old_bb`] >>
   `ricf_witness_main with fn_blocks := [old_bb] = ricf_witness_main` by
     simp[Abbr `old_bb`, ricf_witness_main_def, mk_raw_function_def] >>
-  `fold_block (F,ctx0,old_bb) 3 = (T,ctx1,ricf_witness_bb1)` by
+  `fold_block (SOME (F,ctx0,old_bb)) 3 = SOME (T,ctx1,ricf_witness_bb1)` by
     (simp[Abbr `fold_block`, Abbr `rule`, Abbr `ctx0`] >>
      simp[Abbr `old_bb`, Abbr `ctx1`, ricf_apply_forward_def,
           ricf_witness_bb1_def, mk_inst_def, mk_nop_inst_def]) >>
-  `fold_block (T,ctx1,ricf_witness_bb1) 4 = (T,ctx1,ricf_witness_bb1) /\
-   fold_block (T,ctx1,ricf_witness_bb1) 5 = (T,ctx1,ricf_witness_bb1) /\
-   fold_block (T,ctx1,ricf_witness_bb1) 6 = (T,ctx1,ricf_witness_bb1)` by
+  `fold_block (SOME (T,ctx1,ricf_witness_bb1)) 4 = SOME (T,ctx1,ricf_witness_bb1) /\
+   fold_block (SOME (T,ctx1,ricf_witness_bb1)) 5 = SOME (T,ctx1,ricf_witness_bb1) /\
+   fold_block (SOME (T,ctx1,ricf_witness_bb1)) 6 = SOME (T,ctx1,ricf_witness_bb1)` by
     simp[Abbr `fold_block`, ricf_witness_bb1_def] >>
   simp[]
 QED
@@ -313,26 +314,23 @@ QED
 Theorem ricf_witness_step_2[simp]:
   ricf_function_step rule ctx
     (ricf_witness_main with fn_blocks := [ricf_witness_bb1]) =
-  (F, ctx, ricf_witness_main with fn_blocks := [ricf_witness_bb1])
+  SOME (F, ctx, ricf_witness_main with fn_blocks := [ricf_witness_bb1])
 Proof
   EVAL_TAC
 QED
 
 Theorem ricf_witness_forwards:
   FLOOKUP (readonly_mem_analyze ricf_witness_ctx) "callee" = SOME [T] /\
-  ricf_transform_function
-    (icf_pin_block ricf_witness_ctx.ctx_functions)
-    (icf_fn_meta_of ricf_witness_ctx)
-    ricf_witness_ctx.ctx_functions
-    (readonly_mem_analyze ricf_witness_ctx)
-    ricf_witness_main <> ricf_witness_main /\
-  EVERY (\bb. EVERY (\i. i.inst_opcode <> MCOPY) bb.bb_instructions)
-    (ricf_transform_function
+  (?fn'.
+    ricf_transform_function
       (icf_pin_block ricf_witness_ctx.ctx_functions)
       (icf_fn_meta_of ricf_witness_ctx)
       ricf_witness_ctx.ctx_functions
       (readonly_mem_analyze ricf_witness_ctx)
-      ricf_witness_main).fn_blocks
+      ricf_witness_main = SOME fn' /\
+    fn' <> ricf_witness_main /\
+    EVERY (\bb. EVERY (\i. i.inst_opcode <> MCOPY) bb.bb_instructions)
+      fn'.fn_blocks)
 Proof
   simp[ricf_witness_rma, FLOOKUP_UPDATE] >>
   simp[ricf_transform_function_def] >>
@@ -800,10 +798,10 @@ Theorem ricf_pass_correct_nonvacuity:
     vs.vs_allocas = FEMPTY /\
     ~vs.vs_halted /\ ~ctx_has_dalloca ricf_witness_ctx /\
     taint_within F D ricf_witness_ctx vs /\ dead_wf D /\
-    ricf_transform_ctx (icf_pin_block ricf_witness_ctx.ctx_functions)
+    (?C'. ricf_transform_ctx (icf_pin_block ricf_witness_ctx.ctx_functions)
       (icf_fn_meta_of ricf_witness_ctx)
-      (readonly_mem_analyze ricf_witness_ctx) ricf_witness_ctx <>
-    ricf_witness_ctx
+      (readonly_mem_analyze ricf_witness_ctx) ricf_witness_ctx = SOME C' /\
+      C' <> ricf_witness_ctx)
 Proof
   `(init_venom_state "main" with
       <| vs_prev_bb := NONE; vs_current_bb := "main";
@@ -877,9 +875,70 @@ Proof
      `init_venom_state "main"`] >>
   simp[ricf_witness_wf, ricf_witness_source_checks,
        ricf_witness_no_dalloca, dead_wf_def] >>
-  strip_tac >>
-  qpat_x_assum `ricf_transform_ctx _ _ _ _ = _`
-    (mp_tac o Q.AP_TERM `\ctx. EL 1 ctx.ctx_functions`) >>
-  simp[ricf_transform_ctx_def, ricf_witness_ctx_def] >>
-  mp_tac ricf_witness_forwards >> simp[ricf_witness_ctx_def]
+  `!rule ctx. ricf_function_step rule ctx ricf_witness_callee =
+       SOME (F, ctx, ricf_witness_callee)` by (rpt gen_tac >> EVAL_TAC) >>
+  `!rule meta fns rma. ricf_transform_function rule meta fns rma
+       ricf_witness_callee = SOME ricf_witness_callee` by
+    (simp[ricf_transform_function_def] >>
+     ONCE_REWRITE_TAC [WhileTheory.OWHILE_THM] >> simp[] >>
+     ONCE_REWRITE_TAC [WhileTheory.OWHILE_THM] >> simp[]) >>
+  mp_tac ricf_witness_forwards >>
+  simp[ricf_witness_ctx_def] >> rpt strip_tac >>
+  qpat_x_assum `SOME fn' = ricf_transform_function _ _ _ _ _`
+    (assume_tac o GSYM) >>
+  simp[ricf_transform_ctx_def, ricf_witness_ctx_def, OPT_MMAP_def]
+QED
+
+Triviality icf_invoke_targets_member:
+  MEM (SOME target) (icf_fn_invoke_targets fns func) ==> MEM target fns
+Proof
+  simp[icf_fn_invoke_targets_def, MEM_FLAT, MEM_MAP, MEM_FILTER,
+       PULL_EXISTS, AllCaseEqs()] >>
+  metis_tac[bp_find_some_mem]
+QED
+
+Theorem icf_transitive_alloca_sizes_loop_ends:
+  ?r. OWHILE (\(stack, visited, sizes, ok). stack <> [])
+        (\(stack, visited, sizes, ok).
+           if MEM (LAST stack).fn_name visited
+           then (FRONT stack, visited, sizes, ok)
+           else (FRONT stack ++
+                   MAP THE (FILTER IS_SOME
+                     (icf_fn_invoke_targets fns (LAST stack))),
+                 (LAST stack).fn_name :: visited,
+                 sizes ++ icf_fn_alloca_sizes (LAST stack),
+                 ok /\ EVERY IS_SOME (icf_fn_invoke_targets fns (LAST stack))))
+        ([callee], [], [], T) = SOME r
+Proof
+  qmatch_goalsub_abbrev_tac `OWHILE guard advance start` >>
+  qabbrev_tac `names = set (MAP (\f. f.fn_name) (callee::fns))` >>
+  qabbrev_tac `rank = \(stack : ir_function list, visited : string list,
+    sizes : num option list, ok : bool).
+      (CARD (names DIFF set visited), LENGTH stack)` >>
+  qabbrev_tac `in_scope = \(stack : ir_function list, visited : string list,
+    sizes : num option list, ok : bool). EVERY (\f. f.fn_name IN names) stack` >>
+  `!st. in_scope st ==> ?r. OWHILE guard advance st = SOME r` suffices_by
+    (disch_then (qspec_then `start` mp_tac) >>
+     simp[Abbr `start`, Abbr `in_scope`, Abbr `names`]) >>
+  `WF (inv_image ($< LEX $<) rank)` by
+    simp[relationTheory.WF_inv_image, WF_LEX, prim_recTheory.WF_LESS] >>
+  pop_assum (ho_match_mp_tac o MATCH_MP relationTheory.WF_INDUCTION_THM) >>
+  gen_tac >> strip_tac >> disch_tac >>
+  ONCE_REWRITE_TAC[OWHILE_THM] >> Cases_on `guard st` >> simp[] >>
+  first_x_assum (qspec_then `advance st` irule) >>
+  PairCases_on `st` >> rename1 `guard (stack,visited,sizes,ok)` >>
+  fs[Abbr `guard`, Abbr `advance`, Abbr `in_scope`, Abbr `rank`,
+     LEX_DEF_THM] >>
+  `EVERY (\f. f.fn_name IN names) (FRONT stack) /\ (LAST stack).fn_name IN names` by
+    (fs[EVERY_MEM] >> metis_tac[MEM_FRONT_NOT_NIL, MEM_LAST_NOT_NIL]) >>
+  IF_CASES_TAC
+  >- (Cases_on `stack` >> fs[LEX_DEF_THM, LENGTH_FRONT]) >>
+  `CARD (names DIFF ((LAST stack).fn_name INSERT set visited)) <
+     CARD (names DIFF set visited)` by
+    (irule CARD_PSUBSET >> simp[Abbr `names`, PSUBSET_DEF, SUBSET_DEF, EXTENSION] >>
+     qexists_tac `(LAST stack).fn_name` >> fs[]) >>
+  simp[LEX_DEF_THM] >>
+  simp[EVERY_MEM, MEM_MAP, MEM_FILTER] >> rpt strip_tac >>
+  Cases_on `y` >> fs[] >> drule icf_invoke_targets_member >>
+  simp[Abbr `names`, MEM_MAP] >> metis_tac[]
 QED
