@@ -2358,54 +2358,16 @@ Proof
   fs[MEM_FLAT,MEM_MAP,EVERY_MEM] >> metis_tac[]
 QED
 
-Triviality scfg_own_sim_trans:
-  dyn_visit_sim $= St1 m us vs /\ dyn_visit_sim $= St2 n vs ws /\
-  scfg_own_sim f St1 m us vs /\ scfg_own_sim g St2 n vs ws /\
-  (!p. MEM p (fn_insts g) /\ p.inst_opcode = PHI ==>
-    ?q. MEM q (fn_insts f) /\ q.inst_opcode = PHI /\ q.inst_outputs = p.inst_outputs) ==>
-  scfg_own_sim f (\j. St2 j \/ St1 (n j)) (\j. m (n j)) us ws
-Proof
-  simp[scfg_own_sim_def] >> strip_tac >>
-  `!v. ~(?p. MEM p (fn_insts f) /\ p.inst_opcode = PHI /\ MEM v p.inst_outputs) ==>
-        ~(?p. MEM p (fn_insts g) /\ p.inst_opcode = PHI /\ MEM v p.inst_outputs)` by
-    metis_tac[] >>
-  `!k. k < LENGTH ws ==> n k < LENGTH vs` by fs[dyn_visit_sim_def] >>
-  conj_tac
-  >- (qx_genl_tac [`k`,`e'`,`g'`,`i'`,`s'`,`e`,`g''`,`i`,`s`] >> strip_tac >>
-      qabbrev_tac `z = EL (n k) vs` >> PairCases_on `z` >>
-      qpat_x_assum `!k e' g' i' s' e g i s. _ ==> _`
-        (qspecl_then [`k`,`e'`,`g'`,`i'`,`s'`,`(z0,z1,z2)`,`z3`,`z4`,`z5`] mp_tac) >>
-      impl_tac >- simp[markerTheory.Abbrev_def] >> strip_tac >>
-      qpat_x_assum `!k e' g' i' s' e g i s. _ ==> _`
-        (qspecl_then [`n k`,`(z0,z1,z2)`,`z3`,`z4`,`z5`,`e`,`g''`,`i`,`s`] mp_tac) >>
-      impl_tac >- simp[markerTheory.Abbrev_def] >>
-      Cases_on `St2 k` >> Cases_on `St1 (n k)` >>
-      fs[scfg_inst_agree_def,scfg_data_agree_def] >> strip_tac >>
-      gvs[] >> rpt conj_tac >> metis_tac[]) >>
-  qx_genl_tac [`call`,`PG`,`G0`,`tn0`,`k`,`G'`,`tn'`] >> strip_tac >>
-  qpat_x_assum `!call PG G0 tn0 k G' tn'. _ ==> _`
-    (qspecl_then [`call`,`PG`,`G0`,`tn0`,`k`,`G'`,`tn'`] mp_tac) >>
-  simp[] >> strip_tac >>
-  qpat_x_assum `!call PG G0 tn0 k G' tn'. _ ==> _`
-    (qspecl_then [`call`,`PG`,`G0`,`tn0`,`n k`,`G`,`tn`] mp_tac) >>
-  simp[] >> strip_tac >>
-  qexistsl_tac [`G''`,`tn''`] >>
-  Cases_on `St2 k` >> Cases_on `St1 (n k)` >> gvs[] >>
-  rpt conj_tac
-  >- (qpat_x_assum `tn' with t_var := _ = _` (mp_tac o AP_TERM ``\t:taint. t with t_var := tn''.t_var``) >> simp[]) >>
-  metis_tac[]
-QED
-
 Theorem scfg_visit_relation_pair_trans:
   scfg_visit_relation_pair f g /\ scfg_visit_relation_pair g h ==>
   scfg_visit_relation_pair f h
 Proof
   simp[scfg_visit_relation_pair_def] >> strip_tac >>
   conj_tac >- metis_tac[] >>
-  rpt strip_tac >>
+  qx_genl_tac [`C`,`s`,`fuel`] >> strip_tac >>
   `fn_entry_state g s` by fs[fn_entry_state_def] >>
   qpat_x_assum `!C s n. fn_entry_state g s ==> _`
-    (qspecl_then [`C`,`s`,`n`] mp_tac) >> simp[] >> strip_tac >>
+    (qspecl_then [`C`,`s`,`fuel`] mp_tac) >> simp[] >> strip_tac >>
   qpat_x_assum `!C s n. fn_entry_state f s ==> _`
     (qspecl_then [`C`,`s`,`k`] mp_tac) >> simp[] >> strip_tac >>
   rename1 `dyn_visit_sim $= St1 m1 (frame_visits [] (trace_function k1 C f s))
@@ -2414,14 +2376,15 @@ Proof
   qexistsl_tac [`k1`,`\j. St j \/ St1 (m j)`,`\j. m1 (m j)`] >>
   fs[] >> conj_tac
   >- metis_tac[] >>
-  irule scfg_own_sim_trans >> simp[] >> metis_tac[]
-QED
-
-Theorem scfg_own_sim_refl:
-  scfg_own_sim f (K F) I vs vs
-Proof
-  irule scfg_own_sim_same_index >> simp[] >> rpt strip_tac >>
-  qabbrev_tac `visit = EL j vs` >> PairCases_on `visit` >> metis_tac[]
+  mp_tac (Q.INST [`us` |-> `frame_visits [] (trace_function k1 C f s)`,
+    `vs` |-> `frame_visits [] (trace_function k C g s)`,
+    `ws` |-> `frame_visits [] (trace_function fuel C h s)`,
+    `St1` |-> `St1`,`St2` |-> `St`,`m` |-> `m1`,`n` |-> `m`]
+    scfg_own_sim_trans) >>
+  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+    qpat_assum `dyn_visit_sim _ St m _ _`
+      (ACCEPT_TAC o CONJUNCT1 o REWRITE_RULE [dyn_visit_sim_def])) >>
+  disch_then (ACCEPT_TAC o CONJUNCT1)
 QED
 
 Theorem scfg_visit_relation_pair_refl:
