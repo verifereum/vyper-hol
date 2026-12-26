@@ -198,7 +198,7 @@ QED
 
 (* ===== Safety before the n-th reading ===== *)
 
-Triviality raw_reachable_gas_replay:
+Theorem raw_reachable_gas_replay:
   !vs C fn inst s. raw_reachable vs C fn inst s ==>
     ?m. s.vs_gas_readings = DROP m vs.vs_gas_readings /\
         !rs. gas_prefix m rs = gas_prefix m vs.vs_gas_readings ==>
@@ -253,7 +253,7 @@ Proof
   simp[gas_setup_callee]
 QED
 
-Triviality cut_gas_replay_index:
+Theorem cut_gas_replay_index:
   s.vs_gas_readings = DROP m rs /\ n <= LENGTH rs /\
   gas_cut n (vs with vs_gas_readings := rs) s /\
   gas_prefix n rs = gas_prefix n vs.vs_gas_readings ==>

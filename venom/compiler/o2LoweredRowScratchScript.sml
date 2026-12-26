@@ -2274,7 +2274,7 @@ Proof
   qexists_tac `g::rs` >> fs[SIMP_RULE (srw_ss()) [] (Q.INST [`n` |-> `0`] gasOracleReplayTheory.gas_prefix_suc),gasOracleReplayTheory.gas_prefix_def]
 QED
 
-Triviality ru_pad_prefix_unique:
+Theorem ru_pad_prefix_unique:
   !es src rs1 rs2.
     gas_event_pad del es src rs1 /\ gas_event_pad del es src rs2 ==>
     gas_prefix (LENGTH (FILTER (\e. ~del e) es)) rs1 =

@@ -1,7 +1,6 @@
 (*
  * Scratch statements: one O2 call that is not static, from the running code
  * back to the source, as far as one list of kept readings for every filling.
- * STATED, NOT PROVED.
  *
  * Position 58 is DFT's input, the last stage with the events' order the
  * walk's stages keep.  The first text is the code's side: the call fixes one
@@ -23,7 +22,12 @@ Ancestors
   o1PassContract o1SafeUpto o2PassContract o2FnRowCheck o2PolicySpec
   codegenSymO2Rel stackPlanGen venomPassSchedule venomPipelineRunner
   venomPolicyTypes venomExecSemantics venomInst venomState list rich_list
-  sorting
+  sorting linkedRawUnitShape ctorDeployShape staticLayoutDefs
+  o2CutFilterScratch[qualified,ignore_grammar]
+  o2LoweredRowScratch[qualified,ignore_grammar]
+  dftContractGas[qualified,ignore_grammar] gasOracleReplay[qualified]
+  o2GasCutRowsScratch[qualified,ignore_grammar] midRu45Padding[qualified]
+  removeUnusedGasProofs[qualified] o2GasEventsCausal[qualified] gasEventsFuel[qualified]
 
 val _ = Parse.hide "tops";
 
@@ -223,9 +227,8 @@ Proof
   cheat
 QED
 
-(* The premises with the reserved end in the budget row, as the producer asks
-   it.  Giver: o2_start_state_fmp (o2SeedRowsScratch), with the reserved end
-   itself and vs.vs_alloca_next <= reserved. *)
+(* The producer's budget row includes the reserved end.  The lowered runtime
+   unit and its pre-walk stages have an empty global reserved map. *)
 val budget_row = ``
   !pre supply.
     run_pipeline_stages rpolicy o2_pipeline_spec.ps_pre_walk_stages unit
@@ -248,6 +251,123 @@ val reserved_premises =
       raise Fail "the budget row was not found"
   in list_mk_conj
        (map (fn h => if aconv h budget_row then reserved_row else h) hyps) end;
+
+Triviality reserved_row_budget:
+  ^(gen_all ``
+    lower_vyper_runtime_unit_mods mods exps rpolicy = SOME unit /\
+    ^reserved_row ==> ^budget_row``)
+Proof
+  rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
+  drule lower_vyper_runtime_unit_global_reserved_mods >> strip_tac >>
+  drule run_pipeline_stages_global_reserved >> strip_tac >>
+  first_x_assum drule >> simp[global_reserved_end_def]
+QED
+
+Triviality kept_cut_replay:
+  n <= LENGTH rs /\ gas_prefix n rs = gas_prefix n v.vs_gas_readings /\
+  raw_reachable (v with vs_gas_readings := rs) C fn inst s /\
+  gas_cut n (v with vs_gas_readings := rs) s ==>
+  ?rest. raw_reachable v C fn inst (s with vs_gas_readings := rest) /\
+         gas_cut n v (s with vs_gas_readings := rest)
+Proof
+  strip_tac >>
+  drule o2CutFilterScratchTheory.raw_reachable_gas_replay >> simp[] >>
+  strip_tac >> rename1 `s.vs_gas_readings = DROP m rs` >>
+  mp_tac (Q.INST [`vs` |-> `v`] o2CutFilterScratchTheory.cut_gas_replay_index) >>
+  simp[] >> strip_tac >>
+  qexists_tac `DROP m v.vs_gas_readings` >> simp[] >>
+  first_x_assum (qspec_then `v.vs_gas_readings` mp_tac) >>
+  simp[venom_state_component_equality]
+QED
+
+Triviality kept_readings_at_cut:
+  n <= m /\ n <= LENGTH rs /\ gas_prefix n rs = gas_prefix n v.vs_gas_readings /\
+  mem_inv (\C fn i s. gas_cut m v s ==> lowered_mem_fact lim C fn i s) C v /\
+  (optimized ==> code_end_offset_ok_at ShapeO2
+    (\C fn i s. raw_reachable v C fn i s /\ gas_cut m v s) C) ==>
+  mem_inv (\C fn i s. gas_cut n (v with vs_gas_readings := rs) s ==>
+    lowered_mem_fact lim C fn i s) C (v with vs_gas_readings := rs) /\
+  (optimized ==> code_end_offset_ok_at ShapeO2
+    (\C fn i s. raw_reachable (v with vs_gas_readings := rs) C fn i s /\
+                 gas_cut n (v with vs_gas_readings := rs) s) C)
+Proof
+  simp[mem_inv_raw_reachable, code_end_offset_ok_at_def] >> strip_tac >>
+  `!s. gas_cut n v s ==> gas_cut m v s` by metis_tac[gas_cut_mono] >>
+  conj_tac
+  >- (rpt gen_tac >> strip_tac >> strip_tac >>
+      rename1 `raw_reachable (v with vs_gas_readings := rs) C at_fn i s` >>
+      drule_all kept_cut_replay >> strip_tac >>
+      qpat_x_assum `!fn i s. _ ==> gas_cut m v s ==> lowered_mem_fact _ _ _ _ _`
+        (qspecl_then [`at_fn`, `i`, `s with vs_gas_readings := rest`] mp_tac) >>
+      simp[dftContractGasTheory.lowered_mem_fact_gas_readings]) >>
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  rename1 `raw_reachable (v with vs_gas_readings := rs) C at_fn i s` >>
+  rename1 `FLOOKUP s.vs_labels l = SOME loc` >>
+  drule_all kept_cut_replay >> strip_tac >>
+  qpat_x_assum `optimized ==> !fn i u dst x sz w base l z. _` mp_tac >>
+  simp[] >>
+  disch_then (qspecl_then [`at_fn`, `i`, `s with vs_gas_readings := rest`,
+    `dst`, `x`, `sz`, `w`, `loc`, `l`, `z`] mp_tac) >>
+  simp[gasOracleReplayTheory.gas_eval_operand]
+QED
+
+Triviality kept_pad_prefix_agrees:
+  short <<= full /\ LENGTH full <= LENGTH rs /\ gas_event_pad del short rs tgt /\
+  fill = MAP SND (FILTER (\(e,w). ~del e) (ZIP (full, TAKE (LENGTH full) rs))) ==>
+  gas_prefix (LENGTH (FILTER (\e. ~del e) short)) tgt =
+  gas_prefix (LENGTH (FILTER (\e. ~del e) short)) fill
+Proof
+  strip_tac >>
+  `gas_event_pad del full rs fill` by
+    (mp_tac (Q.SPECL [`del`, `full`, `rs`, `[]`]
+      o2GasCutRowsScratchTheory.gas_event_pad_of_source) >> simp[]) >>
+  `gas_event_pad del short rs fill` by metis_tac[midRu45PaddingTheory.gas_event_pad_prefix] >>
+  metis_tac[o2LoweredRowScratchTheory.ru_pad_prefix_unique]
+QED
+
+Triviality kept_prefix_zero_suffix:
+  gas_prefix n (rs ++ REPLICATE n 0w) = gas_prefix n rs
+Proof
+  simp[removeUnusedGasProofsTheory.remove_unused_gas_prefix_eq, EL_APPEND_EQN] >>
+  rpt strip_tac >> Cases_on `i < LENGTH rs` >> simp[EL_REPLICATE]
+QED
+
+Triviality kept_events_common_take:
+  k <= LENGTH (gas_events_blocks f C fn s) /\
+  k <= LENGTH (gas_events_blocks g C fn s) ==>
+  TAKE k (gas_events_blocks f C fn s) = TAKE k (gas_events_blocks g C fn s)
+Proof
+  strip_tac >>
+  `!fuel. fuel <= MAX f g /\ k <= LENGTH (gas_events_blocks fuel C fn s) ==>
+      TAKE k (gas_events_blocks (MAX f g) C fn s) =
+      TAKE k (gas_events_blocks fuel C fn s)`
+    suffices_by
+      (disch_then (fn th => mp_tac (Q.SPEC `f` th) >> mp_tac (Q.SPEC `g` th)) >>
+       simp[]) >>
+  rpt gen_tac >> strip_tac >>
+  mp_tac (Q.SPECL [`fuel`, `C`, `fn`, `s`, `MAX f g`]
+    (cj 3 gasEventsFuelTheory.gas_events_fuel_extension)) >>
+  simp[] >> strip_tac >> simp[TAKE_APPEND1]
+QED
+
+Triviality kept_filter_prefix:
+  xs <<= ys ==> FILTER p xs <<= FILTER p ys
+Proof
+  simp[rich_listTheory.IS_PREFIX_APPEND, PULL_EXISTS] >>
+  rpt strip_tac >> rename1 `ys = xs ++ rest` >>
+  qexists_tac `FILTER p rest` >> simp[FILTER_APPEND_DISTRIB]
+QED
+
+Triviality kept_events_readings_take:
+  gas_prefix k rs = gas_prefix k v.vs_gas_readings ==>
+  TAKE k (gas_events_blocks fuel C fn (v with vs_gas_readings := rs)) =
+  TAKE k (gas_events_blocks fuel C fn v)
+Proof
+  strip_tac >> drule (cj 3 o2GasEventsCausalTheory.gas_events_prefix_causal) >>
+  disch_then (qspecl_then [`fuel`, `C`, `fn`]
+    (mp_tac o AP_TERM ``TAKE k : (string # num) list -> (string # num) list``)) >>
+  simp[rich_listTheory.TAKE_TAKE_T]
+QED
 
 (* gas_mask_projection_prefix at Step 2.  Its source is the walk, not the
    lowered unit: tev and deleted name events by the walk's ids, and one event
@@ -275,7 +395,7 @@ val kept_prefix =
   o2GasMaskProjectionScratchTheory.gas_mask_projection_prefix
   |> SPEC_ALL |> concl |> dest_imp |> fst |> strip_conj |> el 3 |> at_walk;
 
-(* OWED, under the gas row: that premise at the walk.  The two nearest texts:
+(* The premise at the walk follows from two statements:
    o2_code_events_one_list, whose last clause has TAKE j of the run at 58 as a
    prefix of tev, and o2_producer_cut_lowered_memory, whose last conjunct has
    the walk's first events without the deleted ones begin the run at 58.  The
@@ -293,7 +413,134 @@ Theorem o2_walk_kept_events_prefix:
     ^one_list /\
     ^kept_prefix``)
 Proof
-  cheat
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `^budget_row` by (mp_tac (SPEC_ALL reserved_row_budget) >> asm_rewrite_tac[]) >>
+  mp_tac (SPEC_ALL o2_code_events_one_list) >>
+  impl_tac >- asm_rewrite_tac[] >>
+  strip_tac >>
+  qpat_x_assum `^before_stop` (K ALL_TAC) >>
+  qexistsl_tac [`slots`, `tev`, `unused`] >>
+  conj_tac >- asm_rewrite_tac[] >>
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `!gs. ?f extra es wf wfn wlbl. _`
+    (qspec_then `rs` strip_assume_tac) >>
+  rename1 `walk_events = TAKE _ (gas_events_blocks walkfuel (stage 0) _ _)` >>
+  `walkfn' = walkfn` by metis_tac[optionTheory.SOME_11] >>
+  pop_assum SUBST_ALL_TAC >>
+  `walklbl' = walklbl` by metis_tac[optionTheory.SOME_11] >>
+  pop_assum SUBST_ALL_TAC >>
+  qmatch_asmsub_abbrev_tac
+    `walk_events = TAKE (MIN (LENGTH (markf rs)) (LENGTH rs))
+      (gas_events_blocks walkfuel (stage 0) walkfn v_walk)` >>
+  `v_walk = vs0 with <|vs_gas_readings := rs; vs_prev_bb := NONE;
+        vs_current_bb := walklbl; vs_inst_idx := 0; vs_fmp := fmp;
+        vs_initial_fmp := fmp|>` by simp[Abbr `v_walk`, venom_state_fupdcanon] >>
+  pop_assum (SUBST_ALL_TAC o SYM) >>
+  qabbrev_tac `short = TAKE k (gas_events_blocks fuel (stage 0) walkfn v_walk)` >>
+  `k <= MIN (LENGTH (markf rs)) (LENGTH rs)` by simp[] >>
+  `k <= LENGTH (gas_events_blocks walkfuel (stage 0) walkfn v_walk)` by decide_tac >>
+  `short = TAKE k walk_events` by
+    (mp_tac (Q.INST [`f` |-> `fuel`, `g` |-> `walkfuel`,
+       `C` |-> `stage 0`, `fn` |-> `walkfn`, `s` |-> `v_walk`]
+       kept_events_common_take) >>
+     qpat_assum `walk_events = TAKE _ _` SUBST1_TAC >>
+     simp[Abbr `short`, rich_listTheory.TAKE_TAKE_T] >>
+     asm_rewrite_tac[]) >>
+  `short <<= walk_events /\ LENGTH walk_events <= LENGTH rs` by
+    (rpt conj_tac
+     >- (simp[rich_listTheory.IS_PREFIX_EQ_TAKE'] >> qexists_tac `k` >>
+         asm_rewrite_tac[]) >>
+     qpat_assum `walk_events = TAKE _ _` SUBST1_TAC >>
+     simp[LENGTH_TAKE] >> decide_tac) >>
+  qabbrev_tac `kept = FILTER (\e. ~^deleted e) short` >>
+  qabbrev_tac `all_kept = FILTER (\e. ~^deleted e) walk_events` >>
+  `kept <<= all_kept` by
+    (simp_tac bool_ss [Abbr `kept`, Abbr `all_kept`] >>
+     irule kept_filter_prefix >> first_assum ACCEPT_TAC) >>
+  qabbrev_tac `kc = LENGTH kept` >>
+  `kc <= LENGTH all_kept /\ kept = TAKE kc all_kept` by
+    (qpat_assum `kept <<= all_kept` mp_tac >>
+     simp[Abbr `kc`] >>
+     metis_tac[rich_listTheory.IS_PREFIX_LENGTH, rich_listTheory.IS_PREFIX_IMP_TAKE]) >>
+  qpat_x_assum `!tail. mem_inv _ _ _ /\ _`
+    (qspec_then `[] : bytes32 list` mp_tac) >>
+  simp_tac bool_ss [APPEND_NIL] >>
+  disch_then strip_assume_tac >>
+  rename1 `fn_entry_label targetfn = SOME targetlbl` >>
+  rename1 `gas_events_blocks targetfuel (stage 58) targetfn _ = all_kept ++ rest` >>
+  qabbrev_tac `fill = MAP SND (FILTER (\(e,w). ~^deleted e)
+    (ZIP (walk_events, TAKE (LENGTH walk_events) rs)))` >>
+  (* The code premise needs a tape long enough for kc, with raw still tied to slots. *)
+  qabbrev_tac `pad_tail = tail ++ REPLICATE kc 0w` >>
+  `kc <= LENGTH (raw ++ pad_tail)` by simp[Abbr `pad_tail`] >>
+  `gas_prefix kc (raw ++ pad_tail) = gas_prefix kc fill` by
+    (`gas_prefix kc (raw ++ tail) = gas_prefix kc fill` by
+       (mp_tac (Q.INST [`short` |-> `short`, `full` |-> `walk_events`,
+          `rs` |-> `rs`, `del` |-> `^deleted`, `tgt` |-> `raw ++ tail`,
+          `fill` |-> `fill`]
+          (INST_TYPE [``:'a`` |-> ``:string # num``] kept_pad_prefix_agrees)) >>
+        impl_tac >-
+          (simp_tac bool_ss [Abbr `fill`] >>
+           rpt conj_tac
+           >- first_assum ACCEPT_TAC
+           >- first_assum ACCEPT_TAC
+           >> qpat_assum `gas_event_pad _ short rs _` (ACCEPT_TAC o SIMP_RULE bool_ss [])) >>
+        simp_tac bool_ss [Abbr `kc`, Abbr `kept`]) >>
+     qpat_assum `gas_prefix kc (raw ++ tail) = _` (fn th =>
+       simp_tac bool_ss [Abbr `pad_tail`, APPEND_ASSOC, kept_prefix_zero_suffix, th])) >>
+  qpat_assum `Abbrev (fill = _)` (fn th =>
+    let val fold_fill = SYM (SIMP_RULE bool_ss [markerTheory.Abbrev_def] th)
+        val fold = assume_tac o REWRITE_RULE [fold_fill]
+    in
+      qpat_x_assum `mem_inv _ _ _` fold >>
+      qpat_x_assum `code_end_offset_ok_at ShapeO2 _ _` fold >>
+      qpat_x_assum `gas_events_blocks targetfuel _ _ _ = _` fold
+    end) >>
+  qabbrev_tac `v = vs0 with vs_gas_readings := fill` >>
+  `mem_inv (\C fn i s. gas_cut kc (vs0 with vs_gas_readings := raw ++ pad_tail) s ==>
+                        lowered_mem_fact cplan.cp_max_static_eom C fn i s)
+      (stage 58) (vs0 with vs_gas_readings := raw ++ pad_tail) /\
+    (fin = asm_opt_finalizer ==> code_end_offset_ok_at ShapeO2
+      (\C fn i s. raw_reachable (vs0 with vs_gas_readings := raw ++ pad_tail) C fn i s /\
+                 gas_cut kc (vs0 with vs_gas_readings := raw ++ pad_tail) s) (stage 58))` by
+    (mp_tac (Q.INST [`n` |-> `kc`, `m` |-> `LENGTH (all_kept : (string # num) list)`, `v` |-> `v`,
+      `lim` |-> `cplan.cp_max_static_eom`, `optimized` |-> `fin = asm_opt_finalizer`,
+      `rs` |-> `raw ++ pad_tail`, `C` |-> `stage 58`] kept_readings_at_cut) >>
+     impl_tac >-
+       (rpt conj_tac
+        >- first_assum ACCEPT_TAC
+        >- first_assum ACCEPT_TAC
+        >- (simp[Abbr `v`] >> first_assum ACCEPT_TAC)
+        >- first_assum ACCEPT_TAC
+        >> strip_tac >> first_assum ACCEPT_TAC) >>
+     simp_tac (srw_ss()) [Abbr `v`, venom_state_fupdcanon]) >>
+  qabbrev_tac `target_start = v with <|vs_prev_bb := NONE; vs_current_bb := targetlbl;
+                                        vs_inst_idx := 0|>` >>
+  qabbrev_tac `rerun = gas_events_blocks targetfuel (stage 58) targetfn
+    (target_start with vs_gas_readings := raw ++ pad_tail)` >>
+  `TAKE kc rerun = kept` by
+    (mp_tac (Q.INST [`k` |-> `kc`, `rs` |-> `raw ++ pad_tail`,
+       `v` |-> `target_start`, `fuel` |-> `targetfuel`, `C` |-> `stage 58`,
+       `fn` |-> `targetfn`] kept_events_readings_take) >>
+     qpat_assum `Abbrev (rerun = _)`
+       (fn th => simp_tac bool_ss [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+     simp[Abbr `target_start`, Abbr `v`, venom_state_accfupds, venom_state_fupdcanon] >>
+     simp[TAKE_APPEND1]) >>
+  `kc <= LENGTH rerun` by
+    (pop_assum (mp_tac o AP_TERM ``LENGTH : (string # num) list -> num``) >>
+     simp[LENGTH_TAKE_EQ, Abbr `kc`] >> decide_tac) >>
+  `rerun = ^(events ``targetfuel:num`` ``(stage:num -> venom_context) 58``
+     ``targetfn:ir_function`` ``vs0 with vs_gas_readings := raw ++ pad_tail``
+     ``targetlbl:string``)` by
+    simp[Abbr `rerun`, Abbr `target_start`, Abbr `v`, venom_state_fupdcanon] >>
+  qpat_x_assum `!raw tail j fuel name fn lbl. _ ==> TAKE j _ <<= tev`
+    (qspecl_then [`raw`, `pad_tail`, `kc`, `targetfuel`, `name`,
+                  `targetfn`, `targetlbl`] mp_tac) >>
+  qpat_assum `rerun = _` (fn th => simp_tac bool_ss [GSYM th]) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  qpat_assum `TAKE kc rerun = kept` (fn take_eq =>
+    qpat_assum `Abbrev (kept = _)` (fn kept_eq =>
+      simp_tac bool_ss [take_eq, GSYM (SIMP_RULE bool_ss [markerTheory.Abbrev_def] kept_eq)]))
 QED
 
 (* Step 2: the call's readings, as one kept list for every filling, are the
