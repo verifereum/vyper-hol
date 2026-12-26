@@ -1155,6 +1155,28 @@ Proof
   rpt strip_tac >> gvs[is_terminator_def]
 QED
 
+Triviality ao_cmp_inst_label_refs:
+  fn_inst_ids_distinct fn /\ MEM i (fn_insts fn) /\
+  set insts SUBSET set (fn_insts fn) /\
+  algebraicOptDefs$ao_cmp_flip_scan (dfgDefs$dfg_build_function fn)
+    insts = (flips,removes,inserts) /\
+  MEM j (algebraicOptDefs$ao_cmp_flip_apply_inst flips removes named i) ==>
+  inst_label_refs_from (K F) i j
+Proof
+  cheat
+QED
+
+Triviality ao_cmp_function_label_refs:
+  fn_inst_ids_distinct fn /\
+  set insts SUBSET set (fn_insts fn) /\
+  algebraicOptDefs$ao_cmp_flip_function_supply
+    (dfgDefs$dfg_build_function fn) s insts fn = (fn',s') ==>
+  fn_labels fn' = fn_labels fn /\
+  label_refs_from (K F) (fn_insts fn) (fn_insts fn')
+Proof
+  cheat
+QED
+
 (* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   Induct >>
