@@ -15,6 +15,7 @@ Ancestors
   simplifyCfgMergeExec simplifyCfgShapeCore simplifyCfgStaticInterface
   simplifyCfgDefs simplifyCfgReachuses simplifyCfgBypassClosure simplifyCfgPhiProps
   simplifyCfgMergePaths simplifyCfgStruct o2ScfgDjumpPhiFixups
+  simplifyCfgShape simplifyCfgReferences simplifyCfgLabelProps
   simplifyCfgMergeClosure simplifyCfgBypassPrecondition simplifyCfgPhiRepair
   firstRepeatTargetScope o2WalkSimplifyCfgShape simplifyCfgWfssa venomFnInstsProofs
   makeSsaOrder simplifyCfgFixupStatic simplifyCfgPhiBlockSemantics
@@ -851,7 +852,14 @@ Theorem scfg_wide_fix_phi_outcomes:
    j.inst_opcode = NOP /\ j.inst_outputs = [] /\ j.inst_operands = []) /\
   !w. MEM (Var w) j.inst_operands ==> MEM (Var w) i.inst_operands
 Proof
-  cheat
+  strip_tac >> gvs[] >> conj_tac
+  >- (simp[fix_phi_inst_def] >>
+      Cases_on `filter_phi_ops ps i.inst_operands` >> simp[] >>
+      rename1 `filter_phi_ops _ _ = l::rest` >>
+      Cases_on `rest` >> simp[] >>
+      rename1 `filter_phi_ops _ _ = l::x::rest` >>
+      Cases_on `rest` >> simp[]) >>
+  metis_tac[fix_phi_inst_var_subset]
 QED
 
 (* A position inside a window lies in one of the window's blocks. *)
@@ -1084,7 +1092,11 @@ Theorem scfg_wide_collapse_subst_identity:
   collapse_dfs fn [] visited lbl = (fn',lm,visited') /\ ^facts fn' ==>
   subst_block_labels_fn lm fn' = fn'``)
 Proof
-  cheat
+  strip_tac >>
+  drule_all collapse_dfs_empty_log_sources_absent >> strip_tac >>
+  irule phi_preds_subst_block_labels_identity >>
+  gvs[wf_function_def, EVERY_MEM, fn_phi_labels_preds_def, GSYM pred_labels_edge] >>
+  metis_tac[pairTheory.FST]
 QED
 
 (* Serves inl_restore_discipline_cleanup_ssa (:6187). *)
