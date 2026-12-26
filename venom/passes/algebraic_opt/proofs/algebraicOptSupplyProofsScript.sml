@@ -1,7 +1,7 @@
 Theory algebraicOptSupplyProofs
 Ancestors
   algebraicOptDefs irSupply venomFnScheduleRunner venomWf venomInst
-  list pred_set alist passSimulationDefs dfgAnalysisProps
+  list pred_set alist passSimulationDefs dfgAnalysisProps irSupplyFreshProps
 
 Theorem ao_alloc_fresh_props:
   ao_alloc_fresh s = (fr,t) ==>
@@ -115,6 +115,22 @@ Proof
   rename1 `fresh_inst_id s3 = (j,s4)` >>
   Cases_on `fresh_ir_var s4` >>
   gvs[ao_alloc_fresh_def] >> strip_tac >> gvs[]
+QED
+
+Theorem ao_named_inserts_extend:
+  !inserts s named t. ao_name_inserts_supply s inserts = (named,t) ==>
+    ir_supply_extends s t /\
+    !a out id v. MEM (a,out,id,v) named ==> MEM id t.irs_used_inst_ids
+Proof
+  Induct >> simp[ao_name_inserts_supply_def, ir_supply_extends_refl] >>
+  rpt gen_tac >> PairCases_on `h` >> Cases_on `fresh_inst_id s` >>
+  rename1 `fresh_inst_id s = (id,s1)` >> Cases_on `fresh_ir_var s1` >>
+  rename1 `fresh_ir_var s1 = (v,s2)` >> Cases_on `ao_name_inserts_supply s2 inserts` >>
+  simp[ao_name_inserts_supply_def] >> strip_tac >> first_x_assum drule >>
+  drule fresh_inst_id_ir_supply_extends >> drule fresh_ir_var_ir_supply_extends >>
+  simp[MEM, pairTheory.FORALL_PROD] >> rpt strip_tac
+  >- metis_tac[ir_supply_extends_trans] >>
+  gvs[fresh_inst_id_def, ir_supply_extends_def, list_subset_def, EVERY_MEM] >> metis_tac[]
 QED
 
 (* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.

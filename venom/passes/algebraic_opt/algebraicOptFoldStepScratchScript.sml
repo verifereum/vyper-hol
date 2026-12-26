@@ -3804,22 +3804,6 @@ QED
 (* The second half, the flip over the function after the put.  i is f0's
    instruction at the visited place and out the chunk that stands there. *)
 
-Triviality ao_named_inserts_extend:
-  !inserts s named t. ao_name_inserts_supply s inserts = (named,t) ==>
-    ir_supply_extends s t /\
-    !a out id v. MEM (a,out,id,v) named ==> MEM id t.irs_used_inst_ids
-Proof
-  Induct >> simp[ao_name_inserts_supply_def, ir_supply_extends_refl] >>
-  rpt gen_tac >> PairCases_on `h` >> Cases_on `fresh_inst_id s` >>
-  rename1 `fresh_inst_id s = (id,s1)` >> Cases_on `fresh_ir_var s1` >>
-  rename1 `fresh_ir_var s1 = (v,s2)` >> Cases_on `ao_name_inserts_supply s2 inserts` >>
-  simp[ao_name_inserts_supply_def] >> strip_tac >> first_x_assum drule >>
-  drule fresh_inst_id_ir_supply_extends >> drule fresh_ir_var_ir_supply_extends >>
-  simp[MEM, pairTheory.FORALL_PROD] >> rpt strip_tac
-  >- metis_tac[ir_supply_extends_trans] >>
-  gvs[fresh_inst_id_def, ir_supply_extends_def, list_subset_def, EVERY_MEM] >> metis_tac[]
-QED
-
 (* The flip's supply after it: well formed, an extension of the one before, and
    covering the function the flip gives. *)
 Theorem ao_cmp_flip_function_supply_covers:
