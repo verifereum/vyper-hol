@@ -375,7 +375,7 @@ Proof
   cheat
 QED
 
-Triviality ao_cmp_chunk_use:
+Theorem ao_cmp_chunk_use:
   ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn)) /\
   MEM inst (fn_insts fn) /\
   set insts SUBSET set (fn_insts fn) /\
