@@ -17,6 +17,7 @@ Ancestors
   algebraicOptTraceProofs
   algebraicOptCmpChunkProofs algebraicOptCmpPhiProofs o2UnitShapeDefs passSharedDefs
   algebraicOptMainProducerProofs allocaRemapSSA dfgAnalysisProps
+  o2ScfgOpcodeAbsenceAlgebraic
   dfgDefs rangeAnalysisDefs irSupply venomFnScheduleRunner
   stateEquiv venomExecSemantics venomWf venomInst venomState irSupplyFreshProps
   list rich_list indexedLists pred_set cfgWf venomFnInstsProofs
