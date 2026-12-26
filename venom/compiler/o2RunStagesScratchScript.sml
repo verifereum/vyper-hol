@@ -3449,11 +3449,15 @@ Overload "phi_window_moved"[local] = ``
       (EL i b.bb_instructions) <> NONE``;
 
 (* The two end facts are the ones partition_alignment_path_premises_targets
-   asks of its cursor.  Both hypotheses are in
+   asks of its cursor.  The hypotheses are in
    phi_transform_function_o2_restore_discipline: wf_function by the shape,
-   fn_pseudos_prefix by the row (R10 at 2, 10 and 17). *)
+   fn_pseudos_prefix and wf_ssa by the row (R10 and R8 at 2, 10 and 17).  The
+   last one, at the root of a window: a DALLOCA outputs it, and by wf_ssa no
+   other instruction does. *)
 Theorem phi_transform_function_partition_alignment:
-  wf_function fn /\ fn_pseudos_prefix fn ==>
+  wf_function fn /\ fn_pseudos_prefix fn /\ wf_ssa fn /\
+  (!i v. MEM i (fn_insts fn) /\ i.inst_opcode = PHI /\ MEM v roots ==>
+         ~MEM v i.inst_outputs) ==>
   ?pairing.
     partition_alignment phi_window_rewrite (\D i. F) pairing
       (phi_window_moved fn) (\l i. F) (pointer_derived_vars fn (set roots)) fn
