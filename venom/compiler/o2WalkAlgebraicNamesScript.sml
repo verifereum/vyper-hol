@@ -16,6 +16,21 @@ Proof
   gvs[IS_PREFIX_APPEND]
 QED
 
+Theorem ao_named_prefix[local]:
+  !inserts s named t. ao_name_inserts_supply s inserts = (named,t) ==>
+  EVERY (\(a,v,id,z). isPREFIX "formal_var_" z) named
+Proof
+  Induct >> simp[Once ao_name_inserts_supply_def] >>
+  rpt gen_tac >> PairCases_on `h` >>
+  Cases_on `fresh_inst_id s` >>
+  rename1 `fresh_inst_id s = (id,s1)` >>
+  Cases_on `fresh_ir_var s1` >>
+  rename1 `fresh_ir_var s1 = (z,s2)` >>
+  Cases_on `ao_name_inserts_supply s2 inserts` >> simp[Once ao_name_inserts_supply_def] >>
+  strip_tac >> gvs[] >>
+  drule fresh_ir_var_contract >> strip_tac >> gvs[IS_PREFIX_APPEND] >> metis_tac[]
+QED
+
 (* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   strip_tac >>
@@ -55,22 +70,46 @@ Theorem ao_main_var_origin[local]:
   EVERY (\i. set (inst_ir_vars i) SUBSET
     {v | MEM v (fn_ir_vars fn) \/ isPREFIX "formal_var_" v}) (fn_insts mid)
 Proof
-  cheat
-QED
-
-Theorem ao_named_prefix[local]:
-  !inserts s named t. ao_name_inserts_supply s inserts = (named,t) ==>
-  EVERY (\(a,v,id,z). isPREFIX "formal_var_" z) named
-Proof
-  Induct >> simp[Once ao_name_inserts_supply_def] >>
-  rpt gen_tac >> PairCases_on `h` >>
-  Cases_on `fresh_inst_id s` >>
-  rename1 `fresh_inst_id s = (id,s1)` >>
-  Cases_on `fresh_ir_var s1` >>
-  rename1 `fresh_ir_var s1 = (z,s2)` >>
-  Cases_on `ao_name_inserts_supply s2 inserts` >> simp[Once ao_name_inserts_supply_def] >>
-  strip_tac >> gvs[] >>
-  drule fresh_ir_var_contract >> strip_tac >> gvs[IS_PREFIX_APPEND] >> metis_tac[]
+  strip_tac >> drule ao_offset_function_insts >> strip_tac >>
+  qabbrev_tac `V = {v | MEM v (fn_ir_vars fn) \/ isPREFIX "formal_var_" v}` >>
+  `EVERY (\i. set (inst_ir_vars i) SUBSET V) (fn_insts fn0)` by
+    (qpat_x_assum `fn_insts fn0 = _` SUBST1_TAC >>
+     simp[EVERY_MAP, EVERY_MEM, inst_ir_vars_def, ao_handle_offset_inst_shape,
+          SUBSET_DEF, Abbr `V`, fn_ir_vars_member, fn_insts_MEM] >> metis_tac[]) >>
+  `!d k chn op. ALOOKUP (ao_live_targets d (ao_compute_fn_iszero_targets fn0)) k = SOME chn /\
+     MEM op chn ==> set (operand_vars [op]) SUBSET V` by
+    (mp_tac (Q.INST [`P` |-> `\op. set (operand_vars [op]) SUBSET V`,
+       `insts` |-> `fn_insts fn0`] ao_compute_iszero_targets_member_property) >>
+     impl_tac >- (gvs[EVERY_MEM, inst_ir_vars_def, UNION_SUBSET] >> rpt strip_tac >> res_tac
+       >- (qpat_x_assum `set (inst_uses _) SUBSET V` mp_tac >>
+           simp_tac bool_ss [inst_uses_def, Once ao_operand_support] >> disch_then drule >> simp[]) >>
+       fs[combinTheory.o_DEF, operand_vars_def, operand_var_def, SUBSET_DEF]) >>
+     simp[EVERY_MEM, ao_compute_fn_iszero_targets_def, ao_live_targets_def] >>
+     metis_tac[ALOOKUP_MEM, MEM_FILTER]) >>
+  qpat_x_assum `fn0 = _` kall_tac >>
+  mp_tac (BETA_RULE (Q.INST [`P` |-> `\i. set (inst_ir_vars i) SUBSET V`,
+    `fn` |-> `fn0`, `fn'` |-> `mid`, `s'` |-> `t`, `s` |-> `s`, `ra` |-> `ra`,
+    `ps` |-> `ao_places fn0`, `targets` |-> `ao_compute_fn_iszero_targets fn0`] ao_transform_blocks_supply_every)) >>
+  asm_simp_tac bool_ss [] >> impl_tac >- (conj_tac
+  >- (simp_tac bool_ss [EVERY_MEM] >> rpt strip_tac >>
+      drule ao_alloc_fresh_props >> drule ao_alloc_prefix >> strip_tac >> strip_tac >>
+      irule ao_transform_inst_ir_vars_support >>
+      qexistsl_tac [`d`,`fr`,`i`,`idx`,`lbl`,`ra`,`ao_live_targets d1 (ao_compute_fn_iszero_targets fn0)`] >>
+      gvs[Abbr `V`] >> rpt strip_tac >> res_tac) >>
+  rpt gen_tac >> strip_tac >> Cases_on `ALOOKUP flips i.inst_id`
+  >- (Cases_on `MEM i.inst_id removes` >- gvs[ao_cmp_flip_apply_inst_def, inst_ir_vars_def, inst_uses_def] >>
+      Cases_on `ALOOKUP named i.inst_id` >> gvs[ao_cmp_flip_apply_inst_def] >>
+      rename1 `ALOOKUP named _ = SOME hit` >> PairCases_on `hit` >>
+      imp_res_tac ALOOKUP_MEM >> drule_all ao_cmp_named_origin >> strip_tac >>
+      drule_all ao_cmp_flip_scan_insert_origin >> strip_tac >>
+      drule ao_named_prefix >> simp[EVERY_MEM, FORALL_PROD] >> strip_tac >>
+      fs[EVERY_MEM, inst_ir_vars_def, inst_uses_def, SUBSET_DEF, Abbr `V`] >>
+      rpt strip_tac >> gvs[operand_vars_def, operand_var_def] >> res_tac >> gvs[]) >>
+  rename1 `ALOOKUP flips _ = SOME hit` >> PairCases_on `hit` >>
+  imp_res_tac ALOOKUP_MEM >> drule_all ao_cmp_flip_scan_flip_origin >> strip_tac >>
+  fs[ao_cmp_flip_apply_inst_def, EVERY_MEM, inst_ir_vars_def, inst_uses_def, MEM_operand_vars_eq_Var, SUBSET_DEF] >>
+  rpt strip_tac >> gvs[] >> res_tac >> gvs[] >> res_tac) >>
+  simp[Abbr `V`]
 QED
 
 (* TO DELETE - nothing cites it once the pass is one fold.
