@@ -6,7 +6,7 @@ Ancestors
   contextActiveInstProps contextCodegenRel venomExecProofs venomExecProps
   venomExecSemantics dftGasInvCallPartner venomInstProofs unitShapeDefs
   venomState venomInst unitTransformDefs sorting words
-  finite_map list arithmetic
+  finite_map list arithmetic icfOutputsSingle[qualified,ignore_grammar]
 
 (* A unique DALLOCA output holds the frontier at that allocation, so
    restoring it cannot cross the frame's entry frontier. *)
@@ -16,14 +16,6 @@ Definition inl_restore_floor_def:
     !v alloc w. FILTER (\i. MEM v i.inst_outputs) (fn_insts fn) = [alloc] /\
        alloc.inst_opcode = DALLOCA /\ lookup_var v s = SOME w ==> lo <= w2n w
 End
-
-Theorem inl_unique_dalloca_output[local]:
-  FILTER (\i. MEM v i.inst_outputs) (fn_insts fn) = [alloc] /\
-  MEM i (fn_insts fn) /\ MEM v i.inst_outputs ==> i = alloc
-Proof
-  strip_tac >> qpat_x_assum `FILTER _ _ = [alloc]`
-    (mp_tac o Q.AP_TERM `MEM i`) >> simp[MEM_FILTER]
-QED
 
 Theorem inl_restore_floor_empty[local]:
   (s.vs_vars = FEMPTY /\ lo <= w2n s.vs_fmp \/ lo = 0) ==>
@@ -51,7 +43,7 @@ Proof
     (irule eval_phis_flookup_not_phi_output >>
      goal_assum (drule_at Any) >> rpt strip_tac >>
      `MEM inst (fn_insts fn)` by metis_tac[fn_insts_def, MEM_fn_insts_blocks_iff] >>
-     `inst = alloc` by metis_tac[inl_unique_dalloca_output] >> gvs[]) >>
+     `inst = alloc` by metis_tac[icfOutputsSingleTheory.singleton_output_definition] >> gvs[]) >>
   metis_tac[]
 QED
 
@@ -69,7 +61,7 @@ Proof
       `pre_fmp_opcode i.inst_opcode` by metis_tac[pre_fmp_syntax_ok_opcode] >>
       drule_all guarded_pre_fmp_step >> decide_tac) >>
   rpt strip_tac >> Cases_on `MEM v i.inst_outputs`
-  >- (`i = alloc` by metis_tac[inl_unique_dalloca_output] >>
+  >- (`i = alloc` by metis_tac[icfOutputsSingleTheory.singleton_output_definition] >>
       gvs[step_inst_non_invoke, step_inst_base_opcode_eqs, AllCaseEqs(),
           lookup_var_def, update_var_def, FLOOKUP_UPDATE]) >>
   `lookup_var v t = lookup_var v s` by
@@ -89,7 +81,7 @@ Proof
   simp[adopt_return_fmp_def] >> strip_tac >> fs[inl_restore_floor_def] >>
   rpt strip_tac >>
   `~MEM v i.inst_outputs` by
-    (strip_tac >> `i = alloc` by metis_tac[inl_unique_dalloca_output] >> gvs[]) >>
+    (strip_tac >> `i = alloc` by metis_tac[icfOutputsSingleTheory.singleton_output_definition] >> gvs[]) >>
   drule_all inv_bind_outputs_lookup_outside >>
   simp[adopt_return_fmp_def, merge_callee_state_def, lookup_var_def] >>
   strip_tac >> fs[lookup_var_def] >> metis_tac[]
