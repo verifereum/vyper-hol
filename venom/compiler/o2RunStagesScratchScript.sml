@@ -3129,6 +3129,19 @@ Proof
   cheat
 QED
 
+Theorem ae_window_root_nondomain:
+  ssa_form fn /\ MEM opening fn.fn_blocks /\ a < LENGTH opening.bb_instructions /\
+  (EL a opening.bb_instructions).inst_opcode = DALLOCA /\
+  (EL a opening.bb_instructions).inst_outputs = [v] ==>
+  v NOTIN FDOM (assignElimDefs$assign_elim_copies fn)
+Proof
+  strip_tac >> simp[assignElimMapTheory.assign_elim_copies_domain] >>
+  irule o2AssignElimPtrTheory.pin_inst_nondomain >> simp[] >>
+  qexists_tac `EL a opening.bb_instructions` >>
+  simp[passSharedDefsTheory.is_forwardable_assign_def] >>
+  metis_tac[MEM_fn_insts, EL_MEM]
+QED
+
 (* A removed instruction does not write the output of a window's opening
    DALLOCA. *)
 Theorem ae_dropped_not_window_writer:
@@ -3140,7 +3153,11 @@ Theorem ae_dropped_not_window_writer:
   ae_window_dropped fn l i ==>
   ~MEM v (EL i b.bb_instructions).inst_outputs
 Proof
-  cheat
+  strip_tac >> drule_all ae_window_root_nondomain >>
+  simp[assignElimMapTheory.assign_elim_copies_domain] >>
+  strip_tac >> fs[] >>
+  `MEM b fn.fn_blocks` by metis_tac[lookup_block_MEM] >>
+  metis_tac[assignElimStructureTheory.pin_writer_kept, EL_MEM]
 QED
 
 (* The window's ends are not removed. *)
