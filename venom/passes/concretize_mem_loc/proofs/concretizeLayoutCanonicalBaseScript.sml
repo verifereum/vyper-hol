@@ -728,9 +728,9 @@ Proof
            (qpat_x_assum `inst_wf i` mp_tac >>
             fs[indexed_context_read_opcode_def, MEM] >>
             gvs[inst_wf_def, LENGTH_EQ_NUM_compute]) >>
-         drule_at (Pat `layout_ordinary_entry _ _ _ _ _ _ _ _ _ _ _ _`)
-           layout_indexed_context_trace_step >>
-         disch_then (drule_at (Pat `layout_cut_safe _ _ _ _ _ _`)) >>
+         qpat_assum `layout_ordinary_entry _ _ _ _ _ _ _ _ _ _ _ _`
+           (mp_then Any mp_tac layout_indexed_context_trace_step) >>
+         disch_then (qpat_assum `layout_cut_safe _ _ _ _ _ _` o mp_then Any mp_tac) >>
          disch_then (drule_at (Pat `g.lop_config = _`)) >>
          disch_then (drule_at (Pat `step_inst_base _ _ = _`)) >>
          simp[] >> disch_then (qspecl_then [`rv`, `rp`, `anns`, `P`] mp_tac) >>
