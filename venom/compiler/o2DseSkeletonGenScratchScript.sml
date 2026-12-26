@@ -1769,7 +1769,7 @@ Proof
   first_x_assum (qspecl_then [`fn`, `su1`, `lbl`, `bb`] mp_tac) >> simp[lookup_block_def]
 QED
 
-Triviality m2v_supply_block_labels:
+Theorem m2v_supply_block_labels:
   !bbs ps su.
     MAP (\bb. bb.bb_label) (FST (m2v_rewrite_blocks_supply ps su bbs)) =
     MAP (\bb. bb.bb_label) bbs

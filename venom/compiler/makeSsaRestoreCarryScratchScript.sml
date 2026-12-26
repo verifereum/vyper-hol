@@ -1500,6 +1500,41 @@ Proof
   impl_tac >- metis_tac[] >> gvs[]
 QED
 
+(* Widens restore_window_geometry by an MSTORE at a result position without a
+   source position, as Mem2Var inserts one before a RETURN.  One hypothesis is
+   weaker, nothing else differs, so restore_window_geometry is its instance.
+   STATED, NOT PROVED. *)
+Theorem restore_window_geometry_insert:
+  ^(nb ``^phi_window fn oa a om oc r v``) /\
+  MEM ta g.fn_blocks /\ MEM tc g.fn_blocks /\ EVERY (\b. MEM b g.fn_blocks) tm /\
+  a' < LENGTH ta.bb_instructions /\ r' < LENGTH tc.bb_instructions /\
+  (EL a' ta.bb_instructions).inst_opcode = DALLOCA /\
+  (EL a' ta.bb_instructions).inst_outputs = [n] /\
+  (EL r' tc.bb_instructions).inst_opcode = SETFMP /\
+  (EL r' tc.bb_instructions).inst_operands = [Var n] /\
+  ~MEM tc tm /\ ~MEM ta tm /\ (ta = tc ==> a' < r') /\
+  (ta = tc <=> oa = oc) /\
+  (ta <> tc ==> ~MEM (HD g.fn_blocks) (tc::tm)) /\
+  tc.bb_label = oc.bb_label /\ MAP (\b. b.bb_label) tm = MAP (\b. b.bb_label) om /\
+  (!b j. MEM b g.fn_blocks /\ j < LENGTH b.bb_instructions /\
+       (b <> ta \/ j <> a') ==> ~MEM n (EL j b.bb_instructions).inst_outputs) /\
+  (!b j w. MEM b g.fn_blocks /\ j < LENGTH b.bb_instructions /\
+      (EL j b.bb_instructions).inst_opcode = PHI /\ w IN pointer_derived_vars g {n} ==>
+      ~MEM (Var w) (EL j b.bb_instructions).inst_operands) /\
+  (!b j. MEM b g.fn_blocks /\ j < LENGTH b.bb_instructions ==>
+    (is_pseudo (EL j b.bb_instructions).inst_opcode \/
+     MEM (EL j b.bb_instructions).inst_opcode [ASSIGN; NOP; MSTORE]) \/
+    ?d i. MEM d fn.fn_blocks /\ i < LENGTH d.bb_instructions /\
+      (EL i d.bb_instructions).inst_opcode = (EL j b.bb_instructions).inst_opcode /\
+      (d = oc <=> b = tc) /\ (d = oc /\ i = r <=> b = tc /\ j = r') /\
+      (^(nb ``^phi_region oa a om oc r d i``) <=> ^(nb ``^phi_region ta a' tm tc r' b j``)) /\
+      (MEM (EL j b.bb_instructions).inst_opcode [JMP; JNZ; DJMP] ==>
+       extend_window_targets (EL i d.bb_instructions) = extend_window_targets (EL j b.bb_instructions))) ==>
+  ^(nb ``^phi_window g ta a' tm tc r' n``)
+Proof
+  cheat
+QED
+
 
 Theorem restore_filtered_rank_order:
   !xs (P:'a -> bool) i k. i < LENGTH xs /\ k < LENGTH xs /\ P (EL i xs) /\ P (EL k xs) ==>

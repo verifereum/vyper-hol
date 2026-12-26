@@ -4695,6 +4695,66 @@ Proof
   cheat
 QED
 
+(* What Mem2Var does to one kept instruction, as the restore carry reads it: a
+   promoted MLOAD becomes an ASSIGN of the same outputs that reads no name of
+   D, every other one stays. *)
+Overload "m2v_window_rewrite"[local] = ``
+  \(D:string set) i j. j = i \/
+    i.inst_opcode = MLOAD /\ j.inst_opcode = ASSIGN /\
+    j.inst_outputs = i.inst_outputs /\
+    !w. w IN D ==> ~MEM (Var w) j.inst_operands``;
+
+(* A result position without a source position: the ASSIGN of a promoted
+   store, or the MSTORE before a promoted RETURN. *)
+Overload "m2v_window_inserted"[local] = ``
+  \(D:string set) j.
+    j.inst_opcode = ASSIGN /\
+    (!w. w IN D ==> ~MEM w j.inst_outputs /\ ~MEM (Var w) j.inst_operands) \/
+    j.inst_opcode = MSTORE /\ j.inst_outputs = []``;
+
+(* The promoted stores. *)
+Overload "m2v_window_dropped"[local] = ``
+  \fn l i. ?b. lookup_block l fn.fn_blocks = SOME b /\
+    i < LENGTH b.bb_instructions /\
+    (EL i b.bb_instructions).inst_opcode = MSTORE /\
+    mem2varBlockSimHelpers$m2v_rewrite_inst fn (EL i b.bb_instructions) <>
+      [EL i b.bb_instructions]``;
+
+(* The end facts and pairing l i = i give what
+   partition_alignment_path_premises_unmoved asks of its cursor.  The last
+   clause: an inserted MSTORE stands right before the RETURN that ends its
+   block, and any name of the derived set it reads, that RETURN reads in the
+   source too.  Suppliers: o1_fn_shape_at ShapeO2 for wf_function and
+   fn_inst_wf, the row at 8 for wf_ssa and, by m2v_row_fresh_names_disjoint,
+   the fresh names.  STATED, NOT PROVED. *)
+Theorem m2v_transform_function_partition_alignment:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ o2_ptr_ok P fn /\
+  mem2varDefs$m2v_fresh_names_disjoint fn /\
+  mem2varDefs$m2v_transform_function_supply s fn = SOME (fn',s') /\
+  roots SUBSET ptr_roots P fn ==>
+  ?pairing.
+    partition_alignment m2v_window_rewrite m2v_window_inserted pairing
+      (\l i. F) (m2v_window_dropped fn) (pointer_derived_vars fn roots) fn fn' /\
+    !l b t.
+      lookup_block l fn.fn_blocks = SOME b /\
+      lookup_block l fn'.fn_blocks = SOME t ==>
+      pairing l (LENGTH b.bb_instructions) = LENGTH t.bb_instructions /\
+      pairing l (LENGTH b.bb_instructions - 1) = LENGTH t.bb_instructions - 1 /\
+      ~m2v_window_dropped fn l (LENGTH b.bb_instructions - 1) /\
+      (!i. i < LENGTH b.bb_instructions - 1 ==> pairing l i = i) /\
+      !k. k < LENGTH t.bb_instructions /\
+          (EL k t.bb_instructions).inst_opcode = MSTORE /\
+          (!i. i < LENGTH b.bb_instructions /\ ~m2v_window_dropped fn l i ==>
+               pairing l i <> k) ==>
+          k = LENGTH b.bb_instructions - 1 /\ pairing l k = SUC k /\
+          (EL k b.bb_instructions).inst_opcode = RETURN /\
+          !w. w IN pointer_derived_vars fn roots /\
+              MEM (Var w) (EL k t.bb_instructions).inst_operands ==>
+              MEM (Var w) (EL k b.bb_instructions).inst_operands
+Proof
+  cheat
+QED
+
 (* Mem2Var at position 9. *)
 Theorem m2v_transform_function_o2_restore_discipline:
   ^(transform_keep ``[8]`` ``
