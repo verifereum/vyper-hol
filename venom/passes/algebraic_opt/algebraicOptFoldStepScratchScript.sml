@@ -1546,6 +1546,22 @@ Proof
   cheat
 QED
 
+(* The same at a comparator, its output exact.  dfg0 and dfg are any. *)
+Theorem ao_comparator_place:
+  wf_function f0 /\ wf_ssa f0 /\ fn_inst_wf f0 /\ all_reachable f0 /\
+  ao_ranges_sound ctx f0 s0 ra /\
+  MEM bb f0.fn_blocks /\ get_instruction bb idx = SOME i /\
+  ao_place_inv ctx f0 s0 truthy flipped
+    ((bb.bb_label,idx,i.inst_id)::rest) g supply /\
+  ao_alloc_fresh supply = (fr,supply') /\
+  is_comparator i.inst_opcode /\
+  live = ao_live_targets dfg0 (ao_compute_fn_iszero_targets f0) ==>
+  ao_place ctx f0 s0 (ao_value_rel truthy flipped) bb i
+    (ao_transform_inst dfg ra bb.bb_label idx live fr i)
+Proof
+  cheat
+QED
+
 (* ===== The visits ===== *)
 
 (* The function a visit reads its uses and producers from: g with the visited
