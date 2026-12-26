@@ -702,7 +702,23 @@ Theorem ao_transform_inst_available:
         def_available_at f0 bb (SOME i) v \/
         ?h. h < m /\ MEM v (EL h chunk).inst_outputs
 Proof
-  cheat
+  strip_tac >>
+  `MEM i bb.bb_instructions` by (fs[get_instruction_def, AllCaseEqs()] >> metis_tac[EL_MEM]) >>
+  `!v. MEM (Var v) (ao_resolve_iszero_inst live i).inst_operands ==>
+       def_available_at f0 bb (SOME i) v` by
+    (simp_tac (srw_ss()) [ao_resolve_iszero_inst_def, MEM_MAP, PULL_EXISTS] >>
+     rpt strip_tac >> irule ao_live_resolved_available >> simp[] >>
+     qexistsl_tac [`dfg0`, `y`, `i.inst_opcode`] >>
+     fs[wf_ssa_def, def_dominates_uses_def] >> metis_tac[]) >>
+  rpt strip_tac >>
+  `(EL m chunk).inst_opcode <> PHI` by
+    (mp_tac (Q.INST [`inst` |-> `i`, `targets` |-> `live`]
+       algebraicOptMainShapeProofsTheory.ao_transform_inst_phis) >>
+     simp[FILTER_EQ_NIL, EVERY_MEM] >> metis_tac[EL_MEM]) >>
+  simp_tac bool_ss [ASSUME ``(EL m chunk).inst_opcode <> PHI``] >> rpt strip_tac >>
+  qpat_x_assum `chunk = _` SUBST_ALL_TAC >>
+  drule_all algebraicOptChunkDominanceTheory.ao_transform_inst_chunk_use >>
+  metis_tac[]
 QED
 
 Theorem ao_live_resolved_phi_edges:
