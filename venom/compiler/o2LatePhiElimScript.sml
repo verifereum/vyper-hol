@@ -51,7 +51,7 @@ Proof
   strip_tac >> gvs[]
 QED
 
-Theorem get_origins_pointer_forward[local]:
+Theorem get_origins_pointer_forward:
   FINITE R /\ MEM inst (fn_insts fn) /\ inst.inst_outputs = [w] /\
   v IN get_origins (dfg_build_function fn) V inst /\
   v IN pointer_derived_vars fn R ==>
