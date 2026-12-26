@@ -706,7 +706,28 @@ Theorem ao_truthy_step_equiv:
   lift_result (state_equiv vars) (execution_equiv vars) (execution_equiv vars)
     (step_inst k ctx inst s) (step_inst k ctx inst t)
 Proof
-  cheat
+  strip_tac >>
+  `!op. MEM op inst.inst_operands ==>
+    ao_main_lookup F (eval_operand op s) (eval_operand op t)` by
+    (Cases >> simp[eval_operand_def] >> strip_tac >>
+     rename1 `MEM (Label l) _` >>
+     `eval_operand (Label l) s = eval_operand (Label l) t` by
+       (irule stateEquivProofsTheory.eval_operand_equiv >> qexists_tac `vars` >> simp[]) >>
+     Cases_on `FLOOKUP t.vs_labels l` >> fs[ao_main_lookup_def, eval_operand_def]) >>
+  `state_equiv vars (set_returndata [] s) (set_returndata [] t)` by
+    (qpat_assum `state_equiv vars s t` (strip_assume_tac o REWRITE_RULE [state_equiv_frame]) >>
+     rewrite_tac[state_equiv_frame] >> conj_tac >- fs[set_returndata_def, lookup_var_def] >>
+     fs[set_returndata_def, stateFrameTheory.state_frame_def]) >>
+  qpat_x_assum `is_truthy_inst _` (strip_assume_tac o REWRITE_RULE [is_truthy_inst_def]) >>
+  fs[inst_wf_def, LENGTH_EQ_1] >>
+  qpat_x_assum `!op. MEM op _ ==> _` (qspec_then `HD inst.inst_operands` mp_tac) >>
+  simp[ao_main_lookup_def] >> strip_tac >>
+  simp[step_inst_non_invoke, step_inst_base_opcode_eqs, exec_pure1_def] >>
+  rpt (IF_CASES_TAC >> fs[]) >>
+  fs[lift_result_def, stateEquivProofsTheory.update_var_preserves,
+     stateEquivProofsTheory.jump_to_preserves] >>
+  metis_tac[stateEquivProofsTheory.halt_state_preserves,
+    stateEquivProofsTheory.revert_state_preserves, state_equiv_def]
 QED
 
 (* A chunk the put did not touch, once more variables are truthy: only truthy
