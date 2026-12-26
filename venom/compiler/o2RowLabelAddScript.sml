@@ -489,51 +489,6 @@ Proof
   gvs[insert_phi_at_block_def, build_phi_inst_supply_def]
 QED
 
-Triviality ao_inst_no_label_second_add:
-  inst_wf i /\ inst_shape_ok_at ShapeO2 i /\ no_second_label_add i /\
-  (!v chain op. ALOOKUP (ao_compute_iszero_targets ins) v = SOME chain /\
-               MEM op chain ==> ~is_label_operand op) ==>
-  EVERY no_second_label_add
-    (ao_transform_inst dfg ra lbl idx (ao_compute_iszero_targets ins) fr
-      (ao_handle_offset_inst i))
-Proof
-  strip_tac >> Cases_on `EXISTS is_label_operand i.inst_operands`
-  >- (Cases_on `i.inst_opcode = ADD`
-      >- (`o2_label_positions_ok i` by fs[inst_shape_ok_at_def] >>
-          `~?a l. i.inst_operands = [a; Label l]` by metis_tac[] >>
-          drule_all ao_label_add_operands >> strip_tac >>
-          `i.inst_outputs <> []` by
-            (fs[inst_wf_def] >> Cases_on `i.inst_outputs` >> gvs[]) >>
-          Cases_on `op` >> gvs[is_label_operand_def]
-          >- simp[ao_handle_offset_inst_def, ao_transform_inst_def,
-                  ao_resolve_iszero_inst_def, ao_resolve_iszero_op_def, ao_opt_producer_def,
-                  ao_pre_flip_inst_def, ao_peephole_inst_def, ao_post_flip_result_def,
-                  ao_post_flip_inst_def, is_lit_op_def, is_comparator_def] >>
-          qspecl_then [`ADD`, `ins`, `ao_compute_iszero_targets ins`, `s`] mp_tac
-            (Q.GENL [`opc`, `insts`, `targets`, `v`] ao_resolve_nontruthy_var) >>
-          simp[] >> strip_tac >>
-          `ao_resolve_iszero_op (ao_compute_iszero_targets ins) ADD (Label "code_end") =
-              Label "code_end"` by simp[ao_resolve_iszero_op_def] >>
-          simp[ao_handle_offset_inst_def, ao_transform_inst_def, ao_resolve_iszero_inst_def,
-               ao_opt_producer_def, ao_pre_flip_inst_def, ao_peephole_inst_def,
-               ao_opt_addsub_def, lit_eq_def, ao_post_flip_result_def, ao_post_flip_inst_def,
-               is_lit_op_def, is_comparator_def]) >>
-      mp_tac (Q.INST [`i` |-> `i`, `dfg` |-> `dfg`, `ra` |-> `ra`,
-        `lbl` |-> `lbl`, `idx` |-> `idx`, `fr` |-> `fr`,
-        `targets` |-> `ao_compute_iszero_targets ins`] ao_transform_not_add) >>
-      simp[ao_handle_offset_inst_def, EVERY_MEM] >> metis_tac[]) >>
-  `!l. ~MEM l (inst_ir_labels i)` by
-    (simp[inst_ir_labels_def, MEM_operand_ir_labels] >>
-     fs[EXISTS_MEM, EVERY_MEM, combinTheory.o_DEF] >> rpt strip_tac >> res_tac >> gvs[is_label_operand_def]) >>
-  simp[EVERY_MEM] >> rpt strip_tac >>
-  drule_all (Q.INST [`inst` |-> `ao_handle_offset_inst i`,
-                     `targets` |-> `ao_compute_iszero_targets ins`]
-                   ao_transform_inst_labels |> SPEC_ALL) >>
-  simp[ao_handle_offset_inst_labels, pred_setTheory.SUBSET_DEF] >>
-  qexists_tac `l` >>
-  simp[inst_ir_labels_def, MEM_operand_ir_labels]
-QED
-
 (* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   Induct >> simp[ao_transform_insts_supply_def] >> rpt strip_tac >>
@@ -577,7 +532,7 @@ Proof
     `targets` |-> `ao_compute_fn_iszero_targets f`, `fn` |-> `f`,
     `fn'` |-> `g`, `s'` |-> `t`] ao_transform_blocks_supply_every) >>
   asm_simp_tac bool_ss [] >> impl_tac >- (rpt conj_tac
-  >- (rpt strip_tac >> irule (SIMP_RULE (srw_ss()) [] ao_inst_no_label_second_add_wide) >>
+  >- (rpt strip_tac >> irule (SIMP_RULE (srw_ss()) [] ao_inst_no_label_second_add) >>
       simp[] >> qexists_tac `fn_insts f` >> simp[ao_compute_fn_iszero_targets_def,
         ao_live_targets_def, pred_setTheory.SUBSET_DEF, MEM_FILTER])
   >- (rpt strip_tac >> irule (SIMP_RULE (srw_ss()) [] ao_cmp_apply_no_label_second_add) >> simp[] >>

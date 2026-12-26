@@ -436,7 +436,7 @@ Proof
   gvs[ao_opt_producer_def, AllCaseEqs()]
 QED
 
-Theorem ao_inst_no_label_second_add_wide:
+Theorem ao_inst_no_label_second_add:
   set targets SUBSET set (ao_compute_iszero_targets insts) /\
   EVERY o2_label_positions_ok insts /\
   (inst.inst_opcode = ADD ==> ~(?a l. inst.inst_operands = [a; Label l])) /\
@@ -446,7 +446,34 @@ Theorem ao_inst_no_label_second_add_wide:
       ao_handle_offset_inst out = out)
     (ao_transform_inst dfg ra lbl idx targets fr inst)
 Proof
-  cheat
+  strip_tac >> Cases_on `inst.inst_opcode = ADD`
+  >- (`?read. !v. ao_resolve_iszero_op targets ADD (Var v) = Var (read v)` by
+        (simp[GSYM SKOLEM_THM] >> gen_tac >> irule ao_resolve_nontruthy_var >> simp[] >> qexists_tac `insts` >> simp[]) >>
+      `!n l. ao_resolve_iszero_op targets ADD (Lit n) = Lit n /\
+             ao_resolve_iszero_op targets ADD (Label l) = Label l` by simp[ao_resolve_iszero_op_def] >>
+      `!l v. inst.inst_operands <> [Label l; Lit v]` by
+        (rpt strip_tac >> qpat_x_assum `ao_handle_offset_inst inst = inst`
+           (mp_tac o AP_TERM ``\i:instruction. i.inst_opcode``) >> simp[ao_handle_offset_inst_def]) >>
+      namedCases_on `inst.inst_operands` ["", "first tail"]
+      >- (Cases_on `inst.inst_outputs = []` >>
+          simp[ao_handle_offset_inst_def, ao_transform_inst_def, ao_resolve_iszero_inst_def,
+               ao_opt_producer_def, ao_pre_flip_inst_def, ao_peephole_inst_def,
+               ao_opt_addsub_def, ao_post_flip_result_def, ao_post_flip_inst_def]) >>
+      namedCases_on `tail` ["", "second rest"]
+      >- (Cases_on `first` >> Cases_on `inst.inst_outputs = []` >>
+          simp[ao_handle_offset_inst_def, ao_transform_inst_def, ao_resolve_iszero_inst_def,
+               ao_opt_producer_def, ao_pre_flip_inst_def, ao_peephole_inst_def,
+               ao_opt_addsub_def, ao_post_flip_result_def, ao_post_flip_inst_def]) >>
+      Cases_on `rest` >> Cases_on `inst.inst_outputs = []` >>
+      Cases_on `first` >> Cases_on `second` >> gvs[] >>
+      simp[ao_handle_offset_inst_def, ao_transform_inst_def,
+           ao_resolve_iszero_inst_def, ao_opt_producer_def, ao_pre_flip_inst_def,
+           is_lit_op_def, is_comparator_def] >>
+      simp[ao_peephole_inst_def, ao_opt_addsub_def, lit_eq_def,
+           ao_post_flip_result_def, ao_post_flip_inst_def, is_lit_op_def] >>
+      rpt (IF_CASES_TAC >> gvs[ao_handle_offset_inst_def, ao_post_flip_result_def, ao_post_flip_inst_def])) >>
+  drule_then (mp_tac o SIMP_RULE bool_ss [EVERY_MEM]) ao_transform_not_add >>
+  simp[EVERY_MEM, ao_handle_offset_inst_def] >> rpt strip_tac >> res_tac >> gvs[]
 QED
 
 Overload no_second_label_add[local] = ``
