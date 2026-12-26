@@ -1076,6 +1076,27 @@ Proof
   metis_tac[SUBSET_TRANS]
 QED
 
+(* What a visit's put owes of its reads, at any opcode: an ISZERO of f0 is left
+   as g has it, and a variable whose value the fold has changed is read by
+   truthy instructions and ASSIGNs only, by an ISZERO only if not flipped.
+   dfg0 and dfg are any. *)
+Theorem ao_place_inv_put_reads:
+  wf_ssa f0 /\
+  ao_place_inv ctx f0 s0 truthy flipped (p::rest) g supply /\
+  FIND (\i. i.inst_id = SND (SND p)) (fn_insts g) = SOME j /\
+  MEM i (fn_insts f0) /\ i.inst_id = j.inst_id /\
+  ao_alloc_fresh supply = (fr,supply') /\
+  targets = ao_live_targets dfg0 (ao_compute_fn_iszero_targets f0) /\
+  out = ao_transform_inst dfg ra lbl idx targets fr j ==>
+  (i.inst_opcode = ISZERO ==> out = [j]) /\
+  (!u x. MEM u out /\ MEM (Var x) u.inst_operands ==>
+     (x IN truthy UNION flipped ==>
+        is_truthy_inst u.inst_opcode \/ u.inst_opcode = ASSIGN) /\
+     (u.inst_opcode = ISZERO ==> x NOTIN flipped))
+Proof
+  cheat
+QED
+
 (* A put on the visited slot.  The new chunk is a place, whatever else the
    slot held; a variable that becomes truthy is an output of the visited
    instruction, with truthy uses only. *)
