@@ -1044,7 +1044,11 @@ Proof
   (* Track existing sites by ID before treating the inserted instructions. *)
   (* Row 4: each output keeps the visit ID or uses a fresh ID. *)
   `!m. MEM m out ==> m.inst_id = id \/ supply.irs_next_inst <= m.inst_id` by
-    (fs[Abbr `out`] >> metis_tac[MEM_MAP, algebraicOptWfProofsTheory.ao_transform_inst_supply_id_origin]) >>
+    (rpt strip_tac >>
+     `MEM m.inst_id (MAP (\x. x.inst_id) out)` by
+       (simp[MEM_MAP] >> qexists_tac `m` >> simp[]) >>
+     fs[Abbr `out`] >>
+     drule_all algebraicOptWfProofsTheory.ao_transform_inst_supply_id_origin >> simp[]) >>
   (* Row 5: the source IDs are below both supplies. *)
   `!i. MEM i (fn_insts f0) ==>
      i.inst_id < supply.irs_next_inst /\ i.inst_id < s1.irs_next_inst` by
@@ -1057,7 +1061,8 @@ Proof
        ?m. MEM m (fn_insts (ao_put id out g)) /\ m.inst_id = j.inst_id /\
            (j = m \/ m.inst_opcode <> GAS /\ m.inst_opcode <> INVOKE /\
                       j.inst_opcode <> GAS /\ j.inst_opcode <> INVOKE)` by
-      (rpt strip_tac >> `j.inst_id < s1.irs_next_inst` by metis_tac[] >> metis_tac[ao_cmp_flip_kept_sites]) >>
+      (rpt strip_tac >> `j.inst_id < s1.irs_next_inst` by metis_tac[] >>
+       mp_tac (Q.INST [`g` |-> `ao_put id out g`, `supply` |-> `s1`] ao_cmp_flip_kept_sites) >> simp[]) >>
     (* Row 7: an output at a source ID is quiet. *)
     `!i m. MEM i (fn_insts f0) /\ MEM m out /\ m.inst_id = i.inst_id ==>
            m.inst_opcode <> GAS /\ m.inst_opcode <> INVOKE` by
@@ -1474,12 +1479,24 @@ Proof
      metis_tac[venomInstIdsPropsTheory.fn_inst_ids_distinct_inj, MEM_APPEND, MEM]) >>
   `!m. MEM m (pre ++ post) ==> m.inst_opcode <> GAS /\ m.inst_opcode <> INVOKE /\
       DISJOINT (set m.inst_outputs) (set (fn_ir_vars f0))` by
-    (fs[EVERY_MEM] >> rpt strip_tac >>
-     `MEM m chunk /\ MEM j chunk` by fs[] >>
-     `MEM m (fn_insts g)` by metis_tac[] >>
-     fs[DISJOINT_DEF, EXTENSION] >> rpt strip_tac >>
-     fs[ao_place_def, ao_place_inv_def, MEM_MAP] >>
-     metis_tac[venomWfPropsTheory.ssa_form_output_unique, MEM_APPEND, MEM]) >>
+    (gen_tac >> strip_tac >>
+     `MEM m chunk /\ MEM j chunk` by fs[MEM_APPEND] >>
+     `MEM m (fn_insts g) /\ MEM m b.bb_instructions /\ MEM j b.bb_instructions` by metis_tac[] >>
+     `~MEM m.inst_id (MAP (\i. i.inst_id) (fn_insts f0))` by fs[EVERY_MEM] >>
+     conj_tac >- metis_tac[] >> conj_tac >- metis_tac[] >>
+     simp[DISJOINT_DEF, EXTENSION] >> rpt strip_tac >>
+     rename1 `MEM v m.inst_outputs` >> CCONTR_TAC >> fs[] >>
+     `MEM v i.inst_outputs` by
+       (qpat_assum `ao_place _ _ _ _ _ _ _` (mp_tac o cj 7 o REWRITE_RULE [ao_place_def]) >>
+        disch_then (qspecl_then [`m`, `v`] mp_tac) >> simp[]) >>
+     qpat_assum `ao_place_inv _ _ _ _ _ _ _ _` (assume_tac o cj 4 o REWRITE_RULE [ao_place_inv_def]) >>
+     `m = j` by
+       (mp_tac (Q.INST [`bb` |-> `b`, `bb'` |-> `b`, `inst` |-> `j`, `inst'` |-> `m`,
+          `fn` |-> `g`, `v` |-> `v`] venomWfPropsTheory.ssa_form_output_unique) >> simp[]) >>
+     `m.inst_id = i.inst_id` by (qpat_assum `m = j` SUBST1_TAC >> simp[]) >>
+     `MEM i.inst_id (MAP (\i. i.inst_id) (fn_insts f0))` by
+       (simp[MEM_MAP] >> qexists_tac `i` >> simp[]) >>
+     metis_tac[]) >>
   `DROP t.vs_inst_idx b.bb_instructions = chunk ++ FLAT (DROP (SUC s.vs_inst_idx) cs)` by
     (qpat_assum `b.bb_instructions = FLAT cs` (fn th => once_rewrite_tac[th]) >>
      `cs = TAKE s.vs_inst_idx cs ++ (chunk :: DROP (SUC s.vs_inst_idx) cs)` by
