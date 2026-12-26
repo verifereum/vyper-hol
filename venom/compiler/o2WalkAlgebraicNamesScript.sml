@@ -192,7 +192,7 @@ Proof
     (irule ao_main_var_origin >>
      qexistsl_tac [`fn0`, `range_analyze fn`, `s`, `s1`] >> simp[Abbr `fn0`]) >>
   `fn_insts dst = MAP ao_post_flip_cmp_inst (fn_insts mid)` by
-    simp[ao_post_cmp_function_insts] >>
+    simp[algebraicOptSsaCmpProofsTheory.ao_post_cmp_function_insts] >>
   simp[] >> conj_tac
   >- (simp[MEM_MAP, PULL_EXISTS, ao_post_cmp_inst_vars_ids] >>
       rpt strip_tac >>

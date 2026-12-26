@@ -575,7 +575,7 @@ Proof
   `MAP ao_post_flip_cmp_inst (fn_insts mid) =
    FLAT (MAP (\i. [ao_post_flip_cmp_inst i]) (fn_insts mid))` by
     (qspec_tac (`fn_insts mid`, `xs`) >> Induct >> simp[]) >>
-  asm_simp_tac bool_ss [ao_post_cmp_function_insts] >>
+  asm_simp_tac bool_ss [algebraicOptSsaCmpProofsTheory.ao_post_cmp_function_insts] >>
   irule ao_retpc_frame_concat >> gen_tac >> strip_tac >>
   mp_tac (Q.INST [`i` |-> `i`, `fn` |-> `fn`, `out` |-> `ao_post_flip_cmp_inst i`]
     ao_post_cmp_chunk_retpc_frame) >>

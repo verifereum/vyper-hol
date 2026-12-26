@@ -238,7 +238,7 @@ Proof
   `EVERY (\i. inst_wf i /\ inst_shape_ok_at ShapeO2 i) (fn_insts dst)` by
     (irule ao_transform_function_supply_inst_shape_o2 >>
      qexistsl_tac [`fn`,`s`,`t`] >> fs[EVERY_MEM] >> metis_tac[]) >>
-  asm_simp_tac bool_ss [ao_post_cmp_function_insts, EVERY_MAP, combinTheory.o_DEF] >>
+  asm_simp_tac bool_ss [algebraicOptSsaCmpProofsTheory.ao_post_cmp_function_insts, EVERY_MAP, combinTheory.o_DEF] >>
   simp_tac bool_ss [EVERY_MEM] >> qx_gen_tac `i` >> disch_tac >>
   mp_tac (Q.INST [`i` |-> `i`] ao_post_guard_inst) >> impl_tac
   >- (conj_tac
@@ -246,7 +246,7 @@ Proof
             (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
           disch_then (qspec_then `i` mp_tac) >> asm_simp_tac bool_ss []) >>
       qpat_x_assum `EVERY (\i. inst_wf i /\ _) (fn_insts dst)` mp_tac >>
-      asm_simp_tac bool_ss [ao_post_cmp_function_insts, EVERY_MAP, combinTheory.o_DEF] >>
+      asm_simp_tac bool_ss [algebraicOptSsaCmpProofsTheory.ao_post_cmp_function_insts, EVERY_MAP, combinTheory.o_DEF] >>
       simp_tac bool_ss [EVERY_MEM] >>
       disch_then (qspec_then `i` mp_tac) >> asm_simp_tac bool_ss []) >>
   simp[]

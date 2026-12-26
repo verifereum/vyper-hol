@@ -722,10 +722,3 @@ Proof
   disch_then (qspec_then `out` mp_tac) >> simp[SUBSET_DEF] >> metis_tac[]
 QED
 
-Theorem ao_post_cmp_function_insts:
-  fn_insts (ao_post_flip_cmp_function fn) = MAP ao_post_flip_cmp_inst (fn_insts fn)
-Proof
-  simp[ao_post_flip_cmp_function_def, fn_insts_def] >>
-  qspec_tac (`fn.fn_blocks`, `bbs`) >>
-  Induct >> simp[fn_insts_blocks_def, MAP_APPEND]
-QED

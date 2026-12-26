@@ -153,6 +153,14 @@ Proof
   simp[ao_cmp_flip_apply_fn_def, fn_insts_def]
 QED
 
+Theorem ao_post_cmp_function_insts:
+  fn_insts (ao_post_flip_cmp_function fn) = MAP ao_post_flip_cmp_inst (fn_insts fn)
+Proof
+  simp[ao_post_flip_cmp_function_def, fn_insts_def] >>
+  qspec_tac (`fn.fn_blocks`, `bbs`) >>
+  Induct >> simp[fn_insts_blocks_def, MAP_APPEND]
+QED
+
 Theorem ao_cmp_flip_function_supply_cases:
   ao_cmp_flip_function_supply dfg s insts fn = (fn',s') ==>
   fn' = fn /\ s' = s \/
