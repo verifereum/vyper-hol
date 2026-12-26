@@ -1146,6 +1146,12 @@ Proof
        is_comparator_def] >> fs[]
 QED
 
+Triviality ao_opt_signextend_member:
+  MEM j (ao_opt_signextend ra lbl idx inst) /\ j.inst_opcode = SIGNEXTEND ==> j = inst
+Proof
+  simp[ao_opt_signextend_def, LET_THM] >> rpt CASE_TAC >> rpt strip_tac >> gvs[]
+QED
+
 (* A SIGNEXTEND written at a SIGNEXTEND is the resolved instruction. *)
 Theorem ao_transform_inst_signextend_member:
   !inst dfg ra lbl idx targets fr j.
@@ -1154,7 +1160,20 @@ Theorem ao_transform_inst_signextend_member:
   j.inst_opcode = SIGNEXTEND ==>
   j = ao_resolve_iszero_inst targets inst
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >> qabbrev_tac `r = ao_resolve_iszero_inst targets inst` >>
+  `r.inst_opcode = SIGNEXTEND` by simp[Abbr `r`, ao_resolve_iszero_inst_fields] >>
+  `ao_pre_flip_inst r = r /\ ao_post_flip_inst r = r` by
+    (simp[ao_pre_flip_inst_def, ao_post_flip_inst_def] >> rpt CASE_TAC >> gvs[is_comparator_def]) >>
+  mp_tac (Q.SPECL [`inst`,`dfg`,`ra`,`lbl`,`idx`,`targets`,`fr`] ao_transform_inst_scalar_dispatch) >>
+  simp[] >> qpat_assum `Abbrev (r = _)`
+    (PURE_REWRITE_TAC o single o GSYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  Cases_on `inst.inst_outputs = []` >- (strip_tac >> fs[]) >>
+  Cases_on `ao_opt_producer dfg r` >> strip_tac >> fs[]
+  >- (drule ao_post_flip_result_mem >> strip_tac >>
+      fs[ao_post_flip_inst_shape] >> drule_all ao_opt_signextend_member >> simp[]) >>
+  qpat_x_assum `ao_opt_producer dfg r = SOME _` mp_tac >>
+  simp[ao_opt_producer_def] >> rpt CASE_TAC >> rpt strip_tac >>
+  gvs[ao_post_flip_result_def, ao_post_flip_inst_shape]
 QED
 
 Theorem ao_cmp_flip_apply_inst_ids:
