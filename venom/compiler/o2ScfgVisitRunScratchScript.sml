@@ -1113,6 +1113,19 @@ Proof
   disch_then ACCEPT_TAC
 QED
 
+Triviality scfg_own_sim_ghost_at:
+  scfg_own_sim f St m us ws /\ ~St k /\
+  (!i s t. scfg_data_agree s t ==> call i s = call i t) /\
+  own_visit_ghosts call PG G0 tn0 ws k G tn ==>
+  own_visit_ghosts call PG G0 tn0 us (m k) G tn
+Proof
+  simp_tac bool_ss [scfg_own_sim_def,LET_THM] >> strip_tac >>
+  qpat_x_assum `!call PG G0 tn0 k G tn. _`
+    (qspecl_then [`call`,`PG`,`G0`,`tn0`,`k`,`G`,`tn`] mp_tac) >>
+  impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
+  simp[] >> metis_tac[]
+QED
+
 Triviality scfg_own_sim_extend_source:
   scfg_own_sim f St m us xs /\ (!j. j < LENGTH xs ==> m j < LENGTH us) ==>
   scfg_own_sim f St m (us ++ vs) xs
@@ -1386,6 +1399,112 @@ Proof
   drule_all (Q.INST [`ys` |-> `tail`,`g` |-> `scfg_chain f a b`,`i` |-> `is`,`j` |-> `it`,
     `e` |-> `(p,ds0,is.inst_id)`,`e'` |-> `(p,SUC d',it.inst_id)`,
     `s` |-> `zs`,`t` |-> `zt`] scfg_own_sim_matched_end) >> disch_then ACCEPT_TAC
+QED
+
+Triviality scfg_bypass_own_sim_append:
+  scfg_own_sim f (K F) I xs ys /\ scfg_own_sim f St2 m2 vs tail /\
+  dyn_visit_sim $= St2 m2 vs tail /\
+  xs <> [] /\ LENGTH ys = LENGTH xs /\
+  LAST xs = (e,f,i,x) /\ LAST ys = (e',g,j,y) /\
+  is_terminator i.inst_opcode /\ step_inst_base i x = OK w /\
+  is_terminator j.inst_opcode /\ step_inst_base j y = OK v /\
+  (gap = [] /\ u = w \/
+   ?eg. gap = [(eg,f,LAST b.bb_instructions,w)] /\
+     (LAST b.bb_instructions).inst_opcode = JMP /\
+     step_inst_base (LAST b.bb_instructions) w = OK u /\
+     (!G tn. entry_prov f w G = G /\ entry_taint_vars f w tn = tn)) /\
+  (!G tn. entry_prov f u G = entry_prov g v G /\
+          entry_taint_vars f u tn = entry_taint_vars g v tn) ==>
+  scfg_own_sim f (\k. if k < LENGTH ys then F else St2 (k - LENGTH ys))
+    (\k. if k < LENGTH ys then k else LENGTH (xs ++ gap) + m2 (k - LENGTH ys))
+    ((xs ++ gap) ++ vs) (ys ++ tail)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  mp_tac (Q.INST [`f` |-> `f`, `St` |-> `K F`, `m` |-> `I`,
+    `us` |-> `xs ++ gap`, `xs` |-> `ys`, `vs` |-> `vs`, `ys` |-> `tail`,
+    `St2` |-> `St2`, `m2` |-> `m2`] scfg_own_sim_append) >>
+  impl_tac >| [ALL_TAC,
+    `(\k. if k < LENGTH ys then K F k else St2 (k - LENGTH ys)) =
+      (\k. if k < LENGTH ys then F else St2 (k - LENGTH ys)) /\
+     (\k. if k < LENGTH ys then I k else LENGTH (xs ++ gap) + m2 (k - LENGTH ys)) =
+      (\k. if k < LENGTH ys then k else LENGTH (xs ++ gap) + m2 (k - LENGTH ys))` by
+      simp_tac bool_ss [FUN_EQ_THM,combinTheory.K_THM,combinTheory.I_THM] >>
+    qpat_assum `(\k. if _ then K F k else _) = _` (fn flags_eq =>
+      qpat_assum `(\k. if _ then I k else _) = _` (fn map_eq =>
+        disch_then (ACCEPT_TAC o REWRITE_RULE [flags_eq,map_eq])))] >>
+  conj_tac
+  >- (mp_tac (Q.INST [`f` |-> `f`, `St` |-> `K F`, `m` |-> `I`,
+        `us` |-> `xs`, `xs` |-> `ys`, `vs` |-> `gap`]
+        scfg_own_sim_extend_source) >> simp[]) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- simp[] >>
+  rpt gen_tac >> strip_tac >>
+  `0 < LENGTH tail` by
+    (drule scfg_own_ghost_index >> simp[LENGTH_APPEND]) >>
+  `vs <> []` by
+    (qpat_assum `dyn_visit_sim _ _ _ vs tail`
+      (qspec_then `0` mp_tac o CONJUNCT1 o REWRITE_RULE [dyn_visit_sim_def]) >>
+     Cases_on `vs` >> simp[]) >>
+  `ys <> []` by metis_tac[LENGTH_NIL] >>
+  qpat_x_assum `gap = [] /\ _ \/ _` (DISJ_CASES_THEN strip_assume_tac)
+  >- (qpat_assum `u = w` SUBST_ALL_TAC >>
+      mp_tac (Q.INST [`us` |-> `xs`, `xs` |-> `ys`, `vs` |-> `vs`,
+        `ys` |-> `tail`, `m` |-> `I`, `u` |-> `w`, `s` |-> `x`, `t` |-> `y`,
+        `Ga` |-> `G`, `ta` |-> `tn`] scfg_own_sim_matched_end) >>
+      simp[]) >>
+  qabbrev_tac `cut = LENGTH xs - 1` >>
+  `0 < LENGTH xs` by simp[LENGTH_NON_NIL] >>
+  `SUC cut = LENGTH xs /\ SUC cut = LENGTH ys /\ cut < LENGTH xs /\ cut < LENGTH ys` by
+    (simp[Abbr `cut`] >> decide_tac) >>
+  `EL cut ys = (e',g,j,y)` by
+    (simp_tac bool_ss [Abbr `cut`] >>
+     qpat_assum `ys <> []` (fn nonempty =>
+       qpat_assum `LENGTH ys = LENGTH xs` (fn lengths =>
+         qpat_assum `LAST ys = _` (ACCEPT_TAC o PURE_REWRITE_RULE
+           [MATCH_MP LAST_EL nonempty, arithmeticTheory.PRE_SUB1, lengths])))) >>
+  `EL cut (ys ++ tail) = (e',g,j,y)` by simp[EL_APPEND_EQN] >>
+  `?Ga ta. own_visit_ghosts call PG G0 tn0 (ys ++ tail) cut Ga ta /\
+     G = entry_prov g v Ga /\ tn = entry_taint_vars g v ta` by
+    (qpat_assum `own_visit_ghosts _ _ _ _ _ _ _ _` mp_tac >>
+     qpat_assum `SUC cut = LENGTH ys` (REWRITE_TAC o single o SYM) >>
+     strip_tac >> drule_all scfg_own_ghost_block_last >> disch_then ACCEPT_TAC) >>
+  `own_visit_ghosts call PG G0 tn0 ((xs ++ gap) ++ vs) cut Ga ta` by
+    (`own_visit_ghosts call PG G0 tn0 ys cut Ga ta` by
+       (qpat_assum `cut < LENGTH ys` (fn bound =>
+         qpat_assum `own_visit_ghosts _ _ _ _ (ys ++ tail) cut Ga ta`
+           (ACCEPT_TAC o PURE_REWRITE_RULE [MATCH_MP (Q.SPECL [`cut`,`Ga`,`ta`]
+             (Q.INST [`xs` |-> `ys`, `ys` |-> `tail`] scfg_own_ghost_append_prefix)) bound]))) >>
+     PURE_ONCE_REWRITE_TAC[GSYM APPEND_ASSOC] >>
+     qpat_assum `cut < LENGTH xs` (fn bound => PURE_REWRITE_TAC
+       [MATCH_MP (Q.SPECL [`cut`,`Ga`,`ta`]
+         (Q.INST [`ys` |-> `gap ++ vs`] scfg_own_ghost_append_prefix)) bound]) >>
+     mp_tac (Q.INST [`St` |-> `K F`, `m` |-> `I`, `us` |-> `xs`,
+       `ws` |-> `ys`, `k` |-> `cut`, `G` |-> `Ga`, `tn` |-> `ta`]
+       scfg_own_sim_ghost_at) >>
+     simp[]) >>
+  `EL cut ((xs ++ gap) ++ vs) = (e,f,i,x)` by
+    (simp[GSYM APPEND_ASSOC,EL_APPEND_EQN] >>
+     simp_tac bool_ss [Abbr `cut`] >>
+     qpat_assum `xs <> []` (fn nonempty =>
+       qpat_assum `LAST xs = _` (ACCEPT_TAC o PURE_REWRITE_RULE
+         [MATCH_MP LAST_EL nonempty, arithmeticTheory.PRE_SUB1]))) >>
+  `own_visit_ghosts call PG G0 tn0 ((xs ++ gap) ++ vs) (LENGTH xs) Ga ta` by
+    (qpat_assum `!G tn. entry_prov f w G = _ /\ _`
+       (qspecl_then [`Ga`,`ta`] (PURE_ONCE_REWRITE_TAC o map SYM o CONJUNCTS)) >>
+     qpat_assum `SUC cut = LENGTH xs` (PURE_ONCE_REWRITE_TAC o single o SYM) >>
+     match_mp_tac (Q.INST [`e` |-> `e`, `i` |-> `i`, `s` |-> `x`]
+       (SPEC_ALL (cj 3 own_visit_ghosts_rules))) >>
+     rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, gvs[]]) >>
+  `EL (LENGTH xs) ((xs ++ gap) ++ vs) = (eg,f,LAST b.bb_instructions,w)` by
+    simp[EL_APPEND_EQN] >>
+  `SUC (LENGTH xs) = LENGTH (xs ++ gap)` by simp[] >>
+  `G = entry_prov f u Ga /\ tn = entry_taint_vars f u ta` by metis_tac[] >>
+  qpat_assum `SUC (LENGTH xs) = LENGTH (xs ++ gap)` (ONCE_REWRITE_TAC o single o SYM) >>
+  simp_tac bool_ss [ASSUME ``G = entry_prov f u Ga``, ASSUME ``tn = entry_taint_vars f u ta``] >>
+  match_mp_tac (Q.INST [`e` |-> `eg`, `i` |-> `LAST b.bb_instructions`, `s` |-> `w`]
+    (SPEC_ALL (cj 3 own_visit_ghosts_rules))) >>
+  rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, gvs[is_terminator_def]] >>
+  `0 < LENGTH vs` by simp[LENGTH_NON_NIL] >> decide_tac
 QED
 
 (* scfg_bypass_visit_step with scfg_own_sim, in the same two arms. *)
