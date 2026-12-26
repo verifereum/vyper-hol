@@ -853,6 +853,18 @@ Proof
   strip_tac >> simp[]
 QED
 
+Theorem scfg_own_ghost_append_prefix:
+  !k G tn. k < LENGTH xs ==>
+    (own_visit_ghosts call PG G0 tn0 (xs ++ ys) k G tn <=>
+     own_visit_ghosts call PG G0 tn0 xs k G tn)
+Proof
+  Induct >- (rpt strip_tac >> once_rewrite_tac[own_visit_ghosts_cases] >>
+    Cases_on `xs` >> fs[]) >>
+  rpt strip_tac >> once_rewrite_tac[own_visit_ghosts_cases] >>
+  `k < LENGTH xs` by decide_tac >>
+  simp[EL_APPEND] >> metis_tac[]
+QED
+
 Triviality scfg_own_ghost_same_step:
   own_visit_ghosts call PG G0 tn0 ws (SUC k) G' tn' /\
   SUC l < LENGTH us /\ EL k ws = (e',g,i,s) /\ EL l us = (e,f,i,s) /\
