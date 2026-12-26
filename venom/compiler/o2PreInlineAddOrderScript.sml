@@ -69,7 +69,7 @@ Proof
   BETA_TAC >> simp[] >> impl_tac
   >- (conj_tac >- simp[SIMP_RULE (srw_ss()) [] ircf_transform_function_add_label_first] >>
       conj_tac >- (rpt strip_tac >> fs[wf_function_def] >>
-        simp[SIMP_RULE (srw_ss()) [] ricf_transform_function_add_label_first]) >>
+        drule_all_then ACCEPT_TAC (SIMP_RULE (srw_ss()) [] ricf_transform_function_add_label_first)) >>
       fs[EVERY_MEM] >> metis_tac[]) >>
   fs[EVERY_MEM] >> metis_tac[]
 QED
