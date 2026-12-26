@@ -137,8 +137,8 @@ Proof
 QED
 
 (* The same-state positions the per-pass run stages supply, with their
-   guarded antecedents: AlgebraicOptimization at 5 and 16 reads its step
-   supplies, MakeSSA at 2 and 10 the invoke arity and ptr_defs_ok (at row 1
+   guarded antecedents, and the step supplies, asked at every position
+   (AlgebraicOptimization reads them); MakeSSA at 2 and 10 the invoke arity and ptr_defs_ok (at row 1
    from the inliner's O2 stage invariant, then simplify_cfg_ptr_defs_ok_o2;
    at row 9 from m2v_stage_static_o2_ptr_ok),
    Mem2Var at 9 and MakeSSA at 10 their input rows, LowerDload at 27
@@ -1009,7 +1009,7 @@ fun rewrite_with facts =
    o2_walk_invoke_param_arity in o2CodeRowsScratch; ptr_defs_ok at 1 is the
    inliner's O2 stage invariant,
    then simplify_cfg_ptr_defs_ok_o2, at 9 m2v_stage_static_o2_ptr_ok;
-   AlgebraicOptimization's step supplies at 5 and 16 are
+   the step supplies at 1 to 37 are
    owed by the walk member's supply part; Mem2Var's promotion and return-size rows at 8 and
    MakeSSA's non-degeneracy row at 9 are owed row lines; the
    value-operand labels at 28 are the top's ctx_labels_bound there except

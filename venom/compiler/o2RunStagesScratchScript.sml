@@ -2114,13 +2114,14 @@ val k1 = ``k - 1:num``;
    Its antecedents are o2_prefix_mid's over the row instance, without
    LoadElimination's run sites, and the stages' own antecedents guarded
    by position, each to be mirrored by the consumer: 7 and 13
-   (SimplifyCFG's no DJMP), 5 and 16
-   (AlgebraicOptimization's supplies; MakeSSA's steps at 2 and 10 choose
-   their own, make_ssa_pass_step_replay), 9 (Mem2Var), 10 (MakeSSA), 17 and
+   (SimplifyCFG's no DJMP), 9 (Mem2Var), 10 (MakeSSA), 17 and
    26 (LoadElimination's stale fact), 29 (dead stores), 34 (CSE's stale
    fact).  callee_first at row 26 is o2_prefix_mid's own antecedent.
    ptr_defs_ok's suppliers: at row 1 the inliner's O2 stage invariant, then
-   simplify_cfg_ptr_defs_ok_o2; at row 9 m2v_stage_static_o2_ptr_ok. *)
+   simplify_cfg_ptr_defs_ok_o2; at row 9 m2v_stage_static_o2_ptr_ok.
+   The step supplies are asked at every position (AlgebraicOptimization reads
+   them; MakeSSA's steps at 2 and 10 choose their own,
+   make_ssa_pass_step_replay). *)
 Triviality o2_run_stage_positions:
   k <= 36 /\ 2 <= k /\ ~MEM k [24; 25; 28; 30; 31; 33; 36] ==>
   MEM k [7; 13; 23; 6; 12; 20; 9; 2; 3; 4; 5; 8; 10; 11;
@@ -5163,7 +5164,8 @@ Proof
 QED
 
 (* AlgebraicOptimization at positions 5 and 16.  ir_supply_inst_ok: the
-   ok_supply_steps clause of the prefix's hypotheses, asked at both. *)
+   ok_supply_steps clause of the prefix's hypotheses, asked at every
+   position. *)
 Theorem ao_transform_function_o2_restore_discipline:
   ^(transform_keep ``[4; 15]``
       ``ir_supply_covers_fn s fn /\ ir_supply_inst_ok s``
