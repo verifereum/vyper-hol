@@ -85,5 +85,7 @@ Theorem gas_event_pad_of_source:
       (MAP SND (FILTER (\(e,w). ~del e) (ZIP (es, TAKE (LENGTH es) src))) ++
        tail)
 Proof
-  cheat
+  gen_tac >> Induct >> simp[gas_event_pad_def] >>
+  gen_tac >> Cases >> simp[] >> rpt strip_tac >>
+  Cases_on `del h` >> simp[gas_event_pad_def, gasOracleReplayTheory.gas_prefix_def]
 QED
