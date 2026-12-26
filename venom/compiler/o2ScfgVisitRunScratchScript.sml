@@ -717,6 +717,26 @@ Overload scfg_phi_fold_prefix[local] = Term `\f s0 s us ws St m.
      ?e e' i z. LAST us = (e,f,i,z) /\ LAST ws = (e',fix_all_phis f,i,z) /\
        is_terminator i.inst_opcode /\ step_inst_base i z = OK s))`
 
+(* The landed local notation scfg_visit_normal, with the two it is written in. *)
+Overload protected_scfg_label[local] = Term `\f P p.
+  ?bb. lookup_block p f.fn_blocks = SOME bb /\ bb.bb_instructions <> [] /\
+    (bb_succs bb = [] \/
+     (?c t e. (LAST bb.bb_instructions).inst_opcode = JNZ /\
+        (LAST bb.bb_instructions).inst_operands = [c; Label t; Label e] /\
+        !x. RTC (fn_succ f) t x ==> ~reach_avoiding f P e x) \/
+     (?i. MEM i (FRONT bb.bb_instructions) /\ i.inst_opcode = ASSERT) \/
+     (?d n. d <> n /\ d <> p /\ djmp_lists f d p /\
+        fn_entry_label f = SOME n /\ fn_succ f n p /\ fn_succ f n d))`
+Overload scfg_table_protection[local] = Term `\f.
+  (!d bb. is_djmp_block f d bb ==> 2 <= LENGTH (bb_succs bb)) /\
+  ?P. (!d bb l. is_djmp_block f d bb /\ LENGTH (bb_succs bb) = 2 /\
+                djmp_lists f d l ==> l IN P) /\
+      (!p. p IN P ==> protected_scfg_label f P p)`
+Overload scfg_visit_normal[local] = Term `\f.
+  (scfg_reachuses_inv f /\ EVERY o2_label_positions_ok (fn_insts f) /\
+   scfg_table_protection f /\ wf_ssa f) /\
+  scfg_phi_preds f /\ fn_phi_labels_preds f /\ all_reachable f`
+
 (* scfg_chain_visit_step with scfg_own_sim: over the whole runs where the
    merged run ends, else from the rest of the two runs. *)
 Theorem scfg_chain_visit_step_pair:
