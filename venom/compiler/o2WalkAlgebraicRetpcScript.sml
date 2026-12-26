@@ -412,7 +412,18 @@ Proof
 QED
 *)
 
-(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
+Theorem ao_cmp_chunk_retpc_frame[local]:
+  fn_inst_ids_distinct mid /\ MEM i (fn_insts mid) /\
+  (i.inst_opcode = ASSERT ==> LENGTH i.inst_operands = 1) /\
+  set insts SUBSET set (fn_insts mid) /\
+  ao_cmp_flip_scan (dfg_build_function mid) insts = (flips,removes,inserts) /\
+  ao_name_inserts_supply s inserts = (ns,t) /\ ir_supply_inst_ok s /\
+  (!v. retpc_var fn v ==> MEM v s.irs_used_vars) /\
+  (retpc_writer fn i ==> MEM i.inst_opcode [RETPC_PARAM; ASSIGN; PHI]) /\
+  retpc_return fn i /\ retpc_use_from fn i /\
+  chunk = ao_cmp_flip_apply_inst flips removes ns i ==>
+  FILTER (retpc_writer fn) chunk = FILTER (retpc_writer fn) [i] /\
+  EVERY (retpc_return fn) chunk /\ EVERY (retpc_use_from fn) chunk
 Proof
   strip_tac >>
   drule_all ao_cmp_flip_scan_lookup_safety >> strip_tac >>
@@ -430,7 +441,7 @@ Proof
       (fs[ao_fn_inst_ids_distinct_alt] >> drule_all ao_cmp_insert_lookup_cert >> strip_tac >> simp[]) >>
     `i.inst_operands = [Var v]` by
       (mp_tac (Q.SPECL [`mid`,`flips`,`removes`,`inserts`,`s`,`ns`,`t`,
-        `i`,`v`,`id`,`z`] ao_cmp_named_shape) >>
+        `i`,`v`,`id`,`z`,`insts`] ao_cmp_named_shape) >>
        fs[ao_fn_inst_ids_distinct_alt]) >>
     `~retpc_var fn v /\ ~retpc_writer fn i` by fs[retpc_use_ok_def] >>
     `~retpc_var fn z` by (fs[] >> metis_tac[]) >>
@@ -438,8 +449,10 @@ Proof
   PairCases_on `x` >> rename1 `ALOOKUP flips i.inst_id = SOME (opc,w,op)` >>
   `is_comparator i.inst_opcode /\ is_comparator opc` by metis_tac[] >>
   `MEM op i.inst_operands` by
-    (fs[ao_fn_inst_ids_distinct_alt] >> drule_all ao_cmp_flip_lookup_cert >>
-     simp[ao_cmp_flip_cert_def, ao_cmp_source_def] >> rpt strip_tac >> gvs[]) >>
+    (drule ALOOKUP_MEM >> strip_tac >>
+     drule_all ao_cmp_flip_scan_flip_origin >> strip_tac >>
+     `inst = i` by metis_tac[SUBSET_DEF, ao_fn_inst_id_injective] >>
+     fs[]) >>
   `~MEM i.inst_opcode [RETPC_PARAM; ASSIGN; PHI]` by
     (qpat_x_assum `is_comparator i.inst_opcode`
        (strip_assume_tac o REWRITE_RULE [is_comparator_def]) >> simp[]) >>
@@ -449,22 +462,6 @@ Proof
      qpat_x_assum `retpc_use_from fn i` (qspec_then `v` mp_tac) >>
      fs[is_comparator_def, retpc_use_ok_def]) >>
   gvs[ao_cmp_flip_apply_inst_def, is_comparator_def, EXISTS_MEM, EVERY_MEM] >> metis_tac[]
-QED
-*)
-Theorem ao_cmp_chunk_retpc_frame[local]:
-  fn_inst_ids_distinct mid /\ MEM i (fn_insts mid) /\
-  (i.inst_opcode = ASSERT ==> LENGTH i.inst_operands = 1) /\
-  set insts SUBSET set (fn_insts mid) /\
-  ao_cmp_flip_scan (dfg_build_function mid) insts = (flips,removes,inserts) /\
-  ao_name_inserts_supply s inserts = (ns,t) /\ ir_supply_inst_ok s /\
-  (!v. retpc_var fn v ==> MEM v s.irs_used_vars) /\
-  (retpc_writer fn i ==> MEM i.inst_opcode [RETPC_PARAM; ASSIGN; PHI]) /\
-  retpc_return fn i /\ retpc_use_from fn i /\
-  chunk = ao_cmp_flip_apply_inst flips removes ns i ==>
-  FILTER (retpc_writer fn) chunk = FILTER (retpc_writer fn) [i] /\
-  EVERY (retpc_return fn) chunk /\ EVERY (retpc_use_from fn) chunk
-Proof
-  cheat
 QED
 
 Theorem ao_retpc_frame_concat[local]:
@@ -482,24 +479,6 @@ Proof
   asm_simp_tac bool_ss [] >> IF_CASES_TAC >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
-Proof
-  strip_tac >>
-  Cases_on `ao_cmp_flip_scan (dfg_build_function mid) (fn_insts mid)` >>
-  PairCases_on `r` >>
-  fs[ao_cmp_flip_function_supply_def] >>
-  Cases_on `NULL q` >> gvs[] >>
-  Cases_on `ao_name_inserts_supply s r1` >> gvs[ao_cmp_flip_apply_fn_insts] >>
-  irule ao_retpc_frame_concat >>
-  gen_tac >> strip_tac >>
-  mp_tac (Q.INST [`fn` |-> `fn`, `mid` |-> `mid`, `i` |-> `i`, `s` |-> `s`,
-    `flips` |-> `q`, `removes` |-> `r0`, `inserts` |-> `r1`, `ns` |-> `q'`,
-    `t` |-> `r`, `chunk` |-> `ao_cmp_flip_apply_inst q r0 q' i`]
-    ao_cmp_chunk_retpc_frame) >>
-  impl_tac >- (fs[EVERY_MEM] >> rpt conj_tac >> metis_tac[]) >>
-  simp[]
-QED
-*)
 Theorem ao_cmp_retpc_frame[local]:
   fn_inst_ids_distinct mid /\ ir_supply_inst_ok s /\
   EVERY (\i. i.inst_opcode = ASSERT ==> LENGTH i.inst_operands = 1) (fn_insts mid) /\
@@ -512,7 +491,20 @@ Theorem ao_cmp_retpc_frame[local]:
   FILTER (retpc_writer fn) (fn_insts dst) = FILTER (retpc_writer fn) (fn_insts mid) /\
   EVERY (retpc_return fn) (fn_insts dst) /\ EVERY (retpc_use_from fn) (fn_insts dst)
 Proof
-  cheat
+  strip_tac >>
+  Cases_on `ao_cmp_flip_scan (dfg_build_function mid) insts` >>
+  PairCases_on `r` >>
+  fs[ao_cmp_flip_function_supply_def] >>
+  Cases_on `NULL q` >> gvs[] >>
+  Cases_on `ao_name_inserts_supply s r1` >> gvs[ao_cmp_flip_apply_fn_insts] >>
+  irule ao_retpc_frame_concat >>
+  gen_tac >> strip_tac >>
+  mp_tac (Q.INST [`fn` |-> `fn`, `mid` |-> `mid`, `i` |-> `i`, `s` |-> `s`,
+    `flips` |-> `q`, `removes` |-> `r0`, `inserts` |-> `r1`, `ns` |-> `q'`,
+    `t` |-> `r`, `chunk` |-> `ao_cmp_flip_apply_inst q r0 q' i`]
+    ao_cmp_chunk_retpc_frame) >>
+  impl_tac >- (fs[EVERY_MEM] >> rpt conj_tac >> metis_tac[]) >>
+  simp[]
 QED
 
 (* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
@@ -613,55 +605,6 @@ Proof
   drule_all ao_retpc_writer_source >> simp[]
 QED
 
-(* PARKED FOR A TYPECHECK ONLY
-Proof
-  strip_tac >>
-  qabbrev_tac `fn0 = fn with fn_blocks := MAP (\bb. bb with bb_instructions :=
-      MAP ao_handle_offset_inst bb.bb_instructions) fn.fn_blocks` >>
-  Cases_on `ao_transform_blocks_supply (dfg_build_function fn0) (range_analyze fn0)
-      (ao_compute_fn_iszero_targets fn0) s fn0.fn_blocks` >>
-  rename1 `ao_transform_blocks_supply _ _ _ s _ = (bbs,s1)` >>
-  qabbrev_tac `mid = fn0 with fn_blocks := bbs` >>
-  Cases_on `ao_cmp_flip_function_supply (dfg_build_function mid) s1 mid` >>
-  rename1 `ao_cmp_flip_function_supply _ _ mid = (cmp,s2)` >>
-  `dst = ao_post_flip_cmp_function cmp` by gvs[ao_transform_function_supply_def] >>
-  `FILTER (retpc_writer fn) (fn_insts mid) = FILTER (retpc_writer fn) (fn_insts fn) /\
-   EVERY (retpc_return fn) (fn_insts mid) /\ EVERY (retpc_use_from fn) (fn_insts mid)` by
-    (mp_tac (Q.INST [`fn` |-> `fn`, `fn0` |-> `fn0`, `bbs` |-> `bbs`, `s` |-> `s`,
-       `t` |-> `s1`, `mid` |-> `mid`, `dfg` |-> `dfg_build_function fn0`,
-       `ra` |-> `range_analyze fn0`] ao_main_retpc_frame) >>
-     simp[Abbr `fn0`, Abbr `mid`]) >>
-  `ir_supply_inst_ok s1 /\ set s.irs_used_vars SUBSET set s1.irs_used_vars` by
-    metis_tac[ao_transform_blocks_supply_mono] >>
-  `!v. retpc_var fn v ==> MEM v s1.irs_used_vars` by
-    (fs[SUBSET_DEF] >> metis_tac[retpc_var_supply_member]) >>
-  `fn_inst_ids_distinct mid` by
-    (mp_tac (Q.SPECL [`fn`,`fn0`,`s`,`bbs`,`s1`,`mid`]
-      ao_main_function_wf_and_bound) >>
-     impl_tac >- simp[Abbr `fn0`, Abbr `mid`] >> simp[wf_function_def]) >>
-  `EVERY (\i. i.inst_opcode = ASSERT ==> LENGTH i.inst_operands = 1) (fn_insts mid)` by
-    (mp_tac (Q.SPECL [`fn`,`fn0`,`s`,`bbs`,`s1`,`mid`] ao_main_function_unary) >>
-     impl_tac >- simp[Abbr `fn0`, Abbr `mid`] >> simp[EVERY_MEM]) >>
-  `!i. MEM i (fn_insts mid) /\ retpc_writer fn i ==>
-       MEM i.inst_opcode [RETPC_PARAM; ASSIGN; PHI]` by
-    metis_tac[ao_retpc_filtered_writer] >>
-  `FILTER (retpc_writer fn) (fn_insts cmp) = FILTER (retpc_writer fn) (fn_insts fn) /\
-   EVERY (retpc_return fn) (fn_insts cmp) /\ EVERY (retpc_use_from fn) (fn_insts cmp)` by
-    (mp_tac (Q.INST [`fn` |-> `fn`, `mid` |-> `mid`, `s` |-> `s1`, `t` |-> `s2`,
-       `dst` |-> `cmp`] ao_cmp_retpc_frame) >> asm_simp_tac bool_ss [] >>
-     impl_tac >- (gen_tac >> disch_tac >> first_x_assum irule >> simp[]) >>
-     simp[]) >>
-  `!i. MEM i (fn_insts cmp) /\ retpc_writer fn i ==>
-       MEM i.inst_opcode [RETPC_PARAM; ASSIGN; PHI]` by
-    metis_tac[ao_retpc_filtered_writer] >>
-  mp_tac (Q.INST [`fn` |-> `fn`, `mid` |-> `cmp`] ao_post_cmp_retpc_frame) >>
-  impl_tac >- (asm_simp_tac bool_ss [] >> gen_tac >> disch_tac >>
-     first_x_assum irule >> simp[]) >>
-  strip_tac >>
-  irule (Q.INST [`fn` |-> `fn`] retpc_frame_transport) >>
-  asm_simp_tac bool_ss [] >> qexists_tac `fn` >> asm_simp_tac bool_ss []
-QED
-*)
 Theorem ao_transform_function_supply_retpc:
   wf_function fn /\ fn_inst_wf fn /\ retpc_shape_ok fn /\ opaque_use_ok fn /\
   EVERY o2_label_positions_ok (fn_insts fn) /\
@@ -689,5 +632,6 @@ Proof
      MEM i.inst_opcode [RETPC_PARAM; ASSIGN; PHI]` by
     metis_tac[ao_retpc_filtered_writer] >>
   drule_all ao_post_cmp_retpc_frame >> strip_tac >>
-  irule retpc_frame_transport >> simp[] >> qexists_tac `fn` >> simp[]
+  match_mp_tac (Q.INST [`fn` |-> `fn`] retpc_frame_transport) >>
+  asm_simp_tac bool_ss []
 QED

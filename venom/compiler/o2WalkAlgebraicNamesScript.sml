@@ -160,70 +160,6 @@ Proof
   metis_tac[]
 QED
 
-(* PARKED FOR A TYPECHECK ONLY
-Proof
-  strip_tac >>
-  qabbrev_tac `fn0 = fn with fn_blocks := MAP (\bb. bb with bb_instructions :=
-      MAP ao_handle_offset_inst bb.bb_instructions) fn.fn_blocks` >>
-  Cases_on `ao_transform_blocks_supply (dfg_build_function fn0) (range_analyze fn0)
-      (ao_compute_fn_iszero_targets fn0) s fn0.fn_blocks` >>
-  rename1 `ao_transform_blocks_supply _ _ _ s _ = (bbs,s1)` >>
-  qabbrev_tac `mid = fn0 with fn_blocks := bbs` >>
-  Cases_on `ao_cmp_flip_function_supply (dfg_build_function mid) s1 mid` >>
-  rename1 `ao_cmp_flip_function_supply _ _ mid = (cmp,s2)` >>
-  `dst = ao_post_flip_cmp_function cmp /\ t = s2` by gvs[ao_transform_function_supply_def] >>
-  `ir_supply_inst_ok s1` by metis_tac[ao_transform_blocks_supply_mono] >>
-  `s.irs_next_inst <= s1.irs_next_inst` by metis_tac[ao_transform_blocks_supply_used_vars] >>
-  `fn_inst_ids_distinct mid` by
-    (mp_tac (Q.SPECL [`fn`,`fn0`,`s`,`bbs`,`s1`,`mid`]
-      ao_main_function_wf_and_bound) >>
-     impl_tac >- simp[Abbr `fn0`, Abbr `mid`] >> simp[wf_function_def]) >>
-  `EVERY (\i. i.inst_opcode = ASSERT ==> LENGTH i.inst_operands = 1) (fn_insts mid)` by
-    (mp_tac (Q.SPECL [`fn`,`fn0`,`s`,`bbs`,`s1`,`mid`] ao_main_function_unary) >>
-     impl_tac >- simp[Abbr `fn0`, Abbr `mid`] >> simp[EVERY_MEM]) >>
-  qabbrev_tac `P = \v. MEM v (fn_ir_vars fn) \/ isPREFIX "formal_var_" v` >>
-  `EVERY (\i. !v. MEM v (inst_ir_vars i) ==> P v) (fn_insts mid)` by
-    (mp_tac (Q.INST [`fn` |-> `fn`, `fn0` |-> `fn0`, `bbs` |-> `bbs`, `s` |-> `s`,
-       `t` |-> `s1`, `mid` |-> `mid`, `dfg` |-> `dfg_build_function fn0`,
-       `ra` |-> `range_analyze fn0`] ao_main_var_origin) >>
-     simp_tac bool_ss [EVERY_MEM, SUBSET_DEF, GSPECIFICATION] >>
-     impl_tac >- simp[Abbr `fn0`, Abbr `mid`] >>
-     asm_simp_tac bool_ss [Abbr `P`, Abbr `fn0`, Abbr `mid`] >> simp[]) >>
-  `!v. isPREFIX "formal_var_" v ==> P v` by simp[Abbr `P`] >>
-  `EVERY (\i. !v. MEM v (inst_ir_vars i) ==> P v) (fn_insts cmp) /\
-   (!i. MEM i (fn_insts cmp) ==>
-      MEM i.inst_id (MAP (\j. j.inst_id) (fn_insts mid)) \/ s1.irs_next_inst <= i.inst_id) /\
-   ir_supply_inst_ok s2` by
-    (mp_tac (Q.INST [`mid` |-> `mid`, `s` |-> `s1`, `t` |-> `s2`, `dst` |-> `cmp`]
-      ao_cmp_function_vars_ids) >> asm_simp_tac bool_ss []) >>
-  `MAP (\i. i.inst_id) (fn_insts fn0) = fn_ir_inst_ids fn` by
-    metis_tac[ao_offset_function_ids_outputs, fn_insts_def, fn_ir_inst_ids_def,
-              fn_insts_blocks_inst_ids] >>
-  `fn_insts mid = fn_insts_blocks bbs` by simp[Abbr `mid`, fn_insts_def] >>
-  `!id. MEM id (MAP (\i. i.inst_id) (fn_insts mid)) ==>
-    MEM id (fn_ir_inst_ids fn) \/ s.irs_next_inst <= id` by
-    (drule ao_transform_blocks_supply_id_origin >>
-     asm_simp_tac bool_ss [GSYM fn_insts_def]) >>
-  `fn_insts dst = MAP ao_post_flip_cmp_inst (fn_insts cmp)` by
-    simp[ao_post_cmp_function_insts] >>
-  conj_tac
-  >- (asm_simp_tac bool_ss [MEM_MAP, ao_post_cmp_inst_vars_ids] >>
-      rpt strip_tac >> gvs[ao_post_cmp_inst_vars_ids] >>
-      fs[ir_supply_inst_ok_def, EVERY_MEM] >>
-      metis_tac[arithmeticTheory.LESS_EQ_TRANS, arithmeticTheory.NOT_LESS_EQUAL]) >>
-  conj_tac
-  >- (`!v. MEM v (fn_ir_vars dst) ==> P v` suffices_by simp[Abbr `P`] >>
-      simp_tac bool_ss [fn_ir_vars_member] >> gen_tac >>
-      disch_then (qx_choosel_then [`bb`,`i`] strip_assume_tac) >>
-      `MEM v (inst_ir_vars i)` by simp[inst_ir_vars_def] >>
-      `MEM i (fn_insts dst)` by metis_tac[fn_insts_MEM] >>
-      `?j. i = ao_post_flip_cmp_inst j /\ MEM j (fn_insts cmp)` by
-        (qpat_x_assum `MEM i (fn_insts dst)` mp_tac >> asm_simp_tac bool_ss [MEM_MAP]) >>
-      `MEM v (inst_ir_vars j)` by metis_tac[ao_post_cmp_inst_vars_ids] >>
-      fs[EVERY_MEM] >> metis_tac[]) >>
-  simp[]
-QED
-*)
 Theorem ao_transform_function_supply_names:
   wf_function fn /\ fn_inst_wf fn /\
   EVERY o2_label_positions_ok (fn_insts fn) /\
@@ -265,9 +201,17 @@ Proof
         arithmeticTheory.NOT_LESS_EQUAL]) >>
   simp_tac bool_ss [fn_ir_vars_member] >> gen_tac >>
   disch_then (qx_choosel_then [`bb`, `i`] strip_assume_tac) >>
+  `MEM v (inst_ir_vars i)` by simp[inst_ir_vars_def] >>
   `MEM i (fn_insts dst)` by metis_tac[fn_insts_MEM] >>
   `?j. i = ao_post_flip_cmp_inst j /\ MEM j (fn_insts mid)` by
-    fs[MEM_MAP] >>
-  `MEM v (inst_ir_vars j)` by metis_tac[ao_post_cmp_inst_vars_ids] >>
-  fs[EVERY_MEM, SUBSET_DEF] >> metis_tac[]
+    (qpat_x_assum `MEM i (fn_insts dst)` mp_tac >> asm_simp_tac bool_ss [MEM_MAP]) >>
+  `MEM v (inst_ir_vars j)` by
+    (qpat_x_assum `MEM v (inst_ir_vars i)` mp_tac >>
+     asm_simp_tac bool_ss [cj 2 ao_post_cmp_inst_vars_ids]) >>
+  qpat_x_assum `EVERY _ (fn_insts mid)`
+    (mp_tac o REWRITE_RULE [EVERY_MEM, SUBSET_DEF, GSPECIFICATION]) >>
+  disch_then (qspec_then `j` mp_tac) >>
+  asm_simp_tac bool_ss [] >>
+  disch_then (qspec_then `v` mp_tac) >>
+  simp[fn_ir_vars_member]
 QED

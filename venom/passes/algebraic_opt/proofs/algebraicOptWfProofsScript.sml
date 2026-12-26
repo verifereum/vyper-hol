@@ -490,24 +490,33 @@ Proof
   metis_tac[ao_fn_inst_id_injective]
 QED
 
-(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
+Theorem ao_main_function_wf_and_bound:
+  !fn fn0 s mid s1.
+    wf_function fn /\
+    EVERY o2_label_positions_ok (fn_insts fn) /\
+    ir_supply_covers_fn s fn /\
+    fn0 = fn with fn_blocks :=
+      MAP (\bb. bb with bb_instructions :=
+        MAP ao_handle_offset_inst bb.bb_instructions) fn.fn_blocks /\
+    FOLDL (ao_visit (range_analyze fn) (ao_compute_fn_iszero_targets fn0))
+      (fn0,s) (ao_places fn0) = (mid,s1) ==>
+    wf_function mid /\
+    EVERY (\i. i.inst_id < s1.irs_next_inst) (fn_insts mid)
 Proof
-  rpt gen_tac >> strip_tac >>
+  map_every qx_gen_tac [`fn`, `fn0`, `s`, `mid`, `s1`] >> strip_tac >>
   drule ao_initial_inst_id_bound >> strip_tac >>
   drule ao_initial_inst_ids_distinct >> strip_tac >>
-  drule ao_offset_function_insts >> strip_tac >>
-  `EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts_blocks fn0.fn_blocks)` by
-    (qpat_x_assum `fn_insts fn0 = _` mp_tac >>
-     qpat_x_assum `EVERY (\i. i.inst_id < s.irs_next_inst) _` mp_tac >>
-     simp[fn_insts_def, EVERY_MAP, ao_handle_offset_inst_shape]) >>
-  `ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts_blocks fn0.fn_blocks))` by
-    (qpat_x_assum `fn_insts fn0 = _` mp_tac >>
-     qpat_x_assum `ALL_DISTINCT _` mp_tac >>
-     simp[fn_insts_def, MAP_MAP_o, combinTheory.o_DEF, ao_handle_offset_inst_shape]) >>
+  drule ao_offset_function_ids_outputs >> strip_tac >>
+  `EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts fn0)` by
+    (qpat_x_assum `MAP _ (fn_insts fn0) = _`
+       (mp_tac o AP_TERM ``EVERY (\id. id < s.irs_next_inst)``) >>
+     simp[EVERY_MAP, combinTheory.o_DEF]) >>
+  `ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn0))` by simp[] >>
+  `fn_inst_ids_distinct fn0` by fs[ao_fn_inst_ids_distinct_alt] >>
   drule_all ao_transform_blocks_supply_bound >> strip_tac >>
   drule_all ao_transform_blocks_supply_distinct_ids >> strip_tac >>
-  reverse conj_tac >- gvs[fn_insts_def] >>
   drule_all ao_main_function_labels >> strip_tac >>
+  `fn_inst_ids_distinct fn` by fs[wf_function_def] >>
   drule_all ao_main_function_successors >> strip_tac >>
   `EVERY bb_well_formed fn0.fn_blocks` by
     (gvs[EVERY_MEM, MEM_MAP] >> rpt strip_tac >> gvs[] >>
@@ -523,25 +532,8 @@ Proof
      qpat_x_assum `MEM _ (MAP _ fn.fn_blocks)` mp_tac >>
      simp[MEM_MAP] >> strip_tac >> gvs[] >>
      metis_tac[wf_function_def, fn_succs_closed_def]) >>
-  gvs[wf_function_def, ao_fn_inst_ids_distinct_alt, fn_insts_def,
-      EVERY_MEM, fn_has_entry_def, fn_labels_def] >>
-  Cases_on `bbs` >> gvs[]
-QED
-*)
-Theorem ao_main_function_wf_and_bound:
-  !fn fn0 s mid s1.
-    wf_function fn /\
-    EVERY o2_label_positions_ok (fn_insts fn) /\
-    ir_supply_covers_fn s fn /\
-    fn0 = fn with fn_blocks :=
-      MAP (\bb. bb with bb_instructions :=
-        MAP ao_handle_offset_inst bb.bb_instructions) fn.fn_blocks /\
-    FOLDL (ao_visit (range_analyze fn) (ao_compute_fn_iszero_targets fn0))
-      (fn0,s) (ao_places fn0) = (mid,s1) ==>
-    wf_function mid /\
-    EVERY (\i. i.inst_id < s1.irs_next_inst) (fn_insts mid)
-Proof
-  cheat
+  gvs[wf_function_def, ao_fn_inst_ids_distinct_alt, EVERY_MEM, fn_has_entry_def] >>
+  Cases_on `mid.fn_blocks` >> gvs[]
 QED
 
 Theorem ao_post_flip_cmp_block_shape[local]:

@@ -578,37 +578,6 @@ Proof
   simp[EVERY_MEM] >> metis_tac[ao_post_flip_cmp_inst_o2]
 QED
 
-(* PARKED FOR A TYPECHECK ONLY
-Proof
-  strip_tac >>
-  qabbrev_tac `fn0 = fn with fn_blocks := MAP (\bb. bb with bb_instructions :=
-      MAP ao_handle_offset_inst bb.bb_instructions) fn.fn_blocks` >>
-  Cases_on `ao_transform_blocks_supply (dfg_build_function fn0) (range_analyze fn0)
-      (ao_compute_fn_iszero_targets fn0) s fn0.fn_blocks` >>
-  rename1 `ao_transform_blocks_supply _ _ _ _ _ = (bbs,s1)` >>
-  qabbrev_tac `mid = fn0 with fn_blocks := bbs` >>
-  Cases_on `ao_cmp_flip_function_supply (dfg_build_function mid) s1 mid` >>
-  rename1 `ao_cmp_flip_function_supply _ _ mid = (fn2,s2)` >>
-  `fn' = ao_post_flip_cmp_function fn2` by
-    gvs[ao_transform_function_supply_def] >>
-  qpat_x_assum `fn' = ao_post_flip_cmp_function _` SUBST_ALL_TAC >>
-  irule ao_post_flip_cmp_function_inst_shape_o2 >>
-  `EVERY o2_label_positions_ok (fn_insts fn)` by
-    (fs[EVERY_MEM, inst_shape_ok_at_def] >> metis_tac[]) >>
-  `fn_inst_ids_distinct mid` by
-    (mp_tac (Q.SPECL [`fn`, `fn0`, `s`, `bbs`, `s1`, `mid`]
-       ao_main_function_wf_and_bound) >>
-     impl_tac >- gvs[Abbr `fn0`, Abbr `mid`] >>
-     simp[wf_function_def]) >>
-  `fn_insts mid = fn_insts_blocks bbs` by simp[Abbr `mid`, fn_insts_def] >>
-  `EVERY (\i. inst_wf i /\ inst_shape_ok_at ShapeO2 i) (fn_insts mid)` by
-    (simp[] >> irule ao_main_inst_shape_o2 >>
-     qexistsl_tac [`fn`, `fn0`, `s`, `s1`] >>
-     simp[Abbr `fn0`]) >>
-  irule ao_cmp_flip_function_inst_shape_o2 >>
-  qexistsl_tac [`mid`, `s1`, `s2`] >> simp[]
-QED
-*)
 Theorem ao_transform_function_supply_inst_shape_o2:
   wf_function fn /\ ir_supply_covers_fn s fn /\
   EVERY (\i. inst_wf i /\ inst_shape_ok_at ShapeO2 i /\ i.inst_opcode <> DRET /\

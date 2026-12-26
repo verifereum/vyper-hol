@@ -24,7 +24,17 @@ Proof
   gvs[ao_transform_inst_def, ao_resolve_iszero_inst_fields]
 QED
 
-(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
+Triviality cmp_inst_origin:
+  MEM i (fn_insts fn) /\
+  fn_inst_ids_distinct fn /\ ir_supply_inst_ok s /\
+  set insts SUBSET set (fn_insts fn) /\
+  ao_cmp_flip_scan (dfg_build_function fn) insts =
+    (flips,removes,inserts) /\
+  ao_name_inserts_supply s inserts = (named,s') /\
+  MEM v s.irs_used_vars /\
+  MEM j (ao_cmp_flip_apply_inst flips removes named i) /\
+  MEM v j.inst_outputs /\ j.inst_opcode <> ASSIGN /\ j.inst_opcode <> PHI ==>
+  MEM v i.inst_outputs /\ i.inst_opcode <> ASSIGN /\ i.inst_opcode <> PHI
 Proof
   strip_tac >>
   drule_all ao_cmp_flip_scan_lookup_safety >> strip_tac >>
@@ -39,21 +49,6 @@ Proof
   PairCases_on `x` >> gvs[ao_cmp_flip_apply_inst_def] >>
   `is_comparator i.inst_opcode` by metis_tac[] >>
   Cases_on `i.inst_opcode` >> gvs[is_comparator_def]
-QED
-*)
-Triviality cmp_inst_origin:
-  MEM i (fn_insts fn) /\
-  fn_inst_ids_distinct fn /\ ir_supply_inst_ok s /\
-  set insts SUBSET set (fn_insts fn) /\
-  ao_cmp_flip_scan (dfg_build_function fn) insts =
-    (flips,removes,inserts) /\
-  ao_name_inserts_supply s inserts = (named,s') /\
-  MEM v s.irs_used_vars /\
-  MEM j (ao_cmp_flip_apply_inst flips removes named i) /\
-  MEM v j.inst_outputs /\ j.inst_opcode <> ASSIGN /\ j.inst_opcode <> PHI ==>
-  MEM v i.inst_outputs /\ i.inst_opcode <> ASSIGN /\ i.inst_opcode <> PHI
-Proof
-  cheat
 QED
 
 (* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.

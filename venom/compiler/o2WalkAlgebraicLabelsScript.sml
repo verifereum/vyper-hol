@@ -90,26 +90,6 @@ Proof
   rpt strip_tac >> res_tac >> fs[is_label_operand_def, is_param_opcode_iff]
 QED
 
-(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
-Proof
-  strip_tac >>
-  Cases_on `j = i` >- gvs[] >>
-  `is_comparator j.inst_opcode \/ MEM j.inst_opcode [ASSIGN; ISZERO; ASSERT]` suffices_by
-    metis_tac[ao_cmp_guard_from_shape] >>
-  Cases_on `ALOOKUP flips i.inst_id`
-  >- (Cases_on `MEM i.inst_id removes` >- fs[ao_cmp_flip_apply_inst_def] >>
-      Cases_on `ALOOKUP named i.inst_id` >- fs[ao_cmp_flip_apply_inst_def] >>
-      PairCases_on `x` >>
-      rename1 `ALOOKUP named i.inst_id = SOME (v,id,z)` >>
-      `?c. MEM (i.inst_id,v,c) inserts` by metis_tac[ALOOKUP_MEM, ao_cmp_named_origin] >>
-      `i.inst_opcode = ASSERT` by
-        (fs[ao_fn_inst_ids_distinct_alt] >> drule_all ao_cmp_insert_lookup_cert >> strip_tac >> asm_rewrite_tac[]) >>
-      fs[ao_cmp_flip_apply_inst_def] >> gvs[]) >>
-  PairCases_on `x` >>
-  drule_all ao_cmp_flip_scan_lookup_safety >> strip_tac >>
-  fs[ao_cmp_flip_apply_inst_def] >> metis_tac[]
-QED
-*)
 Theorem ao_cmp_guard_inst[local]:
   ao_guard ctx fn i /\
   fn_inst_ids_distinct mid /\ MEM i (fn_insts mid) /\
@@ -119,7 +99,23 @@ Theorem ao_cmp_guard_inst[local]:
   MEM j (ao_cmp_flip_apply_inst flips removes named i) /\ inst_shape_ok_at ShapeO2 j ==>
   ao_guard ctx fn j
 Proof
-  cheat
+  strip_tac >>
+  Cases_on `j = i` >- gvs[] >>
+  irule ao_cmp_guard_from_shape >> simp[] >>
+  Cases_on `ALOOKUP flips i.inst_id`
+  >- (Cases_on `MEM i.inst_id removes` >- fs[ao_cmp_flip_apply_inst_def] >>
+      Cases_on `ALOOKUP named i.inst_id` >- fs[ao_cmp_flip_apply_inst_def] >>
+      PairCases_on `x` >>
+      drule_all ao_name_inserts_supply_lookup_key >> strip_tac >>
+      `?v c. ALOOKUP inserts i.inst_id = SOME (v,c)` by
+        (Cases_on `ALOOKUP inserts i.inst_id` >> fs[ALOOKUP_NONE] >>
+         Cases_on `x` >> simp[]) >>
+      drule_all ao_cmp_flip_scan_lookup_safety >> strip_tac >>
+      `i.inst_opcode = ASSERT` by metis_tac[] >>
+      gvs[ao_cmp_flip_apply_inst_def]) >>
+  PairCases_on `x` >>
+  drule_all ao_cmp_flip_scan_lookup_safety >> strip_tac >>
+  fs[ao_cmp_flip_apply_inst_def] >> metis_tac[]
 QED
 
 Theorem ao_post_guard_inst[local]:
@@ -134,10 +130,16 @@ Proof
   rpt CASE_TAC >> gvs[ao_post_flip_cmp_inst_def, ao_flip_comparison_comparator]
 QED
 
-(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
+Theorem ao_cmp_guards[local]:
+  EVERY (ao_guard ctx fn) (fn_insts mid) /\
+  EVERY (inst_shape_ok_at ShapeO2) (fn_insts cmp) /\
+  fn_inst_ids_distinct mid /\
+  set insts SUBSET set (fn_insts mid) /\
+  ao_cmp_flip_function_supply (dfg_build_function mid) s insts mid = (cmp,t) ==>
+  EVERY (ao_guard ctx fn) (fn_insts cmp)
 Proof
   strip_tac >>
-  Cases_on `ao_cmp_flip_scan (dfg_build_function mid) (fn_insts mid)` >> PairCases_on `r` >>
+  Cases_on `ao_cmp_flip_scan (dfg_build_function mid) insts` >> PairCases_on `r` >>
   fs[ao_cmp_flip_function_supply_def] >>
   Cases_on `NULL q` >> gvs[] >>
   Cases_on `ao_name_inserts_supply s r1` >> gvs[ao_cmp_flip_apply_fn_insts] >>
@@ -155,17 +157,6 @@ Proof
         (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
       disch_then (qspec_then `i` mp_tac) >> asm_simp_tac bool_ss [MEM]) >>
   simp[]
-QED
-*)
-Theorem ao_cmp_guards[local]:
-  EVERY (ao_guard ctx fn) (fn_insts mid) /\
-  EVERY (inst_shape_ok_at ShapeO2) (fn_insts cmp) /\
-  fn_inst_ids_distinct mid /\
-  set insts SUBSET set (fn_insts mid) /\
-  ao_cmp_flip_function_supply (dfg_build_function mid) s insts mid = (cmp,t) ==>
-  EVERY (ao_guard ctx fn) (fn_insts cmp)
-Proof
-  cheat
 QED
 
 (* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
@@ -214,62 +205,6 @@ Proof
   cheat
 QED
 
-(* PARKED FOR A TYPECHECK ONLY
-Proof
-  strip_tac >>
-  `wf_function fn /\ fn_inst_wf fn /\ fn_shape_ok_at ShapeO2 fn` by
-    fs[o1_fn_shape_at_def] >>
-  `EVERY (\i. inst_wf i /\ inst_shape_ok_at ShapeO2 i /\ ao_guard ctx fn i) (fn_insts fn)` by
-    (fs[o1_fn_shape_at_def, fn_shape_ok_at_def, fn_label_refs_ok_at_def, fn_invoke_ok_def,
-        no_dret_def, entry_fn_no_params_def, entry_fn_no_return_def] >>
-     simp[EVERY_MEM, inst_label_refs_ok_at_def] >>
-     fs[EVERY_MEM, fn_inst_wf_def] >> metis_tac[fn_insts_MEM]) >>
-  `EVERY o2_label_positions_ok (fn_insts fn)` by
-    (fs[EVERY_MEM, inst_shape_ok_at_def] >> metis_tac[]) >>
-  qabbrev_tac `fn0 = fn with fn_blocks := MAP (\bb. bb with bb_instructions :=
-    MAP ao_handle_offset_inst bb.bb_instructions) fn.fn_blocks` >>
-  Cases_on `ao_transform_blocks_supply (dfg_build_function fn0) (range_analyze fn0)
-      (ao_compute_fn_iszero_targets fn0) s fn0.fn_blocks` >>
-  rename1 `ao_transform_blocks_supply _ _ _ s _ = (bbs,s1)` >>
-  qabbrev_tac `mid = fn0 with fn_blocks := bbs` >>
-  Cases_on `ao_cmp_flip_function_supply (dfg_build_function mid) s1 mid` >>
-  rename1 `ao_cmp_flip_function_supply _ _ mid = (cmp,s2)` >>
-  `dst = ao_post_flip_cmp_function cmp` by gvs[ao_transform_function_supply_def] >>
-  `fn_insts mid = fn_insts_blocks bbs` by simp[Abbr `mid`, fn_insts_def] >>
-  `EVERY (ao_guard ctx fn) (fn_insts mid)` by
-    (mp_tac (Q.INST [`ctx` |-> `ctx`, `fn` |-> `fn`, `fn0` |-> `fn0`, `bbs` |-> `bbs`,
-      `s` |-> `s`, `s1` |-> `s1`] ao_main_guards) >>
-     impl_tac >- asm_simp_tac bool_ss [Abbr `fn0`] >>
-     asm_simp_tac bool_ss []) >>
-  `EVERY (\i. inst_wf i /\ inst_shape_ok_at ShapeO2 i) (fn_insts mid)` by
-    (simp[] >> irule ao_main_inst_shape_o2 >>
-     qexistsl_tac [`fn`, `fn0`, `s`, `s1`] >>
-     simp[Abbr `fn0`, EVERY_MEM] >>
-     fs[EVERY_MEM] >> metis_tac[]) >>
-  `fn_inst_ids_distinct mid` by
-    (mp_tac (Q.SPECL [`fn`,`fn0`,`s`,`bbs`,`s1`,`mid`]
-      ao_main_function_wf_and_bound) >>
-     impl_tac >- simp[Abbr `fn0`, Abbr `mid`] >> simp[wf_function_def]) >>
-  `EVERY (inst_shape_ok_at ShapeO2) (fn_insts cmp)` by
-    (drule_all ao_cmp_flip_function_inst_shape_o2 >> simp[EVERY_MEM]) >>
-  `EVERY (ao_guard ctx fn) (fn_insts cmp)` by metis_tac[ao_cmp_guards] >>
-  `EVERY (\i. inst_wf i /\ inst_shape_ok_at ShapeO2 i) (fn_insts dst)` by
-    (irule ao_transform_function_supply_inst_shape_o2 >>
-     qexistsl_tac [`fn`,`s`,`t`] >> fs[EVERY_MEM] >> metis_tac[]) >>
-  asm_simp_tac bool_ss [ao_post_cmp_function_insts, EVERY_MAP, combinTheory.o_DEF] >>
-  simp_tac bool_ss [EVERY_MEM] >> qx_gen_tac `i` >> disch_tac >>
-  mp_tac (Q.INST [`i` |-> `i`] ao_post_guard_inst) >> impl_tac
-  >- (conj_tac
-      >- (qpat_x_assum `EVERY (\i. inst_label_refs_ok_at _ _ i /\ _) (fn_insts cmp)`
-            (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
-          disch_then (qspec_then `i` mp_tac) >> asm_simp_tac bool_ss []) >>
-      qpat_x_assum `EVERY (\i. inst_wf i /\ _) (fn_insts dst)` mp_tac >>
-      asm_simp_tac bool_ss [ao_post_cmp_function_insts, EVERY_MAP, combinTheory.o_DEF] >>
-      simp_tac bool_ss [EVERY_MEM] >>
-      disch_then (qspec_then `i` mp_tac) >> asm_simp_tac bool_ss []) >>
-  simp[]
-QED
-*)
 Theorem ao_transform_function_supply_guards:
   o1_fn_shape_at ShapeO2 ctx fn /\ ir_supply_covers_fn s fn /\
   EVERY (\i. i.inst_opcode = ADD ==> ~(?a l. i.inst_operands = [a; Label l])) (fn_insts fn) /\
