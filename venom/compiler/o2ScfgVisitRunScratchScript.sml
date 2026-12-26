@@ -693,6 +693,132 @@ Proof
   mp_tac scfg_retained_phi_operands >> simp[optionTheory.OPTION_BIND_def]
 QED
 
+(* ===== The three block steps with scfg_own_sim carried ===== *)
+
+(* The landed file's own notation, local there. *)
+Overload scfg_visit_map[local] = Term `\us ws St m.
+  dyn_visit_sim $= St m us ws /\
+  (!j. j < LENGTH ws /\ ~St j /\ visit_stutter_ok (EL (m j) us) ==>
+    visit_stutter_ok (EL j ws)) /\
+  (!k j. j < LENGTH ws /\ ~St j /\ k < m j /\ k < LENGTH us /\
+    ~(case EL k us of (e,f,i,s) => dyn_alloc_site i s = NONE) ==>
+    ?h. h < LENGTH ws /\ ~St h /\ m h = k)`
+
+Overload scfg_pair_map[local] = Term `\f us ws St m.
+  scfg_visit_map us ws St m /\ scfg_own_sim f St m us ws`
+
+(* At a block boundary: no block yet, or both runs end in the same
+   terminator, matched, which steps to s. *)
+Overload scfg_phi_fold_prefix[local] = Term `\f s0 s us ws St m.
+  scfg_pair_map f us ws St m /\
+  ((us = [] /\ ws = [] /\ s = s0) \/
+    (us <> [] /\ ws <> [] /\ ~St (LENGTH ws - 1) /\
+     m (LENGTH ws - 1) = LENGTH us - 1 /\
+     ?e e' i z. LAST us = (e,f,i,z) /\ LAST ws = (e',fix_all_phis f,i,z) /\
+       is_terminator i.inst_opcode /\ step_inst_base i z = OK s))`
+
+(* scfg_chain_visit_step with scfg_own_sim: over the whole runs where the
+   merged run ends, else from the rest of the two runs. *)
+Theorem scfg_chain_visit_step_pair:
+  scfg_visit_normal f /\ lookup_block a.bb_label f.fn_blocks = SOME a /\
+  lookup_block b.bb_label f.fn_blocks = SOME b /\ can_merge_blocks f a b /\
+  (LAST a.bb_instructions).inst_opcode <> DJMP /\ fn_entry_state f s0 /\
+  scfg_bprefix C f s0 s /\ ~s.vs_halted /\ scfg_chain_exit a b s t /\
+  2 * SUC n <= k ==>
+  ?us xs vs St m.
+    frame_visits p (trace_blocks p d k C f s) = us ++ vs /\
+    scfg_visit_map us xs St m /\
+    ((frame_visits p (trace_blocks p d' (SUC n) C (scfg_chain f a b) t) = xs /\
+      scfg_own_sim f St m (us ++ vs) xs) \/
+     ?k' ds u v. 2 * n <= k' /\ scfg_bprefix C f s0 u /\ ~u.vs_halted /\
+       scfg_chain_exit a b u v /\ vs = frame_visits p (trace_blocks p ds k' C f u) /\
+       frame_visits p (trace_blocks p d' (SUC n) C (scfg_chain f a b) t) =
+         xs ++ frame_visits p (trace_blocks p (SUC d') n C (scfg_chain f a b) v) /\
+       xs <> [] /\ ~St (LENGTH xs - 1) /\
+       EVERY (\w. (!R. (visit_step R w).re_vars = R.re_vars) /\
+         (case w of (e,fn,i,z) => dyn_alloc_site i z = NONE))
+         (DROP (SUC (m (LENGTH xs - 1))) us) /\
+       !ys St2 m2.
+         ys = frame_visits p (trace_blocks p (SUC d') n C (scfg_chain f a b) v) /\
+         scfg_visit_map vs ys St2 m2 /\ scfg_own_sim f St2 m2 vs ys ==>
+         scfg_own_sim f
+           (\j. if j < LENGTH xs then St j else St2 (j - LENGTH xs))
+           (\j. if j < LENGTH xs then m j
+                else LENGTH us + m2 (j - LENGTH xs))
+           (us ++ vs) (xs ++ ys))
+Proof
+  cheat
+QED
+
+(* scfg_bypass_visit_step with scfg_own_sim, in the same two arms. *)
+Theorem scfg_bypass_visit_step_pair:
+  scfg_visit_normal f /\ wf_function g /\ lookup_block a.bb_label f.fn_blocks = SOME a /\
+  lookup_block b.bb_label f.fn_blocks = SOME b /\ can_bypass_jump f a b /\
+  do_merge_jump f a b lm = SOME (g,lm') /\
+  (LAST a.bb_instructions).inst_opcode <> DJMP /\ (LAST b.bb_instructions).inst_opcode <> DJMP /\
+  lookup_block (HD (bb_succs b)) f.fn_blocks = SOME dest /\
+  phi_values_agree a.bb_label b.bb_label dest.bb_instructions /\
+  fn_entry_state f s0 /\ scfg_bprefix C f s0 s /\ ~s.vs_halted /\ s.vs_inst_idx = 0 /\
+  scfg_bypass_aligned a b s t /\ 2 * SUC n <= k ==>
+  ?us xs vs St m.
+    frame_visits p (trace_blocks p d k C f s) = us ++ vs /\
+    scfg_visit_map us xs St m /\
+    ((frame_visits p (trace_blocks p d' (SUC n) C g t) = xs /\
+      scfg_own_sim f St m (us ++ vs) xs) \/
+     ?k' ds u v. 2 * n <= k' /\ scfg_bprefix C f s0 u /\ ~u.vs_halted /\
+       u.vs_inst_idx = 0 /\ scfg_bypass_aligned a b u v /\
+       vs = frame_visits p (trace_blocks p ds k' C f u) /\
+       frame_visits p (trace_blocks p d' (SUC n) C g t) =
+         xs ++ frame_visits p (trace_blocks p (SUC d') n C g v) /\
+       xs <> [] /\ ~St (LENGTH xs - 1) /\
+       EVERY (\w. (!R. (visit_step R w).re_vars = R.re_vars) /\
+         (case w of (e,fn,i,z) => dyn_alloc_site i z = NONE))
+         (DROP (SUC (m (LENGTH xs - 1))) us) /\
+       !ys St2 m2.
+         ys = frame_visits p (trace_blocks p (SUC d') n C g v) /\
+         scfg_visit_map vs ys St2 m2 /\ scfg_own_sim f St2 m2 vs ys ==>
+         scfg_own_sim f
+           (\j. if j < LENGTH xs then St j else St2 (j - LENGTH xs))
+           (\j. if j < LENGTH xs then m j
+                else LENGTH us + m2 (j - LENGTH xs))
+           (us ++ vs) (xs ++ ys))
+Proof
+  cheat
+QED
+
+(* The callback of the PHI repair's fold: one block extends the pair, and the
+   prefix fact holds again where the block hands over. *)
+Theorem scfg_fix_phi_block_extension:
+  wf_function f /\ fn_inst_wf f /\ simplify_cfg_fn_ok f /\
+  all_reachable f /\ ssa_form f /\
+  (!i. MEM i (fn_insts f) /\ i.inst_opcode = PHI ==>
+       ALL_DISTINCT (MAP FST (phi_pairs i.inst_operands))) /\
+  fn_entry_state f s0 ==>
+  (!s bb fuel d us ws St m.
+     scfg_bprefix C f s0 s /\ lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
+     scfg_phi_fold_prefix f s0 s us ws St m ==>
+    ?u v St' m'.
+      eval_phis s bb.bb_instructions = OK u /\
+      eval_phis s (fix_phis_in_block (pred_labels f bb.bb_label) bb).bb_instructions = OK v /\
+      run_block fuel C (fix_phis_in_block (pred_labels f bb.bb_label) bb) s = run_block fuel C bb s /\
+      scfg_pair_map f
+        (us ++ frame_visits p (trace_block p d fuel C f bb
+          (u with vs_inst_idx := phi_prefix_length bb.bb_instructions)))
+        (ws ++ frame_visits p (trace_block p d fuel C (fix_all_phis f)
+          (fix_phis_in_block (pred_labels f bb.bb_label) bb)
+          (v with vs_inst_idx := phi_prefix_length
+            (fix_phis_in_block (pred_labels f bb.bb_label) bb).bb_instructions))) St' m' /\
+      (!z. run_block fuel C bb s = OK z ==> scfg_phi_fold_prefix f s0 z
+        (us ++ frame_visits p (trace_block p d fuel C f bb
+          (u with vs_inst_idx := phi_prefix_length bb.bb_instructions)))
+        (ws ++ frame_visits p (trace_block p d fuel C (fix_all_phis f)
+          (fix_phis_in_block (pred_labels f bb.bb_label) bb)
+          (v with vs_inst_idx := phi_prefix_length
+            (fix_phis_in_block (pred_labels f bb.bb_label) bb).bb_instructions))) St' m'))
+Proof
+  cheat
+QED
+
 (* scfg_dyn_visit_sim with scfg_own_sim beside it, under its own antecedent;
    it is this text's first conjunct.  Its proof is the landed one: the
    relation above through collapse_property_joint, no further induction.
