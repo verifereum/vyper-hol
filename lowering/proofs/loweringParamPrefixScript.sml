@@ -687,6 +687,21 @@ Proof
   Cases >> simp[] >> metis_tac[lower_runtime_param_layout, lower_deploy_param_layout]
 QED
 
+(* Two functions a contract declares under one name in one module are one
+   declaration.  linked_raw_package_origin turns a member of
+   unit_internal_fns mods ++ imported_ctors mods into the FunctionDecl that
+   this takes. *)
+Theorem contract_namespaces_ok_function_decl_unique:
+  contract_namespaces_ok deploy mods /\
+  MEM (src,tops) mods /\ MEM (src,tops') mods /\
+  MEM (FunctionDecl vis mut nr rr name args dflts ret ss) tops /\
+  MEM (FunctionDecl vis' mut' nr' rr' name args' dflts' ret' ss') tops' ==>
+  FunctionDecl vis' mut' nr' rr' name args' dflts' ret' ss' =
+  FunctionDecl vis mut nr rr name args dflts ret ss
+Proof
+  cheat
+QED
+
 (* The package a callee's label selects in the lowered unit has the declared
    function's parameter count and return-buffer flag.  The package list is
    the one runtime_unit_ordered_run and deploy_unit_ordered_run compile. *)
