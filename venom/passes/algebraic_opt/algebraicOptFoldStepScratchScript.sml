@@ -3820,7 +3820,7 @@ Proof
   rename1 `ao_name_inserts_supply s inserts = (named,t)` >>
   gvs[ao_cmp_flip_function_supply_def] >>
   drule_all ao_cmp_named_supply_contract >> strip_tac >>
-  drule ao_named_inserts_extend >> strip_tac >>
+  drule algebraicOptSupplyProofsTheory.ao_named_inserts_extend >> strip_tac >>
   rpt conj_tac >- first_assum ACCEPT_TAC >- first_assum ACCEPT_TAC >>
   qabbrev_tac `changed = ao_cmp_flip_apply_fn flips removes named fn` >>
   `!j. MEM j (fn_insts changed) ==> ?i. MEM i (fn_insts fn) /\
