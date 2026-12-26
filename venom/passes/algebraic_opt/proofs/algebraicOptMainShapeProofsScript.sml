@@ -20,7 +20,10 @@ QED
 Theorem ao_handle_offset_inst_idem:
   ao_handle_offset_inst (ao_handle_offset_inst inst) = ao_handle_offset_inst inst
 Proof
-  cheat
+  Cases_on `inst.inst_opcode = ADD` >> simp[Once ao_handle_offset_inst_def] >>
+  Cases_on `inst.inst_operands` >> simp[ao_handle_offset_inst_def] >>
+  Cases_on `h` >> Cases_on `t` >> simp[ao_handle_offset_inst_def] >>
+  Cases_on `h` >> Cases_on `t'` >> simp[ao_handle_offset_inst_def]
 QED
 
 Theorem ao_offset_blocks_insts:
