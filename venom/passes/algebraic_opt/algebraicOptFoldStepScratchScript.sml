@@ -761,7 +761,34 @@ Theorem ao_transform_inst_comparator_wf:
   inst_wf i /\ is_comparator i.inst_opcode ==>
   EVERY inst_wf (ao_transform_inst dfg ra lbl idx live fr i)
 Proof
-  cheat
+  strip_tac >>
+  `LENGTH i.inst_operands = 2 /\ LENGTH i.inst_outputs = 1` by
+    (Cases_on `i.inst_opcode` >> fs[is_comparator_def, inst_wf_def]) >>
+  qabbrev_tac `r = ao_resolve_iszero_inst live i` >>
+  qabbrev_tac `p = ao_pre_flip_inst r` >>
+  `LENGTH r.inst_outputs = 1 /\ is_comparator r.inst_opcode /\
+    LENGTH p.inst_outputs = 1 /\ LENGTH p.inst_operands = 2 /\ is_comparator p.inst_opcode` by
+    simp[Abbr `p`, Abbr `r`, ao_resolve_iszero_inst_fields, ao_pre_flip_inst_shape] >>
+  `r.inst_outputs <> [] /\ p.inst_outputs <> []` by (PURE_REWRITE_TAC [GSYM LENGTH_NIL] >> asm_simp_tac bool_ss [DECIDE ``(1:num) <> 0``]) >>
+  `r.inst_opcode <> ASSIGN /\ r.inst_opcode <> PHI /\ r.inst_opcode <> PARAM /\
+    ao_opt_producer dfg r = NONE /\ ao_peephole_inst dfg ra lbl idx fr p = ao_opt_comparator dfg ra lbl idx fr p` by
+    (fs[is_comparator_def] >> rpt (first_x_assum DISJ_CASES_TAC) >> simp[ao_opt_producer_def, ao_peephole_inst_def]) >>
+  simp_tac bool_ss [ao_transform_inst_def, LET_THM] >>
+  qpat_assum `Abbrev (r = _)` (PURE_REWRITE_TAC o single o GSYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  qpat_assum `Abbrev (p = _)` (PURE_REWRITE_TAC o single o GSYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  asm_simp_tac (srw_ss()) [LET_THM] >>
+  `?a b. p.inst_operands = [a;b]` by
+    (Cases_on `p.inst_operands` >> fs[] >> Cases_on `t` >> fs[]) >>
+  simp[ao_opt_comparator_def] >> Cases_on `a = b` >>
+  simp[ao_post_flip_result_def, inst_wf_def, ao_post_flip_inst_shape] >>
+  Cases_on `ao_opt_cmp_range ra lbl idx p (p.inst_opcode = GT \/ p.inst_opcode = SGT)
+    (p.inst_opcode = SGT \/ p.inst_opcode = SLT)` >>
+  simp[ao_post_flip_result_def, inst_wf_def, ao_post_flip_inst_shape] >>
+  Cases_on `fr "not"` >> Cases_on `fr "xor"` >> Cases_on `fr "iz"` >>
+  pairarg_tac >> simp[] >>
+  rpt (IF_CASES_TAC >> simp[ao_cmp_prefer_iz_zero_def, ao_cmp_prefer_iz_max_def, ao_cmp_prefer_iz_general_def,
+     ao_post_flip_result_def, inst_wf_def, ao_post_flip_inst_shape]) >>
+  Cases_on `p.inst_opcode` >> fs[is_comparator_def]
 QED
 
 (* ===== The invariant: start, supply, outputs ===== *)
