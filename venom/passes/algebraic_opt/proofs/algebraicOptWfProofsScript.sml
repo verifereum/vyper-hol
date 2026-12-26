@@ -373,6 +373,28 @@ Proof
   Cases_on `p.inst_opcode` >> fs[is_comparator_def]
 QED
 
+Theorem ao_peephole_scalar_wf:
+  inst_wf p /\
+  MEM p.inst_opcode
+    [SHL; SHR; SAR; SIGNEXTEND; Exp; ADD; SUB; XOR; AND; MUL;
+     Div; SDIV; Mod; SMOD; OR; EQ] ==>
+  EVERY inst_wf (ao_peephole_inst dfg ra lbl idx fr p)
+Proof
+  strip_tac >>
+  `?a b x. p.inst_operands = [a;b] /\ p.inst_outputs = [x]` by
+    (qpat_x_assum `MEM p.inst_opcode _` mp_tac >> simp[] >> strip_tac >>
+     fs[inst_wf_def, LENGTH_EQ_NUM_compute]) >>
+  Cases_on `fr "not"` >> Cases_on `fr "xor"` >>
+  qpat_x_assum `MEM p.inst_opcode _` mp_tac >> simp[] >> strip_tac >>
+  asm_simp_tac (srw_ss()) [ao_peephole_inst_def, LET_THM, ao_opt_shift_def,
+     ao_opt_signextend_def, ao_opt_exp_def, ao_opt_addsub_def, ao_opt_and_def,
+     ao_opt_muldiv_def, ao_opt_or_def, ao_opt_eq_def] >>>
+  SPLIT_LT 4 (ALLGOALS (rpt (CASE_TAC >> asm_simp_tac (srw_ss()) [inst_wf_def])), ALL_LT) >>>
+  SPLIT_LT 4 (ALLGOALS (rpt (CASE_TAC >> asm_simp_tac (srw_ss()) [inst_wf_def])), ALL_LT) >>>
+  SPLIT_LT 4 (ALLGOALS (rpt (CASE_TAC >> asm_simp_tac (srw_ss()) [inst_wf_def])), ALL_LT) >>
+  rpt (CASE_TAC >> asm_simp_tac (srw_ss()) [inst_wf_def])
+QED
+
 Theorem ao_expand_insts_well_formed:
   (!i. MEM i insts ==>
     f i <> [] /\

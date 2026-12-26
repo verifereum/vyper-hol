@@ -118,6 +118,13 @@ Proof
   Cases_on `op` >> simp[get_label_def, ao_resolve_iszero_op_def]
 QED
 
+Theorem ao_transform_inst_wf:
+  set live SUBSET set (ao_compute_iszero_targets insts) /\ inst_wf i ==>
+  EVERY inst_wf (ao_transform_inst dfg ra lbl idx live fr i)
+Proof
+  cheat
+QED
+
 Theorem ao_resolve_inst_shape_o2:
   set targets SUBSET set (ao_compute_iszero_targets insts) /\
   inst_wf inst /\ inst_shape_ok_at ShapeO2 inst /\ inst.inst_opcode <> DRET /\
