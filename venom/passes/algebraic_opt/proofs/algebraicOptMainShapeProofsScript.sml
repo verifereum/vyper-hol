@@ -1,6 +1,7 @@
 Theory algebraicOptMainShapeProofs
 Ancestors
   algebraicOptShapeProofs algebraicOptDefs algebraicOptSupplyProofs
+  algebraicOptSsaCmpProofs algebraicOptCmpScanProofs
   venomWf venomInst venomFnScheduleRunner irSupply rtaSupplyProofs
   unitShapeDefs o2UnitShapeDefs stackPlanTypes list pred_set alist rich_list[qualified]
 
@@ -94,7 +95,15 @@ Theorem ao_transform_blocks_supply_every:
   FOLDL (ao_visit ra targets) (fn,s) ps = (fn',s') ==>
   EVERY P (fn_insts fn')
 Proof
-  cheat
+  map_every qid_spec_tac [`s`, `fn`, `ps`] >> Induct >> simp[] >>
+  rpt gen_tac >> strip_tac >>
+  Cases_on `ao_visit ra targets (fn,s) h` >>
+  rename1 `ao_visit _ _ _ _ = (g,t)` >> fs[] >>
+  `EVERY P (fn_insts g)` by
+    (mp_tac (Q.INST [`p` |-> `h`, `fn'` |-> `g`, `s'` |-> `t`] ao_transform_insts_supply_every) >>
+     asm_simp_tac bool_ss [] >> impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >> simp[]) >>
+  last_x_assum (qspecl_then [`g`, `t`] mp_tac) >> asm_simp_tac bool_ss [] >>
+  impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >> simp[]
 QED
 
 (* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
