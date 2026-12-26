@@ -1283,6 +1283,38 @@ Proof
   cheat
 QED
 
+(* m2v_ne_call_no_own_root (o2M2vNoEscapeSplitScratch) at src_ok. *)
+Theorem m2v_ne_call_no_own_root_where:
+  o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_djmp_inv 8) C.ctx_functions /\
+  o1_initial_state_ok vs /\ ^m2v_src_ok_back /\ src_ok s /\
+  ptr_run_where src_ok F lo C vs /\
+  EVERY m2v_promotable_wf C.ctx_functions /\
+  EVERY m2v_return_size_bounded C.ctx_functions /\
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\
+  active_inst fn inst s /\ inst.inst_opcode = INVOKE /\
+  decode_invoke inst = SOME (nm,ops) /\
+  aid IN m2v_promoted_ids fn /\ FLOOKUP s.vs_allocas aid = SOME (pb,32) ==>
+  ~MEM (SOME (pb,32)) (MAP (op_prov G) ops)
+Proof
+  cheat
+QED
+
+(* m2v_ne_next_excludes_saved_site (o2M2vNoEscapeSplitScratch) at src_ok. *)
+Theorem m2v_ne_next_excludes_saved_site_where:
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\
+  vs.vs_allocas = FEMPTY /\ ^m2v_src_ok_back /\ src_ok s /\
+  ptr_run_where src_ok F lo C vs /\
+  active_inst fn inst s /\ inst.inst_opcode <> INVOKE /\
+  step_inst fuel C inst s = OK t /\
+  k < LENGTH stk /\ FLOOKUP (EL k stk).cf_state.vs_allocas aid = SOME (pb,32) /\
+  (!v. FLOOKUP G v <> SOME (pb,32)) /\ ~MEM (SOME (pb,32)) PG ==>
+  !v. FLOOKUP (step_prov PG G inst t) v <> SOME (pb,32)
+Proof
+  cheat
+QED
+
 (* m2v_ne_saved_promoted_not_in_prov (o2M2vNoEscapeSplitScratch) at src_ok. *)
 Theorem m2v_ne_saved_promoted_not_in_prov_where:
   o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_djmp_inv 8) C.ctx_functions /\
