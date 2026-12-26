@@ -18,7 +18,7 @@ Ancestors
   algebraicOptCmpChunkProofs algebraicOptCmpPhiProofs o2UnitShapeDefs passSharedDefs
   algebraicOptMainProducerProofs allocaRemapSSA dfgAnalysisProps
   dfgDefs rangeAnalysisDefs irSupply venomFnScheduleRunner
-  stateEquiv venomExecSemantics venomWf venomInst venomState
+  stateEquiv venomExecSemantics venomWf venomInst venomState irSupplyFreshProps
   list rich_list indexedLists pred_set cfgWf venomFnInstsProofs
   algebraicOptSsaTransport algebraicOptWfProofs algebraicOptWfSsa algebraicOptShapeProofs
   algebraicOptRangeClosureProofs algebraicOptOffsetProofs rangeEvalDefs
@@ -1957,6 +1957,22 @@ QED
 (* The second half, the flip over the function after the put.  i is f0's
    instruction at the visited place and out the chunk that stands there. *)
 
+Triviality ao_named_inserts_extend:
+  !inserts s named t. ao_name_inserts_supply s inserts = (named,t) ==>
+    ir_supply_extends s t /\
+    !a out id v. MEM (a,out,id,v) named ==> MEM id t.irs_used_inst_ids
+Proof
+  Induct >> simp[ao_name_inserts_supply_def, ir_supply_extends_refl] >>
+  rpt gen_tac >> PairCases_on `h` >> Cases_on `fresh_inst_id s` >>
+  rename1 `fresh_inst_id s = (id,s1)` >> Cases_on `fresh_ir_var s1` >>
+  rename1 `fresh_ir_var s1 = (v,s2)` >> Cases_on `ao_name_inserts_supply s2 inserts` >>
+  simp[ao_name_inserts_supply_def] >> strip_tac >> first_x_assum drule >>
+  drule fresh_inst_id_ir_supply_extends >> drule fresh_ir_var_ir_supply_extends >>
+  simp[MEM, pairTheory.FORALL_PROD] >> rpt strip_tac
+  >- metis_tac[ir_supply_extends_trans] >>
+  gvs[fresh_inst_id_def, ir_supply_extends_def, list_subset_def, EVERY_MEM] >> metis_tac[]
+QED
+
 (* The flip's supply after it: well formed, an extension of the one before, and
    covering the function the flip gives. *)
 Theorem ao_cmp_flip_function_supply_covers:
@@ -1966,7 +1982,55 @@ Theorem ao_cmp_flip_function_supply_covers:
   ir_supply_inst_ok s' /\ ir_supply_extends s s' /\
   ir_supply_covers_fn s' fn'
 Proof
-  cheat
+  strip_tac >> Cases_on `ao_cmp_flip_scan (dfg_build_function fn) insts` >>
+  PairCases_on `r` >> rename1 `ao_cmp_flip_scan _ _ = (flips,removes,inserts)` >>
+  Cases_on `NULL flips` >- gvs[ao_cmp_flip_function_supply_def, ir_supply_extends_refl] >>
+  Cases_on `ao_name_inserts_supply s inserts` >>
+  rename1 `ao_name_inserts_supply s inserts = (named,t)` >>
+  gvs[ao_cmp_flip_function_supply_def] >>
+  drule_all ao_cmp_named_supply_contract >> strip_tac >>
+  drule ao_named_inserts_extend >> strip_tac >>
+  rpt conj_tac >- first_assum ACCEPT_TAC >- first_assum ACCEPT_TAC >>
+  qabbrev_tac `changed = ao_cmp_flip_apply_fn flips removes named fn` >>
+  `!j. MEM j (fn_insts changed) ==> ?i. MEM i (fn_insts fn) /\
+    MEM j (ao_cmp_flip_apply_inst flips removes named i)` by
+    simp[Abbr `changed`, algebraicOptSsaCmpProofsTheory.ao_cmp_flip_apply_fn_insts,
+         MEM_FLAT, MEM_MAP, PULL_EXISTS, CONJ_COMM] >>
+  `changed.fn_name = fn.fn_name /\ MAP (\b. b.bb_label) changed.fn_blocks =
+     MAP (\b. b.bb_label) fn.fn_blocks` by
+    simp[Abbr `changed`, ao_cmp_flip_apply_fn_def, MAP_MAP_o, combinTheory.o_DEF] >>
+  fs[ir_supply_covers_fn_def, list_subset_def, EVERY_MEM, fn_ir_inst_ids_def,
+     block_ir_inst_ids_def, GSYM venomInstIdsPropsTheory.fn_insts_blocks_map_id,
+     fn_ir_vars_def, blocks_ir_vars_flat, fn_ir_labels_def, blocks_ir_labels_mem,
+     GSYM fn_insts_def, ir_supply_extends_def, ir_supply_inst_ok_def,
+     MEM_MAP, MEM_FLAT, PULL_EXISTS] >>
+  `!j. MEM j (fn_insts changed) ==> MEM j.inst_id s'.irs_used_inst_ids` by
+    (rpt strip_tac >> qpat_assum `!j. MEM j (fn_insts changed) ==> _` drule >>
+     strip_tac >> drule ao_cmp_flip_apply_inst_id_origin >> strip_tac >>
+     imp_res_tac alistTheory.ALOOKUP_MEM >> metis_tac[unitLabelMapIdentityTheory.fn_insts_MEM]) >>
+  `!j. MEM j (fn_insts changed) ==>
+      (!x. MEM x (inst_ir_vars j) ==> MEM x s'.irs_used_vars) /\
+      (!x. MEM x (inst_ir_labels j) ==> MEM x s'.irs_used_labels)` by
+    (gen_tac >> strip_tac >>
+     qpat_assum `!j. MEM j (fn_insts changed) ==> ?i. _` drule >> strip_tac >>
+     Cases_on `ALOOKUP flips i.inst_id`
+     >- (Cases_on `MEM i.inst_id removes`
+         >- (gvs[ao_cmp_flip_apply_inst_def, inst_ir_vars_def, inst_ir_labels_def, inst_uses_def] >>
+             metis_tac[]) >>
+         Cases_on `ALOOKUP named i.inst_id`
+         >- (gvs[ao_cmp_flip_apply_inst_def] >> metis_tac[]) >>
+         rename1 `ALOOKUP named i.inst_id = SOME info` >> PairCases_on `info` >>
+         imp_res_tac alistTheory.ALOOKUP_MEM >>
+         drule ao_cmp_named_origin >> disch_then drule >> strip_tac >>
+         drule_all algebraicOptCmpScanProofsTheory.ao_cmp_flip_scan_insert_origin >> strip_tac >>
+         gvs[ao_cmp_flip_apply_inst_def, SUBSET_DEF, inst_ir_vars_def, inst_ir_labels_def,
+             inst_uses_def, MEM_operand_ir_labels, MEM_operand_vars_eq_Var] >> metis_tac[MEM]) >>
+     rename1 `ALOOKUP flips i.inst_id = SOME info` >> PairCases_on `info` >>
+     imp_res_tac alistTheory.ALOOKUP_MEM >>
+     drule_all algebraicOptCmpScanProofsTheory.ao_cmp_flip_scan_flip_origin >> strip_tac >>
+     gvs[ao_cmp_flip_apply_inst_def, SUBSET_DEF, inst_ir_vars_def, inst_ir_labels_def,
+         inst_uses_def, MEM_operand_ir_labels, MEM_operand_vars_eq_Var] >> metis_tac[MEM]) >>
+  metis_tac[MEM_fn_insts, MEM_MAP]
 QED
 
 (* The invariant's own clauses after the flip: all of ao_place_inv but the ids,
