@@ -5,7 +5,7 @@ Ancestors
   simplifyCfgStruct simplifyCfgDefs o1PassContract venomPassDispatcher
   venomCompilerWf unitLabelMapIdentity venomInst venomWf list rich_list
 
-Triviality djmp_listed_at_block:
+Theorem djmp_listed_at_block:
   wf_function fn /\ MEM inst (fn_insts fn) /\ inst.inst_opcode = DJMP /\
   inst.inst_operands = sel::ops /\ MEM (Label l) ops ==>
   ?d. djmp_lists fn d l
@@ -20,7 +20,7 @@ Proof
   qexists `bb.bb_label` >> simp[djmp_lists_def] >> metis_tac[]
 QED
 
-Triviality djmp_listed_label_local:
+Theorem djmp_listed_label_local:
   wf_function fn /\ djmp_lists fn d l ==> MEM l (fn_labels fn)
 Proof
   rw[wf_function_def, fn_succs_closed_def] >>

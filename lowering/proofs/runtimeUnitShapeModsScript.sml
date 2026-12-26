@@ -5,7 +5,7 @@ Ancestors
   loweringUnitEntryShape intCallLookup vyperCompiler vyperTypeContract
   unitShapeDefs o1PassContract venomInst loweringShapeDefs
 
-Theorem package_external_fn_unit_shape_dynamic[local]:
+Theorem package_external_fn_unit_shape_dynamic:
   external_fn_shape_mode_ok F
     (set_external_package_target target (package_external_fn_unit mods trans nkeys sf))
 Proof
@@ -22,7 +22,7 @@ Proof
   conj_tac >> first_assum ACCEPT_TAC
 QED
 
-Theorem package_external_group_unit_shape_from_package[local]:
+Theorem package_external_group_unit_shape_from_package:
   external_fn_shape_mode_ok F
     (set_external_package_target target (package_external_fn_unit mods trans nkeys sf)) ==>
   external_group_shape_mode_ok F (package_external_group_unit mods target trans nkeys sf)
