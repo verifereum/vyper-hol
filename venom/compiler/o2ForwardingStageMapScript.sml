@@ -11,8 +11,8 @@ val forwarding_pair = ``
 Triviality forwarding_pair_passes:
   (!meta fns rma fn. wf_function fn /\ P fn ==>
      P (ircf_transform_function meta fns rma fn)) /\
-  (!rule meta fns rma fn. wf_function fn /\ P fn ==>
-     P (ricf_transform_function rule meta fns rma fn)) /\
+  (!rule meta fns rma fn fn'. wf_function fn /\ P fn /\
+     ricf_transform_function rule meta fns rma fn = SOME fn' ==> P fn') /\
   wf_function fn /\ P fn /\
   run_configured_fn_pass_fold execute_configured_fn_pass rp ^forwarding_pair
     unit supply fn [] [] = SOME (out,labels,data_relabels,supply') ==>
@@ -24,7 +24,7 @@ Proof
        AllCaseEqs()] >>
   strip_tac >> gvs[] >>
   rename1 `unit_with_current_fn unit fn = SOME before_first` >>
-  qmatch_goalsub_abbrev_tac `ricf_transform_function _ _ _ _ mid` >>
+  qmatch_asmsub_abbrev_tac `ricf_transform_function _ _ _ _ mid` >>
   rename1 `unit_with_current_fn unit mid = SOME before_second` >>
   `wf_function mid /\ fn_labels mid = fn_labels fn /\ P mid` by
     (qpat_x_assum `Abbrev (mid = _)` (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >>
@@ -33,23 +33,23 @@ Proof
        `rma` |-> `readonly_mem_analyze before_first.cu_context`]
        ircf_transform_wf_cfg_opcodes) >> simp[] >>
      strip_tac >> drule (BETA_RULE copy_row_cfg_labels_edges) >> metis_tac[]) >>
-  qmatch_goalsub_abbrev_tac `fn_labels final` >>
+  rename1 `ricf_transform_function _ _ _ _ mid = SOME final` >>
   `wf_function final /\ fn_labels final = fn_labels mid /\ P final` by
-    (qpat_x_assum `Abbrev (final = _)` (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >>
-     mp_tac (Q.INST [`f` |-> `mid`, `meta` |-> `icf_fn_meta_of before_second.cu_context`,
+    (mp_tac (Q.INST [`f` |-> `mid`, `out` |-> `final`,
+       `meta` |-> `icf_fn_meta_of before_second.cu_context`,
        `fns` |-> `before_second.cu_context.ctx_functions`,
        `rma` |-> `readonly_mem_analyze before_second.cu_context`,
        `rule` |-> `copyForwardingBlockDefs$icf_pin_block before_second.cu_context.ctx_functions`]
        ricf_transform_wf_cfg_opcodes) >> simp[] >>
      strip_tac >> drule (BETA_RULE copy_row_cfg_labels_edges) >> metis_tac[]) >>
-  simp[]
+  fs[resolve_label_entries_def]
 QED
 
 Triviality forwarding_pair_visit:
   (!meta fns rma fn. wf_function fn /\ P fn ==>
      P (ircf_transform_function meta fns rma fn)) /\
-  (!rule meta fns rma fn. wf_function fn /\ P fn ==>
-     P (ricf_transform_function rule meta fns rma fn)) /\
+  (!rule meta fns rma fn fn'. wf_function fn /\ P fn /\
+     ricf_transform_function rule meta fns rma fn = SOME fn' ==> P fn') /\
   EVERY (\fn. wf_function fn /\ P fn) unit.cu_context.ctx_functions /\
   run_configured_fn_passes execute_configured_fn_pass rp ^forwarding_pair
     name unit supply = SOME (out,supply') ==>
@@ -76,8 +76,8 @@ QED
 Theorem o2_forwarding_stage_map:
   (!meta fns rma fn. wf_function fn /\ P fn ==>
      P (ircf_transform_function meta fns rma fn)) /\
-  (!rule meta fns rma fn. wf_function fn /\ P fn ==>
-     P (ricf_transform_function rule meta fns rma fn)) /\
+  (!rule meta fns rma fn fn'. wf_function fn /\ P fn /\
+     ricf_transform_function rule meta fns rma fn = SOME fn' ==> P fn') /\
   EVERY (\fn. wf_function fn /\ P fn) unit.cu_context.ctx_functions /\
   run_pipeline_stage rp (PS_MapFunctions ^forwarding_pair) unit supply =
     SOME (out,supply') ==>
