@@ -946,7 +946,7 @@ Theorem intcall_args_defaults_scope_with_code_addr:
 Proof
   strip_tac >> ho_match_mp_tac supportedExprsTheory.supported_pure_expr_ind >>
   rpt conj_tac >> rpt gen_tac >>
-  PURE_REWRITE_TAC [supportedExprsTheory.supported_pure_expr_def] >> simp[]
+  PURE_REWRITE_TAC [supportedExprsTheory.supported_pure_expr_def] >> simp[NoAsms]
   >- simp[cj 1 well_typed_expr_def, defaults_env_def]
   >- simp[cj 34 evaluate_def, return_def]
   >- suspend "global"
