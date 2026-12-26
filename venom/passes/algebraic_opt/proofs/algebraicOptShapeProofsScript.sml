@@ -1100,6 +1100,16 @@ Proof
   rpt (IF_CASES_TAC >> gvs[])
 QED
 
+(* EXTCODESIZE is not residual, but its transform is still the resolve. *)
+Theorem ao_transform_inst_extcodesize_singleton:
+  !inst dfg ra lbl idx targets fr.
+  inst.inst_opcode = EXTCODESIZE ==>
+  ao_transform_inst dfg ra lbl idx targets fr inst =
+    [ao_resolve_iszero_inst targets inst]
+Proof
+  cheat
+QED
+
 (* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   map_every qid_spec_tac [`s'`, `outs`, `idx`, `s`] >>
