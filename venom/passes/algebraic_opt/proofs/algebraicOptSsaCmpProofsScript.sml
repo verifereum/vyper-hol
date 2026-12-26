@@ -193,7 +193,12 @@ Theorem ao_visit_fields:
   ao_visit ra targets (fn,s) p = (fn',s') ==>
   ?bbs. fn' = fn with fn_blocks := bbs
 Proof
-  cheat
+  PairCases_on `p` >> simp[ao_visit_def] >>
+  Cases_on `FIND (\i. i.inst_id = p2) (fn_insts fn)`
+  >- (simp[] >> strip_tac >> qexists_tac `fn.fn_blocks` >> simp[]) >>
+  Cases_on `ao_alloc_fresh s` >> simp[] >> strip_tac >>
+  drule_then strip_assume_tac ao_cmp_flip_function_supply_fields >>
+  gvs[ao_put_def] >> metis_tac[]
 QED
 
 Theorem ao_visit_fold_fields:
@@ -201,7 +206,10 @@ Theorem ao_visit_fold_fields:
     FOLDL (ao_visit ra targets) (fn,s) ps = (fn',s') ==>
     ?bbs. fn' = fn with fn_blocks := bbs
 Proof
-  cheat
+  Induct >> simp[] >- (gen_tac >> qexists_tac `fn.fn_blocks` >> simp[]) >> rpt gen_tac >>
+  Cases_on `ao_visit ra targets (fn,s) h` >> simp[] >> strip_tac >>
+  res_tac >> drule_then strip_assume_tac ao_visit_fields >>
+  gvs[] >> metis_tac[]
 QED
 
 Theorem ao_cmp_flip_apply_fn_ssa:
