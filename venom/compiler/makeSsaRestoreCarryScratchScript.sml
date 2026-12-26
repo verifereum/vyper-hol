@@ -1565,10 +1565,11 @@ Proof
   impl_tac >- metis_tac[] >> gvs[]
 QED
 
-(* Widens restore_window_geometry by an MSTORE at a result position without a
-   source position, as Mem2Var inserts one before a RETURN.  One hypothesis is
-   weaker, nothing else differs, so restore_window_geometry is its instance.
-   STATED, NOT PROVED. *)
+(* restore_window_geometry with its hypothesis on each result position weaker.
+   Either the instruction there has none of the opcodes the window excludes,
+   inserted or rewritten, or a source position in the same place of the window
+   has its opcode, or is a jump to all of its targets and maybe more.  So
+   restore_window_geometry is its instance.  STATED, NOT PROVED. *)
 Theorem restore_window_geometry_insert:
   ^(nb ``^phi_window fn oa a om oc r v``) /\
   MEM ta g.fn_blocks /\ MEM tc g.fn_blocks /\ EVERY (\b. MEM b g.fn_blocks) tm /\
@@ -1587,14 +1588,17 @@ Theorem restore_window_geometry_insert:
       (EL j b.bb_instructions).inst_opcode = PHI /\ w IN pointer_derived_vars g {n} ==>
       ~MEM (Var w) (EL j b.bb_instructions).inst_operands) /\
   (!b j. MEM b g.fn_blocks /\ j < LENGTH b.bb_instructions ==>
-    (is_pseudo (EL j b.bb_instructions).inst_opcode \/
-     MEM (EL j b.bb_instructions).inst_opcode [ASSIGN; NOP; MSTORE]) \/
+    ~MEM (EL j b.bb_instructions).inst_opcode
+      [DALLOCA; CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2;
+       INVOKE; RET; DRET; RETFMP; SETFMP; GETFMP; MEMTOP; JMP; JNZ; DJMP] \/
     ?d i. MEM d fn.fn_blocks /\ i < LENGTH d.bb_instructions /\
-      (EL i d.bb_instructions).inst_opcode = (EL j b.bb_instructions).inst_opcode /\
       (d = oc <=> b = tc) /\ (d = oc /\ i = r <=> b = tc /\ j = r') /\
       (^(nb ``^phi_region oa a om oc r d i``) <=> ^(nb ``^phi_region ta a' tm tc r' b j``)) /\
-      (MEM (EL j b.bb_instructions).inst_opcode [JMP; JNZ; DJMP] ==>
-       extend_window_targets (EL i d.bb_instructions) = extend_window_targets (EL j b.bb_instructions))) ==>
+      if MEM (EL j b.bb_instructions).inst_opcode [JMP; JNZ; DJMP] then
+        MEM (EL i d.bb_instructions).inst_opcode [JMP; JNZ; DJMP] /\
+        !dst. MEM dst (extend_window_targets (EL j b.bb_instructions)) ==>
+              MEM dst (extend_window_targets (EL i d.bb_instructions))
+      else (EL i d.bb_instructions).inst_opcode = (EL j b.bb_instructions).inst_opcode) ==>
   ^(nb ``^phi_window g ta a' tm tc r' n``)
 Proof
   cheat
@@ -2332,6 +2336,121 @@ Proof
   `cursor closing.bb_label r < cursor closing.bb_label (SUC r)` by
     metis_tac[prim_recTheory.LESS_SUC_REFL] >>
   fs[] >> decide_tac
+QED
+
+(* ===== Restore carries for a pass that inserts instructions ===== *)
+
+(* No kept source position of the block b, labelled l, is paired with a result
+   position from k up to the one paired with i: an inserted run before i. *)
+val inserted_run = ``\cursor dropped (l:string) (b:basic_block) k i.
+  !m n. k <= m /\ m < cursor l i /\ n < LENGTH b.bb_instructions /\ ~dropped l n ==>
+        cursor l n <> m``;
+
+(* A name of D that an inserted instruction reads is read in the source by the
+   instruction paired with the next kept position of its block. *)
+val inserted_reader = nb ``\cursor dropped D fn g.
+  !l b t k w.
+    lookup_block l fn.fn_blocks = SOME b /\ lookup_block l g.fn_blocks = SOME t /\
+    k < LENGTH t.bb_instructions /\
+    (!n. n < LENGTH b.bb_instructions /\ ~dropped l n ==> cursor l n <> k) /\
+    w IN D /\ MEM (Var w) (EL k t.bb_instructions).inst_operands ==>
+    ?i. i < LENGTH b.bb_instructions /\ ~dropped l i /\ k < cursor l i /\
+        ^inserted_run cursor dropped l b k i /\
+        MEM (Var w) (EL i b.bb_instructions).inst_operands``;
+
+(* Along an inserted run no name of D is written, up to the kept position the
+   run stands before.  By inl_restore_unwritten_interval_path.
+   STATED, NOT PROVED. *)
+Theorem restore_inserted_path:
+  wf_function g /\
+  partition_alignment rewrite inserted cursor moved dropped D fn g /\
+  (!i w. inserted D i /\ w IN D ==> ~MEM w i.inst_outputs) /\
+  lookup_block l fn.fn_blocks = SOME b /\ lookup_block l g.fn_blocks = SOME t /\
+  i < LENGTH b.bb_instructions /\ ~dropped l i /\ k <= cursor l i /\
+  ^(nb ``^inserted_run cursor dropped l b k i``) /\ w IN D ==>
+  RTC (inl_restore_unwritten_edge g w) (l,k) (l,cursor l i)
+Proof
+  cheat
+QED
+
+(* An inserted run before the closing position, or before a kept position inside
+   the window, is inside: the opening position is a kept one, so it is not in
+   the run.  By inl_restore_inside_by_label.  STATED, NOT PROVED. *)
+Theorem restore_inserted_inside:
+  wf_function g /\ MEM ta g.fn_blocks /\ MEM tc g.fn_blocks /\
+  EVERY (\b. MEM b g.fn_blocks) tm /\ MEM t g.fn_blocks /\
+  (ta = tc ==> a' < r') /\
+  (t = ta ==> ?n. n < LENGTH b.bb_instructions /\ ~dropped t.bb_label n /\
+                  a' = cursor t.bb_label n) /\
+  k < cursor t.bb_label i /\
+  ^(nb ``^inserted_run cursor dropped t.bb_label b k i``) /\
+  (t = tc /\ cursor t.bb_label i = r' \/
+   inl_restore_inside ta a' tm tc r' t (cursor t.bb_label i)) ==>
+  inl_restore_inside ta a' tm tc r' t k
+Proof
+  cheat
+QED
+
+(* Confinement for a pass that inserts instructions, drops some and moves none.
+   Suppliers: the pass's alignment text for the pairing, its two reader
+   conditions and the kept ends; restore_window_geometry_insert for the result's
+   window; partition_alignment_pointer_subset for the last hypothesis.
+   STATED, NOT PROVED. *)
+Theorem restore_confined_insert:
+  wf_function fn /\ wf_function g /\ ^(nb ``^phi_window fn oa a om oc r v``) /\
+  ^(nb ``^phi_window g ((B:basic_block -> basic_block) oa) a' (MAP B om) (B oc) r' v``) /\
+  inl_restore_confined fn oa a om oc r /\
+  fn_labels g = fn_labels fn /\ B = (\b. THE (lookup_block b.bb_label g.fn_blocks)) /\
+  partition_alignment rewrite inserted cursor (\l i. F) dropped
+    (pointer_derived_vars fn {v}) fn g /\
+  a' = cursor oa.bb_label a /\ r' = cursor oc.bb_label r /\
+  ~dropped oa.bb_label a /\ ~dropped oc.bb_label r /\
+  (!i j w. rewrite (pointer_derived_vars fn {v}) i j /\
+           w IN pointer_derived_vars fn {v} /\ MEM (Var w) j.inst_operands ==>
+           MEM (Var w) i.inst_operands) /\
+  ^(nb ``^inserted_reader cursor dropped (pointer_derived_vars fn {v}) fn g``) /\
+  pointer_derived_vars g {v} SUBSET pointer_derived_vars fn {v} ==>
+  inl_restore_confined g (B oa) a' (MAP B om) (B oc) r'
+Proof
+  cheat
+QED
+
+(* Redefinition before use for the same passes.  The end facts and the clause on
+   dropped positions are the ones partition_alignment_path_premises_unmoved asks
+   of its cursor.  The other suppliers are restore_confined_insert's.
+   STATED, NOT PROVED. *)
+Theorem restore_redefined_insert:
+  wf_function fn /\ wf_function g /\ fn_labels g = fn_labels fn /\
+  B = (\b. THE (lookup_block b.bb_label g.fn_blocks)) /\
+  partition_alignment rewrite inserted cursor (\l i. F) dropped
+    (pointer_derived_vars fn {v}) fn g /\
+  (!l b t. lookup_block l fn.fn_blocks = SOME b /\ lookup_block l g.fn_blocks = SOME t ==>
+     cursor l (LENGTH b.bb_instructions) = LENGTH t.bb_instructions /\
+     cursor l (LENGTH b.bb_instructions - 1) = LENGTH t.bb_instructions - 1 /\
+     ~dropped l (LENGTH b.bb_instructions - 1) /\
+     !i k. i < k /\ k < LENGTH b.bb_instructions /\ (dropped l i \/ dropped l k) ==>
+           cursor l i <= cursor l k /\
+           (~dropped l i ==> cursor l i < cursor l k)) /\
+  (!l b i w. lookup_block l fn.fn_blocks = SOME b /\ i < LENGTH b.bb_instructions /\
+             dropped l i /\ w IN pointer_derived_vars fn {v} ==>
+             ~MEM w (EL i b.bb_instructions).inst_outputs) /\
+  (!i j. rewrite (pointer_derived_vars fn {v}) i j ==> j.inst_outputs = i.inst_outputs) /\
+  (!i j dst. rewrite (pointer_derived_vars fn {v}) i j /\ is_terminator i.inst_opcode /\
+             MEM dst (extend_window_targets j) ==> MEM dst (extend_window_targets i)) /\
+  (!i j w. rewrite (pointer_derived_vars fn {v}) i j /\
+           w IN pointer_derived_vars fn {v} /\ MEM (Var w) j.inst_operands ==>
+           MEM (Var w) i.inst_operands) /\
+  (!i w. inserted (pointer_derived_vars fn {v}) i /\ w IN pointer_derived_vars fn {v} ==>
+         ~MEM w i.inst_outputs) /\
+  ^(nb ``^inserted_reader cursor dropped (pointer_derived_vars fn {v}) fn g``) /\
+  MEM oc fn.fn_blocks /\ r < LENGTH oc.bb_instructions /\
+  (EL r oc.bb_instructions).inst_opcode = SETFMP /\
+  r' = cursor oc.bb_label r /\ ~dropped oc.bb_label r /\
+  inl_restore_redefined_before_use fn oc r (pointer_derived_vars fn {v}) /\
+  pointer_derived_vars g {v} SUBSET pointer_derived_vars fn {v} ==>
+  inl_restore_redefined_before_use g (B oc) r' (pointer_derived_vars g {v})
+Proof
+  cheat
 QED
 
 Theorem position_alignment_path_premises:

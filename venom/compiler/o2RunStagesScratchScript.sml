@@ -5638,9 +5638,10 @@ Proof
   disch_then ACCEPT_TAC
 QED
 
-(* RevertToAssert at position 22. *)
+(* RevertToAssert at position 22.  ir_supply_inst_ok: the walk's fold hands it to
+   every step (rows_step_contract_if, o2StepFactSchedule). *)
 Theorem rta_transform_function_o2_restore_discipline:
-  ^(transform_keep ``[21]`` ``ir_supply_covers_fn s fn``
+  ^(transform_keep ``[21]`` ``ir_supply_covers_fn s fn /\ ir_supply_inst_ok s``
       ``FST (rtaDefs$rta_transform_function_supply s fn)``)
 Proof
   cheat
@@ -5659,9 +5660,10 @@ Proof
   cheat
 QED
 
-(* LowerDload at position 27. *)
+(* LowerDload at position 27.  ir_supply_inst_ok: the walk's fold hands it to
+   every step (rows_step_contract_if, o2StepFactSchedule). *)
 Theorem lower_dload_function_o2_restore_discipline:
-  ^(transform_keep ``[26]`` ``ir_supply_covers_fn s fn``
+  ^(transform_keep ``[26]`` ``ir_supply_covers_fn s fn /\ ir_supply_inst_ok s``
       ``FST (lowerDloadDefs$lower_dload_function_supply s fn)``)
 Proof
   cheat
