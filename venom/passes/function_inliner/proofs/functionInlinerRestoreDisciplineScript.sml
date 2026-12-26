@@ -4434,7 +4434,7 @@ Proof
 QED
 
 
-Theorem inl_restore_term_is_last[local]:
+Theorem inl_restore_term_is_last:
   bb_well_formed bb /\ get_instruction bb k = SOME i /\ is_terminator i.inst_opcode ==>
   k = PRE (LENGTH bb.bb_instructions) /\ i = LAST bb.bb_instructions
 Proof
@@ -4445,7 +4445,7 @@ Proof
   fs[LAST_EL]
 QED
 
-Theorem inl_restore_term_target[local]:
+Theorem inl_restore_term_target:
   ALL_DISTINCT (fn_labels fn) /\ lookup_block l fn.fn_blocks = SOME bb /\ bb_well_formed bb /\
   extend_window_targets (LAST bb.bb_instructions) = get_successors (LAST bb.bb_instructions) ==>
   (MEM dst (extend_window_targets (LAST bb.bb_instructions)) <=> fn_cfg_edge fn l dst)

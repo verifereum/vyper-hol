@@ -444,7 +444,54 @@ Theorem scfg_wide_bypass_step:
   ^bypass_hyp fn a b out /\ inl_restore_unwritten_edge out v p q ==>
   RTC (inl_restore_unwritten_edge fn v) p q``)
 Proof
-  cheat
+  PairCases_on `p` >> simp[inl_restore_unwritten_edge_def, PULL_EXISTS] >> rpt strip_tac >>
+  rename1 `lookup_block l out.fn_blocks = SOME bb` >>
+  rename1 `get_instruction bb k = SOME i` >>
+  `?src j. l <> b.bb_label /\ lookup_block l fn.fn_blocks = SOME src /\
+      get_instruction src k = SOME j /\ i.inst_outputs = j.inst_outputs /\
+      is_terminator i.inst_opcode = is_terminator j.inst_opcode` by
+    (mp_tac scfg_wide_bypass_lookup_index >>
+     (impl_tac >- (ASM_REWRITE_TAC[] >> metis_tac[])) >>
+     disch_then (qx_choosel_then [`src`, `j`] strip_assume_tac) >>
+     qexistsl_tac [`src`, `j`] >> ASM_REWRITE_TAC[]) >>
+  `!f l bb. wf_function f /\ ^edge_fact f /\ lookup_block l f.fn_blocks = SOME bb ==>
+      ALL_DISTINCT (fn_labels f) /\ bb_well_formed bb /\
+      extend_window_targets (LAST bb.bb_instructions) = get_successors (LAST bb.bb_instructions)` by
+    (simp[wf_function_def, EVERY_MEM] >> metis_tac[lookup_block_member_label]) >>
+  Cases_on `is_terminator i.inst_opcode` >> fs[]
+  >- (
+    `bb_well_formed bb /\ bb_well_formed src` by metis_tac[] >>
+    `i = LAST bb.bb_instructions /\ j = LAST src.bb_instructions` by
+      metis_tac[inl_restore_term_is_last] >>
+    `fn_cfg_edge out l dst` by metis_tac[inl_restore_term_target] >>
+    Cases_on `fn_cfg_edge fn l dst`
+    >- (irule RTC_SINGLE >> simp[inl_restore_unwritten_edge_def, PULL_EXISTS] >>
+        metis_tac[inl_restore_term_target]) >>
+    `dst <> b.bb_label` by
+      (sg `fn_labels out = FILTER (\l. l <> b.bb_label) (fn_labels fn)`
+       >- metis_tac[simplifyCfgGraphShapeTheory.do_merge_jump_labels] >>
+       fs[fn_cfg_edge_def, wf_function_def, fn_succs_closed_def, MEM_FILTER] >> metis_tac[]) >>
+    `l = a.bb_label /\ dst = target` by metis_tac[do_merge_jump_surviving_edge_jnz] >>
+    `fn_cfg_edge fn l b.bb_label /\ fn_cfg_edge fn b.bb_label dst /\
+       lookup_block b.bb_label fn.fn_blocks = SOME b /\ LENGTH b.bb_instructions = 1` by
+      (fs[can_bypass_jump_def, fn_cfg_edge_def] >>
+       conj_tac >- (qexists_tac `a` >> metis_tac[lookup_block_member_label]) >>
+       qexists_tac `b` >> simp[] >> metis_tac[lookup_block_member_label]) >>
+    `MEM b fn.fn_blocks` by metis_tac[lookup_block_member_label] >>
+    `get_instruction b 0 = SOME (LAST b.bb_instructions) /\ is_terminator (LAST b.bb_instructions).inst_opcode /\
+       (LAST b.bb_instructions).inst_outputs = []` by
+      (`bb_well_formed b /\ MEM (LAST b.bb_instructions) b.bb_instructions` by
+         metis_tac[LAST_MEM, bb_well_formed_def] >>
+       conj_tac >- (Cases_on `b.bb_instructions` >> fs[get_instruction_def, LENGTH_EQ_NUM_compute]) >>
+       conj_tac >- (qpat_x_assum `bb_well_formed b` (mp_tac o REWRITE_RULE [bb_well_formed_def]) >> simp[]) >>
+       irule simplifyCfgBypassDataflowTheory.bypassed_block_no_outputs >>
+       metis_tac[]) >>
+    irule RTC_RTC >>
+    qexists_tac `(b.bb_label,0)` >> conj_tac >> irule RTC_SINGLE >>
+    simp[inl_restore_unwritten_edge_def, PULL_EXISTS]
+    >- metis_tac[inl_restore_term_target] >>
+    metis_tac[inl_restore_term_target]) >>
+  irule RTC_SINGLE >> simp[inl_restore_unwritten_edge_def, PULL_EXISTS]
 QED
 
 (* Serves inl_restore_bypass_members (:4640). *)
