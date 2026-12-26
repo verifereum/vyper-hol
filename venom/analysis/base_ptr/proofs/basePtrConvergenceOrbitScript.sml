@@ -2,7 +2,7 @@ Theory basePtrConvergenceOrbit
 Ancestors
   basePtrConvergenceTransfer basePtrConvergenceOrder basePtrDefs
   basePtrProofs allocaRemapSSA venomWf venomInst finite_map list pred_set dfIterateProofs arithmetic
-  venomFnInstsProofs
+  venomFnInstsProofs dfgCorrectnessProof
 
 Theorem inst_output_member:
   inst_output i = SOME out ==> MEM out i.inst_outputs
@@ -154,4 +154,31 @@ Proof
   >> rpt strip_tac
   >- metis_tac[bp_one_pass_inv]
   >> qexists_tac `SUC n` >> simp[FUNPOW_SUC]) >> simp[]
+QED
+
+Theorem bp_ptr_from_op_root_in_dfg:
+  MAP (\i. i.inst_id) (fn_insts fn) =
+    MAP (\i. i.inst_id) (fn_insts base_fn) /\
+  bp_ptr_from_op (bp_analyze cfg base_fn) op = SOME p /\
+  ptr_base p = Allocation aid ==>
+  ?inst. dfg_get_inst_by_id (dfg_build_function fn) aid = SOME inst
+Proof
+  strip_tac >>
+  `bp_map_wf (bp_vars (fn_insts base_fn)) (bp_allocs (fn_insts base_fn))
+    (bp_analyze cfg base_fn)` by
+    (simp[bp_analyze_def] >>
+     qspecl_then [`base_fn`, `cfg.cfg_dfs_pre`] strip_assume_tac
+       (GENL [``fn : ir_function``, ``order : string list``] bp_pass_iterate_orbit) >>
+     simp[] >>
+     qid_spec_tac `n` >> Induct >- simp[bp_map_wf_def, bp_get_ptrs_def] >>
+     simp[FUNPOW_SUC, bp_one_pass_inv]) >>
+  `Allocation aid IN bp_allocs (fn_insts base_fn)` by
+    (Cases_on `op` >> gvs[bp_ptr_from_op_def, AllCaseEqs()] >>
+     rename1 `bp_get_ptrs (bp_analyze cfg base_fn) v = [p]` >>
+     fs[bp_map_wf_def] >>
+     qpat_x_assum `!v. ALL_DISTINCT _ /\ _` (qspec_then `v` mp_tac) >> simp[]) >>
+  `MEM aid (MAP (\i. i.inst_id) (fn_insts fn))` by
+    (qpat_x_assum `MAP _ _ = MAP _ _` SUBST1_TAC >>
+     gvs[bp_allocs_def, MEM_MAP] >> metis_tac[]) >>
+  fs[MEM_MAP] >> gvs[] >> drule dfg_build_function_ids_complete >> simp[]
 QED
