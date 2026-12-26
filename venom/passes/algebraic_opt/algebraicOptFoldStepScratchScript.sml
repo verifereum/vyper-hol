@@ -2603,7 +2603,10 @@ Theorem ao_cmp_flip_function_supply_fields:
   ao_cmp_flip_function_supply dfg s insts fn = (fn',s') ==>
   ?bbs. fn' = fn with fn_blocks := bbs
 Proof
-  cheat
+  simp[ao_cmp_flip_function_supply_def, LET_THM] >> pairarg_tac >> simp[] >>
+  IF_CASES_TAC >- (strip_tac >> qexists_tac `fn.fn_blocks` >> fs[]) >>
+  Cases_on `ao_name_inserts_supply s inserts` >> simp[ao_cmp_flip_apply_fn_def] >>
+  strip_tac >> metis_tac[]
 QED
 
 (* ao_visit_tracks at one visit, of a BALANCE or a SIGNEXTEND the producer
