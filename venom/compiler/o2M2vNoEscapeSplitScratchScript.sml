@@ -417,15 +417,22 @@ Proof
   simp[ptr_run_where_def] >> fs[ptr_discipline_of_def] >> metis_tac[]
 QED
 
-Triviality m2v_ne_call_no_own_root:
-  ^f1_hyps /\ active_inst fn inst s /\ inst.inst_opcode = INVOKE /\
+Theorem m2v_ne_call_no_own_root_where:
+  o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_djmp_inv 8) C.ctx_functions /\
+  o1_initial_state_ok vs /\ ^m2v_src_ok_back /\ src_ok s /\
+  ptr_run_where src_ok F lo C vs /\
+  EVERY m2v_promotable_wf C.ctx_functions /\
+  EVERY m2v_return_size_bounded C.ctx_functions /\
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\
+  active_inst fn inst s /\ inst.inst_opcode = INVOKE /\
   decode_invoke inst = SOME (nm,ops) /\
   aid IN m2v_promoted_ids fn /\ FLOOKUP s.vs_allocas aid = SOME (pb,32) ==>
   ~MEM (SOME (pb,32)) (MAP (op_prov G) ops)
 Proof
   strip_tac >> strip_tac >>
   drule_all decode_invoke_prov_mem >> strip_tac >>
-  drule_all m2v_ne_own_promoted_root >> strip_tac >>
+  drule_all m2v_ne_own_promoted_root_where >> strip_tac >>
   first_x_assum drule_all >> strip_tac >>
   `wf_function fn` by
     (drule frame_reachable_while_unrestricted >> strip_tac >>
@@ -437,10 +444,22 @@ Proof
   metis_tac[m2v_ne_root_not_invoke_operand]
 QED
 
-Triviality m2v_ne_next_excludes_saved_site:
+Triviality m2v_ne_call_no_own_root:
+  ^f1_hyps /\ active_inst fn inst s /\ inst.inst_opcode = INVOKE /\
+  decode_invoke inst = SOME (nm,ops) /\
+  aid IN m2v_promoted_ids fn /\ FLOOKUP s.vs_allocas aid = SOME (pb,32) ==>
+  ~MEM (SOME (pb,32)) (MAP (op_prov G) ops)
+Proof
+  strip_tac >> fs[src_inv_of_def] >>
+  irule (Q.INST [`src_ok` |-> `K T:venom_state -> bool`] m2v_ne_call_no_own_root_where) >>
+  simp[] >> fs[ptr_discipline_of_def] >> simp[ptr_run_where_def] >> metis_tac[]
+QED
+
+Theorem m2v_ne_next_excludes_saved_site_where:
   frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\
-  vs.vs_allocas = FEMPTY /\ ptr_discipline_of F P lo C vs /\
+  vs.vs_allocas = FEMPTY /\ ^m2v_src_ok_back /\ src_ok s /\
+  ptr_run_where src_ok F lo C vs /\
   active_inst fn inst s /\ inst.inst_opcode <> INVOKE /\
   step_inst fuel C inst s = OK t /\
   k < LENGTH stk /\ FLOOKUP (EL k stk).cf_state.vs_allocas aid = SOME (pb,32) /\
@@ -460,8 +479,8 @@ Proof
          drule_then assume_tac frame_reachable_while_unrestricted >>
          `ctx_has_dalloca C` by metis_tac[frame_reachable_dalloca] >>
          `pb + 32 <= w2n vs.vs_initial_fmp` by
-           metis_tac[m2v_ne_caches_below, MEM_EL] >>
-         `allocas_below_fmp s` by (fs[ptr_discipline_of_def] >> metis_tac[]) >>
+           metis_tac[m2v_ne_caches_below_where, MEM_EL] >>
+         `allocas_below_fmp s` by (fs[ptr_run_where_def] >> metis_tac[]) >>
          `s.vs_initial_fmp = vs.vs_initial_fmp` by
            metis_tac[frame_reachable_initial_fmp] >>
          qpat_x_assum `out_prov _ _ _ _ = _` mp_tac >>
@@ -476,10 +495,31 @@ Proof
   gvs[AllCaseEqs()] >> metis_tac[]
 QED
 
+Triviality m2v_ne_next_excludes_saved_site:
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\
+  vs.vs_allocas = FEMPTY /\ ptr_discipline_of F P lo C vs /\
+  active_inst fn inst s /\ inst.inst_opcode <> INVOKE /\
+  step_inst fuel C inst s = OK t /\
+  k < LENGTH stk /\ FLOOKUP (EL k stk).cf_state.vs_allocas aid = SOME (pb,32) /\
+  (!v. FLOOKUP G v <> SOME (pb,32)) /\ ~MEM (SOME (pb,32)) PG ==>
+  !v. FLOOKUP (step_prov PG G inst t) v <> SOME (pb,32)
+Proof
+  strip_tac >>
+  irule (Q.INST [`src_ok` |-> `K T:venom_state -> bool`] m2v_ne_next_excludes_saved_site_where) >>
+  simp[] >> fs[ptr_discipline_of_def] >> simp[ptr_run_where_def] >> metis_tac[]
+QED
+
 (* S9: a suspended frame's promoted site is in no provenance map or
    parameter list above it. *)
-Theorem m2v_ne_saved_promoted_not_in_prov:
-  ^f1_hyps /\
+Theorem m2v_ne_saved_promoted_not_in_prov_where:
+  o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_djmp_inv 8) C.ctx_functions /\
+  o1_initial_state_ok vs /\ ^m2v_src_ok_back /\ src_ok s /\
+  ptr_run_where src_ok F lo C vs /\
+  EVERY m2v_promotable_wf C.ctx_functions /\
+  EVERY m2v_return_size_bounded C.ctx_functions /\
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\
   k < LENGTH stk /\ aid IN m2v_promoted_ids (EL k stk).cf_fn /\
   FLOOKUP (EL k stk).cf_state.vs_allocas aid = SOME (pb,32) ==>
   (!v. FLOOKUP G v <> SOME (pb,32)) /\ ~MEM (SOME (pb,32)) PG /\
@@ -491,7 +531,7 @@ Proof
      frame_reachable_while F Guard vs C stk PG G tn fn inst s ==>
      Guard = (\G tn fn inst s. ~decode_stop G tn fn s) /\
      o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_djmp_inv 8) C.ctx_functions /\
-     o1_initial_state_ok vs /\ src_inv_of F o2_ptr_ok D C vs /\
+     o1_initial_state_ok vs /\ ^m2v_src_ok_back /\ src_ok s /\ ptr_run_where src_ok F lo C vs /\
      EVERY m2v_promotable_wf C.ctx_functions /\
      EVERY m2v_return_size_bounded C.ctx_functions ==>
      !k aid pb. k < LENGTH stk /\ aid IN m2v_promoted_ids (EL k stk).cf_fn /\
@@ -502,26 +542,26 @@ Proof
          ~MEM (SOME (pb,32)) (EL j stk).cf_params`
     suffices_by
       (strip_tac >> strip_tac >> first_x_assum drule >> simp[] >>
-       disch_then (qspecl_then [`k`,`aid`,`pb`] mp_tac) >> simp[]) >>
-  ho_match_mp_tac frame_reachable_while_strongind >> rpt conj_tac
-  >- simp[]
-  >- (rpt gen_tac >> strip_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
+       disch_then (qspecl_then [`k`,`aid`,`pb`] mp_tac) >> simp[] >> metis_tac[]) >>
+  filtered_induct [] >>
+  (qpat_x_assum `(!u v. _) ==> _` mp_tac >> impl_tac >- first_assum ACCEPT_TAC >> strip_tac)
+  >- (rpt gen_tac >> strip_tac >>
       gvs[] >> first_x_assum drule_all >> strip_tac >>
       simp[] >>
-      irule (Q.ISPEC `o2_ptr_ok` (Q.GEN `P` m2v_ne_next_excludes_saved_site)) >>
-      gvs[o1_initial_state_ok_def, src_inv_of_def] >>
+      irule m2v_ne_next_excludes_saved_site_where >>
+      gvs[o1_initial_state_ok_def] >>
       metis_tac[])
-  >- (rpt gen_tac >> strip_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
+  >- (rpt gen_tac >> strip_tac >>
       gvs[] >> first_x_assum drule_all >> strip_tac >>
       metis_tac[entry_prov_identity_absent])
-  >- (rpt gen_tac >> strip_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
+  >- (rpt gen_tac >> strip_tac >>
       Cases_on `k` >> gvs[]
-      >- metis_tac[m2v_ne_call_no_own_root] >>
+      >- metis_tac[m2v_ne_call_no_own_root_where] >>
       rename1 `n < LENGTH stk` >>
       first_x_assum drule_all >> strip_tac >>
       conj_tac >- metis_tac[occurrence_call_identity_absent] >>
       rpt gen_tac >> Cases_on `j` >> simp[] >> metis_tac[])
-  >> rpt gen_tac >> strip_tac >> strip_tac >> rpt gen_tac >> strip_tac >> gvs[] >>
+  >> rpt gen_tac >> strip_tac >> gvs[] >>
   rename1 `k < LENGTH stk` >>
   qpat_assum `!n id b. n < SUC (LENGTH stk) /\ _ ==> _`
     (qspecl_then [`SUC k`,`aid`,`pb`] mp_tac) >>
@@ -535,6 +575,20 @@ Proof
     (rpt gen_tac >> strip_tac >>
      qpat_assum `!j. j < SUC k ==> _` (qspec_then `SUC j` assume_tac) >> fs[listTheory.EL]) >>
   metis_tac[occurrence_return_identity_absent]
+QED
+
+Theorem m2v_ne_saved_promoted_not_in_prov:
+  ^f1_hyps /\
+  k < LENGTH stk /\ aid IN m2v_promoted_ids (EL k stk).cf_fn /\
+  FLOOKUP (EL k stk).cf_state.vs_allocas aid = SOME (pb,32) ==>
+  (!v. FLOOKUP G v <> SOME (pb,32)) /\ ~MEM (SOME (pb,32)) PG /\
+  !j. j < k ==>
+    (!v. FLOOKUP (EL j stk).cf_prov v <> SOME (pb,32)) /\
+    ~MEM (SOME (pb,32)) (EL j stk).cf_params
+Proof
+  strip_tac >> fs[src_inv_of_def] >>
+  irule (Q.INST [`src_ok` |-> `K T:venom_state -> bool`] m2v_ne_saved_promoted_not_in_prov_where) >>
+  simp[] >> fs[ptr_discipline_of_def] >> simp[ptr_run_where_def] >> metis_tac[]
 QED
 
 Triviality m2v_saved_other_site_disjoint:
@@ -590,9 +644,10 @@ QED
      (ptrDiscipline:306) from PG; ADD, SUB, ASSIGN and PHI by first_prov;
      ALLOCA fresh by S3, DALLOCA by S5; return by DRESTRICT.  150-350.
    - Assembly 30-80.  F1 total 400-1,015. *)
-Theorem m2v_saved_promoted_no_escape:
+Theorem m2v_saved_promoted_no_escape_where:
   o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_djmp_inv 8) C.ctx_functions /\
-  o1_initial_state_ok vs /\ src_inv_of F o2_ptr_ok D C vs /\
+  o1_initial_state_ok vs /\ ^m2v_src_ok_back /\ src_ok s /\
+  ptr_run_where src_ok F lo C vs /\
   EVERY m2v_promotable_wf C.ctx_functions /\
   EVERY m2v_return_size_bounded C.ctx_functions /\
   frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
@@ -608,21 +663,38 @@ Proof
   `vs.vs_allocas = FEMPTY` by fs[o1_initial_state_ok_def] >>
   `vs.vs_alloca_next <= pb` by metis_tac[m2v_ne_fixed_prefix] >>
   `frame_cache_separated stk s` by metis_tac[m2v_ne_cache_separated] >>
-  qpat_assum `src_inv_of F _ _ C vs` (strip_assume_tac o REWRITE_RULE [src_inv_of_def]) >>
   `ctx_has_dalloca C ==> pb + 32 <= w2n vs.vs_initial_fmp` by
-    metis_tac[m2v_ne_caches_below] >>
+    metis_tac[m2v_ne_caches_below_where] >>
   `frame_sites (dyn_site C vs) stk PG G s` by
-    (drule (Q.ISPEC `o2_ptr_ok` (Q.GEN `P` ld_guarded_frame_sites)) >>
-     simp[] >> disch_then (qspec_then `lo` mp_tac) >> simp[]) >>
+    (drule ld_guarded_frame_sites_where >> simp[] >>
+     disch_then (qspecl_then [`src_ok`,`lo`] mp_tac) >> simp[] >> metis_tac[]) >>
   qpat_x_assum `MEM f stk` (strip_assume_tac o REWRITE_RULE [MEM_EL]) >>
   gvs[] >>
   rename1 `FLOOKUP (EL k stk).cf_state.vs_allocas aid = SOME (pb,32)` >>
   `(!v. FLOOKUP G v <> SOME (pb,32)) /\ ~MEM (SOME (pb,32)) PG` by
-    (drule_all m2v_ne_saved_promoted_not_in_prov >> simp[]) >>
+    (drule_all m2v_ne_saved_promoted_not_in_prov_where >> simp[]) >>
   `!b sz. (cache_has_site s (b,sz) \/ saved_has_site stk (b,sz) \/
             dyn_site C vs (b,sz)) /\ (b,sz) <> (pb,32) ==>
            pb + 32 <= b \/ b + sz <= pb` by
     (rpt gen_tac >> mp_tac m2v_saved_other_site_disjoint >> asm_rewrite_tac []) >>
   fs[frame_sites_def, prov_sites_def, param_sites_def, EVERY_MEM] >>
   metis_tac[]
+QED
+
+Theorem m2v_saved_promoted_no_escape:
+  o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_djmp_inv 8) C.ctx_functions /\
+  o1_initial_state_ok vs /\ src_inv_of F o2_ptr_ok D C vs /\
+  EVERY m2v_promotable_wf C.ctx_functions /\
+  EVERY m2v_return_size_bounded C.ctx_functions /\
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\
+  MEM f stk /\ aid IN m2v_promoted_ids f.cf_fn /\
+  FLOOKUP f.cf_state.vs_allocas aid = SOME (pb, 32) ==>
+  vs.vs_alloca_next <= pb /\
+  (!v b sz. FLOOKUP G v = SOME (b, sz) ==> pb + 32 <= b \/ b + sz <= pb) /\
+  EVERY (\p. !b sz. p = SOME (b, sz) ==> pb + 32 <= b \/ b + sz <= pb) PG
+Proof
+  strip_tac >> fs[src_inv_of_def] >>
+  irule (Q.INST [`src_ok` |-> `K T:venom_state -> bool`] m2v_saved_promoted_no_escape_where) >>
+  simp[] >> fs[ptr_discipline_of_def] >> simp[ptr_run_where_def] >> metis_tac[]
 QED

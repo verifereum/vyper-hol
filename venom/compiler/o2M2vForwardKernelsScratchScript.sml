@@ -1284,11 +1284,13 @@ Proof
       m2v_promote_inst_def, fresh_inst_id_def]
 QED
 
-Theorem m2v_kept_access_excludes_promoted:
+Theorem m2v_kept_access_excludes_promoted_where:
   ^(bnorm ``
-    !vs C D stk PG G tn fn i s.
+    !vs C stk PG G tn fn i s.
       o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_djmp_inv 8) C.ctx_functions /\
-      o1_initial_state_ok vs /\ src_inv_of F o2_ptr_ok D C vs /\
+      o1_initial_state_ok vs /\ ^m2v_src_ok_back /\ src_ok s /\
+      ptr_run_where src_ok F lo C vs /\
+      mem_inv (\ctx fn i s. src_ok s ==> raw_mem_ok ctx fn i s) C vs /\
       EVERY m2v_promotable_wf C.ctx_functions /\
       EVERY m2v_return_size_bounded C.ctx_functions /\
       EVERY m2v_promo_sizes_bounded C.ctx_functions /\
@@ -1303,9 +1305,8 @@ Proof
   rpt gen_tac >> strip_tac >> rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   `vs.vs_allocas = FEMPTY` by fs[o1_initial_state_ok_def] >>
   drule_then assume_tac frame_reachable_while_unrestricted >>
-  qpat_assum `src_inv_of F _ _ C vs` (strip_assume_tac o REWRITE_RULE [src_inv_of_def]) >>
   `lo <= vs.vs_alloca_next /\ access_ok lo G fn i s` by
-    (fs[ptr_discipline_of_def, ptr_state_ok_def] >> metis_tac[]) >>
+    (fs[o2ConcretizeCutScratchTheory.ptr_run_where_def, ptr_state_ok_def] >> metis_tac[]) >>
   `allocas_from lo s /\ EVERY (\f. allocas_from lo f.cf_state) stk` by
     (drule ld_frame_reachable_allocas_floor >> disch_then (qspec_then `lo` mp_tac) >>
      simp[allocas_from_def] >> metis_tac[]) >>
@@ -1324,12 +1325,12 @@ Proof
   CCONTR_TAC >> reverse (pop_assum (strip_assume_tac o SIMP_RULE (srw_ss())
     [GSPECIFICATION, EXISTS_MEM, in_promoted_region_def]))
   >- (rename1 `FLOOKUP f.cf_state.vs_allocas aid = SOME (pb,32)` >>
-      drule_all m2v_saved_promoted_no_escape >> strip_tac >>
+      drule_all m2v_saved_promoted_no_escape_where >> strip_tac >>
       `pb + 32 <= a \/ a+n <= pb` by metis_tac[] >> decide_tac) >>
   rename1 `FLOOKUP s.vs_allocas aid = SOME (pb,32)` >>
   `frame_sites (dyn_site C vs) stk PG G s` by
-    (drule (Q.ISPEC `o2_ptr_ok` (Q.GEN `P` ld_guarded_frame_sites)) >>
-     simp[] >> disch_then (qspec_then `lo` mp_tac) >> simp[]) >>
+    (drule ld_guarded_frame_sites_where >> simp[] >>
+     disch_then (qspecl_then [`src_ok`,`lo`] mp_tac) >> simp[] >> metis_tac[]) >>
   `frame_cache_separated stk s` by metis_tac[m2v_ne_cache_separated] >>
   `cache_has_site s (a,n) \/ saved_has_site stk (a,n) \/ dyn_site C vs (a,n)` by
     (fs[frame_sites_def, prov_sites_def] >> metis_tac[]) >>
@@ -1338,7 +1339,7 @@ Proof
       `a = pb /\ n = 32` by metis_tac[frame_cache_separated_local, alloca_inv_byte_unique] >> gvs[] >>
       `?root. MEM root (fn_insts fn) /\ root.inst_id = aid /\
          root.inst_opcode = ALLOCA /\ root.inst_outputs = [v]` by
-        (drule_all m2v_ne_own_promoted_root >> metis_tac[]) >>
+        (drule_all m2v_ne_own_promoted_root_where >> metis_tac[]) >>
       `MEM fn C.ctx_functions` by metis_tac[frame_reachable_functions_member] >>
       `wf_function fn /\ fn_inst_wf fn /\ ssa_form fn` by metis_tac[m2v_row8_source_facts] >>
       `?p. MEM (v,p,32) (m2v_promo_list fn)` by
@@ -1349,13 +1350,37 @@ Proof
            (irule frameRawProjectionTheory.frame_reachable_raw >> simp[] >>
             qexistsl_tac [`G`, `PG`, `stk`, `tn`] >> simp[]) >>
          `alloca_bridge fn s` by
-           (drule m2v_raw_alloca_bridge >> simp[] >> metis_tac[m2v_row8_source_facts]) >>
+           (drule m2v_raw_alloca_bridge_where >> disch_then (qspec_then `src_ok` mp_tac) >>
+            simp[] >> metis_tac[m2v_row8_source_facts]) >>
          metis_tac[alloca_bridge_entry_sz]) >>
       metis_tac[]) >>
+  drule m2v_ne_caches_below_where >> disch_then (qspecl_then [`src_ok`,`lo`] strip_assume_tac) >>
   fs[saved_has_site_def, dyn_site_def] >>
   `a+n <= pb \/ pb+32 <= a` by
-    metis_tac[frame_cache_current_saved_disjoint, m2v_ne_caches_below, arithmeticTheory.LESS_EQ_TRANS] >>
+    metis_tac[frame_cache_current_saved_disjoint, arithmeticTheory.LESS_EQ_TRANS] >>
   decide_tac
+QED
+
+Theorem m2v_kept_access_excludes_promoted:
+  ^(bnorm ``
+    !vs C D stk PG G tn fn i s.
+      o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_djmp_inv 8) C.ctx_functions /\
+      o1_initial_state_ok vs /\ src_inv_of F o2_ptr_ok D C vs /\
+      EVERY m2v_promotable_wf C.ctx_functions /\
+      EVERY m2v_return_size_bounded C.ctx_functions /\
+      EVERY m2v_promo_sizes_bounded C.ctx_functions /\
+      frame_reachable_while F ^m2v_Q vs C stk PG G tn fn i s /\
+      active_inst fn i s /\ ~decode_stop G tn fn s /\
+      ~in_revert_forward fn s /\
+      (!v p. MEM (v,p,32) (m2v_promo_list fn) ==> ~MEM (Var v) i.inst_operands) ==>
+      !off len b.
+        MEM (off,len) (source_memory_read_ranges i s ++ source_memory_write_ranges i s) /\
+        off <= b /\ b < off + len ==> b NOTIN ^m2v_promoted_bytes fn s stk``)
+Proof
+  rpt gen_tac >> strip_tac >> fs[src_inv_of_def] >>
+  mp_tac (Q.SPECL [`vs`,`C`,`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`]
+    (Q.INST [`src_ok` |-> `K T:venom_state -> bool`, `lo` |-> `lo`] m2v_kept_access_excludes_promoted_where)) >>
+  impl_tac >- (fs[mem_inv_raw_reachable, ptr_discipline_of_def, o2ConcretizeCutScratchTheory.ptr_run_where_def] >> metis_tac[]) >> simp[]
 QED
 
 Theorem m2v_kept_return_access:

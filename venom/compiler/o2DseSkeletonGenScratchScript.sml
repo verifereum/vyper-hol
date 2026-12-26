@@ -1150,74 +1150,9 @@ val m2v_src_ok_back = ``!u v:venom_state.
 
 
 
-(* m2v_ne_call_no_own_root (o2M2vNoEscapeSplitScratch) at src_ok. *)
-Theorem m2v_ne_call_no_own_root_where:
-  o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_djmp_inv 8) C.ctx_functions /\
-  o1_initial_state_ok vs /\ ^m2v_src_ok_back /\ src_ok s /\
-  ptr_run_where src_ok F lo C vs /\
-  EVERY m2v_promotable_wf C.ctx_functions /\
-  EVERY m2v_return_size_bounded C.ctx_functions /\
-  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
-    vs C stk PG G tn fn inst s /\
-  active_inst fn inst s /\ inst.inst_opcode = INVOKE /\
-  decode_invoke inst = SOME (nm,ops) /\
-  aid IN m2v_promoted_ids fn /\ FLOOKUP s.vs_allocas aid = SOME (pb,32) ==>
-  ~MEM (SOME (pb,32)) (MAP (op_prov G) ops)
-Proof
-  cheat
-QED
 
-(* m2v_ne_next_excludes_saved_site (o2M2vNoEscapeSplitScratch) at src_ok. *)
-Theorem m2v_ne_next_excludes_saved_site_where:
-  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
-    vs C stk PG G tn fn inst s /\
-  vs.vs_allocas = FEMPTY /\ ^m2v_src_ok_back /\ src_ok s /\
-  ptr_run_where src_ok F lo C vs /\
-  active_inst fn inst s /\ inst.inst_opcode <> INVOKE /\
-  step_inst fuel C inst s = OK t /\
-  k < LENGTH stk /\ FLOOKUP (EL k stk).cf_state.vs_allocas aid = SOME (pb,32) /\
-  (!v. FLOOKUP G v <> SOME (pb,32)) /\ ~MEM (SOME (pb,32)) PG ==>
-  !v. FLOOKUP (step_prov PG G inst t) v <> SOME (pb,32)
-Proof
-  cheat
-QED
 
-(* m2v_ne_saved_promoted_not_in_prov (o2M2vNoEscapeSplitScratch) at src_ok. *)
-Theorem m2v_ne_saved_promoted_not_in_prov_where:
-  o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_djmp_inv 8) C.ctx_functions /\
-  o1_initial_state_ok vs /\ ^m2v_src_ok_back /\ src_ok s /\
-  ptr_run_where src_ok F lo C vs /\
-  EVERY m2v_promotable_wf C.ctx_functions /\
-  EVERY m2v_return_size_bounded C.ctx_functions /\
-  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
-    vs C stk PG G tn fn inst s /\
-  k < LENGTH stk /\ aid IN m2v_promoted_ids (EL k stk).cf_fn /\
-  FLOOKUP (EL k stk).cf_state.vs_allocas aid = SOME (pb,32) ==>
-  (!v. FLOOKUP G v <> SOME (pb,32)) /\ ~MEM (SOME (pb,32)) PG /\
-  !j. j < k ==>
-    (!v. FLOOKUP (EL j stk).cf_prov v <> SOME (pb,32)) /\
-    ~MEM (SOME (pb,32)) (EL j stk).cf_params
-Proof
-  cheat
-QED
 
-(* m2v_saved_promoted_no_escape (o2M2vNoEscapeSplitScratch) at src_ok. *)
-Theorem m2v_saved_promoted_no_escape_where:
-  o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_djmp_inv 8) C.ctx_functions /\
-  o1_initial_state_ok vs /\ ^m2v_src_ok_back /\ src_ok s /\
-  ptr_run_where src_ok F lo C vs /\
-  EVERY m2v_promotable_wf C.ctx_functions /\
-  EVERY m2v_return_size_bounded C.ctx_functions /\
-  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
-    vs C stk PG G tn fn inst s /\
-  MEM f stk /\ aid IN m2v_promoted_ids f.cf_fn /\
-  FLOOKUP f.cf_state.vs_allocas aid = SOME (pb, 32) ==>
-  vs.vs_alloca_next <= pb /\
-  (!v b sz. FLOOKUP G v = SOME (b, sz) ==> pb + 32 <= b \/ b + sz <= pb) /\
-  EVERY (\p. !b sz. p = SOME (b, sz) ==> pb + 32 <= b \/ b + sz <= pb) PG
-Proof
-  cheat
-QED
 
 Triviality m2v_mstore_base_provenance:
   access_ok lo G fn inst s /\ ~in_revert_forward fn s /\ lo <= w2n a /\
@@ -3728,26 +3663,6 @@ Proof
   cheat
 QED
 
-Theorem m2v_kept_access_excludes_promoted_where:
-  ^(bnorm ``
-    !vs C stk PG G tn fn i s.
-      o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_djmp_inv 8) C.ctx_functions /\
-      o1_initial_state_ok vs /\ ^m2v_src_ok_back /\ src_ok s /\
-      ptr_run_where src_ok F lo C vs /\
-      mem_inv (\ctx fn i s. src_ok s ==> raw_mem_ok ctx fn i s) C vs /\
-      EVERY m2v_promotable_wf C.ctx_functions /\
-      EVERY m2v_return_size_bounded C.ctx_functions /\
-      EVERY m2v_promo_sizes_bounded C.ctx_functions /\
-      frame_reachable_while F ^m2v_Q vs C stk PG G tn fn i s /\
-      active_inst fn i s /\ ~decode_stop G tn fn s /\
-      ~in_revert_forward fn s /\
-      (!v p. MEM (v,p,32) (m2v_promo_list fn) ==> ~MEM (Var v) i.inst_operands) ==>
-      !off len b.
-        MEM (off,len) (source_memory_read_ranges i s ++ source_memory_write_ranges i s) /\
-        off <= b /\ b < off + len ==> b NOTIN ^m2v_promoted_bytes fn s stk``)
-Proof
-  cheat
-QED
 
 Theorem m2v_kept_pair_carry[local]:
   ^m2v_kept_pair_carry_statement
