@@ -1,6 +1,6 @@
 Theory firstRepeatAlgebraicOrigins
 Ancestors
-  firstRepeatPhi firstRepeatPhiOrigins algebraicOptDefs algebraicOptMainShapeProofs
+  firstRepeatPhi firstRepeatPhiOrigins firstRepeatAlgebraicOpt algebraicOptDefs algebraicOptMainShapeProofs
   algebraicOptChainProofs algebraicOptSupplyProofs algebraicOptCmpCoherenceProofs
   algebraicOptCmpLayoutProofs algebraicOptShapeProofs algebraicOptWfProofs
   unitShapeDefs venomInst venomWf irSupply passSharedDefs
@@ -106,7 +106,18 @@ Triviality main_blocks_origin:
   ?i. MEM i (fn_insts fn) /\ MEM v i.inst_outputs /\
     i.inst_opcode <> ASSIGN /\ i.inst_opcode <> PHI
 Proof
-  cheat
+  qid_spec_tac `s'` >> qid_spec_tac `fn'` >> qid_spec_tac `s` >>
+  qid_spec_tac `fn` >> Induct_on `ps` >- (simp[] >> metis_tac[]) >> simp[] >>
+  rpt gen_tac >> Cases_on `ao_visit ra targets (fn,s) h` >>
+  strip_tac >> gvs[] >>
+  drule_all ao_transform_insts_supply_mono >> strip_tac >>
+  drule_all ao_transform_insts_supply_bound >> strip_tac >>
+  `fn_inst_ids_distinct q` by
+    (fs[ao_fn_inst_ids_distinct_alt] >>
+     metis_tac[ao_transform_insts_supply_distinct_ids]) >>
+  `MEM v r.irs_used_vars` by fs[SUBSET_DEF] >>
+  first_x_assum drule_all >> strip_tac >>
+  metis_tac[main_insts_origin]
 QED
 
 (* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
@@ -134,7 +145,11 @@ Triviality main_blocks_phi_origin:
   ?i d. MEM i (fn_insts fn) /\ i.inst_opcode = PHI /\
     j = ao_resolve_iszero_inst (ao_live_targets d targets) i
 Proof
-  cheat
+  strip_tac >>
+  qpat_x_assum `MEM j (fn_insts fn')` mp_tac >>
+  simp[fn_insts_def, MEM_fn_insts_blocks_iff] >> strip_tac >>
+  drule_all firstRepeatAlgebraicOptTheory.main_phi_source >>
+  simp[fn_insts_def, MEM_fn_insts_blocks_iff] >> metis_tac[]
 QED
 
 Triviality offset_copies:
@@ -195,7 +210,40 @@ Triviality main_origins:
       (fn0,s) (ao_places fn0) = (mid,s1) ==>
   fn_phi_operand_defs_assign_or_phi mid
 Proof
-  cheat
+  strip_tac >>
+  drule ao_offset_function_insts >> strip_tac >>
+  drule_all ao_offset_function_vars >> simp[EVERY_MEM] >> strip_tac >>
+  `ao_compute_fn_iszero_targets fn0 = ao_compute_fn_iszero_targets fn` by
+    simp[ao_compute_fn_iszero_targets_def, ao_compute_iszero_targets_offset] >>
+  `fn_inst_ids_distinct fn0 /\
+    EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts fn0)` by
+    (imp_res_tac ao_offset_function_ids_outputs >>
+     imp_res_tac ao_initial_inst_id_bound >>
+     fs[ao_fn_inst_ids_distinct_alt, EVERY_MAP, combinTheory.o_DEF,
+        ao_handle_offset_inst_shape]) >>
+  simp[fn_phi_operand_defs_assign_or_phi_def] >> rpt strip_tac >>
+  drule_all (Q.INST [`j` |-> `phi`] main_blocks_phi_origin) >> strip_tac >>
+  `MEM i (fn_insts fn)` by
+    (qpat_x_assum `MEM i (fn_insts fn0)` mp_tac >> simp[MEM_MAP] >>
+     metis_tac[ao_handle_offset_inst_shape, offset_copies]) >>
+  `set (MAP FST (ao_live_targets d (ao_compute_fn_iszero_targets fn0))) SUBSET
+    set (MAP FST (ao_compute_fn_iszero_targets fn))` by
+    (`set (ao_live_targets d (ao_compute_fn_iszero_targets fn0)) SUBSET
+        set (ao_compute_fn_iszero_targets fn0)` by irule ao_live_targets_subset >>
+     fs[SUBSET_DEF, MEM_MAP] >> metis_tac[]) >>
+  `phi = i` by metis_tac[algebraic_opt_phi_iszero_identity] >>
+  `set (inst_ir_vars i) SUBSET set s.irs_used_vars` by metis_tac[] >>
+  `MEM v s.irs_used_vars` by metis_tac[phi_var_covered] >>
+  CCONTR_TAC >> fs[DE_MORGAN_THM] >>
+  drule_all (Q.INST [`j` |-> `inst`, `v` |-> `v`] main_blocks_origin) >>
+  strip_tac >> rename1 `MEM bad (fn_insts fn0)` >>
+  `MEM bad (MAP ao_handle_offset_inst (fn_insts fn))` by metis_tac[] >>
+  pop_assum (strip_assume_tac o REWRITE_RULE [MEM_MAP]) >>
+  rename1 `bad = ao_handle_offset_inst src` >>
+  `MEM v src.inst_outputs` by metis_tac[ao_handle_offset_inst_shape] >>
+  `src.inst_opcode = ASSIGN \/ src.inst_opcode = PHI` by
+    metis_tac[fn_phi_operand_defs_assign_or_phi_def] >>
+  metis_tac[offset_copies]
 QED
 
 (* TO DELETE - nothing cites it once the pass is one fold.
@@ -322,5 +370,17 @@ Theorem algebraic_opt_phi_operand_defs_assign_or_phi:
    ao_transform_function_supply supply func = (func',supply') ==>
    fn_phi_operand_defs_assign_or_phi func') : bool
 Proof
-  cheat
+  strip_tac >>
+  qpat_x_assum `ao_transform_function_supply _ _ = _` mp_tac >>
+  simp[ao_transform_function_supply_def] >>
+  qabbrev_tac `fn0 = func with fn_blocks :=
+    MAP (\bb. bb with bb_instructions :=
+      MAP ao_handle_offset_inst bb.bb_instructions) func.fn_blocks` >>
+  Cases_on `FOLDL (ao_visit (range_analyze func) (ao_compute_fn_iszero_targets fn0))
+    (fn0,supply) (ao_places fn0)` >> simp[] >> strip_tac >>
+  `fn0 = func with fn_blocks :=
+    MAP (\bb. bb with bb_instructions :=
+      MAP ao_handle_offset_inst bb.bb_instructions) func.fn_blocks` by simp[Abbr `fn0`] >>
+  `fn_inst_ids_distinct func` by fs[wf_function_def] >>
+  drule_all main_origins >> metis_tac[post_cmp_origins]
 QED
