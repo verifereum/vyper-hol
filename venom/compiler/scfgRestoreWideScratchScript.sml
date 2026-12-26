@@ -16,7 +16,7 @@ Ancestors
   simplifyCfgDefs simplifyCfgReachuses simplifyCfgBypassClosure simplifyCfgPhiProps
   simplifyCfgMergePaths simplifyCfgStruct o2ScfgDjumpPhiFixups
   simplifyCfgShape simplifyCfgReferences simplifyCfgLabelProps
-  simplifyCfgMergeClosure simplifyCfgBypassPrecondition simplifyCfgPhiRepair
+  simplifyCfgMergeClosure simplifyCfgBypassPrecondition simplifyCfgBypassShape simplifyCfgPhiRepair
   firstRepeatTargetScope o2WalkSimplifyCfgShape simplifyCfgWfssa venomFnInstsProofs
   makeSsaOrder simplifyCfgFixupStatic simplifyCfgPhiBlockSemantics
   makeSsaRestoreCarryScratch o2RestoreInterfaceScratch venomExecProofs runtimePeakMemoryCode
@@ -532,7 +532,44 @@ Theorem scfg_wide_discipline_bypass:
   ^bypass_hyp fn a b out /\ ^discipline phis fn ==>
   ^discipline phis out``)
 Proof
-  cheat
+  strip_tac >> simp[inl_restore_discipline_def] >> rpt strip_tac >>
+  `?src. MEM src fn.fn_blocks /\ closing = scfg_bypass_block a b src` by
+    (`MEM closing out.fn_blocks <=>
+      ?bb. MEM bb fn.fn_blocks /\ bb.bb_label <> b.bb_label /\
+        closing = scfg_bypass_block a b bb` by
+      (MATCH_MP_TAC scfg_wide_bypass_members >> ASM_REWRITE_TAC[] >> metis_tac[]) >>
+     metis_tac[scfg_wide_bypass_members]) >>
+  `r < LENGTH src.bb_instructions` by fs[] >>
+  `EL r closing.bb_instructions = EL r src.bb_instructions` by
+    (fs[scfg_bypass_block_def, EL_MAP] >>
+     mp_tac (Q.INST [`A` |-> `a.bb_label`, `B` |-> `b.bb_label`,
+       `target` |-> `HD (bb_succs b)`, `l` |-> `src.bb_label`, `i` |-> `EL r src.bb_instructions`]
+       scfg_bypass_image_opcode) >>
+     simp[] >> strip_tac >>
+     irule scfg_bypass_image_ordinary >> simp[is_terminator_def]) >>
+  `(EL r src.bb_instructions).inst_opcode = SETFMP` by metis_tac[] >>
+  qpat_x_assum `^(nb “^discipline phis fn”)` (mp_tac o REWRITE_RULE [inl_restore_discipline_def]) >>
+  disch_then (qspecl_then [`src`, `r`] mp_tac) >> simp[] >> strip_tac >>
+  rename1 `EVERY _ (inl_restore_interior opening j mids src r)` >>
+  qexistsl_tac [`scfg_bypass_block a b opening`, `j`,
+    `MAP (scfg_bypass_block a b) (FILTER (\bb. bb.bb_label <> b.bb_label) mids)`, `v`] >>
+  conj_tac
+  >- (mp_tac (Q.INST [`opening` |-> `opening:basic_block`, `j` |-> `j:num`,
+        `mids` |-> `mids:basic_block list`, `closing` |-> `src:basic_block`,
+        `r` |-> `r:num`, `v` |-> `v:string`] scfg_wide_bypass_window) >>
+      (impl_tac >- (simp[] >> metis_tac[])) >> strip_tac >> gvs[]) >>
+  conj_tac
+  >- (mp_tac (Q.INST [`opening` |-> `opening:basic_block`, `j` |-> `j:num`,
+        `mids` |-> `mids:basic_block list`, `closing` |-> `src:basic_block`,
+        `r` |-> `r:num`, `v` |-> `v:string`] scfg_wide_bypass_confined) >>
+      (impl_tac >- (simp[] >> metis_tac[])) >> simp[]) >>
+  `pointer_derived_vars out {v} SUBSET pointer_derived_vars fn {v}` by
+    (irule scfg_wide_bypass_derived >> ASM_REWRITE_TAC[] >> metis_tac[]) >>
+  mp_tac (Q.INST [`closing` |-> `src:basic_block`, `r` |-> `r:num`,
+    `roots` |-> `pointer_derived_vars fn {v}`,
+    `kept_roots` |-> `pointer_derived_vars out {v}`]
+    scfg_wide_bypass_redefined) >>
+  (impl_tac >- (simp[] >> metis_tac[])) >> simp[]
 QED
 
 (* ===== The chain merge ===== *)
