@@ -28,7 +28,7 @@ Ancestors
   unitShapeDefs
   phiOrigins phiDefs o2LatePhiElim
   phiCopyRegion
-  makeSsaRestoreCarryScratch[qualified]
+  makeSsaRestoreCarryScratch[qualified] scfgRestoreWideScratch[qualified]
   finite_map pred_set sccpSound venomState dfAnalyzeDefs venomWfProps
   sccpConvergence tailMergeStep venomInstProofs1 rich_list
   o2LateSccp o2FmpHandoffDynRoots frameCfgBoundary cfgAnalysisProps
@@ -3113,7 +3113,18 @@ Theorem o2_restore_discipline_of_inl:
              get_successors (LAST bb.bb_instructions)) fn.fn_blocks ==>
   ^(nb ``^o2_restore_discipline fn``)
 Proof
-  cheat
+  strip_tac >>
+  asm_simp_tac bool_ss [Once scfgRestoreWideScratchTheory.scfg_wide_discipline_o2] >>
+  qpat_assum `EVERY _ fn.fn_blocks` (fn edge =>
+    qpat_assum `inl_restore_discipline fn` (fn landed =>
+      assume_tac (MATCH_MP (iffLR (MATCH_MP
+        scfgRestoreWideScratchTheory.scfg_wide_discipline_landed edge)) landed))) >>
+  rpt gen_tac >> strip_tac >>
+  qpat_assum `!closing r. _ ==> ?opening a mids v. _`
+    (qspecl_then [`closing`, `r`] (drule_all_then
+      (qx_choosel_then [`opening`, `a`, `mids`, `v`] strip_assume_tac))) >>
+  qexistsl_tac [`opening`, `a`, `mids`, `v`] >>
+  ASM_REWRITE_TAC[] >> fs[EVERY_MEM] >> metis_tac[]
 QED
 
 (* The owed analogues of the lowering's window lemmas, each the landed
