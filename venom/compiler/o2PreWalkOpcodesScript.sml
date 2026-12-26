@@ -1,7 +1,7 @@
 Theory o2PreWalkOpcodes
 Ancestors
   cfgTransform copyFwdLabels o2ForwardingStageMap o2RowCopyForwarding
-  list mappedFnProperty
+  list mappedFnProperty readonlyInvokeCopyFwdPlan
   simplifyCfgDefs simplifyCfgInvariant unitLabelMap
   unitShapeDefs o2UnitShapeDefs venomFnScheduleRunner venomPipelineRunnerProps
   venomInst venomPassDispatcher venomPipelineRunner venomWf
@@ -41,11 +41,11 @@ Proof
            (once_rewrite_tac[ircf_transform_function_with_blocks] >> simp[]) >>
          mp_tac (Q.INST [`f` |-> `fn`, `g` |-> `ircf_transform_function meta fns rma fn`]
            forwarding_opcode_projection) >> simp[])
-     >> mp_tac (Q.INST [`f` |-> `fn`] ricf_transform_wf_cfg_opcodes) >>
+     >> rename1 `ricf_transform_function _ _ _ _ fn = SOME next_fn` >>
+     drule_then assume_tac ricf_transform_function_fn_name >>
+     mp_tac (Q.INST [`f` |-> `fn`, `out` |-> `next_fn`] ricf_transform_wf_cfg_opcodes) >>
      simp[] >> strip_tac >>
-     `(ricf_transform_function rule meta fns rma fn).fn_name = fn.fn_name` by
-       (once_rewrite_tac[ricf_transform_function_with_blocks] >> simp[]) >>
-     mp_tac (Q.INST [`f` |-> `fn`, `g` |-> `ricf_transform_function rule meta fns rma fn`]
+     mp_tac (Q.INST [`f` |-> `fn`, `g` |-> `next_fn`]
        forwarding_opcode_projection) >> simp[]) >>
   simp[]
 QED

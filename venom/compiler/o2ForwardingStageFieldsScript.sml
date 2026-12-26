@@ -115,8 +115,9 @@ Proof
       >- (mp_tac (BETA_RULE (Q.INST [`f` |-> `fn`, `extra` |-> `K (K T)`]
             ircf_transform_inst_shape_with)) >>
           simp[] >> strip_tac >> metis_tac[BETA_RULE forwarding_label_uses])
-      >> mp_tac (BETA_RULE (Q.INST [`f` |-> `fn`, `extra` |-> `K (K T)`]
-           ricf_transform_inst_shape_with)) >>
+      >> rename1 `ricf_transform_function _ _ _ _ fn = SOME next_fn` >>
+      mp_tac (BETA_RULE (Q.INST [`f` |-> `fn`, `out` |-> `next_fn`,
+        `extra` |-> `K (K T)`] ricf_transform_inst_shape_with)) >>
       simp[] >> strip_tac >> metis_tac[BETA_RULE forwarding_label_uses]) >>
   disch_then (mp_tac o List.last o CONJUNCTS) >>
   PURE_REWRITE_TAC[EVERY_MEM] >> metis_tac[]
