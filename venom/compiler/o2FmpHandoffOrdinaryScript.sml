@@ -1494,7 +1494,7 @@ Proof
 QED
 
 Theorem fmp_handoff_source_ordinary_opcode:
-  MEM i (fn_insts g) /\ pre_fmp_syntax_ok g /\ fn_static_ptr_ok P g /\
+  MEM i (fn_insts g) /\ pre_fmp_syntax_ok g /\ fn_static_o2_ptr_ok P g /\
   EVERY (\j. j.inst_opcode <> ALLOCA) (fn_insts g) /\
   i.inst_opcode <> PHI /\ i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode ==>
   i.inst_opcode = DALLOCA \/ i.inst_opcode = SETFMP \/ i.inst_opcode = RETPC_PARAM \/
@@ -1504,8 +1504,8 @@ Proof
   irule fmp_handoff_ordinary_opcode >> simp[MEM] >>
   qpat_assum `pre_fmp_syntax_ok g`
     (mp_tac o Q.SPEC `i` o SRULE [pre_fmp_syntax_ok_def, LET_THM, EVERY_MEM]) >>
-  qpat_assum `fn_static_ptr_ok P g`
-    (mp_tac o Q.SPEC `i` o CONJUNCT1 o REWRITE_RULE [fn_static_ptr_ok_def]) >>
+  qpat_assum `fn_static_o2_ptr_ok P g`
+    (mp_tac o Q.SPEC `i` o CONJUNCT1 o REWRITE_RULE [fn_static_o2_ptr_ok_def]) >>
   qpat_assum `EVERY _ (fn_insts g)` (mp_tac o Q.SPEC `i` o SRULE [EVERY_MEM]) >>
   simp[] >> strip_tac >> strip_tac >> gvs[]
 QED

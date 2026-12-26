@@ -613,7 +613,7 @@ Proof
      mp_tac (Q.INST [`P` |-> `P`, `env` |-> `env`, `eb` |-> `fmp_frame_base raw0 stk`]
        fmp_frame_covers_live_step) >>
      simp[strip_dalloca_restores_insts, MEM_FILTER] >>
-     disch_then irule >> first_assum ACCEPT_TAC) >>
+     disch_then irule >> metis_tac[fn_static_ptr_ok_o2]) >>
   `!env id. fmp_base_analyze (fn_insts (strip_dalloca_restores fn)) = SOME env /\
       ~fmp_allocation_live env (fn_insts (strip_dalloca_restores fn)) live id ==>
     ~fmp_allocation_live env (fn_insts (strip_dalloca_restores fn)) live' id` by

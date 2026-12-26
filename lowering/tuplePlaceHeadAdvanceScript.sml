@@ -2,7 +2,6 @@
 Theory tuplePlaceHeadAdvance
 Ancestors
   tuplePlaceHead tuplePlacePointerReady freshWrites
-  tuplePlaceFramedStore tuplePlaceOwnedValueFrame tuplePlaceEqualMemory tuplePlaceBorrowStore
 
 Theorem tuple_place_snapshot_endpoint:
   tuple_place_snapshot cenv cx es lo hi tys ltys ltvs w s /\ hi <= hi' /\

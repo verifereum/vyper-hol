@@ -1,6 +1,6 @@
 Theory exprSimAbiEncodeConcreteResources
 Ancestors
-  exprSimAbiEncodeConcreteBuiltinWrappers abiEncodeWindowBuiltin
+  abiEncodeWindowBuiltin
   abiBuiltinEncodeCorrect abiBuiltinAllocation abiBuiltinEncodeSetup abiEncoderWindowContract
   abiDecoderContract abiEncoderAdmissible venomMemDefs venomState
   compileEnv finite_map words list

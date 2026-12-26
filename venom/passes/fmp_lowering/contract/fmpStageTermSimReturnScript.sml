@@ -10,14 +10,14 @@ Ancestors
   finite_map pred_set list pointerConfinedDefs memLocDefs unitShapeDefs
 
 Theorem fmp_return_size_prov[local]:
-  ptr_use_static_ok P pv inst /\ FDOM G SUBSET pv /\
+  ptr_use_static_o2_ok P pv inst /\ FDOM G SUBSET pv /\
   inst.inst_opcode = RETURN /\ inst.inst_operands = [addr;sz] ==>
   op_prov G sz = NONE
 Proof
   strip_tac >> Cases_on `sz` >> simp[op_prov_def] >>
   rename1 `FLOOKUP G v` >> Cases_on `FLOOKUP G v` >> simp[] >>
   `v IN pv` by (fs[SUBSET_DEF, FLOOKUP_DEF] >> metis_tac[]) >>
-  gvs[ptr_use_static_ok_def, is_pointer_preserving_op_def,
+  gvs[ptr_use_static_o2_ok_def, ptr_addr_only_def, is_pointer_preserving_op_def,
       mem_read_ops_def, mem_write_ops_def] >>
   Cases_on `addr = Var v` >> gvs[]
 QED
@@ -42,7 +42,7 @@ QED
 
 Theorem fmp_return_slice[local]:
   wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
-  taint_ok fn tn inst s /\ ptr_use_static_ok P (fn_pv P fn) inst /\ FDOM G SUBSET fn_pv P fn /\
+  taint_ok fn tn inst s /\ ptr_use_static_o2_ok P (fn_pv P fn) inst /\ FDOM G SUBSET fn_pv P fn /\
   fmp_focus_rel_at infos ctx runner seed D sm fmp0 raw0 eom eb elo lo T
     fn fn' PG G tn s t floor /\
   lo < dimword (:256) /\ access_ok (fmp_memory_ceiling eom floor) G fn inst s /\
@@ -83,7 +83,7 @@ QED
 
 Theorem fmp_focus_return_halt:
   wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
-  taint_ok fn tn inst s /\ ptr_use_static_ok P (fn_pv P fn) inst /\ FDOM G SUBSET fn_pv P fn /\
+  taint_ok fn tn inst s /\ ptr_use_static_o2_ok P (fn_pv P fn) inst /\ FDOM G SUBSET fn_pv P fn /\
   fmp_focus_rel_at infos ctx runner seed D sm fmp0 raw0 eom eb elo lo T
     fn fn' PG G tn s t floor /\
   lo < dimword (:256) /\ access_ok (fmp_memory_ceiling eom floor) G fn inst s /\
@@ -151,7 +151,7 @@ Proof
   `taint_ok fn tn inst s` by metis_tac[] >>
   `taint_within F D C vs` by fs[fmp_stage_ctx_def, o1_inv_def, o1_static_inv_def] >>
   `FDOM G SUBSET fn_pv P fn` by metis_tac[fmp_stage_prov_support] >>
-  `ptr_use_static_ok P (fn_pv P fn) inst` by
+  `ptr_use_static_o2_ok P (fn_pv P fn) inst` by
     (irule fmp_static_use_retained >> fs[EVERY_MEM]) >>
   `lo < dimword (:256)` by metis_tac[fmp_mem_frontier_bound] >>
   qpat_x_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`

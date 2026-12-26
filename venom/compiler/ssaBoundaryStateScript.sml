@@ -171,6 +171,32 @@ Proof
   metis_tac[]
 QED
 
+Theorem boundary_state_single_output:
+  wf_function fn /\ wf_ssa fn /\ fn_local_fact fn Q /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  boundary_state fn Q s /\ s.vs_inst_idx < LENGTH bb.bb_instructions /\
+  (EL s.vs_inst_idx bb.bb_instructions).inst_outputs = [out] /\
+  Q out (update_var out w s with vs_inst_idx := SUC s.vs_inst_idx) ==>
+  boundary_state fn Q (update_var out w s with vs_inst_idx := SUC s.vs_inst_idx)
+Proof
+  strip_tac >>
+  `MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb`
+    by metis_tac[lookup_block_MEM,lookup_block_label] >>
+  fs[boundary_state_def,fn_boundary_def,boundary_pred_def,wf_ssa_def] >>
+  conj_tac
+  >- (qpat_assum `bb.bb_label = s.vs_current_bb` (ONCE_REWRITE_TAC o single o SYM) >>
+      irule dom_facts_frame >> simp[] >> qexists_tac `s` >> simp[update_var_def] >>
+      conj_tac
+      >- (rpt strip_tac >> first_x_assum (qspec_then `EL s.vs_inst_idx bb.bb_instructions` mp_tac) >>
+          simp[EL_MEM,lookup_var_def,FLOOKUP_UPDATE] >> metis_tac[]) >>
+      first_x_assum (qspec_then `bb` mp_tac) >> simp[]) >>
+  irule prefix_pred_suc >> simp[] >> conj_tac
+  >- simp[lookup_var_def,update_var_def,FLOOKUP_UPDATE] >>
+  irule (Q.INST [`fn` |-> `fn`, `s` |-> `s`] prefix_facts_step) >>
+  simp[lookup_var_def,update_var_def,FLOOKUP_UPDATE] >>
+  first_x_assum (qspec_then `bb` mp_tac) >> simp[lookup_var_def] >> strip_tac >> conj_tac >- (qexists_tac `fn` >> simp[]) >> qexists_tac `s` >> simp[]
+QED
+
 Theorem boundary_state_step:
   wf_function fn /\ wf_ssa fn /\ fn_inst_wf fn /\ fn_local_fact fn Q /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\

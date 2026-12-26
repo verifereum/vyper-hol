@@ -229,7 +229,8 @@ QED
 Resume extcall_request_guarded_operand_prefix_address_owned_bundled[positional_cut]:
   qx_genl_tac [`marks2`,`pos_values`,`ee`,`G2`,`tn2`,`u`] >> strip_tac >>
   `valid_horizon cx st0 (storage_trace_horizon ee.storage_trace) ee.storage_trace` by
-    fs[storage_trace_domain_def] >>
+    qpat_assum `storage_trace_domain cx st0 ee.storage_trace`
+      (ACCEPT_TAC o PURE_REWRITE_RULE [storage_trace_domain_def]) >>
   qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==>
       gas_origin_ptr_path F _ (t,G1,tn1) marks2 (OK u,G2,tn2)`
     (qspec_then `storage_trace_horizon ee.storage_trace` (drule_then assume_tac)) >>

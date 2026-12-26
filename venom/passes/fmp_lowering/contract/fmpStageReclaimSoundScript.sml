@@ -352,7 +352,7 @@ Proof
 QED
 
 Theorem fmp_stage_covers_step:
-  fmp_base_analyze (fn_insts fn) = SOME env /\ fn_static_ptr_ok P fn /\
+  fmp_base_analyze (fn_insts fn) = SOME env /\ fn_static_o2_ptr_ok P fn /\
   fn_inst_wf fn /\ EVERY (\inst. inst.inst_opcode <> ALLOCA) (fn_insts fn) /\
   pre_fmp_syntax_ok fn /\
   wf_function fn /\ active_inst fn inst s /\
@@ -390,14 +390,14 @@ Proof
   irule reclaim_first_bases >> simp[] >> conj_tac
   >- (qexistsl [`G`, `(b,z)`] >> simp[] >>
       gvs[fmp_frame_covers_def] >> metis_tac[]) >>
-  qexistsl [`P`, `fn`] >> gvs[fn_static_ptr_ok_def] >> gvs[])
+  qexistsl [`P`, `fn`] >> gvs[fn_static_o2_ptr_ok_def] >> gvs[])
 QED
 
 (* Only bindings that are live at the input are needed. In particular,
    a provenance hit for an output is never taken from its old binding. *)
 Theorem fmp_source_step_live_origin[local]:
   fmp_base_analyze (fn_insts (strip_dalloca_restores fn)) = SOME env /\
-  fn_static_ptr_ok P fn /\ fn_inst_wf fn /\ pre_fmp_syntax_ok fn /\
+  fn_static_o2_ptr_ok P fn /\ fn_inst_wf fn /\ pre_fmp_syntax_ok fn /\
   EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts fn) /\
   MEM inst (fn_insts (strip_dalloca_restores fn)) /\ inst.inst_opcode <> PHI /\
   (!u. MEM (Var u) inst.inst_operands ==> MEM u live) /\
@@ -428,7 +428,7 @@ Proof
         (`EVERY (\i. MEM i (fn_insts fn)) (fn_insts (strip_dalloca_restores fn))` by
            simp[strip_dalloca_restores_insts, EVERY_MEM, MEM_FILTER] >>
          metis_tac[reclaim_analyze_list_support]) >>
-      `affine_pointer_ops fn (ptr_roots P fn)` by fs[fn_static_ptr_ok_def] >>
+      `affine_pointer_ops fn (ptr_roots P fn)` by fs[fn_static_o2_ptr_ok_def] >>
       `inst_wf inst` by
         (fs[fn_inst_wf_def, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[]) >>
       irule reclaim_operand_alias_bases >> metis_tac[]) >>
@@ -1354,7 +1354,7 @@ QED
 
 Theorem source_step_live_origin:
   fmp_base_analyze (fn_insts (strip_dalloca_restores fn)) = SOME env /\
-  fn_static_ptr_ok P fn /\ fn_inst_wf fn /\ pre_fmp_syntax_ok fn /\
+  fn_static_o2_ptr_ok P fn /\ fn_inst_wf fn /\ pre_fmp_syntax_ok fn /\
   EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts fn) /\
   MEM i (fn_insts (strip_dalloca_restores fn)) /\
   (!u. MEM (Var u) i.inst_operands ==> MEM u live) /\
@@ -1460,7 +1460,7 @@ Theorem source_retained_hits[local]:
   k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = i /\
   MEM i (fn_insts (strip_dalloca_restores fn)) /\
   fmp_base_analyze (fn_insts (strip_dalloca_restores fn)) = SOME env /\
-  fn_static_ptr_ok P fn /\ fn_inst_wf fn /\ pre_fmp_syntax_ok fn /\
+  fn_static_o2_ptr_ok P fn /\ fn_inst_wf fn /\ pre_fmp_syntax_ok fn /\
   EVERY (\j. j.inst_opcode <> ALLOCA) (fn_insts fn) ==>
   !v b z. MEM v (live_vars_at (liveness_analyze (strip_dalloca_restores fn)) l (SUC k)) /\
     FLOOKUP (step_prov PG G i t) v = SOME (b,z) ==>
@@ -1715,7 +1715,7 @@ QED
 Theorem source_retained_sites:
   wf_function fn /\ fn_inst_wf fn /\ ssa_form fn /\ all_reachable fn /\
   pre_fmp_syntax_ok fn /\ EVERY (\j. j.inst_opcode <> ALLOCA) (fn_insts fn) /\
-  fn_static_ptr_ok P fn /\ active_inst fn i s /\
+  fn_static_o2_ptr_ok P fn /\ active_inst fn i s /\
   i.inst_opcode <> SETFMP /\ ~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE /\
   i.inst_opcode <> ALLOCA /\ pre_fmp_opcode i.inst_opcode /\ dalloca_no_wrap i s /\
   step_inst fuel C i s = OK t /\ source_frame_sites lo stk PG G fn s /\
@@ -2250,7 +2250,7 @@ Theorem fmp_frame_sites_with_cuts[local]:
   o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ fmp_free_ctx C /\
   (!stk PG G tn fn inst s. frame_reachable F vs C stk PG G tn fn inst s /\
-    gas_cut n vs s ==> ?P. fn_static_ptr_ok P fn) /\
+    gas_cut n vs s ==> ?P. fn_static_o2_ptr_ok P fn) /\
   (!fn inst s. raw_reachable vs C fn inst s /\ gas_cut n vs s ==>
                 dalloca_no_wrap inst s) /\ gas_cut n vs s ==>
   source_frame_sites (w2n vs.vs_fmp) stk PG G fn s /\ source_saved_sites (w2n vs.vs_fmp) stk
@@ -2373,7 +2373,7 @@ Theorem fmp_frame_sites_invariant_upto:
   o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ fmp_free_ctx C /\
   (!stk PG G tn fn inst s. frame_reachable F vs C stk PG G tn fn inst s /\
-    gas_cut n vs s ==> ?P. fn_static_ptr_ok P fn) /\
+    gas_cut n vs s ==> ?P. fn_static_o2_ptr_ok P fn) /\
   (!fn inst s. raw_reachable vs C fn inst s /\ gas_cut n vs s ==>
                 dalloca_no_wrap inst s) /\ gas_cut n vs s ==>
   (w2n vs.vs_fmp <= fmp_frame_base (w2n vs.vs_fmp) stk /\
@@ -2419,14 +2419,14 @@ Theorem fmp_stage_site_inputs[local]:
   o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ fmp_free_ctx C /\ vs.vs_fmp = fmp /\
   (!stk PG G tn fn inst s. frame_reachable F vs C stk PG G tn fn inst s ==>
-       ?P. fn_static_ptr_ok P fn) /\
+       ?P. fn_static_o2_ptr_ok P fn) /\
   (!fn inst s. raw_reachable vs C fn inst s ==> dalloca_no_wrap inst s)
 Proof
   strip_tac >>
   gvs[fmp_stage_ctx_def, o1_pre_def, o1_inv_def, o1_static_inv_def] >>
   conj_tac
   >- (rpt strip_tac >> drule_all frame_reachable_raw_certificate >> strip_tac >>
-      fs[EVERY_MEM] >> metis_tac[]) >>
+      fs[EVERY_MEM] >> metis_tac[fn_static_ptr_ok_o2]) >>
   fs[mem_inv_raw_reachable, static_mem_ok_def] >> metis_tac[]
 QED
 
@@ -2502,7 +2502,7 @@ Theorem fmp_source_frame_cut_witness_upto:
   o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ fmp_free_ctx C /\
   (!stk PG G tn fn inst s. frame_reachable F vs C stk PG G tn fn inst s /\
-    gas_cut n vs s ==> ?P. fn_static_ptr_ok P fn) /\
+    gas_cut n vs s ==> ?P. fn_static_o2_ptr_ok P fn) /\
   (!fn inst s. raw_reachable vs C fn inst s /\ gas_cut n vs s ==>
                 dalloca_no_wrap inst s) /\
   frame_reachable F vs C stk PG G tn fn inst s /\ gas_cut n vs s /\

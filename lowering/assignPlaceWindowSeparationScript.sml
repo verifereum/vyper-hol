@@ -1,6 +1,6 @@
 Theory assignPlaceWindowSeparation
 Ancestors
-  assignPlaceProvenance assignPlacePathSeparation assignPlaceLayoutHeight
+  assignPlacePathSeparation assignPlaceLayoutHeight
   placeMemoryLiveRegion placeMemoryTypeInterfaces stateRelProj
   placeMemoryStateRebuild annassignRelayoutSource exprSimProps
   loweringPosts loweringStateRelDefs allocLimitsProps words

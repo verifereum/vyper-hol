@@ -2,7 +2,7 @@ Theory bodyFullAbiDecodeArrayBulkPayload
 Ancestors
   exprSimWordBuiltins[qualified,ignore_grammar]
   bodyFullAbiDecodeInterface bodyFullAbiDecodeFiniteGuard
-  bodyFullAbiDecodeTailAdd bodyFullAbiDecodeOwnedCopy abiDecoderBulk
+  abiDecoderBulk
   bodyPtrBopScalarCompile bodyPtrBopScalarOutcome bodyPtrBopScalarSeq
   abiDecodePtrMemberFrame abiDecoderReentry loweringShapeRules
   exprSimAccounts externalEntryShape freshWrites emitHelperProps

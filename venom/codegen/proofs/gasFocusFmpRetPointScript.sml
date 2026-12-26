@@ -60,7 +60,7 @@ Proof
      `!v. op = Var v ==> ~retpc_var fn v` by metis_tac[ret_front_non_retpc] >>
      `inst.inst_opcode <> PHI /\ inst.inst_opcode <> SETFMP` by simp[] >>
      drule_all fmpStageOpBaseTheory.fmp_stage_operand_point >> strip_tac >>
-     `op_prov G op = NONE` by metis_tac[fmpStageRetStepTheory.fmp_run_ret_clean] >>
+     `op_prov G op = NONE` by metis_tac[fmpStageRetStepTheory.fmp_run_ret_clean, ptr_use_static_ok_o2] >>
      `op_taint tn op = {}` by metis_tac[ret_operand_untainted] >>
      gvs[fmp_value_rel_def, o1LowerDloadRelocationKernelTheory.ld_value_agree_def,
          word_agree_except_bits] >>

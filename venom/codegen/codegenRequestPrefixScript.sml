@@ -56,8 +56,8 @@ Proof
       asm_sstore_def, asm_tload_def, asm_tstore_def, asm_jump_def,
       asm_jumpi_def, asm_return_op_def, asm_revert_op_def, asm_log_def,
       asm_sha3_def, asm_copy_to_mem_def, asm_returndatacopy_def,
-      asm_extcodecopy_def, asm_mcopy_def, asm_selfdestruct_def,
-      asm_expand_memory_def, asm_pop_def, asm_next_def, AllCaseEqs()]
+      asm_extcodecopy_def, asm_mcopy_def, asm_selfdestruct_def] >>
+  gvs[asm_expand_memory_def, asm_pop_def, asm_next_def, AllCaseEqs()]
 QED
 
 Theorem asm_consume_requests[local]:

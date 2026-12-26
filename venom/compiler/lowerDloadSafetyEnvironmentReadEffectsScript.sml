@@ -28,10 +28,8 @@ Proof
    f.lf_src.vs_code = f.lf_tgt.vs_code` by gvs[ld_nonghost_def] >>
   gvs[MEM] >>
   (qpat_x_assum `step_inst_base inst f.lf_tgt = OK ts` mp_tac >>
-   pure_once_rewrite_tac[step_inst_base_def] >>
-   asm_rewrite_tac[opcode_case_def] >> strip_tac >>
-   pure_once_rewrite_tac[step_inst_base_def] >>
-   asm_rewrite_tac[opcode_case_def] >>
+   asm_simp_tac bool_ss [step_inst_base_opcode_eqs] >> strip_tac >>
+   asm_simp_tac bool_ss [step_inst_base_opcode_eqs] >>
    irule ld_vars_exec_read0 >> simp[word_agree_except_def])
 QED
 

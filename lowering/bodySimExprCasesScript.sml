@@ -19,7 +19,6 @@ Theory bodySimExprCases
 Ancestors
   bodySimIfExpWidened bodySimStructLitWidened bodySimMakeArrayWidened
   bodySimBopInLiteralWord bodySimBopHeld
-  bodySimConvertWidened
   exprSimSource exprSimBoolChain boolChainOperandsGuarded
   exprSimHypsDefs
   list bodySim exprSimHyps exprSimOperators exprSimAttribute

@@ -5040,7 +5040,11 @@ Resume create_ctor_rows_outcome[rows_frame]:
   `sa.cs_next_var <= ss.cs_next_var /\ sa.cs_next_id <= ss.cs_next_id /\
     sa.cs_next_id <= sm.cs_next_id /\ ss.cs_next_var <= sc.cs_next_var /\
     ss.cs_next_id <= sc.cs_next_id /\ sm.cs_next_var <= sc.cs_next_var /\
-    sm.cs_next_id <= sc.cs_next_id` by fs[ci_mono_def] >>
+    sm.cs_next_id <= sc.cs_next_id` by
+    (MAP_EVERY (fn pat => qpat_assum pat
+       (mp_tac o CONJUNCT2 o PURE_REWRITE_RULE [ci_mono_def]))
+       [`ci_mono sa ss`, `ci_mono sa sm`, `ci_mono ss sc`, `ci_mono sm ss`] >>
+     POP_ASSUM_LIST (K all_tac) >> decide_tac) >>
   `wb_frame cenv es ee sa s0 u /\ ghost_kept_at lo cenv es sa G0 tn0 s0 G2 tn2` by
     (irule (INST_TYPE [alpha |-> ``:256``] create_cut_frames_trans) >> simp[] >> conj_tac
      >- (qexistsl [`H`,`ctx`,`cx`,`func`] >> first_assum ACCEPT_TAC) >>

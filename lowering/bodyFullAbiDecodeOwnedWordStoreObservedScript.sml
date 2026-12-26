@@ -1,7 +1,7 @@
 Theory bodyFullAbiDecodeOwnedWordStoreObserved
 Ancestors
   bodyFullAbiDecodeFiniteObserved bodyFullAbiDecodeInputOrigin
-  bodyFullAbiDecodeDecoderFrame bodyFullAbiDecodeLeafCases
+  bodyFullAbiDecodeDecoderFrame
   calldataOverwritePtr assignTuplePtrStoreWord exprSimProps emitHelperProps
   fragGasSeqPtr exprLoweringProps venomInst venomExecSemantics pred_set words
   stateRelProj stateFrame wordLoadStorePtr bodyPtrDefs compileEnv
