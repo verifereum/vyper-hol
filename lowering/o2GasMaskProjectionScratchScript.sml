@@ -349,5 +349,98 @@ Theorem gas_mask_filling_explicit:
     ^filled ==>
     gas_explicit (markf rs) rs <<= gobs ++ tail
 Proof
-  cheat
+  strip_tac >> qabbrev_tac `ev = ^mask_events` >>
+  qabbrev_tac `mask = \pre.
+    ?f i. let rs0 = FST (gas_mask_filling ev del explicit slots pre [] (SUC n));
+              es = ev f rs0; e = EL i es;
+              j = LENGTH (FILTER (\e. ~del e) (TAKE i es))
+          in i < SUC n /\ i < LENGTH es /\
+             LENGTH (FILTER explicit (TAKE i es)) = LENGTH pre /\
+             explicit e /\ ~del e /\ j < LENGTH slots /\ IS_SOME (EL j slots)` >>
+  qexists_tac `mask` >>
+  rpt gen_tac >> strip_tac >>
+  `LENGTH rs = SUC n /\ ^fits /\
+   !k fuel. k <= SUC n /\ k <= LENGTH (markf rs) /\ k <= LENGTH (ev fuel rs) ==>
+     gas_event_pad del (TAKE k (ev fuel rs)) rs raw` by
+    (simp[Abbr `ev`] >>
+     mp_tac gas_mask_filling_pad >> fs[] >> metis_tac[]) >>
+  qpat_x_assum `!rs. ?fuel. _` (qspec_then `rs` strip_assume_tac) >>
+  qabbrev_tac `m = MIN (LENGTH (markf rs)) (LENGTH rs)` >>
+  `m <= LENGTH (markf rs) /\ m <= SUC n` by simp[Abbr `m`, MIN_DEF] >>
+  `MAP explicit (TAKE m (ev fuel rs)) = TAKE m (markf rs)` by fs[Abbr `ev`] >>
+  `m <= LENGTH (ev fuel rs)` by
+    (pop_assum (mp_tac o AP_TERM ``LENGTH : bool list -> num``) >>
+     simp[LENGTH_TAKE_EQ] >> rw[] >> fs[] >> decide_tac) >>
+  `gas_event_pad del (TAKE m (ev fuel rs)) rs raw` by metis_tac[] >>
+  `m <= n` by
+    (qpat_x_assum `!rs raw k fuel. _` (qspecl_then [`rs`,`raw`,`m`,`fuel`] mp_tac) >>
+     fs[Abbr `ev`]) >>
+  `m = LENGTH (markf rs)` by (fs[Abbr `m`, MIN_DEF] >> decide_tac) >>
+  `FILTER (\e. ~del e) (TAKE m (ev fuel rs)) <<= tev` by
+    (qpat_x_assum `!rs raw tail k fuel. _`
+       (qspecl_then [`rs`,`raw`,`[]`,`m`,`fuel`] mp_tac) >>
+     fs[Abbr `ev`]) >>
+  qabbrev_tac `ke = FILTER (\e. ~del e) (TAKE m (ev fuel rs))` >>
+  `LENGTH ke <= LENGTH tev /\ ke = TAKE (LENGTH ke) tev` by
+    metis_tac[IS_PREFIX_LENGTH, IS_PREFIX_IMP_TAKE] >>
+  `ZIP (ke, TAKE (LENGTH ke) slots) <<= ZIP (tev,slots)` by
+    (qpat_assum `ke = TAKE _ _` (fn th => PURE_ONCE_REWRITE_TAC[th]) >>
+     simp[LENGTH_TAKE, ZIP_TAKE, IS_PREFIX_EQ_TAKE'] >> qexists_tac `LENGTH ke` >> simp[]) >>
+  `MAP THE (FILTER IS_SOME (MAP SND
+     (FILTER (\(e,slot). explicit e) (ZIP (ke, TAKE (LENGTH ke) slots))))) <<=
+   MAP THE (FILTER IS_SOME (MAP SND
+     (FILTER (\(e,slot). explicit e) (ZIP (tev, slots)))))` by
+    (qpat_x_assum `ZIP _ <<= ZIP _` (mp_tac o REWRITE_RULE[IS_PREFIX_APPEND]) >>
+     strip_tac >> simp[FILTER_APPEND, MAP_APPEND]) >>
+  qabbrev_tac `obs = gas_explicit (markf rs) rs` >>
+  `LENGTH obs <= LENGTH gobs` by
+    (simp[Abbr `obs`, gas_explicit_def] >>
+     irule LESS_EQ_TRANS >>
+     qexists_tac `LENGTH (ZIP (markf rs,gasOracleReplay$gas_prefix (LENGTH (markf rs)) rs))` >>
+     simp[LENGTH_FILTER_LEQ] >> decide_tac) >>
+  `!j. j < LENGTH obs ==> EL j obs = EL j gobs` suffices_by
+    (strip_tac >> simp[IS_PREFIX_EQ_TAKE'] >>
+     qexists_tac `LENGTH obs` >>
+     simp[LIST_EQ_REWRITE, LENGTH_TAKE, EL_TAKE, EL_APPEND1]) >>
+  qx_gen_tac `j` >> strip_tac >>
+  `LENGTH (TAKE j gobs) = j` by (simp[] >> decide_tac) >>
+  qabbrev_tac `zs = ZIP (markf rs, TAKE m rs)` >>
+  `LENGTH zs = m /\ MAP FST zs = MAP explicit (TAKE m (ev fuel rs))` by
+    simp[Abbr `zs`, MAP_ZIP, TAKE_LENGTH_ID] >>
+  `obs = MAP SND (FILTER FST zs)` by
+    simp[Abbr `obs`, Abbr `zs`, gas_explicit_def,
+         gasOracleReplayTheory.gas_prefix_def, TAKE_APPEND1] >>
+  `!xs j. j < LENGTH (FILTER FST (xs:(bool # bytes32) list)) ==>
+    ?i. i < LENGTH xs /\ FST (EL i xs) /\
+        j = LENGTH (FILTER FST (TAKE i xs)) /\ EL j (FILTER FST xs) = EL i xs` by
+    (Induct >> simp[] >> qx_gen_tac `hd` >> qx_gen_tac `rank` >> Cases_on `FST hd` >> simp[]
+     >- (Cases_on `rank` >> simp[] >- (qexists_tac `0` >> simp[]) >>
+         strip_tac >> first_x_assum drule >> strip_tac >> qexists_tac `SUC i` >> simp[]) >>
+     strip_tac >> first_x_assum drule >> strip_tac >> qexists_tac `SUC i` >> simp[]) >>
+  qpat_x_assum `!xs j. _` (qspecl_then [`zs`,`j`] mp_tac) >>
+  impl_tac >- fs[] >> strip_tac >>
+  `MAP FST (TAKE i zs) = MAP explicit (TAKE i (ev fuel rs))` by
+    (`i <= m` by decide_tac >>
+     qpat_assum `MAP FST zs = _` (mp_tac o AP_TERM ``TAKE (i:num) : bool list -> bool list``) >>
+     simp[GSYM MAP_TAKE, TAKE_TAKE_T]) >>
+  `j = LENGTH (FILTER explicit (TAKE i (ev fuel rs)))` by
+    (pop_assum (mp_tac o AP_TERM ``\bs:bool list. LENGTH (FILTER I bs)``) >>
+     simp[FILTER_MAP, combinTheory.o_DEF, combinTheory.I_DEF]) >>
+  `explicit (EL i (ev fuel rs)) /\ EL j obs = EL i rs` by
+    (`i < m` by decide_tac >> conj_tac
+     >- (qpat_assum `MAP FST zs = _`
+           (mp_tac o AP_TERM ``EL (i:num) : bool list -> bool``) >> simp[EL_MAP, EL_TAKE]) >>
+     `j < LENGTH (FILTER FST zs)` by fs[] >>
+     `EL j obs = SND (EL i zs)` by metis_tac[EL_MAP] >>
+     simp[Abbr `zs`, EL_ZIP, EL_TAKE]) >>
+  qabbrev_tac `pos = LENGTH (FILTER (\e. ~del e) (TAKE i (ev fuel rs)))` >>
+  mp_tac (Q.INST [`marks` |-> `markf rs`] gas_mask_tied_rank) >>
+  impl_tac
+  >- (simp[Abbr `ev`, Abbr `mask`, Abbr `pos`, LET_THM] >> fs[] >> metis_tac[]) >>
+  Cases_on `~del (EL i (ev fuel rs)) /\ IS_SOME (EL pos slots)`
+  >- (Cases_on `EL pos slots` >> fs[] >>
+      qpat_x_assum `LIST_REL _ (gas_mask_slots _ _ _ _) _`
+        (mp_tac o ONCE_REWRITE_RULE [LIST_REL_EL_EQN]) >> strip_tac >>
+      first_x_assum (qspec_then `j` mp_tac) >> fs[] >> rpt strip_tac >> gvs[]) >>
+  fs[Abbr `obs`]
 QED
