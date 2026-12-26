@@ -122,7 +122,37 @@ Theorem ao_transform_inst_wf:
   set live SUBSET set (ao_compute_iszero_targets insts) /\ inst_wf i ==>
   EVERY inst_wf (ao_transform_inst dfg ra lbl idx live fr i)
 Proof
-  cheat
+  strip_tac >> Cases_on `is_comparator i.inst_opcode`
+  >- (irule ao_transform_inst_comparator_wf >> simp[]) >>
+  qabbrev_tac `r = ao_resolve_iszero_inst live i` >>
+  `r.inst_opcode = i.inst_opcode /\ r.inst_outputs = i.inst_outputs` by
+    simp[Abbr `r`, ao_resolve_iszero_inst_fields] >>
+  `inst_wf r` by
+    (Cases_on `i.inst_opcode = DRET`
+     >- (fs[inst_wf_def, optionTheory.IS_SOME_EXISTS] >>
+         metis_tac[ao_resolve_dret_shape, markerTheory.Abbrev_def]) >>
+     metis_tac[ao_resolve_inst_wf_o2, markerTheory.Abbrev_def]) >>
+  `!j. inst_wf j ==> inst_wf (ao_post_flip_inst j)` by
+    (rpt strip_tac >> simp[ao_post_flip_inst_def] >> rpt (CASE_TAC >> gvs[]) >>
+     fs[inst_wf_def] >> rpt (first_x_assum DISJ_CASES_TAC >> fs[])) >>
+  `!xs. EVERY inst_wf xs ==> EVERY inst_wf (ao_post_flip_result xs)` by
+    (simp[EVERY_MEM] >> metis_tac[ao_post_flip_result_mem]) >>
+  simp_tac bool_ss [ao_transform_inst_def, LET_THM] >>
+  qpat_assum `Abbrev (r = _)` (PURE_REWRITE_TAC o single o GSYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  rpt (COND_CASES_TAC >> simp[]) >> Cases_on `ao_opt_producer dfg r` >> simp[] >>
+  qpat_assum `!xs. _ ==> EVERY inst_wf (ao_post_flip_result xs)` irule
+  >- (qabbrev_tac `p = ao_pre_flip_inst r` >>
+      `~is_comparator p.inst_opcode` by simp[Abbr `p`, ao_pre_flip_inst_shape] >>
+      `inst_wf p` by
+        (simp[Abbr `p`, ao_pre_flip_inst_def] >> rpt (CASE_TAC >> gvs[]) >>
+         fs[inst_wf_def] >> rpt (first_x_assum DISJ_CASES_TAC >> fs[])) >>
+      Cases_on `MEM p.inst_opcode [SHL; SHR; SAR; SIGNEXTEND; Exp; ADD; SUB; XOR;
+        AND; MUL; Div; SDIV; Mod; SMOD; OR; EQ]`
+      >- (irule ao_peephole_scalar_wf >> simp[]) >>
+      fs[is_comparator_def, ao_peephole_inst_def]) >>
+  qpat_x_assum `ao_opt_producer _ _ = SOME _` mp_tac >>
+  simp[ao_opt_producer_def, AllCaseEqs()] >> strip_tac >>
+  gvs[] >> fs[inst_wf_def]
 QED
 
 Theorem ao_resolve_inst_shape_o2:
