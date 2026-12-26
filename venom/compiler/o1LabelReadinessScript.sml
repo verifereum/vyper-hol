@@ -173,10 +173,7 @@ Proof
   BasicProvers.EVERY_CASE_TAC >> gvs[] >> metis_tac[]
 QED
 
-Triviality ao_cmp_flip_supply_label:
-  algebraicOptDefs$ao_cmp_flip_function_supply (dfg_build_function fn) s fn = (out,s') /\
-  EVERY (\i. ~MEM (Label l) i.inst_operands) (fn_insts fn) ==>
-  EVERY (\i. ~MEM (Label l) i.inst_operands) (fn_insts out)
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   simp[algebraicOptDefsTheory.ao_cmp_flip_function_supply_def] >>
   pairarg_tac >> simp[] >> rpt strip_tac >> gvs[AllCaseEqs()] >>
@@ -188,11 +185,27 @@ Proof
   drule_all (SIMP_RULE (srw_ss()) [EVERY_MEM] ao_cmp_flip_apply_label) >>
   metis_tac[]
 QED
-
-Triviality ao_label_absent:
-  algebraicOptDefs$ao_transform_function_supply s fn = (out,s') /\
-  EVERY o2_label_positions_ok (fn_insts fn) /\ ~MEM l (fn_ir_labels fn) ==>
+*)
+Triviality ao_cmp_flip_supply_label:
+  set insts SUBSET set (fn_insts fn) /\
+  algebraicOptDefs$ao_cmp_flip_function_supply (dfg_build_function fn) s insts fn = (out,s') /\
+  EVERY (\i. ~MEM (Label l) i.inst_operands) (fn_insts fn) ==>
   EVERY (\i. ~MEM (Label l) i.inst_operands) (fn_insts out)
+Proof
+  simp[algebraicOptDefsTheory.ao_cmp_flip_function_supply_def] >>
+  pairarg_tac >> simp[] >> rpt strip_tac >> gvs[AllCaseEqs()] >>
+  `EVERY (\i. ~MEM (Label l) i.inst_operands) insts` by
+    fs[EVERY_MEM, pred_setTheory.SUBSET_DEF] >>
+  drule_all ao_cmp_flip_scan_label >> strip_tac >>
+  fs[algebraicOptDefsTheory.ao_cmp_flip_apply_fn_def, EVERY_MEM,
+     venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat,
+     MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+  rpt strip_tac >>
+  drule_all (SIMP_RULE (srw_ss()) [EVERY_MEM] ao_cmp_flip_apply_label) >>
+  metis_tac[]
+QED
+
+(* PARKED FOR A TYPECHECK ONLY
 Proof
   simp[algebraicOptDefsTheory.ao_transform_function_supply_def, AllCaseEqs()] >>
   rpt strip_tac >> gvs[] >>
@@ -214,6 +227,37 @@ Proof
   fs[algebraicOptDefsTheory.ao_post_flip_cmp_function_def, EVERY_MEM,
        venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat,
        MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+  metis_tac[ao_post_flip_cmp_label]
+QED
+*)
+Triviality ao_label_absent:
+  algebraicOptDefs$ao_transform_function_supply s fn = (out,s') /\
+  EVERY o2_label_positions_ok (fn_insts fn) /\ ~MEM l (fn_ir_labels fn) ==>
+  EVERY (\i. ~MEM (Label l) i.inst_operands) (fn_insts out)
+Proof
+  strip_tac >>
+  qabbrev_tac `fn0 = fn with fn_blocks :=
+    MAP (\bb. bb with bb_instructions :=
+      MAP algebraicOptDefs$ao_handle_offset_inst bb.bb_instructions) fn.fn_blocks` >>
+  Cases_on `FOLDL (algebraicOptDefs$ao_visit (rangeAnalysisDefs$range_analyze fn)
+    (algebraicOptDefs$ao_compute_fn_iszero_targets fn0)) (fn0,s)
+    (algebraicOptDefs$ao_places fn0)` >>
+  rename1 `_ = (mid,s1)` >>
+  `out = algebraicOptDefs$ao_post_flip_cmp_function mid` by
+    fs[algebraicOptDefsTheory.ao_transform_function_supply_def, Abbr `fn0`] >>
+  `set (fn_ir_labels mid) SUBSET set (fn_ir_labels fn)` by
+    (qspecl_then [`fn`, `fn0`, `s`, `mid`, `s1`] mp_tac
+       algebraicOptMainShapeProofsTheory.ao_main_function_label_support >>
+     simp[Abbr `fn0`]) >>
+  `~MEM l (fn_ir_labels mid)` by (fs[pred_setTheory.SUBSET_DEF] >> metis_tac[]) >>
+  `EVERY (\i. ~MEM (Label l) i.inst_operands) (fn_insts mid)` by
+    (fs[irSupplyTheory.fn_ir_labels_def, irSupplyFreshPropsTheory.blocks_ir_labels_mem,
+        venomInstTheory.fn_insts_def, irSupplyTheory.inst_ir_labels_def,
+        irSupplyTheory.MEM_operand_ir_labels, MEM_FLAT, MEM_MAP, PULL_EXISTS, EVERY_MEM] >>
+     metis_tac[]) >>
+  fs[algebraicOptDefsTheory.ao_post_flip_cmp_function_def, EVERY_MEM,
+     venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat,
+     MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
   metis_tac[ao_post_flip_cmp_label]
 QED
 

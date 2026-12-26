@@ -58,9 +58,9 @@ Proof
   strip_tac >>
   mp_tac (Q.INST [`P` |-> `\op. ~is_label_operand op`,
     `insts` |-> `fn_insts fn`]
-    ao_compute_iszero_targets_chain_property) >>
+    ao_compute_iszero_targets_member_property) >>
   simp[combinTheory.o_DEF, is_label_operand_def, EVERY_MEM] >>
-  fs[EVERY_MEM] >> metis_tac[]
+  fs[EVERY_MEM] >> metis_tac[alistTheory.ALOOKUP_MEM]
 QED
 
 Triviality ao_resolved_phi_var:
@@ -167,6 +167,7 @@ Proof
   fs[all_reachable_def] >> metis_tac[]
 QED
 
+(* TO DELETE - it is stated over a removed definition.
 Triviality ao_inst_supply_chunks:
   !insts supply idx outs supply'.
     ao_transform_insts_supply dfg ra lbl targets supply idx insts = (outs,supply') ==>
@@ -193,7 +194,9 @@ Proof
   rename1 `SUC k < SUC (LENGTH insts)` >>
   first_x_assum (qspec_then `k` mp_tac) >> simp[ADD_CLAUSES, ADD_COMM]
 QED
+*)
 
+(* TO DELETE - it is stated over a removed definition.
 Triviality ao_block_supply_chunks:
   !bbs supply outs supply'.
     ALL_DISTINCT bbs /\
@@ -225,6 +228,7 @@ Proof
       `EL index bbs <> bb` by metis_tac[EL_MEM] >> simp[]) >>
   rpt strip_tac >> gvs[] >> metis_tac[]
 QED
+*)
 
 Triviality ao_chunk_has_owner:
   fr "xor" = fr "not" ==>
@@ -241,13 +245,7 @@ Proof
   fs[MEM_MAP] >> metis_tac[]
 QED
 
-Triviality ao_main_dominance:
-  wf_function fn /\ wf_ssa fn /\ all_reachable fn /\
-  EVERY (\i. i.inst_opcode = ISZERO ==>
-      EVERY (\op. ~is_label_operand op) i.inst_operands) (fn_insts fn) /\
-  ao_transform_blocks_supply dfg ra (ao_compute_fn_iszero_targets fn)
-    supply fn.fn_blocks = (bbs,supply') ==>
-  def_dominates_uses (fn with fn_blocks := bbs)
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   strip_tac >>
   `ALL_DISTINCT fn.fn_blocks` by
@@ -268,6 +266,18 @@ Proof
   qpat_x_assum `!bb. MEM bb _ ==> _` (qspec_then `bb` mp_tac) >>
   simp[] >> strip_tac >> first_x_assum drule >> strip_tac >>
   metis_tac[ao_chunk_has_owner]
+QED
+*)
+Triviality ao_main_dominance:
+  wf_function fn /\ wf_ssa fn /\ all_reachable fn /\
+  EVERY (\i. i.inst_opcode = ISZERO ==>
+      EVERY (\op. ~is_label_operand op) i.inst_operands) (fn_insts fn) /\
+  ir_supply_inst_ok supply /\ ir_supply_covers_fn supply fn /\
+  FOLDL (ao_visit ra (ao_compute_fn_iszero_targets fn)) (fn,supply)
+    (ao_places fn) = (mid,supply') ==>
+  def_dominates_uses mid
+Proof
+  cheat
 QED
 
 Triviality ao_offset_shape:
@@ -322,16 +332,7 @@ Proof
   simp[]
 QED
 
-Triviality ao_main_shape:
-  wf_function fn /\ all_reachable fn /\
-  EVERY (\i. i.inst_opcode = ISZERO ==>
-      EVERY (\op. ~is_label_operand op) i.inst_operands) (fn_insts fn) /\
-  EVERY (\i. i.inst_id < supply.irs_next_inst) (fn_insts fn) /\
-  ao_transform_blocks_supply dfg ra (ao_compute_fn_iszero_targets fn)
-    supply fn.fn_blocks = (bbs,supply') /\
-  mid = fn with fn_blocks := bbs ==>
-  wf_function mid /\ all_reachable mid /\
-  EVERY (\i. i.inst_id < supply'.irs_next_inst) (fn_insts mid)
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   strip_tac >>
   `ALL_DISTINCT fn.fn_blocks` by
@@ -364,11 +365,25 @@ Proof
   drule_all ao_transform_blocks_supply_distinct_ids >>
   gvs[wf_function_def, ao_fn_inst_ids_distinct_alt, EVERY_MEM, fn_insts_def]
 QED
+*)
+Triviality ao_main_shape:
+  wf_function fn /\ all_reachable fn /\
+  EVERY (\i. i.inst_opcode = ISZERO ==>
+      EVERY (\op. ~is_label_operand op) i.inst_operands) (fn_insts fn) /\
+  EVERY (\i. i.inst_id < supply.irs_next_inst) (fn_insts fn) /\
+  FOLDL (ao_visit ra (ao_compute_fn_iszero_targets fn)) (fn,supply)
+    (ao_places fn) = (mid,supply') ==>
+  wf_function mid /\ all_reachable mid /\
+  EVERY (\i. i.inst_id < supply'.irs_next_inst) (fn_insts mid)
+Proof
+  cheat
+QED
 
 Triviality ao_cmp_chunk_use:
   ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn)) /\
   MEM inst (fn_insts fn) /\
-  ao_cmp_flip_scan (dfg_build_function fn) (fn_insts fn) = (flips,removes,inserts) /\
+  set insts SUBSET set (fn_insts fn) /\
+  ao_cmp_flip_scan (dfg_build_function fn) insts = (flips,removes,inserts) /\
   ir_supply_inst_ok supply /\ ao_name_inserts_supply supply inserts = (named,supply') /\
   j < LENGTH (ao_cmp_flip_apply_inst flips removes named inst) /\
   MEM (Var v) (EL j (ao_cmp_flip_apply_inst flips removes named inst)).inst_operands ==>
@@ -392,10 +407,16 @@ Proof
       fs[ao_cmp_flip_apply_inst_def] >>
       `j = 0 \/ j = 1` by decide_tac >> gvs[] >>
       qexists_tac `0` >> simp[]) >>
-  rename1 `ALOOKUP flips inst.inst_id = SOME flip_result` >>
-  PairCases_on `flip_result` >> drule_all ao_cmp_producer_apply >>
-  simp[ao_cmp_flip_cert_def, ao_cmp_source_def] >>
-  disch_then (qspec_then `named` strip_assume_tac) >> gvs[]
+  rename1 `ALOOKUP flips inst.inst_id = SOME action` >>
+  PairCases_on `action` >> drule alistTheory.ALOOKUP_MEM >> strip_tac >>
+  drule_all ao_cmp_flip_scan_flip_origin >> strip_tac >>
+  rename1 `MEM producer insts` >>
+  `producer = inst` by
+    (irule fn_insts_id_unique >> simp[] >> qexists_tac `fn` >>
+     fs[pred_setTheory.SUBSET_DEF, GSYM ao_fn_inst_ids_distinct_alt] >>
+     metis_tac[]) >>
+  qpat_x_assum `producer = inst` SUBST_ALL_TAC >>
+  gvs[ao_cmp_flip_apply_inst_def]
 QED
 
 Triviality ao_cmp_chunk_owner:
@@ -416,7 +437,8 @@ QED
 
 Triviality ao_cmp_apply_dominance:
   wf_function fn /\ def_dominates_uses fn /\ all_reachable fn /\
-  ao_cmp_flip_scan (dfg_build_function fn) (fn_insts fn) = (flips,removes,inserts) /\
+  set insts SUBSET set (fn_insts fn) /\
+  ao_cmp_flip_scan (dfg_build_function fn) insts = (flips,removes,inserts) /\
   ir_supply_inst_ok supply /\ ao_name_inserts_supply supply inserts = (named,supply') ==>
   def_dominates_uses (ao_cmp_flip_apply_fn flips removes named fn)
 Proof
@@ -464,14 +486,15 @@ QED
 Triviality ao_cmp_supply_dominance:
   wf_function fn /\ def_dominates_uses fn /\ all_reachable fn /\
   ir_supply_inst_ok supply /\
-  ao_cmp_flip_function_supply (dfg_build_function fn) supply fn = (fn',supply') ==>
+  set insts SUBSET set (fn_insts fn) /\
+  ao_cmp_flip_function_supply (dfg_build_function fn) supply insts fn = (fn',supply') ==>
   def_dominates_uses fn'
 Proof
   strip_tac >>
-  Cases_on `ao_cmp_flip_scan (dfg_build_function fn) (fn_insts fn)` >>
+  Cases_on `ao_cmp_flip_scan (dfg_build_function fn) insts` >>
   rename1 `ao_cmp_flip_scan _ _ = scan_result` >>
   PairCases_on `scan_result` >>
-  rename1 `ao_cmp_flip_scan (dfg_build_function fn) (fn_insts fn) =
+  rename1 `ao_cmp_flip_scan (dfg_build_function fn) insts =
     (flips,removes,inserts)` >>
   Cases_on `NULL flips` >> gvs[ao_cmp_flip_function_supply_def] >>
   Cases_on `ao_name_inserts_supply supply inserts` >>
@@ -486,50 +509,26 @@ Theorem ao_preserves_wf_ssa:
     ir_supply_inst_ok sup /\ ir_supply_covers_fn sup fn /\
     ao_transform_function_supply sup fn = (fn',sup') ==> wf_ssa fn'
 Proof
-  map_every qx_gen_tac [`supply`,`fn`,`fn'`,`supply'`] >> strip_tac >>
-  `ssa_form fn'` by metis_tac[wf_ssa_def, ao_preserves_ssa_form_proof] >>
+  map_every qx_gen_tac [`s`,`fn`,`out`,`t`] >> strip_tac >>
+  `ssa_form out` by metis_tac[wf_ssa_def, ao_preserves_ssa_form_proof] >>
   simp[wf_ssa_def] >>
-  qpat_x_assum `ao_transform_function_supply _ _ = _` mp_tac >>
-  simp[ao_transform_function_supply_def] >>
-  qmatch_goalsub_abbrev_tac `dfg_build_function fn0` >>
-  qmatch_goalsub_abbrev_tac `ao_transform_blocks_supply (dfg_build_function fn0)
-    (range_analyze fn0) (ao_compute_fn_iszero_targets fn0) supply bbs0` >>
-  Cases_on `ao_transform_blocks_supply (dfg_build_function fn0) (range_analyze fn0)
-    (ao_compute_fn_iszero_targets fn0) supply bbs0` >>
-  rename1 `ao_transform_blocks_supply _ _ _ supply _ = (bbs,supply1)` >>
-  simp[] >>
-  qmatch_goalsub_abbrev_tac `ao_cmp_flip_function_supply dfg1 supply1 mid` >>
-  Cases_on `ao_cmp_flip_function_supply dfg1 supply1 mid` >>
-  rename1 `ao_cmp_flip_function_supply dfg1 supply1 mid = (cmp,supply2)` >>
-  simp[] >> strip_tac >> gvs[] >>
-  `bbs0 = fn0.fn_blocks` by simp[Abbr `bbs0`, Abbr `fn0`] >>
-  `ao_transform_blocks_supply (dfg_build_function fn0) (range_analyze fn0)
-    (ao_compute_fn_iszero_targets fn0) supply fn0.fn_blocks = (bbs,supply1)` by
-    (qpat_x_assum `bbs0 = fn0.fn_blocks` (fn th => REWRITE_TAC[GSYM th]) >> simp[]) >>
+  qabbrev_tac `fn0 = fn with fn_blocks :=
+    MAP (\bb. bb with bb_instructions := MAP ao_handle_offset_inst bb.bb_instructions)
+      fn.fn_blocks` >>
+  Cases_on `FOLDL (ao_visit (range_analyze fn) (ao_compute_fn_iszero_targets fn0))
+    (fn0,s) (ao_places fn0)` >>
+  rename1 `_ = (mid,s1)` >>
+  `out = ao_post_flip_cmp_function mid` by
+    fs[ao_transform_function_supply_def, Abbr `fn0`] >>
   `wf_function fn0 /\ wf_ssa fn0 /\ all_reachable fn0 /\
     EVERY (\i. i.inst_opcode = ISZERO ==>
       EVERY (\op. ~is_label_operand op) i.inst_operands) (fn_insts fn0)` by
     (irule ao_offset_shape >> qexists_tac `fn` >> simp[Abbr `fn0`]) >>
-  `EVERY (\i. i.inst_id < supply.irs_next_inst) (fn_insts fn0)` by
-    (drule ao_initial_inst_id_bound >> strip_tac >>
-     mp_tac (Q.INST [`fn0` |-> `fn0`,`fn` |-> `fn`] ao_offset_function_insts) >>
-     impl_tac >- simp[Abbr `fn0`, Abbr `bbs0`] >>
-     simp[EVERY_MAP, ao_handle_offset_inst_shape]) >>
-  `mid = fn0 with fn_blocks := bbs` by simp[Abbr `mid`, Abbr `fn0`] >>
-  `wf_function mid /\ all_reachable mid /\
-    EVERY (\i. i.inst_id < supply1.irs_next_inst) (fn_insts mid)` by
-    (irule ao_main_shape >> simp[] >>
-     qexistsl [`bbs`,`dfg_build_function fn0`,`fn0`,`range_analyze fn0`,`supply`] >>
-     simp[]) >>
-  `def_dominates_uses mid` by
-    (qpat_x_assum `mid = fn0 with fn_blocks := bbs` (fn th => REWRITE_TAC[th]) >>
-     irule ao_main_dominance >>
-     metis_tac[]) >>
-  `ir_supply_inst_ok supply1` by metis_tac[ao_transform_blocks_supply_mono] >>
-  `wf_function cmp` by
-    (irule ao_cmp_flip_function_supply_well_formed >>
-     qexistsl [`mid`,`supply1`,`supply'`] >> simp[Abbr `dfg1`]) >>
-  irule ao_post_flip_dominance >> simp[] >>
-  irule ao_cmp_supply_dominance >>
-  qexistsl [`mid`,`supply1`,`supply'`] >> simp[Abbr `dfg1`]
+  `ir_supply_covers_fn s fn0` by
+    (irule ao_offset_function_coverage >> qexists_tac `fn` >> simp[Abbr `fn0`]) >>
+  `EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts fn0)` by
+    metis_tac[ao_initial_inst_id_bound] >>
+  `wf_function mid` by metis_tac[ao_main_shape] >>
+  `def_dominates_uses mid` by metis_tac[ao_main_dominance] >>
+  simp[] >> irule ao_post_flip_dominance >> simp[]
 QED

@@ -7,6 +7,7 @@ Ancestors
   algebraicOptShapeProofs algebraicOptDefs venomExecSemantics venomWf
   venomInst venomState stateEquiv stateFrame venomExecProps unitShapeDefs
 
+(* TO DELETE - it is stated over a removed definition.
 Theorem ao_main_block_suffix:
   !ys xs s r pre mid.
   ao_source_prefix ctx fn s0 n k F s /\
@@ -136,3 +137,4 @@ Resume ao_main_block_suffix[ordinary]:
   simp[Once ao_transform_insts_supply_def]
 QED
 Finalise ao_main_block_suffix
+*)

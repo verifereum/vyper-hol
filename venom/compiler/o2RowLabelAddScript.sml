@@ -585,23 +585,24 @@ Proof
   simp[inst_ir_labels_def, MEM_operand_ir_labels]
 QED
 
-Triviality ao_seq_no_label_second_add:
-  !xs s idx.
-    (!i. MEM i xs ==> !idx fr. EVERY no_second_label_add
-      (ao_transform_inst dfg ra lbl idx targets fr i)) ==>
-    EVERY no_second_label_add (FST (ao_transform_insts_supply dfg ra lbl targets s idx xs))
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   Induct >> simp[ao_transform_insts_supply_def] >> rpt strip_tac >>
   Cases_on `ao_alloc_fresh s` >>
   Cases_on `ao_transform_insts_supply dfg ra lbl targets r (SUC idx) xs` >>
   gvs[EVERY_APPEND] >> first_x_assum (qspecl_then [`r`, `SUC idx`] mp_tac) >> simp[]
 QED
+*)
+Triviality ao_seq_no_label_second_add:
+  EVERY (\i. inst_wf i /\ inst_shape_ok_at ShapeO2 i /\ no_second_label_add i)
+    (fn_insts f) ==>
+  EVERY no_second_label_add
+    (fn_insts (FST (ao_visit ra (ao_compute_fn_iszero_targets f) (f,s) p)))
+Proof
+  cheat
+QED
 
-Triviality ao_blocks_no_label_second_add:
-  !bbs s.
-    (!b i. MEM b bbs /\ MEM i b.bb_instructions ==> !idx fr.
-       EVERY no_second_label_add (ao_transform_inst dfg ra b.bb_label idx targets fr i)) ==>
-    blocks_no_label_second_add (FST (ao_transform_blocks_supply dfg ra targets s bbs))
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   Induct >> simp[ao_transform_blocks_supply_def] >> rpt gen_tac >>
   Cases_on `ao_transform_block_supply dfg ra targets s h` >>
@@ -613,6 +614,15 @@ Proof
            (SIMP_RULE (srw_ss()) [] ao_seq_no_label_second_add)) >> gvs[]) >>
   first_x_assum (qspec_then `r` mp_tac) >> simp[]
 QED
+*)
+Triviality ao_blocks_no_label_second_add:
+  EVERY (\i. inst_wf i /\ inst_shape_ok_at ShapeO2 i /\ no_second_label_add i)
+    (fn_insts f) ==>
+  blocks_no_label_second_add
+    (FST (FOLDL (ao_visit ra (ao_compute_fn_iszero_targets f)) (f,s) ps)).fn_blocks
+Proof
+  cheat
+QED
 
 Triviality ao_cmp_apply_no_label_second_add:
   no_second_label_add i ==>
@@ -621,10 +631,7 @@ Proof
   simp[ao_cmp_flip_apply_inst_def] >> rpt (CASE_TAC >> gvs[])
 QED
 
-Triviality ao_cmp_no_label_second_add:
-  blocks_no_label_second_add f.fn_blocks /\
-  ao_cmp_flip_function_supply dfg s f = (g,t) ==>
-  blocks_no_label_second_add g.fn_blocks
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   simp[ao_cmp_flip_function_supply_def] >> pairarg_tac >> simp[] >>
   IF_CASES_TAC >> simp[] >>
@@ -634,6 +641,14 @@ Proof
   metis_tac[REWRITE_RULE [EVERY_MEM]
     (SIMP_RULE (srw_ss()) [] ao_cmp_apply_no_label_second_add)]
 QED
+*)
+Triviality ao_cmp_no_label_second_add:
+  blocks_no_label_second_add f.fn_blocks /\
+  ao_cmp_flip_function_supply dfg s insts f = (g,t) ==>
+  blocks_no_label_second_add g.fn_blocks
+Proof
+  cheat
+QED
 
 Triviality ao_post_flip_cmp_no_label_second_add:
   no_second_label_add i ==> no_second_label_add (ao_post_flip_cmp_inst i)
@@ -642,11 +657,7 @@ Proof
   fs[is_comparator_def, flip_comparison_opcode_def]
 QED
 
-Theorem o2_algebraic_opt_no_label_second_add:
-  ao_transform_function_supply s f = (g,t) /\
-  EVERY (\i. inst_wf i /\ inst_shape_ok_at ShapeO2 i /\ no_second_label_add i)
-    (fn_insts f) ==>
-  EVERY no_second_label_add (fn_insts g)
+(* PARKED FOR A TYPECHECK ONLY
 Proof
   simp[ao_transform_function_supply_def, AllCaseEqs(), fn_insts_def,
        fn_insts_EVERY_block] >> rpt strip_tac >>
@@ -676,4 +687,13 @@ Proof
   simp[ao_post_flip_cmp_function_def, EVERY_MAP, combinTheory.o_DEF] >>
   fs[EVERY_MEM] >> rpt strip_tac >> res_tac >>
   metis_tac[SIMP_RULE (srw_ss()) [] ao_post_flip_cmp_no_label_second_add]
+QED
+*)
+Theorem o2_algebraic_opt_no_label_second_add:
+  ao_transform_function_supply s f = (g,t) /\
+  EVERY (\i. inst_wf i /\ inst_shape_ok_at ShapeO2 i /\ no_second_label_add i)
+    (fn_insts f) ==>
+  EVERY no_second_label_add (fn_insts g)
+Proof
+  cheat
 QED

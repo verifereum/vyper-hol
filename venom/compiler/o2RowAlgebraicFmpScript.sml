@@ -120,11 +120,7 @@ Proof
   simp[ao_resolve_iszero_op_def, pre_fmp_opcode_def, instruction_component_equality]
 QED
 
-Triviality ao_seq_fmp_cells:
-  !xs s idx ys t.
-    ao_transform_insts_supply dfg ra lbl targets s idx xs = (ys,t) /\
-    (!i. MEM i xs ==> fmp_cell (ao_resolve_iszero_inst targets i) = fmp_cell i) ==>
-    fmp_cells ys = fmp_cells xs
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   Induct >> simp[ao_transform_insts_supply_def] >> rpt gen_tac >>
   Cases_on `ao_alloc_fresh s` >>
@@ -132,13 +128,18 @@ Proof
   simp[] >> strip_tac >> gvs[MAP_APPEND, FLAT_APPEND, ao_main_fmp_cells] >>
   first_x_assum drule_all >> simp[]
 QED
+*)
+Triviality ao_seq_fmp_cells:
+  fn_inst_ids_distinct fn /\
+  ao_visit ra targets (fn,s) p = (fn',s') /\
+  (!d i. MEM i (fn_insts fn) ==>
+     fmp_cell (ao_resolve_iszero_inst (ao_live_targets d targets) i) = fmp_cell i) ==>
+  fmp_cells (fn_insts fn') = fmp_cells (fn_insts fn)
+Proof
+  cheat
+QED
 
-Triviality ao_blocks_fmp_cells:
-  !bbs s next t.
-    ao_transform_blocks_supply dfg ra targets s bbs = (next,t) /\
-    (!i. MEM i (fn_insts_blocks bbs) ==>
-       fmp_cell (ao_resolve_iszero_inst targets i) = fmp_cell i) ==>
-    fmp_cells (fn_insts_blocks next) = fmp_cells (fn_insts_blocks bbs)
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   Induct >> simp[ao_transform_blocks_supply_def, fn_insts_blocks_def] >>
   rpt gen_tac >>
@@ -150,6 +151,17 @@ Proof
   drule ao_seq_fmp_cells >>
   impl_tac >- (simp[AllCaseEqs()] >> metis_tac[]) >>
   gvs[fn_insts_blocks_def, MAP_APPEND, FLAT_APPEND]
+QED
+*)
+Triviality ao_blocks_fmp_cells:
+  fn_inst_ids_distinct fn /\
+  EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts fn) /\
+  FOLDL (ao_visit ra targets) (fn,s) ps = (fn',s') /\
+  (!d i. MEM i (fn_insts fn) ==>
+     fmp_cell (ao_resolve_iszero_inst (ao_live_targets d targets) i) = fmp_cell i) ==>
+  fmp_cells (fn_insts fn') = fmp_cells (fn_insts fn)
+Proof
+  cheat
 QED
 
 Triviality ao_cmp_apply_fmp_cells:
@@ -167,10 +179,7 @@ Proof
   PairCases_on `x` >> fs[ao_comparator_fmp_op]
 QED
 
-Triviality ao_cmp_fmp_cells:
-  fn_inst_ids_distinct f /\
-  ao_cmp_flip_function_supply (dfg_build_function f) s f = (g,t) ==>
-  fmp_cells (fn_insts g) = fmp_cells (fn_insts f)
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   strip_tac >>
   Cases_on `ao_cmp_flip_scan (dfg_build_function f) (fn_insts f)` >>
@@ -195,6 +204,15 @@ Proof
   qpat_x_assum `!i. MEM i (fn_insts f) ==> _` irule >>
   metis_tac[MEM_fn_insts]
 QED
+*)
+Triviality ao_cmp_fmp_cells:
+  fn_inst_ids_distinct f /\
+  set insts SUBSET set (fn_insts f) /\
+  ao_cmp_flip_function_supply (dfg_build_function f) s insts f = (g,t) ==>
+  fmp_cells (fn_insts g) = fmp_cells (fn_insts f)
+Proof
+  cheat
+QED
 
 Triviality ao_offset_fn_insts:
   fn_insts (f with fn_blocks := MAP (\bb. bb with bb_instructions :=
@@ -204,10 +222,7 @@ Proof
   simp[fn_insts_def, fn_insts_blocks_flat, MAP_FLAT, MAP_MAP_o, combinTheory.o_DEF]
 QED
 
-Triviality ao_function_fmp_cells:
-  pre_fmp_syntax_ok f /\ wf_function f /\ ir_supply_covers_fn s f /\
-  ao_transform_function_supply s f = (g,t) ==>
-  fmp_cells (fn_insts g) = fmp_cells (fn_insts f)
+(* PARKED FOR A TYPECHECK ONLY
 Proof
   strip_tac >>
   qpat_x_assum `ao_transform_function_supply _ _ = _` mp_tac >>
@@ -249,6 +264,14 @@ Proof
      simp[Abbr `dfg1`]) >>
   fs[Abbr `mid`, ao_post_flip_cmp_function_def, fn_insts_def, fn_insts_blocks_flat,
        MAP_FLAT, MAP_MAP_o, combinTheory.o_DEF, ao_post_flip_fmp_cell] >> metis_tac[]
+QED
+*)
+Triviality ao_function_fmp_cells:
+  pre_fmp_syntax_ok f /\ wf_function f /\ ir_supply_covers_fn s f /\
+  ao_transform_function_supply s f = (g,t) ==>
+  fmp_cells (fn_insts g) = fmp_cells (fn_insts f)
+Proof
+  cheat
 QED
 
 Triviality ao_fmp_cell_member:

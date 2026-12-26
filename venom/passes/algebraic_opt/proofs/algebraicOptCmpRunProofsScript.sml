@@ -85,15 +85,33 @@ QED
 
 Finalise ao_cmp_run_blocks_lift
 
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
+Proof
+  rpt gen_tac >> strip_tac >>
+  irule ao_cmp_run_blocks_lift >> simp[] >>
+  qexistsl_tac [`\bb. bb with bb_instructions :=
+    FLAT (MAP (ao_cmp_flip_apply_inst fs rs ns) bb.bb_instructions)`, `flipped`] >>
+  conj_tac >- simp[ao_cmp_lookup_apply_fn] >>
+  reverse conj_tac >- gvs[] >>
+  rpt gen_tac >> strip_tac >>
+  irule ao_cmp_run_block_expanded >> simp[] >>
+  qexistsl_tac [`fn`, `fs`, `ins`, `ns`, `rs`, `supply`, `supply'`] >>
+  simp[] >> rpt strip_tac >>
+  `MEM i (fn_insts fn)` by
+    (simp[fn_insts_def, unitShapeDefsTheory.MEM_fn_insts_blocks_iff,
+       MEM_FLAT, MEM_MAP] >> metis_tac[]) >> metis_tac[]
+QED
+*)
 Theorem ao_cmp_run_blocks_expanded:
-  !fn fs rs ins supply ns supply' fn' ignored flipped fuel ctx s t.
+  !fn fs rs ins supply ns supply' fn' ignored flipped fuel ctx s t insts.
     ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn)) /\
     ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) (fn_insts fn))) /\
-    ao_cmp_flip_scan (dfg_build_function fn) (fn_insts fn) = (fs,rs,ins) /\
+    set insts SUBSET set (fn_insts fn) /\
+    ao_cmp_flip_scan (dfg_build_function fn) insts = (fs,rs,ins) /\
     ao_name_inserts_supply supply ins = (ns,supply') /\
     ir_supply_inst_ok supply /\ ir_supply_covers_fn supply fn /\
     ignored = set supply'.irs_used_vars DIFF set supply.irs_used_vars /\
-    flipped = ao_cmp_flipped (dfg_build_function fn) (fn_insts fn) fs /\
+    flipped = ao_cmp_flipped (dfg_build_function fn) insts fs /\
     (!i. MEM i (fn_insts fn) /\ (i.inst_opcode = ISZERO \/ i.inst_opcode = ASSERT) ==>
       LENGTH i.inst_operands = 1) /\
     fn' = ao_cmp_flip_apply_fn fs rs ns fn /\
@@ -111,28 +129,14 @@ Proof
   reverse conj_tac >- gvs[] >>
   rpt gen_tac >> strip_tac >>
   irule ao_cmp_run_block_expanded >> simp[] >>
-  qexistsl_tac [`fn`, `fs`, `ins`, `ns`, `rs`, `supply`, `supply'`] >>
+  qexistsl_tac [`fn`, `fs`, `ins`, `insts`, `ns`, `rs`, `supply`, `supply'`] >>
   simp[] >> rpt strip_tac >>
   `MEM i (fn_insts fn)` by
     (simp[fn_insts_def, unitShapeDefsTheory.MEM_fn_insts_blocks_iff,
        MEM_FLAT, MEM_MAP] >> metis_tac[]) >> metis_tac[]
 QED
 
-Theorem ao_cmp_flip_function_supply_run:
-  !fn fs rs ins supply fn' supply' ignored fuel ctx s.
-    ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn)) /\
-    ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) (fn_insts fn))) /\
-    ao_cmp_flip_scan (dfg_build_function fn) (fn_insts fn) = (fs,rs,ins) /\
-    ir_supply_inst_ok supply /\ ir_supply_covers_fn supply fn /\
-    (!i. MEM i (fn_insts fn) /\ (i.inst_opcode = ISZERO \/ i.inst_opcode = ASSERT) ==>
-      LENGTH i.inst_operands = 1) /\
-    (!v. v IN ao_cmp_flipped (dfg_build_function fn) (fn_insts fn) fs ==>
-      lookup_var v s = NONE) /\
-    ao_cmp_flip_function_supply (dfg_build_function fn) supply fn = (fn',supply') /\
-    ignored = set supply'.irs_used_vars DIFF set supply.irs_used_vars ==>
-    (?e. run_blocks fuel ctx fn s = Error e) \/
-    lift_result (state_equiv ignored) (execution_equiv UNIV) (execution_equiv UNIV)
-      (run_blocks fuel ctx fn s) (run_blocks fuel ctx fn' s)
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `ao_cmp_flip_function_supply _ _ _ = _` mp_tac >>
@@ -149,7 +153,41 @@ Proof
   qexistsl_tac [`ns`, `supply`, `sup1`] >>
   simp[] >> irule ao_cmp_state_rel_initial >> simp[]
 QED
+*)
+Theorem ao_cmp_flip_function_supply_run:
+  !fn fs rs ins supply fn' supply' ignored fuel ctx s insts.
+    ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn)) /\
+    ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) (fn_insts fn))) /\
+    set insts SUBSET set (fn_insts fn) /\
+    ao_cmp_flip_scan (dfg_build_function fn) insts = (fs,rs,ins) /\
+    ir_supply_inst_ok supply /\ ir_supply_covers_fn supply fn /\
+    (!i. MEM i (fn_insts fn) /\ (i.inst_opcode = ISZERO \/ i.inst_opcode = ASSERT) ==>
+      LENGTH i.inst_operands = 1) /\
+    (!v. v IN ao_cmp_flipped (dfg_build_function fn) insts fs ==>
+      lookup_var v s = NONE) /\
+    ao_cmp_flip_function_supply (dfg_build_function fn) supply insts fn = (fn',supply') /\
+    ignored = set supply'.irs_used_vars DIFF set supply.irs_used_vars ==>
+    (?e. run_blocks fuel ctx fn s = Error e) \/
+    lift_result (state_equiv ignored) (execution_equiv UNIV) (execution_equiv UNIV)
+      (run_blocks fuel ctx fn s) (run_blocks fuel ctx fn' s)
+Proof
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `ao_cmp_flip_function_supply _ _ _ _ = _` mp_tac >>
+  simp[ao_cmp_flip_function_supply_def] >>
+  Cases_on `NULL fs`
+  >- (strip_tac >> gvs[] >>
+      Cases_on `run_blocks fuel ctx fn s` >>
+      simp[lift_result_def, state_equiv_def, execution_equiv_def]) >>
+  Cases_on `ao_name_inserts_supply supply ins` >>
+  rename1 `ao_name_inserts_supply supply ins = (ns,sup1)` >>
+  strip_tac >> gvs[] >>
+  irule ao_cmp_run_blocks_expanded >> simp[] >>
+  conj_tac >- metis_tac[] >>
+  qexistsl_tac [`fs`, `ins`, `insts`, `ns`, `rs`, `supply`, `sup1`] >>
+  simp[] >> irule ao_cmp_state_rel_initial >> simp[]
+QED
 
+(* TO DELETE - it is stated over a removed definition.
 Theorem ao_main_comparator_supply_run:
   !fn fn0 sup bbs sup1 mid fs rs ins fn' sup2 fuel ctx s.
     fn0 = fn with fn_blocks :=
@@ -188,3 +226,4 @@ Proof
   conj_tac >- gvs[] >>
   qexistsl_tac [`sup1`, `sup2`] >> gvs[]
 QED
+*)

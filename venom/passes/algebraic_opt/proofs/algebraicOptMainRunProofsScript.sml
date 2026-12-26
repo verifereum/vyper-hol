@@ -6,6 +6,7 @@ Ancestors
   algebraicOptRelationProofs venomExecProofs venomExecProps irSupply passSharedDefs
   venomExecSemantics venomWf venomInst venomState stateEquiv
 
+(* TO DELETE - it is stated over a removed definition.
 Theorem ao_main_run_block:
   ao_source_prefix ctx fn s0 n (SUC k) T s /\
   wf_function fn /\ wf_ssa fn /\ fn_inst_wf fn /\
@@ -72,7 +73,9 @@ Resume ao_main_run_block[phis_ok]:
   simp[ao_main_block_nonphi_suffix, LENGTH_TAKE, phi_prefix_length_le]
 QED
 Finalise ao_main_run_block
+*)
 
+(* TO DELETE - it is stated over a removed definition.
 Theorem ao_main_run_blocks:
   !fuel s r.
   ao_source_prefix ctx fn s0 n fuel T s /\
@@ -122,7 +125,9 @@ Resume ao_main_run_blocks[continue]:
   simp[] >> first_x_assum irule >> simp[] >> metis_tac[]
 QED
 Finalise ao_main_run_blocks
+*)
 
+(* TO DELETE - it is stated over a removed definition.
 Theorem ao_main_transform_blocks_supply_run:
   !fn sup bbs sup' s fuel ctx.
   wf_function fn /\ wf_ssa fn /\ fn_inst_wf fn /\
@@ -154,3 +159,4 @@ Proof
       simp[] >> metis_tac[]) >>
   qexistsl [`fuel`, `s`] >> simp[ao_source_prefix_rules] >> metis_tac[]
 QED
+*)

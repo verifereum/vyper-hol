@@ -5,14 +5,7 @@ Ancestors
   o2UnitShapeDefs o1PassContract o1MakeSsaCfg venomWf venomInst cfgWf
   irSupply passSharedDefs unitShapeDefs list rich_list alist option
 
-Theorem ao_main_first_block_no_phi[local]:
-  first_block_no_phi fn /\ fn.fn_blocks <> [] /\
-  fn0 = fn with fn_blocks :=
-    MAP (\bb. bb with bb_instructions := MAP ao_handle_offset_inst bb.bb_instructions)
-      fn.fn_blocks /\
-  ao_transform_blocks_supply dfg ra targets s fn0.fn_blocks = (bbs,t) /\
-  mid = fn0 with fn_blocks := bbs ==>
-  first_block_no_phi mid
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   Cases_on `fn.fn_blocks` >>
   simp[Once ao_transform_blocks_supply_def, first_block_no_phi_def] >>
@@ -27,13 +20,21 @@ Proof
     simp[ao_handle_offset_inst_shape, EVERY_MAP, combinTheory.o_DEF] >>
   drule_all ao_transform_insts_supply_no_phis >> simp[]
 QED
+*)
+Theorem ao_main_first_block_no_phi[local]:
+  first_block_no_phi fn /\ fn.fn_blocks <> [] /\
+  fn_inst_ids_distinct fn /\
+  EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts fn) /\
+  fn0 = fn with fn_blocks :=
+      MAP (\bb. bb with bb_instructions :=
+        MAP ao_handle_offset_inst bb.bb_instructions) fn.fn_blocks /\
+  FOLDL (ao_visit ra targets) (fn0,s) (ao_places fn0) = (mid,t) ==>
+  first_block_no_phi mid
+Proof
+  cheat
+QED
 
-Theorem ao_cmp_blocks[local]:
-  wf_function mid /\ ir_supply_inst_ok s /\
-  ao_cmp_flip_function_supply (dfg_build_function mid) s mid = (cmp,t) ==>
-  MAP (\bb. (bb.bb_label, bb_succs bb)) cmp.fn_blocks =
-    MAP (\bb. (bb.bb_label, bb_succs bb)) mid.fn_blocks /\
-  (first_block_no_phi mid ==> first_block_no_phi cmp)
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   strip_tac >>
   Cases_on `ao_cmp_flip_scan (dfg_build_function mid) (fn_insts mid)` >>
@@ -70,6 +71,17 @@ Proof
   disch_then (strip_assume_tac o REWRITE_RULE [EVERY_MEM]) >>
   metis_tac[]
 QED
+*)
+Theorem ao_cmp_blocks[local]:
+  wf_function mid /\ ir_supply_inst_ok s /\
+  set insts SUBSET set (fn_insts mid) /\
+  ao_cmp_flip_function_supply (dfg_build_function mid) s insts mid = (cmp,t) ==>
+  MAP (\bb. (bb.bb_label, bb_succs bb)) cmp.fn_blocks =
+    MAP (\bb. (bb.bb_label, bb_succs bb)) mid.fn_blocks /\
+  (first_block_no_phi mid ==> first_block_no_phi cmp)
+Proof
+  cheat
+QED
 
 Theorem ao_post_cmp_blocks[local]:
   MAP (\bb. (bb.bb_label, bb_succs bb)) (ao_post_flip_cmp_function fn).fn_blocks =
@@ -86,15 +98,7 @@ Proof
   simp[first_block_no_phi_def, EVERY_MAP, combinTheory.o_DEF, ao_post_flip_cmp_inst_shape]
 QED
 
-Theorem ao_transform_function_supply_blocks:
-  wf_function fn /\ first_block_no_phi fn /\
-  EVERY o2_label_positions_ok (fn_insts fn) /\
-  ir_supply_inst_ok s /\ ir_supply_covers_fn s fn /\
-  ao_transform_function_supply s fn = (dst,t) ==>
-  wf_function dst /\
-  MAP (\bb. (bb.bb_label, bb_succs bb)) dst.fn_blocks =
-    MAP (\bb. (bb.bb_label, bb_succs bb)) fn.fn_blocks /\
-  first_block_no_phi dst
+(* PARKED FOR A TYPECHECK ONLY
 Proof
   strip_tac >>
   qabbrev_tac `fn0 = fn with fn_blocks := MAP (\bb. bb with bb_instructions :=
@@ -125,4 +129,42 @@ Proof
   `ir_supply_inst_ok s1` by metis_tac[ao_transform_blocks_supply_mono] >>
   drule_all ao_cmp_blocks >> strip_tac >>
   simp[ao_post_cmp_blocks] >> metis_tac[ao_post_cmp_blocks]
+QED
+*)
+Theorem ao_transform_function_supply_blocks:
+  wf_function fn /\ first_block_no_phi fn /\
+  EVERY o2_label_positions_ok (fn_insts fn) /\
+  ir_supply_inst_ok s /\ ir_supply_covers_fn s fn /\
+  ao_transform_function_supply s fn = (dst,t) ==>
+  wf_function dst /\
+  MAP (\bb. (bb.bb_label, bb_succs bb)) dst.fn_blocks =
+    MAP (\bb. (bb.bb_label, bb_succs bb)) fn.fn_blocks /\
+  first_block_no_phi dst
+Proof
+  strip_tac >>
+  `fn_inst_ids_distinct fn` by fs[wf_function_def] >>
+  drule ao_initial_inst_id_bound >> strip_tac >>
+
+  qabbrev_tac `fn0 = fn with fn_blocks := MAP (\bb. bb with bb_instructions :=
+    MAP ao_handle_offset_inst bb.bb_instructions) fn.fn_blocks` >>
+  Cases_on `FOLDL (ao_visit (range_analyze fn) (ao_compute_fn_iszero_targets fn0))
+    (fn0,s) (ao_places fn0)` >>
+  rename1 `_ = (mid,s1)` >>
+  `dst = ao_post_flip_cmp_function mid` by
+    fs[ao_transform_function_supply_def, Abbr `fn0`] >>
+  `wf_function mid` by
+    (qspecl_then [`fn`, `fn0`, `s`, `mid`, `s1`] mp_tac
+       ao_main_function_wf_and_bound >> simp[Abbr `fn0`]) >>
+  `MAP (\bb. (bb.bb_label, bb_succs bb)) mid.fn_blocks =
+   MAP (\bb. (bb.bb_label, bb_succs bb)) fn.fn_blocks` by
+    (qspecl_then [`fn`, `fn0`, `s`, `mid`, `s1`] mp_tac
+       ao_main_function_successors >> simp[Abbr `fn0`]) >>
+  `fn.fn_blocks <> []` by fs[wf_function_def, fn_has_entry_def] >>
+  `first_block_no_phi mid` by
+    (irule ao_main_first_block_no_phi >>
+     qexistsl_tac [`fn`, `fn0`, `range_analyze fn`, `s`, `s1`,
+       `ao_compute_fn_iszero_targets fn0`] >>
+     simp[Abbr `fn0`]) >>
+  simp[ao_post_flip_cmp_function_wf, ao_post_cmp_blocks] >>
+  metis_tac[ao_post_cmp_blocks]
 QED

@@ -13,6 +13,7 @@ Proof
   strip_tac >> gvs[eval_one_phi_def, AllCaseEqs()]
 QED
 
+(* TO DELETE - it is stated over a removed definition.
 Theorem ao_main_entry_supply:
   wf_function fn /\ wf_ssa fn /\ fn_inst_wf fn /\
   trace <> [] /\ ao_source_trace ctx fn trace /\ LAST trace = (SUC k,T,s) /\
@@ -65,3 +66,4 @@ Proof
       goal_assum (drule_at Any) >> simp[]) >>
   Cases_on `trace` >> gvs[]
 QED
+*)

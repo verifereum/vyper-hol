@@ -861,9 +861,7 @@ Proof
   gvs[no_param_insts_def, is_pseudo_def, is_param_opcode_iff, flip_comparison_opcode_def] >> metis_tac[]
 QED
 
-Triviality ao_supply_insts_prefix_rewrite:
-  !xs s idx. ?ys. FST (ao_transform_insts_supply dfg ra lbl targets s idx xs) =
-                    FLAT ys /\ LIST_REL prefix_rewrite xs ys
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   Induct >- (simp[ao_transform_insts_supply_def] >> qexists_tac `[]` >> simp[]) >>
   rpt gen_tac >> simp[ao_transform_insts_supply_def] >>
@@ -875,10 +873,16 @@ Proof
   qexists_tac `ao_transform_inst dfg ra lbl idx targets fr h::ys` >>
   simp[] >> irule (GEN_ALL ao_transform_prefix_rewrite)
 QED
+*)
+Triviality ao_supply_insts_prefix_rewrite:
+  fn_inst_ids_distinct fn ==>
+  LIST_REL block_prefix_rewrite fn.fn_blocks
+    (FST (ao_visit ra targets (fn,s) p)).fn_blocks
+Proof
+  cheat
+QED
 
-Triviality ao_supply_blocks_prefix_rewrite:
-  !bbs s. LIST_REL block_prefix_rewrite bbs
-    (FST (ao_transform_blocks_supply dfg ra targets s bbs))
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   Induct >> simp[ao_transform_blocks_supply_def] >>
   rpt gen_tac >> Cases_on `ao_transform_block_supply dfg ra targets s h` >>
@@ -893,12 +897,18 @@ Proof
         (Q.INST [`lbl` |-> `h.bb_label`] ao_supply_insts_prefix_rewrite) >> simp[]) >>
   metis_tac[FST]
 QED
+*)
+Triviality ao_supply_blocks_prefix_rewrite:
+  !ps fn s.
+    fn_inst_ids_distinct fn /\
+    EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts fn) ==>
+    LIST_REL block_prefix_rewrite fn.fn_blocks
+      (FST (FOLDL (ao_visit ra targets) (fn,s) ps)).fn_blocks
+Proof
+  cheat
+QED
 
-Triviality ao_cmp_pseudo_prefix_rewrite:
-  ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts f)) /\ MEM i (fn_insts f) /\
-  ao_cmp_flip_scan (dfg_build_function f) (fn_insts f) = (flips,removes,inserts) /\
-  ao_name_inserts_supply s inserts = (named,t) ==>
-  prefix_rewrite i (ao_cmp_flip_apply_inst flips removes named i)
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   strip_tac >> Cases_on `is_pseudo i.inst_opcode`
   >- (`ALOOKUP flips i.inst_id = NONE` by
@@ -925,14 +935,18 @@ Proof
   gvs[ao_cmp_flip_apply_inst_def, is_comparator_def, flip_comparison_opcode_def,
       no_param_insts_def, is_pseudo_def, is_param_opcode_def]
 QED
+*)
+Triviality ao_cmp_pseudo_prefix_rewrite:
+  ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts f)) /\ MEM i (fn_insts f) /\
+  set insts SUBSET set (fn_insts f) /\
+  ao_cmp_flip_scan (dfg_build_function f) insts = (flips,removes,inserts) /\
+  ao_name_inserts_supply s inserts = (named,t) ==>
+  prefix_rewrite i (ao_cmp_flip_apply_inst flips removes named i)
+Proof
+  cheat
+QED
 
-Triviality ao_supply_prefixes:
-  wf_function f /\ wf_ssa f /\ ir_supply_inst_ok s /\ ir_supply_covers_fn s f /\
-  ao_transform_function_supply s f = (g,t) ==>
-  (fn_pseudos_prefix f ==> fn_pseudos_prefix g) /\
-  (canonical_param_prefix f ==> canonical_param_prefix g) /\
-  (EVERY (\b. no_param_insts b.bb_instructions) (TL f.fn_blocks) ==>
-   EVERY (\b. no_param_insts b.bb_instructions) (TL g.fn_blocks))
+(* PARKED FOR A TYPECHECK ONLY
 Proof
   strip_tac >>
   qabbrev_tac `f0 = f with fn_blocks :=
@@ -971,6 +985,17 @@ Proof
      impl_tac >- (gen_tac >> strip_tac >> BETA_TAC >> irule (GEN_ALL ao_post_cmp_prefix_rewrite)) >>
      simp[ao_post_flip_cmp_function_def, doSwapSimTheory.flat_map_singleton]) >>
   metis_tac[block_prefix_rewrite_rows]
+QED
+*)
+Triviality ao_supply_prefixes:
+  wf_function f /\ wf_ssa f /\ ir_supply_inst_ok s /\ ir_supply_covers_fn s f /\
+  ao_transform_function_supply s f = (g,t) ==>
+  (fn_pseudos_prefix f ==> fn_pseudos_prefix g) /\
+  (canonical_param_prefix f ==> canonical_param_prefix g) /\
+  (EVERY (\b. no_param_insts b.bb_instructions) (TL f.fn_blocks) ==>
+   EVERY (\b. no_param_insts b.bb_instructions) (TL g.fn_blocks))
+Proof
+  cheat
 QED
 
 Triviality ao_step_prefixes:

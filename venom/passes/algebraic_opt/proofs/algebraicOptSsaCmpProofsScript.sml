@@ -166,14 +166,14 @@ Proof
 QED
 
 Theorem ao_cmp_flip_function_supply_ssa:
-  ao_cmp_flip_function_supply dfg s fn = (fn',t) /\
+  ao_cmp_flip_function_supply dfg s insts fn = (fn',t) /\
   ssa_form fn /\
   ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn)) /\
   set (FLAT (MAP (\i. i.inst_outputs) (fn_insts fn))) SUBSET set s.irs_used_vars ==>
   ssa_form fn'
 Proof
   rewrite_tac[ao_cmp_flip_function_supply_def] >>
-  Cases_on `ao_cmp_flip_scan dfg (fn_insts fn)` >>
+  Cases_on `ao_cmp_flip_scan dfg insts` >>
   PairCases_on `r` >> simp[] >>
   IF_CASES_TAC >- (strip_tac >> gvs[]) >>
   Cases_on `ao_name_inserts_supply s r1` >> simp[] >> strip_tac >> gvs[] >>

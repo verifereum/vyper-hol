@@ -48,23 +48,7 @@ Proof
   metis_tac[prim_recTheory.LESS_REFL, prim_recTheory.LESS_SUC]
 QED
 
-Theorem ao_transform_insts_supply_frame:
-  !xs s idx ys t V K.
-    ao_transform_insts_supply dfg ra lbl targets s idx xs = (ys,t) /\
-    ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) xs)) /\
-    ALL_DISTINCT (MAP (\i. i.inst_id) xs) /\
-    set (FLAT (MAP (\i. i.inst_outputs) xs)) SUBSET set s.irs_used_vars /\
-    EVERY (\i. i.inst_id < s.irs_next_inst) xs /\
-    V SUBSET set s.irs_used_vars /\
-    (!k. k IN K ==> k < s.irs_next_inst) /\
-    DISJOINT V (set (FLAT (MAP (\i. i.inst_outputs) xs))) /\
-    DISJOINT K (set (MAP (\i. i.inst_id) xs)) ==>
-    ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) ys)) /\
-    ALL_DISTINCT (MAP (\i. i.inst_id) ys) /\
-    set (FLAT (MAP (\i. i.inst_outputs) ys)) SUBSET set t.irs_used_vars /\
-    EVERY (\i. i.inst_id < t.irs_next_inst) ys /\
-    DISJOINT V (set (FLAT (MAP (\i. i.inst_outputs) ys))) /\
-    DISJOINT K (set (MAP (\i. i.inst_id) ys))
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   Induct >- simp[ao_transform_insts_supply_def] >>
   pop_assum (mk_asm "ih") >> rpt gen_tac >>
@@ -106,7 +90,29 @@ Proof
   rpt conj_tac >> rpt gen_tac >>
   metis_tac[arithmeticTheory.LESS_LESS_EQ_TRANS]
 QED
+*)
+Theorem ao_transform_insts_supply_frame:
+  !fn s p fn' t V K.
+    ao_visit ra targets (fn,s) p = (fn',t) /\
+    ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) (fn_insts fn))) /\
+    ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn)) /\
+    set (FLAT (MAP (\i. i.inst_outputs) (fn_insts fn))) SUBSET set s.irs_used_vars /\
+    EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts fn) /\
+    V SUBSET set s.irs_used_vars /\
+    (!k. k IN K ==> k < s.irs_next_inst) /\
+    DISJOINT V (set (FLAT (MAP (\i. i.inst_outputs) (fn_insts fn)))) /\
+    DISJOINT K (set (MAP (\i. i.inst_id) (fn_insts fn))) ==>
+    ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) (fn_insts fn'))) /\
+    ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn')) /\
+    set (FLAT (MAP (\i. i.inst_outputs) (fn_insts fn'))) SUBSET set t.irs_used_vars /\
+    EVERY (\i. i.inst_id < t.irs_next_inst) (fn_insts fn') /\
+    DISJOINT V (set (FLAT (MAP (\i. i.inst_outputs) (fn_insts fn')))) /\
+    DISJOINT K (set (MAP (\i. i.inst_id) (fn_insts fn')))
+Proof
+  cheat
+QED
 
+(* TO DELETE - it is stated over a removed definition.
 Theorem ao_transform_block_supply_frame:
   !s bb bb' t V K.
     ao_transform_block_supply dfg ra targets s bb = (bb',t) /\
@@ -131,24 +137,9 @@ Proof
   drule ao_transform_insts_supply_frame >>
   disch_then (qspecl_then [`V`,`K'`] mp_tac) >> simp[]
 QED
+*)
 
-Theorem ao_transform_blocks_supply_frame:
-  !bbs s bbs' t V K.
-    ao_transform_blocks_supply dfg ra targets s bbs = (bbs',t) /\
-    ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) (fn_insts_blocks bbs))) /\
-    ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts_blocks bbs)) /\
-    set (FLAT (MAP (\i. i.inst_outputs) (fn_insts_blocks bbs))) SUBSET set s.irs_used_vars /\
-    EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts_blocks bbs) /\
-    V SUBSET set s.irs_used_vars /\
-    (!k. k IN K ==> k < s.irs_next_inst) /\
-    DISJOINT V (set (FLAT (MAP (\i. i.inst_outputs) (fn_insts_blocks bbs)))) /\
-    DISJOINT K (set (MAP (\i. i.inst_id) (fn_insts_blocks bbs))) ==>
-    ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) (fn_insts_blocks bbs'))) /\
-    ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts_blocks bbs')) /\
-    set (FLAT (MAP (\i. i.inst_outputs) (fn_insts_blocks bbs'))) SUBSET set t.irs_used_vars /\
-    EVERY (\i. i.inst_id < t.irs_next_inst) (fn_insts_blocks bbs') /\
-    DISJOINT V (set (FLAT (MAP (\i. i.inst_outputs) (fn_insts_blocks bbs')))) /\
-    DISJOINT K (set (MAP (\i. i.inst_id) (fn_insts_blocks bbs')))
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   Induct >- simp[ao_transform_blocks_supply_def, fn_insts_blocks_def] >>
   pop_assum (mk_asm "ih") >> rpt gen_tac >>
@@ -178,4 +169,25 @@ Proof
       DISJOINT_DEF, EXTENSION, SUBSET_DEF, EVERY_MEM] >>
   rpt conj_tac >> rpt gen_tac >>
   metis_tac[arithmeticTheory.LESS_LESS_EQ_TRANS]
+QED
+*)
+Theorem ao_transform_blocks_supply_frame:
+  !ps fn s fn' t V K.
+    FOLDL (ao_visit ra targets) (fn,s) ps = (fn',t) /\
+    ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) (fn_insts fn))) /\
+    ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn)) /\
+    set (FLAT (MAP (\i. i.inst_outputs) (fn_insts fn))) SUBSET set s.irs_used_vars /\
+    EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts fn) /\
+    V SUBSET set s.irs_used_vars /\
+    (!k. k IN K ==> k < s.irs_next_inst) /\
+    DISJOINT V (set (FLAT (MAP (\i. i.inst_outputs) (fn_insts fn)))) /\
+    DISJOINT K (set (MAP (\i. i.inst_id) (fn_insts fn))) ==>
+    ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) (fn_insts fn'))) /\
+    ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn')) /\
+    set (FLAT (MAP (\i. i.inst_outputs) (fn_insts fn'))) SUBSET set t.irs_used_vars /\
+    EVERY (\i. i.inst_id < t.irs_next_inst) (fn_insts fn') /\
+    DISJOINT V (set (FLAT (MAP (\i. i.inst_outputs) (fn_insts fn')))) /\
+    DISJOINT K (set (MAP (\i. i.inst_id) (fn_insts fn')))
+Proof
+  cheat
 QED

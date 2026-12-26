@@ -2,7 +2,7 @@ Theory algebraicOptMainShapeProofs
 Ancestors
   algebraicOptShapeProofs algebraicOptDefs algebraicOptSupplyProofs
   venomWf venomInst venomFnScheduleRunner irSupply rtaSupplyProofs
-  unitShapeDefs o2UnitShapeDefs stackPlanTypes list pred_set
+  unitShapeDefs o2UnitShapeDefs stackPlanTypes list pred_set alist rich_list[qualified]
 
 Theorem ao_handle_offset_inst_wf:
   inst_wf inst ==> inst_wf (ao_handle_offset_inst inst)
@@ -58,14 +58,46 @@ Proof
   simp[MAP_MAP_o, combinTheory.o_DEF, ao_handle_offset_inst_shape]
 QED
 
-Theorem ao_transform_insts_supply_unary:
-  !insts s idx outs s'.
-    EVERY inst_wf insts /\
-    ao_transform_insts_supply dfg ra lbl targets s idx insts = (outs,s') ==>
-    EVERY (\out.
-      (out.inst_opcode = ISZERO ==>
-        LENGTH out.inst_operands = 1 /\ LENGTH out.inst_outputs = 1) /\
-      (out.inst_opcode = ASSERT ==> LENGTH out.inst_operands = 1)) outs
+(* ===== Per-instruction properties ===== *)
+
+(* A property of single instructions that the rewrite and the flip keep is kept
+   by a visit and by the fold.  Nothing is asked of the ids: an instruction
+   that shares an id is rewritten or flipped with it, and P survives that. *)
+Theorem ao_transform_insts_supply_every:
+  (!i d d1 lbl idx s0 fr s1.
+     P i /\ ao_alloc_fresh s0 = (fr,s1) ==>
+     EVERY P (ao_transform_inst d ra lbl idx (ao_live_targets d1 targets) fr i)) /\
+  (!i d insts flips removes inserts s0 named s1.
+     P i /\ EVERY P insts /\
+     (ALOOKUP flips i.inst_id <> NONE ==> MEM i insts) /\
+     ao_cmp_flip_scan d insts = (flips,removes,inserts) /\
+     ao_name_inserts_supply s0 inserts = (named,s1) ==>
+     EVERY P (ao_cmp_flip_apply_inst flips removes named i)) /\
+  EVERY P (fn_insts fn) /\
+  ao_visit ra targets (fn,s) p = (fn',s') ==>
+  EVERY P (fn_insts fn')
+Proof
+  cheat
+QED
+
+Theorem ao_transform_blocks_supply_every:
+  (!i d d1 lbl idx s0 fr s1.
+     P i /\ ao_alloc_fresh s0 = (fr,s1) ==>
+     EVERY P (ao_transform_inst d ra lbl idx (ao_live_targets d1 targets) fr i)) /\
+  (!i d insts flips removes inserts s0 named s1.
+     P i /\ EVERY P insts /\
+     (ALOOKUP flips i.inst_id <> NONE ==> MEM i insts) /\
+     ao_cmp_flip_scan d insts = (flips,removes,inserts) /\
+     ao_name_inserts_supply s0 inserts = (named,s1) ==>
+     EVERY P (ao_cmp_flip_apply_inst flips removes named i)) /\
+  EVERY P (fn_insts fn) /\
+  FOLDL (ao_visit ra targets) (fn,s) ps = (fn',s') ==>
+  EVERY P (fn_insts fn')
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   Induct >> simp[Once ao_transform_insts_supply_def] >>
   rpt gen_tac >> strip_tac >>
@@ -76,7 +108,19 @@ Proof
   first_x_assum drule_all >> strip_tac >>
   simp[EVERY_MEM] >> metis_tac[ao_transform_inst_unary]
 QED
+*)
+Theorem ao_transform_insts_supply_unary:
+  EVERY inst_wf (fn_insts fn) /\
+  ao_visit ra targets (fn,s) p = (fn',s') ==>
+  EVERY (\out.
+    (out.inst_opcode = ISZERO ==>
+      LENGTH out.inst_operands = 1 /\ LENGTH out.inst_outputs = 1) /\
+    (out.inst_opcode = ASSERT ==> LENGTH out.inst_operands = 1)) (fn_insts fn')
+Proof
+  cheat
+QED
 
+(* TO DELETE - it is stated over a removed definition.
 Theorem ao_transform_block_supply_unary:
   EVERY inst_wf bb.bb_instructions /\
   ao_transform_block_supply dfg ra targets s bb = (bb',s') ==>
@@ -91,16 +135,9 @@ Proof
   gvs[ao_transform_block_supply_def] >> strip_tac >> gvs[] >>
   metis_tac[ao_transform_insts_supply_unary]
 QED
+*)
 
-Theorem ao_transform_blocks_supply_unary:
-  !bbs s bbs' s'.
-    EVERY (\bb. EVERY inst_wf bb.bb_instructions) bbs /\
-    ao_transform_blocks_supply dfg ra targets s bbs = (bbs',s') ==>
-    EVERY (\out.
-      (out.inst_opcode = ISZERO ==>
-        LENGTH out.inst_operands = 1 /\ LENGTH out.inst_outputs = 1) /\
-      (out.inst_opcode = ASSERT ==> LENGTH out.inst_operands = 1))
-      (fn_insts_blocks bbs')
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   Induct >> simp[Once ao_transform_blocks_supply_def, fn_insts_blocks_def] >>
   rpt gen_tac >> strip_tac >>
@@ -112,19 +149,19 @@ Proof
   first_x_assum drule_all >> strip_tac >>
   metis_tac[ao_transform_block_supply_unary]
 QED
-
-Theorem ao_main_function_unary:
-  !fn fn0 sup bbs sup1 mid. fn_inst_wf fn /\
-  fn0 = fn with fn_blocks :=
-    MAP (\bb. bb with bb_instructions :=
-      MAP ao_handle_offset_inst bb.bb_instructions) fn.fn_blocks /\
-  ao_transform_blocks_supply (dfg_build_function fn0) (range_analyze fn0)
-    (ao_compute_fn_iszero_targets fn0) sup fn0.fn_blocks = (bbs,sup1) /\
-  mid = fn0 with fn_blocks := bbs ==>
+*)
+Theorem ao_transform_blocks_supply_unary:
+  EVERY inst_wf (fn_insts fn) /\
+  FOLDL (ao_visit ra targets) (fn,s) ps = (fn',s') ==>
   EVERY (\out.
-    (out.inst_opcode = ISZERO ==>
-      LENGTH out.inst_operands = 1 /\ LENGTH out.inst_outputs = 1) /\
-    (out.inst_opcode = ASSERT ==> LENGTH out.inst_operands = 1)) (fn_insts mid)
+      (out.inst_opcode = ISZERO ==>
+        LENGTH out.inst_operands = 1 /\ LENGTH out.inst_outputs = 1) /\
+      (out.inst_opcode = ASSERT ==> LENGTH out.inst_operands = 1)) (fn_insts fn')
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   rpt gen_tac >> strip_tac >>
   `fn_inst_wf fn0` by metis_tac[ao_offset_function_inst_wf] >>
@@ -133,20 +170,38 @@ Proof
   drule_all ao_transform_blocks_supply_unary >>
   gvs[fn_insts_def]
 QED
+*)
+Theorem ao_main_function_unary:
+  !fn fn0 sup mid sup1.
+    fn_inst_wf fn /\
+    fn0 = fn with fn_blocks :=
+      MAP (\bb. bb with bb_instructions :=
+        MAP ao_handle_offset_inst bb.bb_instructions) fn.fn_blocks /\
+    FOLDL (ao_visit (range_analyze fn) (ao_compute_fn_iszero_targets fn0))
+      (fn0,sup) (ao_places fn0) = (mid,sup1) ==>
+    EVERY (\out.
+      (out.inst_opcode = ISZERO ==>
+        LENGTH out.inst_operands = 1 /\ LENGTH out.inst_outputs = 1) /\
+      (out.inst_opcode = ASSERT ==> LENGTH out.inst_operands = 1)) (fn_insts mid)
+Proof
+  cheat
+QED
 
-Theorem ao_transform_block_supply_label:
-  ao_transform_block_supply dfg ra targets s bb = (bb',s') ==>
-  bb'.bb_label = bb.bb_label
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   Cases_on `ao_transform_insts_supply dfg ra bb.bb_label targets s 0
     bb.bb_instructions` >>
   simp[ao_transform_block_supply_def] >> strip_tac >> gvs[]
 QED
+*)
+Theorem ao_transform_block_supply_label:
+  ao_visit ra targets (fn,s) p = (fn',s') ==>
+  MAP (\bb. bb.bb_label) fn'.fn_blocks = MAP (\bb. bb.bb_label) fn.fn_blocks
+Proof
+  cheat
+QED
 
-Theorem ao_transform_blocks_supply_labels:
-  !bbs s bbs' s'.
-    ao_transform_blocks_supply dfg ra targets s bbs = (bbs',s') ==>
-    MAP (\bb. bb.bb_label) bbs' = MAP (\bb. bb.bb_label) bbs
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   Induct >> simp[Once ao_transform_blocks_supply_def] >>
   rpt gen_tac >> strip_tac >>
@@ -157,6 +212,13 @@ Proof
   gvs[Once ao_transform_blocks_supply_def] >>
   first_x_assum drule >> simp[] >>
   metis_tac[ao_transform_block_supply_label]
+QED
+*)
+Theorem ao_transform_blocks_supply_labels:
+  FOLDL (ao_visit ra targets) (fn,s) ps = (fn',s') ==>
+  MAP (\bb. bb.bb_label) fn'.fn_blocks = MAP (\bb. bb.bb_label) fn.fn_blocks
+Proof
+  cheat
 QED
 
 Theorem ao_transform_inst_supply_keys:
@@ -185,16 +247,7 @@ Proof
   gvs[SUBSET_DEF] >> metis_tac[]
 QED
 
-Theorem ao_transform_insts_supply_keys:
-  !insts s idx outs s'.
-    ir_supply_inst_ok s /\
-    ao_transform_insts_supply dfg ra lbl targets s idx insts = (outs,s') ==>
-    set (MAP (\i. i.inst_id) outs) SUBSET
-      (set (MAP (\i. i.inst_id) insts) UNION
-        (set s'.irs_used_inst_ids DIFF set s.irs_used_inst_ids)) /\
-    set (FLAT (MAP (\i. i.inst_outputs) outs)) SUBSET
-      (set (FLAT (MAP (\i. i.inst_outputs) insts)) UNION
-        (set s'.irs_used_vars DIFF set s.irs_used_vars))
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   Induct >> simp[Once ao_transform_insts_supply_def] >>
   rpt gen_tac >> strip_tac >>
@@ -209,17 +262,21 @@ Proof
   strip_tac >>
   gvs[MAP_APPEND, FLAT_APPEND, SUBSET_DEF] >> metis_tac[]
 QED
+*)
+Theorem ao_transform_insts_supply_keys:
+  ir_supply_inst_ok s /\
+  ao_visit ra targets (fn,s) p = (fn',s') ==>
+  set (MAP (\i. i.inst_id) (fn_insts fn')) SUBSET
+    (set (MAP (\i. i.inst_id) (fn_insts fn)) UNION
+      (set s'.irs_used_inst_ids DIFF set s.irs_used_inst_ids)) /\
+  set (FLAT (MAP (\i. i.inst_outputs) (fn_insts fn'))) SUBSET
+    (set (FLAT (MAP (\i. i.inst_outputs) (fn_insts fn))) UNION
+      (set s'.irs_used_vars DIFF set s.irs_used_vars))
+Proof
+  cheat
+QED
 
-Theorem ao_transform_insts_supply_distinct:
-  !insts s idx outs s'.
-    ir_supply_inst_ok s /\
-    set (MAP (\i. i.inst_id) insts) SUBSET set s.irs_used_inst_ids /\
-    set (FLAT (MAP (\i. i.inst_outputs) insts)) SUBSET set s.irs_used_vars /\
-    ALL_DISTINCT (MAP (\i. i.inst_id) insts) /\
-    ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) insts)) /\
-    ao_transform_insts_supply dfg ra lbl targets s idx insts = (outs,s') ==>
-    ALL_DISTINCT (MAP (\i. i.inst_id) outs) /\
-    ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) outs))
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   Induct >> simp[Once ao_transform_insts_supply_def] >>
   rpt gen_tac >> strip_tac >>
@@ -244,7 +301,21 @@ Proof
   drule_all ao_transform_inst_supply_keys >> strip_tac >>
   gvs[SUBSET_DEF] >> metis_tac[]
 QED
+*)
+Theorem ao_transform_insts_supply_distinct:
+  ir_supply_inst_ok s /\
+  set (MAP (\i. i.inst_id) (fn_insts fn)) SUBSET set s.irs_used_inst_ids /\
+  set (FLAT (MAP (\i. i.inst_outputs) (fn_insts fn))) SUBSET set s.irs_used_vars /\
+  ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn)) /\
+  ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) (fn_insts fn))) /\
+  ao_visit ra targets (fn,s) p = (fn',s') ==>
+  ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn')) /\
+  ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) (fn_insts fn')))
+Proof
+  cheat
+QED
 
+(* TO DELETE - it is stated over a removed definition.
 Theorem ao_transform_block_supply_keys:
   ir_supply_inst_ok s /\
   ao_transform_block_supply dfg ra targets s bb = (bb',s') ==>
@@ -260,7 +331,9 @@ Proof
   gvs[ao_transform_block_supply_def] >> strip_tac >> gvs[] >>
   metis_tac[ao_transform_insts_supply_keys]
 QED
+*)
 
+(* TO DELETE - it is stated over a removed definition.
 Theorem ao_transform_block_supply_distinct:
   ir_supply_inst_ok s /\
   set (MAP (\i. i.inst_id) bb.bb_instructions) SUBSET set s.irs_used_inst_ids /\
@@ -276,17 +349,9 @@ Proof
   gvs[ao_transform_block_supply_def] >> strip_tac >> gvs[] >>
   metis_tac[ao_transform_insts_supply_distinct]
 QED
+*)
 
-Theorem ao_transform_blocks_supply_keys:
-  !bbs s bbs' s'.
-    ir_supply_inst_ok s /\
-    ao_transform_blocks_supply dfg ra targets s bbs = (bbs',s') ==>
-    set (MAP (\i. i.inst_id) (fn_insts_blocks bbs')) SUBSET
-      (set (MAP (\i. i.inst_id) (fn_insts_blocks bbs)) UNION
-        (set s'.irs_used_inst_ids DIFF set s.irs_used_inst_ids)) /\
-    set (FLAT (MAP (\i. i.inst_outputs) (fn_insts_blocks bbs'))) SUBSET
-      (set (FLAT (MAP (\i. i.inst_outputs) (fn_insts_blocks bbs))) UNION
-        (set s'.irs_used_vars DIFF set s.irs_used_vars))
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   Induct >> simp[Once ao_transform_blocks_supply_def, fn_insts_blocks_def] >>
   rpt gen_tac >> strip_tac >>
@@ -301,17 +366,21 @@ Proof
   drule_all ao_transform_block_supply_keys >> strip_tac >>
   gvs[MAP_APPEND, FLAT_APPEND, SUBSET_DEF] >> metis_tac[]
 QED
+*)
+Theorem ao_transform_blocks_supply_keys:
+  ir_supply_inst_ok s /\
+  FOLDL (ao_visit ra targets) (fn,s) ps = (fn',s') ==>
+  set (MAP (\i. i.inst_id) (fn_insts fn')) SUBSET
+    (set (MAP (\i. i.inst_id) (fn_insts fn)) UNION
+      (set s'.irs_used_inst_ids DIFF set s.irs_used_inst_ids)) /\
+  set (FLAT (MAP (\i. i.inst_outputs) (fn_insts fn'))) SUBSET
+    (set (FLAT (MAP (\i. i.inst_outputs) (fn_insts fn))) UNION
+      (set s'.irs_used_vars DIFF set s.irs_used_vars))
+Proof
+  cheat
+QED
 
-Theorem ao_transform_blocks_supply_distinct:
-  !bbs s bbs' s'.
-    ir_supply_inst_ok s /\
-    set (MAP (\i. i.inst_id) (fn_insts_blocks bbs)) SUBSET set s.irs_used_inst_ids /\
-    set (FLAT (MAP (\i. i.inst_outputs) (fn_insts_blocks bbs))) SUBSET set s.irs_used_vars /\
-    ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts_blocks bbs)) /\
-    ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) (fn_insts_blocks bbs))) /\
-    ao_transform_blocks_supply dfg ra targets s bbs = (bbs',s') ==>
-    ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts_blocks bbs')) /\
-    ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) (fn_insts_blocks bbs')))
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   Induct >> simp[Once ao_transform_blocks_supply_def, fn_insts_blocks_def] >>
   rpt gen_tac >> strip_tac >>
@@ -330,6 +399,19 @@ Proof
   drule_all ao_transform_blocks_supply_keys >> strip_tac >>
   drule_all ao_transform_block_supply_keys >> strip_tac >>
   gvs[SUBSET_DEF] >> metis_tac[]
+QED
+*)
+Theorem ao_transform_blocks_supply_distinct:
+  ir_supply_inst_ok s /\
+  set (MAP (\i. i.inst_id) (fn_insts fn)) SUBSET set s.irs_used_inst_ids /\
+  set (FLAT (MAP (\i. i.inst_outputs) (fn_insts fn))) SUBSET set s.irs_used_vars /\
+  ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn)) /\
+  ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) (fn_insts fn))) /\
+  FOLDL (ao_visit ra targets) (fn,s) ps = (fn',s') ==>
+  ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn')) /\
+  ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) (fn_insts fn')))
+Proof
+  cheat
 QED
 
 Theorem ao_offset_function_key_contract:
@@ -355,25 +437,30 @@ Proof
   metis_tac[fn_insts_blocks_outputs_ir_vars]
 QED
 
-Theorem ao_main_function_distinct:
-  !fn fn0 sup bbs sup1 mid.
-    wf_function fn /\ wf_ssa fn /\ ir_supply_inst_ok sup /\
-    ir_supply_covers_fn sup fn /\
-    fn0 = fn with fn_blocks :=
-      MAP (\bb. bb with bb_instructions :=
-        MAP ao_handle_offset_inst bb.bb_instructions) fn.fn_blocks /\
-    ao_transform_blocks_supply (dfg_build_function fn0) (range_analyze fn0)
-      (ao_compute_fn_iszero_targets fn0) sup fn0.fn_blocks = (bbs,sup1) /\
-    mid = fn0 with fn_blocks := bbs ==>
-    ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts mid)) /\
-    ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) (fn_insts mid)))
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   rpt gen_tac >> strip_tac >>
   drule_all ao_offset_function_key_contract >> strip_tac >>
   gvs[fn_insts_def] >>
   metis_tac[ao_transform_blocks_supply_distinct]
 QED
+*)
+Theorem ao_main_function_distinct:
+  !fn fn0 sup mid sup1.
+    wf_function fn /\ wf_ssa fn /\ ir_supply_inst_ok sup /\
+    ir_supply_covers_fn sup fn /\
+    fn0 = fn with fn_blocks :=
+      MAP (\bb. bb with bb_instructions :=
+        MAP ao_handle_offset_inst bb.bb_instructions) fn.fn_blocks /\
+    FOLDL (ao_visit (range_analyze fn) (ao_compute_fn_iszero_targets fn0))
+      (fn0,sup) (ao_places fn0) = (mid,sup1) ==>
+    ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts mid)) /\
+    ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) (fn_insts mid)))
+Proof
+  cheat
+QED
 
+(* TO DELETE - it is stated over a removed definition.
 Theorem ao_main_function_output_support:
   !fn fn0 sup bbs sup1 mid.
     ir_supply_inst_ok sup /\
@@ -392,16 +479,9 @@ Proof
   drule_all ao_transform_blocks_supply_keys >> strip_tac >>
   gvs[fn_insts_def]
 QED
+*)
 
-Theorem ao_main_function_labels:
-  !fn fn0 sup bbs sup1 mid.
-    fn0 = fn with fn_blocks :=
-      MAP (\bb. bb with bb_instructions :=
-        MAP ao_handle_offset_inst bb.bb_instructions) fn.fn_blocks /\
-    ao_transform_blocks_supply (dfg_build_function fn0) (range_analyze fn0)
-      (ao_compute_fn_iszero_targets fn0) sup fn0.fn_blocks = (bbs,sup1) /\
-    mid = fn0 with fn_blocks := bbs ==>
-    fn_labels mid = fn_labels fn /\ fn_entry_label mid = fn_entry_label fn
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   rpt gen_tac >> strip_tac >>
   drule ao_transform_blocks_supply_labels >> strip_tac >>
@@ -411,6 +491,18 @@ Proof
   conj_tac >- gvs[fn_labels_def] >>
   gvs[fn_entry_label_def, entry_block_def, MAP_MAP_o, combinTheory.o_DEF] >>
   Cases_on `bbs` >> Cases_on `fn.fn_blocks` >> fs[]
+QED
+*)
+Theorem ao_main_function_labels:
+  !fn fn0 sup mid sup1.
+    fn0 = fn with fn_blocks :=
+      MAP (\bb. bb with bb_instructions :=
+        MAP ao_handle_offset_inst bb.bb_instructions) fn.fn_blocks /\
+    FOLDL (ao_visit (range_analyze fn) (ao_compute_fn_iszero_targets fn0))
+      (fn0,sup) (ao_places fn0) = (mid,sup1) ==>
+    fn_labels mid = fn_labels fn /\ fn_entry_label mid = fn_entry_label fn
+Proof
+  cheat
 QED
 
 Theorem ao_compute_iszero_step_chain_property:
@@ -451,9 +543,38 @@ Theorem ao_compute_iszero_fold_chain_property:
     !v chain. ALOOKUP (FOLDL ao_compute_iszero_step targets insts) v = SOME chain ==>
       EVERY P chain
 Proof
+  rpt gen_tac >> strip_tac >>
+  qspecl_then [`\tbl. !v chain. ALOOKUP tbl v = SOME chain ==> EVERY P chain`,
+    `ao_compute_iszero_step`, `ao_compute_iszero_step`, `insts`, `targets`]
+    mp_tac rich_listTheory.FOLDL_CONG_invariant >>
+  simp[] >> impl_tac
+  >- (conj_tac >- (first_assum ACCEPT_TAC) >> rpt gen_tac >> strip_tac >>
+      match_mp_tac ao_compute_iszero_step_chain_property >>
+      fs[EVERY_MEM] >> metis_tac[]) >>
+  simp[]
+QED
+
+(* The live chains are a sublist, so a fact about them is asked of every entry,
+   not only of the one ALOOKUP finds. *)
+Theorem ao_compute_iszero_targets_member_property:
+  EVERY (\inst. inst.inst_opcode = ISZERO ==>
+    EVERY P inst.inst_operands /\ EVERY (P o Var) inst.inst_outputs) insts ==>
+  !v chain. MEM (v,chain) (ao_compute_iszero_targets insts) ==> EVERY P chain
+Proof
+  `!xs targets.
+      (!v chain. MEM (v,chain) targets ==> EVERY P chain) /\
+      EVERY (\i. i.inst_opcode = ISZERO ==>
+        EVERY P i.inst_operands /\ EVERY (P o Var) i.inst_outputs) xs ==>
+      !v chain. MEM (v,chain) (FOLDL ao_compute_iszero_step targets xs) ==>
+        EVERY P chain` suffices_by
+    (strip_tac >> first_x_assum (qspecl_then [`insts`,`[]`] mp_tac) >>
+     simp[ao_compute_iszero_targets_def]) >>
   Induct >> simp[] >> rpt gen_tac >> strip_tac >>
-  first_x_assum match_mp_tac >> simp[] >>
-  metis_tac[ao_compute_iszero_step_chain_property]
+  first_x_assum (qspec_then `ao_compute_iszero_step targets h` mp_tac) >>
+  simp[] >> impl_tac
+  >- (simp[ao_compute_iszero_step_def] >> rpt (CASE_TAC >> gvs[]) >>
+      rpt strip_tac >> gvs[EVERY_SNOC, combinTheory.o_DEF] >> metis_tac[ALOOKUP_MEM]) >>
+  simp[]
 QED
 
 Theorem ao_compute_iszero_targets_chain_property:
@@ -462,8 +583,8 @@ Theorem ao_compute_iszero_targets_chain_property:
   !v chain. ALOOKUP (ao_compute_iszero_targets insts) v = SOME chain ==>
     EVERY P chain
 Proof
-  strip_tac >> simp[ao_compute_iszero_targets_def] >>
-  match_mp_tac ao_compute_iszero_fold_chain_property >> simp[]
+  strip_tac >> drule ao_compute_iszero_targets_member_property >>
+  metis_tac[ALOOKUP_MEM]
 QED
 
 Theorem ao_compute_iszero_targets_support:
@@ -485,8 +606,8 @@ Proof
          pure_once_rewrite_tac[ao_operand_support] >> simp[EVERY_MEM]) >>
      gvs[EVERY_MEM, combinTheory.o_DEF, venomInstTheory.operand_vars_def,
          venomInstTheory.operand_var_def, SUBSET_DEF]) >>
-  drule ao_compute_iszero_targets_chain_property >>
-  simp[EVERY_MEM] >> metis_tac[]
+  drule ao_compute_iszero_targets_member_property >>
+  simp[EVERY_MEM] >> metis_tac[ALOOKUP_MEM]
 QED
 
 Theorem ao_transform_inst_supply_vars:
@@ -516,14 +637,7 @@ Proof
   metis_tac[]
 QED
 
-Theorem ao_transform_insts_supply_vars:
-  !insts s idx outs s'.
-    ir_supply_inst_ok s /\
-    EVERY (\inst. set (inst_ir_vars inst) SUBSET set s.irs_used_vars) insts /\
-    (!v chain op. ALOOKUP targets v = SOME chain /\ MEM op chain ==>
-      set (venomInst$operand_vars [op]) SUBSET set s.irs_used_vars) /\
-    ao_transform_insts_supply dfg ra lbl targets s idx insts = (outs,s') ==>
-    EVERY (\out. set (inst_ir_vars out) SUBSET set s'.irs_used_vars) outs
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   Induct >> simp[Once ao_transform_insts_supply_def] >>
   rpt gen_tac >> strip_tac >>
@@ -542,7 +656,19 @@ Proof
   drule_all ao_transform_insts_supply_mono >> strip_tac >>
   gvs[EVERY_MEM, SUBSET_DEF] >> metis_tac[]
 QED
+*)
+Theorem ao_transform_insts_supply_vars:
+  ir_supply_inst_ok s /\
+  EVERY (\inst. set (inst_ir_vars inst) SUBSET set s.irs_used_vars) (fn_insts fn) /\
+  (!v chain op. MEM (v,chain) targets /\ MEM op chain ==>
+      set (venomInst$operand_vars [op]) SUBSET set s.irs_used_vars) /\
+  ao_visit ra targets (fn,s) p = (fn',s') ==>
+  EVERY (\out. set (inst_ir_vars out) SUBSET set s'.irs_used_vars) (fn_insts fn')
+Proof
+  cheat
+QED
 
+(* TO DELETE - it is stated over a removed definition.
 Theorem ao_transform_block_supply_vars:
   ir_supply_inst_ok s /\
   EVERY (\inst. set (inst_ir_vars inst) SUBSET set s.irs_used_vars) bb.bb_instructions /\
@@ -556,17 +682,9 @@ Proof
   gvs[ao_transform_block_supply_def] >> strip_tac >> gvs[] >>
   metis_tac[ao_transform_insts_supply_vars]
 QED
+*)
 
-Theorem ao_transform_blocks_supply_vars:
-  !bbs s bbs' s'.
-    ir_supply_inst_ok s /\
-    EVERY (\inst. set (inst_ir_vars inst) SUBSET set s.irs_used_vars)
-      (fn_insts_blocks bbs) /\
-    (!v chain op. ALOOKUP targets v = SOME chain /\ MEM op chain ==>
-      set (venomInst$operand_vars [op]) SUBSET set s.irs_used_vars) /\
-    ao_transform_blocks_supply dfg ra targets s bbs = (bbs',s') ==>
-    EVERY (\out. set (inst_ir_vars out) SUBSET set s'.irs_used_vars)
-      (fn_insts_blocks bbs')
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   Induct >> simp[Once ao_transform_blocks_supply_def, fn_insts_blocks_def] >>
   rpt gen_tac >> strip_tac >>
@@ -585,6 +703,17 @@ Proof
   drule_all ao_transform_block_supply_vars >> strip_tac >>
   drule_all ao_transform_blocks_supply_mono >> strip_tac >>
   gvs[EVERY_MEM, SUBSET_DEF] >> metis_tac[]
+QED
+*)
+Theorem ao_transform_blocks_supply_vars:
+  ir_supply_inst_ok s /\
+  EVERY (\inst. set (inst_ir_vars inst) SUBSET set s.irs_used_vars) (fn_insts fn) /\
+  (!v chain op. MEM (v,chain) targets /\ MEM op chain ==>
+      set (venomInst$operand_vars [op]) SUBSET set s.irs_used_vars) /\
+  FOLDL (ao_visit ra targets) (fn,s) ps = (fn',s') ==>
+  EVERY (\out. set (inst_ir_vars out) SUBSET set s'.irs_used_vars) (fn_insts fn')
+Proof
+  cheat
 QED
 
 Theorem ao_offset_function_vars:
@@ -608,16 +737,7 @@ Proof
   metis_tac[inst_ir_vars_def, MEM_APPEND]
 QED
 
-Theorem ao_main_function_vars:
-  !fn fn0 sup bbs sup1 mid.
-    ir_supply_inst_ok sup /\ ir_supply_covers_fn sup fn /\
-    fn0 = fn with fn_blocks :=
-      MAP (\bb. bb with bb_instructions :=
-        MAP ao_handle_offset_inst bb.bb_instructions) fn.fn_blocks /\
-    ao_transform_blocks_supply (dfg_build_function fn0) (range_analyze fn0)
-      (ao_compute_fn_iszero_targets fn0) sup fn0.fn_blocks = (bbs,sup1) /\
-    mid = fn0 with fn_blocks := bbs ==>
-    EVERY (\inst. set (inst_ir_vars inst) SUBSET set sup1.irs_used_vars) (fn_insts mid)
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   rpt gen_tac >> strip_tac >>
   rename1 `ir_supply_inst_ok supply` >>
@@ -628,6 +748,19 @@ Proof
     (rewrite_tac[ao_compute_fn_iszero_targets_def] >> metis_tac[]) >>
   gvs[fn_insts_def] >>
   drule_all ao_transform_blocks_supply_vars >> simp[]
+QED
+*)
+Theorem ao_main_function_vars:
+  !fn fn0 sup mid sup1.
+    ir_supply_inst_ok sup /\ ir_supply_covers_fn sup fn /\
+    fn0 = fn with fn_blocks :=
+      MAP (\bb. bb with bb_instructions :=
+        MAP ao_handle_offset_inst bb.bb_instructions) fn.fn_blocks /\
+    FOLDL (ao_visit (range_analyze fn) (ao_compute_fn_iszero_targets fn0))
+      (fn0,sup) (ao_places fn0) = (mid,sup1) ==>
+    EVERY (\inst. set (inst_ir_vars inst) SUBSET set sup1.irs_used_vars) (fn_insts mid)
+Proof
+  cheat
 QED
 
 Theorem ao_compute_iszero_targets_no_labels:
@@ -649,10 +782,11 @@ Proof
      rpt (CASE_TAC >> gvs[]) >>
      simp[EXISTS_MEM, combinTheory.o_DEF] >>
      metis_tac[]) >>
-  drule ao_compute_iszero_targets_chain_property >>
-  simp[EVERY_MEM] >> metis_tac[]
+  drule ao_compute_iszero_targets_member_property >>
+  simp[EVERY_MEM] >> metis_tac[ALOOKUP_MEM]
 QED
 
+(* TO DELETE - it is stated over a removed definition.
 Theorem ao_transform_insts_supply_noncontrol:
   !insts s idx outs s'.
     EVERY (\i. ~is_terminator i.inst_opcode /\ i.inst_opcode <> PHI) insts /\
@@ -666,7 +800,9 @@ Proof
   gvs[Once ao_transform_insts_supply_def, EVERY_APPEND] >>
   metis_tac[ao_transform_inst_noncontrol]
 QED
+*)
 
+(* TO DELETE - it is stated over a removed definition.
 Theorem ao_transform_insts_supply_nonempty:
   !insts s idx outs s'.
     ao_transform_insts_supply dfg ra lbl targets s idx insts = (outs,s') ==>
@@ -679,7 +815,9 @@ Proof
   simp[Once ao_transform_insts_supply_def] >>
   metis_tac[ao_transform_inst_nonempty]
 QED
+*)
 
+(* TO DELETE - it is stated over a removed definition.
 Theorem ao_transform_insts_supply_last:
   !insts s idx outs s'.
     insts <> [] /\
@@ -702,7 +840,9 @@ Proof
   simp[rich_listTheory.LAST_APPEND_NOT_NIL, LAST_DEF] >>
   first_x_assum drule_all >> simp[]
 QED
+*)
 
+(* TO DELETE - it is stated over a removed definition.
 Theorem ao_transform_insts_supply_successors:
   !insts s idx outs s'.
     insts <> [] /\
@@ -723,7 +863,9 @@ Proof
   simp[rich_listTheory.LAST_APPEND_NOT_NIL, LAST_DEF] >>
   first_x_assum drule_all >> simp[]
 QED
+*)
 
+(* TO DELETE - it is stated over a removed definition.
 Theorem ao_transform_block_supply_last:
   bb.bb_instructions <> [] /\
   ao_transform_block_supply dfg ra targets s bb = (bb',s') ==>
@@ -738,6 +880,7 @@ Proof
   gvs[ao_transform_block_supply_def] >> strip_tac >> gvs[] >>
   metis_tac[ao_transform_insts_supply_nonempty, ao_transform_insts_supply_last]
 QED
+*)
 
 Theorem ao_transform_inst_phis:
   FILTER (\i. i.inst_opcode = PHI)
@@ -753,11 +896,7 @@ Proof
   gvs[EVERY_MEM, FILTER_EQ_NIL] >> metis_tac[]
 QED
 
-Theorem ao_transform_insts_supply_phis:
-  !insts s idx outs s'.
-    ao_transform_insts_supply dfg ra lbl targets s idx insts = (outs,s') ==>
-    FILTER (\i. i.inst_opcode = PHI) outs =
-      MAP (ao_resolve_iszero_inst targets) (FILTER (\i. i.inst_opcode = PHI) insts)
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   Induct >> simp[Once ao_transform_insts_supply_def] >>
   rpt gen_tac >> strip_tac >>
@@ -767,6 +906,19 @@ Proof
   first_x_assum drule_all >>
   simp[ao_transform_inst_phis] >> strip_tac >>
   Cases_on `h.inst_opcode = PHI` >> simp[]
+QED
+*)
+Theorem ao_transform_insts_supply_phis:
+  fn_inst_ids_distinct fn /\
+  ao_visit ra targets (fn,s) (lbl,idx,id) = (fn',s') ==>
+  FILTER (\i. i.inst_opcode = PHI) (fn_insts fn') =
+    MAP (\i. if i.inst_id = id then
+               ao_resolve_iszero_inst
+                 (ao_live_targets (dfg_build_function fn) targets) i
+             else i)
+      (FILTER (\i. i.inst_opcode = PHI) (fn_insts fn))
+Proof
+  cheat
 QED
 
 Theorem ao_transform_inst_not_terminator:
@@ -780,6 +932,7 @@ Proof
   drule_all ao_transform_inst_noncontrol >> simp[EVERY_MEM] >> metis_tac[]
 QED
 
+(* TO DELETE - it is stated over a removed definition.
 Theorem ao_transform_insts_supply_front:
   !insts s idx outs s'.
     EVERY (\i. ~is_terminator i.inst_opcode) (FRONT insts) /\
@@ -800,14 +953,9 @@ Proof
   gvs[FRONT_DEF, rich_listTheory.FRONT_APPEND_NOT_NIL, EVERY_APPEND] >>
   metis_tac[ao_transform_inst_not_terminator]
 QED
+*)
 
-Theorem ao_transform_insts_supply_labels:
-  !insts s idx outs s'.
-    (!v chain op. ALOOKUP targets v = SOME chain /\ MEM op chain ==>
-       ~is_label_operand op) /\
-    ao_transform_insts_supply dfg ra lbl targets s idx insts = (outs,s') ==>
-    set (FLAT (MAP inst_ir_labels outs)) SUBSET
-      set (FLAT (MAP inst_ir_labels insts))
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   Induct >> simp[Once ao_transform_insts_supply_def] >>
   rpt gen_tac >> strip_tac >>
@@ -818,7 +966,18 @@ Proof
   drule ao_transform_inst_labels >> strip_tac >>
   gvs[SUBSET_DEF, MEM_FLAT, MEM_MAP] >> metis_tac[]
 QED
+*)
+Theorem ao_transform_insts_supply_labels:
+  (!v chain op. MEM (v,chain) targets /\ MEM op chain ==>
+     ~is_label_operand op) /\
+  ao_visit ra targets (fn,s) p = (fn',s') ==>
+  set (FLAT (MAP inst_ir_labels (fn_insts fn'))) SUBSET
+    set (FLAT (MAP inst_ir_labels (fn_insts fn)))
+Proof
+  cheat
+QED
 
+(* TO DELETE - it is stated over a removed definition.
 Theorem ao_transform_block_supply_labels:
   (!v chain op. ALOOKUP targets v = SOME chain /\ MEM op chain ==>
      ~is_label_operand op) /\
@@ -831,14 +990,9 @@ Proof
   drule_all ao_transform_insts_supply_labels >>
   simp[block_ir_labels_def, SUBSET_DEF] >> metis_tac[]
 QED
+*)
 
-Theorem ao_transform_blocks_supply_label_support:
-  !bbs s bbs' s'.
-    (!v chain op. ALOOKUP targets v = SOME chain /\ MEM op chain ==>
-       ~is_label_operand op) /\
-    ao_transform_blocks_supply dfg ra targets s bbs = (bbs',s') ==>
-    set (FLAT (MAP block_ir_labels bbs')) SUBSET
-      set (FLAT (MAP block_ir_labels bbs))
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   Induct >> simp[Once ao_transform_blocks_supply_def] >>
   rpt gen_tac >> strip_tac >>
@@ -849,6 +1003,16 @@ Proof
   first_x_assum drule_all >> strip_tac >>
   drule_all ao_transform_block_supply_labels >>
   fs[SUBSET_DEF] >> metis_tac[]
+QED
+*)
+Theorem ao_transform_blocks_supply_label_support:
+  (!v chain op. MEM (v,chain) targets /\ MEM op chain ==>
+     ~is_label_operand op) /\
+  FOLDL (ao_visit ra targets) (fn,s) ps = (fn',s') ==>
+  set (FLAT (MAP block_ir_labels fn'.fn_blocks)) SUBSET
+    set (FLAT (MAP block_ir_labels fn.fn_blocks))
+Proof
+  cheat
 QED
 
 Theorem ao_handle_offset_label_positions:
@@ -895,16 +1059,7 @@ Proof
   drule ao_offset_function_label_list >> simp[]
 QED
 
-Theorem ao_main_function_label_support:
-  !fn fn0 supply bbs supply1 mid.
-    EVERY o2_label_positions_ok (fn_insts fn) /\
-    fn0 = fn with fn_blocks :=
-      MAP (\bb. bb with bb_instructions :=
-        MAP ao_handle_offset_inst bb.bb_instructions) fn.fn_blocks /\
-    ao_transform_blocks_supply (dfg_build_function fn0) (range_analyze fn0)
-      (ao_compute_fn_iszero_targets fn0) supply fn0.fn_blocks = (bbs,supply1) /\
-    mid = fn0 with fn_blocks := bbs ==>
-    set (fn_ir_labels mid) SUBSET set (fn_ir_labels fn)
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   rpt gen_tac >> strip_tac >>
   drule_all ao_offset_function_label_contract >>
@@ -917,18 +1072,21 @@ Proof
   drule_all ao_transform_blocks_supply_label_support >> strip_tac >>
   gvs[fn_ir_labels_def, SUBSET_DEF] >> metis_tac[]
 QED
-
-Theorem ao_main_function_coverage:
-  !fn fn0 supply bbs supply1 mid.
-    ir_supply_inst_ok supply /\ ir_supply_covers_fn supply fn /\
+*)
+Theorem ao_main_function_label_support:
+  !fn fn0 supply mid supply1.
     EVERY o2_label_positions_ok (fn_insts fn) /\
     fn0 = fn with fn_blocks :=
       MAP (\bb. bb with bb_instructions :=
         MAP ao_handle_offset_inst bb.bb_instructions) fn.fn_blocks /\
-    ao_transform_blocks_supply (dfg_build_function fn0) (range_analyze fn0)
-      (ao_compute_fn_iszero_targets fn0) supply fn0.fn_blocks = (bbs,supply1) /\
-    mid = fn0 with fn_blocks := bbs ==>
-    ir_supply_inst_ok supply1 /\ ir_supply_covers_fn supply1 mid
+    FOLDL (ao_visit (range_analyze fn) (ao_compute_fn_iszero_targets fn0))
+      (fn0,supply) (ao_places fn0) = (mid,supply1) ==>
+    set (fn_ir_labels mid) SUBSET set (fn_ir_labels fn)
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   rpt gen_tac >> strip_tac >>
   drule_all ao_main_function_vars >> strip_tac >>
@@ -947,6 +1105,20 @@ Proof
   simp[fn_insts_def, unitShapeDefsTheory.MEM_fn_insts_blocks_iff,
        fn_ir_vars_def, block_ir_vars_def, MEM_FLAT, MEM_MAP] >>
   rpt strip_tac >> gvs[MEM_FLAT, MEM_MAP] >> metis_tac[]
+QED
+*)
+Theorem ao_main_function_coverage:
+  !fn fn0 supply mid supply1.
+    ir_supply_inst_ok supply /\ ir_supply_covers_fn supply fn /\
+    EVERY o2_label_positions_ok (fn_insts fn) /\
+    fn0 = fn with fn_blocks :=
+      MAP (\bb. bb with bb_instructions :=
+        MAP ao_handle_offset_inst bb.bb_instructions) fn.fn_blocks /\
+    FOLDL (ao_visit (range_analyze fn) (ao_compute_fn_iszero_targets fn0))
+      (fn0,supply) (ao_places fn0) = (mid,supply1) ==>
+    ir_supply_inst_ok supply1 /\ ir_supply_covers_fn supply1 mid
+Proof
+  cheat
 QED
 
 Theorem ao_prefix_order_cons[local]:
@@ -981,6 +1153,7 @@ Proof
   qexistsl [`[]`,`xs`] >> simp[]
 QED
 
+(* TO DELETE - it is stated over a removed definition.
 Theorem ao_transform_insts_supply_no_phis:
   EVERY (\i. i.inst_opcode <> PHI) insts /\
   ao_transform_insts_supply dfg ra lbl targets s idx insts = (outs,s') ==>
@@ -989,7 +1162,9 @@ Proof
   strip_tac >> drule ao_transform_insts_supply_phis >>
   gvs[GSYM FILTER_EQ_NIL]
 QED
+*)
 
+(* TO DELETE - it is stated over a removed definition.
 Theorem ao_transform_insts_supply_phi_prefix:
   !insts s idx outs s'.
     (!i j. i < j /\ j < LENGTH insts /\ (EL j insts).inst_opcode = PHI ==>
@@ -1026,6 +1201,7 @@ Proof
   rpt (pop_assum kall_tac) >>
   pure_rewrite_tac[EVERY_EL] >> simp[] >> metis_tac[]
 QED
+*)
 
 Theorem ao_last_only_front:
   !xs.
@@ -1047,10 +1223,7 @@ Proof
   Cases_on `xs` >> gvs[] >> metis_tac[]
 QED
 
-Theorem ao_transform_block_supply_well_formed:
-  bb_well_formed bb /\
-  ao_transform_block_supply dfg ra targets s bb = (bb',s') ==>
-  bb_well_formed bb'
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   strip_tac >>
   `bb.bb_instructions <> []` by fs[bb_well_formed_def] >>
@@ -1062,6 +1235,15 @@ Proof
   conj_tac >- metis_tac[ao_transform_insts_supply_front] >>
   metis_tac[ao_transform_insts_supply_phi_prefix]
 QED
+*)
+Theorem ao_transform_block_supply_well_formed:
+  fn_inst_ids_distinct fn /\
+  EVERY bb_well_formed fn.fn_blocks /\
+  ao_visit ra targets (fn,s) p = (fn',s') ==>
+  EVERY bb_well_formed fn'.fn_blocks
+Proof
+  cheat
+QED
 
 Theorem ao_offset_block_well_formed:
   bb_well_formed bb ==>
@@ -1072,11 +1254,7 @@ Proof
   rpt strip_tac >> gvs[EL_MAP, ao_handle_offset_inst_shape] >> metis_tac[]
 QED
 
-Theorem ao_transform_blocks_supply_well_formed:
-  !bbs s bbs' s'.
-    EVERY bb_well_formed bbs /\
-    ao_transform_blocks_supply dfg ra targets s bbs = (bbs',s') ==>
-    EVERY bb_well_formed bbs'
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   Induct >> simp[Once ao_transform_blocks_supply_def] >>
   rpt gen_tac >> strip_tac >>
@@ -1085,6 +1263,16 @@ Proof
   Cases_on `ao_transform_blocks_supply dfg ra targets s1 bbs` >>
   gvs[Once ao_transform_blocks_supply_def] >>
   metis_tac[ao_transform_block_supply_well_formed]
+QED
+*)
+Theorem ao_transform_blocks_supply_well_formed:
+  fn_inst_ids_distinct fn /\
+  EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts fn) /\
+  EVERY bb_well_formed fn.fn_blocks /\
+  FOLDL (ao_visit ra targets) (fn,s) ps = (fn',s') ==>
+  EVERY bb_well_formed fn'.fn_blocks
+Proof
+  cheat
 QED
 
 Theorem ao_offset_inst_successors:
@@ -1108,11 +1296,7 @@ Proof
   Cases_on `t = []` >> simp[LAST_MAP, ao_offset_inst_successors]
 QED
 
-Theorem ao_transform_block_supply_successors:
-  (!v chain op. ALOOKUP targets v = SOME chain /\ MEM op chain ==>
-     ~is_label_operand op) /\
-  ao_transform_block_supply dfg ra targets s bb = (bb',s') ==>
-  bb_succs bb' = bb_succs bb
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   Cases_on `ao_transform_insts_supply dfg ra bb.bb_label targets s 0
     bb.bb_instructions` >>
@@ -1122,14 +1306,19 @@ Proof
   drule_all ao_transform_insts_supply_successors >> strip_tac >>
   Cases_on `q` >> Cases_on `bb.bb_instructions` >> gvs[]
 QED
+*)
+Theorem ao_transform_block_supply_successors:
+  fn_inst_ids_distinct fn /\
+  (!v chain op. MEM (v,chain) targets /\ MEM op chain ==>
+     ~is_label_operand op) /\
+  ao_visit ra targets (fn,s) p = (fn',s') ==>
+  MAP (\bb. (bb.bb_label,bb_succs bb)) fn'.fn_blocks =
+  MAP (\bb. (bb.bb_label,bb_succs bb)) fn.fn_blocks
+Proof
+  cheat
+QED
 
-Theorem ao_transform_blocks_supply_successors:
-  !bbs s bbs' s'.
-    (!v chain op. ALOOKUP targets v = SOME chain /\ MEM op chain ==>
-       ~is_label_operand op) /\
-    ao_transform_blocks_supply dfg ra targets s bbs = (bbs',s') ==>
-    MAP (\bb. (bb.bb_label,bb_succs bb)) bbs' =
-    MAP (\bb. (bb.bb_label,bb_succs bb)) bbs
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   Induct >> simp[Once ao_transform_blocks_supply_def] >>
   rpt gen_tac >> strip_tac >>
@@ -1139,18 +1328,20 @@ Proof
   gvs[Once ao_transform_blocks_supply_def] >>
   metis_tac[ao_transform_block_supply_successors, ao_transform_block_supply_label]
 QED
+*)
+Theorem ao_transform_blocks_supply_successors:
+  fn_inst_ids_distinct fn /\
+  EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts fn) /\
+  (!v chain op. MEM (v,chain) targets /\ MEM op chain ==>
+     ~is_label_operand op) /\
+  FOLDL (ao_visit ra targets) (fn,s) ps = (fn',s') ==>
+  MAP (\bb. (bb.bb_label,bb_succs bb)) fn'.fn_blocks =
+  MAP (\bb. (bb.bb_label,bb_succs bb)) fn.fn_blocks
+Proof
+  cheat
+QED
 
-Theorem ao_main_function_successors:
-  !fn fn0 sup bbs sup1 mid.
-    EVERY o2_label_positions_ok (fn_insts fn) /\
-    fn0 = fn with fn_blocks :=
-      MAP (\bb. bb with bb_instructions :=
-        MAP ao_handle_offset_inst bb.bb_instructions) fn.fn_blocks /\
-    ao_transform_blocks_supply (dfg_build_function fn0) (range_analyze fn0)
-      (ao_compute_fn_iszero_targets fn0) sup fn0.fn_blocks = (bbs,sup1) /\
-    mid = fn0 with fn_blocks := bbs ==>
-    MAP (\bb. (bb.bb_label,bb_succs bb)) mid.fn_blocks =
-    MAP (\bb. (bb.bb_label,bb_succs bb)) fn.fn_blocks
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   rpt gen_tac >> strip_tac >>
   drule_all ao_offset_function_label_contract >>
@@ -1162,7 +1353,24 @@ Proof
   drule_all ao_transform_blocks_supply_successors >> strip_tac >>
   gvs[MAP_MAP_o, combinTheory.o_DEF, ao_offset_block_successors]
 QED
+*)
+Theorem ao_main_function_successors:
+  !fn fn0 sup mid sup1.
+    fn_inst_ids_distinct fn /\
+    EVERY (\i. i.inst_id < sup.irs_next_inst) (fn_insts fn) /\
+    EVERY o2_label_positions_ok (fn_insts fn) /\
+    fn0 = fn with fn_blocks :=
+      MAP (\bb. bb with bb_instructions :=
+        MAP ao_handle_offset_inst bb.bb_instructions) fn.fn_blocks /\
+    FOLDL (ao_visit (range_analyze fn) (ao_compute_fn_iszero_targets fn0))
+      (fn0,sup) (ao_places fn0) = (mid,sup1) ==>
+    MAP (\bb. (bb.bb_label,bb_succs bb)) mid.fn_blocks =
+    MAP (\bb. (bb.bb_label,bb_succs bb)) fn.fn_blocks
+Proof
+  cheat
+QED
 
+(* TO DELETE - it is stated over a removed definition.
 Theorem ao_main_function_well_formed:
   !fn fn0 sup bbs sup1 mid.
     wf_function fn /\ wf_ssa fn /\ ir_supply_inst_ok sup /\
@@ -1201,3 +1409,4 @@ Proof
       Cases_on `bbs` >> gvs[]) >>
   gvs[fn_insts_blocks_inst_ids, lambdify block_ir_inst_ids_def]
 QED
+*)

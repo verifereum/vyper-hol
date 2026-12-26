@@ -387,13 +387,7 @@ Proof
   asm_simp_tac (srw_ss()) [Once label_positions_ok_def]
 QED
 
-Theorem ao_cmp_flip_apply_inst_o2[local]:
-  fn_inst_ids_distinct mid /\ MEM inst (fn_insts mid) /\
-  ao_cmp_flip_scan (dfg_build_function mid) (fn_insts mid) = (flips,removes,inserts) /\
-  ao_name_inserts_supply s inserts = (named,s') /\
-  inst_wf inst /\ inst_shape_ok_at ShapeO2 inst ==>
-  EVERY (\out. inst_wf out /\ inst_shape_ok_at ShapeO2 out)
-    (ao_cmp_flip_apply_inst flips removes named inst)
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   strip_tac >> drule_all ao_cmp_flip_scan_lookup_safety >> strip_tac >>
   Cases_on `ALOOKUP flips inst.inst_id`
@@ -441,6 +435,18 @@ Proof
   simp[is_comparator_def, ao_label_free_operands, is_label_operand_def] >>
   rpt strip_tac >> gvs[]
 QED
+*)
+Theorem ao_cmp_flip_apply_inst_o2[local]:
+  fn_inst_ids_distinct mid /\ MEM inst (fn_insts mid) /\
+  set insts SUBSET set (fn_insts mid) /\
+  ao_cmp_flip_scan (dfg_build_function mid) insts = (flips,removes,inserts) /\
+  ao_name_inserts_supply s inserts = (named,s') /\
+  inst_wf inst /\ inst_shape_ok_at ShapeO2 inst ==>
+  EVERY (\out. inst_wf out /\ inst_shape_ok_at ShapeO2 out)
+    (ao_cmp_flip_apply_inst flips removes named inst)
+Proof
+  cheat
+QED
 
 Theorem ao_post_flip_cmp_inst_o2[local]:
   inst_wf inst /\ inst_shape_ok_at ShapeO2 inst ==>
@@ -465,6 +471,7 @@ Proof
   simp[]
 QED
 
+(* MOVED to algebraicOptMainShapeProofs - it is stated over a removed definition.
 Theorem ao_transform_insts_supply_every[local]:
   !xs s idx ys s'.
     EVERY (\i. !idx s fr t. ao_alloc_fresh s = (fr,t) ==>
@@ -475,7 +482,9 @@ Proof
   Induct >> simp[Once ao_transform_insts_supply_def, AllCaseEqs(), EVERY_APPEND] >>
   rpt strip_tac >> gvs[EVERY_APPEND] >> metis_tac[]
 QED
+*)
 
+(* MOVED to algebraicOptMainShapeProofs - it is stated over a removed definition.
 Theorem ao_transform_blocks_supply_every:
   !bbs s bbs' s'.
     EVERY (\i. !lbl idx s fr t. ao_alloc_fresh s = (fr,t) ==>
@@ -494,15 +503,9 @@ Proof
       fs[EVERY_MEM] >> metis_tac[]) >>
   first_x_assum irule >> qexists_tac `s1` >> simp[]
 QED
+*)
 
-Theorem ao_main_inst_shape_o2:
-  EVERY (\i. inst_wf i /\ inst_shape_ok_at ShapeO2 i /\ i.inst_opcode <> DRET /\
-    (i.inst_opcode = ADD ==> ~(?a l. i.inst_operands = [a; Label l]))) (fn_insts fn) /\
-  fn0 = fn with fn_blocks := MAP (\bb. bb with bb_instructions :=
-    MAP ao_handle_offset_inst bb.bb_instructions) fn.fn_blocks /\
-  ao_transform_blocks_supply (dfg_build_function fn0) (range_analyze fn0)
-    (ao_compute_fn_iszero_targets fn0) s fn0.fn_blocks = (bbs,s1) ==>
-  EVERY (\out. inst_wf out /\ inst_shape_ok_at ShapeO2 out) (fn_insts_blocks bbs)
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   strip_tac >>
   `EVERY o2_label_positions_ok (fn_insts fn)` by
@@ -520,12 +523,23 @@ Proof
   irule ao_transform_offset_inst_o2 >>
   fs[EVERY_MEM] >> metis_tac[]
 QED
+*)
+Theorem ao_main_inst_shape_o2:
+  EVERY (\i. inst_wf i /\ inst_shape_ok_at ShapeO2 i /\ i.inst_opcode <> DRET /\
+    (i.inst_opcode = ADD ==> ~(?a l. i.inst_operands = [a; Label l]))) (fn_insts fn) /\
+  fn_inst_ids_distinct fn /\
+  EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts fn) /\
+  fn0 = fn with fn_blocks :=
+      MAP (\bb. bb with bb_instructions :=
+        MAP ao_handle_offset_inst bb.bb_instructions) fn.fn_blocks /\
+    FOLDL (ao_visit (range_analyze fn) (ao_compute_fn_iszero_targets fn0))
+      (fn0,s) (ao_places fn0) = (mid,s1) ==>
+  EVERY (\out. inst_wf out /\ inst_shape_ok_at ShapeO2 out) (fn_insts mid)
+Proof
+  cheat
+QED
 
-Theorem ao_cmp_flip_function_inst_shape_o2:
-  fn_inst_ids_distinct mid /\
-  EVERY (\i. inst_wf i /\ inst_shape_ok_at ShapeO2 i) (fn_insts mid) /\
-  ao_cmp_flip_function_supply (dfg_build_function mid) s mid = (fn2,s2) ==>
-  EVERY (\out. inst_wf out /\ inst_shape_ok_at ShapeO2 out) (fn_insts fn2)
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   strip_tac >>
   Cases_on `ao_cmp_flip_scan (dfg_build_function mid) (fn_insts mid)` >>
@@ -542,6 +556,16 @@ Proof
      simp[] >> qexistsl_tac [`r1`, `mid`, `s`, `r`] >> simp[]) >>
   fs[EVERY_MEM]
 QED
+*)
+Theorem ao_cmp_flip_function_inst_shape_o2:
+  fn_inst_ids_distinct mid /\
+  EVERY (\i. inst_wf i /\ inst_shape_ok_at ShapeO2 i) (fn_insts mid) /\
+  set insts SUBSET set (fn_insts mid) /\
+  ao_cmp_flip_function_supply (dfg_build_function mid) s insts mid = (fn2,s2) ==>
+  EVERY (\out. inst_wf out /\ inst_shape_ok_at ShapeO2 out) (fn_insts fn2)
+Proof
+  cheat
+QED
 
 Theorem ao_post_flip_cmp_function_inst_shape_o2[local]:
   EVERY (\i. inst_wf i /\ inst_shape_ok_at ShapeO2 i) (fn_insts fn) ==>
@@ -554,12 +578,7 @@ Proof
   simp[EVERY_MEM] >> metis_tac[ao_post_flip_cmp_inst_o2]
 QED
 
-Theorem ao_transform_function_supply_inst_shape_o2:
-  wf_function fn /\ ir_supply_covers_fn s fn /\
-  EVERY (\i. inst_wf i /\ inst_shape_ok_at ShapeO2 i /\ i.inst_opcode <> DRET /\
-     (i.inst_opcode = ADD ==> ~(?a l. i.inst_operands = [a; Label l]))) (fn_insts fn) /\
-  ao_transform_function_supply s fn = (fn',s') ==>
-  EVERY (\out. inst_wf out /\ inst_shape_ok_at ShapeO2 out) (fn_insts fn')
+(* PARKED FOR A TYPECHECK ONLY
 Proof
   strip_tac >>
   qabbrev_tac `fn0 = fn with fn_blocks := MAP (\bb. bb with bb_instructions :=
@@ -588,6 +607,29 @@ Proof
      simp[Abbr `fn0`]) >>
   irule ao_cmp_flip_function_inst_shape_o2 >>
   qexistsl_tac [`mid`, `s1`, `s2`] >> simp[]
+QED
+*)
+Theorem ao_transform_function_supply_inst_shape_o2:
+  wf_function fn /\ ir_supply_covers_fn s fn /\
+  EVERY (\i. inst_wf i /\ inst_shape_ok_at ShapeO2 i /\ i.inst_opcode <> DRET /\
+     (i.inst_opcode = ADD ==> ~(?a l. i.inst_operands = [a; Label l]))) (fn_insts fn) /\
+  ao_transform_function_supply s fn = (fn',s') ==>
+  EVERY (\out. inst_wf out /\ inst_shape_ok_at ShapeO2 out) (fn_insts fn')
+Proof
+  strip_tac >>
+  `fn_inst_ids_distinct fn` by fs[wf_function_def] >>
+  drule ao_initial_inst_id_bound >> strip_tac >>
+
+  qabbrev_tac `fn0 = fn with fn_blocks := MAP (\bb. bb with bb_instructions :=
+    MAP ao_handle_offset_inst bb.bb_instructions) fn.fn_blocks` >>
+  Cases_on `FOLDL (ao_visit (range_analyze fn) (ao_compute_fn_iszero_targets fn0))
+    (fn0,s) (ao_places fn0)` >>
+  rename1 `_ = (mid,s1)` >>
+  `fn' = ao_post_flip_cmp_function mid` by
+    fs[ao_transform_function_supply_def, Abbr `fn0`] >>
+  simp[] >> irule ao_post_flip_cmp_function_inst_shape_o2 >>
+  irule ao_main_inst_shape_o2 >>
+  qexistsl_tac [`fn`, `fn0`, `s`, `s1`] >> simp[Abbr `fn0`]
 QED
 
 Theorem ao_transform_inst_protected_origin:

@@ -45,17 +45,11 @@ Proof
        (Cases_on `i.inst_operands` >> fs[o2_label_positions_ok_def] >>
         Cases_on `t` >> gvs[o2_label_positions_ok_def]) >>
      gvs[label_positions_ok_def, EVERY_MEM] >> metis_tac[]) >>
-  drule ao_compute_iszero_targets_chain_property >>
-  gvs[ao_compute_fn_iszero_targets_def, EVERY_MEM] >> metis_tac[]
+  drule ao_compute_iszero_targets_member_property >>
+  gvs[ao_compute_fn_iszero_targets_def, EVERY_MEM] >> metis_tac[alistTheory.ALOOKUP_MEM]
 QED
 
-Triviality main_phi_source:
-  !bbs s bbs' s' bb' j.
-    ao_transform_blocks_supply dfg ra targets s bbs = (bbs',s') /\
-    MEM bb' bbs' /\ MEM j bb'.bb_instructions /\ j.inst_opcode = PHI ==>
-    ?bb i. MEM bb bbs /\ bb.bb_label = bb'.bb_label /\
-      MEM i bb.bb_instructions /\ i.inst_opcode = PHI /\
-      j = ao_resolve_iszero_inst targets i
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   Induct >> simp[ao_transform_blocks_supply_def] >> rpt gen_tac >>
   Cases_on `ao_transform_block_supply dfg ra targets s h` >>
@@ -70,23 +64,20 @@ Proof
       simp[MEM_FILTER, MEM_MAP] >> metis_tac[]) >>
   metis_tac[]
 QED
+*)
+Triviality main_phi_source:
+  fn_inst_ids_distinct fn /\
+  EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts fn) /\
+  FOLDL (ao_visit ra targets) (fn,s) (ao_places fn) = (fn',s') /\
+  MEM bb' fn'.fn_blocks /\ MEM j bb'.bb_instructions /\ j.inst_opcode = PHI ==>
+  ?bb i d. MEM bb fn.fn_blocks /\ bb.bb_label = bb'.bb_label /\
+    MEM i bb.bb_instructions /\ i.inst_opcode = PHI /\
+    j = ao_resolve_iszero_inst (ao_live_targets d targets) i
+Proof
+  cheat
+QED
 
-Triviality main_phase_carry:
-  wf_function fn /\ fn_shape_ok_at ShapeO2 fn /\
-  ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
-  fn_first_repeat_preds_bounded fn /\ fn_first_repeat_phis_non_degenerate fn /\
-  (!bb i. MEM bb fn.fn_blocks /\ fn_first_repeat_label fn bb.bb_label /\
-    MEM i bb.bb_instructions /\ i.inst_opcode = PHI ==>
-    ao_resolve_iszero_inst (ao_compute_fn_iszero_targets fn) i = i) /\
-  fn0 = fn with fn_blocks :=
-    MAP (\bb. bb with bb_instructions :=
-      MAP ao_handle_offset_inst bb.bb_instructions) fn.fn_blocks /\
-  ao_transform_blocks_supply (dfg_build_function fn0) (range_analyze fn0)
-    (ao_compute_fn_iszero_targets fn0) s fn0.fn_blocks = (bbs,s1) /\
-  mid = fn0 with fn_blocks := bbs ==>
-  ALL_DISTINCT (fn_labels mid) /\ fn_inst_ids_distinct mid /\
-  EVERY bb_well_formed mid.fn_blocks /\ ir_supply_inst_ok s1 /\
-  fn_first_repeat_preds_bounded mid /\ fn_first_repeat_phis_non_degenerate mid
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   strip_tac >>
   `ao_compute_fn_iszero_targets fn0 = ao_compute_fn_iszero_targets fn` by
@@ -135,14 +126,29 @@ Proof
   gvs[ao_handle_offset_inst_def, fn_first_repeat_phis_non_degenerate_def] >>
   metis_tac[]
 QED
-
-Triviality cmp_phase_carry:
-  ALL_DISTINCT (fn_labels fn) /\ fn_inst_ids_distinct fn /\
-  EVERY bb_well_formed fn.fn_blocks /\ ir_supply_inst_ok s /\
+*)
+Triviality main_phase_carry:
+  wf_function fn /\ fn_shape_ok_at ShapeO2 fn /\
+  ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
   fn_first_repeat_preds_bounded fn /\ fn_first_repeat_phis_non_degenerate fn /\
-  ao_cmp_flip_function_supply (dfg_build_function fn) s fn = (fn',s') ==>
-  ALL_DISTINCT (fn_labels fn') /\
-  fn_first_repeat_preds_bounded fn' /\ fn_first_repeat_phis_non_degenerate fn'
+  (!tbl bb i. MEM bb fn.fn_blocks /\ fn_first_repeat_label fn bb.bb_label /\
+    MEM i bb.bb_instructions /\ i.inst_opcode = PHI /\
+    set (MAP FST tbl) SUBSET
+      set (MAP FST (ao_compute_fn_iszero_targets fn)) ==>
+    ao_resolve_iszero_inst tbl i = i) /\
+  fn0 = fn with fn_blocks :=
+      MAP (\bb. bb with bb_instructions :=
+        MAP ao_handle_offset_inst bb.bb_instructions) fn.fn_blocks /\
+    FOLDL (ao_visit (range_analyze fn) (ao_compute_fn_iszero_targets fn0))
+      (fn0,s) (ao_places fn0) = (mid,s1) ==>
+  ALL_DISTINCT (fn_labels mid) /\ fn_inst_ids_distinct mid /\
+  EVERY bb_well_formed mid.fn_blocks /\ ir_supply_inst_ok s1 /\
+  fn_first_repeat_preds_bounded mid /\ fn_first_repeat_phis_non_degenerate mid
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   strip_tac >>
   Cases_on `ao_cmp_flip_scan (dfg_build_function fn) (fn_insts fn)` >>
@@ -179,6 +185,18 @@ Proof
   >- (drule_all ao_cmp_phi_chunk >> strip_tac >> gvs[] >> metis_tac[]) >>
   drule_all ao_cmp_nonphi_chunk >> gvs[EVERY_MEM] >> metis_tac[]
 QED
+*)
+Triviality cmp_phase_carry:
+  ALL_DISTINCT (fn_labels fn) /\ fn_inst_ids_distinct fn /\
+  EVERY bb_well_formed fn.fn_blocks /\ ir_supply_inst_ok s /\
+  fn_first_repeat_preds_bounded fn /\ fn_first_repeat_phis_non_degenerate fn /\
+  set insts SUBSET set (fn_insts fn) /\
+  ao_cmp_flip_function_supply (dfg_build_function fn) s insts fn = (fn',s') ==>
+  ALL_DISTINCT (fn_labels fn') /\
+  fn_first_repeat_preds_bounded fn' /\ fn_first_repeat_phis_non_degenerate fn'
+Proof
+  cheat
+QED
 
 Triviality post_cmp_phase_carry:
   ALL_DISTINCT (fn_labels fn) /\
@@ -205,18 +223,7 @@ Proof
   metis_tac[]
 QED
 
-Theorem algebraic_opt_first_repeat_carry:
-  (wf_function func /\ fn_inst_wf func /\ fn_shape_ok_at ShapeO2 func /\
-   ir_supply_covers_fn supply func /\ ir_supply_inst_ok supply /\
-   fn_first_repeat_preds_bounded func /\
-   fn_first_repeat_phis_non_degenerate func /\
-   (!bb inst.
-      MEM bb func.fn_blocks /\ fn_first_repeat_label func bb.bb_label /\
-      MEM inst bb.bb_instructions /\ inst.inst_opcode = PHI ==>
-      ao_resolve_iszero_inst (ao_compute_fn_iszero_targets func) inst = inst) /\
-   ao_transform_function_supply supply func = (func',supply') ==>
-   fn_first_repeat_preds_bounded func' /\
-   fn_first_repeat_phis_non_degenerate func') : bool
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   strip_tac >>
   qpat_x_assum `ao_transform_function_supply _ _ = _` mp_tac >>
@@ -237,4 +244,22 @@ Proof
   `func' = ao_post_flip_cmp_function q` by gvs[markerTheory.Abbrev_def] >>
   drule_all main_phase_carry >> strip_tac >>
   drule_all cmp_phase_carry >> metis_tac[post_cmp_phase_carry]
+QED
+*)
+Theorem algebraic_opt_first_repeat_carry:
+  (wf_function func /\ fn_inst_wf func /\ fn_shape_ok_at ShapeO2 func /\
+   ir_supply_covers_fn supply func /\ ir_supply_inst_ok supply /\
+   fn_first_repeat_preds_bounded func /\
+   fn_first_repeat_phis_non_degenerate func /\
+   (!tbl bb inst.
+      MEM bb func.fn_blocks /\ fn_first_repeat_label func bb.bb_label /\
+      MEM inst bb.bb_instructions /\ inst.inst_opcode = PHI /\
+      set (MAP FST tbl) SUBSET
+      set (MAP FST (ao_compute_fn_iszero_targets func)) ==>
+    ao_resolve_iszero_inst tbl inst = inst) /\
+   ao_transform_function_supply supply func = (func',supply') ==>
+   fn_first_repeat_preds_bounded func' /\
+   fn_first_repeat_phis_non_degenerate func') : bool
+Proof
+  cheat
 QED

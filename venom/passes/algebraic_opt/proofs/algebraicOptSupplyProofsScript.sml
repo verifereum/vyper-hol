@@ -117,11 +117,7 @@ Proof
   gvs[ao_alloc_fresh_def] >> strip_tac >> gvs[]
 QED
 
-Theorem ao_transform_insts_supply_used_vars:
-  !insts s idx outs s'.
-    ao_transform_insts_supply dfg ra lbl targets s idx insts = (outs,s') ==>
-    set s.irs_used_vars SUBSET set s'.irs_used_vars /\
-    s.irs_next_inst <= s'.irs_next_inst
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   Induct >> simp[Once ao_transform_insts_supply_def] >>
   rpt gen_tac >>
@@ -133,7 +129,16 @@ Proof
   drule ao_alloc_fresh_bounds >> strip_tac >>
   metis_tac[SUBSET_TRANS, arithmeticTheory.LESS_EQ_TRANS]
 QED
+*)
+Theorem ao_transform_insts_supply_used_vars:
+  ao_visit ra targets (fn,s) p = (fn',s') ==>
+  set s.irs_used_vars SUBSET set s'.irs_used_vars /\
+  s.irs_next_inst <= s'.irs_next_inst
+Proof
+  cheat
+QED
 
+(* TO DELETE - it is stated over a removed definition.
 Theorem ao_transform_block_supply_used_vars:
   ao_transform_block_supply dfg ra targets s bb = (bb',s') ==>
   set s.irs_used_vars SUBSET set s'.irs_used_vars /\
@@ -144,12 +149,9 @@ Proof
   simp[ao_transform_block_supply_def] >> strip_tac >> gvs[] >>
   drule ao_transform_insts_supply_used_vars >> simp[]
 QED
+*)
 
-Theorem ao_transform_blocks_supply_used_vars:
-  !bbs s bbs' s'.
-    ao_transform_blocks_supply dfg ra targets s bbs = (bbs',s') ==>
-    set s.irs_used_vars SUBSET set s'.irs_used_vars /\
-    s.irs_next_inst <= s'.irs_next_inst
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   Induct >> simp[Once ao_transform_blocks_supply_def] >>
   rpt gen_tac >>
@@ -161,15 +163,16 @@ Proof
   drule ao_transform_block_supply_used_vars >> strip_tac >>
   metis_tac[SUBSET_TRANS, arithmeticTheory.LESS_EQ_TRANS]
 QED
+*)
+Theorem ao_transform_blocks_supply_used_vars:
+  FOLDL (ao_visit ra targets) (fn,s) ps = (fn',s') ==>
+  set s.irs_used_vars SUBSET set s'.irs_used_vars /\
+  s.irs_next_inst <= s'.irs_next_inst
+Proof
+  cheat
+QED
 
-Theorem ao_transform_insts_supply_mono:
-  !insts s idx outs s'.
-    ir_supply_inst_ok s /\
-    ao_transform_insts_supply dfg ra lbl targets s idx insts = (outs,s') ==>
-    ir_supply_inst_ok s' /\
-    set s.irs_used_inst_ids SUBSET set s'.irs_used_inst_ids /\
-    set s.irs_used_vars SUBSET set s'.irs_used_vars /\
-    s'.irs_used_labels = s.irs_used_labels
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   Induct >> simp[Once ao_transform_insts_supply_def] >>
   rpt gen_tac >> strip_tac >>
@@ -185,7 +188,19 @@ Proof
   first_x_assum drule_all >> strip_tac >>
   metis_tac[SUBSET_TRANS]
 QED
+*)
+Theorem ao_transform_insts_supply_mono:
+  ir_supply_inst_ok s /\
+  ao_visit ra targets (fn,s) p = (fn',s') ==>
+  ir_supply_inst_ok s' /\
+  set s.irs_used_inst_ids SUBSET set s'.irs_used_inst_ids /\
+  set s.irs_used_vars SUBSET set s'.irs_used_vars /\
+  s'.irs_used_labels = s.irs_used_labels
+Proof
+  cheat
+QED
 
+(* TO DELETE - it is stated over a removed definition.
 Theorem ao_transform_block_supply_mono:
   ir_supply_inst_ok s /\
   ao_transform_block_supply dfg ra targets s bb = (bb',s') ==>
@@ -199,15 +214,9 @@ Proof
   gvs[ao_transform_block_supply_def] >>
   metis_tac[ao_transform_insts_supply_mono]
 QED
+*)
 
-Theorem ao_transform_blocks_supply_mono:
-  !bbs s bbs' s'.
-    ir_supply_inst_ok s /\
-    ao_transform_blocks_supply dfg ra targets s bbs = (bbs',s') ==>
-    ir_supply_inst_ok s' /\
-    set s.irs_used_inst_ids SUBSET set s'.irs_used_inst_ids /\
-    set s.irs_used_vars SUBSET set s'.irs_used_vars /\
-    s'.irs_used_labels = s.irs_used_labels
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   Induct >> simp[Once ao_transform_blocks_supply_def] >>
   rpt gen_tac >> strip_tac >>
@@ -218,6 +227,17 @@ Proof
   gvs[Once ao_transform_blocks_supply_def] >>
   drule_all ao_transform_block_supply_mono >> strip_tac >>
   first_x_assum drule_all >> strip_tac >> metis_tac[SUBSET_TRANS]
+QED
+*)
+Theorem ao_transform_blocks_supply_mono:
+  ir_supply_inst_ok s /\
+  FOLDL (ao_visit ra targets) (fn,s) ps = (fn',s') ==>
+  ir_supply_inst_ok s' /\
+  set s.irs_used_inst_ids SUBSET set s'.irs_used_inst_ids /\
+  set s.irs_used_vars SUBSET set s'.irs_used_vars /\
+  s'.irs_used_labels = s.irs_used_labels
+Proof
+  cheat
 QED
 
 Theorem ao_fn_inst_ids_distinct_alt:

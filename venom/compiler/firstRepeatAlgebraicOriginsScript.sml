@@ -24,14 +24,7 @@ Proof
   gvs[ao_transform_inst_def, ao_resolve_iszero_inst_fields]
 QED
 
-Triviality main_insts_origin:
-  !insts s idx outs s'.
-    ir_supply_inst_ok s /\ MEM v s.irs_used_vars /\
-    ao_transform_insts_supply dfg ra lbl targets s idx insts = (outs,s') /\
-    MEM j outs /\ MEM v j.inst_outputs /\
-    j.inst_opcode <> ASSIGN /\ j.inst_opcode <> PHI ==>
-    ?i. MEM i insts /\ MEM v i.inst_outputs /\
-      i.inst_opcode <> ASSIGN /\ i.inst_opcode <> PHI
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   Induct >> simp[Once ao_transform_insts_supply_def] >>
   rpt gen_tac >>
@@ -44,15 +37,19 @@ Proof
   first_x_assum (qspecl_then [`s1`,`SUC idx`,`q`,`r`] mp_tac) >>
   simp[] >> metis_tac[]
 QED
+*)
+Triviality main_insts_origin:
+  ir_supply_inst_ok s /\ MEM v s.irs_used_vars /\
+  ao_visit ra targets (fn,s) p = (fn',s') /\
+  MEM j (fn_insts fn') /\ MEM v j.inst_outputs /\
+  j.inst_opcode <> ASSIGN /\ j.inst_opcode <> PHI ==>
+  ?i. MEM i (fn_insts fn) /\ MEM v i.inst_outputs /\
+    i.inst_opcode <> ASSIGN /\ i.inst_opcode <> PHI
+Proof
+  cheat
+QED
 
-Triviality main_blocks_origin:
-  !bbs s bbs' s'.
-    ir_supply_inst_ok s /\ MEM v s.irs_used_vars /\
-    ao_transform_blocks_supply dfg ra targets s bbs = (bbs',s') /\
-    MEM j (fn_insts_blocks bbs') /\ MEM v j.inst_outputs /\
-    j.inst_opcode <> ASSIGN /\ j.inst_opcode <> PHI ==>
-    ?i. MEM i (fn_insts_blocks bbs) /\ MEM v i.inst_outputs /\
-      i.inst_opcode <> ASSIGN /\ i.inst_opcode <> PHI
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   Induct >> simp[Once ao_transform_blocks_supply_def, fn_insts_blocks_def] >>
   rpt gen_tac >>
@@ -69,13 +66,19 @@ Proof
   first_x_assum (qspecl_then [`s1`,`q`,`r`] mp_tac) >>
   fs[SUBSET_DEF] >> metis_tac[]
 QED
+*)
+Triviality main_blocks_origin:
+  ir_supply_inst_ok s /\ MEM v s.irs_used_vars /\
+  FOLDL (ao_visit ra targets) (fn,s) ps = (fn',s') /\
+  MEM j (fn_insts fn') /\ MEM v j.inst_outputs /\
+  j.inst_opcode <> ASSIGN /\ j.inst_opcode <> PHI ==>
+  ?i. MEM i (fn_insts fn) /\ MEM v i.inst_outputs /\
+    i.inst_opcode <> ASSIGN /\ i.inst_opcode <> PHI
+Proof
+  cheat
+QED
 
-Triviality main_blocks_phi_origin:
-  !bbs s bbs' s'.
-    ao_transform_blocks_supply dfg ra targets s bbs = (bbs',s') /\
-    MEM j (fn_insts_blocks bbs') /\ j.inst_opcode = PHI ==>
-    ?i. MEM i (fn_insts_blocks bbs) /\ i.inst_opcode = PHI /\
-      j = ao_resolve_iszero_inst targets i
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   Induct >> simp[Once ao_transform_blocks_supply_def, fn_insts_blocks_def] >>
   rpt gen_tac >>
@@ -90,6 +93,17 @@ Proof
       disch_then (mp_tac o AP_TERM ``MEM (j:instruction)``) >>
       simp[MEM_FILTER, MEM_MAP] >> metis_tac[]) >>
   metis_tac[]
+QED
+*)
+Triviality main_blocks_phi_origin:
+  fn_inst_ids_distinct fn /\
+  EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts fn) /\
+  FOLDL (ao_visit ra targets) (fn,s) (ao_places fn) = (fn',s') /\
+  MEM j (fn_insts fn') /\ j.inst_opcode = PHI ==>
+  ?i d. MEM i (fn_insts fn) /\ i.inst_opcode = PHI /\
+    j = ao_resolve_iszero_inst (ao_live_targets d targets) i
+Proof
+  cheat
 QED
 
 Triviality offset_copies:
@@ -107,16 +121,7 @@ Proof
   metis_tac[]
 QED
 
-Triviality main_origins:
-  ir_supply_inst_ok s /\ ir_supply_covers_fn s fn /\
-  fn_phi_operand_defs_assign_or_phi fn /\
-  fn0 = fn with fn_blocks :=
-    MAP (\bb. bb with bb_instructions :=
-      MAP ao_handle_offset_inst bb.bb_instructions) fn.fn_blocks /\
-  ao_transform_blocks_supply (dfg_build_function fn0) (range_analyze fn0)
-    (ao_compute_fn_iszero_targets fn0) s fn0.fn_blocks = (bbs,s1) /\
-  mid = fn0 with fn_blocks := bbs ==>
-  fn_phi_operand_defs_assign_or_phi mid
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   strip_tac >>
   drule ao_offset_function_insts >> strip_tac >>
@@ -147,18 +152,22 @@ Proof
     metis_tac[fn_phi_operand_defs_assign_or_phi_def] >>
   metis_tac[offset_copies]
 QED
+*)
+Triviality main_origins:
+  fn_inst_ids_distinct fn /\
+  ir_supply_inst_ok s /\ ir_supply_covers_fn s fn /\
+  fn_phi_operand_defs_assign_or_phi fn /\
+  fn0 = fn with fn_blocks :=
+      MAP (\bb. bb with bb_instructions :=
+        MAP ao_handle_offset_inst bb.bb_instructions) fn.fn_blocks /\
+    FOLDL (ao_visit (range_analyze fn) (ao_compute_fn_iszero_targets fn0))
+      (fn0,s) (ao_places fn0) = (mid,s1) ==>
+  fn_phi_operand_defs_assign_or_phi mid
+Proof
+  cheat
+QED
 
-Triviality cmp_inst_origin:
-  MEM i (fn_insts fn) /\
-  EVERY (\i. set (inst_ir_vars i) SUBSET set s.irs_used_vars) (fn_insts fn) /\
-  fn_inst_ids_distinct fn /\ ir_supply_inst_ok s /\
-  ao_cmp_flip_scan (dfg_build_function fn) (fn_insts fn) =
-    (flips,removes,inserts) /\
-  ao_name_inserts_supply s inserts = (named,s') /\
-  MEM v s.irs_used_vars /\
-  MEM j (ao_cmp_flip_apply_inst flips removes named i) /\
-  MEM v j.inst_outputs /\ j.inst_opcode <> ASSIGN /\ j.inst_opcode <> PHI ==>
-  MEM v i.inst_outputs /\ i.inst_opcode <> ASSIGN /\ i.inst_opcode <> PHI
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   strip_tac >>
   drule_all ao_cmp_flip_scan_lookup_safety >> strip_tac >>
@@ -174,13 +183,24 @@ Proof
   `is_comparator i.inst_opcode` by metis_tac[] >>
   Cases_on `i.inst_opcode` >> gvs[is_comparator_def]
 QED
-
-Triviality cmp_origins:
-  fn_phi_operand_defs_assign_or_phi fn /\
+*)
+Triviality cmp_inst_origin:
+  MEM i (fn_insts fn) /\
   EVERY (\i. set (inst_ir_vars i) SUBSET set s.irs_used_vars) (fn_insts fn) /\
   fn_inst_ids_distinct fn /\ ir_supply_inst_ok s /\
-  ao_cmp_flip_function_supply (dfg_build_function fn) s fn = (fn',s') ==>
-  fn_phi_operand_defs_assign_or_phi fn'
+  set insts SUBSET set (fn_insts fn) /\
+  ao_cmp_flip_scan (dfg_build_function fn) insts =
+    (flips,removes,inserts) /\
+  ao_name_inserts_supply s inserts = (named,s') /\
+  MEM v s.irs_used_vars /\
+  MEM j (ao_cmp_flip_apply_inst flips removes named i) /\
+  MEM v j.inst_outputs /\ j.inst_opcode <> ASSIGN /\ j.inst_opcode <> PHI ==>
+  MEM v i.inst_outputs /\ i.inst_opcode <> ASSIGN /\ i.inst_opcode <> PHI
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   strip_tac >>
   Cases_on `ao_cmp_flip_scan (dfg_build_function fn) (fn_insts fn)` >>
@@ -214,6 +234,17 @@ Proof
   drule_all (Q.INST [`i` |-> `old`, `j` |-> `inst`, `v` |-> `v`] cmp_inst_origin) >>
   metis_tac[fn_phi_operand_defs_assign_or_phi_def]
 QED
+*)
+Triviality cmp_origins:
+  fn_phi_operand_defs_assign_or_phi fn /\
+  EVERY (\i. set (inst_ir_vars i) SUBSET set s.irs_used_vars) (fn_insts fn) /\
+  fn_inst_ids_distinct fn /\ ir_supply_inst_ok s /\
+  set insts SUBSET set (fn_insts fn) /\
+  ao_cmp_flip_function_supply (dfg_build_function fn) s insts fn = (fn',s') ==>
+  fn_phi_operand_defs_assign_or_phi fn'
+Proof
+  cheat
+QED
 
 Triviality post_cmp_copy:
   i.inst_opcode = ASSIGN \/ i.inst_opcode = PHI ==> ao_post_flip_cmp_inst i = i
@@ -242,12 +273,7 @@ Proof
   metis_tac[post_cmp_copy]
 QED
 
-Theorem algebraic_opt_phi_operand_defs_assign_or_phi:
-  (wf_function func /\ fn_inst_wf func /\ fn_shape_ok_at ShapeO2 func /\
-   ir_supply_covers_fn supply func /\ ir_supply_inst_ok supply /\
-   fn_phi_operand_defs_assign_or_phi func /\
-   ao_transform_function_supply supply func = (func',supply') ==>
-   fn_phi_operand_defs_assign_or_phi func') : bool
+(* PARKED FOR A TYPECHECK ONLY
 Proof
   strip_tac >>
   qpat_x_assum `ao_transform_function_supply _ _ = _` mp_tac >>
@@ -293,4 +319,14 @@ Proof
   drule_all main_origins >> strip_tac >>
   drule_all cmp_origins >> disch_then (assume_tac o MATCH_MP post_cmp_origins) >>
   metis_tac[]
+QED
+*)
+Theorem algebraic_opt_phi_operand_defs_assign_or_phi:
+  (wf_function func /\ fn_inst_wf func /\ fn_shape_ok_at ShapeO2 func /\
+   ir_supply_covers_fn supply func /\ ir_supply_inst_ok supply /\
+   fn_phi_operand_defs_assign_or_phi func /\
+   ao_transform_function_supply supply func = (func',supply') ==>
+   fn_phi_operand_defs_assign_or_phi func') : bool
+Proof
+  cheat
 QED

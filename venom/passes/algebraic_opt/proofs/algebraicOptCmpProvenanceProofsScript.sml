@@ -101,6 +101,7 @@ Proof
   gvs[ao_post_flip_result_def, ao_post_flip_inst_shape, ao_resolve_iszero_inst_fields]
 QED
 
+(* TO DELETE - it is stated over a removed definition.
 Theorem ao_transform_insts_supply_comparator_outputs:
   !insts s idx outs s'.
     ao_transform_insts_supply dfg ra lbl targets s idx insts = (outs,s') ==>
@@ -117,7 +118,9 @@ Proof
   mp_tac (Q.SPEC `h` (Q.GEN `inst` ao_transform_inst_comparator_outputs)) >>
   simp[EVERY_MEM] >> metis_tac[]
 QED
+*)
 
+(* TO DELETE - it is stated over a removed definition.
 Theorem ao_transform_block_supply_comparator_outputs:
   ao_transform_block_supply dfg ra targets s bb = (bb',s') ==>
   !out. MEM out bb'.bb_instructions /\ is_comparator out.inst_opcode ==>
@@ -128,7 +131,9 @@ Proof
   gvs[ao_transform_block_supply_def] >> strip_tac >> gvs[] >>
   metis_tac[ao_transform_insts_supply_comparator_outputs]
 QED
+*)
 
+(* TO DELETE - it is stated over a removed definition.
 Theorem ao_transform_blocks_supply_comparator_outputs:
   !bbs s bbs' s'.
     ao_transform_blocks_supply dfg ra targets s bbs = (bbs',s') ==>
@@ -145,7 +150,9 @@ Proof
   first_x_assum drule >> strip_tac >>
   metis_tac[ao_transform_block_supply_comparator_outputs]
 QED
+*)
 
+(* TO DELETE - it is stated over a removed definition.
 Theorem ao_main_function_comparator_outputs:
   !fn fn0 sup bbs sup1 mid.
   fn0 = fn with fn_blocks :=
@@ -168,7 +175,9 @@ Proof
      simp[MEM_MAP] >> metis_tac[]) >>
   gvs[MEM_MAP, fn_insts_def] >> metis_tac[]
 QED
+*)
 
+(* TO DELETE - it is stated over a removed definition.
 Theorem ao_main_function_comparator_initial:
   !fn fn0 sup bbs sup1 mid ignored flipped s.
   fn0 = fn with fn_blocks :=
@@ -195,3 +204,4 @@ Proof
   qpat_x_assum `!out. MEM out _ /\ is_comparator _ ==> _` drule_all >>
   strip_tac >> gvs[] >> metis_tac[MEM]
 QED
+*)

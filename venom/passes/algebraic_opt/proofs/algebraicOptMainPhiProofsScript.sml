@@ -154,6 +154,7 @@ Proof
   simp[eval_phis_def]
 QED
 
+(* TO DELETE - it is stated over a removed definition.
 Theorem ao_main_eval_phis_supply:
   wf_function fn /\ wf_ssa fn /\ fn_inst_wf fn /\
   2 <= LENGTH trace /\ ao_source_trace ctx fn trace /\ LAST trace = (h,T,s) /\
@@ -188,6 +189,7 @@ Proof
     metis_tac[ao_transform_insts_supply_phi_prefix] >>
   qexists `r'` >> metis_tac[ao_eval_phis_filter]
 QED
+*)
 
 (* No incoming-edge premise is needed at initial entry: a successful batch
    with no predecessor must stop before its first instruction. *)

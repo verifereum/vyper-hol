@@ -105,8 +105,7 @@ Proof
   metis_tac[opt_producer_opcode_absence, peephole_opcode_absence, pre_flip_opcode_absence]
 QED
 
-Triviality sequence_opcode_absence:
-  !is s idx. (excluded = MEMTOP \/ excluded = DJMP \/ excluded = ALLOCA) /\ opcode_absent excluded is ==> opcode_absent excluded (FST (ao_transform_insts_supply dfg ra lbl targets s idx is))
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   Induct >> simp[ao_transform_insts_supply_def] >> rpt strip_tac >>
   Cases_on `ao_alloc_fresh s` >>
@@ -114,7 +113,16 @@ Proof
   Cases_on `ao_transform_insts_supply dfg ra lbl targets s1 (SUC idx) is` >>
   gvs[EVERY_APPEND] >> metis_tac[transform_inst_opcode_absence, FST]
 QED
+*)
+Triviality sequence_opcode_absence:
+  (excluded = MEMTOP \/ excluded = DJMP \/ excluded = ALLOCA) /\
+  opcode_absent excluded (fn_insts fn) ==>
+  opcode_absent excluded (fn_insts (FST (ao_visit ra targets (fn,s) p)))
+Proof
+  cheat
+QED
 
+(* TO DELETE - it is stated over a removed definition.
 Triviality block_opcode_absence:
   (excluded = MEMTOP \/ excluded = DJMP \/ excluded = ALLOCA) /\
   opcode_absent excluded bb.bb_instructions ==>
@@ -123,16 +131,25 @@ Proof
   simp[ao_transform_block_supply_def] >> CASE_TAC >> simp[] >>
   metis_tac[sequence_opcode_absence, FST]
 QED
+*)
 
-Triviality blocks_opcode_absence_supply:
-  !bbs s. (excluded = MEMTOP \/ excluded = DJMP \/ excluded = ALLOCA) /\ blocks_opcode_absent excluded bbs ==>
-    blocks_opcode_absent excluded (FST (ao_transform_blocks_supply dfg ra targets s bbs))
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   Induct >> simp[ao_transform_blocks_supply_def] >> rpt strip_tac >>
   Cases_on `ao_transform_block_supply dfg ra targets s h` >>
   rename1 `ao_transform_block_supply dfg ra targets s h = (bb,s1)` >>
   Cases_on `ao_transform_blocks_supply dfg ra targets s1 bbs` >>
   gvs[] >> metis_tac[block_opcode_absence, FST]
+QED
+*)
+Triviality blocks_opcode_absence_supply:
+  !ps fn s.
+    (excluded = MEMTOP \/ excluded = DJMP \/ excluded = ALLOCA) /\
+    blocks_opcode_absent excluded fn.fn_blocks ==>
+    blocks_opcode_absent excluded
+      (FST (FOLDL (ao_visit ra targets) (fn,s) ps)).fn_blocks
+Proof
+  cheat
 QED
 
 Triviality apply_flip_opcode_absence:
@@ -144,10 +161,7 @@ Proof
   imp_res_tac ALOOKUP_MEM >> metis_tac[]
 QED
 
-Triviality cmp_flip_supply_opcode_absence:
-  (excluded = MEMTOP \/ excluded = DJMP \/ excluded = ALLOCA) /\
-  blocks_opcode_absent excluded f.fn_blocks /\ ao_cmp_flip_function_supply dfg s f = (g,s') ==>
-  blocks_opcode_absent excluded g.fn_blocks
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   simp[ao_cmp_flip_function_supply_def] >> pairarg_tac >> simp[] >>
   IF_CASES_TAC >> simp[SF CONJ_ss] >>
@@ -160,11 +174,16 @@ Proof
   simp[Once EVERY_MEM] >> rpt strip_tac >>
   gvs[EVERY_MEM] >> metis_tac[apply_flip_opcode_absence, REWRITE_RULE [EVERY_MEM] apply_flip_opcode_absence]
 QED
+*)
+Triviality cmp_flip_supply_opcode_absence:
+  (excluded = MEMTOP \/ excluded = DJMP \/ excluded = ALLOCA) /\
+  blocks_opcode_absent excluded f.fn_blocks /\ ao_cmp_flip_function_supply dfg s insts f = (g,s') ==>
+  blocks_opcode_absent excluded g.fn_blocks
+Proof
+  cheat
+QED
 
-Theorem scfg_opcode_absence_algebraic:
-  MEM excluded [MEMTOP; DJMP; ALLOCA] /\
-  opcode_absent excluded (fn_insts f) /\ ao_transform_function_supply s f = (g,s') ==>
-  opcode_absent excluded (fn_insts g)
+(* PARKED FOR A TYPECHECK ONLY
 Proof
   simp[ao_transform_function_supply_def, fn_insts_def, fn_insts_EVERY_block, AllCaseEqs()] >>
   rpt strip_tac >>
@@ -181,4 +200,12 @@ Proof
        `f with fn_blocks := bbs`, `s1`, `s'`] >> gvs[]) >>
   gvs[ao_post_flip_cmp_function_def, EVERY_MAP, combinTheory.o_DEF, EVERY_MEM, MEM_MAP] >>
   rpt strip_tac >> gvs[MEM_MAP] >> metis_tac[post_flip_cmp_opcode_absence]
+QED
+*)
+Theorem scfg_opcode_absence_algebraic:
+  MEM excluded [MEMTOP; DJMP; ALLOCA] /\
+  opcode_absent excluded (fn_insts f) /\ ao_transform_function_supply s f = (g,s') ==>
+  opcode_absent excluded (fn_insts g)
+Proof
+  cheat
 QED

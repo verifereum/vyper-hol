@@ -4,6 +4,7 @@ Ancestors
   algebraicOptMainShapeProofs algebraicOptMainRangeProofs
   algebraicOptShapeProofs venomInst
 
+(* TO DELETE - it is stated over a removed definition.
 Theorem ao_transform_insts_supply_append:
   !dfg ra lbl targets xs supply idx ys outs supply'.
   ao_transform_insts_supply dfg ra lbl targets supply idx (xs ++ ys) = (outs,supply') <=>
@@ -21,7 +22,9 @@ Proof
   first_x_assum (qspecl_then [`next`, `SUC idx`, `ys`] mp_tac) >>
   simp[arithmeticTheory.ADD_CLAUSES] >> metis_tac[APPEND_ASSOC]
 QED
+*)
 
+(* TO DELETE - it is stated over a removed definition.
 Theorem ao_transform_insts_supply_occurrence:
   !dfg ra lbl targets supply idx xs inst ys outs supply' V.
   ir_supply_inst_ok supply /\ V SUBSET set supply.irs_used_vars /\
@@ -46,6 +49,7 @@ Proof
   drule_all ao_transform_insts_supply_mono >> strip_tac >>
   metis_tac[SUBSET_TRANS]
 QED
+*)
 
 Theorem ao_alloc_fresh_scalar_separation:
   !mid V fr next.
@@ -127,6 +131,7 @@ Proof
   metis_tac[ao_alloc_fresh_scalar_support]
 QED
 
+(* TO DELETE - it is stated over a removed definition.
 Theorem ao_transform_insts_supply_cursor:
   ao_transform_insts_supply dfg ra lbl targets supply idx xs = (pre,mid) /\
   ao_transform_insts_supply dfg ra lbl targets supply idx (xs ++ ys) = (outs,last) ==>
@@ -138,7 +143,9 @@ Proof
   simp[ao_transform_insts_supply_append] >> strip_tac >>
   gvs[DROP_APPEND, rich_listTheory.TAKE_LENGTH_APPEND]
 QED
+*)
 
+(* TO DELETE - it is stated over a removed definition.
 Theorem ao_transform_insts_supply_cursor_step:
   ir_supply_inst_ok supply /\ V SUBSET set supply.irs_used_vars /\
   ao_transform_insts_supply dfg ra lbl targets supply idx (xs ++ inst::ys) = (outs,last) ==>
@@ -160,7 +167,9 @@ Proof
      LENGTH (ao_transform_inst dfg ra lbl (idx + LENGTH xs) targets fr inst)) = 0`
     by decide_tac >> simp[]
 QED
+*)
 
+(* TO DELETE - it is stated over a removed definition.
 Theorem ao_transform_insts_supply_phi_prefix_length:
   !insts s idx outs s'.
     ao_transform_insts_supply dfg ra lbl targets s idx insts = (outs,s') ==>
@@ -186,7 +195,9 @@ Proof
   Cases_on `ao_transform_inst dfg ra lbl idx targets fr h` >>
   gvs[FILTER, venomExecSemanticsTheory.phi_prefix_length_def, AllCaseEqs()]
 QED
+*)
 
+(* TO DELETE - it is stated over a removed definition.
 Theorem ao_transform_insts_supply_take_phi_length:
   !insts s idx pre mid.
     ao_transform_insts_supply dfg ra lbl targets s idx
@@ -208,7 +219,9 @@ Proof
       gvs[Once ao_transform_insts_supply_def] >> metis_tac[]) >>
   simp[venomExecSemanticsTheory.phi_prefix_length_def, ao_transform_insts_supply_def]
 QED
+*)
 
+(* TO DELETE - it is stated over a removed definition.
 Theorem ao_transform_blocks_supply_lookup_none:
   !bbs supply bbs' last lbl.
     ao_transform_blocks_supply dfg ra targets supply bbs = (bbs',last) /\
@@ -223,7 +236,9 @@ Proof
        lookup_block_def, FIND_thm] >>
   rpt strip_tac >> gvs[FIND_thm] >> metis_tac[lookup_block_def]
 QED
+*)
 
+(* TO DELETE - it is stated over a removed definition.
 Theorem ao_transform_blocks_supply_lookup_some:
   !bbs supply bbs' last lbl bb V.
     ao_transform_blocks_supply dfg ra targets supply bbs = (bbs',last) /\
@@ -249,3 +264,4 @@ Proof
     metis_tac[ao_transform_insts_supply_mono] >>
   first_x_assum irule >> metis_tac[SUBSET_TRANS]
 QED
+*)

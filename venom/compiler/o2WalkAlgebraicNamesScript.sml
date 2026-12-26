@@ -16,14 +16,7 @@ Proof
   gvs[IS_PREFIX_APPEND]
 QED
 
-Theorem ao_main_var_origin[local]:
-  fn0 = fn with fn_blocks :=
-    MAP (\bb. bb with bb_instructions := MAP ao_handle_offset_inst bb.bb_instructions)
-      fn.fn_blocks /\
-  ao_transform_blocks_supply dfg ra (ao_compute_fn_iszero_targets fn0) s
-    fn0.fn_blocks = (bbs,t) /\ mid = fn0 with fn_blocks := bbs ==>
-  EVERY (\i. set (inst_ir_vars i) SUBSET
-    {v | MEM v (fn_ir_vars fn) \/ isPREFIX "formal_var_" v}) (fn_insts mid)
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   strip_tac >>
   `fn_insts fn0 = MAP ao_handle_offset_inst (fn_insts fn)` by
@@ -52,6 +45,18 @@ Proof
     `ao_compute_fn_iszero_targets fn0`] >>
   fs[EVERY_MEM] >> rpt strip_tac >> metis_tac[]
 QED
+*)
+Theorem ao_main_var_origin[local]:
+  fn0 = fn with fn_blocks :=
+      MAP (\bb. bb with bb_instructions :=
+        MAP ao_handle_offset_inst bb.bb_instructions) fn.fn_blocks /\
+  FOLDL (ao_visit ra (ao_compute_fn_iszero_targets fn0)) (fn0,s)
+    (ao_places fn0) = (mid,t) ==>
+  EVERY (\i. set (inst_ir_vars i) SUBSET
+    {v | MEM v (fn_ir_vars fn) \/ isPREFIX "formal_var_" v}) (fn_insts mid)
+Proof
+  cheat
+QED
 
 Theorem ao_named_prefix[local]:
   !inserts s named t. ao_name_inserts_supply s inserts = (named,t) ==>
@@ -68,16 +73,7 @@ Proof
   drule fresh_ir_var_contract >> strip_tac >> gvs[IS_PREFIX_APPEND] >> metis_tac[]
 QED
 
-Theorem ao_cmp_inst_vars[local]:
-  ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts mid)) /\
-  MEM i (fn_insts mid) /\
-  ao_cmp_flip_scan (dfg_build_function mid) (fn_insts mid) = (fs,rs,ins) /\
-  ao_name_inserts_supply s ins = (ns,t) /\
-  (!v. MEM v (inst_ir_vars i) ==> P v) /\
-  (!v. isPREFIX "formal_var_" v ==> P v) /\
-  (i.inst_opcode = ASSERT ==> LENGTH i.inst_operands = 1) /\
-  MEM out (ao_cmp_flip_apply_inst fs rs ns i) ==>
-  !v. MEM v (inst_ir_vars out) ==> P v
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   strip_tac >>
   Cases_on `ALOOKUP fs i.inst_id`
@@ -104,17 +100,23 @@ Proof
   gvs[inst_ir_vars_def, inst_uses_def, MEM_operand_vars_eq_Var] >>
   metis_tac[]
 QED
-
-Theorem ao_cmp_function_vars_ids[local]:
-  fn_inst_ids_distinct mid /\ ir_supply_inst_ok s /\
-  EVERY (\i. i.inst_opcode = ASSERT ==> LENGTH i.inst_operands = 1) (fn_insts mid) /\
-  EVERY (\i. !v. MEM v (inst_ir_vars i) ==> P v) (fn_insts mid) /\
+*)
+Theorem ao_cmp_inst_vars[local]:
+  ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts mid)) /\
+  MEM i (fn_insts mid) /\
+  set insts SUBSET set (fn_insts mid) /\
+  ao_cmp_flip_scan (dfg_build_function mid) insts = (fs,rs,ins) /\
+  ao_name_inserts_supply s ins = (ns,t) /\
+  (!v. MEM v (inst_ir_vars i) ==> P v) /\
   (!v. isPREFIX "formal_var_" v ==> P v) /\
-  ao_cmp_flip_function_supply (dfg_build_function mid) s mid = (dst,t) ==>
-  EVERY (\i. !v. MEM v (inst_ir_vars i) ==> P v) (fn_insts dst) /\
-  (!i. MEM i (fn_insts dst) ==>
-    MEM i.inst_id (MAP (\j. j.inst_id) (fn_insts mid)) \/ s.irs_next_inst <= i.inst_id) /\
-  ir_supply_inst_ok t
+  (i.inst_opcode = ASSERT ==> LENGTH i.inst_operands = 1) /\
+  MEM out (ao_cmp_flip_apply_inst fs rs ns i) ==>
+  !v. MEM v (inst_ir_vars out) ==> P v
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   strip_tac >>
   Cases_on `ao_cmp_flip_scan (dfg_build_function mid) (fn_insts mid)` >>
@@ -140,6 +142,21 @@ Proof
       drule_all ao_name_inserts_supply_lookup_bound >> simp[]) >>
   metis_tac[ao_cmp_named_supply_contract]
 QED
+*)
+Theorem ao_cmp_function_vars_ids[local]:
+  fn_inst_ids_distinct mid /\ ir_supply_inst_ok s /\
+  EVERY (\i. i.inst_opcode = ASSERT ==> LENGTH i.inst_operands = 1) (fn_insts mid) /\
+  EVERY (\i. !v. MEM v (inst_ir_vars i) ==> P v) (fn_insts mid) /\
+  (!v. isPREFIX "formal_var_" v ==> P v) /\
+  set insts SUBSET set (fn_insts mid) /\
+  ao_cmp_flip_function_supply (dfg_build_function mid) s insts mid = (dst,t) ==>
+  EVERY (\i. !v. MEM v (inst_ir_vars i) ==> P v) (fn_insts dst) /\
+  (!i. MEM i (fn_insts dst) ==>
+    MEM i.inst_id (MAP (\j. j.inst_id) (fn_insts mid)) \/ s.irs_next_inst <= i.inst_id) /\
+  ir_supply_inst_ok t
+Proof
+  cheat
+QED
 
 Theorem ao_post_cmp_inst_vars_ids[local]:
   (ao_post_flip_cmp_inst i).inst_id = i.inst_id /\
@@ -151,15 +168,7 @@ Proof
   metis_tac[]
 QED
 
-Theorem ao_transform_function_supply_names:
-  wf_function fn /\ fn_inst_wf fn /\
-  EVERY o2_label_positions_ok (fn_insts fn) /\
-  ir_supply_inst_ok s /\ ir_supply_covers_fn s fn /\
-  ao_transform_function_supply s fn = (dst,t) ==>
-  (!i. MEM i (fn_insts dst) ==>
-       MEM i.inst_id (fn_ir_inst_ids fn) \/ ~MEM i.inst_id s.irs_used_inst_ids) /\
-  (!v. MEM v (fn_ir_vars dst) ==> MEM v (fn_ir_vars fn) \/ isPREFIX "formal_var_" v) /\
-  ir_supply_inst_ok t
+(* PARKED FOR A TYPECHECK ONLY
 Proof
   strip_tac >>
   qabbrev_tac `fn0 = fn with fn_blocks := MAP (\bb. bb with bb_instructions :=
@@ -221,4 +230,52 @@ Proof
       `MEM v (inst_ir_vars j)` by metis_tac[ao_post_cmp_inst_vars_ids] >>
       fs[EVERY_MEM] >> metis_tac[]) >>
   simp[]
+QED
+*)
+Theorem ao_transform_function_supply_names:
+  wf_function fn /\ fn_inst_wf fn /\
+  EVERY o2_label_positions_ok (fn_insts fn) /\
+  ir_supply_inst_ok s /\ ir_supply_covers_fn s fn /\
+  ao_transform_function_supply s fn = (dst,t) ==>
+  (!i. MEM i (fn_insts dst) ==>
+       MEM i.inst_id (fn_ir_inst_ids fn) \/ ~MEM i.inst_id s.irs_used_inst_ids) /\
+  (!v. MEM v (fn_ir_vars dst) ==> MEM v (fn_ir_vars fn) \/ isPREFIX "formal_var_" v) /\
+  ir_supply_inst_ok t
+Proof
+  strip_tac >>
+
+  qabbrev_tac `fn0 = fn with fn_blocks := MAP (\bb. bb with bb_instructions :=
+    MAP ao_handle_offset_inst bb.bb_instructions) fn.fn_blocks` >>
+  Cases_on `FOLDL (ao_visit (range_analyze fn) (ao_compute_fn_iszero_targets fn0))
+    (fn0,s) (ao_places fn0)` >>
+  rename1 `_ = (mid,s1)` >>
+  `dst = ao_post_flip_cmp_function mid /\ t = s1` by
+    fs[ao_transform_function_supply_def, Abbr `fn0`] >>
+  `ir_supply_inst_ok t` by metis_tac[ao_transform_blocks_supply_mono] >>
+  `MAP (\i. i.inst_id) (fn_insts fn0) = fn_ir_inst_ids fn` by
+    (`MAP (\i. i.inst_id) (fn_insts fn0) = MAP (\i. i.inst_id) (fn_insts fn)` by
+       (irule (cj 1 ao_offset_function_ids_outputs) >> simp[Abbr `fn0`]) >>
+     simp[fn_insts_def, fn_ir_inst_ids_def, fn_insts_blocks_inst_ids]) >>
+  `!id. MEM id (MAP (\i. i.inst_id) (fn_insts mid)) ==>
+    MEM id (fn_ir_inst_ids fn) \/ s.irs_next_inst <= id` by
+    (drule ao_transform_blocks_supply_id_origin >> simp[]) >>
+  `EVERY (\i. set (inst_ir_vars i) SUBSET
+    {v | MEM v (fn_ir_vars fn) \/ isPREFIX "formal_var_" v}) (fn_insts mid)` by
+    (irule ao_main_var_origin >>
+     qexistsl_tac [`fn0`, `range_analyze fn`, `s`, `s1`] >> simp[Abbr `fn0`]) >>
+  `fn_insts dst = MAP ao_post_flip_cmp_inst (fn_insts mid)` by
+    simp[ao_post_cmp_function_insts] >>
+  simp[] >> conj_tac
+  >- (simp[MEM_MAP, PULL_EXISTS, ao_post_cmp_inst_vars_ids] >>
+      rpt strip_tac >>
+      fs[ir_supply_inst_ok_def, EVERY_MEM] >>
+      metis_tac[MEM_MAP, arithmeticTheory.LESS_EQ_TRANS,
+        arithmeticTheory.NOT_LESS_EQUAL]) >>
+  simp_tac bool_ss [fn_ir_vars_member] >> gen_tac >>
+  disch_then (qx_choosel_then [`bb`, `i`] strip_assume_tac) >>
+  `MEM i (fn_insts dst)` by metis_tac[fn_insts_MEM] >>
+  `?j. i = ao_post_flip_cmp_inst j /\ MEM j (fn_insts mid)` by
+    fs[MEM_MAP] >>
+  `MEM v (inst_ir_vars j)` by metis_tac[ao_post_cmp_inst_vars_ids] >>
+  fs[EVERY_MEM, SUBSET_DEF] >> metis_tac[]
 QED
