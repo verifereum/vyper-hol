@@ -865,6 +865,34 @@ Proof
   simp[EL_APPEND] >> metis_tac[]
 QED
 
+Theorem scfg_own_ghost_append_suffix:
+  ys <> [] ==>
+  !k G tn.
+    own_visit_ghosts call PG G0 tn0 (xs ++ ys) (LENGTH xs + k) G tn <=>
+    ?Ga ta. own_visit_ghosts call PG G0 tn0 (xs ++ ys) (LENGTH xs) Ga ta /\
+            own_visit_ghosts call PG Ga ta ys k G tn
+Proof
+  strip_tac >> Induct
+  >- (rpt gen_tac >> simp[] >>
+      CONV_TAC (RAND_CONV (BINDER_CONV (BINDER_CONV
+        (RAND_CONV (REWR_CONV own_visit_ghosts_cases))))) >>
+      simp[]) >>
+  rpt gen_tac >> simp[arithmeticTheory.ADD_CLAUSES] >>
+  CONV_TAC
+    (LAND_CONV (REWR_CONV own_visit_ghosts_cases) THENC
+     RAND_CONV (BINDER_CONV (BINDER_CONV
+       (RAND_CONV (REWR_CONV own_visit_ghosts_cases))))) >>
+  simp[EL_APPEND_EQN] >>
+  `~(LENGTH xs + k < LENGTH xs) /\ LENGTH xs + k - LENGTH xs = k`
+    by decide_tac >>
+  simp[] >>
+  `(SUC (k + LENGTH xs) < LENGTH xs + LENGTH ys <=> SUC k < LENGTH ys)`
+    by decide_tac >>
+  qpat_x_assum `!G tn. _ <=> _`
+    (assume_tac o ONCE_REWRITE_RULE [arithmeticTheory.ADD_SYM]) >>
+  asm_simp_tac bool_ss [] >> rw[EQ_IMP_THM] >> metis_tac[]
+QED
+
 Triviality scfg_own_ghost_same_step:
   own_visit_ghosts call PG G0 tn0 ws (SUC k) G' tn' /\
   SUC l < LENGTH us /\ EL k ws = (e',g,i,s) /\ EL l us = (e,f,i,s) /\
