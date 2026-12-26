@@ -525,34 +525,6 @@ Proof
   metis_tac[EL_MEM]
 QED
 
-(* TEMPORARILY CHEATED - ao_fold_shape's clause on outputs unset in s0 is now
-   over f0; the proof below reads it over g.
-Proof
-  strip_tac >>
-  `v NOTIN truthy UNION flipped` by
-    (fs[ao_place_inv_def, ao_fold_shape_def] >>
-     strip_tac >> res_tac >> gvs[is_truthy_inst_def]) >>
-  `lookup_var v s = SOME value` by
-    fs[ao_value_rel_def, ao_main_lookup_def] >>
-  drule ao_source_prefix_has_trace >> strip_tac >>
-  `!i x. MEM i (fn_insts f0) /\ MEM x i.inst_outputs ==>
-         lookup_var x (SND (SND (HD trace))) = NONE` by
-    (simp[] >> fs[ao_place_inv_def,ao_fold_shape_def,fn_insts_def,unitShapeDefsTheory.MEM_fn_insts_blocks_iff] >>
-     rpt strip_tac >> drule_all LIST_REL_MEM_IMP >> simp[] >> strip_tac >>
-     drule_all LIST_REL_MEM_IMP >> simp[ao_place_def] >> strip_tac >>
-     qpat_x_assum `!i x. _ ==> lookup_var _ _ = NONE` (qspecl_then [`j`,`x`] mp_tac) >>
-     simp[MEM_FLAT] >> disch_then irule >> qexists_tac `y` >> simp[MEM_FLAT] >> qexists_tac `y'` >> simp[]) >>
-  drule dfg_build_function_correct >> strip_tac >>
-  drule_all place_writer >> strip_tac >>
-  drule_all dfg_build_function_defs_complete >> strip_tac >>
-  `dfg_get_def (dfg_build_function f0) v = SOME i` by
-    metis_tac[dfg_build_function_correct, allocaRemapSSATheory.ssa_unique_output,
-              wf_ssa_def] >>
-  `s.vs_call_ctx = t.vs_call_ctx` by
-    fs[ao_same_frame_def,state_equiv_def,execution_equiv_def] >>
-  metis_tac[ao_source_address_value,ao_source_signextend_absorbed]
-QED
-*)
 Theorem ao_place_producer_value:
   wf_function f0 /\ wf_ssa f0 /\ fn_inst_wf f0 /\ all_reachable f0 /\
   ao_place_inv ctx f0 s0 truthy flipped rest g supply /\
@@ -570,7 +542,23 @@ Theorem ao_place_producer_value:
      producer.inst_operands = [Lit inner; x] /\ inner <=+ outer ==>
      sign_extend outer value = value)
 Proof
-  cheat
+  strip_tac >>
+  `v NOTIN truthy UNION flipped` by
+    (fs[ao_place_inv_def, ao_fold_shape_def] >>
+     strip_tac >> res_tac >> gvs[is_truthy_inst_def]) >>
+  `lookup_var v s = SOME value` by fs[ao_value_rel_def, ao_main_lookup_def] >>
+  drule ao_source_prefix_has_trace >> strip_tac >>
+  `!i x. MEM i (fn_insts f0) /\ MEM x i.inst_outputs ==>
+         lookup_var x (SND (SND (HD trace))) = NONE` by
+    (fs[ao_place_inv_def, ao_fold_shape_def] >> first_assum ACCEPT_TAC) >>
+  drule dfg_build_function_correct >> strip_tac >>
+  drule_all place_writer >> strip_tac >>
+  drule_all dfg_build_function_defs_complete >> strip_tac >>
+  `dfg_get_def (dfg_build_function f0) v = SOME i` by
+    metis_tac[dfg_build_function_correct, allocaRemapSSATheory.ssa_unique_output, wf_ssa_def] >>
+  `s.vs_call_ctx = t.vs_call_ctx` by
+    fs[ao_same_frame_def, state_equiv_def, execution_equiv_def] >>
+  metis_tac[ao_source_address_value, ao_source_signextend_absorbed]
 QED
 
 (* The value of what the resolve puts for the operand x of f0's instruction i,
