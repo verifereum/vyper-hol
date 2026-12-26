@@ -2298,7 +2298,7 @@ Proof
   simp[visit_gap_ok_def,visit_roots_def,block_entry_visit_def]
 QED
 
-Theorem scfg_chain_block_visits:
+Triviality scfg_chain_block_visits:
   scfg_visit_normal f /\ wf_function f /\ fn_inst_wf f /\
   (LAST a.bb_instructions).inst_opcode <> DJMP /\ can_merge_blocks f a b /\
   lookup_block a.bb_label f.fn_blocks = SOME a /\ lookup_block b.bb_label f.fn_blocks = SOME b /\
@@ -2522,24 +2522,46 @@ Proof
   irule scfg_visit_map_append >> BETA_TAC >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
-Triviality scfg_chain_visit_step:
+Theorem scfg_chain_visit_step_geometry:
   scfg_visit_normal f /\ lookup_block a.bb_label f.fn_blocks = SOME a /\
   lookup_block b.bb_label f.fn_blocks = SOME b /\ can_merge_blocks f a b /\
   (LAST a.bb_instructions).inst_opcode <> DJMP /\ fn_entry_state f s0 /\
   scfg_bprefix C f s0 s /\ ~s.vs_halted /\ scfg_chain_exit a b s t /\
   2 * SUC n <= k ==>
-  ?us xs vs St m.
+  ?us xs vs m.
     frame_visits p (trace_blocks p d k C f s) = us ++ vs /\
-    scfg_visit_map us xs St m /\
+    scfg_visit_map us xs (K F) m /\
+    (xs = [] \/ ?bb bt u0 v0 fuel fuel2.
+      lookup_block u0.vs_current_bb f.fn_blocks = SOME bb /\
+      lookup_block v0.vs_current_bb (scfg_chain f a b).fn_blocks = SOME bt /\
+      bt = scfg_chain_block a b bb /\ u0.vs_current_bb <> b.bb_label /\
+      u0.vs_current_bb = v0.vs_current_bb /\ scfg_payload u0 v0 /\ ~u0.vs_halted /\
+      u0.vs_inst_idx = phi_prefix_length bb.bb_instructions /\ v0.vs_inst_idx = u0.vs_inst_idx /\
+      n <= fuel /\ n <= fuel2 /\
+      xs = frame_visits p (trace_block p (SUC d') n C (scfg_chain f a b) bt v0) /\
+      us = (if u0.vs_current_bb = a.bb_label then
+        case exec_block fuel C bb u0 of
+          OK w => frame_visits p (trace_block p (SUC d) fuel C f bb u0) ++
+                  frame_visits p (trace_block p (SUC (SUC d)) fuel2 C f b w)
+        | _ => frame_visits p (trace_block p (SUC d) fuel C f bb u0)
+        else frame_visits p (trace_block p (SUC d) fuel C f bb u0)) /\
+      m = (\j. if j < (if u0.vs_current_bb = a.bb_label then LENGTH (FRONT a.bb_instructions)
+                       else LENGTH bb.bb_instructions) - u0.vs_inst_idx then j else SUC j)) /\
     (frame_visits p (trace_blocks p d' (SUC n) C (scfg_chain f a b) t) = xs \/
      ?k' ds u v. 2 * n <= k' /\ scfg_bprefix C f s0 u /\ ~u.vs_halted /\
        scfg_chain_exit a b u v /\ vs = frame_visits p (trace_blocks p ds k' C f u) /\
        frame_visits p (trace_blocks p d' (SUC n) C (scfg_chain f a b) t) =
          xs ++ frame_visits p (trace_blocks p (SUC d') n C (scfg_chain f a b) v) /\
-       xs <> [] /\ ~St (LENGTH xs - 1) /\
+       xs <> [] /\
        EVERY (\w. (!R. (visit_step R w).re_vars = R.re_vars) /\
          (case w of (e,fn,i,z) => dyn_alloc_site i z = NONE))
-         (DROP (SUC (m (LENGTH xs - 1))) us))
+         (DROP (SUC (m (LENGTH xs - 1))) us) /\
+       m (LENGTH xs - 1) = LENGTH us - 1 /\
+       ?hs ds0 bs st fuel bt v0.
+         us = hs ++ frame_visits p (trace_block p ds0 fuel C f bs st) /\
+         exec_block fuel C bs st = OK u /\
+         xs = frame_visits p (trace_block p (SUC d') n C (scfg_chain f a b) bt v0) /\
+         exec_block n C bt v0 = OK v)
 Proof
   strip_tac >> Cases_on `k` >> fs[] >> Cases_on `n'` >> fs[] >>
   rename1 `2 * SUC n <= SUC (SUC q)` >>
@@ -2555,7 +2577,7 @@ Proof
   Cases_on `lookup_block s.vs_current_bb f.fn_blocks`
   >- (`lookup_block t.vs_current_bb (scfg_chain f a b).fn_blocks = NONE` by
         (qpat_assum `s.vs_current_bb = t.vs_current_bb` (SUBST1_TAC o SYM) >> simp[scfg_djmp_chain_lookup]) >>
-      qexistsl_tac [`[]`,`[]`,`[]`,`K F`,`I`] >>
+      qexistsl_tac [`[]`,`[]`,`[]`,`I`] >>
       simp[Once trace_defs,frame_visits_def,dyn_visit_sim_def] >>
       simp[Once trace_defs,frame_visits_def]) >>
   rename1 `lookup_block s.vs_current_bb f.fn_blocks = SOME bb` >>
@@ -2588,7 +2610,7 @@ Proof
   >~ [`eval_phis s bb.bb_instructions = Error e`]
   >- (`eval_phis t bt.bb_instructions = Error e` by
         (qpat_assum `eval_phis t _ = _` SUBST1_TAC >> simp_tac (srw_ss()) [ASSUME ``eval_phis s bb.bb_instructions = Error e``,exec_result_map_def]) >>
-      qexistsl_tac [`[]`,`[]`,`[]`,`K F`,`I`] >>
+      qexistsl_tac [`[]`,`[]`,`[]`,`I`] >>
       simp_tac (srw_ss()) [dyn_visit_sim_def] >> conj_tac >>
       pure_once_rewrite_tac[cj 3 trace_defs] >>
       simp_tac (srw_ss()) [frame_visits_def,ASSUME ``lookup_block s.vs_current_bb f.fn_blocks = SOME bb``,
@@ -2687,8 +2709,19 @@ Proof
           ASSUME ``phi_prefix_length bt.bb_instructions = phi_prefix_length bb.bb_instructions``,
           exec_result_map_def,Abbr `v0`,scfg_ctrl_def]) >> first_assum ACCEPT_TAC) >>
      simp_tac (srw_ss()) [Abbr `ys`]) >>
-  qexistsl_tac [`zs`,`ys`,`rest`,`K F`,`m`] >>
-  conj_tac >- first_assum ACCEPT_TAC >> conj_tac >- (BETA_TAC >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  qexistsl_tac [`zs`,`ys`,`rest`,`m`] >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- (RULE_ASSUM_TAC (SIMP_RULE bool_ss [combinTheory.K_THM]) >>
+    rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  simp_tac (srw_ss()) [] >> conj_tac
+  >- (disj2_tac >> qexistsl_tac [`bb`,`u0`,`v0`,`SUC q`,`q`] >>
+      rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+      simp_tac (srw_ss()) [Abbr `xs`,Abbr `ys`,Abbr `zs`,Abbr `bt`,
+        ASSUME ``u0.vs_current_bb = s.vs_current_bb``,ASSUME ``v0.vs_current_bb = t.vs_current_bb``,
+        GSYM (ASSUME ``s.vs_current_bb = t.vs_current_bb``)] >>
+      TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+      TRY (qpat_assum `s.vs_current_bb = t.vs_current_bb` SUBST1_TAC >>
+        first_assum ACCEPT_TAC >> NO_TAC) >> decide_tac) >>
   qpat_assum `frame_visits p (trace_blocks p d' (SUC n) C (scfg_chain f a b) t) = _` SUBST1_TAC >>
   Cases_on `exec_block n C bt v0` >> simp_tac (srw_ss()) [] >>
   rename1 `exec_block n C bt v0 = OK v` >>
@@ -2754,7 +2787,7 @@ Proof
     `exec_block (SUC q) C bb u0 = OK u` by metis_tac[] >>
     `s.vs_current_bb <> a.bb_label /\ bb.bb_label <> a.bb_label` by metis_tac[] >>
     qexistsl_tac [`SUC q`,`SUC d`,`u`,`v`] >>
-    rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC)
+    rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >> TRY (REFL_TAC >> NO_TAC)
     >- decide_tac
     >- (qpat_x_assum `!w. s.vs_current_bb <> a.bb_label /\ _ ==> _`
           (qspec_then `u` mp_tac) >> simp_tac (srw_ss()) [ASSUME ``s.vs_current_bb <> a.bb_label``,
@@ -2772,12 +2805,14 @@ Proof
     qpat_assum `m = _` SUBST1_TAC >>
     simp_tac (srw_ss()) [Abbr `zs`,ASSUME ``s.vs_current_bb <> a.bb_label``,
       ASSUME ``u0.vs_current_bb = s.vs_current_bb``] >>
-    SUBGOAL_THEN (Term `0 < LENGTH (ys:list_visit list)`) assume_tac
-    >- (Cases_on `ys:list_visit list` >> fs[]) >>
     qpat_assum `LENGTH ys = LENGTH xs` (fn th => simp_tac (srw_ss()) [th]) >>
-    IF_CASES_TAC >>
-    `0 < LENGTH xs` by decide_tac >>
-    simp[DROP_LENGTH_TOO_LONG]) >>
+    `0 < LENGTH xs` by (Cases_on `xs:list_visit list` >> fs[]) >>
+    `LENGTH xs - 1 < LENGTH bb.bb_instructions - u0.vs_inst_idx` by decide_tac >>
+    simp[ASSUME ``LENGTH (xs:list_visit list) - 1 < LENGTH bb.bb_instructions - u0.vs_inst_idx``,
+      DROP_LENGTH_TOO_LONG] >> TRY (decide_tac >> NO_TAC) >>
+    qexistsl_tac [`[]`,`SUC d`,`bb`,`u0`,`SUC q`,`bt`,`v0`] >>
+    simp_tac (srw_ss()) [Abbr `xs`,Abbr `ys`] >>
+    rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `run_block (SUC q) C bb s = OK w /\ run_block q C b w = OK u` by
     (conj_tac >> irule venomExecPropsTheory.run_block_fuel_mono_OK >>
      qexists_tac `n` >> rpt conj_tac >> TRY decide_tac >> metis_tac[]) >>
@@ -2792,7 +2827,7 @@ Proof
        ASSUME ``phi_prefix_length b.bb_instructions = 0``,ASSUME ``w.vs_inst_idx = 0``]) >>
   `s.vs_current_bb = a.bb_label` by metis_tac[] >>
   qexistsl_tac [`q`,`SUC (SUC d)`,`u`,`v`] >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC)
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >> TRY (REFL_TAC >> NO_TAC)
   >- (qpat_assum `!w u. s.vs_current_bb = a.bb_label /\ _ ==> _`
         (qspecl_then [`w`,`u`] mp_tac) >>
       simp_tac (srw_ss()) [ASSUME ``s.vs_current_bb = a.bb_label``,
@@ -2831,9 +2866,50 @@ Proof
   simp_tac (srw_ss()) [ASSUME ``u0.vs_current_bb = s.vs_current_bb``,ASSUME ``s.vs_current_bb = a.bb_label``] >>
   `LENGTH xs = LENGTH a.bb_instructions - u0.vs_inst_idx` by
     (qpat_assum `bb = a` (SUBST1_TAC o SYM) >> first_assum ACCEPT_TAC) >>
-  IF_CASES_TAC >> TRY decide_tac >>
-  `LENGTH zs <= SUC (SUC (LENGTH ys - 1))` by decide_tac >>
-  qpat_assum `LENGTH zs <= SUC (SUC (LENGTH ys - 1))` (fn th => simp_tac (srw_ss()) [MATCH_MP (SPEC_ALL DROP_LENGTH_TOO_LONG) th])
+  `0 < LENGTH ys` by simp[LENGTH_NON_NIL,ASSUME ``ys:list_visit list <> []``] >>
+  `LENGTH zs = SUC (LENGTH ys)` by decide_tac
+  >- (IF_CASES_TAC
+      >- decide_tac >>
+      `LENGTH zs <= SUC (SUC (LENGTH ys - 1))` by decide_tac >>
+      qpat_assum `LENGTH zs <= SUC (SUC (LENGTH ys - 1))` (fn th =>
+        simp_tac bool_ss [MATCH_MP (SPEC_ALL DROP_LENGTH_TOO_LONG) th,EVERY_DEF]))
+  >- (IF_CASES_TAC >> decide_tac) >>
+  qexistsl_tac [`xs`,`SUC (SUC d)`,`b`,`w`,`q`,`bt`,`v0`] >>
+  simp_tac (srw_ss()) [Abbr `zs`,Abbr `ys`,ASSUME ``s.vs_current_bb = a.bb_label``,
+    ASSUME ``exec_block (SUC q) C bb u0 = OK w``] >>
+  qpat_assum `exec_block q C b w = OK u` (fn src =>
+    qpat_assum `exec_block n C bt v0 = OK v` (fn dst =>
+      PURE_REWRITE_TAC [src,dst])) >> conj_tac >> REFL_TAC
+QED
+
+Triviality scfg_chain_visit_step:
+  scfg_visit_normal f /\ lookup_block a.bb_label f.fn_blocks = SOME a /\
+  lookup_block b.bb_label f.fn_blocks = SOME b /\ can_merge_blocks f a b /\
+  (LAST a.bb_instructions).inst_opcode <> DJMP /\ fn_entry_state f s0 /\
+  scfg_bprefix C f s0 s /\ ~s.vs_halted /\ scfg_chain_exit a b s t /\
+  2 * SUC n <= k ==>
+  ?us xs vs St m.
+    frame_visits p (trace_blocks p d k C f s) = us ++ vs /\
+    scfg_visit_map us xs St m /\
+    (frame_visits p (trace_blocks p d' (SUC n) C (scfg_chain f a b) t) = xs \/
+     ?k' ds u v. 2 * n <= k' /\ scfg_bprefix C f s0 u /\ ~u.vs_halted /\
+       scfg_chain_exit a b u v /\ vs = frame_visits p (trace_blocks p ds k' C f u) /\
+       frame_visits p (trace_blocks p d' (SUC n) C (scfg_chain f a b) t) =
+         xs ++ frame_visits p (trace_blocks p (SUC d') n C (scfg_chain f a b) v) /\
+       xs <> [] /\ ~St (LENGTH xs - 1) /\
+       EVERY (\w. (!R. (visit_step R w).re_vars = R.re_vars) /\
+         (case w of (e,fn,i,z) => dyn_alloc_site i z = NONE))
+         (DROP (SUC (m (LENGTH xs - 1))) us))
+Proof
+  strip_tac >> mp_tac (BETA_RULE scfg_chain_visit_step_geometry) >>
+  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+    qexists_tac `P` >> conj_tac >> first_assum ACCEPT_TAC) >>
+  strip_tac >> qexistsl_tac [`us`,`xs`,`vs`,`K F`,`m`] >>
+  BETA_TAC >> simp_tac bool_ss [combinTheory.K_THM] >>
+  RULE_ASSUM_TAC (SIMP_RULE bool_ss [combinTheory.K_THM]) >>
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+  TRY (disj1_tac >> first_assum ACCEPT_TAC >> NO_TAC) >>
+  disj2_tac >> qexistsl_tac [`k'`,`ds`,`u`,`v`] >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 
