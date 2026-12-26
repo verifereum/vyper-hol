@@ -1109,7 +1109,95 @@ Theorem ao_place_inv_put_reads:
         is_truthy_inst u.inst_opcode \/ u.inst_opcode = ASSIGN) /\
      (u.inst_opcode = ISZERO ==> x NOTIN flipped))
 Proof
-  cheat
+  strip_tac >>
+  `EVERY (\u. u.inst_opcode = ISZERO) (DROP 1 out)` by
+    (qpat_x_assum `out = _` SUBST1_TAC >> qpat_x_assum `targets = _` kall_tac >>
+     simp_tac bool_ss [ao_transform_inst_def, LET_THM] >>
+     rpt (IF_CASES_TAC >> simp[]) >>
+     Cases_on `ao_opt_producer dfg (ao_resolve_iszero_inst targets j)` >> simp[]
+     >~ [`ao_opt_producer _ _ = SOME _`]
+     >- (drule ao_opt_producer_shape >> strip_tac >> simp[ao_post_flip_result_def]) >>
+     qabbrev_tac `inst = ao_pre_flip_inst (ao_resolve_iszero_inst targets j)` >>
+     simp_tac bool_ss [ao_peephole_inst_def, LET_THM] >>
+     Cases_on `inst.inst_operands` >> simp[ao_opt_shift_def, ao_opt_signextend_def, ao_opt_exp_def,
+       ao_opt_addsub_def, ao_opt_and_def, ao_opt_muldiv_def, ao_opt_or_def, ao_opt_eq_def,
+       ao_opt_comparator_def, ao_post_flip_result_def] >>
+     Cases_on `t` >> simp[ao_post_flip_result_def] >>
+     Cases_on `t'` >> simp[ao_post_flip_result_def] >>
+     rpt ((IF_CASES_TAC ORELSE BasicProvers.TOP_CASE_TAC ORELSE pairarg_tac) >>
+          simp[ao_post_flip_result_def, ao_cmp_prefer_iz_zero_def,
+       ao_cmp_prefer_iz_max_def, ao_cmp_prefer_iz_general_def, ao_post_flip_inst_shape])) >>
+  drule FIND_MEM >> strip_tac >> drule FIND_P >> strip_tac >>
+  qpat_assum `ao_place_inv _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [ao_place_inv_def, ao_fold_shape_def]) >>
+  drule algebraicOptSupplyProofsTheory.ao_alloc_fresh_props >> strip_tac >>
+  `!x. x IN flipped ==> MEM x supply.irs_used_vars` by
+    (rpt strip_tac >> qpat_assum `!x. x IN flipped ==> _` drule >> strip_tac >>
+     fs[ir_supply_covers_fn_def, list_subset_def, EVERY_MEM, fn_ir_vars_member,
+        unitLabelMapIdentityTheory.fn_insts_MEM] >> metis_tac[]) >>
+  `!m n x. m < n /\ n < LENGTH out /\ MEM x (EL m out).inst_outputs ==> x NOTIN flipped` by
+    (rpt gen_tac >> strip_tac >>
+     `ao_rewrite_layout j fr out` by simp[ao_transform_inst_layout] >>
+     qpat_x_assum `out = _` kall_tac >> qpat_x_assum `targets = _` kall_tac >>
+     qpat_x_assum `ao_rewrite_layout _ _ _` (strip_assume_tac o REWRITE_RULE [ao_rewrite_layout_def]) >>
+     qpat_x_assum `MAP _ out = _` (fn eq =>
+       assume_tac (SIMP_RULE (srw_ss()) [] (AP_TERM ``LENGTH:(num # string list) list -> num`` eq)) >>
+       mp_tac (AP_TERM ``EL m:(num # string list) list -> num # string list`` eq)) >>
+     `m < LENGTH out /\ m + 1 < LENGTH out /\ (m = 0 \/ m = 1)` by decide_tac >>
+     fs[EL_MAP] >> strip_tac >> fs[] >> metis_tac[]) >>
+  `!x chn. ALOOKUP targets x = SOME chn ==> x NOTIN truthy UNION flipped` by
+    (rpt strip_tac >>
+     `ALOOKUP (ao_compute_iszero_targets (fn_insts f0)) x = SOME chn` by
+       (PURE_REWRITE_TAC [GSYM ao_compute_fn_iszero_targets_def] >>
+        irule alookup_filter_distinct >>
+        fs[ao_live_targets_def, wf_ssa_def, ao_compute_fn_iszero_targets_distinct] >> metis_tac[]) >>
+     drule ao_compute_iszero_targets_min_length >> strip_tac >>
+     drule ao_compute_iszero_targets_witnesses >> strip_tac >>
+     qpat_x_assum `ao_chain_edges _ _` (mp_tac o REWRITE_RULE [ao_chain_edges_def]) >>
+     disch_then (qspec_then `LENGTH chn - 2` mp_tac) >>
+     `SUC (LENGTH chn - 2) = LENGTH chn - 1 /\ LENGTH chn - 1 < LENGTH chn` by decide_tac >>
+     fs[GSYM arithmeticTheory.PRE_SUB1, GSYM LAST_EL] >> rpt strip_tac >>
+     qpat_assum `!i. MEM i (fn_insts f0) /\ i.inst_opcode = ISZERO ==> _`
+       drule_all >> strip_tac >> gvs[DISJOINT_ALT]) >>
+  `?chunk. ao_waiting f0 (truthy UNION flipped) i chunk /\ MEM j chunk /\ inst_wf j` by
+    (qpat_assum `MEM i (fn_insts f0)`
+       (strip_assume_tac o REWRITE_RULE [unitLabelMapIdentityTheory.fn_insts_MEM]) >>
+     drule_all LIST_REL_MEM_IMP >> disch_then (strip_assume_tac o BETA_RULE) >>
+     drule_all LIST_REL_MEM_IMP >> disch_then (strip_assume_tac o BETA_RULE) >>
+     rename1 `ao_place _ _ _ _ bb i chunk` >>
+     qpat_assum `ao_place _ _ _ _ bb i chunk` (strip_assume_tac o REWRITE_RULE [ao_place_def]) >>
+     `MEM j' (fn_insts g)` by metis_tac[MEM_FLAT, MEM_fn_insts] >>
+     `j' = j` by metis_tac[fn_insts_id_unique] >>
+     qexists_tac `chunk` >> gvs[MEM_MAP, EVERY_MEM] >> metis_tac[]) >>
+  `j.inst_opcode = ISZERO ==> out = [j]` by
+    (strip_tac >> drule ao_inst_wf_unary >> simp[LENGTH_EQ_NUM_compute] >>
+     strip_tac >> gvs[algebraicOptIszeroPreservationProofsTheory.ao_transform_iszero]) >>
+  conj_tac
+  >- (strip_tac >> qpat_x_assum `ao_waiting _ _ _ _` (strip_assume_tac o REWRITE_RULE [ao_waiting_def]) >>
+      gvs[] >>
+      Cases_on `ALOOKUP (ao_live_targets dfg0 (ao_compute_fn_iszero_targets f0)) v` >>
+      simp[ao_transform_inst_def, ao_resolve_iszero_inst_def, ao_resolve_iszero_op_def,
+           instruction_component_equality] >> metis_tac[]) >>
+  Cases_on `j.inst_opcode = ISZERO`
+  >- (simp[is_truthy_inst_def] >> rpt strip_tac >>
+      qpat_assum `!u x. MEM u (fn_insts g) /\ u.inst_opcode = ISZERO /\ _ /\ _ ==> x NOTIN flipped`
+        (qspecl_then [`j`,`x`] mp_tac) >> simp[MEM_MAP] >> metis_tac[]) >>
+  Cases_on `is_truthy_inst j.inst_opcode \/ j.inst_opcode = ASSIGN`
+  >- (`out = [ao_resolve_iszero_inst targets j]` by
+       (gvs[is_truthy_inst_def] >> gvs[ao_transform_inst_residual_singleton, MEM]) >>
+      simp[ao_resolve_iszero_inst_fields]) >>
+  `!x. MEM (Var x) (ao_resolve_iszero_inst targets j).inst_operands ==> x NOTIN truthy UNION flipped` by
+    (mp_tac (Q.INST [`i` |-> `j`, `rest` |-> `p::rest`, `live` |-> `targets`] ao_place_inv_exact_reads) >> fs[]) >>
+  rpt gen_tac >> strip_tac >> qpat_x_assum `MEM u out` (strip_assume_tac o REWRITE_RULE [MEM_EL]) >>
+  rename1 `n < LENGTH out` >> qpat_x_assum `u = EL n out` SUBST_ALL_TAC >>
+  mp_tac (INST [``j:num`` |-> ``n:num``, ``v:string`` |-> ``x:string``, ``inst:instruction`` |-> ``j:instruction``]
+           algebraicOptChunkDominanceTheory.ao_transform_inst_chunk_use) >>
+  qpat_x_assum `out = _` (fn th => PURE_REWRITE_TAC [GSYM th]) >> asm_simp_tac bool_ss [] >>
+  disch_then (DISJ_CASES_THEN strip_assume_tac)
+  >- (res_tac >> fs[]) >>
+  `(EL n out).inst_opcode = ISZERO` by
+    (Cases_on `out` >> Cases_on `n` >> fs[EVERY_EL] >> res_tac) >>
+  simp[is_truthy_inst_def] >> metis_tac[]
 QED
 
 (* A put on the visited slot.  The new chunk is a place, whatever else the
