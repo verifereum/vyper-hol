@@ -1,7 +1,7 @@
 Theory algebraicOptSsaMainProofs
 Ancestors
   algebraicOptDefs algebraicOptSupplyProofs algebraicOptShapeProofs venomInst
-  list pred_set
+  algebraicOptSsaCmpProofs list pred_set
 
 Theorem ao_transform_inst_supply_coverage:
   ao_alloc_fresh s = (fr,t) /\
@@ -189,5 +189,13 @@ Theorem ao_transform_blocks_supply_frame:
     DISJOINT V (set (FLAT (MAP (\i. i.inst_outputs) (fn_insts fn')))) /\
     DISJOINT K (set (MAP (\i. i.inst_id) (fn_insts fn')))
 Proof
-  cheat
+  Induct >> simp[] >> rpt gen_tac >> strip_tac >>
+  rename1 `DISJOINT ids (set (MAP (\j. j.inst_id) (fn_insts fn)))` >>
+  Cases_on `ao_visit ra targets (fn,s) h` >> fs[] >>
+  rename1 `ao_visit _ _ _ _ = (g,sp)` >>
+  drule ao_transform_insts_supply_used_vars >> strip_tac >>
+  drule_all ao_transform_insts_supply_frame >> strip_tac >>
+  last_x_assum (qspecl_then [`g`, `sp`, `fn'`, `t`, `V`, `ids`] mp_tac) >>
+  asm_simp_tac bool_ss [] >>
+  metis_tac[SUBSET_TRANS, arithmeticTheory.LESS_LESS_EQ_TRANS]
 QED
