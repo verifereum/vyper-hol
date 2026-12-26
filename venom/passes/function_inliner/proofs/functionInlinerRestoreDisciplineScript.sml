@@ -5942,8 +5942,12 @@ Proof
   Cases_on `opening = closing` >> gvs[EVERY_MEM]
 QED
 
-Theorem inl_restore_window_phi_no_read:
-  extend_restore_ok fn.fn_blocks opening j mids closing r /\
+Theorem scfg_wide_window_phi_no_read:
+  EVERY (\i. i.inst_opcode = PHI ==>
+             !w. w IN pointer_derived_vars fn {v} ==>
+                 ~MEM (Var w) i.inst_operands)
+    (inl_restore_interior opening j mids closing r) /\
+  (EL r closing.bb_instructions).inst_opcode = SETFMP /\
   inl_restore_confined fn opening j mids closing r /\
   (EL j opening.bb_instructions).inst_outputs = [v] /\
   w IN pointer_derived_vars fn {v} /\ MEM i (fn_insts fn) /\ i.inst_opcode = PHI ==>
@@ -5953,8 +5957,20 @@ Proof
   qpat_x_assum `inl_restore_confined _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [inl_restore_confined_def]) >> gvs[] >>
   qpat_x_assum `!i w. _` (qspecl_then [`i`,`w`] mp_tac) >> simp[] >>
-  fs[extend_restore_ok_def, inl_restore_interior_def, LET_THM, EVERY_MEM] >>
+  fs[EVERY_MEM] >>
   rpt conj_tac >> strip_tac >> gvs[] >> first_x_assum drule >> simp[]
+QED
+
+Theorem inl_restore_window_phi_no_read:
+  extend_restore_ok fn.fn_blocks opening j mids closing r /\
+  inl_restore_confined fn opening j mids closing r /\
+  (EL j opening.bb_instructions).inst_outputs = [v] /\
+  w IN pointer_derived_vars fn {v} /\ MEM i (fn_insts fn) /\ i.inst_opcode = PHI ==>
+  ~MEM (Var w) i.inst_operands
+Proof
+  strip_tac >> mp_tac scfg_wide_window_phi_no_read >>
+  fs[extend_restore_ok_def, inl_restore_interior_def, LET_THM, EVERY_MEM] >>
+  metis_tac[]
 QED
 
 Theorem inl_restore_window_phi_no_write[local]:

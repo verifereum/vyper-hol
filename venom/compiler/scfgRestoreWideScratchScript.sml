@@ -852,23 +852,6 @@ Proof
   cheat
 QED
 
-(* Serves inl_restore_window_phi_no_read (:5945).  It asks of the window only
-   the two facts below, which both the landed window and ^window give. *)
-Theorem scfg_wide_window_phi_no_read:
-  ^(nb ``
-  EVERY (\i. i.inst_opcode = PHI ==>
-             !w. w IN pointer_derived_vars fn {v} ==>
-                 ~MEM (Var w) i.inst_operands)
-    (inl_restore_interior opening j mids closing r) /\
-  (EL r closing.bb_instructions).inst_opcode = SETFMP /\
-  inl_restore_confined fn opening j mids closing r /\
-  (EL j opening.bb_instructions).inst_outputs = [v] /\
-  w IN pointer_derived_vars fn {v} /\ MEM i (fn_insts fn) /\ i.inst_opcode = PHI ==>
-  ~MEM (Var w) i.inst_operands``)
-Proof
-  cheat
-QED
-
 (* Serves inl_restore_window_phi_no_write (:5960). *)
 Theorem scfg_wide_window_phi_no_write:
   ^(nb ``
