@@ -1080,6 +1080,90 @@ Proof
   metis_tac[]
 QED
 
+Triviality restore_path_by_writers:
+  wf_function fn /\ wf_function g /\
+  lookup_block h g.fn_blocks = SOME target /\ lookup_block h fn.fn_blocks = SOME source /\
+  j' < LENGTH target.bb_instructions /\ j < LENGTH source.bb_instructions /\
+  j' = cursor h j /\
+  (!l out. lookup_block l g.fn_blocks = SOME out ==>
+    ?old. lookup_block l fn.fn_blocks = SOME old /\
+      cursor l (LENGTH old.bb_instructions) = LENGTH out.bb_instructions /\
+      (!dst. MEM dst (extend_window_targets (LAST out.bb_instructions)) ==>
+             MEM dst (extend_window_targets (LAST old.bb_instructions))) /\
+      (!i. i < LENGTH old.bb_instructions /\ MEM v (EL i old.bb_instructions).inst_outputs ==>
+           MEM n (EL (cursor l i) out.bb_instructions).inst_outputs /\
+           cursor l i < LENGTH out.bb_instructions /\
+           (l = h /\ i < j ==> cursor l i < j') /\
+           (l = c /\ r < i ==> r' < cursor l i))) /\
+  (!old. lookup_block c fn.fn_blocks = SOME old ==>
+    SUC r < LENGTH old.bb_instructions /\
+    (h = c /\ j <= r ==> j' <= r')) /\
+  RTC (inl_restore_unwritten_edge g n) (c,SUC r') (h,j') ==>
+  RTC (inl_restore_unwritten_edge fn v) (c,SUC r) (h,j)
+Proof
+  strip_tac >>
+  `EVERY bb_well_formed g.fn_blocks /\ EVERY bb_well_formed fn.fn_blocks` by fs[wf_function_def,EVERY_MEM] >>
+  drule_all inl_restore_unwritten_path_to_jumps >> simp[] >>
+  disch_then (Q.X_CHOOSE_THEN `lo` (CONJUNCTS_THEN2 assume_tac assume_tac)) >>
+  `RTC (inl_restore_unwritten_jump fn v) (c,SUC r)
+     (if (h,lo) = (c,SUC r') then (c,SUC r) else (h,lo))` by
+    (mp_tac (Q.INST [`start` |-> `(c,SUC r')`, `last` |-> `(h,lo)`,
+       `start'` |-> `(c,SUC r)`, `g` |-> `g`, `n` |-> `n`, `fn` |-> `fn`, `v` |-> `v`]
+       restore_unwritten_jumps_pullback) >>
+     impl_tac >- (
+     conj_tac >- first_assum ACCEPT_TAC >>
+     conj_tac >- (
+     rpt gen_tac >> disch_tac >>
+     disch_then (strip_assume_tac o REWRITE_RULE [inl_restore_unwritten_jump_def]) >>
+     qpat_x_assum `!l out. _` (qspecl_then [`src`,`bb`] mp_tac) >> simp[] >> strip_tac >>
+     qabbrev_tac `i = if (src,k:num) = (c,SUC r') then SUC r else 0` >>
+     `i < LENGTH old.bb_instructions` by
+       (Cases_on `(src,k:num) = (c,SUC r')`
+        >- (fs[Abbr `i`] >>
+            qpat_x_assum `!old. lookup_block c fn.fn_blocks = SOME old ==> _`
+              (qspec_then `old` mp_tac) >> simp[])
+        >- (`k = 0` by metis_tac[] >> simp[Abbr `i`] >>
+            `bb_well_formed old` by metis_tac[lookup_block_MEM,EVERY_MEM] >>
+            Cases_on `old.bb_instructions` >> fs[bb_well_formed_def])) >>
+     `inl_restore_unwritten_interval old v i (LENGTH old.bb_instructions)` by
+       (fs[inl_restore_unwritten_interval_def] >> rpt strip_tac >>
+        rename1 `MEM v (EL p old.bb_instructions).inst_outputs` >>
+        `k <= cursor src p` by
+          (Cases_on `(src,k:num) = (c,SUC r')` >> gvs[Abbr `i`] >>
+           metis_tac[arithmeticTheory.LESS_EQ]) >>
+        metis_tac[]) >>
+     Cases_on `(src,k:num) = (c,SUC r')` >> gvs[Abbr `i`,inl_restore_unwritten_jump_def]) >>
+     simp[]) >> simp[]) >>
+  `lo <> 0 ==> lo = SUC r' /\ h = c` by
+    (qpat_assum `RTC (inl_restore_unwritten_jump g n) _ _`
+       (mp_tac o ONCE_REWRITE_RULE [RTC_CASES2]) >>
+     simp[NoAsms,pairTheory.EXISTS_PROD,inl_restore_unwritten_jump_def] >>
+     strip_tac >> gvs[]) >>
+  qabbrev_tac `k = if lo = 0 then 0 else SUC r` >>
+  `RTC (inl_restore_unwritten_jump fn v) (c,SUC r) (h,k)` by
+    (Cases_on `lo = 0` >> fs[Abbr `k`] >> res_tac >> fs[]) >>
+  `inl_restore_unwritten_interval target n lo j'` by
+    fs[inl_restore_unwritten_interval_def,arithmeticTheory.LESS_IMP_LESS_OR_EQ] >>
+  `k <= j` by
+    (Cases_on `lo = 0` >- simp[Abbr `k`] >>
+     `lo = SUC r' /\ h = c` by metis_tac[] >>
+     `lookup_block c fn.fn_blocks = SOME source /\ lookup_block c g.fn_blocks = SOME target` by metis_tac[] >>
+     qpat_x_assum `!old. lookup_block c fn.fn_blocks = SOME old ==> _`
+       (qspec_then `source` mp_tac) >> simp[] >> strip_tac >>
+     simp[Abbr `k`] >>
+     fs[inl_restore_unwritten_interval_def] >> decide_tac) >>
+  `inl_restore_unwritten_interval source v k j` by
+    (qpat_x_assum `!l out. _` (qspecl_then [`h`,`target`] mp_tac) >> simp[] >> strip_tac >>
+     fs[inl_restore_unwritten_interval_def] >> rpt strip_tac >>
+     rename1 `MEM v (EL p source.bb_instructions).inst_outputs` >>
+     `lo <= cursor h p` by
+       (Cases_on `lo = 0` >> gvs[Abbr `k`] >>
+        first_x_assum (qspec_then `p` mp_tac) >> simp[] >> decide_tac) >>
+     first_x_assum (qspec_then `p` mp_tac) >> simp[] >> metis_tac[arithmeticTheory.LESS_TRANS]) >>
+  `bb_well_formed source` by metis_tac[lookup_block_MEM,EVERY_MEM] >>
+  metis_tac[inl_restore_unwritten_interval_path,inl_restore_unwritten_jumps_path,RTC_TRANSITIVE,transitive_def]
+QED
+
 Theorem restore_unwritten_path_pullback_targets:
   wf_function fn /\ wf_function g /\
   lookup_block h g.fn_blocks = SOME target /\ lookup_block h fn.fn_blocks = SOME source /\
@@ -1100,63 +1184,25 @@ Theorem restore_unwritten_path_pullback_targets:
   RTC (inl_restore_unwritten_edge fn v) (c,SUC r) (h,j)
 Proof
   strip_tac >>
-  `EVERY bb_well_formed g.fn_blocks /\ EVERY bb_well_formed fn.fn_blocks` by fs[wf_function_def,EVERY_MEM] >>
-  drule_all inl_restore_unwritten_path_to_jumps >> simp[] >>
-  disch_then (Q.X_CHOOSE_THEN `lo` (CONJUNCTS_THEN2 assume_tac assume_tac)) >>
-  `RTC (inl_restore_unwritten_jump fn v) (c,SUC r)
-     (if (h,lo) = (c,SUC r') then (c,SUC r) else (h,lo))` by
-    (mp_tac (Q.INST [`start` |-> `(c,SUC r')`, `last` |-> `(h,lo)`,
-       `start'` |-> `(c,SUC r)`, `g` |-> `g`, `n` |-> `n`, `fn` |-> `fn`, `v` |-> `v`]
-       restore_unwritten_jumps_pullback) >>
-     impl_tac >- (
-     conj_tac >- first_assum ACCEPT_TAC >>
-     conj_tac >- (
-     rpt gen_tac >> disch_tac >>
-     disch_then (strip_assume_tac o REWRITE_RULE [inl_restore_unwritten_jump_def]) >>
-     qpat_x_assum `!l out. _` (qspecl_then [`src`,`bb`] mp_tac) >> simp[] >> strip_tac >>
-     qabbrev_tac `i = if (src,k:num) = (c,SUC r') then SUC r else 0` >>
-     `i < LENGTH old.bb_instructions /\ k <= cursor src i` by
-       (Cases_on `(src,k:num) = (c,SUC r')`
-        >- (fs[Abbr `i`] >>
-            qpat_x_assum `!old. lookup_block c fn.fn_blocks = SOME old ==> _`
-              (qspec_then `old` mp_tac) >> simp[])
-        >- (`k = 0` by metis_tac[] >> simp[Abbr `i`] >>
-            `bb_well_formed old` by metis_tac[lookup_block_MEM,EVERY_MEM] >>
-            Cases_on `old.bb_instructions` >> fs[bb_well_formed_def])) >>
-     `inl_restore_unwritten_interval old v i (LENGTH old.bb_instructions)` by
-       (irule restore_unwritten_interval_pullback >> simp[arithmeticTheory.LESS_IMP_LESS_OR_EQ] >>
-        qexistsl_tac [`cursor src`,`LENGTH bb.bb_instructions`,`k`,`bb`,`n`] >> simp[]) >>
-     Cases_on `(src,k:num) = (c,SUC r')` >> gvs[Abbr `i`,inl_restore_unwritten_jump_def]) >>
-     simp[]) >> simp[]) >>
-  `lo <> 0 ==> lo = SUC r' /\ h = c` by
-    (qpat_assum `RTC (inl_restore_unwritten_jump g n) _ _`
-       (mp_tac o ONCE_REWRITE_RULE [RTC_CASES2]) >>
-     simp[NoAsms,pairTheory.EXISTS_PROD,inl_restore_unwritten_jump_def] >>
-     strip_tac >> gvs[]) >>
-  qabbrev_tac `k = if lo = 0 then 0 else SUC r` >>
-  `RTC (inl_restore_unwritten_jump fn v) (c,SUC r) (h,k)` by
-    (Cases_on `lo = 0` >> fs[Abbr `k`] >> res_tac >> fs[]) >>
-  `inl_restore_unwritten_interval target n lo j'` by
-    fs[inl_restore_unwritten_interval_def,arithmeticTheory.LESS_IMP_LESS_OR_EQ] >>
-  `lo <= cursor h k /\ k <= j` by
-    (Cases_on `lo = 0` >- simp[Abbr `k`] >>
-     `lo = SUC r' /\ h = c` by metis_tac[] >>
-     `lookup_block c fn.fn_blocks = SOME source /\ lookup_block c g.fn_blocks = SOME target` by metis_tac[] >>
-     qpat_x_assum `!old. lookup_block c fn.fn_blocks = SOME old ==> _`
-       (qspec_then `source` mp_tac) >> simp[] >> strip_tac >>
-     simp[Abbr `k`] >>
-     CCONTR_TAC >> `j <= r` by decide_tac >>
-     `r <= LENGTH source.bb_instructions` by decide_tac >>
-     `cursor c j <= cursor c r` by
-       (qpat_x_assum `!l out. _` (qspecl_then [`c`,`target`] mp_tac) >>
-        simp[AND_IMP_INTRO] >> rpt strip_tac >> metis_tac[]) >>
-     fs[inl_restore_unwritten_interval_def] >> decide_tac) >>
-  `inl_restore_unwritten_interval source v k j` by
-    (qpat_x_assum `!l out. _` (qspecl_then [`h`,`target`] mp_tac) >> simp[] >> strip_tac >>
-     irule restore_unwritten_interval_pullback >> simp[arithmeticTheory.LESS_IMP_LESS_OR_EQ] >>
-     qexistsl_tac [`cursor h`,`j'`,`lo`,`target`,`n`] >> fs[arithmeticTheory.LESS_IMP_LESS_OR_EQ]) >>
-  `bb_well_formed source` by metis_tac[lookup_block_MEM,EVERY_MEM] >>
-  metis_tac[inl_restore_unwritten_interval_path,inl_restore_unwritten_jumps_path,RTC_TRANSITIVE,transitive_def]
+  mp_tac (Q.INST [`fn` |-> `fn`, `g` |-> `g`, `target` |-> `target`,
+    `source` |-> `source`, `cursor` |-> `cursor`, `h` |-> `h`, `j` |-> `j`,
+    `j'` |-> `j'`, `c` |-> `c`, `r` |-> `r`, `r'` |-> `r'`, `v` |-> `v`,
+    `n` |-> `n`] restore_path_by_writers) >>
+  asm_rewrite_tac[] >> impl_tac >- (conj_tac
+  >- (rpt gen_tac >> strip_tac >> qpat_x_assum `!l out. _` drule >>
+      strip_tac >> qexists_tac `old` >> simp[] >>
+      rpt gen_tac >> strip_tac >>
+      `cursor l i < cursor l (SUC i) /\ MEM n (EL (cursor l i) out.bb_instructions).inst_outputs`
+        by metis_tac[] >>
+      simp[] >> rpt strip_tac >> gvs[] >>
+      qpat_x_assum `!i k. _` (fn th =>
+        MAP_EVERY (fn args => assume_tac (Q.SPECL args th))
+          [[`SUC i`,`LENGTH old.bb_instructions`],[`SUC i`,`j`],[`SUC r`,`i`]]) >>
+      imp_res_tac (iffLR arithmeticTheory.LESS_EQ) >>
+      res_tac >> fs[] >> decide_tac)
+  >> rpt strip_tac >> gvs[] >>
+  qpat_x_assum `!l out. _` (qspecl_then [`c`,`target`] mp_tac) >>
+  simp[] >> rpt strip_tac >> metis_tac[]) >> simp[]
 QED
 
 (* The same along partition_alignment, at a position that reads v.  The cursor
@@ -1185,7 +1231,26 @@ Theorem restore_unwritten_path_pullback_partition:
   RTC (inl_restore_unwritten_edge g n) (c,SUC r') (h,j') ==>
   RTC (inl_restore_unwritten_edge fn v) (c,SUC r) (h,j)
 Proof
-  cheat
+  strip_tac >>
+  mp_tac (Q.INST [`fn` |-> `fn`, `g` |-> `g`, `target` |-> `target`,
+    `source` |-> `source`, `cursor` |-> `cursor`, `h` |-> `h`, `j` |-> `j`,
+    `j'` |-> `j'`, `c` |-> `c`, `r` |-> `r`, `r'` |-> `r'`, `v` |-> `v`,
+    `n` |-> `n`] restore_path_by_writers) >>
+  asm_rewrite_tac[] >> impl_tac >- (conj_tac
+  >- (rpt gen_tac >> strip_tac >> qpat_x_assum `!l out. _` drule >>
+      strip_tac >> qexists_tac `old` >> simp[] >>
+      rpt gen_tac >> strip_tac >>
+      first_x_assum (qspec_then `i` mp_tac) >> simp[] >> strip_tac >>
+      rpt conj_tac >> rpt strip_tac >> gvs[]
+      >- (first_x_assum (qspec_then `LENGTH old.bb_instructions` mp_tac) >>
+          simp[prefix_crossed_def])
+      >- (`~prefix_crossed moved h old i j` by metis_tac[prefix_reader_clear_def] >>
+          metis_tac[arithmeticTheory.LESS_IMP_LESS_OR_EQ])
+      >> qpat_x_assum `!old. lookup_block c _ = _ ==> _` (qspec_then `old` mp_tac) >>
+         simp[] >> metis_tac[arithmeticTheory.LESS_IMP_LESS_OR_EQ])
+  >> rpt strip_tac >> gvs[] >> res_tac >> gvs[] >>
+  `j <= LENGTH old.bb_instructions` by decide_tac >>
+  metis_tac[arithmeticTheory.NOT_LESS]) >> simp[]
 QED
 
 Theorem restore_unwritten_path_pullback:
@@ -1992,34 +2057,6 @@ QED
 (* The two order facts of position_alignment over a block map B: a source
    position and its paired position lie on the same side of the window's ends.
    STATED, NOT PROVED. *)
-Theorem position_alignment_restore_interior:
-  wf_function fn /\ position_alignment rewrite inserted c D fn g /\
-  (!b. MEM b fn.fn_blocks ==> lookup_block b.bb_label g.fn_blocks = SOME (B b)) /\
-  MEM oa fn.fn_blocks /\ MEM oc fn.fn_blocks /\ EVERY (\b. MEM b fn.fn_blocks) om /\
-  a < LENGTH oa.bb_instructions /\ r < LENGTH oc.bb_instructions /\
-  MEM d fn.fn_blocks /\ i < LENGTH d.bb_instructions ==>
-  (d = oa <=> B d = B oa) /\ (d = oc <=> B d = B oc) /\
-  (MEM d om <=> ?y. B d = B y /\ MEM y om) /\
-  (d = oa ==> (a < i <=> c oa.bb_label a < c d.bb_label i)) /\
-  (d = oc ==> (i < r <=> c d.bb_label i < c oc.bb_label r))
-Proof
-  strip_tac >>
-  `!b e. MEM b fn.fn_blocks /\ MEM e fn.fn_blocks ==> (B b = B e <=> b = e)` by
-    metis_tac[lookup_block_label, wf_lookup_block, optionTheory.SOME_11] >>
-  `!p q. p < LENGTH d.bb_instructions /\ q < LENGTH d.bb_instructions ==>
-      (p < q <=> c d.bb_label p < c d.bb_label q)` by
-    (qpat_assum `position_alignment _ _ _ _ _ _`
-       (qspecl_then [`d.bb_label`,`d`,`B d`] mp_tac o REWRITE_RULE [position_alignment_def]) >>
-     impl_tac >- metis_tac[wf_lookup_block] >> strip_tac >>
-     rpt strip_tac >> eq_tac >> strip_tac >- metis_tac[] >>
-     Cases_on `p = q` >> fs[] >> metis_tac[arithmeticTheory.LESS_CASES, arithmeticTheory.LESS_OR_EQ, arithmeticTheory.LESS_ANTISYM]) >>
-  fs[EVERY_MEM] >> metis_tac[]
-QED
-
-(* The same along partition_alignment.  Supplier of the two conditions on the
-   window's ends: they are a DALLOCA and a SETFMP, and prefix_crossed speaks of
-   pseudo instructions only.  Neither end is dropped, and the order is told at
-   a kept position only.  STATED, NOT PROVED. *)
 Theorem partition_alignment_restore_interior:
   wf_function fn /\ partition_alignment rewrite inserted c moved dropped D fn g /\
   (!b. MEM b fn.fn_blocks ==> lookup_block b.bb_label g.fn_blocks = SOME (B b)) /\
@@ -2036,80 +2073,41 @@ Theorem partition_alignment_restore_interior:
   (d = oa ==> (a < i <=> c oa.bb_label a < c d.bb_label i)) /\
   (d = oc ==> (i < r <=> c d.bb_label i < c oc.bb_label r))
 Proof
-  cheat
+  strip_tac >>
+  `!b e. MEM b fn.fn_blocks /\ MEM e fn.fn_blocks ==> (B b = B e <=> b = e)` by
+    metis_tac[lookup_block_label, wf_lookup_block, optionTheory.SOME_11] >>
+  `!p q. p < LENGTH d.bb_instructions /\ q < LENGTH d.bb_instructions /\
+      ~dropped d.bb_label p /\ ~dropped d.bb_label q /\
+      ~prefix_crossed moved d.bb_label d p q /\ ~prefix_crossed moved d.bb_label d q p ==>
+      (p < q <=> c d.bb_label p < c d.bb_label q)` by
+    (qpat_assum `partition_alignment _ _ _ _ _ _ _ _`
+       (qspecl_then [`d.bb_label`,`d`,`B d`] mp_tac o REWRITE_RULE [partition_alignment_def]) >>
+     impl_tac >- metis_tac[wf_lookup_block] >> strip_tac >>
+     rpt gen_tac >> strip_tac >> eq_tac >> strip_tac >- metis_tac[] >>
+     Cases_on `p = q` >> fs[] >> metis_tac[arithmeticTheory.LESS_CASES, arithmeticTheory.LESS_OR_EQ, arithmeticTheory.LESS_ANTISYM]) >>
+  fs[EVERY_MEM] >> metis_tac[]
+QED
+
+Theorem position_alignment_restore_interior:
+  wf_function fn /\ position_alignment rewrite inserted c D fn g /\
+  (!b. MEM b fn.fn_blocks ==> lookup_block b.bb_label g.fn_blocks = SOME (B b)) /\
+  MEM oa fn.fn_blocks /\ MEM oc fn.fn_blocks /\ EVERY (\b. MEM b fn.fn_blocks) om /\
+  a < LENGTH oa.bb_instructions /\ r < LENGTH oc.bb_instructions /\
+  MEM d fn.fn_blocks /\ i < LENGTH d.bb_instructions ==>
+  (d = oa <=> B d = B oa) /\ (d = oc <=> B d = B oc) /\
+  (MEM d om <=> ?y. B d = B y /\ MEM y om) /\
+  (d = oa ==> (a < i <=> c oa.bb_label a < c d.bb_label i)) /\
+  (d = oc ==> (i < r <=> c d.bb_label i < c oc.bb_label r))
+Proof
+  rewrite_tac[position_alignment_partition] >> strip_tac >>
+  mp_tac (Q.INST [`moved` |-> `\l i. F`, `dropped` |-> `\l i. F`] partition_alignment_restore_interior) >>
+  simp[prefix_crossed_def] >> metis_tac[arithmeticTheory.LESS_OR_EQ,arithmeticTheory.LESS_EQ]
 QED
 
 (* The block and window premises of restore_unwritten_path_pullback, with the
    pairing as the cursor.  The pairing at a block's end and at its last
    instruction, and the two things the rewrite keeps, are hypotheses:
    position_alignment does not give them.  STATED, NOT PROVED. *)
-Theorem position_alignment_path_premises_targets:
-  wf_function fn /\ fn_labels g = fn_labels fn /\
-  position_alignment rewrite inserted cursor D fn g /\
-  (!l b t. lookup_block l fn.fn_blocks = SOME b /\ lookup_block l g.fn_blocks = SOME t ==>
-     cursor l (LENGTH b.bb_instructions) = LENGTH t.bb_instructions /\
-     cursor l (LENGTH b.bb_instructions - 1) = LENGTH t.bb_instructions - 1) /\
-  (!i j. rewrite D i j ==> j.inst_outputs = i.inst_outputs) /\
-  (!i j. rewrite D i j /\ is_terminator i.inst_opcode ==> T1 i j) /\
-  MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
-  (EL r closing.bb_instructions).inst_opcode = SETFMP /\
-  r' = cursor closing.bb_label r ==>
-  (!l out. lookup_block l g.fn_blocks = SOME out ==>
-    ?old. lookup_block l fn.fn_blocks = SOME old /\
-      cursor l (LENGTH old.bb_instructions) = LENGTH out.bb_instructions /\
-      T1 (LAST old.bb_instructions) (LAST out.bb_instructions) /\
-      (!i k. i <= k /\ k <= LENGTH old.bb_instructions ==> cursor l i <= cursor l k) /\
-      (!i. i < LENGTH old.bb_instructions /\ MEM v (EL i old.bb_instructions).inst_outputs ==>
-           cursor l i < cursor l (SUC i) /\ MEM v (EL (cursor l i) out.bb_instructions).inst_outputs)) /\
-  (!old. lookup_block closing.bb_label fn.fn_blocks = SOME old ==>
-    SUC r < LENGTH old.bb_instructions /\ cursor closing.bb_label r = r' /\
-    SUC r' <= cursor closing.bb_label (SUC r))
-Proof
-  strip_tac >>
-  `!l. IS_SOME (lookup_block l g.fn_blocks) <=> IS_SOME (lookup_block l fn.fn_blocks)` by
-    metis_tac[fn_labels_def, lookup_block_labels_agree] >>
-  conj_tac
-  >- (rpt strip_tac >> `?old. lookup_block l fn.fn_blocks = SOME old` by metis_tac[optionTheory.IS_SOME_EXISTS] >>
-      pop_assum strip_assume_tac >> qexists_tac `old` >>
-      `cursor l (LENGTH old.bb_instructions) = LENGTH out.bb_instructions /\
-       cursor l (LENGTH old.bb_instructions - 1) = LENGTH out.bb_instructions - 1` by metis_tac[] >>
-      qpat_assum `position_alignment _ _ _ _ _ _`
-        (qspecl_then [`l`,`old`,`out`] mp_tac o REWRITE_RULE [position_alignment_def]) >>
-      impl_tac >- ASM_REWRITE_TAC[] >> strip_tac >>
-      `!i k. i < k /\ k <= LENGTH old.bb_instructions ==> cursor l i < cursor l k` by
-        (rpt strip_tac >> Cases_on `k = LENGTH old.bb_instructions` >>
-         metis_tac[arithmeticTheory.LESS_OR_EQ]) >>
-      ASM_REWRITE_TAC[] >> rpt conj_tac
-      >- (`old.bb_instructions <> [] /\ is_terminator (LAST old.bb_instructions).inst_opcode` by
-            metis_tac[lookup_block_MEM, wf_function_def, EVERY_MEM, bb_well_formed_def] >>
-          `LENGTH old.bb_instructions - 1 < LENGTH old.bb_instructions` by
-            (qpat_assum `old.bb_instructions <> []` mp_tac >> PURE_REWRITE_TAC[GSYM LENGTH_NIL] >> decide_tac) >>
-          qpat_assum `!i. i < LENGTH old.bb_instructions ==> _ /\ _`
-            (qspec_then `LENGTH old.bb_instructions - 1` (fn th =>
-              strip_assume_tac (MATCH_MP th (ASSUME ``LENGTH old.bb_instructions - 1 < LENGTH old.bb_instructions``)))) >>
-          metis_tac[LENGTH_NIL, prim_recTheory.NOT_LESS_0, LAST_EL, arithmeticTheory.PRE_SUB1])
-      >- metis_tac[arithmeticTheory.LESS_OR_EQ] >>
-      rpt strip_tac >> metis_tac[prim_recTheory.LESS_SUC_REFL, arithmeticTheory.LESS_EQ]) >>
-  rpt strip_tac >> `old = closing` by metis_tac[wf_lookup_block, optionTheory.SOME_11] >>
-  qpat_x_assum `old = closing` SUBST_ALL_TAC >>
-  `SUC r < LENGTH closing.bb_instructions` by
-    (CCONTR_TAC >> `r = PRE (LENGTH closing.bb_instructions)` by decide_tac >>
-     `bb_well_formed closing` by metis_tac[wf_function_def, EVERY_MEM] >>
-     metis_tac[bb_well_formed_def, LAST_EL, SIMP_CONV (srw_ss()) [is_terminator_def] ``is_terminator SETFMP``]) >>
-  `?t. lookup_block closing.bb_label g.fn_blocks = SOME t` by metis_tac[optionTheory.IS_SOME_EXISTS] >>
-  pop_assum strip_assume_tac >>
-  qpat_assum `position_alignment _ _ _ _ _ _`
-    (qspecl_then [`closing.bb_label`,`closing`,`t`] mp_tac o REWRITE_RULE [position_alignment_def]) >>
-  impl_tac >- metis_tac[lookup_block_label, lookup_block_MEM] >>
-  metis_tac[prim_recTheory.LESS_SUC_REFL, arithmeticTheory.LESS_EQ]
-QED
-
-(* The same along partition_alignment, for
-   restore_unwritten_path_pullback_partition.  That text reads its cursor at
-   every source position, so three things are asked where positions are
-   dropped: the cursor's order there, that a block's last instruction and the
-   closing one are kept, and that no dropped instruction writes v.  All three
-   hold trivially where nothing is dropped.  STATED, NOT PROVED. *)
 Theorem partition_alignment_path_premises_targets:
   wf_function fn /\ fn_labels g = fn_labels fn /\
   partition_alignment rewrite inserted cursor moved dropped D fn g /\
@@ -2142,7 +2140,93 @@ Theorem partition_alignment_path_premises_targets:
     SUC r < LENGTH old.bb_instructions /\ cursor closing.bb_label r = r' /\
     !i. i <= LENGTH old.bb_instructions ==> (r < i <=> r' < cursor closing.bb_label i))
 Proof
-  cheat
+  strip_tac >>
+  `!l. IS_SOME (lookup_block l g.fn_blocks) <=> IS_SOME (lookup_block l fn.fn_blocks)` by
+    metis_tac[fn_labels_def, lookup_block_labels_agree] >>
+  conj_tac
+  >- (rpt strip_tac >> `?old. lookup_block l fn.fn_blocks = SOME old` by metis_tac[optionTheory.IS_SOME_EXISTS] >>
+      pop_assum strip_assume_tac >> qexists_tac `old` >>
+      `cursor l (LENGTH old.bb_instructions) = LENGTH out.bb_instructions /\
+       cursor l (LENGTH old.bb_instructions - 1) = LENGTH out.bb_instructions - 1` by metis_tac[] >>
+      qpat_assum `partition_alignment _ _ _ _ _ _ _ _`
+        (qspecl_then [`l`,`old`,`out`] mp_tac o REWRITE_RULE [partition_alignment_def]) >>
+      impl_tac >- ASM_REWRITE_TAC[] >> strip_tac >>
+      `!i k. i < k /\ k <= LENGTH old.bb_instructions /\ ~dropped l i /\
+             ~prefix_crossed moved l old i k ==> cursor l i < cursor l k` by
+        (rpt strip_tac >> Cases_on `k = LENGTH old.bb_instructions`
+         >- metis_tac[arithmeticTheory.LESS_OR_EQ] >>
+         `k < LENGTH old.bb_instructions` by decide_tac >>
+         Cases_on `dropped l k` >> metis_tac[]) >>
+      ASM_REWRITE_TAC[] >> conj_tac
+      >- (`old.bb_instructions <> [] /\ is_terminator (LAST old.bb_instructions).inst_opcode` by
+            metis_tac[lookup_block_MEM, wf_function_def, EVERY_MEM, bb_well_formed_def] >>
+          `LENGTH old.bb_instructions - 1 < LENGTH old.bb_instructions` by
+            (qpat_assum `old.bb_instructions <> []` mp_tac >> PURE_REWRITE_TAC[GSYM LENGTH_NIL] >> decide_tac) >>
+          `~dropped l (LENGTH old.bb_instructions - 1)` by metis_tac[] >>
+          qpat_assum `!i. i < LENGTH old.bb_instructions /\ ~dropped l i ==> _`
+            (qspec_then `LENGTH old.bb_instructions - 1` mp_tac) >>
+          impl_tac >- simp[] >> strip_tac >>
+          metis_tac[LENGTH_NIL, prim_recTheory.NOT_LESS_0, LAST_EL, arithmeticTheory.PRE_SUB1]) >>
+      rpt strip_tac >> metis_tac[]) >>
+  rpt strip_tac >> `old = closing` by metis_tac[wf_lookup_block, optionTheory.SOME_11] >>
+  qpat_x_assum `old = closing` SUBST_ALL_TAC >>
+  `SUC r < LENGTH closing.bb_instructions` by
+    (CCONTR_TAC >> `r = PRE (LENGTH closing.bb_instructions)` by decide_tac >>
+     `bb_well_formed closing` by metis_tac[wf_function_def, EVERY_MEM] >>
+     metis_tac[bb_well_formed_def, LAST_EL, SIMP_CONV (srw_ss()) [is_terminator_def] ``is_terminator SETFMP``]) >>
+  `?t. lookup_block closing.bb_label g.fn_blocks = SOME t` by metis_tac[optionTheory.IS_SOME_EXISTS] >>
+  pop_assum strip_assume_tac >>
+  qpat_assum `partition_alignment _ _ _ _ _ _ _ _`
+    (qspecl_then [`closing.bb_label`,`closing`,`t`] mp_tac o REWRITE_RULE [partition_alignment_def]) >>
+  impl_tac >- metis_tac[lookup_block_label, lookup_block_MEM] >>
+  qpat_x_assum `!l b t. _` (qspecl_then [`closing.bb_label`,`closing`,`t`] mp_tac) >>
+  impl_tac >- metis_tac[wf_lookup_block] >> strip_tac >>
+  simp[] >> rpt strip_tac >> Cases_on `i = LENGTH closing.bb_instructions`
+  >- (gvs[] >> metis_tac[arithmeticTheory.LESS_TRANS,prim_recTheory.LESS_SUC_REFL]) >>
+  `i < LENGTH closing.bb_instructions` by decide_tac >>
+  `!k. ~prefix_crossed moved closing.bb_label closing r k /\
+       ~prefix_crossed moved closing.bb_label closing k r` by
+    simp[prefix_crossed_def,is_pseudo_def] >>
+  Cases_on `i = r` >> gvs[] >>
+  qpat_x_assum `!i j. i < j /\ _ /\ ~dropped _ _ /\ _ ==> _`
+    (fn th => map_every (fn p => assume_tac (Q.SPECL p th)) [[`i`,`r`],[`r`,`i`]]) >>
+  qpat_x_assum `!i k. i < k /\ _ /\ (_ \/ _) /\ _ ==> _`
+    (fn th => map_every (fn p => assume_tac (Q.SPECL p th)) [[`i`,`r`],[`r`,`i`]]) >>
+  `r < LENGTH closing.bb_instructions` by decide_tac >>
+  Cases_on `dropped closing.bb_label i` >> Cases_on `r < i` >> Cases_on `i < r` >>
+  gvs[prefix_crossed_def,is_pseudo_def] >> decide_tac
+QED
+
+Theorem position_alignment_path_premises_targets:
+  wf_function fn /\ fn_labels g = fn_labels fn /\
+  position_alignment rewrite inserted cursor D fn g /\
+  (!l b t. lookup_block l fn.fn_blocks = SOME b /\ lookup_block l g.fn_blocks = SOME t ==>
+     cursor l (LENGTH b.bb_instructions) = LENGTH t.bb_instructions /\
+     cursor l (LENGTH b.bb_instructions - 1) = LENGTH t.bb_instructions - 1) /\
+  (!i j. rewrite D i j ==> j.inst_outputs = i.inst_outputs) /\
+  (!i j. rewrite D i j /\ is_terminator i.inst_opcode ==> T1 i j) /\
+  MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
+  (EL r closing.bb_instructions).inst_opcode = SETFMP /\
+  r' = cursor closing.bb_label r ==>
+  (!l out. lookup_block l g.fn_blocks = SOME out ==>
+    ?old. lookup_block l fn.fn_blocks = SOME old /\
+      cursor l (LENGTH old.bb_instructions) = LENGTH out.bb_instructions /\
+      T1 (LAST old.bb_instructions) (LAST out.bb_instructions) /\
+      (!i k. i <= k /\ k <= LENGTH old.bb_instructions ==> cursor l i <= cursor l k) /\
+      (!i. i < LENGTH old.bb_instructions /\ MEM v (EL i old.bb_instructions).inst_outputs ==>
+           cursor l i < cursor l (SUC i) /\ MEM v (EL (cursor l i) out.bb_instructions).inst_outputs)) /\
+  (!old. lookup_block closing.bb_label fn.fn_blocks = SOME old ==>
+    SUC r < LENGTH old.bb_instructions /\ cursor closing.bb_label r = r' /\
+    SUC r' <= cursor closing.bb_label (SUC r))
+Proof
+  rewrite_tac[position_alignment_partition] >> strip_tac >>
+  mp_tac (Q.INST [`moved` |-> `\l i. F`, `dropped` |-> `\l i. F`] partition_alignment_path_premises_targets) >>
+  simp[prefix_crossed_def] >> strip_tac >> conj_tac
+  >- (rpt strip_tac >> first_x_assum (qspecl_then [`l`,`out`] mp_tac) >>
+      simp[] >> strip_tac >> qexists_tac `old` >> simp[] >>
+      metis_tac[arithmeticTheory.LESS_OR_EQ,prim_recTheory.LESS_SUC_REFL,arithmeticTheory.LESS_EQ]) >>
+  rpt strip_tac >> res_tac >> fs[] >>
+  metis_tac[arithmeticTheory.LESS_EQ,prim_recTheory.LESS_SUC_REFL,arithmeticTheory.LESS_IMP_LESS_OR_EQ]
 QED
 
 (* position_alignment_path_premises_targets along partition_alignment where
