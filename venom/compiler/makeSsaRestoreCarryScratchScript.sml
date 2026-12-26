@@ -2110,6 +2110,42 @@ Proof
   cheat
 QED
 
+(* position_alignment_path_premises_targets along partition_alignment where
+   nothing is moved: the premises of restore_unwritten_path_pullback_targets,
+   the pairing as its cursor.  STATED, NOT PROVED. *)
+Theorem partition_alignment_path_premises_unmoved:
+  wf_function fn /\ fn_labels g = fn_labels fn /\
+  partition_alignment rewrite inserted cursor (\l i. F) dropped D fn g /\
+  (!l b t. lookup_block l fn.fn_blocks = SOME b /\ lookup_block l g.fn_blocks = SOME t ==>
+     cursor l (LENGTH b.bb_instructions) = LENGTH t.bb_instructions /\
+     cursor l (LENGTH b.bb_instructions - 1) = LENGTH t.bb_instructions - 1 /\
+     ~dropped l (LENGTH b.bb_instructions - 1) /\
+     !i k. i < k /\ k < LENGTH b.bb_instructions /\ (dropped l i \/ dropped l k) ==>
+           cursor l i <= cursor l k /\
+           (~dropped l i ==> cursor l i < cursor l k)) /\
+  (!l b i. lookup_block l fn.fn_blocks = SOME b /\ i < LENGTH b.bb_instructions /\
+           dropped l i ==>
+           ~MEM v (EL i b.bb_instructions).inst_outputs) /\
+  (!i j. rewrite D i j ==> j.inst_outputs = i.inst_outputs) /\
+  (!i j. rewrite D i j /\ is_terminator i.inst_opcode ==> T1 i j) /\
+  MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
+  (EL r closing.bb_instructions).inst_opcode = SETFMP /\
+  ~dropped closing.bb_label r /\
+  r' = cursor closing.bb_label r ==>
+  (!l out. lookup_block l g.fn_blocks = SOME out ==>
+    ?old. lookup_block l fn.fn_blocks = SOME old /\
+      cursor l (LENGTH old.bb_instructions) = LENGTH out.bb_instructions /\
+      T1 (LAST old.bb_instructions) (LAST out.bb_instructions) /\
+      (!i k. i <= k /\ k <= LENGTH old.bb_instructions ==> cursor l i <= cursor l k) /\
+      (!i. i < LENGTH old.bb_instructions /\ MEM v (EL i old.bb_instructions).inst_outputs ==>
+           cursor l i < cursor l (SUC i) /\ MEM v (EL (cursor l i) out.bb_instructions).inst_outputs)) /\
+  (!old. lookup_block closing.bb_label fn.fn_blocks = SOME old ==>
+    SUC r < LENGTH old.bb_instructions /\ cursor closing.bb_label r = r' /\
+    SUC r' <= cursor closing.bb_label (SUC r))
+Proof
+  cheat
+QED
+
 Theorem position_alignment_path_premises:
   wf_function fn /\ fn_labels g = fn_labels fn /\
   position_alignment rewrite inserted cursor D fn g /\

@@ -3115,6 +3115,44 @@ Overload "ae_window_dropped"[local] = ``
 Overload "ae_copy_link"[local] = ``
   \fn u x. FLOOKUP (assignElimDefs$assign_elim_copy fn) u = SOME (Var x)``;
 
+(* The target clause of ae_window_rewrite.  Suppliers:
+   assign_elim_pin_shape_o2_label_safe and inst_shape_ok_at_full_targets, as in
+   sccp_restore_targets_subset.  STATED, NOT PROVED. *)
+Theorem ae_restore_targets_subset:
+  fn_inst_wf fn /\ EVERY (inst_shape_ok_at ShapeO2) (fn_insts fn) /\
+  MEM i (fn_insts fn) /\ is_terminator i.inst_opcode /\
+  j = passSharedDefs$subst_operands_map (assignElimDefs$assign_elim_copies fn) i /\
+  MEM dst (extend_window_targets j) ==>
+  MEM dst (extend_window_targets i)
+Proof
+  cheat
+QED
+
+(* A removed instruction does not write the output of a window's opening
+   DALLOCA. *)
+Theorem ae_dropped_not_window_writer:
+  ssa_form fn /\
+  MEM opening fn.fn_blocks /\ a < LENGTH opening.bb_instructions /\
+  (EL a opening.bb_instructions).inst_opcode = DALLOCA /\
+  (EL a opening.bb_instructions).inst_outputs = [v] /\
+  lookup_block l fn.fn_blocks = SOME b /\ i < LENGTH b.bb_instructions /\
+  ae_window_dropped fn l i ==>
+  ~MEM v (EL i b.bb_instructions).inst_outputs
+Proof
+  cheat
+QED
+
+(* The window's ends are not removed. *)
+Theorem ae_window_ends_not_dropped:
+  wf_function fn /\ MEM opening fn.fn_blocks /\ MEM closing fn.fn_blocks /\
+  (EL a opening.bb_instructions).inst_opcode = DALLOCA /\
+  (EL r closing.bb_instructions).inst_opcode = SETFMP ==>
+  ~ae_window_dropped fn opening.bb_label a /\
+  ~ae_window_dropped fn closing.bb_label r
+Proof
+  cheat
+QED
+
 (* AssignElimination drops the forwardable ASSIGNs and inserts and moves
    nothing.  The facts beside the alignment are the ones
    partition_alignment_path_premises_targets asks of its cursor, but for the
@@ -3158,6 +3196,28 @@ Proof
   cheat
 QED
 
+(* The same along one link: the second hypothesis of
+   inl_restore_links_redefined_before_use. *)
+Theorem ae_copy_link_pointer_derived:
+  ae_copy_link fn u x /\ x IN pointer_derived_vars fn (set roots) ==>
+  u IN pointer_derived_vars fn (set roots)
+Proof
+  cheat
+QED
+
+(* The first condition of partition_alignment_readers, and with the other two
+   conclusions the one of partition_alignment_pointer_subset. *)
+Theorem ae_window_rewrite_reader:
+  ae_window_rewrite fn (pointer_derived_vars fn (set roots)) i j /\
+  w IN pointer_derived_vars fn (set roots) /\ MEM (Var w) j.inst_operands ==>
+  (?u. u IN pointer_derived_vars fn (set roots) /\ MEM (Var u) i.inst_operands) /\
+  (is_pointer_preserving_op j.inst_opcode ==>
+   is_pointer_preserving_op i.inst_opcode) /\
+  set j.inst_outputs SUBSET set i.inst_outputs
+Proof
+  cheat
+QED
+
 (* inl_restore_links_redefined_before_use at ae_copy_link: on a path from the
    restore that does not write w, no position reads a name whose copy chain
    ends in w.  ssa_form: R8, at 20 R9.  It gives a link's name one writer, the
@@ -3181,8 +3241,7 @@ QED
    opcode and output no v; a use rewritten through the map is derived iff
    the use it replaces was.  PHI operands are not rewritten. *)
 Theorem ae_o2_restore_discipline:
-  ^(restore_carry ``CFP_Simple VP_AssignElimination`` ``[7; 13; 18; 20; 31]``
-      ``?P. EVERY (o2_ptr_ok P) C.ctx_functions``)
+  ^(restore_carry ``CFP_Simple VP_AssignElimination`` ``[7; 13; 18; 20; 31]`` ``T``)
 Proof
   cheat
 QED
