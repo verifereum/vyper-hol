@@ -1204,7 +1204,7 @@ QED
 (* A put on the visited slot.  The new chunk is a place, whatever else the
    slot held; a variable that becomes truthy is an output of the visited
    instruction, with truthy uses only. *)
-Theorem ao_put_place_inv:
+Theorem ao_put_place_inv_chunk:
   wf_function f0 /\ wf_ssa f0 /\ fn_inst_wf f0 /\ all_reachable f0 /\
   ao_place_inv ctx f0 s0 truthy flipped (p::rest) g supply /\
   FIND (\j. j.inst_id = SND (SND p)) (fn_insts g) = SOME j /\
@@ -1231,9 +1231,22 @@ Theorem ao_put_place_inv:
   set supply.irs_used_vars SUBSET set supply'.irs_used_vars /\
   ir_supply_inst_ok supply' /\ ir_supply_covers_fn supply' f0 /\
   ir_supply_covers_fn supply' g' ==>
-  ao_place_inv ctx f0 s0 truthy' flipped rest g' supply'
+  ao_place_inv ctx f0 s0 truthy' flipped rest g' supply' /\
+  (* one list of bb's chunks as ao_place_inv asks, with i's chunk the waiting
+     one after the put *)
+  ?b chunks pre post.
+       MEM (bb,b) (ZIP (f0.fn_blocks,g'.fn_blocks)) /\
+       b.bb_instructions = FLAT chunks /\
+       LIST_REL (\src c.
+         ao_place ctx f0 s0 (ao_value_rel truthy' flipped) bb src c /\
+         (MEM src.inst_id (MAP (SND o SND) rest) ==>
+            ao_waiting f0 (truthy' UNION flipped) src c))
+         bb.bb_instructions chunks /\
+       ao_waiting f0 (truthy UNION flipped) i (pre ++ [j] ++ post) /\
+       MEM (i,pre ++ out ++ post) (ZIP (bb.bb_instructions,chunks))
 Proof
   strip_tac >>
+  reverse conj_tac >- cheat >>
   drule venomInstTheory.FIND_MEM >> strip_tac >>
   drule venomInstTheory.FIND_P >> strip_tac >>
   qpat_assum `ao_place_inv _ _ _ _ _ _ _ _`
@@ -1345,6 +1358,8 @@ Proof
       metis_tac[]) >>
   fs[ao_waiting_def, SUBSET_DEF] >> metis_tac[]
 QED
+
+Theorem ao_put_place_inv = cj 1 ao_put_place_inv_chunk
 
 (* ===== One instruction against its rewrite ===== *)
 
@@ -2424,9 +2439,19 @@ Theorem ao_comparator_put_inv:
   dfg = dfg_build_function (ao_put id [ao_resolve_iszero_inst live i] g) /\
   out = ao_transform_inst dfg ra lbl idx live fr i ==>
   ao_place_inv ctx f0 s0 truthy flipped rest (ao_put id out g) supply' /\
-  !u. MEM u out /\ is_comparator u.inst_opcode ==> u.inst_id = id
+  (!u. MEM u out /\ is_comparator u.inst_opcode ==> u.inst_id = id) /\
+  ?bb b chunks.
+       MEM (bb,b) (ZIP (f0.fn_blocks,(ao_put id out g).fn_blocks)) /\
+       b.bb_instructions = FLAT chunks /\
+       LIST_REL (\src c.
+         ao_place ctx f0 s0 (ao_value_rel truthy flipped) bb src c /\
+         (MEM src.inst_id (MAP (SND o SND) rest) ==>
+            ao_waiting f0 (truthy UNION flipped) src c))
+         bb.bb_instructions chunks /\
+       MEM (i,out) (ZIP (bb.bb_instructions,chunks))
 Proof
   strip_tac >> drule_all ao_place_inv_slot >> strip_tac >>
+  REWRITE_TAC [CONJ_ASSOC] >> reverse conj_tac >- cheat >>
   rename1 `get_instruction bb idx = SOME src` >>
   `i = src` by gvs[is_comparator_def] >>
   `MEM i (fn_insts g)` by metis_tac[venomInstTheory.FIND_MEM] >>
@@ -2753,13 +2778,32 @@ Proof
     ao_cmp_state_rel_indices) >> simp[]
 QED
 
+(* A comparator the transform emits is all it emits. *)
+Theorem ao_transform_inst_comparator_singleton:
+  MEM u (ao_transform_inst dfg ra lbl idx targets fr inst) /\
+  is_comparator u.inst_opcode ==>
+  ao_transform_inst dfg ra lbl idx targets fr inst = [u]
+Proof
+  cheat
+QED
+
 Theorem ao_cmp_flip_place_inv:
   wf_function f0 /\ wf_ssa f0 /\ fn_inst_wf f0 /\ all_reachable f0 /\
   ao_place_inv ctx f0 s0 truthy flipped rest g supply /\
   MEM i (fn_insts f0) /\ ~MEM i.inst_id (MAP (SND o SND) rest) /\
   DISJOINT (set i.inst_outputs) flipped /\
   set out SUBSET set (fn_insts g) /\
-  (!u. MEM u out /\ is_comparator u.inst_opcode ==> u.inst_id = i.inst_id) /\
+  (!u. MEM u out /\ is_comparator u.inst_opcode ==>
+       u.inst_id = i.inst_id /\ out = [u]) /\
+  (?bb b chunks.
+       MEM (bb,b) (ZIP (f0.fn_blocks,g.fn_blocks)) /\
+       b.bb_instructions = FLAT chunks /\
+       LIST_REL (\src c.
+         ao_place ctx f0 s0 (ao_value_rel truthy flipped) bb src c /\
+         (MEM src.inst_id (MAP (SND o SND) rest) ==>
+            ao_waiting f0 (truthy UNION flipped) src c))
+         bb.bb_instructions chunks /\
+       MEM (i,out) (ZIP (bb.bb_instructions,chunks))) /\
   ao_cmp_flip_scan (dfg_build_function g) out = (flips,removes,inserts) /\
   flipped' = flipped UNION ao_cmp_flipped (dfg_build_function g) out flips /\
   ao_cmp_flip_function_supply (dfg_build_function g) supply out g =
