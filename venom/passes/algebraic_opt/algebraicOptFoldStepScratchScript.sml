@@ -677,7 +677,15 @@ Theorem ao_transform_inst_owner:
   ?j. MEM j (ao_transform_inst dfg ra lbl idx live fr i) /\
       j.inst_id = i.inst_id /\ j.inst_outputs = i.inst_outputs
 Proof
-  cheat
+  strip_tac >>
+  `fr "xor" = fr "not"` by gvs[ao_alloc_fresh_def, AllCaseEqs()] >>
+  qabbrev_tac `out = ao_transform_inst dfg ra lbl idx live fr i` >>
+  `ao_rewrite_layout i fr out` by simp[Abbr `out`, ao_transform_inst_layout] >>
+  `MEM (i.inst_id,i.inst_outputs) (MAP (\j. (j.inst_id,j.inst_outputs)) out)` by
+    (qpat_x_assum `ao_rewrite_layout _ _ _` mp_tac >>
+     pure_rewrite_tac [ao_rewrite_layout_def] >> strip_tac >>
+     qpat_x_assum `MAP _ out = _` SUBST1_TAC >> simp[]) >>
+  pop_assum mp_tac >> simp[MEM_MAP] >> metis_tac[]
 QED
 
 Theorem ao_transform_inst_available:
