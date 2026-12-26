@@ -13,6 +13,7 @@ Ancestors
   algebraicOptChainProofs[qualified,ignore_grammar]
   algebraicOptWfProofs[qualified,ignore_grammar]
   algebraicOptShapeProofs[qualified,ignore_grammar]
+  algebraicOptMainShapeProofs[qualified,ignore_grammar]
   assignElimStructure[qualified,ignore_grammar]
   rtaSupplyProofs[qualified,ignore_grammar]
   loadElimDefs[qualified,ignore_grammar]
@@ -736,36 +737,20 @@ Proof
   metis_tac[mm_supply_walk_origins]
 QED
 
-Triviality ao_chain_positive_not_label:
-  alist$ALOOKUP (algebraicOptDefs$ao_compute_iszero_targets insts) v = SOME chn /\
-  0 < k /\ k < LENGTH chn ==>
-  list$EL k chn <> Label name
-Proof
-  Cases_on `k` >> simp[] >> strip_tac >>
-  drule_all algebraicOptChainProofsTheory.ao_compute_iszero_targets_adjacent >>
-  strip_tac >> gvs[]
-QED
-
 Triviality ao_resolve_invoke_label:
-  algebraicOptDefs$ao_resolve_iszero_op
-    (algebraicOptDefs$ao_compute_iszero_targets insts) INVOKE op = Label name ==>
-  op = Label name
-Proof
-  Cases_on `op` >> simp[algebraicOptDefsTheory.ao_resolve_iszero_op_def] >>
-  BasicProvers.TOP_CASE_TAC >> simp[] >>
-  IF_CASES_TAC >> simp[] >>
-  irule ao_chain_positive_not_label >>
-  simp[arithmeticTheory.MOD_2] >>
-  gvs[arithmeticTheory.MOD_2] >> BasicProvers.EVERY_CASE_TAC >> gvs[] >>
-  metis_tac[]
-QED
-
-Triviality ao_resolve_invoke_label_wide:
   set targets SUBSET set (algebraicOptDefs$ao_compute_iszero_targets insts) /\
   algebraicOptDefs$ao_resolve_iszero_op targets INVOKE op = Label name ==>
   op = Label name
 Proof
-  cheat
+  disch_then (fn th => assume_tac (CONJUNCT1 th) >> mp_tac (CONJUNCT2 th)) >>
+  Cases_on `op` >> simp[algebraicOptDefsTheory.ao_resolve_iszero_op_def] >>
+  BasicProvers.TOP_CASE_TAC >> simp[] >>
+  IF_CASES_TAC >> simp[] >>
+  strip_tac >> fs[pred_setTheory.SUBSET_DEF] >> imp_res_tac alistTheory.ALOOKUP_MEM >>
+  res_tac >> drule algebraicOptChainProofsTheory.ao_compute_iszero_targets_member_chain >>
+  Cases_on `x` >> gvs[EVERY_EL, arithmeticTheory.MOD_2] >>
+  BasicProvers.EVERY_CASE_TAC >> namedCases_on `t` ["", "first tail"] >> gvs[EL] >>
+  namedCases_on `tail` ["", "next rest"] >> gvs[EL]
 QED
 
 Triviality ao_offset_invoke_origin:
@@ -917,14 +902,15 @@ Proof
 QED
 
 Triviality ao_transform_inst_invoke:
-  MEM j (algebraicOptDefs$ao_transform_inst dfg ra lbl idx
-           (algebraicOptDefs$ao_compute_iszero_targets insts) fr i) /\
+  set targets SUBSET set (algebraicOptDefs$ao_compute_iszero_targets insts) /\
+  MEM j (algebraicOptDefs$ao_transform_inst dfg ra lbl idx targets fr i) /\
   j.inst_opcode = INVOKE /\ j.inst_operands = Label name :: args ==>
   i.inst_opcode = INVOKE /\ ?original. i.inst_operands = Label name :: original
 Proof
+  disch_then (fn th => assume_tac (CONJUNCT1 th) >> mp_tac (CONJUNCT2 th)) >>
   simp[algebraicOptDefsTheory.ao_transform_inst_def] >>
   qabbrev_tac `resolved = algebraicOptDefs$ao_resolve_iszero_inst
-    (algebraicOptDefs$ao_compute_iszero_targets insts) i` >>
+    targets i` >>
   `resolved.inst_opcode = INVOKE /\ resolved.inst_operands = Label name :: args ==>
     i.inst_opcode = INVOKE /\ ?original. i.inst_operands = Label name :: original`
     by (gvs[Abbr `resolved`, algebraicOptDefsTheory.ao_resolve_iszero_inst_def] >>
@@ -939,15 +925,6 @@ Proof
   >- (drule_all ao_peephole_invoke_origin >> strip_tac >>
       gvs[] >> drule ao_pre_flip_invoke_origin >> strip_tac >> gvs[]) >>
   drule_all ao_producer_invoke_origin >> strip_tac >> gvs[]
-QED
-
-Triviality ao_transform_inst_invoke_wide:
-  set targets SUBSET set (algebraicOptDefs$ao_compute_iszero_targets insts) /\
-  MEM j (algebraicOptDefs$ao_transform_inst dfg ra lbl idx targets fr i) /\
-  j.inst_opcode = INVOKE /\ j.inst_operands = Label name :: args ==>
-  i.inst_opcode = INVOKE /\ ?original. i.inst_operands = Label name :: original
-Proof
-  cheat
 QED
 
 (* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
