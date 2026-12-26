@@ -21,7 +21,7 @@ Ancestors
   o2M2vNoEscapeSplitScratch taintAgreeReadWindow o2WalkReachable
   o2M2vForwardKernelsScratch passSimulationDefs concretizeLayoutLocalReturn
   o2RunGasPrefixScratch[qualified] calleeEntryTaintDrop[qualified]
-  o2ConcretizeCutScratch[qualified]
+  o2ConcretizeCutScratch[qualified] gasOracleReplay[qualified] concretizeLayoutCutSafe[qualified]
 
 fun bnorm tm = rhs (concl (QCONV (REDEPTH_CONV BETA_CONV) tm))
 
@@ -1146,180 +1146,14 @@ Proof
   fs[allocas_non_overlapping_def, regions_disjoint_def] >> metis_tac[]
 QED
 
-Triviality m2v_scratch_enters_block_bridge:
-  enters_block fn s s' /\ ssa_form fn /\ alloca_bridge fn s ==>
-  alloca_bridge fn s'
-Proof
-  rw[enters_block_def] >>
-  drule_then strip_assume_tac venomInstTheory.selected_block_mem >>
-  drule_then strip_assume_tac eval_phis_preserves_alloca_fields >>
-  simp[alloca_bridge_def] >> rpt strip_tac >>
-  rename1 `MEM ai (fn_insts fn)` >>
-  `lookup_var ao s_phi = lookup_var ao s` by
-    (simp[lookup_var_def] >> irule eval_phis_flookup_not_phi_output >>
-     goal_assum (drule_at Any) >> rpt strip_tac >>
-     rename1 `MEM phi bb.bb_instructions` >>
-     `MEM phi (fn_insts fn)` by metis_tac[MEM_fn_insts] >>
-     `phi = ai` by metis_tac[ssa_alloca_output_unique, MEM] >> gvs[]) >>
-  gvs[lookup_var_def, alloca_bridge_def] >> metis_tac[]
-QED
-
-Triviality m2v_scratch_step_bridge:
-  step_inst fuel C inst s = OK t /\ wf_function fn /\ ssa_form fn /\
-  MEM inst (fn_insts fn) /\ alloca_bridge fn s /\ alloca_inv s /\
-  s.vs_alloca_next < dimword (:256) ==> alloca_bridge fn t
-Proof
-  strip_tac >> Cases_on `inst.inst_opcode = INVOKE`
-  >- (drule_all invoke_success_allocas >> strip_tac >>
-      simp[alloca_bridge_def] >> rpt strip_tac >>
-      rename1 `MEM ai (fn_insts fn)` >>
-      `~MEM ao inst.inst_outputs` by
-        (strip_tac >> `ai = inst` by metis_tac[ssa_alloca_output_unique, MEM] >>
-         gvs[]) >>
-      `lookup_var ao t = lookup_var ao s` by
-        metis_tac[step_inst_preserves_non_output] >>
-      metis_tac[alloca_bridge_entry, alloca_bridge_entry_sz]) >>
-  metis_tac[alloca_bridge_step]
-QED
-
-Triviality m2v_raw_alloca_bridge:
-  !vs C fn inst s.
-    raw_reachable vs C fn inst s ==>
-    o1_initial_state_ok vs /\ mem_inv raw_mem_ok C vs /\
-    (!f. MEM f C.ctx_functions ==> wf_function f /\ ssa_form f) ==>
-    alloca_bridge fn s
-Proof
-  ho_match_mp_tac raw_reachable_strongind >> rpt conj_tac
-  >- (rpt strip_tac >> irule m2v_scratch_enters_block_bridge >>
-      conj_tac >- metis_tac[lookup_function_MEM] >>
-      qexists_tac `vs with <|vs_prev_bb := NONE; vs_current_bb := lbl;
-                            vs_inst_idx := 0|>` >> simp[] >>
-      irule alloca_bridge_undef >> fs[o1_initial_state_ok_def, lookup_var_def])
-  >- (rpt strip_tac >> simp[vs_inst_idx_update_transparent_export] >>
-      drule_all raw_reachable_members >> strip_tac >>
-      irule m2v_scratch_step_bridge >>
-      rpt conj_tac >- metis_tac[] >- metis_tac[] >>
-      qexistsl_tac [`C`, `fuel`, `inst`, `s`] >> simp[] >>
-      fs[mem_inv_raw_reachable, o1_initial_state_ok_def] >>
-      metis_tac[raw_mem_ok_def, ld_raw_reachable_alloca_inv, alloca_inv_empty])
-  >- (rpt strip_tac >> drule_all raw_reachable_members >> strip_tac >>
-      irule m2v_scratch_enters_block_bridge >>
-      conj_tac >- metis_tac[] >>
-      qexists_tac `s'` >> simp[] >>
-      irule m2v_scratch_step_bridge >>
-      rpt conj_tac >- metis_tac[] >- metis_tac[] >>
-      qexistsl_tac [`C`, `fuel`, `inst`, `s`] >> simp[] >>
-      fs[mem_inv_raw_reachable, o1_initial_state_ok_def] >>
-      metis_tac[raw_mem_ok_def, ld_raw_reachable_alloca_inv, alloca_inv_empty]) >>
-  rpt strip_tac >> irule m2v_scratch_enters_block_bridge >>
-  conj_tac >- metis_tac[lookup_function_MEM] >>
-  qexists_tac `cs` >> simp[] >>
-  irule alloca_bridge_undef >> gvs[setup_callee_def, lookup_var_def, AllCaseEqs()]
-QED
-
-(* The wide forms of the helpers under m2v_pull_step, each after its proved
-   text, which keeps its proof until the wide form is proved.  A _where text
-   knows the safety at the states of src_ok only, and src_ok holds wherever at
-   least as many readings are left; an _upto text is the case gas_cut n vs. *)
 val m2v_src_ok_back = ``!u v:venom_state.
   LENGTH v.vs_gas_readings <= LENGTH u.vs_gas_readings /\ src_ok v ==> src_ok u``;
 
-Theorem m2v_raw_alloca_bridge_where:
-  !vs C fn inst s.
-    raw_reachable vs C fn inst s ==>
-    o1_initial_state_ok vs /\ ^m2v_src_ok_back /\ src_ok s /\
-    mem_inv (\ctx fn i s. src_ok s ==> raw_mem_ok ctx fn i s) C vs /\
-    (!f. MEM f C.ctx_functions ==> wf_function f /\ ssa_form f) ==>
-    alloca_bridge fn s
-Proof
-  cheat
-QED
 
-(* m2v_ne_caches_below (o2M2vNoEscapeSplitScratch) and ld_guarded_frame_sites
-   (taintAgreeReadWindow) at src_ok. *)
-Theorem m2v_ne_caches_below_where:
-  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
-    vs0 ctx stk PG G tn fn inst s /\
-  ^m2v_src_ok_back /\ src_ok s /\
-  ptr_run_where src_ok F lo ctx vs0 /\ ctx_has_dalloca ctx ==>
-  (!aid b sz. FLOOKUP s.vs_allocas aid = SOME (b,sz) ==>
-     b + sz <= w2n vs0.vs_initial_fmp) /\
-  !f aid b sz. MEM f stk /\ FLOOKUP f.cf_state.vs_allocas aid = SOME (b,sz) ==>
-    b + sz <= w2n vs0.vs_initial_fmp
-Proof
-  cheat
-QED
 
-Theorem ld_guarded_frame_sites_where:
-  !Guard vs C stk PG G tn fn inst s.
-  frame_reachable_while F Guard vs C stk PG G tn fn inst s ==>
-  Guard = (\G tn fn inst s. ~decode_stop G tn fn s) /\
-  ^m2v_src_ok_back /\ src_ok s /\ ptr_run_where src_ok F lo C vs ==>
-  frame_sites (dyn_site C vs) stk PG G s /\ saved_sites (dyn_site C vs) stk
-Proof
-  cheat
-QED
 
-(* m2v_ne_own_promoted_root (o2M2vNoEscapeSplitScratch) at src_ok. *)
-Theorem m2v_ne_own_promoted_root_where:
-  o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_djmp_inv 8) C.ctx_functions /\
-  o1_initial_state_ok vs /\ ^m2v_src_ok_back /\ src_ok s /\
-  ptr_run_where src_ok F lo C vs /\
-  EVERY m2v_promotable_wf C.ctx_functions /\
-  EVERY m2v_return_size_bounded C.ctx_functions /\
-  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
-    vs C stk PG G tn fn inst s ==>
-  (!aid pb v.
-     aid IN m2v_promoted_ids fn /\ FLOOKUP s.vs_allocas aid = SOME (pb,32) /\
-     FLOOKUP G v = SOME (pb,32) ==>
-     ?a. MEM a (fn_insts fn) /\ a.inst_id = aid /\
-         a.inst_opcode = ALLOCA /\ a.inst_outputs = [v]) /\
-  !f aid pb v.
-    MEM f stk /\ aid IN m2v_promoted_ids f.cf_fn /\
-    FLOOKUP f.cf_state.vs_allocas aid = SOME (pb,32) /\
-    FLOOKUP f.cf_prov v = SOME (pb,32) ==>
-    ?a. MEM a (fn_insts f.cf_fn) /\ a.inst_id = aid /\
-        a.inst_opcode = ALLOCA /\ a.inst_outputs = [v]
-Proof
-  cheat
-QED
 
-(* m2v_ne_saved_promoted_not_in_prov (o2M2vNoEscapeSplitScratch) at src_ok. *)
-Theorem m2v_ne_saved_promoted_not_in_prov_where:
-  o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_djmp_inv 8) C.ctx_functions /\
-  o1_initial_state_ok vs /\ ^m2v_src_ok_back /\ src_ok s /\
-  ptr_run_where src_ok F lo C vs /\
-  EVERY m2v_promotable_wf C.ctx_functions /\
-  EVERY m2v_return_size_bounded C.ctx_functions /\
-  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
-    vs C stk PG G tn fn inst s /\
-  k < LENGTH stk /\ aid IN m2v_promoted_ids (EL k stk).cf_fn /\
-  FLOOKUP (EL k stk).cf_state.vs_allocas aid = SOME (pb,32) ==>
-  (!v. FLOOKUP G v <> SOME (pb,32)) /\ ~MEM (SOME (pb,32)) PG /\
-  !j. j < k ==>
-    (!v. FLOOKUP (EL j stk).cf_prov v <> SOME (pb,32)) /\
-    ~MEM (SOME (pb,32)) (EL j stk).cf_params
-Proof
-  cheat
-QED
 
-(* m2v_saved_promoted_no_escape (o2M2vNoEscapeSplitScratch) at src_ok. *)
-Theorem m2v_saved_promoted_no_escape_where:
-  o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_djmp_inv 8) C.ctx_functions /\
-  o1_initial_state_ok vs /\ ^m2v_src_ok_back /\ src_ok s /\
-  ptr_run_where src_ok F lo C vs /\
-  EVERY m2v_promotable_wf C.ctx_functions /\
-  EVERY m2v_return_size_bounded C.ctx_functions /\
-  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
-    vs C stk PG G tn fn inst s /\
-  MEM f stk /\ aid IN m2v_promoted_ids f.cf_fn /\
-  FLOOKUP f.cf_state.vs_allocas aid = SOME (pb, 32) ==>
-  vs.vs_alloca_next <= pb /\
-  (!v b sz. FLOOKUP G v = SOME (b, sz) ==> pb + 32 <= b \/ b + sz <= pb) /\
-  EVERY (\p. !b sz. p = SOME (b, sz) ==> pb + 32 <= b \/ b + sz <= pb) PG
-Proof
-  cheat
-QED
 
 Triviality m2v_mstore_base_provenance:
   access_ok lo G fn inst s /\ ~in_revert_forward fn s /\ lo <= w2n a /\
@@ -3827,29 +3661,13 @@ Theorem ld_frame_reachable_access_read_byte_window_where:
   off <= i /\ i < off + len ==>
   i < s.vs_alloca_next \/ (ctx_has_dalloca C /\ w2n s.vs_initial_fmp <= i)
 Proof
-  cheat
+  strip_tac >> irule ld_frame_reachable_access_read_byte_window_from_sites >>
+  goal_assum (drule_at (Pos hd)) >> goal_assum (drule_at Any) >> simp[] >>
+  drule ld_guarded_frame_sites_where >> simp[] >>
+  disch_then (qspecl_then [`src_ok`,`lo`] mp_tac) >>
+  fs[o2ConcretizeCutScratchTheory.ptr_run_where_def] >> metis_tac[]
 QED
 
-Theorem m2v_kept_access_excludes_promoted_where:
-  ^(bnorm ``
-    !vs C stk PG G tn fn i s.
-      o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_djmp_inv 8) C.ctx_functions /\
-      o1_initial_state_ok vs /\ ^m2v_src_ok_back /\ src_ok s /\
-      ptr_run_where src_ok F lo C vs /\
-      mem_inv (\ctx fn i s. src_ok s ==> raw_mem_ok ctx fn i s) C vs /\
-      EVERY m2v_promotable_wf C.ctx_functions /\
-      EVERY m2v_return_size_bounded C.ctx_functions /\
-      EVERY m2v_promo_sizes_bounded C.ctx_functions /\
-      frame_reachable_while F ^m2v_Q vs C stk PG G tn fn i s /\
-      active_inst fn i s /\ ~decode_stop G tn fn s /\
-      ~in_revert_forward fn s /\
-      (!v p. MEM (v,p,32) (m2v_promo_list fn) ==> ~MEM (Var v) i.inst_operands) ==>
-      !off len b.
-        MEM (off,len) (source_memory_read_ranges i s ++ source_memory_write_ranges i s) /\
-        off <= b /\ b < off + len ==> b NOTIN ^m2v_promoted_bytes fn s stk``)
-Proof
-  cheat
-QED
 
 Theorem m2v_kept_pair_carry[local]:
   ^m2v_kept_pair_carry_statement
@@ -8072,10 +7890,18 @@ Proof
   `phi = inst` by metis_tac[ssa_alloca_output_unique, MEM] >> gvs[]
 QED
 
-Theorem m2v_bound_slot_prov:
+val prior_slot_tac =
+  `src_ok s` by
+    (qpat_x_assum `!u v. LENGTH _ <= _ /\ _ ==> _` irule >>
+     goal_assum (drule_at Any) >> simp[] >>
+     metis_tac[concretizeLayoutCutSafeTheory.step_inst_noninvoke_readings_le,
+               concretizeLayoutCutSafeTheory.return_readings_le])
+
+Theorem m2v_bound_slot_prov_where:
   !vs C stk PG G tn fn inst s.
     frame_reachable F vs C stk PG G tn fn inst s ==>
-    o1_initial_state_ok vs /\ mem_inv raw_mem_ok C vs /\
+    o1_initial_state_ok vs /\ ^m2v_src_ok_back /\ src_ok s /\
+    mem_inv (\ctx fn i s. src_ok s ==> raw_mem_ok ctx fn i s) C vs /\
     (!f. MEM f C.ctx_functions ==> wf_function f /\ fn_inst_wf f /\ ssa_form f) ==>
     m2v_slot_prov fn s G /\
     EVERY (\f. active_inst f.cf_fn f.cf_inst f.cf_state /\
@@ -8087,9 +7913,17 @@ Proof
       `ssa_form fn` by metis_tac[lookup_function_MEM] >>
       drule_all m2v_slot_phi_frame >>
       simp[lookup_var_def])
-  >- (rpt gen_tac >> strip_tac >> strip_tac >>
-      qpat_x_assum `o1_initial_state_ok vs /\ _ ==> _` mp_tac >>
-      asm_rewrite_tac[] >> strip_tac >> simp[] >> rpt strip_tac >>
+  >> rpt gen_tac >> strip_tac >> strip_tac >| [
+    prior_slot_tac,
+    drule concretizeLayoutCutSafeTheory.enters_block_readings >> strip_tac >>
+    `inst.inst_opcode <> INVOKE` by (strip_tac >> gvs[is_terminator_def]) >> prior_slot_tac,
+    drule concretizeLayoutCutSafeTheory.enters_block_readings >>
+    drule gasOracleReplayTheory.gas_setup_callee_readings >> strip_tac >> strip_tac >>
+    `src_ok s` by metis_tac[arithmeticTheory.LESS_EQ_REFL],
+    prior_slot_tac] >>
+  qpat_x_assum `o1_initial_state_ok vs /\ _ ==> _` mp_tac >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac
+  >- (simp[] >> rpt strip_tac >>
       `MEM fn C.ctx_functions` by metis_tac[frame_reachable_functions_member] >>
       `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
       `ssa_form fn` by metis_tac[] >>
@@ -8104,8 +7938,8 @@ Proof
             metis_tac[frame_reachable_next] >>
           `EVERY wf_function C.ctx_functions` by simp[EVERY_MEM] >>
           drule_all frameRawProjectionTheory.frame_reachable_raw >>
-          strip_tac >> drule m2v_raw_alloca_bridge >>
-          impl_tac >- (asm_rewrite_tac[] >> metis_tac[]) >>
+          strip_tac >> drule m2v_raw_alloca_bridge_where >> disch_then (qspec_then `src_ok` mp_tac) >>
+          impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
           strip_tac >>
           `FLOOKUP s'.vs_allocas inst.inst_id = SOME (w2n addr,32)` by
             (drule_all alloca_bridge_entry >> simp[lookup_var_def]) >>
@@ -8113,18 +7947,14 @@ Proof
       `lookup_var ao s' = lookup_var ao s` by
         metis_tac[step_inst_preserves_non_output] >>
       gvs[step_prov_def, o1FrameLockstepTheory.FLOOKUP_set_prov, lookup_var_def] >> metis_tac[])
-  >- (rpt gen_tac >> strip_tac >> strip_tac >>
-      qpat_x_assum `o1_initial_state_ok vs /\ _ ==> _` mp_tac >>
-      asm_rewrite_tac[] >> strip_tac >> simp[] >> rpt strip_tac >>
+  >- (simp[] >> rpt strip_tac >>
       `MEM fn C.ctx_functions` by metis_tac[frame_reachable_functions_member] >>
       `inst_wf inst /\ ssa_form fn` by
         metis_tac[active_inst_mem_fn_insts, fn_inst_wf_MEM] >>
       `lookup_var ao s' = lookup_var ao s` by
         metis_tac[terminator_no_outputs, step_inst_preserves_non_output, MEM] >>
       drule_all m2v_slot_phi_frame >> metis_tac[])
-  >- (rpt gen_tac >> strip_tac >> strip_tac >>
-      qpat_x_assum `o1_initial_state_ok vs /\ _ ==> _` mp_tac >>
-      asm_rewrite_tac[] >> strip_tac >> simp[] >> rpt strip_tac
+  >- (simp[] >> rpt strip_tac
       >~ [`FLOOKUP G ao = SOME (w2n addr,32)`] >- metis_tac[] >>
       rename1 `lookup_function nm C.ctx_functions = SOME callee` >>
       `MEM callee C.ctx_functions` by metis_tac[lookup_function_MEM] >>
@@ -8132,9 +7962,7 @@ Proof
       `lookup_var ao s'' = lookup_var ao cs` by
         metis_tac[m2v_slot_phi_frame] >>
       gvs[setup_callee_def, AllCaseEqs(), lookup_var_def])
-  >> rpt gen_tac >> strip_tac >> strip_tac >>
-  qpat_x_assum `o1_initial_state_ok vs /\ _ ==> _` mp_tac >>
-  asm_rewrite_tac[] >> strip_tac >> fs[] >> rpt strip_tac >>
+  >> fs[] >> rpt strip_tac >>
   `MEM f.cf_fn C.ctx_functions` by
     (drule frame_reachable_functions_member >> simp[]) >>
   drule m2v_promo_list_inst_in_promoted_ids >> strip_tac >>
@@ -8149,26 +7977,19 @@ Proof
   metis_tac[]
 QED
 
-(* Three facts of the source with its safety known only at the states of
-   src_ok: m2v_bound_slot_prov, ld_frame_reachable_access_read_byte_window
-   (taintAgreeReadWindow) and m2v_kept_access_excludes_promoted
-   (o2M2vForwardKernelsScratch).  Each reads the safety along the whole path to
-   s, so src_ok must hold wherever at least as many readings are left;
-   gas_cut n vs does (gas_cut_readings_mono).  At src_ok = K T they give the
-   originals, which keep their proofs until these are proved.  The second and
-   the third stand above m2v_kept_pair_carry, for the step row. *)
-Theorem m2v_bound_slot_prov_where:
+Theorem m2v_bound_slot_prov:
   !vs C stk PG G tn fn inst s.
     frame_reachable F vs C stk PG G tn fn inst s ==>
-    o1_initial_state_ok vs /\ ^m2v_src_ok_back /\ src_ok s /\
-    mem_inv (\ctx fn i s. src_ok s ==> raw_mem_ok ctx fn i s) C vs /\
+    o1_initial_state_ok vs /\ mem_inv raw_mem_ok C vs /\
     (!f. MEM f C.ctx_functions ==> wf_function f /\ fn_inst_wf f /\ ssa_form f) ==>
     m2v_slot_prov fn s G /\
     EVERY (\f. active_inst f.cf_fn f.cf_inst f.cf_state /\
                 f.cf_inst.inst_opcode = INVOKE /\
                 m2v_slot_prov f.cf_fn f.cf_state f.cf_prov) stk
 Proof
-  cheat
+  rpt gen_tac >> disch_tac >>
+  drule (Q.INST [`src_ok` |-> `K T:venom_state -> bool`] m2v_bound_slot_prov_where) >>
+  simp[mem_inv_raw_reachable]
 QED
 
 (* Boundary case: the source visit satisfies the stage premises and the
@@ -8233,8 +8054,8 @@ Proof
   simp[] >> rpt strip_tac >> gvs[] >> metis_tac[]
 QED
 
-Theorem m2v_boundary_inserted_store:
-  ^(bnorm ``^m2v_hyps /\
+Theorem m2v_boundary_inserted_store_upto:
+  ^(bnorm ``^m2v_cut_hyps_own /\ gas_cut n vs s /\
     i.inst_opcode = RETURN /\ (^m2v_Ti fn i).inst_opcode = MSTORE /\
     frame_reachable F vs C stk PG G tn fn i s /\
     ptr_state_ok lo G tn fn i s /\
@@ -8247,8 +8068,11 @@ Proof
       o1ContractSimplifyCfgSrcFrameTheory.scfg_frame_reachable_active] >>
   drule_all_then strip_assume_tac m2v_row8_source_facts >>
   `m2v_slot_prov fn s G` by
-    (drule m2v_bound_slot_prov >> fs[src_inv_of_def] >>
-     metis_tac[m2v_row8_source_facts]) >>
+    (drule (Q.INST [`src_ok` |-> `gas_cut n vs`] m2v_bound_slot_prov_where) >>
+     disch_then (qspecl_then [`vs`, `n`] mp_tac) >>
+     impl_tac >- (fs[o2ConcretizeCutScratchTheory.o2_safe_cut_def, mem_inv_raw_reachable] >>
+       metis_tac[concretizeLayoutCutSafeTheory.gas_cut_readings_mono, m2v_row8_source_facts]) >>
+     disch_then (ACCEPT_TAC o CONJUNCT1)) >>
   qabbrev_tac `store = ^(bnorm ``^m2v_Ti fn i``)` >>
   `?ao pvar szop. MEM (ao,pvar,32) (m2v_promo_list fn) /\
     i.inst_operands = [Var ao;szop] /\
@@ -8276,15 +8100,20 @@ Proof
   irule m2v_boundary_slot_store >> simp[] >> metis_tac[SUBSET_EMPTY]
 QED
 
-Theorem m2v_boundary_inserted_store_upto:
-  ^(bnorm ``^m2v_cut_hyps_own /\ gas_cut n vs s /\
+Theorem m2v_boundary_inserted_store:
+  ^(bnorm ``^m2v_hyps /\
     i.inst_opcode = RETURN /\ (^m2v_Ti fn i).inst_opcode = MSTORE /\
     frame_reachable F vs C stk PG G tn fn i s /\
     ptr_state_ok lo G tn fn i s /\
     ^m2v_pull vs C D stk PG G tn fn i s stk' PG' G' tg fn' j t /\
     j.inst_opcode = MSTORE ==> ptr_state_ok lo G' tg fn' j t``)
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_x_assum `src_inv_of F _ _ _ _` (qx_choose_then `lo'` assume_tac o
+    REWRITE_RULE [o2ConcretizeCutScratchTheory.o2_safe_cut_whole]) >>
+  match_mp_tac (Q.INST [`n` |-> `SUC (LENGTH (vs:venom_state).vs_gas_readings)`]
+    m2v_boundary_inserted_store_upto) >>
+  asm_rewrite_tac[o1SafeUptoTheory.gas_cut_whole]
 QED
 
 Theorem m2v_boundary_kept_access:
@@ -8403,15 +8232,16 @@ Proof
   mp_tac m2v_boundary_kept_access_from_pair_general >> asm_rewrite_tac[]
 QED
 
-Theorem m2v_boundary_kept_state:
-  ^(bnorm ``^m2v_hyps /\ ptr_discipline_of F o2_ptr_ok lo C vs /\
+Theorem m2v_boundary_kept_state_upto:
+  ^(bnorm ``^m2v_cut_hyps_own /\ ptr_run_where (gas_cut n vs) F lo C vs /\
+    gas_cut n vs s /\
     ~decode_stop G tn fn s /\ ~in_revert_forward fn s /\ ptr_state_ok lo G tn fn i s /\
     ^m2v_pair vs C D stk stk' PG G tn tg fn i s t /\
     (!v. FLOOKUP G' v = if v IN m2v_fresh_vars fn then NONE else FLOOKUP G v) ==>
     ptr_state_ok lo G' tg fn' i t``)
 Proof
   strip_tac >>
-  mp_tac m2v_boundary_kept_access_from_pair >> asm_rewrite_tac[] >> strip_tac >>
+  mp_tac m2v_boundary_kept_access_from_pair_general >> asm_rewrite_tac[] >> strip_tac >>
   drule_then assume_tac frame_reachable_while_unrestricted >>
   `active_inst fn i s /\ MEM fn C.ctx_functions` by
     metis_tac[o1ContractSimplifyCfgSrcFrameTheory.scfg_frame_reachable_active,
@@ -8445,11 +8275,10 @@ Proof
   `byte < off + len` by decide_tac >>
   `vs.vs_allocas = FEMPTY` by fs[o1_initial_state_ok_def] >>
   `byte < s.vs_alloca_next \/ (ctx_has_dalloca C /\ w2n s.vs_initial_fmp <= byte)` by
-    (mp_tac (INST [``inst:instruction`` |-> ``i:instruction``, ``i:num`` |-> ``byte:num``,
-       ``P:(string -> num set) -> ir_function -> bool`` |-> ``o2_ptr_ok``]
-       (INST_TYPE [alpha |-> ``:string -> num set``]
-        taintAgreeReadWindowTheory.ld_frame_reachable_access_read_byte_window)) >>
-     asm_rewrite_tac[]) >>
+    (mp_tac (INST [``src_ok:venom_state -> bool`` |-> ``gas_cut n vs``,
+       ``inst:instruction`` |-> ``i:instruction``, ``i:num`` |-> ``byte:num``]
+       ld_frame_reachable_access_read_byte_window_where) >>
+     asm_rewrite_tac[] >> metis_tac[concretizeLayoutCutSafeTheory.gas_cut_readings_mono]) >>
   `!v p. MEM (v,p,32) (m2v_promo_list fn) ==> ~MEM (Var v) i.inst_operands` by
     (rpt strip_tac >>
      `m2v_is_pointer_use v i` by metis_tac[m2v_promo_list_can_promote, m2v_root_use] >>
@@ -8457,9 +8286,12 @@ Proof
      `i.inst_opcode <> MLOAD /\ i.inst_opcode <> RETURN` by metis_tac[] >>
      simp[m2v_is_pointer_use_def]) >>
   `^(bnorm ``byte NOTIN ^m2v_promoted_bytes fn s stk``)` by
-    (qspecl_then [`vs`, `C`, `D`, `stk`, `PG`, `G`, `tn`, `fn`, `i`, `s`]
-       mp_tac o2M2vForwardKernelsScratchTheory.m2v_kept_access_excludes_promoted >>
-     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+    (qspecl_then [`vs`, `C`, `stk`, `PG`, `G`, `tn`, `fn`, `i`, `s`]
+       mp_tac (Q.INST [`src_ok` |-> `gas_cut n vs`]
+         o2M2vForwardKernelsScratchTheory.m2v_kept_access_excludes_promoted_where) >>
+     impl_tac >- (simp[concretizeLayoutCutSafeTheory.gas_cut_readings_mono] >>
+       fs[o2ConcretizeCutScratchTheory.o2_safe_cut_def, mem_inv_raw_reachable] >>
+       metis_tac[concretizeLayoutCutSafeTheory.gas_cut_readings_mono]) >>
      disch_then (qspecl_then [`off`, `len`, `byte`] mp_tac) >> simp[]) >>
   `byte IN tn.t_mem` by (fs[GSPECIFICATION, EXISTS_MEM, EVERY_MEM] >> metis_tac[]) >>
   qpat_assum `taint_ok fn tn i s`
@@ -8467,19 +8299,29 @@ Proof
   simp[] >> metis_tac[]
 QED
 
-Theorem m2v_boundary_kept_state_upto:
-  ^(bnorm ``^m2v_cut_hyps_own /\ ptr_run_where (gas_cut n vs) F lo C vs /\
-    gas_cut n vs s /\
+Theorem m2v_boundary_kept_state:
+  ^(bnorm ``^m2v_hyps /\ ptr_discipline_of F o2_ptr_ok lo C vs /\
     ~decode_stop G tn fn s /\ ~in_revert_forward fn s /\ ptr_state_ok lo G tn fn i s /\
     ^m2v_pair vs C D stk stk' PG G tn tg fn i s t /\
     (!v. FLOOKUP G' v = if v IN m2v_fresh_vars fn then NONE else FLOOKUP G v) ==>
     ptr_state_ok lo G' tg fn' i t``)
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_x_assum `src_inv_of F _ _ _ _` (qx_choose_then `lo'` assume_tac o
+    REWRITE_RULE [o2ConcretizeCutScratchTheory.o2_safe_cut_whole]) >>
+  match_mp_tac (Q.INST [`n` |-> `SUC (LENGTH (vs:venom_state).vs_gas_readings)`]
+    m2v_boundary_kept_state_upto) >>
+  asm_rewrite_tac[o1SafeUptoTheory.gas_cut_whole] >>
+  qpat_x_assum `ptr_discipline_of _ _ _ _ _` mp_tac >>
+  rewrite_tac[ptr_discipline_of_def, o2ConcretizeCutScratchTheory.ptr_run_where_def] >>
+  strip_tac >> simp[] >> rpt gen_tac >> strip_tac >>
+  qpat_x_assum `!stk PG G tn fn inst s. frame_reachable_while _ _ _ _ _ _ _ _ _ _ _ ==> _`
+    (fn th => pop_assum (fn reach => ACCEPT_TAC (MATCH_MP th reach)))
 QED
 
-Theorem m2v_boundary_materialized_return:
-  ^(bnorm ``^m2v_hyps /\ i.inst_opcode = RETURN /\ ^m2v_Ti fn i <> i /\
+Theorem m2v_boundary_materialized_return_upto:
+  ^(bnorm ``^m2v_cut_hyps_own /\ gas_cut n vs s /\
+    i.inst_opcode = RETURN /\ ^m2v_Ti fn i <> i /\
     ptr_state_ok lo G tn fn i s /\ ^m2v_pair vs C D stk stk' PG G tn tg fn i s t /\
     (!v. FLOOKUP G' v = if v IN m2v_fresh_vars fn then NONE else FLOOKUP G v) /\
     step_inst_base (^m2v_Ti fn i) t = OK te ==>
@@ -8490,8 +8332,11 @@ Proof
   `MEM fn C.ctx_functions /\ active_inst fn i s` by
     metis_tac[frame_reachable_functions_member, o1ContractSimplifyCfgSrcFrameTheory.scfg_frame_reachable_active] >>
   drule_all_then strip_assume_tac m2v_row8_source_facts >>
-  `m2v_slot_prov fn s G` by (drule m2v_bound_slot_prov >> fs[src_inv_of_def] >>
-     metis_tac[m2v_row8_source_facts]) >>
+  `m2v_slot_prov fn s G` by (drule (Q.INST [`src_ok` |-> `gas_cut n vs`] m2v_bound_slot_prov_where) >>
+     disch_then (qspecl_then [`vs`, `n`] mp_tac) >>
+     impl_tac >- (fs[o2ConcretizeCutScratchTheory.o2_safe_cut_def, mem_inv_raw_reachable] >>
+       metis_tac[concretizeLayoutCutSafeTheory.gas_cut_readings_mono, m2v_row8_source_facts]) >>
+     disch_then (ACCEPT_TAC o CONJUNCT1)) >>
   `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
   drule_all_then strip_assume_tac lowerDloadPtrRawReachableTheory.active_inst_block_lookup >>
   drule_all_then strip_assume_tac m2v_inst_names_not_fresh >>
@@ -8513,19 +8358,23 @@ Proof
   (rpt strip_tac >> gvs[eval_operand_def, lookup_var_def])
   >~ [`FLOOKUP G' ao`] >-
     (qexistsl_tac [`w2n addr`, `32`] >> simp[] >> metis_tac[]) >>
-  Cases_on `op = Var ao` >> Cases_on `op = Lit n` >> gvs[]
+  Cases_on `op = Var ao` >> Cases_on `op = Lit value` >> gvs[]
 QED
 
-Theorem m2v_boundary_materialized_return_upto:
-  ^(bnorm ``^m2v_cut_hyps_own /\ gas_cut n vs s /\
-    i.inst_opcode = RETURN /\ ^m2v_Ti fn i <> i /\
+Theorem m2v_boundary_materialized_return:
+  ^(bnorm ``^m2v_hyps /\ i.inst_opcode = RETURN /\ ^m2v_Ti fn i <> i /\
     ptr_state_ok lo G tn fn i s /\ ^m2v_pair vs C D stk stk' PG G tn tg fn i s t /\
     (!v. FLOOKUP G' v = if v IN m2v_fresh_vars fn then NONE else FLOOKUP G v) /\
     step_inst_base (^m2v_Ti fn i) t = OK te ==>
     ptr_state_ok lo G' (step_taint (^m2v_Ti fn i) t te tg) fn' i
       (te with vs_inst_idx := SUC t.vs_inst_idx)``)
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_x_assum `src_inv_of F _ _ _ _` (qx_choose_then `lo'` assume_tac o
+    REWRITE_RULE [o2ConcretizeCutScratchTheory.o2_safe_cut_whole]) >>
+  match_mp_tac (Q.INST [`n` |-> `SUC (LENGTH (vs:venom_state).vs_gas_readings)`]
+    m2v_boundary_materialized_return_upto) >>
+  asm_rewrite_tac[o1SafeUptoTheory.gas_cut_whole]
 QED
 
 Triviality m2v_boundary_rewrite_class:
