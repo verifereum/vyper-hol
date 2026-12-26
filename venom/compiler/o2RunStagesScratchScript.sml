@@ -2999,9 +2999,11 @@ Proof
 QED
 
 (* (P) Each pre-walk stage form other than inlining keeps the discipline.
-   - SimplifyCFG: inl_restore_discipline_simplify_cfg_no_phis, which asks
-     scfg_static and no PHI of every function: the lowering emits no PHI;
-     scfg_static is owed by the pre-walk input invariant;
+   - SimplifyCFG: scfg_wide_discipline_simplify_cfg at phis = F, with
+     scfg_wide_supply_static for its round_supply and
+     scfg_wide_discipline_landed at both ends (scfgRestoreWideScratch).  It
+     asks scfg_static and no PHI of every function: the lowering emits no
+     PHI; scfg_static is owed by the pre-walk input invariant;
    - the forwarding pair and DretDesugar: owed, no landed lemma;
    - discarding analyses keeps the unit. *)
 Theorem prewalk_inl_restore_discipline:
@@ -3021,9 +3023,10 @@ Proof
 QED
 
 (* (I) The inliner's whole output keeps the discipline, from the landed
-   per-step lemmas: inl_restore_discipline_inline_one_site per site,
-   inl_restore_discipline_clone, _remove_unreachable, _fix_all_phis and
-   the SimplifyCFG lemmas per round.
+   per-step lemmas inl_restore_discipline_inline_one_site per site and
+   inl_restore_discipline_clone, and the SimplifyCFG part per round:
+   scfg_wide_discipline_simplify_cfg, _remove_unreachable and _fix_all_phis
+   at phis = F, through scfg_wide_discipline_landed (scfgRestoreWideScratch).
    - inliner_shape_ok_at ShapeO2: the walk-input invariant's inliner
      clause, owed.  The per-site lemmas (inline_one_site and its siblings
      in functionInlinerRestoreDiscipline) are stated at the O1 shape,
@@ -3099,18 +3102,16 @@ val o2_restore_discipline = nb ``\fn.
       inl_restore_confined fn opening a mids closing r /\
       inl_restore_redefined_before_use fn closing r (pointer_derived_vars fn {v})``;
 
-(* The landed window implies the new one: phi_clean is weaker than the
-   landed clean (which excludes PHI).  Supplier: extend_static_region's
-   argument ([local] in the lowering, so restated). *)
-Theorem phi_window_of_restore_ok:
-  extend_restore_ok fn.fn_blocks b0 a mids bk r ==>
-  ?v. ^(nb ``^phi_window fn b0 a mids bk r v``)
-Proof
-  cheat
-QED
-
+(* scfg_wide_discipline_landed, then phis = F to T, then
+   scfg_wide_discipline_o2 (scfgRestoreWideScratch).  At form 0 the shape gives
+   both added hypotheses: wf_function is a conjunct of o1_fn_shape_at ShapeO2,
+   the target equality is inst_shape_ok_at_full_targets. *)
 Theorem o2_restore_discipline_of_inl:
-  inl_restore_discipline fn ==> ^(nb ``^o2_restore_discipline fn``)
+  inl_restore_discipline fn /\ wf_function fn /\
+  EVERY (\bb. bb_well_formed bb /\
+             extend_window_targets (LAST bb.bb_instructions) =
+             get_successors (LAST bb.bb_instructions)) fn.fn_blocks ==>
+  ^(nb ``^o2_restore_discipline fn``)
 Proof
   cheat
 QED
