@@ -3108,6 +3108,79 @@ Proof
   cheat
 QED
 
+(* ru_lookup_block_filter and ru_kept_position (o2RemoveUnusedKeepOrder) at
+   the pass's own keep predicate: remove_unused_function is
+   remove_unused_function_with at it, by remove_unused_function_instance.
+   STATED, NOT PROVED. *)
+Theorem ru_must_preserve_lookup_block_filter:
+  fn' = removeUnusedProofs$remove_unused_function_with
+          removeUnusedDefs$remove_unused_must_preserve_op fn /\
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
+  lookup_block l fn.fn_blocks = SOME bb ==>
+  ?bb'. lookup_block l fn'.fn_blocks = SOME bb' /\
+        bb'.bb_instructions = FILTER (\i. MEM i (fn_insts fn')) bb.bb_instructions
+Proof
+  cheat
+QED
+
+Theorem ru_must_preserve_kept_position:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
+  fn' = removeUnusedProofs$remove_unused_function_with
+          removeUnusedDefs$remove_unused_must_preserve_op fn /\
+  lookup_block l fn.fn_blocks = SOME bb /\ lookup_block l fn'.fn_blocks = SOME bb' /\
+  k < LENGTH bb.bb_instructions /\ j < LENGTH bb'.bb_instructions /\
+  (EL k bb.bb_instructions).inst_id = (EL j bb'.bb_instructions).inst_id ==>
+  bb'.bb_instructions = FILTER (\i. MEM i (fn_insts fn')) bb.bb_instructions /\
+  EL k bb.bb_instructions = EL j bb'.bb_instructions /\
+  j = LENGTH (FILTER (\i. MEM i (fn_insts fn')) (TAKE k bb.bb_instructions)) /\
+  TAKE j bb'.bb_instructions =
+    FILTER (\i. MEM i (fn_insts fn')) (TAKE k bb.bb_instructions) /\
+  DROP j bb'.bb_instructions =
+    FILTER (\i. MEM i (fn_insts fn')) (DROP k bb.bb_instructions)
+Proof
+  cheat
+QED
+
+(* The two ends of a window are kept, unchanged. *)
+Theorem ru_must_preserve_window_ends_kept:
+  fn' = removeUnusedProofs$remove_unused_function_with
+          removeUnusedDefs$remove_unused_must_preserve_op fn /\
+  MEM i (fn_insts fn) /\ (i.inst_opcode = DALLOCA \/ i.inst_opcode = SETFMP) ==>
+  MEM i (fn_insts fn')
+Proof
+  cheat
+QED
+
+Overload "ru_window_dropped"[local] = ``
+  \fn l i. ?b. lookup_block l fn.fn_blocks = SOME b /\
+    i < LENGTH b.bb_instructions /\
+    ~MEM (EL i b.bb_instructions)
+       (fn_insts (removeUnusedDefs$remove_unused_function fn))``;
+
+(* RemoveUnusedVariables keeps an instruction as it is or drops it.  The facts
+   beside the alignment are the ones partition_alignment_path_premises_targets
+   asks of its cursor, but for the one on dropped writers.  The hypotheses are
+   in ru_o2_restore_discipline: the first two by the shape, wf_ssa by the row
+   (R8 at 27 and 32). *)
+Theorem ru_function_partition_alignment:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn ==>
+  ?pairing.
+    partition_alignment (\D i j. j = i) (\D i. F) pairing (\l i. F)
+      (ru_window_dropped fn) D fn (removeUnusedDefs$remove_unused_function fn) /\
+    !l b t.
+      lookup_block l fn.fn_blocks = SOME b /\
+      lookup_block l (removeUnusedDefs$remove_unused_function fn).fn_blocks = SOME t ==>
+      pairing l (LENGTH b.bb_instructions) = LENGTH t.bb_instructions /\
+      pairing l (LENGTH b.bb_instructions - 1) = LENGTH t.bb_instructions - 1 /\
+      ~ru_window_dropped fn l (LENGTH b.bb_instructions - 1) /\
+      !i k. i < k /\ k < LENGTH b.bb_instructions /\
+            (ru_window_dropped fn l i \/ ru_window_dropped fn l k) ==>
+            pairing l i <= pairing l k /\
+            (~ru_window_dropped fn l i ==> pairing l i < pairing l k)
+Proof
+  cheat
+QED
+
 (* RemoveUnusedVariables at positions 28 and 33: dead removable
    instructions become NOPs, then every NOP is deleted, so indices move;
    DALLOCA and SETFMP are kept. *)
@@ -3296,7 +3369,7 @@ Theorem phi_transform_function_partition_alignment:
   wf_function fn /\ fn_pseudos_prefix fn ==>
   ?pairing.
     partition_alignment phi_window_rewrite (\D i. F) pairing
-      (phi_window_moved fn) (pointer_derived_vars fn (set roots)) fn
+      (phi_window_moved fn) (\l i. F) (pointer_derived_vars fn (set roots)) fn
       (phiTransform$transform_function fn) /\
     !l b t.
       lookup_block l fn.fn_blocks = SOME b /\

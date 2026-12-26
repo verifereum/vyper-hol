@@ -39,28 +39,32 @@ Definition prefix_crossed_def:
 End
 
 (* position_alignment for a pass that also partitions each block's pseudo
-   prefix: the moved instructions stand behind the others, each kind in the
-   source's order, and every other pair keeps its order. *)
+   prefix or drops instructions.  A source position is dropped or has its
+   result position.  Among the kept ones the moved instructions stand behind
+   the others of the prefix, each kind in the source's order, and every other
+   pair keeps its order.  pairing is free at a dropped position. *)
 Definition partition_alignment_def:
-  partition_alignment rewrite inserted pairing moved (D:string set) fn g <=>
+  partition_alignment rewrite inserted pairing moved dropped (D:string set) fn g <=>
     !l b t.
       lookup_block l fn.fn_blocks = SOME b /\
       lookup_block l g.fn_blocks = SOME t ==>
-      (!i j. i < j /\ j < LENGTH b.bb_instructions ==>
+      (!i j. i < j /\ j < LENGTH b.bb_instructions /\
+             ~dropped l i /\ ~dropped l j ==>
              if prefix_crossed moved l b i j then pairing l j < pairing l i
              else pairing l i < pairing l j) /\
-      (!i. i < LENGTH b.bb_instructions ==>
+      (!i. i < LENGTH b.bb_instructions /\ ~dropped l i ==>
            pairing l i < LENGTH t.bb_instructions /\
            rewrite D (EL i b.bb_instructions)
              (EL (pairing l i) t.bb_instructions)) /\
       (!k. k < LENGTH t.bb_instructions /\
-           (!i. i < LENGTH b.bb_instructions ==> pairing l i <> k) ==>
+           (!i. i < LENGTH b.bb_instructions /\ ~dropped l i ==>
+                pairing l i <> k) ==>
            inserted D (EL k t.bb_instructions))
 End
 
 Theorem position_alignment_partition:
   position_alignment rewrite inserted pairing D fn g <=>
-  partition_alignment rewrite inserted pairing (\l i. F) D fn g
+  partition_alignment rewrite inserted pairing (\l i. F) (\l i. F) D fn g
 Proof
   simp[position_alignment_def, partition_alignment_def, prefix_crossed_def]
 QED
@@ -87,12 +91,12 @@ Proof
 QED
 
 Theorem partition_alignment_source:
-  partition_alignment rewrite inserted pairing moved D fn g /\
+  partition_alignment rewrite inserted pairing moved dropped D fn g /\
   lookup_block l fn.fn_blocks = SOME b /\
   lookup_block l g.fn_blocks = SOME t /\
   k < LENGTH t.bb_instructions ==>
   inserted D (EL k t.bb_instructions) \/
-  ?i. i < LENGTH b.bb_instructions /\ k = pairing l i /\
+  ?i. i < LENGTH b.bb_instructions /\ ~dropped l i /\ k = pairing l i /\
       rewrite D (EL i b.bb_instructions) (EL k t.bb_instructions)
 Proof
   cheat
@@ -126,11 +130,12 @@ Theorem partition_alignment_readers:
            w IN D /\ MEM (Var w) j.inst_operands ==>
            ?u. u IN D /\ MEM (Var u) i.inst_operands) /\
   wf_function g /\ fn_labels g = fn_labels fn /\
-  partition_alignment rewrite inserted pairing moved D fn g /\
+  partition_alignment rewrite inserted pairing moved dropped D fn g /\
   MEM inst (fn_insts g) /\ w IN D /\ MEM (Var w) inst.inst_operands ==>
   inserted D inst \/
   ?b k t u.
     MEM b fn.fn_blocks /\ k < LENGTH b.bb_instructions /\
+    ~dropped b.bb_label k /\
     lookup_block b.bb_label g.fn_blocks = SOME t /\
     pairing b.bb_label k < LENGTH t.bb_instructions /\
     inst = EL (pairing b.bb_label k) t.bb_instructions /\
@@ -178,7 +183,7 @@ Theorem partition_alignment_pointer_subset:
      inserted D j /\ is_pointer_preserving_op j.inst_opcode /\ w IN D ==>
      ~MEM (Var w) j.inst_operands) /\
   wf_function g /\ fn_labels g = fn_labels fn /\
-  partition_alignment rewrite inserted pairing moved D fn g ==>
+  partition_alignment rewrite inserted pairing moved dropped D fn g ==>
   pointer_derived_vars g roots SUBSET pointer_derived_vars fn roots
 Proof
   cheat

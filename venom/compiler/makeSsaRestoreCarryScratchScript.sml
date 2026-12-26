@@ -1983,9 +1983,10 @@ QED
 
 (* The same along partition_alignment.  Supplier of the two conditions on the
    window's ends: they are a DALLOCA and a SETFMP, and prefix_crossed speaks of
-   pseudo instructions only.  STATED, NOT PROVED. *)
+   pseudo instructions only.  Neither end is dropped, and the order is told at
+   a kept position only.  STATED, NOT PROVED. *)
 Theorem partition_alignment_restore_interior:
-  wf_function fn /\ partition_alignment rewrite inserted c moved D fn g /\
+  wf_function fn /\ partition_alignment rewrite inserted c moved dropped D fn g /\
   (!b. MEM b fn.fn_blocks ==> lookup_block b.bb_label g.fn_blocks = SOME (B b)) /\
   MEM oa fn.fn_blocks /\ MEM oc fn.fn_blocks /\ EVERY (\b. MEM b fn.fn_blocks) om /\
   a < LENGTH oa.bb_instructions /\ r < LENGTH oc.bb_instructions /\
@@ -1993,7 +1994,8 @@ Theorem partition_alignment_restore_interior:
        ~prefix_crossed moved oa.bb_label oa k a) /\
   (!k. ~prefix_crossed moved oc.bb_label oc r k /\
        ~prefix_crossed moved oc.bb_label oc k r) /\
-  MEM d fn.fn_blocks /\ i < LENGTH d.bb_instructions ==>
+  ~dropped oa.bb_label a /\ ~dropped oc.bb_label r /\
+  MEM d fn.fn_blocks /\ i < LENGTH d.bb_instructions /\ ~dropped d.bb_label i ==>
   (d = oa <=> B d = B oa) /\ (d = oc <=> B d = B oc) /\
   (MEM d om <=> ?y. B d = B y /\ MEM y om) /\
   (d = oa ==> (a < i <=> c oa.bb_label a < c d.bb_label i)) /\
@@ -2068,23 +2070,36 @@ Proof
 QED
 
 (* The same along partition_alignment, for
-   restore_unwritten_path_pullback_partition.  STATED, NOT PROVED. *)
+   restore_unwritten_path_pullback_partition.  That text reads its cursor at
+   every source position, so three things are asked where positions are
+   dropped: the cursor's order there, that a block's last instruction and the
+   closing one are kept, and that no dropped instruction writes v.  All three
+   hold trivially where nothing is dropped.  STATED, NOT PROVED. *)
 Theorem partition_alignment_path_premises_targets:
   wf_function fn /\ fn_labels g = fn_labels fn /\
-  partition_alignment rewrite inserted cursor moved D fn g /\
+  partition_alignment rewrite inserted cursor moved dropped D fn g /\
   (!l b t. lookup_block l fn.fn_blocks = SOME b /\ lookup_block l g.fn_blocks = SOME t ==>
      cursor l (LENGTH b.bb_instructions) = LENGTH t.bb_instructions /\
-     cursor l (LENGTH b.bb_instructions - 1) = LENGTH t.bb_instructions - 1) /\
+     cursor l (LENGTH b.bb_instructions - 1) = LENGTH t.bb_instructions - 1 /\
+     ~dropped l (LENGTH b.bb_instructions - 1) /\
+     (!i k. i < k /\ k < LENGTH b.bb_instructions /\
+            (dropped l i \/ dropped l k) /\ ~prefix_crossed moved l b i k ==>
+            cursor l i <= cursor l k /\
+            (~dropped l i ==> cursor l i < cursor l k)) /\
+     (!i. i < LENGTH b.bb_instructions /\ dropped l i ==>
+          ~MEM v (EL i b.bb_instructions).inst_outputs)) /\
   (!i j. rewrite D i j ==> j.inst_outputs = i.inst_outputs) /\
   (!i j. rewrite D i j /\ is_terminator i.inst_opcode ==> T1 i j) /\
   MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
   (EL r closing.bb_instructions).inst_opcode = SETFMP /\
+  ~dropped closing.bb_label r /\
   r' = cursor closing.bb_label r ==>
   (!l out. lookup_block l g.fn_blocks = SOME out ==>
     ?old. lookup_block l fn.fn_blocks = SOME old /\
       cursor l (LENGTH old.bb_instructions) = LENGTH out.bb_instructions /\
       T1 (LAST old.bb_instructions) (LAST out.bb_instructions) /\
-      (!i k. i < k /\ k <= LENGTH old.bb_instructions /\ ~prefix_crossed moved l old i k ==>
+      (!i k. i < k /\ k <= LENGTH old.bb_instructions /\
+             ~dropped l i /\ ~prefix_crossed moved l old i k ==>
              cursor l i < cursor l k) /\
       (!i. i < LENGTH old.bb_instructions /\ MEM v (EL i old.bb_instructions).inst_outputs ==>
            MEM v (EL (cursor l i) out.bb_instructions).inst_outputs)) /\
