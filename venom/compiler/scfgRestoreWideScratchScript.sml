@@ -1,0 +1,828 @@
+(*
+ * Scratch statements: the SimplifyCFG part of functionInlinerRestoreDiscipline
+ * under hypotheses that both landed ends and the O2 transform carry can give.
+ * Every Theorem whose proof is `cheat` is a statement only, not a result.
+ *
+ * The landed part is to be generalised in place: a text here names the landed
+ * lemma it serves, and that lemma stays as it is until the text is proved.
+ * Line numbers are functionInlinerRestoreDisciplineScript.sml's.  No constant
+ * is defined here; the ML values below are notation.
+ *)
+Theory scfgRestoreWideScratch
+Ancestors
+  functionInlinerRestoreDiscipline functionInlinerRestoreContract
+  extendRestoreGeometry loweringCallBudgetHistory pointerConfinedDefs
+  simplifyCfgMergeExec simplifyCfgShapeCore simplifyCfgStaticInterface
+  simplifyCfgDefs simplifyCfgReachuses simplifyCfgBypassClosure
+  simplifyCfgMergePaths simplifyCfgStruct o2ScfgDjumpPhiFixups
+  o2UnitShapeDefs unitShapeDefs stackPlanTypes cfgTransform cfgWf
+  venomInst venomState venomWf arithmetic list rich_list pred_set relation
+
+fun nb tm = rhs (concl (QCONV (REDEPTH_CONV BETA_CONV) tm));
+
+(* ===== The hypothesis package ===== *)
+
+(* The targets atom stays folded: at O1 the fact is
+   inl_restore_scfg_block_shape (:4331), at O2 inst_shape_ok_at_full_targets
+   (firstRepeatTargetScope). *)
+val edge_fact = ``\fn. EVERY (\bb. bb_well_formed bb /\
+  extend_window_targets (LAST bb.bb_instructions) =
+  get_successors (LAST bb.bb_instructions)) fn.fn_blocks``;
+
+(* What the step lemmas read of scfg_normalized. *)
+val facts = nb ``\fn.
+  wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\
+  all_reachable fn /\ fn_phi_labels_preds fn /\ scfg_jnz_condition_ok fn /\
+  ^edge_fact fn``;
+
+(* scfg_bypass_hyp and scfg_chain_hyp with the package, at the input and at
+   the output, in place of scfg_normalized. *)
+val bypass_hyp = nb ``\fn a b out.
+  ^facts fn /\ ^facts out /\
+  lookup_block a.bb_label fn.fn_blocks = SOME a /\
+  lookup_block b.bb_label fn.fn_blocks = SOME b /\
+  can_bypass_jump fn a b /\
+  ?target t lm lm'. bb_succs b = [target] /\
+    lookup_block target fn.fn_blocks = SOME t /\
+    phi_values_agree a.bb_label b.bb_label t.bb_instructions /\
+    do_merge_jump fn a b lm = SOME (out,lm')``;
+
+val chain_hyp = nb ``\fn a b.
+  ^facts fn /\ ^facts (scfg_chain fn a b) /\
+  lookup_block a.bb_label fn.fn_blocks = SOME a /\
+  lookup_block b.bb_label fn.fn_blocks = SOME b /\ can_merge_blocks fn a b``;
+
+(* An invariant Inv of the collapse, closed under its two edits.  Inv is a
+   variable: scfg_normalized at the landed ends, o2_collapse_inv e at O2. *)
+val collapse_closed = ``\Inv:ir_function -> bool.
+  (!f a b. Inv f /\
+     lookup_block a.bb_label f.fn_blocks = SOME a /\
+     lookup_block b.bb_label f.fn_blocks = SOME b /\ can_merge_blocks f a b ==>
+     Inv (scfg_chain f a b)) /\
+  (!f a b target lm g lm'. Inv f /\
+     lookup_block a.bb_label f.fn_blocks = SOME a /\
+     lookup_block b.bb_label f.fn_blocks = SOME b /\ can_bypass_jump f a b /\
+     lookup_block (HD (bb_succs b)) f.fn_blocks = SOME target /\
+     phi_values_agree a.bb_label b.bb_label target.bb_instructions /\
+     do_merge_jump f a b lm = SOME (g,lm') ==> Inv g)``;
+
+(* Pre holds before a round, Inv after its first cleanup. *)
+val round_supply = nb ``\Pre Inv.
+  ^collapse_closed Inv /\ (!f. Inv f ==> Pre f /\ ^facts f) /\
+  (!f. Pre f ==> wf_function f /\ ^edge_fact f /\
+     Inv (fix_all_phis (remove_unreachable_blocks f)))``;
+
+(* A PHI emptied by the cleanup becomes a NOP and loses its write.  The row
+   gives this at each position: ssa_weak at 6, 12 and 22, no PHI at 0. *)
+val phi_supply = ``\fn. ssa_form fn \/ EVERY no_phis fn.fn_blocks``;
+
+(* ===== The window ===== *)
+
+(* One window for both ends, read off inl_restore_window_cfg (:625).  With
+   phis = F it is the landed window; with phis = T a PHI inside may stay if it
+   reads no name derived from the window's pointer. *)
+val window = nb ``\phis fn opening a mids closing r v.
+  MEM opening fn.fn_blocks /\ MEM closing fn.fn_blocks /\
+  EVERY (\b. MEM b fn.fn_blocks) mids /\
+  a < LENGTH opening.bb_instructions /\ r < LENGTH closing.bb_instructions /\
+  (EL a opening.bb_instructions).inst_opcode = DALLOCA /\
+  (EL a opening.bb_instructions).inst_outputs = [v] /\
+  (EL r closing.bb_instructions).inst_opcode = SETFMP /\
+  (EL r closing.bb_instructions).inst_operands = [Var v] /\
+  EVERY (\i. ~MEM v i.inst_outputs /\
+      ~MEM i.inst_opcode
+        [DALLOCA; CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2;
+         INVOKE; RET; DRET; RETFMP; SETFMP; GETFMP; MEMTOP] /\
+      (i.inst_opcode = PHI ==>
+       phis /\ !w. w IN pointer_derived_vars fn {v} ==>
+                   ~MEM (Var w) i.inst_operands))
+    (inl_restore_interior opening a mids closing r) /\
+  (if opening = closing then mids = [] /\ a < r
+   else inl_restore_cfg_region fn.fn_blocks opening mids closing)``;
+
+val discipline = nb ``\phis fn.
+  !closing r. MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
+      (EL r closing.bb_instructions).inst_opcode = SETFMP ==>
+    ?opening a mids v.
+      ^window phis fn opening a mids closing r v /\
+      inl_restore_confined fn opening a mids closing r /\
+      inl_restore_redefined_before_use fn closing r (pointer_derived_vars fn {v})``;
+
+(* The O2 templates, copied from o2RunStagesScratch. *)
+val phi_region = ``\(b0:basic_block) a mids bk r b j.
+  if b0 = bk then b = b0 /\ a < j /\ j <= r
+  else (b = b0 /\ a < j) \/ MEM b mids \/ (b = bk /\ j <= r)``;
+
+val phi_clean = ``\fn v (i:instruction).
+  ~MEM v i.inst_outputs /\
+  ~MEM i.inst_opcode
+    [DALLOCA; CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2;
+     INVOKE; RET; DRET; RETFMP; SETFMP; GETFMP; MEMTOP] /\
+  (i.inst_opcode = PHI ==>
+   !w. w IN pointer_derived_vars fn {v} ==> ~MEM (Var w) i.inst_operands)``;
+
+val phi_window = nb ``\fn b0 a mids bk r v.
+  MEM b0 fn.fn_blocks /\ MEM bk fn.fn_blocks /\ EVERY (\b. MEM b fn.fn_blocks) mids /\
+  a < LENGTH b0.bb_instructions /\ r < LENGTH bk.bb_instructions /\
+  (EL a b0.bb_instructions).inst_opcode = DALLOCA /\
+  (EL a b0.bb_instructions).inst_outputs = [v] /\
+  (EL r bk.bb_instructions).inst_opcode = SETFMP /\
+  (EL r bk.bb_instructions).inst_operands = [Var v] /\
+  ~MEM bk mids /\ ~MEM b0 mids /\
+  (b0 = bk ==> a < r) /\
+  (!b j. j < LENGTH b.bb_instructions /\
+     ^phi_region b0 a mids bk r b j /\ ~(b = bk /\ j = r) ==>
+     ^phi_clean fn v (EL j b.bb_instructions)) /\
+  (!b j. j < LENGTH b.bb_instructions /\
+     ^phi_region b0 a mids bk r b j /\ (b0 = bk \/ b = bk) ==>
+     ~MEM (EL j b.bb_instructions).inst_opcode [JMP; JNZ; DJMP]) /\
+  (b0 <> bk ==>
+    ~MEM (HD fn.fn_blocks) (bk::mids) /\
+    !b j lbl. MEM b fn.fn_blocks /\ j < LENGTH b.bb_instructions /\
+      MEM (EL j b.bb_instructions).inst_opcode [JMP; JNZ; DJMP] /\
+      MEM lbl (extend_window_targets (EL j b.bb_instructions)) ==>
+      (lbl IN (bk.bb_label INSERT set (MAP (\b. b.bb_label) mids)) <=>
+       ^phi_region b0 a mids bk r b j))``;
+
+val o2_restore_discipline = nb ``\fn.
+  !closing r. MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
+      (EL r closing.bb_instructions).inst_opcode = SETFMP ==>
+    ?opening a mids v.
+      ^phi_window fn opening a mids closing r v /\
+      inl_restore_confined fn opening a mids closing r /\
+      inl_restore_redefined_before_use fn closing r (pointer_derived_vars fn {v})``;
+
+(* The landed window is the instance phis = F.  From inl_restore_window_cfg. *)
+Theorem scfg_wide_window_landed:
+  ^(nb ``
+  ^edge_fact fn /\
+  MEM opening fn.fn_blocks /\ MEM closing fn.fn_blocks /\
+  EVERY (\b. MEM b fn.fn_blocks) mids /\
+  a < LENGTH opening.bb_instructions /\ r < LENGTH closing.bb_instructions ==>
+  (extend_restore_ok fn.fn_blocks opening a mids closing r <=>
+   ?v. ^window F fn opening a mids closing r v)``)
+Proof
+  cheat
+QED
+
+(* So one body gives the two landed ends. *)
+Theorem scfg_wide_discipline_landed:
+  ^(nb ``
+  ^edge_fact fn ==> (inl_restore_discipline fn <=> ^discipline F fn)``)
+Proof
+  cheat
+QED
+
+(* The O2 template is the instance phis = T.  In the one-block case the
+   template leaves mids free; the interior does not read it
+   (restore_interior_as_positions with inl_restore_inside_by_label). *)
+Theorem scfg_wide_discipline_o2:
+  ^(nb ``
+  wf_function fn /\ ^edge_fact fn ==>
+  (^o2_restore_discipline fn <=> ^discipline T fn)``)
+Proof
+  cheat
+QED
+
+(* ===== Removing unreachable blocks ===== *)
+
+(* Serves inl_restore_remove_unreachable_window (:4211). *)
+Theorem scfg_wide_remove_unreachable_window:
+  ^(nb ``
+  wf_function fn /\
+  ^edge_fact fn /\
+  ^window phis fn opening a mids closing r v /\
+  MEM closing (remove_unreachable_blocks fn).fn_blocks ==>
+  ^window phis (remove_unreachable_blocks fn)
+    opening a (FILTER (\bb. fn_reachable fn bb.bb_label) mids) closing r v``)
+Proof
+  cheat
+QED
+
+(* Serves inl_restore_discipline_remove_unreachable (:4300). *)
+Theorem scfg_wide_discipline_remove_unreachable:
+  ^(nb ``
+  wf_function fn /\
+  ^edge_fact fn /\
+  ^discipline phis fn ==>
+  ^discipline phis (remove_unreachable_blocks fn)``)
+Proof
+  cheat
+QED
+
+(* ===== The bypass ===== *)
+
+(* Serves inl_restore_bypass_label_region (:4348). *)
+Theorem scfg_wide_bypass_label_region:
+  ^(nb ``
+  ^bypass_hyp fn a b out /\ open_label <> b.bb_label /\ close_label <> b.bb_label /\
+  (!x y. fn_cfg_edge fn x y ==> (y IN close_label INSERT mid_labels <=> x = open_label \/ x IN mid_labels)) ==>
+  !x y. fn_cfg_edge out x y ==>
+    (y IN close_label INSERT (mid_labels DELETE b.bb_label) <=>
+     x = open_label \/ x IN mid_labels DELETE b.bb_label)``)
+Proof
+  cheat
+QED
+
+(* Serves inl_restore_bypass_lookup_index (:4377). *)
+Theorem scfg_wide_bypass_lookup_index:
+  ^(nb ``
+  ^bypass_hyp fn a b out /\ lookup_block l out.fn_blocks = SOME bb /\
+  get_instruction bb k = SOME i ==>
+  ?src j. l <> b.bb_label /\ lookup_block l fn.fn_blocks = SOME src /\
+    get_instruction src k = SOME j /\
+    i = scfg_bypass_image a.bb_label b.bb_label (HD (bb_succs b)) l j /\
+    i.inst_outputs = j.inst_outputs /\
+    is_terminator i.inst_opcode = is_terminator j.inst_opcode``)
+Proof
+  cheat
+QED
+
+(* Serves inl_restore_bypass_step (:4435). *)
+Theorem scfg_wide_bypass_step:
+  ^(nb ``
+  ^bypass_hyp fn a b out /\ inl_restore_unwritten_edge out v p q ==>
+  RTC (inl_restore_unwritten_edge fn v) p q``)
+Proof
+  cheat
+QED
+
+(* Serves inl_restore_bypass_members (:4640). *)
+Theorem scfg_wide_bypass_members:
+  ^(nb ``
+  ^bypass_hyp fn a b out /\ MEM bb fn.fn_blocks /\ bb.bb_label <> b.bb_label ==>
+  MEM (scfg_bypass_block a b bb) out.fn_blocks``)
+Proof
+  cheat
+QED
+
+(* Serves inl_restore_bypass_anchors (:4668). *)
+Theorem scfg_wide_bypass_anchors:
+  ^(nb ``
+  ^bypass_hyp fn a b out /\ MEM bb fn.fn_blocks /\
+  k < LENGTH bb.bb_instructions /\
+  MEM (EL k bb.bb_instructions).inst_opcode [DALLOCA; SETFMP] ==>
+  bb.bb_label <> b.bb_label /\
+  EL k (scfg_bypass_block a b bb).bb_instructions = EL k bb.bb_instructions``)
+Proof
+  cheat
+QED
+
+(* Serves inl_restore_bypass_region (:4692). *)
+Theorem scfg_wide_bypass_region:
+  ^(nb ``
+  ^bypass_hyp fn a b out /\ MEM opening fn.fn_blocks /\ MEM closing fn.fn_blocks /\
+  EVERY (\bb. MEM bb fn.fn_blocks) mids /\ opening.bb_label <> b.bb_label /\ closing.bb_label <> b.bb_label /\
+  inl_restore_cfg_region fn.fn_blocks opening mids closing ==>
+  inl_restore_cfg_region out.fn_blocks (scfg_bypass_block a b opening)
+      (MAP (scfg_bypass_block a b) (FILTER (\bb. bb.bb_label <> b.bb_label) mids))
+      (scfg_bypass_block a b closing)``)
+Proof
+  cheat
+QED
+
+(* Serves inl_restore_bypass_window (:4730). *)
+Theorem scfg_wide_bypass_window:
+  ^(nb ``
+  ^bypass_hyp fn a b out /\ ^window phis fn opening j mids closing r v ==>
+  ^window phis out (scfg_bypass_block a b opening) j
+    (MAP (scfg_bypass_block a b) (FILTER (\bb. bb.bb_label <> b.bb_label) mids))
+    (scfg_bypass_block a b closing) r v``)
+Proof
+  cheat
+QED
+
+(* Serves inl_restore_bypass_derived (:4794). *)
+Theorem scfg_wide_bypass_derived:
+  ^(nb ``
+  ^bypass_hyp fn a b out ==>
+  pointer_derived_vars out {v} SUBSET pointer_derived_vars fn {v}``)
+Proof
+  cheat
+QED
+
+(* Serves inl_restore_bypass_redefined (:4818). *)
+Theorem scfg_wide_bypass_redefined:
+  ^(nb ``
+  ^bypass_hyp fn a b out /\
+  inl_restore_redefined_before_use fn closing r roots /\ kept_roots SUBSET roots ==>
+  inl_restore_redefined_before_use out (scfg_bypass_block a b closing) r kept_roots``)
+Proof
+  cheat
+QED
+
+(* Serves inl_restore_bypass_confined (:4833). *)
+Theorem scfg_wide_bypass_confined:
+  ^(nb ``
+  ^bypass_hyp fn a b out /\ ^window phis fn opening j mids closing r v /\
+  inl_restore_confined fn opening j mids closing r /\
+  (EL j opening.bb_instructions).inst_outputs = [v] ==>
+  inl_restore_confined out (scfg_bypass_block a b opening) j
+    (MAP (scfg_bypass_block a b) (FILTER (\bb. bb.bb_label <> b.bb_label) mids))
+    (scfg_bypass_block a b closing) r``)
+Proof
+  cheat
+QED
+
+(* Serves inl_restore_discipline_bypass (:4887). *)
+Theorem scfg_wide_discipline_bypass:
+  ^(nb ``
+  ^bypass_hyp fn a b out /\ ^discipline phis fn ==>
+  ^discipline phis out``)
+Proof
+  cheat
+QED
+
+(* ===== The chain merge ===== *)
+
+(* Serves inl_restore_chain_edge_ab (:4925). *)
+Theorem scfg_wide_chain_edge_ab:
+  ^(nb ``
+  ^chain_hyp fn a b ==> fn_cfg_edge fn a.bb_label b.bb_label``)
+Proof
+  cheat
+QED
+
+(* Serves inl_restore_chain_region_boundary (:4932). *)
+Theorem scfg_wide_chain_region_boundary:
+  ^(nb ``
+  ^chain_hyp fn a b /\ fn_entry_label fn = SOME e /\
+  MEM opening fn.fn_blocks /\ MEM closing fn.fn_blocks /\
+  EVERY (\bb. MEM bb fn.fn_blocks) mids /\
+  opening.bb_label NOTIN closing.bb_label INSERT set (MAP (\bb. bb.bb_label) mids) /\
+  closing.bb_label NOTIN set (MAP (\bb. bb.bb_label) mids) /\
+  e NOTIN closing.bb_label INSERT set (MAP (\bb. bb.bb_label) mids) /\
+  (!x y. fn_cfg_edge fn x y ==>
+     (y IN closing.bb_label INSERT set (MAP (\bb. bb.bb_label) mids) <=>
+       x = opening.bb_label \/ x IN set (MAP (\bb. bb.bb_label) mids))) ==>
+  ~(a = closing /\ b = opening) /\ (a = opening /\ b = closing ==> mids = [])``)
+Proof
+  cheat
+QED
+
+(* Serves inl_restore_chain_region_labels (:4971). *)
+Theorem scfg_wide_chain_region_labels:
+  ^(nb ``
+  ^chain_hyp fn a b /\ open_lbl <> close_lbl /\ open_lbl NOTIN mid_labels /\ close_lbl NOTIN mid_labels /\
+  entry_lbl NOTIN close_lbl INSERT mid_labels /\ fn_entry_label fn = SOME entry_lbl /\
+  ~(a.bb_label = close_lbl /\ b.bb_label = open_lbl) /\
+  (a.bb_label = open_lbl /\ b.bb_label = close_lbl ==> mid_labels = {}) /\
+  (!x y. fn_cfg_edge fn x y ==> (y IN close_lbl INSERT mid_labels <=> x = open_lbl \/ x IN mid_labels)) ==>
+  inl_restore_chain_label a.bb_label b.bb_label open_lbl <>
+    inl_restore_chain_label a.bb_label b.bb_label close_lbl ==>
+  !label ms.
+    label = inl_restore_chain_label a.bb_label b.bb_label /\
+    ms = IMAGE label mid_labels DIFF {label open_lbl; label close_lbl} ==>
+    entry_lbl NOTIN label close_lbl INSERT ms /\
+    !x y. fn_cfg_edge (scfg_chain fn a b) x y ==>
+      (y IN label close_lbl INSERT ms <=> x = label open_lbl \/ x IN ms)``)
+Proof
+  cheat
+QED
+
+(* Serves inl_restore_chain_block_mem (:5065). *)
+Theorem scfg_wide_chain_block_mem:
+  ^(nb ``
+  ^chain_hyp fn a b /\ MEM bb fn.fn_blocks ==>
+  MEM (inl_restore_chain_block a b bb) (scfg_chain fn a b).fn_blocks``)
+Proof
+  cheat
+QED
+
+(* Serves inl_restore_chain_point (:5074). *)
+Theorem scfg_wide_chain_point:
+  ^(nb ``
+  ^chain_hyp fn a b /\ MEM bb fn.fn_blocks /\ k < LENGTH bb.bb_instructions /\
+  (bb = a ==> k < LENGTH (FRONT a.bb_instructions)) ==>
+  inl_restore_chain_index a b bb k < LENGTH (inl_restore_chain_block a b bb).bb_instructions /\
+  EL (inl_restore_chain_index a b bb k) (inl_restore_chain_block a b bb).bb_instructions =
+    scfg_phi_image a b (inl_restore_chain_block a b bb).bb_label (EL k bb.bb_instructions)``)
+Proof
+  cheat
+QED
+
+(* Serves inl_restore_chain_point_origin (:5094). *)
+Theorem scfg_wide_chain_point_origin:
+  ^(nb ``
+  ^chain_hyp fn a b /\ MEM bb (scfg_chain fn a b).fn_blocks /\
+  k < LENGTH bb.bb_instructions ==>
+  ?src j. MEM src fn.fn_blocks /\ j < LENGTH src.bb_instructions /\
+    (src = a ==> j < LENGTH (FRONT a.bb_instructions)) /\
+    bb = inl_restore_chain_block a b src /\ k = inl_restore_chain_index a b src j /\
+    EL k bb.bb_instructions = scfg_phi_image a b bb.bb_label (EL j src.bb_instructions)``)
+Proof
+  cheat
+QED
+
+(* Serves inl_restore_chain_window_roles (:5137). *)
+Theorem scfg_wide_chain_window_roles:
+  ^(nb ``
+  ^chain_hyp fn a b /\ ^window phis fn opening j mids closing r v ==>
+  opening.bb_label NOTIN set (MAP (\bb. bb.bb_label) mids) /\
+  closing.bb_label NOTIN set (MAP (\bb. bb.bb_label) mids) /\
+  (opening.bb_label = a.bb_label ==> j < LENGTH (FRONT a.bb_instructions)) /\
+  (closing.bb_label = a.bb_label ==> r < LENGTH (FRONT a.bb_instructions)) /\
+  (opening.bb_label = closing.bb_label ==> mids = [] /\ j < r) /\
+  (opening.bb_label <> closing.bb_label ==>
+    (HD fn.fn_blocks).bb_label NOTIN closing.bb_label INSERT set (MAP (\bb. bb.bb_label) mids) /\
+    ~(a.bb_label = closing.bb_label /\ b.bb_label = opening.bb_label) /\
+    (a.bb_label = opening.bb_label /\ b.bb_label = closing.bb_label ==> mids = []) /\
+    (!x y. fn_cfg_edge fn x y ==>
+       (y IN closing.bb_label INSERT set (MAP (\bb. bb.bb_label) mids) <=>
+        x = opening.bb_label \/ x IN set (MAP (\bb. bb.bb_label) mids))))``)
+Proof
+  cheat
+QED
+
+(* Serves inl_restore_chain_mids_members (:5224). *)
+Theorem scfg_wide_chain_mids_members:
+  ^(nb ``
+  ^chain_hyp fn a b /\ EVERY (\bb. MEM bb fn.fn_blocks) mids ==>
+  EVERY (\bb. MEM bb (scfg_chain fn a b).fn_blocks)
+    (inl_restore_chain_mids a b opening mids closing)``)
+Proof
+  cheat
+QED
+
+(* Serves inl_restore_chain_inside (:5233). *)
+Theorem scfg_wide_chain_inside:
+  ^(nb ``
+  ^chain_hyp fn a b /\ ^window phis fn opening j mids closing r v /\
+  MEM src fn.fn_blocks /\ (src = a ==> k < LENGTH (FRONT a.bb_instructions)) ==>
+  (inl_restore_inside (inl_restore_chain_block a b opening) (inl_restore_chain_index a b opening j)
+    (inl_restore_chain_mids a b opening mids closing)
+    (inl_restore_chain_block a b closing) (inl_restore_chain_index a b closing r)
+    (inl_restore_chain_block a b src) (inl_restore_chain_index a b src k) <=>
+   inl_restore_inside opening j mids closing r src k)``)
+Proof
+  cheat
+QED
+
+(* Serves inl_restore_chain_same_window (:5285). *)
+Theorem scfg_wide_chain_same_window:
+  ^(nb ``
+  ^chain_hyp fn a b /\ ^window phis fn opening j mids closing r v /\
+  inl_restore_chain_block a b opening = inl_restore_chain_block a b closing ==>
+  inl_restore_chain_mids a b opening mids closing = [] /\
+  inl_restore_chain_index a b opening j < inl_restore_chain_index a b closing r``)
+Proof
+  cheat
+QED
+
+(* Serves inl_restore_chain_cfg_region (:5304). *)
+Theorem scfg_wide_chain_cfg_region:
+  ^(nb ``
+  ^chain_hyp fn a b /\ ^window phis fn opening j mids closing r v /\
+  inl_restore_chain_block a b opening <> inl_restore_chain_block a b closing ==>
+  inl_restore_cfg_region (scfg_chain fn a b).fn_blocks
+    (inl_restore_chain_block a b opening) (inl_restore_chain_mids a b opening mids closing)
+    (inl_restore_chain_block a b closing)``)
+Proof
+  cheat
+QED
+
+(* Serves inl_restore_chain_window (:5351). *)
+Theorem scfg_wide_chain_window:
+  ^(nb ``
+  ^chain_hyp fn a b /\ ^window phis fn opening j mids closing r v ==>
+  ^window phis (scfg_chain fn a b)
+    (inl_restore_chain_block a b opening) (inl_restore_chain_index a b opening j)
+    (inl_restore_chain_mids a b opening mids closing)
+    (inl_restore_chain_block a b closing) (inl_restore_chain_index a b closing r) v``)
+Proof
+  cheat
+QED
+
+(* Serves inl_restore_chain_derived (:5411). *)
+Theorem scfg_wide_chain_derived:
+  ^(nb ``
+  ^chain_hyp fn a b ==>
+  pointer_derived_vars (scfg_chain fn a b) {v} SUBSET pointer_derived_vars fn {v}``)
+Proof
+  cheat
+QED
+
+(* Serves inl_restore_chain_confined (:5425). *)
+Theorem scfg_wide_chain_confined:
+  ^(nb ``
+  ^chain_hyp fn a b /\ ^window phis fn opening j mids closing r v /\
+  inl_restore_confined fn opening j mids closing r /\
+  (EL j opening.bb_instructions).inst_outputs = [v] ==>
+  inl_restore_confined (scfg_chain fn a b)
+    (inl_restore_chain_block a b opening) (inl_restore_chain_index a b opening j)
+    (inl_restore_chain_mids a b opening mids closing)
+    (inl_restore_chain_block a b closing) (inl_restore_chain_index a b closing r)``)
+Proof
+  cheat
+QED
+
+(* Serves inl_restore_chain_source_pos_index (:5484). *)
+Theorem scfg_wide_chain_source_pos_index:
+  ^(nb ``
+  ^chain_hyp fn a b /\ MEM src fn.fn_blocks /\
+  (src = a ==> k < LENGTH (FRONT a.bb_instructions)) ==>
+  inl_restore_chain_source_pos a b
+    ((inl_restore_chain_block a b src).bb_label,inl_restore_chain_index a b src k) =
+    (src.bb_label,k)``)
+Proof
+  cheat
+QED
+
+(* Serves inl_restore_chain_source_pos_join (:5501). *)
+Theorem scfg_wide_chain_source_pos_join:
+  ^(nb ``
+  ^chain_hyp fn a b ==>
+  inl_restore_unwritten_edge fn v (a.bb_label,LENGTH (FRONT a.bb_instructions)) (b.bb_label,0)``)
+Proof
+  cheat
+QED
+
+(* Serves inl_restore_chain_source_pos_before_join (:5530). *)
+Theorem scfg_wide_chain_source_pos_before_join:
+  ^(nb ``
+  ^chain_hyp fn a b /\ (l = a.bb_label ==> k <= LENGTH (FRONT a.bb_instructions)) ==>
+  RTC (inl_restore_unwritten_edge fn v) (l,k) (inl_restore_chain_source_pos a b (l,k))``)
+Proof
+  cheat
+QED
+
+(* Serves inl_restore_chain_lookup_instruction (:5540). *)
+Theorem scfg_wide_chain_lookup_instruction:
+  ^(nb ``
+  ^chain_hyp fn a b /\ lookup_block l (scfg_chain fn a b).fn_blocks = SOME bb /\
+  get_instruction bb k = SOME inst ==>
+  ?src j. lookup_block src.bb_label fn.fn_blocks = SOME src /\
+    j < LENGTH src.bb_instructions /\ (src = a ==> j < LENGTH (FRONT a.bb_instructions)) /\
+    bb = inl_restore_chain_block a b src /\ k = inl_restore_chain_index a b src j /\
+    l = bb.bb_label /\ inl_restore_chain_source_pos a b (l,k) = (src.bb_label,j) /\
+    inst = scfg_phi_image a b l (EL j src.bb_instructions)``)
+Proof
+  cheat
+QED
+
+(* Serves inl_restore_chain_fallthrough_pos (:5563). *)
+Theorem scfg_wide_chain_fallthrough_pos:
+  ^(nb ``
+  ^chain_hyp fn a b /\ MEM src fn.fn_blocks /\
+  (src = a ==> j < LENGTH (FRONT a.bb_instructions)) ==>
+  RTC (inl_restore_unwritten_edge fn v) (src.bb_label,SUC j)
+    (inl_restore_chain_source_pos a b
+      ((inl_restore_chain_block a b src).bb_label,SUC (inl_restore_chain_index a b src j)))``)
+Proof
+  cheat
+QED
+
+(* Serves inl_restore_chain_step (:5584). *)
+Theorem scfg_wide_chain_step:
+  ^(nb ``
+  ^chain_hyp fn a b /\ inl_restore_unwritten_edge (scfg_chain fn a b) v p q ==>
+  RTC (inl_restore_unwritten_edge fn v)
+    (inl_restore_chain_source_pos a b p) (inl_restore_chain_source_pos a b q)``)
+Proof
+  cheat
+QED
+
+(* Serves inl_restore_chain_path (:5627). *)
+Theorem scfg_wide_chain_path:
+  ^(nb ``
+  ^chain_hyp fn a b /\ RTC (inl_restore_unwritten_edge (scfg_chain fn a b) v) p q ==>
+  RTC (inl_restore_unwritten_edge fn v)
+    (inl_restore_chain_source_pos a b p) (inl_restore_chain_source_pos a b q)``)
+Proof
+  cheat
+QED
+
+(* Serves inl_restore_chain_redefined (:5638). *)
+Theorem scfg_wide_chain_redefined:
+  ^(nb ``
+  ^chain_hyp fn a b /\ MEM closing fn.fn_blocks /\
+  (closing = a ==> r < LENGTH (FRONT a.bb_instructions)) /\
+  inl_restore_redefined_before_use fn closing r roots /\ kept_roots SUBSET roots ==>
+  inl_restore_redefined_before_use (scfg_chain fn a b) (inl_restore_chain_block a b closing)
+    (inl_restore_chain_index a b closing r) kept_roots``)
+Proof
+  cheat
+QED
+
+(* Serves inl_restore_discipline_chain (:5666). *)
+Theorem scfg_wide_discipline_chain:
+  ^(nb ``
+  ^chain_hyp fn a b /\ ^discipline phis fn ==>
+  ^discipline phis (scfg_chain fn a b)``)
+Proof
+  cheat
+QED
+
+(* ===== The PHI fix-up ===== *)
+
+(* The three outcomes: fewer operands, ASSIGN of one, NOP.  Only the NOP drops
+   the outputs, and none reads a new name. *)
+Theorem scfg_wide_fix_phi_outcomes:
+  i.inst_opcode = PHI /\ j = fix_phi_inst ps i ==>
+  (j.inst_opcode = PHI /\ j.inst_outputs = i.inst_outputs \/
+   j.inst_opcode = ASSIGN /\ j.inst_outputs = i.inst_outputs /\
+     (?l op. filter_phi_ops ps i.inst_operands = [l;op] /\
+             j.inst_operands = [op]) \/
+   j.inst_opcode = NOP /\ j.inst_outputs = [] /\ j.inst_operands = []) /\
+  !w. MEM (Var w) j.inst_operands ==> MEM (Var w) i.inst_operands
+Proof
+  cheat
+QED
+
+(* Serves inl_restore_fix_interior (:5871), without its "no PHI inside". *)
+Theorem scfg_wide_fix_interior:
+  wf_function fn /\ MEM opening fn.fn_blocks /\ MEM closing fn.fn_blocks /\
+  EVERY (\bb. MEM bb fn.fn_blocks) mids /\
+  j < LENGTH opening.bb_instructions /\ r < LENGTH closing.bb_instructions /\
+  (EL j opening.bb_instructions).inst_opcode <> PHI /\
+  (EL r closing.bb_instructions).inst_opcode <> PHI ==>
+  (MEM i (inl_restore_interior (inl_restore_fix_block fn opening) j
+     (MAP (inl_restore_fix_block fn) mids) (inl_restore_fix_block fn closing) r) <=>
+   ?bb k. MEM bb fn.fn_blocks /\ k < LENGTH bb.bb_instructions /\
+     inl_restore_inside opening j mids closing r bb k /\
+     i = fix_phi_inst (pred_labels fn bb.bb_label) (EL k bb.bb_instructions))
+Proof
+  cheat
+QED
+
+(* Serves inl_restore_fix_window (:5907). *)
+Theorem scfg_wide_fix_window:
+  ^(nb ``
+  wf_function fn /\
+  ^edge_fact fn /\
+  ^edge_fact (fix_all_phis fn) /\
+  ^window phis fn opening j mids closing r v ==>
+  ^window phis (fix_all_phis fn)
+    (inl_restore_fix_block fn opening) j (MAP (inl_restore_fix_block fn) mids)
+    (inl_restore_fix_block fn closing) r v``)
+Proof
+  cheat
+QED
+
+(* Serves inl_restore_window_phi_no_read (:5945). *)
+Theorem scfg_wide_window_phi_no_read:
+  ^(nb ``
+  ^window phis fn opening j mids closing r v /\
+  inl_restore_confined fn opening j mids closing r /\
+  (EL j opening.bb_instructions).inst_outputs = [v] /\
+  w IN pointer_derived_vars fn {v} /\ MEM i (fn_insts fn) /\ i.inst_opcode = PHI ==>
+  ~MEM (Var w) i.inst_operands``)
+Proof
+  cheat
+QED
+
+(* Serves inl_restore_window_phi_no_write (:5960). *)
+Theorem scfg_wide_window_phi_no_write:
+  ^(nb ``
+  ^phi_supply fn /\ ^window phis fn opening j mids closing r v /\
+  inl_restore_confined fn opening j mids closing r /\
+  (EL j opening.bb_instructions).inst_outputs = [v] /\
+  MEM i (fn_insts fn) /\ i.inst_opcode = PHI /\ w IN pointer_derived_vars fn {v} ==>
+  ~MEM w i.inst_outputs``)
+Proof
+  cheat
+QED
+
+(* Serves inl_restore_fix_redefined (:6074). *)
+Theorem scfg_wide_fix_redefined:
+  ^(nb ``
+  wf_function fn /\ ^phi_supply fn /\ ^window phis fn opening j mids closing r v /\
+  inl_restore_confined fn opening j mids closing r /\
+  (EL j opening.bb_instructions).inst_outputs = [v] /\
+  inl_restore_redefined_before_use fn closing r (pointer_derived_vars fn {v}) ==>
+  inl_restore_redefined_before_use (fix_all_phis fn) (inl_restore_fix_block fn closing) r
+    (pointer_derived_vars (fix_all_phis fn) {v})``)
+Proof
+  cheat
+QED
+
+(* Serves inl_restore_fix_confined (:6098). *)
+Theorem scfg_wide_fix_confined:
+  ^(nb ``
+  wf_function fn /\ ^window phis fn opening j mids closing r v /\
+  inl_restore_confined fn opening j mids closing r /\ (EL j opening.bb_instructions).inst_outputs = [v] ==>
+  inl_restore_confined (fix_all_phis fn) (inl_restore_fix_block fn opening) j
+    (MAP (inl_restore_fix_block fn) mids) (inl_restore_fix_block fn closing) r``)
+Proof
+  cheat
+QED
+
+(* Serves inl_restore_discipline_fix_all_phis (:6160). *)
+Theorem scfg_wide_discipline_fix_all_phis:
+  ^(nb ``
+  wf_function fn /\ ^phi_supply fn /\
+  ^edge_fact fn /\
+  ^edge_fact (fix_all_phis fn) /\
+  ^discipline phis fn ==>
+  ^discipline phis (fix_all_phis fn)``)
+Proof
+  cheat
+QED
+
+(* ===== The round and the pass ===== *)
+
+(* Serves inl_restore_collapse_dfs (:5691).  collapse_property_joint
+   (simplifyCfgStruct) drives it, in place of scfg_collapse_joint_relation;
+   try_bypass_phi_choice (o2ScfgDjumpStickyShape) in place of
+   scfg_try_bypass_choice. *)
+Theorem scfg_wide_collapse_dfs:
+  ^(nb ``
+  ^collapse_closed Inv /\ (!f. Inv f ==> ^facts f) /\
+  Inv fn /\ ^discipline phis fn ==>
+  Inv (FST (collapse_dfs fn lm visited lbl)) /\
+  ^discipline phis (FST (collapse_dfs fn lm visited lbl))``)
+Proof
+  cheat
+QED
+
+(* In place of scfg_collapse_subst_identity.  From
+   phi_preds_subst_block_labels_identity (simplifyCfgReferences) and
+   collapse_dfs_empty_log_sources_absent (simplifyCfgLabelProps). *)
+Theorem scfg_wide_collapse_subst_identity:
+  ^(nb ``
+  ALL_DISTINCT (fn_labels fn) /\
+  collapse_dfs fn [] visited lbl = (fn',lm,visited') /\ ^facts fn' ==>
+  subst_block_labels_fn lm fn' = fn'``)
+Proof
+  cheat
+QED
+
+(* Serves inl_restore_discipline_cleanup_ssa (:6187). *)
+Theorem scfg_wide_discipline_cleanup:
+  ^(nb ``
+  ^round_supply Pre Inv /\ Pre fn /\ ^phi_supply fn /\ ^discipline phis fn ==>
+  ^discipline phis (fix_all_phis (remove_unreachable_blocks fn))``)
+Proof
+  cheat
+QED
+
+(* Serves inl_restore_discipline_round_no_phis (:5707) and
+   inl_restore_discipline_round_ssa (:6205). *)
+Theorem scfg_wide_discipline_round:
+  ^(nb ``
+  ^round_supply Pre Inv /\ Pre fn /\ ^phi_supply fn /\ ^discipline phis fn /\
+  out = FST (simplify_cfg_round_with_labels fn) ==>
+  Pre out /\ ^phi_supply out /\ ^discipline phis out``)
+Proof
+  cheat
+QED
+
+(* Serves inl_restore_iter_from_round (:5733). *)
+Theorem scfg_wide_iter_from_round:
+  (!fn. P fn ==> P (FST (simplify_cfg_round_with_labels fn))) ==>
+  !n fn. P fn ==> P (FST (simplify_cfg_iter_with_labels n fn))
+Proof
+  cheat
+QED
+
+(* Serves inl_restore_discipline_simplify_cfg_no_phis (:5749) and
+   inl_restore_discipline_simplify_cfg_ssa (:6228) at Pre = scfg_static,
+   Inv = scfg_normalized, phis = F.  Pre at the result gives the edge fact that
+   scfg_wide_discipline_o2 asks there. *)
+Theorem scfg_wide_discipline_simplify_cfg:
+  ^(nb ``
+  ^round_supply Pre Inv /\ Pre fn /\ ^phi_supply fn /\ ^discipline phis fn ==>
+  Pre (simplify_cfg_fn fn) /\ ^discipline phis (simplify_cfg_fn fn)``)
+Proof
+  cheat
+QED
+
+(* ===== The two givers of the package ===== *)
+
+(* Serves inl_restore_scfg_block_shape (:4331) and
+   inl_restore_static_lookup_shape (:4422). *)
+Theorem scfg_wide_supply_static:
+  ^(nb ``^round_supply scfg_static scfg_normalized``)
+Proof
+  cheat
+QED
+
+(* The round invariant local in o2WalkSimplifyCfgShape, same clauses. *)
+val o2_shape_core = ``\e f.
+  wf_function f /\ fn_inst_wf f /\ first_block_no_preds f /\
+  (HD f.fn_blocks).bb_label = e /\
+  EVERY o2_label_positions_ok (fn_insts f) /\
+  (!i. MEM i (fn_insts f) /\ i.inst_opcode = PHI ==>
+       ALL_DISTINCT (MAP FST (phi_pairs i.inst_operands))) /\
+  retpc_shape_ok f``;
+
+val o2_collapse_inv = nb ``\e f.
+  ^o2_shape_core e f /\ all_reachable f /\ fn_phi_labels_preds f``;
+
+(* From fix_reachable_shape (:39), chain_shape (:71) and bypass_shape (:150)
+   of o2WalkSimplifyCfgShape, all [local] there and to be exported. *)
+Theorem scfg_wide_supply_o2:
+  ^(nb ``^round_supply (^o2_shape_core e) (^o2_collapse_inv e)``)
+Proof
+  cheat
+QED
+
+(* What scfg_fn_o2_restore_discipline (o2RunStagesScratch) asks: the shape
+   core from o1_fn_shape_at ShapeO2, phi_supply from the row's ssa_weak. *)
+Theorem scfg_wide_o2_restore_discipline:
+  ^(nb ``
+  ^o2_shape_core e fn /\ ^phi_supply fn /\ ^o2_restore_discipline fn ==>
+  ^o2_restore_discipline (FST (simplify_cfg_fn_with_labels fn))``)
+Proof
+  cheat
+QED
