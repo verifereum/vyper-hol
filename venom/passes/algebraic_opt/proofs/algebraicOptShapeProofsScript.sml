@@ -1116,6 +1116,31 @@ Proof
   Cases_on `(ao_resolve_iszero_inst targets inst).inst_outputs = []` >> simp[]
 QED
 
+(* The transform at the opcodes of its scalar rules, those of the comparators
+   aside, and the rule SIGNEXTEND takes. *)
+Theorem ao_transform_inst_scalar_dispatch:
+  !inst dfg ra lbl idx targets fr.
+  MEM inst.inst_opcode
+    [SHL; SHR; SAR; SIGNEXTEND; Exp; ADD; SUB; XOR; AND; MUL;
+     Div; SDIV; Mod; SMOD; OR; EQ] ==>
+  ao_transform_inst dfg ra lbl idx targets fr inst =
+    (if inst.inst_outputs = [] then [ao_resolve_iszero_inst targets inst]
+     else
+       case ao_opt_producer dfg (ao_resolve_iszero_inst targets inst) of
+         SOME result => ao_post_flip_result result
+       | NONE =>
+           ao_post_flip_result
+             (ao_peephole_inst dfg ra lbl idx fr
+                (ao_pre_flip_inst (ao_resolve_iszero_inst targets inst)))) /\
+  (inst.inst_opcode = SIGNEXTEND /\ inst.inst_outputs <> [] ==>
+   ao_peephole_inst dfg ra lbl idx fr
+     (ao_pre_flip_inst (ao_resolve_iszero_inst targets inst)) =
+   ao_opt_signextend ra lbl idx
+     (ao_pre_flip_inst (ao_resolve_iszero_inst targets inst)))
+Proof
+  cheat
+QED
+
 Theorem ao_cmp_flip_apply_inst_ids:
   MAP (\i. i.inst_id) (ao_cmp_flip_apply_inst flips removes named inst) =
   if IS_SOME (ALOOKUP flips inst.inst_id) \/ MEM inst.inst_id removes then [inst.inst_id]
