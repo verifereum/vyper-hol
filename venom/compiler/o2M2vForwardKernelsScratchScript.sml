@@ -16,6 +16,7 @@ Ancestors
   lowerDloadDescriptorObservation execEquivProofs stateEquiv stateFrame
   stepWriteFootprintBase o1LowerDloadRangeTransport o2PtrProvenance
   o2M2vNoEscapeSplitScratch taintAgreeReadWindow opcodeClass passSharedFrame
+  o2ConcretizeCutScratch[qualified]
   loadElimOccurrenceCoverage[qualified]
 
 
@@ -755,7 +756,7 @@ Proof
         Q.AP_TERM `\u. u with vs_inst_idx := SUC t.vs_inst_idx`) >>
       qpat_assum `taint_agree _ _ _ (tn with t_mem := M) _ _`
         (mp_tac o Q.INST [`n` |-> `SUC t.vs_inst_idx`] o
-         MATCH_MP taint_agree_inst_idx) >> simp[])
+         MATCH_MP taint_agree_inst_idx) >> simp[update_var_def])
   >- (simp[mstore_preserves] >>
       mp_tac (Q.INST [`next` |-> `inst1`, `t'` |-> `update_var pvar y t`]
         m2v_next_slots) >> simp[] >>
@@ -941,7 +942,7 @@ Proof
       drule_all taint_agree_update_var >>
       disch_then (qspec_then `out` mp_tac) >>
       disch_then (mp_tac o Q.INST [`n` |-> `SUC t.vs_inst_idx`] o
-        MATCH_MP taint_agree_inst_idx) >> simp[set_var_taint_def])
+        MATCH_MP taint_agree_inst_idx) >> simp[set_var_taint_def, update_var_def])
   >- (mp_tac (Q.INST [`next` |-> `inst1`, `t'` |-> `update_var out y t`]
         m2v_next_slots) >> simp[] >>
       impl_tac >- (fs[active_inst_def, update_var_preserves] >> metis_tac[]) >> simp[])
@@ -986,7 +987,7 @@ Proof
   gvs[lookup_var_def, alloca_bridge_def] >> metis_tac[]
 QED
 
-Triviality m2v_scratch_step_bridge:
+Theorem m2v_scratch_step_bridge:
   step_inst fuel C inst s = OK t /\ wf_function fn /\ ssa_form fn /\
   MEM inst (fn_insts fn) /\ alloca_bridge fn s /\ alloca_inv s /\
   s.vs_alloca_next < dimword (:256) ==> alloca_bridge fn t
@@ -1004,10 +1005,14 @@ Proof
   metis_tac[alloca_bridge_step]
 QED
 
-Triviality m2v_raw_alloca_bridge:
+val m2v_src_ok_back = ``!u v:venom_state.
+  LENGTH v.vs_gas_readings <= LENGTH u.vs_gas_readings /\ src_ok v ==> src_ok u``;
+
+Theorem m2v_raw_alloca_bridge_where:
   !vs C fn inst s.
     raw_reachable vs C fn inst s ==>
-    o1_initial_state_ok vs /\ mem_inv raw_mem_ok C vs /\
+    o1_initial_state_ok vs /\ ^m2v_src_ok_back /\ src_ok s /\
+    mem_inv (\ctx fn i s. src_ok s ==> raw_mem_ok ctx fn i s) C vs /\
     (!f. MEM f C.ctx_functions ==> wf_function f /\ ssa_form f) ==>
     alloca_bridge fn s
 Proof
@@ -1018,25 +1023,40 @@ Proof
                             vs_inst_idx := 0|>` >> simp[] >>
       irule alloca_bridge_undef >> fs[o1_initial_state_ok_def, lookup_var_def])
   >- (rpt strip_tac >> simp[vs_inst_idx_update_transparent_export] >>
+      `src_ok s` by (drule o2ConcretizeCutScratchTheory.raw_step_src_ok_back >> strip_tac >>
+        qpat_x_assum `!fuel C i s t. _` irule >> qexistsl_tac [`C`,`fuel`,`inst`, `s'`] >> simp[] >>
+        qpat_x_assum `!u v. LENGTH _ <= _ /\ _ ==> _` irule >> goal_assum (drule_at Any) >> simp[]) >>
       drule_all raw_reachable_members >> strip_tac >>
       irule m2v_scratch_step_bridge >>
       rpt conj_tac >- metis_tac[] >- metis_tac[] >>
       qexistsl_tac [`C`, `fuel`, `inst`, `s`] >> simp[] >>
-      fs[mem_inv_raw_reachable, o1_initial_state_ok_def] >>
+      gvs[mem_inv_raw_reachable, o1_initial_state_ok_def] >>
       metis_tac[raw_mem_ok_def, ld_raw_reachable_alloca_inv, alloca_inv_empty])
-  >- (rpt strip_tac >> drule_all raw_reachable_members >> strip_tac >>
+  >- (rpt strip_tac >> `src_ok s` by (drule o2ConcretizeCutScratchTheory.raw_step_src_ok_back >> strip_tac >> metis_tac[]) >>
+      drule_all raw_reachable_members >> strip_tac >>
       irule m2v_scratch_enters_block_bridge >>
       conj_tac >- metis_tac[] >>
       qexists_tac `s'` >> simp[] >>
       irule m2v_scratch_step_bridge >>
       rpt conj_tac >- metis_tac[] >- metis_tac[] >>
       qexistsl_tac [`C`, `fuel`, `inst`, `s`] >> simp[] >>
-      fs[mem_inv_raw_reachable, o1_initial_state_ok_def] >>
+      gvs[mem_inv_raw_reachable, o1_initial_state_ok_def] >>
       metis_tac[raw_mem_ok_def, ld_raw_reachable_alloca_inv, alloca_inv_empty]) >>
   rpt strip_tac >> irule m2v_scratch_enters_block_bridge >>
   conj_tac >- metis_tac[lookup_function_MEM] >>
   qexists_tac `cs` >> simp[] >>
   irule alloca_bridge_undef >> gvs[setup_callee_def, lookup_var_def, AllCaseEqs()]
+QED
+
+Theorem m2v_raw_alloca_bridge:
+  !vs C fn inst s.
+    raw_reachable vs C fn inst s ==>
+    o1_initial_state_ok vs /\ mem_inv raw_mem_ok C vs /\
+    (!f. MEM f C.ctx_functions ==> wf_function f /\ ssa_form f) ==>
+    alloca_bridge fn s
+Proof
+  rpt gen_tac >> disch_tac >> drule (Q.INST [`src_ok` |-> `K T:venom_state -> bool`] m2v_raw_alloca_bridge_where) >>
+  simp[mem_inv_raw_reachable]
 QED
 
 Triviality m2v_alloca_taint_fields:
