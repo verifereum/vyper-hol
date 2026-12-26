@@ -199,6 +199,500 @@ Definition scfg_visit_relation_pair_def:
         scfg_own_sim f St m us ws
 End
 
+(* The ghost half of scfg_own_sim at a converted PHI, taints: an ASSIGN of op
+   writes what phis_taint writes for a PHI p selecting op, and nothing else.
+   Its last hypothesis is the reading order: op reads the same before the
+   block and at the ASSIGN. *)
+Theorem scfg_assign_step_taint[local]:
+  i.inst_opcode = ASSIGN /\ i.inst_operands = [op] /\
+  step_inst_base i s = OK s' /\
+  p.inst_outputs = i.inst_outputs /\
+  resolve_phi lbl p.inst_operands = SOME op /\
+  op_taint tn op = op_taint T0 op ==>
+  step_taint i s s' tn =
+    tn with t_var :=
+      set_var_taint tn.t_var p.inst_outputs (phi_taint (SOME lbl) T0 p)
+Proof
+  strip_tac >>
+  `?out w. i.inst_outputs = [out] /\ eval_operand op s = SOME w /\
+           s' = update_var out w s` by
+    (qpat_x_assum `step_inst_base i s = OK s'` mp_tac >>
+     simp[step_inst_base_def, AllCaseEqs()] >> metis_tac[]) >>
+  gvs[phi_taint_def] >>
+  metis_tac[cj 2 lowerDloadPtrOrdinaryTheory.assign_ghost_updates]
+QED
+
+Triviality scfg_first_prov_single:
+  first_prov G [op] = op_prov G op
+Proof
+  Cases_on `op_prov G op` >> simp[first_prov_def]
+QED
+
+Triviality scfg_phi_ghost_write_commute:
+  !ps G tn.
+    EVERY (\i. !x. MEM x outs ==>
+      ~MEM x i.inst_outputs /\
+      resolve_phi p i.inst_operands <> SOME (Var x)) ps ==>
+    phis_prov (SOME p) (set_prov G outs r) ps =
+      set_prov (phis_prov (SOME p) G ps) outs r /\
+    phis_taint (SOME p)
+      (tn with t_var := set_var_taint tn.t_var outs m) ps =
+      set_var_taint (phis_taint (SOME p) tn ps) outs m
+Proof
+  Induct >> simp[phis_prov_def, phis_taint_def] >> rpt strip_tac >>
+  Cases_on `h.inst_opcode = PHI` >> simp[phis_prov_def,phis_taint_def] >>
+  `phi_prov (SOME p) (set_prov G outs r) h = phi_prov (SOME p) G h /\
+   phi_taint (SOME p) (tn with t_var := set_var_taint tn.t_var outs m) h =
+     phi_taint (SOME p) tn h` by
+    (simp[phi_prov_def,phi_taint_def] >>
+     Cases_on `resolve_phi p h.inst_operands` >> simp[] >>
+     Cases_on `x` >>
+     gvs[op_prov_def,op_taint_def,o1FrameLockstepTheory.FLOOKUP_set_prov,
+        o2Keep2StepTheory.FLOOKUP_set_var_taint] >> metis_tac[]) >>
+  simp[] >> rw[fmap_eq_flookup,o1FrameLockstepTheory.FLOOKUP_set_prov,
+    o2Keep2StepTheory.FLOOKUP_set_var_taint] >> metis_tac[]
+QED
+
+Triviality scfg_phi_ghost_fold:
+  !ps G tn.
+    EVERY (\i. i.inst_opcode = PHI) ps /\
+    ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) ps)) /\
+    (!i j x. MEM i ps /\ MEM j ps /\ MEM x i.inst_outputs ==>
+      resolve_phi p j.inst_operands <> SOME (Var x)) ==>
+    FOLDL
+      (\(G,tn) i. (set_prov G i.inst_outputs (phi_prov (SOME p) G i),
+         tn with t_var := set_var_taint tn.t_var i.inst_outputs
+                          (phi_taint (SOME p) tn i))) (G,tn) ps =
+    (phis_prov (SOME p) G ps, tn with t_var := phis_taint (SOME p) tn ps)
+Proof
+  Induct >> simp[phis_prov_def,phis_taint_def] >> rpt strip_tac >>
+  `EVERY (\i. !x. MEM x h.inst_outputs ==>
+       ~MEM x i.inst_outputs /\
+       resolve_phi p i.inst_operands <> SOME (Var x)) ps` by
+    (fs[EVERY_MEM,ALL_DISTINCT_APPEND,MEM_FLAT,MEM_MAP] >> metis_tac[]) >>
+  first_x_assum (qspecl_then
+    [`set_prov G h.inst_outputs (phi_prov (SOME p) G h)`,
+     `tn with t_var := set_var_taint tn.t_var h.inst_outputs (phi_taint (SOME p) tn h)`] mp_tac) >>
+  impl_tac >- (fs[ALL_DISTINCT_APPEND] >> metis_tac[]) >>
+  disch_then SUBST1_TAC >>
+  simp[phis_prov_def,phis_taint_def,scfg_phi_ghost_write_commute]
+QED
+
+Triviality scfg_phi_assign_ghost_step:
+  i.inst_opcode = PHI /\ phi_well_formed i.inst_operands /\
+  MEM p actual_preds /\ resolve_phi p i.inst_operands = SOME op0 /\
+  a = fix_phi_inst actual_preds i /\ a.inst_opcode = ASSIGN /\
+  step_inst_base a s = OK t ==>
+  step_prov PG G a t = set_prov G i.inst_outputs (phi_prov (SOME p) G i) /\
+  step_taint a s t tn = tn with t_var :=
+    set_var_taint tn.t_var i.inst_outputs (phi_taint (SOME p) tn i)
+Proof
+  strip_tac >>
+  `filter_phi_ops actual_preds i.inst_operands = [Label p;op0]` by
+    (irule (cj 3 simplifyCfgPhiBlockSemanticsTheory.scfg_fix_phi_covered_shape) >> gvs[]) >>
+  `a.inst_operands = [op0]` by
+    (qpat_assum `a = _` (fn th => simp[th,fix_phi_inst_def])) >>
+  `a.inst_outputs = i.inst_outputs` by
+    (qpat_assum `a = _` (fn th => simp[th,fix_phi_inst_def])) >>
+  conj_tac
+  >- simp[step_prov_def,out_prov_def,scfg_first_prov_single,phi_prov_def] >>
+  irule scfg_assign_step_taint >> metis_tac[]
+QED
+
+Triviality scfg_own_ghost_assign_last:
+  own_visit_ghosts call PG G0 tn0 L (SUC k) G' tn' /\
+  EL k L = (e,g,i,s) /\ i.inst_opcode = ASSIGN ==>
+  ?G tn t. own_visit_ghosts call PG G0 tn0 L k G tn /\
+    step_inst_base i s = OK t /\
+    G' = step_prov PG G i t /\ tn' = step_taint i s t tn
+Proof
+  strip_tac >>
+  qpat_x_assum `own_visit_ghosts _ _ _ _ _ _ _ _` mp_tac >>
+  simp[Once own_visit_ghosts_cases,is_terminator_def] >>
+  metis_tac[]
+QED
+
+Triviality scfg_own_phi_assign_slice:
+  !ps G' tn'.
+    own_visit_ghosts call PG G0 tn0 L (k + LENGTH ps) G' tn' /\
+    EVERY (\i. i.inst_opcode = PHI /\ phi_well_formed i.inst_operands /\
+      (?op0. resolve_phi p i.inst_operands = SOME op0) /\
+      (fix_phi_inst actual_preds i).inst_opcode = ASSIGN) ps /\
+    MEM p actual_preds /\
+    (!j. j < LENGTH ps ==> ?e g s.
+       EL (k+j) L = (e,g,fix_phi_inst actual_preds (EL j ps),s)) ==>
+    ?G tn. own_visit_ghosts call PG G0 tn0 L k G tn /\
+      (G',tn') = FOLDL
+        (\(G,tn) i. (set_prov G i.inst_outputs (phi_prov (SOME p) G i),
+         tn with t_var := set_var_taint tn.t_var i.inst_outputs
+                          (phi_taint (SOME p) tn i))) (G,tn) ps
+Proof
+  Induct using SNOC_INDUCT >- simp[] >>
+  simp[SNOC_APPEND,EVERY_APPEND,EL_APPEND,arithmeticTheory.ADD_CLAUSES] >> rpt strip_tac >>
+  rename1 `h.inst_opcode = PHI` >>
+  `?e g s. EL (k + LENGTH ps) L = (e,g,fix_phi_inst actual_preds h,s)` by
+    (first_x_assum (qspec_then `LENGTH ps` mp_tac) >> simp[]) >>
+  drule_all scfg_own_ghost_assign_last >> strip_tac >>
+  `?G0' tn0'. own_visit_ghosts call PG G0 tn0 L k G0' tn0' /\
+      (G,tn) = FOLDL
+        (\(G,tn) i. (set_prov G i.inst_outputs (phi_prov (SOME p) G i),
+         tn with t_var := set_var_taint tn.t_var i.inst_outputs
+                          (phi_taint (SOME p) tn i))) (G0',tn0') ps` by
+    (first_x_assum irule >> simp[] >> rpt strip_tac >>
+     first_x_assum (qspec_then `j` mp_tac) >> simp[]) >>
+  mp_tac (Q.INST [`i` |-> `h`, `a` |-> `fix_phi_inst actual_preds h`] scfg_phi_assign_ghost_step) >>
+  simp[] >> strip_tac >>
+  qexistsl_tac [`G0'`,`tn0'`] >>
+  simp[FOLDL_APPEND] >> qpat_x_assum `(G,tn) = _` (fn th => simp[GSYM th])
+QED
+
+Triviality scfg_own_phi_assign_prefix:
+  own_visit_ghosts call PG G0 tn0 L (k + LENGTH ps) G' tn' /\
+  EVERY (\i. i.inst_opcode = PHI /\ phi_well_formed i.inst_operands /\
+    (?op0. resolve_phi p i.inst_operands = SOME op0) /\
+    (fix_phi_inst actual_preds i).inst_opcode = ASSIGN) ps /\
+  MEM p actual_preds /\ ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) ps)) /\
+  (!i j x. MEM i ps /\ MEM j ps /\ MEM x i.inst_outputs ==>
+    resolve_phi p j.inst_operands <> SOME (Var x)) /\
+  (!j. j < LENGTH ps ==> ?e g s.
+    EL (k+j) L = (e,g,fix_phi_inst actual_preds (EL j ps),s)) ==>
+  ?G tn. own_visit_ghosts call PG G0 tn0 L k G tn /\
+    G' = phis_prov (SOME p) G ps /\
+    tn' = tn with t_var := phis_taint (SOME p) tn ps
+Proof
+  strip_tac >> drule_all scfg_own_phi_assign_slice >> strip_tac >>
+  mp_tac (Q.SPECL [`ps`,`G`,`tn`] scfg_phi_ghost_fold) >>
+  simp[] >> impl_tac >- (fs[EVERY_MEM] >> metis_tac[]) >> strip_tac >>
+  qexistsl_tac [`G`,`tn`] >> gvs[]
+QED
+
+Triviality scfg_own_ghost_block_last:
+  own_visit_ghosts call PG G0 tn0 L (SUC k) G' tn' /\
+  EL k L = (e,g,i,s) /\ is_terminator i.inst_opcode /\
+  step_inst_base i s = OK t ==>
+  ?G tn. own_visit_ghosts call PG G0 tn0 L k G tn /\
+    G' = entry_prov g t G /\ tn' = entry_taint_vars g t tn
+Proof
+  strip_tac >>
+  `i.inst_opcode <> INVOKE` by (strip_tac >> fs[is_terminator_def]) >>
+  qpat_x_assum `own_visit_ghosts _ _ _ _ _ _ _ _` mp_tac >>
+  simp[Once own_visit_ghosts_cases] >> metis_tac[]
+QED
+
+Triviality scfg_selected_phi_ghosts:
+  !ps qs. LIST_REL (\i j.
+    i.inst_opcode = PHI /\ j.inst_opcode = PHI /\
+    i.inst_outputs = j.inst_outputs /\
+    OPTION_BIND prev (\p. resolve_phi p i.inst_operands) =
+    OPTION_BIND next (\q. resolve_phi q j.inst_operands)) ps qs ==>
+  phis_prov prev G ps = phis_prov next G qs /\
+  phis_taint prev tn ps = phis_taint next tn qs
+Proof
+  Induct >> Cases_on `qs` >> simp[phis_prov_def, phis_taint_def] >>
+  rpt gen_tac >> strip_tac >>
+  rename1 `i.inst_outputs = j.inst_outputs` >>
+  simp[phis_prov_def, phis_taint_def] >>
+  `phi_prov prev G i = phi_prov next G j /\
+   phi_taint prev tn i = phi_taint next tn j` by
+    (Cases_on `prev` >> Cases_on `next` >>
+     fs[phi_prov_def, phi_taint_def, optionTheory.OPTION_BIND_def] >>
+     CASE_TAC >> gvs[]) >>
+  first_x_assum drule >> simp[]
+QED
+
+Triviality scfg_retained_phi_operands:
+  MEM p actual_preds /\
+  EVERY (\i. i.inst_opcode = PHI /\ phi_well_formed i.inst_operands /\
+    (fix_phi_inst actual_preds i).inst_opcode = PHI) ps ==>
+  LIST_REL (\i j. i.inst_opcode = PHI /\ j.inst_opcode = PHI /\
+    i.inst_outputs = j.inst_outputs /\
+    OPTION_BIND (SOME p) (\q. resolve_phi q i.inst_operands) =
+    OPTION_BIND (SOME p) (\q. resolve_phi q j.inst_operands))
+    ps (MAP (fix_phi_inst actual_preds) ps)
+Proof
+  simp[EVERY_MEM] >> strip_tac >>
+  simp[LIST_REL_EL_EQN, EL_MAP, optionTheory.OPTION_BIND_def] >>
+  qx_gen_tac `n` >> strip_tac >>
+  `MEM (EL n ps) ps` by simp[EL_MEM] >>
+  first_x_assum drule >> strip_tac >>
+  `((fix_phi_inst actual_preds (EL n ps)).inst_opcode <> NOP)` by simp[] >>
+  simp[simplifyCfgPhiBlockSemanticsTheory.scfg_fix_phi_outputs,
+       simplifyCfgPhiSemanticsTheory.scfg_fix_phi_retained_resolve]
+QED
+
+Triviality scfg_phi_entry_snapshot:
+  lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\ s.vs_prev_bb = prev /\
+  ps = TAKE (phi_prefix_length bb.bb_instructions) bb.bb_instructions ==>
+  entry_prov f s G = phis_prov prev G ps /\
+  entry_taint_vars f s tn = tn with t_var := phis_taint prev tn ps
+Proof
+  strip_tac >> simp[entry_prov_def, entry_taint_vars_def] >>
+  CONV_TAC (LAND_CONV (LAND_CONV (ONCE_REWRITE_CONV [ptrPhiUpdateTheory.phis_prov_prefix]))) >>
+  CONV_TAC (RAND_CONV (LAND_CONV (ONCE_REWRITE_CONV [ptrPhiUpdateTheory.phis_taint_prefix]))) >>
+  simp[]
+QED
+
+(* Retained PHIs can read a different predecessor label after a merge or
+   bypass. Their output names and selected operands are the comparison. *)
+Triviality scfg_retained_phi_entry_ghosts:
+  lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
+  lookup_block t.vs_current_bb g.fn_blocks = SOME fb /\
+  LIST_REL (\i j. i.inst_opcode = PHI /\ j.inst_opcode = PHI /\
+    i.inst_outputs = j.inst_outputs /\
+    OPTION_BIND s.vs_prev_bb (\p. resolve_phi p i.inst_operands) =
+    OPTION_BIND t.vs_prev_bb (\q. resolve_phi q j.inst_operands))
+    (TAKE (phi_prefix_length bb.bb_instructions) bb.bb_instructions)
+    (TAKE (phi_prefix_length fb.bb_instructions) fb.bb_instructions) ==>
+  entry_prov f s G = entry_prov g t G /\
+  entry_taint_vars f s tn = entry_taint_vars g t tn
+Proof
+  strip_tac >> simp[entry_prov_def, entry_taint_vars_def] >>
+  pure_once_rewrite_tac[ptrPhiUpdateTheory.phis_prov_prefix, ptrPhiUpdateTheory.phis_taint_prefix] >>
+  metis_tac[scfg_selected_phi_ghosts]
+QED
+
+Triviality scfg_phi_repair_mode:
+  wf_function f /\ fn_inst_wf f /\ simplify_cfg_fn_ok f /\
+  all_reachable f /\ MEM bb f.fn_blocks /\
+  ps = TAKE (phi_prefix_length bb.bb_instructions) bb.bb_instructions /\
+  actual_preds = pred_labels f bb.bb_label /\ MEM p actual_preds /\
+  (!i. MEM i ps ==> ALL_DISTINCT (MAP FST (phi_pairs i.inst_operands))) ==>
+  ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) ps)) /\
+  (EVERY (\i. i.inst_opcode = PHI /\ phi_well_formed i.inst_operands /\
+     (?op. resolve_phi p i.inst_operands = SOME op) /\
+     (fix_phi_inst actual_preds i).inst_opcode = ASSIGN) ps /\
+   (!i j x. MEM i ps /\ MEM j ps /\ MEM x i.inst_outputs ==>
+      resolve_phi p j.inst_operands <> SOME (Var x)) \/
+   EVERY (\i. i.inst_opcode = PHI /\ phi_well_formed i.inst_operands /\
+     (fix_phi_inst actual_preds i).inst_opcode = PHI) ps)
+Proof
+  strip_tac >>
+  `EVERY (\i. i.inst_opcode = PHI) ps` by
+    simp[analysisSimProofsBaseTheory.phi_prefix_all_phi] >>
+  `!i. MEM i ps ==> MEM i bb.bb_instructions /\ i.inst_opcode = PHI /\
+       phi_well_formed i.inst_operands /\
+       EVERY (\q. ?op. resolve_phi q i.inst_operands = SOME op) actual_preds` by
+    (gen_tac >> strip_tac >>
+     `MEM i bb.bb_instructions /\ i.inst_opcode = PHI` by
+       (conj_tac
+        >- metis_tac[TAKE_DROP, MEM_APPEND] >>
+        fs[EVERY_MEM]) >>
+     `inst_wf i` by (fs[fn_inst_wf_def, EVERY_MEM] >> metis_tac[]) >>
+     simp[] >> conj_tac >- gvs[inst_wf_def] >>
+     gvs[] >> irule simplifyCfgPhiBlockSemanticsTheory.scfg_reachable_pred_coverage >>
+     fs[cfgWfTheory.all_reachable_def]) >>
+  conj_tac
+  >- (gvs[] >> irule simplifyCfgPhiSemanticsTheory.scfg_phi_prefix_outputs_distinct >>
+      qexists_tac `f` >> fs[cfgWfTheory.all_reachable_def]) >>
+  `ALL_DISTINCT actual_preds` by
+    metis_tac[simplifyCfgPhiBlockSemanticsTheory.scfg_pred_labels_distinct] >>
+  `EVERY (\i. (fix_phi_inst actual_preds i).inst_opcode = ASSIGN) ps \/
+   EVERY (\i. (fix_phi_inst actual_preds i).inst_opcode = PHI) ps` by
+    (irule scfg_phi_uniform_repair >> simp[] >> metis_tac[]) >>
+  pop_assum strip_assume_tac
+  >- (disj1_tac >> fs[EVERY_MEM] >>
+      rpt strip_tac >>
+      mp_tac (Q.INST [`fn` |-> `f`, `bb` |-> `bb`, `i` |-> `j`, `j` |-> `i`, `v` |-> `x`]
+        simplifyCfgPhiBlockSemanticsTheory.scfg_covered_conversion_source_separate) >>
+      fs[cfgWfTheory.all_reachable_def, EVERY_MEM] >> metis_tac[]) >>
+  disj2_tac >> fs[EVERY_MEM] >> metis_tac[]
+QED
+
+Triviality scfg_chain_selected_phi_ghosts:
+  wf_function f /\ fn_inst_wf f /\ simplify_cfg_fn_ok f /\ can_merge_blocks f a b /\
+  MEM a f.fn_blocks /\ MEM b f.fn_blocks /\
+  lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\ s.vs_current_bb <> b.bb_label /\
+  (!i l. MEM i bb.bb_instructions /\ i.inst_opcode = PHI /\
+    MEM (Label l) i.inst_operands ==> fn_cfg_edge f l bb.bb_label) /\
+  s.vs_prev_bb = SOME p /\ fn_cfg_edge f p s.vs_current_bb ==>
+  phis_prov (SOME (if p = b.bb_label then a.bb_label else p)) G
+    (scfg_chain_block a b bb).bb_instructions = phis_prov (SOME p) G bb.bb_instructions /\
+  phis_taint (SOME (if p = b.bb_label then a.bb_label else p)) tn
+    (scfg_chain_block a b bb).bb_instructions = phis_taint (SOME p) tn bb.bb_instructions
+Proof
+  strip_tac >>
+  `bb.bb_label = s.vs_current_bb /\ bb_well_formed bb` by
+    metis_tac[lookup_block_member_label, venomExecProofsTheory.wf_function_bb_well_formed] >>
+  `phi_prefix_length (scfg_chain_block a b bb).bb_instructions =
+     phi_prefix_length bb.bb_instructions` by
+    (mp_tac (Q.INST [`n` |-> `0`] o2ScfgDjumpMergeEntryTheory.scfg_djmp_chain_eval_phis) >>
+     simp[] >> metis_tac[]) >>
+  qabbrev_tac `n = phi_prefix_length bb.bb_instructions` >>
+  `TAKE n (scfg_chain_block a b bb).bb_instructions =
+     MAP (scfg_phi_image a b bb.bb_label) (TAKE n bb.bb_instructions)` by
+    (simp[simplifyCfgMergePathsTheory.scfg_chain_block_def, GSYM MAP_TAKE] >>
+     Cases_on `s.vs_current_bb = a.bb_label` >> simp[] >>
+     `bb = a` by metis_tac[wf_function_def, venomExecProofsTheory.same_label_same_block,
+                           lookup_block_member_label] >>
+     qpat_x_assum `bb = a` SUBST_ALL_TAC >>
+     `n <= LENGTH (FRONT a.bb_instructions)` by
+       (imp_res_tac venomExecProofsTheory.phi_prefix_length_lt_wf >>
+        fs[Abbr `n`, bb_well_formed_def, LENGTH_FRONT] >> decide_tac) >>
+     AP_TERM_TAC >>
+     `TAKE n (FRONT a.bb_instructions ++ b.bb_instructions) =
+        TAKE n (FRONT a.bb_instructions)` by (irule TAKE_APPEND1 >> first_assum ACCEPT_TAC) >>
+     pop_assum SUBST1_TAC >> irule TAKE_FRONT >>
+     fs[bb_well_formed_def, LENGTH_FRONT] >> Cases_on `a.bb_instructions` >> fs[] >> decide_tac) >>
+  pure_once_rewrite_tac[ptrPhiUpdateTheory.phis_prov_prefix, ptrPhiUpdateTheory.phis_taint_prefix] >>
+  simp[] >> irule scfg_selected_phi_ghosts >>
+  simp[LIST_REL_EL_EQN, EL_MAP, optionTheory.OPTION_BIND_def] >>
+  rpt strip_tac >> rename1 `j < LENGTH (TAKE n bb.bb_instructions)` >>
+  `j < n /\ j < LENGTH bb.bb_instructions` by fs[LENGTH_TAKE_EQ, AllCaseEqs()] >>
+  simp[EL_TAKE] >>
+  `MEM (EL j bb.bb_instructions) bb.bb_instructions /\
+   (EL j bb.bb_instructions).inst_opcode = PHI` by
+    (simp[EL_MEM] >> metis_tac[venomExecProofsTheory.phi_prefix_length_el_phi, Abbr `n`]) >>
+  simp[] >>
+  qpat_x_assum `bb.bb_label = s.vs_current_bb` (SUBST_ALL_TAC o SYM) >>
+  match_mp_tac (Q.INST [`f` |-> `f`, `bb` |-> `bb`]
+    o2ScfgDjumpMergeEntryTheory.chain_phi_resolve) >>
+  `inst_wf (EL j bb.bb_instructions)` by
+    (fs[fn_inst_wf_def, EVERY_MEM] >> metis_tac[lookup_block_member_label]) >>
+  gvs[can_merge_blocks_def, inst_wf_def] >> metis_tac[]
+QED
+
+Triviality scfg_bypass_selected_phi_ghosts:
+  scfg_bypass_hyp f a b f' /\ MEM bb f.fn_blocks /\ fn_cfg_edge f p bb.bb_label ==>
+  phis_prov (SOME (if p = b.bb_label then a.bb_label else p)) G
+    (scfg_bypass_block a b bb).bb_instructions = phis_prov (SOME p) G bb.bb_instructions /\
+  phis_taint (SOME (if p = b.bb_label then a.bb_label else p)) tn
+    (scfg_bypass_block a b bb).bb_instructions = phis_taint (SOME p) tn bb.bb_instructions
+Proof
+  strip_tac >>
+  pure_once_rewrite_tac[ptrPhiUpdateTheory.phis_prov_prefix, ptrPhiUpdateTheory.phis_taint_prefix] >>
+  simp[simplifyCfgBypassEntryTheory.scfg_bypass_phi_prefix_length,
+       simplifyCfgBypassClosureTheory.scfg_bypass_block_def, GSYM MAP_TAKE] >>
+  irule scfg_selected_phi_ghosts >>
+  simp[LIST_REL_EL_EQN, EL_MAP, optionTheory.OPTION_BIND_def] >>
+  rpt strip_tac >> rename1 `j < LENGTH (TAKE _ bb.bb_instructions)` >>
+  `j < phi_prefix_length bb.bb_instructions /\ j < LENGTH bb.bb_instructions` by
+    fs[LENGTH_TAKE_EQ, AllCaseEqs()] >>
+  simp[EL_TAKE] >> qabbrev_tac `i = EL j bb.bb_instructions` >>
+  `MEM i bb.bb_instructions /\ i.inst_opcode = PHI` by
+    simp[Abbr `i`, EL_MEM, venomExecProofsTheory.phi_prefix_length_el_phi] >>
+  simp[simplifyCfgBypassPhiClosureTheory.scfg_bypass_image_phi,
+       simplifyCfgStructTheory.update_phi_bypass_shape] >>
+  `scfg_normalized f /\ wf_function f` by
+    metis_tac[simplifyCfgBypassClosureTheory.scfg_bypass_hyp_def,
+              simplifyCfgBypassClosureTheory.scfg_bypass_old_static,
+              simplifyCfgStaticInterfaceTheory.scfg_static_wf] >>
+  Cases_on `bb.bb_label = HD (bb_succs b)`
+  >- (`bb_well_formed bb /\ phi_values_agree a.bb_label b.bb_label bb.bb_instructions /\
+       a.bb_label <> b.bb_label` by
+        (fs[simplifyCfgBypassClosureTheory.scfg_bypass_hyp_def] >> gvs[] >>
+         metis_tac[lookup_block_member_label, venomExecProofsTheory.same_label_same_block,
+                   wf_function_def, simplifyCfgDataflowTheory.can_bypass_jump_labels_distinct]) >>
+      `phi_well_formed i.inst_operands /\ ?op. resolve_phi p i.inst_operands = SOME op` by
+        metis_tac[simplifyCfgBypassEntryTheory.scfg_normalized_phi_selection] >>
+      simp[simplifyCfgStructTheory.update_phi_bypass_shape] >>
+      metis_tac[simplifyCfgBypassPhiTheory.scfg_update_phi_bypass_selected]) >>
+  `p <> b.bb_label` by
+    (fs[simplifyCfgBypassClosureTheory.scfg_bypass_hyp_def] >> gvs[] >>
+     metis_tac[simplifyCfgBypassPathsTheory.scfg_bypass_outgoing, wf_function_def]) >>
+  simp[]
+QED
+
+Triviality scfg_own_retained_phi_entry:
+  own_visit_ghosts call PG G0 tn0 ws (SUC k) G' tn' /\
+  SUC l < LENGTH us /\ EL k ws = (e',g,j,u) /\ EL l us = (e,f,i,s) /\
+  is_terminator j.inst_opcode /\ step_inst_base j u = OK v /\
+  is_terminator i.inst_opcode /\ step_inst_base i s = OK t /\
+  (!G tn. own_visit_ghosts call PG G0 tn0 ws k G tn ==>
+          own_visit_ghosts call PG G0 tn0 us l G tn) /\
+  (!G tn. entry_prov f t G = entry_prov g v G /\
+          entry_taint_vars f t tn = entry_taint_vars g v tn) ==>
+  own_visit_ghosts call PG G0 tn0 us (SUC l) G' tn'
+Proof
+  strip_tac >> drule_all scfg_own_ghost_block_last >>
+  disch_then (qx_choosel_then [`G`, `tn`] strip_assume_tac) >>
+  metis_tac[cj 3 own_visit_ghosts_rules]
+QED
+
+(* The source takes its PHI snapshot at the terminator. The target takes
+   the corresponding snapshot at entry or finishes it via its ASSIGNs. *)
+Triviality scfg_own_phi_repair_entry:
+  own_visit_ghosts call PG G0 tn0 ws (SUC k + LENGTH cs) G' tn' /\
+  SUC l < LENGTH us /\
+  EL k ws = (e',g,i,s) /\ EL l us = (e,f,i,s) /\
+  is_terminator i.inst_opcode /\ step_inst_base i s = OK t /\
+  (!G tn. own_visit_ghosts call PG G0 tn0 ws k G tn ==>
+          own_visit_ghosts call PG G0 tn0 us l G tn) /\
+  lookup_block t.vs_current_bb f.fn_blocks = SOME bb /\
+  lookup_block t.vs_current_bb g.fn_blocks = SOME (fix_phis_in_block actual_preds bb) /\
+  t.vs_prev_bb = SOME p /\ wf_function f /\ fn_inst_wf f /\
+  simplify_cfg_fn_ok f /\ all_reachable f /\
+  actual_preds = pred_labels f bb.bb_label /\ MEM p actual_preds /\
+  ps = TAKE (phi_prefix_length bb.bb_instructions) bb.bb_instructions /\
+  (!i. MEM i ps ==> ALL_DISTINCT (MAP FST (phi_pairs i.inst_operands))) /\
+  cs = FILTER (\i. (fix_phi_inst actual_preds i).inst_opcode <> PHI) ps /\
+  (!j. j < LENGTH cs ==> ?e h u.
+    EL (SUC k + j) ws = (e,h,fix_phi_inst actual_preds (EL j cs),u)) ==>
+  own_visit_ghosts call PG G0 tn0 us (SUC l) G' tn'
+Proof
+  strip_tac >>
+  `MEM bb f.fn_blocks /\ bb_well_formed bb` by
+    metis_tac[venomExecProofsTheory.wf_function_bb_well_formed, lookup_block_member_label] >>
+  mp_tac scfg_phi_repair_mode >> impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
+  qabbrev_tac `tail = DROP (phi_prefix_length bb.bb_instructions) bb.bb_instructions` >>
+  `bb.bb_instructions = ps ++ tail /\ EVERY (\i. i.inst_opcode <> PHI) tail` by
+    (simp[Abbr `tail`] >> irule simplifyCfgFixupStaticTheory.scfg_phi_suffix_nonphi >>
+     fs[bb_well_formed_def]) >>
+  qabbrev_tac `rs = FILTER (\i. (fix_phi_inst actual_preds i).inst_opcode = PHI) ps` >>
+  ` (fix_phis_in_block actual_preds bb).bb_instructions =
+     MAP (fix_phi_inst actual_preds) rs ++ MAP (fix_phi_inst actual_preds) cs ++ tail` by
+     (qpat_x_assum `ps = TAKE _ _` kall_tac >>
+      match_mp_tac (Q.INST [`ps` |-> `ps`]
+        simplifyCfgPhiBlockSemanticsTheory.scfg_fix_phis_partition_instructions) >>
+      simp[Abbr `rs`]) >>
+  qpat_x_assum `bb.bb_instructions = ps ++ tail` kall_tac >>
+  qpat_x_assum `actual_preds = pred_labels _ _` kall_tac
+  >- (`rs = [] /\ cs = ps` by
+        (qpat_assum `cs = FILTER _ ps` SUBST1_TAC >>
+         qpat_assum `EVERY _ ps` mp_tac >>
+         simp_tac (srw_ss()) [Abbr `rs`, FILTER_EQ_ID, FILTER_EQ_NIL, EVERY_MEM] >>
+         metis_tac[]) >>
+      pop_assum (map_every SUBST_ALL_TAC o CONJUNCTS) >>
+      qpat_x_assum `ps = FILTER _ ps` kall_tac >>
+      `EVERY (\i. i.inst_opcode <> PHI) (fix_phis_in_block actual_preds bb).bb_instructions` by
+        (qpat_x_assum `ps = TAKE _ _` kall_tac >> fs[EVERY_MAP, EVERY_MEM, MEM_MAP] >>
+         rpt strip_tac >> res_tac >> gvs[]) >>
+      mp_tac (Q.INST [`k` |-> `SUC k`, `L` |-> `ws`] scfg_own_phi_assign_prefix) >>
+      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      disch_then (qx_choosel_then [`Gentry`, `tnentry`] strip_assume_tac) >>
+      drule_all scfg_own_ghost_block_last >>
+      disch_then (qx_choosel_then [`Gprev`, `tnprev`] strip_assume_tac) >>
+      `entry_prov g t Gprev = Gprev /\ entry_taint_vars g t tnprev = tnprev` by
+        simp[entry_prov_def, entry_taint_vars_def, scfg_phis_prov_no_phi, scfg_phis_taint_no_phi] >>
+      `entry_prov f t Gprev = phis_prov (SOME p) Gprev ps /\
+       entry_taint_vars f t tnprev = tnprev with t_var := phis_taint (SOME p) tnprev ps` by
+        (match_mp_tac (Q.INST [`bb` |-> `bb`] scfg_phi_entry_snapshot) >> simp[]) >>
+      `own_visit_ghosts call PG G0 tn0 us (SUC l)
+         (entry_prov f t Gprev) (entry_taint_vars f t tnprev)` by
+        (irule (cj 3 own_visit_ghosts_rules) >> simp[] >> metis_tac[]) >>
+      gvs[]) >>
+  `rs = ps /\ cs = []` by
+    (qpat_assum `cs = FILTER _ ps` SUBST1_TAC >>
+     qpat_assum `EVERY _ ps` mp_tac >>
+     simp_tac (srw_ss()) [Abbr `rs`, FILTER_EQ_ID, FILTER_EQ_NIL, EVERY_MEM] >> metis_tac[]) >>
+  pop_assum (map_every SUBST_ALL_TAC o CONJUNCTS) >>
+  fs[LENGTH, arithmeticTheory.ADD_0] >>
+  match_mp_tac (Q.INST [`e'` |-> `e'`, `g` |-> `g`, `j` |-> `i`, `u` |-> `s`,
+    `v` |-> `t`, `e` |-> `e`, `f` |-> `f`, `i` |-> `i`, `s` |-> `s`,
+    `t` |-> `t`, `ws` |-> `ws`, `k` |-> `k`] scfg_own_retained_phi_entry) >>
+  simp[] >>
+  `phi_prefix_length (MAP (fix_phi_inst actual_preds) ps ++ tail) = LENGTH ps` by
+    (mp_tac (Q.SPECL [`MAP (fix_phi_inst actual_preds) ps`, `tail`]
+       simplifyCfgFixupSemanticsTheory.scfg_phi_prefix_append) >>
+     fs[EVERY_MAP, EVERY_MEM]) >>
+  rpt gen_tac >>
+  match_mp_tac (Q.INST [`bb` |-> `bb`, `fb` |-> `fix_phis_in_block actual_preds bb`]
+    scfg_retained_phi_entry_ghosts) >>
+  qpat_x_assum `ps = TAKE _ _`
+    (fn th => simp[GSYM th, TAKE_APPEND1, listTheory.TAKE_LENGTH_TOO_LONG]) >>
+  mp_tac scfg_retained_phi_operands >> simp[optionTheory.OPTION_BIND_def]
+QED
+
 (* scfg_dyn_visit_sim with scfg_own_sim beside it, under its own antecedent;
    it is this text's first conjunct.  Its proof is the landed one: the
    relation above through collapse_property_joint, no further induction.
@@ -214,6 +708,51 @@ Theorem scfg_dyn_visit_sim_pair:
       dyn_visit_sim $= St m us ws /\ scfg_own_sim f St m us ws
 Proof
   cheat
+QED
+
+Theorem scfg_stage_fuel_and_revert:
+  ^(fst (dest_imp (concl (SPEC_ALL scfg_run_stage)))) ==>
+  ctx_sim_fuel I D C C' vs vs /\
+  !fuel u. run_context fuel C vs = Abort Revert_abort u ==>
+    ?u'. run_context fuel C' vs = Abort Revert_abort u' /\
+         u'.vs_returndata = u.vs_returndata
+Proof
+  strip_tac >>
+  `LIST_REL (fn_bisim_fuel I) C.ctx_functions C'.ctx_functions` by
+    (drule o1ContractSimplifyCfgTheory.simplify_cfg_stage_functions >> strip_tac >>
+     simp[LIST_REL_MAP2, LIST_REL_EL_EQN, EL_MAP] >> rpt strip_tac >>
+     rename1 `n < LENGTH C.ctx_functions` >>
+     qabbrev_tac `f = EL n C.ctx_functions` >>
+     `MEM f C.ctx_functions` by simp[Abbr `f`, EL_MEM] >>
+     `o1_fn_shape_at ShapeO2 C f /\ o2_fn_row_djmp_inv j f` by
+       fs[o2PassContractTheory.o1_ctx_shape_at_def, EVERY_MEM] >>
+     `wf_function f /\ fn_inst_wf f /\ first_block_no_preds f /\ first_block_no_phi f /\
+      EVERY o2_label_positions_ok (fn_insts f)` by
+       fs[o2PassContractTheory.o1_fn_shape_at_def, o2UnitShapeDefsTheory.fn_shape_ok_at_def,
+          o2UnitShapeDefsTheory.inst_shape_ok_at_def, EVERY_MEM] >>
+     `o2_fn_row j f /\ scfg_djmp_inv (j <= 16) f` by
+       fs[o2FnRowCheckTheory.o2_fn_row_djmp_inv_def] >>
+     `simplify_cfg_fn_ok f` by
+       (Cases_on `j = 0`
+        >- (irule o1ContractSimplifyCfgTheory.simplify_cfg_fn_ok_no_phi >>
+            fs[o2FnRowCheckTheory.o2_fn_row_def]) >>
+        irule o2ScfgDjumpSccpShapeTheory.scfg_fn_ok_weak_ssa >>
+        fs[o2FnRowCheckTheory.o2_fn_row_def]) >>
+     mp_tac (Q.INST [`f` |-> `f`, `local` |-> `j <= 16`]
+       o2ScfgDjumpStickyShapeTheory.simplify_cfg_djmp_bisim_o2) >> simp[]) >>
+  `C'.ctx_entry = C.ctx_entry` by fs[o1PassContractTheory.ctx_pass_stage_def] >>
+  `!fuel v t. run_context fuel C vs <> IntRet v t` by
+    metis_tac[o1CtxShapePropsTheory.o1_ctx_shape_no_intret_at] >>
+  `vs.vs_vars = FEMPTY /\ ~vs.vs_halted` by
+    fs[o1PassContractTheory.o1_run_state_ok_def, o1_initial_state_ok_def] >>
+  conj_tac
+  >- (simp[o1PassContractTheory.ctx_sim_fuel_def] >> gen_tac >>
+      mp_tac (Q.INST [`fm` |-> `I`] fn_bisim_fuel_run_context) >>
+      simp[o1PassContractTheory.lift_fuel_I]) >>
+  rpt strip_tac >>
+  mp_tac (Q.INST [`fm` |-> `I`] fn_bisim_fuel_run_context_frame) >>
+  simp[o1PassContractTheory.lift_fuel_I, passSimulationDefsTheory.terminates_def,
+       frame_result_rel_revert_payload]
 QED
 
 (* scfg_dyn_visit_sim runs f and its output over contexts that agree on
