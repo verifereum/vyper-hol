@@ -340,7 +340,7 @@ Triviality idle_fwd_named_fixed:
         (copyForwardingBlockDefs$icf_pin_block unit.cu_context.ctx_functions)
         (readonlyMemoryArgsDefs$icf_fn_meta_of unit.cu_context)
         unit.cu_context.ctx_functions
-        (readonlyMemoryArgsDefs$readonly_mem_analyze unit.cu_context) fn = fn
+        (readonlyMemoryArgsDefs$readonly_mem_analyze unit.cu_context) fn = SOME fn
 Proof
   Induct >> simp[run_named_fn_schedules_def, AllCaseEqs()] >> rpt gen_tac >> strip_tac >>
   qpat_x_assum `run_configured_fn_passes _ _ _ _ _ _ = _` mp_tac >>
@@ -355,8 +355,9 @@ Proof
   `unit_with_current_fn unit fn = SOME unit` by simp[unit_with_current_fn_def] >>
   fs[run_configured_fn_pass_fold_def, AllCaseEqs(), idle_fwd_runner_some,
      fn_pass_tag_def, execute_configured_fn_pass_def, fn_pass_output_def,
+     optionTheory.OPTION_MAP_EQ_SOME,
      unitLabelMapTheory.resolve_label_map_def, unitLabelMapTheory.resolve_label_entries_def] >>
-  gvs[] >> rename1 `apply_unit_label_map [] input = SOME relabelled` >>
+  gvs[unitLabelMapTheory.resolve_label_entries_def] >> rename1 `apply_unit_label_map [] input = SOME relabelled` >>
   drule apply_unit_label_map_context >> simp[] >> strip_tac >>
   `relabelled with cu_data_segment := input.cu_data_segment = input` by
     simp[venomCompilerTypesTheory.compilation_unit_component_equality] >>
@@ -391,7 +392,7 @@ Theorem o2_idle_fwd_pre_list:
            (readonlyMemoryArgsDefs$icf_fn_meta_of scfg.cu_context)
            scfg.cu_context.ctx_functions
            (readonlyMemoryArgsDefs$readonly_mem_analyze scfg.cu_context) fn =
-           fn) /\
+           SOME fn) /\
       run_pipeline_stage rpolicy
         (PS_MapFunctions [CFP_Simple VP_InternalReturnCopyForwarding;
                           CFP_Simple VP_ReadonlyInvokeArgCopyForwarding])
