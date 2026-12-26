@@ -964,7 +964,7 @@ Proof
            wf_ssa_def, algebraicOptChainProofsTheory.ao_compute_fn_iszero_targets_distinct] >>
         goal_assum (drule_at Any)) >>
      fs[Abbr `targets`, ao_compute_fn_iszero_targets_def] >>
-     metis_tac[ao_compute_iszero_targets_no_labels]) >>
+     metis_tac[ao_compute_iszero_targets_no_labels, pred_setTheory.SUBSET_REFL]) >>
   BETA_TAC >> conj_tac >- simp[ao_put_def] >>
   conj_tac
   >- (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -1126,7 +1126,7 @@ Proof
         fs[Abbr `live`, ao_live_targets_def, Abbr `targets`,
            wf_ssa_def, algebraicOptChainProofsTheory.ao_compute_fn_iszero_targets_distinct] >>
         goal_assum (drule_at Any)) >>
-     fs[Abbr `targets`, ao_compute_fn_iszero_targets_def] >> metis_tac[ao_compute_iszero_targets_no_labels]) >>
+     fs[Abbr `targets`, ao_compute_fn_iszero_targets_def] >> metis_tac[ao_compute_iszero_targets_no_labels, pred_setTheory.SUBSET_REFL]) >>
   qabbrev_tac `fresh = \j. ~MEM j.inst_id (MAP (\i. i.inst_id) (fn_insts f0))` >>
   qabbrev_tac `added = \j. j.inst_opcode <> GAS /\ j.inst_opcode <> INVOKE /\
     EVERY (\op. !l. op <> Label l) j.inst_operands /\

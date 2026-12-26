@@ -133,7 +133,7 @@ Theorem ao_resolve_inst_shape_o2:
   inst_shape_ok_at ShapeO2 (ao_resolve_iszero_inst targets inst)
 Proof
   strip_tac >> conj_tac >- metis_tac[ao_resolve_inst_wf_o2] >>
-  mp_tac ao_compute_iszero_targets_no_labels_wide >> impl_tac >- fs[] >>
+  mp_tac ao_compute_iszero_targets_no_labels >> impl_tac >- fs[] >>
   strip_tac >>
   `MAP get_label (ao_resolve_iszero_inst targets inst).inst_operands =
      MAP get_label inst.inst_operands` by
@@ -378,7 +378,7 @@ Proof
     irule ao_label_free_numeric_shape >>
     `!v chain op. ALOOKUP targets v = SOME chain /\
                  MEM op chain ==> ~is_label_operand op` by
-       metis_tac[ao_compute_iszero_targets_no_labels_wide] >>
+       metis_tac[ao_compute_iszero_targets_no_labels] >>
     conj_tac
     >- (mp_tac (Q.INST [`targets` |-> `targets`]
           ao_transform_inst_labels) >>

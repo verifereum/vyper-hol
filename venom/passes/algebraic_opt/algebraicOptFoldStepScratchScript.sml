@@ -2954,7 +2954,7 @@ Resume ao_resolve_step[singleton]:
        simp[FUN_EQ_THM, algebraicOptIszeroPreservationProofsTheory.ao_resolve_iszero_self] >>
      simp[ao_resolve_iszero_inst_def, instruction_component_equality]) >>
   `!v chn op. ALOOKUP live v = SOME chn /\ MEM op chn ==> ~is_label_operand op` by
-    metis_tac[algebraicOptMainShapeProofsTheory.ao_compute_iszero_targets_no_labels] >>
+    metis_tac[algebraicOptMainShapeProofsTheory.ao_compute_iszero_targets_no_labels, SUBSET_REFL] >>
   `get_successors inst = get_successors i` by metis_tac[ao_resolve_iszero_inst_successors] >>
   `!v chn m. ALOOKUP live v = SOME chn /\ SUC m < LENGTH chn ==>
      ?prod x. MEM prod (fn_insts f0) /\ prod.inst_opcode = ISZERO /\

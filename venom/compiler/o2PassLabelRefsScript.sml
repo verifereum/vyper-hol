@@ -1316,7 +1316,7 @@ Proof
     (simp[Abbr `targets`, algebraicOptDefsTheory.ao_compute_fn_iszero_targets_def] >>
      rpt strip_tac >> rename1 `MEM (key,ops) (ao_compute_iszero_targets _)` >>
      mp_tac (Q.INST [`insts` |-> `fn_insts fn0`, `targets` |-> `[(key:string, ops:operand list)]`]
-       ao_compute_iszero_targets_no_labels_wide) >>
+       ao_compute_iszero_targets_no_labels) >>
      fs[EVERY_MEM, MEM_MAP, PULL_EXISTS, alistTheory.ALOOKUP_def, pred_setTheory.SUBSET_DEF] >>
      qexists_tac `op` >> simp[] >> rpt strip_tac >>
      irule ao_handle_offset_label_positions >> res_tac) >>
