@@ -626,7 +626,34 @@ Triviality block_prefix_rewrite_trans:
   block_prefix_rewrite a b /\ block_prefix_rewrite b c ==>
   block_prefix_rewrite a c
 Proof
-  cheat
+  `!i xs ys. prefix_rewrite i xs /\ LIST_REL prefix_rewrite xs ys ==>
+       prefix_rewrite i (FLAT ys)` by
+    (rpt gen_tac >> strip_tac >> conj_tac
+     >- (irule (GEN_ALL prefix_rewrite_pseudos) >> qexists_tac `xs` >> simp[]) >>
+     Cases_on `is_param_opcode i.inst_opcode`
+     >- (fs[] >> gvs[] >> Cases_on `ys` >> gvs[] >>
+         rename1 `j.inst_opcode = i.inst_opcode` >> fs[]) >>
+     simp[] >> metis_tac[prefix_rewrite_no_params]) >>
+  `!xs chunks. LIST_REL prefix_rewrite xs chunks ==>
+     !ys. LIST_REL prefix_rewrite (FLAT chunks) ys ==>
+       ?zs. FLAT zs = FLAT ys /\ LIST_REL prefix_rewrite xs zs` by
+    (Induct >> simp[] >> qx_gen_tac `i` >> Cases >> simp[] >>
+     rpt gen_tac >> strip_tac >> gen_tac >>
+     rewrite_tac[LIST_REL_SPLIT1] >> strip_tac >> gvs[] >>
+     `prefix_rewrite i (FLAT ys1)` by
+       (qpat_x_assum `!i xs ys. _ ==> prefix_rewrite i (FLAT ys)`
+          (qspecl_then [`i`, `h`, `ys1`] mp_tac) >> simp[]) >>
+     first_x_assum (qspec_then `t` mp_tac) >> simp[] >>
+     disch_then (qspec_then `ys2` mp_tac) >> simp[] >>
+     disch_then (qx_choose_then `joined` strip_assume_tac) >>
+     qexists_tac `FLAT ys1 :: joined` >> simp[FLAT_APPEND]) >>
+  strip_tac >> gvs[] >>
+  rename1 `LIST_REL _ a.bb_instructions first` >>
+  rename1 `LIST_REL _ (FLAT first) second` >>
+  first_x_assum (qspecl_then [`a.bb_instructions`, `first`] mp_tac) >> simp[] >>
+  disch_then (qspec_then `second` mp_tac) >> simp[] >>
+  disch_then (qx_choose_then `joined` strip_assume_tac) >>
+  qexists_tac `joined` >> simp[]
 QED
 
 Triviality cse_single_pass_prefix_rewrite:
@@ -868,6 +895,40 @@ Proof
   gvs[no_param_insts_def, is_pseudo_def, is_param_opcode_iff, flip_comparison_opcode_def] >> metis_tac[]
 QED
 
+Triviality ao_cmp_pseudo_prefix_rewrite:
+  ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts f)) /\ MEM i (fn_insts f) /\
+  set insts SUBSET set (fn_insts f) /\
+  ao_cmp_flip_scan (dfg_build_function f) insts = (flips,removes,inserts) /\
+  ao_name_inserts_supply s inserts = (named,t) ==>
+  prefix_rewrite i (ao_cmp_flip_apply_inst flips removes named i)
+Proof
+  strip_tac >>
+  `fn_inst_ids_distinct f` by fs[algebraicOptSupplyProofsTheory.ao_fn_inst_ids_distinct_alt] >>
+  drule_all algebraicOptWfProofsTheory.ao_cmp_flip_scan_lookup_safety >> strip_tac >>
+  Cases_on `is_pseudo i.inst_opcode`
+  >- (`ALOOKUP flips i.inst_id = NONE` by
+        (Cases_on `ALOOKUP flips i.inst_id` >> simp[] >>
+         PairCases_on `x` >> qpat_x_assum `!i opc w op. _` drule_all >>
+         strip_tac >> gvs[is_comparator_def, is_pseudo_def]) >>
+      `~MEM i.inst_id removes` by
+        (strip_tac >> drule_all ao_cmp_remove_lookup_cert >> strip_tac >> gvs[is_pseudo_def]) >>
+      `ALOOKUP named i.inst_id = NONE` by
+        (Cases_on `ALOOKUP named i.inst_id` >> simp[] >>
+         drule ALOOKUP_MEM >> PairCases_on `x` >> strip_tac >>
+         drule_all ao_cmp_named_origin >> strip_tac >>
+         drule_all ao_cmp_insert_lookup_cert >> strip_tac >> gvs[is_pseudo_def]) >>
+      simp[ao_cmp_flip_apply_inst_def, no_param_insts_def]) >>
+  `~is_param_opcode i.inst_opcode` by fs[fmpStepContractTheory.is_pseudo_param_or_phi] >>
+  Cases_on `ALOOKUP flips i.inst_id`
+  >- (simp[ao_cmp_flip_apply_inst_def] >>
+      Cases_on `MEM i.inst_id removes` >> simp[no_param_insts_def, is_pseudo_def, is_param_opcode_def] >>
+      Cases_on `ALOOKUP named i.inst_id` >> simp[no_param_insts_def] >>
+      PairCases_on `x` >> simp[no_param_insts_def, is_pseudo_def, is_param_opcode_def]) >>
+  PairCases_on `x` >> qpat_x_assum `!i opc w op. _` drule_all >> strip_tac >>
+  gvs[ao_cmp_flip_apply_inst_def, is_comparator_def,
+      no_param_insts_def, is_pseudo_def, is_param_opcode_def]
+QED
+
 (* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   Induct >- (simp[ao_transform_insts_supply_def] >> qexists_tac `[]` >> simp[]) >>
@@ -889,22 +950,6 @@ Proof
   cheat
 QED
 
-(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
-Proof
-  Induct >> simp[ao_transform_blocks_supply_def] >>
-  rpt gen_tac >> Cases_on `ao_transform_block_supply dfg ra targets s h` >>
-  rename1 `ao_transform_block_supply dfg ra targets s h = (b,s1)` >>
-  Cases_on `ao_transform_blocks_supply dfg ra targets s1 bbs` >> fs[] >>
-  conj_tac
-  >- (qpat_x_assum `ao_transform_block_supply _ _ _ _ _ = _` mp_tac >>
-      simp[ao_transform_block_supply_def] >>
-      Cases_on `ao_transform_insts_supply dfg ra h.bb_label targets s 0 h.bb_instructions` >>
-      simp[] >> strip_tac >> gvs[] >>
-      qspecl_then [`h.bb_instructions`, `s`, `0`] mp_tac
-        (Q.INST [`lbl` |-> `h.bb_label`] ao_supply_insts_prefix_rewrite) >> simp[]) >>
-  metis_tac[FST]
-QED
-*)
 Triviality ao_supply_blocks_prefix_rewrite:
   !ps fn s.
     fn_inst_ids_distinct fn /\
@@ -912,88 +957,17 @@ Triviality ao_supply_blocks_prefix_rewrite:
     LIST_REL block_prefix_rewrite fn.fn_blocks
       (FST (FOLDL (ao_visit ra targets) (fn,s) ps)).fn_blocks
 Proof
-  cheat
+  rpt strip_tac >> Cases_on `FOLDL (ao_visit ra targets) (fn,s) ps` >>
+  rename1 `FOLDL _ _ _ = (out,t)` >>
+  mp_tac (Q.INST [`Q` |-> `\ps g u. LIST_REL block_prefix_rewrite fn.fn_blocks g.fn_blocks`]
+    (Q.SPECL [`ps`, `fn`, `s`, `out`, `t`] ao_fold_ids)) >>
+  impl_tac >- (simp[block_prefix_rewrite_refl] >> rpt gen_tac >> strip_tac >>
+    `LIST_REL block_prefix_rewrite g.fn_blocks g'.fn_blocks` by
+      (mp_tac (Q.INST [`fn` |-> `g`, `s` |-> `t'`, `p` |-> `p`] ao_supply_insts_prefix_rewrite) >>
+       simp[]) >>
+    irule LIST_REL_trans_same >> metis_tac[block_prefix_rewrite_trans]) >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
-Proof
-  strip_tac >> Cases_on `is_pseudo i.inst_opcode`
-  >- (`ALOOKUP flips i.inst_id = NONE` by
-        (Cases_on `ALOOKUP flips i.inst_id` >> simp[] >>
-         drule_all ao_cmp_flip_lookup_cert >>
-         Cases_on `x` >> PairCases_on `r` >>
-         fs[ao_cmp_flip_cert_def, ao_cmp_source_def, is_comparator_def, fmpStepContractTheory.is_pseudo_param_or_phi, is_param_opcode_iff] >> metis_tac[]) >>
-      `~MEM i.inst_id removes` by
-        (strip_tac >> drule_all ao_cmp_remove_lookup_cert >> strip_tac >> gvs[is_pseudo_def]) >>
-      `ALOOKUP named i.inst_id = NONE` by
-        (Cases_on `ALOOKUP named i.inst_id` >> simp[] >>
-         drule ALOOKUP_MEM >> PairCases_on `x` >> strip_tac >>
-         drule_all ao_cmp_named_origin >> strip_tac >>
-         drule_all ao_cmp_insert_lookup_cert >> strip_tac >> gvs[is_pseudo_def]) >>
-      simp[ao_cmp_flip_apply_inst_def, no_param_insts_def]) >>
-  `~is_param_opcode i.inst_opcode` by fs[fmpStepContractTheory.is_pseudo_param_or_phi] >>
-  Cases_on `ALOOKUP flips i.inst_id`
-  >- (simp[ao_cmp_flip_apply_inst_def] >>
-      Cases_on `MEM i.inst_id removes` >> simp[no_param_insts_def, is_pseudo_def, is_param_opcode_def] >>
-      Cases_on `ALOOKUP named i.inst_id` >> simp[no_param_insts_def] >>
-      PairCases_on `x` >> simp[no_param_insts_def, is_pseudo_def, is_param_opcode_def]) >>
-  PairCases_on `x` >> drule_all ao_cmp_flip_lookup_cert >>
-  simp[ao_cmp_flip_cert_def, ao_cmp_source_def] >> strip_tac >>
-  gvs[ao_cmp_flip_apply_inst_def, is_comparator_def, flip_comparison_opcode_def,
-      no_param_insts_def, is_pseudo_def, is_param_opcode_def]
-QED
-*)
-Triviality ao_cmp_pseudo_prefix_rewrite:
-  ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts f)) /\ MEM i (fn_insts f) /\
-  set insts SUBSET set (fn_insts f) /\
-  ao_cmp_flip_scan (dfg_build_function f) insts = (flips,removes,inserts) /\
-  ao_name_inserts_supply s inserts = (named,t) ==>
-  prefix_rewrite i (ao_cmp_flip_apply_inst flips removes named i)
-Proof
-  cheat
-QED
-
-(* PARKED FOR A TYPECHECK ONLY
-Proof
-  strip_tac >>
-  qabbrev_tac `f0 = f with fn_blocks :=
-    MAP (\b. b with bb_instructions := MAP ao_handle_offset_inst b.bb_instructions) f.fn_blocks` >>
-  `LIST_REL block_prefix_rewrite f.fn_blocks f0.fn_blocks` by
-    (mp_tac (Q.INST [`edit` |-> `\i. [ao_handle_offset_inst i]`] mapped_chunks_preserve_prefix) >>
-     impl_tac >- (gen_tac >> strip_tac >> BETA_TAC >> irule (GEN_ALL ao_offset_prefix_rewrite)) >>
-     simp[Abbr `f0`, doSwapSimTheory.flat_map_singleton]) >>
-  qpat_x_assum `ao_transform_function_supply _ _ = _` mp_tac >>
-  simp[ao_transform_function_supply_def] >>
-  qpat_assum `Abbrev (f0 = _)`
-    (fn th => REWRITE_TAC[GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
-  namedCases_on `ao_transform_blocks_supply (dfg_build_function f0) (range_analyze f0)
-      (ao_compute_fn_iszero_targets f0) s f0.fn_blocks` ["bbs s1"] >> simp[] >>
-  qabbrev_tac `mid = f0 with fn_blocks := bbs` >>
-  namedCases_on `ao_cmp_flip_function_supply (dfg_build_function mid) s1 mid` ["fn2 s2"] >>
-  simp[] >> strip_tac >> gvs[] >>
-  `LIST_REL block_prefix_rewrite f0.fn_blocks mid.fn_blocks` by
-    (simp[Abbr `mid`] >> metis_tac[ao_supply_blocks_prefix_rewrite, FST]) >>
-  `ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts mid))` by
-    (qspecl_then [`f`, `f0`, `s`, `bbs`, `s1`, `mid`] mp_tac ao_main_function_distinct >>
-     simp[Abbr `f0`, Abbr `mid`] >> fs[Abbr `f0`]) >>
-  `LIST_REL block_prefix_rewrite mid.fn_blocks fn2.fn_blocks` by
-    (qpat_x_assum `ao_cmp_flip_function_supply _ _ _ = _` mp_tac >>
-     simp[ao_cmp_flip_function_supply_def] >>
-     namedCases_on `ao_cmp_flip_scan (dfg_build_function mid) (fn_insts mid)` ["flips removes inserts"] >>
-     simp[] >>
-     IF_CASES_TAC >> simp[block_prefix_rewrite_refl] >>
-     Cases_on `ao_name_inserts_supply s1 inserts` >> simp[] >>
-     strip_tac >> gvs[ao_cmp_flip_apply_fn_def] >>
-     irule mapped_chunks_preserve_prefix >> gen_tac >> strip_tac >>
-     drule_all_then ACCEPT_TAC (GEN_ALL ao_cmp_pseudo_prefix_rewrite)) >>
-  `LIST_REL block_prefix_rewrite fn2.fn_blocks (ao_post_flip_cmp_function fn2).fn_blocks` by
-    (mp_tac (Q.INST [`f` |-> `fn2`,
-                     `edit` |-> `\i. [ao_post_flip_cmp_inst i]`] mapped_chunks_preserve_prefix) >>
-     impl_tac >- (gen_tac >> strip_tac >> BETA_TAC >> irule (GEN_ALL ao_post_cmp_prefix_rewrite)) >>
-     simp[ao_post_flip_cmp_function_def, doSwapSimTheory.flat_map_singleton]) >>
-  metis_tac[block_prefix_rewrite_rows]
-QED
-*)
 Triviality ao_supply_prefixes:
   wf_function f /\ wf_ssa f /\ ir_supply_inst_ok s /\ ir_supply_covers_fn s f /\
   ao_transform_function_supply s f = (g,t) ==>
@@ -1002,7 +976,39 @@ Triviality ao_supply_prefixes:
   (EVERY (\b. no_param_insts b.bb_instructions) (TL f.fn_blocks) ==>
    EVERY (\b. no_param_insts b.bb_instructions) (TL g.fn_blocks))
 Proof
-  cheat
+  strip_tac >>
+  qabbrev_tac `f0 = f with fn_blocks :=
+    MAP (\b. b with bb_instructions := MAP ao_handle_offset_inst b.bb_instructions) f.fn_blocks` >>
+  `LIST_REL block_prefix_rewrite f.fn_blocks f0.fn_blocks` by
+    (mp_tac (Q.INST [`edit` |-> `\i. [ao_handle_offset_inst i]`] mapped_chunks_preserve_prefix) >>
+     impl_tac >- (gen_tac >> strip_tac >> BETA_TAC >> irule (GEN_ALL ao_offset_prefix_rewrite)) >>
+     simp[Abbr `f0`, doSwapSimTheory.flat_map_singleton]) >>
+  `MAP (\i. i.inst_id) (fn_insts f0) = MAP (\i. i.inst_id) (fn_insts f)` by
+    simp[Abbr `f0`, ao_offset_function_ids_outputs] >>
+  `fn_inst_ids_distinct f0 /\ EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts f0)` by
+    (imp_res_tac algebraicOptSupplyProofsTheory.ao_initial_inst_id_bound >>
+     fs[algebraicOptSupplyProofsTheory.ao_fn_inst_ids_distinct_alt, wf_function_def] >>
+     qpat_assum `MAP _ (fn_insts f0) = _` (mp_tac o AP_TERM ``EVERY (\n. n < s.irs_next_inst)``) >>
+     simp[EVERY_MAP, combinTheory.o_DEF]) >>
+  qpat_x_assum `ao_transform_function_supply _ _ = _` mp_tac >>
+  simp[ao_transform_function_supply_def] >>
+  qpat_assum `Abbrev (f0 = _)`
+    (fn th => REWRITE_TAC[GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+  Cases_on `FOLDL (ao_visit (range_analyze f) (ao_compute_fn_iszero_targets f0)) (f0,s) (ao_places f0)` >>
+  rename1 `FOLDL _ _ _ = (mid,u)` >> simp[] >> strip_tac >> gvs[] >>
+  `LIST_REL block_prefix_rewrite f0.fn_blocks mid.fn_blocks` by
+    (qspecl_then [`ao_places f0`, `f0`, `s`] mp_tac
+       (Q.INST [`ra` |-> `range_analyze f`, `targets` |-> `ao_compute_fn_iszero_targets f0`]
+         ao_supply_blocks_prefix_rewrite) >> simp[]) >>
+  `LIST_REL block_prefix_rewrite mid.fn_blocks (ao_post_flip_cmp_function mid).fn_blocks` by
+    (mp_tac (Q.INST [`f` |-> `mid`, `edit` |-> `\i. [ao_post_flip_cmp_inst i]`]
+       mapped_chunks_preserve_prefix) >>
+     impl_tac >- (gen_tac >> strip_tac >> BETA_TAC >> irule (GEN_ALL ao_post_cmp_prefix_rewrite)) >>
+     simp[ao_post_flip_cmp_function_def, doSwapSimTheory.flat_map_singleton]) >>
+  irule block_prefix_rewrite_rows >>
+  irule LIST_REL_trans_same >> conj_tac >- metis_tac[block_prefix_rewrite_trans] >>
+  qexists_tac `mid.fn_blocks` >> simp[] >>
+  irule LIST_REL_trans_same >> metis_tac[block_prefix_rewrite_trans]
 QED
 
 Triviality ao_step_prefixes:
