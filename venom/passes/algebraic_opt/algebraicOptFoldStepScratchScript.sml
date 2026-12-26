@@ -2277,6 +2277,34 @@ Proof
   fs[lift_result_def, ao_main_lookup_def] >> metis_tac[]
 QED
 
+Theorem ao_live_resolve_signextend_literals:
+  live = ao_live_targets dfg0 targets ==>
+  (!v. ?z. ao_resolve_iszero_op live SIGNEXTEND (Var v) = Var z) /\
+  (!op w. ao_resolve_iszero_op live SIGNEXTEND op = Lit w ==> op = Lit w)
+Proof
+  strip_tac >> qpat_x_assum `live = _` SUBST_ALL_TAC >>
+  qabbrev_tac `live = ao_live_targets dfg0 targets` >>
+  `!v. ?z. ao_resolve_iszero_op live SIGNEXTEND (Var v) = Var z` by
+    (gen_tac >> simp[ao_resolve_iszero_op_def] >>
+     Cases_on `ALOOKUP live v` >> simp[] >>
+     rename1 `ALOOKUP live v = SOME (chn:operand list)` >>
+     IF_CASES_TAC >> simp[] >>
+     qpat_x_assum `ALOOKUP live v = _` (mp_tac o MATCH_MP alistTheory.ALOOKUP_MEM) >>
+     simp[Abbr`live`, ao_live_targets_def, MEM_FILTER] >> strip_tac >>
+     qabbrev_tac `pos = 2 - (LENGTH chn - 1) MOD 2` >>
+     `(LENGTH chn - 1) MOD 2 < 2` by simp[] >>
+     `0 < pos /\ pos < LENGTH chn` by (unabbrev_all_tac >> decide_tac) >>
+     Cases_on `chn` >> Cases_on `pos` >> fs[EVERY_EL] >>
+     rename1 `?z. EL n ops = Var z` >>
+     qpat_x_assum `!k. k < LENGTH ops ==> _` (qspec_then `n` mp_tac) >>
+     simp[] >> Cases_on `EL n ops` >> simp[]) >>
+  `!op w. ao_resolve_iszero_op live SIGNEXTEND op = Lit w ==> op = Lit w` by
+    (Cases >> rpt gen_tac >~ [`ao_resolve_iszero_op live SIGNEXTEND (Var v)`] >-
+       (first_x_assum (qspec_then `v` strip_assume_tac) >> simp[]) >>
+     simp[ao_resolve_iszero_op_def]) >>
+  simp[]
+QED
+
 (* What a place asks about ADDRESS and SIGNEXTEND, of the transform's output at a
    scalar opcode.  live has only variables after a chain's root, so no operand
    turns into a literal. *)
