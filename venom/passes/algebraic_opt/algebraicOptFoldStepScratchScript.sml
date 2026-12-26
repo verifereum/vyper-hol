@@ -880,7 +880,117 @@ Theorem ao_put_place_inv:
   ir_supply_covers_fn supply' g' ==>
   ao_place_inv ctx f0 s0 truthy' flipped rest g' supply'
 Proof
-  cheat
+  strip_tac >>
+  drule venomInstTheory.FIND_MEM >> strip_tac >>
+  drule venomInstTheory.FIND_P >> strip_tac >>
+  qpat_assum `ao_place_inv _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [ao_place_inv_def, ao_fold_shape_def]) >>
+  `!u. MEM u (fn_insts g') <=>
+    MEM u out \/ (MEM u (fn_insts g) /\ u.inst_id <> j.inst_id)` by
+    (qpat_assum `MEM j (fn_insts g)`
+       (strip_assume_tac o ONCE_REWRITE_RULE [MEM_SPLIT]) >>
+     drule_all (PURE_REWRITE_RULE [GSYM APPEND_ASSOC, APPEND] ao_put_insts) >> strip_tac >>
+     qpat_x_assum `fn_inst_ids_distinct g` mp_tac >>
+     simp[algebraicOptSupplyProofsTheory.ao_fn_inst_ids_distinct_alt,
+          ALL_DISTINCT_APPEND, MEM_MAP, MEM_APPEND] >> metis_tac[]) >>
+  simp[ao_place_inv_def, ao_fold_shape_def] >>
+  rpt conj_tac
+  >- (qpat_x_assum `g' = _` SUBST1_TAC >> simp[ao_put_labels])
+  >- (rpt strip_tac >> metis_tac[])
+  >- (qpat_x_assum `g' = _` SUBST1_TAC >>
+      simp[ao_put_def, LIST_REL_MAP2])
+  >- (gen_tac >> strip_tac >>
+      rename1 `MEM old (fn_insts f0)` >>
+      qpat_x_assum `!i. MEM i (fn_insts f0) /\ i.inst_opcode = ISZERO ==> _`
+        (qspec_then `old` mp_tac) >> simp[] >> strip_tac >>
+      rename1 `MEM keep (fn_insts g)` >>
+      `DISJOINT truthy' (set keep.inst_outputs)` by
+        (fs[DISJOINT_ALT] >> rpt strip_tac >>
+         `x NOTIN truthy` by metis_tac[] >>
+         `MEM x i.inst_outputs /\ i.inst_opcode <> ISZERO` by metis_tac[] >>
+         `old = i` by
+           (irule venomWfPropsTheory.ssa_outputs_same_inst >>
+            simp[GSYM fn_insts_def] >> conj_tac
+            >- (qexists_tac `f0` >> fs[wf_ssa_def] >> metis_tac[MEM_fn_insts]) >>
+            qexists_tac `x` >> simp[]) >>
+         gvs[]) >>
+      qexists_tac `keep` >> simp[] >>
+      Cases_on `keep.inst_id = j.inst_id` >> simp[] >>
+      `keep = j /\ old = i` by metis_tac[fn_insts_id_unique, MEM_fn_insts] >>
+      fs[])
+  >- (rpt strip_tac >> fs[pred_setTheory.SUBSET_DEF] >> metis_tac[])
+  >- (gen_tac >> strip_tac >>
+      qpat_x_assum `!x. x IN flipped ==> _` (qspec_then `x` mp_tac) >>
+      simp[] >> metis_tac[])
+  >- (rpt strip_tac >> metis_tac[]) >>
+  qpat_x_assum `g' = _` SUBST1_TAC >>
+  simp[ao_put_def, LIST_REL_MAP2] >>
+  irule LIST_REL_MEM_MONO >> goal_assum (drule_at Any) >>
+  Cases >> rename1 `MEM (src,dst) _` >> simp[] >> strip_tac >>
+  `MEM src f0.fn_blocks /\ MEM dst g.fn_blocks` by
+    metis_tac[LIST_REL_LENGTH, MEM_ZIP_MEM_MAP, pairTheory.FST, pairTheory.SND] >>
+  rename1 `dst.bb_instructions = FLAT parts` >>
+  qabbrev_tac `replace = (\u:instruction. if u.inst_id = j.inst_id then out else [u])` >>
+  qexists_tac `MAP (\chunk. FLAT (MAP replace chunk)) parts` >>
+  simp[Abbr `replace`, MAP_FLAT, rich_listTheory.FLAT_FLAT, MAP_MAP_o,
+       combinTheory.o_DEF, LIST_REL_MAP2] >>
+  irule LIST_REL_MEM_MONO >> goal_assum (drule_at Any) >>
+  Cases >> rename1 `MEM (source,chunk) (ZIP (src.bb_instructions,parts))` >> simp[] >> strip_tac >>
+  `MEM source src.bb_instructions /\ MEM chunk parts` by
+    metis_tac[LIST_REL_LENGTH, MEM_ZIP_MEM_MAP, pairTheory.FST, pairTheory.SND] >>
+  `!u. MEM u chunk ==> MEM u (fn_insts g)` by
+    metis_tac[MEM_FLAT, MEM_fn_insts] >>
+  `?owner. MEM owner chunk /\ owner.inst_id = source.inst_id /\
+            owner.inst_outputs = source.inst_outputs` by
+    first_assum (ACCEPT_TAC o cj 6 o REWRITE_RULE [ao_place_def]) >>
+  `!u. MEM u chunk /\ u.inst_id = j.inst_id ==> u = j` by metis_tac[fn_insts_id_unique] >>
+  Cases_on `MEM j chunk`
+  >- (`j.inst_id = source.inst_id` by
+        (mp_tac (Q.INST [`b0` |-> `src`, `b` |-> `dst`, `cs` |-> `parts`,
+            `i` |-> `source`, `c` |-> `chunk`, `rest` |-> `p::rest`] ao_place_inv_owner) >>
+         impl_tac >- (asm_simp_tac bool_ss [] >> conj_tac
+           >- (qpat_x_assum `LIST_REL _ src.bb_instructions parts` mp_tac >> simp[LIST_REL_EL_EQN] >>
+               strip_tac >> simp[] >> rpt strip_tac >>
+               qpat_x_assum `!k. k < LENGTH src.bb_instructions ==> _` (qspec_then `n` mp_tac) >>
+               impl_tac >- fs[] >>
+               disch_then (mp_tac o cj 6 o REWRITE_RULE [ao_place_def] o cj 1) >> metis_tac[]) >>
+           simp[MEM_MAP] >> qexists_tac `i` >> simp[] >> metis_tac[MEM_fn_insts]) >>
+         simp[]) >>
+      `source = i /\ src = bb` by metis_tac[fn_insts_id_unique, MEM_fn_insts, inst_in_unique_block] >>
+      `~MEM i.inst_id (MAP (SND o SND) rest)` by metis_tac[ao_place_id_not_ahead] >>
+      `ao_waiting f0 (truthy UNION flipped) i chunk` by metis_tac[] >>
+      qpat_x_assum `MEM j chunk` (qx_choose_then `pre` (qx_choose_then `post` assume_tac) o ONCE_REWRITE_RULE [MEM_SPLIT]) >>
+      `ALL_DISTINCT (MAP (\u. u.inst_id) chunk)` by
+        (irule all_distinct_flat_map_member >> qexists_tac `parts` >>
+         ONCE_REWRITE_TAC[GSYM MAP_FLAT] >> metis_tac[fn_inst_ids_block_distinct]) >>
+      mp_tac (Q.INST [`cs` |-> `[chunk]`, `m` |-> `0`, `i` |-> `j`, `pre` |-> `pre`, `post` |-> `post`] ao_put_chunk) >>
+      simp_tac bool_ss [LUPDATE_def, EL, HD, LENGTH, FLAT, APPEND, rich_listTheory.APPEND_NIL, prim_recTheory.LESS_0] >>
+      impl_tac >- (conj_tac >- first_assum ACCEPT_TAC >>
+        qpat_assum `chunk = _` (fn th => REWRITE_TAC [th, GSYM APPEND_ASSOC, APPEND])) >>
+      disch_then (fn put => qpat_assum `chunk = _` (fn cut =>
+        REWRITE_TAC [cut, REWRITE_RULE [GSYM APPEND_ASSOC, APPEND] put])) >>
+      REWRITE_TAC [ASSUME ``source = (i:instruction)``, ASSUME ``src = (bb:basic_block)``] >>
+      conj_tac >- (qpat_assum `!pre post. ao_waiting _ _ i _ ==> _` (qspecl_then [`pre`, `post`] mp_tac) >>
+        qpat_assum `chunk = _` (fn th =>
+        qpat_assum `ao_waiting _ _ i chunk` (mp_tac o REWRITE_RULE [th, GSYM APPEND_ASSOC, APPEND])) >>
+        REWRITE_TAC[GSYM APPEND_ASSOC, APPEND] >> metis_tac[]) >>
+      qpat_assum `~MEM i.inst_id _` (mp_tac o REWRITE_RULE [combinTheory.o_DEF]) >> simp_tac bool_ss []) >>
+  `!u. MEM u chunk ==> u.inst_id <> j.inst_id` by metis_tac[] >>
+  `!xs. ~MEM j.inst_id (MAP (\u. u.inst_id) xs) ==>
+        FLAT (MAP (\u. if u.inst_id = j.inst_id then out else [u]) xs) = xs` by
+    (Induct >> simp[]) >>
+  qpat_x_assum `!xs. ~MEM _ _ ==> _` (qspec_then `chunk` mp_tac) >>
+  impl_tac >- (simp_tac (srw_ss()) [MEM_MAP] >> metis_tac[]) >> disch_then SUBST1_TAC >> conj_tac
+  >- (irule ao_place_more_truthy >> qexists_tac `truthy` >> simp[] >> rpt strip_tac
+      >- (`MEM x i.inst_outputs` by metis_tac[] >>
+          `source = i` by
+            (irule venomWfPropsTheory.ssa_outputs_same_inst >>
+             simp[GSYM fn_insts_def] >> conj_tac
+             >- (qexists_tac `f0` >> fs[wf_ssa_def] >> metis_tac[MEM_fn_insts]) >>
+             qexists_tac `x` >> simp[]) >>
+          metis_tac[]) >>
+      metis_tac[]) >>
+  fs[ao_waiting_def, SUBSET_DEF] >> metis_tac[]
 QED
 
 (* ===== One instruction against its rewrite ===== *)
