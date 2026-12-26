@@ -206,7 +206,28 @@ Theorem ao_put_distinct:
   ao_rewrite_layout i fr out ==>
   ssa_form (ao_put id out g)
 Proof
-  cheat
+  strip_tac >> drule venomInstTheory.FIND_P >> disch_then (assume_tac o CONV_RULE BETA_CONV) >>
+  drule venomInstTheory.FIND_MEM >> rewrite_tac[MEM_SPLIT] >> strip_tac >>
+  mp_tac (Q.INST [`front` |-> `l1`, `back` |-> `l2`] ao_put_insts) >>
+  asm_simp_tac (srw_ss()) [APPEND] >> strip_tac >>
+  drule algebraicOptSupplyProofsTheory.ao_initial_output_coverage >> strip_tac >>
+  drule_all algebraicOptSupplyProofsTheory.ao_alloc_fresh_contract >> strip_tac >>
+  `fr "not" = fr "inner"` by
+    (drule algebraicOptSupplyProofsTheory.ao_alloc_fresh_tags >>
+     disch_then (qspec_then `"not"` mp_tac) >> simp[]) >>
+  qabbrev_tac `pre = FLAT (MAP (\j. j.inst_outputs) l1)` >>
+  qabbrev_tac `post = FLAT (MAP (\j. j.inst_outputs) l2)` >>
+  `ALL_DISTINCT (pre ++ i.inst_outputs ++ post) /\
+   set (pre ++ i.inst_outputs ++ post) SUBSET set supply.irs_used_vars` by
+    (qpat_x_assum `set (FLAT (MAP _ (fn_insts g))) SUBSET _` mp_tac >>
+     fs[ssa_form_def, Abbr `pre`, Abbr `post`, FLAT_APPEND]) >>
+  `ALL_DISTINCT (FLAT (MAP (\j. j.inst_outputs) out))` by
+    (irule ao_rewrite_layout_distinct_outputs >> qexistsl_tac [`fr`, `i`] >>
+     fs[ALL_DISTINCT_APPEND, SUBSET_DEF] >> metis_tac[]) >>
+  drule ao_rewrite_layout_outputs >> strip_tac >>
+  qpat_assum `i.inst_id = id` (SUBST1_TAC o SYM) >>
+  simp[ssa_form_def, FLAT_APPEND, GSYM (Abbr `pre`), GSYM (Abbr `post`)] >>
+  fs[ALL_DISTINCT_APPEND, SUBSET_DEF] >> metis_tac[]
 QED
 
 (* ===== The invariant ===== *)
