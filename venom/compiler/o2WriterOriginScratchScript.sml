@@ -158,14 +158,6 @@ val window_input = ``
   EVERY (\bb. extend_window_targets (LAST bb.bb_instructions) =
               get_successors (LAST bb.bb_instructions)) fn.fn_blocks``;
 
-(* window_input's last clause at the O2 shape, whose fn_shape_ok_at gives
-   o2_label_positions_ok of every instruction. *)
-Theorem o2_label_positions_extend_window_targets:
-  o2_label_positions_ok i ==> extend_window_targets i = get_successors i
-Proof
-  cheat
-QED
-
 (* One DALLOCA output, one window.  The middle blocks agree as a set: their
    order is free, and the interior is only read through MEM. *)
 Theorem extend_restore_window_unique:

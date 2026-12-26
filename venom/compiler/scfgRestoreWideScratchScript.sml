@@ -15,6 +15,7 @@ Ancestors
   simplifyCfgMergeExec simplifyCfgShapeCore simplifyCfgStaticInterface
   simplifyCfgDefs simplifyCfgReachuses simplifyCfgBypassClosure
   simplifyCfgMergePaths simplifyCfgStruct o2ScfgDjumpPhiFixups
+  firstRepeatTargetScope o2WalkSimplifyCfgShape simplifyCfgWfssa venomFnInstsProofs
   o2UnitShapeDefs unitShapeDefs stackPlanTypes cfgTransform cfgWf
   venomInst venomState venomWf arithmetic list rich_list pred_set relation
 
@@ -22,9 +23,8 @@ fun nb tm = rhs (concl (QCONV (REDEPTH_CONV BETA_CONV) tm));
 
 (* ===== The hypothesis package ===== *)
 
-(* The targets atom stays folded: at O1 the fact is
-   inl_restore_scfg_block_shape (:4331), at O2 inst_shape_ok_at_full_targets
-   (firstRepeatTargetScope). *)
+(* Target equality comes from inl_restore_scfg_block_shape at O1 and
+   o2_label_positions_ok_full_targets at O2. *)
 val edge_fact = ``\fn. EVERY (\bb. bb_well_formed bb /\
   extend_window_targets (LAST bb.bb_instructions) =
   get_successors (LAST bb.bb_instructions)) fn.fn_blocks``;
@@ -809,12 +809,30 @@ val o2_shape_core = ``\e f.
 val o2_collapse_inv = nb ``\e f.
   ^o2_shape_core e f /\ all_reachable f /\ fn_phi_labels_preds f``;
 
-(* From fix_reachable_shape (:39), chain_shape (:71) and bypass_shape (:150)
-   of o2WalkSimplifyCfgShape, all [local] there and to be exported. *)
 Theorem scfg_wide_supply_o2:
   ^(nb ``^round_supply (^o2_shape_core e) (^o2_collapse_inv e)``)
 Proof
-  cheat
+  `^(nb ``!f. wf_function f /\ EVERY o2_label_positions_ok (fn_insts f) ==> ^edge_fact f``)` by
+    (simp[EVERY_MEM] >> rpt strip_tac
+     >- metis_tac[wf_function_def] >>
+     `bb_well_formed bb` by metis_tac[wf_function_def] >>
+     `MEM (LAST bb.bb_instructions) (fn_insts f)` by
+       metis_tac[MEM_fn_insts, LAST_MEM, bb_well_formed_def] >>
+     metis_tac[o2_label_positions_ok_full_targets]) >>
+  rpt conj_tac
+  >- (rpt gen_tac >> strip_tac >> REWRITE_TAC[scfg_chain_def] >>
+      match_mp_tac (BETA_RULE chain_shape) >> ASM_REWRITE_TAC[])
+  >- (rpt gen_tac >> strip_tac >>
+      mp_tac (Q.INST [`f` |-> `f:ir_function`, `a` |-> `a:basic_block`,
+        `b` |-> `b:basic_block`, `lm` |-> `lm:(string # string) list`,
+        `lm'` |-> `lm':(string # string) list`, `g` |-> `g:ir_function`,
+        `target` |-> `target:basic_block`] (BETA_RULE bypass_shape)) >>
+      ASM_REWRITE_TAC[])
+  >- (rpt gen_tac >> strip_tac >> ASM_REWRITE_TAC[] >>
+      metis_tac[o2_label_positions_ok_jnz_condition_ok]) >>
+  rpt gen_tac >> strip_tac >> ASM_REWRITE_TAC[] >> conj_tac
+  >- metis_tac[] >>
+  match_mp_tac (BETA_RULE fix_reachable_shape) >> ASM_REWRITE_TAC[]
 QED
 
 (* What scfg_fn_o2_restore_discipline (o2RunStagesScratch) asks: the shape
