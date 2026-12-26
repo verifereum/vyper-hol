@@ -86,23 +86,6 @@ Proof
   fs[EVERY_MEM, EXISTS_MEM, combinTheory.o_DEF] >> metis_tac[]
 QED
 
-(* ptr_use_ok_dload_offsets from what a use clause says at these two opcodes, a
-   pointer operand is the one address operand.  STATED, NOT PROVED. *)
-Theorem dload_offsets_not_pointers:
-  (!v. MEM i.inst_opcode [DLOAD; DLOADBYTES] /\
-       MEM (Var v) i.inst_operands /\ v IN pv ==>
-       FILTER ($= (Var v)) i.inst_operands = [Var v] /\
-       ?ops. (mem_write_ops i = SOME ops \/ mem_read_ops i = SOME ops) /\
-             ops.iao_ofst = Var v) ==>
-  (i.inst_opcode = DLOAD ==>
-     !v. MEM (Var v) i.inst_operands ==> v NOTIN pv) /\
-  (i.inst_opcode = DLOADBYTES ==>
-     !dst src sz v. i.inst_operands = [dst; src; sz] /\ src = Var v ==>
-       v NOTIN pv)
-Proof
-  cheat
-QED
-
 (* Code offsets are not pointers, even when an operand is repeated in the
    destination position: the single-use clause excludes that case. *)
 Theorem ptr_use_ok_dload_offsets:
@@ -166,21 +149,6 @@ Theorem lower_dload_inst_supply_pointer_edge:
   v IN pv /\ ptr_use_ok P pv i ==> j = i
 Proof
   metis_tac[lower_dload_inst_supply_pointer_edge_from_dloads]
-QED
-
-(* The same hypothesis at each DLOAD and DLOADBYTES of the function.
-   STATED, NOT PROVED. *)
-Theorem lower_dload_function_supply_pointer_edge_at_dloads:
-  lower_dload_function_supply s f = (g,t) /\
-  (!i v. MEM i (fn_insts f) /\ MEM i.inst_opcode [DLOAD; DLOADBYTES] /\
-       MEM (Var v) i.inst_operands /\ v IN pv ==>
-       FILTER ($= (Var v)) i.inst_operands = [Var v] /\
-       ?ops. (mem_write_ops i = SOME ops \/ mem_read_ops i = SOME ops) /\
-             ops.iao_ofst = Var v) /\
-  MEM j (fn_insts g) /\ is_pointer_preserving_op j.inst_opcode /\
-  MEM (Var v) j.inst_operands /\ v IN pv ==> MEM j (fn_insts f)
-Proof
-  cheat
 QED
 
 Theorem lower_dload_function_supply_pointer_edge_from_dloads:
