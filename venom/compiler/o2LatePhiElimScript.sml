@@ -11,7 +11,7 @@ Proof
   recInduct phi_var_operands_ind >> simp[phi_var_operands_def] >> metis_tac[]
 QED
 
-Theorem get_origins_pointer_mutual[local]:
+Theorem get_origins_pointer_mutual:
   (!dfg V vars fn R v.
      dfg = dfg_build_function fn /\ FINITE R /\
      v IN get_origins_list dfg V vars /\ v IN pointer_derived_vars fn R ==>

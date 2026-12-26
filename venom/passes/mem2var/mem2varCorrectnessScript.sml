@@ -926,7 +926,7 @@ Proof
   rpt gen_tac >> simp[m2v_promote_inst_def] >> rpt (CASE_TAC >> gvs[])
 QED
 
-Theorem m2v_rewrite_inst_supply_cases[local]:
+Theorem m2v_rewrite_inst_supply_cases:
   !fn s i outs s'.
     m2v_rewrite_inst_supply (m2v_promo_list fn) s i = (outs, s') ==>
     (m2v_rewrite_inst fn i = outs /\ s' = s /\

@@ -84,7 +84,7 @@ Proof
   rename1 `FLOOKUP m s = SOME src` >> Cases_on `src` >> gvs[get_label_def]
 QED
 
-Triviality pin_label_list:
+Theorem pin_label_list:
   !ops. (!v l. MEM (Var v) ops ==> FLOOKUP m v <> SOME (Label l)) ==>
   MAP get_label (MAP (subst_op_map m) ops) = MAP get_label ops
 Proof

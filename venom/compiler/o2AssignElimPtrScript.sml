@@ -257,7 +257,7 @@ Proof
   simp[is_forwardable_assign_def]
 QED
 
-Triviality pin_inst_nondomain:
+Theorem pin_inst_nondomain:
   ssa_form fn /\ MEM i (fn_insts fn) /\
   ~is_forwardable_assign (phi_used_vars fn) i /\ MEM v i.inst_outputs ==>
   v NOTIN FDOM (assign_elim_copy fn)

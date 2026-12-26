@@ -853,7 +853,7 @@ Proof
   simp[] >> metis_tac[af_extract_var_input]
 QED
 
-Theorem af_effective_base_property[local]:
+Theorem af_effective_base_property:
   !dfg seen cur base.
     (!v prod src. dfg_get_def dfg v = SOME prod /\
       (prod.inst_opcode = ASSIGN \/ prod.inst_opcode = ADD) /\
@@ -881,7 +881,7 @@ Proof
   metis_tac[]
 QED
 
-Theorem af_ptr_inst_cases[local]:
+Theorem af_ptr_inst_cases:
   t = af_transform_inst (dfg_build_function fn) (af_compute_fn_var_info fn) i ==>
   t = i \/
   ?src base.
@@ -922,7 +922,7 @@ Proof
   metis_tac[fn_obs_output_operand, IN_DEF]
 QED
 
-Theorem af_effective_base_derived[local]:
+Theorem af_effective_base_derived:
   FINITE roots /\
   af_effective_base (dfg_build_function fn) seen src target = Var w /\
   w IN pointer_derived_vars fn roots ==>
@@ -1040,7 +1040,7 @@ Proof
     metis_tac[arithmeticTheory.LESS_EQ_IFF_LESS_SUC]))
 QED
 
-Theorem af_ptr_closure[local]:
+Theorem af_ptr_closure:
   ssa_form fn /\ FINITE roots /\
   (!r. r IN roots ==> ?i. MEM i (fn_insts fn) /\ MEM r i.inst_outputs /\
     (i.inst_opcode = ALLOCA \/ i.inst_opcode = DALLOCA \/ i.inst_opcode = PARAM)) ==>
