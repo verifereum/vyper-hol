@@ -213,5 +213,18 @@ Theorem scfg_opcode_absence_algebraic:
   opcode_absent excluded (fn_insts f) /\ ao_transform_function_supply s f = (g,s') ==>
   opcode_absent excluded (fn_insts g)
 Proof
-  cheat
+  strip_tac >> qpat_x_assum `ao_transform_function_supply _ _ = _` mp_tac >>
+  simp[ao_transform_function_supply_def] >>
+  qabbrev_tac `f0 = f with fn_blocks := MAP (\bb. bb with bb_instructions :=
+    MAP ao_handle_offset_inst bb.bb_instructions) f.fn_blocks` >>
+  Cases_on `FOLDL (ao_visit (range_analyze f) (ao_compute_fn_iszero_targets f0))
+    (f0,s) (ao_places f0)` >> simp[] >> strip_tac >>
+  `blocks_opcode_absent excluded f0.fn_blocks` by
+    (simp[Abbr `f0`, EVERY_MAP, combinTheory.o_DEF, EVERY_MEM] >>
+     gvs[MEM, EVERY_MEM, MEM_MAP, PULL_EXISTS, fn_insts_def, MEM_fn_insts_blocks_iff] >> metis_tac[offset_inst_opcode_absence]) >>
+  mp_tac (Q.SPECL [`ao_places f0`,`f0`,`s`] (Q.INST [`ra` |-> `range_analyze f`,
+    `targets` |-> `ao_compute_fn_iszero_targets f0`] blocks_opcode_absence_supply)) >>
+  gvs[MEM, algebraicOptSsaCmpProofsTheory.ao_post_cmp_function_insts, EVERY_MAP, combinTheory.o_DEF] >>
+  fs[EVERY_MEM, fn_insts_def, MEM_fn_insts_blocks_iff] >>
+  metis_tac[post_flip_cmp_opcode_absence]
 QED
