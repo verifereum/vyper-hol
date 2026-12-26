@@ -146,7 +146,7 @@ Proof
   simp[self_member_keys_toplevel_def]
 QED
 
-Triviality selected_function_tables:
+Theorem selected_function_tables:
   contract_namespaces_ok deploy mods /\
   ALOOKUP mods src = SOME tops /\
   MEM (FunctionDecl vis mut nr raw name args ds ret ss) tops /\
