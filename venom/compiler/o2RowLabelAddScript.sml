@@ -570,7 +570,22 @@ Triviality ao_blocks_no_label_second_add:
   blocks_no_label_second_add
     (FST (FOLDL (ao_visit ra (ao_compute_fn_iszero_targets f)) (f,s) ps)).fn_blocks
 Proof
-  cheat
+  strip_tac >> Cases_on `FOLDL (ao_visit ra (ao_compute_fn_iszero_targets f)) (f,s) ps` >>
+  rename1 `FOLDL _ _ _ = (g,t)` >> simp[] >>
+  `EVERY o2_label_positions_ok (fn_insts f)` by fs[EVERY_MEM, inst_shape_ok_at_def] >>
+  mp_tac (Q.INST [`P` |-> `\i. no_second_label_add i /\ ao_handle_offset_inst i = i`,
+    `targets` |-> `ao_compute_fn_iszero_targets f`, `fn` |-> `f`,
+    `fn'` |-> `g`, `s'` |-> `t`] ao_transform_blocks_supply_every) >>
+  asm_simp_tac bool_ss [] >> impl_tac >- (rpt conj_tac
+  >- (rpt strip_tac >> irule (SIMP_RULE (srw_ss()) [] ao_inst_no_label_second_add_wide) >>
+      simp[] >> qexists_tac `fn_insts f` >> simp[ao_compute_fn_iszero_targets_def,
+        ao_live_targets_def, pred_setTheory.SUBSET_DEF, MEM_FILTER])
+  >- (rpt strip_tac >> irule (SIMP_RULE (srw_ss()) [] ao_cmp_apply_no_label_second_add) >> simp[] >>
+      rpt strip_tac >> drule_then assume_tac alistTheory.ALOOKUP_MEM >>
+      drule_then (mp_tac o SIMP_RULE bool_ss [EVERY_MEM, pairTheory.FORALL_PROD]) algebraicOptWfProofsTheory.ao_cmp_flip_scan_opcodes >>
+      disch_then (qspecl_then [`i.inst_id`,`ADD`,`w`,`op`] mp_tac) >> simp[]) >>
+  fs[EVERY_MEM]) >>
+  simp_tac bool_ss [fn_insts_def, fn_insts_EVERY_block] >> simp_tac bool_ss [EVERY_MEM] >> metis_tac[]
 QED
 
 (* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
