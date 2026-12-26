@@ -2806,11 +2806,35 @@ QED
 
 (* A comparator the transform emits is all it emits. *)
 Theorem ao_transform_inst_comparator_singleton:
+  is_comparator inst.inst_opcode /\
   MEM u (ao_transform_inst dfg ra lbl idx targets fr inst) /\
   is_comparator u.inst_opcode ==>
   ao_transform_inst dfg ra lbl idx targets fr inst = [u]
 Proof
-  cheat
+  strip_tac >> qabbrev_tac `r = ao_resolve_iszero_inst targets inst` >>
+  `is_comparator r.inst_opcode` by simp[Abbr `r`, ao_resolve_iszero_inst_fields] >>
+  qpat_x_assum `MEM u _` mp_tac >> simp_tac bool_ss [ao_transform_inst_def, LET_THM] >>
+  qpat_assum `Abbrev (r = _)` (PURE_REWRITE_TAC o single o GSYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  Cases_on `r.inst_outputs = []` >- simp[] >>
+  `r.inst_opcode <> ASSIGN /\ r.inst_opcode <> PHI /\ r.inst_opcode <> PARAM` by fs[is_comparator_def] >>
+  asm_simp_tac bool_ss [] >> Cases_on `ao_opt_producer dfg r` >> simp[]
+  >- (qabbrev_tac `p = ao_pre_flip_inst r` >>
+      `ao_peephole_inst dfg ra lbl idx fr p = ao_opt_comparator dfg ra lbl idx fr p` by
+        (`is_comparator p.inst_opcode /\ p.inst_outputs <> []` by simp[Abbr `p`, ao_pre_flip_inst_shape] >>
+         fs[is_comparator_def] >> simp[ao_peephole_inst_def]) >>
+      asm_simp_tac bool_ss [] >>
+      Cases_on `p.inst_operands` >> simp[ao_opt_comparator_def, ao_post_flip_result_def] >>
+      Cases_on `t` >> simp[ao_opt_comparator_def, ao_post_flip_result_def] >>
+      Cases_on `t'` >> simp[ao_opt_comparator_def, ao_post_flip_result_def] >>
+      Cases_on `h = h'` >> simp[] >>
+      Cases_on `ao_opt_cmp_range ra lbl idx p (p.inst_opcode = GT \/ p.inst_opcode = SGT)
+        (p.inst_opcode = SGT \/ p.inst_opcode = SLT)` >> simp[ao_post_flip_result_def] >>
+      pairarg_tac >> simp[] >> rpt (IF_CASES_TAC >> simp[ao_post_flip_result_def]) >>
+      Cases_on `fr "not"` >> Cases_on `fr "xor"` >> Cases_on `fr "iz"` >>
+      simp[ao_cmp_prefer_iz_zero_def, ao_cmp_prefer_iz_max_def,
+           ao_cmp_prefer_iz_general_def, ao_post_flip_result_def] >>
+      rpt strip_tac >> gvs[ao_post_flip_inst_shape, is_comparator_def]) >>
+  drule ao_opt_producer_shape >> strip_tac >> simp[ao_post_flip_result_def]
 QED
 
 Theorem ao_cmp_flip_place_inv:
