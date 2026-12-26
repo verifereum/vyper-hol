@@ -24,6 +24,7 @@
  *)
 Theory o2RunStagesScratch
 Ancestors
+  phiCopyRegion
   makeSsaRestoreCarryScratch[qualified]
   finite_map pred_set sccpSound venomState dfAnalyzeDefs venomWfProps
   sccpConvergence tailMergeStep venomInstProofs1 rich_list
@@ -1565,17 +1566,26 @@ Proof
        simp[phiTransformTheory.transform_inst_non_phi, is_phi_inst_def] >>
      metis_tac[]) >>
   `pointer_derived_vars fn (alloca_roots fn) SUBSET
-   pointer_derived_vars fn (alloca_roots fn) INTER
-   pointer_derived_vars fn' (alloca_roots fn')`
-    suffices_by simp[SUBSET_DEF] >>
-  irule pointerClosureTheory.ptr_derived_least >> simp[IN_INTER] >> reverse conj_tac
-  >- (simp[SUBSET_INTER, pointerClosureTheory.pointer_derived_vars_roots] >>
-      irule SUBSET_TRANS >> qexists_tac `alloca_roots fn'` >>
-      simp[pointerClosureTheory.pointer_derived_vars_roots]) >>
+    {x | x IN pointer_derived_vars fn' (alloca_roots fn') /\
+         !region e. x IN region /\ copy_region fn region {e} ==>
+               e IN pointer_derived_vars fn' (alloca_roots fn')}`
+    suffices_by (simp[SUBSET_DEF] >> metis_tac[]) >>
+  irule pointerClosureTheory.ptr_derived_least >> simp[SUBSET_DEF] >> reverse conj_tac
+  >- (rpt strip_tac
+      >- metis_tac[SUBSET_DEF, pointerClosureTheory.pointer_derived_vars_roots] >>
+      fs[pointerConfinedDefsTheory.alloca_roots_def, inst_output_def,
+         AllCaseEqs(), copy_region_def] >>
+      first_x_assum drule >> strip_tac >>
+      fs[wf_ssa_def, fn_insts_def] >>
+      rename1 `a.inst_opcode = ALLOCA` >>
+      rename1 `b.inst_outputs = [_]` >>
+      `a = b` by metis_tac[ssa_outputs_same_inst, MEM] >> gvs[]) >>
   qx_gen_tac `i` >> qx_gen_tac `u` >> qx_gen_tac `w` >> strip_tac >>
-  `w IN pointer_derived_vars fn (alloca_roots fn)` by
-    metis_tac[pointerClosureTheory.pointer_derived_vars_closed] >>
-  simp[] >>
+  `!region e. w IN region /\ copy_region fn region {e} ==>
+         e IN pointer_derived_vars fn' (alloca_roots fn')` by
+    (rpt strip_tac >> drule_all o2LatePhiElimTheory.phi_region_operand >>
+     metis_tac[]) >>
+  reverse conj_tac >- first_assum ACCEPT_TAC >>
   `MEM (phiTransform$transform_inst (dfg_build_function fn) i) (fn_insts fn')` by
     metis_tac[] >>
   Cases_on `phiOrigins$phi_single_origin (dfg_build_function fn) i`
@@ -1588,9 +1598,8 @@ Proof
      qexistsl_tac [`phiTransform$transform_inst (dfg_build_function fn) i`, `v`] >>
      simp[phiTransformTheory.transform_inst_def,
           pointerConfinedDefsTheory.is_pointer_preserving_op_def]) >>
-  mp_tac (Q.INST [`R` |-> `alloca_roots fn'`, `P` |-> `K {}`]
-    o2LatePhiElimTheory.phi_single_origin_pointer_derived) >>
-  fs[Abbr `fn'`, ptr_roots_def, SUBSET_DEF]
+  drule_all phiCopyRegionTheory.phi_single_origin_copy_region >>
+  strip_tac >> gvs[] >> metis_tac[MEM]
 QED
 
 (* Givers: wf_function and fn_inst_wf the shape, wf_ssa the row (R8 at 2, 10
