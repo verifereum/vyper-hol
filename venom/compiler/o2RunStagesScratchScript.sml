@@ -3118,7 +3118,7 @@ Proof
   qpat_assum `EVERY _ fn.fn_blocks` (fn edge =>
     qpat_assum `inl_restore_discipline fn` (fn landed =>
       assume_tac (MATCH_MP (iffLR (MATCH_MP
-        scfgRestoreWideScratchTheory.scfg_wide_discipline_landed edge)) landed))) >>
+        functionInlinerRestoreDisciplineTheory.scfg_wide_discipline_landed edge)) landed))) >>
   rpt gen_tac >> strip_tac >>
   qpat_assum `!closing r. _ ==> ?opening a mids v. _`
     (qspecl_then [`closing`, `r`] (drule_all_then
@@ -3939,7 +3939,7 @@ Proof
     makeSsaRestoreCarryScratchTheory.restore_interior_position))))) >>
   `inl_restore_inside oa a om oc r d idx <=>
    inl_restore_inside (B oa) a' (MAP B om) (B oc) r' (B d) k` by
-    (irule makeSsaRestoreCarryScratchTheory.restore_inside_at_rank >>
+    (irule o2RestoreInterfaceScratchTheory.restore_inside_at_rank >>
      simp[MEM_MAP] >> fs[EVERY_MEM] >> rpt conj_tac >> metis_tac[]) >>
   conj_tac >- metis_tac[] >>
   conj_tac >- (qexists_tac `g` >> asm_rewrite_tac[] >> metis_tac[]) >>
@@ -4854,7 +4854,7 @@ Proof
     makeSsaRestoreCarryScratchTheory.restore_interior_position))))) >>
   `inl_restore_inside oa a om oc r d k <=>
    inl_restore_inside (B oa) a (MAP B om) (B oc) r (B d) k` by
-    (irule makeSsaRestoreCarryScratchTheory.restore_inside_at_rank >>
+    (irule o2RestoreInterfaceScratchTheory.restore_inside_at_rank >>
      simp[MEM_MAP] >> fs[EVERY_MEM] >> rpt conj_tac >> metis_tac[]) >>
   simp[EVERY_MAP, EVERY_MEM] >> conj_tac
   >- (qexists_tac `g` >> simp[MEM_MAP] >> fs[EVERY_MEM] >> rpt conj_tac
@@ -5656,7 +5656,7 @@ Proof
   mp_tac (Q.INST [`ta` |-> `(B:basic_block -> basic_block) oa`, `tc` |-> `(B:basic_block -> basic_block) oc`,
     `tm` |-> `MAP (B:basic_block -> basic_block) om`, `ob` |-> `d`, `tb` |-> `b`, `j` |-> `k`]
     (INST_TYPE [alpha |-> ``:basic_block``, beta |-> ``:basic_block``]
-      makeSsaRestoreCarryScratchTheory.restore_inside_at_rank)) >> impl_tac >- (rpt conj_tac >> metis_tac[]) >> metis_tac[]
+      o2RestoreInterfaceScratchTheory.restore_inside_at_rank)) >> impl_tac >- (rpt conj_tac >> metis_tac[]) >> metis_tac[]
 QED
 
 Theorem phi_restore_redefined[local]:
@@ -5941,7 +5941,7 @@ Proof
       >- (qexists_tac `oc` >> simp[]) >> qexists_tac `oa` >> simp[]) >>
   `inl_restore_inside oa a om oc r d k <=>
    inl_restore_inside (B oa) a (MAP B om) (B oc) r (B d) k` by
-    (irule makeSsaRestoreCarryScratchTheory.restore_inside_at_rank >>
+    (irule o2RestoreInterfaceScratchTheory.restore_inside_at_rank >>
      PURE_REWRITE_TAC[MEM_MAP] >> asm_rewrite_tac[] >> metis_tac[]) >>
   metis_tac[]
 QED
@@ -6942,7 +6942,7 @@ Proof
       DISJ2_TAC >> irule (DISCH_ALL (snd (EQ_IMP_RULE (UNDISCH (Q.INST [`fn` |-> `g`]
         makeSsaRestoreCarryScratchTheory.restore_interior_position))))) >>
       `inl_restore_inside oa a om oc r d i <=> inl_restore_inside (B oa) (c oa.bb_label a) (MAP B om) (B oc) (c oc.bb_label r) (B d) (c d.bb_label i)` by
-        (irule makeSsaRestoreCarryScratchTheory.restore_inside_at_rank >>
+        (irule o2RestoreInterfaceScratchTheory.restore_inside_at_rank >>
          drule le_window_alignment_positions >>
          disch_then (assume_tac o PURE_REWRITE_RULE [SYM (BETA_RULE (ASSUME ``c = ^le_cursor fn g``))]) >>
          qpat_assum `position_alignment _ _ c _ fn g`

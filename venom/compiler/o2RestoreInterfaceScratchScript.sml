@@ -8,7 +8,7 @@
  *)
 Theory o2RestoreInterfaceScratch
 Ancestors
-  functionInlinerRestoreContract pointerConfinedDefs venomWf venomInst
+  functionInlinerRestoreContract extendRestoreGeometry pointerConfinedDefs venomWf venomInst
   venomState venomFnInstsProofs list pred_set relation
 
 (* Every instruction that reads the opening's output, or a pointer derived from
@@ -114,4 +114,14 @@ Proof
         metis_tac[MEM_fn_insts, EL_MEM, venomExecProofsTheory.lookup_block_MEM] >>
       metis_tac[]) >>
   disch_then (qspec_then `u` mp_tac) >> simp[] >> metis_tac[]
+QED
+
+Theorem restore_inside_at_rank:
+  (oa = oc <=> ta = tc) /\ (ob = oa <=> tb = ta) /\
+  (ob = oc <=> tb = tc) /\ (MEM ob om <=> MEM tb tm) /\
+  (ob = oa ==> (a < i <=> a' < j)) /\
+  (ob = oc ==> (i < r <=> j < r')) ==>
+  (inl_restore_inside oa a om oc r ob i <=> inl_restore_inside ta a' tm tc r' tb j)
+Proof
+  rw[inl_restore_inside_def] >> metis_tac[]
 QED
