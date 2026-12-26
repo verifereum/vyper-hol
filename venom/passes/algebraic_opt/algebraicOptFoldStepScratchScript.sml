@@ -1957,6 +1957,18 @@ QED
 (* The second half, the flip over the function after the put.  i is f0's
    instruction at the visited place and out the chunk that stands there. *)
 
+(* The flip's supply after it: well formed, an extension of the one before, and
+   covering the function the flip gives. *)
+Theorem ao_cmp_flip_function_supply_covers:
+  ir_supply_inst_ok s /\ ir_supply_covers_fn s fn /\
+  set insts SUBSET set (fn_insts fn) /\
+  ao_cmp_flip_function_supply (dfg_build_function fn) s insts fn = (fn',s') ==>
+  ir_supply_inst_ok s' /\ ir_supply_extends s s' /\
+  ir_supply_covers_fn s' fn'
+Proof
+  cheat
+QED
+
 (* The invariant's own clauses after the flip: all of ao_place_inv but the ids,
    the SSA form and the places. *)
 Theorem ao_cmp_flip_inv_clauses:
