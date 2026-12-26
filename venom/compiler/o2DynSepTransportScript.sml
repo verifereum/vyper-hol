@@ -1697,7 +1697,7 @@ Proof
   BETA_TAC >> fs[] >> first_assum ACCEPT_TAC
 QED
 
-Triviality scfg_visit_chain_normal:
+Theorem scfg_visit_chain_normal:
   scfg_visit_normal f /\ lookup_block a.bb_label f.fn_blocks = SOME a /\
   lookup_block b.bb_label f.fn_blocks = SOME b /\ can_merge_blocks f a b ==>
   scfg_visit_normal (scfg_chain f a b) /\ (LAST a.bb_instructions).inst_opcode <> DJMP
@@ -1897,7 +1897,7 @@ Proof
   qexists_tac `k-1` >> fs[] >> decide_tac
 QED
 
-Triviality scfg_trace_block_length:
+Theorem scfg_trace_block_length:
   !N s. N = LENGTH bb.bb_instructions - s.vs_inst_idx /\ bb_well_formed bb ==>
   LENGTH (frame_visits p (trace_block p d fuel C f bb s)) <= N /\
   (!u. exec_block fuel C bb s = OK u ==>
@@ -1982,7 +1982,7 @@ Proof
     (qspecl_then [`bb`,`i`,`l'`] mp_tac) >> simp[]
 QED
 
-Triviality scfg_chain_nonphi_fetch:
+Theorem scfg_chain_nonphi_fetch:
   bb_well_formed bb /\ phi_prefix_length bb.bb_instructions <= j /\
   (bb.bb_label = a.bb_label ==> bb = a /\ j < LENGTH (FRONT a.bb_instructions)) ==>
   get_instruction (scfg_chain_block a b bb) j = get_instruction bb j
@@ -2000,7 +2000,7 @@ Proof
   simp[scfg_chain_block_def,venomInstTheory.get_instruction_def]
 QED
 
-Triviality scfg_chain_right_fetch:
+Theorem scfg_chain_right_fetch:
   no_phis b ==>
   get_instruction (scfg_chain_block a b a) (LENGTH (FRONT a.bb_instructions) + j) =
     get_instruction b j
@@ -2010,7 +2010,7 @@ Proof
   irule scfg_phi_image_nonphi >> fs[cfgTransformTheory.no_phis_def,EVERY_EL]
 QED
 
-Triviality scfg_chain_cross_cut:
+Theorem scfg_chain_cross_cut:
   wf_function f /\ fn_inst_wf f /\ (LAST a.bb_instructions).inst_opcode <> DJMP /\
   EVERY o2_label_positions_ok (fn_insts f) /\ can_merge_blocks f a b /\
   lookup_block a.bb_label f.fn_blocks = SOME a /\
@@ -2298,7 +2298,7 @@ Proof
   simp[visit_gap_ok_def,visit_roots_def,block_entry_visit_def]
 QED
 
-Triviality scfg_chain_block_visits:
+Theorem scfg_chain_block_visits:
   scfg_visit_normal f /\ wf_function f /\ fn_inst_wf f /\
   (LAST a.bb_instructions).inst_opcode <> DJMP /\ can_merge_blocks f a b /\
   lookup_block a.bb_label f.fn_blocks = SOME a /\ lookup_block b.bb_label f.fn_blocks = SOME b /\
