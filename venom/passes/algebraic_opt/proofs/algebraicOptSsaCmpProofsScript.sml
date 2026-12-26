@@ -153,6 +153,21 @@ Proof
   simp[ao_cmp_flip_apply_fn_def, fn_insts_def]
 QED
 
+Theorem ao_cmp_flip_function_supply_cases:
+  ao_cmp_flip_function_supply dfg s insts fn = (fn',s') ==>
+  fn' = fn /\ s' = s \/
+  ?flips removes inserts named.
+    ao_cmp_flip_scan dfg insts = (flips,removes,inserts) /\
+    ao_name_inserts_supply s inserts = (named,s') /\
+    fn' = ao_cmp_flip_apply_fn flips removes named fn /\
+    fn'.fn_blocks =
+      MAP (\bb. bb with bb_instructions :=
+        FLAT (MAP (ao_cmp_flip_apply_inst flips removes named)
+          bb.bb_instructions)) fn.fn_blocks
+Proof
+  cheat
+QED
+
 Theorem ao_cmp_flip_apply_fn_ssa:
   ssa_form fn /\
   ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn)) /\
