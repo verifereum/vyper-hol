@@ -7,29 +7,6 @@ Ancestors
   algebraicOptShapeProofs algebraicOptDefs venomExecSemantics venomWf
   venomInst venomState stateEquiv stateFrame venomExecProps unitShapeDefs
 
-Theorem ao_main_nonphi_suffix:
-  !insts.
-  (!i j. i < j /\ j < LENGTH insts /\
-    (EL j insts).inst_opcode = PHI ==> (EL i insts).inst_opcode = PHI) ==>
-  EVERY (\i. i.inst_opcode <> PHI) (DROP (phi_prefix_length insts) insts)
-Proof
-  Induct >> simp[phi_prefix_length_def] >> rpt strip_tac >>
-  Cases_on `h.inst_opcode = PHI`
-  >- (simp[phi_prefix_length_def] >> first_x_assum irule >>
-      rpt strip_tac >> first_x_assum (qspecl_then [`SUC i`, `SUC j`] mp_tac) >> simp[]) >>
-  simp[phi_prefix_length_def, EVERY_MEM] >> rpt strip_tac >> gvs[] >>
-  `?j. j < LENGTH insts /\ EL j insts = i` by metis_tac[MEM_EL] >>
-  first_x_assum (qspecl_then [`0`, `SUC j`] mp_tac) >> simp[]
-QED
-
-Theorem ao_main_block_nonphi_suffix:
-  bb_well_formed bb ==>
-  EVERY (\i. i.inst_opcode <> PHI)
-    (DROP (phi_prefix_length bb.bb_instructions) bb.bb_instructions)
-Proof
-  strip_tac >> irule ao_main_nonphi_suffix >> fs[bb_well_formed_def]
-QED
-
 Theorem ao_main_block_suffix:
   !ys xs s r pre mid.
   ao_source_prefix ctx fn s0 n k F s /\
