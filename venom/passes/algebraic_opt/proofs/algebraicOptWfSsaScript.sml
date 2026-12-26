@@ -303,11 +303,7 @@ Proof
      Cases_on `rest` >> gvs[]) >>
   `wf_function fn0 /\ wf_ssa fn0` by
     metis_tac[ao_offset_function_well_formed, ao_offset_function_ssa] >>
-  `fn_cfg_edge fn0 = fn_cfg_edge fn` by simp[FUN_EQ_THM, ao_offset_cfg_edge] >>
-  `all_reachable fn0` by
-    (fs[all_reachable_def, fn_reachable_def, ao_offset_entry_label, MEM_MAP,
-        PULL_EXISTS] >> rpt strip_tac >> gvs[] >>
-     qpat_x_assum `!bb. MEM bb fn.fn_blocks ==> _` drule >> simp[]) >>
+  `all_reachable fn0` by metis_tac[ao_offset_all_reachable] >>
   imp_res_tac ao_offset_function_insts >>
   simp[EVERY_MAP] >> fs[EVERY_MEM] >> metis_tac[]
 QED
