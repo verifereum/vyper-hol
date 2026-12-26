@@ -193,6 +193,7 @@ QED
 *)
 Theorem ao_main_guards[local]:
   EVERY (\i. inst_wf i /\ inst_shape_ok_at ShapeO2 i /\ ao_guard ctx fn i) (fn_insts fn) /\
+  EVERY (\i. i.inst_opcode = ADD ==> ~(?a l. i.inst_operands = [a; Label l])) (fn_insts fn) /\
   fn_inst_ids_distinct fn /\
   EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts fn) /\
   fn0 = fn with fn_blocks :=

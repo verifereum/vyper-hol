@@ -17,6 +17,12 @@ Proof
   Cases_on `t'` >> simp[inst_wf_def]
 QED
 
+Theorem ao_handle_offset_inst_idem:
+  ao_handle_offset_inst (ao_handle_offset_inst inst) = ao_handle_offset_inst inst
+Proof
+  cheat
+QED
+
 Theorem ao_offset_blocks_insts:
   !bbs.
     fn_insts_blocks

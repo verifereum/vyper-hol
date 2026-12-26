@@ -302,6 +302,19 @@ Proof
   gvs[is_comparator_def] >> simp[is_terminator_def, get_successors_def]
 QED
 
+(* The all-cases form: ao_cmp_inserted_wf (algebraicOptFoldStepScratch) is its
+   instance at an instruction that carries a named insert. *)
+Theorem ao_cmp_flip_apply_inst_wf:
+  fn_inst_ids_distinct fn /\ MEM inst (fn_insts fn) /\
+  set insts SUBSET set (fn_insts fn) /\
+  ao_cmp_flip_scan (dfg_build_function fn) insts = (flips,removes,inserts) /\
+  ao_name_inserts_supply supply inserts = (named,supply') /\
+  inst_wf inst ==>
+  EVERY inst_wf (ao_cmp_flip_apply_inst flips removes named inst)
+Proof
+  cheat
+QED
+
 Theorem ao_expand_insts_well_formed:
   (!i. MEM i insts ==>
     f i <> [] /\

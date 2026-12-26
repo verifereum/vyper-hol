@@ -189,6 +189,21 @@ Proof
   strip_tac >> metis_tac[]
 QED
 
+Theorem ao_visit_fields:
+  ao_visit ra targets (fn,s) p = (fn',s') ==>
+  ?bbs. fn' = fn with fn_blocks := bbs
+Proof
+  cheat
+QED
+
+Theorem ao_visit_fold_fields:
+  !ps fn s fn' s'.
+    FOLDL (ao_visit ra targets) (fn,s) ps = (fn',s') ==>
+    ?bbs. fn' = fn with fn_blocks := bbs
+Proof
+  cheat
+QED
+
 Theorem ao_cmp_flip_apply_fn_ssa:
   ssa_form fn /\
   ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn)) /\
