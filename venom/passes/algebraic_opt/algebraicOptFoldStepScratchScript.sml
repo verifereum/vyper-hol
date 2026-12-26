@@ -799,6 +799,69 @@ QED
 
 (* ===== The invariant: start, supply, outputs ===== *)
 
+Triviality initial_place_step:
+  inst_wf i /\ i.inst_opcode <> PHI /\ ao_same_frame s t /\
+  (!x. MEM (Var x) i.inst_operands ==>
+       lookup_var x s = lookup_var x t /\ ~MEM x i.inst_outputs) ==>
+  lift_result (\a b. ao_same_frame a b /\
+      !x. MEM x i.inst_outputs ==> lookup_var x a = lookup_var x b)
+    (execution_equiv UNIV) (execution_equiv UNIV)
+    (step_inst k ctx i s) (ao_cmp_exec_chunk k ctx [i] t)
+Proof
+  strip_tac >>
+  qabbrev_tac `v = t with vs_inst_idx := s.vs_inst_idx` >>
+  qabbrev_tac `u = v with vs_vars := DRESTRICT v.vs_vars (COMPL (set i.inst_outputs))` >>
+  qabbrev_tac `R = \a b. state_equiv UNIV a b /\
+    !x. MEM x i.inst_outputs /\ lookup_var x b <> NONE ==> lookup_var x a = lookup_var x b` >>
+  `execEquivParamDefs$valid_state_rel R (execution_equiv UNIV)` by
+    (simp_tac bool_ss [Abbr `R`] >>
+     mp_tac (Q.SPEC `UNIV` execEquivParamPropsTheory.state_equiv_execution_equiv_valid_state_rel) >>
+     simp_tac bool_ss [execEquivParamDefsTheory.valid_state_rel_def] >>
+     strip_tac >> rpt conj_tac >> rpt strip_tac
+     >- (rename1 `lookup_var y (update_var x w b) <> NONE` >>
+         qpat_x_assum `lookup_var _ (update_var _ _ _) <> NONE` mp_tac >>
+         simp[lookup_var_def,update_var_def,finite_mapTheory.FLOOKUP_UPDATE] >>
+         IF_CASES_TAC >> simp[] >> strip_tac >>
+         qpat_x_assum `!x. MEM x i.inst_outputs /\ _ ==> _` (qspec_then `y` mp_tac) >>
+         simp[lookup_var_def])
+     >- (qpat_assum `!s1 s2 t1 t2. _ ==> state_equiv UNIV t1 t2` irule >> metis_tac[])
+     >- (qpat_x_assum `lookup_var _ _ <> NONE` mp_tac >>
+         simp[lookup_var_def] >> metis_tac[lookup_var_def])
+     >- (qpat_assum `!s1 s2 t1 t2. _ ==> execution_equiv UNIV t1 t2` irule >> metis_tac[])) >>
+  `R s u /\ R v u` by
+    (fs[Abbr `R`,Abbr `u`,Abbr `v`,ao_same_frame_def,state_equiv_frame,
+        stateFrameTheory.state_frame_def,lookup_var_def,finite_mapTheory.FLOOKUP_DRESTRICT] >>
+     rpt strip_tac >> Cases_on `MEM x i.inst_outputs` >> fs[]) >>
+  `!x. MEM (Var x) i.inst_operands ==>
+       lookup_var x s = lookup_var x u /\ lookup_var x v = lookup_var x u` by
+    (rpt strip_tac >> fs[Abbr `u`,Abbr `v`,lookup_var_def,finite_mapTheory.FLOOKUP_DRESTRICT]) >>
+  `!a. R a u /\ (!x. MEM (Var x) i.inst_operands ==> lookup_var x a = lookup_var x u) ==>
+       lift_result R (execution_equiv UNIV) (execution_equiv UNIV)
+         (step_inst k ctx i a) (step_inst k ctx i u)` by
+    (rpt strip_tac >> irule step_inst_preserves_R >> simp[]) >>
+  `lift_result R (execution_equiv UNIV) (execution_equiv UNIV)
+     (step_inst k ctx i s) (step_inst k ctx i u) /\
+   lift_result R (execution_equiv UNIV) (execution_equiv UNIV)
+     (step_inst k ctx i v) (step_inst k ctx i u)` by metis_tac[] >>
+  qspecl_then [`k`,`ctx`,`i`,`t`,`s.vs_inst_idx`] mp_tac
+    singleUseExpansionSupplySimTheory.sue_step_inst_idx_norm >>
+  qpat_assum `Abbrev (v = _)` (fn th => ONCE_REWRITE_TAC[GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+  Cases_on `step_inst k ctx i s` >> Cases_on `step_inst k ctx i u` >>
+  fs[lift_result_def] >>
+  Cases_on `step_inst k ctx i v` >> fs[lift_result_def] >>
+  Cases_on `step_inst k ctx i t` >>
+  fs[lift_result_def,ao_cmp_exec_chunk_def,instIdxIndepTheory.exec_result_map_def,Abbr `R`] >>
+  fs[venom_state_component_equality,ao_same_frame_def,state_equiv_def,execution_equiv_def,
+     stateFrameTheory.execution_frame_updates,stateFrameTheory.execution_frame_def] >>
+  rpt strip_tac >>
+  rename1 `step_inst k ctx i u = OK mid` >>
+  `~is_terminator i.inst_opcode` by metis_tac[venomExecProofsTheory.terminator_no_outputs,MEM] >>
+  qspecl_then [`k`,`ctx`,`i`,`u`,`mid`] mp_tac venomExecPropsTheory.step_inst_fdom >>
+  impl_tac >- simp[] >> strip_tac >>
+  `lookup_var x mid <> NONE` by simp[lookup_var_def,finite_mapTheory.FLOOKUP_DEF] >>
+  fs[lookup_var_def] >> metis_tac[]
+QED
+
 Theorem ao_place_inv_start:
   wf_function f0 /\ wf_ssa f0 /\ fn_inst_wf f0 /\ all_reachable f0 /\
   EVERY o2_label_positions_ok (fn_insts f0) /\
@@ -809,7 +872,40 @@ Theorem ao_place_inv_start:
      lookup_var x s0 = NONE) ==>
   ao_place_inv ctx f0 s0 {} {} (ao_places f0) f0 supply
 Proof
-  cheat
+  strip_tac >>
+  `fn_inst_ids_distinct f0 /\ ssa_form f0` by fs[wf_function_def,wf_ssa_def] >>
+  simp[ao_place_inv_def,ao_fold_shape_def,LIST_REL_EL_EQN] >>
+  conj_tac >- (conj_tac >- first_assum ACCEPT_TAC >> metis_tac[]) >>
+  rpt strip_tac >>
+  rename1 `n < LENGTH f0.fn_blocks` >>
+  qabbrev_tac `bb = EL n f0.fn_blocks` >>
+  `MEM bb f0.fn_blocks` by simp[Abbr `bb`,EL_MEM] >>
+  qexists_tac `MAP (\i. [i]) bb.bb_instructions` >>
+  `!xs:instruction list. FLAT (MAP (\i. [i]) xs) = xs` by (Induct >> simp[]) >>
+  simp[EL_MAP,ao_waiting_def] >> rpt strip_tac >>
+  rename1 `m < LENGTH bb.bb_instructions` >>
+  qabbrev_tac `i = EL m bb.bb_instructions` >>
+  `MEM i bb.bb_instructions` by simp[Abbr `i`,EL_MEM] >>
+  `inst_wf i` by metis_tac[fn_inst_wf_def] >>
+  `(if i.inst_opcode = PHI then phi_edge_uses_wf f0 bb i else
+      !v. MEM (Var v) i.inst_operands ==> def_available_at f0 bb (SOME i) v)` by
+    metis_tac[wf_ssa_def,def_dominates_uses_def] >>
+  simp[ao_place_def,ao_value_rel_def,ao_main_lookup_def] >>
+  rpt gen_tac >> strip_tac >>
+  `!x. MEM (Var x) i.inst_operands ==> lookup_var x s = lookup_var x t` by
+    metis_tac[fn_ir_vars_member,operand_var_in_inst_uses] >>
+  conj_tac
+  >- (strip_tac >>
+      `i.inst_opcode <> PHI` by metis_tac[venomExecProofsTheory.step_inst_phi_error] >>
+      irule initial_place_step >> simp[] >>
+      fs[] >> metis_tac[algebraicOptFreshnessProofsTheory.ao_ssa_producer_operand_not_output]) >>
+  rpt strip_tac >>
+  `!op. MEM op i.inst_operands ==> eval_operand op s = eval_operand op t` by
+    (Cases >> fs[ao_same_frame_def,state_equiv_def,execution_equiv_def,
+                 stateFrameTheory.execution_frame_def,venom_state_component_equality,eval_operand_def]) >>
+  `s.vs_prev_bb = t.vs_prev_bb` by fs[ao_same_frame_def,state_equiv_def] >>
+  fs[eval_one_phi_def,AllCaseEqs()] >>
+  metis_tac[venomExecProofsTheory.resolve_phi_MEM_el]
 QED
 
 (* A visit takes its two fresh pairs whether or not its rewrite uses them. *)
