@@ -878,6 +878,56 @@ Proof
   cheat
 QED
 
+(* Widens the landed scfg_fix_phi_visit_fold: the visits so far, us and ws,
+   are extended block by block, with a relation Q on the two runs and one, E,
+   on how they end at the state s reached.
+   Q = scfg_own_sim f and E the end clause of scfg_phi_fold_prefix f s0 take
+   scfg_fix_phi_block_extension.  The landed text is Q = \St m us ws. T, E
+   that both runs are empty or end in a matched visit, from empty runs; its
+   hypothesis on one block joins the runs by scfg_visit_map_append. *)
+Theorem scfg_fix_phi_visit_fold_pair:
+  wf_function f /\ fn_inst_wf f /\ simplify_cfg_fn_ok f /\ all_reachable f /\
+  fn_entry_state f s0 /\
+  (!s bb fuel d us ws St m.
+     scfg_bprefix C f s0 s /\ lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
+     scfg_visit_map us ws St m /\ Q St m us ws /\ E s St m us ws ==>
+    ?u v St' m'.
+      eval_phis s bb.bb_instructions = OK u /\
+      eval_phis s (fix_phis_in_block (pred_labels f bb.bb_label) bb).bb_instructions = OK v /\
+      run_block fuel C (fix_phis_in_block (pred_labels f bb.bb_label) bb) s = run_block fuel C bb s /\
+      scfg_visit_map
+        (us ++ frame_visits p (trace_block p d fuel C f bb
+          (u with vs_inst_idx := phi_prefix_length bb.bb_instructions)))
+        (ws ++ frame_visits p (trace_block p d fuel C (fix_all_phis f)
+          (fix_phis_in_block (pred_labels f bb.bb_label) bb)
+          (v with vs_inst_idx := phi_prefix_length
+            (fix_phis_in_block (pred_labels f bb.bb_label) bb).bb_instructions))) St' m' /\
+      Q St' m'
+        (us ++ frame_visits p (trace_block p d fuel C f bb
+          (u with vs_inst_idx := phi_prefix_length bb.bb_instructions)))
+        (ws ++ frame_visits p (trace_block p d fuel C (fix_all_phis f)
+          (fix_phis_in_block (pred_labels f bb.bb_label) bb)
+          (v with vs_inst_idx := phi_prefix_length
+            (fix_phis_in_block (pred_labels f bb.bb_label) bb).bb_instructions))) /\
+      (!z. run_block fuel C bb s = OK z ==> E z St' m'
+        (us ++ frame_visits p (trace_block p d fuel C f bb
+          (u with vs_inst_idx := phi_prefix_length bb.bb_instructions)))
+        (ws ++ frame_visits p (trace_block p d fuel C (fix_all_phis f)
+          (fix_phis_in_block (pred_labels f bb.bb_label) bb)
+          (v with vs_inst_idx := phi_prefix_length
+            (fix_phis_in_block (pred_labels f bb.bb_label) bb).bb_instructions))))) ==>
+  !fuel d s us ws St m.
+    scfg_bprefix C f s0 s /\
+    scfg_visit_map us ws St m /\ Q St m us ws /\ E s St m us ws ==>
+    ?St' m'.
+      scfg_visit_map (us ++ frame_visits p (trace_blocks p d fuel C f s))
+        (ws ++ frame_visits p (trace_blocks p d fuel C (fix_all_phis f) s)) St' m' /\
+      Q St' m' (us ++ frame_visits p (trace_blocks p d fuel C f s))
+        (ws ++ frame_visits p (trace_blocks p d fuel C (fix_all_phis f) s))
+Proof
+  cheat
+QED
+
 (* Widens the landed scfg_fix_phi_visit_relation by scfg_own_sim and the PHI
    clause, under the landed text's own antecedent, which is also that of
    scfg_fix_phi_block_extension. *)
