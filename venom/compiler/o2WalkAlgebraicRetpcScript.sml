@@ -33,9 +33,10 @@ Proof
 QED
 
 Theorem ao_chain_avoids_retpc[local]:
+  set targets SUBSET set (ao_compute_iszero_targets insts) /\
   retpc_shape_ok fn /\ opaque_use_ok fn /\
   EVERY (\i. i.inst_opcode = ISZERO ==> MEM i (fn_insts fn)) insts /\
-  ALOOKUP (ao_compute_iszero_targets insts) k = SOME chn ==>
+  ALOOKUP targets k = SOME chn ==>
   EVERY (\op. !v. op = Var v ==> ~retpc_var fn v) chn
 Proof
   strip_tac >>
@@ -46,54 +47,38 @@ Proof
       disch_tac >> `MEM i (fn_insts fn)` by fs[EVERY_MEM] >>
       drule_all ao_iszero_avoids_retpc >> simp[]) >>
   mp_tac (Q.INST [`P` |-> `\op. !v. op = Var v ==> ~retpc_var fn v`]
-    ao_compute_iszero_targets_chain_property) >>
+    ao_compute_iszero_targets_member_property) >>
   impl_tac >- simp[] >>
-  disch_then (qspecl_then [`k`, `chn`] mp_tac) >> simp[]
-QED
-
-Theorem ao_chain_avoids_retpc_wide[local]:
-  set targets SUBSET set (ao_compute_iszero_targets insts) /\
-  retpc_shape_ok fn /\ opaque_use_ok fn /\
-  EVERY (\i. i.inst_opcode = ISZERO ==> MEM i (fn_insts fn)) insts /\
-  ALOOKUP targets k = SOME chn ==>
-  EVERY (\op. !v. op = Var v ==> ~retpc_var fn v) chn
-Proof
-  cheat
+  fs[SUBSET_DEF] >> metis_tac[ALOOKUP_MEM]
 QED
 
 Theorem ao_iszero_target_avoids_retpc[local]:
-  retpc_shape_ok fn /\ opaque_use_ok fn /\
-  EVERY (\i. i.inst_opcode = ISZERO ==> MEM i (fn_insts fn)) insts /\ retpc_var fn v ==>
-  ALOOKUP (ao_compute_iszero_targets insts) v = NONE
-Proof
-  strip_tac >>
-  Cases_on `ALOOKUP (ao_compute_iszero_targets insts) v` >> simp[] >>
-  drule ao_compute_iszero_targets_endpoint >> strip_tac >>
-  `MEM (Var v) x` by metis_tac[LAST_MEM] >>
-  drule_all ao_chain_avoids_retpc >>
-  simp_tac bool_ss [EVERY_MEM] >>
-  qexists_tac `Var v` >> simp[] >> metis_tac[]
-QED
-
-Theorem ao_iszero_target_avoids_retpc_wide[local]:
   set targets SUBSET set (ao_compute_iszero_targets insts) /\
   retpc_shape_ok fn /\ opaque_use_ok fn /\
   EVERY (\i. i.inst_opcode = ISZERO ==> MEM i (fn_insts fn)) insts /\
   retpc_var fn v ==>
   ALOOKUP targets v = NONE
 Proof
-  cheat
+  strip_tac >> Cases_on `ALOOKUP targets v` >> simp[] >>
+  rename1 `ALOOKUP targets v = SOME chn` >>
+  `MEM (v,chn) (ao_compute_iszero_targets insts)` by
+    (fs[SUBSET_DEF] >> metis_tac[ALOOKUP_MEM]) >>
+  drule ao_compute_iszero_targets_member_chain >> strip_tac >>
+  `MEM (Var v) chn` by metis_tac[LAST_MEM] >>
+  drule_all ao_chain_avoids_retpc >>
+  simp_tac bool_ss [EVERY_MEM] >> metis_tac[]
 QED
 
 Theorem ao_resolve_retpc_operand[local]:
+  set targets SUBSET set (ao_compute_iszero_targets insts) /\
   retpc_shape_ok fn /\ opaque_use_ok fn /\
-  EVERY (\i. i.inst_opcode = ISZERO ==> MEM i (fn_insts fn)) insts /\ retpc_var fn v ==>
-  (ao_resolve_iszero_op (ao_compute_iszero_targets insts) opc op = Var v <=>
-   op = Var v)
+  EVERY (\i. i.inst_opcode = ISZERO ==> MEM i (fn_insts fn)) insts /\
+  retpc_var fn v ==>
+  (ao_resolve_iszero_op targets opc op = Var v <=> op = Var v)
 Proof
   strip_tac >> Cases_on `op` >> simp[ao_resolve_iszero_op_def] >>
   rename1 `ALOOKUP _ u` >>
-  Cases_on `ALOOKUP (ao_compute_iszero_targets insts) u` >> simp[] >>
+  Cases_on `ALOOKUP targets u` >> simp[] >>
   `u <> v` by metis_tac[ao_iszero_target_avoids_retpc, optionTheory.NOT_SOME_NONE] >>
   qmatch_goalsub_abbrev_tac `EL j x` >>
   rpt (IF_CASES_TAC >> simp[]) >>
@@ -103,27 +88,7 @@ Proof
   fs[EVERY_MEM] >> metis_tac[]
 QED
 
-Theorem ao_resolve_retpc_operand_wide[local]:
-  set targets SUBSET set (ao_compute_iszero_targets insts) /\
-  retpc_shape_ok fn /\ opaque_use_ok fn /\
-  EVERY (\i. i.inst_opcode = ISZERO ==> MEM i (fn_insts fn)) insts /\
-  retpc_var fn v ==>
-  (ao_resolve_iszero_op targets opc op = Var v <=> op = Var v)
-Proof
-  cheat
-QED
-
 Theorem ao_resolve_retpc_uses[local]:
-  retpc_shape_ok fn /\ opaque_use_ok fn /\
-  EVERY (\i. i.inst_opcode = ISZERO ==> MEM i (fn_insts fn)) insts /\ retpc_var fn v ==>
-  (MEM (Var v) (ao_resolve_iszero_inst (ao_compute_iszero_targets insts) i).inst_operands <=>
-   MEM (Var v) i.inst_operands)
-Proof
-  strip_tac >> simp[ao_resolve_iszero_inst_def, MEM_MAP] >>
-  metis_tac[ao_resolve_retpc_operand]
-QED
-
-Theorem ao_resolve_retpc_uses_wide[local]:
   set targets SUBSET set (ao_compute_iszero_targets insts) /\
   retpc_shape_ok fn /\ opaque_use_ok fn /\
   EVERY (\i. i.inst_opcode = ISZERO ==> MEM i (fn_insts fn)) insts /\
@@ -131,14 +96,16 @@ Theorem ao_resolve_retpc_uses_wide[local]:
   (MEM (Var v) (ao_resolve_iszero_inst targets i).inst_operands <=>
    MEM (Var v) i.inst_operands)
 Proof
-  cheat
+  strip_tac >> simp[ao_resolve_iszero_inst_def, MEM_MAP] >>
+  metis_tac[ao_resolve_retpc_operand]
 QED
 
 Theorem ao_resolve_retpc_writers[local]:
-  retpc_shape_ok fn /\ opaque_use_ok fn /\ inst_wf i /\
+  set targets SUBSET set (ao_compute_iszero_targets insts) /\
+  retpc_shape_ok fn /\ opaque_use_ok fn /\
   EVERY (\i. i.inst_opcode = ISZERO ==> MEM i (fn_insts fn)) insts /\
-  MEM i (fn_insts fn) /\ MEM v i.inst_outputs /\ retpc_var fn v ==>
-  ao_resolve_iszero_inst (ao_compute_iszero_targets insts) i = i
+  inst_wf i /\ MEM i (fn_insts fn) /\ MEM v i.inst_outputs /\ retpc_var fn v ==>
+  ao_resolve_iszero_inst targets i = i
 Proof
   strip_tac >>
   `!x. MEM (Var x) i.inst_operands ==> retpc_var fn x` by
@@ -152,18 +119,8 @@ Proof
   irule MAP_CONG >> simp[] >>
   Cases >> simp[ao_resolve_iszero_op_def] >>
   rpt strip_tac >>
-  `ALOOKUP (ao_compute_iszero_targets insts) s = NONE` by
+  `ALOOKUP targets s = NONE` by
     metis_tac[ao_iszero_target_avoids_retpc] >> simp[]
-QED
-
-Theorem ao_resolve_retpc_writers_wide[local]:
-  set targets SUBSET set (ao_compute_iszero_targets insts) /\
-  retpc_shape_ok fn /\ opaque_use_ok fn /\
-  EVERY (\i. i.inst_opcode = ISZERO ==> MEM i (fn_insts fn)) insts /\
-  inst_wf i /\ MEM i (fn_insts fn) /\ MEM v i.inst_outputs /\ retpc_var fn v ==>
-  ao_resolve_iszero_inst targets i = i
-Proof
-  cheat
 QED
 
 Theorem ao_retpc_copy_writes[local]:
@@ -180,53 +137,22 @@ Proof
 QED
 
 Theorem ao_resolve_retpc_use_ok[local]:
-  retpc_shape_ok fn /\ opaque_use_ok fn /\
-  EVERY (\i. i.inst_opcode = ISZERO ==> MEM i (fn_insts fn)) insts /\
-  retpc_var fn v /\ retpc_use_ok i v ==>
-  retpc_use_ok (ao_resolve_iszero_inst (ao_compute_iszero_targets insts) i) v
-Proof
-  strip_tac >>
-  qpat_x_assum `retpc_use_ok i v` mp_tac >>
-  simp[retpc_use_ok_def, ao_resolve_iszero_inst_def] >>
-  rpt strip_tac >> gvs[MAP_APPEND] >>
-  `ao_resolve_iszero_op (ao_compute_iszero_targets insts) i.inst_opcode (Var v) = Var v`
-    by metis_tac[ao_resolve_retpc_operand] >>
-  simp[MEM_MAP] >> metis_tac[ao_resolve_retpc_operand]
-QED
-
-Theorem ao_resolve_retpc_use_ok_wide[local]:
   set targets SUBSET set (ao_compute_iszero_targets insts) /\
   retpc_shape_ok fn /\ opaque_use_ok fn /\
   EVERY (\i. i.inst_opcode = ISZERO ==> MEM i (fn_insts fn)) insts /\
   retpc_var fn v /\ retpc_use_ok i v ==>
   retpc_use_ok (ao_resolve_iszero_inst targets i) v
 Proof
-  cheat
+  strip_tac >>
+  qpat_x_assum `retpc_use_ok i v` mp_tac >>
+  simp[retpc_use_ok_def, ao_resolve_iszero_inst_def] >>
+  rpt strip_tac >> gvs[MAP_APPEND] >>
+  `ao_resolve_iszero_op targets i.inst_opcode (Var v) = Var v`
+    by metis_tac[ao_resolve_retpc_operand] >>
+  simp[MEM_MAP] >> metis_tac[ao_resolve_retpc_operand]
 QED
 
 Theorem ao_transform_inst_retpc_free[local]:
-  retpc_shape_ok fn /\ opaque_use_ok fn /\
-  EVERY (\i. i.inst_opcode = ISZERO ==> MEM i (fn_insts fn)) insts /\
-  fr "xor" = fr "not" /\ ~retpc_var fn (SND (fr "not")) /\
-  ~retpc_var fn (SND (fr "iz")) /\
-  EVERY (\v. ~retpc_var fn v) (inst_ir_vars i) /\
-  MEM out (ao_transform_inst dfg ra lbl idx (ao_compute_iszero_targets insts) fr i) ==>
-  EVERY (\v. ~retpc_var fn v) (inst_ir_vars out)
-Proof
-  strip_tac >>
-  mp_tac (Q.INST [`V` |-> `{v | ~retpc_var fn v}`,
-                   `targets` |-> `ao_compute_iszero_targets insts`]
-    ao_transform_inst_ir_vars_support) >>
-  impl_tac
-  >- (asm_simp_tac (srw_ss()) [SUBSET_DEF, MEM_operand_vars_eq_Var,
-                            GSPECIFICATION] >>
-      conj_tac >- fs[EVERY_MEM] >>
-      rpt gen_tac >> strip_tac >> drule_all ao_chain_avoids_retpc >>
-      simp[EVERY_MEM] >> metis_tac[]) >>
-  simp[SUBSET_DEF, EVERY_MEM]
-QED
-
-Theorem ao_transform_inst_retpc_free_wide[local]:
   set targets SUBSET set (ao_compute_iszero_targets insts) /\
   retpc_shape_ok fn /\ opaque_use_ok fn /\
   EVERY (\i. i.inst_opcode = ISZERO ==> MEM i (fn_insts fn)) insts /\
@@ -236,7 +162,16 @@ Theorem ao_transform_inst_retpc_free_wide[local]:
   MEM out (ao_transform_inst dfg ra lbl idx targets fr i) ==>
   EVERY (\v. ~retpc_var fn v) (inst_ir_vars out)
 Proof
-  cheat
+  strip_tac >>
+  mp_tac (Q.INST [`V` |-> `{v | ~retpc_var fn v}`]
+    ao_transform_inst_ir_vars_support) >>
+  impl_tac
+  >- (asm_simp_tac (srw_ss()) [SUBSET_DEF, MEM_operand_vars_eq_Var,
+                            GSPECIFICATION] >>
+      conj_tac >- fs[EVERY_MEM] >>
+      rpt gen_tac >> strip_tac >> drule_all ao_chain_avoids_retpc >>
+      simp[EVERY_MEM] >> metis_tac[]) >>
+  simp[SUBSET_DEF, EVERY_MEM]
 QED
 
 Theorem ao_retpc_return_source[local]:
@@ -318,116 +253,22 @@ Proof
 QED
 
 Theorem ao_resolve_retpc_return[local]:
-  retpc_shape_ok fn /\ opaque_use_ok fn /\
-  EVERY (\i. i.inst_opcode = ISZERO ==> MEM i (fn_insts fn)) insts /\
-  retpc_return fn i ==>
-  retpc_return fn (ao_resolve_iszero_inst (ao_compute_iszero_targets insts) i)
-Proof
-  simp_tac bool_ss [ao_resolve_iszero_inst_fields, ao_resolve_iszero_inst_def] >>
-  rpt strip_tac >>
-  qpat_x_assum `retpc_return fn i` mp_tac >>
-  asm_simp_tac bool_ss [] >> strip_tac >>
-  rename1 `i.inst_operands = front ++ [Var v]` >>
-  qexistsl_tac [`MAP (ao_resolve_iszero_op (ao_compute_iszero_targets insts) i.inst_opcode) front`, `v`] >>
-  simp[MAP_APPEND] >> metis_tac[ao_resolve_retpc_operand]
-QED
-
-Theorem ao_resolve_retpc_return_wide[local]:
   set targets SUBSET set (ao_compute_iszero_targets insts) /\
   retpc_shape_ok fn /\ opaque_use_ok fn /\
   EVERY (\i. i.inst_opcode = ISZERO ==> MEM i (fn_insts fn)) insts /\
   retpc_return fn i ==>
   retpc_return fn (ao_resolve_iszero_inst targets i)
 Proof
-  cheat
+  simp_tac bool_ss [ao_resolve_iszero_inst_fields, ao_resolve_iszero_inst_def] >>
+  rpt strip_tac >>
+  qpat_x_assum `retpc_return fn i` mp_tac >>
+  asm_simp_tac bool_ss [] >> strip_tac >>
+  rename1 `i.inst_operands = front ++ [Var v]` >>
+  qexistsl_tac [`MAP (ao_resolve_iszero_op targets i.inst_opcode) front`, `v`] >>
+  simp[MAP_APPEND] >> metis_tac[ao_resolve_retpc_operand]
 QED
 
 Theorem ao_transform_inst_retpc_frame[local]:
-  retpc_shape_ok fn /\ opaque_use_ok fn /\ reachable_fn fn = fn /\
-  MEM i (fn_insts fn) /\ inst_wf i /\
-  EVERY (\i. i.inst_opcode = ISZERO ==> MEM i (fn_insts fn)) insts /\
-  fr "xor" = fr "not" /\ ~retpc_var fn (SND (fr "not")) /\
-  ~retpc_var fn (SND (fr "iz")) /\
-  chunk = ao_transform_inst dfg ra lbl idx (ao_compute_iszero_targets insts) fr
-                            (ao_handle_offset_inst i) ==>
-  FILTER (retpc_writer fn) chunk = FILTER (retpc_writer fn) [i] /\
-  EVERY (retpc_return fn) chunk /\ EVERY (retpc_use_from fn) chunk
-Proof
-  strip_tac >>
-  drule_all ao_offset_retpc_frame >> strip_tac >>
-  Cases_on `retpc_writer fn i`
-  >- (
-    drule_all ao_retpc_writer_source >> strip_tac >>
-    `ao_resolve_iszero_inst (ao_compute_iszero_targets insts) i = i` by
-      metis_tac[ao_resolve_retpc_writers] >>
-    `chunk = [i]` by
-      (`ao_handle_offset_inst i = i` by metis_tac[] >>
-       qsuff_tac `chunk = [ao_resolve_iszero_inst (ao_compute_iszero_targets insts) i]`
-       >- simp[] >>
-       qpat_x_assum `ao_resolve_iszero_inst _ i = i` (K ALL_TAC) >>
-       asm_rewrite_tac[] >>
-       irule ao_transform_inst_residual_singleton >> simp[]) >>
-    asm_rewrite_tac[] >> simp[] >>
-    metis_tac[opaque_use_ok_retpc_use]) >>
-  Cases_on `MEM i.inst_opcode [RET; RETFMP; DRET]`
-  >- (
-    `ao_handle_offset_inst i = i` by
-      (Cases_on `i.inst_opcode = ADD` >> fs[ao_handle_offset_inst_def]) >>
-    `~retpc_writer fn i` by
-      (simp[EXISTS_MEM] >> gvs[inst_wf_def]) >>
-    `chunk = [ao_resolve_iszero_inst (ao_compute_iszero_targets insts) i]` by
-      (qpat_x_assum `chunk = _` SUBST1_TAC >>
-       asm_rewrite_tac[] >>
-       irule ao_transform_inst_residual_singleton >> fs[]) >>
-    asm_simp_tac bool_ss [FILTER, EVERY_DEF, ao_resolve_iszero_inst_fields] >>
-    conj_tac
-    >- (gvs[ao_resolve_iszero_inst_fields, EXISTS_MEM, inst_wf_def]) >>
-    conj_tac
-    >- (`retpc_return fn i` by metis_tac[ao_retpc_return_source] >>
-        mp_tac (Q.INST [`fn` |-> `fn`, `i` |-> `i`, `insts` |-> `insts`]
-          ao_resolve_retpc_return) >>
-        asm_simp_tac bool_ss [ao_resolve_iszero_inst_fields]) >>
-    rpt strip_tac >>
-    `MEM (Var v) i.inst_operands` by metis_tac[ao_resolve_retpc_uses] >>
-    metis_tac[opaque_use_ok_retpc_use, ao_resolve_retpc_use_ok]) >>
-  `EVERY (\v. ~retpc_var fn v) (inst_ir_vars i)` by
-    metis_tac[ao_retpc_ir_vars_cases] >>
-  `EVERY (\v. ~retpc_var fn v) (inst_ir_vars (ao_handle_offset_inst i))` by
-    fs[inst_ir_vars_def, ao_handle_offset_inst_shape] >>
-  `EVERY (\out. EVERY (\v. ~retpc_var fn v) (inst_ir_vars out)) chunk` by
-    (asm_simp_tac bool_ss [Once EVERY_MEM] >> rpt strip_tac >>
-     irule ao_transform_inst_retpc_free >> metis_tac[]) >>
-  `EVERY (\out. ~MEM out.inst_opcode [RET; RETFMP; DRET; RETPC_PARAM]) chunk` by
-    (asm_simp_tac bool_ss [EVERY_MEM] >> gen_tac >> strip_tac >> disch_tac >>
-     `inst_wf (ao_handle_offset_inst i)` by metis_tac[ao_handle_offset_inst_wf] >>
-     `MEM out.inst_opcode [RET; RETFMP; DRET; RETPC_PARAM; PHI; INVOKE;
-                             PARAM; FMP_PARAM; RETURN; STOP; OFFSET; CODECOPY]` by fs[] >>
-     `out = ao_resolve_iszero_inst (ao_compute_iszero_targets insts)
-                                   (ao_handle_offset_inst i)` by
-       (irule ao_transform_inst_protected_origin >> metis_tac[]) >>
-     `out.inst_opcode = (ao_handle_offset_inst i).inst_opcode` by
-       simp[ao_resolve_iszero_inst_fields] >>
-     qpat_x_assum `MEM out.inst_opcode [RET; RETFMP; DRET; RETPC_PARAM; PHI; INVOKE;
-                                       PARAM; FMP_PARAM; RETURN; STOP; OFFSET; CODECOPY]`
-       (K ALL_TAC) >>
-     Cases_on `ao_handle_offset_inst i = i`
-     >- (full_simp_tac bool_ss [] >>
-         qpat_x_assum `MEM i.inst_opcode [RET; RETFMP; DRET; RETPC_PARAM]` mp_tac >>
-         qpat_x_assum `~MEM i.inst_opcode [RET; RETFMP; DRET]` mp_tac >>
-         asm_simp_tac bool_ss [MEM] >> metis_tac[]) >>
-     drule ao_offset_inst_change >> strip_tac >>
-     qpat_x_assum `MEM out.inst_opcode [RET; RETFMP; DRET; RETPC_PARAM]` mp_tac >>
-     asm_simp_tac (srw_ss()) []) >>
-  `~retpc_writer fn i` by
-    (simp[EXISTS_MEM] >> rpt strip_tac >> gvs[inst_ir_vars_def, EVERY_MEM,
-       inst_uses_def, MEM_operand_vars_eq_Var] >> metis_tac[]) >>
-  simp[FILTER_EQ_NIL, EVERY_MEM, EXISTS_MEM, inst_ir_vars_def, inst_uses_def,
-       MEM_operand_vars_eq_Var] >>
-  fs[EVERY_MEM, inst_ir_vars_def, inst_uses_def, MEM_operand_vars_eq_Var] >>
-  metis_tac[]
-QED
-
-Theorem ao_transform_inst_retpc_frame_wide[local]:
   set targets SUBSET set (ao_compute_iszero_targets insts) /\
   retpc_shape_ok fn /\ opaque_use_ok fn /\
   EVERY (\i. i.inst_opcode = ISZERO ==> MEM i (fn_insts fn)) insts /\
@@ -440,7 +281,59 @@ Theorem ao_transform_inst_retpc_frame_wide[local]:
   FILTER (retpc_writer fn) chunk = FILTER (retpc_writer fn) [i] /\
   EVERY (retpc_return fn) chunk /\ EVERY (retpc_use_from fn) chunk
 Proof
-  cheat
+  strip_tac >>
+  Cases_on `retpc_writer fn i`
+  >- (
+    `MEM i (fn_insts fn) /\ inst_wf i` by metis_tac[] >>
+    drule_all ao_retpc_writer_source >> strip_tac >>
+    `ao_resolve_iszero_inst targets i = i` by metis_tac[ao_resolve_retpc_writers] >>
+    `chunk = [i]` by
+      (qsuff_tac `chunk = [ao_resolve_iszero_inst targets i]` >- simp[] >>
+       qpat_x_assum `ao_resolve_iszero_inst _ i = i` (K ALL_TAC) >>
+       asm_rewrite_tac[] >>
+       irule ao_transform_inst_residual_singleton >> simp[]) >>
+    qpat_x_assum `chunk = [i]` SUBST1_TAC >>
+    asm_simp_tac bool_ss [FILTER, EVERY_DEF]) >>
+  Cases_on `MEM i.inst_opcode [RET; RETFMP; DRET]`
+  >- (
+    `chunk = [ao_resolve_iszero_inst targets i]` by
+      (qpat_x_assum `chunk = _` SUBST1_TAC >>
+       irule ao_transform_inst_residual_singleton >> fs[]) >>
+    asm_simp_tac bool_ss [FILTER, EVERY_DEF, ao_resolve_iszero_inst_fields] >>
+    conj_tac >- (fs[ao_resolve_iszero_inst_fields, EXISTS_MEM, EVERY_MEM] >> metis_tac[]) >>
+    conj_tac
+    >- (mp_tac (Q.INST [`fn` |-> `fn`, `i` |-> `i`, `targets` |-> `targets`,
+                        `insts` |-> `insts`] ao_resolve_retpc_return) >>
+        asm_simp_tac bool_ss [ao_resolve_iszero_inst_fields]) >>
+    rpt strip_tac >>
+    `MEM (Var v) i.inst_operands` by metis_tac[ao_resolve_retpc_uses] >>
+    metis_tac[ao_resolve_retpc_use_ok]) >>
+  `EVERY (\v. ~retpc_var fn v) (inst_ir_vars i)` by
+    (simp[inst_ir_vars_def, inst_uses_def, EVERY_MEM, MEM_operand_vars_eq_Var] >>
+     gen_tac >> strip_tac >> CCONTR_TAC >>
+     qpat_x_assum `~retpc_writer fn i` mp_tac >>
+     simp_tac bool_ss [NOT_CLAUSES, EXISTS_MEM] >- metis_tac[] >>
+     qpat_assum `retpc_use_from fn i` (qspec_then `v` mp_tac) >>
+     fs[retpc_use_ok_def] >> metis_tac[]) >>
+  `EVERY (\out. EVERY (\v. ~retpc_var fn v) (inst_ir_vars out)) chunk` by
+    (asm_simp_tac bool_ss [Once EVERY_MEM] >> rpt strip_tac >>
+     irule ao_transform_inst_retpc_free >> metis_tac[]) >>
+  `inst_wf i` by fs[] >>
+  `EVERY (\out. ~MEM out.inst_opcode [RET; RETFMP; DRET; RETPC_PARAM]) chunk` by
+    (asm_simp_tac bool_ss [EVERY_MEM] >> gen_tac >> strip_tac >> disch_tac >>
+     `MEM out.inst_opcode [RET; RETFMP; DRET; RETPC_PARAM; PHI; INVOKE;
+                             PARAM; FMP_PARAM; RETURN; STOP; OFFSET; CODECOPY]` by fs[] >>
+     `out = ao_resolve_iszero_inst targets i` by
+       (irule ao_transform_inst_protected_origin >> metis_tac[]) >>
+     `out.inst_opcode = i.inst_opcode` by simp[ao_resolve_iszero_inst_fields] >>
+     qpat_x_assum `MEM out.inst_opcode [RET; RETFMP; DRET; RETPC_PARAM]` mp_tac >>
+     qpat_x_assum `~MEM i.inst_opcode [RET; RETFMP; DRET]` mp_tac >>
+     qpat_x_assum `~retpc_writer fn i` mp_tac >>
+     asm_simp_tac bool_ss [MEM] >> metis_tac[]) >>
+  simp[FILTER_EQ_NIL, EVERY_MEM, EXISTS_MEM, inst_ir_vars_def, inst_uses_def,
+       MEM_operand_vars_eq_Var] >>
+  fs[EVERY_MEM, inst_ir_vars_def, inst_uses_def, MEM_operand_vars_eq_Var] >>
+  metis_tac[]
 QED
 
 (* TO DELETE - it is stated over a removed definition.
