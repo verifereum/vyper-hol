@@ -870,7 +870,22 @@ Theorem ao_place_other_rel:
      R x a b) ==>
   ao_place ctx f0 s0 R' bb i chunk
 Proof
-  cheat
+  strip_tac >>
+  qpat_x_assum `ao_place _ _ _ _ _ _ _` (strip_assume_tac o REWRITE_RULE [ao_place_def]) >>
+  rewrite_tac[ao_place_def] >> asm_simp_tac bool_ss [] >>
+  conj_tac >- (qexists_tac `j` >> simp[]) >>
+  ntac 3 (conj_tac >- first_assum ACCEPT_TAC) >>
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `!n k s t. _ ==> _ /\ _` (qspecl_then [`n`,`k`,`s`,`t`] mp_tac) >>
+  impl_tac >- (asm_simp_tac bool_ss [] >> metis_tac[]) >>
+  strip_tac >> conj_tac
+  >- (strip_tac >> irule passSimulationPropsTheory.lift_result_weaken >>
+      qexistsl_tac [`\a b. ao_same_frame a b /\
+          !x. MEM x i.inst_outputs ==> R x (lookup_var x a) (lookup_var x b)`,
+        `execution_equiv UNIV`] >> simp[] >> metis_tac[]) >>
+  rpt strip_tac >>
+  `MEM out i.inst_outputs` by metis_tac[ao_eval_one_phi_output] >>
+  metis_tac[]
 QED
 
 (* A chunk the put did not touch, once more variables are truthy: only truthy
