@@ -2672,9 +2672,8 @@ QED
 Finalise ao_cmp_flip_inv_clauses
 
 (* A chunk of fn against the chunk the flip makes of it, run from two states.
-   unread: the variables the flip changes of which the start says nothing; the
-   chunk does not read them, and one it writes is known at its end.  The chunk
-   is any, so changed and kept instructions may stand in it in any number. *)
+   The chunk is any, so changed and kept instructions may stand in it in any
+   number. *)
 Theorem ao_cmp_applied_chunk:
   ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn)) /\
   ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) (fn_insts fn))) /\
@@ -2685,16 +2684,11 @@ Theorem ao_cmp_applied_chunk:
   ignored = set supply'.irs_used_vars DIFF set supply.irs_used_vars /\
   changed = ao_cmp_flipped (dfg_build_function fn) insts flips /\
   set chunk SUBSET set (fn_insts fn) /\ EVERY inst_wf chunk /\
-  unread SUBSET changed /\
-  (!j x. MEM j chunk /\ MEM (Var x) j.inst_operands ==> x NOTIN unread) /\
-  ao_cmp_state_rel (ignored UNION unread) changed s t /\
+  ao_cmp_state_rel ignored changed s t /\
   s.vs_current_bb = t.vs_current_bb /\ s.vs_prev_bb = t.vs_prev_bb ==>
   (?e. ao_cmp_exec_chunk k ctx chunk s = Error e) \/
   lift_result
-    (\u v. ao_cmp_state_rel
-             (ignored UNION
-              (unread DIFF set (FLAT (MAP (\j. j.inst_outputs) chunk))))
-             changed u v /\
+    (\u v. ao_cmp_state_rel ignored changed u v /\
            u.vs_current_bb = v.vs_current_bb /\ u.vs_prev_bb = v.vs_prev_bb)
     (execution_equiv UNIV) (execution_equiv UNIV)
     (ao_cmp_exec_chunk k ctx chunk s)
