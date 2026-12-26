@@ -3559,7 +3559,7 @@ Proof
   Cases_on `xs` >> fs[] >> Cases_on `t` >> fs[]
 QED
 
-Triviality scfg_phi_uniform_repair:
+Theorem scfg_phi_uniform_repair:
   MEM p actual_preds /\ ALL_DISTINCT actual_preds /\
   (!i. MEM i ps ==> i.inst_opcode = PHI /\ phi_well_formed i.inst_operands /\
     ALL_DISTINCT (MAP FST (phi_pairs i.inst_operands)) /\
