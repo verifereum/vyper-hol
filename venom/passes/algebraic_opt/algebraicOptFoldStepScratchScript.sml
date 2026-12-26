@@ -2451,7 +2451,33 @@ Theorem ao_comparator_put_inv:
        MEM (i,out) (ZIP (bb.bb_instructions,chunks))
 Proof
   strip_tac >> drule_all ao_place_inv_slot >> strip_tac >>
-  REWRITE_TAC [CONJ_ASSOC] >> reverse conj_tac >- cheat >>
+  REWRITE_TAC [CONJ_ASSOC] >> reverse conj_tac >-
+    (rename1 `get_instruction bb idx = SOME src` >>
+     `i = src` by gvs[is_comparator_def] >>
+     `MEM src bb.bb_instructions` by
+       (fs[get_instruction_def, AllCaseEqs()] >> metis_tac[EL_MEM]) >>
+     qpat_x_assum `i = src` (SUBST_ALL_TAC o SYM) >>
+     `MEM i (fn_insts f0)` by metis_tac[MEM_fn_insts] >>
+     `ao_place ctx f0 s0 (ao_value_rel truthy flipped) bb i out` by
+       (mp_tac (Q.INST [`dfg0` |-> `dfg_build_function g`] ao_comparator_place) >>
+        asm_simp_tac bool_ss [] >> metis_tac[]) >>
+     mp_tac (Q.INST [`targets` |-> `live`, `dfg0` |-> `dfg_build_function g`,
+       `g'` |-> `ao_put id out g`, `rest` |-> `(lbl,idx,id)::rest`]
+       ao_place_inv_put_supply) >> asm_simp_tac bool_ss [] >> strip_tac >>
+     mp_tac (Q.INST [`p` |-> `(lbl,idx,id)`, `j` |-> `i`, `targets` |-> `live`,
+       `dfg0` |-> `dfg_build_function g`] ao_place_inv_put_reads) >>
+     asm_simp_tac bool_ss [pairTheory.SND] >> strip_tac >>
+     mp_tac (Q.INST [`bb` |-> `bb`, `g` |-> `g`, `i` |-> `i`, `j` |-> `i`,
+       `out` |-> `out`, `p` |-> `(lbl,idx,id)`, `truthy'` |-> `truthy`,
+       `supply` |-> `supply`, `g'` |-> `ao_put id out g`] ao_put_place_inv_chunk) >>
+     impl_tac
+     >- (asm_simp_tac bool_ss [SUBSET_REFL, pairTheory.SND] >> rpt conj_tac
+         >~ [`ao_waiting _ _ _ (_ ++ [_] ++ _) ==> _`] >-
+           (rpt strip_tac >> `pre ++ [i] ++ post = [i]` by fs[is_comparator_def] >>
+            gvs[APPEND_EQ_SING]) >>
+         fs[is_comparator_def] >> metis_tac[]) >>
+     strip_tac >> `pre ++ [i] ++ post = [i]` by fs[is_comparator_def] >>
+     gvs[APPEND_EQ_SING] >> metis_tac[]) >>
   rename1 `get_instruction bb idx = SOME src` >>
   `i = src` by gvs[is_comparator_def] >>
   `MEM i (fn_insts g)` by metis_tac[venomInstTheory.FIND_MEM] >>
