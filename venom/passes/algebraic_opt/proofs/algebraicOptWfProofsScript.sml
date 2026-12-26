@@ -36,21 +36,6 @@ Proof
   gvs[MAP_EQ_CONS]
 QED
 
-(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
-Proof
-  map_every qid_spec_tac [`s'`, `outs`, `idx`, `s`] >>
-  Induct_on `insts` >> simp[ao_transform_insts_supply_def] >>
-  rpt gen_tac >> strip_tac >>
-  Cases_on `ao_alloc_fresh s` >>
-  Cases_on `ao_transform_insts_supply dfg ra lbl targets r (SUC idx) insts` >>
-  gvs[] >> gen_tac >> strip_tac
-  >- metis_tac[ao_transform_inst_supply_id_origin] >>
-  first_x_assum drule >> disch_then (qspec_then `id` mp_tac) >>
-  simp[] >> strip_tac >- simp[] >>
-  drule ao_alloc_fresh_props >> strip_tac >> gvs[] >>
-  disj2_tac >> decide_tac
-QED
-*)
 Theorem ao_transform_insts_supply_id_origin:
   ao_visit ra targets (fn,s) p = (fn',s') ==>
   !id. MEM id (MAP (\i. i.inst_id) (fn_insts fn')) ==>
@@ -81,20 +66,6 @@ Proof
   drule_all ao_name_inserts_supply_lookup_bound >> simp[] >> decide_tac
 QED
 
-(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
-Proof
-  map_every qid_spec_tac [`s'`, `bbs'`, `s`] >>
-  Induct_on `bbs` >> simp[ao_transform_blocks_supply_def, fn_insts_blocks_def] >>
-  rpt gen_tac >> strip_tac >>
-  gvs[ao_transform_block_supply_def, pairTheory.pair_case_eq] >>
-  simp[fn_insts_blocks_def] >> rpt strip_tac
-  >- metis_tac[ao_transform_insts_supply_id_origin] >>
-  first_x_assum drule >> disch_then (qspec_then `id` mp_tac) >>
-  simp[] >> strip_tac >- simp[] >>
-  drule ao_transform_insts_supply_used_vars >> strip_tac >> gvs[] >>
-  disj2_tac >> decide_tac
-QED
-*)
 Theorem ao_transform_blocks_supply_id_origin:
   FOLDL (ao_visit ra targets) (fn,s) ps = (fn',s') ==>
   !id. MEM id (MAP (\i. i.inst_id) (fn_insts fn')) ==>
@@ -109,25 +80,6 @@ Proof
   metis_tac[arithmeticTheory.LESS_EQ_TRANS]
 QED
 
-(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
-Proof
-  map_every qid_spec_tac [`s'`, `bbs'`, `s`] >>
-  Induct_on `bbs` >> simp[ao_transform_blocks_supply_def, fn_insts_blocks_def] >>
-  rpt gen_tac >> strip_tac >>
-  gvs[ao_transform_block_supply_def, pairTheory.pair_case_eq] >>
-  drule ao_transform_insts_supply_used_vars >> strip_tac >>
-  `EVERY (\i. i.inst_id < s1.irs_next_inst) (fn_insts_blocks bbs)` by
-    (gvs[EVERY_MEM] >> rpt strip_tac >>
-     first_x_assum drule >> simp[]) >>
-  `EVERY (\i. i.inst_id < s'.irs_next_inst) (fn_insts_blocks bbs'')`
-    by metis_tac[] >>
-  `EVERY (\i. i.inst_id < s1.irs_next_inst) insts`
-    by metis_tac[ao_transform_insts_supply_bound] >>
-  drule ao_transform_blocks_supply_used_vars >> strip_tac >>
-  gvs[fn_insts_blocks_def, EVERY_MEM] >>
-  rpt strip_tac >> first_x_assum drule >> simp[]
-QED
-*)
 Theorem ao_transform_blocks_supply_bound:
   EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts fn) /\
   FOLDL (ao_visit ra targets) (fn,s) ps = (fn',s') ==>
@@ -140,33 +92,6 @@ Proof
   first_x_assum (qspecl_then [`g`, `t`] mp_tac) >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
-Proof
-  map_every qid_spec_tac [`s'`, `bbs'`, `s`] >>
-  Induct_on `bbs` >> simp[ao_transform_blocks_supply_def, fn_insts_blocks_def,
-    ALL_DISTINCT_APPEND] >>
-  rpt gen_tac >> strip_tac >>
-  gvs[ao_transform_block_supply_def, pairTheory.pair_case_eq] >>
-  drule ao_transform_insts_supply_used_vars >> strip_tac >>
-  `EVERY (\i. i.inst_id < s1.irs_next_inst) (fn_insts_blocks bbs)` by
-    (gvs[EVERY_MEM] >> rpt strip_tac >>
-     first_x_assum drule >> simp[]) >>
-  `ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts_blocks bbs''))`
-    by metis_tac[] >>
-  `ALL_DISTINCT (MAP (\i. i.inst_id) insts)`
-    by metis_tac[ao_transform_insts_supply_distinct_ids] >>
-  `EVERY (\i. i.inst_id < s1.irs_next_inst) insts`
-    by metis_tac[ao_transform_insts_supply_bound] >>
-  simp[fn_insts_blocks_def, ALL_DISTINCT_APPEND] >>
-  gen_tac >> strip_tac >> strip_tac >>
-  `MEM e (MAP (\i. i.inst_id) (fn_insts_blocks bbs)) \/ s1.irs_next_inst <= e`
-    by metis_tac[ao_transform_blocks_supply_id_origin] >>
-  `MEM e (MAP (\i. i.inst_id) h.bb_instructions) \/ s.irs_next_inst <= e`
-    by metis_tac[ao_transform_insts_supply_id_origin] >>
-  gvs[EVERY_MEM, MEM_MAP] >>
-  metis_tac[arithmeticTheory.NOT_LESS, arithmeticTheory.LESS_TRANS]
-QED
-*)
 Theorem ao_transform_blocks_supply_distinct_ids:
   ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn)) /\
   EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts fn) /\
@@ -574,19 +499,6 @@ Proof
   fs[rich_listTheory.LAST_APPEND_NOT_NIL, EVERY_MEM] >> metis_tac[rich_listTheory.LAST_MEM]
 QED
 
-(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
-Proof
-  strip_tac >>
-  `bb.bb_instructions <> []` by fs[bb_well_formed_def] >>
-  drule_all ao_transform_block_supply_last >> strip_tac >>
-  Cases_on `ao_transform_insts_supply dfg ra bb.bb_label targets s 0
-    bb.bb_instructions` >>
-  gvs[ao_transform_block_supply_def, bb_well_formed_def] >>
-  gvs[ao_last_only_front] >>
-  conj_tac >- metis_tac[ao_transform_insts_supply_front] >>
-  metis_tac[ao_transform_insts_supply_phi_prefix]
-QED
-*)
 Theorem ao_transform_block_supply_well_formed:
   fn_inst_ids_distinct fn /\
   EVERY bb_well_formed fn.fn_blocks /\
@@ -637,17 +549,6 @@ Proof
   `live = ao_live_targets (dfg_build_function fn) targets` by simp[Abbr `live`] >> drule_all ao_visit_one_put >> disch_then (qspecl_then [`ra`,`p0`,`p1`] assume_tac) >> gvs[Abbr `live`, Abbr `dfg`, Abbr `out`, Abbr `mid`]
 QED
 
-(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
-Proof
-  Induct >> simp[Once ao_transform_blocks_supply_def] >>
-  rpt gen_tac >> strip_tac >>
-  Cases_on `ao_transform_block_supply dfg ra targets s h` >>
-  rename1 `ao_transform_block_supply dfg ra targets s h = (bb,s1)` >>
-  Cases_on `ao_transform_blocks_supply dfg ra targets s1 bbs` >>
-  gvs[Once ao_transform_blocks_supply_def] >>
-  metis_tac[ao_transform_block_supply_well_formed]
-QED
-*)
 Theorem ao_transform_blocks_supply_well_formed:
   fn_inst_ids_distinct fn /\
   EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts fn) /\
@@ -663,17 +564,6 @@ Proof
   simp[]
 QED
 
-(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
-Proof
-  Cases_on `ao_transform_insts_supply dfg ra bb.bb_label targets s 0
-    bb.bb_instructions` >>
-  gvs[ao_transform_block_supply_def] >> strip_tac >> gvs[] >>
-  drule ao_transform_insts_supply_nonempty >> strip_tac >>
-  Cases_on `bb.bb_instructions = []` >> gvs[bb_succs_def] >>
-  drule_all ao_transform_insts_supply_successors >> strip_tac >>
-  Cases_on `q` >> Cases_on `bb.bb_instructions` >> gvs[]
-QED
-*)
 Theorem ao_transform_block_supply_successors:
   fn_inst_ids_distinct fn /\
   (!v chain op. MEM (v,chain) targets /\ MEM op chain ==>
@@ -735,17 +625,6 @@ Proof
   drule_all ao_cmp_flip_function_supply_successors >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
-Proof
-  Induct >> simp[Once ao_transform_blocks_supply_def] >>
-  rpt gen_tac >> strip_tac >>
-  Cases_on `ao_transform_block_supply dfg ra targets s h` >>
-  rename1 `ao_transform_block_supply dfg ra targets s h = (bb,s1)` >>
-  Cases_on `ao_transform_blocks_supply dfg ra targets s1 bbs` >>
-  gvs[Once ao_transform_blocks_supply_def] >>
-  metis_tac[ao_transform_block_supply_successors, ao_transform_block_supply_label]
-QED
-*)
 Theorem ao_transform_blocks_supply_successors:
   fn_inst_ids_distinct fn /\
   EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts fn) /\

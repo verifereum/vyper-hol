@@ -31,69 +31,6 @@ Proof
   rpt strip_tac >> fs[MEM_SNOC] >> metis_tac[]
 QED
 
-(* TO DELETE - it is stated over a removed definition.
-Triviality ao_inst_supply_chunks:
-  !insts supply idx outs supply'.
-    ao_transform_insts_supply dfg ra lbl targets supply idx insts = (outs,supply') ==>
-    ?chunks. outs = FLAT chunks /\ LENGTH chunks = LENGTH insts /\
-      !i. i < LENGTH insts ==>
-        ?fr. fr "xor" = fr "not" /\
-          EL i chunks = ao_transform_inst dfg ra lbl (idx+i) targets fr (EL i insts)
-Proof
-  Induct_on `insts` >- simp[ao_transform_insts_supply_def] >>
-  qx_gen_tac `inst` >>
-  simp[ao_transform_insts_supply_def] >>
-  rpt gen_tac >>
-  Cases_on `ao_alloc_fresh supply` >>
-  rename1 `ao_alloc_fresh supply = (fr,sup1)` >>
-  Cases_on `ao_transform_insts_supply dfg ra lbl targets sup1 (SUC idx) insts` >>
-  gvs[ao_transform_insts_supply_def] >>
-  strip_tac >> gvs[] >>
-  first_x_assum drule >> strip_tac >>
-  rename1 `LENGTH segs = LENGTH insts` >>
-  qexists_tac `ao_transform_inst dfg ra lbl idx targets fr inst :: segs` >>
-  simp[] >> rpt strip_tac >> Cases_on `i` >> simp[]
-  >- (qexists_tac `fr` >> drule ao_alloc_fresh_tags >>
-      disch_then (fn th => simp[Q.SPEC `"xor"` th, Q.SPEC `"not"` th])) >>
-  rename1 `SUC k < SUC (LENGTH insts)` >>
-  first_x_assum (qspec_then `k` mp_tac) >> simp[ADD_CLAUSES, ADD_COMM]
-QED
-*)
-
-(* TO DELETE - it is stated over a removed definition.
-Triviality ao_block_supply_chunks:
-  !bbs supply outs supply'.
-    ALL_DISTINCT bbs /\
-    ao_transform_blocks_supply dfg ra targets supply bbs = (outs,supply') ==>
-    ?chunkf. outs = MAP (\bb. bb with bb_instructions := FLAT (chunkf bb)) bbs /\
-      !bb. MEM bb bbs ==>
-        LENGTH (chunkf bb) = LENGTH bb.bb_instructions /\
-        !i. i < LENGTH bb.bb_instructions ==>
-          ?fr. fr "xor" = fr "not" /\
-            EL i (chunkf bb) =
-              ao_transform_inst dfg ra bb.bb_label i targets fr (EL i bb.bb_instructions)
-Proof
-  Induct_on `bbs` >- simp[ao_transform_blocks_supply_def] >>
-  qx_gen_tac `bb` >>
-  simp[ao_transform_blocks_supply_def] >>
-  rpt gen_tac >> strip_tac >>
-  Cases_on `ao_transform_insts_supply dfg ra bb.bb_label targets supply 0 bb.bb_instructions` >>
-  rename1 `ao_transform_insts_supply dfg ra bb.bb_label targets supply 0 bb.bb_instructions =
-    (insts,sup1)` >>
-  Cases_on `ao_transform_blocks_supply dfg ra targets sup1 bbs` >>
-  gvs[ao_transform_blocks_supply_def, ao_transform_block_supply_def] >>
-  first_x_assum drule >> strip_tac >>
-  drule ao_inst_supply_chunks >> strip_tac >>
-  rename1 `LENGTH segs = LENGTH bb.bb_instructions` >>
-  qexists_tac `\block. if block = bb then segs else chunkf block` >>
-  simp[] >> conj_tac
-  >- (irule LIST_EQ >> simp[EL_MAP] >>
-      rpt strip_tac >> rename1 `index < LENGTH bbs` >>
-      `EL index bbs <> bb` by metis_tac[EL_MEM] >> simp[]) >>
-  rpt strip_tac >> gvs[] >> metis_tac[]
-QED
-*)
-
 Theorem ao_post_flip_dominance:
   wf_function fn /\ def_dominates_uses fn ==>
   def_dominates_uses (ao_post_flip_cmp_function fn)

@@ -929,19 +929,6 @@ Proof
       no_param_insts_def, is_pseudo_def, is_param_opcode_def]
 QED
 
-(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
-Proof
-  Induct >- (simp[ao_transform_insts_supply_def] >> qexists_tac `[]` >> simp[]) >>
-  rpt gen_tac >> simp[ao_transform_insts_supply_def] >>
-  Cases_on `ao_alloc_fresh s` >>
-  rename1 `ao_alloc_fresh s = (fr,s1)` >>
-  first_x_assum (qspecl_then [`s1`, `SUC idx`] strip_assume_tac) >>
-  Cases_on `ao_transform_insts_supply dfg ra lbl targets s1 (SUC idx) xs` >>
-  gvs[] >>
-  qexists_tac `ao_transform_inst dfg ra lbl idx targets fr h::ys` >>
-  simp[] >> irule (GEN_ALL ao_transform_prefix_rewrite)
-QED
-*)
 Triviality ao_supply_insts_prefix_rewrite:
   fn_inst_ids_distinct fn ==>
   LIST_REL block_prefix_rewrite fn.fn_blocks

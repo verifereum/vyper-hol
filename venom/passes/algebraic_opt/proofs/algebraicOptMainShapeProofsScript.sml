@@ -150,30 +150,6 @@ Proof
   impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >> simp[]
 QED
 
-(* TO DELETE - it is stated over a removed definition.
-Theorem ao_transform_block_supply_unary:
-  EVERY inst_wf bb.bb_instructions /\
-  ao_transform_block_supply dfg ra targets s bb = (bb',s') ==>
-  EVERY (\out.
-    (out.inst_opcode = ISZERO ==>
-      LENGTH out.inst_operands = 1 /\ LENGTH out.inst_outputs = 1) /\
-    (out.inst_opcode = ASSERT ==> LENGTH out.inst_operands = 1))
-    bb'.bb_instructions
-Proof
-  Cases_on `ao_transform_insts_supply dfg ra bb.bb_label targets s 0
-    bb.bb_instructions` >>
-  gvs[ao_transform_block_supply_def] >> strip_tac >> gvs[] >>
-  metis_tac[ao_transform_insts_supply_unary]
-QED
-*)
-
-(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
-Proof
-  Cases_on `ao_transform_insts_supply dfg ra bb.bb_label targets s 0
-    bb.bb_instructions` >>
-  simp[ao_transform_block_supply_def] >> strip_tac >> gvs[]
-QED
-*)
 Theorem ao_transform_block_supply_label:
   ao_visit ra targets (fn,s) p = (fn',s') ==>
   MAP (\bb. bb.bb_label) fn'.fn_blocks = MAP (\bb. bb.bb_label) fn.fn_blocks
@@ -187,19 +163,6 @@ Proof
   simp[] >> strip_tac >> gvs[ao_put_def, ao_cmp_flip_apply_fn_def, MAP_MAP_o, combinTheory.o_DEF]
 QED
 
-(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
-Proof
-  Induct >> simp[Once ao_transform_blocks_supply_def] >>
-  rpt gen_tac >> strip_tac >>
-  Cases_on `ao_transform_block_supply dfg ra targets s h` >>
-  rename1 `ao_transform_block_supply dfg ra targets s h = (bb,s1)` >>
-  Cases_on `ao_transform_blocks_supply dfg ra targets s1 bbs` >>
-  rename1 `ao_transform_blocks_supply dfg ra targets s1 bbs = (tail,s2)` >>
-  gvs[Once ao_transform_blocks_supply_def] >>
-  first_x_assum drule >> simp[] >>
-  metis_tac[ao_transform_block_supply_label]
-QED
-*)
 Theorem ao_transform_blocks_supply_labels:
   FOLDL (ao_visit ra targets) (fn,s) ps = (fn',s') ==>
   MAP (\bb. bb.bb_label) fn'.fn_blocks = MAP (\bb. bb.bb_label) fn.fn_blocks
@@ -237,42 +200,6 @@ Proof
   gvs[SUBSET_DEF] >> metis_tac[]
 QED
 
-(* TO DELETE - it is stated over a removed definition.
-Theorem ao_transform_block_supply_keys:
-  ir_supply_inst_ok s /\
-  ao_transform_block_supply dfg ra targets s bb = (bb',s') ==>
-  set (MAP (\i. i.inst_id) bb'.bb_instructions) SUBSET
-    (set (MAP (\i. i.inst_id) bb.bb_instructions) UNION
-      (set s'.irs_used_inst_ids DIFF set s.irs_used_inst_ids)) /\
-  set (FLAT (MAP (\i. i.inst_outputs) bb'.bb_instructions)) SUBSET
-    (set (FLAT (MAP (\i. i.inst_outputs) bb.bb_instructions)) UNION
-      (set s'.irs_used_vars DIFF set s.irs_used_vars))
-Proof
-  Cases_on `ao_transform_insts_supply dfg ra bb.bb_label targets s 0
-    bb.bb_instructions` >>
-  gvs[ao_transform_block_supply_def] >> strip_tac >> gvs[] >>
-  metis_tac[ao_transform_insts_supply_keys]
-QED
-*)
-
-(* TO DELETE - it is stated over a removed definition.
-Theorem ao_transform_block_supply_distinct:
-  ir_supply_inst_ok s /\
-  set (MAP (\i. i.inst_id) bb.bb_instructions) SUBSET set s.irs_used_inst_ids /\
-  set (FLAT (MAP (\i. i.inst_outputs) bb.bb_instructions)) SUBSET set s.irs_used_vars /\
-  ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions) /\
-  ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) bb.bb_instructions)) /\
-  ao_transform_block_supply dfg ra targets s bb = (bb',s') ==>
-  ALL_DISTINCT (MAP (\i. i.inst_id) bb'.bb_instructions) /\
-  ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) bb'.bb_instructions))
-Proof
-  Cases_on `ao_transform_insts_supply dfg ra bb.bb_label targets s 0
-    bb.bb_instructions` >>
-  gvs[ao_transform_block_supply_def] >> strip_tac >> gvs[] >>
-  metis_tac[ao_transform_insts_supply_distinct]
-QED
-*)
-
 Theorem ao_offset_function_key_contract:
   !fn fn0 sup.
     wf_function fn /\ wf_ssa fn /\ ir_supply_covers_fn sup fn /\
@@ -295,27 +222,6 @@ Proof
   >- gvs[lambdify block_ir_inst_ids_def] >>
   metis_tac[fn_insts_blocks_outputs_ir_vars]
 QED
-
-(* TO DELETE - it is stated over a removed definition.
-Theorem ao_main_function_output_support:
-  !fn fn0 sup bbs sup1 mid.
-    ir_supply_inst_ok sup /\
-    fn0 = fn with fn_blocks :=
-      MAP (\bb. bb with bb_instructions :=
-        MAP ao_handle_offset_inst bb.bb_instructions) fn.fn_blocks /\
-    ao_transform_blocks_supply (dfg_build_function fn0) (range_analyze fn0)
-      (ao_compute_fn_iszero_targets fn0) sup fn0.fn_blocks = (bbs,sup1) /\
-    mid = fn0 with fn_blocks := bbs ==>
-    set (FLAT (MAP (\i. i.inst_outputs) (fn_insts mid))) SUBSET
-      (set (FLAT (MAP (\i. i.inst_outputs) (fn_insts fn))) UNION
-        (set sup1.irs_used_vars DIFF set sup.irs_used_vars))
-Proof
-  rpt gen_tac >> strip_tac >>
-  drule ao_offset_function_ids_outputs >> strip_tac >>
-  drule_all ao_transform_blocks_supply_keys >> strip_tac >>
-  gvs[fn_insts_def]
-QED
-*)
 
 Theorem ao_main_function_labels:
   !fn fn0 sup mid sup1.
@@ -466,22 +372,6 @@ Proof
   metis_tac[]
 QED
 
-(* TO DELETE - it is stated over a removed definition.
-Theorem ao_transform_block_supply_vars:
-  ir_supply_inst_ok s /\
-  EVERY (\inst. set (inst_ir_vars inst) SUBSET set s.irs_used_vars) bb.bb_instructions /\
-  (!v chain op. ALOOKUP targets v = SOME chain /\ MEM op chain ==>
-    set (venomInst$operand_vars [op]) SUBSET set s.irs_used_vars) /\
-  ao_transform_block_supply dfg ra targets s bb = (bb',s') ==>
-  EVERY (\out. set (inst_ir_vars out) SUBSET set s'.irs_used_vars) bb'.bb_instructions
-Proof
-  Cases_on `ao_transform_insts_supply dfg ra bb.bb_label targets s 0
-    bb.bb_instructions` >>
-  gvs[ao_transform_block_supply_def] >> strip_tac >> gvs[] >>
-  metis_tac[ao_transform_insts_supply_vars]
-QED
-*)
-
 Theorem ao_offset_function_vars:
   !fn fn0 sup.
     ir_supply_covers_fn sup fn /\
@@ -527,102 +417,6 @@ Proof
   fs[SUBSET_DEF, EVERY_MEM] >> metis_tac[ALOOKUP_MEM]
 QED
 
-(* TO DELETE - it is stated over a removed definition.
-Theorem ao_transform_insts_supply_noncontrol:
-  !insts s idx outs s'.
-    EVERY (\i. ~is_terminator i.inst_opcode /\ i.inst_opcode <> PHI) insts /\
-    ao_transform_insts_supply dfg ra lbl targets s idx insts = (outs,s') ==>
-    EVERY (\i. ~is_terminator i.inst_opcode /\ i.inst_opcode <> PHI) outs
-Proof
-  Induct >> simp[Once ao_transform_insts_supply_def] >>
-  rpt gen_tac >> strip_tac >>
-  Cases_on `ao_alloc_fresh s` >> rename1 `ao_alloc_fresh s = (fr,s1)` >>
-  Cases_on `ao_transform_insts_supply dfg ra lbl targets s1 (SUC idx) insts` >>
-  gvs[Once ao_transform_insts_supply_def, EVERY_APPEND] >>
-  metis_tac[ao_transform_inst_noncontrol]
-QED
-*)
-
-(* TO DELETE - it is stated over a removed definition.
-Theorem ao_transform_insts_supply_nonempty:
-  !insts s idx outs s'.
-    ao_transform_insts_supply dfg ra lbl targets s idx insts = (outs,s') ==>
-    (outs = [] <=> insts = [])
-Proof
-  Cases >> simp[Once ao_transform_insts_supply_def] >>
-  rpt gen_tac >>
-  Cases_on `ao_alloc_fresh s` >>
-  Cases_on `ao_transform_insts_supply dfg ra lbl targets r (SUC idx) t` >>
-  simp[Once ao_transform_insts_supply_def] >>
-  metis_tac[ao_transform_inst_nonempty]
-QED
-*)
-
-(* TO DELETE - it is stated over a removed definition.
-Theorem ao_transform_insts_supply_last:
-  !insts s idx outs s'.
-    insts <> [] /\
-    ao_transform_insts_supply dfg ra lbl targets s idx insts = (outs,s') ==>
-    is_terminator (LAST outs).inst_opcode =
-      is_terminator (LAST insts).inst_opcode /\
-    ((LAST outs).inst_opcode = PHI <=> (LAST insts).inst_opcode = PHI)
-Proof
-  Induct >> simp[] >> rpt gen_tac >> strip_tac >>
-  Cases_on `ao_alloc_fresh s` >> rename1 `ao_alloc_fresh s = (fr,s1)` >>
-  Cases_on `ao_transform_insts_supply dfg ra lbl targets s1 (SUC idx) insts` >>
-  rename1 `ao_transform_insts_supply dfg ra lbl targets s1 (SUC idx) insts = (tail,s2)` >>
-  gvs[Once ao_transform_insts_supply_def] >>
-  Cases_on `insts = []`
-  >- (gvs[] >> fs[ao_transform_insts_supply_def] >>
-      metis_tac[ao_transform_inst_control]) >>
-  `tail <> []` by metis_tac[ao_transform_insts_supply_nonempty] >>
-  `ao_transform_inst dfg ra lbl idx targets fr h <> []` by
-    metis_tac[ao_transform_inst_nonempty] >>
-  simp[rich_listTheory.LAST_APPEND_NOT_NIL, LAST_DEF] >>
-  first_x_assum drule_all >> simp[]
-QED
-*)
-
-(* TO DELETE - it is stated over a removed definition.
-Theorem ao_transform_insts_supply_successors:
-  !insts s idx outs s'.
-    insts <> [] /\
-    (!v chain op. ALOOKUP targets v = SOME chain /\ MEM op chain ==>
-       ~is_label_operand op) /\
-    ao_transform_insts_supply dfg ra lbl targets s idx insts = (outs,s') ==>
-    get_successors (LAST outs) = get_successors (LAST insts)
-Proof
-  Induct >> simp[] >> rpt gen_tac >> strip_tac >>
-  Cases_on `ao_alloc_fresh s` >> rename1 `ao_alloc_fresh s = (fr,s1)` >>
-  Cases_on `ao_transform_insts_supply dfg ra lbl targets s1 (SUC idx) insts` >>
-  rename1 `ao_transform_insts_supply dfg ra lbl targets s1 (SUC idx) insts = (tail,s2)` >>
-  gvs[Once ao_transform_insts_supply_def] >>
-  Cases_on `insts = []`
-  >- (gvs[] >> fs[ao_transform_insts_supply_def] >>
-      metis_tac[ao_transform_inst_successors]) >>
-  `tail <> []` by metis_tac[ao_transform_insts_supply_nonempty] >>
-  simp[rich_listTheory.LAST_APPEND_NOT_NIL, LAST_DEF] >>
-  first_x_assum drule_all >> simp[]
-QED
-*)
-
-(* TO DELETE - it is stated over a removed definition.
-Theorem ao_transform_block_supply_last:
-  bb.bb_instructions <> [] /\
-  ao_transform_block_supply dfg ra targets s bb = (bb',s') ==>
-  bb'.bb_instructions <> [] /\
-  is_terminator (LAST bb'.bb_instructions).inst_opcode =
-    is_terminator (LAST bb.bb_instructions).inst_opcode /\
-  ((LAST bb'.bb_instructions).inst_opcode = PHI <=>
-    (LAST bb.bb_instructions).inst_opcode = PHI)
-Proof
-  Cases_on `ao_transform_insts_supply dfg ra bb.bb_label targets s 0
-    bb.bb_instructions` >>
-  gvs[ao_transform_block_supply_def] >> strip_tac >> gvs[] >>
-  metis_tac[ao_transform_insts_supply_nonempty, ao_transform_insts_supply_last]
-QED
-*)
-
 Theorem ao_transform_inst_phis:
   FILTER (\i. i.inst_opcode = PHI)
     (ao_transform_inst dfg ra lbl idx targets fr inst) =
@@ -648,57 +442,6 @@ Proof
   drule_all ao_transform_inst_noncontrol >> simp[EVERY_MEM] >> metis_tac[]
 QED
 
-(* TO DELETE - it is stated over a removed definition.
-Theorem ao_transform_insts_supply_front:
-  !insts s idx outs s'.
-    EVERY (\i. ~is_terminator i.inst_opcode) (FRONT insts) /\
-    ao_transform_insts_supply dfg ra lbl targets s idx insts = (outs,s') ==>
-    EVERY (\i. ~is_terminator i.inst_opcode) (FRONT outs)
-Proof
-  Induct >> simp[Once ao_transform_insts_supply_def] >>
-  rpt gen_tac >> strip_tac >>
-  Cases_on `ao_alloc_fresh s` >> rename1 `ao_alloc_fresh s = (fr,s1)` >>
-  Cases_on `ao_transform_insts_supply dfg ra lbl targets s1 (SUC idx) insts` >>
-  rename1 `ao_transform_insts_supply dfg ra lbl targets s1 (SUC idx) insts = (tail,s2)` >>
-  gvs[Once ao_transform_insts_supply_def] >>
-  Cases_on `insts = []`
-  >- (gvs[] >> fs[ao_transform_insts_supply_def] >>
-      qspec_then `h` mp_tac (Q.GEN `inst` (cj 1 ao_transform_inst_control)) >>
-      simp[EVERY_MEM]) >>
-  `tail <> []` by metis_tac[ao_transform_insts_supply_nonempty] >>
-  gvs[FRONT_DEF, rich_listTheory.FRONT_APPEND_NOT_NIL, EVERY_APPEND] >>
-  metis_tac[ao_transform_inst_not_terminator]
-QED
-*)
-
-(* TO DELETE - it is stated over a removed definition.
-Theorem ao_transform_block_supply_labels:
-  (!v chain op. ALOOKUP targets v = SOME chain /\ MEM op chain ==>
-     ~is_label_operand op) /\
-  ao_transform_block_supply dfg ra targets s bb = (bb',s') ==>
-  set (block_ir_labels bb') SUBSET set (block_ir_labels bb)
-Proof
-  Cases_on `ao_transform_insts_supply dfg ra bb.bb_label targets s 0
-    bb.bb_instructions` >>
-  gvs[ao_transform_block_supply_def] >> strip_tac >> gvs[] >>
-  drule_all ao_transform_insts_supply_labels >>
-  simp[block_ir_labels_def, SUBSET_DEF] >> metis_tac[]
-QED
-*)
-
-(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
-Proof
-  Induct >> simp[Once ao_transform_blocks_supply_def] >>
-  rpt gen_tac >> strip_tac >>
-  Cases_on `ao_transform_block_supply dfg ra targets s h` >>
-  rename1 `ao_transform_block_supply dfg ra targets s h = (bb,s1)` >>
-  Cases_on `ao_transform_blocks_supply dfg ra targets s1 bbs` >>
-  gvs[Once ao_transform_blocks_supply_def] >>
-  first_x_assum drule_all >> strip_tac >>
-  drule_all ao_transform_block_supply_labels >>
-  fs[SUBSET_DEF] >> metis_tac[]
-QED
-*)
 Theorem ao_transform_blocks_supply_label_support:
   (!v chain op. MEM (v,chain) targets /\ MEM op chain ==>
      ~is_label_operand op) /\
@@ -773,20 +516,6 @@ Proof
   drule ao_offset_function_label_list >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
-Proof
-  rpt gen_tac >> strip_tac >>
-  drule_all ao_offset_function_label_contract >>
-  disch_then (assume_tac o CONJUNCT1) >>
-  drule ao_offset_function_label_list >> strip_tac >>
-  drule ao_compute_iszero_targets_no_labels >> strip_tac >>
-  `!v chain op. ALOOKUP (ao_compute_fn_iszero_targets fn0) v = SOME chain /\
-    MEM op chain ==> ~is_label_operand op` by
-    (rewrite_tac[ao_compute_fn_iszero_targets_def] >> metis_tac[]) >>
-  drule_all ao_transform_blocks_supply_label_support >> strip_tac >>
-  gvs[fn_ir_labels_def, SUBSET_DEF] >> metis_tac[]
-QED
-*)
 Theorem ao_main_function_label_support:
   !fn fn0 supply mid supply1.
     EVERY o2_label_positions_ok (fn_insts fn) /\
@@ -843,56 +572,6 @@ Proof
   qexistsl [`[]`,`xs`] >> simp[]
 QED
 
-(* TO DELETE - it is stated over a removed definition.
-Theorem ao_transform_insts_supply_no_phis:
-  EVERY (\i. i.inst_opcode <> PHI) insts /\
-  ao_transform_insts_supply dfg ra lbl targets s idx insts = (outs,s') ==>
-  EVERY (\i. i.inst_opcode <> PHI) outs
-Proof
-  strip_tac >> drule ao_transform_insts_supply_phis >>
-  gvs[GSYM FILTER_EQ_NIL]
-QED
-*)
-
-(* TO DELETE - it is stated over a removed definition.
-Theorem ao_transform_insts_supply_phi_prefix:
-  !insts s idx outs s'.
-    (!i j. i < j /\ j < LENGTH insts /\ (EL j insts).inst_opcode = PHI ==>
-       (EL i insts).inst_opcode = PHI) /\
-    ao_transform_insts_supply dfg ra lbl targets s idx insts = (outs,s') ==>
-    (!i j. i < j /\ j < LENGTH outs /\ (EL j outs).inst_opcode = PHI ==>
-       (EL i outs).inst_opcode = PHI)
-Proof
-  Induct >- simp[ao_transform_insts_supply_def] >>
-  rpt gen_tac >> strip_tac >>
-  gnvs[ao_prefix_order_cons] >>
-  Cases_on `ao_alloc_fresh s` >> rename1 `ao_alloc_fresh s = (fr,s1)` >>
-  Cases_on `ao_transform_insts_supply dfg ra lbl targets s1 (SUC idx) insts` >>
-  rename1 `ao_transform_insts_supply dfg ra lbl targets s1 (SUC idx) insts = (tail,s2)` >>
-  gnvs[Once ao_transform_insts_supply_def, Excl "LENGTH_APPEND"] >>
-  Cases_on `h.inst_opcode = PHI`
-  >- (`ao_transform_inst dfg ra lbl idx targets fr h =
-         [ao_resolve_iszero_inst targets h]` by
-        (irule ao_transform_inst_control_owner >> simp[]) >>
-      gvs[] >>
-      qpat_x_assum `!s idx outs s'. _` (qspecl_then [`s1`,`SUC idx`,`tail`,`s'`] mp_tac) >>
-      simp[] >> (impl_tac >- asm_rewrite_tac[]) >> strip_tac >>
-      rpt gen_tac >> Cases_on `i` >> Cases_on `j` >>
-      simp[ao_resolve_iszero_inst_fields, GSYM arithmeticTheory.ADD1] >> metis_tac[]) >>
-  gvs[] >>
-  `EVERY (\i. i.inst_opcode <> PHI) (h::insts)` by simp[] >>
-  `EVERY (\i. i.inst_opcode <> PHI)
-      (ao_transform_inst dfg ra lbl idx targets fr h ++ tail)` by
-    (`ao_transform_insts_supply dfg ra lbl targets s idx (h::insts) =
-        (ao_transform_inst dfg ra lbl idx targets fr h ++ tail,s')` by
-       simp[Once ao_transform_insts_supply_def] >>
-     metis_tac[ao_transform_insts_supply_no_phis]) >>
-  qpat_x_assum `EVERY _ (_ ++ _)` mp_tac >>
-  rpt (pop_assum kall_tac) >>
-  pure_rewrite_tac[EVERY_EL] >> simp[] >> metis_tac[]
-QED
-*)
-
 Theorem ao_last_only_front:
   !xs.
     (!i. i < LENGTH xs /\ P (EL i xs) ==> i = PRE (LENGTH xs)) <=>
@@ -942,44 +621,3 @@ Proof
   simp[bb_succs_def, LAST_DEF, LAST_MAP, ao_offset_inst_successors] >>
   Cases_on `t = []` >> simp[LAST_MAP, ao_offset_inst_successors]
 QED
-
-(* TO DELETE - it is stated over a removed definition.
-Theorem ao_main_function_well_formed:
-  !fn fn0 sup bbs sup1 mid.
-    wf_function fn /\ wf_ssa fn /\ ir_supply_inst_ok sup /\
-    ir_supply_covers_fn sup fn /\
-    EVERY o2_label_positions_ok (fn_insts fn) /\
-    fn0 = fn with fn_blocks :=
-      MAP (\bb. bb with bb_instructions :=
-        MAP ao_handle_offset_inst bb.bb_instructions) fn.fn_blocks /\
-    ao_transform_blocks_supply (dfg_build_function fn0) (range_analyze fn0)
-      (ao_compute_fn_iszero_targets fn0) sup fn0.fn_blocks = (bbs,sup1) /\
-    mid = fn0 with fn_blocks := bbs ==>
-    wf_function mid
-Proof
-  rpt gen_tac >> strip_tac >>
-  drule_all ao_main_function_distinct >> strip_tac >>
-  drule_all ao_main_function_labels >> strip_tac >>
-  drule_all ao_main_function_successors >> strip_tac >>
-  `EVERY bb_well_formed fn0.fn_blocks` by
-    (gvs[EVERY_MEM, MEM_MAP] >> rpt strip_tac >> gvs[] >>
-     irule ao_offset_block_well_formed >> fs[wf_function_def]) >>
-  drule_all ao_transform_blocks_supply_well_formed >> strip_tac >>
-  `fn_succs_closed mid` by
-    (fs[fn_succs_closed_def] >> rpt strip_tac >>
-     `MEM (bb.bb_label,bb_succs bb)
-       (MAP (\bb. (bb.bb_label,bb_succs bb)) mid.fn_blocks)` by
-       (simp[MEM_MAP] >> metis_tac[]) >>
-     `MEM (bb.bb_label,bb_succs bb)
-       (MAP (\bb. (bb.bb_label,bb_succs bb)) fn.fn_blocks)` by gvs[] >>
-     qpat_x_assum `MEM _ (MAP _ fn.fn_blocks)` mp_tac >>
-     simp[MEM_MAP] >> strip_tac >> gvs[] >>
-     metis_tac[wf_function_def, fn_succs_closed_def]) >>
-  gvs[wf_function_def, fn_inst_ids_distinct_def, fn_insts_def,
-      MAP_FLAT, MAP_MAP_o, combinTheory.o_DEF, EVERY_MEM] >>
-  conj_tac
-  >- (gvs[fn_has_entry_def, fn_labels_def] >>
-      Cases_on `bbs` >> gvs[]) >>
-  gvs[fn_insts_blocks_inst_ids, lambdify block_ir_inst_ids_def]
-QED
-*)

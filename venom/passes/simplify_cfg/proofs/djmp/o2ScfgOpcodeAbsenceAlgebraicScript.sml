@@ -105,35 +105,7 @@ Proof
   metis_tac[opt_producer_opcode_absence, peephole_opcode_absence, pre_flip_opcode_absence]
 QED
 
-(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
-Proof
-  Induct >> simp[ao_transform_insts_supply_def] >> rpt strip_tac >>
-  Cases_on `ao_alloc_fresh s` >>
-  rename1 `ao_alloc_fresh s = (fr,s1)` >>
-  Cases_on `ao_transform_insts_supply dfg ra lbl targets s1 (SUC idx) is` >>
-  gvs[EVERY_APPEND] >> metis_tac[transform_inst_opcode_absence, FST]
-QED
-*)
-(* TO DELETE - it is stated over a removed definition.
-Triviality block_opcode_absence:
-  (excluded = MEMTOP \/ excluded = DJMP \/ excluded = ALLOCA) /\
-  opcode_absent excluded bb.bb_instructions ==>
-  opcode_absent excluded (FST (ao_transform_block_supply dfg ra targets s bb)).bb_instructions
-Proof
-  simp[ao_transform_block_supply_def] >> CASE_TAC >> simp[] >>
-  metis_tac[sequence_opcode_absence, FST]
-QED
-*)
 
-(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
-Proof
-  Induct >> simp[ao_transform_blocks_supply_def] >> rpt strip_tac >>
-  Cases_on `ao_transform_block_supply dfg ra targets s h` >>
-  rename1 `ao_transform_block_supply dfg ra targets s h = (bb,s1)` >>
-  Cases_on `ao_transform_blocks_supply dfg ra targets s1 bbs` >>
-  gvs[] >> metis_tac[block_opcode_absence, FST]
-QED
-*)
 Theorem cmp_flip_scan_opcode_absence:
   (excluded = MEMTOP \/ excluded = DJMP \/ excluded = ALLOCA \/ excluded = ADDRESS \/ excluded = SIGNEXTEND) /\
   ao_cmp_flip_scan dfg xs = (flips,removes,inserts) ==>
@@ -175,39 +147,6 @@ Proof
 QED
 
 (* The scan's own flips never carry an excluded opcode. *)
-(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
-Proof
-  simp[ao_cmp_flip_function_supply_def] >> pairarg_tac >> simp[] >>
-  IF_CASES_TAC >> simp[SF CONJ_ss] >>
-  Cases_on `ao_name_inserts_supply s inserts` >> simp[] >>
-  disch_then (map_every assume_tac o CONJUNCTS) >> gvs[ao_cmp_flip_apply_fn_def] >>
-  `!id op w orig. MEM (id,op,w,orig) flips ==> op <> MEMTOP /\ op <> DJMP /\ op <> ALLOCA` by
-    (rpt strip_tac >> drule_all ao_cmp_flip_scan_flip_origin >>
-     strip_tac >> metis_tac[comparator_flip_opcode_absence]) >>
-  gvs[EVERY_FLAT, EVERY_MAP, combinTheory.o_DEF] >>
-  simp[Once EVERY_MEM] >> rpt strip_tac >>
-  gvs[EVERY_MEM] >> metis_tac[apply_flip_opcode_absence, REWRITE_RULE [EVERY_MEM] apply_flip_opcode_absence]
-QED
-*)
-(* PARKED FOR A TYPECHECK ONLY
-Proof
-  simp[ao_transform_function_supply_def, fn_insts_def, fn_insts_EVERY_block, AllCaseEqs()] >>
-  rpt strip_tac >>
-  qmatch_asmsub_abbrev_tac `ao_transform_blocks_supply _ _ _ _ bbs0` >>
-  `blocks_opcode_absent excluded bbs0` by
-    (fs[Abbr `bbs0`, EVERY_MAP, combinTheory.o_DEF, EVERY_MEM, MEM_MAP] >>
-     metis_tac[offset_inst_opcode_absence]) >>
-  `blocks_opcode_absent excluded bbs` by
-    metis_tac[blocks_opcode_absence_supply, FST] >>
-  rename1 `ao_cmp_flip_function_supply _ _ (f with fn_blocks := bbs) = (fn2,s')` >>
-  `blocks_opcode_absent excluded fn2.fn_blocks` by
-    (irule cmp_flip_supply_opcode_absence >> simp[] >>
-     qexistsl_tac [`dfg_build_function (f with fn_blocks := bbs)`,
-       `f with fn_blocks := bbs`, `s1`, `s'`] >> gvs[]) >>
-  gvs[ao_post_flip_cmp_function_def, EVERY_MAP, combinTheory.o_DEF, EVERY_MEM, MEM_MAP] >>
-  rpt strip_tac >> gvs[MEM_MAP] >> metis_tac[post_flip_cmp_opcode_absence]
-QED
-*)
 Theorem scfg_opcode_absence_algebraic:
   MEM excluded [MEMTOP; DJMP; ALLOCA] /\
   opcode_absent excluded (fn_insts f) /\ ao_transform_function_supply s f = (g,s') ==>

@@ -608,8 +608,6 @@ Definition ao_opt_comparator_def:
                 inst_operands := [op1]; inst_outputs := [tmp]; inst_error_msg := NONE; inst_alloc_pin := NONE |>;
              inst with <| inst_opcode := ISZERO;
                           inst_operands := [Var tmp] |>]
-          (* Remaining comparators: iszero insertion/removal handled by
-             ao_cmp_flip_function (separate mini-pass after peephole). *)
           else [inst])
     | _ => [inst]
 End

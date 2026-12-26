@@ -154,43 +154,6 @@ Proof
   simp[eval_phis_def]
 QED
 
-(* TO DELETE - it is stated over a removed definition.
-Theorem ao_main_eval_phis_supply:
-  wf_function fn /\ wf_ssa fn /\ fn_inst_wf fn /\
-  2 <= LENGTH trace /\ ao_source_trace ctx fn trace /\ LAST trace = (h,T,s) /\
-  (!inst x. MEM inst (fn_insts fn) /\ MEM x inst.inst_outputs ==>
-    lookup_var x (SND (SND (HD trace))) = NONE) /\
-  MEM bb fn.fn_blocks /\
-  ao_main_observations fn V s r /\ s.vs_labels = r.vs_labels /\
-  s.vs_prev_bb = r.vs_prev_bb /\
-  (!i x. MEM i (fn_insts fn) /\
-    (MEM (Var x) i.inst_operands \/ MEM x i.inst_outputs) ==> x IN V) /\
-  ao_transform_insts_supply dfg ra lbl (ao_compute_fn_iszero_targets fn)
-    supply idx bb.bb_instructions = (outs,supply') /\
-  eval_phis s bb.bb_instructions = OK s' ==>
-  ?r'. eval_phis r outs = OK r' /\ ao_main_observations fn V s' r' /\
-    s' = s with vs_vars := s'.vs_vars /\ r' = r with vs_vars := r'.vs_vars
-Proof
-  strip_tac >>
-  `!i j. i < j /\ j < LENGTH bb.bb_instructions /\
-     (EL j bb.bb_instructions).inst_opcode = PHI ==>
-     (EL i bb.bb_instructions).inst_opcode = PHI` by
-    (gvs[wf_function_def, EVERY_MEM, bb_well_formed_def] >> metis_tac[]) >>
-  `eval_phis s (FILTER (\i. i.inst_opcode = PHI) bb.bb_instructions) = OK s'` by
-    metis_tac[ao_eval_phis_filter] >>
-  `?r'. eval_phis r (MAP (ao_resolve_iszero_inst (ao_compute_fn_iszero_targets fn))
-      (FILTER (\i. i.inst_opcode = PHI) bb.bb_instructions)) = OK r' /\
-     ao_main_observations fn V s' r' /\
-     s' = s with vs_vars := s'.vs_vars /\ r' = r with vs_vars := r'.vs_vars` by
-    (irule ao_main_eval_phis >> simp[MEM_FILTER] >> metis_tac[]) >>
-  drule ao_transform_insts_supply_phis >> strip_tac >>
-  `!i j. i < j /\ j < LENGTH outs /\ (EL j outs).inst_opcode = PHI ==>
-     (EL i outs).inst_opcode = PHI` by
-    metis_tac[ao_transform_insts_supply_phi_prefix] >>
-  qexists `r'` >> metis_tac[ao_eval_phis_filter]
-QED
-*)
-
 (* No incoming-edge premise is needed at initial entry: a successful batch
    with no predecessor must stop before its first instruction. *)
 Theorem ao_eval_phis_no_predecessor:

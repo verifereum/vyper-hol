@@ -148,40 +148,6 @@ QED
 
 Finalise ao_cmp_exec_block_suffix
 
-(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
-Proof
-  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  Cases_on `ALOOKUP fs inst.inst_id <> NONE \/ MEM inst.inst_id rs \/
-    ALOOKUP ns inst.inst_id <> NONE`
-  >- (drule_all ao_cmp_selected_chunk_shape >> strip_tac >>
-      simp[] >> irule ao_cmp_selected_chunk >> metis_tac[]) >>
-  `ao_cmp_flip_apply_inst fs rs ns inst = [inst]` by
-    (irule ao_cmp_untouched_apply >> gvs[]) >>
-  `DISJOINT (set (operand_vars inst.inst_operands)) flipped /\
-   DISJOINT (set inst.inst_outputs) flipped` by
-    (gvs[] >> irule ao_cmp_untouched_vars >> gvs[] >> metis_tac[]) >>
-  `DISJOINT (set (inst_ir_vars inst)) ignored` by
-    (gvs[] >> irule ao_cmp_ignored_inst_vars >> metis_tac[]) >>
-  `(?e. step_inst fuel ctx inst s = Error e) \/
-    lift_result
-      (\u v. ao_cmp_state_rel ignored flipped u v /\
-        u.vs_current_bb = v.vs_current_bb /\ u.vs_prev_bb = v.vs_prev_bb)
-      (execution_equiv UNIV) (execution_equiv UNIV)
-      (step_inst fuel ctx inst s) (step_inst fuel ctx inst t)` by
-    (irule ao_cmp_step >> simp[] >>
-     gvs[DISJOINT_ALT, inst_ir_vars_def, inst_uses_def,
-       passSharedDefsTheory.MEM_operand_vars_eq_Var,
-       EVERY_MEM] >> metis_tac[])
-  >- metis_tac[] >>
-  Cases_on `is_terminator inst.inst_opcode` >- (gvs[] >> metis_tac[]) >>
-  simp[ao_cmp_exec_chunk_single] >>
-  Cases_on `step_inst fuel ctx inst s` >>
-  Cases_on `step_inst fuel ctx inst t` >> gvs[lift_result_def] >>
-  qpat_x_assum `ao_cmp_state_rel _ _ _ _` mp_tac >>
-  simp_tac (srw_ss()) [ao_cmp_state_rel_def, execution_frame_updates, lookup_var_def] >>
-  metis_tac[]
-QED
-*)
 Theorem ao_cmp_instruction_boundary:
   !fn fs rs ins supply ns supply' inst ignored flipped fuel ctx s t insts.
     ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn)) /\
@@ -238,36 +204,6 @@ Proof
   metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
-Proof
-  rpt gen_tac >> strip_tac >>
-  irule ao_cmp_exec_block_suffix >>
-  simp[] >> qexists_tac `ao_cmp_flip_apply_inst fs rs ns` >>
-  simp[ao_cmp_expand_drop] >> conj_tac
-  >- (rpt gen_tac >> strip_tac >>
-      `MEM i bb.bb_instructions` by
-        (qpat_x_assum `MEM i (DROP _ _)` mp_tac >>
-         POP_ASSUM_LIST (K all_tac) >>
-         pure_rewrite_tac [MEM_DROP] >> metis_tac[MEM_EL]) >>
-      `MEM i (fn_insts fn) /\
-       ((i.inst_opcode = ISZERO \/ i.inst_opcode = ASSERT) ==>
-         LENGTH i.inst_operands = 1)` by metis_tac[] >>
-      irule ao_cmp_instruction_boundary >> simp[] >>
-      conj_tac >- metis_tac[] >>
-      qexistsl_tac [`fn`, `ins`, `supply`, `supply'`] >> simp[]) >>
-  rpt gen_tac >> disch_tac >>
-  `MEM i bb.bb_instructions` by
-    (qpat_x_assum `MEM i (DROP _ _)` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >>
-     pure_rewrite_tac [MEM_DROP] >> metis_tac[MEM_EL]) >>
-  `MEM i (fn_insts fn)` by metis_tac[] >>
-  Cases_on `ALOOKUP fs i.inst_id <> NONE \/ MEM i.inst_id rs \/
-    ALOOKUP ns i.inst_id <> NONE`
-  >- (drule_all ao_cmp_selected_chunk_shape >> simp[]) >>
-  `ao_cmp_flip_apply_inst fs rs ns i = [i]` by
-    (irule ao_cmp_untouched_apply >> gvs[]) >> simp[]
-QED
-*)
 Theorem ao_cmp_exec_block_expanded:
   !fn fs rs ins supply ns supply' bb bb' ignored flipped fuel ctx s t insts.
     ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn)) /\
@@ -323,37 +259,6 @@ Proof
     (irule ao_cmp_untouched_apply >> gvs[]) >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
-Proof
-  rpt gen_tac >> strip_tac >>
-  `!i. MEM i bb.bb_instructions ==> MEM i (fn_insts fn)` by metis_tac[] >>
-  `bb'.bb_instructions =
-    FLAT (MAP (ao_cmp_flip_apply_inst fs rs ns) bb.bb_instructions)` by simp[] >>
-  `phi_prefix_length bb'.bb_instructions = phi_prefix_length bb.bb_instructions /\
-   ((?e. eval_phis s bb.bb_instructions = Error e /\
-         eval_phis t bb'.bb_instructions = Error e) \/
-    (?u v. eval_phis s bb.bb_instructions = OK u /\
-      eval_phis t bb'.bb_instructions = OK v /\
-      ao_cmp_state_rel ignored flipped
-        (u with vs_inst_idx := phi_prefix_length bb.bb_instructions)
-        (v with vs_inst_idx := phi_prefix_length bb'.bb_instructions) /\
-      u.vs_prev_bb = v.vs_prev_bb /\ u.vs_current_bb = v.vs_current_bb))` by
-    (irule ao_cmp_expanded_phi_entry >> simp[] >>
-     qexistsl_tac [`fn`, `fs`, `ins`, `ns`, `rs`, `supply`, `supply'`] >> simp[])
-  >- (disj1_tac >> simp[run_block_def]) >>
-  `FLAT (MAP (ao_cmp_flip_apply_inst fs rs ns)
-     (TAKE (phi_prefix_length bb.bb_instructions) bb.bb_instructions)) =
-     TAKE (phi_prefix_length bb.bb_instructions) bb.bb_instructions /\
-   phi_prefix_length bb.bb_instructions <= LENGTH bb.bb_instructions` by
-    (irule ao_cmp_expand_take_phis >> rpt strip_tac >>
-     irule ao_cmp_phi_chunk >> metis_tac[]) >>
-  simp[run_block_def] >>
-  irule ao_cmp_exec_block_expanded >> simp[] >>
-  reverse conj_tac >- gvs[] >>
-  qexistsl_tac [`fn`, `fs`, `ins`, `ns`, `rs`, `supply`, `supply'`] >>
-  simp[] >> metis_tac[]
-QED
-*)
 Theorem ao_cmp_run_block_expanded:
   !fn fs rs ins supply ns supply' bb bb' ignored flipped fuel ctx s t insts.
     ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn)) /\

@@ -1215,29 +1215,6 @@ Proof
   simp[] >> rpt strip_tac >> first_x_assum drule_all >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
-Proof
-  Induct >>
-  simp[Once algebraicOptDefsTheory.ao_transform_blocks_supply_def,
-       fn_insts_blocks_def, algebraicOptDefsTheory.ao_transform_block_supply_def,
-       pairTheory.pair_case_eq] >>
-  rpt gen_tac >> strip_tac >> gvs[fn_insts_blocks_def, Excl "MEM_APPEND"] >>
-  rename1 `ao_transform_insts_supply _ _ _ _ _ _ _ = (insts,mid)` >>
-  rename1 `ao_transform_blocks_supply _ _ _ mid _ = (tail,s1)` >>
-  mp_tac (Q.INST [`xs` |-> `h.bb_instructions`, `ys` |-> `insts`,
-    `us` |-> `fn_insts_blocks bbs`, `vs` |-> `fn_insts_blocks tail`,
-    `extra` |-> `K F`] label_refs_from_append) >>
-  impl_tac
-  >- (conj_tac
-      >- (mp_tac (Q.SPECL [`h.bb_instructions`, `s`, `0`, `insts`, `mid`]
-            (Q.INST [`targets` |-> `targets`, `dfg` |-> `dfg`, `ra` |-> `ra`,
-                     `lbl` |-> `h.bb_label`] ao_main_insts_label_refs)) >>
-          impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >> simp[]) >>
-      first_x_assum (qspecl_then [`mid`, `tail`, `s1`] mp_tac) >>
-      impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >> simp[]) >>
-  simp[]
-QED
-*)
 Triviality ao_main_blocks_label_refs:
   fn_inst_ids_distinct fn /\
   EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts fn) /\

@@ -51,20 +51,6 @@ Proof
   Cases_on `i.inst_opcode` >> gvs[is_comparator_def]
 QED
 
-(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
-Proof
-  Induct >> simp[Once ao_transform_insts_supply_def] >>
-  rpt gen_tac >>
-  Cases_on `ao_alloc_fresh s` >>
-  rename1 `ao_alloc_fresh s = (fr,s1)` >>
-  Cases_on `ao_transform_insts_supply dfg ra lbl targets s1 (SUC idx) insts` >>
-  simp[MEM_APPEND] >> strip_tac >> gvs[]
-  >- (drule_all main_inst_origin >> strip_tac >> qexists_tac `h` >> simp[]) >>
-  drule_all ao_alloc_fresh_contract >> strip_tac >>
-  first_x_assum (qspecl_then [`s1`,`SUC idx`,`q`,`r`] mp_tac) >>
-  simp[] >> metis_tac[]
-QED
-*)
 Triviality main_insts_origin:
   fn_inst_ids_distinct fn /\
   EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts fn) /\
@@ -109,24 +95,6 @@ Proof
   drule_all cmp_inst_origin >> strip_tac >> first_x_assum drule_all >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
-Proof
-  Induct >> simp[Once ao_transform_blocks_supply_def, fn_insts_blocks_def] >>
-  rpt gen_tac >>
-  Cases_on `ao_transform_block_supply dfg ra targets s h` >>
-  rename1 `ao_transform_block_supply dfg ra targets s h = (bb,s1)` >>
-  Cases_on `ao_transform_blocks_supply dfg ra targets s1 bbs` >>
-  simp[fn_insts_blocks_def, MEM_APPEND] >> strip_tac >> gvs[fn_insts_blocks_def, MEM_APPEND]
-  >- (qpat_x_assum `ao_transform_block_supply _ _ _ _ _ = _` mp_tac >>
-      simp[ao_transform_block_supply_def, pairTheory.pair_case_eq] >>
-      strip_tac >> gvs[] >>
-      drule_all (Q.INST [`j` |-> `j`, `v` |-> `v`] main_insts_origin) >>
-      metis_tac[]) >>
-  drule_all ao_transform_block_supply_mono >> strip_tac >>
-  first_x_assum (qspecl_then [`s1`,`q`,`r`] mp_tac) >>
-  fs[SUBSET_DEF] >> metis_tac[]
-QED
-*)
 Triviality main_blocks_origin:
   fn_inst_ids_distinct fn /\
   EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts fn) /\
@@ -151,23 +119,6 @@ Proof
   metis_tac[main_insts_origin]
 QED
 
-(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
-Proof
-  Induct >> simp[Once ao_transform_blocks_supply_def, fn_insts_blocks_def] >>
-  rpt gen_tac >>
-  Cases_on `ao_transform_block_supply dfg ra targets s h` >>
-  rename1 `ao_transform_block_supply dfg ra targets s h = (bb,s1)` >>
-  Cases_on `ao_transform_blocks_supply dfg ra targets s1 bbs` >>
-  simp[fn_insts_blocks_def, MEM_APPEND] >> strip_tac >> gvs[fn_insts_blocks_def, MEM_APPEND]
-  >- (qpat_x_assum `ao_transform_block_supply _ _ _ _ _ = _` mp_tac >>
-      simp[ao_transform_block_supply_def, pairTheory.pair_case_eq] >>
-      strip_tac >> gvs[] >>
-      drule ao_transform_insts_supply_phis >>
-      disch_then (mp_tac o AP_TERM ``MEM (j:instruction)``) >>
-      simp[MEM_FILTER, MEM_MAP] >> metis_tac[]) >>
-  metis_tac[]
-QED
-*)
 Triviality main_blocks_phi_origin:
   fn_inst_ids_distinct fn /\
   EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts fn) /\
@@ -198,38 +149,6 @@ Proof
   metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
-Proof
-  strip_tac >>
-  drule ao_offset_function_insts >> strip_tac >>
-  drule_all ao_offset_function_vars >> simp[EVERY_MEM] >> strip_tac >>
-  `ao_compute_fn_iszero_targets fn0 = ao_compute_fn_iszero_targets fn` by
-    simp[ao_compute_fn_iszero_targets_def, ao_compute_iszero_targets_offset] >>
-  simp[fn_phi_operand_defs_assign_or_phi_def] >> rpt strip_tac >>
-  `MEM phi (fn_insts_blocks bbs) /\ MEM inst (fn_insts_blocks bbs)` by
-    fs[fn_insts_def] >>
-  drule_all (Q.INST [`j` |-> `phi`] main_blocks_phi_origin) >> strip_tac >>
-  `MEM i (fn_insts fn0)` by gvs[fn_insts_def] >>
-  `MEM i (fn_insts fn)` by
-    (`MEM i (MAP ao_handle_offset_inst (fn_insts fn))` by metis_tac[] >>
-     pop_assum mp_tac >> simp[MEM_MAP] >>
-     metis_tac[ao_handle_offset_inst_shape, offset_copies]) >>
-  `phi = i` by metis_tac[algebraic_opt_phi_iszero_identity] >>
-  `set (inst_ir_vars i) SUBSET set s.irs_used_vars` by metis_tac[] >>
-  `MEM v s.irs_used_vars` by metis_tac[phi_var_covered] >>
-  CCONTR_TAC >> fs[DE_MORGAN_THM] >>
-  drule_all (Q.INST [`j` |-> `inst`, `v` |-> `v`] main_blocks_origin) >>
-  strip_tac >>
-  rename1 `MEM bad (fn_insts_blocks fn0.fn_blocks)` >>
-  `MEM bad (MAP ao_handle_offset_inst (fn_insts fn))` by gvs[fn_insts_def] >>
-  pop_assum (strip_assume_tac o REWRITE_RULE [MEM_MAP]) >>
-  rename1 `bad = ao_handle_offset_inst src` >>
-  `MEM v src.inst_outputs` by metis_tac[ao_handle_offset_inst_shape] >>
-  `src.inst_opcode = ASSIGN \/ src.inst_opcode = PHI` by
-    metis_tac[fn_phi_operand_defs_assign_or_phi_def] >>
-  metis_tac[offset_copies]
-QED
-*)
 Triviality main_origins:
   fn_inst_ids_distinct fn /\
   ir_supply_inst_ok s /\ ir_supply_covers_fn s fn /\
@@ -277,48 +196,6 @@ Proof
   metis_tac[offset_copies]
 QED
 
-(* TO DELETE - nothing cites it once the pass is one fold.
-Triviality cmp_origins:
-  fn_phi_operand_defs_assign_or_phi fn /\
-  EVERY (\i. set (inst_ir_vars i) SUBSET set s.irs_used_vars) (fn_insts fn) /\
-  fn_inst_ids_distinct fn /\ ir_supply_inst_ok s /\
-  ao_cmp_flip_function_supply (dfg_build_function fn) s fn = (fn',s') ==>
-  fn_phi_operand_defs_assign_or_phi fn'
-Proof
-  strip_tac >>
-  Cases_on `ao_cmp_flip_scan (dfg_build_function fn) (fn_insts fn)` >>
-  PairCases_on `r` >>
-  gvs[ao_cmp_flip_function_supply_def] >>
-  Cases_on `NULL q` >> gvs[] >>
-  Cases_on `ao_name_inserts_supply s r1` >> gvs[] >>
-  rename1 `ao_cmp_flip_scan _ _ = (flips,removes,inserts)` >>
-  rename1 `ao_name_inserts_supply s inserts = (named,s')` >>
-  `ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn))` by
-    fs[ao_fn_inst_ids_distinct_alt] >>
-  `!j. MEM j (fn_insts (ao_cmp_flip_apply_fn flips removes named fn)) ==>
-    ?i. MEM i (fn_insts fn) /\ MEM j (ao_cmp_flip_apply_inst flips removes named i)` by
-    (simp[ao_cmp_flip_apply_fn_def, fn_insts_def, MEM_fn_insts_blocks_iff,
-          MEM_MAP, MEM_FLAT, PULL_EXISTS] >> metis_tac[]) >>
-  simp[fn_phi_operand_defs_assign_or_phi_def] >> rpt gen_tac >> strip_tac >>
-  `?src. MEM src (fn_insts fn) /\
-     MEM phi (ao_cmp_flip_apply_inst flips removes named src)` by metis_tac[] >>
-  `src.inst_opcode = PHI` by
-    (CCONTR_TAC >>
-     drule_all (Q.INST [`inst` |-> `src`, `ns` |-> `named`] ao_cmp_nonphi_chunk) >>
-     disch_then (qspec_then `named` mp_tac) >>
-     rewrite_tac[EVERY_MEM] >> metis_tac[]) >>
-  drule_all (Q.INST [`inst` |-> `src`] ao_cmp_phi_chunk) >>
-  strip_tac >> `phi = src` by fs[] >>
-  `set (inst_ir_vars src) SUBSET set s.irs_used_vars` by fs[EVERY_MEM] >>
-  `MEM v s.irs_used_vars` by metis_tac[phi_var_covered] >>
-  `?old. MEM old (fn_insts fn) /\
-     MEM inst (ao_cmp_flip_apply_inst flips removes named old)` by metis_tac[] >>
-  CCONTR_TAC >> fs[DE_MORGAN_THM] >>
-  drule_all (Q.INST [`i` |-> `old`, `j` |-> `inst`, `v` |-> `v`] cmp_inst_origin) >>
-  metis_tac[fn_phi_operand_defs_assign_or_phi_def]
-QED
-*)
-
 Triviality post_cmp_copy:
   i.inst_opcode = ASSIGN \/ i.inst_opcode = PHI ==> ao_post_flip_cmp_inst i = i
 Proof
@@ -346,54 +223,6 @@ Proof
   metis_tac[post_cmp_copy]
 QED
 
-(* PARKED FOR A TYPECHECK ONLY
-Proof
-  strip_tac >>
-  qpat_x_assum `ao_transform_function_supply _ _ = _` mp_tac >>
-  simp[ao_transform_function_supply_def] >>
-  qabbrev_tac `fn0 = func with fn_blocks :=
-    MAP (\bb. bb with bb_instructions :=
-      MAP ao_handle_offset_inst bb.bb_instructions) func.fn_blocks` >>
-  Cases_on `ao_transform_blocks_supply (dfg_build_function fn0) (range_analyze fn0)
-    (ao_compute_fn_iszero_targets fn0) supply fn0.fn_blocks` >>
-  rename1 `ao_transform_blocks_supply _ _ _ _ _ = (bbs,s1)` >>
-  simp[] >> qabbrev_tac `mid = fn0 with fn_blocks := bbs` >>
-  Cases_on `ao_cmp_flip_function_supply (dfg_build_function mid) s1 mid` >>
-  simp[] >> strip_tac >>
-  `fn0 = func with fn_blocks :=
-    MAP (\bb. bb with bb_instructions :=
-      MAP ao_handle_offset_inst bb.bb_instructions) func.fn_blocks` by simp[Abbr `fn0`] >>
-  `mid = fn0 with fn_blocks := bbs` by simp[Abbr `mid`] >>
-  `func' = ao_post_flip_cmp_function q` by gvs[markerTheory.Abbrev_def] >>
-  qpat_x_assum `pair_CASE (ao_transform_blocks_supply _ _ _ _ _) _ = _` kall_tac >>
-  `ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn0)) /\
-   EVERY (\i. i.inst_id < supply.irs_next_inst) (fn_insts fn0)` by
-    (drule ao_offset_function_ids_outputs >> strip_tac >>
-     conj_tac >- metis_tac[ao_initial_inst_ids_distinct] >>
-     drule ao_initial_inst_id_bound >> strip_tac >>
-     `EVERY (\id. id < supply.irs_next_inst) (MAP (\i. i.inst_id) (fn_insts func))` by
-       (SIMP_TAC bool_ss [EVERY_MAP, combinTheory.o_DEF] >> first_assum ACCEPT_TAC) >>
-     `EVERY (\id. id < supply.irs_next_inst) (MAP (\i. i.inst_id) (fn_insts fn0))` by
-       metis_tac[] >>
-     pop_assum mp_tac >> SIMP_TAC bool_ss [EVERY_MAP, combinTheory.o_DEF]) >>
-  `fn_inst_ids_distinct mid` by
-    (qpat_assum `ALL_DISTINCT (MAP _ (fn_insts fn0))`
-       (assume_tac o REWRITE_RULE [fn_insts_def]) >>
-     qpat_assum `EVERY _ (fn_insts fn0)`
-       (assume_tac o REWRITE_RULE [fn_insts_def]) >>
-     `mid.fn_blocks = bbs` by
-       (qpat_assum `mid = _` (fn th => SIMP_TAC (srw_ss()) [th])) >>
-     qpat_assum `mid.fn_blocks = bbs`
-       (fn th => rewrite_tac[ao_fn_inst_ids_distinct_alt, fn_insts_def, th]) >>
-     drule_all ao_transform_blocks_supply_distinct_ids >>
-     strip_tac >> first_assum ACCEPT_TAC) >>
-  drule_all ao_transform_blocks_supply_mono >> strip_tac >>
-  drule_all ao_main_function_vars >> strip_tac >>
-  drule_all main_origins >> strip_tac >>
-  drule_all cmp_origins >> disch_then (assume_tac o MATCH_MP post_cmp_origins) >>
-  metis_tac[]
-QED
-*)
 Theorem algebraic_opt_phi_operand_defs_assign_or_phi:
   (wf_function func /\ fn_inst_wf func /\ fn_shape_ok_at ShapeO2 func /\
    ir_supply_covers_fn supply func /\ ir_supply_inst_ok supply /\
