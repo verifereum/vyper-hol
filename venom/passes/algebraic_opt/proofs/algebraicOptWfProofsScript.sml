@@ -577,7 +577,28 @@ Theorem ao_cmp_flip_function_supply_successors:
   MAP (\bb. (bb.bb_label,bb_succs bb)) fn'.fn_blocks =
   MAP (\bb. (bb.bb_label,bb_succs bb)) fn.fn_blocks
 Proof
-  cheat
+  strip_tac >> drule algebraicOptSsaCmpProofsTheory.ao_cmp_flip_function_supply_cases >> strip_tac >- gvs[] >>
+  drule_all ao_cmp_flip_scan_lookup_safety >> strip_tac >>
+  simp[MAP_MAP_o, combinTheory.o_DEF, MAP_EQ_f] >> rpt strip_tac >>
+  rename1 `MEM bb fn.fn_blocks` >>
+  `!b. bb_succs b = if b.bb_instructions = [] then [] else
+         REVERSE (nub (get_successors (LAST b.bb_instructions)))` by
+    (gen_tac >> Cases_on `b.bb_instructions` >> simp[bb_succs_def]) >>
+  qspec_then `bb.bb_instructions` strip_assume_tac SNOC_CASES >- simp[] >>
+  rename1 `bb.bb_instructions = SNOC last front` >>
+  `MEM last (fn_insts fn)` by
+    metis_tac[venomFnInstsProofsTheory.MEM_fn_insts, SNOC_APPEND, MEM_APPEND, MEM] >>
+  qabbrev_tac `out = ao_cmp_flip_apply_inst flips removes named last` >>
+  `out <> [] /\ EVERY (\j. get_successors j = get_successors last) out` by
+    (mp_tac (Q.INST [`inst` |-> `last`] ao_cmp_flip_apply_inst_structure) >>
+     simp[Abbr `out`, EVERY_MEM] >> impl_tac >-
+       (conj_tac >- metis_tac[] >> rpt strip_tac >>
+        drule_all ao_name_inserts_supply_lookup_key >> strip_tac >>
+        Cases_on `ALOOKUP inserts last.inst_id` >> fs[ALOOKUP_NONE] >>
+        PairCases_on `x` >> metis_tac[]) >> metis_tac[]) >>
+  simp[SNOC_APPEND, MAP_APPEND, FLAT_APPEND] >>
+  qpat_assum `Abbrev (out = _)` (fn th => PURE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+  fs[rich_listTheory.LAST_APPEND_NOT_NIL, EVERY_MEM] >> metis_tac[rich_listTheory.LAST_MEM]
 QED
 
 (* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
