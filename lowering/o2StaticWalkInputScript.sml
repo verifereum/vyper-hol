@@ -126,13 +126,15 @@ Proof
       fn_static_layout_effect_holds_def, fn_static_layout_eq_def,
       fn_static_input_eq_def, fn_pass_tag_def, fn_pass_metadata_effect_def,
       fn_pass_static_layout_effect_def] >>
-  gvs[execute_configured_fn_pass_def, fn_pass_output_def, AllCaseEqs()]
+  gvs[execute_configured_fn_pass_def, fn_pass_output_def,
+      optionTheory.OPTION_MAP_EQ_SOME, AllCaseEqs()]
   >~ [`simplify_cfg_fn_with_labels _ = _`]
   >- metis_tac[simplify_cfg_fn_with_labels_mems_used]
   >~ [`internalReturnCopyFwdDefs$ircf_transform_function _ _ _ _`]
   >- (once_rewrite_tac[ircf_transform_function_with_blocks] >> simp[])
-  >~ [`readonlyInvokeCopyFwdDefs$ricf_transform_function _ _ _ _ _`]
-  >- (once_rewrite_tac[ricf_transform_function_with_blocks] >> simp[])
+  >~ [`readonlyInvokeCopyFwdDefs$ricf_transform_function _ _ _ _ _ = SOME _`]
+  >- (drule ricf_transform_function_with_blocks >>
+      disch_then (mp_tac o AP_TERM ``\g:ir_function. g.fn_mems_used``) >> simp[])
   >> fs[dret_desugar_function_def, AllCaseEqs()]
   >> gvs[]
 QED

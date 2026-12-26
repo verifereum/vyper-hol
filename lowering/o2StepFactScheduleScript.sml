@@ -1640,8 +1640,9 @@ Proof
   drule lookup_unique_function_member >> strip_tac >>
   `out.fpo_label_map = [] /\ out.fpo_supply = s` by
     (qpat_x_assum `execute_configured_fn_pass _ _ _ _ _ = _` mp_tac >>
-     simp[execute_configured_fn_pass_def, fn_pass_output_def] >>
-     disch_then (SUBST1_TAC o SYM) >> simp[]) >>
+     simp[execute_configured_fn_pass_def, fn_pass_output_def,
+          optionTheory.OPTION_MAP_EQ_SOME] >>
+     strip_tac >> gvs[]) >>
   simp[fresh_names_ok_def, label_map_sources_ok_def] >>
   conj_tac >- fs[o1_ctx_shape_at_components, EVERY_MEM] >>
   fs[o2_fn_row_def]
