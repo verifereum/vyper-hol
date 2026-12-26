@@ -249,6 +249,53 @@ val reserved_premises =
   in list_mk_conj
        (map (fn h => if aconv h budget_row then reserved_row else h) hyps) end;
 
+(* gas_mask_projection_prefix at Step 2.  Its source is the walk, not the
+   lowered unit: tev and deleted name events by the walk's ids, and one event
+   of the unit can have several in the walk.
+     C         stage 0, the walk's context
+     fn, lbl   walkfn and walklbl, its entry function and that one's label
+     vs        vs0 with <|vs_fmp := fmp; vs_initial_fmp := fmp|>
+     markf rs  the marks of source_unit_execution_correct_with_mods at vs with
+               the readings rs, for the one shadow_ctx the premises give
+     explicit  \e. origin e IN gas_explicit_sites unit.cu_context shadow_ctx
+     del       deleted
+     n         lower_vyper_runtime_unit_gas_events_bounded_mods' bound
+   readings is gas_readings es; slots, tev and unused are the one list's, and
+   Step 2's srcs are the walk's first LENGTH (markf rs) events. *)
+val at_walk =
+  subst [``C:venom_context`` |-> ``(stage:num -> venom_context) 0``,
+         ``fn:ir_function`` |-> ``walkfn:ir_function``,
+         ``lbl:string`` |-> ``walklbl:string``,
+         ``vs:venom_state`` |->
+           ``vs0 with <|vs_fmp := fmp; vs_initial_fmp := fmp|>``,
+         ``del:string # num -> bool`` |-> deleted];
+
+(* The premise of gas_mask_projection_prefix on tev, word for word. *)
+val kept_prefix =
+  o2GasMaskProjectionScratchTheory.gas_mask_projection_prefix
+  |> SPEC_ALL |> concl |> dest_imp |> fst |> strip_conj |> el 3 |> at_walk;
+
+(* OWED, under the gas row: that premise at the walk.  The two nearest texts:
+   o2_code_events_one_list, whose last clause has TAKE j of the run at 58 as a
+   prefix of tev, and o2_producer_cut_lowered_memory, whose last conjunct has
+   the walk's first events without the deleted ones begin the run at 58.  The
+   route premise is that text's, for the stages at hand; like
+   this one it speaks of the first MIN (LENGTH (markf gs)) (LENGTH gs) events. *)
+Theorem o2_walk_kept_events_prefix:
+  ^(gen_all ``
+  ^reserved_premises /\ ^stages /\ ^before_stop /\
+  ^(producer_route |> inst [``:'m`` |-> bool]
+     |> subst [``walk:venom_context`` |-> ``(stage:num -> venom_context) 0``]) /\
+  (stage 0).ctx_entry = SOME name /\
+  lookup_function name (stage 0).ctx_functions = SOME walkfn /\
+  fn_entry_label walkfn = SOME walklbl ==>
+  ?slots tev unused.
+    ^one_list /\
+    ^kept_prefix``)
+Proof
+  cheat
+QED
+
 (* Step 2: the call's readings, as one kept list for every filling, are the
    source's msg.gas readings.  srcs are the walk's first events, one for each
    mark, and origin names each one's source event; those that no RemoveUnused
