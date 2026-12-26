@@ -4694,7 +4694,7 @@ Resume ao_cmp_flip_place_inv[user_place]:
   >~ [`?j. MEM j replay /\ j.inst_id = source.inst_id /\ j.inst_outputs = source.inst_outputs`] >-
     (qpat_assum `ao_place _ _ _ (ao_value_rel truthy flipped) _ _ _` (strip_assume_tac o cj 6 o REWRITE_RULE [ao_place_def]) >>
      rename1 `owner.inst_id = source.inst_id` >> `ALOOKUP flips owner.inst_id = NONE` by metis_tac[] >>
-     simp[Abbr `replay`, MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+     simp[NoAsms, Abbr `replay`, MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
      qexistsl_tac [`LAST (ao_cmp_flip_apply_inst flips removes named owner)`, `owner`] >>
      PURE_ASM_REWRITE_TAC[ao_cmp_flip_apply_inst_def] >> rpt CASE_TAC >> simp[])
   >~ [`!j v. MEM j replay /\ MEM v j.inst_outputs ==> MEM v source.inst_outputs \/ ~MEM v (fn_ir_vars f0)`] >-
@@ -4757,7 +4757,9 @@ Resume ao_cmp_flip_place_inv[user_run]:
   qpat_assum `!v. MEM v source.inst_outputs ==> MEM v supply.irs_used_vars` mp_tac >>
   qpat_assum `~MEM x source.inst_outputs` mp_tac >> rpt (pop_assum kall_tac) >> rpt strip_tac >>
   Cases_on `ao_cmp_exec_chunk k ctx chunk old` >> Cases_on `step_inst k ctx source s` >>
-  fs[lift_result_def] >> Cases_on `ao_cmp_exec_chunk k ctx replay t` >> fs[lift_result_def] >>
+  FULL_SIMP_TAC bool_ss [lift_result_def, exec_result_distinct] >>
+  Cases_on `ao_cmp_exec_chunk k ctx replay t` >>
+  FULL_SIMP_TAC bool_ss [lift_result_def, exec_result_distinct] >>
   fs[ao_same_frame_def, state_equiv_def, execution_equiv_def,
      algebraicOptCmpSimulationProofsTheory.ao_cmp_state_rel_def] >>
   rpt strip_tac
@@ -4799,11 +4801,31 @@ Proof
   qabbrev_tac `d = dfg_build_function (ao_put p2 [ao_resolve_iszero_inst live j] g)` >>
   qabbrev_tac `out = ao_transform_inst d ra p0 p1 live fr j` >>
   RULE_ASSUM_TAC (REWRITE_RULE [markerTheory.Abbrev_def]) >> drule_all ao_comparator_put_inv >> strip_tac >>
+  rename1 `MEM (src_bb,dst_bb) (ZIP (f0.fn_blocks,_))` >>
+  rename1 `MEM (j,out) (ZIP (src_bb.bb_instructions,parts))` >>
   qpat_x_assum `d = _` SUBST_ALL_TAC >> drule_all ao_visit_comparator_put >> strip_tac >>
   Cases_on `ao_cmp_flip_scan (dfg_build_function (ao_put p2 out g)) out` >> PairCases_on `r` >>
   qexistsl_tac [`truthy`, `flipped UNION ao_cmp_flipped (dfg_build_function (ao_put p2 out g)) out q`] >>
-  simp[SUBSET_REFL, SUBSET_UNION] >> irule ao_cmp_flip_place_inv >> fs[SUBSET_DEF] >>
-  metis_tac[ao_put_member, ao_transform_inst_comparator_singleton]
+  simp[NoAsms, SUBSET_REFL, SUBSET_UNION] >>
+  `set out SUBSET set (fn_insts (ao_put p2 out g))` by
+    (simp[NoAsms, SUBSET_DEF] >> rpt strip_tac >> drule_all ao_put_member >> simp[]) >>
+  `!u. MEM u out /\ is_comparator u.inst_opcode ==> u.inst_id = j.inst_id /\ out = [u]` by
+    (rpt strip_tac
+     >- (qpat_assum `!u. MEM u out /\ _ ==> u.inst_id = p2` (qspec_then `u` mp_tac) >> simp[]) >>
+     qpat_x_assum `out = _` SUBST_ALL_TAC >>
+     irule ao_transform_inst_comparator_singleton >> asm_simp_tac bool_ss []) >>
+  `ao_cmp_flip_function_supply (dfg_build_function (ao_put p2 out g)) next out (ao_put p2 out g) =
+    (g',supply')` by
+    (qpat_assum `ao_visit _ _ _ _ = ao_cmp_flip_function_supply _ _ _ _` (SUBST1_TAC o SYM) >>
+     first_assum ACCEPT_TAC) >>
+  qpat_x_assum `out = _` kall_tac >> qpat_x_assum `j = src` (SUBST_ALL_TAC o SYM) >>
+  mp_tac (Q.INST [`g` |-> `ao_put p2 out g`, `supply` |-> `next`,
+    `i` |-> `j`, `flips` |-> `q`, `removes` |-> `r0`, `inserts` |-> `r1`,
+    `flipped'` |-> `flipped UNION ao_cmp_flipped (dfg_build_function (ao_put p2 out g)) out q`]
+    ao_cmp_flip_place_inv) >>
+  asm_simp_tac bool_ss [] >>
+  impl_tac >- (qexistsl_tac [`src_bb`, `dst_bb`, `parts`] >> asm_simp_tac bool_ss []) >>
+  simp[]
 QED
 
 (* If the comparator arm keeps every place in step with f0, every visit
