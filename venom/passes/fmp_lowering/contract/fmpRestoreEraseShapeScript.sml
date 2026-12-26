@@ -1,7 +1,7 @@
 Theory fmpRestoreEraseShape
 Ancestors
   fmpRestoreErase fmpRestoreEraseProps fmpRestoreCheck fmpStepList fmpStepChunk
-  o1PassContract unitShapeDefs dretDesugarDefs venomFnScheduleRunner irSupply
+  o1PassContract o2PassContract o2UnitShapeDefs o2UnitShapeProps unitShapeDefs dretDesugarDefs venomFnScheduleRunner irSupply
   venomWfProps venomWf venomInst callLayoutDefs fmpStepSupply
   list rich_list
 
@@ -179,8 +179,8 @@ Proof
   metis_tac[copy_phi_var_phi]
 QED
 
-Triviality fmp_strip_opaque:
-  wf_function fn /\ fn_shape_ok fn ==>
+Theorem fmp_strip_opaque_at:
+  wf_function fn /\ fn_shape_ok_at shape fn ==>
   opaque_use_ok (strip_dalloca_restores fn) /\ retpc_shape_ok (strip_dalloca_restores fn)
 Proof
   strip_tac >>
@@ -193,9 +193,17 @@ Proof
     (simp[retpc_var_def] >> gen_tac >> eq_tac >> strip_tac
      >- metis_tac[fmp_strip_reachable_insts, copy_phi_var_mono] >>
      drule copy_phi_var_kept >> simp[fmp_strip_reachable_insts]) >>
-  fs[fn_shape_ok_def, opaque_use_ok_def, retpc_shape_ok_def,
+  fs[fn_shape_ok_at_components, opaque_use_ok_def, retpc_shape_ok_def,
      strip_dalloca_restores_insts, fmp_strip_reachable_insts, MEM_FILTER] >>
   rpt conj_tac >> rpt strip_tac >> metis_tac[]
+QED
+
+Triviality fmp_strip_opaque:
+  wf_function fn /\ fn_shape_ok fn ==>
+  opaque_use_ok (strip_dalloca_restores fn) /\ retpc_shape_ok (strip_dalloca_restores fn)
+Proof
+  ACCEPT_TAC (REWRITE_RULE [o1_fn_shape_at_o1, fn_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] fmp_strip_opaque_at))
 QED
 
 Triviality fmp_strip_first_block_no_preds:
@@ -209,27 +217,41 @@ Proof
   metis_tac[fmp_strip_bb_structure]
 QED
 
+Theorem fmp_strip_ctx_shape_fn_at:
+  o1_fn_shape_at shape (strip_ctx_dalloca_restores ctx) fn <=> o1_fn_shape_at shape ctx fn
+Proof
+  simp[o1_fn_shape_at_components, strip_ctx_dalloca_restores_def, ctx_fn_names_def,
+       strip_dalloca_restores_def, MAP_MAP_o, combinTheory.o_DEF]
+QED
+
 Theorem fmp_strip_ctx_shape_fn:
   o1_fn_shape (strip_ctx_dalloca_restores ctx) fn <=> o1_fn_shape ctx fn
 Proof
-  simp[o1_fn_shape_def, strip_ctx_dalloca_restores_def, ctx_fn_names_def,
-       strip_dalloca_restores_def, MAP_MAP_o, combinTheory.o_DEF]
+  ACCEPT_TAC (REWRITE_RULE [o1_fn_shape_at_o1, fn_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] fmp_strip_ctx_shape_fn_at))
+QED
+
+Theorem fmp_strip_fn_shape_at:
+  wf_function fn /\ fn_shape_ok_at shape fn ==> fn_shape_ok_at shape (strip_dalloca_restores fn)
+Proof
+  strip_tac >> drule_all fmp_strip_opaque_at >> strip_tac >>
+  gvs[fn_shape_ok_at_components, strip_dalloca_restores_insts, EVERY_MEM, MEM_FILTER] >>
+  simp[strip_dalloca_restores_def, MEM_MAP, PULL_EXISTS] >> metis_tac[]
 QED
 
 Triviality fmp_strip_fn_shape:
   wf_function fn /\ fn_shape_ok fn ==> fn_shape_ok (strip_dalloca_restores fn)
 Proof
-  strip_tac >> drule_all fmp_strip_opaque >> strip_tac >>
-  gvs[fn_shape_ok_def, strip_dalloca_restores_insts, EVERY_MEM, MEM_FILTER] >>
-  simp[strip_dalloca_restores_def, MEM_MAP, PULL_EXISTS] >> metis_tac[]
+  ACCEPT_TAC (REWRITE_RULE [o1_fn_shape_at_o1, fn_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] fmp_strip_fn_shape_at))
 QED
 
-Theorem fmp_strip_o1_fn_shape:
-  o1_fn_shape ctx fn ==> o1_fn_shape ctx (strip_dalloca_restores fn)
+Theorem fmp_strip_o1_fn_shape_at:
+  o1_fn_shape_at shape ctx fn ==> o1_fn_shape_at shape ctx (strip_dalloca_restores fn)
 Proof
-  simp[o1_fn_shape_def] >> strip_tac >>
+  simp[o1_fn_shape_at_components] >> strip_tac >>
   drule fmp_strip_wf_function >> strip_tac >>
-  drule_all fmp_strip_fn_shape >> strip_tac >>
+  drule_all fmp_strip_fn_shape_at >> strip_tac >>
   drule_all fmp_strip_first_block_no_preds >> strip_tac >>
   drule fmp_strip_first_block_no_phi >> strip_tac >>
   `fn_inst_wf (strip_dalloca_restores fn)` by
@@ -238,14 +260,21 @@ Proof
   `!origin x. copy_phi_var origin (strip_dalloca_restores fn) x ==>
                copy_phi_var origin fn x` by
     (rpt strip_tac >> drule copy_phi_var_mono >> simp[strip_dalloca_restores_insts, MEM_FILTER]) >>
-  simp[fn_invoke_ok_def, fn_label_refs_ok_def, no_dret_def,
+  simp[fn_invoke_ok_def, fn_label_refs_ok_at_cases, no_dret_def,
        entry_fn_no_return_def, entry_fn_no_params_def, strip_dalloca_restores_insts,
        EVERY_MEM, MEM_FILTER] >>
-  fs[fn_invoke_ok_def, fn_label_refs_ok_def, no_dret_def,
+  fs[fn_invoke_ok_def, fn_label_refs_ok_at_cases, no_dret_def,
      entry_fn_no_return_def, entry_fn_no_params_def, retpc_var_def, gas_var_def, EVERY_MEM] >>
   `(strip_dalloca_restores fn).fn_name = fn.fn_name` by simp[strip_dalloca_restores_def] >>
   rpt conj_tac >> rpt strip_tac >> gvs[] >>
   metis_tac[]
+QED
+
+Theorem fmp_strip_o1_fn_shape:
+  o1_fn_shape ctx fn ==> o1_fn_shape ctx (strip_dalloca_restores fn)
+Proof
+  ACCEPT_TAC (REWRITE_RULE [o1_fn_shape_at_o1, fn_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] fmp_strip_o1_fn_shape_at))
 QED
 
 Theorem fmp_strip_fresh_names:

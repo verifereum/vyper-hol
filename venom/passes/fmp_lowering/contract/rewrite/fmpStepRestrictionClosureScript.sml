@@ -3,7 +3,7 @@ Theory fmpStepRestrictionClosure
 Ancestors
   fmpStepPredicateTransport fmpStepLayout fmpStepRewrite
   fmpStepRewriteSupply fmpStepRewriteOrigin fmpLowerDefs fmpLowerProps
-  o1PassContract venomInst list rich_list
+  o1PassContract o2PassContract venomInst list rich_list
 
 Theorem fmp_lower_inst_invoke_head:
   fmp_lower_inst infos ctx runner s inst = SOME (out,s') ==>
@@ -15,6 +15,23 @@ Proof
   rpt strip_tac >> gvs[fmp_inst_invokes_def]
 QED
 
+Theorem fmp_lower_inst_label_refs_at:
+  (!l. MEM (Label l) inst.inst_operands /\ inst.inst_opcode <> INVOKE ==>
+    MEM l labels \/ reserved_label l \/
+    shape = ShapeO2 /\ fn_data_label_operand inst l) /\
+  fmp_lower_inst infos ctx runner s inst = SOME (out,s') ==>
+  EVERY (\j. !l. MEM (Label l) j.inst_operands /\ j.inst_opcode <> INVOKE ==>
+    MEM l labels \/ reserved_label l \/
+    shape = ShapeO2 /\ fn_data_label_operand j l) out
+Proof
+  simp[EVERY_MEM] >> rpt strip_tac >>
+  Cases_on `fn_data_label_operand inst l`
+  >- (fs[fn_data_label_operand_def] >>
+      gvs[fmp_lower_inst_def, AllCaseEqs(), is_raw_fmp_opcode_def] >>
+      metis_tac[fn_data_label_operand_def]) >>
+  drule_all fmp_lower_inst_label_origin >> metis_tac[]
+QED
+
 Theorem fmp_lower_inst_label_refs:
   (!l. MEM (Label l) inst.inst_operands /\ inst.inst_opcode <> INVOKE ==>
     MEM l labels \/ reserved_label l) /\
@@ -22,8 +39,8 @@ Theorem fmp_lower_inst_label_refs:
   EVERY (\j. !l. MEM (Label l) j.inst_operands /\ j.inst_opcode <> INVOKE ==>
     MEM l labels \/ reserved_label l) out
 Proof
-  simp[EVERY_MEM] >> rpt strip_tac >>
-  drule_all fmp_lower_inst_label_origin >> metis_tac[]
+  ACCEPT_TAC (SIMP_RULE bool_ss [o2UnitShapeDefsTheory.shape_level_distinct]
+    (Q.INST [`shape` |-> `ShapeO1`] fmp_lower_inst_label_refs_at))
 QED
 
 Theorem fmp_lower_inst_invoke_ok:

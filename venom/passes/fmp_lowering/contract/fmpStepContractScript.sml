@@ -10,7 +10,9 @@
 
 Theory fmpStepContract
 Ancestors
-  o1PassContract fmpLowerDefs venomPassDispatcher
+  o1PassContract o2PassContract fmpLowerDefs venomPassDispatcher
+  o2WalkCertIntro
+  wfSsaPhiFacts venomWfProps venomFnScheduleRunnerProps venomFnScheduleRunner irSupply
   fmpStepBridge fmpStepShape fmpStepStructural fmpStepRestrictions fmpStepLayout
   fmpWfDefs callLayoutDefs fmpAnalysisDefs fcgDefs venomWf venomInst
   fmpStepMakeSsa fmpRestoreEraseShape fmpRestoreEraseSsa fmpRestoreEraseProps
@@ -30,31 +32,43 @@ Ancestors
    map is empty.  The first block has no PHI (first_block_no_phi), so the
    inserted root keeps the PHI prefix of bb_well_formed. *)
 
-Theorem fmp_step_contract:
-  o1_step_contract rpolicy (CFP_Simple VP_FmpLowering)
+Theorem fmp_step_contract_with_shape:
+  o1_step_contract_with_shape shape rpolicy (CFP_Simple VP_FmpLowering)
 Proof
-  simp[o1_step_contract_def] >> rpt strip_tac >>
-  drule_all fmp_fn_pass_step_input >> strip_tac >>
+  simp[o1_step_contract_with_shape_def] >> rpt strip_tac >>
+  drule_all walk_step_input_shape >> strip_tac >>
+  `MEM fn observed.cu_context.ctx_functions` by
+    (fs[fn_pass_step_def] >> drule lookup_unique_function_member >> simp[]) >>
+  `ir_supply_covers_fn s fn` by
+    (irule ir_supply_covers_unit_member >> qexists_tac `observed` >>
+     fs[fn_pass_step_def]) >>
   drule fmp_fn_pass_step_result >> strip_tac >>
-  `o1_fn_shape (strip_ctx_dalloca_restores observed.cu_context)
-      (strip_dalloca_restores fn)` by simp[fmp_strip_ctx_shape_fn, fmp_strip_o1_fn_shape] >>
+  `o1_fn_shape_at shape (strip_ctx_dalloca_restores observed.cu_context)
+      (strip_dalloca_restores fn)` by simp[fmp_strip_ctx_shape_fn_at, fmp_strip_o1_fn_shape_at] >>
   drule fmp_strip_supply_covers >> strip_tac >>
   rpt conj_tac
-  >- (once_rewrite_tac[GSYM fmp_strip_ctx_shape_fn] >> simp[o1_fn_shape_def] >> rpt conj_tac
-      >- metis_tac[fmp_lower_function_wf_function]
-      >- metis_tac[fmp_lower_function_inst_wf, o1_fn_shape_def]
-      >- metis_tac[fmp_lower_function_fn_shape_ok]
-      >- metis_tac[fmp_lower_function_first_block_no_preds, o1_fn_shape_def]
-      >- metis_tac[fmp_lower_function_first_block_no_phi, o1_fn_shape_def]
-      >- metis_tac[fmp_lower_function_invoke_ok, o1_fn_shape_def]
-      >- metis_tac[fmp_lower_function_label_refs_ok, o1_fn_shape_def]
+  >- (once_rewrite_tac[GSYM fmp_strip_ctx_shape_fn_at] >> simp[o1_fn_shape_at_components] >> rpt conj_tac
+      >- metis_tac[fmp_lower_function_wf_function_at]
+      >- metis_tac[fmp_lower_function_inst_wf, o1_fn_shape_at_components]
+      >- metis_tac[fmp_lower_function_fn_shape_ok_at]
+      >- metis_tac[fmp_lower_function_first_block_no_preds, o1_fn_shape_at_components]
+      >- metis_tac[fmp_lower_function_first_block_no_phi, o1_fn_shape_at_components]
+      >- metis_tac[fmp_lower_function_invoke_ok, o1_fn_shape_at_components]
+      >- metis_tac[fmp_lower_function_label_refs_ok_at, o1_fn_shape_at_components]
       >- metis_tac[fmp_lower_function_no_dret]
       >- metis_tac[fmp_lower_function_dalloca_nonopaque]
-      >- metis_tac[fmp_lower_function_entry_restrictions] >>
-      metis_tac[SRULE[] fmp_lower_function_nonentry_restrictions])
+      >- metis_tac[fmp_lower_function_entry_restrictions_at] >>
+      metis_tac[SRULE[] fmp_lower_function_nonentry_restrictions_at])
   >- (irule fmp_strip_fresh_names >> metis_tac[fmp_lower_function_fresh_names])
   >- simp[label_map_sources_ok_def] >>
   metis_tac[fmp_lower_function_inst_ok]
+QED
+
+Theorem fmp_step_contract:
+  o1_step_contract rpolicy (CFP_Simple VP_FmpLowering)
+Proof
+  ACCEPT_TAC (REWRITE_RULE [o1_step_contract_with_shape_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] fmp_step_contract_with_shape))
 QED
 
 (* The step contract of FmpLowering's walk run: it adds no ALLOCA, so the
@@ -301,4 +315,41 @@ Proof
   `EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts (strip_dalloca_restores fn))` by
     (fs[o1_fn_row_def, EVERY_MEM, strip_dalloca_restores_insts, MEM_FILTER] >> metis_tac[]) >>
   fs[o1_fn_row_def] >> metis_tac[fmp_lower_function_no_alloca]
+QED
+
+Theorem fmp_fn_pass_step_ssa_input_facts:
+  fn_pass_step rpolicy (CFP_Simple VP_FmpLowering) observed s fn out /\
+  o1_ctx_shape_at shape observed.cu_context /\ ir_supply_inst_ok s /\
+  pre_fmp_syntax_ok fn /\ all_reachable fn /\ wf_ssa fn ==>
+  fn_defs_reach_uses out.fpo_function /\
+  fn_phi_operands_single_def out.fpo_function /\ fn_phis_cover_preds out.fpo_function /\
+  fn_phi_outputs_single_def out.fpo_function /\
+  (!bb inst. MEM bb out.fpo_function.fn_blocks /\ MEM inst bb.bb_instructions /\
+     inst.inst_opcode = PHI ==>
+     ALL_DISTINCT (MAP FST (phi_pairs inst.inst_operands)) /\
+     !l v. MEM (l,v) (phi_pairs inst.inst_operands) ==>
+       fn_cfg_edge out.fpo_function l bb.bb_label)
+Proof
+  strip_tac >>
+  drule fmp_fn_pass_step_result >> strip_tac >>
+  `MEM fn observed.cu_context.ctx_functions` by
+    (fs[fn_pass_step_def] >> drule lookup_unique_function_member >> simp[]) >>
+  `ir_supply_covers_fn s fn` by
+    (irule ir_supply_covers_unit_member >> qexists_tac `observed` >>
+     fs[fn_pass_step_def]) >>
+  drule_all_then assume_tac walk_step_input_shape >>
+  `wf_function fn` by fs[o1_fn_shape_at_components] >>
+  `o1_fn_shape_at shape (strip_ctx_dalloca_restores observed.cu_context)
+      (strip_dalloca_restores fn)` by simp[fmp_strip_ctx_shape_fn_at, fmp_strip_o1_fn_shape_at] >>
+  drule fmp_strip_supply_covers >> strip_tac >>
+  drule wf_ssa_phi_input_facts >> strip_tac >>
+  `fn_defs_reach_uses fn` by metis_tac[wf_ssa_defs_reach_uses] >>
+  drule_all_then strip_assume_tac fmp_strip_make_ssa_input_ok >>
+  `EVERY (\i. ~fmp_opcode_publishes_fmp i.inst_opcode)
+      (fn_insts (strip_dalloca_restores fn))` by
+    (simp[EVERY_MEM, strip_dalloca_restores_insts, MEM_FILTER] >>
+     fs[pre_fmp_syntax_ok_def, EVERY_MEM] >> rpt strip_tac >>
+     qpat_x_assum `!i. MEM i (fn_insts fn) ==> _` drule >> strip_tac >>
+     gvs[pre_fmp_opcode_def, fmp_opcode_publishes_fmp_def]) >>
+  drule_all_then strip_assume_tac fmp_lower_function_ssa_input_facts >> asm_rewrite_tac []
 QED

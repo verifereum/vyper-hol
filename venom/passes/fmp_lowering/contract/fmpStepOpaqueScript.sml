@@ -3,7 +3,7 @@ Theory fmpStepOpaque
 Ancestors
   fmpStepClosure fmpStepLayout fmpStepRewrite
   fmpStepRewriteSupply fmpStepRewriteOrigin fmpStepReclaim
-  unitShapeDefs o1PassContract irSupply list venomInst
+  unitShapeDefs o1PassContract o2PassContract o2UnitShapeProps irSupply list venomInst
 
 Theorem copy_phi_var_in_ir_vars:
   !origin fn x. copy_phi_var origin fn x ==> MEM x (fn_ir_vars fn)
@@ -199,9 +199,9 @@ Proof
   irule copy_phi_upper_bound_blocks >> simp[]
 QED
 
-Theorem fmp_lower_function_opaque_upper_bound:
+Theorem fmp_lower_function_opaque_upper_bound_at:
   fmp_lower_function ctx s fn = SOME (fn',s') /\
-  o1_fn_shape ctx fn /\ ir_supply_covers_fn s fn /\
+  o1_fn_shape_at shape ctx fn /\ ir_supply_covers_fn s fn /\
   origin = RETPC_PARAM ==>
   copy_phi_upper_bound origin fn' (copy_phi_var origin fn)
 Proof
@@ -230,7 +230,7 @@ Proof
      POP_ASSUM_LIST (K ALL_TAC) >>
      simp[fmpLowerDefsTheory.fmp_make_root_layout_def, AllCaseEqs()] >> metis_tac[]) >>
   `~copy_phi_var RETPC_PARAM fn runner` by metis_tac[fresh_runner_not_input_opaque] >>
-  `opaque_use_ok fn` by fs[o1_fn_shape_def, fn_shape_ok_def] >>
+  `opaque_use_ok fn` by fs[o1_fn_shape_at_components, fn_shape_ok_at_components] >>
   `!i y. MEM i (fn_insts fn) /\ i.inst_opcode = SETFMP /\
      MEM (Var y) i.inst_operands ==> ~copy_phi_var RETPC_PARAM fn y` by
     (simp[GSYM retpc_var_def] >> metis_tac[input_setfmp_not_opaque]) >>
@@ -239,7 +239,7 @@ Proof
     (simp[GSYM retpc_var_def] >> rpt strip_tac >>
      fs[fmpLowerPropsTheory.MEM_fmp_plan_to_alist] >>
      drule_all analyze_fmp_reclaims_output >> strip_tac >>
-     fs[o1_fn_shape_def] >> metis_tac[]) >>
+     fs[o1_fn_shape_at_components] >> metis_tac[]) >>
   `copy_phi_upper_bound RETPC_PARAM (fn with fn_blocks := blocks)
      (copy_phi_var RETPC_PARAM fn)` by
     (irule fmp_lower_blocks_upper_bound >>
@@ -260,6 +260,16 @@ Proof
   (qpat_assum `!roots entry bbs j. _` drule >> strip_tac
    >- (disj2_tac >> qexists `j` >> simp[]) >>
    disj1_tac >> `j.inst_opcode = INITIAL_FMP` by metis_tac[] >> simp[])
+QED
+
+Theorem fmp_lower_function_opaque_upper_bound:
+  fmp_lower_function ctx s fn = SOME (fn',s') /\
+  o1_fn_shape ctx fn /\ ir_supply_covers_fn s fn /\
+  origin = RETPC_PARAM ==>
+  copy_phi_upper_bound origin fn' (copy_phi_var origin fn)
+Proof
+  ACCEPT_TAC (REWRITE_RULE [o1_fn_shape_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] fmp_lower_function_opaque_upper_bound_at))
 QED
 
 Theorem fmp_lower_function_gas_upper_bound:
@@ -340,14 +350,23 @@ Proof
   fs[gas_var_def] >> metis_tac[copy_phi_upper_bound_sound]
 QED
 
+Theorem fmp_lower_function_retpc_var_reflect_at:
+  fmp_lower_function ctx s fn = SOME (fn',s') /\
+  o1_fn_shape_at shape ctx fn /\ ir_supply_covers_fn s fn /\ retpc_var fn' x ==>
+  retpc_var fn x
+Proof
+  strip_tac >> drule fmp_lower_function_opaque_upper_bound_at >>
+  disch_then (qspecl_then [`shape`, `RETPC_PARAM`] mp_tac) >> simp[] >> strip_tac >>
+  fs[retpc_var_def] >> metis_tac[copy_phi_upper_bound_sound]
+QED
+
 Theorem fmp_lower_function_retpc_var_reflect:
   fmp_lower_function ctx s fn = SOME (fn',s') /\
   o1_fn_shape ctx fn /\ ir_supply_covers_fn s fn /\ retpc_var fn' x ==>
   retpc_var fn x
 Proof
-  strip_tac >> drule fmp_lower_function_opaque_upper_bound >>
-  disch_then (qspec_then `RETPC_PARAM` mp_tac) >> simp[] >> strip_tac >>
-  fs[retpc_var_def] >> metis_tac[copy_phi_upper_bound_sound]
+  ACCEPT_TAC (REWRITE_RULE [o1_fn_shape_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] fmp_lower_function_retpc_var_reflect_at))
 QED
 
 Theorem last_operand_unique[local]:
@@ -594,15 +613,15 @@ Proof
    `?w. j.inst_operands = [Lit w]` by metis_tac[] >> gvs[])
 QED
 
-Theorem fmp_lower_function_opaque_use_ok:
-  fmp_lower_function ctx s fn = SOME (fn',s') /\ o1_fn_shape ctx fn /\
+Theorem fmp_lower_function_opaque_use_ok_at:
+  fmp_lower_function ctx s fn = SOME (fn',s') /\ o1_fn_shape_at shape ctx fn /\
   ir_supply_inst_ok s /\ ir_supply_covers_fn s fn ==>
   opaque_use_ok fn'
 Proof
   strip_tac >>
-  `opaque_use_ok fn` by fs[o1_fn_shape_def, fn_shape_ok_def] >>
+  `opaque_use_ok fn` by fs[o1_fn_shape_at_components, fn_shape_ok_at_components] >>
   rewrite_tac[opaque_use_ok_def] >> rpt strip_tac >>
-  `retpc_var fn x` by metis_tac[fmp_lower_function_retpc_var_reflect] >>
+  `retpc_var fn x` by metis_tac[fmp_lower_function_retpc_var_reflect_at] >>
   `MEM x s.irs_used_vars` by
     (fs[venomFnScheduleRunnerTheory.ir_supply_covers_fn_def,
         venomFnScheduleRunnerTheory.list_subset_def, EVERY_MEM, retpc_var_def] >>
@@ -611,4 +630,13 @@ Proof
     metis_tac[opaque_use_ok_retpc_use] >>
   drule_all (SRULE[] (Q.INST [`use_ok` |-> `retpc_use_ok`] fmp_lower_function_allowed_use)) >>
   metis_tac[]
+QED
+
+Theorem fmp_lower_function_opaque_use_ok:
+  fmp_lower_function ctx s fn = SOME (fn',s') /\ o1_fn_shape ctx fn /\
+  ir_supply_inst_ok s /\ ir_supply_covers_fn s fn ==>
+  opaque_use_ok fn'
+Proof
+  ACCEPT_TAC (REWRITE_RULE [o1_fn_shape_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] fmp_lower_function_opaque_use_ok_at))
 QED

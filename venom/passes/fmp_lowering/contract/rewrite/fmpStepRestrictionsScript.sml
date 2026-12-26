@@ -2,7 +2,7 @@
 Theory fmpStepRestrictions
 Ancestors
   fmpStepLayout fmpStepPredicateTransport fmpStepRestrictionClosure
-  fmpLowerInvokeProps o1PassContract venomInst dretDesugarDefs list
+  fmpLowerInvokeProps o1PassContract o2PassContract venomInst dretDesugarDefs list
 
 Theorem fmp_lower_function_no_raw:
   fmp_lower_function ctx s fn = SOME (fn',s') ==> no_raw_fmp_ops fn'
@@ -222,9 +222,9 @@ Proof
   simp[entry_fn_no_params_def]
 QED
 
-Theorem fmp_lower_function_label_refs_ok:
-  fmp_lower_function ctx s fn = SOME (fn',s') /\ fn_label_refs_ok fn ==>
-  fn_label_refs_ok fn'
+Theorem fmp_lower_function_label_refs_ok_at:
+  fmp_lower_function ctx s fn = SOME (fn',s') /\ fn_label_refs_ok_at shape fn ==>
+  fn_label_refs_ok_at shape fn'
 Proof
   `!cfg ends runner labels t roots t' lbl j.
      fmp_make_entry_roots cfg ends runner t labels = SOME (roots,t') /\
@@ -242,14 +242,15 @@ Proof
   drule fmp_lower_function_every >>
   disch_then (qspec_then `\j. !l.
     MEM (Label l) j.inst_operands /\ j.inst_opcode <> INVOKE ==>
-    MEM l (fn_labels fn) \/ reserved_label l` mp_tac) >>
+    MEM l (fn_labels fn) \/ reserved_label l \/
+    shape = ShapeO2 /\ fn_data_label_operand j l` mp_tac) >>
   (impl_tac >- (
     rpt conj_tac
-    >- (fs[fn_label_refs_ok_def, EVERY_MEM] >> metis_tac[])
+    >- (fs[fn_label_refs_ok_at_cases, EVERY_MEM] >> metis_tac[])
     >- (rpt strip_tac >>
-        drule_at (Pat `fmp_lower_inst _ _ _ _ _ = _`) fmp_lower_inst_label_refs >>
-        disch_then (qspec_then `fn_labels fn` mp_tac) >>
-        (impl_tac >- (fs[fn_label_refs_ok_def] >> metis_tac[])) >> simp[])
+        drule_at (Pat `fmp_lower_inst _ _ _ _ _ = _`) fmp_lower_inst_label_refs_at >>
+        disch_then (qspecl_then [`shape`, `fn_labels fn`] mp_tac) >>
+        (impl_tac >- (fs[fn_label_refs_ok_at_cases] >> metis_tac[])) >> simp[])
     >- (rpt strip_tac >> drule fmp_emit_restores_restrictions >>
         simp[EVERY_MEM] >> metis_tac[])
     >- (rpt gen_tac >> strip_tac >> drule fmp_make_root_layout_restrictions >>
@@ -257,5 +258,13 @@ Proof
     rpt gen_tac >> strip_tac >>
     qpat_assum `!cfg ends runner labels t roots t' lbl j. _`
       (drule_all_then strip_assume_tac) >> simp[])) >>
-  simp[fn_label_refs_ok_def, EVERY_MEM] >> metis_tac[]
+  simp[fn_label_refs_ok_at_cases, EVERY_MEM] >> metis_tac[]
+QED
+
+Theorem fmp_lower_function_label_refs_ok:
+  fmp_lower_function ctx s fn = SOME (fn',s') /\ fn_label_refs_ok fn ==>
+  fn_label_refs_ok fn'
+Proof
+  ACCEPT_TAC (REWRITE_RULE [fn_label_refs_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] fmp_lower_function_label_refs_ok_at))
 QED

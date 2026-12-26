@@ -24,7 +24,7 @@ Ancestors
   fmpStepReclaimDefined fmpStepRetpcShape fmpStepShape fmpStepLayout
   fmpStepRewrite fmpStepRewriteSupply fmpStepRewriteOrigin
   fmpLowerIndexedProps fmpLowerProps fmpLowerDefs
-  fmpAnalysisProps fmpAnalysisDefs fmpWfDefs o1PassContract cfgWf venomWf venomInst
+  fmpAnalysisProps fmpAnalysisDefs fmpWfDefs o1PassContract o2PassContract cfgWf venomWf venomInst
   irSupply venomFnScheduleRunner dretDesugarProofs cfgNormSupplyProofs list
   rich_list arithmetic
 
@@ -1548,4 +1548,34 @@ Proof
   qpat_x_assum `!bb inst. MEM bb fn.fn_blocks /\ _ ==> ALL_DISTINCT _ /\ _`
     (qspecl_then [`a`, `inst`] mp_tac) >>
   simp[] >> metis_tac[]
+QED
+
+
+Theorem fmp_lower_function_ssa_input_facts:
+  fmp_lower_function ctx s fn = SOME (fn',s') /\ o1_fn_shape_at shape ctx fn /\
+  ir_supply_inst_ok s /\ ir_supply_covers_fn s fn /\
+  EVERY (\i. ~fmp_opcode_publishes_fmp i.inst_opcode) (fn_insts fn) /\
+  all_reachable fn /\ fn_defs_reach_uses fn /\
+  fn_phi_operands_single_def fn /\ fn_phis_cover_preds fn /\
+  fn_phi_outputs_single_def fn /\
+  (!bb inst. MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions /\
+     inst.inst_opcode = PHI ==>
+     ALL_DISTINCT (MAP FST (phi_pairs inst.inst_operands)) /\
+     !l v. MEM (l,v) (phi_pairs inst.inst_operands) ==>
+       fn_cfg_edge fn l bb.bb_label) ==>
+  all_reachable fn' /\ fn_defs_reach_uses fn' /\
+  fn_phi_operands_single_def fn' /\ fn_phis_cover_preds fn' /\
+  fn_phi_outputs_single_def fn' /\
+  (!bb inst. MEM bb fn'.fn_blocks /\ MEM inst bb.bb_instructions /\
+     inst.inst_opcode = PHI ==>
+     ALL_DISTINCT (MAP FST (phi_pairs inst.inst_operands)) /\
+     !l v. MEM (l,v) (phi_pairs inst.inst_operands) ==>
+       fn_cfg_edge fn' l bb.bb_label)
+Proof
+  strip_tac >>
+  `wf_function fn /\ first_block_no_phi fn /\
+   (fn_is_context_entry ctx fn ==> entry_fn_no_params fn)` by
+    fs[o1_fn_shape_at_components, fn_is_context_entry_def] >>
+  drule_all_then strip_assume_tac fmp_lower_function_make_ssa_input_ok >>
+  asm_rewrite_tac []
 QED
