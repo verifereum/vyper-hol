@@ -1487,7 +1487,9 @@ Proof
   >- (body_outputs_tac builtin_outputs)
   >- (body_outputs_tac builtin_outputs)
   >- (body_outputs_tac builtin_outputs)
-  >- (body_outputs_tac builtin_outputs)
+  >- (body_outputs_tac
+        (output_state_binop :: output_state_array_membership ::
+         CONJUNCT1 output_state_aggregate_addresses :: CONJUNCTS output_state_list_membership))
   >- (body_outputs_tac builtin_outputs)
   >- (body_outputs_tac builtin_outputs)
   >- (body_outputs_tac builtin_outputs)
