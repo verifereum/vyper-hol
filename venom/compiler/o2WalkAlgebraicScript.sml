@@ -452,18 +452,19 @@ QED
 Overload no_second_label_add[local] = ``
   \i. i.inst_opcode = ADD ==> ~?a l. i.inst_operands = [a; Label l]``
 
-(* TEMPORARILY CHEATED - restated with the offset clause; its old proof.
-Proof
-  simp[ao_cmp_flip_apply_inst_def] >> rpt (CASE_TAC >> gvs[])
-QED
-*)
 Theorem ao_cmp_apply_no_label_second_add:
   no_second_label_add i /\ ao_handle_offset_inst i = i /\
   (!opc w op. ALOOKUP flips i.inst_id = SOME (opc,w,op) ==> opc <> ADD) ==>
   EVERY (\j. no_second_label_add j /\ ao_handle_offset_inst j = j)
     (ao_cmp_flip_apply_inst flips removes named i)
 Proof
-  cheat
+  strip_tac >> Cases_on `ALOOKUP flips i.inst_id`
+  >- (Cases_on `MEM i.inst_id removes` >- simp[ao_cmp_flip_apply_inst_def, ao_handle_offset_inst_def] >>
+      Cases_on `ALOOKUP named i.inst_id` >- gvs[ao_cmp_flip_apply_inst_def] >>
+      rename1 `ALOOKUP named _ = SOME hit` >> PairCases_on `hit` >>
+      Cases_on `i.inst_opcode = ADD` >> simp[ao_cmp_flip_apply_inst_def, ao_handle_offset_inst_def]) >>
+  rename1 `ALOOKUP flips _ = SOME hit` >> PairCases_on `hit` >> res_tac >>
+  simp[ao_cmp_flip_apply_inst_def, ao_handle_offset_inst_def]
 QED
 
 Theorem ao_comparator_label_free:
