@@ -2,6 +2,7 @@
 Theory o2PtrAddr
 Ancestors
   o2PtrRow ptrStaticDiscipline ptrDiscipline pointerConfinedDefs
+  o2PtrRowBase[qualified,ignore_grammar]
   fmpRestoreCheck memLocDefs venomInst venomWf list finite_map pred_set
 
 Definition ptr_use_static_o2_ok_def:
@@ -32,21 +33,12 @@ Definition fn_static_o2_ptr_ok_def:
     affine_pointer_ops fn (ptr_roots P fn)
 End
 
-Theorem ptr_addr_only_single:
-  FILTER ($= (Var v)) inst.inst_operands = [Var v] /\
-  (mem_write_ops inst = SOME ops \/ mem_read_ops inst = SOME ops) /\
-  ops.iao_ofst = Var v ==>
-  ptr_addr_only v inst
-Proof
-  rw[ptr_addr_only_def] >> metis_tac[]
-QED
-
 Theorem ptr_use_static_ok_o2:
   ptr_use_static_ok P pv inst ==> ptr_use_static_o2_ok P pv inst
 Proof
   rewrite_tac[ptr_use_static_ok_def, ptr_use_static_o2_ok_def] >>
   rpt strip_tac >- metis_tac[] >>
-  metis_tac[ptr_addr_only_single]
+  metis_tac[o2PtrRowBaseTheory.ptr_addr_only_single]
 QED
 
 Theorem fn_static_ptr_ok_o2:
@@ -55,7 +47,7 @@ Proof
   rw[fn_static_ptr_ok_def, fn_static_o2_ptr_ok_def,
      ptr_use_static_ok_def, ptr_use_static_o2_ok_def] >>
   first_x_assum (drule_then strip_assume_tac) >> gvs[] >>
-  rpt strip_tac >> gvs[] >> metis_tac[ptr_addr_only_single]
+  rpt strip_tac >> gvs[] >> metis_tac[o2PtrRowBaseTheory.ptr_addr_only_single]
 QED
 
 Theorem cmp_no_mem_record[local]:

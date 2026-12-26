@@ -416,7 +416,31 @@ Theorem inl_first_cut_mapped_value_inst_at:
   inl_operands_mapped f.if_var i a.ia_inst /\ inl_effect_outputs f fs i a.ia_inst /\
   (i.inst_opcode = ALLOCA ==> a.ia_inst.inst_id = f.if_alloca_id i.inst_id)
 Proof
-  cheat
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qhdtm_assum `inl_site_boundary_projected`
+    (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_projected_def]) >>
+  `f.if_state = s` by fs[inl_frame_projection_def] >>
+  `frame_reachable F vs C stk PG G tn fn i s` by metis_tac[occ_frame_reachable_projection] >>
+  `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions_at] >>
+  `wf_function f.if_fn /\ active_inst f.if_fn i f.if_state` by
+    (drule_all frameRawProjectionTheory.frame_reachable_raw >> strip_tac >>
+     drule raw_reachable_members >> fs[EVERY_MEM] >> metis_tac[raw_reachable_active]) >>
+  drule_all inl_site_position_wf >> strip_tac >>
+  drule_all inl_site_layout_value_inst_at >> strip_tac >>
+  `active_inst a.ia_fn a.ia_inst a.ia_state` by
+    metis_tac[inl_at_activation_def, execution_prefix_active] >>
+  `j = a.ia_inst` by metis_tac[wf_function_def, active_inst_block_lookup, optionTheory.SOME_11] >>
+  qpat_x_assum `j = a.ia_inst` SUBST_ALL_TAC >>
+  `inst_wf a.ia_inst` by
+    (`i.inst_opcode <> PHI /\ i.inst_opcode <> INVOKE` by fs[MEM] >>
+     Cases_on `fs`
+     >- (`a.ia_inst = i` by (drule_all inl_site_replay_retained_code >> fs[MEM]) >> simp[]) >>
+     `a.ia_fn = site.site_target` by fs[inl_site_frame_position_def] >>
+     `fn_inst_wf site.site_target` by
+       (fs[inl_site_layout_def, LET_THM] >> metis_tac[inline_one_site_syntax_from_context_at]) >>
+     fs[fn_inst_wf_def, active_inst_def] >> metis_tac[MEM_EL]) >>
+  simp[] >>
+  drule_all_then ACCEPT_TAC inl_first_cut_projected_outputs_wf
 QED
 
 Theorem inl_first_cut_projected_names:

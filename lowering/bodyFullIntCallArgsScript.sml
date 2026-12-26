@@ -732,7 +732,7 @@ Proof
            evaluation_state_fupdcanon]) >> rpt strip_tac >> gvs[]
 QED
 
-Theorem intcall_args_target_indices_typed[local]:
+Theorem intcall_args_target_indices_typed:
   !bt env. IS_SOME (type_place_target env bt) ==>
     !e. MEM e (target_indices bt) ==> well_typed_expr env e
 Proof

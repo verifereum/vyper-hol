@@ -19,7 +19,7 @@ Ancestors
   list pred_set rich_list passSharedProps venomInstIdsProps o1MakeSsaStructuralShape
   allocaRemapSSA makeSsaCurrentRestore fmpRestoreEraseProps
   functionInlinerRestoreDiscipline relation makeSsaCurrentTreeTrace makeSsaCurrentProps
-  extendRestoreGeometry fmpStepContract
+  extendRestoreGeometry fmpStepContract o2PositionAlignmentScratch
 
 fun nb tm = rhs (concl (QCONV (REDEPTH_CONV BETA_CONV) tm));
 
@@ -1896,6 +1896,54 @@ Proof
       [ASSUME ``MEM b fn.fn_blocks``, ASSUME ``MEM d fn.fn_blocks``]) >>
   `b.bb_label = d.bb_label` by metis_tac[lookup_block_label] >>
   metis_tac[optionTheory.SOME_11]
+QED
+
+(* The two order facts of position_alignment over a block map B: a source
+   position and its paired position lie on the same side of the window's ends.
+   STATED, NOT PROVED. *)
+Theorem position_alignment_restore_interior:
+  wf_function fn /\ position_alignment rewrite inserted c D fn g /\
+  (!b. MEM b fn.fn_blocks ==> lookup_block b.bb_label g.fn_blocks = SOME (B b)) /\
+  MEM oa fn.fn_blocks /\ MEM oc fn.fn_blocks /\ EVERY (\b. MEM b fn.fn_blocks) om /\
+  a < LENGTH oa.bb_instructions /\ r < LENGTH oc.bb_instructions /\
+  MEM d fn.fn_blocks /\ i < LENGTH d.bb_instructions ==>
+  (d = oa <=> B d = B oa) /\ (d = oc <=> B d = B oc) /\
+  (MEM d om <=> ?y. B d = B y /\ MEM y om) /\
+  (d = oa ==> (a < i <=> c oa.bb_label a < c d.bb_label i)) /\
+  (d = oc ==> (i < r <=> c d.bb_label i < c oc.bb_label r))
+Proof
+  cheat
+QED
+
+(* The block and window premises of restore_unwritten_path_pullback, with the
+   pairing as the cursor.  The pairing at a block's end and at its last
+   instruction, and the two things the rewrite keeps, are hypotheses:
+   position_alignment does not give them.  STATED, NOT PROVED. *)
+Theorem position_alignment_path_premises:
+  wf_function fn /\ fn_labels g = fn_labels fn /\
+  position_alignment rewrite inserted cursor D fn g /\
+  (!l b t. lookup_block l fn.fn_blocks = SOME b /\ lookup_block l g.fn_blocks = SOME t ==>
+     cursor l (LENGTH b.bb_instructions) = LENGTH t.bb_instructions /\
+     cursor l (LENGTH b.bb_instructions - 1) = LENGTH t.bb_instructions - 1) /\
+  (!i j. rewrite D i j ==> j.inst_outputs = i.inst_outputs) /\
+  (!i j. rewrite D i j /\ is_terminator i.inst_opcode ==>
+     extend_window_targets i = extend_window_targets j) /\
+  MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
+  (EL r closing.bb_instructions).inst_opcode = SETFMP /\
+  r' = cursor closing.bb_label r ==>
+  (!l out. lookup_block l g.fn_blocks = SOME out ==>
+    ?old. lookup_block l fn.fn_blocks = SOME old /\
+      cursor l (LENGTH old.bb_instructions) = LENGTH out.bb_instructions /\
+      extend_window_targets (LAST old.bb_instructions) =
+        extend_window_targets (LAST out.bb_instructions) /\
+      (!i k. i <= k /\ k <= LENGTH old.bb_instructions ==> cursor l i <= cursor l k) /\
+      (!i. i < LENGTH old.bb_instructions /\ MEM v (EL i old.bb_instructions).inst_outputs ==>
+           cursor l i < cursor l (SUC i) /\ MEM v (EL (cursor l i) out.bb_instructions).inst_outputs)) /\
+  (!old. lookup_block closing.bb_label fn.fn_blocks = SOME old ==>
+    SUC r < LENGTH old.bb_instructions /\ cursor closing.bb_label r = r' /\
+    SUC r' <= cursor closing.bb_label (SUC r))
+Proof
+  cheat
 QED
 
 Theorem mssa_restore_confined:

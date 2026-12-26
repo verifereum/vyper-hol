@@ -354,7 +354,7 @@ Proof
   drule_at (Pat `partial_schedule_at _ _ _ _ _ _ _ _ _`) partial_schedule_exhausted_at >> simp[]
 QED
 
-Theorem final_schedule_data_slots[local]:
+Theorem final_schedule_data_slots:
   partial_schedule_at ShapeO2 R rp passes original names names chains final /\
   partial_schedule_data rp passes original names chains traces final s /\
   (!n. MEM n names <=> MEM n (ctx_fn_names original.cu_context)) ==>
@@ -371,7 +371,7 @@ Proof
   simp[] >> metis_tac[]
 QED
 
-Theorem final_schedule_data_order[local]:
+Theorem final_schedule_data_order:
   partial_schedule_at ShapeO2 R rp passes original names names chains final /\
   partial_schedule_data rp passes original names chains traces final s /\
   (!n. MEM n names <=> MEM n (ctx_fn_names original.cu_context)) ==>
@@ -408,7 +408,7 @@ Proof
   qexistsl_tac [`i`,`n`] >> gvs[EL_MAP]
 QED
 
-Theorem chain_facts_head_length_at[local]:
+Theorem chain_facts_head_length_at:
   chain_facts_at shape R rp passes u names chains i ==>
   HD (FST (EL i chains)) = EL i u.cu_context.ctx_functions /\
   LENGTH (FST (EL i chains)) = SUC (LENGTH passes)
@@ -443,7 +443,7 @@ Proof
   simp[arithmeticTheory.LESS_EQ_IFF_LESS_SUC]
 QED
 
-Theorem schedule_stage_namespace_distinct[local]:
+Theorem schedule_stage_namespace_distinct:
   (!i. i < LENGTH chains ==> chain_facts_at ShapeO2 R rp passes u names chains i) /\
   ALL_DISTINCT (FLAT (MAP chain_labels chains)) /\ k <= LENGTH passes ==>
   ALL_DISTINCT (unit_label_namespace (schedule_stage_unit u chains traces k))
@@ -508,7 +508,7 @@ Proof
   simp[apply_unit_data_relabels_refs]
 QED
 
-Theorem schedule_stage_data_labels_consistent[local]:
+Theorem schedule_stage_data_labels_consistent:
   (!i. i < LENGTH chains ==> chain_facts_at ShapeO2 R rp passes u names chains i) /\
   LENGTH traces = LENGTH chains /\
   (!i. i < LENGTH chains ==> fn_chain_data_relabels rp passes sections
@@ -614,7 +614,7 @@ Proof
   qexists_tac `l0` >> asm_rewrite_tac[]
 QED
 
-Theorem schedule_stage_data_refs_ok[local]:
+Theorem schedule_stage_data_refs_ok:
   o1_ctx_shape_at ShapeO2 u.cu_context /\ unit_labels_wf u /\ unit_data_refs_ok u /\
   LENGTH chains = LENGTH u.cu_context.ctx_functions /\
   (!i. i < LENGTH chains ==> chain_facts_at ShapeO2 R rp passes u names chains i) /\

@@ -7,6 +7,10 @@
  *)
 Theory o2WalkFirstPathScratch
 Ancestors
+  o2LoweredWordKindScratch o2LoweredGeneratorsScratch
+  loweringShapeProps[qualified] packagedInternalLiveness[qualified] defaultDispatchModsGetter[qualified]
+  vyperReadOnlySyntax[qualified] publicGetterProps[qualified] constSubstCorrect[qualified] compileUnitPackageShape
+  loweringShapeSource loweringShapeDefs compileVyper constSubstMods[qualified]
   linkedRawUnitShape[qualified]
   contextRawReachable[qualified] fcgCorrectnessProof[qualified] functionInlinerSiteShape[qualified]
   frameCfgBoundary[qualified] allocaFrontierBound[qualified] frameActivationSeparation[qualified]
@@ -159,16 +163,23 @@ QED
 
 (* Typed as in lowering_premises: exports_ok alone leaves the layouts
    polymorphic. *)
-fun premise_var nm =
-  first (fn v => fst (dest_var v) = nm) (free_vars lowering_premises)
+fun premise_var tm nm =
+  first (fn v => fst (dest_var v) = nm) (free_vars tm)
+
+(* lowering_premises at the address type, which the typing of the getters
+   under the word-kind row needs.  Readers: that row and its citers. *)
+val address_premises =
+  inst [type_of (premise_var lowering_premises "addr") |-> ``:address``]
+    lowering_premises
 
 val checked_exports =
-  ``exports_ok ^(premise_var "layouts") addr mods ^(premise_var "exps")``
+  ``exports_ok ^(premise_var address_premises "layouts") addr mods
+      ^(premise_var address_premises "exps")``
 
 (* ===== The equality line ===== *)
 
 (* The runtime and the deploy lowering both test it and answer NONE without
-   it.  Reader: public_getters_typed (o2WalkSrcInv), whose premise it is. *)
+   it.  Reader: public_getters_typed (o2LoweredWordKindScratch), whose premise it is. *)
 Theorem lower_vyper_unit_mods_no_neg_exp:
   !deploy mods exps rp runtime_bc unit.
     ^lowering_succeeds ==>
@@ -181,6 +192,187 @@ Proof
        AllCaseEqs(), combinTheory.o_DEF]
 QED
 
+
+val _ = Parse.hide "body";
+
+val env_ok = ``
+  (!id t. FLOOKUP env.var_types id = SOME t ==>
+     well_formed_type env.type_defs t) /\
+  (!fid sig. FLOOKUP env.fn_sigs fid = SOME sig ==>
+     cenv.ce_func_return_type (nsid_to_string fid) = sig.ret_ty) /\
+  (!fid ds d. fid IN FDOM env.fn_sigs /\
+     ALOOKUP cenv.ce_func_defaults (nsid_to_string fid) = SOME ds /\
+     MEM d ds ==>
+     ?denv. denv.fn_sigs = env.fn_sigs /\
+       (!id t. FLOOKUP denv.var_types id = SOME t ==>
+          well_formed_type denv.type_defs t) /\
+       well_typed_expr denv d)``
+fun env_ok_at ce = subst [``cenv : compile_env`` |-> ce] env_ok
+fun body_typed ce ret body = ``
+  acyclic_struct_metadata (^ce).ce_struct_fields /\
+  ?env rt. IS_SOME (type_stmts env rt ^body) /\
+     (rt = (case ^ret of SOME t => t | NONE => BaseT BoolT) \/ rt = NoneT) /\
+     ^(env_ok_at ce)``
+
+val cenv = ``cenv : compile_env``
+val ret = ``ret : type option``
+val body = ``body : stmt list``
+
+fun default_typed ce = ``
+  ?env. well_typed_expr env (e : expr) /\ ^(env_ok_at ce)``
+
+val external_typed = ``
+  \(lbl:string, cenv:compile_env,
+    pos_args:(string # bool # bool # num # abi_dec_info) list, min_cds:num,
+    pay:bool, nr:bool, nkey:num, ut:bool, iv:bool, body:stmt list,
+    ret:type option). ^(body_typed cenv ret body)``
+
+val internal_typed = ``
+  \(lbl:string, cenv:compile_env, params:(string # bool) list, rb:bool,
+    nr:bool, nkey:num, ut:bool, iv:bool, ctor:bool, imm:num, body:stmt list,
+    ret:type option). ^(body_typed cenv ret body)``
+
+val fallback_typed = ``
+  \(cenv:compile_env, pay:bool, nr:bool, nkey:num, ut:bool, iv:bool,
+    body:stmt list, ret:type option). ^(body_typed cenv ret body)``
+
+val group_typed = ``
+  \g. case g of
+        ExternalSingle sel package => ^external_typed package
+      | ExternalDefaults common entries specs offset =>
+          ^(body_typed ``common.ec_env`` ``common.ec_return`` ``common.ec_body``) /\
+          EVERY (\(name:string,ty:type,e). ^(default_typed ``common.ec_env``)) specs``
+
+val internals_ok = ``
+  EVERY (internal_fn_shape_mode_ok F) internal_fns /\
+  EVERY (\d. internal_label_ok (FST d)) (internal_fn_descriptors internal_fns) /\
+  EVERY ^internal_typed internal_fns``
+val classified = ``classify_functions_unit mods exps = (exts,ints,fb,cf,ctors)``
+
+(* Typed as the classification has them; the packagers alone are
+   polymorphic. *)
+fun classified_var nm =
+  first (fn v => fst (dest_var v) = nm) (free_vars classified)
+val exts = classified_var "exts"
+val ints = classified_var "ints"
+val fb = classified_var "fb"
+
+val nkeys = ``K global_nonreentrant_slot : string -> num``
+
+val runtime_externals = ``
+  MAP (set_external_package_target rp.rpol_target o
+       package_external_fn_unit mods T ^nkeys) ^exts``
+
+val runtime_groups = ``
+  MAP (package_external_group_unit mods rp.rpol_target T ^nkeys) ^exts``
+
+val runtime_internals = ``
+  MAP (set_internal_package_target rp.rpol_target o
+       package_internal_fn_unit mods T ^nkeys F 0)
+    (order_internals_unit
+       (runtime_internal_order_unit (exported_runtime_fns mods exps)
+          (main_module mods) ^ints) ^ints)``
+
+val runtime_fallback = ``
+  set_fallback_package_target rp.rpol_target
+    (package_fallback_fn_unit mods T ^nkeys ^fb)``
+
+val immutables = ``
+  compute_immutables_len_unit
+    (get_struct_fields (make_struct_fields_map_mods mods)) mods``
+
+Triviality packaged_env_word_kind:
+  !deploy layouts addr mods art cenv env.
+    check_contract deploy layouts addr mods = SOME art /\
+    cenv.ce_func_defaults = build_func_defaults_mods mods /\
+    cenv.ce_func_return_type = build_func_return_type_mods mods /\
+    env.fn_sigs = art.cta_fn_sigs /\
+    (!id t. FLOOKUP env.var_types id = SOME t ==>
+       well_formed_type env.type_defs t) ==> ^env_ok
+Proof
+  rpt strip_tac >> gvs[]
+  >- metis_tac[]
+  >- (drule_all declared_func_return_type >> simp[]) >>
+  drule live_callee_defaults_typed >> disch_then (qspecl_then [`cenv`,`fid`,`ds`,`d`] mp_tac) >> fs[] >> metis_tac[]
+QED
+
+Triviality classified_fn_typed:
+  !deploy mods exps rp runtime_bc unit layouts addr art exts ints fb cf ctors
+   src mut nr rr name args dflts ret body.
+    ^address_premises /\ ^checked_exports /\ ^classified /\
+    MEM (src,mut,nr,rr,name,args,dflts,ret,body)
+      (if deploy then
+         order_internals_unit (deploy_internal_order_unit cf (ints ++ ctors))
+           (ints ++ ctors) ++
+         (case cf of NONE => [] | SOME g => [(NONE,g)])
+       else exts ++
+         order_internals_unit
+           (runtime_internal_order_unit (exported_runtime_fns mods exps)
+              (main_module mods) ints) ints ++
+         (case fb of NONE => [] | SOME p => [p])) ==>
+    (?env env'. env.fn_sigs = art.cta_fn_sigs /\
+       (!id t. FLOOKUP env.var_types id = SOME t ==>
+          well_formed_type env.type_defs t) /\
+       type_stmts env ret body = SOME env') /\
+    (!e. MEM e dflts ==> ?env. well_typed_expr env e /\
+       env.fn_sigs = art.cta_fn_sigs /\
+       !id t. FLOOKUP env.var_types id = SOME t ==>
+          well_formed_type env.type_defs t)
+Proof
+  rpt gen_tac >> strip_tac >>
+  drule lower_vyper_unit_mods_no_neg_exp >> disch_tac >>
+  Cases_on `deploy` >> RULE_ASSUM_TAC (REWRITE_RULE [boolTheory.COND_CLAUSES])
+  >- (drule_all (REWRITE_RULE [boolTheory.COND_CLAUSES]
+        (Q.INST [`mode` |-> `T`] packagedInternalLivenessTheory.checked_unit_body_origins_by_mode)) >>
+      fs[] >> strip_tac >> drule_all live_declared_body_typed >> strip_tac >>
+      gvs[constSubstModsTheory.subst_consts_fn_mods_def] >>
+      metis_tac[constSubstCorrectTheory.frame_well_typed_exprs_member]) >>
+  qsuff_tac `MEM (src,mut,nr,rr,name,args,dflts,ret,body) (order_internals_unit (runtime_internal_order_unit (exported_runtime_fns mods exps) (main_module mods) ints) ints ++ (exts ++ (case fb of NONE => [] | SOME p => [p])))`
+  >- (disch_tac >> drule_all (REWRITE_RULE [boolTheory.COND_CLAUSES]
+      (Q.INST [`mode` |-> `F`] packagedInternalLivenessTheory.checked_unit_body_origins_by_mode)) >>
+  strip_tac
+  >- (rename1 `subst_consts_fn_mods _ gt` >> PairCases_on `gt` >>
+      drule_all public_getters_typed >> strip_tac >>
+      fs[defaultDispatchModsGetterTheory.tagged_getter_source_tuple] >>
+      drule vyperReadOnlySyntaxTheory.external_getter_defaults >>
+      disch_tac >> gvs[constSubstModsTheory.subst_consts_fn_mods_def,
+          constSubstModsTheory.subst_consts_expr_mods_def] >> metis_tac[]) >>
+  drule_all live_declared_body_typed >> strip_tac >>
+  gvs[constSubstModsTheory.subst_consts_fn_mods_def] >>
+  metis_tac[constSubstCorrectTheory.frame_well_typed_exprs_member]) >> fs[MEM_APPEND] >> metis_tac[]
+QED
+
+
+Triviality typed_package_body:
+  !deploy layouts addr mods art cenv env env' rt body ret.
+    check_contract deploy layouts addr mods = SOME art /\
+    acyclic_struct_metadata cenv.ce_struct_fields /\
+    cenv.ce_func_defaults = build_func_defaults_mods mods /\
+    cenv.ce_func_return_type = build_func_return_type_mods mods /\
+    env.fn_sigs = art.cta_fn_sigs /\
+    (!id t. FLOOKUP env.var_types id = SOME t ==>
+       well_formed_type env.type_defs t) /\
+    type_stmts env rt body = SOME env' /\
+    ret = (if rt = NoneT then NONE else SOME rt) ==>
+    ^(body_typed cenv ret body)
+Proof
+  rpt gen_tac >> strip_tac >> conj_tac >- first_assum ACCEPT_TAC >> qexistsl [`env`,`rt`] >>
+  drule_all packaged_env_word_kind >> Cases_on `rt = NoneT` >> simp[] >> metis_tac[]
+QED
+
+val [ext_body,int_body,fb_body,ctor_body,group_body] = CONJUNCTS packaged_body_return
+val [ext_ret,int_ret,fb_ret,ctor_ret,group_ret] = CONJUNCTS packaged_func_return_type
+
+
+fun pkg_fact th args =
+  qspecl_then ([`rp.rpol_target`,`mods`,`T`,`^nkeys`] @ args) strip_assume_tac th
+val entry_args = [`src`,`mut`,`nr`,`rr`,`name`,`args`,`dflts`,`ret`,`body`]
+fun typed_body_tac mode =
+  qspecl_then [mode,`layouts`,`addr`,`mods`,`art`,`cenv`,`env`,`env'`,`ret`,`body`,`if ret = NoneT then NONE else SOME ret`] mp_tac (INST_TYPE [alpha |-> ``:address``] typed_package_body) >>
+  impl_tac >- (rpt conj_tac >> asm_rewrite_tac[] >>
+    irule (INST_TYPE [alpha |-> ``:address``] lowered_compile_env_struct_metadata_acyclic) >> metis_tac[]) >>
+  simp[pairTheory.FORALL_PROD,CONJ_ASSOC]
+
 (* The generator step, the one induction left: over the packaged function
    lists (compile_external_fn_bodies, compile_internal_fn_bodies), the
    dispatcher and the deploy wrapper, each a compile run from the initial
@@ -191,15 +383,95 @@ QED
    hypothesis, and the local statements above. *)
 Theorem o2_lowered_fn_word_kind:
   !deploy mods exps rp runtime_bc unit layouts addr art f.
-    ^lowering_premises /\ ^checked_exports /\
+    ^address_premises /\ ^checked_exports /\
     MEM f unit.cu_context.ctx_functions ==>
     ?WK. word_kind_closed (^lowered_pmap f.fn_name) (fn_insts f) WK /\
          !i u w. MEM i (fn_insts f) /\ i.inst_opcode = EQ /\
                  i.inst_operands = [Var u; Var w] ==> u IN WK \/ w IN WK
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  Cases_on `classify_functions_unit mods exps` >>
+  PairCases_on `r` >>
+  rename1 `classify_functions_unit mods exps = (exts,ints,fb,cf,ctors)` >>
+  qspecl_then [`deploy`,`mods`,`exps`,`rp`,`runtime_bc`,`unit`,`layouts`,`addr`,`art`,
+    `exts`,`ints`,`fb`,`cf`,`ctors`] mp_tac classified_fn_typed >> simp[] >> disch_tac >>
+  `!ctor imm fs. (!src g. MEM (src,g) fs ==> MEM (src,g)
+     (if deploy then order_internals_unit (deploy_internal_order_unit cf (ints ++ ctors))
+      (ints ++ ctors) ++ (case cf of NONE => [] | SOME g => [(NONE,g)])
+      else exts ++ order_internals_unit (runtime_internal_order_unit
+       (exported_runtime_fns mods exps) (main_module mods) ints) ints ++
+       (case fb of NONE => [] | SOME p => [p]))) ==>
+     ^(subst [``internal_fns: (string # compile_env # (string # bool) list # bool # bool # num # bool # bool # bool # num # stmt list # type option) list`` |-> ``MAP (set_internal_package_target rp.rpol_target o package_internal_fn_unit mods T ^nkeys ctor imm) (fs: (num option # function_mutability # bool # bool # string # (string # type) list # expr list # type # stmt list) list)``] internals_ok)` by
+    (rpt gen_tac >> disch_tac >> REWRITE_TAC[CONJ_ASSOC] >> conj_tac
+     >- (qmatch_goalsub_abbrev_tac `EVERY _ ips` >>
+         qpat_assum `Abbrev (ips = _)` (assume_tac o REWRITE_RULE[markerTheory.Abbrev_def]) >>
+         dxrule (Q.INST [`static` |-> `F`] package_internal_fn_unit_shape) >>
+         impl_tac >- simp[EVERY_MEM,pairTheory.FORALL_PROD,expr_shape_root_mode_dynamic,dynamic_raw_expr_shape,dynamic_raw_stmt_shape] >> disch_then ACCEPT_TAC) >>
+     simp[EVERY_MAP,EVERY_MEM,pairTheory.FORALL_PROD] >> rpt gen_tac >> rename1 `MEM (src,mut,nr,rr,name,args,dflts,ret,body) fs` >> disch_tac >> first_assum (qspecl_then entry_args mp_tac) >>
+     impl_tac >- metis_tac[] >> strip_tac >> pkg_fact int_body ([`ctor`,`imm`] @ entry_args) >>
+     pkg_fact int_ret [`ctor`,`imm`,`(src,mut,nr,rr,name,args,dflts,ret,body)`] >> REWRITE_TAC[combinTheory.o_THM] >> qpat_x_assum `set_internal_package_target _ _ = _` (fn th => REWRITE_TAC[th] >> RULE_ASSUM_TAC (REWRITE_RULE[th])) >> simp[] >> typed_body_tac `deploy`) >>
+  Cases_on `deploy` >> fs[]
+  >- (drule_all lowered_deploy_generator >> strip_tac >>
+      fs[install_immutable_reservation_functions] >>
+      drule compile_generate_deploy_word_kind_eq >>
+      impl_tac
+      >- (first_assum (qspecl_then [`T`,`^immutables`,`order_internals_unit
+            (deploy_internal_order_unit cf (ints ++ ctors)) (ints ++ ctors)`] mp_tac) >>
+          Cases_on `cf` >> simp[] >> strip_tac >> PairCases_on `x` >>
+          rename1 `classify_functions_unit mods exps =
+            (exts,ints,fb,SOME (mut,nr1,rr,name,args,dflts,rt,stmts),ctors)` >>
+          drule_all checked_constructor_return_type >> strip_tac >>
+          fs[] >> drule_all (last (CONJUNCTS packaged_shape_ok)) >> strip_tac >>
+          pkg_fact ctor_body [`mut`,`nr1`,`rr`,`name`,`args`,`dflts`,`NoneT`,`stmts`] >>
+          pkg_fact ctor_ret [`(mut,nr1,rr,name,args,dflts,NoneT,stmts)`] >>
+          gvs[] >> qpat_assum `!src mut nr rr name args ds rt b. _`
+            (qspecl_then [`NONE`,`mut`,`nr`,`rr`,`name`,`args`,`dflts`,`NoneT`,`body`] mp_tac) >>
+          disch_then (strip_assume_tac o REWRITE_RULE [boolTheory.OR_CLAUSES]) >> simp[] >>
+          conj_tac >- (irule (INST_TYPE [alpha |-> ``:address``] lowered_compile_env_struct_metadata_acyclic) >> first_assum (irule_at Any)) >>
+          qexists_tac `env` >> drule_all packaged_env_word_kind >> simp[pairTheory.FORALL_PROD,CONJ_ASSOC] >> metis_tac[]) >>
+      strip_tac >> drule_all extract_context_word_kind_eq >> disch_then (qspec_then `^lowered_pmap f.fn_name` mp_tac) >> metis_tac[]) >>
+  drule_all lowered_runtime_generator >> strip_tac >>
+  `^(subst [``internal_fns: (string # compile_env # (string # bool) list # bool # bool # num # bool # bool # bool # num # stmt list # type option) list`` |-> runtime_internals] internals_ok)` by
+    (first_assum (qspecl_then [`F`,`0`,`order_internals_unit (runtime_internal_order_unit
+       (exported_runtime_fns mods exps) (main_module mods) ints) ints`] mp_tac) >> simp[]) >>
+  `OPTION_ALL ^fallback_typed ^runtime_fallback` by
+    (Cases_on `fb` >- simp[package_fallback_fn_unit_def,set_fallback_package_target_def] >>
+     PairCases_on `x` >> rename1 `classify_functions_unit mods exps = (exts,ints,SOME (src,mut,nr,rr,name,args,dflts,ret,body),cf,ctors)` >> fs[] >>
+     first_assum (qspecl_then entry_args mp_tac) >>
+     impl_tac >- simp[] >> strip_tac >> pkg_fact fb_body entry_args >>
+     drule fb_ret >> simp[] >> disch_tac >> typed_body_tac `F`) >>
+  `EVERY ^external_typed ^runtime_externals` by
+    (simp[EVERY_MAP,EVERY_MEM,pairTheory.FORALL_PROD] >> rpt gen_tac >>
+     rename1 `MEM (src,mut,nr,rr,name,args,dflts,ret,body) exts` >>
+     disch_tac >> first_assum (qspecl_then entry_args mp_tac) >>
+     impl_tac >- simp[] >> strip_tac >> pkg_fact ext_body entry_args >>
+     pkg_fact ext_ret [`(src,mut,nr,rr,name,args,dflts,ret,body)`] >>
+     qpat_x_assum `set_external_package_target _ _ = _`
+       (fn th => RULE_ASSUM_TAC (REWRITE_RULE[th]) >> REWRITE_TAC[th]) >>
+     simp[] >> typed_body_tac `F`) >>
+  `EVERY ^group_typed ^runtime_groups` by
+    (simp[EVERY_MAP,EVERY_MEM,pairTheory.FORALL_PROD] >> rpt gen_tac >>
+     rename1 `MEM (src,mut,nr,rr,name,args,dflts,ret,body) exts` >>
+     disch_tac >> first_assum (qspecl_then entry_args mp_tac) >>
+     impl_tac >- simp[] >> strip_tac >> pkg_fact group_body entry_args >>
+     Cases_on `NULL dflts` >> fs[]
+     >- (qpat_x_assum `EVERY _ (MAP _ exts)` mp_tac >>
+         simp[EVERY_MAP,EVERY_MEM,pairTheory.FORALL_PROD] >>
+         disch_then (qspecl_then entry_args mp_tac) >> simp[]) >>
+     drule group_ret >> disch_tac >> conj_tac
+     >- (qspecl_then [`F`,`layouts`,`addr`,`mods`,`art`,`common.ec_env`,`env`,`env'`,
+           `ret`,`body`,`if ret = NoneT then NONE else SOME ret`] mp_tac (INST_TYPE [alpha |-> ``:address``] typed_package_body) >>
+         impl_tac >- (rpt conj_tac >> asm_rewrite_tac[] >>
+           irule (INST_TYPE [alpha |-> ``:address``] lowered_compile_env_struct_metadata_acyclic) >> first_assum (irule_at Any)) >> simp[pairTheory.FORALL_PROD,CONJ_ASSOC]) >>
+     simp[EVERY_MEM,pairTheory.FORALL_PROD] >> rpt strip_tac >>
+     first_assum (drule_then assume_tac) >> qpat_x_assum `!e. MEM e dflts ==> _` (drule_then strip_assume_tac) >>
+     drule_all_then strip_assume_tac packaged_env_word_kind >> qexists_tac `env''` >> gvs[pairTheory.FORALL_PROD] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  qpat_x_assum `if _ then _ else _` mp_tac >> IF_CASES_TAC >> simp[] >> disch_tac >>
+  MAP_FIRST drule [compile_generate_grouped_runtime_word_kind_eq,compile_generate_runtime_word_kind_eq] >>
+  (impl_tac >- simp[EVERY_MAP,packaged_shape_ok,loweringShapePropsTheory.build_selectors_fn_labels] >>
+   strip_tac >> qexists_tac `WK` >> drule extract_context_word_kind_eq >> disch_then (qspec_then `WK` mp_tac) >>
+   disch_then (qspecl_then [`f`,`^lowered_pmap f.fn_name`] mp_tac) >> simp[] >> metis_tac[])
 QED
-
 (* reachable_fn keeps opcodes, outputs and the name and drops only PHI
    operands (reachable_inst_fields). *)
 Theorem reachable_fn_word_kind:
@@ -212,7 +484,21 @@ Theorem reachable_fn_word_kind:
     !i u w. MEM i (fn_insts (reachable_fn f)) /\ i.inst_opcode = EQ /\
             i.inst_operands = [Var u; Var w] ==> u IN WK \/ w IN WK
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  conj_tac >- simp[unitShapeDefsTheory.reachable_fn_def] >>
+  reverse conj_tac
+  >- (rpt gen_tac >> strip_tac >>
+      `i.inst_opcode <> PHI` by simp[] >>
+      drule_all unitShapeDefsTheory.reachable_fn_insts_nonphi >> metis_tac[]) >>
+  fs[word_kind_closed_def] >> rpt gen_tac >> strip_tac >>
+  drule unitShapeDefsTheory.reachable_fn_insts_mem >> strip_tac >>
+  rename1 `inst = reachable_inst f lbl orig` >>
+  gvs[unitShapeDefsTheory.reachable_inst_fields] >>
+  qpat_x_assum `!j x. MEM j (fn_insts f) /\ MEM x j.inst_outputs /\ _ ==> _`
+    (qspecl_then [`orig`,`v`] mp_tac) >> simp[] >>
+  Cases_on `orig.inst_opcode = PHI` >>
+  fs[unitShapeDefsTheory.reachable_inst_fields] >>
+  metis_tac[unitShapeDefsTheory.reachable_inst_fields]
 QED
 
 (* Kernel to fn_pv: a word-kind set closed over a function's instructions at
@@ -224,12 +510,21 @@ Theorem closed_word_group_not_fn_pv:
     word_kind_closed (P fn.fn_name) (fn_insts fn) WK /\ v IN WK ==>
     v NOTIN fn_pv P fn
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  `!w. w IN fn_pv P fn ==> w NOTIN WK` suffices_by metis_tac[] >>
+  simp[fn_pv_def] >>
+  match_mp_tac (BETA_RULE (Q.INST [`X` |-> `\w. w NOTIN WK`]
+    lowerDloadPtrClosureTheory.pointer_derived_vars_induction)) >>
+  simp[lowerDloadPtrStaticTheory.FINITE_ptr_roots] >>
+  fs[word_kind_closed_def] >>
+  reverse conj_tac >- metis_tac[] >>
+  simp[ptr_roots_def, pointerConfinedDefsTheory.alloca_roots_def] >>
+  metis_tac[basePtrConvergenceOrbitTheory.inst_output_member]
 QED
 
 Theorem o2_lowered_word_kind:
   !deploy mods exps rp runtime_bc unit layouts addr art f fn.
-    ^lowering_premises /\ ^checked_exports /\
+    ^address_premises /\ ^checked_exports /\
     MEM f unit.cu_context.ctx_functions /\ (fn = f \/ fn = reachable_fn f) ==>
     ?WK. word_kind_closed (^lowered_pmap fn.fn_name) (fn_insts fn) WK /\
          !i u w. MEM i (fn_insts fn) /\ i.inst_opcode = EQ /\
@@ -241,7 +536,7 @@ QED
 
 Theorem o2_lowered_no_ptr_eq:
   !deploy mods exps rp runtime_bc unit layouts addr art f fn.
-    ^lowering_premises /\ ^checked_exports /\
+    ^address_premises /\ ^checked_exports /\
     MEM f unit.cu_context.ctx_functions /\ (fn = f \/ fn = reachable_fn f) ==>
     no_ptr_eq ^lowered_pmap fn
 Proof
@@ -585,7 +880,7 @@ val lowered_row =
   subst [``P : string -> num set`` |-> lowered_pmap] (ptr_eq_row ``unit.cu_context``)
 
 Theorem o2_lowered_chain:
-  ^lowering_premises /\ ^checked_exports /\ ^lowered_run_facts ==>
+  ^address_premises /\ ^checked_exports /\ ^lowered_run_facts ==>
   ^(subst [``P : string -> num set`` |-> lowered_pmap] (chain ``unit.cu_context``))
 Proof
   strip_tac >> drule_all o2_lowered_src_code >> strip_tac >>
@@ -594,8 +889,8 @@ Proof
           fn_ptr_ok ^lowered_pmap fn /\ no_ptr_eq ^lowered_pmap fn` by
     (rpt gen_tac >> rpt disch_tac >>
      MAP_EVERY (fn th =>
-       mp_tac (Q.SPECL [`deploy`,`mods`,`exps`,`rp`,`runtime_bc`,`unit`,
-                        `layouts`,`addr`,`art`,`f`,`fn`] th) >>
+       Q.ISPECL_THEN [`deploy`,`mods`,`exps`,`rp`,`runtime_bc`,`unit`,
+                      `layouts`,`addr`,`art`,`f`,`fn`] mp_tac th >>
        impl_tac >- asm_rewrite_tac[] >> strip_tac)
        [o2_lowered_fn_ptr_ok, o2_lowered_no_ptr_eq] >>
      asm_rewrite_tac[]) >>
@@ -693,7 +988,7 @@ QED
 val o2_walk_src_inv_from_lowering = ``
   !deploy mods exps rp runtime_bc unit layouts addr art threshold pre supply
    fcg walk D vs.
-    ^lowering_premises /\ ^checked_exports /\
+    ^address_premises /\ ^checked_exports /\
     ^(inst_count_bound ``unit.cu_context``) /\
     run_pipeline_stages rp
       [PS_MapFunctions [CFP_Simple VP_SimplifyCFG];

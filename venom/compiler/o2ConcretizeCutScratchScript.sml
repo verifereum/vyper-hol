@@ -17,7 +17,7 @@ Ancestors
   ptrStaticDiscipline ptrDiscipline pointerConfinedDefs taintAgreeReadWindow
   lowerDloadDefs unitMemInv unitTransformDefs contextRawReachable
   passSimulationDefs venomPassSchedule venomExecSemantics venomWf venomInst
-  venomState gasEvents o1PassLift list
+  venomState gasEvents o1PassLift list o2PtrRunDriver decodeStopReach
 
 (* ===== The cut predicate ===== *)
 
@@ -50,6 +50,67 @@ Definition o2_safe_cut_def:
       gas_cut n vs s ==>
       raw_mem_ok ctx fn inst s /\ dload_offset_ok ctx fn inst s /\
       dload_headroom_ok ctx fn inst s) C vs
+End
+
+(* Whole-run safety is the cut one past the end of the readings, so a stage
+   needs one text and not two. *)
+Theorem o2_safe_cut_whole:
+  src_inv_of F o2_ptr_ok D C vs <=>
+  ?lo. o2_safe_cut D lo (SUC (LENGTH vs.vs_gas_readings)) C vs
+Proof
+  simp[src_inv_of_def, o2_safe_cut_def, ptr_run_where_def,
+       taintAgreeReadWindowTheory.ptr_discipline_of_def, mem_inv_raw_reachable] >>
+  eq_tac >> strip_tac
+  >- (rename1 `fixed_region_reserved lower C` >>
+      qexists_tac `lower` >> simp[] >> rpt conj_tac >>
+      metis_tac[taint_within_upto_whole]) >>
+  simp[] >> rpt conj_tac >> metis_tac[taint_within_upto_all]
+QED
+
+(* ===== The cut along a run ===== *)
+
+(* The readings only shrink along a run, so a point before the n-th reading,
+   or one step before a state that is, was reached through such points only.
+   The step may halt.  frame_reachable is the guard that always holds
+   (frame_reachable_unguarded). *)
+Theorem frame_reachable_while_cut:
+  frame_reachable_while retaint Q vs C stk PG G tn fn i s /\
+  (gas_cut n vs s \/
+   ?fuel t.
+     i.inst_opcode <> INVOKE /\
+     (step_inst fuel C i s = OK t \/ step_inst fuel C i s = Halt t \/
+      ?v. step_inst fuel C i s = IntRet v t) /\
+     gas_cut n vs t) ==>
+  gas_cut n vs s /\
+  frame_reachable_while retaint
+    (\G tn fn i s. Q G tn fn i s /\ gas_cut n vs s) vs C stk PG G tn fn i s
+Proof
+  cheat
+QED
+
+(* ===== The filtered pull-back ===== *)
+
+(* E is the readings conjunct, in both arms. *)
+Definition pullback_or_stopped_where_def:
+  pullback_or_stopped_where E retaint Q vs C B stk' PG' G' tn' fn' j t <=>
+    pullback_at retaint Q vs C
+      (\stk PG G tn fn i s stk' PG' G' tn' fn' j t.
+         B stk PG G tn fn i s stk' PG' G' tn' fn' j t /\
+         ~decode_stop G tn fn s /\ E s t)
+      stk' PG' G' tn' fn' j t \/
+    decode_stop G' tn' fn' t /\
+    ?stk PG G tn fn i s.
+      frame_reachable_while retaint Q vs C stk PG G tn fn i s /\
+      alloc_bound_ok s t /\ E s t
+End
+
+Definition pulls_back_where_def:
+  pulls_back_where tgt_ok E retaint vs vs' C C' B <=>
+    !stk PG G tn fn i s.
+      frame_reachable_while retaint (\G tn fn i s. ~decode_stop G tn fn s)
+        vs' C' stk PG G tn fn i s /\ tgt_ok s ==>
+      pullback_or_stopped_where E retaint
+        (\G tn fn i s. ~decode_stop G tn fn s) vs C B stk PG G tn fn i s
 End
 
 (* ===== What a stage says of its two runs ===== *)

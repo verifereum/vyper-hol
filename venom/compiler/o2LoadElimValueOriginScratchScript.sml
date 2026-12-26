@@ -1,5 +1,6 @@
 Theory o2LoadElimValueOriginScratch
 Ancestors
+  o2PositionAlignmentScratch
   loadElimDefs loadElimTransferProvenance loadElimRoundNames
   loadElimConvergence loadElimLatticeSoundHelpers
   loadElimKeyShapeInvariant o2PtrRow o1ContractMakeSsaPtrOk
@@ -436,4 +437,16 @@ Proof
     (BETA_RULE le_aligned_readers)) >> strip_tac >>
   metis_tac[o1LowerDloadClosureTheory.pointer_derived_vars_forward, FINITE_SING,
     mem_fn_insts_intro, EL_MEM]
+QED
+
+(* This pass's alignment is the general one: its insertions stand before the
+   block's source instructions, so a pair is a shift by their number. *)
+Theorem le_window_alignment_positions:
+  le_window_alignment D fn g ==>
+  position_alignment le_window_rewrite le_clean_phi
+    (\l n. LENGTH (THE (lookup_block l g.fn_blocks)).bb_instructions -
+           LENGTH (THE (lookup_block l fn.fn_blocks)).bb_instructions + n)
+    D fn g
+Proof
+  cheat
 QED

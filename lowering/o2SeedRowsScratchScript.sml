@@ -162,7 +162,7 @@ Proof
   cheat
 QED
 
-(* The four facts under lowered_invoke_matches_callee, over the lowered unit.
+(* The facts under lowered_invoke_matches_callee, over the lowered unit.
    src and f name a source function that is compiled as an internal one: the
    internal functions, and at deploy the imported constructors. *)
 val mods = ``mods : (num option # toplevel list) list``;
@@ -238,27 +238,6 @@ Theorem lowered_internal_callee_returns:
     MEM callee (^reachable).ctx_functions /\ callee.fn_name = ^internal_label ==>
     EVERY (\r. raw_return_user_arity r = SOME ^return_count)
       (fn_return_insts callee)
-Proof
-  cheat
-QED
-
-(* Every INVOKE is the internal call's, and its target opens with the internal
-   prologue.  Intended suppliers: compile_call_intcall_shape (intCallStep) and
-   compile_internal_entry_prefix_shape (intCallCallee). *)
-Theorem lowered_invoke_target_internal:
-  !deploy mods exps rp runtime_bc unit layouts addr art caller inst.
-    ^compiled /\
-    MEM caller (^reachable).ctx_functions /\ MEM inst (fn_insts caller) /\
-    inst.inst_opcode = INVOKE ==>
-    ?src f args.
-      ^internal_source /\ inst.inst_operands = Label ^internal_label :: args /\
-      !callee.
-        MEM callee (^reachable).ctx_functions /\
-        callee.fn_name = ^internal_label ==>
-        MAP (\i. i.inst_opcode)
-          (FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts callee)) =
-        REPLICATE ((if ^callee_buffer then 1 else 0) + LENGTH ^param_types)
-          PARAM ++ [RETPC_PARAM]
 Proof
   cheat
 QED
@@ -387,12 +366,14 @@ Theorem lowered_invoke_matches_callee:
 Proof
   rpt gen_tac >> strip_tac >>
   drule_all_then assume_tac lowered_return_arity >>
-  drule_all_then
-    (qx_choosel_then [`src`, `f`, `actual_args`]
-       (MAP_EVERY assume_tac o CONJUNCTS)) lowered_invoke_target_internal >>
+  `MEM caller unit.cu_context.ctx_functions` by fs[reachable_ctx_def, MEM_FILTER] >>
+  drule_all_then (drule_then (drule_then (drule_then
+    (qx_choosel_then [`src`, `f`, `actual_args`] (MAP_EVERY assume_tac o CONJUNCTS) o
+     cj 1))) o SIMP_RULE bool_ss [EVERY_MEM]) lowered_invoke_form >>
   drule_all_then assume_tac lowered_invoke_arg_count >>
   drule_all_then assume_tac lowered_invoke_buffer_agrees >>
-  qpat_x_assum `!g. _ ==> MAP _ _ = _` (qspec_then `callee` mp_tac) >>
+  `callee.fn_name = ^internal_label` by fs[] >>
+  drule_all_then mp_tac lowered_internal_callee_params >>
   gvs[Excl "MEM_APPEND"] >> disch_tac >>
   (conj_tac
    >- (`MEM RETPC_PARAM

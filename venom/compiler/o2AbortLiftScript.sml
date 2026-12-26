@@ -4,6 +4,7 @@
  *)
 Theory o2AbortLift
 Ancestors
+  simplifyCfgFragments simplifyCfgFramePrefixes venomExecProofs
   requestCutAbortBound dftFinitePacketReachability dftGasFromListTraceDefs
   contextRawReachable contextCodegenRel loadElimOccurrence o1PassContract venomWf
   venomExecSemantics venomInst venomState list
@@ -28,7 +29,17 @@ Theorem le_occ_prefix_abort_run_blocks:
   wf_function g /\ le_occ_prefix C g s0 es i s /\ step_inst k C i s = Abort a u ==>
   ?n. run_blocks n C g s0 = Abort a u
 Proof
-  cheat
+  strip_tac >>
+  `frame_reach C g s0 i s` by metis_tac[le_occ_prefix_forget] >>
+  drule_all scfg_frame_reach_decompose >> strip_tac >>
+  rename1 `scfg_bprefix C g s0 entry` >>
+  rename1 `scfg_iprefix C bb post_phi s` >>
+  `exec_block k C bb s = Abort a u` by simp[Once exec_block_def] >>
+  `?m. exec_block m C bb post_phi = Abort a u` by
+    metis_tac[scfg_iprefix_continue, exec_result_distinct] >>
+  `run_blocks (SUC m) C g entry = Abort a u` by
+    (gvs[] >> simp[run_blocks_unfold, run_block_def]) >>
+  metis_tac[scfg_bprefix_continue, exec_result_distinct]
 QED
 
 (* An instruction reached from the entry of the context is reached from the
@@ -41,7 +52,17 @@ Theorem raw_reachable_entry_frag_reachable:
     (vs with <| vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0 |>)
     fn i s
 Proof
-  cheat
+  `!vs C fn i s. raw_reachable vs C fn i s ==>
+     !name g lbl. C.ctx_entry = SOME name /\
+       lookup_function name C.ctx_functions = SOME g /\ fn_entry_label g = SOME lbl ==>
+       frag_reachable C g
+         (vs with <| vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0 |>)
+         fn i s` suffices_by metis_tac[] >>
+  ho_match_mp_tac raw_reachable_ind >> rpt conj_tac >>
+  rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac
+  >- (gvs[enters_block_def] >> drule_at Any eval_phis_no_prev >>
+      simp[] >> strip_tac >> gvs[] >> metis_tac[frag_reachable_start]) >>
+  metis_tac[frag_reachable_rules]
 QED
 
 (* From the context's run to a function it enters, the entry function or a

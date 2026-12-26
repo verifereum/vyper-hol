@@ -112,7 +112,7 @@ Proof
   IF_CASES_TAC >> simp[]
 QED
 
-Triviality sccp_block_successor:
+Theorem sccp_block_successor:
   fn_inst_wf fn /\ MEM bb fn.fn_blocks /\
   MEM lbl (bb_succs (bb with bb_instructions :=
     MAPi (sccp_rewrite fn bb) bb.bb_instructions)) ==>

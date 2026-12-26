@@ -1155,10 +1155,11 @@ Proof
   >> metis_tac[ae_pullback_return]
 QED
 
-Theorem late_no_new_dalloca:
+Theorem late_or_phi_elim_no_new_dalloca:
   ctx_pass_stage rpolicy pass view C C' /\
   MEM pass [CFP_Simple VP_RemoveUnusedVariables;
-            CFP_Simple VP_AssignElimination; CFP_CSE 6] ==>
+            CFP_Simple VP_AssignElimination; CFP_CSE 6;
+            CFP_Simple VP_PhiElimination] ==>
   (ctx_has_dalloca C' ==> ctx_has_dalloca C)
 Proof
   strip_tac >> CCONTR_TAC >> fs[ctx_has_dalloca_def,EXISTS_MEM] >>
@@ -1172,6 +1173,10 @@ Proof
   `EVERY (\i. i.inst_opcode <> DALLOCA) (fn_insts f)` by (fs[EVERY_MEM] >> metis_tac[]) >>
   fs[fn_pass_step_def] >>
   gvs[execute_configured_fn_pass_def,fn_pass_output_def]
+  >~ [`MEM inst (fn_insts (phiTransform$transform_function f))`]
+  >- (fs[EVERY_MEM] >>
+      drule phiTransformTheory.phi_transform_function_inst_mem >> strip_tac >>
+      gvs[phiTransformTheory.transform_inst_def,AllCaseEqs()] >> metis_tac[])
   >- (fs[EVERY_MEM,removeUnusedProofsTheory.remove_unused_function_instance] >>
       metis_tac[o2RemoveUnusedKeepShapeTheory.ru_function_inst_members])
   >- (imp_res_tac scfg_opcode_absence_assign_elim >> fs[EVERY_MEM] >> metis_tac[]) >>
@@ -1193,6 +1198,15 @@ Proof
      simp[cseDefsTheory.cse_iterate_def] >>
      qid_spec_tac `x` >> ho_match_mp_tac (GEN_ALL OWHILE_INV_IND) >> simp[]) >>
   fs[EVERY_MEM] >> metis_tac[]
+QED
+
+Theorem late_no_new_dalloca:
+  ctx_pass_stage rpolicy pass view C C' /\
+  MEM pass [CFP_Simple VP_RemoveUnusedVariables;
+            CFP_Simple VP_AssignElimination; CFP_CSE 6] ==>
+  (ctx_has_dalloca C' ==> ctx_has_dalloca C)
+Proof
+  metis_tac[late_or_phi_elim_no_new_dalloca,MEM]
 QED
 
 Theorem ae_dload_count_list[local]:

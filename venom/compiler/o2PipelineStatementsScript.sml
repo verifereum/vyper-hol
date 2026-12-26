@@ -30,7 +30,7 @@ Ancestors
   functionInlinerContract functionInlinerFuel venomPipelineRunner o2CompileEntry
   o1StaticPipelineCorrect o2PassContract o2UnitShapeDefs venomPipelineDriver
   venomPassSchedule venomCompilerTypes venomPolicyTypes o2ScheduleDecomp
-  o2MiddleStretchDefs o2PolicySpec o2StaticStageLift o2DataLayout
+  o2MiddleStretchDefs o2PolicySpec o2StaticStageLift o2DataLayout venomCompilerWf
 
 Theorem o2_pipeline_spec_wf_resolved:
   resolve_o1_policy policy = SOME rpolicy ==>
@@ -45,6 +45,29 @@ Proof
   strip_tac >>
   gvs [] >>
   EVAL_TAC
+QED
+
+(* o1_driver_runs (o1ComposeSupport) at o2_pipeline_spec: what a successful
+   plain run gives. *)
+Theorem o2_driver_runs:
+  run_venom_pipeline mem_ok calling_ok post_ok rp o2_pipeline_spec u = SOME out ==>
+  unit_wf u /\ ALL_DISTINCT (unit_label_namespace u) /\
+  ?pre t entry t'.
+    run_pipeline_stages rp o2_pipeline_spec.ps_pre_walk_stages u (init_ir_supply u) =
+      SOME (pre,t) /\
+    pre.cu_context.ctx_entry = SOME entry /\
+    reachable_fcg_acyclic pre.cu_context (fcg_analyze pre.cu_context) /\
+    run_callee_first rp o2_fn_passes (fcg_postorder (fcg_analyze pre.cu_context) entry)
+      (prune_unit_fcg_unreachable pre (fcg_analyze pre.cu_context)) t =
+      SOME (out.po_unit,t')
+Proof
+  sg `o2_pipeline_spec.ps_prune_unreachable /\
+      o2_pipeline_spec.ps_require_acyclic_calls /\
+      o2_pipeline_spec.ps_fn_passes = o2_fn_passes /\
+      o2_pipeline_spec.ps_post_walk_stages = []`
+  >- simp[o2_pipeline_spec_def] >>
+  simp[run_venom_pipeline_def, run_pipeline_stages_def, LET_THM] >>
+  simp[AllCaseEqs()] >> rpt strip_tac >> gvs[unit_wf_def, unit_labels_wf_def] >> metis_tac[]
 QED
 
 Theorem o2_run_venom_pipeline_fuel:
@@ -319,5 +342,25 @@ Theorem o2_walk_final_fns_all_at:
     u'.cu_context.ctx_functions =
       (all_at u.cu_context form (LENGTH passes)).ctx_functions
 Proof
-  cheat
+  strip_tac >>
+  drule_all o1PartialScheduleTheory.partial_schedule_final_context_at >> strip_tac >>
+  `LENGTH chains = LENGTH u.cu_context.ctx_functions` by
+    fs[o1PartialScheduleTheory.partial_schedule_at_def] >>
+  qabbrev_tac `ns = ctx_fn_names u.cu_context` >>
+  `ALL_DISTINCT ns` by
+    fs[Abbr `ns`, o1_ctx_shape_at_def, venomWfTheory.ctx_wf_def,
+       venomWfTheory.ctx_distinct_fn_names_def] >>
+  `!i. i < LENGTH u.cu_context.ctx_functions ==>
+    INDEX_OF (EL i u.cu_context.ctx_functions).fn_name ns = SOME i` by
+    (rpt strip_tac >>
+     `i < LENGTH ns` by simp[Abbr `ns`, venomInstTheory.ctx_fn_names_def] >>
+     drule_all listTheory.ALL_DISTINCT_INDEX_OF_EL >>
+     simp[Abbr `ns`, venomInstTheory.ctx_fn_names_def, listTheory.EL_MAP]) >>
+  qexists_tac `\k n. EL k (FST (EL (THE (INDEX_OF n ns)) chains))` >>
+  conj_tac >- (rpt strip_tac >> simp[]) >>
+  qpat_x_assum `u'.cu_context = _` SUBST1_TAC >>
+  simp[o1PartialScheduleTheory.stage_ctx_def, o1PartialScheduleTheory.stage_fns_def,
+       all_at_def] >>
+  irule listTheory.LIST_EQ >>
+  simp[listTheory.EL_MAP]
 QED

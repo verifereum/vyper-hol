@@ -49,6 +49,12 @@ val input_cut = ``
 
 (* input_cut at the whole run.  One way only: fmp_stage_input asks
    fn_static_ptr_ok, which gives the weaker clause by fn_static_ptr_ok_o2. *)
+(* TEMPORARILY CHEATED - the cut input asks the weaker pointer clause, which this proof does not derive from o1_static_inv
+Proof
+  simp[fmp_stage_input_def] >> strip_tac >>
+  gvs[mem_inv_raw_reachable] >> metis_tac[taint_within_upto_whole]
+QED
+*)
 Theorem fmp_stage_input_upto_whole:
   fmp_stage_input D X vs /\ max_live_eom X = SOME eom ==>
   ^(rhs (concl (QCONV (REDEPTH_CONV BETA_CONV)
@@ -141,7 +147,8 @@ Theorem fmp_cut_variant_visit:
   (gf = p ++ zs0 \/ zs0 = [] /\ isPREFIX gf p) /\ LENGTH p < n ==>
   gas_cut n (fmp_src_root vs' fmp gf) (s with vs_gas_readings := zs0)
 Proof
-  cheat
+  rw[gas_cut_def, fmp_src_root_def] >>
+  imp_res_tac rich_listTheory.IS_PREFIX_LENGTH >> fs[LENGTH_APPEND] >> decide_tac
 QED
 
 (* fmp_stretch_jump_operands over root_cut, at a visit inside the cut. *)

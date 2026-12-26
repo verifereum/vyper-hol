@@ -148,37 +148,44 @@ End
 Theorem run_mapped_functions_with_ordinary:
   run_mapped_functions_with execute_configured_fn_pass = run_mapped_functions
 Proof
-  cheat
+  simp[FUN_EQ_THM, run_mapped_functions_with_def, run_mapped_functions_def]
 QED
 
 Theorem run_pipeline_stage_with_ordinary:
   run_pipeline_stage_with execute_configured_fn_pass = run_pipeline_stage
 Proof
-  cheat
+  simp[FUN_EQ_THM] >> gen_tac >> Cases >>
+  simp[run_pipeline_stage_with_def, run_pipeline_stage_def,
+       run_mapped_functions_with_ordinary]
 QED
 
 Theorem run_pipeline_stages_with_ordinary:
   run_pipeline_stages_with execute_configured_fn_pass = run_pipeline_stages
 Proof
-  cheat
+  simp[FUN_EQ_THM] >> gen_tac >> Induct >>
+  simp[run_pipeline_stages_with_def, run_pipeline_stages_def,
+       run_pipeline_stage_with_ordinary] >>
+  rpt gen_tac >> CASE_TAC >> simp[] >> pairarg_tac >> simp[]
 QED
 
 Theorem run_callee_first_with_ordinary:
   run_callee_first_with execute_configured_fn_pass = run_callee_first
 Proof
-  cheat
+  simp[FUN_EQ_THM, run_callee_first_with_def, run_callee_first_def]
 QED
 
 Theorem run_venom_pipeline_with_ordinary:
   run_venom_pipeline_with execute_configured_fn_pass = run_venom_pipeline
 Proof
-  cheat
+  simp[FUN_EQ_THM, run_venom_pipeline_with_def, run_venom_pipeline_def,
+       run_pipeline_stages_with_ordinary, run_callee_first_with_ordinary]
 QED
 
 Theorem o2_unit_pipeline_with_ordinary:
   o2_unit_pipeline_with execute_configured_fn_pass = o2_unit_pipeline
 Proof
-  cheat
+  simp[FUN_EQ_THM, o2_unit_pipeline_with_def, o2_unit_pipeline_def,
+       run_pipeline_stages_with_ordinary, run_venom_pipeline_with_ordinary]
 QED
 
 (* ===== 3. Guarded success gives the same ordinary run ===== *)
@@ -200,6 +207,31 @@ Proof
   metis_tac[]
 QED
 
+Theorem guarded_fold_runner_mono[local]:
+  !passes unit supply fn labels rels res.
+    (!pass obs s g out. runner rp pass obs s g = SOME out ==>
+                         runner' rp pass obs s g = SOME out) /\
+    run_configured_fn_pass_fold runner rp passes unit supply fn labels rels = SOME res ==>
+    run_configured_fn_pass_fold runner' rp passes unit supply fn labels rels = SOME res
+Proof
+  Induct >- simp[run_configured_fn_pass_fold_def] >>
+  simp[Once run_configured_fn_pass_fold_def, AllCaseEqs()] >>
+  rpt gen_tac >> strip_tac >>
+  simp[Once run_configured_fn_pass_fold_def] >>
+  qpat_assum `!p u z g o'. _` (drule_then assume_tac) >>
+  simp[] >> first_x_assum irule >> simp[]
+QED
+
+Theorem guarded_configured_runner_mono[local]:
+  (!pass obs s g out. runner rp pass obs s g = SOME out ==>
+                       runner' rp pass obs s g = SOME out) /\
+  run_configured_fn_passes runner rp passes name unit supply = SOME res ==>
+  run_configured_fn_passes runner' rp passes name unit supply = SOME res
+Proof
+  simp[run_configured_fn_passes_def, AllCaseEqs()] >>
+  strip_tac >> drule_all guarded_fold_runner_mono >> simp[]
+QED
+
 (* If every successful step of one runner is the same step of another, so is
    every successful schedule. *)
 Theorem run_named_fn_schedules_runner_mono:
@@ -211,7 +243,28 @@ Theorem run_named_fn_schedules_runner_mono:
       SOME res ==>
     run_named_fn_schedules runner' rpolicy passes names unit supply = SOME res
 Proof
-  cheat
+  ntac 4 gen_tac >> Induct >- simp[run_named_fn_schedules_def] >>
+  simp[Once run_named_fn_schedules_def, AllCaseEqs()] >>
+  rpt gen_tac >> strip_tac >>
+  drule_all guarded_configured_runner_mono >> strip_tac >>
+  simp[Once run_named_fn_schedules_def] >> metis_tac[]
+QED
+
+Theorem idle_fwd_named_same[local]:
+  run_named_fn_schedules idle_fwd_runner rp passes names unit supply = SOME res ==>
+  run_named_fn_schedules execute_configured_fn_pass rp passes names unit supply = SOME res
+Proof
+  strip_tac >> irule run_named_fn_schedules_runner_mono >>
+  qexists_tac `idle_fwd_runner` >> simp[idle_fwd_runner_some]
+QED
+
+Theorem idle_fwd_stage_same[local]:
+  run_pipeline_stage_with idle_fwd_runner rp stage unit supply = SOME res ==>
+  run_pipeline_stage rp stage unit supply = SOME res
+Proof
+  Cases_on `stage` >>
+  simp[run_pipeline_stage_with_def, run_pipeline_stage_def,
+       run_mapped_functions_with_def, run_mapped_functions_def, idle_fwd_named_same]
 QED
 
 Theorem run_pipeline_stages_idle_fwd_same:
@@ -220,7 +273,10 @@ Theorem run_pipeline_stages_idle_fwd_same:
       SOME res ==>
     run_pipeline_stages rpolicy stages unit supply = SOME res
 Proof
-  cheat
+  gen_tac >> Induct >- simp[run_pipeline_stages_with_def, run_pipeline_stages_def] >>
+  simp[Once run_pipeline_stages_with_def, AllCaseEqs()] >>
+  rpt gen_tac >> strip_tac >> drule idle_fwd_stage_same >> strip_tac >>
+  simp[Once run_pipeline_stages_def] >> first_x_assum irule >> simp[]
 QED
 
 Theorem run_venom_pipeline_idle_fwd_same:
@@ -229,7 +285,15 @@ Theorem run_venom_pipeline_idle_fwd_same:
       spec unit = SOME out ==>
     run_venom_pipeline mem_ok calling_ok post_ok rpolicy spec unit = SOME out
 Proof
-  cheat
+  qx_genl_tac [`mem_ok`,`calling_ok`,`post_ok`,`rpolicy`,`spec`,`unit`,`out`] >>
+  simp[run_venom_pipeline_with_def, run_callee_first_with_def, AllCaseEqs()] >>
+  strip_tac >>
+  qpat_assum `run_pipeline_stages_with _ _ spec.ps_pre_walk_stages _ _ = _`
+    (mp_tac o MATCH_MP (SPEC_ALL run_pipeline_stages_idle_fwd_same)) >> strip_tac >>
+  qpat_assum `run_pipeline_stages_with _ _ spec.ps_post_walk_stages _ _ = _`
+    (mp_tac o MATCH_MP (SPEC_ALL run_pipeline_stages_idle_fwd_same)) >> strip_tac >>
+  drule idle_fwd_named_same >> strip_tac >>
+  simp[run_venom_pipeline_def, run_callee_first_def]
 QED
 
 Theorem o2_unit_pipeline_idle_fwd_same:
@@ -237,7 +301,9 @@ Theorem o2_unit_pipeline_idle_fwd_same:
     o2_unit_pipeline_with idle_fwd_runner rpolicy unit = SOME out ==>
     o2_unit_pipeline rpolicy unit = SOME out
 Proof
-  cheat
+  rpt gen_tac >> simp[o2_unit_pipeline_with_def, AllCaseEqs()] >>
+  strip_tac >> drule run_pipeline_stages_idle_fwd_same >> strip_tac >>
+  simp[o2_unit_pipeline_def] >> metis_tac[run_venom_pipeline_idle_fwd_same]
 QED
 
 (* ===== The premise's first consequence, before the per-function list ===== *)
@@ -385,5 +451,12 @@ Theorem run_venom_pipeline_idle_fwd_walk:
         (prune_unit_fcg_unreachable pre (fcg_analyze pre.cu_context)) supply =
         SOME (out.po_unit,supply')
 Proof
-  cheat
+  rpt gen_tac >>
+  `o2_pipeline_spec.ps_post_walk_stages = []` by simp[o2_pipeline_spec_def] >>
+  `o2_pipeline_spec.ps_prune_unreachable /\ o2_pipeline_spec.ps_fn_passes = o2_fn_passes`
+    by simp[o2_pipeline_spec_def] >>
+  simp[run_venom_pipeline_with_def, run_callee_first_with_def] >>
+  simp[Once run_pipeline_stages_with_def] >>
+  simp[AllCaseEqs()] >> strip_tac >> gvs[] >>
+  drule run_pipeline_stages_idle_fwd_same >> strip_tac >> metis_tac[]
 QED

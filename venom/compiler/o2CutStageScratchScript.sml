@@ -18,7 +18,8 @@ Ancestors
   o1PassLift gasEvents passSimulationDefs venomExecSemantics venomInst list
   midAc49EventPrefix frameFinitePrefix o1SafeUpto gasOracleReplay
   o2DynRootsDefs o2FmpLoweringHandoffDefs loadElimSites venomState
-  o2PtrInPlaceScratch venomPassSchedule
+  o2PtrInPlaceScratch venomPassSchedule o2DsePair o2RunAssignElim
+  o2ScfgVisitLegsScratch o2DseSkeletonGenScratch[qualified]
 
 (* ===== Positions 37 to 56 ===== *)
 
@@ -467,7 +468,18 @@ Theorem af_cut_pair:
     (dload_offset_ok C fn i s ==> dload_offset_ok C' fn' j t) /\
     (dload_headroom_ok C fn i s ==> dload_headroom_ok C' fn' j t)
 Proof
-  cheat
+  strip_tac >>
+  `EVERY (\fn. wf_ssa fn) C.ctx_functions` by
+    (fs[EVERY_MEM, o2FnRowCheckTheory.o2_fn_row_djmp_inv_def,
+        o2FnRowCheckTheory.o2_fn_row_def, Excl "isPREFIX"] >> metis_tac[]) >>
+  `boundary_run_ok_where (gas_cut n vs) F lo vs C (ip_pair C')` by
+    (simp[boundary_run_ok_where_def] >> rpt gen_tac >> strip_tac >>
+     gvs[ip_pair_def, o2PtrRunDriverTheory.alloc_bound_ok_def] >>
+     disj1_tac >> irule af_ptr_state_ok_pair_upto >> metis_tac[]) >>
+  drule_all af_stage_pulls_back_cut >> strip_tac >>
+  drule_all af_taint_observations_cut >> strip_tac >>
+  asm_rewrite_tac[] >>
+  rpt gen_tac >> strip_tac >> drule_all af_ip_mem_carry_cut >> simp[]
 QED
 
 Theorem af_cut_stage:
@@ -527,6 +539,67 @@ QED
 
 Theorem prefix_forwarding_cut_stage:
   ^(cut_stage o2_prefix_forwarding)
+Proof
+  cheat
+QED
+
+(* ===== The pair texts of the passes with a landed pairing relation ===== *)
+
+(* af_cut_pair's conclusion at the pairing relation rel, from the hypotheses
+   of th and the entry safety before the cut.  The three relations at the
+   passes' whole-run driver statements: ip_pair (SCCP), ae_keep2_pair
+   (AssignElimination) and scfg_run_frame (SimplifyCFG). *)
+fun cut_pair th rel =
+  let
+    val body = snd (dest_imp (concl (SPEC_ALL af_cut_pair)))
+    val ip = find_term
+      (fn t => is_comb t andalso same_const (rator t) ``ip_pair``) body
+    val at = inst (match_type (type_of rel) (type_of ip))
+  in
+    mk_imp (mk_conj (at (list_mk_conj (snd (cut_hyps th))),
+                     ``o2_safe_cut D lo n C vs``),
+            subst [ip |-> at rel] body)
+  end;
+
+Theorem sccp_cut_pair:
+  ^(cut_pair sccp_run_stage ``ip_pair C'``)
+Proof
+  cheat
+QED
+
+Theorem ae_cut_pair:
+  ^(cut_pair ae_run_stage_same ``ae_keep2_pair C'``)
+Proof
+  cheat
+QED
+
+(* One round of memory dead-store elimination, at the boundary of
+   dse_one_round, whose B this is. *)
+Theorem dse_round_cut_pair:
+  ^(cut_pair dse_one_round
+      (first (fn v => fst (dest_var v) = "B")
+         (free_vars (concl (SPEC_ALL dse_one_round)))))
+Proof
+  cheat
+QED
+
+(* The positions are those of scfg_run_pulls_back. *)
+Theorem scfg_cut_pair:
+  MEM j [6; 12; 22:num] ==> ^(cut_pair scfg_run_stage ``scfg_run_frame``)
+Proof
+  cheat
+QED
+
+(* The relation is the one m2v_run_stage's proof runs over, read off
+   m2v_stopped_pullback.  It names the function supply of the rewrite, which
+   the stage does not: as in m2v_stage_dispatch some supply gives the
+   pass's output. *)
+val m2v_pull = rand (snd (dest_imp (concl
+  (SPEC_ALL o2DseSkeletonGenScratchTheory.m2v_stopped_pullback))));
+
+Theorem m2v_cut_pair:
+  ^(let val (hyps, pair) = dest_imp (beta (cut_pair m2v_run_stage m2v_pull))
+    in mk_imp (hyps, mk_exists (``fsup:ir_function -> ir_supply``, pair)) end)
 Proof
   cheat
 QED

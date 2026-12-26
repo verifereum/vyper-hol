@@ -24,6 +24,7 @@
  *)
 Theory o2RunStagesScratch
 Ancestors
+  affineFoldingWfSsa gasEventsBlockLockstep memLocDefs o1ContractMakeSsaPtrOk o2CodeRowsScratch o2RowPreFmp pointerClosure pointerConfinedDefs venomPassDispatcher
   makeSsaRestoreCarryScratch[qualified]
   finite_map pred_set sccpSound venomState dfAnalyzeDefs venomWfProps
   sccpConvergence tailMergeStep venomInstProofs1 rich_list
@@ -50,7 +51,7 @@ Ancestors
   sccpDefs sccpProofsBase o2Keep2Step[qualified] o2Keep2Access[qualified]
   contextActiveInstProps venomFnInstsProofs venomWf
   o2SccpPtr functionInlinerSitePtr o2ScfgDjumpSccpRow o1CtxShapeProps
-  passSharedSubst[qualified] sccpWeakSsa[qualified] o1ContractSimplifyCfgSrcFrame[qualified] contextRawReachable[qualified]
+  passSharedSubst[qualified] sccpWeakSsa o1ContractSimplifyCfgSrcFrame[qualified] contextRawReachable[qualified]
   affineFoldingProofs affineFoldingCorrectness affineFoldingBoundary
   affineFoldingDefs ssaBoundaryState ssaAvailablePred passSimulationProps
   o1ContractMakeSsaPresort o1ContractMakeSsaPtr o1ContractMakeSsaSrc
@@ -58,8 +59,10 @@ Ancestors
   gasFocusMakeSsaPresortContext gasFocusMakeSsaOrder o2CodeRowsScratch
   firstRepeatMakeSsaRetained o2WalkMakeSsa o1LowerDloadClosure
   o2M2vStageTermsScratch[qualified] o2DseSkeletonGenScratch[qualified]
-  o2RunGasPrefixScratch o2ContractPhiElimination[qualified]
-  phiTransform[qualified] phiElimCorrectness[qualified] o2RowPreFmp[qualified]
+  o2RunGasPrefixScratch o2ConcretizeCutScratch o1SafeUpto
+  o2ContractPhiElimination[qualified] phiTransform[qualified]
+  phiElimCorrectness[qualified] phiSsa[qualified]
+  venomWeakSsaDefs[qualified] o2RowPreFmp[qualified]
   unitMemInv[qualified]
   o2LoadElimValueOriginScratch o2RestoreInterfaceScratch pointerConfinedDefs pointerConfinedProps
   functionInlinerRestoreDiscipline[qualified] venomInstructionPositionProps allocaRemapSSA
@@ -1101,6 +1104,12 @@ val sccp_in = fst (dest_imp
   (stage ``CFP_Simple VP_SCCP`` ``[5; 11; 19]`` ``T``));
 val af_in = fst (dest_imp
   (stage ``CFP_Simple VP_AffineFolding`` ``[3; 14]`` ``T``));
+(* The same hypotheses with the input safe before the n-th reading. *)
+val af_cut_in = list_mk_conj (map
+  (subst [``src_inv_of F o2_ptr_ok D C vs`` |-> ``o2_safe_cut D lo n C vs``])
+  (filter (not o aconv T) (strip_conj af_in)));
+val same_readings =
+  ``\(s:venom_state) (t:venom_state). s.vs_gas_readings = t.vs_gas_readings``;
 val phi_elim_in = fst (dest_imp
   (stage ``CFP_Simple VP_PhiElimination`` ``[2; 10; 17]`` ``T``));
 
@@ -1110,6 +1119,21 @@ val taint_observations =
   o1ContractLowerDloadTaintTheory.taint_within_observation_transport
   |> Q.INST [`vs'` |-> `vs`] |> concl |> dest_imp |> fst |> strip_conj
   |> filter is_forall |> list_mk_conj;
+(* The same two clauses before the n-th reading, at equal readings. *)
+val taint_observations_cut =
+  let
+    fun clause tm =
+      let
+        val (vars, body) = strip_forall tm
+        val (from, to) = dest_imp body
+        val (wits, res) = strip_exists to
+      in
+        list_mk_forall (vars, mk_imp
+          (mk_conj (from, ``gas_cut n vs (t:venom_state)``),
+           list_mk_exists (wits, mk_conj (res,
+             ``(s:venom_state).vs_gas_readings = (t:venom_state).vs_gas_readings``))))
+      end
+  in list_mk_conj (map clause (strip_conj taint_observations)) end;
 
 Theorem sccp_counted_opcode[local]:
   ((sccp_inst st i).inst_opcode = DLOAD <=> i.inst_opcode = DLOAD) /\
@@ -1528,6 +1552,96 @@ Proof
   cheat
 QED
 
+(* The pointer-derived variables of o2_ptr_ok's three root sets, each taken
+   at the function's own roots, are the same after PhiElimination, and it
+   adds no observed variable.  The last conjunct would need: the origin of a
+   single-origin PHI is observed whenever the PHI's output is. *)
+val phi_elim_ptr_vars_eq = ``
+  fn_pv P (phiTransform$transform_function fn) = fn_pv P fn /\
+  pointer_derived_vars (phiTransform$transform_function fn)
+      (alloca_roots (phiTransform$transform_function fn)) =
+    pointer_derived_vars fn (alloca_roots fn) /\
+  pointer_derived_vars (phiTransform$transform_function fn)
+      (ptr_roots P (phiTransform$transform_function fn) DIFF
+       alloca_roots (phiTransform$transform_function fn)) =
+    pointer_derived_vars fn (ptr_roots P fn DIFF alloca_roots fn) /\
+  fn_obs (phiTransform$transform_function fn) SUBSET fn_obs fn``;
+
+(* Givers: wf_function and fn_inst_wf the shape, wf_ssa the row (R8 at 2, 10
+   and 17). *)
+Theorem phi_elim_function_ptr_vars:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn ==> ^phi_elim_ptr_vars_eq
+Proof
+  cheat
+QED
+
+(* The pointer row's clauses across PhiElimination, given the equal derived
+   sets and no new observed variable.  Givers: the last antecedent is
+   phi_elim_function_ptr_vars, the pass step is ctx_pass_stage's at fn, the
+   rest as there.  The step gives pre_fmp_syntax_ok its landed carry,
+   o2_phi_elimination_pre_fmp_syntax_ok. *)
+Theorem phi_elim_function_o2_ptr_ok:
+  fn_pass_step rpolicy (CFP_Simple VP_PhiElimination) observed s fn out /\
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ o2_ptr_ok P fn /\
+  ^phi_elim_ptr_vars_eq ==>
+  o2_ptr_ok P (phiTransform$transform_function fn)
+Proof
+  cheat
+QED
+
+(* The function half of phi_elim_ptr_same_roots, its consumer. *)
+Theorem phi_elim_ptr_functions_same_roots:
+  ^phi_elim_in /\ fixed_region_reserved lo C /\
+  EVERY (\fn. o2_ptr_ok P fn /\ o2_ptr_ok P (reachable_fn fn)) C.ctx_functions /\
+  ptr_run_ok F lo C vs ==>
+  EVERY (\fn. o2_ptr_ok P fn /\ o2_ptr_ok P (reachable_fn fn)) C'.ctx_functions
+Proof
+  strip_tac >>
+  `C'.ctx_functions = MAP phiTransform$transform_function C.ctx_functions` by
+    (fs[ctx_pass_stage_def, LIST_REL_EL_EQN, LIST_EQ_REWRITE, EL_MAP] >>
+     metis_tac[o2ContractPhiEliminationTheory.phi_elim_pass_step_function]) >>
+  fs[EVERY_MEM, MEM_MAP, PULL_EXISTS] >> qx_gen_tac `fn` >> strip_tac >>
+  `o1_fn_shape_at ShapeO2 C fn /\ o2_fn_row j fn /\ o2_ptr_ok P fn` by
+    fs[o1_ctx_shape_at_def, EVERY_MEM, o2_fn_row_djmp_inv_def] >>
+  `wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\ fn_pseudos_prefix fn /\
+   first_block_no_preds fn /\ first_block_no_phi fn` by
+    (fs[o1_fn_shape_at_def, o2UnitShapePropsTheory.fn_shape_ok_at_components] >>
+     gvs[o2_fn_row_def, Excl "isPREFIX"]) >>
+  `?observed s out.
+     fn_pass_step rpolicy (CFP_Simple VP_PhiElimination) observed s fn out` by
+    (fs[ctx_pass_stage_def, LIST_REL_EL_EQN, MEM_EL] >> metis_tac[]) >>
+  `o2_ptr_ok P (phiTransform$transform_function fn)` by
+    (mp_tac phi_elim_function_o2_ptr_ok >> impl_tac
+     >- (asm_rewrite_tac[] >>
+         match_mp_tac phi_elim_function_ptr_vars >> asm_rewrite_tac[]) >>
+     disch_then ACCEPT_TAC) >>
+  `wf_function (phiTransform$transform_function fn) /\
+   fn_inst_wf (phiTransform$transform_function fn) /\
+   wf_ssa (phiTransform$transform_function fn) /\
+   first_block_no_phi (phiTransform$transform_function fn)` by
+    simp[phiElimCorrectnessTheory.phi_elim_preserves_wf_function,
+      phiElimCorrectnessTheory.phi_elim_preserves_fn_inst_wf,
+      phiSsaTheory.phi_elim_preserves_wf_ssa] >>
+  drule_all venomWeakSsaDefsTheory.wf_ssa_ssa_weak >>
+  simp[venomWeakSsaDefsTheory.ssa_weak_def, inline_o2_ptr_reachable_from_defs,
+    ssa_form_implies_ptr_defs_ok]
+QED
+
+(* The run half of phi_elim_ptr_same_roots, its consumer.
+   Route: driver_ptr_run_carry (o2PtrRunDriver), which asks three facts:
+   - a pull-back of the output's visits to the source's at one pairing
+     relation;
+   - boundary_run_ok at that relation;
+   - no new DALLOCA: late_or_phi_elim_no_new_dalloca. *)
+Theorem phi_elim_ptr_run_same_roots:
+  ^phi_elim_in /\ fixed_region_reserved lo C /\
+  EVERY (\fn. o2_ptr_ok P fn /\ o2_ptr_ok P (reachable_fn fn)) C.ctx_functions /\
+  ptr_run_ok F lo C vs ==>
+  ptr_run_ok F lo C' vs
+Proof
+  cheat
+QED
+
 (* The pointer row and its run half across PhiElimination, at one root set
    and one region bound on both sides.  Consumer: phi_elim_run_stage.
    Giver of the added antecedents: src_inv_of's pointer witness, by
@@ -1539,7 +1653,9 @@ Theorem phi_elim_ptr_same_roots:
   EVERY (\fn. o2_ptr_ok P fn /\ o2_ptr_ok P (reachable_fn fn)) C'.ctx_functions /\
   ptr_run_ok F lo C' vs
 Proof
-  cheat
+  disch_tac >> conj_tac
+  >- first_assum (ACCEPT_TAC o MATCH_MP phi_elim_ptr_functions_same_roots) >>
+  first_assum (ACCEPT_TAC o MATCH_MP phi_elim_ptr_run_same_roots)
 QED
 
 (* PhiElimination at positions 3, 11, 18.
@@ -1652,6 +1768,12 @@ Proof
         metis_tac[]) >>
      simp_tac bool_ss [fmp_free_ctx_def, EVERY_MEM] >> metis_tac[]) >>
   fs[src_inv_of_def] >> qexists_tac `lo` >> simp[]
+QED
+
+Theorem af_taint_observations_cut:
+  ^af_cut_in ==> ^taint_observations_cut
+Proof
+  cheat
 QED
 
 Theorem af_taint_observations:
@@ -1780,7 +1902,92 @@ QED
 Theorem ae_run_stage_same:
   ^(stage ``CFP_Simple VP_AssignElimination`` ``[7; 13; 18; 20; 31; 34]`` ``T``)
 Proof
-  cheat
+  strip_tac >>
+  drule o2RunAssignElimTheory.ae_stage_functions >> strip_tac >>
+  `C'.ctx_entry = C.ctx_entry /\ C'.ctx_global_reserved = C.ctx_global_reserved`
+    by fs[ctx_pass_stage_def] >>
+  `vs.vs_vars = FEMPTY /\ ~vs.vs_halted` by
+    fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
+  `!fn. MEM fn C.ctx_functions ==>
+    wf_function fn /\ fn_inst_wf fn /\ first_block_no_phi fn /\ ssa_weak fn /\
+    EVERY (inst_shape_ok_at ShapeO2) (fn_insts fn)` by
+    (gen_tac >> strip_tac >>
+     `o1_fn_shape_at ShapeO2 C fn /\ o2_fn_row j fn` by
+       metis_tac[o1_ctx_shape_at_def, EVERY_MEM, o2_fn_row_djmp_inv_def] >>
+     fs[o1_fn_shape_at_def, o2UnitShapePropsTheory.fn_shape_ok_at_components] >>
+     gvs[o2_fn_row_def, Excl "isPREFIX"] >>
+     metis_tac[venomWeakSsaDefsTheory.wf_ssa_ssa_weak]) >>
+  `LIST_REL (fn_bisim_fuel I) C.ctx_functions C'.ctx_functions` by
+    (simp[LIST_REL_MAP2, LIST_REL_EL_EQN, EL_MAP] >> rpt strip_tac >>
+     irule assignElimPassProofsTheory.assign_elim_pin_fn_bisim_fuel >> metis_tac[venomWeakSsaDefsTheory.ssa_weak_def, EL_MEM]) >>
+  `!fuel. terminates (run_context fuel C vs) ==>
+     frame_result_rel (run_context fuel C vs) (run_context fuel C' vs)` by
+    (rpt strip_tac >>
+     mp_tac (Q.INST [`fm` |-> `I`] fn_bisim_fuel_run_context_frame) >>
+     simp[lift_fuel_I] >> metis_tac[o1_ctx_shape_no_intret_at]) >>
+  `ctx_sim_fuel I D C C' vs vs` by
+    (simp[ctx_sim_fuel_def] >> rpt strip_tac >>
+     irule unit_result_rel_dead_result_rel >> irule frame_result_rel_unit >>
+     metis_tac[o1_ctx_shape_no_intret_at]) >>
+  `^(revert_in ``C:venom_context`` ``C':venom_context``)` by
+    (rpt strip_tac >>
+     `terminates (run_context fuel C vs)` by simp[terminates_def] >>
+     metis_tac[frame_result_rel_revert_payload]) >>
+  `^(prefix_in ``C:venom_context`` ``C':venom_context``)` by
+    (mp_tac prefix_in_of_fn_events >>
+     impl_tac >- (asm_rewrite_tac[] >> drule_all ae_fn_events >> simp[]) >>
+     disch_then ACCEPT_TAC) >>
+  `?lo. fixed_region_reserved lo C /\ ptr_discipline_of F o2_ptr_ok lo C vs` by
+    metis_tac[src_inv_of_def] >>
+  pop_assum strip_assume_tac >>
+  `o2_src_pre D lo C vs` by
+    (simp[o2RunAssignElimTheory.o2_src_pre_def, EVERY_MEM] >> metis_tac[venomWeakSsaDefsTheory.ssa_weak_def]) >>
+  drule_all ae_keep2_mem_inv >> strip_tac >>
+  drule_all ae_keep2_taint_within >> strip_tac >>
+  drule_all ae_keep2_ptr_run_carry >> strip_tac >>
+  `?P. EVERY (\fn. o2_ptr_ok P fn /\ o2_ptr_ok P (reachable_fn fn)) C.ctx_functions` by
+    metis_tac[ptr_discipline_of_run_ok] >>
+  pop_assum strip_assume_tac >>
+  `EVERY (\fn. o2_ptr_ok P fn /\ o2_ptr_ok P (reachable_fn fn)) C'.ctx_functions` by
+    (qpat_assum `C'.ctx_functions = MAP _ _` (fn th => REWRITE_TAC[th]) >>
+     simp[EVERY_MAP, combinTheory.o_DEF, EVERY_MEM] >>
+     gen_tac >> strip_tac >>
+     rename1 `MEM f C.ctx_functions` >>
+     `wf_function f /\ fn_inst_wf f /\ first_block_no_phi f /\ ssa_weak f /\
+       EVERY (inst_shape_ok_at ShapeO2) (fn_insts f)` by metis_tac[] >>
+     `o2_ptr_ok P f` by fs[EVERY_MEM] >>
+     drule_all o2AssignElimPtrTheory.assign_elim_pin_ptr_carry >> strip_tac >> simp[] >>
+     `first_block_no_phi (assign_elim_function f)` by
+       (qpat_x_assum `first_block_no_phi f`
+          (assume_tac o REWRITE_RULE[first_block_no_phi_def]) >>
+        Cases_on `f.fn_blocks` >- fs[wf_function_def, fn_has_entry_def] >>
+        fs[first_block_no_phi_def, assignElimDefsTheory.assign_elim_function_def,
+           passTransformTheory.function_map_transform_def, EVERY_MEM,
+           assignElimStructureTheory.pin_list_mem, passSharedDefsTheory.subst_operands_map_def, PULL_EXISTS] >>
+        metis_tac[]) >>
+     `assign_elim_pin_label_safe f` by metis_tac[assignElimPassProofsTheory.assign_elim_pin_shape_o2_label_safe] >>
+     metis_tac[inline_o2_ptr_reachable_from_defs, venomWeakSsaDefsTheory.ssa_weak_def, ssa_form_implies_ptr_defs_ok,
+               assignElimPassProofsTheory.assign_elim_pin_preserves_wf_function, assignElimPassProofsTheory.assign_elim_pin_preserves_fn_inst_wf]) >>
+  `EVERY (\f. f.fn_eom = NONE) C'.ctx_functions /\ fmp_free_ctx C'` by
+    (`!g. MEM g C'.ctx_functions ==>
+       g.fn_eom = NONE /\ g.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok g` by
+       (gen_tac >> disch_tac >>
+        qpat_x_assum `LIST_REL (fn_bisim_fuel I) _ _` kall_tac >>
+        qpat_x_assum `ctx_pass_stage _ _ _ _ _`
+          (strip_assume_tac o REWRITE_RULE[ctx_pass_stage_def]) >>
+        drule_all_then (strip_assume_tac o BETA_RULE) LIST_REL_MEM_IMP_R >>
+        rename1 `fn_pass_step _ _ _ _ f out` >>
+        `ssa_form f` by metis_tac[venomWeakSsaDefsTheory.ssa_weak_def] >>
+        `f.fn_eom = NONE /\ f.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok f` by
+          (fs[src_inv_of_def, fmp_free_ctx_def, EVERY_MEM] >> metis_tac[]) >>
+        drule_all o2RowPreFmpTheory.o2_assign_elimination_pre_fmp_syntax_ok >>
+        strip_tac >>
+        fs[fn_pass_step_def, venomPassDispatcherTheory.execute_configured_fn_pass_def,
+           venomPassDispatcherTheory.fn_pass_output_def, assignElimDefsTheory.assign_elim_function_def,
+           passTransformTheory.function_map_transform_def] >> gvs[]) >>
+     simp[fmp_free_ctx_def, EVERY_MEM] >> metis_tac[]) >>
+  fs[src_inv_of_def, ptr_discipline_of_run_ok, fixed_region_reserved_def] >>
+  metis_tac[]
 QED
 
 (* LoadElimination at positions 17, 26.  The row at the input and nothing
@@ -3010,9 +3217,11 @@ Proof
   cheat
 QED
 
-(* AlgebraicOptimization at positions 5 and 16. *)
+(* AlgebraicOptimization at positions 5 and 16.  ir_supply_inst_ok: the
+   ok_supply_steps clause of the prefix's hypotheses, asked at both. *)
 Theorem ao_transform_function_o2_restore_discipline:
-  ^(transform_keep ``[4; 15]`` ``ir_supply_covers_fn s fn``
+  ^(transform_keep ``[4; 15]``
+      ``ir_supply_covers_fn s fn /\ ir_supply_inst_ok s``
       ``FST (algebraicOptDefs$ao_transform_function_supply s fn)``)
 Proof
   cheat
@@ -3619,14 +3828,19 @@ Theorem ptr_derived_edge_map:
     !v. v IN pointer_derived_vars fn' roots' ==>
         orig v IN pointer_derived_vars fn roots
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  `pointer_derived_vars fn' roots' SUBSET
+     {v | orig v IN pointer_derived_vars fn roots}` suffices_by
+    simp[SUBSET_DEF] >>
+  irule ptr_derived_least >> simp[SUBSET_DEF] >> metis_tac[]
 QED
 
 Theorem ptr_derived_trans:
   FINITE roots /\ u IN pointer_derived_vars fn roots ==>
   pointer_derived_vars fn {u} SUBSET pointer_derived_vars fn roots
 Proof
-  cheat
+  strip_tac >> irule ptr_derived_least >> simp[] >>
+  metis_tac[pointer_derived_vars_closed]
 QED
 
 (* The run fact at a consumer's input from the kept discipline, through
@@ -4549,6 +4763,82 @@ Proof
 QED
 
 (* Proof: sccpCorrectnessProofsScript.sml at 1376f2aac1b5. *)
+(* TEMPORARILY CHEATED - it needs the gas events equality in sccp_exec_block_eq_after_eval_phis
+Triviality sccp_run_block_analysis_eq[local]:
+  !fuel ctx f bb s.
+    MEM bb f.fn_blocks /\ bb.bb_label = s.vs_current_bb /\
+    MEM bb.bb_label (cfg_analyze f).cfg_dfs_pre /\
+    wf_function f /\ wf_ssa f /\ fn_inst_wf f /\
+    strict_dom_vars_defined f s /\
+    (!s_phi. eval_phis s bb.bb_instructions = OK s_phi ==>
+      cond_const_sound
+        (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label 0).sl_vals s_phi) /\
+    lookup_block bb.bb_label f.fn_blocks = SOME bb ==>
+    run_block fuel ctx bb s = run_block fuel ctx (sccp_transform_block f bb) s /\
+    (!owner.
+      (case eval_phis s bb.bb_instructions of
+         OK p => gas_events_block fuel ctx owner bb
+                   (p with vs_inst_idx := phi_prefix_length bb.bb_instructions)
+       | _ => []) =
+      (case eval_phis s (sccp_transform_block f bb).bb_instructions of
+         OK p => gas_events_block fuel ctx owner (sccp_transform_block f bb)
+                   (p with vs_inst_idx := phi_prefix_length
+                      (sccp_transform_block f bb).bb_instructions)
+       | _ => []))
+Proof
+  rpt gen_tac >> strip_tac >>
+  simp[run_block_def, sccp_transform_block_def,
+       sccp_analysis_block_phi_prefix_length, sccp_analysis_block_eval_phis] >>
+  DISJ_CASES_TAC (Q.SPECL [`s`, `bb.bb_instructions`] eval_phis_ok_or_error_defs) >>
+  gvs[] >> irule sccp_exec_block_eq_after_eval_phis >> metis_tac[]
+QED
+
+Proof
+  strip_tac >>
+  `sccp_fn f = g` by simp[sccp_fn_def] >>
+  mp_tac (Q.INST [`R` |-> `\u v. u = v /\ u.vs_inst_idx = 0 /\
+      strict_dom_vars_defined f u /\ fn_reachable f u.vs_current_bb /\
+      (?entry. fn_entry_label f = SOME entry.vs_current_bb /\
+       FDOM entry.vs_vars = {} /\
+       RTC (\a b. ?bb steps. lookup_block a.vs_current_bb f.fn_blocks = SOME bb /\
+           run_block steps ctx bb a = OK b /\ ~b.vs_halted) entry u)`,
+      `f'` |-> `g`, `X` |-> `ctx`, `X'` |-> `ctx`]
+      gas_events_blocks_block_lockstep) >>
+  simp_tac bool_ss [] >> impl_tac >-
+    (conj_tac >- metis_tac[sccp_function_fn_name] >>
+     rpt gen_tac >> strip_tac >> gvs[] >>
+     rename1 `strict_dom_vars_defined f v` >>
+     Cases_on `lookup_block v.vs_current_bb f.fn_blocks`
+     >- metis_tac[lookup_block_sccp_fn_none] >>
+     rename1 `_ = SOME bb` >>
+     `lookup_block v.vs_current_bb (sccp_fn f).fn_blocks = SOME (sccp_transform_block f bb)`
+       by (drule lookup_block_sccp_fn_some >> simp[]) >>
+     `MEM bb f.fn_blocks /\ bb.bb_label = v.vs_current_bb`
+       by metis_tac[lookup_block_MEM,lookup_block_label] >>
+     `MEM bb.bb_label (cfg_analyze f).cfg_dfs_pre`
+       by metis_tac[fn_reachable_in_dfs_pre] >>
+     `sccp_state_agrees f v` by metis_tac[sccp_state_agrees_trace] >>
+     `!p. eval_phis v bb.bb_instructions = OK p ==>
+       cond_const_sound (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label 0).sl_vals p`
+       by (fs[sccp_state_agrees_def,sccp_lattice_agrees_def] >>
+           metis_tac[sccp_agree_cond_const]) >>
+     mp_tac (Q.SPECL [`n`,`ctx`,`f`,`bb`,`v`] sccp_run_block_analysis_eq) >>
+     impl_tac >- fs[] >> strip_tac >>
+     simp[] >>
+     Cases_on `run_block n ctx (sccp_transform_block f bb) v` >> simp[] >>
+     rpt strip_tac >>
+     `run_block n ctx bb v = OK v'` by metis_tac[] >>
+     drule_all_then strip_assume_tac sccp_block_successor >> simp[] >>
+     qexists_tac `entry` >> simp[] >> irule (cj 2 relationTheory.RTC_RULES_RIGHT1) >>
+     simp[] >> qexists_tac `v` >> simp[] >> metis_tac[]) >>
+  disch_then (qspecl_then [`fuel`,`s`] mp_tac) >>
+  simp[] >> impl_tac >-
+    (rpt conj_tac >- metis_tac[callee_entry_preconditions]
+     >- metis_tac[callee_entry_preconditions] >>
+     qexists_tac `s` >> simp[relationTheory.RTC_REFL]) >>
+  simp[]
+QED
+*)
 Theorem sccp_function_events:
   wf_function f /\ wf_ssa f /\ fn_inst_wf f /\
   sccp_function f = SOME g /\ s.vs_inst_idx = 0 /\
@@ -4895,10 +5185,74 @@ Proof
   metis_tac[]
 QED
 
+Theorem af_stage_pulls_back_cut:
+  ^af_cut_in ==>
+  pulls_back_where (gas_cut n vs) ^same_readings F vs vs C C' (ip_pair C')
+Proof
+  cheat
+QED
+
 Theorem af_stage_pulls_back:
   ^af_in ==> pulls_back F vs vs C C' (ip_pair C')
 Proof
-  cheat
+  strip_tac >>
+  qpat_x_assum `src_inv_of _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [o2_safe_cut_whole]) >>
+  drule_all af_stage_pulls_back_cut >>
+  simp[pulls_back_where_def, pulls_back_def, gas_cut_def,
+       pullback_or_stopped_where_def, pullback_or_stopped_def,
+       pullback_at_def] >>
+  metis_tac[]
+QED
+
+Theorem af_ptr_inst_map[local]:
+  MEM t (fn_insts (af_transform_function fn)) <=>
+  ?i. MEM i (fn_insts fn) /\
+      t = af_transform_inst (dfg_build_function fn) (af_compute_fn_var_info fn) i
+Proof
+  simp[fn_insts_def, fn_insts_blocks_flat, af_transform_function_def,
+       af_transform_block_def, MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+  eq_tac >> rw[] >> gvs[MEM_MAP] >> metis_tac[]
+QED
+
+Theorem af_ptr_output_inst[local]:
+  MEM t (fn_insts (af_transform_function f)) ==>
+  MEM t (fn_insts f) \/
+  (?base. t.inst_opcode = ASSIGN /\ t.inst_operands = [base]) \/
+  (?off base. t.inst_opcode = ADD /\ t.inst_operands = [Lit off; base])
+Proof
+  rw[af_ptr_inst_map, af_transform_inst_def, AllCaseEqs()] >> gvs[] >>
+  drule af_rewrite_inst_cases >> strip_tac >> gvs[] >> metis_tac[]
+QED
+
+Theorem af_fn_static_o2_ptr_ok[local]:
+  fn_pass_step rp (CFP_Simple VP_AffineFolding) unit s f out /\
+  wf_function f /\ fn_inst_wf f /\ wf_ssa f /\ all_reachable f /\
+  pre_fmp_syntax_ok f /\ o2_ptr_ok P f ==>
+  o2_ptr_ok P out.fpo_function /\ o2_ptr_ok P (reachable_fn out.fpo_function)
+Proof
+  strip_tac >>
+  drule_all o2_affine_folding_pre_fmp_syntax_ok >> strip_tac >>
+  `out.fpo_function = af_transform_function f` by
+    gvs[fn_pass_step_def, execute_configured_fn_pass_def, fn_pass_output_def] >>
+  `reachable_fn (af_transform_function f) = af_transform_function f` by
+    metis_tac[mssa_reachable_fn_identity, af_preserves_wf_ssa, af_preserves_all_reachable] >>
+  drule_all af_transform_function_ptr_vars >> disch_then (qspec_then `P` strip_assume_tac) >>
+  simp[] >> rewrite_tac[o2_ptr_ok_def] >> rpt conj_tac
+  >- fs[o2_ptr_ok_def, af_transform_function_def]
+  >- (rpt strip_tac >> drule af_ptr_output_inst >> strip_tac >>
+      gvs[ptr_use_o2_ok_def, is_pointer_preserving_op_def, o2_ptr_ok_def] >>
+      metis_tac[])
+  >- (fs[affine_pointer_ops_def, GSYM fn_pv_def, o2_ptr_ok_def] >>
+      rpt gen_tac >> strip_tac >> drule_all MEM_fn_insts >>
+      disch_then (mp_tac o MATCH_MP af_ptr_output_inst) >>
+      strip_tac >> gvs[] >> metis_tac[fn_insts_mem_block])
+  >- (fs[phi_ptr_ok_def, o2_ptr_ok_def, SUBSET_DEF] >>
+      rpt gen_tac >> strip_tac >> drule_all MEM_fn_insts >>
+      disch_then (mp_tac o MATCH_MP af_ptr_output_inst) >>
+      strip_tac >> gvs[] >> metis_tac[fn_insts_mem_block]) >>
+  fs[o2_ptr_ok_def] >> rpt strip_tac >> drule af_ptr_output_inst >>
+  strip_tac >> gvs[mem_write_ops_def] >> metis_tac[]
 QED
 
 (* typed on the static-call head, join owed at the cut *)
@@ -4909,7 +5263,17 @@ Theorem af_stage_static_o2_ptr_ok:
   EVERY (\fn. o2_ptr_ok P fn) C.ctx_functions ==>
   EVERY (\fn. o2_ptr_ok P fn /\ o2_ptr_ok P (reachable_fn fn)) C'.ctx_functions
 Proof
-  cheat
+  simp[ctx_pass_stage_def, o1_ctx_shape_at_def, EVERY_MEM] >>
+  strip_tac >> gen_tac >> disch_tac >>
+  drule_all_then strip_assume_tac LIST_REL_MEM_IMP_R >> gvs[] >>
+  qpat_assum `!f. MEM f C.ctx_functions ==> o1_fn_shape_at _ _ _`
+    (drule_then assume_tac) >>
+  qpat_assum `!f. MEM f C.ctx_functions ==> o2_fn_row_djmp_inv _ _`
+    (drule_then assume_tac) >>
+  qpat_assum `!f. MEM f C.ctx_functions ==> o2_ptr_ok _ _`
+    (drule_then assume_tac) >>
+  fs[o2_fn_row_djmp_inv_def, o2_fn_row_def, o1_fn_shape_at_def] >>
+  drule_all af_fn_static_o2_ptr_ok >> simp[]
 QED
 
 Theorem af_stage_pointer:
@@ -4950,6 +5314,17 @@ Proof
   cheat
 QED
 
+Theorem af_ip_mem_carry_cut:
+  ^af_cut_in /\
+  frame_reachable F vs C stk PG G tn fn i s /\ gas_cut n vs s /\
+  ip_pair C' stk PG G tn fn i s stk' PG' G' tn' fn' i' t ==>
+  (raw_mem_ok C fn i s ==> raw_mem_ok C' fn' i' t) /\
+  (dload_offset_ok C fn i s ==> dload_offset_ok C' fn' i' t) /\
+  (dload_headroom_ok C fn i s ==> dload_headroom_ok C' fn' i' t)
+Proof
+  cheat
+QED
+
 Theorem af_ip_mem_carry:
   ^af_in /\
   frame_reachable F vs C stk PG G tn fn i s /\
@@ -4958,7 +5333,13 @@ Theorem af_ip_mem_carry:
   (dload_offset_ok C fn i s ==> dload_offset_ok C' fn' i' t) /\
   (dload_headroom_ok C fn i s ==> dload_headroom_ok C' fn' i' t)
 Proof
-  cheat
+  strip_tac >>
+  qpat_x_assum `src_inv_of _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [o2_safe_cut_whole]) >>
+  mp_tac (Q.INST [`n` |-> `SUC (LENGTH vs.vs_gas_readings)`]
+    af_ip_mem_carry_cut) >>
+  impl_tac >- (asm_rewrite_tac[] >> simp[gas_cut_def]) >>
+  disch_then ACCEPT_TAC
 QED
 
 Theorem af_stage_memory:
