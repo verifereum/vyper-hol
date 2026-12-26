@@ -78,7 +78,42 @@ Theorem ao_transform_insts_supply_every:
   ao_visit ra targets (fn,s) p = (fn',s') ==>
   EVERY P (fn_insts fn')
 Proof
-  cheat
+  strip_tac >> PairCases_on `p` >> Cases_on `FIND (\i. i.inst_id = p2) (fn_insts fn)`
+  >- gvs[ao_visit_def] >> rename1 `FIND _ _ = SOME i` >>
+  Cases_on `ao_alloc_fresh s` >> rename1 `ao_alloc_fresh s = (fr,next)` >>
+  qabbrev_tac `live = ao_live_targets (dfg_build_function fn) targets` >>
+  qabbrev_tac `d = dfg_build_function (ao_put p2 [ao_resolve_iszero_inst live i] fn)` >>
+  qabbrev_tac `out = ao_transform_inst d ra p0 p1 live fr i` >>
+  `EVERY P out` by (fs[Abbr `out`, Abbr `live`] >> drule venomInstTheory.FIND_MEM >> fs[EVERY_MEM] >> metis_tac[]) >>
+  `fn_insts (ao_put p2 out fn) =
+     FLAT (MAP (\j. if j.inst_id = p2 then out else [j]) (fn_insts fn))` by
+    simp[ao_put_def, fn_insts_def, venomFnInstsProofsTheory.fn_insts_blocks_flat, MAP_MAP_o,
+         combinTheory.o_DEF, MAP_FLAT, rich_listTheory.FLAT_FLAT] >>
+  `EVERY P (fn_insts (ao_put p2 out fn))` by
+    (simp[EVERY_FLAT, EVERY_MAP] >> ONCE_REWRITE_TAC[EVERY_MEM] >> rpt strip_tac >> simp[] >> IF_CASES_TAC >> fs[EVERY_MEM]) >>
+  Cases_on `~is_comparator i.inst_opcode` >-
+    (mp_tac (Q.INST [`g` |-> `fn`, `supply` |-> `s`, `supply'` |-> `next`, `id` |-> `p2`,
+       `lbl` |-> `p0`, `idx` |-> `p1`] ao_visit_one_put) >>
+      fs[Abbr `out`, Abbr `d`, Abbr `live`] >> strip_tac >> gvs[]) >>
+  `ao_cmp_flip_function_supply d next out (ao_put p2 out fn) = (fn',s')` by
+    fs[ao_visit_def, LET_THM, Abbr `out`, Abbr `d`, Abbr `live`] >>
+  Cases_on `ao_cmp_flip_scan d out` >> PairCases_on `r` >>
+  Cases_on `NULL q` >- gvs[ao_cmp_flip_function_supply_def] >>
+  Cases_on `ao_name_inserts_supply next r1` >> gvs[ao_cmp_flip_function_supply_def] >>
+  simp[NoAsms, ao_cmp_flip_apply_fn_insts, EVERY_FLAT, EVERY_MAP] >> ONCE_REWRITE_TAC[EVERY_MEM] >>
+  rpt strip_tac >> rename1 `MEM x (fn_insts (ao_put _ _ _))` >> simp[] >>
+  qpat_x_assum `!u d insts flips removes inserts s0 named s1. _ ==> EVERY P (ao_cmp_flip_apply_inst flips removes named u)`
+    (qspecl_then [`x`, `d`, `out`, `q`, `r0`, `r1`, `next`, `q'`, `r`] mp_tac) >>
+  impl_tac >- (simp[] >> conj_tac >- (gvs[EVERY_MEM] >> res_tac) >>
+     Cases_on `ALOOKUP q x.inst_id` >> fs[] >> rename1 `ALOOKUP _ _ = SOME hit` >> PairCases_on `hit` >>
+     drule_then assume_tac ALOOKUP_MEM >> drule_all ao_cmp_flip_scan_flip_origin >> strip_tac >>
+     `out = [inst]` by (fs[Abbr `out`] >> metis_tac[ao_transform_inst_comparator_singleton]) >>
+     `fr "xor" = fr "not"` by
+       (drule ao_alloc_fresh_tags >> disch_then (fn th => mp_tac (Q.SPEC `"xor"` th) >> mp_tac (Q.SPEC `"not"` th)) >> simp[]) >>
+     `ao_rewrite_layout i fr out` by metis_tac[ao_transform_inst_layout, markerTheory.Abbrev_def] >>
+     `x.inst_id = p2` by (imp_res_tac venomInstTheory.FIND_P >> gvs[ao_rewrite_layout_def]) >>
+     qpat_x_assum `MEM x (fn_insts (ao_put _ _ _))` mp_tac >> simp[MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+     rpt strip_tac >> rename1 `MEM j (fn_insts fn)` >> Cases_on `j.inst_id = p2` >> fs[]) >> simp[]
 QED
 
 Theorem ao_transform_blocks_supply_every:
