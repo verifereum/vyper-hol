@@ -15,6 +15,7 @@ Ancestors
   simplifyCfgMergeExec simplifyCfgShapeCore simplifyCfgStaticInterface
   simplifyCfgDefs simplifyCfgReachuses simplifyCfgBypassClosure simplifyCfgPhiProps
   simplifyCfgMergePaths simplifyCfgStruct o2ScfgDjumpPhiFixups
+  simplifyCfgMergeClosure simplifyCfgBypassPrecondition simplifyCfgPhiRepair
   firstRepeatTargetScope o2WalkSimplifyCfgShape simplifyCfgWfssa venomFnInstsProofs
   makeSsaOrder simplifyCfgFixupStatic simplifyCfgPhiBlockSemantics
   makeSsaRestoreCarryScratch o2RestoreInterfaceScratch venomExecProofs runtimePeakMemoryCode
@@ -1205,7 +1206,24 @@ QED
 Theorem scfg_wide_supply_static:
   ^(nb ``^round_supply scfg_static scfg_normalized``)
 Proof
-  cheat
+  `!i. scfg_label_positions i ==> scfg_jnz_inst_ok i` by
+    (simp[scfg_jnz_inst_ok_def, scfg_label_positions_def] >>
+     rpt strip_tac >> gvs[] >> BasicProvers.every_case_tac >> fs[]) >>
+  rpt conj_tac
+  >- (rpt gen_tac >> strip_tac >> irule scfg_chain_normalized >> simp[scfg_chain_hyp_def])
+  >- (rpt gen_tac >> strip_tac >> irule scfg_bypass_normalized >>
+      qexistsl_tac [`a`, `b`] >> simp[scfg_bypass_hyp_def] >>
+      `LENGTH (bb_succs b) = 1` by fs[can_bypass_jump_def, num_succs_def] >>
+      Cases_on `bb_succs b` >> fs[] >> rename1 `bb_succs b = h::ts` >>
+      Cases_on `ts` >> fs[] >> metis_tac[])
+  >- (rpt gen_tac >> strip_tac >> imp_res_tac scfg_normalized_static >>
+      imp_res_tac inl_restore_scfg_block_shape >>
+      fs[scfg_normalized_def, scfg_static_def, all_reachable_def] >>
+      conj_tac
+      >- (simp[fn_phi_labels_preds_def, GSYM pred_labels_edge] >> metis_tac[]) >>
+      fs[scfg_shape_def, scfg_inst_shape_def, scfg_jnz_condition_ok_def, EVERY_MEM] >>
+      metis_tac[MEM_fn_insts]) >>
+  simp[scfg_static_wf, inl_restore_scfg_block_shape, scfg_normalized_cleanup]
 QED
 
 (* The round invariant local in o2WalkSimplifyCfgShape, same clauses. *)

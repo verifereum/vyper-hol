@@ -4328,7 +4328,7 @@ Proof
   metis_tac[inl_restore_remove_unreachable_redefined, wf_function_def]
 QED
 
-Theorem inl_restore_scfg_block_shape[local]:
+Theorem inl_restore_scfg_block_shape:
   scfg_static f ==>
   EVERY (\bb. bb_well_formed bb /\
     extend_window_targets (LAST bb.bb_instructions) = get_successors (LAST bb.bb_instructions)) f.fn_blocks
