@@ -2,7 +2,7 @@ Theory firstRepeatTargetScope
 Ancestors
   loweringShapeDefs runtimePeakMemoryCode loweringCallBudgetHistory
   compileEnv fragExec emitHelperProps loweringStateRelDefs
-  simplifyCfgMergeExec unitShapeDefs venomInst list rich_list pred_set arithmetic
+  simplifyCfgMergeExec o2UnitShapeDefs unitShapeDefs venomInst list rich_list pred_set arithmetic
 
 Triviality emitted_block_instruction:
   cs_extends a b /\ MEM bb (emitted_blocks a b) /\ MEM i bb.bb_instructions ==>
@@ -99,27 +99,33 @@ Proof
   Cases_on `y` >> simp[] >> Cases_on `suffix` >> simp[]
 QED
 
-Theorem inst_shape_ok_full_targets:
-  inst_shape_ok i ==> get_successors i = extend_window_targets i
+Theorem inst_shape_ok_at_full_targets:
+  inst_shape_ok_at shape i ==> get_successors i = extend_window_targets i
 Proof
   strip_tac >>
+  `o2_label_positions_ok i` by
+    (Cases_on `shape` >> fs[inst_shape_ok_at_def, inst_shape_ok_o2_label_positions_ok]) >>
   Cases_on `i.inst_opcode = JNZ`
   >- (Cases_on `i.inst_operands` >>
       simp[extend_window_targets_def, get_successors_def, is_terminator_def,
            instruction_accessors] >>
-      fs[inst_shape_ok_def] >> drule_all jnz_condition_not_label >>
+      fs[Once o2_label_positions_ok_def] >> drule_all jnz_condition_not_label >>
       simp[scfg_nonlabel_get_label]) >>
+  Cases_on `i.inst_opcode = DJMP`
+  >- (Cases_on `i.inst_operands` >> fs[Once o2_label_positions_ok_def] >>
+      fs[extend_window_targets_def, get_successors_def, is_terminator_def,
+         instruction_accessors, scfg_nonlabel_get_label]) >>
   Cases_on `i.inst_opcode` >>
   asm_simp_tac bool_ss [extend_window_targets_def, get_successors_def,
-                       is_terminator_def, inst_shape_ok_def] >>
-  fs[inst_shape_ok_def, label_positions_ok_def] >>
+                       is_terminator_def, opcode_case_def] >>
+  fs[] >> qpat_x_assum `o2_label_positions_ok i` mp_tac >>
+  simp[Once o2_label_positions_ok_def] >> simp[Once label_positions_ok_def] >>
   simp[scfg_nonlabel_successors]
 QED
 
-(* The same at either shape.  STATED, NOT PROVED; once proved,
-   inst_shape_ok_full_targets is its ShapeO1 instance (inst_shape_ok_at_o1). *)
-Theorem inst_shape_ok_at_full_targets:
-  inst_shape_ok_at shape i ==> get_successors i = extend_window_targets i
+Theorem inst_shape_ok_full_targets:
+  inst_shape_ok i ==> get_successors i = extend_window_targets i
 Proof
-  cheat
+  mp_tac (Q.INST [`shape` |-> `ShapeO1`] inst_shape_ok_at_full_targets) >>
+  simp[inst_shape_ok_at_o1]
 QED
