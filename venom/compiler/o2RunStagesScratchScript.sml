@@ -3672,7 +3672,59 @@ Theorem load_elim_function_o2_restore_discipline:
   ^(transform_keep ``[16; 25]`` ``ir_supply_covers_fn s fn``
       ``FST (loadElimDefs$load_elim_function_supplied s fn)``)
 Proof
-  cheat
+  strip_tac >> qabbrev_tac `g = FST (loadElimDefs$load_elim_function_supplied s fn)` >>
+  qabbrev_tac `B = \b. THE (lookup_block b.bb_label g.fn_blocks)` >>
+  qabbrev_tac `c = ^le_cursor fn g` >> RULE_ASSUM_TAC (PURE_REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  `wf_function fn /\ fn_inst_wf fn` by fs[o1_fn_shape_at_def] >>
+  `wf_function g /\ fn_labels g = fn_labels fn /\ le_window_alignment {} fn g` by
+    (irule le_window_alignment_supplied >> simp[] >> metis_tac[]) >>
+  drule_all makeSsaRestoreCarryScratchTheory.restore_aligned_block_map >> disch_then (strip_assume_tac o CONJUNCT2) >>
+  mp_tac le_restore_discipline_assembly >> impl_tac >- (
+  rpt (conj_tac >- (first_assum ACCEPT_TAC ORELSE (qexists_tac `P` >> first_assum ACCEPT_TAC))) >> conj_tac
+  >- (rpt gen_tac >> disch_then (fn th => assume_tac (CONJUNCT1 th) >> strip_assume_tac th) >>
+      mp_tac (Q.INST [`a'` |-> `c oa.bb_label (a:num)`, `r'` |-> `c oc.bb_label (r:num)`] le_aligned_window_geometry) >>
+      impl_tac >- (ASM_REWRITE_TAC[] >> fs[MEM, o2_fn_row_djmp_inv_def, o2_fn_row_def, wf_ssa_def]) >> strip_tac >>
+      PURE_REWRITE_TAC[inl_restore_confined_at_positions] >> qexists_tac `v` >>
+      conj_tac >- first_assum ACCEPT_TAC >> rpt gen_tac >> strip_tac >>
+      `w IN pointer_derived_vars fn {v}` by
+        (drule_all le_aligned_pointer_subset >> simp[NoAsms, SUBSET_DEF] >> metis_tac[]) >>
+      `MEM (EL k b.bb_instructions) (fn_insts g)` by metis_tac[mem_fn_insts_intro, EL_MEM] >>
+      drule_all le_aligned_readers >> strip_tac >> rename1 `lookup_block d.bb_label g.fn_blocks = SOME t` >>
+      rename1 `EL k b.bb_instructions = EL i d.bb_instructions` >>
+      `t = B d /\ lookup_block d.bb_label fn.fn_blocks = SOME d` by metis_tac[wf_lookup_block, optionTheory.SOME_11] >>
+      `b = t /\ k = LENGTH t.bb_instructions - LENGTH d.bb_instructions + i` by
+        (match_mp_tac (Q.INST [`fn` |-> `g`] fn_inst_ids_distinct_position_unique) >>
+         ASM_REWRITE_TAC[] >> metis_tac[wf_function_def, lookup_block_MEM]) >>
+      `k = c d.bb_label i` by (PURE_REWRITE_TAC[BETA_RULE (ASSUME ``c = ^le_cursor fn g``)] >> BETA_TAC >> metis_tac[optionTheory.THE_DEF]) >>
+      `MEM (Var w) (EL i d.bb_instructions).inst_operands` by metis_tac[] >>
+      drule_all makeSsaRestoreCarryScratchTheory.restore_confined_reader_position >>
+      disch_then (DISJ_CASES_THEN2 strip_assume_tac assume_tac) >- (DISJ1_TAC >> metis_tac[]) >>
+      DISJ2_TAC >> irule (DISCH_ALL (snd (EQ_IMP_RULE (UNDISCH (Q.INST [`fn` |-> `g`]
+        makeSsaRestoreCarryScratchTheory.restore_interior_position))))) >>
+      `inl_restore_inside oa a om oc r d i <=> inl_restore_inside (B oa) (c oa.bb_label a) (MAP B om) (B oc) (c oc.bb_label r) (B d) (c d.bb_label i)` by
+        (irule makeSsaRestoreCarryScratchTheory.restore_inside_at_rank >>
+         drule le_window_alignment_positions >>
+         disch_then (assume_tac o PURE_REWRITE_RULE [SYM (BETA_RULE (ASSUME ``c = ^le_cursor fn g``))]) >>
+         qpat_assum `position_alignment _ _ c _ fn g`
+           (mp_tac o PART_MATCH (el 2 o strip_conj o fst o dest_imp)
+             makeSsaRestoreCarryScratchTheory.position_alignment_restore_interior o concl) >>
+         impl_tac >- (rpt conj_tac >> metis_tac[]) >>
+         PURE_REWRITE_TAC[MEM_MAP] >> strip_tac >> rpt conj_tac >> metis_tac[]) >> rpt conj_tac >> metis_tac[]) >>
+  rpt gen_tac >> strip_tac >> drule le_window_alignment_positions >>
+  disch_then (fn th => let val pa = PURE_REWRITE_RULE [SYM (BETA_RULE (ASSUME ``c = ^le_cursor fn g``))] th
+    in assume_tac pa >> mp_tac (PART_MATCH (el 3 o strip_conj o fst o dest_imp)
+      (Q.INST [`v` |-> `w`, `closing` |-> `oc`, `r'` |-> `c oc.bb_label (r:num)`]
+        makeSsaRestoreCarryScratchTheory.position_alignment_path_premises) (concl pa)) end) >>
+  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >-
+    (rpt gen_tac >> strip_tac >> qpat_assum `le_window_alignment _ fn g` (qspecl_then [`l`,`b`,`t`] mp_tac) >>
+     impl_tac >- ASM_REWRITE_TAC[] >> disch_then (mp_tac o CONJUNCT1) >>
+     `b.bb_instructions <> []` by metis_tac[wf_function_def, EVERY_MEM, lookup_block_MEM, bb_well_formed_def] >>
+     PURE_REWRITE_TAC[BETA_RULE (ASSUME ``c = ^le_cursor fn g``)] >> BETA_TAC >> ASM_REWRITE_TAC[optionTheory.THE_DEF] >>
+     qpat_assum `b.bb_instructions <> []` mp_tac >> PURE_REWRITE_TAC[GSYM LENGTH_NIL] >> decide_tac) >>
+    simp[MEM] >> rpt strip_tac >> ASM_REWRITE_TAC[] >> drule terminator_opcode_cases >> simp[]) >>
+  strip_tac >> irule makeSsaRestoreCarryScratchTheory.restore_unwritten_path_pullback >> ASM_REWRITE_TAC[] >> conj_tac
+  >- (qexists_tac `old` >> ASM_REWRITE_TAC[]) >> qexistsl_tac [`c`,`g`,`k`,`w`,`c oc.bb_label r`,`out`] >> ASM_REWRITE_TAC[]) >>
+  disch_then ACCEPT_TAC
 QED
 
 (* RevertToAssert at position 22. *)
