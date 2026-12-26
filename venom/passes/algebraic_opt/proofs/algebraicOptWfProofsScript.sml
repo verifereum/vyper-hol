@@ -312,7 +312,22 @@ Theorem ao_cmp_flip_apply_inst_wf:
   inst_wf inst ==>
   EVERY inst_wf (ao_cmp_flip_apply_inst flips removes named inst)
 Proof
-  cheat
+  strip_tac >> drule_all ao_cmp_flip_scan_lookup_safety >> strip_tac >>
+  Cases_on `ALOOKUP flips inst.inst_id`
+  >- (Cases_on `MEM inst.inst_id removes`
+      >- (`inst.inst_opcode = ISZERO` by res_tac >>
+          gvs[ao_cmp_flip_apply_inst_def, inst_wf_def]) >>
+      Cases_on `ALOOKUP named inst.inst_id` >> simp[ao_cmp_flip_apply_inst_def] >>
+      rename1 `ALOOKUP named _ = SOME hit` >> PairCases_on `hit` >>
+      drule_all ao_name_inserts_supply_lookup_key >> simp[MEM_MAP] >>
+      disch_then (qx_choose_then `entry` strip_assume_tac) >> PairCases_on `entry` >> gvs[] >>
+      `ALOOKUP inserts inst.inst_id <> NONE` by (simp[ALOOKUP_NONE, MEM_MAP] >> goal_assum (drule_at Any) >> simp[]) >>
+      Cases_on `ALOOKUP inserts inst.inst_id` >> gvs[] >>
+      rename1 `ALOOKUP inserts _ = SOME request` >> PairCases_on `request` >>
+      `inst.inst_opcode = ASSERT` by res_tac >> gvs[inst_wf_def]) >>
+  rename1 `ALOOKUP flips _ = SOME hit` >> PairCases_on `hit` >>
+  res_tac >> fs[is_comparator_def] >> rpt (qpat_x_assum `_ \/ _` strip_assume_tac) >>
+  gvs[ao_cmp_flip_apply_inst_def, inst_wf_def]
 QED
 
 Theorem ao_expand_insts_well_formed:

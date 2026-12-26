@@ -4014,8 +4014,7 @@ Theorem ao_cmp_inserted_wf:
   ALOOKUP named inst.inst_id = SOME (out,id,v) ==>
   EVERY inst_wf (ao_cmp_flip_apply_inst flips removes named inst)
 Proof
-  strip_tac >> drule_all ao_cmp_insert_apply >> strip_tac >> simp[] >>
-  fs[inst_wf_def]
+  metis_tac[ao_cmp_flip_apply_inst_wf, algebraicOptSupplyProofsTheory.ao_fn_inst_ids_distinct_alt]
 QED
 
 (* The availability clause of ao_place through the flip, for any chunk of
