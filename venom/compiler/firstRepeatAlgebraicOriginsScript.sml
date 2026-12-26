@@ -75,7 +75,38 @@ Triviality main_insts_origin:
   ?i. MEM i (fn_insts fn) /\ MEM v i.inst_outputs /\
     i.inst_opcode <> ASSIGN /\ i.inst_opcode <> PHI
 Proof
-  cheat
+  PairCases_on `p` >> strip_tac >> fs[ao_visit_def] >>
+  Cases_on `FIND (\i. i.inst_id = p2) (fn_insts fn)` >> gvs[] >- metis_tac[] >>
+  rename1 `FIND _ _ = SOME i` >> drule venomInstTheory.FIND_MEM >> strip_tac >> drule venomInstTheory.FIND_P >> disch_then (assume_tac o BETA_RULE) >>
+  Cases_on `ao_alloc_fresh s` >> gvs[] >>
+  rename1 `ao_alloc_fresh s = (fr,s1)` >>
+  qabbrev_tac `live = ao_live_targets (dfg_build_function fn) targets` >>
+  qabbrev_tac `dfg = dfg_build_function (ao_put i.inst_id [ao_resolve_iszero_inst live i] fn)` >>
+  qabbrev_tac `out = ao_transform_inst dfg ra p0 p1 live fr i` >>
+  qabbrev_tac `put = ao_put i.inst_id out fn` >>
+  `fn_insts put = FLAT (MAP (\k. if k.inst_id = i.inst_id then out else [k]) (fn_insts fn))` by
+    simp[Abbr `put`, ao_put_def, fn_insts_def, venomFnInstsProofsTheory.fn_insts_blocks_flat,
+         MAP_MAP_o, combinTheory.o_DEF, MAP_FLAT, rich_listTheory.FLAT_FLAT] >>
+  `!k. MEM k (fn_insts put) /\ MEM v k.inst_outputs /\ k.inst_opcode <> ASSIGN /\ k.inst_opcode <> PHI ==>
+      ?u. MEM u (fn_insts fn) /\ MEM v u.inst_outputs /\ u.inst_opcode <> ASSIGN /\ u.inst_opcode <> PHI` by
+    (simp[MEM_FLAT, MEM_MAP, PULL_EXISTS] >> rpt strip_tac >> rename1 `MEM k0 (fn_insts fn)` >>
+     Cases_on `k0.inst_id = i.inst_id` >> gvs[Abbr `out`] >> metis_tac[main_inst_origin]) >>
+  `fn_inst_ids_distinct put` by
+    (simp[Abbr `put`, Abbr `out`] >> irule ao_put_ids_distinct >>
+     drule ao_alloc_fresh_props >> strip_tac >> metis_tac[ao_transform_inst_layout]) >>
+  `set out SUBSET set (fn_insts put)` by
+    (simp[SUBSET_DEF, MEM_FLAT, MEM_MAP, PULL_EXISTS] >> metis_tac[]) >>
+  drule_all ao_alloc_fresh_contract >> strip_tac >>
+  qpat_x_assum `fn_insts put = _` kall_tac >>
+  `ao_cmp_flip_function_supply (dfg_build_function put) s1 out put = (fn',s')` by
+    (qpat_x_assum `ao_cmp_flip_function_supply _ _ _ _ = _` mp_tac >>
+     simp[Abbr `put`] >> metis_tac[algebraicOptCmpScanProofsTheory.ao_visit_flip_dfg, markerTheory.Abbrev_def]) >>
+  drule algebraicOptSsaCmpProofsTheory.ao_cmp_flip_function_supply_cases >> strip_tac >> gvs[]
+  >- (first_x_assum irule >> qexists_tac `j` >> simp[]) >>
+  qpat_x_assum `MEM j (fn_insts (ao_cmp_flip_apply_fn _ _ _ _))` mp_tac >>
+  simp[algebraicOptSsaCmpProofsTheory.ao_cmp_flip_apply_fn_insts, MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+  rpt strip_tac >> `MEM v s1.irs_used_vars` by simp[] >>
+  drule_all cmp_inst_origin >> strip_tac >> first_x_assum drule_all >> simp[]
 QED
 
 (* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
