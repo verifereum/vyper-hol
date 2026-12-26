@@ -1545,6 +1545,18 @@ val phi_elim_ptr_vars_eq = ``
     pointer_derived_vars fn (ptr_roots P fn DIFF alloca_roots fn) /\
   fn_obs (phiTransform$transform_function fn) SUBSET fn_obs fn``;
 
+(* PhiElimination loses no pointer-derived variable, for any set R of pointer
+   roots that the result's set R' covers.  The three root sets of
+   phi_elim_ptr_vars_eq are instances. *)
+Theorem phi_elim_roots_pointer_vars_subset:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
+  R SUBSET ptr_roots P fn /\ R SUBSET R' /\ FINITE R' ==>
+  pointer_derived_vars fn R SUBSET
+  pointer_derived_vars (phiTransform$transform_function fn) R'
+Proof
+  cheat
+QED
+
 Theorem phi_elim_alloca_pointer_vars_subset[local]:
   wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn ==>
   pointer_derived_vars fn (alloca_roots fn) SUBSET
