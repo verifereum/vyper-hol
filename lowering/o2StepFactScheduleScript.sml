@@ -1,6 +1,5 @@
 (*
- * A step fact beside the row.  STATED, NOT PROVED: every Theorem
- * here ends in `cheat`.
+ * A step fact beside the row.
  *
  * `fact pass fn fn'` speaks of a step's pass, its input and its output
  * function.  The row contract takes it as one more hypothesis; the schedule
@@ -12,7 +11,7 @@
  *)
 Theory o2StepFactSchedule
 Ancestors
-  copyPhiVarOrigin firstRepeatAlgebraicRows firstRepeatNonassignOutputs firstRepeatSteps fnScheduleReplaceProps lowerDloadPtrStatic mem2varCorrectness mem2varProofs o1ContractMakeSsaPtrOk o1MakeSsaCfg o1ScheduleDecompHelpers o2RowMem2Var o2ScfgDjumpSccpRow[qualified] o2WalkAlgebraicContracts[qualified] o2WalkCert o2WalkCertIntro o2WalkCfgContracts[qualified] o2WalkCleanupContracts[qualified] o2WalkDseContracts[qualified] o2WalkLoadElimContracts[qualified] o2WalkLowerDloadContracts[qualified] o2WalkPhiSccpContracts[qualified] o2WalkReachable o2WalkRetpcFrame o2WalkRewriteContracts[qualified] o2WalkTailContracts[qualified] rtaSupplyProofs[qualified] stackPlanTypes unitLabelMapIdentity venomFnScheduleRunnerProps
+  copyPhiVarOrigin firstRepeatAlgebraicRows firstRepeatNonassignOutputs firstRepeatSteps fnScheduleReplaceProps lowerDloadPtrStatic mem2varCorrectness mem2varProofs o1ContractMakeSsaPtrOk o1MakeSsaCfg o1ScheduleDecompHelpers o2RowMem2Var o2ScfgDjumpSccpRow[qualified] o2WalkAlgebraicContracts[qualified] o2WalkCert o2WalkCertIntro o2WalkCfgContracts[qualified] o2WalkCleanupContracts[qualified] o2WalkDseContracts[qualified] o2WalkLoadElimContracts[qualified] o2WalkLowerDloadContracts[qualified] o2WalkPhiSccpContracts[qualified] o2WalkReachable o2WalkRetpcFrame o2WalkRewriteContracts[qualified] o2WalkTailContracts[qualified] o2WalkLinearSplitsScratch[qualified] rtaSupplyProofs[qualified] stackPlanTypes unitLabelMapIdentity venomFnScheduleRunnerProps
   o2IdleFwdTexts mem2varDefs o2ScheduleDecomp o2ScheduleDataStages
   o2ScheduleLabelHistory o2ScheduleRelabel o1PartialSchedule
   o1FnScheduleDecomp o1FnScheduleDecompHelpers fnScheduleRowContract
@@ -1742,8 +1741,12 @@ Proof
              |> SIMP_RULE (srw_ss()) []) >> simp[]
 QED
 
-(* The whole list.  Positions 0 and 37 are still owed. *)
-(* TEMPORARILY CHEATED - the two linear row contracts it cites have no built proof
+(* The guarded rows for the full O2 pass list. *)
+Theorem o2_walk_rows_linear_if:
+  !policy rpolicy.
+    resolve_o1_policy policy = SOME rpolicy ==>
+    rows_step_contracts_from_if first_o2_step_fact ShapeO2 o2_fn_row_no_djmp
+      rpolicy 0 o2_fn_passes
 Proof
   let
     fun lift_row th =
@@ -1783,13 +1786,4 @@ Proof
     simp[o2_fn_passes_def, o2_mem2var_row_contract_if,
          o2_ircf_row_contract_if, o2_ricf_row_contract_if]
   end
-QED
-*)
-Theorem o2_walk_rows_linear_if:
-  !policy rpolicy.
-    resolve_o1_policy policy = SOME rpolicy ==>
-    rows_step_contracts_from_if first_o2_step_fact ShapeO2 o2_fn_row_no_djmp
-      rpolicy 0 o2_fn_passes
-Proof
-  cheat
 QED

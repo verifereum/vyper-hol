@@ -8,7 +8,7 @@ Theory simplifyCfgCorrectness
 Ancestors
   simplifyCfgProof simplifyCfgPhi2 simplifyCfgPhiLabels simplifyCfgSsaform simplifyCfgWffn simplifyCfgJnzdist
   simplifyCfgReach simplifyCfgReachuses simplifyCfgWfssa simplifyCfgDefs cfgWf unitShapeDefs
-  venomInst venomWeakSsaDefs
+  venomInst venomWeakSsaDefs o2UnitShapeDefs
 
 Theorem simplify_cfg_pass_correct:
   wf_function fn /\ fn_inst_wf fn /\ fn_shape_ok fn /\ first_block_no_preds fn /\
@@ -65,18 +65,31 @@ QED
 
 (* The pre-walk run feeds MakeSSA, which needs its input's uses defined on
    every path. *)
+Theorem simplify_cfg_preserves_defs_reach_uses_at:
+  wf_function fn /\ fn_inst_wf fn /\ fn_shape_ok_at shape fn /\ first_block_no_preds fn /\
+  simplify_cfg_fn_ok fn ==>
+  fn_defs_reach_uses (simplify_cfg_fn fn)
+Proof
+  strip_tac >>
+  `scfg_jnz_condition_ok fn` by
+    (Cases_on `shape` >> fs[fn_shape_ok_at_def, inst_shape_ok_at_def, listTheory.EVERY_MEM] >>
+     metis_tac[fn_shape_ok_jnz_condition_ok, o2_label_positions_ok_jnz_condition_ok,
+               listTheory.EVERY_MEM]) >>
+  `scfg_reachuses_inv fn` by
+    (fs[simplifyCfgPhiRepairTheory.simplify_cfg_fn_ok_phi_safe, scfg_reachuses_inv_def] >>
+     metis_tac[]) >>
+  drule (simplify_cfg_iter_reachuses_inv |> SPEC_ALL) >>
+  simp[simplifyCfgDefsTheory.simplify_cfg_fn_def,
+    simplifyCfgDefsTheory.simplify_cfg_fn_with_labels_def, scfg_reachuses_inv_def]
+QED
+
 Theorem simplify_cfg_preserves_defs_reach_uses:
   wf_function fn /\ fn_inst_wf fn /\ fn_shape_ok fn /\ first_block_no_preds fn /\
   simplify_cfg_fn_ok fn ==>
   fn_defs_reach_uses (simplify_cfg_fn fn)
 Proof
-  strip_tac >>
-  `scfg_reachuses_inv fn` by
-    (fs[simplifyCfgPhiRepairTheory.simplify_cfg_fn_ok_phi_safe, scfg_reachuses_inv_def] >>
-     metis_tac[fn_shape_ok_jnz_condition_ok]) >>
-  drule (simplify_cfg_iter_reachuses_inv |> SPEC_ALL) >>
-  simp[simplifyCfgDefsTheory.simplify_cfg_fn_def,
-    simplifyCfgDefsTheory.simplify_cfg_fn_with_labels_def, scfg_reachuses_inv_def]
+  ACCEPT_TAC (REWRITE_RULE [fn_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] simplify_cfg_preserves_defs_reach_uses_at))
 QED
 
 (* ===== Output shape ===== *)

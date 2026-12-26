@@ -143,6 +143,21 @@ Proof
   simp[FUN_EQ_THM, o1_ctx_shape_at_def]
 QED
 
+Theorem o1_fn_shape_at_components:
+  o1_fn_shape_at shape ctx fn <=>
+  wf_function fn /\ fn_inst_wf fn /\ fn_shape_ok_at shape fn /\
+  first_block_no_preds fn /\ first_block_no_phi fn /\
+  fn_invoke_ok (ctx_fn_names ctx) fn /\ fn_label_refs_ok_at shape fn /\
+  no_dret fn /\
+  (!inst x. MEM inst (fn_insts fn) /\ inst.inst_opcode = DALLOCA /\
+            MEM x inst.inst_outputs ==> ~gas_var fn x /\ ~retpc_var fn x) /\
+  (ctx.ctx_entry = SOME fn.fn_name ==> entry_fn_no_return fn /\ entry_fn_no_params fn) /\
+  (ctx.ctx_entry <> SOME fn.fn_name ==>
+   EVERY (\inst. ~MEM inst.inst_opcode [STOP; RETURN]) (fn_insts fn))
+Proof
+  Cases_on `shape` >> simp[o1_fn_shape_at_def, o1_fn_shape_def]
+QED
+
 Theorem fn_label_refs_ok_at_cases:
   fn_label_refs_ok_at shape fn <=>
     !inst l. MEM inst (fn_insts fn) /\ MEM (Label l) inst.inst_operands /\

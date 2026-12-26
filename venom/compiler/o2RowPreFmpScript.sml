@@ -13,6 +13,7 @@ Ancestors
   o2ScfgDjumpSccp o2ScfgDjumpSccpLiteral sccpDefs sccpProofsBase sccpConvergence sccpWeakSsa
   dfAnalyzeDefs venomExecProps rtaDefs rtaSupplyProofs irSupply
   makeSsaCurrentProps fmpStepBridge venomFnScheduleRunnerProps
+  simplifyCfgCorrectness firstRepeatSimplifyOrigins firstRepeatNonassignOutputs
 
 Triviality restore_definition_from_projection:
   PERM
@@ -160,13 +161,47 @@ Proof
   fs[EVERY_MEM, Abbr `P`] >> metis_tac[]
 QED
 
-Triviality ordinary_ssa_use_has_definition:
-  wf_ssa f /\ MEM i (fn_insts f) /\ i.inst_opcode <> PHI /\ MEM (Var v) i.inst_operands ==>
-  ?d. MEM d (fn_insts f) /\ MEM v d.inst_outputs
+Theorem o2_simplify_cfg_pre_fmp_syntax_ok_defs_reach:
+  !rp unit s f out.
+    fn_pass_step rp (CFP_Simple VP_SimplifyCFG) unit s f out /\
+    pre_fmp_syntax_ok f /\
+    o1_fn_shape_at ShapeO2 unit.cu_context f /\
+    simplify_cfg_fn_ok f /\ fn_nonassign_outputs_single_def f ==>
+    pre_fmp_syntax_ok out.fpo_function
 Proof
-  fs[wf_ssa_def, def_dominates_uses_def, fn_insts_def, MEM_fn_insts_blocks_iff] >>
-  rpt strip_tac >> first_x_assum drule_all >>
-  simp[def_available_at_def] >> metis_tac[]
+  rpt gen_tac >> strip_tac >>
+  `wf_function f /\ fn_inst_wf f /\ first_block_no_preds f /\
+   fn_shape_ok_at ShapeO2 f` by fs[o1_fn_shape_at_components] >>
+  `out.fpo_function = simplify_cfg_fn f` by
+    (qpat_x_assum `fn_pass_step _ _ _ _ _ _` mp_tac >>
+     simp[fn_pass_step_def, execute_configured_fn_pass_def, simplify_cfg_fn_def,
+          AllCaseEqs()] >> rpt strip_tac >> gvs[]) >>
+  gvs[] >>
+  drule_all_then assume_tac simplify_cfg_preserves_defs_reach_uses_at >>
+  drule_then assume_tac simplify_cfg_establishes_all_reachable >>
+  `fn_nonassign_outputs_single_def (simplify_cfg_fn f)` by
+    (Cases_on `simplify_cfg_fn_with_labels f` >>
+     drule_all simplify_cfg_unique_nonassign_defs >> simp[simplify_cfg_fn_def]) >>
+  irule pre_fmp_syntax_ok_intro >> rpt strip_tac >>
+  rename1 `MEM inst (fn_insts (simplify_cfg_fn f))` >>
+  `MEM inst (fn_insts f) /\ inst.inst_opcode = SETFMP` by
+    metis_tac[scfg_pre_fmp_restore_origin] >>
+  drule_all pre_fmp_syntax_ok_restore >> strip_tac >> simp[] >>
+  qpat_assum `MEM inst (fn_insts (simplify_cfg_fn f))`
+    (strip_assume_tac o REWRITE_RULE [fn_insts_def, MEM_fn_insts_blocks_iff]) >>
+  rename1 `MEM inst bb.bb_instructions` >>
+  `fn_reachable (simplify_cfg_fn f) bb.bb_label` by metis_tac[all_reachable_def] >>
+  `def_on_all_paths (simplify_cfg_fn f) bb (SOME inst) v` by
+    (qpat_x_assum `fn_defs_reach_uses (simplify_cfg_fn f)` mp_tac >>
+     simp[fn_defs_reach_uses_def] >>
+     disch_then (qspecl_then [`bb`, `inst`] mp_tac) >> simp[]) >>
+  drule_all_then strip_assume_tac def_on_all_paths_first_witness >>
+  `MEM di (fn_insts (simplify_cfg_fn f))` by
+    (simp[fn_insts_def, MEM_fn_insts_blocks_iff] >> metis_tac[]) >>
+  `di.inst_opcode = DALLOCA /\ di.inst_outputs = [v]` by
+    metis_tac[scfg_restore_writer] >>
+  qexists_tac `di` >> simp[] >>
+  fs[fn_nonassign_outputs_single_def_filter] >> metis_tac[]
 QED
 
 Theorem o2_simplify_cfg_pre_fmp_syntax_ok:
@@ -178,28 +213,12 @@ Theorem o2_simplify_cfg_pre_fmp_syntax_ok:
     pre_fmp_syntax_ok out.fpo_function
 Proof
   rpt gen_tac >> strip_tac >>
-  `wf_function f /\ fn_inst_wf f /\ first_block_no_preds f /\
-   first_block_no_phi f /\ EVERY o2_label_positions_ok (fn_insts f)` by
-    fs[o1_fn_shape_at_def, fn_shape_ok_at_def, inst_shape_ok_at_def, EVERY_MEM] >>
-  `out.fpo_function = simplify_cfg_fn f` by
-    (qpat_x_assum `fn_pass_step _ _ _ _ _ _` mp_tac >>
-     simp[fn_pass_step_def, execute_configured_fn_pass_def, simplify_cfg_fn_def,
-          AllCaseEqs()] >> rpt strip_tac >> gvs[]) >>
-  gvs[] >>
-  `wf_ssa (simplify_cfg_fn f)` by
-    (irule simplify_cfg_fn_ssa_invariant_o2 >>
-     metis_tac[simplify_cfg_fn_ok_phi_safe, scfg_fn_ok_weak_ssa]) >>
-  irule pre_fmp_syntax_ok_intro >> rpt strip_tac >>
-  rename1 `MEM inst (fn_insts (simplify_cfg_fn f))` >>
-  `MEM inst (fn_insts f) /\ inst.inst_opcode = SETFMP` by
-    metis_tac[scfg_pre_fmp_restore_origin] >>
-  drule_all pre_fmp_syntax_ok_restore >> strip_tac >> simp[] >>
-  `?d. MEM d (fn_insts (simplify_cfg_fn f)) /\ MEM v d.inst_outputs` by
-    (irule ordinary_ssa_use_has_definition >> simp[] >> qexists_tac `inst` >> simp[]) >>
-  `d.inst_opcode = DALLOCA /\ d.inst_outputs = [v]` by
-    metis_tac[scfg_restore_writer] >>
-  qexists_tac `d` >> simp[] >>
-  irule restore_def_from_ssa >> fs[wf_ssa_def]
+  irule (Q.SPECL [`rp`, `unit`, `s`, `f`, `out`]
+    o2_simplify_cfg_pre_fmp_syntax_ok_defs_reach) >> asm_rewrite_tac [] >>
+  `first_block_no_phi f` by fs[o1_fn_shape_at_components] >>
+  `simplify_cfg_fn_ok f` by (irule scfg_fn_ok_weak_ssa >> asm_rewrite_tac []) >>
+  fs[fn_nonassign_outputs_single_def_filter, ssa_weak_def] >>
+  metis_tac[restore_def_from_ssa]
 QED
 
 Triviality allocate_writer_kept_by_assign_elimination:

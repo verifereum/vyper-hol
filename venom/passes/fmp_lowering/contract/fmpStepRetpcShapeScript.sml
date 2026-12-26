@@ -4,7 +4,7 @@ Theory fmpStepRetpcShape
 Ancestors
   fmpStepStructural fmpStepLayout fmpStepOpaque fmpStepRestrictions
 
-  fmpLowerProps fmpWfDefs venomWf venomInst unitShapeDefs o1PassContract
+  fmpLowerProps fmpWfDefs venomWf venomInst unitShapeDefs o1PassContract o2PassContract o2UnitShapeProps
   venomFnScheduleRunner irSupply list rich_list
 
 Theorem fn_cfg_edge_successor_map[local]:
@@ -32,6 +32,16 @@ Proof
   asm_simp_tac (srw_ss()) [fn_cfg_edge_successor_map]
 QED
 
+Theorem fmp_lower_function_cfg_edge_at:
+  fmp_lower_function ctx s fn = SOME (fn',s') /\ o1_fn_shape_at shape ctx fn ==>
+  fn_cfg_edge fn' = fn_cfg_edge fn
+Proof
+  strip_tac >>
+  `wf_function fn /\ first_block_no_phi fn` by fs[o1_fn_shape_at_components] >>
+  drule_all_then ACCEPT_TAC fmp_lower_function_cfg_edge
+QED
+
+
 Theorem fmp_lower_function_reachable:
   fmp_lower_function ctx s fn = SOME (fn',s') /\
   wf_function fn /\ first_block_no_phi fn ==>
@@ -42,24 +52,48 @@ Proof
   simp[FUN_EQ_THM, fn_reachable_def]
 QED
 
+Theorem fmp_lower_function_reachable_at:
+  fmp_lower_function ctx s fn = SOME (fn',s') /\ o1_fn_shape_at shape ctx fn ==>
+  fn_reachable fn' = fn_reachable fn
+Proof
+  strip_tac >>
+  `wf_function fn /\ first_block_no_phi fn` by fs[o1_fn_shape_at_components] >>
+  drule_all_then ACCEPT_TAC fmp_lower_function_reachable
+QED
+
+
+Theorem fmp_lower_function_reachable_preds_at:
+  fmp_lower_function ctx s fn = SOME (fn',s') /\ o1_fn_shape_at shape ctx fn ==>
+  reachable_preds fn' = reachable_preds fn
+Proof
+  strip_tac >> drule_all fmp_lower_function_cfg_edge_at >> strip_tac >>
+  drule_all fmp_lower_function_reachable_at >> strip_tac >>
+  drule fmp_lower_function_preserves_labels >> strip_tac >>
+  gvs[fn_labels_def] >> simp[FUN_EQ_THM, reachable_preds_def]
+QED
+
 Theorem fmp_lower_function_reachable_preds:
   fmp_lower_function ctx s fn = SOME (fn',s') /\ o1_fn_shape ctx fn ==>
   reachable_preds fn' = reachable_preds fn
 Proof
-  strip_tac >>
-  `wf_function fn /\ first_block_no_phi fn` by fs[o1_fn_shape_def] >>
-  drule_all fmp_lower_function_cfg_edge >> strip_tac >>
-  drule_all fmp_lower_function_reachable >> strip_tac >>
-  drule fmp_lower_function_preserves_labels >> strip_tac >>
-  gvs[fn_labels_def] >> simp[FUN_EQ_THM, reachable_preds_def]
+  ACCEPT_TAC (REWRITE_RULE [o1_fn_shape_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] fmp_lower_function_reachable_preds_at))
+QED
+
+Theorem fmp_lower_function_reachable_inst_at:
+  fmp_lower_function ctx s fn = SOME (fn',s') /\ o1_fn_shape_at shape ctx fn ==>
+  reachable_inst fn' = reachable_inst fn
+Proof
+  strip_tac >> drule_all fmp_lower_function_reachable_preds_at >>
+  simp[FUN_EQ_THM, reachable_inst_def]
 QED
 
 Theorem fmp_lower_function_reachable_inst:
   fmp_lower_function ctx s fn = SOME (fn',s') /\ o1_fn_shape ctx fn ==>
   reachable_inst fn' = reachable_inst fn
 Proof
-  strip_tac >> drule_all fmp_lower_function_reachable_preds >>
-  simp[FUN_EQ_THM, reachable_inst_def]
+  ACCEPT_TAC (REWRITE_RULE [o1_fn_shape_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] fmp_lower_function_reachable_inst_at))
 QED
 
 Theorem fmp_lower_inst_assign_preserved:
@@ -521,16 +555,14 @@ Proof
   simp[RIGHT_AND_OVER_OR, EXISTS_OR_THM]
 QED
 
-Theorem fmp_lower_function_reachable_phi:
-  fmp_lower_function ctx s fn = SOME (fn',s') /\ o1_fn_shape ctx fn /\
+Theorem fmp_lower_function_reachable_phi_at:
+  fmp_lower_function ctx s fn = SOME (fn',s') /\ o1_fn_shape_at shape ctx fn /\
   inst.inst_opcode = PHI ==>
   (MEM inst (fn_insts (reachable_fn fn')) <=>
    MEM inst (fn_insts (reachable_fn fn)))
 Proof
-  strip_tac >>
-  `wf_function fn /\ first_block_no_phi fn` by fs[o1_fn_shape_def] >>
-  drule_all fmp_lower_function_reachable >> strip_tac >>
-  drule_all fmp_lower_function_reachable_inst >> strip_tac >>
+  strip_tac >> drule_all fmp_lower_function_reachable_at >> strip_tac >>
+  drule_all fmp_lower_function_reachable_inst_at >> strip_tac >>
   `!i lbl. i.inst_opcode = PHI ==>
     ((?bb. MEM bb fn'.fn_blocks /\ bb.bb_label = lbl /\ MEM i bb.bb_instructions) <=>
      (?bb. MEM bb fn.fn_blocks /\ bb.bb_label = lbl /\ MEM i bb.bb_instructions))` by
@@ -541,14 +573,22 @@ Proof
   strip_tac >> metis_tac[]
 QED
 
-Theorem fmp_lower_function_reachable_assign:
+Theorem fmp_lower_function_reachable_phi:
   fmp_lower_function ctx s fn = SOME (fn',s') /\ o1_fn_shape ctx fn /\
+  inst.inst_opcode = PHI ==>
+  (MEM inst (fn_insts (reachable_fn fn')) <=>
+   MEM inst (fn_insts (reachable_fn fn)))
+Proof
+  ACCEPT_TAC (REWRITE_RULE [o1_fn_shape_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] fmp_lower_function_reachable_phi_at))
+QED
+
+Theorem fmp_lower_function_reachable_assign_at:
+  fmp_lower_function ctx s fn = SOME (fn',s') /\ o1_fn_shape_at shape ctx fn /\
   inst.inst_opcode = ASSIGN /\ MEM inst (fn_insts (reachable_fn fn)) ==>
   MEM inst (fn_insts (reachable_fn fn'))
 Proof
-  strip_tac >>
-  `wf_function fn /\ first_block_no_phi fn` by fs[o1_fn_shape_def] >>
-  drule_all fmp_lower_function_reachable >> strip_tac >>
+  strip_tac >> drule_all fmp_lower_function_reachable_at >> strip_tac >>
   gvs[MEM_reachable_fn_insts] >>
   `i.inst_opcode = ASSIGN` by metis_tac[reachable_inst_fields] >>
   gvs[reachable_inst_def] >>
@@ -556,16 +596,23 @@ Proof
   qexistsl [`bb'`, `i`] >> simp[reachable_inst_def]
 QED
 
-Theorem fmp_lower_function_reachable_seed:
-  fmp_lower_function ctx s fn = SOME (fn',s') /\ o1_fn_shape ctx fn ==>
+Theorem fmp_lower_function_reachable_assign:
+  fmp_lower_function ctx s fn = SOME (fn',s') /\ o1_fn_shape ctx fn /\
+  inst.inst_opcode = ASSIGN /\ MEM inst (fn_insts (reachable_fn fn)) ==>
+  MEM inst (fn_insts (reachable_fn fn'))
+Proof
+  ACCEPT_TAC (REWRITE_RULE [o1_fn_shape_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] fmp_lower_function_reachable_assign_at))
+QED
+
+Theorem fmp_lower_function_reachable_seed_at:
+  fmp_lower_function ctx s fn = SOME (fn',s') /\ o1_fn_shape_at shape ctx fn ==>
   ((?i. MEM i (fn_insts (reachable_fn fn')) /\ i.inst_opcode = RETPC_PARAM /\
         i.inst_id = id /\ i.inst_outputs = outputs) <=>
    (?i. MEM i (fn_insts (reachable_fn fn)) /\ i.inst_opcode = RETPC_PARAM /\
         i.inst_id = id /\ i.inst_outputs = outputs))
 Proof
-  strip_tac >>
-  `wf_function fn /\ first_block_no_phi fn` by fs[o1_fn_shape_def] >>
-  drule_all fmp_lower_function_reachable >> strip_tac >>
+  strip_tac >> drule_all fmp_lower_function_reachable_at >> strip_tac >>
   drule fmp_lower_function_seed_location >> strip_tac >>
   simp[MEM_reachable_fn_insts, PULL_EXISTS] >>
   eq_tac >> rpt strip_tac >>
@@ -576,6 +623,33 @@ Proof
   simp[SF CONJ_ss] >> strip_tac >> metis_tac[]
 QED
 
+Theorem fmp_lower_function_reachable_seed:
+  fmp_lower_function ctx s fn = SOME (fn',s') /\ o1_fn_shape ctx fn ==>
+  ((?i. MEM i (fn_insts (reachable_fn fn')) /\ i.inst_opcode = RETPC_PARAM /\
+        i.inst_id = id /\ i.inst_outputs = outputs) <=>
+   (?i. MEM i (fn_insts (reachable_fn fn)) /\ i.inst_opcode = RETPC_PARAM /\
+        i.inst_id = id /\ i.inst_outputs = outputs))
+Proof
+  ACCEPT_TAC (REWRITE_RULE [o1_fn_shape_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] fmp_lower_function_reachable_seed_at))
+QED
+
+Theorem fmp_lower_function_reachable_return_origin_at:
+  fmp_lower_function ctx s fn = SOME (fn',s') /\ o1_fn_shape_at shape ctx fn /\
+  MEM j (fn_insts (reachable_fn fn')) /\ MEM j.inst_opcode [RET; RETFMP; DRET] ==>
+  ?inst. MEM inst (fn_insts (reachable_fn fn)) /\
+    MEM inst.inst_opcode [RET; RETFMP; DRET] /\
+    LAST j.inst_operands = LAST inst.inst_operands /\
+    (NULL j.inst_operands <=> NULL inst.inst_operands)
+Proof
+  strip_tac >> drule_all fmp_lower_function_reachable_at >> strip_tac >>
+  gvs[MEM_reachable_fn_insts] >>
+  gvs[reachable_inst_fields, reachable_inst_def] >>
+  drule_at Any fmp_lower_function_return_origin >> simp[] >>
+  disch_then drule >> simp[] >> strip_tac >>
+  qexists `inst` >> simp[] >> qexistsl [`src`, `inst`] >> simp[]
+QED
+
 Theorem fmp_lower_function_reachable_return_origin:
   fmp_lower_function ctx s fn = SOME (fn',s') /\ o1_fn_shape ctx fn /\
   MEM j (fn_insts (reachable_fn fn')) /\ MEM j.inst_opcode [RET; RETFMP; DRET] ==>
@@ -584,14 +658,8 @@ Theorem fmp_lower_function_reachable_return_origin:
     LAST j.inst_operands = LAST inst.inst_operands /\
     (NULL j.inst_operands <=> NULL inst.inst_operands)
 Proof
-  strip_tac >>
-  `wf_function fn /\ first_block_no_phi fn` by fs[o1_fn_shape_def] >>
-  drule_all fmp_lower_function_reachable >> strip_tac >>
-  gvs[MEM_reachable_fn_insts] >>
-  gvs[reachable_inst_fields, reachable_inst_def] >>
-  drule_at Any fmp_lower_function_return_origin >> simp[] >>
-  disch_then drule >> simp[] >> strip_tac >>
-  qexists `inst` >> simp[] >> qexistsl [`src`, `inst`] >> simp[]
+  ACCEPT_TAC (REWRITE_RULE [o1_fn_shape_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] fmp_lower_function_reachable_return_origin_at))
 QED
 
 Theorem fmp_lower_inst_retpc_writer:
@@ -832,17 +900,15 @@ Proof
   qexists `j` >> simp[] >> metis_tac[]
 QED
 
-Theorem fmp_lower_function_reachable_assign_origin:
-  fmp_lower_function ctx s fn = SOME (fn',s') /\ o1_fn_shape ctx fn /\
+Theorem fmp_lower_function_reachable_assign_origin_at:
+  fmp_lower_function ctx s fn = SOME (fn',s') /\ o1_fn_shape_at shape ctx fn /\
   ir_supply_inst_ok s /\ ir_supply_covers_fn s fn /\ retpc_var fn x /\
   MEM j (fn_insts (reachable_fn fn')) /\ MEM x j.inst_outputs /\
   j.inst_opcode = ASSIGN ==>
   MEM j (fn_insts (reachable_fn fn))
 Proof
-  strip_tac >>
-  `wf_function fn /\ first_block_no_phi fn` by fs[o1_fn_shape_def] >>
-  drule_all fmp_lower_function_reachable >> strip_tac >>
-  `retpc_shape_ok fn` by gvs[o1_fn_shape_def, fn_shape_ok_def] >>
+  strip_tac >> drule_all fmp_lower_function_reachable_at >> strip_tac >>
+  `retpc_shape_ok fn` by gvs[o1_fn_shape_at_components, fn_shape_ok_at_components] >>
   drule retpc_shape_writer_opcodes >>
   disch_then (qspec_then `x` mp_tac) >> simp[] >> strip_tac >>
   drule_all retpc_var_supply_member >> strip_tac >>
@@ -852,6 +918,17 @@ Proof
   disch_then (qspecl_then [`x`, `i`, `bb`] mp_tac) >> simp[] >>
   (impl_tac >- metis_tac[]) >> strip_tac >>
   qexistsl [`bb'`, `i`] >> simp[]
+QED
+
+Theorem fmp_lower_function_reachable_assign_origin:
+  fmp_lower_function ctx s fn = SOME (fn',s') /\ o1_fn_shape ctx fn /\
+  ir_supply_inst_ok s /\ ir_supply_covers_fn s fn /\ retpc_var fn x /\
+  MEM j (fn_insts (reachable_fn fn')) /\ MEM x j.inst_outputs /\
+  j.inst_opcode = ASSIGN ==>
+  MEM j (fn_insts (reachable_fn fn))
+Proof
+  ACCEPT_TAC (REWRITE_RULE [o1_fn_shape_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] fmp_lower_function_reachable_assign_origin_at))
 QED
 
 Theorem copy_phi_var_seed_transport:
@@ -889,26 +966,34 @@ Proof
   gvs[retpc_var_def]
 QED
 
-Theorem fmp_lower_function_reachable_retpc_var_forward:
-  fmp_lower_function ctx s fn = SOME (fn',s') /\ o1_fn_shape ctx fn /\
+Theorem fmp_lower_function_reachable_retpc_var_forward_at:
+  fmp_lower_function ctx s fn = SOME (fn',s') /\ o1_fn_shape_at shape ctx fn /\
   retpc_var (reachable_fn fn) x ==> retpc_var (reachable_fn fn') x
 Proof
   strip_tac >>
   `!x. copy_phi_var RETPC_PARAM (reachable_fn fn) x ==>
        copy_phi_var RETPC_PARAM (reachable_fn fn') x` by
     (match_mp_tac copy_phi_var_seed_transport >> conj_tac
-     >- (rpt strip_tac >> drule_all fmp_lower_function_reachable_seed >>
+     >- (rpt strip_tac >> drule_all fmp_lower_function_reachable_seed_at >>
          disch_then (qspecl_then [`inst.inst_outputs`, `inst.inst_id`]
            (mp_tac o iffRL)) >>
          (impl_tac >- metis_tac[]) >> metis_tac[]) >>
      simp[] >> rpt strip_tac
-     >- metis_tac[fmp_lower_function_reachable_assign] >>
-     metis_tac[fmp_lower_function_reachable_phi]) >>
+     >- metis_tac[fmp_lower_function_reachable_assign_at] >>
+     metis_tac[fmp_lower_function_reachable_phi_at]) >>
   gvs[retpc_var_def]
 QED
 
-Theorem fmp_lower_function_reachable_retpc_var_reflect:
+Theorem fmp_lower_function_reachable_retpc_var_forward:
   fmp_lower_function ctx s fn = SOME (fn',s') /\ o1_fn_shape ctx fn /\
+  retpc_var (reachable_fn fn) x ==> retpc_var (reachable_fn fn') x
+Proof
+  ACCEPT_TAC (REWRITE_RULE [o1_fn_shape_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] fmp_lower_function_reachable_retpc_var_forward_at))
+QED
+
+Theorem fmp_lower_function_reachable_retpc_var_reflect_at:
+  fmp_lower_function ctx s fn = SOME (fn',s') /\ o1_fn_shape_at shape ctx fn /\
   ir_supply_inst_ok s /\ ir_supply_covers_fn s fn /\
   retpc_var (reachable_fn fn') x ==> retpc_var (reachable_fn fn) x
 Proof
@@ -918,7 +1003,7 @@ Proof
     copy_phi_var RETPC_PARAM (reachable_fn fn) x` suffices_by
     metis_tac[retpc_var_def] >>
   Induct_on `copy_phi_var` >> rpt strip_tac >> gvs[]
-  >- (drule_all fmp_lower_function_reachable_seed >>
+  >- (drule_all fmp_lower_function_reachable_seed_at >>
       disch_then (qspecl_then [`inst.inst_outputs`, `inst.inst_id`]
         (mp_tac o iffLR)) >>
       (impl_tac >- metis_tac[]) >>
@@ -927,12 +1012,40 @@ Proof
         metis_tac[retpc_var_def, copy_phi_var_rules] >>
       drule reachable_retpc_var >> strip_tac >>
       `retpc_var fn x'` by
-        metis_tac[fmp_lower_function_retpc_var_reflect] >>
-      drule_all fmp_lower_function_reachable_assign_origin >>
+        metis_tac[fmp_lower_function_retpc_var_reflect_at] >>
+      drule_all fmp_lower_function_reachable_assign_origin_at >>
       metis_tac[copy_phi_var_rules]) >>
   `MEM inst (fn_insts (reachable_fn fn))` by
-    metis_tac[fmp_lower_function_reachable_phi] >>
+    metis_tac[fmp_lower_function_reachable_phi_at] >>
   metis_tac[copy_phi_var_rules]
+QED
+
+Theorem fmp_lower_function_reachable_retpc_var_reflect:
+  fmp_lower_function ctx s fn = SOME (fn',s') /\ o1_fn_shape ctx fn /\
+  ir_supply_inst_ok s /\ ir_supply_covers_fn s fn /\
+  retpc_var (reachable_fn fn') x ==> retpc_var (reachable_fn fn) x
+Proof
+  ACCEPT_TAC (REWRITE_RULE [o1_fn_shape_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] fmp_lower_function_reachable_retpc_var_reflect_at))
+QED
+
+Theorem fmp_lower_function_retpc_returns_at:
+  fmp_lower_function ctx s fn = SOME (fn',s') /\ o1_fn_shape_at shape ctx fn /\
+  ir_supply_inst_ok s /\ ir_supply_covers_fn s fn ==>
+  !inst. MEM inst (fn_insts (reachable_fn fn')) /\
+    MEM inst.inst_opcode [RET; RETFMP; DRET] ==>
+    ?front x. inst.inst_operands = front ++ [Var x] /\
+      retpc_var (reachable_fn fn') x
+Proof
+  strip_tac >> gen_tac >> strip_tac >>
+  drule_all fmp_lower_function_reachable_return_origin_at >> strip_tac >>
+  `?front x. inst'.inst_operands = front ++ [Var x] /\
+      retpc_var (reachable_fn fn) x` by
+    (gvs[o1_fn_shape_at_components, fn_shape_ok_at_components, retpc_shape_ok_def] >> metis_tac[]) >>
+  `retpc_var (reachable_fn fn') x` by
+    metis_tac[fmp_lower_function_reachable_retpc_var_forward_at] >>
+  qexistsl [`FRONT inst.inst_operands`, `x`] >>
+  gvs[NULL_EQ] >> metis_tac[APPEND_FRONT_LAST]
 QED
 
 Theorem fmp_lower_function_retpc_returns:
@@ -943,15 +1056,26 @@ Theorem fmp_lower_function_retpc_returns:
     ?front x. inst.inst_operands = front ++ [Var x] /\
       retpc_var (reachable_fn fn') x
 Proof
-  strip_tac >> gen_tac >> strip_tac >>
-  drule_all fmp_lower_function_reachable_return_origin >> strip_tac >>
-  `?front x. inst'.inst_operands = front ++ [Var x] /\
-      retpc_var (reachable_fn fn) x` by
-    (gvs[o1_fn_shape_def, fn_shape_ok_def, retpc_shape_ok_def] >> metis_tac[]) >>
-  `retpc_var (reachable_fn fn') x` by
-    metis_tac[fmp_lower_function_reachable_retpc_var_forward] >>
-  qexistsl [`FRONT inst.inst_operands`, `x`] >>
-  gvs[NULL_EQ] >> metis_tac[APPEND_FRONT_LAST]
+  ACCEPT_TAC (REWRITE_RULE [o1_fn_shape_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] fmp_lower_function_retpc_returns_at))
+QED
+
+Theorem fmp_lower_function_retpc_phis_at:
+  fmp_lower_function ctx s fn = SOME (fn',s') /\ o1_fn_shape_at shape ctx fn /\
+  ir_supply_inst_ok s /\ ir_supply_covers_fn s fn ==>
+  !inst x y. MEM inst (fn_insts (reachable_fn fn')) /\
+    inst.inst_opcode = PHI /\ MEM (Var x) inst.inst_operands /\
+    MEM (Var y) inst.inst_operands /\ retpc_var (reachable_fn fn') x ==>
+    retpc_var (reachable_fn fn') y
+Proof
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  `MEM inst (fn_insts (reachable_fn fn))` by
+    metis_tac[fmp_lower_function_reachable_phi_at] >>
+  `retpc_var (reachable_fn fn) x` by
+    metis_tac[fmp_lower_function_reachable_retpc_var_reflect_at] >>
+  `retpc_var (reachable_fn fn) y` by
+    (gvs[o1_fn_shape_at_components, fn_shape_ok_at_components, retpc_shape_ok_def] >> metis_tac[]) >>
+  metis_tac[fmp_lower_function_reachable_retpc_var_forward_at]
 QED
 
 Theorem fmp_lower_function_retpc_phis:
@@ -962,14 +1086,31 @@ Theorem fmp_lower_function_retpc_phis:
     MEM (Var y) inst.inst_operands /\ retpc_var (reachable_fn fn') x ==>
     retpc_var (reachable_fn fn') y
 Proof
+  ACCEPT_TAC (REWRITE_RULE [o1_fn_shape_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] fmp_lower_function_retpc_phis_at))
+QED
+
+Theorem fmp_lower_function_retpc_writers_at:
+  fmp_lower_function ctx s fn = SOME (fn',s') /\ o1_fn_shape_at shape ctx fn /\
+  ir_supply_inst_ok s /\ ir_supply_covers_fn s fn ==>
+  !inst x. MEM inst (fn_insts fn') /\ MEM x inst.inst_outputs /\ retpc_var fn' x ==>
+    inst.inst_opcode = RETPC_PARAM \/
+    (inst.inst_opcode = ASSIGN /\ ?y. inst.inst_operands = [Var y] /\ retpc_var fn' y) \/
+    (inst.inst_opcode = PHI /\
+     (?y. MEM (Var y) inst.inst_operands /\ retpc_var fn' y) /\
+     (!y. MEM (Var y) inst.inst_operands ==> retpc_var fn' y))
+Proof
   strip_tac >> rpt gen_tac >> strip_tac >>
-  `MEM inst (fn_insts (reachable_fn fn))` by
-    metis_tac[fmp_lower_function_reachable_phi] >>
-  `retpc_var (reachable_fn fn) x` by
-    metis_tac[fmp_lower_function_reachable_retpc_var_reflect] >>
-  `retpc_var (reachable_fn fn) y` by
-    (gvs[o1_fn_shape_def, fn_shape_ok_def, retpc_shape_ok_def] >> metis_tac[]) >>
-  metis_tac[fmp_lower_function_reachable_retpc_var_forward]
+  `retpc_shape_ok fn` by gvs[o1_fn_shape_at_components, fn_shape_ok_at_components] >>
+  `retpc_var fn x` by metis_tac[fmp_lower_function_retpc_var_reflect_at] >>
+  drule_all fmp_lower_function_retpc_writer >> strip_tac
+  >- simp[] >>
+  gvs[] >>
+  qpat_x_assum `retpc_shape_ok fn` mp_tac >>
+  simp[retpc_shape_ok_def] >> strip_tac >>
+  qpat_x_assum `!inst x. _` (qspecl_then [`i`, `x`] mp_tac) >>
+  simp[] >>
+  metis_tac[fmp_lower_function_retpc_var_forward]
 QED
 
 Theorem fmp_lower_function_retpc_writers:
@@ -982,28 +1123,19 @@ Theorem fmp_lower_function_retpc_writers:
      (?y. MEM (Var y) inst.inst_operands /\ retpc_var fn' y) /\
      (!y. MEM (Var y) inst.inst_operands ==> retpc_var fn' y))
 Proof
-  strip_tac >> rpt gen_tac >> strip_tac >>
-  `retpc_shape_ok fn` by gvs[o1_fn_shape_def, fn_shape_ok_def] >>
-  `retpc_var fn x` by metis_tac[fmp_lower_function_retpc_var_reflect] >>
-  drule_all fmp_lower_function_retpc_writer >> strip_tac
-  >- simp[] >>
-  gvs[] >>
-  qpat_x_assum `retpc_shape_ok fn` mp_tac >>
-  simp[retpc_shape_ok_def] >> strip_tac >>
-  qpat_x_assum `!inst x. _` (qspecl_then [`i`, `x`] mp_tac) >>
-  simp[] >>
-  metis_tac[fmp_lower_function_retpc_var_forward]
+  ACCEPT_TAC (REWRITE_RULE [o1_fn_shape_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] fmp_lower_function_retpc_writers_at))
 QED
 
-Theorem fmp_lower_function_inst_id_inj:
-  fmp_lower_function ctx s fn = SOME (fn',s') /\ o1_fn_shape ctx fn /\
+Theorem fmp_lower_function_inst_id_inj_at:
+  fmp_lower_function ctx s fn = SOME (fn',s') /\ o1_fn_shape_at shape ctx fn /\
   ir_supply_inst_ok s /\ ir_supply_covers_fn s fn ==>
   !i j. MEM i (fn_insts fn') /\ MEM j (fn_insts fn') /\
         i.inst_id = j.inst_id ==> i = j
 Proof
   strip_tac >>
   `ALL_DISTINCT (FLAT (MAP (\bb. MAP (\i. i.inst_id) bb.bb_instructions) fn.fn_blocks))` by
-    gvs[o1_fn_shape_def, wf_function_def, fn_inst_ids_distinct_def] >>
+    gvs[o1_fn_shape_at_components, wf_function_def, fn_inst_ids_distinct_def] >>
   `EVERY (\bb. EVERY (\i. i.inst_id < s.irs_next_inst) bb.bb_instructions) fn.fn_blocks` by
     gvs[ir_supply_covers_fn_def, fn_ir_inst_ids_def, block_ir_inst_ids_def,
         EVERY_FLAT, EVERY_MAP] >>
@@ -1018,15 +1150,25 @@ Proof
   Induct >> simp[] >> rpt strip_tac >> gvs[MEM_MAP] >> metis_tac[]
 QED
 
-Theorem fmp_lower_function_retpc_writer_unique:
+Theorem fmp_lower_function_inst_id_inj:
   fmp_lower_function ctx s fn = SOME (fn',s') /\ o1_fn_shape ctx fn /\
+  ir_supply_inst_ok s /\ ir_supply_covers_fn s fn ==>
+  !i j. MEM i (fn_insts fn') /\ MEM j (fn_insts fn') /\
+        i.inst_id = j.inst_id ==> i = j
+Proof
+  ACCEPT_TAC (REWRITE_RULE [o1_fn_shape_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] fmp_lower_function_inst_id_inj_at))
+QED
+
+Theorem fmp_lower_function_retpc_writer_unique_at:
+  fmp_lower_function ctx s fn = SOME (fn',s') /\ o1_fn_shape_at shape ctx fn /\
   ir_supply_inst_ok s /\ ir_supply_covers_fn s fn ==>
   !i j x. MEM i (fn_insts fn') /\ MEM j (fn_insts fn') /\
     MEM x i.inst_outputs /\ MEM x j.inst_outputs /\ retpc_var fn' x ==> i = j
 Proof
   strip_tac >> rpt gen_tac >> strip_tac >>
-  `retpc_shape_ok fn` by gvs[o1_fn_shape_def, fn_shape_ok_def] >>
-  `retpc_var fn x` by metis_tac[fmp_lower_function_retpc_var_reflect] >>
+  `retpc_shape_ok fn` by gvs[o1_fn_shape_at_components, fn_shape_ok_at_components] >>
+  `retpc_var fn x` by metis_tac[fmp_lower_function_retpc_var_reflect_at] >>
   drule fmp_lower_function_retpc_writer >>
   disch_then (qspecl_then [`x`, `i`] mp_tac) >> simp[] >>
   strip_tac >>
@@ -1036,18 +1178,36 @@ Proof
   `i.inst_id = j.inst_id` by
     (qpat_x_assum `retpc_shape_ok fn` mp_tac >>
      simp[retpc_shape_ok_def] >> metis_tac[]) >>
-  metis_tac[fmp_lower_function_inst_id_inj]
+  metis_tac[fmp_lower_function_inst_id_inj_at]
+QED
+
+Theorem fmp_lower_function_retpc_writer_unique:
+  fmp_lower_function ctx s fn = SOME (fn',s') /\ o1_fn_shape ctx fn /\
+  ir_supply_inst_ok s /\ ir_supply_covers_fn s fn ==>
+  !i j x. MEM i (fn_insts fn') /\ MEM j (fn_insts fn') /\
+    MEM x i.inst_outputs /\ MEM x j.inst_outputs /\ retpc_var fn' x ==> i = j
+Proof
+  ACCEPT_TAC (REWRITE_RULE [o1_fn_shape_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] fmp_lower_function_retpc_writer_unique_at))
 QED
 
 (* The four clause interfaces above separate reachable return/PHI transport
    from full-function writer provenance.  All are validated before assembly. *)
+Theorem fmp_lower_function_retpc_shape_ok_at:
+  fmp_lower_function ctx s fn = SOME (fn',s') /\ o1_fn_shape_at shape ctx fn /\
+  ir_supply_inst_ok s /\ ir_supply_covers_fn s fn ==> retpc_shape_ok fn'
+Proof
+  strip_tac >> rewrite_tac[retpc_shape_ok_def] >>
+  conj_tac >- (match_mp_tac fmp_lower_function_retpc_returns_at >> simp[]) >>
+  conj_tac >- (match_mp_tac fmp_lower_function_retpc_phis_at >> simp[]) >>
+  conj_tac >- (match_mp_tac fmp_lower_function_retpc_writers_at >> simp[]) >>
+  match_mp_tac fmp_lower_function_retpc_writer_unique_at >> simp[]
+QED
+
 Theorem fmp_lower_function_retpc_shape_ok:
   fmp_lower_function ctx s fn = SOME (fn',s') /\ o1_fn_shape ctx fn /\
   ir_supply_inst_ok s /\ ir_supply_covers_fn s fn ==> retpc_shape_ok fn'
 Proof
-  strip_tac >> rewrite_tac[retpc_shape_ok_def] >>
-  conj_tac >- (match_mp_tac fmp_lower_function_retpc_returns >> simp[]) >>
-  conj_tac >- (match_mp_tac fmp_lower_function_retpc_phis >> simp[]) >>
-  conj_tac >- (match_mp_tac fmp_lower_function_retpc_writers >> simp[]) >>
-  match_mp_tac fmp_lower_function_retpc_writer_unique >> simp[]
+  ACCEPT_TAC (REWRITE_RULE [o1_fn_shape_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] fmp_lower_function_retpc_shape_ok_at))
 QED
