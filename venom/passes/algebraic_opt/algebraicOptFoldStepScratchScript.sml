@@ -2609,6 +2609,32 @@ Proof
   strip_tac >> metis_tac[]
 QED
 
+(* A member of the flip's output whose id is older than the supply is the
+   input's member of that id, or both are neither GAS nor INVOKE. *)
+Theorem ao_cmp_flip_kept_sites:
+  fn_inst_ids_distinct g /\ set out SUBSET set (fn_insts g) /\
+  ao_cmp_flip_function_supply (dfg_build_function g) supply out g =
+    (g',supply') /\
+  MEM j (fn_insts g') /\ j.inst_id < supply.irs_next_inst ==>
+  ?k. MEM k (fn_insts g) /\ k.inst_id = j.inst_id /\
+      (j = k \/
+       k.inst_opcode <> GAS /\ k.inst_opcode <> INVOKE /\
+       j.inst_opcode <> GAS /\ j.inst_opcode <> INVOKE)
+Proof
+  cheat
+QED
+
+(* The rewrite of a comparator writes no label. *)
+Theorem ao_transform_inst_comparator_label_free:
+  is_comparator inst.inst_opcode /\
+  MEM out (ao_transform_inst dfg ra lbl idx live fr inst) /\
+  (o2_label_positions_ok inst \/ EVERY (\op. !l. op <> Label l) inst.inst_operands) /\
+  (!v chain op. ALOOKUP live v = SOME chain /\ MEM op chain ==> ~is_label_operand op) ==>
+  EVERY (\op. !l. op <> Label l) out.inst_operands
+Proof
+  cheat
+QED
+
 (* ao_visit_tracks at one visit, of a BALANCE or a SIGNEXTEND the producer
    arm answers.  The producer arm reads no range.  Its SELFBALANCE arm takes
    its value from f0's run, not from ao_place_producer_value: the new
