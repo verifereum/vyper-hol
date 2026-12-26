@@ -930,7 +930,70 @@ Theorem scfg_wide_fix_interior:
      inl_restore_inside opening j mids closing r bb k /\
      i = fix_phi_inst (pred_labels fn bb.bb_label) (EL k bb.bb_instructions))
 Proof
-  cheat
+  strip_tac >> qabbrev_tac `repair = inl_restore_fix_block fn` >>
+  `!bb. MEM bb fn.fn_blocks ==> bb_well_formed bb` by fs[wf_function_def] >>
+  `!bb. (repair bb).bb_label = bb.bb_label` by
+    simp[Abbr`repair`, inl_restore_fix_block_def, simplifyCfgLabelPropsTheory.bb_label_fix_phis_in_block] >>
+  `!b c. MEM b fn.fn_blocks /\ MEM c fn.fn_blocks ==> (repair b = repair c <=> b = c)` by
+    (rpt strip_tac >> eq_tac >> strip_tac >> simp[] >>
+     `b.bb_label = c.bb_label` by metis_tac[] >>
+     metis_tac[same_label_same_block, wf_function_def]) >>
+  `!bb k. MEM bb fn.fn_blocks ==>
+      (inl_restore_inside opening j mids closing r bb k <=>
+       inl_restore_inside (repair opening) j (MAP repair mids) (repair closing) r (repair bb) k)` by
+    (rpt strip_tac >>
+     `MEM (repair bb) (MAP repair mids) <=> MEM bb mids` by
+       (simp[MEM_MAP] >> fs[EVERY_MEM] >> metis_tac[]) >>
+     irule restore_inside_at_rank >> simp[]) >>
+  `!bb p q. MEM bb fn.fn_blocks /\ p < LENGTH bb.bb_instructions /\
+       (EL p bb.bb_instructions).inst_opcode = PHI /\
+       (EL q bb.bb_instructions).inst_opcode <> PHI ==> p < q` by
+    (rpt strip_tac >> CCONTR_TAC >>
+     `q < p` by (Cases_on `q = p` >> fs[] >> decide_tac) >>
+     `bb_well_formed bb` by simp[] >>
+     qpat_assum `bb_well_formed bb` (mp_tac o REWRITE_RULE [bb_well_formed_def]) >>
+     metis_tac[]) >>
+  `!bb p q. MEM bb fn.fn_blocks /\ p < LENGTH bb.bb_instructions /\
+       q < LENGTH bb.bb_instructions /\ (p = q \/
+        (EL p bb.bb_instructions).inst_opcode = PHI /\
+        (EL q bb.bb_instructions).inst_opcode = PHI) ==>
+       (inl_restore_inside opening j mids closing r bb p <=>
+        inl_restore_inside opening j mids closing r bb q)` by
+    (rpt strip_tac >> simp[] >> irule restore_inside_at_rank >> simp[] >>
+     conj_tac >> strip_tac >> gvs[] >> metis_tac[LESS_ANTISYM]) >>
+  `!bb. MEM bb fn.fn_blocks ==>
+       LENGTH (repair bb).bb_instructions = LENGTH bb.bb_instructions` by
+    (simp[Abbr`repair`, inl_restore_fix_block_def] >> metis_tac[fix_phis_in_block_origin]) >>
+  simp[restore_interior_as_positions] >>
+  eq_tac >> strip_tac
+  >- (rename1 `inl_restore_inside _ _ _ _ _ b k` >>
+      `?bb. MEM bb fn.fn_blocks /\ b = repair bb` by
+        (qpat_assum `inl_restore_inside _ _ _ _ _ b k`
+           (mp_tac o MATCH_MP inl_restore_inside_block) >>
+         simp[MEM_MAP] >> fs[EVERY_MEM] >> metis_tac[]) >>
+      `k < LENGTH bb.bb_instructions` by metis_tac[] >>
+      `bb_well_formed bb` by simp[] >>
+      mp_tac (Q.INST [`bb` |-> `bb:basic_block`, `ps` |-> `pred_labels fn bb.bb_label`]
+        fix_phis_in_block_origin) >>
+      (impl_tac >- ASM_REWRITE_TAC[]) >>
+      disch_then (mp_tac o Q.SPEC `k:num` o CONJUNCT1 o CONJUNCT2) >>
+      (impl_tac >- ASM_REWRITE_TAC[]) >> disch_then (qx_choose_then `q` strip_assume_tac) >>
+      qexistsl_tac [`bb`, `q`] >>
+      `inl_restore_inside opening j mids closing r bb k` by metis_tac[] >>
+      `inl_restore_inside opening j mids closing r bb q` by metis_tac[] >>
+      fs[Abbr`repair`, inl_restore_fix_block_def]) >>
+  rename1 `inl_restore_inside opening j mids closing r bb k` >>
+  `bb_well_formed bb` by simp[] >>
+  mp_tac (Q.INST [`bb` |-> `bb:basic_block`, `ps` |-> `pred_labels fn bb.bb_label`]
+    fix_phis_in_block_origin) >>
+  (impl_tac >- ASM_REWRITE_TAC[]) >>
+  disch_then (mp_tac o Q.SPEC `k:num` o CONJUNCT2 o CONJUNCT2) >>
+  (impl_tac >- ASM_REWRITE_TAC[]) >> disch_then (qx_choose_then `q` strip_assume_tac) >>
+  qexistsl_tac [`repair bb`, `q`] >>
+  `inl_restore_inside opening j mids closing r bb q` by metis_tac[] >>
+  `inl_restore_inside (repair opening) j (MAP repair mids) (repair closing) r (repair bb) q` by
+    metis_tac[] >>
+  fs[Abbr`repair`, inl_restore_fix_block_def]
 QED
 
 (* Serves inl_restore_fix_window (:5907). *)
