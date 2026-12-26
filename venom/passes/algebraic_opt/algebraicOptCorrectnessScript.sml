@@ -3,7 +3,7 @@ Ancestors
   algebraicOptProofs algebraicOptWfProofs algebraicOptSsaProofs unitShapeDefs
   venomWf venomFnScheduleRunner
   algebraicOptDefs algebraicOptOffsetProofs algebraicOptMainRunProofs
-  algebraicOptCmpRunProofs algebraicOptMainShapeProofs
+  algebraicOptCmpRunProofs algebraicOptMainShapeProofs algebraicOptFoldStepScratch
 
 (* When the original run is not an error, an OK result may differ in
    variables taken from the supply. Terminal and abort results agree on
@@ -113,7 +113,35 @@ Theorem ao_transform_function_correct:
       (run_blocks fuel ctx fn s)
       (run_blocks fuel ctx fn' s)
 Proof
-  cheat
+  map_every qx_gen_tac [`fuel`, `ctx`, `fn`, `s`, `supply0`, `fn'`, `supply1`] >> strip_tac >>
+  qabbrev_tac `f0 = ao_offset_function fn` >>
+  `wf_function f0 /\ wf_ssa f0 /\ fn_inst_wf f0 /\ all_reachable f0` by
+    metis_tac[ao_offset_function_well_formed, ao_offset_function_ssa,
+              ao_offset_function_inst_wf, ao_offset_all_reachable, markerTheory.Abbrev_def] >>
+  `EVERY o2_label_positions_ok (fn_insts f0) /\ ir_supply_covers_fn supply0 f0` by
+    metis_tac[ao_offset_function_label_contract, ao_offset_function_coverage, markerTheory.Abbrev_def] >>
+  `fn_entry_label f0 = SOME s.vs_current_bb` by simp[Abbr `f0`, ao_offset_entry_label] >>
+  `!i x. MEM i (fn_insts f0) /\ MEM x i.inst_outputs ==> lookup_var x s = NONE` by
+    metis_tac[ao_offset_function_initial_absence, markerTheory.Abbrev_def] >>
+  `ao_ranges_sound ctx f0 s (range_analyze fn)` by
+    (mp_tac (Q.INST [`ctx` |-> `ctx`, `s0` |-> `s`, `fn` |-> `fn`] ao_offset_ranges_sound) >>
+     simp[Abbr `f0`] >> metis_tac[]) >>
+  `ao_place_inv ctx f0 s {} {} (ao_places f0) f0 supply0` by
+    (irule ao_place_inv_start >> asm_simp_tac bool_ss [] >> first_assum ACCEPT_TAC) >>
+  `ao_visit_tracks ctx f0 s (range_analyze fn) (K T)` by
+    simp[ao_visit_tracks_all, ao_visit_comparator_tracks] >>
+  Cases_on `FOLDL (ao_visit (range_analyze fn) (ao_compute_fn_iszero_targets f0))
+              (f0,supply0) (ao_places f0)` >>
+  rename1 `FOLDL _ _ _ = (g,last)` >>
+  `fn' = ao_post_flip_cmp_function g /\ supply1 = last` by
+    (qpat_x_assum `ao_transform_function_supply supply0 fn = _` mp_tac >>
+     simp[ao_transform_function_supply_def, LET_THM] >>
+     qpat_assum `Abbrev (f0 = _)` (PURE_REWRITE_TAC o single o GSYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+     asm_simp_tac (srw_ss()) []) >>
+  `run_blocks fuel ctx fn' s = run_blocks fuel ctx g s` by simp[ao_post_flip_cmp_run_blocks] >>
+  `run_blocks fuel ctx fn s = run_blocks fuel ctx f0 s` by simp[Abbr `f0`, ao_offset_run_blocks] >>
+  drule_all ao_fold_tracks >> simp[] >> strip_tac >>
+  drule_all ao_place_inv_run >> simp[]
 QED
 
 Theorem ao_preserves_ssa_form:
