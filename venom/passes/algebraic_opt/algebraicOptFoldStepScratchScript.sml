@@ -22,6 +22,7 @@ Ancestors
   list rich_list indexedLists pred_set cfgWf venomFnInstsProofs
   algebraicOptSsaTransport algebraicOptWfProofs algebraicOptShapeProofs
   algebraicOptRangeClosureProofs algebraicOptOffsetProofs rangeEvalDefs
+  algebraicOptCmpCoherenceProofs
 
 (* The ranges ra are right at every state f0's run reaches: the one thing the
    fold's texts ask of them, for the pass takes them from the function before
@@ -1062,7 +1063,70 @@ Proof
   cheat
 QED
 
-(* The comparator arm: the hypothesis of ao_visit_tracks_all and ao_fold_wf. *)
+(* The first half of the comparator visit: the put alone, before the flip.  The
+   last clause is what the flip asks of the chunk put. *)
+Theorem ao_comparator_put_inv:
+  wf_function f0 /\ wf_ssa f0 /\ fn_inst_wf f0 /\ all_reachable f0 /\
+  ao_ranges_sound ctx f0 s0 ra /\
+  ao_place_inv ctx f0 s0 truthy flipped ((lbl,idx,id)::rest) g supply /\
+  FIND (\i. i.inst_id = id) (fn_insts g) = SOME i /\
+  is_comparator i.inst_opcode /\
+  ao_alloc_fresh supply = (fr,supply') /\
+  live = ao_live_targets (dfg_build_function g)
+           (ao_compute_fn_iszero_targets f0) /\
+  dfg = dfg_build_function (ao_put id [ao_resolve_iszero_inst live i] g) /\
+  out = ao_transform_inst dfg ra lbl idx live fr i ==>
+  ao_place_inv ctx f0 s0 truthy flipped rest (ao_put id out g) supply' /\
+  !u. MEM u out /\ is_comparator u.inst_opcode ==> u.inst_id = id
+Proof
+  cheat
+QED
+
+(* The second half, the flip over the function after the put.  i is f0's
+   instruction at the visited place and out the chunk that stands there. *)
+
+(* The invariant's own clauses after the flip: all of ao_place_inv but the ids,
+   the SSA form and the places. *)
+Theorem ao_cmp_flip_inv_clauses:
+  wf_function f0 /\ wf_ssa f0 /\ fn_inst_wf f0 /\ all_reachable f0 /\
+  ao_place_inv ctx f0 s0 truthy flipped rest g supply /\
+  MEM i (fn_insts f0) /\ ~MEM i.inst_id (MAP (SND o SND) rest) /\
+  DISJOINT (set i.inst_outputs) flipped /\
+  set out SUBSET set (fn_insts g) /\
+  (!u. MEM u out /\ is_comparator u.inst_opcode ==> u.inst_id = i.inst_id) /\
+  ao_cmp_flip_scan (dfg_build_function g) out = (flips,removes,inserts) /\
+  flipped' = flipped UNION ao_cmp_flipped (dfg_build_function g) out flips /\
+  ao_cmp_flip_function_supply (dfg_build_function g) supply out g =
+    (g',supply') ==>
+  ao_fold_shape f0 s0 (truthy UNION flipped') rest g' supply' /\
+  (!x. x IN flipped' ==>
+     ?j. MEM j (fn_insts f0) /\ MEM x j.inst_outputs /\
+         ~MEM j.inst_id (MAP (SND o SND) rest)) /\
+  (!j x. MEM j (fn_insts g') /\ j.inst_opcode = ISZERO /\
+         MEM j.inst_id (MAP (\j. j.inst_id) (fn_insts f0)) /\
+         MEM (Var x) j.inst_operands ==> x NOTIN flipped')
+Proof
+  cheat
+QED
+
+Theorem ao_cmp_flip_place_inv:
+  wf_function f0 /\ wf_ssa f0 /\ fn_inst_wf f0 /\ all_reachable f0 /\
+  ao_place_inv ctx f0 s0 truthy flipped rest g supply /\
+  MEM i (fn_insts f0) /\ ~MEM i.inst_id (MAP (SND o SND) rest) /\
+  DISJOINT (set i.inst_outputs) flipped /\
+  set out SUBSET set (fn_insts g) /\
+  (!u. MEM u out /\ is_comparator u.inst_opcode ==> u.inst_id = i.inst_id) /\
+  ao_cmp_flip_scan (dfg_build_function g) out = (flips,removes,inserts) /\
+  flipped' = flipped UNION ao_cmp_flipped (dfg_build_function g) out flips /\
+  ao_cmp_flip_function_supply (dfg_build_function g) supply out g =
+    (g',supply') ==>
+  ao_place_inv ctx f0 s0 truthy flipped' rest g' supply'
+Proof
+  cheat
+QED
+
+(* The comparator arm: the hypothesis of ao_visit_tracks_all and ao_fold_wf.
+   It is ao_comparator_put_inv, then ao_cmp_flip_place_inv. *)
 Theorem ao_visit_comparator_tracks:
   !ctx f0 s0 ra. ao_visit_tracks ctx f0 s0 ra is_comparator
 Proof
