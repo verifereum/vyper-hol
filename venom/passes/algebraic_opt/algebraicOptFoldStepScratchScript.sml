@@ -697,6 +697,18 @@ Proof
   cheat
 QED
 
+(* A truthy instruction sees a variable only through zero or non-zero:
+   step_inst_result_equiv with that in place of its unread variables. *)
+Theorem ao_truthy_step_equiv:
+  inst_wf inst /\ is_truthy_inst inst.inst_opcode /\ state_equiv vars s t /\
+  (!x. MEM (Var x) inst.inst_operands ==>
+     ao_main_lookup F (lookup_var x s) (lookup_var x t)) ==>
+  lift_result (state_equiv vars) (execution_equiv vars) (execution_equiv vars)
+    (step_inst k ctx inst s) (step_inst k ctx inst t)
+Proof
+  cheat
+QED
+
 (* A chunk the put did not touch, once more variables are truthy: only truthy
    instructions of it read them, and i writes none of them.  Its run from t is
    its run from t with those variables set to their values in s, for a truthy
