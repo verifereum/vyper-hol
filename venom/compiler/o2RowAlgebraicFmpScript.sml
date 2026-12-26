@@ -131,6 +131,7 @@ QED
 *)
 Triviality ao_seq_fmp_cells:
   fn_inst_ids_distinct fn /\
+  EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts fn) /\
   ao_visit ra targets (fn,s) p = (fn',s') /\
   (!d i. MEM i (fn_insts fn) ==>
      fmp_cell (ao_resolve_iszero_inst (ao_live_targets d targets) i) = fmp_cell i) ==>
