@@ -6097,7 +6097,7 @@ QED
 
 Finalise m2v_gas_invoke_row
 
-Triviality m2v_gas_rewrite_block_parts:
+Theorem m2v_gas_rewrite_block_parts:
   ^(bnorm ``!xs x fn su.
     EVERY (\i. ~is_terminator i.inst_opcode) xs /\ is_terminator x.inst_opcode ==>
     ?xs' ins.
