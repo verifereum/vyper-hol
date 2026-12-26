@@ -1163,7 +1163,26 @@ Triviality ao_cmp_inst_label_refs:
   MEM j (algebraicOptDefs$ao_cmp_flip_apply_inst flips removes named i) ==>
   inst_label_refs_from (K F) i j
 Proof
-  cheat
+  strip_tac >>
+  Cases_on `ALOOKUP flips i.inst_id`
+  >- (Cases_on `MEM i.inst_id removes`
+      >- (`i.inst_opcode = ISZERO` by
+            (drule_all algebraicOptWfProofsTheory.ao_cmp_flip_scan_lookup_safety >>
+             metis_tac[]) >>
+          gvs[algebraicOptDefsTheory.ao_cmp_flip_apply_inst_def,
+              inst_value_operands_def]) >>
+      Cases_on `ALOOKUP named i.inst_id` >>
+      gvs[algebraicOptDefsTheory.ao_cmp_flip_apply_inst_def] >>
+      PairCases_on `x` >> gvs[algebraicOptDefsTheory.ao_cmp_flip_apply_inst_def] >>
+      Cases_on `i.inst_opcode` >> simp[inst_value_operands_def, phi_value_operands_def]) >>
+  PairCases_on `x` >>
+  imp_res_tac alistTheory.ALOOKUP_MEM >>
+  drule_all algebraicOptCmpScanProofsTheory.ao_cmp_flip_scan_flip_origin >>
+  strip_tac >> rename1 `src.inst_id = i.inst_id` >>
+  `MEM src (fn_insts fn)` by fs[pred_setTheory.SUBSET_DEF] >>
+  `src = i` by metis_tac[algebraicOptSupplyProofsTheory.ao_fn_inst_id_injective] >>
+  gvs[algebraicOptDefsTheory.ao_cmp_flip_apply_inst_def, passSharedDefsTheory.is_comparator_def] >>
+  gvs[passSharedDefsTheory.flip_comparison_opcode_def, inst_value_operands_def]
 QED
 
 Triviality ao_cmp_function_label_refs:
@@ -1174,7 +1193,26 @@ Triviality ao_cmp_function_label_refs:
   fn_labels fn' = fn_labels fn /\
   label_refs_from (K F) (fn_insts fn) (fn_insts fn')
 Proof
-  cheat
+  Cases_on `algebraicOptDefs$ao_cmp_flip_scan (dfgDefs$dfg_build_function fn) insts` >>
+  PairCases_on `r` >>
+  rename1 `algebraicOptDefs$ao_cmp_flip_scan _ _ = (flips,removes,inserts)` >>
+  Cases_on `NULL flips` >>
+  simp[algebraicOptDefsTheory.ao_cmp_flip_function_supply_def,
+       pairTheory.pair_case_eq] >> strip_tac
+  >- (gvs[] >> rpt strip_tac >> qexists_tac `j` >> simp[]) >>
+  gvs[algebraicOptDefsTheory.ao_cmp_flip_apply_fn_def, fn_labels_def,
+      MAP_MAP_o, combinTheory.o_DEF, label_refs_refl] >>
+  simp[fn_insts_def, unitShapeDefsTheory.MEM_fn_insts_blocks_iff, MEM_FLAT, MEM_MAP] >>
+  rpt strip_tac >> gvs[MEM_FLAT, MEM_MAP] >>
+  rename1 `MEM j (algebraicOptDefs$ao_cmp_flip_apply_inst _ _ _ src)` >>
+  rename1 `MEM src src_bb.bb_instructions` >>
+  `MEM src (fn_insts fn)` by
+    (simp[fn_insts_def, unitShapeDefsTheory.MEM_fn_insts_blocks_iff] >>
+     qexists_tac `src_bb` >> simp[]) >>
+  drule_all ao_cmp_inst_label_refs >> strip_tac >>
+  qexists_tac `src` >>
+  conj_tac >- (qexists_tac `src_bb` >> simp[]) >>
+  simp[] >> rpt strip_tac >> first_x_assum drule_all >> simp[]
 QED
 
 (* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
