@@ -2931,6 +2931,7 @@ QED
    branch-source lemma says a window block has no PHI
    (phi_prefix_length = 0); here its PHIs are clean. *)
 Theorem o2_restore_window_phi_no_read:
+  wf_function fn /\
   ^(nb ``^phi_window fn opening j mids closing r v``) /\
   inl_restore_confined fn opening j mids closing r /\
   w IN pointer_derived_vars fn {v} /\ MEM i (fn_insts fn) /\ i.inst_opcode = PHI ==>
