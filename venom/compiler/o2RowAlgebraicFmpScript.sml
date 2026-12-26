@@ -120,71 +120,6 @@ Proof
   simp[ao_resolve_iszero_op_def, pre_fmp_opcode_def, instruction_component_equality]
 QED
 
-(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
-Proof
-  Induct >> simp[ao_transform_insts_supply_def] >> rpt gen_tac >>
-  Cases_on `ao_alloc_fresh s` >>
-  Cases_on `ao_transform_insts_supply dfg ra lbl targets r (SUC idx) xs` >>
-  simp[] >> strip_tac >> gvs[MAP_APPEND, FLAT_APPEND, ao_main_fmp_cells] >>
-  first_x_assum drule_all >> simp[]
-QED
-*)
-Triviality ao_seq_fmp_cells:
-  fn_inst_ids_distinct fn /\
-  EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts fn) /\
-  ao_visit ra targets (fn,s) p = (fn',s') /\
-  (!d i. MEM i (fn_insts fn) ==>
-     fmp_cell (ao_resolve_iszero_inst (ao_live_targets d targets) i) = fmp_cell i) ==>
-  fmp_cells (fn_insts fn') = fmp_cells (fn_insts fn)
-Proof
-  cheat
-QED
-
-(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
-Proof
-  Induct >> simp[ao_transform_blocks_supply_def, fn_insts_blocks_def] >>
-  rpt gen_tac >>
-  Cases_on `ao_transform_block_supply dfg ra targets s h` >>
-  Cases_on `ao_transform_blocks_supply dfg ra targets r bbs` >>
-  simp[] >> strip_tac >> gvs[] >>
-  first_x_assum drule_all >> strip_tac >>
-  fs[ao_transform_block_supply_def, AllCaseEqs()] >>
-  drule ao_seq_fmp_cells >>
-  impl_tac >- (simp[AllCaseEqs()] >> metis_tac[]) >>
-  gvs[fn_insts_blocks_def, MAP_APPEND, FLAT_APPEND]
-QED
-*)
-Triviality ao_blocks_fmp_cells:
-  fn_inst_ids_distinct fn /\
-  EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts fn) /\
-  FOLDL (ao_visit ra targets) (fn,s) ps = (fn',s') /\
-  (!d i. MEM i (fn_insts fn) ==>
-     fmp_cell (ao_resolve_iszero_inst (ao_live_targets d targets) i) = fmp_cell i) ==>
-  fmp_cells (fn_insts fn') = fmp_cells (fn_insts fn)
-Proof
-  qid_spec_tac `s'` >> qid_spec_tac `fn'` >> qid_spec_tac `s` >>
-  qid_spec_tac `fn` >> Induct_on `ps` >> simp[] >>
-  rpt gen_tac >> Cases_on `ao_visit ra targets (fn,s) h` >>
-  strip_tac >> gvs[] >>
-  drule_all ao_seq_fmp_cells >> strip_tac >>
-  drule_all ao_transform_insts_supply_bound >> strip_tac >>
-  `fn_inst_ids_distinct q` by
-    (fs[ao_fn_inst_ids_distinct_alt] >>
-     metis_tac[ao_transform_insts_supply_distinct_ids]) >>
-  `!d i. MEM i (fn_insts q) ==>
-    fmp_cell (ao_resolve_iszero_inst (ao_live_targets d targets) i) = fmp_cell i` by
-    (rpt strip_tac >> Cases_on `i.inst_opcode = DALLOCA \/ pre_fmp_opcode i.inst_opcode`
-     >- gvs[ao_resolve_iszero_inst_fields] >>
-     `MEM (INL i : instruction + string list) (fmp_cells (fn_insts q))` by
-       (simp[MEM_FLAT, MEM_MAP, PULL_EXISTS] >> qexists_tac `i` >> fs[]) >>
-     `MEM (INL i : instruction + string list) (fmp_cells (fn_insts fn))` by metis_tac[] >>
-     pop_assum mp_tac >> simp[MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
-     rpt strip_tac >> rename1 `MEM (INL i) (fmp_cell src)` >>
-     Cases_on `src.inst_opcode = DALLOCA` >> gvs[] >>
-     Cases_on `pre_fmp_opcode src.inst_opcode` >> gvs[] >> metis_tac[]) >>
-  first_x_assum drule_all >> simp[]
-QED
-
 Triviality ao_cmp_apply_fmp_cells:
   (!opc w op. ALOOKUP flips i.inst_id = SOME (opc,w,op) ==>
       is_comparator i.inst_opcode /\ is_comparator opc) /\
@@ -241,6 +176,95 @@ Proof
   simp[algebraicOptSsaCmpProofsTheory.ao_cmp_flip_apply_fn_insts, MAP_FLAT,
        rich_listTheory.FLAT_FLAT, MAP_MAP_o, combinTheory.o_DEF] >>
   AP_TERM_TAC >> simp[MAP_EQ_f]
+QED
+
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
+Proof
+  Induct >> simp[ao_transform_insts_supply_def] >> rpt gen_tac >>
+  Cases_on `ao_alloc_fresh s` >>
+  Cases_on `ao_transform_insts_supply dfg ra lbl targets r (SUC idx) xs` >>
+  simp[] >> strip_tac >> gvs[MAP_APPEND, FLAT_APPEND, ao_main_fmp_cells] >>
+  first_x_assum drule_all >> simp[]
+QED
+*)
+Triviality ao_seq_fmp_cells:
+  fn_inst_ids_distinct fn /\
+  EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts fn) /\
+  ao_visit ra targets (fn,s) p = (fn',s') /\
+  (!d i. MEM i (fn_insts fn) ==>
+     fmp_cell (ao_resolve_iszero_inst (ao_live_targets d targets) i) = fmp_cell i) ==>
+  fmp_cells (fn_insts fn') = fmp_cells (fn_insts fn)
+Proof
+  PairCases_on `p` >> strip_tac >> fs[ao_visit_def] >>
+  Cases_on `FIND (\i. i.inst_id = p2) (fn_insts fn)` >> gvs[] >>
+  rename1 `FIND _ _ = SOME i` >> drule venomInstTheory.FIND_MEM >> strip_tac >>
+  drule venomInstTheory.FIND_P >> disch_then (assume_tac o BETA_RULE) >>
+  Cases_on `ao_alloc_fresh s` >> gvs[] >> rename1 `ao_alloc_fresh s = (fr,s1)` >>
+  qabbrev_tac `live = ao_live_targets (dfg_build_function fn) targets` >>
+  qabbrev_tac `dfg = dfg_build_function (ao_put i.inst_id [ao_resolve_iszero_inst live i] fn)` >>
+  qabbrev_tac `out = ao_transform_inst dfg ra p0 p1 live fr i` >>
+  qabbrev_tac `put = ao_put i.inst_id out fn` >>
+  `fn_inst_ids_distinct put` by
+    (simp[Abbr `put`, Abbr `out`] >> irule ao_put_ids_distinct >>
+     metis_tac[ao_alloc_fresh_props,ao_transform_inst_layout]) >>
+  `fn_insts put = FLAT (MAP (\k. if k.inst_id = i.inst_id then out else [k]) (fn_insts fn))` by
+    simp[Abbr `put`,ao_put_def,fn_insts_def,fn_insts_blocks_flat,MAP_MAP_o,combinTheory.o_DEF,MAP_FLAT,FLAT_FLAT] >>
+  `set out SUBSET set (fn_insts put)` by
+    (simp[pred_setTheory.SUBSET_DEF,MEM_FLAT,MEM_MAP,PULL_EXISTS] >> metis_tac[]) >>
+  `fmp_cells (fn_insts put) = fmp_cells (fn_insts fn)` by
+    (simp[MAP_FLAT,FLAT_FLAT,MAP_MAP_o,combinTheory.o_DEF] >>
+     AP_TERM_TAC >> irule MAP_CONG >> simp[] >> rpt strip_tac >>
+     IF_CASES_TAC >> simp[Abbr `out`,ao_main_fmp_cells] >>
+     fs[Abbr `live`] >> metis_tac[ao_fn_inst_id_injective]) >>
+  `ao_cmp_flip_function_supply (dfg_build_function put) s1 out put = (fn',s')` by
+    (qpat_x_assum `ao_cmp_flip_function_supply _ _ _ _ = _` mp_tac >>
+     simp[Abbr `put`] >> metis_tac[algebraicOptCmpScanProofsTheory.ao_visit_flip_dfg,markerTheory.Abbrev_def]) >>
+  metis_tac[ao_cmp_fmp_cells]
+QED
+
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
+Proof
+  Induct >> simp[ao_transform_blocks_supply_def, fn_insts_blocks_def] >>
+  rpt gen_tac >>
+  Cases_on `ao_transform_block_supply dfg ra targets s h` >>
+  Cases_on `ao_transform_blocks_supply dfg ra targets r bbs` >>
+  simp[] >> strip_tac >> gvs[] >>
+  first_x_assum drule_all >> strip_tac >>
+  fs[ao_transform_block_supply_def, AllCaseEqs()] >>
+  drule ao_seq_fmp_cells >>
+  impl_tac >- (simp[AllCaseEqs()] >> metis_tac[]) >>
+  gvs[fn_insts_blocks_def, MAP_APPEND, FLAT_APPEND]
+QED
+*)
+Triviality ao_blocks_fmp_cells:
+  fn_inst_ids_distinct fn /\
+  EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts fn) /\
+  FOLDL (ao_visit ra targets) (fn,s) ps = (fn',s') /\
+  (!d i. MEM i (fn_insts fn) ==>
+     fmp_cell (ao_resolve_iszero_inst (ao_live_targets d targets) i) = fmp_cell i) ==>
+  fmp_cells (fn_insts fn') = fmp_cells (fn_insts fn)
+Proof
+  qid_spec_tac `s'` >> qid_spec_tac `fn'` >> qid_spec_tac `s` >>
+  qid_spec_tac `fn` >> Induct_on `ps` >> simp[] >>
+  rpt gen_tac >> Cases_on `ao_visit ra targets (fn,s) h` >>
+  strip_tac >> gvs[] >>
+  drule_all ao_seq_fmp_cells >> strip_tac >>
+  drule_all ao_transform_insts_supply_bound >> strip_tac >>
+  `fn_inst_ids_distinct q` by
+    (fs[ao_fn_inst_ids_distinct_alt] >>
+     metis_tac[ao_transform_insts_supply_distinct_ids]) >>
+  `!d i. MEM i (fn_insts q) ==>
+    fmp_cell (ao_resolve_iszero_inst (ao_live_targets d targets) i) = fmp_cell i` by
+    (rpt strip_tac >> Cases_on `i.inst_opcode = DALLOCA \/ pre_fmp_opcode i.inst_opcode`
+     >- gvs[ao_resolve_iszero_inst_fields] >>
+     `MEM (INL i : instruction + string list) (fmp_cells (fn_insts q))` by
+       (simp[MEM_FLAT, MEM_MAP, PULL_EXISTS] >> qexists_tac `i` >> fs[]) >>
+     `MEM (INL i : instruction + string list) (fmp_cells (fn_insts fn))` by metis_tac[] >>
+     pop_assum mp_tac >> simp[MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+     rpt strip_tac >> rename1 `MEM (INL i) (fmp_cell src)` >>
+     Cases_on `src.inst_opcode = DALLOCA` >> gvs[] >>
+     Cases_on `pre_fmp_opcode src.inst_opcode` >> gvs[] >> metis_tac[]) >>
+  first_x_assum drule_all >> simp[]
 QED
 
 Triviality ao_offset_fn_insts:
