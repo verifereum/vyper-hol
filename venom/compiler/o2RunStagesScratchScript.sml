@@ -1600,6 +1600,18 @@ Proof
   strip_tac >> gvs[] >> metis_tac[MEM]
 QED
 
+(* PhiElimination adds no pointer-derived variable, for any set R' of the
+   result that the source's set R covers.  The three root sets of
+   phi_elim_ptr_vars_eq are instances, by phi_alloca_roots_eq and
+   phi_ptr_roots_subset. *)
+Theorem phi_elim_roots_pointer_vars_superset:
+  R' SUBSET R /\ FINITE R ==>
+  pointer_derived_vars (phiTransform$transform_function fn) R' SUBSET
+  pointer_derived_vars fn R
+Proof
+  cheat
+QED
+
 Theorem phi_alloca_roots_eq:
   wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn ==>
   alloca_roots (phiTransform$transform_function fn) = alloca_roots fn /\
@@ -1624,6 +1636,15 @@ Proof
   qpat_x_assum `!i. MEM i _ /\ i.inst_opcode <> PHI ==> _` kall_tac >>
   rw[EXTENSION, SUBSET_DEF, ptr_roots_def, pointerConfinedDefsTheory.alloca_roots_def] >>
   metis_tac[]
+QED
+
+(* The converse half of phi_alloca_roots_eq: every instruction of the result
+   is one of the source's or an ASSIGN made from a PHI, and a root is the
+   output of an ALLOCA, DALLOCA or PARAM. *)
+Theorem phi_ptr_roots_subset:
+  ptr_roots P (phiTransform$transform_function fn) SUBSET ptr_roots P fn
+Proof
+  cheat
 QED
 
 Theorem phi_elim_alloca_pointer_vars_subset[local]:
