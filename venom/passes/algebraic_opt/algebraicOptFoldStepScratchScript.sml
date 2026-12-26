@@ -3344,7 +3344,119 @@ Theorem ao_visit_peephole_tracks:
     truthy SUBSET truthy' /\
     ao_place_inv ctx f0 s0 truthy' flipped rest g' supply'
 Proof
-  cheat
+  PairCases_on `p` >> simp_tac bool_ss [pairTheory.SND] >>
+  disch_then (strip_assume_tac o BETA_RULE) >>
+  drule_all ao_place_inv_slot >> strip_tac >>
+  rename1 `get_instruction bb idx = SOME src` >>
+  `i = src` by
+    (qpat_x_assum `MEM i.inst_opcode _` mp_tac >> simp[MEM] >> strip_tac >> fs[]) >>
+  qpat_x_assum `i = src` (SUBST_ALL_TAC o SYM) >>
+  qpat_x_assum `bb.bb_label = p0` (SUBST_ALL_TAC o SYM) >>
+  qpat_x_assum `i.inst_id = p2` (SUBST_ALL_TAC o SYM) >>
+  `~is_comparator i.inst_opcode /\ ~is_truthy_inst i.inst_opcode /\ i.inst_opcode <> ISZERO /\ i.inst_opcode <> ASSERT` by
+    (qpat_x_assum `MEM i.inst_opcode _` mp_tac >>
+     simp[is_comparator_def] >> strip_tac >> fs[is_truthy_inst_def]) >>
+  `MEM i bb.bb_instructions /\ MEM i (fn_insts f0)` by
+    (fs[get_instruction_def, AllCaseEqs()] >> metis_tac[EL_MEM, MEM_fn_insts]) >>
+  qpat_assum `ao_place_inv _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [ao_place_inv_def, ao_fold_shape_def]) >>
+  qabbrev_tac `live = ao_live_targets (dfg_build_function g) (ao_compute_fn_iszero_targets f0)` >>
+  qabbrev_tac `dfg = dfg_build_function (ao_put i.inst_id [inst] g)` >>
+  `inst = ao_resolve_iszero_inst live i /\ ao_opt_producer dfg inst = NONE` by
+    simp[Abbr `live`, Abbr `dfg`] >>
+  Cases_on `ao_alloc_fresh supply` >> rename1 `ao_alloc_fresh supply = (fresh,next_supply)` >>
+  qabbrev_tac `out = ao_transform_inst dfg ra bb.bb_label idx live fresh i` >>
+  `g' = ao_put i.inst_id out g /\ supply' = next_supply` by
+    (mp_tac (Q.INST [`targets` |-> `ao_compute_fn_iszero_targets f0`,
+        `lbl` |-> `bb.bb_label`, `id` |-> `i.inst_id`, `fr` |-> `fresh`,
+        `supply'` |-> `next_supply`] ao_visit_one_put) >>
+     fs[Abbr `dfg`, Abbr `live`, Abbr `out`] >> metis_tac[]) >>
+  qpat_x_assum `supply' = next_supply` SUBST_ALL_TAC >>
+  qabbrev_tac `truthy' = if i.inst_opcode = OR /\ ao_all_truthy dfg i
+                        then truthy UNION set i.inst_outputs else truthy` >>
+  `truthy SUBSET truthy'` by (simp[Abbr `truthy'`] >> CASE_TAC >> simp[]) >>
+  `ao_place ctx f0 s0 (ao_value_rel truthy' flipped) bb i out` by
+    (mp_tac (Q.INST [`fr` |-> `fresh`, `supply'` |-> `next_supply`] ao_peephole_place) >>
+     simp_tac bool_ss [Abbr `truthy'`, Abbr `out`] >> impl_tac
+     >- (fs[Abbr `live`, Abbr `dfg`] >> first_assum ACCEPT_TAC) >>
+     fs[Abbr `dfg`, Abbr `live`]) >>
+  qpat_assum `Abbrev (out = _)` (assume_tac o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  qpat_assum `Abbrev (live = _)` (assume_tac o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  drule_all ao_place_inv_put_supply >> strip_tac >>
+  `!u x. MEM u out /\ MEM (Var x) u.inst_operands ==>
+     (x IN truthy UNION flipped ==> is_truthy_inst u.inst_opcode \/ u.inst_opcode = ASSIGN) /\
+     (u.inst_opcode = ISZERO ==> x NOTIN flipped)` by
+    (drule_all (SIMP_RULE bool_ss [pairTheory.SND]
+       (Q.INST [`p` |-> `(bb.bb_label,idx,i.inst_id)`, `j` |-> `i`,
+                `out` |-> `out`, `targets` |-> `live`]
+               ao_place_inv_put_reads)) >>
+     qpat_assum `out = _` (PURE_REWRITE_TAC o single) >>
+     qpat_assum `live = _` (PURE_REWRITE_TAC o single) >>
+     disch_then (ACCEPT_TAC o CONJUNCT2)) >>
+  qexists_tac `truthy'` >> conj_tac >- first_assum ACCEPT_TAC >>
+  mp_tac (Q.INST [`p` |-> `(bb.bb_label,idx,i.inst_id)`, `j` |-> `i`,
+                 `supply'` |-> `next_supply`] ao_put_place_inv) >>
+  simp_tac bool_ss [pairTheory.SND] >>
+  impl_tac >- (
+    rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> TRY (REFL_TAC)
+    >- (rpt strip_tac >>
+        `pre ++ [i] ++ post = [i]` by metis_tac[] >>
+        pop_assum mp_tac >> Cases_on `pre` >> Cases_on `post` >>
+        simp_tac (srw_ss()) [APPEND_eq_NIL] >> first_assum ACCEPT_TAC)
+    >- (strip_tac >> metis_tac[])
+    >- (simp_tac (srw_ss()) [Abbr `truthy'`, IN_UNION, COND_RAND] >>
+        reverse (Cases_on `i.inst_opcode = OR /\ ao_all_truthy dfg i`)
+        >- simp_tac (srw_ss()) [ASSUME ``~(i.inst_opcode = OR /\ ao_all_truthy dfg i)``] >>
+        simp_tac (srw_ss()) [ASSUME ``i.inst_opcode = OR /\ ao_all_truthy dfg i``] >>
+        rpt strip_tac >- metis_tac[] >>
+        `!u. MEM u (fn_insts (ao_put i.inst_id [inst] g)) /\
+             MEM (Var x) u.inst_operands ==> is_truthy_inst u.inst_opcode` by
+          (qpat_assum `i.inst_opcode = OR /\ _` (mp_tac o CONJUNCT2) >>
+           simp_tac (srw_ss()) [Abbr `dfg`, ao_all_truthy_def, EVERY_MEM] >>
+           Cases_on `i.inst_outputs` >> simp_tac (srw_ss()) [] >>
+           Cases_on `t` >> simp_tac (srw_ss()) [] >>
+           `x = h` by metis_tac[MEM] >>
+           metis_tac[dfgAnalysisPropsTheory.dfg_build_function_uses_complete, MEM_operand_vars_eq_Var]) >>
+        `~MEM (Var x) inst.inst_operands` by
+          metis_tac[ao_put_member, MEM, ao_resolve_iszero_inst_fields] >>
+        `~MEM u out` by
+          (strip_tac >>
+           `MEM x (fn_ir_vars f0)` by metis_tac[fn_ir_vars_member, MEM_fn_insts] >>
+           `fresh "xor" = fresh "not" /\ x <> SND (fresh "not") /\ x <> SND (fresh "iz")` by
+             (mp_tac (Q.SPECL [`supply`, `set (fn_ir_vars f0)`, `fresh`, `next_supply`]
+               algebraicOptMainLayoutProofsTheory.ao_alloc_fresh_scalar_separation) >>
+              qpat_assum `ir_supply_covers_fn supply f0` (mp_tac o
+                SIMP_RULE (srw_ss()) [ir_supply_covers_fn_def, list_subset_def, EVERY_MEM]) >>
+              simp[SUBSET_DEF] >> metis_tac[]) >>
+           `ao_rewrite_layout i fresh out` by metis_tac[ao_transform_inst_layout] >>
+           qpat_x_assum `MEM u out` (strip_assume_tac o REWRITE_RULE [MEM_EL]) >>
+           qpat_x_assum `u = EL _ out` SUBST_ALL_TAC >>
+           qpat_assum `out = _` (fn eq => drule_all (REWRITE_RULE [GSYM eq,
+             GSYM (ASSUME ``inst = ao_resolve_iszero_inst live i``)]
+             (Q.INST [`inst` |-> `i`, `targets` |-> `live`, `lbl` |-> `bb.bb_label`,
+                      `fr` |-> `fresh`]
+              algebraicOptChunkDominanceTheory.ao_transform_inst_chunk_use))) >>
+           strip_tac >>
+           qpat_x_assum `out = ao_transform_inst _ _ _ _ _ _ _` kall_tac >>
+           qpat_x_assum `Abbrev (out = _)` kall_tac >>
+           qpat_x_assum `ao_rewrite_layout _ _ _` mp_tac >>
+           qpat_x_assum `MEM x (EL h out).inst_outputs` mp_tac >>
+           qpat_x_assum `n < LENGTH out` mp_tac >>
+           simp_tac (srw_ss()) [ao_rewrite_layout_def, MAP_EQ_CONS, MAP_EQ_NIL, PULL_EXISTS] >>
+           rpt strip_tac >> qpat_x_assum `out = _` SUBST_ALL_TAC >>
+           qpat_x_assum `n < LENGTH _` (assume_tac o SIMP_RULE (srw_ss()) []) >>
+           rpt (qpat_x_assum `[SND (fresh _)] = _.inst_outputs` (assume_tac o SYM)) >>
+           `h = 0 \/ h = 1` by decide_tac >>
+           qpat_x_assum `MEM x (EL h _).inst_outputs` mp_tac >>
+           qpat_x_assum `h < n` mp_tac >> simp[] >> decide_tac) >>
+        drule venomInstTheory.FIND_MEM >> strip_tac >>
+        qpat_assum `MEM i (fn_insts g)` (strip_assume_tac o REWRITE_RULE [MEM_SPLIT]) >>
+        drule_all (PURE_REWRITE_RULE [GSYM APPEND_ASSOC, APPEND] (Q.INST [`out` |-> `out`] ao_put_insts)) >>
+        drule_all (PURE_REWRITE_RULE [GSYM APPEND_ASSOC, APPEND] (Q.INST [`out` |-> `[inst]`] ao_put_insts)) >>
+        strip_tac >> strip_tac >>
+        `MEM u (fn_insts (ao_put i.inst_id [inst] g))` by metis_tac[MEM_APPEND, MEM] >>
+        metis_tac[])) >>
+  qpat_assum `g' = ao_put _ _ _` (fn th => simp_tac bool_ss [th])
 QED
 
 (* The identity arm: every opcode no rule rewrites.  The visit is the
