@@ -65,7 +65,7 @@ Proof
   metis_tac[]
 QED
 *)
-Triviality main_phi_source:
+Theorem main_phi_source:
   fn_inst_ids_distinct fn /\
   EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts fn) /\
   FOLDL (ao_visit ra targets) (fn,s) (ao_places fn) = (fn',s') /\
@@ -145,7 +145,52 @@ Triviality main_phase_carry:
   EVERY bb_well_formed mid.fn_blocks /\ ir_supply_inst_ok s1 /\
   fn_first_repeat_preds_bounded mid /\ fn_first_repeat_phis_non_degenerate mid
 Proof
-  cheat
+  strip_tac >>
+  `ao_compute_fn_iszero_targets fn0 = ao_compute_fn_iszero_targets fn` by
+    (drule ao_offset_function_insts >>
+     simp[ao_compute_fn_iszero_targets_def, ao_compute_iszero_targets_offset]) >>
+  `EVERY o2_label_positions_ok (fn_insts fn)` by
+    fs[fn_shape_ok_at_def, EVERY_MEM, inst_shape_ok_at_def] >>
+  `fn_inst_ids_distinct fn /\
+   EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts fn)` by
+    metis_tac[wf_function_def, ao_initial_inst_id_bound] >>
+  `fn_inst_ids_distinct fn0 /\
+   EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts fn0)` by
+    (imp_res_tac ao_offset_function_ids_outputs >>
+     imp_res_tac ao_offset_function_insts >>
+     fs[ao_fn_inst_ids_distinct_alt, wf_function_def] >>
+     imp_res_tac ao_initial_inst_id_bound >>
+     simp[EVERY_MAP, combinTheory.o_DEF, ao_handle_offset_inst_shape]) >>
+  `EVERY bb_well_formed fn0.fn_blocks` by
+    (qpat_x_assum `fn0 = _` SUBST_ALL_TAC >>
+     simp[EVERY_MEM, MEM_MAP, PULL_EXISTS] >>
+     metis_tac[wf_function_def, ao_offset_block_well_formed]) >>
+  drule_all ao_main_function_successors >> strip_tac >>
+  drule equal_graph_loops >> strip_tac >>
+  `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
+  drule_all ao_transform_blocks_supply_well_formed >> strip_tac >>
+  drule_all ao_transform_blocks_supply_mono >> strip_tac >>
+  `fn_inst_ids_distinct mid` by
+    (fs[ao_fn_inst_ids_distinct_alt] >>
+     metis_tac[ao_transform_blocks_supply_distinct_ids]) >>
+  simp[] >> conj_tac
+  >- (rw[fn_first_repeat_preds_bounded_def] >>
+      `num_preds mid lbl <= num_preds fn lbl` by
+        (irule num_preds_same_labels_mono >> simp[]) >>
+      fs[fn_first_repeat_preds_bounded_def] >> metis_tac[LESS_EQ_TRANS]) >>
+  simp[fn_first_repeat_phis_non_degenerate_def] >> rpt strip_tac >>
+  drule_all main_phi_source >> strip_tac >>
+  rename1 `j = ao_resolve_iszero_inst (ao_live_targets d _) _` >>
+  `set (ao_live_targets d (ao_compute_fn_iszero_targets fn0)) SUBSET
+    set (ao_compute_fn_iszero_targets fn0)` by irule ao_live_targets_subset >>
+  `set (MAP FST (ao_live_targets d (ao_compute_fn_iszero_targets fn0))) SUBSET
+    set (MAP FST (ao_compute_fn_iszero_targets fn))` by
+    (fs[pred_setTheory.SUBSET_DEF, MEM_MAP] >> metis_tac[]) >>
+  gvs[MEM_MAP] >>
+  rename1 `MEM i old.bb_instructions` >>
+  `i.inst_opcode = PHI` by metis_tac[ao_handle_offset_inst_shape] >>
+  gvs[ao_handle_offset_inst_def] >>
+  metis_tac[fn_first_repeat_phis_non_degenerate_def]
 QED
 
 (* TO DELETE - nothing cites it once the pass is one fold.
@@ -257,5 +302,17 @@ Theorem algebraic_opt_first_repeat_carry:
    fn_first_repeat_preds_bounded func' /\
    fn_first_repeat_phis_non_degenerate func') : bool
 Proof
-  cheat
+  strip_tac >>
+  qpat_x_assum `ao_transform_function_supply _ _ = _` mp_tac >>
+  simp[ao_transform_function_supply_def] >>
+  qabbrev_tac `fn0 = func with fn_blocks :=
+    MAP (\bb. bb with bb_instructions :=
+      MAP ao_handle_offset_inst bb.bb_instructions) func.fn_blocks` >>
+  Cases_on `FOLDL (ao_visit (range_analyze func) (ao_compute_fn_iszero_targets fn0))
+              (fn0,supply) (ao_places fn0)` >>
+  simp[] >> strip_tac >> gvs[] >>
+  `fn0 = func with fn_blocks :=
+    MAP (\bb. bb with bb_instructions :=
+      MAP ao_handle_offset_inst bb.bb_instructions) func.fn_blocks` by simp[Abbr `fn0`] >>
+  drule_all main_phase_carry >> metis_tac[post_cmp_phase_carry]
 QED
