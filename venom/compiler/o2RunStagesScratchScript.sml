@@ -6710,6 +6710,49 @@ Proof
   disch_then ACCEPT_TAC
 QED
 
+(* The alignment text of a pass that inserts instructions and neither moves nor
+   drops one.  The two end facts and the reader clause are the ones
+   restore_confined_insert and restore_redefined_insert ask of the cursor, at
+   no dropped position.  Suppliers, all in the pass's carry header:
+   o1_fn_shape_at ShapeO2 for wf_function and fn_inst_wf, and
+   ir_supply_covers_fn; roots is the window's one DALLOCA output. *)
+fun insert_partition_alignment rewrite inserted result = ``
+  wf_function fn /\ fn_inst_wf fn /\ ir_supply_covers_fn s fn /\
+  roots SUBSET ptr_roots P fn ==>
+  ?pairing.
+    partition_alignment ^rewrite ^inserted pairing (\l i. F) (\l i. F)
+      (pointer_derived_vars fn roots) fn ^result /\
+    !l b t.
+      lookup_block l fn.fn_blocks = SOME b /\
+      lookup_block l (^result).fn_blocks = SOME t ==>
+      pairing l (LENGTH b.bb_instructions) = LENGTH t.bb_instructions /\
+      pairing l (LENGTH b.bb_instructions - 1) = LENGTH t.bb_instructions - 1 /\
+      !k w.
+        k < LENGTH t.bb_instructions /\
+        (!i. i < LENGTH b.bb_instructions ==> pairing l i <> k) /\
+        w IN pointer_derived_vars fn roots /\
+        MEM (Var w) (EL k t.bb_instructions).inst_operands ==>
+        ?i. i < LENGTH b.bb_instructions /\ k < pairing l i /\
+            (!m n. k <= m /\ m < pairing l i /\ n < LENGTH b.bb_instructions ==>
+                   pairing l n <> m) /\
+            MEM (Var w) (EL i b.bb_instructions).inst_operands``;
+
+(* RevertToAssert turns the JNZ that ends a block into the JMP to one of its
+   labels, and puts an ISZERO and an ASSERT, or an ASSERT, before it.
+   STATED, NOT PROVED. *)
+Theorem rta_transform_function_partition_alignment:
+  ^(insert_partition_alignment
+      ``\(D:string set) i j. j = i \/
+          i.inst_opcode = JNZ /\ j.inst_opcode = JMP /\
+          j.inst_outputs = i.inst_outputs /\
+          !x. MEM x j.inst_operands ==> MEM x i.inst_operands``
+      ``\(D:string set) j. MEM j.inst_opcode [ISZERO; ASSERT] /\
+          !w. w IN D ==> ~MEM w j.inst_outputs``
+      ``FST (rtaDefs$rta_transform_function_supply s fn)``)
+Proof
+  cheat
+QED
+
 (* RevertToAssert at position 22.  ir_supply_inst_ok: the walk's fold hands it to
    every step (rows_step_contract_if, o2StepFactSchedule). *)
 Theorem rta_transform_function_o2_restore_discipline:
@@ -6728,6 +6771,24 @@ Theorem ircf_transform_function_o2_restore_discipline:
       ``internalReturnCopyFwdDefs$ircf_transform_function
           (readonlyMemoryArgsDefs$icf_fn_meta_of obs) obs.ctx_functions
           (readonlyMemoryArgsDefs$readonly_mem_analyze obs) fn``)
+Proof
+  cheat
+QED
+
+(* LowerDload turns a DLOAD into an MLOAD and a DLOADBYTES into a CODECOPY,
+   and puts an ALLOCA, an ADD and a CODECOPY, or an ADD, before it.
+   STATED, NOT PROVED. *)
+Theorem lower_dload_function_partition_alignment:
+  ^(insert_partition_alignment
+      ``\(D:string set) i j. j = i \/
+          (i.inst_opcode = DLOAD /\ j.inst_opcode = MLOAD \/
+           i.inst_opcode = DLOADBYTES /\ j.inst_opcode = CODECOPY) /\
+          j.inst_outputs = i.inst_outputs /\
+          !w. w IN D /\ MEM (Var w) j.inst_operands ==>
+              MEM (Var w) i.inst_operands``
+      ``\(D:string set) j. MEM j.inst_opcode [ALLOCA; ADD; CODECOPY] /\
+          !w. w IN D ==> ~MEM w j.inst_outputs``
+      ``FST (lowerDloadDefs$lower_dload_function_supply s fn)``)
 Proof
   cheat
 QED
