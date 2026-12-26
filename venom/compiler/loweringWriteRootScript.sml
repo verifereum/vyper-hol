@@ -1903,6 +1903,12 @@ val typed_write_step_tac =
     (CHANGED_TAC (PURE_REWRITE_TAC [comp_ignore_bind_def] >> CONV_TAC (TOP_DEPTH_CONV BETA_CONV))),
     introduce_write_step_tac];
 
+val typed_write_dispatch_tac =
+  rpt (FIRST [MATCH_ACCEPT_TAC (full_beta write_step_copy_memory),
+    FIRST_ASSUM guarded_write_step_tac,
+    write_action_cases_tac,
+    CHANGED_TAC (PURE_REWRITE_TAC [LET_THM] >> BETA_TAC)]);
+
 Triviality write_step_typed_memory:
   ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
   (!cenv dst dt src sty.
@@ -1946,10 +1952,28 @@ Proof
       conj_tac >- prove_nonwrite_tac >> gen_tac >>
       ho_match_mp_tac (full_beta write_step_add_literal_bind) >>
       ntac 2 (conj_tac >- first_assum ACCEPT_TAC) >>
-      gen_tac >> write_action_cases_tac >>
+      gen_tac >> write_action_cases_tac
+      >- REPEAT typed_write_step_tac >>
+      REPEAT typed_write_step_tac) >~
+    [`fresh_label "typed_sa_cond"`]
+  >- (PURE_REWRITE_TAC [LET_THM] >> BETA_TAC >> write_action_cases_tac
+      >- REPEAT typed_write_step_tac >>
       REPEAT typed_write_step_tac) >~
     [`is_word_type _`]
-  >- REPEAT typed_write_step_tac >>
+  >- (write_action_cases_tac
+      >- REPEAT typed_write_step_tac >>
+      write_action_cases_tac
+      >- REPEAT typed_write_step_tac >>
+      write_action_cases_tac
+      >- REPEAT typed_write_step_tac >>
+      Cases_on `sty` >>
+      PURE_REWRITE_TAC [pairTheory.pair_case_thm] >> BETA_TAC >>
+      PURE_REWRITE_TAC [TypeBase.case_def_of ``:type``] >> BETA_TAC
+      >- MATCH_ACCEPT_TAC (full_beta write_step_copy_memory)
+      >- typed_write_dispatch_tac
+      >- typed_write_dispatch_tac
+      >- typed_write_dispatch_tac >>
+      MATCH_ACCEPT_TAC (full_beta write_step_copy_memory)) >>
   REPEAT typed_write_step_tac >>
   pairarg_tac >>
   pop_assum (fn th => assume_tac th >> PURE_REWRITE_TAC [th, pairTheory.UNCURRY_DEF]) >>
@@ -3395,6 +3419,19 @@ Proof
   rpt no_writes_tac
 QED
 
+val no_write_slots_tac =
+  rpt (FIRST [CHANGED_TAC (PURE_REWRITE_TAC [compile_memory_to_storage_def,
+      compile_memory_to_transient_def, compile_word_copy_loop_def,
+      compile_word_copy_loop_op_def, end_slot_loop_def, LET_THM] >> BETA_TAC),
+    close_write_tac (simp[full_beta no_write_bytestring_word_count,
+                 full_beta no_write_word_copy_to_slots,
+                 full_beta no_write_end_slot_loop]),
+    first_assum (fn th => close_write_tac (match_mp_tac th >> simp[])),
+    no_writes_step_tac, IF_CASES_TAC, CASE_TAC,
+    pairarg_tac >> BETA_TAC, gen_tac]) >>
+  Cases_on `transient` >> fs[] >>
+  rpt (first_assum (fn th => close_write_tac (match_mp_tac th >> simp[])));
+
 Triviality no_write_store_slots:
   (!cenv src slot ty transient.
     ^(inst [alpha |-> ``:unit``] no_write_step) (compile_store_slots cenv src slot ty transient)) /\
@@ -3411,17 +3448,16 @@ Proof
   PURE_ONCE_REWRITE_TAC [compile_store_slots_def] >>
   PURE_REWRITE_TAC [LET_THM, begin_slot_loop_def, end_slot_loop_def, comp_ignore_bind_def,
     compile_memory_to_storage_def, compile_memory_to_transient_def, compile_word_copy_loop_def,
-    compile_word_copy_loop_op_def] >> BETA_TAC >>
-  rpt (FIRST [CHANGED_TAC (PURE_REWRITE_TAC [compile_memory_to_storage_def,
-                compile_memory_to_transient_def, compile_word_copy_loop_def,
-                compile_word_copy_loop_op_def, end_slot_loop_def, LET_THM] >> BETA_TAC),
-              close_write_tac (simp[full_beta no_write_bytestring_word_count,
-                                     full_beta no_write_word_copy_to_slots,
-                                     full_beta no_write_end_slot_loop]),
-              first_assum (fn th => close_write_tac (match_mp_tac th >> simp[])),
-              no_writes_step_tac, IF_CASES_TAC, CASE_TAC,
-              pairarg_tac >> BETA_TAC, gen_tac]) >>
-  Cases_on `transient` >> fs[] >> rpt (first_assum (fn th => close_write_tac (match_mp_tac th >> simp[])))
+    compile_word_copy_loop_op_def] >> BETA_TAC
+  >- (Cases_on `~is_abi_dynamic cenv.ce_struct_fields ty` >>
+      asm_simp_tac bool_ss []
+      >- no_write_slots_tac >>
+      Cases_on `is_bytestring_type ty` >> asm_simp_tac bool_ss []
+      >- no_write_slots_tac >>
+      no_write_slots_tac)
+  >- no_write_slots_tac
+  >- no_write_slots_tac
+  >> no_write_slots_tac
 QED
 
 
@@ -4702,6 +4738,8 @@ Proof
   >- rpt no_write_arithmetic_step_tac
   >- rpt no_write_arithmetic_step_tac
   >- rpt no_write_arithmetic_step_tac >>
+  all_tac >~ [`emit_op Exp [x; y]`]
+  >- rpt no_write_arithmetic_step_tac >>
   rpt no_write_arithmetic_step_tac
 QED
 
@@ -5498,6 +5536,8 @@ Proof
   conj_tac >- first_assum ACCEPT_TAC >>
   qx_gen_tac `inner` >> disch_tac >>
   PURE_REWRITE_TAC [comp_ignore_bind_def, pairTheory.UNCURRY] >> BETA_TAC >>
+  ntac 5 (write_control_tac ``inner:compile_env`` [] >-
+    write_control_tac ``inner:compile_env`` [] >> gen_tac) >>
   rpt (FIRST [
     write_control_tac ``inner:compile_env``
       [MATCH_ACCEPT_TAC (full_beta write_step_store_loop_binding),
@@ -10061,7 +10101,10 @@ Proof
     vyperASTTheory.builtin_case_def, LET_THM] >> BETA_TAC
   >- write_builtin_program_tac
   >- write_builtin_program_tac
-  >- write_builtin_program_tac
+  >- (normalize_write_action_tac >>
+      write_base_bind_tac ``:operand`` >>
+      conj_tac >- write_lower_child_tac REFL_CLAUSE >>
+      gen_tac >> write_builtin_program_tac)
   >- write_builtin_program_tac
   >- write_builtin_program_tac
   >- write_builtin_program_tac
