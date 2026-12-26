@@ -318,7 +318,22 @@ Theorem ao_expand_insts_well_formed_wide:
   bb_well_formed (bb with bb_instructions := insts) ==>
   bb_well_formed (bb with bb_instructions := FLAT (MAP f insts))
 Proof
-  cheat
+  Induct_on `insts`
+  >- simp[bb_well_formed_def] >>
+  rpt strip_tac >>
+  Cases_on `insts = []`
+  >- (gvs[bb_well_formed_def] >>
+      `LENGTH (f h) = 1` by metis_tac[] >>
+      gvs[LENGTH_EQ_1, bb_well_formed_def]) >>
+  gvs[ao_bb_cons_well_formed] >>
+  (`bb_well_formed (bb with bb_instructions := FLAT (MAP f insts))` by metis_tac[] >>
+   simp[] >> irule ao_bb_prefix_well_formed >> simp[] >>
+   conj_tac
+   >- (gvs[EVERY_MEM] >> metis_tac[]) >>
+   Cases_on `h.inst_opcode = PHI`
+   >- (disj1_tac >> gvs[EVERY_MEM] >> metis_tac[]) >>
+   disj2_tac >> gvs[EVERY_FLAT, EVERY_MAP, EVERY_MEM] >>
+   metis_tac[])
 QED
 
 Theorem ao_cmp_flip_apply_inst_id_origin:
