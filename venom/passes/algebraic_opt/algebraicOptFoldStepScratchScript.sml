@@ -3199,7 +3199,56 @@ Theorem ao_cmp_applied_available:
         def_available_at f0 bb (SOME i) v \/
         ?h. h < m /\ MEM v (EL h applied).inst_outputs
 Proof
-  cheat
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  qabbrev_tac `emit = ao_cmp_flip_apply_inst flips removes named` >>
+  `?pre src post k. chunk = pre ++ src::post /\ k < LENGTH (emit src) /\
+    m = LENGTH (FLAT (MAP emit pre)) + k` by
+    (qpat_x_assum `m < LENGTH applied` mp_tac >> asm_simp_tac bool_ss [] >>
+     rpt (pop_assum kall_tac) >> qid_spec_tac `m` >> Induct_on `chunk` >> simp[] >>
+     rpt strip_tac >> Cases_on `m < LENGTH (emit h)`
+     >- (qexistsl_tac [`[]`, `h`, `chunk`, `m`] >> simp[]) >>
+     first_x_assum (qspec_then `m - LENGTH (emit h)` mp_tac) >> impl_tac >- decide_tac >>
+     strip_tac >> qexistsl_tac [`h::pre`, `src`, `post`, `k`] >> simp[] >> decide_tac) >>
+  qabbrev_tac `prefix = FLAT (MAP emit pre)` >>
+  `MEM src (fn_insts fn) /\ LENGTH pre < LENGTH chunk /\ EL (LENGTH pre) chunk = src` by
+    (fs[SUBSET_DEF, MEM_APPEND, EL_APPEND_EQN] >> metis_tac[]) >>
+  `EL m applied = EL k (emit src)` by fs[Abbr `prefix`, MAP_APPEND, EL_APPEND_EQN] >>
+  `(!opc w op. ALOOKUP flips src.inst_id = SOME (opc,w,op) ==>
+       is_comparator src.inst_opcode /\ is_comparator opc) /\
+    (MEM src.inst_id removes ==> src.inst_opcode = ISZERO) /\
+    (!out id v. ALOOKUP named src.inst_id = SOME (out,id,v) ==> src.inst_opcode = ASSERT)` by
+    (`fn_inst_ids_distinct fn` by simp[algebraicOptSupplyProofsTheory.ao_fn_inst_ids_distinct_alt] >>
+     drule_all ao_cmp_flip_scan_lookup_safety >>
+     disch_then (fn th => mp_tac (Q.SPEC `src` (cj 1 th)) >>
+                          mp_tac (Q.SPEC `src` (cj 2 th))) >>
+     simp[] >> rpt strip_tac >> drule_all ao_cmp_insert_apply >> simp[]) >>
+  qpat_x_assum `!m. m < LENGTH chunk ==> _` (qspec_then `LENGTH pre` mp_tac) >> asm_simp_tac bool_ss [] >>
+  Cases_on `src.inst_opcode = PHI`
+  >- (`emit src = [src]` by
+        (simp[Abbr `emit`, ao_cmp_flip_apply_inst_def] >> rpt CASE_TAC >> gvs[is_comparator_def]) >>
+      fs[]) >>
+  `(EL k (emit src)).inst_opcode <> PHI` by
+    (mp_tac (Q.INST [`inst` |-> `src`] ao_cmp_flip_apply_inst_structure) >>
+     asm_simp_tac bool_ss [GSYM (REWRITE_RULE [markerTheory.Abbrev_def]
+       (ASSUME ``Abbrev (emit = ao_cmp_flip_apply_inst flips removes named)``))] >>
+     simp[EVERY_MEM] >> metis_tac[EL_MEM]) >>
+  asm_simp_tac bool_ss [] >> rpt strip_tac >>
+  `MEM (Var v) src.inst_operands \/ ?h. h < k /\ MEM v (EL h (emit src)).inst_outputs` by
+    (irule (REWRITE_RULE [GSYM (REWRITE_RULE [markerTheory.Abbrev_def]
+       (ASSUME ``Abbrev (emit = ao_cmp_flip_apply_inst flips removes named)``))] ao_cmp_chunk_use) >>
+     metis_tac[]) >~ [`MEM v (EL h (emit src)).inst_outputs`] >-
+    (rename1 `MEM v (EL h (emit src)).inst_outputs` >> disj2_tac >> qexists_tac `LENGTH prefix + h` >>
+     fs[Abbr `prefix`, MAP_APPEND, EL_APPEND_EQN] >>
+     `h < LENGTH (emit src)` by decide_tac >> simp[]) >>
+  qpat_assum `!v. MEM (Var v) src.inst_operands ==> _` drule >> strip_tac >- simp[] >>
+  `?j. MEM j prefix /\ MEM v j.inst_outputs` by
+    (simp[Abbr `prefix`, MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+     `MEM v (FLAT (MAP (\j. j.inst_outputs) (emit (EL h pre))))` suffices_by
+       (simp[MEM_FLAT, MEM_MAP, PULL_EXISTS] >> metis_tac[EL_MEM]) >>
+     gvs[Abbr `emit`, algebraicOptSsaCmpProofsTheory.ao_cmp_flip_apply_inst_outputs, MEM_APPEND, EL_APPEND_EQN]) >>
+  qpat_x_assum `MEM j prefix` (strip_assume_tac o REWRITE_RULE [MEM_EL]) >>
+  disj2_tac >> qexists_tac `n` >> conj_tac >- decide_tac >>
+  PURE_REWRITE_TAC[MAP_APPEND, FLAT_APPEND] >> fs[Abbr `prefix`, EL_APPEND_EQN]
 QED
 
 (* A chunk of fn against the chunk the flip makes of it, run from two states.
