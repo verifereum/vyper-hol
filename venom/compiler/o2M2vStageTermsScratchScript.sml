@@ -27,6 +27,8 @@ fun checked_statement name expected tm =
   end;
 
 val (m2v_stage_hyps, _) = dest_imp (statement m2v_pullback);
+val m2v_stage_cut_hyps = subst
+  [``src_inv_of F o2_ptr_ok D C vs`` |-> ``o2_safe_cut D lo n C vs``] m2v_stage_hyps;
 
 val stage_dispatch_text = checked_statement "dispatch"
   ["rpolicy", "view", "C", "C'", "D", "vs"] ``
@@ -688,6 +690,16 @@ Proof
   BETA_TAC >> (impl_tac >- first_assum ACCEPT_TAC) >> simp[]
 QED
 
+Theorem m2v_mem_raw_frame_upto:
+  ^m2v_stage_cut_hyps /\ gas_cut n vs s /\ raw_mem_ok C fn i s /\
+  frame_reachable F vs C stk PG G tn fn i s /\ active_inst fn' j t ==>
+  ^(List.last (snd (strip_comb (snd (dest_imp (statement m2v_stopped_pullback))))))
+    stk PG G tn fn i s stk' PG' G' tg fn' j t ==>
+  raw_mem_ok C' fn' j t
+Proof
+  cheat
+QED
+
 Theorem m2v_stage_raw_mem:
   !(fsup :ir_function -> ir_supply) (C' :venom_context) (C :venom_context)
       (D :dead) (vs :venom_state).
@@ -811,6 +823,21 @@ Proof
   metis_tac[]
 QED
 
+Theorem m2v_mem_offset_frame_upto:
+  o2_safe_cut D lo n C vs /\ gas_cut n vs s /\
+  EVERY (o2_fn_row_djmp_inv 8) C.ctx_functions /\
+  raw_reachable vs C source i s /\ frame_reachable F vs C stk PG G tn source i s /\
+  (j.inst_opcode = DLOAD \/ j.inst_opcode = DLOADBYTES) /\
+  (j with inst_id := (HD (FST (m2v_rewrite_inst_supply
+     (m2v_promo_list source) supply i))).inst_id) =
+      HD (FST (m2v_rewrite_inst_supply (m2v_promo_list source) supply i)) /\
+  taint_agree (ctx_has_dalloca C) D X tn s
+    (t with vs_vars := DRESTRICT t.vs_vars (COMPL (m2v_fresh_vars source))) ==>
+  dload_offset_ok C' target j t
+Proof
+  cheat
+QED
+
 Theorem m2v_stage_dload_offset:
   !(fsup :ir_function -> ir_supply) (C' :venom_context) (C :venom_context)
       (D :dead) (vs :venom_state).
@@ -893,6 +920,14 @@ Proof
      first_assum ACCEPT_TAC) >>
   irule dload_headroom_transport >>
   qexistsl_tac [`C`, `source`, `i`, `s`] >> fs[alloc_bound_ok_def, mem_inv_raw_reachable]
+QED
+
+(* Before the n-th reading. *)
+Theorem m2v_stage_dload_headroom_upto:
+  ^m2v_stage_cut_hyps ==>
+  mem_inv (\ctx fn i s. gas_cut n vs s ==> dload_headroom_ok ctx fn i s) C' vs
+Proof
+  cheat
 QED
 
 val m2v_stage_pull =

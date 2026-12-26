@@ -820,6 +820,11 @@ fun m2v_hyps_at retaint = ``
 
 val m2v_hyps = m2v_hyps_at boolSyntax.F
 
+(* The same with the entry safety asked before the n-th reading. *)
+fun m2v_cut_hyps_at lower = subst
+  [``src_inv_of F o2_ptr_ok D C vs`` |-> ``o2_safe_cut D ^lower n C vs``] m2v_hyps;
+val m2v_cut_hyps = m2v_cut_hyps_at ``lo:num``;
+
 fun m2v_block_clause_at retaint at = bnorm ``
   ^(m2v_hyps_at retaint) /\
   BlockRel = ^(m2v_block_rel_at retaint) ==>
@@ -6468,6 +6473,16 @@ Proof
        m2v_pull_invoke, m2v_pull_return])))
 QED
 
+(* m2v_stopped_pullback at m2v_pullback, before the n-th reading. *)
+Theorem m2v_pulls_back_upto:
+  ^(bnorm ``^m2v_cut_hyps ==>
+    pulls_back_where (gas_cut n vs)
+      (\(s:venom_state) (t:venom_state). s.vs_gas_readings = t.vs_gas_readings)
+      F vs vs C C' (^m2v_pull vs C D)``)
+Proof
+  cheat
+QED
+
 (* Partition the projected request premise by the pullback witness. *)
 fun m2v_pull_arm retaint k =
   let
@@ -6705,6 +6720,45 @@ Proof
   end)
 QED
 
+(* Before the n-th reading.  taint_agree gives the equal readings. *)
+Theorem m2v_pull_request_premise_upto:
+  ^(bnorm ``^m2v_cut_hyps ==>
+    !stk' PG' G' tg fn' j t te.
+      frame_reachable_while F ^m2v_Q vs C' stk' PG' G' tg fn' j t /\
+      gas_cut n vs t /\ ~decode_stop G' tg fn' t /\ j.inst_opcode <> INVOKE /\
+      step_inst_base j t = OK te /\ LENGTH t.vs_requests < LENGTH te.vs_requests ==>
+      ?stk PG G tn fn i s se X X' tn'.
+        frame_reachable F vs C stk PG G tn fn i s /\ active_inst fn i s /\
+        i.inst_opcode <> INVOKE /\ step_inst_base i s = OK se /\
+        taint_agree (ctx_has_dalloca C) D X tn s (^m2v_project fn t) /\
+        taint_agree (ctx_has_dalloca C) D X' tn' se (^m2v_project fn te) /\
+        tg.t_stor SUBSET tn.t_stor /\ tg.t_trans SUBSET tn.t_trans``)
+Proof
+  cheat
+QED
+
+(* Before the n-th reading.  The last clause is what the taint transport reads
+   at the cut; nothing else here ties the readings of the two halts. *)
+Theorem m2v_pull_halt_premise_upto:
+  ^(bnorm ``^m2v_cut_hyps ==>
+    !stk' PG' G' tg fn' j t te.
+      frame_reachable_while F ^m2v_Q vs C' stk' PG' G' tg fn' j t /\
+      gas_cut n vs t /\ ~decode_stop G' tg fn' t /\ step_inst_base j t = Halt te ==>
+      ?stk PG G tn fn i s se.
+        frame_reachable F vs C stk PG G tn fn i s /\ active_inst fn i s /\
+        i.inst_opcode <> INVOKE /\ step_inst_base i s = Halt se /\
+        se.vs_call_ctx = (^m2v_project fn te).vs_call_ctx /\
+        dead_result_rel D (Halt se) (Halt (^m2v_project fn te)) /\
+        (step_taint j t te tg).t_stor SUBSET (step_taint i s se tn).t_stor /\
+        (step_taint j t te tg).t_trans SUBSET (step_taint i s se tn).t_trans /\
+        (step_taint j t te tg).t_imm SUBSET (step_taint i s se tn).t_imm /\
+        ret_taint tg j t SUBSET ret_taint tn i s /\
+        se.vs_gas_readings = te.vs_gas_readings``)
+Proof
+  cheat
+QED
+
+(* Its instance past the end of the readings. *)
 Theorem m2v_pull_halt_premise:
   ^(bnorm ``^m2v_hyps ==>
     !stk' PG' G' tg fn' j t te.
@@ -6720,7 +6774,13 @@ Theorem m2v_pull_halt_premise:
         (step_taint j t te tg).t_imm SUBSET (step_taint i s se tn).t_imm /\
         ret_taint tg j t SUBSET ret_taint tn i s``)
 Proof
-  cheat
+  strip_tac >>
+  qpat_x_assum `src_inv_of F _ _ _ _` (qx_choose_then `lo` assume_tac o
+    REWRITE_RULE [o2ConcretizeCutScratchTheory.o2_safe_cut_whole]) >>
+  mp_tac (Q.INST [`n` |-> `SUC (LENGTH (vs:venom_state).vs_gas_readings)`]
+    m2v_pull_halt_premise_upto) >>
+  (impl_tac >- asm_rewrite_tac[]) >>
+  rewrite_tac[o1SafeUptoTheory.gas_cut_whole] >> metis_tac[]
 QED
 
 (* The new pieces under the rows. *)
@@ -7773,9 +7833,6 @@ QED
 
 (* The boundary texts named _upto are the ones above them with the entry
    safety asked before the n-th reading, at a source state before it. *)
-fun m2v_cut_hyps_at lower = subst
-  [``src_inv_of F o2_ptr_ok D C vs`` |-> ``o2_safe_cut D ^lower n C vs``] m2v_hyps;
-val m2v_cut_hyps = m2v_cut_hyps_at ``lo:num``;
 (* For the three whose original does not tie the bound of the pointer state to
    the one of the entry safety. *)
 val m2v_cut_hyps_own = m2v_cut_hyps_at ``lo':num``;
@@ -8258,4 +8315,12 @@ Proof
       asm_rewrite_tac[m2v_supply_first_label] >>
       fs[]
     end)
+QED
+
+(* This and m2v_gas_prefix_in before the n-th reading.  Both take the entry
+   safety, so the cut form takes it before the reading. *)
+Theorem m2v_runs_agree_upto:
+  ^(bnorm ``^m2v_cut_hyps ==> runs_agree_upto D n C C' vs``)
+Proof
+  cheat
 QED
