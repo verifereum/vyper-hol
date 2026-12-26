@@ -298,7 +298,32 @@ Triviality ao_cmp_selected_quiet:
   EVERY (\i. i.inst_opcode <> GAS /\ i.inst_opcode <> INVOKE)
     (ao_cmp_flip_apply_inst fs rs ns inst)
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `!opc w op. ALOOKUP fs inst.inst_id = SOME (opc,w,op) ==>
+     MEM inst.inst_id (MAP (\i. i.inst_id) insts) /\ opc <> GAS /\ opc <> INVOKE` by
+    (rpt gen_tac >> strip_tac >> drule ALOOKUP_MEM >> strip_tac >>
+     drule_all ao_cmp_flip_scan_flip_origin >>
+     disch_then (qx_choosel_then [`origin`,`w0`,`v`,`u`,`lo`,`never`,`hi`] (map_every assume_tac o CONJUNCTS)) >>
+     conj_tac >- (simp[MEM_MAP] >> qexists_tac `origin` >> simp[]) >>
+     gvs[is_comparator_def, flip_comparison_opcode_def]) >>
+  `inst.inst_opcode <> GAS /\ inst.inst_opcode <> INVOKE` by
+    (Cases_on `MEM inst insts` >- fs[EVERY_MEM] >> fs[] >>
+     `!a. MEM a (fn_insts fn) /\ a.inst_id = inst.inst_id ==> a = inst` by
+       (rpt strip_tac >> irule algebraicOptSupplyProofsTheory.ao_fn_inst_id_injective >>
+        simp[] >> qexists_tac `fn` >> simp[algebraicOptSupplyProofsTheory.ao_fn_inst_ids_distinct_alt]) >>
+     Cases_on `MEM inst.inst_id rs`
+     >- (drule_all ao_cmp_flip_scan_remove_origin >> strip_tac >>
+         `MEM after (dfg_get_uses (dfg_build_function fn) v)` by simp[] >>
+         drule dfgAnalysisPropsTheory.dfg_build_function_uses_sound >> strip_tac >> res_tac >> gvs[]) >>
+     `ALOOKUP fs inst.inst_id = NONE` by
+       (Cases_on `ALOOKUP fs inst.inst_id` >> simp[] >> PairCases_on `x` >> qpat_x_assum `!opc w op. _` (qspecl_then [`x0`,`x1`,`x2`] mp_tac) >> simp[]) >>
+     Cases_on `ALOOKUP ns inst.inst_id` >> fs[] >> PairCases_on `x` >> drule ALOOKUP_MEM >> strip_tac >>
+     drule_all ao_cmp_named_origin >> strip_tac >>
+     drule_all ao_cmp_flip_scan_insert_origin >> strip_tac >>
+     `MEM after (dfg_get_uses (dfg_build_function fn) x0)` by simp[] >>
+     drule dfgAnalysisPropsTheory.dfg_build_function_uses_sound >> strip_tac >> res_tac >> gvs[]) >>
+  Cases_on `ALOOKUP fs inst.inst_id` >> simp[ao_cmp_flip_apply_inst_def, AllCaseEqs()]
+  >- (rpt CASE_TAC >> gvs[]) >> PairCases_on `x` >> res_tac >> simp[]
 QED
 
 (* TO DELETE - nothing cites it once the comparators are flipped by the visits.
