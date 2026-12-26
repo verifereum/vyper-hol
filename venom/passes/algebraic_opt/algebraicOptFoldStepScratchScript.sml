@@ -2598,6 +2598,14 @@ Proof
   qexistsl_tac [`fr`, `idx`, `i`, `lbl`, `live`, `ra`] >> asm_simp_tac bool_ss []
 QED
 
+(* The flip replaces the function's blocks and no other field. *)
+Theorem ao_cmp_flip_function_supply_fields:
+  ao_cmp_flip_function_supply dfg s insts fn = (fn',s') ==>
+  ?bbs. fn' = fn with fn_blocks := bbs
+Proof
+  cheat
+QED
+
 (* ao_visit_tracks at one visit, of a BALANCE or a SIGNEXTEND the producer
    arm answers.  The producer arm reads no range.  Its SELFBALANCE arm takes
    its value from f0's run, not from ao_place_producer_value: the new
