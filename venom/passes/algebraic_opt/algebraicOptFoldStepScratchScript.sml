@@ -1978,6 +1978,151 @@ Finalise ao_resolve_inst_step
    shift, signextend, exp, addsub, and, muldiv, eq exact, and or exact but for
    its rewrite to one, whose uses in dfg are all truthy.  dfg0 and dfg are any
    DFGs, of no run; t agrees with s on what the chunk reads. *)
+Triviality ao_peephole_replay_inst:
+  !i D k ctx s t s1.
+    is_effect_free_op i.inst_opcode /\ ~is_terminator i.inst_opcode /\
+    i.inst_opcode <> INVOKE /\ i.inst_opcode <> NOP /\ i.inst_opcode <> PHI /\
+    ao_same_frame s t /\
+    (!x. x NOTIN D ==> lookup_var x s = lookup_var x t) /\
+    (!x. MEM (Var x) i.inst_operands ==> x NOTIN D) /\
+    step_inst k ctx i s = OK s1 ==>
+    ?t1. step_inst k ctx i t = OK t1 /\
+         ao_same_frame s1 t1 /\
+         !x. x NOTIN D DIFF set i.inst_outputs ==>
+             lookup_var x s1 = lookup_var x t1
+Proof
+  rpt gen_tac >> strip_tac >>
+  qabbrev_tac `r = t with vs_inst_idx := s.vs_inst_idx` >>
+  `state_equiv D s r` by
+    fs[ao_same_frame_def, state_equiv_def, execution_equiv_def,
+       lookup_var_def, Abbr`r`] >>
+  drule_all_then strip_assume_tac passSharedFrameTheory.step_inst_transfer_via_equiv >>
+  rename1 `step_inst k ctx i r = OK r1` >>
+  `step_inst_base i s = OK s1 /\ step_inst_base i r = OK r1` by
+    metis_tac[step_inst_non_invoke] >>
+  `!op. MEM op i.inst_operands ==> eval_operand op s = eval_operand op r` by
+    (Cases >> fs[eval_operand_def, state_equiv_def, execution_equiv_def,
+                 stateFrameTheory.execution_frame_def, venom_state_component_equality]) >>
+  `!x. MEM x i.inst_outputs ==> lookup_var x s1 = lookup_var x r1` by
+    (mp_tac (Q.SPECL [`i`,`s`,`r`,`s1`,`r1`]
+       passSharedTransferTheory.step_inst_base_effect_free_output_determined_vars) >>
+     fs[state_equiv_def, execution_equiv_def, stateFrameTheory.execution_frame_def,
+        venom_state_component_equality]) >>
+  mp_tac (Q.SPECL [`k`,`ctx`,`i`,`t`,`s.vs_inst_idx`]
+    singleUseExpansionSupplySimTheory.sue_step_inst_idx_norm) >>
+  Cases_on `step_inst k ctx i t` >>
+  gvs[Abbr`r`, instIdxIndepTheory.exec_result_map_def] >>
+  strip_tac >>
+  fs[ao_same_frame_def, state_equiv_def, execution_equiv_def, lookup_var_def,
+     stateFrameTheory.execution_frame_def, venom_state_component_equality] >>
+  metis_tac[]
+QED
+
+Triviality ao_peephole_replay_chunk:
+  !out D k ctx s t s1.
+    EVERY (\i. is_effect_free_op i.inst_opcode /\ ~is_terminator i.inst_opcode /\
+      i.inst_opcode <> INVOKE /\ i.inst_opcode <> NOP /\ i.inst_opcode <> PHI) out /\
+    ao_same_frame s t /\
+    (!x. x NOTIN D ==> lookup_var x s = lookup_var x t) /\
+    (!j x. j < LENGTH out /\ x IN D /\
+       MEM (Var x) (EL j out).inst_operands ==>
+       ?h. h < j /\ MEM x (EL h out).inst_outputs) /\
+    ao_cmp_exec_chunk k ctx out s = OK s1 ==>
+    ?t1. ao_cmp_exec_chunk k ctx out t = OK t1 /\
+         ao_same_frame s1 t1 /\
+         !x. (x NOTIN D \/ EXISTS (\i. MEM x i.inst_outputs) out) ==>
+             lookup_var x s1 = lookup_var x t1
+Proof
+  Induct >- simp[ao_cmp_exec_chunk_def] >>
+  rpt gen_tac >> strip_tac >>
+  rename1 `EVERY _ (i::rest)` >>
+  `!x. MEM (Var x) i.inst_operands ==> x NOTIN D` by
+    (rpt strip_tac >>
+     first_x_assum (qspecl_then [`0`,`x`] mp_tac) >> simp[]) >>
+  fs[ao_cmp_exec_chunk_def, CaseEq"exec_result"] >>
+  rename1 `step_inst k ctx i s = OK s2` >>
+  drule_all_then strip_assume_tac ao_peephole_replay_inst >>
+  rename1 `step_inst k ctx i t = OK t2` >>
+  qabbrev_tac `sn = s2 with vs_inst_idx := SUC s.vs_inst_idx` >>
+  qabbrev_tac `tn = t2 with vs_inst_idx := SUC t.vs_inst_idx` >>
+  qabbrev_tac `D' = D DIFF set i.inst_outputs` >>
+  `ao_same_frame sn tn /\
+   (!x. x NOTIN D' ==> lookup_var x sn = lookup_var x tn)` by
+    fs[Abbr`sn`, Abbr`tn`, lookup_var_def, ao_same_frame_def,
+       state_equiv_def, execution_equiv_def] >>
+  `!j x. j < LENGTH rest /\ x IN D' /\
+         MEM (Var x) (EL j rest).inst_operands ==>
+         ?h. h < j /\ MEM x (EL h rest).inst_outputs` by
+    (rpt strip_tac >>
+     qpat_x_assum `!j x. _ ==> ?h. h < j /\ MEM x (EL h (i::rest)).inst_outputs`
+       (qspecl_then [`SUC j`,`x`] mp_tac) >>
+     fs[Abbr`D'`] >> strip_tac >>
+     rename1 `h < SUC j` >> Cases_on `h` >> fs[] >>
+     metis_tac[]) >>
+  qpat_x_assum `!D k ctx s t s1. _ ==> ?t1. ao_cmp_exec_chunk k ctx rest t = OK t1 /\ _`
+    (qspecl_then [`D'`,`k`,`ctx`,`sn`,`tn`,`s1`] mp_tac) >>
+  simp[] >> strip_tac >>
+  rename1 `ao_cmp_exec_chunk k ctx rest tn = OK t1` >>
+  qexists_tac `t1` >> simp[ao_cmp_exec_chunk_def] >>
+  fs[Abbr`D'`] >> metis_tac[]
+QED
+
+Triviality ao_peephole_emits_scalar:
+  !p x dfg ra lbl idx fr.
+    MEM p.inst_opcode
+      [SHL; SHR; SAR; SIGNEXTEND; Exp; ADD; SUB; XOR; AND; MUL;
+       Div; SDIV; Mod; SMOD; OR; EQ] /\ p.inst_outputs = [x] ==>
+    EVERY (\i. is_effect_free_op i.inst_opcode /\ ~is_terminator i.inst_opcode /\
+      i.inst_opcode <> INVOKE /\ i.inst_opcode <> NOP /\ i.inst_opcode <> PHI)
+      (ao_peephole_inst dfg ra lbl idx fr p) /\
+    EXISTS (\i. MEM x i.inst_outputs) (ao_peephole_inst dfg ra lbl idx fr p)
+Proof
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `MEM p.inst_opcode _` mp_tac >> simp[] >> strip_tac >>
+  fs[ao_peephole_inst_def, ao_opt_shift_def, ao_opt_signextend_def,
+     ao_opt_exp_def, ao_opt_addsub_def, ao_opt_and_def, ao_opt_muldiv_def,
+     ao_opt_or_def, ao_opt_eq_def] >>
+  rpt CASE_TAC >> gvs[is_effect_free_op_def, is_terminator_def] >>
+  Cases_on `fr "not"` >> Cases_on `fr "xor"` >>
+  gvs[is_effect_free_op_def, is_terminator_def]
+QED
+
+Triviality ao_peephole_post_flip:
+  !xs.
+    (EVERY (\i. is_effect_free_op i.inst_opcode /\ ~is_terminator i.inst_opcode /\
+      i.inst_opcode <> INVOKE /\ i.inst_opcode <> NOP /\ i.inst_opcode <> PHI)
+      (ao_post_flip_result xs) <=>
+     EVERY (\i. is_effect_free_op i.inst_opcode /\ ~is_terminator i.inst_opcode /\
+       i.inst_opcode <> INVOKE /\ i.inst_opcode <> NOP /\ i.inst_opcode <> PHI) xs) /\
+    (!x. EXISTS (\i. MEM x i.inst_outputs) (ao_post_flip_result xs) <=>
+         EXISTS (\i. MEM x i.inst_outputs) xs)
+Proof
+  Induct >> simp[ao_post_flip_result_def] >>
+  Cases_on `xs` >> gvs[ao_post_flip_result_def, ao_post_flip_inst_shape]
+QED
+
+Triviality ao_live_peephole_support:
+  wf_ssa fn /\ MEM i (fn_insts fn) ==>
+  set (inst_uses
+    (ao_resolve_iszero_inst (ao_live_targets dfg (ao_compute_fn_iszero_targets fn)) i))
+    SUBSET set (fn_ir_vars fn)
+Proof
+  strip_tac >>
+  `!j. MEM j (fn_insts fn) ==> set (inst_ir_vars j) SUBSET set (fn_ir_vars fn)` by
+    (simp[inst_ir_vars_def, SUBSET_DEF] >>
+     metis_tac[fn_insts_mem_block, fn_ir_vars_member]) >>
+  irule ao_resolve_iszero_inst_support >> reverse conj_tac
+  >- (fs[inst_ir_vars_def, SUBSET_DEF] >> metis_tac[]) >>
+  rpt strip_tac >>
+  rename1 `ALOOKUP (ao_live_targets dfg (ao_compute_fn_iszero_targets fn)) v = SOME ops` >>
+  `ALOOKUP (ao_compute_fn_iszero_targets fn) v = SOME ops` by
+    (irule alookup_filter_distinct >> fs[ao_live_targets_def] >>
+     metis_tac[ao_compute_fn_iszero_targets_distinct,wf_ssa_def]) >>
+  mp_tac (Q.INST [`insts` |-> `fn_insts fn`, `V` |-> `set (fn_ir_vars fn)`]
+    algebraicOptMainShapeProofsTheory.ao_compute_iszero_targets_support) >>
+  simp[GSYM ao_compute_fn_iszero_targets_def, EVERY_MEM] >> metis_tac[]
+QED
+
 Theorem ao_peephole_step:
   wf_function f0 /\ wf_ssa f0 /\ fn_inst_wf f0 /\ all_reachable f0 /\
   s0.vs_inst_idx = 0 /\ s0.vs_prev_bb = NONE /\
@@ -2008,7 +2153,112 @@ Theorem ao_peephole_step:
     (execution_equiv UNIV) (execution_equiv UNIV)
     (step_inst k ctx i s) (ao_cmp_exec_chunk k ctx out t)
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qabbrev_tac `p0 = ao_resolve_iszero_inst live i` >>
+  qabbrev_tac `p = ao_pre_flip_inst p0` >>
+  `MEM bb f0.fn_blocks /\ MEM i bb.bb_instructions` by
+    (fs[get_instruction_def] >> metis_tac[lookup_block_MEM, EL_MEM]) >>
+  `MEM i (fn_insts f0)` by metis_tac[fn_insts_def, mem_fn_insts_blocks] >>
+  `p.inst_outputs = i.inst_outputs /\ p0.inst_outputs = i.inst_outputs /\
+   p0.inst_opcode = i.inst_opcode` by
+    simp[Abbr`p`, Abbr`p0`, ao_pre_flip_inst_shape, ao_resolve_iszero_inst_fields] >>
+  `~is_comparator i.inst_opcode` by
+    (qpat_x_assum `MEM i.inst_opcode _` mp_tac >>
+     simp[passSharedDefsTheory.is_comparator_def] >> strip_tac >> gvs[]) >>
+  `p.inst_opcode = i.inst_opcode` by
+    (simp[Abbr`p`] >> metis_tac[ao_pre_flip_inst_shape]) >>
+  `i.inst_opcode <> INVOKE /\ p0.inst_opcode <> INVOKE` by
+    (qpat_x_assum `MEM i.inst_opcode _` mp_tac >> simp[] >> strip_tac >> gvs[]) >>
+  `?f. step_inst k ctx i s = exec_pure2 f i s` by
+    (qpat_x_assum `MEM i.inst_opcode _` mp_tac >> simp[] >> strip_tac >>
+     simp[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[]) >>
+  `?x v. i.inst_outputs = [x] /\ step_inst k ctx i s = OK (update_var x v s)` by
+    (qpat_x_assum `!e. step_inst k ctx i s <> Error e` mp_tac >>
+     simp[exec_pure2_def] >> rpt CASE_TAC >> gvs[] >> metis_tac[]) >>
+  rename1 `step_inst k ctx i s = OK (update_var x v s)` >>
+  qpat_x_assum `step_inst k ctx i s = exec_pure2 _ i s` kall_tac >>
+  qabbrev_tac `s1 = update_var x v s` >>
+  `ao_same_frame s s` by simp[ao_same_frame_def, state_equiv_def, execution_equiv_def] >>
+  `?u0. step_inst k ctx p0 s = OK u0 /\
+        lookup_var x s1 = lookup_var x u0` by
+    (Cases_on `step_inst k ctx p0 s` >>
+     mp_tac (Q.INST [`t` |-> `s`, `inst` |-> `p0`, `dfg` |-> `dfg0`]
+       ao_resolve_inst_step) >>
+     gvs[Abbr`p0`, lift_result_def] >> metis_tac[]) >>
+  rename1 `step_inst k ctx p0 s = OK u0` >>
+  `step_inst_base p s = OK s1` by
+    (simp[Abbr`p`] >> irule algebraicOptComposeProofsTheory.ao_pre_flip_base_ok >>
+     `step_inst_base p0 s = OK u0` by metis_tac[step_inst_non_invoke] >>
+     mp_tac (Q.SPECL [`p0`,`s`,`u0`,`s`]
+       algebraicOptComposeProofsTheory.ao_scalar_exact_input_transport) >>
+     fs[Abbr`s1`, lookup_var_def, update_var_def, finite_mapTheory.FLOOKUP_UPDATE] >>
+     strip_tac >> gvs[lookup_var_def, update_var_def, finite_mapTheory.FLOOKUP_UPDATE]) >>
+  `set (inst_uses p0) SUBSET set (fn_ir_vars f0)` by
+    (simp[Abbr`p0`] >> metis_tac[ao_live_peephole_support]) >>
+  `MEM x (fn_ir_vars f0)` by
+    (simp[fn_ir_vars_member] >> qexistsl_tac [`bb`,`i`] >> simp[]) >>
+  `!y. y = SND (fr "not") \/ y = SND (fr "iz") ==>
+       ~MEM (Var y) p.inst_operands /\ ~MEM y p.inst_outputs` by
+    (simp[Abbr`p`, algebraicOptMainRangeProofsTheory.ao_pre_flip_operand_mem] >>
+     fs[SUBSET_DEF, inst_uses_def, MEM_operand_vars_eq_Var] >> metis_tac[]) >>
+  `!a w. MEM a p.inst_operands /\ eval_operand a s = SOME w ==>
+       in_range (range_get_range ra s.vs_current_bb s.vs_inst_idx a) w` by
+    metis_tac[] >>
+  qabbrev_tac `xs = ao_peephole_inst dfg ra s.vs_current_bb s.vs_inst_idx fr p` >>
+  `out = ao_post_flip_result xs` by
+    (qpat_x_assum `out = ao_transform_inst _ _ _ _ _ _ _` SUBST1_TAC >>
+     qpat_x_assum `Abbrev (p0 = _)`
+       (fn th => simp[Abbr`xs`, Abbr`p`, ao_transform_inst_def,
+                     GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+     qpat_x_assum `MEM i.inst_opcode _` mp_tac >> simp[] >> strip_tac >> gvs[]) >>
+  `?w u. ao_cmp_exec_chunk k ctx xs s = OK u /\
+        (u with <|vs_vars := s.vs_vars; vs_inst_idx := s.vs_inst_idx|>) = s /\
+        lookup_var x u = SOME w /\
+        (w = v \/ (i.inst_opcode = OR /\ ao_all_truthy dfg i /\ w = 1w /\ v <> 0w))` by
+    (mp_tac (Q.SPECL [`p`,`s`,`x`,`v`,`dfg`,`ra`,`s.vs_current_bb`,
+       `s.vs_inst_idx`,`fr`,`k`,`ctx`]
+       algebraicOptComposeProofsTheory.ao_peephole_scalar_write_chunk) >>
+     fs[Abbr`xs`, ao_all_truthy_def, lookup_var_def, update_var_def,
+        finite_mapTheory.FLOOKUP_UPDATE] >>
+     metis_tac[]) >>
+  rename1 `ao_cmp_exec_chunk k ctx xs s = OK u` >>
+  `ao_cmp_exec_chunk k ctx out s = OK u` by
+    metis_tac[algebraicOptComposeProofsTheory.ao_post_flip_result_chunk_ok] >>
+  `EVERY (\i. is_effect_free_op i.inst_opcode /\ ~is_terminator i.inst_opcode /\
+      i.inst_opcode <> INVOKE /\ i.inst_opcode <> NOP /\ i.inst_opcode <> PHI) out /\
+   EXISTS (\i. MEM x i.inst_outputs) out` by
+    (simp[ao_peephole_post_flip, Abbr`xs`] >> irule ao_peephole_emits_scalar >> fs[]) >>
+  qabbrev_tac `D = {x | lookup_var x s <> lookup_var x t}` >>
+  `!j x. j < LENGTH out /\ x IN D /\ MEM (Var x) (EL j out).inst_operands ==>
+       ?h. h < j /\ MEM x (EL h out).inst_outputs` by
+    (rpt strip_tac >>
+     rename1 `MEM (Var y) (EL j out).inst_operands` >>
+     `MEM (EL j out) out` by simp[EL_MEM] >>
+     `~MEM y (fn_ir_vars f0)` by
+       (fs[Abbr`D`] >> metis_tac[]) >>
+     `~MEM (Var y) p0.inst_operands` by
+       (fs[SUBSET_DEF, inst_uses_def, MEM_operand_vars_eq_Var] >> metis_tac[]) >>
+     qpat_x_assum `out = ao_post_flip_result xs` kall_tac >>
+     mp_tac (Q.INST [`inst` |-> `i`, `targets` |-> `live`, `lbl` |-> `s.vs_current_bb`,
+        `idx` |-> `s.vs_inst_idx`, `v` |-> `y`]
+        algebraicOptChunkDominanceTheory.ao_transform_inst_chunk_use) >>
+     qpat_x_assum `out = ao_transform_inst _ _ _ _ _ _ _` (fn out_eq =>
+       qpat_x_assum `Abbrev (p0 = _)` (fn resolve_eq =>
+         simp[GSYM out_eq, GSYM (REWRITE_RULE [markerTheory.Abbrev_def] resolve_eq)]))) >>
+  `!y. y NOTIN D ==> lookup_var y s = lookup_var y t` by simp[Abbr`D`] >>
+  drule_all_then strip_assume_tac ao_peephole_replay_chunk >>
+  rename1 `ao_cmp_exec_chunk k ctx out t = OK t1` >>
+  `lookup_var x u = lookup_var x t1` by metis_tac[] >>
+  qpat_x_assum `lookup_var x s1 = lookup_var x u0` kall_tac >>
+  `lookup_var x s1 = SOME v` by
+    simp[Abbr`s1`, lookup_var_def, update_var_def, finite_mapTheory.FLOOKUP_UPDATE] >>
+  `ao_same_frame s1 t1` by
+    (simp[Abbr`s1`] >>
+     qpat_x_assum `u with <|vs_vars := s.vs_vars; vs_inst_idx := s.vs_inst_idx|> = s`
+       (SUBST1_TAC o SYM) >>
+     qpat_x_assum `ao_same_frame u t1` mp_tac >>
+     simp[ao_same_frame_def, state_equiv_def, execution_equiv_def, update_var_def]) >>
+  fs[lift_result_def, ao_main_lookup_def] >> metis_tac[]
 QED
 
 (* That chunk is a place, the output truthy where the or is rewritten to
