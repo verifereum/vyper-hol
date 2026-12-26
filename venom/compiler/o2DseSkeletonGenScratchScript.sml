@@ -7815,6 +7815,63 @@ Proof
   metis_tac[]
 QED
 
+(* Three facts of the source with its safety known only at the states of
+   src_ok: m2v_bound_slot_prov, ld_frame_reachable_access_read_byte_window
+   (taintAgreeReadWindow) and m2v_kept_access_excludes_promoted
+   (o2M2vForwardKernelsScratch).  Each reads the safety along the whole path to
+   s, so src_ok must hold wherever at least as many readings are left;
+   gas_cut n vs does (gas_cut_readings_mono).  At src_ok = K T they give the
+   originals, which keep their proofs until these are proved. *)
+val m2v_src_ok_back = ``!u v:venom_state.
+  LENGTH v.vs_gas_readings <= LENGTH u.vs_gas_readings /\ src_ok v ==> src_ok u``;
+
+Theorem m2v_bound_slot_prov_where:
+  !vs C stk PG G tn fn inst s.
+    frame_reachable F vs C stk PG G tn fn inst s ==>
+    o1_initial_state_ok vs /\ ^m2v_src_ok_back /\ src_ok s /\
+    mem_inv (\ctx fn i s. src_ok s ==> raw_mem_ok ctx fn i s) C vs /\
+    (!f. MEM f C.ctx_functions ==> wf_function f /\ fn_inst_wf f /\ ssa_form f) ==>
+    m2v_slot_prov fn s G /\
+    EVERY (\f. active_inst f.cf_fn f.cf_inst f.cf_state /\
+                f.cf_inst.inst_opcode = INVOKE /\
+                m2v_slot_prov f.cf_fn f.cf_state f.cf_prov) stk
+Proof
+  cheat
+QED
+
+Theorem ld_frame_reachable_access_read_byte_window_where:
+  frame_reachable_while F ^m2v_Q vs C stk PG G tn fn inst s /\
+  ^m2v_src_ok_back /\ src_ok s /\
+  vs.vs_allocas = FEMPTY /\ ptr_run_where src_ok F lo C vs /\
+  ~in_revert_forward fn s /\ access_ok lo G fn inst s /\
+  MEM (off,len) (source_memory_read_ranges inst s) /\
+  off <= i /\ i < off + len ==>
+  i < s.vs_alloca_next \/ (ctx_has_dalloca C /\ w2n s.vs_initial_fmp <= i)
+Proof
+  cheat
+QED
+
+Theorem m2v_kept_access_excludes_promoted_where:
+  ^(bnorm ``
+    !vs C stk PG G tn fn i s.
+      o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_djmp_inv 8) C.ctx_functions /\
+      o1_initial_state_ok vs /\ ^m2v_src_ok_back /\ src_ok s /\
+      ptr_run_where src_ok F lo C vs /\
+      mem_inv (\ctx fn i s. src_ok s ==> raw_mem_ok ctx fn i s) C vs /\
+      EVERY m2v_promotable_wf C.ctx_functions /\
+      EVERY m2v_return_size_bounded C.ctx_functions /\
+      EVERY m2v_promo_sizes_bounded C.ctx_functions /\
+      frame_reachable_while F ^m2v_Q vs C stk PG G tn fn i s /\
+      active_inst fn i s /\ ~decode_stop G tn fn s /\
+      ~in_revert_forward fn s /\
+      (!v p. MEM (v,p,32) (m2v_promo_list fn) ==> ~MEM (Var v) i.inst_operands) ==>
+      !off len b.
+        MEM (off,len) (source_memory_read_ranges i s ++ source_memory_write_ranges i s) /\
+        off <= b /\ b < off + len ==> b NOTIN ^m2v_promoted_bytes fn s stk``)
+Proof
+  cheat
+QED
+
 (* Boundary case: the source visit satisfies the stage premises and the
    pulled-back target is a REVERT inside the forwarding block. The block
    result clause has no conclusion about the incoming target memory taint. *)
