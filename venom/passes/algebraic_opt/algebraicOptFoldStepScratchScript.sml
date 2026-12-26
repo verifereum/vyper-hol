@@ -2303,7 +2303,26 @@ Theorem ao_fold_wf:
     (f0,supply) (ao_places f0) = (g,supply') ==>
   wf_function g /\ wf_ssa g /\ fn_inst_wf g
 Proof
-  cheat
+  strip_tac >>
+  `wf_function f0 /\ wf_ssa f0 /\ fn_inst_wf f0 /\ all_reachable f0` by
+    metis_tac[ao_offset_function_well_formed, ao_offset_function_ssa,
+              algebraicOptMainShapeProofsTheory.ao_offset_function_inst_wf, ao_offset_all_reachable] >>
+  `EVERY o2_label_positions_ok (fn_insts f0) /\ ir_supply_covers_fn supply f0` by
+    metis_tac[algebraicOptMainShapeProofsTheory.ao_offset_function_label_contract, ao_offset_function_coverage] >>
+  (Cases_on `fn_entry_label fn`
+   >- (Cases_on `fn.fn_blocks` >> fs[wf_function_def, fn_has_entry_def, fn_entry_label_def, entry_block_def])) >>
+  rename1 `fn_entry_label fn = SOME lbl` >>
+  qabbrev_tac `s0 = init_venom_state lbl` >>
+  `ao_ranges_sound (ARB:venom_context) f0 s0 (range_analyze fn)` by
+    (qpat_assum `f0 = _` SUBST1_TAC >>
+     mp_tac (Q.INST [`ctx` |-> `ARB:venom_context`] ao_offset_ranges_sound) >>
+     simp[Abbr `s0`, init_venom_state_def, lookup_var_def]) >>
+  `ao_place_inv (ARB:venom_context) f0 s0 {} {} (ao_places f0) f0 supply` by
+    (irule ao_place_inv_start >> simp[Abbr `s0`, init_venom_state_def, lookup_var_def, ao_offset_entry_label]) >>
+  `ao_visit_tracks (ARB:venom_context) f0 s0 (range_analyze fn) (K T)` by
+    (irule ao_visit_tracks_all >> simp[]) >>
+  drule_all ao_fold_tracks >> simp[] >> strip_tac >>
+  metis_tac[ao_place_inv_wf]
 QED
 
 (* One block of f0 against the block of its label in the function carried, from
