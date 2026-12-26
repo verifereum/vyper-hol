@@ -832,6 +832,13 @@ Proof
   cheat
 QED
 
+(* The comparator arm: the hypothesis of ao_visit_tracks_all and ao_fold_wf. *)
+Theorem ao_visit_comparator_tracks:
+  !ctx f0 s0 ra. ao_visit_tracks ctx f0 s0 ra is_comparator
+Proof
+  cheat
+QED
+
 (* If the comparator arm keeps every place in step with f0, every visit
    does. *)
 Theorem ao_visit_tracks_all:
