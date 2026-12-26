@@ -9,6 +9,8 @@
 Theory o2FmpCutFormScratch
 Ancestors
   o2LoweredRowScratch o2FmpCallScalarScratch o2FmpBlockEntry
+  fmpStageOpBase fmpStageTermSimJump decodeStopReach decodeAbortDefs
+  ptrStaticDiscipline contextActiveInstProps unitShapeDefs o2UnitShapeDefs
   o2FmpLoweringHandoffDefs o2MiddleStretchDefs
   o2PassContract o1PassContract o1SafeUpto o1PassLift fmpStageRel
   gasEventPadding gasCount gasEvents contextRawReachable contextCodegenRel
@@ -148,7 +150,28 @@ Theorem fmp_stretch_jump_operands_cut:
   MEM op bi.inst_operands /\ eval_operand op sb = SOME x ==>
   eval_operand op tb = SOME x
 Proof
-  cheat
+  BETA_TAC >> strip_tac >>
+  drule ptrSafeRunTheory.frame_reachable_functions_member >> strip_tac >>
+  `wf_function g /\ opaque_use_ok g` by
+    (fs[o1_ctx_shape_at_def, EVERY_MEM] >>
+     res_tac >> gvs[o1_fn_shape_at_def, fn_shape_ok_at_def]) >>
+  `frame_reachable_while F (\G tn g i s. ~decode_stop G tn g s)
+     (fmp_src_root vs' fmp gf) X stk1 PG G tn g bi (sb with vs_gas_readings := zs0) /\
+     ~decode_stop G tn g (sb with vs_gas_readings := zs0)` by
+    (irule frame_reachable_while_not_decode_stop >>
+     gvs[MEM, pure_decode_opcode_def, operand_only_opcode_def] >> metis_tac[]) >>
+  `all_reachable g` by fs[EVERY_MEM] >>
+  rename1 `EVERY (fn_static_o2_ptr_ok P) X.ctx_functions` >>
+  `taint_ok g tn bi (sb with vs_gas_readings := zs0)` by metis_tac[ptr_state_ok_def] >>
+  `taint_ok g tn bi sb` by (qpat_x_assum `taint_ok _ _ _ _` mp_tac >> fs[MEM] >> gvs[taint_ok_def,source_memory_read_ranges_def]) >>
+  `FDOM G SUBSET fn_pv P g` by
+    (drule fmp_stage_prov_support >> disch_then (qspec_then `P` mp_tac) >> simp[]) >>
+  `ptr_use_static_o2_ok P (fn_pv P g) bi` by
+    (mp_tac (Q.INST [`inst` |-> `bi`, `fn` |-> `g`, `P` |-> `P`]
+       fmp_static_use_retained) >>
+     impl_tac >- (fs[EVERY_MEM, MEM] >> metis_tac[active_inst_mem_fn_insts]) >>
+     simp[]) >>
+  drule_all fmp_frame_jump_operand >> simp[]
 QED
 
 (* ===== Position 38 ===== *)
