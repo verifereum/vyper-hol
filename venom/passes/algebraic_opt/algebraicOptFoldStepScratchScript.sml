@@ -2384,7 +2384,21 @@ Theorem ao_transform_inst_producer_rows:
   !w x. j.inst_opcode = SIGNEXTEND /\ j.inst_operands = [Lit w; x] ==>
         inst.inst_opcode = SIGNEXTEND /\ ?y. inst.inst_operands = [Lit w; y]
 Proof
-  cheat
+  strip_tac >>
+  `!op. (op = ADDRESS \/ op = SIGNEXTEND) /\ inst.inst_opcode <> op ==> j.inst_opcode <> op` by
+    (rpt strip_tac >>
+     mp_tac (Q.INST [`excluded` |-> `op`, `i` |-> `inst`, `targets` |-> `live`] transform_inst_opcode_absence) >>
+     simp[EVERY_MEM, EXISTS_MEM, combinTheory.o_DEF] >> metis_tac[]) >>
+  conj_tac >- (first_x_assum (qspec_then `ADDRESS` mp_tac) >> simp[] >> fs[]) >>
+  rpt strip_tac >>
+  `inst.inst_opcode = SIGNEXTEND` by (first_x_assum (qspec_then `SIGNEXTEND` mp_tac) >> simp[]) >>
+  drule ao_live_resolve_signextend_literals >> strip_tac >>
+  `j = ao_resolve_iszero_inst live inst` by metis_tac[ao_transform_inst_signextend_member] >>
+  `LENGTH inst.inst_operands = LENGTH j.inst_operands` by metis_tac[ao_resolve_iszero_inst_fields] >>
+  qpat_x_assum `j = _` SUBST_ALL_TAC >>
+  `?a b. inst.inst_operands = [a;b]` by fs[ao_resolve_iszero_inst_def, LENGTH_EQ_NUM_compute, MAP_EQ_CONS] >>
+  `ao_resolve_iszero_op live SIGNEXTEND a = Lit w` by fs[ao_resolve_iszero_inst_def] >>
+  metis_tac[]
 QED
 
 (* That chunk is a place, the output truthy where the or is rewritten to
