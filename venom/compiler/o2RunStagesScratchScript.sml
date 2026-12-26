@@ -4464,7 +4464,7 @@ QED
    C is the pass's input context.  Suppliers: o1_fn_shape_at from
    o1_ctx_shape_at ShapeO2 C; the row from the walk's row family at j; the
    transform's equation and the supply clause from fn_pass_step; the pointer
-   row, at each of the 19 positions, from ptr_discipline_of in the walk stage's
+   row, at each of the 20 positions, from ptr_discipline_of in the walk stage's
    src_inv_of F o2_ptr_ok D C vs, or from the same conjunct of o2_safe_cut. *)
 fun transform_keep js hyps result = ``
   MEM j ^js /\ o1_fn_shape_at ShapeO2 C fn /\ o2_fn_row_djmp_inv j fn /\
@@ -6058,9 +6058,9 @@ Proof
   cheat
 QED
 
-(* SimplifyCFG at positions 7, 13 and 23, by name and statement only. *)
+(* SimplifyCFG at positions 1, 7, 13 and 23, by name and statement only. *)
 Theorem scfg_fn_o2_restore_discipline:
-  ^(transform_keep ``[6; 12; 22]`` ``T``
+  ^(transform_keep ``[0; 6; 12; 22]`` ``T``
       ``FST (simplifyCfgDefs$simplify_cfg_fn_with_labels fn)``)
 Proof
   cheat
