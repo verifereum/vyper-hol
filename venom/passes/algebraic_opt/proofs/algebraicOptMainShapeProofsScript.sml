@@ -714,7 +714,27 @@ Theorem ao_transform_blocks_supply_label_support:
   set (FLAT (MAP block_ir_labels fn'.fn_blocks)) SUBSET
     set (FLAT (MAP block_ir_labels fn.fn_blocks))
 Proof
-  cheat
+  strip_tac >> drule_then assume_tac ao_transform_blocks_supply_labels >>
+  `!d v chain op. ALOOKUP (ao_live_targets d targets) v = SOME chain /\ MEM op chain ==> ~is_label_operand op` by
+    (rpt strip_tac >> drule_then assume_tac ALOOKUP_MEM >> fs[ao_live_targets_def, MEM_FILTER] >> res_tac) >>
+  mp_tac (Q.INST [`P` |-> `\i. set (inst_ir_labels i) SUBSET set (FLAT (MAP inst_ir_labels (fn_insts fn)))`] ao_transform_blocks_supply_every) >>
+  simp[EVERY_MEM] >> impl_tac >- (rpt conj_tac
+  >- (rpt strip_tac >> mp_tac (Q.INST [`targets` |-> `ao_live_targets d1 targets`, `dfg` |-> `d`, `inst` |-> `i`] ao_transform_inst_labels) >>
+      simp[] >> metis_tac[SUBSET_TRANS])
+  >- (rpt strip_tac >> Cases_on `ALOOKUP flips i.inst_id` >>
+      fs[ao_cmp_flip_apply_inst_def, AllCaseEqs(), inst_ir_labels_def, operand_ir_labels_def]
+      >- (qpat_x_assum `MEM i' _` mp_tac >> rpt (CASE_TAC >> fs[]) >> strip_tac >> gvs[operand_ir_labels_def]) >>
+      rename1 `ALOOKUP _ _ = SOME hit` >> PairCases_on `hit` >> drule_then assume_tac ALOOKUP_MEM >>
+      drule_all ao_cmp_flip_scan_flip_origin >> strip_tac >> Cases_on `hit2` >> gvs[operand_ir_labels_def] >>
+      qpat_x_assum `!j. MEM j insts ==> _` (qspec_then `inst` mp_tac) >> gvs[operand_ir_labels_def]) >>
+  simp[SUBSET_DEF, MEM_FLAT, MEM_MAP, PULL_EXISTS] >> metis_tac[]) >>
+  fs[SUBSET_DEF, block_ir_labels_def, fn_insts_def, unitShapeDefsTheory.MEM_fn_insts_blocks_iff, MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+  rpt strip_tac >> gvs[] >> rpt strip_tac >> gvs[]
+  >~ [`?b. MEM b fn.fn_blocks /\ (bb.bb_label = b.bb_label \/ ?j. MEM j b.bb_instructions /\ MEM bb.bb_label (inst_ir_labels j))`] >-
+    (`MEM bb.bb_label (MAP (\b. b.bb_label) fn.fn_blocks)` by
+       (qpat_assum `MAP _ _ = MAP _ _` (SUBST1_TAC o SYM) >> simp[MEM_MAP] >> qexists_tac `bb` >> simp[]) >>
+     fs[MEM_MAP] >> goal_assum (drule_at Any) >> simp[]) >>
+  first_x_assum drule_all >> metis_tac[]
 QED
 
 Theorem ao_handle_offset_label_positions:
