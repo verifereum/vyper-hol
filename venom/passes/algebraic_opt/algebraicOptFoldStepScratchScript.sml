@@ -757,6 +757,13 @@ Proof
   qexistsl_tac [`dfg`, `Var src`, `PHI`] >> simp[]
 QED
 
+Theorem ao_transform_inst_comparator_wf:
+  inst_wf i /\ is_comparator i.inst_opcode ==>
+  EVERY inst_wf (ao_transform_inst dfg ra lbl idx live fr i)
+Proof
+  cheat
+QED
+
 (* ===== The invariant: start, supply, outputs ===== *)
 
 Theorem ao_place_inv_start:
@@ -2822,6 +2829,48 @@ Resume ao_cmp_flip_inv_clauses[old_reader]:
   fs[is_comparator_def, is_truthy_inst_def]
 QED
 Finalise ao_cmp_flip_inv_clauses
+
+(* The inserted ISZERO and the ASSERT that reads it. *)
+Theorem ao_cmp_inserted_wf:
+  ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn)) /\
+  set insts SUBSET set (fn_insts fn) /\
+  ao_cmp_flip_scan (dfg_build_function fn) insts = (flips,removes,inserts) /\
+  ao_name_inserts_supply supply inserts = (named,supply') /\
+  ir_supply_inst_ok supply /\
+  MEM inst (fn_insts fn) /\ inst_wf inst /\
+  ALOOKUP named inst.inst_id = SOME (out,id,v) ==>
+  EVERY inst_wf (ao_cmp_flip_apply_inst flips removes named inst)
+Proof
+  cheat
+QED
+
+(* The availability clause of ao_place through the flip, for any chunk of
+   fn. *)
+Theorem ao_cmp_applied_available:
+  ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn)) /\
+  set insts SUBSET set (fn_insts fn) /\
+  ao_cmp_flip_scan (dfg_build_function fn) insts = (flips,removes,inserts) /\
+  ao_name_inserts_supply supply inserts = (named,supply') /\
+  ir_supply_inst_ok supply /\
+  set chunk SUBSET set (fn_insts fn) /\
+  applied = FLAT (MAP (ao_cmp_flip_apply_inst flips removes named) chunk) /\
+  (!m. m < LENGTH chunk ==>
+     if (EL m chunk).inst_opcode = PHI then
+       phi_edge_uses_wf f0 bb (EL m chunk)
+     else
+       !v. MEM (Var v) (EL m chunk).inst_operands ==>
+         def_available_at f0 bb (SOME i) v \/
+         ?h. h < m /\ MEM v (EL h chunk).inst_outputs) ==>
+  !m. m < LENGTH applied ==>
+    if (EL m applied).inst_opcode = PHI then
+      phi_edge_uses_wf f0 bb (EL m applied)
+    else
+      !v. MEM (Var v) (EL m applied).inst_operands ==>
+        def_available_at f0 bb (SOME i) v \/
+        ?h. h < m /\ MEM v (EL h applied).inst_outputs
+Proof
+  cheat
+QED
 
 (* A chunk of fn against the chunk the flip makes of it, run from two states.
    The chunk is any, so changed and kept instructions may stand in it in any
