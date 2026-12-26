@@ -13,7 +13,7 @@ Ancestors
   functionInlinerRestoreDiscipline functionInlinerRestoreContract
   extendRestoreGeometry loweringCallBudgetHistory loweringBudgetDallocaWindows pointerConfinedDefs
   simplifyCfgMergeExec simplifyCfgShapeCore simplifyCfgStaticInterface
-  simplifyCfgDefs simplifyCfgReachuses simplifyCfgBypassClosure
+  simplifyCfgDefs simplifyCfgReachuses simplifyCfgBypassClosure simplifyCfgPhiProps
   simplifyCfgMergePaths simplifyCfgStruct o2ScfgDjumpPhiFixups
   firstRepeatTargetScope o2WalkSimplifyCfgShape simplifyCfgWfssa venomFnInstsProofs
   makeSsaOrder simplifyCfgFixupStatic simplifyCfgPhiBlockSemantics
@@ -1092,7 +1092,22 @@ Theorem scfg_wide_discipline_cleanup:
   ^round_supply Pre Inv /\ Pre fn /\ ^phi_supply fn /\ ^discipline phis fn ==>
   ^discipline phis (fix_all_phis (remove_unreachable_blocks fn))``)
 Proof
-  cheat
+  strip_tac >>
+  qpat_assum `!f. Pre f ==> _` (mp_tac o Q.SPEC `fn`) >>
+  (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
+  qpat_assum `!f. Inv f ==> _`
+    (mp_tac o Q.SPEC `fix_all_phis (remove_unreachable_blocks fn)`) >>
+  (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
+  `^(nb “^edge_fact (remove_unreachable_blocks fn)”)` by
+    (fs[EVERY_MEM] >> metis_tac[remove_unreachable_blocks_member]) >>
+  `^(nb “^discipline phis (remove_unreachable_blocks fn)”)` by
+    (MATCH_MP_TAC scfg_wide_discipline_remove_unreachable >> ASM_REWRITE_TAC[]) >>
+  mp_tac (Q.INST [`fn` |-> `remove_unreachable_blocks fn`] scfg_wide_discipline_fix_all_phis) >>
+  (impl_tac >-
+    (ASM_REWRITE_TAC[] >> conj_tac >- (irule remove_unreachable_blocks_wf >> simp[]) >>
+     Cases_on `ssa_form fn` >- (disj1_tac >> irule remove_unreachable_blocks_ssa >> simp[]) >>
+     disj2_tac >> irule remove_unreachable_blocks_no_phi >> fs[])) >>
+  disch_then ACCEPT_TAC
 QED
 
 (* Serves inl_restore_discipline_round_no_phis (:5707) and
@@ -1103,7 +1118,48 @@ Theorem scfg_wide_discipline_round:
   out = FST (simplify_cfg_round_with_labels fn) ==>
   Pre out /\ ^phi_supply out /\ ^discipline phis out``)
 Proof
-  cheat
+  DISCH_THEN (MAP_EVERY ASSUME_TAC o CONJUNCTS) >>
+  (Cases_on `fn_entry_label fn` >- fs[simplify_cfg_round_with_labels_def]) >>
+  qpat_assum `!f. Pre f ==> _` (mp_tac o Q.SPEC `fn`) >>
+  (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
+  qabbrev_tac `clean = fix_all_phis (remove_unreachable_blocks fn)` >>
+  `Inv clean /\ ^(nb “^discipline phis clean”)` by
+    (conj_tac >- simp[Abbr `clean`] >> unabbrev_all_tac >>
+     mp_tac scfg_wide_discipline_cleanup >>
+     (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> disch_then ACCEPT_TAC) >>
+  `wf_function clean` by
+    (qpat_assum `!f. Inv f ==> _` (mp_tac o Q.SPEC `clean`) >> simp[]) >>
+  Cases_on `collapse_dfs clean [] [] x` >> PairCases_on `r` >>
+  `Inv q /\ ^(nb “^discipline phis q”)` by
+    (mp_tac (Q.INST [`fn` |-> `clean:ir_function`, `lm` |-> `[]`,
+                     `visited` |-> `[]`, `lbl` |-> `x`] scfg_wide_collapse_dfs) >>
+     (impl_tac >- (ASM_REWRITE_TAC[] >> metis_tac[])) >> simp[]) >>
+  qpat_assum `!f. Inv f ==> _` (mp_tac o Q.SPEC `q`) >>
+  (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
+  `subst_block_labels_fn r0 q = q` by
+    (mp_tac (Q.INST [`fn` |-> `clean:ir_function`, `fn'` |-> `q:ir_function`,
+      `lm` |-> `r0`, `lbl` |-> `x`, `visited` |-> `[]`, `visited'` |-> `r1`]
+      scfg_wide_collapse_subst_identity) >> fs[wf_function_def]) >>
+  `^(nb “^phi_supply q”)` by
+    (Cases_on `ssa_form fn`
+     >- (disj1_tac >> mp_tac (Q.SPECL [`clean`,`[]`,`[]`,`x`] (CONJUNCT1 collapse_ssa_joint)) >>
+         simp[] >> fs[Abbr `clean`, fix_all_phis_ssa, remove_unreachable_blocks_ssa]) >>
+     disj2_tac >> mp_tac (Q.INST [`fn` |-> `clean:ir_function`, `lm` |-> `[]`,
+                                 `vis` |-> `[]`, `lbl` |-> `x`] collapse_dfs_no_phi) >>
+     simp[] >> fs[Abbr `clean`, fix_all_phis_no_phi, remove_unreachable_blocks_no_phi]) >>
+  qpat_assum `!f. Pre f ==> _` (mp_tac o Q.SPEC `q`) >>
+  (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
+  `^(nb “^discipline phis (fix_all_phis (remove_unreachable_blocks q))”)` by
+    (mp_tac (Q.INST [`fn` |-> `q:ir_function`] scfg_wide_discipline_cleanup) >>
+     (impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[]))) >> disch_then ACCEPT_TAC) >>
+  `out = fix_all_phis (remove_unreachable_blocks q)` by
+    (Cases_on `r0 = []` >> fs[simplify_cfg_round_with_labels_def, GSYM (Abbr `clean`)]) >>
+  `Pre out` by
+    (qpat_assum `!f. Inv f ==> _` (mp_tac o Q.SPEC `out`) >>
+     (impl_tac >- (qpat_assum `out = _` SUBST1_TAC >> first_assum ACCEPT_TAC)) >> simp[]) >>
+  qpat_x_assum `out = FST _` (K ALL_TAC) >> qpat_x_assum `out = _` SUBST_ALL_TAC >>
+  ASM_REWRITE_TAC[] >> Cases_on `ssa_form q` >>
+  fs[fix_all_phis_ssa, remove_unreachable_blocks_ssa, fix_all_phis_no_phi, remove_unreachable_blocks_no_phi]
 QED
 
 (* Serves inl_restore_iter_from_round (:5733). *)
@@ -1111,7 +1167,14 @@ Theorem scfg_wide_iter_from_round:
   (!fn. P fn ==> P (FST (simplify_cfg_round_with_labels fn))) ==>
   !n fn. P fn ==> P (FST (simplify_cfg_iter_with_labels n fn))
 Proof
-  cheat
+  strip_tac >> Induct >- simp[simplify_cfg_iter_with_labels_def] >>
+  gen_tac >> strip_tac >>
+  Cases_on `simplify_cfg_round_with_labels fn` >>
+  `P q` by metis_tac[pairTheory.FST] >>
+  Cases_on `q.fn_blocks = fn.fn_blocks` >- simp[simplify_cfg_iter_with_labels_def] >>
+  Cases_on `simplify_cfg_iter_with_labels n q` >>
+  simp[simplify_cfg_iter_with_labels_def] >>
+  metis_tac[pairTheory.FST]
 QED
 
 (* Serves inl_restore_discipline_simplify_cfg_no_phis (:5749) and
@@ -1123,7 +1186,16 @@ Theorem scfg_wide_discipline_simplify_cfg:
   ^round_supply Pre Inv /\ Pre fn /\ ^phi_supply fn /\ ^discipline phis fn ==>
   Pre (simplify_cfg_fn fn) /\ ^discipline phis (simplify_cfg_fn fn)``)
 Proof
-  cheat
+  DISCH_THEN (MAP_EVERY ASSUME_TAC o CONJUNCTS) >>
+  mp_tac (INST [“P:ir_function -> bool” |-> nb “\f. Pre f /\ ^phi_supply f /\ ^discipline phis f”]
+    scfg_wide_iter_from_round) >>
+  BETA_TAC >> (impl_tac >-
+    (qx_gen_tac `f` >> DISCH_THEN (MAP_EVERY ASSUME_TAC o CONJUNCTS) >>
+     mp_tac (Q.INST [`fn` |-> `f:ir_function`, `out` |-> `FST (simplify_cfg_round_with_labels f)`]
+       scfg_wide_discipline_round) >>
+     (impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE REFL_TAC))) >> disch_then ACCEPT_TAC)) >>
+  disch_then (qspecl_then [`LENGTH fn.fn_blocks`, `fn`] mp_tac) >>
+  simp[simplify_cfg_fn_def, simplify_cfg_fn_with_labels_def]
 QED
 
 (* ===== The two givers of the package ===== *)
