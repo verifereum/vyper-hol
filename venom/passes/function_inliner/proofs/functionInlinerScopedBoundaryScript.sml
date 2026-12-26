@@ -2966,7 +2966,7 @@ Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   drule_then assume_tac occ_frame_reachable_projection >>
   `ctx_wf C /\ EVERY wf_function C.ctx_functions` by
-    metis_tac[inliner_shape_ctx_wf_at, inliner_shape_context_functions_at] >>
+    metis_tac[functionInlinerSiteShapeTheory.inliner_shape_ctx_wf_at, inliner_shape_context_functions_at] >>
   drule_all frameRawProjectionTheory.frame_reachable_raw >> strip_tac >>
   drule_all inliner_raw_prefix_shape_at >> strip_tac >>
   drule_all raw_prefix_in_reachable_ctx >> strip_tac >>
@@ -3637,7 +3637,7 @@ Proof
      `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions_at] >>
      `!g j z. raw_reachable vs C g j z ==> retpc_shape_ok g` by
        (rpt strip_tac >> drule raw_prefix_in_reachable_ctx >>
-        impl_tac >- metis_tac[inliner_shape_ctx_wf_at] >>
+        impl_tac >- metis_tac[functionInlinerSiteShapeTheory.inliner_shape_ctx_wf_at] >>
         fs[scoped_count_reachable_ctx]) >>
      drule_all dload_frame_retpc_prov_clean >> simp[]) >>
   `!cf. MEM cf fs ==>
@@ -10473,7 +10473,7 @@ Proof
   qpat_x_assum `lower_budget_entry_point _ _ _` mp_tac >>
   simp[lower_budget_entry_point_def] >> strip_tac >>
   `C.ctx_entry = SOME name` by fs[inl_site_layout_def, LET_THM] >>
-  `ctx_wf C` by metis_tac[inliner_shape_ctx_wf_at] >>
+  `ctx_wf C` by metis_tac[functionInlinerSiteShapeTheory.inliner_shape_ctx_wf_at] >>
   `?fn. MEM fn C.ctx_functions /\ fn.fn_name = name` by
     (fs[ctx_wf_def, ctx_has_entry_def, ctx_fn_names_def, MEM_MAP] >>
      metis_tac[optionTheory.SOME_11]) >>
@@ -13753,7 +13753,7 @@ Triviality inl_site_result_ctx_wf_at:
   ctx_wf (C with ctx_functions := fns)
 Proof
   strip_tac >> drule_then assume_tac inline_at_site_fn_names >>
-  drule_then mp_tac inliner_shape_ctx_wf_at >>
+  drule_then mp_tac functionInlinerSiteShapeTheory.inliner_shape_ctx_wf_at >>
   simp[ctx_wf_def, ctx_distinct_fn_names_def, ctx_has_entry_def, ctx_fn_names_def]
 QED
 

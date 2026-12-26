@@ -738,7 +738,7 @@ Theorem inl_fit_block_shape_at:
     (fn_insts fn)
 Proof
   strip_tac >>
-  `ctx_wf C` by metis_tac[inliner_shape_ctx_wf_at] >>
+  `ctx_wf C` by metis_tac[functionInlinerSiteShapeTheory.inliner_shape_ctx_wf_at] >>
   drule_all raw_prefix_in_reachable_ctx >> strip_tac >>
   drule_all inliner_reachable_fn_shape_at >> strip_tac >>
   `wf_function fn /\ fn_inst_wf fn /\ fn_shape_ok_at shape fn` by

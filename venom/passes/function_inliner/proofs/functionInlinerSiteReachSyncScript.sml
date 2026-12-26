@@ -50,7 +50,7 @@ Proof
       strip_tac >> drule_all inl_reach_source_shape >> strip_tac >>
       fs[o1_fn_shape_def, fn_shape_ok_def, EVERY_MEM] >> metis_tac[]) >>
   strip_tac >>
-  drule_then assume_tac inliner_shape_ctx_wf_at >>
+  drule_then assume_tac functionInlinerSiteShapeTheory.inliner_shape_ctx_wf_at >>
   drule_then strip_assume_tac inliner_shape_context_functions_at >>
   drule_all_then assume_tac frameRawProjectionTheory.frame_reachable_raw >>
   drule_all_then assume_tac raw_prefix_in_reachable_ctx >>
@@ -1437,7 +1437,7 @@ Proof
   simp[LET_THM] >> strip_tac >>
   `MEM fn C.ctx_functions /\ fn.fn_name = name` by
     metis_tac[lookup_function_MEM, lookup_function_selected_name] >>
-  `ctx_wf C` by metis_tac[inliner_shape_ctx_wf_at] >>
+  `ctx_wf C` by metis_tac[functionInlinerSiteShapeTheory.inliner_shape_ctx_wf_at] >>
   `MEM fn (reachable_ctx C).ctx_functions` by
     (simp[reachable_ctx_def, MEM_FILTER] >> metis_tac[fcg_analyze_entry_reachable]) >>
   drule_all inliner_reachable_fn_shape_at >> strip_tac >>

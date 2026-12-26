@@ -1770,7 +1770,7 @@ Proof
   `ctx_agree (fcg_is_reachable (fcg_analyze C)) C R` by
     simp[Abbr `R`, o2_inliner_reachable_ctx_agree] >>
   `R.ctx_entry = C.ctx_entry` by simp[Abbr `R`, functionInlinerContractTheory.reachable_ctx_def] >>
-  `ctx_wf C` by metis_tac[functionInlinerOriginTheory.inliner_shape_ctx_wf_at] >>
+  `ctx_wf C` by metis_tac[functionInlinerSiteShapeTheory.inliner_shape_ctx_wf_at] >>
   `!n. C.ctx_entry = SOME n ==> fcg_is_reachable (fcg_analyze C) n` by
     metis_tac[ctxLookupAgreeTheory.fcg_analyze_entry_reachable] >>
   `?name entry. C.ctx_entry = SOME name /\

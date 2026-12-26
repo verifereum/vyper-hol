@@ -216,7 +216,7 @@ Theorem inl_raw_reachable_inst_shape_at:
   opaque_use_ok fn /\ retpc_shape_ok fn
 Proof
   strip_tac >>
-  drule_then assume_tac inliner_shape_ctx_wf_at >>
+  drule_then assume_tac functionInlinerSiteShapeTheory.inliner_shape_ctx_wf_at >>
   drule_all_then assume_tac raw_prefix_in_reachable_ctx >>
   drule_then strip_assume_tac contextRawReachableTheory.raw_reachable_members >>
   drule_all_then strip_assume_tac inliner_reachable_fn_shape_at >>

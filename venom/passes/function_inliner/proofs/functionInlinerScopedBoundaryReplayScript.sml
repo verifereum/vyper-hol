@@ -255,7 +255,7 @@ QED
 (* TEMPORARILY CHEATED - diagnostic replay, original tactic failed.
 Proof
   simp[reachable_ctx_def, MEM_FILTER] >>
-  metis_tac[inliner_shape_ctx_wf_at, ctx_wf_lookup_function_self]
+  metis_tac[functionInlinerSiteShapeTheory.inliner_shape_ctx_wf_at, ctx_wf_lookup_function_self]
 QED
 *)
 Theorem inl_boundary_reachable_lookup_at:
@@ -264,7 +264,7 @@ Theorem inl_boundary_reachable_lookup_at:
 Proof
   simp[functionInlinerContractTheory.reachable_ctx_def,
        fcgReachableContextTheory.reachable_ctx_def, MEM_FILTER] >>
-  metis_tac[inliner_shape_ctx_wf_at, ctx_wf_lookup_function_self]
+  metis_tac[functionInlinerSiteShapeTheory.inliner_shape_ctx_wf_at, ctx_wf_lookup_function_self]
 QED
 
 Theorem inl_first_cut_reassemble_advance:
@@ -2825,7 +2825,7 @@ Proof
   qabbrev_tac `new_discarded = (\serial. if serial = n then {} else omitted_frames serial)` >>
   qabbrev_tac `ofr = <|of_owner := owner; of_prov := H; of_params := HP|>` >>
   qpat_x_assum `q' = JointConfig _ _ _ _ _ _ _ _ _ _ _` SUBST_ALL_TAC >>
-  `ctx_wf C` by metis_tac[inliner_shape_ctx_wf_at] >>
+  `ctx_wf C` by metis_tac[functionInlinerSiteShapeTheory.inliner_shape_ctx_wf_at] >>
   `owner <> n /\ !u. MEM u U ==> u.of_owner <> n` by
     (fs[occurrence_annotation_ok_def, EVERY_MEM, MEM_MAP] >> metis_tac[prim_recTheory.LESS_REFL]) >>
   drule_all inl_fit_call_syntax_at >> strip_tac >>
@@ -3217,7 +3217,7 @@ Proof
           (mp_then Any (drule_all_then mp_tac) frame_reachable_prefix_stack) >>
         simp[matched_prefix_stack_def] >> rpt strip_tac >> first_assum ACCEPT_TAC) >>
      `MEM cf.cf_fn (functionInlinerContract$reachable_ctx C).ctx_functions` by
-       metis_tac[raw_prefix_in_reachable_ctx, inliner_shape_ctx_wf_at] >>
+       metis_tac[raw_prefix_in_reachable_ctx, functionInlinerSiteShapeTheory.inliner_shape_ctx_wf_at] >>
      `ALL_DISTINCT cf.cf_inst.inst_outputs` by metis_tac[inl_fit_invoke_outputs_at] >>
      `wf_function f.if_fn /\ wf_function g.if_fn` by simp[] >>
      qpat_assum `inl_site_frame_position site f [] a`

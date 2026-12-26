@@ -1159,7 +1159,7 @@ Proof
   drule_all_then strip_assume_tac inliner_root_invoke_at >>
   `MEM callee C.ctx_functions` by fs[reachable_ctx_def, MEM_FILTER] >>
   `lookup_function callee.fn_name C.ctx_functions = SOME callee` by
-    metis_tac[inliner_shape_ctx_wf_at, ctx_wf_lookup_function_self] >>
+    metis_tac[functionInlinerSiteShapeTheory.inliner_shape_ctx_wf_at, ctx_wf_lookup_function_self] >>
   `o1_fn_shape_at shape (reachable_ctx C) callee` by
     metis_tac[inliner_reachable_fn_shape_at] >>
   `EVERY (\op. ~is_label_operand op) args` by
@@ -1199,7 +1199,7 @@ Proof
   drule_all frame_reachable_prefix_stack >>
   simp[matched_prefix_stack_def] >> strip_tac >>
   `MEM f.cf_fn (reachable_ctx C).ctx_functions` by
-    metis_tac[raw_prefix_in_reachable_ctx, inliner_shape_ctx_wf_at] >>
+    metis_tac[raw_prefix_in_reachable_ctx, functionInlinerSiteShapeTheory.inliner_shape_ctx_wf_at] >>
   `MEM f.cf_inst (fn_insts f.cf_fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `f.cf_inst.inst_operands = Label fn.fn_name :: ops` by
     (drule_then assume_tac lookup_function_selected_name >>

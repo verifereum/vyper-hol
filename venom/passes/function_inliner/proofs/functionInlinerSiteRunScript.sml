@@ -1316,7 +1316,7 @@ Proof
   `!vals t. run_context fuel C vs <> IntRet vals t` by
     (rpt gen_tac >> irule run_context_not_int_ret >> rpt strip_tac >>
      `fn.fn_name = name` by metis_tac[lookup_function_selected_name] >>
-     `ctx_wf C` by metis_tac[inliner_shape_ctx_wf_at] >>
+     `ctx_wf C` by metis_tac[functionInlinerSiteShapeTheory.inliner_shape_ctx_wf_at] >>
      `MEM fn (reachable_ctx C).ctx_functions` by
        (simp[reachable_ctx_def, MEM_FILTER] >>
         metis_tac[fcg_analyze_entry_reachable, lookup_function_MEM]) >>

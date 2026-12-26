@@ -3,7 +3,7 @@ Ancestors
   functionInlinerDefs functionInlinerContract functionInlinerSiteInv
   fcgPostorder fcgCorrectnessProof cfgHelpers fcgDefs ctxLookupAgreeHelpers
   o1PassContract ctxLookupAgree venomWf venomInst relation list
-  o2FunctionInlinerContract functionInlinerOrigin
+  o2FunctionInlinerContract functionInlinerOrigin functionInlinerSiteShape[qualified]
 
 (* Only reachable callers need valid targets: the full context may contain
    dead callers whose targets are no longer present. *)
@@ -122,7 +122,7 @@ Theorem entry_walk_reachable_at:
 Proof
   strip_tac >>
   `ctx_wf C` by
-    metis_tac[inliner_shape_ctx_wf_at] >>
+    metis_tac[functionInlinerSiteShapeTheory.inliner_shape_ctx_wf_at] >>
   simp[EVERY_MEM, build_call_walk_eq_fcg_postorder, fcg_postorder_def] >>
   `!nm. RTC (fcg_callee_edge (fcg_analyze C)) entry nm ==>
         fcg_is_reachable (fcg_analyze C) nm` by

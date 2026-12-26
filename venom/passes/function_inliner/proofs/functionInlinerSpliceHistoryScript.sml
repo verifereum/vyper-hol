@@ -1304,7 +1304,7 @@ Proof
       lookup_function site.site_caller.fn_name C.ctx_functions = SOME site.site_caller` by
        (fs[inl_site_layout_def, LET_THM] >> metis_tac[inline_one_site_name]) >>
      `lookup_function p.bp_fn.fn_name C.ctx_functions = SOME p.bp_fn` by
-       metis_tac[inliner_shape_ctx_wf_at, ctx_wf_lookup_function_self] >>
+       metis_tac[functionInlinerSiteShapeTheory.inliner_shape_ctx_wf_at, ctx_wf_lookup_function_self] >>
      Cases_on `p.bp_fn = site.site_caller` >> Cases_on `p.bp_fn = site.site_callee` >>
      gvs[] >> metis_tac[optionTheory.SOME_11]) >>
   drule_all inl_splice_certified_source_opening >>

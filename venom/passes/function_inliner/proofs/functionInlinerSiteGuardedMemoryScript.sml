@@ -382,7 +382,7 @@ Proof
   drule_then strip_assume_tac guarded_frame_reachable_members >>
   drule guarded_frame_reachable_plain >> strip_tac >>
   `EVERY wf_function C.ctx_functions /\ ctx_wf C` by
-    metis_tac[inliner_shape_ctx_wf_at, inliner_shape_context_functions_at] >>
+    metis_tac[functionInlinerSiteShapeTheory.inliner_shape_ctx_wf_at, inliner_shape_context_functions_at] >>
   drule_all frameRawProjectionTheory.frame_reachable_raw >> strip_tac >>
   drule_all raw_prefix_in_reachable_ctx >> strip_tac >>
   `inl_restore_discipline fn /\ ALL_DISTINCT (fn_labels fn) /\ pre_fmp_syntax_ok fn` by
@@ -1100,7 +1100,7 @@ Proof
     (drule_all_then ACCEPT_TAC extend_step_target) >>
   `i.inst_outputs = []` by
     (`EVERY wf_function C.ctx_functions /\ ctx_wf C` by
-       metis_tac[inliner_shape_ctx_wf_at, inliner_shape_context_functions_at] >>
+       metis_tac[functionInlinerSiteShapeTheory.inliner_shape_ctx_wf_at, inliner_shape_context_functions_at] >>
      drule guarded_frame_reachable_plain >> strip_tac >>
      drule_all frameRawProjectionTheory.frame_reachable_raw >> strip_tac >>
      drule_all raw_prefix_in_reachable_ctx >> strip_tac >>

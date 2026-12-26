@@ -502,7 +502,7 @@ Proof
   `?i. MEM i (fcg_get_call_sites (fcg_analyze C) name)` by
     (Cases_on `fcg_get_call_sites (fcg_analyze C) name` >> gvs[] >> metis_tac[]) >>
   pop_assum strip_assume_tac >>
-  drule_then assume_tac inliner_shape_ctx_wf_at >>
+  drule_then assume_tac functionInlinerSiteShapeTheory.inliner_shape_ctx_wf_at >>
   drule_all fcgAnalysisPropsTheory.fcg_analyze_call_sites_sound >> strip_tac >>
   `MEM func (functionInlinerContract$reachable_ctx C).ctx_functions` by
     (simp[functionInlinerContractTheory.reachable_ctx_def, MEM_FILTER] >>
@@ -547,7 +547,7 @@ Proof
   `inliner_shape_ok_at ShapeO2 A` by
     (qpat_assum `inliner_scoped_site_inv_at ShapeO2 lo D A vs j`
        (ACCEPT_TAC o CONJUNCT1 o REWRITE_RULE [inliner_scoped_site_inv_at_def])) >>
-  `ctx_wf A` by drule_then ACCEPT_TAC inliner_shape_ctx_wf_at >>
+  `ctx_wf A` by drule_then ACCEPT_TAC functionInlinerSiteShapeTheory.inliner_shape_ctx_wf_at >>
   qpat_x_assum `remove_function name A = C'` (SUBST_ALL_TAC o SYM) >>
   qpat_x_assum `FILTER _ walk = walk'` (SUBST_ALL_TAC o SYM) >>
   qpat_x_assum `j = ist'` (SUBST_ALL_TAC o SYM) >>
@@ -607,7 +607,7 @@ Proof
   `inliner_shape_ok_at ShapeO2 A` by
     (qpat_assum `inliner_scoped_site_inv_at ShapeO2 lo D A vs j`
        (ACCEPT_TAC o CONJUNCT1 o REWRITE_RULE [inliner_scoped_site_inv_at_def])) >>
-  `ctx_wf A` by drule_then ACCEPT_TAC inliner_shape_ctx_wf_at >>
+  `ctx_wf A` by drule_then ACCEPT_TAC functionInlinerSiteShapeTheory.inliner_shape_ctx_wf_at >>
   qpat_x_assum `remove_function name A = C'` (SUBST_ALL_TAC o SYM) >>
   qpat_x_assum `FILTER _ walk = walk'` (SUBST_ALL_TAC o SYM) >>
   qpat_x_assum `j = ist'` (SUBST_ALL_TAC o SYM) >>
@@ -664,7 +664,7 @@ Triviality inliner_o2_entry_walk_reachable:
   EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm)
     (build_call_walk (fcg_analyze C) entry)
 Proof
-  strip_tac >> drule_then assume_tac inliner_shape_ctx_wf_at >>
+  strip_tac >> drule_then assume_tac functionInlinerSiteShapeTheory.inliner_shape_ctx_wf_at >>
   simp[EVERY_MEM, build_call_walk_eq_fcg_postorder, fcg_postorder_def] >>
   `!nm. RTC (fcg_callee_edge (fcg_analyze C)) entry nm ==>
         fcg_is_reachable (fcg_analyze C) nm` by
@@ -856,7 +856,7 @@ Theorem inl_scoped_site_ordinary_at:
     step_inst fuel C' i s = OK post ==> inl_effect_request_scope D tn s (OK post))
 Proof
   BETA_TAC >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  `ctx_wf C'` by drule_then ACCEPT_TAC functionInlinerOriginTheory.inliner_shape_ctx_wf_at >>
+  `ctx_wf C'` by drule_then ACCEPT_TAC functionInlinerSiteShapeTheory.inliner_shape_ctx_wf_at >>
   mp_tac (SPEC_ALL inl_scoped_site_prefix_state_at) >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then (CONJUNCTS_THEN2 assume_tac (qspec_then `fn` assume_tac)) >>
@@ -1068,7 +1068,7 @@ Proof
      fs[functionInlinerContractTheory.reachable_ctx_def,
         fcgReachableContextTheory.reachable_ctx_def]) >>
   qabbrev_tac `C' = C with ctx_functions := fns` >>
-  `ctx_wf C'` by drule_then ACCEPT_TAC inliner_shape_ctx_wf_at >>
+  `ctx_wf C'` by drule_then ACCEPT_TAC functionInlinerSiteShapeTheory.inliner_shape_ctx_wf_at >>
   `!ef ei es. raw_reachable vs C ef ei es ==>
     inliner_allocation_fits vs C ei es /\
     inl_scoped_headroom_at (inl_restore_interior_at ef es) C ef ei es` by
@@ -1090,7 +1090,7 @@ Proof
      metis_tac[]) >>
   `?name fn lbl. C.ctx_entry = SOME name /\
       lookup_function name C.ctx_functions = SOME fn /\ fn_entry_label fn = SOME lbl` by
-    (`ctx_wf C` by drule_then ACCEPT_TAC inliner_shape_ctx_wf_at >>
+    (`ctx_wf C` by drule_then ACCEPT_TAC functionInlinerSiteShapeTheory.inliner_shape_ctx_wf_at >>
      `?name fn. C.ctx_entry = SOME name /\ MEM fn C.ctx_functions /\ fn.fn_name = name` by
        (fs[venomWfTheory.ctx_wf_def, venomWfTheory.ctx_has_entry_def, ctx_fn_names_def, MEM_MAP] >> metis_tac[]) >>
      `lookup_function name C.ctx_functions = SOME fn` by
@@ -1148,7 +1148,7 @@ Proof
     (MAP_EVERY assume_tac o CONJUNCTS o PURE_REWRITE_RULE [inliner_scoped_site_inv_at_def]) >>
   `ctx_wf (C with ctx_functions := fns)` by
     qpat_assum `inliner_shape_ok_at ShapeO2 (C with ctx_functions := fns)`
-      (ACCEPT_TAC o MATCH_MP inliner_shape_ctx_wf_at) >>
+      (ACCEPT_TAC o MATCH_MP functionInlinerSiteShapeTheory.inliner_shape_ctx_wf_at) >>
   mp_tac (Q.INST [`C'` |-> `C with ctx_functions := fns`, `ist'` |-> `j`]
     (SPEC_ALL inliner_o2_splice_ctx_sim)) >> asm_rewrite_tac[]
 QED
@@ -1185,7 +1185,7 @@ Proof
     (MAP_EVERY assume_tac o CONJUNCTS o PURE_REWRITE_RULE [inliner_scoped_site_inv_at_def] o BETA_RULE) >>
   `ctx_wf (C with ctx_functions := fns)` by
     qpat_assum `inliner_shape_ok_at ShapeO2 (C with ctx_functions := fns)`
-      (ACCEPT_TAC o MATCH_MP inliner_shape_ctx_wf_at) >>
+      (ACCEPT_TAC o MATCH_MP functionInlinerSiteShapeTheory.inliner_shape_ctx_wf_at) >>
   mp_tac (Q.INST [`C'` |-> `C with ctx_functions := fns`, `ist'` |-> `j`]
     (SPEC_ALL inliner_o2_splice_ctx_sim)) >> asm_rewrite_tac[]
 QED
@@ -1491,7 +1491,7 @@ Proof
   `fcg_get_call_sites (fcg_analyze C) callee.fn_name =
      fcg_get_call_sites (fcg_analyze C) callee.fn_name ++ []` by simp[] >>
   drule_all scoped_snapshot_frontier_from_inv >> simp[] >> strip_tac >>
-  drule inliner_shape_ctx_wf_at >> strip_tac >>
+  drule functionInlinerSiteShapeTheory.inliner_shape_ctx_wf_at >> strip_tac >>
   conj_tac >- (irule no_pending_invoke_unreachable >> simp[]) >>
   metis_tac[]
 QED
@@ -1537,7 +1537,7 @@ Proof
   `fcg_get_call_sites (fcg_analyze C) callee.fn_name =
      fcg_get_call_sites (fcg_analyze C) callee.fn_name ++ []` by simp[] >>
   drule_all scoped_snapshot_frontier_from_inv >> simp[] >> strip_tac >>
-  drule_then assume_tac inliner_shape_ctx_wf_at >>
+  drule_then assume_tac functionInlinerSiteShapeTheory.inliner_shape_ctx_wf_at >>
   qpat_x_assum `ctx_has_dalloca (C with ctx_functions := fns)` mp_tac >>
   simp[ctx_has_dalloca_def, remove_function_def, EXISTS_MEM, MEM_FILTER] >>
   disch_then (qx_choose_then `fn` strip_assume_tac) >>
@@ -1716,7 +1716,7 @@ Proof
   drule_all_then (assume_tac o CONJUNCT1) remove_function_scoped_inv_at >>
   asm_rewrite_tac[] >>
   `inliner_shape_ok_at ShapeO2 A` by fs[inliner_scoped_site_inv_at_def] >>
-  drule_then assume_tac inliner_shape_ctx_wf_at >>
+  drule_then assume_tac functionInlinerSiteShapeTheory.inliner_shape_ctx_wf_at >>
   drule_all remove_function_scoped_fits >> simp[]
 QED
 *)
@@ -1727,7 +1727,7 @@ Proof
   BETA_TAC >> rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   drule_all_then (assume_tac o CONJUNCT1) remove_function_scoped_inv_at >>
   `inliner_shape_ok_at ShapeO2 A` by fs[inliner_scoped_site_inv_at_def] >>
-  drule_then assume_tac inliner_shape_ctx_wf_at >>
+  drule_then assume_tac functionInlinerSiteShapeTheory.inliner_shape_ctx_wf_at >>
   drule_all_then assume_tac reachable_ctx_remove_function >>
   asm_rewrite_tac[] >>
   conj_tac
@@ -1743,7 +1743,7 @@ Proof
   impl_tac >- asm_rewrite_tac[] >>
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >> asm_rewrite_tac[] >>
   `inliner_shape_ok_at ShapeO2 A` by fs[inliner_scoped_site_inv_at_def] >>
-  drule_then assume_tac inliner_shape_ctx_wf_at >>
+  drule_then assume_tac functionInlinerSiteShapeTheory.inliner_shape_ctx_wf_at >>
   drule_all_then strip_assume_tac remove_function_run_agreement >>
   gen_tac >> sym_tac >> irule run_context_ctx_agree >>
   conj_tac >- simp[remove_function_def] >> qexists_tac `R` >> asm_rewrite_tac[]
@@ -1760,7 +1760,7 @@ Proof
   impl_tac >- asm_rewrite_tac[] >>
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >> asm_rewrite_tac[] >>
   `inliner_shape_ok_at ShapeO2 A` by fs[inliner_scoped_site_inv_at_def] >>
-  drule_then assume_tac inliner_shape_ctx_wf_at >>
+  drule_then assume_tac functionInlinerSiteShapeTheory.inliner_shape_ctx_wf_at >>
   drule_all_then strip_assume_tac remove_function_run_agreement >>
   gen_tac >> sym_tac >> irule run_context_ctx_agree >>
   conj_tac >- simp[remove_function_def] >> qexists_tac `R` >> asm_rewrite_tac[]
