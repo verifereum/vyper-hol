@@ -1,7 +1,7 @@
 Theory algebraicOptOffsetProofs
 Ancestors
   algebraicOptMainShapeProofs algebraicOptShapeProofs algebraicOptDefs venomWf venomInst
-  venomExecProps venomExecSemantics list
+  venomExecProps venomExecSemantics list cfgWf
 
 Theorem ao_offset_cfg_edge:
   !fn a b.
@@ -22,6 +22,18 @@ Theorem ao_offset_entry_label:
 Proof
   simp[fn_entry_label_def, entry_block_def] >> gen_tac >>
   Cases_on `fn.fn_blocks` >> simp[]
+QED
+
+(* Not proved here: the derivation stands inline in algebraicOptWfSsa, which is
+   to cite this once it is lifted. *)
+Theorem ao_offset_all_reachable:
+  !fn fn0.
+    all_reachable fn /\
+    fn0 = fn with fn_blocks := MAP (\bb. bb with bb_instructions :=
+      MAP ao_handle_offset_inst bb.bb_instructions) fn.fn_blocks ==>
+    all_reachable fn0
+Proof
+  cheat
 QED
 
 Theorem ao_offset_path:

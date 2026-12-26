@@ -1640,6 +1640,38 @@ Proof
   cheat
 QED
 
+(* One block of f0 against the block of its label in the function carried, from
+   related states: same frame, and every variable of f0 related by
+   ao_value_rel.  The first half is the PHI step alone, for a reader that goes on
+   inside the block; the second is the whole block, PHI step included.  Nothing
+   here speaks of events. *)
+Theorem ao_place_inv_block_step:
+  wf_function f0 /\ wf_ssa f0 /\ fn_inst_wf f0 /\ all_reachable f0 /\
+  ao_place_inv ctx f0 s0 truthy flipped rest g supply /\
+  lookup_block s.vs_current_bb f0.fn_blocks = SOME b0 /\
+  lookup_block s.vs_current_bb g.fn_blocks = SOME b /\
+  ao_source_prefix ctx f0 s0 n (SUC k) T s /\
+  ao_same_frame s t /\
+  (!x. MEM x (fn_ir_vars f0) ==>
+     ao_value_rel truthy flipped x (lookup_var x s) (lookup_var x t)) ==>
+  phi_prefix_length b.bb_instructions = phi_prefix_length b0.bb_instructions /\
+  (!p. eval_phis s b0.bb_instructions = OK p ==>
+     ?q. eval_phis t b.bb_instructions = OK q /\
+         ao_same_frame p q /\
+         !x. MEM x (fn_ir_vars f0) ==>
+           ao_value_rel truthy flipped x (lookup_var x p) (lookup_var x q)) /\
+  ((?e. run_block k ctx b0 s = Error e) \/
+   lift_result
+     (\u v. ao_source_prefix ctx f0 s0 n k T u /\
+            ao_same_frame u v /\
+            !x. MEM x (fn_ir_vars f0) ==>
+              ao_value_rel truthy flipped x (lookup_var x u) (lookup_var x v))
+     (execution_equiv UNIV) (execution_equiv UNIV)
+     (run_block k ctx b0 s) (run_block k ctx b t))
+Proof
+  cheat
+QED
+
 (* The run of the function carried against f0's, at any point of the fold; the
    end run is rest = [].  supply0 is the supply the fold starts from.  The
    relation at OK is the one of ao_transform_function_correct; run_blocks

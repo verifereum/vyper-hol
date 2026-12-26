@@ -1026,7 +1026,7 @@ Proof
 QED
 *)
 Theorem ao_entry_gas_events:
-  wf_function fn /\ wf_ssa fn /\ fn_inst_wf fn /\
+  wf_function fn /\ wf_ssa fn /\ fn_inst_wf fn /\ all_reachable fn /\
   EVERY o2_label_positions_ok (fn_insts fn) /\
   ir_supply_inst_ok sp /\ ir_supply_covers_fn sp fn /\
   ao_transform_function_supply sp fn = (fn',sp') /\
@@ -1044,7 +1044,7 @@ QED
    open.  An ending run agrees on all but the variables, so the variable set
    is UNIV and the supply's names do not show. *)
 Theorem ao_entry_result_equiv:
-  wf_function fn /\ wf_ssa fn /\ fn_inst_wf fn /\
+  wf_function fn /\ wf_ssa fn /\ fn_inst_wf fn /\ all_reachable fn /\
   EVERY o2_label_positions_ok (fn_insts fn) /\
   ir_supply_inst_ok sp /\ ir_supply_covers_fn sp fn /\
   ao_transform_function_supply sp fn = (fn',sp') /\
