@@ -884,7 +884,7 @@ Proof
        ALOOKUP mods s = SOME tops /\ check_function_body_in_mode mode vis /\
        MEM (FunctionDecl vis mut nr rr name args ds ret ss) tops /\
        f = subst_consts_fn_mods (consts_env_mods mods) (mut,nr,rr,name,args,ds,ret,ss)` by
-    (rpt strip_tac >> irule classified_pool_origin >>
+    (rpt strip_tac >> mp_tac (Q.INST [`src` |-> `s`] classified_pool_origin) >>
      Cases_on `mode` >> fs[MEM_APPEND] >> metis_tac[]) >>
   `EVERY (\g. ?k. ^live_key g k) ^unit_roots` by
     (Cases_on `mode` >> simp[EVERY_APPEND]
@@ -906,7 +906,9 @@ Proof
   strip_tac >> fs[order_internals_unit_mem] >>
   qabbrev_tac `pool = ints ++ ctors` >>
   `^(subst [``mode:bool`` |-> ``T``] pool_origin)` by
-    (rpt strip_tac >> irule classified_pool_origin >> fs[Abbr `pool`, MEM_APPEND] >> metis_tac[]) >>
+    (qx_genl_tac [`s`,`g`] >> strip_tac >>
+     mp_tac (Q.INST [`mode` |-> `T`, `src` |-> `s`, `f` |-> `g`] classified_pool_origin) >>
+     fs[Abbr `pool`, MEM_APPEND] >> metis_tac[]) >>
   qabbrev_tac `edge = call_edge_rel (contract_call_edges mods)` >>
   qabbrev_tac `P = \g. ?k. ^live_key g k /\ TC edge (NONE,"__init__") k` >>
   `EVERY P (src_calls_fn ctor)` by

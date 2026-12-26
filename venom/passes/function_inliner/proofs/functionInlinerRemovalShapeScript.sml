@@ -4,7 +4,7 @@ Ancestors
   functionInlinerDefs o2FunctionInlinerContract functionInlinerSiteShape
   fcgCorrectnessProof fcgDefs ctxLookupAgree
   venomWf venomInst o1PassContract o1FnScheduleDecompHelpers o1ComposeSupport
-  list rich_list relation
+  ptrDiscipline[qualified] list rich_list relation
 
 Theorem mem_remove_function_names[local]:
   MEM nm (ctx_fn_names (remove_function name C)) <=>
@@ -142,6 +142,6 @@ QED
 Theorem remove_function_has_dalloca_source:
   ctx_has_dalloca (remove_function name C) ==> ctx_has_dalloca C
 Proof
-  simp[ctx_has_dalloca_def, remove_function_def, EXISTS_MEM, MEM_FILTER] >>
+  simp[ptrDisciplineTheory.ctx_has_dalloca_def, remove_function_def, EXISTS_MEM, MEM_FILTER] >>
   metis_tac[]
 QED
