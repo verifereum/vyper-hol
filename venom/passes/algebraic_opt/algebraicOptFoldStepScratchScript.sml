@@ -22,7 +22,7 @@ Ancestors
   list rich_list indexedLists pred_set cfgWf venomFnInstsProofs
   algebraicOptSsaTransport algebraicOptWfProofs algebraicOptWfSsa algebraicOptShapeProofs
   algebraicOptRangeClosureProofs algebraicOptOffsetProofs rangeEvalDefs
-  algebraicOptCmpCoherenceProofs execEquivParamProps
+  algebraicOptCmpCoherenceProofs algebraicOptMainPhiProofs execEquivParamProps
 
 (* The ranges ra are right at every state f0's run reaches: the one thing the
    fold's texts ask of them, for the pass takes them from the function before
@@ -1288,7 +1288,33 @@ Theorem ao_resolve_phi_step:
   eval_one_phi s i = SOME (out,u) ==>
   eval_one_phi t inst = SOME (out,u)
 Proof
-  cheat
+  strip_tac >> qpat_x_assum `eval_one_phi s i = _` mp_tac >>
+  simp[eval_one_phi_def, AllCaseEqs()] >> strip_tac >>
+  `inst_wf i` by metis_tac[fn_inst_wf_def, lookup_block_MEM] >>
+  `phi_well_formed i.inst_operands` by metis_tac[cfgNormBaseTheory.inst_wf_phi_well_formed] >>
+  `t.vs_prev_bb = SOME prev /\ s.vs_labels = t.vs_labels` by
+    fs[ao_same_frame_def, state_equiv_def, execution_equiv_def, stateFrameTheory.execution_frame_def] >>
+  qabbrev_tac `r = ao_resolve_iszero_op (ao_live_targets dfg (ao_compute_fn_iszero_targets f0)) PHI` >>
+  `resolve_phi prev inst.inst_operands = SOME (r val_op)` by
+    (mp_tac (Q.SPECL [`i.inst_operands`, `r`, `prev`] ao_resolve_phi_map) >>
+     simp[Abbr `r`, ao_resolve_iszero_inst_def, ao_resolve_iszero_op_def]) >>
+  `eval_operand (r val_op) s = SOME u` by
+    (Cases_on `val_op` >- fs[Abbr `r`, ao_resolve_iszero_op_def]
+     >~ [`Label _`] >- fs[Abbr `r`, ao_resolve_iszero_op_def] >>
+     rename1 `resolve_phi prev i.inst_operands = SOME (Var v)` >>
+     mp_tac (Q.INST [`ctx` |-> `ctx`, `f0` |-> `f0`, `s0` |-> `s0`, `s` |-> `s`, `i` |-> `i`, `bb` |-> `bb`,
+       `n` |-> `n`, `k` |-> `k`, `pred` |-> `prev`, `a` |-> `u`, `x` |-> `v`,
+       `op` |-> `r (Var v)`] ao_resolve_value) >>
+     fs[Abbr `r`, eval_operand_def, is_truthy_inst_def] >>
+     impl_tac >- first_assum ACCEPT_TAC >> simp[]) >>
+  `MEM (r val_op) inst.inst_operands` by metis_tac[execEquivParamBaseTheory.resolve_phi_MEM] >>
+  `!x. MEM (Var x) inst.inst_operands ==> lookup_var x s = lookup_var x t` by
+    (qpat_assum `!x. _ ==> ao_main_lookup _ _ _` mp_tac >>
+     SIMP_TAC (srw_ss()) [ASSUME ``i.inst_opcode = PHI``, is_truthy_inst_def, ao_main_lookup_def]) >>
+  `eval_operand (r val_op) t = SOME u` by
+    (Cases_on `r val_op` >> fs[eval_operand_def] >> metis_tac[]) >>
+  qpat_x_assum `inst = ao_resolve_iszero_inst _ i` SUBST_ALL_TAC >>
+  fs[eval_one_phi_def, ao_resolve_iszero_inst_def, Abbr `r`, ASSUME ``i.inst_opcode = PHI``]
 QED
 Resume ao_resolve_inst_step[invoke]:
   `!name ops. decode_invoke i = SOME (name,ops) ==>
@@ -1478,8 +1504,345 @@ Theorem ao_resolve_step:
     ao_place_inv ctx f0 s0 truthy' flipped rest
       (ao_put i.inst_id [inst] g) supply
 Proof
-  cheat
+  strip_tac >> drule venomInstTheory.FIND_MEM >> strip_tac >>
+  drule venomInstTheory.FIND_P >> disch_then (assume_tac o CONV_RULE BETA_CONV) >>
+  qpat_assum `ao_place_inv _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [ao_place_inv_def, ao_fold_shape_def]) >>
+  `MEM p (ao_places f0)` by metis_tac[MEM_APPEND, MEM] >>
+  `?bb src. MEM bb f0.fn_blocks /\ MEM src bb.bb_instructions /\ src.inst_id = i.inst_id` by
+    (PairCases_on `p` >> fs[] >> drule ao_places_member >> strip_tac >>
+     fs[get_instruction_def, AllCaseEqs()] >> metis_tac[EL_MEM]) >>
+  `MEM src.inst_id (MAP (SND o SND) (p::rest))` by simp[] >>
+  `?chunk. ao_place ctx f0 s0 (ao_value_rel truthy flipped) bb src chunk /\
+           ao_waiting f0 (truthy UNION flipped) src chunk /\ MEM i chunk /\
+           (!u. MEM u chunk ==> MEM u (fn_insts g))` by
+    (drule_all LIST_REL_MEM_IMP >> disch_then (strip_assume_tac o BETA_RULE) >>
+     drule_all LIST_REL_MEM_IMP >> disch_then (strip_assume_tac o BETA_RULE) >>
+     rename1 `ao_place _ _ _ _ _ _ parts` >>
+     qpat_assum `ao_place _ _ _ _ _ _ _`
+       (strip_assume_tac o cj 6 o REWRITE_RULE [ao_place_def]) >>
+     `!u. MEM u parts ==> MEM u (fn_insts g)` by metis_tac[MEM_FLAT, MEM_fn_insts] >>
+     `j = i` by metis_tac[fn_insts_id_unique] >> metis_tac[]) >>
+  Cases_on `inst = i` >- suspend "unchanged" >>
+  qabbrev_tac `live = ao_live_targets (dfg_build_function g) (ao_compute_fn_iszero_targets f0)` >>
+  `!v chn. ALOOKUP live v = SOME chn ==>
+     ALOOKUP (ao_compute_iszero_targets (fn_insts f0)) v = SOME chn` by
+    (rpt strip_tac >> simp_tac bool_ss [GSYM ao_compute_fn_iszero_targets_def] >>
+     irule alookup_filter_distinct >> conj_tac
+     >- fs[wf_ssa_def, ao_compute_fn_iszero_targets_distinct] >>
+     qpat_x_assum `ALOOKUP live _ = SOME _` mp_tac >>
+     simp_tac bool_ss [Abbr `live`, ao_live_targets_def] >> strip_tac >>
+     goal_assum (drule_at Any)) >>
+  `!v chn. ALOOKUP live v = SOME chn ==>
+     ?prod. MEM prod (fn_insts f0) /\ prod.inst_opcode = ISZERO /\ prod.inst_outputs = [v]` by
+    (rpt strip_tac >>
+     `ALOOKUP (ao_compute_iszero_targets (fn_insts f0)) v = SOME chn` by metis_tac[] >>
+     `chn <> [] /\ 1 < LENGTH chn /\ LAST chn = Var v` by
+       metis_tac[ao_compute_iszero_targets_min_length, ao_compute_iszero_targets_witnesses] >>
+     `SUC (LENGTH chn - 2) = PRE (LENGTH chn) /\ SUC (LENGTH chn - 2) < LENGTH chn` by decide_tac >>
+     `EL (SUC (LENGTH chn - 2)) chn = Var v` by metis_tac[LAST_EL] >>
+     drule ao_compute_iszero_targets_adjacent >>
+     disch_then (qspec_then `LENGTH chn - 2` mp_tac) >> asm_simp_tac bool_ss [] >> strip_tac >> qexists_tac `prod` >> fs[]) >>
+  qpat_assum `ao_waiting f0 _ src chunk` mp_tac >>
+  simp_tac bool_ss [ao_waiting_def] >>
+  disch_then (strip_assume_tac o REWRITE_RULE [DISJ_ASSOC])
+  >~ [`chunk = [iz; src with inst_operands := [Var t]]`] >- suspend "two"
+  >~ [`chunk = [src with inst_opcode := ASSIGN]`] >- suspend "copy" >>
+  suspend "singleton"
 QED
+Resume ao_resolve_step[unchanged]:
+  `!xs. (!u. MEM u xs /\ u.inst_id = i.inst_id ==> u = i) ==>
+        FLAT (MAP (\u. if u.inst_id = i.inst_id then [i] else [u]) xs) = xs` by
+    (Induct >> simp[] >> rpt strip_tac >> IF_CASES_TAC >> simp[] >> metis_tac[]) >>
+  `ao_put i.inst_id [inst] g = g` by
+    (qpat_assum `inst = i` (fn th => REWRITE_TAC [th, ao_put_def]) >>
+     simp_tac (srw_ss()) [ir_function_component_equality] >>
+     CONV_TAC (RAND_CONV (REWR_CONV (GSYM (CONJUNCT1 MAP_ID)))) >>
+     simp_tac (srw_ss()) [MAP_EQ_f, basic_block_component_equality] >> rpt strip_tac >> first_x_assum irule >>
+     metis_tac[MEM_fn_insts, fn_insts_id_unique]) >>
+  qpat_assum `ao_put _ _ _ = g` SUBST1_TAC >>
+  qexists_tac `truthy` >> asm_simp_tac bool_ss [SUBSET_REFL, ao_place_inv_def, ao_fold_shape_def] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  >- (qexists_tac `visited ++ [p]` >> simp[GSYM APPEND_ASSOC])
+  >- (rpt strip_tac >> qpat_assum `!x. x IN flipped ==> ?u. _` (qspec_then `x` mp_tac) >>
+      impl_tac >- first_assum ACCEPT_TAC >>
+      disch_then (qx_choose_then `prod` strip_assume_tac) >>
+      qexists_tac `prod` >> fs[MAP, MEM]) >>
+  irule LIST_REL_MEM_MONO >> goal_assum (drule_at Any) >>
+  Cases >> simp[] >> rpt strip_tac >> goal_assum (drule_at Any) >>
+  simp[] >> irule LIST_REL_MEM_MONO >> goal_assum (drule_at Any) >>
+  Cases >> simp[]
+QED
+Resume ao_resolve_step[two]:
+  `MEM (src with inst_operands := [Var t]) (fn_insts g)` by
+    (qpat_x_assum `!u. MEM u chunk ==> _` irule >> simp[]) >>
+  `i = src with inst_operands := [Var t]` by
+    (irule fn_insts_id_unique >> simp[] >> qexists_tac `g` >> simp[]) >>
+  `ALOOKUP live t = NONE` by
+    (Cases_on `ALOOKUP live t` >> simp[] >>
+     qpat_assum `!v chn. ALOOKUP live v = SOME chn ==> ?prod. _` drule >>
+     strip_tac >> qpat_x_assum `MEM prod (fn_insts f0)`
+       (qx_choose_then `producer_bb` strip_assume_tac o REWRITE_RULE [unitLabelMapIdentityTheory.fn_insts_MEM]) >>
+     qpat_x_assum `~MEM t (fn_ir_vars f0)` mp_tac >> simp[fn_ir_vars_member] >>
+     qexistsl_tac [`producer_bb`, `prod`] >> simp[]) >>
+  `inst = i` by fs[ao_resolve_iszero_inst_def, ao_resolve_iszero_op_def, instruction_component_equality] >>
+  fs[]
+QED
+Resume ao_resolve_step[copy]:
+  `i = src with inst_opcode := ASSIGN` by fs[] >>
+  `ALOOKUP live v = NONE` by
+    (Cases_on `ALOOKUP live v` >> simp[] >>
+     qpat_assum `!v chn. ALOOKUP live v = SOME chn ==> ?prod. _` drule >>
+     strip_tac >>
+     qpat_assum `!u. MEM u (fn_insts f0) /\ u.inst_opcode = ISZERO ==> _` drule_all >>
+     strip_tac >> fs[DISJOINT_DEF, EXTENSION] >> metis_tac[MEM]) >>
+  `inst = i` by fs[ao_resolve_iszero_inst_def, ao_resolve_iszero_op_def, instruction_component_equality] >>
+  fs[]
+QED
+Resume ao_resolve_step[singleton]:
+  `i = src` by fs[] >>
+  qpat_x_assum `i = src` (SUBST_ALL_TAC o SYM) >>
+  `inst.inst_opcode = i.inst_opcode /\ inst.inst_id = i.inst_id /\ inst.inst_outputs = i.inst_outputs /\
+   inst.inst_operands = MAP (ao_resolve_iszero_op live i.inst_opcode) i.inst_operands` by
+    fs[ao_resolve_iszero_inst_def] >>
+  `i.inst_opcode <> ISZERO` by
+    (strip_tac >> qpat_x_assum `inst <> i` mp_tac >>
+     `ao_resolve_iszero_op live ISZERO = I` by
+       simp[FUN_EQ_THM, algebraicOptIszeroPreservationProofsTheory.ao_resolve_iszero_self] >>
+     simp[ao_resolve_iszero_inst_def, instruction_component_equality]) >>
+  `!v chn op. ALOOKUP live v = SOME chn /\ MEM op chn ==> ~is_label_operand op` by
+    metis_tac[algebraicOptMainShapeProofsTheory.ao_compute_iszero_targets_no_labels] >>
+  `get_successors inst = get_successors i` by metis_tac[ao_resolve_iszero_inst_successors] >>
+  `!v chn m. ALOOKUP live v = SOME chn /\ SUC m < LENGTH chn ==>
+     ?prod x. MEM prod (fn_insts f0) /\ prod.inst_opcode = ISZERO /\
+          prod.inst_operands = [EL m chn] /\ prod.inst_outputs = [x] /\ EL (SUC m) chn = Var x` by
+    (rpt strip_tac >> qpat_assum `!v chn. ALOOKUP live v = SOME chn ==> ALOOKUP _ _ = _` drule >>
+     strip_tac >> drule ao_compute_iszero_targets_adjacent >> disch_then (qspec_then `m` mp_tac) >> simp[]) >>
+  `inst_wf i /\ inst_wf inst` by metis_tac[ao_live_resolved_wf, fn_inst_wf_def, MEM_fn_insts] >>
+  `!x. MEM x i.inst_outputs ==> x NOTIN flipped` by
+    (rpt strip_tac >> qpat_assum `!x. x IN flipped ==> ?u. _` drule >> strip_tac >>
+     `i = i'` by (irule venomWfPropsTheory.ssa_outputs_same_inst >> simp[GSYM fn_insts_def] >>
+       metis_tac[wf_ssa_def, MEM_fn_insts]) >> fs[]) >>
+  `set (inst_uses inst) SUBSET set (fn_ir_vars f0)` by
+    (qpat_assum `inst = _` (fn th => ONCE_REWRITE_TAC[th]) >>
+     irule ao_resolve_iszero_inst_support >> conj_tac
+     >- (rpt strip_tac >> irule algebraicOptMainShapeProofsTheory.ao_compute_iszero_targets_support >>
+         rename1 `ALOOKUP live v = SOME chn` >> qexistsl_tac [`chn`, `fn_insts f0`, `v`] >>
+         simp[EVERY_MEM, SUBSET_DEF, fn_ir_vars_member] >>
+         metis_tac[unitLabelMapIdentityTheory.fn_insts_MEM, inst_ir_vars_def, MEM_APPEND]) >>
+     simp[SUBSET_DEF, fn_ir_vars_member] >> metis_tac[]) >>
+  `!x. MEM (Var x) inst.inst_operands ==>
+     x NOTIN flipped /\ (~is_truthy_inst i.inst_opcode ==> x NOTIN truthy)` by
+    (suspend "reads") >>
+  `ao_place ctx f0 s0 (ao_value_rel truthy flipped) bb i [inst]` by
+    (simp_tac (srw_ss()) [ao_place_def, AllCaseEqs()] >>
+     asm_simp_tac bool_ss [] >> rpt conj_tac
+     >- suspend "available"
+     >- suspend "signextend"
+     >> suspend "runs") >>
+  suspend "put"
+QED
+Resume ao_resolve_step[available]:
+  qpat_assum `ao_place _ _ _ _ bb i _` (mp_tac o cj 8 o REWRITE_RULE [ao_place_def]) >>
+  Cases_on `i.inst_opcode = PHI` >> simp[MEM_MAP] >> strip_tac
+  >- (simp_tac bool_ss [Abbr `live`] >> irule ao_live_resolved_phi_edges >> simp[]) >>
+  rpt strip_tac >> irule ao_live_resolved_available >> simp[] >>
+  qexistsl_tac [`dfg_build_function g`, `y`, `i.inst_opcode`] >> fs[Abbr `live`] >> metis_tac[]
+QED
+Resume ao_resolve_step[signextend]:
+  rpt strip_tac >>
+  qpat_x_assum `MAP _ i.inst_operands = _` mp_tac >>
+  simp_tac (srw_ss()) [MAP_EQ_CONS, MAP_EQ_NIL] >> strip_tac >>
+  rename1 `Lit w = ao_resolve_iszero_op live _ op` >>
+  `op = Lit w` suffices_by
+    (strip_tac >> rename1 `i.inst_operands = op :: tail` >> rename1 `tail = [second]` >>
+     qexists_tac `second` >> REWRITE_TAC [ASSUME ``i.inst_operands = op :: tail``,
+       ASSUME ``(tail:operand list) = [second]``, ASSUME ``op = Lit w``]) >>
+  qpat_x_assum `Lit w = ao_resolve_iszero_op live _ op` mp_tac >>
+  Cases_on `op` >> simp[ao_resolve_iszero_op_def] >>
+  rename1 `ALOOKUP live v` >> Cases_on `ALOOKUP live v` >> simp[] >>
+  rename1 `ALOOKUP live v = SOME chn` >> IF_CASES_TAC >> simp[] >>
+  qabbrev_tac `m = 2 - (LENGTH chn - 1) MOD 2` >>
+  `(LENGTH chn - 1) MOD 2 < 2` by simp[] >>
+  `SUC (PRE m) = m` by (unabbrev_all_tac >> decide_tac) >>
+  `SUC (PRE m) < LENGTH chn` by (unabbrev_all_tac >> decide_tac) >>
+  qpat_assum `!v chn m. ALOOKUP live v = SOME chn /\ _ ==> _`
+    (qspecl_then [`v`, `chn`, `PRE m`] mp_tac) >>
+  asm_simp_tac bool_ss [] >> strip_tac >> fs[]
+QED
+Resume ao_resolve_step[reads]:
+  `!v chn m x. ALOOKUP live v = SOME chn /\ m < LENGTH chn /\ EL m chn = Var x ==>
+     x NOTIN flipped /\ (m <> 0 ==> x NOTIN truthy)` by
+    (rpt gen_tac >> strip_tac >> Cases_on `m` >> asm_simp_tac bool_ss [numTheory.NOT_SUC]
+     >- suspend "root" >>
+     qpat_assum `!v chn m. ALOOKUP live v = SOME chn /\ _ ==> _`
+       (qspecl_then [`v`, `chn`, `n`] mp_tac) >>
+     impl_tac >- asm_simp_tac bool_ss [] >>
+     disch_then (qx_choose_then `prod` (qx_choose_then `z` strip_assume_tac)) >>
+     qpat_assum `!u. MEM u (fn_insts f0) /\ u.inst_opcode = ISZERO ==> _` drule_all >>
+     strip_tac >> fs[DISJOINT_DEF, EXTENSION] >> metis_tac[MEM]) >>
+  `!v. MEM (Var v) i.inst_operands /\
+       ao_resolve_iszero_op live i.inst_opcode (Var v) = Var v ==>
+       ~is_truthy_inst i.inst_opcode /\ i.inst_opcode <> ASSIGN` by
+    (rpt strip_tac >>
+     `!x. MEM (Var x) i.inst_operands ==> x = v` by
+       (qpat_x_assum `inst_wf i` mp_tac >> fs[is_truthy_inst_def] >>
+        simp[inst_wf_def, LENGTH_EQ_NUM_compute] >> rpt strip_tac >> gvs[MEM]) >>
+     `MAP (ao_resolve_iszero_op live i.inst_opcode) i.inst_operands = i.inst_operands` by
+       (CONV_TAC (RAND_CONV (REWR_CONV (GSYM (CONJUNCT1 MAP_ID)))) >>
+        simp_tac bool_ss [MAP_EQ_f, BETA_THM] >>
+        Cases >- simp[ao_resolve_iszero_op_def] >~ [`Label _`] >- simp[ao_resolve_iszero_op_def] >>
+        strip_tac >> rename1 `ao_resolve_iszero_op live _ (Var input) = Var input` >>
+        qpat_assum `!x. MEM (Var x) i.inst_operands ==> _` (qspec_then `input` mp_tac) >>
+        fs[]) >>
+     qpat_x_assum `inst <> i` mp_tac >> asm_simp_tac (srw_ss()) [instruction_component_equality, ao_resolve_iszero_inst_def]) >>
+  gen_tac >> qpat_assum `inst.inst_operands = _` (fn th => ONCE_REWRITE_TAC[th]) >>
+  simp_tac (srw_ss()) [MEM_MAP] >> strip_tac >>
+  `?v. MEM (Var v) i.inst_operands /\ ao_resolve_iszero_op live i.inst_opcode (Var v) = Var x` by
+    (Cases_on `y` >> fs[ao_resolve_iszero_op_def] >> metis_tac[]) >>
+  Cases_on `x = v`
+  >- (qpat_x_assum `x = v` SUBST_ALL_TAC >>
+      qpat_assum `!v. MEM (Var v) i.inst_operands /\ _ ==> _` (qspec_then `v` mp_tac) >>
+      impl_tac >- asm_simp_tac bool_ss [] >>
+      strip_tac >> metis_tac[IN_UNION]) >>
+  `?chn m. ALOOKUP live v = SOME chn /\ m < LENGTH chn /\ EL m chn = Var x /\
+          (m = 0 ==> is_truthy_inst i.inst_opcode)` by
+    (qpat_x_assum `Var x = ao_resolve_iszero_op live _ y` kall_tac >>
+     Cases_on `ALOOKUP live v` >- fs[ao_resolve_iszero_op_def] >>
+     rename1 `ALOOKUP live v = SOME chn` >>
+     qpat_x_assum `ao_resolve_iszero_op live _ (Var v) = Var x` mp_tac >>
+     asm_simp_tac bool_ss [ao_resolve_iszero_op_def, operand_case_def, LET_THM, optionTheory.option_case_def] >>
+     qabbrev_tac `m = if i.inst_opcode = JNZ \/ i.inst_opcode = ASSERT \/ i.inst_opcode = ASSERT_UNREACHABLE
+                 then (LENGTH chn - 1) MOD 2 else 2 - (LENGTH chn - 1) MOD 2` >>
+     Cases_on `m < LENGTH chn - 1 /\ m < LENGTH chn` >>
+     asm_simp_tac (srw_ss()) [] >> strip_tac >> qexists_tac `m` >> asm_simp_tac bool_ss [] >>
+     simp[Abbr `m`, is_truthy_inst_def] >> IF_CASES_TAC >> simp[] >>
+     `(LENGTH chn - 1) MOD 2 < 2` by simp[] >> decide_tac) >>
+  metis_tac[]
+
+QED
+Resume ao_resolve_step[root]:
+  `1 < LENGTH chn` by metis_tac[ao_compute_iszero_targets_min_length] >>
+  qpat_assum `!v chn m. ALOOKUP live v = SOME chn /\ _ ==> _`
+    (qspecl_then [`v`, `chn`, `0`] mp_tac) >> simp[] >>
+  disch_then (qx_choose_then `prod` (qx_choose_then `z` strip_assume_tac)) >>
+  `MEM (Var z) (TL chn)` by (Cases_on `chn` >> fs[] >> rename1 `SUC (LENGTH tail)` >> Cases_on `tail` >> fs[]) >>
+  qpat_assum `ALOOKUP live v = SOME chn` (mp_tac o MATCH_MP alistTheory.ALOOKUP_MEM) >>
+  simp[Abbr `live`, ao_live_targets_def, MEM_FILTER, EVERY_MEM] >> strip_tac >>
+  `?d. dfg_get_def (dfg_build_function g) z = SOME d /\ d.inst_opcode = ISZERO` by
+    (qpat_assum `!op. MEM op (TL chn) ==> _` (qspec_then `Var z` mp_tac) >>
+     simp[] >> CASE_TAC >> simp[]) >>
+  drule dfgAnalysisPropsTheory.dfg_build_function_correct >> strip_tac >>
+  qpat_assum `!u. MEM u (fn_insts f0) /\ u.inst_opcode = ISZERO ==> _`
+    (qspec_then `prod` mp_tac) >> impl_tac >- asm_simp_tac bool_ss [] >>
+  disch_then (qx_choose_then `j` strip_assume_tac) >>
+  `d = j` by
+    (irule venomWfPropsTheory.ssa_outputs_same_inst >> simp[GSYM fn_insts_def] >>
+     qexists_tac `g` >> simp[]) >>
+  qpat_x_assum `d = j` SUBST_ALL_TAC >> fs[] >>
+  qpat_assum `!j x. MEM j (fn_insts g) /\ j.inst_opcode = ISZERO /\ _ ==> _`
+    (qspecl_then [`j`, `x`] mp_tac) >> simp[MEM_MAP] >> metis_tac[]
+QED
+Resume ao_resolve_step[put]:
+  qabbrev_tac `g' = ao_put i.inst_id [inst] g` >>
+  `!pre post. ao_waiting f0 (truthy UNION flipped) i (pre ++ [i] ++ post) ==>
+      ao_place ctx f0 s0 (ao_value_rel truthy flipped) bb i (pre ++ [inst] ++ post)` by
+    (rpt gen_tac >> simp_tac bool_ss [ao_waiting_def] >> disch_then strip_assume_tac
+     >- (Cases_on `pre` >> fs[] >>
+         qpat_assum `inst = ao_resolve_iszero_inst live i` (fn th => ONCE_REWRITE_TAC [GSYM th]) >>
+         first_assum ACCEPT_TAC) >>
+     Cases_on `i.inst_opcode = ISZERO` >> fs[] >>
+     `i = iz \/ i = i with inst_operands := [Var t]` by
+       (qpat_assum `pre ++ [i] ++ post = _` (fn th => mp_tac (AP_TERM ``MEM (i:instruction)`` th)) >>
+        simp[]) >>
+     gvs[instruction_component_equality] >>
+     `MEM t (fn_ir_vars f0)` by
+       (PURE_REWRITE_TAC [fn_ir_vars_member] >> qexistsl_tac [`bb`, `i`] >> simp[inst_uses_def, MEM_operand_vars_eq_Var]) >>
+     fs[]) >>
+  `MAP (\u. (u.inst_id,u.inst_outputs)) (fn_insts g') =
+    MAP (\u. (u.inst_id,u.inst_outputs)) (fn_insts g)` by
+    (qpat_assum `MEM i (fn_insts g)` (strip_assume_tac o ONCE_REWRITE_RULE [MEM_SPLIT]) >>
+     mp_tac (Q.INST [`front` |-> `l1`, `back` |-> `l2`, `out` |-> `[inst]`] ao_put_layout) >>
+     simp[Abbr `g'`, MAP_APPEND]) >>
+  `fn_inst_ids_distinct g' /\ ssa_form g'` by
+    (qpat_assum `MAP _ (fn_insts g') = _` (fn th =>
+       mp_tac (AP_TERM ``MAP (FST:num # string list -> num)`` th) >>
+       mp_tac (AP_TERM ``FLAT o MAP (SND:num # string list -> string list)`` th)) >>
+     simp[algebraicOptSupplyProofsTheory.ao_fn_inst_ids_distinct_alt,
+       ssa_form_def, MAP_MAP_o, combinTheory.o_DEF] >> FULL_SIMP_TAC bool_ss [algebraicOptSupplyProofsTheory.ao_fn_inst_ids_distinct_alt, ssa_form_def]) >>
+  `ir_supply_covers_fn supply g'` by
+    (simp_tac bool_ss [Abbr `g'`] >> irule ao_put_covers >>
+     conj_tac >| [ALL_TAC, first_assum ACCEPT_TAC] >> SIMP_TAC (srw_ss()) [] >>
+     `set (inst_ir_labels inst) SUBSET set (inst_ir_labels i)` by
+       (qpat_assum `inst = ao_resolve_iszero_inst live i` (fn th => ONCE_REWRITE_TAC[th]) >>
+        irule ao_resolve_iszero_inst_ir_labels >> first_assum ACCEPT_TAC) >>
+     qpat_assum `ir_supply_covers_fn supply f0`
+       (strip_assume_tac o BETA_RULE o REWRITE_RULE [ir_supply_covers_fn_def, list_subset_def, EVERY_MEM]) >>
+     `MEM i.inst_id (fn_ir_inst_ids f0)` by
+       (simp[fn_ir_inst_ids_def, block_ir_inst_ids_def, MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+        qexistsl_tac [`bb`, `i`] >> simp[]) >>
+     `MEM i.inst_id supply.irs_used_inst_ids /\ i.inst_id < supply.irs_next_inst` by
+       (conj_tac
+        >- (qpat_assum `!e. MEM e (fn_ir_inst_ids f0) ==> MEM e _` irule >> first_assum ACCEPT_TAC) >>
+        qpat_assum `!e. MEM e (fn_ir_inst_ids f0) ==> e < _` irule >> first_assum ACCEPT_TAC) >>
+     SIMP_TAC (srw_ss()) [inst_ir_vars_def, SUBSET_DEF] >> rpt conj_tac
+     >- (qpat_assum `inst.inst_id = i.inst_id` SUBST1_TAC >> first_assum ACCEPT_TAC)
+     >- (qpat_assum `inst.inst_id = i.inst_id` SUBST1_TAC >> first_assum ACCEPT_TAC)
+     >- (rpt strip_tac >> qpat_assum `!e. MEM e (fn_ir_vars f0) ==> _` (irule o BETA_RULE)
+         >- (simp[fn_ir_vars_member] >> qexistsl_tac [`bb`, `i`] >> simp[] >> disj1_tac >>
+             qpat_assum `inst.inst_outputs = i.inst_outputs` (fn th => ONCE_REWRITE_TAC [GSYM th]) >>
+             first_assum ACCEPT_TAC) >>
+         qpat_assum `set (inst_uses inst) SUBSET _` (irule o REWRITE_RULE [SUBSET_DEF, MEM]) >>
+         first_assum ACCEPT_TAC) >>
+     rpt strip_tac >> qpat_assum `!e. MEM e (fn_ir_labels f0) ==> _` (irule o BETA_RULE) >>
+     `MEM x (inst_ir_labels i)` by
+       (qpat_assum `set (inst_ir_labels inst) SUBSET _` (irule o REWRITE_RULE [SUBSET_DEF, MEM]) >>
+        first_assum ACCEPT_TAC) >>
+     simp[fn_ir_labels_def, block_ir_labels_def, MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+     disj2_tac >> qexists_tac `bb` >> simp[] >> disj2_tac >> qexists_tac `i` >> simp[]) >>
+  qunabbrev_tac `g'` >> qexists_tac `truthy` >> REWRITE_TAC [SUBSET_REFL] >>
+  mp_tac (Q.INST [`j` |-> `i`, `out` |-> `[inst]`, `truthy'` |-> `truthy`,
+                  `supply'` |-> `supply`, `g'` |-> `ao_put i.inst_id [inst] g`] ao_put_place_inv) >>
+  simp[] >> rpt strip_tac >> fs[IN_UNION] >> metis_tac[]
+QED
+Resume ao_resolve_step[runs]:
+  qpat_assum `inst = ao_resolve_iszero_inst live i` (fn th => ONCE_REWRITE_TAC[GSYM th]) >>
+  qpat_assum `inst.inst_operands = _` (fn th => ONCE_REWRITE_TAC[GSYM th]) >>
+  rpt gen_tac >> strip_tac >>
+  `!x. MEM (Var x) inst.inst_operands ==>
+      ao_main_lookup (~is_truthy_inst i.inst_opcode) (lookup_var x s) (lookup_var x t)` by
+    (rpt strip_tac >> `MEM x (fn_ir_vars f0)` by
+       (qpat_assum `set (inst_uses inst) SUBSET _` (qspec_then `x` mp_tac o REWRITE_RULE [SUBSET_DEF, MEM]) >>
+        REWRITE_TAC [inst_uses_def, MEM_operand_vars_eq_Var] >> disch_then irule >> first_assum ACCEPT_TAC) >>
+     qpat_assum `!x. MEM (Var x) inst.inst_operands ==> x NOTIN flipped /\ _` (qspec_then `x` mp_tac) >>
+     impl_tac >- first_assum ACCEPT_TAC >> strip_tac >>
+     qpat_assum `!x. MEM (Var x) inst.inst_operands /\ _ ==> ao_value_rel _ _ _ _ _` (qspec_then `x` mp_tac) >>
+     impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
+     Cases_on `is_truthy_inst i.inst_opcode` >> Cases_on `x IN truthy` >>
+     fs[ao_value_rel_def, ao_main_lookup_def] >> Cases_on `lookup_var x s` >> Cases_on `lookup_var x t` >> simp[]) >>
+  conj_tac >- suspend "step" >> suspend "phi"
+QED
+Resume ao_resolve_step[step]:
+  strip_tac >>
+  drule_all (Q.INST [`dfg` |-> `dfg_build_function g`] ao_resolve_inst_step
+             |> REWRITE_RULE [GSYM (REWRITE_RULE [markerTheory.Abbrev_def]
+                                      (ASSUME ``Abbrev (live = ao_live_targets (dfg_build_function g)
+                                                           (ao_compute_fn_iszero_targets f0))``))]) >>
+  qpat_x_assum `inst = ao_resolve_iszero_inst live i` (fn th => ONCE_REWRITE_TAC[GSYM th]) >>
+  simp[ao_cmp_exec_chunk_single] >>
+  Cases_on `step_inst k ctx i s` >> Cases_on `step_inst k ctx inst t` >>
+  simp[lift_result_def, ao_same_frame_def, lookup_var_def] >> strip_tac >> simp[ao_value_rel_def]
+QED
+Resume ao_resolve_step[phi]:
+  rpt strip_tac >>
+  qpat_assum `Abbrev (live = _)` (fn live_def =>
+    drule_all (Q.INST [`dfg` |-> `dfg_build_function g`] ao_resolve_phi_step
+               |> REWRITE_RULE [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] live_def)])) >>
+  strip_tac >> qexists_tac `u` >> asm_simp_tac bool_ss [] >>
+  `MEM out i.inst_outputs` by
+    (qpat_x_assum `eval_one_phi s i = _` mp_tac >> simp[eval_one_phi_def, AllCaseEqs()] >> strip_tac >> fs[]) >>
+  simp[ao_value_rel_def]
+QED
+Finalise ao_resolve_step
 
 (* ao_visit_tracks at one visit, of a BALANCE or a SIGNEXTEND the producer
    arm answers.  The producer arm reads no range.  Its SELFBALANCE arm takes
