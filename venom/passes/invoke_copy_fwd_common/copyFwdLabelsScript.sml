@@ -191,73 +191,55 @@ Proof
   qexists_tac `EL i bb.bb_instructions` >> simp[EL_MEM]
 QED
 
+val block_labels_from = ``\src dst.
+  MAP FST (get_invoke_targets dst.bb_instructions) =
+  MAP FST (get_invoke_targets src.bb_instructions) /\
+  set (FLAT (MAP inst_ir_labels dst.bb_instructions))
+    SUBSET set (FLAT (MAP inst_ir_labels src.bb_instructions))``;
+
 Triviality ricf_block_labels:
-  MAP FST (get_invoke_targets
-    (SND (SND (ricf_pass_block rule ctx fn pre post bb))).bb_instructions) =
-  MAP FST (get_invoke_targets bb.bb_instructions) /\
-  set (FLAT (MAP inst_ir_labels
-    (SND (SND (ricf_pass_block rule ctx fn pre post bb))).bb_instructions))
-    SUBSET set (FLAT (MAP inst_ir_labels bb.bb_instructions))
+  ricf_pass_block rule ctx fn pre post bb = SOME (changed, ctx', bb') ==>
+  ^block_labels_from bb bb'
 Proof
-  PURE_REWRITE_TAC[ricf_pass_block_def, LET_THM] >> BETA_TAC >>
-  irule (block_fold_labels
-         |> INST_TYPE [alpha |-> ``:bool``, beta |-> ``:icf_ctx``, gamma |-> ``:num``]
-         |> Q.INST [`start` |-> `(F, ctx : icf_ctx, bb : basic_block)`]
-         |> SIMP_RULE (srw_ss()) []) >>
-  rpt gen_tac >> PairCases_on `state` >> simp[] >>
-  IF_CASES_TAC >- simp[] >> IF_CASES_TAC >- simp[] >>
-  Cases_on `ricf_try_forward rule state1
-    (fn with fn_blocks := pre ++ [state2] ++ post) state2 i` >> simp[] >>
-  PairCases_on `x` >> simp[] >>
-  mp_tac (ricf_event_labels |> Q.INST [`bb` |-> `state2`, `edit` |->
-    `<| rfe_ctx := state1; rfe_rule := rule;
-        rfe_live_fn := fn with fn_blocks := pre ++ [state2] ++ post;
-        rfe_index := i; rfe_source := x0; rfe_sites := x1 |>`]) >>
-  simp[ricf_event_ok_def, ricf_event_apply_def, ricf_event_source_def]
+  strip_tac >> BETA_TAC >>
+  irule (BETA_RULE (Q.INST [`P` |-> `^block_labels_from bb`] ricf_pass_block_preserves)) >>
+  first_assum (irule_at Any) >> simp[] >>
+  rpt strip_tac >> drule ricf_event_labels >> metis_tac[SUBSET_TRANS]
 QED
 
 Triviality ricf_step_labels:
-  MAP FST (fcg_scan_function (SND (SND (ricf_function_step rule ctx fn)))) =
-  MAP FST (fcg_scan_function fn) /\
-  set (FLAT (MAP inst_ir_labels
-    (fn_insts (SND (SND (ricf_function_step rule ctx fn))))))
+  ricf_function_step rule ctx fn = SOME (changed, ctx', fn') ==>
+  MAP FST (fcg_scan_function fn') = MAP FST (fcg_scan_function fn) /\
+  set (FLAT (MAP inst_ir_labels (fn_insts fn')))
     SUBSET set (FLAT (MAP inst_ir_labels (fn_insts fn)))
 Proof
-  simp[ricf_function_step_def] >> pairarg_tac >> simp[] >>
-  mp_tac (Q.SPECL [
-    `\ctx pre k. ricf_pass_block rule ctx fn pre
-      (DROP (k + 1) fn.fn_blocks) (EL k fn.fn_blocks)`,
-    `\k. EL k fn.fn_blocks`, `COUNT_LIST (LENGTH fn.fn_blocks)`,
-    `F`, `ctx : icf_ctx`, `[] : basic_block list`]
-    (INST_TYPE [alpha |-> ``:icf_ctx``, beta |-> ``:num``] fold_blocks_labels)) >>
-  simp[ricf_block_labels, block_indices, fcg_scan_function_def, fn_insts_def]
+  strip_tac >>
+  `LIST_REL ^block_labels_from fn.fn_blocks fn'.fn_blocks` by
+    (irule (Q.INST [`R` |-> `^block_labels_from`] ricf_function_step_blocks_rel) >>
+     first_assum (irule_at Any) >> metis_tac[ricf_block_labels]) >>
+  simp[fcg_scan_function_def, fn_insts_def] >>
+  pop_assum mp_tac >>
+  qspec_tac (`fn'.fn_blocks`, `new_blocks`) >>
+  qspec_tac (`fn.fn_blocks`, `old_blocks`) >>
+  ho_match_mp_tac LIST_REL_ind >>
+  simp[fn_insts_blocks_def, cfg_invoke_labels_append, MAP_APPEND, SUBSET_DEF] >>
+  metis_tac[]
 QED
 
 Theorem ricf_preserves_labels:
-  MAP FST (fcg_scan_function (ricf_transform_function rule meta fns rma fn)) =
-  MAP FST (fcg_scan_function fn) /\
-  set (FLAT (MAP inst_ir_labels (fn_insts (ricf_transform_function rule meta fns rma fn))))
+  ricf_transform_function rule meta fns rma fn = SOME fn' ==>
+  MAP FST (fcg_scan_function fn') = MAP FST (fcg_scan_function fn) /\
+  set (FLAT (MAP inst_ir_labels (fn_insts fn')))
     SUBSET set (FLAT (MAP inst_ir_labels (fn_insts fn)))
 Proof
-  simp[ricf_transform_function_def] >>
-  qmatch_goalsub_abbrev_tac `OWHILE G step_fn (T, ctx0, fn)` >>
-  Cases_on `OWHILE G step_fn (T, ctx0, fn)` >> simp[] >>
-  PairCases_on `x` >> simp[] >>
-  mp_tac (WhileTheory.OWHILE_INV_IND
-    |> INST_TYPE [alpha |-> ``:bool # icf_ctx # ir_function``]
-    |> Q.INST [`P` |-> `\(changed, ctx, cur).
-      MAP FST (fcg_scan_function cur) = MAP FST (fcg_scan_function fn) /\
-      set (FLAT (MAP inst_ir_labels (fn_insts cur))) SUBSET
-      set (FLAT (MAP inst_ir_labels (fn_insts fn)))`]
-    |> Q.SPECL [`G`, `step_fn`, `(T, ctx0, fn)`]) >>
-  impl_tac
-  >- (simp[] >> rpt strip_tac >> PairCases_on `x` >>
-      fs[Abbr `step_fn`, pairTheory.UNCURRY] >>
-      qmatch_goalsub_rename_tac `ricf_function_step rule step_ctx step_input` >>
-      mp_tac (Q.INST [`ctx` |-> `step_ctx`, `fn` |-> `step_input`] ricf_step_labels) >>
-      simp[] >> rw[] >> metis_tac[SUBSET_TRANS]) >>
-  disch_then (qspec_then `(x0, x1, x2)` mp_tac) >> simp[] >> strip_tac >>
-  simp[]
+  strip_tac >>
+  irule (BETA_RULE (Q.INST [`keeps` |-> `\out.
+    MAP FST (fcg_scan_function out) = MAP FST (fcg_scan_function fn) /\
+    set (FLAT (MAP inst_ir_labels (fn_insts out)))
+      SUBSET set (FLAT (MAP inst_ir_labels (fn_insts fn)))`]
+    ricf_transform_function_preserves)) >>
+  first_assum (irule_at Any) >> simp[] >> rpt strip_tac >>
+  drule ricf_step_labels >> metis_tac[SUBSET_TRANS]
 QED
 
 Theorem ircf_transform_function_with_blocks:
@@ -270,25 +252,13 @@ Proof
 QED
 
 Theorem ricf_transform_function_with_blocks:
-  ricf_transform_function rule fn_meta ctx_fns rma fn =
-    fn with fn_blocks :=
-      (ricf_transform_function rule fn_meta ctx_fns rma fn).fn_blocks
+  ricf_transform_function rule fn_meta ctx_fns rma fn = SOME fn' ==>
+  fn' = fn with fn_blocks := fn'.fn_blocks
 Proof
-  simp[ricf_transform_function_def] >>
-  qmatch_goalsub_abbrev_tac `OWHILE G step_fn (T, ctx0, fn)` >>
-  Cases_on `OWHILE G step_fn (T, ctx0, fn)` >>
-  simp[venomInstTheory.ir_function_component_equality] >>
-  PairCases_on `x` >>
-  mp_tac (WhileTheory.OWHILE_INV_IND
-            |> INST_TYPE [alpha |-> ``:bool # icf_ctx # ir_function``]
-            |> Q.INST [`P` |-> `\(c, ctx, cur_fn).
-                                   ?bs. cur_fn = fn with fn_blocks := bs`]
-            |> Q.SPECL [`G`, `step_fn`, `(T, ctx0, fn)`]) >>
-  impl_tac
-  >- (simp[venomInstTheory.ir_function_component_equality] >>
-      rpt strip_tac >> PairCases_on `x` >>
-      fs[Abbr `step_fn`, ricf_function_step_def, pairTheory.UNCURRY] >>
-      rw[] >> simp[venomInstTheory.ir_function_component_equality]) >>
-  disch_then (qspec_then `(x0, x1, x2)` mp_tac) >>
-  rw[] >> simp[venomInstTheory.ir_function_accfupds]
+  strip_tac >>
+  irule (BETA_RULE (Q.INST [`keeps` |-> `\out. out = fn with fn_blocks := out.fn_blocks`]
+    ricf_transform_function_preserves)) >>
+  first_assum (irule_at Any) >> simp[] >>
+  simp[ricf_function_step_def, PULL_EXISTS, FORALL_PROD] >>
+  rw[] >> fs[venomInstTheory.ir_function_component_equality]
 QED

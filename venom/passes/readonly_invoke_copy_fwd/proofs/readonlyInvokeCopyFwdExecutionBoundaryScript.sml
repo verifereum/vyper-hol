@@ -84,13 +84,27 @@ Proof
 QED
 
 Theorem ricf_transform_ctx_lookup:
-  !rule.
-  lookup_function name C.ctx_functions = SOME fn ==>
-  lookup_function name (ricf_transform_ctx rule fn_meta rma C).ctx_functions =
-    SOME (ricf_transform_function rule fn_meta C.ctx_functions rma fn)
+  !rule Ct.
+  lookup_function name C.ctx_functions = SOME fn /\
+  ricf_transform_ctx rule fn_meta rma C = SOME Ct ==>
+  lookup_function name Ct.ctx_functions =
+    ricf_transform_function rule fn_meta C.ctx_functions rma fn
 Proof
-  strip_tac >> simp[ricf_transform_ctx_def, lookup_function_map,
-    ricf_transform_function_fn_name]
+  rpt gen_tac >> simp[ricf_transform_ctx_def, PULL_EXISTS] >>
+  rpt strip_tac >> gvs[] >>
+  qabbrev_tac `transform = ricf_transform_function rule fn_meta C.ctx_functions rma` >>
+  `!input out. lookup_function name input = SOME fn /\
+     OPT_MMAP transform input = SOME out ==>
+     lookup_function name out = transform fn` suffices_by
+    (disch_then (qspecl_then [`C.ctx_functions`, `fns`] mp_tac) >> simp[]) >>
+  Induct >> simp[lookup_function_def, FIND_thm, OPT_MMAP_def] >>
+  rpt gen_tac >> Cases_on `transform h` >> simp[] >>
+  Cases_on `OPT_MMAP transform input` >> simp[] >>
+  rename1 `transform h = SOME head_out` >>
+  `head_out.fn_name = h.fn_name` by
+    (qpat_x_assum `transform h = SOME head_out` mp_tac >>
+     unabbrev_all_tac >> metis_tac[ricf_transform_function_fn_name]) >>
+  Cases_on `h.fn_name = name` >> rw[] >> gvs[lookup_function_def, FIND_thm]
 QED
 
 Theorem ricf_block_edits_lookup:

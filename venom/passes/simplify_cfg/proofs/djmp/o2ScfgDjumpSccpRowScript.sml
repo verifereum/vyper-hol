@@ -57,6 +57,15 @@ Proof
   metis_tac[deadStoreElimRefPropsTheory.dse_ref_function_space_inst_origin]
 QED
 
+Triviality ricf_opcode_absence:
+  ricf_transform_function rule meta fns rma f = SOME g /\
+  excluded <> NOP /\ EVERY (\i. i.inst_opcode <> excluded) (fn_insts f) ==>
+  EVERY (\i. i.inst_opcode <> excluded) (fn_insts g)
+Proof
+  strip_tac >> irule (Q.INST [`f` |-> `f`] forwarding_opcode_absence) >>
+  simp[] >> metis_tac[ricf_opcode_origin]
+QED
+
 Theorem execute_o2_fn_pass_opcode_absence:
   !op pass rp unit s f out.
     MEM op [MEMTOP; DJMP; ALLOCA] /\
@@ -90,10 +99,9 @@ Proof
       scfg_opcode_absence_concretize, scfg_opcode_absence_fmp_lower,
       scfg_opcode_absence_mem_merge, scfg_opcode_absence_branch,
       scfg_opcode_absence_assert_combiner, scfg_opcode_absence_fmp_prune,
-      scfg_opcode_absence_sue, scfg_opcode_absence_cfg_norm]
-    val from_origin = dse_opcode_absence ::
-        map (MATCH_MP forwarding_opcode_absence o Q.GEN `inst`)
-        [ircf_opcode_origin, ricf_opcode_origin]
+      scfg_opcode_absence_sue, scfg_opcode_absence_cfg_norm, ricf_opcode_absence]
+    val from_origin = [dse_opcode_absence,
+      MATCH_MP forwarding_opcode_absence (Q.GEN `inst` ircf_opcode_origin)]
     fun cases opcode =
       (first_assum (mp_tac o MATCH_MP (at_opcode opcode scfg_opcode_absence_simplify)) >>
        fs[] >> NO_TAC) ::
