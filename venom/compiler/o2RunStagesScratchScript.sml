@@ -57,7 +57,7 @@ Ancestors
   o1ContractMakeSsaPresort o1ContractMakeSsaPtr o1ContractMakeSsaSrc
   o1ContractMakeSsaTaint o1MakeSsaStageFrame o1MakeSsaParams makeSsaOrderCtx
   gasFocusMakeSsaPresortContext gasFocusMakeSsaOrder o2CodeRowsScratch
-  firstRepeatMakeSsaRetained o2WalkMakeSsa o1LowerDloadClosure
+  firstRepeatMakeSsaRetained o2WalkMakeSsa o1LowerDloadClosure firstRepeatTargetScope
   o2M2vStageTermsScratch[qualified] o2DseSkeletonGenScratch[qualified]
   o2RunGasPrefixScratch o2ConcretizeCutScratch o1SafeUpto
   o2ContractPhiElimination[qualified] phiTransform[qualified]
@@ -3200,6 +3200,18 @@ Overload "sccp_window_rewrite"[local] = ``
     (is_terminator i.inst_opcode ==>
        !dst. MEM dst (extend_window_targets j) ==>
              MEM dst (extend_window_targets i))``
+
+Triviality sccp_restore_targets_subset:
+  fn_inst_wf fn /\ MEM i (fn_insts fn) /\ inst_shape_ok_at ShapeO2 i /\
+  inst_shape_ok_at ShapeO2 j /\
+  j = (if (df_at sccp_bottom (sccp_df_analyze fn) bb.bb_label k).sl_executable
+       then sccp_inst (df_at sccp_bottom (sccp_df_analyze fn) bb.bb_label k).sl_vals i
+       else i) /\
+  MEM dst (extend_window_targets j) ==>
+  MEM dst (extend_window_targets i)
+Proof
+  metis_tac[inst_shape_ok_at_full_targets, sccp_inst_successor]
+QED
 
 (* SCCP pairs each instruction with the one at its own index and inserts
    none.  Suppliers: sccp_rewrite_vars and sccp_setfmp_unchanged (o2SccpPtr);

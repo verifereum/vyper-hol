@@ -1080,7 +1080,7 @@ Proof
   metis_tac[]
 QED
 
-Theorem restore_unwritten_path_pullback:
+Theorem restore_unwritten_path_pullback_targets:
   wf_function fn /\ wf_function g /\
   lookup_block h g.fn_blocks = SOME target /\ lookup_block h fn.fn_blocks = SOME source /\
   j' < LENGTH target.bb_instructions /\ j < LENGTH source.bb_instructions /\
@@ -1088,8 +1088,8 @@ Theorem restore_unwritten_path_pullback:
   (!l out. lookup_block l g.fn_blocks = SOME out ==>
     ?old. lookup_block l fn.fn_blocks = SOME old /\
       cursor l (LENGTH old.bb_instructions) = LENGTH out.bb_instructions /\
-      extend_window_targets (LAST old.bb_instructions) =
-        extend_window_targets (LAST out.bb_instructions) /\
+      (!dst. MEM dst (extend_window_targets (LAST out.bb_instructions)) ==>
+             MEM dst (extend_window_targets (LAST old.bb_instructions))) /\
       (!i k. i <= k /\ k <= LENGTH old.bb_instructions ==> cursor l i <= cursor l k) /\
       (!i. i < LENGTH old.bb_instructions /\ MEM v (EL i old.bb_instructions).inst_outputs ==>
            cursor l i < cursor l (SUC i) /\ MEM n (EL (cursor l i) out.bb_instructions).inst_outputs)) /\
@@ -1159,11 +1159,7 @@ Proof
   metis_tac[inl_restore_unwritten_interval_path,inl_restore_unwritten_jumps_path,RTC_TRANSITIVE,transitive_def]
 QED
 
-(* restore_unwritten_path_pullback with the targets one way only: the edge
-   takes its targets in its own function, so a step of g needs the output's
-   targets among the source's.  STATED, NOT PROVED; once proved,
-   restore_unwritten_path_pullback is its corollary. *)
-Theorem restore_unwritten_path_pullback_targets:
+Theorem restore_unwritten_path_pullback:
   wf_function fn /\ wf_function g /\
   lookup_block h g.fn_blocks = SOME target /\ lookup_block h fn.fn_blocks = SOME source /\
   j' < LENGTH target.bb_instructions /\ j < LENGTH source.bb_instructions /\
@@ -1171,8 +1167,8 @@ Theorem restore_unwritten_path_pullback_targets:
   (!l out. lookup_block l g.fn_blocks = SOME out ==>
     ?old. lookup_block l fn.fn_blocks = SOME old /\
       cursor l (LENGTH old.bb_instructions) = LENGTH out.bb_instructions /\
-      (!dst. MEM dst (extend_window_targets (LAST out.bb_instructions)) ==>
-             MEM dst (extend_window_targets (LAST old.bb_instructions))) /\
+      extend_window_targets (LAST old.bb_instructions) =
+        extend_window_targets (LAST out.bb_instructions) /\
       (!i k. i <= k /\ k <= LENGTH old.bb_instructions ==> cursor l i <= cursor l k) /\
       (!i. i < LENGTH old.bb_instructions /\ MEM v (EL i old.bb_instructions).inst_outputs ==>
            cursor l i < cursor l (SUC i) /\ MEM n (EL (cursor l i) out.bb_instructions).inst_outputs)) /\
@@ -1182,7 +1178,12 @@ Theorem restore_unwritten_path_pullback_targets:
   RTC (inl_restore_unwritten_edge g n) (c,SUC r') (h,j') ==>
   RTC (inl_restore_unwritten_edge fn v) (c,SUC r) (h,j)
 Proof
-  cheat
+  strip_tac >>
+  mp_tac (Q.INST [`fn` |-> `fn`, `g` |-> `g`, `target` |-> `target`,
+    `source` |-> `source`, `cursor` |-> `cursor`, `h` |-> `h`, `j` |-> `j`,
+    `j'` |-> `j'`, `c` |-> `c`, `r` |-> `r`, `r'` |-> `r'`, `v` |-> `v`,
+    `n` |-> `n`] restore_unwritten_path_pullback_targets) >>
+  asm_rewrite_tac[] >> impl_tac >- metis_tac[] >> simp[]
 QED
 
 Triviality mssa_derived_read_slot:
@@ -1955,23 +1956,21 @@ QED
    pairing as the cursor.  The pairing at a block's end and at its last
    instruction, and the two things the rewrite keeps, are hypotheses:
    position_alignment does not give them.  STATED, NOT PROVED. *)
-Theorem position_alignment_path_premises:
+Theorem position_alignment_path_premises_targets:
   wf_function fn /\ fn_labels g = fn_labels fn /\
   position_alignment rewrite inserted cursor D fn g /\
   (!l b t. lookup_block l fn.fn_blocks = SOME b /\ lookup_block l g.fn_blocks = SOME t ==>
      cursor l (LENGTH b.bb_instructions) = LENGTH t.bb_instructions /\
      cursor l (LENGTH b.bb_instructions - 1) = LENGTH t.bb_instructions - 1) /\
   (!i j. rewrite D i j ==> j.inst_outputs = i.inst_outputs) /\
-  (!i j. rewrite D i j /\ is_terminator i.inst_opcode ==>
-     extend_window_targets i = extend_window_targets j) /\
+  (!i j. rewrite D i j /\ is_terminator i.inst_opcode ==> T1 i j) /\
   MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
   (EL r closing.bb_instructions).inst_opcode = SETFMP /\
   r' = cursor closing.bb_label r ==>
   (!l out. lookup_block l g.fn_blocks = SOME out ==>
     ?old. lookup_block l fn.fn_blocks = SOME old /\
       cursor l (LENGTH old.bb_instructions) = LENGTH out.bb_instructions /\
-      extend_window_targets (LAST old.bb_instructions) =
-        extend_window_targets (LAST out.bb_instructions) /\
+      T1 (LAST old.bb_instructions) (LAST out.bb_instructions) /\
       (!i k. i <= k /\ k <= LENGTH old.bb_instructions ==> cursor l i <= cursor l k) /\
       (!i. i < LENGTH old.bb_instructions /\ MEM v (EL i old.bb_instructions).inst_outputs ==>
            cursor l i < cursor l (SUC i) /\ MEM v (EL (cursor l i) out.bb_instructions).inst_outputs)) /\
@@ -2018,25 +2017,23 @@ Proof
   metis_tac[prim_recTheory.LESS_SUC_REFL, arithmeticTheory.LESS_EQ]
 QED
 
-(* position_alignment_path_premises for any relation T1 the rewrite keeps at
-   terminators: equal targets for the text above, the output's targets among
-   the source's for restore_unwritten_path_pullback_targets.  STATED, NOT
-   PROVED; once proved, position_alignment_path_premises is an instance. *)
-Theorem position_alignment_path_premises_targets:
+Theorem position_alignment_path_premises:
   wf_function fn /\ fn_labels g = fn_labels fn /\
   position_alignment rewrite inserted cursor D fn g /\
   (!l b t. lookup_block l fn.fn_blocks = SOME b /\ lookup_block l g.fn_blocks = SOME t ==>
      cursor l (LENGTH b.bb_instructions) = LENGTH t.bb_instructions /\
      cursor l (LENGTH b.bb_instructions - 1) = LENGTH t.bb_instructions - 1) /\
   (!i j. rewrite D i j ==> j.inst_outputs = i.inst_outputs) /\
-  (!i j. rewrite D i j /\ is_terminator i.inst_opcode ==> T1 i j) /\
+  (!i j. rewrite D i j /\ is_terminator i.inst_opcode ==>
+     extend_window_targets i = extend_window_targets j) /\
   MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
   (EL r closing.bb_instructions).inst_opcode = SETFMP /\
   r' = cursor closing.bb_label r ==>
   (!l out. lookup_block l g.fn_blocks = SOME out ==>
     ?old. lookup_block l fn.fn_blocks = SOME old /\
       cursor l (LENGTH old.bb_instructions) = LENGTH out.bb_instructions /\
-      T1 (LAST old.bb_instructions) (LAST out.bb_instructions) /\
+      extend_window_targets (LAST old.bb_instructions) =
+        extend_window_targets (LAST out.bb_instructions) /\
       (!i k. i <= k /\ k <= LENGTH old.bb_instructions ==> cursor l i <= cursor l k) /\
       (!i. i < LENGTH old.bb_instructions /\ MEM v (EL i old.bb_instructions).inst_outputs ==>
            cursor l i < cursor l (SUC i) /\ MEM v (EL (cursor l i) out.bb_instructions).inst_outputs)) /\
@@ -2044,7 +2041,9 @@ Theorem position_alignment_path_premises_targets:
     SUC r < LENGTH old.bb_instructions /\ cursor closing.bb_label r = r' /\
     SUC r' <= cursor closing.bb_label (SUC r))
 Proof
-  cheat
+  mp_tac (Q.INST [`T1` |-> `\i j. extend_window_targets i = extend_window_targets j`]
+    position_alignment_path_premises_targets) >>
+  BETA_TAC >> DISCH_THEN ACCEPT_TAC
 QED
 
 Theorem mssa_restore_confined:
