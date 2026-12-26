@@ -1723,6 +1723,30 @@ val m2v_pull_rows =
 
 fun m2v_pull_row k = List.nth (m2v_pull_rows, k)
 
+(* The five rows before the n-th reading: a target point is asked for its
+   source point only under the filter, and the two have read the same.  The
+   equal readings at the m2v_rf arm are part of each row and are admitted with
+   it. *)
+val m2v_cut_R = bnorm ``\stk' PG' G' tg fn' j (t:venom_state).
+  gas_cut n vs t ==>
+  pullback_at F ^m2v_Q vs C
+    (\stk PG G tn fn i (s:venom_state) stk' PG' G' tg fn' j (t:venom_state).
+       ^m2v_pull vs C D stk PG G tn fn i s stk' PG' G' tg fn' j t /\
+       s.vs_gas_readings = t.vs_gas_readings)
+    stk' PG' G' tg fn' j t``
+
+val m2v_pull_cut_rows =
+  let
+    val tm = ``pullback_cases F ^m2v_Q vs C' ^m2v_cut_R``
+    val rows = strip_conj (rhs (concl (REWRITE_CONV
+                 [pullback_cases_def, pullback_return_case_def] tm)))
+    val _ = if length rows = 5 then () else raise Fail "pullback rows moved"
+  in
+    List.map (fn r => bnorm ``^m2v_cut_hyps ==> ^r``) rows
+  end
+
+fun m2v_pull_cut_row k = List.nth (m2v_pull_cut_rows, k)
+
 Triviality m2v_rewrite_supply_cursor:
   ^(bnorm ``!fn su1 su2 i.
     (?j. FST (m2v_rewrite_inst_supply (m2v_promo_list fn) su1 i) = [j] /\
@@ -2224,6 +2248,13 @@ Proof
       allocas_non_overlapping_empty, m2v_entry_promoted_unbound,
       taint_agree_def, o1LowerDloadSharedTheory.ld_shared_agree_refl, DRESTRICT_FEMPTY,
       entry_taint_def, lookup_var_def, op_taint_def, venom_state_component_equality]
+QED
+
+(* Before the n-th reading. *)
+Theorem m2v_pull_entry_upto:
+  ^(m2v_pull_cut_row 0)
+Proof
+  cheat
 QED
 
 (* The source guard from the target's: a decode stop of the source is one of
@@ -3831,6 +3862,13 @@ QED
 
 Finalise m2v_pull_step
 
+(* Before the n-th reading. *)
+Theorem m2v_pull_step_upto:
+  ^(m2v_pull_cut_row 1)
+Proof
+  cheat
+QED
+
 Triviality m2v_control_rewrite_kept:
   ~MEM (HD (FST (m2v_rewrite_inst_supply ps su i))).inst_opcode
     [ASSIGN; MSTORE] ==>
@@ -4331,6 +4369,13 @@ Proof
   ]
 QED
 
+(* Before the n-th reading. *)
+Theorem m2v_pull_terminator_upto:
+  ^(m2v_pull_cut_row 2)
+Proof
+  cheat
+QED
+
 (* Row 4: INVOKE entry.  The pushed frames relate by the saved-frame clause
    of m2v_pair: target variable taint below the source's off the fresh
    variables, fresh entries below the promoted words' memory taint. *)
@@ -4519,6 +4564,13 @@ Proof
   qpat_assum `!b. b IN tg.t_mem /\ _ ==> _` (qspec_then `b` mp_tac) >>
   impl_tac >- first_assum ACCEPT_TAC >>
   strip_tac >> simp[]
+QED
+
+(* Before the n-th reading. *)
+Theorem m2v_pull_invoke_upto:
+  ^(m2v_pull_cut_row 3)
+Proof
+  cheat
 QED
 
 (* The callee starts with the caller's promoted byte mask and empty
@@ -5697,6 +5749,13 @@ Proof
   disj1_tac >> fs[Abbr `un`] >> metis_tac[]
 QED
 
+(* Before the n-th reading. *)
+Theorem m2v_pull_return_upto:
+  ^(m2v_pull_cut_row 4)
+Proof
+  cheat
+QED
+
 (* The block relation at one frame, the block-start relation and the
    returned one, as the block statement's Rs, Rb and Rr.  Its Rf is
    trivial: the events ask only that the target halts too. *)
@@ -6446,6 +6505,25 @@ Proof
   strip_tac >> Cases_on `decode_stop G' tn' fn' s` >> metis_tac[]
 QED
 
+(* With a filter on the target's states.  The first hypothesis is
+   pulls_back_plain_where written out: that definition sits above this theory
+   (o2CutFilterScratch).  The second is asked only of the pairs it is used at. *)
+Theorem pulls_back_plain_to_stopped_where:
+  (!stk PG G tn fn i s.
+     frame_reachable_while retaint (\G tn fn i s. ~decode_stop G tn fn s)
+       vs' C' stk PG G tn fn i s /\ tgt_ok s ==>
+     pullback_at retaint (\G tn fn i s. ~decode_stop G tn fn s) vs C
+       (\stk PG G tn fn i s stk' PG' G' tn' fn' j t.
+          B stk PG G tn fn i s stk' PG' G' tn' fn' j t /\ E s t)
+       stk PG G tn fn i s) /\
+  (!stk PG G tn fn i s stk' PG' G' tg fn' j t.
+    B stk PG G tn fn i s stk' PG' G' tg fn' j t /\ E s t /\ tgt_ok t ==>
+    alloc_bound_ok s t /\ (decode_stop G tn fn s ==> decode_stop G' tg fn' t)) ==>
+  pulls_back_where tgt_ok E retaint vs vs' C C' B
+Proof
+  cheat
+QED
+
 Theorem m2v_stopped_pullback:
   ^(bnorm ``^m2v_hyps /\ pulls_back_plain F vs vs C C' (^m2v_pull vs C D) ==>
     pulls_back F vs vs C C' (^m2v_pull vs C D)``)
@@ -6743,7 +6821,8 @@ Theorem m2v_pull_halt_premise_upto:
   ^(bnorm ``^m2v_cut_hyps ==>
     !stk' PG' G' tg fn' j t te.
       frame_reachable_while F ^m2v_Q vs C' stk' PG' G' tg fn' j t /\
-      gas_cut n vs t /\ ~decode_stop G' tg fn' t /\ step_inst_base j t = Halt te ==>
+      gas_cut n vs t /\ ~decode_stop G' tg fn' t /\ j.inst_opcode <> INVOKE /\
+      step_inst_base j t = Halt te ==>
       ?stk PG G tn fn i s se.
         frame_reachable F vs C stk PG G tn fn i s /\ active_inst fn i s /\
         i.inst_opcode <> INVOKE /\ step_inst_base i s = Halt se /\
@@ -6780,7 +6859,8 @@ Proof
   mp_tac (Q.INST [`n` |-> `SUC (LENGTH (vs:venom_state).vs_gas_readings)`]
     m2v_pull_halt_premise_upto) >>
   (impl_tac >- asm_rewrite_tac[]) >>
-  rewrite_tac[o1SafeUptoTheory.gas_cut_whole] >> metis_tac[]
+  rewrite_tac[o1SafeUptoTheory.gas_cut_whole] >>
+  metis_tac[venomExecPropsTheory.step_inst_base_Halt_not_INVOKE]
 QED
 
 (* The new pieces under the rows. *)

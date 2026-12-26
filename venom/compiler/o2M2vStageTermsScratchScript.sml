@@ -922,14 +922,6 @@ Proof
   qexistsl_tac [`C`, `source`, `i`, `s`] >> fs[alloc_bound_ok_def, mem_inv_raw_reachable]
 QED
 
-(* Before the n-th reading. *)
-Theorem m2v_stage_dload_headroom_upto:
-  ^m2v_stage_cut_hyps ==>
-  mem_inv (\ctx fn i s. gas_cut n vs s ==> dload_headroom_ok ctx fn i s) C' vs
-Proof
-  cheat
-QED
-
 val m2v_stage_pull =
   List.last (snd (strip_comb (snd (dest_imp (statement m2v_stopped_pullback)))));
 
