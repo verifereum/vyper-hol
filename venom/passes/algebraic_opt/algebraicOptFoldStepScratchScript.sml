@@ -2143,7 +2143,34 @@ Theorem ao_visit_one_put:
           (dfg_build_function (ao_put id [ao_resolve_iszero_inst live i] g))
           ra lbl idx live fr i) g, supply')
 Proof
-  cheat
+  strip_tac >> simp_tac bool_ss [ao_visit_def, LET_THM] >>
+  asm_simp_tac bool_ss [LET_THM] >>
+  qpat_x_assum `live = _` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
+  qabbrev_tac `dfg = dfg_build_function (ao_put id [ao_resolve_iszero_inst live i] g)` >>
+  qabbrev_tac `chunk = ao_transform_inst dfg ra lbl idx live fr i` >>
+  `!xs. EVERY (\u. ~is_comparator u.inst_opcode) xs ==> ao_cmp_flip_scan dfg xs = ([],[],[])` by
+    (Induct >> simp[ao_cmp_flip_scan_def]) >>
+  `EVERY (\u. ~is_comparator u.inst_opcode) chunk` by
+    (simp_tac bool_ss [Abbr `chunk`, ao_transform_inst_def, LET_THM] >>
+     qabbrev_tac `r = ao_resolve_iszero_inst live i` >>
+     `~is_comparator r.inst_opcode` by simp[Abbr `r`, ao_resolve_iszero_inst_fields] >>
+     rpt (IF_CASES_TAC >> simp[]) >>
+     `!xs. EVERY (\u. ~is_comparator u.inst_opcode) xs ==>
+       EVERY (\u. ~is_comparator u.inst_opcode) (ao_post_flip_result xs)` by
+       (simp[EVERY_MEM] >> rpt strip_tac >> drule ao_post_flip_result_mem >> strip_tac >>
+        gvs[ao_post_flip_inst_shape] >> metis_tac[]) >>
+     Cases_on `ao_opt_producer dfg r` >> simp[] >> first_x_assum irule
+     >~ [`ao_opt_producer dfg r = SOME _`] >-
+       (qpat_x_assum `ao_opt_producer dfg r = SOME _` mp_tac >>
+        simp[ao_opt_producer_def, AllCaseEqs()] >> rpt strip_tac >> gvs[is_comparator_def]) >>
+     qabbrev_tac `p = ao_pre_flip_inst r` >>
+     `~is_comparator p.inst_opcode` by simp[Abbr `p`, ao_pre_flip_inst_shape] >>
+     Cases_on `p.inst_opcode` >> fs[is_comparator_def, ao_peephole_inst_def] >>
+     simp[ao_opt_shift_def, ao_opt_signextend_def, ao_opt_exp_def, ao_opt_addsub_def,
+          ao_opt_and_def, ao_opt_muldiv_def, ao_opt_or_def, ao_opt_eq_def, is_comparator_def] >>
+     rpt ((IF_CASES_TAC ORELSE BasicProvers.TOP_CASE_TAC ORELSE pairarg_tac) >>
+          simp[is_comparator_def])) >>
+  res_tac >> simp[ao_cmp_flip_function_supply_def]
 QED
 
 (* ao_visit_tracks at one visit, of a BALANCE or a SIGNEXTEND the producer
