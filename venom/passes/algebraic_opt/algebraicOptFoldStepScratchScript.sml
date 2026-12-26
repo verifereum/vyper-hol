@@ -23,6 +23,7 @@ Ancestors
   algebraicOptSsaTransport algebraicOptWfProofs algebraicOptWfSsa algebraicOptShapeProofs
   algebraicOptRangeClosureProofs algebraicOptOffsetProofs rangeEvalDefs
   algebraicOptCmpCoherenceProofs algebraicOptMainPhiProofs execEquivParamProps
+  runInstsExecBlockProps
 
 (* The ranges ra are right at every state f0's run reaches: the one thing the
    fold's texts ask of them, for the pass takes them from the function before
@@ -886,6 +887,20 @@ Proof
   rpt strip_tac >>
   `MEM out i.inst_outputs` by metis_tac[ao_eval_one_phi_output] >>
   metis_tac[]
+QED
+
+(* One chunk from two states that agree but on vars and on their index in the
+   block, where the chunk reads nothing of vars. *)
+Theorem ao_chunk_replay:
+  !chunk k ctx vars s t.
+    state_equiv vars s (t with vs_inst_idx := s.vs_inst_idx) /\
+    (!j x. MEM j chunk /\ MEM (Var x) j.inst_operands ==> x NOTIN vars) ==>
+    lift_result
+      (\s' t'. state_equiv vars s' (t' with vs_inst_idx := s'.vs_inst_idx))
+      (execution_equiv vars) (execution_equiv vars)
+      (ao_cmp_exec_chunk k ctx chunk s) (ao_cmp_exec_chunk k ctx chunk t)
+Proof
+  cheat
 QED
 
 (* A chunk the put did not touch, once more variables are truthy: only truthy
