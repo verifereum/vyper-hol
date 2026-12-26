@@ -2,7 +2,7 @@ Theory o2ForwardingFnShape
 Ancestors
   o2RowCopyForwarding o2ForwardingPreSsa o2PassContract o2UnitShapeDefs
   o1PassContract o2WalkCert unitShapeDefs venomInst venomWf passSharedDefs
-  copyFwdLabels irSupply rtaSupplyProofs pred_set list
+  copyFwdLabels readonlyInvokeCopyFwdPlan irSupply rtaSupplyProofs pred_set list
 
 val origins = ``\f g.
   !new. MEM new (fn_insts g) ==>
@@ -155,22 +155,21 @@ Proof
 QED
 
 Theorem ricf_pre_walk_fn_shape:
-  o1_fn_shape_at ShapeO2 ctx f /\ o1_fn_row 0 f ==>
-  ^stage_shape ctx f (ricf_transform_function rule meta fns rma f)
+  o1_fn_shape_at ShapeO2 ctx f /\ o1_fn_row 0 f /\
+  ricf_transform_function rule meta fns rma f = SOME g ==>
+  ^stage_shape ctx f g
 Proof
   strip_tac >>
-  qabbrev_tac `g = ricf_transform_function rule meta fns rma f` >>
-  `g.fn_name = f.fn_name` by
-    (markerLib.UNABBREV_TAC "g" >> once_rewrite_tac[ricf_transform_function_with_blocks] >> simp[]) >>
+  drule_then assume_tac ricf_transform_function_fn_name >>
   `f.fn_blocks <> [] /\ first_block_no_phi f` by
     fs[o1_fn_shape_at_def, wf_function_def, fn_has_entry_def] >>
   `make_ssa_input_ok f /\ pre_fmp_syntax_ok f /\ retpc_shape_ok f /\ opaque_use_ok f` by
     fs[o1_fn_row_def, o1_fn_shape_at_def, fn_shape_ok_at_def] >>
-  mp_tac (BETA_RULE (Q.INST [`input_ctx` |-> `ctx`] ricf_transform_shape_phis)) >>
-  mp_tac (BETA_RULE (Q.INST [`input_ctx` |-> `ctx`, `extra` |-> `K (K T)`]
+  mp_tac (BETA_RULE (Q.INST [`input_ctx` |-> `ctx`, `out` |-> `g`] ricf_transform_shape_phis)) >>
+  mp_tac (BETA_RULE (Q.INST [`input_ctx` |-> `ctx`, `out` |-> `g`, `extra` |-> `K (K T)`]
     ricf_transform_shape_with)) >>
-  mp_tac (BETA_RULE (Q.INST [`input_ctx` |-> `ctx`] ricf_pre_ssa_facts_gas)) >>
-  qpat_assum `Abbrev (g = _)` (fn th => simp[GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+  mp_tac (BETA_RULE (Q.INST [`input_ctx` |-> `ctx`, `out` |-> `g`] ricf_pre_ssa_facts_gas)) >>
+  simp[] >>
   ntac 3 (disch_then strip_assume_tac) >>
   drule_all_then assume_tac (BETA_RULE copy_row_first_block_no_phi) >>
   mp_tac (BETA_RULE forwarding_stage_shape_intro) >>
