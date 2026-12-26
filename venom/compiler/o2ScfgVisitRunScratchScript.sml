@@ -1457,6 +1457,369 @@ Proof
   cheat
 QED
 
+(* ===== Pair forms of the texts the three steps feed ===== *)
+
+(* Widens the landed scfg_visit_run_fold by a relation Q on the two runs.
+   Q = scfg_own_sim f takes scfg_chain_visit_step_pair and
+   scfg_bypass_visit_step_pair; Q = \St m us ws. T is the landed text. *)
+Theorem scfg_visit_run_fold_pair:
+  (!us St m. Q St m us []) /\
+  (!n k d d' s t. 2 * SUC n <= k /\ A s t ==>
+    ?us xs vs St m.
+      frame_visits p (trace_blocks p d k C f s) = us ++ vs /\
+      scfg_visit_map us xs St m /\
+      ((frame_visits p (trace_blocks p d' (SUC n) C g t) = xs /\
+        Q St m (us ++ vs) xs) \/
+       ?k' ds u v.
+         2 * n <= k' /\ A u v /\
+         vs = frame_visits p (trace_blocks p ds k' C f u) /\
+         frame_visits p (trace_blocks p d' (SUC n) C g t) =
+           xs ++ frame_visits p (trace_blocks p (SUC d') n C g v) /\
+         xs <> [] /\ ~St (LENGTH xs - 1) /\
+         EVERY (\w. (!R. (visit_step R w).re_vars = R.re_vars) /\
+           (case w of (e,fn,i,z) => dyn_alloc_site i z = NONE))
+           (DROP (SUC (m (LENGTH xs - 1))) us) /\
+         !ys St2 m2.
+           ys = frame_visits p (trace_blocks p (SUC d') n C g v) /\
+           scfg_visit_map vs ys St2 m2 /\ Q St2 m2 vs ys ==>
+           Q (\j. if j < LENGTH xs then St j else St2 (j - LENGTH xs))
+             (\j. if j < LENGTH xs then m j
+                  else LENGTH us + m2 (j - LENGTH xs))
+             (us ++ vs) (xs ++ ys))) ==>
+  !n k d d' s t. 2 * n <= k /\ A s t ==>
+    ?St m.
+      scfg_visit_map (frame_visits p (trace_blocks p d k C f s))
+        (frame_visits p (trace_blocks p d' n C g t)) St m /\
+      Q St m (frame_visits p (trace_blocks p d k C f s))
+        (frame_visits p (trace_blocks p d' n C g t))
+Proof
+  cheat
+QED
+
+(* Widens the landed scfg_fix_phi_visit_fold: the visits so far, us and ws,
+   are extended block by block, with a relation Q on the two runs and one, E,
+   on how they end at the state s reached.
+   Q = scfg_own_sim f and E the end clause of scfg_phi_fold_prefix f s0 take
+   scfg_fix_phi_block_extension.  The landed text is Q = \St m us ws. T, E
+   that both runs are empty or end in a matched visit, from empty runs; its
+   hypothesis on one block joins the runs by scfg_visit_map_append. *)
+Theorem scfg_fix_phi_visit_fold_pair:
+  wf_function f /\ fn_inst_wf f /\ simplify_cfg_fn_ok f /\ all_reachable f /\
+  fn_entry_state f s0 /\
+  (!s bb fuel d us ws St m.
+     scfg_bprefix C f s0 s /\ lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
+     scfg_visit_map us ws St m /\ Q St m us ws /\ E s St m us ws ==>
+    ?u v St' m'.
+      eval_phis s bb.bb_instructions = OK u /\
+      eval_phis s (fix_phis_in_block (pred_labels f bb.bb_label) bb).bb_instructions = OK v /\
+      run_block fuel C (fix_phis_in_block (pred_labels f bb.bb_label) bb) s = run_block fuel C bb s /\
+      scfg_visit_map
+        (us ++ frame_visits p (trace_block p d fuel C f bb
+          (u with vs_inst_idx := phi_prefix_length bb.bb_instructions)))
+        (ws ++ frame_visits p (trace_block p d fuel C (fix_all_phis f)
+          (fix_phis_in_block (pred_labels f bb.bb_label) bb)
+          (v with vs_inst_idx := phi_prefix_length
+            (fix_phis_in_block (pred_labels f bb.bb_label) bb).bb_instructions))) St' m' /\
+      Q St' m'
+        (us ++ frame_visits p (trace_block p d fuel C f bb
+          (u with vs_inst_idx := phi_prefix_length bb.bb_instructions)))
+        (ws ++ frame_visits p (trace_block p d fuel C (fix_all_phis f)
+          (fix_phis_in_block (pred_labels f bb.bb_label) bb)
+          (v with vs_inst_idx := phi_prefix_length
+            (fix_phis_in_block (pred_labels f bb.bb_label) bb).bb_instructions))) /\
+      (!z. run_block fuel C bb s = OK z ==> E z St' m'
+        (us ++ frame_visits p (trace_block p d fuel C f bb
+          (u with vs_inst_idx := phi_prefix_length bb.bb_instructions)))
+        (ws ++ frame_visits p (trace_block p d fuel C (fix_all_phis f)
+          (fix_phis_in_block (pred_labels f bb.bb_label) bb)
+          (v with vs_inst_idx := phi_prefix_length
+            (fix_phis_in_block (pred_labels f bb.bb_label) bb).bb_instructions))))) ==>
+  !fuel d s us ws St m.
+    scfg_bprefix C f s0 s /\
+    scfg_visit_map us ws St m /\ Q St m us ws /\ E s St m us ws ==>
+    ?St' m'.
+      scfg_visit_map (us ++ frame_visits p (trace_blocks p d fuel C f s))
+        (ws ++ frame_visits p (trace_blocks p d fuel C (fix_all_phis f) s)) St' m' /\
+      Q St' m' (us ++ frame_visits p (trace_blocks p d fuel C f s))
+        (ws ++ frame_visits p (trace_blocks p d fuel C (fix_all_phis f) s))
+Proof
+  cheat
+QED
+
+(* Widens the landed scfg_fix_phi_visit_relation by scfg_own_sim and the PHI
+   clause, under the landed text's own antecedent, which is also that of
+   scfg_fix_phi_block_extension. *)
+Theorem scfg_fix_phi_visit_relation_pair:
+  wf_function f /\ fn_inst_wf f /\ simplify_cfg_fn_ok f /\
+  all_reachable f /\ ssa_form f /\
+  (!i. MEM i (fn_insts f) /\ i.inst_opcode = PHI ==>
+       ALL_DISTINCT (MAP FST (phi_pairs i.inst_operands))) ==>
+  scfg_visit_relation_pair f (fix_all_phis f)
+Proof
+  cheat
+QED
+
+(* ===== scfg_own_sim along the composition of the pass's steps ===== *)
+
+(* Two steps, at the witnesses dyn_visit_sim_eq_compose gives for the landed
+   part, so the two hold together.  The bound on n is a conjunct of
+   dyn_visit_sim. *)
+Theorem scfg_own_sim_trans:
+  scfg_own_sim f St1 m us vs /\ scfg_own_sim g St2 n vs ws /\
+  (!j. j < LENGTH ws ==> n j < LENGTH vs) /\
+  (!p. MEM p (fn_insts g) /\ p.inst_opcode = PHI ==>
+       ?q. MEM q (fn_insts f) /\ q.inst_opcode = PHI /\
+           q.inst_outputs = p.inst_outputs) /\
+  (!p. MEM p (fn_insts h) /\ p.inst_opcode = PHI ==>
+       ?q. MEM q (fn_insts g) /\ q.inst_opcode = PHI /\
+           q.inst_outputs = p.inst_outputs) ==>
+  scfg_own_sim f (\j. St2 j \/ St1 (n j)) (\j. m (n j)) us ws /\
+  (!p. MEM p (fn_insts h) /\ p.inst_opcode = PHI ==>
+       ?q. MEM q (fn_insts f) /\ q.inst_opcode = PHI /\
+           q.inst_outputs = p.inst_outputs)
+Proof
+  pure_rewrite_tac[scfg_own_sim_def,LET_THM] >> CONV_TAC (DEPTH_CONV BETA_CONV) >> strip_tac >>
+  `!v. (~?p. MEM p (fn_insts f) /\ p.inst_opcode = PHI /\ MEM v p.inst_outputs) ==>
+        ~?p. MEM p (fn_insts g) /\ p.inst_opcode = PHI /\ MEM v p.inst_outputs`
+    by metis_tac[] >>
+  (conj_tac THENL [conj_tac,metis_tac[]])
+  >- (map_every qx_gen_tac [`k`,`e1`,`b1`,`i1`,`s1`,`e2`,`b2`,`i2`,`s2`] >> strip_tac >>
+      `n k < LENGTH vs` by metis_tac[] >>
+      `?a b c d. EL (n k) vs = (a,b,c,d)` by metis_tac[pairTheory.PAIR] >>
+      first_x_assum (qspecl_then [`k`,`e1`,`b1`,`i1`,`s1`,`a`,`b`,`c`,`d`] mp_tac) >>
+      first_x_assum (qspecl_then [`n k`,`a`,`b`,`c`,`d`,`e2`,`b2`,`i2`,`s2`] mp_tac) >>
+      Cases_on `St2 k` >> Cases_on `St1 (n k)` >>
+      asm_rewrite_tac[scfg_data_agree_def] >> CONV_TAC (DEPTH_CONV BETA_CONV) >>
+      strip_tac >> strip_tac >> asm_rewrite_tac[] >>
+      RULE_ASSUM_TAC (REWRITE_RULE [scfg_inst_agree_def,MEM]) >>
+      rewrite_tac[scfg_inst_agree_def,MEM] >> TRY (qpat_x_assum `i1 = c \/ _` strip_assume_tac >>
+        fs[]) >> rpt gen_tac >> TRY disch_tac >> TRY (qpat_assum `!v. _ ==> ~?p. _` drule >>
+        strip_tac) >> TRY res_tac >> asm_rewrite_tac[] >> metis_tac[]) >>
+  rpt gen_tac >> strip_tac >>
+  `k < LENGTH ws` by (qpat_assum `own_visit_ghosts _ _ _ _ _ _ _ _` mp_tac >>
+    pure_rewrite_tac[Once own_visit_ghosts_cases] >> rpt strip_tac >> fs[] >> Cases_on `ws` >>
+      fs[]) >>
+  first_x_assum (qspecl_then [`call`,`PG`,`G0`,`tn0`,`k`,`G'`,`tn'`] mp_tac) >>
+  simp[] >> strip_tac >>
+  first_x_assum (qspecl_then [`call`,`PG`,`G0`,`tn0`,`n k`,`G`,`tn`] mp_tac) >>
+  simp[] >> strip_tac >> Cases_on `St2 k` >> Cases_on `St1 (n k)` >>
+  gvs[] >> qpat_assum `own_visit_ghosts _ _ _ _ us _ _ _` (irule_at Any) >> simp[] >>
+  qpat_x_assum `!k e b i s e1 b1 i1 s1. _` (K all_tac) >>
+  qpat_x_assum `!k e b i s e1 b1 i1 s1. _` (K all_tac) >>
+  TRY conj_tac >> TRY (rewrite_tac[taint_component_equality] >> fs[taint_component_equality]) >>
+  TRY gen_tac >> TRY disch_tac >> TRY res_tac >> asm_rewrite_tac[]
+QED
+
+(* One function against itself, at dyn_visit_sim_no_stutter's witnesses. *)
+Theorem scfg_own_sim_refl:
+  scfg_own_sim f (K F) I us us
+Proof
+  simp[scfg_own_sim_def,LET_THM,scfg_inst_agree_def,scfg_data_agree_def] >> rpt strip_tac >> gvs[]
+QED
+
+(* Across the removal of unreachable blocks, at the witnesses of
+   scfg_restriction_dyn_visit_sim. *)
+Theorem scfg_restriction_own_sim:
+  wf_function f /\ fn_inst_wf f ==>
+  scfg_own_sim f (K F) I (frame_visits [] (trace_function fuel X f s))
+    (frame_visits [] (trace_function fuel X (remove_unreachable_blocks f) s))
+Proof
+  strip_tac >>
+  `!fuel b d n s.
+    n = LENGTH b.bb_instructions - s.vs_inst_idx /\
+    wf_function f /\ fn_reachable f s.vs_current_bb /\
+    lookup_block s.vs_current_bb f.fn_blocks = SOME b ==>
+    LIST_REL (\w v. FST w = FST v /\ SND (SND w) = SND (SND v) /\
+      !i s u. SND (SND w) = (i,s) /\ is_terminator i.inst_opcode /\
+        step_inst_base i s = OK u ==>
+        lookup_block u.vs_current_bb (FST (SND w)).fn_blocks =
+        lookup_block u.vs_current_bb (FST (SND v)).fn_blocks)
+      (frame_visits [] (trace_block [] d fuel X (remove_unreachable_blocks f) b s))
+      (frame_visits [] (trace_block [] d fuel X f b s))` by
+  (  map_every qx_gen_tac [`fuel`,`b`,`d`] >> completeInduct_on `n` >> rpt strip_tac >>
+  Cases_on `get_instruction b s.vs_inst_idx`
+  >- (pure_once_rewrite_tac[cj 2 dftGasFromListTraceDefsTheory.trace_defs] >>
+    simp[o2DynRootsDefsTheory.frame_visits_def]) >>
+  rename1 `get_instruction b s.vs_inst_idx = SOME i` >>
+  drule o2FmpHandoffDynTraceTheory.fmp_dyn_trace_block >>
+  disch_then (qspecl_then [`[]`,`fuel`,`remove_unreachable_blocks f`,`d`,`X`] SUBST1_TAC) >>
+  drule o2FmpHandoffDynTraceTheory.fmp_dyn_trace_block >>
+  disch_then (qspecl_then [`[]`,`fuel`,`f`,`d`,`X`] SUBST1_TAC) >> simp[] >>
+
+  conj_tac >- (
+    rpt strip_tac >> irule simplifyCfgRestrictionTheory.scfg_restriction_lookup_reachable >>
+    conj_tac >- metis_tac[wf_function_def] >>
+    irule simplifyCfgRestrictionTheory.scfg_reachable_step >>
+    qexists_tac `s.vs_current_bb` >> simp[fn_cfg_edge_def] >>
+    qexists_tac `b` >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+    >- metis_tac[venomExecProofsTheory.lookup_block_MEM]
+    >- metis_tac[venomExecProofsTheory.lookup_block_MEM,venomExecProofsTheory.lookup_block_label] >>
+    `bb_well_formed b` by metis_tac[wf_function_def,venomExecProofsTheory.lookup_block_MEM] >>
+    `s.vs_inst_idx = PRE (LENGTH b.bb_instructions)` by
+      (gvs[bb_well_formed_def,get_instruction_def,AllCaseEqs()] >> first_x_assum irule >> simp[]) >>
+    `MEM u.vs_current_bb (get_successors i)` by (
+      drule_all venomExecProofsTheory.step_inst_base_ok_terminator_jump >> strip_tac >>
+      `!x. eval_operand x (s with vs_halted := F) = eval_operand x s` by
+        (Cases >> simp[eval_operand_def,lookup_var_def]) >>
+      mp_tac (Q.SPECL [`i`,`s with vs_halted := F`,`u with vs_halted := F`]
+        venomExecProofsTheory.step_inst_base_term_succs) >>
+      qpat_x_assum `step_inst_base _ _ = _` mp_tac >>
+      pure_once_rewrite_tac[step_inst_base_def] >>
+      qpat_assum `i.inst_opcode = _` (fn th => pure_rewrite_tac[th]) >> simp[] >>
+      rpt (BasicProvers.TOP_CASE_TAC >> simp[]) >> simp[jump_to_def,is_terminator_def] >> strip_tac >>
+        gvs[]) >>
+    fs[get_instruction_def,AllCaseEqs()] >>
+    Cases_on `b.bb_instructions` >> gvs[bb_succs_def,MEM_nub,MEM_REVERSE,LAST_EL]) >>
+  Cases_on `step_inst fuel X i s` >> simp[] >>
+  rename1 `step_inst fuel X i s = OK u` >>
+  Cases_on `is_terminator i.inst_opcode` >> simp[] >>
+  `u.vs_current_bb = s.vs_current_bb` by
+    metis_tac[venomInstProofsTheory.step_preserves_control_flow] >>
+  qpat_x_assum `!m. m < n ==> _` (qspec_then `LENGTH b.bb_instructions - SUC s.vs_inst_idx` mp_tac) >>
+  impl_tac >- fs[venomInstTheory.get_instruction_def,AllCaseEqs()] >>
+  disch_then (qspec_then `u with vs_inst_idx := SUC s.vs_inst_idx` mp_tac) >> simp[]
+  ) >>
+
+  `!fuel s d.
+    wf_function f /\ fn_inst_wf f /\ fn_reachable f s.vs_current_bb ==>
+    LIST_REL (\w v. FST w = FST v /\ SND (SND w) = SND (SND v) /\
+      !i s u. SND (SND w) = (i,s) /\ is_terminator i.inst_opcode /\
+        step_inst_base i s = OK u ==>
+        lookup_block u.vs_current_bb (FST (SND w)).fn_blocks =
+        lookup_block u.vs_current_bb (FST (SND v)).fn_blocks)
+      (frame_visits [] (trace_blocks [] d fuel X (remove_unreachable_blocks f) s))
+      (frame_visits [] (trace_blocks [] d fuel X f s))` by
+  (  Induct >- simp[o2DynRootsDefsTheory.frame_visits_def] >> rpt strip_tac >>
+  `lookup_block s.vs_current_bb (remove_unreachable_blocks f).fn_blocks =
+   lookup_block s.vs_current_bb f.fn_blocks` by
+    metis_tac[simplifyCfgRestrictionTheory.scfg_restriction_lookup_reachable,wf_function_def] >>
+  `!p. frame_visits [] [] = []` by simp[o2DynRootsDefsTheory.frame_visits_def] >>
+  pure_once_rewrite_tac[dftGasFromListTraceDefsTheory.trace_defs] >> simp[] >>
+  Cases_on `lookup_block s.vs_current_bb f.fn_blocks` >> simp[] >>
+  rename1 `lookup_block s.vs_current_bb f.fn_blocks = SOME b` >>
+  Cases_on `eval_phis s b.bb_instructions` >> simp[] >>
+  rename1 `eval_phis s b.bb_instructions = OK sp` >>
+  `sp.vs_current_bb = s.vs_current_bb` by
+    metis_tac[venomExecProofsTheory.eval_phis_preserves_current_bb] >>
+  simp[o2FmpHandoffDynTraceTheory.fmp_dyn_frame_visits_append] >>
+  irule LIST_REL_APPEND_suff >>
+  conj_tac
+  >- (first_x_assum irule >> simp[]) >>
+  Cases_on `run_block_non_phis fuel X b
+    (sp with vs_inst_idx := phi_prefix_length b.bb_instructions)` >> simp[] >>
+  rename1 `run_block_non_phis fuel X b _ = OK u` >>
+  Cases_on `u.vs_halted` >> simp[] >>
+  first_x_assum irule >> simp[] >>
+  irule simplifyCfgRestrictionSemanticsTheory.scfg_exec_block_reachable >> metis_tac[]
+  ) >>
+
+  `!us ws. LIST_REL (\w v. FST w = FST v /\ SND (SND w) = SND (SND v) /\
+      !i s u. SND (SND w) = (i,s) /\ is_terminator i.inst_opcode /\
+        step_inst_base i s = OK u ==>
+        lookup_block u.vs_current_bb (FST (SND w)).fn_blocks =
+        lookup_block u.vs_current_bb (FST (SND v)).fn_blocks) ws us ==>
+      scfg_own_sim f (K F) I us ws` by
+    (simp[LIST_REL_EL_EQN,scfg_own_sim_def,LET_THM] >> rpt gen_tac >> strip_tac >> conj_tac
+     >- (rpt gen_tac >> strip_tac >> first_x_assum (qspec_then `k` mp_tac) >>
+         simp[scfg_inst_agree_def] >> strip_tac >> gvs[]) >>
+     map_every qx_gen_tac [`call`,`PG`,`G0`,`tn0`] >> Induct_on `k`
+     >- (simp[Once own_visit_ghosts_cases] >> rpt strip_tac >> gvs[] >>
+         irule (cj 1 own_visit_ghosts_rules) >> Cases_on `us` >> Cases_on `ws` >> gvs[]) >>
+     rpt gen_tac >> strip_tac >> simp[] >>
+     qpat_x_assum `own_visit_ghosts _ _ _ _ _ _ _ _` mp_tac >>
+     pure_once_rewrite_tac[own_visit_ghosts_cases] >> simp[] >>
+     rpt strip_tac >> `k < LENGTH us` by decide_tac >>
+     `SND (SND (EL k us)) = (i,s)` by (
+       `k < LENGTH ws` by decide_tac >> qpat_assum `!n. n < LENGTH ws ==> _` drule >>
+         asm_rewrite_tac[] >> metis_tac[]) >>
+     Cases_on `EL k us` >> Cases_on `r` >> gvs[] >> first_x_assum (qspecl_then [`G`,`tn`] mp_tac) >>
+       simp[] >> strip_tac >>
+     qpat_x_assum `!n. n < LENGTH us ==> _` (qspec_then `k` mp_tac) >>
+     simp[entry_prov_def,entry_taint_vars_def] >> strip_tac >>
+     TRY (disj1_tac >> qexistsl_tac [`G`,`tn`] >> simp[] >> NO_TAC) >>
+     metis_tac[]) >>
+  first_x_assum irule >>
+  simp[dftGasFromListTraceDefsTheory.trace_function_def,simplifyCfgStructTheory.remove_unreachable_blocks_entry] >>
+  Cases_on `fn_entry_label f` >> simp[o2DynRootsDefsTheory.frame_visits_def] >>
+  rewrite_tac[GSYM o2DynRootsDefsTheory.frame_visits_def] >> first_x_assum irule >>
+  fs[fn_reachable_def] >> metis_tac[relationTheory.RTC_REFL]
+QED
+
+(* Every PHI of the result has the outputs of a PHI of the input: the PHI
+   clause of scfg_visit_relation_pair, for the pass's three steps that keep
+   PHIs. *)
+Theorem scfg_chain_phi_outputs:
+  lookup_block a.bb_label f.fn_blocks = SOME a /\
+  lookup_block b.bb_label f.fn_blocks = SOME b ==>
+  !p. MEM p (fn_insts (scfg_chain f a b)) /\ p.inst_opcode = PHI ==>
+       ?q. MEM q (fn_insts f) /\ q.inst_opcode = PHI /\
+           q.inst_outputs = p.inst_outputs
+Proof
+  strip_tac >>
+  qabbrev_tac `P = \i. i.inst_opcode = PHI ==>
+    ?q. MEM q (fn_insts f) /\ q.inst_opcode = PHI /\ q.inst_outputs = i.inst_outputs` >>
+  `EVERY (\b. EVERY P b.bb_instructions) f.fn_blocks` by
+    (simp[EVERY_MEM,Abbr`P`,fn_insts_def,unitShapeDefsTheory.MEM_fn_insts_blocks_iff] >>
+     metis_tac[]) >>
+  `EVERY (\b. EVERY P b.bb_instructions) (scfg_chain f a b).fn_blocks` suffices_by
+    (simp[EVERY_MEM,Abbr`P`,fn_insts_def,unitShapeDefsTheory.MEM_fn_insts_blocks_iff] >>
+     metis_tac[]) >>
+  simp[simplifyCfgMergePathsTheory.scfg_chain_def] >>
+  irule simplifyCfgStructTheory.update_succ_phi_labels_every_inst >>
+  conj_tac >- simp[Abbr`P`,subst_label_inst_def] >> (
+    irule simplifyCfgStructTheory.EVERY_replace_block >>
+    simp[remove_block_def,simplifyCfgDefsTheory.merge_blocks_def,
+         MEM_FILTER,EVERY_MEM] >>
+    Cases_on `a.bb_instructions` >> fs[EVERY_MEM] >>
+    metis_tac[venomExecProofsTheory.lookup_block_MEM,MEM_FRONT])
+QED
+
+Theorem scfg_bypass_phi_outputs:
+  lookup_block a.bb_label f.fn_blocks = SOME a /\
+  do_merge_jump f a b lm = SOME (g,lm') ==>
+  !p. MEM p (fn_insts g) /\ p.inst_opcode = PHI ==>
+       ?q. MEM q (fn_insts f) /\ q.inst_opcode = PHI /\
+           q.inst_outputs = p.inst_outputs
+Proof
+  simp[do_merge_jump_def,AllCaseEqs(),LET_THM] >> rpt strip_tac >> gvs[] >>
+  qabbrev_tac `P = \i. i.inst_opcode = PHI ==>
+    ?q. MEM q (fn_insts f) /\ q.inst_opcode = PHI /\ q.inst_outputs = i.inst_outputs` >>
+  `!b. MEM b f.fn_blocks ==> EVERY P b.bb_instructions` by
+    (simp[EVERY_MEM,Abbr`P`,fn_insts_def,unitShapeDefsTheory.MEM_fn_insts_blocks_iff] >>
+     metis_tac[]) >>
+  `!i x y. P i ==> P (update_phi_bypass x y i)` by
+    simp[Abbr`P`,simplifyCfgShapeTheory.update_phi_bypass_opcode,
+         simplifyCfgShapeTheory.update_phi_bypass_outputs] >>
+  `!i x y. P i ==> P (canon_jnz_inst (subst_label_inst x y i))` by
+    (rpt gen_tac >> simp[Abbr`P`,canon_jnz_inst_def,subst_label_inst_def] >>
+     rpt (BasicProvers.TOP_CASE_TAC >> simp[])) >>
+  `P p` suffices_by simp[Abbr`P`] >>
+  qpat_x_assum `MEM p _` mp_tac >>
+  simp[fn_insts_def,unitShapeDefsTheory.MEM_fn_insts_blocks_iff,
+       replace_block_def,remove_block_def,MEM_MAP,MEM_FILTER] >>
+  rpt strip_tac >> gvs[] >>
+  rpt (qpat_x_assum `MEM p _` mp_tac >> BasicProvers.TOP_CASE_TAC >> simp[MEM_MAP] >> strip_tac >>
+    gvs[]) >>
+  fs[EVERY_MEM] >> metis_tac[venomExecProofsTheory.lookup_block_MEM]
+QED
+
+Theorem scfg_restriction_phi_outputs:
+  !p. MEM p (fn_insts (remove_unreachable_blocks f)) /\ p.inst_opcode = PHI ==>
+       ?q. MEM q (fn_insts f) /\ q.inst_opcode = PHI /\
+           q.inst_outputs = p.inst_outputs
+Proof
+  Cases_on `fn_entry_label f` >>
+  simp[remove_unreachable_blocks_def,fn_insts_def,unitShapeDefsTheory.MEM_fn_insts_blocks_iff,
+       MEM_FILTER] >> metis_tac[]
+QED
+
+(* A frame without visits has no ghosts. *)
+Theorem own_visit_ghosts_nil:
+  ~own_visit_ghosts call PG G0 tn0 [] k G tn
+Proof
+  simp[Once own_visit_ghosts_cases]
+QED
+
 (* scfg_dyn_visit_sim with scfg_own_sim beside it, under its own antecedent;
    it is this text's first conjunct.  Its proof is the landed one: the
    relation above through collapse_property_joint, no further induction.
