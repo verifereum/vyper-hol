@@ -7,11 +7,12 @@ Ancestors
   o2WalkLabelPositions irSupply option list alist arithmetic pred_set
 
 Theorem ao_resolve_nontruthy_var:
+  set targets SUBSET set (ao_compute_iszero_targets insts) /\
   opc <> JNZ /\ opc <> ASSERT /\ opc <> ASSERT_UNREACHABLE ==>
-  ?u. ao_resolve_iszero_op (ao_compute_iszero_targets insts) opc (Var v) = Var u
+  ?u. ao_resolve_iszero_op targets opc (Var v) = Var u
 Proof
   strip_tac >>
-  Cases_on `ALOOKUP (ao_compute_iszero_targets insts) v` >>
+  Cases_on `ALOOKUP targets v` >>
   simp[ao_resolve_iszero_op_def] >>
   Cases_on `opc = ISZERO` >> simp[] >>
   IF_CASES_TAC >> simp[] >>
@@ -19,15 +20,10 @@ Proof
   `?j. 2 - (LENGTH x - 1) MOD 2 = SUC j /\ SUC j < LENGTH x` by
     (qexists_tac `1 - (LENGTH x - 1) MOD 2` >> decide_tac) >>
   asm_rewrite_tac[] >>
-  drule_all ao_compute_iszero_targets_adjacent >> metis_tac[]
-QED
-
-Theorem ao_resolve_nontruthy_var_wide:
-  set targets SUBSET set (ao_compute_iszero_targets insts) /\
-  opc <> JNZ /\ opc <> ASSERT /\ opc <> ASSERT_UNREACHABLE ==>
-  ?u. ao_resolve_iszero_op targets opc (Var v) = Var u
-Proof
-  cheat
+  `MEM (v,x) (ao_compute_iszero_targets insts)` by
+    metis_tac[ALOOKUP_MEM, SUBSET_DEF] >>
+  drule ao_compute_iszero_targets_member_chain >>
+  Cases_on `x` >> gvs[EVERY_EL] >> metis_tac[]
 QED
 
 Theorem ao_label_add_operands:
@@ -47,28 +43,32 @@ Proof
 QED
 
 Theorem ao_transform_label_add_o2:
+  set targets SUBSET set (ao_compute_iszero_targets insts) /\
   inst.inst_opcode = ADD /\ inst_wf inst /\ o2_label_positions_ok inst /\
   ~(?a l. inst.inst_operands = [a; Label l]) /\
+  ao_handle_offset_inst inst = inst /\
   EXISTS is_label_operand inst.inst_operands ==>
   EVERY (\out. inst_wf out /\ inst_shape_ok_at ShapeO2 out)
-    (ao_transform_inst dfg ra lbl idx (ao_compute_iszero_targets insts) fr
-      (ao_handle_offset_inst inst))
+    (ao_transform_inst dfg ra lbl idx targets fr inst)
 Proof
   strip_tac >>
   drule_all ao_label_add_operands >> strip_tac >>
   `LENGTH inst.inst_outputs = 1` by gvs[inst_wf_def] >>
   `inst.inst_outputs <> []` by (strip_tac >> gvs[]) >>
   Cases_on `op` >> gvs[is_label_operand_def]
-  >- simp[ao_handle_offset_inst_def, ao_transform_inst_def,
+  >- (simp[ao_handle_offset_inst_def, ao_transform_inst_def,
           ao_resolve_iszero_inst_def, ao_resolve_iszero_op_def,
           ao_opt_producer_def, ao_pre_flip_inst_def, ao_peephole_inst_def,
           ao_post_flip_result_def, ao_post_flip_inst_def, is_lit_op_def,
           is_comparator_def, inst_wf_def, inst_shape_ok_at_def,
           is_read0_opcode_def, o2_label_positions_ok_def] >>
-  qspecl_then [`ADD`, `insts`, `s`] mp_tac
-    (Q.GENL [`opc`, `insts`, `v`] ao_resolve_nontruthy_var) >>
+      qpat_x_assum `ao_handle_offset_inst inst = inst`
+        (mp_tac o AP_TERM ``λi:instruction. i.inst_opcode``) >>
+      simp[ao_handle_offset_inst_def]) >>
+  qspecl_then [`ADD`, `insts`, `targets`, `s`] mp_tac
+    (Q.GENL [`opc`, `insts`, `targets`, `v`] ao_resolve_nontruthy_var) >>
   simp[] >> strip_tac >>
-  `ao_resolve_iszero_op (ao_compute_iszero_targets insts) ADD
+  `ao_resolve_iszero_op targets ADD
       (Label "code_end") = Label "code_end"` by simp[ao_resolve_iszero_op_def] >>
   simp[ao_handle_offset_inst_def, ao_transform_inst_def,
        ao_resolve_iszero_inst_def, ao_opt_producer_def, ao_pre_flip_inst_def,
@@ -80,47 +80,28 @@ Proof
   simp[Once label_positions_ok_def, is_label_operand_def]
 QED
 
-Theorem ao_transform_label_add_o2_wide:
-  set targets SUBSET set (ao_compute_iszero_targets insts) /\
-  inst.inst_opcode = ADD /\ inst_wf inst /\ o2_label_positions_ok inst /\
-  ~(?a l. inst.inst_operands = [a; Label l]) /\
-  ao_handle_offset_inst inst = inst /\
-  EXISTS is_label_operand inst.inst_operands ==>
-  EVERY (\out. inst_wf out /\ inst_shape_ok_at ShapeO2 out)
-    (ao_transform_inst dfg ra lbl idx targets fr inst)
-Proof
-  cheat
-QED
-
 Theorem ao_resolve_phi_operands[local]:
-  !ops. phi_well_formed ops ==>
-    phi_well_formed (MAP (ao_resolve_iszero_op (ao_compute_iszero_targets insts) PHI) ops) /\
-    MAP FST (phi_pairs (MAP (ao_resolve_iszero_op (ao_compute_iszero_targets insts) PHI) ops)) =
-      MAP FST (phi_pairs ops)
-Proof
-  ho_match_mp_tac phi_pairs_ind >>
-  rw[phi_well_formed_def, phi_pairs_def] >>
-  rename1 `ao_resolve_iszero_op (ao_compute_iszero_targets insts) PHI (Var v)` >>
-  mp_tac (Q.INST [`opc` |-> `PHI`] ao_resolve_nontruthy_var) >>
-  simp[] >> disch_then (qx_choose_then `u` assume_tac) >>
-  `ao_resolve_iszero_op (ao_compute_iszero_targets insts) PHI (Label l) =
-      Label l` by simp[ao_resolve_iszero_op_def] >>
-  gvs[phi_well_formed_def, phi_pairs_def]
-QED
-
-Theorem ao_resolve_phi_operands_wide[local]:
   set targets SUBSET set (ao_compute_iszero_targets insts) ==>
   !ops. phi_well_formed ops ==>
     phi_well_formed (MAP (ao_resolve_iszero_op targets PHI) ops) /\
     MAP FST (phi_pairs (MAP (ao_resolve_iszero_op targets PHI) ops)) =
       MAP FST (phi_pairs ops)
 Proof
-  cheat
+  strip_tac >>
+  ho_match_mp_tac phi_pairs_ind >>
+  rw[phi_well_formed_def, phi_pairs_def] >>
+  rename1 `ao_resolve_iszero_op targets PHI (Var v)` >>
+  mp_tac (Q.INST [`opc` |-> `PHI`] ao_resolve_nontruthy_var) >>
+  simp[] >> disch_then (qx_choose_then `u` assume_tac) >>
+  `ao_resolve_iszero_op targets PHI (Label l) =
+      Label l` by simp[ao_resolve_iszero_op_def] >>
+  gvs[phi_well_formed_def, phi_pairs_def]
 QED
 
 Theorem ao_resolve_inst_wf_o2[local]:
+  set targets SUBSET set (ao_compute_iszero_targets insts) /\
   inst_wf inst /\ inst.inst_opcode <> DRET ==>
-  inst_wf (ao_resolve_iszero_inst (ao_compute_iszero_targets insts) inst)
+  inst_wf (ao_resolve_iszero_inst targets inst)
 Proof
   strip_tac >>
   qpat_x_assum `inst_wf inst` mp_tac >>
@@ -137,27 +118,19 @@ Proof
   Cases_on `op` >> simp[get_label_def, ao_resolve_iszero_op_def]
 QED
 
-Theorem ao_resolve_inst_wf_o2_wide:
-  set targets SUBSET set (ao_compute_iszero_targets insts) /\
-  inst_wf inst /\ inst.inst_opcode <> DRET ==>
-  inst_wf (ao_resolve_iszero_inst targets inst)
-Proof
-  cheat
-QED
-
 Theorem ao_resolve_inst_shape_o2:
+  set targets SUBSET set (ao_compute_iszero_targets insts) /\
   inst_wf inst /\ inst_shape_ok_at ShapeO2 inst /\ inst.inst_opcode <> DRET /\
   EVERY o2_label_positions_ok insts ==>
-  inst_wf (ao_resolve_iszero_inst (ao_compute_iszero_targets insts) inst) /\
-  inst_shape_ok_at ShapeO2
-    (ao_resolve_iszero_inst (ao_compute_iszero_targets insts) inst)
+  inst_wf (ao_resolve_iszero_inst targets inst) /\
+  inst_shape_ok_at ShapeO2 (ao_resolve_iszero_inst targets inst)
 Proof
-  strip_tac >> conj_tac >- simp[ao_resolve_inst_wf_o2] >>
-  qmatch_goalsub_abbrev_tac `ao_resolve_iszero_inst targets inst` >>
-  drule ao_compute_iszero_targets_no_labels >> strip_tac >>
+  strip_tac >> conj_tac >- metis_tac[ao_resolve_inst_wf_o2] >>
+  mp_tac ao_compute_iszero_targets_no_labels_wide >> impl_tac >- fs[] >>
+  strip_tac >>
   `MAP get_label (ao_resolve_iszero_inst targets inst).inst_operands =
      MAP get_label inst.inst_operands` by
-    (simp[Abbr `targets`] >> metis_tac[ao_resolve_iszero_inst_labels]) >>
+    metis_tac[ao_resolve_iszero_inst_labels] >>
   `inst.inst_opcode = OFFSET ==> ao_resolve_iszero_inst targets inst = inst` by
     (strip_tac >> gvs[inst_wf_def, ao_resolve_iszero_inst_def,
                       ao_resolve_iszero_op_def, instruction_component_equality]) >>
@@ -170,20 +143,9 @@ Proof
   fs[inst_shape_ok_at_def] >> rpt strip_tac
   >~ [`is_read0_opcode _`] >- gvs[ao_resolve_iszero_inst_def] >>
   `phi_well_formed inst.inst_operands` by gvs[inst_wf_def] >>
-  drule ao_resolve_phi_operands >>
-  disch_then (qspec_then `insts` strip_assume_tac) >>
-  simp[Abbr `targets`, ao_resolve_iszero_inst_def] >>
+  drule_then (qspec_then `inst.inst_operands` mp_tac) ao_resolve_phi_operands >>
+  simp[ao_resolve_iszero_inst_def] >>
   metis_tac[LENGTH_MAP]
-QED
-
-Theorem ao_resolve_inst_shape_o2_wide:
-  set targets SUBSET set (ao_compute_iszero_targets insts) /\
-  inst_wf inst /\ inst_shape_ok_at ShapeO2 inst /\ inst.inst_opcode <> DRET /\
-  EVERY o2_label_positions_ok insts ==>
-  inst_wf (ao_resolve_iszero_inst targets inst) /\
-  inst_shape_ok_at ShapeO2 (ao_resolve_iszero_inst targets inst)
-Proof
-  cheat
 QED
 
 Overload ao_binary[local] =
@@ -371,23 +333,21 @@ Proof
 QED
 
 Theorem ao_transform_offset_inst_o2:
+  set targets SUBSET set (ao_compute_iszero_targets insts) /\
   inst_wf inst /\ inst_shape_ok_at ShapeO2 inst /\ inst.inst_opcode <> DRET /\
   (inst.inst_opcode = ADD ==> ~(?a l. inst.inst_operands = [a; Label l])) /\
+  ao_handle_offset_inst inst = inst /\
   EVERY o2_label_positions_ok insts ==>
   EVERY (\out. inst_wf out /\ inst_shape_ok_at ShapeO2 out)
-    (ao_transform_inst dfg ra lbl idx (ao_compute_iszero_targets insts) fr
-      (ao_handle_offset_inst inst))
+    (ao_transform_inst dfg ra lbl idx targets fr inst)
 Proof
   strip_tac >>
   Cases_on `inst.inst_opcode = ADD /\ inst_ir_labels inst <> []`
   >- (
     `EXISTS is_label_operand inst.inst_operands` by
       (gvs[ao_label_free_operands, EVERY_MEM, EXISTS_MEM] >> metis_tac[]) >>
-    irule ao_transform_label_add_o2 >> fs[inst_shape_ok_at_def]) >>
-  `ao_handle_offset_inst inst = inst` by
-    (Cases_on `inst.inst_opcode = ADD` >> simp[ao_handle_offset_inst_def] >>
-     rpt (CASE_TAC >> gvs[ao_label_free_operands, is_label_operand_def])) >>
-  simp[] >>
+    irule ao_transform_label_add_o2 >> fs[inst_shape_ok_at_def] >>
+    qexists_tac `insts` >> simp[]) >>
   Cases_on `MEM inst.inst_opcode
     [SHL; SHR; SAR; SIGNEXTEND; Exp; ADD; SUB; XOR; AND; MUL;
      Div; SDIV; Mod; SMOD; OR; EQ; GT; LT; SGT; SLT; ISZERO; BALANCE; EXTCODESIZE]`
@@ -403,17 +363,17 @@ Proof
        asm_simp_tac (srw_ss()) [Once label_positions_ok_def]) >>
     SUBGOAL_THEN ``ao_numeric inst`` assume_tac
     >- metis_tac[ao_wf_numeric] >>
-    mp_tac (Q.INST [`ts` |-> `ao_compute_iszero_targets insts`]
+    mp_tac (Q.INST [`ts` |-> `targets`]
       ao_transform_inst_numeric) >>
     impl_tac >- asm_rewrite_tac[] >>
     disch_tac >>
     simp[EVERY_MEM] >> rpt gen_tac >> disch_tac >>
     irule ao_label_free_numeric_shape >>
-    `!v chain op. ALOOKUP (ao_compute_iszero_targets insts) v = SOME chain /\
+    `!v chain op. ALOOKUP targets v = SOME chain /\
                  MEM op chain ==> ~is_label_operand op` by
-       metis_tac[ao_compute_iszero_targets_no_labels] >>
+       metis_tac[ao_compute_iszero_targets_no_labels_wide] >>
     conj_tac
-    >- (mp_tac (Q.INST [`targets` |-> `ao_compute_iszero_targets insts`]
+    >- (mp_tac (Q.INST [`targets` |-> `targets`]
           ao_transform_inst_labels) >>
         impl_tac >- asm_rewrite_tac[] >>
         disch_then (qspec_then `out` mp_tac) >>
@@ -423,18 +383,6 @@ Proof
     disch_then (qspec_then `out` mp_tac) >> asm_simp_tac bool_ss []) >>
   asm_simp_tac bool_ss [ao_transform_inst_residual_singleton, EVERY_DEF] >>
   metis_tac[ao_resolve_inst_shape_o2]
-QED
-
-Theorem ao_transform_offset_inst_o2_wide:
-  set targets SUBSET set (ao_compute_iszero_targets insts) /\
-  inst_wf inst /\ inst_shape_ok_at ShapeO2 inst /\ inst.inst_opcode <> DRET /\
-  (inst.inst_opcode = ADD ==> ~(?a l. inst.inst_operands = [a; Label l])) /\
-  ao_handle_offset_inst inst = inst /\
-  EVERY o2_label_positions_ok insts ==>
-  EVERY (\out. inst_wf out /\ inst_shape_ok_at ShapeO2 out)
-    (ao_transform_inst dfg ra lbl idx targets fr inst)
-Proof
-  cheat
 QED
 
 Theorem ao_inst_no_label_second_add_wide:

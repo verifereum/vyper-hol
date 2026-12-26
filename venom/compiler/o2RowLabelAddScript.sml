@@ -560,8 +560,8 @@ Proof
                   ao_resolve_iszero_inst_def, ao_resolve_iszero_op_def, ao_opt_producer_def,
                   ao_pre_flip_inst_def, ao_peephole_inst_def, ao_post_flip_result_def,
                   ao_post_flip_inst_def, is_lit_op_def, is_comparator_def] >>
-          qspecl_then [`ADD`, `ins`, `s`] mp_tac
-            (Q.GENL [`opc`, `insts`, `v`] ao_resolve_nontruthy_var) >>
+          qspecl_then [`ADD`, `ins`, `ao_compute_iszero_targets ins`, `s`] mp_tac
+            (Q.GENL [`opc`, `insts`, `targets`, `v`] ao_resolve_nontruthy_var) >>
           simp[] >> strip_tac >>
           `ao_resolve_iszero_op (ao_compute_iszero_targets ins) ADD (Label "code_end") =
               Label "code_end"` by simp[ao_resolve_iszero_op_def] >>
@@ -702,5 +702,28 @@ Theorem o2_algebraic_opt_no_label_second_add:
     (fn_insts f) ==>
   EVERY no_second_label_add (fn_insts g)
 Proof
-  cheat
+  simp[ao_transform_function_supply_def] >>
+  qmatch_goalsub_abbrev_tac `FOLDL _ (f0,s) _` >>
+  Cases_on `FOLDL (ao_visit (range_analyze f) (ao_compute_fn_iszero_targets f0))
+    (f0,s) (ao_places f0)` >> simp[] >> strip_tac >>
+  rename1 `_ = (mid,s1)` >> gvs[algebraicOptSsaCmpProofsTheory.ao_post_cmp_function_insts] >>
+  `fn_insts f0 = MAP ao_handle_offset_inst (fn_insts f)` by
+    fs[Abbr `f0`, ao_offset_function_insts] >>
+  `EVERY (\i. inst_wf i /\ inst_shape_ok_at ShapeO2 i /\ no_second_label_add i /\
+              ao_handle_offset_inst i = i) (fn_insts f0)` by
+    (qpat_x_assum `fn_insts f0 = _` SUBST1_TAC >>
+     simp[EVERY_MAP, combinTheory.o_DEF, EVERY_MEM] >> gen_tac >> disch_tac >>
+     rename1 `MEM i (fn_insts f)` >>
+     fs[EVERY_MEM] >> res_tac >> simp[ao_handle_offset_inst_wf, ao_handle_offset_inst_idem] >>
+     Cases_on `ao_handle_offset_inst i = i` >- simp[] >>
+     `o2_label_positions_ok (ao_handle_offset_inst i)` by
+       metis_tac[inst_shape_ok_at_def, ao_handle_offset_label_positions] >>
+     qpat_x_assum `ao_handle_offset_inst i <> i` mp_tac >>
+     simp[ao_handle_offset_inst_def] >> rpt CASE_TAC >>
+     gvs[inst_shape_ok_at_def, ao_handle_offset_inst_def, is_read0_opcode_def]) >>
+  `blocks_no_label_second_add mid.fn_blocks` by
+    (mp_tac (Q.INST [`f` |-> `f0`, `ps` |-> `ao_places f0`,
+        `ra` |-> `range_analyze f`] ao_blocks_no_label_second_add) >> simp[]) >>
+  fs[GSYM fn_insts_EVERY_block, GSYM fn_insts_def, EVERY_MAP, combinTheory.o_DEF] >>
+  fs[EVERY_MEM] >> metis_tac[ao_post_flip_cmp_no_label_second_add]
 QED
