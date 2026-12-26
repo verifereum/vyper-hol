@@ -415,44 +415,6 @@ QED
 (* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   strip_tac >>
-  `fn_insts fn0 = MAP ao_handle_offset_inst (fn_insts fn)` by
-    metis_tac[ao_offset_function_insts] >>
-  `EVERY (\i. i.inst_opcode = ISZERO ==> MEM i (fn_insts fn)) (fn_insts fn0)` by
-    (asm_rewrite_tac[] >> simp[EVERY_MAP, combinTheory.o_DEF, EVERY_MEM] >>
-     rpt strip_tac >> rename1 `(ao_handle_offset_inst i).inst_opcode = ISZERO` >>
-     Cases_on `ao_handle_offset_inst i = i` >- fs[] >>
-     drule ao_offset_inst_change >> simp[] >> fs[]) >>
-  `!v. retpc_var fn v ==> MEM v s.irs_used_vars` by metis_tac[retpc_var_supply_member] >>
-  qspecl_then [`fn.fn_blocks`, `s`, `bbs`, `t`] mp_tac
-    (Q.INST [`fn` |-> `fn`, `insts` |-> `fn_insts fn0`, `dfg` |-> `dfg`, `ra` |-> `ra`]
-      ao_transform_blocks_supply_retpc) >>
-  impl_tac
-  >- (asm_simp_tac bool_ss [] >> conj_tac
-      >- (simp[fn_insts_def, EVERY_MEM, MEM_fn_insts_blocks_iff] >>
-          fs[fn_inst_wf_def] >> metis_tac[]) >>
-      qpat_x_assum `ao_transform_blocks_supply _ _ _ _ _ = _` mp_tac >>
-      simp[ao_compute_fn_iszero_targets_def]) >>
-  simp[fn_insts_def]
-QED
-*)
-Theorem ao_main_retpc_frame[local]:
-  fn_inst_wf fn /\ retpc_shape_ok fn /\ opaque_use_ok fn /\ reachable_fn fn = fn /\
-  fn_inst_ids_distinct fn /\
-  ir_supply_inst_ok s /\ ir_supply_covers_fn s fn /\
-  fn0 = fn with fn_blocks :=
-      MAP (\bb. bb with bb_instructions :=
-        MAP ao_handle_offset_inst bb.bb_instructions) fn.fn_blocks /\
-  FOLDL (ao_visit ra (ao_compute_fn_iszero_targets fn0)) (fn0,s)
-    (ao_places fn0) = (mid,t) ==>
-  FILTER (retpc_writer fn) (fn_insts mid) = FILTER (retpc_writer fn) (fn_insts fn) /\
-  EVERY (retpc_return fn) (fn_insts mid) /\ EVERY (retpc_use_from fn) (fn_insts mid)
-Proof
-  cheat
-QED
-
-(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
-Proof
-  strip_tac >>
   drule_all ao_cmp_flip_scan_lookup_safety >> strip_tac >>
   Cases_on `ALOOKUP flips i.inst_id`
   >- (
@@ -549,6 +511,44 @@ Theorem ao_cmp_retpc_frame[local]:
   ao_cmp_flip_function_supply (dfg_build_function mid) s insts mid = (dst,t) ==>
   FILTER (retpc_writer fn) (fn_insts dst) = FILTER (retpc_writer fn) (fn_insts mid) /\
   EVERY (retpc_return fn) (fn_insts dst) /\ EVERY (retpc_use_from fn) (fn_insts dst)
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
+Proof
+  strip_tac >>
+  `fn_insts fn0 = MAP ao_handle_offset_inst (fn_insts fn)` by
+    metis_tac[ao_offset_function_insts] >>
+  `EVERY (\i. i.inst_opcode = ISZERO ==> MEM i (fn_insts fn)) (fn_insts fn0)` by
+    (asm_rewrite_tac[] >> simp[EVERY_MAP, combinTheory.o_DEF, EVERY_MEM] >>
+     rpt strip_tac >> rename1 `(ao_handle_offset_inst i).inst_opcode = ISZERO` >>
+     Cases_on `ao_handle_offset_inst i = i` >- fs[] >>
+     drule ao_offset_inst_change >> simp[] >> fs[]) >>
+  `!v. retpc_var fn v ==> MEM v s.irs_used_vars` by metis_tac[retpc_var_supply_member] >>
+  qspecl_then [`fn.fn_blocks`, `s`, `bbs`, `t`] mp_tac
+    (Q.INST [`fn` |-> `fn`, `insts` |-> `fn_insts fn0`, `dfg` |-> `dfg`, `ra` |-> `ra`]
+      ao_transform_blocks_supply_retpc) >>
+  impl_tac
+  >- (asm_simp_tac bool_ss [] >> conj_tac
+      >- (simp[fn_insts_def, EVERY_MEM, MEM_fn_insts_blocks_iff] >>
+          fs[fn_inst_wf_def] >> metis_tac[]) >>
+      qpat_x_assum `ao_transform_blocks_supply _ _ _ _ _ = _` mp_tac >>
+      simp[ao_compute_fn_iszero_targets_def]) >>
+  simp[fn_insts_def]
+QED
+*)
+Theorem ao_main_retpc_frame[local]:
+  fn_inst_wf fn /\ retpc_shape_ok fn /\ opaque_use_ok fn /\ reachable_fn fn = fn /\
+  fn_inst_ids_distinct fn /\
+  ir_supply_inst_ok s /\ ir_supply_covers_fn s fn /\
+  fn0 = fn with fn_blocks :=
+      MAP (\bb. bb with bb_instructions :=
+        MAP ao_handle_offset_inst bb.bb_instructions) fn.fn_blocks /\
+  FOLDL (ao_visit ra (ao_compute_fn_iszero_targets fn0)) (fn0,s)
+    (ao_places fn0) = (mid,t) ==>
+  FILTER (retpc_writer fn) (fn_insts mid) = FILTER (retpc_writer fn) (fn_insts fn) /\
+  EVERY (retpc_return fn) (fn_insts mid) /\ EVERY (retpc_use_from fn) (fn_insts mid)
 Proof
   cheat
 QED

@@ -26,6 +26,39 @@ QED
 
 (* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
+  strip_tac >>
+  drule_all ao_cmp_flip_scan_lookup_safety >> strip_tac >>
+  Cases_on `ALOOKUP flips i.inst_id`
+  >- (Cases_on `MEM i.inst_id removes` >> gvs[ao_cmp_flip_apply_inst_def] >>
+      Cases_on `ALOOKUP named i.inst_id` >> gvs[] >>
+      PairCases_on `x` >> gvs[] >>
+      `MEM (i.inst_id,x0,x1,v) named` by metis_tac[ALOOKUP_MEM] >>
+      drule_all ao_cmp_named_supply_contract >> strip_tac >>
+      first_x_assum (qspecl_then [`i.inst_id`,`x0`,`x1`,`v`] mp_tac) >>
+      simp[IN_DIFF]) >>
+  PairCases_on `x` >> gvs[ao_cmp_flip_apply_inst_def] >>
+  `is_comparator i.inst_opcode` by metis_tac[] >>
+  Cases_on `i.inst_opcode` >> gvs[is_comparator_def]
+QED
+*)
+Triviality cmp_inst_origin:
+  MEM i (fn_insts fn) /\
+  EVERY (\i. set (inst_ir_vars i) SUBSET set s.irs_used_vars) (fn_insts fn) /\
+  fn_inst_ids_distinct fn /\ ir_supply_inst_ok s /\
+  set insts SUBSET set (fn_insts fn) /\
+  ao_cmp_flip_scan (dfg_build_function fn) insts =
+    (flips,removes,inserts) /\
+  ao_name_inserts_supply s inserts = (named,s') /\
+  MEM v s.irs_used_vars /\
+  MEM j (ao_cmp_flip_apply_inst flips removes named i) /\
+  MEM v j.inst_outputs /\ j.inst_opcode <> ASSIGN /\ j.inst_opcode <> PHI ==>
+  MEM v i.inst_outputs /\ i.inst_opcode <> ASSIGN /\ i.inst_opcode <> PHI
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
+Proof
   Induct >> simp[Once ao_transform_insts_supply_def] >>
   rpt gen_tac >>
   Cases_on `ao_alloc_fresh s` >>
@@ -39,6 +72,9 @@ Proof
 QED
 *)
 Triviality main_insts_origin:
+  fn_inst_ids_distinct fn /\
+  EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts fn) /\
+  EVERY (\i. set (inst_ir_vars i) SUBSET set s.irs_used_vars) (fn_insts fn) /\
   ir_supply_inst_ok s /\ MEM v s.irs_used_vars /\
   ao_visit ra targets (fn,s) p = (fn',s') /\
   MEM j (fn_insts fn') /\ MEM v j.inst_outputs /\
@@ -68,6 +104,9 @@ Proof
 QED
 *)
 Triviality main_blocks_origin:
+  fn_inst_ids_distinct fn /\
+  EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts fn) /\
+  EVERY (\i. set (inst_ir_vars i) SUBSET set s.irs_used_vars) (fn_insts fn) /\
   ir_supply_inst_ok s /\ MEM v s.irs_used_vars /\
   FOLDL (ao_visit ra targets) (fn,s) ps = (fn',s') /\
   MEM j (fn_insts fn') /\ MEM v j.inst_outputs /\
@@ -167,40 +206,13 @@ Proof
   cheat
 QED
 
-(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
-Proof
-  strip_tac >>
-  drule_all ao_cmp_flip_scan_lookup_safety >> strip_tac >>
-  Cases_on `ALOOKUP flips i.inst_id`
-  >- (Cases_on `MEM i.inst_id removes` >> gvs[ao_cmp_flip_apply_inst_def] >>
-      Cases_on `ALOOKUP named i.inst_id` >> gvs[] >>
-      PairCases_on `x` >> gvs[] >>
-      `MEM (i.inst_id,x0,x1,v) named` by metis_tac[ALOOKUP_MEM] >>
-      drule_all ao_cmp_named_supply_contract >> strip_tac >>
-      first_x_assum (qspecl_then [`i.inst_id`,`x0`,`x1`,`v`] mp_tac) >>
-      simp[IN_DIFF]) >>
-  PairCases_on `x` >> gvs[ao_cmp_flip_apply_inst_def] >>
-  `is_comparator i.inst_opcode` by metis_tac[] >>
-  Cases_on `i.inst_opcode` >> gvs[is_comparator_def]
-QED
-*)
-Triviality cmp_inst_origin:
-  MEM i (fn_insts fn) /\
+(* TO DELETE - nothing cites it once the pass is one fold.
+Triviality cmp_origins:
+  fn_phi_operand_defs_assign_or_phi fn /\
   EVERY (\i. set (inst_ir_vars i) SUBSET set s.irs_used_vars) (fn_insts fn) /\
   fn_inst_ids_distinct fn /\ ir_supply_inst_ok s /\
-  set insts SUBSET set (fn_insts fn) /\
-  ao_cmp_flip_scan (dfg_build_function fn) insts =
-    (flips,removes,inserts) /\
-  ao_name_inserts_supply s inserts = (named,s') /\
-  MEM v s.irs_used_vars /\
-  MEM j (ao_cmp_flip_apply_inst flips removes named i) /\
-  MEM v j.inst_outputs /\ j.inst_opcode <> ASSIGN /\ j.inst_opcode <> PHI ==>
-  MEM v i.inst_outputs /\ i.inst_opcode <> ASSIGN /\ i.inst_opcode <> PHI
-Proof
-  cheat
-QED
-
-(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
+  ao_cmp_flip_function_supply (dfg_build_function fn) s fn = (fn',s') ==>
+  fn_phi_operand_defs_assign_or_phi fn'
 Proof
   strip_tac >>
   Cases_on `ao_cmp_flip_scan (dfg_build_function fn) (fn_insts fn)` >>
@@ -235,16 +247,6 @@ Proof
   metis_tac[fn_phi_operand_defs_assign_or_phi_def]
 QED
 *)
-Triviality cmp_origins:
-  fn_phi_operand_defs_assign_or_phi fn /\
-  EVERY (\i. set (inst_ir_vars i) SUBSET set s.irs_used_vars) (fn_insts fn) /\
-  fn_inst_ids_distinct fn /\ ir_supply_inst_ok s /\
-  set insts SUBSET set (fn_insts fn) /\
-  ao_cmp_flip_function_supply (dfg_build_function fn) s insts fn = (fn',s') ==>
-  fn_phi_operand_defs_assign_or_phi fn'
-Proof
-  cheat
-QED
 
 Triviality post_cmp_copy:
   i.inst_opcode = ASSIGN \/ i.inst_opcode = PHI ==> ao_post_flip_cmp_inst i = i

@@ -137,6 +137,40 @@ QED
 (* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   strip_tac >>
+  Cases_on `ao_cmp_flip_scan (dfg_build_function mid) (fn_insts mid)` >> PairCases_on `r` >>
+  fs[ao_cmp_flip_function_supply_def] >>
+  Cases_on `NULL q` >> gvs[] >>
+  Cases_on `ao_name_inserts_supply s r1` >> gvs[ao_cmp_flip_apply_fn_insts] >>
+  simp_tac bool_ss [EVERY_MEM, MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+  map_every qx_gen_tac [`j`,`i`] >> strip_tac >>
+  `inst_shape_ok_at ShapeO2 j` by
+    (qpat_x_assum `EVERY (inst_shape_ok_at _) _`
+       (mp_tac o SIMP_RULE bool_ss [EVERY_MEM, MEM_FLAT, MEM_MAP, PULL_EXISTS]) >>
+     disch_then (qspecl_then [`j`,`i`] mp_tac) >> asm_simp_tac bool_ss []) >>
+  mp_tac (Q.INST [`i` |-> `i`, `j` |-> `j`, `flips` |-> `q`, `removes` |-> `r0`,
+    `inserts` |-> `r1`, `named` |-> `q'`, `t` |-> `r`] ao_cmp_guard_inst) >>
+  impl_tac
+  >- (asm_simp_tac bool_ss [] >>
+      qpat_x_assum `EVERY (\i. inst_label_refs_ok_at _ _ i /\ _) (fn_insts mid)`
+        (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
+      disch_then (qspec_then `i` mp_tac) >> asm_simp_tac bool_ss [MEM]) >>
+  simp[]
+QED
+*)
+Theorem ao_cmp_guards[local]:
+  EVERY (ao_guard ctx fn) (fn_insts mid) /\
+  EVERY (inst_shape_ok_at ShapeO2) (fn_insts cmp) /\
+  fn_inst_ids_distinct mid /\
+  set insts SUBSET set (fn_insts mid) /\
+  ao_cmp_flip_function_supply (dfg_build_function mid) s insts mid = (cmp,t) ==>
+  EVERY (ao_guard ctx fn) (fn_insts cmp)
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
+Proof
+  strip_tac >>
   `EVERY o2_label_positions_ok (fn_insts fn)` by
     (fs[EVERY_MEM, inst_shape_ok_at_def] >> metis_tac[]) >>
   drule_all ao_offset_function_label_contract >> strip_tac >>
@@ -176,40 +210,6 @@ Theorem ao_main_guards[local]:
     FOLDL (ao_visit (range_analyze fn) (ao_compute_fn_iszero_targets fn0))
       (fn0,s) (ao_places fn0) = (mid,s1) ==>
   EVERY (ao_guard ctx fn) (fn_insts mid)
-Proof
-  cheat
-QED
-
-(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
-Proof
-  strip_tac >>
-  Cases_on `ao_cmp_flip_scan (dfg_build_function mid) (fn_insts mid)` >> PairCases_on `r` >>
-  fs[ao_cmp_flip_function_supply_def] >>
-  Cases_on `NULL q` >> gvs[] >>
-  Cases_on `ao_name_inserts_supply s r1` >> gvs[ao_cmp_flip_apply_fn_insts] >>
-  simp_tac bool_ss [EVERY_MEM, MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
-  map_every qx_gen_tac [`j`,`i`] >> strip_tac >>
-  `inst_shape_ok_at ShapeO2 j` by
-    (qpat_x_assum `EVERY (inst_shape_ok_at _) _`
-       (mp_tac o SIMP_RULE bool_ss [EVERY_MEM, MEM_FLAT, MEM_MAP, PULL_EXISTS]) >>
-     disch_then (qspecl_then [`j`,`i`] mp_tac) >> asm_simp_tac bool_ss []) >>
-  mp_tac (Q.INST [`i` |-> `i`, `j` |-> `j`, `flips` |-> `q`, `removes` |-> `r0`,
-    `inserts` |-> `r1`, `named` |-> `q'`, `t` |-> `r`] ao_cmp_guard_inst) >>
-  impl_tac
-  >- (asm_simp_tac bool_ss [] >>
-      qpat_x_assum `EVERY (\i. inst_label_refs_ok_at _ _ i /\ _) (fn_insts mid)`
-        (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
-      disch_then (qspec_then `i` mp_tac) >> asm_simp_tac bool_ss [MEM]) >>
-  simp[]
-QED
-*)
-Theorem ao_cmp_guards[local]:
-  EVERY (ao_guard ctx fn) (fn_insts mid) /\
-  EVERY (inst_shape_ok_at ShapeO2) (fn_insts cmp) /\
-  fn_inst_ids_distinct mid /\
-  set insts SUBSET set (fn_insts mid) /\
-  ao_cmp_flip_function_supply (dfg_build_function mid) s insts mid = (cmp,t) ==>
-  EVERY (ao_guard ctx fn) (fn_insts cmp)
 Proof
   cheat
 QED

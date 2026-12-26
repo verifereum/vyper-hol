@@ -1,5 +1,6 @@
 Theory algebraicOptChainProofs
 Ancestors
+  venomWf alist
   algebraicOptMainShapeProofs algebraicOptDefs venomInst venomExecSemantics list arithmetic
 
 Definition ao_chain_edges_def:
@@ -342,4 +343,30 @@ Proof
   gen_tac >>
   qspecl_then [`insts`, `[]`] mp_tac ao_compute_iszero_fold_min_length >>
   simp[ao_compute_iszero_targets_def]
+QED
+
+(* Each variable has at most one chain. *)
+Theorem ao_compute_fn_iszero_targets_distinct:
+  ssa_form fn ==> ALL_DISTINCT (MAP FST (ao_compute_fn_iszero_targets fn))
+Proof
+  `!is acc. ALL_DISTINCT (MAP FST acc ++ FLAT (MAP (\i. i.inst_outputs) is)) ==>
+     ALL_DISTINCT (MAP FST (FOLDL ao_compute_iszero_step acc is))` by
+    (Induct >> simp[] >> rpt strip_tac >> first_x_assum irule >>
+     Cases_on `h.inst_opcode = ISZERO` >> simp[ao_compute_iszero_step_def] >>
+     fs[ALL_DISTINCT_APPEND] >>
+     Cases_on `h.inst_operands` >> simp[] >> Cases_on `t` >> simp[] >>
+     Cases_on `h.inst_outputs` >> simp[] >> Cases_on `t` >> simp[] >>
+     gvs[ALL_DISTINCT_APPEND] >> metis_tac[]) >>
+  first_x_assum (qspecl_then [`fn_insts fn`,`[]`] mp_tac) >>
+  simp[ssa_form_def,ao_compute_fn_iszero_targets_def,ao_compute_iszero_targets_def]
+QED
+
+(* Dropping entries of a list with distinct keys leaves the lookups of the
+   others as they were. *)
+Theorem alookup_filter_distinct:
+  ALL_DISTINCT (MAP FST l) /\ ALOOKUP (FILTER P l) k = SOME c ==>
+  ALOOKUP l k = SOME c
+Proof
+  strip_tac >> drule ALOOKUP_MEM >> simp[MEM_FILTER] >>
+  metis_tac[ALOOKUP_ALL_DISTINCT_MEM]
 QED

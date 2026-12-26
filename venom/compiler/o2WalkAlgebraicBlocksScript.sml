@@ -7,35 +7,6 @@ Ancestors
 
 (* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
-  Cases_on `fn.fn_blocks` >>
-  simp[Once ao_transform_blocks_supply_def, first_block_no_phi_def] >>
-  rpt strip_tac >>
-  Cases_on `ao_transform_insts_supply dfg ra h.bb_label targets s 0
-            (MAP ao_handle_offset_inst h.bb_instructions)` >>
-  rename1 `ao_transform_insts_supply _ _ _ _ _ 0 _ = (head,s1)` >>
-  Cases_on `ao_transform_blocks_supply dfg ra targets s1
-    (MAP (\bb. bb with bb_instructions := MAP ao_handle_offset_inst bb.bb_instructions) t')` >>
-  gvs[Once ao_transform_blocks_supply_def, ao_transform_block_supply_def] >>
-  `EVERY (\i. i.inst_opcode <> PHI) (MAP ao_handle_offset_inst h.bb_instructions)` by
-    simp[ao_handle_offset_inst_shape, EVERY_MAP, combinTheory.o_DEF] >>
-  drule_all ao_transform_insts_supply_no_phis >> simp[]
-QED
-*)
-Theorem ao_main_first_block_no_phi[local]:
-  first_block_no_phi fn /\ fn.fn_blocks <> [] /\
-  fn_inst_ids_distinct fn /\
-  EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts fn) /\
-  fn0 = fn with fn_blocks :=
-      MAP (\bb. bb with bb_instructions :=
-        MAP ao_handle_offset_inst bb.bb_instructions) fn.fn_blocks /\
-  FOLDL (ao_visit ra targets) (fn0,s) (ao_places fn0) = (mid,t) ==>
-  first_block_no_phi mid
-Proof
-  cheat
-QED
-
-(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
-Proof
   strip_tac >>
   Cases_on `ao_cmp_flip_scan (dfg_build_function mid) (fn_insts mid)` >>
   PairCases_on `r` >>
@@ -73,12 +44,39 @@ Proof
 QED
 *)
 Theorem ao_cmp_blocks[local]:
-  wf_function mid /\ ir_supply_inst_ok s /\
+  fn_inst_ids_distinct mid /\ ir_supply_inst_ok s /\
   set insts SUBSET set (fn_insts mid) /\
   ao_cmp_flip_function_supply (dfg_build_function mid) s insts mid = (cmp,t) ==>
-  MAP (\bb. (bb.bb_label, bb_succs bb)) cmp.fn_blocks =
-    MAP (\bb. (bb.bb_label, bb_succs bb)) mid.fn_blocks /\
-  (first_block_no_phi mid ==> first_block_no_phi cmp)
+  first_block_no_phi mid ==> first_block_no_phi cmp
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
+Proof
+  Cases_on `fn.fn_blocks` >>
+  simp[Once ao_transform_blocks_supply_def, first_block_no_phi_def] >>
+  rpt strip_tac >>
+  Cases_on `ao_transform_insts_supply dfg ra h.bb_label targets s 0
+            (MAP ao_handle_offset_inst h.bb_instructions)` >>
+  rename1 `ao_transform_insts_supply _ _ _ _ _ 0 _ = (head,s1)` >>
+  Cases_on `ao_transform_blocks_supply dfg ra targets s1
+    (MAP (\bb. bb with bb_instructions := MAP ao_handle_offset_inst bb.bb_instructions) t')` >>
+  gvs[Once ao_transform_blocks_supply_def, ao_transform_block_supply_def] >>
+  `EVERY (\i. i.inst_opcode <> PHI) (MAP ao_handle_offset_inst h.bb_instructions)` by
+    simp[ao_handle_offset_inst_shape, EVERY_MAP, combinTheory.o_DEF] >>
+  drule_all ao_transform_insts_supply_no_phis >> simp[]
+QED
+*)
+Theorem ao_main_first_block_no_phi[local]:
+  first_block_no_phi fn /\ fn.fn_blocks <> [] /\
+  fn_inst_ids_distinct fn /\
+  EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts fn) /\
+  fn0 = fn with fn_blocks :=
+      MAP (\bb. bb with bb_instructions :=
+        MAP ao_handle_offset_inst bb.bb_instructions) fn.fn_blocks /\
+  FOLDL (ao_visit ra targets) (fn0,s) (ao_places fn0) = (mid,t) ==>
+  first_block_no_phi mid
 Proof
   cheat
 QED

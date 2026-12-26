@@ -1,0 +1,931 @@
+(*
+ * Scratch: the steps of AlgebraicOptimization's fold, over the pass's own
+ * definitions (ao_places, ao_put, ao_live_targets, ao_visit).  f0 is the
+ * function the fold starts from, after the offset step; an invariant ties the
+ * function the fold carries to f0, rewritten prefix against untouched rest.
+ *
+ * The definitions below are only what the statements need.  They are not the
+ * definition of the pass, and nothing else may cite them.
+ *
+ * The comparator arm is one named hypothesis: ao_visit_tracks at
+ * is_comparator.
+ *)
+Theory algebraicOptFoldStepScratch
+Ancestors
+  algebraicOptDefs algebraicOptReachabilityProofs algebraicOptRelationProofs
+  algebraicOptChainProofs algebraicOptChainAvailabilityProofs venomExecProps
+  algebraicOptTraceProofs
+  algebraicOptCmpChunkProofs o2UnitShapeDefs passSharedDefs
+  algebraicOptMainProducerProofs allocaRemapSSA dfgAnalysisProps
+  dfgDefs rangeAnalysisDefs irSupply venomFnScheduleRunner
+  stateEquiv venomExecSemantics venomWf venomInst venomState
+  list rich_list indexedLists pred_set cfgWf venomFnInstsProofs
+  algebraicOptSsaTransport algebraicOptWfProofs algebraicOptShapeProofs
+  algebraicOptRangeClosureProofs algebraicOptOffsetProofs rangeEvalDefs
+
+(* The ranges ra are right at every state f0's run reaches: the one thing the
+   fold's texts ask of them, for the pass takes them from the function before
+   the offset step. *)
+Overload ao_ranges_sound =
+  ``\ctx f0 s0 ra.
+      !n k s op w.
+        ao_source_prefix ctx f0 s0 n k F s /\ eval_operand op s = SOME w ==>
+        in_range (range_get_range ra s.vs_current_bb s.vs_inst_idx op) w``
+
+(* The function after the offset step. *)
+Overload ao_offset_function =
+  ``\fn. fn with fn_blocks :=
+      MAP (\bb. bb with bb_instructions :=
+        MAP ao_handle_offset_inst bb.bb_instructions) fn.fn_blocks``
+
+(* ===== The ranges across the offset step ===== *)
+
+Theorem ao_offset_source_prefix:
+  ao_source_prefix ctx (ao_offset_function fn) s0 n k phase s <=>
+  ao_source_prefix ctx fn s0 n k phase s
+Proof
+  cheat
+QED
+
+Theorem ao_offset_ranges_sound:
+  wf_function fn /\ wf_ssa fn /\ fn_inst_wf fn /\
+  EVERY o2_label_positions_ok (fn_insts fn) /\
+  s0.vs_inst_idx = 0 /\ s0.vs_prev_bb = NONE /\
+  fn_entry_label fn = SOME s0.vs_current_bb /\
+  (!i x. MEM i (fn_insts fn) /\ MEM x i.inst_outputs ==>
+     lookup_var x s0 = NONE) ==>
+  ao_ranges_sound ctx (ao_offset_function fn) s0 (range_analyze fn)
+Proof
+  cheat
+QED
+
+(* ===== The one induction over the fold ===== *)
+
+(* Distinct ids, and the supply's bound on them, hold at every point of the
+   fold.  A family of texts gives one visit's step under them, for a property Q
+   of the places still to visit and the function carried; it needs no induction
+   of its own.  A Q that names the function the fold starts from relates the
+   two. *)
+Theorem ao_fold_ids:
+  !ps fn s fn' s'.
+    (!p rest g t g' t'.
+       fn_inst_ids_distinct g /\
+       EVERY (\i. i.inst_id < t.irs_next_inst) (fn_insts g) /\
+       Q (p::rest) g t /\ ao_visit ra targets (g,t) p = (g',t') ==>
+       Q rest g' t') /\
+    fn_inst_ids_distinct fn /\
+    EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts fn) /\
+    Q ps fn s /\
+    FOLDL (ao_visit ra targets) (fn,s) ps = (fn',s') ==>
+    fn_inst_ids_distinct fn' /\
+    EVERY (\i. i.inst_id < s'.irs_next_inst) (fn_insts fn') /\
+    Q [] fn' s'
+Proof
+  cheat
+QED
+
+(* One visit's put keeps ids distinct.  The texts on distinct ids over a visit
+   and over the fold in algebraicOptWfProofs are proved from this one and
+   ao_fold_ids. *)
+Theorem ao_put_ids_distinct:
+  fn_inst_ids_distinct g /\
+  EVERY (\i. i.inst_id < supply.irs_next_inst) (fn_insts g) /\
+  ao_alloc_fresh supply = (fr,supply') /\
+  FIND (\i. i.inst_id = id) (fn_insts g) = SOME i /\
+  ao_rewrite_layout i fr out ==>
+  fn_inst_ids_distinct (ao_put id out g)
+Proof
+  cheat
+QED
+
+(* ===== Places and puts as lists ===== *)
+
+Theorem ao_places_ids:
+  MAP (SND o SND) (ao_places fn) = MAP (\i. i.inst_id) (fn_insts fn)
+Proof
+  cheat
+QED
+
+Theorem ao_places_member:
+  MEM (lbl,idx,id) (ao_places fn) ==>
+  ?bb i. MEM bb fn.fn_blocks /\ bb.bb_label = lbl /\
+         get_instruction bb idx = SOME i /\ i.inst_id = id
+Proof
+  cheat
+QED
+
+Theorem ao_place_id_not_ahead:
+  fn_inst_ids_distinct fn /\ ao_places fn = visited ++ p::rest ==>
+  ~MEM (SND (SND p)) (MAP (SND o SND) rest)
+Proof
+  cheat
+QED
+
+Theorem ao_put_insts:
+  fn_inst_ids_distinct g /\ fn_insts g = front ++ [i] ++ back ==>
+  fn_insts (ao_put i.inst_id out g) = front ++ out ++ back
+Proof
+  cheat
+QED
+
+(* In a block cut into chunks a put touches one chunk. *)
+Theorem ao_put_chunk:
+  ALL_DISTINCT (MAP (\i. i.inst_id) (FLAT cs)) /\ m < LENGTH cs /\
+  EL m cs = pre ++ [i] ++ post ==>
+  FLAT (MAP (\j. if j.inst_id = i.inst_id then out else [j]) (FLAT cs)) =
+    FLAT (LUPDATE (pre ++ out ++ post) m cs)
+Proof
+  cheat
+QED
+
+Theorem ao_put_member:
+  FIND (\i. i.inst_id = id) (fn_insts g) = SOME i /\ MEM j out ==>
+  MEM j (fn_insts (ao_put id out g))
+Proof
+  cheat
+QED
+
+Theorem ao_put_labels:
+  fn_labels (ao_put id out g) = fn_labels g /\
+  fn_entry_label (ao_put id out g) = fn_entry_label g
+Proof
+  cheat
+QED
+
+Theorem ao_put_covers:
+  ir_supply_covers_fn supply g /\
+  EVERY (\j. MEM j.inst_id supply.irs_used_inst_ids /\
+             j.inst_id < supply.irs_next_inst /\
+             set (inst_ir_vars j) SUBSET set supply.irs_used_vars /\
+             set (inst_ir_labels j) SUBSET set supply.irs_used_labels) out ==>
+  ir_supply_covers_fn supply (ao_put id out g)
+Proof
+  cheat
+QED
+
+(* Its ids are distinct by ao_put_ids_distinct. *)
+Theorem ao_put_distinct:
+  fn_inst_ids_distinct g /\ ssa_form g /\
+  ir_supply_inst_ok supply /\ ir_supply_covers_fn supply g /\
+  ao_alloc_fresh supply = (fr,supply') /\
+  FIND (\i. i.inst_id = id) (fn_insts g) = SOME i /\
+  ao_rewrite_layout i fr out ==>
+  ssa_form (ao_put id out g)
+Proof
+  cheat
+QED
+
+(* ===== The invariant ===== *)
+
+(* What g holds at a place still to visit, i being f0's instruction there: i
+   or, if i is the one use of a comparator already visited, what that visit
+   made of it.  The one use need not be ahead of the walk: it can stand in a
+   block already passed.  ao_place_inv asks this of the places still to visit
+   only. *)
+Definition ao_waiting_def:
+  ao_waiting f0 moved i chunk <=>
+    chunk = [i] \/
+    (?v. v IN moved /\ i.inst_opcode = ISZERO /\ i.inst_operands = [Var v] /\
+         chunk = [i with inst_opcode := ASSIGN]) \/
+    (?v t iz. v IN moved /\ i.inst_opcode = ASSERT /\
+         i.inst_operands = [Var v] /\
+         iz.inst_opcode = ISZERO /\ iz.inst_operands = [Var v] /\
+         iz.inst_outputs = [t] /\ ~MEM t (fn_ir_vars f0) /\
+         chunk = [iz; i with inst_operands := [Var t]])
+End
+
+(* moved: the variables whose value the fold has changed.
+   rest: the places of f0 still to visit. *)
+Definition ao_fold_shape_def:
+  ao_fold_shape f0 s0 moved rest g supply <=>
+    (* the function carried *)
+    fn_entry_label g = SOME s0.vs_current_bb /\
+    s0.vs_inst_idx = 0 /\ s0.vs_prev_bb = NONE /\
+    (!i x. MEM i (fn_insts f0) /\ MEM x i.inst_outputs ==>
+       lookup_var x s0 = NONE) /\
+    ir_supply_inst_ok supply /\ ir_supply_covers_fn supply g /\
+    ir_supply_covers_fn supply f0 /\
+    EVERY o2_label_positions_ok (fn_insts f0) /\
+    fn_inst_ids_distinct f0 /\
+    (?visited. ao_places f0 = visited ++ rest) /\
+    LIST_REL (\b0 b. b.bb_label = b0.bb_label) f0.fn_blocks g.fn_blocks /\
+    (* every ISZERO of f0 is still there, as it was or as a copy *)
+    (!i. MEM i (fn_insts f0) /\ i.inst_opcode = ISZERO ==>
+       ?j. MEM j (fn_insts g) /\ j.inst_id = i.inst_id /\
+           j.inst_outputs = i.inst_outputs /\
+           DISJOINT (set j.inst_outputs) moved /\
+           (j.inst_opcode = ISZERO /\ j.inst_operands = i.inst_operands \/
+            j.inst_opcode = ASSIGN)) /\
+    (* no use of a changed variable looks up a range *)
+    (!i v. MEM i (fn_insts g) /\ v IN moved /\ MEM (Var v) i.inst_operands ==>
+       is_truthy_inst i.inst_opcode \/ i.inst_opcode = ASSIGN)
+End
+
+(* ===== Each place against f0 ===== *)
+
+(* The value a of x in f0's run against its value b in g's: b is a's ISZERO
+   where x is flipped, zero exactly when a is where x is truthy, and a
+   elsewhere. *)
+Definition ao_value_rel_def:
+  ao_value_rel truthy flipped x a b <=>
+    if x IN flipped then
+      b = OPTION_MAP (\u:bytes32. if u = 0w then 1w:bytes32 else 0w) a
+    else ao_main_lookup (x NOTIN truthy) a b
+End
+
+(* t is s but for its variables and its index in the block. *)
+Definition ao_same_frame_def:
+  ao_same_frame s t <=> state_equiv UNIV s (t with vs_inst_idx := s.vs_inst_idx)
+End
+
+(* chunk does in g what the instruction i of f0's block bb does in f0.  s is a
+   state f0's run reaches at i, whose step is no error, and t agrees with it on
+   what chunk reads of f0's variables.  The instruction of g with i's id, the
+   one a visit finds, stands in chunk.  An inserted instruction writes a name
+   f0 has not; its value is read in its own chunk only, for the clause speaks
+   of no other name chunk reads.
+   The operand clause has the form expansion_def_dominates_uses asks, but for
+   its fn_reachable, which all_reachable f0 gives.  The terminator clause is
+   the PHI clause's twin.  The last two before the runs are what
+   ao_opt_producer reads of a definition in g. *)
+Definition ao_place_def:
+  ao_place ctx f0 s0 R bb i chunk <=>
+    EVERY inst_wf chunk /\
+    EVERY (\j. j.inst_opcode = PHI <=> i.inst_opcode = PHI) chunk /\
+    (i.inst_opcode = PHI ==> LENGTH chunk = 1) /\
+    EVERY (\j. is_terminator j.inst_opcode <=> is_terminator i.inst_opcode)
+      chunk /\
+    (is_terminator i.inst_opcode ==>
+       LENGTH chunk = 1 /\ get_successors (HD chunk) = get_successors i) /\
+    (?j. MEM j chunk /\ j.inst_id = i.inst_id /\
+         j.inst_outputs = i.inst_outputs) /\
+    (!j x. MEM j chunk /\ MEM x j.inst_outputs ==>
+       MEM x i.inst_outputs \/ ~MEM x (fn_ir_vars f0)) /\
+    (!m. m < LENGTH chunk ==>
+       if (EL m chunk).inst_opcode = PHI then
+         phi_edge_uses_wf f0 bb (EL m chunk)
+       else
+         !v. MEM (Var v) (EL m chunk).inst_operands ==>
+           def_available_at f0 bb (SOME i) v \/
+           ?h. h < m /\ MEM v (EL h chunk).inst_outputs) /\
+    (!j. MEM j chunk /\ j.inst_opcode = ADDRESS ==>
+       i.inst_opcode = ADDRESS) /\
+    (!j w x. MEM j chunk /\ j.inst_opcode = SIGNEXTEND /\
+             j.inst_operands = [Lit w; x] ==>
+       i.inst_opcode = SIGNEXTEND /\ ?y. i.inst_operands = [Lit w; y]) /\
+    !n k s t.
+      lookup_block s.vs_current_bb f0.fn_blocks = SOME bb /\
+      ao_same_frame s t /\
+      (!j x. MEM j chunk /\ MEM (Var x) j.inst_operands /\
+             MEM x (fn_ir_vars f0) ==>
+         R x (lookup_var x s) (lookup_var x t)) ==>
+      (ao_source_prefix ctx f0 s0 n k F s /\
+       get_instruction bb s.vs_inst_idx = SOME i /\
+       (!e. step_inst k ctx i s <> Error e) ==>
+       lift_result
+         (\s' t'. ao_same_frame s' t' /\
+            !x. MEM x i.inst_outputs ==>
+              R x (lookup_var x s') (lookup_var x t'))
+         (execution_equiv UNIV) (execution_equiv UNIV)
+         (step_inst k ctx i s) (ao_cmp_exec_chunk k ctx chunk t)) /\
+      (!p out u.
+         i.inst_opcode = PHI /\ ao_source_prefix ctx f0 s0 n k T s /\
+         eval_phis s bb.bb_instructions = OK p /\
+         eval_one_phi s i = SOME (out,u) ==>
+         ?v. eval_one_phi t (HD chunk) = SOME (out,v) /\
+             R out (SOME u) (SOME v))
+End
+
+(* The ranges are f0's own, read at f0's own states, so no clause carries
+   them. *)
+Definition ao_place_inv_def:
+  ao_place_inv ctx f0 s0 truthy flipped rest g supply <=>
+    fn_entry_label f0 = SOME s0.vs_current_bb /\
+    ao_fold_shape f0 s0 (truthy UNION flipped) rest g supply /\
+    fn_inst_ids_distinct g /\ ssa_form g /\
+    (* a flipped variable is the output of a comparator already visited *)
+    (!x. x IN flipped ==>
+       ?i. MEM i (fn_insts f0) /\ MEM x i.inst_outputs /\
+           ~MEM i.inst_id (MAP (SND o SND) rest)) /\
+    (* the root of a chain still live in g, which its first ISZERO reads, is
+       zero in g's run exactly when it is in f0's *)
+    (!i x. MEM i (fn_insts g) /\ i.inst_opcode = ISZERO /\
+           MEM i.inst_id (MAP (\j. j.inst_id) (fn_insts f0)) /\
+           MEM (Var x) i.inst_operands ==> x NOTIN flipped) /\
+    (* a block of g is one chunk for each instruction of f0's; the rest is
+       untouched but for the one uses of visited comparators *)
+    LIST_REL (\b0 b.
+      ?chunks.
+        b.bb_instructions = FLAT chunks /\
+        LIST_REL (\i chunk.
+          ao_place ctx f0 s0 (ao_value_rel truthy flipped) b0 i chunk /\
+          (MEM i.inst_id (MAP (SND o SND) rest) ==>
+             ao_waiting f0 (truthy UNION flipped) i chunk))
+          b0.bb_instructions chunks)
+      f0.fn_blocks g.fn_blocks
+End
+
+Triviality place_chunks_map:
+  !xs ys R. ALL_DISTINCT xs /\ LIST_REL R xs ys ==>
+    ?f. ys = MAP f xs /\ !x. MEM x xs ==> R x (f x)
+Proof
+  Induct >> simp[LIST_REL_CONS1] >> rpt strip_tac >>
+  first_x_assum drule_all >> strip_tac >>
+  rename1 `LIST_REL R xs tail` >>
+  rename1 `tail = MAP k xs` >>
+  qexists_tac `\x. if x = h then h' else k x` >>
+  simp[MAP_EQ_f] >> metis_tac[]
+QED
+
+Triviality place_block:
+  bb_well_formed bb /\
+  (!i. MEM i bb.bb_instructions ==> ao_place ctx f0 s0 R bb i (k i)) ==>
+  bb_well_formed (bb with bb_instructions := FLAT (MAP k bb.bb_instructions)) /\
+  bb_succs (bb with bb_instructions := FLAT (MAP k bb.bb_instructions)) = bb_succs bb
+Proof
+  strip_tac >> conj_tac
+  >- (irule ao_expand_insts_well_formed_wide >> simp[] >>
+      fs[ao_place_def, EVERY_MEM] >> metis_tac[MEM]) >>
+  `bb.bb_instructions <> [] /\ is_terminator (LAST bb.bb_instructions).inst_opcode`
+    by fs[bb_well_formed_def] >>
+  `MEM (LAST bb.bb_instructions) bb.bb_instructions` by metis_tac[APPEND_FRONT_LAST,MEM_APPEND,MEM] >>
+  first_x_assum drule >> simp[ao_place_def] >> strip_tac >>
+  qspec_then `bb.bb_instructions` strip_assume_tac SNOC_CASES >> gvs[MAP_SNOC] >>
+  rename1 `LENGTH (k last) = 1` >>
+  Cases_on `k last` >> gvs[LENGTH_NIL, SNOC_APPEND, bb_succs_def] >>
+  simp[GSYM SNOC_APPEND] >>
+  Cases_on `SNOC h (FLAT (MAP k l))` >> Cases_on `SNOC last l` >>
+  fs[GSYM SNOC_APPEND] >> metis_tac[LAST_SNOC]
+QED
+
+(* The three facts the readers of g's DFG ask, at any point of the fold.  Of
+   them the invariant carries only distinct ids and ssa_form. *)
+Theorem ao_place_inv_wf:
+  wf_function f0 /\ wf_ssa f0 /\ fn_inst_wf f0 /\ all_reachable f0 /\
+  ao_place_inv ctx f0 s0 truthy flipped rest g supply ==>
+  wf_function g /\ wf_ssa g /\ fn_inst_wf g
+Proof
+  strip_tac >>
+  `ALL_DISTINCT f0.fn_blocks` by
+    metis_tac[wf_function_def, fn_labels_def, ALL_DISTINCT_MAP] >>
+  `fn_inst_ids_distinct f0 /\ ssa_form g /\ fn_inst_ids_distinct g` by
+    fs[ao_place_inv_def, ao_fold_shape_def] >>
+  qpat_x_assum `ao_place_inv _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [ao_place_inv_def]) >>
+  drule_all place_chunks_map >> strip_tac >>
+  rename1 `g.fn_blocks = MAP out f0.fn_blocks` >>
+  `!bb. MEM bb f0.fn_blocks ==> (out bb).bb_label = bb.bb_label` by
+    (fs[ao_fold_shape_def, LIST_REL_EL_EQN, MEM_EL] >>
+     rpt strip_tac >> gvs[] >> metis_tac[EL_MAP]) >>
+  `?k. !bb. MEM bb f0.fn_blocks ==>
+     out bb = bb with bb_instructions := FLAT (MAP (k bb) bb.bb_instructions) /\
+     !i. MEM i bb.bb_instructions ==>
+       ao_place ctx f0 s0 (ao_value_rel truthy flipped) bb i (k bb i)` by
+    (rw[GSYM SKOLEM_THM] >> Cases_on `MEM bb f0.fn_blocks` >> simp[] >>
+     qpat_x_assum `!x. MEM x f0.fn_blocks ==> (\b0 b. _) _ _`
+       (mp_tac o Q.SPEC `bb`) >> simp[] >> strip_tac >>
+     `ALL_DISTINCT bb.bb_instructions` by
+       metis_tac[fn_inst_ids_block_distinct, ALL_DISTINCT_MAP] >>
+     drule_all place_chunks_map >> disch_then (qx_choose_then `parts` strip_assume_tac) >>
+     qexists_tac `parts` >> simp[basic_block_component_equality] >> metis_tac[]) >>
+  `!bb. MEM bb f0.fn_blocks ==>
+     bb_well_formed (out bb) /\ bb_succs (out bb) = bb_succs bb` by
+    (gen_tac >> disch_tac >> qpat_assum `!bb. _ ==> out bb = _ /\ _`
+       (mp_tac o Q.SPEC `bb`) >> simp[] >> strip_tac >>
+     asm_rewrite_tac[] >> metis_tac[place_block, wf_function_def]) >>
+  `fn_labels g = fn_labels f0` by simp[fn_labels_def, MAP_MAP_o, MAP_EQ_f] >>
+  `fn_cfg_edge g = fn_cfg_edge f0` by
+    (simp[FUN_EQ_THM, fn_cfg_edge_def, MEM_MAP] >> metis_tac[]) >>
+  `wf_function g` by
+    (fs[wf_function_def, fn_has_entry_def, fn_succs_closed_def, MEM_MAP] >>
+     metis_tac[]) >>
+  simp[wf_ssa_def] >> conj_tac
+  >- (irule expansion_def_dominates_uses >>
+      qexistsl_tac [`\bb. MAP (k bb) bb.bb_instructions`, `f0`] >>
+      simp[MAP_EQ_f] >> rpt conj_tac >> rpt gen_tac >> strip_tac >> fs[EL_MAP]
+      >- (`ao_place ctx f0 s0 (ao_value_rel truthy flipped) bb
+             (EL i bb.bb_instructions) (k bb (EL i bb.bb_instructions))`
+            by metis_tac[EL_MEM] >>
+          qpat_x_assum `j < LENGTH _` mp_tac >> simp[EL_MAP] >> strip_tac >>
+          fs[ao_place_def,all_reachable_def] >>
+          qpat_x_assum `!m. m < LENGTH _ ==> if _ then _ else _`
+            (qspec_then `j` mp_tac) >>
+          `fn_reachable f0 bb.bb_label` by metis_tac[] >> simp[])
+      >- (fs[ao_place_def] >> metis_tac[EL_MEM])) >>
+  simp[fn_inst_wf_def, MEM_MAP, PULL_EXISTS] >> rpt strip_tac >>
+  qpat_x_assum `!bb. _ ==> out bb = _ /\ _` (qspec_then `y` mp_tac) >>
+  simp[] >> strip_tac >> gvs[MEM_FLAT, MEM_MAP] >>
+  qpat_x_assum `!i. MEM i _ ==> ao_place _ _ _ _ _ _ _` drule >>
+  simp[ao_place_def, EVERY_MEM] >> metis_tac[]
+QED
+
+(* The ids and outputs of a function after ao_put: the one slot swapped. *)
+Theorem ao_put_layout:
+  fn_inst_ids_distinct g /\ fn_insts g = front ++ [i] ++ back ==>
+  MAP (\i. (i.inst_id,i.inst_outputs)) (fn_insts (ao_put i.inst_id out g)) =
+    MAP (\i. (i.inst_id,i.inst_outputs)) front ++
+    MAP (\i. (i.inst_id,i.inst_outputs)) out ++
+    MAP (\i. (i.inst_id,i.inst_outputs)) back
+Proof
+  cheat
+QED
+
+(* A visit of an instruction whose opcode satisfies P keeps every place in
+   step with f0. *)
+Definition ao_visit_tracks_def:
+  ao_visit_tracks ctx f0 s0 ra P <=>
+    !truthy flipped p rest g supply g' supply'.
+      wf_function f0 /\ wf_ssa f0 /\ fn_inst_wf f0 /\ all_reachable f0 /\
+      ao_ranges_sound ctx f0 s0 ra /\
+      ao_place_inv ctx f0 s0 truthy flipped (p::rest) g supply /\
+      (!i. MEM i (fn_insts g) /\ i.inst_id = SND (SND p) ==>
+         P i.inst_opcode) /\
+      ao_visit ra (ao_compute_fn_iszero_targets f0) (g,supply) p = (g',supply') ==>
+      ?truthy' flipped'.
+        truthy SUBSET truthy' /\ flipped SUBSET flipped' /\
+        ao_place_inv ctx f0 s0 truthy' flipped' rest g' supply'
+End
+
+(* What the producer arm of ao_visit assumes of an operand v whose definition
+   in g is an ADDRESS, or a SIGNEXTEND by a literal.  s is a state f0's run
+   reaches and t agrees with it at v; no run of g.  v is exact because its
+   reader is one the shape clause on changed variables bars from them. *)
+Triviality place_writer:
+  ao_place_inv ctx f0 s0 truthy flipped rest g supply /\
+  MEM j (fn_insts g) /\ MEM v j.inst_outputs /\ MEM v (fn_ir_vars f0) ==>
+  ?i. MEM i (fn_insts f0) /\ MEM v i.inst_outputs /\
+      (j.inst_opcode = ADDRESS ==> i.inst_opcode = ADDRESS) /\
+      (!w x. j.inst_opcode = SIGNEXTEND /\ j.inst_operands = [Lit w;x] ==>
+             i.inst_opcode = SIGNEXTEND /\ ?y. i.inst_operands = [Lit w;y])
+Proof
+  simp[ao_place_inv_def, fn_insts_def, unitShapeDefsTheory.MEM_fn_insts_blocks_iff] >>
+  strip_tac >>
+  qpat_x_assum `LIST_REL _ _ _` mp_tac >>
+  simp[LIST_REL_EL_EQN] >> strip_tac >>
+  qpat_x_assum `MEM _ g.fn_blocks` (strip_assume_tac o REWRITE_RULE [MEM_EL]) >>
+  gvs[] >> first_x_assum drule >> simp[LIST_REL_EL_EQN] >> strip_tac >>
+  gvs[MEM_FLAT] >>
+  qpat_x_assum `MEM (_:instruction list) _` (strip_assume_tac o REWRITE_RULE [MEM_EL]) >>
+  gvs[] >> first_x_assum drule >> simp[ao_place_def] >> strip_tac >>
+  metis_tac[EL_MEM]
+QED
+
+(* TEMPORARILY CHEATED - ao_fold_shape's clause on outputs unset in s0 is now
+   over f0; the proof below reads it over g.
+Proof
+  strip_tac >>
+  `v NOTIN truthy UNION flipped` by
+    (fs[ao_place_inv_def, ao_fold_shape_def] >>
+     strip_tac >> res_tac >> gvs[is_truthy_inst_def]) >>
+  `lookup_var v s = SOME value` by
+    fs[ao_value_rel_def, ao_main_lookup_def] >>
+  drule ao_source_prefix_has_trace >> strip_tac >>
+  `!i x. MEM i (fn_insts f0) /\ MEM x i.inst_outputs ==>
+         lookup_var x (SND (SND (HD trace))) = NONE` by
+    (simp[] >> fs[ao_place_inv_def,ao_fold_shape_def,fn_insts_def,unitShapeDefsTheory.MEM_fn_insts_blocks_iff] >>
+     rpt strip_tac >> drule_all LIST_REL_MEM_IMP >> simp[] >> strip_tac >>
+     drule_all LIST_REL_MEM_IMP >> simp[ao_place_def] >> strip_tac >>
+     qpat_x_assum `!i x. _ ==> lookup_var _ _ = NONE` (qspecl_then [`j`,`x`] mp_tac) >>
+     simp[MEM_FLAT] >> disch_then irule >> qexists_tac `y` >> simp[MEM_FLAT] >> qexists_tac `y'` >> simp[]) >>
+  drule dfg_build_function_correct >> strip_tac >>
+  drule_all place_writer >> strip_tac >>
+  drule_all dfg_build_function_defs_complete >> strip_tac >>
+  `dfg_get_def (dfg_build_function f0) v = SOME i` by
+    metis_tac[dfg_build_function_correct, allocaRemapSSATheory.ssa_unique_output,
+              wf_ssa_def] >>
+  `s.vs_call_ctx = t.vs_call_ctx` by
+    fs[ao_same_frame_def,state_equiv_def,execution_equiv_def] >>
+  metis_tac[ao_source_address_value,ao_source_signextend_absorbed]
+QED
+*)
+Theorem ao_place_producer_value:
+  wf_function f0 /\ wf_ssa f0 /\ fn_inst_wf f0 /\ all_reachable f0 /\
+  ao_place_inv ctx f0 s0 truthy flipped rest g supply /\
+  MEM reader (fn_insts g) /\ MEM (Var v) reader.inst_operands /\
+  (reader.inst_opcode = BALANCE \/ reader.inst_opcode = SIGNEXTEND) /\
+  MEM v (fn_ir_vars f0) /\
+  dfg_get_def (dfg_build_function g) v = SOME producer /\
+  ao_source_prefix ctx f0 s0 n k F s /\ ao_same_frame s t /\
+  ao_value_rel truthy flipped v (lookup_var v s) (lookup_var v t) /\
+  lookup_var v t = SOME value ==>
+  (producer.inst_opcode = ADDRESS ==>
+     value = w2w t.vs_call_ctx.cc_address) /\
+  (!inner x outer.
+     producer.inst_opcode = SIGNEXTEND /\
+     producer.inst_operands = [Lit inner; x] /\ inner <=+ outer ==>
+     sign_extend outer value = value)
+Proof
+  cheat
+QED
+
+(* The value of what the resolve puts for the operand x of f0's instruction i,
+   in f0's run only: a's where i is not truthy, zero exactly when a is where
+   it is.  s is where i reads x: at i, or for a PHI at the entry of its block,
+   x the operand the edge selects.  dfg is any, for ao_live_targets only drops
+   chains.  The clause on s0 is ao_fold_shape's. *)
+Theorem ao_resolve_value:
+  wf_function f0 /\ wf_ssa f0 /\ fn_inst_wf f0 /\ all_reachable f0 /\
+  s0.vs_prev_bb = NONE /\
+  (!j z. MEM j (fn_insts f0) /\ MEM z j.inst_outputs ==>
+     lookup_var z s0 = NONE) /\
+  lookup_block s.vs_current_bb f0.fn_blocks = SOME bb /\
+  (i.inst_opcode <> PHI /\ ao_source_prefix ctx f0 s0 n k F s /\
+   get_instruction bb s.vs_inst_idx = SOME i /\
+   MEM (Var x) i.inst_operands \/
+   i.inst_opcode = PHI /\ ao_source_prefix ctx f0 s0 n k T s /\
+   MEM i bb.bb_instructions /\ s.vs_prev_bb = SOME pred /\
+   resolve_phi pred i.inst_operands = SOME (Var x)) /\
+  lookup_var x s = SOME a /\
+  ao_resolve_iszero_op
+    (ao_live_targets dfg (ao_compute_fn_iszero_targets f0))
+    i.inst_opcode (Var x) = op ==>
+  ?b. eval_operand op s = SOME b /\
+      (if is_truthy_inst i.inst_opcode then (b = 0w <=> a = 0w) else b = a)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `MEM bb f0.fn_blocks` by metis_tac[lookup_block_MEM] >>
+  Cases_on `ALOOKUP (ao_live_targets dfg (ao_compute_fn_iszero_targets f0)) x`
+  >- gvs[ao_resolve_iszero_op_def,eval_operand_def] >>
+  rename1 `ALOOKUP (ao_live_targets _ _) x = SOME ch` >>
+  `ALOOKUP (ao_compute_fn_iszero_targets f0) x = SOME ch` by
+    (irule alookup_filter_distinct >> fs[ao_live_targets_def] >>
+     metis_tac[ao_compute_fn_iszero_targets_distinct,wf_ssa_def]) >>
+  `eval_operand (Var x) s = SOME a` by simp[eval_operand_def] >>
+  `?ws. LENGTH ws = LENGTH ch /\ ao_word_chain ws /\ LAST ws = a /\
+     !j. j < LENGTH ch ==> eval_operand (EL j ch) s = SOME (EL j ws)` by
+    (Cases_on `i.inst_opcode = PHI` >> gvs[] >>
+     drule ao_source_prefix_has_trace >> strip_tac >>
+     `!j z. MEM j (fn_insts f0) /\ MEM z j.inst_outputs ==>
+        lookup_var z (SND (SND (HD trace))) = NONE` by (simp[] >> metis_tac[])
+     >- (`2 <= LENGTH trace` by (Cases_on `trace` >> gvs[] >> Cases_on `t` >> gvs[]) >>
+         drule_all ao_source_selected_phi_computed_chain_values >> metis_tac[]) >>
+     `def_available_at f0 bb (SOME i) x` by
+       (fs[wf_ssa_def,def_dominates_uses_def] >>
+        `MEM i bb.bb_instructions` by
+          (fs[get_instruction_def,AllCaseEqs()] >> metis_tac[MEM_EL]) >> metis_tac[]) >>
+     drule_all (Q.INST [`use_opt` |-> `SOME i`] ao_source_computed_chain_values |> SIMP_RULE (srw_ss()) []) >> metis_tac[]) >>
+  gvs[ao_resolve_iszero_op_def,is_truthy_inst_def] >>
+  rpt (IF_CASES_TAC >> fs[]) >>
+  FIRST [irule ao_word_chain_keep_truth,irule ao_word_chain_keep_exact] >> simp[]
+QED
+
+(* ===== Resolving over the live chains ===== *)
+
+(* The three facts a resolved instruction needs, at the chains a visit still
+   finds usable.  dfg is any: ao_live_targets only drops chains. *)
+Theorem ao_live_resolved_available:
+  wf_function fn /\ wf_ssa fn /\
+  (!v. op = Var v ==> def_available_at fn bb use_opt v) /\
+  ao_resolve_iszero_op
+    (ao_live_targets dfg (ao_compute_fn_iszero_targets fn)) opc op = Var z ==>
+  def_available_at fn bb use_opt z
+Proof
+  cheat
+QED
+
+Theorem ao_live_resolved_phi_edges:
+  wf_function fn /\ wf_ssa fn /\ inst.inst_opcode = PHI /\
+  phi_edge_uses_wf fn bb inst ==>
+  phi_edge_uses_wf fn bb
+    (ao_resolve_iszero_inst
+       (ao_live_targets dfg (ao_compute_fn_iszero_targets fn)) inst)
+Proof
+  cheat
+QED
+
+Theorem ao_live_resolved_wf:
+  inst_wf inst ==>
+  inst_wf
+    (ao_resolve_iszero_inst
+       (ao_live_targets dfg (ao_compute_fn_iszero_targets fn)) inst)
+Proof
+  cheat
+QED
+
+(* ===== The invariant: start, supply, outputs ===== *)
+
+Theorem ao_place_inv_start:
+  wf_function f0 /\ wf_ssa f0 /\ fn_inst_wf f0 /\ all_reachable f0 /\
+  EVERY o2_label_positions_ok (fn_insts f0) /\
+  ir_supply_inst_ok supply /\ ir_supply_covers_fn supply f0 /\
+  fn_entry_label f0 = SOME s0.vs_current_bb /\
+  s0.vs_inst_idx = 0 /\ s0.vs_prev_bb = NONE /\
+  (!i x. MEM i (fn_insts f0) /\ MEM x i.inst_outputs ==>
+     lookup_var x s0 = NONE) ==>
+  ao_place_inv ctx f0 s0 {} {} (ao_places f0) f0 supply
+Proof
+  cheat
+QED
+
+(* A visit takes its two fresh pairs whether or not its rewrite uses them. *)
+Theorem ao_place_inv_fresh:
+  ao_place_inv ctx f0 s0 truthy flipped rest g supply /\
+  ao_alloc_fresh supply = (fr,supply') ==>
+  ao_place_inv ctx f0 s0 truthy flipped rest g supply'
+Proof
+  cheat
+QED
+
+Theorem ao_place_inv_outputs:
+  ao_place_inv ctx f0 s0 truthy flipped rest g supply /\ MEM i (fn_insts f0) ==>
+  ?j. MEM j (fn_insts g) /\ j.inst_id = i.inst_id /\
+      j.inst_outputs = i.inst_outputs
+Proof
+  cheat
+QED
+
+(* A put on the visited slot.  The new chunk is a place, whatever else the
+   slot held; a variable that becomes truthy is an output of the visited
+   instruction, with truthy uses only. *)
+Theorem ao_put_place_inv:
+  wf_function f0 /\ wf_ssa f0 /\ fn_inst_wf f0 /\ all_reachable f0 /\
+  ao_place_inv ctx f0 s0 truthy flipped (p::rest) g supply /\
+  FIND (\j. j.inst_id = SND (SND p)) (fn_insts g) = SOME j /\
+  MEM bb f0.fn_blocks /\ MEM i bb.bb_instructions /\
+  i.inst_id = j.inst_id /\
+  g' = ao_put j.inst_id out g /\
+  (!pre post.
+     ao_waiting f0 (truthy UNION flipped) i (pre ++ [j] ++ post) ==>
+     ao_place ctx f0 s0 (ao_value_rel truthy' flipped) bb i
+       (pre ++ out ++ post)) /\
+  (i.inst_opcode = ISZERO ==> out = [j]) /\
+  truthy SUBSET truthy' /\
+  (!x. x IN truthy' /\ x NOTIN truthy ==>
+     MEM x i.inst_outputs /\ i.inst_opcode <> ISZERO /\
+     !u. MEM u (fn_insts g') /\ MEM (Var x) u.inst_operands ==>
+         is_truthy_inst u.inst_opcode) /\
+  (!u x. MEM u out /\ MEM (Var x) u.inst_operands ==>
+     (x IN truthy UNION flipped ==>
+        is_truthy_inst u.inst_opcode \/ u.inst_opcode = ASSIGN) /\
+     (u.inst_opcode = ISZERO ==> x NOTIN flipped)) /\
+  (!u x. MEM u out /\ MEM x u.inst_outputs ==>
+     MEM x j.inst_outputs \/ ~MEM x supply.irs_used_vars) /\
+  fn_inst_ids_distinct g' /\ ssa_form g' /\
+  set supply.irs_used_vars SUBSET set supply'.irs_used_vars /\
+  ir_supply_inst_ok supply' /\ ir_supply_covers_fn supply' f0 /\
+  ir_supply_covers_fn supply' g' ==>
+  ao_place_inv ctx f0 s0 truthy' flipped rest g' supply'
+Proof
+  cheat
+QED
+
+(* ===== One instruction against its rewrite ===== *)
+
+(* The instruction i of f0 at s against i resolved at t.  A truthy reader needs
+   only that its variables are zero together. *)
+Theorem ao_resolve_inst_step:
+  wf_function f0 /\ wf_ssa f0 /\ fn_inst_wf f0 /\ all_reachable f0 /\
+  s0.vs_inst_idx = 0 /\ s0.vs_prev_bb = NONE /\
+  (!i x. MEM i (fn_insts f0) /\ MEM x i.inst_outputs ==>
+     lookup_var x s0 = NONE) /\
+  ao_source_prefix ctx f0 s0 n k F s /\
+  lookup_block s.vs_current_bb f0.fn_blocks = SOME bb /\
+  get_instruction bb s.vs_inst_idx = SOME i /\
+  inst = ao_resolve_iszero_inst
+           (ao_live_targets dfg (ao_compute_fn_iszero_targets f0)) i /\
+  ao_same_frame s t /\
+  (!x. MEM (Var x) inst.inst_operands ==>
+     ao_main_lookup (~is_truthy_inst i.inst_opcode)
+       (lookup_var x s) (lookup_var x t)) /\
+  (!e. step_inst k ctx i s <> Error e) ==>
+  lift_result
+    (\s' t'. ao_same_frame s' t' /\
+       !x. MEM x i.inst_outputs ==> lookup_var x s' = lookup_var x t')
+    (execution_equiv UNIV) (execution_equiv UNIV)
+    (step_inst k ctx i s) (step_inst k ctx inst t)
+Proof
+  cheat
+QED
+
+(* The peephole's chunk at t against i at s, for every rule but a comparator's:
+   shift, signextend, exp, addsub, and, muldiv, eq exact, and or exact but for
+   its rewrite to one, whose uses in dfg are all truthy.  dfg0 and dfg are any
+   DFGs, of no run; t agrees with s on what the chunk reads. *)
+Theorem ao_peephole_step:
+  wf_function f0 /\ wf_ssa f0 /\ fn_inst_wf f0 /\ all_reachable f0 /\
+  s0.vs_inst_idx = 0 /\ s0.vs_prev_bb = NONE /\
+  (!i x. MEM i (fn_insts f0) /\ MEM x i.inst_outputs ==>
+     lookup_var x s0 = NONE) /\
+  ao_ranges_sound ctx f0 s0 ra /\
+  ao_source_prefix ctx f0 s0 n k F s /\
+  lookup_block s.vs_current_bb f0.fn_blocks = SOME bb /\
+  get_instruction bb s.vs_inst_idx = SOME i /\
+  MEM i.inst_opcode
+    [SHL; SHR; SAR; SIGNEXTEND; Exp; ADD; SUB; XOR; AND; MUL;
+     Div; SDIV; Mod; SMOD; OR; EQ] /\
+  live = ao_live_targets dfg0 (ao_compute_fn_iszero_targets f0) /\
+  ao_opt_producer dfg (ao_resolve_iszero_inst live i) = NONE /\
+  out = ao_transform_inst dfg ra s.vs_current_bb s.vs_inst_idx live fr i /\
+  fr "xor" = fr "not" /\ SND (fr "not") <> SND (fr "iz") /\
+  ~MEM (SND (fr "not")) (fn_ir_vars f0) /\
+  ~MEM (SND (fr "iz")) (fn_ir_vars f0) /\
+  ao_same_frame s t /\
+  (!u x. MEM u out /\ MEM (Var x) u.inst_operands /\ MEM x (fn_ir_vars f0) ==>
+     lookup_var x s = lookup_var x t) /\
+  (!e. step_inst k ctx i s <> Error e) ==>
+  lift_result
+    (\s' t'. ao_same_frame s' t' /\
+       !x. MEM x i.inst_outputs ==>
+         ao_main_lookup (~(i.inst_opcode = OR /\ ao_all_truthy dfg i))
+           (lookup_var x s') (lookup_var x t'))
+    (execution_equiv UNIV) (execution_equiv UNIV)
+    (step_inst k ctx i s) (ao_cmp_exec_chunk k ctx out t)
+Proof
+  cheat
+QED
+
+(* That chunk is a place, the output truthy where the or is rewritten to
+   one. *)
+Theorem ao_peephole_place:
+  wf_function f0 /\ wf_ssa f0 /\ fn_inst_wf f0 /\ all_reachable f0 /\
+  ao_ranges_sound ctx f0 s0 ra /\
+  MEM bb f0.fn_blocks /\ get_instruction bb idx = SOME i /\
+  ao_place_inv ctx f0 s0 truthy flipped
+    ((bb.bb_label,idx,i.inst_id)::rest) g supply /\
+  ao_alloc_fresh supply = (fr,supply') /\
+  MEM i.inst_opcode
+    [SHL; SHR; SAR; SIGNEXTEND; Exp; ADD; SUB; XOR; AND; MUL;
+     Div; SDIV; Mod; SMOD; OR; EQ] /\
+  live = ao_live_targets (dfg_build_function g)
+           (ao_compute_fn_iszero_targets f0) /\
+  inst = ao_resolve_iszero_inst live i /\
+  dfg = dfg_build_function (ao_put i.inst_id [inst] g) /\
+  ao_opt_producer dfg inst = NONE ==>
+  ao_place ctx f0 s0
+    (ao_value_rel
+       (if i.inst_opcode = OR /\ ao_all_truthy dfg i
+        then truthy UNION set i.inst_outputs else truthy) flipped)
+    bb i (ao_transform_inst dfg ra bb.bb_label idx live fr i)
+Proof
+  cheat
+QED
+
+(* ===== The visits ===== *)
+
+(* The function a visit reads its uses and producers from: g with the visited
+   instruction resolved.  It is the visit's result, but for the supply, where
+   no rule rewrites the instruction. *)
+Theorem ao_resolve_step:
+  wf_function f0 /\ wf_ssa f0 /\ fn_inst_wf f0 /\ all_reachable f0 /\
+  ao_place_inv ctx f0 s0 truthy flipped (p::rest) g supply /\
+  FIND (\i. i.inst_id = SND (SND p)) (fn_insts g) = SOME i /\
+  inst = ao_resolve_iszero_inst
+           (ao_live_targets (dfg_build_function g)
+              (ao_compute_fn_iszero_targets f0)) i ==>
+  ?truthy'.
+    truthy SUBSET truthy' /\
+    ao_place_inv ctx f0 s0 truthy' flipped rest
+      (ao_put i.inst_id [inst] g) supply
+Proof
+  cheat
+QED
+
+(* ao_visit_tracks at one visit, of a BALANCE or a SIGNEXTEND the producer
+   arm answers.  The producer arm reads no range.  Its SELFBALANCE arm takes
+   its value from f0's run, not from ao_place_producer_value: the new
+   instruction reads no variable, so ao_place ties the target state to none. *)
+Theorem ao_visit_producer_tracks:
+  wf_function f0 /\ wf_ssa f0 /\ fn_inst_wf f0 /\ all_reachable f0 /\
+  ao_place_inv ctx f0 s0 truthy flipped (p::rest) g supply /\
+  FIND (\i. i.inst_id = SND (SND p)) (fn_insts g) = SOME i /\
+  (i.inst_opcode = BALANCE \/ i.inst_opcode = SIGNEXTEND) /\
+  inst = ao_resolve_iszero_inst
+           (ao_live_targets (dfg_build_function g)
+              (ao_compute_fn_iszero_targets f0)) i /\
+  ao_opt_producer (dfg_build_function (ao_put i.inst_id [inst] g)) inst =
+    SOME out /\
+  ao_visit ra (ao_compute_fn_iszero_targets f0) (g,supply) p =
+    (g',supply') ==>
+  ?truthy' flipped'.
+    truthy SUBSET truthy' /\ flipped SUBSET flipped' /\
+    ao_place_inv ctx f0 s0 truthy' flipped' rest g' supply'
+Proof
+  cheat
+QED
+
+(* Off the comparator arm a visit is one put: no flip follows it. *)
+Theorem ao_visit_one_put:
+  FIND (\i. i.inst_id = id) (fn_insts g) = SOME i /\
+  ~is_comparator i.inst_opcode /\ ao_alloc_fresh supply = (fr,supply') /\
+  live = ao_live_targets (dfg_build_function g) targets ==>
+  ao_visit ra targets (g,supply) (lbl,idx,id) =
+    (ao_put id
+       (ao_transform_inst
+          (dfg_build_function (ao_put id [ao_resolve_iszero_inst live i] g))
+          ra lbl idx live fr i) g, supply')
+Proof
+  cheat
+QED
+
+(* The EXTCODESIZE arm: the visit is the resolve. *)
+Theorem ao_visit_extcodesize_tracks:
+  wf_function f0 /\ wf_ssa f0 /\ fn_inst_wf f0 /\ all_reachable f0 /\
+  ao_place_inv ctx f0 s0 truthy flipped (p::rest) g supply /\
+  FIND (\i. i.inst_id = SND (SND p)) (fn_insts g) = SOME i /\
+  i.inst_opcode = EXTCODESIZE /\
+  ao_visit ra (ao_compute_fn_iszero_targets f0) (g,supply) p = (g',supply') ==>
+  ?truthy'.
+    truthy SUBSET truthy' /\
+    ao_place_inv ctx f0 s0 truthy' flipped rest g' supply'
+Proof
+  cheat
+QED
+
+(* The peephole arm, where the producer arm gives no answer. *)
+Theorem ao_visit_peephole_tracks:
+  wf_function f0 /\ wf_ssa f0 /\ fn_inst_wf f0 /\ all_reachable f0 /\
+  ao_ranges_sound ctx f0 s0 ra /\
+  ao_place_inv ctx f0 s0 truthy flipped (p::rest) g supply /\
+  FIND (\i. i.inst_id = SND (SND p)) (fn_insts g) = SOME i /\
+  MEM i.inst_opcode
+    [SHL; SHR; SAR; SIGNEXTEND; Exp; ADD; SUB; XOR; AND; MUL;
+     Div; SDIV; Mod; SMOD; OR; EQ] /\
+  inst = ao_resolve_iszero_inst
+           (ao_live_targets (dfg_build_function g)
+              (ao_compute_fn_iszero_targets f0)) i /\
+  ao_opt_producer (dfg_build_function (ao_put i.inst_id [inst] g)) inst =
+    NONE /\
+  ao_visit ra (ao_compute_fn_iszero_targets f0) (g,supply) p = (g',supply') ==>
+  ?truthy'.
+    truthy SUBSET truthy' /\
+    ao_place_inv ctx f0 s0 truthy' flipped rest g' supply'
+Proof
+  cheat
+QED
+
+(* The identity arm: every opcode no rule rewrites.  The visit is the
+   resolve. *)
+Theorem ao_visit_identity_tracks:
+  wf_function f0 /\ wf_ssa f0 /\ fn_inst_wf f0 /\ all_reachable f0 /\
+  ao_place_inv ctx f0 s0 truthy flipped (p::rest) g supply /\
+  FIND (\i. i.inst_id = SND (SND p)) (fn_insts g) = SOME i /\
+  ~is_comparator i.inst_opcode /\
+  ~MEM i.inst_opcode
+    [BALANCE; EXTCODESIZE; SHL; SHR; SAR; SIGNEXTEND; Exp; ADD; SUB; XOR; AND;
+     MUL; Div; SDIV; Mod; SMOD; OR; EQ] /\
+  ao_visit ra (ao_compute_fn_iszero_targets f0) (g,supply) p = (g',supply') ==>
+  ?truthy'.
+    truthy SUBSET truthy' /\
+    ao_place_inv ctx f0 s0 truthy' flipped rest g' supply'
+Proof
+  cheat
+QED
+
+(* If the comparator arm keeps every place in step with f0, every visit
+   does. *)
+Theorem ao_visit_tracks_all:
+  !ctx f0 s0 ra.
+    ao_visit_tracks ctx f0 s0 ra is_comparator ==>
+    ao_visit_tracks ctx f0 s0 ra (K T)
+Proof
+  cheat
+QED
+
+(* ===== The fold ===== *)
+
+Theorem ao_fold_tracks:
+  !rest truthy flipped g supply g' supply'.
+    wf_function f0 /\ wf_ssa f0 /\ fn_inst_wf f0 /\ all_reachable f0 /\
+    ao_ranges_sound ctx f0 s0 ra /\
+    ao_visit_tracks ctx f0 s0 ra (K T) /\
+    ao_place_inv ctx f0 s0 truthy flipped rest g supply /\
+    FOLDL (ao_visit ra (ao_compute_fn_iszero_targets f0)) (g,supply) rest =
+      (g',supply') ==>
+    ?truthy' flipped'.
+      truthy SUBSET truthy' /\ flipped SUBSET flipped' /\
+      ao_place_inv ctx f0 s0 truthy' flipped' [] g' supply'
+Proof
+  cheat
+QED
+
+(* The fold of the pass on fn, before its last sweep.  The comparator arm is
+   the one hypothesis. *)
+Theorem ao_fold_wf:
+  wf_function fn /\ wf_ssa fn /\ fn_inst_wf fn /\ all_reachable fn /\
+  EVERY o2_label_positions_ok (fn_insts fn) /\
+  ir_supply_inst_ok supply /\ ir_supply_covers_fn supply fn /\
+  f0 = ao_offset_function fn /\
+  (!ctx s0. ao_visit_tracks ctx f0 s0 (range_analyze fn) is_comparator) /\
+  FOLDL (ao_visit (range_analyze fn) (ao_compute_fn_iszero_targets f0))
+    (f0,supply) (ao_places f0) = (g,supply') ==>
+  wf_function g /\ wf_ssa g /\ fn_inst_wf g
+Proof
+  cheat
+QED
+
+(* The run of the function carried against f0's, at any point of the fold; the
+   end run is rest = [].  supply0 is the supply the fold starts from.  The
+   relation at OK is the one of ao_transform_function_correct; run_blocks
+   never ends there. *)
+Theorem ao_place_inv_run:
+  wf_function f0 /\ wf_ssa f0 /\ fn_inst_wf f0 /\ all_reachable f0 /\
+  ao_place_inv ctx f0 s0 {} {} (ao_places f0) f0 supply0 /\
+  ao_place_inv ctx f0 s0 truthy flipped rest g supply ==>
+  (?e. run_blocks fuel ctx f0 s0 = Error e) \/
+  lift_result
+    (state_equiv (set supply.irs_used_vars DIFF set supply0.irs_used_vars))
+    (execution_equiv UNIV) (execution_equiv UNIV)
+    (run_blocks fuel ctx f0 s0) (run_blocks fuel ctx g s0)
+Proof
+  cheat
+QED

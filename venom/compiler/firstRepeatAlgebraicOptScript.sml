@@ -148,7 +148,14 @@ Proof
   cheat
 QED
 
-(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
+(* TO DELETE - nothing cites it once the pass is one fold.
+Triviality cmp_phase_carry:
+  ALL_DISTINCT (fn_labels fn) /\ fn_inst_ids_distinct fn /\
+  EVERY bb_well_formed fn.fn_blocks /\ ir_supply_inst_ok s /\
+  fn_first_repeat_preds_bounded fn /\ fn_first_repeat_phis_non_degenerate fn /\
+  ao_cmp_flip_function_supply (dfg_build_function fn) s fn = (fn',s') ==>
+  ALL_DISTINCT (fn_labels fn') /\
+  fn_first_repeat_preds_bounded fn' /\ fn_first_repeat_phis_non_degenerate fn'
 Proof
   strip_tac >>
   Cases_on `ao_cmp_flip_scan (dfg_build_function fn) (fn_insts fn)` >>
@@ -186,17 +193,6 @@ Proof
   drule_all ao_cmp_nonphi_chunk >> gvs[EVERY_MEM] >> metis_tac[]
 QED
 *)
-Triviality cmp_phase_carry:
-  ALL_DISTINCT (fn_labels fn) /\ fn_inst_ids_distinct fn /\
-  EVERY bb_well_formed fn.fn_blocks /\ ir_supply_inst_ok s /\
-  fn_first_repeat_preds_bounded fn /\ fn_first_repeat_phis_non_degenerate fn /\
-  set insts SUBSET set (fn_insts fn) /\
-  ao_cmp_flip_function_supply (dfg_build_function fn) s insts fn = (fn',s') ==>
-  ALL_DISTINCT (fn_labels fn') /\
-  fn_first_repeat_preds_bounded fn' /\ fn_first_repeat_phis_non_degenerate fn'
-Proof
-  cheat
-QED
 
 Triviality post_cmp_phase_carry:
   ALL_DISTINCT (fn_labels fn) /\

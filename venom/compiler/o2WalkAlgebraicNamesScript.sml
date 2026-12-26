@@ -73,7 +73,17 @@ Proof
   drule fresh_ir_var_contract >> strip_tac >> gvs[IS_PREFIX_APPEND] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
+(* TO DELETE - nothing cites it once the pass is one fold.
+Theorem ao_cmp_inst_vars[local]:
+  ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts mid)) /\
+  MEM i (fn_insts mid) /\
+  ao_cmp_flip_scan (dfg_build_function mid) (fn_insts mid) = (fs,rs,ins) /\
+  ao_name_inserts_supply s ins = (ns,t) /\
+  (!v. MEM v (inst_ir_vars i) ==> P v) /\
+  (!v. isPREFIX "formal_var_" v ==> P v) /\
+  (i.inst_opcode = ASSERT ==> LENGTH i.inst_operands = 1) /\
+  MEM out (ao_cmp_flip_apply_inst fs rs ns i) ==>
+  !v. MEM v (inst_ir_vars out) ==> P v
 Proof
   strip_tac >>
   Cases_on `ALOOKUP fs i.inst_id`
@@ -101,22 +111,18 @@ Proof
   metis_tac[]
 QED
 *)
-Theorem ao_cmp_inst_vars[local]:
-  ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts mid)) /\
-  MEM i (fn_insts mid) /\
-  set insts SUBSET set (fn_insts mid) /\
-  ao_cmp_flip_scan (dfg_build_function mid) insts = (fs,rs,ins) /\
-  ao_name_inserts_supply s ins = (ns,t) /\
-  (!v. MEM v (inst_ir_vars i) ==> P v) /\
-  (!v. isPREFIX "formal_var_" v ==> P v) /\
-  (i.inst_opcode = ASSERT ==> LENGTH i.inst_operands = 1) /\
-  MEM out (ao_cmp_flip_apply_inst fs rs ns i) ==>
-  !v. MEM v (inst_ir_vars out) ==> P v
-Proof
-  cheat
-QED
 
-(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
+(* TO DELETE - nothing cites it once the pass is one fold.
+Theorem ao_cmp_function_vars_ids[local]:
+  fn_inst_ids_distinct mid /\ ir_supply_inst_ok s /\
+  EVERY (\i. i.inst_opcode = ASSERT ==> LENGTH i.inst_operands = 1) (fn_insts mid) /\
+  EVERY (\i. !v. MEM v (inst_ir_vars i) ==> P v) (fn_insts mid) /\
+  (!v. isPREFIX "formal_var_" v ==> P v) /\
+  ao_cmp_flip_function_supply (dfg_build_function mid) s mid = (dst,t) ==>
+  EVERY (\i. !v. MEM v (inst_ir_vars i) ==> P v) (fn_insts dst) /\
+  (!i. MEM i (fn_insts dst) ==>
+    MEM i.inst_id (MAP (\j. j.inst_id) (fn_insts mid)) \/ s.irs_next_inst <= i.inst_id) /\
+  ir_supply_inst_ok t
 Proof
   strip_tac >>
   Cases_on `ao_cmp_flip_scan (dfg_build_function mid) (fn_insts mid)` >>
@@ -143,20 +149,6 @@ Proof
   metis_tac[ao_cmp_named_supply_contract]
 QED
 *)
-Theorem ao_cmp_function_vars_ids[local]:
-  fn_inst_ids_distinct mid /\ ir_supply_inst_ok s /\
-  EVERY (\i. i.inst_opcode = ASSERT ==> LENGTH i.inst_operands = 1) (fn_insts mid) /\
-  EVERY (\i. !v. MEM v (inst_ir_vars i) ==> P v) (fn_insts mid) /\
-  (!v. isPREFIX "formal_var_" v ==> P v) /\
-  set insts SUBSET set (fn_insts mid) /\
-  ao_cmp_flip_function_supply (dfg_build_function mid) s insts mid = (dst,t) ==>
-  EVERY (\i. !v. MEM v (inst_ir_vars i) ==> P v) (fn_insts dst) /\
-  (!i. MEM i (fn_insts dst) ==>
-    MEM i.inst_id (MAP (\j. j.inst_id) (fn_insts mid)) \/ s.irs_next_inst <= i.inst_id) /\
-  ir_supply_inst_ok t
-Proof
-  cheat
-QED
 
 Theorem ao_post_cmp_inst_vars_ids[local]:
   (ao_post_flip_cmp_inst i).inst_id = i.inst_id /\

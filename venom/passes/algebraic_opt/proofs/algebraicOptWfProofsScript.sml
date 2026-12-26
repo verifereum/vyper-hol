@@ -376,6 +376,19 @@ Proof
    metis_tac[])
 QED
 
+(* The wide form: a terminator may be rewritten, not only kept. *)
+Theorem ao_expand_insts_well_formed_wide:
+  (!i. MEM i insts ==>
+    f i <> [] /\
+    EVERY (\j. (j.inst_opcode = PHI <=> i.inst_opcode = PHI) /\
+               (is_terminator j.inst_opcode = is_terminator i.inst_opcode)) (f i) /\
+    (is_terminator i.inst_opcode ==> LENGTH (f i) = 1)) /\
+  bb_well_formed (bb with bb_instructions := insts) ==>
+  bb_well_formed (bb with bb_instructions := FLAT (MAP f insts))
+Proof
+  cheat
+QED
+
 Theorem ao_cmp_flip_apply_inst_id_origin:
   MEM j (ao_cmp_flip_apply_inst flips removes named i) ==>
   j.inst_id = i.inst_id \/
