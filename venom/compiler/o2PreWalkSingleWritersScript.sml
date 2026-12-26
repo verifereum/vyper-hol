@@ -120,11 +120,12 @@ Proof
     (simp[ircf_transform_function_def, pairTheory.UNCURRY, LET_THM] >>
      rpt strip_tac >> pairarg_tac >> simp[]) >>
   gvs[ricf_transform_function_fn_name] >> strip_tac >>
-  qmatch_goalsub_abbrev_tac `ricf_transform_function _ _ _ _ mid` >>
+  qmatch_asmsub_abbrev_tac `ricf_transform_function _ _ _ _ mid` >>
+  rename1 `ricf_transform_function _ _ _ _ mid = SOME next_fn` >>
   `fn_inst_ids_distinct mid /\ icf_outputs_single_def ops mid` by
     simp[Abbr `mid`, ircf_transform_function_inst_ids_distinct,
          ircf_transform_function_single_writers] >>
-  mp_tac (Q.INST [`fn` |-> `mid`,
+  mp_tac (Q.INST [`fn` |-> `mid`, `fn'` |-> `next_fn`,
     `rule` |-> `copyForwardingBlockDefs$icf_pin_block observed'.cu_context.ctx_functions`,
     `fn_meta` |-> `icf_fn_meta_of observed'.cu_context`,
     `ctx_fns` |-> `observed'.cu_context.ctx_functions`,
@@ -210,26 +211,27 @@ Proof
 QED
 
 Triviality ricf_nonassign_writers:
-  fn_inst_ids_distinct f /\ fn_nonassign_outputs_single_def f ==>
-  fn_nonassign_outputs_single_def (ricf_transform_function rule meta fns rma f)
+  fn_inst_ids_distinct f /\ fn_nonassign_outputs_single_def f /\
+  ricf_transform_function rule meta fns rma f = SOME out ==>
+  fn_nonassign_outputs_single_def out
 Proof
   strip_tac >>
   irule (BETA_RULE (Q.INST [`keep` |-> `\cur.
       fn_inst_ids_distinct cur /\ fn_nonassign_outputs_single_def cur`,
     `out_ok` |-> `fn_nonassign_outputs_single_def`] ricf_transform_invariant)) >>
-  simp[] >> conj_tac
-  >- (rpt gen_tac >> strip_tac >> drule_all ricf_step_edits >>
-      disch_then (qspec_then `rule` strip_assume_tac) >> conj_tac
-      >- (drule ricf_function_edit_ids >> fs[fn_inst_ids_distinct_def, fn_insts_def,
-            fn_insts_blocks_map_id]) >>
-      irule nonassign_writers_edit >> qexists_tac `cur` >> simp[] >>
-      drule ricf_function_edit_insts >>
-      fs[LIST_REL_EL_EQN, ricf_inst_edit_def, ricf_outputs_edit_def] >>
-      strip_tac >> gen_tac >> strip_tac >> res_tac >> gvs[]) >>
-  simp[fn_nonassign_outputs_single_def_filter, fn_insts_clear_nops_filter,
-       MEM_FILTER] >> rpt strip_tac >>
-  once_rewrite_tac[FILTER_COMM] >>
-  `FILTER (\j. MEM v j.inst_outputs) (fn_insts cur) = [inst]` by metis_tac[] >> simp[]
+  first_assum (irule_at Any) >> simp[] >> conj_tac
+  >- (simp[fn_nonassign_outputs_single_def_filter, fn_insts_clear_nops_filter,
+           MEM_FILTER] >> rpt strip_tac >>
+      once_rewrite_tac[FILTER_COMM] >>
+      `FILTER (\j. MEM v j.inst_outputs) (fn_insts cur) = [inst]` by metis_tac[] >> simp[]) >>
+  rpt gen_tac >> strip_tac >> drule_all_then strip_assume_tac ricf_step_edits >>
+  conj_tac
+  >- (drule ricf_function_edit_ids >> fs[fn_inst_ids_distinct_def, fn_insts_def,
+        fn_insts_blocks_map_id]) >>
+  irule nonassign_writers_edit >> qexists_tac `cur` >> simp[] >>
+  drule ricf_function_edit_insts >>
+  fs[LIST_REL_EL_EQN, ricf_inst_edit_def, ricf_outputs_edit_def] >>
+  strip_tac >> gen_tac >> strip_tac >> res_tac >> gvs[]
 QED
 
 Triviality first_repeat_preds_cfg:

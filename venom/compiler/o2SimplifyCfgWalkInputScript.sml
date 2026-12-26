@@ -424,8 +424,9 @@ Proof
           simp[] >> strip_tac >> simp[] >> metis_tac[BETA_RULE output_map_every])
       >- (rpt strip_tac >>
           drule_all_then strip_assume_tac (BETA_RULE ricf_pre_walk_fn_shape) >>
+          rename1 `ricf_transform_function _ _ _ _ fn = SOME next_fn` >>
           mp_tac (BETA_RULE (Q.INST [`input_ctx` |-> `unit.cu_context`,
-            `f` |-> `fn`, `extra` |-> `K (K T)`] ricf_transform_shape_with)) >>
+            `f` |-> `fn`, `out` |-> `next_fn`, `extra` |-> `K (K T)`] ricf_transform_shape_with)) >>
           simp[] >> strip_tac >> simp[] >> metis_tac[BETA_RULE output_map_every]) >>
       fs[o1_ctx_shape_at_def, o1_fn_shape_at_def, EVERY_MEM] >> metis_tac[]) >>
   simp[EVERY_MEM, o1_fn_shape_at_def] >> metis_tac[]
