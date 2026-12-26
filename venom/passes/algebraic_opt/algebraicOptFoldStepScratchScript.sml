@@ -2166,7 +2166,166 @@ Theorem ao_visit_producer_tracks:
     truthy SUBSET truthy' /\ flipped SUBSET flipped' /\
     ao_place_inv ctx f0 s0 truthy' flipped' rest g' supply'
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >> drule_all ao_resolve_step >> strip_tac >>
+  drule venomInstTheory.FIND_MEM >> strip_tac >>
+  drule venomInstTheory.FIND_P >> disch_then (assume_tac o CONV_RULE BETA_CONV) >>
+  qpat_assum `ao_place_inv _ _ _ _ flipped (_::rest) g supply`
+    (strip_assume_tac o REWRITE_RULE [ao_place_inv_def, ao_fold_shape_def]) >>
+  `MEM p (ao_places f0)` by metis_tac[MEM_APPEND, MEM] >>
+  `?bb src. MEM bb f0.fn_blocks /\ MEM src bb.bb_instructions /\ src.inst_id = i.inst_id` by
+    (PairCases_on `p` >> fs[] >> drule ao_places_member >> strip_tac >>
+     fs[get_instruction_def, AllCaseEqs()] >> metis_tac[EL_MEM]) >>
+  `i = src` by
+    (drule_all LIST_REL_MEM_IMP >> disch_then (strip_assume_tac o BETA_RULE) >>
+     drule_all LIST_REL_MEM_IMP >> disch_then (strip_assume_tac o BETA_RULE) >>
+     rename1 `ao_place _ _ _ _ _ _ chunk` >>
+     qpat_assum `ao_place _ _ _ _ _ _ chunk`
+       (strip_assume_tac o cj 6 o REWRITE_RULE [ao_place_def]) >>
+     `MEM j (fn_insts g)` by metis_tac[MEM_FLAT, MEM_fn_insts] >>
+     `j = i` by metis_tac[fn_insts_id_unique] >> gvs[] >>
+     qpat_x_assum `ao_waiting _ _ _ _`
+       (strip_assume_tac o REWRITE_RULE [ao_waiting_def]) >> gvs[]) >>
+  qpat_x_assum `i = src` (SUBST_ALL_TAC o SYM) >>
+  `inst_wf i` by metis_tac[fn_inst_wf_def, MEM_fn_insts] >>
+  `?y. i.inst_outputs = [y]` by
+    (qpat_assum `i.inst_opcode = BALANCE \/ _` strip_assume_tac >>
+     fs[inst_wf_def, LENGTH_EQ_NUM_compute]) >>
+  `inst.inst_opcode = i.inst_opcode /\ inst.inst_id = i.inst_id /\
+    inst.inst_outputs = i.inst_outputs` by fs[ao_resolve_iszero_inst_def] >>
+  qabbrev_tac `live = ao_live_targets (dfg_build_function g) (ao_compute_fn_iszero_targets f0)` >>
+  qabbrev_tac `dfg = dfg_build_function (ao_put i.inst_id [inst] g)` >>
+  `?a. out = [a] /\ a.inst_outputs = i.inst_outputs /\ a.inst_id = i.inst_id /\
+      MEM a.inst_opcode [BALANCE;SELFBALANCE;ASSIGN]` by
+    (qpat_assum `i.inst_opcode = BALANCE \/ _` strip_assume_tac >>
+     qpat_x_assum `ao_opt_producer dfg inst = SOME out` mp_tac >>
+     asm_simp_tac (srw_ss()) [ao_opt_producer_def, AllCaseEqs()] >> strip_tac >> gvs[]) >>
+  `ao_post_flip_result [a] = [a]` by
+    (Cases_on `a.inst_operands` >> simp[ao_post_flip_result_def, ao_post_flip_inst_def] >>
+     Cases_on `t` >> simp[ao_post_flip_inst_def] >> Cases_on `t'` >>
+     fs[ao_post_flip_inst_def, MEM]) >>
+  Cases_on `ao_alloc_fresh supply` >> rename1 `ao_alloc_fresh supply = (fr,next)` >>
+  `!lbl idx. ao_transform_inst dfg ra lbl idx live fr i = out` by
+    (simp_tac bool_ss [ao_transform_inst_def, LET_THM] >>
+     qpat_assum `inst = ao_resolve_iszero_inst _ i` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
+     qpat_assum `i.inst_opcode = BALANCE \/ _` strip_assume_tac >> fs[]) >>
+  `out = [inst] ==> ao_place_inv ctx f0 s0 truthy' flipped rest (ao_put i.inst_id out g) next` by
+    metis_tac[ao_place_inv_fresh] >>
+  `out <> [inst] ==> ao_place ctx f0 s0 (ao_value_rel truthy flipped) bb i out` by (strip_tac >>
+  `?v prod. dfg_get_def dfg v = SOME prod /\ MEM (Var v) inst.inst_operands /\
+      (i.inst_opcode = SIGNEXTEND /\
+       (?w inner op. inst.inst_operands = [Lit w;Var v] /\ a.inst_opcode = ASSIGN /\
+          a.inst_operands = [Var v] /\ prod.inst_opcode = SIGNEXTEND /\
+          prod.inst_operands = [Lit inner;op] /\ inner <=+ w) \/
+       i.inst_opcode = BALANCE /\ inst.inst_operands = [Var v] /\
+       a.inst_opcode = SELFBALANCE /\ a.inst_operands = [] /\ prod.inst_opcode = ADDRESS)` by
+    (qpat_assum `i.inst_opcode = BALANCE \/ _` strip_assume_tac >>
+     qpat_x_assum `ao_opt_producer dfg inst = SOME out` mp_tac >>
+     asm_simp_tac (srw_ss()) [ao_opt_producer_def, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
+     metis_tac[MEM]) >>
+  `MEM inst (fn_insts (ao_put i.inst_id [inst] g))` by metis_tac[ao_put_member, MEM] >>
+  `v NOTIN truthy' UNION flipped` by
+    (qpat_assum `ao_place_inv _ _ _ truthy' flipped rest (ao_put _ _ _) supply`
+      (strip_assume_tac o REWRITE_RULE [ao_place_inv_def, ao_fold_shape_def]) >>
+     res_tac >> gvs[is_truthy_inst_def]) >>
+  `def_available_at f0 bb (SOME i) v` by
+    (qpat_assum `inst = ao_resolve_iszero_inst _ i` (mp_tac o AP_TERM ``\u:instruction. u.inst_operands``) >>
+     simp_tac (srw_ss()) [ao_resolve_iszero_inst_def] >>
+     disch_then (fn eq => qpat_assum `MEM (Var v) inst.inst_operands` (mp_tac o REWRITE_RULE [eq])) >>
+     simp_tac (srw_ss()) [MEM_MAP] >> disch_then (qx_choose_then `orig` strip_assume_tac) >>
+     irule ao_live_resolved_available >> asm_simp_tac bool_ss [] >>
+     qexistsl_tac [`dfg_build_function g`, `orig`, `i.inst_opcode`] >>
+     simp[Abbr `live`] >> rpt strip_tac >>
+     qpat_assum `wf_ssa f0` (mp_tac o REWRITE_RULE [wf_ssa_def, def_dominates_uses_def]) >>
+     strip_tac >> first_x_assum (qspecl_then [`bb`, `i`] mp_tac) >>
+     simp[is_phi_inst_def] >> metis_tac[]) >>
+  `MEM v (fn_ir_vars f0)` by (fs[def_available_at_def, fn_ir_vars_member] >> qexistsl_tac [`def_bb`,`def_inst`] >> simp[]) >>
+  `!n k s t. ao_source_prefix ctx f0 s0 n k F s /\ ao_same_frame s t /\
+     (a.inst_opcode = ASSIGN ==> lookup_var v t = lookup_var v s) /\ (!e. step_inst k ctx i s <> Error e) /\
+     lookup_block s.vs_current_bb f0.fn_blocks = SOME bb /\ get_instruction bb s.vs_inst_idx = SOME i ==>
+     lift_result (\s' t'. ao_same_frame s' t' /\ !x. MEM x i.inst_outputs ==>
+                ao_value_rel truthy flipped x (lookup_var x s') (lookup_var x t'))
+       (execution_equiv UNIV) (execution_equiv UNIV)
+        (step_inst k ctx i s) (ao_cmp_exec_chunk k ctx [a] t)` by
+  (rpt gen_tac >> strip_tac >>
+  `lift_result (\u w. ao_same_frame u w /\ !x. MEM x i.inst_outputs ==> lookup_var x u = lookup_var x w)
+     (execution_equiv UNIV) (execution_equiv UNIV) (step_inst k ctx i s) (step_inst k ctx inst s)` by
+    (mp_tac (Q.INST [`dfg` |-> `dfg_build_function g`, `t` |-> `s`] ao_resolve_inst_step) >>
+     asm_simp_tac (srw_ss()) [GSYM (REWRITE_RULE [markerTheory.Abbrev_def]
+       (ASSUME ``Abbrev (live = ao_live_targets (dfg_build_function g) (ao_compute_fn_iszero_targets f0))``)),
+       ao_same_frame_def, stateEquivPropsTheory.state_equiv_refl, is_truthy_inst_def, ao_main_lookup_def] >>
+     impl_tac >- first_assum ACCEPT_TAC >> simp[]) >>
+  `y NOTIN flipped` by
+    (strip_tac >> qpat_assum `!x. x IN flipped ==> _` drule >> strip_tac >> rename1 `MEM j (fn_insts f0)` >>
+     `MEM i (fn_insts f0)` by metis_tac[MEM_fn_insts] >>
+     `j = i` by (MATCH_MP_TAC (Q.SPECL [`f0`,`j`,`i`,`y`] allocaRemapSSATheory.ssa_unique_output) >> fs[wf_ssa_def]) >> fs[]) >>
+  Cases_on `lookup_var v s`
+  >- (`step_inst k ctx inst s = Error "undefined operand"` by
+        (simp[step_inst_non_invoke, step_inst_base_opcode_eqs, exec_pure2_def, exec_read1_def, eval_operand_def] >> fs[]) >>
+      metis_tac[analysisSimProofsBaseTheory.lift_result_error_left]) >>
+  rename1 `lookup_var v s = SOME value` >>
+  qpat_x_assum `lift_result _ _ _ _ (step_inst k ctx inst s)` mp_tac >>
+  Cases_on `step_inst k ctx i s` >>
+  simp[step_inst_non_invoke, step_inst_base_opcode_eqs, exec_pure2_def, exec_read1_def,
+       eval_operand_def] >> fs[lift_result_def] >> strip_tac >>
+  mp_tac (Q.INST [`g` |-> `ao_put i.inst_id [inst] g`, `reader` |-> `inst`, `v` |-> `v`, `t` |-> `s`,
+    `producer` |-> `prod`, `truthy` |-> `truthy'`, `value` |-> `value`] ao_place_producer_value) >>
+  simp_tac bool_ss [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] (ASSUME ``Abbrev (dfg = dfg_build_function (ao_put i.inst_id [inst] g))``))] >>
+  asm_simp_tac (srw_ss()) [ao_value_rel_def, ao_main_lookup_def,
+    ao_same_frame_def, stateEquivPropsTheory.state_equiv_refl] >>
+  impl_tac >- (qpat_assum `inst = ao_resolve_iszero_inst live i` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
+               first_assum ACCEPT_TAC) >> strip_tac >>
+  `s.vs_call_ctx = t.vs_call_ctx /\ s.vs_accounts = t.vs_accounts` by
+    fs[ao_same_frame_def, state_equiv_def, execution_equiv_def, stateFrameTheory.execution_frame_def] >>
+  simp[ao_cmp_exec_chunk_single, step_inst_non_invoke, step_inst_base_opcode_eqs,
+       exec_read0_def, eval_operand_def] >> fs[lift_result_def] >>
+  TRY (qpat_x_assum `!outer. inner <=+ outer ==> _` (qspec_then `w` mp_tac) >> simp[] >> strip_tac) >>
+  `w2w (w2w t.vs_call_ctx.cc_address : bytes32) = t.vs_call_ctx.cc_address` by wordsLib.WORD_DECIDE_TAC >>
+  fs[ao_same_frame_def, state_equiv_def, execution_equiv_def, stateFrameTheory.execution_frame_def,
+     lookup_var_def, update_var_def, finite_mapTheory.FLOOKUP_UPDATE]) >>
+  simp[ao_place_def, is_terminator_def, EL_CONS, ao_value_rel_def, ao_main_lookup_def,
+       DISJ_IMP_THM, FORALL_AND_THM] >> fs[inst_wf_def] >> rpt strip_tac >>
+  `v NOTIN truthy` by metis_tac[SUBSET_DEF] >>
+  qpat_assum `!n k s t. ao_source_prefix _ _ _ _ _ _ _ /\ _ ==> _`
+    (qspecl_then [`n`,`k`,`s`,`t`] mp_tac) >> fs[ao_value_rel_def, ao_main_lookup_def]) >>
+  PairCases_on `p` >> fs[] >>
+  `~is_comparator i.inst_opcode` by fs[is_comparator_def] >>
+  `g' = ao_put i.inst_id out g /\ supply' = next` by
+    (mp_tac (Q.INST [`id` |-> `p2`, `lbl` |-> `p0`, `idx` |-> `p1`,
+       `supply'` |-> `next`, `targets` |-> `ao_compute_fn_iszero_targets f0`] ao_visit_one_put) >>
+     asm_simp_tac bool_ss [Abbr `live`] >>
+     qpat_assum `inst = _` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
+     qpat_assum `Abbrev (dfg = _)` (fn th => PURE_REWRITE_TAC
+       [GSYM (REWRITE_RULE [markerTheory.Abbrev_def, ASSUME ``i.inst_id = p2``] th)]) >>
+     simp[]) >>
+  qpat_x_assum `g' = _` SUBST_ALL_TAC >> qpat_x_assum `supply' = _` SUBST_ALL_TAC >>
+  (Cases_on `out = [inst]`
+   >- (qexistsl_tac [`truthy'`,`flipped`] >> simp[SUBSET_REFL] >> metis_tac[])
+   >- (`a.inst_opcode <> BALANCE /\ (a.inst_opcode = SELFBALANCE ==> a.inst_operands = [])` by
+        (conj_tac >> strip_tac >> Cases_on `i.inst_opcode = BALANCE` >>
+         qpat_x_assum `ao_opt_producer dfg inst = SOME _` mp_tac >>
+         asm_simp_tac (srw_ss()) [ao_opt_producer_def, AllCaseEqs()] >> rpt strip_tac >> gvs[]) >>
+      qexistsl_tac [`truthy`,`flipped`] >> simp[] >>
+      `MEM i (fn_insts f0)` by metis_tac[MEM_fn_insts] >>
+      mp_tac (Q.INST [`lbl` |-> `p0`, `idx` |-> `p1`, `id` |-> `i.inst_id`, `supply'` |-> `next`,
+        `targets` |-> `live`, `dfg0` |-> `dfg_build_function g`,
+        `g'` |-> `ao_put i.inst_id out g`, `rest` |-> `(p0,p1,i.inst_id)::rest`]
+        ao_place_inv_put_supply) >>
+      asm_simp_tac bool_ss [Abbr `live`] >> strip_tac >>
+      mp_tac (Q.INST [`p` |-> `(p0,p1,i.inst_id)`, `lbl` |-> `p0`, `idx` |-> `p1`,
+        `supply'` |-> `next`, `j` |-> `i`, `dfg0` |-> `dfg_build_function g`,
+        `targets` |-> `ao_live_targets (dfg_build_function g) (ao_compute_fn_iszero_targets f0)`]
+        ao_place_inv_put_reads) >>
+      asm_simp_tac bool_ss [pairTheory.SND] >> strip_tac >>
+      `!pre post. ao_waiting f0 (truthy UNION flipped) i (pre ++ [i] ++ post) ==>
+        ao_place ctx f0 s0 (ao_value_rel truthy flipped) bb i (pre ++ out ++ post)` by
+        (mp_tac (Q.INST [`lbl` |-> `p0`, `idx` |-> `p1`, `id` |-> `p2`, `j` |-> `i`]
+           ao_place_inv_slot) >> asm_simp_tac bool_ss [] >> rpt strip_tac >>
+         `pre ++ [i] ++ post = [i]` by (fs[] >> res_tac >> gvs[]) >>
+         qpat_x_assum `pre ++ [i] ++ post = [i]`
+           (strip_assume_tac o SIMP_RULE (srw_ss()) [APPEND_EQ_SING]) >> simp[] >> metis_tac[]) >>
+      irule ao_put_place_inv >> asm_simp_tac bool_ss [] >>
+      qexistsl_tac [`bb`, `g`, `i`, `i`, `out`, `(p0,p1,i.inst_id)`, `supply`, `truthy`] >>
+      fs[MEM, is_truthy_inst_def] >> res_tac >> fs[] >> metis_tac[]))
 QED
 
 (* The EXTCODESIZE arm: the visit is the resolve. *)
