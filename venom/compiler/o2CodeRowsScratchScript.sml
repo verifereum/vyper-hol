@@ -866,7 +866,7 @@ Proof
   ONCE_REWRITE_TAC[af_effective_base_def] >>
   Cases_on `cur = goal_base` >> gvs[] >>
   Cases_on `cur` >> gvs[] >>
-  BasicProvers.EVERY_CASE_TAC >> gvs[] >>
+  BasicProvers.EVERY_CASE_TAC >> TRY (first_assum ACCEPT_TAC) >> gvs[] >>
   rename1 `dfg_get_def dfg u = SOME prod` >>
   rename1 `P (af_effective_base dfg _ src goal_base)` >>
   (sg `!w. MEM (Var w) prod.inst_operands <=> src = Var w` >-
