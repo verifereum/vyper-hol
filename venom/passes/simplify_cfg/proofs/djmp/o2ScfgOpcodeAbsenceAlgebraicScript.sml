@@ -152,6 +152,15 @@ Proof
   cheat
 QED
 
+(* The scan's own flips never carry an excluded opcode. *)
+Theorem cmp_flip_scan_opcode_absence:
+  (excluded = MEMTOP \/ excluded = DJMP \/ excluded = ALLOCA \/ excluded = ADDRESS \/ excluded = SIGNEXTEND) /\
+  ao_cmp_flip_scan dfg xs = (flips,removes,inserts) ==>
+  !id op w orig. MEM (id,op,w,orig) flips ==> op <> excluded
+Proof
+  cheat
+QED
+
 Theorem apply_flip_opcode_absence:
   (excluded = MEMTOP \/ excluded = DJMP \/ excluded = ALLOCA \/ excluded = ADDRESS \/ excluded = SIGNEXTEND) /\
   (!id op w orig. MEM (id,op,w,orig) flips ==> op <> excluded) /\ i.inst_opcode <> excluded ==>
