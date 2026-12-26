@@ -784,30 +784,6 @@ Proof
   res_tac >> gvs[]
 QED
 
-(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
-Proof
-  simp[algebraicOptDefsTheory.ao_cmp_flip_function_supply_def] >>
-  pairarg_tac >> rpt strip_tac >> gvs[AllCaseEqs()] >>
-  `EVERY (\(id,opc,w,op). passSharedDefs$is_comparator opc) flips` by
-    (drule_at (Pat `algebraicOptDefs$ao_cmp_flip_scan _ _ = _`)
-       algebraicOptWfProofsTheory.ao_cmp_flip_scan_provenance >>
-     simp[EVERY_MEM, pairTheory.FORALL_PROD] >> metis_tac[]) >>
-  gvs[algebraicOptDefsTheory.ao_cmp_flip_apply_fn_def,
-      venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat,
-      MEM_FLAT, PULL_EXISTS, MEM_MAP] >>
-  drule_all ao_cmp_apply_invoke_origin >>
-  metis_tac[EVERY_MEM, pairTheory.FORALL_PROD]
-QED
-*)
-Triviality ao_cmp_flip_supply_invoke_origin:
-  set insts SUBSET set (fn_insts fn) /\
-  algebraicOptDefs$ao_cmp_flip_function_supply (dfg_build_function fn) s insts fn = (out,s') /\
-  MEM j (fn_insts out) /\ j.inst_opcode = INVOKE /\ j.inst_operands = Label name :: args ==>
-  MEM j (fn_insts fn)
-Proof
-  cheat
-QED
-
 Triviality ao_pre_flip_invoke_origin:
   (algebraicOptDefs$ao_pre_flip_inst i).inst_opcode = INVOKE ==>
   algebraicOptDefs$ao_pre_flip_inst i = i
@@ -927,45 +903,6 @@ Proof
   drule_all ao_producer_invoke_origin >> strip_tac >> gvs[]
 QED
 
-(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
-Proof
-  Induct >> simp[algebraicOptDefsTheory.ao_transform_insts_supply_def] >>
-  rpt gen_tac >> Cases_on `algebraicOptDefs$ao_alloc_fresh s` >>
-  simp[] >>
-  rename1 `algebraicOptDefs$ao_alloc_fresh s = (fr,s1)` >>
-  Cases_on `algebraicOptDefs$ao_transform_insts_supply dfg ra lbl
-    (algebraicOptDefs$ao_compute_iszero_targets all_insts) s1 (SUC idx) insts` >>
-  simp[] >> strip_tac >> gvs[] >>
-  metis_tac[ao_transform_inst_invoke]
-QED
-*)
-Triviality ao_transform_insts_supply_invoke:
-  algebraicOptDefs$ao_visit ra (algebraicOptDefs$ao_compute_iszero_targets all_insts)
-    (fn,s) p = (fn',s') /\
-  MEM j (fn_insts fn') /\ j.inst_opcode = INVOKE /\
-  j.inst_operands = Label name :: args ==>
-  ?i original. MEM i (fn_insts fn) /\ i.inst_opcode = INVOKE /\
-    i.inst_operands = Label name :: original
-Proof
-  cheat
-QED
-
-(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
-Proof
-  Induct >> simp[algebraicOptDefsTheory.ao_transform_blocks_supply_def,
-                 algebraicOptDefsTheory.ao_transform_block_supply_def] >>
-  rpt gen_tac >>
-  Cases_on `algebraicOptDefs$ao_transform_insts_supply dfg ra h.bb_label
-    (algebraicOptDefs$ao_compute_iszero_targets all_insts) s 0 h.bb_instructions` >>
-  simp[] >>
-  rename1 `algebraicOptDefs$ao_transform_insts_supply _ _ _ _ _ _ _ = (insts,s1)` >>
-  Cases_on `algebraicOptDefs$ao_transform_blocks_supply dfg ra
-    (algebraicOptDefs$ao_compute_iszero_targets all_insts) s1 bbs` >>
-  simp[] >> strip_tac >> gvs[]
-  >- (drule_all ao_transform_insts_supply_invoke >> metis_tac[]) >>
-  metis_tac[]
-QED
-*)
 Triviality ao_transform_blocks_supply_invoke:
   !ps fn s fn' s' bb j name args.
     FOLDL (algebraicOptDefs$ao_visit ra (algebraicOptDefs$ao_compute_iszero_targets all_insts))
@@ -978,27 +915,6 @@ Proof
   cheat
 QED
 
-(* PARKED FOR A TYPECHECK ONLY
-Proof
-  simp[algebraicOptDefsTheory.ao_transform_function_supply_def,
-       algebraicOptDefsTheory.ao_compute_fn_iszero_targets_def] >>
-  qmatch_goalsub_abbrev_tac `algebraicOptDefs$ao_transform_blocks_supply dfg ra targets s _` >>
-  BasicProvers.TOP_CASE_TAC >> simp[] >> BasicProvers.TOP_CASE_TAC >>
-  strip_tac >> gvs[Abbr `dfg`, Abbr `ra`, Abbr `targets`,
-    algebraicOptDefsTheory.ao_post_flip_cmp_function_def,
-    venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat,
-    MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
-  imp_res_tac ao_post_cmp_invoke_origin >>
-  gvs[] >>
-  drule_all (SIMP_RULE (srw_ss())
-    [venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat,
-     MEM_FLAT, MEM_MAP, PULL_EXISTS] ao_cmp_flip_supply_invoke_origin) >>
-  strip_tac >> gvs[] >>
-  drule_all ao_transform_blocks_supply_invoke >>
-  simp[MEM_MAP, PULL_EXISTS] >> rpt strip_tac >> gvs[MEM_MAP] >>
-  metis_tac[ao_offset_invoke_origin]
-QED
-*)
 Triviality ao_transform_function_supply_invoke:
   algebraicOptDefs$ao_transform_function_supply s fn = (out,s') /\
   MEM j (fn_insts out) /\ j.inst_opcode = INVOKE /\ j.inst_operands = Label name :: args ==>
