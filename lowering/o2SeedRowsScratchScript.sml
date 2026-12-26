@@ -24,7 +24,9 @@ Ancestors
   venomFnScheduleRunnerProps venomPipelineRunnerProps o2PassLabelRefs
   bodyFullIntCallReturnLayout[qualified] linkedStructMemorySize[qualified]
   vyperTypeContractContext[qualified] valueEncodingProps[qualified]
-  bodyIntCallRegisterCount[qualified]
+  bodyIntCallRegisterCount[qualified] bodyIntCallArgMetadataMods[qualified]
+  loweringParamPrefix[qualified] loweringShapeProps[qualified]
+  ctorDeployDefs[qualified] alist[qualified]
 
 val _ = Parse.hide "tops";
 
@@ -216,9 +218,33 @@ Proof
   cheat
 QED
 
-(* A source declaration's packaged callee opens with one PARAM per buffer and
-   declared parameter.  Intended suppliers: lower_vyper_unit_param_layout_ok
-   and compile_internal_entry_prefix_shape. *)
+Triviality raw_internal_callee_decl:
+  !mods src mut nr rr name args dflts ret body.
+    MEM (src,(mut,nr,rr,name,args,dflts,ret,body))
+      (unit_internal_fns mods ++ imported_ctors mods) ==>
+    ?decls vis. MEM (src,decls) mods /\ vis <> External /\
+      MEM (FunctionDecl vis mut nr rr name args dflts ret body) decls
+Proof
+  Induct >- simp[unit_internal_fns_def, imported_ctors_def] >>
+  qx_gen_tac `entry` >> PairCases_on `entry` >>
+  rename1 `(owner,decls)::mods` >>
+  Cases_on `FOLDR classify_function ([],[],NONE,NONE) decls` >>
+  rename1 `FOLDR classify_function ([],[],NONE,NONE) decls = classified` >>
+  PairCases_on `classified` >>
+  gvs[unit_internal_fns_def, imported_ctors_def, MEM_APPEND, MEM_MAP] >>
+  rpt gen_tac >> strip_tac
+  >- (gvs[] >> qexistsl_tac [`decls`, `Internal`] >> simp[] >>
+      qspec_then `decls` mp_tac loweringShapePropsTheory.classify_fold_internal >>
+      simp[] >> metis_tac[])
+  >- metis_tac[]
+  >- (Cases_on `owner` >> Cases_on `classified3` >> gvs[] >>
+      qexistsl_tac [`decls`, `Deploy`] >> simp[] >>
+      qspec_then `decls` mp_tac ctorDeployDefsTheory.classify_fold_ctor_mem >>
+      simp[] >> metis_tac[]) >>
+  metis_tac[]
+QED
+
+(* The selected declaration supplies the label and entry parameter layout. *)
 Theorem lowered_internal_callee_params:
   !deploy mods exps rp runtime_bc unit layouts addr art src f callee.
     ^compiled /\ ^internal_source /\
@@ -228,7 +254,22 @@ Theorem lowered_internal_callee_params:
     REPLICATE ((if ^callee_buffer then 1 else 0) + LENGTH ^param_types)
       PARAM ++ [RETPC_PARAM]
 Proof
-  cheat
+  rpt gen_tac >> PairCases_on `f` >> strip_tac >>
+  drule_then assume_tac vyperTypeContractContextTheory.check_contract_namespaces_ok >>
+  drule_then strip_assume_tac raw_internal_callee_decl >>
+  rename1 `MEM (src,decls) mods` >>
+  `ALOOKUP mods src = SOME decls` by
+    (irule alistTheory.ALOOKUP_ALL_DISTINCT_MEM >>
+     fs[contract_namespaces_ok_def]) >>
+  drule_all_then (strip_assume_tac o Q.SPEC `^struct_types`)
+    bodyIntCallArgMetadataModsTheory.selected_function_tables >>
+  `MEM callee unit.cu_context.ctx_functions` by
+    fs[reachable_ctx_def, MEM_FILTER] >>
+  qspecl_then [`deploy`, `mods`, `exps`, `rp`, `runtime_bc`, `unit`,
+    `src`, `f0`, `f1`, `f2`, `f3`, `f4`, `f5`, `f6`, `f7`, `callee`] mp_tac
+    loweringParamPrefixTheory.lower_vyper_unit_internal_entry_params >>
+  impl_tac >- (fs[fn_decl_name_def, MEM_APPEND] >> metis_tac[]) >>
+  simp[fn_decl_name_def]
 QED
 
 (* Every return of that callee carries the declared register count. *)
