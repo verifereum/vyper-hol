@@ -162,7 +162,7 @@ QED
    o2_prefix_stage gives the steps, at stage = all_at C form and n = 37;
    o2_walk_stages_idle_fwd gives them at its own stages.
    Giver at stage 0, the pruned output of the pre-walk passes:
-   walk_callee_first (o1PipelineCompose, admitted) at the names
+   walk_callee_first_reachable (o1PipelineCompose, admitted) at the names
    fcg_postorder (fcg_analyze pre.cu_context) entry.  Of its premises,
    reachable_fcg_acyclic is checked by the successful run; ctx_wf and
    wf_invoke_targets are the O2 shape of the pruned context, which

@@ -429,7 +429,7 @@ QED
 
 (* One source state v for every D, as the driver asks.  The row at 56 needs
    the live end strictly below the initial fmp, the driver's own condition.
-   The names pair is walk_callee_first's (o1PipelineCompose), at the pre-walk
+   The names pair is walk_callee_first_reachable's (o1PipelineCompose), at the pre-walk
    output pre and fcg_postorder (fcg_analyze pre.cu_context) entry: the names
    are distinct with no premise (fcg_postorder_all_distinct), and they are the
    pruned context's from ctx_wf pre.cu_context, wf_invoke_targets of the prune

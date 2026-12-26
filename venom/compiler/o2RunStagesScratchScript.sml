@@ -1496,7 +1496,7 @@ QED
 
 (* LowerDload at position 27.
    - callee_first at row 26: the consumer's antecedent, owed (O1's
-     walk_callee_first carried along the O2 walk), as at 36. *)
+     walk_callee_first_reachable carried along the O2 walk), as at 36. *)
 Theorem lower_dload_run_stage:
   ^(stage ``CFP_Simple VP_LowerDload`` ``[26]``
      ``?names. callee_first names C.ctx_functions``)

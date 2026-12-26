@@ -1015,7 +1015,7 @@ fun rewrite_with facts =
    MakeSSA's non-degeneracy row at 9 are owed row lines; the
    value-operand labels at 28 are the top's ctx_labels_bound there except
    CODECOPY's data label, owed; callee_first at 26 and 36 is owed (O1's
-   walk_callee_first carried along the O2 walk); LoadElimination's run sites
+   walk_callee_first_reachable carried along the O2 walk); LoadElimination's run sites
    at 16 and 25 have their supplier under ruling. *)
 val prefix_hyps = ``
   (!k. k < 37 ==>
