@@ -199,6 +199,23 @@ Definition scfg_visit_relation_pair_def:
         scfg_own_sim f St m us ws
 End
 
+(* The ghost half of scfg_own_sim at a converted PHI, taints: an ASSIGN of op
+   writes what phis_taint writes for a PHI p selecting op, and nothing else.
+   Its last hypothesis is the reading order: op reads the same before the
+   block and at the ASSIGN. *)
+Theorem scfg_assign_step_taint[local]:
+  i.inst_opcode = ASSIGN /\ i.inst_operands = [op] /\
+  step_inst_base i s = OK s' /\
+  p.inst_outputs = i.inst_outputs /\
+  resolve_phi lbl p.inst_operands = SOME op /\
+  op_taint tn op = op_taint T0 op ==>
+  step_taint i s s' tn =
+    tn with t_var :=
+      set_var_taint tn.t_var p.inst_outputs (phi_taint (SOME lbl) T0 p)
+Proof
+  cheat
+QED
+
 (* scfg_dyn_visit_sim with scfg_own_sim beside it, under its own antecedent;
    it is this text's first conjunct.  Its proof is the landed one: the
    relation above through collapse_property_joint, no further induction.
