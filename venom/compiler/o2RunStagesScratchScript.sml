@@ -3090,11 +3090,157 @@ Proof
   cheat
 QED
 
+(* What AssignElimination does to a kept instruction, as the restore carry
+   reads it: a PHI stays as it is, any other instruction reads through the
+   copy map, and a terminator gains no target.  STATED, NOT PROVED. *)
+Overload "ae_window_rewrite"[local] = ``
+  \fn (D:string set) i j. j.inst_opcode = i.inst_opcode /\
+    j.inst_outputs = i.inst_outputs /\
+    (i.inst_opcode = PHI ==> j = i) /\
+    (i.inst_opcode <> PHI ==>
+       j.inst_operands =
+         MAP (passSharedDefs$subst_op_map (assignElimDefs$assign_elim_copies fn))
+           i.inst_operands) /\
+    (is_terminator i.inst_opcode ==>
+       !dst. MEM dst (extend_window_targets j) ==>
+             MEM dst (extend_window_targets i))``;
+
+(* The ASSIGNs the pass removes. *)
+Overload "ae_window_dropped"[local] = ``
+  \fn l i. ?b. lookup_block l fn.fn_blocks = SOME b /\
+    i < LENGTH b.bb_instructions /\
+    passSharedDefs$is_forwardable_assign (phi_used_vars fn)
+      (EL i b.bb_instructions)``;
+
+(* One link of a copy chain: a removed ASSIGN outputs u and reads x. *)
+Overload "ae_copy_link"[local] = ``
+  \fn u x. FLOOKUP (assignElimDefs$assign_elim_copy fn) u = SOME (Var x)``;
+
+(* The target clause of ae_window_rewrite.  Suppliers:
+   assign_elim_pin_shape_o2_label_safe and inst_shape_ok_at_full_targets, as in
+   sccp_restore_targets_subset.  STATED, NOT PROVED. *)
+Theorem ae_restore_targets_subset:
+  fn_inst_wf fn /\ EVERY (inst_shape_ok_at ShapeO2) (fn_insts fn) /\
+  MEM i (fn_insts fn) /\ is_terminator i.inst_opcode /\
+  j = passSharedDefs$subst_operands_map (assignElimDefs$assign_elim_copies fn) i /\
+  MEM dst (extend_window_targets j) ==>
+  MEM dst (extend_window_targets i)
+Proof
+  cheat
+QED
+
+(* A removed instruction does not write the output of a window's opening
+   DALLOCA. *)
+Theorem ae_dropped_not_window_writer:
+  ssa_form fn /\
+  MEM opening fn.fn_blocks /\ a < LENGTH opening.bb_instructions /\
+  (EL a opening.bb_instructions).inst_opcode = DALLOCA /\
+  (EL a opening.bb_instructions).inst_outputs = [v] /\
+  lookup_block l fn.fn_blocks = SOME b /\ i < LENGTH b.bb_instructions /\
+  ae_window_dropped fn l i ==>
+  ~MEM v (EL i b.bb_instructions).inst_outputs
+Proof
+  cheat
+QED
+
+(* The window's ends are not removed. *)
+Theorem ae_window_ends_not_dropped:
+  wf_function fn /\ MEM opening fn.fn_blocks /\ MEM closing fn.fn_blocks /\
+  (EL a opening.bb_instructions).inst_opcode = DALLOCA /\
+  (EL r closing.bb_instructions).inst_opcode = SETFMP ==>
+  ~ae_window_dropped fn opening.bb_label a /\
+  ~ae_window_dropped fn closing.bb_label r
+Proof
+  cheat
+QED
+
+(* AssignElimination drops the forwardable ASSIGNs and inserts and moves
+   nothing.  The facts beside the alignment are the ones
+   partition_alignment_path_premises_targets asks of its cursor, but for the
+   one on dropped writers.  The hypothesis is in ae_o2_restore_discipline.  The
+   target clause takes its O2 instruction shape, which allows no ASSIGN of a
+   label: assign_elim_pin_shape_o2_label_safe. *)
+Theorem ae_function_partition_alignment:
+  o1_fn_shape_at ShapeO2 C fn ==>
+  ?pairing.
+    partition_alignment (ae_window_rewrite fn) (\D i. F) pairing (\l i. F)
+      (ae_window_dropped fn) D fn (assignElimDefs$assign_elim_function fn) /\
+    !l b t.
+      lookup_block l fn.fn_blocks = SOME b /\
+      lookup_block l (assignElimDefs$assign_elim_function fn).fn_blocks = SOME t ==>
+      pairing l (LENGTH b.bb_instructions) = LENGTH t.bb_instructions /\
+      pairing l (LENGTH b.bb_instructions - 1) = LENGTH t.bb_instructions - 1 /\
+      ~ae_window_dropped fn l (LENGTH b.bb_instructions - 1) /\
+      !i k. i < k /\ k < LENGTH b.bb_instructions /\
+            (ae_window_dropped fn l i \/ ae_window_dropped fn l k) ==>
+            pairing l i <= pairing l k /\
+            (~ae_window_dropped fn l i ==> pairing l i < pairing l k)
+Proof
+  cheat
+QED
+
+(* The copy map sends a name along links to the end of its chain. *)
+Theorem ae_copies_links:
+  FLOOKUP (assignElimDefs$assign_elim_copies fn) u = SOME (Var w) ==>
+  RTC (ae_copy_link fn) u w
+Proof
+  cheat
+QED
+
+(* Membership back through a copy pair: a name whose copy source is derived
+   from the roots is derived from them. *)
+Theorem ae_copies_pointer_derived:
+  FLOOKUP (assignElimDefs$assign_elim_copies fn) x = SOME (Var y) /\
+  y IN pointer_derived_vars fn (set roots) ==>
+  x IN pointer_derived_vars fn (set roots)
+Proof
+  cheat
+QED
+
+(* The same along one link: the second hypothesis of
+   inl_restore_links_redefined_before_use. *)
+Theorem ae_copy_link_pointer_derived:
+  ae_copy_link fn u x /\ x IN pointer_derived_vars fn (set roots) ==>
+  u IN pointer_derived_vars fn (set roots)
+Proof
+  cheat
+QED
+
+(* The first condition of partition_alignment_readers, and with the other two
+   conclusions the one of partition_alignment_pointer_subset. *)
+Theorem ae_window_rewrite_reader:
+  ae_window_rewrite fn (pointer_derived_vars fn (set roots)) i j /\
+  w IN pointer_derived_vars fn (set roots) /\ MEM (Var w) j.inst_operands ==>
+  (?u. u IN pointer_derived_vars fn (set roots) /\ MEM (Var u) i.inst_operands) /\
+  (is_pointer_preserving_op j.inst_opcode ==>
+   is_pointer_preserving_op i.inst_opcode) /\
+  set j.inst_outputs SUBSET set i.inst_outputs
+Proof
+  cheat
+QED
+
+(* inl_restore_links_redefined_before_use at ae_copy_link: on a path from the
+   restore that does not write w, no position reads a name whose copy chain
+   ends in w.  ssa_form: R8, at 20 R9.  It gives a link's name one writer, the
+   removed ASSIGN. *)
+Theorem ae_copies_redefined_before_use:
+  ssa_form fn /\
+  inl_restore_redefined_before_use fn closing r
+    (pointer_derived_vars fn (set roots)) /\
+  FLOOKUP (assignElimDefs$assign_elim_copies fn) u = SOME (Var w) /\
+  w IN pointer_derived_vars fn (set roots) /\
+  RTC (inl_restore_unwritten_edge fn w) (closing.bb_label,SUC r) (lbl,k) /\
+  lookup_block lbl fn.fn_blocks = SOME b /\ k < LENGTH b.bb_instructions ==>
+  ~MEM (Var u) (EL k b.bb_instructions).inst_operands
+Proof
+  cheat
+QED
+
 (* AssignElimination at positions 8, 14, 19, 21 and 32.  R8 (R9 at 20)
    gives SSA: the DALLOCA output v is no ASSIGN's output, so v is outside
    the copy map and SETFMP [Var v] stays; dropped ASSIGNs are no window
    opcode and output no v; a use rewritten through the map is derived iff
-   the use it replaces was, PHI operands included. *)
+   the use it replaces was.  PHI operands are not rewritten. *)
 Theorem ae_o2_restore_discipline:
   ^(restore_carry ``CFP_Simple VP_AssignElimination`` ``[7; 13; 18; 20; 31]`` ``T``)
 Proof
@@ -3105,6 +3251,79 @@ QED
    becomes a NOP in place, no index moves; nothing is deleted. *)
 Theorem dse_o2_restore_discipline:
   ^(restore_carry ``CFP_DeadStoreElimination sp`` ``[28; 29; 30]`` ``T``)
+Proof
+  cheat
+QED
+
+(* ru_lookup_block_filter and ru_kept_position (o2RemoveUnusedKeepOrder) at
+   the pass's own keep predicate: remove_unused_function is
+   remove_unused_function_with at it, by remove_unused_function_instance.
+   STATED, NOT PROVED. *)
+Theorem ru_must_preserve_lookup_block_filter:
+  fn' = removeUnusedProofs$remove_unused_function_with
+          removeUnusedDefs$remove_unused_must_preserve_op fn /\
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
+  lookup_block l fn.fn_blocks = SOME bb ==>
+  ?bb'. lookup_block l fn'.fn_blocks = SOME bb' /\
+        bb'.bb_instructions = FILTER (\i. MEM i (fn_insts fn')) bb.bb_instructions
+Proof
+  cheat
+QED
+
+Theorem ru_must_preserve_kept_position:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
+  fn' = removeUnusedProofs$remove_unused_function_with
+          removeUnusedDefs$remove_unused_must_preserve_op fn /\
+  lookup_block l fn.fn_blocks = SOME bb /\ lookup_block l fn'.fn_blocks = SOME bb' /\
+  k < LENGTH bb.bb_instructions /\ j < LENGTH bb'.bb_instructions /\
+  (EL k bb.bb_instructions).inst_id = (EL j bb'.bb_instructions).inst_id ==>
+  bb'.bb_instructions = FILTER (\i. MEM i (fn_insts fn')) bb.bb_instructions /\
+  EL k bb.bb_instructions = EL j bb'.bb_instructions /\
+  j = LENGTH (FILTER (\i. MEM i (fn_insts fn')) (TAKE k bb.bb_instructions)) /\
+  TAKE j bb'.bb_instructions =
+    FILTER (\i. MEM i (fn_insts fn')) (TAKE k bb.bb_instructions) /\
+  DROP j bb'.bb_instructions =
+    FILTER (\i. MEM i (fn_insts fn')) (DROP k bb.bb_instructions)
+Proof
+  cheat
+QED
+
+(* The two ends of a window are kept, unchanged. *)
+Theorem ru_must_preserve_window_ends_kept:
+  fn' = removeUnusedProofs$remove_unused_function_with
+          removeUnusedDefs$remove_unused_must_preserve_op fn /\
+  MEM i (fn_insts fn) /\ (i.inst_opcode = DALLOCA \/ i.inst_opcode = SETFMP) ==>
+  MEM i (fn_insts fn')
+Proof
+  cheat
+QED
+
+Overload "ru_window_dropped"[local] = ``
+  \fn l i. ?b. lookup_block l fn.fn_blocks = SOME b /\
+    i < LENGTH b.bb_instructions /\
+    ~MEM (EL i b.bb_instructions)
+       (fn_insts (removeUnusedDefs$remove_unused_function fn))``;
+
+(* RemoveUnusedVariables keeps an instruction as it is or drops it.  The facts
+   beside the alignment are the ones partition_alignment_path_premises_targets
+   asks of its cursor, but for the one on dropped writers.  The hypotheses are
+   in ru_o2_restore_discipline: the first two by the shape, wf_ssa by the row
+   (R8 at 27 and 32). *)
+Theorem ru_function_partition_alignment:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn ==>
+  ?pairing.
+    partition_alignment (\D i j. j = i) (\D i. F) pairing (\l i. F)
+      (ru_window_dropped fn) D fn (removeUnusedDefs$remove_unused_function fn) /\
+    !l b t.
+      lookup_block l fn.fn_blocks = SOME b /\
+      lookup_block l (removeUnusedDefs$remove_unused_function fn).fn_blocks = SOME t ==>
+      pairing l (LENGTH b.bb_instructions) = LENGTH t.bb_instructions /\
+      pairing l (LENGTH b.bb_instructions - 1) = LENGTH t.bb_instructions - 1 /\
+      ~ru_window_dropped fn l (LENGTH b.bb_instructions - 1) /\
+      !i k. i < k /\ k < LENGTH b.bb_instructions /\
+            (ru_window_dropped fn l i \/ ru_window_dropped fn l k) ==>
+            pairing l i <= pairing l k /\
+            (~ru_window_dropped fn l i ==> pairing l i < pairing l k)
 Proof
   cheat
 QED
@@ -3606,7 +3825,7 @@ Theorem phi_transform_function_partition_alignment:
   wf_function fn /\ fn_pseudos_prefix fn ==>
   ?pairing.
     partition_alignment phi_window_rewrite (\D i. F) pairing
-      (phi_window_moved fn) (pointer_derived_vars fn (set roots)) fn
+      (phi_window_moved fn) (\l i. F) (pointer_derived_vars fn (set roots)) fn
       (phiTransform$transform_function fn) /\
     !l b t.
       lookup_block l fn.fn_blocks = SOME b /\
