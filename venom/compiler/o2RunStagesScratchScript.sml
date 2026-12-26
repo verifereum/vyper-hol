@@ -58,7 +58,7 @@ Ancestors
   o1ContractMakeSsaTaint o1MakeSsaStageFrame o1MakeSsaParams makeSsaOrderCtx
   gasFocusMakeSsaPresortContext gasFocusMakeSsaOrder o2CodeRowsScratch
   firstRepeatMakeSsaRetained o2WalkMakeSsa o1LowerDloadClosure firstRepeatTargetScope
-  o2PositionAlignmentScratch o2UnitShapeDefs o2ScfgDjumpSccp o2ScfgDjumpSccpO2Shape
+  o2WalkLabelPositions[qualified] o2PositionAlignmentScratch o2UnitShapeDefs o2ScfgDjumpSccp o2ScfgDjumpSccpO2Shape
   o2ScfgDjumpSccpShape indexedLists
   o2M2vStageTermsScratch[qualified] o2DseSkeletonGenScratch[qualified]
   o2RunGasPrefixScratch o2ConcretizeCutScratch o1SafeUpto
@@ -3126,7 +3126,31 @@ Theorem ae_restore_targets_subset:
   MEM dst (extend_window_targets j) ==>
   MEM dst (extend_window_targets i)
 Proof
-  cheat
+  strip_tac >>
+  `!v l. MEM (Var v) i.inst_operands ==>
+      FLOOKUP (assignElimDefs$assign_elim_copies fn) v <> SOME (Label l)` by
+    (drule assignElimPassProofsTheory.assign_elim_pin_shape_o2_label_safe >>
+     simp[assignElimPassProofsTheory.assign_elim_pin_label_safe_def] >>
+     metis_tac[MEM_fn_insts, fn_insts_mem_block]) >>
+  qabbrev_tac `ops = MAP (passSharedDefs$subst_op_map (assignElimDefs$assign_elim_copies fn))
+                           i.inst_operands` >>
+  `MAP get_label ops = MAP get_label i.inst_operands` by
+    (simp[Abbr`ops`] >> irule assignElimStructureTheory.pin_label_list >> simp[]) >>
+  `j = i with inst_operands := ops` by fs[Abbr`ops`,passSharedDefsTheory.subst_operands_map_def] >>
+  `inst_shape_ok_at ShapeO2 i` by metis_tac[EVERY_MEM] >>
+  `i.inst_opcode <> OFFSET` by (strip_tac >> fs[is_terminator_def]) >>
+  `o2_label_positions_ok j` by
+    (mp_tac (Q.INST [`xs` |-> `ops:operand list`, `inst` |-> `i:instruction`]
+      o2WalkLabelPositionsTheory.o2_label_positions_projection) >>
+     fs[inst_shape_ok_at_def]) >>
+  `!opc. is_terminator opc ==> ~is_read0_opcode opc /\ opc <> PHI` by
+    (Cases >> PURE_REWRITE_TAC[is_terminator_def] >>
+     simp[unitShapeDefsTheory.is_read0_opcode_def]) >>
+  `inst_shape_ok_at ShapeO2 j` by
+    (`j.inst_opcode = i.inst_opcode` by gvs[passSharedDefsTheory.subst_operands_map_def] >>
+     fs[inst_shape_ok_at_def] >> metis_tac[]) >>
+  `get_successors j = get_successors i` by fs[get_successors_def,passSharedDefsTheory.subst_operands_map_def] >>
+  metis_tac[inst_shape_ok_at_full_targets]
 QED
 
 Theorem ae_window_root_nondomain:
@@ -3207,7 +3231,10 @@ Theorem ae_window_ends_not_dropped:
   ~ae_window_dropped fn opening.bb_label a /\
   ~ae_window_dropped fn closing.bb_label r
 Proof
-  cheat
+  strip_tac >>
+  `lookup_block opening.bb_label fn.fn_blocks = SOME opening /\
+   lookup_block closing.bb_label fn.fn_blocks = SOME closing` by metis_tac[wf_lookup_block] >>
+  BETA_TAC >> simp[passSharedDefsTheory.is_forwardable_assign_def]
 QED
 
 Triviality ae_restore_paired_block:
@@ -3373,6 +3400,14 @@ Proof
   metis_tac[]
 QED
 
+Triviality ae_window_operand_origin:
+  passSharedDefs$subst_op_map (assignElimDefs$assign_elim_copies fn) op = Var w ==>
+  op = Var w \/
+  ?u. op = Var u /\ FLOOKUP (assignElimDefs$assign_elim_copies fn) u = SOME (Var w)
+Proof
+  Cases_on `op` >> simp[passSharedDefsTheory.subst_op_map_def,AllCaseEqs()] >> metis_tac[]
+QED
+
 (* The first condition of partition_alignment_readers, and with the other two
    conclusions the one of partition_alignment_pointer_subset. *)
 Theorem ae_window_rewrite_reader:
@@ -3383,7 +3418,15 @@ Theorem ae_window_rewrite_reader:
    is_pointer_preserving_op i.inst_opcode) /\
   set j.inst_outputs SUBSET set i.inst_outputs
 Proof
-  cheat
+  BETA_TAC >> strip_tac >>
+  conj_tac
+  >- (Cases_on `i.inst_opcode = PHI` >- metis_tac[] >>
+      `?op. MEM op i.inst_operands /\
+            passSharedDefs$subst_op_map (assignElimDefs$assign_elim_copies fn) op = Var w`
+        by metis_tac[MEM_MAP] >>
+      pop_assum strip_assume_tac >> drule_all ae_window_operand_origin >>
+      metis_tac[ae_copies_pointer_derived]) >>
+  asm_rewrite_tac[SUBSET_REFL]
 QED
 
 (* inl_restore_links_redefined_before_use at ae_copy_link: on a path from the
@@ -3445,9 +3488,12 @@ Proof
          (EL (c b.bb_label i) (B b).bb_instructions)) /\
      (!k. k < LENGTH (B b).bb_instructions ==>
        ?i. i < LENGTH b.bb_instructions /\ ~ae_window_dropped fn b.bb_label i /\ k = c b.bb_label i)` by
-    (rpt strip_tac >>
+    (gen_tac >> strip_tac >>
+     `lookup_block b.bb_label fn.fn_blocks = SOME b /\
+      lookup_block b.bb_label g.fn_blocks = SOME (B b)` by metis_tac[] >>
      qpat_assum `!l b t. _` (qspecl_then [`b.bb_label`, `b`, `(B:basic_block -> basic_block) b`] mp_tac) >>
-     res_tac >> simp[] >> metis_tac[]) >>
+     impl_tac >- asm_rewrite_tac[] >>
+     BETA_TAC >> asm_rewrite_tac[optionTheory.SOME_11] >> metis_tac[]) >>
   rpt conj_tac >- metis_tac[] >- metis_tac[] >>
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `!b. MEM b fn.fn_blocks ==> (!i j. _) /\ _` (qspec_then `b` mp_tac) >>
@@ -3565,6 +3611,115 @@ Proof
   impl_tac >- metis_tac[] >> simp[] >> metis_tac[]
 QED
 
+Triviality ae_restore_confined:
+  wf_function fn /\ wf_function g /\ ^(nb ``^phi_window fn oa a om oc r v``) /\
+  ^(nb ``^phi_window g ((B:basic_block -> basic_block) oa) a' (MAP B om) (B oc) r' v``) /\
+  inl_restore_confined fn oa a om oc r /\
+  fn_labels g = fn_labels fn /\ B = (\b. THE (lookup_block b.bb_label g.fn_blocks)) /\
+  partition_alignment (ae_window_rewrite fn) (\D i. F) c (\l i. F)
+    (ae_window_dropped fn) D fn g /\
+  a' = c oa.bb_label a /\ r' = c oc.bb_label r /\
+  ~ae_window_dropped fn oa.bb_label a /\ ~ae_window_dropped fn oc.bb_label r /\
+  pointer_derived_vars g {v} SUBSET pointer_derived_vars fn {v} ==>
+  inl_restore_confined g (B oa) a' (MAP B om) (B oc) r'
+Proof
+  strip_tac >> drule_all makeSsaRestoreCarryScratchTheory.restore_aligned_block_map >> strip_tac >>
+  qpat_x_assum `B = _` kall_tac >>
+  `!b. MEM b fn.fn_blocks ==> lookup_block b.bb_label g.fn_blocks = SOME (B b)` by
+    metis_tac[] >>
+  drule_all ae_restore_positions >> strip_tac >>
+  PURE_REWRITE_TAC[inl_restore_confined_at_positions] >> qexists_tac `v` >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  rpt gen_tac >> strip_tac >>
+  `?d. b = B d /\ MEM d fn.fn_blocks` by metis_tac[MEM_MAP] >>
+  pop_assum strip_assume_tac >> qpat_x_assum `b = B d` SUBST_ALL_TAC >>
+  `?i. i < LENGTH d.bb_instructions /\ ~ae_window_dropped fn d.bb_label i /\ k = c d.bb_label i`
+    by metis_tac[] >>
+  rename1 `k = c d.bb_label idx` >>
+  `ae_window_rewrite fn (pointer_derived_vars fn {v}) (EL idx d.bb_instructions)
+     (EL k (B d).bb_instructions) /\ w IN pointer_derived_vars fn {v}` by metis_tac[SUBSET_DEF] >>
+  mp_tac (Q.INST [`roots` |-> `[v]`, `i` |-> `EL idx d.bb_instructions`,
+    `j` |-> `EL k ((B:basic_block -> basic_block) d).bb_instructions`] ae_window_rewrite_reader) >>
+  simp[] >> strip_tac >>
+  drule_all makeSsaRestoreCarryScratchTheory.restore_confined_reader_position >>
+  disch_then (DISJ_CASES_THEN2 strip_assume_tac assume_tac) >- fs[] >>
+  DISJ2_TAC >>
+  irule (DISCH_ALL (snd (EQ_IMP_RULE (UNDISCH (Q.INST [`fn` |-> `g`]
+    makeSsaRestoreCarryScratchTheory.restore_interior_position))))) >>
+  `inl_restore_inside oa a om oc r d idx <=>
+   inl_restore_inside (B oa) a' (MAP B om) (B oc) r' (B d) k` by
+    (irule makeSsaRestoreCarryScratchTheory.restore_inside_at_rank >>
+     simp[MEM_MAP] >> fs[EVERY_MEM] >> rpt conj_tac >> metis_tac[]) >>
+  conj_tac >- metis_tac[] >>
+  conj_tac >- (qexists_tac `g` >> asm_rewrite_tac[] >> metis_tac[]) >>
+  metis_tac[]
+QED
+
+Triviality ae_restore_redefined:
+  g = assignElimDefs$assign_elim_function fn /\ wf_function fn /\ wf_function g /\
+  fn_labels g = fn_labels fn /\ ssa_form fn /\
+  B = (\b. THE (lookup_block b.bb_label g.fn_blocks)) /\
+  partition_alignment (ae_window_rewrite fn) (\D i. F) cur (\l i. F)
+    (ae_window_dropped fn) D fn g /\
+  (!l b t. lookup_block l fn.fn_blocks = SOME b /\ lookup_block l g.fn_blocks = SOME t ==>
+     cur l (LENGTH b.bb_instructions) = LENGTH t.bb_instructions /\
+     cur l (LENGTH b.bb_instructions - 1) = LENGTH t.bb_instructions - 1 /\
+     ~ae_window_dropped fn l (LENGTH b.bb_instructions - 1) /\
+     !i k. i < k /\ k < LENGTH b.bb_instructions /\
+           (ae_window_dropped fn l i \/ ae_window_dropped fn l k) ==>
+           cur l i <= cur l k /\ (~ae_window_dropped fn l i ==> cur l i < cur l k)) /\
+  ^(nb ``^phi_window fn oa a om oc r v``) /\
+  r' = cur oc.bb_label r /\ ~ae_window_dropped fn oc.bb_label r /\
+  inl_restore_redefined_before_use fn oc r (pointer_derived_vars fn {v}) /\
+  pointer_derived_vars g {v} SUBSET pointer_derived_vars fn {v} ==>
+  inl_restore_redefined_before_use g (B oc) r' (pointer_derived_vars g {v})
+Proof
+  strip_tac >> drule_all makeSsaRestoreCarryScratchTheory.restore_aligned_block_map >> strip_tac >>
+  qpat_x_assum `B = _` kall_tac >>
+  `!d. MEM d fn.fn_blocks ==> lookup_block d.bb_label g.fn_blocks = SOME (B d)`
+    by metis_tac[] >>
+  drule_all ae_restore_positions >> strip_tac >>
+  PURE_REWRITE_TAC[inl_restore_redefined_before_use_at_positions] >>
+  rpt gen_tac >> strip_tac >>
+  `?old. lookup_block lbl fn.fn_blocks = SOME old` by
+    metis_tac[fn_labels_def,lookup_block_labels_agree,optionTheory.IS_SOME_EXISTS] >>
+  pop_assum strip_assume_tac >>
+  `MEM old fn.fn_blocks /\ old.bb_label = lbl /\ B old = b` by
+    metis_tac[lookup_block_MEM, lookup_block_label,optionTheory.SOME_11] >>
+  `?i. i < LENGTH old.bb_instructions /\ ~ae_window_dropped fn lbl i /\ k = cur lbl i`
+    by metis_tac[] >>
+  pop_assum strip_assume_tac >>
+  `ae_window_rewrite fn D (EL i old.bb_instructions) (EL k b.bb_instructions)` by metis_tac[] >>
+  `!l b i. lookup_block l fn.fn_blocks = SOME b /\ i < LENGTH b.bb_instructions /\
+     ae_window_dropped fn l i ==> ~MEM w (EL i b.bb_instructions).inst_outputs` by
+    (mp_tac (Q.INST [`opening` |-> `oa`] ae_dropped_not_derived_writer) >> asm_rewrite_tac[] >> metis_tac[]) >>
+  mp_tac (Q.INST [`T1` |-> `\i j. !dst. MEM dst (extend_window_targets j) ==> MEM dst (extend_window_targets i)`,
+    `rewrite` |-> `ae_window_rewrite fn`, `inserted` |-> `\(D:string set) (i:instruction). F`,
+    `dropped` |-> `ae_window_dropped fn`, `cursor` |-> `cur`, `closing` |-> `oc`, `v` |-> `w`]
+    makeSsaRestoreCarryScratchTheory.partition_alignment_path_premises_unmoved) >>
+  BETA_TAC >> impl_tac >- (asm_rewrite_tac[] >> rpt conj_tac >> rpt gen_tac >> simp[]) >>
+  strip_tac >>
+  `(B oc).bb_label = oc.bb_label` by metis_tac[] >>
+  `RTC (inl_restore_unwritten_edge fn w) (oc.bb_label,SUC r) (lbl,i)` by
+    (mp_tac (Q.INST [`fn` |-> `fn`, `g` |-> `g`, `v` |-> `w`, `n` |-> `w`,
+       `c` |-> `oc.bb_label`, `h` |-> `lbl`, `source` |-> `old`, `target` |-> `b`,
+       `j` |-> `i`, `j'` |-> `k`, `r` |-> `r`, `r'` |-> `r'`, `cursor` |-> `cur`]
+      makeSsaRestoreCarryScratchTheory.restore_unwritten_path_pullback_targets) >>
+     asm_rewrite_tac[] >> metis_tac[]) >>
+  `w IN pointer_derived_vars fn {v}` by metis_tac[SUBSET_DEF] >>
+  strip_tac >> RULE_ASSUM_TAC BETA_RULE >>
+  `~MEM (Var w) (EL i old.bb_instructions).inst_operands` by
+    metis_tac[inl_restore_redefined_before_use_at_positions] >>
+  Cases_on `(EL i old.bb_instructions).inst_opcode = PHI` >- metis_tac[] >>
+  `?op. MEM op (EL i old.bb_instructions).inst_operands /\
+     passSharedDefs$subst_op_map (assignElimDefs$assign_elim_copies fn) op = Var w` by
+    metis_tac[MEM_MAP] >>
+  pop_assum strip_assume_tac >> drule ae_window_operand_origin >> strip_tac >- metis_tac[] >>
+  mp_tac (Q.INST [`roots` |-> `[v]`, `closing` |-> `oc`, `b` |-> `old`, `k` |-> `i`]
+    ae_copies_redefined_before_use) >>
+  simp[] >> metis_tac[]
+QED
+
 (* AssignElimination at positions 8, 14, 19, 21 and 32.  R8 (R9 at 20)
    gives SSA: the DALLOCA output v is no ASSIGN's output, so v is outside
    the copy map and SETFMP [Var v] stays; dropped ASSIGNs are no window
@@ -3573,7 +3728,74 @@ QED
 Theorem ae_o2_restore_discipline:
   ^(restore_carry ``CFP_Simple VP_AssignElimination`` ``[7; 13; 18; 20; 31]`` ``T``)
 Proof
-  cheat
+  strip_tac >> drule o2RunAssignElimTheory.ae_stage_functions >> strip_tac >>
+  qpat_assum `C'.ctx_functions = MAP _ _` (fn th => PURE_REWRITE_TAC [th, EVERY_MAP]) >>
+  ONCE_REWRITE_TAC [EVERY_MEM] >> BETA_TAC >> qx_gen_tac `fn` >> strip_tac >>
+  `o1_fn_shape_at ShapeO2 C fn /\ o2_fn_row j fn`
+    by metis_tac[o1_ctx_shape_at_def, o2_fn_row_djmp_inv_def, EVERY_MEM] >>
+  qpat_assum `EVERY (\f. !closing r. _) C.ctx_functions`
+    (qspec_then `fn` mp_tac o ONCE_REWRITE_RULE [EVERY_MEM]) >>
+  BETA_TAC >> impl_tac >- first_assum ACCEPT_TAC >> disch_tac >>
+  `ssa_form fn` by
+    (qpat_assum `MEM j [7; 13; 18; 20; 31]` mp_tac >> PURE_REWRITE_TAC [MEM] >>
+     strip_tac >> gvs[o2_fn_row_def, wf_ssa_def, venomWeakSsaDefsTheory.ssa_weak_def]) >>
+  qabbrev_tac `g = assignElimDefs$assign_elim_function fn` >>
+  qpat_assum `Abbrev (g = _)` (fn th => PURE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+  `wf_function fn /\ fn_inst_wf fn /\ EVERY (inst_shape_ok_at ShapeO2) (fn_insts fn)`
+    by fs[o1_fn_shape_at_def, fn_shape_ok_at_def] >>
+  `wf_function g /\ fn_labels g = fn_labels fn` by
+    metis_tac[markerTheory.Abbrev_def,assignElimPassProofsTheory.assign_elim_pin_preserves_wf_function,
+      assignElimPassProofsTheory.assign_elim_pin_shape_o2_label_safe,assignElimPreserveTheory.pin_labels] >>
+  qabbrev_tac `B = \b. THE (lookup_block b.bb_label g.fn_blocks)` >>
+  RULE_ASSUM_TAC (PURE_REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  drule_all makeSsaRestoreCarryScratchTheory.restore_aligned_block_map >> strip_tac >>
+  mp_tac (Q.INST [`D` |-> `{}:string set`] ae_function_partition_alignment) >>
+  impl_tac >- asm_rewrite_tac[] >>
+  qpat_assum `g = _` (fn th =>
+    disch_then (Q.X_CHOOSE_THEN `c` (strip_assume_tac o PURE_REWRITE_RULE [GSYM th]))) >>
+  `!b. MEM b fn.fn_blocks ==> lookup_block b.bb_label g.fn_blocks = SOME (B b)` by metis_tac[] >>
+  drule_all ae_restore_positions >> strip_tac >>
+  MAP_EVERY qx_gen_tac [`closing`, `r'`] >> strip_tac >>
+  `?oc. closing = B oc /\ MEM oc fn.fn_blocks` by metis_tac[MEM_MAP] >>
+  pop_assum strip_assume_tac >> qpat_x_assum `closing = B oc` SUBST_ALL_TAC >>
+  `?r. r < LENGTH oc.bb_instructions /\ ~ae_window_dropped fn oc.bb_label r /\
+       r' = c oc.bb_label r` by metis_tac[] >>
+  pop_assum strip_assume_tac >>
+  `ae_window_rewrite fn {} (EL r oc.bb_instructions) (EL r' (B oc).bb_instructions)` by metis_tac[] >>
+  `(EL r oc.bb_instructions).inst_opcode = SETFMP` by (RULE_ASSUM_TAC BETA_RULE >> metis_tac[]) >>
+  qpat_assum `!closing r. _ ==> ?opening a mids v. _` (qspecl_then [`oc`,`r`] mp_tac) >>
+  impl_tac >- asm_rewrite_tac[] >>
+  disch_then (Q.X_CHOOSE_THEN `oa` (Q.X_CHOOSE_THEN `a` (Q.X_CHOOSE_THEN `om`
+    (Q.X_CHOOSE_THEN `v` (fn th => assume_tac (CONJUNCT1 th) >> strip_assume_tac th))))) >>
+  `pointer_derived_vars g {v} SUBSET pointer_derived_vars fn {v}` by
+    (mp_tac (INST [mk_var ("pairing", ``:string -> num -> num``) |-> ``c:string -> num -> num``]
+      (Q.INST [`roots` |-> `{v}`, `rewrite` |-> `ae_window_rewrite fn`,
+       `inserted` |-> `\(D:string set) (i:instruction). F`,
+       `moved` |-> `\(l:string) (i:num). F`, `dropped` |-> `ae_window_dropped fn`,
+       `D` |-> `pointer_derived_vars fn {v}`]
+      partition_alignment_pointer_subset)) >>
+     BETA_TAC >> simp[] >> impl_tac
+     >- (conj_tac
+         >- (MAP_EVERY qx_gen_tac [`inst`, `out`, `w`] >> strip_tac >>
+             mp_tac (Q.INST [`roots` |-> `[v]`, `i` |-> `inst`, `j` |-> `out`]
+               ae_window_rewrite_reader) >> simp[] >> metis_tac[]) >>
+         qpat_assum `partition_alignment _ _ c _ _ {} fn g` mp_tac >>
+         qpat_assum `g = _` (fn th => PURE_REWRITE_TAC[GSYM th, partition_alignment_def]) >>
+         BETA_TAC >> REWRITE_TAC[]) >> DISCH_THEN ACCEPT_TAC) >>
+  qabbrev_tac `a' = c oa.bb_label a` >>
+  RULE_ASSUM_TAC (PURE_REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  mp_tac (BETA_RULE (Q.INST [`D` |-> `{}:string set`] ae_restore_geometry)) >>
+  impl_tac >- rpt (FIRST [first_assum ACCEPT_TAC, conj_tac]) >>
+  disch_then assume_tac >>
+  `~ae_window_dropped fn oa.bb_label a /\ ~ae_window_dropped fn oc.bb_label r`
+    by metis_tac[ae_window_ends_not_dropped] >>
+  qexistsl_tac [`(B:basic_block -> basic_block) oa`, `a':num`, `MAP B om`, `v`] >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac
+  >- (mp_tac (BETA_RULE (Q.INST [`D` |-> `{}:string set`] ae_restore_confined)) >>
+      impl_tac >- rpt (FIRST [first_assum ACCEPT_TAC, conj_tac]) >> DISCH_THEN ACCEPT_TAC) >>
+  mp_tac (BETA_RULE (Q.INST [`D` |-> `{}:string set`, `cur` |-> `c`] ae_restore_redefined)) >>
+  impl_tac >- rpt (FIRST [first_assum ACCEPT_TAC, conj_tac]) >> DISCH_THEN ACCEPT_TAC
 QED
 
 (* The dead stores at positions 29, 30 and 31, any space: a removed store
