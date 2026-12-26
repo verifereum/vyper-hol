@@ -439,7 +439,7 @@ Proof
   strip_tac >> gvs[inst_wf_def, const_subst_op_def, instruction_component_equality]
 QED
 
-Triviality sccp_inst_images_both:
+Theorem sccp_inst_images_both:
   sccp_function fn = SOME fn' ==>
   (!i'. MEM i' (fn_insts fn') ==> ?bb idx i.
      MEM i (fn_insts fn) /\ i' = sccp_rewrite fn bb idx i) /\
@@ -477,7 +477,7 @@ Proof
   fs[SUBSET_DEF, IN_DEF]
 QED
 
-Triviality sccp_alloca_roots:
+Theorem sccp_alloca_roots:
   wf_function fn /\ fn_inst_wf fn /\ o2_ptr_ok P fn /\ ptr_defs_ok P fn /\
   sccp_function fn = SOME fn' ==>
   alloca_roots fn' = alloca_roots fn
@@ -488,7 +488,7 @@ Proof
   drule_all sccp_rewrite_vars >> metis_tac[]
 QED
 
-Triviality sccp_ptr_roots:
+Theorem sccp_ptr_roots:
   wf_function fn /\ fn_inst_wf fn /\ o2_ptr_ok P fn /\ ptr_defs_ok P fn /\
   sccp_function fn = SOME fn' ==>
   ptr_roots P fn' = ptr_roots P fn

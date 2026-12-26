@@ -24,6 +24,7 @@
  *)
 Theory o2RunStagesScratch
 Ancestors
+  pointerClosureInclusionScratch ricfRootsJointTrial ricfRootsStageTrial
   affineFoldingWfSsa gasEventsBlockLockstep memLocDefs o1ContractMakeSsaPtrOk o2CodeRowsScratch o2RowPreFmp pointerClosure pointerConfinedDefs venomPassDispatcher
   unitShapeDefs
   phiOrigins phiDefs o2LatePhiElim
@@ -7469,22 +7470,8 @@ Proof
   cheat
 QED
 
-(* The lift of a per-function keep of J to a stage under the guard; a
-   pass step keeps names and adds no INVOKE target (fn_pass_step), so the
-   guard carries. *)
-Theorem roots_isolated_ctx_lift:
-  ^(nb ``ctx_pass_stage rpolicy pass view C C' /\
-    (!observed s fn out. fn_pass_step rpolicy pass observed s fn out /\
-       MEM fn C.ctx_functions /\ ^ctx_named C fn /\ H C fn /\
-       dalloca_roots_isolated P fn /\ untracked_copy_dst_isolated P fn ==>
-       dalloca_roots_isolated P out.fpo_function /\
-       untracked_copy_dst_isolated P out.fpo_function) /\
-    EVERY (H C) C.ctx_functions /\
-    EVERY (^roots_J P C) C.ctx_functions ==>
-    EVERY (^roots_J P C') C'.ctx_functions``)
-Proof
-  cheat
-QED
+(* roots_isolated_ctx_lift, the lift of a per-function keep of J to a stage
+   under the guard, is proved in ricfRootsJointTrial. *)
 
 (* The consumers' J hypotheses at one function, closed from the
    stage-level J: the function is in the context and named by it. *)
@@ -7519,34 +7506,8 @@ fun roots_J_carry pass js hyps = nb ``
   EVERY (^roots_J P C) C.ctx_functions ==>
   EVERY (^roots_J P C') C'.ctx_functions``;
 
-(* SCCP: a tracked copy source never becomes a literal, since a pointer
-   variable an MCOPY reads is observed (fn_obs's operand rule) and is never
-   a constant of the analysis (sccp_observed_pointer_not_constant,
-   o2SccpPtr), whose ptr_defs_ok follows from SSA
-   (ssa_form_implies_ptr_defs_ok there, R8 at 5, 11 and 19). *)
-Theorem sccp_roots_J:
-  ^(roots_J_carry ``CFP_Simple VP_SCCP`` ``[5; 11; 19]`` ``T``)
-Proof
-  cheat
-QED
-
-(* Mem2Var: a promoted MLOAD becomes an ASSIGN of the promoted variable,
-   which holds only MSTORE values; o2_ptr_ok's address-only clause
-   (ptr_use_o2_ok, ptr_addr_only) bars a pointer variable as an MSTORE
-   value, so no derived set grows. *)
-Theorem m2v_roots_J:
-  ^(roots_J_carry ``CFP_Simple VP_Mem2Var`` ``[8]`` ``T``)
-Proof
-  cheat
-QED
-
-(* LoadElimination: an eliminated MLOAD becomes an ASSIGN of a stored
-   value, not a pointer variable by the same address-only clause. *)
-Theorem le_roots_J:
-  ^(roots_J_carry ``CFP_Simple VP_LoadElimination`` ``[16]`` ``T``)
-Proof
-  cheat
-QED
+(* sccp_roots_J, m2v_roots_J and le_roots_J are proved in
+   ricfRootsStageTrial. *)
 
 Theorem scfg_roots_J:
   ^(roots_J_carry ``CFP_Simple VP_SimplifyCFG`` ``[0; 6; 12; 22]`` ``T``)
@@ -7603,34 +7564,8 @@ Proof
   cheat
 QED
 
-(* The trial-1 lane's shared inclusion lemmas (pointerClosureInclusion
-   scratch), verbatim, cited by the keeps above. *)
-Theorem ptr_derived_edge_map:
-  !fn fn' roots roots' orig.
-    FINITE roots' /\
-    (!r. r IN roots' ==> orig r IN pointer_derived_vars fn roots) /\
-    (!inst u v.
-       MEM inst (fn_insts fn') /\ is_pointer_preserving_op inst.inst_opcode /\
-       MEM (Var u) inst.inst_operands /\ MEM v inst.inst_outputs /\
-       orig u IN pointer_derived_vars fn roots ==>
-       orig v IN pointer_derived_vars fn roots) ==>
-    !v. v IN pointer_derived_vars fn' roots' ==>
-        orig v IN pointer_derived_vars fn roots
-Proof
-  rpt gen_tac >> strip_tac >>
-  `pointer_derived_vars fn' roots' SUBSET
-     {v | orig v IN pointer_derived_vars fn roots}` suffices_by
-    simp[SUBSET_DEF] >>
-  irule ptr_derived_least >> simp[SUBSET_DEF] >> metis_tac[]
-QED
-
-Theorem ptr_derived_trans:
-  FINITE roots /\ u IN pointer_derived_vars fn roots ==>
-  pointer_derived_vars fn {u} SUBSET pointer_derived_vars fn roots
-Proof
-  strip_tac >> irule ptr_derived_least >> simp[] >>
-  metis_tac[pointer_derived_vars_closed]
-QED
+(* The inclusion lemmas the keeps above cite, ptr_derived_edge_map and
+   ptr_derived_trans, are in pointerClosureInclusionScratch. *)
 
 (* The run fact at a consumer's input from the kept discipline, through
    the landed o2_stale_run_ok_from_restore: mem_inv raw_mem_ok and the
