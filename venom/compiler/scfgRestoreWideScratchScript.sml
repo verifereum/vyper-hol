@@ -182,7 +182,26 @@ Theorem scfg_wide_discipline_landed:
   ^(nb ``
   ^edge_fact fn ==> (inl_restore_discipline fn <=> ^discipline F fn)``)
 Proof
-  cheat
+  REWRITE_TAC[inl_restore_discipline_def] >>
+  strip_tac >> eq_tac >>
+  disch_then (fn th => rpt gen_tac >> strip_tac >>
+    mp_tac (Q.SPECL [`closing`, `r`] th)) >>
+  (impl_tac >- ASM_REWRITE_TAC[]) >>
+  disch_then (qx_choose_then `opening` (qx_choose_then `a`
+    (qx_choose_then `mids` (qx_choose_then `v` strip_assume_tac)))) >>
+  qexistsl_tac [`opening`, `a`, `mids`, `v`] >>
+  mp_tac (Q.INST [`opening` |-> `opening:basic_block`, `closing` |-> `closing:basic_block`,
+    `a` |-> `a:num`, `r` |-> `r:num`, `mids` |-> `mids:basic_block list`]
+    scfg_wide_window_landed) >>
+  (impl_tac >- ASM_REWRITE_TAC[])
+  >- (disch_then (fn th => qpat_assum `extend_restore_ok _ _ _ _ _ _`
+        (mp_tac o MATCH_MP (iffLR th))) >>
+      disch_then (qx_choose_then `root` strip_assume_tac) >>
+      `root = v` by metis_tac[CONS_11] >>
+      fs[]) >>
+  disch_then (fn th => CONJ_TAC
+    >- (irule (iffRL th) >> qexists_tac `v` >> ASM_REWRITE_TAC[])
+    >> ASM_REWRITE_TAC[])
 QED
 
 (* The O2 template is the instance phis = T.  In the one-block case the
