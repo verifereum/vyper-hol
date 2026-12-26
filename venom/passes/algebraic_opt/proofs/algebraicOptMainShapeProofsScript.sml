@@ -484,10 +484,11 @@ Proof
   metis_tac[inst_ir_vars_def, MEM_APPEND]
 QED
 
-Theorem ao_compute_iszero_targets_no_labels:
+Theorem ao_compute_iszero_targets_no_labels_wide:
+  set targets SUBSET set (ao_compute_iszero_targets insts) /\
   EVERY o2_label_positions_ok insts ==>
-  !v chain op. ALOOKUP (ao_compute_iszero_targets insts) v = SOME chain /\
-    MEM op chain ==> ~is_label_operand op
+  !v chain op. ALOOKUP targets v = SOME chain /\ MEM op chain ==>
+    ~is_label_operand op
 Proof
   strip_tac >>
   `EVERY (\inst. inst.inst_opcode = ISZERO ==>
@@ -504,16 +505,15 @@ Proof
      simp[EXISTS_MEM, combinTheory.o_DEF] >>
      metis_tac[]) >>
   drule ao_compute_iszero_targets_member_property >>
-  simp[EVERY_MEM] >> metis_tac[ALOOKUP_MEM]
+  fs[SUBSET_DEF, EVERY_MEM] >> metis_tac[ALOOKUP_MEM]
 QED
 
-Theorem ao_compute_iszero_targets_no_labels_wide:
-  set targets SUBSET set (ao_compute_iszero_targets insts) /\
+Theorem ao_compute_iszero_targets_no_labels:
   EVERY o2_label_positions_ok insts ==>
-  !v chain op. ALOOKUP targets v = SOME chain /\ MEM op chain ==>
-    ~is_label_operand op
+  !v chain op. ALOOKUP (ao_compute_iszero_targets insts) v = SOME chain /\
+    MEM op chain ==> ~is_label_operand op
 Proof
-  cheat
+  metis_tac[ao_compute_iszero_targets_no_labels_wide, SUBSET_REFL]
 QED
 
 (* TO DELETE - it is stated over a removed definition.

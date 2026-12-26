@@ -349,13 +349,28 @@ Theorem ao_compute_iszero_targets_member_chain:
   MEM (v,chn) (ao_compute_iszero_targets insts) ==>
   chn <> [] /\ LAST chn = Var v /\ EVERY (\op. ?w. op = Var w) (TL chn)
 Proof
-  cheat
+  `!xs tbl.
+      (!v chn. MEM (v,chn) tbl ==>
+        chn <> [] /\ LAST chn = Var v /\ EVERY (\op. ?w. op = Var w) (TL chn)) ==>
+      !v chn. MEM (v,chn) (FOLDL ao_compute_iszero_step tbl xs) ==>
+        chn <> [] /\ LAST chn = Var v /\ EVERY (\op. ?w. op = Var w) (TL chn)` suffices_by
+    (disch_then (qspecl_then [`insts`, `[]`] mp_tac) >> simp[ao_compute_iszero_targets_def] >> metis_tac[]) >>
+  Induct >> simp[] >- metis_tac[] >>
+  rpt gen_tac >> strip_tac >>
+  first_x_assum (qspec_then `ao_compute_iszero_step tbl h` mp_tac) >>
+  impl_tac
+  >- (simp[ao_compute_iszero_step_def] >> rpt (CASE_TAC >> gvs[]) >>
+      rpt strip_tac >> gvs[rich_listTheory.TL_SNOC, EVERY_SNOC] >>
+      imp_res_tac ALOOKUP_MEM >>
+      qpat_x_assum `!v chn. MEM (v,chn) tbl ==> _` imp_res_tac >>
+      rw[EVERY_SNOC]) >>
+  metis_tac[]
 QED
 
 Theorem ao_live_targets_subset:
   set (ao_live_targets dfg targets) SUBSET set targets
 Proof
-  cheat
+  simp[ao_live_targets_def, pred_setTheory.SUBSET_DEF, MEM_FILTER]
 QED
 
 (* Each variable has at most one chain. *)
