@@ -666,7 +666,33 @@ Theorem ao_live_resolved_phi_edges:
     (ao_resolve_iszero_inst
        (ao_live_targets dfg (ao_compute_fn_iszero_targets fn)) inst)
 Proof
-  cheat
+  strip_tac >>
+  qabbrev_tac `r = ao_resolve_iszero_op (ao_live_targets dfg (ao_compute_fn_iszero_targets fn)) PHI` >>
+  `!l. r (Label l) = Label l` by simp[Abbr `r`, ao_resolve_iszero_op_def] >>
+  `!v. ?z. r (Var v) = Var z` by
+    (gen_tac >>
+     mp_tac (Q.INST [`inst` |-> `inst with <|inst_operands := [Label bb.bb_label; Var v]; inst_outputs := [v]|>`]
+       ao_live_resolved_wf) >>
+     simp[inst_wf_def, ao_resolve_iszero_inst_def, phi_well_formed_def, GSYM (Abbr `r`)] >>
+     Cases_on `ao_resolve_iszero_op (ao_live_targets dfg (ao_compute_fn_iszero_targets fn)) PHI (Var v)` >>
+     simp[phi_well_formed_def]) >>
+  `!ops. phi_well_formed ops ==> phi_well_formed (MAP r ops) /\
+     MAP FST (phi_pairs (MAP r ops)) = MAP FST (phi_pairs ops) /\
+     !pred z. MEM (pred,z) (phi_pairs (MAP r ops)) ==>
+        ?v. MEM (pred,v) (phi_pairs ops) /\ r (Var v) = Var z` by
+    (recInduct phi_well_formed_ind >> simp[phi_well_formed_def, phi_pairs_def] >> rpt strip_tac >>
+     qpat_assum `!v. ?z. r (Var v) = Var z` (qspec_then `v` strip_assume_tac) >>
+     fs[phi_well_formed_def, phi_pairs_def] >> metis_tac[]) >>
+  qpat_x_assum `phi_edge_uses_wf _ _ _` (strip_assume_tac o REWRITE_RULE [phi_edge_uses_wf_def]) >>
+  qpat_x_assum `!ops. phi_well_formed ops ==> _` drule >> strip_tac >>
+  simp[phi_edge_uses_wf_def, ao_resolve_iszero_inst_def, GSYM (Abbr `r`)] >> conj_tac
+  >- (gen_tac >> qpat_x_assum `!pred. _ <=> _` (qspec_then `pred` mp_tac) >>
+      metis_tac[MEM_MAP]) >>
+  rpt strip_tac >> first_x_assum drule >> strip_tac >> first_x_assum drule >> strip_tac >>
+  qexists_tac `pred_bb` >> simp[] >> conj_tac >- metis_tac[pairTheory.FST] >>
+  irule ao_live_resolved_available >> simp[] >>
+  rename1 `ao_resolve_iszero_op _ PHI (Var src) = Var z` >>
+  qexistsl_tac [`dfg`, `Var src`, `PHI`] >> simp[]
 QED
 
 (* ===== The invariant: start, supply, outputs ===== *)
