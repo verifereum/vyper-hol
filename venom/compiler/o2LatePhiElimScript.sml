@@ -60,38 +60,39 @@ Proof
   metis_tac[get_origins_pointer_mutual]
 QED
 
-(* The way back: through a copy region the pointer closure is entered only at
-   the region's one exit.  No variable of the region is a root, since the
-   closure holds its roots.  Nearest landed pieces: ptr_derived_least and
-   copy_region_inst_inputs. *)
+(* The way back, in the output function: from an input of a converted PHI the
+   pointer closure of PhiElimination's output reaches the PHI's origin.  The
+   region is the source function's, and no variable of it is a root, since a
+   root is the output of an ALLOCA, a DALLOCA or a PARAM and wf_ssa gives a
+   variable one defining instruction.  Nearest landed pieces:
+   ptr_derived_least, copy_region_inst_inputs and phi_output_inst_map. *)
 Theorem copy_region_pointer_derived_exit:
-  wf_ssa fn /\ fn_inst_wf fn /\ FINITE R /\ DISJOINT region R /\
-  copy_region fn region {v} /\
-  w IN region /\ w IN pointer_derived_vars fn R ==>
-  v IN pointer_derived_vars fn R
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
+  R SUBSET ptr_roots P (phiTransform$transform_function fn) /\
+  MEM i (fn_insts fn) /\ i.inst_outputs = [w] /\
+  phi_single_origin (dfg_build_function fn) i = SOME v /\
+  w IN region /\ copy_region fn region {v} /\
+  MEM (Var u) i.inst_operands /\
+  u IN pointer_derived_vars (phiTransform$transform_function fn) R ==>
+  v IN pointer_derived_vars (phiTransform$transform_function fn) R
 Proof
   cheat
 QED
 
-(* A converted PHI's output is pointer-derived only if its origin is.  Giver of
-   the root clause: the roots are outputs of ALLOCA, DALLOCA and PARAM, and
-   wf_ssa gives a variable one defining instruction. *)
+(* A converted PHI's origin is pointer-derived in the output function once one
+   of the PHI's inputs is. *)
 Theorem phi_single_origin_pointer_derived:
-  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ FINITE R /\
-  (!i u.
-     MEM i (fn_insts fn) /\ MEM u i.inst_outputs /\
-     (i.inst_opcode = PHI \/ i.inst_opcode = ASSIGN) ==>
-     u NOTIN R) /\
-  MEM i (fn_insts fn) /\ i.inst_outputs = [w] /\
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
+  R SUBSET ptr_roots P (phiTransform$transform_function fn) /\
+  MEM i (fn_insts fn) /\
   phi_single_origin (dfg_build_function fn) i = SOME v /\
-  w IN pointer_derived_vars fn R ==>
-  v IN pointer_derived_vars fn R
+  MEM (Var u) i.inst_operands /\
+  u IN pointer_derived_vars (phiTransform$transform_function fn) R ==>
+  v IN pointer_derived_vars (phiTransform$transform_function fn) R
 Proof
   strip_tac >> drule_all phi_single_origin_copy_region >>
   disch_then (qx_choose_then `out` (qx_choose_then `region` strip_assume_tac)) >>
-  `DISJOINT region R` by
-    (fs[copy_region_def, IN_DISJOINT] >> metis_tac[MEM]) >>
-  gvs[] >> metis_tac[copy_region_pointer_derived_exit]
+  metis_tac[copy_region_pointer_derived_exit]
 QED
 
 Theorem phi_elim_late_ptr_row_fn:

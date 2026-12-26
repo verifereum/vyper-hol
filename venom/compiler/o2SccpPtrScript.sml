@@ -410,7 +410,7 @@ Proof
   metis_tac[MEM_EL]
 QED
 
-Triviality sccp_rewrite_vars:
+Theorem sccp_rewrite_vars:
   wf_function fn /\ fn_inst_wf fn /\ o2_ptr_ok P fn /\ ptr_defs_ok P fn /\
   MEM inst (fn_insts fn) /\ inst' = sccp_rewrite fn bb idx inst ==>
   (!v. MEM (Var v) inst'.inst_operands ==> MEM (Var v) inst.inst_operands) /\
@@ -511,7 +511,7 @@ Proof
   fs[EXTENSION] >> metis_tac[]
 QED
 
-Triviality sccp_derived_subset:
+Theorem sccp_derived_subset:
   wf_function fn /\ fn_inst_wf fn /\ o2_ptr_ok P fn /\ ptr_defs_ok P fn /\
   sccp_function fn = SOME fn' /\ FINITE roots ==>
   pointer_derived_vars fn' roots SUBSET pointer_derived_vars fn roots

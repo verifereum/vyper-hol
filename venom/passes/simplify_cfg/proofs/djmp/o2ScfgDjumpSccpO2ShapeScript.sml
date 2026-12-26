@@ -100,7 +100,7 @@ Proof
   fs[sccp_ordinary_o2_labels, sccp_ordinary_labels, EVERY_MAP, combinTheory.o_DEF, sccp_operand_is_label]
 QED
 
-Triviality sccp_image_inst_shape:
+Theorem sccp_image_inst_shape:
   inst_wf i /\ inst_shape_ok_at ShapeO2 i ==>
   inst_shape_ok_at ShapeO2 (sccp_ins_image f b n i)
 Proof
