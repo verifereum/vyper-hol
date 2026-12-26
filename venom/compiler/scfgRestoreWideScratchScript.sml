@@ -11,7 +11,7 @@
 Theory scfgRestoreWideScratch
 Ancestors
   functionInlinerRestoreDiscipline functionInlinerRestoreContract
-  extendRestoreGeometry loweringCallBudgetHistory pointerConfinedDefs
+  extendRestoreGeometry loweringCallBudgetHistory loweringBudgetDallocaWindows pointerConfinedDefs
   simplifyCfgMergeExec simplifyCfgShapeCore simplifyCfgStaticInterface
   simplifyCfgDefs simplifyCfgReachuses simplifyCfgBypassClosure
   simplifyCfgMergePaths simplifyCfgStruct o2ScfgDjumpPhiFixups
@@ -156,14 +156,25 @@ val o2_restore_discipline = nb ``\fn.
 (* The landed window is the instance phis = F.  From inl_restore_window_cfg. *)
 Theorem scfg_wide_window_landed:
   ^(nb ``
-  ^edge_fact fn /\
-  MEM opening fn.fn_blocks /\ MEM closing fn.fn_blocks /\
-  EVERY (\b. MEM b fn.fn_blocks) mids /\
-  a < LENGTH opening.bb_instructions /\ r < LENGTH closing.bb_instructions ==>
+  ^edge_fact fn ==>
   (extend_restore_ok fn.fn_blocks opening a mids closing r <=>
    ?v. ^window F fn opening a mids closing r v)``)
 Proof
-  cheat
+  strip_tac >> eq_tac >> strip_tac
+  >- (qpat_assum `extend_restore_ok _ _ _ _ _ _`
+        (mp_tac o MATCH_MP (BETA_RULE extend_static_region)) >>
+      disch_then (qx_choose_then `root` (fn th =>
+        MAP_EVERY ASSUME_TAC (List.take (CONJUNCTS th, 5)))) >>
+      mp_tac (Q.INST [`bbs` |-> `fn.fn_blocks`] inl_restore_window_cfg) >>
+      impl_tac >- ASM_REWRITE_TAC[] >>
+      disch_then (fn th => qpat_assum `extend_restore_ok _ _ _ _ _ _`
+        (mp_tac o MATCH_MP (iffLR th))) >>
+      disch_then (qx_choose_then `v` strip_assume_tac) >>
+      qexists_tac `v` >> fs[EVERY_MEM, CONJ_ASSOC]) >>
+  mp_tac (Q.INST [`bbs` |-> `fn.fn_blocks`] inl_restore_window_cfg) >>
+  impl_tac >- ASM_REWRITE_TAC[] >>
+  disch_then (irule o iffRL) >>
+  qexists_tac `v` >> fs[EVERY_MEM, CONJ_ASSOC]
 QED
 
 (* So one body gives the two landed ends. *)

@@ -975,7 +975,7 @@ Proof
   simp[EVERY_FLAT, EVERY_MAP, EVERY_MEM] >> metis_tac[EL_MEM]
 QED
 
-Theorem extend_static_region[local]:
+Theorem extend_static_region:
   extend_restore_ok bbs b0 a mids bk r ==>
   ?v. ^extend_static_quote bbs b0 a mids bk r v
 Proof
