@@ -242,21 +242,6 @@ Proof
   metis_tac[ao_fn_inst_id_injective]
 QED
 
-Theorem ao_cmp_flip_apply_inst_ids:
-  MAP (\i. i.inst_id) (ao_cmp_flip_apply_inst flips removes named inst) =
-  if IS_SOME (ALOOKUP flips inst.inst_id) \/ MEM inst.inst_id removes then [inst.inst_id]
-  else case ALOOKUP named inst.inst_id of
-         NONE => [inst.inst_id]
-       | SOME (out,id,v) => [id; inst.inst_id]
-Proof
-  Cases_on `ALOOKUP flips inst.inst_id`
-  >- (simp[ao_cmp_flip_apply_inst_def] >>
-      Cases_on `MEM inst.inst_id removes` >> simp[] >>
-      Cases_on `ALOOKUP named inst.inst_id` >> simp[] >>
-      PairCases_on `x` >> simp[]) >>
-  PairCases_on `x` >> simp[ao_cmp_flip_apply_inst_def]
-QED
-
 Theorem ao_cmp_flip_apply_inst_structure:
   (!opc w op. ALOOKUP flips inst.inst_id = SOME (opc,w,op) ==>
     is_comparator inst.inst_opcode /\ is_comparator opc) /\
@@ -334,53 +319,6 @@ Proof
    >- (disj1_tac >> gvs[EVERY_MEM] >> metis_tac[]) >>
    disj2_tac >> gvs[EVERY_FLAT, EVERY_MAP, EVERY_MEM] >>
    metis_tac[])
-QED
-
-Theorem ao_cmp_flip_apply_inst_id_origin:
-  MEM j (ao_cmp_flip_apply_inst flips removes named i) ==>
-  j.inst_id = i.inst_id \/
-  ?out v. ALOOKUP named i.inst_id = SOME (out,j.inst_id,v)
-Proof
-  Cases_on `ALOOKUP flips i.inst_id`
-  >- (Cases_on `MEM i.inst_id removes`
-      >- simp[ao_cmp_flip_apply_inst_def] >>
-      Cases_on `ALOOKUP named i.inst_id`
-      >- simp[ao_cmp_flip_apply_inst_def] >>
-      PairCases_on `x` >>
-      simp[ao_cmp_flip_apply_inst_def] >> rpt strip_tac >> gvs[]) >>
-  PairCases_on `x` >> simp[ao_cmp_flip_apply_inst_def]
-QED
-
-Theorem ao_cmp_flip_apply_insts_distinct:
-  ALL_DISTINCT (MAP (\i. i.inst_id) insts) /\
-  EVERY (\i. i.inst_id < n) insts /\
-  ALL_DISTINCT (MAP (\(a,out,id,v). id) named) /\
-  EVERY (\(a,out,id,v). n <= id) named ==>
-  ALL_DISTINCT (MAP (\i. i.inst_id)
-    (FLAT (MAP (ao_cmp_flip_apply_inst flips removes named) insts)))
-Proof
-  Induct_on `insts` >> simp[] >> rpt strip_tac >>
-  `ALL_DISTINCT (MAP (\i. i.inst_id)
-    (FLAT (MAP (ao_cmp_flip_apply_inst flips removes named) insts)))` by metis_tac[] >>
-  simp[ao_cmp_flip_apply_inst_ids, ALL_DISTINCT_APPEND] >>
-  `!i out id v. ALOOKUP named i = SOME (out,id,v) ==> n <= id` by
-    (rpt strip_tac >> imp_res_tac ALOOKUP_MEM >>
-     gvs[EVERY_MEM, pairTheory.FORALL_PROD] >> metis_tac[]) >>
-  `!a out id v b out' v'.
-    ALOOKUP named a = SOME (out,id,v) /\
-    ALOOKUP named b = SOME (out',id,v') ==> a = b` by
-    (rpt strip_tac >> imp_res_tac ALOOKUP_MEM >>
-     metis_tac[ao_named_insert_id_injective]) >>
-  Cases_on `ALOOKUP named h.inst_id` >> simp[] >>
-  rpt pairarg_tac >> gvs[] >>
-  Cases_on `IS_SOME (ALOOKUP flips h.inst_id) \/ MEM h.inst_id removes` >> simp[] >>
-  gvs[EVERY_MEM, MEM_MAP] >>
-  simp[MEM_MAP, MEM_FLAT] >>
-  rpt strip_tac >> gvs[] >>
-  spose_not_then strip_assume_tac >> gvs[] >>
-  imp_res_tac ao_cmp_flip_apply_inst_id_origin >> gvs[] >>
-  res_tac >> gvs[] >> PairCases_on `x` >> gvs[] >>
-  res_tac >> gvs[] >> metis_tac[]
 QED
 
 Theorem ao_expand_insts_last:

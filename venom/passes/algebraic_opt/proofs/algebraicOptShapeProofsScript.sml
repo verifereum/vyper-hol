@@ -1,7 +1,7 @@
 Theory algebraicOptShapeProofs
 Ancestors
   algebraicOptDefs venomInst algebraicOptSupplyProofs irSupply
-  venomWf venomState stackPlanTypes list pred_set passSharedDefs
+  venomWf venomState stackPlanTypes list pred_set passSharedDefs alist
 
 Theorem ao_handle_offset_inst_shape:
   (ao_handle_offset_inst inst).inst_id = inst.inst_id /\
@@ -1116,6 +1116,98 @@ Proof
   Cases_on `(ao_resolve_iszero_inst targets inst).inst_outputs = []` >> simp[]
 QED
 
+Theorem ao_cmp_flip_apply_inst_ids:
+  MAP (\i. i.inst_id) (ao_cmp_flip_apply_inst flips removes named inst) =
+  if IS_SOME (ALOOKUP flips inst.inst_id) \/ MEM inst.inst_id removes then [inst.inst_id]
+  else case ALOOKUP named inst.inst_id of
+         NONE => [inst.inst_id]
+       | SOME (out,id,v) => [id; inst.inst_id]
+Proof
+  Cases_on `ALOOKUP flips inst.inst_id`
+  >- (simp[ao_cmp_flip_apply_inst_def] >>
+      Cases_on `MEM inst.inst_id removes` >> simp[] >>
+      Cases_on `ALOOKUP named inst.inst_id` >> simp[] >>
+      PairCases_on `x` >> simp[]) >>
+  PairCases_on `x` >> simp[ao_cmp_flip_apply_inst_def]
+QED
+
+Theorem ao_cmp_flip_apply_inst_id_origin:
+  MEM j (ao_cmp_flip_apply_inst flips removes named i) ==>
+  j.inst_id = i.inst_id \/
+  ?out v. ALOOKUP named i.inst_id = SOME (out,j.inst_id,v)
+Proof
+  Cases_on `ALOOKUP flips i.inst_id`
+  >- (Cases_on `MEM i.inst_id removes`
+      >- simp[ao_cmp_flip_apply_inst_def] >>
+      Cases_on `ALOOKUP named i.inst_id`
+      >- simp[ao_cmp_flip_apply_inst_def] >>
+      PairCases_on `x` >>
+      simp[ao_cmp_flip_apply_inst_def] >> rpt strip_tac >> gvs[]) >>
+  PairCases_on `x` >> simp[ao_cmp_flip_apply_inst_def]
+QED
+
+Theorem ao_cmp_flip_apply_insts_distinct:
+  ALL_DISTINCT (MAP (\i. i.inst_id) insts) /\
+  EVERY (\i. i.inst_id < n) insts /\
+  ALL_DISTINCT (MAP (\(a,out,id,v). id) named) /\
+  EVERY (\(a,out,id,v). n <= id) named ==>
+  ALL_DISTINCT (MAP (\i. i.inst_id)
+    (FLAT (MAP (ao_cmp_flip_apply_inst flips removes named) insts)))
+Proof
+  Induct_on `insts` >> simp[] >> rpt strip_tac >>
+  `ALL_DISTINCT (MAP (\i. i.inst_id)
+    (FLAT (MAP (ao_cmp_flip_apply_inst flips removes named) insts)))` by metis_tac[] >>
+  simp[ao_cmp_flip_apply_inst_ids, ALL_DISTINCT_APPEND] >>
+  `!i out id v. ALOOKUP named i = SOME (out,id,v) ==> n <= id` by
+    (rpt strip_tac >> imp_res_tac ALOOKUP_MEM >>
+     gvs[EVERY_MEM, pairTheory.FORALL_PROD] >> metis_tac[]) >>
+  `!a out id v b out' v'.
+    ALOOKUP named a = SOME (out,id,v) /\
+    ALOOKUP named b = SOME (out',id,v') ==> a = b` by
+    (rpt strip_tac >> imp_res_tac ALOOKUP_MEM >>
+     metis_tac[ao_named_insert_id_injective]) >>
+  Cases_on `ALOOKUP named h.inst_id` >> simp[] >>
+  rpt pairarg_tac >> gvs[] >>
+  Cases_on `IS_SOME (ALOOKUP flips h.inst_id) \/ MEM h.inst_id removes` >> simp[] >>
+  gvs[EVERY_MEM, MEM_MAP] >>
+  simp[MEM_MAP, MEM_FLAT] >>
+  rpt strip_tac >> gvs[] >>
+  spose_not_then strip_assume_tac >> gvs[] >>
+  imp_res_tac ao_cmp_flip_apply_inst_id_origin >> gvs[] >>
+  res_tac >> gvs[] >> PairCases_on `x` >> gvs[] >>
+  res_tac >> gvs[] >> metis_tac[]
+QED
+
+(* One visit's put keeps ids distinct.  The texts on distinct ids over a visit
+   and over the fold in algebraicOptWfProofs are proved from this one and
+   ao_fold_ids. *)
+Theorem ao_put_ids_distinct:
+  fn_inst_ids_distinct g /\
+  EVERY (\i. i.inst_id < supply.irs_next_inst) (fn_insts g) /\
+  ao_alloc_fresh supply = (fr,supply') /\
+  FIND (\i. i.inst_id = id) (fn_insts g) = SOME i /\
+  ao_rewrite_layout i fr out ==>
+  fn_inst_ids_distinct (ao_put id out g)
+Proof
+  strip_tac >> drule venomInstTheory.FIND_P >> disch_then (assume_tac o CONV_RULE BETA_CONV) >>
+  drule venomInstTheory.FIND_MEM >> rewrite_tac[MEM_SPLIT] >> strip_tac >>
+  `!xs. ~MEM id (MAP (\j. j.inst_id) xs) ==>
+    FLAT (MAP (\j. if j.inst_id = id then out else [j]) xs) = xs` by (Induct >> simp[]) >>
+  `FLAT (MAP (\j. if j.inst_id = id then out else [j]) (fn_insts g)) = l1 ++ out ++ l2` by
+    fs[ao_fn_inst_ids_distinct_alt,MAP_APPEND,ALL_DISTINCT_APPEND,FLAT_APPEND] >>
+  `fn_insts (ao_put id out g) = l1 ++ out ++ l2` by
+    (qpat_x_assum `FLAT (MAP _ (fn_insts g)) = _` (SUBST1_TAC o SYM) >>
+     qpat_x_assum `fn_insts g = _` kall_tac >>
+     simp[ao_put_def,fn_insts_def,venomFnInstsProofsTheory.fn_insts_blocks_flat,
+          MAP_MAP_o,combinTheory.o_DEF,MAP_FLAT,rich_listTheory.FLAT_FLAT]) >>
+  drule ao_alloc_fresh_props >> strip_tac >>
+  `ALL_DISTINCT (MAP (\j. j.inst_id) out)` by
+    (irule ao_rewrite_layout_distinct_ids >> qexistsl_tac [`fr`,`i`] >> fs[EVERY_APPEND]) >>
+  drule ao_rewrite_layout_ids >> strip_tac >>
+  fs[ao_fn_inst_ids_distinct_alt,MAP_APPEND,ALL_DISTINCT_APPEND,EVERY_APPEND,EVERY_MEM,SUBSET_DEF] >>
+  rpt strip_tac >> gvs[MEM_MAP] >> metis_tac[DECIDE ``!n:num. ~(n < n) /\ ~(SUC n < n)``]
+QED
+
 (* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   map_every qid_spec_tac [`s'`, `outs`, `idx`, `s`] >>
@@ -1207,34 +1299,4 @@ Theorem ao_fold_ids:
     Q [] fn' s'
 Proof
   cheat
-QED
-
-(* One visit's put keeps ids distinct.  The texts on distinct ids over a visit
-   and over the fold in algebraicOptWfProofs are proved from this one and
-   ao_fold_ids. *)
-Theorem ao_put_ids_distinct:
-  fn_inst_ids_distinct g /\
-  EVERY (\i. i.inst_id < supply.irs_next_inst) (fn_insts g) /\
-  ao_alloc_fresh supply = (fr,supply') /\
-  FIND (\i. i.inst_id = id) (fn_insts g) = SOME i /\
-  ao_rewrite_layout i fr out ==>
-  fn_inst_ids_distinct (ao_put id out g)
-Proof
-  strip_tac >> drule venomInstTheory.FIND_P >> disch_then (assume_tac o CONV_RULE BETA_CONV) >>
-  drule venomInstTheory.FIND_MEM >> rewrite_tac[MEM_SPLIT] >> strip_tac >>
-  `!xs. ~MEM id (MAP (\j. j.inst_id) xs) ==>
-    FLAT (MAP (\j. if j.inst_id = id then out else [j]) xs) = xs` by (Induct >> simp[]) >>
-  `FLAT (MAP (\j. if j.inst_id = id then out else [j]) (fn_insts g)) = l1 ++ out ++ l2` by
-    fs[ao_fn_inst_ids_distinct_alt,MAP_APPEND,ALL_DISTINCT_APPEND,FLAT_APPEND] >>
-  `fn_insts (ao_put id out g) = l1 ++ out ++ l2` by
-    (qpat_x_assum `FLAT (MAP _ (fn_insts g)) = _` (SUBST1_TAC o SYM) >>
-     qpat_x_assum `fn_insts g = _` kall_tac >>
-     simp[ao_put_def,fn_insts_def,venomFnInstsProofsTheory.fn_insts_blocks_flat,
-          MAP_MAP_o,combinTheory.o_DEF,MAP_FLAT,rich_listTheory.FLAT_FLAT]) >>
-  drule ao_alloc_fresh_props >> strip_tac >>
-  `ALL_DISTINCT (MAP (\j. j.inst_id) out)` by
-    (irule ao_rewrite_layout_distinct_ids >> qexistsl_tac [`fr`,`i`] >> fs[EVERY_APPEND]) >>
-  drule ao_rewrite_layout_ids >> strip_tac >>
-  fs[ao_fn_inst_ids_distinct_alt,MAP_APPEND,ALL_DISTINCT_APPEND,EVERY_APPEND,EVERY_MEM,SUBSET_DEF] >>
-  rpt strip_tac >> gvs[MEM_MAP] >> metis_tac[DECIDE ``!n:num. ~(n < n) /\ ~(SUC n < n)``]
 QED
