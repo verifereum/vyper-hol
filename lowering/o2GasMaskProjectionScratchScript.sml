@@ -220,6 +220,86 @@ Proof
   metis_tac[IS_PREFIX_LENGTH, LIST_REL_LENGTH]
 QED
 
+Triviality mask_filling_take_observed:
+  ev = ^mask_events ==>
+  !k pre sl gs rs raw rs0 raw0 m j fuel.
+    gas_mask_filling ev del explicit sl gs pre k = (rs,raw) /\
+    gas_mask_filling ev del explicit sl (TAKE j gs) pre k = (rs0,raw0) /\
+    m <= k /\ m <= LENGTH (DROP (LENGTH pre) (ev fuel rs)) /\
+    LENGTH (FILTER explicit (TAKE m (DROP (LENGTH pre) (ev fuel rs)))) <= j ==>
+    TAKE (LENGTH pre + m) rs0 = TAKE (LENGTH pre + m) rs
+Proof
+  strip_tac >> Induct
+  >- (rpt gen_tac >> strip_tac >>
+      `m = 0` by decide_tac >> fs[] >>
+      metis_tac[mask_filling_shape, IS_PREFIX_IMP_TAKE]) >>
+  rpt gen_tac >> strip_tac >> Cases_on `m`
+  >- (simp[] >> metis_tac[mask_filling_shape, IS_PREFIX_IMP_TAKE]) >>
+  Cases_on `DROP (LENGTH pre) (ev fuel rs)`
+  >- (qpat_x_assum `ev = _` (K ALL_TAC) >> fs[]) >>
+  rename1 `DROP (LENGTH pre) (ev fuel rs) = e::es` >>
+  `LENGTH pre < LENGTH (ev fuel rs)` by metis_tac[DROP_EQ_NIL, NOT_LESS, list_distinct] >>
+  `(?f. LENGTH pre < LENGTH (ev f pre)) /\
+   EL (LENGTH pre) (ev (@f. LENGTH pre < LENGTH (ev f pre)) pre) = e` by
+    (`?more. rs = pre ++ more` by metis_tac[mask_filling_shape, IS_PREFIX_APPEND] >>
+     `EL (LENGTH pre) (ev fuel rs) = e` by metis_tac[HD_DROP, HD] >>
+     qpat_x_assum `rs = pre ++ more` SUBST_ALL_TAC >> mp_tac mask_filling_next >> simp[]) >>
+  qpat_x_assum `ev = _` (K ALL_TAC) >>
+  `explicit e ==> j <> 0` by (strip_tac >> fs[] >> decide_tac) >>
+  `explicit e ==> ((TAKE j gs = [] <=> gs = []) /\ HD (TAKE j gs) = HD gs /\
+                  TL (TAKE j gs) = TAKE (j - 1) (TL gs))` by
+    (strip_tac >> Cases_on `j` >- fs[] >> Cases_on `gs` >> simp[]) >>
+  qabbrev_tac `sl' = if ~del e /\ sl <> [] then TL sl else sl` >>
+  qabbrev_tac `gs' = if explicit e then TL gs else gs` >>
+  qabbrev_tac `j' = if explicit e then j - 1 else j` >>
+  qabbrev_tac `w = if (~del e /\ sl <> []) /\ HD sl <> NONE then THE (HD sl)
+                   else if explicit e /\ gs <> [] then HD gs else 0w` >>
+  `(if explicit e then TL (TAKE j gs) else TAKE j gs) = TAKE j' gs'` by
+    (Cases_on `explicit e` >> fs[Abbr `j'`, Abbr `gs'`]) >>
+  `(if (~del e /\ sl <> []) /\ HD sl <> NONE then THE (HD sl)
+    else if explicit e /\ TAKE j gs <> [] then HD (TAKE j gs) else 0w) = w` by
+    (Cases_on `explicit e` >> fs[Abbr `w`]) >>
+  SUBGOAL_THEN ``?f. LENGTH pre < LENGTH ((ev:num -> bytes32 list -> (string # num) list) f pre)`` ASSUME_TAC
+  >- metis_tac[] >>
+  qpat_x_assum `gas_mask_filling _ _ _ _ (TAKE _ _) _ (SUC _) = _` mp_tac >>
+  qpat_x_assum `gas_mask_filling _ _ _ _ gs _ (SUC _) = _` mp_tac >>
+  simp[Once gas_mask_filling_def] >> pairarg_tac >> simp[] >> strip_tac >>
+  simp[Once gas_mask_filling_def] >> pairarg_tac >> simp[] >> strip_tac >>
+  qpat_x_assum `EL _ _ = e` (K ALL_TAC) >> gvs[] >>
+  qmatch_asmsub_abbrev_tac `pre ++ [reading]` >>
+  `DROP (LENGTH (pre ++ [reading])) (ev fuel rs) = es` by simp[GSYM ADD1,DROP_SUC] >>
+  rename1 `gas_mask_filling _ _ _ _ gs' _ k = (rs,r1)` >>
+  rename1 `gas_mask_filling _ _ _ _ (TAKE _ _) _ k = (rs0,r0)` >>
+  last_x_assum (qspecl_then
+    [`pre ++ [reading]`,`sl'`,`gs'`,`rs`,`r1`,`rs0`,`r0`,`n`,`j'`,`fuel`] mp_tac) >>
+  simp[ADD_CLAUSES, ADD1] >> impl_tac >> simp[] >>
+  qpat_x_assum `DROP (LENGTH (pre ++ [reading])) _ = es`
+    (mp_tac o AP_TERM ``LENGTH : (string # num) list -> num``) >>
+  simp[] >> strip_tac >>
+  Cases_on `explicit e` >> fs[Abbr `j'`] >> decide_tac
+QED
+
+Theorem mask_filling_take_next:
+  ev = ^mask_events /\
+  gas_mask_filling ev del explicit slots gobs [] k = (rs,raw) /\
+  gas_mask_filling ev del explicit slots (TAKE j gobs) [] k = (rs0,raw0) /\
+  i < k /\ i < LENGTH (ev fuel rs) /\
+  j = LENGTH (FILTER explicit (TAKE i (ev fuel rs))) ==>
+  TAKE (SUC i) (ev fuel rs0) = TAKE (SUC i) (ev fuel rs)
+Proof
+  strip_tac >>
+  `TAKE i rs0 = TAKE i rs` by
+    (mp_tac (Q.INST [`ev` |-> `ev`] mask_filling_take_observed) >>
+     impl_tac >- first_assum ACCEPT_TAC >>
+     disch_then (qspecl_then [`k`,`[]`,`slots`,`gobs`,`rs`,`raw`,
+                              `rs0`,`raw0`,`i`,`j`,`fuel`] mp_tac) >>
+     simp[] >> impl_tac >> gvs[] >> decide_tac) >>
+  mp_tac (Q.INST [`k` |-> `i`, `rs1` |-> `rs0`, `rs2` |-> `rs`,
+    `s` |-> `vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>`]
+    o2GasEventsCausalTheory.gas_events_readings_causal) >>
+  simp[]
+QED
+
 (* The explicit readings are the given ones.  One mask and one list of tied
    values, the slots of tev's explicit events in order, serve every gobs. *)
 Theorem gas_mask_filling_explicit:
