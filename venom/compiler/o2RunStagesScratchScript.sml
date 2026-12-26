@@ -1069,7 +1069,8 @@ fun scfg_no_djmp j C = ``
 Theorem o1_fn_shape_at_o2_label_positions_ok:
   o1_fn_shape_at ShapeO2 ctx fn ==> EVERY o2_label_positions_ok (fn_insts fn)
 Proof
-  cheat
+  simp[o1_fn_shape_at_def, o2UnitShapeDefsTheory.fn_shape_ok_at_def, EVERY_MEM] >>
+  metis_tac[o2UnitShapeDefsTheory.inst_shape_ok_at_def]
 QED
 
 Theorem scfg_run_stage:
