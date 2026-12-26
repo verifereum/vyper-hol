@@ -3351,7 +3351,26 @@ Theorem ao_visit_identity_tracks:
     truthy SUBSET truthy' /\
     ao_place_inv ctx f0 s0 truthy' flipped rest g' supply'
 Proof
-  cheat
+  strip_tac >> PairCases_on `p` >> fs[] >> drule venomInstTheory.FIND_P >> simp[] >> strip_tac >>
+  Cases_on `ao_alloc_fresh supply` >>
+  qabbrev_tac `live = ao_live_targets (dfg_build_function g) (ao_compute_fn_iszero_targets f0)` >>
+  `ao_transform_inst (dfg_build_function (ao_put p2 [ao_resolve_iszero_inst live i] g))
+    ra p0 p1 live q i = [ao_resolve_iszero_inst live i]` by
+    (Cases_on `i.inst_opcode = ISZERO`
+     >- (`inst_wf i` by (drule_all ao_place_inv_wf >> fs[fn_inst_wf_def] >>
+                         metis_tac[venomInstTheory.FIND_MEM, fn_insts_mem_block]) >>
+         `?op. i.inst_operands = [op]` by
+           (qpat_x_assum `inst_wf i` mp_tac >>
+            qpat_assum `i.inst_opcode = ISZERO` (fn th => simp[inst_wf_def, th, LENGTH_EQ_1]) >> metis_tac[]) >>
+         `ao_resolve_iszero_inst live i = i` by
+           simp[ao_resolve_iszero_inst_def, algebraicOptIszeroPreservationProofsTheory.ao_resolve_iszero_self, instruction_component_equality] >>
+         metis_tac[algebraicOptIszeroPreservationProofsTheory.ao_transform_iszero]) >>
+     irule ao_transform_inst_residual_singleton >> fs[MEM, is_comparator_def]) >>
+  qpat_x_assum `Abbrev (live = _)` (assume_tac o REWRITE_RULE [markerTheory.Abbrev_def]) >> drule_all ao_visit_one_put >>
+  disch_then (qspecl_then [`ra`,`p0`,`p1`] mp_tac) >> simp[] >> strip_tac >> gvs[] >>
+  mp_tac (Q.INST [`p` |-> `(p0,p1,i.inst_id)`,
+    `inst` |-> `ao_resolve_iszero_inst (ao_live_targets (dfg_build_function g) (ao_compute_fn_iszero_targets f0)) i`] ao_resolve_step) >> simp[] >> strip_tac >>
+  qexists_tac `truthy'` >> simp[] >> irule ao_place_inv_fresh >> metis_tac[]
 QED
 
 (* The first half of the comparator visit: the put alone, before the flip.  The
