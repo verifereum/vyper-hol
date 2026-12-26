@@ -597,6 +597,21 @@ QED
 val m2v_pull = rand (snd (dest_imp (concl
   (SPEC_ALL o2DseSkeletonGenScratchTheory.m2v_stopped_pullback))));
 
+(* The first conjunct of m2v_cut_pair, from the hypotheses
+   m2v_stage_dispatch_upto hands on.  It is here and not beside
+   m2v_boundary_run because o2CutFilterScratch, which defines
+   boundary_run_ok_where, imports that theory. *)
+Theorem m2v_boundary_run_upto:
+  ^(let
+      val hyps = fst (dest_conj (fst (dest_imp (concl
+        (SPEC_ALL o2DseSkeletonGenScratchTheory.m2v_boundary_run)))))
+      val cut = subst [``src_inv_of F o2_ptr_ok D C vs`` |->
+                       ``o2_safe_cut D lo n C vs``] hyps
+    in mk_imp (cut, ``boundary_run_ok_where (gas_cut n vs) F lo vs C ^m2v_pull``) end)
+Proof
+  cheat
+QED
+
 Theorem m2v_cut_pair:
   ^(let val (hyps, pair) = dest_imp (beta (cut_pair m2v_run_stage m2v_pull))
     in mk_imp (hyps, mk_exists (``fsup:ir_function -> ir_supply``, pair)) end)
