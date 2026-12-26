@@ -2382,7 +2382,7 @@ Proof
   simp[peak_copy_step_def, EVERY_MEM] >> metis_tac[peak_window_target_successor]
 QED
 
-Theorem peak_window_targets_branch_free[local]:
+Theorem peak_window_targets_branch_free:
   ~MEM i.inst_opcode [JMP; JNZ; DJMP] ==> extend_window_targets i = []
 Proof
   Cases_on `i.inst_opcode` >> simp[loweringCallBudgetHistoryTheory.extend_window_targets_def]

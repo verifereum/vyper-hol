@@ -16,6 +16,7 @@ Ancestors
   simplifyCfgDefs simplifyCfgReachuses simplifyCfgBypassClosure
   simplifyCfgMergePaths simplifyCfgStruct o2ScfgDjumpPhiFixups
   firstRepeatTargetScope o2WalkSimplifyCfgShape simplifyCfgWfssa venomFnInstsProofs
+  makeSsaRestoreCarryScratch o2RestoreInterfaceScratch venomExecProofs runtimePeakMemoryCode
   o2UnitShapeDefs unitShapeDefs stackPlanTypes cfgTransform cfgWf
   venomInst venomState venomWf arithmetic list rich_list pred_set relation
 
@@ -181,7 +182,199 @@ Theorem scfg_wide_discipline_o2:
   wf_function fn /\ ^edge_fact fn ==>
   (^o2_restore_discipline fn <=> ^discipline T fn)``)
 Proof
-  cheat
+  strip_tac >>
+  `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
+  `!b. MEM b fn.fn_blocks ==> bb_well_formed b /\
+       extend_window_targets (LAST b.bb_instructions) = get_successors (LAST b.bb_instructions)` by
+    (qpat_assum `EVERY _ fn.fn_blocks` (ACCEPT_TAC o SIMP_RULE (srw_ss()) [EVERY_MEM])) >>
+  `!b c. MEM b fn.fn_blocks /\ MEM c fn.fn_blocks ==>
+        (b.bb_label = c.bb_label <=> b = c)` by metis_tac[same_label_same_block] >>
+  `!op. MEM op [JMP; JNZ; DJMP] ==> is_terminator op` by
+    (simp[NoAsms, DISJ_IMP_THM, FORALL_AND_THM, is_terminator_def]) >>
+  `!b j. MEM b fn.fn_blocks /\ j < LENGTH b.bb_instructions /\
+         is_terminator (EL j b.bb_instructions).inst_opcode ==>
+         j = PRE (LENGTH b.bb_instructions)` by
+    (rpt strip_tac >> `bb_well_formed b` by metis_tac[] >>
+     qpat_assum `bb_well_formed b` (qspec_then `j:num` mp_tac o
+       CONJUNCT1 o CONJUNCT2 o CONJUNCT2 o REWRITE_RULE [bb_well_formed_def]) >>
+     ASM_REWRITE_TAC[]) >>
+  `!opening closing mids b a r k. MEM opening fn.fn_blocks /\ MEM closing fn.fn_blocks /\
+       EVERY (\d. MEM d fn.fn_blocks) mids /\ MEM b fn.fn_blocks /\ k < LENGTH b.bb_instructions ==>
+       (MEM (EL k b.bb_instructions) (inl_restore_interior opening a mids closing r) <=>
+        if opening = closing then b = opening /\ a < k /\ k < r
+        else b = opening /\ a < k \/ MEM b mids \/ b = closing /\ k < r)` by
+    (rpt gen_tac >> strip_tac >>
+     mp_tac (Q.INST [`fn` |-> `fn:ir_function`, `bb` |-> `b:basic_block`,
+       `opening` |-> `opening:basic_block`, `closing` |-> `closing:basic_block`,
+       `a` |-> `a:num`, `r` |-> `r:num`, `mids` |-> `mids:basic_block list`,
+       `k` |-> `k:num`] restore_interior_position) >>
+     ASM_REWRITE_TAC[] >> disch_then SUBST1_TAC >>
+     mp_tac (Q.INST [`fn` |-> `fn:ir_function`, `bb` |-> `b:basic_block`,
+       `opening` |-> `opening:basic_block`, `closing` |-> `closing:basic_block`,
+       `j` |-> `a:num`, `r` |-> `r:num`, `mids` |-> `mids:basic_block list`,
+       `k` |-> `k:num`] inl_restore_inside_by_label) >>
+     ASM_REWRITE_TAC[] >> disch_then SUBST1_TAC >>
+     fs[MEM_MAP, EVERY_MEM] >> metis_tac[]) >>
+  `!b k. MEM b fn.fn_blocks /\ k < LENGTH b.bb_instructions /\
+         ~is_terminator (EL k b.bb_instructions).inst_opcode ==>
+         k < PRE (LENGTH b.bb_instructions)` by
+    (rpt strip_tac >> `bb_well_formed b` by metis_tac[] >>
+     fs[bb_well_formed_def] >>
+     `LAST b.bb_instructions = EL (PRE (LENGTH b.bb_instructions)) b.bb_instructions` by
+       metis_tac[LAST_EL] >>
+     metis_tac[DECIDE “k < n:num /\ k <> PRE n ==> k < PRE n”]) >>
+  reverse eq_tac
+  >- (disch_then (fn supply => rpt gen_tac >> strip_tac >>
+        mp_tac (Q.SPECL [`closing:basic_block`, `r:num`] supply)) >>
+      impl_tac >- ASM_REWRITE_TAC[] >>
+      disch_then (Q.X_CHOOSE_THEN `opening` (Q.X_CHOOSE_THEN `a`
+        (Q.X_CHOOSE_THEN `mids` (Q.X_CHOOSE_THEN `v` strip_assume_tac)))) >>
+      `opening = closing ==> mids = [] /\ a < r` by
+        (strip_tac >> fs[]) >>
+      `opening = closing ==> a < r` by metis_tac[] >>
+      `opening <> closing ==>
+       opening.bb_label NOTIN (closing.bb_label INSERT set (MAP (\b. b.bb_label) mids)) /\
+       (HD fn.fn_blocks).bb_label NOTIN (closing.bb_label INSERT set (MAP (\b. b.bb_label) mids)) /\
+       !b d. fn_cfg_edge fn b d ==>
+         (d IN (closing.bb_label INSERT set (MAP (\b. b.bb_label) mids)) <=>
+          b = opening.bb_label \/ b IN set (MAP (\b. b.bb_label) mids))` by
+        (strip_tac >>
+         `inl_restore_cfg_region fn.fn_blocks opening mids closing` by fs[] >>
+         metis_tac[inl_restore_cfg_region_by_label]) >>
+      `~MEM closing mids` by
+        (Cases_on `opening = closing` >- fs[] >>
+         strip_tac >>
+         `MEM (EL r closing.bb_instructions) (inl_restore_interior opening a mids closing r)` by
+           metis_tac[] >>
+         qpat_assum `EVERY _ (inl_restore_interior _ _ _ _ _)`
+           (qspec_then `EL r closing.bb_instructions` mp_tac o REWRITE_RULE [EVERY_MEM]) >>
+         asm_simp_tac (srw_ss()) []) >>
+      `~MEM opening mids` by (Cases_on `opening = closing` >> fs[MEM_MAP] >> metis_tac[]) >>
+      `a < PRE (LENGTH opening.bb_instructions) /\ r < PRE (LENGTH closing.bb_instructions)` by
+        metis_tac[REWRITE_CONV [is_terminator_def] “is_terminator DALLOCA”,
+                  REWRITE_CONV [is_terminator_def] “is_terminator SETFMP”] >>
+      qexistsl_tac [`opening`, `a:num`, `mids:basic_block list`, `v:string`] >>
+      ASM_REWRITE_TAC[] >> rpt conj_tac
+      >- (rpt gen_tac >> strip_tac >>
+          `MEM b fn.fn_blocks` by (fs[EVERY_MEM] >> metis_tac[]) >>
+          `MEM (EL j b.bb_instructions) (inl_restore_interior opening a mids closing r)` by
+            (Cases_on `opening = closing` >> fs[] >>
+             metis_tac[DECIDE “j <= r:num /\ j <> r ==> j < r”]) >>
+          qpat_assum `EVERY _ (inl_restore_interior _ _ _ _ _)`
+            (qspecl_then [`EL j b.bb_instructions`] mp_tac o REWRITE_RULE [EVERY_MEM]) >>
+          ASM_REWRITE_TAC[] >> simp[])
+      >- (rpt gen_tac >> strip_tac >>
+          `b = closing /\ j <= r` by (Cases_on `opening = closing` >> gvs[]) >>
+          CCONTR_TAC >>
+          `is_terminator (EL j b.bb_instructions).inst_opcode` by metis_tac[] >>
+          `j = PRE (LENGTH closing.bb_instructions)` by metis_tac[] >>
+          metis_tac[DECIDE “r < j:num ==> ~(j <= r)”]) >>
+      strip_tac >> conj_tac >- (fs[MEM_MAP] >> metis_tac[]) >>
+      rpt gen_tac >> strip_tac >>
+      `bb_well_formed b` by metis_tac[] >>
+      `is_terminator (EL j b.bb_instructions).inst_opcode` by
+        metis_tac[] >>
+      `j = PRE (LENGTH b.bb_instructions) /\
+       EL j b.bb_instructions = LAST b.bb_instructions` by
+        metis_tac[bb_well_formed_def, bb_well_formed_terminator_last, EL_MEM] >>
+      `fn_cfg_edge fn b.bb_label lbl` by
+        (irule (iffRL fn_cfg_edge_def) >> qexists_tac `b` >>
+         `b.bb_instructions <> []` by fs[bb_well_formed_def] >>
+         Cases_on `b.bb_instructions` >>
+         fs[bb_succs_def, MEM_REVERSE, MEM_nub] >> metis_tac[]) >>
+      `(lbl IN (closing.bb_label INSERT set (MAP (\b. b.bb_label) mids)) <=>
+         b.bb_label = opening.bb_label \/ b.bb_label IN set (MAP (\b. b.bb_label) mids))` by metis_tac[] >>
+      fs[MEM_MAP, EVERY_MEM] >>
+      metis_tac[DECIDE “r < j:num ==> ~(j <= r)”]) >>
+  disch_then (fn supply => rpt gen_tac >> strip_tac >>
+    mp_tac (Q.SPECL [`closing:basic_block`, `r:num`] supply)) >>
+  impl_tac >- ASM_REWRITE_TAC[] >>
+  disch_then (Q.X_CHOOSE_THEN `opening` (Q.X_CHOOSE_THEN `a`
+    (Q.X_CHOOSE_THEN `mids` (Q.X_CHOOSE_THEN `v` strip_assume_tac)))) >>
+  qabbrev_tac `middle = if opening = closing then [] else mids` >>
+  `EVERY (\b. MEM b fn.fn_blocks) middle` by
+    (Cases_on `opening = closing` >> simp[Abbr `middle`]) >>
+  `inl_restore_confined fn opening a middle closing r` by
+    (Cases_on `opening = closing` >> gvs[Abbr `middle`] >>
+     qpat_assum `inl_restore_confined fn closing a mids closing r`
+       (mp_tac o REWRITE_RULE [inl_restore_confined_at_positions]) >>
+     disch_then (Q.X_CHOOSE_THEN `root` strip_assume_tac) >>
+     REWRITE_TAC[inl_restore_confined_at_positions] >>
+     qexists_tac `root:string` >> ASM_REWRITE_TAC[] >>
+     rpt gen_tac >> strip_tac >>
+     qpat_assum `!b k w. MEM b fn.fn_blocks /\ _ ==> _` (qspecl_then [`b`, `k:num`, `w:string`] mp_tac) >>
+     ASM_REWRITE_TAC[] >>
+     qpat_assum `!oa oc ms b a r k. _ ==> _` (fn positions =>
+       mp_tac (Q.SPECL [`closing:basic_block`, `closing:basic_block`, `mids:basic_block list`,
+                        `b:basic_block`, `a:num`, `r:num`, `k:num`] positions) >>
+       mp_tac (Q.SPECL [`closing:basic_block`, `closing:basic_block`, `[]:basic_block list`,
+                        `b:basic_block`, `a:num`, `r:num`, `k:num`] positions)) >>
+     asm_simp_tac (srw_ss()) [] >> metis_tac[]) >>
+  qexistsl_tac [`opening`, `a:num`, `middle:basic_block list`, `v:string`] >>
+  ASM_REWRITE_TAC[] >> conj_tac >-
+    (REWRITE_TAC[EVERY_MEM] >> gen_tac >> strip_tac >>
+     qpat_assum `MEM i (inl_restore_interior _ _ _ _ _)`
+       (strip_assume_tac o REWRITE_RULE [restore_interior_as_positions]) >>
+     rename1 `inl_restore_inside opening a middle closing r b k` >>
+     `!d. MEM d middle ==> MEM d fn.fn_blocks` by fs[EVERY_MEM] >>
+     `MEM b fn.fn_blocks` by
+       (CCONTR_TAC >>
+        `b <> opening /\ b <> closing /\ ~MEM b middle` by metis_tac[] >>
+        `?lbl:string. lbl NOTIN set (fn_labels fn)` by
+          (mp_tac (ISPECL [“UNIV:string set”, “set (fn_labels (fn:ir_function))”] IN_INFINITE_NOT_FINITE) >>
+           simp[stringTheory.INFINITE_STR_UNIV]) >>
+        qabbrev_tac `fresh = b with bb_label := lbl` >>
+        `fresh.bb_label = lbl /\ ~MEM fresh fn.fn_blocks` by
+          (simp[Abbr `fresh`] >> fs[fn_labels_def, MEM_MAP] >> metis_tac[]) >>
+        `inl_restore_inside opening a middle closing r fresh k` by
+          (mp_tac (Q.INST [`oa` |-> `opening:basic_block`, `ta` |-> `opening:basic_block`,
+             `oc` |-> `closing:basic_block`, `tc` |-> `closing:basic_block`,
+             `om` |-> `middle:basic_block list`, `tm` |-> `middle:basic_block list`,
+             `ob` |-> `b:basic_block`, `tb` |-> `fresh:basic_block`,
+             `a'` |-> `a:num`, `r'` |-> `r:num`, `i` |-> `k:num`, `j` |-> `k:num`]
+             (INST_TYPE [alpha |-> “:basic_block”, beta |-> “:basic_block”] restore_inside_at_rank)) >>
+           ASM_REWRITE_TAC[] >> metis_tac[]) >>
+        mp_tac (Q.INST [`fn` |-> `fn with fn_blocks := fresh::fn.fn_blocks`,
+          `bb` |-> `fresh:basic_block`, `mids` |-> `middle:basic_block list`, `j` |-> `a:num`]
+          inl_restore_inside_by_label) >>
+        fs[fn_labels_def, EVERY_MEM, MEM_MAP] >> metis_tac[]) >>
+     `if opening = closing then b = opening /\ a < k /\ k < r
+      else b = opening /\ a < k \/ MEM b middle \/ b = closing /\ k < r` by
+       (qpat_assum `!oa oc ms b a r k. _ ==> _`
+          (qspecl_then [`opening`, `closing`, `middle`, `b`, `a`, `r`, `k`] mp_tac) >>
+        impl_tac >- ASM_REWRITE_TAC[] >> metis_tac[]) >>
+     Cases_on `opening = closing` >> fs[Abbr `middle`] >>
+     metis_tac[DECIDE “k < r:num ==> k <= r /\ k <> r”]) >>
+    Cases_on `opening = closing` >- fs[Abbr `middle`] >>
+     simp[Abbr `middle`] >>
+     mp_tac (Q.INST [`fn` |-> `fn:ir_function`, `mids` |-> `mids:basic_block list`]
+       inl_restore_cfg_region_by_label) >>
+     ASM_REWRITE_TAC[] >> disch_then SUBST1_TAC >>
+     `MEM (HD fn.fn_blocks) fn.fn_blocks` by
+       (Cases_on `fn.fn_blocks` >> fs[wf_function_def, fn_has_entry_def]) >>
+     `!b. MEM b mids ==> MEM b fn.fn_blocks` by fs[EVERY_MEM] >>
+     `~MEM (HD fn.fn_blocks) (closing::mids)` by metis_tac[] >>
+     conj_tac >- (simp[MEM_MAP] >> metis_tac[]) >>
+     conj_tac >- (fs[MEM_MAP] >> metis_tac[]) >>
+     rpt gen_tac >> simp[fn_cfg_edge_def, PULL_EXISTS] >> rpt strip_tac >>
+     rename1 `MEM lbl (bb_succs bb)` >>
+     `bb_well_formed bb /\ MEM lbl (extend_window_targets (LAST bb.bb_instructions))` by
+       (`bb_well_formed bb` by metis_tac[] >>
+        `bb.bb_instructions <> []` by fs[bb_well_formed_def] >>
+        Cases_on `bb.bb_instructions` >>
+        fs[bb_succs_def, MEM_REVERSE, MEM_nub] >> metis_tac[]) >>
+     qabbrev_tac `k = PRE (LENGTH bb.bb_instructions)` >>
+     `k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = LAST bb.bb_instructions` by
+       (Cases_on `bb.bb_instructions` >> fs[bb_well_formed_def, Abbr `k`, LAST_EL]) >>
+     `MEM (EL k bb.bb_instructions).inst_opcode [JMP; JNZ; DJMP]` by
+       metis_tac[peak_window_targets_branch_free, MEM] >>
+     `a < PRE (LENGTH opening.bb_instructions) /\ r < PRE (LENGTH closing.bb_instructions)` by
+       metis_tac[REWRITE_CONV [is_terminator_def] “is_terminator DALLOCA”,
+                 REWRITE_CONV [is_terminator_def] “is_terminator SETFMP”] >>
+     qpat_assum `opening <> closing ==> _ /\ (!b j lbl. _)`
+       (fn targets => qpat_assum `opening <> closing` (mp_tac o CONJUNCT2 o MATCH_MP targets)) >>
+     disch_then (qspecl_then [`bb:basic_block`, `k:num`, `lbl:string`] mp_tac) >>
+     fs[MEM_MAP, Abbr `k`] >> metis_tac[DECIDE “r < k:num ==> ~(k <= r)”]
 QED
 
 (* ===== Removing unreachable blocks ===== *)
