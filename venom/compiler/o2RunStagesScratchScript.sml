@@ -3190,6 +3190,32 @@ Proof
   cheat
 QED
 
+(* What SCCP does to one instruction, as the restore carry reads it. *)
+Overload "sccp_window_rewrite"[local] = ``
+  \(D:string set) i j. j.inst_outputs = i.inst_outputs /\
+    (!v. MEM (Var v) j.inst_operands ==> MEM (Var v) i.inst_operands) /\
+    (j.inst_opcode = DALLOCA <=> i.inst_opcode = DALLOCA) /\
+    (j.inst_opcode = SETFMP <=> i.inst_opcode = SETFMP) /\
+    (i.inst_opcode = SETFMP ==> j = i) /\
+    (is_terminator i.inst_opcode ==>
+       !dst. MEM dst (extend_window_targets j) ==>
+             MEM dst (extend_window_targets i))``
+
+(* SCCP pairs each instruction with the one at its own index and inserts
+   none.  Suppliers: sccp_rewrite_vars and sccp_setfmp_unchanged (o2SccpPtr);
+   for the targets sccp_inst_successor (sccpWeakSsa) with
+   inst_shape_ok_full_targets (firstRepeatTargetScope), which excludes DJMP:
+   hence the last hypothesis, o2_fn_chain_opcode_absence's conclusion. *)
+Theorem sccp_function_position_alignment:
+  sccpDefs$sccp_function fn = SOME fn' /\
+  wf_function fn /\ fn_inst_wf fn /\ o2_ptr_ok P fn /\ ptr_defs_ok P fn /\
+  pre_fmp_syntax_ok fn /\ fn_shape_ok_at ShapeO2 fn /\
+  EVERY (\i. i.inst_opcode <> DJMP) (fn_insts fn) ==>
+  position_alignment sccp_window_rewrite (\D i. F) (\l n. n) D fn fn'
+Proof
+  cheat
+QED
+
 (* SCCP at positions 6, 12 and 20.  ptr_defs_ok is no second hypothesis: the
    row's wf_ssa (R8) gives it by ssa_form_implies_ptr_defs_ok (o2SccpPtr).
    The closing SETFMP is kept by sccp_setfmp_unchanged (o2SccpPtr), its

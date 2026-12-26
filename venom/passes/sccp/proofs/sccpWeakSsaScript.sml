@@ -96,7 +96,7 @@ Proof
   strip_tac >> drule_all sccp_outputs_map >> fs[ssa_form_def]
 QED
 
-Triviality sccp_inst_successor:
+Theorem sccp_inst_successor:
   fn_inst_wf fn /\ MEM inst (fn_insts fn) /\
   MEM lbl (get_successors (sccp_rewrite fn bb idx inst)) ==>
   MEM lbl (get_successors inst)
@@ -138,7 +138,7 @@ Proof
   Cases_on `bb.bb_instructions` >> gvs[bb_succs_def]
 QED
 
-Triviality sccp_edges_subset:
+Theorem sccp_edges_subset:
   fn_inst_wf fn /\ sccp_function fn = SOME fn' /\ fn_cfg_edge fn' a b ==>
   fn_cfg_edge fn a b
 Proof

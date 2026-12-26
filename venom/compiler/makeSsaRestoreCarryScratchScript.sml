@@ -1159,6 +1159,32 @@ Proof
   metis_tac[inl_restore_unwritten_interval_path,inl_restore_unwritten_jumps_path,RTC_TRANSITIVE,transitive_def]
 QED
 
+(* restore_unwritten_path_pullback with the targets one way only: the edge
+   takes its targets in its own function, so a step of g needs the output's
+   targets among the source's.  STATED, NOT PROVED; once proved,
+   restore_unwritten_path_pullback is its corollary. *)
+Theorem restore_unwritten_path_pullback_targets:
+  wf_function fn /\ wf_function g /\
+  lookup_block h g.fn_blocks = SOME target /\ lookup_block h fn.fn_blocks = SOME source /\
+  j' < LENGTH target.bb_instructions /\ j < LENGTH source.bb_instructions /\
+  j' = cursor h j /\
+  (!l out. lookup_block l g.fn_blocks = SOME out ==>
+    ?old. lookup_block l fn.fn_blocks = SOME old /\
+      cursor l (LENGTH old.bb_instructions) = LENGTH out.bb_instructions /\
+      (!dst. MEM dst (extend_window_targets (LAST out.bb_instructions)) ==>
+             MEM dst (extend_window_targets (LAST old.bb_instructions))) /\
+      (!i k. i <= k /\ k <= LENGTH old.bb_instructions ==> cursor l i <= cursor l k) /\
+      (!i. i < LENGTH old.bb_instructions /\ MEM v (EL i old.bb_instructions).inst_outputs ==>
+           cursor l i < cursor l (SUC i) /\ MEM n (EL (cursor l i) out.bb_instructions).inst_outputs)) /\
+  (!old. lookup_block c fn.fn_blocks = SOME old ==>
+    SUC r < LENGTH old.bb_instructions /\ cursor c r = r' /\
+    SUC r' <= cursor c (SUC r)) /\
+  RTC (inl_restore_unwritten_edge g n) (c,SUC r') (h,j') ==>
+  RTC (inl_restore_unwritten_edge fn v) (c,SUC r) (h,j)
+Proof
+  cheat
+QED
+
 Triviality mssa_derived_read_slot:
   current_wf_phi_context s fn renamed s' A H events /\ entry_block fn = SOME eb /\
   g.fn_blocks = MAP make_ssa_order_block (simplify_current_phis_if enabled renamed) /\
@@ -1990,6 +2016,35 @@ Proof
     (qspecl_then [`closing.bb_label`,`closing`,`t`] mp_tac o REWRITE_RULE [position_alignment_def]) >>
   impl_tac >- metis_tac[lookup_block_label, lookup_block_MEM] >>
   metis_tac[prim_recTheory.LESS_SUC_REFL, arithmeticTheory.LESS_EQ]
+QED
+
+(* position_alignment_path_premises for any relation T1 the rewrite keeps at
+   terminators: equal targets for the text above, the output's targets among
+   the source's for restore_unwritten_path_pullback_targets.  STATED, NOT
+   PROVED; once proved, position_alignment_path_premises is an instance. *)
+Theorem position_alignment_path_premises_targets:
+  wf_function fn /\ fn_labels g = fn_labels fn /\
+  position_alignment rewrite inserted cursor D fn g /\
+  (!l b t. lookup_block l fn.fn_blocks = SOME b /\ lookup_block l g.fn_blocks = SOME t ==>
+     cursor l (LENGTH b.bb_instructions) = LENGTH t.bb_instructions /\
+     cursor l (LENGTH b.bb_instructions - 1) = LENGTH t.bb_instructions - 1) /\
+  (!i j. rewrite D i j ==> j.inst_outputs = i.inst_outputs) /\
+  (!i j. rewrite D i j /\ is_terminator i.inst_opcode ==> T1 i j) /\
+  MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
+  (EL r closing.bb_instructions).inst_opcode = SETFMP /\
+  r' = cursor closing.bb_label r ==>
+  (!l out. lookup_block l g.fn_blocks = SOME out ==>
+    ?old. lookup_block l fn.fn_blocks = SOME old /\
+      cursor l (LENGTH old.bb_instructions) = LENGTH out.bb_instructions /\
+      T1 (LAST old.bb_instructions) (LAST out.bb_instructions) /\
+      (!i k. i <= k /\ k <= LENGTH old.bb_instructions ==> cursor l i <= cursor l k) /\
+      (!i. i < LENGTH old.bb_instructions /\ MEM v (EL i old.bb_instructions).inst_outputs ==>
+           cursor l i < cursor l (SUC i) /\ MEM v (EL (cursor l i) out.bb_instructions).inst_outputs)) /\
+  (!old. lookup_block closing.bb_label fn.fn_blocks = SOME old ==>
+    SUC r < LENGTH old.bb_instructions /\ cursor closing.bb_label r = r' /\
+    SUC r' <= cursor closing.bb_label (SUC r))
+Proof
+  cheat
 QED
 
 Theorem mssa_restore_confined:
