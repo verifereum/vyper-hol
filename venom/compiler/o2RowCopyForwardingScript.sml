@@ -3,7 +3,7 @@ Ancestors
   internalReturnCopyFwdDefs internalReturnCopyFwdPlan readonlyInvokeCopyFwdDefs
   readonlyInvokeCopyFwdPlan invokeCopyFwdCommonDefs dfgAnalysisProps allocaRemapSSA
   venomFnInstsProofs venomInstIdsProps venomInst venomWf fmpRestoreCheck
-  passSharedDefs list rich_list pair pred_set indexedLists While
+  passSharedDefs list rich_list pair pred_set indexedLists While option
   o2PassContract o1PassContract o2UnitShapeDefs venomPassDispatcher venomPassSchedule
   cfgReachability cfgWf venomExecProofs ssaBlockTransport
   invokeCopyFwdDefiniteAssignment invokeCopyFwdOperandEdits invokeCopyFwdTransport
@@ -1046,43 +1046,53 @@ Proof
 QED
 
 Overload copy_row_edit_step[local] = ``
-  \edit f pre post (changed,ctx,bb) k.
-    if k >= LENGTH bb.bb_instructions then (changed,ctx,bb)
-    else if (EL k bb.bb_instructions).inst_opcode <> MCOPY then (changed,ctx,bb)
-    else
-      case edit ctx (f with fn_blocks := pre ++ [bb] ++ post) bb k of
-        NONE => (changed,ctx,bb)
-      | SOME xs =>
-          let next = bb with bb_instructions := xs in
-          (T,ctx with icf_dfg := dfg_build_function
-             (f with fn_blocks := pre ++ [next] ++ post),next)``
+  \edit f pre post acc k.
+    OPTION_BIND acc (\(changed,ctx,bb).
+      if k >= LENGTH bb.bb_instructions then SOME (changed,ctx,bb)
+      else if (EL k bb.bb_instructions).inst_opcode <> MCOPY then SOME (changed,ctx,bb)
+      else
+        case edit ctx (f with fn_blocks := pre ++ [bb] ++ post) bb k of
+          NONE => NONE
+        | SOME NONE => SOME (changed,ctx,bb)
+        | SOME (SOME xs) =>
+            let next = bb with bb_instructions := xs in
+            SOME (T,ctx with icf_dfg := dfg_build_function
+                    (f with fn_blocks := pre ++ [next] ++ post),next))``
 
 Overload copy_row_edit_ok[local] = ``
   \origin shaped carry protected extra edit.
     !ctx live bb k xs.
       copy_row_live origin shaped carry protected extra live ctx /\ MEM bb live.fn_blocks /\
-      edit ctx live bb k = SOME xs ==>
+      edit ctx live bb k = SOME (SOME xs) ==>
       LIST_REL (copy_row_inst_edit origin shaped carry protected) bb.bb_instructions xs /\
       (carry /\ all_reachable live ==> copy_row_block_uses live bb xs)``
 
 (* The supplier can carry an invariant through the same successful edits as
    the SSA walk. The callback gets the geometry and ordered outputs. *)
-Overload copy_row_extra_ok[local] = ``
-  \extra edit.
+Overload copy_row_extra_on[local] = ``
+  \extra edited.
     !ctx live pre bb post k xs.
       wf_function live /\ fn_inst_wf live /\
       ctx.icf_dfg = dfg_build_function live /\
       live.fn_blocks = pre ++ [bb] ++ post /\ extra live ctx /\
-      edit ctx live bb k = SOME xs /\
+      edited ctx live bb k xs /\
       copy_row_cfg (live with fn_blocks := pre ++ [bb with bb_instructions := xs] ++ post) = copy_row_cfg live /\
       MAP (\i. i.inst_outputs) (fn_insts (live with fn_blocks := pre ++ [bb with bb_instructions := xs] ++ post)) = MAP (\i. i.inst_outputs) (fn_insts live) ==>
       extra (live with fn_blocks := pre ++ [bb with bb_instructions := xs] ++ post) (ctx with icf_dfg := dfg_build_function (live with fn_blocks := pre ++ [bb with bb_instructions := xs] ++ post))``
+
+Overload copy_row_extra_ok[local] = ``
+  \extra edit. copy_row_extra_on extra
+    (\ctx live bb k xs. edit ctx live bb k = SOME (SOME xs))``
+
+Overload ircf_copy_row_extra_ok[local] = ``
+  \extra. copy_row_extra_on extra
+    (\ctx live bb k xs. ircf_try_forward ctx bb k = SOME xs)``
 
 Triviality copy_row_step_live:
   (shaped ==> copy_row_extra_ok extra edit) /\
   copy_row_edit_ok origin shaped carry protected extra edit /\
   copy_row_live origin shaped carry protected extra (f with fn_blocks := pre ++ [bb] ++ post) ctx /\
-  copy_row_edit_step edit f pre post (c,ctx,bb) k = (c',ctx',bb') ==>
+  copy_row_edit_step edit f pre post (SOME (c,ctx,bb)) k = SOME (c',ctx',bb') ==>
   copy_row_live origin shaped carry protected extra (f with fn_blocks := pre ++ [bb'] ++ post) ctx' /\
   copy_row_fn_edit origin shaped carry protected (f with fn_blocks := pre ++ [bb] ++ post)
     (f with fn_blocks := pre ++ [bb'] ++ post)
@@ -1092,7 +1102,9 @@ Proof
   simp[LET_THM, pairTheory.UNCURRY] >>
   IF_CASES_TAC >- (simp[] >> strip_tac >> gvs[LIST_REL_refl]) >>
   IF_CASES_TAC >- (simp[] >> strip_tac >> gvs[LIST_REL_refl]) >>
-  Cases_on `edit ctx (f with fn_blocks := pre ++ [bb] ++ post) bb k`
+  Cases_on `edit ctx (f with fn_blocks := pre ++ [bb] ++ post) bb k` >- simp[] >>
+  rename1 `edit _ _ _ _ = SOME result` >>
+  Cases_on `result`
   >- (simp[] >> strip_tac >> gvs[LIST_REL_refl]) >>
   simp[] >> strip_tac >> gvs[] >>
   qabbrev_tac `live = f with fn_blocks := pre ++ [bb] ++ post` >>
@@ -1128,12 +1140,18 @@ Proof
   fs[Abbr `live`]
 QED
 
+Triviality copy_row_fold_failure:
+  !ks. FOLDL (copy_row_edit_step edit f pre post) NONE ks = NONE
+Proof
+  Induct >> asm_simp_tac bool_ss [FOLDL, OPTION_BIND_def]
+QED
+
 Triviality copy_row_block_fold:
   !ks c ctx bb c' ctx' bb'.
     (shaped ==> copy_row_extra_ok extra edit) /\
     copy_row_edit_ok origin shaped carry protected extra edit /\
     copy_row_live origin shaped carry protected extra (f with fn_blocks := pre ++ [bb] ++ post) ctx /\
-    FOLDL (copy_row_edit_step edit f pre post) (c,ctx,bb) ks = (c',ctx',bb') ==>
+    FOLDL (copy_row_edit_step edit f pre post) (SOME (c,ctx,bb)) ks = SOME (c',ctx',bb') ==>
     copy_row_live origin shaped carry protected extra (f with fn_blocks := pre ++ [bb'] ++ post) ctx' /\
     copy_row_fn_edit origin shaped carry protected (f with fn_blocks := pre ++ [bb] ++ post)
       (f with fn_blocks := pre ++ [bb'] ++ post)
@@ -1141,9 +1159,13 @@ Proof
   Induct >- simp[LIST_REL_refl] >>
   pure_rewrite_tac[FOLDL] >> rpt gen_tac >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  Cases_on `copy_row_edit_step edit f pre post (c,ctx,bb) h` >>
-  PairCases_on `r` >>
-  rename1 `copy_row_edit_step _ _ _ _ (_,_,_) _ = (changed,mid_ctx,mid)` >>
+  Cases_on `copy_row_edit_step edit f pre post (SOME (c,ctx,bb)) h` >-
+    (qpat_x_assum `FOLDL _ _ ks = _` mp_tac >>
+     BETA_TAC >> asm_simp_tac bool_ss [copy_row_fold_failure, NOT_NONE_SOME]) >>
+  rename1 `copy_row_edit_step _ _ _ _ _ _ = SOME result` >> PairCases_on `result` >>
+  rename1 `copy_row_edit_step _ _ _ _ _ _ = SOME (changed,mid_ctx,mid)` >>
+  qpat_assum `copy_row_edit_step _ _ _ _ _ _ = SOME (changed,mid_ctx,mid)` (fn edit_result =>
+    qpat_x_assum `FOLDL _ _ ks = _` (assume_tac o REWRITE_RULE [edit_result] o BETA_RULE)) >>
   `copy_row_live origin shaped carry protected extra (f with fn_blocks := pre ++ [mid] ++ post) mid_ctx /\
     copy_row_fn_edit origin shaped carry protected (f with fn_blocks := pre ++ [bb] ++ post)
       (f with fn_blocks := pre ++ [mid] ++ post)` by
@@ -1162,20 +1184,20 @@ QED
 
 Overload copy_row_visit_block[local] = ``
   \edit ctx f pre post bb.
-    FOLDL (copy_row_edit_step edit f pre post) (F,ctx,bb)
+    FOLDL (copy_row_edit_step edit f pre post) (SOME (F,ctx,bb))
       (COUNT_LIST (LENGTH bb.bb_instructions))``
 
 Overload copy_row_visit_fn[local] = ``
   \visit f.
-    FOLDL (\(changed,ctx,pre) k.
-      (\(c,next,bb). (changed \/ c,next,pre ++ [bb]))
-        (visit ctx f pre (DROP (k + 1) f.fn_blocks) (EL k f.fn_blocks)))``
+    FOLDL (\acc k. OPTION_BIND acc (\(changed,ctx,pre).
+      OPTION_MAP (\(c,next,bb). (changed \/ c,next,pre ++ [bb]))
+        (visit ctx f pre (DROP (k + 1) f.fn_blocks) (EL k f.fn_blocks))))``
 
 Overload copy_row_visit_ok[local] = ``
   \origin shaped carry protected extra visit f.
     !ctx pre post bb c next bb'.
       copy_row_live origin shaped carry protected extra (f with fn_blocks := pre ++ [bb] ++ post) ctx /\
-      visit ctx f pre post bb = (c,next,bb') ==>
+      visit ctx f pre post bb = SOME (c,next,bb') ==>
       copy_row_live origin shaped carry protected extra (f with fn_blocks := pre ++ [bb'] ++ post) next /\
       copy_row_fn_edit origin shaped carry protected (f with fn_blocks := pre ++ [bb] ++ post)
         (f with fn_blocks := pre ++ [bb'] ++ post)``
@@ -1184,14 +1206,14 @@ Triviality copy_row_fn_fold:
   !n changed ctx pre.
     copy_row_visit_ok origin shaped carry protected extra visit f /\
     copy_row_live origin shaped carry protected extra f init /\ n <= LENGTH f.fn_blocks /\
-    copy_row_visit_fn visit f (F,init,[]) (COUNT_LIST n) = (changed,ctx,pre) ==>
+    copy_row_visit_fn visit f (SOME (F,init,[])) (COUNT_LIST n) = SOME (changed,ctx,pre) ==>
     copy_row_live origin shaped carry protected extra (f with fn_blocks := pre ++ DROP n f.fn_blocks) ctx /\
     copy_row_fn_edit origin shaped carry protected f (f with fn_blocks := pre ++ DROP n f.fn_blocks)
 Proof
   Induct
   >- (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
       qpat_x_assum `copy_row_visit_fn _ _ _ _ = _` mp_tac >>
-      simp_tac bool_ss [COUNT_LIST_SNOC, FOLDL, pairTheory.PAIR_EQ] >>
+      simp_tac bool_ss [COUNT_LIST_SNOC, FOLDL, SOME_11, pairTheory.PAIR_EQ] >>
       strip_tac >>
       qpat_x_assum `[] = pre` (SUBST_ALL_TAC o SYM) >>
       qpat_x_assum `init = ctx` (SUBST_ALL_TAC o SYM) >>
@@ -1199,21 +1221,22 @@ Proof
       BETA_TAC >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   pure_rewrite_tac[COUNT_LIST_SNOC, FOLDL_SNOC] >> rpt gen_tac >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  Cases_on `copy_row_visit_fn visit f (F,init,[]) (COUNT_LIST n)` >>
-  PairCases_on `r` >>
-  rename1 `copy_row_visit_fn _ _ _ _ = (old_changed,old_ctx,old_pre)` >>
+  Cases_on `copy_row_visit_fn visit f (SOME (F,init,[])) (COUNT_LIST n)` >- fs[] >>
+  rename1 `copy_row_visit_fn _ _ _ _ = SOME prefix` >> PairCases_on `prefix` >>
+  rename1 `copy_row_visit_fn _ _ _ _ = SOME (old_changed,old_ctx,old_pre)` >>
   `n < LENGTH f.fn_blocks /\ n <= LENGTH f.fn_blocks` by decide_tac >>
   first_x_assum (qspecl_then [`old_changed`, `old_ctx`, `old_pre`] mp_tac) >>
   impl_tac >- (BETA_TAC >> RULE_ASSUM_TAC BETA_RULE >> rpt conj_tac >>
                (REFL_TAC ORELSE first_assum ACCEPT_TAC)) >>
   drule_then (fn th => PURE_ONCE_REWRITE_TAC [th]) DROP_EL_CONS >>
   strip_tac >>
-  Cases_on `visit old_ctx f old_pre (DROP (n + 1) f.fn_blocks) (EL n f.fn_blocks)` >>
-  PairCases_on `r` >>
-  rename1 `visit _ _ _ _ _ = (mark,next,bb)` >>
+  Cases_on `visit old_ctx f old_pre (DROP (n + 1) f.fn_blocks) (EL n f.fn_blocks)` >- fs[] >>
+  rename1 `visit _ _ _ _ _ = SOME result` >> PairCases_on `result` >>
+  rename1 `visit _ _ _ _ _ = SOME (mark,next,bb)` >>
   qpat_assum `visit old_ctx f old_pre _ _ = _` (fn step =>
-    qpat_x_assum `_ = (changed,ctx,pre)`
-      (strip_assume_tac o SIMP_RULE bool_ss [pairTheory.UNCURRY, pairTheory.FST, pairTheory.SND, pairTheory.PAIR_EQ, step])) >>
+    qpat_x_assum `_ = SOME (changed,ctx,pre)`
+      (strip_assume_tac o SIMP_RULE bool_ss [OPTION_BIND_def, OPTION_MAP_DEF,
+        SOME_11, pairTheory.UNCURRY, pairTheory.FST, pairTheory.SND, pairTheory.PAIR_EQ, step])) >>
   qpat_x_assum `!ctx pre post bb c next bb'. _`
     (qspecl_then [`old_ctx`, `old_pre`, `DROP (n + 1) f.fn_blocks`, `EL n f.fn_blocks`,
                   `mark`, `next`, `bb`] mp_tac) >>
@@ -1244,14 +1267,14 @@ Proof
   BETA_TAC >> disch_then ACCEPT_TAC
 QED
 
-Overload ircf_copy_row_edit[local] = ``\ctx live bb k. ircf_try_forward ctx bb k``
+Overload ircf_copy_row_edit[local] = ``\ctx live bb k. SOME (ircf_try_forward ctx bb k)``
 
 Overload ricf_copy_row_edit[local] = ``
   \rule ctx live bb k.
-    OPTION_MAP (\(src,sites).
+    OPTION_MAP (OPTION_MAP (\(src,sites).
       ricf_apply_forward bb.bb_instructions k
         (case src of SOME v => Var v | NONE => EL 1 (EL k bb.bb_instructions).inst_operands)
-        sites)
+        sites))
       (ricf_try_forward rule ctx live bb k)``
 
 Triviality ircf_copy_row_edit_ok:
@@ -1269,15 +1292,16 @@ Triviality ricf_copy_row_edit_ok:
   copy_row_edit_ok origin shaped carry protected extra (ricf_copy_row_edit rule)
 Proof
   simp[AllCaseEqs(), PULL_EXISTS] >> rpt gen_tac >> strip_tac >>
-  PairCases_on `z` >> fs[] >>
+  rename1 `ricf_try_forward _ _ _ _ _ = SOME (SOME result)` >>
+  PairCases_on `result` >> fs[] >>
   `shaped ==> copy_row_mcopy_outputs bb.bb_instructions` by
     (strip_tac >> fs[EVERY_MEM] >> metis_tac[MEM_fn_insts]) >>
   qabbrev_tac `e = <|rfe_ctx := ctx; rfe_rule := rule; rfe_live_fn := live;
-           rfe_index := k; rfe_source := z0; rfe_sites := z1|>` >>
+           rfe_index := k; rfe_source := result0; rfe_sites := result1|>` >>
   `ricf_event_ok e bb /\ e.rfe_ctx = ctx` by simp[Abbr `e`, ricf_event_ok_def] >>
   `(ricf_event_apply e bb).bb_instructions =
        ricf_apply_forward bb.bb_instructions k
-         (case z0 of NONE => EL 1 (EL k bb.bb_instructions).inst_operands | SOME v => Var v) z1` by
+         (case result0 of NONE => EL 1 (EL k bb.bb_instructions).inst_operands | SOME v => Var v) result1` by
     simp[Abbr `e`, ricf_event_apply_def, ricf_event_source_def] >>
   mp_tac (Q.INST [`edit` |-> `e`] ricf_copy_row_step) >>
   simp[PULL_EXISTS] >> strip_tac >> simp[PULL_EXISTS] >>
@@ -1288,8 +1312,8 @@ QED
 
 Triviality copy_row_visit_all:
   copy_row_visit_ok origin shaped carry protected extra visit f /\ copy_row_live origin shaped carry protected extra f init /\
-  copy_row_visit_fn visit f (F,init,[]) (COUNT_LIST (LENGTH f.fn_blocks)) =
-    (changed,ctx,bbs) ==>
+  copy_row_visit_fn visit f (SOME (F,init,[])) (COUNT_LIST (LENGTH f.fn_blocks)) =
+    SOME (changed,ctx,bbs) ==>
   copy_row_live origin shaped carry protected extra (f with fn_blocks := bbs) ctx /\
   copy_row_fn_edit origin shaped carry protected f (f with fn_blocks := bbs)
 Proof
@@ -1297,10 +1321,27 @@ Proof
   REWRITE_TAC [DROP_LENGTH_NIL, APPEND_NIL, arithmeticTheory.LESS_EQ_REFL]
 QED
 
-Triviality ircf_copy_row_visit:
-  ircf_transform_block = copy_row_visit_block ircf_copy_row_edit
+Triviality copy_row_total_fold:
+  !ks start (advance : 'a -> 'b -> 'a).
+    FOLDL (\acc k. OPTION_BIND acc (\state. SOME (advance state k))) (SOME start) ks =
+    SOME (FOLDL advance start ks)
 Proof
-  simp[FUN_EQ_THM, ircf_transform_block_def, LET_THM]
+  Induct >> simp[]
+QED
+
+Triviality ircf_copy_row_visit:
+  copy_row_visit_block ircf_copy_row_edit ctx f pre post bb =
+    SOME (ircf_transform_block ctx f pre post bb)
+Proof
+  simp_tac bool_ss [ircf_transform_block_def, LET_THM] >>
+  qmatch_goalsub_abbrev_tac `SOME (FOLDL advance (F,ctx,bb) _)` >>
+  qmatch_goalsub_abbrev_tac `FOLDL row_advance (SOME (F,ctx,bb)) _` >>
+  `row_advance = (\acc k. OPTION_BIND acc (\state. SOME (advance state k)))` suffices_by
+    (disch_then SUBST1_TAC >> MATCH_ACCEPT_TAC copy_row_total_fold) >>
+  simp[FUN_EQ_THM, FORALL_OPTION, FORALL_PROD, Abbr `advance`, Abbr `row_advance`] >>
+  rpt gen_tac >> IF_CASES_TAC >> simp[] >> IF_CASES_TAC >> simp[] >>
+  qmatch_goalsub_rename_tac `ircf_try_forward live_ctx cur_bb k` >>
+  Cases_on `ircf_try_forward live_ctx cur_bb k` >> simp[]
 QED
 
 Triviality ricf_copy_row_visit:
@@ -1308,15 +1349,20 @@ Triviality ricf_copy_row_visit:
 Proof
   simp[FUN_EQ_THM, ricf_pass_block_def, LET_THM] >> rpt gen_tac >>
   AP_THM_TAC >> AP_THM_TAC >> AP_TERM_TAC >>
-  simp[FUN_EQ_THM, pairTheory.FORALL_PROD] >> rpt strip_tac >>
-  Cases_on `ricf_try_forward rule ctx (f with fn_blocks := pre ++ [bb] ++ post) bb k` >>
-  simp[] >> PairCases_on `x` >> simp[]
+  simp[FUN_EQ_THM, FORALL_OPTION, FORALL_PROD] >> rpt strip_tac >>
+  qmatch_goalsub_rename_tac `ricf_try_forward rule live_ctx _ cur_bb k` >>
+  Cases_on `ricf_try_forward rule live_ctx (f with fn_blocks := pre ++ [cur_bb] ++ post)
+    cur_bb k` >> simp[] >>
+  rename1 `ricf_try_forward _ _ _ _ _ = SOME attempt` >>
+  Cases_on `attempt` >> simp[] >>
+  rename1 `ricf_try_forward _ _ _ _ _ = SOME (SOME edit)` >>
+  PairCases_on `edit` >> simp[]
 QED
 
 Triviality copy_row_visit_edit_result:
   (shaped ==> copy_row_extra_ok extra edit) /\ copy_row_edit_ok origin shaped carry protected extra edit /\ copy_row_live origin shaped carry protected extra f init /\
-  copy_row_visit_fn (copy_row_visit_block edit) f (F,init,[]) (COUNT_LIST (LENGTH f.fn_blocks)) =
-    (changed,ctx,bbs) ==>
+  copy_row_visit_fn (copy_row_visit_block edit) f (SOME (F,init,[])) (COUNT_LIST (LENGTH f.fn_blocks)) =
+    SOME (changed,ctx,bbs) ==>
   copy_row_live origin shaped carry protected extra (f with fn_blocks := bbs) ctx /\
   copy_row_fn_edit origin shaped carry protected f (f with fn_blocks := bbs)
 Proof
@@ -1350,12 +1396,17 @@ Triviality ircf_copy_row_fn_edit:
   (carry /\ all_reachable f ==> wf_ssa (ircf_transform_function meta fns rma f)) /\
   (?ctx. copy_row_live origin shaped carry protected extra (ircf_transform_function meta fns rma f) ctx)
 Proof
-  pure_rewrite_tac[ircf_transform_function_def, ircf_copy_row_visit, LET_THM] >> BETA_TAC >>
-  Cases_on `copy_row_visit_fn (copy_row_visit_block ircf_copy_row_edit) f
-              (F,icf_build_ctx meta fns rma f,[]) (COUNT_LIST (LENGTH f.fn_blocks))` >>
-  PairCases_on `r` >>
-  rename1 `copy_row_visit_fn _ _ _ _ = (changed,ctx,bbs)` >>
-  RULE_ASSUM_TAC (SIMP_RULE bool_ss [LET_THM, pairTheory.UNCURRY]) >>
+  pure_rewrite_tac[ircf_transform_function_def, LET_THM] >> BETA_TAC >>
+  qmatch_goalsub_abbrev_tac `FOLDL advance (F,icf_build_ctx meta fns rma f,[]) _` >>
+  `copy_row_visit_fn (copy_row_visit_block ircf_copy_row_edit) f =
+    FOLDL (\acc k. OPTION_BIND acc (\state. SOME (advance state k)))` by
+    (AP_TERM_TAC >> simp[FUN_EQ_THM, FORALL_OPTION, FORALL_PROD,
+       ircf_copy_row_visit, Abbr `advance`, LET_THM] >>
+     rpt gen_tac >> pairarg_tac >> simp[]) >>
+  Cases_on `FOLDL advance (F,icf_build_ctx meta fns rma f,[])
+              (COUNT_LIST (LENGTH f.fn_blocks))` >>
+  rename1 `FOLDL advance _ _ = result` >> PairCases_on `result` >>
+  rename1 `FOLDL advance _ _ = (changed,ctx,bbs)` >>
   asm_simp_tac bool_ss [LET_THM, pairTheory.UNCURRY, pairTheory.SND] >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   mp_tac (Q.INST [`edit` |-> `ircf_copy_row_edit`, `init` |-> `icf_build_ctx meta fns rma f`]
@@ -1365,7 +1416,7 @@ Proof
       conj_tac >- (ACCEPT_TAC ircf_copy_row_edit_ok) >>
       BETA_TAC >> RULE_ASSUM_TAC (SIMP_RULE bool_ss [LET_THM, pairTheory.UNCURRY] o BETA_RULE) >>
       conj_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-      asm_simp_tac bool_ss [LET_THM, pairTheory.UNCURRY]) >>
+      asm_simp_tac bool_ss [LET_THM, pairTheory.UNCURRY, copy_row_total_fold]) >>
   disch_then (mp_tac o MATCH_MP (BETA_RULE copy_row_live_result)) >>
   BETA_TAC >> simp_tac bool_ss [LET_THM] >> strip_tac >> simp[] >>
   rename1 `next_ctx.icf_dfg = dfg_build_function (f with fn_blocks := bbs)` >>
@@ -1374,16 +1425,19 @@ QED
 
 Triviality ricf_copy_row_fn_step:
   (shaped ==> copy_row_extra_ok extra (ricf_copy_row_edit rule)) /\
-  copy_row_live origin shaped carry protected extra f ctx /\ ricf_function_step rule ctx f = (c,next,g) ==>
+  copy_row_live origin shaped carry protected extra f ctx /\
+  ricf_function_step rule ctx f = SOME (c,next,g) ==>
   copy_row_live origin shaped carry protected extra g next /\ copy_row_fn_edit origin shaped carry protected f g
 Proof
-  pure_rewrite_tac[ricf_function_step_def, ricf_copy_row_visit, LET_THM] >> BETA_TAC >>
+  simp_tac bool_ss [ricf_function_step_def, ricf_copy_row_visit, LET_THM] >>
   Cases_on `copy_row_visit_fn (copy_row_visit_block (ricf_copy_row_edit rule)) f
-             (F,ctx,[]) (COUNT_LIST (LENGTH f.fn_blocks))` >>
-  PairCases_on `r` >>
-  rename1 `copy_row_visit_fn _ _ _ _ = (changed,st,bbs)` >>
+             (SOME (F,ctx,[])) (COUNT_LIST (LENGTH f.fn_blocks))`
+  >- (RULE_ASSUM_TAC (SIMP_RULE bool_ss [LET_THM, pairTheory.UNCURRY] o BETA_RULE) >>
+      asm_simp_tac bool_ss [OPTION_MAP_DEF, NOT_NONE_SOME]) >>
+  rename1 `copy_row_visit_fn _ _ _ _ = SOME result` >> PairCases_on `result` >>
+  rename1 `copy_row_visit_fn _ _ _ _ = SOME (changed,st,bbs)` >>
   RULE_ASSUM_TAC (SIMP_RULE bool_ss [LET_THM, pairTheory.UNCURRY]) >>
-  asm_simp_tac bool_ss [LET_THM, pairTheory.UNCURRY, pairTheory.FST, pairTheory.SND,
+  asm_simp_tac bool_ss [OPTION_MAP_DEF, SOME_11, LET_THM, pairTheory.UNCURRY, pairTheory.FST, pairTheory.SND,
     pairTheory.PAIR_EQ] >> strip_tac >>
   qpat_x_assum `changed = c` (SUBST_ALL_TAC o SYM) >>
   qpat_x_assum `st = next` (SUBST_ALL_TAC o SYM) >>
@@ -1401,28 +1455,35 @@ QED
 
 Triviality ricf_copy_row_fn_edit:
   (shaped ==> copy_row_extra_ok extra (ricf_copy_row_edit rule)) /\
-  copy_row_live origin shaped carry protected extra f (icf_build_ctx meta fns rma f) ==>
-  copy_row_fn_edit origin shaped carry protected f (ricf_transform_function rule meta fns rma f) /\
-  (carry /\ all_reachable f ==> wf_ssa (ricf_transform_function rule meta fns rma f)) /\
-  (?ctx. copy_row_live origin shaped carry protected extra (ricf_transform_function rule meta fns rma f) ctx)
+  copy_row_live origin shaped carry protected extra f (icf_build_ctx meta fns rma f) /\
+  ricf_transform_function rule meta fns rma f = SOME out ==>
+  copy_row_fn_edit origin shaped carry protected f out /\
+  (carry /\ all_reachable f ==> wf_ssa out) /\
+  (?ctx. copy_row_live origin shaped carry protected extra out ctx)
 Proof
-  simp_tac bool_ss [ricf_transform_function_def, LET_THM] >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_x_assum `ricf_transform_function _ _ _ _ _ = SOME _` mp_tac >>
+  pure_rewrite_tac [ricf_transform_function_def, LET_THM] >> BETA_TAC >>
   qmatch_goalsub_abbrev_tac `OWHILE guard advance start` >>
-  Cases_on `OWHILE guard advance start`
-  >- (fs[LIST_REL_refl, wf_ssa_def] >> qexists_tac `icf_build_ctx meta fns rma f` >> simp[]) >>
-  PairCases_on `x` >> simp[] >>
+  Cases_on `OWHILE guard advance start` >> simp[]
+  >- (strip_tac >> gvs[LIST_REL_refl, wf_ssa_def] >>
+      qexists_tac `icf_build_ctx meta fns rma f` >> simp[]) >>
+  rename1 `OWHILE guard advance start = SOME result` >>
+  Cases_on `result` >> simp[] >>
+  rename1 `OWHILE guard advance start = SOME (SOME final)` >>
+  PairCases_on `final` >> simp[] >> strip_tac >>
   mp_tac (OWHILE_INV_IND
-    |> INST_TYPE [alpha |-> ``:bool # icf_ctx # ir_function``]
-    |> Q.INST [`P` |-> `\(c,ctx,g). copy_row_live origin shaped carry protected extra g ctx /\ copy_row_fn_edit origin shaped carry protected f g`]
+    |> INST_TYPE [alpha |-> ``:(bool # icf_ctx # ir_function) option``]
+    |> Q.INST [`P` |-> `OPTION_ALL (\(c,ctx,g). copy_row_live origin shaped carry protected extra g ctx /\ copy_row_fn_edit origin shaped carry protected f g)`]
     |> Q.SPECL [`guard`, `advance`, `start`]) >>
   impl_tac
   >- (conj_tac >- fs[Abbr `start`, LIST_REL_refl] >>
-      simp[Abbr `advance`, pairTheory.FORALL_PROD] >>
+      simp[Abbr `advance`, FORALL_OPTION, pairTheory.FORALL_PROD] >>
       rpt gen_tac >> strip_tac >>
       rename1 `old_ctx.icf_dfg = dfg_build_function old_fn` >>
-      Cases_on `ricf_function_step rule old_ctx old_fn` >> PairCases_on `r` >>
-      rename1 `ricf_function_step rule old_ctx old_fn = (changed,ctx,g)` >>
+      Cases_on `ricf_function_step rule old_ctx old_fn` >> simp[] >>
+      rename1 `ricf_function_step rule old_ctx old_fn = SOME result` >> PairCases_on `result` >>
+      rename1 `ricf_function_step rule old_ctx old_fn = SOME (changed,ctx,g)` >>
       mp_tac (Q.INST [`f` |-> `old_fn`, `ctx` |-> `old_ctx`, `c` |-> `changed`,
         `next` |-> `ctx`, `g` |-> `g`] ricf_copy_row_fn_step) >>
       impl_tac
@@ -1431,10 +1492,10 @@ Proof
       strip_tac >>
       simp[] >>
       mp_tac (Q.INST [`g` |-> `old_fn`, `h` |-> `g`] copy_row_fn_edit_trans) >> simp[]) >>
-  disch_then (qspec_then `(x0,x1,x2)` mp_tac) >>
+  disch_then (qspec_then `SOME (final0,final1,final2)` mp_tac) >>
   simp_tac bool_ss [pairTheory.UNCURRY] >> simp[] >>
   strip_tac >>
-  mp_tac (Q.INST [`g` |-> `x2`, `ctx` |-> `x1`] copy_row_live_result) >> simp[]
+  mp_tac (Q.INST [`g` |-> `final2`, `ctx` |-> `final1`] copy_row_live_result) >> simp[]
 QED
 
 Overload copy_row_protected[local] = ``
@@ -1503,7 +1564,7 @@ QED
 Theorem ircf_transform_inst_shape_with:
   wf_function f /\ copy_row_shape_live f /\
   extra f (icf_build_ctx meta fns rma f) /\
-  copy_row_extra_ok extra ircf_copy_row_edit ==>
+  ircf_copy_row_extra_ok extra ==>
   copy_row_pre_ssa_result f (ircf_transform_function meta fns rma f) extra /\
   copy_row_shape_live (ircf_transform_function meta fns rma f)
 Proof
@@ -1511,7 +1572,7 @@ Proof
   drule_all_then (strip_assume_tac o SIMP_RULE bool_ss []) copy_row_pre_ssa_init >>
   mp_tac (Q.INST [`origin` |-> `f`, `shaped` |-> `T`, `carry` |-> `F`,
     `protected` |-> `K F`] ircf_copy_row_fn_edit) >>
-  impl_tac >- (BETA_TAC >> RULE_ASSUM_TAC BETA_RULE >> asm_simp_tac bool_ss [] >>
+  impl_tac >- (BETA_TAC >> RULE_ASSUM_TAC BETA_RULE >> asm_simp_tac bool_ss [SOME_11] >>
                rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then (mp_tac o MATCH_MP (BETA_RULE copy_row_pre_ssa_result_intro) o
      (fn th => CONJ (CONJUNCT1 th) (CONJUNCT2 (CONJUNCT2 th))) o BETA_RULE) >>
@@ -1521,9 +1582,9 @@ QED
 Theorem ricf_transform_inst_shape_with:
   wf_function f /\ copy_row_shape_live f /\
   extra f (icf_build_ctx meta fns rma f) /\
-  copy_row_extra_ok extra (ricf_copy_row_edit rule) ==>
-  copy_row_pre_ssa_result f (ricf_transform_function rule meta fns rma f) extra /\
-  copy_row_shape_live (ricf_transform_function rule meta fns rma f)
+  copy_row_extra_ok extra (ricf_copy_row_edit rule) /\
+  ricf_transform_function rule meta fns rma f = SOME out ==>
+  copy_row_pre_ssa_result f out extra /\ copy_row_shape_live out
 Proof
   BETA_TAC >> strip_tac >>
   drule_all_then (strip_assume_tac o SIMP_RULE bool_ss []) copy_row_pre_ssa_init >>
@@ -1539,7 +1600,7 @@ QED
 Theorem ircf_transform_shape_with:
   o1_fn_shape_at ShapeO2 input_ctx f /\
   extra f (icf_build_ctx meta fns rma f) /\
-  copy_row_extra_ok extra ircf_copy_row_edit ==>
+  ircf_copy_row_extra_ok extra ==>
   copy_row_pre_ssa_result f (ircf_transform_function meta fns rma f) extra
 Proof
   BETA_TAC >> strip_tac >>
@@ -1552,8 +1613,9 @@ QED
 Theorem ricf_transform_shape_with:
   o1_fn_shape_at ShapeO2 input_ctx f /\
   extra f (icf_build_ctx meta fns rma f) /\
-  copy_row_extra_ok extra (ricf_copy_row_edit rule) ==>
-  copy_row_pre_ssa_result f (ricf_transform_function rule meta fns rma f) extra
+  copy_row_extra_ok extra (ricf_copy_row_edit rule) /\
+  ricf_transform_function rule meta fns rma f = SOME out ==>
+  copy_row_pre_ssa_result f out extra
 Proof
   BETA_TAC >> strip_tac >>
   drule_then assume_tac copy_row_shape_init >>
@@ -1579,8 +1641,9 @@ Proof
 QED
 
 Theorem ricf_transform_shape_phis:
-  o1_fn_shape_at ShapeO2 input_ctx f ==>
-  copy_row_phi_result f (ricf_transform_function rule meta fns rma f)
+  o1_fn_shape_at ShapeO2 input_ctx f /\
+  ricf_transform_function rule meta fns rma f = SOME out ==>
+  copy_row_phi_result f out
 Proof
   strip_tac >>
   mp_tac (Q.INST [`origin` |-> `f`, `shaped` |-> `T`, `carry` |-> `F`,
@@ -1618,8 +1681,9 @@ Proof
   strip_tac >> drule_all copy_row_live_init >>
   strip_tac >>
   gvs[fn_pass_step_def, execute_configured_fn_pass_def, fn_pass_output_def] >>
+  rename1 `ricf_transform_function _ _ _ _ _ = SOME dest` >>
   mp_tac (Q.INST [`origin` |-> `f`, `shaped` |-> `T`, `carry` |-> `T`, `protected` |-> `copy_row_protected f`,
-    `extra` |-> `K (K T)`,
+    `extra` |-> `K (K T)`, `out` |-> `dest`,
     `meta` |-> `icf_fn_meta_of unit.cu_context`,
     `fns` |-> `unit.cu_context.ctx_functions`,
     `rma` |-> `readonly_mem_analyze unit.cu_context`]
@@ -1664,14 +1728,13 @@ Proof
 QED
 
 Theorem ricf_transform_wf_cfg_opcodes:
-  wf_function f ==>
-  wf_function (ricf_transform_function rule meta fns rma f) /\
-  copy_row_cfg (ricf_transform_function rule meta fns rma f) = copy_row_cfg f /\
+  wf_function f /\ ricf_transform_function rule meta fns rma f = SOME out ==>
+  wf_function out /\ copy_row_cfg out = copy_row_cfg f /\
   (!op. op <> NOP /\ EVERY (\i. i.inst_opcode <> op) (fn_insts f) ==>
-        EVERY (\i. i.inst_opcode <> op) (fn_insts (ricf_transform_function rule meta fns rma f)))
+        EVERY (\i. i.inst_opcode <> op) (fn_insts out))
 Proof
   strip_tac >>
-  `copy_row_fn_edit f F F (K F) f (ricf_transform_function rule meta fns rma f)` by
+  `copy_row_fn_edit f F F (K F) f out` by
     (mp_tac (Q.INST [`origin` |-> `f`, `shaped` |-> `F`, `carry` |-> `F`, `protected` |-> `K F`, `extra` |-> `K (K T)`] ricf_copy_row_fn_edit) >>
      fs[wf_function_def, icf_build_ctx_def]) >>
   drule_all_then assume_tac (BETA_RULE copy_row_edit_wf) >>
