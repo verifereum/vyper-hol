@@ -2371,6 +2371,22 @@ Proof
   fs[lift_result_def, ao_main_lookup_def] >> metis_tac[]
 QED
 
+(* What a place asks about ADDRESS and SIGNEXTEND, of the transform's output at a
+   scalar opcode.  live has only variables after a chain's root, so no operand
+   turns into a literal. *)
+Theorem ao_transform_inst_producer_rows:
+  MEM inst.inst_opcode
+    [SHL; SHR; SAR; SIGNEXTEND; Exp; ADD; SUB; XOR; AND; MUL;
+     Div; SDIV; Mod; SMOD; OR; EQ] /\
+  live = ao_live_targets dfg0 targets /\
+  MEM j (ao_transform_inst dfg ra lbl idx live fr inst) ==>
+  j.inst_opcode <> ADDRESS /\
+  !w x. j.inst_opcode = SIGNEXTEND /\ j.inst_operands = [Lit w; x] ==>
+        inst.inst_opcode = SIGNEXTEND /\ ?y. inst.inst_operands = [Lit w; y]
+Proof
+  cheat
+QED
+
 (* That chunk is a place, the output truthy where the or is rewritten to
    one. *)
 Theorem ao_peephole_place:
