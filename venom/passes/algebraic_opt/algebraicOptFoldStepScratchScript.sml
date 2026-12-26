@@ -990,7 +990,40 @@ Theorem ao_place_inv_slot:
        j = i /\
        !chunk. ao_waiting f0 (truthy UNION flipped) i chunk ==> chunk = [i])
 Proof
-  cheat
+  strip_tac >> drule venomInstTheory.FIND_MEM >> strip_tac >>
+  drule venomInstTheory.FIND_P >> disch_then (assume_tac o BETA_RULE) >>
+  qpat_assum `ao_place_inv _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [ao_place_inv_def, ao_fold_shape_def]) >>
+  `MEM (lbl,idx,id) (ao_places f0)` by metis_tac[MEM_APPEND, MEM] >>
+  drule ao_places_member >> strip_tac >>
+  `MEM i bb.bb_instructions` by (fs[get_instruction_def, AllCaseEqs()] >> metis_tac[EL_MEM]) >>
+  `MEM i.inst_id (MAP (SND o SND) ((lbl,idx,id)::rest))` by simp[] >>
+  `?chunk. ao_waiting f0 (truthy UNION flipped) i chunk /\ MEM j chunk /\
+           (!u. MEM u chunk ==> MEM u (fn_insts g))` by
+    (drule_all LIST_REL_MEM_IMP >> disch_then (strip_assume_tac o BETA_RULE) >>
+     drule_all LIST_REL_MEM_IMP >> disch_then (strip_assume_tac o BETA_RULE) >>
+     rename1 `ao_place _ _ _ _ _ _ parts` >>
+     qpat_assum `ao_place _ _ _ _ _ _ _`
+       (strip_assume_tac o cj 6 o REWRITE_RULE [ao_place_def]) >>
+     `!u. MEM u parts ==> MEM u (fn_insts g)` by metis_tac[MEM_FLAT, MEM_fn_insts] >>
+     `j' = j` by metis_tac[fn_insts_id_unique] >> metis_tac[]) >>
+  qexistsl_tac [`bb`, `i`] >> asm_simp_tac bool_ss [] >>
+  `!u. MEM u chunk /\ u.inst_id = id ==> u = j` by
+    metis_tac[fn_insts_id_unique] >>
+  conj_tac
+  >- (qpat_x_assum `ao_waiting _ _ _ chunk`
+        (strip_assume_tac o REWRITE_RULE [ao_waiting_def])
+      >- (qpat_x_assum `MEM j chunk` mp_tac >> asm_simp_tac (srw_ss()) [])
+      >- (qpat_x_assum `MEM j chunk` mp_tac >> asm_simp_tac (srw_ss()) [] >> strip_tac >> gvs[]) >>
+      rename1 `chunk = [iz; i with inst_operands := [Var tmp]]` >>
+      `(i with inst_operands := [Var tmp]) = j` by
+        (first_x_assum irule >> simp[]) >>
+      pop_assum (SUBST1_TAC o SYM) >> simp[]) >>
+  strip_tac >>
+  `chunk = [i]` by
+    (qpat_x_assum `ao_waiting _ _ _ chunk` mp_tac >> simp[ao_waiting_def]) >>
+  conj_tac >- metis_tac[MEM] >>
+  simp[ao_waiting_def]
 QED
 
 (* An instruction of g that is neither truthy nor an ASSIGN reads, once
