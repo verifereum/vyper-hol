@@ -510,7 +510,8 @@ Proof
   rpt strip_tac >>
   qpat_x_assum `inst_wf i` mp_tac >>
   PURE_ONCE_REWRITE_TAC [inst_wf_def] >>
-  asm_rewrite_tac [opcode_case_def] >>
+  qpat_assum `i.inst_opcode = _` (fn opcode => PURE_REWRITE_TAC [opcode]) >>
+  PURE_ONCE_REWRITE_TAC [opcode_case_def] >>
   simp[PULL_EXISTS]
 QED
 
