@@ -1115,7 +1115,7 @@ Proof
       (!v. a = Var v ==> ~ptr_addr_only v i)` by
     (qpat_x_assum `MEM i.inst_opcode [SLOAD;TLOAD;ILOAD;SSTORE;TSTORE;ISTORE]` mp_tac >>
      simp[MEM] >> strip_tac >>
-     simp[o2PtrRowTheory.ptr_addr_only_def, mem_write_ops_def, mem_read_ops_def]) >>
+     simp[ptrStaticDisciplineTheory.ptr_addr_only_def, mem_write_ops_def, mem_read_ops_def]) >>
   `!a y. MEM a i.inst_operands /\ eval_operand (M a) ts = SOME y ==>
       op_prov G a = NONE /\ ?x. eval_operand a ss = SOME x /\
                                 word_agree_except (op_taint tn a) x y` by

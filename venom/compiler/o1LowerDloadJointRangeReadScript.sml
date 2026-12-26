@@ -259,7 +259,7 @@ Proof
        (irule (cj 8 fn_ptr_ok_non_setfmp) >> fs[EVERY_MEM, MEM] >>
         metis_tac[contextActiveInstPropsTheory.active_inst_mem_fn_insts]) >>
      gvs[ptr_use_ok_def, MEM, SUBSET_DEF, is_pointer_preserving_op_def] >>
-     metis_tac[o2PtrRowBaseTheory.ptr_addr_only_single]) >>
+     metis_tac[ptrStaticDisciplineTheory.ptr_addr_only_single]) >>
   `?out x y. s1 = update_var out x s /\
     step_inst fuel C' inst t = OK (update_var out y t) /\
     ld_env_agree sites fn (occurrence_step a HP H inst s1)
