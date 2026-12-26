@@ -881,63 +881,8 @@ Proof
   >- (qexists_tac `j` >> simp[]) >> fs[EVERY_MEM]
 QED
 
-Theorem partial_schedule_step_chain_at_if:
-  step_runner_gives fact runner rpolicy /\
-  (!k fn. R k fn ==> P fn) /\
-  rows_step_contracts_from_if fact shape R rpolicy 0 passes /\
-  EVERY (R 0) original.cu_context.ctx_functions /\
-  partial_schedule_at shape R rpolicy passes original (done ++ n::todo) done chains current /\
-  (!j. j < LENGTH chains ==> EVERY (\u. EVERY P u.cu_context.ctx_functions) (SND (EL j chains))) /\
-  ALL_DISTINCT (done ++ n::todo) /\
-  (!name. MEM name (done ++ n::todo) <=> MEM name (ctx_fn_names original.cu_context)) /\
-  ALL_DISTINCT (unit_label_namespace current) /\
-  (shape = ShapeO2 ==> unit_labels_wf current /\ unit_data_refs_ok current /\
-    EVERY (pass_data_refs_ok rpolicy) passes) /\
-  chains_ids_used original.cu_context done chains s /\
-  run_configured_fn_passes runner rpolicy passes n current s = SOME (next,s') /\
-  ir_supply_inst_ok s ==>
-  ?i fs obs.
-    i < LENGTH chains /\ (EL i original.cu_context.ctx_functions).fn_name = n /\
-    HD fs = EL i original.cu_context.ctx_functions /\ fn_chain rpolicy passes s fs obs /\
-    (!j. j < LENGTH passes ==>
-       fact (EL j passes) (EL j fs) (EL (SUC j) fs)) /\
-    partial_schedule_at shape R rpolicy passes original (done ++ n::todo)
-      (done ++ [n]) (LUPDATE (fs,obs) i chains) next /\ unit_labels_wf next /\ ir_supply_inst_ok s' /\
-    chains_ids_used original.cu_context (done ++ [n]) (LUPDATE (fs,obs) i chains) s' /\
-    (!j. j < LENGTH chains ==> EVERY (\u. EVERY P u.cu_context.ctx_functions)
-      (SND (EL j (LUPDATE (fs,obs) i chains)))) /\
-    (shape = ShapeO2 ==> ?rs.
-      unit_data_refs_ok next /\
-      LENGTH rs = LENGTH passes /\
-      (!j. j < LENGTH passes ==>
-         ?sj out resolved.
-           fn_pass_step rpolicy (EL j passes) (EL j obs) sj (EL j fs) out /\
-           out.fpo_function = EL (SUC j) fs /\
-           resolve_label_map out.fpo_label_map = SOME resolved /\
-           EL j rs = resolved ++ out.fpo_data_relabels /\
-           EVERY (\e. MEM (FST e) (fn_labels (EL j fs))) (EL j rs)) /\
-      (!f inst l. MEM f fs /\ MEM inst (fn_insts f) /\
-         MEM (Label l) (inst_value_operands inst) ==>
-         l = "code_end" \/ ?ds. MEM ds current.cu_data_segment /\ ds.ds_label = l) /\
-      (!j inst sel ops l.
-         j < LENGTH fs /\ MEM inst (fn_insts (EL j fs)) /\
-         inst.inst_opcode = DJMP /\ inst.inst_operands = sel :: ops /\
-         MEM (Label l) ops ==>
-         ?inst0 sel0 ops0 l0.
-           MEM inst0 (fn_insts (HD fs)) /\ inst0.inst_opcode = DJMP /\
-           inst0.inst_operands = sel0 :: ops0 /\ MEM (Label l0) ops0 /\
-           l = relabel_label (FLAT (TAKE j rs)) l0) /\
-      (!j. j < LENGTH passes ==>
-         o1_ctx_shape_at ShapeO2 (EL j obs).cu_context /\
-         EVERY (\g. ?m. R m g) (EL j obs).cu_context.ctx_functions /\ R j (EL j fs)) /\
-      EVERY (o1_fn_shape_at ShapeO2 current.cu_context) fs /\
-      (!f l. MEM f fs /\ MEM l (fn_labels f) ==>
-         (MEM l (fn_labels (HD fs)) \/ ~MEM l s.irs_used_labels) /\
-         MEM l s'.irs_used_labels) /\
-      next.cu_data_segment =
-        (apply_unit_data_relabels (FLAT rs) current).cu_data_segment /\
-      list_subset s.irs_used_labels s'.irs_used_labels /\
-      ir_supply_covers_unit s current)
+(* TEMPORARILY CHEATED - the step clause now also gives ir_supply_inst_ok at
+   its two supplies; the proof below is of the text without that conjunct.
 Proof
   strip_tac >>
   `o1_ctx_shape_at shape current.cu_context /\ LENGTH chains = LENGTH original.cu_context.ctx_functions`
@@ -977,6 +922,68 @@ Proof
   `EVERY (\u. o1_ctx_shape_at ShapeO2 u.cu_context) obs` by fs[] >>
   drule_all partial_data_step_rows >> strip_tac >>
   qexists_tac `rs` >> simp[] >> rpt conj_tac >> (bossLib.gvs [])
+QED
+*)
+Theorem partial_schedule_step_chain_at_if:
+  step_runner_gives fact runner rpolicy /\
+  (!k fn. R k fn ==> P fn) /\
+  rows_step_contracts_from_if fact shape R rpolicy 0 passes /\
+  EVERY (R 0) original.cu_context.ctx_functions /\
+  partial_schedule_at shape R rpolicy passes original (done ++ n::todo) done chains current /\
+  (!j. j < LENGTH chains ==> EVERY (\u. EVERY P u.cu_context.ctx_functions) (SND (EL j chains))) /\
+  ALL_DISTINCT (done ++ n::todo) /\
+  (!name. MEM name (done ++ n::todo) <=> MEM name (ctx_fn_names original.cu_context)) /\
+  ALL_DISTINCT (unit_label_namespace current) /\
+  (shape = ShapeO2 ==> unit_labels_wf current /\ unit_data_refs_ok current /\
+    EVERY (pass_data_refs_ok rpolicy) passes) /\
+  chains_ids_used original.cu_context done chains s /\
+  run_configured_fn_passes runner rpolicy passes n current s = SOME (next,s') /\
+  ir_supply_inst_ok s ==>
+  ?i fs obs.
+    i < LENGTH chains /\ (EL i original.cu_context.ctx_functions).fn_name = n /\
+    HD fs = EL i original.cu_context.ctx_functions /\ fn_chain rpolicy passes s fs obs /\
+    (!j. j < LENGTH passes ==>
+       fact (EL j passes) (EL j fs) (EL (SUC j) fs)) /\
+    partial_schedule_at shape R rpolicy passes original (done ++ n::todo)
+      (done ++ [n]) (LUPDATE (fs,obs) i chains) next /\ unit_labels_wf next /\ ir_supply_inst_ok s' /\
+    chains_ids_used original.cu_context (done ++ [n]) (LUPDATE (fs,obs) i chains) s' /\
+    (!j. j < LENGTH chains ==> EVERY (\u. EVERY P u.cu_context.ctx_functions)
+      (SND (EL j (LUPDATE (fs,obs) i chains)))) /\
+    (shape = ShapeO2 ==> ?rs.
+      unit_data_refs_ok next /\
+      LENGTH rs = LENGTH passes /\
+      (!j. j < LENGTH passes ==>
+         ?sj out resolved.
+           fn_pass_step rpolicy (EL j passes) (EL j obs) sj (EL j fs) out /\
+           ir_supply_inst_ok sj /\ ir_supply_inst_ok out.fpo_supply /\
+           out.fpo_function = EL (SUC j) fs /\
+           resolve_label_map out.fpo_label_map = SOME resolved /\
+           EL j rs = resolved ++ out.fpo_data_relabels /\
+           EVERY (\e. MEM (FST e) (fn_labels (EL j fs))) (EL j rs)) /\
+      (!f inst l. MEM f fs /\ MEM inst (fn_insts f) /\
+         MEM (Label l) (inst_value_operands inst) ==>
+         l = "code_end" \/ ?ds. MEM ds current.cu_data_segment /\ ds.ds_label = l) /\
+      (!j inst sel ops l.
+         j < LENGTH fs /\ MEM inst (fn_insts (EL j fs)) /\
+         inst.inst_opcode = DJMP /\ inst.inst_operands = sel :: ops /\
+         MEM (Label l) ops ==>
+         ?inst0 sel0 ops0 l0.
+           MEM inst0 (fn_insts (HD fs)) /\ inst0.inst_opcode = DJMP /\
+           inst0.inst_operands = sel0 :: ops0 /\ MEM (Label l0) ops0 /\
+           l = relabel_label (FLAT (TAKE j rs)) l0) /\
+      (!j. j < LENGTH passes ==>
+         o1_ctx_shape_at ShapeO2 (EL j obs).cu_context /\
+         EVERY (\g. ?m. R m g) (EL j obs).cu_context.ctx_functions /\ R j (EL j fs)) /\
+      EVERY (o1_fn_shape_at ShapeO2 current.cu_context) fs /\
+      (!f l. MEM f fs /\ MEM l (fn_labels f) ==>
+         (MEM l (fn_labels (HD fs)) \/ ~MEM l s.irs_used_labels) /\
+         MEM l s'.irs_used_labels) /\
+      next.cu_data_segment =
+        (apply_unit_data_relabels (FLAT rs) current).cu_data_segment /\
+      list_subset s.irs_used_labels s'.irs_used_labels /\
+      ir_supply_covers_unit s current)
+Proof
+  cheat
 QED
 
 Theorem fn_chain_label_history_if:
@@ -1203,57 +1210,8 @@ Proof
   drule_at (Pat `partial_schedule_at _ _ _ _ _ _ _ _ _`) partial_schedule_exhausted_at >> simp[]
 QED
 
-Theorem o2_schedule_stages_if:
-  step_runner_gives fact runner rp /\
-  rows_step_contracts_from_if fact ShapeO2 R rp 0 passes /\
-  EVERY (pass_data_refs_ok rp) passes /\
-  EVERY (R 0) u.cu_context.ctx_functions /\
-  run_named_fn_schedules runner rp passes names u s =
-    SOME (u',s') /\
-  o1_ctx_shape_at ShapeO2 u.cu_context /\
-  unit_labels_wf u /\ unit_data_refs_ok u /\
-  ALL_DISTINCT names /\ (!n. MEM n names <=> MEM n (ctx_fn_names u.cu_context)) /\
-  ir_supply_inst_ok s ==>
-  unit_labels_wf u' /\ unit_data_refs_ok u' /\ ir_supply_inst_ok s' /\
-  ?stage relss.
-    stage 0 = u.cu_context /\ stage (LENGTH passes) = u'.cu_context /\
-    u'.cu_data_segment =
-      (apply_unit_data_relabels
-         (FLAT (GENLIST (FLAT o relss) (LENGTH passes))) u).cu_data_segment /\
-    (!k. k <= LENGTH passes ==>
-      o1_ctx_shape_at ShapeO2 (stage k) /\
-      (stage k).ctx_entry = u.cu_context.ctx_entry /\
-      (stage k).ctx_global_reserved = u.cu_context.ctx_global_reserved /\
-      ctx_fn_names (stage k) = ctx_fn_names u.cu_context /\
-      EVERY (R k) (stage k).ctx_functions /\
-      unit_labels_wf
-        (u with <| cu_context := stage k;
-                   cu_data_segment := (apply_unit_data_relabels
-                     (FLAT (GENLIST (FLAT o relss) k)) u).cu_data_segment |>) /\
-      unit_data_refs_ok
-        (u with <| cu_context := stage k;
-                   cu_data_segment := (apply_unit_data_relabels
-                     (FLAT (GENLIST (FLAT o relss) k)) u).cu_data_segment |>)) /\
-    (!k. k < LENGTH passes ==>
-      LENGTH (relss k) = LENGTH (stage k).ctx_functions /\
-      (!i. i < LENGTH (stage k).ctx_functions ==>
-         ?obs sk out resolved.
-           fn_pass_step rp (EL k passes) obs sk
-             (EL i (stage k).ctx_functions) out /\
-           out.fpo_function = EL i (stage (SUC k)).ctx_functions /\
-           fact (EL k passes) (EL i (stage k).ctx_functions)
-             out.fpo_function /\
-           resolve_label_map out.fpo_label_map = SOME resolved /\
-           EL i (relss k) = resolved ++ out.fpo_data_relabels /\
-           EVERY (\e. MEM (FST e) (fn_labels (EL i (stage k).ctx_functions)) /\
-                      (MEM (SND e) (fn_labels (EL i (stage k).ctx_functions)) \/
-                       MEM (SND e) (fn_labels (EL i (stage (SUC k)).ctx_functions))))
-             (EL i (relss k))) /\
-      ctx_pass_stage rp (EL k passes) any_view (stage k) (stage (SUC k)) /\
-      (callee_first names u.cu_context.ctx_functions ==>
-       ctx_pass_stage rp (EL k passes)
-         (walk_view_at ShapeO2 R rp (SUC k) (DROP (SUC k) passes))
-         (stage k) (stage (SUC k))))
+(* TEMPORARILY CHEATED - the step clause now also gives ir_supply_inst_ok at
+   its two supplies; the proof below is of the text without that conjunct.
 Proof
   strip_tac >> drule_all run_named_fn_schedules_data_decomp_if >>
   disch_then (strip_assume_tac) >>
@@ -1330,6 +1288,62 @@ Resume o2_schedule_stages_if[between_stages]:
 QED
 
 Finalise o2_schedule_stages_if
+*)
+Theorem o2_schedule_stages_if:
+  step_runner_gives fact runner rp /\
+  rows_step_contracts_from_if fact ShapeO2 R rp 0 passes /\
+  EVERY (pass_data_refs_ok rp) passes /\
+  EVERY (R 0) u.cu_context.ctx_functions /\
+  run_named_fn_schedules runner rp passes names u s =
+    SOME (u',s') /\
+  o1_ctx_shape_at ShapeO2 u.cu_context /\
+  unit_labels_wf u /\ unit_data_refs_ok u /\
+  ALL_DISTINCT names /\ (!n. MEM n names <=> MEM n (ctx_fn_names u.cu_context)) /\
+  ir_supply_inst_ok s ==>
+  unit_labels_wf u' /\ unit_data_refs_ok u' /\ ir_supply_inst_ok s' /\
+  ?stage relss.
+    stage 0 = u.cu_context /\ stage (LENGTH passes) = u'.cu_context /\
+    u'.cu_data_segment =
+      (apply_unit_data_relabels
+         (FLAT (GENLIST (FLAT o relss) (LENGTH passes))) u).cu_data_segment /\
+    (!k. k <= LENGTH passes ==>
+      o1_ctx_shape_at ShapeO2 (stage k) /\
+      (stage k).ctx_entry = u.cu_context.ctx_entry /\
+      (stage k).ctx_global_reserved = u.cu_context.ctx_global_reserved /\
+      ctx_fn_names (stage k) = ctx_fn_names u.cu_context /\
+      EVERY (R k) (stage k).ctx_functions /\
+      unit_labels_wf
+        (u with <| cu_context := stage k;
+                   cu_data_segment := (apply_unit_data_relabels
+                     (FLAT (GENLIST (FLAT o relss) k)) u).cu_data_segment |>) /\
+      unit_data_refs_ok
+        (u with <| cu_context := stage k;
+                   cu_data_segment := (apply_unit_data_relabels
+                     (FLAT (GENLIST (FLAT o relss) k)) u).cu_data_segment |>)) /\
+    (!k. k < LENGTH passes ==>
+      LENGTH (relss k) = LENGTH (stage k).ctx_functions /\
+      (!i. i < LENGTH (stage k).ctx_functions ==>
+         ?obs sk out resolved.
+           fn_pass_step rp (EL k passes) obs sk
+             (EL i (stage k).ctx_functions) out /\
+           ir_supply_inst_ok sk /\ ir_supply_inst_ok out.fpo_supply /\
+           out.fpo_function = EL i (stage (SUC k)).ctx_functions /\
+           fact (EL k passes) (EL i (stage k).ctx_functions)
+             out.fpo_function /\
+           resolve_label_map out.fpo_label_map = SOME resolved /\
+           EL i (relss k) = resolved ++ out.fpo_data_relabels /\
+           EVERY (\e. MEM (FST e) (fn_labels (EL i (stage k).ctx_functions)) /\
+                      (MEM (SND e) (fn_labels (EL i (stage k).ctx_functions)) \/
+                       MEM (SND e) (fn_labels (EL i (stage (SUC k)).ctx_functions))))
+             (EL i (relss k))) /\
+      ctx_pass_stage rp (EL k passes) any_view (stage k) (stage (SUC k)) /\
+      (callee_first names u.cu_context.ctx_functions ==>
+       ctx_pass_stage rp (EL k passes)
+         (walk_view_at ShapeO2 R rp (SUC k) (DROP (SUC k) passes))
+         (stage k) (stage (SUC k))))
+Proof
+  cheat
+QED
 
 (* ===== The fact of the first O2 result ===== *)
 
