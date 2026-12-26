@@ -1099,3 +1099,110 @@ Proof
       ao_opt_producer_def, ao_peephole_inst_def, ao_post_flip_result_def] >>
   rpt (IF_CASES_TAC >> gvs[])
 QED
+
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
+Proof
+  map_every qid_spec_tac [`s'`, `outs`, `idx`, `s`] >>
+  Induct_on `insts` >> simp[ao_transform_insts_supply_def] >>
+  rpt gen_tac >> strip_tac >>
+  Cases_on `ao_alloc_fresh s` >>
+  Cases_on `ao_transform_insts_supply dfg ra lbl targets r (SUC idx) insts` >>
+  gvs[] >>
+  drule ao_alloc_fresh_props >> strip_tac >>
+  `EVERY (\i. i.inst_id < r.irs_next_inst) insts` by
+    (gvs[EVERY_MEM] >> rpt strip_tac >>
+     first_x_assum drule >> simp[]) >>
+  `EVERY (\i. i.inst_id < r''.irs_next_inst) q'` by metis_tac[] >>
+  `EVERY (\i. i.inst_id < r.irs_next_inst)
+    (ao_transform_inst dfg ra lbl idx targets q h)` by
+    (mp_tac (Q.INST [`inst` |-> `h`, `fr` |-> `q`, `s'` |-> `r`]
+       ao_transform_inst_fresh_ids) >> simp[EVERY_MAP]) >>
+  drule ao_transform_insts_supply_used_vars >> strip_tac >>
+  gvs[EVERY_MEM] >> rpt strip_tac >>
+  qpat_x_assum `!i. MEM i (ao_transform_inst _ _ _ _ _ _ _) ==> _`
+    drule >> simp[]
+QED
+*)
+Theorem ao_transform_insts_supply_bound:
+  EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts fn) /\
+  ao_visit ra targets (fn,s) p = (fn',s') ==>
+  EVERY (\i. i.inst_id < s'.irs_next_inst) (fn_insts fn')
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
+Proof
+  map_every qid_spec_tac [`s'`, `outs`, `idx`, `s`] >>
+  Induct_on `insts` >> simp[ao_transform_insts_supply_def] >>
+  rpt gen_tac >> strip_tac >>
+  Cases_on `ao_alloc_fresh s` >>
+  Cases_on `ao_transform_insts_supply dfg ra lbl targets r (SUC idx) insts` >>
+  gvs[] >> drule ao_alloc_fresh_props >> strip_tac >>
+  `EVERY (\i. i.inst_id < r.irs_next_inst) insts` by
+    (gvs[EVERY_MEM] >> rpt strip_tac >>
+     first_x_assum drule >> simp[]) >>
+  `ALL_DISTINCT (MAP (\i. i.inst_id) q')` by metis_tac[] >>
+  `ALL_DISTINCT (MAP (\i. i.inst_id)
+     (ao_transform_inst dfg ra lbl idx targets q h)) /\
+   EVERY (\id. id < r.irs_next_inst)
+     (MAP (\i. i.inst_id) (ao_transform_inst dfg ra lbl idx targets q h))`
+    by (mp_tac (Q.INST [`inst` |-> `h`, `fr` |-> `q`, `s'` |-> `r`]
+      ao_transform_inst_fresh_ids) >> simp[]) >>
+  simp[ALL_DISTINCT_APPEND] >>
+  gen_tac >> strip_tac >> strip_tac >>
+  `MEM e (MAP (\i. i.inst_id) insts) \/ r.irs_next_inst <= e`
+    by metis_tac[ao_transform_insts_supply_id_origin] >>
+  `e = h.inst_id \/ s.irs_next_inst <= e`
+    by metis_tac[ao_transform_inst_supply_id_origin] >>
+  gvs[EVERY_MEM, MEM_MAP] >>
+  metis_tac[arithmeticTheory.NOT_LESS, arithmeticTheory.LESS_TRANS]
+QED
+*)
+Theorem ao_transform_insts_supply_distinct_ids:
+  ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn)) /\
+  EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts fn) /\
+  ao_visit ra targets (fn,s) p = (fn',s') ==>
+  ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn'))
+Proof
+  cheat
+QED
+
+(* ===== The one induction over the fold ===== *)
+
+(* Distinct ids, and the supply's bound on them, hold at every point of the
+   fold.  A family of texts gives one visit's step under them, for a property Q
+   of the places still to visit and the function carried; it needs no induction
+   of its own.  A Q that names the function the fold starts from relates the
+   two. *)
+Theorem ao_fold_ids:
+  !ps fn s fn' s'.
+    (!p rest g t g' t'.
+       fn_inst_ids_distinct g /\
+       EVERY (\i. i.inst_id < t.irs_next_inst) (fn_insts g) /\
+       Q (p::rest) g t /\ ao_visit ra targets (g,t) p = (g',t') ==>
+       Q rest g' t') /\
+    fn_inst_ids_distinct fn /\
+    EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts fn) /\
+    Q ps fn s /\
+    FOLDL (ao_visit ra targets) (fn,s) ps = (fn',s') ==>
+    fn_inst_ids_distinct fn' /\
+    EVERY (\i. i.inst_id < s'.irs_next_inst) (fn_insts fn') /\
+    Q [] fn' s'
+Proof
+  cheat
+QED
+
+(* One visit's put keeps ids distinct.  The texts on distinct ids over a visit
+   and over the fold in algebraicOptWfProofs are proved from this one and
+   ao_fold_ids. *)
+Theorem ao_put_ids_distinct:
+  fn_inst_ids_distinct g /\
+  EVERY (\i. i.inst_id < supply.irs_next_inst) (fn_insts g) /\
+  ao_alloc_fresh supply = (fr,supply') /\
+  FIND (\i. i.inst_id = id) (fn_insts g) = SOME i /\
+  ao_rewrite_layout i fr out ==>
+  fn_inst_ids_distinct (ao_put id out g)
+Proof
+  cheat
+QED

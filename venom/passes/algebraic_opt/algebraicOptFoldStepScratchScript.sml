@@ -59,45 +59,6 @@ Proof
   cheat
 QED
 
-(* ===== The one induction over the fold ===== *)
-
-(* Distinct ids, and the supply's bound on them, hold at every point of the
-   fold.  A family of texts gives one visit's step under them, for a property Q
-   of the places still to visit and the function carried; it needs no induction
-   of its own.  A Q that names the function the fold starts from relates the
-   two. *)
-Theorem ao_fold_ids:
-  !ps fn s fn' s'.
-    (!p rest g t g' t'.
-       fn_inst_ids_distinct g /\
-       EVERY (\i. i.inst_id < t.irs_next_inst) (fn_insts g) /\
-       Q (p::rest) g t /\ ao_visit ra targets (g,t) p = (g',t') ==>
-       Q rest g' t') /\
-    fn_inst_ids_distinct fn /\
-    EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts fn) /\
-    Q ps fn s /\
-    FOLDL (ao_visit ra targets) (fn,s) ps = (fn',s') ==>
-    fn_inst_ids_distinct fn' /\
-    EVERY (\i. i.inst_id < s'.irs_next_inst) (fn_insts fn') /\
-    Q [] fn' s'
-Proof
-  cheat
-QED
-
-(* One visit's put keeps ids distinct.  The texts on distinct ids over a visit
-   and over the fold in algebraicOptWfProofs are proved from this one and
-   ao_fold_ids. *)
-Theorem ao_put_ids_distinct:
-  fn_inst_ids_distinct g /\
-  EVERY (\i. i.inst_id < supply.irs_next_inst) (fn_insts g) /\
-  ao_alloc_fresh supply = (fr,supply') /\
-  FIND (\i. i.inst_id = id) (fn_insts g) = SOME i /\
-  ao_rewrite_layout i fr out ==>
-  fn_inst_ids_distinct (ao_put id out g)
-Proof
-  cheat
-QED
-
 (* ===== Places and puts as lists ===== *)
 
 Theorem ao_places_ids:
