@@ -165,7 +165,10 @@ Theorem ao_cmp_flip_function_supply_cases:
         FLAT (MAP (ao_cmp_flip_apply_inst flips removes named)
           bb.bb_instructions)) fn.fn_blocks
 Proof
-  cheat
+  Cases_on `ao_cmp_flip_scan dfg insts` >> PairCases_on `r` >>
+  Cases_on `NULL q` >> simp[ao_cmp_flip_function_supply_def] >>
+  Cases_on `ao_name_inserts_supply s r1` >> simp[] >>
+  strip_tac >> gvs[ao_cmp_flip_apply_fn_def] >> metis_tac[]
 QED
 
 Theorem ao_cmp_flip_apply_fn_ssa:
