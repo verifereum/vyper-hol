@@ -213,10 +213,10 @@ Proof
            venomInstTheory.fn_static_input_eq_def,
            venomInstTheory.fn_static_layout_eq_def,
            venomInstTheory.fn_fmp_convention_eq_def])
-  >~ [`readonlyInvokeCopyFwdDefs$ricf_transform_function _ _ _ _ _`]
-  >- (once_rewrite_tac
-        [ricf_transform_function_with_blocks] >>
-      simp[venomInstTheory.fn_identity_metadata_eq_def,
+  >~ [`readonlyInvokeCopyFwdDefs$ricf_transform_function _ _ _ _ _ = SOME _`]
+  >- (drule ricf_transform_function_with_blocks >>
+      simp[venomInstTheory.ir_function_component_equality,
+           venomInstTheory.fn_identity_metadata_eq_def,
            venomInstTheory.fn_static_input_eq_def,
            venomInstTheory.fn_static_layout_eq_def,
            venomInstTheory.fn_fmp_convention_eq_def])
@@ -1233,8 +1233,8 @@ Proof
       metis_tac[dse_ref_function_space_inst_origin])
   >~ [`internalReturnCopyFwdDefs$ircf_transform_function _ _ _ _`]
   >- simp[ircf_preserves_labels, EVERY_MEM]
-  >~ [`readonlyInvokeCopyFwdDefs$ricf_transform_function _ _ _ _ _`]
-  >- simp[ricf_preserves_labels, EVERY_MEM] >>
+  >~ [`readonlyInvokeCopyFwdDefs$ricf_transform_function _ _ _ _ _ = SOME _`]
+  >- (drule ricf_preserves_labels >> simp[EVERY_MEM]) >>
   imp_res_tac concretize_function_fuel_invoke_targets >>
   imp_res_tac concretize_function_fuel_in_context_invoke_targets >>
   imp_res_tac cfg_norm_function_supply_invoke_labels_subset >>

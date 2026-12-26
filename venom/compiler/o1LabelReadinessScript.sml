@@ -361,9 +361,10 @@ Proof
   >~ [`internalReturnCopyFwdDefs$ircf_transform_function _ _ _ _`]
   >- metis_tac[ircf_preserves_labels, instruction_label_origin_of_subset, fn_insts_def,
                venomWfPropsTheory.fn_insts_blocks_flat]
-  >~ [`readonlyInvokeCopyFwdDefs$ricf_transform_function _ _ _ _ _`]
-  >- metis_tac[ricf_preserves_labels, instruction_label_origin_of_subset, fn_insts_def,
-               venomWfPropsTheory.fn_insts_blocks_flat]
+  >~ [`readonlyInvokeCopyFwdDefs$ricf_transform_function _ _ _ _ _ = SOME _`]
+  >- (drule ricf_preserves_labels >>
+      metis_tac[instruction_label_origin_of_subset, fn_insts_def,
+                venomWfPropsTheory.fn_insts_blocks_flat])
   >~ [`deadStoreElimRefDefs$dse_ref_function_space _ _`]
   >- (rename1 `deadStoreElimRefDefs$dse_ref_function_space space fn` >>
       qspecl_then [`space`, `fn`] assume_tac
