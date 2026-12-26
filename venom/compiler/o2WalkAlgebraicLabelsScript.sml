@@ -233,11 +233,11 @@ Proof
     `EVERY P out` by
       (qpat_x_assum `EVERY P (fn_insts g)` (mp_tac o Q.SPEC `i` o REWRITE_RULE [EVERY_MEM]) >>
        imp_res_tac venomInstTheory.FIND_MEM >> simp[Abbr `P`, Abbr `out`] >> strip_tac >>
-       imp_res_tac (Q.INST [`insts` |-> `fn_insts fn0`, `targets` |-> `live`] ao_compute_iszero_targets_no_labels_wide) >>
+       imp_res_tac (Q.INST [`insts` |-> `fn_insts fn0`, `targets` |-> `live`] ao_compute_iszero_targets_no_labels) >>
        map_every (mp_tac o GEN ``j:instruction`` o Q.INST [`insts` |-> `fn_insts fn0`, `inst` |-> `i`, `targets` |-> `live`,
          `ra` |-> `range_analyze fn`, `lbl` |-> `place0`, `idx` |-> `place1`,
          `dfg` |-> `dfg_build_function (ao_put place2 [ao_resolve_iszero_inst live i] g)`])
-         [ao_transform_offset_inst_o2, ao_inst_no_label_second_add_wide, ao_main_guard_inst] >>
+         [ao_transform_offset_inst_o2, ao_inst_no_label_second_add, ao_main_guard_inst] >>
        simp[NOT_EXISTS_THM, EVERY_MEM] >> rpt strip_tac >> res_tac >> simp[] >> metis_tac[]) >>
     `EVERY P (fn_insts put) /\ set out SUBSET set (fn_insts put)` by
       (imp_res_tac venomInstTheory.FIND_MEM >> imp_res_tac venomInstTheory.FIND_P >>
