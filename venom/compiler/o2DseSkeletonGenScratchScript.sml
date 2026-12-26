@@ -8145,8 +8145,9 @@ Proof
   impl_tac >- metis_tac[] >> strip_tac >> metis_tac[]
 QED
 
-Theorem m2v_boundary_kept_access_from_pair:
-  ^(bnorm ``^m2v_hyps /\ ~in_revert_forward fn s /\ ptr_state_ok lo G tn fn i s /\
+Theorem m2v_boundary_kept_access_from_pair_general:
+  ^(bnorm ``^(rhs (concl (SIMP_CONV bool_ss []
+      (subst [``src_inv_of F o2_ptr_ok D C vs`` |-> ``T``] m2v_hyps)))) /\ ~in_revert_forward fn s /\ ptr_state_ok lo G tn fn i s /\
     ^m2v_pair vs C D stk stk' PG G tn tg fn i s t /\
     (!v. FLOOKUP G' v = if v IN m2v_fresh_vars fn then NONE else FLOOKUP G v) ==>
     source_memory_read_ranges i t = source_memory_read_ranges i s /\
@@ -8202,6 +8203,17 @@ Proof
   irule m2v_boundary_kept_access >>
   qexistsl_tac [`G`, `fn`, `i`, `s`] >> simp[] >> rpt conj_tac >>
   metis_tac[MEM]
+QED
+
+Theorem m2v_boundary_kept_access_from_pair:
+  ^(bnorm ``^m2v_hyps /\ ~in_revert_forward fn s /\ ptr_state_ok lo G tn fn i s /\
+    ^m2v_pair vs C D stk stk' PG G tn tg fn i s t /\
+    (!v. FLOOKUP G' v = if v IN m2v_fresh_vars fn then NONE else FLOOKUP G v) ==>
+    source_memory_read_ranges i t = source_memory_read_ranges i s /\
+    access_ok lo G' fn' i t``)
+Proof
+  strip_tac >>
+  mp_tac m2v_boundary_kept_access_from_pair_general >> asm_rewrite_tac[]
 QED
 
 Theorem m2v_boundary_kept_state:
