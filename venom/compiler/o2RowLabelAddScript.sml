@@ -573,20 +573,6 @@ Proof
   cheat
 QED
 
-(* TEMPORARILY CHEATED - restated with the offset clause; its old proof.
-Proof
-  simp[ao_cmp_flip_apply_inst_def] >> rpt (CASE_TAC >> gvs[])
-QED
-*)
-Triviality ao_cmp_apply_no_label_second_add:
-  no_second_label_add i /\ ao_handle_offset_inst i = i /\
-  (!opc w op. ALOOKUP flips i.inst_id = SOME (opc,w,op) ==> opc <> ADD) ==>
-  EVERY (\j. no_second_label_add j /\ ao_handle_offset_inst j = j)
-    (ao_cmp_flip_apply_inst flips removes named i)
-Proof
-  cheat
-QED
-
 (* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
 Proof
   simp[ao_cmp_flip_function_supply_def] >> pairarg_tac >> simp[] >>

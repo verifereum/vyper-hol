@@ -449,6 +449,23 @@ Proof
   cheat
 QED
 
+Overload no_second_label_add[local] = ``
+  \i. i.inst_opcode = ADD ==> ~?a l. i.inst_operands = [a; Label l]``
+
+(* TEMPORARILY CHEATED - restated with the offset clause; its old proof.
+Proof
+  simp[ao_cmp_flip_apply_inst_def] >> rpt (CASE_TAC >> gvs[])
+QED
+*)
+Theorem ao_cmp_apply_no_label_second_add:
+  no_second_label_add i /\ ao_handle_offset_inst i = i /\
+  (!opc w op. ALOOKUP flips i.inst_id = SOME (opc,w,op) ==> opc <> ADD) ==>
+  EVERY (\j. no_second_label_add j /\ ao_handle_offset_inst j = j)
+    (ao_cmp_flip_apply_inst flips removes named i)
+Proof
+  cheat
+QED
+
 Theorem ao_comparator_label_free:
   is_comparator inst.inst_opcode /\ inst_shape_ok_at ShapeO2 inst ==>
   EVERY (\op. ~is_label_operand op) inst.inst_operands
