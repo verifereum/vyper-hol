@@ -2337,6 +2337,8 @@ Proof
     (PURE_ONCE_REWRITE_TAC [compile_stmt_def] >>
      qabbrev_tac `guard = ce.ce_nonreentrant` >> PairCases_on `guard` >>
      body_outputs_tac statement_outputs) >>
+  ALL_TAC >~ [`compile_stmt _ _ _ (Assign (BaseTarget _) _) _`] >-
+    (PURE_ONCE_REWRITE_TAC [compile_stmt_def] >> body_outputs_tac statement_outputs) >>
   ALL_TAC >~ [`compile_stmts _ _ _ (_::_) _`] >-
     (PURE_ONCE_REWRITE_TAC [compile_stmt_def] >>
      (ho_match_mp_tac (BETA_RULE output_state_bind) >> conj_tac)
