@@ -1280,7 +1280,19 @@ Theorem m2v_promotable_no_add_witness:
     (i.inst_operands = [Var m; x] \/ i.inst_operands = [x; Var m]) ==>
     F
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  `!j. MEM j (fn_insts fn) /\ MEM (Var ao) j.inst_operands ==>
+       j.inst_opcode <> ASSIGN /\ j.inst_opcode <> ADD` by
+    (rpt strip_tac >>
+     `MEM j (dfg_get_uses (dfg_build_function fn) ao)` by
+       metis_tac[mem_var_operand_vars, dfg_build_function_uses_complete] >>
+     gvs[m2v_can_promote_alloca_def, EVERY_MEM, m2v_is_pointer_use_def] >>
+     qpat_x_assum `!e. MEM e (dfg_get_uses _ _) ==> _`
+       (qspec_then `j` mp_tac) >> simp[]) >>
+  `!v. m2v_write_member 8 fn ao v ==> v = ao` by
+    (ho_match_mp_tac m2v_write_member_ind >>
+     simp[] >> rpt strip_tac >> gvs[] >> metis_tac[MEM]) >>
+  gvs[] >> metis_tac[MEM]
 QED
 
 (* ----- 7. The weakened witness across 6 -> 7 and 7 -> 8 ---------------- *)
