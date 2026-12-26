@@ -866,8 +866,22 @@ Proof
   ONCE_REWRITE_TAC[af_effective_base_def] >>
   Cases_on `cur = goal_base` >> gvs[] >>
   Cases_on `cur` >> gvs[] >>
-  BasicProvers.EVERY_CASE_TAC >> TRY (first_assum ACCEPT_TAC) >> gvs[] >>
+  rename1 `P (Var u)` >>
+  Cases_on `LENGTH (dfg_get_uses dfg u) > 1` >> simp[] >>
+  Cases_on `dfg_get_def dfg u` >> fs[] >>
   rename1 `dfg_get_def dfg u = SOME prod` >>
+  Cases_on `prod.inst_id IN seen` >> fs[] >>
+  Cases_on `prod.inst_opcode = ASSIGN` >> fs[]
+  >- (Cases_on `prod.inst_operands` >> fs[] >>
+      Cases_on `t` >> fs[] >>
+      qpat_assum `_ /\ P h ==> _` irule >> conj_tac
+      >- (qpat_assum `!v prod src. _ ==> P src`
+            (qspecl_then [`u`,`prod`,`h`] mp_tac) >>
+          asm_simp_tac bool_ss [MEM, EQ_SYM_EQ]) >>
+      first_assum ACCEPT_TAC) >>
+  Cases_on `prod.inst_opcode = ADD` >> fs[] >>
+  Cases_on `af_extract_val_lit prod` >> fs[] >>
+  PairCases_on `x` >> fs[] >>
   rename1 `P (af_effective_base dfg _ src goal_base)` >>
   (sg `!w. MEM (Var w) prod.inst_operands <=> src = Var w` >-
      (Cases_on `prod.inst_opcode = ADD` >> gvs[af_extract_val_lit_def, AllCaseEqs()] >>
