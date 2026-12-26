@@ -7221,9 +7221,9 @@ Proof
       disch_then (fn th => mk_asm "halt_body" th >> strip_assume_tac th) >>
       `MEM j code` by
         (FIRST [qpat_x_assum `j = HD code` SUBST1_TAC >>
-                  Cases_on `code` >> fs[],
+                  irule HEAD_MEM >> first_assum ACCEPT_TAC,
                 qpat_x_assum `j = EL n code` SUBST1_TAC >>
-                  irule EL_MEM >> simp[]]) >>
+                  irule EL_MEM >> first_assum ACCEPT_TAC]) >>
       drule_all ld_supply_halt_singleton >> strip_tac >>
       TRY (qpat_x_assum `0 < n` mp_tac >>
            qpat_x_assum `n < LENGTH code` mp_tac >>

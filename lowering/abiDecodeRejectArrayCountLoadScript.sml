@@ -116,23 +116,29 @@ Proof
      `i = LENGTH pre \/ i = LENGTH pre+1 \/ i = LENGTH pre+2 \/
        i = LENGTH pre+3 \/ i = LENGTH pre+4 \/ i = LENGTH pre+5` by decide_tac >>
      gvs[EL_APPEND_EQN, mk_inst_def]) >>
-  qpat_x_assum `insts = _` SUBST_ALL_TAC >>
-  simp[read_window_anchored_def, EL_APPEND_EQN, mk_inst_def] >>
+  `!i. LENGTH pre <= i /\ i < LENGTH pre + 10 ==>
+     EL i insts = EL (i - LENGTH pre) ^dynarray_load_check_code` by
+    simp[EL_APPEND_EQN] >>
+  `LENGTH pre + 9 < LENGTH insts` by simp[] >>
+  qpat_x_assum `insts = _` kall_tac >>
+  simp[read_window_anchored_def, mk_inst_def] >>
   qx_gen_tac `p` >> strip_tac >>
   `p = LENGTH pre+1 \/ p = LENGTH pre+2 \/ p = LENGTH pre+3 \/
     p = LENGTH pre+4 \/ p = LENGTH pre+5 \/ p = LENGTH pre+6 \/
     p = LENGTH pre+7 \/ p = LENGTH pre+8 \/ p = LENGTH pre+9` by decide_tac >>
-  gvs[EL_APPEND_EQN, mk_inst_def, pure_decode_opcode_def, operand_only_opcode_def] >>
-  rpt strip_tac >> gvs[] >>
-  disj1_tac >>
-  FIRST [qexists_tac `LENGTH pre` >> simp[EL_APPEND_EQN, mk_inst_def] >> NO_TAC,
-         qexists_tac `LENGTH pre+1` >> simp[EL_APPEND_EQN, mk_inst_def] >> NO_TAC,
-         qexists_tac `LENGTH pre+2` >> simp[EL_APPEND_EQN, mk_inst_def] >> NO_TAC,
-         qexists_tac `LENGTH pre+4` >> simp[EL_APPEND_EQN, mk_inst_def] >> NO_TAC,
-         qexists_tac `LENGTH pre+5` >> simp[EL_APPEND_EQN, mk_inst_def] >> NO_TAC,
-         qexists_tac `LENGTH pre+6` >> simp[EL_APPEND_EQN, mk_inst_def] >> NO_TAC,
-         qexists_tac `LENGTH pre+7` >> simp[EL_APPEND_EQN, mk_inst_def] >> NO_TAC,
-         qexists_tac `LENGTH pre+8` >> simp[EL_APPEND_EQN, mk_inst_def] >> NO_TAC]
+  pop_assum (REPEAT_TCL DISJ_CASES_THEN SUBST1_TAC) >>
+  qpat_assum `!i. _ ==> EL i insts = _` (fn th => simp_tac (srw_ss()) [th]) >>
+  simp_tac (srw_ss()) [mk_inst_def, pure_decode_opcode_def, operand_only_opcode_def] >>
+  rpt strip_tac >> simp[] >> disj1_tac
+  >~ [`_ < LENGTH pre+1`] >- (qexists_tac `LENGTH pre` >> simp[mk_inst_def])
+  >~ [`_ < LENGTH pre+2`] >- (qexists_tac `LENGTH pre+1` >> simp[mk_inst_def])
+  >~ [`_ < LENGTH pre+3`] >- (qexists_tac `LENGTH pre+2` >> simp[mk_inst_def])
+  >~ [`_ < LENGTH pre+4`] >- (qexists_tac `LENGTH pre` >> simp[mk_inst_def])
+  >~ [`_ < LENGTH pre+5`] >- (qexists_tac `LENGTH pre+4` >> simp[mk_inst_def])
+  >~ [`_ < LENGTH pre+6`] >- (qexists_tac `LENGTH pre+5` >> simp[mk_inst_def])
+  >~ [`_ < LENGTH pre+7`] >- (qexists_tac `LENGTH pre+6` >> simp[mk_inst_def])
+  >~ [`_ < LENGTH pre+8`] >- (qexists_tac `LENGTH pre+7` >> simp[mk_inst_def])
+  >~ [`_ < LENGTH pre+9`] >- (qexists_tac `LENGTH pre+8` >> simp[mk_inst_def])
 QED
 
 Theorem abi_decode_dynarray_read_reject_check[local]:
