@@ -398,7 +398,7 @@ Proof
   cheat
 QED
 
-Theorem ao_comparator_label_free[local]:
+Theorem ao_comparator_label_free:
   is_comparator inst.inst_opcode /\ inst_shape_ok_at ShapeO2 inst ==>
   EVERY (\op. ~is_label_operand op) inst.inst_operands
 Proof
