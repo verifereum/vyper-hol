@@ -3089,13 +3089,100 @@ Proof
   cheat
 QED
 
+(* What AssignElimination does to a kept instruction, as the restore carry
+   reads it: a PHI stays as it is, any other instruction reads through the
+   copy map, and a terminator gains no target.  STATED, NOT PROVED. *)
+Overload "ae_window_rewrite"[local] = ``
+  \fn (D:string set) i j. j.inst_opcode = i.inst_opcode /\
+    j.inst_outputs = i.inst_outputs /\
+    (i.inst_opcode = PHI ==> j = i) /\
+    (i.inst_opcode <> PHI ==>
+       j.inst_operands =
+         MAP (passSharedDefs$subst_op_map (assignElimDefs$assign_elim_copies fn))
+           i.inst_operands) /\
+    (is_terminator i.inst_opcode ==>
+       !dst. MEM dst (extend_window_targets j) ==>
+             MEM dst (extend_window_targets i))``;
+
+(* The ASSIGNs the pass removes. *)
+Overload "ae_window_dropped"[local] = ``
+  \fn l i. ?b. lookup_block l fn.fn_blocks = SOME b /\
+    i < LENGTH b.bb_instructions /\
+    passSharedDefs$is_forwardable_assign (phi_used_vars fn)
+      (EL i b.bb_instructions)``;
+
+(* One link of a copy chain: a removed ASSIGN outputs u and reads x. *)
+Overload "ae_copy_link"[local] = ``
+  \fn u x. FLOOKUP (assignElimDefs$assign_elim_copy fn) u = SOME (Var x)``;
+
+(* AssignElimination drops the forwardable ASSIGNs and inserts and moves
+   nothing.  The facts beside the alignment are the ones
+   partition_alignment_path_premises_targets asks of its cursor, but for the
+   one on dropped writers.  The hypothesis is in ae_o2_restore_discipline.  The
+   target clause takes its O2 instruction shape, which allows no ASSIGN of a
+   label: assign_elim_pin_shape_o2_label_safe. *)
+Theorem ae_function_partition_alignment:
+  o1_fn_shape_at ShapeO2 C fn ==>
+  ?pairing.
+    partition_alignment (ae_window_rewrite fn) (\D i. F) pairing (\l i. F)
+      (ae_window_dropped fn) D fn (assignElimDefs$assign_elim_function fn) /\
+    !l b t.
+      lookup_block l fn.fn_blocks = SOME b /\
+      lookup_block l (assignElimDefs$assign_elim_function fn).fn_blocks = SOME t ==>
+      pairing l (LENGTH b.bb_instructions) = LENGTH t.bb_instructions /\
+      pairing l (LENGTH b.bb_instructions - 1) = LENGTH t.bb_instructions - 1 /\
+      ~ae_window_dropped fn l (LENGTH b.bb_instructions - 1) /\
+      !i k. i < k /\ k < LENGTH b.bb_instructions /\
+            (ae_window_dropped fn l i \/ ae_window_dropped fn l k) ==>
+            pairing l i <= pairing l k /\
+            (~ae_window_dropped fn l i ==> pairing l i < pairing l k)
+Proof
+  cheat
+QED
+
+(* The copy map sends a name along links to the end of its chain. *)
+Theorem ae_copies_links:
+  FLOOKUP (assignElimDefs$assign_elim_copies fn) u = SOME (Var w) ==>
+  RTC (ae_copy_link fn) u w
+Proof
+  cheat
+QED
+
+(* Membership back through a copy pair: a name whose copy source is derived
+   from the roots is derived from them. *)
+Theorem ae_copies_pointer_derived:
+  FLOOKUP (assignElimDefs$assign_elim_copies fn) x = SOME (Var y) /\
+  y IN pointer_derived_vars fn (set roots) ==>
+  x IN pointer_derived_vars fn (set roots)
+Proof
+  cheat
+QED
+
+(* inl_restore_links_redefined_before_use at ae_copy_link: on a path from the
+   restore that does not write w, no position reads a name whose copy chain
+   ends in w.  ssa_form: R8, at 20 R9.  It gives a link's name one writer, the
+   removed ASSIGN. *)
+Theorem ae_copies_redefined_before_use:
+  ssa_form fn /\
+  inl_restore_redefined_before_use fn closing r
+    (pointer_derived_vars fn (set roots)) /\
+  FLOOKUP (assignElimDefs$assign_elim_copies fn) u = SOME (Var w) /\
+  w IN pointer_derived_vars fn (set roots) /\
+  RTC (inl_restore_unwritten_edge fn w) (closing.bb_label,SUC r) (lbl,k) /\
+  lookup_block lbl fn.fn_blocks = SOME b /\ k < LENGTH b.bb_instructions ==>
+  ~MEM (Var u) (EL k b.bb_instructions).inst_operands
+Proof
+  cheat
+QED
+
 (* AssignElimination at positions 8, 14, 19, 21 and 32.  R8 (R9 at 20)
    gives SSA: the DALLOCA output v is no ASSIGN's output, so v is outside
    the copy map and SETFMP [Var v] stays; dropped ASSIGNs are no window
    opcode and output no v; a use rewritten through the map is derived iff
-   the use it replaces was, PHI operands included. *)
+   the use it replaces was.  PHI operands are not rewritten. *)
 Theorem ae_o2_restore_discipline:
-  ^(restore_carry ``CFP_Simple VP_AssignElimination`` ``[7; 13; 18; 20; 31]`` ``T``)
+  ^(restore_carry ``CFP_Simple VP_AssignElimination`` ``[7; 13; 18; 20; 31]``
+      ``?P. EVERY (o2_ptr_ok P) C.ctx_functions``)
 Proof
   cheat
 QED
