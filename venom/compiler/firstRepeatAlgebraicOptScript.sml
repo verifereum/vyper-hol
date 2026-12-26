@@ -74,7 +74,56 @@ Theorem main_phi_source:
     MEM i bb.bb_instructions /\ i.inst_opcode = PHI /\
     j = ao_resolve_iszero_inst (ao_live_targets d targets) i
 Proof
-  cheat
+  strip_tac >>
+  qabbrev_tac `Q = \(ps:(string # num # num) list) g (t:ir_supply). ALL_DISTINCT (MAP (SND o SND) ps) /\
+    !b j. MEM b g.fn_blocks /\ MEM j b.bb_instructions /\ j.inst_opcode = PHI ==>
+    ?bb i. MEM bb fn.fn_blocks /\ bb.bb_label = b.bb_label /\ MEM i bb.bb_instructions /\ i.inst_opcode = PHI /\
+      if MEM j.inst_id (MAP (SND o SND) ps) then j = i else ?d. j = ao_resolve_iszero_inst (ao_live_targets d targets) i` >>
+  `Q (ao_places fn) fn s` by
+    (simp[Abbr `Q`,ao_places_ids,GSYM ao_fn_inst_ids_distinct_alt] >>
+     rpt strip_tac >> rename1 `MEM source b.bb_instructions` >> qexistsl_tac [`b`,`source`] >>
+     fs[MEM_MAP,fn_insts_def,MEM_fn_insts_blocks_iff] >> metis_tac[]) >>
+  mp_tac (Q.INST [`Q` |-> `Q`] ao_fold_ids) >>
+  disch_then (qspecl_then [`ao_places fn`,`fn`,`s`,`fn'`,`s'`] mp_tac) >> simp[] >>
+  impl_tac >- (
+    rpt gen_tac >> rename1 `ao_visit ra targets (g,supply) p = (g',supply')` >>
+    PairCases_on `p` >> simp[Abbr `Q`] >> strip_tac >> fs[ao_visit_def] >>
+    Cases_on `FIND (\i. i.inst_id = p2) (fn_insts g)` >> gvs[] >- (
+      `!xs. FIND (\i. i.inst_id = p2) xs = NONE ==> !k. MEM k xs ==> k.inst_id <> p2` by
+        (Induct >> simp[FIND_thm] >> metis_tac[]) >>
+      rpt strip_tac >> rename1 `MEM source b.bb_instructions` >> `MEM source (fn_insts g)` by metis_tac[fn_insts_def,MEM_fn_insts_blocks_iff] >> metis_tac[]) >>
+    rename1 `FIND _ _ = SOME i` >> drule venomInstTheory.FIND_MEM >> strip_tac >>
+    drule venomInstTheory.FIND_P >> disch_then (assume_tac o BETA_RULE) >>
+    Cases_on `ao_alloc_fresh supply` >> gvs[] >> rename1 `ao_alloc_fresh _ = (fr,s1)` >>
+    qabbrev_tac `live = ao_live_targets (dfg_build_function g) targets` >>
+    qabbrev_tac `dfg = dfg_build_function (ao_put i.inst_id [ao_resolve_iszero_inst live i] g)` >>
+    qabbrev_tac `out = ao_transform_inst dfg ra p0 p1 live fr i` >> qabbrev_tac `put = ao_put i.inst_id out g` >>
+    `fn_inst_ids_distinct put` by (simp[Abbr `put`,Abbr `out`] >> irule ao_put_ids_distinct >> metis_tac[ao_alloc_fresh_props,ao_transform_inst_layout]) >>
+    `set out SUBSET set (fn_insts put)` by
+      (simp[Abbr `put`,ao_put_def,fn_insts_def,venomFnInstsProofsTheory.fn_insts_blocks_flat,MAP_MAP_o,combinTheory.o_DEF,MAP_FLAT,rich_listTheory.FLAT_FLAT,pred_setTheory.SUBSET_DEF,MEM_FLAT,MEM_MAP,PULL_EXISTS] >> qpat_x_assum `MEM i (fn_insts g)` mp_tac >> simp[fn_insts_def,MEM_fn_insts_blocks_iff] >> metis_tac[]) >>
+    `ao_cmp_flip_function_supply (dfg_build_function put) s1 out put = (g',supply')` by
+      (qpat_x_assum `ao_cmp_flip_function_supply _ _ _ _ = _` mp_tac >> simp[Abbr `put`] >> metis_tac[algebraicOptCmpScanProofsTheory.ao_visit_flip_dfg,markerTheory.Abbrev_def]) >>
+    `!b j. MEM b put.fn_blocks /\ MEM j b.bb_instructions /\ j.inst_opcode = PHI ==>
+       ?bb src. MEM bb fn.fn_blocks /\ bb.bb_label = b.bb_label /\ MEM src bb.bb_instructions /\ src.inst_opcode = PHI /\
+       if MEM j.inst_id (MAP (SND o SND) rest) then j = src else ?d. j = ao_resolve_iszero_inst (ao_live_targets d targets) src` by (
+       simp[Abbr `put`,ao_put_def,MEM_MAP,MEM_FLAT,PULL_EXISTS] >> rpt strip_tac >>
+       rename1 `MEM k b0.bb_instructions` >> rename1 `MEM newphi (if _ then _ else _)` >> Cases_on `k.inst_id = i.inst_id` >> gvs[] >- (
+         `k = i` by metis_tac[ao_fn_inst_id_injective,fn_insts_def,MEM_fn_insts_blocks_iff] >> gvs[] >>
+         `MEM newphi (FILTER (\u. u.inst_opcode = PHI) out)` by simp[MEM_FILTER] >>
+         Cases_on `i.inst_opcode = PHI` >> gvs[Abbr `out`,ao_transform_inst_phis,ao_resolve_iszero_inst_fields] >>
+         qpat_x_assum `!b j. MEM b g.fn_blocks /\ _ ==> _` (qspecl_then [`b0`,`i`] mp_tac) >> simp[] >> strip_tac >>
+         rename1 `MEM original fn.fn_blocks` >> qexistsl_tac [`original`,`i`] >> gvs[MEM_MAP] >> IF_CASES_TAC >- metis_tac[] >> qexists_tac `dfg_build_function g` >> simp[Abbr `live`]) >>
+       qpat_x_assum `!b j. MEM b g.fn_blocks /\ _ ==> _` (qspecl_then [`b0`,`k`] mp_tac) >> simp[MEM_MAP]) >>
+    drule algebraicOptSsaCmpProofsTheory.ao_cmp_flip_function_supply_cases >> strip_tac >> gvs[] >>
+    simp[MEM_MAP,MEM_FLAT,PULL_EXISTS] >> rpt strip_tac >> rename1 `MEM k b0.bb_instructions` >>
+    `MEM k (fn_insts put)` by metis_tac[fn_insts_def,MEM_fn_insts_blocks_iff] >>
+    `k.inst_opcode = PHI` by (CCONTR_TAC >> `EVERY (\u. u.inst_opcode <> PHI) (ao_cmp_flip_apply_inst flips removes named k)` by metis_tac[ao_cmp_nonphi_chunk,ao_fn_inst_ids_distinct_alt] >> fs[EVERY_MEM] >> metis_tac[]) >>
+    drule_all ao_cmp_flip_scan_lookup_safety >> strip_tac >>
+    `ALOOKUP flips k.inst_id = NONE` by (Cases_on `ALOOKUP flips k.inst_id` >> simp[] >> PairCases_on `x` >> qpat_x_assum `!i opc w op. _ ==> is_comparator _ /\ _` (qspecl_then [`k`,`x0`,`x1`,`x2`] mp_tac) >> simp[is_comparator_def]) >>
+    `ALOOKUP named k.inst_id = NONE` by (Cases_on `ALOOKUP named k.inst_id` >> simp[] >> PairCases_on `x` >> drule_all ao_name_inserts_supply_lookup_key >> simp[GSYM alistTheory.ALOOKUP_NONE] >> Cases_on `ALOOKUP inserts k.inst_id` >> gvs[] >> PairCases_on `x` >> rename1 `ALOOKUP inserts k.inst_id = SOME (v,c)` >> qpat_x_assum `!i v c. _ ==> i.inst_opcode = ASSERT` (qspecl_then [`k`,`v`,`c`] mp_tac) >> simp[]) >>
+    `~MEM k.inst_id removes` by (qpat_x_assum `!i. _ ==> i.inst_opcode = ISZERO` (qspec_then `k` mp_tac) >> simp[]) >>
+    drule_all ao_cmp_untouched_apply >> strip_tac >> gvs[] >> rename1 `MEM k b0.bb_instructions` >> qpat_x_assum `!b j. MEM b put.fn_blocks /\ _ ==> _` (qspecl_then [`b0`,`k`] mp_tac) >> simp[MEM_MAP]) >>
+  simp[Abbr `Q`] >> metis_tac[]
 QED
 
 (* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
