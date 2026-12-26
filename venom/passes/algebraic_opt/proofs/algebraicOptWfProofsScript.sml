@@ -55,7 +55,29 @@ Theorem ao_transform_insts_supply_id_origin:
   !id. MEM id (MAP (\i. i.inst_id) (fn_insts fn')) ==>
     MEM id (MAP (\i. i.inst_id) (fn_insts fn)) \/ s.irs_next_inst <= id
 Proof
-  cheat
+  PairCases_on `p` >> strip_tac >>
+  Cases_on `FIND (\i. i.inst_id = p2) (fn_insts fn)` >- gvs[ao_visit_def] >> rename1 `FIND _ _ = SOME i` >>
+  Cases_on `ao_alloc_fresh s` >> rename1 `ao_alloc_fresh s = (fr,next)` >>
+  qpat_x_assum `ao_visit _ _ _ _ = _` mp_tac >> simp[ao_visit_def, LET_THM] >>
+  qabbrev_tac `live = ao_live_targets (dfg_build_function fn) targets` >>
+  qabbrev_tac `d = dfg_build_function (ao_put p2 [ao_resolve_iszero_inst live i] fn)` >>
+  qabbrev_tac `out = ao_transform_inst d ra p0 p1 live fr i` >> qabbrev_tac `mid = ao_put p2 out fn` >> strip_tac >>
+  drule_then strip_assume_tac ao_alloc_fresh_props >> drule_then assume_tac venomInstTheory.FIND_MEM >>
+  `!j. MEM j (fn_insts mid) ==> MEM j.inst_id (MAP (\i. i.inst_id) (fn_insts fn)) \/ s.irs_next_inst <= j.inst_id` by
+    (simp[Abbr `mid`, ao_put_def, fn_insts_def, venomFnInstsProofsTheory.fn_insts_blocks_flat,
+          MAP_MAP_o, combinTheory.o_DEF, MAP_FLAT, rich_listTheory.FLAT_FLAT, MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+     rpt strip_tac >> rename1 `MEM k _.bb_instructions` >> Cases_on `k.inst_id = p2` >> fs[]
+     >- (mp_tac (Q.INST [`targets` |-> `live`, `dfg` |-> `d`, `lbl` |-> `p0`, `idx` |-> `p1`,
+           `id` |-> `j.inst_id`, `inst` |-> `i`, `s'` |-> `next`] ao_transform_inst_supply_id_origin) >>
+         fs[MEM_MAP, Abbr `out`, fn_insts_def, venomFnInstsProofsTheory.fn_insts_blocks_flat, MEM_FLAT, PULL_EXISTS] >> metis_tac[]) >>
+     metis_tac[]) >>
+  Cases_on `ao_cmp_flip_scan d out` >> PairCases_on `r` >>
+  Cases_on `NULL q` >- (gvs[ao_cmp_flip_function_supply_def, MEM_MAP] >> metis_tac[]) >>
+  Cases_on `ao_name_inserts_supply next r1` >> gvs[ao_cmp_flip_function_supply_def] >>
+  simp[algebraicOptSsaCmpProofsTheory.ao_cmp_flip_apply_fn_insts, MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+  rpt strip_tac >> drule_then strip_assume_tac ao_cmp_flip_apply_inst_id_origin
+  >- (fs[MEM_MAP] >> metis_tac[]) >>
+  drule_all ao_name_inserts_supply_lookup_bound >> simp[] >> decide_tac
 QED
 
 (* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
@@ -77,7 +99,13 @@ Theorem ao_transform_blocks_supply_id_origin:
   !id. MEM id (MAP (\i. i.inst_id) (fn_insts fn')) ==>
     MEM id (MAP (\i. i.inst_id) (fn_insts fn)) \/ s.irs_next_inst <= id
 Proof
-  cheat
+  map_every qid_spec_tac [`s`, `fn`, `ps`] >> Induct >> simp[] >>
+  rpt gen_tac >> Cases_on `ao_visit ra targets (fn,s) h` >> simp[] >>
+  rename1 `ao_visit _ _ _ _ = (g,t)` >> strip_tac >>
+  last_x_assum (qspecl_then [`g`, `t`] drule) >> strip_tac >>
+  drule ao_transform_insts_supply_id_origin >> strip_tac >>
+  drule ao_transform_insts_supply_used_vars >> strip_tac >>
+  metis_tac[arithmeticTheory.LESS_EQ_TRANS]
 QED
 
 (* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
@@ -104,7 +132,11 @@ Theorem ao_transform_blocks_supply_bound:
   FOLDL (ao_visit ra targets) (fn,s) ps = (fn',s') ==>
   EVERY (\i. i.inst_id < s'.irs_next_inst) (fn_insts fn')
 Proof
-  cheat
+  map_every qid_spec_tac [`s`, `fn`, `ps`] >> Induct >> simp[] >>
+  rpt gen_tac >> Cases_on `ao_visit ra targets (fn,s) h` >> simp[] >>
+  rename1 `ao_visit _ _ _ _ = (g,t)` >> strip_tac >>
+  drule_all ao_transform_insts_supply_bound >> strip_tac >>
+  first_x_assum (qspecl_then [`g`, `t`] mp_tac) >> simp[]
 QED
 
 (* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
@@ -140,7 +172,9 @@ Theorem ao_transform_blocks_supply_distinct_ids:
   FOLDL (ao_visit ra targets) (fn,s) ps = (fn',s') ==>
   ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn'))
 Proof
-  cheat
+  strip_tac >> simp[GSYM ao_fn_inst_ids_distinct_alt] >>
+  mp_tac (Q.INST [`Q` |-> `\ps fn supply. T`] (SPEC_ALL ao_fold_ids)) >>
+  fs[ao_fn_inst_ids_distinct_alt]
 QED
 
 Theorem ao_bb_cons_well_formed:
