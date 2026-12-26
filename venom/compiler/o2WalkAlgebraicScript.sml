@@ -614,8 +614,11 @@ Proof
   imp_res_tac ALOOKUP_MEM >> drule_all ao_cmp_flip_scan_flip_origin >> strip_tac >>
   rename1 `MEM src insts` >> `src = inst` by (fs[SUBSET_DEF] >> metis_tac[ao_fn_inst_id_injective]) >>
   `~is_label_operand hit2` by (drule_all ao_comparator_label_free >> fs[]) >>
-  Cases_on `hit0` >> fs[is_comparator_def, ao_cmp_flip_apply_inst_def, inst_shape_ok_at_def, is_read0_opcode_def] >>
-  simp[Once o2_label_positions_ok_def] >> simp[label_positions_ok_def, is_label_operand_def]
+  qpat_x_assum `is_comparator hit0` mp_tac >>
+  simp[is_comparator_def] >> rpt strip_tac >>
+  gvs[ao_cmp_flip_apply_inst_def, inst_shape_ok_at_def, is_read0_opcode_def] >>
+  simp[NoAsms, Once o2_label_positions_ok_def] >>
+  simp[NoAsms, label_positions_ok_def, is_label_operand_def] >> asm_rewrite_tac[]
 QED
 
 Theorem ao_post_flip_cmp_inst_o2[local]:
