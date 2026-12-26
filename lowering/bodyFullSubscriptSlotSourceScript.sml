@@ -1,7 +1,7 @@
 (* Source typing at an array-subscript cut and framing its live slot. *)
 Theory bodyFullSubscriptSlotSource
 Ancestors
-  exprSimSubscriptArraySource exprSimSubscriptArrayLiveStorageEndpoint
+  exprSimSubscriptArraySource
   exprSimSubscriptArrayLiveStorage exprSimSubscriptArrayEndpoint
   exprSimHash exprSimWordArgs exprSimDefs exprSimProps exprBopSimProps
   exprLoweringProps loweringPosts loweringStateRelDefs context compileEnv

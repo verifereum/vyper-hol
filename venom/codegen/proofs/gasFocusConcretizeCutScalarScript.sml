@@ -186,8 +186,11 @@ Proof
     (fs[active_inst_def, fn_insts_MEM] >> metis_tac[MEM_EL]) >>
   `inst_wf a.po_inst` by (fs[EVERY_MEM] >> metis_tac[]) >>
   `?out. a.po_inst.inst_outputs = [out]` by
-    (asm "scalar" mp_tac >> simp[MEM] >> strip_tac >>
-     gvs[inst_wf_def, listTheory.LENGTH_EQ_NUM_compute]) >>
+    (`LENGTH a.po_inst.inst_outputs = 1` suffices_by simp[listTheory.LENGTH_EQ_NUM_compute] >>
+     qpat_assum `inst_wf a.po_inst` mp_tac >>
+     PURE_ONCE_REWRITE_TAC [inst_wf_def] >>
+     asm "scalar" mp_tac >> simp[NoAsms, MEM] >>
+     strip_tac >> asm_rewrite_tac[] >> simp[PULL_EXISTS]) >>
   `a.po_inst.inst_opcode <> ALLOCA /\ a.po_inst.inst_opcode <> NOP /\
    a.po_inst.inst_opcode <> INVOKE /\ a.po_inst.inst_opcode <> ASSIGN /\
    a.po_inst.inst_opcode <> PHI /\ a.po_inst.inst_opcode <> RETPC_PARAM /\

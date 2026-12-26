@@ -143,9 +143,8 @@ Proof
   simp[ptr_observe_def, ptr_observation_component_equality] >>
   strip_tac >> gvs[Excl "MEM"] >>
   IF (qpat_assum `step_inst _ _ _ _ = OK _` (K all_tac)) all_tac
-    (fs[MEM] >> qpat_x_assum `step_inst _ _ _ _ = IntRet _ _` mp_tac >>
-     simp[step_inst_non_invoke] >> PURE_REWRITE_TAC[step_inst_base_def] >>
-     ASM_REWRITE_TAC[] >> simp[Once opcode_case_def] >>
+    (qpat_x_assum `step_inst _ _ _ _ = IntRet _ _` mp_tac >>
+     simp[step_inst_non_invoke, step_inst_base_opcode_eqs] >>
      simp[exec_read0_def, AllCaseEqs()]) >>
   `?v. step_inst 0 C a.po_inst a.po_state = OK (update_var out v a.po_state) /\
      s' = update_var out v at.po_state /\

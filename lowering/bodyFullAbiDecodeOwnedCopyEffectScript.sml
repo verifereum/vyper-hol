@@ -1,6 +1,6 @@
 Theory bodyFullAbiDecodeOwnedCopyEffect
 Ancestors
-  bodyFullAbiDecodeLeafCases bodyFullAbiDecodeCopyFrame
+  bodyFullAbiDecodeCopyFrame
   typedCopyOriginPtrDynArray bodyFullGhostFrame abiDecodePtrMemberFrame
   allocaHistory bodyPtrDefs loweringStateRelDefs stateRelProj codegenRel freshWrites stateFrame
   exprLoweringProps emitHelperProps emitHelper compileEnv venomState venomExecSemantics venomInst

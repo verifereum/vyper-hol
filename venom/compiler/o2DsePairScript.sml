@@ -3124,8 +3124,9 @@ Proof
                   EVERY_MAP, combinTheory.o_DEF, block_map_transform_label])
          >- (fs[EVERY_MEM] >> simp[EVERY_MEM, MEM_MAP, PULL_EXISTS] >>
              rpt strip_tac >> rw[dse_inst_def] >>
-             simp[passSharedDefsTheory.mk_nop_inst_def, inst_shape_ok_at_def,
-                  o2_label_positions_ok_def, label_positions_ok_def]))
+             simp[NoAsms, passSharedDefsTheory.mk_nop_inst_def, inst_shape_ok_at_def] >>
+             simp[NoAsms, o2_label_positions_ok_def] >>
+             simp[NoAsms, label_positions_ok_def]))
      >- (fs[fn_invoke_ok_def] >> simp[fn_invoke_ok_def, MEM_MAP, PULL_EXISTS] >>
          rpt strip_tac >> fs[dse_inst_def] >>
          rpt (BasicProvers.FULL_CASE_TAC >> gvs[passSharedDefsTheory.mk_nop_inst_def]) >>

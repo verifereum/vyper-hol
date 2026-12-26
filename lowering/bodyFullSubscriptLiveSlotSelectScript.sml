@@ -8,7 +8,7 @@ Ancestors vyperTypeExprSoundness[qualified,ignore_grammar]
   bodyFullSubscriptExprSlotRegion bodyFullSubscriptPopSlotRegion
   gasOutcomeFull vyperStorageTrace bodyFullSubscriptObservedSlotPtr
   bodyFullSubscriptSlotRun exprSimSubscriptArrayLiveStorageElement
-  exprSimSubscriptArrayLiveStorageEndpoint exprSimSubscriptArraySuffix
+  exprSimSubscriptArraySuffix
   exprSimSubscriptArraySource exprSimSource exprOperandVar vyperTypeConstantFold
   exprSimHypsDefs loweringPosts bodyPtrDefs gasExplicitSites stateRelProj
   bodyFullAllocaFresh bodyFullUnwrapRun wordArgsPtr

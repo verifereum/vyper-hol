@@ -1,6 +1,6 @@
 Theory bodyFullAbiDecodeArrayBulkWindow
 Ancestors
-  bodyFullAbiDecodeLeafCases abiDecodePtrBytesTail
+  abiDecodePtrBytesTail
   instSeqPtrLo fragGasOriginPtrDead fragGasOriginPtrLoop fragExecMem
   instMemFrontier emitHelperProps exprLoweringProps stateFrame
   bodyPtrDefs ptrDiscipline words arithmetic list rich_list finite_map pred_set

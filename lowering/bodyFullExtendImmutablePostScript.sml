@@ -1,6 +1,6 @@
 Theory bodyFullExtendImmutablePost
 Ancestors
-  immutableLinkedPathFrame immutableRootLinkedPost immutableDeployAssignPathGhost
+  immutableLinkedPathFrame immutableRootLinkedPost
   immutableRegionTypingProps bodyInvCodeProps exprSimHypsDefs exprLoweringProps
   exprSimConvertFromBytes stateRelProj loweringStateRelDefs stmtSimDefs
   bodyPtrSubscriptMemoryRebuild bodyPtrBytestringBuiltinsWindowGhost

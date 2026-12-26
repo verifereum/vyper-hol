@@ -2,7 +2,7 @@
    subsequent generated name intervals, including across recursive children. *)
 Theory abiFieldOperands
 Ancestors
-  abiFieldReady typedArrayLoopNames abiStaticLoopCode compileEnv venomState list arithmetic
+  typedArrayLoopNames abiStaticLoopCode compileEnv venomState list arithmetic
 
 Definition abi_operand_before_def:
   abi_operand_before var_base arg_op <=>
