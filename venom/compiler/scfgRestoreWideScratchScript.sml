@@ -822,6 +822,38 @@ Proof
   cheat
 QED
 
+(* A position inside a window lies in one of the window's blocks. *)
+Theorem inl_restore_inside_block:
+  inl_restore_inside opening j mids closing r bb k ==>
+  bb = opening \/ MEM bb mids \/ bb = closing
+Proof
+  cheat
+QED
+
+(* The fix-up of one block, position by position: PHIs may trade places among
+   themselves, every other instruction stays where it is. *)
+Theorem fix_phis_in_block_origin:
+  bb_well_formed bb ==>
+  LENGTH (fix_phis_in_block ps bb).bb_instructions =
+    LENGTH bb.bb_instructions /\
+  (!k. k < LENGTH bb.bb_instructions ==>
+     ?k'. k' < LENGTH bb.bb_instructions /\
+       (k' = k \/
+        (EL k bb.bb_instructions).inst_opcode = PHI /\
+        (EL k' bb.bb_instructions).inst_opcode = PHI) /\
+       EL k (fix_phis_in_block ps bb).bb_instructions =
+         fix_phi_inst ps (EL k' bb.bb_instructions)) /\
+  (!k'. k' < LENGTH bb.bb_instructions ==>
+     ?k. k < LENGTH bb.bb_instructions /\
+       (k' = k \/
+        (EL k bb.bb_instructions).inst_opcode = PHI /\
+        (EL k' bb.bb_instructions).inst_opcode = PHI) /\
+       EL k (fix_phis_in_block ps bb).bb_instructions =
+         fix_phi_inst ps (EL k' bb.bb_instructions))
+Proof
+  cheat
+QED
+
 (* Serves inl_restore_fix_interior (:5871), without its "no PHI inside". *)
 Theorem scfg_wide_fix_interior:
   wf_function fn /\ MEM opening fn.fn_blocks /\ MEM closing fn.fn_blocks /\
