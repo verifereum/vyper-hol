@@ -169,7 +169,13 @@ Theorem ao_transform_block_supply_label:
   ao_visit ra targets (fn,s) p = (fn',s') ==>
   MAP (\bb. bb.bb_label) fn'.fn_blocks = MAP (\bb. bb.bb_label) fn.fn_blocks
 Proof
-  cheat
+  PairCases_on `p` >> simp[ao_visit_def] >>
+  Cases_on `FIND (\i. i.inst_id = p2) (fn_insts fn)` >> simp[] >>
+  Cases_on `ao_alloc_fresh s` >> simp[LET_THM, ao_cmp_flip_function_supply_def] >>
+  pairarg_tac >> simp[] >> IF_CASES_TAC
+  >- (strip_tac >> gvs[ao_put_def, MAP_MAP_o, combinTheory.o_DEF]) >>
+  rename1 `ao_cmp_flip_scan _ _ = (_,_,inserts)` >> Cases_on `ao_name_inserts_supply r inserts` >>
+  simp[] >> strip_tac >> gvs[ao_put_def, ao_cmp_flip_apply_fn_def, MAP_MAP_o, combinTheory.o_DEF]
 QED
 
 (* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
@@ -189,7 +195,11 @@ Theorem ao_transform_blocks_supply_labels:
   FOLDL (ao_visit ra targets) (fn,s) ps = (fn',s') ==>
   MAP (\bb. bb.bb_label) fn'.fn_blocks = MAP (\bb. bb.bb_label) fn.fn_blocks
 Proof
-  cheat
+  map_every qid_spec_tac [`s`, `fn`, `ps`] >> Induct >> simp[] >>
+  rpt gen_tac >> Cases_on `ao_visit ra targets (fn,s) h` >> simp[] >>
+  rename1 `ao_visit _ _ _ _ = (g,t)` >> strip_tac >>
+  drule_then assume_tac ao_transform_block_supply_label >>
+  last_x_assum (qspecl_then [`g`, `t`] mp_tac) >> simp[]
 QED
 
 Theorem ao_transform_inst_supply_keys:
