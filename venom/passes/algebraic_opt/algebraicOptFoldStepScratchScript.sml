@@ -98,7 +98,8 @@ QED
 Theorem ao_places_ids:
   MAP (SND o SND) (ao_places fn) = MAP (\i. i.inst_id) (fn_insts fn)
 Proof
-  cheat
+  simp[ao_places_def,fn_insts_def,fn_insts_blocks_flat,MAP_FLAT,MAP_MAP_o,
+       combinTheory.o_DEF] >> simp[ETA_AX,MAPi_EQ_MAP]
 QED
 
 Theorem ao_places_member:
@@ -106,14 +107,19 @@ Theorem ao_places_member:
   ?bb i. MEM bb fn.fn_blocks /\ bb.bb_label = lbl /\
          get_instruction bb idx = SOME i /\ i.inst_id = id
 Proof
-  cheat
+  simp[ao_places_def,MEM_FLAT,MEM_MAP,MEM_MAPi,get_instruction_def] >>
+  rpt strip_tac >> gvs[MEM_MAPi] >> metis_tac[]
 QED
 
 Theorem ao_place_id_not_ahead:
   fn_inst_ids_distinct fn /\ ao_places fn = visited ++ p::rest ==>
   ~MEM (SND (SND p)) (MAP (SND o SND) rest)
 Proof
-  cheat
+  strip_tac >>
+  drule venomInstIdsPropsTheory.fn_inst_ids_distinct_all_distinct >>
+  simp[GSYM ao_places_ids] >>
+  qpat_assum `ao_places fn = _` (fn th => ONCE_REWRITE_TAC[th]) >>
+  simp[MAP_APPEND,ALL_DISTINCT_APPEND]
 QED
 
 (* In a block cut into chunks a put touches one chunk. *)

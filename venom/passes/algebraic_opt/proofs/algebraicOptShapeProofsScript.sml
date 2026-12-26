@@ -1432,5 +1432,14 @@ Theorem ao_fold_ids:
     EVERY (\i. i.inst_id < s'.irs_next_inst) (fn_insts fn') /\
     Q [] fn' s'
 Proof
-  cheat
+  Induct_on `ps` >> simp[] >> rpt gen_tac >> strip_tac >>
+  Cases_on `ao_visit ra targets (fn,s) h` >> fs[] >>
+  rename1 `ao_visit ra targets (fn,s) h = (g,t)` >>
+  `Q ps g t` by metis_tac[] >>
+  `EVERY (\i. i.inst_id < t.irs_next_inst) (fn_insts g)` by
+    metis_tac[ao_transform_insts_supply_bound] >>
+  `fn_inst_ids_distinct g` by
+    metis_tac[ao_fn_inst_ids_distinct_alt,ao_transform_insts_supply_distinct_ids] >>
+  first_x_assum (qspecl_then [`g`,`t`,`fn'`,`s'`] mp_tac) >> simp[] >>
+  impl_tac >- first_assum ACCEPT_TAC >> simp[]
 QED
