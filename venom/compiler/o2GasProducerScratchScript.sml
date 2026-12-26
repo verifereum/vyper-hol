@@ -23,6 +23,7 @@ Ancestors
   frameJointTransition frameJointTrace contextCodegenRel
   codegenEntryRel codegenLabelDisciplined codegenSymO2Mode codegen
   asmOptimizer
+  o2IdleFwdDriver[qualified,ignore_grammar]
   loweringBudgetAccountCodes[qualified,ignore_grammar]
   exprSimHypsDefs[qualified,ignore_grammar]
   compileUnit[qualified,ignore_grammar]
@@ -172,6 +173,21 @@ val target = ``vs0 with vs_gas_readings :=
 
 val target_cut = ``LENGTH (FILTER (\e. ~(^deleted) e) es)``;
 
+(* The shape, the row, the names and the data references of every stage, as
+   o2_walk_stages_idle_fwd concludes them of the family it picks, at the
+   walk's input unit.  The family is this text's own stage; relss are its
+   relabels.  Label binding at a stage follows by o2_stage_labels_bound. *)
+val stage_rows =
+  let
+    val body = o2IdleFwdDriverTheory.o2_walk_stages_idle_fwd |> SPEC_ALL
+      |> Q.INST [`u` |-> `prune_unit_fcg_unreachable pre
+                            (fcg_analyze pre.cu_context)`]
+      |> concl |> dest_imp |> snd |> strip_conj |> last |> strip_exists |> snd
+    val rows = filter (can (find_term (same_const ``unit_data_refs_ok``)))
+      (strip_conj body)
+    val _ = length rows = 1 orelse raise Fail "one row clause expected"
+  in ``?relss. ^(hd rows)`` end;
+
 (* O1's focus_source_stages_cut_for for every readings list, under the
    producer's premises.  es are the walk's first events and origin names each
    one's source event.  The lowered memory fact is concluded before the cut at
@@ -192,6 +208,9 @@ val target_cut = ``LENGTH (FILTER (\e. ~(^deleted) e) es)``;
    and the length of the data section, as o2_code_end_offset_ok_walk
    (o2CodeEndTransport) has it for the whole run; no text has it at a cut.  At
    a call, call_state_rel_mods bounds the installed code and so the section.
+   The rows of the stages go with the steps, so one family serves every reader
+   of this text: giver o2_walk_stages_idle_fwd (o2IdleFwdDriver), whose steps
+   take these views by o2_no_djmp_stage_view (o2ConcretizeInputsScratch).
    Suppliers in order: o2_pre_walk_upto_F, gas_event_pad_of_source,
    o2_gas_chain_upto and o2_lowered_cut_56, o2_post_prune_cut_lowered_memory. *)
 Theorem o2_producer_cut_lowered_memory:
@@ -229,6 +248,7 @@ Theorem o2_producer_cut_lowered_memory:
        ctx_pass_stage rp (EL k o2_fn_passes)
          (walk_view_at ShapeO2 o2_fn_row_djmp_inv rp (SUC k)
             (DROP (SUC k) o2_fn_passes)) (stage k) (stage (SUC k))) /\
+    ^stage_rows /\
     !gs. ?f extra es walkfuel walkfn walklbl.
       MAP project ^source_run = markf gs ++ extra /\
       walk.ctx_entry = SOME name /\
@@ -251,55 +271,6 @@ Theorem o2_producer_cut_lowered_memory:
           ^(events ``fuel':num`` ``(stage:num -> venom_context) 58``
               ``fn':ir_function`` target ``lbl':string``) =
           FILTER (\e. ~(^deleted) e) es ++ extra'
-Proof
-  cheat
-QED
-
-(* ===== The conjunct before the stop ===== *)
-
-(* ~in_revert_forward at every index before the stop of the final unit's joint
-   trace, as focus_walk_stopped_selection_own concludes it over O1's stage 9.
-   The trace is as long as asked, or it stops where the run ends, where the
-   conjunct fails, or where a GAS finds no reading.  The last clause ties the
-   index to the reading count: the k-th state is before the c-th reading when
-   fewer than c GAS were run by then.  Codegen's two guards are no reason to
-   stop here.  The premises are those of the final unit's shape and of its
-   start state: the trace is a run of that unit alone.  A stand-in: it goes
-   when the stopped selection is stated over the shape. *)
-Theorem o2_joint_trace_before_revert_forward:
-  resolve_o1_policy policy = SOME rp /\
-  run_venom_pipeline (K T) (K T) (K T) rp o2_pipeline_spec unit = SOME out /\
-  o1_source_unit_ok unit /\ unit_entry_no_params unit /\
-  unit_defs_reach_uses unit /\ unit_fmp_unsealed unit /\
-  o1_run_state_ok vs0 ==>
-  ?q0 evs qs stk PG G tn fn inst s oms om hs h.
-    joint_trace vs0 out.po_unit.cu_context q0 evs qs
-      (JointConfig stk PG G tn fn inst s oms om hs h) /\
-    LENGTH evs <= m /\
-    (LENGTH evs = m \/
-     (inst.inst_opcode <> INVOKE /\
-      ((?u. step_inst 0 out.po_unit.cu_context inst s = OK u /\ u.vs_halted) \/
-       (?u. step_inst 0 out.po_unit.cu_context inst s = Halt u) \/
-       (?ex u. step_inst 0 out.po_unit.cu_context inst s = Abort ex u) \/
-       (?err. step_inst 0 out.po_unit.cu_context inst s = Error err))) \/
-     in_revert_forward fn s \/
-     (inst.inst_opcode = GAS /\ s.vs_gas_readings = []) \/
-     (inst.inst_opcode = INVOKE /\
-      ~(?callee_name ops callee args ent.
-          decode_invoke inst = SOME (callee_name,ops) /\
-          lookup_function callee_name out.po_unit.cu_context.ctx_functions = SOME callee /\
-          eval_operands ops s = SOME args /\
-          setup_callee callee args s = SOME ent))) /\
-    (!k. k < LENGTH evs ==>
-       case EL k (q0::qs) of
-         JointConfig stk PG G tn fn inst s oms om hs h => ~in_revert_forward fn s) /\
-    (!k c. k <= LENGTH evs ==>
-       case EL k (q0::qs) of
-         JointConfig stk PG G tn fn inst s oms om hs h =>
-           (gas_cut c vs0 s <=>
-            LENGTH (FILTER (\q. case q of
-                JointConfig stk PG G tn fn inst s oms om hs h => inst.inst_opcode = GAS)
-              (TAKE k (q0::qs))) < c))
 Proof
   cheat
 QED

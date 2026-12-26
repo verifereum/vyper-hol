@@ -13,6 +13,7 @@ Ancestors
   o2GasProducerScratch[qualified,ignore_grammar]
   o2GasMaskProjectionScratch[qualified,ignore_grammar]
   o2StoppedSelectionScratch[qualified,ignore_grammar]
+  o2SourceCutClausesScratch[qualified,ignore_grammar]
   gasReadingsMaskScratch
   o2IdleFwdDriver o2IdleFwdTexts o2CompileEntry e2eModsDefs e2eDefs e2eEntry
   compileUnit vyperCompiler vyperTypeContract sourceUnitExecutionMods
@@ -41,13 +42,24 @@ val premises =
       raise Fail "txp.is_static not found"
   in list_mk_conj (map (fn h => if aconv h static then mk_neg h else h) hyps) end;
 
-(* The walk's stages, as o2_walk_stages_idle_fwd gives them. *)
+(* The rows of the producer's stages, word for word. *)
+val stage_rows =
+  let
+    val rows = o2GasProducerScratchTheory.o2_producer_cut_lowered_memory
+      |> concl |> dest_imp |> snd |> strip_exists |> snd |> strip_conj
+      |> filter is_exists
+    val _ = length rows = 1 orelse raise Fail "one row clause expected"
+  in hd rows end;
+
+(* The walk's stages with their steps and rows: the one family every text here
+   speaks of, as o2_producer_cut_lowered_memory concludes it. *)
 val stages = ``
   (?pre supply.
      run_pipeline_stages rpolicy o2_pipeline_spec.ps_pre_walk_stages unit
        (init_ir_supply unit) = SOME (pre,supply) /\
      stage 0 = (prune_unit_fcg_unreachable pre
-                  (fcg_analyze pre.cu_context)).cu_context) /\
+                  (fcg_analyze pre.cu_context)).cu_context /\
+     ^stage_rows) /\
   stage 60 = out.po_unit.cu_context /\
   (!k. k < 60 ==>
      ctx_pass_stage rpolicy (EL k o2_fn_passes)
@@ -543,13 +555,29 @@ Proof
       simp_tac bool_ss [take_eq, GSYM (SIMP_RULE bool_ss [markerTheory.Abbrev_def] kept_eq)]))
 QED
 
+(* reserved_premises with the callee's starting taint at T in the certificate:
+   lowered_inliner_ptr_state_upto_F and lowered_inliner_access_upto
+   (o2SourceCutClausesScratch) ask it there, for the marks at hand.  The
+   certificate at F, which every other reader here takes, follows by
+   source_unit_execution_correct_retaint_T_F.  Giver at the call:
+   linked_runtime_certificate_at_T, whose dispatch premise is the case of
+   calldata_result_rel_mods_o2_untied that the call is in. *)
+val retaint_premises =
+  let
+    val old = ``source_unit_execution_correct_with_mods``
+    val new = ``o2SourceCutClausesScratch$source_unit_execution_correct_retaint T``
+    val hyps = strip_conj reserved_premises
+    val _ = length (filter (free_in old) hyps) = 1 orelse
+      raise Fail "one certificate expected"
+  in list_mk_conj (map (Term.subst [old |-> new]) hyps) end;
+
 (* Step 2: the call's readings, as one kept list for every filling, are the
    source's msg.gas readings.  srcs are the walk's first events, one for each
    mark, and origin names each one's source event; those that no RemoveUnused
    deletes are tev's first, and their readings are raw's first. *)
 Theorem o2_call_gas_mask_source:
   ^(gen_all ``
-  ^reserved_premises ==>
+  ^retaint_premises ==>
   ?stage origin slots tev unused.
     ^stages /\ ^one_list /\
     gas_readings_mask_rel (gas_readings es)
