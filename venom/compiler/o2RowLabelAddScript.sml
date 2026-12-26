@@ -594,8 +594,8 @@ Proof
 QED
 *)
 Triviality ao_seq_no_label_second_add:
-  EVERY (\i. inst_wf i /\ inst_shape_ok_at ShapeO2 i /\ no_second_label_add i)
-    (fn_insts f) ==>
+  EVERY (\i. inst_wf i /\ inst_shape_ok_at ShapeO2 i /\ no_second_label_add i /\
+             ao_handle_offset_inst i = i) (fn_insts f) ==>
   EVERY no_second_label_add
     (fn_insts (FST (ao_visit ra (ao_compute_fn_iszero_targets f) (f,s) p)))
 Proof
@@ -616,8 +616,8 @@ Proof
 QED
 *)
 Triviality ao_blocks_no_label_second_add:
-  EVERY (\i. inst_wf i /\ inst_shape_ok_at ShapeO2 i /\ no_second_label_add i)
-    (fn_insts f) ==>
+  EVERY (\i. inst_wf i /\ inst_shape_ok_at ShapeO2 i /\ no_second_label_add i /\
+             ao_handle_offset_inst i = i) (fn_insts f) ==>
   blocks_no_label_second_add
     (FST (FOLDL (ao_visit ra (ao_compute_fn_iszero_targets f)) (f,s) ps)).fn_blocks
 Proof
