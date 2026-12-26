@@ -1,5 +1,6 @@
 Theory functionInlinerScopedBoundary
 Ancestors
+  ptrStaticDiscipline
   frameCountedSuffix[qualified,ignore_grammar]
   frameCountedPrefix[qualified,ignore_grammar]
   frameJointTrace concretizeLayoutStageSimulation functionInlinerSiteFuelMap
