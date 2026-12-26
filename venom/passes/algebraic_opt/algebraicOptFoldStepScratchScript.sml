@@ -2621,7 +2621,21 @@ Theorem ao_cmp_flip_kept_sites:
        k.inst_opcode <> GAS /\ k.inst_opcode <> INVOKE /\
        j.inst_opcode <> GAS /\ j.inst_opcode <> INVOKE)
 Proof
-  cheat
+  simp[ao_cmp_flip_function_supply_def, LET_THM] >> pairarg_tac >> simp[] >>
+  IF_CASES_TAC >- (strip_tac >> fs[] >> qexists_tac `j` >> simp[]) >>
+  Cases_on `ao_name_inserts_supply supply inserts` >> rename1 `ao_name_inserts_supply supply inserts = (named,next)` >>
+  simp[] >> rpt strip_tac >> gvs[] >> qpat_x_assum `MEM j (fn_insts _)`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [algebraicOptSsaCmpProofsTheory.ao_cmp_flip_apply_fn_insts, MEM_FLAT, MEM_MAP, PULL_EXISTS]) >> rename1 `MEM j (ao_cmp_flip_apply_inst flips removes named k)` >>
+  `j.inst_id = k.inst_id` by (drule ao_cmp_flip_apply_inst_id_origin >> strip_tac >> drule_all algebraicOptSupplyProofsTheory.ao_name_inserts_supply_lookup_bound >> simp[]) >>
+  qexists_tac `k` >> simp[] >> drule_all ao_cmp_flip_scan_lookup_safety >> strip_tac >>
+  Cases_on `ALOOKUP flips k.inst_id`
+  >- (Cases_on `MEM k.inst_id removes` >- gvs[ao_cmp_flip_apply_inst_def] >>
+      Cases_on `ALOOKUP named k.inst_id` >- gvs[ao_cmp_flip_apply_inst_def] >>
+      rename1 `ALOOKUP named k.inst_id = SOME alloc` >> PairCases_on `alloc` >>
+      drule alistTheory.ALOOKUP_MEM >> drule ao_cmp_named_origin >> rpt strip_tac >> first_x_assum drule >> strip_tac >>
+      drule_all (REWRITE_RULE [GSYM algebraicOptSupplyProofsTheory.ao_fn_inst_ids_distinct_alt] ao_cmp_insert_lookup_cert) >> strip_tac >> gvs[ao_cmp_flip_apply_inst_def]) >>
+  rename1 `ALOOKUP flips k.inst_id = SOME action` >> PairCases_on `action` >>
+  gvs[ao_cmp_flip_apply_inst_def] >> first_x_assum drule_all >> rw[is_comparator_def]
 QED
 
 (* The rewrite of a comparator writes no label. *)
