@@ -785,7 +785,18 @@ Theorem ao_main_function_label_support:
       (fn0,supply) (ao_places fn0) = (mid,supply1) ==>
     set (fn_ir_labels mid) SUBSET set (fn_ir_labels fn)
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >> drule_all ao_offset_function_label_contract >> strip_tac >>
+  `!v chain op. MEM (v,chain) (ao_compute_fn_iszero_targets fn0) /\
+       MEM op chain ==> ~is_label_operand op` by
+    (simp[ao_compute_fn_iszero_targets_def] >> rpt strip_tac >>
+     rename1 `MEM (key,ops) (ao_compute_iszero_targets _)` >>
+     mp_tac (Q.INST [`insts` |-> `fn_insts fn0`, `targets` |-> `[(key:string, ops:operand list)]`]
+        ao_compute_iszero_targets_no_labels_wide) >>
+     fs[ALOOKUP_def, SUBSET_DEF] >> qexists_tac `op` >> simp[]) >>
+  drule_all ao_transform_blocks_supply_label_support >> strip_tac >>
+  drule ao_visit_fold_fields >> strip_tac >>
+  qpat_x_assum `fn_ir_labels fn0 = _` (SUBST1_TAC o SYM) >>
+  gvs[fn_ir_labels_def, SUBSET_DEF] >> rpt strip_tac >> res_tac >> simp[]
 QED
 
 Theorem ao_prefix_order_cons[local]:
