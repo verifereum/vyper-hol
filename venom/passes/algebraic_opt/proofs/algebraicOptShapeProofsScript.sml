@@ -1236,7 +1236,45 @@ Theorem ao_transform_insts_supply_bound:
   ao_visit ra targets (fn,s) p = (fn',s') ==>
   EVERY (\i. i.inst_id < s'.irs_next_inst) (fn_insts fn')
 Proof
-  cheat
+  PairCases_on `p` >> strip_tac >>
+  Cases_on `FIND (\i. i.inst_id = p2) (fn_insts fn)`
+  >- gvs[ao_visit_def] >>
+  rename1 `FIND _ _ = SOME i` >> drule venomInstTheory.FIND_MEM >> strip_tac >>
+  Cases_on `ao_alloc_fresh s` >> rename1 `ao_alloc_fresh s = (fr,t)` >>
+  qpat_x_assum `ao_visit _ _ _ _ = _` mp_tac >> asm_simp_tac (srw_ss()) [ao_visit_def, LET_THM] >>
+  qabbrev_tac `live = ao_live_targets (dfg_build_function fn) targets` >>
+  qabbrev_tac `dfg = dfg_build_function (ao_put p2 [ao_resolve_iszero_inst live i] fn)` >>
+  qabbrev_tac `out = ao_transform_inst dfg ra p0 p1 live fr i` >>
+  qabbrev_tac `mid = ao_put p2 out fn` >> strip_tac >>
+  drule ao_alloc_fresh_bounds >> drule ao_alloc_fresh_props >> strip_tac >> strip_tac >>
+  `EVERY (\u. u.inst_id < t.irs_next_inst) (fn_insts mid)` by
+    (`ao_rewrite_layout i fr out` by asm_simp_tac (srw_ss()) [Abbr `out`, ao_transform_inst_layout] >>
+     drule ao_rewrite_layout_ids >>
+     simp[Abbr `mid`, ao_put_def, fn_insts_def, venomFnInstsProofsTheory.fn_insts_blocks_flat,
+          MAP_MAP_o, combinTheory.o_DEF, MAP_FLAT, rich_listTheory.FLAT_FLAT,
+          EVERY_MEM, MEM_FLAT, MEM_MAP, PULL_EXISTS, SUBSET_DEF] >>
+     strip_tac >> rpt strip_tac >>
+     rename1 `MEM b fn.fn_blocks` >> rename1 `MEM original b.bb_instructions` >>
+     `MEM original (fn_insts fn)` by metis_tac[venomFnInstsProofsTheory.MEM_fn_insts] >>
+     `i.inst_id < s.irs_next_inst /\ original.inst_id < s.irs_next_inst` by fs[EVERY_MEM] >>
+     Cases_on `original.inst_id = p2` >> fs[]
+     >- (qpat_assum `!j. MEM j out ==> _` drule >> strip_tac >> decide_tac) >>
+     decide_tac) >>
+  Cases_on `ao_cmp_flip_scan dfg out` >> PairCases_on `r` >>
+  rename1 `ao_cmp_flip_scan dfg out = (flips,removes,inserts)` >>
+  Cases_on `NULL flips` >- gvs[ao_cmp_flip_function_supply_def] >>
+  Cases_on `ao_name_inserts_supply t inserts` >>
+  rename1 `ao_name_inserts_supply t inserts = (named,next)` >>
+  gvs[ao_cmp_flip_function_supply_def] >>
+  drule ao_name_inserts_supply_numeric >> strip_tac >>
+  simp[fn_insts_def, venomFnInstsProofsTheory.fn_insts_blocks_flat,
+       ao_cmp_flip_apply_fn_def, MAP_MAP_o, combinTheory.o_DEF, MAP_FLAT,
+       rich_listTheory.FLAT_FLAT, EVERY_MEM, MEM_MAP, MEM_FLAT, PULL_EXISTS] >>
+  rpt strip_tac >> drule ao_cmp_flip_apply_inst_id_origin >> strip_tac
+  >- (`MEM y (fn_insts mid)` by metis_tac[venomFnInstsProofsTheory.MEM_fn_insts] >>
+      qpat_assum `EVERY _ (fn_insts mid)` (drule o REWRITE_RULE [EVERY_MEM]) >>
+      simp[] >> decide_tac) >>
+  drule_all ao_name_inserts_supply_lookup_bound >> simp[]
 QED
 
 (* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
