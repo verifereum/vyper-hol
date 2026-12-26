@@ -3177,7 +3177,26 @@ Theorem ae_dropped_not_derived_writer:
     ae_window_dropped fn l i ==>
     ~MEM w (EL i b.bb_instructions).inst_outputs
 Proof
-  cheat
+  strip_tac >>
+  `!x. x IN pointer_derived_vars (assignElimDefs$assign_elim_function fn) {v} ==>
+      x = v \/ ?j. MEM j (fn_insts (assignElimDefs$assign_elim_function fn)) /\
+                    MEM x j.inst_outputs` by
+    (ho_match_mp_tac lowerDloadPtrClosureTheory.pointer_derived_vars_induction >>
+     simp[] >> metis_tac[]) >>
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `!x. x IN pointer_derived_vars _ _ ==> _` (qspec_then `w` mp_tac) >>
+  simp[] >> disch_then (DISJ_CASES_THEN2 SUBST_ALL_TAC strip_assume_tac)
+  >- metis_tac[ae_dropped_not_window_writer] >>
+  qpat_x_assum `MEM j (fn_insts (assignElimDefs$assign_elim_function fn))`
+    (strip_assume_tac o REWRITE_RULE [o2AssignElimPtrTheory.pin_inst_members]) >>
+  rename1 `MEM source (fn_insts fn)` >>
+  `MEM w source.inst_outputs` by
+    (Cases_on `source.inst_opcode = PHI` >> gvs[passSharedDefsTheory.subst_operands_map_def]) >>
+  `MEM (EL i b.bb_instructions) (fn_insts fn)`
+    by metis_tac[lookup_block_MEM, EL_MEM, MEM_fn_insts] >>
+  strip_tac >>
+  `source = EL i b.bb_instructions` by metis_tac[ssa_unique_output] >>
+  gvs[]
 QED
 
 (* The window's ends are not removed. *)
@@ -3189,6 +3208,34 @@ Theorem ae_window_ends_not_dropped:
   ~ae_window_dropped fn closing.bb_label r
 Proof
   cheat
+QED
+
+Triviality ae_restore_paired_block:
+  fn_inst_wf fn /\ lookup_block l fn.fn_blocks = SOME b /\
+  lookup_block l (assignElimDefs$assign_elim_function fn).fn_blocks = SOME t ==>
+  t.bb_instructions =
+    MAP (passSharedDefs$subst_operands_map (assignElimDefs$assign_elim_copies fn))
+      (FILTER (\i. ~o2AssignElimWindow$ae_deleted fn i) b.bb_instructions)
+Proof
+  strip_tac >>
+  `MEM b fn.fn_blocks` by metis_tac[lookup_block_MEM] >>
+  qpat_x_assum `lookup_block l (assignElimDefs$assign_elim_function fn).fn_blocks = _` mp_tac >>
+  simp[assignElimDefsTheory.assign_elim_function_def, passTransformTheory.function_map_transform_def,
+       passSimulationPropsTheory.lookup_block_map] >> strip_tac >> gvs[] >>
+  irule o2AssignElimStopTheory.ae_block_filter >> simp[] >> qexists_tac `b` >> simp[]
+QED
+
+Triviality ae_restore_phi_unchanged:
+  fn_inst_wf fn /\ MEM b fn.fn_blocks /\ MEM i b.bb_instructions /\ i.inst_opcode = PHI ==>
+  passSharedDefs$subst_operands_map (assignElimDefs$assign_elim_copies fn) i = i
+Proof
+  strip_tac >> simp[passSharedDefsTheory.subst_operands_map_def] >>
+  `MAP (passSharedDefs$subst_op_map (assignElimDefs$assign_elim_copies fn))
+        i.inst_operands = i.inst_operands` suffices_by simp[] >>
+  CONV_TAC (RAND_CONV (REWR_CONV (GSYM (CONJUNCT2 MAP_ID)))) >>
+  irule MAP_CONG >> simp[] >> rpt strip_tac >> Cases_on `x` >>
+  simp[passSharedDefsTheory.subst_op_map_def, FLOOKUP_DEF] >>
+  drule_all assignElimStepTheory.assign_elim_phi_operand_kept >> simp[]
 QED
 
 (* AssignElimination drops the forwardable ASSIGNs and inserts and moves
@@ -3213,7 +3260,70 @@ Theorem ae_function_partition_alignment:
             pairing l i <= pairing l k /\
             (~ae_window_dropped fn l i ==> pairing l i < pairing l k)
 Proof
-  cheat
+  simp[o1_fn_shape_at_def] >> strip_tac >>
+  qexists_tac `\l k. LENGTH (FILTER (\i. ~o2AssignElimWindow$ae_deleted fn i)
+    (TAKE k (THE (lookup_block l fn.fn_blocks)).bb_instructions))` >>
+  simp[partition_alignment_def, prefix_crossed_def] >>
+  conj_tac
+  >- (rpt gen_tac >> strip_tac >>
+      drule_all ae_restore_paired_block >> strip_tac >>
+      `MEM b fn.fn_blocks` by metis_tac[lookup_block_MEM] >>
+      fs[optionTheory.SOME_11, GSYM o2AssignElimWindowTheory.ae_deleted_def] >>
+      rpt conj_tac
+      >- (rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+          rename1 `j < LENGTH b.bb_instructions` >> rename1 `i < j` >>
+          `i < LENGTH b.bb_instructions` by decide_tac >>
+          irule makeSsaOrderDecodeWindowTheory.make_ssa_filter_count_strict >> fs[])
+      >- (gen_tac >> simp[LEFT_AND_OVER_OR] >> strip_tac >>
+          rename1 `i < LENGTH b.bb_instructions` >>
+          qabbrev_tac `inst = EL i b.bb_instructions` >>
+          `MEM inst (fn_insts fn)` by metis_tac[MEM_fn_insts, EL_MEM, Abbr`inst`] >>
+          `LENGTH (FILTER (\i. ~o2AssignElimWindow$ae_deleted fn i)
+              (TAKE i b.bb_instructions)) <
+            LENGTH (FILTER (\i. ~o2AssignElimWindow$ae_deleted fn i) b.bb_instructions)`
+            by (irule passSharedPropsTheory.filter_take_lt >> fs[Abbr`inst`]) >>
+          `EL (LENGTH (FILTER (\i. ~o2AssignElimWindow$ae_deleted fn i)
+                (TAKE i b.bb_instructions)))
+              (MAP (passSharedDefs$subst_operands_map (assignElimDefs$assign_elim_copies fn))
+                (FILTER (\i. ~o2AssignElimWindow$ae_deleted fn i) b.bb_instructions)) =
+              passSharedDefs$subst_operands_map (assignElimDefs$assign_elim_copies fn) inst`
+            by fs[EL_MAP, passSharedPropsTheory.filter_take_el, Abbr`inst`] >>
+          `(inst.inst_opcode = PHI ==>
+             passSharedDefs$subst_operands_map (assignElimDefs$assign_elim_copies fn) inst = inst)`
+            by metis_tac[ae_restore_phi_unchanged, EL_MEM, Abbr`inst`] >>
+          `is_terminator inst.inst_opcode ==>
+             !dst. MEM dst (extend_window_targets
+               (passSharedDefs$subst_operands_map (assignElimDefs$assign_elim_copies fn) inst)) ==>
+               MEM dst (extend_window_targets inst)`
+            by (fs[o2UnitShapeDefsTheory.fn_shape_ok_at_def] >>
+                metis_tac[ae_restore_targets_subset]) >>
+          BETA_TAC >> asm_rewrite_tac[] >> simp[passSharedDefsTheory.subst_operands_map_def]) >>
+      gen_tac >> rename1 `k < LENGTH (FILTER _ _)` >> reverse (Cases_on
+        `k < LENGTH (FILTER (\i. ~o2AssignElimWindow$ae_deleted fn i) b.bb_instructions)`) >>
+      simp[] >>
+      mp_tac (Q.ISPECL [`b.bb_instructions`, `\i. ~o2AssignElimWindow$ae_deleted fn i`, `k:num`]
+        makeSsaOrderDecodeWindowTheory.make_ssa_filter_index_back) >> simp[] >> metis_tac[]) >>
+  rpt gen_tac >> strip_tac >> drule_all ae_restore_paired_block >> strip_tac >>
+  `bb_well_formed b` by metis_tac[wf_function_def, lookup_block_MEM] >>
+  `b.bb_instructions <> [] /\ is_terminator (LAST b.bb_instructions).inst_opcode`
+    by fs[bb_well_formed_def] >>
+  `SUC (LENGTH b.bb_instructions - 1) = LENGTH b.bb_instructions`
+    by (Cases_on `b.bb_instructions` >> fs[]) >>
+  `LENGTH b.bb_instructions - 1 < LENGTH b.bb_instructions` by decide_tac >>
+  `~o2AssignElimWindow$ae_deleted fn (EL (LENGTH b.bb_instructions - 1) b.bb_instructions)`
+    by (gvs[LAST_EL, arithmeticTheory.PRE_SUB1, o2AssignElimWindowTheory.ae_deleted_def] >>
+        metis_tac[assignElimMapTheory.assign_elim_forwardable_shape, is_terminator_def]) >>
+  `LENGTH (FILTER (\i. ~o2AssignElimWindow$ae_deleted fn i) b.bb_instructions) =
+    SUC (LENGTH (FILTER (\i. ~o2AssignElimWindow$ae_deleted fn i)
+        (TAKE (LENGTH b.bb_instructions - 1) b.bb_instructions)))` by
+    (mp_tac (Q.ISPECL [`b.bb_instructions`,
+      `\i. ~o2AssignElimWindow$ae_deleted fn i`, `LENGTH b.bb_instructions - 1`]
+      passSharedPropsTheory.filter_take_keep) >> simp[]) >>
+  simp[TAKE_LENGTH_ID, optionTheory.SOME_11, GSYM o2AssignElimWindowTheory.ae_deleted_def] >>
+  rpt strip_tac >>
+  FIRST [irule makeSsaOrderDecodeWindowTheory.make_ssa_filter_count_mono,
+         irule makeSsaOrderDecodeWindowTheory.make_ssa_filter_count_strict] >>
+  fs[] >> decide_tac
 QED
 
 (* The copy map sends a name along links to the end of its chain. *)
@@ -3221,7 +3331,31 @@ Theorem ae_copies_links:
   FLOOKUP (assignElimDefs$assign_elim_copies fn) u = SOME (Var w) ==>
   RTC (ae_copy_link fn) u w
 Proof
-  cheat
+  `!n op w.
+      assignElimDefs$assign_elim_resolve (assignElimDefs$assign_elim_copy fn) n op =
+        Var w ==> ?x. op = Var x /\ RTC (ae_copy_link fn) x w` by
+    (Induct >> simp[assignElimDefsTheory.assign_elim_resolve_def, relationTheory.RTC_REFL] >>
+     Cases >> simp[assignElimDefsTheory.assign_elim_resolve_def] >>
+     gen_tac >> CASE_TAC >> simp[relationTheory.RTC_REFL] >>
+     strip_tac >> first_x_assum drule >> strip_tac >> gvs[] >>
+     irule (CONJUNCT2 (SPEC_ALL relationTheory.RTC_RULES)) >> BETA_TAC >> metis_tac[]) >>
+  simp[assignElimDefsTheory.assign_elim_copies_def, FLOOKUP_o_f, AllCaseEqs()] >>
+  rpt strip_tac >> first_x_assum drule >> strip_tac >> gvs[] >>
+  irule (CONJUNCT2 (SPEC_ALL relationTheory.RTC_RULES)) >> BETA_TAC >> metis_tac[]
+QED
+
+(* The same along one link: the second hypothesis of
+   inl_restore_links_redefined_before_use. *)
+Theorem ae_copy_link_pointer_derived:
+  ae_copy_link fn u x /\ x IN pointer_derived_vars fn (set roots) ==>
+  u IN pointer_derived_vars fn (set roots)
+Proof
+  strip_tac >> drule assignElimMapTheory.assign_elim_copy_lookup >>
+  strip_tac >> irule lowerDloadPtrClosureTheory.pointer_derived_vars_edge >> simp[] >>
+  rename1 `MEM inst bb.bb_instructions` >>
+  qexistsl_tac [`inst`, `x`] >> simp[] >>
+  drule assignElimMapTheory.assign_elim_forwardable_shape >>
+  simp[is_pointer_preserving_op_def] >> metis_tac[MEM_fn_insts]
 QED
 
 (* Membership back through a copy pair: a name whose copy source is derived
@@ -3231,16 +3365,12 @@ Theorem ae_copies_pointer_derived:
   y IN pointer_derived_vars fn (set roots) ==>
   x IN pointer_derived_vars fn (set roots)
 Proof
-  cheat
-QED
-
-(* The same along one link: the second hypothesis of
-   inl_restore_links_redefined_before_use. *)
-Theorem ae_copy_link_pointer_derived:
-  ae_copy_link fn u x /\ x IN pointer_derived_vars fn (set roots) ==>
-  u IN pointer_derived_vars fn (set roots)
-Proof
-  cheat
+  strip_tac >> drule ae_copies_links >> strip_tac >>
+  mp_tac (Q.ISPECL [`ae_copy_link fn`,
+    `\z. z IN pointer_derived_vars fn (set roots)`, `y:string`]
+    relationTheory.RTC_ALT_INDUCT) >>
+  BETA_TAC >> impl_tac >- metis_tac[ae_copy_link_pointer_derived] >>
+  metis_tac[]
 QED
 
 (* The first condition of partition_alignment_readers, and with the other two
@@ -3270,7 +3400,19 @@ Theorem ae_copies_redefined_before_use:
   lookup_block lbl fn.fn_blocks = SOME b /\ k < LENGTH b.bb_instructions ==>
   ~MEM (Var u) (EL k b.bb_instructions).inst_operands
 Proof
-  cheat
+  strip_tac >> drule ae_copies_links >> strip_tac >>
+  `!u x i. ae_copy_link fn u x /\ MEM i (fn_insts fn) /\ MEM u i.inst_outputs ==>
+           MEM (Var x) i.inst_operands` by
+    (MAP_EVERY qx_gen_tac [`src`, `x`, `i`] >> strip_tac >>
+     drule assignElimMapTheory.assign_elim_copy_lookup >> strip_tac >>
+     rename1 `MEM writer bb.bb_instructions` >>
+     `MEM writer (fn_insts fn) /\ MEM src writer.inst_outputs` by metis_tac[MEM_fn_insts, MEM] >>
+     `i = writer` by metis_tac[ssa_unique_output] >> gvs[]) >>
+  mp_tac (Q.INST [`fn` |-> `fn`, `closing` |-> `closing`, `r` |-> `r`,
+    `D` |-> `pointer_derived_vars fn (set roots)`, `link` |-> `ae_copy_link fn`,
+    `w` |-> `w`, `lbl` |-> `lbl`, `u` |-> `u`, `k` |-> `k`, `b` |-> `b`]
+    inl_restore_links_redefined_before_use) >>
+  BETA_TAC >> asm_rewrite_tac[] >> metis_tac[ae_copy_link_pointer_derived]
 QED
 
 (* AssignElimination at positions 8, 14, 19, 21 and 32.  R8 (R9 at 20)
