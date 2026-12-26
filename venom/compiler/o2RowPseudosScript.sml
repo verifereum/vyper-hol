@@ -947,7 +947,51 @@ Triviality ao_supply_insts_prefix_rewrite:
   LIST_REL block_prefix_rewrite fn.fn_blocks
     (FST (ao_visit ra targets (fn,s) p)).fn_blocks
 Proof
-  cheat
+  strip_tac >> PairCases_on `p` >> Cases_on `FIND (\i. i.inst_id = p2) (fn_insts fn)`
+  >- simp[ao_visit_def, block_prefix_rewrite_refl] >>
+  rename1 `FIND _ _ = SOME i` >> Cases_on `ao_alloc_fresh s` >>
+  rename1 `ao_alloc_fresh s = (fr,t)` >>
+  qabbrev_tac `live = ao_live_targets (dfg_build_function fn) targets` >>
+  qabbrev_tac `d = dfg_build_function (ao_put p2 [ao_resolve_iszero_inst live i] fn)` >>
+  qabbrev_tac `out = ao_transform_inst d ra p0 p1 live fr i` >>
+  qabbrev_tac `mid = ao_put p2 out fn` >>
+  `LIST_REL block_prefix_rewrite fn.fn_blocks mid.fn_blocks` by
+    (simp[Abbr `mid`, ao_put_def] >> irule mapped_chunks_preserve_prefix >>
+     gen_tac >> strip_tac >> BETA_TAC >> IF_CASES_TAC >-
+       (`i' = i` by (drule FIND_P >> simp[] >> metis_tac[FIND_MEM,
+                            algebraicOptSupplyProofsTheory.ao_fn_inst_id_injective]) >>
+        simp[Abbr `out`, ao_transform_prefix_rewrite]) >> simp[no_param_insts_def]) >>
+  Cases_on `~is_comparator i.inst_opcode` >-
+    (`ao_visit ra targets (fn,s) (p0,p1,p2) = (mid,t)` by
+       (simp[Abbr `mid`, Abbr `out`, Abbr `d`] >> irule ao_visit_one_put >> fs[Abbr `live`]) >> simp[]) >>
+  `ao_visit ra targets (fn,s) (p0,p1,p2) = ao_cmp_flip_function_supply d t out mid` by
+    simp[ao_visit_def, Abbr `mid`, Abbr `out`, Abbr `d`, Abbr `live`] >>
+  `ao_cmp_flip_function_supply d t out mid = ao_cmp_flip_function_supply (dfg_build_function mid) t out mid` by
+    (simp[Abbr `mid`] >> irule (GEN_ALL ao_visit_flip_dfg) >> metis_tac[markerTheory.Abbrev_def]) >>
+  Cases_on `ao_cmp_flip_scan (dfg_build_function mid) out` >> PairCases_on `r` >>
+  Cases_on `NULL q` >- gvs[ao_cmp_flip_function_supply_def] >>
+  `?u. out = [u] /\ u.inst_id = p2` by
+    (Cases_on `q` >> fs[] >> PairCases_on `h` >>
+     `MEM (h0,h1,h2,h3) ((h0,h1,h2,h3)::t')` by simp[] >>
+     drule_all ao_cmp_flip_scan_flip_origin >> strip_tac >>
+     `out = [inst]` by fs[Abbr `out`, ao_transform_inst_comparator_singleton] >>
+     `ao_rewrite_layout i fr out` by
+       (drule algebraicOptSupplyProofsTheory.ao_alloc_fresh_props >> simp[Abbr `out`, ao_transform_inst_layout]) >>
+     drule FIND_P >> strip_tac >> gvs[ao_rewrite_layout_def]) >>
+  `fn_insts mid = MAP (\j. if j.inst_id = p2 then u else j) (fn_insts fn)` by
+    (`!j. (if j.inst_id = p2 then out else [j]) = [if j.inst_id = p2 then u else j]` by rw[] >>
+     simp[Abbr `mid`, ao_put_def, fn_insts_def, fn_insts_blocks_flat, MAP_MAP_o,
+          combinTheory.o_DEF, MAP_FLAT, doSwapSimTheory.flat_map_singleton]) >>
+  `MAP (\i. i.inst_id) (fn_insts mid) = MAP (\i. i.inst_id) (fn_insts fn)` by
+    (simp[MAP_MAP_o, combinTheory.o_DEF, MAP_EQ_f] >> rw[]) >>
+  `MEM u (fn_insts mid)` by (drule FIND_P >> drule FIND_MEM >> simp[MEM_MAP] >> metis_tac[]) >>
+  namedCases_on `ao_name_inserts_supply t r1` ["named next"] >> gvs[ao_cmp_flip_function_supply_def] >>
+  irule LIST_REL_trans_same >> conj_tac >- metis_tac[block_prefix_rewrite_trans] >>
+  qexists_tac `mid.fn_blocks` >> simp[ao_cmp_flip_apply_fn_def] >>
+  irule mapped_chunks_preserve_prefix >> gen_tac >> strip_tac >> BETA_TAC >>
+  irule (Q.INST [`f` |-> `mid`, `insts` |-> `[u]`, `s` |-> `t`, `t` |-> `next`, `inserts` |-> `r1`]
+    ao_cmp_pseudo_prefix_rewrite) >> qexistsl_tac [`mid`, `next`, `r1`, `t`, `u`] >>
+  fs[algebraicOptSupplyProofsTheory.ao_fn_inst_ids_distinct_alt]
 QED
 
 Triviality ao_supply_blocks_prefix_rewrite:
