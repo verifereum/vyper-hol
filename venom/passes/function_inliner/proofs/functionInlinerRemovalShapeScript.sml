@@ -1,8 +1,8 @@
 Theory functionInlinerRemovalShape
 Ancestors
-  o2FunctionInlinerContract functionInlinerOrigin ptrDiscipline
   functionInlinerRemovalAgree functionInlinerSiteInv functionInlinerContract
-  functionInlinerDefs fcgCorrectnessProof fcgDefs ctxLookupAgree
+  functionInlinerDefs o2FunctionInlinerContract functionInlinerSiteShape
+  fcgCorrectnessProof fcgDefs ctxLookupAgree
   venomWf venomInst o1PassContract o1FnScheduleDecompHelpers o1ComposeSupport
   list rich_list relation
 
@@ -107,27 +107,25 @@ Theorem remove_function_shape_transport_at:
          inliner_site_fresh (remove_function name C) ist)
 Proof
   strip_tac >>
-  `ctx_wf C` by
-    metis_tac[inliner_shape_ctx_wf_at] >>
+  `ctx_wf C` by metis_tac[inliner_shape_ctx_wf_at] >>
   `reachable_ctx (remove_function name C) = reachable_ctx C` by
     metis_tac[reachable_ctx_remove_function] >>
   `ALL_DISTINCT (MAP (\fn. fn.fn_name) (remove_function name C).ctx_functions)` by
     (drule_all remove_function_ctx_wf >>
      simp[ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def]) >>
-  simp[] >> conj_tac
-  >- (`ctx_inst_ids_distinct (remove_function name C)` by
-        (simp[ctx_inst_ids_distinct_ir_ids, remove_function_def] >>
-         irule namespace_filter_distinct >>
-         Cases_on `shape` >> fs[inliner_shape_ok_at_def, inliner_shape_ok_def, ctx_inst_ids_distinct_ir_ids]) >>
-      `EVERY wf_function (remove_function name C).ctx_functions` by
-        (simp[remove_function_def] >> irule EVERY_FILTER_IMP >>
-         Cases_on `shape` >> fs[inliner_shape_ok_at_def, inliner_shape_ok_def]) >>
-      qpat_x_assum `inliner_shape_ok_at shape C` mp_tac >>
-      Cases_on `shape` >> simp[inliner_shape_ok_at_def, inliner_shape_ok_def] >>
-      disch_then (MAP_EVERY assume_tac o CONJUNCTS) >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  simp[inliner_site_fresh_def] >>
-  simp[remove_function_def, EVERY_FLAT, EVERY_MAP, combinTheory.o_DEF,
-       EVERY_FILTER_IMP]
+  `ctx_inst_ids_distinct C /\ EVERY wf_function C.ctx_functions` by
+    (Cases_on `shape` >> fs[inliner_shape_ok_at_def, inliner_shape_ok_def]) >>
+  `ctx_inst_ids_distinct (remove_function name C)` by
+    (simp[ctx_inst_ids_distinct_ir_ids, remove_function_def] >>
+     irule namespace_filter_distinct >>
+     fs[ctx_inst_ids_distinct_ir_ids]) >>
+  `EVERY wf_function (remove_function name C).ctx_functions` by
+    simp[remove_function_def, EVERY_FILTER_IMP] >>
+  asm_rewrite_tac[] >> conj_tac
+  >- (Cases_on `shape` >> fs[inliner_shape_ok_at_def, inliner_shape_ok_def] >>
+      rpt conj_tac >> metis_tac[]) >>
+  simp[inliner_site_fresh_def, remove_function_def, EVERY_FLAT, EVERY_MAP,
+       combinTheory.o_DEF, EVERY_FILTER_IMP]
 QED
 
 Theorem remove_function_shape_transport:

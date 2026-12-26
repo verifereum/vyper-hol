@@ -420,7 +420,7 @@ Theorem raw_pool_origin[local]:
     (MEM (src,f) (unit_internal_fns mods) \/
      mode /\ MEM (src,f) (imported_ctors mods)) ==>
     ?tops vis mut nr rr name args dflts ret ss.
-      MEM (src,tops) mods /\ check_function_body_in_mode mode vis /\
+      MEM (src,tops) mods /\ vis <> External /\ check_function_body_in_mode mode vis /\
       MEM (FunctionDecl vis mut nr rr name args dflts ret ss) tops /\
       f = (mut,nr,rr,name,args,dflts,ret,ss)
 Proof
@@ -444,12 +444,12 @@ Proof
   >> metis_tac[]
 QED
 
-Theorem classified_pool_origin[local]:
+Theorem classified_pool_origin:
   check_contract mode layouts addr mods = SOME art /\
   classify_functions_unit mods exps = (exts,ints,fb,cf,ctors) /\
   (MEM (src,f) ints \/ mode /\ MEM (src,f) ctors) ==>
   ?tops vis mut nr rr name args dflts ret ss.
-    ALOOKUP mods src = SOME tops /\ check_function_body_in_mode mode vis /\
+    ALOOKUP mods src = SOME tops /\ vis <> External /\ check_function_body_in_mode mode vis /\
     MEM (FunctionDecl vis mut nr rr name args dflts ret ss) tops /\
     f = subst_consts_fn_mods (consts_env_mods mods)
           (mut,nr,rr,name,args,dflts,ret,ss)
@@ -782,7 +782,9 @@ Proof
        ALOOKUP mods s = SOME tops /\ check_function_body_in_mode mode vis /\
        MEM (FunctionDecl vis mut nr rr name args ds ret ss) tops /\
        g = subst_consts_fn_mods (consts_env_mods mods) (mut,nr,rr,name,args,ds,ret,ss)` by
-    (rpt strip_tac >> irule classified_pool_origin >> metis_tac[]) >>
+    (rpt strip_tac >>
+     mp_tac (Q.INST [`src` |-> `s`, `f` |-> `g`] classified_pool_origin) >>
+     simp[] >> metis_tac[]) >>
   drule_all exported_runtime_source_calls >> strip_tac >>
   drule main_external_source_calls >> disch_then (qspec_then `exps` assume_tac) >>
   fs[runtime_internal_order_unit_def] >>
@@ -846,7 +848,9 @@ Proof
        ALOOKUP mods s = SOME tops /\ check_function_body_in_mode T vis /\
        MEM (FunctionDecl vis mut nr rr name args ds ret ss) tops /\
        g = subst_consts_fn_mods (consts_env_mods mods) (mut,nr,rr,name,args,ds,ret,ss)` by
-    (rpt strip_tac >> irule classified_pool_origin >> fs[MEM_APPEND] >> metis_tac[]) >>
+    (rpt strip_tac >>
+     mp_tac (Q.INST [`mode` |-> `T`, `src` |-> `s`, `f` |-> `g`] classified_pool_origin) >>
+     fs[MEM_APPEND] >> metis_tac[]) >>
   drule_all main_ctor_source_calls >> strip_tac >>
   fs[deploy_internal_order_unit_def] >>
   irule packaged_order_live >>

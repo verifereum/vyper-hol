@@ -2,7 +2,7 @@ Theory functionInlinerSnapshotGraph
 Ancestors
   functionInlinerCandidateReach
   functionInlinerSiteShape functionInlinerOrigin functionInlinerContract
-  concretizeAnalysisOwnership
+  o2FunctionInlinerContract concretizeAnalysisOwnership
   fcgDefs fcgAnalysisProps venomInst venomWf venomFnInstsProofs
   unitShapeDefs o1PassContract o1FnScheduleDecompHelpers o1ScheduleDecompHelpers irSupply
   fmpAnalysisProps fmpLowerProps list relation
@@ -15,7 +15,7 @@ Definition pending_invoke_def:
 End
 
 (* An edge that was removed can still be followed past the bypassed vertex. *)
-Theorem snapshot_pending_transport_at[local]:
+Theorem snapshot_pending_transport[local]:
   G.ctx_functions = pre ++ caller::post /\
   H.ctx_functions = pre ++ out::post /\ out.fn_name = caller.fn_name /\
   inliner_shape_ok_at shape G /\
@@ -88,10 +88,8 @@ Proof
       simp[reachable_ctx_def, MEM_FILTER, MEM_APPEND] >> metis_tac[]) >>
   `ctx_wf G` by metis_tac[inliner_shape_ctx_wf_at] >>
   `ctx_inst_ids_distinct G /\ fn_inst_ids_distinct caller` by
-    (qpat_x_assum `inliner_shape_ok_at shape G` mp_tac >>
-     Cases_on `shape` >>
-     simp[o2FunctionInlinerContractTheory.inliner_shape_ok_at_def,
-          inliner_shape_ok_def, EVERY_MEM, wf_function_def, MEM_APPEND] >>
+    (Cases_on `shape` >>
+     fs[inliner_shape_ok_at_def, inliner_shape_ok_def, EVERY_MEM, wf_function_def, MEM_APPEND] >>
      metis_tac[]) >>
   `!nm. nm <> callee.fn_name ==>
        (fcg_is_reachable (fcg_analyze H) nm <=> fcg_is_reachable (fcg_analyze G) nm)` by
@@ -101,21 +99,16 @@ Proof
         fcg_is_reachable (fcg_analyze G) nm` by
     (simp[Abbr `H`] >> metis_tac[inline_at_site_reachable_name_at]) >>
   conj_tac >- first_assum ACCEPT_TAC >>
-  `!fn i. MEM fn (pre ++ post) /\ MEM i (fn_insts fn) ==> i.inst_id <> sid` by
-    (rpt strip_tac >>
-     `fn <> caller` by
-       (`ALL_DISTINCT (MAP (\g. g.fn_name) (pre ++ caller::post))` by
-          (qpat_assum `G.ctx_functions = _` (fn eq =>
-            qpat_assum `ctx_wf G`
-              (ACCEPT_TAC o PURE_REWRITE_RULE [eq, GSYM APPEND_ASSOC, APPEND] o CONJUNCT1 o
-               PURE_REWRITE_RULE [ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def]))) >>
-        strip_tac >> fs[MAP_APPEND, ALL_DISTINCT_APPEND, MEM_MAP] >> metis_tac[]) >>
-     `MEM fn G.ctx_functions /\ MEM caller G.ctx_functions` by fs[MEM_APPEND] >>
-     metis_tac[source_instruction_owner_unique]) >>
-  mp_tac (Q.INST [`k` |-> `callee.fn_name`] (SPEC_ALL snapshot_pending_transport_at)) >>
-  simp[] >> disch_then match_mp_tac >>
-  qpat_assum `!fn i. MEM fn (pre ++ post) /\ _ ==> _`
-    (ACCEPT_TAC o REWRITE_RULE [MEM_APPEND])
+  irule snapshot_pending_transport >>
+  simp[] >> reverse conj_tac >- metis_tac[] >>
+  qexistsl_tac [`caller`, `out`, `post`, `pre`] >>
+  simp[] >> rpt strip_tac >>
+  `fn <> caller` by
+    (qpat_x_assum `ctx_wf G` mp_tac >>
+     simp[ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def, MAP_APPEND,
+          ALL_DISTINCT_APPEND, MEM_MAP, MEM_APPEND] >> metis_tac[]) >>
+  `MEM fn G.ctx_functions /\ MEM caller G.ctx_functions` by simp[MEM_APPEND] >>
+  metis_tac[source_instruction_owner_unique]
 QED
 
 Theorem inline_at_site_snapshot_transport:
@@ -141,6 +134,6 @@ Theorem inline_at_site_snapshot_transport:
   (!i. pending_invoke (G with ctx_functions := fns) callee.fn_name i <=>
        pending_invoke G callee.fn_name i /\ i.inst_id <> sid)
 Proof
-  ACCEPT_TAC (REWRITE_RULE [o2FunctionInlinerContractTheory.inliner_shape_ok_at_o1]
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
     (Q.INST [`shape` |-> `ShapeO1`] inline_at_site_snapshot_transport_at))
 QED

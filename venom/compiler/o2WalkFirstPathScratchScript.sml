@@ -11,7 +11,7 @@ Ancestors
   loweringShapeProps[qualified] packagedInternalLiveness[qualified] defaultDispatchModsGetter[qualified]
   vyperReadOnlySyntax[qualified] publicGetterProps[qualified] constSubstCorrect[qualified] compileUnitPackageShape
   loweringShapeSource loweringShapeDefs compileVyper constSubstMods[qualified]
-  linkedRawUnitShape[qualified]
+  linkedRawUnitShape[qualified] unitLabelMapEmpty[qualified]
   contextRawReachable[qualified] fcgCorrectnessProof[qualified] functionInlinerSiteShape[qualified]
   frameCfgBoundary[qualified] allocaFrontierBound[qualified] frameActivationSeparation[qualified]
   ctorDeployMemoryFrontier[qualified] allocaFrontierRoom[qualified] ctxLookupAgree[qualified]
@@ -1070,7 +1070,7 @@ Proof
      fs[MAP_ID] >>
      drule venomFnScheduleRunnerPropsTheory.lookup_unique_function_FILTER >> strip_tac >>
      gvs[venomFnScheduleRunnerTheory.replace_unique_function_def,
-         ctorDeployLoweringNoCtorTheory.no_ctor_empty_label_map,
+         unitLabelMapEmptyTheory.no_ctor_empty_label_map,
          unitLabelMapTheory.apply_unit_data_relabels_def]) >>
   `!names unit supply unit' supply'.
     EVERY no_dret unit.cu_context.ctx_functions /\

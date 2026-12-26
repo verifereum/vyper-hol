@@ -19,7 +19,7 @@ Ancestors
   functionInlinerSiteGuardedTaint functionInlinerSiteReachSync
   o1LowerDloadShared o1ContractLowerDloadTaint venomState
   concretizePtrCoverageStaticMemReachability opcodeClass venomMemProps words pred_set
-  functionInlinerRound functionInlinerSnapshotGraph
+  functionInlinerRound functionInlinerSnapshotGraph functionInlinerSnapshotFoldShape
   functionInlinerSnapshotScan[qualified,ignore_grammar]
   functionInlinerDallocaClone[qualified,ignore_grammar] functionInlinerDallocaFold[qualified,ignore_grammar]
   functionInlinerSiteFitEntry[qualified,ignore_grammar] venomWf[qualified,ignore_grammar]
@@ -1280,7 +1280,7 @@ Proof
   Cases_on `inline_at_site reach callee h.inst_id C.ctx_functions ist` >>
   rename1 `inline_at_site _ _ _ _ _ = (mid,k)` >>
   fs[] >> `pending_invoke C callee.fn_name h` by simp[] >>
-  drule_all candidate_snapshot_step_at >> simp[] >> strip_tac >>
+  drule_all candidate_snapshot_step >> simp[] >> strip_tac >>
   `EVERY (\fn. fn_defs_reach_uses fn /\ o2_ptr_ok ptrmap fn /\
     o2_ptr_ok ptrmap (reachable_fn fn) /\ ptr_defs_ok ptrmap fn /\
     ptr_defs_ok ptrmap (reachable_fn fn)) C.ctx_functions` by
