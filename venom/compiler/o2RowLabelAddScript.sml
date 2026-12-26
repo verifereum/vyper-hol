@@ -489,57 +489,6 @@ Proof
   gvs[insert_phi_at_block_def, build_phi_inst_supply_def]
 QED
 
-Triviality ao_pre_flip_not_add:
-  i.inst_opcode <> ADD ==> (ao_pre_flip_inst i).inst_opcode <> ADD
-Proof
-  simp[ao_pre_flip_inst_def] >> rpt (CASE_TAC >> gvs[]) >>
-  gvs[is_comparator_def, flip_comparison_opcode_def]
-QED
-
-Triviality ao_post_flip_not_add:
-  i.inst_opcode <> ADD ==> (ao_post_flip_inst i).inst_opcode <> ADD
-Proof
-  simp[ao_post_flip_inst_def] >> rpt (CASE_TAC >> gvs[])
-QED
-
-Triviality ao_peephole_not_add:
-  i.inst_opcode <> ADD ==>
-  EVERY (\j. j.inst_opcode <> ADD) (ao_peephole_inst dfg ra lbl idx fr i)
-Proof
-  simp[ao_peephole_inst_def] >>
-  rpt (IF_CASES_TAC >> gvs[]) >>
-  simp[ao_opt_shift_def, ao_opt_signextend_def, ao_opt_exp_def,
-       ao_opt_addsub_def, ao_opt_and_def, ao_opt_muldiv_def, ao_opt_or_def, ao_opt_eq_def] >>
-  rpt CASE_TAC >> gvs[] >> rpt (pairarg_tac >> gvs[]) >>
-  simp[ao_opt_comparator_def] >>
-  Cases_on `i.inst_operands` >> simp[] >>
-  Cases_on `t` >> simp[] >> Cases_on `t'` >> simp[] >>
-  IF_CASES_TAC >> simp[] >>
-  Cases_on `ao_opt_cmp_range ra lbl idx i (i.inst_opcode = GT \/ i.inst_opcode = SGT)
-      (i.inst_opcode = SGT \/ i.inst_opcode = SLT)` >> fs[] >>
-  pairarg_tac >> simp[] >>
-  Cases_on `fr "iz"` >> Cases_on `fr "not"` >> Cases_on `fr "xor"` >>
-  simp[ao_cmp_prefer_iz_zero_def, ao_cmp_prefer_iz_max_def, ao_cmp_prefer_iz_general_def] >>
-  rpt (IF_CASES_TAC >> gvs[])
-QED
-
-Triviality ao_transform_not_add:
-  i.inst_opcode <> ADD ==>
-  EVERY (\j. j.inst_opcode <> ADD) (ao_transform_inst dfg ra lbl idx targets fr i)
-Proof
-  strip_tac >> simp[ao_transform_inst_def] >>
-  qabbrev_tac `i0 = ao_resolve_iszero_inst targets i` >>
-  `i0.inst_opcode <> ADD` by gvs[Abbr `i0`, ao_resolve_iszero_inst_def] >>
-  rpt IF_CASES_TAC >> simp[] >> CASE_TAC >> simp[] >>
-  `!is. EVERY (\j. j.inst_opcode <> ADD) is ==>
-    EVERY (\j. j.inst_opcode <> ADD) (ao_post_flip_result is)` by
-     (recInduct ao_post_flip_result_ind >> simp[ao_post_flip_result_def, SF CONJ_ss] >>
-      rw[] >> fs[ao_post_flip_not_add] >> metis_tac[ao_post_flip_not_add]) >>
-  first_x_assum irule
-  >- metis_tac[ao_peephole_not_add, ao_pre_flip_not_add] >>
-  gvs[ao_opt_producer_def, AllCaseEqs()]
-QED
-
 Triviality ao_inst_no_label_second_add:
   inst_wf i /\ inst_shape_ok_at ShapeO2 i /\ no_second_label_add i /\
   (!v chain op. ALOOKUP (ao_compute_iszero_targets ins) v = SOME chain /\
