@@ -1632,93 +1632,6 @@ QED
 
 (* ===== Pair forms of the texts the three steps feed ===== *)
 
-(* Widens the landed scfg_visit_run_fold by a relation Q on the two runs.
-   Q = scfg_own_sim f takes scfg_chain_visit_step_pair and
-   scfg_bypass_visit_step_pair; Q = \St m us ws. T is the landed text. *)
-Theorem scfg_visit_run_fold_pair:
-  (!us St m. Q St m us []) /\
-  (!n k d d' s t. 2 * SUC n <= k /\ A s t ==>
-    ?us xs vs St m.
-      frame_visits p (trace_blocks p d k C f s) = us ++ vs /\
-      scfg_visit_map us xs St m /\
-      ((frame_visits p (trace_blocks p d' (SUC n) C g t) = xs /\
-        Q St m (us ++ vs) xs) \/
-       ?k' ds u v.
-         2 * n <= k' /\ A u v /\
-         vs = frame_visits p (trace_blocks p ds k' C f u) /\
-         frame_visits p (trace_blocks p d' (SUC n) C g t) =
-           xs ++ frame_visits p (trace_blocks p (SUC d') n C g v) /\
-         xs <> [] /\ ~St (LENGTH xs - 1) /\
-         EVERY (\w. (!R. (visit_step R w).re_vars = R.re_vars) /\
-           (case w of (e,fn,i,z) => dyn_alloc_site i z = NONE))
-           (DROP (SUC (m (LENGTH xs - 1))) us) /\
-         !ys St2 m2.
-           ys = frame_visits p (trace_blocks p (SUC d') n C g v) /\
-           scfg_visit_map vs ys St2 m2 /\ Q St2 m2 vs ys ==>
-           Q (\j. if j < LENGTH xs then St j else St2 (j - LENGTH xs))
-             (\j. if j < LENGTH xs then m j
-                  else LENGTH us + m2 (j - LENGTH xs))
-             (us ++ vs) (xs ++ ys))) ==>
-  !n k d d' s t. 2 * n <= k /\ A s t ==>
-    ?St m.
-      scfg_visit_map (frame_visits p (trace_blocks p d k C f s))
-        (frame_visits p (trace_blocks p d' n C g t)) St m /\
-      Q St m (frame_visits p (trace_blocks p d k C f s))
-        (frame_visits p (trace_blocks p d' n C g t))
-Proof
-  cheat
-QED
-
-(* Widens the landed scfg_fix_phi_visit_fold: the visits so far, us and ws,
-   are extended block by block, with a relation Q on the two runs and one, E,
-   on how they end at the state s reached.
-   Q = scfg_own_sim f and E the end clause of scfg_phi_fold_prefix f s0 take
-   scfg_fix_phi_block_extension.  The landed text is Q = \St m us ws. T, E
-   that both runs are empty or end in a matched visit, from empty runs; its
-   hypothesis on one block joins the runs by scfg_visit_map_append. *)
-Theorem scfg_fix_phi_visit_fold_pair:
-  wf_function f /\ fn_inst_wf f /\ simplify_cfg_fn_ok f /\ all_reachable f /\
-  fn_entry_state f s0 /\
-  (!s bb fuel d us ws St m.
-     scfg_bprefix C f s0 s /\ lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
-     scfg_visit_map us ws St m /\ Q St m us ws /\ E s St m us ws ==>
-    ?u v St' m'.
-      eval_phis s bb.bb_instructions = OK u /\
-      eval_phis s (fix_phis_in_block (pred_labels f bb.bb_label) bb).bb_instructions = OK v /\
-      run_block fuel C (fix_phis_in_block (pred_labels f bb.bb_label) bb) s = run_block fuel C bb s /\
-      scfg_visit_map
-        (us ++ frame_visits p (trace_block p d fuel C f bb
-          (u with vs_inst_idx := phi_prefix_length bb.bb_instructions)))
-        (ws ++ frame_visits p (trace_block p d fuel C (fix_all_phis f)
-          (fix_phis_in_block (pred_labels f bb.bb_label) bb)
-          (v with vs_inst_idx := phi_prefix_length
-            (fix_phis_in_block (pred_labels f bb.bb_label) bb).bb_instructions))) St' m' /\
-      Q St' m'
-        (us ++ frame_visits p (trace_block p d fuel C f bb
-          (u with vs_inst_idx := phi_prefix_length bb.bb_instructions)))
-        (ws ++ frame_visits p (trace_block p d fuel C (fix_all_phis f)
-          (fix_phis_in_block (pred_labels f bb.bb_label) bb)
-          (v with vs_inst_idx := phi_prefix_length
-            (fix_phis_in_block (pred_labels f bb.bb_label) bb).bb_instructions))) /\
-      (!z. run_block fuel C bb s = OK z ==> E z St' m'
-        (us ++ frame_visits p (trace_block p d fuel C f bb
-          (u with vs_inst_idx := phi_prefix_length bb.bb_instructions)))
-        (ws ++ frame_visits p (trace_block p d fuel C (fix_all_phis f)
-          (fix_phis_in_block (pred_labels f bb.bb_label) bb)
-          (v with vs_inst_idx := phi_prefix_length
-            (fix_phis_in_block (pred_labels f bb.bb_label) bb).bb_instructions))))) ==>
-  !fuel d s us ws St m.
-    scfg_bprefix C f s0 s /\
-    scfg_visit_map us ws St m /\ Q St m us ws /\ E s St m us ws ==>
-    ?St' m'.
-      scfg_visit_map (us ++ frame_visits p (trace_blocks p d fuel C f s))
-        (ws ++ frame_visits p (trace_blocks p d fuel C (fix_all_phis f) s)) St' m' /\
-      Q St' m' (us ++ frame_visits p (trace_blocks p d fuel C f s))
-        (ws ++ frame_visits p (trace_blocks p d fuel C (fix_all_phis f) s))
-Proof
-  cheat
-QED
-
 (* Widens the landed scfg_fix_phi_visit_relation by scfg_own_sim and the PHI
    clause, under the landed text's own antecedent, which is also that of
    scfg_fix_phi_block_extension. *)
@@ -1729,7 +1642,32 @@ Theorem scfg_fix_phi_visit_relation_pair:
        ALL_DISTINCT (MAP FST (phi_pairs i.inst_operands))) ==>
   scfg_visit_relation_pair f (fix_all_phis f)
 Proof
-  cheat
+  strip_tac >> simp[scfg_visit_relation_pair_def,simplifyCfgStructTheory.fix_all_phis_entry] >>
+  conj_tac >- (
+    rpt strip_tac >> drule simplifyCfgFixupShapeTheory.scfg_fix_all_phis_inst_mem >>
+    strip_tac >> gvs[] >> first_assum (irule_at Any) >>
+    `PHI <> NOP` by simp[] >> metis_tac[simplifyCfgFixupClosureTheory.scfg_fix_phi_retained_opcode,
+              simplifyCfgPhiBlockSemanticsTheory.scfg_fix_phi_outputs]) >>
+  rpt strip_tac >> qexists_tac `n` >>
+  mp_tac (BETA_RULE (Q.INST [`p` |-> `[]`,`s0` |-> `s`,`C` |-> `C`,
+    `Q` |-> `scfg_own_sim f`, `E` |-> `\z St m us ws. scfg_phi_fold_prefix f s z us ws St m`]
+    scfg_fix_phi_visit_fold_pair)) >>
+  impl_tac >- (
+    simp[] >> map_every qx_gen_tac [`z`,`bb`,`fuel`,`d`,`us`,`ws`,`St`,`m`] >> disch_tac >>
+    mp_tac (Q.INST [`p` |-> `[]`,`s0` |-> `s`,`C` |-> `C`] scfg_fix_phi_block_extension) >>
+    impl_tac >- simp[] >>
+    disch_then (qspecl_then [`z`,`bb`,`fuel`,`d`,`us`,`ws`,`St`,`m`] mp_tac) >>
+    impl_tac >- (asm_rewrite_tac[] >> metis_tac[]) >>
+    simp[GSYM CONJ_ASSOC] >> strip_tac >> qexistsl_tac [`u`,`v`,`St'`,`m'`] >>
+    rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> rpt gen_tac >> disch_tac >> res_tac >> fs[]) >>
+  disch_then (qspecl_then [`n`,`0`,`s`,`[]`,`[]`,`K F`,`I`] mp_tac) >>
+  impl_tac >- simp[simplifyCfgFragmentsTheory.scfg_bprefix_rules,dyn_visit_sim_def,
+                   scfg_own_sim_def,Once own_visit_ghosts_cases] >>
+  fs[dftGasFromListTraceDefsTheory.trace_function_def,fn_entry_state_def,
+     simplifyCfgStructTheory.fix_all_phis_entry] >>
+  `s with <|vs_current_bb := s.vs_current_bb; vs_inst_idx := 0 |> = s` by
+    fs[venomStateTheory.venom_state_component_equality] >>
+  simp[CONJ_ASSOC]
 QED
 
 (* ===== scfg_own_sim along the composition of the pass's steps ===== *)
@@ -2992,7 +2930,38 @@ Theorem scfg_dyn_visit_sim_pair:
         ws = frame_visits [] (trace_function fuel' X' f' s) in
       dyn_visit_sim $= St m us ws /\ scfg_own_sim f St m us ws
 Proof
-  cheat
+  strip_tac >>
+  `scfg_visit_relation_pair f f'` by (
+    match_mp_tac (BETA_RULE (Q.INST [`V` |-> `scfg_visit_relation_pair`] scfg_visit_pass_step_rel)) >>
+    rpt (FIRST (map (MATCH_ACCEPT_TAC o GEN_ALL)
+      [scfg_visit_relation_pair_trans,scfg_restriction_visit_relation_pair,
+       scfg_fix_phi_visit_relation_pair,scfg_visit_relation_pair_refl])
+      ORELSE first_assum ACCEPT_TAC ORELSE conj_tac) >>
+    (fn goal =>
+      let
+        fun norm th = th |> PURE_REWRITE_RULE [LET_THM] |> BETA_RULE |> PURE_REWRITE_RULE [GSYM CONJ_ASSOC]
+        fun clause th = th |> Q.INST
+          [`P` |-> `\f g. !p. MEM p (fn_insts g) /\ p.inst_opcode = PHI ==>
+             ?q. MEM q (fn_insts f) /\ q.inst_opcode = PHI /\ q.inst_outputs = p.inst_outputs`,
+           `Q` |-> `scfg_own_sim`] |> norm
+        fun use th = MATCH_ACCEPT_TAC (norm (GEN_ALL th))
+      in
+        (pure_rewrite_tac [scfg_visit_relation_pair_def,LET_THM] >> BETA_TAC >>
+         pure_rewrite_tac [GSYM CONJ_ASSOC] >>
+         rpt gen_tac >> FIRST (map (MATCH_MP_TAC o GEN_ALL o clause)
+          [scfg_visit_chain_clause_rel,scfg_visit_bypass_clause_rel]) >>
+         rpt (FIRST (map use [REWRITE_RULE [scfg_visit_relation_pair_def] scfg_visit_relation_pair_trans,
+           scfg_chain_phi_outputs,scfg_bypass_phi_outputs,scfg_chain_visit_step_pair,scfg_bypass_visit_step_pair])
+           ORELSE conj_tac) >> simp[scfg_own_sim_def,own_visit_ghosts_nil]) goal
+      end)) >>
+  gen_tac >>
+  `frame_visits [] (trace_function fuel' X' f' s) =
+   frame_visits [] (trace_function fuel' X f' s)` by
+    metis_tac[scfg_frame_trace_ctx_agree] >>
+  pop_assum SUBST1_TAC >>
+  qpat_x_assum `scfg_visit_relation_pair f f'`
+    (mp_tac o CONJUNCT2 o CONJUNCT2 o REWRITE_RULE [scfg_visit_relation_pair_def]) >>
+  disch_then (qspecl_then [`X`,`s`,`fuel'`] mp_tac) >> simp[] >> metis_tac[]
 QED
 
 Theorem scfg_stage_fuel_and_revert:
