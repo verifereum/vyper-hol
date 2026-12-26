@@ -1010,7 +1010,64 @@ Theorem ao_place_inv_exact_reads:
          MEM x (fn_ir_vars f0) ==>
      x NOTIN truthy UNION flipped)
 Proof
-  cheat
+  strip_tac >>
+  qpat_assum `ao_place_inv _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [ao_place_inv_def, ao_fold_shape_def]) >>
+  `!v chn. ALOOKUP live v = SOME chn ==>
+     ALOOKUP (ao_compute_iszero_targets (fn_insts f0)) v = SOME chn` by
+    (rpt strip_tac >> simp_tac bool_ss [GSYM ao_compute_fn_iszero_targets_def] >>
+     irule alookup_filter_distinct >> conj_tac
+     >- fs[wf_ssa_def, ao_compute_fn_iszero_targets_distinct] >>
+     qpat_x_assum `ALOOKUP live _ = SOME _` mp_tac >>
+     asm_simp_tac bool_ss [ao_live_targets_def] >> strip_tac >>
+     goal_assum (drule_at Any)) >>
+  qpat_x_assum `live = _` kall_tac >>
+  `!x. MEM (Var x) (ao_resolve_iszero_inst live i).inst_operands ==>
+       x NOTIN truthy UNION flipped` by
+    (simp_tac (srw_ss()) [ao_resolve_iszero_inst_def, MEM_MAP, PULL_EXISTS] >>
+     rpt gen_tac >> Cases_on `y` >> simp[ao_resolve_iszero_op_def] >>
+     rpt gen_tac >> strip_tac >>
+     rename1 `MEM (Var v) i.inst_operands` >>
+     `v NOTIN truthy UNION flipped` by metis_tac[] >>
+     qpat_x_assum `Var x = _` mp_tac >>
+     Cases_on `ALOOKUP live v` >> fs[IN_UNION] >>
+     rename1 `ALOOKUP live v = SOME chn` >>
+     `i.inst_opcode <> JNZ /\ i.inst_opcode <> ASSERT /\
+       i.inst_opcode <> ASSERT_UNREACHABLE /\ i.inst_opcode <> ISZERO` by
+       fs[is_truthy_inst_def] >>
+     qabbrev_tac `m = 2 - (LENGTH chn - 1) MOD 2` >>
+     asm_simp_tac (srw_ss()) [LET_THM, GSYM (REWRITE_RULE [markerTheory.Abbrev_def]
+       (ASSUME ``Abbrev (m = 2 - (LENGTH chn - 1) MOD 2)``))] >>
+     reverse IF_CASES_TAC >- fs[] >> strip_tac >>
+     `SUC (PRE m) = m` by
+       (`(LENGTH chn - 1) MOD 2 < 2` by simp[] >>
+        unabbrev_all_tac >> decide_tac) >>
+     `ALOOKUP (ao_compute_iszero_targets (fn_insts f0)) v = SOME chn` by metis_tac[] >>
+     drule ao_compute_iszero_targets_adjacent >>
+     disch_then (qspec_then `PRE m` mp_tac) >> simp[] >> strip_tac >>
+     qpat_assum `!i. MEM i (fn_insts f0) /\ _ ==> _` drule_all >>
+     strip_tac >> fs[DISJOINT_DEF, EXTENSION] >> metis_tac[MEM]) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  `fr "xor" = fr "not" /\ ~MEM (SND (fr "not")) (fn_ir_vars f0) /\
+                         ~MEM (SND (fr "iz")) (fn_ir_vars f0)` by
+    (qpat_assum `ao_alloc_fresh _ = _`
+       (strip_assume_tac o MATCH_MP algebraicOptSupplyProofsTheory.ao_alloc_fresh_props) >>
+     qpat_assum `ir_supply_covers_fn supply f0`
+       (strip_assume_tac o BETA_RULE o REWRITE_RULE [ir_supply_covers_fn_def, list_subset_def, EVERY_MEM]) >>
+     asm_simp_tac bool_ss [] >> rpt strip_tac >>
+     qpat_x_assum `!x. MEM x (fn_ir_vars f0) ==> MEM x _` drule >> simp[]) >>
+  `ao_rewrite_layout i fr out` by metis_tac[ao_transform_inst_layout] >>
+  rpt strip_tac >> qpat_x_assum `MEM u out` (strip_assume_tac o REWRITE_RULE [MEM_EL]) >>
+  qpat_x_assum `u = EL _ out` SUBST_ALL_TAC >>
+  qpat_x_assum `out = _` (fn eq => drule_all (REWRITE_RULE [GSYM eq]
+    (Q.INST [`inst` |-> `i`, `targets` |-> `live`]
+       algebraicOptChunkDominanceTheory.ao_transform_inst_chunk_use))) >>
+  strip_tac >- metis_tac[] >>
+  qpat_x_assum `ao_rewrite_layout _ _ _` mp_tac >>
+  simp[ao_rewrite_layout_def, MAP_EQ_CONS, MAP_EQ_NIL, PULL_EXISTS] >>
+  rpt strip_tac >> gvs[] >>
+  rpt (qpat_x_assum `[SND (fr _)] = _.inst_outputs` (assume_tac o SYM)) >>
+  `h = 0 \/ h = 1` by decide_tac >> gvs[]
 QED
 
 (* A truthy instruction sees a variable only through zero or non-zero:
