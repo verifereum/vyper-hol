@@ -2389,7 +2389,38 @@ Theorem scfg_dyn_visit_sim_pair:
         ws = frame_visits [] (trace_function fuel' X' f' s) in
       dyn_visit_sim $= St m us ws /\ scfg_own_sim f St m us ws
 Proof
-  cheat
+  strip_tac >>
+  `scfg_visit_relation_pair f f'` by (
+    match_mp_tac (BETA_RULE (Q.INST [`V` |-> `scfg_visit_relation_pair`] scfg_visit_pass_step_rel)) >>
+    rpt (FIRST (map (MATCH_ACCEPT_TAC o GEN_ALL)
+      [scfg_visit_relation_pair_trans,scfg_restriction_visit_relation_pair,
+       scfg_fix_phi_visit_relation_pair,scfg_visit_relation_pair_refl])
+      ORELSE first_assum ACCEPT_TAC ORELSE conj_tac) >>
+    (fn goal =>
+      let
+        fun norm th = th |> PURE_REWRITE_RULE [LET_THM] |> BETA_RULE |> PURE_REWRITE_RULE [GSYM CONJ_ASSOC]
+        fun clause th = th |> Q.INST
+          [`P` |-> `\f g. !p. MEM p (fn_insts g) /\ p.inst_opcode = PHI ==>
+             ?q. MEM q (fn_insts f) /\ q.inst_opcode = PHI /\ q.inst_outputs = p.inst_outputs`,
+           `Q` |-> `scfg_own_sim`] |> norm
+        fun use th = MATCH_ACCEPT_TAC (norm (GEN_ALL th))
+      in
+        (pure_rewrite_tac [scfg_visit_relation_pair_def,LET_THM] >> BETA_TAC >>
+         pure_rewrite_tac [GSYM CONJ_ASSOC] >>
+         rpt gen_tac >> FIRST (map (MATCH_MP_TAC o GEN_ALL o clause)
+          [scfg_visit_chain_clause_rel,scfg_visit_bypass_clause_rel]) >>
+         rpt (FIRST (map use [REWRITE_RULE [scfg_visit_relation_pair_def] scfg_visit_relation_pair_trans,
+           scfg_chain_phi_outputs,scfg_bypass_phi_outputs,scfg_chain_visit_step_pair,scfg_bypass_visit_step_pair])
+           ORELSE conj_tac) >> simp[scfg_own_sim_def,own_visit_ghosts_nil]) goal
+      end)) >>
+  gen_tac >>
+  `frame_visits [] (trace_function fuel' X' f' s) =
+   frame_visits [] (trace_function fuel' X f' s)` by
+    metis_tac[scfg_frame_trace_ctx_agree] >>
+  pop_assum SUBST1_TAC >>
+  qpat_x_assum `scfg_visit_relation_pair f f'`
+    (mp_tac o CONJUNCT2 o CONJUNCT2 o REWRITE_RULE [scfg_visit_relation_pair_def]) >>
+  disch_then (qspecl_then [`X`,`s`,`fuel'`] mp_tac) >> simp[] >> metis_tac[]
 QED
 
 Theorem scfg_stage_fuel_and_revert:
