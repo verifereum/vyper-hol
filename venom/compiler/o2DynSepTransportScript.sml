@@ -2960,7 +2960,7 @@ Overload scfg_visit_relation_with[local] = Term `\P Q f g.
     Q f St m (frame_visits [] (trace_function k C f s))
       (frame_visits [] (trace_function n C g s))`
 
-(* Wide form of scfg_visit_chain_clause, STATED, NOT PROVED.  The step
+(* Wide form of scfg_visit_chain_clause.  The step
    hypothesis is scfg_chain_visit_step with Q, in the two arms
    scfg_visit_run_fold_pair reads.  It stands above scfg_chain_visit_relation
    because that text is its instance too, at g for f by reflexivity. *)
@@ -3003,32 +3003,28 @@ Theorem scfg_visit_chain_clause_rel:
   scfg_visit_normal (scfg_chain g a b) /\
   scfg_visit_relation_with P Q f (scfg_chain g a b)
 Proof
-  cheat
-QED
-
-Triviality scfg_chain_visit_relation:
-  scfg_visit_normal g /\ lookup_block a.bb_label g.fn_blocks = SOME a /\
-  lookup_block b.bb_label g.fn_blocks = SOME b /\ can_merge_blocks g a b /\
-  (LAST a.bb_instructions).inst_opcode <> DJMP ==>
-  scfg_visit_relation g (scfg_chain g a b)
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >> BETA_TAC >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  mp_tac (Q.INST [`f` |-> `g`] scfg_visit_chain_normal) >>
+  impl_tac >- (BETA_TAC >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (CONJUNCTS_THEN assume_tac) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qpat_assum `!f g h. _` (qspecl_then [`f`,`g`,`scfg_chain g a b`] match_mp_tac) >>
+  conj_tac >- (BETA_TAC >> asm_rewrite_tac[] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `first_block_no_preds g` by
     fs[scfg_reachuses_inv_def] >>
   `fn_entry_label g <> SOME b.bb_label` by metis_tac[simplifyCfgMergeStaticTheory.scfg_merge_not_entry] >>
   `fn_entry_label (scfg_chain g a b) = fn_entry_label g` by
-    simp[scfg_chain_def,simplifyCfgMergeStaticTheory.scfg_chain_entry] >>
-  conj_tac >- first_assum ACCEPT_TAC >> rpt strip_tac >>
-  mp_tac (BETA_RULE (Q.INST [`f` |-> `g`,`g` |-> `scfg_chain g a b`,`p` |-> `[]`,
+    metis_tac[scfg_chain_def,simplifyCfgMergeStaticTheory.scfg_chain_entry] >>
+  BETA_TAC >> conj_tac >- first_assum ACCEPT_TAC >> conj_tac >- metis_tac[] >> rpt strip_tac >>
+  mp_tac ((Q.INST [`f` |-> `g`,`g` |-> `scfg_chain g a b`,`p` |-> `[]`,
     `A` |-> `\u v. scfg_bprefix C g s u /\ ~u.vs_halted /\ scfg_chain_exit a b u v`]
-    scfg_visit_run_fold)) >>
+    (Q.GEN `Q` scfg_visit_run_fold_pair)) |> Q.SPEC `Q (g:ir_function)` |> BETA_RULE) >>
   impl_tac >-
-    (rpt strip_tac >> BETA_TAC >> REWRITE_TAC [CONJ_ASSOC] >>
-     rename1 `scfg_bprefix C g s cur` >>
-     mp_tac (Q.INST [`f` |-> `g`,`s0` |-> `s`,`s` |-> `cur`,`p` |-> `[]`]
-       scfg_chain_visit_step) >>
-     impl_tac >- (BETA_TAC >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-     simp[CONJ_ASSOC]) >>
+    (conj_tac >- (rpt gen_tac >> first_x_assum MATCH_ACCEPT_TAC) >> map_every qx_gen_tac [`n1`,`k`,`d`,`d'`,`cur`,`t`] >> strip_tac >>
+     qpat_assum `!f a b C s0 s t n k p d e. _` (qspecl_then
+       [`g`,`a`,`b`,`C`,`s`,`cur`,`t`,`n1`,`k`,`[]:(num # num) list`,`d`,`d'`] mp_tac) >>
+     impl_tac >- (BETA_TAC >> rpt conj_tac >> first_assum ACCEPT_TAC) >> simp[CONJ_ASSOC]) >>
   disch_then (qspecl_then [`n`,`2*n`,`0`,`0`,`s`,`s`] mp_tac) >>
   impl_tac >- (simp[scfg_bprefix_rules,scfg_chain_exit_def,scfg_payload_def,scfg_ctrl_def] >>
      fs[fn_entry_state_def]) >>
@@ -3044,21 +3040,30 @@ Proof
   BETA_TAC >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
+Triviality scfg_chain_visit_relation:
+  scfg_visit_normal g /\ lookup_block a.bb_label g.fn_blocks = SOME a /\
+  lookup_block b.bb_label g.fn_blocks = SOME b /\ can_merge_blocks g a b /\
+  (LAST a.bb_instructions).inst_opcode <> DJMP ==>
+  scfg_visit_relation g (scfg_chain g a b)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >> mp_tac (PURE_REWRITE_RULE [AND_CLAUSES,FORALL_SIMP,IMP_CLAUSES] (BETA_RULE (Q.INST
+    [`f` |-> `g`,`P` |-> `\f g. T`,`Q` |-> `\f St m us ws. T`] scfg_visit_chain_clause_rel))) >>
+  impl_tac >- (conj_tac >- MATCH_ACCEPT_TAC (BETA_RULE scfg_visit_relation_trans) >>
+    MATCH_ACCEPT_TAC (SIMP_RULE bool_ss [] (BETA_RULE scfg_chain_visit_step))) >>
+  impl_tac >- (conj_tac >- (BETA_TAC >> rpt conj_tac >> first_assum ACCEPT_TAC) >> conj_tac >- MATCH_ACCEPT_TAC (BETA_RULE scfg_visit_relation_refl) >> asm_rewrite_tac[]) >> simp[]
+QED
+
 Theorem scfg_visit_chain_clause:
   scfg_visit_normal g /\ scfg_visit_relation f g /\
   lookup_block a.bb_label g.fn_blocks = SOME a /\
   lookup_block b.bb_label g.fn_blocks = SOME b /\ can_merge_blocks g a b ==>
   scfg_visit_normal (scfg_chain g a b) /\ scfg_visit_relation f (scfg_chain g a b)
 Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  mp_tac (Q.INST [`f` |-> `g`] scfg_visit_chain_normal) >>
-  impl_tac >- (BETA_TAC >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  disch_then (CONJUNCTS_THEN assume_tac) >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  match_mp_tac (Q.INST [`g` |-> `g`] scfg_visit_relation_trans) >>
-  conj_tac >- (BETA_TAC >> conj_tac >> first_assum ACCEPT_TAC) >>
-  match_mp_tac scfg_chain_visit_relation >>
-  BETA_TAC >> rpt conj_tac >> first_assum ACCEPT_TAC
+  mp_tac (PURE_REWRITE_RULE [AND_CLAUSES,FORALL_SIMP,IMP_CLAUSES] (BETA_RULE (Q.INST
+    [`P` |-> `\f g. T`,`Q` |-> `\f St m us ws. T`] scfg_visit_chain_clause_rel))) >>
+  impl_tac >- (conj_tac >- MATCH_ACCEPT_TAC (BETA_RULE scfg_visit_relation_trans) >>
+    MATCH_ACCEPT_TAC (SIMP_RULE bool_ss [] (BETA_RULE scfg_chain_visit_step))) >>
+  disch_then ACCEPT_TAC
 QED
 
 Triviality scfg_bypass_block_visit_pair:
@@ -3478,7 +3483,7 @@ Proof
 QED
 
 
-(* Wide form of scfg_visit_bypass_clause, STATED, NOT PROVED.  The step
+(* Wide form of scfg_visit_bypass_clause.  The step
    hypothesis is scfg_bypass_visit_step with Q, in the same two arms. *)
 Theorem scfg_visit_bypass_clause_rel:
   (!f us St m. Q f St m us []) /\
@@ -3522,35 +3527,25 @@ Theorem scfg_visit_bypass_clause_rel:
   try_bypass g lm a succs = (h,lm',T) ==>
   scfg_visit_normal h /\ scfg_visit_relation_with P Q f h
 Proof
-  cheat
-QED
-
-Theorem scfg_visit_bypass_clause:
-  scfg_visit_normal g /\ scfg_visit_relation f g /\
-  lookup_block a.bb_label g.fn_blocks = SOME a /\
-  try_bypass g lm a succs = (h,lm',T) ==>
-  scfg_visit_normal h /\ scfg_visit_relation f h
-Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   mp_tac (Q.INST [`f` |-> `g`,`g` |-> `h`] scfg_visit_bypass_normal) >>
   impl_tac >- (BETA_TAC >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >> conj_tac >- first_assum ACCEPT_TAC >>
-  match_mp_tac (Q.INST [`g` |-> `g`] scfg_visit_relation_trans) >>
-  conj_tac >- (BETA_TAC >> conj_tac >> first_assum ACCEPT_TAC) >>
+  qpat_assum `!f g h. _` (qspecl_then [`f`,`g`,`h`] match_mp_tac) >>
+  conj_tac >- (BETA_TAC >> asm_rewrite_tac[] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `wf_function h /\ first_block_no_preds g` by fs[scfg_reachuses_inv_def] >>
   `fn_entry_label g <> SOME b.bb_label` by metis_tac[simplifyCfgBypassStaticTheory.scfg_bypass_not_entry] >>
   `fn_entry_label h = fn_entry_label g` by metis_tac[simplifyCfgBypassStaticTheory.scfg_bypass_entry] >>
-  BETA_TAC >> conj_tac >- first_assum ACCEPT_TAC >> rpt strip_tac >>
-  mp_tac (BETA_RULE (Q.INST [`f` |-> `g`,`g` |-> `h`,`p` |-> `[]`,
+  BETA_TAC >> conj_tac >- first_assum ACCEPT_TAC >> conj_tac >- metis_tac[] >> rpt strip_tac >>
+  mp_tac ((Q.INST [`f` |-> `g`,`g` |-> `h`,`p` |-> `[]`,
     `A` |-> `\u v. scfg_bprefix C g s u /\ ~u.vs_halted /\ u.vs_inst_idx = 0 /\ scfg_bypass_aligned a b u v`]
-    scfg_visit_run_fold)) >>
+    (Q.GEN `Q` scfg_visit_run_fold_pair)) |> Q.SPEC `Q (g:ir_function)` |> BETA_RULE) >>
   impl_tac >-
-    (rpt strip_tac >> BETA_TAC >> REWRITE_TAC [CONJ_ASSOC] >>
-     rename1 `scfg_bprefix C g s cur` >>
-     mp_tac (Q.INST [`f` |-> `g`,`g` |-> `h`,`s0` |-> `s`,`s` |-> `cur`,`p` |-> `[]`]
-       scfg_bypass_visit_step) >>
-     impl_tac >- (BETA_TAC >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-     simp[CONJ_ASSOC]) >>
+    (conj_tac >- (rpt gen_tac >> first_x_assum MATCH_ACCEPT_TAC) >> map_every qx_gen_tac [`n1`,`k`,`d`,`d'`,`cur`,`t`] >> strip_tac >>
+     qpat_assum `!f g a b lm lm' dest C s0 s t n k p d e. _` (qspecl_then
+       [`g`,`h`,`a`,`b`,`lm`,`lm'`,`dest`,`C`,`s`,`cur`,`t`,`n1`,`k`,`[]:(num # num) list`,`d`,`d'`] mp_tac) >>
+     impl_tac >- (BETA_TAC >> rpt conj_tac >> first_assum ACCEPT_TAC) >> simp[CONJ_ASSOC]) >>
   disch_then (qspecl_then [`n`,`2*n`,`0`,`0`,`s`,`s`] mp_tac) >>
   impl_tac >- (simp[scfg_bprefix_rules,simplifyCfgBypassEntryTheory.scfg_bypass_aligned_def,scfg_ctrl_def] >>
     fs[fn_entry_state_def,venomStateTheory.venom_state_component_equality]) >>
@@ -3564,6 +3559,19 @@ Proof
       qpat_assum `s with <| vs_current_bb := s.vs_current_bb; vs_inst_idx := 0 |> = s`
         (fn th3 => simp_tac (srw_ss()) [trace_function_def,th,th2,th3]))) >>
   BETA_TAC >> rpt conj_tac >> first_assum ACCEPT_TAC
+QED
+
+Theorem scfg_visit_bypass_clause:
+  scfg_visit_normal g /\ scfg_visit_relation f g /\
+  lookup_block a.bb_label g.fn_blocks = SOME a /\
+  try_bypass g lm a succs = (h,lm',T) ==>
+  scfg_visit_normal h /\ scfg_visit_relation f h
+Proof
+  mp_tac (PURE_REWRITE_RULE [AND_CLAUSES,FORALL_SIMP,IMP_CLAUSES] (BETA_RULE (Q.INST
+    [`P` |-> `\f g. T`,`Q` |-> `\f St m us ws. T`] scfg_visit_bypass_clause_rel))) >>
+  impl_tac >- (conj_tac >- MATCH_ACCEPT_TAC (BETA_RULE scfg_visit_relation_trans) >>
+    MATCH_ACCEPT_TAC (SIMP_RULE bool_ss [] (BETA_RULE scfg_bypass_visit_step))) >>
+  disch_then ACCEPT_TAC
 QED
 
 (* A successful non-INVOKE prefix contributes visits even if its
@@ -4094,13 +4102,25 @@ Overload scfg_collapse_closed[local] = Term `\V.
      try_bypass g lm a succs = (h,lm',T) ==>
      scfg_visit_normal h /\ V f h)`
 
-(* Wide form of scfg_visit_phi_repair, STATED, NOT PROVED. *)
+(* Wide form of scfg_visit_phi_repair. *)
 Theorem scfg_visit_phi_repair_rel:
   scfg_repair_closed V /\ scfg_visit_static f ==>
   scfg_visit_normal (fix_all_phis (remove_unreachable_blocks f)) /\
   V f (fix_all_phis (remove_unreachable_blocks f))
 Proof
-  cheat
+  disch_then (CONJUNCTS_THEN2 strip_assume_tac assume_tac) >> conj_tac
+  >- (match_mp_tac scfg_visit_repair_normal >> first_assum ACCEPT_TAC) >> pop_assum strip_assume_tac >>
+  `wf_function f /\ fn_inst_wf f /\ scfg_phi_safe f /\ fn_defs_reach_uses f` by fs[scfg_reachuses_inv_def] >>
+  `ssa_form f /\ (!i. MEM i (fn_insts f) /\ i.inst_opcode = PHI ==>
+    ALL_DISTINCT (MAP FST (phi_pairs i.inst_operands)))` by
+    (fs[venomWeakSsaDefsTheory.ssa_weak_def,unitLabelMapIdentityTheory.fn_insts_MEM] >> metis_tac[]) >>
+  qpat_assum `!f g h. _` (qspec_then `f` (qspec_then `remove_unreachable_blocks f` match_mp_tac)) >>
+  conj_tac >- (first_x_assum irule >> simp[]) >>
+  first_x_assum irule >>
+  simp[remove_unreachable_blocks_wf,remove_unreachable_blocks_fn_inst_wf,
+    remove_unreachable_blocks_reachable,remove_unreachable_blocks_ssa,simplify_cfg_fn_ok_phi_safe,
+    remove_unreachable_blocks_phi_safe,simplifyCfgDataflowTheory.remove_unreachable_blocks_defs_reach_uses] >>
+  metis_tac[BETA_RULE simplifyCfgPhiLabelsTheory.remove_unreachable_blocks_phi_distinct]
 QED
 
 Theorem scfg_visit_phi_repair:
@@ -4108,28 +4128,32 @@ Theorem scfg_visit_phi_repair:
   scfg_visit_normal (fix_all_phis (remove_unreachable_blocks f)) /\
   scfg_visit_relation f (fix_all_phis (remove_unreachable_blocks f))
 Proof
-  disch_tac >> conj_tac
-  >- (match_mp_tac scfg_visit_repair_normal >> first_assum ACCEPT_TAC) >> pop_assum strip_assume_tac >>
-  `wf_function f /\ fn_inst_wf f /\ scfg_phi_safe f /\ fn_defs_reach_uses f` by fs[scfg_reachuses_inv_def] >>
-  `ssa_form f /\ (!i. MEM i (fn_insts f) /\ i.inst_opcode = PHI ==>
-    ALL_DISTINCT (MAP FST (phi_pairs i.inst_operands)))` by
-    (fs[venomWeakSsaDefsTheory.ssa_weak_def,unitLabelMapIdentityTheory.fn_insts_MEM] >> metis_tac[]) >>
-  match_mp_tac (Q.INST [`g` |-> `remove_unreachable_blocks f`] scfg_visit_relation_trans) >>
-  conj_tac >- (match_mp_tac scfg_restriction_visit_relation >> simp[]) >>
-  match_mp_tac scfg_fix_phi_visit_relation >>
-  simp[remove_unreachable_blocks_wf,remove_unreachable_blocks_fn_inst_wf,
-    remove_unreachable_blocks_reachable,remove_unreachable_blocks_ssa,simplify_cfg_fn_ok_phi_safe,
-    remove_unreachable_blocks_phi_safe,simplifyCfgDataflowTheory.remove_unreachable_blocks_defs_reach_uses] >>
-  metis_tac[BETA_RULE simplifyCfgPhiLabelsTheory.remove_unreachable_blocks_phi_distinct]
+  disch_tac >> match_mp_tac (BETA_RULE (Q.INST [`V` |-> `scfg_visit_relation`] scfg_visit_phi_repair_rel)) >>
+  rpt (FIRST (map (MATCH_ACCEPT_TAC o GEN_ALL o BETA_RULE)
+    [scfg_visit_relation_trans,scfg_restriction_visit_relation,scfg_fix_phi_visit_relation,
+     scfg_visit_relation_refl,scfg_visit_chain_clause,scfg_visit_bypass_clause]) ORELSE first_assum ACCEPT_TAC ORELSE conj_tac) >> asm_rewrite_tac[]
 QED
 
-(* Wide form of scfg_visit_collapse, STATED, NOT PROVED. *)
+(* Wide form of scfg_visit_collapse. *)
 Theorem scfg_visit_collapse_rel:
   scfg_collapse_closed V /\ scfg_visit_normal f ==>
   scfg_visit_normal (FST (collapse_dfs f lm vis lbl)) /\
   V f (FST (collapse_dfs f lm vis lbl))
 Proof
-  cheat
+  disch_then (CONJUNCTS_THEN2 strip_assume_tac assume_tac) >>
+  mp_tac (BETA_RULE (Q.SPEC `\g. scfg_visit_normal g /\ V (f:ir_function) g`
+    collapse_property_joint)) >>
+  impl_tac
+  >- (conj_tac
+      >- (rpt gen_tac >> disch_tac >> pure_rewrite_tac[GSYM scfg_chain_def] >>
+          qpat_assum `!f g a b. _ ==> _` (mp_tac o Q.SPECL [`f`,`func`,`a`,`b`]) >>
+          impl_tac >- (pop_assum (mp_tac o BETA_RULE) >> pure_rewrite_tac[GSYM CONJ_ASSOC] >> disch_then ACCEPT_TAC) >> BETA_TAC >> disch_then ACCEPT_TAC) >>
+      rpt gen_tac >> disch_tac >>
+      qpat_assum `!f g h a lm lm2 succs. _ ==> _` (mp_tac o Q.SPECL [`f`,`func`,`func'`,`a`,`lm`,`lm'`,`succs`]) >>
+      impl_tac >- (pop_assum (mp_tac o BETA_RULE) >> pure_rewrite_tac[GSYM CONJ_ASSOC] >> disch_then ACCEPT_TAC) >> BETA_TAC >> disch_then ACCEPT_TAC) >>
+  disch_then (qspecl_then [`f`,`lm`,`vis`,`lbl`] mp_tac o CONJUNCT1) >>
+  impl_tac >- (conj_tac >- first_assum ACCEPT_TAC >> first_x_assum MATCH_ACCEPT_TAC) >>
+  simp[]
 QED
 
 Triviality scfg_visit_collapse:
@@ -4137,71 +4161,52 @@ Triviality scfg_visit_collapse:
   scfg_visit_normal (FST (collapse_dfs f lm vis lbl)) /\
   scfg_visit_relation f (FST (collapse_dfs f lm vis lbl))
 Proof
-  disch_tac >>
-  mp_tac (BETA_RULE (Q.SPEC `\g. scfg_visit_normal g /\ scfg_visit_relation f g`
-    collapse_property_joint)) >>
-  impl_tac
-  >- (conj_tac
-      >- (rpt gen_tac >> disch_tac >> pure_rewrite_tac[GSYM scfg_chain_def] >>
-          mp_tac (BETA_RULE (Q.INST [`g` |-> `func`] scfg_visit_chain_clause)) >>
-          impl_tac >- (pop_assum mp_tac >> pure_rewrite_tac[GSYM CONJ_ASSOC] >> disch_then ACCEPT_TAC) >> disch_then ACCEPT_TAC) >>
-      rpt gen_tac >> disch_tac >>
-      mp_tac (BETA_RULE (Q.INST [`g` |-> `func`,`h` |-> `func'`] scfg_visit_bypass_clause)) >>
-      impl_tac >- (pop_assum mp_tac >> pure_rewrite_tac[GSYM CONJ_ASSOC] >> disch_then ACCEPT_TAC) >> disch_then ACCEPT_TAC) >>
-  disch_then (qspecl_then [`f`,`lm`,`vis`,`lbl`] mp_tac o CONJUNCT1) >>
-  impl_tac >- (conj_tac >- first_assum ACCEPT_TAC >> MATCH_ACCEPT_TAC (BETA_RULE scfg_visit_relation_refl)) >>
-  simp[]
+  disch_tac >> match_mp_tac (BETA_RULE (Q.INST [`V` |-> `scfg_visit_relation`] scfg_visit_collapse_rel)) >>
+  rpt (FIRST (map (MATCH_ACCEPT_TAC o GEN_ALL o BETA_RULE)
+    [scfg_visit_relation_trans,scfg_restriction_visit_relation,scfg_fix_phi_visit_relation,
+     scfg_visit_relation_refl,scfg_visit_chain_clause,scfg_visit_bypass_clause]) ORELSE first_assum ACCEPT_TAC ORELSE conj_tac) >> asm_rewrite_tac[]
 QED
 
-(* Wide form of scfg_visit_round, STATED, NOT PROVED. *)
+(* Wide form of scfg_visit_round. *)
 Theorem scfg_visit_round_rel:
   scfg_repair_closed V /\ scfg_collapse_closed V /\ scfg_visit_static f ==>
   scfg_visit_static (FST (simplify_cfg_round_with_labels f)) /\
   V f (FST (simplify_cfg_round_with_labels f))
 Proof
-  cheat
-QED
-
-Triviality scfg_visit_round:
-  scfg_visit_static f ==>
-  scfg_visit_static (FST (simplify_cfg_round_with_labels f)) /\
-  scfg_visit_relation f (FST (simplify_cfg_round_with_labels f))
-Proof
-  disch_tac >>
-  `wf_function f` by fs[scfg_reachuses_inv_def] >>
+  strip_tac >>
+  `wf_function f` by metis_tac[scfg_reachuses_inv_def] >>
   qabbrev_tac `pre = fix_all_phis (remove_unreachable_blocks f)` >>
-  SUBGOAL_THEN (Term `scfg_visit_normal pre /\ scfg_visit_relation f pre`)
+  SUBGOAL_THEN (Term `scfg_visit_normal pre /\ V (f:ir_function) (pre:ir_function)`)
     (CONJUNCTS_THEN2 assume_tac assume_tac)
-  >- (qunabbrev_tac `pre` >> match_mp_tac scfg_visit_phi_repair >> first_assum ACCEPT_TAC) >>
+  >- (qunabbrev_tac `pre` >> match_mp_tac scfg_visit_phi_repair_rel >> rpt (first_assum ACCEPT_TAC ORELSE conj_tac) >> qexists_tac `P` >> asm_rewrite_tac[]) >>
   Cases_on `fn_entry_label f`
   >- (Cases_on `f.fn_blocks` >> fs[wf_function_def,fn_has_entry_def,venomInstTheory.fn_entry_label_def,venomInstTheory.entry_block_def]) >>
   rename1 `fn_entry_label f = SOME entry` >>
   Cases_on `collapse_dfs pre [] [] entry` >> PairCases_on `r` >>
   rename1 `collapse_dfs pre [] [] entry = (post,lm,vis)` >>
-  SUBGOAL_THEN (Term `scfg_visit_normal post /\ scfg_visit_relation pre post`)
+  SUBGOAL_THEN (Term `scfg_visit_normal post /\ V (pre:ir_function) (post:ir_function)`)
     (CONJUNCTS_THEN2 assume_tac assume_tac)
-  >- (mp_tac (Q.INST [`f` |-> `pre`,`lm` |-> `[]`,`vis` |-> `[]`,`lbl` |-> `entry`]
-      scfg_visit_collapse) >> impl_tac >- first_assum ACCEPT_TAC >>
+  >- (mp_tac (Q.INST [`f` |-> `pre:ir_function`,`lm` |-> `[]`,`vis` |-> `[]`,`lbl` |-> `entry`]
+      scfg_visit_collapse_rel) >> impl_tac >- (rpt (first_assum ACCEPT_TAC ORELSE conj_tac)) >>
       qpat_assum `collapse_dfs pre [] [] entry = _`
         (fn th => pure_rewrite_tac[th,pairTheory.FST]) >> disch_then ACCEPT_TAC) >>
   `subst_block_labels_fn lm post = post` by
     (irule collapse_dfs_subst_identity_jnz >> qexistsl_tac [`pre`,`entry`,`[]`,`vis`] >>
-     fs[scfg_reachuses_inv_def]) >>
+     qpat_assum `scfg_visit_normal pre` mp_tac >> BETA_TAC >> pure_rewrite_tac[scfg_reachuses_inv_def] >> strip_tac >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `FST (simplify_cfg_round_with_labels f) = fix_all_phis (remove_unreachable_blocks post)` by
     (pure_rewrite_tac[simplify_cfg_round_with_labels_def] >>
      qpat_assum `Abbrev (pre = _)`
        (fn th => simp[GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)])) >>
   pop_assum SUBST1_TAC >>
-  mp_tac (Q.INST [`f` |-> `post`] scfg_visit_phi_repair) >>
-  impl_tac >- qpat_assum `scfg_visit_normal post`
-    (ACCEPT_TAC o MATCH_MP (BETA_RULE scfg_visit_normal_static)) >>
+  mp_tac (Q.INST [`f` |-> `post`] scfg_visit_phi_repair_rel) >>
+  impl_tac >- (conj_tac >- (rpt (first_assum ACCEPT_TAC ORELSE conj_tac)) >> qpat_assum `scfg_visit_normal post`
+    (ACCEPT_TAC o MATCH_MP (BETA_RULE scfg_visit_normal_static))) >>
   disch_then (fn th => conj_tac >-
     ACCEPT_TAC (MATCH_MP (BETA_RULE scfg_visit_normal_static) (CONJUNCT1 th)) >>
     assume_tac (CONJUNCT2 th)) >>
-  mp_tac (Q.INST [`g` |-> `post`,`h` |-> `fix_all_phis (remove_unreachable_blocks post)`]
-     scfg_visit_relation_trans) >>
+  qpat_assum `!f g h. V f g /\ V g h ==> V f h` (fn tr => mp_tac (Q.SPECL [`f`,`post`,`fix_all_phis (remove_unreachable_blocks post)`] tr)) >>
   impl_tac >- (conj_tac >-
-    (mp_tac (Q.INST [`g` |-> `pre`,`h` |-> `post`] scfg_visit_relation_trans) >>
+    (qpat_assum `!f g h. V f g /\ V g h ==> V f h` (fn tr => mp_tac (Q.SPECL [`f`,`pre`,`post`] tr)) >>
      impl_tac >- (conj_tac >> qpat_assum `fn_entry_label f = SOME entry`
        (fn th => pure_rewrite_tac[th]) >> first_assum ACCEPT_TAC) >> disch_then ACCEPT_TAC) >>
     first_assum ACCEPT_TAC) >>
@@ -4209,44 +4214,57 @@ Proof
   disch_then ACCEPT_TAC
 QED
 
-(* Wide form of scfg_visit_iter, STATED, NOT PROVED. *)
+Triviality scfg_visit_round:
+  scfg_visit_static f ==>
+  scfg_visit_static (FST (simplify_cfg_round_with_labels f)) /\
+  scfg_visit_relation f (FST (simplify_cfg_round_with_labels f))
+Proof
+  disch_tac >> match_mp_tac (BETA_RULE (Q.INST [`V` |-> `scfg_visit_relation`] scfg_visit_round_rel)) >>
+  rpt (FIRST (map (MATCH_ACCEPT_TAC o GEN_ALL o BETA_RULE)
+    [scfg_visit_relation_trans,scfg_restriction_visit_relation,scfg_fix_phi_visit_relation,
+     scfg_visit_relation_refl,scfg_visit_chain_clause,scfg_visit_bypass_clause]) ORELSE first_assum ACCEPT_TAC ORELSE conj_tac) >> asm_rewrite_tac[]
+QED
+
+(* Wide form of scfg_visit_iter. *)
 Theorem scfg_visit_iter_rel:
   scfg_repair_closed V /\ scfg_collapse_closed V ==>
   !n f. scfg_visit_static f ==>
   V f (FST (simplify_cfg_iter_with_labels n f))
 Proof
-  cheat
+  strip_tac >> Induct >- asm_rewrite_tac[simplify_cfg_iter_with_labels_def,pairTheory.FST] >>
+  gen_tac >> disch_tac >>
+  Cases_on `simplify_cfg_round_with_labels f` >>
+  rename1 `simplify_cfg_round_with_labels f = (mid,lm)` >>
+  Cases_on `mid.fn_blocks = f.fn_blocks`
+  >- (qpat_assum `simplify_cfg_round_with_labels f = _` (fn th => pure_once_rewrite_tac[simplify_cfg_iter_with_labels_def] >> pure_rewrite_tac[th,LET_THM,pairTheory.FST,pairTheory.SND] >> BETA_TAC) >> pure_rewrite_tac[pairTheory.UNCURRY_DEF,pairTheory.FST,pairTheory.SND] >> BETA_TAC >> asm_rewrite_tac[] >> first_assum MATCH_ACCEPT_TAC) >>
+  SUBGOAL_THEN (Term `scfg_visit_static mid /\ V (f:ir_function) (mid:ir_function)`)
+    (CONJUNCTS_THEN2 assume_tac assume_tac)
+  >- (mp_tac (Q.INST [`f` |-> `f`] scfg_visit_round_rel) >> impl_tac >- (rpt (first_assum ACCEPT_TAC ORELSE conj_tac)) >>
+      qpat_assum `simplify_cfg_round_with_labels f = _`
+        (fn th => pure_rewrite_tac[th,pairTheory.FST]) >> disch_then ACCEPT_TAC) >>
+  SUBGOAL_THEN (Term `(V:ir_function -> ir_function -> bool) (mid:ir_function) (FST (simplify_cfg_iter_with_labels n mid))`) assume_tac
+  >- (qpat_assum `!g. scfg_visit_static g ==> _` (qspec_then `mid` match_mp_tac) >> first_assum ACCEPT_TAC) >>
+  `FST (simplify_cfg_iter_with_labels (SUC n) f) =
+   FST (simplify_cfg_iter_with_labels n mid)` by
+    (qpat_assum `simplify_cfg_round_with_labels f = _` (fn th => pure_once_rewrite_tac[simplify_cfg_iter_with_labels_def] >> pure_rewrite_tac[th,LET_THM,pairTheory.UNCURRY_DEF,pairTheory.FST,pairTheory.SND] >> BETA_TAC) >>
+     Cases_on `simplify_cfg_iter_with_labels n mid` >> simp[]) >>
+  pop_assum SUBST1_TAC >>
+  qpat_assum `!f g h. V f g /\ V g h ==> V f h` (fn tr => match_mp_tac (Q.SPECL [`f`,`mid`,`FST (simplify_cfg_iter_with_labels n mid)`] tr)) >>
+  conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Triviality scfg_visit_iter:
   !n f. scfg_visit_static f ==>
   scfg_visit_relation f (FST (simplify_cfg_iter_with_labels n f))
 Proof
-  Induct >- simp[simplify_cfg_iter_with_labels_def,scfg_visit_relation_refl] >>
-  gen_tac >> disch_tac >>
-  Cases_on `simplify_cfg_round_with_labels f` >>
-  rename1 `simplify_cfg_round_with_labels f = (mid,lm)` >>
-  Cases_on `mid.fn_blocks = f.fn_blocks`
-  >- simp[simplify_cfg_iter_with_labels_def,scfg_visit_relation_refl] >>
-  SUBGOAL_THEN (Term `scfg_visit_static mid /\ scfg_visit_relation f mid`)
-    (CONJUNCTS_THEN2 assume_tac assume_tac)
-  >- (mp_tac scfg_visit_round >> impl_tac >- first_assum ACCEPT_TAC >>
-      qpat_assum `simplify_cfg_round_with_labels f = _`
-        (fn th => pure_rewrite_tac[th,pairTheory.FST]) >> disch_then ACCEPT_TAC) >>
-  SUBGOAL_THEN (Term `scfg_visit_relation mid (FST (simplify_cfg_iter_with_labels n mid))`) assume_tac
-  >- (first_x_assum (qspec_then `mid` match_mp_tac) >> first_assum ACCEPT_TAC) >>
-  `FST (simplify_cfg_iter_with_labels (SUC n) f) =
-   FST (simplify_cfg_iter_with_labels n mid)` by
-    (simp[simplify_cfg_iter_with_labels_def] >>
-     Cases_on `simplify_cfg_iter_with_labels n mid` >> simp[]) >>
-  pop_assum SUBST1_TAC >>
-  match_mp_tac (Q.INST [`g` |-> `mid`] scfg_visit_relation_trans) >>
-  conj_tac >> first_assum ACCEPT_TAC
+  match_mp_tac (BETA_RULE (Q.INST [`V` |-> `scfg_visit_relation`] scfg_visit_iter_rel)) >>
+  rpt (FIRST (map (MATCH_ACCEPT_TAC o GEN_ALL o BETA_RULE)
+    [scfg_visit_relation_trans,scfg_restriction_visit_relation,scfg_fix_phi_visit_relation,
+     scfg_visit_relation_refl,scfg_visit_chain_clause,scfg_visit_bypass_clause]) ORELSE first_assum ACCEPT_TAC ORELSE conj_tac) >> asm_rewrite_tac[]
 QED
 
 (* Wide form of the part of scfg_dyn_visit_sim before the change of context:
-   the step's shape gives scfg_visit_static and the iteration.  STATED, NOT
-   PROVED. *)
+   the step's shape gives scfg_visit_static and the iteration. *)
 Theorem scfg_visit_pass_step_rel:
   scfg_repair_closed V /\ scfg_collapse_closed V /\
   fn_pass_step rpolicy (CFP_Simple VP_SimplifyCFG) observed sp f out /\
@@ -4254,7 +4272,26 @@ Theorem scfg_visit_pass_step_rel:
   o1_fn_shape_at ShapeO2 X f /\ ssa_weak f /\ scfg_djmp_inv F f ==>
   V f f'
 Proof
-  cheat
+  disch_then (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac strip_assume_tac)) >>
+  `f' = simplify_cfg_fn f` by metis_tac[simplify_cfg_pass_step_function] >>
+  `wf_function f /\ fn_inst_wf f /\ first_block_no_preds f /\ first_block_no_phi f /\
+   EVERY o2_label_positions_ok (fn_insts f)` by
+    (qpat_x_assum `o1_fn_shape_at _ _ _` mp_tac >>
+     simp[o1_fn_shape_at_def,fn_shape_ok_at_def,inst_shape_ok_at_def,EVERY_MEM] >>
+     strip_tac >> asm_rewrite_tac[]) >>
+  `simplify_cfg_fn_ok f` by metis_tac[o2ScfgDjumpSccpShapeTheory.scfg_fn_ok_weak_ssa] >>
+  `scfg_reachuses_inv f` by
+    (qpat_assum `simplify_cfg_fn_ok f` (strip_assume_tac o REWRITE_RULE [simplify_cfg_fn_ok_phi_safe]) >>
+     simp[scfg_reachuses_inv_def,o2_label_positions_ok_jnz_condition_ok]) >>
+  SUBGOAL_THEN (Term `scfg_table_protection f`) assume_tac
+  >- (match_mp_tac (Q.INST [`local` |-> `F`] scfg_djmp_inv_table_protection) >> first_assum ACCEPT_TAC) >>
+  SUBGOAL_THEN (Term `(V:ir_function -> ir_function -> bool) f f'`) assume_tac
+  >- (qpat_assum `f' = simplify_cfg_fn f`
+       (fn th => pure_rewrite_tac[th,simplify_cfg_fn_def,simplify_cfg_fn_with_labels_def]) >>
+      mp_tac scfg_visit_iter_rel >> impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
+      disch_then (match_mp_tac o SPEC_ALL) >> BETA_TAC >>
+      rpt (first_assum ACCEPT_TAC ORELSE conj_tac)) >>
+  first_assum ACCEPT_TAC
 QED
 
 (* Compose the elementary visit relations through the landed O2 collapse. *)
@@ -4269,28 +4306,17 @@ Theorem scfg_dyn_visit_sim:
       (frame_visits [] (trace_function fuel' X' f' s))
 Proof
   strip_tac >>
-  `f' = simplify_cfg_fn f` by metis_tac[simplify_cfg_pass_step_function] >>
-  `wf_function f /\ fn_inst_wf f /\ first_block_no_preds f /\ first_block_no_phi f /\
-   EVERY o2_label_positions_ok (fn_insts f)` by
-    fs[o1_fn_shape_at_def,fn_shape_ok_at_def,inst_shape_ok_at_def,EVERY_MEM] >>
-  `simplify_cfg_fn_ok f` by metis_tac[o2ScfgDjumpSccpShapeTheory.scfg_fn_ok_weak_ssa] >>
-  `scfg_reachuses_inv f` by
-    fs[scfg_reachuses_inv_def,simplify_cfg_fn_ok_phi_safe,
-       o2_label_positions_ok_jnz_condition_ok] >>
-  SUBGOAL_THEN (Term `scfg_table_protection f`) assume_tac
-  >- (match_mp_tac (Q.INST [`local` |-> `F`] scfg_djmp_inv_table_protection) >> first_assum ACCEPT_TAC) >>
-  SUBGOAL_THEN (Term `scfg_visit_relation f f'`) assume_tac
-  >- (qpat_assum `f' = simplify_cfg_fn f`
-       (fn th => pure_rewrite_tac[th,simplify_cfg_fn_def,simplify_cfg_fn_with_labels_def]) >>
-      match_mp_tac (SPEC_ALL scfg_visit_iter) >> BETA_TAC >>
-      conj_tac >- first_assum ACCEPT_TAC >> conj_tac >- first_assum ACCEPT_TAC >>
-      conj_tac >> first_assum ACCEPT_TAC) >>
+  `scfg_visit_relation f f'` by (
+  match_mp_tac (BETA_RULE (Q.INST [`V` |-> `scfg_visit_relation`] scfg_visit_pass_step_rel)) >>
+  rpt (FIRST (map (MATCH_ACCEPT_TAC o GEN_ALL o BETA_RULE)
+    [scfg_visit_relation_trans,scfg_restriction_visit_relation,scfg_fix_phi_visit_relation,
+     scfg_visit_relation_refl,scfg_visit_chain_clause,scfg_visit_bypass_clause]) ORELSE first_assum ACCEPT_TAC ORELSE conj_tac) >> asm_rewrite_tac[]) >>
   gen_tac >>
   `frame_visits [] (trace_function fuel' X' f' s) =
    frame_visits [] (trace_function fuel' X f' s)` by
     metis_tac[scfg_frame_trace_ctx_agree] >>
   pop_assum SUBST1_TAC >>
-  qpat_x_assum `scfg_visit_relation f f'` (mp_tac o CONJUNCT2 o BETA_RULE) >>
+  qpat_x_assum `!C s n. fn_entry_state f s ==> _` mp_tac >>
   disch_then (qspecl_then [`X`,`s`,`fuel'`] mp_tac) >> simp[] >>
   BETA_TAC >> metis_tac[]
 QED
