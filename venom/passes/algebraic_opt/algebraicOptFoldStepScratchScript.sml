@@ -4077,6 +4077,155 @@ QED
    ao_value_rel.  The first half is the PHI step alone, for a reader that goes on
    inside the block; the second is the whole block, PHI step included.  Nothing
    here speaks of events. *)
+Triviality ao_lookup_paired:
+  !bs cs.
+    LIST_REL (\b c. b.bb_label = c.bb_label /\ R b c) bs cs ==>
+    OPTREL (R : basic_block -> basic_block -> bool)
+      (lookup_block label bs) (lookup_block label cs)
+Proof
+  Induct >> simp[LIST_REL_CONS1, lookup_block_def, FIND_thm] >>
+  rw[] >> gvs[FIND_thm, lookup_block_def] >> metis_tac[]
+QED
+
+Triviality ao_phi_chunks:
+  !xs cs.
+    LIST_REL (\i c. c <> [] /\
+      EVERY (\u. u.inst_opcode = PHI <=> i.inst_opcode = PHI) c /\
+      (i.inst_opcode = PHI ==> LENGTH c = 1 /\
+        !x u. A /\ eval_one_phi s i = SOME (x,u) ==>
+          ?v. eval_one_phi t (HD c) = SOME (x,v) /\ R x (SOME u) (SOME v))) xs cs ==>
+    phi_prefix_length (FLAT cs) = phi_prefix_length xs /\
+    DROP (phi_prefix_length xs) (FLAT cs) = FLAT (DROP (phi_prefix_length xs) cs) /\
+    !p. A /\ eval_phis s xs = OK p /\ (!x. R x (lookup_var x s) (lookup_var x t)) ==>
+      ?q. eval_phis t (FLAT cs) = OK q /\ !x. R x (lookup_var x p) (lookup_var x q)
+Proof
+  Induct >> simp[LIST_REL_CONS1, phi_prefix_length_def, eval_phis_def] >>
+  rpt strip_tac >> rename1 `LIST_REL _ xs cs` >>
+  first_x_assum drule >> strip_tac >>
+  rename1 `EVERY _ c` >> Cases_on `c` >> gvs[] >>
+  Cases_on `h.inst_opcode = PHI` >> gvs[phi_prefix_length_def, eval_phis_def] >>
+  Cases_on `eval_one_phi s h` >> gvs[] >> PairCases_on `x` >> gvs[] >>
+  Cases_on `eval_phis s xs` >> gvs[] >>
+  rw[update_var_def, lookup_var_def, finite_mapTheory.FLOOKUP_UPDATE] >>
+  fs[lookup_var_def]
+QED
+
+Triviality ao_chunk_append:
+  !xs ys k ctx s.
+    ao_cmp_exec_chunk k ctx (xs ++ ys) s =
+    case ao_cmp_exec_chunk k ctx xs s of
+      OK p => ao_cmp_exec_chunk k ctx ys p
+    | r => r
+Proof
+  Induct >> simp[ao_cmp_exec_chunk_def] >> rpt gen_tac >>
+  CASE_TAC >> simp[]
+QED
+
+Triviality ao_chunk_lookup_frame:
+  !xs k ctx s t.
+    ao_cmp_exec_chunk k ctx xs s = OK t /\
+    EVERY (\i. ~MEM x i.inst_outputs) xs ==>
+    lookup_var x t = lookup_var x s
+Proof
+  Induct >> simp[ao_cmp_exec_chunk_def] >> rpt gen_tac >>
+  Cases_on `step_inst k ctx h s` >> simp[] >> strip_tac >>
+  first_x_assum drule_all >> simp[lookup_var_def] >> strip_tac >>
+  Cases_on `is_terminator h.inst_opcode` >>
+  metis_tac[venomInstPropsTheory.step_preserves_non_output_vars, step_terminator_preserves_vars,
+            lookup_var_def]
+QED
+
+Triviality ao_exec_suffix:
+  !xs s.
+    DROP s.vs_inst_idx b.bb_instructions = xs /\ xs <> [] /\ bb_well_formed b ==>
+    exec_block k ctx b s =
+    case ao_cmp_exec_chunk k ctx xs s of
+      OK p => if p.vs_halted then Halt (p with vs_inst_idx := 0)
+              else OK (p with vs_inst_idx := 0)
+    | r => r
+Proof
+  Induct >- simp[] >>
+  rpt strip_tac >>
+  `LENGTH b.bb_instructions - s.vs_inst_idx = SUC (LENGTH xs)` by
+    (qpat_assum `DROP _ _ = _` (mp_tac o AP_TERM “LENGTH : instruction list -> num”) >> simp[]) >>
+  `s.vs_inst_idx < LENGTH b.bb_instructions` by decide_tac >>
+  `EL s.vs_inst_idx b.bb_instructions = h` by (drule HD_DROP >> simp[]) >>
+  `DROP (SUC s.vs_inst_idx) b.bb_instructions = xs` by
+    (qpat_assum `DROP _ _ = _` (mp_tac o AP_TERM “DROP 1 : instruction list -> instruction list”) >>
+     simp[rich_listTheory.DROP_DROP_T, arithmeticTheory.ADD1]) >>
+  once_rewrite_tac[exec_block_def] >> simp[get_instruction_def, ao_cmp_exec_chunk_def] >>
+  `is_terminator h.inst_opcode <=> xs = []` by
+    (fs[bb_well_formed_def] >> Cases_on `xs`
+     >- (`s.vs_inst_idx = PRE (LENGTH b.bb_instructions)` by (fs[] >> decide_tac) >>
+         gvs[LAST_EL]) >>
+     fs[] >> strip_tac >>
+     qpat_x_assum `!i. _ ==> i = PRE _` (qspec_then `s.vs_inst_idx` mp_tac) >>
+     simp[] >> decide_tac) >>
+  Cases_on `step_inst k ctx h s` >> simp[] >>
+  Cases_on `xs` >> gvs[ao_cmp_exec_chunk_def] >>
+  `v.vs_inst_idx = 0` by
+    metis_tac[venomExecProofsTheory.is_terminator_not_invoke, step_inst_non_invoke,
+              instIdxIndepTheory.terminator_OK_inst_idx_0] >>
+  simp[venom_state_component_equality]
+QED
+
+Triviality ao_place_suffix:
+  !xs cs s t.
+    LIST_REL (ao_place ctx f0 s0 (ao_value_rel truthy flipped) b0) xs cs /\
+    DROP s.vs_inst_idx b0.bb_instructions = xs /\ bb_well_formed b0 /\
+    lookup_block s.vs_current_bb f0.fn_blocks = SOME b0 /\
+    ao_source_prefix ctx f0 s0 n k F s /\ ao_same_frame s t /\
+    (!x. MEM x (fn_ir_vars f0) ==>
+         ao_value_rel truthy flipped x (lookup_var x s) (lookup_var x t)) ==>
+    ((?e. ao_cmp_exec_chunk k ctx xs s = Error e) \/
+     lift_result
+       (\u v. ao_same_frame u v /\ !x. MEM x (fn_ir_vars f0) ==>
+          ao_value_rel truthy flipped x (lookup_var x u) (lookup_var x v))
+       (execution_equiv UNIV) (execution_equiv UNIV)
+       (ao_cmp_exec_chunk k ctx xs s) (ao_cmp_exec_chunk k ctx (FLAT cs) t))
+Proof
+  Induct >> simp[LIST_REL_CONS1, ao_cmp_exec_chunk_def, lift_result_def] >> rpt strip_tac >>
+  rename1 `ao_place _ _ _ _ b0 h c` >>
+  `LENGTH b0.bb_instructions - s.vs_inst_idx = SUC (LENGTH xs)` by
+    (qpat_assum `DROP _ _ = _` (mp_tac o AP_TERM “LENGTH : instruction list -> num”) >> simp[]) >>
+  `s.vs_inst_idx < LENGTH b0.bb_instructions` by decide_tac >>
+  `EL s.vs_inst_idx b0.bb_instructions = h` by (drule HD_DROP >> simp[]) >>
+  `get_instruction b0 s.vs_inst_idx = SOME h` by simp[get_instruction_def] >>
+  qpat_x_assum `EL _ _ = h` kall_tac >>
+  simp[ao_chunk_append] >>
+  Cases_on `step_inst k ctx h s` >> simp[] >>
+  `lift_result
+    (\u v. ao_same_frame u v /\ !x. MEM x h.inst_outputs ==>
+       ao_value_rel truthy flipped x (lookup_var x u) (lookup_var x v))
+    (execution_equiv UNIV) (execution_equiv UNIV)
+    (step_inst k ctx h s) (ao_cmp_exec_chunk k ctx c t)` by
+    (fs[ao_place_def] >> metis_tac[exec_result_distinct]) >>
+  Cases_on `ao_cmp_exec_chunk k ctx c t` >> gvs[lift_result_def] >>
+  `(!x. MEM x (fn_ir_vars f0) ==>
+      ao_value_rel truthy flipped x (lookup_var x v) (lookup_var x v'))` by
+    (rpt strip_tac >> Cases_on `MEM x h.inst_outputs` >> simp[] >>
+     `lookup_var x v = lookup_var x s` by
+       (Cases_on `is_terminator h.inst_opcode` >>
+        metis_tac[venomInstPropsTheory.step_preserves_non_output_vars,
+                  step_terminator_preserves_vars, lookup_var_def]) >>
+     `lookup_var x v' = lookup_var x t` by
+       (irule ao_chunk_lookup_frame >> simp[EVERY_MEM] >> fs[ao_place_def] >> metis_tac[]) >>
+     simp[]) >>
+  `ao_same_frame (v with vs_inst_idx := SUC s.vs_inst_idx) v'` by
+    fs[ao_same_frame_def, state_equiv_def, execution_equiv_def] >>
+  fs[lookup_var_def] >>
+  Cases_on `xs = []` >- gvs[ao_cmp_exec_chunk_def, lift_result_def, lookup_var_def] >>
+  `~is_terminator h.inst_opcode` by
+    (fs[bb_well_formed_def, get_instruction_def] >> strip_tac >>
+     qpat_x_assum `!i. _ ==> i = PRE _` (qspec_then `s.vs_inst_idx` mp_tac) >>
+     `LENGTH xs <> 0` by simp[] >> simp[] >> decide_tac) >>
+  first_x_assum (qspecl_then [`t'`,`v with vs_inst_idx := SUC s.vs_inst_idx`,`v'`] mp_tac) >>
+  simp[lookup_var_def] >> disch_then irule >>
+  conj_tac >- (qpat_assum `DROP _ _ = _` (mp_tac o AP_TERM “DROP 1 : instruction list -> instruction list”) >>
+             simp[rich_listTheory.DROP_DROP_T, arithmeticTheory.ADD1]) >>
+  metis_tac[venomInstPropsTheory.step_preserves_control_flow, ao_source_prefix_rules]
+QED
+
 Theorem ao_place_inv_block_step:
   wf_function f0 /\ wf_ssa f0 /\ fn_inst_wf f0 /\ all_reachable f0 /\
   ao_place_inv ctx f0 s0 truthy flipped rest g supply /\
@@ -4101,7 +4250,63 @@ Theorem ao_place_inv_block_step:
      (execution_equiv UNIV) (execution_equiv UNIV)
      (run_block k ctx b0 s) (run_block k ctx b t))
 Proof
-  cheat
+  strip_tac >>
+  `bb_well_formed b0 /\ bb_well_formed b` by
+    metis_tac[ao_place_inv_wf, wf_function_def, lookup_block_MEM] >>
+  qabbrev_tac `V = ao_value_rel truthy flipped` >>
+  `?cs. b.bb_instructions = FLAT cs /\ LIST_REL (ao_place ctx f0 s0 V b0) b0.bb_instructions cs` by
+    (mp_tac (Q.SPECL [`f0.fn_blocks`,`g.fn_blocks`] (Q.INST [`label` |-> `s.vs_current_bb`,
+       `R` |-> `\d e. ?cs. e.bb_instructions = FLAT cs /\ LIST_REL (ao_place ctx f0 s0 V d) d.bb_instructions cs`] ao_lookup_paired)) >>
+     simp[LIST_REL_CONJ] >> fs[ao_place_inv_def, ao_fold_shape_def, Abbr `V`] >>
+     disch_then irule >> fs[LIST_REL_EL_EQN] >> metis_tac[]) >>
+  mp_tac (Q.SPECL [`b0.bb_instructions`,`cs`] (Q.INST [`A` |-> `?p. eval_phis s b0.bb_instructions = OK p`,
+     `R` |-> `\x u v. MEM x (fn_ir_vars f0) ==> V x u v`] ao_phi_chunks)) >>
+  impl_tac >- (irule LIST_REL_mono >> goal_assum (drule_at Any) >>
+    fs[ao_place_def] >> rpt strip_tac >> metis_tac[MEM]) >>
+  strip_tac >> conj_tac >- fs[] >>
+  `(!p. eval_phis s b0.bb_instructions = OK p ==> ?q. eval_phis t b.bb_instructions = OK q /\
+     ao_same_frame p q /\ !x. MEM x (fn_ir_vars f0) ==> V x (lookup_var x p) (lookup_var x q))` by
+    (rpt strip_tac >> qpat_x_assum `!p. _ ==> ?q. eval_phis _ _ = _ /\ _`
+       (qspec_then `p` mp_tac) >> impl_tac >- metis_tac[] >>
+     rpt strip_tac >> qexists_tac `q` >> simp[] >>
+     imp_res_tac venomExecProofsTheory.eval_phis_only_updates_vs_vars >>
+     qpat_assum `p = _` (fn th => once_rewrite_tac[th]) >>
+     qpat_assum `q = _` (fn th => once_rewrite_tac[th]) >>
+     fs[ao_same_frame_def, state_equiv_def, execution_equiv_def, lookup_var_def]) >>
+  conj_tac >- fs[Abbr `V`] >>
+  qspecl_then [`s`,`b0.bb_instructions`] strip_assume_tac eval_phis_ok_or_error_defs >>
+  simp[run_block_def] >>
+  first_x_assum drule >> strip_tac >>
+  `eval_phis t (FLAT cs) = OK q` by metis_tac[] >> simp[] >>
+  imp_res_tac ao_source_prefix_phi_handoff >>
+  qmatch_goalsub_abbrev_tac `exec_block k ctx b0 u` >>
+  qmatch_goalsub_abbrev_tac `exec_block k ctx b v` >>
+  `DROP u.vs_inst_idx b0.bb_instructions <> [] /\ DROP v.vs_inst_idx b.bb_instructions <> []` by
+    (simp[Abbr `u`, Abbr `v`] >> metis_tac[venomExecProofsTheory.phi_prefix_length_lt_wf, arithmeticTheory.NOT_LESS_EQUAL]) >>
+  qabbrev_tac `inst_tail = DROP u.vs_inst_idx b0.bb_instructions` >>
+  qabbrev_tac `chunk_tail = DROP u.vs_inst_idx cs` >>
+  `DROP v.vs_inst_idx b.bb_instructions = FLAT chunk_tail` by
+    fs[Abbr `chunk_tail`, Abbr `u`, Abbr `v`] >>
+  qspecl_then [`inst_tail`,`chunk_tail`,`u`,`v`] mp_tac (Q.INST [`n` |-> `n`] ao_place_suffix) >>
+  impl_tac >-
+    (simp[Abbr `V`, Abbr `inst_tail`, Abbr `chunk_tail`, LIST_REL_DROP] >>
+     simp[Abbr `u`, Abbr `v`, lookup_var_def] >>
+     fs[lookup_var_def, ao_same_frame_def, state_equiv_def, execution_equiv_def]) >>
+  disch_then assume_tac >>
+  `!p. exec_block k ctx b0 u = OK p ==> ao_source_prefix ctx f0 s0 n k T p` by
+    metis_tac[ao_exec_block_prefix] >>
+  qspecl_then [`inst_tail`,`u`] mp_tac (Q.INST [`b` |-> `b0`] ao_exec_suffix) >>
+  impl_tac >- fs[Abbr `inst_tail`] >> strip_tac >>
+  qspecl_then [`FLAT chunk_tail`,`v`] mp_tac ao_exec_suffix >>
+  impl_tac >- metis_tac[] >>
+  disch_then (fn th => once_rewrite_tac[th]) >>
+  qpat_assum `exec_block k ctx b0 u = _` (fn th => once_rewrite_tac[th]) >>
+  Cases_on `ao_cmp_exec_chunk k ctx inst_tail u` >>
+  Cases_on `ao_cmp_exec_chunk k ctx (FLAT chunk_tail) v` >>
+  fs[lift_result_def] >>
+  `v'.vs_halted = v''.vs_halted` by fs[ao_same_frame_def, state_equiv_def, execution_equiv_def] >>
+  Cases_on `v'.vs_halted` >>
+  fs[lift_result_def, ao_same_frame_def, state_equiv_def, execution_equiv_def, lookup_var_def, Abbr `V`]
 QED
 
 (* The run of the function carried against f0's, at any point of the fold; the
