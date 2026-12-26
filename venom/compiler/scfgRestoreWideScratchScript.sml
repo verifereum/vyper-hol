@@ -16,6 +16,7 @@ Ancestors
   simplifyCfgDefs simplifyCfgReachuses simplifyCfgBypassClosure
   simplifyCfgMergePaths simplifyCfgStruct o2ScfgDjumpPhiFixups
   firstRepeatTargetScope o2WalkSimplifyCfgShape simplifyCfgWfssa venomFnInstsProofs
+  makeSsaOrder simplifyCfgFixupStatic simplifyCfgPhiBlockSemantics
   makeSsaRestoreCarryScratch o2RestoreInterfaceScratch venomExecProofs runtimePeakMemoryCode
   o2UnitShapeDefs unitShapeDefs stackPlanTypes cfgTransform cfgWf
   venomInst venomState venomWf arithmetic list rich_list pred_set relation
@@ -881,7 +882,39 @@ Theorem fix_phis_in_block_origin:
        EL k (fix_phis_in_block ps bb).bb_instructions =
          fix_phi_inst ps (EL k' bb.bb_instructions))
 Proof
-  cheat
+  strip_tac >> drule make_ssa_order_block_phi_split >>
+  disch_then (qx_choose_then `phis` (qx_choose_then `tail` strip_assume_tac)) >>
+  qabbrev_tac `pre = MAP (fix_phi_inst ps) (FILTER (\i. (fix_phi_inst ps i).inst_opcode = PHI) phis) ++
+    MAP (fix_phi_inst ps) (FILTER (\i. (fix_phi_inst ps i).inst_opcode <> PHI) phis)` >>
+  `(fix_phis_in_block ps bb).bb_instructions = pre ++ tail` by
+    (simp[Abbr`pre`, APPEND_ASSOC] >> irule scfg_fix_phis_partition_instructions >> metis_tac[]) >>
+  `LENGTH (fix_phis_in_block ps bb).bb_instructions = LENGTH bb.bb_instructions` by
+    (irule scfg_fix_phis_length >> qexistsl_tac [`phis`,`tail`] >> ASM_REWRITE_TAC[]) >>
+  `LENGTH pre = LENGTH phis` by
+    (qpat_x_assum `LENGTH (fix_phis_in_block _ _).bb_instructions = _` mp_tac >> simp[]) >>
+  `!x. MEM x pre <=> ?n. n < LENGTH phis /\ x = fix_phi_inst ps (EL n phis)` by
+    (simp[Abbr`pre`, MEM_APPEND, MEM_MAP, MEM_FILTER, MEM_EL] >> metis_tac[]) >>
+  `!n. n < LENGTH phis ==> (EL n phis).inst_opcode = PHI` by fs[EVERY_EL] >>
+  `!n. n < LENGTH bb.bb_instructions /\ LENGTH phis <= n ==>
+     EL n (fix_phis_in_block ps bb).bb_instructions = fix_phi_inst ps (EL n bb.bb_instructions)` by
+    (rpt strip_tac >>
+     qpat_x_assum `LENGTH phis <= n` (qx_choose_then `k` SUBST_ALL_TAC o REWRITE_RULE [LESS_EQ_EXISTS]) >>
+     qpat_assum `EVERY _ tail` (mp_tac o Q.SPEC `k:num` o REWRITE_RULE [EVERY_EL]) >>
+     qpat_x_assum `_ + _ < LENGTH bb.bb_instructions` mp_tac >>
+     simp[EL_APPEND_EQN, fix_phi_inst_def, AC ADD_ASSOC ADD_COMM]) >>
+  conj_tac >- ASM_REWRITE_TAC[] >>
+  conj_tac >> qx_gen_tac `n` >> strip_tac >> Cases_on `n < LENGTH phis`
+  >- (`MEM (EL n pre) pre` by simp[EL_MEM] >>
+      qpat_assum `!x. MEM x pre <=> _` (mp_tac o Q.SPEC `EL n pre`) >>
+      ASM_REWRITE_TAC[] >> disch_then (qx_choose_then `m` strip_assume_tac) >>
+      qexists_tac `m` >> fs[EL_APPEND_EQN])
+  >- (qexists_tac `n` >> fs[NOT_LESS])
+  >- (`MEM (fix_phi_inst ps (EL n phis)) pre` by
+        (qpat_assum `!x. MEM x pre <=> _` (fn th => REWRITE_TAC[th]) >>
+         qexists_tac `n` >> ASM_REWRITE_TAC[]) >>
+      qpat_assum `MEM _ pre` (qx_choose_then `m` strip_assume_tac o REWRITE_RULE [MEM_EL]) >>
+      qexists_tac `m` >> fs[EL_APPEND_EQN]) >>
+  qexists_tac `n` >> fs[NOT_LESS]
 QED
 
 (* Serves inl_restore_fix_interior (:5871), without its "no PHI inside". *)
