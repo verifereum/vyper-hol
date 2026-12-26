@@ -907,7 +907,8 @@ Proof
   qabbrev_tac `pool = ints ++ ctors` >>
   `^(subst [``mode:bool`` |-> ``T``] pool_origin)` by
     (qx_genl_tac [`s`,`g`] >> strip_tac >>
-     mp_tac (Q.INST [`mode` |-> `T`, `src` |-> `s`, `f` |-> `g`] classified_pool_origin) >>
+     mp_tac (Q.INST [`mode` |-> `T`, `src` |-> `s`, `f` |-> `g`, `cf` |-> `SOME ctor`]
+       classified_pool_origin) >>
      fs[Abbr `pool`, MEM_APPEND] >> metis_tac[]) >>
   qabbrev_tac `edge = call_edge_rel (contract_call_edges mods)` >>
   qabbrev_tac `P = \g. ?k. ^live_key g k /\ TC edge (NONE,"__init__") k` >>
