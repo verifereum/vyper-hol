@@ -5,7 +5,7 @@
  *
  * A general form asks fmp_frame_rel_at and facts about the frame.  Two sides
  * supply those:
- *   O1  fmp_stage_ctx with fmp_stage_rel: each landed statement is a
+ *   O1  fmp_stage_ctx with fmp_stage_rel: the landed fmp_stage_kept_mem is a
  *       corollary (`_landed`, the landed text unchanged)
  *   O2  fmp_handoff_frame_pre (fmp_handoff_pre_kept_facts), which gives the
  *       range fact there (fmp_handoff_kept_mem)
@@ -169,63 +169,7 @@ Proof
   disch_then (qspecl_then [`len`, `eom`] mp_tac) >> simp[]
 QED
 
-(* ===== The landed statements, text unchanged ===== *)
-
-(* From fmp_frame_operand_back. *)
-Theorem fmp_stage_operand_back_landed:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  inst.inst_opcode <> PHI /\ inst.inst_opcode <> SETFMP /\ MEM op inst.inst_operands /\
-  (!v. op = Var v ==> ~retpc_var fn v) /\
-  eval_operand op t = SOME y ==>
-  ?x. eval_operand op s = SOME x /\
-      fmp_value_rel sm (op_prov G op) (op_taint tn op) x y
-Proof
-  cheat
-QED
-
-(* From fmp_frame_clean_operand_equal. *)
-Theorem fmp_stage_clean_operand_equal_landed:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  inst.inst_opcode <> PHI /\ inst.inst_opcode <> SETFMP /\ MEM op inst.inst_operands /\
-  (!v. op = Var v ==> ~retpc_var fn v) /\
-  op_prov G op = NONE /\ op_taint tn op = {} ==>
-  eval_operand op s = eval_operand op t
-Proof
-  cheat
-QED
-
-(* From fmp_frame_size_equal. *)
-Theorem fmp_stage_size_equal_landed:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
-    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  (mem_read_ops inst = SOME ops \/ mem_write_ops inst = SOME ops) /\
-  ops.iao_max_size = SOME szop ==>
-  eval_operand szop s = eval_operand szop t
-Proof
-  cheat
-QED
-
-(* From fmp_frame_offset_observation. *)
-Theorem fmp_stage_offset_observation_landed:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
-    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  (mem_read_ops inst = SOME ops \/ mem_write_ops inst = SOME ops) /\
-  eval_operand ops.iao_ofst t = SOME y ==>
-  ?x. eval_operand ops.iao_ofst s = SOME x /\
-      fmp_value_rel sm (op_prov G ops.iao_ofst) {} x y
-Proof
-  cheat
-QED
+(* ===== The landed statement, text unchanged ===== *)
 
 (* From fmp_frame_kept_mem. *)
 Theorem fmp_stage_kept_mem_landed:

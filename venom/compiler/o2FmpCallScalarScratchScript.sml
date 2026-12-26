@@ -1,5 +1,5 @@
 (* Scratch: the four external-call scalar lemmas over the weaker pointer
-   clause, old and new text.  Every cheat is a statement awaiting proof. *)
+   clause, in the old text.  Every cheat is a statement awaiting proof. *)
 Theory o2FmpCallScalarScratch
 Ancestors
   o2PtrAddr o2PtrRow fmpStageOpSimMemCalls fmpStageOpSimMemCopies fmpStageCoverMemOperands
@@ -53,17 +53,6 @@ Proof
   cheat
 QED
 
-Theorem fmp_focus_external_scalar_clean_new:
-  taint_ok fn tn inst s /\
-  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_o2_ok P (fn_pv P fn) inst /\
-  MEM inst.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2] /\
-  MEM op inst.inst_operands /\
-  (!v. op = Var v ==> ~ptr_addr_only v inst) ==>
-  op_prov G op = NONE /\ op_taint tn op = {}
-Proof
-  cheat
-QED
-
 Theorem fmp_mem_external_scalar_clean_landed:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
@@ -72,17 +61,6 @@ Theorem fmp_mem_external_scalar_clean_landed:
   (FILTER ($= op) inst.inst_operands = [op] ==>
     !ops. mem_read_ops inst = SOME ops \/ mem_write_ops inst = SOME ops ==>
       ops.iao_ofst <> op) ==>
-  op_prov G op = NONE /\ op_taint tn op = {}
-Proof
-  cheat
-QED
-
-Theorem fmp_mem_external_scalar_clean_new:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  MEM inst.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2] /\
-  MEM op inst.inst_operands /\
-  (!v. op = Var v ==> ~ptr_addr_only v inst) ==>
   op_prov G op = NONE /\ op_taint tn op = {}
 Proof
   cheat
@@ -104,20 +82,6 @@ Proof
   cheat
 QED
 
-Theorem fmp_focus_external_scalar_new:
-  wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\
-  active_inst fn inst s /\ taint_ok fn tn inst s /\
-  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_o2_ok P (fn_pv P fn) inst /\
-  fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
-    fn fn' PG G tn.t_var s t /\
-  MEM inst.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2] /\
-  MEM op inst.inst_operands /\ eval_operand op s = SOME x /\
-  (!v. op = Var v ==> ~ptr_addr_only v inst) ==>
-  eval_operand op t = SOME x
-Proof
-  cheat
-QED
-
 Theorem fmp_mem_external_scalar_landed:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
@@ -128,40 +92,6 @@ Theorem fmp_mem_external_scalar_landed:
     !ops. mem_read_ops inst = SOME ops \/ mem_write_ops inst = SOME ops ==>
       ops.iao_ofst <> op) ==>
   eval_operand op t = SOME x
-Proof
-  cheat
-QED
-
-Theorem fmp_mem_external_scalar_new:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  MEM inst.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2] /\
-  MEM op inst.inst_operands /\ eval_operand op s = SOME x /\
-  (!v. op = Var v ==> ~ptr_addr_only v inst) ==>
-  eval_operand op t = SOME x
-Proof
-  cheat
-QED
-
-(* ===== The two lemmas whose proofs read single occurrence ===== *)
-
-Theorem fmp_mem_copy_scalar_prov_new:
-  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_o2_ok P (fn_pv P fn) inst /\
-  ((MEM inst.inst_opcode [MCOPY;CALLDATACOPY;CODECOPY;RETURNDATACOPY;DLOADBYTES] /\
-    inst.inst_operands = [dst;src;sz] /\
-    (op = sz \/ (inst.inst_opcode <> MCOPY /\ op = src))) \/
-   (inst.inst_opcode = EXTCODECOPY /\ inst.inst_operands = [addr;dst;src;sz] /\
-    MEM op [addr;src;sz])) ==>
-  op_prov G op = NONE
-Proof
-  cheat
-QED
-
-Theorem fmp_static_descriptor_size_nonpointer_new:
-  ptr_use_static_o2_ok P pv inst /\
-  (mem_read_ops inst = SOME ops \/ mem_write_ops inst = SOME ops) /\
-  ops.iao_max_size = SOME (Var v) ==> v NOTIN pv
 Proof
   cheat
 QED
