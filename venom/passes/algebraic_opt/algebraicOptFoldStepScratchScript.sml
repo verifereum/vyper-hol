@@ -3311,7 +3311,18 @@ Theorem ao_visit_extcodesize_tracks:
     truthy SUBSET truthy' /\
     ao_place_inv ctx f0 s0 truthy' flipped rest g' supply'
 Proof
-  cheat
+  strip_tac >> PairCases_on `p` >> fs[] >> drule venomInstTheory.FIND_P >> simp[] >> strip_tac >>
+  Cases_on `ao_alloc_fresh supply` >>
+  qabbrev_tac `live = ao_live_targets (dfg_build_function g) (ao_compute_fn_iszero_targets f0)` >>
+  `~is_comparator i.inst_opcode` by fs[is_comparator_def] >>
+  `ao_transform_inst (dfg_build_function (ao_put p2 [ao_resolve_iszero_inst live i] g))
+    ra p0 p1 live q i = [ao_resolve_iszero_inst live i]` by
+    (irule ao_transform_inst_extcodesize_singleton >> first_assum ACCEPT_TAC) >>
+  qpat_x_assum `Abbrev (live = _)` (assume_tac o REWRITE_RULE [markerTheory.Abbrev_def]) >> drule_all ao_visit_one_put >>
+  disch_then (qspecl_then [`ra`,`p0`,`p1`] mp_tac) >> simp[] >> strip_tac >> gvs[] >>
+  mp_tac (Q.INST [`p` |-> `(p0,p1,i.inst_id)`,
+    `inst` |-> `ao_resolve_iszero_inst (ao_live_targets (dfg_build_function g) (ao_compute_fn_iszero_targets f0)) i`] ao_resolve_step) >> simp[] >> strip_tac >>
+  qexists_tac `truthy'` >> simp[] >> irule ao_place_inv_fresh >> metis_tac[]
 QED
 
 (* The peephole arm, where the producer arm gives no answer. *)
