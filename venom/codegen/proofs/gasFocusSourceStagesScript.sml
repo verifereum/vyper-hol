@@ -135,8 +135,12 @@ Proof
     (fs[EVERY_MEM, o1_ctx_shape_def, o1_fn_shape_def, o1_fn_row_def] >>
      rpt strip_tac >> irule simplify_cfg_fn_ok_ssa >> metis_tac[]) >>
   drule_all_then assume_tac post_fmp_stages_cut_lowered_memory >>
-  mp_tac (Q.INST [`f4` |-> `fuel4`] (SPEC_ALL focus_post_fmp_entry_events)) >>
-  simp[o1_fn_passes_def] >>
+  (* The event supplier's numeral-only stage index is inferred as rat. *)
+  mp_tac (Q.INST [`stageN` |-> `stage`]
+           (Q.INST [`f4` |-> `fuel4`,
+                    `stage` |-> `\r. stageN (Num (rat$RATN r))`]
+             (SPEC_ALL focus_post_fmp_entry_events))) >>
+  simp[ratTheory.RATND_RAT_OF_NUM, integerTheory.NUM_OF_INT, o1_fn_passes_def] >>
   disch_then (qx_choose_then `f7` (qx_choose_then `fn7` strip_assume_tac)) >>
   `root_entry with vs_gas_readings := L =
    V4 with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>` by
