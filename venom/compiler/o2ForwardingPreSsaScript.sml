@@ -187,7 +187,7 @@ val edit_preserves = ``\edit.
     wf_function live /\ fn_inst_wf live /\
     ctx.icf_dfg = dfg_build_function live /\
     live.fn_blocks = pre ++ [bb] ++ post /\ ^pre_ssa_extra root live ctx /\
-    edit ctx live bb (k : num) = SOME xs /\
+    edit ctx live bb (k : num) xs /\
     ^cfg_projection (live with fn_blocks := pre ++ [bb with bb_instructions := xs] ++ post) =
       ^cfg_projection live /\
     MAP (\i. i.inst_outputs) (fn_insts (live with fn_blocks := pre ++ [bb with bb_instructions := xs] ++ post)) =
@@ -253,7 +253,7 @@ Proof
 QED
 
 Triviality ircf_pre_ssa_extra:
-  ^edit_preserves (\ctx live bb k. ircf_try_forward ctx bb k)
+  ^edit_preserves (\ctx live bb k xs. ircf_try_forward ctx bb k = SOME xs)
 Proof
   BETA_TAC >> rpt gen_tac >> strip_tac >> RULE_ASSUM_TAC BETA_RULE >>
   qabbrev_tac `g = live with fn_blocks := pre ++ [bb with bb_instructions := xs] ++ post` >>
@@ -287,23 +287,24 @@ Proof
 QED
 
 Triviality ricf_pre_ssa_extra:
-  ^edit_preserves (\ctx live bb k.
-    OPTION_MAP (\(src,sites).
+  ^edit_preserves (\ctx live bb k xs.
+    OPTION_MAP (OPTION_MAP (\(src,sites).
       ricf_apply_forward bb.bb_instructions k
         (case src of SOME v => Var v | NONE => EL 1 (EL k bb.bb_instructions).inst_operands)
-        sites)
-      (ricf_try_forward rule ctx live bb k))
+        sites))
+      (ricf_try_forward rule ctx live bb k) = SOME (SOME xs))
 Proof
   BETA_TAC >> simp[AllCaseEqs(), PULL_EXISTS] >> rpt gen_tac >> strip_tac >>
-  PairCases_on `z` >> fs[] >>
+  rename1 `ricf_try_forward _ _ _ _ _ = SOME (SOME forwarding)` >>
+  PairCases_on `forwarding` >> fs[] >>
   qabbrev_tac `edit_event = <|rfe_ctx := ctx; rfe_rule := rule; rfe_live_fn := live;
-    rfe_index := k; rfe_source := z0; rfe_sites := z1|>` >>
+    rfe_index := k; rfe_source := forwarding0; rfe_sites := forwarding1|>` >>
   `ricf_event_ok edit_event bb /\ edit_event.rfe_ctx = ctx` by
     simp[Abbr `edit_event`, ricf_event_ok_def] >>
   `edit_event.rfe_ctx.icf_dfg = dfg_build_function live` by simp[] >>
   `ricf_event_apply edit_event bb = bb with bb_instructions :=
     ricf_apply_forward bb.bb_instructions k
-      (case z0 of NONE => EL 1 (EL k bb.bb_instructions).inst_operands | SOME v => Var v) z1` by
+      (case forwarding0 of NONE => EL 1 (EL k bb.bb_instructions).inst_operands | SOME v => Var v) forwarding1` by
     simp[Abbr `edit_event`, ricf_event_apply_def, ricf_event_source_def] >>
   qabbrev_tac `g = live with fn_blocks := pre ++ [ricf_event_apply edit_event bb] ++ post` >>
   `MEM bb live.fn_blocks` by simp[] >>
@@ -355,11 +356,12 @@ Proof
 QED
 
 Triviality ricf_pre_ssa_facts_disjoint:
-  o1_fn_shape_at ShapeO2 input_ctx f /\ ^pre_ssa_facts f ==>
-  ^pre_ssa_facts (ricf_transform_function rule meta fns rma f) /\
-  (!v. gas_var (ricf_transform_function rule meta fns rma f) v ==> gas_var f v) /\
+  o1_fn_shape_at ShapeO2 input_ctx f /\ ^pre_ssa_facts f /\
+  ricf_transform_function rule meta fns rma f = SOME out ==>
+  ^pre_ssa_facts out /\
+  (!v. gas_var out v ==> gas_var f v) /\
   (EVERY (^invoke_outputs_disjoint) (fn_insts f) ==>
-   EVERY (^invoke_outputs_disjoint) (fn_insts (ricf_transform_function rule meta fns rma f)))
+   EVERY (^invoke_outputs_disjoint) (fn_insts out))
 Proof
   BETA_TAC >> strip_tac >>
   mp_tac (BETA_RULE (Q.INST [`extra` |-> `^pre_ssa_extra f`,
@@ -380,8 +382,9 @@ QED
 
 Theorem ricf_pre_ssa_invoke_disjoint:
   o1_fn_shape_at ShapeO2 input_ctx f /\ ^pre_ssa_facts f /\
-  EVERY (^invoke_outputs_disjoint) (fn_insts f) ==>
-  EVERY (^invoke_outputs_disjoint) (fn_insts (ricf_transform_function rule meta fns rma f))
+  EVERY (^invoke_outputs_disjoint) (fn_insts f) /\
+  ricf_transform_function rule meta fns rma f = SOME out ==>
+  EVERY (^invoke_outputs_disjoint) (fn_insts out)
 Proof
   metis_tac[BETA_RULE ricf_pre_ssa_facts_disjoint]
 QED
@@ -395,9 +398,10 @@ Proof
 QED
 
 Theorem ricf_pre_ssa_facts_gas:
-  o1_fn_shape_at ShapeO2 input_ctx f /\ ^pre_ssa_facts f ==>
-  ^pre_ssa_facts (ricf_transform_function rule meta fns rma f) /\
-  (!v. gas_var (ricf_transform_function rule meta fns rma f) v ==> gas_var f v)
+  o1_fn_shape_at ShapeO2 input_ctx f /\ ^pre_ssa_facts f /\
+  ricf_transform_function rule meta fns rma f = SOME out ==>
+  ^pre_ssa_facts out /\
+  (!v. gas_var out v ==> gas_var f v)
 Proof
   metis_tac[BETA_RULE ricf_pre_ssa_facts_disjoint]
 QED
@@ -410,8 +414,9 @@ Proof
 QED
 
 Theorem ricf_pre_ssa_facts:
-  o1_fn_shape_at ShapeO2 input_ctx f /\ ^pre_ssa_facts f ==>
-  ^pre_ssa_facts (ricf_transform_function rule meta fns rma f)
+  o1_fn_shape_at ShapeO2 input_ctx f /\ ^pre_ssa_facts f /\
+  ricf_transform_function rule meta fns rma f = SOME out ==>
+  ^pre_ssa_facts out
 Proof
   metis_tac[BETA_RULE ricf_pre_ssa_facts_gas]
 QED
@@ -476,11 +481,12 @@ Proof
 QED
 
 Theorem ricf_pre_walk_call_arity_origins:
-  o1_fn_shape_at ShapeO2 input_ctx f ==>
-  ^call_arity_origins f (ricf_transform_function rule meta fns rma f)
+  o1_fn_shape_at ShapeO2 input_ctx f /\
+  ricf_transform_function rule meta fns rma f = SOME out ==>
+  ^call_arity_origins f out
 Proof
   BETA_TAC >> strip_tac >>
-  mp_tac (BETA_RULE (Q.INST [`g` |-> `ricf_transform_function rule meta fns rma f`] call_arity_origins_from_edits)) >>
+  mp_tac (BETA_RULE (Q.INST [`g` |-> `out`] call_arity_origins_from_edits)) >>
   impl_tac >-
     (conj_tac >- fs[o1_fn_shape_at_def] >>
      mp_tac (BETA_RULE (Q.INST [`extra` |-> `K (K T)`, `input_ctx` |-> `input_ctx`]
