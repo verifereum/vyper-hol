@@ -1045,7 +1045,7 @@ Proof
   disch_then (qspec_then `u with vs_inst_idx := SUC s.vs_inst_idx` mp_tac) >> simp[]
 QED
 
-Triviality scfg_restriction_visits_full:
+Theorem scfg_restriction_visits_full:
   !fuel s d.
     wf_function f /\ fn_inst_wf f /\ fn_reachable f s.vs_current_bb ==>
     LIST_REL (\w v. visit_pair_ok $= w v /\ visit_gap_ok $= [] w [] v /\
@@ -1658,18 +1658,26 @@ Overload scfg_visit_relation[local] = Term `\f g.
     scfg_visit_map (frame_visits [] (trace_function k C f s))
       (frame_visits [] (trace_function n C g s)) St m`
 
-Triviality scfg_visit_relation_refl:
-  scfg_visit_relation f f
+Theorem scfg_visit_map_refl:
+  scfg_visit_map vs vs (K F) I
 Proof
-  BETA_TAC >> simp[] >> rpt strip_tac >>
-  qexistsl_tac [`n`,`K F`,`I`] >> BETA_TAC >> simp[] >>
+  BETA_TAC >> simp[] >>
   irule dyn_visit_sim_no_stutter >> simp[LIST_REL_EL_EQN] >> rpt strip_tac >>
-  qabbrev_tac `v = EL n' (frame_visits [] (trace_function n C f s))` >>
+  qabbrev_tac `v = EL n vs` >>
   PairCases_on `v` >> simp[scfg_same_visit_pair,visit_gap_ok_def] >>
   simp[visit_roots_def,entry_roots_def] >>
   Cases_on `block_entry_visit v3 v5` >> simp[] >>
   Cases_on `lookup_block v5.vs_current_bb v3.fn_blocks` >> simp[] >>
   metis_tac[scfg_phi_roots_env_corr]
+QED
+
+Triviality scfg_visit_relation_refl:
+  scfg_visit_relation f f
+Proof
+  BETA_TAC >> simp[] >> rpt strip_tac >>
+  qexistsl_tac [`n`,`K F`,`I`] >> BETA_TAC >>
+  ACCEPT_TAC (BETA_RULE (Q.INST [`vs` |->
+    `frame_visits [] (trace_function n C f s)`] scfg_visit_map_refl))
 QED
 
 Triviality scfg_visit_relation_trans:
