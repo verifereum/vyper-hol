@@ -157,8 +157,7 @@ Theorem o2_prefix_mid:
      ?P. EVERY (\fn. o2_ptr_ok P fn /\ ptr_defs_ok P fn)
            (all_at C form (k - 1)).ctx_functions) /\
   (k - 1 = 26 ==> ?names. callee_first names (all_at C form 26).ctx_functions) /\
-  (MEM k [5; 16] ==>
-     ^(ok_supply_steps ``EL (k - 1) o2_fn_passes`` (at k1) (at k))) /\
+  ^(ok_supply_steps ``EL (k - 1) o2_fn_passes`` (at k1) (at k)) /\
   (k = 9 ==>
      EVERY m2v_promotable_wf (all_at C form (k - 1)).ctx_functions /\
      EVERY m2v_return_size_bounded (all_at C form (k - 1)).ctx_functions) /\
@@ -1030,7 +1029,7 @@ val prefix_hyps = ``
      ?P. EVERY (\fn. o2_ptr_ok P fn /\ ptr_defs_ok P fn)
            (all_at C form k).ctx_functions) /\
   (!k. MEM k [26; 36] ==> ?names. callee_first names (all_at C form k).ctx_functions) /\
-  (!k. MEM k [5; 16] ==>
+  (!k. 1 <= k /\ k <= 37 ==>
      ^(ok_supply_steps ``EL (k - 1) o2_fn_passes`` (at k1) (at k))) /\
   EVERY m2v_promotable_wf (all_at C form 8).ctx_functions /\
   EVERY m2v_return_size_bounded (all_at C form 8).ctx_functions``;
@@ -1170,7 +1169,7 @@ Theorem o2_prefix_stage:
      ?P. EVERY (\fn. o2_ptr_ok P fn /\ ptr_defs_ok P fn)
            (all_at C form k).ctx_functions) /\
   (!k. MEM k [26; 36] ==> ?names. callee_first names (all_at C form k).ctx_functions) /\
-  (!k. MEM k [5; 16] ==>
+  (!k. 1 <= k /\ k <= 37 ==>
      ^(ok_supply_steps ``EL (k - 1) o2_fn_passes`` (at k1) (at k))) /\
   EVERY m2v_promotable_wf (all_at C form 8).ctx_functions /\
   EVERY m2v_return_size_bounded (all_at C form 8).ctx_functions ==>

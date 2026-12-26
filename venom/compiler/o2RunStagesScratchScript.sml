@@ -2147,8 +2147,7 @@ Theorem o2_run_stage_family:
      ?P. EVERY (\fn. o2_ptr_ok P fn /\ ptr_defs_ok P fn) ^(at k1).ctx_functions) /\
   o1_run_state_ok vs /\ src_inv_of F o2_ptr_ok D ^(at k1) vs /\
   ^(scfg_no_djmp k1 (at k1)) /\
-  (MEM k [5; 16] ==>
-     ^(ok_supply_steps ``EL (k - 1) o2_fn_passes`` (at k1) (at k))) /\
+  ^(ok_supply_steps ``EL (k - 1) o2_fn_passes`` (at k1) (at k)) /\
   (k = 9 ==>
      EVERY m2v_promotable_wf ^(at k1).ctx_functions /\
      EVERY m2v_return_size_bounded ^(at k1).ctx_functions) /\
