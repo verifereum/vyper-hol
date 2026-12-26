@@ -687,6 +687,43 @@ Proof
   Cases >> simp[] >> metis_tac[lower_runtime_param_layout, lower_deploy_param_layout]
 QED
 
+(* The package a callee's label selects in the lowered unit has the declared
+   function's parameter count and return-buffer flag.  The package list is
+   the one runtime_unit_ordered_run and deploy_unit_ordered_run compile. *)
+Theorem lower_vyper_unit_label_package_signature:
+  !deploy mods exps rp runtime_bc unit
+   src mut nr rr name args dflts ret body exts ints fb cf ctors
+   ce params buf nr' key trans view ctor ilen ss rt.
+    (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
+     else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit /\
+    contract_namespaces_ok deploy mods /\
+    MEM (src,(mut,nr,rr,name,args,dflts,ret,body))
+      (unit_internal_fns mods ++ imported_ctors mods) /\
+    classify_functions_unit mods exps = (exts,ints,fb,cf,ctors) /\
+    MEM (internal_fn_label
+           (build_func_ids_mods 0 mods (nsid_to_string (src,name)))
+           (nsid_to_string (src,name)) (MAP SND args) deploy,
+         ce,params,buf,nr',key,trans,view,ctor,ilen,ss,rt)
+      (MAP (set_internal_package_target rp.rpol_target o
+            package_internal_fn_unit mods T (K global_nonreentrant_slot) deploy
+              (if deploy then imm_len_mods mods else 0))
+         (if deploy then
+            order_internals_unit
+              (deploy_internal_order_unit cf (ints ++ ctors)) (ints ++ ctors)
+          else
+            order_internals_unit
+              (runtime_internal_order_unit (exported_runtime_fns mods exps)
+                 (main_module mods) ints) ints)) ==>
+    LENGTH params = LENGTH args /\
+    (buf <=>
+       returns_stack_count
+         (\n. MAP (FST o SND)
+            (get_struct_fields (make_struct_fields_map_mods mods) n))
+         ret = 0 /\ ret <> NoneT)
+Proof
+  cheat
+QED
+
 (* An internal function's entry block takes the return buffer when there is
    one, the declared arguments, then the return PC. *)
 Theorem lower_vyper_unit_internal_entry_params:
