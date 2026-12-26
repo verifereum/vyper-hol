@@ -3921,7 +3921,31 @@ Finalise ao_cmp_flip_place_inv
 Theorem ao_visit_comparator_tracks:
   !ctx f0 s0 ra. ao_visit_tracks ctx f0 s0 ra is_comparator
 Proof
-  cheat
+  simp[ao_visit_tracks_def] >> rpt strip_tac >> PairCases_on `p` >> fs[] >>
+  qpat_assum `ao_place_inv _ _ _ _ _ _ _ _` (strip_assume_tac o REWRITE_RULE [ao_place_inv_def, ao_fold_shape_def]) >>
+  `MEM (p0,p1,p2) (ao_places f0) /\ ~MEM p2 (MAP (SND o SND) rest)` by
+    fs[GSYM ao_places_ids, algebraicOptSupplyProofsTheory.ao_fn_inst_ids_distinct_alt, ALL_DISTINCT_APPEND, MEM_APPEND] >>
+  Cases_on `FIND (\u. u.inst_id = p2) (fn_insts g)`
+  >- (drule ao_places_member >> strip_tac >>
+      `MEM i (fn_insts f0)` by (fs[get_instruction_def, AllCaseEqs()] >> metis_tac[MEM_fn_insts, EL_MEM]) >>
+      drule_all ao_place_inv_outputs >> fs[mem2varBlockSimHelpersTheory.FIND_NONE_EVERY, EVERY_MEM] >> metis_tac[]) >>
+  drule venomInstTheory.FIND_MEM >> drule venomInstTheory.FIND_P >> disch_then (assume_tac o BETA_RULE) >> strip_tac >>
+  rename1 `FIND _ _ = SOME j` >> `is_comparator j.inst_opcode` by metis_tac[] >>
+  drule_all ao_place_inv_slot >> strip_tac >> rename1 `get_instruction _ _ = SOME src` >>
+  `j = src` by (qpat_assum `is_comparator j.inst_opcode` (strip_assume_tac o REWRITE_RULE [is_comparator_def]) >>
+     fs[] >> metis_tac[]) >>
+  `MEM j (fn_insts f0)` by (fs[get_instruction_def, AllCaseEqs()] >> metis_tac[MEM_fn_insts, EL_MEM]) >>
+  `DISJOINT (set j.inst_outputs) flipped` by (fs[DISJOINT_ALT, wf_ssa_def, combinTheory.o_DEF] >> metis_tac[allocaRemapSSATheory.ssa_unique_output]) >>
+  Cases_on `ao_alloc_fresh supply` >> rename1 `ao_alloc_fresh supply = (fr,next)` >>
+  qabbrev_tac `live = ao_live_targets (dfg_build_function g) (ao_compute_fn_iszero_targets f0)` >>
+  qabbrev_tac `d = dfg_build_function (ao_put p2 [ao_resolve_iszero_inst live j] g)` >>
+  qabbrev_tac `out = ao_transform_inst d ra p0 p1 live fr j` >>
+  RULE_ASSUM_TAC (REWRITE_RULE [markerTheory.Abbrev_def]) >> drule_all ao_comparator_put_inv >> strip_tac >>
+  qpat_x_assum `d = _` SUBST_ALL_TAC >> drule_all ao_visit_comparator_put >> strip_tac >>
+  Cases_on `ao_cmp_flip_scan (dfg_build_function (ao_put p2 out g)) out` >> PairCases_on `r` >>
+  qexistsl_tac [`truthy`, `flipped UNION ao_cmp_flipped (dfg_build_function (ao_put p2 out g)) out q`] >>
+  simp[SUBSET_REFL, SUBSET_UNION] >> irule ao_cmp_flip_place_inv >> fs[SUBSET_DEF] >>
+  metis_tac[ao_put_member, ao_transform_inst_comparator_singleton]
 QED
 
 (* If the comparator arm keeps every place in step with f0, every visit
