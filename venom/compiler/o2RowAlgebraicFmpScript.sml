@@ -161,7 +161,27 @@ Triviality ao_blocks_fmp_cells:
      fmp_cell (ao_resolve_iszero_inst (ao_live_targets d targets) i) = fmp_cell i) ==>
   fmp_cells (fn_insts fn') = fmp_cells (fn_insts fn)
 Proof
-  cheat
+  qid_spec_tac `s'` >> qid_spec_tac `fn'` >> qid_spec_tac `s` >>
+  qid_spec_tac `fn` >> Induct_on `ps` >> simp[] >>
+  rpt gen_tac >> Cases_on `ao_visit ra targets (fn,s) h` >>
+  strip_tac >> gvs[] >>
+  drule_all ao_seq_fmp_cells >> strip_tac >>
+  drule_all ao_transform_insts_supply_bound >> strip_tac >>
+  `fn_inst_ids_distinct q` by
+    (fs[ao_fn_inst_ids_distinct_alt] >>
+     metis_tac[ao_transform_insts_supply_distinct_ids]) >>
+  `!d i. MEM i (fn_insts q) ==>
+    fmp_cell (ao_resolve_iszero_inst (ao_live_targets d targets) i) = fmp_cell i` by
+    (rpt strip_tac >> Cases_on `i.inst_opcode = DALLOCA \/ pre_fmp_opcode i.inst_opcode`
+     >- gvs[ao_resolve_iszero_inst_fields] >>
+     `MEM (INL i : instruction + string list) (fmp_cells (fn_insts q))` by
+       (simp[MEM_FLAT, MEM_MAP, PULL_EXISTS] >> qexists_tac `i` >> fs[]) >>
+     `MEM (INL i : instruction + string list) (fmp_cells (fn_insts fn))` by metis_tac[] >>
+     pop_assum mp_tac >> simp[MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+     rpt strip_tac >> rename1 `MEM (INL i) (fmp_cell src)` >>
+     Cases_on `src.inst_opcode = DALLOCA` >> gvs[] >>
+     Cases_on `pre_fmp_opcode src.inst_opcode` >> gvs[] >> metis_tac[]) >>
+  first_x_assum drule_all >> simp[]
 QED
 
 Triviality ao_cmp_apply_fmp_cells:
@@ -211,7 +231,15 @@ Triviality ao_cmp_fmp_cells:
   ao_cmp_flip_function_supply (dfg_build_function f) s insts f = (g,t) ==>
   fmp_cells (fn_insts g) = fmp_cells (fn_insts f)
 Proof
-  cheat
+  strip_tac >> drule algebraicOptSsaCmpProofsTheory.ao_cmp_flip_function_supply_cases >> strip_tac >> gvs[] >>
+  drule_all ao_cmp_flip_scan_lookup_safety >> strip_tac >>
+  `!i v id z. MEM i (fn_insts f) /\ ALOOKUP named i.inst_id = SOME (v,id,z) ==> i.inst_opcode = ASSERT` by
+    (fs[ao_fn_inst_ids_distinct_alt] >> metis_tac[ALOOKUP_MEM, ao_cmp_named_origin, ao_cmp_insert_lookup_cert]) >>
+  `!i. MEM i (fn_insts f) ==> fmp_cells (ao_cmp_flip_apply_inst flips removes named i) = fmp_cell i` by
+    (rpt strip_tac >> irule ao_cmp_apply_fmp_cells >> metis_tac[]) >>
+  simp[algebraicOptSsaCmpProofsTheory.ao_cmp_flip_apply_fn_insts, MAP_FLAT,
+       rich_listTheory.FLAT_FLAT, MAP_MAP_o, combinTheory.o_DEF] >>
+  AP_TERM_TAC >> simp[MAP_EQ_f]
 QED
 
 Triviality ao_offset_fn_insts:
@@ -271,7 +299,41 @@ Triviality ao_function_fmp_cells:
   ao_transform_function_supply s f = (g,t) ==>
   fmp_cells (fn_insts g) = fmp_cells (fn_insts f)
 Proof
-  cheat
+  strip_tac >> qpat_x_assum `ao_transform_function_supply _ _ = _` mp_tac >>
+  simp[ao_transform_function_supply_def] >>
+  qabbrev_tac `f0 = f with fn_blocks :=
+    MAP (\bb. bb with bb_instructions :=
+      MAP ao_handle_offset_inst bb.bb_instructions) f.fn_blocks` >>
+  Cases_on `FOLDL (ao_visit (range_analyze f) (ao_compute_fn_iszero_targets f0))
+     (f0,s) (ao_places f0)` >> simp[] >> strip_tac >>
+  `fn_insts f0 = MAP ao_handle_offset_inst (fn_insts f)` by
+    simp[Abbr `f0`, ao_offset_fn_insts] >>
+  `ao_compute_fn_iszero_targets f0 = ao_compute_iszero_targets (fn_insts f)` by
+    simp[ao_compute_fn_iszero_targets_def, ao_compute_iszero_targets_offset] >>
+  `fn_inst_ids_distinct f0 /\
+   EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts f0)` by
+    (imp_res_tac ao_initial_inst_id_bound >>
+     fs[ao_fn_inst_ids_distinct_alt, wf_function_def, MAP_MAP_o, EVERY_MAP,
+        combinTheory.o_DEF, ao_handle_offset_inst_shape]) >>
+  `!d j. MEM j (fn_insts f0) ==>
+       fmp_cell (ao_resolve_iszero_inst (ao_live_targets d (ao_compute_fn_iszero_targets f0)) j) =
+       fmp_cell j` by
+    (simp[MEM_MAP, PULL_EXISTS] >> rpt strip_tac >>
+     rename1 `MEM i (fn_insts f)` >>
+     Cases_on `i.inst_opcode = DALLOCA \/ pre_fmp_opcode i.inst_opcode`
+     >- (drule_all pre_fmp_syntax_ok_opcode >> strip_tac >>
+         gvs[ao_handle_offset_inst_def, ao_resolve_iszero_inst_fields, pre_fmp_opcode_def] >>
+         rpt CASE_TAC >> gvs[ao_resolve_iszero_inst_fields, pre_fmp_opcode_def]) >>
+     drule_all pre_fmp_syntax_ok_opcode >> strip_tac >> gvs[] >>
+     drule_all_then strip_assume_tac pre_fmp_syntax_ok_restore >>
+     drule_all_then assume_tac ao_alloca_no_chain >>
+     `ALOOKUP (ao_live_targets d (ao_compute_iszero_targets (fn_insts f))) v = NONE` by
+       (fs[ao_live_targets_def, ALOOKUP_FAILS, MEM_FILTER] >> metis_tac[]) >>
+     gvs[ao_handle_offset_inst_def, ao_resolve_iszero_inst_def, ao_resolve_iszero_op_def,
+         pre_fmp_opcode_def, instruction_component_equality]) >>
+  drule_all ao_blocks_fmp_cells >> strip_tac >>
+  gvs[algebraicOptSsaCmpProofsTheory.ao_post_cmp_function_insts, MAP_MAP_o,
+      combinTheory.o_DEF, ao_post_flip_fmp_cell, ao_offset_fmp_cell]
 QED
 
 Triviality ao_fmp_cell_member:
