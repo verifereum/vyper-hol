@@ -1065,7 +1065,7 @@ Proof
     src.inst_opcode <> GAS /\ src.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS /\ inst.inst_opcode <> INVOKE` ASSUME_TAC
   >- (irule ao_waiting_event_owner >> simp[] >> qexistsl_tac [`ctx`, `f0`, `flipped`, `g`, `(lbl,idx,id)::rest`, `s0`, `supply`, `truthy`] >> simp[]) >>
   `inst.inst_opcode <> GAS /\ inst.inst_opcode <> INVOKE` by fs[is_comparator_def] >>
-  BETA_TAC >> conj_tac >- (drule ao_cmp_flip_function_supply_fields >> strip_tac >> simp[ao_put_def]) >>
+  BETA_TAC >> conj_tac >- (drule algebraicOptSsaCmpProofsTheory.ao_cmp_flip_function_supply_fields >> strip_tac >> simp[ao_put_def]) >>
   (* Track existing sites by ID before treating the inserted instructions. *)
   (* Row 4: each output keeps the visit ID or uses a fresh ID. *)
   `!m. MEM m out ==> m.inst_id = id \/ supply.irs_next_inst <= m.inst_id` by

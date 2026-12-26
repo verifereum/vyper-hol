@@ -171,6 +171,16 @@ Proof
   strip_tac >> gvs[ao_cmp_flip_apply_fn_def] >> metis_tac[]
 QED
 
+Theorem ao_cmp_flip_function_supply_fields:
+  ao_cmp_flip_function_supply dfg s insts fn = (fn',s') ==>
+  ?bbs. fn' = fn with fn_blocks := bbs
+Proof
+  simp[ao_cmp_flip_function_supply_def, LET_THM] >> pairarg_tac >> simp[] >>
+  IF_CASES_TAC >- (strip_tac >> qexists_tac `fn.fn_blocks` >> fs[]) >>
+  Cases_on `ao_name_inserts_supply s inserts` >> simp[ao_cmp_flip_apply_fn_def] >>
+  strip_tac >> metis_tac[]
+QED
+
 Theorem ao_cmp_flip_apply_fn_ssa:
   ssa_form fn /\
   ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn)) /\
