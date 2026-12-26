@@ -1554,42 +1554,6 @@ Proof
   metis_tac[o2ScfgDjumpTransferTheory.o2_two_successors_jnz]
 QED
 
-(* scfg_bypass_visit_step with scfg_own_sim, in the same two arms. *)
-Theorem scfg_bypass_visit_step_pair:
-  scfg_visit_normal f /\ wf_function g /\ lookup_block a.bb_label f.fn_blocks = SOME a /\
-  lookup_block b.bb_label f.fn_blocks = SOME b /\ can_bypass_jump f a b /\
-  do_merge_jump f a b lm = SOME (g,lm') /\
-  (LAST a.bb_instructions).inst_opcode <> DJMP /\ (LAST b.bb_instructions).inst_opcode <> DJMP /\
-  lookup_block (HD (bb_succs b)) f.fn_blocks = SOME dest /\
-  phi_values_agree a.bb_label b.bb_label dest.bb_instructions /\
-  fn_entry_state f s0 /\ scfg_bprefix C f s0 s /\ ~s.vs_halted /\ s.vs_inst_idx = 0 /\
-  scfg_bypass_aligned a b s t /\ 2 * SUC n <= k ==>
-  ?us xs vs St m.
-    frame_visits p (trace_blocks p d k C f s) = us ++ vs /\
-    scfg_visit_map us xs St m /\
-    ((frame_visits p (trace_blocks p d' (SUC n) C g t) = xs /\
-      scfg_own_sim f St m (us ++ vs) xs) \/
-     ?k' ds u v. 2 * n <= k' /\ scfg_bprefix C f s0 u /\ ~u.vs_halted /\
-       u.vs_inst_idx = 0 /\ scfg_bypass_aligned a b u v /\
-       vs = frame_visits p (trace_blocks p ds k' C f u) /\
-       frame_visits p (trace_blocks p d' (SUC n) C g t) =
-         xs ++ frame_visits p (trace_blocks p (SUC d') n C g v) /\
-       xs <> [] /\ ~St (LENGTH xs - 1) /\
-       EVERY (\w. (!R. (visit_step R w).re_vars = R.re_vars) /\
-         (case w of (e,fn,i,z) => dyn_alloc_site i z = NONE))
-         (DROP (SUC (m (LENGTH xs - 1))) us) /\
-       !ys St2 m2.
-         ys = frame_visits p (trace_blocks p (SUC d') n C g v) /\
-         scfg_visit_map vs ys St2 m2 /\ scfg_own_sim f St2 m2 vs ys ==>
-         scfg_own_sim f
-           (\j. if j < LENGTH xs then St j else St2 (j - LENGTH xs))
-           (\j. if j < LENGTH xs then m j
-                else LENGTH us + m2 (j - LENGTH xs))
-           (us ++ vs) (xs ++ ys))
-Proof
-  cheat
-QED
-
 (* The callback of the PHI repair's fold: one block extends the pair, and the
    prefix fact holds again where the block hands over. *)
 Theorem scfg_fix_phi_block_extension:
@@ -2608,6 +2572,374 @@ Proof
         simplifyCfgBypassShapeTheory.scfg_bypass_image_var, MEM]) >>
   gvs[simplifyCfgBypassClosureTheory.scfg_bypass_image_def,
     simplifyCfgBypassClosureTheory.scfg_bypass_term_def,update_phi_bypass_def]
+QED
+
+(* scfg_bypass_visit_step with scfg_own_sim, in the same two arms. *)
+Theorem scfg_bypass_visit_step_pair:
+  scfg_visit_normal f /\ wf_function g /\ lookup_block a.bb_label f.fn_blocks = SOME a /\
+  lookup_block b.bb_label f.fn_blocks = SOME b /\ can_bypass_jump f a b /\
+  do_merge_jump f a b lm = SOME (g,lm') /\
+  (LAST a.bb_instructions).inst_opcode <> DJMP /\ (LAST b.bb_instructions).inst_opcode <> DJMP /\
+  lookup_block (HD (bb_succs b)) f.fn_blocks = SOME dest /\
+  phi_values_agree a.bb_label b.bb_label dest.bb_instructions /\
+  fn_entry_state f s0 /\ scfg_bprefix C f s0 s /\ ~s.vs_halted /\ s.vs_inst_idx = 0 /\
+  scfg_bypass_aligned a b s t /\ 2 * SUC n <= k ==>
+  ?us xs vs St m.
+    frame_visits p (trace_blocks p d k C f s) = us ++ vs /\
+    scfg_visit_map us xs St m /\
+    ((frame_visits p (trace_blocks p d' (SUC n) C g t) = xs /\
+      scfg_own_sim f St m (us ++ vs) xs) \/
+     ?k' ds u v. 2 * n <= k' /\ scfg_bprefix C f s0 u /\ ~u.vs_halted /\
+       u.vs_inst_idx = 0 /\ scfg_bypass_aligned a b u v /\
+       vs = frame_visits p (trace_blocks p ds k' C f u) /\
+       frame_visits p (trace_blocks p d' (SUC n) C g t) =
+         xs ++ frame_visits p (trace_blocks p (SUC d') n C g v) /\
+       xs <> [] /\ ~St (LENGTH xs - 1) /\
+       EVERY (\w. (!R. (visit_step R w).re_vars = R.re_vars) /\
+         (case w of (e,fn,i,z) => dyn_alloc_site i z = NONE))
+         (DROP (SUC (m (LENGTH xs - 1))) us) /\
+       !ys St2 m2.
+         ys = frame_visits p (trace_blocks p (SUC d') n C g v) /\
+         scfg_visit_map vs ys St2 m2 /\ scfg_own_sim f St2 m2 vs ys ==>
+         scfg_own_sim f
+           (\j. if j < LENGTH xs then St j else St2 (j - LENGTH xs))
+           (\j. if j < LENGTH xs then m j
+                else LENGTH us + m2 (j - LENGTH xs))
+           (us ++ vs) (xs ++ ys))
+Proof
+  strip_tac >> Cases_on `k` >> fs[] >> Cases_on `n'` >> fs[] >>
+  rename1 `2 * SUC n <= SUC (SUC q)` >>
+  `n <= SUC q /\ 2*n <= q` by decide_tac >>
+  `wf_function f /\ fn_inst_wf f /\ first_block_no_preds f /\ simplify_cfg_fn_ok f` by
+    fs[simplifyCfgReachusesTheory.scfg_reachuses_inv_def,
+       simplifyCfgPhiRepairTheory.simplify_cfg_fn_ok_phi_safe] >>
+  `a.bb_label <> b.bb_label /\ LENGTH (bb_succs b) = 1` by
+    metis_tac[simplifyCfgDataflowTheory.can_bypass_jump_labels_distinct,
+      can_bypass_jump_def,cfgTransformTheory.num_succs_def] >>
+  `bb_succs b = [HD (bb_succs b)] /\ b.bb_instructions = [LAST b.bb_instructions]` by
+    (fs[can_bypass_jump_def] >> Cases_on `bb_succs b` >>
+     Cases_on `b.bb_instructions` >> gvs[LENGTH_EQ_NUM_compute]) >>
+  `no_phis b /\ (LAST b.bb_instructions).inst_opcode = JMP /\
+    !w. step_inst_base (LAST b.bb_instructions) w = OK (jump_to (HD (bb_succs b)) w)` by
+    (mp_tac (Q.INST [`bb` |-> `b`,`l` |-> `HD (bb_succs b)`,`d` |-> `b.bb_label`]
+      o2ScfgDjumpTransferTheory.scfg_single_successor_transfer_o2) >>
+     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+     conj_tac >- (qpat_assum `b.bb_instructions = [_]` (fn th =>
+       PURE_REWRITE_TAC [no_phis_def] >> PURE_ONCE_REWRITE_TAC [th]) >> simp[]) >>
+     simp[] >> gen_tac >>
+     mp_tac (Q.INST [`bb` |-> `b`,`l` |-> `HD (bb_succs b)`,`d` |-> `b.bb_label`,
+         `s` |-> `w`] o2ScfgDjumpTransferTheory.scfg_single_successor_transfer_o2) >>
+     simp[step_inst_non_invoke]) >>
+  `!w G tn. w.vs_current_bb = b.bb_label ==>
+     entry_prov f w G = G /\ entry_taint_vars f w tn = tn` by
+    (rpt strip_tac >> gvs[entry_prov_def,entry_taint_vars_def,no_phis_def,
+      scfg_phis_prov_no_phi,scfg_phis_taint_no_phi]) >>
+  `!u v G tn. scfg_bprefix C f s0 u /\ scfg_bypass_aligned a b u v ==>
+     entry_prov f u G = entry_prov g v G /\ entry_taint_vars f u tn = entry_taint_vars g v tn` by
+    (rpt gen_tac >> strip_tac >> fs[simplifyCfgBypassEntryTheory.scfg_bypass_aligned_def,simplifyCfgControlTheory.scfg_ctrl_def] >>
+     `lookup_block u.vs_current_bb g.fn_blocks =
+      OPTION_MAP (scfg_bypass_block a b) (lookup_block u.vs_current_bb f.fn_blocks)` by
+       (mp_tac (Q.INST [`l` |-> `u.vs_current_bb`]
+          o2ScfgDjumpBypassEntryTheory.scfg_djmp_bypass_lookup) >> simp[]) >>
+     Cases_on `lookup_block u.vs_current_bb f.fn_blocks` >>
+     simp[entry_prov_def,entry_taint_vars_def] >>
+     rename1 `lookup_block u.vs_current_bb f.fn_blocks = SOME bu` >>
+     `MEM bu f.fn_blocks /\ bu.bb_label = u.vs_current_bb` by
+       metis_tac[lookup_block_member_label] >>
+     qabbrev_tac `prev = OPTION_MAP (\l. if l = b.bb_label then a.bb_label else l) u.vs_prev_bb` >>
+     `phis_prov u.vs_prev_bb G bu.bb_instructions =
+        phis_prov prev G (scfg_bypass_block a b bu).bb_instructions /\
+      phis_taint u.vs_prev_bb tn bu.bb_instructions =
+        phis_taint prev tn (scfg_bypass_block a b bu).bb_instructions` suffices_by
+       simp[entry_prov_def,entry_taint_vars_def,Abbr `prev`] >>
+     pure_once_rewrite_tac[ptrPhiUpdateTheory.phis_prov_prefix,ptrPhiUpdateTheory.phis_taint_prefix] >>
+     simp[simplifyCfgBypassEntryTheory.scfg_bypass_phi_prefix_length,
+          simplifyCfgBypassClosureTheory.scfg_bypass_block_def,GSYM MAP_TAKE] >>
+     irule scfg_selected_phi_ghosts >>
+     simp[LIST_REL_EL_EQN,EL_MAP,optionTheory.OPTION_BIND_def] >>
+     gen_tac >> disch_tac >> rename1 `j < LENGTH (TAKE _ bu.bb_instructions)` >>
+     `j < phi_prefix_length bu.bb_instructions /\ j < LENGTH bu.bb_instructions` by
+       fs[LENGTH_TAKE_EQ,AllCaseEqs()] >>
+     simp[EL_TAKE] >> qabbrev_tac `i = EL j bu.bb_instructions` >>
+     `MEM i bu.bb_instructions /\ i.inst_opcode = PHI` by
+       simp[Abbr `i`,EL_MEM,venomExecProofsTheory.phi_prefix_length_el_phi] >>
+     simp[simplifyCfgBypassPhiClosureTheory.scfg_bypass_image_phi,
+          simplifyCfgStructTheory.update_phi_bypass_shape,Abbr `prev`] >>
+     drule_all (Q.INST [`s` |-> `u`] simplifyCfgAvailabilityTheory.scfg_bprefix_incoming) >>
+     disch_then (DISJ_CASES_THEN2 SUBST_ALL_TAC strip_assume_tac)
+     >- fs[fn_entry_state_def] >>
+     simp[] >> Cases_on `bu.bb_label = HD (bb_succs b)`
+     >- (`bu = dest /\ bb_well_formed bu /\ inst_wf i` by
+           metis_tac[optionTheory.SOME_11,venomExecProofsTheory.wf_function_bb_well_formed,
+             fn_inst_wf_def] >>
+         rename1 `fn_cfg_edge f pred bu.bb_label` >>
+         `?op0. resolve_phi pred i.inst_operands = SOME op0` by
+           (fs[simplify_cfg_fn_ok_def,fn_cfg_edge_def,cfgWfTheory.all_reachable_def] >>
+            metis_tac[]) >>
+         `phi_well_formed i.inst_operands` by gvs[inst_wf_def] >>
+         metis_tac[simplifyCfgBypassPhiTheory.scfg_update_phi_bypass_selected]) >>
+     `ALL_DISTINCT (fn_labels f)` by fs[wf_function_def] >>
+     `pb.bb_label <> b.bb_label` by
+       (strip_tac >>
+        mp_tac (Q.INST [`fn` |-> `f`,`target` |-> `HD (bb_succs b)`,`y` |-> `bu.bb_label`]
+          simplifyCfgBypassPathsTheory.scfg_bypass_outgoing) >> fs[]) >>
+     `u.vs_current_bb <> HD (bb_succs b)` by metis_tac[] >> simp[]) >>
+  `s.vs_current_bb = t.vs_current_bb /\ s.vs_current_bb <> b.bb_label` by
+    fs[simplifyCfgBypassEntryTheory.scfg_bypass_aligned_def,simplifyCfgControlTheory.scfg_ctrl_def] >>
+  `lookup_block t.vs_current_bb g.fn_blocks =
+    OPTION_MAP (scfg_bypass_block a b) (lookup_block s.vs_current_bb f.fn_blocks)` by
+    (mp_tac (Q.INST [`l` |-> `t.vs_current_bb`] o2ScfgDjumpBypassEntryTheory.scfg_djmp_bypass_lookup) >>
+     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> simp[] >> metis_tac[]) >>
+  Cases_on `lookup_block s.vs_current_bb f.fn_blocks`
+  >- (qexistsl_tac [`[]`,`[]`,`[]`,`K F`,`I`] >>
+      simp[Once dftGasFromListTraceDefsTheory.trace_defs,o2DynRootsDefsTheory.frame_visits_def,dyn_visit_sim_def,scfg_own_sim_refl] >> simp[Once dftGasFromListTraceDefsTheory.trace_defs,o2DynRootsDefsTheory.frame_visits_def]) >>
+  rename1 `lookup_block s.vs_current_bb f.fn_blocks = SOME bb` >>
+  qabbrev_tac `bt = scfg_bypass_block a b bb` >>
+  `lookup_block t.vs_current_bb g.fn_blocks = SOME bt` by fs[Abbr `bt`] >>
+  `bb_well_formed bb /\ bb_well_formed bt` by
+    metis_tac[lookup_block_member_label,venomExecProofsTheory.wf_function_bb_well_formed] >>
+  `case s.vs_prev_bb of NONE => fn_entry_label f = SOME s.vs_current_bb
+    | SOME l => fn_cfg_edge f l s.vs_current_bb` by
+    (drule_all simplifyCfgAvailabilityTheory.scfg_bprefix_incoming >> strip_tac >- gvs[fn_entry_state_def] >> simp[] >> `bb.bb_label = s.vs_current_bb` by metis_tac[lookup_block_member_label] >> fs[] >> metis_tac[]) >>
+  `t = scfg_ctrl s.vs_current_bb (OPTION_MAP (\l. if l = b.bb_label then a.bb_label else l) s.vs_prev_bb) 0 s` by
+    gvs[simplifyCfgBypassEntryTheory.scfg_bypass_aligned_def] >>
+  `phi_prefix_length bt.bb_instructions = phi_prefix_length bb.bb_instructions /\
+    LENGTH bt.bb_instructions = LENGTH bb.bb_instructions` by
+    simp[Abbr `bt`,simplifyCfgBypassEntryTheory.scfg_bypass_phi_prefix_length] >>
+  drule_all o2ScfgDjumpBypassEntryTheory.scfg_djmp_bypass_eval_phis >> disch_then (qspec_then `0` mp_tac) >>
+  qpat_assum `t = scfg_ctrl _ _ 0 s` (fn th => pure_rewrite_tac [GSYM th]) >>
+  qpat_assum `Abbrev (bt = _)` (fn th => pure_rewrite_tac [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+  strip_tac >> qpat_x_assum `bb_succs b = [HD (bb_succs b)]` (K ALL_TAC) >> qspecl_then [`s`,`bb.bb_instructions`] strip_assume_tac eval_phis_ok_or_error_defs
+  >~ [`eval_phis s bb.bb_instructions = Error e`]
+  >- (`eval_phis t bt.bb_instructions = Error e` by
+        (qpat_assum `eval_phis t _ = _` SUBST1_TAC >> simp_tac (srw_ss()) [instIdxIndepTheory.exec_result_map_def,ASSUME ``eval_phis s bb.bb_instructions = Error e``]) >>
+      qexistsl_tac [`[]`,`[]`,`[]`,`K F`,`I`] >>
+      simp_tac (srw_ss()) [dyn_visit_sim_def,scfg_own_sim_refl] >> conj_tac >>
+      pure_once_rewrite_tac[cj 3 dftGasFromListTraceDefsTheory.trace_defs] >>
+      simp_tac (srw_ss()) [o2DynRootsDefsTheory.frame_visits_def,ASSUME ``lookup_block s.vs_current_bb f.fn_blocks = SOME bb``,
+        ASSUME ``lookup_block t.vs_current_bb g.fn_blocks = SOME bt``,
+        ASSUME ``eval_phis s bb.bb_instructions = Error e``,ASSUME ``eval_phis t bt.bb_instructions = Error e``]) >>
+  rename1 `eval_phis s bb.bb_instructions = OK sp` >>
+  qabbrev_tac `tp = scfg_ctrl s.vs_current_bb
+    (OPTION_MAP (\l. if l = b.bb_label then a.bb_label else l) s.vs_prev_bb) 0 sp` >>
+  `eval_phis t bt.bb_instructions = OK tp` by
+    (qpat_assum `eval_phis t _ = _` SUBST1_TAC >> simp_tac (srw_ss()) [Abbr `tp`,instIdxIndepTheory.exec_result_map_def,ASSUME ``eval_phis s bb.bb_instructions = OK sp``]) >>
+  qabbrev_tac `u0 = sp with vs_inst_idx := phi_prefix_length bb.bb_instructions` >>
+  qabbrev_tac `v0 = tp with vs_inst_idx := phi_prefix_length bt.bb_instructions` >>
+  `scfg_bypass_aligned a b u0 v0 /\ ~u0.vs_halted /\ u0.vs_current_bb = s.vs_current_bb /\
+    v0.vs_current_bb = t.vs_current_bb /\ u0.vs_prev_bb = s.vs_prev_bb /\
+    u0.vs_inst_idx = phi_prefix_length bb.bb_instructions /\ v0.vs_inst_idx = u0.vs_inst_idx` by
+    (qpat_assum `t = scfg_ctrl _ _ 0 s` SUBST1_TAC >>
+     simp_tac (srw_ss()) [Abbr `u0`,Abbr `v0`,Abbr `tp`,
+       simplifyCfgBypassEntryTheory.scfg_bypass_aligned_def,simplifyCfgControlTheory.scfg_ctrl_def] >>
+     qpat_assum `eval_phis s bb.bb_instructions = OK sp` (mp_tac o MATCH_MP (SPEC_ALL venomExecProofsTheory.eval_phis_only_updates_vs_vars)) >>
+     disch_then SUBST1_TAC >> simp_tac (srw_ss()) [venomStateTheory.venom_state_component_equality,
+       ASSUME ``s.vs_current_bb <> b.bb_label``,ASSUME ``~s.vs_halted``,
+       ASSUME ``phi_prefix_length bt.bb_instructions = phi_prefix_length bb.bb_instructions``]) >>
+  qabbrev_tac `xs = frame_visits p (trace_block p (SUC d) (SUC q) C f bb u0)` >>
+  qabbrev_tac `ys = frame_visits p (trace_block p (SUC d') n C g bt v0)` >>
+  `!j. j < LENGTH ys ==> j < LENGTH xs /\
+     ?e e' i k u v. EL j xs = (e,f,i,u) /\ EL j ys = (e',g,k,v) /\
+       scfg_inst_agree i k /\ scfg_data_agree u v /\
+       (SUC j < LENGTH ys ==> k = i /\ ~is_terminator i.inst_opcode)` by
+    (gen_tac >> strip_tac >>
+     `LENGTH ys <= LENGTH bb.bb_instructions - u0.vs_inst_idx` by
+       (mp_tac (Q.SPECL [`LENGTH bt.bb_instructions - v0.vs_inst_idx`,`v0`]
+          (Q.INST [`bb` |-> `bt`,`f` |-> `g`,`fuel` |-> `n`,`d` |-> `SUC d'`]
+            scfg_trace_block_length)) >> simp[Abbr `ys`]) >>
+     `EVERY (\i. i.inst_opcode <> PHI) (DROP u0.vs_inst_idx bb.bb_instructions)` by
+       (qpat_assum `u0.vs_inst_idx = _` SUBST1_TAC >>
+        irule simplifyCfgFixupStaticTheory.scfg_phi_suffix_nonphi >>
+        qpat_assum `bb_well_formed bb` (ACCEPT_TAC o cj 4 o REWRITE_RULE [bb_well_formed_def])) >>
+     `!h i. get_instruction bb (u0.vs_inst_idx+h) = SOME i ==> i.inst_opcode <> PHI` by
+       (rpt gen_tac >> simp[get_instruction_def,AllCaseEqs()] >> strip_tac >>
+        qpat_assum `EVERY _ (DROP _ _)` (qspec_then `h` mp_tac o REWRITE_RULE [EVERY_EL]) >>
+        simp[EL_DROP,LENGTH_DROP]) >>
+     `!h i. get_instruction bb (u0.vs_inst_idx+h) = SOME i /\ SUC h < LENGTH ys ==>
+             ~is_terminator i.inst_opcode` by
+       (rpt gen_tac >> simp[get_instruction_def,AllCaseEqs()] >> strip_tac >>
+        qpat_assum `bb_well_formed bb`
+          (qspec_then `u0.vs_inst_idx+h` mp_tac o CONJUNCT1 o CONJUNCT2 o CONJUNCT2 o
+            REWRITE_RULE [bb_well_formed_def]) >> simp[] >> decide_tac) >>
+     `!k. k < j ==> get_instruction bt (v0.vs_inst_idx+k) =
+                     get_instruction bb (u0.vs_inst_idx+k)` by
+       (rpt strip_tac >> `u0.vs_inst_idx+k < LENGTH bb.bb_instructions` by decide_tac >>
+        `?i. get_instruction bb (u0.vs_inst_idx+k) = SOME i` by simp[get_instruction_def] >>
+        qpat_assum `Abbrev (bt = _)` (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+        `SUC k < LENGTH ys` by decide_tac >>
+        metis_tac[simplifyCfgBypassExecTheory.scfg_bypass_instruction_ordinary]) >>
+     mp_tac (Q.SPECL [`j`,`u0`,`v0`] (Q.INST [`bs` |-> `bb`,`h` |-> `g`,
+       `fuel` |-> `SUC q`,`fuel'` |-> `n`,`d` |-> `SUC d`,`d'` |-> `SUC d'`]
+         scfg_aligned_trace_cut)) >>
+     impl_tac >- (simp[Abbr `ys`] >>
+       qpat_assum `scfg_bypass_aligned a b u0 v0`
+         (mp_tac o REWRITE_RULE [simplifyCfgBypassEntryTheory.scfg_bypass_aligned_def]) >>
+       metis_tac[simplifyCfgControlTheory.scfg_payload_ctrl]) >>
+     disch_then (qx_choosel_then [`u`,`v`] strip_assume_tac) >>
+     `?i. get_instruction bb u.vs_inst_idx = SOME i` by
+       (`u.vs_inst_idx < LENGTH bb.bb_instructions` by decide_tac >> simp[get_instruction_def]) >>
+     qabbrev_tac `i' = scfg_bypass_image a.bb_label b.bb_label (HD (bb_succs b)) bb.bb_label i` >>
+     `get_instruction bt v.vs_inst_idx = SOME i'` by
+       (`v.vs_inst_idx = u.vs_inst_idx` by decide_tac >>
+        qpat_assum `v.vs_inst_idx = u.vs_inst_idx` SUBST1_TAC >>
+        simp[Abbr `bt`,Abbr `i'`,simplifyCfgBypassExecTheory.scfg_bypass_instruction]) >>
+     `?us vs. DROP j xs = ((p,SUC d,i.inst_id),f,i,u)::us /\
+              DROP j ys = ((p,SUC d',i'.inst_id),g,i',v)::vs` by
+       (MAP_EVERY qunabbrev_tac [`xs`,`ys`] >> simp[] >>
+        metis_tac[o2FmpHandoffDynTraceTheory.fmp_dyn_trace_block]) >>
+     `j < LENGTH xs` by
+       (qpat_assum `DROP j xs = _` (mp_tac o AP_TERM ``LENGTH : list_visit list -> num``) >>
+        simp[LENGTH_DROP] >> decide_tac) >>
+     simp[] >> qexistsl_tac [`(p,SUC d,i.inst_id)`,`(p,SUC d',i'.inst_id)`,`i`,`i'`,`u`,`v`] >>
+     rpt conj_tac
+     >- (qpat_assum `j < LENGTH xs` (fn th => simp[GSYM (MATCH_MP HD_DROP th)]))
+     >- (qpat_assum `j < LENGTH ys` (fn th => simp[GSYM (MATCH_MP HD_DROP th)]))
+     >- (qunabbrev_tac `i'` >> irule scfg_bypass_image_inst_agree >>
+         conj_tac
+         >- metis_tac[] >>
+         rpt strip_tac >>
+         `lookup_block bb.bb_label f.fn_blocks = SOME bb` by
+           metis_tac[lookup_block_member_label] >>
+         mp_tac (Q.INST [`n` |-> `u.vs_inst_idx`] scfg_bypass_matched_terminator) >>
+         impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> simp[])
+     >- simp[scfg_data_agree_payload] >> strip_tac >>
+     `i.inst_opcode <> PHI /\ ~is_terminator i.inst_opcode` by metis_tac[] >>
+     simp[Abbr `i'`,simplifyCfgBypassShapeTheory.scfg_bypass_image_ordinary]) >>
+  `scfg_own_sim f (K F) I xs ys` by
+    (mp_tac (Q.INST [`fn` |-> `f`, `m` |-> `I`, `cut` |-> `LENGTH (ys : list_visit list)`,
+      `us` |-> `xs`, `ws` |-> `ys`] scfg_own_visit_pair_cut) >>
+     impl_tac >-
+       (simp[] >> qpat_assum `!j. j < LENGTH ys ==> j < LENGTH xs /\ _` mp_tac >>
+        rpt (pop_assum kall_tac) >> metis_tac[]) >>
+     disch_then ACCEPT_TAC) >>
+  `scfg_visit_map xs ys (K F) I` by
+    (match_mp_tac (Q.INST [`s` |-> `u0`,`t` |-> `v0`,`fuel` |-> `SUC q`,`fuel'` |-> `n`,
+      `d` |-> `SUC d`,`d'` |-> `SUC d'`] scfg_bypass_block_visit_map) >>
+     BETA_TAC >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC)
+     >- (qexists_tac `P` >> conj_tac >> first_assum ACCEPT_TAC) >>
+     simp_tac (srw_ss()) [Abbr `xs`,Abbr `ys`,
+       ASSUME ``u0.vs_current_bb = s.vs_current_bb``,ASSUME ``v0.vs_current_bb = t.vs_current_bb``,
+       ASSUME ``u0.vs_prev_bb = s.vs_prev_bb``,ASSUME ``lookup_block s.vs_current_bb f.fn_blocks = SOME bb``,
+       ASSUME ``lookup_block t.vs_current_bb g.fn_blocks = SOME bt``,ASSUME ``n <= SUC q``] >>
+     TRY (first_assum ACCEPT_TAC >> NO_TAC) >> simp_tac (srw_ss()) [Abbr `bt`]) >>
+  `frame_visits p (trace_blocks p d (SUC (SUC q)) C f s) =
+    xs ++ (case exec_block (SUC q) C bb u0 of OK w => if w.vs_halted then [] else
+      frame_visits p (trace_blocks p (SUC d) (SUC q) C f w) | _ => [])` by
+    (mp_tac (Q.INST [`t` |-> `u0`,`u` |-> `sp`,`n` |-> `SUC q`,`ctx` |-> `C`,`fn` |-> `f`] o2FmpHandoffDynTraceTheory.fmp_dyn_trace_blocks_entered) >>
+     simp[Abbr `u0`,Abbr `xs`]) >>
+  `frame_visits p (trace_blocks p d' (SUC n) C g t) =
+    ys ++ (case exec_block n C bt v0 of OK v => if v.vs_halted then [] else
+      frame_visits p (trace_blocks p (SUC d') n C g v) | _ => [])` by
+    (mp_tac (Q.INST [`s` |-> `t`,`bb` |-> `bt`,`u` |-> `tp`,`t` |-> `v0`,
+      `fn` |-> `g`,`d` |-> `d'`,`ctx` |-> `C`] o2FmpHandoffDynTraceTheory.fmp_dyn_trace_blocks_entered) >>
+     simp_tac (srw_ss()) [Abbr `v0`,Abbr `ys`,
+      ASSUME ``lookup_block t.vs_current_bb g.fn_blocks = SOME bt``,ASSUME ``eval_phis t bt.bb_instructions = OK tp``]) >>
+  Cases_on `exec_block n C bt v0` >>
+  TRY (qexistsl_tac [`xs`,`ys`,`case exec_block (SUC q) C bb u0 of OK w =>
+    if w.vs_halted then [] else frame_visits p (trace_blocks p (SUC d) (SUC q) C f w) | _ => []`,`K F`,`I`] >>
+    BETA_TAC >> conj_tac >- first_assum ACCEPT_TAC >> conj_tac
+    >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> disj1_tac >>
+    qpat_assum `frame_visits p (trace_blocks p d' (SUC n) C g t) = _` SUBST1_TAC >>
+    simp_tac (srw_ss()) [] >> irule scfg_own_sim_extend_source >> simp[] >>
+    metis_tac[] >> NO_TAC) >>
+  rename1 `exec_block n C bt v0 = OK v` >>
+  `~v.vs_halted` by metis_tac[venomExecProofsTheory.exec_block_OK_not_halted] >>
+  `run_block n C bt t = OK v` by
+    (simp_tac (srw_ss()) [run_block_def,ASSUME ``eval_phis t bt.bb_instructions = OK tp``] >>
+     qpat_assum `Abbrev (v0 = _)` (fn th => pure_rewrite_tac [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+     first_assum ACCEPT_TAC) >>
+  mp_tac (BETA_RULE (Q.INST [`k` |-> `n`,`r` |-> `run_block n C bb s`] o2ScfgDjumpBypassRunTheory.bypass_block_match)) >>
+  impl_tac >- (rpt conj_tac >> simp_tac (srw_ss()) [] >> TRY (first_assum ACCEPT_TAC >> NO_TAC)
+    >- (qexists_tac `dest` >> simp_tac (srw_ss()) [] >> conj_tac >> first_assum ACCEPT_TAC) >>
+    qexistsl_tac [`lm`,`lm'`] >> first_assum ACCEPT_TAC) >>
+  strip_tac >>
+  `?w. run_block n C bb s = OK w /\ scfg_bypass_aligned a b
+    (if w.vs_current_bb = b.bb_label then jump_to (HD (bb_succs b)) w else w) v` by
+    (qpat_assum `Abbrev (bt = _)` (fn th =>
+      qpat_assum `run_block n C (scfg_bypass_block a b bb) t = _`
+        (mp_tac o REWRITE_RULE [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)])) >>
+     simp_tac (srw_ss()) [ASSUME ``run_block n C bt t = OK v``] >> disch_then (SUBST_ALL_TAC o SYM) >>
+     qpat_assum `scfg_result _ _` mp_tac >> Cases_on `run_block n C bb s` >>
+     simp_tac (srw_ss()) [simplifyCfgControlExecTheory.scfg_result_def] >> strip_tac >> rename1 `run_block n C bb s = OK w` >> qpat_assum `!u v. _ ==> scfg_bypass_aligned _ _ _ _` (qspecl_then [`w`,`v`] mp_tac) >> simp_tac (srw_ss()) []) >>
+  `run_block (SUC q) C bb s = OK w` by
+    (irule venomExecPropsTheory.run_block_fuel_mono_OK >> qexists_tac `n` >> simp[]) >>
+  `exec_block (SUC q) C bb u0 = OK w` by
+    (qpat_assum `run_block (SUC q) C bb s = OK w` mp_tac >>
+     simp_tac (srw_ss()) [run_block_def,ASSUME ``eval_phis s bb.bb_instructions = OK sp``,Abbr `u0`]) >>
+  `~w.vs_halted /\ w.vs_inst_idx = 0` by
+    metis_tac[venomExecPropsTheory.run_block_OK_not_halted,venomExecPropsTheory.run_block_OK_inst_idx_0] >>
+  `scfg_bprefix C f s0 w` by metis_tac[simplifyCfgFragmentsTheory.scfg_bprefix_single,simplifyCfgFragmentsTheory.scfg_bprefix_trans] >>
+  `LENGTH xs = LENGTH bb.bb_instructions - u0.vs_inst_idx /\
+    LENGTH ys = LENGTH bt.bb_instructions - v0.vs_inst_idx` by
+    (conj_tac
+     >- (mp_tac (Q.SPECL [`LENGTH bb.bb_instructions-u0.vs_inst_idx`,`u0`]
+          (Q.INST [`fuel` |-> `SUC q`,`d` |-> `SUC d`] scfg_trace_block_length)) >>
+         simp[Abbr `xs`] >> metis_tac[]) >>
+     mp_tac (Q.SPECL [`LENGTH bt.bb_instructions-v0.vs_inst_idx`,`v0`]
+        (Q.INST [`bb` |-> `bt`,`f` |-> `g`,`fuel` |-> `n`,`d` |-> `SUC d'`] scfg_trace_block_length)) >>
+     simp[Abbr `ys`] >> metis_tac[]) >>
+  `LENGTH ys = LENGTH xs /\ 0 < LENGTH ys` by
+    (imp_res_tac venomExecProofsTheory.phi_prefix_length_lt_wf >> decide_tac) >>
+  `xs <> [] /\ ys <> []` by (PURE_ONCE_REWRITE_TAC[GSYM LENGTH_NON_NIL] >> decide_tac) >>
+  `SUC (LENGTH ys - 1) = LENGTH xs` by simp[] >>
+  `?gap vs k' ds u. 2 * n <= k' /\ scfg_bprefix C f s0 u /\ ~u.vs_halted /\
+     u.vs_inst_idx = 0 /\ scfg_bypass_aligned a b u v /\
+     vs = frame_visits p (trace_blocks p ds k' C f u) /\
+     frame_visits p (trace_blocks p d (SUC (SUC q)) C f s) = (xs ++ gap) ++ vs /\
+     EVERY (\w. (!R. (visit_step R w).re_vars = R.re_vars) /\
+       (case w of (e,fn,i,z) => dyn_alloc_site i z = NONE)) gap /\
+     (gap = [] /\ u = w \/
+      ?e. gap = [(e,f,LAST b.bb_instructions,w)] /\
+        w.vs_current_bb = b.bb_label /\ u = jump_to (HD (bb_succs b)) w)` by
+    (Cases_on `w.vs_current_bb = b.bb_label`
+     >- (mp_tac (Q.INST [`k` |-> `q`,`d` |-> `SUC d`] scfg_bypass_singleton_visits) >>
+         impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+         qabbrev_tac `z = jump_to (HD (bb_succs b)) w` >>
+         `scfg_bprefix C f w z` by
+           (match_mp_tac (Q.INST [`bb` |-> `b`,`k` |-> `q`]
+              simplifyCfgFragmentsTheory.scfg_bprefix_single) >>
+            simp[Abbr `z`,venomStateTheory.jump_to_def]) >>
+         `scfg_bprefix C f s0 z /\ scfg_bypass_aligned a b z v` by
+           (conj_tac >- metis_tac[simplifyCfgFragmentsTheory.scfg_bprefix_trans] >>
+            qpat_assum `scfg_bypass_aligned a b (if _ then _ else _) v` mp_tac >>
+            simp_tac (srw_ss()) [Abbr `z`,ASSUME ``w.vs_current_bb = b.bb_label``]) >>
+         qexistsl_tac [`[((p,SUC (SUC d),(LAST b.bb_instructions).inst_id),f,LAST b.bb_instructions,w)]`,
+           `frame_visits p (trace_blocks p (SUC (SUC d)) q C f z)`,`q`,`SUC (SUC d)`,`z`] >>
+         simp[Abbr `z`] >> simp[venomStateTheory.jump_to_def]) >>
+     qexistsl_tac [`[]`,`frame_visits p (trace_blocks p (SUC d) (SUC q) C f w)`,
+       `SUC q`,`SUC d`,`w`] >> simp[] >>
+     qpat_assum `scfg_bypass_aligned a b (if _ then _ else _) v` mp_tac >>
+     simp_tac (srw_ss()) [ASSUME ``w.vs_current_bb <> b.bb_label``] >> decide_tac) >>
+  (qexistsl_tac [`xs ++ gap`,`ys`,`vs`,`K F`,`I`] >>
+   BETA_TAC >> conj_tac >- first_assum ACCEPT_TAC >> conj_tac
+   >- (match_mp_tac (BETA_RULE scfg_visit_map_source_append) >>
+       rpt conj_tac >> first_assum ACCEPT_TAC) >>
+   disj2_tac >> qexistsl_tac [`k'`,`ds`,`u`,`v`] >>
+   REWRITE_TAC[combinTheory.I_THM] >>
+   qpat_assum `SUC (LENGTH ys - 1) = LENGTH xs` SUBST1_TAC >>
+   simp_tac (srw_ss()) [DROP_APPEND,DROP_LENGTH_TOO_LONG] >>
+   rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC)
+   >- (qpat_assum `frame_visits p (trace_blocks p d' (SUC n) C g t) = _` mp_tac >>
+       simp_tac (srw_ss()) [ASSUME ``~v.vs_halted``]) >>
+   qabbrev_tac `ys' = frame_visits p (trace_blocks p (SUC d') n C g v)` >>
+   qx_genl_tac [`St2`,`m2`] >> strip_tac >>
+   `?i x. LAST xs = ((p,SUC d,i.inst_id),f,i,x) /\
+      is_terminator i.inst_opcode /\ step_inst_base i x = OK w` by
+     (mp_tac (Q.SPECL [`LENGTH bb.bb_instructions - u0.vs_inst_idx`,`u0`]
+       (Q.INST [`fuel` |-> `SUC q`,`d` |-> `SUC d`,`t` |-> `w`] scfg_phi_block_last_step)) >>
+      simp[Abbr `xs`]) >>
+   `?j y. LAST ys = ((p,SUC d',j.inst_id),g,j,y) /\
+      is_terminator j.inst_opcode /\ step_inst_base j y = OK v` by
+     (mp_tac (Q.SPECL [`LENGTH bt.bb_instructions - v0.vs_inst_idx`,`v0`]
+       (Q.INST [`bb` |-> `bt`,`fuel` |-> `n`,`d` |-> `SUC d'`,`f` |-> `g`,`t` |-> `v`]
+         scfg_phi_block_last_step)) >> simp[Abbr `ys`]) >>
+   mp_tac (Q.INST [`tail` |-> `ys'`, `e` |-> `(p,SUC d,i.inst_id)`,
+     `e'` |-> `(p,SUC d',j.inst_id)`] scfg_bypass_own_sim_append) >>
+   impl_tac >-
+     (rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC)
+      >- (qpat_assum `gap = _` SUBST1_TAC >> simp[] >> metis_tac[])
+      >> rpt gen_tac >> metis_tac[]) >>
+   simp_tac (srw_ss()) [arithmeticTheory.ADD_COMM])
 QED
 
 Theorem scfg_dyn_visit_sim_pair:

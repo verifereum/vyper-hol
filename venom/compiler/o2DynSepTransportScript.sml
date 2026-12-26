@@ -1732,7 +1732,7 @@ QED
 
 (* Advance to a cut in a common instruction prefix, retaining the
    remaining projected traces and both block results. *)
-Triviality scfg_aligned_trace_cut:
+Theorem scfg_aligned_trace_cut:
   !n s t.
     scfg_payload s t /\ ~s.vs_halted /\ fuel' <= fuel /\
     (!k. k < n ==> get_instruction bt (t.vs_inst_idx + k) =
@@ -2206,7 +2206,7 @@ Proof
   metis_tac[]
 QED
 
-Triviality scfg_visit_map_source_append:
+Theorem scfg_visit_map_source_append:
   scfg_visit_map us xs St m ==> scfg_visit_map (us ++ vs) xs St m
 Proof
   BETA_TAC >> simp[dyn_visit_sim_def] >> strip_tac >> simp[EL_APPEND_EQN] >>
@@ -3011,7 +3011,7 @@ Proof
   simp[visit_stutter_ok_def]
 QED
 
-Triviality scfg_bypass_block_visit_map:
+Theorem scfg_bypass_block_visit_map:
   scfg_visit_normal f /\ (LAST a.bb_instructions).inst_opcode <> DJMP /\
   can_bypass_jump f a b /\ lookup_block a.bb_label f.fn_blocks = SOME a /\
   lookup_block b.bb_label f.fn_blocks = SOME b /\ do_merge_jump f a b lm = SOME (g,lm') /\
@@ -3143,7 +3143,7 @@ Proof
   >- (rpt strip_tac >> decide_tac)
 QED
 
-Triviality scfg_bypass_singleton_visits:
+Theorem scfg_bypass_singleton_visits:
   fn_inst_wf f /\ EVERY o2_label_positions_ok (fn_insts f) /\
   lookup_block b.bb_label f.fn_blocks = SOME b /\ can_bypass_jump f a b /\
   (LAST b.bb_instructions).inst_opcode <> DJMP /\
