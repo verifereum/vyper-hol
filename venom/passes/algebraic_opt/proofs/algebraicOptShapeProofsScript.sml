@@ -1417,6 +1417,13 @@ QED
    of the places still to visit and the function carried; it needs no induction
    of its own.  A Q that names the function the fold starts from relates the
    two. *)
+Theorem ao_places_ids:
+  MAP (SND o SND) (ao_places fn) = MAP (\i. i.inst_id) (fn_insts fn)
+Proof
+  simp[ao_places_def,fn_insts_def,venomFnInstsProofsTheory.fn_insts_blocks_flat,MAP_FLAT,MAP_MAP_o,
+       combinTheory.o_DEF] >> simp[ETA_AX,indexedListsTheory.MAPi_EQ_MAP]
+QED
+
 Theorem ao_fold_ids:
   !ps fn s fn' s'.
     (!p rest g t g' t'.

@@ -95,13 +95,6 @@ QED
 
 (* ===== Places and puts as lists ===== *)
 
-Theorem ao_places_ids:
-  MAP (SND o SND) (ao_places fn) = MAP (\i. i.inst_id) (fn_insts fn)
-Proof
-  simp[ao_places_def,fn_insts_def,fn_insts_blocks_flat,MAP_FLAT,MAP_MAP_o,
-       combinTheory.o_DEF] >> simp[ETA_AX,MAPi_EQ_MAP]
-QED
-
 Theorem ao_places_member:
   MEM (lbl,idx,id) (ao_places fn) ==>
   ?bb i. MEM bb fn.fn_blocks /\ bb.bb_label = lbl /\
