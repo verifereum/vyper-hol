@@ -44,7 +44,7 @@ Ancestors
   o1FrameLockstep o2PassDataRefs sccpCorrectnessProofs o2DsePair basePtrDefs
   functionInlinerSiteInv taintAgreeReadWindow invokeCopyFwdCommonDefs
   dfgDefs cfgDefs venomInst list midAc49Context option
-  o2RowMem2Var[qualified] venomFnScheduleRunner[qualified]
+  o2RowMem2Var[qualified] venomFnScheduleRunner[qualified] o2WalkRtaCfg[qualified] rtaCorrectness[qualified]
   stateFrame stateEquiv unitTransformDefs frameRawProjection dftGasInvOracleFrame
   loadElimMemoryRel loadElimPaddedNoncall loadElimPaddedCalls loadElimPaddedSimHelpers
   o2PtrInPlaceScratch o1ContractLowerDloadTaint[qualified]
@@ -6750,7 +6750,110 @@ Theorem rta_transform_function_partition_alignment:
           !w. w IN D ==> ~MEM w j.inst_outputs``
       ``FST (rtaDefs$rta_transform_function_supply s fn)``)
 Proof
-  cheat
+  strip_tac >>
+  qabbrev_tac `g = FST (rtaDefs$rta_transform_function_supply s fn)` >>
+  qabbrev_tac `D = pointer_derived_vars fn roots` >>
+  `!w. w IN D ==> MEM w s.irs_used_vars` by
+    (simp[Abbr `D`] >>
+     match_mp_tac (BETA_RULE (Q.INST [`X` |-> `\w:string. MEM w s.irs_used_vars`]
+       lowerDloadPtrClosureTheory.pointer_derived_vars_induction)) >>
+     conj_tac >- metis_tac[SUBSET_FINITE,ptr_roots_ir_vars,FINITE_LIST_TO_SET,SUBSET_TRANS] >>
+     conj_tac
+     >- (mp_tac (Q.INST [`f` |-> `fn:ir_function`] ptr_roots_ir_vars) >>
+         fs[venomFnScheduleRunnerTheory.ir_supply_covers_fn_def,
+            venomFnScheduleRunnerTheory.list_subset_def,EVERY_MEM,SUBSET_DEF] >> metis_tac[]) >>
+     rpt strip_tac >>
+     fs[venomFnScheduleRunnerTheory.ir_supply_covers_fn_def,
+        venomFnScheduleRunnerTheory.list_subset_def,EVERY_MEM] >>
+     metis_tac[fn_ir_vars_member,fn_insts_mem_block]) >>
+  qexists_tac `\l k.
+    case (lookup_block l fn.fn_blocks, lookup_block l g.fn_blocks) of
+      (SOME b,SOME t) =>
+        if k < LENGTH b.bb_instructions - 1 then k
+        else LENGTH t.bb_instructions - (LENGTH b.bb_instructions - k)
+    | _ => k` >>
+  qpat_assum `Abbrev (g = _)` (fn g_def => qpat_assum `Abbrev (D = _)` (fn d_def =>
+    PURE_REWRITE_TAC (map (GSYM o REWRITE_RULE [markerTheory.Abbrev_def]) [g_def,d_def]))) >>
+  simp[partition_alignment_def,prefix_crossed_def,GSYM FORALL_AND_THM,GSYM IMP_CONJ_THM] >>
+  rpt gen_tac >> strip_tac >> ASM_REWRITE_TAC[] >>
+  `MEM t (FST (rtaDefs$rta_transform_function_supply s fn)).fn_blocks`
+    by (simp[GSYM (REWRITE_RULE [markerTheory.Abbrev_def] (ASSUME “Abbrev (g = FST (rtaDefs$rta_transform_function_supply s fn))”))] >>
+        metis_tac[lookup_block_MEM]) >>
+  drule (BETA_RULE o2WalkRtaOriginTheory.rta_walk_function_block_fresh_origin) >>
+  disch_then (Q.X_CHOOSE_THEN `src` strip_assume_tac) >>
+  `src = b` by metis_tac[wf_lookup_block,lookup_block_label,optionTheory.SOME_11] >>
+  pop_assum SUBST_ALL_TAC
+  >- (ASM_REWRITE_TAC[] >> `!k. LENGTH b.bb_instructions -
+          (LENGTH b.bb_instructions - k) = MIN k (LENGTH b.bb_instructions)` by (simp[arithmeticTheory.MIN_DEF] >> decide_tac) >>
+      simp[arithmeticTheory.MIN_DEF] >> rpt strip_tac >> gvs[] >> decide_tac) >>
+  rename1 `b.bb_instructions = pre ++ [term]` >>
+  rename1 `rtaDefs$rta_transform_inst_supply rev.bb_label su term = (tail,su')` >>
+  drule_all o2WalkRtaOriginTheory.rta_walk_rewrite >>
+  disch_then (Q.X_CHOOSE_THEN `cond` (Q.X_CHOOSE_THEN `pos` (Q.X_CHOOSE_THEN `no_label`
+    (CONJUNCTS_THEN2 ASSUME_TAC (CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC))))) >>
+  `term.inst_outputs = []` by
+    (`inst_wf term` by metis_tac[fn_inst_wf_def,MEM_fn_insts,lookup_block_MEM,MEM_APPEND,MEM] >>
+     qpat_x_assum `inst_wf term` mp_tac >>
+     qpat_assum `term.inst_opcode = JNZ` (fn op_eq => simp[NoAsms,inst_wf_def,op_eq,PULL_EXISTS])) >>
+  `?ins last. tail = ins ++ [last] /\
+       last.inst_opcode = JMP /\ last.inst_outputs = term.inst_outputs /\
+       (!x. MEM x last.inst_operands ==> MEM x term.inst_operands) /\
+       (!i. MEM i ins ==> MEM i.inst_opcode [ISZERO; ASSERT] /\
+          !w. w IN D ==> ~MEM w i.inst_outputs /\
+             (MEM (Var w) i.inst_operands ==> MEM (Var w) term.inst_operands))` by
+    (qpat_assum `_ \/ _` strip_assume_tac
+     >- (drule fresh_ir_var_contract >> strip_tac >>
+         qexistsl_tac [`[mk_iszero_inst iz cond tmp; mk_assert_inst aid (Var tmp)]`,
+                       `mk_jmp_inst term.inst_id no_label`] >>
+         simp[rtaDefsTheory.mk_jmp_inst_def] >> rpt strip_tac >>
+         gvs[rtaDefsTheory.mk_iszero_inst_def,rtaDefsTheory.mk_assert_inst_def] >> metis_tac[])
+     >> qexistsl_tac [`[mk_assert_inst aid cond]`,`mk_jmp_inst term.inst_id pos`] >>
+     simp[rtaDefsTheory.mk_assert_inst_def,rtaDefsTheory.mk_jmp_inst_def]) >>
+  pop_assum strip_assume_tac >>
+  `!k. k <= LENGTH pre + 1 ==>
+    (if k < LENGTH pre then k else LENGTH pre + LENGTH ins + 1 - (LENGTH pre + 1 - k)) =
+    if k < LENGTH pre then k else LENGTH ins + k` by (rpt strip_tac >> simp[] >> decide_tac) >>
+  `!k. k < LENGTH pre + LENGTH ins + 1 /\
+        (!n. n < LENGTH pre + 1 ==> (if n < LENGTH pre then n else LENGTH ins + n) <> k) ==>
+        LENGTH pre <= k /\ k < LENGTH pre + LENGTH ins` by
+    (rpt gen_tac >> strip_tac >> conj_tac
+     >- (CCONTR_TAC >> qpat_x_assum `!n. _ ==> _` (qspec_then `k:num` mp_tac) >> fs[])
+     >> CCONTR_TAC >> qpat_x_assum `!n. _ ==> _` (qspec_then `LENGTH pre` mp_tac) >>
+     simp[] >> decide_tac) >>
+  ASM_REWRITE_TAC[GSYM APPEND_ASSOC] >> simp[] >>
+  rpt (gen_tac ORELSE conj_tac ORELSE DISCH_TAC) >>
+  TRY (decide_tac >> NO_TAC)
+  >- (Cases_on `k < LENGTH pre`
+      >- (`k < LENGTH pre + LENGTH ins` by decide_tac >>
+          asm_simp_tac (srw_ss()) [EL_APPEND_EQN]) >>
+      `k = LENGTH pre` by decide_tac >> asm_simp_tac (srw_ss()) [EL_APPEND_EQN] >>
+      disj2_tac >> qpat_assum `term.inst_operands = _` (fn operands =>
+        qpat_assum `!x. MEM x last.inst_operands ==> _`
+          (ACCEPT_TAC o REWRITE_RULE [operands,MEM]))) >>
+  qpat_assum `k < _ /\ _` strip_assume_tac >>
+  `LENGTH pre <= k /\ k < LENGTH pre + LENGTH ins` by
+    (qpat_assum `!k. _ ==> LENGTH pre <= k /\ _` (qspec_then `k:num` mp_tac) >>
+     impl_tac
+     >- (conj_tac
+         >- decide_tac >>
+         gen_tac >> rename1 `n < LENGTH pre + 1 ==> _` >>
+         qpat_assum `!n. n < LENGTH pre + 1 ==> _` (qspec_then `n:num` mp_tac) >>
+         Cases_on `n < LENGTH pre` >>
+         pop_assum (fn ordering => simp[NoAsms,ordering]) >> decide_tac) >> simp[]) >>
+  `k - LENGTH pre < LENGTH ins` by decide_tac >>
+  `EL k (pre ++ ins ++ [last]) = EL (k - LENGTH pre) ins` by
+    (PURE_REWRITE_TAC[GSYM APPEND_ASSOC,EL_APPEND_EQN] >> simp[] >> rw[] >> decide_tac) >>
+  `MEM (EL (k - LENGTH pre) ins) ins` by simp[EL_MEM] >>
+  (qpat_assum `!i. MEM i ins ==> _` (qspec_then `EL (k - LENGTH pre) ins` mp_tac) >>
+   impl_tac >- FIRST_ASSUM ACCEPT_TAC >>
+   disch_then (CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC) >> ASM_REWRITE_TAC[])
+  >- metis_tac[MEM] >- metis_tac[] >>
+  qexists_tac `LENGTH pre` >> asm_simp_tac (srw_ss()) [EL_APPEND_EQN] >>
+  rpt conj_tac >> TRY (decide_tac >> NO_TAC) >>
+  TRY (gen_tac >> rename1 `n < LENGTH pre + 1` >>
+       Cases_on `n < LENGTH pre` >>
+       asm_simp_tac (srw_ss()) [] >> decide_tac >> NO_TAC) >>
+  metis_tac[MEM,operand_distinct]
 QED
 
 (* RevertToAssert at position 22.  ir_supply_inst_ok: the walk's fold hands it to
