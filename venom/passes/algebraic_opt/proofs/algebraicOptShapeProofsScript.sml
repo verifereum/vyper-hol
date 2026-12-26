@@ -1107,7 +1107,13 @@ Theorem ao_transform_inst_extcodesize_singleton:
   ao_transform_inst dfg ra lbl idx targets fr inst =
     [ao_resolve_iszero_inst targets inst]
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  `ao_post_flip_inst (ao_resolve_iszero_inst targets inst) = ao_resolve_iszero_inst targets inst` by
+    (mp_tac (Q.INST [`inst` |-> `ao_resolve_iszero_inst targets inst`] ao_residual_operand_order) >>
+     simp[ao_resolve_iszero_inst_fields]) >>
+  simp[ao_transform_inst_def, ao_opt_producer_def, ao_resolve_iszero_inst_fields,
+       ao_post_flip_result_def] >>
+  Cases_on `(ao_resolve_iszero_inst targets inst).inst_outputs = []` >> simp[]
 QED
 
 (* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
