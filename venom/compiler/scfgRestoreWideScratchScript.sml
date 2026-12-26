@@ -812,7 +812,31 @@ Theorem scfg_wide_discipline_chain:
   ^chain_hyp fn a b /\ ^discipline phis fn ==>
   ^discipline phis (scfg_chain fn a b)``)
 Proof
-  cheat
+  strip_tac >> rpt strip_tac >>
+  drule_all_then strip_assume_tac scfg_wide_chain_point_origin >>
+  `(EL j src.bb_instructions).inst_opcode = SETFMP` by metis_tac[scfg_phi_image_opcode] >>
+  qpat_x_assum `^(nb “^discipline phis fn”)` (mp_tac o REWRITE_RULE [inl_restore_discipline_def]) >>
+  disch_then (qspecl_then [`src`, `j`] mp_tac) >>
+  (impl_tac >- ASM_REWRITE_TAC[]) >> strip_tac >>
+  rename1 `EVERY _ (inl_restore_interior opening alloc_idx mids src j)` >>
+  qexistsl_tac [`inl_restore_chain_block a b opening`, `inl_restore_chain_index a b opening alloc_idx`,
+    `inl_restore_chain_mids a b opening mids src`, `v`] >>
+  conj_tac
+  >- (mp_tac (Q.INST [`opening` |-> `opening:basic_block`, `j` |-> `alloc_idx:num`,
+        `mids` |-> `mids:basic_block list`, `closing` |-> `src:basic_block`,
+        `r` |-> `j:num`, `v` |-> `v:string`] scfg_wide_chain_window) >>
+      (impl_tac >- ASM_REWRITE_TAC[]) >> strip_tac >> gvs[]) >>
+  conj_tac
+  >- (mp_tac (Q.INST [`opening` |-> `opening:basic_block`, `j` |-> `alloc_idx:num`,
+        `mids` |-> `mids:basic_block list`, `closing` |-> `src:basic_block`,
+        `r` |-> `j:num`, `v` |-> `v:string`] scfg_wide_chain_confined) >>
+      simp[]) >>
+  `pointer_derived_vars (scfg_chain fn a b) {v} SUBSET pointer_derived_vars fn {v}` by
+    (irule scfg_wide_chain_derived >> ASM_REWRITE_TAC[]) >>
+  mp_tac (Q.INST [`closing` |-> `src:basic_block`, `r` |-> `j:num`,
+    `roots` |-> `pointer_derived_vars fn {v}`,
+    `kept_roots` |-> `pointer_derived_vars (scfg_chain fn a b) {v}`]
+    scfg_wide_chain_redefined) >> simp[]
 QED
 
 (* ===== The PHI fix-up ===== *)
