@@ -2132,6 +2132,20 @@ Resume ao_resolve_step[phi]:
 QED
 Finalise ao_resolve_step
 
+(* Off the comparator arm a visit is one put: no flip follows it. *)
+Theorem ao_visit_one_put:
+  FIND (\i. i.inst_id = id) (fn_insts g) = SOME i /\
+  ~is_comparator i.inst_opcode /\ ao_alloc_fresh supply = (fr,supply') /\
+  live = ao_live_targets (dfg_build_function g) targets ==>
+  ao_visit ra targets (g,supply) (lbl,idx,id) =
+    (ao_put id
+       (ao_transform_inst
+          (dfg_build_function (ao_put id [ao_resolve_iszero_inst live i] g))
+          ra lbl idx live fr i) g, supply')
+Proof
+  cheat
+QED
+
 (* ao_visit_tracks at one visit, of a BALANCE or a SIGNEXTEND the producer
    arm answers.  The producer arm reads no range.  Its SELFBALANCE arm takes
    its value from f0's run, not from ao_place_producer_value: the new
@@ -2151,20 +2165,6 @@ Theorem ao_visit_producer_tracks:
   ?truthy' flipped'.
     truthy SUBSET truthy' /\ flipped SUBSET flipped' /\
     ao_place_inv ctx f0 s0 truthy' flipped' rest g' supply'
-Proof
-  cheat
-QED
-
-(* Off the comparator arm a visit is one put: no flip follows it. *)
-Theorem ao_visit_one_put:
-  FIND (\i. i.inst_id = id) (fn_insts g) = SOME i /\
-  ~is_comparator i.inst_opcode /\ ao_alloc_fresh supply = (fr,supply') /\
-  live = ao_live_targets (dfg_build_function g) targets ==>
-  ao_visit ra targets (g,supply) (lbl,idx,id) =
-    (ao_put id
-       (ao_transform_inst
-          (dfg_build_function (ao_put id [ao_resolve_iszero_inst live i] g))
-          ra lbl idx live fr i) g, supply')
 Proof
   cheat
 QED
