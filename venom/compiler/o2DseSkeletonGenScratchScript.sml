@@ -7776,7 +7776,7 @@ QED
 fun m2v_cut_hyps_at lower = subst
   [``src_inv_of F o2_ptr_ok D C vs`` |-> ``o2_safe_cut D ^lower n C vs``] m2v_hyps;
 val m2v_cut_hyps = m2v_cut_hyps_at ``lo:num``;
-(* For the two whose original does not tie the bound of the pointer state to
+(* For the three whose original does not tie the bound of the pointer state to
    the one of the entry safety. *)
 val m2v_cut_hyps_own = m2v_cut_hyps_at ``lo':num``;
 
@@ -8043,7 +8043,8 @@ Proof
 QED
 
 Theorem m2v_boundary_kept_state_upto:
-  ^(bnorm ``^m2v_cut_hyps /\ gas_cut n vs s /\
+  ^(bnorm ``^m2v_cut_hyps_own /\ ptr_run_where (gas_cut n vs) F lo C vs /\
+    gas_cut n vs s /\
     ~decode_stop G tn fn s /\ ~in_revert_forward fn s /\ ptr_state_ok lo G tn fn i s /\
     ^m2v_pair vs C D stk stk' PG G tn tg fn i s t /\
     (!v. FLOOKUP G' v = if v IN m2v_fresh_vars fn then NONE else FLOOKUP G v) ==>
