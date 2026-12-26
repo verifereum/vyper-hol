@@ -535,7 +535,23 @@ Theorem ao_cmp_flip_apply_inst_o2[local]:
   EVERY (\out. inst_wf out /\ inst_shape_ok_at ShapeO2 out)
     (ao_cmp_flip_apply_inst flips removes named inst)
 Proof
-  cheat
+  strip_tac >> simp[EVERY_CONJ] >> conj_tac >- metis_tac[ao_cmp_flip_apply_inst_wf] >>
+  drule_all ao_cmp_flip_scan_lookup_safety >> strip_tac >> Cases_on `ALOOKUP flips inst.inst_id`
+  >- (simp[ao_cmp_flip_apply_inst_def] >> Cases_on `MEM inst.inst_id removes`
+      >- (`inst.inst_opcode = ISZERO` by res_tac >> qpat_x_assum `inst_shape_ok_at _ inst` mp_tac >>
+          simp[inst_shape_ok_at_def, is_read0_opcode_def, Once o2_label_positions_ok_def] >>
+          simp[Once o2_label_positions_ok_def] >> simp[label_positions_ok_def]) >>
+      Cases_on `ALOOKUP named inst.inst_id` >> simp[] >> rename1 `ALOOKUP named _ = SOME hit` >> PairCases_on `hit` >> simp[] >>
+      `inst.inst_opcode = ASSERT` by
+        (fs[ao_fn_inst_ids_distinct_alt] >> metis_tac[ALOOKUP_MEM, ao_cmp_named_origin, ao_cmp_insert_lookup_cert]) >>
+      simp[inst_shape_ok_at_def, is_read0_opcode_def, Once o2_label_positions_ok_def] >>
+      simp[Once o2_label_positions_ok_def] >> simp[label_positions_ok_def, is_label_operand_def]) >>
+  rename1 `ALOOKUP flips _ = SOME hit` >> PairCases_on `hit` >> res_tac >>
+  imp_res_tac ALOOKUP_MEM >> drule_all ao_cmp_flip_scan_flip_origin >> strip_tac >>
+  rename1 `MEM src insts` >> `src = inst` by (fs[SUBSET_DEF] >> metis_tac[ao_fn_inst_id_injective]) >>
+  `~is_label_operand hit2` by (drule_all ao_comparator_label_free >> fs[]) >>
+  Cases_on `hit0` >> fs[is_comparator_def, ao_cmp_flip_apply_inst_def, inst_shape_ok_at_def, is_read0_opcode_def] >>
+  simp[Once o2_label_positions_ok_def] >> simp[label_positions_ok_def, is_label_operand_def]
 QED
 
 Theorem ao_post_flip_cmp_inst_o2[local]:
@@ -654,7 +670,14 @@ Theorem ao_cmp_flip_function_inst_shape_o2:
   ao_cmp_flip_function_supply (dfg_build_function mid) s insts mid = (fn2,s2) ==>
   EVERY (\out. inst_wf out /\ inst_shape_ok_at ShapeO2 out) (fn_insts fn2)
 Proof
-  cheat
+  strip_tac >> drule ao_cmp_flip_function_supply_cases >> strip_tac >- gvs[] >>
+  gvs[ao_cmp_flip_apply_fn_insts] >> simp_tac bool_ss [EVERY_MEM, MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+  map_every qx_gen_tac [`j`,`i`] >> strip_tac >>
+  `EVERY (\out. inst_wf out /\ inst_shape_ok_at ShapeO2 out)
+     (ao_cmp_flip_apply_inst flips removes named i)` by
+    (irule ao_cmp_flip_apply_inst_o2 >> fs[EVERY_MEM] >> res_tac >>
+     qexistsl_tac [`inserts`,`insts`,`mid`,`s`,`s2`] >> simp[]) >>
+  fs[EVERY_MEM]
 QED
 
 Theorem ao_post_flip_cmp_function_inst_shape_o2[local]:
