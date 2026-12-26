@@ -597,20 +597,6 @@ Proof
   metis_tac[inliner_input_phi_labels_closed, inline_one_site_phi_labels_closed]
 QED
 
-Theorem inliner_root_invoke_at:
-  inliner_shape_ok_at shape ctx /\ MEM fn (reachable_ctx ctx).ctx_functions /\
-  MEM inst (fn_insts fn) /\ inst.inst_opcode = INVOKE ==>
-  ?callee args. MEM callee (reachable_ctx ctx).ctx_functions /\
-    inst.inst_operands = Label callee.fn_name :: args
-Proof
-  Cases_on `shape` >>
-  rw[inliner_shape_ok_at_def, inliner_shape_ok_def, o1_ctx_shape_def,
-     o1_ctx_shape_at_def, EVERY_MEM] >>
-  first_x_assum (drule_then strip_assume_tac) >>
-  fs[o1_fn_shape_at_def, o1_fn_shape_def, fn_invoke_ok_def, EVERY_MEM, ctx_fn_names_def, MEM_MAP] >>
-  metis_tac[]
-QED
-
 Theorem inliner_shape_ctx_wf_at:
   inliner_shape_ok_at shape C ==> ctx_wf C
 Proof
