@@ -24,6 +24,7 @@
  *)
 Theory o2RunStagesScratch
 Ancestors
+  unitShapeDefs memLocDefs
   phiOrigins phiDefs o2LatePhiElim
   phiCopyRegion o1LowerDloadClosure
   makeSsaRestoreCarryScratch[qualified]
@@ -1681,8 +1682,6 @@ Proof
   qexists_tac `K {}` >> simp[ptr_roots_def, SUBSET_DEF]
 QED
 
-(* Givers: wf_function and fn_inst_wf the shape, wf_ssa the row (R8 at 2, 10
-   and 17). *)
 Theorem phi_origins_obs[local]:
   (!dfg V vars fn v.
      dfg = dfg_build_function fn /\ (!u. MEM u vars ==> fn_obs fn u) /\
@@ -1716,6 +1715,8 @@ Proof
   strip_tac >> gvs[]
 QED
 
+(* Givers: wf_function and fn_inst_wf the shape, wf_ssa the row (R8 at 2, 10
+   and 17). *)
 Theorem phi_elim_function_ptr_vars:
   wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn ==> ^phi_elim_ptr_vars_eq
 Proof
@@ -1749,7 +1750,39 @@ Theorem phi_elim_function_o2_ptr_ok:
   ^phi_elim_ptr_vars_eq ==>
   o2_ptr_ok P (phiTransform$transform_function fn)
 Proof
-  cheat
+  strip_tac >>
+  qabbrev_tac `ft = phiTransform$transform_function fn` >>
+  `pre_fmp_syntax_ok fn ==> pre_fmp_syntax_ok ft` by
+    metis_tac[o2ContractPhiEliminationTheory.phi_elim_pass_step_function,
+              o2RowPreFmpTheory.o2_phi_elimination_pre_fmp_syntax_ok] >>
+  `ft.fn_forced_alloc_positions = fn.fn_forced_alloc_positions` by
+    simp[Abbr `ft`, phiTransformTheory.transform_function_def] >>
+  `!i. MEM i (fn_insts ft) ==> MEM i (fn_insts fn) \/ i.inst_opcode = ASSIGN` by
+    (simp[Abbr `ft`] >> rpt strip_tac >> drule phi_elim_inst_source >> strip_tac >> gvs[]) >>
+  `!i. MEM i (fn_insts ft) /\ i.inst_opcode <> ASSIGN ==> MEM i (fn_insts fn)` by
+    metis_tac[] >>
+  fs[o2_ptr_ok_def] >> rpt conj_tac
+  >- (rpt gen_tac >> strip_tac >> Cases_on `inst.inst_opcode = ASSIGN`
+      >- simp[ptr_use_o2_ok_def, pointerConfinedDefsTheory.is_pointer_preserving_op_def] >>
+      `MEM inst (fn_insts fn)` by metis_tac[] >>
+      qpat_x_assum `!i. MEM i (fn_insts fn) ==> _` (qspec_then `inst` mp_tac) >>
+      simp[] >> strip_tac >> simp[] >> metis_tac[])
+  >- (fs[pointerConfinedDefsTheory.affine_pointer_ops_def, GSYM fn_pv_def] >>
+      rpt gen_tac >> strip_tac >>
+      `MEM inst (fn_insts fn)` by
+        (first_x_assum irule >> simp[fn_insts_def, MEM_fn_insts_blocks_iff] >> metis_tac[]) >>
+      fs[fn_insts_def, MEM_fn_insts_blocks_iff] >> metis_tac[])
+  >- (fs[phi_ptr_ok_def, SUBSET_DEF] >> rpt gen_tac >> strip_tac >>
+      `MEM inst (fn_insts fn)` by
+        (first_x_assum irule >> simp[fn_insts_def, MEM_fn_insts_blocks_iff] >> metis_tac[]) >>
+      fs[fn_insts_def, MEM_fn_insts_blocks_iff] >>
+      rename1 `MEM srcbb fn.fn_blocks` >>
+      qpat_x_assum `!bb inst. _ /\ _ /\ _ /\ _ ==> _`
+        (qspec_then `srcbb` (qspec_then `inst` mp_tac)) >> simp[] >> metis_tac[]) >>
+  rpt strip_tac >>
+  `inst.inst_opcode <> ASSIGN` by
+    (strip_tac >> fs[mem_write_ops_def]) >>
+  metis_tac[]
 QED
 
 (* The function half of phi_elim_ptr_same_roots, its consumer. *)
