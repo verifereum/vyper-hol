@@ -507,6 +507,15 @@ Proof
   simp[EVERY_MEM] >> metis_tac[ALOOKUP_MEM]
 QED
 
+Theorem ao_compute_iszero_targets_no_labels_wide:
+  set targets SUBSET set (ao_compute_iszero_targets insts) /\
+  EVERY o2_label_positions_ok insts ==>
+  !v chain op. ALOOKUP targets v = SOME chain /\ MEM op chain ==>
+    ~is_label_operand op
+Proof
+  cheat
+QED
+
 (* TO DELETE - it is stated over a removed definition.
 Theorem ao_transform_insts_supply_noncontrol:
   !insts s idx outs s'.

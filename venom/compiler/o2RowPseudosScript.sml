@@ -622,6 +622,13 @@ Proof
   Induct >> simp[no_param_insts_def] >> fs[no_param_insts_def] >> rw[]
 QED
 
+Triviality block_prefix_rewrite_trans:
+  block_prefix_rewrite a b /\ block_prefix_rewrite b c ==>
+  block_prefix_rewrite a c
+Proof
+  cheat
+QED
+
 Triviality cse_single_pass_prefix_rewrite:
   wf_function f ==>
   LIST_REL block_prefix_rewrite f.fn_blocks (cse_single_pass n f).fn_blocks

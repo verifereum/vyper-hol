@@ -760,6 +760,14 @@ Proof
   metis_tac[]
 QED
 
+Triviality ao_resolve_invoke_label_wide:
+  set targets SUBSET set (algebraicOptDefs$ao_compute_iszero_targets insts) /\
+  algebraicOptDefs$ao_resolve_iszero_op targets INVOKE op = Label name ==>
+  op = Label name
+Proof
+  cheat
+QED
+
 Triviality ao_offset_invoke_origin:
   (algebraicOptDefs$ao_handle_offset_inst i).inst_opcode = INVOKE ==>
   algebraicOptDefs$ao_handle_offset_inst i = i
@@ -931,6 +939,15 @@ Proof
   >- (drule_all ao_peephole_invoke_origin >> strip_tac >>
       gvs[] >> drule ao_pre_flip_invoke_origin >> strip_tac >> gvs[]) >>
   drule_all ao_producer_invoke_origin >> strip_tac >> gvs[]
+QED
+
+Triviality ao_transform_inst_invoke_wide:
+  set targets SUBSET set (algebraicOptDefs$ao_compute_iszero_targets insts) /\
+  MEM j (algebraicOptDefs$ao_transform_inst dfg ra lbl idx targets fr i) /\
+  j.inst_opcode = INVOKE /\ j.inst_operands = Label name :: args ==>
+  i.inst_opcode = INVOKE /\ ?original. i.inst_operands = Label name :: original
+Proof
+  cheat
 QED
 
 (* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.

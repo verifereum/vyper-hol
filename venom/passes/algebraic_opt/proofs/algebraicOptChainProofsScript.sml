@@ -345,6 +345,19 @@ Proof
   simp[ao_compute_iszero_targets_def]
 QED
 
+Theorem ao_compute_iszero_targets_member_chain:
+  MEM (v,chn) (ao_compute_iszero_targets insts) ==>
+  chn <> [] /\ LAST chn = Var v /\ EVERY (\op. ?w. op = Var w) (TL chn)
+Proof
+  cheat
+QED
+
+Theorem ao_live_targets_subset:
+  set (ao_live_targets dfg targets) SUBSET set targets
+Proof
+  cheat
+QED
+
 (* Each variable has at most one chain. *)
 Theorem ao_compute_fn_iszero_targets_distinct:
   ssa_form fn ==> ALL_DISTINCT (MAP FST (ao_compute_fn_iszero_targets fn))
