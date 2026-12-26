@@ -3160,6 +3160,26 @@ Proof
   metis_tac[assignElimStructureTheory.pin_writer_kept, EL_MEM]
 QED
 
+(* No removed instruction writes a name derived from the window's root in the
+   result: the dropped-writer hypothesis of
+   partition_alignment_path_premises_unmoved at such a name.  Suppliers:
+   pointer_derived_vars_induction, by which w is v or an output of an
+   instruction of the result; ae_dropped_not_window_writer at v; else
+   pin_inst_members and ssa_form.  STATED, NOT PROVED. *)
+Theorem ae_dropped_not_derived_writer:
+  ssa_form fn /\
+  MEM opening fn.fn_blocks /\ a < LENGTH opening.bb_instructions /\
+  (EL a opening.bb_instructions).inst_opcode = DALLOCA /\
+  (EL a opening.bb_instructions).inst_outputs = [v] /\
+  w IN pointer_derived_vars (assignElimDefs$assign_elim_function fn) {v} ==>
+  !l b i.
+    lookup_block l fn.fn_blocks = SOME b /\ i < LENGTH b.bb_instructions /\
+    ae_window_dropped fn l i ==>
+    ~MEM w (EL i b.bb_instructions).inst_outputs
+Proof
+  cheat
+QED
+
 (* The window's ends are not removed. *)
 Theorem ae_window_ends_not_dropped:
   wf_function fn /\ MEM opening fn.fn_blocks /\ MEM closing fn.fn_blocks /\
