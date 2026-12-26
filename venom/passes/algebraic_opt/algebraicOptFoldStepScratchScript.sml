@@ -22,7 +22,7 @@ Ancestors
   list rich_list indexedLists pred_set cfgWf venomFnInstsProofs
   algebraicOptSsaTransport algebraicOptWfProofs algebraicOptWfSsa algebraicOptShapeProofs
   algebraicOptRangeClosureProofs algebraicOptOffsetProofs rangeEvalDefs
-  algebraicOptCmpCoherenceProofs
+  algebraicOptCmpCoherenceProofs execEquivParamProps
 
 (* The ranges ra are right at every state f0's run reaches: the one thing the
    fold's texts ask of them, for the pass takes them from the function before
@@ -1077,8 +1077,282 @@ Theorem ao_resolve_inst_step:
     (execution_equiv UNIV) (execution_equiv UNIV)
     (step_inst k ctx i s) (step_inst k ctx inst t)
 Proof
-  cheat
+  strip_tac >>
+  `MEM bb f0.fn_blocks /\ MEM i bb.bb_instructions` by
+    (conj_tac >- metis_tac[lookup_block_MEM] >> fs[get_instruction_def, AllCaseEqs()] >> metis_tac[EL_MEM]) >>
+  `inst_wf i` by metis_tac[fn_inst_wf_def, MEM_fn_insts] >>
+  `i.inst_opcode <> PHI` by
+    (strip_tac >> qpat_x_assum `!e. step_inst _ _ _ _ <> Error e` mp_tac >>
+     simp[step_inst_non_invoke, step_inst_base_opcode_eqs]) >>
+  `(s with <|vs_vars := t.vs_vars; vs_inst_idx := t.vs_inst_idx|>) = t` by
+    fs[ao_same_frame_def, state_equiv_def, execution_equiv_def,
+       stateFrameTheory.execution_frame_def, venom_state_component_equality] >>
+  `s.vs_labels = t.vs_labels` by
+    (qpat_assum `s with <|vs_vars := _; vs_inst_idx := _|> = _`
+       (mp_tac o AP_TERM ``\u:venom_state. u.vs_labels``) >> simp[]) >>
+  qabbrev_tac `live = ao_live_targets dfg (ao_compute_fn_iszero_targets f0)` >>
+  qabbrev_tac `r = ao_resolve_iszero_op live i.inst_opcode` >>
+  `!op. MEM op inst.inst_operands ==>
+     ao_main_lookup (~is_truthy_inst i.inst_opcode) (eval_operand op s) (eval_operand op t)` by
+    (Cases >> simp[eval_operand_def] >> strip_tac >>
+     rename1 `FLOOKUP t.vs_labels l` >> Cases_on `FLOOKUP t.vs_labels l` >> simp[]) >>
+  `!a w. MEM a i.inst_operands /\ eval_operand a s = SOME w ==>
+     ?z. eval_operand (r a) t = SOME z /\
+         (if is_truthy_inst i.inst_opcode then (z = 0w <=> w = 0w) else z = w)` by
+    (Cases >> simp[Abbr `r`] >> rpt strip_tac
+     >- fs[ao_resolve_iszero_op_def, eval_operand_def]
+     >- (rename1 `eval_operand (Var v) s = SOME w` >>
+     `?b. eval_operand (ao_resolve_iszero_op live i.inst_opcode (Var v)) s = SOME b /\
+          (if is_truthy_inst i.inst_opcode then (b = 0w <=> w = 0w) else b = w)` by
+       (irule ao_resolve_value >> simp[Abbr `live`] >>
+        qexistsl_tac [`bb`, `ctx`, `dfg`, `f0`, `k`, `n`, `s0`, `v`] >>
+        fs[eval_operand_def] >> first_assum ACCEPT_TAC) >>
+     qpat_x_assum `!op. MEM op inst.inst_operands ==> _`
+       (qspec_then `ao_resolve_iszero_op live i.inst_opcode (Var v)` mp_tac) >>
+     simp[ao_resolve_iszero_inst_def, MEM_MAP] >>
+     impl_tac >- metis_tac[] >>
+     Cases_on `is_truthy_inst i.inst_opcode` >> simp[ao_main_lookup_def] >> metis_tac[]) >>
+     fs[ao_resolve_iszero_op_def, eval_operand_def] >> qexists_tac `w` >> fs[] >> metis_tac[]) >>
+  `!v. MEM (Var v) i.inst_operands ==> def_available_at f0 bb (SOME i) v` by
+    (fs[wf_ssa_def, def_dominates_uses_def] >> metis_tac[]) >>
+  `!a v. MEM a i.inst_operands /\ r a = Var v ==> def_available_at f0 bb (SOME i) v` by
+    (rpt strip_tac >> irule ao_live_resolved_available >> simp[] >>
+     qexistsl_tac [`dfg`, `a`, `i.inst_opcode`] >> fs[Abbr `r`, Abbr `live`] >> metis_tac[]) >>
+  `!v. def_available_at f0 bb (SOME i) v ==> ~MEM v i.inst_outputs` by
+    metis_tac[algebraicOptFreshnessProofsTheory.ao_ssa_producer_operand_not_output] >>
+  qabbrev_tac `erase = \u:venom_state.
+    u with vs_vars := DRESTRICT u.vs_vars (COMPL (set i.inst_outputs))` >>
+  `!u x. lookup_var x (erase u) =
+     if MEM x i.inst_outputs then NONE else lookup_var x u` by
+    (simp[Abbr `erase`, lookup_var_def, finite_mapTheory.FLOOKUP_DRESTRICT] >> rpt gen_tac >> Cases_on `MEM x i.inst_outputs` >> simp[]) >>
+  qabbrev_tac `R = \u v. state_equiv UNIV u v /\
+    !x. MEM x i.inst_outputs /\ lookup_var x v <> NONE ==>
+        lookup_var x u = lookup_var x v` >>
+  `execEquivParamDefs$valid_state_rel R (execution_equiv UNIV)` by
+    (simp_tac bool_ss [Abbr `R`] >>
+     mp_tac (Q.SPEC `UNIV` execEquivParamPropsTheory.state_equiv_execution_equiv_valid_state_rel) >>
+     simp_tac bool_ss [execEquivParamDefsTheory.valid_state_rel_def] >>
+     strip_tac >> rpt conj_tac >> rpt strip_tac
+     >- (qpat_x_assum `lookup_var _ (update_var _ _ _) <> NONE` mp_tac >>
+         simp[lookup_var_def, update_var_def, finite_mapTheory.FLOOKUP_UPDATE] >>
+         IF_CASES_TAC >> simp[] >> strip_tac >>
+         qpat_x_assum `!x. MEM x i.inst_outputs /\ _ ==> _` (qspec_then `x'` mp_tac) >>
+         simp[lookup_var_def])
+     >- (qpat_assum `!s1 s2 t1 t2. _ ==> state_equiv UNIV t1 t2` irule >>
+         asm_simp_tac bool_ss [] >> qexistsl_tac [`u`, `v`] >> asm_simp_tac bool_ss [])
+     >- (qpat_x_assum `lookup_var _ v' <> NONE` mp_tac >>
+         qpat_x_assum `!x. MEM x i.inst_outputs /\ _ ==> _` (qspec_then `x` mp_tac) >>
+         simp[lookup_var_def])
+     >- (qpat_assum `!s1 s2 t1 t2. _ ==> execution_equiv UNIV t1 t2` irule >>
+         asm_simp_tac bool_ss [] >> qexistsl_tac [`s1`, `s2`] >> asm_simp_tac bool_ss [])) >>
+  qabbrev_tac `G = \a b. ao_same_frame a b /\
+    !x. MEM x i.inst_outputs ==> lookup_var x a = lookup_var x b` >>
+  `!j u. inst_wf j /\ j.inst_opcode <> PHI /\ j.inst_outputs = i.inst_outputs /\
+        (!x. MEM (Var x) j.inst_operands ==> ~MEM x i.inst_outputs) ==>
+     lift_result G (execution_equiv UNIV) (execution_equiv UNIV)
+       (step_inst k ctx j u) (step_inst k ctx j (erase u))` by
+    (rpt strip_tac >>
+     `R u (erase u)` by
+       (simp_tac bool_ss [Abbr `R`] >> conj_tac
+        >- simp[Abbr `erase`, state_equiv_frame, stateFrameTheory.state_frame_def] >>
+        simp[] >> gen_tac >> Cases_on `MEM x i.inst_outputs` >> simp[]) >>
+     qspecl_then [`R`, `execution_equiv UNIV`, `k`, `ctx`, `j`, `u`, `erase u`] mp_tac
+       execEquivParamPropsTheory.step_inst_preserves_R >>
+     impl_tac >- (asm_simp_tac bool_ss [] >> rpt strip_tac >> simp[]) >>
+     Cases_on `step_inst k ctx j u` >> Cases_on `step_inst k ctx j (erase u)` >>
+     simp[lift_result_def, Abbr `R`, Abbr `G`] >> strip_tac >> conj_tac
+     >- fs[ao_same_frame_def, state_equiv_def] >>
+     rpt strip_tac >>
+     `~is_terminator j.inst_opcode` by metis_tac[venomExecProofsTheory.terminator_no_outputs, MEM] >>
+     drule_all venomExecPropsTheory.step_inst_fdom >> strip_tac >>
+     fs[lookup_var_def, finite_mapTheory.FLOOKUP_DEF]) >>
+  `inst.inst_outputs = i.inst_outputs /\ inst.inst_opcode = i.inst_opcode /\ inst_wf inst` by
+    (asm_simp_tac bool_ss [ao_resolve_iszero_inst_fields] >>
+     simp[Abbr `live`, ao_live_resolved_wf]) >>
+  `!a. MEM a i.inst_operands ==>
+        eval_operand a (erase s) = eval_operand a s /\
+        eval_operand (r a) (erase t) = eval_operand (r a) t` by
+    (rpt strip_tac >>
+     `!op u. (!v. op = Var v ==> ~MEM v i.inst_outputs) ==>
+            eval_operand op (erase u) = eval_operand op u` by
+       (Cases >> simp[] >> simp[Abbr `erase`, eval_operand_def, GSYM lookup_var_def]) >>
+     first_x_assum irule >> metis_tac[]) >>
+  `lift_result G (execution_equiv UNIV) (execution_equiv UNIV)
+     (step_inst k ctx i s) (step_inst k ctx i (erase s))` by
+    (first_x_assum irule >> asm_simp_tac bool_ss [] >> metis_tac[]) >>
+  `lift_result G (execution_equiv UNIV) (execution_equiv UNIV)
+     (step_inst k ctx inst t) (step_inst k ctx inst (erase t))` by
+    (qpat_assum `!j u. _ ==> lift_result G _ _ _ _` irule >>
+     asm_simp_tac bool_ss [] >>
+     qpat_assum `inst = _` (fn th => ONCE_REWRITE_TAC[th]) >>
+     simp[ao_resolve_iszero_inst_def, MEM_MAP, Abbr `r`] >>
+     metis_tac[]) >>
+  `!e. step_inst k ctx i (erase s) <> Error e` by
+    (Cases_on `step_inst k ctx i s` >> Cases_on `step_inst k ctx i (erase s)` >>
+     fs[lift_result_def]) >>
+  `lift_result G (execution_equiv UNIV) (execution_equiv UNIV)
+     (step_inst k ctx i (erase s)) (step_inst k ctx inst (erase t))` suffices_by
+    (strip_tac >> qpat_x_assum `inst = _` kall_tac >>
+     `!a b c d. G a b /\ G b c /\ G d c ==> G a d` by
+       (simp_tac bool_ss [Abbr `G`, ao_same_frame_def, state_equiv_def, execution_equiv_def,
+                         stateFrameTheory.execution_frame_updates, IN_UNIV,
+                         venom_state_accfupds, combinTheory.K_THM] >>
+        rpt strip_tac >> metis_tac[]) >>
+     Cases_on `step_inst k ctx i s` >> fs[] >>
+     Cases_on `step_inst k ctx i (erase s)` >> fs[lift_result_def] >>
+     Cases_on `step_inst k ctx inst (erase t)` >> fs[lift_result_def] >>
+     Cases_on `step_inst k ctx inst t` >> fs[lift_result_def]
+     >- (qpat_assum `Abbrev (G = _)`
+           (fn th => ONCE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+         metis_tac[]) >>
+     metis_tac[stateEquivProofsTheory.execution_equiv_sym,
+               stateEquivProofsTheory.execution_equiv_trans]) >>
+  qabbrev_tac `a = erase s` >> qabbrev_tac `b = erase t` >>
+  qabbrev_tac `empty = f0 with fn_blocks := []` >>
+  `(a with <|vs_vars := b.vs_vars; vs_inst_idx := b.vs_inst_idx|>) = b` by
+    fs[Abbr `a`, Abbr `b`, Abbr `erase`, venom_state_component_equality] >>
+  `!u v. (u with <|vs_vars := v.vs_vars; vs_inst_idx := v.vs_inst_idx|>) = v ==>
+        ao_same_frame u v /\ execution_equiv UNIV u v` by
+    (rpt gen_tac >> disch_then (SUBST1_TAC o SYM) >> simp[ao_same_frame_def, state_equiv_def, execution_equiv_def]) >>
+  `!u v. ao_main_observations empty (set i.inst_outputs) u v <=>
+         !x. MEM x i.inst_outputs ==> lookup_var x u = lookup_var x v` by
+    simp[Abbr `empty`, ao_main_observations_def, ao_main_exact_def, ao_main_lookup_def, fn_insts_def, fn_insts_blocks_def] >>
+  `ao_main_observations empty (set i.inst_outputs) a b` by
+    (qpat_assum `!u v. ao_main_observations _ _ u v <=> _` (fn th => ONCE_REWRITE_TAC[th]) >>
+     simp_tac bool_ss [Abbr `a`, Abbr `b`] >> simp[]) >>
+  `!op w. MEM op i.inst_operands /\ eval_operand op a = SOME w ==>
+     ?z. eval_operand (r op) b = SOME z /\
+         (if is_truthy_inst i.inst_opcode then (z = 0w <=> w = 0w) else z = w)` by
+    (simp_tac bool_ss [Abbr `a`, Abbr `b`] >> metis_tac[]) >>
+  Cases_on `is_truthy_inst i.inst_opcode` >- suspend "truthy" >>
+  `!op w. MEM op i.inst_operands /\ eval_operand op a = SOME w ==> eval_operand (r op) b = SOME w` by metis_tac[] >>
+  Cases_on `i.inst_opcode = INVOKE` >- suspend "invoke" >>
+  Cases_on `MEM i.inst_opcode
+    [SHL; SHR; SAR; SIGNEXTEND; Exp; ADD; SUB; XOR; AND; MUL;
+     Div; SDIV; Mod; SMOD; OR; EQ; GT; LT; SGT; SLT; BALANCE; EXTCODESIZE]` >- suspend "scalar" >>
+  `~MEM i.inst_opcode [PHI; INVOKE; JNZ; ASSERT; ASSERT_UNREACHABLE] /\ i.inst_opcode <> ISZERO` by
+    fs[MEM, is_truthy_inst_def] >>
+  `~MEM i.inst_opcode
+    [SHL; SHR; SAR; SIGNEXTEND; Exp; ADD; SUB; XOR; AND; MUL;
+     Div; SDIV; Mod; SMOD; OR; EQ; GT; LT; SGT; SLT; ISZERO; BALANCE; EXTCODESIZE]` by fs[MEM] >>
+  qpat_x_assum `!op w. _ ==> eval_operand (r op) b = SOME w` mp_tac >>
+  simp_tac bool_ss [Abbr `r`] >> strip_tac >>
+  `!e. step_inst_base i a <> Error e` by metis_tac[step_inst_non_invoke] >>
+  qpat_x_assum `inst = _` SUBST1_TAC >>
+  asm_simp_tac bool_ss [step_inst_non_invoke, ao_resolve_iszero_inst_fields] >>
+  drule_all algebraicOptMainResidualStepProofsTheory.ao_main_residual_exact_base >>
+  asm_simp_tac bool_ss [] >> strip_tac >>
+  irule passSimulationPropsTheory.lift_result_weaken >>
+  goal_assum (drule_at Any) >>
+  simp[Abbr `G`] >> metis_tac[]
 QED
+Resume ao_resolve_inst_step[invoke]:
+  `!name ops. decode_invoke i = SOME (name,ops) ==>
+    ?ops'. decode_invoke inst = SOME (name,ops') /\
+           !args. eval_operands ops a = SOME args ==> eval_operands ops' b = SOME args` by
+    (rpt strip_tac >> qexists_tac `MAP r ops` >>
+     `i.inst_operands = Label name :: ops` by
+       (qpat_x_assum `decode_invoke i = _` mp_tac >>
+        Cases_on `i.inst_operands` >> simp[decode_invoke_def] >>
+        Cases_on `h` >> simp[decode_invoke_def]) >>
+     conj_tac
+     >- (qpat_assum `inst = _` (fn th => ONCE_REWRITE_TAC[th]) >>
+         simp[decode_invoke_def, ao_resolve_iszero_inst_def, Abbr `r`, ao_resolve_iszero_op_def]) >>
+     rpt strip_tac >> irule algebraicOptMainCallProofsTheory.ao_main_eval_operands_map >>
+     qexists_tac `a` >> simp[] >> metis_tac[MEM]) >>
+  `inst.inst_opcode = INVOKE` by metis_tac[] >>
+  drule_all algebraicOptMainCallProofsTheory.ao_main_invoke_transfer >>
+  disch_then (qspecl_then [`k`, `ctx`] mp_tac) >>
+  asm_simp_tac bool_ss [] >> strip_tac >>
+  irule passSimulationPropsTheory.lift_result_weaken >>
+  goal_assum (drule_at Any) >> simp[Abbr `G`] >> metis_tac[]
+QED
+Resume ao_resolve_inst_step[scalar]:
+  `inst.inst_operands = MAP r i.inst_operands` by simp[ao_resolve_iszero_inst_def, Abbr `r`] >>
+  `a.vs_accounts = b.vs_accounts` by
+    (qpat_assum `a with <|vs_vars := _; vs_inst_idx := _|> = b`
+       (mp_tac o AP_TERM ``\u:venom_state. u.vs_accounts``) >> simp[]) >>
+  `!e. step_inst_base i a <> Error e` by metis_tac[step_inst_non_invoke] >>
+  `!x w. i.inst_outputs = [x] ==> G (update_var x w a) (update_var x w b)` by
+    (rpt strip_tac >> qpat_assum `a with <|vs_vars := _; vs_inst_idx := _|> = b`
+       (fn th => ONCE_REWRITE_TAC [GSYM th]) >>
+     simp[Abbr `G`, ao_same_frame_def, state_equiv_def, execution_equiv_def,
+          lookup_var_def, update_var_def, finite_mapTheory.FLOOKUP_UPDATE]) >>
+  `!f. (!e. exec_pure2 f i a <> Error e) ==>
+      ?x w. i.inst_outputs = [x] /\ exec_pure2 f i a = OK (update_var x w a) /\
+            exec_pure2 f inst b = OK (update_var x w b)` by
+    (gen_tac >> strip_tac >>
+     `?p q x u v. i.inst_operands = [p;q] /\ i.inst_outputs = [x] /\
+          eval_operand p a = SOME u /\ eval_operand q a = SOME v` by
+       (Cases_on `exec_pure2 f i a` >> fs[] >>
+        qpat_x_assum `exec_pure2 _ _ _ = _` mp_tac >>
+        simp_tac bool_ss [exec_pure2_def, AllCaseEqs(), exec_result_distinct, exec_result_11, pairTheory.PAIR_EQ] >> strip_tac >> simp[]) >>
+     `eval_operand (r p) b = SOME u /\ eval_operand (r q) b = SOME v` by metis_tac[MEM] >>
+     asm_simp_tac (srw_ss()) [exec_pure2_def] >> qexists_tac `f u v` >> simp[]) >>
+  `!f. (!w. (f:bytes32 -> venom_state -> bytes32) w a = f w b) /\
+       (!e. exec_read1 f i a <> Error e) ==>
+      ?x z. i.inst_outputs = [x] /\ exec_read1 f i a = OK (update_var x z a) /\
+            exec_read1 f inst b = OK (update_var x z b)` by
+    (gen_tac >> strip_tac >>
+     `?p x u. i.inst_operands = [p] /\ i.inst_outputs = [x] /\ eval_operand p a = SOME u` by
+       (Cases_on `exec_read1 f i a` >> fs[] >>
+        qpat_x_assum `exec_read1 _ _ _ = _` mp_tac >>
+        simp_tac bool_ss [exec_read1_def, AllCaseEqs(), exec_result_distinct, exec_result_11, pairTheory.PAIR_EQ] >> strip_tac >> simp[]) >>
+     `eval_operand (r p) b = SOME u` by metis_tac[MEM] >>
+     asm_simp_tac (srw_ss()) [exec_read1_def] >> qexists_tac `f u a` >> simp[]) >>
+  `?x w. i.inst_outputs = [x] /\ step_inst_base i a = OK (update_var x w a) /\
+        step_inst_base inst b = OK (update_var x w b)` by
+    (qpat_x_assum `inst = _` kall_tac >>
+     qpat_x_assum `MEM i.inst_opcode _` mp_tac >>
+     pure_rewrite_tac[MEM] >> strip_tac >>
+     qpat_assum `i.inst_opcode = _` (fn opc =>
+       qpat_assum `!e. step_inst_base i a <> Error e`
+         (assume_tac o SIMP_RULE bool_ss [opc, step_inst_base_opcode_eqs])) >>
+     asm_simp_tac bool_ss [step_inst_base_opcode_eqs] >> first_assum MATCH_MP_TAC >> simp[]) >>
+  asm_simp_tac bool_ss [step_inst_non_invoke, lift_result_def]
+QED
+Resume ao_resolve_inst_step[truthy]:
+  `i.inst_opcode <> INVOKE /\ inst.inst_opcode <> INVOKE` by fs[is_truthy_inst_def] >>
+  `?op yes no. i.inst_operands =
+      if i.inst_opcode = JNZ then [op; Label yes; Label no] else [op]` by
+    (qpat_assum `inst_wf i` mp_tac >> fs[is_truthy_inst_def, inst_wf_def, LENGTH_EQ_NUM_compute] >>
+     metis_tac[]) >>
+  `?w. eval_operand op a = SOME w` by
+    (Cases_on `eval_operand op a` >> simp[] >>
+     qpat_x_assum `!e. step_inst k ctx i a <> Error e` mp_tac >>
+     fs[is_truthy_inst_def, step_inst_non_invoke, step_inst_base_opcode_eqs, exec_pure1_def]) >>
+  `MEM op i.inst_operands` by (Cases_on `i.inst_opcode = JNZ` >> simp[]) >>
+  `?z. eval_operand (r op) b = SOME z /\ (z = 0w <=> w = 0w)` by metis_tac[] >>
+  qpat_assum `inst.inst_opcode <> INVOKE` (fn dst =>
+    qpat_assum `i.inst_opcode <> INVOKE` (fn src =>
+      simp_tac bool_ss [step_inst_non_invoke, src, dst])) >>
+  Cases_on `i.inst_opcode = ISZERO`
+  >- (`?x. i.inst_outputs = [x]` by fs[inst_wf_def, LENGTH_EQ_NUM_compute] >>
+      `inst.inst_operands = [r op]` by simp[ao_resolve_iszero_inst_def, Abbr `r`] >>
+      qpat_x_assum `inst = _` kall_tac >>
+      asm_simp_tac (srw_ss()) [step_inst_base_opcode_eqs, exec_pure1_def, lift_result_def, Abbr `G`] >>
+      qpat_assum `a with <|vs_vars := _; vs_inst_idx := _|> = b`
+        (fn th => ONCE_REWRITE_TAC[GSYM th]) >>
+      simp[ao_same_frame_def, state_equiv_def, execution_equiv_def,
+           lookup_var_def, update_var_def, finite_mapTheory.FLOOKUP_UPDATE]) >>
+  `i.inst_outputs = []` by
+    (fs[is_truthy_inst_def] >> fs[inst_wf_def]) >>
+  `step_inst_base inst b =
+    if i.inst_opcode = JNZ then OK (jump_to (if w = 0w then no else yes) b)
+    else if w <> 0w then OK b
+    else if i.inst_opcode = ASSERT then Abort Revert_abort (revert_state (set_returndata [] b))
+    else Abort ExHalt_abort (halt_state (set_returndata [] b))` by
+    (qpat_assum `inst = _` (fn th => ONCE_REWRITE_TAC[th]) >>
+     irule algebraicOptMainControlProofsTheory.ao_resolved_control_base >>
+     simp[] >> conj_tac >- (qexistsl_tac [`op`, `z`] >> fs[Abbr `r`]) >> fs[is_truthy_inst_def]) >>
+  qpat_assum `step_inst_base inst b = _` (fn th => ONCE_REWRITE_TAC[th]) >>
+  qpat_assum `a with <|vs_vars := _; vs_inst_idx := _|> = b`
+    (fn th => ONCE_REWRITE_TAC[GSYM th]) >>
+  Cases_on `w = 0w` >> gvs[is_truthy_inst_def, step_inst_base_opcode_eqs, lift_result_def, Abbr `G`,
+    ao_same_frame_def, state_equiv_def, execution_equiv_def, jump_to_def,
+    revert_state_def, halt_state_def, set_returndata_def]
+QED
+Finalise ao_resolve_inst_step
 
 (* The peephole's chunk at t against i at s, for every rule but a comparator's:
    shift, signextend, exp, addsub, and, muldiv, eq exact, and or exact but for
