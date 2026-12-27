@@ -2995,6 +2995,82 @@ Proof
   REWRITE_TAC [ASSUME ``u.vs_inst_idx = 0``] >> simp[]
 QED
 
+Triviality ao_call_pair:
+  ^ao_pull_at /\ i'.inst_opcode = INVOKE /\
+  i.inst_opcode = INVOKE /\ decode_invoke i = SOME (nm,ops) /\
+  lookup_function nm C.ctx_functions = SOME child /\
+  lookup_function nm C'.ctx_functions = SOME child' /\
+  eval_operands ops s = SOME args /\ setup_callee child args s = SOME u /\
+  ao_fn_image C child u child' truthy1 flipped1 g1 supply1 cs1 /\
+  t1 = u /\ enters_block child u u /\ active_inst child i1 u /\
+  active_inst child' j' t1 /\
+  lookup_block u.vs_current_bb (ao_offset_function child).fn_blocks = SOME bb1 /\
+  get_instruction bb1 u.vs_inst_idx = SOME (ao_handle_offset_inst i1) /\
+  EL u.vs_inst_idx (cs1 u.vs_current_bb) = [] ++ m1::post1 /\
+  j' = ao_post_flip_cmp_inst m1 /\
+  MAP (op_prov G') ops' = MAP (op_prov G) ops /\
+  keep2_ghosts child child' FEMPTY (callee_entry_taint F G tn child i)
+    FEMPTY (callee_entry_taint F G' tn' child' i') ==>
+  ao_pull_pair C C'
+      (<| cf_fn := fn; cf_inst := i; cf_state := s; cf_params := PG;
+          cf_prov := G; cf_tvar := tn.t_var |> :: stk)
+      (MAP (op_prov G) ops) FEMPTY (callee_entry_taint F G tn child i) child i1 u
+      (<| cf_fn := fn'; cf_inst := i'; cf_state := t; cf_params := PG';
+          cf_prov := G'; cf_tvar := tn'.t_var |> :: stk')
+      (MAP (op_prov G') ops') FEMPTY (callee_entry_taint F G' tn' child' i')
+      child' j' t1
+Proof
+  strip_tac >>
+  qpat_x_assum `t1 = u` SUBST_ALL_TAC >>
+  qpat_assum `setup_callee child args s = SOME u`
+    (assume_tac o MATCH_MP setup_callee_fn_entry_state) >>
+  qpat_assum `lookup_function nm C.ctx_functions = SOME child`
+    (assume_tac o MATCH_MP ctxLookupAgreeHelpersTheory.lookup_function_selected_name) >>
+  qpat_assum `ao_pull_pair _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [ao_pull_pair_def]) >>
+  REWRITE_TAC [ao_pull_pair_def] >> rpt conj_tac
+  >- (qpat_assum `keep2_ghosts child child' _ _ _ _`
+        (mp_tac o REWRITE_RULE [o2RunKeepBoundaryTheory.keep2_ghosts_def]) >> simp[])
+  >- (simp[] >> first_assum ACCEPT_TAC) >>
+  qexistsl_tac [`s0::rs`,`u`] >> rpt conj_tac
+  >- (irule (Q.SPECL [`C`,`stk`,`rs`,`fn`,`s0`,`i`,`s`,`nm`,`ops`,`child`,`args`,`u`,
+       `PG`,`G`,`tn.t_var`] o1ContractSimplifyCfgSrcFrameTheory.scfg_root_history_push) >>
+      simp[])
+  >- (irule frame_reach_start >> simp[]) >>
+  REWRITE_TAC [ZIP,LIST_REL_def] >> reverse conj_tac
+  >- (qpat_assum `LIST_REL _ (ZIP (_::stk,s0::rs)) (_::stk')`
+        (ACCEPT_TAC o REWRITE_RULE [ZIP,LIST_REL_def])) >>
+  simp_tac (srw_ss()) [call_frame_accfupds] >> rpt conj_tac
+  >- asm_rewrite_tac[]
+  >- first_assum ACCEPT_TAC
+  >- first_assum ACCEPT_TAC
+  >- simp[o2RunKeepBoundaryTheory.keep2_ghosts_def,ptrDisciplineTheory.op_taint_def] >>
+  qexistsl_tac [`truthy1`,`flipped1`,`g1`,`supply1`,`cs1`,`0`,`bb1`,`[]`,`m1`,`post1`,`u`] >>
+  asm_rewrite_tac[] >>
+  qpat_assum `fn_entry_state child u` (strip_assume_tac o REWRITE_RULE [fn_entry_state_def]) >>
+  simp[algebraicOptFoldStepScratchTheory.ao_same_frame_def,stateEquivProofsTheory.state_equiv_refl,
+    algebraicOptCmpChunkProofsTheory.ao_cmp_exec_chunk_def,
+    algebraicOptFoldStepScratchTheory.ao_value_rel_def,
+    algebraicOptRelationProofsTheory.ao_main_lookup_def,lookup_var_def] >>
+  fs[DISJ_ASSOC] >> first_assum ACCEPT_TAC
+QED
+
+Triviality ao_call_ghosts:
+  ^ao_in /\ ^ao_pull_at /\ i'.inst_opcode = INVOKE /\
+  decode_invoke i' = SOME (nm,ops') /\
+  lookup_function nm C'.ctx_functions = SOME child' /\
+  eval_operands ops' t = SOME args /\ setup_callee child' args t = SOME u' /\
+  enters_block child' u' t1 /\ active_inst child' j' t1 /\
+  i.inst_opcode = INVOKE /\ decode_invoke i = SOME (nm,ops) /\
+  lookup_function nm C.ctx_functions = SOME child /\
+  eval_operands ops s = SOME args /\ setup_callee child args s = SOME u ==>
+  MAP (op_prov G') ops' = MAP (op_prov G) ops /\
+  keep2_ghosts child child' FEMPTY (callee_entry_taint F G tn child i)
+    FEMPTY (callee_entry_taint F G' tn' child' i')
+Proof
+  cheat
+QED
+
 Theorem ao_pull_call:
   ^ao_in /\ ^ao_pull_at /\ i'.inst_opcode = INVOKE /\
   decode_invoke i' = SOME (nm,ops') /\
@@ -3016,7 +3092,37 @@ Theorem ao_pull_call:
       (MAP (op_prov G') ops') FEMPTY (callee_entry_taint F G' tn' child' i')
       child' j' t1
 Proof
-  cheat
+  strip_tac >>
+  qpat_assum `ao_pull_pair _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _` (strip_assume_tac o SIMP_RULE (srw_ss()) [ao_pull_pair_def]) >>
+  drule o1ContractSimplifyCfgSrcFrameTheory.scfg_root_history_entry >> strip_tac >>
+  `lookup_function fn.fn_name C.ctx_functions = SOME fn` by
+    metis_tac[o1ContractSimplifyCfgSrcFrameTheory.scfg_root_history_lookup,ctxLookupAgreeHelpersTheory.lookup_function_selected_name] >>
+  `i.inst_opcode = INVOKE /\ ao_same_frame s t /\ ?ops. decode_invoke i = SOME (nm,ops) /\ eval_operands ops s = SOME args` by
+    (mp_tac (Q.INST [`name` |-> `fn.fn_name`] (SPEC_ALL ao_call_source_arguments)) >> impl_tac >- (simp[] >> rpt conj_tac >> fs[]) >> simp[]) >>
+  pop_assum strip_assume_tac >>
+  mp_tac (SPEC_ALL ao_call_child_lookup) >> impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  `?u. setup_callee child args s = SOME u` by
+    (qpat_assum `wf_function child` mp_tac >> Cases_on `child.fn_blocks` >> simp_tac (srw_ss()) [wf_function_def,fn_has_entry_def,setup_callee_def] >> fs[]) >>
+  pop_assum strip_assume_tac >>
+  qpat_assum `setup_callee child args s = SOME u` (assume_tac o MATCH_MP setup_callee_fn_entry_state) >>
+  `?truthy1 flipped1 g1 supply1 cs1. ao_fn_image C child u child' truthy1 flipped1 g1 supply1 cs1` by
+    (mp_tac (Q.INST [`name` |-> `nm`,`fn` |-> `child`,`fn'` |-> `child'`,`s0` |-> `u`] (SPEC_ALL ao_fn_image_exists)) >> impl_tac >- asm_rewrite_tac[] >> simp[]) >>
+  pop_assum strip_assume_tac >>
+  drule_all_then strip_assume_tac ao_call_entry_image >>
+  `execution_frame t = execution_frame s` by
+    (qpat_assum `ao_same_frame s t` mp_tac >> simp_tac (srw_ss()) [algebraicOptFoldStepScratchTheory.ao_same_frame_def,state_equiv_frame,state_frame_def,execution_frame_def,venom_state_component_equality]) >>
+  `u' = u` by
+    (mp_tac (Q.INST [`f` |-> `child`,`g` |-> `child'`,`s'` |-> `t`] (SPEC_ALL setup_callee_execution_frame)) >> asm_rewrite_tac[] >> simp[]) >>
+  qpat_x_assum `u' = u` SUBST_ALL_TAC >>
+  qpat_x_assum `!j' t1. enters_block child' u t1 /\ _ ==> _` (qspecl_then [`j'`,`t1`] mp_tac) >>
+  impl_tac >- simp[] >> strip_tac >>
+  drule_all_then strip_assume_tac ao_call_ghosts >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qexistsl_tac [`ops`,`child`,`u`,`u`,`i1`] >> asm_rewrite_tac[] >>
+  mp_tac (Q.INST [`bb1` |-> `bb'`,`m1` |-> `m'`,`post1` |-> `post'`]
+    (SPEC_ALL ao_call_pair)) >>
+  impl_tac >- (simp[] >> rpt conj_tac >> fs[DISJ_ASSOC] >> first_assum ACCEPT_TAC) >>
+  simp[]
 QED
 
 (* An INVOKE's outputs are not flipped. *)
