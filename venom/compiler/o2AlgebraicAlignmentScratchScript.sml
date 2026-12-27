@@ -6,7 +6,7 @@ Theory o2AlgebraicAlignmentScratch
 Ancestors
   o2PositionAlignmentScratch o2PtrRow algebraicOptDefs passSharedDefs rangeAnalysisDefs
   dfgDefs venomFnScheduleRunner irSupply pointerConfinedDefs venomWf venomInst
-  venomState indexedLists list pred_set algebraicOptShapeProofs
+  venomState indexedLists list pred_set algebraicOptShapeProofs o2UnitShapeDefs[qualified]
 
 (* The function the fold starts from, after the offset conversion. *)
 val offsets = ``(fn:ir_function) with fn_blocks :=
@@ -48,10 +48,11 @@ Overload "ao_flipped_reader"[local] = ``
 (* What the pass makes of one instruction: the offset conversion; a flip at a
    comparator visited earlier (w); its own visit, which lists the paired
    instruction last (y); the comparator's own flip, or a flip at a comparator
-   visited later (z); then the last comparator flip.  h is not tied to a step of
-   the fold.  The comparator rule's image is its folded name only. *)
-Definition ao_image_def:
-  ao_image fn (D:string set) i j <=>
+   visited later (z); then last, which is the last comparator flip, or nothing
+   while the fold runs.  h is not tied to a step of the fold.  The comparator
+   rule's image is its folded name only. *)
+Overload "ao_image_by"[local] = ``
+  \last (fn:ir_function) (D:string set) i j.
     j.inst_id = i.inst_id /\ j.inst_outputs = i.inst_outputs /\
     ?h lbl idx fr w y z.
       ^fresh_names /\
@@ -64,21 +65,26 @@ Definition ao_image_def:
                inst_operands :=
                  [a; Lit (if y.inst_opcode = GT \/ y.inst_opcode = SGT
                           then c + 1w else c - 1w)] |>) /\
-      j = ao_post_flip_cmp_inst z
+      j = last z``;
+
+Definition ao_image_def:
+  ao_image fn (D:string set) i j <=>
+    ao_image_by ao_post_flip_cmp_inst fn D i j
 End
 
 (* What a visit puts before the image, and the ISZERO a flip puts before an
    ASSERT.  It defines one variable new to the function, and may read a name of
    D unless its opcode is pointer-preserving: a later flip can turn an inserted
    ISZERO into a copy.  The opcodes excluded are the ones
-   restore_window_geometry_insert lists. *)
+   restore_window_geometry_insert lists, and PHI. *)
 Definition ao_inserted_def:
   ao_inserted fn (D:string set) j <=>
     j.inst_id NOTIN set (fn_ir_inst_ids fn) /\
     (?u. j.inst_outputs = [u] /\ u NOTIN set (fn_ir_vars fn)) /\
     ~MEM j.inst_opcode
       [DALLOCA; CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2;
-       INVOKE; RET; DRET; RETFMP; SETFMP; GETFMP; MEMTOP; JMP; JNZ; DJMP] /\
+       INVOKE; RET; DRET; RETFMP; SETFMP; GETFMP; MEMTOP; JMP; JNZ; DJMP;
+       PHI] /\
     (is_pointer_preserving_op j.inst_opcode ==>
      !w. w IN D ==> ~MEM (Var w) j.inst_operands)
 End
@@ -112,12 +118,10 @@ Overload "ao_comparator_arm_aligned"[local] = ``
       is_pointer_preserving_op j.inst_opcode /\ w IN D ==>
       ~MEM (Var w) j.inst_operands``
 
-(* The window's DALLOCA of v, and the names derived from it. *)
-val window_names = ``
-  MEM b0 fn.fn_blocks /\ a < LENGTH b0.bb_instructions /\
-  (EL a b0.bb_instructions).inst_opcode = DALLOCA /\
-  (EL a b0.bb_instructions).inst_outputs = [v] /\
-  D = pointer_derived_vars fn {v}``;
+(* The names derived from roots of the pointer row at the position. *)
+val pointer_names = ``
+  o2_ptr_ok P fn /\ FINITE roots /\ roots SUBSET ptr_roots P fn /\
+  D = pointer_derived_vars fn roots``;
 
 (* The first conditions of position_alignment_readers and
    position_alignment_pointer_subset at ao_image fn, the first with the name
@@ -126,7 +130,7 @@ val window_names = ``
    operand by an ASSIGN, reads a name of D; ssa_form keeps the outputs of the
    ISZEROs out of D. *)
 Theorem ao_image_readers:
-  ssa_form fn /\ (?P. o2_ptr_ok P fn) /\ ^window_names /\
+  ssa_form fn /\ ^pointer_names /\
   ao_comparator_arm_aligned D fn ==>
   (!i j w. MEM i (fn_insts fn) /\ ao_image fn D i j /\
            w IN D /\ MEM (Var w) j.inst_operands ==>
@@ -142,16 +146,34 @@ Proof
   cheat
 QED
 
-(* The opcodes restore_window_geometry_insert lists, but for JMP, JNZ and DJMP,
-   which have their own branch there: an image that has one took it from its
-   source.  At the visit the giver is ao_transform_inst_protected_origin with
-   these opcodes in its list, for every h; no other step makes one. *)
+(* Backward, the opcodes restore_window_geometry_insert lists, but for JMP, JNZ
+   and DJMP, which ao_image_terminator covers, and PHI: an image that has one
+   took it from its source.  At the visit the giver is
+   ao_transform_inst_protected_origin with these opcodes in its list, for every
+   h; no other step makes one.  Forward, the two ends of a window: a DALLOCA
+   stays one, and a SETFMP of a name of D keeps its operand, since no output of
+   an ISZERO is in D. *)
 Theorem ao_image_window_opcode:
-  inst_wf i /\ ao_image fn D i j /\
-  MEM j.inst_opcode
-    [DALLOCA; CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2;
-     INVOKE; RET; DRET; RETFMP; SETFMP; GETFMP; MEMTOP] ==>
-  i.inst_opcode = j.inst_opcode
+  inst_wf i /\ ao_image fn D i j ==>
+  (MEM j.inst_opcode
+     [DALLOCA; CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2;
+      INVOKE; RET; DRET; RETFMP; SETFMP; GETFMP; MEMTOP; PHI] ==>
+   i.inst_opcode = j.inst_opcode) /\
+  (i.inst_opcode = DALLOCA ==> j.inst_opcode = DALLOCA) /\
+  !w. ssa_form fn /\ ^pointer_names /\ w IN D /\
+      i.inst_opcode = SETFMP /\ i.inst_operands = [Var w] ==>
+      j.inst_opcode = SETFMP /\ j.inst_operands = [Var w]
+Proof
+  cheat
+QED
+
+(* A terminator's image keeps the opcode and the successors.  The label
+   condition is the one ao_compute_iszero_targets_no_labels asks, so that no
+   chain puts a label among the operands; o1_fn_shape_at ShapeO2 gives it. *)
+Theorem ao_image_terminator:
+  EVERY o2UnitShapeDefs$o2_label_positions_ok (fn_insts fn) /\
+  ao_image fn D i j /\ is_terminator i.inst_opcode ==>
+  j.inst_opcode = i.inst_opcode /\ get_successors j = get_successors i
 Proof
   cheat
 QED
@@ -233,10 +255,9 @@ QED
 (* The comparator rule's two clauses from the hypotheses of
    ao_transform_function_o2_restore_discipline: o1_fn_shape_at ShapeO2 gives
    wf_function and fn_inst_wf, its row at the position gives ssa_form, and its
-   input window gives the DALLOCA of v.  The rule itself stays folded. *)
+   roots are roots of the pointer row.  The rule itself stays folded. *)
 Theorem ao_comparator_arm_aligned_window:
-  wf_function fn /\ fn_inst_wf fn /\ ssa_form fn /\ (?P. o2_ptr_ok P fn) /\
-  ^window_names ==>
+  wf_function fn /\ fn_inst_wf fn /\ ssa_form fn /\ ^pointer_names ==>
   ao_comparator_arm_aligned D fn
 Proof
   strip_tac >> conj_tac
@@ -257,18 +278,76 @@ Proof
   fs[inst_uses_def, GSYM MEM_operand_vars_eq_Var]
 QED
 
-(* The pass as the fold of ao_visit.  The part on positions says of ao_pairing
-   what the alignment of a pass that only inserts says of its pairing
+(* The fold of ao_visit between two visits, with the places in rest to come.
+   Each block of g is one chunk for each instruction of fn's block, in order:
+   insertions, then one instruction with the source's id.  At a place to come
+   that is the offset-converted instruction, or what an earlier flip made of
+   it; at a visited place it is the image but for the last comparator flip.  An
+   insertion reads a name of D only if the source of its chunk does.  The
+   supply covers fn and g, so the names of the next visit are new to both. *)
+Definition ao_fold_aligned_def:
+  ao_fold_aligned fn (D:string set) (rest:(string # num # num) list) g supply <=>
+    fn_inst_ids_distinct g /\ ir_supply_inst_ok supply /\
+    ir_supply_covers_fn supply fn /\ ir_supply_covers_fn supply g /\
+    LIST_REL (\b0 b.
+      b.bb_label = b0.bb_label /\
+      ?chunks.
+        b.bb_instructions = FLAT chunks /\
+        LIST_REL (\i chunk.
+          ?front j.
+            chunk = front ++ [j] /\ EVERY (ao_inserted fn D) front /\
+            (!x w. MEM x front /\ w IN D /\ MEM (Var w) x.inst_operands ==>
+                   MEM (Var w) i.inst_operands) /\
+            (if MEM i.inst_id (MAP (SND o SND) rest) then
+               ao_flipped_reader fn D (ao_handle_offset_inst i) j
+             else ao_image_by I fn D i j))
+          b0.bb_instructions chunks)
+      fn.fn_blocks g.fn_blocks
+End
+
+(* Before the first visit: every chunk is the offset-converted instruction. *)
+Theorem ao_fold_aligned_start:
+  wf_function fn /\ ir_supply_covers_fn s fn /\ ir_supply_inst_ok s ==>
+  ao_fold_aligned fn D (ao_places ^offsets) ^offsets s
+Proof
+  cheat
+QED
+
+(* One visit, at the instruction inst of g. *)
+val visit_step = ``
+  ao_fold_aligned fn D ((lbl,idx,id)::rest) g supply /\
+  ao_places ^offsets = visited ++ (lbl,idx,id)::rest /\
+  FIND (\i. i.inst_id = id) (fn_insts g) = SOME inst /\
+  ao_visit (range_analyze fn) (ao_compute_fn_iszero_targets ^offsets)
+    (g,supply) (lbl,idx,id) = (g',supply')``;
+
+(* A visit at another instruction than a comparator changes its own chunk only:
+   ao_visit_one_put, ao_transform_inst_layout, ao_put_chunk, ao_put_layout. *)
+Theorem ao_fold_aligned_visit:
+  wf_function fn /\ fn_inst_wf fn /\ ssa_form fn /\ ^pointer_names /\
+  ^visit_step /\ ~is_comparator inst.inst_opcode ==>
+  ao_fold_aligned fn D rest g' supply'
+Proof
+  cheat
+QED
+
+(* A visit at a comparator may also flip the one reader of its output, in its
+   own chunk's block or another. *)
+Theorem ao_fold_aligned_comparator_visit:
+  wf_function fn /\ fn_inst_wf fn /\ ssa_form fn /\ ^pointer_names /\
+  ao_comparator_arm_aligned D fn /\
+  ^visit_step /\ is_comparator inst.inst_opcode ==>
+  ao_fold_aligned fn D rest g' supply'
+Proof
+  cheat
+QED
+
+(* The alignment of fn and g.  The part on positions says of ao_pairing what
+   the alignment of a pass that only inserts says of its pairing
    (rta_transform_function_partition_alignment): the two ends, and that an
    inserted reader of a name of D stands before the image of a reader of that
-   name with only insertions between.  Suppliers:
-   ao_transform_function_o2_restore_discipline's hypotheses, its row at the
-   position for ssa_form, and its input window for the DALLOCA of v. *)
-Theorem ao_position_alignment:
-  wf_function fn /\ fn_inst_wf fn /\ ssa_form fn /\ (?P. o2_ptr_ok P fn) /\
-  ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
-  ^window_names /\ ao_comparator_arm_aligned D fn /\
-  g = FST (ao_transform_function_supply s fn) ==>
+   name with only insertions between. *)
+val aligned = ``
   position_alignment (ao_image fn) (ao_inserted fn) (ao_pairing fn g) D fn g /\
   !l b t.
     lookup_block l fn.fn_blocks = SOME b /\
@@ -283,7 +362,26 @@ Theorem ao_position_alignment:
       ?i. i < LENGTH b.bb_instructions /\ k < ao_pairing fn g l i /\
           (!m n. k <= m /\ m < ao_pairing fn g l i /\
                  n < LENGTH b.bb_instructions ==> ao_pairing fn g l n <> m) /\
-          MEM (Var w) (EL i b.bb_instructions).inst_operands
+          MEM (Var w) (EL i b.bb_instructions).inst_operands``;
+
+(* After the last visit, the last comparator flip makes each place its image. *)
+Theorem ao_fold_aligned_end:
+  wf_function fn /\ ao_fold_aligned fn D [] h supply /\
+  g = ao_post_flip_cmp_function h ==>
+  ^aligned
+Proof
+  cheat
+QED
+
+(* The pass, by the four texts above along ao_places.  Suppliers:
+   ao_transform_function_o2_restore_discipline's hypotheses, and its row at the
+   position for ssa_form. *)
+Theorem ao_position_alignment:
+  wf_function fn /\ fn_inst_wf fn /\ ssa_form fn /\ ^pointer_names /\
+  ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
+  ao_comparator_arm_aligned D fn /\
+  g = FST (ao_transform_function_supply s fn) ==>
+  ^aligned
 Proof
   cheat
 QED
