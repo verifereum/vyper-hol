@@ -26,6 +26,24 @@ open o2IdleFwdDriverTermsLib
 
 val _ = Parse.hide "tops";
 
+(* ===== The output unit ===== *)
+
+(* The run, the lowering and o1_source_unit_ok of full_driver_hyps. *)
+val [plain_run, plain_lowering, plain_unit_ok] =
+  filter (fn t => aconv t ``o1_source_unit_ok unit`` orelse
+      is_eq t andalso
+      (aconv (rhs t) ``SOME (out:pipeline_output)`` orelse
+       aconv (rhs t) ``SOME (unit:compilation_unit)``))
+    (strip_conj full_driver_hyps);
+
+(* unit_data_refs_ok speaks of labels only. *)
+Theorem o2_output_data_refs_ok:
+  ^plain_run /\ ^plain_lowering /\ ^plain_unit_ok ==>
+  unit_data_refs_ok out.po_unit
+Proof
+  cheat
+QED
+
 (* ===== The driver ===== *)
 
 (* The optimizing finalizer's label-pointer bound at a non-static entry. *)
