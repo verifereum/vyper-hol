@@ -258,7 +258,7 @@ Proof
   first_x_assum drule >> simp[global_reserved_end_def]
 QED
 
-(* The converse, for o2_call_gas_link_idle_fwd (o2GasTopLinkScratch), whose
+(* The converse, for o2_call_gas_link_idle_fwd (o2CallSimLinkScratch), whose
    premises have the plain row.  The unit's global reserved map is empty
    (lower_vyper_runtime_unit_global_reserved_mods) and the stages before the
    walk keep it (run_pipeline_stages_global_reserved), so the reserved end
