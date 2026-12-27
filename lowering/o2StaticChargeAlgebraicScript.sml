@@ -146,7 +146,19 @@ Triviality ao_cmp_flip_function_static_carry:
   ao_cmp_flip_function_supply (dfg_build_function fn) s insts fn = (out,t) ==>
   o2_static_list_carry (fn_insts fn) (fn_insts out)
 Proof
-  cheat
+  strip_tac >> drule ao_cmp_flip_function_supply_cases >> strip_tac >> simp[] >>
+  drule_all ao_cmp_flip_scan_lookup_safety >> strip_tac >>
+  `EVERY (\i. MEM i (fn_insts fn)) insts` by fs[EVERY_MEM, pred_setTheory.SUBSET_DEF] >>
+  drule_all ao_cmp_flip_scan_provenance >> strip_tac >>
+  simp[ao_cmp_flip_apply_fn_insts] >>
+  irule o2_static_list_carry_flat_map >> rpt strip_tac >>
+  irule ao_cmp_flip_apply_static_carry >> rpt conj_tac
+  >- (rpt strip_tac >> drule_all ao_name_inserts_supply_lookup_key >>
+      simp[MEM_MAP, pairTheory.EXISTS_PROD] >> rpt strip_tac >> gvs[] >>
+      fs[EVERY_MEM, pairTheory.FORALL_PROD, GSYM fn_insts_def] >>
+      metis_tac[ao_fn_inst_id_injective])
+  >- metis_tac[] >>
+  metis_tac[]
 QED
 
 (* RETIRED: the statement names a definition that is gone.
@@ -170,7 +182,29 @@ Triviality ao_transform_insts_static_carry:
   ao_visit ra targets (fn,s) p = (out,t) ==>
   o2_static_list_carry (fn_insts fn) (fn_insts out)
 Proof
-  cheat
+  strip_tac >> PairCases_on `p` >>
+  Cases_on `FIND (\i. i.inst_id = p2) (fn_insts fn)` >- gvs[ao_visit_def] >>
+  rename1 `FIND _ _ = SOME i` >> Cases_on `ao_alloc_fresh s` >>
+  rename1 `ao_alloc_fresh s = (fr,next)` >>
+  qabbrev_tac `live = ao_live_targets (dfg_build_function fn) targets` >>
+  qabbrev_tac `rw = ao_transform_inst
+    (dfg_build_function (ao_put p2 [ao_resolve_iszero_inst live i] fn)) ra p0 p1 live fr i` >>
+  qabbrev_tac `mid = ao_put p2 rw fn` >>
+  `fn_inst_ids_distinct mid` by
+    (drule ao_alloc_fresh_props >> strip_tac >> simp[Abbr `mid`] >> irule ao_put_ids_distinct >>
+     simp[] >> qexistsl_tac [`fr`, `s`, `next`] >> simp[Abbr `rw`, ao_transform_inst_layout]) >>
+  drule venomInstTheory.FIND_MEM >> drule venomInstTheory.FIND_P >> simp[] >> strip_tac >> strip_tac >>
+  `fn_insts mid = FLAT (MAP (\j. if j.inst_id = p2 then rw else [j]) (fn_insts fn))` by
+    simp[Abbr `mid`, ao_put_def, fn_insts_def, venomFnInstsProofsTheory.fn_insts_blocks_flat,
+         MAP_MAP_o, combinTheory.o_DEF, MAP_FLAT, rich_listTheory.FLAT_FLAT] >>
+  irule o2_static_list_carry_trans >> qexists_tac `fn_insts mid` >> conj_tac
+  >- (simp[] >> irule o2_static_list_carry_flat_map >> rpt strip_tac >> simp[] >> IF_CASES_TAC >> simp[] >>
+      `i' = i` by metis_tac[ao_fn_inst_id_injective] >> simp[Abbr `rw`, ao_transform_inst_static_carry]) >>
+  `set rw SUBSET set (fn_insts mid)` by
+    (simp[pred_setTheory.SUBSET_DEF, MEM_FLAT, MEM_MAP, PULL_EXISTS] >> metis_tac[]) >>
+  irule ao_cmp_flip_function_static_carry >>
+  simp[] >> map_every qexists_tac [`rw`, `next`, `t`] >> simp[] >>
+  gvs[ao_visit_def, Abbr `mid`, Abbr `rw`, Abbr `live`] >> metis_tac[ao_visit_flip_dfg]
 QED
 
 (* RETIRED: the statement names a definition that is gone.
@@ -196,7 +230,12 @@ Triviality ao_transform_blocks_static_carry:
   FOLDL (ao_visit ra targets) (fn,s) ps = (out,t) ==>
   o2_static_list_carry (fn_insts fn) (fn_insts out)
 Proof
-  cheat
+  strip_tac >>
+  mp_tac (Q.SPECL [`ps`, `fn`, `s`, `out`, `t`] (Q.INST
+    [`Q` |-> `\ps g t. o2_static_list_carry (fn_insts fn) (fn_insts g)`] ao_fold_ids)) >>
+  impl_tac >- (simp[] >> rpt strip_tac >> drule_all ao_transform_insts_static_carry >>
+              strip_tac >> irule o2_static_list_carry_trans >> goal_assum drule >> simp[]) >>
+  simp[]
 QED
 
 (* TEMPORARILY CHEATED - the proof predates the ordered AlgebraicOptimization definition
@@ -244,7 +283,7 @@ Theorem ao_transform_function_static_carry:
   ao_transform_function_supply s fn = (out,t) ==>
   o2_static_list_carry (fn_insts fn) (fn_insts out)
 Proof
-strip_tac >>
+  strip_tac >>
   qpat_x_assum `ao_transform_function_supply _ _ = _` mp_tac >>
   pure_rewrite_tac[ao_transform_function_supply_def, LET_THM] >>
   qabbrev_tac `fn0 = fn with fn_blocks := MAP (\bb. bb with bb_instructions :=
