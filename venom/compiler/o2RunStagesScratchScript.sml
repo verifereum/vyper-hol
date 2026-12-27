@@ -634,20 +634,40 @@ Proof
   cheat
 QED
 
-(* RevertToAssert at position 22, every function, INVOKE included.
-   - fresh names: the stage step's supply (the dispatcher runs the
-     supply-threaded rta_transform_insts_supply);
-   - ssa_weak at 21: R9.
-   To be folded from run_context_lift_general at the identity fuel map as
-   a placeholder.  Owed row for its lane: the per-function slot at equal
-   fuel, that the target terminates at the source's fuel.  The landed
-   rta_pass_correct is not its supplier as it stands: it is pass_correct
-   (some common terminating fuel), for a context with no INVOKE, and for
-   the name-based transform_context, not the supply-threaded step. *)
+val rta_stage_in =
+  fst (dest_imp (stage ``CFP_Simple VP_RevertToAssert`` ``[21]`` ``T``));
+
+Theorem rta_run_stage_src_inv:
+  ^rta_stage_in ==> src_inv_of F o2_ptr_ok D C' vs
+Proof
+  cheat
+QED
+
+Theorem rta_stage_prefix:
+  ^rta_stage_in ==> ^(prefix_in ``C:venom_context`` ``C':venom_context``)
+Proof
+  cheat
+QED
+
+(* RevertToAssert at position 22, every function, INVOKE included. *)
 Theorem rta_run_stage:
   ^(stage ``CFP_Simple VP_RevertToAssert`` ``[21]`` ``T``)
 Proof
-  cheat
+  strip_tac >>
+  `vs.vs_vars = FEMPTY /\ ~vs.vs_halted` by
+    fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
+  mp_tac rta_whole_context_sim >> impl_tac >-
+    (asm_rewrite_tac[] >> fs[o1_ctx_shape_at_def, EVERY_MEM] >> conj_tac
+     >- (rpt strip_tac >>
+         `MEM fn C.ctx_functions /\ fn.fn_name = name` by
+           metis_tac[venomInstTheory.lookup_function_MEM, lookup_function_selected_name] >>
+         qpat_assum `!f. MEM f C.ctx_functions ==> o1_fn_shape_at _ _ f`
+           (mp_tac o REWRITE_RULE[o1_fn_shape_at_def] o UNDISCH o Q.SPEC `fn`) >> simp[]) >>
+     rpt strip_tac >> res_tac >> fs[o1_fn_shape_at_def]) >>
+  strip_tac >>
+  mp_tac rta_run_stage_src_inv >> impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  mp_tac rta_stage_prefix >> impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  asm_rewrite_tac[]
 QED
 
 (* AlgebraicOptimization at positions 5, 16.
