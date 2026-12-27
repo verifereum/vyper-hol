@@ -1061,17 +1061,6 @@ Proof
   rpt (first_x_assum DISJ_CASES_TAC) >> gvs[inst_wf_def, flip_comparison_opcode_def]
 QED
 
-(* A visit at a comparator may also flip the one reader of its output, in its
-   own chunk's block or another. *)
-Theorem ao_fold_aligned_comparator_visit:
-  wf_function fn /\ fn_inst_wf fn /\ ssa_form fn /\ ^pointer_names /\
-  ao_comparator_arm_aligned D fn /\
-  ^visit_step /\ is_comparator inst.inst_opcode ==>
-  ao_fold_aligned fn D rest g' supply'
-Proof
-  cheat
-QED
-
 Triviality ao_fold_comparator_put:
   wf_function fn /\ fn_inst_wf fn /\ ssa_form fn /\ ^pointer_names /\
   ao_comparator_arm_aligned D fn /\
@@ -1261,6 +1250,254 @@ Proof
   qpat_assum `D = _` (PURE_REWRITE_TAC o single o GSYM) >> asm_rewrite_tac[]
 QED
 
+
+Triviality ao_aligned_last_selected:
+  fn_inst_ids_distinct fn /\ fn_inst_ids_distinct mid /\
+  MEM i (fn_insts fn) /\ MEM inst (fn_insts fn) /\ inst.inst_id = id /\
+  is_comparator inst.inst_opcode /\
+  MEM j (fn_insts mid) /\ j.inst_id = i.inst_id /\
+  ^fresh_names /\ out = ao_visit_out fn g lbl idx fr inst /\
+  set out SUBSET set (fn_insts mid) /\
+  (!c. MEM c out /\ is_comparator c.inst_opcode ==>
+       out = [c] /\ c.inst_id = id /\ c.inst_outputs = inst.inst_outputs) /\
+  ao_cmp_flip_scan (dfg_build_function mid) out = (flips,removes,inserts) /\
+  ALOOKUP flips j.inst_id = SOME action ==>
+  ?k. ao_cmp_flip_apply_inst flips removes named j = [k] /\
+      ao_image_by I fn D i k
+Proof
+  strip_tac >> PairCases_on `action` >>
+  drule_then assume_tac alistTheory.ALOOKUP_MEM >>
+  drule_all_then strip_assume_tac algebraicOptCmpScanProofsTheory.ao_cmp_flip_scan_flip_origin >>
+  rename1 `MEM c out` >>
+  `out = [c] /\ c.inst_id = id /\ c.inst_outputs = inst.inst_outputs` by metis_tac[] >>
+  `MEM c (fn_insts mid)` by metis_tac[SUBSET_DEF, MEM] >>
+  `j = c /\ i = inst` by metis_tac[venomFnInstsProofsTheory.fn_insts_id_unique] >>
+  asm_simp_tac (srw_ss()) [ao_cmp_flip_apply_inst_def] >>
+  qexistsl_tac [`g`,`lbl`,`idx`,`fr`,`inst`] >>
+  `LAST (ao_visit_out fn g lbl idx fr inst) = c` by metis_tac[LAST_DEF] >>
+  asm_simp_tac (srw_ss()) [comparator_offset_identity] >>
+  disj2_tac >> qexistsl_tac [`action2`,`w`] >> simp[]
+QED
+
+Triviality ao_aligned_last_assert:
+  fn_inst_ids_distinct mid /\ MEM j (fn_insts mid) /\
+  set out SUBSET set (fn_insts mid) /\ ir_supply_inst_ok t /\
+  ao_cmp_flip_scan (dfg_build_function mid) out = (flips,removes,inserts) /\
+  ao_name_inserts_supply t inserts = (named,supply') /\
+  ALOOKUP named j.inst_id = SOME (v,n,z) /\ v NOTIN D /\
+  MEM v (fn_ir_vars fn) /\ n NOTIN set (fn_ir_inst_ids fn) /\
+  z NOTIN set (fn_ir_vars fn) /\
+  (if waiting then ao_flipped_reader fn D (ao_handle_offset_inst i) j
+   else ao_image_by I fn D i j) ==>
+  ?u k. ao_cmp_flip_apply_inst flips removes named j = [u;k] /\
+    ao_inserted fn D u /\ (u.inst_opcode = ISZERO ==> LENGTH u.inst_operands = 1) /\
+    (!w. w IN D ==> ~MEM (Var w) u.inst_operands) /\
+    (if waiting then ao_flipped_reader fn D (ao_handle_offset_inst i) k
+     else ao_image_by I fn D i k)
+Proof
+  disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  `ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts mid))` by
+    fs[algebraicOptSupplyProofsTheory.ao_fn_inst_ids_distinct_alt] >>
+  drule_all_then strip_assume_tac algebraicOptCmpCoherenceProofsTheory.ao_cmp_insert_apply >>
+  drule_all_then strip_assume_tac algebraicOptCmpCoherenceProofsTheory.ao_cmp_named_lookup >>
+  drule_all_then strip_assume_tac algebraicOptCmpCoherenceProofsTheory.ao_cmp_insert_lookup_cert >>
+  `MEM (Var v) j.inst_operands` by
+    (mp_tac (Q.SPECL [`mid`,`v`,`j`] dfgAnalysisPropsTheory.dfg_build_function_uses_sound) >>
+     fs[algebraicOptCmpScanProofsTheory.ao_cmp_source_def, MEM_operand_vars_eq_Var]) >>
+  `!x. ao_flipped_reader fn D x j ==> j = x` by
+    (rpt strip_tac >> gvs[]) >>
+  asm_simp_tac (srw_ss()) [ao_inserted_def, is_pointer_preserving_op_def] >>
+  qpat_x_assum `if waiting then _ else _` mp_tac >> Cases_on `waiting` >>
+  simp_tac (srw_ss()) [] >> disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC)
+  >- (`j = ao_handle_offset_inst i` by
+        (qpat_assum `!x. ao_flipped_reader fn D x j ==> _` match_mp_tac >>
+         first_assum ACCEPT_TAC) >>
+      disj2_tac >> disj2_tac >> qexists_tac `z` >> gvs[]) >>
+  qpat_x_assum `?h lbl idx fr _. _`
+    (REPEAT_TCL CHOOSE_THEN (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC)) >>
+  rename1 `ao_flipped_reader fn D (ao_handle_offset_inst i) prior` >>
+  qexistsl_tac [`h`,`lbl`,`idx`,`fr`,`prior`] >> asm_simp_tac (srw_ss()) [] >>
+  qpat_x_assum `ao_flipped_reader fn D (LAST _) j \/ _` DISJ_CASES_TAC
+  >- (`j = LAST (ao_visit_out fn h lbl idx fr prior)` by
+        (qpat_assum `!x. ao_flipped_reader fn D x j ==> _` match_mp_tac >>
+         first_assum ACCEPT_TAC) >>
+      disj1_tac >> disj2_tac >> disj2_tac >> qexists_tac `z` >> gvs[]) >>
+  pop_assum strip_assume_tac >>
+  qpat_assum `j = _` (mp_tac o AP_TERM ``\u:instruction. u.inst_opcode``) >>
+  simp_tac (srw_ss()) [] >>
+  disch_then (assume_tac o SYM) >>
+  drule algebraicOptWfProofsTheory.ao_flip_comparison_comparator >>
+  asm_simp_tac (srw_ss()) [is_comparator_def]
+QED
+
+Triviality ao_aligned_last_unselected:
+  ALOOKUP flips j.inst_id = NONE /\ ALOOKUP named j.inst_id = NONE /\
+  (MEM j.inst_id removes ==>
+    j.inst_opcode = ISZERO /\ ?v. v NOTIN D /\ j.inst_operands = [Var v]) /\
+  (if waiting then ao_flipped_reader fn D (ao_handle_offset_inst i) j
+   else ao_image_by I fn D i j) ==>
+  ?k. ao_cmp_flip_apply_inst flips removes named j = [k] /\
+    (if waiting then ao_flipped_reader fn D (ao_handle_offset_inst i) k
+     else ao_image_by I fn D i k)
+Proof
+  disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  reverse (Cases_on `MEM j.inst_id removes`) >>
+  asm_simp_tac (srw_ss()) [ao_cmp_flip_apply_inst_def]
+  >- (qpat_assum `if waiting then _ else _` mp_tac >> simp_tac (srw_ss()) []) >>
+  qpat_x_assum `MEM j.inst_id removes ==> _` (drule_then strip_assume_tac) >>
+  `!x. ao_flipped_reader fn D x j ==> j = x` by (rpt strip_tac >> gvs[]) >>
+  qpat_x_assum `if waiting then _ else _` mp_tac >> Cases_on `waiting` >>
+  simp_tac (srw_ss()) [] >> disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC)
+  >- (`j = ao_handle_offset_inst i` by
+        (qpat_assum `!x. ao_flipped_reader fn D x j ==> _` match_mp_tac >> first_assum ACCEPT_TAC) >>
+      disj2_tac >> gvs[]) >>
+  qpat_x_assum `?h lbl idx fr _. _`
+    (REPEAT_TCL CHOOSE_THEN (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC)) >>
+  rename1 `ao_flipped_reader fn D (ao_handle_offset_inst i) prior` >>
+  qexistsl_tac [`h`,`lbl`,`idx`,`fr`,`prior`] >> asm_simp_tac (srw_ss()) [] >>
+  qpat_x_assum `ao_flipped_reader fn D (LAST _) j \/ _` DISJ_CASES_TAC
+  >- (`j = LAST (ao_visit_out fn h lbl idx fr prior)` by
+        (qpat_assum `!x. ao_flipped_reader fn D x j ==> _` match_mp_tac >> first_assum ACCEPT_TAC) >>
+      disj1_tac >> disj2_tac >> gvs[]) >>
+  pop_assum strip_assume_tac >>
+  qpat_assum `j = _` (mp_tac o AP_TERM ``\u:instruction. u.inst_opcode``) >>
+  simp_tac (srw_ss()) [] >> disch_then (assume_tac o SYM) >>
+  drule algebraicOptWfProofsTheory.ao_flip_comparison_comparator >>
+  asm_simp_tac (srw_ss()) [is_comparator_def]
+QED
+
+Triviality flat_map_chunk:
+  (!u x. MEM u front /\ MEM x (expand u) ==> P x) /\
+  (?extra k. expand j = extra ++ [k] /\ EVERY P extra /\ R k) ==>
+  ?front' k. FLAT (MAP expand (front ++ [j])) = front' ++ [k] /\
+    EVERY P front' /\ R k
+Proof
+  strip_tac >>
+  qexistsl_tac [`FLAT (MAP expand front) ++ extra`,`k`] >>
+  asm_rewrite_tac [MAP_APPEND, FLAT_APPEND, MAP, FLAT, APPEND_NIL, APPEND_ASSOC] >>
+  simp_tac (srw_ss()) [EVERY_APPEND, EVERY_FLAT, EVERY_MAP, EVERY_MEM] >>
+  metis_tac[EVERY_MEM]
+QED
+
+Triviality ao_visited_id_not_pending:
+  wf_function fn /\ ao_places ^offsets = visited ++ (lbl,idx,id)::rest ==>
+  ~MEM id (MAP (SND o SND) rest)
+Proof
+  strip_tac >>
+  `wf_function ^offsets` by
+    (irule algebraicOptOffsetProofsTheory.ao_offset_function_well_formed >>
+     qexists_tac `fn` >> simp[]) >>
+  `fn_inst_ids_distinct ^offsets` by fs[wf_function_def] >>
+  drule_all (SIMP_RULE bool_ss [pairTheory.SND] (Q.INST [`p` |-> `(lbl,idx,id)`]
+    algebraicOptFoldStepScratchTheory.ao_place_id_not_ahead)) >> simp[]
+QED
+
+Triviality ao_aligned_last_unary_operand:
+  inst_wf i /\ j.inst_opcode = ISZERO /\ MEM (Var v) j.inst_operands /\
+  (if waiting then ao_flipped_reader fn D (ao_handle_offset_inst i) j
+   else ao_image_by I fn D i j) ==>
+  j.inst_operands = [Var v]
+Proof
+  disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  `LENGTH j.inst_operands = 1` by
+    (match_mp_tac (Q.INST [`i` |-> `i`, `fn` |-> `fn`, `D` |-> `D`] ao_aligned_last_iszero) >>
+     asm_rewrite_tac[] >> qpat_x_assum `if waiting then _ else _` mp_tac >> Cases_on `waiting` >> simp[]) >>
+  qpat_x_assum `LENGTH j.inst_operands = 1` (strip_assume_tac o REWRITE_RULE [LENGTH_EQ_1]) >> gvs[]
+QED
+
+Triviality ao_aligned_flip_last:
+  fn_inst_ids_distinct fn /\ fn_inst_ids_distinct mid /\
+  MEM i (fn_insts fn) /\ MEM inst (fn_insts fn) /\ inst.inst_id = id /\
+  is_comparator inst.inst_opcode /\ MEM j (fn_insts mid) /\
+  ^fresh_names /\ out = ao_visit_out fn g lbl idx fr inst /\
+  set out SUBSET set (fn_insts mid) /\
+  (!c. MEM c out /\ is_comparator c.inst_opcode ==>
+       out = [c] /\ c.inst_id = id /\ c.inst_outputs = inst.inst_outputs) /\
+  ir_supply_inst_ok t /\
+  ao_cmp_flip_scan (dfg_build_function mid) out = (flips,removes,inserts) /\
+  ao_name_inserts_supply t inserts = (named,supply') /\
+  (!u. MEM u (fn_insts mid) /\ u.inst_id <> id ==> ALOOKUP flips u.inst_id = NONE) /\
+  (!u. MEM u (fn_insts mid) /\ MEM u.inst_id removes ==>
+       u.inst_opcode = ISZERO /\ ?v. v NOTIN D /\ MEM (Var v) u.inst_operands) /\
+  (!u v n z. MEM u (fn_insts mid) /\ ALOOKUP named u.inst_id = SOME (v,n,z) ==>
+    u.inst_opcode = ASSERT /\ v NOTIN D /\ MEM v (fn_ir_vars fn) /\
+    n NOTIN set (fn_ir_inst_ids fn) /\ z NOTIN set (fn_ir_vars fn)) /\
+  inst_wf i /\ ~MEM id (MAP (SND o SND) (rest:(string # num # num) list)) /\
+  (if MEM i.inst_id (MAP (SND o SND) rest)
+   then ao_flipped_reader fn D (ao_handle_offset_inst i) j
+   else ao_image_by I fn D i j) ==>
+  ?extra k. ao_cmp_flip_apply_inst flips removes named j = extra ++ [k] /\
+    EVERY (\x. ao_inserted fn D x /\ (x.inst_opcode = ISZERO ==> LENGTH x.inst_operands = 1) /\
+      (!w. w IN D /\ MEM (Var w) x.inst_operands ==> MEM (Var w) i.inst_operands)) extra /\
+    (if MEM i.inst_id (MAP (SND o SND) rest)
+     then ao_flipped_reader fn D (ao_handle_offset_inst i) k
+     else ao_image_by I fn D i k)
+Proof
+  disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  reverse (Cases_on `ALOOKUP flips j.inst_id`)
+  >- (`j.inst_id = id` by metis_tac[optionTheory.NOT_NONE_SOME] >>
+      `j.inst_id = i.inst_id` by
+        (qpat_assum `if _ then _ else _` mp_tac >> IF_CASES_TAC >>
+         simp_tac (srw_ss()) [] >> strip_tac >> fs[ao_handle_offset_inst_shape]) >>
+      `~MEM i.inst_id (MAP (SND o SND) rest)` by metis_tac[] >>
+      drule_all_then (qspecl_then [`named`,`D`] (CHOOSE_THEN (CONJUNCTS_THEN ASSUME_TAC)))
+        ao_aligned_last_selected >>
+      qexistsl_tac [`[]`,`k`] >> asm_simp_tac bool_ss [APPEND, EVERY_DEF]) >>
+  Cases_on `ALOOKUP named j.inst_id`
+  >- (`MEM j.inst_id removes ==> j.inst_opcode = ISZERO /\
+         ?v. v NOTIN D /\ j.inst_operands = [Var v]` by
+        (strip_tac >> qpat_assum `!u. MEM u (fn_insts mid) /\ MEM u.inst_id removes ==> _`
+           (drule_all_then strip_assume_tac) >>
+         drule_all_then assume_tac ao_aligned_last_unary_operand >> simp[] >> metis_tac[]) >>
+      drule_all_then strip_assume_tac ao_aligned_last_unselected >>
+      qexistsl_tac [`[]`,`k`] >> asm_simp_tac (srw_ss()) []) >>
+  rename1 `ALOOKUP named j.inst_id = SOME data` >> PairCases_on `data` >>
+  qpat_assum `!u v n z. MEM u (fn_insts mid) /\ ALOOKUP named u.inst_id = _ ==> _`
+    (drule_all_then strip_assume_tac) >>
+  drule_all_then strip_assume_tac ao_aligned_last_assert >>
+  qexistsl_tac [`[u]`,`k`] >> asm_simp_tac (srw_ss()) [] >>
+  rpt strip_tac >> res_tac
+QED
+
+(* A visit at a comparator may also flip the one reader of its output, in its
+   own chunk's block or another. *)
+Theorem ao_fold_aligned_comparator_visit:
+  wf_function fn /\ fn_inst_wf fn /\ ssa_form fn /\ ^pointer_names /\
+  ao_comparator_arm_aligned D fn /\
+  ^visit_step /\ is_comparator inst.inst_opcode ==>
+  ao_fold_aligned fn D rest g' supply'
+Proof
+  strip_tac >> drule_all_then strip_assume_tac ao_fold_comparator_put >>
+  drule algebraicOptSsaCmpProofsTheory.ao_cmp_flip_function_supply_cases >> strip_tac >- gvs[] >>
+  qpat_assum `ao_fold_aligned fn D rest mid t` (strip_assume_tac o REWRITE_RULE [ao_fold_aligned_def]) >>
+  drule_all_then assume_tac ao_visited_id_not_pending >> drule_all_then strip_assume_tac ao_aligned_flip_scan >>
+  `MEM id (fn_ir_inst_ids fn)` by
+    (simp[fn_ir_inst_ids_def, GSYM rtaSupplyProofsTheory.fn_insts_blocks_inst_ids, GSYM fn_insts_def, MEM_MAP] >> metis_tac[]) >>
+  `D SUBSET set (fn_ir_vars fn) /\ fn_inst_ids_distinct fn` by metis_tac[ao_derived_ir_vars, wf_function_def] >>
+  simp_tac bool_ss [ao_fold_aligned_def] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  qpat_assum `g'.fn_blocks = _` (fn th => PURE_REWRITE_TAC [th, LIST_REL_MAP2]) >>
+  irule LIST_REL_MEM_MONO >> goal_assum (drule_at Any) >> Cases >> simp_tac (srw_ss()) [] >> rpt strip_tac >> rename1 `dst.bb_instructions = FLAT pieces` >>
+  qexists_tac `MAP (\c. FLAT (MAP (ao_cmp_flip_apply_inst flips removes named) c)) pieces` >>
+  simp[MAP_FLAT, rich_listTheory.FLAT_FLAT, MAP_MAP_o, combinTheory.o_DEF, LIST_REL_MAP2] >>
+  irule LIST_REL_MEM_MONO >> goal_assum (drule_at Any) >> Cases >> simp_tac (srw_ss()) [] >> rpt strip_tac >> rename1 `MEM (src_inst,chunk) (ZIP (_,pieces))` >>
+  `MEM src_inst (fn_insts fn) /\ !u. MEM u chunk ==> MEM u (fn_insts mid)` by
+    (imp_res_tac LIST_REL_LENGTH >> imp_res_tac MEM_ZIP_MEM_MAP >>
+     RULE_ASSUM_TAC (SIMP_RULE (srw_ss()) []) >> res_tac >>
+     rpt strip_tac >> irule venomFnInstsProofsTheory.MEM_fn_insts
+     >- (qexists_tac `q` >> asm_rewrite_tac[]) >>
+     qexists_tac `dst` >> asm_rewrite_tac[MEM_FLAT] >> qexists_tac `chunk` >> asm_rewrite_tac[]) >>
+  `inst_wf src_inst /\ MEM j (fn_insts mid) /\ (!u. MEM u front ==> MEM u (fn_insts mid))` by
+    (qpat_assum `!u. MEM u chunk ==> _` mp_tac >> simp[MEM_APPEND] >> metis_tac[mem2varProofsTheory.fn_inst_wf_MEM]) >>
+  mp_tac ao_aligned_flip_front_member >> impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+  mp_tac (Q.INST [`i` |-> `src_inst`] ao_aligned_flip_last) >>
+  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp_tac (srw_ss()) [] >> first_assum ACCEPT_TAC) >>
+  disch_then (fn last => let val ([_,k], body) = strip_exists (concl last)
+    val (eq, tail) = dest_conj body val (every, rel) = dest_conj tail
+    in assume_tac last >> mp_tac (BETA_RULE (ISPECL
+      [rand (rator every),mk_abs (k,rel),rator (lhand eq),rand (lhand eq),``front:instruction list``]
+      (Q.GENL [`P`,`R`,`expand`,`j`,`front`] (SPEC_ALL flat_map_chunk)))) end) >>
+  impl_tac >- (conj_tac >- (rpt gen_tac >> disch_then (fn h => qpat_assum `!x u. MEM u front /\ _ ==> _` (fn rule => ACCEPT_TAC (MATCH_MP rule h)))) >> first_assum ACCEPT_TAC) >> asm_simp_tac bool_ss [EVERY_CONJ, EVERY_MEM, GSYM CONJ_ASSOC, cj 1 PULL_FORALL, AND_IMP_INTRO, combinTheory.o_DEF, MAP_APPEND, MAP, FLAT_APPEND, FLAT, APPEND_NIL] >> simp_tac (srw_ss()) []
+QED
 
 (* The alignment of fn and g.  The part on positions says of ao_pairing what
    the alignment of a pass that only inserts says of its pairing
