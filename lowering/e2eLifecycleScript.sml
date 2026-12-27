@@ -20,7 +20,7 @@ Ancestors
   immutableSectionRel vyperABIEntries
   vfmState vfmExecution vfmExecutionProp vfmRunCall vfmTotalBalance vfmWfState
   vfmAccountFrame vfmContext loweringStateRelDefs While
-  e2eCodeFrame vyperRuntimeImmutables storageLiveAgree vyperCallFiniteStorage
+  vfmCodeFrame[ignore_grammar] vyperRuntimeImmutables storageLiveAgree vyperCallFiniteStorage
   vyperDeployConstantsFold
 
 (* ===== The premises a later call needs from the machine ===== *)

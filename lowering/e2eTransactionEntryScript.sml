@@ -7,7 +7,7 @@ Ancestors
   e2eDeployed loweringStateRelDefs callTrace guardReentryCode[qualified]
   vfmState vfmContext vfmBuffer vfmConstants vfmExecution vfmExecutionProp
   vfmTotalBalance vfmCalldataBound vfmAccountFrame vfmRunCall vfmSameFrame
-  vfmDeletionQueue
+  vfmDeletionQueue vfmBlockRun vfmTransactionFrame
   vyperInterpreter vyperTypeContractSoundness vyperTypeInitialState vyperTypeInvariants
 
 (* The source machine of a creation frame, before the constructor: only a's

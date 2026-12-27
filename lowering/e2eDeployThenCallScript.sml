@@ -9,7 +9,8 @@ Ancestors
   e2eTransactionBoundary e2eTransactionHistory e2eTransactionEntry
   e2eTransactionDeployed compileUnit asmOptimizer callTrace frameOutcome
   vfmState vfmContext vfmExecution vfmExecutionProp vfmRunCall vfmTotalBalance
-  vfmProg[qualified,ignore_grammar] vyperInterpreter
+  vfmProg[qualified,ignore_grammar] vfmBlockRun vfmTransactionFrame[ignore_grammar]
+  vyperInterpreter
 
 Triviality post_transaction_accounting_result:
   post_transaction_accounting blk tx exc acc s = (r, accs) ==>

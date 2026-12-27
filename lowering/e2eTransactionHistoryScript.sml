@@ -1,8 +1,4 @@
-(* Frame entry and transaction history for the deployed-account proof.
-   Exported results: entry_into_reaches, entry_into_nested_snapshot,
-   run_create_entry_into_invariants, run_transaction_preserves_account,
-   history_preserves_account.
-   Local helpers handle the reach invariants and successful settlement. *)
+(* Frame entry and transaction history for the deployed-account proof. *)
 Theory e2eTransactionHistory
 Ancestors
   arithmetic list pair combin words pred_set finite_map
@@ -10,7 +6,7 @@ Ancestors
   vfmExecutionProp vfmTotalBalance vfmAccountFrame vfmWfState vfmDecreasesGas
   vfmCalldataBound vfmReturndataBound vfmTxParams vfmDomainCollection
   vfmAccountDeletion vfmDeletionQueue vfmStoragePredicates vfmSameFrame
-  vfmProg[qualified,ignore_grammar]
+  vfmProg[qualified,ignore_grammar] vfmBlockRun vfmTransactionFrame
   vyperInterpreter e2eModsDefs[qualified] e2eTransactionBoundary
   e2eDefs[qualified,ignore_grammar] e2eCallTraceBound guardReentryAccounts
 
@@ -42,30 +38,6 @@ Definition entry_txn_def:
          coinbase := t.blockCoinBase; gas_limit := t.blockGasLimit;
          base_fee := t.baseFeePerGas; prev_randao := w2n t.prevRandao;
          origin := t.origin |>
-End
-
-(* e is where a's code starts running, writably, in a transaction that
-   started at s: s itself if s runs a, else each call into a from another
-   account's frame. *)
-Definition entry_into_def:
-  entry_into a s e <=>
-    (FST (HD e.contexts)).msgParams.callee = a /\
-    (e = s \/
-     ?t u. (FST (HD s.contexts)).msgParams.callee <> a /\
-           run_call_reaches s t /\ LENGTH s.contexts <= LENGTH t.contexts /\
-           (FST (HD t.contexts)).msgParams.callee <> a /\
-           step t = (INL u, e) /\ LENGTH t.contexts < LENGTH e.contexts /\
-           ~(FST (HD e.contexts)).msgParams.static)
-End
-
-(* Block fields the source semantics needs bounded; verifereum leaves them
-   unbounded. *)
-Definition block_env_ok_def:
-  block_env_ok chainId ph blk <=>
-    chainId < 2 ** 256 /\ blk.timeStamp < 2 ** 256 /\
-    0 < blk.number /\ blk.number < 2 ** 255 /\ MIN 256 blk.number <= LENGTH ph /\
-    blk.gasLimit < 2 ** 256 /\ blk.baseFeePerGas < 2 ** 256 /\
-    base_fee_per_blob_gas blk.excessBlobGas < 2 ** 256
 End
 
 (* Every call into a during the transaction starting at s keeps its storage
@@ -106,40 +78,6 @@ Inductive history:
      history H mods exps am a accs accs2)
 End
 
-Triviality run_call_history_entry:
-  wf_state s /\ LENGTH s.contexts = 1 /\
-  (FST (HD s.contexts)).msgParams.callee <> a /\
-  (!account account' ts.
-    P (account, ts) /\ foreign_account_change account account' ==>
-    P (account', ts)) /\
-  P (lookup_account a s.rollback.accounts, s.rollback.tStorage a) /\
-  (!e res after.
-    entry_into a s e /\ e <> s /\ wf_state e /\
-    P (lookup_account a e.rollback.accounts, e.rollback.tStorage a) /\
-    P (lookup_account a (SND (HD e.contexts)).accounts,
-       (SND (HD e.contexts)).tStorage a) /\
-    run_call e = SOME (res, after) ==>
-    P (lookup_account a after.rollback.accounts, after.rollback.tStorage a)) /\
-  run_call s = SOME (INR NONE, s') ==>
-  P (lookup_account a s'.rollback.accounts, s'.rollback.tStorage a)
-Proof
-  strip_tac >>
-  mp_tac (Q.INST [`es` |-> `s`, `es'` |-> `s'`, `a` |-> `a`,
-    `P` |-> `P`, `r` |-> `INR NONE`] run_call_account_transient_frame) >>
-  simp[] >> disch_then irule >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  rpt strip_tac
-  >- gvs[] >>
-  `2 <= LENGTH e.contexts` by decide_tac >>
-  `e <> s` by (strip_tac >> gvs[]) >>
-  rename1 `run_call e = SOME (res, after)` >>
-  rename1 `step parent = (INL (), e)` >>
-  qpat_x_assum `!e res after. entry_into _ _ _ /\ _ ==> _`
-    (qspecl_then [`e`, `res`, `after`] mp_tac) >>
-  simp[entry_into_def] >>
-  disch_then irule >> qexists_tac `parent` >> simp[]
-QED
-
 Triviality run_call_reaches_entry_context:
   e2eDefs$evm_state_ok s /\ s.msdomain = Collect d /\
   run_call_reaches s t ==>
@@ -160,12 +98,6 @@ Proof
   >- metis_tac[step_calldata_bounded, SND]
   >- metis_tac[step_preserves_collect] >>
   metis_tac[step_preserves_txParams, SND]
-QED
-
-Theorem entry_into_reaches:
-  entry_into a s e ==> run_call_reaches s e
-Proof
-  rw[entry_into_def] >> metis_tac[run_call_reaches_step, run_call_reaches_refl]
 QED
 
 Theorem entry_into_nested_snapshot:
@@ -282,149 +214,6 @@ Proof
   `total_balance t.rollback.accounts < 2 ** 256` by (fs[] >> decide_tac) >>
   gvs[]
 QED
-
-Triviality run_transaction_success_preserves_account:
-  wf_state s /\ LENGTH s.contexts = 1 /\
-  post_transaction_accounting blk tx NONE acc s' = (tr, accs') /\
-  run_call s = SOME (INR NONE, s') /\
-  ~MEM a s'.rollback.toDelete /\
-  (!account account' ts.
-    P (account, ts) /\ account'.code = account.code /\
-    account'.storage = account.storage ==> P (account', ts)) /\
-  (!account ts. P (account, ts) ==> account.code <> []) /\
-  (!account ts. P (account, ts) ==> P (account, empty_transient_storage a)) /\
-  P (lookup_account a s.rollback.accounts, s.rollback.tStorage a) /\
-  P (lookup_account a (SND (HD s.contexts)).accounts,
-     (SND (HD s.contexts)).tStorage a) /\
-  (!e res after.
-    entry_into a s e /\ wf_state e /\
-    (e = s ==> res = INR NONE) /\
-    P (lookup_account a e.rollback.accounts, e.rollback.tStorage a) /\
-    P (lookup_account a (SND (HD e.contexts)).accounts,
-       (SND (HD e.contexts)).tStorage a) /\
-    run_call e = SOME (res, after) ==>
-    P (lookup_account a after.rollback.accounts,
-       if e = s then empty_transient_storage a else after.rollback.tStorage a)) ==>
-  P (lookup_account a accs', empty_transient_storage a)
-Proof
-  strip_tac >>
-  `!account account' ts.
-    P (account, ts) /\ foreign_account_change account account' ==>
-    P (account', ts)` by
-    (rw[foreign_account_change_def] >>
-     metis_tac[account_already_created_def, NULL_EQ]) >>
-  `P (lookup_account a s'.rollback.accounts, empty_transient_storage a)` by
-    (Cases_on `(FST (HD s.contexts)).msgParams.callee = a`
-     >- (qpat_x_assum `!e res after. entry_into _ _ _ /\ _ ==> _`
-           (qspecl_then [`s`, `INR NONE`, `s'`] mp_tac) >>
-         simp[entry_into_def]) >>
-     `!e res after.
-       entry_into a s e /\ e <> s /\ wf_state e /\
-       P (lookup_account a e.rollback.accounts, e.rollback.tStorage a) /\
-       P (lookup_account a (SND (HD e.contexts)).accounts,
-          (SND (HD e.contexts)).tStorage a) /\ run_call e = SOME (res, after) ==>
-       P (lookup_account a after.rollback.accounts, after.rollback.tStorage a)` by
-       (rpt strip_tac >>
-        qpat_x_assum `!e res after. entry_into _ _ _ /\ _ ==> P (_,if _ then _ else _)`
-          (qspecl_then [`e`, `res`, `after`] mp_tac) >> simp[]) >>
-     drule_all run_call_history_entry >> metis_tac[]) >>
-  drule post_transaction_accounting_lookup >>
-  disch_then (qspec_then `a` strip_assume_tac) >>
-  qpat_x_assum `!account account' ts. _ ==> P (account', ts)` irule >>
-  qexists_tac `lookup_account a s'.rollback.accounts` >>
-  simp[foreign_account_change_def]
-QED
-
-(* Transaction settlement can change the protected account's balance and
-   admission can change its nonce. Transient storage starts empty each time. *)
-Theorem run_transaction_preserves_account:
-  wf_accounts accs /\ total_balance accs < 2 ** 256 /\
-  P (lookup_account a accs, empty_transient_storage a) /\
-  (!account account' ts.
-    P (account, ts) /\ account'.code = account.code /\
-    account'.storage = account.storage ==> P (account', ts)) /\
-  (!account ts. P (account, ts) ==> account.code <> [] /\ ~is_delegation account.code) /\
-  (!account ts. P (account, ts) ==> P (account, empty_transient_storage a)) /\
-  (!acc s e res after.
-    run_create dom F chainId ph blk accs tx = SOME (INR (acc, s, NONE)) /\
-    entry_into a s e /\ (e = s ==> res = INR NONE) /\
-    P (lookup_account a e.rollback.accounts, e.rollback.tStorage a) /\
-    P (lookup_account a (SND (HD e.contexts)).accounts,
-       (SND (HD e.contexts)).tStorage a) /\
-    run_call e = SOME (res, after) ==>
-    P (lookup_account a after.rollback.accounts,
-       if e = s then empty_transient_storage a else after.rollback.tStorage a)) /\
-  run_transaction dom F chainId ph blk accs tx = SOME (tr, accs') ==>
-  wf_accounts accs' /\ total_balance accs' < 2 ** 256 /\
-  P (lookup_account a accs', empty_transient_storage a)
-Proof
-  strip_tac >>
-  drule_all run_transaction_wf_accounts >> strip_tac >>
-  drule run_transaction_total_balance >> strip_tac >>
-  `total_balance accs' < 2 ** 256` by metis_tac[LESS_EQ_LESS_TRANS] >>
-  `(lookup_account a accs).code <> [] /\ ~is_delegation (lookup_account a accs).code` by
-    metis_tac[] >>
-  simp[] >>
-  Cases_on `run_create dom F chainId ph blk accs tx`
-  >- fs[run_transaction_def] >>
-  rename1 `run_create _ _ _ _ _ _ _ = SOME created` >>
-  Cases_on `created`
-  >- (rename1 `run_create _ _ _ _ _ _ _ = SOME (INL collision)` >>
-      PairCases_on `collision` >> gvs[run_transaction_def] >>
-      drule_all run_create_collision_contract >> metis_tac[]) >>
-  rename1 `run_create _ _ _ _ _ _ _ = SOME (INR entry)` >>
-  PairCases_on `entry` >>
-  rename1 `run_create _ _ _ _ _ _ _ = SOME (INR (acc,s,p))` >>
-  Cases_on `p`
-  >- suspend "evm_frame" >>
-  drule_all run_transaction_precompile_contract >> metis_tac[]
-QED
-
-Resume run_transaction_preserves_account[evm_frame]:
-  fs[] >>
-  drule run_create_entry >> strip_tac >>
-  drule_all run_create_contract_fields >> strip_tac >>
-  drule_all run_create_wf_state >> strip_tac >>
-  `LENGTH s.contexts = 1` by simp[] >>
-  `P (lookup_account a acc, empty_transient_storage a)` by
-    (qpat_assum `!account account' ts. P (account,ts) /\ _ ==> P (account',ts)`
-       (qspecl_then [`lookup_account a accs`, `lookup_account a acc`,
-                     `empty_transient_storage a`] mp_tac) >> simp[]) >>
-  `?exc after. run_call s = SOME (INR exc, after) /\
-     post_transaction_accounting blk tx exc acc after = (tr, accs')` by
-    (qpat_x_assum `run_transaction _ _ _ _ _ _ _ = _` mp_tac >>
-     `run s = run_call s` by metis_tac[run_call_eq_run_single_context] >>
-     Cases_on `run_call s` >- simp[run_transaction_def] >>
-     simp[run_transaction_def] >>
-     rename1 `run_call s = SOME frame_result` >>
-     PairCases_on `frame_result` >>
-     rename1 `run_call s = SOME (outcome, final_state)` >>
-     Cases_on `outcome` >> simp[]) >>
-  Cases_on `exc`
-  >- suspend "evm_success" >>
-  drule post_transaction_accounting_lookup >>
-  disch_then (qspec_then `a` strip_assume_tac) >> fs[] >>
-  qpat_x_assum `!account account' ts. P (account,ts) /\ _ ==> P (account',ts)` irule >>
-  qexists_tac `lookup_account a acc` >> simp[]
-QED
-
-Resume run_transaction_preserves_account[evm_success]:
-  fs[] >>
-  `~MEM a after.rollback.toDelete` by
-    (strip_tac >> drule_all run_call_to_delete >>
-     fs[NULL_EQ]) >>
-  `P (lookup_account a s.rollback.accounts, empty_transient_storage a)` by
-    (qpat_assum `!account account' ts. P (account,ts) /\ _ ==> P (account',ts)`
-       (qspecl_then [`lookup_account a accs`, `lookup_account a s.rollback.accounts`,
-                     `empty_transient_storage a`] mp_tac) >> simp[]) >>
-  mp_tac (Q.INST [`s` |-> `s`, `s'` |-> `after`, `blk` |-> `blk`,
-    `tx` |-> `tx`, `a` |-> `a`, `acc` |-> `acc`, `tr` |-> `tr`,
-    `accs'` |-> `accs'`, `P` |-> `P`] run_transaction_success_preserves_account) >>
-  simp[] >>
-  metis_tac[]
-QED
-
-Finalise run_transaction_preserves_account
 
 Theorem history_preserves_account:
   (!account account' ts.
