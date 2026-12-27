@@ -3886,6 +3886,15 @@ Proof
   simp[] >> metis_tac[]
 QED
 
+Triviality ao_matched_visit_image:
+  ^ao_in /\ ^ao_pull_at /\ i'.inst_id = i.inst_id /\
+  ~is_terminator i'.inst_opcode /\ i'.inst_opcode <> INVOKE /\
+  EVERY (o2_ptr_ok P) C.ctx_functions ==>
+  ao_image fn (fn_pv P fn) i i'
+Proof
+  cheat
+QED
+
 Triviality ao_matched_label_kind:
   inst_wf i /\ o2_label_positions_ok i /\ ~is_terminator i.inst_opcode /\
   i.inst_opcode <> INVOKE /\ i.inst_opcode <> PHI /\ MEM (Label l) i.inst_operands ==>
