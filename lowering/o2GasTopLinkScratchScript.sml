@@ -99,7 +99,39 @@ Theorem o2_call_certificate_exits:
       marks mods exps ret am txp unit vs ==>
     ^exit_certificate``)
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
+  mp_tac (Q.INST [`prog` |-> `prog'`, `labels` |-> `n2w o_f lo_reloc prog prog'`,
+                  `runtime_bc` |-> `assemble prog'`]
+    call_entry_variant_ties) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+  `txp = tx` by (qpat_assum `txp = tx with code := _` (fn th => PURE_REWRITE_TAC [th]) >>
+                 first_assum ACCEPT_TAC) >>
+  qpat_x_assum `source_unit_execution_correct_with_mods _ marks _ _ _ _ _ _ vs`
+    (strip_assume_tac o REWRITE_RULE [source_unit_execution_correct_with_mods_def])
+  >- (qpat_x_assum `!tail. ~call_storage_ok am txp _ _` (qspec_then `[]` mp_tac) >>
+      qpat_assum `vs.vs_outcomes = _` (fn th => PURE_REWRITE_TAC [th, listTheory.APPEND_NIL]) >>
+      qpat_assum `!gobs. call_storage_ok am txp _ gobs`
+        (qspec_then `gas_explicit marks vs.vs_gas_readings` (fn th => simp_tac bool_ss [th])))
+  >- (`call_external_trace (SOME (MAP SND (call_trace es)))
+         (gas_explicit marks vs.vs_gas_readings) am tx = (res,am',rqs,obs)` by
+        (qpat_assum `!tail. call_external_trace _ _ _ _ = _` (qspec_then `[]` mp_tac) >>
+         qpat_assum `txp = tx` (fn ht => qpat_assum `vs.vs_outcomes = _`
+           (fn ho => PURE_REWRITE_TAC [ht,ho,listTheory.APPEND_NIL])) >> simp_tac bool_ss []) >>
+      `source_result_ok res` by
+        (qpat_assum `call_external_trace _ _ am tx = _` (fn hc =>
+         qpat_assum `call_state_rel_mods mods exps (assemble prog') am tx es` (fn hr =>
+           ACCEPT_TAC (MATCH_MP totalBalanceOverflowTheory.call_state_rel_mods_no_recipient_overflow
+             (CONJ hr hc))))) >>
+      qpat_x_assum `source_result_ok res` mp_tac >>
+      qpat_x_assum `source_exempt_mods mods (res,am',rqs)` mp_tac >>
+      simp_tac (srw_ss()) [vyperBalanceOverflowTheory.source_result_ok_def,
+        e2eModsSourceBoundaryTheory.source_exempt_mods_def,
+        sourceExemptModsTheory.unspecified_behaviour_exempt_mods_def] >>
+      BasicProvers.EVERY_CASE_TAC >> simp[]) >>
+  rename1 `exit_result exit` >>
+  qexistsl [`func`,`shadow_func`] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  qexistsl [`res`,`am'`,`rqs`,`obs`] >> conj_tac >- first_assum ACCEPT_TAC >>
+  qexists_tac `exit` >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Theorem o2_call_gas_link_idle_fwd:
