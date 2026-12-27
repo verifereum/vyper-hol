@@ -1798,6 +1798,15 @@ Proof
   cheat
 QED
 
+(* The premise of ao_pull_matched_block, from the target's step. *)
+Theorem ao_pull_djmp_source:
+  ^ao_in /\ ^ao_pull_at /\ i'.inst_id = i.inst_id /\
+  step_inst fuel C' i' t = OK t' ==>
+  ao_djmp_source_steps C i s
+Proof
+  cheat
+QED
+
 Theorem ao_pull_matched_block:
   ^ao_in /\ ^ao_pull_at /\ i'.inst_id = i.inst_id /\
   is_terminator i'.inst_opcode /\ step_inst fuel C' i' t = OK t' /\
