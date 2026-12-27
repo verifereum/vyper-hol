@@ -142,6 +142,14 @@ Proof
   imp_res_tac ALOOKUP_MEM >> metis_tac[]
 QED
 
+Theorem ao_cmp_flip_dload_count:
+  LENGTH (FILTER (\i. i.inst_opcode = DLOAD)
+    (fn_insts (FST (ao_cmp_flip_function_supply dfg s out g)))) <=
+  LENGTH (FILTER (\i. i.inst_opcode = DLOAD) (fn_insts g))
+Proof
+  cheat
+QED
+
 Triviality blocks_opcode_absence_supply:
   !ps fn s.
     (excluded = MEMTOP \/ excluded = DJMP \/ excluded = ALLOCA) /\
