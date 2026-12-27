@@ -2465,7 +2465,38 @@ Triviality rta_events_equal:
     gas_events_blocks n C (FST (rtaDefs$rta_transform_function_supply sp fn)) t =
     gas_events_blocks n C fn s
 Proof
-  cheat
+  Induct >- simp[gas_events_blocks_def] >>
+  rpt gen_tac >> strip_tac >>
+  `t.vs_current_bb = s.vs_current_bb` by fs[state_equiv_def] >>
+  `ALL_DISTINCT (MAP (\bb. bb.bb_label) fn.fn_blocks)` by
+    fs[wf_function_def,fn_labels_def] >>
+  `(FST (rtaDefs$rta_transform_function_supply sp fn)).fn_name = fn.fn_name /\
+   MAP (\bb. bb.bb_label) (FST (rtaDefs$rta_transform_function_supply sp fn)).fn_blocks =
+     MAP (\bb. bb.bb_label) fn.fn_blocks` by
+    (Cases_on `rtaDefs$rta_transform_blocks_supply fn sp fn.fn_blocks` >>
+     simp[rtaDefsTheory.rta_transform_function_supply_def] >>
+     drule_all rtaSupplyProofsTheory.rta_transform_blocks_supply_fresh >> simp[]) >>
+  `IS_SOME (lookup_block s.vs_current_bb
+    (FST (rtaDefs$rta_transform_function_supply sp fn)).fn_blocks) <=>
+   IS_SOME (lookup_block s.vs_current_bb fn.fn_blocks)` by
+    metis_tac[venomExecProofsTheory.lookup_block_labels_agree] >>
+  simp[gasEventsBlockLockstepTheory.gas_events_blocks_run_block] >>
+  Cases_on `lookup_block s.vs_current_bb fn.fn_blocks` >>
+  Cases_on `lookup_block s.vs_current_bb
+    (FST (rtaDefs$rta_transform_function_supply sp fn)).fn_blocks` >> fs[] >>
+  rename1 `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` >>
+  rename1 `lookup_block s.vs_current_bb (FST _).fn_blocks = SOME bb'` >>
+  mp_tac (Q.INST [`n` |-> `n`] (SPEC_ALL rta_events_block_equal)) >>
+  simp[] >> disch_then (fn th => ONCE_REWRITE_TAC [th]) >>
+  mp_tac (Q.INST [`fuel` |-> `n`,`ctx` |-> `C`] (SPEC_ALL rta_block_pair_supply)) >>
+  simp[] >> strip_tac >>
+  Cases_on `run_block n C bb s` >> Cases_on `run_block n C bb' t` >>
+  fs[result_equiv_def]
+  >- (rename1 `run_block_entry n C bb s = OK u0` >>
+      rename1 `run_block_entry n C bb' t = OK u1` >>
+      `u1.vs_halted = u0.vs_halted` by metis_tac[blockPrefixEquivTheory.state_equiv_halted] >>
+      Cases_on `u0.vs_halted` >> simp[] >> first_x_assum irule >> simp[]) >>
+  metis_tac[rta_events_revert_label]
 QED
 
 (* The function-pair premise of prefix_in_of_fn_events across RevertToAssert,
