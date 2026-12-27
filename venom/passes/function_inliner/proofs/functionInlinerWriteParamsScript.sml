@@ -39,6 +39,17 @@ Proof
   decide_tac
 QED
 
+Theorem o2_write_step_lookup:
+  alist$ALOOKUP (write_params_step pl C L) nm =
+    OPTION_MAP (\f. write_reach_params (pl f.fn_name)
+      (\n. case alist$ALOOKUP L n of NONE => [] | SOME ws => ws) f)
+      (lookup_function nm C.ctx_functions)
+Proof
+  simp[functionInlinerPtrCheckTheory.write_params_step_def, lookup_function_def] >>
+  qspec_tac (`C.ctx_functions`, `fns`) >>
+  Induct >> simp[alistTheory.ALOOKUP_def, FIND_thm] >> rw[]
+QED
+
 (* One more round changes no lookup.  From call_rank_bounded: after n rounds
    the names of count below n are settled. *)
 Theorem write_params_rounds_stable:
@@ -49,7 +60,40 @@ Theorem write_params_rounds_stable:
               (FUNPOW (write_params_step pm C) (LENGTH C.ctx_functions) [])) nm =
     ALOOKUP (FUNPOW (write_params_step pm C) (LENGTH C.ctx_functions) []) nm
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  drule call_rank_bounded >> strip_tac >>
+  `!n nm. (~MEM nm (ctx_fn_names C) \/ r nm < n) ==>
+     ALOOKUP (write_params_step pm C (FUNPOW (write_params_step pm C) n [])) nm =
+     ALOOKUP (FUNPOW (write_params_step pm C) n []) nm` by
+    (Induct_on `n`
+     >- (simp[o2_write_step_lookup, alistTheory.ALOOKUP_def] >>
+         rpt strip_tac >> Cases_on `lookup_function nm C.ctx_functions` >>
+         fs[] >> metis_tac[lookup_function_mem, ctx_fn_names_def]) >>
+     gen_tac >> disch_tac >>
+     ONCE_REWRITE_TAC[arithmeticTheory.FUNPOW_SUC] >>
+     ONCE_REWRITE_TAC[o2_write_step_lookup] >>
+     Cases_on `lookup_function nm C.ctx_functions` >> simp[] >>
+     rename1 `lookup_function nm C.ctx_functions = SOME f` >>
+     `r nm < SUC n` by metis_tac[lookup_function_mem, ctx_fn_names_def] >>
+     simp[write_reach_params_def] >> AP_TERM_TAC >>
+     simp[rich_listTheory.FILTER_EQ, pairTheory.FORALL_PROD] >>
+     rpt strip_tac >> rename1 `MEM (j,x) (param_root_idx_list _ _)` >>
+     Cases_on `pv_closure f [x]` >> simp[] >>
+     irule EXISTS_CONG >> simp[] >> rpt strip_tac >>
+     rename1 `MEM inst (fn_insts f)` >>
+     Cases_on `inst.inst_opcode = INVOKE` >> simp[] >>
+     Cases_on `decode_invoke inst` >> simp[] >>
+     rename1 `decode_invoke inst = SOME p` >> PairCases_on `p` >> fs[] >>
+     `fn_directly_calls C nm p0` by
+       (simp[fn_directly_calls_def] >> qexistsl_tac [`inst`, `p1`] >>
+        simp[] >> fs[venomExecSemanticsTheory.decode_invoke_def] >>
+        Cases_on `inst.inst_operands` >> fs[] >> Cases_on `h` >> fs[]) >>
+     `ALOOKUP (write_params_step pm C (FUNPOW (write_params_step pm C) n [])) p0 =
+      ALOOKUP (FUNPOW (write_params_step pm C) n []) p0` by
+       (first_x_assum irule >> Cases_on `MEM p0 (ctx_fn_names C)` >> simp[] >>
+        `r p0 < r nm` by metis_tac[] >> decide_tac) >>
+     simp[]) >>
+  first_x_assum irule >> metis_tac[]
 QED
 
 (* The write clauses of inline_ptr_ok_def, at the map pm and the positions

@@ -19,7 +19,7 @@ Ancestors
   o1CodeEndCfgRounds o1CodeEndCfgCollapse simplifyCfgControl
   simplifyCfgSimTools simplifyCfgShapeCore simplifyCfgStaticInterface
   simplifyCfgDefs[qualified,ignore_grammar] simplifyCfgLabelProps[qualified,ignore_grammar] o1SimplifyCfgStageUpto[qualified,ignore_grammar]
-  o2WalkFirstPathScratch
+  o2WalkFirstPathScratch functionInlinerWriteParams
   o2DallocaRootIsolationDefs
   o2PtrRowBase o2PtrRow taintAgreeReadWindow o2PtrRunDriver o2FunctionInlinerContract
   functionInlinerContract o2PassContract o1PassContract o1ContractSimplifyCfg
@@ -964,17 +964,6 @@ Proof
   Cases_on `decode_invoke i` >> gvs[] >>
   rename1 `decode_invoke i = SOME target` >> PairCases_on `target` >>
   gvs[] >> metis_tac[]
-QED
-
-Theorem o2_write_step_lookup:
-  alist$ALOOKUP (write_params_step pl C L) nm =
-    OPTION_MAP (\f. write_reach_params (pl f.fn_name)
-      (\n. case alist$ALOOKUP L n of NONE => [] | SOME ws => ws) f)
-      (lookup_function nm C.ctx_functions)
-Proof
-  simp[functionInlinerPtrCheckTheory.write_params_step_def, lookup_function_def] >>
-  qspec_tac (`C.ctx_functions`, `fns`) >>
-  Induct >> simp[alistTheory.ALOOKUP_def, FIND_thm] >> rw[]
 QED
 
 Theorem o2_write_rounds_subset[local]:
