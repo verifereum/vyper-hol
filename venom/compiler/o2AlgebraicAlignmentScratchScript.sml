@@ -1173,6 +1173,34 @@ Proof
 QED
 
 
+Triviality ao_aligned_last_selected:
+  fn_inst_ids_distinct fn /\ fn_inst_ids_distinct mid /\
+  MEM i (fn_insts fn) /\ MEM inst (fn_insts fn) /\ inst.inst_id = id /\
+  is_comparator inst.inst_opcode /\
+  MEM j (fn_insts mid) /\ j.inst_id = i.inst_id /\
+  ^fresh_names /\ out = ao_visit_out fn g lbl idx fr inst /\
+  set out SUBSET set (fn_insts mid) /\
+  (!c. MEM c out /\ is_comparator c.inst_opcode ==>
+       out = [c] /\ c.inst_id = id /\ c.inst_outputs = inst.inst_outputs) /\
+  ao_cmp_flip_scan (dfg_build_function mid) out = (flips,removes,inserts) /\
+  ALOOKUP flips j.inst_id = SOME action ==>
+  ?k. ao_cmp_flip_apply_inst flips removes named j = [k] /\
+      ao_image_by I fn D i k
+Proof
+  strip_tac >> PairCases_on `action` >>
+  drule_then assume_tac alistTheory.ALOOKUP_MEM >>
+  drule_all_then strip_assume_tac algebraicOptCmpScanProofsTheory.ao_cmp_flip_scan_flip_origin >>
+  rename1 `MEM c out` >>
+  `out = [c] /\ c.inst_id = id /\ c.inst_outputs = inst.inst_outputs` by metis_tac[] >>
+  `MEM c (fn_insts mid)` by metis_tac[SUBSET_DEF, MEM] >>
+  `j = c /\ i = inst` by metis_tac[venomFnInstsProofsTheory.fn_insts_id_unique] >>
+  asm_simp_tac (srw_ss()) [ao_cmp_flip_apply_inst_def] >>
+  qexistsl_tac [`g`,`lbl`,`idx`,`fr`,`inst`] >>
+  `LAST (ao_visit_out fn g lbl idx fr inst) = c` by metis_tac[LAST_DEF] >>
+  asm_simp_tac (srw_ss()) [comparator_offset_identity] >>
+  disj2_tac >> qexistsl_tac [`action2`,`w`] >> simp[]
+QED
+
 (* The alignment of fn and g.  The part on positions says of ao_pairing what
    the alignment of a pass that only inserts says of its pairing
    (rta_transform_function_partition_alignment): the two ends, and that an
