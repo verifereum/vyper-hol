@@ -869,6 +869,109 @@ Proof
   >> metis_tac[rta_keep2_return]
 QED
 
+Theorem rta_stage_functions:
+  ctx_pass_stage rpolicy (CFP_Simple VP_RevertToAssert) view C C' /\
+  o1_ctx_shape_at ShapeO2 C ==>
+  LIST_REL (\f g. wf_function f /\ g.fn_name = f.fn_name /\
+    fn_entry_label g = fn_entry_label f /\
+    (?s. g = FST (rtaDefs$rta_transform_function_supply s f)))
+    C.ctx_functions C'.ctx_functions
+Proof
+  simp[ctx_pass_stage_def, o1_ctx_shape_at_def, LIST_REL_EL_EQN, EVERY_MEM] >>
+  strip_tac >> asm_rewrite_tac[] >> gen_tac >> strip_tac >>
+  qabbrev_tac `f = EL n C.ctx_functions` >>
+  qabbrev_tac `g = EL n C'.ctx_functions` >>
+  `MEM f C.ctx_functions` by metis_tac[EL_MEM] >>
+  `wf_function f /\ EVERY (inst_shape_ok_at ShapeO2) (fn_insts f)` by
+    metis_tac[o1_fn_shape_at_def, fn_shape_ok_at_def] >>
+  `?s. g = FST (rtaDefs$rta_transform_function_supply s f) /\
+       g.fn_name = f.fn_name` by
+    (qpat_assum `!n. n < LENGTH C.ctx_functions ==> _` (qspec_then `n` mp_tac) >>
+     impl_tac >- fs[] >> strip_tac >> unabbrev_all_tac >>
+     qpat_x_assum `fn_pass_step _ _ _ _ _ _` mp_tac >>
+     simp_tac bool_ss [fn_pass_step_def, execute_configured_fn_pass_def] >>
+     Cases_on `rtaDefs$rta_transform_function_supply s (EL n C.ctx_functions)` >>
+     simp[fn_pass_output_def] >> strip_tac >> qexists_tac `s` >> gvs[]) >>
+  metis_tac[o2WalkRtaCfgTheory.rta_walk_graph]
+QED
+
+Triviality rta_fn_opcode_filter:
+  wf_function f /\ EVERY (inst_shape_ok_at ShapeO2) (fn_insts f) /\
+  g = FST (rtaDefs$rta_transform_function_supply s f) ==>
+  !opc. opc = DALLOCA \/ opc = DLOAD ==>
+    FILTER (\i. i.inst_opcode = opc) (fn_insts g) =
+    FILTER (\i. i.inst_opcode = opc) (fn_insts f)
+Proof
+  strip_tac >>
+  drule_all_then strip_assume_tac o2WalkRtaCfgTheory.rta_walk_graph >>
+  gen_tac >> disch_tac >>
+  simp[fn_insts_def, fn_insts_blocks_flat, FILTER_FLAT, MAP_MAP_o, combinTheory.o_DEF] >>
+  AP_TERM_TAC >> qpat_x_assum `fn_labels g = fn_labels f` mp_tac >>
+  simp[fn_labels_def, MAP_EQ_LIST_REL, LIST_REL_EL_EQN] >> rpt strip_tac >>
+  `MEM (EL n g.fn_blocks) g.fn_blocks /\ MEM (EL n f.fn_blocks) f.fn_blocks` by simp[EL_MEM] >>
+  mp_tac (Q.INST [`b` |-> `EL n g.fn_blocks`, `fn` |-> `f`, `s` |-> `s`]
+    (BETA_RULE o2WalkRtaOriginTheory.rta_walk_function_block_origin)) >>
+  impl_tac >- (qpat_assum `g = _` (ONCE_REWRITE_TAC o single o GSYM) >> simp[]) >> strip_tac >>
+  rename1 `MEM source f.fn_blocks` >>
+  `source = EL n f.fn_blocks` by
+    (qpat_assum `!k. k < _ ==> _ = _` (qspec_then `n` mp_tac) >>
+     fs[EL_MEM] >> metis_tac[codegenReadyComputeTheory.wf_function_blocks_same_label]) >>
+  gvs[FILTER_APPEND] >>
+  drule rtaSupplyProofsTheory.rta_transform_inst_supply_cases >> strip_tac >>
+  Cases_on `opc = DALLOCA` >>
+  gvs[rtaDefsTheory.mk_iszero_inst_def, rtaDefsTheory.mk_assert_inst_def,
+      rtaDefsTheory.mk_jmp_inst_def]
+QED
+
+Triviality ctx_opcode_counts:
+  !fs gs. LIST_REL (\f g.
+      (EXISTS (\i. i.inst_opcode = DALLOCA) (fn_insts g) ==>
+       EXISTS (\i. i.inst_opcode = DALLOCA) (fn_insts f)) /\
+      LENGTH (FILTER (\i. i.inst_opcode = DLOAD) (fn_insts g)) <=
+      LENGTH (FILTER (\i. i.inst_opcode = DLOAD) (fn_insts f))) fs gs ==>
+  (EXISTS (\f. EXISTS (\i. i.inst_opcode = DALLOCA) (fn_insts f)) gs ==>
+   EXISTS (\f. EXISTS (\i. i.inst_opcode = DALLOCA) (fn_insts f)) fs) /\
+  SUM (MAP (\f. LENGTH (FILTER (\i. i.inst_opcode = DLOAD) (fn_insts f))) gs) <=
+  SUM (MAP (\f. LENGTH (FILTER (\i. i.inst_opcode = DLOAD) (fn_insts f))) fs)
+Proof
+  Induct >> Cases_on `gs` >> simp[] >> rpt strip_tac >> res_tac >>
+  simp[arithmeticTheory.LESS_EQ_LESS_EQ_MONO] >> metis_tac[]
+QED
+
+Theorem rta_no_new_dalloca:
+  ctx_pass_stage rpolicy (CFP_Simple VP_RevertToAssert) view C C' /\
+  o1_ctx_shape_at ShapeO2 C ==>
+  (ctx_has_dalloca C' ==> ctx_has_dalloca C) /\
+  ctx_dload_count C' <= ctx_dload_count C
+Proof
+  simp[ctx_has_dalloca_def, lowerDloadDefsTheory.ctx_dload_count_def] >>
+  strip_tac >> irule ctx_opcode_counts >>
+  drule_all rta_stage_functions >> strip_tac >>
+  fs[LIST_REL_EL_EQN] >> rpt strip_tac >>
+  `n < LENGTH C.ctx_functions` by fs[] >>
+  qpat_assum `!k. k < LENGTH C.ctx_functions ==> _` (drule_then strip_assume_tac) >>
+  `MEM (EL n C.ctx_functions) C.ctx_functions` by fs[EL_MEM] >>
+  `EVERY (inst_shape_ok_at ShapeO2) (fn_insts (EL n C.ctx_functions))` by
+    metis_tac[o1_ctx_shape_at_def, EVERY_MEM, o1_fn_shape_at_def, fn_shape_ok_at_def] >>
+  `!opc. opc = DALLOCA \/ opc = DLOAD ==>
+     FILTER (\i. i.inst_opcode = opc) (fn_insts (EL n C'.ctx_functions)) =
+     FILTER (\i. i.inst_opcode = opc) (fn_insts (EL n C.ctx_functions))` by
+    metis_tac[rta_fn_opcode_filter] >>
+  qpat_x_assum `!opc. _` (fn th =>
+    mp_tac (Q.SPEC `DALLOCA` th) >> mp_tac (Q.SPEC `DLOAD` th)) >>
+  simp[] >> rpt strip_tac >> gs[EXISTS_MEM, GSYM FILTER_NEQ_NIL]
+QED
+
+Theorem rta_mem_exempt_kept:
+  ^rta_in /\
+  frame_reachable F vs C stk PG G tn fn i s /\
+  keep2_pair C' (rta_paired C) stk PG G tn fn i s stk' PG' G' tn' fn' j t ==>
+  (in_revert_forward fn s ==> in_revert_forward fn' t) /\
+  (decode_read_at fn i s ==> decode_read_at fn' j t)
+Proof
+  cheat
+QED
+
 Theorem rta_keep2_mem_carry:
   ^rta_in /\
   frame_reachable F vs C stk PG G tn fn i s /\
@@ -953,32 +1056,6 @@ Proof
   conj_tac >> gen_tac >> disch_tac >> first_x_assum drule >> simp[]
 QED
 
-
-Theorem rta_stage_functions:
-  ctx_pass_stage rpolicy (CFP_Simple VP_RevertToAssert) view C C' /\
-  o1_ctx_shape_at ShapeO2 C ==>
-  LIST_REL (\f g. wf_function f /\ g.fn_name = f.fn_name /\
-    fn_entry_label g = fn_entry_label f /\
-    (?s. g = FST (rtaDefs$rta_transform_function_supply s f)))
-    C.ctx_functions C'.ctx_functions
-Proof
-  simp[ctx_pass_stage_def, o1_ctx_shape_at_def, LIST_REL_EL_EQN, EVERY_MEM] >>
-  strip_tac >> asm_rewrite_tac[] >> gen_tac >> strip_tac >>
-  qabbrev_tac `f = EL n C.ctx_functions` >>
-  qabbrev_tac `g = EL n C'.ctx_functions` >>
-  `MEM f C.ctx_functions` by metis_tac[EL_MEM] >>
-  `wf_function f /\ EVERY (inst_shape_ok_at ShapeO2) (fn_insts f)` by
-    metis_tac[o1_fn_shape_at_def, fn_shape_ok_at_def] >>
-  `?s. g = FST (rtaDefs$rta_transform_function_supply s f) /\
-       g.fn_name = f.fn_name` by
-    (qpat_assum `!n. n < LENGTH C.ctx_functions ==> _` (qspec_then `n` mp_tac) >>
-     impl_tac >- fs[] >> strip_tac >> unabbrev_all_tac >>
-     qpat_x_assum `fn_pass_step _ _ _ _ _ _` mp_tac >>
-     simp_tac bool_ss [fn_pass_step_def, execute_configured_fn_pass_def] >>
-     Cases_on `rtaDefs$rta_transform_function_supply s (EL n C.ctx_functions)` >>
-     simp[fn_pass_output_def] >> strip_tac >> qexists_tac `s` >> gvs[]) >>
-  metis_tac[o2WalkRtaCfgTheory.rta_walk_graph]
-QED
 
 Theorem rta_stage_memory:
   ^rta_stage_in ==>
