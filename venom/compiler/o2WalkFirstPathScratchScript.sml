@@ -9,7 +9,7 @@ Theory o2WalkFirstPathScratch
 Ancestors
   o2ReachablePtr[qualified] o2SimplifyCfgPtr[qualified]
   o2LoweredWordKindScratch o2LoweredGeneratorsScratch
-  loweringWriteRoot[qualified] o2LoweredWalkInput[qualified]
+  loweringWriteRoot[qualified] o2LoweredWalkInput[qualified] o2LoweredWalkShape[qualified]
   loweringShapeProps[qualified] packagedInternalLiveness[qualified] defaultDispatchModsGetter[qualified]
   vyperReadOnlySyntax[qualified] publicGetterProps[qualified] constSubstCorrect[qualified] compileUnitPackageShape
   loweringShapeSource loweringShapeDefs compileVyper constSubstMods[qualified]
@@ -749,16 +749,6 @@ QED
 
 (* ===== Stage inputs ===== *)
 
-(* The walk-input scratch's o2_lowered_walk_input (o2WalkInputStatements at
-   b9dee8f9c1) gives it; restated until that lands.  The SimplifyCFG row
-   takes it at the lowered unit. *)
-Theorem o2_lowered_shape_o2:
-  !deploy mods exps rp runtime_bc unit layouts addr art.
-    ^lowering_premises ==> o1_ctx_shape_at ShapeO2 unit.cu_context
-Proof
-  cheat
-QED
-
 Triviality lowered_param_outputs:
   !xs. (!i. MEM i xs /\ i.inst_opcode = PARAM ==>
          LENGTH i.inst_outputs = 1 /\
@@ -786,7 +776,7 @@ QED
    (SimplifyCFG's output agrees with that part).  The per-k INVOKE statement
    and the write-address lemma of the inliner judgment's package.
    From the pieces above: the single roots by single_root_of_reassigned_sources
-   (no PHI and well-formed instructions from o2_lowered_shape_o2, the affine ops
+   (no PHI and well-formed instructions from o2_lowered_walk_shapes, the affine ops
    from o2_lowered_fn_ptr_ok); at INVOKE, the decoding and right to left from
    ptr_use_ok in fn_ptr_ok. *)
 Theorem o2_lowered_inline_ptr_ok:
@@ -795,7 +785,7 @@ Theorem o2_lowered_inline_ptr_ok:
     inline_ptr_ok ^lowered_pmap ^lowered_w ^(reach_fns ``unit.cu_context``)
 Proof
   rpt gen_tac >> strip_tac >>
-  drule_all o2_lowered_shape_o2 >> drule_all o2_lowered_src_code >>
+  drule_all (cj 5 o2LoweredWalkShapeTheory.o2_lowered_walk_shapes) >> drule_all o2_lowered_src_code >>
   simp[o1_ctx_shape_at_def, EVERY_MEM] >> rpt strip_tac >>
   simp[functionInlinerPtrCheckTheory.inline_ptr_ok_def, EVERY_MEM] >>
   gen_tac >> disch_tac >>
@@ -1476,7 +1466,7 @@ Proof
   drule scfg_inst_count_bound >> rpt (disch_then drule) >> strip_tac >>
   `inline_ptr_ok ^lowered_pmap ^lowered_w (functionInlinerContract$reachable_ctx u1.cu_context)` by
     (drule_all o2_lowered_inline_ptr_ok >> strip_tac >>
-     drule_all o2_lowered_shape_o2 >> strip_tac >>
+     drule_all (cj 5 o2LoweredWalkShapeTheory.o2_lowered_walk_shapes) >> strip_tac >>
      `EVERY (\fn. EVERY (\inst. inst.inst_opcode <> PHI) (fn_insts fn))
         unit.cu_context.ctx_functions` by fs[EVERY_CONJ] >>
      drule_all o2_simplify_cfg_inline_ptr_ok >> simp[]) >>

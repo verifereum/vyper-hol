@@ -25,17 +25,6 @@ fun no_djmp C = ``
   EVERY (\fn. EVERY (\inst. inst.inst_opcode <> DJMP) (fn_insts fn))
     (^C).ctx_functions``
 
-(* From o1_source_unit_ok's instruction shape:
-   lowered_deploy_unit_source_shape_mods and
-   lowered_runtime_unit_source_shape_mods, which ask nothing of the policy. *)
-Theorem o2_lowered_no_djmp:
-  !deploy mods exps rp runtime_bc unit.
-    ^lowering_succeeds ==>
-    ^(no_djmp ``unit.cu_context``)
-Proof
-  cheat
-QED
-
 Theorem o2_mapped_stage_no_djmp[local]:
   !passes rp u s u' s'.
     EVERY (\pass. MEM pass o2_fn_passes \/ pass = CFP_Simple VP_DretDesugar)

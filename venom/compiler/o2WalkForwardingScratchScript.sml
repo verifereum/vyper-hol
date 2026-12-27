@@ -2090,7 +2090,7 @@ Proof
   drule scfg_inst_count_bound >> rpt (disch_then drule) >> strip_tac >>
   `inline_ptr_ok ^lowered_pmap ^lowered_w (functionInlinerContract$reachable_ctx u1.cu_context)` by
     (drule_all o2_lowered_inline_ptr_ok >> strip_tac >>
-     drule_all o2_lowered_shape_o2 >> strip_tac >>
+     drule_all (cj 5 o2LoweredWalkShapeTheory.o2_lowered_walk_shapes) >> strip_tac >>
      `EVERY (\fn. EVERY (\inst. inst.inst_opcode <> PHI) (fn_insts fn))
         unit.cu_context.ctx_functions` by fs[EVERY_CONJ] >>
      drule_all o2_simplify_cfg_inline_ptr_ok >> simp[]) >>
