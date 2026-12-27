@@ -1513,6 +1513,61 @@ Proof
   metis_tac[rta_keep2_close_partner]
 QED
 
+Theorem rta_keep2_block_partner[local]:
+  ^rta_in /\
+  ^rta_keep_back stk' PG' G' tn' fn' j t /\
+  active_inst fn' j t /\ ~decode_stop G' tn' fn' t /\
+  (j.inst_opcode = JMP ==> ^rta_same_inst) /\
+  is_terminator j.inst_opcode /\ step_inst fuel C' j t = OK t0 /\
+  ~t0.vs_halted /\ enters_block fn' t0 t1 /\ active_inst fn' j2 t1 ==>
+  ?stk PG G tn fn i s.
+    frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s) vs C stk PG G tn fn i s /\
+    rta_keep2_pair C C' stk PG G tn fn i s stk' PG' (entry_prov fn' t0 G')
+      (entry_taint_vars fn' t0 tn') fn' j2 t1
+Proof
+  strip_tac >> fs[pullback_or_stopped_def,pullback_at_def] >>
+  `frame_reachable F vs C stk PG G tn fn i s` by metis_tac[frame_reachable_while_unrestricted] >>
+  qpat_x_assum `rta_keep2_pair _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [rta_keep2_pair_def]) >>
+  `^rta_same_inst` by
+    (CCONTR_TAC >> drule_all_then strip_assume_tac rta_keep2_changed_position >>
+     `t.vs_inst_idx - LENGTH prefix < 3` by fs[] >>
+     `t.vs_inst_idx - LENGTH prefix = 0 \/ t.vs_inst_idx - LENGTH prefix = 1 \/
+       t.vs_inst_idx - LENGTH prefix = 2` by decide_tac >>
+     gvs[EL_APPEND_EQN,rtaDefsTheory.mk_iszero_inst_def,rtaDefsTheory.mk_assert_inst_def,
+         rtaDefsTheory.mk_jmp_inst_def,is_terminator_def]) >>
+  `i = j` by metis_tac[rta_keep2_matched_inst] >>
+  qpat_x_assum `i = j` SUBST_ALL_TAC >>
+  qpat_x_assum `keep2_pair _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [o2RunKeepBoundaryTheory.keep2_pair_def,
+      o2RunKeepBoundaryTheory.keep2_frames_agree_def]) >>
+  `MEM fn C.ctx_functions /\ active_inst fn j s` by
+    metis_tac[frame_reachable_functions_member,o1LowerDloadGhostTheory.frame_reachable_active_inst] >>
+  `wf_function fn /\ no_dret fn` by (fs[o1_ctx_shape_at_def] >> metis_tac[EVERY_MEM,o1_fn_shape_at_def]) >>
+  `fn'.fn_name = fn.fn_name` by
+    (qpat_assum `fn' = fn with fn_blocks := _` (mp_tac o AP_TERM ``\f:ir_function. f.fn_name``) >> simp[]) >>
+  `MEM fn' C'.ctx_functions` by metis_tac[lookup_function_MEM] >>
+  drule_all_then strip_assume_tac rta_keep2_supply >>
+  `wf_function fn'` by metis_tac[rtaSupplyProofsTheory.rta_transform_function_supply_wf_function] >>
+  `j.inst_opcode <> INVOKE` by (Cases_on `j.inst_opcode` >> fs[is_terminator_def]) >>
+  `MEM j (fn_insts fn) /\ MEM j (fn_insts fn')` by metis_tac[active_inst_def,MEM_fn_insts,EL_MEM] >>
+  qpat_x_assum `PG = PG'` SUBST_ALL_TAC >>
+  drule_all_then (strip_assume_tac o Q.SPECL [`PG'`,`C`]) rta_keep2_matched_step >>
+  rename1 `step_inst fuel C j s = OK s0` >>
+  `step_inst_base j s = OK s0 /\ step_inst_base j t = OK t0` by metis_tac[step_inst_non_invoke] >>
+  `s0.vs_inst_idx = t0.vs_inst_idx /\ ~s0.vs_halted` by
+    (fs[execution_frame_def] >> metis_tac[instIdxIndepTheory.terminator_OK_inst_idx_0]) >>
+  qpat_x_assum `keep2_ghosts fn fn' (step_prov _ _ _ _) _ _ _` (K ALL_TAC) >>
+  drule_all_then strip_assume_tac rta_keep2_enter_blocks >>
+  rename1 `enters_block fn s0 s2` >>
+  rename1 `active_inst fn i2 s2` >>
+  qexistsl_tac [`stk`,`PG'`,`entry_prov fn s0 G`,`entry_taint_vars fn s0 tn`,`fn`,`i2`,`s2`] >>
+  (conj_tac >-
+    (irule frame_reachable_while_block >> simp[] >> qexistsl_tac [`fuel`,`j`,`s`] >> simp[])) >>
+  simp[rta_keep2_pair_def,o2RunKeepBoundaryTheory.keep2_pair_def,
+    o2RunKeepBoundaryTheory.keep2_frames_agree_def] >> fs[]
+QED
+
 Theorem rta_keep2_block[local]:
   ^rta_in /\
   ^rta_keep_back stk' PG' G' tn' fn' j t /\
@@ -1523,7 +1578,8 @@ Theorem rta_keep2_block[local]:
   ^rta_keep_back stk' PG' (entry_prov fn' t0 G')
     (entry_taint_vars fn' t0 tn') fn' j2 t1
 Proof
-  cheat
+  strip_tac >> drule_all_then strip_assume_tac rta_keep2_block_partner >>
+  metis_tac[rta_keep2_close_partner]
 QED
 
 Theorem rta_keep2_call[local]:
