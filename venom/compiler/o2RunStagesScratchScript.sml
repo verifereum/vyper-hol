@@ -4080,6 +4080,21 @@ Proof
   qexistsl_tac [`q`, `x`, `y`] >> simp[]
 QED
 
+Triviality ao_matched_sar_output_ghosts:
+  i.inst_opcode = SAR /\ q.inst_opcode = SAR /\
+  i.inst_operands = [a;b] /\ q.inst_operands = [x;y] /\ j = HD (ao_opt_shift q) /\
+  (x = Lit 0w ==> a = Lit 0w) /\
+  (MEM x j.inst_operands ==> eval_operand x t = eval_operand a s) /\
+  op_taint tn' y = op_taint tn b /\
+  IS_SOME (eval_operand y t) /\ op_prov G' y = NONE /\
+  op_taint tn b SUBSET {k | k < 32} ==>
+  out_taint tn' j t = out_taint tn i s /\
+  out_prov PG' G' j t' = out_prov PG G i s'
+Proof
+  strip_tac >> irule ao_matched_shift_output_ghosts >> simp[] >>
+  qexistsl_tac [`q`, `x`, `y`] >> simp[]
+QED
+
 Theorem ao_matched_step_ghosts[local]:
   ^ao_in /\ ^ao_pull_at /\ i'.inst_id = i.inst_id /\
   ~is_terminator i'.inst_opcode /\ i'.inst_opcode <> INVOKE /\
