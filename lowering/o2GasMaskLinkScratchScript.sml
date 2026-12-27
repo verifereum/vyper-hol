@@ -1220,6 +1220,45 @@ Proof
   cheat
 QED
 
+(* deleted at a sublist of its positions, and the two runs the split relates. *)
+fun deleted_at positions =
+  let
+    val all = ``[28; 33; 36; 45; 50; 55; 57] : num list``
+    val _ = can (find_term (aconv all)) deleted orelse
+      raise Fail "the deleting positions were not found"
+  in subst [all |-> positions] deleted end;
+val deleted_to_55 = deleted_at ``[28; 33; 36; 45; 50; 55] : num list``;
+val deleted_57 = deleted_at ``[57] : num list``;
+val run_0 = events ``fuel:num`` ``(stage:num -> venom_context) 0``
+  ``fn:ir_function`` source_start ``lbl:string``;
+fun run_56 fuel = events fuel ``(stage:num -> venom_context) 56``
+  ``fn':ir_function`` ``vs0 with vs_gas_readings := ms`` ``lbl':string``;
+
+(* The pad of the seven deleting positions splits at 56, with one middle list
+   for every fuel.  The last antecedent is the last conjunct of
+   o2_gas_chain_all_readings, at every ms its pad antecedent allows.
+   Expected route: gas_event_pad_factor, gas_event_pad_append (midRu45Padding)
+   and keep_padding_tail (o2RunRemoveUnusedKeepGas).  STATED, NOT PROVED. *)
+Theorem o2_pad_split_at_56:
+  ^(gen_all ``
+  ^stages /\
+  (stage 0).ctx_entry = SOME name /\
+  lookup_function name (stage 0).ctx_functions = SOME fn /\
+  fn_entry_label fn = SOME lbl /\
+  (stage 56).ctx_entry = SOME name /\
+  lookup_function name (stage 56).ctx_functions = SOME fn' /\
+  fn_entry_label fn' = SOME lbl' /\
+  (!fuel. gas_event_pad ^deleted ^run_0 rs rds) /\
+  (!ms. (!fuel. gas_event_pad ^deleted_to_55 ^run_0 rs ms) ==>
+        !fuel. ?fuel' extra.
+          ^(run_56 ``fuel':num``) =
+          FILTER (\e. ~(^deleted_to_55) e) ^run_0 ++ extra) ==>
+  ?ms. (!fuel. gas_event_pad ^deleted_to_55 ^run_0 rs ms) /\
+       (!fuel. gas_event_pad ^deleted_57 ^(run_56 ``fuel:num``) ms rds)``)
+Proof
+  cheat
+QED
+
 (* The walk at a call that is not static, with the source's readings rs tied to
    the readings rds at 58: rds is rs without the deleted events' readings.  The
    replay is asked only where the run at 58 ends.  Either the unit is simulated
