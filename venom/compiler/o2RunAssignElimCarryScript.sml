@@ -970,7 +970,7 @@ Proof
   simp[Abbr`frame'`]
 QED
 
-Theorem keep2_bind_fold[local]:
+Theorem keep2_bind_fold:
   !pairs s t. keep2_state_agrees fn fn' s t /\ s.vs_gas_readings = t.vs_gas_readings ==>
   keep2_state_agrees fn fn' (FOLDL (\st (v,w). update_var v w st) s pairs)
     (FOLDL (\st (v,w). update_var v w st) t pairs) /\
@@ -981,7 +981,7 @@ Proof
   first_x_assum irule >> fs[keep2_state_lookup,execution_frame_def,update_var_def,lookup_var_def,FLOOKUP_UPDATE]
 QED
 
-Theorem keep2_return_bind[local]:
+Theorem keep2_return_bind:
   keep2_state_agrees fn fn' s t /\ execution_frame e = execution_frame e' /\
   bind_outputs outs ret.iret_values (adopt_return_fmp ret (merge_callee_state t e')) = SOME r' ==>
   ?r. bind_outputs outs ret.iret_values (adopt_return_fmp ret (merge_callee_state s e)) = SOME r /\
