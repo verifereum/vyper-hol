@@ -1077,7 +1077,7 @@ Proof
   drule o2_frame_reachable_prov_support >> disch_then (qspec_then `P` mp_tac) >> simp[] >> metis_tac[]
 QED
 
-Theorem ru_drop_ptr_use[local]:
+Theorem ru_drop_ptr_use:
   o2_ptr_ok P fn /\ active_inst fn i s /\ i.inst_opcode <> SETFMP ==>
   ptr_use_o2_ok P (fn_pv P fn) i
 Proof
@@ -1086,7 +1086,7 @@ Proof
   fs[o2_ptr_ok_def] >> metis_tac[]
 QED
 
-Theorem ru_drop_scalar_provenance[local]:
+Theorem ru_drop_scalar_provenance:
   ptr_use_o2_ok P pv i /\ FDOM G SUBSET pv /\ i.inst_opcode <> INVOKE /\
   ~is_pointer_preserving_op i.inst_opcode /\ ~MEM i.inst_opcode [LT;GT] /\
   mem_read_ops i = NONE /\ mem_write_ops i = NONE ==>

@@ -65,6 +65,7 @@ Ancestors
   gasFocusMakeSsaPresortContext gasFocusMakeSsaOrder o2CodeRowsScratch
   firstRepeatMakeSsaRetained o2WalkMakeSsa o1LowerDloadClosure firstRepeatTargetScope
   o2RemoveUnusedKeepOrder o2RemoveUnusedKeepShape o2RunRemoveUnusedKeep
+  o2RunRemoveUnusedDrop[qualified]
   removeUnusedProofs removeUnusedDefs makeSsaOrderDecodeWindow passSharedProps passSharedDefs
   algebraicOptSupplyProofs venomExecProps venomFnInstsProofs lowerDloadPtrStatic
   lowerDloadConfiguredOrigins[qualified] o1ContractLowerDload[qualified]
@@ -2588,7 +2589,7 @@ Overload ao_opcode_counts[local] = ``
     LENGTH (FILTER (\i. i.inst_opcode = DLOAD) (fn_insts g))``
 
 Triviality ao_chunk_opcode_count:
-  inst_wf i /\ (opc = DALLOCA \/ opc = DLOAD) ==>
+  inst_wf i /\ ((opc = DALLOCA \/ opc = DLOAD) \/ opc = PARAM) ==>
   LENGTH (FILTER (\j. j.inst_opcode = opc)
     (ao_transform_inst dfg ra lbl idx live fr i)) =
   LENGTH (FILTER (\j. j.inst_opcode = opc) [i])
@@ -2608,7 +2609,7 @@ QED
 
 Triviality ao_put_opcode_count:
   fn_inst_ids_distinct g /\ FIND (\i. i.inst_id = id) (fn_insts g) = SOME i /\
-  inst_wf i /\ (opc = DALLOCA \/ opc = DLOAD) /\
+  inst_wf i /\ ((opc = DALLOCA \/ opc = DLOAD) \/ opc = PARAM) /\
   out = ao_transform_inst dfg ra lbl idx live fr i ==>
   LENGTH (FILTER (\j. j.inst_opcode = opc) (fn_insts (ao_put id out g))) =
   LENGTH (FILTER (\j. j.inst_opcode = opc) (fn_insts g))
@@ -2622,6 +2623,58 @@ Proof
   drule_all ao_chunk_opcode_count >> strip_tac >>
   qpat_x_assum `i.inst_id = id` (SUBST1_TAC o SYM) >>
   asm_simp_tac bool_ss [FILTER_APPEND, LENGTH_APPEND]
+QED
+
+Triviality ao_cmp_flip_apply_inst_opcode_count:
+  (!opc w op. ALOOKUP flips inst.inst_id = SOME (opc,w,op) ==>
+    is_comparator inst.inst_opcode /\ is_comparator opc) /\
+  (MEM inst.inst_id removes ==> inst.inst_opcode = ISZERO) /\
+  (!out id v. ALOOKUP named inst.inst_id = SOME (out,id,v) ==> inst.inst_opcode = ASSERT) /\
+  ~is_comparator opc /\ opc <> ISZERO /\ opc <> ASSIGN ==>
+  LENGTH (FILTER (\j. j.inst_opcode = opc)
+    (ao_cmp_flip_apply_inst flips removes named inst)) =
+  LENGTH (FILTER (\j. j.inst_opcode = opc) [inst])
+Proof
+  strip_tac >>
+  simp[algebraicOptDefsTheory.ao_cmp_flip_apply_inst_def] >>
+  rpt CASE_TAC >> gvs[] >> metis_tac[]
+QED
+
+Triviality ao_chunk_filter_count:
+  !xs. (!i. MEM i xs ==> LENGTH (FILTER P (m i)) = LENGTH (FILTER P [i])) ==>
+    LENGTH (FILTER P (FLAT (MAP m xs))) = LENGTH (FILTER P xs)
+Proof
+  Induct >> simp[FILTER_APPEND] >> rpt strip_tac >>
+  Cases_on `P h` >> fs[] >> metis_tac[]
+QED
+
+Triviality ao_flip_user_param_count:
+  fn_inst_ids_distinct g /\ set out SUBSET set (fn_insts g) /\
+  ao_cmp_flip_function_supply (dfg_build_function g) s out g = (g',s') ==>
+  LENGTH (fn_user_param_insts g') = LENGTH (fn_user_param_insts g)
+Proof
+  strip_tac >>
+  drule_then strip_assume_tac algebraicOptSsaCmpProofsTheory.ao_cmp_flip_function_supply_cases
+  >- simp[] >>
+  drule_all_then strip_assume_tac algebraicOptWfProofsTheory.ao_cmp_flip_scan_lookup_safety >>
+  `!i out id v. MEM i (fn_insts g) /\ ALOOKUP named i.inst_id = SOME (out,id,v) ==>
+     i.inst_opcode = ASSERT` by
+    (rpt strip_tac >>
+     `MEM i.inst_id (MAP FST inserts)` by
+       metis_tac[algebraicOptSupplyProofsTheory.ao_name_inserts_supply_lookup_key] >>
+     Cases_on `ALOOKUP inserts i.inst_id` >> fs[alistTheory.ALOOKUP_NONE] >>
+     PairCases_on `x` >> metis_tac[]) >>
+  `!i. MEM i (fn_insts g) ==>
+    LENGTH (FILTER (\j. j.inst_opcode = PARAM)
+      (ao_cmp_flip_apply_inst flips removes named i)) =
+    LENGTH (FILTER (\j. j.inst_opcode = PARAM) [i])` by
+    (rpt strip_tac >> irule ao_cmp_flip_apply_inst_opcode_count >>
+     simp[is_comparator_def] >> metis_tac[is_comparator_def]) >>
+  Cases_on `g.fn_blocks` >>
+  simp[callLayoutDefsTheory.fn_user_param_insts_def,
+       callLayoutDefsTheory.fn_entry_insts_def, entry_block_def] >>
+  irule ao_chunk_filter_count >> rpt strip_tac >>
+  first_x_assum irule >> metis_tac[MEM_fn_insts, MEM]
 QED
 
 Triviality ao_flip_dalloca_absent:
@@ -2741,12 +2794,79 @@ Proof
   metis_tac[arithmeticTheory.LESS_EQ_TRANS]
 QED
 
+Triviality ao_visit_user_param_count:
+  fn_inst_ids_distinct g /\ EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts g) /\
+  EVERY inst_wf (fn_insts g) /\
+  ao_visit ra targets (g,s) p = (g',s') ==>
+  LENGTH (fn_user_param_insts g') = LENGTH (fn_user_param_insts g)
+Proof
+  strip_tac >> PairCases_on `p` >>
+  Cases_on `FIND (\i. i.inst_id = p2) (fn_insts g)` >- gvs[algebraicOptDefsTheory.ao_visit_def] >>
+  rename1 `FIND _ _ = SOME i` >> Cases_on `ao_alloc_fresh s` >>
+  rename1 `ao_alloc_fresh s = (fr,next)` >>
+  qabbrev_tac `live = ao_live_targets (dfg_build_function g) targets` >>
+  qabbrev_tac `out = ao_transform_inst
+    (dfg_build_function (ao_put p2 [ao_resolve_iszero_inst live i] g)) ra p0 p1 live fr i` >>
+  qabbrev_tac `put = ao_put p2 out g` >>
+  imp_res_tac venomInstTheory.FIND_MEM >> imp_res_tac venomInstTheory.FIND_P >>
+  `inst_wf i` by fs[EVERY_MEM] >>
+  `set out SUBSET set (fn_insts put)` by (simp[Abbr `put`, SUBSET_DEF] >> metis_tac[algebraicOptFoldStepScratchTheory.ao_put_member]) >>
+  drule_then (assume_tac o CONJUNCT1) algebraicOptSupplyProofsTheory.ao_alloc_fresh_props >>
+  `fn_inst_ids_distinct put` by
+    (simp[Abbr `put`] >> irule algebraicOptShapeProofsTheory.ao_put_ids_distinct >> simp[] >>
+     qexistsl_tac [`fr`,`s`,`next`] >> simp[Abbr `out`, algebraicOptShapeProofsTheory.ao_transform_inst_layout]) >>
+  `ao_cmp_flip_function_supply (dfg_build_function put) next out put = (g',s')` by
+    (gvs[algebraicOptDefsTheory.ao_visit_def, Abbr `put`, Abbr `out`, Abbr `live`] >>
+     metis_tac[algebraicOptCmpScanProofsTheory.ao_visit_flip_dfg]) >>
+  drule_all_then assume_tac ao_flip_user_param_count >>
+  `LENGTH (fn_user_param_insts put) = LENGTH (fn_user_param_insts g)` suffices_by metis_tac[] >>
+  Cases_on `g.fn_blocks` >>
+  simp[Abbr `put`, algebraicOptDefsTheory.ao_put_def, callLayoutDefsTheory.fn_user_param_insts_def,
+       callLayoutDefsTheory.fn_entry_insts_def, entry_block_def] >>
+  irule ao_chunk_filter_count >> rpt strip_tac >> rename1 `MEM u _` >>
+  Cases_on `u.inst_id = p2` >> simp[] >>
+  `MEM u (fn_insts g)` by metis_tac[MEM_fn_insts, MEM] >>
+  `u = i` by metis_tac[venomFnInstsProofsTheory.fn_insts_id_unique] >>
+  mp_tac (Q.INST [`opc` |-> `PARAM`, `dfg` |-> `dfg_build_function (ao_put p2 [ao_resolve_iszero_inst live i] g)`,
+    `lbl` |-> `p0`, `idx` |-> `p1`] ao_chunk_opcode_count) >> simp[Abbr `out`]
+QED
+
 Triviality ao_fn_user_param_count:
   o1_fn_shape_at ShapeO2 C f /\
   fn_pass_step rpolicy (CFP_Simple VP_AlgebraicOptimization) observed s f out ==>
   LENGTH (fn_user_param_insts out.fpo_function) = LENGTH (fn_user_param_insts f)
 Proof
-  cheat
+  strip_tac >> drule lowerDloadPtrStaticTheory.fn_pass_step_input_covers_fn >> strip_tac >>
+  `wf_function f /\ fn_inst_wf f` by fs[o1_fn_shape_at_def] >>
+  qabbrev_tac `f0 = ao_offset_function f` >>
+  `fn_insts f0 = MAP ao_handle_offset_inst (fn_insts f)` by simp[Abbr `f0`, algebraicOptMainShapeProofsTheory.ao_offset_function_insts] >>
+  `!i. (ao_handle_offset_inst i).inst_opcode = PARAM <=> i.inst_opcode = PARAM` by
+    (gen_tac >> simp[algebraicOptDefsTheory.ao_handle_offset_inst_def] >> rpt CASE_TAC >> gvs[]) >>
+  `LENGTH (fn_user_param_insts f0) = LENGTH (fn_user_param_insts f)` by
+    (Cases_on `f.fn_blocks` >> simp[Abbr `f0`, callLayoutDefsTheory.fn_user_param_insts_def,
+       callLayoutDefsTheory.fn_entry_insts_def, entry_block_def, rich_listTheory.FILTER_MAP, combinTheory.o_DEF]) >>
+  Cases_on `FOLDL (ao_visit (range_analyze f) (ao_compute_fn_iszero_targets f0)) (f0,s) (ao_places f0)` >>
+  rename1 `FOLDL _ _ _ = (mid,t)` >>
+  `out.fpo_function = ao_post_flip_cmp_function mid` by
+    gvs[fn_pass_step_def, execute_configured_fn_pass_def, fn_pass_output_def, algebraicOptDefsTheory.ao_transform_function_supply_def, Abbr `f0`] >>
+  `LENGTH (fn_user_param_insts mid) = LENGTH (fn_user_param_insts f0)` by
+    (mp_tac (Q.SPECL [`ao_places f0`,`f0`,`s`,`mid`,`t`] (Q.INST
+       [`Q` |-> `\ps g s. EVERY inst_wf (fn_insts g) /\ LENGTH (fn_user_param_insts g) = LENGTH (fn_user_param_insts f0)`,
+        `ra` |-> `range_analyze f`,`targets` |-> `ao_compute_fn_iszero_targets f0`]
+       algebraicOptShapeProofsTheory.ao_fold_ids)) >> impl_tac >- (simp_tac bool_ss [] >> conj_tac
+     >- (rpt strip_tac >> drule_all_then strip_assume_tac ao_visit_opcode_counts >>
+         drule_all_then assume_tac ao_visit_user_param_count >> metis_tac[]) >>
+     simp[EVERY_MAP, MAP_MAP_o, combinTheory.o_DEF, algebraicOptShapeProofsTheory.ao_handle_offset_inst_shape,
+          algebraicOptSupplyProofsTheory.ao_fn_inst_ids_distinct_alt, algebraicOptSupplyProofsTheory.ao_initial_inst_ids_distinct] >>
+     imp_res_tac algebraicOptSupplyProofsTheory.ao_initial_inst_id_bound >>
+     fs[EVERY_MAP, algebraicOptShapeProofsTheory.ao_handle_offset_inst_shape, fn_inst_wf_def, EVERY_MEM] >>
+     metis_tac[algebraicOptMainShapeProofsTheory.ao_handle_offset_inst_wf, venomFnInstsProofsTheory.fn_insts_mem_block]) >> simp[]) >>
+  `!i. (ao_post_flip_cmp_inst i).inst_opcode = PARAM <=> i.inst_opcode = PARAM` by
+    (gen_tac >> mp_tac (Q.INST [`i` |-> `i`] o2AlgebraicAlignmentScratchTheory.ao_post_flip_cmp_inst_operands) >>
+     Cases_on `is_comparator i.inst_opcode` >> simp[] >> strip_tac >> fs[is_comparator_def]) >>
+  Cases_on `mid.fn_blocks` >>
+  gvs[algebraicOptDefsTheory.ao_post_flip_cmp_function_def, callLayoutDefsTheory.fn_user_param_insts_def,
+      callLayoutDefsTheory.fn_entry_insts_def, entry_block_def, rich_listTheory.FILTER_MAP, combinTheory.o_DEF]
 QED
 
 Triviality ao_ctx_opcode_counts:
@@ -3172,7 +3292,9 @@ Theorem ao_pass_step_function:
   out.fpo_function =
     FST (algebraicOptDefs$ao_transform_function_supply s fn)
 Proof
-  cheat
+  strip_tac >>
+  Cases_on `ao_transform_function_supply s fn` >>
+  gvs[fn_pass_step_def, execute_configured_fn_pass_def, fn_pass_output_def]
 QED
 
 Triviality ao_pull_resolved_read_origins:
@@ -3317,7 +3439,25 @@ Theorem ao_scalar_operand_prov:
     [SHL; SHR; SAR; SIGNEXTEND; Exp; XOR; AND; OR; MUL; Div; SDIV] ==>
   op_prov G op = NONE
 Proof
-  cheat
+  strip_tac >>
+  drule o2PtrProvenanceTheory.o2_frame_reachable_prov_support >>
+  disch_then (qspec_then `P` mp_tac) >> simp[] >> strip_tac >>
+  drule o1LowerDloadGhostTheory.frame_reachable_active_inst >> strip_tac >>
+  `o2_ptr_ok P fn` by fs[EVERY_MEM] >>
+  `ptr_use_o2_ok P (fn_pv P fn) i` by
+    (irule o2RunRemoveUnusedDropTheory.ru_drop_ptr_use >>
+     asm_rewrite_tac[] >> conj_tac
+     >- (qpat_x_assum `MEM i.inst_opcode _` mp_tac >> simp[] >>
+         strip_tac >> simp[]) >>
+     qexists_tac `s` >> asm_rewrite_tac[]) >>
+  mp_tac (Q.INST [`pv` |-> `fn_pv P fn`, `P` |-> `P`,
+    `G` |-> `G`, `i` |-> `i`]
+    o2RunRemoveUnusedDropTheory.ru_drop_scalar_provenance) >>
+  impl_tac >-
+    (asm_rewrite_tac[] >> qpat_x_assum `MEM i.inst_opcode _` mp_tac >>
+     simp[] >> strip_tac >>
+     simp[is_pointer_preserving_op_def, mem_read_ops_def, mem_write_ops_def]) >>
+  disch_then (qspec_then `op` mp_tac) >> simp[]
 QED
 
 (* A SUB takes a pointer only as its first operand (affine_pointer_ops in
@@ -3937,7 +4077,103 @@ Triviality ao_matched_visit_image:
   EVERY (o2_ptr_ok P) C.ctx_functions ==>
   ao_image fn (fn_pv P fn) i i'
 Proof
-  cheat
+  strip_tac >>
+  drule frame_reachable_while_unrestricted >> strip_tac >>
+  drule frame_reachable_functions_member >> strip_tac >>
+  drule o1LowerDloadGhostTheory.frame_reachable_active_inst >> strip_tac >>
+  `MEM i (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
+  `lookup_function fn.fn_name C.ctx_functions = SOME fn` by
+    (irule functionInlinerSiteShapeTheory.ctx_wf_lookup_function_self >>
+     fs[o1_ctx_shape_at_def]) >>
+  `lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+   active_inst fn' i' t` by
+    (qpat_assum `ao_pull_pair _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+       (strip_assume_tac o SIMP_RULE (srw_ss()) [ao_pull_pair_def]) >>
+     asm_rewrite_tac[]) >>
+  `o1_fn_shape_at ShapeO2 C fn /\ o2_fn_row_djmp_inv j fn /\
+   o2_ptr_ok P fn` by
+    (fs[o1_ctx_shape_at_def, EVERY_MEM] >> metis_tac[]) >>
+  `wf_function fn /\ fn_inst_wf fn /\ first_block_no_phi fn /\ ssa_form fn` by
+    (fs[o1_fn_shape_at_def, o2_fn_row_djmp_inv_def, o2_fn_row_def, wf_ssa_def] >>
+     simp[]) >>
+  `?observed sp out.
+      fn_pass_step rpolicy (CFP_Simple VP_AlgebraicOptimization) observed sp fn out /\
+      ir_supply_inst_ok sp /\ out.fpo_function = fn'` by
+    (drule ao_image_lookup_step >> disch_then (qspecl_then [`fn.fn_name`,`fn`,`fn'`] mp_tac) >>
+     simp[]) >>
+  pop_assum strip_assume_tac >>
+  drule fn_pass_step_input_covers_fn >> strip_tac >>
+  drule ao_pass_step_function >> strip_tac >>
+  `fn' = FST (ao_transform_function_supply sp fn)` by metis_tac[] >>
+  `position_alignment (ao_image fn) (ao_inserted fn) (ao_pairing fn fn')
+       (fn_pv P fn) fn fn'` by
+    (mp_tac (Q.INST [`s` |-> `sp`, `g` |-> `fn'`,
+       `roots` |-> `ptr_roots P fn`, `D` |-> `fn_pv P fn`]
+       o2AlgebraicAlignmentScratchTheory.ao_position_alignment) >>
+     impl_tac >-
+       (asm_rewrite_tac[fn_pv_def, lowerDloadPtrStaticTheory.FINITE_ptr_roots, SUBSET_REFL] >>
+        irule o2AlgebraicAlignmentScratchTheory.ao_comparator_arm_aligned_window >>
+        asm_rewrite_tac[] >> qexistsl_tac [`P`,`ptr_roots P fn`] >>
+        asm_rewrite_tac[lowerDloadPtrStaticTheory.FINITE_ptr_roots, SUBSET_REFL]) >>
+     simp[]) >>
+  Cases_on `ao_transform_function_supply sp fn` >>
+  `EVERY o2_label_positions_ok (fn_insts fn)` by metis_tac[o1_fn_shape_at_o2_label_positions_ok] >>
+  drule_all_then strip_assume_tac o2WalkAlgebraicBlocksTheory.ao_transform_function_supply_blocks >>
+  `wf_function fn' /\ fn_labels fn' = fn_labels fn` by
+    (conj_tac >- fs[] >>
+     qpat_assum `MAP _ _.fn_blocks = MAP _ fn.fn_blocks`
+       (mp_tac o AP_TERM ``MAP (FST:string # string list -> string)``) >>
+     simp[fn_labels_def, MAP_MAP_o, combinTheory.o_DEF] >> fs[]) >>
+  `ALL_DISTINCT (fn_labels fn')` by fs[wf_function_def] >>
+  mp_tac (Q.INST [`fn` |-> `fn'`, `inst` |-> `i'`, `s` |-> `t`]
+    lowerDloadPtrRawReachableTheory.active_inst_block_lookup) >>
+  impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  qpat_assum `get_instruction _ _ = SOME i'`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [get_instruction_def, AllCaseEqs()]) >>
+  `?b. lookup_block t.vs_current_bb fn.fn_blocks = SOME b` by
+    (mp_tac (Q.SPECL [`fn'.fn_blocks`,`fn.fn_blocks`]
+       venomExecProofsTheory.lookup_block_labels_agree) >>
+     fs[fn_labels_def] >> metis_tac[optionTheory.IS_SOME_EXISTS]) >>
+  pop_assum strip_assume_tac >>
+  `EL t.vs_inst_idx bb.bb_instructions = i'` by fs[] >>
+  qpat_assum `position_alignment _ _ _ _ _ _`
+    (mp_tac o REWRITE_RULE [position_alignment_def]) >>
+  disch_then (qspecl_then [`t.vs_current_bb`,`b`,`bb`] mp_tac) >>
+  impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  Cases_on `?n. n < LENGTH b.bb_instructions /\
+    ao_pairing fn fn' t.vs_current_bb n = t.vs_inst_idx`
+  >- (pop_assum strip_assume_tac >>
+      qpat_assum `!i. i < LENGTH b.bb_instructions ==> _`
+        (qspec_then `n` (strip_assume_tac o UNDISCH)) >>
+      `MEM (EL n b.bb_instructions) (fn_insts fn)` by
+        (irule MEM_fn_insts >> qexists_tac `b` >>
+         metis_tac[lookup_block_MEM, EL_MEM]) >>
+      `(EL n b.bb_instructions).inst_id = i.inst_id` by
+        (qpat_assum `ao_image _ _ _ _`
+           (mp_tac o CONJUNCT1 o REWRITE_RULE [o2AlgebraicAlignmentScratchTheory.ao_image_def]) >> simp[]) >>
+      `EL n b.bb_instructions = i` by
+        (irule venomFnInstsProofsTheory.fn_insts_id_unique >> asm_rewrite_tac[] >> qexists_tac `fn` >>
+         qpat_assum `wf_function fn` (strip_assume_tac o REWRITE_RULE [wf_function_def]) >>
+         asm_rewrite_tac[]) >>
+      qpat_assum `ao_image _ _ _ _` (ACCEPT_TAC o PURE_REWRITE_RULE
+        [ASSUME ``ao_pairing fn fn' t.vs_current_bb n = t.vs_inst_idx``,
+         ASSUME ``EL t.vs_inst_idx bb.bb_instructions = i'``,
+         ASSUME ``EL n b.bb_instructions = i``])) >>
+  `ao_inserted fn (fn_pv P fn) i'` by
+    (qpat_assum `!k. k < LENGTH bb.bb_instructions /\ _ ==> _`
+       (qspec_then `t.vs_inst_idx` mp_tac) >>
+     impl_tac >- (asm_rewrite_tac[] >> rpt strip_tac >>
+       `fn' = q` by fs[] >> metis_tac[]) >>
+     disch_then (ACCEPT_TAC o PURE_REWRITE_RULE [ASSUME ``EL t.vs_inst_idx bb.bb_instructions = i'``])) >>
+  `MEM i.inst_id (fn_ir_inst_ids fn)` by
+    (drule venomFnInstsProofsTheory.fn_insts_mem_block >> strip_tac >>
+     rename1 `MEM i b0.bb_instructions` >>
+     simp[fn_ir_inst_ids_def, MEM_FLAT, MEM_MAP] >>
+     qexists_tac `block_ir_inst_ids b0` >>
+     conj_tac >- (qexists_tac `b0` >> simp[]) >>
+     simp[block_ir_inst_ids_def, MEM_MAP] >> qexists_tac `i` >> simp[]) >>
+  qpat_x_assum `ao_inserted _ _ _` mp_tac >>
+  simp[o2AlgebraicAlignmentScratchTheory.ao_inserted_def]
 QED
 
 Triviality ao_matched_label_kind:
