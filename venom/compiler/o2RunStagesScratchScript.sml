@@ -4609,7 +4609,8 @@ Proof
   `pointer_derived_vars fn' {v} SUBSET pointer_derived_vars fn {v}` by
     metis_tac[sccp_derived_subset, FINITE_INSERT, FINITE_EMPTY] >>
   `MEM (HD fn.fn_blocks) fn.fn_blocks` by
-    (Cases_on `fn.fn_blocks` >> fs[wf_function_def, fn_has_entry_def]) >>
+    (qpat_assum `MEM oc fn.fn_blocks` mp_tac >> POP_ASSUM_LIST (K ALL_TAC) >>
+     Cases_on `fn.fn_blocks` >> simp[]) >>
   `!b. MEM b fn.fn_blocks ==>
      (B b).bb_label = b.bb_label /\ LENGTH (B b).bb_instructions = LENGTH b.bb_instructions` by
     (rpt gen_tac >> strip_tac >> conj_tac >> metis_tac[]) >>
