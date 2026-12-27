@@ -1327,6 +1327,15 @@ Proof
   asm_rewrite_tac[src_inv_of_def] >> qexists_tac `lo` >> asm_rewrite_tac[]
 QED
 
+(* The function-pair premise of prefix_in_of_fn_events across RevertToAssert,
+   as ae_fn_events has it across AssignElimination. *)
+Theorem rta_function_events:
+  ^rta_stage_in ==>
+  ^(prefix_in_of_fn_events |> concl |> dest_imp |> fst |> strip_conj |> hd)
+Proof
+  cheat
+QED
+
 Theorem rta_stage_prefix:
   ^rta_stage_in ==> ^(prefix_in ``C:venom_context`` ``C':venom_context``)
 Proof
@@ -1808,59 +1817,6 @@ QED
 (* The one open premise of the rows: a DJMP of the source is no Error. *)
 Overload "ao_djmp_source_steps"[local] = ``
   \C i s. i.inst_opcode = DJMP ==> !fuel e. step_inst fuel C i s <> Error e``;
-
-(* ao_place_inv with every chunk ended by its instruction's image, and what a
-   visit under the opcode predicate P does to it. *)
-Overload "ao_place_inv_ends"[local] = ``
-  \C f0 s0 truthy flipped rest g supply.
-    ao_place_inv C f0 s0 truthy flipped rest g supply /\
-    LIST_REL (\b0 b.
-      ?chunks.
-        b.bb_instructions = FLAT chunks /\
-        LIST_REL (\i c.
-          ao_place C f0 s0 (ao_value_rel truthy flipped) b0 i c /\
-          (MEM i.inst_id (MAP (SND o SND) rest) ==>
-             ao_waiting f0 (truthy UNION flipped) i c) /\
-          (LAST c).inst_id = i.inst_id) b0.bb_instructions chunks)
-      f0.fn_blocks g.fn_blocks``;
-
-Overload "ao_visit_ends"[local] = ``
-  \C f0 s0 ra P.
-    !truthy flipped p rest g supply g' supply'.
-      wf_function f0 /\ wf_ssa f0 /\ fn_inst_wf f0 /\ all_reachable f0 /\
-      ao_ranges_sound C f0 s0 ra /\
-      ao_place_inv_ends C f0 s0 truthy flipped (p::rest) g supply /\
-      (!i. MEM i (fn_insts g) /\ i.inst_id = SND (SND p) ==>
-         P i.inst_opcode) /\
-      algebraicOptDefs$ao_visit ra
-        (algebraicOptDefs$ao_compute_fn_iszero_targets f0) (g,supply) p =
-        (g',supply') ==>
-      ?truthy' flipped'.
-        truthy SUBSET truthy' /\ flipped SUBSET flipped' /\
-        ao_place_inv_ends C f0 s0 truthy' flipped' rest g' supply'``;
-
-(* ao_visit_comparator_tracks in the ends form. *)
-Theorem ao_visit_comparator_ends:
-  !C f0 s0 ra. ao_visit_ends C f0 s0 ra is_comparator
-Proof
-  cheat
-QED
-
-(* The id-carrying member ends its chunk through the fold; the comparators'
-   visits are the one hypothesis. *)
-Theorem ao_fold_ends:
-  wf_function f0 /\ wf_ssa f0 /\ fn_inst_wf f0 /\ all_reachable f0 /\
-  ao_ranges_sound C f0 s0 ra /\ ao_visit_ends C f0 s0 ra is_comparator /\
-  ao_place_inv_ends C f0 s0 truthy flipped rest g supply /\
-  FOLDL (algebraicOptDefs$ao_visit ra
-           (algebraicOptDefs$ao_compute_fn_iszero_targets f0))
-    (g,supply) rest = (g',supply') ==>
-  ?truthy' flipped'.
-    truthy SUBSET truthy' /\ flipped SUBSET flipped' /\
-    ao_place_inv_ends C f0 s0 truthy' flipped' [] g' supply'
-Proof
-  cheat
-QED
 
 (* The start of a run of a function and of its image: rows entry and call. *)
 Theorem ao_fn_image_exists:
