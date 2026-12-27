@@ -1709,12 +1709,77 @@ QED
 Overload "ao_djmp_source_steps"[local] = ``
   \C i s. i.inst_opcode = DJMP ==> !fuel e. step_inst fuel C i s <> Error e``;
 
+(* ao_place_inv with every chunk ended by its instruction's image, and what a
+   visit under the opcode predicate P does to it. *)
+Overload "ao_place_inv_ends"[local] = ``
+  \C f0 s0 truthy flipped rest g supply.
+    ao_place_inv C f0 s0 truthy flipped rest g supply /\
+    LIST_REL (\b0 b.
+      ?chunks.
+        b.bb_instructions = FLAT chunks /\
+        LIST_REL (\i c.
+          ao_place C f0 s0 (ao_value_rel truthy flipped) b0 i c /\
+          (MEM i.inst_id (MAP (SND o SND) rest) ==>
+             ao_waiting f0 (truthy UNION flipped) i c) /\
+          (LAST c).inst_id = i.inst_id) b0.bb_instructions chunks)
+      f0.fn_blocks g.fn_blocks``;
+
+Overload "ao_visit_ends"[local] = ``
+  \C f0 s0 ra P.
+    !truthy flipped p rest g supply g' supply'.
+      ao_place_inv_ends C f0 s0 truthy flipped (p::rest) g supply /\
+      (!i. MEM i (fn_insts g) /\ i.inst_id = SND (SND p) ==>
+         P i.inst_opcode) /\
+      algebraicOptDefs$ao_visit ra
+        (algebraicOptDefs$ao_compute_fn_iszero_targets f0) (g,supply) p =
+        (g',supply') ==>
+      ?truthy' flipped'.
+        truthy SUBSET truthy' /\ flipped SUBSET flipped' /\
+        ao_place_inv_ends C f0 s0 truthy' flipped' rest g' supply'``;
+
+(* The id-carrying member ends its chunk through the fold; the comparators'
+   visits are the one hypothesis. *)
+Theorem ao_fold_ends:
+  wf_function f0 /\ wf_ssa f0 /\ fn_inst_wf f0 /\ all_reachable f0 /\
+  ao_ranges_sound C f0 s0 ra /\ ao_visit_ends C f0 s0 ra is_comparator /\
+  ao_place_inv_ends C f0 s0 truthy flipped rest g supply /\
+  FOLDL (algebraicOptDefs$ao_visit ra
+           (algebraicOptDefs$ao_compute_fn_iszero_targets f0))
+    (g,supply) rest = (g',supply') ==>
+  ?truthy' flipped'.
+    truthy SUBSET truthy' /\ flipped SUBSET flipped' /\
+    ao_place_inv_ends C f0 s0 truthy' flipped' [] g' supply'
+Proof
+  cheat
+QED
+
 (* The start of a run of a function and of its image: rows entry and call. *)
 Theorem ao_fn_image_exists:
   ^ao_in /\ lookup_function name C.ctx_functions = SOME fn /\
   lookup_function name C'.ctx_functions = SOME fn' /\ fn_entry_state fn s0 ==>
   ?truthy flipped g supply cs.
     ao_fn_image C fn s0 fn' truthy flipped g supply cs
+Proof
+  cheat
+QED
+
+(* The stage step at AlgebraicOptimization runs the pass's function. *)
+Theorem ao_pass_step_function:
+  fn_pass_step rpolicy (CFP_Simple VP_AlgebraicOptimization) observed s fn out ==>
+  out.fpo_function =
+    FST (algebraicOptDefs$ao_transform_function_supply s fn)
+Proof
+  cheat
+QED
+
+(* Outside JNZ, ASSERT and ASSERT_UNREACHABLE a resolved operand is the operand
+   or the output of an ISZERO. *)
+Theorem ao_resolved_operand:
+  set live SUBSET set (algebraicOptDefs$ao_compute_fn_iszero_targets f0) /\
+  ~MEM opc [JNZ; ASSERT; ASSERT_UNREACHABLE] ==>
+  algebraicOptDefs$ao_resolve_iszero_op live opc op = op \/
+  ?v d. algebraicOptDefs$ao_resolve_iszero_op live opc op = Var v /\
+        MEM d (fn_insts f0) /\ d.inst_opcode = ISZERO /\ d.inst_outputs = [v]
 Proof
   cheat
 QED
@@ -1756,6 +1821,42 @@ Theorem ao_pull_entry:
     active_inst fn i s /\
     ao_pull_pair C C' [] [] FEMPTY entry_taint fn i s
       [] [] FEMPTY entry_taint fn' i' t
+Proof
+  cheat
+QED
+
+(* An operand of these opcodes is no pointer. *)
+Theorem ao_scalar_operand_prov:
+  EVERY (o2_ptr_ok P) C.ctx_functions /\
+  frame_reachable F vs C stk PG G tn fn i s /\ MEM op i.inst_operands /\
+  MEM i.inst_opcode
+    [SHL; SHR; SAR; SIGNEXTEND; Exp; XOR; AND; OR; MUL; Div; SDIV] ==>
+  op_prov G op = NONE
+Proof
+  cheat
+QED
+
+(* The output of a comparator is never a stale word and never a pointer. *)
+Theorem ao_reachable_comparator_ghosts:
+  EVERY ssa_form C.ctx_functions /\
+  frame_reachable F vs C stk PG G tn fn i s /\
+  MEM d (fn_insts fn) /\ is_comparator d.inst_opcode /\ MEM v d.inst_outputs ==>
+  op_taint tn (Var v) = {} /\ op_prov G (Var v) = NONE
+Proof
+  cheat
+QED
+
+(* What the pass inserts.  The ASSIGN is an inserted ISZERO whose comparator was
+   flipped at a later visit. *)
+Theorem ao_inserted_opcodes:
+  ^ao_in /\ lookup_function name C.ctx_functions = SOME fn /\
+  lookup_function name C'.ctx_functions = SOME fn' /\
+  MEM u (fn_insts fn') /\
+  ~MEM u.inst_id (MAP (\i. i.inst_id) (fn_insts fn)) ==>
+  MEM u.inst_opcode [NOT; XOR; ISZERO] \/
+  u.inst_opcode = ASSIGN /\
+  ?x d. u.inst_operands = [Var x] /\ MEM d (fn_insts fn) /\
+        is_comparator d.inst_opcode /\ MEM x d.inst_outputs
 Proof
   cheat
 QED
@@ -1847,6 +1948,19 @@ Theorem ao_pull_call:
           cf_prov := G'; cf_tvar := tn'.t_var |> :: stk')
       (MAP (op_prov G') ops') FEMPTY (callee_entry_taint F G' tn' child' i')
       child' j' t1
+Proof
+  cheat
+QED
+
+(* An INVOKE's outputs are not flipped. *)
+Theorem ao_invoke_output_kept:
+  ^ao_in /\ lookup_function fn.fn_name C.ctx_functions = SOME fn /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  fn_entry_state fn s0 /\
+  ao_fn_image C fn s0 fn' truthy flipped g supply cs /\
+  frame_reach C fn s0 i s /\ i.inst_opcode = INVOKE /\
+  step_inst fuel C i s = OK s' /\ MEM x i.inst_outputs ==>
+  x NOTIN flipped
 Proof
   cheat
 QED
