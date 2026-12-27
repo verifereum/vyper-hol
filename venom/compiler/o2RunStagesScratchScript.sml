@@ -3340,49 +3340,6 @@ Proof
   qexistsl_tac [`y`, `dx`, `dy`] >> simp[]
 QED
 
-Triviality ao_pull_resolved_read_origins:
-  ssa_form fn /\ set live SUBSET set (ao_compute_fn_iszero_targets fn) /\
-  ~MEM opc [JNZ; ASSERT; ASSERT_UNREACHABLE] /\
-  ao_resolve_iszero_op live opc op <> op ==>
-  ?x y dx dy. op = Var x /\ ao_resolve_iszero_op live opc op = Var y /\
-    MEM dx (fn_insts fn) /\ dx.inst_opcode = ISZERO /\ dx.inst_outputs = [x] /\
-    MEM dy (fn_insts fn) /\ dy.inst_opcode = ISZERO /\ dy.inst_outputs = [y]
-Proof
-  strip_tac >> Cases_on `opc = ISZERO` >>
-  fs[algebraicOptIszeroPreservationProofsTheory.ao_resolve_iszero_self] >>
-  `~(opc = JNZ \/ opc = ASSERT \/ opc = ASSERT_UNREACHABLE)` by fs[MEM] >>
-  Cases_on `op` >> fs[algebraicOptDefsTheory.ao_resolve_iszero_op_def, LET_THM] >>
-  rename1 `ALOOKUP live x` >>
-  Cases_on `ALOOKUP live x` >> fs[] >> rename1 `EL _ chn` >>
-  qabbrev_tac `n = LENGTH chn - 1` >> qabbrev_tac `k = 2 - n MOD 2` >>
-  qpat_x_assum `(if _ then _ else _) <> _` mp_tac >>
-  asm_rewrite_tac [COND_CLAUSES] >>
-  Cases_on `(2 < n MOD 2 + n /\ 0 < n) /\ 2 < LENGTH chn + n MOD 2 /\ 0 < LENGTH chn` >> fs[] >> strip_tac >>
-  `ALOOKUP (ao_compute_iszero_targets (fn_insts fn)) x = SOME chn` by
-    (simp[GSYM algebraicOptDefsTheory.ao_compute_fn_iszero_targets_def] >>
-     irule alistTheory.ALOOKUP_ALL_DISTINCT_MEM >>
-     simp[algebraicOptChainProofsTheory.ao_compute_fn_iszero_targets_distinct] >>
-     qpat_assum `set live SUBSET _` (irule o REWRITE_RULE [SUBSET_DEF]) >>
-     irule alistTheory.ALOOKUP_MEM >> first_assum ACCEPT_TAC) >>
-  `0 < k /\ k < LENGTH chn /\ 0 < n /\ n < LENGTH chn` by
-    (Cases_on `EVEN n` >> fs[Abbr `k`, arithmeticTheory.MOD_2] >>
-     fs[Abbr `n`]) >>
-  `EL n chn = Var x` by
-    (drule_then strip_assume_tac algebraicOptChainProofsTheory.ao_compute_iszero_targets_endpoint >>
-     qpat_assum `chn <> []` (mp_tac o MATCH_MP LAST_EL) >>
-     simp[arithmeticTheory.PRE_SUB1, Abbr `n`]) >>
-  `!j. 0 < j /\ j < LENGTH chn ==>
-     ?d v. MEM d (fn_insts fn) /\ d.inst_opcode = ISZERO /\ d.inst_outputs = [v] /\ EL j chn = Var v` by
-    (Cases >> simp[] >> rpt strip_tac >>
-     drule_all algebraicOptChainProofsTheory.ao_compute_iszero_targets_adjacent >>
-     disch_then strip_assume_tac >> goal_assum drule >> simp[]) >>
-  first_x_assum (fn th => mp_tac (Q.SPEC `n` th) >> mp_tac (Q.SPEC `k` th)) >>
-  simp[] >>
-  disch_then (qx_choosel_then [`dy`, `y`] strip_assume_tac) >>
-  disch_then (qx_choose_then `dx` strip_assume_tac) >>
-  qexistsl_tac [`y`, `dx`, `dy`] >> simp[]
-QED
-
 (* Outside JNZ, ASSERT and ASSERT_UNREACHABLE a resolved operand is the operand
    or the output of an ISZERO.  The targets are distinct by
    ao_compute_fn_iszero_targets_distinct. *)
