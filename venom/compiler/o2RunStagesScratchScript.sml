@@ -675,10 +675,31 @@ Proof
   conj_tac >> gen_tac >> disch_tac >> first_x_assum drule >> simp[]
 QED
 
+Theorem rta_stage_memory:
+  ^rta_stage_in ==>
+  mem_inv raw_mem_ok C' vs /\ mem_inv dload_offset_ok C' vs /\
+  mem_inv dload_headroom_ok C' vs
+Proof
+  cheat
+QED
+
+Theorem rta_stage_pointer:
+  ^rta_stage_in ==>
+  ?lo. fixed_region_reserved lo C' /\ ptr_discipline_of F o2_ptr_ok lo C' vs
+Proof
+  cheat
+QED
+
 Theorem rta_run_stage_src_inv:
   ^rta_stage_in ==> src_inv_of F o2_ptr_ok D C' vs
 Proof
-  cheat
+  strip_tac >>
+  mp_tac rta_stage_fmp_free >> impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  mp_tac rta_stage_memory >> impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  mp_tac rta_stage_pointer >> impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  mp_tac rta_taint_within >> impl_tac >- gvs[MEM, o1_run_state_ok_def] >> strip_tac >>
+  `reserved_intervals_wf C'.ctx_global_reserved` by fs[ctx_pass_stage_def, src_inv_of_def] >>
+  asm_rewrite_tac[src_inv_of_def] >> qexists_tac `lo` >> asm_rewrite_tac[]
 QED
 
 Theorem rta_stage_prefix:
