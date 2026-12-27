@@ -132,7 +132,8 @@ fun reach_fns C = ``functionInlinerContract$reachable_ctx ^C with ctx_functions 
    map.  SimplifyCFG's output keeps exactly those parts, so the pair's input
    analysis is read against the same code. *)
 val lowered_w =
-  ``\nm. ctx_write_param_set ^(reach_fns ``unit.cu_context``) nm INTER ^lowered_pmap nm``
+  ``\nm. set (ctx_write_params_with (ctx_ptr_param_list unit.cu_context)
+             ^(reach_fns ``unit.cu_context``) nm) INTER ^lowered_pmap nm``
 
 (* The O2 entry's instruction-count test, o2_unit_inst_count_check, per
    function: every function, not only reachable ones.  One antecedent for the
