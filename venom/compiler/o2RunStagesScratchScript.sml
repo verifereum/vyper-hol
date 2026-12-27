@@ -2334,7 +2334,29 @@ Triviality rta_events_revert_label:
   rtaDefs$is_revert_label fn s.vs_current_bb /\ ~s.vs_halted ==>
   gas_events_blocks n C fn s = []
 Proof
-  cheat
+  Cases_on `n` >- simp[Once gas_events_blocks_def] >>
+  strip_tac >>
+  `?bb inst. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+    bb.bb_instructions = [inst] /\ inst.inst_opcode = REVERT` by
+    (qpat_x_assum `rtaDefs$is_revert_label _ _` mp_tac >>
+     simp[rtaDefsTheory.is_revert_label_def] >> CASE_TAC >>
+     simp[rtaDefsTheory.is_simple_revert_block_def,LENGTH_EQ_NUM_compute] >>
+     strip_tac >>
+     qpat_x_assum `(HD _).inst_opcode = REVERT` mp_tac >>
+     qpat_assum `_.bb_instructions = [_]` (ONCE_REWRITE_TAC o single) >> simp[]) >>
+  `?u. run_block 0 C bb s = Abort Revert_abort u` by
+    (mp_tac (Q.INST [`n` |-> `0`,`ctx` |-> `C`,`u` |-> `s`]
+       (SPEC_ALL rta_run_empty_revert)) >>
+     simp[Once run_blocks_unfold] >>
+     Cases_on `run_block 0 C bb s` >> simp[] >>
+     CASE_TAC >> simp[Once run_blocks_def]) >>
+  `run_block n' C bb s = Abort Revert_abort u` by
+    (irule venomExecPropsTheory.run_block_fuel_mono >> simp[] >> qexists_tac `0` >> simp[]) >>
+  simp[gasEventsBlockLockstepTheory.gas_events_blocks_run_block,phi_prefix_length_def,
+       eval_phis_no_phis] >>
+  mp_tac (Q.INST [`fuel` |-> `n'`, `C` |-> `C`, `owner` |-> `fn.fn_name`,`bb` |-> `bb`]
+    (Q.SPECL [`bb.bb_instructions`,`s`] midAc49SuffixTheory.gas_events_silent_list)) >>
+  simp[eval_phis_no_phis,phi_prefix_length_def,basic_block_component_equality]
 QED
 
 Triviality rta_events_equal:
