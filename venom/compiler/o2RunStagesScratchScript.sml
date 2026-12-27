@@ -2894,7 +2894,41 @@ Theorem ao_inserted_opcodes:
   ?x d. u.inst_operands = [Var x] /\ MEM d (fn_insts fn) /\
         is_comparator d.inst_opcode /\ MEM x d.inst_outputs
 Proof
-  cheat
+  strip_tac >>
+  drule list_rel_lookup_function >>
+  impl_tac >- (rpt gen_tac >> strip_tac >> gvs[fn_pass_step_def]) >>
+  disch_then (qspec_then `name` mp_tac) >> simp[optionTheory.OPTREL_def] >> strip_tac >>
+  drule_then assume_tac lowerDloadPtrStaticTheory.fn_pass_step_input_covers_fn >>
+  `MEM fn C.ctx_functions` by
+    (qpat_assum `lookup_function name C.ctx_functions = SOME fn` mp_tac >>
+     simp_tac bool_ss [lookup_function_def] >> metis_tac[FIND_MEM]) >>
+  `wf_function fn /\ fn_inst_wf fn` by
+    fs[fnScheduleContextShapeTheory.o1_ctx_shape_at_components, EVERY_MEM, o1_fn_shape_at_def] >>
+  `ssa_form fn` by
+    (qpat_assum `EVERY (o2_fn_row_djmp_inv j) _`
+       (drule_then mp_tac o REWRITE_RULE [EVERY_MEM]) >>
+     Cases_on `j = 4` >> fs[o2_fn_row_djmp_inv_def, o2_fn_row_def, wf_ssa_def]) >>
+  `?P. o2_ptr_ok P fn` by
+    (qpat_assum `src_inv_of _ _ _ C vs` mp_tac >>
+     simp_tac (srw_ss()) [src_inv_of_def, ptr_discipline_of_run_ok, EVERY_MEM] >>
+     strip_tac >> qexists_tac `P` >>
+     qpat_assum `!f. MEM f C.ctx_functions ==> _` (drule_then (ACCEPT_TAC o CONJUNCT1))) >>
+  qabbrev_tac `f0 = ao_offset_function fn` >>
+  Cases_on `FOLDL (ao_visit (range_analyze fn) (ao_compute_fn_iszero_targets f0))
+    (f0,s) (ao_places f0)` >> rename1 `FOLDL _ _ _ = (mid,t)` >>
+  `fn' = ao_post_flip_cmp_function mid` by
+    gvs[fn_pass_step_def, execute_configured_fn_pass_def, fn_pass_output_def,
+        algebraicOptDefsTheory.ao_transform_function_supply_def, Abbr `f0`] >>
+  qpat_x_assum `MEM u (fn_insts fn')` mp_tac >>
+  simp[algebraicOptSsaCmpProofsTheory.ao_post_cmp_function_insts, MEM_MAP] >>
+  disch_then (qx_choose_then `v` strip_assume_tac) >>
+  `~MEM v.inst_id (MAP (\i. i.inst_id) (fn_insts fn))` by
+    fs[algebraicOptShapeProofsTheory.ao_post_flip_cmp_inst_shape] >>
+  mp_tac (Q.INST [`u` |-> `v`, `g` |-> `mid`]
+    o2AlgebraicAlignmentScratchTheory.ao_fold_inserted_opcodes) >>
+  impl_tac >- (qunabbrev_tac `f0` >> asm_rewrite_tac[]) >>
+  strip_tac >> fs[o2AlgebraicAlignmentScratchTheory.ao_post_flip_cmp_inst_operands,
+                  is_comparator_def] >> qexists_tac `d` >> simp[]
 QED
 
 (* The target steps inside the chunk; the source waits. *)

@@ -1500,7 +1500,7 @@ Proof
   impl_tac >- (conj_tac >- (rpt gen_tac >> disch_then (fn h => qpat_assum `!x u. MEM u front /\ _ ==> _` (fn rule => ACCEPT_TAC (MATCH_MP rule h)))) >> first_assum ACCEPT_TAC) >> asm_simp_tac bool_ss [EVERY_CONJ, EVERY_MEM, GSYM CONJ_ASSOC, cj 1 PULL_FORALL, AND_IMP_INTRO, combinTheory.o_DEF, MAP_APPEND, MAP, FLAT_APPEND, FLAT, APPEND_NIL] >> simp_tac (srw_ss()) []
 QED
 
-Triviality ao_fold_inserted_opcodes:
+Theorem ao_fold_inserted_opcodes:
   wf_function fn /\ fn_inst_wf fn /\ ssa_form fn /\ o2_ptr_ok P fn /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
   FOLDL (ao_visit (range_analyze fn) (ao_compute_fn_iszero_targets ^offsets))
