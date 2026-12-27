@@ -4,7 +4,7 @@
  *)
 Theory o2LateRowJoinScratch
 Ancestors
-  ptrStaticDiscipline
+  ptrStaticDiscipline o2PtrAddr
   o2DynRootsDefs o2LateRow o2PtrRow o2FnRowCheck o1PassContract o2PassContract unitShapeDefs
   venomPassSchedule venomPassDispatcher venomFnScheduleRunner irSupply
   fmpRestoreCheck pointerConfinedDefs ptrDiscipline venomInst list
@@ -12,22 +12,6 @@ Ancestors
   o2LateFmp lowerDloadPtrStatic
   o2LateMakeSsa o2LatePhiElim o2LateSccp o2LateSimplifyCfg o2LateMemMerge
   firstRepeatMakeSsaRetained
-
-Theorem o2_ptr_ok_addr_only_at_entry[local]:
-  o2_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
-  MEM (Var v) inst.inst_operands /\ v IN fn_pv P fn /\
-  inst.inst_opcode <> SETFMP /\ inst.inst_opcode <> INVOKE /\
-  ~is_pointer_preserving_op inst.inst_opcode /\
-  inst.inst_opcode <> LT /\ inst.inst_opcode <> GT ==>
-  ptr_addr_only v inst
-Proof
-  strip_tac >>
-  `ptr_use_o2_ok P (fn_pv P fn) inst` by
-    (fs[o2_ptr_ok_def] >>
-     qpat_x_assum `!i. MEM i (fn_insts fn) ==> _` (qspec_then `inst` mp_tac) >>
-     simp[]) >>
-  fs[ptr_use_o2_ok_def]
-QED
 
 Theorem o2_ptr_ok_entry_exclusions[local]:
   o2_ptr_ok P fn ==>
