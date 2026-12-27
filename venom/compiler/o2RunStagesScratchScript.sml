@@ -85,6 +85,7 @@ Ancestors
   functionInlinerRestoreDiscipline[qualified] venomInstructionPositionProps allocaRemapSSA
   phiOrigins[qualified] o2LatePhiElim[qualified] makeSsaOrderDecodeWindow[qualified]
   concretizeLayoutBlockPairing[qualified] simplifyCfgStruct[qualified]
+  o2AlgebraicAlignmentScratch[qualified]
 Libs o2RunGasPrefixLib
 
 open o2RunGasPrefixLib
