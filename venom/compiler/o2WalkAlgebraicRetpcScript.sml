@@ -454,6 +454,23 @@ Proof
   simp[fn_insts_def]
 QED
 *)
+Theorem ao_retpc_visit_input[local]:
+  FILTER (retpc_writer fn) (fn_insts g) = FILTER (retpc_writer fn) (fn_insts fn) /\
+  EVERY (retpc_return fn) (fn_insts g) /\ EVERY (retpc_use_from fn) (fn_insts g) /\
+  EVERY inst_wf (fn_insts g) /\ MEM i (fn_insts g) /\
+  (!v. retpc_var fn v ==> MEM v s.irs_used_vars) /\
+  ao_alloc_fresh s = (fr,t) ==>
+  (retpc_writer fn i ==> MEM i (fn_insts fn)) /\ inst_wf i /\
+  retpc_return fn i /\ retpc_use_from fn i /\ fr "xor" = fr "not" /\
+  ~retpc_var fn (SND (fr "not")) /\ ~retpc_var fn (SND (fr "iz"))
+Proof
+  strip_tac >> drule ao_alloc_fresh_props >> strip_tac >>
+  `retpc_writer fn i ==> MEM i (fn_insts fn)` by
+    (qpat_x_assum `FILTER _ _ = FILTER _ _` (mp_tac o AP_TERM ``MEM (i:instruction)``) >>
+     asm_simp_tac bool_ss [MEM_FILTER] >> metis_tac[]) >>
+  fs[EVERY_MEM] >> rpt conj_tac >> metis_tac[]
+QED
+
 Theorem ao_main_retpc_frame[local]:
   fn_inst_wf fn /\ retpc_shape_ok fn /\ opaque_use_ok fn /\ reachable_fn fn = fn /\
   fn_inst_ids_distinct fn /\
@@ -466,7 +483,129 @@ Theorem ao_main_retpc_frame[local]:
   FILTER (retpc_writer fn) (fn_insts mid) = FILTER (retpc_writer fn) (fn_insts fn) /\
   EVERY (retpc_return fn) (fn_insts mid) /\ EVERY (retpc_use_from fn) (fn_insts mid)
 Proof
-  cheat
+  strip_tac >>
+  qabbrev_tac `frame = \g. FILTER (retpc_writer fn) (fn_insts g) = FILTER (retpc_writer fn) (fn_insts fn) /\
+    EVERY (retpc_return fn) (fn_insts g) /\ EVERY (retpc_use_from fn) (fn_insts g)` >>
+  `!put u out g' u'. fn_inst_ids_distinct put /\ set out SUBSET set (fn_insts put) /\
+      frame put /\ EVERY inst_wf (fn_insts put) /\ ir_supply_inst_ok u /\
+      (!v. retpc_var fn v ==> MEM v u.irs_used_vars) /\
+      ao_cmp_flip_function_supply (dfg_build_function put) u out put = (g',u') ==>
+      frame g' /\ EVERY inst_wf (fn_insts g') /\ ir_supply_inst_ok u' /\
+      (!v. retpc_var fn v ==> MEM v u'.irs_used_vars)` by
+    (rpt gen_tac >> strip_tac >> conj_tac
+     >- (`!i. MEM i (fn_insts put) /\ retpc_writer fn i ==>
+              MEM i.inst_opcode [RETPC_PARAM; ASSIGN; PHI]` by
+           (gen_tac >> disch_then (CONJUNCTS_THEN2 assume_tac assume_tac) >>
+            `MEM i (FILTER (retpc_writer fn) (fn_insts put))` by simp[MEM_FILTER] >>
+            fs[Abbr `frame`, fn_inst_wf_def] >>
+            `MEM i (FILTER (retpc_writer fn) (fn_insts fn))` by metis_tac[] >> fs[MEM_FILTER] >>
+            metis_tac[ao_retpc_writer_source, fn_insts_MEM, MEM]) >>
+         `EVERY (\i. i.inst_opcode = ASSERT ==> LENGTH i.inst_operands = 1) (fn_insts put)` by
+           (fs[EVERY_MEM] >> rpt strip_tac >>
+            qpat_x_assum `!e. MEM e (fn_insts put) ==> inst_wf e` (qspec_then `i` mp_tac) >>
+            simp[inst_wf_def]) >>
+         fs[Abbr `frame`] >> drule_all (SIMP_RULE (srw_ss()) [] ao_cmp_retpc_frame) >> simp[])
+     >> drule ao_cmp_flip_function_supply_cases >> strip_tac >> fs[]
+     >> drule_all ao_cmp_named_supply_contract >> simp[SUBSET_DEF] >> strip_tac
+     >> simp[ao_cmp_flip_apply_fn_insts, EVERY_FLAT, EVERY_MAP, combinTheory.o_DEF]
+     >> simp[EVERY_MEM] >> rpt strip_tac >> rename1 `MEM _ (ao_cmp_flip_apply_inst _ _ _ i)`
+     >> `inst_wf i` by fs[EVERY_MEM]
+     >> drule_all ao_cmp_flip_apply_inst_wf >> simp[EVERY_MEM]) >>
+  drule ao_offset_function_insts >> strip_tac >>
+  `EVERY (\i. i.inst_opcode = ISZERO ==> MEM i (fn_insts fn)) (fn_insts fn0)` by
+    (simp[EVERY_MAP, combinTheory.o_DEF] >> simp[EVERY_MEM] >> rpt strip_tac >> drule_all ao_offset_retpc_frame >> simp[]) >>
+  `fn_inst_ids_distinct fn0 /\ EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts fn0)` by
+    (drule ao_offset_function_ids_outputs >> strip_tac >>
+     qpat_x_assum `fn0 = _` kall_tac >> qpat_x_assum `fn_insts fn0 = _` kall_tac >>
+     `EVERY (\id. id < s.irs_next_inst) (MAP (\i. i.inst_id) (fn_insts fn0))` by
+       (asm_simp_tac bool_ss [] >> simp[EVERY_MAP, ao_initial_inst_id_bound]) >> fs[EVERY_MAP, ao_fn_inst_ids_distinct_alt]) >>
+  qpat_x_assum `fn0 = _` kall_tac >>
+  mp_tac (Q.INST [`targets` |-> `ao_compute_fn_iszero_targets fn0`, `Q` |->
+    `\ps g u. frame g /\ EVERY inst_wf (fn_insts g) /\ ir_supply_inst_ok u /\
+      (!v. retpc_var fn v ==> MEM v u.irs_used_vars)`]
+    (Q.SPECL [`ao_places fn0`, `fn0`, `s`, `mid`, `t`] ao_fold_ids)) >>
+  impl_tac >-
+    (asm_simp_tac bool_ss [] >> conj_tac
+     >- (rpt gen_tac >> strip_tac >> rename1 `ao_visit _ _ (g,u0) p = (g',u2)` >> PairCases_on `p` >>
+         Cases_on `FIND (\i. i.inst_id = p2) (fn_insts g)` >- fs[ao_visit_def] >>
+         rename1 `FIND _ _ = SOME i` >> drule FIND_MEM >> drule FIND_P >> strip_tac >> strip_tac >>
+         Cases_on `ao_alloc_fresh u0` >> rename1 `ao_alloc_fresh u0 = (fr,u)` >>
+         qabbrev_tac `live = ao_live_targets (dfg_build_function g) (ao_compute_fn_iszero_targets fn0)` >>
+         qabbrev_tac `d = dfg_build_function (ao_put p2 [ao_resolve_iszero_inst live i] g)` >>
+         qabbrev_tac `out = ao_transform_inst d ra p0 p1 live fr i` >>
+         qabbrev_tac `put = ao_put p2 out g` >>
+         `fn_insts put = FLAT (MAP (\j. if j.inst_id = p2 then out else [j]) (fn_insts g))` by
+           simp[Abbr `put`, ao_put_def, fn_insts_def, venomFnInstsProofsTheory.fn_insts_blocks_flat,
+             MAP_MAP_o, combinTheory.o_DEF, MAP_FLAT, rich_listTheory.FLAT_FLAT] >>
+         `fn_inst_ids_distinct put /\ set out SUBSET set (fn_insts put)` by
+           (simp[Abbr `put`, SUBSET_DEF, MEM_FLAT, MEM_MAP] >> conj_tac
+            >- (irule ao_put_ids_distinct >> drule ao_alloc_fresh_props >> strip_tac >>
+                simp[Abbr `out`] >> metis_tac[ao_transform_inst_layout])
+            >> rpt strip_tac >> qexists_tac `out` >> simp[] >> qexists_tac `i` >> fs[]) >>
+         `ao_cmp_flip_function_supply (dfg_build_function put) u out put = (g',u2)` by
+           (fs[ao_visit_def, GSYM markerTheory.Abbrev_def] >> metis_tac[ao_visit_flip_dfg]) >>
+         `set live SUBSET set (ao_compute_iszero_targets (fn_insts fn0))` by
+           simp[Abbr `live`, ao_compute_fn_iszero_targets_def, ao_live_targets_subset] >>
+         qpat_assum `Abbrev (frame = _)` (fn th =>
+           qpat_x_assum `frame g` (strip_assume_tac o
+             SIMP_RULE bool_ss [REWRITE_RULE [markerTheory.Abbrev_def] th])) >>
+         drule_all ao_retpc_visit_input >> strip_tac >>
+         drule_all ao_alloc_fresh_contract >> strip_tac >>
+         `FILTER (retpc_writer fn) out = FILTER (retpc_writer fn) [i] /\
+           EVERY (retpc_return fn) out /\ EVERY (retpc_use_from fn) out` by
+           (mp_tac (Q.INST [`fn` |-> `fn`, `i` |-> `i`, `dfg` |-> `d`,
+              `fr` |-> `fr`, `idx` |-> `p1`, `insts` |-> `fn_insts fn0`,
+              `lbl` |-> `p0`, `ra` |-> `ra`, `targets` |-> `live`, `chunk` |-> `out`]
+              ao_transform_inst_retpc_frame) >>
+            impl_tac >- (asm_simp_tac bool_ss [Abbr `out`] >>
+                         rpt conj_tac >> first_assum ACCEPT_TAC) >>
+            simp[]) >>
+         `EVERY inst_wf out` by
+           (simp[Abbr `out`] >> irule ao_transform_inst_wf >> asm_simp_tac bool_ss [] >>
+            qexists_tac `fn_insts fn0` >> simp[]) >>
+         `frame put /\ EVERY inst_wf (fn_insts put)` by
+           (mp_tac (Q.INST [`P` |-> `retpc_writer fn`, `Q` |-> `retpc_return fn`,
+              `R` |-> `\j. retpc_use_from fn j /\ inst_wf j`,
+              `tr` |-> `\j. if j.inst_id = p2 then out else [j]`]
+              (ISPEC ``fn_insts g`` ao_retpc_frame_concat)) >>
+            impl_tac
+            >- (qx_gen_tac `j` >> strip_tac >> BETA_TAC >> IF_CASES_TAC
+                >- (`j = i` by metis_tac[ao_fn_inst_id_injective] >>
+                    asm_simp_tac bool_ss [EVERY_CONJ]) >>
+                map_every (fn pat => qpat_assum pat
+                   (mp_tac o Q.SPEC `j` o REWRITE_RULE [EVERY_MEM]))
+                  [`EVERY (\i. retpc_return fn i) (fn_insts g)`,
+                   `EVERY (\i. retpc_use_from fn i) (fn_insts g)`,
+                   `EVERY inst_wf (fn_insts g)`] >>
+                asm_simp_tac bool_ss [EVERY_DEF]) >>
+            asm_simp_tac bool_ss [Abbr `frame`, EVERY_CONJ]) >>
+         first_x_assum irule >> qexistsl_tac [`out`, `put`, `u`] >>
+         asm_simp_tac bool_ss [MEM]) >>
+     `FILTER (retpc_writer fn o ao_handle_offset_inst) (fn_insts fn) =
+        FILTER (retpc_writer fn) (fn_insts fn)` by
+       (simp[FILTER_EQ, combinTheory.o_DEF] >> metis_tac[ao_offset_retpc_frame]) >>
+     `FILTER (retpc_writer fn) (fn_insts fn0) = FILTER (retpc_writer fn) (fn_insts fn)` by
+       (asm_simp_tac bool_ss [FILTER_MAP] >>
+        GEN_REWRITE_TAC RAND_CONV empty_rewrites [GSYM MAP_ID] >>
+        irule MAP_CONG >> simp[MEM_FILTER] >> metis_tac[ao_offset_retpc_frame]) >>
+     `EVERY (retpc_return fn) (fn_insts fn)` by
+       (simp_tac bool_ss [EVERY_MEM] >> qx_gen_tac `i` >> strip_tac >>
+        qpat_assum `retpc_shape_ok fn`
+          (mp_tac o Q.SPEC `i` o cj 1 o REWRITE_RULE [retpc_shape_ok_def]) >>
+        asm_simp_tac bool_ss []) >>
+     asm_simp_tac bool_ss [Abbr `frame`, EVERY_MAP, combinTheory.o_DEF] >>
+     simp_tac bool_ss [EVERY_MEM] >>
+     rpt conj_tac
+     >- (qx_gen_tac `i` >> disch_tac >> drule_all ao_offset_retpc_frame >>
+         qpat_assum `EVERY (\i. retpc_return fn i) (fn_insts fn)`
+           (mp_tac o Q.SPEC `i` o REWRITE_RULE [EVERY_MEM]) >>
+         asm_simp_tac bool_ss [])
+     >- (rpt gen_tac >> disch_tac >> drule_all ao_offset_retpc_frame >> simp[])
+     >- (rpt gen_tac >> disch_tac >> irule ao_handle_offset_inst_wf >>
+         qpat_x_assum `MEM _ (fn_insts fn)` (strip_assume_tac o REWRITE_RULE [fn_insts_MEM]) >>
+         qpat_assum `fn_inst_wf fn` (drule_all o REWRITE_RULE [fn_inst_wf_def]) >> simp[]) >>
+     rpt strip_tac >> drule_all retpc_var_supply_member >> simp[]) >>
+  simp[Abbr `frame`]
 QED
 
 Theorem ao_post_cmp_chunk_retpc_frame[local]:
