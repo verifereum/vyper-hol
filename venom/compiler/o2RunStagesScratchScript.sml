@@ -1014,6 +1014,94 @@ QED
      supply part (2026-12-19 walk step ruling), which threads
      ir_supply_inst_ok from the initial supply through every step;
    - outputs unset at entry: every frame starts with no variables. *)
+Overload ao_opcode_counts[local] = ``
+  \g g'.
+    (EXISTS (\i. i.inst_opcode = DALLOCA) (fn_insts g') ==>
+     EXISTS (\i. i.inst_opcode = DALLOCA) (fn_insts g)) /\
+    LENGTH (FILTER (\i. i.inst_opcode = DLOAD) (fn_insts g')) <=
+    LENGTH (FILTER (\i. i.inst_opcode = DLOAD) (fn_insts g))``
+
+Triviality ao_visit_opcode_counts:
+  fn_inst_ids_distinct g /\ EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts g) /\
+  EVERY inst_wf (fn_insts g) /\
+  ao_visit ra (ao_compute_fn_iszero_targets f0) (g,s) p = (g',s') ==>
+  EVERY inst_wf (fn_insts g') /\ ao_opcode_counts g g'
+Proof
+  cheat
+QED
+
+Triviality ao_map_counted_opcodes:
+  (!i. i.inst_opcode <> DALLOCA ==> (m i).inst_opcode <> DALLOCA) /\
+  (!i. i.inst_opcode <> DLOAD ==> (m i).inst_opcode <> DLOAD) /\
+  fn_insts g = MAP m (fn_insts f) ==> ao_opcode_counts f g
+Proof
+  strip_tac >> simp[EVERY_MAP, rich_listTheory.FILTER_MAP, combinTheory.o_DEF] >> conj_tac
+  >- (simp[EXISTS_MEM, MEM_MAP, PULL_EXISTS] >> metis_tac[]) >>
+  irule LENGTH_FILTER_LEQ_MONO >> metis_tac[]
+QED
+
+Triviality ao_fn_opcode_counts:
+  o1_fn_shape_at ShapeO2 C f /\
+  fn_pass_step rpolicy (CFP_Simple VP_AlgebraicOptimization) observed s f out ==>
+  ao_opcode_counts f out.fpo_function
+Proof
+  strip_tac >> drule lowerDloadPtrStaticTheory.fn_pass_step_input_covers_fn >> strip_tac >>
+  `wf_function f /\ fn_inst_wf f` by fs[o1_fn_shape_at_def] >>
+  qabbrev_tac `f0 = ao_offset_function f` >>
+  `fn_insts f0 = MAP ao_handle_offset_inst (fn_insts f)` by
+    simp[Abbr `f0`, algebraicOptMainShapeProofsTheory.ao_offset_function_insts] >>
+  `ao_opcode_counts f f0` by
+    (irule ao_map_counted_opcodes >> qexists_tac `ao_handle_offset_inst` >>
+     simp[] >> conj_tac >> gen_tac >> Cases_on `i.inst_opcode = ADD` >>
+     simp[algebraicOptDefsTheory.ao_handle_offset_inst_def] >> rpt CASE_TAC >> gvs[]) >>
+  Cases_on `FOLDL (ao_visit (range_analyze f) (ao_compute_fn_iszero_targets f0)) (f0,s) (ao_places f0)` >>
+  rename1 `FOLDL _ _ _ = (mid,t)` >>
+  `out.fpo_function = ao_post_flip_cmp_function mid` by
+    gvs[fn_pass_step_def, execute_configured_fn_pass_def, fn_pass_output_def, algebraicOptDefsTheory.ao_transform_function_supply_def, Abbr `f0`] >>
+  `ao_opcode_counts f0 mid` by
+    (mp_tac (Q.SPECL [`ao_places f0`, `f0`, `s`, `mid`, `t`] (Q.INST
+       [`Q` |-> `\ps g s. EVERY inst_wf (fn_insts g) /\ ao_opcode_counts f0 g`,
+        `ra` |-> `range_analyze f`, `targets` |-> `ao_compute_fn_iszero_targets f0`]
+       algebraicOptShapeProofsTheory.ao_fold_ids)) >> impl_tac >- (simp_tac bool_ss [] >> conj_tac
+     >- (rpt strip_tac >> drule_all_then strip_assume_tac ao_visit_opcode_counts >>
+         metis_tac[arithmeticTheory.LESS_EQ_TRANS]) >>
+     simp[EVERY_MAP, MAP_MAP_o, combinTheory.o_DEF, algebraicOptShapeProofsTheory.ao_handle_offset_inst_shape,
+       algebraicOptSupplyProofsTheory.ao_fn_inst_ids_distinct_alt] >>
+     imp_res_tac algebraicOptSupplyProofsTheory.ao_initial_inst_id_bound >> fs[EVERY_MAP] >>
+     conj_tac >- simp[algebraicOptSupplyProofsTheory.ao_initial_inst_ids_distinct] >>
+     simp[EVERY_MEM] >> rpt strip_tac >> irule algebraicOptMainShapeProofsTheory.ao_handle_offset_inst_wf >>
+     fs[fn_inst_wf_def] >> metis_tac[venomFnInstsProofsTheory.fn_insts_mem_block]) >> simp[]) >>
+  `ao_opcode_counts mid out.fpo_function` by
+    (irule ao_map_counted_opcodes >> qexists_tac `ao_post_flip_cmp_inst` >>
+     simp[algebraicOptSsaCmpProofsTheory.ao_post_cmp_function_insts] >>
+     conj_tac >> gen_tac >> disch_tac >> irule o2ScfgOpcodeAbsenceAlgebraicTheory.post_flip_cmp_opcode_absence >> simp[]) >>
+  metis_tac[arithmeticTheory.LESS_EQ_TRANS]
+QED
+
+Triviality ao_ctx_opcode_counts:
+  !fs gs. LIST_REL ao_opcode_counts fs gs ==>
+  (EXISTS (\f. EXISTS (\i. i.inst_opcode = DALLOCA) (fn_insts f)) gs ==>
+   EXISTS (\f. EXISTS (\i. i.inst_opcode = DALLOCA) (fn_insts f)) fs) /\
+  SUM (MAP (\f. LENGTH (FILTER (\i. i.inst_opcode = DLOAD) (fn_insts f))) gs) <=
+  SUM (MAP (\f. LENGTH (FILTER (\i. i.inst_opcode = DLOAD) (fn_insts f))) fs)
+Proof
+  Induct >> Cases_on `gs` >> simp[] >> rpt strip_tac >> res_tac >>
+  metis_tac[arithmeticTheory.LESS_EQ_LESS_EQ_MONO]
+QED
+
+Theorem ao_no_new_dalloca:
+  ctx_pass_stage rpolicy (CFP_Simple VP_AlgebraicOptimization) view C C' /\
+  o1_ctx_shape_at ShapeO2 C /\
+  ^(ok_supply_steps ``CFP_Simple VP_AlgebraicOptimization`` ``C:venom_context`` ``C':venom_context``) ==>
+  (ctx_has_dalloca C' ==> ctx_has_dalloca C) /\
+  ctx_dload_count C' <= ctx_dload_count C
+Proof
+  strip_tac >> simp[ctx_has_dalloca_def, lowerDloadDefsTheory.ctx_dload_count_def] >>
+  irule ao_ctx_opcode_counts >> fs[LIST_REL_EL_EQN, fnScheduleContextShapeTheory.o1_ctx_shape_at_components, EVERY_EL] >>
+  rpt strip_tac >> `n < LENGTH C.ctx_functions` by fs[] >>
+  res_tac >> drule_all ao_fn_opcode_counts >> simp[]
+QED
+
 Theorem ao_stage_fmp_free:
   ^(mk_imp (fst (dest_imp ao_run_stage_term),
       ``EVERY (\f. f.fn_eom = NONE) C'.ctx_functions /\ fmp_free_ctx C'``))
