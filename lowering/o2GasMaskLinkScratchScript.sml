@@ -14,6 +14,7 @@ Ancestors
   o2GasMaskProjectionScratch[qualified,ignore_grammar]
   o2StoppedSelectionScratch[qualified,ignore_grammar]
   gasFocusWalkInventoryReplay[qualified,ignore_grammar]
+  createExcuseOutcome[qualified,ignore_grammar]
   o2SourceCutClausesScratch[qualified,ignore_grammar]
   gasReadingsMaskScratch
   o2IdleFwdDriver o2IdleFwdTexts o2CompileEntry e2eModsDefs e2eDefs e2eEntry
@@ -127,6 +128,12 @@ val (inventory, raw_fits, raw_ahead) =
       |> dest_forall |> snd |> dest_imp |> snd |> dest_conj
   in (inventory, raw_fits, raw_ahead) end;
 
+(* O1's code-end fact and O2's, both at venom_context. *)
+val code_end_shape =
+  let val at_ctx = inst [alpha |-> ``:venom_context``]
+  in at_ctx ``code_end_offset_ok`` |-> at_ctx ``code_end_offset_ok_at ShapeO2``
+  end;
+
 (* What O1's focus_stopped_filling_replay_for concludes, at the O2 walk: DFT's
    input is 58.  replay_filled has an oracle for the runs at 58 and 59 and the
    lowered fact at 60, without O1's two clauses on visited states.
@@ -154,7 +161,7 @@ val (replay_filled, replay_trace) =
                 (DROP (SUC k) o2_fn_passes)``,
       ``o1_ctx_shape`` |-> ``o1_ctx_shape_at ShapeO2``,
       ``o1_fn_row`` |-> ``o2_fn_row_djmp_inv``,
-      ``code_end_offset_ok`` |-> ``code_end_offset_ok_at ShapeO2``]
+      code_end_shape]
     val _ = List.all (fn {redex,...} => can (find_term (aconv redex)) trace) shape
       orelse raise Fail "an O1 constant was not found"
   in
@@ -1194,6 +1201,24 @@ val replay_result = gas_stopped_replay_own_at
 
 val source_start = ``vs0 with <|vs_gas_readings := rs; vs_fmp := fmp;
                                 vs_initial_fmp := fmp|>``;
+
+(* The frame of a call whose run at 60 first breaks the lowered memory fact at a
+   create's halt window ends exceptionally: O1's text at the O2 pipeline. *)
+val outcome_text =
+  let
+    val landed = concl createExcuseOutcomeTheory.call_create_window_frame_outcome
+    val to_o2 = [
+      ``o1PipelineCorrect$o1_pipeline`` |-> ``o2_unit_pipeline``,
+      code_end_shape]
+    val _ = List.all (fn {redex,...} => can (find_term (aconv redex)) landed) to_o2
+      orelse raise Fail "an O1 constant was not found"
+  in subst to_o2 landed end;
+
+Theorem o2_call_create_window_frame_outcome:
+  ^outcome_text
+Proof
+  cheat
+QED
 
 (* The walk at a call that is not static, with the source's readings rs tied to
    the readings rds at 58: rds is rs without the deleted events' readings.  The
