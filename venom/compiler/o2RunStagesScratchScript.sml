@@ -1818,6 +1818,61 @@ QED
 Overload "ao_djmp_source_steps"[local] = ``
   \C i s. i.inst_opcode = DJMP ==> !fuel e. step_inst fuel C i s <> Error e``;
 
+Triviality ao_image_lookup_step:
+  !fs gs.
+    LIST_REL (\f g. ?observed sp out.
+      fn_pass_step rpolicy (CFP_Simple VP_AlgebraicOptimization) observed sp f out /\
+      ir_supply_inst_ok sp /\ out.fpo_function = g) fs gs ==>
+    !name f g.
+      lookup_function name fs = SOME f /\ lookup_function name gs = SOME g ==>
+      ?observed sp out.
+        fn_pass_step rpolicy (CFP_Simple VP_AlgebraicOptimization) observed sp f out /\
+        ir_supply_inst_ok sp /\ out.fpo_function = g
+Proof
+  Induct_on `fs` >> Cases_on `gs` >> simp[lookup_function_def, FIND_thm] >>
+  rpt strip_tac >>
+  rename1 `fn_pass_step _ _ _ _ src out` >>
+  rename1 `out.fpo_function = dst` >>
+  `dst.fn_name = src.fn_name` by
+    (qpat_assum `fn_pass_step _ _ _ _ _ _`
+       (strip_assume_tac o PURE_REWRITE_RULE [fn_pass_step_def]) >>
+     qpat_assum `out.fpo_function = dst` (fn eq =>
+       qpat_assum `out.fpo_function.fn_name = src.fn_name` (ACCEPT_TAC o REWRITE_RULE [eq]))) >>
+  Cases_on `src.fn_name = name` >> fs[]
+  >- (qexistsl_tac [`observed`,`sp`,`out`] >> asm_rewrite_tac[]) >>
+  first_x_assum irule >> qexistsl_tac [`t`, `name`] >> asm_rewrite_tac[lookup_function_def]
+QED
+
+Triviality ao_image_chunks:
+  ao_place_inv C f0 s0 truthy flipped [] g supply ==>
+  ?cs. !lbl bb b.
+    lookup_block lbl f0.fn_blocks = SOME bb /\ lookup_block lbl g.fn_blocks = SOME b ==>
+    b.bb_instructions = FLAT (cs lbl) /\
+    LIST_REL (\i c. ao_place C f0 s0 (ao_value_rel truthy flipped) bb i c /\
+                    (LAST c).inst_id = i.inst_id) bb.bb_instructions (cs lbl)
+Proof
+  strip_tac >> qpat_assum `ao_place_inv _ _ _ _ _ _ _ _`
+    (strip_assume_tac o SIMP_RULE bool_ss
+      [MAP, MEM, algebraicOptFoldStepScratchTheory.ao_place_inv_def,
+       algebraicOptFoldStepScratchTheory.ao_fold_shape_def]) >>
+  qabbrev_tac `R = \bb b. b.bb_label = bb.bb_label /\ ?chunks.
+    b.bb_instructions = FLAT chunks /\
+    LIST_REL (\i chunk. ao_place C f0 s0 (ao_value_rel truthy flipped) bb i chunk)
+      bb.bb_instructions chunks` >>
+  `LIST_REL R f0.fn_blocks g.fn_blocks` by simp[Abbr `R`, LIST_REL_CONJ] >>
+  `!bb b. R bb b ==> b.bb_label = bb.bb_label` by simp[Abbr `R`] >>
+  simp[GSYM SKOLEM_THM] >> gen_tac >>
+  Cases_on `lookup_block lbl f0.fn_blocks` >- (qexists_tac `[]` >> simp[]) >>
+  Cases_on `lookup_block lbl g.fn_blocks` >- (qexists_tac `[]` >> simp[]) >>
+  mp_tac (Q.SPECL [`f0.fn_blocks`, `g.fn_blocks`, `R`, `lbl`]
+    branchOptCheckProofsTheory.lookup_block_LIST_REL) >> simp[] >>
+  fs[Abbr `R`] >> rpt strip_tac >>
+  rename1 `LIST_REL _ _.bb_instructions parts` >>
+  qexists_tac `parts` >> simp[] >>
+  irule LIST_REL_mono >> first_assum (irule_at Any) >>
+  rw[] >> fs[algebraicOptFoldStepScratchTheory.ao_place_def]
+QED
+
 (* The start of a run of a function and of its image: rows entry and call. *)
 Theorem ao_fn_image_exists:
   ^ao_in /\ lookup_function name C.ctx_functions = SOME fn /\
@@ -1825,7 +1880,72 @@ Theorem ao_fn_image_exists:
   ?truthy flipped g supply cs.
     ao_fn_image C fn s0 fn' truthy flipped g supply cs
 Proof
-  cheat
+  strip_tac >>
+  drule ao_image_lookup_step >>
+  disch_then (qspecl_then [`name`, `fn`, `fn'`] mp_tac) >>
+  impl_tac >- asm_rewrite_tac[] >>
+  disch_then (qx_choosel_then [`observed`,`sp`,`out`] strip_assume_tac) >>
+  `MEM fn C.ctx_functions` by (irule lookup_function_MEM >> goal_assum drule) >>
+  `o1_fn_shape_at ShapeO2 C fn /\ o2_fn_row_djmp_inv j fn` by
+    (fs[o1_ctx_shape_at_def, EVERY_MEM]) >>
+  `wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ all_reachable fn /\
+   EVERY o2_label_positions_ok (fn_insts fn)` by
+    (drule o1_fn_shape_at_o2_label_positions_ok >> strip_tac >>
+     fs[o1_fn_shape_at_def, o2_fn_row_djmp_inv_def, o2_fn_row_def] >>
+     Cases_on `j = 4` >> fs[]) >>
+  drule lowerDloadPtrStaticTheory.fn_pass_step_input_covers_fn >> strip_tac >>
+  qabbrev_tac `f0 = ao_offset_function fn` >>
+  qabbrev_tac `ra = range_analyze fn` >>
+  Cases_on `FOLDL (ao_visit ra (ao_compute_fn_iszero_targets f0))
+    (f0,sp) (ao_places f0)` >> rename1 `FOLDL _ _ _ = (mid,sp1)` >>
+  `fn' = ao_post_flip_cmp_function mid` by
+    gvs[fn_pass_step_def, execute_configured_fn_pass_def, fn_pass_output_def,
+        algebraicOptDefsTheory.ao_transform_function_supply_def, Abbr `f0`, Abbr `ra`] >>
+  `wf_function f0` by
+    (irule algebraicOptOffsetProofsTheory.ao_offset_function_well_formed >>
+     qexists_tac `fn` >> simp[Abbr `f0`]) >>
+  `wf_ssa f0` by
+    (irule algebraicOptOffsetProofsTheory.ao_offset_function_ssa >>
+     qexists_tac `fn` >> simp[Abbr `f0`]) >>
+  `fn_inst_wf f0` by
+    (irule algebraicOptMainShapeProofsTheory.ao_offset_function_inst_wf >>
+     qexists_tac `fn` >> simp[Abbr `f0`]) >>
+  `all_reachable f0` by
+    (irule algebraicOptOffsetProofsTheory.ao_offset_all_reachable >>
+     qexists_tac `fn` >> simp[Abbr `f0`]) >>
+  `EVERY o2_label_positions_ok (fn_insts f0)` by
+    (mp_tac (Q.SPECL [`fn`, `f0`]
+       algebraicOptMainShapeProofsTheory.ao_offset_function_label_contract) >>
+     impl_tac >- fs[Abbr `f0`] >> strip_tac >> first_assum ACCEPT_TAC) >>
+  `ir_supply_covers_fn sp f0` by
+    (irule algebraicOptOffsetProofsTheory.ao_offset_function_coverage >>
+     qexists_tac `fn` >> simp[Abbr `f0`]) >>
+  `ao_ranges_sound C f0 s0 ra` by
+    (simp[Abbr `f0`, Abbr `ra`] >>
+     mp_tac (Q.INST [`ctx` |-> `C`]
+       algebraicOptFoldStepScratchTheory.ao_offset_ranges_sound) >>
+     impl_tac >- fs[fn_entry_state_def, lookup_var_def] >> disch_then ACCEPT_TAC) >>
+  `ao_place_inv C f0 s0 {} {} (ao_places f0) f0 sp` by
+    (irule algebraicOptFoldStepScratchTheory.ao_place_inv_start >>
+     fs[fn_entry_state_def, lookup_var_def] >>
+     simp[Abbr `f0`, algebraicOptOffsetProofsTheory.ao_offset_entry_label]) >>
+  `ao_event_sites C f0 f0` by
+    (irule algebraicOptEntryScratchTheory.ao_event_sites_start >> fs[wf_function_def]) >>
+  `ao_visit_tracks C f0 s0 ra (K T)` by
+    (irule algebraicOptFoldStepScratchTheory.ao_visit_tracks_all >>
+     irule algebraicOptFoldStepScratchTheory.ao_visit_comparator_tracks) >>
+  qspecl_then [`ao_places f0`, `{}`, `{}`, `f0`, `sp`, `mid`, `sp1`] mp_tac
+    (Q.INST [`ctx` |-> `C`] algebraicOptFoldStepScratchTheory.ao_fold_tracks) >>
+  impl_tac >- asm_rewrite_tac[] >>
+  disch_then (qx_choosel_then [`truthy`,`flipped`] strip_assume_tac) >>
+  qspecl_then [`ao_places f0`, `{}`, `{}`, `f0`, `sp`, `mid`, `sp1`] mp_tac
+    (Q.INST [`ctx` |-> `C`] algebraicOptEntryScratchTheory.ao_fold_event_sites) >>
+  impl_tac >- asm_rewrite_tac[] >> disch_then assume_tac >>
+  drule ao_image_chunks >> disch_then (qx_choose_then `cs` assume_tac) >>
+  qexistsl_tac [`truthy`,`flipped`,`mid`,`sp1`,`cs`] >>
+  qpat_x_assum `Abbrev (f0 = _)`
+    (SUBST_ALL_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  rpt (first_assum ACCEPT_TAC ORELSE conj_tac)
 QED
 
 (* The stage step at AlgebraicOptimization runs the pass's function. *)
