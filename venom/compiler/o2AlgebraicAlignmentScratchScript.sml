@@ -1491,7 +1491,8 @@ Proof
   mp_tac ao_aligned_flip_front_member >> impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
   mp_tac (Q.INST [`i` |-> `src_inst`] ao_aligned_flip_last) >>
   impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp_tac (srw_ss()) [] >> first_assum ACCEPT_TAC) >>
-  disch_then (fn last => let val ([_,k], body) = strip_exists (concl last)
+  disch_then (fn last => let val (_, inner) = dest_exists (concl last)
+    val (k, body) = dest_exists inner
     val (eq, tail) = dest_conj body val (every, rel) = dest_conj tail
     in assume_tac last >> mp_tac (BETA_RULE (ISPECL
       [rand (rator every),mk_abs (k,rel),rator (lhand eq),rand (lhand eq),``front:instruction list``]
