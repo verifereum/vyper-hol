@@ -6,7 +6,7 @@ Ancestors
   abiEncoderWindowBytesMem abiEncoderWindowBytes abiEncoderWindowSequence
   abiEncoderWindowContract abiEncoderWindow abiEncoderRounding abiEncoderBytes
   abiBytestringCode representationCleanPtr reasonCopySourcePtr
-  fragGasSeqPtr bodyPtrDefs ptrCoverage ptrSafetyTransport ghostPcTransportPtr
+  fragGasSeqPtr bodyPtrDefs ptrSafetyTransport ghostPcTransportPtr
   exprLoweringProps loweringStateRelDefs memoryReadProps valueEncodingProps
   fragExec venomExecSemantics venomMemDefs venomState venomInst contractABI
   words list rich_list arithmetic finite_map pred_set

@@ -4,7 +4,7 @@ Ancestors
   convertScalarTyping exprSimConvert exprLowering exprLoweringProps exprSimDefs
   vyperTypeSystem vyperValue compileEnv vyperAST exprSimHyps
   vyperTyping vyperValueOperation valueEncoding integer_word venomExecSemantics
-  bodyPtrTypeBuiltinsUintClampSemantics venomState fragExec words arithmetic
+  venomState fragExec words arithmetic
   bodyPtrTypeBuiltinsScalarChecks varsExt emitHelper emitHelperProps rich_list
   venomInst list freshWrites exprSimHypsDefs finite_map convertScalarBytesRun
   convertScalarEncoding byte bodyPtrTypeBuiltinsScalarArithmetic

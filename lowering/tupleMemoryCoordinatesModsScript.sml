@@ -1,6 +1,6 @@
 (* Geometry of memory targets; the linked invariant supplies local typing. *)
 Theory tupleMemoryCoordinatesMods
-Ancestors tuplePlaceReachable tuplePlacePointerReady stateRelProj exprBodyPreProps
+Ancestors tuplePlacePointerReady stateRelProj exprBodyPreProps
   vyperTypeInvariants exprSimHypsDefs tuplePlaceGeometry bodySimAugPlaceLoad
   exprLoweringProps loweringPosts loweringStateRelDefs words finite_map exprSimProps
 

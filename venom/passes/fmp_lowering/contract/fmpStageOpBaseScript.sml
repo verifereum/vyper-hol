@@ -21,6 +21,33 @@ Ancestors
   fmpRestoreErase fmpRestoreEraseShape fmpRestoreErasePlan venomWf venomWfProps
   fmpStageControlLayout fmpRestoreEraseEntry fmpEntryRootPhase decodeStopReach[qualified]
 
+Theorem o1_static_inv_fmp_input_clauses:
+  o1_static_inv D C vs ==>
+    (?eom. max_live_eom C = SOME eom /\ mem_inv (static_mem_ok eom) C vs /\
+           (!entry out.
+              C.ctx_entry = SOME entry /\ lookup_function entry C.ctx_functions = SOME out ==>
+              (!lbl bound. FLOOKUP out.fn_bb_eom lbl = SOME bound ==> bound <= eom) /\
+              (!stk PG G tn fn inst s bound.
+                 frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
+                   vs C stk PG G tn fn inst s /\
+                 FLOOKUP out.fn_bb_eom
+                   (if stk = [] then s.vs_current_bb else (LAST stk).cf_state.vs_current_bb) =
+                   SOME bound ==>
+                 decode_stop G tn fn s \/ access_ok bound G fn inst s)) /\
+           ?P. EVERY (fn_static_o2_ptr_ok P) C.ctx_functions /\
+               !stk PG G tn fn inst s.
+                 frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
+                   vs C stk PG G tn fn inst s ==>
+                 ptr_state_ok eom G tn fn inst s \/ decode_stop G tn fn s) /\
+    taint_within F D C vs /\ fmp_free_ctx C
+Proof
+  PURE_REWRITE_TAC[o1_static_inv_def] >> strip_tac >>
+  conj_tac
+  >- (qexists_tac `eom` >> asm_rewrite_tac[] >>
+      qexists_tac `P` >> fs[EVERY_MEM] >> metis_tac[fn_static_ptr_ok_o2]) >>
+  asm_rewrite_tac[]
+QED
+
 (* Why: o1_inv 3 and o1_ctx_shape hold of every function, and
    o1_static_inv's access_ok/taint_ok of every frame_reachable point, at
    the eom fmp_stage_ctx names. *)
@@ -34,14 +61,16 @@ Theorem fmp_stage_frame_facts:
   ((frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s) ==>
    access_ok eom G fn inst s /\ taint_ok fn tn inst s) /\
-  ?P. EVERY (fn_static_ptr_ok P) C.ctx_functions
+  ?P. EVERY (fn_static_o2_ptr_ok P) C.ctx_functions
 Proof
   strip_tac >>
   `MEM fn C.ctx_functions` by metis_tac[concretizePtrOperationalOpcodesTheory.ptr_frame_context_membership] >>
   `MEM inst (fn_insts fn)` by
     (gvs[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >>
      metis_tac[MEM_EL]) >>
-  gvs[fmp_stage_ctx_def, o1_inv_def, o1_static_inv_def, o1_ctx_shape_def,
+  `o1_static_inv D C vs` by fs[fmp_stage_ctx_def, o1_inv_def] >>
+  drule o1_static_inv_fmp_input_clauses >> strip_tac >>
+  gvs[fmp_stage_ctx_def, o1_inv_def, o1_ctx_shape_def,
       o1_pre_def, fmp_free_ctx_def, o1_fn_row_def, EVERY_MEM, ptr_state_ok_def] >>
   metis_tac[]
 QED
@@ -58,7 +87,24 @@ Proof
 QED
 
 Theorem fmp_static_frame_access_ceiling:
-  o1_static_inv D C vs /\ max_live_eom C = SOME eom /\
+  ((?eom. max_live_eom C = SOME eom /\ mem_inv (static_mem_ok eom) C vs /\
+           (!entry out.
+              C.ctx_entry = SOME entry /\ lookup_function entry C.ctx_functions = SOME out ==>
+              (!lbl bound. FLOOKUP out.fn_bb_eom lbl = SOME bound ==> bound <= eom) /\
+              (!stk PG G tn fn inst s bound.
+                 frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
+                   vs C stk PG G tn fn inst s /\
+                 FLOOKUP out.fn_bb_eom
+                   (if stk = [] then s.vs_current_bb else (LAST stk).cf_state.vs_current_bb) =
+                   SOME bound ==>
+                 decode_stop G tn fn s \/ access_ok bound G fn inst s)) /\
+           ?P. EVERY (fn_static_o2_ptr_ok P) C.ctx_functions /\
+               !stk PG G tn fn inst s.
+                 frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
+                   vs C stk PG G tn fn inst s ==>
+                 ptr_state_ok eom G tn fn inst s \/ decode_stop G tn fn s) /\
+    taint_within F D C vs /\ fmp_free_ctx C) /\
+  max_live_eom C = SOME eom /\
   frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\
   (!seed. floor = SOME seed /\ seed < eom ==>
@@ -71,14 +117,14 @@ Proof
   strip_tac >> Cases_on `decode_stop G tn fn s` >> simp[] >>
   irule fmp_memory_ceiling_access >> conj_tac
   >~ [`access_ok eom G fn inst s`]
-  >- (fs[o1_static_inv_def, ptr_state_ok_def] >> metis_tac[]) >>
+  >- (fs[ptr_state_ok_def] >> metis_tac[]) >>
   rpt strip_tac >>
   qpat_assum `!seed. floor = SOME seed /\ seed < eom ==> _`
     (qspec_then `seed` mp_tac) >> impl_tac >- simp[] >> strip_tac >>
   qexists_tac `ending` >> simp[] >>
   drule decodeStopReachTheory.frame_reachable_while_unrestricted >> strip_tac >>
   drule frame_reachable_entry_frame >> strip_tac >>
-  fs[o1_static_inv_def] >> metis_tac[]
+  metis_tac[]
 QED
 
 Theorem fmp_stage_frame_access_ceiling:
@@ -90,10 +136,13 @@ Theorem fmp_stage_frame_access_ceiling:
   access_ok (fmp_memory_ceiling eom floor) G fn inst s
 Proof
   strip_tac >>
+  `o1_static_inv D C vs` by fs[fmp_stage_ctx_def, o1_inv_def] >>
+  drule_then assume_tac o1_static_inv_fmp_input_clauses >>
   mp_tac (Q.INST [`D` |-> `D`, `PG` |-> `PG`, `vs` |-> `vs`]
     fmp_static_frame_access_ceiling) >>
   impl_tac >-
-    (fs[fmp_stage_ctx_def, o1_inv_def] >> rpt strip_tac >>
+    (conj_tac >- first_assum ACCEPT_TAC >>
+     gvs[fmp_stage_ctx_def, o1_inv_def] >> rpt strip_tac >>
      qpat_x_assum `floor = SOME seed` SUBST_ALL_TAC >>
      drule fmp_locked_floor_entry_bound >> strip_tac >>
      drule fmp_entry_snapshot_source >> strip_tac >>
@@ -114,21 +163,21 @@ Proof
 QED
 
 Theorem fmp_static_use_retained:
-  fn_static_ptr_ok P fn /\ MEM inst (fn_insts fn) /\ inst.inst_opcode <> SETFMP ==>
-  ptr_use_static_ok P (fn_pv P fn) inst
+  fn_static_o2_ptr_ok P fn /\ MEM inst (fn_insts fn) /\ inst.inst_opcode <> SETFMP ==>
+  ptr_use_static_o2_ok P (fn_pv P fn) inst
 Proof
-  simp[fn_static_ptr_ok_def] >> rpt strip_tac >>
+  simp[fn_static_o2_ptr_ok_def] >> rpt strip_tac >>
   qpat_x_assum `!i. MEM i (fn_insts fn) ==> _` (qspec_then `inst` assume_tac) >>
   metis_tac[]
 QED
 
 Theorem static_invoke_prov_positions[local]:
-  ptr_use_static_ok P (fn_pv P fn) inst /\ inst.inst_opcode = INVOKE /\
+  ptr_use_static_o2_ok P (fn_pv P fn) inst /\ inst.inst_opcode = INVOKE /\
   decode_invoke inst = SOME (nm,ops) /\ FDOM G SUBSET fn_pv P fn ==>
   !k site. k < LENGTH (MAP (op_prov G) ops) /\
     EL k (MAP (op_prov G) ops) = SOME site ==> k IN P nm
 Proof
-  simp[ptr_use_static_ok_def] >> rpt strip_tac >> gvs[] >>
+  simp[ptr_use_static_o2_ok_def, ptr_addr_only_def] >> rpt strip_tac >> gvs[] >>
   gvs[EL_MAP] >>
   Cases_on `EL k ops` >> gvs[op_prov_def] >>
   `s IN fn_pv P fn` by (fs[SUBSET_DEF, FLOOKUP_DEF] >> metis_tac[]) >>
@@ -138,7 +187,7 @@ QED
 Theorem frame_reachable_static_prov_support[local]:
   !vs C stk PG G tn fn inst s.
   frame_reachable F vs C stk PG G tn fn inst s ==>
-  !P. EVERY (fn_static_ptr_ok P) C.ctx_functions ==>
+  !P. EVERY (fn_static_o2_ptr_ok P) C.ctx_functions ==>
   MEM fn C.ctx_functions /\ FDOM G SUBSET fn_pv P fn /\
   (!k site. k < LENGTH PG /\ EL k PG = SOME site ==> k IN P fn.fn_name) /\
   EVERY (\f. MEM f.cf_fn C.ctx_functions /\
@@ -162,7 +211,7 @@ Proof
       `MEM inst (fn_insts fn)` by
         (gvs[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >>
          metis_tac[MEM_EL]) >>
-      `ptr_use_static_ok P (fn_pv P fn) inst` by
+      `ptr_use_static_o2_ok P (fn_pv P fn) inst` by
         (irule fmp_static_use_retained >> fs[EVERY_MEM]) >>
       `fn'.fn_name = nm` by
         (fs[lookup_function_def] >> drule venomExecProofsTheory.FIND_P >> simp[]) >>
@@ -181,7 +230,7 @@ QED
 Theorem fmp_stage_prov_support:
   !vs C stk PG G tn fn inst s.
   frame_reachable F vs C stk PG G tn fn inst s ==>
-  !P. EVERY (fn_static_ptr_ok P) C.ctx_functions ==>
+  !P. EVERY (fn_static_o2_ptr_ok P) C.ctx_functions ==>
   FDOM G SUBSET fn_pv P fn /\
   (!k site. k < LENGTH PG /\ EL k PG = SOME site ==> k IN P fn.fn_name) /\
   EVERY (\f. FDOM f.cf_prov SUBSET fn_pv P f.cf_fn /\

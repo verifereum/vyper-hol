@@ -2,7 +2,7 @@ Theory functionInlinerSnapshotGraph
 Ancestors
   functionInlinerCandidateReach
   functionInlinerSiteShape functionInlinerOrigin functionInlinerContract
-  concretizeAnalysisOwnership
+  o2FunctionInlinerContract concretizeAnalysisOwnership
   fcgDefs fcgAnalysisProps venomInst venomWf venomFnInstsProofs
   unitShapeDefs o1PassContract o1FnScheduleDecompHelpers o1ScheduleDecompHelpers irSupply
   fmpAnalysisProps fmpLowerProps list relation
@@ -18,7 +18,7 @@ End
 Theorem snapshot_pending_transport[local]:
   G.ctx_functions = pre ++ caller::post /\
   H.ctx_functions = pre ++ out::post /\ out.fn_name = caller.fn_name /\
-  inliner_shape_ok G /\
+  inliner_shape_ok_at shape G /\
   (!nm. fcg_is_reachable (fcg_analyze H) nm ==>
         fcg_is_reachable (fcg_analyze G) nm) /\
   (!nm. nm <> k /\ fcg_is_reachable (fcg_analyze G) nm ==>
@@ -41,7 +41,7 @@ Proof
       metis_tac[]) >>
   strip_tac >>
   `fn.fn_name <> k` by
-    metis_tac[inliner_reachable_call_target_not_self] >>
+    metis_tac[inliner_reachable_call_target_not_self_at] >>
   fs[reachable_ctx_def, MEM_FILTER, MEM_APPEND] >>
   `fcg_is_reachable (fcg_analyze H) fn.fn_name` by metis_tac[] >>
   Cases_on `fn = caller` >> gvs[]
@@ -51,13 +51,13 @@ QED
 
 (* One productive replacement removes exactly its pending occurrence. Other
    reachable functions remain reachable, possibly via a copied call edge. *)
-Theorem inline_at_site_snapshot_transport:
+Theorem inline_at_site_snapshot_transport_at:
   inline_at_site reach callee sid G.ctx_functions ist = (fns,ist') /\
   G.ctx_functions = pre ++ caller::post /\ fns = pre ++ out::post /\
   inline_one_site caller callee sid ist = SOME (out,ist') /\
   MEM caller.fn_name reach /\
   EVERY (\nm. fcg_is_reachable (fcg_analyze G) nm) reach /\
-  inliner_shape_ok G /\ MEM callee (reachable_ctx G).ctx_functions /\
+  inliner_shape_ok_at shape G /\ MEM callee (reachable_ctx G).ctx_functions /\
   (!i. MEM i (fn_insts caller) /\ i.inst_opcode = INVOKE /\ i.inst_id <> sid ==>
        MEM i (fn_insts out)) /\
   (!i args. MEM i (fn_insts out) /\ i.inst_opcode = INVOKE /\
@@ -81,26 +81,27 @@ Proof
   `MEM caller (reachable_ctx G).ctx_functions` by
     (simp[reachable_ctx_def, MEM_FILTER, MEM_APPEND] >> metis_tac[EVERY_MEM]) >>
   `caller.fn_name <> callee.fn_name` by
-    metis_tac[inliner_reachable_call_target_not_self] >>
+    metis_tac[inliner_reachable_call_target_not_self_at] >>
   conj_tac
   >- (`callee <> caller` by metis_tac[] >>
       qpat_x_assum `MEM callee (reachable_ctx G).ctx_functions` mp_tac >>
       simp[reachable_ctx_def, MEM_FILTER, MEM_APPEND] >> metis_tac[]) >>
-  `ctx_wf G` by metis_tac[inliner_shape_ctx_wf] >>
+  `ctx_wf G` by metis_tac[inliner_shape_ctx_wf_at] >>
   `ctx_inst_ids_distinct G /\ fn_inst_ids_distinct caller` by
-    (qpat_x_assum `inliner_shape_ok G` mp_tac >>
-     simp[inliner_shape_ok_def, EVERY_MEM, wf_function_def, MEM_APPEND] >>
+    (Cases_on `shape` >>
+     fs[inliner_shape_ok_at_def, inliner_shape_ok_def, EVERY_MEM, wf_function_def, MEM_APPEND] >>
      metis_tac[]) >>
   `!nm. nm <> callee.fn_name ==>
        (fcg_is_reachable (fcg_analyze H) nm <=> fcg_is_reachable (fcg_analyze G) nm)` by
-    (rpt strip_tac >> simp[Abbr `H`] >> irule inline_at_site_reachable_other >>
+    (rpt strip_tac >> simp[Abbr `H`] >> irule inline_at_site_reachable_other_at >>
      metis_tac[]) >>
   `!nm. fcg_is_reachable (fcg_analyze H) nm ==>
         fcg_is_reachable (fcg_analyze G) nm` by
-    (simp[Abbr `H`] >> metis_tac[inline_at_site_reachable_name]) >>
+    (simp[Abbr `H`] >> metis_tac[inline_at_site_reachable_name_at]) >>
   conj_tac >- first_assum ACCEPT_TAC >>
   irule snapshot_pending_transport >>
-  simp[] >> qexistsl_tac [`caller`, `out`, `post`, `pre`] >>
+  simp[] >> reverse conj_tac >- metis_tac[] >>
+  qexistsl_tac [`caller`, `out`, `post`, `pre`] >>
   simp[] >> rpt strip_tac >>
   `fn <> caller` by
     (qpat_x_assum `ctx_wf G` mp_tac >>
@@ -108,4 +109,31 @@ Proof
           ALL_DISTINCT_APPEND, MEM_MAP, MEM_APPEND] >> metis_tac[]) >>
   `MEM fn G.ctx_functions /\ MEM caller G.ctx_functions` by simp[MEM_APPEND] >>
   metis_tac[source_instruction_owner_unique]
+QED
+
+Theorem inline_at_site_snapshot_transport:
+  inline_at_site reach callee sid G.ctx_functions ist = (fns,ist') /\
+  G.ctx_functions = pre ++ caller::post /\ fns = pre ++ out::post /\
+  inline_one_site caller callee sid ist = SOME (out,ist') /\
+  MEM caller.fn_name reach /\
+  EVERY (\nm. fcg_is_reachable (fcg_analyze G) nm) reach /\
+  inliner_shape_ok G /\ MEM callee (reachable_ctx G).ctx_functions /\
+  (!i. MEM i (fn_insts caller) /\ i.inst_opcode = INVOKE /\ i.inst_id <> sid ==>
+       MEM i (fn_insts out)) /\
+  (!i args. MEM i (fn_insts out) /\ i.inst_opcode = INVOKE /\
+            i.inst_operands = Label callee.fn_name::args ==>
+       MEM i (fn_insts caller) /\ i.inst_id <> sid) /\
+  (!i target args. MEM i (fn_insts callee) /\ i.inst_opcode = INVOKE /\
+                   i.inst_operands = Label target::args ==>
+       ?j args'. MEM j (fn_insts out) /\ j.inst_opcode = INVOKE /\
+                 j.inst_operands = Label target::args') ==>
+  MEM callee (G with ctx_functions := fns).ctx_functions /\
+  (!nm. nm <> callee.fn_name ==>
+        (fcg_is_reachable (fcg_analyze (G with ctx_functions := fns)) nm <=>
+         fcg_is_reachable (fcg_analyze G) nm)) /\
+  (!i. pending_invoke (G with ctx_functions := fns) callee.fn_name i <=>
+       pending_invoke G callee.fn_name i /\ i.inst_id <> sid)
+Proof
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inline_at_site_snapshot_transport_at))
 QED

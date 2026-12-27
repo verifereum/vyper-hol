@@ -17,12 +17,12 @@ Proof
 QED
 
 Theorem fmp_dalloca_operand_noprov:
-  ptr_use_static_ok P pv inst /\ FDOM G SUBSET pv /\
+  ptr_use_static_o2_ok P pv inst /\ FDOM G SUBSET pv /\
   inst.inst_opcode = DALLOCA /\ MEM op inst.inst_operands ==>
   op_prov G op = NONE
 Proof
   strip_tac >> Cases_on `op` >> simp[ptrDisciplineTheory.op_prov_def] >>
-  gvs[ptr_use_static_ok_def, pointerConfinedDefsTheory.is_pointer_preserving_op_def,
+  gvs[ptr_use_static_o2_ok_def, ptr_addr_only_def, pointerConfinedDefsTheory.is_pointer_preserving_op_def,
       memLocDefsTheory.mem_write_ops_def, memLocDefsTheory.mem_read_ops_def] >>
   metis_tac[finite_mapTheory.FLOOKUP_DEF, pred_setTheory.SUBSET_DEF]
 QED
@@ -30,7 +30,7 @@ QED
 Theorem fmp_dalloca_size_agree_at:
   wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\
   MEM inst (fn_insts fn) /\ active_inst fn inst s /\
-  taint_ok fn tn inst s /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  taint_ok fn tn inst s /\ ptr_use_static_o2_ok P (fn_pv P fn) inst /\
   FDOM G SUBSET fn_pv P fn /\
   fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
     fn fn' PG G tn.t_var s t /\
@@ -67,7 +67,7 @@ Proof
          decodeAbortDefsTheory.operand_only_opcode_def] >> metis_tac[]) >>
   `taint_ok fn tn inst s /\ FDOM G SUBSET fn_pv P fn` by
     metis_tac[fmp_stage_prov_support] >>
-  `ptr_use_static_ok P (fn_pv P fn) inst` by
+  `ptr_use_static_o2_ok P (fn_pv P fn) inst` by
     (irule fmp_static_use_retained >> fs[EVERY_MEM]) >>
   qpat_x_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o PURE_REWRITE_RULE [fmp_stage_rel_focus_iff, fmp_focus_rel_at_def]) >>

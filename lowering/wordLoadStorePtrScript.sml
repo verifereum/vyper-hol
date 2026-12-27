@@ -5,7 +5,7 @@ Ancestors
   venomExecSemantics venomInstProofs venomInst venomState
   contextCodegenRelProps finite_map memLocDefs codegenRel contextCodegenRel fragExec
   typedCopyAgreement emitHelper compileEnv valueEncodingProps representationCleanPtr
-  ptrCoverage allocationPtr exprLoweringProps typedCopyLayoutPtr exprSimBufferStore
+  allocationPtr exprLoweringProps typedCopyLayoutPtr exprSimBufferStore
   fragGasSeqPtr pred_set
   robustCopyTransportPtr loweringStateRelDefs valueEncodingDefs exprSimProps
 

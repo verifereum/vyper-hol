@@ -1,6 +1,6 @@
 Theory bodyFullAbiDecodeFiniteGuard
 Ancestors
-  bodyFullAbiDecodeLeafCases bodyFullAbiDecodeClamp bodyFullAbiDecodePath
+  bodyFullAbiDecodePath
   bodyFullAbiDecodeClampMemory bodyFullAbiDecodeFiniteGuardEffect
   abiDecodePtrScalarAbort bodyPtrBopScalarOutcome
   bodyPtrBopScalarSeq instSeqPtrLo fragGasOriginPtrDead fragGasOriginPtrLoop

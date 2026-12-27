@@ -4,7 +4,7 @@ Ancestors
   fnPlanPlaceRevertPostamble
   ctorDeployLoweringDefs o1PassContract allocaBudgetProps stmtSimDefs ctorDeployLoweringEntryFmp
   ctorDeployLoweringEntryPrefix ctorDeployLoweringEntryBodyResources
-  ctorDeployLoweringEntryStatic ctorDeployLoweringEntryStateRel
+  ctorDeployLoweringEntryStatic
   exprLoweringProps compileEnv fragGasPath ctorDeployDefs bodyPtrDefs fragGasPathMem
   ctorDeployMemoryRunPtrEntry ctorDeployMemoryRunMemEntryTaskActual
   ptrSafeRun venomExecSemantics fragExec

@@ -2,7 +2,7 @@
 
 Theory bodySimIfExpWidened
 Ancestors
-  exprSimSource exprSimIfExp exprSimIfExpWidenedRoot exprSimIfExpWidenedSelectedCounted
+  exprSimSource exprSimIfExp exprSimIfExpWidenedSelectedCounted
   exprSimUnwrap loweringPosts exprLoweringProps loweringStateRelDefs gasOutcome
   entryDecodeStaticProps abiBuiltinEncodeWord
   exprSimHypsDefs

@@ -9,14 +9,14 @@ Ancestors
 
 Theorem selfdestruct_operand_clean[local]:
   i.inst_opcode = SELFDESTRUCT /\
-  MEM i (fn_insts f) /\ fn_static_ptr_ok P f /\ FDOM G SUBSET fn_pv P f /\
+  MEM i (fn_insts f) /\ fn_static_o2_ptr_ok P f /\ FDOM G SUBSET fn_pv P f /\
   taint_ok f tn i s /\ MEM op i.inst_operands ==>
   op_prov G op = NONE /\ op_taint tn op = {}
 Proof
   strip_tac >>
-  `ptr_use_static_ok P (fn_pv P f) i` by
+  `ptr_use_static_o2_ok P (fn_pv P f) i` by
     (irule fmp_static_use_retained >> fs[MEM]) >>
-  gvs[ptr_use_static_ok_def, is_pointer_preserving_op_def,
+  gvs[ptr_use_static_o2_ok_def, ptr_addr_only_def, is_pointer_preserving_op_def,
       mem_read_ops_def, mem_write_ops_def, taint_ok_def] >>
   Cases_on `op` >> gvs[op_prov_def, FLOOKUP_DEF, SUBSET_DEF] >> metis_tac[]
 QED
@@ -24,7 +24,7 @@ QED
 Theorem selfdestruct_operand_transport[local]:
   wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
   MEM inst (fn_insts fn) /\ taint_ok fn tn inst s /\
-  fn_static_ptr_ok P fn /\ FDOM G SUBSET fn_pv P fn /\
+  fn_static_o2_ptr_ok P fn /\ FDOM G SUBSET fn_pv P fn /\
   fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
     fn fn' PG G tn.t_var s t /\
   inst.inst_opcode = SELFDESTRUCT /\
@@ -84,7 +84,7 @@ QED
 Theorem fmp_frame_selfdestruct_result:
   wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
   MEM inst (fn_insts fn) /\ taint_ok fn tn inst s /\
-  fn_static_ptr_ok P fn /\ FDOM G SUBSET fn_pv P fn /\
+  fn_static_o2_ptr_ok P fn /\ FDOM G SUBSET fn_pv P fn /\
   frame_reachable F vs C stk PG G tn fn inst s /\ taint_within F D C vs /\
   fmp_focus_rel_at infos ctx runner seed D sm fmp0 raw0 eom eb elo lo T
     fn fn' PG G tn s t fl /\
@@ -160,7 +160,7 @@ Proof
     fs[o1_fn_shape_def, make_ssa_input_ok_def, fn_shape_ok_def] >>
   `taint_within F D C vs` by fs[fmp_stage_ctx_def, o1_inv_def, o1_static_inv_def] >>
   `taint_ok fn tn inst s` by metis_tac[] >>
-  `fn_static_ptr_ok P fn` by metis_tac[EVERY_MEM] >>
+  `fn_static_o2_ptr_ok P fn` by metis_tac[EVERY_MEM] >>
   `FDOM G SUBSET fn_pv P fn` by metis_tac[fmp_stage_prov_support] >>
   qpat_x_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [fmp_stage_rel_focus_iff]) >>

@@ -7,12 +7,13 @@ Ancestors
   o1LowerDloadConcreteExternal o1LowerDloadRelocationKernel
   memLocDefs ptrDiscipline ptrStaticDiscipline venomWf contextCodegenRel codegenRel unitShapeDefs venomExecSemantics venomCallOracleDefs
   extCallOracle venomState venomInst words finite_map pred_set list
+  lowerDloadExternalInputs
 
 Theorem fmp_mem_create_operands[local]:
   wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
   fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
     fn fn' PG G tn.t_var s t /\
-  taint_ok fn tn inst s /\ FDOM G SUBSET fn_pv P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  taint_ok fn tn inst s /\ FDOM G SUBSET fn_pv P fn /\ ptr_use_static_o2_ok P (fn_pv P fn) inst /\
   fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp /\ lo < dimword (:256) /\
   access_ok ceiling G fn inst s /\
   ld_memory_agree (fmp_ld_sites sm) ceiling tn.t_mem s.vs_memory t.vs_memory /\
@@ -32,11 +33,10 @@ Proof
   conj_tac
   >- (rpt strip_tac >> irule fmp_focus_external_scalar >>
       goal_assum (drule_at (Pat `fmp_frame_rel_at _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
-      goal_assum (drule_at (Pat `ptr_use_static_ok P (fn_pv P fn) inst`)) >>
-      gvs[Excl "FILTER", mem_read_ops_def, mem_write_ops_def] >>
-      rpt strip_tac >> gvs[Excl "FILTER"] >>
-      qpat_x_assum `FILTER _ _ = _` mp_tac >>
-      simp_tac (srw_ss()) [FILTER] >> rpt IF_CASES_TAC >> simp[]) >>
+      goal_assum (drule_at (Pat `ptr_use_static_o2_ok P (fn_pv P fn) inst`)) >>
+      `MEM op inst.inst_operands /\ !v. op = Var v ==> ~ptr_addr_only v inst` by
+        (irule ld_external_layout_scalars_not_addr_only >> gvs[] >> metis_tac[]) >>
+      gvs[] >> metis_tac[]) >>
   irule fmp_focus_external_input >> conj_tac >- simp[] >>
   goal_assum (drule_at (Pat `fmp_frame_rel_at _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
   goal_assum (drule_at (Pat `access_ok ceiling G fn inst s`)) >>
@@ -47,7 +47,7 @@ Theorem fmp_mem_create_inputs[local]:
   wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
   fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
     fn fn' PG G tn.t_var s t /\
-  taint_ok fn tn inst s /\ FDOM G SUBSET fn_pv P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  taint_ok fn tn inst s /\ FDOM G SUBSET fn_pv P fn /\ ptr_use_static_o2_ok P (fn_pv P fn) inst /\
   fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp /\ lo < dimword (:256) /\
   access_ok ceiling G fn inst s /\
   ld_memory_agree (fmp_ld_sites sm) ceiling tn.t_mem s.vs_memory t.vs_memory /\
@@ -86,7 +86,7 @@ Proof
     read_memory (w2n off) (w2n sz) s = read_memory (w2n off') (w2n sz) t` by
     (irule fmp_mem_create_operands >> simp[] >>
      goal_assum (drule_at (Pat `fmp_frame_rel_at _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
-     goal_assum (drule_at (Pat `ptr_use_static_ok P (fn_pv P fn) inst`)) >>
+     goal_assum (drule_at (Pat `ptr_use_static_o2_ok P (fn_pv P fn) inst`)) >>
      simp[] >> metis_tac[]) >>
   qexistsl_tac [`vop`,`offop`,`szop`,`value`,`off`,`off'`,`sz`,`salt`,`rest`] >>
   gvs[] >> metis_tac[]
@@ -96,7 +96,7 @@ Theorem fmp_mem_create_execute[local]:
   wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
   fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
     fn fn' PG G tn.t_var s t /\
-  taint_ok fn tn inst s /\ FDOM G SUBSET fn_pv P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  taint_ok fn tn inst s /\ FDOM G SUBSET fn_pv P fn /\ ptr_use_static_o2_ok P (fn_pv P fn) inst /\
   fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp /\ lo < dimword (:256) /\
   access_ok ceiling G fn inst s /\
   ld_memory_agree (fmp_ld_sites sm) ceiling tn.t_mem s.vs_memory t.vs_memory /\
@@ -148,7 +148,7 @@ Theorem fmp_focus_creates_ok:
   wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
   fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
     fn fn' PG G tn.t_var s t /\
-  taint_ok fn tn inst s /\ FDOM G SUBSET fn_pv P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  taint_ok fn tn inst s /\ FDOM G SUBSET fn_pv P fn /\ ptr_use_static_o2_ok P (fn_pv P fn) inst /\
   fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp /\ lo < dimword (:256) /\
   access_ok ceiling G fn inst s /\
   ld_memory_agree (fmp_ld_sites sm) ceiling tn.t_mem s.vs_memory t.vs_memory /\
@@ -241,7 +241,7 @@ Theorem fmp_mem_create_size_abort[local]:
   wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
   fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
     fn fn' PG G tn.t_var s t /\
-  taint_ok fn tn inst s /\ FDOM G SUBSET fn_pv P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  taint_ok fn tn inst s /\ FDOM G SUBSET fn_pv P fn /\ ptr_use_static_o2_ok P (fn_pv P fn) inst /\
   fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp /\ lo < dimword (:256) /\
   access_ok ceiling G fn inst s /\
   ld_memory_agree (fmp_ld_sites sm) ceiling tn.t_mem s.vs_memory t.vs_memory /\
@@ -274,7 +274,7 @@ Proof
     read_memory (w2n off) (w2n sz) s = read_memory (w2n off') (w2n sz) t` by
     (irule fmp_mem_create_operands >> simp[] >>
      goal_assum (drule_at (Pat `fmp_frame_rel_at _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
-     goal_assum (drule_at (Pat `ptr_use_static_ok P (fn_pv P fn) inst`)) >>
+     goal_assum (drule_at (Pat `ptr_use_static_o2_ok P (fn_pv P fn) inst`)) >>
      simp[] >> metis_tac[]) >>
   `s.vs_call_ctx = t.vs_call_ctx` by fs[fmp_frame_rel_at_def] >>
   `eval_operand vop t = SOME value /\ eval_operand szop t = SOME sz /\
@@ -319,7 +319,7 @@ Theorem fmp_focus_creates_dead:
   wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
   fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
     fn fn' PG G tn.t_var s t /\
-  taint_ok fn tn inst s /\ FDOM G SUBSET fn_pv P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  taint_ok fn tn inst s /\ FDOM G SUBSET fn_pv P fn /\ ptr_use_static_o2_ok P (fn_pv P fn) inst /\
   fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp /\ lo < dimword (:256) /\
   access_ok ceiling G fn inst s /\
   ld_memory_agree (fmp_ld_sites sm) ceiling tn.t_mem s.vs_memory t.vs_memory /\

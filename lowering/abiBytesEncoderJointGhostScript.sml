@@ -3,7 +3,7 @@ Ancestors
   abiBytestringCode abiEncoderRounding abiEncoderWindowBytes
   abiBytesEncoderPrefixGhost abiBytesEncoderCopyGhost abiBytesEncoderSuffixGhost
   instSeqComposePtr ghostPcTransportPtr exprLoweringProps loweringStateRelDefs
-  fragGasSeqPtr fragGasSeqPtrContext bodyPtrDefs ptrCoverage ptrSafetyTransport
+  fragGasSeqPtr fragGasSeqPtrContext bodyPtrDefs ptrSafetyTransport
   ptrSafeRun ptrDiscipline venomInstProofs venomExecSemantics
   venomMemDefs venomState venomInst words list arithmetic finite_map
 

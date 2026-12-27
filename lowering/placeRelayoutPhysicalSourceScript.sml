@@ -1,7 +1,7 @@
 (* Physical source interface before evaluating an assignment's target. *)
 Theory placeRelayoutPhysicalSource
 Ancestors
-  placeRelayoutRawSource exprSimIfExpWidenedCounted loweringPosts
+  exprSimIfExpWidenedCounted loweringPosts
   exprLowering context compileEnv vyperInterpreter vyperState
 
 Theorem strict_widened_vv_physical_source:

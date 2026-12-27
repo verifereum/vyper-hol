@@ -14,7 +14,7 @@ Ancestors
   contextCodegenRel venomExecSemantics venomExecProofs unitTransformDefs
   venomWf venomWfProps venomInstIdsProps venomInst venomState
   words list finite_map pred_set arithmetic
-  fmpStageReclaimSound frameAllocationOwnership livenessDefs fmpRestoreErase
+  fmpStageReclaimSound ptrStaticDiscipline[qualified] frameAllocationOwnership livenessDefs fmpRestoreErase
   fmpSourceErasedPoint fmpRestoreEraseShape simplifyCfgDefs
   fmpStageFmpStepsRetpcErasedLive fmpRestoreErasePlan allocaRemapSSA
 
@@ -40,7 +40,9 @@ Theorem pop_saved_cut_bounds[local]:
 Proof
   strip_tac >> drule fmp_frame_sites_invariant_upto >>
   disch_then (qspecl_then [`rpolicy`, `C'`, `n`] mp_tac) >>
-  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
+  (impl_tac >-
+    (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+     metis_tac[ptrStaticDisciplineTheory.fn_static_ptr_ok_o2])) >> strip_tac >>
   conj_tac
   >- (qpat_assum `!pre g rest. _` (qspecl_then [`[]`,`f`,`stk`] mp_tac) >>
       simp[]) >>

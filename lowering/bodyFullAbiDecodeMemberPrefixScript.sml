@@ -12,7 +12,7 @@ Ancestors
   bodyFullAbiDecodeRelativeLoadExact[qualified,ignore_grammar]
   bodyPtrBopScalarOutcome bodyPtrBopScalarSeq fragGasPath
   gasOriginPtrLabels bodyFullAbiDecodeInterface bodyFullAbiDecodeFiniteGuard
-  bodyFullAbiDecodeLeafCases abiDecodePtrPrims abiDecodePtrHead abiDecodePtrBytesTail
+  abiDecodePtrPrims abiDecodePtrHead abiDecodePtrBytesTail
   instSeqPtrLo fragGasSeqPtr fragGasOriginPtrLoop fragExecMem abiDecoderCoherence
   abiDecoderMemberInfos abiDecoderReentry vyperABI valueEncoding
   bodyPtrTypeBuiltinsBounds loweringStateRelDefs loweringShapeRules

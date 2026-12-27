@@ -505,10 +505,14 @@ Proof
   strip_tac >>
   `LENGTH i.inst_outputs = 1` suffices_by simp[LENGTH_EQ_NUM_compute] >>
   rpt (pop_assum mp_tac) >>
-  PURE_ONCE_REWRITE_TAC[inst_wf_def] >>
-  PURE_REWRITE_TAC[context_read0_opcode_def, clean_value_shape_def,
-    scalar_binary_opcode_def] >>
-  Cases_on `i.inst_opcode` >> simp[PULL_EXISTS]
+  simp[NoAsms, context_read0_opcode_def, clean_value_shape_def,
+       scalar_binary_opcode_def, MEM] >>
+  rpt strip_tac >>
+  qpat_x_assum `inst_wf i` mp_tac >>
+  PURE_ONCE_REWRITE_TAC [inst_wf_def] >>
+  qpat_assum `i.inst_opcode = _` (fn opcode => PURE_REWRITE_TAC [opcode]) >>
+  PURE_ONCE_REWRITE_TAC [opcode_case_def] >>
+  simp[PULL_EXISTS]
 QED
 
 Theorem layout_canonical_ordinary_nonterm_pending:
@@ -724,9 +728,9 @@ Proof
            (qpat_x_assum `inst_wf i` mp_tac >>
             fs[indexed_context_read_opcode_def, MEM] >>
             gvs[inst_wf_def, LENGTH_EQ_NUM_compute]) >>
-         drule_at (Pat `layout_ordinary_entry _ _ _ _ _ _ _ _ _ _ _ _`)
-           layout_indexed_context_trace_step >>
-         disch_then (drule_at (Pat `layout_cut_safe _ _ _ _ _ _`)) >>
+         qpat_assum `layout_ordinary_entry _ _ _ _ _ _ _ _ _ _ _ _`
+           (mp_then Any mp_tac layout_indexed_context_trace_step) >>
+         disch_then (qpat_assum `layout_cut_safe _ _ _ _ _ _` o mp_then Any mp_tac) >>
          disch_then (drule_at (Pat `g.lop_config = _`)) >>
          disch_then (drule_at (Pat `step_inst_base _ _ = _`)) >>
          simp[] >> disch_then (qspecl_then [`rv`, `rp`, `anns`, `P`] mp_tac) >>

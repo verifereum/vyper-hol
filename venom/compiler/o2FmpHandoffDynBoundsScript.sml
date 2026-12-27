@@ -118,7 +118,7 @@ Proof
      PURE_REWRITE_TAC [ASSUME ``(s with vs_gas_readings := pt.fdp_source.vs_gas_readings) = pt.fdp_source``] >> simp[]) >>
   pop_assum strip_assume_tac >>
   drule_all fmp_stretch_source_sites_static >> strip_tac >>
-  qpat_x_assum `fn_static_ptr_ok _ fr.hfr_fn` kall_tac >>
+  qpat_x_assum `fn_static_o2_ptr_ok _ fr.hfr_fn` kall_tac >>
   `o1_fn_shape_at ShapeO2 fr.hfr_source fr.hfr_fn` by
     fs[fmp_stretch_root_def, o1_ctx_shape_at_def, EVERY_MEM] >>
   `opaque_use_ok fr.hfr_fn` by fs[o1_fn_shape_at_def, fn_shape_ok_at_def] >>
@@ -127,10 +127,10 @@ Proof
     (strip_assume_tac o REWRITE_RULE [fmp_stretch_root_def]) >>
   qpat_x_assum `o2FmpLoweringHandoffDefs$fmp_stage_input _ _ _`
     (strip_assume_tac o REWRITE_RULE [fmp_stage_input_def, o1_static_inv_def]) >>
-  rename1 `EVERY (fn_static_ptr_ok P) fr.hfr_source.ctx_functions` >>
-  `FDOM pt.fdp_prov SUBSET fn_pv P fr.hfr_fn /\ fn_static_ptr_ok P fr.hfr_fn` by
+  rename1 `EVERY (fn_static_o2_ptr_ok P) fr.hfr_source.ctx_functions` >>
+  `FDOM pt.fdp_prov SUBSET fn_pv P fr.hfr_fn /\ fn_static_o2_ptr_ok P fr.hfr_fn` by
     metis_tac[fmp_stage_prov_support, EVERY_MEM] >>
-  `ptr_use_static_ok P (fn_pv P fr.hfr_fn) pt.fdp_inst` by
+  `ptr_use_static_o2_ok P (fn_pv P fr.hfr_fn) pt.fdp_inst` by
     (irule fmp_static_use_retained >> fs[] >> metis_tac[]) >>
   `taint_ok fr.hfr_fn pt.fdp_taint pt.fdp_inst pt.fdp_source` by
     metis_tac[ptr_state_ok_def] >>
@@ -372,8 +372,22 @@ Proof
   `MEM pt.fdp_inst (fn_insts fr.hfr_fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `MEM (Var v) pt.fdp_inst.inst_operands /\ ~retpc_var fr.hfr_fn v /\
     pt.fdp_inst.inst_opcode <> SETFMP` by
-    (Cases_on `writing` >> fs[o1_fn_shape_at_def, fn_shape_ok_at_def] >>
-     metis_tac[fmp_dyn_mem_descriptor_operand, ordinary_operand_not_retpc, MEM]) >>
+    (mp_tac (Q.INST [`inst` |-> `pt.fdp_inst`, `ops` |-> `ops`]
+       fmp_dyn_mem_descriptor_operand) >>
+     impl_tac >-
+       (qpat_assum `(if writing then mem_write_ops else mem_read_ops) _ = _` mp_tac >>
+        Cases_on `writing` >>
+        disch_then (assume_tac o PURE_REWRITE_RULE [COND_CLAUSES]) >>
+        FIRST [disj1_tac >> first_assum ACCEPT_TAC, disj2_tac >> first_assum ACCEPT_TAC]) >>
+     qpat_assum `ops.iao_ofst = Var v`
+       (fn th => disch_then (strip_assume_tac o SIMP_RULE bool_ss [th, MEM, DE_MORGAN_THM])) >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     conj_tac
+     >- (MATCH_MP_TAC (Q.INST [`inst` |-> `pt.fdp_inst`] ordinary_operand_not_retpc) >>
+         qpat_assum `o1_fn_shape_at ShapeO2 fr.hfr_source fr.hfr_fn`
+           (strip_assume_tac o PURE_REWRITE_RULE [o1_fn_shape_at_def, fn_shape_ok_at_def]) >>
+         rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     first_assum ACCEPT_TAC) >>
   `active_inst fr.hfr_fn pt.fdp_inst pt.fdp_source` by
     (fs[active_inst_def, fmp_handoff_align_def] >> metis_tac[]) >>
   `MEM v (fmp_dyn_live fr pt)` by metis_tac[fmp_dyn_operand_live] >>

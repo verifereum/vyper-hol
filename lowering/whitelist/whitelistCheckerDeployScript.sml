@@ -1,5 +1,5 @@
-(* Whitelist removal, constructor gate: the check_contract T twins of the
-   runtime checker facts in whitelistCheckerDecls and whitelistScopes.
+(* Whitelist removal, constructor gate: the check_contract T counterparts
+   of the runtime checker facts.
    check_contract F never checks a Deploy body (check_function_body_in_mode
    F Deploy = F), so the constructor gate takes these from check_contract T,
    which checks every function body of the main module.  Each lemma holds

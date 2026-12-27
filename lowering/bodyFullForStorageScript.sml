@@ -1,7 +1,7 @@
 (* Compiler geometry, child representation, joint copy and endpoint interpretation
    for storage/transient For iteration. The element copy creates its own CFG. *)
 Theory bodyFullForStorage
-Ancestors exprSimSubscriptArrayLiveStorageSuffix[qualified,ignore_grammar] exprPtrStorageLoad[qualified,ignore_grammar] exprSimConcatResult[qualified,ignore_grammar] exprSimAggregatesAllocCounted[qualified,ignore_grammar] marker[qualified,ignore_grammar] bodySim compileUnit
+Ancestors exprPtrStorageLoad[qualified,ignore_grammar] exprSimConcatResult[qualified,ignore_grammar] exprSimAggregatesAllocCounted[qualified,ignore_grammar] marker[qualified,ignore_grammar] bodySim compileUnit
   bodyFullShadowBodyInv
   stmtLowering exprLowering compileEnv context stmtSimProps
   stmtSimForArrayParts stmtLoweringMono copyExecution emitHelper emitHelperProps
@@ -43,7 +43,7 @@ Ancestors exprSimSubscriptArrayLiveStorageSuffix[qualified,ignore_grammar] exprP
   bodyDeclCopyMemory stmtSimDeclCompose bodySim
   vyperTypeEnv
   bodyFullAllocGeneric bodyPtrIfExpAllocCompiler bodyPtrIfExpAllocSource
-  bodyPtrEnvBuiltinsAllocation storageNormalizationAllocPtr
+  bodyPtrEnvBuiltinsAllocation
   bodyFullHashKeccakFixed stmtSimDeclPath exprSimOperands allocaSiteResource
   bodyFullForArray allocationPtr loweringHalt
   bodyFullForHandlers forBodyLandOutcome haltExitProj gasOutcomeFull vyperStorageFootprint

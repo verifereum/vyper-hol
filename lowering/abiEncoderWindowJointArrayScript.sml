@@ -11,7 +11,7 @@ Ancestors
   abiEncoderArrayBodyCode abiEncoderArrayDynamicMemory abiEncoderArrayContext abiEncoderRegisteredEffect
   abiEncoderArrayDynamicLoop abiDecoderIndexInit abiDecoderDynamicLoopSetup abiEncoderWindowPhase context
   abiEncoderWindow bodyPtrDefs
-  representationCleanPtr robustCopyTransportPtr fragGasSeqPtr fragGasOriginPtr fragExecPtr ptrCoverage ptrDiscipline
+  representationCleanPtr robustCopyTransportPtr fragGasSeqPtr fragGasOriginPtr fragExecPtr ptrDiscipline
   decoderGhostFramePtr ghostPcTransportPtr ptrSafetyTransport
   loweringStateRelDefs exprLoweringProps emitHelper emitHelperProps freshWrites compileEnv
   venomExecSemantics venomState venomMemDefs venomInst

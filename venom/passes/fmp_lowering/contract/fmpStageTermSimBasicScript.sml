@@ -53,12 +53,29 @@ Proof
   fs[ld_shared_agree_def]
 QED
 
+Theorem ptr_static_o2_terminal_length_prov[local]:
+  ptr_use_static_o2_ok P pv inst /\ FDOM G SUBSET pv /\
+  (inst.inst_opcode = RETURN \/ inst.inst_opcode = REVERT) /\
+  inst.inst_operands = [addr;lenop] ==>
+  op_prov G lenop = NONE
+Proof
+  strip_tac >> Cases_on `lenop` >> simp[op_prov_def] >>
+  rename1 `FLOOKUP G v = NONE` >>
+  Cases_on `FLOOKUP G v` >> simp[] >>
+  `v IN FDOM G` by fs[FLOOKUP_DEF] >>
+  `v IN pv` by fs[pred_setTheory.SUBSET_DEF] >>
+  qpat_x_assum `ptr_use_static_o2_ok _ _ _` mp_tac >>
+  simp[ptr_use_static_o2_ok_def, ptr_addr_only_def, is_pointer_preserving_op_def,
+       mem_read_ops_def, mem_write_ops_def] >>
+  qexists_tac `v` >> Cases_on `addr = Var v` >> gvs[]
+QED
+
 Theorem fmp_focus_revert_abort:
   wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
   fmp_focus_rel_at infos ctx runner seed D sm fmp0 raw0 eom eb elo lo
     restored fn fn' PG G tn s t floor /\
   lo < dimword (:256) /\ access_ok (fmp_memory_ceiling eom floor) G fn inst s /\
-  taint_ok fn tn inst s /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  taint_ok fn tn inst s /\ ptr_use_static_o2_ok P (fn_pv P fn) inst /\
   FDOM G SUBSET fn_pv P fn /\ ~in_revert_forward fn s /\
   inst.inst_opcode = REVERT /\ step_inst fuel C inst s = Abort Revert_abort se ==>
   ?te. step_inst fuel C' inst t = Abort Revert_abort te /\
@@ -72,10 +89,7 @@ Proof
   rename1 `inst.inst_operands = [addr; sizeop]` >>
   rename1 `eval_operand addr s = SOME x` >>
   rename1 `eval_operand sizeop s = SOME len` >>
-  `ptr_use_ok P (fn_pv P fn) inst` by
-    (qpat_x_assum `ptr_use_static_ok _ _ _` mp_tac >>
-     simp[ptr_use_static_ok_def, ptr_use_ok_def]) >>
-  `op_prov G sizeop = NONE` by metis_tac[ptr_terminal_length_prov] >>
+  `op_prov G sizeop = NONE` by metis_tac[ptr_static_o2_terminal_length_prov] >>
   `op_taint tn sizeop = {} /\ op_taint tn addr = {}` by
     (fs[taint_ok_def] >> metis_tac[]) >>
   `MEM sizeop inst.inst_operands /\ (!v. ~retpc_use_ok inst v)` by

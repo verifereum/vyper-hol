@@ -15,7 +15,7 @@ Ancestors
   bodyLinkedCallResolution[qualified] supportedDecls[qualified]
   whitelistCheckerDecls[qualified]
   immutableWordStorePath[qualified,ignore_grammar]
-  immutableDeployAssignPathGhost[qualified,ignore_grammar] immutableRootLinkedPost[qualified]
+  immutableRootLinkedPost[qualified]
   bodyTypedTargetScope bodyFullShadowBodyInv bodyStorageCases[qualified,ignore_grammar]
   immutableRegionWriteProps[qualified,ignore_grammar]
   bodyInvCodeProps[qualified,ignore_grammar] bodyInvMetadataProps[qualified]
@@ -24,7 +24,7 @@ Ancestors
   targetPlaceSimCasesBase[qualified,ignore_grammar]
   vyperEvalExprPreservesScopesDom[qualified,ignore_grammar]
   supportedExprTraverse[qualified,ignore_grammar]
-  placeMemoryCopyEffect[qualified,ignore_grammar] immSectionDead compileVyper bodyStorageMetadata ctorDeployDeadSectionFrame ctorDeployDeadSection pred_set immutableCopyExecution immutableDeployOperandTransfer fragGasSeqPtr stmtReasonLitFragMemory immutableWordExecution fragExecMem memSafeRun venomExecSemantics exprSimCopy venomInst unitTransformDefs codegenRel contextCodegenRel bodyPtrBopInRepresentation immutableAssignCompose immutableDeployAssignBytes immutableDeployAssignAdmissible valueEncodingProps venomMemProps vyperTypeValues typedCopyOriginPtr placeStoreDynPrepare bodyMemBopRestWordPath allocaSiteResource exprSimPtrLiteralBuffer exprSimAlloc exprOperandVar fragGasMode fragGasOrigin[qualified,ignore_grammar]
+  placeMemoryCopyEffect[qualified,ignore_grammar] immSectionDead compileVyper bodyStorageMetadata ctorDeployDeadSectionFrame ctorDeployDeadSection pred_set immutableCopyExecution immutableDeployOperandTransfer fragGasSeqPtr stmtReasonLitFragMemory immutableWordExecution fragExecMem memSafeRun venomExecSemantics exprSimCopy venomInst unitTransformDefs codegenRel contextCodegenRel bodyPtrBopInRepresentation immutableDeployAssignBytes immutableDeployAssignAdmissible valueEncodingProps venomMemProps vyperTypeValues typedCopyOriginPtr placeStoreDynPrepare bodyMemBopRestWordPath allocaSiteResource exprSimPtrLiteralBuffer exprSimAlloc exprOperandVar fragGasMode fragGasOrigin[qualified,ignore_grammar]
   words[qualified,ignore_grammar] bodyFullPreds bodySimFull bodyFullShared gasShadow bodySim exprSimHypsDefs supportedStmts
   compileEnv exprLowering stmtLowering vyperTypeSystem vyperContext supportedExprs[qualified]
   vyperInterpreter vyperState vyperValue vyperAST list finite_map
@@ -60,7 +60,7 @@ Ancestors
   bodyFullImmutablePathStore[qualified,ignore_grammar]
   immutableBytestringPath[qualified,ignore_grammar]
   tupleWidenedStoreEntry[qualified,ignore_grammar] bodyTupleExactStoreCursor[qualified,ignore_grammar]
-  bodyFullTargetRoots[qualified,ignore_grammar] tupleExactImmutableRoot[qualified,ignore_grammar]
+  bodyFullTargetRoots[qualified,ignore_grammar]
   tupleMemoryCoordinatesMods[qualified,ignore_grammar] tuplePlaceSnapshot[qualified,ignore_grammar]
   bodyFullSimProjection[qualified,ignore_grammar]
   bodyFullTupleTargetProjection[qualified,ignore_grammar]

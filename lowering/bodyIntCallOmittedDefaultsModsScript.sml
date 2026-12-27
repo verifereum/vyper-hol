@@ -49,7 +49,7 @@ Proof
   qspec_then `h1` mp_tac classify_fold_internal >> simp[] >> metis_tac[]
 QED
 
-Theorem default_selected_table[local]:
+Theorem default_selected_table:
   contract_namespaces_ok F mods /\ ALOOKUP mods src = SOME tops /\
   MEM (FunctionDecl vis mut nr rr name args dflts ret ss) tops ==>
   ALOOKUP (build_func_defaults_mods mods) (nsid_to_string (src,name)) =

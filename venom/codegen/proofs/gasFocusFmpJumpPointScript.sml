@@ -21,7 +21,7 @@ Theorem focus_fmp_jump_point:
   ?lbl. r = OK (jump_to lbl s) /\
         !k'. step_inst k' C' inst t = OK (jump_to lbl t)
 Proof
-  strip_tac >>
+  strip_tac >> drule ptr_use_static_ok_o2 >> strip_tac >>
   `~t.vs_halted /\ s.vs_labels = t.vs_labels` by
     gvs[fmp_stage_rel_def, fmp_frame_rel_def] >>
   `MEM inst (fn_insts fn)` by

@@ -2,7 +2,7 @@
 Theory ctorDeployMemoryRunPtrPrefixBoolHeader
 Ancestors
   exprLoweringProps exprSimUnwrap
-  ctorDeployMemoryRunPtrPrefixHeader ctorDeployMemoryRunPtrPrefixBoolShape
+  ctorDeployMemoryRunPtrPrefixHeader
   ctorDeployMemoryRunPtrPrefixWordRead ctorDeployMemoryRunPtrPrefixBoolWord
   ctorDeployMemoryRunPtrPrefixSteps instIdxIndep
   abiDecoderExecution abiDecoderContract emitHelperProps ptrSafeRun ptrDiscipline

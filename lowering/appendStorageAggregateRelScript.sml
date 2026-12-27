@@ -2,7 +2,7 @@ Theory appendStorageAggregateRel
 Ancestors
   appendStorageRel storageCopyLive placeStoreSlots
   stmtSimAssignStorageCopy
-  stmtSimAppendStorage stmtSimStoreCopy bodyMemAssignTopCopySem
+  stmtSimAppendStorage stmtSimStoreCopy
   stmtSimDefs stmtSimProps exprSimProps exprLoweringProps
   vyperStorageFootprint accountsRelProps loweringStateRelDefs vyperStorageFrame vyperStorageBackend
   vyperEncodeDecode vyperStorage vyperValue words vyperState vfmState venomState

@@ -10,7 +10,7 @@ Ancestors
   venomState venomInst vfmState memLocDefs pointerConfinedDefs words byte finite_map pred_set list
 
 Theorem fmp_mem_copy_scalar_prov[local]:
-  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_o2_ok P (fn_pv P fn) inst /\
   ((MEM inst.inst_opcode [MCOPY;CALLDATACOPY;CODECOPY;RETURNDATACOPY;DLOADBYTES] /\
     inst.inst_operands = [dst;src;sz] /\
     (op = sz \/ (inst.inst_opcode <> MCOPY /\ op = src))) \/
@@ -22,7 +22,7 @@ Proof
   Cases_on `op` >> simp[op_prov_def] >>
   rename1 `FLOOKUP G v` >> Cases_on `FLOOKUP G v` >> simp[] >>
   `v IN fn_pv P fn` by (fs[SUBSET_DEF, FLOOKUP_DEF] >> metis_tac[]) >>
-  gvs[ptr_use_static_ok_def, is_pointer_preserving_op_def,
+  gvs[ptr_use_static_o2_ok_def, ptr_addr_only_def, is_pointer_preserving_op_def,
       mem_read_ops_def, mem_write_ops_def] >>
   qpat_x_assum `!v'. _` (qspec_then `v` mp_tac) >>
   Cases_on `dst = Var v` >> Cases_on `src = Var v` >>
@@ -32,7 +32,7 @@ QED
 Theorem fmp_mem_copy_scalar[local]:
   wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
   taint_ok fn tn inst s /\
-  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_o2_ok P (fn_pv P fn) inst /\
   fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
     fn fn' PG G tn.t_var s t /\
   ((MEM inst.inst_opcode [MCOPY;CALLDATACOPY;CODECOPY;RETURNDATACOPY;DLOADBYTES] /\
@@ -141,7 +141,7 @@ QED
 Theorem fmp_focus_mcopy_step:
   wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
   taint_ok fn tn inst s /\
-  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_o2_ok P (fn_pv P fn) inst /\
   fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
     fn fn' PG G tn.t_var s t /\
   fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp /\ lo < dimword (:256) /\
@@ -227,7 +227,7 @@ QED
 Theorem fmp_mem_clean_copy_execution[local]:
   wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
   taint_ok fn tn inst s /\
-  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_o2_ok P (fn_pv P fn) inst /\
   fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
     fn fn' PG G tn.t_var s t /\
   fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp /\ lo < dimword (:256) /\
@@ -270,7 +270,7 @@ QED
 Theorem fmp_mem_extcopy_execution[local]:
   wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
   taint_ok fn tn inst s /\
-  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_o2_ok P (fn_pv P fn) inst /\
   fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
     fn fn' PG G tn.t_var s t /\
   fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp /\ lo < dimword (:256) /\
@@ -314,7 +314,7 @@ QED
 Theorem fmp_mem_all_clean_execution[local]:
   wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
   taint_ok fn tn inst s /\
-  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_o2_ok P (fn_pv P fn) inst /\
   fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
     fn fn' PG G tn.t_var s t /\
   fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp /\ lo < dimword (:256) /\
@@ -340,7 +340,7 @@ QED
 Theorem fmp_focus_clean_copy_step:
   wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
   taint_ok fn tn inst s /\
-  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_o2_ok P (fn_pv P fn) inst /\
   fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
     fn fn' PG G tn.t_var s t /\
   fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp /\ lo < dimword (:256) /\
@@ -429,7 +429,7 @@ QED
 Theorem fmp_focus_copy_abort:
   wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
   taint_ok fn tn inst s /\
-  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_o2_ok P (fn_pv P fn) inst /\
   fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
     fn fn' PG G tn.t_var s t /\
   fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp /\ lo < dimword (:256) /\
@@ -470,7 +470,7 @@ Theorem fmp_o1_copy_focus_facts[local]:
   lo < dimword (:256) /\ fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp /\
   ld_shared_agree D s.vs_call_ctx.cc_address tn s t /\
   s.vs_returndata = t.vs_returndata /\
-  (?P. FDOM G SUBSET fn_pv P fn /\ ptr_use_static_ok P (fn_pv P fn) inst) /\
+  (?P. FDOM G SUBSET fn_pv P fn /\ ptr_use_static_o2_ok P (fn_pv P fn) inst) /\
   ?fn' floor infos ctx runner seed.
     fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 (fmp_frame_base raw0 stk)
       (fmp_frame_lo fmp0 ts) lo restored fn fn' PG G tn.t_var s t /\
@@ -494,7 +494,7 @@ Proof
   `taint_ok fn tn inst s` by metis_tac[] >>
   `FDOM G SUBSET fn_pv P fn` by
     (drule fmp_stage_prov_support >> disch_then (qspec_then `P` mp_tac) >> simp[]) >>
-  `ptr_use_static_ok P (fn_pv P fn) inst` by
+  `ptr_use_static_o2_ok P (fn_pv P fn) inst` by
     (irule fmp_static_use_retained >> fs[EVERY_MEM]) >>
   `lo < dimword (:256)` by metis_tac[fmp_mem_frontier_bound] >>
   `!floor. fmp_locked_floor C' fmp0 raw0 fn s lo stk ts floor ==>

@@ -13,7 +13,7 @@ Ancestors
   fragExecMem ptrSafeRun instIdxIndep ghostPcTransportPtr emitHelper fragExec
   unitTransformDefs memSafeRun decoderGhostFramePtr
   exprSimAbiEncodeFramedArrayBody
-  fragGasSeqPtr fragGasOriginPtr fragExecPtr ptrCoverage ptrDiscipline
+  fragGasSeqPtr fragGasOriginPtr fragExecPtr ptrDiscipline
   loweringStateRelDefs emitHelperProps freshWrites compileEnv
   venomExecSemantics venomState venomMemDefs venomInst
   contractABI valueEncodingProps words list rich_list finite_map pred_set arithmetic

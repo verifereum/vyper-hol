@@ -1,6 +1,6 @@
 Theory bodyFullAbiDecodeCopyFrame
 Ancestors
-  bodyFullUnwrapSlotPost bodyFullAbiDecodeDecoderBase typedCopyPtr
+  bodyFullUnwrapSlotPost typedCopyPtr
   exprSimConcatStore abiDecodePtrMemberFrame allocaHistory decoderGhostFramePtr
   fragExecPtr
   venomState venomInst venomExecSemantics ptrDiscipline bodyPtrDefs

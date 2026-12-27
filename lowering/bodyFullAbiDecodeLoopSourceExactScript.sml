@@ -1,6 +1,6 @@
 Theory bodyFullAbiDecodeLoopSourceExact
 Ancestors
-  bodyFullAbiDecodeLeafCases decoderArraySetupPtr calldataDynOwned
+  decoderArraySetupPtr calldataDynOwned
   bodyPtrBopScalarOutcome bodyPtrBopScalarSeq stateFrame
   allocaFootprint emitHelperProps exprLoweringProps freshWrites
   compileEnv emitHelper venomInst venomExecSemantics venomState

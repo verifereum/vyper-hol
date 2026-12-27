@@ -2,7 +2,7 @@
 Theory exprSimExtract32TailLift
 Ancestors
   exprSimHashBoundary
-  exprSimExtract32Lift exprSimExtract32Tail exprSimExtract32Assembly
+  exprSimExtract32Lift exprSimExtract32Assembly
   exprSimExtract32Read exprSimExtract32Run exprSimExtract32Post
   exprSimExtract32Value exprSimHash exprSimVVFrame exprSimDefs loweringPosts
   gasOutcome gasSummary fragGasMode varsExt freshWrites

@@ -8,6 +8,7 @@ Ancestors
   passTransform deadStoreElimLocal deadStoreElimSafety deadStoreElimPending
   deadStoreElimLiveness deadStoreElimStructure deadStoreElimDefs basePtrDefs cfgDefs
   dfgDefs venomExecSemantics venomInst venomState arithmetic combin pred_set list finite_map
+  ptrStaticDiscipline
 
 fun bnorm tm = rhs (concl (QCONV (REDEPTH_CONV BETA_CONV) tm))
 

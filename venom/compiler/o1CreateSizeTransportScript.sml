@@ -39,6 +39,7 @@ Ancestors
   contextCodegenRel opcodeClass venomExecSemantics venomExecProofs
   unitShapeDefs lowerDloadPtrStatic venomInst venomState venomWf venomWfProps
   irSupply list pair
+  ptrStaticDiscipline
 
 (* Match the visited instructions before executing the final instruction. *)
 Triviality cfg_norm_joint_chain_back:
@@ -398,6 +399,8 @@ Proof
      qexists_tac `nbytes` >>
      qpat_assum `eval_operand (Label _) t = SOME nbytes`
        (ACCEPT_TAC o REWRITE_RULE [eval_operand_def])) >>
+  `MEM sz i.inst_operands /\ !v. sz = Var v ==> ~ptr_addr_only v i` by
+    (irule ld_external_layout_scalars_not_addr_only >> gvs[] >> metis_tac[]) >>
   drule_all fmp_mem_external_scalar >> strip_tac >>
   `EVERY wf_function C.ctx_functions` by
     fs[fmp_stage_ctx_def, o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>

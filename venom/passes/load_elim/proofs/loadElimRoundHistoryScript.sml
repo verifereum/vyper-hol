@@ -1603,7 +1603,9 @@ Proof
             (match_mp_tac (Q.INST [`fn` |-> `fn`, `s` |-> `s`] le_round_position_trans) >>
              metis_tac[]) >>
           `LIST_REL (le_round_history_pair original out (H UNION G)) oes tes` by
-            metis_tac[le_round_history_trans] >>
+            (MATCH_MP_TAC (Q.INST [`fn` |-> `fn`, `es` |-> `es`]
+               le_round_history_trans) >>
+             rpt conj_tac >> first_assum ACCEPT_TAC) >>
           qexistsl [`oes`, `oi`, `os`, `tes`, `j`, `t`, `tb`, `n`, `k`, `v`, `tail`] >>
           rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[] >> metis_tac[]]) >>
       disj1_tac >> qexistsl [`oes`, `oi`, `os`] >>

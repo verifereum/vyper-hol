@@ -2,8 +2,8 @@
 Theory s1PrefixBoolChainHeadNested
 Ancestors
   s1PrefixBoolChainActualHistory s1PrefixBoolChainHeadAlternative
-  s1PrefixBoolChainNestedEntry s1PrefixBoolChainUniformEntries
-  s1PrefixBoolChainNestedDemandStep s1PrefixCheckedContextFull s1PrefixBoolChainEqDemand gasShadowBoolChainOperands boolChainWrapperRead
+  s1PrefixBoolChainNestedEntry
+  s1PrefixCheckedContextFull s1PrefixBoolChainEqDemand gasShadowBoolChainOperands boolChainWrapperRead
   s1PrefixOfVV s1PrefixPreds s1PrefixDefs
   vyperTypeCallGraph alist gasContext bodyFullPredsMods[qualified]
   bodyFullBoolChain bodyFullPreds bodySimFull exprLoweringProps

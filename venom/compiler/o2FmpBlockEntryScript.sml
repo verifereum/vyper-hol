@@ -38,12 +38,12 @@ Proof
   qpat_x_assum `fmp_stage_input _ _ _`
     (strip_assume_tac o REWRITE_RULE [fmp_stage_input_def, o1_static_inv_def]) >>
   `all_reachable g` by fs[EVERY_MEM] >>
-  rename1 `EVERY (fn_static_ptr_ok P) X.ctx_functions` >>
+  rename1 `EVERY (fn_static_o2_ptr_ok P) X.ctx_functions` >>
   `taint_ok g tn bi (sb with vs_gas_readings := zs0)` by metis_tac[ptr_state_ok_def] >>
   `taint_ok g tn bi sb` by (qpat_x_assum `taint_ok _ _ _ _` mp_tac >> fs[MEM] >> gvs[taint_ok_def,source_memory_read_ranges_def]) >>
   `FDOM G SUBSET fn_pv P g` by
     (drule fmp_stage_prov_support >> disch_then (qspec_then `P` mp_tac) >> simp[]) >>
-  `ptr_use_static_ok P (fn_pv P g) bi` by
+  `ptr_use_static_o2_ok P (fn_pv P g) bi` by
     (irule fmp_static_use_retained >> fs[EVERY_MEM, MEM] >>
      metis_tac[active_inst_mem_fn_insts]) >>
   drule_all fmp_frame_jump_operand >> simp[]

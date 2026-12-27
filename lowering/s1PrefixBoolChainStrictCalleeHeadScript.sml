@@ -2,7 +2,7 @@
 Theory s1PrefixBoolChainStrictCalleeHead
 Ancestors
   s1PrefixBoolChainSuppliedToDefaults s1PrefixBoolChainUsedDefaultBind
-  s1PrefixBoolChainDefaultsToInvoke s1PrefixBoolChainUniformEntries
+  s1PrefixBoolChainDefaultsToInvoke
   s1PrefixBoolChainPushedLockedRun s1PrefixBoolChainCallRankBase[qualified]
   vyperReadOnlySyntax bodyCallLiveness s1PrefixSyntaxCalls vyperTypeCallGraph
   s1PrefixBoolChainHeadMakeArray s1PrefixCheckedContextFull s1PrefixOfVV

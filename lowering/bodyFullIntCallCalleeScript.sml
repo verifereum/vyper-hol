@@ -4,7 +4,6 @@ Ancestors intCallInterleavedPrologue intCallPrologueBindings intCallPrologueScra
   intCallInterleavedPrologueLayout[qualified,ignore_grammar]
   intCallCalleeInterleavedTransport intCallLinkedPrologueLayout
   transientLockProps[qualified,ignore_grammar] ptrSafeRun[qualified,ignore_grammar]
-  runtimeSymSrcClassifiedSource[qualified,ignore_grammar]
   bodySimEntry[qualified,ignore_grammar] nonreentrantEntry[qualified,ignore_grammar]
   fragGasCopyLoop[qualified,ignore_grammar] opcodeClass[qualified,ignore_grammar]
   bodyFullUnwrapRun[qualified,ignore_grammar] fragGasSeqAbortCursor[qualified,ignore_grammar]

@@ -54,6 +54,7 @@ Ancestors
   (* O2 instruction shape, pass contracts and data-reference obligation *)
   o2FunctionInlinerContract o2PassDataRefs
   o2FinalDataLabelResolve[qualified,ignore_grammar]
+  o2PtrAddr[qualified,ignore_grammar]
   o2EntrySections[qualified,ignore_grammar]
   o2LinearDataRefs[qualified,ignore_grammar]
   o2RevertPayloadInstances
@@ -67,6 +68,7 @@ Ancestors
   o2LatePhiElim[qualified,ignore_grammar] o2LateSccp[qualified,ignore_grammar]
   o2LateSimplifyCfg[qualified,ignore_grammar] o2LateMemMerge[qualified,ignore_grammar]
   o2RunRemoveUnusedKeepGas[qualified,ignore_grammar]
+  o2PinWalkInput[qualified,ignore_grammar]
   (* O2 per-function walk step contracts *)
   o2WalkAlgebraicContracts[qualified,ignore_grammar]
   o2WalkCfgContracts[qualified,ignore_grammar]
@@ -112,6 +114,7 @@ Ancestors
   functionInlinerSpliceHistory functionInlinerRestoreLive
   functionInlinerScopedBoundary
   functionInlinerLoweredSeedHistory functionInlinerBlueprintSuffix
+  frameCountedSuffix[qualified,ignore_grammar]
   (* configured pipeline runner structural guarantees *)
   venomPipelineRunnerProps venomPipelineData
   o2ScfgOpcodeChain

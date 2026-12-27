@@ -223,7 +223,9 @@ Proof
           simp[evaluate_storage_trace_frame, storage_trace_frame_read_result]) >>
       qexistsl [`HeadP`, `HeadR`] >> reverse conj_tac
       >- (asm_rewrite_tac[] >> conj_tac
-          >- (simp[Abbr `HeadP`] >> metis_tac[]) >>
+          >- (simp[Abbr `HeadP`] >> rpt gen_tac >>
+              disch_then (qx_choose_then `v` (assume_tac o CONJUNCT1)) >>
+              qexists_tac `v` >> first_assum ACCEPT_TAC) >>
           simp[Abbr `HeadR`] >> rpt gen_tac >> Cases_on `res` >>
           simp[exprSimDefsTheory.expr_exit_INL]) >>
       BETA_TAC >> qx_genl_tac [`marks`,`v`,`mid`,`G1`,`tn1`,`t`] >> strip_tac >>
@@ -240,7 +242,12 @@ Proof
         bop_second_operand_source_mods) >> strip_tac >>
       `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
          cenv cx (if bt = Shift then expr_type x0' else ty) x0' mid` by
-        (irule bop_operand_sim_full_mods >> metis_tac[]) >>
+        (MATCH_MP_TAC (Q.INST [`env` |-> `env`, `exps` |-> `exps`,
+           `mods` |-> `mods`, `src` |-> `cenv.ce_module`, `tops` |-> `tops`]
+           bop_operand_sim_full_mods) >>
+         qpat_assum `(mid with gas_obs := []) = mid`
+           (fn th => RULE_ASSUM_TAC (PURE_ONCE_REWRITE_RULE [th])) >>
+         rpt conj_tac >> first_assum ACCEPT_TAC) >>
       `gas_admissible (bind (eval_expr cx x0') (read_result cx)) expr_res_ok mid` by
         metis_tac[expr_body_pre_mods_value_admissible] >>
       `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) mid.storage_trace` by

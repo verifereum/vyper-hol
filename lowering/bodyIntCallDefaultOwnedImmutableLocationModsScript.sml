@@ -1,7 +1,7 @@
 (* Static location of an immutable read in the selected raw defaults. *)
 Theory bodyIntCallDefaultOwnedImmutableLocationMods
 Ancestors
-  linkedStateOwnership linkedOwnedImmutableLocation vyperTypeContractStaticMaps
+  linkedOwnedImmutableLocation vyperTypeContractStaticMaps
   bodyInvSplit compileEnv vyperTypeContract vyperSubscriptOverlap vyperAST
   finite_map alist list pair
 

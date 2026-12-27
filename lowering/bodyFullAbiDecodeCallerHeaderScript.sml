@@ -1,7 +1,7 @@
 (* Joint execution of the finite caller header, before output allocation. *)
 Theory bodyFullAbiDecodeCallerHeader
 Ancestors
-  bodyFullAbiDecodeInterface bodyFullAbiDecodeLeafCases
+  bodyFullAbiDecodeInterface
   abiBuiltinDecodeSetup loweringHalt
   exprSimAbiDecodeBuiltinHeader abiDecoderAbortReentry
   abiDecoderVarSequence exprSimAbiDecodeFreshProbe

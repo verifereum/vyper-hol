@@ -1,6 +1,6 @@
 Theory ctorAbiActualMemberInputs
 Ancestors
-  ctorAbiActualMemberBoundary abiDecoderMemberBody abiDecoderMembers
+  abiDecoderMemberBody abiDecoderMembers
   abiDecoderDynamicLoopSetup abiDecoderContract abiDecoderReentry
   abiDecoderReentryAddress abiDecoderReentryPointer abiDecoderTypedContract
   abiEncoder abiCanonicalHeadSize abiDecodeRanges compileEnv loweringStateRelDefs valueEncoding

@@ -17,6 +17,7 @@ Ancestors
   fmpEntryRootPhase fmpRestoreErase fmpRestoreErasePlan fmpRestoreEraseShape
   fmpSourceErasedPoint fmpRestoreEraseProps fmpRestoreCheck fmpAliasProps
   fmpAliasDefs finite_map pred_set
+  ptrStaticDiscipline
 
 Theorem frame_reachable_dfs:
   EVERY wf_function C.ctx_functions /\
@@ -86,7 +87,7 @@ QED
 
 Theorem fmp_frame_covers_live_step:
   fmp_base_analyze (fn_insts (strip_dalloca_restores fn)) = SOME env /\
-  fn_static_ptr_ok P fn /\ fn_inst_wf fn /\ pre_fmp_syntax_ok fn /\
+  fn_static_o2_ptr_ok P fn /\ fn_inst_wf fn /\ pre_fmp_syntax_ok fn /\
   EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts fn) /\
   MEM inst (fn_insts (strip_dalloca_restores fn)) /\ inst.inst_opcode <> DALLOCA /\
   (!u. MEM (Var u) inst.inst_operands ==> MEM u live) /\
@@ -284,7 +285,7 @@ Theorem fmp_ordinary_root_transport[local]:
   wf_function fn /\ fn_inst_wf fn /\ ssa_form fn /\ pre_fmp_syntax_ok fn /\
   EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts fn) /\
   MEM s.vs_current_bb (cfg_analyze (strip_dalloca_restores fn)).cfg_dfs_pre /\
-  (?P. fn_static_ptr_ok P fn) /\
+  (?P. fn_static_o2_ptr_ok P fn) /\
   (!b z. MEM (SOME (b,z)) PG /\ 0 < z ==> b + z <= eb) /\
   (!rl rp. fmp_stage_root_at infos ctx fn s.vs_current_bb = SOME (rl,rp) ==>
     rp <> SUC s.vs_inst_idx) /\
@@ -470,7 +471,7 @@ Theorem fmp_frame_ordinary_suc:
   wf_function fn /\ fn_inst_wf fn /\ ssa_form fn /\ pre_fmp_syntax_ok fn /\
   EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts fn) /\
   MEM s.vs_current_bb (cfg_analyze (strip_dalloca_restores fn)).cfg_dfs_pre /\
-  (?P. fn_static_ptr_ok P fn) /\
+  (?P. fn_static_o2_ptr_ok P fn) /\
   (!b z. MEM (SOME (b,z)) PG /\ 0 < z ==> b + z <= eb) /\
   (!rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp) ==>
     (fn_is_context_entry ctx fn ==> entry_fn_no_params fn)) /\

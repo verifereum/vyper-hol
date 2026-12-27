@@ -5,7 +5,7 @@ Ancestors
   (* Descriptor, physical-scratch and source-value encoding. *)
   (* Canonical and actual-source decoding. *)
   ctorArgDecode
-  abiDecoderValidRecursive abiDecoderValidWrapping
+  abiDecoderValidRecursive
   (* Builtins, empty values and caller inputs. *)
   abiEmptyDispatch
   abiCallerLocalScratch

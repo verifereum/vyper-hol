@@ -59,10 +59,16 @@ Proof
     (drule_then strip_assume_tac) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp u /\
     u.vs_alloca_next + pending_alloca_size func u <= w2n u.vs_initial_fmp` by
-    (`ctx_has_dalloca ctx ==> allocas_below_fmp u` by
-       (drule_then ACCEPT_TAC bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp) >>
-     drule stmt_state_rel_fmp_room >> strip_tac >> strip_tac >>
-     fs[fmp_room_def] >> decide_tac) >>
+    (strip_tac >> conj_tac
+     >- (qpat_assum `stmt_state_rel hz ctx func ce cx ee u`
+           (fn rel =>
+             qpat_assum `ctx_has_dalloca ctx`
+               (ACCEPT_TAC o MATCH_MP (MATCH_MP
+                 bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp rel)))) >>
+     drule_then (mp_tac o PURE_REWRITE_RULE [fmp_room_def]) stmt_state_rel_fmp_room >>
+     impl_tac >- (disj1_tac >> first_assum ACCEPT_TAC) >>
+     disch_then (mp_tac o CONJUNCT1) >>
+     POP_ASSUM_LIST (K all_tac) >> decide_tac) >>
   qpat_x_assum `?first last. expr_val_at _ _ _ _ _ _ _ _ _ /\ _`
     (qx_choosel_then [`first`,`last`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
   `hl <= off /\ dst_offset+h+hs <= capacity` by decide_tac >>

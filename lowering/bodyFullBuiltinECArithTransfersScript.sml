@@ -2,7 +2,7 @@ Theory bodyFullBuiltinECArithTransfers
 Ancestors
   bodyMemEcArithTransfers exprSimPtrLiteralOps wordLoadStorePtr
   fragGasSeqPtr bodyFullAllocGeneric exprPtrUnwrapScalarEdges loweringStateRelDefs
-  bodyPtrEnvBuiltinsEdges ptrCoverage allocationPtr
+  bodyPtrEnvBuiltinsEdges allocationPtr
   venomExecSemantics venomInst venomState finite_map words bodyPtrDefs
   ptrSafetyTransport ptrDiscipline fragExecPtr ghostPcTransportPtr instIdxIndep
   emitHelper compileEnv exprLoweringProps

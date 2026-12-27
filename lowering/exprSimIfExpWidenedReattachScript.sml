@@ -1,7 +1,7 @@
 Theory exprSimIfExpWidenedReattach
 Ancestors
   exprSimProps exprBopSimProps exprSimAggregateChildren
-  exprSimIfExpWidenedEntry exprSimIfExpWidenedCounted
+  exprSimIfExpWidenedCounted
   loweringPosts compileEnv loweringStateRelDefs exprLoweringProps
 
 Theorem vv_post_reattach_expr_post:

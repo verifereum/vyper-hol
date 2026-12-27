@@ -15,7 +15,7 @@ Ancestors
   venomFnScheduleRunner fmpStepChunk fmpStepList dfgAnalysisProps
   passSharedDefs venomInstIdsProps venomWf venomInst venomExecProps alist list
   rtaSupplyProofs mmWfProofs dftIndexedExec makeSsaCurrentLockstepShape
-  algebraicOptMainBlockProofs
+  passTransformProofs[qualified]
 Libs
   listTheory
 
@@ -602,7 +602,7 @@ Proof
   `EVERY (\i. i.inst_opcode = PHI) pre` by
     (simp[Abbr `pre`, EVERY_MEM] >> metis_tac[phi_prefix_mem]) >>
   `EVERY (\i. i.inst_opcode <> PHI) rest` by
-    (simp[Abbr `rest`] >> metis_tac[algebraicOptMainBlockProofsTheory.ao_main_block_nonphi_suffix]) >>
+    (simp[Abbr `rest`] >> metis_tac[passTransformProofsTheory.ao_main_block_nonphi_suffix]) >>
   `ALL_DISTINCT (MAP (\i. i.inst_id) rest)` by
     (gvs[MAP_APPEND, ALL_DISTINCT_APPEND]) >>
   Cases_on `ac_merge_insts (ac_scan_block dfg rest NONE) [] su rest` >>

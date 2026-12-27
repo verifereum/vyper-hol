@@ -2,7 +2,7 @@
    Ownership, operand values, and memory representation are separate fields. *)
 Theory tuplePlaceHead
 Ancestors
-  tuplePlacePrefix tuplePlaceBorrowStore abiEncoderSourceTransport
+  tuplePlacePrefix abiEncoderSourceTransport
   tupleMemoryFrame exprSimCopy valueEncodingProofs valueEncodingProps vyperTypeDefaults list
   loweringPosts
 Libs monadsyntax

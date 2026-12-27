@@ -10,21 +10,21 @@ Definition ricf_try_forward_list_def:
   ricf_try_forward_list rule (ctx : icf_ctx) (fn : ir_function) (bb : basic_block)
                    (copy_idx : num) =
     let insts = bb.bb_instructions in
-    if copy_idx >= LENGTH insts then NONE else
+    if copy_idx >= LENGTH insts then SOME NONE else
     let copy_inst = EL copy_idx insts in
-    if copy_inst.inst_opcode <> MCOPY then NONE else
+    if copy_inst.inst_opcode <> MCOPY then SOME NONE else
     case copy_inst.inst_operands of
       [Var dst; src_op; size_op] =>
         (case OPTION_BIND
                 (icf_assign_root ctx.icf_multi_defined ctx.icf_dfg {} dst)
                 (\root. OPTION_MAP (\inst. (root, inst))
                                     (dfg_get_def ctx.icf_dfg root)) of
-           NONE => NONE
+           NONE => SOME NONE
          | SOME (root, root_inst) =>
-             if root_inst.inst_opcode <> ALLOCA then NONE
+             if root_inst.inst_opcode <> ALLOCA then SOME NONE
              else
              case icf_collect_aliases_list ctx.icf_multi_defined ctx.icf_dfg root of
-               NONE => NONE
+               NONE => SOME NONE
              | SOME aliases =>
              let use_positions = icf_alias_use_positions_list ctx.icf_dfg aliases in
              let rewrite_sites_opt =
@@ -42,53 +42,56 @@ Definition ricf_try_forward_list_def:
                      else NONE)
                  (SOME []) use_positions in
              case rewrite_sites_opt of
-               NONE => NONE
-             | SOME [] => NONE
+               NONE => SOME NONE
+             | SOME [] => SOME NONE
              | SOME rewrite_sites =>
-                 if rule ctx fn bb copy_inst rewrite_sites root_inst
-                 then NONE else
+                 case rule ctx fn bb copy_inst rewrite_sites root_inst of
+                   NONE => NONE
+                 | SOME T => SOME NONE
+                 | SOME F =>
                  let invoke_idxs = MAP (\(inst, pos).
                    findi (\el. el.inst_id = inst.inst_id) insts)
                    rewrite_sites in
-                 if EXISTS (\idx. idx = NONE) invoke_idxs then NONE
+                 if EXISTS (\idx. idx = NONE) invoke_idxs then SOME NONE
                  else
                  let actual_idxs = MAP THE invoke_idxs in
-                 if EXISTS (\idx. idx < copy_idx) actual_idxs then NONE
+                 if EXISTS (\idx. idx < copy_idx) actual_idxs then SOME NONE
                  else
-                 if ricf_dynamic_source ctx src_op then NONE
+                 if ricf_dynamic_source ctx src_op then SOME NONE
                  else
                  if icf_has_src_clobber ctx.icf_dfg ctx.icf_aliases ctx.icf_bp
                       insts copy_idx actual_idxs
                       (bp_get_read_location ctx.icf_dfg ctx.icf_bp copy_inst AddrSp_Memory)
-                 then NONE
+                 then SOME NONE
                  else
                  (case icf_assign_root_op ctx.icf_multi_defined ctx.icf_dfg
                          src_op of
-                    NONE => NONE
-                  | SOME (Var sv) => if MEM sv aliases then NONE
+                    NONE => SOME NONE
+                  | SOME (Var sv) => if MEM sv aliases then SOME NONE
                               else if ricf_has_mutable_sibling ctx
                                        rewrite_sites sv
-                              then NONE
-                              else SOME (SOME sv, rewrite_sites)
-                  | SOME _ => SOME (NONE, rewrite_sites))
+                              then SOME NONE
+                              else SOME (SOME (SOME sv, rewrite_sites))
+                  | SOME _ => SOME (SOME (NONE, rewrite_sites)))
         )
-    | _ => NONE
+    | _ => SOME NONE
 End
 
 Definition ricf_pass_block_list_def:
   ricf_pass_block_list rule (ctx : icf_ctx) (fn : ir_function)
                   (pre : basic_block list) (post : basic_block list)
                   (bb : basic_block) =
-    FOLDL (\(changed, ctx, cur_bb) i.
-      if i >= LENGTH cur_bb.bb_instructions then (changed, ctx, cur_bb)
+    FOLDL (\acc i. OPTION_BIND acc (\(changed, ctx, cur_bb).
+      if i >= LENGTH cur_bb.bb_instructions then SOME (changed, ctx, cur_bb)
       else
         let inst = EL i cur_bb.bb_instructions in
-        if inst.inst_opcode <> MCOPY then (changed, ctx, cur_bb)
+        if inst.inst_opcode <> MCOPY then SOME (changed, ctx, cur_bb)
         else
           case ricf_try_forward_list rule ctx
                  (fn with fn_blocks := pre ++ [cur_bb] ++ post) cur_bb i of
-            NONE => (changed, ctx, cur_bb)
-          | SOME (src_var_opt, rewrite_sites) =>
+            NONE => NONE
+          | SOME NONE => SOME (changed, ctx, cur_bb)
+          | SOME (SOME (src_var_opt, rewrite_sites)) =>
               let src_op =
                 case src_var_opt of
                   SOME sv => Var sv
@@ -97,10 +100,10 @@ Definition ricf_pass_block_list_def:
               let new_bb = cur_bb with bb_instructions :=
                 ricf_apply_forward cur_bb.bb_instructions i src_op
                   rewrite_sites in
-              (T, ctx with icf_dfg := dfg_build_function
-                    (fn with fn_blocks := pre ++ [new_bb] ++ post),
-               new_bb))
-      (F, ctx, bb) (COUNT_LIST (LENGTH bb.bb_instructions))
+              SOME (T, ctx with icf_dfg := dfg_build_function
+                         (fn with fn_blocks := pre ++ [new_bb] ++ post),
+                    new_bb)))
+      (SOME (F, ctx, bb)) (COUNT_LIST (LENGTH bb.bb_instructions))
 End
 
 Triviality validation_fold:
@@ -170,13 +173,13 @@ Triviality ricf_site_guards_perm:
 Proof
   strip_tac >>
   `!p. EXISTS p l = EXISTS p r` by (simp[EXISTS_MEM] >> metis_tac[PERM_MEM_EQ]) >>
-  simp[icf_pin_block_def, icf_block_rule_def, ricf_has_mutable_sibling_def,
-       icf_has_src_clobber_def, EXISTS_MAP] >>
+  simp[icf_pin_block_def, icf_block_rule_def, icf_some_block_def,
+       ricf_has_mutable_sibling_def, icf_has_src_clobber_def, EXISTS_MAP] >>
   BasicProvers.EVERY_CASE_TAC >> fs[]
 QED
 
 Triviality ricf_try_forward_list_perm:
-  OPTREL (\(src,l) (src',r). src = src' /\ PERM l r)
+  OPTREL (OPTREL (\(src,l) (src',r). src = src' /\ PERM l r))
     (ricf_try_forward (icf_pin_block functions) ctx fn bb copy_idx)
     (ricf_try_forward_list (icf_pin_block functions) ctx fn bb copy_idx)
 Proof
@@ -198,6 +201,7 @@ Proof
   simp[] >>
   rename1 `icf_assign_root _ _ _ dst = SOME root` >>
   Cases_on `dfg_get_def ctx.icf_dfg root` >> simp[] >>
+  rename1 `dfg_get_def ctx.icf_dfg root = SOME root_inst` >>
   Cases_on `icf_collect_aliases_list ctx.icf_multi_defined ctx.icf_dfg root` >>
   simp[] >>
   rename1 `icf_collect_aliases_list _ _ _ = SOME aliases` >>
@@ -228,10 +232,10 @@ Proof
   qabbrev_tac `find_site = \((inst : instruction), (pos : num)).
     findi (\el. el.inst_id = inst.inst_id) bb.bb_instructions` >>
   qpat_assum `PERM sites_l sites_r` (mp_tac o MATCH_MP ricf_site_guards_perm) >>
-  disch_then (strip_assume_tac o Q.SPECL [`functions`, `ctx`, `fn`, `bb`,
-    `copy_inst`, `x`, `bb.bb_instructions`, `copy_idx`,
+  disch_then (qspecl_then [`functions`, `ctx`, `fn`, `bb`,
+    `copy_inst`, `root_inst`, `bb.bb_instructions`, `copy_idx`,
     `bp_get_read_location ctx.icf_dfg ctx.icf_bp copy_inst AddrSp_Memory`,
-    `find_site`]) >>
+    `find_site`] strip_assume_tac) >>
   Cases_on `sites_l` >> Cases_on `sites_r` >>
   fs[MAP_MAP_o, combinTheory.o_DEF] >>
   BasicProvers.every_case_tac >> fs[]
@@ -243,7 +247,7 @@ Theorem ricf_pass_block_list_equation:
     ricf_pass_block_list (icf_pin_block functions) ctx fn pre post bb
 Proof
   rw[ricf_pass_block_def, ricf_pass_block_list_def] >>
-  irule FOLDL_CONG >> simp[FORALL_PROD] >>
+  irule FOLDL_CONG >> simp[FORALL_OPTION, FORALL_PROD] >>
   rpt strip_tac >>
   rename1 `ricf_try_forward (icf_pin_block functions) ctxt
             (fn with fn_blocks := pre ++ [cur_bb] ++ post) cur_bb i` >>

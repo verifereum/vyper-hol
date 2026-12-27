@@ -188,6 +188,88 @@ Proof
   simp[frame_reachable_unguarded]
 QED
 
+Theorem frame_reachable_while_taint_drop_ordered[local]:
+  !Qlarge root ctx stk PG G large func inst s.
+    frame_reachable_while T Qlarge root ctx stk PG G large func inst s ==>
+    !Qsmall.
+      (!H lo hi fun j u. taint_le $SUBSET lo hi /\ Qlarge H hi fun j u ==>
+                          Qsmall H lo fun j u) ==>
+      ?stk' small.
+        frame_reachable_while F Qsmall root ctx stk' PG G small func inst s /\
+        taint_le $SUBSET small large /\ LIST_REL call_frame_taint_le stk' stk
+Proof
+  ho_match_mp_tac (Q.SPEC `T` frame_reachable_while_ind) >>
+  rpt conj_tac >> rpt gen_tac >> strip_tac >> gen_tac >> strip_tac
+  >- (qexistsl [`[]`, `entry_taint`] >> simp[] >>
+      irule frame_reachable_while_entry >> metis_tac[]) >>
+  (qpat_x_assum `!Qsmall. _ ==> ?stk' small. _` (qspec_then `Qsmall` mp_tac) >>
+   impl_tac >- first_assum ACCEPT_TAC >> strip_tac)
+  >- (qexistsl [`stk'`, `mode_step_taint F inst s s' small`] >>
+      conj_tac >- (irule frame_reachable_while_next >> metis_tac[]) >>
+      asm_simp_tac (srw_ss()) [mode_step_taint_false, mode_step_taint_le])
+  >- (qexistsl [`stk'`, `entry_taint_vars func s' small`] >>
+      asm_simp_tac (srw_ss()) [entry_taint_vars_mono] >>
+      irule frame_reachable_while_block >> metis_tac[])
+  >- (rename1 `lookup_function nm ctx.ctx_functions = SOME callee` >>
+      rename1 `decode_invoke callinst = SOME (nm,ops)` >>
+      rename1 `active_inst caller callinst s` >>
+      qexistsl [`<| cf_fn := caller; cf_inst := callinst; cf_state := s;
+                    cf_params := PG; cf_prov := G; cf_tvar := small.t_var |> :: stk'`,
+                `callee_entry_taint F G small callee callinst`] >>
+      conj_tac >- (irule frame_reachable_while_call >> metis_tac[]) >>
+      simp[callee_entry_taint_le] >>
+      fs[taint_le_def, op_taint_def])
+  >> Cases_on `stk'` >> fs[] >>
+  rename1 `f = low with cf_tvar := f.cf_tvar` >>
+  rename1 `LIST_REL call_frame_taint_le rest stk` >>
+  qexistsl [`rest`,
+            `small with t_var := DRESTRICT low.cf_tvar (COMPL (set f.cf_inst.inst_outputs))`] >>
+  asm_simp_tac (srw_ss()) [saved_taint_le] >>
+  fs[call_frame_component_equality] >>
+  MAP_EVERY (fn p => qpat_assum p SUBST1_TAC)
+    [`f.cf_fn = low.cf_fn`, `f.cf_inst = low.cf_inst`, `f.cf_state = low.cf_state`,
+     `f.cf_params = low.cf_params`, `f.cf_prov = low.cf_prov`] >>
+  irule frame_reachable_while_ret >> metis_tac[]
+QED
+
+Theorem frame_reachable_taint_drop:
+  (!root ctx large_stk PG G large func inst s.
+     frame_reachable T root ctx large_stk PG G large func inst s ==>
+     ?small_stk small.
+       frame_reachable F root ctx small_stk PG G small func inst s /\
+       taint_le $SUBSET small large /\
+       LIST_REL (\low high. high = low with cf_tvar := high.cf_tvar)
+                small_stk large_stk) /\
+  (!Qlarge Qsmall root ctx large_stk PG G large func inst s.
+     (!H low high fun' j u.
+        taint_le $SUBSET low high /\ Qlarge H high fun' j u ==>
+        Qsmall H low fun' j u) /\
+     frame_reachable_while T Qlarge root ctx large_stk PG G large func inst s ==>
+     ?small_stk small.
+       frame_reachable_while F Qsmall root ctx small_stk PG G small func inst s /\
+       taint_le $SUBSET small large /\
+       LIST_REL (\low high. high = low with cf_tvar := high.cf_tvar)
+                small_stk large_stk)
+Proof
+  `!Qlarge Qsmall root ctx large_stk PG G large func inst s.
+     (!H lo hi fun j u. taint_le $SUBSET lo hi /\ Qlarge H hi fun j u ==>
+                        Qsmall H lo fun j u) /\
+     frame_reachable_while T Qlarge root ctx large_stk PG G large func inst s ==>
+     ?small_stk small.
+       frame_reachable_while F Qsmall root ctx small_stk PG G small func inst s /\
+       taint_le $SUBSET small large /\
+       LIST_REL (\low high. high = low with cf_tvar := high.cf_tvar)
+                small_stk large_stk` by
+    (rpt strip_tac >> drule frame_reachable_while_taint_drop_ordered >>
+     disch_then (qspec_then `Qsmall` mp_tac) >>
+     impl_tac >- first_assum ACCEPT_TAC >> strip_tac >>
+     qexistsl [`stk'`, `small`] >> simp[] >>
+     irule LIST_REL_mono >> goal_assum (drule_at Any) >> simp[]) >>
+  conj_tac >- (first_x_assum (mp_tac o Q.SPECL [`\G tn fn inst s. T`, `\G tn fn inst s. T`]) >>
+               simp[frame_reachable_unguarded]) >>
+  first_assum ACCEPT_TAC
+QED
+
 Theorem ghost_taint_le[local]:
   (!retaint fuel ctx PG G large inst s small.
       taint_le $SUBSET small large ==>

@@ -39,7 +39,9 @@ Proof
        metis_tac[ld_descriptor_size_operand] >> gvs[]) >>
   `~retpc_var fn v` by metis_tac[kept_descriptor_nonretpc] >>
   `op_taint tn (Var v) = {}` by metis_tac[ld_descriptor_size_clean] >>
-  `v NOTIN pv` by metis_tac[fmpStageCoverMemOperandsTheory.fmp_static_descriptor_size_nonpointer] >>
+  `v NOTIN pv` by
+    metis_tac[fmpStageCoverMemOperandsTheory.fmp_static_descriptor_size_nonpointer,
+              ptrStaticDisciplineTheory.ptr_use_static_ok_o2] >>
   `op_prov G (Var v) = NONE` by
     (fs[op_prov_def, SUBSET_DEF, FLOOKUP_DEF] >> metis_tac[]) >>
   `IS_SOME (lookup_var v s)` by simp[] >>

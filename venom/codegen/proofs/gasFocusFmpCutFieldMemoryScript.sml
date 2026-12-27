@@ -143,7 +143,9 @@ Proof
            `G` |-> `G0`, `tn` |-> `tn0`, `fn` |-> `fn`, `inst` |-> `inst0`,
            `s` |-> `s0`, `bb` |-> `bb`, `env` |-> `env`, `states` |-> `states`,
            `infos` |-> `infos`] fmpStageReclaimSoundTheory.fmp_source_frame_cut_witness_upto) >>
-         impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> DISCH_THEN ACCEPT_TAC)
+         impl_tac >-
+           (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+            metis_tac[fn_static_ptr_ok_o2]) >> DISCH_THEN ACCEPT_TAC)
      >> (mp_tac (Q.INST [`rpolicy` |-> `rp`, `C` |-> `C3`, `C'` |-> `C4`,
             `vs` |-> `root3`, `n` |-> `n`, `stk` |-> `stk`, `PG` |-> `PG`,
             `G` |-> `G0`, `tn` |-> `tn0`, `fn` |-> `fn`,

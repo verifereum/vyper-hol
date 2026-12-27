@@ -622,6 +622,40 @@ Proof
   Induct >> simp[no_param_insts_def] >> fs[no_param_insts_def] >> rw[]
 QED
 
+Triviality block_prefix_rewrite_trans:
+  block_prefix_rewrite a b /\ block_prefix_rewrite b c ==>
+  block_prefix_rewrite a c
+Proof
+  `!i xs ys. prefix_rewrite i xs /\ LIST_REL prefix_rewrite xs ys ==>
+       prefix_rewrite i (FLAT ys)` by
+    (rpt gen_tac >> strip_tac >> conj_tac
+     >- (irule (GEN_ALL prefix_rewrite_pseudos) >> qexists_tac `xs` >> simp[]) >>
+     Cases_on `is_param_opcode i.inst_opcode`
+     >- (fs[] >> gvs[] >> Cases_on `ys` >> gvs[] >>
+         rename1 `j.inst_opcode = i.inst_opcode` >> fs[]) >>
+     simp[] >> metis_tac[prefix_rewrite_no_params]) >>
+  `!xs chunks. LIST_REL prefix_rewrite xs chunks ==>
+     !ys. LIST_REL prefix_rewrite (FLAT chunks) ys ==>
+       ?zs. FLAT zs = FLAT ys /\ LIST_REL prefix_rewrite xs zs` by
+    (Induct >> simp[] >> qx_gen_tac `i` >> Cases >> simp[] >>
+     rpt gen_tac >> strip_tac >> gen_tac >>
+     rewrite_tac[LIST_REL_SPLIT1] >> strip_tac >> gvs[] >>
+     `prefix_rewrite i (FLAT ys1)` by
+       (qpat_x_assum `!i xs ys. _ ==> prefix_rewrite i (FLAT ys)`
+          (qspecl_then [`i`, `h`, `ys1`] mp_tac) >> simp[]) >>
+     first_x_assum (qspec_then `t` mp_tac) >> simp[] >>
+     disch_then (qspec_then `ys2` mp_tac) >> simp[] >>
+     disch_then (qx_choose_then `joined` strip_assume_tac) >>
+     qexists_tac `FLAT ys1 :: joined` >> simp[FLAT_APPEND]) >>
+  strip_tac >> gvs[] >>
+  rename1 `LIST_REL _ a.bb_instructions first` >>
+  rename1 `LIST_REL _ (FLAT first) second` >>
+  first_x_assum (qspecl_then [`a.bb_instructions`, `first`] mp_tac) >> simp[] >>
+  disch_then (qspec_then `second` mp_tac) >> simp[] >>
+  disch_then (qx_choose_then `joined` strip_assume_tac) >>
+  qexists_tac `joined` >> simp[]
+QED
+
 Triviality cse_single_pass_prefix_rewrite:
   wf_function f ==>
   LIST_REL block_prefix_rewrite f.fn_blocks (cse_single_pass n f).fn_blocks
@@ -861,51 +895,21 @@ Proof
   gvs[no_param_insts_def, is_pseudo_def, is_param_opcode_iff, flip_comparison_opcode_def] >> metis_tac[]
 QED
 
-Triviality ao_supply_insts_prefix_rewrite:
-  !xs s idx. ?ys. FST (ao_transform_insts_supply dfg ra lbl targets s idx xs) =
-                    FLAT ys /\ LIST_REL prefix_rewrite xs ys
-Proof
-  Induct >- (simp[ao_transform_insts_supply_def] >> qexists_tac `[]` >> simp[]) >>
-  rpt gen_tac >> simp[ao_transform_insts_supply_def] >>
-  Cases_on `ao_alloc_fresh s` >>
-  rename1 `ao_alloc_fresh s = (fr,s1)` >>
-  first_x_assum (qspecl_then [`s1`, `SUC idx`] strip_assume_tac) >>
-  Cases_on `ao_transform_insts_supply dfg ra lbl targets s1 (SUC idx) xs` >>
-  gvs[] >>
-  qexists_tac `ao_transform_inst dfg ra lbl idx targets fr h::ys` >>
-  simp[] >> irule (GEN_ALL ao_transform_prefix_rewrite)
-QED
-
-Triviality ao_supply_blocks_prefix_rewrite:
-  !bbs s. LIST_REL block_prefix_rewrite bbs
-    (FST (ao_transform_blocks_supply dfg ra targets s bbs))
-Proof
-  Induct >> simp[ao_transform_blocks_supply_def] >>
-  rpt gen_tac >> Cases_on `ao_transform_block_supply dfg ra targets s h` >>
-  rename1 `ao_transform_block_supply dfg ra targets s h = (b,s1)` >>
-  Cases_on `ao_transform_blocks_supply dfg ra targets s1 bbs` >> fs[] >>
-  conj_tac
-  >- (qpat_x_assum `ao_transform_block_supply _ _ _ _ _ = _` mp_tac >>
-      simp[ao_transform_block_supply_def] >>
-      Cases_on `ao_transform_insts_supply dfg ra h.bb_label targets s 0 h.bb_instructions` >>
-      simp[] >> strip_tac >> gvs[] >>
-      qspecl_then [`h.bb_instructions`, `s`, `0`] mp_tac
-        (Q.INST [`lbl` |-> `h.bb_label`] ao_supply_insts_prefix_rewrite) >> simp[]) >>
-  metis_tac[FST]
-QED
-
 Triviality ao_cmp_pseudo_prefix_rewrite:
   ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts f)) /\ MEM i (fn_insts f) /\
-  ao_cmp_flip_scan (dfg_build_function f) (fn_insts f) = (flips,removes,inserts) /\
+  set insts SUBSET set (fn_insts f) /\
+  ao_cmp_flip_scan (dfg_build_function f) insts = (flips,removes,inserts) /\
   ao_name_inserts_supply s inserts = (named,t) ==>
   prefix_rewrite i (ao_cmp_flip_apply_inst flips removes named i)
 Proof
-  strip_tac >> Cases_on `is_pseudo i.inst_opcode`
+  strip_tac >>
+  `fn_inst_ids_distinct f` by fs[algebraicOptSupplyProofsTheory.ao_fn_inst_ids_distinct_alt] >>
+  drule_all algebraicOptWfProofsTheory.ao_cmp_flip_scan_lookup_safety >> strip_tac >>
+  Cases_on `is_pseudo i.inst_opcode`
   >- (`ALOOKUP flips i.inst_id = NONE` by
         (Cases_on `ALOOKUP flips i.inst_id` >> simp[] >>
-         drule_all ao_cmp_flip_lookup_cert >>
-         Cases_on `x` >> PairCases_on `r` >>
-         fs[ao_cmp_flip_cert_def, ao_cmp_source_def, is_comparator_def, fmpStepContractTheory.is_pseudo_param_or_phi, is_param_opcode_iff] >> metis_tac[]) >>
+         PairCases_on `x` >> qpat_x_assum `!i opc w op. _` drule_all >>
+         strip_tac >> gvs[is_comparator_def, is_pseudo_def]) >>
       `~MEM i.inst_id removes` by
         (strip_tac >> drule_all ao_cmp_remove_lookup_cert >> strip_tac >> gvs[is_pseudo_def]) >>
       `ALOOKUP named i.inst_id = NONE` by
@@ -920,10 +924,79 @@ Proof
       Cases_on `MEM i.inst_id removes` >> simp[no_param_insts_def, is_pseudo_def, is_param_opcode_def] >>
       Cases_on `ALOOKUP named i.inst_id` >> simp[no_param_insts_def] >>
       PairCases_on `x` >> simp[no_param_insts_def, is_pseudo_def, is_param_opcode_def]) >>
-  PairCases_on `x` >> drule_all ao_cmp_flip_lookup_cert >>
-  simp[ao_cmp_flip_cert_def, ao_cmp_source_def] >> strip_tac >>
-  gvs[ao_cmp_flip_apply_inst_def, is_comparator_def, flip_comparison_opcode_def,
+  PairCases_on `x` >> qpat_x_assum `!i opc w op. _` drule_all >> strip_tac >>
+  gvs[ao_cmp_flip_apply_inst_def, is_comparator_def,
       no_param_insts_def, is_pseudo_def, is_param_opcode_def]
+QED
+
+Triviality ao_supply_insts_prefix_rewrite:
+  fn_inst_ids_distinct fn ==>
+  LIST_REL block_prefix_rewrite fn.fn_blocks
+    (FST (ao_visit ra targets (fn,s) p)).fn_blocks
+Proof
+  strip_tac >> PairCases_on `p` >> Cases_on `FIND (\i. i.inst_id = p2) (fn_insts fn)`
+  >- simp[ao_visit_def, block_prefix_rewrite_refl] >>
+  rename1 `FIND _ _ = SOME i` >> Cases_on `ao_alloc_fresh s` >>
+  rename1 `ao_alloc_fresh s = (fr,t)` >>
+  qabbrev_tac `live = ao_live_targets (dfg_build_function fn) targets` >>
+  qabbrev_tac `d = dfg_build_function (ao_put p2 [ao_resolve_iszero_inst live i] fn)` >>
+  qabbrev_tac `out = ao_transform_inst d ra p0 p1 live fr i` >>
+  qabbrev_tac `mid = ao_put p2 out fn` >>
+  `LIST_REL block_prefix_rewrite fn.fn_blocks mid.fn_blocks` by
+    (simp[Abbr `mid`, ao_put_def] >> irule mapped_chunks_preserve_prefix >>
+     gen_tac >> strip_tac >> BETA_TAC >> IF_CASES_TAC >-
+       (`i' = i` by (drule FIND_P >> simp[] >> metis_tac[FIND_MEM,
+                            algebraicOptSupplyProofsTheory.ao_fn_inst_id_injective]) >>
+        simp[Abbr `out`, ao_transform_prefix_rewrite]) >> simp[no_param_insts_def]) >>
+  Cases_on `~is_comparator i.inst_opcode` >-
+    (`ao_visit ra targets (fn,s) (p0,p1,p2) = (mid,t)` by
+       (simp[Abbr `mid`, Abbr `out`, Abbr `d`] >> irule ao_visit_one_put >> fs[Abbr `live`]) >> simp[]) >>
+  `ao_visit ra targets (fn,s) (p0,p1,p2) = ao_cmp_flip_function_supply d t out mid` by
+    simp[ao_visit_def, Abbr `mid`, Abbr `out`, Abbr `d`, Abbr `live`] >>
+  `ao_cmp_flip_function_supply d t out mid = ao_cmp_flip_function_supply (dfg_build_function mid) t out mid` by
+    (simp[Abbr `mid`] >> irule (GEN_ALL ao_visit_flip_dfg) >> metis_tac[markerTheory.Abbrev_def]) >>
+  Cases_on `ao_cmp_flip_scan (dfg_build_function mid) out` >> PairCases_on `r` >>
+  Cases_on `NULL q` >- gvs[ao_cmp_flip_function_supply_def] >>
+  `?u. out = [u] /\ u.inst_id = p2` by
+    (Cases_on `q` >> fs[] >> PairCases_on `h` >>
+     `MEM (h0,h1,h2,h3) ((h0,h1,h2,h3)::t')` by simp[] >>
+     drule_all ao_cmp_flip_scan_flip_origin >> strip_tac >>
+     `out = [inst]` by fs[Abbr `out`, ao_transform_inst_comparator_singleton] >>
+     `ao_rewrite_layout i fr out` by
+       (drule algebraicOptSupplyProofsTheory.ao_alloc_fresh_props >> simp[Abbr `out`, ao_transform_inst_layout]) >>
+     drule FIND_P >> strip_tac >> gvs[ao_rewrite_layout_def]) >>
+  `fn_insts mid = MAP (\j. if j.inst_id = p2 then u else j) (fn_insts fn)` by
+    (`!j. (if j.inst_id = p2 then out else [j]) = [if j.inst_id = p2 then u else j]` by rw[] >>
+     simp[Abbr `mid`, ao_put_def, fn_insts_def, fn_insts_blocks_flat, MAP_MAP_o,
+          combinTheory.o_DEF, MAP_FLAT, doSwapSimTheory.flat_map_singleton]) >>
+  `MAP (\i. i.inst_id) (fn_insts mid) = MAP (\i. i.inst_id) (fn_insts fn)` by
+    (simp[MAP_MAP_o, combinTheory.o_DEF, MAP_EQ_f] >> rw[]) >>
+  `MEM u (fn_insts mid)` by (drule FIND_P >> drule FIND_MEM >> simp[MEM_MAP] >> metis_tac[]) >>
+  namedCases_on `ao_name_inserts_supply t r1` ["named next"] >> gvs[ao_cmp_flip_function_supply_def] >>
+  irule LIST_REL_trans_same >> conj_tac >- metis_tac[block_prefix_rewrite_trans] >>
+  qexists_tac `mid.fn_blocks` >> simp[ao_cmp_flip_apply_fn_def] >>
+  irule mapped_chunks_preserve_prefix >> gen_tac >> strip_tac >> BETA_TAC >>
+  irule (Q.INST [`f` |-> `mid`, `insts` |-> `[u]`, `s` |-> `t`, `t` |-> `next`, `inserts` |-> `r1`]
+    ao_cmp_pseudo_prefix_rewrite) >> qexistsl_tac [`mid`, `next`, `r1`, `t`, `u`] >>
+  fs[algebraicOptSupplyProofsTheory.ao_fn_inst_ids_distinct_alt]
+QED
+
+Triviality ao_supply_blocks_prefix_rewrite:
+  !ps fn s.
+    fn_inst_ids_distinct fn /\
+    EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts fn) ==>
+    LIST_REL block_prefix_rewrite fn.fn_blocks
+      (FST (FOLDL (ao_visit ra targets) (fn,s) ps)).fn_blocks
+Proof
+  rpt strip_tac >> Cases_on `FOLDL (ao_visit ra targets) (fn,s) ps` >>
+  rename1 `FOLDL _ _ _ = (out,t)` >>
+  mp_tac (Q.INST [`Q` |-> `\ps g u. LIST_REL block_prefix_rewrite fn.fn_blocks g.fn_blocks`]
+    (Q.SPECL [`ps`, `fn`, `s`, `out`, `t`] ao_fold_ids)) >>
+  impl_tac >- (simp[block_prefix_rewrite_refl] >> rpt gen_tac >> strip_tac >>
+    `LIST_REL block_prefix_rewrite g.fn_blocks g'.fn_blocks` by
+      (mp_tac (Q.INST [`fn` |-> `g`, `s` |-> `t'`, `p` |-> `p`] ao_supply_insts_prefix_rewrite) >>
+       simp[]) >>
+    irule LIST_REL_trans_same >> metis_tac[block_prefix_rewrite_trans]) >> simp[]
 QED
 
 Triviality ao_supply_prefixes:
@@ -941,36 +1014,32 @@ Proof
     (mp_tac (Q.INST [`edit` |-> `\i. [ao_handle_offset_inst i]`] mapped_chunks_preserve_prefix) >>
      impl_tac >- (gen_tac >> strip_tac >> BETA_TAC >> irule (GEN_ALL ao_offset_prefix_rewrite)) >>
      simp[Abbr `f0`, doSwapSimTheory.flat_map_singleton]) >>
+  `MAP (\i. i.inst_id) (fn_insts f0) = MAP (\i. i.inst_id) (fn_insts f)` by
+    simp[Abbr `f0`, ao_offset_function_ids_outputs] >>
+  `fn_inst_ids_distinct f0 /\ EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts f0)` by
+    (imp_res_tac algebraicOptSupplyProofsTheory.ao_initial_inst_id_bound >>
+     fs[algebraicOptSupplyProofsTheory.ao_fn_inst_ids_distinct_alt, wf_function_def] >>
+     qpat_assum `MAP _ (fn_insts f0) = _` (mp_tac o AP_TERM ``EVERY (\n. n < s.irs_next_inst)``) >>
+     simp[EVERY_MAP, combinTheory.o_DEF]) >>
   qpat_x_assum `ao_transform_function_supply _ _ = _` mp_tac >>
   simp[ao_transform_function_supply_def] >>
   qpat_assum `Abbrev (f0 = _)`
     (fn th => REWRITE_TAC[GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
-  namedCases_on `ao_transform_blocks_supply (dfg_build_function f0) (range_analyze f0)
-      (ao_compute_fn_iszero_targets f0) s f0.fn_blocks` ["bbs s1"] >> simp[] >>
-  qabbrev_tac `mid = f0 with fn_blocks := bbs` >>
-  namedCases_on `ao_cmp_flip_function_supply (dfg_build_function mid) s1 mid` ["fn2 s2"] >>
-  simp[] >> strip_tac >> gvs[] >>
+  Cases_on `FOLDL (ao_visit (range_analyze f) (ao_compute_fn_iszero_targets f0)) (f0,s) (ao_places f0)` >>
+  rename1 `FOLDL _ _ _ = (mid,u)` >> simp[] >> strip_tac >> gvs[] >>
   `LIST_REL block_prefix_rewrite f0.fn_blocks mid.fn_blocks` by
-    (simp[Abbr `mid`] >> metis_tac[ao_supply_blocks_prefix_rewrite, FST]) >>
-  `ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts mid))` by
-    (qspecl_then [`f`, `f0`, `s`, `bbs`, `s1`, `mid`] mp_tac ao_main_function_distinct >>
-     simp[Abbr `f0`, Abbr `mid`] >> fs[Abbr `f0`]) >>
-  `LIST_REL block_prefix_rewrite mid.fn_blocks fn2.fn_blocks` by
-    (qpat_x_assum `ao_cmp_flip_function_supply _ _ _ = _` mp_tac >>
-     simp[ao_cmp_flip_function_supply_def] >>
-     namedCases_on `ao_cmp_flip_scan (dfg_build_function mid) (fn_insts mid)` ["flips removes inserts"] >>
-     simp[] >>
-     IF_CASES_TAC >> simp[block_prefix_rewrite_refl] >>
-     Cases_on `ao_name_inserts_supply s1 inserts` >> simp[] >>
-     strip_tac >> gvs[ao_cmp_flip_apply_fn_def] >>
-     irule mapped_chunks_preserve_prefix >> gen_tac >> strip_tac >>
-     drule_all_then ACCEPT_TAC (GEN_ALL ao_cmp_pseudo_prefix_rewrite)) >>
-  `LIST_REL block_prefix_rewrite fn2.fn_blocks (ao_post_flip_cmp_function fn2).fn_blocks` by
-    (mp_tac (Q.INST [`f` |-> `fn2`,
-                     `edit` |-> `\i. [ao_post_flip_cmp_inst i]`] mapped_chunks_preserve_prefix) >>
+    (qspecl_then [`ao_places f0`, `f0`, `s`] mp_tac
+       (Q.INST [`ra` |-> `range_analyze f`, `targets` |-> `ao_compute_fn_iszero_targets f0`]
+         ao_supply_blocks_prefix_rewrite) >> simp[]) >>
+  `LIST_REL block_prefix_rewrite mid.fn_blocks (ao_post_flip_cmp_function mid).fn_blocks` by
+    (mp_tac (Q.INST [`f` |-> `mid`, `edit` |-> `\i. [ao_post_flip_cmp_inst i]`]
+       mapped_chunks_preserve_prefix) >>
      impl_tac >- (gen_tac >> strip_tac >> BETA_TAC >> irule (GEN_ALL ao_post_cmp_prefix_rewrite)) >>
      simp[ao_post_flip_cmp_function_def, doSwapSimTheory.flat_map_singleton]) >>
-  metis_tac[block_prefix_rewrite_rows]
+  irule block_prefix_rewrite_rows >>
+  irule LIST_REL_trans_same >> conj_tac >- metis_tac[block_prefix_rewrite_trans] >>
+  qexists_tac `mid.fn_blocks` >> simp[] >>
+  irule LIST_REL_trans_same >> metis_tac[block_prefix_rewrite_trans]
 QED
 
 Triviality ao_step_prefixes:
@@ -1220,23 +1289,23 @@ Proof
 QED
 
 Triviality mm_row_flat_map:
-  (!i. MEM i a.bb_instructions ==> mm_rewrite_row_inst i (emit i)) /\
-  b.bb_instructions = FLAT (MAP emit a.bb_instructions) ==>
+  (!i. MEM i a.bb_instructions ==> mm_rewrite_row_inst i (emit_row i)) /\
+  b.bb_instructions = FLAT (MAP emit_row a.bb_instructions) ==>
   mm_rewrite_row_block a b
 Proof
   strip_tac >> irule mm_row_chunks >>
-  qexists_tac `MAP emit a.bb_instructions` >>
+  qexists_tac `MAP emit_row a.bb_instructions` >>
   fs[LIST_REL_EL_EQN, EL_MAP, EL_MEM] >> rpt strip_tac >> res_tac >> gvs[EL_MEM]
 QED
 
 Triviality mm_row_flat_supply:
   !xs s ys t.
-    mm_flat_map_supply emit s xs = (ys,t) /\
-    (!u i. MEM i xs ==> mm_rewrite_row_inst i (FST (emit u i))) ==>
+    mm_flat_map_supply emit_row s xs = (ys,t) /\
+    (!u i. MEM i xs ==> mm_rewrite_row_inst i (FST (emit_row u i))) ==>
     ?parts. LIST_REL mm_rewrite_row_inst xs parts /\ ys = FLAT parts
 Proof
   Induct >> simp[mm_flat_map_supply_def] >> rpt gen_tac >>
-  Cases_on `emit s h` >> Cases_on `mm_flat_map_supply emit r xs` >> simp[] >> strip_tac >> gvs[] >>
+  Cases_on `emit_row s h` >> Cases_on `mm_flat_map_supply emit_row r xs` >> simp[] >> strip_tac >> gvs[] >>
   first_assum (drule_at (Pat `mm_flat_map_supply _ _ _ = _`)) >>
   strip_tac >>
   qexists_tac `q::parts` >> gvs[] >>
@@ -1285,7 +1354,7 @@ Proof
       Induct_on `xs` >> simp[]) >>
   rename1 `FIND _ _ = SOME rep` >>
   pairarg_tac >> simp[] >> strip_tac >> gvs[] >>
-  qmatch_goalsub_abbrev_tac `FLAT (MAP emit xs)` >>
+  qmatch_goalsub_abbrev_tac `FLAT (MAP emit_row xs)` >>
   `MEM rep xs /\ MEM rep.inst_id cg.cg_inst_ids` by
     (imp_res_tac FIND_MEM >> imp_res_tac FIND_P >> fs[MEM_REVERSE]) >>
   `EVERY (\i. ~is_pseudo i.inst_opcode /\ i.inst_opcode <> ADD) replacement` by
@@ -1293,22 +1362,22 @@ Proof
      gvs[apply_groups_inst_supply_def, mk_bulk_copy_inst_def, mk_load_inst_def,
          mk_mstore_from_load_def, mode_load_opcode_def, mode_copy_opcode_def, AllCaseEqs()] >>
      rpt strip_tac >> gvs[is_pseudo_def]) >>
-  `!i. MEM i xs /\ is_pseudo i.inst_opcode ==> emit i = [i]` by
-    (simp[Abbr `emit`] >> rpt strip_tac >>
+  `!i. MEM i xs /\ is_pseudo i.inst_opcode ==> emit_row i = [i]` by
+    (simp[Abbr `emit_row`] >> rpt strip_tac >>
      `i.inst_id <> rep.inst_id` by metis_tac[] >>
      simp[] >> metis_tac[mm_copy_group_nop_member]) >>
-  `!i. emit i = [i] \/ EVERY (\j. ~is_pseudo j.inst_opcode /\ j.inst_opcode <> ADD) (emit i)` by
-    (simp[Abbr `emit`] >> gen_tac >> rpt (IF_CASES_TAC >> gvs[mk_nop_from_def, is_pseudo_def])) >>
+  `!i. emit_row i = [i] \/ EVERY (\j. ~is_pseudo j.inst_opcode /\ j.inst_opcode <> ADD) (emit_row i)` by
+    (simp[Abbr `emit_row`] >> gen_tac >> rpt (IF_CASES_TAC >> gvs[mk_nop_from_def, is_pseudo_def])) >>
   conj_tac
-  >- (qexists_tac `MAP emit xs` >> simp[LIST_REL_EL_EQN, EL_MAP] >>
+  >- (qexists_tac `MAP emit_row xs` >> simp[LIST_REL_EL_EQN, EL_MAP] >>
       rpt strip_tac >> `MEM (EL n xs) xs` by simp[EL_MEM] >>
       Cases_on `is_pseudo (EL n xs).inst_opcode`
       >- (res_tac >> gvs[no_param_insts_def]) >>
-      qpat_assum `!i. emit i = [i] \/ _`
+      qpat_assum `!i. emit_row i = [i] \/ _`
         (qspec_then `EL n xs` strip_assume_tac) >>
       gvs[EVERY_MEM, no_param_insts_def, fmpStepContractTheory.is_pseudo_param_or_phi]) >>
   simp[MEM_FLAT, MEM_MAP, PULL_EXISTS] >> rpt strip_tac >>
-  qpat_assum `!i. emit i = [i] \/ _` (qspec_then `y` strip_assume_tac) >>
+  qpat_assum `!i. emit_row i = [i] \/ _` (qspec_then `y` strip_assume_tac) >>
   gvs[EVERY_MEM] >> res_tac
 QED
 

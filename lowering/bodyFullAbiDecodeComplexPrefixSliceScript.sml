@@ -11,7 +11,7 @@ Ancestors
   venomInst venomState words list rich_list finite_map
   bodyFullAbiDecodeScalarObserved bodyPtrBopScalarSeq
   bodyPtrBopScalarDynamic genBlockSim fragExec fragGasOriginPtr fragGasPathPtr
-  fragGasPath gasPathPtrExec stateFrame bodyFullAbiDecodeLeafCases
+  fragGasPath gasPathPtrExec stateFrame
   bodyFullAbiDecodeComplexPrefix bodyFullAbiDecodeFiniteObserved externalEntryShape
 Libs
   bodyFullAbiDecodeComplexPrefixSyntaxLib

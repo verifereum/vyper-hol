@@ -1,7 +1,7 @@
 Theory ctorAbiActualMemberRun
 Ancestors
-  ctorAbiActualMemberInputs ctorAbiActualMemberBoundary ctorAbiActualChildFrame ctorAbiActualMembers
-  ctorAbiActualEmpty ctorAbiActualNarrowWord ctorAbiActualNarrow ctorAbiActualFrame
+  ctorAbiActualMemberInputs ctorAbiActualChildFrame
+  ctorAbiActualNarrowWord ctorAbiActualNarrow ctorAbiActualFrame
   ctorAbiActualObservations ctorAbiActualLabelMember ctorAbiActualLabelEmpty
   allocaFrontierBound allocaBudgetProps abiDecoderAppend
   abiDecoderCoherence abiDecoderTypedContract abiEncoderProps venomMemDefs venomState pred_set

@@ -18,7 +18,7 @@ Theorem abi_decode_primitive_abort_opcode[local]:
 Proof
   strip_tac >> fs[abi_bytes_opcode_def, abi_word_opcode_def] >>
   qpat_x_assum `step_inst_base _ _ = _` mp_tac >>
-  asm_rewrite_tac [Once step_inst_base_def, opcode_case_def] >>
+  asm_simp_tac bool_ss [step_inst_base_opcode_eqs] >>
   simp_tac (srw_ss()) [exec_pure1_def, exec_pure2_def, exec_read1_def,
     exec_write2_def, AllCaseEqs()] >> rpt strip_tac >> gvs[]
 QED

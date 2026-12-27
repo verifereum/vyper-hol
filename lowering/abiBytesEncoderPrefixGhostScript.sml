@@ -1,7 +1,7 @@
 Theory abiBytesEncoderPrefixGhost
 Ancestors
   abiBytestringCode abiEncoderRounding emitHelperProps exprLoweringProps
-  fragGasSeqPtr bodyPtrDefs ptrCoverage ptrSafetyTransport
+  fragGasSeqPtr bodyPtrDefs ptrSafetyTransport
   ghostPcTransportPtr instIdxIndep
   ptrSafeRun ptrDiscipline venomInstProofs venomExecSemantics
   venomMemDefs venomState venomInst words list arithmetic finite_map

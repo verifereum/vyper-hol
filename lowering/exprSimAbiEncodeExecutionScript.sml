@@ -3,7 +3,7 @@ Ancestors
   loweringStateRelDefs
   exprSimAbiEncodeConcreteResources exprSimAbiEncodeOpenSetup
   exprSimAbiEncodeFinish abiDecoderGuards abiDecoderReentry venomState
-  exprSimAbiEncodeProducerAssembly exprSimAbiEncodeSourceRoom exprSimAbiEncodeWindowRoom
+  exprSimAbiEncodeSourceRoom exprSimAbiEncodeWindowRoom
   abiEncoderWindowRun abiEncodeWindowBuiltin abiEncoderWindowContract
   abiEncoderWindow abiEncoderRegisteredEffect abiDecoderContract abiBuiltinEncodeCode
   abiBuiltinEncodeSetup abiBuiltinAllocation abiDecoderLoop compileEnv

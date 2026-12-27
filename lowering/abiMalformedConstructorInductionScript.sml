@@ -1,7 +1,7 @@
 (* Constructor contracts at the conditional traversal boundary. *)
 Theory abiMalformedConstructorInduction
 Ancestors
-  abiMalformedConstructorContract abiMalformedConditionalTraversal
+  abiMalformedConstructorContract
   abiDecoderCoherence abiDecoderWordTyped abiMalformedRecursiveInterface
   abiEncoder compileEnv fragExec list arithmetic vyperTypeSystem valueEncoding words
 

@@ -2,7 +2,7 @@
 Theory groupedCanonicalCallRoute
 Ancestors
   groupedCanonicalLegacySelection groupedCanonicalLegacyInputs
-  groupedCanonicalBoundRegistration groupedLegacyCheckedRoute groupedLegacyCheckedRouteModules
+  groupedCanonicalBoundRegistration groupedLegacyCheckedRouteModules
   e2eDefs entryStateRel runtimeEntryEndpoint sourceUnitExecution
   compileVyper venomState vyperInterpreter vyperCall gasSummary words list
 

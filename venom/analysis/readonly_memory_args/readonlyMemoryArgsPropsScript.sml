@@ -206,7 +206,7 @@ End
 
 Theorem ricf_try_forward_sites[local]:
   !rule ctx fn bb copy_idx src_var_opt rewrite_sites.
-    ricf_try_forward rule ctx fn bb copy_idx = SOME (src_var_opt, rewrite_sites) ==>
+    ricf_try_forward rule ctx fn bb copy_idx = SOME (SOME (src_var_opt, rewrite_sites)) ==>
     copy_idx < LENGTH bb.bb_instructions /\
     (EL copy_idx bb.bb_instructions).inst_opcode = MCOPY /\
     (!ri pos.
@@ -223,7 +223,7 @@ QED
 
 Theorem ricf_try_forward_prefix_and_copy:
   !rule ctx fn bb copy_idx src_var_opt rewrite_sites src_op.
-    ricf_try_forward rule ctx fn bb copy_idx = SOME (src_var_opt, rewrite_sites) ==>
+    ricf_try_forward rule ctx fn bb copy_idx = SOME (SOME (src_var_opt, rewrite_sites)) ==>
     copy_idx < LENGTH bb.bb_instructions /\
     LENGTH (ricf_apply_forward bb.bb_instructions copy_idx src_op rewrite_sites) =
       LENGTH bb.bb_instructions /\

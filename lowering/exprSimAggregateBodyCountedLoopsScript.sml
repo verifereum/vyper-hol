@@ -2,7 +2,7 @@ Theory exprSimAggregateBodyCountedLoops
 Ancestors
   exprSimAggregateBodyLoops exprSimAggregateBodyHead valueEncodingTyping
   exprSimHyps exprSimMemorySource valueEncodingProps exprBopSimProps
-  exprSimAggregateBodyCountedChildren exprSimAggregateLoops exprLowering
+  exprSimAggregateLoops exprLowering
   compileEnv loweringStateRelDefs exprLoweringProps emitHelper list exprSimSource exprSimHypsDefs exprSimDefs
   vyperImmutableMetadataFrame vyperEvalExprPreservesScopesDom gasSummary gasContext
   exprSimAggregateChildren emitHelperProps exprSimVVFrame fragGasMode

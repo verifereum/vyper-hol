@@ -11,7 +11,7 @@ Theorem fmp_shift_operand[local]:
   fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
     fn fn' PG G tn.t_var s t /\
   taint_ok fn tn inst s /\
-  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_o2_ok P (fn_pv P fn) inst /\
   MEM inst.inst_opcode [SHL; SHR; SAR] /\ MEM op inst.inst_operands /\
   eval_operand op s = SOME x ==>
   ?y. eval_operand op t = SOME y /\
@@ -20,7 +20,7 @@ Proof
   strip_tac >>
   `op_prov G op = NONE` by
     (Cases_on `op` >>
-     gvs[op_prov_def, FLOOKUP_DEF, SUBSET_DEF, ptr_use_static_ok_def,
+     gvs[op_prov_def, FLOOKUP_DEF, SUBSET_DEF, ptr_use_static_o2_ok_def, ptr_addr_only_def,
          mem_read_ops_def, mem_write_ops_def, is_pointer_preserving_op_def,
          MEM] >> metis_tac[]) >>
   `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
@@ -37,7 +37,7 @@ Theorem fmp_shift_operands[local]:
   fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
     fn fn' PG G tn.t_var s t /\
   taint_ok fn tn inst s /\
-  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_o2_ok P (fn_pv P fn) inst /\
   MEM inst.inst_opcode [SHL; SHR; SAR] /\ inst.inst_operands = [amount; data] /\
   eval_operand amount s = SOME k /\ eval_operand data s = SOME x ==>
   ?y. eval_operand amount t = SOME k /\ eval_operand data t = SOME y /\
@@ -57,7 +57,7 @@ Theorem fmp_shift_step[local]:
   fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
     fn fn' PG G tn.t_var s t /\
   taint_ok fn tn inst s /\
-  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_o2_ok P (fn_pv P fn) inst /\
   MEM inst.inst_opcode [SHL;SHR;SAR] /\ step_inst k C inst s = OK s1 ==>
   ?out x y p q. inst.inst_outputs = [out] /\ inst.inst_operands = [p;q] /\
     s1 = update_var out x s /\
@@ -187,7 +187,7 @@ Theorem fmp_focus_shift_update:
   fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
     fn fn' PG G tn.t_var s t /\
   taint_ok fn tn inst s /\
-  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_o2_ok P (fn_pv P fn) inst /\
   MEM inst.inst_opcode [SHL;SHR;SAR] /\
   step_inst k C inst s = r /\ terminates r ==>
   ?out x y p q. inst.inst_outputs = [out] /\ inst.inst_operands = [p;q] /\
@@ -261,8 +261,8 @@ Proof
   `taint_ok fn tn inst s` by metis_tac[] >>
   `FDOM G SUBSET fn_pv P fn` by
     (drule fmp_stage_prov_support >> disch_then (qspec_then `P` mp_tac) >> simp[]) >>
-  `fn_static_ptr_ok P fn` by fs[EVERY_MEM] >>
-  `ptr_use_static_ok P (fn_pv P fn) inst` by
+  `fn_static_o2_ptr_ok P fn` by fs[EVERY_MEM] >>
+  `ptr_use_static_o2_ok P (fn_pv P fn) inst` by
     (irule fmp_static_use_retained >> fs[MEM]) >>
   qpat_x_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [fmp_stage_rel_focus_iff]) >>

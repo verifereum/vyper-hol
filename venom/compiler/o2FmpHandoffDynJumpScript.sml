@@ -235,7 +235,25 @@ Proof
       `a` |-> `fmp_handoff_align jump.fdp_source jump.fdp_target`,
       `R` |-> `o2DynRootsDefs$roots_at vs term_idx`, `R'` |-> `o2DynRootsDefs$roots_at vs (SUC term_idx)`]
       fmp_dyn_generation_map_jump) >>
-     impl_tac >- (gvs[Abbr `aligned`] >> metis_tac[]) >>
+     impl_tac >-
+       (map_every (fn pat => qpat_assum pat mp_tac)
+          [`Abbrev (aligned = _)`,
+           `jump.fdp_restored`, `~next.fdp_restored`,
+           `jump.fdp_source = pt.fdp_source`, `jump.fdp_inst = pt.fdp_inst`,
+           `next.fdp_sites = jump.fdp_sites`, `w = jump_to lbl jump.fdp_target`,
+           `fmp_handoff_frame_pre fr jump.fdp_restored D _ _ _ _ _ _ _ _ _`,
+           `fmp_handoff_frame_pre fr F D next.fdp_prefix _ _ _ _ _ _ _ _`,
+           `MEM pt.fdp_inst.inst_opcode [JMP; JNZ; DJMP]`,
+           `step_inst 0 fr.hfr_source pt.fdp_inst _ = OK _`,
+           `enters_block fr.hfr_fn _ aligned.fdp_source`,
+           `enters_block fr.hfr_fn' w tphi`,
+           `fmp_handoff_align aligned.fdp_source aligned.fdp_target = _`,
+           `next.fdp_prov = entry_prov fr.hfr_fn
+              (jump_to lbl (fmp_handoff_align jump.fdp_source jump.fdp_target)) jump.fdp_prov`,
+           `fmp_dyn_generation_map fr jump (o2DynRootsDefs$roots_at vs term_idx) rmap`,
+           `o2DynRootsDefs$roots_at vs (SUC term_idx) = entry_roots fr.hfr_fn' tphi _`] >>
+        POP_ASSUM_LIST (K ALL_TAC) >> rpt DISCH_TAC >>
+        gvs[Abbr `aligned`, SUBMAP_REFL]) >>
      simp[fmp_dyn_generation_map_def,fmp_dyn_live_generation_def,fmp_dyn_live_def,Abbr `aligned`] >>
      strip_tac >> simp[]) >>
   `fmp_dyn_mapped_suffix fr D vs (SUC term_idx) next rmap` by

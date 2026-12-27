@@ -24,7 +24,9 @@ Proof
   rpt gen_tac >> strip_tac >> Cases_on `sub`
   >- ((rename1 `ValueSubscript idx` >> Cases_on `idx` >>
        Cases_on `tv` >>
-       gvs[mem_path_offset_def, mem_step_offset_def, AllCaseEqs()] >>
+       qpat_x_assum `mem_path_offset _ [ValueSubscript _] = _` mp_tac >>
+       simp[NoAsms, mem_path_offset_def, mem_step_offset_def] >>
+       strip_tac >> gvs[] >>
        Cases_on `v` >> gvs[vyperTypingTheory.value_has_type_def] >>
        rename1 `ArrayV av` >> Cases_on `av` >>
        gvs[vyperTypingTheory.value_has_type_def, evaluate_subscripts_def,

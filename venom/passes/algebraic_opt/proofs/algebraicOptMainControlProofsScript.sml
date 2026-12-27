@@ -28,8 +28,8 @@ Theorem ao_resolved_control_base:
     else Abort ExHalt_abort (halt_state (set_returndata [] r))
 Proof
   strip_tac >>
-  gvs[ao_resolve_iszero_inst_def, step_inst_base_opcode_eqs,
-      ao_resolve_iszero_op_def] >>
+  gvs[ao_resolve_iszero_inst_def, ao_resolve_iszero_op_def] >>
+  simp[step_inst_base_opcode_eqs] >>
   Cases_on `w = 0w` >> gvs[]
 QED
 

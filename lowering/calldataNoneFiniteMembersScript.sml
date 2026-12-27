@@ -3,7 +3,7 @@ Theory calldataNoneFiniteMembers
 Ancestors
   bodyPtrBytestringBuiltinsWindowGhost[qualified] calldataSourceSize calldataDynOwned
   sourceOwnedComplexPtr abiDecoderMemberCons abiDecoderMemberSetup
-  calldataEmptyArrayChild abiDecoderOffset calldataSourceCorrespondence
+  abiDecoderOffset calldataSourceCorrespondence
   fragGasOriginPtrLoop abiDecoderCoherence abiDecoderDynamic vyperCalldata
   venomState option arithmetic words
 

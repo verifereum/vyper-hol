@@ -316,6 +316,41 @@ Proof
   simp[terminates_not_error] >> metis_tac[cj 3 venomExecPropsTheory.fuel_mono]
 QED
 
+Definition static_run_cond_def:
+  static_run_cond C vs <=>
+    vs.vs_call_ctx.cc_static ==>
+      (?k. terminates (run_context k C vs)) /\
+      (!fuel u. run_context fuel C vs <> Abort ExHalt_abort u)
+End
+
+Theorem static_run_cond_ctx_sim:
+  !D C C' vs vs'.
+    ctx_sim D C C' vs vs' /\
+    (vs'.vs_call_ctx.cc_static ==> vs.vs_call_ctx.cc_static) /\
+    static_run_cond C vs ==> static_run_cond C' vs'
+Proof
+  rpt gen_tac >> strip_tac >> rewrite_tac[static_run_cond_def] >> strip_tac >>
+  `vs.vs_call_ctx.cc_static` by metis_tac[] >>
+  qpat_x_assum `static_run_cond C vs` mp_tac >> simp[static_run_cond_def] >> strip_tac >>
+  qpat_x_assum `ctx_sim D C C' vs vs'` (mp_tac o REWRITE_RULE [ctx_sim_def]) >>
+  disch_then (qspec_then `k` mp_tac) >> simp[] >>
+  disch_then (qx_choose_then `j` assume_tac) >>
+  `terminates (run_context j C' vs')` by metis_tac[dead_result_rel_terminates] >>
+  conj_tac >- (qexists_tac `j` >> simp[]) >>
+  rpt gen_tac >> strip_tac >>
+  `run_context fuel C' vs' = run_context j C' vs'` by
+    (`terminates (run_context fuel C' vs')` by simp[terminates_def] >>
+     qpat_x_assum `run_context fuel C' vs' = _` kall_tac >>
+     Cases_on `C'.ctx_entry` >> fs[run_context_def] >>
+     rename1 `lookup_function name C'.ctx_functions` >>
+     Cases_on `lookup_function name C'.ctx_functions` >> fs[run_function_def] >>
+     rename1 `fn_entry_label f` >> Cases_on `fn_entry_label f` >> fs[] >>
+     metis_tac[run_blocks_terminates_mono, arithmeticTheory.LESS_EQ_CASES]) >>
+  `dead_result_rel D (run_context k C vs) (Abort ExHalt_abort u)` by metis_tac[] >>
+  Cases_on `run_context k C vs` >> fs[ptrDisciplineTheory.dead_result_rel_def] >>
+  rename1 `Abort a s` >> Cases_on `a` >> fs[] >> metis_tac[]
+QED
+
 Theorem run_context_revert_unique:
   run_context fuel C s = Abort Revert_abort a /\
   run_context fuel' C s = Abort Revert_abort b ==> a = b

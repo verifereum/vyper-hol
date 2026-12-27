@@ -3,16 +3,7 @@ Ancestors
   o2PtrRunDriver taintAgreeReadWindow o1PassContract ptrDiscipline
   pointerConfinedDefs fmpRestoreCheck memLocDefs unitMemInv staticLayoutDefs
   lowerDloadDefs venomInst finite_map list
-
-Definition ptr_addr_only_def:
-  ptr_addr_only v inst <=>
-    (FILTER ($= (Var v)) inst.inst_operands = [Var v] /\
-     ?ops. (mem_write_ops inst = SOME ops \/ mem_read_ops inst = SOME ops) /\
-           ops.iao_ofst = Var v) \/
-    (?w r. mem_write_ops inst = SOME w /\ mem_read_ops inst = SOME r /\
-           w.iao_ofst = Var v /\ r.iao_ofst = Var v /\
-           LENGTH (FILTER ($= (Var v)) inst.inst_operands) = 2)
-End
+  ptrStaticDiscipline
 
 Definition ptr_use_o2_ok_def:
   ptr_use_o2_ok P pv inst <=>
@@ -70,4 +61,18 @@ Theorem ptr_discipline_of_run_ok:
     ?P. EVERY (\fn. Q P fn /\ Q P (reachable_fn fn)) ctx.ctx_functions
 Proof
   simp[ptr_discipline_of_def, ptr_run_ok_def] >> metis_tac[]
+QED
+
+Theorem ptr_discipline_of_mono:
+  (!P fn. Q P fn ==> Q' P fn) /\ ptr_discipline_of retaint Q lo C vs ==>
+  ptr_discipline_of retaint Q' lo C vs
+Proof
+  simp[ptr_discipline_of_run_ok, EVERY_MEM] >> metis_tac[]
+QED
+
+Theorem src_inv_of_mono:
+  (!P fn. Q P fn ==> Q' P fn) /\ src_inv_of retaint Q D C vs ==>
+  src_inv_of retaint Q' D C vs
+Proof
+  simp[src_inv_of_def] >> metis_tac[ptr_discipline_of_mono]
 QED

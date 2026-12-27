@@ -6,16 +6,16 @@ Ancestors
   unitShapeDefs o1LowerDloadRelocationKernel frameRelocationGuardedValues
 
 Theorem fmp_copy_static_nonpointer[local]:
-  fn_static_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  fn_static_o2_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   inst.inst_opcode = RETURNDATACOPY /\
   inst.inst_operands = [dst;src;sz] /\ MEM op [src;sz] /\ op = Var v ==>
   v NOTIN fn_pv P fn
 Proof
   strip_tac >>
-  `ptr_use_static_ok P (fn_pv P fn) inst` by
+  `ptr_use_static_o2_ok P (fn_pv P fn) inst` by
     (irule fmp_static_use_retained >> fs[MEM]) >>
-  qpat_x_assum `ptr_use_static_ok _ _ _` mp_tac >>
-  simp[ptr_use_static_ok_def, is_pointer_preserving_op_def,
+  qpat_x_assum `ptr_use_static_o2_ok _ _ _` mp_tac >>
+  simp[ptr_use_static_o2_ok_def, ptr_addr_only_def, is_pointer_preserving_op_def,
        mem_read_ops_def, mem_write_ops_def] >>
   strip_tac >> spose_not_then assume_tac >>
   first_x_assum (qspec_then `v` mp_tac) >> gvs[] >>
@@ -26,7 +26,7 @@ QED
 Theorem fmp_frame_forward_copy_scalar:
   wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\
   active_inst fn inst s /\ MEM inst (fn_insts fn) /\ taint_ok fn tn inst s /\
-  fn_static_ptr_ok P fn /\ FDOM G SUBSET fn_pv P fn /\
+  fn_static_o2_ptr_ok P fn /\ FDOM G SUBSET fn_pv P fn /\
   fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
     fn fn' PG G tn.t_var s t /\
   inst.inst_opcode = RETURNDATACOPY /\
@@ -71,7 +71,7 @@ Proof
          decodeAbortDefsTheory.operand_only_opcode_def] >> metis_tac[]) >>
   drule_all fmp_stage_frame_facts >> strip_tac >>
   drule_all fmp_stage_prov_support >> strip_tac >>
-  `fn_static_ptr_ok P fn` by metis_tac[EVERY_MEM] >>
+  `fn_static_o2_ptr_ok P fn` by metis_tac[EVERY_MEM] >>
   `wf_function fn /\ all_reachable fn /\ opaque_use_ok fn` by
     fs[o1_fn_shape_def, make_ssa_input_ok_def, fn_shape_ok_def] >>
   `taint_ok fn tn inst s` by metis_tac[] >>

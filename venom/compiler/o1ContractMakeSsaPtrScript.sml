@@ -5,6 +5,7 @@
  *)
 Theory o1ContractMakeSsaPtr
 Ancestors
+  o2PtrRunDriver o2PtrRow taintAgreeReadWindow
   makeSsaCurrentPlacementDefs
   o1PassContract ptrDiscipline unitMemInv venomPassSchedule list
   o1ContractMakeSsaReplay o1ContractMakeSsaPtrOk o1ContractMakeSsaPresort
@@ -41,6 +42,19 @@ Proof
   strip_tac >> metis_tac[]
 QED
 
+Theorem make_ssa_stage_ptr:
+  ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
+  o1_ctx_shape C /\ EVERY make_ssa_precondition C.ctx_functions /\
+  vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\ ptr_run_ok F lo C vs ==>
+  ptr_run_ok F lo C' vs
+Proof
+  rewrite_tac[ptr_run_ok_def] >> strip_tac >> simp[] >>
+  rpt gen_tac >> strip_tac >>
+  drule_all make_ssa_stage_stopped_frame >>
+  disch_then (qspec_then `lo` mp_tac) >> strip_tac >>
+  metis_tac[]
+QED
+
 Theorem make_ssa_stage_ptr_initial:
   !rpolicy D view C C' vs names lo.
     ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
@@ -53,30 +67,15 @@ Theorem make_ssa_stage_ptr_initial:
 Proof
   rpt strip_tac >>
   `vs.vs_vars = FEMPTY /\ ~vs.vs_halted` by gvs[o1_initial_state_ok_def] >>
-  drule make_ssa_stage_length >> strip_tac >>
   qpat_x_assum `ptr_discipline F lo C vs` mp_tac >>
-  rewrite_tac[ptr_discipline_def] >> strip_tac >>
-  simp[ptr_discipline_def] >> qexists_tac `P` >> conj_tac
-  >- (simp[EVERY_EL] >> rpt strip_tac >>
-      `n < LENGTH C.ctx_functions` by fs[] >>
-      drule_all make_ssa_stage_el >> strip_tac >>
-      `fn_ptr_ok P (EL n C.ctx_functions)` by fs[EVERY_EL] >>
-      drule_all make_ssa_current_fn_ptr_ok >> simp[]) >>
-  rpt gen_tac >> strip_tac >>
-  drule_all make_ssa_stage_stopped_frame >>
-  disch_then (qspec_then `lo` mp_tac) >> strip_tac >>
-  metis_tac[]
-QED
-
-Theorem make_ssa_stage_ptr:
-  !rpolicy D view C C' vs names lo.
-    ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
-    dead_wf D /\ o1_ctx_shape C /\ o1_run_state_ok vs /\
-    o1_src_inv D C vs /\ EVERY make_ssa_precondition C.ctx_functions /\
-    callee_first names C.ctx_functions /\
-    fixed_region_reserved lo C /\ ptr_discipline F lo C vs ==>
-    ptr_discipline F lo C' vs
-Proof
-  rw[o1_run_state_ok_def] >>
-  drule_all make_ssa_stage_ptr_initial >> simp[]
+  simp[GSYM ptr_discipline_of_fn_ptr_ok, ptr_discipline_of_run_ok] >> strip_tac >>
+  simp[GSYM ptr_discipline_of_fn_ptr_ok, ptr_discipline_of_run_ok] >> conj_tac
+  >- metis_tac[make_ssa_stage_ptr] >>
+  qexists_tac `P` >>
+  drule make_ssa_stage_length >> strip_tac >>
+  simp[EVERY_EL] >> rpt strip_tac >>
+  `n < LENGTH C.ctx_functions` by fs[] >>
+  drule_all make_ssa_stage_el >> strip_tac >>
+  `fn_ptr_ok P (EL n C.ctx_functions)` by fs[EVERY_EL] >>
+  drule_all make_ssa_current_fn_ptr_ok >> simp[]
 QED

@@ -5,7 +5,7 @@ Ancestors
   valueEncoding
   ctorDeployMemoryRunPtrPrefixMembers ctorDeployMemoryRunPtrPrefixAllocationFloor
   abiDecoderMembers abiDecoderMemberInfos abiDecoderEmpty abiDecoderEmptyMember
-  ctorAbiActualMembers ctorAbiActualEmpty abiEncoderRegisteredEffect
+  abiEncoderRegisteredEffect
   abiDecoderCoherence abiDecoderContract abiDecoderTypedContract
   abiDecoderLoop fragExec compileEnv abiEncoder contractABI
   allocaFrontierBound allocaBudgetProps abiDecoderReentryPointer

@@ -24,7 +24,7 @@ Ancestors
 
 (* Why: the opcodes the five simulation classes cover are exactly the
    ordinary ones row 3 allows: no FMP ops (pre_fmp_opcode), no ALLOCA and
-   no MEMTOP (fn_static_ptr_ok). *)
+   no MEMTOP (fn_static_o2_ptr_ok). *)
 Theorem fmp_stage_op_class[local]:
   ~is_terminator op /\ ~MEM op [INVOKE; DALLOCA; RETPC_PARAM; PHI] /\
   pre_fmp_opcode op /\ op <> ALLOCA /\ op <> MEMTOP ==>

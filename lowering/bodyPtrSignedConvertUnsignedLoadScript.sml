@@ -2,7 +2,6 @@
 Theory bodyPtrSignedConvertUnsignedLoad
 Ancestors
   bodyPtrSignedConvertSourceCompile
-  bodyPtrSignedConvertConvertEntry
   exprLowering exprLoweringProps compileEnv loweringStateRelDefs emitHelperProps rich_list builtinBytes
   bodyPtrSignedConvertLoad venomState finite_map ptrDiscipline venomInst
   venomExecSemantics codegenRel bodyPtrSignedConvertScalarOps

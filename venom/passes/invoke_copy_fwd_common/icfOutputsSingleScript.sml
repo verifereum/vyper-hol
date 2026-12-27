@@ -155,3 +155,13 @@ Proof
   simp[GSYM fn_var_defs_producers] >> Cases_on `defs` >> gvs[] >>
   Cases_on `t` >> gvs[]
 QED
+
+Theorem singleton_output_definition:
+  FILTER (\i. MEM v i.inst_outputs) (fn_insts func) = [inst] /\
+  MEM j (fn_insts func) /\ MEM v j.inst_outputs ==> j = inst
+Proof
+  strip_tac >>
+  `MEM j (FILTER (\i. MEM v i.inst_outputs) (fn_insts func))` by simp[MEM_FILTER] >>
+  qpat_assum `FILTER _ _ = [inst]` (fn eq => pop_assum (mp_tac o REWRITE_RULE [eq])) >>
+  simp[]
+QED

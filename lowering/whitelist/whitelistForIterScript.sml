@@ -56,7 +56,7 @@ Theory whitelistForIter
 Ancestors
   bodyInvExecutionProps
   vyperTypeContract
-  bodyDynArraySource bodySimDeclCases whitelistForIterDynFrag whitelistForIterMem whitelistForIterImmLoop[qualified] whitelistForIterImmSource[qualified]
+  bodyDynArraySource bodySimDeclCases whitelistForIterDynFrag whitelistForIterMem whitelistForIterImmLoop[qualified]
   exprSimSource bodyExprPreFacts stmtSimProps exprSimHypsDefs list finite_map pair
   bodySim allocLimits exprSimHyps exprLoweringProps
   stmtSimDecl stmtSimFor stmtSimForParts stmtLowering stmtLoweringMono

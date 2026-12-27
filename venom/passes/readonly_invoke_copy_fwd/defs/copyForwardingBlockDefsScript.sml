@@ -12,8 +12,7 @@
  *   icf_pin_block      — the block rule over computed callee frames
  *   icf_block_rule     — should_block_forwarding over given callee frames
  *
- * An ALLOCA whose first operand is not a literal has no static size here;
- * the rule blocks wherever it would use such a size.
+ * The rule answers SOME of whether it blocks, or NONE.
  *)
 Theory copyForwardingBlockDefs
 Ancestors
@@ -22,7 +21,7 @@ Ancestors
 Definition icf_no_block_def:
   icf_no_block (ictx : icf_ctx) (fn : ir_function) (bb : basic_block)
                (copy_inst : instruction) (sites : (instruction # num) list)
-               (dst_inst : instruction) = F
+               (dst_inst : instruction) = SOME F
 End
 
 (* copy_forwarding.py:376-394; GAS_COPY_WORD = 3 (utils.py:373) *)
@@ -77,6 +76,7 @@ Definition icf_fn_invoke_targets_def:
               fn.fn_blocks)
 End
 
+(* SOME NONE where a call target does not resolve. *)
 Definition icf_transitive_alloca_sizes_def:
   icf_transitive_alloca_sizes (fns : ir_function list) (callee : ir_function) =
     case OWHILE (\(stack, visited, sizes, ok). stack <> [])
@@ -88,9 +88,10 @@ Definition icf_transitive_alloca_sizes_def:
          (rest ++ MAP THE (FILTER IS_SOME tgts), f.fn_name :: visited,
           sizes ++ icf_fn_alloca_sizes f, ok /\ EVERY IS_SOME tgts))
       ([callee], [], [], T) of
-      SOME (_, _, sizes, T) =>
-        if EVERY IS_SOME sizes then SOME (MAP THE sizes) else NONE
-    | _ => NONE
+      SOME (_, _, sizes, ok) =>
+        if EVERY IS_SOME sizes
+        then SOME (if ok then SOME (MAP THE sizes) else NONE) else NONE
+    | NONE => NONE
 End
 
 (* Callee reserved intervals, packed from 0 *)
@@ -99,14 +100,18 @@ Definition icf_pack_intervals_def:
     SND (FOLDL (\(p, acc) z. (p + z, acc ++ [(p, z)])) (0, []) sizes)
 End
 
+(* SOME NONE where icf_transitive_alloca_sizes answers it, else SOME of the
+   callee's reserved intervals, or NONE. *)
 Definition icf_reserved_def:
   icf_reserved (fns : ir_function list) (callee : string) =
     case FIND (\g. g.fn_name = callee) fns of
       NONE => NONE
     | SOME f =>
         case f.fn_eom of
-          NONE => OPTION_MAP icf_pack_intervals (icf_transitive_alloca_sizes fns f)
-        | SOME _ => SOME (MAP SND f.fn_mems_used)
+          NONE =>
+            OPTION_MAP (OPTION_MAP icf_pack_intervals)
+              (icf_transitive_alloca_sizes fns f)
+        | SOME _ => SOME (SOME (MAP SND f.fn_mems_used))
 End
 
 (* _lowest_position_across_callee_frame (copy_forwarding.py:262-279) *)
@@ -122,10 +127,12 @@ Definition icf_lowest_position_def:
 End
 
 Definition icf_penalty_def:
-  icf_penalty (reserved : string -> (num # num) list option) callee (size : num) =
-    OPTION_MAP (\iv. icf_memory_cost (icf_lowest_position iv size + size) -
-                     icf_memory_cost size)
-               (reserved callee)
+  icf_penalty (reserved : string -> (num # num) list option option) callee
+              (size : num) =
+    OPTION_MAP
+      (OPTION_MAP (\iv. icf_memory_cost (icf_lowest_position iv size + size) -
+                        icf_memory_cost size))
+      (reserved callee)
 End
 
 Definition icf_retained_cost_def:
@@ -133,8 +140,8 @@ Definition icf_retained_cost_def:
     icf_min_forwarding_savings copy_size +
     (if incl then
        (case icf_penalty reserved (icf_invoke_callee inv) dst_size of
-          SOME p => p
-        | NONE => 0)
+          SOME (SOME p) => p
+        | _ => 0)
      else 0)
 End
 
@@ -213,54 +220,65 @@ Definition icf_read_after_def:
                      | NONE => F) visited)
 End
 
+(* SOME T where some element answers it, else NONE where some element does. *)
+Definition icf_some_block_def:
+  icf_some_block f xs =
+    if EXISTS (\x. f x = SOME T) xs then SOME T
+    else if EXISTS (\x. f x = NONE) xs then NONE
+    else SOME F
+End
+
 (* should_block_forwarding (copy_forwarding.py:80-146); HOL MCOPY
    operands are [dst; src; size], the destination root an ALLOCA. *)
 Definition icf_block_rule_def:
   icf_block_rule reserved dfg bp (fn : ir_function) (copy_bb : basic_block)
                  (copy_inst : instruction) (sites : (instruction # num) list)
-                 (dst_inst : instruction) <=>
+                 (dst_inst : instruction) =
     let src_a = OPTION_MAP ptr_base
                   (bp_ptr_from_op bp (EL 1 copy_inst.inst_operands)) in
     if MEM dst_inst.inst_opcode [DALLOCA; BUMP] \/
        (case src_a of SOME a => allocation_is_dynamic dfg a | NONE => F)
-    then T else
+    then SOME T else
     case (case EL 2 copy_inst.inst_operands of
             Lit w => SOME (w2n w)
           | _ => icf_static_alloca_size dst_inst) of
-      NONE => T
+      NONE => NONE
     | SOME copy_size =>
     case src_a of
       NONE =>
-        EXISTS (\(inv, pos).
+        icf_some_block (\(inv, pos).
           case icf_penalty reserved (icf_invoke_callee inv) copy_size of
-            NONE => T
-          | SOME p => 1000000 < p) sites
+            NONE => NONE
+          | SOME penalty =>
+              SOME (case penalty of
+                      NONE => T
+                    | SOME p => 1000000 < p)) sites
     | SOME a =>
         let (has_r, has_w) =
           icf_src_accesses dfg bp fn a copy_inst copy_bb.bb_label in
-        if ~has_r /\ ~has_w then F else
-        EXISTS (\(inv, pos).
-          ~icf_read_after dfg bp fn a inv /\
+        if ~has_r /\ ~has_w then SOME F else
+        icf_some_block (\(inv, pos).
+          if icf_read_after dfg bp fn a inv then SOME F else
           case icf_alloca_size dfg a of
-            NONE => T
+            NONE => NONE
           | SOME src_size =>
               (case icf_penalty reserved (icf_invoke_callee inv) src_size of
-                 NONE => T
-               | SOME p =>
-                   if has_w then icf_retained_cost reserved inv 0 copy_size F < p
+                 NONE => NONE
+               | SOME NONE => SOME T
+               | SOME (SOME p) =>
+                   if has_w then
+                     SOME (icf_retained_cost reserved inv 0 copy_size F < p)
                    else
-                     (case icf_static_alloca_size dst_inst of
-                        NONE => T
-                      | SOME dst_size =>
-                          icf_retained_cost reserved inv dst_size copy_size T
-                            < p))) sites
+                     OPTION_MAP (\dst_size.
+                         icf_retained_cost reserved inv dst_size copy_size T < p)
+                       (icf_static_alloca_size dst_inst))) sites
 End
 
 Definition icf_pin_block_def:
   icf_pin_block (fns : ir_function list) (ictx : icf_ctx)
                 (fn : ir_function) (bb : basic_block)
                 (copy_inst : instruction)
-                (sites : (instruction # num) list) (dst_inst : instruction) <=>
+                (sites : (instruction # num) list) (dst_inst : instruction) =
     icf_block_rule (icf_reserved fns) ictx.icf_dfg ictx.icf_bp fn bb
       copy_inst sites dst_inst
 End

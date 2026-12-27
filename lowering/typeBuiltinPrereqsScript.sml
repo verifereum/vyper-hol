@@ -2,7 +2,7 @@
 Theory typeBuiltinPrereqs
 Ancestors
   exprOpenFirstOperand vyperTypeCallStackSoundness supportedExprTraverse stateRelProj
-  bodyMemAssignTopCopyIndex fragExecMem instMemFrontier bodyMemAssignTopCopyFacts fragGasSeqMem
+  bodyMemAssignTopCopyIndex fragExecMem instMemFrontier fragGasSeqMem
   memSafeRun exprSimWordBuiltins bodyUnopFragMemory exprSimConvertFromBytes fragGasPathMem
   bodyLiteralBufferMemory abiEmptyAllocate allocaFootprint venomMemDefs venomMemProps
   allocaHistoryFragment builtinBytesMemory exprSimMemDefs exprOperandVar vyperTypeConversions

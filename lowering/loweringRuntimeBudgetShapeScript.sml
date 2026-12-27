@@ -1,6 +1,6 @@
 Theory loweringRuntimeBudgetShape
 Ancestors
-  loweringCallBudgetHistory entryRuntimeContextCode allocaFrontierBound contextActiveInstProps
+  loweringCallBudgetHistory allocaFrontierBound contextActiveInstProps
   list rich_list vyperCompiler ptrDiscipline
   fmpRestoreCheck venomFnInstsProofs indexedLists vyperLoweringCorrect
 

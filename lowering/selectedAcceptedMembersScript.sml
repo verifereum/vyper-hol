@@ -3,7 +3,7 @@ Theory selectedAcceptedMembers
 Ancestors
   decoderOriginAllocationFrame
   selectedAcceptedInterfaces entryReachBodySequenceObservations[qualified] entrySinkExtraction[qualified] phiTransform[qualified]
-  decoderMemberJointModular calldataEmptyArrayChild calldataSourceCorrespondence
+  decoderMemberJointModular calldataSourceCorrespondence
   abiDecoderOffset abiDecoderDynamic abiDecoderMemberCons abiDecoderMemberCode abiDecoderComplexExecute
   abiDecoderContract abiDecoderFrame abiDecoderLoop fragExec venomExecSemantics venomInst
   fragGasPathMem fragGasOriginPtrLoop fragGasOriginPtrExec freshWrites

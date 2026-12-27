@@ -485,9 +485,15 @@ Resume member_cut_marked_prefix[reject]:
   disj1_tac >> qexistsl_tac [`rstate`,`Gr`,`tnr`] >> asm_rewrite_tac[] >>
   asm "advance" (qspecl_then [`select_end`,`Abort Revert_abort rstate`] mp_tac) >>
   (impl_tac >-
-    ((irule (BETA_RULE member_cut_slice_selected) >> simp[] >>
-     qexistsl [`start`,`fn`,`ids`,`obs_id`,`outer_finish`,`ready`,`s`] >>
-     asm "layout" (map_every assume_tac o CONJUNCTS) >> simp[] >> (gvs[BETA_RULE member_cut_slice_selected])))) >>
+    (MATCH_MP_TAC (BETA_RULE (Q.INST [`a` |-> `start`, `s` |-> `s`,
+       `ready` |-> `ready`, `outer_finish` |-> `outer_finish`, `ids` |-> `ids`,
+       `fn` |-> `fn`, `obs_id` |-> `obs_id`] member_cut_slice_selected)) >>
+     asm "layout" (map_every assume_tac o CONJUNCTS) >>
+     qpat_assum `(^cut_span) start select_end` (map_every assume_tac o CONJUNCTS o BETA_RULE) >>
+     qpat_assum `(^slice_straight) start select_end` (assume_tac o BETA_RULE) >>
+     qpat_assum `~shadow.vs_halted /\ _` (map_every assume_tac o CONJUNCTS) >>
+     rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, ALL_TAC] >>
+     disj2_tac >> qexists_tac `rstate` >> REFL_TAC)) >>
   simp[exec_result_distinct]
 QED
 

@@ -4,7 +4,7 @@ Ancestors linkedDeployEntry[qualified]
   e2eDeployDefs ctorDeployDefs ctorDeployInitcode ctorDeployInitcodeAsm
   deployUnitExecution compileVyper o1PassContract lowerDloadDefs e2eEntry deployRawVariant
   asmOptimizer vyperTypeContractSoundness vyperCompiler stackPlanGen list arithmetic
-  ctorDeployEntryTransport ctorDeployBodyJoint ctorDeployShape deployUnitExecutionTransport
+  ctorDeployBodyJoint ctorDeployShape deployUnitExecutionTransport
   deployDynamicMemory loweringShapeSource ptrDiscipline callTrace unitTransformDefs venomState
   contextRawReachable ctorDeployLoweringCode ctorDeployBodyShadow ctorDeployLoweringEntryPrefix
   ctorDeployLoweringReturn ctorDeployMemoryRunMemPrefixLayout ctorDeployMemoryRunMemPrefixSource

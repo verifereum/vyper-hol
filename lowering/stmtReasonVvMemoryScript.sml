@@ -4,7 +4,7 @@
    REVERT.  Each kind of compiled reason discharges that premise on its own. *)
 Theory stmtReasonVvMemory
 Ancestors
-  stmtReasonLitAssertMemory stmtReasonLitFragMemory stmtReasonMemory
+  stmtReasonLitFragMemory stmtReasonMemory
   stmtSimReasonExpr exprSimMemorySource exprSimUnwrapProps stmtSimDeclGas
   stmtLoweringMono
   exprSimMemDefs bodyMemoryDefs fragGasPathMem instMemFrontier

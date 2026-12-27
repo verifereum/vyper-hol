@@ -6,6 +6,7 @@ Ancestors
   fmpRestoreCheck cfgWf venomWf venomInst list rich_list
   venomFnScheduleRunnerProps rtaSupplyProofs dretDesugarDefs
   o2UnitShapeProps icfOutputsSingle copyPhiVarOrigin pred_set
+  o2DallocaShape
 
 (* The label part of fn_label_refs_ok_at, for one instruction against the
    input's label list.  Since the certificate keeps block labels, the input's
@@ -97,29 +98,7 @@ Proof
   metis_tac[]
 QED
 
-Theorem dalloca_outputs_not_copy_phi_var[local]:
-  origin <> DALLOCA /\ icf_outputs_single_def {DALLOCA} fn /\
-  MEM inst (fn_insts fn) /\ inst.inst_opcode = DALLOCA /\
-  MEM v inst.inst_outputs ==>
-  ~copy_phi_var origin fn v
-Proof
-  strip_tac >> strip_tac >>
-  `inst.inst_opcode IN {DALLOCA}` by simp[] >>
-  `!other. MEM other (fn_insts fn) /\ MEM v other.inst_outputs ==>
-           other = inst` by metis_tac[icf_outputs_single_def_writer] >>
-  drule copy_phi_var_has_writer >> strip_tac >> res_tac >> gvs[]
-QED
-
 (* The DALLOCA output clause is identical at ShapeO1 and ShapeO2. *)
-Theorem dalloca_outputs_not_opaque[local]:
-  icf_outputs_single_def {DALLOCA} fn /\ MEM inst (fn_insts fn) /\
-  inst.inst_opcode = DALLOCA /\ MEM v inst.inst_outputs ==>
-  ~gas_var fn v /\ ~retpc_var fn v
-Proof
-  simp[gas_var_def, retpc_var_def] >> strip_tac >> conj_tac >>
-  irule dalloca_outputs_not_copy_phi_var >> simp[] >> metis_tac[]
-QED
-
 (* The generic lemma.  Its premises are those of rows_step_contract_with_shape
    less the row, plus the certificate.  The row step R k ==> R (SUC k) stays
    with the per-conjunct lemmas (row-table.md).  For sh = ShapeO1 it is the

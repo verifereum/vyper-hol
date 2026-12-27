@@ -52,7 +52,7 @@ QED
 Theorem fmp_frame_ret_exec_at:
   wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ pre_fmp_syntax_ok fn /\
   taint_ok fn tn inst s /\ active_inst fn inst s /\
-  ptr_use_static_ok P (fn_pv P fn) inst /\ FDOM G SUBSET fn_pv P fn /\
+  ptr_use_static_o2_ok P (fn_pv P fn) inst /\ FDOM G SUBSET fn_pv P fn /\
   fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo T
     fn fn' PG G tn.t_var s t /\
   step_inst k C inst s = IntRet ret s_end ==>
@@ -83,7 +83,7 @@ QED
 Theorem fmp_focus_ret_result_at:
   wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ pre_fmp_syntax_ok fn /\
   taint_ok fn tn inst s /\ active_inst fn inst s /\ inst.inst_opcode = RET /\
-  ptr_use_static_ok P (fn_pv P fn) inst /\ FDOM G SUBSET fn_pv P fn /\
+  ptr_use_static_o2_ok P (fn_pv P fn) inst /\ FDOM G SUBSET fn_pv P fn /\
   fmp_focus_rel_at infos ctx runner seed D sm fmp0 raw0 eom eb elo lo T
     fn fn' PG G tn s t floor /\
   terminates (step_inst k C inst s) ==>

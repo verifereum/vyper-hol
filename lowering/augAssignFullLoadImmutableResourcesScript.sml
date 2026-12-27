@@ -1,7 +1,6 @@
 (* Immutable literal-load resources at the joint target endpoint. *)
 Theory augAssignFullLoadImmutableResources
 Ancestors
-  augAssignFullImmutableCertificate
   augAssignFullImmutableSetup augAssignLinkedImmutableEntry
   augAssignLinkedLoadResources augAssignFullLinkedEntry targetPlaceSim
   bodyImmutableAugAssignFacts bodyFullToplevelCtorSourceLayout

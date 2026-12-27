@@ -4,14 +4,56 @@ Ancestors
   fmpLowerDefs fmpRestoreErase fmpRestoreEraseProps fmpWfDefs
   callLayoutDefs fcgDefs fcgBridge unitShapeDefs venomFnScheduleRunner
   venomInst list option
+  ptrStaticDiscipline
+  fmpStageOpBase o1SafeUpto unitMemInv contextCodegenRel
+  venomExecSemantics venomState ptrDiscipline
+
+(* fmp_stage_input with each run fact asked only inside the cut, and with
+   the weaker pointer clause. *)
+val input_cut = ``
+  \D (X:venom_context) (vs:venom_state).
+    EVERY (\fn. EVERY (\inst. inst.inst_opcode <> ALLOCA) (fn_insts fn) /\
+                all_reachable fn /\ fn_defs_reach_uses fn /\
+                fn_phis_cover_preds fn /\ ssa_form fn) X.ctx_functions /\
+    fmp_free_ctx X /\ (?names. callee_first names X.ctx_functions) /\
+    taint_within_upto F D n X vs /\
+    mem_inv (\ctx fn inst s. gas_cut n vs s ==> static_mem_ok eom ctx fn inst s)
+      X vs /\
+    (!entry out.
+       X.ctx_entry = SOME entry /\ lookup_function entry X.ctx_functions = SOME out ==>
+       (!lbl bound. FLOOKUP out.fn_bb_eom lbl = SOME bound ==> bound <= eom) /\
+       (!stk PG G tn fn inst s bound.
+          frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
+            vs X stk PG G tn fn inst s /\ gas_cut n vs s /\
+          FLOOKUP out.fn_bb_eom
+            (if stk = [] then s.vs_current_bb else (LAST stk).cf_state.vs_current_bb) =
+            SOME bound ==>
+          decode_stop G tn fn s \/ access_ok bound G fn inst s)) /\
+    ?P. EVERY (fn_static_o2_ptr_ok P) X.ctx_functions /\
+        !stk PG G tn fn inst s.
+          frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
+            vs X stk PG G tn fn inst s /\ gas_cut n vs s ==>
+          ptr_state_ok eom G tn fn inst s \/ decode_stop G tn fn s``;
+
+(* The stage input supplies the cut input at the whole run. *)
+Theorem fmp_stage_input_upto_whole:
+  fmp_stage_input D X vs /\ max_live_eom X = SOME eom ==>
+  ^(rhs (concl (QCONV (REDEPTH_CONV BETA_CONV)
+      ``^(subst [``n:num`` |-> ``SUC (LENGTH (vs:venom_state).vs_gas_readings)``]
+            input_cut) D X vs``)))
+Proof
+  simp[fmp_stage_input_def] >> strip_tac >>
+  gvs[mem_inv_raw_reachable] >> metis_tac[taint_within_upto_whole]
+QED
 
 Theorem o1_row3_fmp_stage_input:
   EVERY (o1_fn_row 3) X.ctx_functions /\ o1_inv D 3 X vs ==>
   fmp_stage_input D X vs
 Proof
-  rw[fmp_stage_input_def, o1_inv_def, o1_fn_row_def, make_ssa_input_ok_def,
-     EVERY_MEM] >>
-  metis_tac[]
+  strip_tac >> `o1_static_inv D X vs` by fs[o1_inv_def] >>
+  drule o1_static_inv_fmp_input_clauses >> strip_tac >>
+  gvs[fmp_stage_input_def, o1_inv_def, o1_fn_row_def, make_ssa_input_ok_def,
+      EVERY_MEM] >> metis_tac[]
 QED
 
 Theorem fmp_lowering_step_callee_seal:

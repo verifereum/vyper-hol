@@ -87,18 +87,18 @@ End
    Matches Python _try_forward_readonly_copy.
 
    The block decision is a parameter: `rule ctx fn bb copy sites dst_inst`
-   holds when Python's should_block_forwarding blocks the copy; fn is the
-   live function, bb the copy's block as rewritten so far.
+   is SOME of whether Python's should_block_forwarding blocks the copy, or
+   NONE; fn is the live function, bb the copy's block as rewritten so far.
 
-   Returns SOME (new_block_instructions) if forwarding succeeds,
-   NONE if the mcopy cannot be forwarded. *)
+   Returns SOME (SOME (source, rewrite_sites)) if forwarding succeeds,
+   SOME NONE if the mcopy cannot be forwarded, NONE if the rule is NONE. *)
 Definition ricf_try_forward_def:
   ricf_try_forward rule (ctx : icf_ctx) (fn : ir_function) (bb : basic_block)
                    (copy_idx : num) =
     let insts = bb.bb_instructions in
-    if copy_idx >= LENGTH insts then NONE else
+    if copy_idx >= LENGTH insts then SOME NONE else
     let copy_inst = EL copy_idx insts in
-    if copy_inst.inst_opcode <> MCOPY then NONE else
+    if copy_inst.inst_opcode <> MCOPY then SOME NONE else
     (* HOL4 EVM order: [dst; src; size].  Python order: [size; src; dst]. *)
     case copy_inst.inst_operands of
       [Var dst; src_op; size_op] =>
@@ -106,12 +106,12 @@ Definition ricf_try_forward_def:
                 (icf_assign_root ctx.icf_multi_defined ctx.icf_dfg {} dst)
                 (\root. OPTION_MAP (\inst. (root, inst))
                                     (dfg_get_def ctx.icf_dfg root)) of
-           NONE => NONE
+           NONE => SOME NONE
          | SOME (root, root_inst) =>
-             if root_inst.inst_opcode <> ALLOCA then NONE
+             if root_inst.inst_opcode <> ALLOCA then SOME NONE
              else
              case icf_collect_aliases ctx.icf_multi_defined ctx.icf_dfg root of
-               NONE => NONE
+               NONE => SOME NONE
              | SOME aliases =>
              let use_positions = icf_alias_use_positions ctx.icf_dfg aliases in
              (* Validate use pattern *)
@@ -131,41 +131,43 @@ Definition ricf_try_forward_def:
                      else NONE)  (* invalid use *)
                  (SOME []) use_positions in
              case rewrite_sites_opt of
-               NONE => NONE
-             | SOME [] => NONE  (* no rewrite sites *)
+               NONE => SOME NONE
+             | SOME [] => SOME NONE  (* no rewrite sites *)
              | SOME rewrite_sites =>
-                 if rule ctx fn bb copy_inst rewrite_sites root_inst
-                 then NONE else
+                 case rule ctx fn bb copy_inst rewrite_sites root_inst of
+                   NONE => NONE
+                 | SOME T => SOME NONE
+                 | SOME F =>
                  (* Check all invoke sites are in same block and after copy *)
                  let invoke_idxs = MAP (\(inst, pos).
                    findi (\el. el.inst_id = inst.inst_id) insts)
                    rewrite_sites in
-                 if EXISTS (\idx. idx = NONE) invoke_idxs then NONE
+                 if EXISTS (\idx. idx = NONE) invoke_idxs then SOME NONE
                  else
                  let actual_idxs = MAP THE invoke_idxs in
-                 if EXISTS (\idx. idx < copy_idx) actual_idxs then NONE
+                 if EXISTS (\idx. idx < copy_idx) actual_idxs then SOME NONE
                  else
-                 if ricf_dynamic_source ctx src_op then NONE
+                 if ricf_dynamic_source ctx src_op then SOME NONE
                  else
                  (* Check no source clobber *)
                  if icf_has_src_clobber ctx.icf_dfg ctx.icf_aliases ctx.icf_bp
                       insts copy_idx actual_idxs
                       (bp_get_read_location ctx.icf_dfg ctx.icf_bp copy_inst AddrSp_Memory)
-                 then NONE
+                 then SOME NONE
                  else
                  (* Resolve source *)
                  (* Self-copy check + mutable sibling check *)
                  (case icf_assign_root_op ctx.icf_multi_defined ctx.icf_dfg
                          src_op of
-                    NONE => NONE
-                  | SOME (Var sv) => if sv IN aliases then NONE
+                    NONE => SOME NONE
+                  | SOME (Var sv) => if sv IN aliases then SOME NONE
                               else if ricf_has_mutable_sibling ctx
                                        rewrite_sites sv
-                              then NONE
-                              else SOME (SOME sv, rewrite_sites)
-                  | SOME _ => SOME (NONE, rewrite_sites))
+                              then SOME NONE
+                              else SOME (SOME (SOME sv, rewrite_sites))
+                  | SOME _ => SOME (SOME (NONE, rewrite_sites)))
         )
-    | _ => NONE
+    | _ => SOME NONE
 End
 
 (* Apply forwarding: NOP the mcopy, rewrite invoke operands.
@@ -195,21 +197,22 @@ End
 (* Single pass over a block: try forwarding each mcopy once.  After a
    rewrite the DFG is rebuilt from the live function, as Python's
    InstUpdater keeps it current; the other analyses stay as prepared.
-   Returns (changed, ctx, new_bb). *)
+   Returns SOME (changed, ctx, new_bb), or NONE if some try is NONE. *)
 Definition ricf_pass_block_def:
   ricf_pass_block rule (ctx : icf_ctx) (fn : ir_function)
                   (pre : basic_block list) (post : basic_block list)
                   (bb : basic_block) =
-    FOLDL (\(changed, ctx, cur_bb) i.
-      if i >= LENGTH cur_bb.bb_instructions then (changed, ctx, cur_bb)
+    FOLDL (\acc i. OPTION_BIND acc (\(changed, ctx, cur_bb).
+      if i >= LENGTH cur_bb.bb_instructions then SOME (changed, ctx, cur_bb)
       else
         let inst = EL i cur_bb.bb_instructions in
-        if inst.inst_opcode <> MCOPY then (changed, ctx, cur_bb)
+        if inst.inst_opcode <> MCOPY then SOME (changed, ctx, cur_bb)
         else
           case ricf_try_forward rule ctx
                  (fn with fn_blocks := pre ++ [cur_bb] ++ post) cur_bb i of
-            NONE => (changed, ctx, cur_bb)
-          | SOME (src_var_opt, rewrite_sites) =>
+            NONE => NONE
+          | SOME NONE => SOME (changed, ctx, cur_bb)
+          | SOME (SOME (src_var_opt, rewrite_sites)) =>
               let src_op =
                 case src_var_opt of
                   SOME sv => Var sv
@@ -218,22 +221,24 @@ Definition ricf_pass_block_def:
               let new_bb = cur_bb with bb_instructions :=
                 ricf_apply_forward cur_bb.bb_instructions i src_op
                   rewrite_sites in
-              (T, ctx with icf_dfg := dfg_build_function
-                    (fn with fn_blocks := pre ++ [new_bb] ++ post),
-               new_bb))
-      (F, ctx, bb) (COUNT_LIST (LENGTH bb.bb_instructions))
+              SOME (T, ctx with icf_dfg := dfg_build_function
+                         (fn with fn_blocks := pre ++ [new_bb] ++ post),
+                    new_bb)))
+      (SOME (F, ctx, bb)) (COUNT_LIST (LENGTH bb.bb_instructions))
 End
 
 (* One iteration over all blocks in a function.
    Matches one iteration of Python's while-True loop in run_pass. *)
 Definition ricf_function_step_def:
   ricf_function_step rule (ctx : icf_ctx) (fn : ir_function) =
-    let (changed, ctx', new_blocks) = FOLDL (\(changed, ctx, acc) k.
-      let (bb_changed, ctx', new_bb) = ricf_pass_block rule ctx fn acc
-            (DROP (k + 1) fn.fn_blocks) (EL k fn.fn_blocks) in
-      (changed \/ bb_changed, ctx', acc ++ [new_bb]))
-      (F, ctx, []) (COUNT_LIST (LENGTH fn.fn_blocks)) in
-    (changed, ctx', fn with fn_blocks := new_blocks)
+    OPTION_MAP (\(changed, ctx', new_blocks).
+        (changed, ctx', fn with fn_blocks := new_blocks))
+      (FOLDL (\acc k. OPTION_BIND acc (\(changed, ctx, bbs).
+         OPTION_MAP (\(bb_changed, ctx', new_bb).
+             (changed \/ bb_changed, ctx', bbs ++ [new_bb]))
+           (ricf_pass_block rule ctx fn bbs
+              (DROP (k + 1) fn.fn_blocks) (EL k fn.fn_blocks))))
+         (SOME (F, ctx, [])) (COUNT_LIST (LENGTH fn.fn_blocks)))
 End
 
 (* Function-level fixpoint transform.
@@ -245,20 +250,22 @@ Definition ricf_transform_function_def:
                           (rma : (string, bool list) fmap)
                           (fn : ir_function) =
     let ctx0 = icf_build_ctx fn_meta ctx_fns rma fn in
-    let result = OWHILE (\(changed, _, _). changed)
-      (\(_, ctx, cur_fn). ricf_function_step rule ctx cur_fn)
-      (T, ctx0, fn) in
+    let result = OWHILE
+      (\st. case st of SOME (changed, _, _) => changed | NONE => F)
+      (\st. OPTION_BIND st (\(_, ctx, cur_fn).
+               ricf_function_step rule ctx cur_fn))
+      (SOME (T, ctx0, fn)) in
     case result of
-      NONE => fn  (* non-termination fallback: return unchanged *)
-    | SOME (_, _, fn') => fn'
+      NONE => SOME fn  (* non-termination fallback: return unchanged *)
+    | SOME st => OPTION_MAP (\(_, _, fn'). fn') st
 End
 
 (* Context-level transform: every function, against the original list. *)
 Definition ricf_transform_ctx_def:
   ricf_transform_ctx rule (fn_meta : (string, invoke_fn_meta) fmap)
                      (rma : (string, bool list) fmap)
-                     (ctx : venom_context) : venom_context =
-    ctx with ctx_functions :=
-      MAP (ricf_transform_function rule fn_meta ctx.ctx_functions rma)
-          ctx.ctx_functions
+                     (ctx : venom_context) =
+    OPTION_MAP (\fns. ctx with ctx_functions := fns)
+      (OPT_MMAP (ricf_transform_function rule fn_meta ctx.ctx_functions rma)
+                ctx.ctx_functions)
 End

@@ -2,7 +2,7 @@
    state-correct execution endpoint. Normalization may change fresh scratch. *)
 Theory tuplePlaceValueStorageFrame
 Ancestors
-  tuplePlaceStore tuplePlaceFramedStore placeStore placeStoreStorage placeStoreSlots stmtLoweringMono
+  tuplePlaceStore placeStore placeStoreStorage placeStoreSlots stmtLoweringMono
   stmtSimDefs exprSimHypsDefs loweringPosts venomState stmtLowering exprLowering
   compileEnv loweringStateRelDefs vyperInterpreter vyperState vyperValue vyperTypeSystem
   fragGasPath fragGasMode arithmetic exprLoweringProps stmtSimStoreCopy

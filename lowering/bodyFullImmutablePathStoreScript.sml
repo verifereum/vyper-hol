@@ -1,7 +1,6 @@
 (* Restore the statement post after the constructor writes one live path. *)
 Theory bodyFullImmutablePathStore
 Ancestors
-  immutableDeployAssignPathGhost immutableAssignCompose
   bodyImmutableAugAssignExec bodyFullPathHistory bodyFullHashKeccakFixed
   stmtSimDefs exprLoweringProps loweringPosts gasOutcomeFullCompose gasSummary fragExec bodyInvCodeProps
   freshWrites bodyPtrDefs bodySim vyperPlaceFrames

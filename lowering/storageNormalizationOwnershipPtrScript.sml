@@ -1,7 +1,7 @@
 (* Semantic ownership at the normalization allocation, including reused sites. *)
 Theory storageNormalizationOwnershipPtr
 Ancestors
-  storageNormalizationAllocPtr exprSimAlloc exprSimCopy reasonAllocationFramePtr
+  exprSimAlloc exprSimCopy reasonAllocationFramePtr
   reasonBufferPtr robustCopyTransportPtr allocationPtr loweringHalt exprSimProps context compileEnv exprLoweringProps venomExecSemantics
   venomInst venomState finite_map words
 

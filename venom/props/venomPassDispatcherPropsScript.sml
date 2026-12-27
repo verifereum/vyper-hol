@@ -13,6 +13,7 @@ Ancestors
   algebraicOptChainProofs[qualified,ignore_grammar]
   algebraicOptWfProofs[qualified,ignore_grammar]
   algebraicOptShapeProofs[qualified,ignore_grammar]
+  algebraicOptMainShapeProofs[qualified,ignore_grammar]
   assignElimStructure[qualified,ignore_grammar]
   rtaSupplyProofs[qualified,ignore_grammar]
   loadElimDefs[qualified,ignore_grammar]
@@ -76,19 +77,6 @@ Theorem sue_fn_invoke_labels_eq_scan[local]:
 Proof
   simp[sue_fn_invoke_labels_def, fcgDefsTheory.fcg_scan_function_def,
        venomInstTheory.fn_insts_def, sue_blocks_invoke_labels_eq_scan]
-QED
-
-Triviality mem2var_supply_updates_blocks:
-  mem2varDefs$m2v_transform_function_supply s fn = SOME (out,s') ==>
-  ?bbs. out = fn with fn_blocks := bbs
-Proof
-  simp[mem2varDefsTheory.m2v_transform_function_supply_def,
-       mem2varDefsTheory.m2v_transform_function_supply_checked_def,
-       mem2varDefsTheory.m2v_transform_function_supply_raw_def,
-       LET_THM] >>
-  Cases_on `mem2varDefs$m2v_rewrite_blocks_supply
-             (mem2varDefs$m2v_promo_list fn) s fn.fn_blocks` >>
-  simp[AllCaseEqs()] >> metis_tac[]
 QED
 
 Triviality remove_unused_iterate_blocks:
@@ -177,114 +165,6 @@ Proof
   PURE_REWRITE_TAC [loadElimDefsTheory.load_elim_function_supplied_def,
                     LET_THM, pairTheory.UNCURRY] >> BETA_TAC >>
   PURE_REWRITE_TAC [load_elim_round_blocks_only] >> simp[]
-QED
-
-Theorem execute_configured_fn_pass_effects:
-  execute_configured_fn_pass rpolicy pass unit s fn = SOME out ==>
-  fn_pass_effects_hold (fn_pass_tag pass) fn out
-Proof
-  Cases_on `pass` >> TRY (rename1 `CFP_Simple tag` >> Cases_on `tag`) >>
-  gvs[execute_configured_fn_pass_def, fn_pass_output_def, venomPassScheduleTheory.fn_pass_tag_def,
-      fn_pass_effects_hold_def, fn_metadata_effect_holds_def,
-      fn_static_layout_effect_holds_def, fn_abi_effect_holds_def,
-      fn_pass_metadata_effect_def, fn_pass_static_layout_effect_def,
-      fn_pass_abi_effect_def, AllCaseEqs()] >>
-  strip_tac >> gvs[]
-  >~ [`mem2varDefs$m2v_transform_function_supply _ _ = SOME _`]
-  >- (rename1 `mem2varDefs$m2v_transform_function_supply _ _ = SOME result` >>
-      PairCases_on `result` >> gvs[] >>
-      drule_then strip_assume_tac mem2var_supply_updates_blocks >>
-      gvs[venomInstTheory.fn_identity_metadata_eq_def,
-          venomInstTheory.fn_static_input_eq_def,
-          venomInstTheory.fn_static_layout_eq_def,
-          venomInstTheory.fn_fmp_convention_eq_def])
-  >~ [`deadStoreElimRefDefs$dse_ref_function_space _ _`]
-  >- (qmatch_goalsub_rename_tac `deadStoreElimRefDefs$dse_ref_function_space space fn` >>
-      mp_tac (Q.SPECL [`space`, `fn`] dse_ref_function_space_blocks_only) >>
-      simp[venomInstTheory.ir_function_component_equality,
-           venomInstTheory.fn_identity_metadata_eq_def,
-           venomInstTheory.fn_static_input_eq_def,
-           venomInstTheory.fn_static_layout_eq_def,
-           venomInstTheory.fn_fmp_convention_eq_def])
-  >~ [`internalReturnCopyFwdDefs$ircf_transform_function _ _ _ _`]
-  >- (once_rewrite_tac
-        [ircf_transform_function_with_blocks] >>
-      simp[venomInstTheory.fn_identity_metadata_eq_def,
-           venomInstTheory.fn_static_input_eq_def,
-           venomInstTheory.fn_static_layout_eq_def,
-           venomInstTheory.fn_fmp_convention_eq_def])
-  >~ [`readonlyInvokeCopyFwdDefs$ricf_transform_function _ _ _ _ _`]
-  >- (once_rewrite_tac
-        [ricf_transform_function_with_blocks] >>
-      simp[venomInstTheory.fn_identity_metadata_eq_def,
-           venomInstTheory.fn_static_input_eq_def,
-           venomInstTheory.fn_static_layout_eq_def,
-           venomInstTheory.fn_fmp_convention_eq_def])
-  >~ [`loadElimDefs$load_elim_function_supplied _ _ = _`]
-  >- (drule load_elim_supplied_blocks_only >>
-      simp[venomInstTheory.ir_function_component_equality,
-           venomInstTheory.fn_identity_metadata_eq_def,
-           venomInstTheory.fn_static_input_eq_def,
-           venomInstTheory.fn_static_layout_eq_def,
-           venomInstTheory.fn_fmp_convention_eq_def]) >>
-  imp_res_tac concretize_function_fuel_metadata_transition >>
-  imp_res_tac concretize_function_fuel_in_context_metadata_transition >>
-  imp_res_tac concretize_function_fuel_sets_eom >>
-  imp_res_tac concretize_function_fuel_in_context_sets_eom >>
-  imp_res_tac dft_fn_metadata >>
-  imp_res_tac cfg_norm_function_supply_metadata >>
-  imp_res_tac dret_desugar_function_metadata >>
-  imp_res_tac fmp_lower_function_with_restores_strip >>
-  imp_res_tac fmp_lower_function_preserves_nonfmp_metadata >>
-  imp_res_tac fmp_lower_function_success_has_signature >>
-  imp_res_tac lower_dload_function_supply_metadata >>
-  imp_res_tac make_ssa_current_fn_metadata >>
-  imp_res_tac simplify_cfg_fn_with_labels_metadata >>
-  imp_res_tac sue_expand_function_supply_structural >>
-  gvs[dft_fn_metadata, fn_identity_metadata_eq_call_abi,
-      strip_dalloca_restores_def,
-      venomInstTheory.fn_identity_metadata_eq_def,
-      venomInstTheory.fn_static_input_eq_def,
-      venomInstTheory.fn_static_layout_eq_def,
-      venomInstTheory.fn_fmp_convention_eq_def] >>
-  gvs[affineFoldingDefsTheory.af_transform_function_def,
-      algebraicOptDefsTheory.ao_transform_function_supply_def,
-      algebraicOptDefsTheory.ao_cmp_flip_function_supply_def,
-      algebraicOptDefsTheory.ao_post_flip_cmp_function_def,
-      algebraicOptDefsTheory.ao_cmp_flip_apply_fn_def,
-      assertCombinerDefsTheory.ac_transform_function_def,
-      assertElimDefsTheory.assert_elim_function_def,
-      assignElimDefsTheory.assign_elim_function_def,
-      branchOptDefsTheory.branch_opt_function_supply_def,
-      fmpPruneDefsTheory.fmp_prune_function_def,
-      fmpPruneDefsTheory.fmp_prune_delete_def,
-      literalsCodesizeDefsTheory.lit_codesize_function_def,
-      overflowElimDefsTheory.overflow_elim_function_def,
-      phiTransformTheory.transform_function_def,
-      removeUnusedDefsTheory.remove_unused_function_def,
-      cseDefsTheory.cse_function_def,
-      rtaDefsTheory.rta_transform_function_supply_def,
-      sccpDefsTheory.sccp_function_def, passSharedDefsTheory.clear_nops_function_def,
-      passTransformTheory.analysis_function_transform_def,
-      passTransformTheory.analysis_function_transform_widen_def,
-      passTransformTheory.function_map_transform_def, AllCaseEqs()] >>
-  TRY (qpat_x_assum `_ = if lower_dload_invalidates_layout fn then _ else _`
-        mp_tac >> Cases_on `lower_dload_invalidates_layout fn` >> simp[]) >>
-  TRY (qmatch_asmsub_abbrev_tac `algebraicOptDefs$ao_cmp_flip_scan dfg insts` >>
-       Cases_on `algebraicOptDefs$ao_cmp_flip_scan dfg insts` >>
-       rename1 `_ = (flips, rest)` >>
-       Cases_on `rest` >> gvs[AllCaseEqs()]) >>
-  TRY (qmatch_goalsub_abbrev_tac `removeUnusedDefs$remove_unused_iterate fn` >>
-       Cases_on `removeUnusedDefs$remove_unused_iterate fn` >>
-       gvs[] >> drule remove_unused_iterate_blocks >>
-       simp[venomInstTheory.ir_function_component_equality]) >>
-  TRY (qmatch_goalsub_abbrev_tac `cseDefs$cse_iterate cutoff fn` >>
-       Cases_on `cseDefs$cse_iterate cutoff fn` >> gvs[] >>
-       drule cse_iterate_blocks >>
-       simp[venomInstTheory.ir_function_component_equality]) >>
-  TRY (drule mm_transform_function_supply_blocks >>
-       simp[venomInstTheory.ir_function_component_equality]) >>
-  Cases_on `fn.fn_blocks` >> gvs[venomInstTheory.fmp_signature_component_equality]
 QED
 
 Definition runner_refines_current_dispatch_def:
@@ -844,28 +724,20 @@ Proof
   metis_tac[mm_supply_walk_origins]
 QED
 
-Triviality ao_chain_positive_not_label:
-  alist$ALOOKUP (algebraicOptDefs$ao_compute_iszero_targets insts) v = SOME chn /\
-  0 < k /\ k < LENGTH chn ==>
-  list$EL k chn <> Label name
-Proof
-  Cases_on `k` >> simp[] >> strip_tac >>
-  drule_all algebraicOptChainProofsTheory.ao_compute_iszero_targets_adjacent >>
-  strip_tac >> gvs[]
-QED
-
 Triviality ao_resolve_invoke_label:
-  algebraicOptDefs$ao_resolve_iszero_op
-    (algebraicOptDefs$ao_compute_iszero_targets insts) INVOKE op = Label name ==>
+  set targets SUBSET set (algebraicOptDefs$ao_compute_iszero_targets insts) /\
+  algebraicOptDefs$ao_resolve_iszero_op targets INVOKE op = Label name ==>
   op = Label name
 Proof
+  disch_then (fn th => assume_tac (CONJUNCT1 th) >> mp_tac (CONJUNCT2 th)) >>
   Cases_on `op` >> simp[algebraicOptDefsTheory.ao_resolve_iszero_op_def] >>
   BasicProvers.TOP_CASE_TAC >> simp[] >>
   IF_CASES_TAC >> simp[] >>
-  irule ao_chain_positive_not_label >>
-  simp[arithmeticTheory.MOD_2] >>
-  gvs[arithmeticTheory.MOD_2] >> BasicProvers.EVERY_CASE_TAC >> gvs[] >>
-  metis_tac[]
+  strip_tac >> fs[pred_setTheory.SUBSET_DEF] >> imp_res_tac alistTheory.ALOOKUP_MEM >>
+  res_tac >> drule algebraicOptChainProofsTheory.ao_compute_iszero_targets_member_chain >>
+  Cases_on `x` >> gvs[EVERY_EL, arithmeticTheory.MOD_2] >>
+  BasicProvers.EVERY_CASE_TAC >> namedCases_on `t` ["", "first tail"] >> gvs[EL] >>
+  namedCases_on `tail` ["", "next rest"] >> gvs[EL]
 QED
 
 Triviality ao_offset_invoke_origin:
@@ -897,24 +769,6 @@ Proof
   imp_res_tac alistTheory.ALOOKUP_MEM >>
   gvs[EVERY_MEM, pairTheory.FORALL_PROD, passSharedDefsTheory.is_comparator_def] >>
   res_tac >> gvs[]
-QED
-
-Triviality ao_cmp_flip_supply_invoke_origin:
-  algebraicOptDefs$ao_cmp_flip_function_supply (dfg_build_function fn) s fn = (out,s') /\
-  MEM j (fn_insts out) /\ j.inst_opcode = INVOKE /\ j.inst_operands = Label name :: args ==>
-  MEM j (fn_insts fn)
-Proof
-  simp[algebraicOptDefsTheory.ao_cmp_flip_function_supply_def] >>
-  pairarg_tac >> rpt strip_tac >> gvs[AllCaseEqs()] >>
-  `EVERY (\(id,opc,w,op). passSharedDefs$is_comparator opc) flips` by
-    (drule_at (Pat `algebraicOptDefs$ao_cmp_flip_scan _ _ = _`)
-       algebraicOptWfProofsTheory.ao_cmp_flip_scan_provenance >>
-     simp[EVERY_MEM, pairTheory.FORALL_PROD] >> metis_tac[]) >>
-  gvs[algebraicOptDefsTheory.ao_cmp_flip_apply_fn_def,
-      venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat,
-      MEM_FLAT, PULL_EXISTS, MEM_MAP] >>
-  drule_all ao_cmp_apply_invoke_origin >>
-  metis_tac[EVERY_MEM, pairTheory.FORALL_PROD]
 QED
 
 Triviality ao_pre_flip_invoke_origin:
@@ -1011,14 +865,15 @@ Proof
 QED
 
 Triviality ao_transform_inst_invoke:
-  MEM j (algebraicOptDefs$ao_transform_inst dfg ra lbl idx
-           (algebraicOptDefs$ao_compute_iszero_targets insts) fr i) /\
+  set targets SUBSET set (algebraicOptDefs$ao_compute_iszero_targets insts) /\
+  MEM j (algebraicOptDefs$ao_transform_inst dfg ra lbl idx targets fr i) /\
   j.inst_opcode = INVOKE /\ j.inst_operands = Label name :: args ==>
   i.inst_opcode = INVOKE /\ ?original. i.inst_operands = Label name :: original
 Proof
+  disch_then (fn th => assume_tac (CONJUNCT1 th) >> mp_tac (CONJUNCT2 th)) >>
   simp[algebraicOptDefsTheory.ao_transform_inst_def] >>
   qabbrev_tac `resolved = algebraicOptDefs$ao_resolve_iszero_inst
-    (algebraicOptDefs$ao_compute_iszero_targets insts) i` >>
+    targets i` >>
   `resolved.inst_opcode = INVOKE /\ resolved.inst_operands = Label name :: args ==>
     i.inst_opcode = INVOKE /\ ?original. i.inst_operands = Label name :: original`
     by (gvs[Abbr `resolved`, algebraicOptDefsTheory.ao_resolve_iszero_inst_def] >>
@@ -1035,45 +890,33 @@ Proof
   drule_all ao_producer_invoke_origin >> strip_tac >> gvs[]
 QED
 
-Triviality ao_transform_insts_supply_invoke:
-  !insts s idx out s' j name args.
-    algebraicOptDefs$ao_transform_insts_supply dfg ra lbl
-      (algebraicOptDefs$ao_compute_iszero_targets all_insts) s idx insts = (out,s') /\
-    MEM j out /\ j.inst_opcode = INVOKE /\ j.inst_operands = Label name :: args ==>
-    ?i original. MEM i insts /\ i.inst_opcode = INVOKE /\
-      i.inst_operands = Label name :: original
-Proof
-  Induct >> simp[algebraicOptDefsTheory.ao_transform_insts_supply_def] >>
-  rpt gen_tac >> Cases_on `algebraicOptDefs$ao_alloc_fresh s` >>
-  simp[] >>
-  rename1 `algebraicOptDefs$ao_alloc_fresh s = (fr,s1)` >>
-  Cases_on `algebraicOptDefs$ao_transform_insts_supply dfg ra lbl
-    (algebraicOptDefs$ao_compute_iszero_targets all_insts) s1 (SUC idx) insts` >>
-  simp[] >> strip_tac >> gvs[] >>
-  metis_tac[ao_transform_inst_invoke]
-QED
-
 Triviality ao_transform_blocks_supply_invoke:
-  !bbs s out s' bb j name args.
-    algebraicOptDefs$ao_transform_blocks_supply dfg ra
-      (algebraicOptDefs$ao_compute_iszero_targets all_insts) s bbs = (out,s') /\
-    MEM bb out /\ MEM j bb.bb_instructions /\ j.inst_opcode = INVOKE /\
+  !ps fn s fn' s' bb j name args.
+    FOLDL (algebraicOptDefs$ao_visit ra (algebraicOptDefs$ao_compute_iszero_targets all_insts))
+      (fn,s) ps = (fn',s') /\
+    MEM bb fn'.fn_blocks /\ MEM j bb.bb_instructions /\ j.inst_opcode = INVOKE /\
     j.inst_operands = Label name :: args ==>
-    ?src i original. MEM src bbs /\ MEM i src.bb_instructions /\
+    ?src i original. MEM src fn.fn_blocks /\ MEM i src.bb_instructions /\
       i.inst_opcode = INVOKE /\ i.inst_operands = Label name :: original
 Proof
-  Induct >> simp[algebraicOptDefsTheory.ao_transform_blocks_supply_def,
-                 algebraicOptDefsTheory.ao_transform_block_supply_def] >>
-  rpt gen_tac >>
-  Cases_on `algebraicOptDefs$ao_transform_insts_supply dfg ra h.bb_label
-    (algebraicOptDefs$ao_compute_iszero_targets all_insts) s 0 h.bb_instructions` >>
-  simp[] >>
-  rename1 `algebraicOptDefs$ao_transform_insts_supply _ _ _ _ _ _ _ = (insts,s1)` >>
-  Cases_on `algebraicOptDefs$ao_transform_blocks_supply dfg ra
-    (algebraicOptDefs$ao_compute_iszero_targets all_insts) s1 bbs` >>
-  simp[] >> strip_tac >> gvs[]
-  >- (drule_all ao_transform_insts_supply_invoke >> metis_tac[]) >>
-  metis_tac[]
+  rpt strip_tac >>
+  qabbrev_tac `P = \k. !rest. k.inst_opcode = INVOKE /\
+    k.inst_operands = Label name :: rest ==> ?i original. MEM i (fn_insts fn) /\
+    i.inst_opcode = INVOKE /\ i.inst_operands = Label name :: original` >>
+  `EVERY P (fn_insts fn')` suffices_by
+    (fs[Abbr `P`, EVERY_MEM, venomInstTheory.fn_insts_def,
+        unitShapeDefsTheory.MEM_fn_insts_blocks_iff] >> metis_tac[]) >>
+  mp_tac (Q.INST [`targets` |-> `algebraicOptDefs$ao_compute_iszero_targets all_insts`]
+    algebraicOptMainShapeProofsTheory.ao_transform_blocks_supply_every) >>
+  asm_simp_tac bool_ss [] >> impl_tac >> rpt conj_tac
+  >- (rpt strip_tac >> fs[Abbr `P`, EVERY_MEM] >>
+      metis_tac[ao_transform_inst_invoke, algebraicOptChainProofsTheory.ao_live_targets_subset])
+  >- (rpt strip_tac >> fs[Abbr `P`, EVERY_MEM] >>
+      drule algebraicOptWfProofsTheory.ao_cmp_flip_scan_opcodes >> strip_tac >>
+      `EVERY (\(id,opc,w,op). passSharedDefs$is_comparator opc) flips` by
+        (fs[EVERY_MEM, pairTheory.FORALL_PROD] >> rpt strip_tac >> res_tac) >>
+      rpt strip_tac >> drule_all ao_cmp_apply_invoke_origin >> metis_tac[]) >>
+  simp[Abbr `P`, EVERY_MEM] >> metis_tac[]
 QED
 
 Triviality ao_transform_function_supply_invoke:
@@ -1082,23 +925,23 @@ Triviality ao_transform_function_supply_invoke:
   ?i original. MEM i (fn_insts fn) /\ i.inst_opcode = INVOKE /\
     i.inst_operands = Label name :: original
 Proof
-  simp[algebraicOptDefsTheory.ao_transform_function_supply_def,
-       algebraicOptDefsTheory.ao_compute_fn_iszero_targets_def] >>
-  qmatch_goalsub_abbrev_tac `algebraicOptDefs$ao_transform_blocks_supply dfg ra targets s _` >>
-  BasicProvers.TOP_CASE_TAC >> simp[] >> BasicProvers.TOP_CASE_TAC >>
-  strip_tac >> gvs[Abbr `dfg`, Abbr `ra`, Abbr `targets`,
-    algebraicOptDefsTheory.ao_post_flip_cmp_function_def,
-    venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat,
-    MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
-  imp_res_tac ao_post_cmp_invoke_origin >>
-  gvs[] >>
-  drule_all (SIMP_RULE (srw_ss())
-    [venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat,
-     MEM_FLAT, MEM_MAP, PULL_EXISTS] ao_cmp_flip_supply_invoke_origin) >>
-  strip_tac >> gvs[] >>
-  drule_all ao_transform_blocks_supply_invoke >>
-  simp[MEM_MAP, PULL_EXISTS] >> rpt strip_tac >> gvs[MEM_MAP] >>
-  metis_tac[ao_offset_invoke_origin]
+  simp[algebraicOptDefsTheory.ao_transform_function_supply_def] >>
+  qmatch_goalsub_abbrev_tac `FOLDL _ (fn0,s) _` >>
+  Cases_on `FOLDL (algebraicOptDefs$ao_visit (rangeAnalysisDefs$range_analyze fn)
+    (algebraicOptDefs$ao_compute_fn_iszero_targets fn0)) (fn0,s)
+    (algebraicOptDefs$ao_places fn0)` >> simp[] >> strip_tac >>
+  rename1 `FOLDL _ _ _ = (mid,s1)` >>
+  gvs[algebraicOptSsaCmpProofsTheory.ao_post_cmp_function_insts, MEM_MAP] >>
+  imp_res_tac ao_post_cmp_invoke_origin >> gvs[] >>
+  `fn_insts fn0 = MAP algebraicOptDefs$ao_handle_offset_inst (fn_insts fn)` by
+    fs[Abbr `fn0`, algebraicOptMainShapeProofsTheory.ao_offset_function_insts] >>
+  `?i original. MEM i (fn_insts fn0) /\ i.inst_opcode = INVOKE /\
+      i.inst_operands = Label name :: original` by
+    (fs[algebraicOptDefsTheory.ao_compute_fn_iszero_targets_def,
+        venomInstTheory.fn_insts_def, unitShapeDefsTheory.MEM_fn_insts_blocks_iff] >>
+     drule_all ao_transform_blocks_supply_invoke >> strip_tac >>
+     metis_tac[unitShapeDefsTheory.MEM_fn_insts_blocks_iff]) >>
+  gvs[MEM_MAP] >> metis_tac[ao_offset_invoke_origin]
 QED
 
 Triviality cse_inst_origin:
@@ -1233,8 +1076,8 @@ Proof
       metis_tac[dse_ref_function_space_inst_origin])
   >~ [`internalReturnCopyFwdDefs$ircf_transform_function _ _ _ _`]
   >- simp[ircf_preserves_labels, EVERY_MEM]
-  >~ [`readonlyInvokeCopyFwdDefs$ricf_transform_function _ _ _ _ _`]
-  >- simp[ricf_preserves_labels, EVERY_MEM] >>
+  >~ [`readonlyInvokeCopyFwdDefs$ricf_transform_function _ _ _ _ _ = SOME _`]
+  >- (drule ricf_preserves_labels >> simp[EVERY_MEM]) >>
   imp_res_tac concretize_function_fuel_invoke_targets >>
   imp_res_tac concretize_function_fuel_in_context_invoke_targets >>
   imp_res_tac cfg_norm_function_supply_invoke_labels_subset >>

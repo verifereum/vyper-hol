@@ -3,7 +3,7 @@ Ancestors
   bodyFullAbiDecodeDecoderFrame bodyFullAbiDecodeStoreContents
   bodyFullAbiDecodeOutputOwnership bodyFullAbiDecodeLoopLayout
   venomInst venomExecSemantics venomState bodyPtrDefs words list finite_map
-  valueEncodingProps bodyFullAbiDecodeLeafCases bodyFullShared
+  valueEncodingProps bodyFullShared
   stateFrame pred_set exprLoweringProps
   loweringStateRelDefs ptrDiscipline codegenRel decoderGhostFramePtr
   abiDecodePtrMemberFrame localPtrsProps revertReasonPrefixPtr wordLoadStorePtr

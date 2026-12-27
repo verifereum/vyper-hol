@@ -1,6 +1,6 @@
 Theory bodyFullBuiltinECArithPointCopy
 Ancestors bodyFullBuiltinECArithTransfers bodyMemEcArithTransfers
-  compileEnv emitHelper exprLoweringProps ptrCoverage valueEncodingProps
+  compileEnv emitHelper exprLoweringProps valueEncodingProps
   fragGasOriginPtr venomState venomInst finite_map words
   ptrDiscipline loweringStateRelDefs allocationPtr bodyPtrDefs
 

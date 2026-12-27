@@ -2,8 +2,8 @@
 Theory typedCopyRankPathMem
 Ancestors bodyDeclZeroGasPath
   typedCopyPrimitivePathMem typedCopyArraySemanticPathMem
-  typedCopyFieldsSemanticPathMem typedNormalizeRecursiveMem
-  typedNormalizeStructEntryMem typedMemoryCopy typedCopyMetadata
+  typedCopyFieldsSemanticPathMem
+  typedMemoryCopy typedCopyMetadata
   typedNormalizeSemanticMem context compileEnv venomState
   valueEncoding vyperTypeSystem vyperValue vyperTyping vyperTypeArgFits
   list rich_list arithmetic words valueCopy allocaFootprint typedBytesArrayMem

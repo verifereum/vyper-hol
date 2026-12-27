@@ -124,7 +124,7 @@ Proof
   simp[mk_assign_inst_def, mk_nop_inst_def]
 QED
 
-Theorem concretize_fn_pass_inst_cases[local]:
+Theorem concretize_fn_pass_inst_cases:
   fn_pass_step rpolicy (CFP_Simple VP_ConcretizeMemLoc) observed s fn out /\
   MEM inst (fn_insts out.fpo_function) ==>
   MEM inst (fn_insts fn) \/
@@ -155,7 +155,7 @@ QED
 
 (* The output's pointer roots are the input's: ALLOCA roots only shrink,
    and DALLOCA and PARAM instructions are kept. *)
-Theorem concretize_fn_pass_fn_pv[local]:
+Theorem concretize_fn_pass_fn_pv:
   fn_pass_step rpolicy (CFP_Simple VP_ConcretizeMemLoc) observed s fn out ==>
   fn_pv P out.fpo_function SUBSET fn_pv P fn
 Proof

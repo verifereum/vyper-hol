@@ -29,7 +29,11 @@ Theorem ptr_mstore_backward:
       read_byte (w2n addrt + k) t'.vs_memory)
 Proof
   rpt strip_tac >>
-  gvs[step_inst_non_invoke, step_inst_base_def, exec_write2_def] >>
+  qpat_x_assum `step_inst fuel Ct ti t = OK t'` mp_tac >>
+  simp[step_inst_non_invoke, step_inst_base_opcode_eqs] >>
+  simp[exec_write2_def] >> disch_then (SUBST1_TAC o SYM) >>
+  simp[step_inst_non_invoke, step_inst_base_opcode_eqs] >>
+  simp[exec_write2_def] >>
   metis_tac[ptr_mstore_written_bytes, ADD_COMM]
 QED
 

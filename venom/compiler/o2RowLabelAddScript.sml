@@ -489,150 +489,28 @@ Proof
   gvs[insert_phi_at_block_def, build_phi_inst_supply_def]
 QED
 
-Triviality ao_pre_flip_not_add:
-  i.inst_opcode <> ADD ==> (ao_pre_flip_inst i).inst_opcode <> ADD
-Proof
-  simp[ao_pre_flip_inst_def] >> rpt (CASE_TAC >> gvs[]) >>
-  gvs[is_comparator_def, flip_comparison_opcode_def]
-QED
-
-Triviality ao_post_flip_not_add:
-  i.inst_opcode <> ADD ==> (ao_post_flip_inst i).inst_opcode <> ADD
-Proof
-  simp[ao_post_flip_inst_def] >> rpt (CASE_TAC >> gvs[])
-QED
-
-Triviality ao_peephole_not_add:
-  i.inst_opcode <> ADD ==>
-  EVERY (\j. j.inst_opcode <> ADD) (ao_peephole_inst dfg ra lbl idx fr i)
-Proof
-  simp[ao_peephole_inst_def] >>
-  rpt (IF_CASES_TAC >> gvs[]) >>
-  simp[ao_opt_shift_def, ao_opt_signextend_def, ao_opt_exp_def,
-       ao_opt_addsub_def, ao_opt_and_def, ao_opt_muldiv_def, ao_opt_or_def, ao_opt_eq_def] >>
-  rpt CASE_TAC >> gvs[] >> rpt (pairarg_tac >> gvs[]) >>
-  simp[ao_opt_comparator_def] >>
-  Cases_on `i.inst_operands` >> simp[] >>
-  Cases_on `t` >> simp[] >> Cases_on `t'` >> simp[] >>
-  IF_CASES_TAC >> simp[] >>
-  Cases_on `ao_opt_cmp_range ra lbl idx i (i.inst_opcode = GT \/ i.inst_opcode = SGT)
-      (i.inst_opcode = SGT \/ i.inst_opcode = SLT)` >> fs[] >>
-  pairarg_tac >> simp[] >>
-  Cases_on `fr "iz"` >> Cases_on `fr "not"` >> Cases_on `fr "xor"` >>
-  simp[ao_cmp_prefer_iz_zero_def, ao_cmp_prefer_iz_max_def, ao_cmp_prefer_iz_general_def] >>
-  rpt (IF_CASES_TAC >> gvs[])
-QED
-
-Triviality ao_transform_not_add:
-  i.inst_opcode <> ADD ==>
-  EVERY (\j. j.inst_opcode <> ADD) (ao_transform_inst dfg ra lbl idx targets fr i)
-Proof
-  strip_tac >> simp[ao_transform_inst_def] >>
-  qabbrev_tac `i0 = ao_resolve_iszero_inst targets i` >>
-  `i0.inst_opcode <> ADD` by gvs[Abbr `i0`, ao_resolve_iszero_inst_def] >>
-  rpt IF_CASES_TAC >> simp[] >> CASE_TAC >> simp[] >>
-  `!is. EVERY (\j. j.inst_opcode <> ADD) is ==>
-    EVERY (\j. j.inst_opcode <> ADD) (ao_post_flip_result is)` by
-     (recInduct ao_post_flip_result_ind >> simp[ao_post_flip_result_def, SF CONJ_ss] >>
-      rw[] >> fs[ao_post_flip_not_add] >> metis_tac[ao_post_flip_not_add]) >>
-  first_x_assum irule
-  >- metis_tac[ao_peephole_not_add, ao_pre_flip_not_add] >>
-  gvs[ao_opt_producer_def, AllCaseEqs()]
-QED
-
-Triviality ao_inst_no_label_second_add:
-  inst_wf i /\ inst_shape_ok_at ShapeO2 i /\ no_second_label_add i /\
-  (!v chain op. ALOOKUP (ao_compute_iszero_targets ins) v = SOME chain /\
-               MEM op chain ==> ~is_label_operand op) ==>
-  EVERY no_second_label_add
-    (ao_transform_inst dfg ra lbl idx (ao_compute_iszero_targets ins) fr
-      (ao_handle_offset_inst i))
-Proof
-  strip_tac >> Cases_on `EXISTS is_label_operand i.inst_operands`
-  >- (Cases_on `i.inst_opcode = ADD`
-      >- (`o2_label_positions_ok i` by fs[inst_shape_ok_at_def] >>
-          `~?a l. i.inst_operands = [a; Label l]` by metis_tac[] >>
-          drule_all ao_label_add_operands >> strip_tac >>
-          `i.inst_outputs <> []` by
-            (fs[inst_wf_def] >> Cases_on `i.inst_outputs` >> gvs[]) >>
-          Cases_on `op` >> gvs[is_label_operand_def]
-          >- simp[ao_handle_offset_inst_def, ao_transform_inst_def,
-                  ao_resolve_iszero_inst_def, ao_resolve_iszero_op_def, ao_opt_producer_def,
-                  ao_pre_flip_inst_def, ao_peephole_inst_def, ao_post_flip_result_def,
-                  ao_post_flip_inst_def, is_lit_op_def, is_comparator_def] >>
-          qspecl_then [`ADD`, `ins`, `s`] mp_tac
-            (Q.GENL [`opc`, `insts`, `v`] ao_resolve_nontruthy_var) >>
-          simp[] >> strip_tac >>
-          `ao_resolve_iszero_op (ao_compute_iszero_targets ins) ADD (Label "code_end") =
-              Label "code_end"` by simp[ao_resolve_iszero_op_def] >>
-          simp[ao_handle_offset_inst_def, ao_transform_inst_def, ao_resolve_iszero_inst_def,
-               ao_opt_producer_def, ao_pre_flip_inst_def, ao_peephole_inst_def,
-               ao_opt_addsub_def, lit_eq_def, ao_post_flip_result_def, ao_post_flip_inst_def,
-               is_lit_op_def, is_comparator_def]) >>
-      mp_tac (Q.INST [`i` |-> `i`, `dfg` |-> `dfg`, `ra` |-> `ra`,
-        `lbl` |-> `lbl`, `idx` |-> `idx`, `fr` |-> `fr`,
-        `targets` |-> `ao_compute_iszero_targets ins`] ao_transform_not_add) >>
-      simp[ao_handle_offset_inst_def, EVERY_MEM] >> metis_tac[]) >>
-  `!l. ~MEM l (inst_ir_labels i)` by
-    (simp[inst_ir_labels_def, MEM_operand_ir_labels] >>
-     fs[EXISTS_MEM, EVERY_MEM, combinTheory.o_DEF] >> rpt strip_tac >> res_tac >> gvs[is_label_operand_def]) >>
-  simp[EVERY_MEM] >> rpt strip_tac >>
-  drule_all (Q.INST [`inst` |-> `ao_handle_offset_inst i`,
-                     `targets` |-> `ao_compute_iszero_targets ins`]
-                   ao_transform_inst_labels |> SPEC_ALL) >>
-  simp[ao_handle_offset_inst_labels, pred_setTheory.SUBSET_DEF] >>
-  qexists_tac `l` >>
-  simp[inst_ir_labels_def, MEM_operand_ir_labels]
-QED
-
-Triviality ao_seq_no_label_second_add:
-  !xs s idx.
-    (!i. MEM i xs ==> !idx fr. EVERY no_second_label_add
-      (ao_transform_inst dfg ra lbl idx targets fr i)) ==>
-    EVERY no_second_label_add (FST (ao_transform_insts_supply dfg ra lbl targets s idx xs))
-Proof
-  Induct >> simp[ao_transform_insts_supply_def] >> rpt strip_tac >>
-  Cases_on `ao_alloc_fresh s` >>
-  Cases_on `ao_transform_insts_supply dfg ra lbl targets r (SUC idx) xs` >>
-  gvs[EVERY_APPEND] >> first_x_assum (qspecl_then [`r`, `SUC idx`] mp_tac) >> simp[]
-QED
-
 Triviality ao_blocks_no_label_second_add:
-  !bbs s.
-    (!b i. MEM b bbs /\ MEM i b.bb_instructions ==> !idx fr.
-       EVERY no_second_label_add (ao_transform_inst dfg ra b.bb_label idx targets fr i)) ==>
-    blocks_no_label_second_add (FST (ao_transform_blocks_supply dfg ra targets s bbs))
+  EVERY (\i. inst_wf i /\ inst_shape_ok_at ShapeO2 i /\ no_second_label_add i /\
+             ao_handle_offset_inst i = i) (fn_insts f) ==>
+  blocks_no_label_second_add
+    (FST (FOLDL (ao_visit ra (ao_compute_fn_iszero_targets f)) (f,s) ps)).fn_blocks
 Proof
-  Induct >> simp[ao_transform_blocks_supply_def] >> rpt gen_tac >>
-  Cases_on `ao_transform_block_supply dfg ra targets s h` >>
-  Cases_on `ao_transform_blocks_supply dfg ra targets r bbs` >> simp[] >>
-  strip_tac >> gvs[] >> conj_tac
-  >- (fs[ao_transform_block_supply_def, AllCaseEqs()] >>
-      qspecl_then [`h.bb_instructions`, `s`, `0`] mp_tac
-        (Q.INST [`lbl` |-> `h.bb_label`]
-           (SIMP_RULE (srw_ss()) [] ao_seq_no_label_second_add)) >> gvs[]) >>
-  first_x_assum (qspec_then `r` mp_tac) >> simp[]
-QED
-
-Triviality ao_cmp_apply_no_label_second_add:
-  no_second_label_add i ==>
-  EVERY no_second_label_add (ao_cmp_flip_apply_inst flips removes named i)
-Proof
-  simp[ao_cmp_flip_apply_inst_def] >> rpt (CASE_TAC >> gvs[])
-QED
-
-Triviality ao_cmp_no_label_second_add:
-  blocks_no_label_second_add f.fn_blocks /\
-  ao_cmp_flip_function_supply dfg s f = (g,t) ==>
-  blocks_no_label_second_add g.fn_blocks
-Proof
-  simp[ao_cmp_flip_function_supply_def] >> pairarg_tac >> simp[] >>
-  IF_CASES_TAC >> simp[] >>
-  Cases_on `ao_name_inserts_supply s inserts` >>
-  simp[ao_cmp_flip_apply_fn_def, EVERY_MAP, EVERY_FLAT, combinTheory.o_DEF] >>
-  simp[EVERY_MEM, MEM_MAP, PULL_EXISTS] >> rpt strip_tac >> gvs[MEM_MAP, MEM_FLAT, PULL_EXISTS] >> res_tac >> gvs[] >>
-  metis_tac[REWRITE_RULE [EVERY_MEM]
-    (SIMP_RULE (srw_ss()) [] ao_cmp_apply_no_label_second_add)]
+  strip_tac >> Cases_on `FOLDL (ao_visit ra (ao_compute_fn_iszero_targets f)) (f,s) ps` >>
+  rename1 `FOLDL _ _ _ = (g,t)` >> simp[] >>
+  `EVERY o2_label_positions_ok (fn_insts f)` by fs[EVERY_MEM, inst_shape_ok_at_def] >>
+  mp_tac (Q.INST [`P` |-> `\i. no_second_label_add i /\ ao_handle_offset_inst i = i`,
+    `targets` |-> `ao_compute_fn_iszero_targets f`, `fn` |-> `f`,
+    `fn'` |-> `g`, `s'` |-> `t`] ao_transform_blocks_supply_every) >>
+  asm_simp_tac bool_ss [] >> impl_tac >- (rpt conj_tac
+  >- (rpt strip_tac >> irule (SIMP_RULE (srw_ss()) [] ao_inst_no_label_second_add) >>
+      simp[] >> qexists_tac `fn_insts f` >> simp[ao_compute_fn_iszero_targets_def,
+        ao_live_targets_def, pred_setTheory.SUBSET_DEF, MEM_FILTER])
+  >- (rpt strip_tac >> irule (SIMP_RULE (srw_ss()) [] ao_cmp_apply_no_label_second_add) >> simp[] >>
+      rpt strip_tac >> drule_then assume_tac alistTheory.ALOOKUP_MEM >>
+      drule_then (mp_tac o SIMP_RULE bool_ss [EVERY_MEM, pairTheory.FORALL_PROD]) algebraicOptWfProofsTheory.ao_cmp_flip_scan_opcodes >>
+      disch_then (qspecl_then [`i.inst_id`,`ADD`,`w`,`op`] mp_tac) >> simp[]) >>
+  fs[EVERY_MEM]) >>
+  simp_tac bool_ss [fn_insts_def, fn_insts_EVERY_block] >> simp_tac bool_ss [EVERY_MEM] >> metis_tac[]
 QED
 
 Triviality ao_post_flip_cmp_no_label_second_add:
@@ -648,32 +526,28 @@ Theorem o2_algebraic_opt_no_label_second_add:
     (fn_insts f) ==>
   EVERY no_second_label_add (fn_insts g)
 Proof
-  simp[ao_transform_function_supply_def, AllCaseEqs(), fn_insts_def,
-       fn_insts_EVERY_block] >> rpt strip_tac >>
-  qmatch_asmsub_abbrev_tac `ao_transform_blocks_supply dfg ra targets s input` >>
-  `targets = ao_compute_iszero_targets (fn_insts f)` by
-    (qspec_then `fn_insts f` mp_tac ao_compute_iszero_targets_offset >>
-     simp[Abbr `targets`, Abbr `input`, ao_compute_fn_iszero_targets_def,
-          fn_insts_def, fn_insts_blocks_flat, MAP_FLAT, MAP_MAP_o, combinTheory.o_DEF]) >>
-  `EVERY o2_label_positions_ok (fn_insts f)` by
-    (fs[fn_insts_def, fn_insts_EVERY_block, EVERY_MEM, MEM_fn_insts_blocks_iff, inst_shape_ok_at_def] >> metis_tac[]) >>
-  drule (SIMP_RULE (srw_ss()) [fn_insts_def] ao_compute_iszero_targets_no_labels) >> strip_tac >>
-  `blocks_no_label_second_add bbs` by
-    (mp_tac (Q.INST [`dfg` |-> `dfg`, `ra` |-> `ra`, `targets` |-> `targets`]
-         (Q.SPECL [`input`, `s`] (SIMP_RULE (srw_ss()) [] ao_blocks_no_label_second_add))) >>
-     simp[] >> impl_tac >-
-       (fs[Abbr `input`, EVERY_MEM, MEM_MAP, PULL_EXISTS] >>
-        rpt strip_tac >> gvs[] >>
-        mp_tac (Q.INST [`i` |-> `y`, `ins` |-> `fn_insts f`, `dfg` |-> `dfg`,
-            `ra` |-> `ra`, `lbl` |-> `bb.bb_label`, `idx` |-> `idx`, `fr` |-> `fr`]
-              ao_inst_no_label_second_add) >>
-        simp[EVERY_MEM, EXISTS_MEM, combinTheory.o_DEF] >> res_tac >> gvs[] >> metis_tac[]) >> simp[]) >>
-  mp_tac (Q.INST [`f` |-> `f with fn_blocks := bbs`, `g` |-> `fn2`,
-    `dfg` |-> `dfg_build_function (f with fn_blocks := bbs)`,
-    `s` |-> `s1`, `t` |-> `t`] ao_cmp_no_label_second_add) >>
-  simp[] >> impl_tac >- fs[] >> strip_tac >>
-  qpat_x_assum `ao_post_flip_cmp_function _ = _` (SUBST1_TAC o SYM) >>
-  simp[ao_post_flip_cmp_function_def, EVERY_MAP, combinTheory.o_DEF] >>
-  fs[EVERY_MEM] >> rpt strip_tac >> res_tac >>
-  metis_tac[SIMP_RULE (srw_ss()) [] ao_post_flip_cmp_no_label_second_add]
+  simp[ao_transform_function_supply_def] >>
+  qmatch_goalsub_abbrev_tac `FOLDL _ (f0,s) _` >>
+  Cases_on `FOLDL (ao_visit (range_analyze f) (ao_compute_fn_iszero_targets f0))
+    (f0,s) (ao_places f0)` >> simp[] >> strip_tac >>
+  rename1 `_ = (mid,s1)` >> gvs[algebraicOptSsaCmpProofsTheory.ao_post_cmp_function_insts] >>
+  `fn_insts f0 = MAP ao_handle_offset_inst (fn_insts f)` by
+    fs[Abbr `f0`, ao_offset_function_insts] >>
+  `EVERY (\i. inst_wf i /\ inst_shape_ok_at ShapeO2 i /\ no_second_label_add i /\
+              ao_handle_offset_inst i = i) (fn_insts f0)` by
+    (qpat_x_assum `fn_insts f0 = _` SUBST1_TAC >>
+     simp[EVERY_MAP, combinTheory.o_DEF, EVERY_MEM] >> gen_tac >> disch_tac >>
+     rename1 `MEM i (fn_insts f)` >>
+     fs[EVERY_MEM] >> res_tac >> simp[ao_handle_offset_inst_wf, ao_handle_offset_inst_idem] >>
+     Cases_on `ao_handle_offset_inst i = i` >- simp[] >>
+     `o2_label_positions_ok (ao_handle_offset_inst i)` by
+       metis_tac[inst_shape_ok_at_def, ao_handle_offset_label_positions] >>
+     qpat_x_assum `ao_handle_offset_inst i <> i` mp_tac >>
+     simp[ao_handle_offset_inst_def] >> rpt CASE_TAC >>
+     gvs[inst_shape_ok_at_def, ao_handle_offset_inst_def, is_read0_opcode_def]) >>
+  `blocks_no_label_second_add mid.fn_blocks` by
+    (mp_tac (Q.INST [`f` |-> `f0`, `ps` |-> `ao_places f0`,
+        `ra` |-> `range_analyze f`] ao_blocks_no_label_second_add) >> simp[]) >>
+  fs[GSYM fn_insts_EVERY_block, GSYM fn_insts_def, EVERY_MAP, combinTheory.o_DEF] >>
+  fs[EVERY_MEM] >> metis_tac[ao_post_flip_cmp_no_label_second_add]
 QED

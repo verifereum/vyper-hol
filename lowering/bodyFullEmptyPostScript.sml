@@ -1,7 +1,7 @@
 Theory bodyFullEmptyPost
 Ancestors
   stateRelProj
-  bodyPtrTypeBuiltinsEmptyMemoryPost exprSimBufferEmptyExec exprSimBuffer
+  exprSimBufferEmptyExec exprSimBuffer
   loweringPosts
   exprSimAggregateLayout exprSimMemDefs bodyMemAggregateBounds
   exprSimHyps exprSimProps valueEncodingProofs valueEncoding

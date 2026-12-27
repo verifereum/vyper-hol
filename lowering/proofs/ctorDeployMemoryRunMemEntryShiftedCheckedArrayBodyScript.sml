@@ -1,7 +1,7 @@
 Theory ctorDeployMemoryRunMemEntryShiftedCheckedArrayBody
 Ancestors
   loweringStateRelDefs
-  ctorDeployMemoryRunMemEntryArrayBody ctorDeployMemoryRunMemEntryShiftedCheckedMembers
+  ctorDeployMemoryRunMemEntryArrayBody
   ctorDeployMemoryRunMemEntryShiftedCheckedArrayEdges
   ctorDeployMemoryRunMemEntryShiftedObservation ctorDeployMemoryFrontier
   ctorAbiActualArrayInvariant abiDecoderContract abiDecoderCoherence abiDecodeRanges

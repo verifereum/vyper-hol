@@ -8,6 +8,7 @@ Ancestors
   contextCodegenRel o1PassContract lowerDloadCoverageInvariant memLocDefs
   lowerDloadSharedState lowerDloadParamProducer lowerDloadOpaqueExecution
   venomExecSemantics venomState
+  ptrStaticDiscipline
 
 Theorem ld_annotated_external_clean:
   ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
@@ -146,6 +147,25 @@ Proof
   gvs[Excl "FILTER", MEM, mem_read_ops_def, mem_write_ops_def] >>
   rpt strip_tac >> gvs[Excl "FILTER"] >>
   qpat_x_assum `FILTER _ _ = _` mp_tac >>
+  simp_tac (srw_ss()) [FILTER] >> rpt IF_CASES_TAC >> simp[]
+QED
+
+Theorem ld_external_layout_scalars_not_addr_only:
+  ((i.inst_opcode = CALL /\
+      i.inst_operands = [g;a;v;off;sz;ro;rs] /\ scalars = [g;a;v;sz;rs]) \/
+   (MEM i.inst_opcode [STATICCALL;DELEGATECALL] /\
+      i.inst_operands = [g;a;off;sz;ro;rs] /\ scalars = [g;a;sz;rs]) \/
+   (i.inst_opcode = CREATE /\
+      i.inst_operands = [v;off;sz] /\ scalars = [v;sz]) \/
+   (i.inst_opcode = CREATE2 /\
+      i.inst_operands = [v;off;sz;salt] /\ scalars = [v;sz;salt])) ==>
+  !op. MEM op scalars ==>
+    MEM op i.inst_operands /\ !v. op = Var v ==> ~ptr_addr_only v i
+Proof
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  gvs[Excl "FILTER", MEM] >> rpt strip_tac >>
+  gvs[Excl "FILTER", ptr_addr_only_def, mem_read_ops_def, mem_write_ops_def] >>
+  qpat_x_assum `_ = _` mp_tac >>
   simp_tac (srw_ss()) [FILTER] >> rpt IF_CASES_TAC >> simp[]
 QED
 

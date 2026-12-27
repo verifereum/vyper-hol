@@ -1,7 +1,7 @@
 Theory algebraicOptSupplyProofs
 Ancestors
   algebraicOptDefs irSupply venomFnScheduleRunner venomWf venomInst
-  list pred_set alist passSimulationDefs dfgAnalysisProps
+  list pred_set alist passSimulationDefs dfgAnalysisProps irSupplyFreshProps
 
 Theorem ao_alloc_fresh_props:
   ao_alloc_fresh s = (fr,t) ==>
@@ -117,107 +117,95 @@ Proof
   gvs[ao_alloc_fresh_def] >> strip_tac >> gvs[]
 QED
 
-Theorem ao_transform_insts_supply_used_vars:
-  !insts s idx outs s'.
-    ao_transform_insts_supply dfg ra lbl targets s idx insts = (outs,s') ==>
-    set s.irs_used_vars SUBSET set s'.irs_used_vars /\
-    s.irs_next_inst <= s'.irs_next_inst
+Theorem ao_named_inserts_extend:
+  !inserts s named t. ao_name_inserts_supply s inserts = (named,t) ==>
+    ir_supply_extends s t /\
+    !a out id v. MEM (a,out,id,v) named ==> MEM id t.irs_used_inst_ids
 Proof
-  Induct >> simp[Once ao_transform_insts_supply_def] >>
-  rpt gen_tac >>
-  Cases_on `ao_alloc_fresh s` >>
-  rename1 `ao_alloc_fresh s = (fr,s1)` >>
-  Cases_on `ao_transform_insts_supply dfg ra lbl targets s1 (SUC idx) insts` >>
-  simp[] >> strip_tac >> gvs[] >>
-  first_x_assum drule >> strip_tac >>
-  drule ao_alloc_fresh_bounds >> strip_tac >>
-  metis_tac[SUBSET_TRANS, arithmeticTheory.LESS_EQ_TRANS]
+  Induct >> simp[ao_name_inserts_supply_def, ir_supply_extends_refl] >>
+  rpt gen_tac >> PairCases_on `h` >> Cases_on `fresh_inst_id s` >>
+  rename1 `fresh_inst_id s = (id,s1)` >> Cases_on `fresh_ir_var s1` >>
+  rename1 `fresh_ir_var s1 = (v,s2)` >> Cases_on `ao_name_inserts_supply s2 inserts` >>
+  simp[ao_name_inserts_supply_def] >> strip_tac >> first_x_assum drule >>
+  drule fresh_inst_id_ir_supply_extends >> drule fresh_ir_var_ir_supply_extends >>
+  simp[MEM, pairTheory.FORALL_PROD] >> rpt strip_tac
+  >- metis_tac[ir_supply_extends_trans] >>
+  gvs[fresh_inst_id_def, ir_supply_extends_def, list_subset_def, EVERY_MEM] >> metis_tac[]
 QED
 
-Theorem ao_transform_block_supply_used_vars:
-  ao_transform_block_supply dfg ra targets s bb = (bb',s') ==>
+Theorem ao_transform_insts_supply_used_vars:
+  ao_visit ra targets (fn,s) p = (fn',s') ==>
   set s.irs_used_vars SUBSET set s'.irs_used_vars /\
   s.irs_next_inst <= s'.irs_next_inst
 Proof
-  Cases_on `ao_transform_insts_supply dfg ra bb.bb_label targets s 0
-    bb.bb_instructions` >>
-  simp[ao_transform_block_supply_def] >> strip_tac >> gvs[] >>
-  drule ao_transform_insts_supply_used_vars >> simp[]
+  PairCases_on `p` >> simp[ao_visit_def] >>
+  Cases_on `FIND (\i. i.inst_id = p2) (fn_insts fn)` >> simp[] >>
+  Cases_on `ao_alloc_fresh s` >> simp[LET_THM, ao_cmp_flip_function_supply_def] >>
+  pairarg_tac >> simp[] >> IF_CASES_TAC
+  >- (strip_tac >> gvs[] >> drule ao_alloc_fresh_bounds >> simp[]) >>
+  rename1 `ao_cmp_flip_scan _ _ = (_,_,inserts)` >>
+  Cases_on `ao_name_inserts_supply r inserts` >> simp[] >> strip_tac >> gvs[] >>
+  drule ao_alloc_fresh_bounds >> drule ao_named_inserts_extend >> strip_tac >>
+  fs[ir_supply_extends_def, list_subset_def, GSYM SUBSET_DEF, EVERY_MEM] >>
+  metis_tac[SUBSET_TRANS, arithmeticTheory.LESS_EQ_TRANS]
 QED
 
 Theorem ao_transform_blocks_supply_used_vars:
-  !bbs s bbs' s'.
-    ao_transform_blocks_supply dfg ra targets s bbs = (bbs',s') ==>
-    set s.irs_used_vars SUBSET set s'.irs_used_vars /\
-    s.irs_next_inst <= s'.irs_next_inst
+  FOLDL (ao_visit ra targets) (fn,s) ps = (fn',s') ==>
+  set s.irs_used_vars SUBSET set s'.irs_used_vars /\
+  s.irs_next_inst <= s'.irs_next_inst
 Proof
-  Induct >> simp[Once ao_transform_blocks_supply_def] >>
-  rpt gen_tac >>
-  Cases_on `ao_transform_block_supply dfg ra targets s h` >>
-  rename1 `ao_transform_block_supply dfg ra targets s h = (bb,s1)` >>
-  Cases_on `ao_transform_blocks_supply dfg ra targets s1 bbs` >>
-  simp[] >> strip_tac >> gvs[] >>
-  first_x_assum drule >> strip_tac >>
-  drule ao_transform_block_supply_used_vars >> strip_tac >>
+  map_every qid_spec_tac [`s`, `fn`, `ps`] >> Induct >> simp[] >>
+  rpt gen_tac >> Cases_on `ao_visit ra targets (fn,s) h` >> simp[] >>
+  rename1 `ao_visit _ _ _ _ = (g,t)` >> strip_tac >>
+  last_x_assum (qspecl_then [`g`, `t`] drule) >> strip_tac >>
+  drule ao_transform_insts_supply_used_vars >>
   metis_tac[SUBSET_TRANS, arithmeticTheory.LESS_EQ_TRANS]
 QED
 
 Theorem ao_transform_insts_supply_mono:
-  !insts s idx outs s'.
-    ir_supply_inst_ok s /\
-    ao_transform_insts_supply dfg ra lbl targets s idx insts = (outs,s') ==>
-    ir_supply_inst_ok s' /\
-    set s.irs_used_inst_ids SUBSET set s'.irs_used_inst_ids /\
-    set s.irs_used_vars SUBSET set s'.irs_used_vars /\
-    s'.irs_used_labels = s.irs_used_labels
-Proof
-  Induct >> simp[Once ao_transform_insts_supply_def] >>
-  rpt gen_tac >> strip_tac >>
-  Cases_on `ao_alloc_fresh s` >> rename1 `ao_alloc_fresh s = (fr,s1)` >>
-  Cases_on `ao_transform_insts_supply dfg ra lbl targets s1 (SUC idx) insts` >>
-  rename1 `ao_transform_insts_supply dfg ra lbl targets s1 (SUC idx) insts = (tail,s2)` >>
-  gvs[Once ao_transform_insts_supply_def] >>
-  `ir_supply_inst_ok s1 /\
-   set s.irs_used_inst_ids SUBSET set s1.irs_used_inst_ids /\
-   set s.irs_used_vars SUBSET set s1.irs_used_vars /\
-   s1.irs_used_labels = s.irs_used_labels` by
-    (drule_all ao_alloc_fresh_contract >> strip_tac >> gvs[SUBSET_DEF]) >>
-  first_x_assum drule_all >> strip_tac >>
-  metis_tac[SUBSET_TRANS]
-QED
-
-Theorem ao_transform_block_supply_mono:
   ir_supply_inst_ok s /\
-  ao_transform_block_supply dfg ra targets s bb = (bb',s') ==>
+  ao_visit ra targets (fn,s) p = (fn',s') ==>
   ir_supply_inst_ok s' /\
   set s.irs_used_inst_ids SUBSET set s'.irs_used_inst_ids /\
   set s.irs_used_vars SUBSET set s'.irs_used_vars /\
   s'.irs_used_labels = s.irs_used_labels
 Proof
-  Cases_on `ao_transform_insts_supply dfg ra bb.bb_label targets s 0
-    bb.bb_instructions` >>
-  gvs[ao_transform_block_supply_def] >>
-  metis_tac[ao_transform_insts_supply_mono]
+  `!(ins:(num # string # num) list) sp ns st. ao_name_inserts_supply sp ins = (ns,st) /\ ir_supply_inst_ok sp ==>
+     ir_supply_inst_ok st /\ st.irs_used_labels = sp.irs_used_labels` by
+    (Induct >> simp[ao_name_inserts_supply_def] >> rpt gen_tac >> PairCases_on `h` >>
+     Cases_on `fresh_inst_id sp` >> rename1 `fresh_inst_id sp = (id,sp1)` >>
+     Cases_on `fresh_ir_var sp1` >> rename1 `fresh_ir_var sp1 = (v,sp2)` >>
+     Cases_on `ao_name_inserts_supply sp2 ins` >> gvs[ao_name_inserts_supply_def] >> strip_tac >> gvs[] >>
+     drule_all fresh_inst_id_contract >> strip_tac >>
+     drule_all fresh_ir_var_inst_ok >> strip_tac >>
+     drule_then strip_assume_tac fresh_ir_var_contract >>
+     first_x_assum drule_all >> simp[]) >>
+  PairCases_on `p` >> simp[ao_visit_def] >>
+  Cases_on `FIND (\i. i.inst_id = p2) (fn_insts fn)` >> simp[] >- (strip_tac >> gvs[]) >>
+  Cases_on `ao_alloc_fresh s` >> simp[LET_THM, ao_cmp_flip_function_supply_def] >>
+  pairarg_tac >> simp[] >> IF_CASES_TAC
+  >- (strip_tac >> gvs[] >> drule_all ao_alloc_fresh_contract >> simp[SUBSET_DEF]) >>
+  rename1 `ao_cmp_flip_scan _ _ = (_,_,inserts)` >>
+  Cases_on `ao_name_inserts_supply r inserts` >> simp[] >> strip_tac >> gvs[] >>
+  drule_all ao_alloc_fresh_contract >> strip_tac >> drule ao_named_inserts_extend >> strip_tac >>
+  first_x_assum drule_all >> fs[ir_supply_extends_def, list_subset_def, SUBSET_DEF, EVERY_MEM]
 QED
 
 Theorem ao_transform_blocks_supply_mono:
-  !bbs s bbs' s'.
-    ir_supply_inst_ok s /\
-    ao_transform_blocks_supply dfg ra targets s bbs = (bbs',s') ==>
-    ir_supply_inst_ok s' /\
-    set s.irs_used_inst_ids SUBSET set s'.irs_used_inst_ids /\
-    set s.irs_used_vars SUBSET set s'.irs_used_vars /\
-    s'.irs_used_labels = s.irs_used_labels
+  ir_supply_inst_ok s /\
+  FOLDL (ao_visit ra targets) (fn,s) ps = (fn',s') ==>
+  ir_supply_inst_ok s' /\
+  set s.irs_used_inst_ids SUBSET set s'.irs_used_inst_ids /\
+  set s.irs_used_vars SUBSET set s'.irs_used_vars /\
+  s'.irs_used_labels = s.irs_used_labels
 Proof
-  Induct >> simp[Once ao_transform_blocks_supply_def] >>
-  rpt gen_tac >> strip_tac >>
-  Cases_on `ao_transform_block_supply dfg ra targets s h` >>
-  rename1 `ao_transform_block_supply dfg ra targets s h = (bb,s1)` >>
-  Cases_on `ao_transform_blocks_supply dfg ra targets s1 bbs` >>
-  rename1 `ao_transform_blocks_supply dfg ra targets s1 bbs = (tail,s2)` >>
-  gvs[Once ao_transform_blocks_supply_def] >>
-  drule_all ao_transform_block_supply_mono >> strip_tac >>
-  first_x_assum drule_all >> strip_tac >> metis_tac[SUBSET_TRANS]
+  map_every qid_spec_tac [`s`, `fn`, `ps`] >> Induct >> simp[] >>
+  rpt gen_tac >> Cases_on `ao_visit ra targets (fn,s) h` >> simp[] >>
+  rename1 `ao_visit _ _ _ _ = (g,t)` >> strip_tac >>
+  drule_all ao_transform_insts_supply_mono >> strip_tac >>
+  last_x_assum (qspecl_then [`g`, `t`] mp_tac) >> simp[] >>
+  metis_tac[SUBSET_TRANS]
 QED
 
 Theorem ao_fn_inst_ids_distinct_alt:

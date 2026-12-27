@@ -3,7 +3,7 @@ Theory s1PrefixBoolChainPushedChildren
 Ancestors
   bodyCallLiveness
   s1PrefixBoolChainCallRankBase
-  s1PrefixBoolChainCalleeRounds s1PrefixIntCallStageSingleton
+  s1PrefixIntCallStageSingleton
   s1PrefixPreds bodyLoopCalls typedCopyProducer bodyFullSimProjection
   bodyFullIntCallCallee bodyInvCodeProps bodySimFullMain constSubst
   vyperTypeContract bodyFullPreds s1PrefixDefs list

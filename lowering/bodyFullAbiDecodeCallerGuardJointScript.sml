@@ -2,7 +2,7 @@
 Theory bodyFullAbiDecodeCallerGuardJoint
 Ancestors
   bodyFullAbiDecodeInterface bodyFullAbiDecodeCallerHeaderGuard
-  bodyFullAbiDecodeClampMemory bodyFullAbiDecodeLeafCases
+  bodyFullAbiDecodeClampMemory
   bodyFullAbiDecodeFiniteGuard bodyFullAbiDecodeFiniteObserved
   bodyFullBopWordSuccess
   abiBuiltinDecodeHeader abiBuiltinLengthGuard abiBuiltinBoundTests

@@ -58,8 +58,7 @@ Theorem fmp_stretch_access_ceiling:
   access_ok (fmp_memory_ceiling eom floor) G fn inst s
 Proof
   strip_tac >>
-  `o1_static_inv D X (fmp_src_root vs' fmp gf) /\ max_live_eom X = SOME eom` by
-    (fs[fmp_stretch_root_def, fmp_stage_input_def] >> metis_tac[]) >>
+  `max_live_eom X = SOME eom` by fs[fmp_stretch_root_def] >>
   `stk1 = [] <=> stk = []` by (Cases_on `stk` >> Cases_on `stk1` >> fs[stack_gas_variant_def]) >>
   `stk1 <> [] ==> fmp_stretch_floor sm (w2n fmp) lo eom stk1 s.vs_fmp floor` by
     (Cases_on `stk` >> Cases_on `stk1` >> fs[] >>
@@ -68,7 +67,9 @@ Proof
                   `stk` |-> `stk1`, `s` |-> `s with vs_gas_readings := zs0`]
     fmp_static_frame_access_ceiling) >>
   impl_tac >-
-    (simp[] >> rpt strip_tac >> Cases_on `stk1 = []` >>
+    (simp[] >> conj_tac
+     >- (fs[fmp_stretch_root_def, fmp_stage_input_def] >> metis_tac[]) >>
+     rpt strip_tac >> Cases_on `stk1 = []` >>
      fs[fmp_stretch_floor_def] >> metis_tac[arithmeticTheory.NOT_LESS_EQUAL]) >>
   simp[decode_stop_gas_readings, access_ok_def,
        contextCodegenRelTheory.source_memory_read_ranges_def,

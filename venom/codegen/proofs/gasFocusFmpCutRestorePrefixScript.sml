@@ -10,7 +10,7 @@ Ancestors
   venomInst venomWf venomState finite_map list rich_list words pair
   fmpStageFmpStepsLedgerPartition fmpStageFmpStepsRetSource
   gasFocusChronologicalCut concretizePtrChronologicalHistory
-  fmpStageReclaimSound frameAllocationOwnership livenessDefs
+  fmpStageReclaimSound ptrStaticDiscipline[qualified] frameAllocationOwnership livenessDefs
   fmpRestoreErase fmpRestoreEraseProps fmpRestoreEraseShape fmpStageFmpStepsRetpcErasedLive
 
 (* Saved callers lie inside the same cut. Their sites end no later than
@@ -36,7 +36,9 @@ Theorem cut_restore_saved_bounds:
 Proof
   strip_tac >> drule fmp_frame_sites_invariant_upto >>
   disch_then (qspecl_then [`rpolicy`, `C'`, `n`] mp_tac) >>
-  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
+  (impl_tac >-
+    (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+     metis_tac[ptrStaticDisciplineTheory.fn_static_ptr_ok_o2])) >> strip_tac >>
   namedCases_on `stk` ["", "head tail"] >- simp[] >>
   `EVERY (\f. w2n f.cf_state.vs_fmp <= w2n head.cf_state.vs_fmp) tail` by
     (qpat_assum `!pre f rest. _` (qspecl_then [`[]`, `head`, `tail`] mp_tac) >>

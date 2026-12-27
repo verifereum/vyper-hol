@@ -22,7 +22,7 @@ Ancestors
   callTrace vfmExecution vfmExecutionProp vfmContext vfmRunCall
   vfmStepLength vfmContextLength vfmWfState vfmDecreasesGas vfmHandleStep
   vfmSameFrame vfmAccountFrame vfmStoragePredicates
-  list rich_list pair sum While relation
+  vfmCallCollect vfmDomainCollection list rich_list pair sum While relation
 
 (* es with g more gas for our (top) frame.  Every frame on the stack gets
    g more gas limit and every caller g more gas used, so the callers'
@@ -284,6 +284,86 @@ Proof
   strip_tac >>
   `0 < LENGTH es.contexts` by (Cases_on `es.contexts` >> gvs[wf_state_def]) >>
   fs[run_frame_def] >> drule (cj 2 run_frame_loop_terminal) >> simp[arithmeticTheory.GREATER_EQ]
+QED
+
+Theorem handle_create_no_model_abort[local]:
+  s.contexts <> [] /\ ~vfm_abort err /\
+  handle_create err s = (INR exc : unit + exception option,t) ==>
+  ~vfm_abort exc
+Proof
+  strip_tac >> Cases_on `err`
+  >- (Cases_on `(FST (HD s.contexts)).msgParams.outputTo` >>
+      gvs[handle_create_def, bind_def, ignore_bind_def, get_return_data_def,
+          get_output_to_def, get_current_context_def, consume_gas_def,
+          set_current_context_def, update_accounts_def, assert_def, fail_def,
+          return_def, reraise_def, AllCaseEqs()]) >>
+  gvs[handle_create_reraises_when_some, reraise_def]
+QED
+
+Theorem frame_step_collect[local]:
+  wf_state s /\ (?d. s.msdomain = Collect d) /\
+  0 < n /\ n <= LENGTH s.contexts /\
+  step_with (handle_step_frame n) s = (r,t) ==>
+  case r of
+    INL u => wf_state t /\ (?d. t.msdomain = Collect d) /\ n <= LENGTH t.contexts
+  | INR e => ~vfm_abort e
+Proof
+  strip_tac >> Cases_on `r`
+  >- (Cases_on `x` >> fs[] >>
+      `step s = (INL (),t) /\ n <= LENGTH t.contexts` by metis_tac[run_frame_step] >>
+      metis_tac[step_preserves_wf_state, step_preserves_collect, SND]) >>
+  `s.contexts <> []` by fs[wf_state_def] >>
+  Cases_on `step_inner s` >> Cases_on `q`
+  >- gvs[step_with_def, GSYM step_inner_def, handle_def] >>
+  rename1 `step_inner s = (INR err,raw)` >>
+  `~vfm_abort err` by
+    (drule_all step_inner_not_impossible_unimplemented >>
+     Cases_on `err` >> simp[] >> Cases_on `x` >> simp[] >>
+     rename1 `step_inner s = (INR (SOME (OutsideDomain key)),raw)` >>
+     `step s = (INR (SOME (OutsideDomain key)),raw)` by
+       simp[step_eq_handle_step_inner, handle_def, handle_step_def, reraise_def] >>
+     drule_all step_collect_not_outside >> simp[]) >>
+  `LENGTH s.contexts <= LENGTH raw.contexts` by
+    (qpat_assum `step_inner s = _`
+       (mp_then (Pat `m s = _`) mp_tac same_frame_or_grow_length) >> simp[]) >>
+  `raw.contexts <> []` by (Cases_on `raw.contexts` >> gvs[]) >>
+  qpat_x_assum `step_with _ _ = _` mp_tac >>
+  simp[step_with_def, GSYM step_inner_def, handle_def, handle_step_frame_def,
+       bind_def, get_num_contexts_def, return_def] >>
+  Cases_on `LENGTH raw.contexts = n` >>
+  fs[] >-
+    (strip_assume_tac (Q.INST [`s` |-> `raw`, `e` |-> `err`]
+       (INST_TYPE [alpha |-> ``:unit``] handle_create_INR)) >>
+     strip_tac >> gvs[] >> metis_tac[handle_create_no_model_abort]) >>
+  strip_tac >>
+  `handle_step err raw = (INR y,t)` by simp[handle_step_def, handle_def] >>
+  `2 <= LENGTH raw.contexts` by decide_tac >>
+  `EVERY (wf_context o FST) raw.contexts` by
+    (mp_tac decreases_gas_cred_step_inner >> simp[decreases_gas_cred_def] >>
+     disch_then (qspec_then `s` mp_tac) >> fs[wf_state_def]) >>
+  drule_all step_inner_preserves_stack_room_gas_ok >> strip_tac >>
+  drule handle_step_not_abort_returns_inl >> simp[arithmeticTheory.GREATER_EQ]
+QED
+
+Theorem run_frame_collect_no_model_abort:
+  !es exc pre.
+    wf_state es /\ (?d. es.msdomain = Collect d) /\
+    run_frame es = SOME (INR exc,pre) ==>
+    ~vfm_abort exc
+Proof
+  rpt strip_tac >>
+  `0 < LENGTH es.contexts` by (Cases_on `es.contexts` >> fs[wf_state_def]) >>
+  `(\(r,t). case r of
+      INL u => wf_state t /\ (?d. t.msdomain = Collect d) /\
+               LENGTH es.contexts <= LENGTH t.contexts
+    | INR err => ~vfm_abort err) (INR exc : unit + exception option,pre)` suffices_by simp[] >>
+  irule (MP_CANON OWHILE_INV_IND) >>
+  qexistsl_tac [`ISL o FST`, `step_with (handle_step_frame (LENGTH es.contexts)) o SND`,
+               `(INL (),es)`] >>
+  fs[run_frame_def] >>
+  gen_tac >> PairCases_on `x` >> Cases_on `x0` >> simp[] >> rpt strip_tac >>
+  Cases_on `step_with (handle_step_frame (LENGTH es.contexts)) x1` >>
+  simp[] >> irule frame_step_collect >> metis_tac[]
 QED
 
 (* The handler may catch a step_inst exception and pop the frame. A

@@ -1,6 +1,6 @@
 Theory bodyFullAbiDecodeLoopHeaderExact
 Ancestors
-  bodyFullAbiDecodeInterface bodyFullAbiDecodeLeafCases
+  bodyFullAbiDecodeInterface
   bodyFullAbiDecodeFiniteObserved bodyFullAbiDecodeRelativeLoadExact
   bodyFullAbiDecodeFiniteGuard assignBasePtrBytesPrefix
   typedCopyOriginPtrBase typedMemoryCopy bodyPtrMakeArrayEmission bodyFullShared bodyPtrDefs

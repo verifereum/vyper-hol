@@ -494,7 +494,13 @@ Proof
      qpat_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) [] (Abort Revert_abort post,Gf,tnf)`
        (qspecl_then [`DF H`, `explicit`] assume_tac) >>
      `EVERY (\i. i.inst_opcode <> GAS /\ i.inst_opcode <> INVOKE /\
-             ~is_terminator i.inst_opcode) (emitted_insts start sb)` by fs[EVERY_MEM] >>
+             ~is_terminator i.inst_opcode) (emitted_insts start sb)` by
+       (PURE_REWRITE_TAC [EVERY_MEM] >> qx_gen_tac `i` >> BETA_TAC >> strip_tac >>
+        qpat_assum `EVERY (\i. i.inst_opcode <> ALLOCA /\ i.inst_opcode <> GAS /\
+             i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)
+             (emitted_insts start sb)`
+          (drule_then (ACCEPT_TAC o CONJUNCT2) o BETA_RULE o
+           Q.SPEC `i` o PURE_REWRITE_RULE [EVERY_MEM])) >>
      drule_all abi_decode_revert_observed_pc >> simp[]) >>
   pop_assum strip_assume_tac >>
   disj1_tac >> qexistsl [`post`, `Gf`, `tnf`] >>

@@ -41,7 +41,7 @@ QED
 
 (* A dynamic site's base stays above the initial FMP. Its end need not
    track the current FMP after a restore. *)
-Triviality ld_guarded_frame_sites:
+Theorem ld_guarded_frame_sites:
   !Guard vs C stk PG G tn fn inst s.
   frame_reachable_while F Guard vs C stk PG G tn fn inst s ==>
   Guard = (\G tn fn inst s. ~decode_stop G tn fn s) /\
@@ -74,7 +74,7 @@ Proof
   rpt strip_tac >> gvs[saved_sites_def] >> metis_tac[frame_sites_return]
 QED
 
-Triviality ld_cache_or_saved_site_bound:
+Theorem ld_cache_or_saved_site_bound:
   frame_reachable F vs C stk PG G tn fn inst s /\ vs.vs_allocas = FEMPTY /\
   (cache_has_site s (b,sz) \/ saved_has_site stk (b,sz)) ==>
   b + sz <= s.vs_alloca_next

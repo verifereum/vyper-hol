@@ -2,7 +2,7 @@
 Theory s1PrefixBoolChainPushedLockedRun
 Ancestors
   s1PrefixBoolChainSelectedLockedLift s1PrefixBoolChainCallRankBase
-  s1PrefixBoolChainCalleeRounds s1PrefixPreds bodyLoopCalls
+  s1PrefixPreds bodyLoopCalls
   bodyFullIntCallCallee bodyFullPreds bodyInvCodeProps bodySimFullMain
   typedCopyProducer constSubst vyperTypeContract s1PrefixDefs list
 

@@ -10,8 +10,8 @@ Ancestors
   ctorAbiActualComplex abiDecoderComplexExecute abiDecoderComplexHead
   abiDecoderTupleInputs abiDecoderStruct valueEncodingProps vyperABI valueEncodingTyping
   abiStaticDynarrayLayout vyperTyping
-  ctorAbiActualMemberInputs ctorAbiActualMemberBoundary ctorAbiActualMemberSetup
-  ctorAbiActualChildFrame ctorAbiActualMemory ctorAbiActualSites ctorAbiActualMembers
+  ctorAbiActualMemberInputs ctorAbiActualMemberSetup
+  ctorAbiActualChildFrame ctorAbiActualMemory ctorAbiActualSites
   abiDecoderMemberCons abiDecoderMemberCode abiDecoderMemberSetup abiDecoderMemberBody
   abiDecoderMembers abiDecoderMemberInfos abiDecoderDynamic abiDecoderOffset
   abiDecoderCoherence abiDecoderContract abiDecoderTypedContract

@@ -1,7 +1,6 @@
 Theory bodyIntCallDefaultCompilePinMods
 Ancestors
   runtimeDefaultCompile bodyIntCallPinSupportMods bodyIntCallPinActionsMods
-  bodyIntCallPinBodiesMods bodyIntCallPinCallsMods
   bodyIntCallDefaultPinIfExpMods bodyIntCallDefaultPinStructMods
   bodyIntCallDefaultPinPlacesMods bodyIntCallDefaultPinDispatchMods
   bodyIntCallDefaultPinBopMods bodyIntCallDefaultPinBoolChainMods

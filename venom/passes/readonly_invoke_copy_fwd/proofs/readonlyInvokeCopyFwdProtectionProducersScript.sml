@@ -103,7 +103,7 @@ QED
 Theorem ricf_late_call_forward_accepted:
   ricf_try_forward (icf_pin_block ricf_late_call_ctx.icf_functions)
     ricf_late_call_ctx ricf_late_call_fn ricf_late_call_block 2 =
-    SOME (SOME "src",[(mk_inst 4 INVOKE [Label "reader";Var "dst"] [],1)])
+    SOME (SOME (SOME "src",[(mk_inst 4 INVOKE [Label "reader";Var "dst"] [],1)]))
 Proof
   `bp_analyze (cfg_analyze ricf_late_call_fn) ricf_late_call_fn =
      FEMPTY |+ ("src", [Ptr (Allocation 1) (SOME 0)])
