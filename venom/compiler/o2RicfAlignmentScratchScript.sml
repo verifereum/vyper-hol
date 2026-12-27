@@ -20,6 +20,20 @@ Ancestors
   memAliasDefs basePtrDefs venomEffects venomExecSemantics venomState venomInst
   list pred_set finite_map
 
+(* The states a visit prefix passes from a reachable copy are reachable in the
+   same frame.  STATED, NOT PROVED. *)
+Theorem ricf_visit_prefix_reachable:
+  frame_reachable F vs C stk PG G0 tn0 fn copy t /\
+  ~is_terminator copy.inst_opcode /\ copy.inst_opcode <> INVOKE /\
+  step_inst fuel C copy t = OK t' /\
+  ricf_visit_prefix C fn PG (step_prov PG G0 copy t') (step_taint copy t t' tn0)
+    (t' with vs_inst_idx := SUC t.vs_inst_idx) [] PG G tn fn s /\
+  active_inst fn inst s ==>
+  frame_reachable F vs C stk PG G tn fn inst s
+Proof
+  cheat
+QED
+
 Theorem ricf_intervening_write_aliased:
   ricf_located_event ctx0 fn log round b es prefix e current /\
   ctx0 = icf_build_ctx fn_meta fns rma fn /\

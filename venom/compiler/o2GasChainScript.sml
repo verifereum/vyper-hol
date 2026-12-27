@@ -95,6 +95,85 @@ val stretch_hyps =
   list_mk_conj (filter (fn t => not (exists (aconv t) given_by_prefix))
     (strip_conj (fst (dest_imp (concl o2StretchStageFoldTheory.o2_stretch_stage)))));
 
+(* A source filling whose readings pad to rt can have its leftover readings
+   after a normal end made rt's without changing a reading the run takes. *)
+Triviality gas_leftover_repair:
+  (!fuel. gas_event_pad del (gas_events_blocks fuel X g s) s.vs_gas_readings rt) ==>
+  ?rs.
+    (!fuel. gas_events_blocks fuel X g (s with vs_gas_readings := rs) =
+            gas_events_blocks fuel X g s) /\
+    (!fuel. gas_prefix (LENGTH (gas_events_blocks fuel X g s)) rs =
+            gas_prefix (LENGTH (gas_events_blocks fuel X g s)) s.vs_gas_readings) /\
+    (!fuel. gas_event_pad del
+              (gas_events_blocks fuel X g (s with vs_gas_readings := rs)) rs rt) /\
+    (!fuel.
+       ((?ir u. run_blocks fuel X g (s with vs_gas_readings := rs) = IntRet ir u) \/
+        (?u. run_blocks fuel X g (s with vs_gas_readings := rs) = Halt u)) ==>
+       DROP (gas_count_blocks fuel X g (s with vs_gas_readings := rs)) rs =
+       DROP (LENGTH (FILTER (\e. ~del e)
+               (gas_events_blocks fuel X g (s with vs_gas_readings := rs)))) rt)
+Proof
+  cheat
+QED
+
+(* o2_gas_chain at every source state whose readings pad to w's.  Its proof
+   picks the state at 37 itself and repairs its leftover readings by
+   gas_leftover_repair, as the texts from 37 on ask. *)
+Theorem o2_gas_chain_all_readings:
+  ^prefix_hyps /\ ^stretch_hyps /\
+  (!name. C.ctx_entry = SOME name ==> ?lbl. fn_entry_label (form 56 name) = SOME lbl) ==>
+  !w. o1_run_state_ok w /\
+      (!k. k <= 37 ==> ctx_labels_bound (all_at C form k) w.vs_labels) /\
+      "code_end" IN FDOM w.vs_labels /\
+      (!ds. MEM ds sections ==> ds.ds_label IN FDOM w.vs_labels) /\
+      (!fn i l. MEM fn (all_at C form 28).ctx_functions /\ MEM i (fn_insts fn) /\
+         MEM (Label l) (inst_value_operands i) ==> IS_SOME (FLOOKUP w.vs_labels l)) /\
+      LENGTH w.vs_call_ctx.cc_calldata < dimword (:256) ==>
+      !vs.
+        fmp_variant (SOME fmp) vs w /\
+        (!name fn lbl fuel.
+           (all_at C form 0).ctx_entry = SOME name /\
+           lookup_function name (all_at C form 0).ctx_functions = SOME fn /\
+           fn_entry_label fn = SOME lbl ==>
+           gas_event_pad
+             (\e. ?p. MEM p [28; 33; 36; 45; 50; 55] /\
+                      ~?i. MEM i (fn_insts (form p (FST e))) /\ i.inst_id = SND e)
+             (gas_events_blocks fuel (all_at C form 0) fn
+                (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>))
+             vs.vs_gas_readings w.vs_gas_readings) ==>
+        !D.
+         dead_wf D /\ src_inv_of F o2_ptr_ok D (all_at C form 0) vs /\
+         (!k. MEM k [16; 25] ==>
+            (!stk PG G tn fn inst u.
+               frame_reachable_while F (\G tn fn inst u. T) vs (all_at C form k)
+                 stk PG G tn fn inst u /\
+               fn_entry_state fn u ==> le_sites_ok (all_at C form k) fn u)) /\
+         o2_stale_run_ok (all_at C form 0) vs /\
+         fmp_variant_room (SOME fmp) (all_at C form 56) w ==>
+         ctx_sim_fuel I D (all_at C form 0) (all_at C form 56) vs w /\
+         (!fuel u.
+            run_context fuel (all_at C form 0) vs = Abort Revert_abort u ==>
+            ?u'. run_context fuel (all_at C form 56) w = Abort Revert_abort u' /\
+                 u'.vs_returndata = u.vs_returndata) /\
+         (!name fn fn' lbl lbl' fuel.
+            (all_at C form 0).ctx_entry = SOME name /\
+            lookup_function name (all_at C form 0).ctx_functions = SOME fn /\
+            fn_entry_label fn = SOME lbl /\
+            lookup_function name (all_at C form 56).ctx_functions = SOME fn' /\
+            fn_entry_label fn' = SOME lbl' ==>
+            ?fuel' extra.
+              gas_events_blocks fuel' (all_at C form 56) fn'
+                (w with <|vs_prev_bb := NONE; vs_current_bb := lbl'; vs_inst_idx := 0|>) =
+              FILTER
+                (\e. ~?p. MEM p [28; 33; 36; 45; 50; 55] /\
+                          ~?i. MEM i (fn_insts (form p (FST e))) /\ i.inst_id = SND e)
+                (gas_events_blocks fuel (all_at C form 0) fn
+                   (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)) ++
+              extra)
+Proof
+  cheat
+QED
+
 (* Main's stage form from the walk input to position 56.  Citer: the driver
    text, at the state o2_tail_fold gives for form 56 (o2TailStagesScratch).
    Whether the top needs exact events on normal exits is open, so the chain

@@ -426,7 +426,9 @@ QED
 
 (* ===== 7. Positions 38 to 56, whole context ===== *)
 
-(* One source state v for every D, as the driver asks.  The row at 56 needs
+(* Every source state v of an entry that is not static, whose readings pad to
+   w's and whose leftover readings after a normal end are w's.  o2_gas_fill
+   gives one such v, the same for every D as the driver asks.  The row at 56 needs
    the live end strictly below the initial fmp, the driver's own condition.
    The names pair is walk_callee_first's (o1PipelineCompose), at the pre-walk
    output pre and fcg_postorder (fcg_analyze pre.cu_context) entry: the names
@@ -452,9 +454,37 @@ Theorem o2_context_stage_37_56:
   o2_stretch_steps rpolicy stage /\
   callee_first names (stage 37).ctx_functions /\
   o1_run_state_ok w /\ LENGTH w.vs_call_ctx.cc_calldata < dimword (:256) /\
+  ~w.vs_call_ctx.cc_static /\
   fmp_variant_room (SOME fmp) (stage 56) w ==>
-  ?v.
+  !v.
     raw_variant fmp v w /\
+    (!name fn lbl.
+       (stage 37).ctx_entry = SOME name /\
+       lookup_function name (stage 37).ctx_functions = SOME fn /\
+       fn_entry_label fn = SOME lbl ==>
+       (!fuel.
+          gas_event_pad
+            (\e. ?p f. MEM p [45; 50; 55] /\
+                       lookup_function (FST e) (stage p).ctx_functions = SOME f /\
+                       ~?i. MEM i (fn_insts f) /\ i.inst_id = SND e)
+            (gas_events_blocks fuel (stage 37) fn
+               (v with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>))
+            v.vs_gas_readings w.vs_gas_readings) /\
+       (!fuel.
+          ((?ir u. run_blocks fuel (stage 37) fn
+                     (v with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) = IntRet ir u) \/
+           (?u. run_blocks fuel (stage 37) fn
+                  (v with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) = Halt u)) ==>
+          DROP (gas_count_blocks fuel (stage 37) fn
+                  (v with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>))
+            v.vs_gas_readings =
+          DROP (LENGTH (FILTER
+                  (\e. ~?p f. MEM p [45; 50; 55] /\
+                        lookup_function (FST e) (stage p).ctx_functions = SOME f /\
+                        ~?i. MEM i (fn_insts f) /\ i.inst_id = SND e)
+                  (gas_events_blocks fuel (stage 37) fn
+                     (v with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>))))
+            w.vs_gas_readings)) ==>
     !D. dead_wf D /\ o1_static_inv D (stage 37) v ==>
         ctx_sim_fuel I D (stage 37) (stage 56) v w /\
         (!fuel u.
@@ -463,7 +493,23 @@ Theorem o2_context_stage_37_56:
                 u'.vs_returndata = u.vs_returndata) /\
         ((!eom. max_live_eom (stage 56) = SOME eom ==>
             w2n w.vs_initial_fmp = 0 \/ eom < w2n w.vs_initial_fmp) ==>
-         o1_lowered_inv (stage 56) w)
+         o1_lowered_inv (stage 56) w) /\
+        (!name fn fn' lbl lbl' fuel.
+           (stage 37).ctx_entry = SOME name /\
+           lookup_function name (stage 37).ctx_functions = SOME fn /\
+           fn_entry_label fn = SOME lbl /\
+           lookup_function name (stage 56).ctx_functions = SOME fn' /\
+           fn_entry_label fn' = SOME lbl' ==>
+           ?fuel' extra.
+             gas_events_blocks fuel' (stage 56) fn'
+               (w with <|vs_prev_bb := NONE; vs_current_bb := lbl'; vs_inst_idx := 0|>) =
+             FILTER
+               (\e. ~?p f. MEM p [45; 50; 55] /\
+                     lookup_function (FST e) (stage p).ctx_functions = SOME f /\
+                     ~?i. MEM i (fn_insts f) /\ i.inst_id = SND e)
+               (gas_events_blocks fuel (stage 37) fn
+                  (v with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)) ++
+             extra)
 Proof
   cheat
 QED
