@@ -6,7 +6,7 @@ Theory o2AlgebraicAlignmentScratch
 Ancestors
   o2PositionAlignmentScratch o2PtrRow algebraicOptDefs passSharedDefs rangeAnalysisDefs
   dfgDefs venomFnScheduleRunner irSupply pointerConfinedDefs venomWf venomInst
-  venomState indexedLists list pred_set
+  venomState indexedLists list pred_set algebraicOptShapeProofs
 
 (* The function the fold starts from, after the offset conversion. *)
 val offsets = ``(fn:ir_function) with fn_blocks :=
@@ -156,6 +156,80 @@ Proof
   cheat
 QED
 
+Triviality comparator_not_pointer_preserving:
+  is_comparator op ==> ~is_pointer_preserving_op op
+Proof
+  Cases_on `op` >> simp[is_comparator_def, is_pointer_preserving_op_def]
+QED
+
+Triviality comparator_peephole_pointer_reads:
+  is_comparator i.inst_opcode /\ MEM j (ao_opt_comparator dfg ra lbl idx fr i) /\
+  is_pointer_preserving_op j.inst_opcode ==> inst_uses j = []
+Proof
+  strip_tac >> qpat_x_assum `MEM j _` mp_tac >>
+  Cases_on `i.inst_operands`
+  >- (simp[ao_opt_comparator_def] >> strip_tac >> gvs[comparator_not_pointer_preserving]) >>
+  Cases_on `t`
+  >- (simp[ao_opt_comparator_def] >> strip_tac >> gvs[comparator_not_pointer_preserving]) >>
+  Cases_on `t'` >> simp[ao_opt_comparator_def]
+  >~ [`j = i ==> _`]
+  >- (strip_tac >> gvs[comparator_not_pointer_preserving]) >>
+  IF_CASES_TAC
+  >- (simp[] >> strip_tac >> gvs[inst_uses_def, operand_vars_def, operand_var_def]) >>
+  Cases_on `ao_opt_cmp_range ra lbl idx i (i.inst_opcode = GT \/ i.inst_opcode = SGT)
+    (i.inst_opcode = SGT \/ i.inst_opcode = SLT)`
+  >- (simp[] >> pairarg_tac >> simp[] >>
+      Cases_on `fr "not"` >> Cases_on `fr "xor"` >> Cases_on `fr "iz"` >>
+      simp[ao_cmp_prefer_iz_zero_def, ao_cmp_prefer_iz_max_def, ao_cmp_prefer_iz_general_def] >>
+      rpt (IF_CASES_TAC >> simp[]) >> strip_tac >>
+      gvs[is_pointer_preserving_op_def, comparator_not_pointer_preserving,
+          inst_uses_def, operand_vars_def, operand_var_def]) >>
+  drule_then assume_tac ao_opt_cmp_range_support >>
+  simp[] >> strip_tac >> gvs[inst_uses_def]
+QED
+
+Triviality comparator_transform_pointer_reads:
+  is_comparator i.inst_opcode /\ MEM j (ao_transform_inst dfg ra lbl idx targets fr i) /\
+  is_pointer_preserving_op j.inst_opcode ==> inst_uses j = []
+Proof
+  strip_tac >> qabbrev_tac `r = ao_resolve_iszero_inst targets i` >>
+  qabbrev_tac `p = ao_pre_flip_inst r` >>
+  `is_comparator r.inst_opcode /\ is_comparator p.inst_opcode` by
+    simp[Abbr `p`, Abbr `r`, ao_resolve_iszero_inst_fields, ao_pre_flip_inst_shape] >>
+  qpat_x_assum `MEM j _` mp_tac >> simp_tac bool_ss [ao_transform_inst_def, LET_THM] >>
+  qpat_assum `Abbrev (r = _)` (PURE_REWRITE_TAC o single o GSYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  Cases_on `r.inst_outputs = []`
+  >- (simp[] >> strip_tac >> gvs[comparator_not_pointer_preserving]) >>
+  `r.inst_opcode <> ASSIGN /\ r.inst_opcode <> PHI /\ r.inst_opcode <> PARAM /\
+    ao_opt_producer dfg r = NONE` by fs[is_comparator_def, ao_opt_producer_def] >>
+  `ao_peephole_inst dfg ra lbl idx fr p = ao_opt_comparator dfg ra lbl idx fr p` by
+    (`p.inst_outputs <> []` by simp[Abbr `p`, ao_pre_flip_inst_shape] >>
+     fs[is_comparator_def, ao_peephole_inst_def]) >>
+  simp[] >>
+  qpat_assum `Abbrev (p = _)` (PURE_REWRITE_TAC o single o GSYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  simp[] >> strip_tac >> drule_then strip_assume_tac ao_post_flip_result_mem >>
+  gvs[ao_post_flip_inst_shape]
+  >~ [`inst_uses (ao_post_flip_inst _) = []`]
+  >- (drule_all comparator_peephole_pointer_reads >>
+      simp_tac bool_ss [GSYM LIST_TO_SET_EQ_EMPTY, ao_post_flip_inst_shape]) >>
+  drule_all comparator_peephole_pointer_reads >> simp[]
+QED
+
+Triviality pointer_preserving_post_cmp:
+  is_pointer_preserving_op (ao_post_flip_cmp_inst i).inst_opcode ==>
+  ao_post_flip_cmp_inst i = i
+Proof
+  simp[ao_post_flip_cmp_inst_def] >> rpt CASE_TAC >> gvs[] >>
+  fs[is_comparator_def] >> rpt (first_x_assum DISJ_CASES_TAC) >>
+  gvs[flip_comparison_opcode_def, is_pointer_preserving_op_def]
+QED
+
+Triviality comparator_offset_identity:
+  is_comparator i.inst_opcode ==> ao_handle_offset_inst i = i
+Proof
+  rw[is_comparator_def] >> simp[ao_handle_offset_inst_def]
+QED
+
 (* The comparator rule's two clauses from the hypotheses of
    ao_transform_function_o2_restore_discipline: o1_fn_shape_at ShapeO2 gives
    wf_function and fn_inst_wf, its row at the position gives ssa_form, and its
@@ -165,7 +239,22 @@ Theorem ao_comparator_arm_aligned_window:
   ^window_names ==>
   ao_comparator_arm_aligned D fn
 Proof
-  cheat
+  strip_tac >> conj_tac
+  >- (rpt strip_tac >> drule_then SUBST_ALL_TAC comparator_offset_identity >>
+      `MEM x (ao_visit_out fn h lbl idx fr i)` by
+        (irule rich_listTheory.MEM_FRONT_NOT_NIL >> simp[ao_transform_inst_nonempty]) >>
+      gvs[] >>
+      drule_all_then assume_tac comparator_transform_pointer_reads >>
+      fs[inst_uses_def, GSYM MEM_operand_vars_eq_Var]) >>
+  simp[ao_image_def, PULL_EXISTS] >>
+  rpt strip_tac >> gvs[comparator_offset_identity] >>
+  imp_res_tac pointer_preserving_post_cmp >>
+  gvs[is_comparator_def, flip_comparison_opcode_def, is_pointer_preserving_op_def] >>
+  `is_comparator i.inst_opcode` by simp[is_comparator_def] >>
+  `MEM (LAST (ao_visit_out fn h lbl idx fr i)) (ao_visit_out fn h lbl idx fr i)` by
+    simp[rich_listTheory.MEM_LAST_NOT_NIL, ao_transform_inst_nonempty] >>
+  drule_all_then assume_tac comparator_transform_pointer_reads >>
+  fs[inst_uses_def, GSYM MEM_operand_vars_eq_Var]
 QED
 
 (* The pass as the fold of ao_visit.  The part on positions says of ao_pairing
