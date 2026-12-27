@@ -3289,26 +3289,6 @@ Proof
   cheat
 QED
 
-Theorem ao_pull_entry:
-  ^ao_in /\ C'.ctx_entry = SOME name /\
-  lookup_function name C'.ctx_functions = SOME fn' /\
-  fn_entry_label fn' = SOME lbl /\
-  enters_block fn'
-    (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) t /\
-  active_inst fn' i' t ==>
-  ?fn i s.
-    C.ctx_entry = SOME name /\
-    lookup_function name C.ctx_functions = SOME fn /\
-    fn_entry_label fn = SOME lbl /\
-    enters_block fn
-      (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) s /\
-    active_inst fn i s /\
-    ao_pull_pair C C' [] [] FEMPTY entry_taint fn i s
-      [] [] FEMPTY entry_taint fn' i' t
-Proof
-  cheat
-QED
-
 (* An operand of these opcodes is no pointer. *)
 Theorem ao_scalar_operand_prov:
   EVERY (o2_ptr_ok P) C.ctx_functions /\
@@ -6098,6 +6078,69 @@ val ao_pull_close = ``
     ao_pull_pair C C' stk PG G tn fn i s stk' PG' G' tn' fn' i' t ==>
     pullback_or_stopped F (\G tn fn i s. ~decode_stop G tn fn s) vs C
       (ao_pull_pair C C') stk' PG' G' tn' fn' i' t``;
+
+Theorem ao_pull_entry:
+  ^ao_in /\ C'.ctx_entry = SOME name /\
+  lookup_function name C'.ctx_functions = SOME fn' /\
+  fn_entry_label fn' = SOME lbl /\
+  enters_block fn'
+    (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) t /\
+  active_inst fn' i' t ==>
+  ?fn i s.
+    C.ctx_entry = SOME name /\
+    lookup_function name C.ctx_functions = SOME fn /\
+    fn_entry_label fn = SOME lbl /\
+    enters_block fn
+      (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) s /\
+    active_inst fn i s /\
+    ao_pull_pair C C' [] [] FEMPTY entry_taint fn i s
+      [] [] FEMPTY entry_taint fn' i' t
+Proof
+  strip_tac >>
+  `C.ctx_entry = SOME name` by fs[ctx_pass_stage_def] >>
+  mp_tac (Q.INST [`nm` |-> `name`, `child'` |-> `fn'`]
+    (SPEC_ALL ao_call_child_lookup)) >> asm_rewrite_tac[] >> strip_tac >>
+  rename1 `lookup_function name C.ctx_functions = SOME fn` >>
+  `?src_lbl. fn_entry_label fn = SOME src_lbl` by
+    (Cases_on `fn.fn_blocks` >> fs[wf_function_def, fn_has_entry_def,
+     fn_entry_label_def, entry_block_def]) >>
+  qabbrev_tac `u = vs with <|vs_prev_bb := NONE; vs_current_bb := src_lbl;
+                             vs_inst_idx := 0|>` >>
+  `u.vs_inst_idx = 0 /\ u.vs_vars = FEMPTY /\ u.vs_current_bb = src_lbl` by
+    fs[Abbr `u`, o1_run_state_ok_def, o1_initial_state_ok_def] >>
+  `fn_entry_state fn u` by
+    (simp[Abbr `u`] >> irule context_fn_entry_state >>
+     fs[o1_run_state_ok_def, o1_initial_state_ok_def]) >>
+  mp_tac (Q.INST [`s0` |-> `u`] (SPEC_ALL ao_fn_image_exists)) >>
+  asm_rewrite_tac[] >> strip_tac >>
+  mp_tac (Q.INST [`child` |-> `fn`, `child'` |-> `fn'`]
+    (SPEC_ALL ao_call_entry_image)) >> asm_rewrite_tac[] >> strip_tac >>
+  `src_lbl = lbl` by fs[] >>
+  qpat_x_assum `src_lbl = lbl` SUBST_ALL_TAC >>
+  `enters_block fn' u t` by fs[Abbr `u`] >>
+  qpat_x_assum `fn' = ao_post_flip_cmp_function g` SUBST_ALL_TAC >>
+  qpat_assum `!j' t1. enters_block _ u t1 /\ active_inst _ j' t1 ==> _`
+    (qspecl_then [`i'`, `t`] (drule_all_then strip_assume_tac)) >>
+  qpat_x_assum `t = u` SUBST_ALL_TAC >>
+  qexistsl_tac [`fn`, `i1`, `u`] >> simp[] >>
+  `frame_reach C fn u i1 u` by (irule frame_reach_start >> simp[]) >>
+  `fn.fn_name = name` by
+    (qpat_assum `lookup_function name C.ctx_functions = SOME fn`
+       (ACCEPT_TAC o MATCH_MP fmpAnalysisPropsTheory.lookup_function_name)) >>
+  simp[ao_pull_pair_def, o1ContractSimplifyCfgSrcFrameTheory.scfg_root_history_nil] >>
+  qexists_tac `u` >> simp[] >>
+  conj_tac >- (qexists_tac `name` >> simp[]) >>
+  conj_tac >- (qpat_assum `i' = ao_post_flip_cmp_inst m` (SUBST1_TAC o SYM) >>
+               first_assum ACCEPT_TAC) >>
+  conj_tac >- simp[o2RunKeepBoundaryTheory.keep2_ghosts_def, entry_taint_def, op_taint_def] >>
+  qexistsl_tac [`truthy`, `flipped`, `g`, `supply`, `cs`, `0`, `bb`, `[]`, `m`, `post`, `u`] >>
+  fs[algebraicOptFoldStepScratchTheory.ao_same_frame_def,
+       stateEquivProofsTheory.state_equiv_refl,
+       algebraicOptFoldStepScratchTheory.ao_value_rel_def,
+       algebraicOptRelationProofsTheory.ao_main_lookup_def, lookup_var_def,
+       CONJUNCT1 algebraicOptCmpChunkProofsTheory.ao_cmp_exec_chunk_def] >>
+  first_assum ACCEPT_TAC
+QED
 
 Triviality ao_pull_entry_partner:
   ^ao_in /\ ^ao_pull_close ==>
