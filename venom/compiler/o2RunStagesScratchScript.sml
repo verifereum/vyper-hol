@@ -1509,7 +1509,8 @@ Theorem rta_keep2_next[local]:
   ^rta_keep_back stk' PG' (step_prov PG' G' j t1)
     (step_taint j t t1 tn') fn' j2 (t1 with vs_inst_idx := SUC t.vs_inst_idx)
 Proof
-  cheat
+  strip_tac >> drule_all_then strip_assume_tac rta_keep2_next_partner >>
+  metis_tac[rta_keep2_close_partner]
 QED
 
 Theorem rta_keep2_block[local]:
