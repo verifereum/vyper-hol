@@ -1192,6 +1192,72 @@ Proof
   cheat
 QED
 
+Theorem rta_keep2_entry_partner[local]:
+  ^rta_in /\ C'.ctx_entry = SOME name /\
+  lookup_function name C'.ctx_functions = SOME fn' /\ fn_entry_label fn' = SOME lbl /\
+  enters_block fn' (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) t /\
+  active_inst fn' j t ==>
+  ?fn i s.
+    frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s) vs C
+      [] [] FEMPTY entry_taint fn i s /\
+    rta_keep2_pair C C' [] [] FEMPTY entry_taint fn i s
+      [] [] FEMPTY entry_taint fn' j t
+Proof
+  strip_tac >>
+  `MEM fn' C'.ctx_functions /\ fn'.fn_name = name` by
+    metis_tac[lookup_function_MEM, fmpAnalysisPropsTheory.lookup_function_name] >>
+  `C.ctx_entry = SOME name` by fs[ctx_pass_stage_def] >>
+  drule_all_then (strip_assume_tac o BETA_RULE) LIST_REL_MEM_IMP_R >>
+  qmatch_assum_rename_tac `fn_pass_step rpolicy _ observed supply0 fn out` >>
+  `fn'.fn_name = fn.fn_name` by fs[fn_pass_step_def] >>
+  `lookup_function name C.ctx_functions = SOME fn` by
+    (fs[o1_ctx_shape_at_def,ctx_wf_def,ctx_distinct_fn_names_def,ctx_fn_names_def] >>
+     metis_tac[o1ScheduleDecompHelpersTheory.lookup_function_member_iff]) >>
+  drule_all_then strip_assume_tac rta_keep2_supply >>
+  `wf_function fn /\ first_block_no_phi fn /\ EVERY (inst_shape_ok_at ShapeO2) (fn_insts fn)` by
+    (fs[o1_ctx_shape_at_def,EVERY_MEM] >> metis_tac[o1_fn_shape_at_def,fn_shape_ok_at_def,EVERY_MEM]) >>
+  `fn_entry_label fn = SOME lbl` by metis_tac[o2WalkRtaCfgTheory.rta_walk_graph] >>
+  `wf_function fn'` by metis_tac[rtaSupplyProofsTheory.rta_transform_function_supply_wf_function] >>
+  qpat_x_assum `enters_block _ _ _` (strip_assume_tac o REWRITE_RULE [enters_block_def]) >>
+  qpat_x_assum `active_inst _ _ _` (strip_assume_tac o REWRITE_RULE [active_inst_def]) >>
+  `MEM bb fn'.fn_blocks /\ bb.bb_label = lbl` by (fs[] >> metis_tac[lookup_block_MEM,lookup_block_label]) >>
+  `s_phi.vs_current_bb = lbl` by
+    (drule venomExecProofsTheory.eval_phis_preserves_current_bb >> simp[]) >>
+  qpat_x_assum `t = _` SUBST_ALL_TAC >>
+  `bb' = bb` by (fs[] >> metis_tac[codegenReadyComputeTheory.wf_function_blocks_same_label]) >>
+  qpat_x_assum `bb' = bb` SUBST_ALL_TAC >>
+  `?k. k = phi_prefix_length bb.bb_instructions /\ k < LENGTH bb.bb_instructions /\ j = EL k bb.bb_instructions` by
+    (qexists_tac `phi_prefix_length bb.bb_instructions` >> fs[]) >>
+  drule_all_then strip_assume_tac rta_keep2_entry_shape >>
+  `MEM (HD fn.fn_blocks) fn.fn_blocks /\ (HD fn.fn_blocks).bb_label = lbl` by
+    (fs[fn_entry_label_def,entry_block_def] >> Cases_on `fn.fn_blocks` >> fs[]) >>
+  `bb' = HD fn.fn_blocks` by metis_tac[codegenReadyComputeTheory.wf_function_blocks_same_label] >>
+  `phi_prefix_length bb'.bb_instructions = 0` by
+    (qpat_assum `bb' = HD fn.fn_blocks` SUBST1_TAC >>
+     qpat_assum `first_block_no_phi fn` (mp_tac o REWRITE_RULE [first_block_no_phi_def]) >>
+     Cases_on `(HD fn.fn_blocks).bb_instructions` >> fs[phi_prefix_length_def] >> metis_tac[]) >>
+  `k = 0` by metis_tac[] >>
+  `lookup_block lbl fn.fn_blocks = SOME bb'` by metis_tac[venomExecProofsTheory.wf_lookup_block] >>
+  `s_phi = vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>` by
+    fs[analysisSimProofsBaseTheory.phi_prefix_length_zero_eval_phis_ok] >>
+  `fn' = fn with fn_blocks := fn'.fn_blocks` by
+    (qpat_assum `fn' = FST _` SUBST1_TAC >>
+     simp[rtaDefsTheory.rta_transform_function_supply_def] >>
+     Cases_on `rta_transform_blocks_supply fn supply fn.fn_blocks` >> simp[]) >>
+  qexistsl_tac [`fn`, `i`, `s_phi with vs_inst_idx := 0`] >>
+  (conj_tac >-
+    (irule frame_reachable_while_entry >>
+     fs[enters_block_def,active_inst_def] >>
+     (conj_tac >- (qexists_tac `bb'` >> fs[])) >>
+     qexistsl_tac [`bb'`, `s_phi`] >>
+     fs[analysisSimProofsBaseTheory.phi_prefix_length_zero_eval_phis_ok] >>
+     metis_tac[venomExecProofsTheory.wf_lookup_block])) >>
+  fs[rta_keep2_pair_def,o2RunKeepBoundaryTheory.keep2_pair_def,
+     o2RunKeepBoundaryTheory.keep2_frames_agree_def,o2RunKeepBoundaryTheory.keep2_state_agrees_def,
+     o2RunKeepBoundaryTheory.keep2_ghosts_def,entry_taint_def,op_taint_def,active_inst_def,rta_paired_def] >>
+  metis_tac[]
+QED
+
 Theorem rta_keep2_entry[local]:
   ^rta_in /\ C'.ctx_entry = SOME name /\
   lookup_function name C'.ctx_functions = SOME fn' /\ fn_entry_label fn' = SOME lbl /\
