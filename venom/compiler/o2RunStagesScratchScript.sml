@@ -1228,7 +1228,11 @@ Theorem rta_taint_within:
   dead_wf D /\ ^any_static /\ src_inv_of F o2_ptr_ok D C vs ==>
   taint_within F D C' vs
 Proof
-  cheat
+  strip_tac >>
+  mp_tac rta_taint_observations >> impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  mp_tac (Q.INST [`vs'` |-> `vs`] o1ContractLowerDloadTaintTheory.taint_within_observation_transport) >>
+  impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE fs[src_inv_of_def])) >>
+  simp[]
 QED
 
 val rta_run_stage_term =
