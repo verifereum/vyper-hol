@@ -775,6 +775,78 @@ Proof
   cheat
 QED
 
+Theorem rta_keep2_changed_position[local]:
+  ^rta_in /\
+  frame_reachable F vs C stk PG G tn fn i s /\
+  keep2_pair C' (rta_paired C) stk PG G tn fn i s stk' PG' G' tn' fn' j t /\
+  ~(^rta_same_inst) ==>
+  ?bb bb' prefix cond pos neg.
+    MEM bb fn.fn_blocks /\ MEM bb' fn'.fn_blocks /\
+    bb.bb_label = s.vs_current_bb /\ bb'.bb_label = t.vs_current_bb /\
+    bb.bb_instructions = prefix ++ [i] /\ s.vs_inst_idx = LENGTH prefix /\
+    i.inst_opcode = JNZ /\ i.inst_operands = [cond; Label pos; Label neg] /\
+    LENGTH prefix <= t.vs_inst_idx /\ t.vs_inst_idx < LENGTH bb'.bb_instructions /\
+    EL t.vs_inst_idx bb'.bb_instructions = j /\
+    ((?iz aid tmp. bb'.bb_instructions = prefix ++
+       [mk_iszero_inst iz cond tmp; mk_assert_inst aid (Var tmp); mk_jmp_inst i.inst_id neg]) \/
+     (?aid. bb'.bb_instructions = prefix ++ [mk_assert_inst aid cond; mk_jmp_inst i.inst_id pos]))
+Proof
+  strip_tac >>
+  `MEM fn C.ctx_functions /\ active_inst fn i s` by
+    metis_tac[frame_reachable_functions_member, o1LowerDloadGhostTheory.frame_reachable_active_inst] >>
+  fs[o2RunKeepBoundaryTheory.keep2_pair_def, o2RunKeepBoundaryTheory.keep2_frames_agree_def] >>
+  `fn'.fn_name = fn.fn_name /\ s.vs_current_bb = t.vs_current_bb` by
+    (conj_tac
+     >- (qpat_x_assum `fn' = fn with fn_blocks := _`
+          (mp_tac o AP_TERM ``\f:ir_function. f.fn_name``) >> simp[]) >>
+     fs[o2RunKeepBoundaryTheory.keep2_state_agrees_def]) >>
+  `MEM fn' C'.ctx_functions` by metis_tac[lookup_function_MEM] >>
+  fs[o1_ctx_shape_at_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def] >>
+  `wf_function fn` by metis_tac[EVERY_MEM, o1_fn_shape_at_def] >>
+  `~MEM j (fn_insts fn)` by metis_tac[] >>
+  `?supply. fn' = FST (rtaDefs$rta_transform_function_supply supply fn) /\
+      ir_supply_inst_ok supply /\ ir_supply_covers_fn supply fn` by
+    (drule_all_then (strip_assume_tac o BETA_RULE) LIST_REL_MEM_IMP_R >>
+     qmatch_assum_rename_tac `fn_pass_step rpolicy _ observed supply0 g out` >>
+     qpat_x_assum `fn_pass_step _ _ _ _ _ _` (strip_assume_tac o REWRITE_RULE [fn_pass_step_def]) >>
+     `g.fn_name = fn.fn_name` by metis_tac[] >>
+     `g = fn` by
+       (drule o1ScheduleDecompHelpersTheory.lookup_function_member_iff >>
+        disch_then (fn th => mp_tac (Q.SPECL [`fn.fn_name`, `g`] th) >>
+                            mp_tac (Q.SPECL [`fn.fn_name`, `fn`] th)) >> simp[]) >>
+     gvs[] >>
+     `ir_supply_covers_fn supply0 fn` by
+       metis_tac[venomFnScheduleRunnerPropsTheory.lookup_unique_function_member,
+                 fmpStepBridgeTheory.ir_supply_covers_unit_member] >>
+     gvs[execute_configured_fn_pass_def, fn_pass_output_def, AllCaseEqs()] >> qexists_tac `supply0` >> simp[]) >>
+  `wf_function fn'` by metis_tac[rtaSupplyProofsTheory.rta_transform_function_supply_wf_function] >>
+  qpat_x_assum `active_inst fn i s` (strip_assume_tac o REWRITE_RULE [active_inst_def]) >>
+  qpat_x_assum `active_inst fn' j t` (strip_assume_tac o REWRITE_RULE [active_inst_def]) >>
+  `MEM j (fn_insts fn')` by metis_tac[EL_MEM, MEM_fn_insts] >>
+  `MEM bb' (FST (rtaDefs$rta_transform_function_supply supply fn)).fn_blocks` by metis_tac[] >>
+  drule (BETA_RULE o2WalkRtaOriginTheory.rta_walk_function_block_origin) >> strip_tac >>
+  `source = bb` by metis_tac[codegenReadyComputeTheory.wf_function_blocks_same_label] >>
+  qpat_x_assum `source = bb` SUBST_ALL_TAC
+  >- metis_tac[EL_MEM, MEM_fn_insts] >>
+  `LENGTH prefix <= t.vs_inst_idx` by
+    (Cases_on `t.vs_inst_idx < LENGTH prefix` >> simp[] >>
+     fs[EL_APPEND_EQN] >> metis_tac[EL_MEM, MEM_fn_insts, MEM_APPEND]) >>
+  drule_all o2WalkRtaOriginTheory.rta_walk_rewrite >> strip_tac >>
+  `s.vs_inst_idx = LENGTH prefix` by
+    (Cases_on `s.vs_inst_idx < LENGTH prefix`
+     >- (`MEM i prefix` by (fs[EL_APPEND_EQN] >> metis_tac[EL_MEM]) >>
+         `MEM i (fn_insts fn')` by metis_tac[MEM_fn_insts, MEM_APPEND] >>
+         `MEM i (fn_insts fn)` by metis_tac[MEM_fn_insts, MEM_APPEND] >>
+         fs[rta_paired_def]
+         >- metis_tac[fn_insts_id_unique, wf_function_def] >>
+         `bb_well_formed bb` by metis_tac[wf_function_def] >>
+         qpat_x_assum `bb_well_formed bb` (strip_assume_tac o REWRITE_RULE [bb_well_formed_def]) >>
+         qpat_x_assum `!n. n < LENGTH bb.bb_instructions /\ _ ==> _`
+           (qspec_then `s.vs_inst_idx` mp_tac) >> simp[is_terminator_def]) >> fs[]) >>
+  qexistsl_tac [`bb`, `bb'`, `prefix`, `cond`] >>
+  fs[EL_APPEND_EQN] >> metis_tac[]
+QED
+
 Theorem rta_keep2_pullback_cases:
   ^rta_in ==>
   pullback_cases F (\G tn fn i s. ~decode_stop G tn fn s) vs C'
