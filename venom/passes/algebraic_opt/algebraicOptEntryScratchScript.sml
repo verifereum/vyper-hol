@@ -10,12 +10,12 @@ Ancestors
   algebraicOptDefs o2UnitShapeDefs o1PassLift gasEvents stateEquiv irSupply
   venomFnScheduleRunner venomExecSemantics venomWf venomInst venomState
   algebraicOptCmpBlockProofs algebraicOptCmpChunkProofs algebraicOptMainCallProofs
-  algebraicOptCmpRunProofs algebraicOptCmpCallProofs algebraicOptCmpCoherenceProofs
+  algebraicOptCmpCallProofs algebraicOptCmpCoherenceProofs
   algebraicOptCmpScanProofs algebraicOptCmpSimulationProofs algebraicOptCmpLayoutProofs
   passSharedDefs unitShapeDefs algebraicOptShapeProofs
-  algebraicOptMainScalarProofs algebraicOptMainStepProofs algebraicOptTraceProofs
+  algebraicOptMainScalarProofs algebraicOptTraceProofs
   algebraicOptReachabilityProofs algebraicOptMainLayoutProofs algebraicOptMainShapeProofs
-  algebraicOptMainBlockProofs algebraicOptMainEntryProofs algebraicOptMainRunProofs
+  algebraicOptMainEntryProofs
   venomInstructionLookup stateFrame passTransform passTransformProofs
   algebraicOptRelationProofs venomExecProofs algebraicOptOffsetProofs
   algebraicOptComposeProofs algebraicOptFoldStepScratch
@@ -1576,7 +1576,7 @@ Proof
   simp[]
 QED
 
-Triviality ao_post_flip_event_opcodes:
+Theorem ao_post_flip_event_opcodes:
   ((ao_post_flip_cmp_inst i).inst_opcode = INVOKE <=> i.inst_opcode = INVOKE) /\
   ((ao_post_flip_cmp_inst i).inst_opcode = GAS <=> i.inst_opcode = GAS) /\
   ((i.inst_opcode = GAS \/ i.inst_opcode = INVOKE \/ i.inst_opcode = PHI) ==>

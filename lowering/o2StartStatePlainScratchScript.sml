@@ -13,7 +13,7 @@
  *)
 Theory o2StartStatePlainScratch
 Ancestors
-  o2SeedRowsScratch o2StaticWalkBudget o2EntryProjectionScratch o2IdleFwdTexts
+  o2SeedRowsScratch o2StaticWalkBudget o2EntryProjection o2IdleFwdTexts
   o2CompileEntry o2PolicySpec compileUnit vyperTypeContract vyperCompiler
   immSectionDead e2eEntry callRawVariant functionInlinerContract o1PassContract
   lowerDloadDefs staticLayoutDefs stackPlanGen codegen fcgDefs irSupply
@@ -111,5 +111,50 @@ Theorem o2_start_state_fmp_plain:
            vs.vs_initial_fmp = fmp /\ vs.vs_fmp = fmp /\
            vs.vs_alloca_next <= reserved
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  drule o2_unit_pipeline_success >> asm_rewrite_tac[optionTheory.SOME_11, pairTheory.PAIR_EQ] >>
+  strip_tac >>
+  qpat_x_assum `pre = walk_pre` (SUBST_ALL_TAC o SYM) >>
+  qpat_x_assum `supply = walk_supply` (SUBST_ALL_TAC o SYM) >>
+  `pre.cu_context.ctx_global_reserved = unit.cu_context.ctx_global_reserved` by
+    (drule_then ACCEPT_TAC run_pipeline_stages_global_reserved) >>
+  Cases_on `global_reserved_end unit.cu_context.ctx_global_reserved 0`
+  >- fs[o2_fmp_room_check_def] >>
+  rename1 `global_reserved_end unit.cu_context.ctx_global_reserved 0 = SOME reserved` >>
+  qabbrev_tac `raw_budget = reserved + unit_alloca_budget unit.cu_context +
+    32 * ctx_dload_count unit.cu_context` >>
+  qabbrev_tac `pre_budget = reserved + unit_alloca_budget (reachable_ctx pre.cu_context) +
+    32 * ctx_dload_count pre.cu_context` >>
+  `MAX raw_budget pre_budget + 2 ** 64 * 2 ** 64 < 2 ** 254` by
+    (gvs[o2_fmp_room_check_def, o2_dynamic_fmp_reserve_def,
+       Abbr `raw_budget`, Abbr `pre_budget`] >>
+     rw[MAX_DEF] >> decide_tac) >>
+  mp_tac o2_compiled_seed_margin_plain >> impl_tac >- asm_rewrite_tac[] >>
+  disch_then (qx_choosel_then [`margin_pre`, `margin_supply`,
+    `output_reserved`, `output_budget`, `spent_reserved`, `spent`, `charge`,
+    `margin_plan`, `seed`] strip_assume_tac) >>
+  `margin_plan = cplan` by
+    (qpat_x_assum `generate_context_plan _ = SOME margin_plan` mp_tac >> simp[]) >>
+  pop_assum SUBST_ALL_TAC >>
+  `initial_fmp_value cplan.cp_initial_fmp cplan.cp_max_static_eom +
+     2 ** 64 * 2 ** 64 < 2 ** 254` by gvs[] >>
+  `vs0.vs_initial_fmp = n2w cplan.cp_initial_fmp` by
+    simp[entry_venom_state_def] >>
+  qspecl_then [`out.po_unit.cu_context`, `cplan`, `vs0`,
+    `MAX raw_budget pre_budget`, `2 ** 64 * 2 ** 64`] mp_tac generated_context_raw_fmp_margin >>
+  impl_tac >- asm_rewrite_tac[] >> disch_then (qx_choose_then `fmp` strip_assume_tac) >>
+  `reserved = if deploy then imm_len_mods mods else 0` by
+    (Cases_on `deploy` >> fs[]
+     >- (drule lower_vyper_deploy_unit_global_reserved_mods >> strip_tac >>
+         Cases_on `imm_len_mods mods = 0` >>
+         gvs[global_reserved_end_def, MAX_DEF, AllCaseEqs()])
+     >- (drule lower_vyper_runtime_unit_global_reserved_mods >>
+         strip_tac >> gvs[global_reserved_end_def])) >>
+  qexistsl_tac [`reserved`, `fmp`] >> asm_rewrite_tac[] >>
+  gvs[MAX_LE, Abbr `raw_budget`, Abbr `pre_budget`] >>
+  rw[raw_variant_def, gas_variant_def] >>
+  pop_assum (fn th =>
+    MAP_EVERY (fn proj => mp_tac (AP_TERM proj th))
+      [``venom_state_vs_initial_fmp``, ``venom_state_vs_fmp``, ``venom_state_vs_alloca_next``]) >>
+  simp[] >> rpt strip_tac >> gvs[]
 QED

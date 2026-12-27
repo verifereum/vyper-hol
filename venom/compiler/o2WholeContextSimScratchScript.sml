@@ -459,7 +459,7 @@ Proof
   metis_tac[rta_jump_pair]
 QED
 
-Triviality rta_block_pair_supply:
+Theorem rta_block_pair_supply:
   wf_function fn /\ ir_supply_covers_fn sp fn /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   lookup_block s.vs_current_bb (FST (rta_transform_function_supply sp fn)).fn_blocks = SOME bb' /\
@@ -505,7 +505,7 @@ Proof
   qpat_x_assum `_ \/ _` strip_assume_tac >> gvs[mk_iszero_inst_def, mk_assert_inst_def]
 QED
 
-Triviality rta_run_empty_revert:
+Theorem rta_run_empty_revert:
   is_revert_label fn u.vs_current_bb /\ ~u.vs_halted ==>
   run_blocks (SUC n) ctx fn u =
     Abort Revert_abort (revert_state (set_returndata [] (u with vs_inst_idx := 0)))
