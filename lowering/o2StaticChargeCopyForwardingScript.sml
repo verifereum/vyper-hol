@@ -108,61 +108,38 @@ Proof
   fs[ricf_block_edit_def] >> metis_tac[ricf_inst_edit_static_carry]
 QED
 
-Triviality ricf_block_fold_static_carry:
-  !indices start.
-    (!state idx.
-      P (SND state) ==>
-      P (SND (advance state idx)) /\
-      MAP (\i. i.inst_id) (SND (SND (advance state idx))).bb_instructions =
-        MAP (\i. i.inst_id) (SND (SND state)).bb_instructions /\
-      o2_static_list_carry (SND (SND state)).bb_instructions
-        (SND (SND (advance state idx))).bb_instructions) /\
-    P (SND start) ==>
-    P (SND (FOLDL advance start indices)) /\
-    MAP (\i. i.inst_id) (SND (SND (FOLDL advance start indices))).bb_instructions =
-      MAP (\i. i.inst_id) (SND (SND start)).bb_instructions /\
-    o2_static_list_carry (SND (SND start)).bb_instructions
-      (SND (SND (FOLDL advance start indices))).bb_instructions
-Proof
-  Induct >- simp[] >> pure_rewrite_tac[FOLDL] >> rpt gen_tac >> strip_tac >>
-  qpat_assum `!st idx. P (SND st) ==> _`
-    (qspecl_then [`start`, `h`] (fn th =>
-      qpat_assum `P (SND start)` (strip_assume_tac o MATCH_MP th))) >>
-  qpat_x_assum `!st. _ ==> P (SND (FOLDL advance st indices)) /\ _`
-    (qspec_then `advance start h` mp_tac) >>
-  impl_tac >- simp[] >>
-  strip_tac >> simp[] >> irule o2_static_list_carry_trans >>
-  goal_assum (drule_at Any) >> simp[]
-QED
-
 Triviality ricf_block_static_carry:
   ctx.icf_dfg = dfg_build_function (fn with fn_blocks := pre ++ [bb] ++ post) /\
   ALL_DISTINCT (MAP (\i. i.inst_id)
-    (fn_insts (fn with fn_blocks := pre ++ [bb] ++ post))) ==>
-  (FST (SND (ricf_pass_block rule ctx fn pre post bb))).icf_dfg =
-      dfg_build_function (fn with fn_blocks :=
-        pre ++ [SND (SND (ricf_pass_block rule ctx fn pre post bb))] ++ post) /\
-  MAP (\i. i.inst_id) (SND (SND (ricf_pass_block rule ctx fn pre post bb))).bb_instructions =
-    MAP (\i. i.inst_id) bb.bb_instructions /\
-  o2_static_list_carry bb.bb_instructions
-    (SND (SND (ricf_pass_block rule ctx fn pre post bb))).bb_instructions
+    (fn_insts (fn with fn_blocks := pre ++ [bb] ++ post))) /\
+  ricf_pass_block rule ctx fn pre post bb = SOME (changed,ctx',bb') ==>
+  ctx'.icf_dfg =
+    dfg_build_function (fn with fn_blocks := pre ++ [bb'] ++ post) /\
+  MAP (\i. i.inst_id) bb'.bb_instructions = MAP (\i. i.inst_id) bb.bb_instructions /\
+  o2_static_list_carry bb.bb_instructions bb'.bb_instructions
 Proof
-  simp[] >>
   strip_tac >>
+  qpat_x_assum `ricf_pass_block _ _ _ _ _ _ = _` mp_tac >>
   pure_rewrite_tac[ricf_pass_block_def, LET_THM] >> BETA_TAC >>
-  qmatch_goalsub_abbrev_tac `FOLDL advance _ _` >>
-  mp_tac (ricf_block_fold_static_carry
-    |> Q.ISPECL [`COUNT_LIST (LENGTH bb.bb_instructions)`, `(F,ctx:icf_ctx,bb:basic_block)`]
-    |> Q.INST [`advance` |-> `advance`, `P` |-> `\(c,b).
-      c.icf_dfg = dfg_build_function (fn with fn_blocks := pre ++ [b] ++ post) /\
-      ALL_DISTINCT (MAP (\i. i.inst_id)
-        (fn_insts (fn with fn_blocks := pre ++ [b] ++ post)))`]) >>
-  simp[] >> impl_tac
-  >- (rpt gen_tac >> PairCases_on `state` >> simp[Abbr `advance`] >>
-      IF_CASES_TAC >> simp[] >> IF_CASES_TAC >> simp[] >>
+  qmatch_goalsub_abbrev_tac `FOLDL advance start indices` >>
+  qabbrev_tac `ok = OPTION_ALL (\(_ : bool,c,b).
+    c.icf_dfg = dfg_build_function (fn with fn_blocks := pre ++ [b] ++ post) /\
+    MAP (\i. i.inst_id) b.bb_instructions = MAP (\i. i.inst_id) bb.bb_instructions /\
+    o2_static_list_carry bb.bb_instructions b.bb_instructions)` >>
+  qsuff_tac `ok (FOLDL advance start indices)` >- (strip_tac >> strip_tac >> fs[Abbr `ok`]) >>
+  qspecl_then [`ok`, `advance`, `advance`, `indices`, `start`]
+    mp_tac FOLDL_CONG_invariant >>
+  impl_tac >-
+    (simp[Abbr `ok`, Abbr `start`, Abbr `advance`, optionTheory.FORALL_OPTION, FORALL_PROD] >>
+      rpt strip_tac >>
+      qmatch_goalsub_rename_tac `ricf_try_forward rule state1 _ state2 idx` >>
+      IF_CASES_TAC >- simp[] >> IF_CASES_TAC >- simp[] >>
       Cases_on `ricf_try_forward rule state1
         (fn with fn_blocks := pre ++ [state2] ++ post) state2 idx` >> simp[] >>
-      PairCases_on `x` >> simp[] >> strip_tac >>
+      rename1 `ricf_try_forward _ _ _ _ _ = SOME attempt` >>
+      Cases_on `attempt` >> simp[] >>
+      rename1 `ricf_try_forward _ _ _ _ _ = SOME (SOME x)` >>
+      PairCases_on `x` >> simp[] >>
       qabbrev_tac `edit = <| rfe_rule := rule; rfe_ctx := state1;
         rfe_live_fn := fn with fn_blocks := pre ++ [state2] ++ post;
         rfe_index := idx; rfe_source := x0; rfe_sites := x1 |>` >>
@@ -170,49 +147,54 @@ Proof
       `MEM state2 (fn with fn_blocks := pre ++ [state2] ++ post).fn_blocks` by simp[] >>
       `edit.rfe_ctx.icf_dfg = dfg_build_function (fn with fn_blocks :=
         pre ++ [state2] ++ post)` by simp[Abbr `edit`] >>
-      drule_all ricf_live_event_static_carry >> strip_tac >>
-      mp_tac (Q.INST [`e` |-> `edit`, `bb` |-> `state2`] ricf_event_ids) >>
-      strip_tac >>
       `ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts
-         (fn with fn_blocks := pre ++ [ricf_event_apply edit state2] ++ post)))` by
+         (fn with fn_blocks := pre ++ [state2] ++ post)))` by
         fs[fn_insts_def, passSimulationProofsTheory.fn_insts_blocks_flat,
            MAP_APPEND, FLAT_APPEND] >>
-      fs[Abbr `edit`, ricf_event_apply_def, ricf_event_source_def]) >>
-  qabbrev_tac `result = FOLDL advance (F,ctx,bb) (COUNT_LIST (LENGTH bb.bb_instructions))` >>
-  PairCases_on `result` >>
+      drule_all ricf_live_event_static_carry >> strip_tac >>
+      mp_tac (Q.INST [`e` |-> `edit`, `bb` |-> `state2`] ricf_event_ids) >>
+      fs[Abbr `edit`, ricf_event_apply_def, ricf_event_source_def] >>
+      metis_tac[o2_static_list_carry_trans]) >>
   simp[]
 QED
 
 Overload ricf_advance[local] =
-  ``\rule fn (changed,ctx,acc) k.
-    let (c,ctx',bb') = ricf_pass_block rule ctx fn acc (DROP (k+1) fn.fn_blocks)
-      (EL k fn.fn_blocks) in
-    (changed \/ c,ctx',acc ++ [bb'])``
+  ``\rule fn acc k. OPTION_BIND acc (\(changed,ctx,bbs).
+      OPTION_MAP (\(c,ctx',bb'). (changed \/ c,ctx',bbs ++ [bb']))
+        (ricf_pass_block rule ctx fn bbs (DROP (k+1) fn.fn_blocks)
+          (EL k fn.fn_blocks)))``
 
 Triviality ricf_step_fold_static_carry:
-  !n k acc ctx changed result.
+  !n k acc ctx changed changed' ctx' bbs'.
     k + n = LENGTH fn.fn_blocks /\
     ctx.icf_dfg = dfg_build_function (fn with fn_blocks := acc ++ DROP k fn.fn_blocks) /\
     ALL_DISTINCT (MAP (\i. i.inst_id)
       (fn_insts (fn with fn_blocks := acc ++ DROP k fn.fn_blocks))) /\
-    FOLDL (ricf_advance rule fn) (changed,ctx,acc)
-      (GENLIST (\j. k+j) n) = result ==>
-    (FST (SND result)).icf_dfg =
-      dfg_build_function (fn with fn_blocks := SND (SND result)) /\
-    MAP (\i. i.inst_id) (fn_insts_blocks (SND (SND result))) =
+    FOLDL (ricf_advance rule fn) (SOME (changed,ctx,acc))
+      (GENLIST (\j. k+j) n) = SOME (changed',ctx',bbs') ==>
+    ctx'.icf_dfg = dfg_build_function (fn with fn_blocks := bbs') /\
+    MAP (\i. i.inst_id) (fn_insts_blocks bbs') =
       MAP (\i. i.inst_id) (fn_insts_blocks (acc ++ DROP k fn.fn_blocks)) /\
     o2_static_list_carry (fn_insts_blocks (acc ++ DROP k fn.fn_blocks))
-      (fn_insts_blocks (SND (SND result)))
+      (fn_insts_blocks bbs')
 Proof
+  `!is. FOLDL (ricf_advance rule fn) NONE is = NONE` by (Induct >> simp[]) >>
   Induct >- simp[] >>
   rpt gen_tac >> strip_tac >>
+  `GENLIST (\j. k + j) (SUC n) =
+     k :: GENLIST (\j. SUC k + j) n` by
+    (simp[GENLIST_CONS, combinTheory.o_DEF, ADD_CLAUSES] >>
+     simp[LIST_EQ_REWRITE, EL_GENLIST] >> decide_tac) >>
   `DROP k fn.fn_blocks = EL k fn.fn_blocks :: DROP (SUC k) fn.fn_blocks` by
     (irule DROP_CONS_EL >> decide_tac) >>
   Cases_on `ricf_pass_block rule ctx fn acc (DROP (k+1) fn.fn_blocks) (EL k fn.fn_blocks)` >>
-  PairCases_on `r` >>
-  rename1 `ricf_pass_block _ _ _ _ _ _ = (bc,next_ctx,new_bb)` >>
+  gvs[] >>
+  rename1 `ricf_pass_block _ _ _ _ _ _ = SOME result` >>
+  PairCases_on `result` >>
+  rename1 `ricf_pass_block _ _ _ _ _ _ = SOME (bc,next_ctx,new_bb)` >>
   mp_tac (Q.INST [`bb` |-> `EL k fn.fn_blocks`, `pre` |-> `acc`,
-    `post` |-> `DROP (k+1) fn.fn_blocks`] ricf_block_static_carry) >>
+    `post` |-> `DROP (k+1) fn.fn_blocks`, `ctx'` |-> `next_ctx`,
+    `changed` |-> `bc`, `bb'` |-> `new_bb`] ricf_block_static_carry) >>
   simp[GSYM ADD1] >> impl_tac >- (pure_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >> gvs[]) >> strip_tac >>
   `MAP (\i. i.inst_id) (fn_insts_blocks ((acc ++ [new_bb]) ++ DROP (SUC k) fn.fn_blocks)) =
      MAP (\i. i.inst_id) (fn_insts_blocks (acc ++ DROP k fn.fn_blocks))` by
@@ -222,14 +204,9 @@ Proof
     (simp[passSimulationProofsTheory.fn_insts_blocks_flat, MAP_APPEND, FLAT_APPEND] >>
      irule o2_static_list_carry_append >> simp[] >>
      irule o2_static_list_carry_append >> simp[]) >>
-  `GENLIST (\j. k + j) (SUC n) =
-     k :: GENLIST (\j. SUC k + j) n` by
-    (simp[GENLIST_CONS, combinTheory.o_DEF, ADD_CLAUSES] >>
-     simp[LIST_EQ_REWRITE, EL_GENLIST] >> decide_tac) >>
-  qpat_x_assum `FOLDL _ _ _ = result` mp_tac >> simp[] >>
-  strip_tac >>
   first_x_assum (qspecl_then
-    [`SUC k`, `acc ++ [new_bb]`, `next_ctx`, `changed \/ bc`, `result`] mp_tac) >>
+    [`SUC k`, `acc ++ [new_bb]`, `next_ctx`, `changed \/ bc`, `changed'`,
+     `ctx'`, `bbs'`] mp_tac) >>
   impl_tac
   >- (fs[fn_insts_def] >> pure_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >> rpt conj_tac >> gvs[] >> decide_tac) >>
   strip_tac >> simp[] >> irule o2_static_list_carry_trans >>
@@ -241,42 +218,53 @@ QED
 Triviality ricf_function_step_static_carry:
   ctx.icf_dfg = dfg_build_function fn /\
   ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn)) /\
-  ricf_function_step rule ctx fn = (changed,next_ctx,out) ==>
+  ricf_function_step rule ctx fn = SOME (changed,next_ctx,out) ==>
   next_ctx.icf_dfg = dfg_build_function out /\
   MAP (\i. i.inst_id) (fn_insts out) = MAP (\i. i.inst_id) (fn_insts fn) /\
   o2_static_list_carry (fn_insts fn) (fn_insts out)
 Proof
-  simp[ricf_function_step_def, LET_THM] >> pairarg_tac >> simp[] >>
+  simp[ricf_function_step_def, optionTheory.OPTION_MAP_EQ_SOME, FORALL_PROD] >>
   strip_tac >>
+  rename1 `FOLDL _ _ _ = SOME result` >> PairCases_on `result` >> gvs[] >>
+  rename1 `FOLDL _ _ _ = SOME (changed,next_ctx,new_blocks)` >>
   `GENLIST (\j. 0 + j) (LENGTH fn.fn_blocks) = COUNT_LIST (LENGTH fn.fn_blocks)` by
     simp[COUNT_LIST_GENLIST, LIST_EQ_REWRITE, EL_GENLIST, combinTheory.I_THM] >>
   mp_tac (Q.SPECL [`LENGTH fn.fn_blocks`, `0`, `[]:basic_block list`,
-    `ctx:icf_ctx`, `F`, `(changed',ctx',new_blocks)`] ricf_step_fold_static_carry) >>
+    `ctx:icf_ctx`, `F`, `changed`, `next_ctx`, `new_blocks`]
+    ricf_step_fold_static_carry) >>
   gvs[fn_insts_def]
 QED
 
 Theorem ricf_transform_static_carry:
-  ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn)) ==>
-  o2_static_list_carry (fn_insts fn) (fn_insts (ricf_transform_function rule meta fns rma fn))
+  ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn)) /\
+  ricf_transform_function rule meta fns rma fn = SOME fn' ==>
+  o2_static_list_carry (fn_insts fn) (fn_insts fn')
 Proof
-  strip_tac >> simp[ricf_transform_function_def] >>
-  qmatch_goalsub_abbrev_tac `OWHILE G step_fn (T, ctx0, fn)` >>
-  Cases_on `OWHILE G step_fn (T, ctx0, fn)` >> simp[] >>
-  PairCases_on `x` >> simp[] >>
+  strip_tac >>
+  qpat_x_assum `ricf_transform_function _ _ _ _ _ = _` mp_tac >>
+  simp[ricf_transform_function_def] >>
+  qmatch_goalsub_abbrev_tac `OWHILE G step_fn start` >>
+  Cases_on `OWHILE G step_fn start` >> simp[] >>
+  rename1 `OWHILE G step_fn start = SOME result` >>
+  Cases_on `result` >> simp[] >>
+  rename1 `OWHILE G step_fn start = SOME (SOME final)` >>
+  PairCases_on `final` >> simp[] >>
   mp_tac (WhileTheory.OWHILE_INV_IND
-    |> INST_TYPE [alpha |-> ``:bool # icf_ctx # ir_function``]
-    |> Q.INST [`P` |-> `\(changed, ctx, cur).
+    |> INST_TYPE [alpha |-> ``:(bool # icf_ctx # ir_function) option``]
+    |> Q.INST [`P` |-> `OPTION_ALL (\(changed, ctx, cur).
       ctx.icf_dfg = dfg_build_function cur /\
       MAP (\i. i.inst_id) (fn_insts cur) = MAP (\i. i.inst_id) (fn_insts fn) /\
-      o2_static_list_carry (fn_insts fn) (fn_insts cur)`]
-    |> Q.SPECL [`G`, `step_fn`, `(T,ctx0,fn)`]) >>
+      o2_static_list_carry (fn_insts fn) (fn_insts cur))`]
+    |> Q.SPECL [`G`, `step_fn`, `start`]) >>
   impl_tac
-  >- (simp[Abbr `ctx0`, icf_build_ctx_def] >> rpt strip_tac >>
-      PairCases_on `x` >> fs[Abbr `step_fn`] >>
-      rename1 `cur_ctx.icf_dfg = dfg_build_function cur` >>
+  >- (simp[Abbr `start`, icf_build_ctx_def, Abbr `step_fn`,
+           optionTheory.FORALL_OPTION, FORALL_PROD] >> rpt strip_tac >>
+      qmatch_goalsub_rename_tac `ricf_function_step rule cur_ctx cur` >>
       `ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts cur))` by simp[] >>
-      Cases_on `ricf_function_step rule cur_ctx cur` >> PairCases_on `r` >>
-      simp[] >> drule_all ricf_function_step_static_carry >>
-      simp[] >> metis_tac[o2_static_list_carry_trans]) >>
-  disch_then (qspec_then `(x0,x1,x2)` mp_tac) >> simp[]
+      Cases_on `ricf_function_step rule cur_ctx cur` >> simp[] >>
+      rename1 `ricf_function_step _ _ _ = SOME next` >>
+      PairCases_on `next` >> simp[] >>
+      drule_all ricf_function_step_static_carry >> simp[] >>
+      metis_tac[o2_static_list_carry_trans]) >>
+  disch_then (qspec_then `SOME (final0,final1,final2)` mp_tac) >> simp[]
 QED
