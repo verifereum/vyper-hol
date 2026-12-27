@@ -4900,7 +4900,7 @@ Proof
   CASE_TAC >> simp[]
 QED
 
-Triviality ao_chunk_lookup_frame:
+Theorem ao_chunk_lookup_frame:
   !xs k ctx s t.
     ao_cmp_exec_chunk k ctx xs s = OK t /\
     EVERY (\i. ~MEM x i.inst_outputs) xs ==>
