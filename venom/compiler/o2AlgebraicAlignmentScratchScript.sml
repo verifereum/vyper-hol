@@ -1262,6 +1262,121 @@ Proof
 QED
 
 
+Triviality ao_aligned_last_selected:
+  fn_inst_ids_distinct fn /\ fn_inst_ids_distinct mid /\
+  MEM i (fn_insts fn) /\ MEM inst (fn_insts fn) /\ inst.inst_id = id /\
+  is_comparator inst.inst_opcode /\
+  MEM j (fn_insts mid) /\ j.inst_id = i.inst_id /\
+  ^fresh_names /\ out = ao_visit_out fn g lbl idx fr inst /\
+  set out SUBSET set (fn_insts mid) /\
+  (!c. MEM c out /\ is_comparator c.inst_opcode ==>
+       out = [c] /\ c.inst_id = id /\ c.inst_outputs = inst.inst_outputs) /\
+  ao_cmp_flip_scan (dfg_build_function mid) out = (flips,removes,inserts) /\
+  ALOOKUP flips j.inst_id = SOME action ==>
+  ?k. ao_cmp_flip_apply_inst flips removes named j = [k] /\
+      ao_image_by I fn D i k
+Proof
+  strip_tac >> PairCases_on `action` >>
+  drule_then assume_tac alistTheory.ALOOKUP_MEM >>
+  drule_all_then strip_assume_tac algebraicOptCmpScanProofsTheory.ao_cmp_flip_scan_flip_origin >>
+  rename1 `MEM c out` >>
+  `out = [c] /\ c.inst_id = id /\ c.inst_outputs = inst.inst_outputs` by metis_tac[] >>
+  `MEM c (fn_insts mid)` by metis_tac[SUBSET_DEF, MEM] >>
+  `j = c /\ i = inst` by metis_tac[venomFnInstsProofsTheory.fn_insts_id_unique] >>
+  asm_simp_tac (srw_ss()) [ao_cmp_flip_apply_inst_def] >>
+  qexistsl_tac [`g`,`lbl`,`idx`,`fr`,`inst`] >>
+  `LAST (ao_visit_out fn g lbl idx fr inst) = c` by metis_tac[LAST_DEF] >>
+  asm_simp_tac (srw_ss()) [comparator_offset_identity] >>
+  disj2_tac >> qexistsl_tac [`action2`,`w`] >> simp[]
+QED
+
+Triviality ao_aligned_last_assert:
+  fn_inst_ids_distinct mid /\ MEM j (fn_insts mid) /\
+  set out SUBSET set (fn_insts mid) /\ ir_supply_inst_ok t /\
+  ao_cmp_flip_scan (dfg_build_function mid) out = (flips,removes,inserts) /\
+  ao_name_inserts_supply t inserts = (named,supply') /\
+  ALOOKUP named j.inst_id = SOME (v,n,z) /\ v NOTIN D /\
+  MEM v (fn_ir_vars fn) /\ n NOTIN set (fn_ir_inst_ids fn) /\
+  z NOTIN set (fn_ir_vars fn) /\
+  (if waiting then ao_flipped_reader fn D (ao_handle_offset_inst i) j
+   else ao_image_by I fn D i j) ==>
+  ?u k. ao_cmp_flip_apply_inst flips removes named j = [u;k] /\
+    ao_inserted fn D u /\ (u.inst_opcode = ISZERO ==> LENGTH u.inst_operands = 1) /\
+    (!w. w IN D ==> ~MEM (Var w) u.inst_operands) /\
+    (if waiting then ao_flipped_reader fn D (ao_handle_offset_inst i) k
+     else ao_image_by I fn D i k)
+Proof
+  disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  `ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts mid))` by
+    fs[algebraicOptSupplyProofsTheory.ao_fn_inst_ids_distinct_alt] >>
+  drule_all_then strip_assume_tac algebraicOptCmpCoherenceProofsTheory.ao_cmp_insert_apply >>
+  drule_all_then strip_assume_tac algebraicOptCmpCoherenceProofsTheory.ao_cmp_named_lookup >>
+  drule_all_then strip_assume_tac algebraicOptCmpCoherenceProofsTheory.ao_cmp_insert_lookup_cert >>
+  `MEM (Var v) j.inst_operands` by
+    (mp_tac (Q.SPECL [`mid`,`v`,`j`] dfgAnalysisPropsTheory.dfg_build_function_uses_sound) >>
+     fs[algebraicOptCmpScanProofsTheory.ao_cmp_source_def, MEM_operand_vars_eq_Var]) >>
+  `!x. ao_flipped_reader fn D x j ==> j = x` by
+    (rpt strip_tac >> gvs[]) >>
+  asm_simp_tac (srw_ss()) [ao_inserted_def, is_pointer_preserving_op_def] >>
+  qpat_x_assum `if waiting then _ else _` mp_tac >> Cases_on `waiting` >>
+  simp_tac (srw_ss()) [] >> disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC)
+  >- (`j = ao_handle_offset_inst i` by
+        (qpat_assum `!x. ao_flipped_reader fn D x j ==> _` match_mp_tac >>
+         first_assum ACCEPT_TAC) >>
+      disj2_tac >> disj2_tac >> qexists_tac `z` >> gvs[]) >>
+  qpat_x_assum `?h lbl idx fr _. _`
+    (REPEAT_TCL CHOOSE_THEN (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC)) >>
+  rename1 `ao_flipped_reader fn D (ao_handle_offset_inst i) prior` >>
+  qexistsl_tac [`h`,`lbl`,`idx`,`fr`,`prior`] >> asm_simp_tac (srw_ss()) [] >>
+  qpat_x_assum `ao_flipped_reader fn D (LAST _) j \/ _` DISJ_CASES_TAC
+  >- (`j = LAST (ao_visit_out fn h lbl idx fr prior)` by
+        (qpat_assum `!x. ao_flipped_reader fn D x j ==> _` match_mp_tac >>
+         first_assum ACCEPT_TAC) >>
+      disj1_tac >> disj2_tac >> disj2_tac >> qexists_tac `z` >> gvs[]) >>
+  pop_assum strip_assume_tac >>
+  qpat_assum `j = _` (mp_tac o AP_TERM ``\u:instruction. u.inst_opcode``) >>
+  simp_tac (srw_ss()) [] >>
+  disch_then (assume_tac o SYM) >>
+  drule algebraicOptWfProofsTheory.ao_flip_comparison_comparator >>
+  asm_simp_tac (srw_ss()) [is_comparator_def]
+QED
+
+Triviality ao_aligned_last_unselected:
+  ALOOKUP flips j.inst_id = NONE /\ ALOOKUP named j.inst_id = NONE /\
+  (MEM j.inst_id removes ==>
+    j.inst_opcode = ISZERO /\ ?v. v NOTIN D /\ j.inst_operands = [Var v]) /\
+  (if waiting then ao_flipped_reader fn D (ao_handle_offset_inst i) j
+   else ao_image_by I fn D i j) ==>
+  ?k. ao_cmp_flip_apply_inst flips removes named j = [k] /\
+    (if waiting then ao_flipped_reader fn D (ao_handle_offset_inst i) k
+     else ao_image_by I fn D i k)
+Proof
+  disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  reverse (Cases_on `MEM j.inst_id removes`) >>
+  asm_simp_tac (srw_ss()) [ao_cmp_flip_apply_inst_def]
+  >- (qpat_assum `if waiting then _ else _` mp_tac >> simp_tac (srw_ss()) []) >>
+  qpat_x_assum `MEM j.inst_id removes ==> _` (drule_then strip_assume_tac) >>
+  `!x. ao_flipped_reader fn D x j ==> j = x` by (rpt strip_tac >> gvs[]) >>
+  qpat_x_assum `if waiting then _ else _` mp_tac >> Cases_on `waiting` >>
+  simp_tac (srw_ss()) [] >> disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC)
+  >- (`j = ao_handle_offset_inst i` by
+        (qpat_assum `!x. ao_flipped_reader fn D x j ==> _` match_mp_tac >> first_assum ACCEPT_TAC) >>
+      disj2_tac >> gvs[]) >>
+  qpat_x_assum `?h lbl idx fr _. _`
+    (REPEAT_TCL CHOOSE_THEN (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC)) >>
+  rename1 `ao_flipped_reader fn D (ao_handle_offset_inst i) prior` >>
+  qexistsl_tac [`h`,`lbl`,`idx`,`fr`,`prior`] >> asm_simp_tac (srw_ss()) [] >>
+  qpat_x_assum `ao_flipped_reader fn D (LAST _) j \/ _` DISJ_CASES_TAC
+  >- (`j = LAST (ao_visit_out fn h lbl idx fr prior)` by
+        (qpat_assum `!x. ao_flipped_reader fn D x j ==> _` match_mp_tac >> first_assum ACCEPT_TAC) >>
+      disj1_tac >> disj2_tac >> gvs[]) >>
+  pop_assum strip_assume_tac >>
+  qpat_assum `j = _` (mp_tac o AP_TERM ``\u:instruction. u.inst_opcode``) >>
+  simp_tac (srw_ss()) [] >> disch_then (assume_tac o SYM) >>
+  drule algebraicOptWfProofsTheory.ao_flip_comparison_comparator >>
+  asm_simp_tac (srw_ss()) [is_comparator_def]
+QED
+
 (* The alignment of fn and g.  The part on positions says of ao_pairing what
    the alignment of a pass that only inserts says of its pairing
    (rta_transform_function_partition_alignment): the two ends, and that an
