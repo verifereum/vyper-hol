@@ -5377,7 +5377,19 @@ QED
 Triviality ao_restore_writer_exclusion:
   ^ao_restore_case ==> ^ao_restore_writer
 Proof
-  cheat
+  strip_tac >>
+  drule_all makeSsaRestoreCarryScratchTheory.restore_aligned_block_map >> strip_tac >>
+  `MEM (B oa) g.fn_blocks` by metis_tac[] >>
+  qx_genl_tac [`dst`,`k`] >>
+  disch_then (CONJUNCTS_THEN2 ASSUME_TAC (CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC)) >>
+  disch_tac >>
+  `MEM v (EL a' (B oa).bb_instructions).inst_outputs` by
+    (qpat_assum `(EL a' (B oa).bb_instructions).inst_outputs = [v]` (fn th => simp[NoAsms,th])) >>
+  mp_tac (Q.SPECL [`g`,`(B:basic_block -> basic_block) oa`,`a':num`,`dst`,`k:num`,`v:string`]
+    removeUnusedProofsTheory.ssa_form_position) >>
+  impl_tac >- (rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
+  qpat_assum `dst <> B oa \/ k <> a'` mp_tac >>
+  POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]
 QED
 
 Triviality ao_restore_phi_exclusion:
