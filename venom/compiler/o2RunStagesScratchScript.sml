@@ -657,10 +657,73 @@ QED
      supply part (2026-12-19 walk step ruling), which threads
      ir_supply_inst_ok from the initial supply through every step;
    - outputs unset at entry: every frame starts with no variables. *)
+Theorem ao_stage_fmp_free:
+  ^(mk_imp (fst (dest_imp ao_run_stage_term),
+      ``EVERY (\f. f.fn_eom = NONE) C'.ctx_functions /\ fmp_free_ctx C'``))
+Proof
+  strip_tac >>
+  qpat_x_assum `LIST_REL (\f g. ?unit s out. _ /\ ir_supply_inst_ok s /\ _) _ _` (K ALL_TAC) >>
+  fs[src_inv_of_def, ctx_pass_stage_def, fmp_free_ctx_def, EVERY_MEM,
+     fnScheduleContextShapeTheory.o1_ctx_shape_at_components] >>
+  `!g. MEM g C'.ctx_functions ==>
+       g.fn_eom = NONE /\ g.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok g` by
+    (gen_tac >> disch_tac >>
+     drule_all_then strip_assume_tac LIST_REL_MEM_IMP_R >>
+     pop_assum mp_tac >> BETA_TAC >> strip_tac >>
+     rename1 `fn_pass_step _ _ observed s f out` >>
+     `o1_fn_shape_at ShapeO2 observed.cu_context f` by
+       (qpat_assum `!f. MEM f C.ctx_functions ==> o1_fn_shape_at _ _ f`
+          (drule_then assume_tac) >>
+        mp_tac (Q.INST [`ctx'` |-> `observed.cu_context`, `ctx` |-> `C`, `shape` |-> `ShapeO2`, `fn` |-> `f`]
+          fnScheduleContextShapeTheory.o1_fn_shape_at_ctx_eq) >> simp[]) >>
+     `ssa_form f` by
+       (qpat_assum `!f. MEM f C.ctx_functions ==> o2_fn_row_djmp_inv j f` (drule_then mp_tac) >>
+        Cases_on `j = 4` >> fs[MEM, o2_fn_row_djmp_inv_def, o2_fn_row_def, wf_ssa_def]) >>
+     qpat_assum `!f. MEM f C.ctx_functions ==> f.fn_eom = NONE` (drule_then assume_tac) >>
+     qpat_assum `!f. MEM f C.ctx_functions ==> f.fn_fmp_signature = NONE /\ _`
+       (drule_then strip_assume_tac) >>
+     drule_all_then assume_tac (SPEC_ALL o2RowAlgebraicFmpTheory.o2_algebraic_opt_pre_fmp_syntax_ok) >>
+     `?t. ao_transform_function_supply s f = (g,t)` by
+       (Cases_on `ao_transform_function_supply s f` >>
+        gvs[fn_pass_step_def, execute_configured_fn_pass_def, fn_pass_output_def]) >>
+     pop_assum mp_tac >> simp[algebraicOptDefsTheory.ao_transform_function_supply_def] >> CASE_TAC >> strip_tac >>
+     drule_then strip_assume_tac algebraicOptSsaCmpProofsTheory.ao_visit_fold_fields >>
+     gvs[algebraicOptDefsTheory.ao_post_flip_cmp_function_def, ir_function_accfupds] >>
+     qpat_assum `_ = out.fpo_function` (ONCE_REWRITE_TAC o single o GSYM) >> simp[]) >>
+  conj_tac >> gen_tac >> disch_tac >> first_x_assum drule >> simp[]
+QED
+
+Theorem ao_stage_memory:
+  ^(mk_imp (fst (dest_imp ao_run_stage_term),
+      ``mem_inv raw_mem_ok C' vs /\ mem_inv dload_offset_ok C' vs /\
+        mem_inv dload_headroom_ok C' vs``))
+Proof
+  cheat
+QED
+
+Theorem ao_stage_pointer:
+  ^(mk_imp (fst (dest_imp ao_run_stage_term),
+      ``?lo. fixed_region_reserved lo C' /\ ptr_discipline_of F o2_ptr_ok lo C' vs``))
+Proof
+  cheat
+QED
+
+Theorem ao_taint_within:
+  ^(mk_imp (fst (dest_imp ao_run_stage_term), ``taint_within F D C' vs``))
+Proof
+  cheat
+QED
+
 Theorem ao_run_stage_src_inv:
   ^(mk_imp (fst (dest_imp ao_run_stage_term), ``src_inv_of F o2_ptr_ok D C' vs``))
 Proof
-  cheat
+  strip_tac >>
+  mp_tac ao_stage_fmp_free >> impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  mp_tac ao_stage_memory >> impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  mp_tac ao_stage_pointer >> impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  mp_tac ao_taint_within >> impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  `reserved_intervals_wf C'.ctx_global_reserved` by fs[ctx_pass_stage_def, src_inv_of_def] >>
+  asm_rewrite_tac[src_inv_of_def] >> qexists_tac `lo` >> asm_rewrite_tac[]
 QED
 
 Theorem ao_run_stage:
