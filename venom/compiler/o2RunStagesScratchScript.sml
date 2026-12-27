@@ -2624,6 +2624,58 @@ Proof
   asm_simp_tac bool_ss [FILTER_APPEND, LENGTH_APPEND]
 QED
 
+Triviality ao_cmp_flip_apply_inst_opcode_count:
+  (!opc w op. ALOOKUP flips inst.inst_id = SOME (opc,w,op) ==>
+    is_comparator inst.inst_opcode /\ is_comparator opc) /\
+  (MEM inst.inst_id removes ==> inst.inst_opcode = ISZERO) /\
+  (!out id v. ALOOKUP named inst.inst_id = SOME (out,id,v) ==> inst.inst_opcode = ASSERT) /\
+  ~is_comparator opc /\ opc <> ISZERO /\ opc <> ASSIGN ==>
+  LENGTH (FILTER (\j. j.inst_opcode = opc)
+    (ao_cmp_flip_apply_inst flips removes named inst)) =
+  LENGTH (FILTER (\j. j.inst_opcode = opc) [inst])
+Proof
+  strip_tac >>
+  simp[algebraicOptDefsTheory.ao_cmp_flip_apply_inst_def] >>
+  rpt CASE_TAC >> gvs[] >> metis_tac[]
+QED
+
+Triviality ao_chunk_filter_count:
+  !xs. (!i. MEM i xs ==> LENGTH (FILTER P (m i)) = LENGTH (FILTER P [i])) ==>
+    LENGTH (FILTER P (FLAT (MAP m xs))) = LENGTH (FILTER P xs)
+Proof
+  Induct >> simp[FILTER_APPEND] >> rpt strip_tac >>
+  Cases_on `P h` >> fs[] >> metis_tac[]
+QED
+
+Triviality ao_flip_user_param_count:
+  fn_inst_ids_distinct g /\ set out SUBSET set (fn_insts g) /\
+  ao_cmp_flip_function_supply (dfg_build_function g) s out g = (g',s') ==>
+  LENGTH (fn_user_param_insts g') = LENGTH (fn_user_param_insts g)
+Proof
+  strip_tac >>
+  drule_then strip_assume_tac algebraicOptSsaCmpProofsTheory.ao_cmp_flip_function_supply_cases
+  >- simp[] >>
+  drule_all_then strip_assume_tac algebraicOptWfProofsTheory.ao_cmp_flip_scan_lookup_safety >>
+  `!i out id v. MEM i (fn_insts g) /\ ALOOKUP named i.inst_id = SOME (out,id,v) ==>
+     i.inst_opcode = ASSERT` by
+    (rpt strip_tac >>
+     `MEM i.inst_id (MAP FST inserts)` by
+       metis_tac[algebraicOptSupplyProofsTheory.ao_name_inserts_supply_lookup_key] >>
+     Cases_on `ALOOKUP inserts i.inst_id` >> fs[alistTheory.ALOOKUP_NONE] >>
+     PairCases_on `x` >> metis_tac[]) >>
+  `!i. MEM i (fn_insts g) ==>
+    LENGTH (FILTER (\j. j.inst_opcode = PARAM)
+      (ao_cmp_flip_apply_inst flips removes named i)) =
+    LENGTH (FILTER (\j. j.inst_opcode = PARAM) [i])` by
+    (rpt strip_tac >> irule ao_cmp_flip_apply_inst_opcode_count >>
+     simp[is_comparator_def] >> metis_tac[is_comparator_def]) >>
+  Cases_on `g.fn_blocks` >>
+  simp[callLayoutDefsTheory.fn_user_param_insts_def,
+       callLayoutDefsTheory.fn_entry_insts_def, entry_block_def] >>
+  irule ao_chunk_filter_count >> rpt strip_tac >>
+  first_x_assum irule >> metis_tac[MEM_fn_insts, MEM]
+QED
+
 Triviality ao_flip_dalloca_absent:
   EVERY (\i. i.inst_opcode <> DALLOCA) (fn_insts g) /\
   ao_cmp_flip_function_supply dfg s out g = (g',s') ==>
@@ -2741,12 +2793,79 @@ Proof
   metis_tac[arithmeticTheory.LESS_EQ_TRANS]
 QED
 
+Triviality ao_visit_user_param_count:
+  fn_inst_ids_distinct g /\ EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts g) /\
+  EVERY inst_wf (fn_insts g) /\
+  ao_visit ra targets (g,s) p = (g',s') ==>
+  LENGTH (fn_user_param_insts g') = LENGTH (fn_user_param_insts g)
+Proof
+  strip_tac >> PairCases_on `p` >>
+  Cases_on `FIND (\i. i.inst_id = p2) (fn_insts g)` >- gvs[algebraicOptDefsTheory.ao_visit_def] >>
+  rename1 `FIND _ _ = SOME i` >> Cases_on `ao_alloc_fresh s` >>
+  rename1 `ao_alloc_fresh s = (fr,next)` >>
+  qabbrev_tac `live = ao_live_targets (dfg_build_function g) targets` >>
+  qabbrev_tac `out = ao_transform_inst
+    (dfg_build_function (ao_put p2 [ao_resolve_iszero_inst live i] g)) ra p0 p1 live fr i` >>
+  qabbrev_tac `put = ao_put p2 out g` >>
+  imp_res_tac venomInstTheory.FIND_MEM >> imp_res_tac venomInstTheory.FIND_P >>
+  `inst_wf i` by fs[EVERY_MEM] >>
+  `set out SUBSET set (fn_insts put)` by (simp[Abbr `put`, SUBSET_DEF] >> metis_tac[algebraicOptFoldStepScratchTheory.ao_put_member]) >>
+  drule_then (assume_tac o CONJUNCT1) algebraicOptSupplyProofsTheory.ao_alloc_fresh_props >>
+  `fn_inst_ids_distinct put` by
+    (simp[Abbr `put`] >> irule algebraicOptShapeProofsTheory.ao_put_ids_distinct >> simp[] >>
+     qexistsl_tac [`fr`,`s`,`next`] >> simp[Abbr `out`, algebraicOptShapeProofsTheory.ao_transform_inst_layout]) >>
+  `ao_cmp_flip_function_supply (dfg_build_function put) next out put = (g',s')` by
+    (gvs[algebraicOptDefsTheory.ao_visit_def, Abbr `put`, Abbr `out`, Abbr `live`] >>
+     metis_tac[algebraicOptCmpScanProofsTheory.ao_visit_flip_dfg]) >>
+  drule_all_then assume_tac ao_flip_user_param_count >>
+  `LENGTH (fn_user_param_insts put) = LENGTH (fn_user_param_insts g)` suffices_by metis_tac[] >>
+  Cases_on `g.fn_blocks` >>
+  simp[Abbr `put`, algebraicOptDefsTheory.ao_put_def, callLayoutDefsTheory.fn_user_param_insts_def,
+       callLayoutDefsTheory.fn_entry_insts_def, entry_block_def] >>
+  irule ao_chunk_filter_count >> rpt strip_tac >> rename1 `MEM u _` >>
+  Cases_on `u.inst_id = p2` >> simp[] >>
+  `MEM u (fn_insts g)` by metis_tac[MEM_fn_insts, MEM] >>
+  `u = i` by metis_tac[venomFnInstsProofsTheory.fn_insts_id_unique] >>
+  mp_tac (Q.INST [`opc` |-> `PARAM`, `dfg` |-> `dfg_build_function (ao_put p2 [ao_resolve_iszero_inst live i] g)`,
+    `lbl` |-> `p0`, `idx` |-> `p1`] ao_chunk_opcode_count) >> simp[Abbr `out`]
+QED
+
 Triviality ao_fn_user_param_count:
   o1_fn_shape_at ShapeO2 C f /\
   fn_pass_step rpolicy (CFP_Simple VP_AlgebraicOptimization) observed s f out ==>
   LENGTH (fn_user_param_insts out.fpo_function) = LENGTH (fn_user_param_insts f)
 Proof
-  cheat
+  strip_tac >> drule lowerDloadPtrStaticTheory.fn_pass_step_input_covers_fn >> strip_tac >>
+  `wf_function f /\ fn_inst_wf f` by fs[o1_fn_shape_at_def] >>
+  qabbrev_tac `f0 = ao_offset_function f` >>
+  `fn_insts f0 = MAP ao_handle_offset_inst (fn_insts f)` by simp[Abbr `f0`, algebraicOptMainShapeProofsTheory.ao_offset_function_insts] >>
+  `!i. (ao_handle_offset_inst i).inst_opcode = PARAM <=> i.inst_opcode = PARAM` by
+    (gen_tac >> simp[algebraicOptDefsTheory.ao_handle_offset_inst_def] >> rpt CASE_TAC >> gvs[]) >>
+  `LENGTH (fn_user_param_insts f0) = LENGTH (fn_user_param_insts f)` by
+    (Cases_on `f.fn_blocks` >> simp[Abbr `f0`, callLayoutDefsTheory.fn_user_param_insts_def,
+       callLayoutDefsTheory.fn_entry_insts_def, entry_block_def, rich_listTheory.FILTER_MAP, combinTheory.o_DEF]) >>
+  Cases_on `FOLDL (ao_visit (range_analyze f) (ao_compute_fn_iszero_targets f0)) (f0,s) (ao_places f0)` >>
+  rename1 `FOLDL _ _ _ = (mid,t)` >>
+  `out.fpo_function = ao_post_flip_cmp_function mid` by
+    gvs[fn_pass_step_def, execute_configured_fn_pass_def, fn_pass_output_def, algebraicOptDefsTheory.ao_transform_function_supply_def, Abbr `f0`] >>
+  `LENGTH (fn_user_param_insts mid) = LENGTH (fn_user_param_insts f0)` by
+    (mp_tac (Q.SPECL [`ao_places f0`,`f0`,`s`,`mid`,`t`] (Q.INST
+       [`Q` |-> `\ps g s. EVERY inst_wf (fn_insts g) /\ LENGTH (fn_user_param_insts g) = LENGTH (fn_user_param_insts f0)`,
+        `ra` |-> `range_analyze f`,`targets` |-> `ao_compute_fn_iszero_targets f0`]
+       algebraicOptShapeProofsTheory.ao_fold_ids)) >> impl_tac >- (simp_tac bool_ss [] >> conj_tac
+     >- (rpt strip_tac >> drule_all_then strip_assume_tac ao_visit_opcode_counts >>
+         drule_all_then assume_tac ao_visit_user_param_count >> metis_tac[]) >>
+     simp[EVERY_MAP, MAP_MAP_o, combinTheory.o_DEF, algebraicOptShapeProofsTheory.ao_handle_offset_inst_shape,
+          algebraicOptSupplyProofsTheory.ao_fn_inst_ids_distinct_alt, algebraicOptSupplyProofsTheory.ao_initial_inst_ids_distinct] >>
+     imp_res_tac algebraicOptSupplyProofsTheory.ao_initial_inst_id_bound >>
+     fs[EVERY_MAP, algebraicOptShapeProofsTheory.ao_handle_offset_inst_shape, fn_inst_wf_def, EVERY_MEM] >>
+     metis_tac[algebraicOptMainShapeProofsTheory.ao_handle_offset_inst_wf, venomFnInstsProofsTheory.fn_insts_mem_block]) >> simp[]) >>
+  `!i. (ao_post_flip_cmp_inst i).inst_opcode = PARAM <=> i.inst_opcode = PARAM` by
+    (gen_tac >> mp_tac (Q.INST [`i` |-> `i`] o2AlgebraicAlignmentScratchTheory.ao_post_flip_cmp_inst_operands) >>
+     Cases_on `is_comparator i.inst_opcode` >> simp[] >> strip_tac >> fs[is_comparator_def]) >>
+  Cases_on `mid.fn_blocks` >>
+  gvs[algebraicOptDefsTheory.ao_post_flip_cmp_function_def, callLayoutDefsTheory.fn_user_param_insts_def,
+      callLayoutDefsTheory.fn_entry_insts_def, entry_block_def, rich_listTheory.FILTER_MAP, combinTheory.o_DEF]
 QED
 
 Triviality ao_ctx_opcode_counts:
