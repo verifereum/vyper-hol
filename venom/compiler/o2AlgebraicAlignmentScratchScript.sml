@@ -331,7 +331,24 @@ Theorem ao_fold_aligned_start:
   wf_function fn /\ ir_supply_covers_fn s fn /\ ir_supply_inst_ok s ==>
   ao_fold_aligned fn D (ao_places ^offsets) ^offsets s
 Proof
-  cheat
+  strip_tac >>
+  simp[ao_fold_aligned_def, LIST_REL_MAP2] >> rpt conj_tac
+  >- (`wf_function ^offsets` by
+        (irule algebraicOptOffsetProofsTheory.ao_offset_function_well_formed >>
+         qexists_tac `fn` >> simp[]) >> fs[wf_function_def])
+  >- (irule algebraicOptOffsetProofsTheory.ao_offset_function_coverage >>
+      qexists_tac `fn` >> simp[]) >>
+  irule LIST_REL_refl >> simp[] >> rpt strip_tac >>
+  qexists_tac `MAP (\i. [ao_handle_offset_inst i]) x.bb_instructions` >>
+  simp[LIST_REL_MAP2, ao_places_ids,
+       algebraicOptMainShapeProofsTheory.ao_offset_blocks_insts, fn_insts_def,
+       MAP_MAP_o, combinTheory.o_DEF, ao_handle_offset_inst_shape] >>
+  `!xs. FLAT (MAP (\i. [ao_handle_offset_inst i]) xs) = MAP ao_handle_offset_inst xs` by
+    (Induct >> simp[]) >>
+  simp[] >> irule LIST_REL_refl >> simp[] >> rpt strip_tac >>
+  rename1 `MEM i x.bb_instructions` >> `MEM i (fn_insts_blocks fn.fn_blocks)` by
+    (simp[unitShapeDefsTheory.MEM_fn_insts_blocks_iff] >> qexists_tac `x` >> simp[]) >>
+  disj1_tac >> simp[MEM_MAP] >> qexists_tac `i` >> simp[]
 QED
 
 (* One visit, at the instruction inst of g. *)
@@ -571,6 +588,25 @@ Proof
     (ACCEPT_TAC o SIMP_RULE bool_ss [ASSUME ``n < LENGTH (xs:instruction list)``]))
 QED
 
+Triviality ao_aligned_waiting_find:
+  ao_fold_aligned fn D rest g supply /\ MEM id (MAP (SND o SND) rest) /\
+  MEM i (fn_insts fn) /\ i.inst_id = id ==>
+  ?inst. FIND (\j. j.inst_id = id) (fn_insts g) = SOME inst
+Proof
+  simp[ao_fold_aligned_def, fn_insts_def, unitShapeDefsTheory.MEM_fn_insts_blocks_iff] >>
+  rpt strip_tac >> drule_all LIST_REL_MEM_IMP >> simp[] >> strip_tac >>
+  drule_all LIST_REL_MEM_IMP >> simp[] >> strip_tac >>
+  rename1 `chunk = front ++ [j]` >> rename1 `MEM b g.fn_blocks` >>
+  `j.inst_id = id` by fs[ao_handle_offset_inst_shape] >>
+  `MEM j (fn_insts_blocks g.fn_blocks)` by
+    (simp[unitShapeDefsTheory.MEM_fn_insts_blocks_iff] >> qexists_tac `b` >>
+     simp[MEM_FLAT] >> qexists_tac `chunk` >> simp[]) >>
+  Cases_on `FIND (\u. u.inst_id = id) (fn_insts_blocks g.fn_blocks)` >> simp[] >>
+  qpat_x_assum `FIND _ _ = NONE` mp_tac >>
+  simp[mem2varBlockSimHelpersTheory.FIND_NONE_EVERY, EVERY_MEM] >>
+  qexists_tac `j` >> simp[]
+QED
+
 (* The pass, by the four texts above along ao_places.  Suppliers:
    ao_transform_function_o2_restore_discipline's hypotheses, and its row at the
    position for ssa_form. *)
@@ -581,5 +617,45 @@ Theorem ao_position_alignment:
   g = FST (ao_transform_function_supply s fn) ==>
   ^aligned
 Proof
-  cheat
+  strip_tac >> fs[ao_transform_function_supply_def] >> qabbrev_tac `f0 = ^offsets` >>
+  qabbrev_tac `visit_fn = ao_visit (range_analyze fn) (ao_compute_fn_iszero_targets f0)` >>
+  `MAP (SND o SND) (ao_places f0) = MAP (\i. i.inst_id) (fn_insts fn)` by
+    simp[ao_places_ids, Abbr `f0`, fn_insts_def,
+         algebraicOptMainShapeProofsTheory.ao_offset_blocks_insts,
+         MAP_MAP_o, combinTheory.o_DEF, ao_handle_offset_inst_shape] >>
+  `!rest visited h t. ao_places f0 = visited ++ rest /\ ao_fold_aligned fn D rest h t ==>
+        ao_fold_aligned fn D []
+          (FST (FOLDL visit_fn (h,t) rest)) (SND (FOLDL visit_fn (h,t) rest))` by
+    (Induct >> simp[] >> gen_tac >> PairCases_on `h` >> rpt gen_tac >> strip_tac >>
+     `MEM h2 (MAP (\i. i.inst_id) (fn_insts fn))` by
+       (qpat_assum `MAP _ (ao_places _) = _` (ONCE_REWRITE_TAC o single o SYM) >>
+        qpat_assum `ao_places _ = _ ++ _` (ONCE_REWRITE_TAC o single) >> simp[MAP_APPEND]) >>
+     `?i. MEM i (fn_insts fn) /\ i.inst_id = h2` by (fs[MEM_MAP] >> qexists_tac `i` >> simp[]) >>
+     mp_tac (Q.INST [`rest` |-> `(h0,h1,h2)::rest`, `g` |-> `h'`,
+                   `supply` |-> `t`, `id` |-> `h2`] ao_aligned_waiting_find) >>
+     simp[] >> strip_tac >>
+     Cases_on `visit_fn (h',t) (h0,h1,h2)` >> simp[] >>
+     first_x_assum (qspecl_then [`visited ++ [(h0,h1,h2)]`, `q`, `r`] mp_tac) >>
+     impl_tac >-
+       (conj_tac
+        >- (PURE_REWRITE_TAC [GSYM APPEND_ASSOC, APPEND] >>
+            qpat_assum `ao_places _ = _` (ACCEPT_TAC o PURE_REWRITE_RULE [GSYM APPEND_ASSOC, APPEND])) >>
+        let
+          val at_place = Q.INST [`g` |-> `h'`, `supply` |-> `t`,
+            `lbl` |-> `h0`, `idx` |-> `h1`, `id` |-> `h2`,
+            `g'` |-> `q`, `supply'` |-> `r`]
+        in
+          Cases_on `is_comparator inst.inst_opcode` THENL
+          [mp_tac (at_place ao_fold_aligned_comparator_visit),
+           mp_tac (at_place ao_fold_aligned_visit)]
+        end >> simp[Abbr `visit_fn`, Abbr `f0`] >>
+        disch_then irule >> CONJ_TAC >>
+        qpat_assum `D = _` (fn d => first_assum (ACCEPT_TAC o PURE_REWRITE_RULE [d]))) >>
+     simp[]) >>
+  `ao_fold_aligned fn D (ao_places f0) f0 s` by simp[Abbr `f0`, ao_fold_aligned_start] >>
+  first_x_assum (qspecl_then [`ao_places f0`, `[]`, `f0`, `s`] mp_tac) >>
+  simp[] >> strip_tac >>
+  Cases_on `FOLDL visit_fn (f0,s) (ao_places f0)` >> gvs[] >>
+  mp_tac (Q.INST [`h` |-> `q`, `supply` |-> `r`, `D` |-> `pointer_derived_vars fn roots`,
+                  `g` |-> `ao_post_flip_cmp_function q`] ao_fold_aligned_end) >> simp[]
 QED
