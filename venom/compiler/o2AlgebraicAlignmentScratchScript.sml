@@ -470,6 +470,7 @@ Definition ao_fold_aligned_def:
         LIST_REL (\i chunk.
           ?front j.
             chunk = front ++ [j] /\ EVERY (ao_inserted fn D) front /\
+            EVERY (\x. x.inst_opcode = ISZERO ==> LENGTH x.inst_operands = 1) front /\
             (!x w. MEM x front /\ w IN D /\ MEM (Var w) x.inst_operands ==>
                    MEM (Var w) i.inst_operands) /\
             (if MEM i.inst_id (MAP (SND o SND) rest) then
@@ -830,7 +831,11 @@ Proof
         (`EVERY (\u. MEM u.inst_opcode [NOT; XOR]) (FRONT out)` by
            (simp[Abbr `out`, ao_visit_numeric_front]) >>
          qpat_x_assum `out = extra ++ [last]` (SUBST_ALL_TAC) >>
-         fs[rich_listTheory.FRONT_APPEND, FRONT_DEF]) >>
+         fs[rich_listTheory.FRONT_APPEND, FRONT_DEF])
+      >~ [`EVERY (\x. x.inst_opcode = ISZERO ==> LENGTH x.inst_operands = 1) extra`]
+      >- (simp_tac bool_ss [EVERY_MEM] >> rpt strip_tac >>
+          qpat_assum `EVERY (\u. MEM u.inst_opcode [NOT; XOR]) extra`
+            (mp_tac o Q.SPEC `x` o SIMP_RULE bool_ss [EVERY_MEM]) >> simp[]) >>
       simp_tac bool_ss [EVERY_MEM] >> rpt strip_tac >>
       rename1 `MEM e extra` >>
       qpat_assum `EVERY (\u. ?tag. _) extra`
