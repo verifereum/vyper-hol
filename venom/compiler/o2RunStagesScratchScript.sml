@@ -3177,9 +3177,34 @@ Proof
   cheat
 QED
 
+(* The operand of g's ISZERO with output v is no stale word at taint tn. *)
+Overload "ao_iszero_operand_clean"[local] = ``\g tn v.
+  !d op.
+    MEM d (fn_insts g) /\ d.inst_opcode = ISZERO /\
+    d.inst_operands = [op] /\ d.inst_outputs = [v] ==>
+    op_taint tn op = {}``
+
+(* ao_iszero_operand_taint with each saved frame's row, in the shape of
+   ao_reachable_plain_output_frames. *)
+Theorem ao_iszero_operand_taint_frames:
+  !lo vs C stk PG G tn fn i s.
+    frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s) vs C
+      stk PG G tn fn i s ==>
+    EVERY (\fn. wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn) C.ctx_functions /\
+    ptr_discipline_of F o2_ptr_ok lo C vs ==>
+    MEM fn C.ctx_functions /\ fn_boundary fn (ao_iszero_operand_clean fn tn) s /\
+    EVERY (\f. MEM f.cf_fn C.ctx_functions /\
+               fn_boundary f.cf_fn
+                 (ao_iszero_operand_clean f.cf_fn (tn with t_var := f.cf_tvar))
+                 f.cf_state) stk
+Proof
+  cheat
+QED
+
 (* The operand of an ISZERO is no stale word wherever its output is available:
    taint_ok says it at the ISZERO's own step, and in SSA form nothing on the way
-   from there writes the operand again. *)
+   from there writes the operand again.  The top frame of
+   ao_iszero_operand_taint_frames; admitted until that one is proved. *)
 Theorem ao_iszero_operand_taint:
   EVERY (\fn. wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn) C.ctx_functions /\
   ptr_discipline_of F o2_ptr_ok lo C vs /\
@@ -3200,7 +3225,7 @@ Theorem ao_chain_root_taint:
   ^ao_in /\
   frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s) vs C
     stk PG G tn fn i s /\
-  MEM (Var v) i.inst_operands /\
+  i.inst_opcode <> PHI /\ MEM (Var v) i.inst_operands /\
   ALOOKUP (ao_compute_fn_iszero_targets (ao_offset_function fn)) v = SOME chn ==>
   op_taint tn (HD chn) = {}
 Proof
@@ -3242,6 +3267,18 @@ Theorem ao_scalar_operand_prov:
   MEM i.inst_opcode
     [SHL; SHR; SAR; SIGNEXTEND; Exp; XOR; AND; OR; MUL; Div; SDIV] ==>
   op_prov G op = NONE
+Proof
+  cheat
+QED
+
+(* A SUB takes a pointer only as its first operand (affine_pointer_ops in
+   o2_ptr_ok), so this is no line of ao_scalar_operand_prov, which speaks of
+   every operand. *)
+Triviality ao_sub_operand_prov:
+  EVERY (o2_ptr_ok P) C.ctx_functions /\
+  frame_reachable F vs C stk PG G tn fn i s /\
+  i.inst_opcode = SUB /\ i.inst_operands = [op1; op2] ==>
+  op_prov G op2 = NONE
 Proof
   cheat
 QED
