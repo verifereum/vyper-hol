@@ -3968,10 +3968,10 @@ Triviality ao_matched_mul_output_ghosts:
   q.inst_opcode = MUL /\ q.inst_operands = [x;y] /\
   j = ao_post_flip_inst (HD (ao_opt_muldiv q)) /\
   (!w. x = Lit w ==> a = Lit w) /\ (!w. y = Lit w ==> b = Lit w) /\
-  (MEM x j.inst_operands ==>
-    eval_operand x t = eval_operand a s /\ op_taint tn' x = op_taint tn a) /\
-  (MEM y j.inst_operands ==>
-    eval_operand y t = eval_operand b s /\ op_taint tn' y = op_taint tn b) /\
+  (j.inst_opcode = MUL ==>
+    eval_operand x t = eval_operand a s /\ eval_operand y t = eval_operand b s) /\
+  (MEM x j.inst_operands ==> op_taint tn' x = op_taint tn a) /\
+  (MEM y j.inst_operands ==> op_taint tn' y = op_taint tn b) /\
   (!op. MEM op j.inst_operands ==>
     IS_SOME (eval_operand op t) /\ op_prov G' op = NONE) /\
   taint_ok fn tn i s ==>
@@ -3986,7 +3986,7 @@ Proof
           algebraicOptDefsTheory.ao_post_flip_inst_def]) >>
        qpat_x_assum `j = ao_post_flip_inst _` (K ALL_TAC) >>
        qpat_x_assum `j = q with <|inst_opcode := _; inst_operands := _|>` SUBST_ALL_TAC >>
-       fs[out_taint_def, out_prov_def, first_prov_def, op_prov_def, op_taint_def, eval_operand_def]) >>
+       gvs[out_taint_def, out_prov_def, first_prov_def, op_prov_def, op_taint_def, eval_operand_def]) >>
     `x <> Lit 0w /\ y <> Lit 0w` by
       (qpat_assum `~(_ \/ _)` mp_tac >> simp[DE_MORGAN_THM]) >>
     Cases_on `y = Lit 1w` >-
@@ -3995,7 +3995,7 @@ Proof
           algebraicOptDefsTheory.ao_post_flip_inst_def]) >>
        qpat_x_assum `j = ao_post_flip_inst _` (K ALL_TAC) >>
        qpat_x_assum `j = q with <|inst_opcode := _; inst_operands := _|>` SUBST_ALL_TAC >>
-       fs[MEM] >> Cases_on `eval_operand x t` >> Cases_on `eval_operand a s` >>
+       fs[MEM] >> Cases_on `eval_operand x t` >>
        fs[out_taint_def, out_prov_def, first_prov_def, op_taint_def, eval_operand_def]) >>
     Cases_on `?w. y = Lit w /\ is_power_of_two w` >-
       (qpat_x_assum `?w. y = Lit w /\ is_power_of_two w` strip_assume_tac >>
