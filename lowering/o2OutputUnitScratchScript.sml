@@ -15,6 +15,10 @@ Ancestors
   venomPipelineRunner venomInst venomState vfmContext vfmExecution
   o2EntryProjection linkedOutputLayout venomPipelineData venomPipelineDriverProps
   venomCompilerWf venomWf
+  o2PipelineStatements o2PinWalkInput o2WalkFirstPathScratch[qualified]
+  venomPipelineRunnerProps o1OpcodeRunnerPreservation o1ComposeSupport ctxLookupAgree
+  functionInlinerSnapshotFoldShape functionInlinerSiteShape
+  functionInlinerContract functionInlinerDefs cfgTransform
 
 val _ = Parse.hide "tops";
 
@@ -96,7 +100,58 @@ Theorem o2_pre_walk_entry_fn_first_idle_fwd:
       (init_ir_supply unit) = SOME (pre,supply) ==>
     entry_fn_first pre.cu_context
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  drule_then (assume_tac o CONJUNCT1) o2_unit_pipeline_success >>
+  drule_then (assume_tac o CONJUNCT1) o2_driver_runs >>
+  `entry_fn_first unit.cu_context` by
+    (drule_all_then (assume_tac o CONJUNCT1)
+       o2WalkFirstPathScratchTheory.lowered_source_unit_ok >>
+     irule source_entry_first >> first_assum ACCEPT_TAC) >>
+  qpat_assum `run_pipeline_stages _ o2_pipeline_spec.ps_pre_walk_stages _ _ = _`
+    (assume_tac o SIMP_RULE (srw_ss()) [o2_pipeline_spec_def]) >>
+  drule_all (BETA_RULE o2_pin_walk_invokes_disjoint) >> strip_tac >>
+  drule_all (BETA_RULE o2_pin_walk_forwarded) >> strip_tac >>
+  drule_all (BETA_RULE o2_pin_walk_ready) >> strip_tac >>
+  `entry_fn_first ready.cu_context` by
+    (qpat_assum `run_pipeline_stages _ [_;_;_] unit _ = SOME (ready,ready_supply)`
+       (assume_tac o MATCH_MP run_pipeline_stages_entry) >>
+     qpat_assum `run_pipeline_stages _ [_;_;_] unit _ = SOME (ready,ready_supply)` mp_tac >>
+     disch_then (mp_tac o MATCH_MP
+       (SIMP_RULE (srw_ss()) [] (Q.INST [`stages` |->
+          `[PS_MapFunctions [CFP_Simple VP_SimplifyCFG];
+           PS_MapFunctions [CFP_Simple VP_InternalReturnCopyForwarding;
+                            CFP_Simple VP_ReadonlyInvokeArgCopyForwarding];
+           PS_MapFunctions [CFP_Simple VP_DretDesugar]]`]
+          run_pipeline_stages_structural))) >>
+     strip_tac >> irule entry_fn_first_names >> qexists_tac `unit.cu_context` >> simp[]) >>
+  fs[Excl "isPREFIX", Excl "isPREFIX_def", Excl "isPREFIX_THM"] >>
+  `EVERY (\f. EVERY (\l. ~isPREFIX "inl" l)
+       (fn_labels f ++ cfgTransform$fn_all_vars f))
+    (functionInlinerContract$reachable_ctx ready.cu_context).ctx_functions` by
+    (once_rewrite_tac[functionInlinerContractTheory.reachable_ctx_def] >>
+     simp_tac bool_ss [listTheory.EVERY_MEM, listTheory.EVERY_APPEND] >>
+     fs[functionInlinerContractTheory.reachable_ctx_def, listTheory.MEM_FILTER,
+        listTheory.EVERY_MEM] >>
+     metis_tac[]) >>
+  `pre.cu_context = function_inliner_ctx 15 ready.cu_context` by
+    (qpat_assum `run_pipeline_stages _ [_;_] ready _ = _`
+       (strip_assume_tac o MATCH_MP run_pipeline_stages_cons_success) >>
+     gvs[run_pipeline_stages_def, run_pipeline_stage_def]) >>
+  asm_rewrite_tac[] >>
+  mp_tac (BETA_RULE (Q.INST [`C` |-> `ready.cu_context`,
+    `threshold` |-> `15`, `R` |-> `\C j. entry_fn_first C`]
+    function_inliner_ctx_invariant_o2)) >>
+  impl_tac >-
+    (asm_rewrite_tac[] >> conj_tac
+     >- (rpt strip_tac >> drule_then assume_tac inline_at_site_fn_names >>
+         irule entry_fn_first_names >> qexists_tac `A` >>
+         simp[ctx_fn_names_def]) >>
+     rpt strip_tac >>
+     qpat_assum `entry_fn_first A` (strip_assume_tac o REWRITE_RULE [entry_fn_first_def]) >>
+     once_rewrite_tac[remove_function_def] >>
+     irule entry_fn_first_filter >> asm_rewrite_tac[] >>
+     rpt strip_tac >> gvs[] >> metis_tac[fcg_analyze_entry_reachable]) >>
+  simp[]
 QED
 
 (* ===== Twins at the O2 walk ===== *)
