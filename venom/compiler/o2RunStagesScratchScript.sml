@@ -1549,7 +1549,8 @@ Proof
   `MEM fn' C'.ctx_functions` by metis_tac[lookup_function_MEM] >>
   drule_all_then strip_assume_tac rta_keep2_supply >>
   `wf_function fn'` by metis_tac[rtaSupplyProofsTheory.rta_transform_function_supply_wf_function] >>
-  `j.inst_opcode <> INVOKE` by (Cases_on `j.inst_opcode` >> fs[is_terminator_def]) >>
+  `j.inst_opcode <> INVOKE` by
+    (qpat_x_assum `is_terminator j.inst_opcode` mp_tac >> Cases_on `j.inst_opcode` >> simp[is_terminator_def]) >>
   `MEM j (fn_insts fn) /\ MEM j (fn_insts fn')` by metis_tac[active_inst_def,MEM_fn_insts,EL_MEM] >>
   qpat_x_assum `PG = PG'` SUBST_ALL_TAC >>
   drule_all_then (strip_assume_tac o Q.SPECL [`PG'`,`C`]) rta_keep2_matched_step >>
