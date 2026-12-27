@@ -1423,7 +1423,10 @@ Proof
     `ao_cmp_flip_function_supply (dfg_build_function put) next out put = (g1,after)` by
       (gvs[ao_visit_def, Abbr `put`, Abbr `out`, Abbr `live`] >> metis_tac[ao_visit_flip_dfg]) >>
     `EVERY inst_wf (fn_insts put)` by fs[Abbr `P`, EVERY_CONJ] >>
-    drule_all ao_cmp_flip_function_protected_origin >> strip_tac >>
+    drule_all_then (CONJUNCTS_THEN2 assume_tac (fn th =>
+      `EVERY (arity_origin put) (fn_insts g1)` by
+        (mp_tac th >> rpt (pop_assum kall_tac) >> simp[EVERY_MEM] >> metis_tac[])))
+      ao_cmp_flip_function_protected_origin >>
     simp[Abbr `P`, EVERY_CONJ] >>
     qpat_x_assum `EVERY (arity_origin put) (fn_insts g1)` mp_tac >>
     qpat_x_assum `EVERY (\i. inst_wf i /\ arity_origin f i) (fn_insts put)` mp_tac >>

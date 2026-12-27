@@ -14,7 +14,7 @@ Theorem ao_cmp_flip_function_protected_origin:
   ao_cmp_flip_function_supply (dfg_build_function g) s out g = (g',s') ==>
   EVERY inst_wf (fn_insts g') /\
   EVERY (\j.
-    MEM j.inst_opcode [INVOKE; PARAM; FMP_PARAM] ==>
+    MEM j.inst_opcode [INVOKE; PARAM; FMP_PARAM; DLOAD] ==>
     ?i. MEM i (fn_insts g) /\ i.inst_opcode = j.inst_opcode /\
         TAKE 1 i.inst_operands = TAKE 1 j.inst_operands /\
         LENGTH i.inst_operands = LENGTH j.inst_operands) (fn_insts g')
