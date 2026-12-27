@@ -101,6 +101,27 @@ Definition ao_pairing_def:
     else LENGTH (THE (lookup_block l g.fn_blocks)).bb_instructions
 End
 
+Theorem ao_post_flip_cmp_inst_operands:
+  set (ao_post_flip_cmp_inst i).inst_operands = set i.inst_operands /\
+  (~is_comparator i.inst_opcode ==> ao_post_flip_cmp_inst i = i) /\
+  (is_comparator i.inst_opcode ==> is_comparator (ao_post_flip_cmp_inst i).inst_opcode)
+Proof
+  simp[ao_post_flip_cmp_inst_def] >> rpt CASE_TAC >>
+  gvs[INSERT_COMM, is_comparator_def] >>
+  rpt (first_x_assum DISJ_CASES_TAC) >> gvs[flip_comparison_opcode_def]
+QED
+
+Theorem ao_post_flip_cmp_inst_inserted:
+  ao_inserted fn D i ==> ao_inserted fn D (ao_post_flip_cmp_inst i)
+Proof
+  Cases_on `is_comparator i.inst_opcode`
+  >- (`is_comparator (ao_post_flip_cmp_inst i).inst_opcode` by
+        simp[ao_post_flip_cmp_inst_operands] >>
+      fs[ao_inserted_def, ao_post_flip_cmp_inst_shape, is_comparator_def] >>
+      rpt (first_x_assum DISJ_CASES_TAC) >> gvs[is_pointer_preserving_op_def]) >>
+  simp[ao_post_flip_cmp_inst_operands]
+QED
+
 (* What the supplier asks of the comparator rule, not read and not judged: at a
    comparator of the function, neither its image nor what its visit puts before
    the image is a pointer-preserving instruction that reads a name of D.  Ids,
