@@ -3287,7 +3287,25 @@ Triviality ao_pull_return_partner:
        (tn with t_var := DRESTRICT f.cf_tvar (COMPL (set f.cf_inst.inst_outputs)))
        f.cf_fn inst' (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx))
 Proof
-  cheat
+  rpt strip_tac >>
+  qpat_assum `~decode_stop _ _ _ _` (fn th =>
+    qpat_x_assum `pullback_or_stopped _ _ _ _ _ _ _ _ _ _ _ _`
+      (strip_assume_tac o SIMP_RULE bool_ss [th, pullback_or_stopped_def, pullback_at_def])) >>
+  imp_res_tac frame_reachable_while_unrestricted >>
+  imp_res_tac o1LowerDloadGhostTheory.frame_reachable_active_inst >>
+  rename1 `ao_pull_pair C C' src_stk _ _ _ _ _ _ (_ :: _) _ _ _ _ _ _` >>
+  `?caller callers. src_stk = caller::callers` by
+    (Cases_on `src_stk` >> simp[] >>
+     qpat_assum `ao_pull_pair _ _ [] _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
+     PURE_REWRITE_TAC [ao_pull_pair_def,
+          o1ContractSimplifyCfgSrcFrameTheory.scfg_root_history_nil] >> strip_tac >>
+     qpat_assum `LIST_REL _ (ZIP _) (_ :: _)` (mp_tac o MATCH_MP LIST_REL_LENGTH) >>
+     simp[]) >>
+  qpat_x_assum `src_stk = _` SUBST_ALL_TAC >>
+  drule_all ao_pull_return >> strip_tac >>
+  drule_all (BETA_RULE (Q.SPECL [`F`, `\G tn fn i s. ~decode_stop G tn fn s`]
+    frame_reachable_while_ret)) >> strip_tac >>
+  first_x_assum irule >> metis_tac[]
 QED
 
 Theorem ao_pullback_cases:
