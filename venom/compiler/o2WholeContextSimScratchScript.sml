@@ -138,40 +138,22 @@ Proof
   rpt strip_tac >> metis_tac[af_step_bisim]
 QED
 
-(* RETIRED: the statement applies ao_cmp_flip_function_supply with its old arguments.
-Triviality ao_cmp_pass_entry:
-  fn_entry_label (ao_post_flip_cmp_function (FST (ao_cmp_flip_function_supply dfg sp fn))) =
-    fn_entry_label fn
-Proof
-  Cases_on `ao_cmp_flip_scan dfg (fn_insts fn)` >> PairCases_on `r` >>
-  simp[ao_cmp_flip_function_supply_def] >> IF_CASES_TAC >>
-  BasicProvers.EVERY_CASE_TAC >>
-  gvs[ao_post_flip_cmp_function_def, ao_cmp_flip_apply_fn_def,
-      fn_entry_label_def, entry_block_def] >>
-  Cases_on `fn.fn_blocks` >> simp[]
-QED
-*)
-
-(* TEMPORARILY CHEATED - the proof predates the ordered AlgebraicOptimization definition
-Proof
-  simp[ao_transform_function_supply_def, AllCaseEqs()] >> strip_tac >>
-  `fn_entry_label (fn with fn_blocks := bbs) = fn_entry_label fn` by
-    (drule ao_transform_blocks_supply_labels >> simp[MAP_MAP_o, combinTheory.o_DEF] >>
-     Cases_on `bbs` >> Cases_on `fn.fn_blocks` >>
-     gvs[fn_entry_label_def, entry_block_def]) >>
-  mp_tac (Q.INST [`dfg` |-> `dfg_build_function (fn with fn_blocks := bbs)`,
-    `sp` |-> `s1`, `fn` |-> `fn with fn_blocks := bbs`] ao_cmp_pass_entry) >>
-  simp[]
-QED
-*)
 Theorem ao_supply_entry:
   ao_transform_function_supply sp fn = (fn',sp') ==>
   fn_entry_label fn' = fn_entry_label fn
 Proof
-  cheat
+  simp[ao_transform_function_supply_def] >>
+  Cases_on `FOLDL (ao_visit (range_analyze fn) (ao_compute_fn_iszero_targets (ao_offset_function fn)))
+    (ao_offset_function fn,sp) (ao_places (ao_offset_function fn))` >> simp[] >> strip_tac >>
+  rename1 `FOLDL _ _ _ = (mid,s1)` >> drule_at Any ao_main_function_labels >> simp[] >>
+  strip_tac >> Cases_on `mid.fn_blocks` >> gvs[ao_post_flip_cmp_function_def, fn_entry_label_def, entry_block_def]
 QED
 
-(* TEMPORARILY CHEATED - the proof predates the ordered AlgebraicOptimization definition
+Triviality ao_step_bisim:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ all_reachable fn /\
+  EVERY o2_label_positions_ok (fn_insts fn) /\ ir_supply_inst_ok sp /\
+  fn_pass_step rpolicy (CFP_Simple VP_AlgebraicOptimization) observed sp fn out ==>
+  fn_bisim_fuel I fn out.fpo_function
 Proof
   strip_tac >> drule fn_pass_step_input_covers_fn >> strip_tac >>
   `ao_transform_function_supply sp fn = (out.fpo_function,out.fpo_supply)` by
@@ -190,23 +172,15 @@ Proof
   qexistsl [`state_equiv (set out.fpo_supply.irs_used_vars DIFF set sp.irs_used_vars)`,
             `UNIV:string set`] >> first_assum ACCEPT_TAC
 QED
-*)
-Triviality ao_step_bisim:
-  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
-  EVERY o2_label_positions_ok (fn_insts fn) /\ ir_supply_inst_ok sp /\
-  fn_pass_step rpolicy (CFP_Simple VP_AlgebraicOptimization) observed sp fn out ==>
-  fn_bisim_fuel I fn out.fpo_function
-Proof
-  cheat
-QED
 
 (* From ao_transform_function_correct.
    - wf_ssa: R8 at the inputs 4, 15, 47;
+   - all_reachable: R7 there;
    - o2_label_positions_ok: the shape;
    - ir_supply_inst_ok of each step's supply: the walk's supply part. *)
 Theorem ao_whole_context_sim:
   ^(sim ``CFP_Simple VP_AlgebraicOptimization``
-     [ssa, ``EVERY o2_label_positions_ok (fn_insts fn)``]
+     [ssa, ``all_reachable fn``, ``EVERY o2_label_positions_ok (fn_insts fn)``]
      [``LIST_REL (\fn fn'. ?observed s out.
           fn_pass_step rpolicy (CFP_Simple VP_AlgebraicOptimization) observed s fn out /\
           ir_supply_inst_ok s /\ out.fpo_function = fn')
@@ -230,13 +204,15 @@ QED
    prefix_in_of_fn_events.  The per-function premise is the pass's two
    admitted texts, ao_entry_gas_events and ao_entry_result_equiv; the entry
    label is ao_supply_entry. *)
-(* TEMPORARILY CHEATED - the proof predates the ordered AlgebraicOptimization definition
+Theorem ao_stage_prefix:
+  ^(let val (hyps, stage) = dest_imp (concl ao_run_stage)
+    in mk_imp (hyps, last (strip_conj stage)) end)
 Proof
   strip_tac >>
   `C'.ctx_entry = C.ctx_entry` by fs[ctx_pass_stage_def] >>
   `vs.vs_vars = FEMPTY /\ ~vs.vs_halted` by
     fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
-  `EVERY (\f. wf_function f /\ fn_inst_wf f /\ wf_ssa f /\
+  `EVERY (\f. wf_function f /\ fn_inst_wf f /\ wf_ssa f /\ all_reachable f /\
               EVERY o2_label_positions_ok (fn_insts f)) C.ctx_functions` by
     (fs[o1_ctx_shape_at_def, EVERY_MEM] >> rpt gen_tac >> strip_tac >>
      res_tac >>
@@ -268,13 +244,6 @@ Proof
      Cases_on `run_blocks fuel ctx f s` >> Cases_on `run_blocks fuel ctx h s` >>
      gvs[result_equiv_def, execution_equiv_def]) >>
   disch_then ACCEPT_TAC
-QED
-*)
-Theorem ao_stage_prefix:
-  ^(let val (hyps, stage) = dest_imp (concl ao_run_stage)
-    in mk_imp (hyps, last (strip_conj stage)) end)
-Proof
-  cheat
 QED
 
 (* The rewritten tail may finish the target while the source still has
