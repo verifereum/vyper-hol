@@ -240,7 +240,7 @@ Proof
   gvs[EVERY_MEM] >> metis_tac[]
 QED
 
-Theorem inline_param_idx_roots[local]:
+Theorem inline_param_idx_roots:
   !params func j x.
     MEM (j,x) (param_root_idx_list params func) <=>
     ?i k. MEM i (fn_insts func) /\ i.inst_opcode = PARAM /\
