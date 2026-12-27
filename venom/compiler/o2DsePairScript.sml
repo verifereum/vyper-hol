@@ -2253,7 +2253,7 @@ Resume dse_history_tracked_static[phi]:
   metis_tac[frameOriginCacheTheory.step_inst_cache_preserved]
 QED
 
-Finalise dse_history_tracked_static[local]
+Finalise dse_history_tracked_static
 
 val dse_candidate_static_insert_statement =
   ``frame_history vs C stk PG G tn fn inst s hs h /\
