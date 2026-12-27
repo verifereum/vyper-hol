@@ -15,6 +15,7 @@ Ancestors
   readonlyInvokeCopyFwdProtectionLifetime readonlyInvokeCopyFwdProtection
   readonlyInvokeCopyFwdHistory readonlyInvokeCopyFwdPlan
   invokeCopyFwdCommonDefs
+  o2DallocaRootIsolationDefs o2WalkSrcInv o2PtrProvenance o2DsePair
   o2PtrRow taintAgreeReadWindow ptrDiscipline o2PassContract o1PassContract
   unitMemInv contextCodegenRel codegenRel cfgWf venomWf
   memAliasDefs basePtrDefs venomEffects venomExecSemantics venomState venomInst
@@ -34,6 +35,56 @@ Proof
   cheat
 QED
 
+(* What a pointer operand of inst points into, when the analysis answers one
+   root and no untracked one: the latest event of a DALLOCA root, or the
+   frame's own cache entry of an ALLOCA root. *)
+Definition ricf_site_regions_def:
+  ricf_site_regions vs C stk PG G tn fn inst s <=>
+    !hs h v a aid off.
+      frame_history vs C stk PG G tn fn inst s hs h /\
+      MEM (Var v) inst.inst_operands /\ lookup_var v s = SOME a /\
+      bp_get_ptrs (bp_analyze (cfg_analyze fn) fn) v =
+        [Ptr (Allocation aid) off] /\
+      ~bp_may_include_untracked_root (dfg_build_function fn)
+         (bp_analyze (cfg_analyze fn) fn) [] v ==>
+      if allocation_is_dynamic (dfg_build_function fn) (Allocation aid) then
+        ?i root pre b size_op size_word.
+          bp_latest_dynamic_root_event h aid = SOME i /\
+          EL i h = (root,pre) /\ bp_dynamic_root_event h i aid b /\
+          b < dimword (:256) /\ root.inst_opcode = DALLOCA /\
+          root.inst_operands = [size_op] /\
+          eval_operand size_op pre = SOME size_word /\
+          FLOOKUP G v = SOME (b,venomLayout$ceil32 (w2n size_word)) /\
+          (!k. off = SOME k ==> a = n2w (b + k))
+      else
+        ?b sz.
+          FLOOKUP s.vs_allocas aid = SOME (b,sz) /\
+          FLOOKUP G v = SOME (b,sz) /\
+          (!k. off = SOME k ==> a = n2w (b + k))
+End
+
+(* The supplier where the entry is not static.  STATED, NOT PROVED: the dynamic
+   arm is bp_latest_dalloca_provenance_at_tracked_use, the other arm
+   dse_history_tracked_static. *)
+Theorem ricf_site_regions_nonstatic:
+  o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\
+  mem_inv raw_mem_ok C vs /\ EVERY (o2_ptr_ok P) C.ctx_functions /\
+  wf_ssa fn /\ inst.inst_opcode <> PHI ==>
+  ricf_site_regions vs C stk PG G tn fn inst s
+Proof
+  cheat
+QED
+
+(* A forwarded copy passed the pass's gate with its own source.
+   STATED, NOT PROVED. *)
+Theorem ricf_forwarded_source_not_dynamic[local]:
+  ricf_event_ok e current /\
+  (ricf_event_copy e current).inst_operands = [Var dst; src; sz] ==>
+  ~ricf_dynamic_source e.rfe_ctx src
+Proof
+  cheat
+QED
+
 Theorem ricf_intervening_write_aliased:
   ricf_located_event ctx0 fn log round b es prefix e current /\
   ctx0 = icf_build_ctx fn_meta fns rma fn /\
@@ -41,6 +92,8 @@ Theorem ricf_intervening_write_aliased:
   o1_ctx_shape_at ShapeO2 C /\ all_reachable fn /\ fn_inst_ids_distinct fn /\
   vs.vs_allocas = FEMPTY /\ mem_inv raw_mem_ok C vs /\
   ptr_discipline_of F (\P fn. o2_ptr_ok P fn /\ ptr_defs_ok P fn) lo C vs /\
+  (?P. o2_ptr_ok P fn /\ dalloca_roots_isolated P fn) /\
+  scfg_opcode_outputs_single {ALLOCA; DALLOCA} fn /\
   frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s) vs C
     stk PG G0 tn0 fn copy t /\
   t.vs_current_bb = (EL b fn.fn_blocks).bb_label /\
@@ -49,6 +102,8 @@ Theorem ricf_intervening_write_aliased:
   ricf_visit_prefix C fn PG (step_prov PG G0 copy t') (step_taint copy t t' tn0)
     (t' with vs_inst_idx := SUC t.vs_inst_idx) [] PG G tn fn s /\
   active_inst fn inst s /\
+  ricf_site_regions vs C stk PG G0 tn0 fn copy t /\
+  ricf_site_regions vs C stk PG G tn fn inst s /\
   access_ok lo G0 fn copy t /\ ~in_revert_forward fn t /\
   access_ok lo G fn inst s /\ ~in_revert_forward fn s /\
   Eff_MEMORY IN
