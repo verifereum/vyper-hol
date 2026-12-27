@@ -702,20 +702,99 @@ Proof
   cheat
 QED
 
-(* RevertToAssert at position 22, every function, INVOKE included.
-   - fresh names: the stage step's supply (the dispatcher runs the
-     supply-threaded rta_transform_insts_supply);
-   - ssa_weak at 21: R9.
-   To be folded from run_context_lift_general at the identity fuel map as
-   a placeholder.  Owed row for its lane: the per-function slot at equal
-   fuel, that the target terminates at the source's fuel.  The landed
-   rta_pass_correct is not its supplier as it stands: it is pass_correct
-   (some common terminating fuel), for a context with no INVOKE, and for
-   the name-based transform_context, not the supply-threaded step. *)
+val rta_stage_in =
+  fst (dest_imp (stage ``CFP_Simple VP_RevertToAssert`` ``[21]`` ``T``));
+
+Theorem rta_stage_fmp_free:
+  ^rta_stage_in ==> EVERY (\f. f.fn_eom = NONE) C'.ctx_functions /\ fmp_free_ctx C'
+Proof
+  strip_tac >>
+  `j = 21` by fs[MEM] >>
+  gvs[src_inv_of_def, ctx_pass_stage_def, fmp_free_ctx_def, EVERY_MEM,
+      fnScheduleContextShapeTheory.o1_ctx_shape_at_components] >>
+  `!g. MEM g C'.ctx_functions ==>
+       g.fn_eom = NONE /\ g.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok g` by
+    (gen_tac >> disch_tac >>
+     drule_all_then strip_assume_tac LIST_REL_MEM_IMP_R >>
+     pop_assum mp_tac >> BETA_TAC >> strip_tac >>
+     rename1 `fn_pass_step _ _ observed s f out` >>
+     `o1_fn_shape_at ShapeO2 observed.cu_context f` by
+       (qpat_assum `!f. MEM f C.ctx_functions ==> o1_fn_shape_at _ _ f`
+          (drule_then assume_tac) >>
+        mp_tac (Q.INST [`ctx'` |-> `observed.cu_context`, `ctx` |-> `C`,
+                        `shape` |-> `ShapeO2`, `fn` |-> `f`]
+          fnScheduleContextShapeTheory.o1_fn_shape_at_ctx_eq) >> simp[]) >>
+     `ssa_form f` by
+       (qpat_assum `!f. MEM f C.ctx_functions ==> o2_fn_row_djmp_inv 21 f`
+          (drule_then assume_tac) >>
+        fs[MEM, o2_fn_row_djmp_inv_def, o2_fn_row_def,
+           venomWeakSsaDefsTheory.ssa_weak_def]) >>
+     qpat_assum `!f. MEM f C.ctx_functions ==> f.fn_eom = NONE` (drule_then assume_tac) >>
+     qpat_assum `!f. MEM f C.ctx_functions ==> f.fn_fmp_signature = NONE /\ _`
+       (drule_then strip_assume_tac) >>
+     drule_all_then assume_tac (SPEC_ALL o2RowPreFmpTheory.o2_revert_to_assert_pre_fmp_syntax_ok) >>
+     `?t. rtaDefs$rta_transform_function_supply s f = (g,t)` by
+       (Cases_on `rtaDefs$rta_transform_function_supply s f` >>
+        gvs[fn_pass_step_def, execute_configured_fn_pass_def, fn_pass_output_def]) >>
+     pop_assum mp_tac >> simp[rtaDefsTheory.rta_transform_function_supply_def] >>
+     CASE_TAC >> strip_tac >> gvs[] >>
+     qpat_assum `_ = out.fpo_function` (ONCE_REWRITE_TAC o single o GSYM) >>
+     simp[ir_function_accfupds]) >>
+  conj_tac >> gen_tac >> disch_tac >> first_x_assum drule >> simp[]
+QED
+
+Theorem rta_stage_memory:
+  ^rta_stage_in ==>
+  mem_inv raw_mem_ok C' vs /\ mem_inv dload_offset_ok C' vs /\
+  mem_inv dload_headroom_ok C' vs
+Proof
+  cheat
+QED
+
+Theorem rta_stage_pointer:
+  ^rta_stage_in ==>
+  ?lo. fixed_region_reserved lo C' /\ ptr_discipline_of F o2_ptr_ok lo C' vs
+Proof
+  cheat
+QED
+
+Theorem rta_run_stage_src_inv:
+  ^rta_stage_in ==> src_inv_of F o2_ptr_ok D C' vs
+Proof
+  strip_tac >>
+  mp_tac rta_stage_fmp_free >> impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  mp_tac rta_stage_memory >> impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  mp_tac rta_stage_pointer >> impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  mp_tac rta_taint_within >> impl_tac >- gvs[MEM, o1_run_state_ok_def] >> strip_tac >>
+  `reserved_intervals_wf C'.ctx_global_reserved` by fs[ctx_pass_stage_def, src_inv_of_def] >>
+  asm_rewrite_tac[src_inv_of_def] >> qexists_tac `lo` >> asm_rewrite_tac[]
+QED
+
+Theorem rta_stage_prefix:
+  ^rta_stage_in ==> ^(prefix_in ``C:venom_context`` ``C':venom_context``)
+Proof
+  cheat
+QED
+
+(* RevertToAssert at position 22, every function, INVOKE included. *)
 Theorem rta_run_stage:
   ^(stage ``CFP_Simple VP_RevertToAssert`` ``[21]`` ``T``)
 Proof
-  cheat
+  strip_tac >>
+  `vs.vs_vars = FEMPTY /\ ~vs.vs_halted` by
+    fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
+  mp_tac rta_whole_context_sim >> impl_tac >-
+    (asm_rewrite_tac[] >> fs[o1_ctx_shape_at_def, EVERY_MEM] >> conj_tac
+     >- (rpt strip_tac >>
+         `MEM fn C.ctx_functions /\ fn.fn_name = name` by
+           metis_tac[venomInstTheory.lookup_function_MEM, lookup_function_selected_name] >>
+         qpat_assum `!f. MEM f C.ctx_functions ==> o1_fn_shape_at _ _ f`
+           (mp_tac o REWRITE_RULE[o1_fn_shape_at_def] o UNDISCH o Q.SPEC `fn`) >> simp[]) >>
+     rpt strip_tac >> res_tac >> fs[o1_fn_shape_at_def]) >>
+  strip_tac >>
+  mp_tac rta_run_stage_src_inv >> impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  mp_tac rta_stage_prefix >> impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  asm_rewrite_tac[]
 QED
 
 (* AlgebraicOptimization at positions 5, 16.
