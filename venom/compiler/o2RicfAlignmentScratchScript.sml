@@ -22,6 +22,22 @@ Ancestors
   memAliasDefs basePtrDefs venomEffects venomExecSemantics venomState venomInst
   list pred_set finite_map
 
+Triviality ricf_visit_prefix_frames:
+  !C root RPG RG RT rs pre PG G tn fn s.
+    ricf_visit_prefix C root RPG RG RT rs pre PG G tn fn s ==>
+    !vs stk.
+      (!i. active_inst root i rs ==> frame_reachable F vs C stk RPG RG RT root i rs) ==>
+      !i. active_inst fn i s ==> frame_reachable F vs C (pre ++ stk) PG G tn fn i s
+Proof
+  ho_match_mp_tac ricf_visit_prefix_ind >> rw[]
+  >- (once_rewrite_tac[GSYM mode_step_taint_false] >> irule frame_reachable_next >> simp[] >> metis_tac[])
+  >- (irule frame_reachable_block >> simp[] >> metis_tac[])
+  >- (rename1 `active_inst fn call_inst s` >>
+      `frame_reachable F vs C (pre ++ stk) PG G tn fn call_inst s` by metis_tac[] >>
+      drule frame_reachable_call >> simp[] >> metis_tac[])
+  >- (irule frame_reachable_ret >> simp[] >> metis_tac[])
+QED
+
 (* The states a visit prefix passes from a reachable copy are reachable in the
    same frame.  STATED, NOT PROVED. *)
 Theorem ricf_visit_prefix_reachable:
@@ -33,7 +49,9 @@ Theorem ricf_visit_prefix_reachable:
   active_inst fn inst s ==>
   frame_reachable F vs C stk PG G tn fn inst s
 Proof
-  cheat
+  strip_tac >> drule ricf_visit_prefix_frames >> simp[] >> disch_then irule >> simp[] >>
+  rpt strip_tac >> once_rewrite_tac[GSYM mode_step_taint_false] >> irule frame_reachable_next >> simp[] >>
+  metis_tac[o1LowerDloadGhostTheory.frame_reachable_active_inst]
 QED
 
 (* What a pointer operand of inst points into, when the analysis answers one
