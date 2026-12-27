@@ -587,18 +587,17 @@ val retaint_premises =
 (* gas_mask_projection_prefix's one length for all fillings at the walk, word
    for word, over Step 2's own premises: at a filling whose first k events fit
    the call's slots, k within the marks and the readings has one bound.  The
-   other hypotheses say what at_walk's names are: the stages, the walk's entry
-   function, and markf as the marks of the certificate at each readings list. *)
+   storage fact leaves every filling the certificate's exit arm
+   (o2_call_certificate_exits), whose marks have one bound; the last hypothesis
+   says that markf gives them. *)
 val one_bound = ``?n:num. ^(
   o2GasMaskProjectionScratchTheory.gas_mask_projection_prefix
   |> SPEC_ALL |> concl |> dest_imp |> fst |> strip_conj |> el 5 |> at_walk)``;
 
 Theorem o2_call_walk_events_bounded:
   ^(gen_all ``
-  ^retaint_premises /\ ^stages /\
-  (stage 0).ctx_entry = SOME name /\
-  lookup_function name (stage 0).ctx_functions = SOME walkfn /\
-  fn_entry_label walkfn = SOME walklbl /\
+  ^retaint_premises /\
+  (!gobs. call_storage_ok am txp (MAP SND (call_trace es)) gobs) /\
   (!gs. source_unit_execution_correct_with_mods shadow_ctx (markf gs)
      mods exps ret am txp unit
      (vs0 with <|vs_gas_readings := gs; vs_fmp := fmp; vs_initial_fmp := fmp|>)) ==>
