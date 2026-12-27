@@ -330,28 +330,32 @@ Proof
   fs[EVERY_MEM]
 QED
 
-Theorem o2_pin_walk_input_row:
-  !deploy mods exps rp runtime_bc unit layouts addr art threshold pre supply entry.
-    (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
-     else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit /\
-    check_contract deploy layouts addr mods = SOME art /\
-    exports_ok layouts addr mods exps /\ unit_wf unit /\
-    run_pipeline_stages rp
-      [PS_MapFunctions [CFP_Simple VP_SimplifyCFG];
-       PS_MapFunctions [CFP_Simple VP_InternalReturnCopyForwarding;
-                        CFP_Simple VP_ReadonlyInvokeArgCopyForwarding];
-       PS_MapFunctions [CFP_Simple VP_DretDesugar];
-       PS_InlineFunctions threshold; PS_DiscardAnalyses]
-      unit (init_ir_supply unit) = SOME (pre,supply) /\
-    pre.cu_context.ctx_entry = SOME entry /\
-    reachable_fcg_acyclic pre.cu_context (fcg_analyze pre.cu_context) ==>
-    EVERY (o2_fn_row_no_djmp 0)
-      (prune_unit_fcg_unreachable pre
-        (fcg_analyze pre.cu_context)).cu_context.ctx_functions
+val lowering_succeeds = ``\deploy mods exps rp runtime_bc unit.
+  (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
+   else lower_vyper_runtime_unit_mods mods exps rp) = SOME (unit : compilation_unit)``
+
+val o2_pre_walk_stages = ``\threshold.
+  [PS_MapFunctions [CFP_Simple VP_SimplifyCFG];
+   PS_MapFunctions [CFP_Simple VP_InternalReturnCopyForwarding;
+                    CFP_Simple VP_ReadonlyInvokeArgCopyForwarding];
+   PS_MapFunctions [CFP_Simple VP_DretDesugar];
+   PS_InlineFunctions threshold;
+   PS_DiscardAnalyses]``
+
+(* The O2 row's fourteenth conjunct, for one function. *)
+val no_alloca_names = ``\fn. EVERY (\v. ~isPREFIX "alloca_" v) (fn_ir_vars fn)``
+
+Triviality o2_pre_walk_first_repeat_vars:
+  ^lowering_succeeds deploy mods exps rp runtime_bc unit /\
+  check_contract deploy layouts addr mods = SOME art /\
+  exports_ok layouts addr mods exps /\ unit_wf unit /\
+  run_pipeline_stages rp (^o2_pre_walk_stages threshold) unit
+    (init_ir_supply unit) = SOME (pre,supply) ==>
+  EVERY (\f. ^no_alloca_vars f /\ fn_first_repeat_preds_bounded f /\
+    fn_nonassign_outputs_single_def f)
+    (reachable_ctx pre.cu_context).ctx_functions
 Proof
-  rpt gen_tac >> strip_tac >>
-  drule_all (BETA_RULE o2_pin_walk_input) >> strip_tac >>
-  drule_all (BETA_RULE o2_pin_walk_input_opcodes) >> strip_tac >>
+  BETA_TAC >> strip_tac >>
   drule_all (BETA_RULE o2_pin_walk_invokes_disjoint) >> strip_tac >>
   drule_all (BETA_RULE o2_pin_walk_forwarded) >> strip_tac >>
   drule_all (BETA_RULE o2_pin_walk_ready) >> strip_tac >>
@@ -386,13 +390,65 @@ Proof
     (qpat_assum `run_pipeline_stages _ [_;_] ready _ = _`
        (strip_assume_tac o MATCH_MP run_pipeline_stages_cons_success) >>
      gvs[run_pipeline_stages_def, run_pipeline_stage_def]) >>
+  asm_rewrite_tac []
+QED
+
+Theorem o2_walk_input_no_alloca_names[local]:
+  !deploy mods exps rp runtime_bc unit layouts addr art threshold pre supply.
+    ^lowering_succeeds deploy mods exps rp runtime_bc unit /\
+    check_contract deploy layouts addr mods = SOME art /\
+    exports_ok layouts addr mods exps /\
+    unit_wf unit /\
+    run_pipeline_stages rp (^o2_pre_walk_stages threshold) unit
+      (init_ir_supply unit) = SOME (pre,supply) ==>
+    EVERY ^no_alloca_names
+      (prune_unit_fcg_unreachable pre (fcg_analyze pre.cu_context)).cu_context.ctx_functions
+Proof
+  rpt gen_tac >> BETA_TAC >> strip_tac >>
+  drule_all (BETA_RULE o2_pre_walk_first_repeat_vars) >> strip_tac >>
+  PURE_ONCE_REWRITE_TAC [EVERY_MEM] >> rpt strip_tac >>
+  rename1 `MEM f (prune_unit_fcg_unreachable pre _).cu_context.ctx_functions` >>
+  `MEM f (reachable_ctx pre.cu_context).ctx_functions` by
+    fs[prune_unit_fcg_unreachable_def, reachable_ctx_def, MEM_FILTER] >>
+  qpat_x_assum `EVERY _ (reachable_ctx pre.cu_context).ctx_functions`
+    (mp_tac o SIMP_RULE bool_ss [EVERY_MEM]) >>
+  disch_then drule >> disch_then (mp_tac o CONJUNCT1) >> BETA_TAC >>
+  rewrite_tac[le_fn_ir_vars_eq, fn_all_vars_in] >> rewrite_tac[EVERY_MEM]
+QED
+
+Theorem o2_pin_walk_input_row:
+  !deploy mods exps rp runtime_bc unit layouts addr art threshold pre supply entry.
+    (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
+     else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit /\
+    check_contract deploy layouts addr mods = SOME art /\
+    exports_ok layouts addr mods exps /\ unit_wf unit /\
+    run_pipeline_stages rp
+      [PS_MapFunctions [CFP_Simple VP_SimplifyCFG];
+       PS_MapFunctions [CFP_Simple VP_InternalReturnCopyForwarding;
+                        CFP_Simple VP_ReadonlyInvokeArgCopyForwarding];
+       PS_MapFunctions [CFP_Simple VP_DretDesugar];
+       PS_InlineFunctions threshold; PS_DiscardAnalyses]
+      unit (init_ir_supply unit) = SOME (pre,supply) /\
+    pre.cu_context.ctx_entry = SOME entry /\
+    reachable_fcg_acyclic pre.cu_context (fcg_analyze pre.cu_context) ==>
+    EVERY (o2_fn_row_no_djmp 0)
+      (prune_unit_fcg_unreachable pre
+        (fcg_analyze pre.cu_context)).cu_context.ctx_functions
+Proof
+  rpt gen_tac >> strip_tac >>
+  drule_all (BETA_RULE o2_pin_walk_input) >> strip_tac >>
+  drule_all (BETA_RULE o2_pin_walk_input_opcodes) >> strip_tac >>
+  drule_all (BETA_RULE o2_pre_walk_first_repeat_vars) >> strip_tac >>
   PURE_ONCE_REWRITE_TAC [EVERY_MEM] >> gen_tac >> strip_tac >>
   rename1 `MEM f (prune_unit_fcg_unreachable pre _).cu_context.ctx_functions` >>
+  drule_all (BETA_RULE o2_walk_input_no_alloca_names) >>
+  disch_then (mp_tac o ONCE_REWRITE_RULE [EVERY_MEM]) >>
+  disch_then drule >> strip_tac >>
   `MEM f walk.cu_context.ctx_functions` by
     (qpat_assum `walk = prune_unit_fcg_unreachable pre _`
        (fn eq => rewrite_tac [eq]) >> first_assum ACCEPT_TAC) >>
   `MEM f pre.cu_context.ctx_functions /\
-   MEM f (reachable_ctx (function_inliner_ctx threshold ready.cu_context)).ctx_functions` by
+   MEM f (reachable_ctx pre.cu_context).ctx_functions` by
     (qpat_x_assum `MEM f (prune_unit_fcg_unreachable pre _).cu_context.ctx_functions` mp_tac >>
      asm_simp_tac (srw_ss()) [prune_unit_fcg_unreachable_def, reachable_ctx_def, MEM_FILTER]) >>
   qpat_x_assum `EVERY (λf. fn_defs_reach_uses f /\ _) walk.cu_context.ctx_functions`
@@ -405,8 +461,8 @@ Proof
   qpat_x_assum `EVERY (λf. EVERY (inst_vars_in _) (fn_insts f) /\ _)
     (reachable_ctx _).ctx_functions`
     (mp_tac o SIMP_RULE bool_ss [EVERY_MEM]) >>
-  disch_then drule >> strip_tac >>
-  simp[o2_fn_row_no_djmp_def, o2_fn_row_def, le_fn_ir_vars_eq, fn_all_vars_in] >>
+  disch_then drule >> disch_then (strip_assume_tac o CONJUNCT2) >>
+  simp[o2_fn_row_no_djmp_def, o2_fn_row_def] >>
   fs[EVERY_MEM] >>
   rw[fn_first_repeat_phis_non_degenerate_def] >>
   `MEM inst (fn_insts f)` by metis_tac[fn_insts_def, MEM_fn_insts_blocks_iff] >>

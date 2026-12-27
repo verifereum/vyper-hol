@@ -517,7 +517,7 @@ in
                      cs convs)
 end
 
-fun build_checker_base () =
+val checker_base =
   reduceLib.num_compset
   |> computeLib.copy
   |> add_conv_first (inst [alpha |-> stringSyntax.string_ty]
@@ -543,11 +543,36 @@ fun build_checker_base () =
   |> stringLib.add_string_compset
   |> computeLib.extend_compset [computeLib.Tys checker_datatypes]
   |> computeLib.add_thms checker_defs
-   (* Selector hashing uses the shared ABI definition and a checked CV
-      evaluation, so checker results remain kernel theorems. *)
-   |> computeLib.add_conv
-        (prim_mk_const {Thy = "vyperABIEntries", Name = "abi_method_id"},
-         3, cv_transLib.cv_eval)
+  |> computeLib.seal
+
+local
+  val abi_cbv =
+    checker_base
+    |> computeLib.copy
+    |> computeLib.add_thms
+         [vyperABITheory.vyper_to_abi_type_def,
+          vyperABITheory.vyper_base_to_abi_type_def,
+          cv_typeTheory.to_list_def, cv_typeTheory.to_word_def, cvTheory.c2n_def]
+    |> computeLib.seal
+    |> computeLib.CBV_CONV
+
+  (* Resolve ABI types before CV evaluation so only the concrete signature
+     is translated to CV, without the type environment. *)
+  val selector_conv = cv_transLib.cv_eval_pat (cv_transLib.cvEval abi_cbv)
+  val staged_method_id =
+    REWR_CONV vyperABIEntriesTheory.abi_method_id_def THENC
+    RAND_CONV (RAND_CONV abi_cbv THENC selector_conv) THENC abi_cbv
+
+  fun method_id_conv tm =
+    if null (free_vars tm) then staged_method_id tm else raise UNCHANGED
+in
+  fun build_checker_base () =
+    checker_base
+    |> computeLib.copy
+    |> computeLib.add_conv
+         (prim_mk_const {Thy = "vyperABIEntries", Name = "abi_method_id"},
+          3, method_id_conv)
+end
 
 fun inst_apply function argument = let
   val (domain_ty, _) = dom_rng (type_of function)

@@ -2299,6 +2299,21 @@ val () = check_accepts "distinct imported selectors" false empty_layouts
   (linked (imported_selectors "uint_input_59158"))
 end
 
+val () = let
+  val modules = ``[(NONE, []);
+    (SOME 1, [StructDecl "Inner" [("amount", BaseT DecimalT)];
+              StructDecl "Outer" [("inner", StructT (SOME 1, "Inner"))]])]``
+  val selector =
+    ``abi_method_id (type_env_all_modules ^modules) "probe"
+        [StructT (SOME 1, "Outer")]``
+  val staged = vyperCheckContractLib.check_contract_conv selector
+  val direct = cv_transLib.cv_eval selector
+in
+  if aconv (concl staged) (concl direct) then ()
+  else raise Fail ("unexpected selector for nested decimal struct: " ^
+                   thm_to_string staged)
+end
+
 (* The struct keys are distinct pairs. A dot in the main name would make
    their lowered names coincide. The control changes only that name. *)
 local
