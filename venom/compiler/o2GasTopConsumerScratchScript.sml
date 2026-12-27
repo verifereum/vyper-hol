@@ -159,14 +159,13 @@ val window_single_at_1 =
 (* The pass carries of the restore discipline, joined.  Users: upto_hyps at 16
    and 25, dse_memory_cut_stage at 28 and cse_cut_stage at 33.
    By the index of the pass, whose input is the form of that index:
-   - 0: inl_restore_discipline_simplify_cfg_no_phis (landed), then
-     o2_restore_discipline_of_inl;
+   - o2_restore_discipline_of_inl at the form 0, before the first pass;
    - 1 and 9: make_ssa_, 7, 13, 18, 20 and 31: ae_, 24: ricf_, 27 and 32: ru_,
      28, 29 and 30: dse_o2_restore_discipline (o2RunStagesScratch);
    - at the function transform (transform_keep, o2RunStagesScratch), function by
      function along the stage: 2, 10 and 17: phi_transform_function_, 3 and 14:
      af_transform_function_, 4 and 15: ao_transform_function_, 5, 11 and 19:
-     sccp_function_, 6, 12 and 22: scfg_fn_, 8: m2v_transform_function_, 16 and
+     sccp_function_, 0, 6, 12 and 22: scfg_fn_, 8: m2v_transform_function_, 16 and
      25: load_elim_function_, 21: rta_transform_function_, 23:
      ircf_transform_function_, 26: lower_dload_function_o2_restore_discipline.
    Givers of the hypotheses:

@@ -99,12 +99,10 @@ Proof
   Cases_on `y` >> simp[] >> Cases_on `suffix` >> simp[]
 QED
 
-Theorem inst_shape_ok_at_full_targets:
-  inst_shape_ok_at shape i ==> get_successors i = extend_window_targets i
+Theorem o2_label_positions_ok_full_targets:
+  o2_label_positions_ok i ==> get_successors i = extend_window_targets i
 Proof
   strip_tac >>
-  `o2_label_positions_ok i` by
-    (Cases_on `shape` >> fs[inst_shape_ok_at_def, inst_shape_ok_o2_label_positions_ok]) >>
   Cases_on `i.inst_opcode = JNZ`
   >- (Cases_on `i.inst_operands` >>
       simp[extend_window_targets_def, get_successors_def, is_terminator_def,
@@ -121,6 +119,13 @@ Proof
   fs[] >> qpat_x_assum `o2_label_positions_ok i` mp_tac >>
   simp[Once o2_label_positions_ok_def] >> simp[Once label_positions_ok_def] >>
   simp[scfg_nonlabel_successors]
+QED
+
+Theorem inst_shape_ok_at_full_targets:
+  inst_shape_ok_at shape i ==> get_successors i = extend_window_targets i
+Proof
+  Cases_on `shape` >> simp[inst_shape_ok_at_def] >>
+  metis_tac[inst_shape_ok_o2_label_positions_ok, o2_label_positions_ok_full_targets]
 QED
 
 Theorem inst_shape_ok_full_targets:

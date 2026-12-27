@@ -29,7 +29,7 @@ Ancestors
   unitShapeDefs
   phiOrigins phiDefs o2LatePhiElim
   phiCopyRegion
-  makeSsaRestoreCarryScratch[qualified]
+  makeSsaRestoreCarryScratch[qualified] scfgRestoreWideScratch[qualified]
   finite_map pred_set sccpSound venomState dfAnalyzeDefs venomWfProps
   sccpConvergence tailMergeStep venomInstProofs1 rich_list
   o2LateSccp o2FmpHandoffDynRoots frameCfgBoundary cfgAnalysisProps
@@ -3001,9 +3001,11 @@ Proof
 QED
 
 (* (P) Each pre-walk stage form other than inlining keeps the discipline.
-   - SimplifyCFG: inl_restore_discipline_simplify_cfg_no_phis, which asks
-     scfg_static and no PHI of every function: the lowering emits no PHI;
-     scfg_static is owed by the pre-walk input invariant;
+   - SimplifyCFG: scfg_wide_discipline_simplify_cfg at phis = F, with
+     scfg_wide_supply_static for its round_supply and
+     scfg_wide_discipline_landed at both ends (scfgRestoreWideScratch).  It
+     asks scfg_static and no PHI of every function: the lowering emits no
+     PHI; scfg_static is owed by the pre-walk input invariant;
    - the forwarding pair and DretDesugar: owed, no landed lemma;
    - discarding analyses keeps the unit. *)
 Theorem prewalk_inl_restore_discipline:
@@ -3023,9 +3025,10 @@ Proof
 QED
 
 (* (I) The inliner's whole output keeps the discipline, from the landed
-   per-step lemmas: inl_restore_discipline_inline_one_site per site,
-   inl_restore_discipline_clone, _remove_unreachable, _fix_all_phis and
-   the SimplifyCFG lemmas per round.
+   per-step lemmas inl_restore_discipline_inline_one_site per site and
+   inl_restore_discipline_clone, and the SimplifyCFG part per round:
+   scfg_wide_discipline_simplify_cfg, _remove_unreachable and _fix_all_phis
+   at phis = F, through scfg_wide_discipline_landed (scfgRestoreWideScratch).
    - inliner_shape_ok_at ShapeO2: the walk-input invariant's inliner
      clause, owed.  The per-site lemmas (inline_one_site and its siblings
      in functionInlinerRestoreDiscipline) are stated at the O1 shape,
@@ -3101,20 +3104,29 @@ val o2_restore_discipline = nb ``\fn.
       inl_restore_confined fn opening a mids closing r /\
       inl_restore_redefined_before_use fn closing r (pointer_derived_vars fn {v})``;
 
-(* The landed window implies the new one: phi_clean is weaker than the
-   landed clean (which excludes PHI).  Supplier: extend_static_region's
-   argument ([local] in the lowering, so restated). *)
-Theorem phi_window_of_restore_ok:
-  extend_restore_ok fn.fn_blocks b0 a mids bk r ==>
-  ?v. ^(nb ``^phi_window fn b0 a mids bk r v``)
-Proof
-  cheat
-QED
-
+(* scfg_wide_discipline_landed, then phis = F to T, then
+   scfg_wide_discipline_o2 (scfgRestoreWideScratch).  At form 0 the shape gives
+   both added hypotheses: wf_function is a conjunct of o1_fn_shape_at ShapeO2,
+   the target equality is inst_shape_ok_at_full_targets. *)
 Theorem o2_restore_discipline_of_inl:
-  inl_restore_discipline fn ==> ^(nb ``^o2_restore_discipline fn``)
+  inl_restore_discipline fn /\ wf_function fn /\
+  EVERY (\bb. bb_well_formed bb /\
+             extend_window_targets (LAST bb.bb_instructions) =
+             get_successors (LAST bb.bb_instructions)) fn.fn_blocks ==>
+  ^(nb ``^o2_restore_discipline fn``)
 Proof
-  cheat
+  strip_tac >>
+  asm_simp_tac bool_ss [Once scfgRestoreWideScratchTheory.scfg_wide_discipline_o2] >>
+  qpat_assum `EVERY _ fn.fn_blocks` (fn edge =>
+    qpat_assum `inl_restore_discipline fn` (fn landed =>
+      assume_tac (MATCH_MP (iffLR (MATCH_MP
+        functionInlinerRestoreDisciplineTheory.scfg_wide_discipline_landed edge)) landed))) >>
+  rpt gen_tac >> strip_tac >>
+  qpat_assum `!closing r. _ ==> ?opening a mids v. _`
+    (qspecl_then [`closing`, `r`] (drule_all_then
+      (qx_choosel_then [`opening`, `a`, `mids`, `v`] strip_assume_tac))) >>
+  qexistsl_tac [`opening`, `a`, `mids`, `v`] >>
+  ASM_REWRITE_TAC[] >> fs[EVERY_MEM] >> metis_tac[]
 QED
 
 (* The owed analogues of the lowering's window lemmas, each the landed
@@ -3929,7 +3941,7 @@ Proof
     makeSsaRestoreCarryScratchTheory.restore_interior_position))))) >>
   `inl_restore_inside oa a om oc r d idx <=>
    inl_restore_inside (B oa) a' (MAP B om) (B oc) r' (B d) k` by
-    (irule makeSsaRestoreCarryScratchTheory.restore_inside_at_rank >>
+    (irule o2RestoreInterfaceScratchTheory.restore_inside_at_rank >>
      simp[MEM_MAP] >> fs[EVERY_MEM] >> rpt conj_tac >> metis_tac[]) >>
   conj_tac >- metis_tac[] >>
   conj_tac >- (qexists_tac `g` >> asm_rewrite_tac[] >> metis_tac[]) >>
@@ -4466,7 +4478,7 @@ QED
    C is the pass's input context.  Suppliers: o1_fn_shape_at from
    o1_ctx_shape_at ShapeO2 C; the row from the walk's row family at j; the
    transform's equation and the supply clause from fn_pass_step; the pointer
-   row, at each of the 19 positions, from ptr_discipline_of in the walk stage's
+   row, at each of the 20 positions, from ptr_discipline_of in the walk stage's
    src_inv_of F o2_ptr_ok D C vs, or from the same conjunct of o2_safe_cut. *)
 fun transform_keep js hyps result = ``
   MEM j ^js /\ o1_fn_shape_at ShapeO2 C fn /\ o2_fn_row_djmp_inv j fn /\
@@ -4844,7 +4856,7 @@ Proof
     makeSsaRestoreCarryScratchTheory.restore_interior_position))))) >>
   `inl_restore_inside oa a om oc r d k <=>
    inl_restore_inside (B oa) a (MAP B om) (B oc) r (B d) k` by
-    (irule makeSsaRestoreCarryScratchTheory.restore_inside_at_rank >>
+    (irule o2RestoreInterfaceScratchTheory.restore_inside_at_rank >>
      simp[MEM_MAP] >> fs[EVERY_MEM] >> rpt conj_tac >> metis_tac[]) >>
   simp[EVERY_MAP, EVERY_MEM] >> conj_tac
   >- (qexists_tac `g` >> simp[MEM_MAP] >> fs[EVERY_MEM] >> rpt conj_tac
@@ -5646,7 +5658,7 @@ Proof
   mp_tac (Q.INST [`ta` |-> `(B:basic_block -> basic_block) oa`, `tc` |-> `(B:basic_block -> basic_block) oc`,
     `tm` |-> `MAP (B:basic_block -> basic_block) om`, `ob` |-> `d`, `tb` |-> `b`, `j` |-> `k`]
     (INST_TYPE [alpha |-> ``:basic_block``, beta |-> ``:basic_block``]
-      makeSsaRestoreCarryScratchTheory.restore_inside_at_rank)) >> impl_tac >- (rpt conj_tac >> metis_tac[]) >> metis_tac[]
+      o2RestoreInterfaceScratchTheory.restore_inside_at_rank)) >> impl_tac >- (rpt conj_tac >> metis_tac[]) >> metis_tac[]
 QED
 
 Theorem phi_restore_redefined[local]:
@@ -5931,7 +5943,7 @@ Proof
       >- (qexists_tac `oc` >> simp[]) >> qexists_tac `oa` >> simp[]) >>
   `inl_restore_inside oa a om oc r d k <=>
    inl_restore_inside (B oa) a (MAP B om) (B oc) r (B d) k` by
-    (irule makeSsaRestoreCarryScratchTheory.restore_inside_at_rank >>
+    (irule o2RestoreInterfaceScratchTheory.restore_inside_at_rank >>
      PURE_REWRITE_TAC[MEM_MAP] >> asm_rewrite_tac[] >> metis_tac[]) >>
   metis_tac[]
 QED
@@ -6060,12 +6072,27 @@ Proof
   cheat
 QED
 
-(* SimplifyCFG at positions 7, 13 and 23, by name and statement only. *)
+(* SimplifyCFG at positions 1, 7, 13 and 23, by name and statement only. *)
 Theorem scfg_fn_o2_restore_discipline:
-  ^(transform_keep ``[6; 12; 22]`` ``T``
+  ^(transform_keep ``[0; 6; 12; 22]`` ``T``
       ``FST (simplifyCfgDefs$simplify_cfg_fn_with_labels fn)``)
 Proof
-  cheat
+  strip_tac >>
+  `wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\
+   retpc_shape_ok fn /\ EVERY (inst_shape_ok_at ShapeO2) (fn_insts fn)` by
+    fs[o1_fn_shape_at_def, fn_shape_ok_at_def] >>
+  `EVERY o2_label_positions_ok (fn_insts fn) /\
+   !i. MEM i (fn_insts fn) /\ i.inst_opcode = PHI ==>
+       ALL_DISTINCT (MAP FST (phi_pairs i.inst_operands))` by
+    (fs[EVERY_MEM, inst_shape_ok_at_def] >> metis_tac[]) >>
+  `ssa_form fn \/ EVERY no_phis fn.fn_blocks` by
+    (Cases_on `j = 0` >>
+     fs[o2_fn_row_djmp_inv_def, o2_fn_row_def, EVERY_MEM, no_phis_def,
+        venomWeakSsaDefsTheory.ssa_weak_def] >>
+     metis_tac[MEM_fn_insts]) >>
+  mp_tac (Q.INST [`e` |-> `(HD fn.fn_blocks).bb_label`]
+    scfgRestoreWideScratchTheory.scfg_wide_o2_restore_discipline) >>
+  ASM_REWRITE_TAC[]
 QED
 
 (* What Mem2Var does to one kept instruction, as the restore carry reads it: a
@@ -6932,7 +6959,7 @@ Proof
       DISJ2_TAC >> irule (DISCH_ALL (snd (EQ_IMP_RULE (UNDISCH (Q.INST [`fn` |-> `g`]
         makeSsaRestoreCarryScratchTheory.restore_interior_position))))) >>
       `inl_restore_inside oa a om oc r d i <=> inl_restore_inside (B oa) (c oa.bb_label a) (MAP B om) (B oc) (c oc.bb_label r) (B d) (c d.bb_label i)` by
-        (irule makeSsaRestoreCarryScratchTheory.restore_inside_at_rank >>
+        (irule o2RestoreInterfaceScratchTheory.restore_inside_at_rank >>
          drule le_window_alignment_positions >>
          disch_then (assume_tac o PURE_REWRITE_RULE [SYM (BETA_RULE (ASSUME ``c = ^le_cursor fn g``))]) >>
          qpat_assum `position_alignment _ _ c _ fn g`

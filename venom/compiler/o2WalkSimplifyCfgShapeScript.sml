@@ -36,7 +36,7 @@ Proof
   metis_tac[]
 QED
 
-Theorem fix_reachable_shape[local]:
+Theorem fix_reachable_shape:
   ^shape_core e f ==>
   ^collapse_inv e (fix_all_phis (remove_unreachable_blocks f))
 Proof
@@ -68,7 +68,7 @@ Proof
   metis_tac[fix_all_phis_phi_labels_preds]
 QED
 
-Theorem chain_shape[local]:
+Theorem chain_shape:
   ^collapse_inv e f /\
   lookup_block a.bb_label f.fn_blocks = SOME a /\
   lookup_block b.bb_label f.fn_blocks = SOME b /\ can_merge_blocks f a b ==>
@@ -147,7 +147,7 @@ Proof
   qexists_tac `i` >> fs[IgnAsm `j = if _ then _ else _`]
 QED
 
-Theorem bypass_shape[local]:
+Theorem bypass_shape:
   ^collapse_inv e f /\
   lookup_block a.bb_label f.fn_blocks = SOME a /\
   lookup_block b.bb_label f.fn_blocks = SOME b /\ can_bypass_jump f a b /\

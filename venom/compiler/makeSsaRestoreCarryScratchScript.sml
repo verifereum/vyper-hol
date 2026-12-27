@@ -1973,16 +1973,6 @@ Proof
     `blocks_have_leading_phi fn.fn_blocks`,`tok`,`orig`] (mp_tac o BETA_RULE)) >>
   impl_tac >- rpt (FIRST [first_assum ACCEPT_TAC, conj_tac, REFL_TAC]) >> disch_then ACCEPT_TAC
 QED
-Theorem restore_inside_at_rank:
-  (oa = oc <=> ta = tc) /\ (ob = oa <=> tb = ta) /\
-  (ob = oc <=> tb = tc) /\ (MEM ob om <=> MEM tb tm) /\
-  (ob = oa ==> (a < i <=> a' < j)) /\
-  (ob = oc ==> (i < r <=> j < r')) ==>
-  (inl_restore_inside oa a om oc r ob i <=> inl_restore_inside ta a' tm tc r' tb j)
-Proof
-  rw[inl_restore_inside_def] >> metis_tac[]
-QED
-
 Theorem mssa_restore_read_position:
   ^mssa_window_pair fn g prefixes B oa a om oc r v ta a' tm tc r' n /\
   ^mssa_window_names s fn renamed s' A H events eb enabled g tok v n /\

@@ -1,7 +1,7 @@
 Theory functionInlinerRestoreDiscipline
 Ancestors
   venomInstructionPositionProps paramLayout
-  extendRestoreGeometry functionInlinerRestoreContract
+  extendRestoreGeometry functionInlinerRestoreContract o2RestoreInterfaceScratch
   loweringCallBudgetHistory pointerConfinedDefs pointerConfinedProps
   functionInlinerOrigin functionInlinerSiteLayout functionInlinerSiteShape
   functionInlinerContract functionInlinerSiteInv o1PassContract
@@ -9,11 +9,13 @@ Ancestors
   simplifyCfgMergeExec simplifyCfgShapeCore simplifyCfgStaticInterface
   simplifyCfgDefs simplifyCfgDataflow simplifyCfgPhiProps simplifyCfgStruct
   simplifyCfgBypassClosure simplifyCfgBypassDataflow simplifyCfgBypassPrecondition
+  simplifyCfgWfssa cfgWf o2ScfgDjumpBypassEntry o2ScfgDjumpMergeEntry o2ScfgDjumpPhiFixups
   simplifyCfgBypassShape
   simplifyCfgShape simplifyCfgMergePaths simplifyCfgMergeAvailability simplifyCfgMergeClosure
   simplifyCfgCollapseSemantics simplifyCfgBypassWrapper simplifyCfgGeneratedSubst
   simplifyCfgRoundSemantics o1ContractSimplifyCfgSrcStatic
   simplifyCfgFixupStatic simplifyCfgFixupSemantics
+  makeSsaOrder simplifyCfgPhiBlockSemantics o2ScfgDjumpStickyShape
   functionInlinerSiteReplayExit functionInlinerSiteReachSync
   unitShapeDefs stackPlanTypes decodeAbortDefs functionInlinerDecodeHeadroom
   functionInlinerDefs venomInst venomState venomWf arithmetic list rich_list pred_set relation
@@ -4208,14 +4210,72 @@ Proof
   simp[]
 QED
 
-Theorem inl_restore_remove_unreachable_window[local]:
+Theorem inl_restore_pointer_edges_subset:
+  (!i x y. MEM i (fn_insts out) /\ is_pointer_preserving_op i.inst_opcode /\
+      MEM (Var x) i.inst_operands /\ MEM y i.inst_outputs ==>
+    ?j. MEM j (fn_insts fn) /\ is_pointer_preserving_op j.inst_opcode /\
+      MEM (Var x) j.inst_operands /\ MEM y j.inst_outputs) ==>
+  pointer_derived_vars out {v} SUBSET pointer_derived_vars fn {v}
+Proof
+  strip_tac >> simp[SUBSET_DEF] >>
+  ho_match_mp_tac lowerDloadPtrClosureTheory.pointer_derived_vars_induction >>
+  simp[] >> conj_tac
+  >- (simp[pointer_derived_vars_def] >>
+      mp_tac (Q.INST [`xs` |-> `[v]`] lowerDloadPtrClosureTheory.pointer_use_vars_contains) >>
+      simp[SUBSET_DEF]) >>
+  rpt strip_tac >> res_tac >>
+  metis_tac[lowerDloadPtrClosureTheory.pointer_derived_vars_edge, FINITE_SING]
+QED
+
+Theorem inl_restore_remove_unreachable_insts:
+  set (fn_insts (remove_unreachable_blocks fn)) SUBSET set (fn_insts fn)
+Proof
+  Cases_on `fn_entry_label fn` >>
+  simp[SUBSET_DEF, fn_insts_def, MEM_fn_insts_blocks_iff, remove_unreachable_blocks_def, MEM_FILTER] >>
+  metis_tac[]
+QED
+
+fun nb tm = rhs (concl (QCONV (REDEPTH_CONV BETA_CONV) tm));
+
+val edge_fact = ``\fn. EVERY (\bb. bb_well_formed bb /\
+  extend_window_targets (LAST bb.bb_instructions) =
+  get_successors (LAST bb.bb_instructions)) fn.fn_blocks``;
+
+val window = nb ``\phis fn opening a mids closing r v.
+  MEM opening fn.fn_blocks /\ MEM closing fn.fn_blocks /\
+  EVERY (\b. MEM b fn.fn_blocks) mids /\
+  a < LENGTH opening.bb_instructions /\ r < LENGTH closing.bb_instructions /\
+  (EL a opening.bb_instructions).inst_opcode = DALLOCA /\
+  (EL a opening.bb_instructions).inst_outputs = [v] /\
+  (EL r closing.bb_instructions).inst_opcode = SETFMP /\
+  (EL r closing.bb_instructions).inst_operands = [Var v] /\
+  EVERY (\i. ~MEM v i.inst_outputs /\
+      ~MEM i.inst_opcode
+        [DALLOCA; CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2;
+         INVOKE; RET; DRET; RETFMP; SETFMP; GETFMP; MEMTOP] /\
+      (i.inst_opcode = PHI ==>
+       phis /\ !w. w IN pointer_derived_vars fn {v} ==>
+                   ~MEM (Var w) i.inst_operands))
+    (inl_restore_interior opening a mids closing r) /\
+  (if opening = closing then mids = [] /\ a < r
+   else inl_restore_cfg_region fn.fn_blocks opening mids closing)``;
+
+val discipline = nb ``\phis fn.
+  !closing r. MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
+      (EL r closing.bb_instructions).inst_opcode = SETFMP ==>
+    ?opening a mids v.
+      ^window phis fn opening a mids closing r v /\
+      inl_restore_confined fn opening a mids closing r /\
+      inl_restore_redefined_before_use fn closing r (pointer_derived_vars fn {v})``;
+
+Theorem scfg_wide_remove_unreachable_window:
+  ^(nb ``
   wf_function fn /\
-  EVERY (\bb. bb_well_formed bb /\
-    extend_window_targets (LAST bb.bb_instructions) = get_successors (LAST bb.bb_instructions)) fn.fn_blocks /\
-  extend_restore_ok fn.fn_blocks opening a mids closing r /\
+  ^edge_fact fn /\
+  ^window phis fn opening a mids closing r v /\
   MEM closing (remove_unreachable_blocks fn).fn_blocks ==>
-  extend_restore_ok (remove_unreachable_blocks fn).fn_blocks
-    opening a (FILTER (\bb. fn_reachable fn bb.bb_label) mids) closing r
+  ^window phis (remove_unreachable_blocks fn)
+    opening a (FILTER (\bb. fn_reachable fn bb.bb_label) mids) closing r v``)
 Proof
   strip_tac >>
   `MEM opening fn.fn_blocks /\ MEM closing fn.fn_blocks /\
@@ -4240,46 +4300,24 @@ Proof
   mp_tac (Q.INST [`bbs` |-> `out.fn_blocks`, `mids` |-> `kept:basic_block list`] inl_restore_window_cfg) >>
   impl_tac >- simp[] >>
   disch_then (fn th => REWRITE_TAC [th]) >>
-  `?v. (EL a opening.bb_instructions).inst_opcode = DALLOCA /\
-    (EL a opening.bb_instructions).inst_outputs = [v] /\
-    (EL r closing.bb_instructions).inst_opcode = SETFMP /\
-    (EL r closing.bb_instructions).inst_operands = [Var v] /\
-    EVERY (\i. ~MEM v i.inst_outputs /\ ~MEM i.inst_opcode
+  `EVERY (\i. ~MEM v i.inst_outputs /\
+      ~MEM i.inst_opcode
         [DALLOCA; CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2;
-         INVOKE; RET; DRET; RETFMP; SETFMP; GETFMP; MEMTOP; PHI])
-      (inl_restore_interior opening a mids closing r)` by
-    (fs[extend_restore_ok_def, LET_THM, GSYM inl_restore_interior_def] >> metis_tac[]) >>
-  qexists_tac `v` >> asm_rewrite_tac[] >>
+         INVOKE; RET; DRET; RETFMP; SETFMP; GETFMP; MEMTOP] /\
+      (i.inst_opcode = PHI ==>
+       phis /\ !w. w IN pointer_derived_vars out {v} ==>
+                   ~MEM (Var w) i.inst_operands))
+    (inl_restore_interior opening a mids closing r)` by
+    (`pointer_derived_vars out {v} SUBSET pointer_derived_vars fn {v}` by
+       (irule inl_restore_pointer_edges_subset >>
+        mp_tac (Q.INST [`fn` |-> `fn:ir_function`] inl_restore_remove_unreachable_insts) >>
+        simp[Abbr `out`, SUBSET_DEF] >> metis_tac[]) >>
+     fs[EVERY_MEM, SUBSET_DEF] >> metis_tac[]) >>
+  asm_rewrite_tac[] >>
   `set (inl_restore_interior opening a kept closing r) SUBSET
    set (inl_restore_interior opening a mids closing r)` by simp[Abbr `kept`, inl_restore_interior_filter] >>
-  conj_tac >- fs[EVERY_MEM, SUBSET_DEF] >>
+  conj_tac >- (fs[EVERY_MEM, SUBSET_DEF] >> metis_tac[]) >>
   Cases_on `opening = closing` >> fs[extend_restore_ok_def, LET_THM, Abbr `kept`]
-QED
-
-
-Theorem inl_restore_pointer_edges_subset[local]:
-  (!i x y. MEM i (fn_insts out) /\ is_pointer_preserving_op i.inst_opcode /\
-      MEM (Var x) i.inst_operands /\ MEM y i.inst_outputs ==>
-    ?j. MEM j (fn_insts fn) /\ is_pointer_preserving_op j.inst_opcode /\
-      MEM (Var x) j.inst_operands /\ MEM y j.inst_outputs) ==>
-  pointer_derived_vars out {v} SUBSET pointer_derived_vars fn {v}
-Proof
-  strip_tac >> simp[SUBSET_DEF] >>
-  ho_match_mp_tac lowerDloadPtrClosureTheory.pointer_derived_vars_induction >>
-  simp[] >> conj_tac
-  >- (simp[pointer_derived_vars_def] >>
-      mp_tac (Q.INST [`xs` |-> `[v]`] lowerDloadPtrClosureTheory.pointer_use_vars_contains) >>
-      simp[SUBSET_DEF]) >>
-  rpt strip_tac >> res_tac >>
-  metis_tac[lowerDloadPtrClosureTheory.pointer_derived_vars_edge, FINITE_SING]
-QED
-
-Theorem inl_restore_remove_unreachable_insts[local]:
-  set (fn_insts (remove_unreachable_blocks fn)) SUBSET set (fn_insts fn)
-Proof
-  Cases_on `fn_entry_label fn` >>
-  simp[SUBSET_DEF, fn_insts_def, MEM_fn_insts_blocks_iff, remove_unreachable_blocks_def, MEM_FILTER] >>
-  metis_tac[]
 QED
 
 Theorem inl_restore_remove_unreachable_redefined[local]:
@@ -4297,25 +4335,28 @@ Proof
   metis_tac[simplifyCfgRestrictionTheory.scfg_restriction_lookup_back]
 QED
 
-Theorem inl_restore_discipline_remove_unreachable:
+Theorem scfg_wide_discipline_remove_unreachable:
+  ^(nb ``
   wf_function fn /\
-  EVERY (\bb. bb_well_formed bb /\
-     extend_window_targets (LAST bb.bb_instructions) = get_successors (LAST bb.bb_instructions)) fn.fn_blocks /\
-  inl_restore_discipline fn ==>
-  inl_restore_discipline (remove_unreachable_blocks fn)
+  ^edge_fact fn /\
+  ^discipline phis fn ==>
+  ^discipline phis (remove_unreachable_blocks fn)``)
 Proof
   strip_tac >> simp[inl_restore_discipline_def] >> rpt strip_tac >>
   `MEM closing fn.fn_blocks` by metis_tac[remove_unreachable_blocks_member] >>
-  qpat_x_assum `inl_restore_discipline fn` (strip_assume_tac o REWRITE_RULE [inl_restore_discipline_def]) >>
-  first_x_assum (qspecl_then [`closing`, `r`] mp_tac) >> simp[] >> strip_tac >>
-  rename1 `extend_restore_ok fn.fn_blocks opening a mids closing r` >>
+  qpat_x_assum `^(nb “^discipline phis fn”)` (mp_tac o Q.SPECL [`closing`, `r`]) >> simp[] >> strip_tac >>
+  rename1 `EVERY _ (inl_restore_interior opening a mids closing r)` >>
   qexistsl_tac [`opening`, `a`, `FILTER (\bb. fn_reachable fn bb.bb_label) mids`, `v`] >>
   `pointer_derived_vars (remove_unreachable_blocks fn) {v} SUBSET pointer_derived_vars fn {v}` by
     (irule inl_restore_pointer_edges_subset >>
      mp_tac (Q.INST [`fn` |-> `fn:ir_function`] inl_restore_remove_unreachable_insts) >>
      simp[SUBSET_DEF] >> metis_tac[]) >>
-  simp[] >> conj_tac
-  >- metis_tac[inl_restore_remove_unreachable_window] >>
+  conj_tac
+  >- (mp_tac (Q.INST [`opening` |-> `opening:basic_block`, `a` |-> `a:num`,
+        `mids` |-> `mids:basic_block list`, `closing` |-> `closing:basic_block`,
+        `r` |-> `r:num`, `v` |-> `v:string`]
+        scfg_wide_remove_unreachable_window) >>
+      (impl_tac >- simp[]) >> simp[]) >>
   conj_tac
   >- (qpat_x_assum `inl_restore_confined fn _ _ _ _ _` mp_tac >>
       simp[inl_restore_confined_def, fn_insts_def, MEM_fn_insts_blocks_iff, PULL_EXISTS] >>
@@ -4328,7 +4369,7 @@ Proof
   metis_tac[inl_restore_remove_unreachable_redefined, wf_function_def]
 QED
 
-Theorem inl_restore_scfg_block_shape[local]:
+Theorem inl_restore_scfg_block_shape:
   scfg_static f ==>
   EVERY (\bb. bb_well_formed bb /\
     extend_window_targets (LAST bb.bb_instructions) = get_successors (LAST bb.bb_instructions)) f.fn_blocks
@@ -4345,57 +4386,8 @@ Proof
   metis_tac[]
 QED
 
-Theorem inl_restore_bypass_label_region[local]:
-  scfg_bypass_hyp fn a b out /\ open_label <> b.bb_label /\ close_label <> b.bb_label /\
-  (!x y. fn_cfg_edge fn x y ==> (y IN close_label INSERT mid_labels <=> x = open_label \/ x IN mid_labels)) ==>
-  !x y. fn_cfg_edge out x y ==>
-    (y IN close_label INSERT (mid_labels DELETE b.bb_label) <=>
-     x = open_label \/ x IN mid_labels DELETE b.bb_label)
-Proof
-  strip_tac >>
-  drule scfg_bypass_edge_eq >> strip_tac >>
-  `fn_cfg_edge fn a.bb_label b.bb_label` by
-    (fs[scfg_bypass_hyp_def, can_bypass_jump_def, fn_cfg_edge_def] >>
-     qexists_tac `a` >> simp[] >> metis_tac[lookup_block_member_label]) >>
-  `fn_cfg_edge fn b.bb_label target` by
-    (fs[scfg_bypass_hyp_def, fn_cfg_edge_def] >>
-     qexists_tac `b` >> simp[] >> metis_tac[lookup_block_member_label]) >>
-  rpt gen_tac >> strip_tac >>
-  `x <> b.bb_label /\ y <> b.bb_label /\
-    (fn_cfg_edge fn x y \/ x = a.bb_label /\ y = target)` by metis_tac[] >>
-  qpat_x_assum `!x y. fn_cfg_edge out x y <=> _` kall_tac >>
-  simp[] >> Cases_on `fn_cfg_edge fn x y`
-  >- (qpat_x_assum `!x y. fn_cfg_edge fn x y ==> _` (qspecl_then [`x`, `y`] mp_tac) >>
-      simp[]) >>
-  `x = a.bb_label /\ y = target` by metis_tac[] >>
-  qpat_x_assum `!x y. fn_cfg_edge fn x y ==> _`
-    (fn th => mp_tac (Q.SPECL [`a.bb_label`, `b.bb_label`] th) >>
-              mp_tac (Q.SPECL [`b.bb_label`, `target`] th)) >>
-  fs[]
-QED
 
-Theorem inl_restore_bypass_lookup_index[local]:
-  scfg_bypass_hyp fn a b out /\ lookup_block l out.fn_blocks = SOME bb /\
-  get_instruction bb k = SOME i ==>
-  ?src j. l <> b.bb_label /\ lookup_block l fn.fn_blocks = SOME src /\
-    get_instruction src k = SOME j /\
-    i = scfg_bypass_image a.bb_label b.bb_label (HD (bb_succs b)) l j /\
-    i.inst_outputs = j.inst_outputs /\
-    is_terminator i.inst_opcode = is_terminator j.inst_opcode
-Proof
-  strip_tac >> drule scfg_bypass_lookup_eq >>
-  disch_then (qspec_then `l` mp_tac) >>
-  Cases_on `l = b.bb_label` >> simp[] >>
-  Cases_on `lookup_block l fn.fn_blocks` >> simp[] >>
-  rename1 `lookup_block l fn.fn_blocks = SOME src` >>
-  strip_tac >>
-  `src.bb_label = l` by metis_tac[lookup_block_member_label] >>
-  fs[scfg_bypass_block_def, get_instruction_def, EL_MAP, AllCaseEqs()] >>
-  metis_tac[scfg_bypass_image_fields, scfg_bypass_image_classes]
-QED
-
-
-Theorem inl_restore_term_is_last[local]:
+Theorem inl_restore_term_is_last:
   bb_well_formed bb /\ get_instruction bb k = SOME i /\ is_terminator i.inst_opcode ==>
   k = PRE (LENGTH bb.bb_instructions) /\ i = LAST bb.bb_instructions
 Proof
@@ -4406,7 +4398,7 @@ Proof
   fs[LAST_EL]
 QED
 
-Theorem inl_restore_term_target[local]:
+Theorem inl_restore_term_target:
   ALL_DISTINCT (fn_labels fn) /\ lookup_block l fn.fn_blocks = SOME bb /\ bb_well_formed bb /\
   extend_window_targets (LAST bb.bb_instructions) = get_successors (LAST bb.bb_instructions) ==>
   (MEM dst (extend_window_targets (LAST bb.bb_instructions)) <=> fn_cfg_edge fn l dst)
@@ -4430,52 +4422,6 @@ Proof
   drule inl_restore_scfg_block_shape >>
   simp[EVERY_MEM] >> disch_then (qspec_then `bb` mp_tac) >>
   fs[wf_function_def]
-QED
-
-Theorem inl_restore_bypass_step[local]:
-  scfg_bypass_hyp fn a b out /\ inl_restore_unwritten_edge out v p q ==>
-  RTC (inl_restore_unwritten_edge fn v) p q
-Proof
-  PairCases_on `p` >> simp[inl_restore_unwritten_edge_def, PULL_EXISTS] >> rpt strip_tac >>
-  rename1 `lookup_block l out.fn_blocks = SOME bb` >>
-  rename1 `get_instruction bb k = SOME i` >>
-  `?src j. l <> b.bb_label /\ lookup_block l fn.fn_blocks = SOME src /\
-      get_instruction src k = SOME j /\ i.inst_outputs = j.inst_outputs /\
-      is_terminator i.inst_opcode = is_terminator j.inst_opcode` by
-    metis_tac[inl_restore_bypass_lookup_index] >>
-  `scfg_static fn /\ scfg_static out` by
-    metis_tac[scfg_bypass_old_static, scfg_bypass_normalized, scfg_normalized_static] >>
-  Cases_on `is_terminator i.inst_opcode` >> fs[]
-  >- (
-    `bb_well_formed bb /\ bb_well_formed src` by metis_tac[inl_restore_static_lookup_shape] >>
-    `i = LAST bb.bb_instructions /\ j = LAST src.bb_instructions` by
-      metis_tac[inl_restore_term_is_last] >>
-    `fn_cfg_edge out l dst` by metis_tac[inl_restore_static_lookup_shape, inl_restore_term_target] >>
-    Cases_on `fn_cfg_edge fn l dst`
-    >- (irule RTC_SINGLE >> simp[inl_restore_unwritten_edge_def, PULL_EXISTS] >>
-        metis_tac[inl_restore_static_lookup_shape, inl_restore_term_target]) >>
-    `?target. bb_succs b = [target] /\ l = a.bb_label /\ dst = target` by
-      metis_tac[scfg_bypass_edge_eq] >>
-    `fn_cfg_edge fn l b.bb_label /\ fn_cfg_edge fn b.bb_label dst /\
-       lookup_block b.bb_label fn.fn_blocks = SOME b /\ LENGTH b.bb_instructions = 1` by
-      (fs[scfg_bypass_hyp_def, can_bypass_jump_def, fn_cfg_edge_def] >>
-       conj_tac >- (qexists_tac `a` >> metis_tac[lookup_block_member_label]) >>
-       qexists_tac `b` >> simp[] >> metis_tac[lookup_block_member_label]) >>
-    `MEM b fn.fn_blocks` by metis_tac[lookup_block_member_label] >>
-    `get_instruction b 0 = SOME (LAST b.bb_instructions) /\ is_terminator (LAST b.bb_instructions).inst_opcode /\
-       (LAST b.bb_instructions).inst_outputs = []` by
-      (`bb_well_formed b /\ MEM (LAST b.bb_instructions) b.bb_instructions` by
-         metis_tac[inl_restore_static_lookup_shape, LAST_MEM, bb_well_formed_def] >>
-       conj_tac >- (Cases_on `b.bb_instructions` >> fs[get_instruction_def, LENGTH_EQ_NUM_compute]) >>
-       conj_tac >- (qpat_x_assum `bb_well_formed b` (mp_tac o REWRITE_RULE [bb_well_formed_def]) >> simp[]) >>
-       irule bypassed_block_no_outputs >>
-       metis_tac[scfg_static_wf, scfg_static_inst_wf, scfg_bypass_hyp_def]) >>
-    irule RTC_RTC >>
-    qexists_tac `(b.bb_label,0)` >> conj_tac >> irule RTC_SINGLE >>
-    simp[inl_restore_unwritten_edge_def, PULL_EXISTS]
-    >- metis_tac[inl_restore_static_lookup_shape, inl_restore_term_target] >>
-    metis_tac[inl_restore_static_lookup_shape, inl_restore_term_target]) >>
-  irule RTC_SINGLE >> simp[inl_restore_unwritten_edge_def, PULL_EXISTS]
 QED
 
 
@@ -4637,15 +4583,7 @@ Proof
 QED
 
 
-Theorem inl_restore_bypass_members[local]:
-  scfg_bypass_hyp fn a b out /\ MEM bb fn.fn_blocks /\ bb.bb_label <> b.bb_label ==>
-  MEM (scfg_bypass_block a b bb) out.fn_blocks
-Proof
-  strip_tac >> drule scfg_bypass_mem >> disch_then (fn th => REWRITE_TAC[th]) >>
-  qexists_tac `bb` >> simp[]
-QED
-
-Theorem inl_restore_bypass_inside[local]:
+Theorem inl_restore_bypass_inside:
   wf_function fn /\ MEM opening fn.fn_blocks /\ MEM closing fn.fn_blocks /\
   EVERY (\bb. MEM bb fn.fn_blocks) mids /\
   MEM bb fn.fn_blocks /\ bb.bb_label <> b.bb_label ==>
@@ -4665,23 +4603,241 @@ Proof
   Cases_on `opening = closing` >> fs[EVERY_MEM] >> metis_tac[]
 QED
 
-Theorem inl_restore_bypass_anchors[local]:
-  scfg_bypass_hyp fn a b out /\ MEM bb fn.fn_blocks /\
+
+
+(* The landed window is the instance phis = F.  From inl_restore_window_cfg. *)
+Theorem scfg_wide_window_landed:
+  ^(nb ``
+  ^edge_fact fn ==>
+  (extend_restore_ok fn.fn_blocks opening a mids closing r <=>
+   ?v. ^window F fn opening a mids closing r v)``)
+Proof
+  strip_tac >> eq_tac >> strip_tac
+  >- (qpat_assum `extend_restore_ok _ _ _ _ _ _`
+        (mp_tac o MATCH_MP (BETA_RULE loweringBudgetDallocaWindowsTheory.extend_static_region)) >>
+      disch_then (qx_choose_then `root` (fn th =>
+        MAP_EVERY ASSUME_TAC (List.take (CONJUNCTS th, 5)))) >>
+      mp_tac (Q.INST [`bbs` |-> `fn.fn_blocks`] inl_restore_window_cfg) >>
+      impl_tac >- ASM_REWRITE_TAC[] >>
+      disch_then (fn th => qpat_assum `extend_restore_ok _ _ _ _ _ _`
+        (mp_tac o MATCH_MP (iffLR th))) >>
+      disch_then (qx_choose_then `v` strip_assume_tac) >>
+      qexists_tac `v` >> fs[EVERY_MEM, CONJ_ASSOC]) >>
+  mp_tac (Q.INST [`bbs` |-> `fn.fn_blocks`] inl_restore_window_cfg) >>
+  impl_tac >- ASM_REWRITE_TAC[] >>
+  disch_then (irule o iffRL) >>
+  qexists_tac `v` >> fs[EVERY_MEM, CONJ_ASSOC]
+QED
+
+(* So one body gives the two landed ends. *)
+Theorem scfg_wide_discipline_landed:
+  ^(nb ``
+  ^edge_fact fn ==> (inl_restore_discipline fn <=> ^discipline F fn)``)
+Proof
+  REWRITE_TAC[inl_restore_discipline_def] >>
+  strip_tac >> eq_tac >>
+  disch_then (fn th => rpt gen_tac >> strip_tac >>
+    mp_tac (Q.SPECL [`closing`, `r`] th)) >>
+  (impl_tac >- ASM_REWRITE_TAC[]) >>
+  disch_then (qx_choose_then `opening` (qx_choose_then `a`
+    (qx_choose_then `mids` (qx_choose_then `v` strip_assume_tac)))) >>
+  qexistsl_tac [`opening`, `a`, `mids`, `v`] >>
+  mp_tac (Q.INST [`opening` |-> `opening:basic_block`, `closing` |-> `closing:basic_block`,
+    `a` |-> `a:num`, `r` |-> `r:num`, `mids` |-> `mids:basic_block list`]
+    scfg_wide_window_landed) >>
+  (impl_tac >- ASM_REWRITE_TAC[])
+  >- (disch_then (fn th => qpat_assum `extend_restore_ok _ _ _ _ _ _`
+        (mp_tac o MATCH_MP (iffLR th))) >>
+      disch_then (qx_choose_then `root` strip_assume_tac) >>
+      `root = v` by metis_tac[CONS_11] >>
+      fs[]) >>
+  disch_then (fn th => CONJ_TAC
+    >- (irule (iffRL th) >> qexists_tac `v` >> ASM_REWRITE_TAC[])
+    >> ASM_REWRITE_TAC[])
+QED
+
+val facts = nb ``\fn.
+  wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\
+  all_reachable fn /\ fn_phi_labels_preds fn /\ scfg_jnz_condition_ok fn /\
+  ^edge_fact fn``;
+
+(* scfg_bypass_hyp and scfg_chain_hyp with the package, at the input and at
+   the output, in place of scfg_normalized. *)
+val bypass_hyp = nb ``\fn a b out.
+  ^facts fn /\ ^facts out /\
+  lookup_block a.bb_label fn.fn_blocks = SOME a /\
+  lookup_block b.bb_label fn.fn_blocks = SOME b /\
+  can_bypass_jump fn a b /\
+  ?target t lm lm'. bb_succs b = [target] /\
+    lookup_block target fn.fn_blocks = SOME t /\
+    phi_values_agree a.bb_label b.bb_label t.bb_instructions /\
+    do_merge_jump fn a b lm = SOME (out,lm')``;
+
+(* ===== The bypass ===== *)
+
+(* Serves inl_restore_bypass_label_region (:4348). *)
+Theorem scfg_wide_bypass_label_region:
+  ^(nb ``
+  ^bypass_hyp fn a b out /\ open_label <> b.bb_label /\ close_label <> b.bb_label /\
+  (!x y. fn_cfg_edge fn x y ==> (y IN close_label INSERT mid_labels <=> x = open_label \/ x IN mid_labels)) ==>
+  !x y. fn_cfg_edge out x y ==>
+    (y IN close_label INSERT (mid_labels DELETE b.bb_label) <=>
+     x = open_label \/ x IN mid_labels DELETE b.bb_label)``)
+Proof
+  strip_tac >>
+  `fn_cfg_edge fn a.bb_label b.bb_label` by
+    metis_tac[simplifyCfgDataflowTheory.can_bypass_jump_edge] >>
+  `fn_cfg_edge fn b.bb_label target` by
+    (simp[fn_cfg_edge_def] >> qexists_tac `b` >>
+     simp[] >> metis_tac[lookup_block_member_label]) >>
+  `fn_labels out = FILTER (\l. l <> b.bb_label) (fn_labels fn)` by
+    metis_tac[simplifyCfgGraphShapeTheory.do_merge_jump_labels] >>
+  rpt gen_tac >> strip_tac >>
+  `x <> b.bb_label /\ y <> b.bb_label` by
+    (`MEM x (fn_labels out) /\ MEM y (fn_labels out)` by
+       (fs[fn_cfg_edge_def, wf_function_def, fn_succs_closed_def] >>
+        metis_tac[fn_labels_def, MEM_MAP]) >>
+     gvs[MEM_FILTER]) >>
+  `(fn_cfg_edge fn x y \/ x = a.bb_label /\ y = target)` by
+    metis_tac[do_merge_jump_surviving_edge_jnz] >>
+  simp[] >> Cases_on `fn_cfg_edge fn x y`
+  >- (qpat_x_assum `!x y. fn_cfg_edge fn x y ==> _` (qspecl_then [`x`, `y`] mp_tac) >>
+      simp[]) >>
+  `x = a.bb_label /\ y = target` by metis_tac[] >>
+  qpat_x_assum `!x y. fn_cfg_edge fn x y ==> _`
+    (fn th => mp_tac (Q.SPECL [`a.bb_label`, `b.bb_label`] th) >>
+              mp_tac (Q.SPECL [`b.bb_label`, `target`] th)) >>
+  fs[]
+QED
+
+(* Serves inl_restore_bypass_lookup_index (:4377). *)
+Theorem scfg_wide_bypass_lookup_index:
+  ^(nb ``
+  ^bypass_hyp fn a b out /\ lookup_block l out.fn_blocks = SOME bb /\
+  get_instruction bb k = SOME i ==>
+  ?src j. l <> b.bb_label /\ lookup_block l fn.fn_blocks = SOME src /\
+    get_instruction src k = SOME j /\
+    i = scfg_bypass_image a.bb_label b.bb_label (HD (bb_succs b)) l j /\
+    i.inst_outputs = j.inst_outputs /\
+    is_terminator i.inst_opcode = is_terminator j.inst_opcode``)
+Proof
+  strip_tac >>
+  mp_tac (Q.INST [`f` |-> `fn:ir_function`, `g` |-> `out:ir_function`] o2ScfgDjumpBypassEntryTheory.scfg_djmp_bypass_lookup) >>
+  impl_tac >- metis_tac[] >>
+  Cases_on `l = b.bb_label` >> simp[] >>
+  Cases_on `lookup_block l fn.fn_blocks` >> simp[] >>
+  rename1 `lookup_block l fn.fn_blocks = SOME src` >>
+  strip_tac >>
+  `src.bb_label = l` by metis_tac[lookup_block_member_label] >>
+  gvs[scfg_bypass_block_def, get_instruction_def, EL_MAP, AllCaseEqs()] >>
+  metis_tac[scfg_bypass_image_fields, scfg_bypass_image_classes]
+QED
+
+(* Serves inl_restore_bypass_step (:4435). *)
+Theorem scfg_wide_bypass_step:
+  ^(nb ``
+  ^bypass_hyp fn a b out /\ inl_restore_unwritten_edge out v p q ==>
+  RTC (inl_restore_unwritten_edge fn v) p q``)
+Proof
+  PairCases_on `p` >> simp[inl_restore_unwritten_edge_def, PULL_EXISTS] >> rpt strip_tac >>
+  rename1 `lookup_block l out.fn_blocks = SOME bb` >>
+  rename1 `get_instruction bb k = SOME i` >>
+  `?src j. l <> b.bb_label /\ lookup_block l fn.fn_blocks = SOME src /\
+      get_instruction src k = SOME j /\ i.inst_outputs = j.inst_outputs /\
+      is_terminator i.inst_opcode = is_terminator j.inst_opcode` by
+    (mp_tac scfg_wide_bypass_lookup_index >>
+     (impl_tac >- (ASM_REWRITE_TAC[] >> metis_tac[])) >>
+     disch_then (qx_choosel_then [`src`, `j`] strip_assume_tac) >>
+     qexistsl_tac [`src`, `j`] >> ASM_REWRITE_TAC[]) >>
+  `!f l bb. wf_function f /\ ^edge_fact f /\ lookup_block l f.fn_blocks = SOME bb ==>
+      ALL_DISTINCT (fn_labels f) /\ bb_well_formed bb /\
+      extend_window_targets (LAST bb.bb_instructions) = get_successors (LAST bb.bb_instructions)` by
+    (simp[wf_function_def, EVERY_MEM] >> metis_tac[lookup_block_member_label]) >>
+  Cases_on `is_terminator i.inst_opcode` >> fs[]
+  >- (
+    `bb_well_formed bb /\ bb_well_formed src` by metis_tac[] >>
+    `i = LAST bb.bb_instructions /\ j = LAST src.bb_instructions` by
+      metis_tac[inl_restore_term_is_last] >>
+    `fn_cfg_edge out l dst` by metis_tac[inl_restore_term_target] >>
+    Cases_on `fn_cfg_edge fn l dst`
+    >- (irule RTC_SINGLE >> simp[inl_restore_unwritten_edge_def, PULL_EXISTS] >>
+        metis_tac[inl_restore_term_target]) >>
+    `dst <> b.bb_label` by
+      (sg `fn_labels out = FILTER (\l. l <> b.bb_label) (fn_labels fn)`
+       >- metis_tac[simplifyCfgGraphShapeTheory.do_merge_jump_labels] >>
+       fs[fn_cfg_edge_def, wf_function_def, fn_succs_closed_def, MEM_FILTER] >> metis_tac[]) >>
+    `l = a.bb_label /\ dst = target` by metis_tac[do_merge_jump_surviving_edge_jnz] >>
+    `fn_cfg_edge fn l b.bb_label /\ fn_cfg_edge fn b.bb_label dst /\
+       lookup_block b.bb_label fn.fn_blocks = SOME b /\ LENGTH b.bb_instructions = 1` by
+      (fs[can_bypass_jump_def, fn_cfg_edge_def] >>
+       conj_tac >- (qexists_tac `a` >> metis_tac[lookup_block_member_label]) >>
+       qexists_tac `b` >> simp[] >> metis_tac[lookup_block_member_label]) >>
+    `MEM b fn.fn_blocks` by metis_tac[lookup_block_member_label] >>
+    `get_instruction b 0 = SOME (LAST b.bb_instructions) /\ is_terminator (LAST b.bb_instructions).inst_opcode /\
+       (LAST b.bb_instructions).inst_outputs = []` by
+      (`bb_well_formed b /\ MEM (LAST b.bb_instructions) b.bb_instructions` by
+         metis_tac[LAST_MEM, bb_well_formed_def] >>
+       conj_tac >- (Cases_on `b.bb_instructions` >> fs[get_instruction_def, LENGTH_EQ_NUM_compute]) >>
+       conj_tac >- (qpat_x_assum `bb_well_formed b` (mp_tac o REWRITE_RULE [bb_well_formed_def]) >> simp[]) >>
+       irule simplifyCfgBypassDataflowTheory.bypassed_block_no_outputs >>
+       metis_tac[]) >>
+    irule RTC_RTC >>
+    qexists_tac `(b.bb_label,0)` >> conj_tac >> irule RTC_SINGLE >>
+    simp[inl_restore_unwritten_edge_def, PULL_EXISTS]
+    >- metis_tac[inl_restore_term_target] >>
+    metis_tac[inl_restore_term_target]) >>
+  irule RTC_SINGLE >> simp[inl_restore_unwritten_edge_def, PULL_EXISTS]
+QED
+
+(* Serves inl_restore_bypass_members (:4640). *)
+Theorem scfg_wide_bypass_members:
+  ^(nb ``
+  ^bypass_hyp fn a b out ==>
+  (MEM bb' out.fn_blocks <=>
+   ?bb. MEM bb fn.fn_blocks /\ bb.bb_label <> b.bb_label /\
+     bb' = scfg_bypass_block a b bb)``)
+Proof
+  strip_tac >> eq_tac
+  >- (strip_tac >>
+      `ALL_DISTINCT (MAP (\bb. bb.bb_label) out.fn_blocks)` by
+        fs[wf_function_def, fn_labels_def] >>
+      `lookup_block bb'.bb_label out.fn_blocks = SOME bb'` by
+        metis_tac[venomExecProofsTheory.MEM_lookup_block] >>
+      mp_tac (Q.INST [`f` |-> `fn:ir_function`, `g` |-> `out:ir_function`,
+        `l` |-> `bb'.bb_label`] o2ScfgDjumpBypassEntryTheory.scfg_djmp_bypass_lookup) >>
+      impl_tac >- metis_tac[] >> simp[] >>
+      Cases_on `bb'.bb_label = b.bb_label` >> simp[] >>
+      Cases_on `lookup_block bb'.bb_label fn.fn_blocks` >> simp[] >>
+      strip_tac >> gvs[] >> metis_tac[lookup_block_member_label]) >>
+  rpt strip_tac >>
+  `ALL_DISTINCT (MAP (\bb. bb.bb_label) fn.fn_blocks)` by
+    fs[wf_function_def, fn_labels_def] >>
+  `lookup_block bb.bb_label fn.fn_blocks = SOME bb` by metis_tac[venomExecProofsTheory.MEM_lookup_block] >>
+  `lookup_block bb.bb_label out.fn_blocks = SOME (scfg_bypass_block a b bb)` by
+    (mp_tac (Q.INST [`f` |-> `fn:ir_function`, `g` |-> `out:ir_function`,
+       `l` |-> `bb.bb_label`] o2ScfgDjumpBypassEntryTheory.scfg_djmp_bypass_lookup) >>
+     impl_tac >- metis_tac[] >> simp[]) >>
+  metis_tac[lookup_block_member_label]
+QED
+
+(* Serves inl_restore_bypass_anchors (:4668). *)
+Theorem scfg_wide_bypass_anchors:
+  ^(nb ``
+  ^bypass_hyp fn a b out /\ MEM bb fn.fn_blocks /\
   k < LENGTH bb.bb_instructions /\
   MEM (EL k bb.bb_instructions).inst_opcode [DALLOCA; SETFMP] ==>
   bb.bb_label <> b.bb_label /\
-  EL k (scfg_bypass_block a b bb).bb_instructions = EL k bb.bb_instructions
+  EL k (scfg_bypass_block a b bb).bb_instructions = EL k bb.bb_instructions``)
 Proof
   strip_tac >>
   `ALL_DISTINCT (fn_labels fn)` by
-    metis_tac[scfg_bypass_old_static, scfg_static_wf, wf_function_def] >>
+    fs[wf_function_def] >>
   `~is_terminator (EL k bb.bb_instructions).inst_opcode /\
     (EL k bb.bb_instructions).inst_opcode <> PHI` by fs[is_terminator_def] >>
   conj_tac
   >- (strip_tac >>
       `MEM b fn.fn_blocks /\ LENGTH b.bb_instructions = 1` by
-        metis_tac[scfg_bypass_hyp_def, can_bypass_jump_def, lookup_block_member_label] >>
-      `wf_function fn` by metis_tac[scfg_bypass_old_static, scfg_static_wf] >>
+        metis_tac[can_bypass_jump_def, lookup_block_member_label] >>
       `bb = b` by metis_tac[venomExecProofsTheory.same_label_same_block] >>
       `bb_well_formed b` by metis_tac[venomExecProofsTheory.wf_function_bb_well_formed] >>
       `k = 0` by fs[] >>
@@ -4689,32 +4845,36 @@ Proof
   simp[scfg_bypass_block_def, EL_MAP, scfg_bypass_image_ordinary]
 QED
 
-Theorem inl_restore_bypass_region[local]:
-  scfg_bypass_hyp fn a b out /\ MEM opening fn.fn_blocks /\ MEM closing fn.fn_blocks /\
+(* Serves inl_restore_bypass_region (:4692). *)
+Theorem scfg_wide_bypass_region:
+  ^(nb ``
+  ^bypass_hyp fn a b out /\ MEM opening fn.fn_blocks /\ MEM closing fn.fn_blocks /\
   EVERY (\bb. MEM bb fn.fn_blocks) mids /\ opening.bb_label <> b.bb_label /\ closing.bb_label <> b.bb_label /\
   inl_restore_cfg_region fn.fn_blocks opening mids closing ==>
   inl_restore_cfg_region out.fn_blocks (scfg_bypass_block a b opening)
       (MAP (scfg_bypass_block a b) (FILTER (\bb. bb.bb_label <> b.bb_label) mids))
-      (scfg_bypass_block a b closing)
+      (scfg_bypass_block a b closing)``)
 Proof
   strip_tac >>
   `wf_function fn /\ ALL_DISTINCT (fn_labels out)` by
-    metis_tac[scfg_bypass_old_static, scfg_static_wf, scfg_bypass_labels_distinct_new] >>
+    fs[wf_function_def] >>
   `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
   qabbrev_tac `kept = MAP (scfg_bypass_block a b) (FILTER (\bb. bb.bb_label <> b.bb_label) mids)` >>
+  `!bb'. MEM bb' out.fn_blocks <=> ?bb. MEM bb fn.fn_blocks /\
+      bb.bb_label <> b.bb_label /\ bb' = scfg_bypass_block a b bb` by
+    (gen_tac >> mp_tac scfg_wide_bypass_members >> ASM_REWRITE_TAC[] >> metis_tac[]) >>
   `EVERY (\bb. MEM bb out.fn_blocks) kept` by
-    (fs[Abbr `kept`, EVERY_MAP, EVERY_FILTER, EVERY_MEM] >> metis_tac[inl_restore_bypass_members]) >>
+    (fs[Abbr `kept`, EVERY_MAP, EVERY_FILTER, EVERY_MEM] >> metis_tac[]) >>
   `MEM (scfg_bypass_block a b opening) out.fn_blocks /\
-    MEM (scfg_bypass_block a b closing) out.fn_blocks` by metis_tac[inl_restore_bypass_members] >>
+    MEM (scfg_bypass_block a b closing) out.fn_blocks` by metis_tac[] >>
   mp_tac (Q.INST [`fn` |-> `out:ir_function`, `mids` |-> `kept:basic_block list`,
     `opening` |-> `scfg_bypass_block a b opening`, `closing` |-> `scfg_bypass_block a b closing`]
     inl_restore_cfg_region_by_label) >> impl_tac >- simp[] >>
   disch_then (fn th => REWRITE_TAC[th]) >>
   mp_tac inl_restore_cfg_region_by_label >> asm_rewrite_tac[] >> strip_tac >>
   `(HD out.fn_blocks).bb_label = (HD fn.fn_blocks).bb_label` by
-    (`fn_entry_label out = fn_entry_label fn` by metis_tac[scfg_bypass_entry_eq] >>
-     Cases_on `fn.fn_blocks` >> Cases_on `out.fn_blocks` >>
-     gvs[fn_entry_label_def, entry_block_def]) >>
+    (irule simplifyCfgStructTheory.do_merge_jump_entry_label >>
+     metis_tac[lookup_block_member_label]) >>
   `set (MAP (\bb. bb.bb_label) kept) = set (MAP (\bb. bb.bb_label) mids) DELETE b.bb_label` by
     (simp[Abbr `kept`, EXTENSION, MEM_MAP, MEM_FILTER, PULL_EXISTS] >>
      metis_tac[]) >>
@@ -4722,53 +4882,79 @@ Proof
   >- (qpat_x_assum `opening.bb_label NOTIN _` mp_tac >> simp[])
   >- (qpat_x_assum `(HD fn.fn_blocks).bb_label NOTIN _` mp_tac >> simp[]) >>
   mp_tac (Q.INST [`open_label` |-> `opening.bb_label`, `close_label` |-> `closing.bb_label`,
-    `mid_labels` |-> `set (MAP (\bb. bb.bb_label) mids)`] inl_restore_bypass_label_region) >>
-  simp[]
+    `mid_labels` |-> `set (MAP (\bb. bb.bb_label) mids)`] scfg_wide_bypass_label_region) >>
+  (impl_tac >- (simp[] >> metis_tac[])) >> simp[]
 QED
 
+(* Serves inl_restore_bypass_derived (:4794). *)
+Theorem scfg_wide_bypass_derived:
+  ^(nb ``
+  ^bypass_hyp fn a b out ==>
+  pointer_derived_vars out {v} SUBSET pointer_derived_vars fn {v}``)
+Proof
+  strip_tac >> irule inl_restore_pointer_edges_subset >>
+  simp[fn_insts_def, MEM_fn_insts_blocks_iff, PULL_EXISTS] >> rpt strip_tac >>
+  rename1 `MEM inst bb.bb_instructions` >>
+  `?k. k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst` by metis_tac[MEM_EL] >>
+  `ALL_DISTINCT (fn_labels out)` by fs[wf_function_def] >>
+  `lookup_block bb.bb_label out.fn_blocks = SOME bb` by
+    metis_tac[fn_labels_def, venomExecProofsTheory.MEM_lookup_block] >>
+  `get_instruction bb k = SOME inst` by simp[get_instruction_def] >>
+  mp_tac (Q.INST [`l` |-> `bb.bb_label`, `i` |-> `inst:instruction`] scfg_wide_bypass_lookup_index) >>
+  (impl_tac >- (ASM_REWRITE_TAC[] >> metis_tac[])) >> strip_tac >>
+  rename1 `get_instruction src k = SOME old` >>
+  `MEM src fn.fn_blocks /\ MEM old src.bb_instructions` by
+    (fs[get_instruction_def, AllCaseEqs()] >> metis_tac[lookup_block_member_label, EL_MEM]) >>
+  qexistsl_tac [`old`, `src`] >> simp[] >> conj_tac
+  >- (mp_tac (Q.INST [`A` |-> `a.bb_label`, `B` |-> `b.bb_label`,
+        `target` |-> `HD (bb_succs b)`, `l` |-> `bb.bb_label`, `i` |-> `old`]
+        scfg_bypass_image_opcode) >>
+      strip_tac >> fs[is_pointer_preserving_op_def]) >>
+  metis_tac[scfg_bypass_image_var]
+QED
 
-Theorem inl_restore_bypass_window[local]:
-  scfg_bypass_hyp fn a b out /\ extend_restore_ok fn.fn_blocks opening j mids closing r ==>
-  extend_restore_ok out.fn_blocks (scfg_bypass_block a b opening) j
+(* A position inside a window lies in one of the window's blocks. *)
+Theorem inl_restore_inside_block:
+  inl_restore_inside opening j mids closing r bb k ==>
+  bb = opening \/ MEM bb mids \/ bb = closing
+Proof
+  rw[inl_restore_inside_def] >> metis_tac[]
+QED
+
+(* Serves inl_restore_bypass_window (:4730). *)
+Theorem scfg_wide_bypass_window:
+  ^(nb ``
+  ^bypass_hyp fn a b out /\ ^window phis fn opening j mids closing r v ==>
+  ^window phis out (scfg_bypass_block a b opening) j
     (MAP (scfg_bypass_block a b) (FILTER (\bb. bb.bb_label <> b.bb_label) mids))
-    (scfg_bypass_block a b closing) r
+    (scfg_bypass_block a b closing) r v``)
 Proof
   strip_tac >>
-  `scfg_static fn /\ scfg_static out` by
-    metis_tac[scfg_bypass_old_static, scfg_bypass_normalized, scfg_normalized_static] >>
-  `wf_function fn /\ wf_function out` by metis_tac[scfg_static_wf] >>
-  `EVERY (\bb. bb_well_formed bb /\ extend_window_targets (LAST bb.bb_instructions) =
-    get_successors (LAST bb.bb_instructions)) fn.fn_blocks /\
-   EVERY (\bb. bb_well_formed bb /\ extend_window_targets (LAST bb.bb_instructions) =
-    get_successors (LAST bb.bb_instructions)) out.fn_blocks` by simp[inl_restore_scfg_block_shape] >>
-  `MEM opening fn.fn_blocks /\ MEM closing fn.fn_blocks /\ EVERY (\bb. MEM bb fn.fn_blocks) mids /\
-    j < LENGTH opening.bb_instructions /\ r < LENGTH closing.bb_instructions` by
-    fs[extend_restore_ok_def, LET_THM] >>
-  mp_tac (Q.INST [`bbs` |-> `fn.fn_blocks`, `a` |-> `j:num`] inl_restore_window_cfg) >>
-  impl_tac >- simp[] >>
-  disch_then (fn th => qpat_assum `extend_restore_ok _ _ _ _ _ _`
-    (strip_assume_tac o MATCH_MP (iffLR th))) >>
   `opening.bb_label <> b.bb_label /\ closing.bb_label <> b.bb_label /\
     EL j (scfg_bypass_block a b opening).bb_instructions = EL j opening.bb_instructions /\
     EL r (scfg_bypass_block a b closing).bb_instructions = EL r closing.bb_instructions` by
-    metis_tac[inl_restore_bypass_anchors, MEM] >>
+    (mp_tac (Q.INST [`bb` |-> `opening:basic_block`, `k` |-> `j:num`] scfg_wide_bypass_anchors) >>
+     mp_tac (Q.INST [`bb` |-> `closing:basic_block`, `k` |-> `r:num`] scfg_wide_bypass_anchors) >>
+     ASM_REWRITE_TAC[MEM] >> metis_tac[]) >>
   qabbrev_tac `kept = MAP (scfg_bypass_block a b) (FILTER (\bb. bb.bb_label <> b.bb_label) mids)` >>
+  `!bb. MEM bb fn.fn_blocks /\ bb.bb_label <> b.bb_label ==>
+    MEM (scfg_bypass_block a b bb) out.fn_blocks` by
+    (rpt strip_tac >>
+     mp_tac (Q.INST [`bb'` |-> `scfg_bypass_block a b bb`] scfg_wide_bypass_members) >>
+     (impl_tac >- (ASM_REWRITE_TAC[] >> metis_tac[])) >> disch_then (irule o iffRL) >>
+     qexists_tac `bb` >> ASM_REWRITE_TAC[]) >>
   `EVERY (\bb. MEM bb out.fn_blocks) kept` by
-    (fs[Abbr `kept`, EVERY_MAP, EVERY_FILTER, EVERY_MEM] >> metis_tac[inl_restore_bypass_members]) >>
+    (fs[Abbr `kept`, EVERY_MAP, EVERY_FILTER, EVERY_MEM] >> metis_tac[]) >>
   `MEM (scfg_bypass_block a b opening) out.fn_blocks /\
-    MEM (scfg_bypass_block a b closing) out.fn_blocks` by metis_tac[inl_restore_bypass_members] >>
-  mp_tac (inl_restore_window_cfg |> Q.INST [`a` |-> `j:num`] |>
-    Q.INST [`bbs` |-> `out.fn_blocks`, `mids` |-> `kept:basic_block list`,
-      `opening` |-> `scfg_bypass_block a b opening`, `closing` |-> `scfg_bypass_block a b closing`]) >> impl_tac >- simp[] >>
-  disch_then (fn th => REWRITE_TAC[th]) >> qexists_tac `v` >> simp[] >>
-  conj_tac
+    MEM (scfg_bypass_block a b closing) out.fn_blocks` by metis_tac[] >>
+  `pointer_derived_vars out {v} SUBSET pointer_derived_vars fn {v}` by
+    (irule scfg_wide_bypass_derived >> (ASM_REWRITE_TAC[] >> metis_tac[])) >>
+  simp[] >> conj_tac
   >- (simp[EVERY_MEM, inl_restore_interior_as_positions, PULL_EXISTS] >> rpt gen_tac >> strip_tac >>
       `MEM bb out.fn_blocks` by
-        (qpat_x_assum `inl_restore_inside _ _ _ _ _ _ _` mp_tac >>
-         simp[inl_restore_inside_def] >>
-         Cases_on `scfg_bypass_block a b opening = scfg_bypass_block a b closing` >>
-         fs[EVERY_MEM] >> metis_tac[]) >>
-      drule scfg_bypass_mem >> disch_then (qspec_then `bb` mp_tac) >> simp[] >>
+        (drule inl_restore_inside_block >> fs[EVERY_MEM] >> metis_tac[]) >>
+      mp_tac (Q.INST [`bb'` |-> `bb:basic_block`] scfg_wide_bypass_members) >>
+      (impl_tac >- (ASM_REWRITE_TAC[] >> metis_tac[])) >> simp[] >>
       disch_then (qx_choose_then `src` strip_assume_tac) >>
       `k < LENGTH src.bb_instructions` by fs[] >>
       `inl_restore_inside opening j mids closing r src k` by
@@ -4781,115 +4967,95 @@ Proof
       mp_tac (Q.INST [`A` |-> `a.bb_label`, `B` |-> `b.bb_label`,
         `target` |-> `HD (bb_succs b)`, `l` |-> `src.bb_label`,
         `i` |-> `EL k src.bb_instructions`] scfg_bypass_image_opcode) >>
-      simp[] >> strip_tac >> strip_tac >> simp[]) >>
+      simp[] >> strip_tac >> strip_tac >> simp[] >>
+      fs[SUBSET_DEF] >> metis_tac[scfg_bypass_image_var]) >>
   `scfg_bypass_block a b opening = scfg_bypass_block a b closing <=> opening = closing` by
     (eq_tac >> strip_tac >> simp[] >>
      `opening.bb_label = closing.bb_label` by metis_tac[scfg_bypass_block_label] >>
      metis_tac[venomExecProofsTheory.same_label_same_block]) >>
   Cases_on `opening = closing` >> fs[Abbr `kept`] >>
-  metis_tac[inl_restore_bypass_region]
+  mp_tac (Q.INST [`opening` |-> `opening:basic_block`, `mids` |-> `mids:basic_block list`,
+    `closing` |-> `closing:basic_block`] scfg_wide_bypass_region) >> simp[] >> metis_tac[]
 QED
 
-
-Theorem inl_restore_bypass_derived[local]:
-  scfg_bypass_hyp fn a b out ==>
-  pointer_derived_vars out {v} SUBSET pointer_derived_vars fn {v}
-Proof
-  strip_tac >> irule inl_restore_pointer_edges_subset >>
-  simp[fn_insts_def, MEM_fn_insts_blocks_iff, PULL_EXISTS] >> rpt strip_tac >>
-  rename1 `MEM inst bb.bb_instructions` >>
-  `?k. k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst` by metis_tac[MEM_EL] >>
-  `ALL_DISTINCT (fn_labels out)` by metis_tac[scfg_bypass_labels_distinct_new] >>
-  `lookup_block bb.bb_label out.fn_blocks = SOME bb` by
-    metis_tac[fn_labels_def, venomExecProofsTheory.MEM_lookup_block] >>
-  `get_instruction bb k = SOME inst` by simp[get_instruction_def] >>
-  drule_all inl_restore_bypass_lookup_index >> strip_tac >>
-  rename1 `get_instruction src k = SOME old` >>
-  `MEM src fn.fn_blocks /\ MEM old src.bb_instructions` by
-    (fs[get_instruction_def, AllCaseEqs()] >> metis_tac[lookup_block_member_label, EL_MEM]) >>
-  qexistsl_tac [`old`, `src`] >> simp[] >> conj_tac
-  >- (mp_tac (Q.INST [`A` |-> `a.bb_label`, `B` |-> `b.bb_label`,
-        `target` |-> `HD (bb_succs b)`, `l` |-> `bb.bb_label`, `i` |-> `old`]
-        scfg_bypass_image_opcode) >>
-      strip_tac >> fs[is_pointer_preserving_op_def]) >>
-  metis_tac[scfg_bypass_image_var]
-QED
-
-Theorem inl_restore_bypass_redefined[local]:
-  scfg_bypass_hyp fn a b out /\
+(* Serves inl_restore_bypass_redefined (:4818). *)
+Theorem scfg_wide_bypass_redefined:
+  ^(nb ``
+  ^bypass_hyp fn a b out /\
   inl_restore_redefined_before_use fn closing r roots /\ kept_roots SUBSET roots ==>
-  inl_restore_redefined_before_use out (scfg_bypass_block a b closing) r kept_roots
+  inl_restore_redefined_before_use out (scfg_bypass_block a b closing) r kept_roots``)
 Proof
-  simp[inl_restore_redefined_before_use_def] >> rpt strip_tac >>
-  `!p. RTC (inl_restore_unwritten_edge out v) (closing.bb_label,SUC r) p ==>
-        RTC (inl_restore_unwritten_edge fn v) (closing.bb_label,SUC r) p` by
+  simp[inl_restore_redefined_before_use_at_positions] >> rpt strip_tac >>
+  rename1 `lookup_block l out.fn_blocks = SOME bb` >>
+  `!p q. inl_restore_unwritten_edge out w p q ==> RTC (inl_restore_unwritten_edge fn w) p q` by
+    (rpt gen_tac >> strip_tac >> mp_tac (Q.INST [`v` |-> `w:string`] scfg_wide_bypass_step) >>
+     ASM_REWRITE_TAC[] >> metis_tac[]) >>
+  `!p. RTC (inl_restore_unwritten_edge out w) (closing.bb_label,SUC r) p ==>
+        RTC (inl_restore_unwritten_edge fn w) (closing.bb_label,SUC r) p` by
     (ho_match_mp_tac RTC_ALT_RIGHT_INDUCT >> simp[] >> rpt strip_tac >>
-     metis_tac[inl_restore_bypass_step, RTC_RTC]) >>
-  drule_all inl_restore_bypass_lookup_index >> strip_tac >>
-  `v IN roots` by fs[SUBSET_DEF] >>
-  metis_tac[scfg_bypass_image_var]
+     metis_tac[RTC_RTC]) >>
+  mp_tac (Q.INST [`i` |-> `EL k bb.bb_instructions`] scfg_wide_bypass_lookup_index) >>
+  (impl_tac >- (simp[get_instruction_def] >> metis_tac[])) >> strip_tac >>
+  fs[get_instruction_def, AllCaseEqs(), SUBSET_DEF] >> metis_tac[scfg_bypass_image_var]
 QED
 
-Theorem inl_restore_bypass_confined[local]:
-  scfg_bypass_hyp fn a b out /\ extend_restore_ok fn.fn_blocks opening j mids closing r /\
+(* Serves inl_restore_bypass_confined (:4833). *)
+Theorem scfg_wide_bypass_confined:
+  ^(nb ``
+  ^bypass_hyp fn a b out /\ ^window phis fn opening j mids closing r v /\
   inl_restore_confined fn opening j mids closing r /\
   (EL j opening.bb_instructions).inst_outputs = [v] ==>
   inl_restore_confined out (scfg_bypass_block a b opening) j
     (MAP (scfg_bypass_block a b) (FILTER (\bb. bb.bb_label <> b.bb_label) mids))
-    (scfg_bypass_block a b closing) r
+    (scfg_bypass_block a b closing) r``)
 Proof
   strip_tac >>
-  `MEM opening fn.fn_blocks /\ MEM closing fn.fn_blocks /\ EVERY (\bb. MEM bb fn.fn_blocks) mids /\
-    j < LENGTH opening.bb_instructions /\ r < LENGTH closing.bb_instructions /\
-    (EL j opening.bb_instructions).inst_opcode = DALLOCA /\
-    (EL r closing.bb_instructions).inst_opcode = SETFMP` by fs[extend_restore_ok_def, LET_THM] >>
-  `EL j (scfg_bypass_block a b opening).bb_instructions = EL j opening.bb_instructions /\
+  `opening.bb_label <> b.bb_label /\ closing.bb_label <> b.bb_label /\
+    EL j (scfg_bypass_block a b opening).bb_instructions = EL j opening.bb_instructions /\
     EL r (scfg_bypass_block a b closing).bb_instructions = EL r closing.bb_instructions` by
-    metis_tac[inl_restore_bypass_anchors, MEM] >>
-  simp[inl_restore_confined_def, fn_insts_def, MEM_fn_insts_blocks_iff, PULL_EXISTS] >>
-  rpt gen_tac >> strip_tac >>
-  rename1 `MEM inst bb.bb_instructions` >>
-  `?k. k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst` by metis_tac[MEM_EL] >>
-  `ALL_DISTINCT (fn_labels out)` by metis_tac[scfg_bypass_labels_distinct_new] >>
-  `lookup_block bb.bb_label out.fn_blocks = SOME bb` by
-    metis_tac[fn_labels_def, venomExecProofsTheory.MEM_lookup_block] >>
-  `get_instruction bb k = SOME inst` by simp[get_instruction_def] >>
-  drule_all inl_restore_bypass_lookup_index >> strip_tac >>
-  rename1 `get_instruction src k = SOME old` >>
-  `MEM src fn.fn_blocks /\ k < LENGTH src.bb_instructions /\ EL k src.bb_instructions = old` by
-    (fs[get_instruction_def, AllCaseEqs()] >> metis_tac[lookup_block_member_label]) >>
-  `?src'. MEM src' fn.fn_blocks /\ bb = scfg_bypass_block a b src'` by
-    metis_tac[scfg_bypass_mem] >>
-  `wf_function fn` by metis_tac[scfg_bypass_old_static, scfg_static_wf] >>
-  `src' = src` by
-    (`src.bb_label = bb.bb_label /\ src'.bb_label = bb.bb_label` by
-       metis_tac[scfg_bypass_block_label, lookup_block_member_label] >>
-     metis_tac[venomExecProofsTheory.same_label_same_block]) >>
+    (mp_tac (Q.INST [`bb` |-> `opening:basic_block`, `k` |-> `j:num`] scfg_wide_bypass_anchors) >>
+     mp_tac (Q.INST [`bb` |-> `closing:basic_block`, `k` |-> `r:num`] scfg_wide_bypass_anchors) >>
+     ASM_REWRITE_TAC[MEM] >> metis_tac[]) >>
+  qpat_x_assum `inl_restore_confined fn _ _ _ _ _`
+    (mp_tac o REWRITE_RULE [inl_restore_confined_at_positions]) >>
+  simp[] >> strip_tac >>
+  PURE_REWRITE_TAC[inl_restore_confined_at_positions] >>
+  qexists_tac `v` >> simp[] >> rpt strip_tac >>
+  rename1 `MEM bb out.fn_blocks` >>
+  mp_tac (Q.INST [`bb'` |-> `bb:basic_block`] scfg_wide_bypass_members) >>
+  (impl_tac >- (ASM_REWRITE_TAC[] >> metis_tac[])) >> simp[] >>
+  disch_then (qx_choose_then `src` strip_assume_tac) >>
+  `k < LENGTH src.bb_instructions` by fs[] >>
   `w IN pointer_derived_vars fn {v}` by
-    (mp_tac (Q.INST [`v` |-> `v:string`] inl_restore_bypass_derived) >> simp[SUBSET_DEF]) >>
-  `MEM (Var w) old.inst_operands` by metis_tac[scfg_bypass_image_var] >>
-  `MEM old src.bb_instructions` by metis_tac[EL_MEM] >>
-  qpat_x_assum `inl_restore_confined fn _ _ _ _ _` mp_tac >>
-  simp[inl_restore_confined_def, fn_insts_def, MEM_fn_insts_blocks_iff, PULL_EXISTS] >>
-  disch_then (qspecl_then [`old`, `w`, `src`] mp_tac) >> simp[EL_MEM] >>
-  strip_tac
-  >- ( `src = closing /\ k = r` by metis_tac[fn_inst_ids_distinct_position_unique, wf_function_def] >>
-       gvs[]) >>
-  `inl_restore_inside opening j mids closing r src k` by
-    metis_tac[inl_restore_interior_position] >>
+    (mp_tac scfg_wide_bypass_derived >>
+     (impl_tac >- (ASM_REWRITE_TAC[] >> metis_tac[])) >> simp[SUBSET_DEF]) >>
+  `MEM (Var w) (EL k src.bb_instructions).inst_operands` by
+    (fs[scfg_bypass_block_def, EL_MAP] >> metis_tac[scfg_bypass_image_var]) >>
+  qpat_assum `!b k w. _ ==> _ = _ \/ _` (qspecl_then [`src`, `k`, `w`] mp_tac) >>
+  impl_tac >- ASM_REWRITE_TAC[] >>
+  disch_then DISJ_CASES_TAC
+  >- (`src = closing /\ k = r` by metis_tac[venomInstructionPositionPropsTheory.fn_inst_ids_distinct_position_unique, wf_function_def] >>
+      gvs[]) >>
+  `inl_restore_inside opening j mids closing r src k` by metis_tac[inl_restore_interior_position] >>
   disj2_tac >> simp[inl_restore_interior_as_positions] >>
-  qexistsl_tac [`bb`, `k`] >> simp[] >>
-  `src.bb_label <> b.bb_label` by metis_tac[lookup_block_member_label] >>
+  qexistsl_tac [`bb`, `k`] >> asm_rewrite_tac[] >>
   mp_tac (Q.INST [`bb` |-> `src:basic_block`] inl_restore_bypass_inside) >>
-  asm_rewrite_tac[]
+  asm_rewrite_tac[] >> gvs[]
 QED
 
-Theorem inl_restore_discipline_bypass:
-  scfg_bypass_hyp fn a b out /\ inl_restore_discipline fn ==>
-  inl_restore_discipline out
+(* Serves inl_restore_discipline_bypass (:4887). *)
+Theorem scfg_wide_discipline_bypass:
+  ^(nb ``
+  ^bypass_hyp fn a b out /\ ^discipline phis fn ==>
+  ^discipline phis out``)
 Proof
   strip_tac >> simp[inl_restore_discipline_def] >> rpt strip_tac >>
-  `?src. MEM src fn.fn_blocks /\ closing = scfg_bypass_block a b src` by metis_tac[scfg_bypass_mem] >>
+  `?src. MEM src fn.fn_blocks /\ closing = scfg_bypass_block a b src` by
+    (`MEM closing out.fn_blocks <=>
+      ?bb. MEM bb fn.fn_blocks /\ bb.bb_label <> b.bb_label /\
+        closing = scfg_bypass_block a b bb` by
+      (MATCH_MP_TAC scfg_wide_bypass_members >> ASM_REWRITE_TAC[] >> metis_tac[]) >>
+     metis_tac[scfg_wide_bypass_members]) >>
   `r < LENGTH src.bb_instructions` by fs[] >>
   `EL r closing.bb_instructions = EL r src.bb_instructions` by
     (fs[scfg_bypass_block_def, EL_MAP] >>
@@ -4899,18 +5065,53 @@ Proof
      simp[] >> strip_tac >>
      irule scfg_bypass_image_ordinary >> simp[is_terminator_def]) >>
   `(EL r src.bb_instructions).inst_opcode = SETFMP` by metis_tac[] >>
-  qpat_x_assum `inl_restore_discipline fn` (mp_tac o REWRITE_RULE [inl_restore_discipline_def]) >>
+  qpat_x_assum `^(nb “^discipline phis fn”)` (mp_tac o REWRITE_RULE [inl_restore_discipline_def]) >>
   disch_then (qspecl_then [`src`, `r`] mp_tac) >> simp[] >> strip_tac >>
-  rename1 `extend_restore_ok fn.fn_blocks opening j mids src r` >>
+  rename1 `EVERY _ (inl_restore_interior opening j mids src r)` >>
   qexistsl_tac [`scfg_bypass_block a b opening`, `j`,
     `MAP (scfg_bypass_block a b) (FILTER (\bb. bb.bb_label <> b.bb_label) mids)`, `v`] >>
-  rpt conj_tac
-  >- metis_tac[inl_restore_bypass_window]
-  >- metis_tac[inl_restore_bypass_confined]
-  >- ( `j < LENGTH opening.bb_instructions /\ MEM opening fn.fn_blocks /\
-         (EL j opening.bb_instructions).inst_opcode = DALLOCA` by fs[extend_restore_ok_def, LET_THM] >>
-       metis_tac[inl_restore_bypass_anchors, MEM]) >>
-  metis_tac[inl_restore_bypass_redefined, inl_restore_bypass_derived]
+  conj_tac
+  >- (mp_tac (Q.INST [`opening` |-> `opening:basic_block`, `j` |-> `j:num`,
+        `mids` |-> `mids:basic_block list`, `closing` |-> `src:basic_block`,
+        `r` |-> `r:num`, `v` |-> `v:string`] scfg_wide_bypass_window) >>
+      (impl_tac >- (simp[] >> metis_tac[])) >> strip_tac >> gvs[]) >>
+  conj_tac
+  >- (mp_tac (Q.INST [`opening` |-> `opening:basic_block`, `j` |-> `j:num`,
+        `mids` |-> `mids:basic_block list`, `closing` |-> `src:basic_block`,
+        `r` |-> `r:num`, `v` |-> `v:string`] scfg_wide_bypass_confined) >>
+      (impl_tac >- (simp[] >> metis_tac[])) >> simp[]) >>
+  `pointer_derived_vars out {v} SUBSET pointer_derived_vars fn {v}` by
+    (irule scfg_wide_bypass_derived >> ASM_REWRITE_TAC[] >> metis_tac[]) >>
+  mp_tac (Q.INST [`closing` |-> `src:basic_block`, `r` |-> `r:num`,
+    `roots` |-> `pointer_derived_vars fn {v}`,
+    `kept_roots` |-> `pointer_derived_vars out {v}`]
+    scfg_wide_bypass_redefined) >>
+  (impl_tac >- (simp[] >> metis_tac[])) >> simp[]
+QED
+
+Theorem inl_restore_discipline_bypass:
+  scfg_bypass_hyp fn a b out /\ inl_restore_discipline fn ==>
+  inl_restore_discipline out
+Proof
+  strip_tac >>
+  `scfg_normalized fn /\ scfg_normalized out` by
+    metis_tac[scfg_bypass_hyp_def, scfg_bypass_normalized] >>
+  `!f. scfg_normalized f ==> ^(nb “^facts f”)` by
+    (`!i. scfg_label_positions i ==> scfg_jnz_inst_ok i` by
+       (simp[simplifyCfgReachusesTheory.scfg_jnz_inst_ok_def, scfg_label_positions_def] >>
+        rpt strip_tac >> gvs[] >> BasicProvers.every_case_tac >> fs[]) >>
+     rpt gen_tac >> strip_tac >> imp_res_tac scfg_normalized_static >>
+     imp_res_tac inl_restore_scfg_block_shape >>
+     fs[scfg_normalized_def, scfg_static_def, all_reachable_def] >>
+     conj_tac
+     >- (simp[o2ScfgDjumpPhiFixupsTheory.fn_phi_labels_preds_def, GSYM simplifyCfgPhiRepairTheory.pred_labels_edge] >> metis_tac[]) >>
+     fs[scfg_shape_def, scfg_inst_shape_def, simplifyCfgReachusesTheory.scfg_jnz_condition_ok_def, EVERY_MEM] >>
+     metis_tac[venomFnInstsProofsTheory.MEM_fn_insts]) >>
+  `^(nb “^facts fn”) /\ ^(nb “^facts out”)` by metis_tac[] >>
+  `^(nb “^discipline F fn”)` by metis_tac[scfg_wide_discipline_landed] >>
+  mp_tac (Q.INST [`phis` |-> `F`] scfg_wide_discipline_bypass) >>
+  (impl_tac >- (fs[scfg_bypass_hyp_def] >> metis_tac[])) >>
+  metis_tac[scfg_wide_discipline_landed]
 QED
 
 Theorem inl_restore_no_reach_into_closed_set[local]:
@@ -4920,91 +5121,6 @@ Theorem inl_restore_no_reach_into_closed_set[local]:
 Proof
   strip_tac >> simp[fn_reachable_def] >>
   ho_match_mp_tac RTC_ALT_RIGHT_INDUCT >> simp[] >> metis_tac[]
-QED
-
-Theorem inl_restore_chain_edge_ab[local]:
-  scfg_chain_hyp fn a b ==> fn_cfg_edge fn a.bb_label b.bb_label
-Proof
-  simp[scfg_chain_hyp_def, can_merge_blocks_def, fn_cfg_edge_def] >>
-  strip_tac >> qexists_tac `a` >> simp[] >> metis_tac[lookup_block_member_label]
-QED
-
-Theorem inl_restore_chain_region_boundary[local]:
-  scfg_chain_hyp fn a b /\ fn_entry_label fn = SOME e /\
-  MEM opening fn.fn_blocks /\ MEM closing fn.fn_blocks /\
-  EVERY (\bb. MEM bb fn.fn_blocks) mids /\
-  opening.bb_label NOTIN closing.bb_label INSERT set (MAP (\bb. bb.bb_label) mids) /\
-  closing.bb_label NOTIN set (MAP (\bb. bb.bb_label) mids) /\
-  e NOTIN closing.bb_label INSERT set (MAP (\bb. bb.bb_label) mids) /\
-  (!x y. fn_cfg_edge fn x y ==>
-     (y IN closing.bb_label INSERT set (MAP (\bb. bb.bb_label) mids) <=>
-       x = opening.bb_label \/ x IN set (MAP (\bb. bb.bb_label) mids))) ==>
-  ~(a = closing /\ b = opening) /\ (a = opening /\ b = closing ==> mids = [])
-Proof
-  strip_tac >>
-  `first_block_no_preds fn /\ ALL_DISTINCT (fn_labels fn)` by
-    metis_tac[scfg_chain_hyp_def, scfg_normalized_static, scfg_static_first_no_preds,
-              scfg_chain_old_wf, wf_function_def] >>
-  `e <> b.bb_label` by
-    metis_tac[scfg_chain_hyp_def, simplifyCfgMergeStaticTheory.scfg_merge_not_entry] >>
-  conj_tac
-  >- (strip_tac >>
-      `!l. fn_reachable fn l ==>
-           l NOTIN (opening.bb_label INSERT closing.bb_label INSERT set (MAP (\bb. bb.bb_label) mids))` by
-        (gen_tac >> strip_tac >> irule inl_restore_no_reach_into_closed_set >> qexists_tac `e` >> simp[] >>
-         rpt strip_tac >> gvs[] >> metis_tac[scfg_chain_incoming]) >>
-      `fn_reachable fn opening.bb_label` by metis_tac[scfg_chain_hyp_def, scfg_normalized_def] >>
-      first_x_assum (qspec_then `opening.bb_label` mp_tac) >> simp[]) >>
-  strip_tac >>
-  `e NOTIN set (MAP (\bb. bb.bb_label) mids)` by
-    (qpat_assum `e NOTIN _` mp_tac >> PURE_REWRITE_TAC [IN_INSERT] >> simp[]) >>
-  `!l. fn_reachable fn l ==> l NOTIN set (MAP (\bb. bb.bb_label) mids)` by
-    (gen_tac >> strip_tac >> irule inl_restore_no_reach_into_closed_set >> qexists_tac `e` >> simp[] >>
-     qexists_tac `fn` >> simp[] >> rpt strip_tac >>
-     `x = opening.bb_label \/ x IN set (MAP (\bb. bb.bb_label) mids)` by metis_tac[IN_INSERT] >>
-     fs[] >> metis_tac[scfg_chain_old_pred_not_a]) >>
-  Cases_on `mids` >> fs[] >>
-  `fn_reachable fn h.bb_label` by metis_tac[scfg_chain_hyp_def, scfg_normalized_def] >>
-  first_x_assum (qspec_then `h.bb_label` mp_tac) >> simp[]
-QED
-
-Theorem inl_restore_chain_region_labels[local]:
-  scfg_chain_hyp fn a b /\ open_lbl <> close_lbl /\ open_lbl NOTIN mid_labels /\ close_lbl NOTIN mid_labels /\
-  entry_lbl NOTIN close_lbl INSERT mid_labels /\ fn_entry_label fn = SOME entry_lbl /\
-  ~(a.bb_label = close_lbl /\ b.bb_label = open_lbl) /\
-  (a.bb_label = open_lbl /\ b.bb_label = close_lbl ==> mid_labels = {}) /\
-  (!x y. fn_cfg_edge fn x y ==> (y IN close_lbl INSERT mid_labels <=> x = open_lbl \/ x IN mid_labels)) ==>
-  inl_restore_chain_label a.bb_label b.bb_label open_lbl <>
-    inl_restore_chain_label a.bb_label b.bb_label close_lbl ==>
-  !label ms.
-    label = inl_restore_chain_label a.bb_label b.bb_label /\
-    ms = IMAGE label mid_labels DIFF {label open_lbl; label close_lbl} ==>
-    entry_lbl NOTIN label close_lbl INSERT ms /\
-    !x y. fn_cfg_edge (scfg_chain fn a b) x y ==>
-      (y IN label close_lbl INSERT ms <=> x = label open_lbl \/ x IN ms)
-Proof
-  CONV_TAC (TOP_DEPTH_CONV Unwind.UNWIND_FORALL_CONV) >>
-  strip_tac >>
-  `a.bb_label <> b.bb_label /\ entry_lbl <> b.bb_label` by
-    metis_tac[scfg_chain_hyp_def, scfg_normalized_static, scfg_static_first_no_preds,
-              simplifyCfgMergeStaticTheory.scfg_merge_not_entry, scfg_chain_distinct_labels] >>
-  `fn_cfg_edge fn a.bb_label b.bb_label` by simp[inl_restore_chain_edge_ab] >>
-  `b.bb_label = close_lbl \/ b.bb_label IN mid_labels <=> a.bb_label = open_lbl \/ a.bb_label IN mid_labels` by
-    metis_tac[IN_INSERT] >>
-  `!x y. fn_cfg_edge (scfg_chain fn a b) x y ==> x <> b.bb_label /\ y <> b.bb_label /\
-     (if x = a.bb_label then fn_cfg_edge fn b.bb_label y else fn_cfg_edge fn x y)` by
-    (rpt gen_tac >> strip_tac >> qpat_x_assum `fn_cfg_edge (scfg_chain _ _ _) _ _` mp_tac >>
-     simp[scfg_chain_edge_eq] >> IF_CASES_TAC >>
-     metis_tac[scfg_chain_incoming]) >>
-  simp[LET_THM, IN_INSERT, IN_DIFF, IN_IMAGE, PULL_EXISTS] >>
-  `!x. x <> b.bb_label ==>
-     (x IN IMAGE (inl_restore_chain_label a.bb_label b.bb_label) mid_labels <=>
-      x IN mid_labels \/ x = a.bb_label /\ b.bb_label IN mid_labels)` by
-    (simp[IN_IMAGE, inl_restore_chain_label_def] >> metis_tac[]) >>
-  Cases_on `open_lbl = b.bb_label` >> Cases_on `close_lbl = b.bb_label` >>
-  Cases_on `open_lbl = a.bb_label` >> Cases_on `close_lbl = a.bb_label` >>
-  fs[inl_restore_chain_label_def] >> rpt strip_tac >>
-  gvs[] >> metis_tac[]
 QED
 
 
@@ -5062,67 +5178,6 @@ Proof
   IF_CASES_TAC >> simp[]
 QED
 
-Theorem inl_restore_chain_block_mem[local]:
-  scfg_chain_hyp fn a b /\ MEM bb fn.fn_blocks ==>
-  MEM (inl_restore_chain_block a b bb) (scfg_chain fn a b).fn_blocks
-Proof
-  strip_tac >> simp[inl_restore_chain_block_def] >> IF_CASES_TAC >>
-  metis_tac[scfg_chain_mem, scfg_chain_hyp_def, lookup_block_member_label,
-            scfg_chain_distinct_labels]
-QED
-
-Theorem inl_restore_chain_point[local]:
-  scfg_chain_hyp fn a b /\ MEM bb fn.fn_blocks /\ k < LENGTH bb.bb_instructions /\
-  (bb = a ==> k < LENGTH (FRONT a.bb_instructions)) ==>
-  inl_restore_chain_index a b bb k < LENGTH (inl_restore_chain_block a b bb).bb_instructions /\
-  EL (inl_restore_chain_index a b bb k) (inl_restore_chain_block a b bb).bb_instructions =
-    scfg_phi_image a b (inl_restore_chain_block a b bb).bb_label (EL k bb.bb_instructions)
-Proof
-  strip_tac >>
-  `wf_function fn /\ MEM a fn.fn_blocks /\ MEM b fn.fn_blocks /\
-   a.bb_label <> b.bb_label` by
-    metis_tac[scfg_chain_hyp_def, lookup_block_member_label,
-              scfg_chain_old_wf, scfg_chain_distinct_labels] >>
-  `bb.bb_label = a.bb_label <=> bb = a` by metis_tac[venomExecProofsTheory.same_label_same_block] >>
-  `bb.bb_label = b.bb_label <=> bb = b` by metis_tac[venomExecProofsTheory.same_label_same_block] >>
-  `a.bb_instructions <> []` by metis_tac[scfg_chain_blocks_nonempty] >>
-  Cases_on `bb = b` >> Cases_on `bb = a` >>
-  fs[inl_restore_chain_block_def, scfg_chain_block_def, inl_restore_chain_index_def,
-     inl_restore_chain_label_def, EL_APPEND_EQN, EL_MAP, EL_FRONT, GSYM NULL_EQ]
-QED
-
-Theorem inl_restore_chain_point_origin[local]:
-  scfg_chain_hyp fn a b /\ MEM bb (scfg_chain fn a b).fn_blocks /\
-  k < LENGTH bb.bb_instructions ==>
-  ?src j. MEM src fn.fn_blocks /\ j < LENGTH src.bb_instructions /\
-    (src = a ==> j < LENGTH (FRONT a.bb_instructions)) /\
-    bb = inl_restore_chain_block a b src /\ k = inl_restore_chain_index a b src j /\
-    EL k bb.bb_instructions = scfg_phi_image a b bb.bb_label (EL j src.bb_instructions)
-Proof
-  strip_tac >>
-  `?ob. MEM ob fn.fn_blocks /\ ob.bb_label <> b.bb_label /\ bb = scfg_chain_block a b ob` by
-    metis_tac[scfg_chain_mem] >>
-  `wf_function fn /\ MEM a fn.fn_blocks /\ MEM b fn.fn_blocks /\
-    a.bb_label <> b.bb_label /\ a.bb_instructions <> []` by
-    metis_tac[scfg_chain_old_wf, scfg_chain_hyp_def, lookup_block_member_label,
-              scfg_chain_distinct_labels, scfg_chain_blocks_nonempty] >>
-  `ob.bb_label = a.bb_label <=> ob = a` by metis_tac[venomExecProofsTheory.same_label_same_block] >>
-  `b <> a` by metis_tac[] >>
-  Cases_on `ob = a`
-  >- (Cases_on `k < LENGTH (FRONT a.bb_instructions)`
-      >- (`k < LENGTH a.bb_instructions` by (fs[listTheory.LENGTH_FRONT] >> decide_tac) >>
-          qexistsl_tac [`a`, `k`] >>
-          fs[scfg_chain_block_def, inl_restore_chain_block_def, inl_restore_chain_index_def,
-             EL_MAP, EL_APPEND_EQN, EL_FRONT, GSYM NULL_EQ]) >>
-      qexistsl_tac [`b`, `k - LENGTH (FRONT a.bb_instructions)`] >>
-      fs[scfg_chain_block_def, inl_restore_chain_block_def, inl_restore_chain_index_def,
-         EL_MAP, EL_APPEND_EQN] >>
-      decide_tac) >>
-  qexistsl_tac [`ob`, `k`] >>
-  fs[scfg_chain_block_def, inl_restore_chain_block_def, inl_restore_chain_index_def,
-     EL_MAP, EL_APPEND_EQN]
-QED
-
 
 Theorem inl_restore_chain_mid_labels[local]:
   set (MAP (\bb. bb.bb_label) (inl_restore_chain_mids a b opening mids closing)) =
@@ -5132,72 +5187,6 @@ Theorem inl_restore_chain_mid_labels[local]:
 Proof
   simp[inl_restore_chain_mids_def, EXTENSION, IN_IMAGE, MEM_MAP, MEM_FILTER, PULL_EXISTS] >>
   metis_tac[]
-QED
-
-Theorem inl_restore_chain_window_roles[local]:
-  scfg_chain_hyp fn a b /\ extend_restore_ok fn.fn_blocks opening j mids closing r ==>
-  opening.bb_label NOTIN set (MAP (\bb. bb.bb_label) mids) /\
-  closing.bb_label NOTIN set (MAP (\bb. bb.bb_label) mids) /\
-  (opening.bb_label = a.bb_label ==> j < LENGTH (FRONT a.bb_instructions)) /\
-  (closing.bb_label = a.bb_label ==> r < LENGTH (FRONT a.bb_instructions)) /\
-  (opening.bb_label = closing.bb_label ==> mids = [] /\ j < r) /\
-  (opening.bb_label <> closing.bb_label ==>
-    (HD fn.fn_blocks).bb_label NOTIN closing.bb_label INSERT set (MAP (\bb. bb.bb_label) mids) /\
-    ~(a.bb_label = closing.bb_label /\ b.bb_label = opening.bb_label) /\
-    (a.bb_label = opening.bb_label /\ b.bb_label = closing.bb_label ==> mids = []) /\
-    (!x y. fn_cfg_edge fn x y ==>
-       (y IN closing.bb_label INSERT set (MAP (\bb. bb.bb_label) mids) <=>
-        x = opening.bb_label \/ x IN set (MAP (\bb. bb.bb_label) mids))))
-Proof
-  strip_tac >>
-  `wf_function fn /\ MEM a fn.fn_blocks /\ MEM b fn.fn_blocks` by
-    metis_tac[scfg_chain_old_wf, scfg_chain_hyp_def, lookup_block_member_label] >>
-  `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
-  `MEM opening fn.fn_blocks /\ MEM closing fn.fn_blocks /\ EVERY (\bb. MEM bb fn.fn_blocks) mids /\
-    j < LENGTH opening.bb_instructions /\ r < LENGTH closing.bb_instructions /\
-    (EL j opening.bb_instructions).inst_opcode = DALLOCA /\ (EL r closing.bb_instructions).inst_opcode = SETFMP` by
-    fs[extend_restore_ok_def, LET_THM] >>
-  `EVERY (\bb. bb_well_formed bb /\ extend_window_targets (LAST bb.bb_instructions) =
-    get_successors (LAST bb.bb_instructions)) fn.fn_blocks` by
-    metis_tac[scfg_chain_hyp_def, scfg_normalized_static, inl_restore_scfg_block_shape] >>
-  `opening.bb_label = a.bb_label <=> opening = a` by metis_tac[venomExecProofsTheory.same_label_same_block] >>
-  `closing.bb_label = a.bb_label <=> closing = a` by metis_tac[venomExecProofsTheory.same_label_same_block] >>
-  `opening.bb_label = closing.bb_label <=> opening = closing` by metis_tac[venomExecProofsTheory.same_label_same_block] >>
-  `bb_well_formed a` by metis_tac[venomExecProofsTheory.wf_function_bb_well_formed] >>
-  `opening = a ==> j < LENGTH (FRONT a.bb_instructions)` by
-    (strip_tac >> irule simplifyCfgChainDataflowTheory.bb_nonterminator_index_front >> fs[is_terminator_def]) >>
-  `closing = a ==> r < LENGTH (FRONT a.bb_instructions)` by
-    (strip_tac >> irule simplifyCfgChainDataflowTheory.bb_nonterminator_index_front >> fs[is_terminator_def]) >>
-  simp[] >> Cases_on `opening = closing` >> fs[]
-  >- fs[extend_restore_ok_def, LET_THM] >>
-  mp_tac (Q.INST [`bbs` |-> `fn.fn_blocks`, `a` |-> `j:num`] inl_restore_window_cfg) >>
-  impl_tac >- simp[] >>
-  disch_then (fn th => qpat_assum `extend_restore_ok _ _ _ _ _ _`
-    (strip_assume_tac o MATCH_MP (iffLR th))) >>
-  `closing.bb_label NOTIN set (MAP (\bb. bb.bb_label) mids)` by
-    (simp[MEM_MAP] >> rpt strip_tac >>
-     rename1 `MEM inside_bb mids` >>
-     `MEM inside_bb fn.fn_blocks` by fs[EVERY_MEM] >>
-     `inside_bb = closing` by metis_tac[venomExecProofsTheory.same_label_same_block] >>
-     `MEM (EL r closing.bb_instructions) (inl_restore_interior opening j mids closing r)` by
-       (simp[inl_restore_interior_as_positions] >> qexistsl_tac [`closing`, `r`] >>
-        fs[inl_restore_inside_def]) >>
-     qpat_x_assum `EVERY _ (inl_restore_interior _ _ _ _ _)` (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
-     disch_then (qspec_then `EL r closing.bb_instructions` mp_tac) >> simp[]) >>
-  `inl_restore_cfg_region fn.fn_blocks opening mids closing` by
-    (qpat_x_assum `if opening = closing then _ else _` mp_tac >> simp[]) >>
-  mp_tac inl_restore_cfg_region_by_label >> asm_rewrite_tac[] >> strip_tac >>
-  `fn_entry_label fn = SOME (HD fn.fn_blocks).bb_label` by
-    (Cases_on `fn.fn_blocks` >> fs[fn_entry_label_def, entry_block_def]) >>
-  `~(a = closing /\ b = opening) /\ (a = opening /\ b = closing ==> mids = [])` by
-    (mp_tac (Q.INST [`e` |-> `(HD fn.fn_blocks).bb_label`] inl_restore_chain_region_boundary) >>
-     asm_rewrite_tac[]) >>
-  `opening.bb_label = b.bb_label <=> opening = b` by metis_tac[venomExecProofsTheory.same_label_same_block] >>
-  `closing.bb_label = b.bb_label <=> closing = b` by metis_tac[venomExecProofsTheory.same_label_same_block] >>
-  fs[IN_INSERT] >> rpt conj_tac
-  >- metis_tac[]
-  >- metis_tac[] >>
-  qpat_assum `!a d. fn_cfg_edge fn a d ==> _` ACCEPT_TAC
 QED
 
 
@@ -5221,36 +5210,302 @@ Proof
   Cases_on `opening = closing` >> fs[] >> metis_tac[]
 QED
 
-Theorem inl_restore_chain_mids_members[local]:
-  scfg_chain_hyp fn a b /\ EVERY (\bb. MEM bb fn.fn_blocks) mids ==>
-  EVERY (\bb. MEM bb (scfg_chain fn a b).fn_blocks)
-    (inl_restore_chain_mids a b opening mids closing)
+
+Definition inl_restore_chain_source_pos_def:
+  inl_restore_chain_source_pos a b (l,k) =
+    if l = a.bb_label /\ LENGTH (FRONT a.bb_instructions) <= k
+    then (b.bb_label,k - LENGTH (FRONT a.bb_instructions))
+    else (l,k)
+End
+
+val chain_hyp = nb ``\fn a b.
+  ^facts fn /\ ^facts (scfg_chain fn a b) /\
+  lookup_block a.bb_label fn.fn_blocks = SOME a /\
+  lookup_block b.bb_label fn.fn_blocks = SOME b /\ can_merge_blocks fn a b``;
+
+(* ===== The chain merge ===== *)
+
+(* Serves inl_restore_chain_edge_ab (:4925). *)
+Theorem scfg_wide_chain_edge_ab:
+  ^(nb ``
+  ^chain_hyp fn a b ==> fn_cfg_edge fn a.bb_label b.bb_label``)
 Proof
-  simp[inl_restore_chain_mids_def, EVERY_MEM, MEM_FILTER, MEM_MAP, PULL_EXISTS] >>
-  metis_tac[inl_restore_chain_block_mem]
+  simp[can_merge_blocks_def, fn_cfg_edge_def] >>
+  strip_tac >> qexists_tac `a` >> simp[] >> metis_tac[lookup_block_member_label]
 QED
 
-Theorem inl_restore_chain_inside[local]:
-  scfg_chain_hyp fn a b /\ extend_restore_ok fn.fn_blocks opening j mids closing r /\
+(* Serves inl_restore_chain_region_boundary (:4932). *)
+Theorem scfg_wide_chain_region_boundary:
+  ^(nb ``
+  ^chain_hyp fn a b /\ fn_entry_label fn = SOME e /\
+  MEM opening fn.fn_blocks /\ MEM closing fn.fn_blocks /\
+  EVERY (\bb. MEM bb fn.fn_blocks) mids /\
+  opening.bb_label NOTIN closing.bb_label INSERT set (MAP (\bb. bb.bb_label) mids) /\
+  closing.bb_label NOTIN set (MAP (\bb. bb.bb_label) mids) /\
+  e NOTIN closing.bb_label INSERT set (MAP (\bb. bb.bb_label) mids) /\
+  (!x y. fn_cfg_edge fn x y ==>
+     (y IN closing.bb_label INSERT set (MAP (\bb. bb.bb_label) mids) <=>
+       x = opening.bb_label \/ x IN set (MAP (\bb. bb.bb_label) mids))) ==>
+  ~(a = closing /\ b = opening) /\ (a = opening /\ b = closing ==> mids = [])``)
+Proof
+  strip_tac >>
+  `first_block_no_preds fn /\ ALL_DISTINCT (fn_labels fn)` by
+    fs[wf_function_def] >>
+  `e <> b.bb_label` by
+    metis_tac[simplifyCfgMergeStaticTheory.scfg_merge_not_entry] >>
+  `!x. fn_cfg_edge fn x b.bb_label ==> x = a.bb_label` by
+    (simp[fn_cfg_edge_def] >> rpt strip_tac >>
+     metis_tac[simplifyCfgMergeStaticTheory.scfg_merge_incoming]) >>
+  `!l. fn_cfg_edge fn a.bb_label l ==> l = b.bb_label` by
+    (fs[fn_cfg_edge_def, can_merge_blocks_def] >>
+     metis_tac[venomExecProofsTheory.same_label_same_block, lookup_block_member_label, MEM]) >>
+  conj_tac
+  >- (strip_tac >>
+      `!l. fn_reachable fn l ==>
+           l NOTIN (opening.bb_label INSERT closing.bb_label INSERT set (MAP (\bb. bb.bb_label) mids))` by
+        (gen_tac >> strip_tac >> irule inl_restore_no_reach_into_closed_set >> qexists_tac `e` >> simp[] >>
+         rpt strip_tac >> gvs[] >> metis_tac[]) >>
+      `fn_reachable fn opening.bb_label` by metis_tac[all_reachable_def, EVERY_MEM] >>
+      first_x_assum (qspec_then `opening.bb_label` mp_tac) >> simp[]) >>
+  strip_tac >>
+  `e NOTIN set (MAP (\bb. bb.bb_label) mids)` by
+    (qpat_assum `e NOTIN _` mp_tac >> PURE_REWRITE_TAC [IN_INSERT] >> simp[]) >>
+  `!l. fn_reachable fn l ==> l NOTIN set (MAP (\bb. bb.bb_label) mids)` by
+    (gen_tac >> strip_tac >> irule inl_restore_no_reach_into_closed_set >> qexists_tac `e` >> simp[] >>
+     qexists_tac `fn` >> simp[] >> rpt strip_tac >>
+     `x = opening.bb_label \/ x IN set (MAP (\bb. bb.bb_label) mids)` by metis_tac[IN_INSERT] >>
+     fs[] >> metis_tac[]) >>
+  Cases_on `mids` >> fs[] >>
+  `fn_reachable fn h.bb_label` by metis_tac[all_reachable_def, EVERY_MEM] >>
+  first_x_assum (qspec_then `h.bb_label` mp_tac) >> simp[]
+QED
+
+(* Serves inl_restore_chain_region_labels (:4971). *)
+Theorem scfg_wide_chain_region_labels:
+  ^(nb ``
+  ^chain_hyp fn a b /\ open_lbl <> close_lbl /\ open_lbl NOTIN mid_labels /\ close_lbl NOTIN mid_labels /\
+  entry_lbl NOTIN close_lbl INSERT mid_labels /\ fn_entry_label fn = SOME entry_lbl /\
+  ~(a.bb_label = close_lbl /\ b.bb_label = open_lbl) /\
+  (a.bb_label = open_lbl /\ b.bb_label = close_lbl ==> mid_labels = {}) /\
+  (!x y. fn_cfg_edge fn x y ==> (y IN close_lbl INSERT mid_labels <=> x = open_lbl \/ x IN mid_labels)) ==>
+  inl_restore_chain_label a.bb_label b.bb_label open_lbl <>
+    inl_restore_chain_label a.bb_label b.bb_label close_lbl ==>
+  !label ms.
+    label = inl_restore_chain_label a.bb_label b.bb_label /\
+    ms = IMAGE label mid_labels DIFF {label open_lbl; label close_lbl} ==>
+    entry_lbl NOTIN label close_lbl INSERT ms /\
+    !x y. fn_cfg_edge (scfg_chain fn a b) x y ==>
+      (y IN label close_lbl INSERT ms <=> x = label open_lbl \/ x IN ms)``)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV Unwind.UNWIND_FORALL_CONV) >>
+  strip_tac >>
+  `a.bb_label <> b.bb_label /\ entry_lbl <> b.bb_label` by
+    metis_tac[simplifyCfgMergeStaticTheory.scfg_merge_not_entry, can_merge_blocks_distinct] >>
+  `fn_cfg_edge fn a.bb_label b.bb_label` by
+    (mp_tac scfg_wide_chain_edge_ab >> ASM_REWRITE_TAC[]) >>
+  `b.bb_label = close_lbl \/ b.bb_label IN mid_labels <=> a.bb_label = open_lbl \/ a.bb_label IN mid_labels` by
+    metis_tac[IN_INSERT] >>
+  `!x y. fn_cfg_edge (scfg_chain fn a b) x y ==> x <> b.bb_label /\ y <> b.bb_label /\
+     (if x = a.bb_label then fn_cfg_edge fn b.bb_label y else fn_cfg_edge fn x y)` by
+    (rpt gen_tac >> strip_tac >> qpat_x_assum `fn_cfg_edge (scfg_chain _ _ _) _ _` mp_tac >>
+     `ALL_DISTINCT (fn_labels fn) /\ b.bb_instructions <> []` by
+       metis_tac[lookup_block_member_label, wf_function_def,
+         venomExecProofsTheory.wf_function_bb_well_formed, bb_well_formed_def] >>
+     mp_tac (Q.INST [`fn'` |-> `scfg_chain fn a b`] simplifyCfgMergeStaticTheory.scfg_chain_edge) >>
+     (impl_tac >- simp[scfg_chain_def]) >>
+     ASM_REWRITE_TAC[] >> IF_CASES_TAC >>
+     fs[fn_cfg_edge_def] >> metis_tac[simplifyCfgMergeStaticTheory.scfg_merge_incoming]) >>
+  simp[LET_THM, IN_INSERT, IN_DIFF, IN_IMAGE, PULL_EXISTS] >>
+  `!x. x <> b.bb_label ==>
+     (x IN IMAGE (inl_restore_chain_label a.bb_label b.bb_label) mid_labels <=>
+      x IN mid_labels \/ x = a.bb_label /\ b.bb_label IN mid_labels)` by
+    (simp[IN_IMAGE, inl_restore_chain_label_def] >> metis_tac[]) >>
+  Cases_on `open_lbl = b.bb_label` >> Cases_on `close_lbl = b.bb_label` >>
+  Cases_on `open_lbl = a.bb_label` >> Cases_on `close_lbl = a.bb_label` >>
+  fs[inl_restore_chain_label_def] >> rpt strip_tac >>
+  gvs[] >> metis_tac[]
+QED
+
+(* Serves inl_restore_chain_block_mem (:5065). *)
+Theorem scfg_wide_chain_block_mem:
+  ^(nb ``
+  ^chain_hyp fn a b /\ MEM bb fn.fn_blocks ==>
+  MEM (inl_restore_chain_block a b bb) (scfg_chain fn a b).fn_blocks``)
+Proof
+  strip_tac >>
+  `a.bb_label <> b.bb_label /\ b.bb_instructions <> []` by
+    metis_tac[can_merge_blocks_distinct, lookup_block_member_label,
+      venomExecProofsTheory.wf_function_bb_well_formed, bb_well_formed_def] >>
+  qabbrev_tac `src = if bb.bb_label = b.bb_label then a else bb` >>
+  `MEM src fn.fn_blocks /\ src.bb_label <> b.bb_label` by
+    (gvs[Abbr `src`] >> IF_CASES_TAC >> simp[] >> metis_tac[lookup_block_member_label]) >>
+  `lookup_block src.bb_label fn.fn_blocks = SOME src` by
+    metis_tac[wf_function_def, fn_labels_def, venomExecProofsTheory.MEM_lookup_block] >>
+  mp_tac (Q.INST [`f` |-> `fn:ir_function`, `l` |-> `src.bb_label`]
+    o2ScfgDjumpMergeEntryTheory.scfg_djmp_chain_lookup) >>
+  impl_tac >- ASM_REWRITE_TAC[] >> simp[] >>
+  metis_tac[lookup_block_member_label, inl_restore_chain_block_def]
+QED
+
+(* Serves inl_restore_chain_point (:5074). *)
+Theorem scfg_wide_chain_point:
+  ^(nb ``
+  ^chain_hyp fn a b /\ MEM bb fn.fn_blocks /\ k < LENGTH bb.bb_instructions /\
+  (bb = a ==> k < LENGTH (FRONT a.bb_instructions)) ==>
+  inl_restore_chain_index a b bb k < LENGTH (inl_restore_chain_block a b bb).bb_instructions /\
+  EL (inl_restore_chain_index a b bb k) (inl_restore_chain_block a b bb).bb_instructions =
+    scfg_phi_image a b (inl_restore_chain_block a b bb).bb_label (EL k bb.bb_instructions)``)
+Proof
+  strip_tac >>
+  `wf_function fn /\ MEM a fn.fn_blocks /\ MEM b fn.fn_blocks /\
+   a.bb_label <> b.bb_label` by
+    metis_tac[lookup_block_member_label, can_merge_blocks_distinct] >>
+  `bb.bb_label = a.bb_label <=> bb = a` by metis_tac[venomExecProofsTheory.same_label_same_block] >>
+  `bb.bb_label = b.bb_label <=> bb = b` by metis_tac[venomExecProofsTheory.same_label_same_block] >>
+  `a.bb_instructions <> []` by metis_tac[venomExecProofsTheory.wf_function_bb_well_formed, bb_well_formed_def] >>
+  Cases_on `bb = b` >> Cases_on `bb = a` >>
+  fs[inl_restore_chain_block_def, scfg_chain_block_def, inl_restore_chain_index_def,
+     inl_restore_chain_label_def, EL_APPEND_EQN, EL_MAP, EL_FRONT, GSYM NULL_EQ]
+QED
+
+(* Serves inl_restore_chain_point_origin (:5094). *)
+Theorem scfg_wide_chain_point_origin:
+  ^(nb ``
+  ^chain_hyp fn a b /\ MEM bb (scfg_chain fn a b).fn_blocks /\
+  k < LENGTH bb.bb_instructions ==>
+  ?src j. MEM src fn.fn_blocks /\ j < LENGTH src.bb_instructions /\
+    (src = a ==> j < LENGTH (FRONT a.bb_instructions)) /\
+    bb = inl_restore_chain_block a b src /\ k = inl_restore_chain_index a b src j /\
+    EL k bb.bb_instructions = scfg_phi_image a b bb.bb_label (EL j src.bb_instructions)``)
+Proof
+  strip_tac >>
+  `?ob. MEM ob fn.fn_blocks /\ ob.bb_label <> b.bb_label /\ bb = scfg_chain_block a b ob` by
+    (`lookup_block bb.bb_label (scfg_chain fn a b).fn_blocks = SOME bb` by
+       metis_tac[wf_function_def, fn_labels_def, venomExecProofsTheory.MEM_lookup_block] >>
+     mp_tac (Q.INST [`f` |-> `fn:ir_function`, `l` |-> `bb.bb_label`]
+       o2ScfgDjumpMergeEntryTheory.scfg_djmp_chain_lookup) >>
+     impl_tac
+     >- metis_tac[can_merge_blocks_distinct, lookup_block_member_label,
+          venomExecProofsTheory.wf_function_bb_well_formed, bb_well_formed_def] >>
+     Cases_on `bb.bb_label = b.bb_label` >> simp[] >>
+     Cases_on `lookup_block bb.bb_label fn.fn_blocks` >> simp[] >>
+     metis_tac[lookup_block_member_label]) >>
+  `wf_function fn /\ MEM a fn.fn_blocks /\ MEM b fn.fn_blocks /\
+    a.bb_label <> b.bb_label /\ a.bb_instructions <> []` by
+    metis_tac[lookup_block_member_label, can_merge_blocks_distinct,
+              venomExecProofsTheory.wf_function_bb_well_formed, bb_well_formed_def] >>
+  `ob.bb_label = a.bb_label <=> ob = a` by metis_tac[venomExecProofsTheory.same_label_same_block] >>
+  `b <> a` by metis_tac[] >>
+  Cases_on `ob = a`
+  >- (Cases_on `k < LENGTH (FRONT a.bb_instructions)`
+      >- (`k < LENGTH a.bb_instructions` by (fs[listTheory.LENGTH_FRONT] >> decide_tac) >>
+          qexistsl_tac [`a`, `k`] >>
+          fs[scfg_chain_block_def, inl_restore_chain_block_def, inl_restore_chain_index_def,
+             EL_MAP, EL_APPEND_EQN, EL_FRONT, GSYM NULL_EQ]) >>
+      qexistsl_tac [`b`, `k - LENGTH (FRONT a.bb_instructions)`] >>
+      fs[scfg_chain_block_def, inl_restore_chain_block_def, inl_restore_chain_index_def,
+         EL_MAP, EL_APPEND_EQN] >>
+      decide_tac) >>
+  qexistsl_tac [`ob`, `k`] >>
+  fs[scfg_chain_block_def, inl_restore_chain_block_def, inl_restore_chain_index_def,
+     EL_MAP, EL_APPEND_EQN]
+QED
+
+(* Serves inl_restore_chain_window_roles (:5137). *)
+Theorem scfg_wide_chain_window_roles:
+  ^(nb ``
+  ^chain_hyp fn a b /\ ^window phis fn opening j mids closing r v ==>
+  opening.bb_label NOTIN set (MAP (\bb. bb.bb_label) mids) /\
+  closing.bb_label NOTIN set (MAP (\bb. bb.bb_label) mids) /\
+  (opening.bb_label = a.bb_label ==> j < LENGTH (FRONT a.bb_instructions)) /\
+  (closing.bb_label = a.bb_label ==> r < LENGTH (FRONT a.bb_instructions)) /\
+  (opening.bb_label = closing.bb_label ==> mids = [] /\ j < r) /\
+  (opening.bb_label <> closing.bb_label ==>
+    (HD fn.fn_blocks).bb_label NOTIN closing.bb_label INSERT set (MAP (\bb. bb.bb_label) mids) /\
+    ~(a.bb_label = closing.bb_label /\ b.bb_label = opening.bb_label) /\
+    (a.bb_label = opening.bb_label /\ b.bb_label = closing.bb_label ==> mids = []) /\
+    (!x y. fn_cfg_edge fn x y ==>
+       (y IN closing.bb_label INSERT set (MAP (\bb. bb.bb_label) mids) <=>
+        x = opening.bb_label \/ x IN set (MAP (\bb. bb.bb_label) mids))))``)
+Proof
+  strip_tac >>
+  `MEM a fn.fn_blocks /\ MEM b fn.fn_blocks` by
+    metis_tac[lookup_block_member_label] >>
+  `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
+  `opening.bb_label = a.bb_label <=> opening = a` by metis_tac[venomExecProofsTheory.same_label_same_block] >>
+  `closing.bb_label = a.bb_label <=> closing = a` by metis_tac[venomExecProofsTheory.same_label_same_block] >>
+  `opening.bb_label = closing.bb_label <=> opening = closing` by metis_tac[venomExecProofsTheory.same_label_same_block] >>
+  `bb_well_formed a` by metis_tac[venomExecProofsTheory.wf_function_bb_well_formed] >>
+  `opening = a ==> j < LENGTH (FRONT a.bb_instructions)` by
+    (strip_tac >> irule simplifyCfgChainDataflowTheory.bb_nonterminator_index_front >> fs[is_terminator_def]) >>
+  `closing = a ==> r < LENGTH (FRONT a.bb_instructions)` by
+    (strip_tac >> irule simplifyCfgChainDataflowTheory.bb_nonterminator_index_front >> fs[is_terminator_def]) >>
+  simp[] >> Cases_on `opening = closing` >> fs[] >>
+  `closing.bb_label NOTIN set (MAP (\bb. bb.bb_label) mids)` by
+    (simp[MEM_MAP] >> rpt strip_tac >>
+     rename1 `MEM inside_bb mids` >>
+     `MEM inside_bb fn.fn_blocks` by fs[EVERY_MEM] >>
+     `inside_bb = closing` by metis_tac[venomExecProofsTheory.same_label_same_block] >>
+     `MEM (EL r closing.bb_instructions) (inl_restore_interior opening j mids closing r)` by
+       (simp[inl_restore_interior_as_positions] >> qexistsl_tac [`closing`, `r`] >>
+        mp_tac (Q.INST [`bb` |-> `closing`, `k` |-> `r`] inl_restore_inside_by_label) >>
+        impl_tac >- ASM_REWRITE_TAC[] >>
+        `MEM closing.bb_label (MAP (\b. b.bb_label) mids)` by metis_tac[MEM_MAP_f] >>
+        qpat_assum `MEM closing.bb_label (MAP _ mids)` (fn th =>
+          qpat_assum `opening.bb_label <> closing.bb_label` (fn neq =>
+            simp_tac bool_ss [th, neq])) >> strip_tac >>
+        qpat_assum `r < LENGTH closing.bb_instructions` ACCEPT_TAC) >>
+     qpat_x_assum `EVERY _ (inl_restore_interior _ _ _ _ _)` (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
+     disch_then (qspec_then `EL r closing.bb_instructions` mp_tac) >> simp[]) >>
+  mp_tac inl_restore_cfg_region_by_label >> asm_rewrite_tac[] >> strip_tac >>
+  `fn_entry_label fn = SOME (HD fn.fn_blocks).bb_label` by
+    (Cases_on `fn.fn_blocks` >> fs[fn_entry_label_def, entry_block_def]) >>
+  `~(a = closing /\ b = opening) /\ (a = opening /\ b = closing ==> mids = [])` by
+    (mp_tac (Q.INST [`e` |-> `(HD fn.fn_blocks).bb_label`] scfg_wide_chain_region_boundary) >>
+     asm_rewrite_tac[]) >>
+  `opening.bb_label = b.bb_label <=> opening = b` by metis_tac[venomExecProofsTheory.same_label_same_block] >>
+  `closing.bb_label = b.bb_label <=> closing = b` by metis_tac[venomExecProofsTheory.same_label_same_block] >>
+  fs[IN_INSERT] >> rpt conj_tac
+  >- metis_tac[]
+  >- metis_tac[] >>
+  qpat_assum `!a d. fn_cfg_edge fn a d ==> _` ACCEPT_TAC
+QED
+
+(* Serves inl_restore_chain_mids_members (:5224). *)
+Theorem scfg_wide_chain_mids_members:
+  ^(nb ``
+  ^chain_hyp fn a b /\ EVERY (\bb. MEM bb fn.fn_blocks) mids ==>
+  EVERY (\bb. MEM bb (scfg_chain fn a b).fn_blocks)
+    (inl_restore_chain_mids a b opening mids closing)``)
+Proof
+  strip_tac >>
+  simp[inl_restore_chain_mids_def, EVERY_MEM, MEM_FILTER, MEM_MAP, PULL_EXISTS] >>
+  rpt strip_tac >> irule scfg_wide_chain_block_mem >>
+  asm_rewrite_tac[] >> fs[EVERY_MEM]
+QED
+
+(* Serves inl_restore_chain_inside (:5233). *)
+Theorem scfg_wide_chain_inside:
+  ^(nb ``
+  ^chain_hyp fn a b /\ ^window phis fn opening j mids closing r v /\
   MEM src fn.fn_blocks /\ (src = a ==> k < LENGTH (FRONT a.bb_instructions)) ==>
   (inl_restore_inside (inl_restore_chain_block a b opening) (inl_restore_chain_index a b opening j)
     (inl_restore_chain_mids a b opening mids closing)
     (inl_restore_chain_block a b closing) (inl_restore_chain_index a b closing r)
     (inl_restore_chain_block a b src) (inl_restore_chain_index a b src k) <=>
-   inl_restore_inside opening j mids closing r src k)
+   inl_restore_inside opening j mids closing r src k)``)
 Proof
   strip_tac >>
-  `wf_function fn /\ MEM a fn.fn_blocks` by metis_tac[scfg_chain_old_wf, scfg_chain_hyp_def, lookup_block_member_label] >>
+  `MEM a fn.fn_blocks` by metis_tac[lookup_block_member_label] >>
   `ALL_DISTINCT (fn_labels fn) /\ ALL_DISTINCT (fn_labels (scfg_chain fn a b))` by
-    metis_tac[scfg_chain_labels_distinct, wf_function_def] >>
-  `MEM opening fn.fn_blocks /\ MEM closing fn.fn_blocks /\ EVERY (\bb. MEM bb fn.fn_blocks) mids` by
-    fs[extend_restore_ok_def, LET_THM] >>
-  drule_all inl_restore_chain_window_roles >> strip_tac >>
+    fs[wf_function_def] >>
+  mp_tac scfg_wide_chain_window_roles >>
+  impl_tac >- ASM_REWRITE_TAC[] >> strip_tac >>
   `MEM (inl_restore_chain_block a b opening) (scfg_chain fn a b).fn_blocks /\
     MEM (inl_restore_chain_block a b closing) (scfg_chain fn a b).fn_blocks /\
     MEM (inl_restore_chain_block a b src) (scfg_chain fn a b).fn_blocks /\
     EVERY (\bb. MEM bb (scfg_chain fn a b).fn_blocks) (inl_restore_chain_mids a b opening mids closing)` by
-    metis_tac[inl_restore_chain_block_mem, inl_restore_chain_mids_members] >>
+    metis_tac[scfg_wide_chain_block_mem, scfg_wide_chain_mids_members] >>
   mp_tac (Q.INST [`bb` |-> `src:basic_block`] inl_restore_inside_by_label) >>
   impl_tac >- simp[] >>
   disch_then (fn th => REWRITE_TAC[th]) >>
@@ -5264,7 +5519,7 @@ Proof
   disch_then (fn th => REWRITE_TAC[th]) >>
   `src.bb_label = a.bb_label ==> k < LENGTH (FRONT a.bb_instructions)` by
     metis_tac[venomExecProofsTheory.same_label_same_block] >>
-  `a.bb_label <> b.bb_label` by metis_tac[scfg_chain_distinct_labels] >>
+  `a.bb_label <> b.bb_label` by metis_tac[can_merge_blocks_distinct] >>
   mp_tac (Q.INST [`a_lbl` |-> `a.bb_label`, `b_lbl` |-> `b.bb_label`,
     `open_lbl` |-> `opening.bb_label`, `close_lbl` |-> `closing.bb_label`, `src_lbl` |-> `src.bb_label`,
     `mid_labels` |-> `set (MAP (\bb. bb.bb_label) mids)`, `width` |-> `LENGTH (FRONT a.bb_instructions)`]
@@ -5276,20 +5531,23 @@ Proof
       simp[IN_INSERT] >> strip_tac >> simp[] >>
       qpat_x_assum `!x y. fn_cfg_edge fn x y ==> _`
         (qspecl_then [`a.bb_label`, `b.bb_label`] mp_tac) >>
-      simp[inl_restore_chain_edge_ab]) >>
+      `fn_cfg_edge fn a.bb_label b.bb_label` by
+        (mp_tac scfg_wide_chain_edge_ab >> ASM_REWRITE_TAC[]) >> simp[]) >>
   simp_tac bool_ss [LET_THM, inl_restore_chain_block_label,
      inl_restore_chain_mid_labels, inl_restore_chain_index_def]
 QED
 
-
-Theorem inl_restore_chain_same_window[local]:
-  scfg_chain_hyp fn a b /\ extend_restore_ok fn.fn_blocks opening j mids closing r /\
+(* Serves inl_restore_chain_same_window (:5285). *)
+Theorem scfg_wide_chain_same_window:
+  ^(nb ``
+  ^chain_hyp fn a b /\ ^window phis fn opening j mids closing r v /\
   inl_restore_chain_block a b opening = inl_restore_chain_block a b closing ==>
   inl_restore_chain_mids a b opening mids closing = [] /\
-  inl_restore_chain_index a b opening j < inl_restore_chain_index a b closing r
+  inl_restore_chain_index a b opening j < inl_restore_chain_index a b closing r``)
 Proof
   strip_tac >>
-  drule_all inl_restore_chain_window_roles >> strip_tac >>
+  mp_tac scfg_wide_chain_window_roles >>
+  impl_tac >- ASM_REWRITE_TAC[] >> strip_tac >>
   `(inl_restore_chain_block a b opening).bb_label = (inl_restore_chain_block a b closing).bb_label` by metis_tac[] >>
   qpat_x_assum `(inl_restore_chain_block a b opening).bb_label = _` mp_tac >>
   Cases_on `opening.bb_label = closing.bb_label`
@@ -5301,32 +5559,33 @@ Proof
   strip_tac >> gvs[] >> decide_tac
 QED
 
-Theorem inl_restore_chain_cfg_region[local]:
-  scfg_chain_hyp fn a b /\ extend_restore_ok fn.fn_blocks opening j mids closing r /\
+(* Serves inl_restore_chain_cfg_region (:5304). *)
+Theorem scfg_wide_chain_cfg_region:
+  ^(nb ``
+  ^chain_hyp fn a b /\ ^window phis fn opening j mids closing r v /\
   inl_restore_chain_block a b opening <> inl_restore_chain_block a b closing ==>
   inl_restore_cfg_region (scfg_chain fn a b).fn_blocks
     (inl_restore_chain_block a b opening) (inl_restore_chain_mids a b opening mids closing)
-    (inl_restore_chain_block a b closing)
+    (inl_restore_chain_block a b closing)``)
 Proof
   strip_tac >>
-  `wf_function fn /\ ALL_DISTINCT (fn_labels (scfg_chain fn a b))` by
-    metis_tac[scfg_chain_old_wf, scfg_chain_labels_distinct] >>
-  `MEM opening fn.fn_blocks /\ MEM closing fn.fn_blocks /\ EVERY (\bb. MEM bb fn.fn_blocks) mids` by
-    fs[extend_restore_ok_def, LET_THM] >>
+  `ALL_DISTINCT (fn_labels (scfg_chain fn a b))` by fs[wf_function_def] >>
   `opening.bb_label <> closing.bb_label` by
     metis_tac[venomExecProofsTheory.same_label_same_block] >>
   `MEM (inl_restore_chain_block a b opening) (scfg_chain fn a b).fn_blocks /\
    MEM (inl_restore_chain_block a b closing) (scfg_chain fn a b).fn_blocks /\
    EVERY (\bb. MEM bb (scfg_chain fn a b).fn_blocks) (inl_restore_chain_mids a b opening mids closing)` by
-    metis_tac[inl_restore_chain_block_mem, inl_restore_chain_mids_members] >>
-  drule_all inl_restore_chain_window_roles >> strip_tac >>
+    metis_tac[scfg_wide_chain_block_mem, scfg_wide_chain_mids_members] >>
+  mp_tac scfg_wide_chain_window_roles >>
+  impl_tac >- ASM_REWRITE_TAC[] >> strip_tac >>
   `inl_restore_chain_label a.bb_label b.bb_label opening.bb_label <>
       inl_restore_chain_label a.bb_label b.bb_label closing.bb_label` by
     (qpat_x_assum `inl_restore_chain_block a b opening <> _` mp_tac >>
      metis_tac[makeSsaCurrentCfgTheory.distinct_labels_same_block, inl_restore_chain_block_label]) >>
   `(HD (scfg_chain fn a b).fn_blocks).bb_label = (HD fn.fn_blocks).bb_label` by
-    (mp_tac (Q.INST [`f` |-> `fn:ir_function`] scfg_chain_entry_eq) >>
-     impl_tac >- simp[] >>
+    (`fn_entry_label (scfg_chain fn a b) = fn_entry_label fn` by
+       (simp[scfg_chain_def] >> irule simplifyCfgMergeStaticTheory.scfg_chain_entry >>
+        metis_tac[simplifyCfgMergeStaticTheory.scfg_merge_not_entry]) >>
      Cases_on `fn.fn_blocks` >> Cases_on `(scfg_chain fn a b).fn_blocks` >>
      gvs[fn_entry_label_def, entry_block_def]) >>
   mp_tac (inl_restore_cfg_region_by_label |> Q.INST
@@ -5339,7 +5598,7 @@ Proof
   mp_tac (Q.INST [`open_lbl` |-> `opening.bb_label`, `close_lbl` |-> `closing.bb_label`,
     `mid_labels` |-> `set (MAP (\bb. bb.bb_label) mids)`,
     `entry_lbl` |-> `(HD fn.fn_blocks).bb_label`]
-    (CONV_RULE (TOP_DEPTH_CONV Unwind.UNWIND_FORALL_CONV) inl_restore_chain_region_labels)) >>
+    (CONV_RULE (TOP_DEPTH_CONV Unwind.UNWIND_FORALL_CONV) scfg_wide_chain_region_labels)) >>
   impl_tac
   >- (qpat_x_assum `opening.bb_label <> closing.bb_label ==> _` mp_tac >>
       simp[IN_INSERT] >> strip_tac >> simp[] >>
@@ -5348,247 +5607,246 @@ Proof
   strip_tac >> simp_tac bool_ss [IN_INSERT, IN_DIFF] >> simp[]
 QED
 
-Theorem inl_restore_chain_window[local]:
-  scfg_chain_hyp fn a b /\ extend_restore_ok fn.fn_blocks opening j mids closing r ==>
-  extend_restore_ok (scfg_chain fn a b).fn_blocks
-    (inl_restore_chain_block a b opening) (inl_restore_chain_index a b opening j)
-    (inl_restore_chain_mids a b opening mids closing)
-    (inl_restore_chain_block a b closing) (inl_restore_chain_index a b closing r)
-Proof
-  strip_tac >>
-  `scfg_static fn /\ scfg_static (scfg_chain fn a b)` by
-    metis_tac[scfg_chain_hyp_def, scfg_chain_normalized, scfg_normalized_static] >>
-  `MEM opening fn.fn_blocks /\ MEM closing fn.fn_blocks /\ EVERY (\bb. MEM bb fn.fn_blocks) mids /\
-    j < LENGTH opening.bb_instructions /\ r < LENGTH closing.bb_instructions` by
-    fs[extend_restore_ok_def, LET_THM] >>
-  mp_tac (Q.INST [`bbs` |-> `fn.fn_blocks`, `a` |-> `j:num`] inl_restore_window_cfg) >>
-  impl_tac >- simp[inl_restore_scfg_block_shape] >>
-  disch_then (fn th => qpat_assum `extend_restore_ok _ _ _ _ _ _`
-    (strip_assume_tac o MATCH_MP (iffLR th))) >>
-  drule_all inl_restore_chain_window_roles >> strip_tac >>
-  `inl_restore_chain_index a b opening j < LENGTH (inl_restore_chain_block a b opening).bb_instructions /\
-   inl_restore_chain_index a b closing r < LENGTH (inl_restore_chain_block a b closing).bb_instructions /\
-   EL (inl_restore_chain_index a b opening j) (inl_restore_chain_block a b opening).bb_instructions =
-     EL j opening.bb_instructions /\
-   EL (inl_restore_chain_index a b closing r) (inl_restore_chain_block a b closing).bb_instructions =
-     EL r closing.bb_instructions` by
-    (`(opening = a ==> j < LENGTH (FRONT a.bb_instructions)) /\
-      (closing = a ==> r < LENGTH (FRONT a.bb_instructions))` by metis_tac[] >>
-     mp_tac (Q.INST [`bb` |-> `opening:basic_block`, `k` |-> `j:num`] inl_restore_chain_point) >>
-     impl_tac >- simp[] >> strip_tac >>
-     mp_tac (Q.INST [`bb` |-> `closing:basic_block`, `k` |-> `r:num`] inl_restore_chain_point) >>
-     impl_tac >- simp[] >> strip_tac >>
-     simp[scfg_phi_image_nonphi]) >>
-  `MEM (inl_restore_chain_block a b opening) (scfg_chain fn a b).fn_blocks /\
-   MEM (inl_restore_chain_block a b closing) (scfg_chain fn a b).fn_blocks /\
-   EVERY (\bb. MEM bb (scfg_chain fn a b).fn_blocks) (inl_restore_chain_mids a b opening mids closing)` by
-    metis_tac[inl_restore_chain_block_mem, inl_restore_chain_mids_members] >>
-  mp_tac (inl_restore_window_cfg |> Q.INST [`a` |-> `alloc_idx:num`] |> Q.INST
-    [`bbs` |-> `(scfg_chain fn a b).fn_blocks`,
-     `opening` |-> `inl_restore_chain_block a b opening`, `alloc_idx` |-> `inl_restore_chain_index a b opening j`,
-     `closing` |-> `inl_restore_chain_block a b closing`, `r` |-> `inl_restore_chain_index a b closing r`,
-     `mids` |-> `inl_restore_chain_mids a b opening mids closing`]) >>
-  impl_tac >- simp[inl_restore_scfg_block_shape] >>
-  disch_then (fn th => REWRITE_TAC[th]) >> qexists_tac `v` >> simp[] >>
-  conj_tac
-  >- (simp[EVERY_MEM, inl_restore_interior_as_positions, PULL_EXISTS] >> rpt gen_tac >> strip_tac >>
-      `MEM bb (scfg_chain fn a b).fn_blocks` by
-        (qpat_x_assum `inl_restore_inside _ _ _ _ _ _ _` mp_tac >>
-         simp[inl_restore_inside_def] >>
-         IF_CASES_TAC >> fs[EVERY_MEM] >> metis_tac[]) >>
-      drule_all_then strip_assume_tac inl_restore_chain_point_origin >>
-      `inl_restore_inside opening j mids closing r src j'` by
-        metis_tac[inl_restore_chain_inside] >>
-      `MEM (EL j' src.bb_instructions) (inl_restore_interior opening j mids closing r)` by
-        metis_tac[inl_restore_interior_as_positions] >>
-      qpat_x_assum `EVERY _ (inl_restore_interior opening j mids closing r)`
-        (qspec_then `EL j' src.bb_instructions` mp_tac o REWRITE_RULE [EVERY_MEM]) >>
-      simp[]) >>
-  IF_CASES_TAC >>
-  metis_tac[inl_restore_chain_same_window, inl_restore_chain_cfg_region]
-QED
-
-Theorem inl_restore_chain_derived[local]:
-  scfg_chain_hyp fn a b ==>
-  pointer_derived_vars (scfg_chain fn a b) {v} SUBSET pointer_derived_vars fn {v}
+(* Serves inl_restore_chain_derived (:5411). *)
+Theorem scfg_wide_chain_derived:
+  ^(nb ``
+  ^chain_hyp fn a b ==>
+  pointer_derived_vars (scfg_chain fn a b) {v} SUBSET pointer_derived_vars fn {v}``)
 Proof
   strip_tac >> irule inl_restore_pointer_edges_subset >>
   simp[fn_insts_def, MEM_fn_insts_blocks_iff, PULL_EXISTS] >> rpt strip_tac >>
   rename1 `MEM inst bb.bb_instructions` >>
   `?k. k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst` by metis_tac[MEM_EL] >>
-  drule_all_then strip_assume_tac inl_restore_chain_point_origin >>
+  mp_tac scfg_wide_chain_point_origin >>
+  impl_tac >- ASM_REWRITE_TAC[] >> strip_tac >>
   qexistsl_tac [`EL j src.bb_instructions`, `src`] >>
   qpat_x_assum `EL k bb.bb_instructions = inst` (assume_tac o SYM) >>
   gvs[EL_MEM, scfg_phi_image_var]
 QED
 
-Theorem inl_restore_chain_confined[local]:
-  scfg_chain_hyp fn a b /\ extend_restore_ok fn.fn_blocks opening j mids closing r /\
+(* Serves inl_restore_chain_window (:5351). *)
+Theorem scfg_wide_chain_window:
+  ^(nb ``
+  ^chain_hyp fn a b /\ ^window phis fn opening j mids closing r v ==>
+  ^window phis (scfg_chain fn a b)
+    (inl_restore_chain_block a b opening) (inl_restore_chain_index a b opening j)
+    (inl_restore_chain_mids a b opening mids closing)
+    (inl_restore_chain_block a b closing) (inl_restore_chain_index a b closing r) v``)
+Proof
+  strip_tac >>
+  mp_tac scfg_wide_chain_window_roles >>
+  impl_tac >- ASM_REWRITE_TAC[] >> strip_tac >>
+  `(opening = a ==> j < LENGTH (FRONT a.bb_instructions)) /\
+    (closing = a ==> r < LENGTH (FRONT a.bb_instructions))` by metis_tac[] >>
+  `inl_restore_chain_index a b opening j <
+      LENGTH (inl_restore_chain_block a b opening).bb_instructions /\
+    inl_restore_chain_index a b closing r <
+      LENGTH (inl_restore_chain_block a b closing).bb_instructions /\
+    EL (inl_restore_chain_index a b opening j) (inl_restore_chain_block a b opening).bb_instructions =
+      EL j opening.bb_instructions /\
+    EL (inl_restore_chain_index a b closing r) (inl_restore_chain_block a b closing).bb_instructions =
+      EL r closing.bb_instructions` by
+    (mp_tac (Q.INST [`bb` |-> `opening:basic_block`, `k` |-> `j:num`] scfg_wide_chain_point) >>
+     impl_tac >- ASM_REWRITE_TAC[] >> strip_tac >>
+     mp_tac (Q.INST [`bb` |-> `closing:basic_block`, `k` |-> `r:num`] scfg_wide_chain_point) >>
+     impl_tac >- ASM_REWRITE_TAC[] >> strip_tac >>
+     simp[scfg_phi_image_nonphi]) >>
+  `MEM (inl_restore_chain_block a b opening) (scfg_chain fn a b).fn_blocks /\
+    MEM (inl_restore_chain_block a b closing) (scfg_chain fn a b).fn_blocks /\
+    EVERY (\bb. MEM bb (scfg_chain fn a b).fn_blocks)
+      (inl_restore_chain_mids a b opening mids closing)` by
+    metis_tac[scfg_wide_chain_block_mem, scfg_wide_chain_mids_members] >>
+  `pointer_derived_vars (scfg_chain fn a b) {v} SUBSET pointer_derived_vars fn {v}` by
+    (irule scfg_wide_chain_derived >> ASM_REWRITE_TAC[]) >>
+  simp[] >> conj_tac
+  >- (simp[EVERY_MEM, inl_restore_interior_as_positions, PULL_EXISTS] >> rpt gen_tac >> strip_tac >>
+      `MEM bb (scfg_chain fn a b).fn_blocks` by
+        (drule inl_restore_inside_block >> fs[EVERY_MEM] >> metis_tac[]) >>
+      mp_tac (Q.INST [`bb` |-> `bb:basic_block`, `k` |-> `k:num`] scfg_wide_chain_point_origin) >>
+      impl_tac >- ASM_REWRITE_TAC[] >>
+      disch_then (qx_choosel_then [`src`, `k0`] strip_assume_tac) >>
+      `inl_restore_inside opening j mids closing r src k0` by
+        (mp_tac (Q.INST [`k` |-> `k0:num`] scfg_wide_chain_inside) >>
+         impl_tac >- ASM_REWRITE_TAC[] >>
+         disch_then (irule o iffLR) >> gvs[]) >>
+      `MEM (EL k0 src.bb_instructions) (inl_restore_interior opening j mids closing r)` by
+        metis_tac[inl_restore_interior_as_positions] >>
+      qpat_x_assum `EVERY _ (inl_restore_interior opening j mids closing r)`
+        (qspec_then `EL k0 src.bb_instructions` mp_tac o REWRITE_RULE [EVERY_MEM]) >>
+      simp[scfg_phi_image_var] >> fs[SUBSET_DEF] >> metis_tac[]) >>
+  IF_CASES_TAC
+  >- (mp_tac scfg_wide_chain_same_window >> asm_rewrite_tac[]) >>
+  mp_tac scfg_wide_chain_cfg_region >> asm_rewrite_tac[]
+QED
+
+(* Serves inl_restore_chain_confined (:5425). *)
+Theorem scfg_wide_chain_confined:
+  ^(nb ``
+  ^chain_hyp fn a b /\ ^window phis fn opening j mids closing r v /\
   inl_restore_confined fn opening j mids closing r /\
   (EL j opening.bb_instructions).inst_outputs = [v] ==>
   inl_restore_confined (scfg_chain fn a b)
     (inl_restore_chain_block a b opening) (inl_restore_chain_index a b opening j)
     (inl_restore_chain_mids a b opening mids closing)
-    (inl_restore_chain_block a b closing) (inl_restore_chain_index a b closing r)
+    (inl_restore_chain_block a b closing) (inl_restore_chain_index a b closing r)``)
 Proof
   strip_tac >>
-  `MEM opening fn.fn_blocks /\ MEM closing fn.fn_blocks /\
-    j < LENGTH opening.bb_instructions /\ r < LENGTH closing.bb_instructions` by fs[extend_restore_ok_def, LET_THM] >>
-  drule_all inl_restore_chain_window_roles >> strip_tac >>
+  mp_tac scfg_wide_chain_window_roles >>
+  impl_tac >- ASM_REWRITE_TAC[] >> strip_tac >>
   `(opening = a ==> j < LENGTH (FRONT a.bb_instructions)) /\
-      (closing = a ==> r < LENGTH (FRONT a.bb_instructions))` by metis_tac[] >>
-  mp_tac (Q.INST [`bb` |-> `opening:basic_block`, `k` |-> `j:num`] inl_restore_chain_point) >>
-  impl_tac >- simp[] >> strip_tac >>
-  mp_tac (Q.INST [`bb` |-> `closing:basic_block`, `k` |-> `r:num`] inl_restore_chain_point) >>
-  impl_tac >- simp[] >> strip_tac >>
-  simp[inl_restore_confined_def, fn_insts_def, MEM_fn_insts_blocks_iff, PULL_EXISTS] >>
-  rpt gen_tac >> strip_tac >>
-  rename1 `MEM inst bb.bb_instructions` >>
-  `?k. k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst` by metis_tac[MEM_EL] >>
-  drule_all_then strip_assume_tac inl_restore_chain_point_origin >>
-  rename1 `k = inl_restore_chain_index a b src orig_idx` >>
+    (closing = a ==> r < LENGTH (FRONT a.bb_instructions))` by metis_tac[] >>
+  mp_tac (Q.INST [`bb` |-> `opening:basic_block`, `k` |-> `j:num`] scfg_wide_chain_point) >>
+  impl_tac >- ASM_REWRITE_TAC[] >> strip_tac >>
+  mp_tac (Q.INST [`bb` |-> `closing:basic_block`, `k` |-> `r:num`] scfg_wide_chain_point) >>
+  impl_tac >- ASM_REWRITE_TAC[] >> strip_tac >>
+  qpat_x_assum `inl_restore_confined fn _ _ _ _ _`
+    (mp_tac o REWRITE_RULE [inl_restore_confined_at_positions]) >>
+  simp[] >> strip_tac >>
+  PURE_REWRITE_TAC[inl_restore_confined_at_positions] >>
+  qexists_tac `v` >> simp[scfg_phi_image_nonphi] >> rpt strip_tac >>
+  rename1 `MEM bb (scfg_chain fn a b).fn_blocks` >>
+  mp_tac (Q.INST [`bb` |-> `bb:basic_block`, `k` |-> `k:num`] scfg_wide_chain_point_origin) >>
+  impl_tac >- ASM_REWRITE_TAC[] >>
+  disch_then (qx_choosel_then [`src`, `k0`] strip_assume_tac) >>
   `w IN pointer_derived_vars fn {v}` by
-    (mp_tac (Q.INST [`v` |-> `v:string`] inl_restore_chain_derived) >> simp[SUBSET_DEF]) >>
-  `MEM (Var w) (EL orig_idx src.bb_instructions).inst_operands` by
+    (mp_tac scfg_wide_chain_derived >> simp[SUBSET_DEF]) >>
+  `MEM (Var w) (EL k0 src.bb_instructions).inst_operands` by
     metis_tac[scfg_phi_image_var] >>
-  qpat_x_assum `inl_restore_confined fn _ _ _ _ _` mp_tac >>
-  simp[inl_restore_confined_def, fn_insts_def, MEM_fn_insts_blocks_iff, PULL_EXISTS] >>
-  disch_then (qspecl_then [`EL orig_idx src.bb_instructions`, `w`, `src`] mp_tac) >>
-  simp[EL_MEM] >> strip_tac
-  >- (`src = closing /\ orig_idx = r` by
-        (irule (Q.INST [`bb` |-> `src:basic_block`, `i` |-> `orig_idx:num`,
-            `cb` |-> `closing:basic_block`, `j` |-> `r:num`, `fn` |-> `fn:ir_function`]
-            fn_inst_ids_distinct_position_unique) >>
-         simp[] >> qexists_tac `fn` >> simp[] >>
-         metis_tac[scfg_chain_old_wf, wf_function_def]) >>
-      gvs[]) >>
-  `inl_restore_inside opening j mids closing r src orig_idx` by
-    (`wf_function fn /\ EVERY (\bb. MEM bb fn.fn_blocks) mids` by
-       metis_tac[scfg_chain_old_wf, extend_restore_ok_def, LET_THM] >>
-     mp_tac (Q.INST [`a` |-> `j:num`] inl_restore_interior_position |>
-       Q.INST [`bb` |-> `src:basic_block`, `k` |-> `orig_idx:num`]) >> simp[]) >>
+  qpat_assum `!b k w. _ ==> _ = _ \/ _` (qspecl_then [`src`, `k0`, `w`] mp_tac) >>
+  impl_tac >- ASM_REWRITE_TAC[] >>
+  disch_then DISJ_CASES_TAC
+  >- (`src = closing /\ k0 = r` by
+        metis_tac[venomInstructionPositionPropsTheory.fn_inst_ids_distinct_position_unique, wf_function_def] >>
+      gvs[scfg_phi_image_nonphi]) >>
+  `inl_restore_inside opening j mids closing r src k0` by metis_tac[inl_restore_interior_position] >>
   disj2_tac >> simp[inl_restore_interior_as_positions] >>
   qexistsl_tac [`bb`, `k`] >> asm_rewrite_tac[] >>
-  conj_tac
-  >- metis_tac[] >>
-  mp_tac (Q.INST [`k` |-> `orig_idx:num`] inl_restore_chain_inside) >> simp[]
+  mp_tac (Q.INST [`k` |-> `k0:num`] scfg_wide_chain_inside) >>
+  impl_tac >- ASM_REWRITE_TAC[] >> disch_then (mp_tac o iffRL) >> gvs[]
 QED
 
-Definition inl_restore_chain_source_pos_def:
-  inl_restore_chain_source_pos a b (l,k) =
-    if l = a.bb_label /\ LENGTH (FRONT a.bb_instructions) <= k
-    then (b.bb_label,k - LENGTH (FRONT a.bb_instructions))
-    else (l,k)
-End
-
-Theorem inl_restore_chain_source_pos_index[local]:
-  scfg_chain_hyp fn a b /\ MEM src fn.fn_blocks /\
+(* Serves inl_restore_chain_source_pos_index (:5484). *)
+Theorem scfg_wide_chain_source_pos_index:
+  ^(nb ``
+  ^chain_hyp fn a b /\ MEM src fn.fn_blocks /\
   (src = a ==> k < LENGTH (FRONT a.bb_instructions)) ==>
   inl_restore_chain_source_pos a b
     ((inl_restore_chain_block a b src).bb_label,inl_restore_chain_index a b src k) =
-    (src.bb_label,k)
+    (src.bb_label,k)``)
 Proof
   strip_tac >>
   `wf_function fn /\ MEM a fn.fn_blocks /\ a.bb_label <> b.bb_label` by
-    metis_tac[scfg_chain_old_wf, scfg_chain_hyp_def, lookup_block_member_label,
-              scfg_chain_distinct_labels] >>
+    metis_tac[lookup_block_member_label, can_merge_blocks_distinct] >>
   `src.bb_label = a.bb_label ==> src = a` by metis_tac[venomExecProofsTheory.same_label_same_block] >>
   Cases_on `src.bb_label = b.bb_label` >>
   Cases_on `src.bb_label = a.bb_label` >>
   gvs[inl_restore_chain_source_pos_def, inl_restore_chain_label_def, inl_restore_chain_index_def]
 QED
 
-Theorem inl_restore_chain_source_pos_join[local]:
-  scfg_chain_hyp fn a b ==>
-  inl_restore_unwritten_edge fn v (a.bb_label,LENGTH (FRONT a.bb_instructions)) (b.bb_label,0)
+(* Serves inl_restore_chain_source_pos_join (:5501). *)
+Theorem scfg_wide_chain_source_pos_join:
+  ^(nb ``
+  ^chain_hyp fn a b ==>
+  inl_restore_unwritten_edge fn v (a.bb_label,LENGTH (FRONT a.bb_instructions)) (b.bb_label,0)``)
 Proof
   strip_tac >>
-  `lookup_block a.bb_label fn.fn_blocks = SOME a /\ scfg_static fn` by
-    metis_tac[scfg_chain_hyp_def, scfg_normalized_static] >>
-  drule_all inl_restore_static_lookup_shape >> strip_tac >>
-  `a.bb_instructions <> []` by metis_tac[scfg_chain_blocks_nonempty] >>
+  `MEM a fn.fn_blocks` by metis_tac[lookup_block_member_label] >>
+  `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
+  `bb_well_formed a /\
+    extend_window_targets (LAST a.bb_instructions) = get_successors (LAST a.bb_instructions)` by
+    fs[EVERY_MEM] >>
+  `a.bb_instructions <> []` by fs[bb_well_formed_def] >>
   `get_instruction a (LENGTH (FRONT a.bb_instructions)) = SOME (LAST a.bb_instructions)` by
     (simp[get_instruction_def, LENGTH_FRONT, EL_PRE_LENGTH, GSYM NULL_EQ] >>
      Cases_on `a.bb_instructions` >> gvs[]) >>
   `is_terminator (LAST a.bb_instructions).inst_opcode` by fs[bb_well_formed_def] >>
   `(LAST a.bb_instructions).inst_outputs = []` by
-    (`fn_inst_wf fn` by fs[scfg_static_def] >>
-     irule venomExecProofsTheory.terminator_no_outputs >>
+    (irule venomExecProofsTheory.terminator_no_outputs >>
      simp[] >>
      fs[fn_inst_wf_def, EVERY_MEM] >>
-     first_x_assum irule >> qexists_tac `a` >>
+     qpat_x_assum `!bb inst. MEM bb fn.fn_blocks /\ _ ==> _` irule >> qexists_tac `a` >>
      conj_tac >- metis_tac[lookup_block_member_label] >>
      simp[MEM_EL] >> qexists_tac `LENGTH (FRONT a.bb_instructions)` >>
      fs[get_instruction_def, AllCaseEqs()]) >>
   `MEM b.bb_label (extend_window_targets (LAST a.bb_instructions))` by
     (mp_tac (Q.INST [`l` |-> `a.bb_label`, `bb` |-> `a:basic_block`, `dst` |-> `b.bb_label`]
-       inl_restore_term_target) >> simp[inl_restore_chain_edge_ab]) >>
+       inl_restore_term_target) >> simp[scfg_wide_chain_edge_ab]) >>
   simp[inl_restore_unwritten_edge_def] >>
   qexistsl_tac [`a`, `LAST a.bb_instructions`] >> simp[]
 QED
 
-Theorem inl_restore_chain_source_pos_before_join[local]:
-  scfg_chain_hyp fn a b /\ (l = a.bb_label ==> k <= LENGTH (FRONT a.bb_instructions)) ==>
-  RTC (inl_restore_unwritten_edge fn v) (l,k) (inl_restore_chain_source_pos a b (l,k))
+(* Serves inl_restore_chain_source_pos_before_join (:5530). *)
+Theorem scfg_wide_chain_source_pos_before_join:
+  ^(nb ``
+  ^chain_hyp fn a b /\ (l = a.bb_label ==> k <= LENGTH (FRONT a.bb_instructions)) ==>
+  RTC (inl_restore_unwritten_edge fn v) (l,k) (inl_restore_chain_source_pos a b (l,k))``)
 Proof
   strip_tac >> simp[inl_restore_chain_source_pos_def] >>
   IF_CASES_TAC >> gvs[] >>
   `k = LENGTH (FRONT a.bb_instructions)` by decide_tac >>
-  gvs[] >> irule RTC_SINGLE >> simp[inl_restore_chain_source_pos_join]
+  gvs[] >> irule RTC_SINGLE >> mp_tac scfg_wide_chain_source_pos_join >> ASM_REWRITE_TAC[]
 QED
 
-Theorem inl_restore_chain_lookup_instruction[local]:
-  scfg_chain_hyp fn a b /\ lookup_block l (scfg_chain fn a b).fn_blocks = SOME bb /\
+(* Serves inl_restore_chain_lookup_instruction (:5540). *)
+Theorem scfg_wide_chain_lookup_instruction:
+  ^(nb ``
+  ^chain_hyp fn a b /\ lookup_block l (scfg_chain fn a b).fn_blocks = SOME bb /\
   get_instruction bb k = SOME inst ==>
   ?src j. lookup_block src.bb_label fn.fn_blocks = SOME src /\
     j < LENGTH src.bb_instructions /\ (src = a ==> j < LENGTH (FRONT a.bb_instructions)) /\
     bb = inl_restore_chain_block a b src /\ k = inl_restore_chain_index a b src j /\
     l = bb.bb_label /\ inl_restore_chain_source_pos a b (l,k) = (src.bb_label,j) /\
-    inst = scfg_phi_image a b l (EL j src.bb_instructions)
+    inst = scfg_phi_image a b l (EL j src.bb_instructions)``)
 Proof
   strip_tac >>
   `l = bb.bb_label /\ MEM bb (scfg_chain fn a b).fn_blocks` by metis_tac[lookup_block_member_label] >>
   `k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst` by
     fs[get_instruction_def, AllCaseEqs()] >>
-  drule_all_then strip_assume_tac inl_restore_chain_point_origin >>
+  mp_tac scfg_wide_chain_point_origin >>
+  impl_tac >- ASM_REWRITE_TAC[] >> strip_tac >>
   qexistsl_tac [`src`, `j`] >> asm_rewrite_tac[] >>
   conj_tac
-  >- (`ALL_DISTINCT (fn_labels fn)` by metis_tac[scfg_chain_old_wf, wf_function_def] >>
+  >- (`ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
       metis_tac[fn_labels_def, venomExecProofsTheory.MEM_lookup_block]) >>
   conj_tac
-  >- metis_tac[inl_restore_chain_source_pos_index] >>
+  >- (mp_tac (Q.INST [`k` |-> `j:num`] scfg_wide_chain_source_pos_index) >> asm_rewrite_tac[]) >>
   metis_tac[]
 QED
 
-Theorem inl_restore_chain_fallthrough_pos[local]:
-  scfg_chain_hyp fn a b /\ MEM src fn.fn_blocks /\
+(* Serves inl_restore_chain_fallthrough_pos (:5563). *)
+Theorem scfg_wide_chain_fallthrough_pos:
+  ^(nb ``
+  ^chain_hyp fn a b /\ MEM src fn.fn_blocks /\
   (src = a ==> j < LENGTH (FRONT a.bb_instructions)) ==>
   RTC (inl_restore_unwritten_edge fn v) (src.bb_label,SUC j)
     (inl_restore_chain_source_pos a b
-      ((inl_restore_chain_block a b src).bb_label,SUC (inl_restore_chain_index a b src j)))
+      ((inl_restore_chain_block a b src).bb_label,SUC (inl_restore_chain_index a b src j)))``)
 Proof
   strip_tac >>
   `SUC (inl_restore_chain_index a b src j) = inl_restore_chain_index a b src (SUC j)` by
     (simp[inl_restore_chain_index_def] >> IF_CASES_TAC >> simp[]) >>
   Cases_on `src = a`
-  >- (`a.bb_label <> b.bb_label` by metis_tac[scfg_chain_distinct_labels] >>
+  >- (`a.bb_label <> b.bb_label` by metis_tac[can_merge_blocks_distinct] >>
       gvs[inl_restore_chain_label_def, inl_restore_chain_index_def] >>
-      irule inl_restore_chain_source_pos_before_join >>
+      irule scfg_wide_chain_source_pos_before_join >>
       simp[] >> metis_tac[arithmeticTheory.LESS_EQ]) >>
   `inl_restore_chain_source_pos a b
     ((inl_restore_chain_block a b src).bb_label,inl_restore_chain_index a b src (SUC j)) =
-    (src.bb_label,SUC j)` by metis_tac[inl_restore_chain_source_pos_index] >>
+    (src.bb_label,SUC j)` by (mp_tac (Q.INST [`k` |-> `SUC j`] scfg_wide_chain_source_pos_index) >> simp[]) >>
   asm_rewrite_tac[] >> simp[]
 QED
 
-Theorem inl_restore_chain_step[local]:
-  scfg_chain_hyp fn a b /\ inl_restore_unwritten_edge (scfg_chain fn a b) v p q ==>
+(* Serves inl_restore_chain_step (:5584). *)
+Theorem scfg_wide_chain_step:
+  ^(nb ``
+  ^chain_hyp fn a b /\ inl_restore_unwritten_edge (scfg_chain fn a b) v p q ==>
   RTC (inl_restore_unwritten_edge fn v)
-    (inl_restore_chain_source_pos a b p) (inl_restore_chain_source_pos a b q)
+    (inl_restore_chain_source_pos a b p) (inl_restore_chain_source_pos a b q)``)
 Proof
   Cases_on `p` >> rename1 `(l,k)` >>
   simp[inl_restore_unwritten_edge_def] >> rpt strip_tac >>
-  drule_all_then strip_assume_tac inl_restore_chain_lookup_instruction >>
+  mp_tac scfg_wide_chain_lookup_instruction >>
+  impl_tac >- ASM_REWRITE_TAC[] >> strip_tac >>
   `(EL j src.bb_instructions).inst_outputs = inst.inst_outputs /\
     (EL j src.bb_instructions).inst_opcode = inst.inst_opcode` by
     metis_tac[scfg_phi_image_outputs, scfg_phi_image_opcode] >>
@@ -5608,7 +5866,7 @@ Proof
          asm_simp_tac bool_ss [pairTheory.PAIR_EQ] >> metis_tac[]) >>
       PURE_ASM_REWRITE_TAC [] >> irule RTC_RTC >>
       qexists_tac `(dst,0)` >> conj_tac >- metis_tac[RTC_SINGLE] >>
-      irule inl_restore_chain_source_pos_before_join >> simp[]) >>
+      irule scfg_wide_chain_source_pos_before_join >> simp[]) >>
   `~is_terminator (EL j src.bb_instructions).inst_opcode` by metis_tac[] >>
   qpat_x_assum `(EL j src.bb_instructions).inst_opcode = inst.inst_opcode` kall_tac >>
   `inl_restore_unwritten_edge fn v (src.bb_label,j) (src.bb_label,SUC j)` by
@@ -5619,144 +5877,166 @@ Proof
   irule RTC_RTC >> qexists_tac `(src.bb_label,SUC j)` >>
   conj_tac >- metis_tac[RTC_SINGLE] >>
   `MEM src fn.fn_blocks` by metis_tac[lookup_block_member_label] >>
-  mp_tac (Q.INST [`v` |-> `v:string`] inl_restore_chain_fallthrough_pos) >>
+  mp_tac (Q.INST [`v` |-> `v:string`] scfg_wide_chain_fallthrough_pos) >>
   impl_tac >- simp[] >>
   disch_then (fn th => ACCEPT_TAC (REWRITE_RULE [] th))
 QED
 
-Theorem inl_restore_chain_path[local]:
-  scfg_chain_hyp fn a b /\ RTC (inl_restore_unwritten_edge (scfg_chain fn a b) v) p q ==>
+(* Serves inl_restore_chain_path (:5627). *)
+Theorem scfg_wide_chain_path:
+  ^(nb ``
+  ^chain_hyp fn a b /\ RTC (inl_restore_unwritten_edge (scfg_chain fn a b) v) p q ==>
   RTC (inl_restore_unwritten_edge fn v)
-    (inl_restore_chain_source_pos a b p) (inl_restore_chain_source_pos a b q)
+    (inl_restore_chain_source_pos a b p) (inl_restore_chain_source_pos a b q)``)
 Proof
   strip_tac >>
   pop_assum mp_tac >> qid_spec_tac `q` >>
   ho_match_mp_tac RTC_ALT_RIGHT_INDUCT >>
-  simp[] >> rpt strip_tac >> metis_tac[inl_restore_chain_step, RTC_RTC]
+  simp[] >> rpt strip_tac >> metis_tac[scfg_wide_chain_step, RTC_RTC]
 QED
 
-Theorem inl_restore_chain_redefined[local]:
-  scfg_chain_hyp fn a b /\ MEM closing fn.fn_blocks /\
+(* Serves inl_restore_chain_redefined (:5638). *)
+Theorem scfg_wide_chain_redefined:
+  ^(nb ``
+  ^chain_hyp fn a b /\ MEM closing fn.fn_blocks /\
   (closing = a ==> r < LENGTH (FRONT a.bb_instructions)) /\
   inl_restore_redefined_before_use fn closing r roots /\ kept_roots SUBSET roots ==>
   inl_restore_redefined_before_use (scfg_chain fn a b) (inl_restore_chain_block a b closing)
-    (inl_restore_chain_index a b closing r) kept_roots
+    (inl_restore_chain_index a b closing r) kept_roots``)
 Proof
-  simp[inl_restore_redefined_before_use_def] >> rpt strip_tac >>
-  drule_all_then strip_assume_tac inl_restore_chain_lookup_instruction >>
-  `RTC (inl_restore_unwritten_edge fn v) (closing.bb_label,SUC r)
+  simp[inl_restore_redefined_before_use_at_positions] >> rpt strip_tac >>
+  rename1 `lookup_block l (scfg_chain fn a b).fn_blocks = SOME bb` >>
+  mp_tac (Q.INST [`inst` |-> `EL k bb.bb_instructions`] scfg_wide_chain_lookup_instruction) >>
+  impl_tac >- simp[get_instruction_def] >> strip_tac >>
+  `RTC (inl_restore_unwritten_edge fn w) (closing.bb_label,SUC r)
      (inl_restore_chain_source_pos a b
        ((inl_restore_chain_block a b closing).bb_label,SUC (inl_restore_chain_index a b closing r)))` by
-    metis_tac[inl_restore_chain_fallthrough_pos] >>
-  `RTC (inl_restore_unwritten_edge fn v) (closing.bb_label,SUC r) (src.bb_label,j)` by
-    (drule_all_then assume_tac inl_restore_chain_path >>
+    (mp_tac (Q.INST [`v` |-> `w`, `src` |-> `closing`, `j` |-> `r`]
+       scfg_wide_chain_fallthrough_pos) >> asm_rewrite_tac[]) >>
+  `RTC (inl_restore_unwritten_edge fn w) (closing.bb_label,SUC r) (src.bb_label,j)` by
+    (mp_tac (Q.INST [`v` |-> `w`,
+       `p` |-> `((inl_restore_chain_block a b closing).bb_label,
+                 SUC (inl_restore_chain_index a b closing r))`, `q` |-> `(l,k)`]
+       scfg_wide_chain_path) >>
+     impl_tac >- gvs[inl_restore_chain_block_label] >> strip_tac >>
      irule RTC_RTC >>
      qexists_tac `inl_restore_chain_source_pos a b ((inl_restore_chain_block a b closing).bb_label,
        SUC (inl_restore_chain_index a b closing r))` >>
      asm_simp_tac bool_ss [inl_restore_chain_block_label] >>
      metis_tac[inl_restore_chain_block_label]) >>
-  `get_instruction src j = SOME (EL j src.bb_instructions)` by simp[get_instruction_def] >>
-  `v IN roots` by fs[SUBSET_DEF] >>
-  `~MEM (Var v) (EL j src.bb_instructions).inst_operands` by
-    (qpat_x_assum `!v lbl k bb inst. _` (qspecl_then [`v`,`src.bb_label`,`j`,`src`,`EL j src.bb_instructions`] mp_tac) >>
+  `w IN roots` by fs[SUBSET_DEF] >>
+  `~MEM (Var w) (EL j src.bb_instructions).inst_operands` by
+    (qpat_x_assum `!w lbl k b. _` (qspecl_then [`w`,`src.bb_label`,`j`,`src`] mp_tac) >>
      asm_rewrite_tac[]) >>
   metis_tac[scfg_phi_image_var]
+QED
+
+(* Serves inl_restore_discipline_chain (:5666). *)
+Theorem scfg_wide_discipline_chain:
+  ^(nb ``
+  ^chain_hyp fn a b /\ ^discipline phis fn ==>
+  ^discipline phis (scfg_chain fn a b)``)
+Proof
+  strip_tac >> rpt strip_tac >>
+  drule_all_then strip_assume_tac scfg_wide_chain_point_origin >>
+  `(EL j src.bb_instructions).inst_opcode = SETFMP` by metis_tac[scfg_phi_image_opcode] >>
+  qpat_x_assum `^(nb “^discipline phis fn”)` (mp_tac o REWRITE_RULE [inl_restore_discipline_def]) >>
+  disch_then (qspecl_then [`src`, `j`] mp_tac) >>
+  (impl_tac >- ASM_REWRITE_TAC[]) >> strip_tac >>
+  rename1 `EVERY _ (inl_restore_interior opening alloc_idx mids src j)` >>
+  qexistsl_tac [`inl_restore_chain_block a b opening`, `inl_restore_chain_index a b opening alloc_idx`,
+    `inl_restore_chain_mids a b opening mids src`, `v`] >>
+  conj_tac
+  >- (mp_tac (Q.INST [`opening` |-> `opening:basic_block`, `j` |-> `alloc_idx:num`,
+        `mids` |-> `mids:basic_block list`, `closing` |-> `src:basic_block`,
+        `r` |-> `j:num`, `v` |-> `v:string`] scfg_wide_chain_window) >>
+      (impl_tac >- ASM_REWRITE_TAC[]) >> strip_tac >> gvs[]) >>
+  conj_tac
+  >- (mp_tac (Q.INST [`opening` |-> `opening:basic_block`, `j` |-> `alloc_idx:num`,
+        `mids` |-> `mids:basic_block list`, `closing` |-> `src:basic_block`,
+        `r` |-> `j:num`, `v` |-> `v:string`] scfg_wide_chain_confined) >>
+      simp[]) >>
+  `pointer_derived_vars (scfg_chain fn a b) {v} SUBSET pointer_derived_vars fn {v}` by
+    (irule scfg_wide_chain_derived >> ASM_REWRITE_TAC[]) >>
+  mp_tac (Q.INST [`closing` |-> `src:basic_block`, `r` |-> `j:num`,
+    `roots` |-> `pointer_derived_vars fn {v}`,
+    `kept_roots` |-> `pointer_derived_vars (scfg_chain fn a b) {v}`]
+    scfg_wide_chain_redefined) >> simp[]
 QED
 
 Theorem inl_restore_discipline_chain:
   scfg_chain_hyp fn a b /\ inl_restore_discipline fn ==>
   inl_restore_discipline (scfg_chain fn a b)
 Proof
-  strip_tac >> simp[inl_restore_discipline_def] >> rpt strip_tac >>
-  drule_all_then strip_assume_tac inl_restore_chain_point_origin >>
-  `(EL j src.bb_instructions).inst_opcode = SETFMP` by metis_tac[scfg_phi_image_opcode] >>
-  qpat_x_assum `inl_restore_discipline fn` (mp_tac o REWRITE_RULE [inl_restore_discipline_def]) >>
-  disch_then (qspecl_then [`src`, `j`] mp_tac) >> simp[] >> strip_tac >>
-  rename1 `extend_restore_ok fn.fn_blocks opening alloc_idx mids src j` >>
-  qexistsl_tac [`inl_restore_chain_block a b opening`, `inl_restore_chain_index a b opening alloc_idx`,
-    `inl_restore_chain_mids a b opening mids src`, `v`] >>
-  asm_rewrite_tac[] >>
-  rpt conj_tac
-  >- metis_tac[inl_restore_chain_window]
-  >- metis_tac[inl_restore_chain_confined]
-  >- (`MEM opening fn.fn_blocks /\ alloc_idx < LENGTH opening.bb_instructions` by
-        fs[extend_restore_ok_def, LET_THM] >>
-      `(opening = a ==> alloc_idx < LENGTH (FRONT a.bb_instructions))` by
-        (drule_all inl_restore_chain_window_roles >> metis_tac[]) >>
-      mp_tac (Q.INST [`bb` |-> `opening:basic_block`, `k` |-> `alloc_idx:num`] inl_restore_chain_point) >>
-      simp[]) >>
-  metis_tac[inl_restore_chain_redefined, inl_restore_chain_derived]
+  strip_tac >>
+  `scfg_normalized fn /\ scfg_normalized (scfg_chain fn a b)` by
+    metis_tac[scfg_chain_hyp_def, scfg_chain_normalized] >>
+  `!f. scfg_normalized f ==> ^(nb “^facts f”)` by
+    (`!i. scfg_label_positions i ==> scfg_jnz_inst_ok i` by
+       (simp[simplifyCfgReachusesTheory.scfg_jnz_inst_ok_def, scfg_label_positions_def] >>
+        rpt strip_tac >> gvs[] >> BasicProvers.every_case_tac >> fs[]) >>
+     rpt gen_tac >> strip_tac >> imp_res_tac scfg_normalized_static >>
+     imp_res_tac inl_restore_scfg_block_shape >>
+     fs[scfg_normalized_def, scfg_static_def, all_reachable_def] >>
+     conj_tac
+     >- (simp[o2ScfgDjumpPhiFixupsTheory.fn_phi_labels_preds_def, GSYM simplifyCfgPhiRepairTheory.pred_labels_edge] >> metis_tac[]) >>
+     fs[scfg_shape_def, scfg_inst_shape_def, simplifyCfgReachusesTheory.scfg_jnz_condition_ok_def, EVERY_MEM] >>
+     metis_tac[venomFnInstsProofsTheory.MEM_fn_insts]) >>
+  `^(nb “^facts fn”) /\ ^(nb “^facts (scfg_chain fn a b)”)` by metis_tac[] >>
+  `^(nb “^discipline F fn”)` by metis_tac[scfg_wide_discipline_landed] >>
+  mp_tac (Q.INST [`phis` |-> `F`] scfg_wide_discipline_chain) >>
+  (impl_tac >- (fs[scfg_chain_hyp_def] >> metis_tac[])) >>
+  metis_tac[scfg_wide_discipline_landed]
 QED
 
-Theorem inl_restore_collapse_dfs[local]:
-  scfg_normalized fn /\ inl_restore_discipline fn ==>
-  inl_restore_discipline (FST (collapse_dfs fn lm visited lbl))
+val collapse_closed = ``\Inv:ir_function -> bool.
+  (!f a b. Inv f /\
+     lookup_block a.bb_label f.fn_blocks = SOME a /\
+     lookup_block b.bb_label f.fn_blocks = SOME b /\ can_merge_blocks f a b ==>
+     Inv (scfg_chain f a b)) /\
+  (!f a b target lm g lm'. Inv f /\
+     lookup_block a.bb_label f.fn_blocks = SOME a /\
+     lookup_block b.bb_label f.fn_blocks = SOME b /\ can_bypass_jump f a b /\
+     lookup_block (HD (bb_succs b)) f.fn_blocks = SOME target /\
+     phi_values_agree a.bb_label b.bb_label target.bb_instructions /\
+     do_merge_jump f a b lm = SOME (g,lm') ==> Inv g)``;
+
+Theorem scfg_wide_collapse_dfs:
+  ^(nb ``
+  ^collapse_closed Inv /\ (!f. Inv f ==> ^facts f) /\
+  Inv fn /\ ^discipline phis fn ==>
+  Inv (FST (collapse_dfs fn lm visited lbl)) /\
+  ^discipline phis (FST (collapse_dfs fn lm visited lbl))``)
 Proof
   strip_tac >>
-  mp_tac (Q.INST [`R` |-> `\f g. scfg_normalized g /\
-    (inl_restore_discipline f ==> inl_restore_discipline g)`] scfg_collapse_joint_relation) >>
+  mp_tac (Q.SPEC `^(nb ``\f. Inv f /\ ^discipline phis f``)` collapse_property_joint) >>
   BETA_TAC >> impl_tac
-  >- (simp[] >> conj_tac
-      >- metis_tac[scfg_chain_normalized, inl_restore_discipline_chain] >>
-      rpt strip_tac >> drule_all scfg_try_bypass_choice >> strip_tac >>
-      metis_tac[scfg_bypass_normalized, inl_restore_discipline_bypass]) >>
+  >- (conj_tac
+      >- (qx_genl_tac [`f`,`a`,`b`] >> strip_tac >>
+          PURE_REWRITE_TAC [GSYM scfg_chain_def] >>
+          `Inv (scfg_chain f a b)` by metis_tac[] >>
+          conj_tac >- first_assum ACCEPT_TAC >>
+          mp_tac (Q.INST [`fn` |-> `f:ir_function`] scfg_wide_discipline_chain) >>
+          (impl_tac >- (ASM_REWRITE_TAC[] >> metis_tac[])) >> disch_then ACCEPT_TAC) >>
+      qx_genl_tac [`f`,`lm`,`a`,`succs`,`g`,`lm'`] >> strip_tac >>
+      drule_all_then strip_assume_tac try_bypass_phi_choice >>
+      `Inv g` by metis_tac[] >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      `?target. bb_succs b = [target]` by
+        (`LENGTH (bb_succs b) = 1` by fs[can_bypass_jump_def, cfgTransformTheory.num_succs_def] >>
+         Cases_on `bb_succs b` >> fs[LENGTH_NIL]) >>
+      `lookup_block target f.fn_blocks = SOME dest` by
+        qpat_assum `lookup_block (HD (bb_succs b)) f.fn_blocks = SOME dest`
+          (ACCEPT_TAC o PURE_REWRITE_RULE [ASSUME ``bb_succs b = [target]``, HD]) >>
+      (let val supply = ASSUME (nb ``!x. Inv x ==> ^facts x``)
+       in strip_assume_tac (MATCH_MP (Q.SPEC `f:ir_function` supply) (ASSUME ``Inv (f:ir_function):bool``)) >>
+          strip_assume_tac (MATCH_MP (Q.SPEC `g:ir_function` supply) (ASSUME ``Inv (g:ir_function):bool``)) end) >>
+      mp_tac (Q.INST [`fn` |-> `f:ir_function`, `out` |-> `g:ir_function`]
+        scfg_wide_discipline_bypass) >>
+      (impl_tac >- (ASM_REWRITE_TAC[] >> qexistsl_tac [`target`,`dest`,`lm`,`lm'`] >>
+        ASM_REWRITE_TAC[])) >> disch_then ACCEPT_TAC) >>
   disch_then (mp_tac o CONJUNCT1) >>
   disch_then (qspecl_then [`fn`, `lm`, `visited`, `lbl`] mp_tac) >> simp[]
-QED
-
-Theorem inl_restore_discipline_round_no_phis[local]:
-  scfg_static fn /\ EVERY no_phis fn.fn_blocks /\ inl_restore_discipline fn ==>
-  inl_restore_discipline (FST (simplify_cfg_round_with_labels fn))
-Proof
-  strip_tac >> Cases_on `fn_entry_label fn`
-  >- simp[simplify_cfg_round_with_labels_def] >>
-  qabbrev_tac `clean = remove_unreachable_blocks fn` >>
-  `EVERY no_phis clean.fn_blocks` by
-    (simp[Abbr `clean`, remove_unreachable_blocks_def] >> fs[EVERY_MEM, MEM_FILTER]) >>
-  `fix_all_phis clean = clean` by simp[fix_all_phis_no_phi_identity] >>
-  `scfg_normalized clean /\ inl_restore_discipline clean` by
-    (`wf_function fn` by metis_tac[scfg_static_wf] >>
-     `EVERY (\bb. bb_well_formed bb /\ extend_window_targets (LAST bb.bb_instructions) =
-       get_successors (LAST bb.bb_instructions)) fn.fn_blocks` by simp[inl_restore_scfg_block_shape] >>
-     metis_tac[Abbr `clean`, scfg_normalized_cleanup, inl_restore_discipline_remove_unreachable]) >>
-  Cases_on `collapse_dfs clean [] [] x` >> PairCases_on `r` >>
-  `scfg_normalized q /\ inl_restore_discipline q` by
-    metis_tac[scfg_collapse_normalized, inl_restore_collapse_dfs, pairTheory.FST] >>
-  `EVERY no_phis q.fn_blocks` by metis_tac[collapse_dfs_no_phi, pairTheory.FST] >>
-  `ALL_DISTINCT (fn_labels clean)` by metis_tac[scfg_normalized_static, scfg_static_wf, wf_function_def] >>
-  `subst_block_labels_fn r0 q = q` by metis_tac[scfg_collapse_subst_identity] >>
-  Cases_on `r0 = []` >>
-  simp[simplify_cfg_round_with_labels_def, GSYM (Abbr `clean`),
-       fix_all_phis_no_phi_identity, remove_unreachable_blocks_normalized_identity]
-QED
-
-Theorem inl_restore_iter_from_round[local]:
-  (!fn. scfg_static fn /\ P fn ==> P (FST (simplify_cfg_round_with_labels fn))) ==>
-  !n fn. scfg_static fn /\ P fn ==> P (FST (simplify_cfg_iter_with_labels n fn))
-Proof
-  strip_tac >> Induct >- simp[simplify_cfg_iter_with_labels_def] >>
-  gen_tac >> strip_tac >>
-  Cases_on `simplify_cfg_round_with_labels fn` >>
-  `scfg_static q` by
-    metis_tac[scfg_round_contract, scfg_collapse_contract_def, scfg_normalized_static, pairTheory.FST] >>
-  `P q` by metis_tac[pairTheory.FST] >>
-  Cases_on `q.fn_blocks = fn.fn_blocks` >- simp[simplify_cfg_iter_with_labels_def] >>
-  Cases_on `simplify_cfg_iter_with_labels n q` >>
-  simp[simplify_cfg_iter_with_labels_def] >>
-  metis_tac[pairTheory.FST]
-QED
-
-Theorem inl_restore_discipline_simplify_cfg_no_phis:
-  scfg_static fn /\ EVERY no_phis fn.fn_blocks /\ inl_restore_discipline fn ==>
-  inl_restore_discipline (simplify_cfg_fn fn)
-Proof
-  strip_tac >>
-  mp_tac (Q.INST [`P` |-> `\f. EVERY no_phis f.fn_blocks /\ inl_restore_discipline f`]
-    inl_restore_iter_from_round) >>
-  BETA_TAC >> impl_tac
-  >- metis_tac[inl_restore_discipline_round_no_phis, simplify_cfg_round_no_phi] >>
-  disch_then (qspecl_then [`LENGTH fn.fn_blocks`, `fn`] mp_tac) >>
-  simp[simplify_cfg_fn_def, simplify_cfg_fn_with_labels_def]
 QED
 
 Definition inl_restore_fix_block_def:
@@ -5830,21 +6110,6 @@ Proof
   metis_tac[venomExecProofsTheory.same_label_same_block]
 QED
 
-Theorem inl_restore_fix_inside[local]:
-  wf_function fn /\ MEM opening fn.fn_blocks /\ MEM closing fn.fn_blocks /\
-  EVERY (\bb. MEM bb fn.fn_blocks) mids /\ MEM bb fn.fn_blocks ==>
-  (inl_restore_inside (inl_restore_fix_block fn opening) j (MAP (inl_restore_fix_block fn) mids)
-    (inl_restore_fix_block fn closing) r (inl_restore_fix_block fn bb) k <=>
-   inl_restore_inside opening j mids closing r bb k)
-Proof
-  strip_tac >>
-  `!a b. MEM a fn.fn_blocks /\ MEM b fn.fn_blocks ==>
-    (inl_restore_fix_block fn a = inl_restore_fix_block fn b <=> a = b)` by metis_tac[inl_restore_fix_block_inj] >>
-  `MEM (inl_restore_fix_block fn bb) (MAP (inl_restore_fix_block fn) mids) <=> MEM bb mids` by
-    (simp[MEM_MAP] >> fs[EVERY_MEM] >> metis_tac[]) >>
-  simp[inl_restore_inside_def]
-QED
-
 Theorem inl_restore_fix_region[local]:
   wf_function fn /\ MEM opening fn.fn_blocks /\ MEM closing fn.fn_blocks /\
   EVERY (\bb. MEM bb fn.fn_blocks) mids ==>
@@ -5868,82 +6133,12 @@ Proof
   simp[MAP_MAP_o, combinTheory.o_DEF, scfg_fix_all_phis_edge]
 QED
 
-Theorem inl_restore_fix_interior[local]:
-  wf_function fn /\ MEM opening fn.fn_blocks /\ MEM closing fn.fn_blocks /\
-  EVERY (\bb. MEM bb fn.fn_blocks) mids /\
-  EVERY (\i. i.inst_opcode <> PHI) (inl_restore_interior opening j mids closing r) ==>
-  (MEM i (inl_restore_interior (inl_restore_fix_block fn opening) j
-    (MAP (inl_restore_fix_block fn) mids) (inl_restore_fix_block fn closing) r) <=>
-   MEM i (inl_restore_interior opening j mids closing r))
-Proof
-  strip_tac >>
-  `!bb k. inl_restore_inside opening j mids closing r bb k ==> MEM bb fn.fn_blocks` by
-    (simp[inl_restore_inside_def] >> rpt gen_tac >> IF_CASES_TAC >> fs[EVERY_MEM] >> metis_tac[]) >>
-  `!k bb. inl_restore_inside (inl_restore_fix_block fn opening) j (MAP (inl_restore_fix_block fn) mids)
-      (inl_restore_fix_block fn closing) r bb k ==>
-    ?src. MEM src fn.fn_blocks /\ bb = inl_restore_fix_block fn src` by
-    (simp[inl_restore_inside_def] >> rpt gen_tac >> IF_CASES_TAC >>
-     simp[MEM_MAP] >> fs[EVERY_MEM] >> metis_tac[]) >>
-  `!bb k. MEM bb fn.fn_blocks /\ k < LENGTH bb.bb_instructions /\ inl_restore_inside opening j mids closing r bb k ==>
-     EL k (inl_restore_fix_block fn bb).bb_instructions = EL k bb.bb_instructions` by
-    (rpt strip_tac >> irule inl_restore_fix_block_nonphi >>
-     simp[] >> conj_tac >- metis_tac[venomExecProofsTheory.wf_function_bb_well_formed] >>
-     `MEM (EL k bb.bb_instructions) (inl_restore_interior opening j mids closing r)` by
-       metis_tac[inl_restore_interior_as_positions] >>
-     fs[EVERY_MEM]) >>
-  EQ_TAC >> simp[inl_restore_interior_as_positions] >> strip_tac
-  >- (qpat_x_assum `!k bb. inl_restore_inside _ _ _ _ _ bb k ==> ?src. _`
-        (qspecl_then [`k`,`bb`] mp_tac) >> impl_tac >- first_assum ACCEPT_TAC >> strip_tac >>
-      `bb_well_formed src` by metis_tac[venomExecProofsTheory.wf_function_bb_well_formed] >>
-      `k < LENGTH src.bb_instructions` by metis_tac[inl_restore_fix_block_length] >>
-      `inl_restore_inside opening j mids closing r src k` by metis_tac[inl_restore_fix_inside] >>
-      qexistsl_tac [`src`,`k`] >> metis_tac[]) >>
-  `MEM bb fn.fn_blocks` by metis_tac[] >>
-  `bb_well_formed bb` by metis_tac[venomExecProofsTheory.wf_function_bb_well_formed] >>
-  qexistsl_tac [`inl_restore_fix_block fn bb`,`k`] >>
-  metis_tac[inl_restore_fix_block_length, inl_restore_fix_inside]
-QED
-
-Theorem inl_restore_fix_window[local]:
-  wf_function fn /\
-  EVERY (\bb. bb_well_formed bb /\ extend_window_targets (LAST bb.bb_instructions) =
-     get_successors (LAST bb.bb_instructions)) fn.fn_blocks /\
-  EVERY (\bb. bb_well_formed bb /\ extend_window_targets (LAST bb.bb_instructions) =
-     get_successors (LAST bb.bb_instructions)) (fix_all_phis fn).fn_blocks /\
-  extend_restore_ok fn.fn_blocks opening j mids closing r ==>
-  extend_restore_ok (fix_all_phis fn).fn_blocks
-    (inl_restore_fix_block fn opening) j (MAP (inl_restore_fix_block fn) mids)
-    (inl_restore_fix_block fn closing) r
-Proof
-  strip_tac >>
-  `MEM opening fn.fn_blocks /\ MEM closing fn.fn_blocks /\ EVERY (\bb. MEM bb fn.fn_blocks) mids /\
-    j < LENGTH opening.bb_instructions /\ r < LENGTH closing.bb_instructions` by
-    fs[extend_restore_ok_def, LET_THM] >>
-  mp_tac (Q.INST [`bbs` |-> `fn.fn_blocks`, `a` |-> `j:num`] inl_restore_window_cfg) >>
-  impl_tac >- simp[] >>
-  disch_then (fn th => qpat_assum `extend_restore_ok _ _ _ _ _ _`
-    (strip_assume_tac o MATCH_MP (iffLR th))) >>
-  `bb_well_formed opening /\ bb_well_formed closing` by fs[EVERY_MEM] >>
-  `EL j (inl_restore_fix_block fn opening).bb_instructions = EL j opening.bb_instructions /\
-    EL r (inl_restore_fix_block fn closing).bb_instructions = EL r closing.bb_instructions` by
-    simp[inl_restore_fix_block_nonphi] >>
-  `MEM (inl_restore_fix_block fn opening) (fix_all_phis fn).fn_blocks /\
-   MEM (inl_restore_fix_block fn closing) (fix_all_phis fn).fn_blocks /\
-   EVERY (\bb. MEM bb (fix_all_phis fn).fn_blocks) (MAP (inl_restore_fix_block fn) mids)` by
-    (fs[inl_restore_fix_blocks, MEM_MAP, EVERY_MAP, EVERY_MEM] >> metis_tac[]) >>
-  mp_tac (Q.INST [`a` |-> `j:num`, `bbs` |-> `(fix_all_phis fn).fn_blocks`,
-    `opening` |-> `inl_restore_fix_block fn opening`, `closing` |-> `inl_restore_fix_block fn closing`,
-    `mids` |-> `MAP (inl_restore_fix_block fn) mids`] inl_restore_window_cfg) >>
-  impl_tac >- simp[inl_restore_fix_block_length] >>
-  disch_then (fn th => REWRITE_TAC[th]) >> qexists_tac `v` >> simp[] >>
-  `EVERY (\i. i.inst_opcode <> PHI) (inl_restore_interior opening j mids closing r)` by
-    fs[EVERY_MEM] >>
-  simp[EVERY_MEM, inl_restore_fix_interior, inl_restore_fix_block_inj, inl_restore_fix_region] >>
-  Cases_on `opening = closing` >> gvs[EVERY_MEM]
-QED
-
-Theorem inl_restore_window_phi_no_read:
-  extend_restore_ok fn.fn_blocks opening j mids closing r /\
+Theorem scfg_wide_window_phi_no_read:
+  EVERY (\i. i.inst_opcode = PHI ==>
+             !w. w IN pointer_derived_vars fn {v} ==>
+                 ~MEM (Var w) i.inst_operands)
+    (inl_restore_interior opening j mids closing r) /\
+  (EL r closing.bb_instructions).inst_opcode = SETFMP /\
   inl_restore_confined fn opening j mids closing r /\
   (EL j opening.bb_instructions).inst_outputs = [v] /\
   w IN pointer_derived_vars fn {v} /\ MEM i (fn_insts fn) /\ i.inst_opcode = PHI ==>
@@ -5953,36 +6148,20 @@ Proof
   qpat_x_assum `inl_restore_confined _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [inl_restore_confined_def]) >> gvs[] >>
   qpat_x_assum `!i w. _` (qspecl_then [`i`,`w`] mp_tac) >> simp[] >>
-  fs[extend_restore_ok_def, inl_restore_interior_def, LET_THM, EVERY_MEM] >>
+  fs[EVERY_MEM] >>
   rpt conj_tac >> strip_tac >> gvs[] >> first_x_assum drule >> simp[]
 QED
 
-Theorem inl_restore_window_phi_no_write[local]:
-  ssa_form fn /\ extend_restore_ok fn.fn_blocks opening j mids closing r /\
+Theorem inl_restore_window_phi_no_read:
+  extend_restore_ok fn.fn_blocks opening j mids closing r /\
   inl_restore_confined fn opening j mids closing r /\
   (EL j opening.bb_instructions).inst_outputs = [v] /\
-  MEM i (fn_insts fn) /\ i.inst_opcode = PHI /\ w IN pointer_derived_vars fn {v} ==>
-  ~MEM w i.inst_outputs
+  w IN pointer_derived_vars fn {v} /\ MEM i (fn_insts fn) /\ i.inst_opcode = PHI ==>
+  ~MEM (Var w) i.inst_operands
 Proof
-  strip_tac >>
-  `!w. w IN pointer_derived_vars fn {v} ==>
-    w IN pointer_derived_vars fn {v} /\ ~MEM w i.inst_outputs` suffices_by metis_tac[] >>
-  ho_match_mp_tac lowerDloadPtrClosureTheory.pointer_derived_vars_induction >>
-  simp[pointerConfinedPropsTheory.roots_in_pointer_derived_vars] >> conj_tac
-  >- (strip_tac >>
-      `MEM (EL j opening.bb_instructions) (fn_insts fn) /\
-        (EL j opening.bb_instructions).inst_opcode = DALLOCA` by
-        (fs[extend_restore_ok_def, LET_THM, fn_insts_def, MEM_fn_insts_blocks_iff] >>
-         metis_tac[EL_MEM]) >>
-      `i = EL j opening.bb_instructions` by
-        (fs[fn_insts_def] >> metis_tac[venomWfPropsTheory.ssa_outputs_same_inst, MEM]) >>
-      fs[]) >>
-  rpt gen_tac >> strip_tac >> conj_tac
-  >- metis_tac[lowerDloadPtrClosureTheory.pointer_derived_vars_edge, FINITE_SING] >>
-  strip_tac >>
-  rename1 `is_pointer_preserving_op producer.inst_opcode` >>
-  `producer = i` by (fs[fn_insts_def] >> metis_tac[venomWfPropsTheory.ssa_outputs_same_inst]) >>
-  metis_tac[inl_restore_window_phi_no_read]
+  strip_tac >> mp_tac scfg_wide_window_phi_no_read >>
+  fs[extend_restore_ok_def, inl_restore_interior_def, LET_THM, EVERY_MEM] >>
+  metis_tac[]
 QED
 
 Theorem inl_restore_fix_phi_point[local]:
@@ -6071,65 +6250,6 @@ Proof
   metis_tac[]
 QED
 
-Theorem inl_restore_fix_redefined[local]:
-  wf_function fn /\ ssa_form fn /\ extend_restore_ok fn.fn_blocks opening j mids closing r /\
-  inl_restore_confined fn opening j mids closing r /\
-  (EL j opening.bb_instructions).inst_outputs = [v] /\
-  inl_restore_redefined_before_use fn closing r (pointer_derived_vars fn {v}) ==>
-  inl_restore_redefined_before_use (fix_all_phis fn) (inl_restore_fix_block fn closing) r
-    (pointer_derived_vars (fix_all_phis fn) {v})
-Proof
-  simp[inl_restore_redefined_before_use_def] >> rpt strip_tac >>
-  rename1 `w IN pointer_derived_vars (fix_all_phis fn) {v}` >>
-  `w IN pointer_derived_vars fn {v}` by
-    (mp_tac (Q.INST [`v` |-> `v:string`] inl_restore_fix_derived) >> simp[SUBSET_DEF]) >>
-  `!i. MEM i (fn_insts fn) /\ i.inst_opcode = PHI ==> ~MEM w i.inst_outputs` by
-    (rpt strip_tac >> metis_tac[inl_restore_window_phi_no_write]) >>
-  `RTC (inl_restore_unwritten_edge fn w) (closing.bb_label,SUC r) (lbl,k)` by
-    (qpat_x_assum `RTC (inl_restore_unwritten_edge (fix_all_phis fn) w) _ _` mp_tac >>
-     match_mp_tac RTC_MONOTONE >> metis_tac[inl_restore_fix_steps]) >>
-  drule_all_then strip_assume_tac inl_restore_fix_lookup_point >>
-  Cases_on `old.inst_opcode = PHI`
-  >- (qpat_x_assum `old.inst_opcode = PHI ==> _` mp_tac >> simp[] >> strip_tac >>
-      metis_tac[fix_phi_inst_var_subset, inl_restore_window_phi_no_read]) >>
-  metis_tac[]
-QED
-
-Theorem inl_restore_fix_confined[local]:
-  wf_function fn /\ extend_restore_ok fn.fn_blocks opening j mids closing r /\
-  inl_restore_confined fn opening j mids closing r /\ (EL j opening.bb_instructions).inst_outputs = [v] ==>
-  inl_restore_confined (fix_all_phis fn) (inl_restore_fix_block fn opening) j
-    (MAP (inl_restore_fix_block fn) mids) (inl_restore_fix_block fn closing) r
-Proof
-  strip_tac >>
-  `MEM opening fn.fn_blocks /\ MEM closing fn.fn_blocks /\ EVERY (\bb. MEM bb fn.fn_blocks) mids /\
-    j < LENGTH opening.bb_instructions /\ r < LENGTH closing.bb_instructions /\
-    (EL j opening.bb_instructions).inst_opcode = DALLOCA /\
-    (EL r closing.bb_instructions).inst_opcode = SETFMP /\
-    EVERY (\i. i.inst_opcode <> PHI) (inl_restore_interior opening j mids closing r)` by
-    fs[extend_restore_ok_def, LET_THM, inl_restore_interior_def, EVERY_MEM] >>
-  `bb_well_formed opening /\ bb_well_formed closing` by
-    metis_tac[venomExecProofsTheory.wf_function_bb_well_formed] >>
-  `EL j (inl_restore_fix_block fn opening).bb_instructions = EL j opening.bb_instructions /\
-   EL r (inl_restore_fix_block fn closing).bb_instructions = EL r closing.bb_instructions` by
-    simp[inl_restore_fix_block_nonphi] >>
-  simp[inl_restore_confined_def, fn_insts_def, MEM_fn_insts_blocks_iff, inl_restore_fix_blocks,
-    MEM_MAP, PULL_EXISTS, inl_restore_fix_block_def, fix_phis_in_block_mem] >>
-  rpt gen_tac >> strip_tac >>
-  rename1 `MEM old src.bb_instructions` >>
-  `MEM old (fn_insts fn)` by (simp[fn_insts_def, MEM_fn_insts_blocks_iff] >> metis_tac[]) >>
-  `w IN pointer_derived_vars fn {v}` by
-    (mp_tac (Q.INST [`v` |-> `v:string`] inl_restore_fix_derived) >> simp[SUBSET_DEF]) >>
-  `MEM (Var w) old.inst_operands` by metis_tac[fix_phi_inst_var_subset] >>
-  `old.inst_opcode <> PHI` by metis_tac[inl_restore_window_phi_no_read] >>
-  `fix_phi_inst (pred_labels fn src.bb_label) old = old` by simp[fix_phi_inst_non_phi] >>
-  `old = EL r closing.bb_instructions \/ MEM old (inl_restore_interior opening j mids closing r)` by
-    (qpat_x_assum `inl_restore_confined fn _ _ _ _ _` mp_tac >>
-     simp[inl_restore_confined_def] >> metis_tac[]) >>
-  PURE_REWRITE_TAC [GSYM inl_restore_fix_block_def] >>
-  simp[inl_restore_fix_interior] >> metis_tac[]
-QED
-
 Theorem inl_restore_fix_setfmp_origin[local]:
   wf_function fn /\ MEM closing (fix_all_phis fn).fn_blocks /\
   r < LENGTH closing.bb_instructions /\ (EL r closing.bb_instructions).inst_opcode = SETFMP ==>
@@ -6157,83 +6277,327 @@ Proof
   metis_tac[]
 QED
 
-Theorem inl_restore_discipline_fix_all_phis:
-  wf_function fn /\ ssa_form fn /\
-  EVERY (\bb. bb_well_formed bb /\ extend_window_targets (LAST bb.bb_instructions) =
-     get_successors (LAST bb.bb_instructions)) fn.fn_blocks /\
-  EVERY (\bb. bb_well_formed bb /\ extend_window_targets (LAST bb.bb_instructions) =
-     get_successors (LAST bb.bb_instructions)) (fix_all_phis fn).fn_blocks /\
-  inl_restore_discipline fn ==>
-  inl_restore_discipline (fix_all_phis fn)
+val phi_supply = ``\fn. ssa_form fn \/ EVERY no_phis fn.fn_blocks``;
+
+(* ===== The PHI fix-up ===== *)
+
+(* The three outcomes: fewer operands, ASSIGN of one, NOP.  Only the NOP drops
+   the outputs, and none reads a new name. *)
+Theorem scfg_wide_fix_phi_outcomes:
+  i.inst_opcode = PHI /\ j = fix_phi_inst ps i ==>
+  (j.inst_opcode = PHI /\ j.inst_outputs = i.inst_outputs \/
+   j.inst_opcode = ASSIGN /\ j.inst_outputs = i.inst_outputs /\
+     (?l op. filter_phi_ops ps i.inst_operands = [l;op] /\
+             j.inst_operands = [op]) \/
+   j.inst_opcode = NOP /\ j.inst_outputs = [] /\ j.inst_operands = []) /\
+  !w. MEM (Var w) j.inst_operands ==> MEM (Var w) i.inst_operands
 Proof
-  strip_tac >> simp[inl_restore_discipline_def] >> rpt strip_tac >>
+  strip_tac >> gvs[] >> conj_tac
+  >- (simp[fix_phi_inst_def] >>
+      Cases_on `filter_phi_ops ps i.inst_operands` >> simp[] >>
+      rename1 `filter_phi_ops _ _ = l::rest` >>
+      Cases_on `rest` >> simp[] >>
+      rename1 `filter_phi_ops _ _ = l::x::rest` >>
+      Cases_on `rest` >> simp[]) >>
+  metis_tac[fix_phi_inst_var_subset]
+QED
+
+(* The fix-up of one block, position by position: PHIs may trade places among
+   themselves, every other instruction stays where it is. *)
+Theorem fix_phis_in_block_origin:
+  bb_well_formed bb ==>
+  LENGTH (fix_phis_in_block ps bb).bb_instructions =
+    LENGTH bb.bb_instructions /\
+  (!k. k < LENGTH bb.bb_instructions ==>
+     ?k'. k' < LENGTH bb.bb_instructions /\
+       (k' = k \/
+        (EL k bb.bb_instructions).inst_opcode = PHI /\
+        (EL k' bb.bb_instructions).inst_opcode = PHI) /\
+       EL k (fix_phis_in_block ps bb).bb_instructions =
+         fix_phi_inst ps (EL k' bb.bb_instructions)) /\
+  (!k'. k' < LENGTH bb.bb_instructions ==>
+     ?k. k < LENGTH bb.bb_instructions /\
+       (k' = k \/
+        (EL k bb.bb_instructions).inst_opcode = PHI /\
+        (EL k' bb.bb_instructions).inst_opcode = PHI) /\
+       EL k (fix_phis_in_block ps bb).bb_instructions =
+         fix_phi_inst ps (EL k' bb.bb_instructions))
+Proof
+  strip_tac >> drule make_ssa_order_block_phi_split >>
+  disch_then (qx_choose_then `phis` (qx_choose_then `tail` strip_assume_tac)) >>
+  qabbrev_tac `pre = MAP (fix_phi_inst ps) (FILTER (\i. (fix_phi_inst ps i).inst_opcode = PHI) phis) ++
+    MAP (fix_phi_inst ps) (FILTER (\i. (fix_phi_inst ps i).inst_opcode <> PHI) phis)` >>
+  `(fix_phis_in_block ps bb).bb_instructions = pre ++ tail` by
+    (simp[Abbr`pre`, APPEND_ASSOC] >> irule scfg_fix_phis_partition_instructions >> metis_tac[]) >>
+  `LENGTH (fix_phis_in_block ps bb).bb_instructions = LENGTH bb.bb_instructions` by
+    (irule scfg_fix_phis_length >> qexistsl_tac [`phis`,`tail`] >> ASM_REWRITE_TAC[]) >>
+  `LENGTH pre = LENGTH phis` by
+    (qpat_x_assum `LENGTH (fix_phis_in_block _ _).bb_instructions = _` mp_tac >> simp[]) >>
+  `!x. MEM x pre <=> ?n. n < LENGTH phis /\ x = fix_phi_inst ps (EL n phis)` by
+    (simp[Abbr`pre`, MEM_APPEND, MEM_MAP, MEM_FILTER, MEM_EL] >> metis_tac[]) >>
+  `!n. n < LENGTH phis ==> (EL n phis).inst_opcode = PHI` by fs[EVERY_EL] >>
+  `!n. n < LENGTH bb.bb_instructions /\ LENGTH phis <= n ==>
+     EL n (fix_phis_in_block ps bb).bb_instructions = fix_phi_inst ps (EL n bb.bb_instructions)` by
+    (rpt strip_tac >>
+     qpat_x_assum `LENGTH phis <= n` (qx_choose_then `k` SUBST_ALL_TAC o REWRITE_RULE [LESS_EQ_EXISTS]) >>
+     qpat_assum `EVERY _ tail` (mp_tac o Q.SPEC `k:num` o REWRITE_RULE [EVERY_EL]) >>
+     qpat_x_assum `_ + _ < LENGTH bb.bb_instructions` mp_tac >>
+     simp[EL_APPEND_EQN, fix_phi_inst_def, AC ADD_ASSOC ADD_COMM]) >>
+  conj_tac >- ASM_REWRITE_TAC[] >>
+  conj_tac >> qx_gen_tac `n` >> strip_tac >> Cases_on `n < LENGTH phis`
+  >- (`MEM (EL n pre) pre` by simp[EL_MEM] >>
+      qpat_assum `!x. MEM x pre <=> _` (mp_tac o Q.SPEC `EL n pre`) >>
+      ASM_REWRITE_TAC[] >> disch_then (qx_choose_then `m` strip_assume_tac) >>
+      qexists_tac `m` >> fs[EL_APPEND_EQN])
+  >- (qexists_tac `n` >> fs[NOT_LESS])
+  >- (`MEM (fix_phi_inst ps (EL n phis)) pre` by
+        (qpat_assum `!x. MEM x pre <=> _` (fn th => REWRITE_TAC[th]) >>
+         qexists_tac `n` >> ASM_REWRITE_TAC[]) >>
+      qpat_assum `MEM _ pre` (qx_choose_then `m` strip_assume_tac o REWRITE_RULE [MEM_EL]) >>
+      qexists_tac `m` >> fs[EL_APPEND_EQN]) >>
+  qexists_tac `n` >> fs[NOT_LESS]
+QED
+
+Theorem scfg_wide_fix_interior:
+  wf_function fn /\ MEM opening fn.fn_blocks /\ MEM closing fn.fn_blocks /\
+  EVERY (\bb. MEM bb fn.fn_blocks) mids /\
+  j < LENGTH opening.bb_instructions /\ r < LENGTH closing.bb_instructions /\
+  (EL j opening.bb_instructions).inst_opcode <> PHI /\
+  (EL r closing.bb_instructions).inst_opcode <> PHI ==>
+  (MEM i (inl_restore_interior (inl_restore_fix_block fn opening) j
+     (MAP (inl_restore_fix_block fn) mids) (inl_restore_fix_block fn closing) r) <=>
+   ?bb k. MEM bb fn.fn_blocks /\ k < LENGTH bb.bb_instructions /\
+     inl_restore_inside opening j mids closing r bb k /\
+     i = fix_phi_inst (pred_labels fn bb.bb_label) (EL k bb.bb_instructions))
+Proof
+  strip_tac >> qabbrev_tac `repair = inl_restore_fix_block fn` >>
+  `!bb. MEM bb fn.fn_blocks ==> bb_well_formed bb` by fs[wf_function_def] >>
+  `!bb. (repair bb).bb_label = bb.bb_label` by
+    simp[Abbr`repair`, inl_restore_fix_block_def, simplifyCfgLabelPropsTheory.bb_label_fix_phis_in_block] >>
+  `!b c. MEM b fn.fn_blocks /\ MEM c fn.fn_blocks ==> (repair b = repair c <=> b = c)` by
+    (rpt strip_tac >> eq_tac >> strip_tac >> simp[] >>
+     `b.bb_label = c.bb_label` by metis_tac[] >>
+     metis_tac[venomExecProofsTheory.same_label_same_block, wf_function_def]) >>
+  `!bb k. MEM bb fn.fn_blocks ==>
+      (inl_restore_inside opening j mids closing r bb k <=>
+       inl_restore_inside (repair opening) j (MAP repair mids) (repair closing) r (repair bb) k)` by
+    (rpt strip_tac >>
+     `MEM (repair bb) (MAP repair mids) <=> MEM bb mids` by
+       (simp[MEM_MAP] >> fs[EVERY_MEM] >> metis_tac[]) >>
+     irule restore_inside_at_rank >> simp[]) >>
+  `!bb p q. MEM bb fn.fn_blocks /\ p < LENGTH bb.bb_instructions /\
+       (EL p bb.bb_instructions).inst_opcode = PHI /\
+       (EL q bb.bb_instructions).inst_opcode <> PHI ==> p < q` by
+    (rpt strip_tac >> CCONTR_TAC >>
+     `q < p` by (Cases_on `q = p` >> fs[] >> decide_tac) >>
+     `bb_well_formed bb` by simp[] >>
+     qpat_assum `bb_well_formed bb` (mp_tac o REWRITE_RULE [bb_well_formed_def]) >>
+     metis_tac[]) >>
+  `!bb p q. MEM bb fn.fn_blocks /\ p < LENGTH bb.bb_instructions /\
+       q < LENGTH bb.bb_instructions /\ (p = q \/
+        (EL p bb.bb_instructions).inst_opcode = PHI /\
+        (EL q bb.bb_instructions).inst_opcode = PHI) ==>
+       (inl_restore_inside opening j mids closing r bb p <=>
+        inl_restore_inside opening j mids closing r bb q)` by
+    (rpt strip_tac >> simp[] >> irule restore_inside_at_rank >> simp[] >>
+     conj_tac >> strip_tac >> gvs[] >> metis_tac[LESS_ANTISYM]) >>
+  `!bb. MEM bb fn.fn_blocks ==>
+       LENGTH (repair bb).bb_instructions = LENGTH bb.bb_instructions` by
+    (simp[Abbr`repair`, inl_restore_fix_block_def] >> metis_tac[fix_phis_in_block_origin]) >>
+  simp[inl_restore_interior_as_positions] >>
+  eq_tac >> strip_tac
+  >- (rename1 `inl_restore_inside _ _ _ _ _ b k` >>
+      `?bb. MEM bb fn.fn_blocks /\ b = repair bb` by
+        (qpat_assum `inl_restore_inside _ _ _ _ _ b k`
+           (mp_tac o MATCH_MP inl_restore_inside_block) >>
+         simp[MEM_MAP] >> fs[EVERY_MEM] >> metis_tac[]) >>
+      `k < LENGTH bb.bb_instructions` by metis_tac[] >>
+      `bb_well_formed bb` by simp[] >>
+      mp_tac (Q.INST [`bb` |-> `bb:basic_block`, `ps` |-> `pred_labels fn bb.bb_label`]
+        fix_phis_in_block_origin) >>
+      (impl_tac >- ASM_REWRITE_TAC[]) >>
+      disch_then (mp_tac o Q.SPEC `k:num` o CONJUNCT1 o CONJUNCT2) >>
+      (impl_tac >- ASM_REWRITE_TAC[]) >> disch_then (qx_choose_then `q` strip_assume_tac) >>
+      qexistsl_tac [`bb`, `q`] >>
+      `inl_restore_inside opening j mids closing r bb k` by metis_tac[] >>
+      `inl_restore_inside opening j mids closing r bb q` by metis_tac[] >>
+      fs[Abbr`repair`, inl_restore_fix_block_def]) >>
+  rename1 `inl_restore_inside opening j mids closing r bb k` >>
+  `bb_well_formed bb` by simp[] >>
+  mp_tac (Q.INST [`bb` |-> `bb:basic_block`, `ps` |-> `pred_labels fn bb.bb_label`]
+    fix_phis_in_block_origin) >>
+  (impl_tac >- ASM_REWRITE_TAC[]) >>
+  disch_then (mp_tac o Q.SPEC `k:num` o CONJUNCT2 o CONJUNCT2) >>
+  (impl_tac >- ASM_REWRITE_TAC[]) >> disch_then (qx_choose_then `q` strip_assume_tac) >>
+  qexistsl_tac [`repair bb`, `q`] >>
+  `inl_restore_inside opening j mids closing r bb q` by metis_tac[] >>
+  `inl_restore_inside (repair opening) j (MAP repair mids) (repair closing) r (repair bb) q` by
+    metis_tac[] >>
+  fs[Abbr`repair`, inl_restore_fix_block_def]
+QED
+
+Theorem scfg_wide_fix_window:
+  ^(nb ``
+  wf_function fn /\
+  ^edge_fact fn /\
+  ^edge_fact (fix_all_phis fn) /\
+  ^window phis fn opening j mids closing r v ==>
+  ^window phis (fix_all_phis fn)
+    (inl_restore_fix_block fn opening) j (MAP (inl_restore_fix_block fn) mids)
+    (inl_restore_fix_block fn closing) r v``)
+Proof
+  strip_tac >>
+  `bb_well_formed opening /\ bb_well_formed closing` by fs[EVERY_MEM] >>
+  `EL j (inl_restore_fix_block fn opening).bb_instructions = EL j opening.bb_instructions /\
+    EL r (inl_restore_fix_block fn closing).bb_instructions = EL r closing.bb_instructions` by
+    simp[inl_restore_fix_block_nonphi] >>
+  `MEM (inl_restore_fix_block fn opening) (fix_all_phis fn).fn_blocks /\
+   MEM (inl_restore_fix_block fn closing) (fix_all_phis fn).fn_blocks /\
+   EVERY (\bb. MEM bb (fix_all_phis fn).fn_blocks) (MAP (inl_restore_fix_block fn) mids)` by
+    (fs[inl_restore_fix_blocks, MEM_MAP, EVERY_MAP, EVERY_MEM] >> metis_tac[]) >>
+  simp[inl_restore_fix_block_length, inl_restore_fix_block_inj, inl_restore_fix_region] >>
+  simp[EVERY_MEM, scfg_wide_fix_interior, PULL_EXISTS] >> rpt gen_tac >> strip_tac >>
+  rename1 `inl_restore_inside opening j mids closing r bb k` >>
+  qabbrev_tac `old = EL k bb.bb_instructions` >>
+  `MEM old (inl_restore_interior opening j mids closing r)` by
+    (PURE_REWRITE_TAC[inl_restore_interior_as_positions] >>
+     qexistsl_tac [`bb`,`k`] >> simp[Abbr `old`]) >>
+  qpat_assum `EVERY _ (inl_restore_interior opening j mids closing r)`
+    (mp_tac o Q.SPEC `old:instruction` o REWRITE_RULE [EVERY_MEM]) >>
+  simp[] >> strip_tac >>
+  `!w. w IN pointer_derived_vars (fix_all_phis fn) {v} ==>
+       w IN pointer_derived_vars fn {v}` by
+    (mp_tac (Q.INST [`v` |-> `v:string`] inl_restore_fix_derived) >> simp[SUBSET_DEF]) >>
+  Cases_on `old.inst_opcode = PHI`
+  >- (mp_tac (Q.INST [`i` |-> `old:instruction`, `ps` |-> `pred_labels fn bb.bb_label`,
+           `j` |-> `fix_phi_inst (pred_labels fn bb.bb_label) old`] scfg_wide_fix_phi_outcomes) >>
+      ASM_REWRITE_TAC[] >> strip_tac >> fs[] >> metis_tac[]) >>
+  fs[fix_phi_inst_non_phi]
+QED
+
+Theorem scfg_wide_window_phi_no_write:
+  ^(nb ``
+  ^phi_supply fn /\ ^window phis fn opening j mids closing r v /\
+  inl_restore_confined fn opening j mids closing r /\
+  (EL j opening.bb_instructions).inst_outputs = [v] /\
+  MEM i (fn_insts fn) /\ i.inst_opcode = PHI /\ w IN pointer_derived_vars fn {v} ==>
+  ~MEM w i.inst_outputs``)
+Proof
+  DISCH_THEN (MAP_EVERY ASSUME_TAC o CONJUNCTS) >> Cases_on `~ssa_form fn`
+  >- (fs[cfgTransformTheory.no_phis_def, EVERY_MEM] >>
+      metis_tac[venomFnInstsProofsTheory.fn_insts_mem_block]) >>
+  `EVERY (\i. i.inst_opcode = PHI ==> !w. w IN pointer_derived_vars fn {v} ==>
+     ~MEM (Var w) i.inst_operands) (inl_restore_interior opening j mids closing r)` by
+    (fs[EVERY_MEM] >> metis_tac[]) >>
+  `!w. w IN pointer_derived_vars fn {v} ==>
+    w IN pointer_derived_vars fn {v} /\ ~MEM w i.inst_outputs` suffices_by metis_tac[] >>
+  ho_match_mp_tac lowerDloadPtrClosureTheory.pointer_derived_vars_induction >>
+  simp[pointerConfinedPropsTheory.roots_in_pointer_derived_vars] >> conj_tac
+  >- (strip_tac >>
+      `MEM (EL j opening.bb_instructions) (fn_insts fn) /\
+        (EL j opening.bb_instructions).inst_opcode = DALLOCA` by
+        (simp[fn_insts_def, MEM_fn_insts_blocks_iff] >> metis_tac[EL_MEM]) >>
+      `i = EL j opening.bb_instructions` by
+        (fs[fn_insts_def] >> metis_tac[venomWfPropsTheory.ssa_outputs_same_inst, MEM]) >>
+      fs[]) >>
+  rpt gen_tac >> strip_tac >> conj_tac
+  >- metis_tac[lowerDloadPtrClosureTheory.pointer_derived_vars_edge, FINITE_SING] >>
+  strip_tac >>
+  rename1 `is_pointer_preserving_op producer.inst_opcode` >>
+  `producer = i` by (fs[fn_insts_def] >> metis_tac[venomWfPropsTheory.ssa_outputs_same_inst]) >>
+  metis_tac[scfg_wide_window_phi_no_read]
+QED
+
+Theorem scfg_wide_fix_redefined:
+  ^(nb ``
+  wf_function fn /\ ^phi_supply fn /\ ^window phis fn opening j mids closing r v /\
+  inl_restore_confined fn opening j mids closing r /\
+  (EL j opening.bb_instructions).inst_outputs = [v] /\
+  inl_restore_redefined_before_use fn closing r (pointer_derived_vars fn {v}) ==>
+  inl_restore_redefined_before_use (fix_all_phis fn) (inl_restore_fix_block fn closing) r
+    (pointer_derived_vars (fix_all_phis fn) {v})``)
+Proof
+  simp[inl_restore_redefined_before_use_def] >> rpt strip_tac >>
+  rename1 `w IN pointer_derived_vars (fix_all_phis fn) {v}` >>
+  `w IN pointer_derived_vars fn {v}` by
+    (mp_tac (Q.INST [`v` |-> `v:string`] inl_restore_fix_derived) >> simp[SUBSET_DEF]) >>
+  `!i. MEM i (fn_insts fn) /\ i.inst_opcode = PHI ==> ~MEM w i.inst_outputs` by
+    (rpt strip_tac >> mp_tac scfg_wide_window_phi_no_write >> simp[]) >>
+  `RTC (inl_restore_unwritten_edge fn w) (closing.bb_label,SUC r) (lbl,k)` by
+    (qpat_x_assum `RTC (inl_restore_unwritten_edge (fix_all_phis fn) w) _ _` mp_tac >>
+     match_mp_tac RTC_MONOTONE >> metis_tac[inl_restore_fix_steps]) >>
+  drule_all_then strip_assume_tac inl_restore_fix_lookup_point >>
+  (Cases_on `old.inst_opcode = PHI`
+   >- (qpat_x_assum `old.inst_opcode = PHI ==> _` mp_tac >> simp[] >> strip_tac >>
+       `EVERY (\i. i.inst_opcode = PHI ==> !w. w IN pointer_derived_vars fn {v} ==>
+          ~MEM (Var w) i.inst_operands) (inl_restore_interior opening j mids closing r)` by
+         (fs[EVERY_MEM] >> metis_tac[]) >>
+       metis_tac[fix_phi_inst_var_subset, scfg_wide_window_phi_no_read]) >>
+   metis_tac[])
+QED
+
+Theorem scfg_wide_fix_confined:
+  ^(nb ``
+  wf_function fn /\ ^window phis fn opening j mids closing r v /\
+  inl_restore_confined fn opening j mids closing r /\ (EL j opening.bb_instructions).inst_outputs = [v] ==>
+  inl_restore_confined (fix_all_phis fn) (inl_restore_fix_block fn opening) j
+    (MAP (inl_restore_fix_block fn) mids) (inl_restore_fix_block fn closing) r``)
+Proof
+  strip_tac >>
+  `bb_well_formed opening /\ bb_well_formed closing` by
+    metis_tac[venomExecProofsTheory.wf_function_bb_well_formed] >>
+  `EL j (inl_restore_fix_block fn opening).bb_instructions = EL j opening.bb_instructions /\
+   EL r (inl_restore_fix_block fn closing).bb_instructions = EL r closing.bb_instructions` by
+    simp[inl_restore_fix_block_nonphi] >>
+  `EVERY (\i. i.inst_opcode = PHI ==> !w. w IN pointer_derived_vars fn {v} ==>
+      ~MEM (Var w) i.inst_operands) (inl_restore_interior opening j mids closing r)` by
+    (fs[EVERY_MEM] >> metis_tac[]) >>
+  simp[inl_restore_confined_def, fn_insts_def, MEM_fn_insts_blocks_iff, inl_restore_fix_blocks,
+    MEM_MAP, PULL_EXISTS, inl_restore_fix_block_def, fix_phis_in_block_mem] >>
+  rpt gen_tac >> strip_tac >>
+  rename1 `MEM old src.bb_instructions` >>
+  `MEM old (fn_insts fn)` by (simp[fn_insts_def, MEM_fn_insts_blocks_iff] >> metis_tac[]) >>
+  `w IN pointer_derived_vars fn {v}` by
+    (mp_tac (Q.INST [`v` |-> `v:string`] inl_restore_fix_derived) >> simp[SUBSET_DEF]) >>
+  `MEM (Var w) old.inst_operands` by metis_tac[fix_phi_inst_var_subset] >>
+  `old.inst_opcode <> PHI` by metis_tac[scfg_wide_window_phi_no_read] >>
+  `fix_phi_inst (pred_labels fn src.bb_label) old = old` by simp[fix_phi_inst_non_phi] >>
+  `old = EL r closing.bb_instructions \/ MEM old (inl_restore_interior opening j mids closing r)` by
+    (qpat_x_assum `inl_restore_confined fn _ _ _ _ _` mp_tac >>
+     simp[inl_restore_confined_def] >> metis_tac[]) >>
+  PURE_REWRITE_TAC [GSYM inl_restore_fix_block_def] >>
+  ASM_REWRITE_TAC[] >>
+  qpat_assum `MEM old (inl_restore_interior opening j mids closing r)`
+    (strip_assume_tac o PURE_REWRITE_RULE [inl_restore_interior_as_positions]) >>
+  rename1 `inl_restore_inside opening j mids closing r bb k` >>
+  `bb = opening \/ bb = closing \/ MEM bb mids` by metis_tac[inl_restore_inside_block] >>
+  `MEM bb fn.fn_blocks` by fs[EVERY_MEM] >>
+  mp_tac (Q.INST [`i` |-> `old:instruction`] scfg_wide_fix_interior) >>
+  (impl_tac >- simp[]) >> disch_then (fn th => REWRITE_TAC[th]) >>
+  DISJ2_TAC >> qexistsl_tac [`bb`,`k`] >> fs[fix_phi_inst_non_phi]
+QED
+
+Theorem scfg_wide_discipline_fix_all_phis:
+  ^(nb ``
+  wf_function fn /\ ^phi_supply fn /\
+  ^edge_fact fn /\
+  ^edge_fact (fix_all_phis fn) /\
+  ^discipline phis fn ==>
+  ^discipline phis (fix_all_phis fn)``)
+Proof
+  DISCH_THEN (MAP_EVERY ASSUME_TAC o CONJUNCTS) >> rpt strip_tac >>
   drule_all_then strip_assume_tac inl_restore_fix_setfmp_origin >>
-  qpat_x_assum `inl_restore_discipline fn` (mp_tac o REWRITE_RULE [inl_restore_discipline_def]) >>
-  disch_then (qspecl_then [`src`,`r`] mp_tac) >> simp[] >> strip_tac >>
-  rename1 `extend_restore_ok fn.fn_blocks opening j mids src r` >>
-  `MEM opening fn.fn_blocks /\ j < LENGTH opening.bb_instructions /\
-    (EL j opening.bb_instructions).inst_opcode = DALLOCA` by
-    fs[extend_restore_ok_def, LET_THM] >>
-  `EL j (inl_restore_fix_block fn opening).bb_instructions = EL j opening.bb_instructions` by
-    (irule inl_restore_fix_block_nonphi >> simp[] >>
-     metis_tac[venomExecProofsTheory.wf_function_bb_well_formed]) >>
-  qexistsl_tac [`inl_restore_fix_block fn opening`,`j`,`MAP (inl_restore_fix_block fn) mids`,`v`] >>
-  asm_rewrite_tac[] >> rpt conj_tac
-  >- metis_tac[inl_restore_fix_window]
-  >- metis_tac[inl_restore_fix_confined] >>
-  metis_tac[inl_restore_fix_redefined]
-QED
-
-Theorem inl_restore_discipline_cleanup_ssa[local]:
-  scfg_static fn /\ ssa_form fn /\ inl_restore_discipline fn ==>
-  inl_restore_discipline (fix_all_phis (remove_unreachable_blocks fn))
-Proof
-  strip_tac >>
-  `wf_function fn` by metis_tac[scfg_static_wf] >>
-  `EVERY (\bb. bb_well_formed bb /\ extend_window_targets (LAST bb.bb_instructions) =
-     get_successors (LAST bb.bb_instructions)) fn.fn_blocks` by simp[inl_restore_scfg_block_shape] >>
-  `EVERY (\bb. bb_well_formed bb /\ extend_window_targets (LAST bb.bb_instructions) =
-     get_successors (LAST bb.bb_instructions)) (remove_unreachable_blocks fn).fn_blocks` by
-    (fs[EVERY_MEM] >> metis_tac[remove_unreachable_blocks_member]) >>
-  `EVERY (\bb. bb_well_formed bb /\ extend_window_targets (LAST bb.bb_instructions) =
-     get_successors (LAST bb.bb_instructions)) (fix_all_phis (remove_unreachable_blocks fn)).fn_blocks` by
-    simp[inl_restore_scfg_block_shape, scfg_static_cleanup] >>
-  irule inl_restore_discipline_fix_all_phis >>
-  metis_tac[remove_unreachable_blocks_wf, remove_unreachable_blocks_ssa, inl_restore_discipline_remove_unreachable]
-QED
-
-Theorem inl_restore_discipline_round_ssa[local]:
-  scfg_static fn /\ ssa_form fn /\ inl_restore_discipline fn ==>
-  inl_restore_discipline (FST (simplify_cfg_round_with_labels fn))
-Proof
-  strip_tac >> Cases_on `fn_entry_label fn` >- simp[simplify_cfg_round_with_labels_def] >>
-  qabbrev_tac `clean = fix_all_phis (remove_unreachable_blocks fn)` >>
-  `scfg_normalized clean /\ inl_restore_discipline clean /\ ssa_form clean` by
-    metis_tac[Abbr `clean`, scfg_normalized_cleanup, inl_restore_discipline_cleanup_ssa,
-      fix_all_phis_ssa, remove_unreachable_blocks_ssa] >>
-  `wf_function clean` by metis_tac[scfg_normalized_static, scfg_static_wf] >>
-  Cases_on `collapse_dfs clean [] [] x` >> PairCases_on `r` >>
-  `scfg_normalized q /\ inl_restore_discipline q` by
-    metis_tac[scfg_collapse_normalized, inl_restore_collapse_dfs, pairTheory.FST] >>
-  `ssa_form q` by
-    (mp_tac (CONJUNCT1 collapse_ssa_joint) >>
-     disch_then (qspecl_then [`clean`,`[]`,`[]`,`x`] mp_tac) >> simp[]) >>
-  `subst_block_labels_fn r0 q = q` by metis_tac[scfg_collapse_subst_identity, wf_function_def] >>
-  `inl_restore_discipline (fix_all_phis (remove_unreachable_blocks q))` by
-    metis_tac[scfg_normalized_static, inl_restore_discipline_cleanup_ssa] >>
-  Cases_on `r0 = []` >>
-  simp[simplify_cfg_round_with_labels_def, GSYM (Abbr `clean`)]
-QED
-
-Theorem inl_restore_discipline_simplify_cfg_ssa:
-  scfg_static fn /\ wf_ssa fn /\ inl_restore_discipline fn ==>
-  inl_restore_discipline (simplify_cfg_fn fn)
-Proof
-  strip_tac >>
-  mp_tac (Q.INST [`P` |-> `\f. ssa_form f /\ inl_restore_discipline f`]
-    inl_restore_iter_from_round) >>
-  BETA_TAC >> impl_tac
-  >- metis_tac[inl_restore_discipline_round_ssa, simplify_cfg_round_ssa, simplify_cfg_round_def, scfg_static_wf] >>
-  disch_then (qspecl_then [`LENGTH fn.fn_blocks`, `fn`] mp_tac) >>
-  fs[simplify_cfg_fn_def, simplify_cfg_fn_with_labels_def, wf_ssa_def]
+  qpat_assum `^(nb “^discipline phis fn”)` (fn th =>
+    strip_assume_tac (MATCH_MP (Q.SPECL [`src`,`r`] th) (LIST_CONJ
+      (map ASSUME [“MEM src fn.fn_blocks”, “r < LENGTH src.bb_instructions”,
+                   “(EL r src.bb_instructions).inst_opcode = SETFMP”])))) >>
+  qpat_x_assum `closing = inl_restore_fix_block fn src` SUBST_ALL_TAC >>
+  qexistsl_tac [`inl_restore_fix_block fn opening`,`a`,`MAP (inl_restore_fix_block fn) mids`,`v`] >>
+  conj_tac
+  >- (irule scfg_wide_fix_window >> ASM_REWRITE_TAC[])
+  >> conj_tac
+  >- (mp_tac (Q.INST [`j` |-> `a:num`, `closing` |-> `src:basic_block`] scfg_wide_fix_confined) >>
+      (impl_tac >- ASM_REWRITE_TAC[]) >> disch_then ACCEPT_TAC) >>
+  mp_tac (Q.INST [`j` |-> `a:num`, `closing` |-> `src:basic_block`] scfg_wide_fix_redefined) >>
+  (impl_tac >- ASM_REWRITE_TAC[]) >> disch_then ACCEPT_TAC
 QED
