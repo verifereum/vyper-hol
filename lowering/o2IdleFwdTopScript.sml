@@ -14,6 +14,8 @@ Ancestors
   o1PassContract o2PolicySpec o2UnitShapeDefs unitShapeDefs exprSimHypsDefs
   e2eEntry stackPlanGen unitMemInv unitTransformDefs lowerDloadDefs
   venomCompilerWf codegenEntryRel contextCodegenRel frameRel
+  o2StaticHeadlineStatements contextPlanLayoutProps passSimulationDefs
+  codegenTopsAtShapeScratch
 
 Libs o2IdleFwdDriverTermsLib
 
@@ -275,10 +277,120 @@ Proof
   simp[Abbr `vs`]
 QED
 
+Triviality idle_fwd_rejected_static_code_end:
+  ^(gen_all ``^rejected_driver_inputs /\
+    raw_variant fmp vi vs /\ vs.vs_call_ctx.cc_static /\
+    LENGTH vs.vs_data_section < dimword (:256) DIV 2 /\
+    mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
+      s.vs_code = vi.vs_code /\ s.vs_data_section = vi.vs_data_section)
+      runtime_unit.cu_context vi ==>
+    code_end_offset_ok_at ShapeO2 (raw_reachable vs) runtime_out.po_unit.cu_context``)
+Proof
+  cheat
+QED
+
 Triviality idle_fwd_rejected_raw_to_frame:
   ^(gen_all ``^rejected_inputs /\ ^rejected_raw_facts ==> ^rejected_result``)
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  rename1 `run_context raw_fuel runtime_unit.cu_context vi = Abort Revert_abort raw_post` >>
+  `LENGTH tx.calldata < 2 ** 64` by
+    (qpat_assum `vs.vs_call_ctx.cc_calldata = tx.calldata`
+       (fn th => PURE_REWRITE_TAC [GSYM th]) >> first_assum ACCEPT_TAC) >>
+  `vs.vs_call_ctx.cc_static ==> static_write_free runtime_unit.cu_context vi` by
+    (strip_tac >>
+     mp_tac (Q.INST [`unit` |-> `runtime_unit`, `vs0` |-> `vs`, `vs` |-> `vi`]
+       o2StaticHeadlineStatementsTheory.call_gas_static_write_free_mods) >>
+     fs[fmp_variant_room_def]) >>
+  qpat_x_assum `(vs.vs_call_ctx.cc_static ==> static_write_free _ vi) ==> _`
+    (fn th => first_assum (strip_assume_tac o MATCH_MP th)) >>
+  qpat_x_assum `!fuel u. run_context fuel runtime_unit.cu_context vi = _ ==> _`
+    (qspecl_then [`raw_fuel`,`raw_post`] (fn th =>
+       qpat_assum `run_context raw_fuel runtime_unit.cu_context vi = _`
+         (strip_assume_tac o MATCH_MP th))) >>
+  rename1 `run_context out_fuel runtime_out.po_unit.cu_context vs = Abort Revert_abort post` >>
+  `terminates (run_context raw_fuel runtime_unit.cu_context vi)` by simp[passSimulationDefsTheory.terminates_def] >>
+  qpat_assum `generate_context_plan _ = SOME cplan`
+    (strip_assume_tac o MATCH_MP contextPlanLayoutPropsTheory.generate_context_plan_spill_gap) >>
+  qpat_assum `generate_context_plan _ = SOME cplan`
+    (assume_tac o CONJUNCT1 o
+     MATCH_MP contextPlanLayoutPropsTheory.generate_context_plan_spill_coverage) >>
+  `!eom. max_live_eom runtime_out.po_unit.cu_context = SOME eom ==>
+     w2n vs.vs_initial_fmp = 0 \/ eom < w2n vs.vs_initial_fmp` by
+    (qpat_assum `vs.vs_initial_fmp = _` (fn th => PURE_REWRITE_TAC [th]) >>
+     asm_simp_tac (srw_ss()) [wordsTheory.w2n_n2w, arithmeticTheory.LESS_MOD]) >>
+  qpat_x_assum `(!eom. max_live_eom _ = SOME eom ==> _) ==> o1_lowered_inv _ _ \/ _`
+    (fn th => first_assum (assume_tac o MATCH_MP th)) >>
+  `o1_lowered_inv runtime_out.po_unit.cu_context vs` by
+    (qpat_x_assum `o1_lowered_inv _ _ \/ _`
+       (DISJ_CASES_THEN2 ACCEPT_TAC (DISJ_CASES_THEN (assume_tac o CONJUNCT2))) >>
+     qpat_x_assum `!n. terminates (run_context n runtime_unit.cu_context vi) ==> _`
+       (qspec_then `raw_fuel` mp_tac) >> simp[]) >>
+  `LENGTH vs.vs_data_section < dimword (:256) DIV 2` by
+    (mp_tac (Q.INST [`prefix` |-> `assemble prog'`, `vs` |-> `vs`]
+       e2eCorrectnessTheory.data_section_length_bound) >>
+     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> disch_then ACCEPT_TAC) >>
+  `code_end_offset_ok_at ShapeO2 (raw_reachable vs) runtime_out.po_unit.cu_context` by
+    (Cases_on `vs.vs_call_ctx.cc_static`
+     >- (mp_tac (SPEC_ALL idle_fwd_rejected_static_code_end) >>
+         impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> disch_then ACCEPT_TAC) >>
+     mp_tac (SIMP_RULE bool_ss [] (Q.INST
+       [`deploy` |-> `F`, `unit` |-> `runtime_unit`, `out` |-> `runtime_out`,
+        `vs_in` |-> `vi`, `vs_out` |-> `vs`, `layouts` |-> `am.layouts`, `addr` |-> `tx.target`]
+       (INST_TYPE [alpha |-> ``:160 word``]
+         (SPEC_ALL o2IdleFwdDriverTheory.o2_code_end_offset_ok_idle_fwd_nonstatic)))) >>
+     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> disch_then ACCEPT_TAC) >>
+  qspecl_then [`runtime_out`,`cplan`,`vs`] mp_tac e2eProducersTheory.o1_pipeline_memory_obligations_raw >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+  qpat_assum `generate_context_plan _ = SOME cplan`
+    (assume_tac o MATCH_MP contextPlanLayoutPropsTheory.generate_context_plan_layout_wf) >>
+  qpat_assum `unit_wf runtime_out.po_unit` (strip_assume_tac o
+    REWRITE_RULE [venomCompilerWfTheory.unit_wf_def, venomWfTheory.venom_wf_def]) >>
+  qpat_assum `unit_shape_ok_at ShapeO2 runtime_out.po_unit`
+    (strip_assume_tac o REWRITE_RULE [unit_shape_ok_at_def]) >>
+  `codegen_context_obligations (raw_reachable vs) runtime_out.po_unit.cu_context cplan` by
+    (PURE_REWRITE_TAC [codegen_context_obligations_def, reachable_call_graph_acyclic_def] >>
+     rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+     rpt strip_tac >> drule_all_then (fn th => PURE_REWRITE_TAC [th]) entry_fn_first_lookup >>
+     first_assum ACCEPT_TAC) >>
+  `(fin = K SOME ==> initial_ctx_rel cplan prog runtime_out.po_unit.cu_context vs es)` by
+    (strip_tac >>
+     `prog' = prog` by
+       (qpat_assum `fin = K SOME` (fn th => qpat_assum `fin rpolicy prog = SOME prog'`
+          (ACCEPT_TAC o GSYM o REWRITE_RULE [th, combinTheory.K_THM, optionTheory.SOME_11]))) >>
+     `vs = entry_venom_state prog cplan es` by
+       (qpat_assum `vs = opt_entry_state_own _ _ _ _` mp_tac >> simp[opt_entry_state_own_identity]) >>
+     qpat_assum `vs = entry_venom_state _ _ _` (fn th => PURE_REWRITE_TAC [th]) >>
+     qpat_assum `call_state_rel_mods mods exps runtime_bc am tx es`
+       (strip_assume_tac o REWRITE_RULE [call_state_rel_mods_def]) >>
+     qpat_assum `frame_tx_rel tx es ctxt` (strip_assume_tac o
+       REWRITE_RULE [frame_tx_rel_def, tx_block_fields_rel_def, loweringStateRelDefsTheory.tx_env_ok_def]) >>
+     `es.txParams.blockNumber < dimword (:256)` by
+       (irule vyperArithTheory.lt_dimword_256 >> qexists_tac `255` >>
+        qpat_assum `es.txParams.blockNumber = tx.block_number` (fn th => PURE_REWRITE_TAC [th]) >>
+        conj_tac >- first_assum ACCEPT_TAC >> decide_tac) >>
+     qspecl_then [`ShapeO2`,`prog`,`es`,`runtime_out.po_unit`,`cplan`,`ctxt`,`rb`,`rest`,`mr`]
+       mp_tac o2OutputUnitScratchTheory.entry_venom_state_initial_ctx_rel_frame_at >>
+     impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[] >>
+       qpat_assum `vs = entry_venom_state _ _ _` (fn hv =>
+         qpat_assum `prog' = prog` (fn hp =>
+           qpat_assum `vs.vs_code = _` (ACCEPT_TAC o REWRITE_RULE [hv,hp])))) >>
+     disch_then ACCEPT_TAC) >>
+  qspecl_then [`ShapeO2`,`out_fuel`,`fin`,`rpolicy`,`runtime_out.po_unit`,
+               `cplan`,`prog`,`prog'`,`raw_reachable vs`,`vs`,`es`]
+    mp_tac codegenTopsAtShapeScratchTheory.codegen_correct_fin_at >>
+  impl_tac >- (simp_tac bool_ss [] >> rpt conj_tac
+    >~ [`fin = asm_opt_finalizer ==> _`]
+    >- (strip_tac >> rpt conj_tac >> first_assum ACCEPT_TAC) >> first_assum ACCEPT_TAC) >>
+  strip_tac >> (qexistsl [`r`,`es'`] >> conj_tac >- first_assum ACCEPT_TAC)
+  >- (disj1_tac >> first_assum ACCEPT_TAC) >>
+  qpat_x_assum `venom_frame_rel es r es' _` mp_tac >>
+  qpat_assum `run_context out_fuel runtime_out.po_unit.cu_context vs = _`
+    (fn th => PURE_REWRITE_TAC [th, codegenCorrectnessTheory.venom_frame_rel_def]) >>
+  simp[] >> strip_tac >> disj2_tac >>
+  irule (SRULE [vfmExecutionTheory.vfm_abort_def] (Q.INST [`exc` |-> `Reverted`]
+    frameGasTheory.frame_inst_raises_frame_raises)) >>
+  qexists_tac `Revert` >> first_assum ACCEPT_TAC
 QED
 
 (* The top's case of a call whose selector the dispatch rejects, the counterpart
@@ -305,7 +417,8 @@ Theorem vyper_call_rejected_mods_o2_idle_fwd:
        ?lgs. frame_outcome es r es' (SOME Reverted) [] lgs)
 Proof
   rpt gen_tac >> strip_tac >>
-  drule_all_then strip_assume_tac idle_fwd_rejected_raw >>
+  mp_tac (SPEC_ALL idle_fwd_rejected_raw) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
   mp_tac (SPEC_ALL idle_fwd_rejected_raw_to_frame) >>
   impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
                qexistsl [`fuel`,`u`] >> asm_rewrite_tac[]) >>
