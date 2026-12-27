@@ -3281,8 +3281,10 @@ Proof
   `(clone_instruction p labs i).inst_opcode = i.inst_opcode /\
    (clone_instruction p labs i).inst_operands = MAP (clone_operand p labs) i.inst_operands` by
     simp[clone_instruction_def] >>
-  Cases_on `i.inst_opcode` >>
-  fs[o2_label_positions_ok_def] >>
+  qpat_x_assum `o2_label_positions_ok i` mp_tac >>
+  PURE_ASM_REWRITE_TAC [o2_label_positions_ok_def, pairTheory.pair_case_def] >>
+  Cases_on `i.inst_opcode` >> PURE_REWRITE_TAC [opcode_case_def] >>
+  simp[] >> strip_tac >>
   TRY (irule inline_clone_label_positions >> simp[] >> NO_TAC)
   >- (`?lhs rhs. i.inst_operands = [lhs;rhs]` by fs[inst_wf_def, LENGTH_EQ_NUM_compute] >>
       rename1 `i.inst_operands = [lhs;rhs]` >>
@@ -3358,8 +3360,10 @@ Proof
          simp[is_param_opcode_iff] >> strip_tac >> fs[inst_wf_def, LENGTH_EQ_NUM_compute]) >>
       `~is_label_operand (EL k args)` by fs[EVERY_EL] >>
       Cases_on `shape` >>
-      simp[inst_wf_def, inst_shape_ok_at_def, inst_shape_ok_def,
-           o2_label_positions_ok_def, label_positions_ok_def, is_read0_opcode_def]) >>
+      PURE_ASM_REWRITE_TAC [inst_wf_def, inst_shape_ok_at_def, inst_shape_ok_def,
+        o2_label_positions_ok_def, label_positions_ok_def, instruction_accfupds,
+        combinTheory.K_THM, pairTheory.pair_case_def, opcode_case_def] >>
+      simp[is_read0_opcode_def]) >>
   Cases_on `i.inst_opcode = RET \/ i.inst_opcode = RETFMP` >> simp[] >>
   conj_tac
   >- (simp[EVERY_MEM, indexedListsTheory.MEM_MAPi, PULL_EXISTS] >> qx_gen_tac `k'` >> disch_tac >>
@@ -3371,8 +3375,10 @@ Proof
       mp_tac (Q.INST [`id` |-> `0`, `v` |-> `EL k' outs`] inline_assign_syntax) >>
       simp[mk_inst_def, GSYM CONJ_ASSOC]) >>
   Cases_on `shape` >>
-  simp[inst_wf_def, inst_shape_ok_at_def, inst_shape_ok_def,
-       o2_label_positions_ok_def, label_positions_ok_def, is_read0_opcode_def]
+  PURE_REWRITE_TAC [inst_wf_def, inst_shape_ok_at_def, inst_shape_ok_def,
+    o2_label_positions_ok_def, label_positions_ok_def, instruction_accfupds,
+    combinTheory.K_THM, pairTheory.pair_case_def, opcode_case_def] >>
+  simp[is_read0_opcode_def]
 QED
 
 Theorem inline_rewrite_insts_every[local]:
