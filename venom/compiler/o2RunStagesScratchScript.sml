@@ -5102,7 +5102,9 @@ Theorem sccp_function_block_positions:
           else EL k b.bb_instructions)
     fn.fn_blocks fn'.fn_blocks
 Proof
-  cheat
+  strip_tac >> drule sccp_block_image >>
+  disch_then (fn th => PURE_REWRITE_TAC [th]) >>
+  simp[LIST_REL_EL_EQN, EL_MAP, indexedListsTheory.LENGTH_MAPi, indexedListsTheory.EL_MAPi]
 QED
 
 (* What SCCP does to one instruction, as the restore carry reads it. *)
