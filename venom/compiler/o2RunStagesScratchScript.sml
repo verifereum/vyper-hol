@@ -1747,6 +1747,23 @@ Proof
   cheat
 QED
 
+(* The operand of an ISZERO is no stale word wherever its output is available:
+   taint_ok says it at the ISZERO's own step, and in SSA form nothing on the way
+   from there writes the operand again. *)
+Theorem ao_iszero_operand_taint:
+  EVERY (\fn. wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn) C.ctx_functions /\
+  ptr_discipline_of F o2_ptr_ok lo C vs /\
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s) vs C
+    stk PG G tn fn i s ==>
+  fn_boundary fn
+    (\v. !d op.
+       MEM d (fn_insts fn) /\ d.inst_opcode = ISZERO /\
+       d.inst_operands = [op] /\ d.inst_outputs = [v] ==>
+       op_taint tn op = {}) s
+Proof
+  cheat
+QED
+
 (* The root of a chain is no stale word at a reached use of the chain's end:
    the chain's first ISZERO read it. *)
 Theorem ao_chain_root_taint:

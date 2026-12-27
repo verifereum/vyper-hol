@@ -168,10 +168,3 @@ Theorem gas_slot_example_one_unused:
 Proof
   cheat
 QED
-
-(* The count bound for n.  A position of the relation is a reading of the
-   source call, so n has to cover the source's reads at every filling.  One n
-   does for a given call: with that many readings no run asks for another.
-   The error is the one next_gas_reading raises on an empty list. *)
-
-(* The same count bound for the constructor run of a deployment. *)
