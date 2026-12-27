@@ -10,7 +10,7 @@ Ancestors
   vyperTypeContractModes[qualified]
   vyperTypeInitialState vyperTypeInvariants vyperDeployConstantsFoldMods
   vfmState vfmExecution vfmRunCall vfmTotalBalance callTrace
-  e2eCodeFrame vyperLinkedRuntimeImmutables alist finite_map
+  vfmCodeFrame[ignore_grammar] vyperLinkedRuntimeImmutables alist finite_map
 
 Definition call_ready_mods_def:
   call_ready_mods mods exps runtime_bc am a <=>
