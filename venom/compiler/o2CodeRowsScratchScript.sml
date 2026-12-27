@@ -1457,44 +1457,6 @@ Proof
     fs[ao_fn_inst_ids_distinct_alt, EVERY_MAP, MAP_MAP_o, combinTheory.o_DEF, ao_handle_offset_inst_shape]) >> simp[]
 QED
 
-(* RETIRED: the statement applies ao_cmp_flip_function_supply with its old arguments.
-Theorem ao_arity_comparators[local]:
-  fn_inst_ids_distinct f /\ EVERY (arity_origin source) (fn_insts f) /\
-  ao_cmp_flip_function_supply (dfg_build_function f) s f = (g,t) ==>
-  EVERY (arity_origin source) (fn_insts g)
-Proof
-  strip_tac >>
-  Cases_on `ao_cmp_flip_scan (dfg_build_function f) (fn_insts f)` >>
-  PairCases_on `r` >>
-  rename1 `ao_cmp_flip_scan _ _ = (flips,removes,inserts)` >>
-  fs[ao_cmp_flip_function_supply_def] >>
-  Cases_on `NULL flips` >> gvs[] >>
-  Cases_on `ao_name_inserts_supply s inserts` >>
-  gvs[ao_cmp_flip_apply_fn_insts] >>
-  drule_all_then strip_assume_tac ao_cmp_flip_scan_lookup_safety >>
-  rename1 `ao_name_inserts_supply s inserts = (named,t)` >>
-  simp_tac bool_ss [EVERY_MEM, MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
-  map_every qx_gen_tac [`j`,`i`] >> strip_tac >> disch_tac >>
-  `j = i` by
-    (Cases_on `ALOOKUP flips i.inst_id`
-     >- (fs[ao_cmp_flip_apply_inst_def] >>
-         Cases_on `MEM i.inst_id removes` >> gvs[] >>
-         Cases_on `ALOOKUP named i.inst_id` >> gvs[] >>
-         rename1 `ALOOKUP named i.inst_id = SOME entry` >>
-         PairCases_on `entry` >> gvs[] >>
-         rename1 `ALOOKUP named i.inst_id = SOME (v,id,z)` >>
-         `?c. MEM (i.inst_id,v,c) inserts` by metis_tac[ALOOKUP_MEM, ao_cmp_named_origin] >>
-         fs[ao_fn_inst_ids_distinct_alt] >>
-         drule_all ao_cmp_insert_lookup_cert >> simp[]) >>
-     rename1 `ALOOKUP flips i.inst_id = SOME flip_spec` >>
-     PairCases_on `flip_spec` >>
-     rename1 `ALOOKUP flips i.inst_id = SOME (opc,w,arg)` >>
-     `is_comparator opc` by metis_tac[] >>
-     gvs[ao_cmp_flip_apply_inst_def, is_comparator_def]) >>
-  gvs[EVERY_MEM]
-QED
-*)
-
 Theorem ao_arity_post[local]:
   EVERY (arity_origin source) (fn_insts f) ==>
   EVERY (arity_origin source) (fn_insts (ao_post_flip_cmp_function f))
@@ -1509,39 +1471,6 @@ Proof
   fs[]
 QED
 
-(* TEMPORARILY CHEATED - the proof predates the ordered AlgebraicOptimization definition
-Proof
-  strip_tac >>
-  drule fn_pass_step_input_covers_fn >> strip_tac >>
-  `wf_function f /\ fn_inst_wf f /\ fn_shape_ok_at ShapeO2 f` by fs[o1_fn_shape_at_def] >>
-  `EVERY o2_label_positions_ok (fn_insts f)` by
-    fs[fn_shape_ok_at_def, inst_shape_ok_at_def, EVERY_MEM] >>
-  `?t. ao_transform_function_supply s f = (out.fpo_function,t)` by
-    (Cases_on `ao_transform_function_supply s f` >>
-     gvs[fn_pass_step_def, execute_configured_fn_pass_def, fn_pass_output_def]) >>
-  qabbrev_tac `f0 = f with fn_blocks := MAP (\bb. bb with bb_instructions :=
-    MAP ao_handle_offset_inst bb.bb_instructions) f.fn_blocks` >>
-  Cases_on `ao_transform_blocks_supply (dfg_build_function f0) (range_analyze f0)
-    (ao_compute_fn_iszero_targets f0) s f0.fn_blocks` >>
-  rename1 `ao_transform_blocks_supply _ _ _ _ _ = (bbs,s1)` >>
-  qabbrev_tac `mid = f0 with fn_blocks := bbs` >>
-  Cases_on `ao_cmp_flip_function_supply (dfg_build_function mid) s1 mid` >>
-  rename1 `ao_cmp_flip_function_supply _ _ mid = (cmp,s2)` >>
-  `out.fpo_function = ao_post_flip_cmp_function cmp` by gvs[ao_transform_function_supply_def] >>
-  `fn_inst_ids_distinct mid` by
-    (mp_tac (Q.SPECL [`f`, `f0`, `s`, `bbs`, `s1`, `mid`]
-        ao_main_function_wf_and_bound) >>
-     simp[Abbr `f0`, Abbr `mid`, wf_function_def]) >>
-  `EVERY (arity_origin f) (fn_insts mid)` by
-    (mp_tac (Q.INST [`t` |-> `s1`] ao_arity_main) >>
-     simp[Abbr `f0`, Abbr `mid`, fn_insts_def]) >>
-  mp_tac (Q.INST [`f` |-> `cmp`, `source` |-> `f`] ao_arity_post) >>
-  impl_tac
-  >- (mp_tac (Q.INST [`f` |-> `mid`, `g` |-> `cmp`, `s` |-> `s1`,
-                     `t` |-> `s2`, `source` |-> `f`] ao_arity_comparators) >> simp[]) >>
-  simp[]
-QED
-*)
 Theorem ao_step_arity[local]:
   o1_fn_shape_at ShapeO2 C f /\
   fn_pass_step rp (CFP_Simple VP_AlgebraicOptimization) observed s f out ==>

@@ -2529,66 +2529,6 @@ QED
    wf_ssa is the row's (R8), ir_supply_covers_fn the step's.
    ir_supply_inst_ok sp is the stage's step clause at 48, owed there by
    o2_schedule_stages_supply. *)
-(* TEMPORARILY CHEATED - the proof predates the ordered AlgebraicOptimization definition
-Proof
-  strip_tac >>
-  qabbrev_tac `X = stretch_ctx C form 47 g` >>
-  qabbrev_tac `Y = stretch_ctx C form 48 g` >>
-  qabbrev_tac `f = form 47 g` >>
-  qabbrev_tac `h = form 48 g` >>
-  qabbrev_tac `R = \nm. list_precedes nm g names` >>
-  drule fn_pass_step_input_covers_fn >> strip_tac >>
-  `ao_transform_function_supply sp f = (h,out.fpo_supply)` by
-    (fs[fn_pass_step_def, execute_configured_fn_pass_def] >>
-     Cases_on `ao_transform_function_supply sp f` >> gvs[fn_pass_output_def]) >>
-  `ctx_agree R X Y` by
-    (simp[Abbr `R`, Abbr `X`, Abbr `Y`] >> metis_tac[stretch_scope_agree]) >>
-  `wf_function f /\ fn_inst_wf f /\ EVERY o2_label_positions_ok (fn_insts f)` by
-    fs[o1_fn_shape_at_def, fn_shape_ok_at_def, inst_shape_ok_at_def, EVERY_MEM] >>
-  `o2_fn_row 47 f /\ wf_ssa f` by fs[o2_fn_row_djmp_inv_def, o2_fn_row_def] >>
-  `EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts h)` by
-    metis_tac[o2_walk_step_memtop_absent, EVAL ``MEM (CFP_Simple VP_AlgebraicOptimization) o2_fn_passes``] >>
-  `!nm. MEM nm (fn_invoke_targets h) ==> MEM nm (fn_invoke_targets f)` by
-    gvs[fn_pass_step_def, introduces_no_invoke_edges_def, fn_invoke_targets_def,
-        EVERY_MEM] >>
-  `fn_calls_within R h` by
-    (fs[fn_calls_within_def, inst_calls_within_def, EVERY_MEM] >>
-     rpt strip_tac >> rename1 `decode_invoke j = SOME (nm,ops)` >>
-     `MEM nm (fn_invoke_targets h)` by
-       (simp[fn_invoke_targets_def, fcg_scan_function_def] >>
-        metis_tac[ld_invoke_target_member]) >>
-     `?i rest. MEM i (fn_insts f) /\ i.inst_opcode = INVOKE /\
-        i.inst_operands = Label nm :: rest` by
-       metis_tac[fn_invoke_targets_def, fcg_scan_function_def,
-                 fcgBridgeTheory.mem_get_invoke_targets] >>
-     `decode_invoke i = SOME (nm,rest)` by simp[decode_invoke_def] >>
-     metis_tac[]) >>
-  `fn_entry_label h = fn_entry_label f` by metis_tac[ao_supply_entry] >>
-  irule stretch_fixed_same_fuel >> simp[] >> rpt conj_tac
-  >- (rpt gen_tac >> strip_tac >>
-      `fn_entry_state f (s with vs_gas_readings := rs)` by fs[fn_entry_state_def] >>
-      `!fuel. gas_prefix (LENGTH (gas_events_blocks fuel X f s)) rs =
-              gas_prefix (LENGTH (gas_events_blocks fuel X f s)) s.vs_gas_readings` by
-        fs[gas_event_pad_no_deletions] >>
-      `!fuel. gas_events_blocks fuel X f (s with vs_gas_readings := rs) =
-              gas_events_blocks fuel X f s` by metis_tac[gas_events_blocks_prefix_equal] >>
-      `!fuel. ?extra. gas_events_blocks fuel X h (s with vs_gas_readings := rs) =
-              gas_events_blocks fuel X f s ++ extra /\
-         ((?ir u. run_blocks fuel X f (s with vs_gas_readings := rs) = IntRet ir u) \/
-          (?u. run_blocks fuel X f (s with vs_gas_readings := rs) = Halt u) ==>
-          extra = [])` by metis_tac[ao_entry_gas_events] >>
-      conj_tac >- (
-        gen_tac >> disch_tac >>
-        first_x_assum (qspec_then `fuel` strip_assume_tac) >>
-        mp_tac (Q.INST [`C` |-> `X`, `fn` |-> `f`, `gs` |-> `rs`] gas_blocks_prefix_result) >>
-        impl_tac >- first_assum MATCH_ACCEPT_TAC >> strip_tac >>
-        Cases_on `run_blocks fuel X f (s with vs_gas_readings := rs)` >>
-        gvs[lift_result_def]) >>
-      metis_tac[])
-  >- (qexists_tac `UNIV` >> metis_tac[ao_entry_result_equiv]) >>
-  qexists_tac `R` >> simp[]
-QED
-*)
 Theorem mid_ao48_fixed_filling:
   MEM g (ctx_fn_names C) /\
   lookup_function g (stretch_ctx C form 47 g).ctx_functions = SOME (form 47 g) /\
