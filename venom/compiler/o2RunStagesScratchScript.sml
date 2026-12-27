@@ -2555,6 +2555,183 @@ Proof
   simp[]
 QED
 
+Triviality ao_pull_block_jump:
+  ^ao_in /\ ^ao_pull_at /\
+  is_terminator i'.inst_opcode /\ step_inst fuel C' i' t = OK t' /\
+  ~t'.vs_halted /\ ao_djmp_source_steps C i s ==>
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ all_reachable fn /\
+  is_terminator i.inst_opcode /\
+  ?rs s0 truthy flipped g supply cs n fuel0 s'.
+    o1ContractSimplifyCfgSrcFrame$scfg_root_history C stk rs fn s0 /\
+    fn_entry_state fn s0 /\ frame_reach C fn s0 i s /\
+    ao_fn_image C fn s0 fn' truthy flipped g supply cs /\
+    step_inst fuel0 C i s = OK s' /\ ~s'.vs_halted /\ 1 <= fuel0 /\
+    ao_source_prefix C (ao_offset_function fn) s0 n fuel0 T s' /\
+    ao_same_frame s' t' /\
+    (!x. MEM x (fn_ir_vars (ao_offset_function fn)) ==>
+      ao_value_rel truthy flipped x (lookup_var x s') (lookup_var x t'))
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_assum `ao_pull_pair _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [ao_pull_pair_def]) >>
+  qabbrev_tac `f0 = ao_offset_function fn` >>
+  qabbrev_tac `c = front ++ m::post` >>
+  `(?b. lookup_block s.vs_current_bb g.fn_blocks = SOME b /\
+        b.bb_instructions = FLAT (cs s.vs_current_bb)) /\
+    ao_place C f0 s0 (ao_value_rel truthy flipped) bb (ao_handle_offset_inst i) c` by
+    (mp_tac (SIMP_RULE (srw_ss()) [] (Q.INST [`lbl` |-> `s.vs_current_bb`,
+       `idx` |-> `s.vs_inst_idx`, `c` |-> `c`, `fn` |-> `fn`, `i` |-> `i`,
+       `s0` |-> `s0`, `truthy` |-> `truthy`, `flipped` |-> `flipped`,
+       `g` |-> `g`, `supply` |-> `supply`, `cs` |-> `cs`, `bb` |-> `bb`, `fn'` |-> `fn'`]
+       ao_pull_current_chunk)) >>
+     impl_tac >- (rpt conj_tac >> simp[Abbr `c`] >> first_assum ACCEPT_TAC) >>
+     simp[Abbr `f0`]) >>
+  `is_terminator m.inst_opcode` by
+    (qpat_assum `i' = ao_post_flip_cmp_inst m` SUBST_ALL_TAC >>
+     fs[algebraicOptShapeProofsTheory.ao_post_flip_cmp_inst_shape]) >>
+  `front = [] /\ post = []` by
+    (qpat_assum `ao_place C f0 _ _ _ _ _`
+       (fn place => let
+          val facts = PURE_REWRITE_RULE [algebraicOptFoldStepScratchTheory.ao_place_def] place
+        in mp_tac (cj 5 facts) >> mp_tac (cj 4 facts) end) >>
+     Cases_on `front` >> simp[Abbr `c`, EVERY_MEM]) >>
+  `c = [m] /\ t = t0` by fs[Abbr `c`, algebraicOptCmpChunkProofsTheory.ao_cmp_exec_chunk_def] >>
+  `MEM fn C.ctx_functions /\ active_inst fn i s` by
+    (drule frame_reachable_while_unrestricted >> strip_tac >>
+     drule frame_reachable_functions_member >> strip_tac >>
+     drule o1LowerDloadGhostTheory.frame_reachable_active_inst >> simp[]) >>
+  `o1_fn_shape_at ShapeO2 C fn /\ o2_fn_row_djmp_inv j fn` by
+    (qpat_assum `o1_ctx_shape_at ShapeO2 C`
+       (mp_tac o Q.SPEC `fn` o cj 3 o PURE_REWRITE_RULE [o1_ctx_shape_at_def, EVERY_MEM]) >>
+     qpat_assum `EVERY (o2_fn_row_djmp_inv j) C.ctx_functions`
+       (mp_tac o Q.SPEC `fn` o PURE_REWRITE_RULE [EVERY_MEM]) >> simp[]) >>
+  `wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ all_reachable fn /\
+   EVERY o2_label_positions_ok (fn_insts fn)` by
+    (qpat_x_assum `MEM j [4;15]`
+       (strip_assume_tac o SIMP_RULE bool_ss [MEM]) >>
+     drule o1_fn_shape_at_o2_label_positions_ok >>
+     qpat_assum `o1_fn_shape_at ShapeO2 C fn`
+       (mp_tac o PURE_REWRITE_RULE [o1_fn_shape_at_def]) >>
+     qpat_assum `o2_fn_row_djmp_inv j fn`
+       (mp_tac o PURE_REWRITE_RULE [o2_fn_row_djmp_inv_def, o2_fn_row_def]) >> simp[]) >>
+  `MEM i (fn_insts fn)` by (drule active_inst_mem_fn_insts >> simp[]) >>
+  `is_terminator i.inst_opcode /\ inst_wf i /\ o2_label_positions_ok i` by
+    (conj_tac >-
+       (qpat_assum `ao_place C f0 _ _ _ _ _`
+          (mp_tac o cj 4 o PURE_REWRITE_RULE [algebraicOptFoldStepScratchTheory.ao_place_def]) >>
+        simp[algebraicOptShapeProofsTheory.ao_handle_offset_inst_shape]) >>
+     drule venomFnInstsProofsTheory.fn_insts_mem_block >> strip_tac >>
+     qpat_assum `fn_inst_wf fn` (mp_tac o PURE_REWRITE_RULE [fn_inst_wf_def]) >>
+     qpat_assum `EVERY o2_label_positions_ok (fn_insts fn)`
+       (mp_tac o Q.SPEC `i` o PURE_REWRITE_RULE [EVERY_MEM]) >>
+     simp[] >> metis_tac[]) >>
+  `fn_entry_state fn s0` by
+    (qpat_assum `scfg_root_history C stk rs fn s0`
+       (mp_tac o MATCH_MP o1ContractSimplifyCfgSrcFrameTheory.scfg_root_history_entry) >> simp[]) >>
+  `!v. MEM (Var v) i.inst_operands ==> v IN FDOM s.vs_vars` by
+    (gen_tac >> disch_tac >>
+     mp_tac (Q.INST [`ctx` |-> `C`, `inst` |-> `i`, `st` |-> `s`]
+       o1ContractSueTheory.sue_frame_reach_operand_defined) >>
+     simp[is_terminator_not_phi]) >>
+  drule_all ao_frame_source_prefix >> disch_then (qspec_then `1` mp_tac) >>
+  disch_then (qx_choosel_then [`n`, `fuel0`] strip_assume_tac) >>
+  `ao_source_prefix C f0 s0 n fuel0 F s` by
+    simp[Abbr `f0`, algebraicOptFoldStepScratchTheory.ao_offset_source_prefix] >>
+  mp_tac (Q.INST [`k` |-> `fuel0`, `R` |-> `ao_value_rel truthy flipped`]
+      ao_pull_aligned_jump) >>
+  impl_tac >- (qpat_assum `c = [m]` (SUBST1_TAC o SYM) >>
+               simp[Abbr `f0`]) >>
+  disch_then strip_assume_tac >>
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  qexistsl_tac [`rs`, `s0`, `truthy`, `flipped`, `g`, `supply`, `cs`,
+    `n`, `fuel0`, `s'`] >> simp[Abbr `f0`] >> rpt conj_tac >> first_assum ACCEPT_TAC
+QED
+
+Triviality ao_pull_post_flip_phis:
+  !insts. eval_phis t (MAP ao_post_flip_cmp_inst insts) = eval_phis t insts /\
+          phi_prefix_length (MAP ao_post_flip_cmp_inst insts) = phi_prefix_length insts
+Proof
+  Induct >> simp[eval_phis_def, phi_prefix_length_def,
+    algebraicOptShapeProofsTheory.ao_post_flip_cmp_inst_shape,
+    algebraicOptEntryScratchTheory.ao_post_flip_event_opcodes]
+QED
+
+Triviality ao_pull_enter_aligned:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ all_reachable fn /\
+  ao_fn_image C fn s0 fn' truthy flipped g supply cs /\
+  ao_source_prefix C (ao_offset_function fn) s0 n (SUC k) T s' /\
+  ao_same_frame s' t' /\
+  (!x. MEM x (fn_ir_vars (ao_offset_function fn)) ==>
+    ao_value_rel truthy flipped x (lookup_var x s') (lookup_var x t')) /\
+  fn_entry_state fn s0 /\ frame_reach C fn s0 i s /\
+  is_terminator i.inst_opcode /\ step_inst (SUC k) C i s = OK s' /\
+  ~s'.vs_halted /\ enters_block fn' t' t1 ==>
+  ?b0 b bs p q.
+    lookup_block s'.vs_current_bb fn.fn_blocks = SOME bs /\
+    lookup_block s'.vs_current_bb (ao_offset_function fn).fn_blocks = SOME b0 /\
+    lookup_block s'.vs_current_bb g.fn_blocks = SOME b /\
+    b0.bb_instructions = MAP ao_handle_offset_inst bs.bb_instructions /\
+    b.bb_instructions = FLAT (cs s'.vs_current_bb) /\
+    eval_phis s' bs.bb_instructions = OK p /\
+    t1 = q with vs_inst_idx := phi_prefix_length bs.bb_instructions /\
+    ao_same_frame p q /\
+    (!x. MEM x (fn_ir_vars (ao_offset_function fn)) ==>
+      ao_value_rel truthy flipped x (lookup_var x p) (lookup_var x q))
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qabbrev_tac `f0 = ao_offset_function fn` >>
+  `wf_function f0 /\ wf_ssa f0 /\ fn_inst_wf f0 /\ all_reachable f0` by
+    (rpt conj_tac >> simp[Abbr `f0`] >>
+     metis_tac[algebraicOptOffsetProofsTheory.ao_offset_function_well_formed,
+               algebraicOptOffsetProofsTheory.ao_offset_function_ssa,
+               algebraicOptMainShapeProofsTheory.ao_offset_function_inst_wf,
+               algebraicOptOffsetProofsTheory.ao_offset_all_reachable]) >>
+  `s'.vs_current_bb = t'.vs_current_bb` by
+    (qpat_assum `ao_same_frame s' t'`
+       (mp_tac o cj 2 o PURE_REWRITE_RULE
+          [algebraicOptFoldStepScratchTheory.ao_same_frame_def, state_equiv_def]) >> simp[]) >>
+  qpat_x_assum `enters_block fn' t' t1`
+    (strip_assume_tac o PURE_REWRITE_RULE [enters_block_def]) >>
+  rename1 `lookup_block t'.vs_current_bb fn'.fn_blocks = SOME bt` >>
+  `?b. lookup_block s'.vs_current_bb g.fn_blocks = SOME b /\
+       bt = b with bb_instructions := MAP ao_post_flip_cmp_inst b.bb_instructions` by
+    (qpat_x_assum `lookup_block _ fn'.fn_blocks = SOME bt` mp_tac >>
+     Cases_on `lookup_block t'.vs_current_bb g.fn_blocks` >>
+     simp[algebraicOptDefsTheory.ao_post_flip_cmp_function_def,
+          passSimulationPropsTheory.lookup_block_map]) >>
+  `?b0. lookup_block s'.vs_current_bb f0.fn_blocks = SOME b0` by
+    (mp_tac (Q.SPECL [`f0.fn_blocks`, `g.fn_blocks`,
+       `\(b0:basic_block) (b:basic_block). b.bb_label = b0.bb_label`, `s'.vs_current_bb`]
+       branchOptCheckProofsTheory.lookup_block_LIST_REL) >>
+     impl_tac >-
+       (qpat_assum `ao_place_inv C f0 s0 truthy flipped [] g supply`
+          (strip_assume_tac o PURE_REWRITE_RULE
+            [algebraicOptFoldStepScratchTheory.ao_place_inv_def,
+             algebraicOptFoldStepScratchTheory.ao_fold_shape_def]) >> simp[]) >>
+     Cases_on `lookup_block s'.vs_current_bb f0.fn_blocks` >> simp[]) >>
+  `?bs. lookup_block s'.vs_current_bb fn.fn_blocks = SOME bs /\
+        b0 = bs with bb_instructions := MAP ao_handle_offset_inst bs.bb_instructions` by
+    (qpat_x_assum `lookup_block _ f0.fn_blocks = SOME b0` mp_tac >>
+     Cases_on `lookup_block t'.vs_current_bb fn.fn_blocks` >>
+     simp[Abbr `f0`, passSimulationPropsTheory.lookup_block_map]) >>
+  mp_tac (Q.INST [`f` |-> `fn`, `fuel` |-> `SUC k`, `bb` |-> `bs`]
+    ao_source_phis_defined) >>
+  impl_tac >- simp[] >> disch_then (qx_choose_then `p` assume_tac) >>
+  `eval_phis s' b0.bb_instructions = OK p` by
+    simp[algebraicOptOffsetProofsTheory.ao_offset_eval_phis] >>
+  mp_tac (SIMP_RULE (srw_ss()) [] (Q.INST [`ctx` |-> `C`, `s` |-> `s'`,
+      `t` |-> `t'`, `rest` |-> `[]`] algebraicOptFoldStepScratchTheory.ao_place_inv_block_step)) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `?q. eval_phis t' b.bb_instructions = OK q /\ ao_same_frame p q /\
+       (!x. MEM x (fn_ir_vars f0) ==>
+         ao_value_rel truthy flipped x (lookup_var x p) (lookup_var x q))` by
+    (qpat_assum `!p. eval_phis s' b0.bb_instructions = OK p ==> _`
+       (qspec_then `p` mp_tac) >> simp[]) >>
+  qexistsl_tac [`b0`, `b`, `bs`, `p`, `q`] >>
+  fs[ao_pull_post_flip_phis, algebraicOptOffsetProofsTheory.ao_offset_phi_prefix]
+QED
+
 Theorem ao_pull_matched_block:
   ^ao_in /\ ^ao_pull_at /\ i'.inst_id = i.inst_id /\
   is_terminator i'.inst_opcode /\ step_inst fuel C' i' t = OK t' /\

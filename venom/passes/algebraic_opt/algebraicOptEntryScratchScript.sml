@@ -1576,7 +1576,7 @@ Proof
   simp[]
 QED
 
-Triviality ao_post_flip_event_opcodes:
+Theorem ao_post_flip_event_opcodes:
   ((ao_post_flip_cmp_inst i).inst_opcode = INVOKE <=> i.inst_opcode = INVOKE) /\
   ((ao_post_flip_cmp_inst i).inst_opcode = GAS <=> i.inst_opcode = GAS) /\
   ((i.inst_opcode = GAS \/ i.inst_opcode = INVOKE \/ i.inst_opcode = PHI) ==>
