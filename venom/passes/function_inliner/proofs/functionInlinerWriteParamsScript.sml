@@ -19,7 +19,24 @@ Theorem call_rank_bounded:
                        MEM callee (ctx_fn_names C) ==> r callee < r caller) /\
       (!nm. MEM nm (ctx_fn_names C) ==> r nm < LENGTH C.ctx_functions)
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  qexists_tac `\nm. CARD (set (FILTER (\x. rank x < rank nm) (ctx_fn_names C)))` >>
+  BETA_TAC >> conj_tac
+  >- (rpt strip_tac >> irule pred_setTheory.CARD_PSUBSET >>
+      simp[pred_setTheory.PSUBSET_MEMBER, pred_setTheory.SUBSET_DEF, MEM_FILTER] >>
+      conj_tac >- metis_tac[arithmeticTheory.LESS_TRANS] >>
+      qexists_tac `callee` >> fs[] >>
+      metis_tac[]) >>
+  rpt strip_tac >>
+  `CARD (set (FILTER (\x. rank x < rank nm) (ctx_fn_names C))) <
+   CARD (set (ctx_fn_names C))` by
+    (irule pred_setTheory.CARD_PSUBSET >>
+     simp[pred_setTheory.PSUBSET_MEMBER, pred_setTheory.SUBSET_DEF, MEM_FILTER] >>
+     qexists_tac `nm` >> simp[]) >>
+  `CARD (set (ctx_fn_names C)) <= LENGTH C.ctx_functions` by
+    (`LENGTH (ctx_fn_names C) = LENGTH C.ctx_functions` by simp[ctx_fn_names_def] >>
+     metis_tac[CARD_LIST_TO_SET]) >>
+  decide_tac
 QED
 
 (* One more round changes no lookup.  From call_rank_bounded: after n rounds
