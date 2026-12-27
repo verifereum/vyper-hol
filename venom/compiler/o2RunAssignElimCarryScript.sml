@@ -591,6 +591,16 @@ Proof
   simp[Abbr`t2`]
 QED
 
+Theorem keep2_common_phi_update:
+  keep2_ghosts fn fn' G tn G' tn' /\
+  (!v. MEM v outs ==> MEM v (fn_ir_vars fn) /\ MEM v (fn_ir_vars fn')) ==>
+  keep2_ghosts fn fn' (set_prov G outs p) (tn with t_var := set_var_taint tn.t_var outs m)
+    (set_prov G' outs p) (tn' with t_var := set_var_taint tn'.t_var outs m)
+Proof
+  simp[keep2_ghosts_def,FLOOKUP_set_prov,FLOOKUP_set_var_taint,op_taint_def,var_taint_def] >>
+  rpt strip_tac >> Cases_on `MEM v outs` >> gvs[] >> metis_tac[]
+QED
+
 Theorem ae_same_phi_update:
   keep2_ghosts fn fn' G tn G' tn' /\
   (!v. MEM v (fn_ir_vars fn') ==> MEM v (fn_ir_vars fn)) /\
@@ -598,8 +608,7 @@ Theorem ae_same_phi_update:
   keep2_ghosts fn fn' (set_prov G outs p) (tn with t_var := set_var_taint tn.t_var outs m)
     (set_prov G' outs p) (tn' with t_var := set_var_taint tn'.t_var outs m)
 Proof
-  simp[keep2_ghosts_def,FLOOKUP_set_prov,FLOOKUP_set_var_taint] >>
-  rpt strip_tac >> Cases_on `MEM v outs` >> gvs[] >> metis_tac[]
+  metis_tac[keep2_common_phi_update]
 QED
 
 Theorem ae_phi_operand_ghost:
@@ -613,12 +622,11 @@ Proof
   fs[keep2_ghosts_def] >> metis_tac[venomExecProofsTheory.resolve_phi_MEM_el]
 QED
 
-Theorem ae_same_phi_ghosts[local]:
+Theorem keep2_common_phi_ghosts:
   !xs. keep2_ghosts fn fn' G tn G' tn' /\
-  (!v. MEM v (fn_ir_vars fn') ==> MEM v (fn_ir_vars fn)) /\
   (!i. MEM i xs /\ i.inst_opcode = PHI ==>
     (!v. MEM (Var v) i.inst_operands ==> MEM v (fn_ir_vars fn) /\ MEM v (fn_ir_vars fn')) /\
-    (!v. MEM v i.inst_outputs ==> MEM v (fn_ir_vars fn'))) ==>
+    (!v. MEM v i.inst_outputs ==> MEM v (fn_ir_vars fn) /\ MEM v (fn_ir_vars fn'))) ==>
   keep2_ghosts fn fn' (phis_prov prev G xs) (tn with t_var := phis_taint prev tn xs)
     (phis_prov prev G' xs) (tn' with t_var := phis_taint prev tn' xs)
 Proof
@@ -629,13 +637,24 @@ Proof
     (irule ae_phi_operand_ghost >> metis_tac[]) >>
   `keep2_ghosts fn fn' (phis_prov prev G xs) (tn with t_var := phis_taint prev tn xs)
     (phis_prov prev G' xs) (tn' with t_var := phis_taint prev tn' xs)` by metis_tac[] >>
-  `!v. MEM v h.inst_outputs ==> MEM v (fn_ir_vars fn')` by metis_tac[] >>
+  `!v. MEM v h.inst_outputs ==> MEM v (fn_ir_vars fn) /\ MEM v (fn_ir_vars fn')` by metis_tac[] >>
   qpat_assum `keep2_ghosts fn fn' (phis_prov prev G xs) _ _ _`
-    (fn th => qpat_assum `!v. MEM v (fn_ir_vars fn') ==> MEM v (fn_ir_vars fn)`
-      (fn sub => qpat_assum `!v. MEM v h.inst_outputs ==> MEM v (fn_ir_vars fn')`
+    (fn th => qpat_assum `!v. MEM v h.inst_outputs ==> MEM v (fn_ir_vars fn) /\ MEM v (fn_ir_vars fn')`
         (mp_tac o Q.INST [`p` |-> `phi_prov prev G h`,`m` |-> `phi_taint prev tn h`] o
-         MATCH_MP ae_same_phi_update o CONJ th o CONJ sub))) >>
+         MATCH_MP keep2_common_phi_update o CONJ th)) >>
   simp[]
+QED
+
+Theorem ae_same_phi_ghosts[local]:
+  !xs. keep2_ghosts fn fn' G tn G' tn' /\
+  (!v. MEM v (fn_ir_vars fn') ==> MEM v (fn_ir_vars fn)) /\
+  (!i. MEM i xs /\ i.inst_opcode = PHI ==>
+    (!v. MEM (Var v) i.inst_operands ==> MEM v (fn_ir_vars fn) /\ MEM v (fn_ir_vars fn')) /\
+    (!v. MEM v i.inst_outputs ==> MEM v (fn_ir_vars fn'))) ==>
+  keep2_ghosts fn fn' (phis_prov prev G xs) (tn with t_var := phis_taint prev tn xs)
+    (phis_prov prev G' xs) (tn' with t_var := phis_taint prev tn' xs)
+Proof
+  metis_tac[keep2_common_phi_ghosts]
 QED
 
 Theorem ae_phi_take[local]:
