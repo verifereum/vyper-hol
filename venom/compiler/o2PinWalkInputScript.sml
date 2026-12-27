@@ -37,7 +37,7 @@ val walk_input_result =
     subst [``pre_supply:ir_supply`` |-> ``supply:ir_supply``] result
   end
 
-Triviality o2_pin_walk_ready:
+Theorem o2_pin_walk_ready:
   (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
    else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit /\
   check_contract deploy layouts addr mods = SOME art /\ unit_wf unit /\
@@ -94,7 +94,7 @@ val disjoint_invokes =
     List.last (strip_conj premises)
   end
 
-Triviality o2_pin_walk_forwarded:
+Theorem o2_pin_walk_forwarded:
   (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
    else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit /\
   check_contract deploy layouts addr mods = SOME art /\
@@ -152,7 +152,7 @@ Proof
   conj_tac >> rpt strip_tac >> metis_tac[]
 QED
 
-Triviality o2_pin_walk_invokes_disjoint:
+Theorem o2_pin_walk_invokes_disjoint:
   (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
    else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit /\
   check_contract deploy layouts addr mods = SOME art /\
