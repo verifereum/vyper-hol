@@ -9,7 +9,7 @@ Ancestors
   e2eDefs[qualified,ignore_grammar]
   e2eModsDeployed e2eModsDefs e2eDeployThenCall
   e2eTransactionHistory e2eTransactionDeployed compileUnit callTrace frameOutcome
-  e2eBlockRun e2eBlockHistory
+  e2eBlockHistory vfmBlockRun vfmBlockFrame
   vfmState vfmContext vfmConstants vfmExecution vfmExecutionProp
   vfmTotalBalance vfmSystemContracts vyperInterpreter
 

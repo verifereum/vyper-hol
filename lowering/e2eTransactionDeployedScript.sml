@@ -7,7 +7,7 @@ Ancestors
   e2eTransactionBoundary e2eTransactionEntry linkedCallWorldFrame linkedCallWorldStorage
   compileUnit linkedCompilePhases codegenAsmProgOk asmCodePrefix asmOptimizer
   vfmState vfmContext vfmExecution vfmExecutionProp vfmAccountDeletion
-  vfmRunCall vfmContextLength vfmTotalBalance finite_set
+  vfmRunCall vfmContextLength vfmTotalBalance vfmTransactionFrame finite_set
   frameOutcome callTrace
   vyperInterpreter vyperContext vyperStorageFootprint vyperStorageBackend
   vyperLookupStorage vyperStorage

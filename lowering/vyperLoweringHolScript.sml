@@ -24,7 +24,7 @@ Ancestors
   o2UntiedResult[qualified,ignore_grammar]
   e2eO2StaticExit[qualified,ignore_grammar]
   o2StaticShadowRow[qualified,ignore_grammar]
-  e2eCodeFrame ownSymSrcUnit
+  vfmCodeFrame[ignore_grammar] ownSymSrcUnit
   e2eCallTraceBound
   e2eTransactionBoundary
   (* definitions *)

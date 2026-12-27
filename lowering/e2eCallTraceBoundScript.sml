@@ -2,7 +2,7 @@ Theory e2eCallTraceBound
 Ancestors
   arithmetic list option pair sum relation callTrace
   vfmExecution vfmExecutionProp vfmDecreasesGas vfmAccountFrame
-  e2eTransactionBoundary
+  vfmTransactionFrame[ignore_grammar]
 
 Theorem step_unused_gas[local]:
   s.contexts <> [] /\ step s = (r, s') ==>
