@@ -1,6 +1,7 @@
 (*
- * Scratch statement: the gas link of a call that is not static, the half of
- * the first O2 top that reads events.  STATED, NOT PROVED.
+ * Scratch: the premises of the gas link of a call that is not static, the
+ * half of the first O2 top that reads events.  The link itself,
+ * o2_call_gas_link_idle_fwd, is in o2CallSimLinkScratch.
  *
  * vyper_call_correct_mods_o2 splits on txp.is_static.
  * o2_static_call_gas_link_idle_fwd is the static half.  This is the other
@@ -132,20 +133,6 @@ Proof
   qexistsl [`func`,`shadow_func`] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
   qexistsl [`res`,`am'`,`rqs`,`obs`] >> conj_tac >- first_assum ACCEPT_TAC >>
   qexists_tac `exit` >> rpt conj_tac >> first_assum ACCEPT_TAC
-QED
-
-Theorem o2_call_gas_link_idle_fwd:
-  ^(gen_all ``^premises /\ ^storage_everywhere ==>
-  gas_readings_mask_rel (gas_readings es)
-    (\gs. call_storage_ok am txp (MAP SND (call_trace es)) gs ==>
-       ?vs marks tail.
-         gs = gas_explicit marks vs.vs_gas_readings ++ tail /\
-         raw_variant fmp vs vs0 /\
-         (?shadow_ctx. source_unit_execution_correct_with_mods shadow_ctx
-            marks mods exps ret am txp unit vs) /\
-         call_result_rel_at_mods gs mods exps am txp es r es')``)
-Proof
-  cheat
 QED
 
 (* call_result_rel_from_readings_mods over gas_readings_mask_rel and the untied
