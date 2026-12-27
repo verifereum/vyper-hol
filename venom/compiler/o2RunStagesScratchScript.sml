@@ -3281,14 +3281,6 @@ Proof
   cheat
 QED
 
-Theorem ao_pull_alloc_bound:
-  ^ao_in /\
-  ao_pull_pair C C' stk PG G tn fn i s stk' PG' G' tn' fn' i' t ==>
-  alloc_bound_ok s t
-Proof
-  cheat
-QED
-
 Theorem ao_pull_entry:
   ^ao_in /\ C'.ctx_entry = SOME name /\
   lookup_function name C'.ctx_functions = SOME fn' /\
@@ -5048,6 +5040,29 @@ Proof
     impl_tac >- (simp[EVERY_MEM] >> fs[EVERY_MEM]) >>
     disch_then (qspec_then `x` mp_tac) >> simp[]) >>
   simp[] >> metis_tac[]
+QED
+
+Theorem ao_pull_alloc_bound:
+  ^ao_in /\
+  ao_pull_pair C C' stk PG G tn fn i s stk' PG' G' tn' fn' i' t ==>
+  alloc_bound_ok s t
+Proof
+  strip_tac >>
+  qpat_assum `ao_pull_pair _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [ao_pull_pair_def]) >>
+  `lookup_function fn.fn_name C.ctx_functions = SOME fn` by
+    metis_tac[o1ContractSimplifyCfgSrcFrameTheory.scfg_root_history_lookup,
+              ctxLookupAgreeHelpersTheory.lookup_function_selected_name] >>
+  `ao_same_frame s t` by
+    (mp_tac (Q.INST [`name` |-> `fn.fn_name`] (SPEC_ALL ao_call_front_agreement)) >>
+     impl_tac >- (simp[] >> rpt conj_tac >> fs[]) >> simp[]) >>
+  qpat_x_assum `ao_same_frame s t` mp_tac >>
+  simp_tac (srw_ss()) [algebraicOptFoldStepScratchTheory.ao_same_frame_def,
+    state_equiv_frame,state_frame_def,venom_state_component_equality,
+    alloc_bound_ok_def,ptrDisciplineTheory.allocas_from_def,
+    ptrDisciplineTheory.allocas_below_fmp_def] >>
+  strip_tac >> asm_rewrite_tac[] >> simp[] >>
+  strip_tac >> first_assum ACCEPT_TAC
 QED
 
 Triviality ao_call_matched_site:
