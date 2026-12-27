@@ -214,7 +214,11 @@ Theorem o2_code_events_one_list:
          code_end_offset_ok_at ShapeO2
            (\ctx fn inst s. raw_reachable (^target) ctx fn inst s /\
                             gas_cut j (^target) s) (stage 58)) ==>
-      TAKE j ^target_run <<= tev``)
+      TAKE j ^target_run <<= tev /\
+      (~vs0.vs_call_ctx.cc_static /\ tail = [0w] /\
+       (?fr. terminates (run_context fr (stage 58) (^target))) ==>
+       ^(gas_stopped_replay_own_at
+         |> concl |> strip_forall |> snd |> dest_imp |> snd))``)
 Proof
   cheat
 QED
@@ -474,8 +478,8 @@ val kept_prefix =
   |> SPEC_ALL |> concl |> dest_imp |> fst |> strip_conj |> el 3 |> at_walk;
 
 (* The premise at the walk follows from two statements:
-   o2_code_events_one_list, whose last clause has TAKE j of the run at 58 as a
-   prefix of tev, and o2_producer_cut_lowered_memory, whose last conjunct has
+   o2_code_events_one_list, whose prefix conjunct gives TAKE j of the run at 58
+   as a prefix of tev, and o2_producer_cut_lowered_memory, whose last conjunct has
    the walk's first events without the deleted ones begin the run at 58.  The
    route premise is that text's, for the stages at hand; like
    this one it speaks of the first MIN (LENGTH (markf gs)) (LENGTH gs) events. *)
@@ -611,9 +615,10 @@ Proof
      ``targetfn:ir_function`` ``vs0 with vs_gas_readings := raw ++ pad_tail``
      ``targetlbl:string``)` by
     simp[Abbr `rerun`, Abbr `target_start`, Abbr `v`, venom_state_fupdcanon] >>
-  qpat_x_assum `!raw tail j fuel name fn lbl. _ ==> TAKE j _ <<= tev`
+  qpat_x_assum `!raw tail j fuel name fn lbl. _ ==> TAKE j _ <<= tev /\ _`
     (qspecl_then [`raw`, `pad_tail`, `kc`, `targetfuel`, `name`,
-                  `targetfn`, `targetlbl`] mp_tac) >>
+                  `targetfn`, `targetlbl`] (fn th =>
+      mp_tac (DISCH (fst (dest_imp (concl th))) (CONJUNCT1 (UNDISCH th))))) >>
   qpat_assum `rerun = _` (fn th => simp_tac bool_ss [GSYM th]) >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   qpat_assum `TAKE kc rerun = kept` (fn take_eq =>
