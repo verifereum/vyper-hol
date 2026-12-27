@@ -2741,6 +2741,14 @@ Proof
   metis_tac[arithmeticTheory.LESS_EQ_TRANS]
 QED
 
+Triviality ao_fn_user_param_count:
+  o1_fn_shape_at ShapeO2 C f /\
+  fn_pass_step rpolicy (CFP_Simple VP_AlgebraicOptimization) observed s f out ==>
+  LENGTH (fn_user_param_insts out.fpo_function) = LENGTH (fn_user_param_insts f)
+Proof
+  cheat
+QED
+
 Triviality ao_ctx_opcode_counts:
   !fs gs. LIST_REL ao_opcode_counts fs gs ==>
   (EXISTS (\f. EXISTS (\i. i.inst_opcode = DALLOCA) (fn_insts f)) gs ==>
