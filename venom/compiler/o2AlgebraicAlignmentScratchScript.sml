@@ -239,6 +239,37 @@ Proof
        ao_transform_inst_def, LET_THM]
 QED
 
+Theorem ao_image_iszero_assign_operands:
+  ssa_form fn /\ ao_image fn D i j /\
+  i.inst_opcode = ISZERO /\ j.inst_opcode = ASSIGN ==>
+  j.inst_operands = i.inst_operands
+Proof
+  simp_tac bool_ss [ao_image_def] >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  qpat_x_assum `?h lbl idx fr _. _`
+    (REPEAT_TCL CHOOSE_THEN (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC)) >>
+  `ao_handle_offset_inst i = i` by simp[ao_handle_offset_inst_def] >>
+  qpat_x_assum `ao_handle_offset_inst i = i` SUBST_ALL_TAC >>
+  `LAST (ao_visit_out fn h lbl idx fr w) = w` by
+    (Cases_on `w = i`
+     >- (`!ts xs. MAP (ao_resolve_iszero_op ts ISZERO) xs = xs` by
+           (gen_tac >> Induct >> simp[algebraicOptIszeroPreservationProofsTheory.ao_resolve_iszero_self]) >>
+         `!ts. ao_resolve_iszero_inst ts i = i` by
+           simp[ao_resolve_iszero_inst_def, instruction_component_equality] >>
+         `ao_pre_flip_inst i = i /\ ao_post_flip_inst i = i` by
+           (simp[ao_pre_flip_inst_def, ao_post_flip_inst_def, is_comparator_def] >>
+            rpt (BasicProvers.TOP_CASE_TAC >> simp[])) >>
+         simp[ao_transform_inst_def, ao_opt_producer_def, ao_peephole_inst_def,
+              ao_post_flip_result_def, LET_THM] >> Cases_on `i.inst_outputs` >> simp[]) >>
+     `w = i with inst_opcode := ASSIGN` by gvs[] >>
+     mp_tac (Q.INST [`x` |-> `i`] ao_early_reader_visit_identity) >> asm_rewrite_tac[]) >>
+  `z.inst_operands = i.inst_operands /\ ~is_comparator z.inst_opcode` by
+    (qpat_x_assum `ao_flipped_reader fn D (LAST _) z \/ _` mp_tac >>
+     qpat_assum `ao_flipped_reader fn D i w` mp_tac >>
+     rpt strip_tac >> gvs[is_comparator_def]) >>
+  drule (cj 2 ao_post_flip_cmp_inst_operands) >> simp[]
+QED
+
 Theorem ao_image_readers:
   ssa_form fn /\ ^pointer_names /\
   ao_comparator_arm_aligned D fn ==>
