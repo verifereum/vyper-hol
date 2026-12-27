@@ -154,8 +154,7 @@ Proof
      fs[algebraicOptSupplyProofsTheory.ao_fn_inst_ids_distinct_alt, LUPDATE_def]) >>
   qpat_x_assum `FLAT (MAP _ (fn_insts g)) = _` (SUBST1_TAC o SYM) >>
   qpat_x_assum `fn_insts g = _` kall_tac >>
-  simp[ao_put_def, fn_insts_def, fn_insts_blocks_flat, MAP_MAP_o,
-       combinTheory.o_DEF, MAP_FLAT, rich_listTheory.FLAT_FLAT]
+  simp[ao_put_fn_insts]
 QED
 
 Theorem ao_put_member:
@@ -165,8 +164,7 @@ Proof
   strip_tac >>
   drule venomInstTheory.FIND_MEM >> strip_tac >>
   drule venomInstTheory.FIND_P >> strip_tac >>
-  fs[ao_put_def, fn_insts_def, fn_insts_blocks_flat,
-     MAP_MAP_o, combinTheory.o_DEF, MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+  fs[ao_put_fn_insts, MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
   metis_tac[]
 QED
 
