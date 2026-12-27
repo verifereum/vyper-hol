@@ -73,7 +73,15 @@ Theorem ricf_site_regions_nonstatic:
   wf_ssa fn /\ inst.inst_opcode <> PHI ==>
   ricf_site_regions vs C stk PG G tn fn inst s
 Proof
-  cheat
+  simp[ricf_site_regions_def] >> rpt strip_tac >>
+  Cases_on `allocation_is_dynamic (dfg_build_function fn) (Allocation aid)` >> simp[]
+  >- (mp_tac (Q.INST [`bp` |-> `bp_analyze (cfg_analyze fn) fn`,
+       `dfg` |-> `dfg_build_function fn`] bp_latest_dalloca_provenance_at_tracked_use) >>
+      impl_tac >- asm_rewrite_tac[] >>
+      disch_then (qspecl_then [`v`,`a`,`aid`,`off`] mp_tac) >> simp[]) >>
+  drule dse_history_tracked_static >> disch_then (qspec_then `P` mp_tac) >>
+  simp[] >> disch_then (qspecl_then [`fn`,`G`,`s`] mp_tac) >>
+  simp[] >> disch_then (qspecl_then [`v`,`a`,`aid`,`off`,`[]`] mp_tac) >> simp[]
 QED
 
 (* A forwarded copy passed the pass's gate with its own source.
@@ -83,7 +91,11 @@ Theorem ricf_forwarded_source_not_dynamic[local]:
   (ricf_event_copy e current).inst_operands = [Var dst; src; sz] ==>
   ~ricf_dynamic_source e.rfe_ctx src
 Proof
-  cheat
+  strip_tac >>
+  drule ricf_event_copy_shape >> strip_tac >>
+  qpat_x_assum `ricf_event_ok e current` mp_tac >>
+  simp[ricf_event_ok_def, readonlyInvokeCopyFwdDefsTheory.ricf_try_forward_def, GSYM ricf_event_copy_def] >>
+  rpt CASE_TAC >> gvs[]
 QED
 
 (* The round's graph answers as fn's at the two locations and at the copy's
@@ -121,7 +133,17 @@ Theorem frame_dalloca_floor_run_ok:
   lookup_var out s' = SOME b ==>
   w2n vs0.vs_initial_fmp <= w2n b
 Proof
-  cheat
+  strip_tac >>
+  `b = s.vs_fmp` by metis_tac[resolved_dalloca_output] >>
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
+        vs0 ctx stk PG G tn fn inst s` by
+    (drule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+     simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def]) >>
+  `allocas_below_fmp s` by (fs[ptr_run_ok_def] >> metis_tac[]) >>
+  `s.vs_initial_fmp = vs0.vs_initial_fmp` by
+    metis_tac[ptrDisciplineEmptyTaintTheory.frame_reachable_initial_fmp] >>
+  gvs[allocas_below_fmp_def]
 QED
 
 (* An ALLOCA root's cache entry, at the copy's state, ends below every DALLOCA
