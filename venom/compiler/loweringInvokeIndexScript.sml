@@ -17133,3 +17133,17 @@ Proof
       asm_simp_tac bool_ss [] >> strip_tac >> first_assum ACCEPT_TAC) >>
   simp_tac bool_ss [] >> strip_tac >> first_assum ACCEPT_TAC
 QED
+
+Theorem lower_vyper_unit_invoke_argument_pointer_properties:
+  (if deploy then lower_vyper_deploy_unit_mods mods exps rp bc
+   else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit /\
+  lowering_context_ok unit.cu_context /\
+  check_contract deploy layouts addr mods = SOME art /\
+  exports_ok layouts addr mods exps /\
+  MEM func unit.cu_context.ctx_functions /\ MEM inst (fn_insts func) /\
+  inst.inst_opcode = INVOKE /\ decode_invoke inst = SOME (nm,args) /\
+  k < LENGTH args ==>
+  ^invoke_argument_pointer_properties unit.cu_context func nm args k
+Proof
+  cheat
+QED
