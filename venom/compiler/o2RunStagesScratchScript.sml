@@ -2312,6 +2312,83 @@ Proof
   asm_rewrite_tac[src_inv_of_def] >> qexists_tac `lo` >> asm_rewrite_tac[]
 QED
 
+Triviality rta_events_list_prefix:
+  !prefix xs ys s t.
+    state_equiv H s t /\
+    (!i v. MEM i prefix /\ MEM (Var v) i.inst_operands ==> v NOTIN H) /\
+    EVERY (\i. i.inst_opcode <> GAS /\ i.inst_opcode <> INVOKE) xs /\
+    EVERY (\i. i.inst_opcode <> GAS /\ i.inst_opcode <> INVOKE) ys ==>
+    gas_events_block n C owner (bb' with bb_instructions := prefix ++ ys)
+      (t with vs_inst_idx := 0) =
+    gas_events_block n C owner (bb with bb_instructions := prefix ++ xs)
+      (s with vs_inst_idx := 0)
+Proof
+  Induct >- simp[midAc49SuffixTheory.gas_events_silent_list] >>
+  rpt gen_tac >> simp[] >> strip_tac >>
+  `!v. MEM (Var v) h.inst_operands ==> v NOTIN H` by metis_tac[] >>
+  `state_equiv H t s` by metis_tac[stateEquivProofsTheory.state_equiv_sym] >>
+  mp_tac (Q.INST [`X` |-> `H`,`fuel` |-> `n`,`i` |-> `h`]
+    (SPEC_ALL midAc49RunTheory.ac_same_context_step_events)) >> simp[] >> strip_tac >>
+  mp_tac (Q.INST [`X` |-> `H`,`fuel` |-> `n`,`i` |-> `h`,
+    `s` |-> `t`,`t` |-> `s`] (SPEC_ALL midAc49RunTheory.ac_same_context_step_events)) >>
+  simp[] >> strip_tac >>
+  simp[midAc49ListEventsTheory.gas_events_block_cons] >>
+  Cases_on `step_inst n C h s` >> Cases_on `step_inst n C h t` >> fs[] >>
+  CASE_TAC >> simp[] >> first_x_assum irule >> simp[] >> metis_tac[]
+QED
+
+Triviality rta_events_block_prefix:
+  bb.bb_instructions = prefix ++ xs /\ bb'.bb_instructions = prefix ++ ys /\
+  (xs = [] \/ (HD xs).inst_opcode <> PHI) /\
+  (ys = [] \/ (HD ys).inst_opcode <> PHI) /\
+  (!i v. MEM i prefix /\ MEM (Var v) i.inst_operands ==> v NOTIN H) /\
+  EVERY (\i. i.inst_opcode <> GAS /\ i.inst_opcode <> INVOKE) xs /\
+  EVERY (\i. i.inst_opcode <> GAS /\ i.inst_opcode <> INVOKE) ys /\
+  state_equiv H s t ==>
+  (case eval_phis t bb'.bb_instructions of
+     OK p => gas_events_block n C owner bb'
+       (p with vs_inst_idx := phi_prefix_length bb'.bb_instructions)
+   | _ => []) =
+  (case eval_phis s bb.bb_instructions of
+     OK p => gas_events_block n C owner bb
+       (p with vs_inst_idx := phi_prefix_length bb.bb_instructions)
+   | _ => [])
+Proof
+  disch_then (CONJUNCTS_THEN ASSUME_TAC) >>
+  mp_tac (Q.SPECL [`prefix`,`xs`,`s`]
+    blockPrefixEquivTheory.eval_phis_append_non_phi) >>
+  impl_tac >- metis_tac[] >> strip_tac >>
+  mp_tac (Q.SPECL [`prefix`,`ys`,`t`]
+    blockPrefixEquivTheory.eval_phis_append_non_phi) >>
+  impl_tac >- metis_tac[] >> strip_tac >> simp[] >>
+  `EVERY (\i. i.inst_opcode = PHI ==>
+      !v. MEM (Var v) i.inst_operands ==> v NOTIN H) prefix` by
+    (simp[EVERY_MEM] >> metis_tac[]) >>
+  `state_equiv H t s` by metis_tac[stateEquivProofsTheory.state_equiv_sym] >>
+  `!u. eval_phis s prefix = OK u ==>
+      ?v. eval_phis t prefix = OK v /\ state_equiv H u v` by
+    (rpt strip_tac >> irule eval_phis_state_equiv >> simp[] >> qexists_tac `s` >> simp[]) >>
+  `!v. eval_phis t prefix = OK v ==>
+      ?u. eval_phis s prefix = OK u /\ state_equiv H v u` by
+    (rpt strip_tac >> irule eval_phis_state_equiv >> simp[] >> qexists_tac `t` >> simp[]) >>
+  Cases_on `eval_phis s prefix` >> Cases_on `eval_phis t prefix` >> fs[] >>
+  rename1 `eval_phis s prefix = OK u` >>
+  rename1 `eval_phis t prefix = OK v` >>
+  `state_equiv H u v` by metis_tac[] >>
+  `phi_prefix_length prefix <= LENGTH prefix` by simp[phi_prefix_length_le] >>
+  mp_tac (Q.INST [`fuel` |-> `n`] (Q.SPECL [`DROP (phi_prefix_length prefix) prefix ++ xs`, `bb`,
+    `u with vs_inst_idx := phi_prefix_length prefix`, `0`,
+    `bb with bb_instructions := DROP (phi_prefix_length prefix) prefix ++ xs`]
+    midAc49ListEventsTheory.gas_events_block_drop_cursor)) >>
+  simp[DROP_APPEND1] >> disch_then (fn th => ONCE_REWRITE_TAC [th]) >>
+  mp_tac (Q.INST [`fuel` |-> `n`] (Q.SPECL [`DROP (phi_prefix_length prefix) prefix ++ ys`, `bb'`,
+    `v with vs_inst_idx := phi_prefix_length prefix`, `0`,
+    `bb' with bb_instructions := DROP (phi_prefix_length prefix) prefix ++ ys`]
+    midAc49ListEventsTheory.gas_events_block_drop_cursor)) >>
+  simp[DROP_APPEND1] >> disch_then (fn th => ONCE_REWRITE_TAC [th]) >>
+  irule rta_events_list_prefix >> simp[] >> metis_tac[MEM_DROP_IMP]
+QED
+
 Triviality rta_events_block_equal:
   wf_function fn /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -2327,14 +2404,58 @@ Triviality rta_events_block_equal:
        (p with vs_inst_idx := phi_prefix_length bb.bb_instructions)
    | _ => [])
 Proof
-  cheat
+  strip_tac >>
+  `MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb` by
+    metis_tac[simplifyCfgDefsTheory.lookup_block_member_label] >>
+  `MEM bb' (FST (rtaDefs$rta_transform_function_supply sp fn)).fn_blocks /\
+     bb'.bb_label = s.vs_current_bb` by metis_tac[simplifyCfgDefsTheory.lookup_block_member_label] >>
+  `!i v. MEM i bb.bb_instructions /\ MEM (Var v) i.inst_operands ==>
+      MEM v (fn_ir_vars fn)` by
+    (rpt strip_tac >> simp[fn_ir_vars_member] >>
+     metis_tac[operand_var_in_inst_uses]) >>
+  mp_tac (Q.INST [`s` |-> `sp`, `b` |-> `bb'`]
+    (SPEC_ALL o2WalkRtaOriginTheory.rta_walk_function_block_origin)) >> simp[] >> strip_tac >>
+  `source = bb` by
+    (mp_tac (Q.SPECL [`fn`,`source`] venomExecProofsTheory.wf_lookup_block) >> simp[]) >> gvs[]
+  >- (mp_tac (Q.INST [`H` |-> `{x | ~MEM x (fn_ir_vars fn)}`,
+       `owner` |-> `fn.fn_name`,`prefix` |-> `bb.bb_instructions`,
+       `xs` |-> `[]`,`ys` |-> `[]`] (SPEC_ALL rta_events_block_prefix)) >>
+      simp[] >> impl_tac >- asm_rewrite_tac[] >> simp[]) >>
+  drule_all o2WalkRtaOriginTheory.rta_walk_rewrite >> strip_tac >>
+  mp_tac (Q.INST [`H` |-> `{x | ~MEM x (fn_ir_vars fn)}`,
+    `owner` |-> `fn.fn_name`,`xs` |-> `[i]`,`ys` |-> `tail`]
+    (SPEC_ALL rta_events_block_prefix)) >>
+  gvs[rtaDefsTheory.mk_iszero_inst_def,rtaDefsTheory.mk_assert_inst_def,
+      rtaDefsTheory.mk_jmp_inst_def] >> metis_tac[]
 QED
 
 Triviality rta_events_revert_label:
   rtaDefs$is_revert_label fn s.vs_current_bb /\ ~s.vs_halted ==>
   gas_events_blocks n C fn s = []
 Proof
-  cheat
+  Cases_on `n` >- simp[Once gas_events_blocks_def] >>
+  strip_tac >>
+  `?bb inst. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+    bb.bb_instructions = [inst] /\ inst.inst_opcode = REVERT` by
+    (qpat_x_assum `rtaDefs$is_revert_label _ _` mp_tac >>
+     simp[rtaDefsTheory.is_revert_label_def] >> CASE_TAC >>
+     simp[rtaDefsTheory.is_simple_revert_block_def,LENGTH_EQ_NUM_compute] >>
+     strip_tac >>
+     qpat_x_assum `(HD _).inst_opcode = REVERT` mp_tac >>
+     qpat_assum `_.bb_instructions = [_]` (ONCE_REWRITE_TAC o single) >> simp[]) >>
+  `?u. run_block 0 C bb s = Abort Revert_abort u` by
+    (mp_tac (Q.INST [`n` |-> `0`,`ctx` |-> `C`,`u` |-> `s`]
+       (SPEC_ALL rta_run_empty_revert)) >>
+     simp[Once run_blocks_unfold] >>
+     Cases_on `run_block 0 C bb s` >> simp[] >>
+     CASE_TAC >> simp[Once run_blocks_def]) >>
+  `run_block n' C bb s = Abort Revert_abort u` by
+    (irule venomExecPropsTheory.run_block_fuel_mono >> simp[] >> qexists_tac `0` >> simp[]) >>
+  simp[gasEventsBlockLockstepTheory.gas_events_blocks_run_block,phi_prefix_length_def,
+       eval_phis_no_phis] >>
+  mp_tac (Q.INST [`fuel` |-> `n'`, `C` |-> `C`, `owner` |-> `fn.fn_name`,`bb` |-> `bb`]
+    (Q.SPECL [`bb.bb_instructions`,`s`] midAc49SuffixTheory.gas_events_silent_list)) >>
+  simp[eval_phis_no_phis,phi_prefix_length_def,basic_block_component_equality]
 QED
 
 Triviality rta_events_equal:
@@ -2344,7 +2465,38 @@ Triviality rta_events_equal:
     gas_events_blocks n C (FST (rtaDefs$rta_transform_function_supply sp fn)) t =
     gas_events_blocks n C fn s
 Proof
-  cheat
+  Induct >- simp[gas_events_blocks_def] >>
+  rpt gen_tac >> strip_tac >>
+  `t.vs_current_bb = s.vs_current_bb` by fs[state_equiv_def] >>
+  `ALL_DISTINCT (MAP (\bb. bb.bb_label) fn.fn_blocks)` by
+    fs[wf_function_def,fn_labels_def] >>
+  `(FST (rtaDefs$rta_transform_function_supply sp fn)).fn_name = fn.fn_name /\
+   MAP (\bb. bb.bb_label) (FST (rtaDefs$rta_transform_function_supply sp fn)).fn_blocks =
+     MAP (\bb. bb.bb_label) fn.fn_blocks` by
+    (Cases_on `rtaDefs$rta_transform_blocks_supply fn sp fn.fn_blocks` >>
+     simp[rtaDefsTheory.rta_transform_function_supply_def] >>
+     drule_all rtaSupplyProofsTheory.rta_transform_blocks_supply_fresh >> simp[]) >>
+  `IS_SOME (lookup_block s.vs_current_bb
+    (FST (rtaDefs$rta_transform_function_supply sp fn)).fn_blocks) <=>
+   IS_SOME (lookup_block s.vs_current_bb fn.fn_blocks)` by
+    metis_tac[venomExecProofsTheory.lookup_block_labels_agree] >>
+  simp[gasEventsBlockLockstepTheory.gas_events_blocks_run_block] >>
+  Cases_on `lookup_block s.vs_current_bb fn.fn_blocks` >>
+  Cases_on `lookup_block s.vs_current_bb
+    (FST (rtaDefs$rta_transform_function_supply sp fn)).fn_blocks` >> fs[] >>
+  rename1 `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` >>
+  rename1 `lookup_block s.vs_current_bb (FST _).fn_blocks = SOME bb'` >>
+  mp_tac (Q.INST [`n` |-> `n`] (SPEC_ALL rta_events_block_equal)) >>
+  simp[] >> disch_then (fn th => ONCE_REWRITE_TAC [th]) >>
+  mp_tac (Q.INST [`fuel` |-> `n`,`ctx` |-> `C`] (SPEC_ALL rta_block_pair_supply)) >>
+  simp[] >> strip_tac >>
+  Cases_on `run_block n C bb s` >> Cases_on `run_block n C bb' t` >>
+  fs[result_equiv_def]
+  >- (rename1 `run_block_entry n C bb s = OK u0` >>
+      rename1 `run_block_entry n C bb' t = OK u1` >>
+      `u1.vs_halted = u0.vs_halted` by metis_tac[blockPrefixEquivTheory.state_equiv_halted] >>
+      Cases_on `u0.vs_halted` >> simp[] >> first_x_assum irule >> simp[]) >>
+  metis_tac[rta_events_revert_label]
 QED
 
 (* The function-pair premise of prefix_in_of_fn_events across RevertToAssert,
