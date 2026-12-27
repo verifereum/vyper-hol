@@ -212,6 +212,15 @@ Proof
   gvs[] >> metis_tac[]
 QED
 
+Theorem ao_transform_function_supply_fields:
+  ao_transform_function_supply s fn = (fn',s') ==>
+  ?bbs. fn' = fn with fn_blocks := bbs
+Proof
+  simp[ao_transform_function_supply_def, AllCaseEqs()] >>
+  rpt strip_tac >> drule ao_visit_fold_fields >> strip_tac >>
+  gvs[ao_post_flip_cmp_function_def, ir_function_component_equality]
+QED
+
 Theorem ao_cmp_flip_apply_fn_ssa:
   ssa_form fn /\
   ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn)) /\

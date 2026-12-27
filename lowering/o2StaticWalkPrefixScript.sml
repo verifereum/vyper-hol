@@ -6,7 +6,8 @@ Ancestors
   o2StaticWalkBudget venomPassDispatcherProps o1FnScheduleDecompHelpers o1PassContract lowerDloadPtrStatic
   venomPassDispatcher venomPassSchedule venomCompilerTypes venomFnScheduleRunner venomFnScheduleRunnerProps
   concretizeSuffixMetadataDirect concretizeSuffixMetadataCFG copyFwdLabels
-  venomInst venomWf irSupply algebraicOptSupplyProofs finite_map list
+  venomInst venomWf irSupply algebraicOptSupplyProofs algebraicOptSsaCmpProofs
+  finite_map list
 
 Overload unplaced[local] =
   ``\fn. fn.fn_eom = NONE /\ fn.fn_forced_alloc_positions = FEMPTY /\
@@ -69,12 +70,7 @@ Proof
   >- simp[affine_static_carry, affineFoldingDefsTheory.af_transform_function_def]
   >~ [`algebraicOptDefs$ao_transform_function_supply _ _ = _`]
   >- (drule_all ao_transform_function_static_carry >> simp[] >>
-      qpat_x_assum `algebraicOptDefs$ao_transform_function_supply _ _ = _` mp_tac >>
-      simp[algebraicOptDefsTheory.ao_transform_function_supply_def,
-           algebraicOptDefsTheory.ao_cmp_flip_function_supply_def,
-           algebraicOptDefsTheory.ao_cmp_flip_apply_fn_def,
-           algebraicOptDefsTheory.ao_post_flip_cmp_function_def, AllCaseEqs()] >>
-      rpt strip_tac >> rpt ((pairarg_tac ORELSE CASE_TAC) >> gvs[AllCaseEqs()]))
+      drule ao_transform_function_supply_fields >> strip_tac >> simp[])
   >~ [`sccpDefs$sccp_function _ = SOME _`]
   >- (drule sccp_static_carry >> simp[] >>
       gvs[sccpDefsTheory.sccp_function_def, AllCaseEqs()] >>
