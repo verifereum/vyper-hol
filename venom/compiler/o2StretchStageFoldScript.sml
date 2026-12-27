@@ -2529,7 +2529,23 @@ QED
    wf_ssa is the row's (R8), ir_supply_covers_fn the step's.
    ir_supply_inst_ok sp is the stage's step clause at 48, owed there by
    o2_schedule_stages_supply. *)
-(* TEMPORARILY CHEATED - the proof predates the ordered AlgebraicOptimization definition
+Theorem mid_ao48_fixed_filling:
+  MEM g (ctx_fn_names C) /\
+  lookup_function g (stretch_ctx C form 47 g).ctx_functions = SOME (form 47 g) /\
+  lookup_function g (stretch_ctx C form 48 g).ctx_functions = SOME (form 48 g) /\
+  fn_pass_step rpolicy (CFP_Simple VP_AlgebraicOptimization)
+    observed sp (form 47 g) out /\
+  out.fpo_function = form 48 g /\ ir_supply_inst_ok sp /\
+  o1_fn_shape_at ShapeO2 (stretch_ctx C form 47 g) (form 47 g) /\
+  o2_fn_row_djmp_inv 47 (form 47 g) /\
+  fn_calls_within (\h. list_precedes h g names) (form 47 g) /\
+  callee_first names (MAP (form 56) (ctx_fn_names C)) /\
+  EVERY (\fn. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn))
+    (stretch_ctx C form 47 g).ctx_functions /\
+  (!s. Guard (stretch_ctx C form 47 g) (form 47 g) s ==>
+       ctx_labels_bound (stretch_ctx C form 47 g) s.vs_labels) ==>
+  mid_fn_rel Guard (\e. F) (stretch_ctx C form 47 g) (stretch_ctx C form 48 g)
+    (form 47 g) (form 48 g)
 Proof
   strip_tac >>
   qabbrev_tac `X = stretch_ctx C form 47 g` >>
@@ -2545,7 +2561,7 @@ Proof
     (simp[Abbr `R`, Abbr `X`, Abbr `Y`] >> metis_tac[stretch_scope_agree]) >>
   `wf_function f /\ fn_inst_wf f /\ EVERY o2_label_positions_ok (fn_insts f)` by
     fs[o1_fn_shape_at_def, fn_shape_ok_at_def, inst_shape_ok_at_def, EVERY_MEM] >>
-  `o2_fn_row 47 f /\ wf_ssa f` by fs[o2_fn_row_djmp_inv_def, o2_fn_row_def] >>
+  `o2_fn_row 47 f /\ wf_ssa f /\ all_reachable f` by fs[o2_fn_row_djmp_inv_def, o2_fn_row_def] >>
   `EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts h)` by
     metis_tac[o2_walk_step_memtop_absent, EVAL ``MEM (CFP_Simple VP_AlgebraicOptimization) o2_fn_passes``] >>
   `!nm. MEM nm (fn_invoke_targets h) ==> MEM nm (fn_invoke_targets f)` by
@@ -2587,27 +2603,6 @@ Proof
       metis_tac[])
   >- (qexists_tac `UNIV` >> metis_tac[ao_entry_result_equiv]) >>
   qexists_tac `R` >> simp[]
-QED
-*)
-Theorem mid_ao48_fixed_filling:
-  MEM g (ctx_fn_names C) /\
-  lookup_function g (stretch_ctx C form 47 g).ctx_functions = SOME (form 47 g) /\
-  lookup_function g (stretch_ctx C form 48 g).ctx_functions = SOME (form 48 g) /\
-  fn_pass_step rpolicy (CFP_Simple VP_AlgebraicOptimization)
-    observed sp (form 47 g) out /\
-  out.fpo_function = form 48 g /\ ir_supply_inst_ok sp /\
-  o1_fn_shape_at ShapeO2 (stretch_ctx C form 47 g) (form 47 g) /\
-  o2_fn_row_djmp_inv 47 (form 47 g) /\
-  fn_calls_within (\h. list_precedes h g names) (form 47 g) /\
-  callee_first names (MAP (form 56) (ctx_fn_names C)) /\
-  EVERY (\fn. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn))
-    (stretch_ctx C form 47 g).ctx_functions /\
-  (!s. Guard (stretch_ctx C form 47 g) (form 47 g) s ==>
-       ctx_labels_bound (stretch_ctx C form 47 g) s.vs_labels) ==>
-  mid_fn_rel Guard (\e. F) (stretch_ctx C form 47 g) (stretch_ctx C form 48 g)
-    (form 47 g) (form 48 g)
-Proof
-  cheat
 QED
 
 (* PLACEHOLDER: CSE at 53, with its sites.  Supplier: cse_late_run_stage, the

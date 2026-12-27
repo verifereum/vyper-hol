@@ -19,7 +19,7 @@ Ancestors
   o1CodeEndCfgRounds o1CodeEndCfgCollapse simplifyCfgControl
   simplifyCfgSimTools simplifyCfgShapeCore simplifyCfgStaticInterface
   simplifyCfgDefs[qualified,ignore_grammar] simplifyCfgLabelProps[qualified,ignore_grammar] o1SimplifyCfgStageUpto[qualified,ignore_grammar]
-  o2WalkFirstPathScratch
+  o2WalkFirstPathScratch functionInlinerWriteParams
   o2DallocaRootIsolationDefs
   o2PtrRowBase o2PtrRow taintAgreeReadWindow o2PtrRunDriver o2FunctionInlinerContract
   functionInlinerContract o2PassContract o1PassContract o1ContractSimplifyCfg
@@ -134,7 +134,8 @@ fun reach_fns C = ``functionInlinerContract$reachable_ctx ^C with ctx_functions 
    map.  SimplifyCFG's output keeps exactly those parts, so the pair's input
    analysis is read against the same code. *)
 val lowered_w =
-  ``\nm. ctx_write_param_set ^(reach_fns ``unit.cu_context``) nm INTER ^lowered_pmap nm``
+  ``\nm. set (ctx_write_params_with (ctx_ptr_param_list unit.cu_context)
+             ^(reach_fns ``unit.cu_context``) nm) INTER ^lowered_pmap nm``
 
 (* The stage-level isolation facts J at P: every function that is the entry
    or named by an INVOKE in the context. *)
@@ -965,28 +966,17 @@ Proof
   gvs[] >> metis_tac[]
 QED
 
-Theorem o2_write_step_lookup:
-  alist$ALOOKUP (write_params_step C L) nm =
-    OPTION_MAP (\f. write_reach_params (ctx_ptr_param_list C f.fn_name)
-      (\n. case alist$ALOOKUP L n of NONE => [] | SOME ws => ws) f)
-      (lookup_function nm C.ctx_functions)
-Proof
-  simp[functionInlinerPtrCheckTheory.write_params_step_def, lookup_function_def] >>
-  qspec_tac (`C.ctx_functions`, `fns`) >>
-  Induct >> simp[alistTheory.ALOOKUP_def, FIND_thm] >> rw[]
-QED
-
 Theorem o2_write_rounds_subset[local]:
   (!nm f. lookup_function nm src.ctx_functions = SOME f ==>
     ?g. lookup_function nm dst.ctx_functions = SOME g /\
         set (FILTER (\i. ~is_terminator i.inst_opcode) (fn_insts f)) =
         set (FILTER (\i. ~is_terminator i.inst_opcode) (fn_insts g))) /\
-  (!nm. set (ctx_ptr_param_list src nm) SUBSET set (ctx_ptr_param_list dst nm))
+  (!nm. set (pl nm) SUBSET set (pl' nm))
   ==>
   !n m. n <= m ==> !nm.
-    set (case alist$ALOOKUP (FUNPOW (write_params_step src) n []) nm of
+    set (case alist$ALOOKUP (FUNPOW (write_params_step pl src) n []) nm of
            NONE => [] | SOME xs => xs) SUBSET
-    set (case alist$ALOOKUP (FUNPOW (write_params_step dst) m []) nm of
+    set (case alist$ALOOKUP (FUNPOW (write_params_step pl' dst) m []) nm of
            NONE => [] | SOME xs => xs)
 Proof
   strip_tac >> Induct >- simp[alistTheory.ALOOKUP_def] >>
@@ -1016,8 +1006,8 @@ Proof
 QED
 
 (* SimplifyCFG drops no write W counts: its output keeps exactly the
-   reachable parts' non-terminators (simplify_cfg_fn_data_insts), the
-   pointer-parameter list can only grow when uses drop, write reach is a
+   reachable parts' non-terminators (simplify_cfg_fn_data_insts). At a fixed
+   pointer map, write reach is a
    monotone fixpoint over a context with no fewer functions, and the forward
    closure always computes.  A containment, not an equation. *)
 Theorem o2_scfg_write_set_grows:
@@ -1025,8 +1015,8 @@ Theorem o2_scfg_write_set_grows:
     ^lowering_premises /\
     run_pipeline_stage rp (PS_MapFunctions [CFP_Simple VP_SimplifyCFG])
       unit (init_ir_supply unit) = SOME (u1,s1) ==>
-    !nm. ctx_write_param_set ^(reach_fns ``unit.cu_context``) nm SUBSET
-         ctx_write_param_set u1.cu_context nm
+    !pl nm. set (ctx_write_params_with pl ^(reach_fns ``unit.cu_context``) nm) INTER set (pl nm) SUBSET
+            set (ctx_write_params_with pl u1.cu_context nm) INTER set (pl nm)
 Proof
   rpt gen_tac >> strip_tac >>
   `o1_source_unit_ok unit /\ unit_entry_no_params unit` by
@@ -1079,19 +1069,12 @@ Proof
      fs[unitShapeDefsTheory.fn_shape_ok_def, unitShapeDefsTheory.inst_shape_ok_def,
         fn_inst_wf_def, EVERY_MEM, fn_insts_def,
         unitShapeDefsTheory.MEM_fn_insts_blocks_iff] >> metis_tac[]) >>
-  `!nm. set (ctx_ptr_param_list src nm) SUBSET
-        set (ctx_ptr_param_list u1.cu_context nm)` by
-    (gen_tac >> simp[ctx_ptr_param_list_def] >>
-     Cases_on `lookup_function nm src.ctx_functions` >> simp[] >>
-     rename1 `lookup_function nm src.ctx_functions = SOME f` >>
-     first_x_assum (drule_then strip_assume_tac) >> gvs[] >>
-     metis_tac[o2_scfg_param_list_subset]) >>
   `LENGTH src.ctx_functions <= LENGTH u1.cu_context.ctx_functions` by
     simp[Abbr `src`, reachable_ctx_def, rich_listTheory.LENGTH_FILTER_LEQ] >>
   rpt strip_tac >>
-  `set (ctx_write_params src nm) SUBSET set (ctx_write_params u1.cu_context nm)` by
-    (PURE_REWRITE_TAC[functionInlinerPtrCheckTheory.ctx_write_params_def] >>
-     irule o2_write_rounds_subset >> asm_simp_tac bool_ss [] >>
+  `set (ctx_write_params_with pl src nm) SUBSET set (ctx_write_params_with pl u1.cu_context nm)` by
+    (PURE_REWRITE_TAC[functionInlinerPtrCheckTheory.ctx_write_params_with_def] >>
+     irule o2_write_rounds_subset >> asm_simp_tac bool_ss [SUBSET_REFL] >>
      rpt strip_tac >>
      qpat_x_assum `!nm f. lookup_function nm src.ctx_functions = SOME f ==> _`
        (drule_then strip_assume_tac) >>
@@ -1099,8 +1082,7 @@ Proof
      qpat_x_assum `!f. MEM f unit.cu_context.ctx_functions ==> _`
        (drule_then strip_assume_tac) >>
      metis_tac[simplify_cfg_fn_data_insts]) >>
-  fs[functionInlinerPtrCheckTheory.ctx_write_param_set_def,
-     pred_setTheory.SUBSET_DEF, pred_setTheory.IN_INTER] >> metis_tac[]
+  fs[pred_setTheory.SUBSET_DEF, pred_setTheory.IN_INTER] >> metis_tac[]
 QED
 
 Theorem o2_lowered_guard_parts:
@@ -1428,7 +1410,7 @@ Proof
      simp[run_pipeline_stage_def] >> strip_tac >> gvs[]) >>
   qabbrev_tac `ptrmap = ^lowered_pmap` >>
   qabbrev_tac `writes = \nm.
-    ctx_write_param_set ^(reach_fns ``unit.cu_context``) nm INTER ptrmap nm` >>
+    set (ctx_write_params_with (ctx_ptr_param_list unit.cu_context) ^(reach_fns ``unit.cu_context``) nm) INTER ptrmap nm` >>
   `!nm. writes nm SUBSET ptrmap nm` by simp[Abbr `writes`, Abbr `ptrmap`, SUBSET_DEF] >>
   `EVERY (inliner_fn_row ShapeO2 ptrmap) u.cu_context.ctx_functions` by
     fs[EVERY_MEM, inliner_fn_row_def] >>

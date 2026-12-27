@@ -598,7 +598,9 @@ QED
 Theorem ao_transform_inst_protected_origin:
   inst_wf inst /\ MEM out (ao_transform_inst dfg ra lbl idx targets fr inst) /\
   MEM out.inst_opcode [RET; RETFMP; DRET; RETPC_PARAM; PHI; INVOKE;
-                       PARAM; FMP_PARAM; RETURN; STOP; OFFSET; CODECOPY] ==>
+                       PARAM; FMP_PARAM; RETURN; STOP; OFFSET; CODECOPY;
+                       CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2;
+                       DALLOCA; SETFMP; GETFMP; MEMTOP] ==>
   out = ao_resolve_iszero_inst targets inst
 Proof
   strip_tac >>

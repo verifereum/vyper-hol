@@ -164,8 +164,14 @@ Triviality clone_value_operands_fields:
   i.inst_operands = MAP (clone_operand p labs) src.inst_operands ==>
   inst_value_operands i = MAP (clone_operand p labs) (inst_value_operands src)
 Proof
-  strip_tac >> Cases_on `src.inst_opcode` >>
-  Cases_on `src.inst_operands` >> gvs[inst_value_operands_def]
+  strip_tac >>
+  qpat_assum `src.inst_opcode = i.inst_opcode` (fn opcode =>
+    qpat_assum `i.inst_operands = _` (fn operands =>
+      PURE_REWRITE_TAC [inst_value_operands_def, GSYM opcode, operands, pairTheory.pair_case_def])) >>
+  Cases_on `src.inst_opcode` >>
+  PURE_REWRITE_TAC [opcode_case_def] >> simp[]
+  >~ [`phi_value_operands _`] >- fs[] >>
+  Cases_on `src.inst_operands` >> simp[]
 QED
 
 Triviality inline_one_site_value_label_origin:

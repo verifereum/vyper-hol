@@ -324,7 +324,7 @@ Proof
      `MEM out.inst_opcode [RET; RETFMP; DRET; RETPC_PARAM; PHI; INVOKE;
                              PARAM; FMP_PARAM; RETURN; STOP; OFFSET; CODECOPY]` by fs[] >>
      `out = ao_resolve_iszero_inst targets i` by
-       (irule ao_transform_inst_protected_origin >> metis_tac[]) >>
+       (irule ao_transform_inst_protected_origin >> fs[MEM] >> metis_tac[]) >>
      `out.inst_opcode = i.inst_opcode` by simp[ao_resolve_iszero_inst_fields] >>
      qpat_x_assum `MEM out.inst_opcode [RET; RETFMP; DRET; RETPC_PARAM]` mp_tac >>
      qpat_x_assum `~MEM i.inst_opcode [RET; RETFMP; DRET]` mp_tac >>

@@ -22,3 +22,10 @@ Proof
   rpt strip_tac >>
   drule no_ctor_lowering_context_shape >> simp[imm_len_mods_def]
 QED
+
+Theorem empty_deploy_reservation_preserves_functions:
+  !imm ctx. (install_immutable_reservation imm ctx).ctx_functions =
+    ctx.ctx_functions
+Proof
+  simp[install_immutable_reservation_def]
+QED

@@ -24,6 +24,7 @@
  *)
 Theory o2RunStagesScratch
 Ancestors
+  o2RunContextLiftScratch o2WholeContextSimScratch ctxLookupAgreeHelpers
   pointerClosureInclusionScratch ricfRootsJointTrial ricfRootsStageTrial
   affineFoldingWfSsa gasEventsBlockLockstep memLocDefs o1ContractMakeSsaPtrOk o2CodeRowsScratch o2RowPreFmp pointerClosure pointerConfinedDefs venomPassDispatcher
   unitShapeDefs
@@ -86,718 +87,13 @@ Ancestors
   phiOrigins[qualified] o2LatePhiElim[qualified] makeSsaOrderDecodeWindow[qualified]
   concretizeLayoutBlockPairing[qualified] simplifyCfgStruct[qualified]
   o2AlgebraicAlignmentScratch[qualified]
-Libs o2RunGasPrefixLib
+Libs o2RunGasPrefixLib o2RunStageTermsLib
 
-open o2RunGasPrefixLib
-
-(* ===== Clause templates ===== *)
-
-(* A revert of the run in X is a revert in Y, at the same state and fuel,
-   with the same payload. *)
-fun revert_in X Y = ``
-  !fuel u. run_context fuel ^X vs = Abort Revert_abort u ==>
-    ?u'. run_context fuel ^Y vs = Abort Revert_abort u' /\
-         u'.vs_returndata = u.vs_returndata``;
-
-
-(* Each step of pass from C to C' runs from a supply whose used ids are
-   below its counter. *)
-fun ok_supply_steps pass X Y = ``
-  LIST_REL (\fn fn'. ?observed s out.
-      fn_pass_step rpolicy ^pass observed s fn out /\ ir_supply_inst_ok s /\
-      out.fpo_function = fn')
-    ^X.ctx_functions ^Y.ctx_functions``;
-
-(* The run stage of pass at the input rows js, under its own antecedents
-   hyps, giving the invariant out at its output; mode is the
-   callee-entry-taint boolean of the input's source invariant. *)
-fun stage_in mode run_state out pass js hyps = ``
-  MEM j ^js /\
-  ctx_pass_stage rpolicy ^pass view C C' /\
-  o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_djmp_inv j) C.ctx_functions /\
-  dead_wf D /\ ^run_state /\ src_inv_of ^mode o2_ptr_ok D C vs /\
-  ^hyps ==>
-  ctx_sim_fuel I D C C' vs vs /\
-  ^out /\
-  ^(revert_in ``C:venom_context`` ``C':venom_context``) /\
-  ^(prefix_in ``C:venom_context`` ``C':venom_context``)
-  (* slot 2: the stale-pointer fact, deleted if it is carried as a code
-     fact *)``;
-
-val run_ok = ``o1_run_state_ok vs``;
+open o2RunGasPrefixLib o2RunStageTermsLib
 
 (* Static and non-static entries alike. *)
 val any_static = ``o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
                    code_layout_valid vs``;
-
-fun carried mode run_state =
-  stage_in mode run_state ``src_inv_of ^mode o2_ptr_ok D C' vs``;
-
-val stage = carried ``F`` run_ok;
-
-(* ===== The generalized run lift ===== *)
-
-(* Frame results related by the state relation Q: the same kind, the same
-   return value or abort, Q on the states. *)
-fun res_rel r r' = ``
-  case (^r, ^r') of
-    (IntRet v x1, IntRet v' x2) => v' = v /\ Q x1 x2
-  | (Halt x1, Halt x2) => Q x1 x2
-  | (Abort a x1, Abort a' x2) => a' = a /\ Q x1 x2
-  | _ => F``;
-
-(* The lift's antecedents, with fn_rel the per-function relation at an
-   entry s and source fuel, both functions run in the transformed C'.
-   - the per-function relation: the pass's function-level theorem, at the
-     entries E admits;
-   - the callee-entry fact: E admits the entry state run_context hands
-     the entry function and every setup state an INVOKE of the source run
-     hands its callee; supplier per pass;
-   - Q's congruence: the functions of C and C' run from Q-related states
-     with the same variables and position give Q-related results;
-   - Q ignores the four fields execution_frame blanks, is kept by
-     setup_callee and by the return (merge_callee_state, adopt_return_fmp,
-     bind_outputs), is transitive, and gives dead_result_rel at Halt. *)
-fun nb tm = rhs (concl (QCONV (REDEPTH_CONV BETA_CONV) tm));
-
-fun lift_cover e = ``
-  (!name fn lbl.
-     C.ctx_entry = SOME name /\ lookup_function name C.ctx_functions = SOME fn /\
-     fn_entry_label fn = SOME lbl ==>
-     ^e fn (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl;
-                      vs_inst_idx := 0|>)) /\
-  (!stk PG G tn caller inv s nm ops callee args cs.
-     frame_reachable_while retaint (\G tn fn inst u. T) vs C stk PG G tn caller inv s /\
-     active_inst caller inv s /\ inv.inst_opcode = INVOKE /\
-     decode_invoke inv = SOME (nm, ops) /\
-     lookup_function nm C.ctx_functions = SOME callee /\
-     eval_operands ops s = SOME args /\ setup_callee callee args s = SOME cs ==>
-     ^e callee cs)``;
-
-fun lift_hyps fn_rel = ``
-  LIST_REL (\fn fn'.
-      fn'.fn_name = fn.fn_name /\ fn_entry_label fn' = fn_entry_label fn /\
-      !s fuel. E fn s /\ fn_entry_state fn s /\
-               terminates (run_blocks fuel C' fn s) ==> ^fn_rel)
-    C.ctx_functions C'.ctx_functions /\
-  ^(lift_cover ``E:ir_function -> venom_state -> bool``) /\
-  (!fn t t' fuel.
-     (MEM fn C.ctx_functions \/ MEM fn C'.ctx_functions) /\ Q t t' /\
-     t'.vs_vars = t.vs_vars /\ t'.vs_current_bb = t.vs_current_bb /\
-     t'.vs_inst_idx = t.vs_inst_idx /\ t'.vs_prev_bb = t.vs_prev_bb /\
-     terminates (frame_run fuel C' fn t) ==>
-     ^(res_rel ``frame_run fuel C' fn t`` ``frame_run fuel C' fn t'``)) /\
-  (!s s' x b i p. Q s s' ==>
-     Q (s with <|vs_vars := x; vs_current_bb := b; vs_inst_idx := i;
-                 vs_prev_bb := p|>)
-       (s' with <|vs_vars := x; vs_current_bb := b; vs_inst_idx := i;
-                  vs_prev_bb := p|>)) /\
-  (!fn args t t' u u'.
-     Q t t' /\ setup_callee fn args t = SOME u /\
-     setup_callee fn args t' = SOME u' ==>
-     Q u u') /\
-  (!outs ret t t' e e' r r'.
-     Q t t' /\ t'.vs_vars = t.vs_vars /\ t'.vs_current_bb = t.vs_current_bb /\
-     t'.vs_inst_idx = t.vs_inst_idx /\ t'.vs_prev_bb = t.vs_prev_bb /\
-     Q e e' /\
-     bind_outputs outs ret.iret_values
-       (adopt_return_fmp ret (merge_callee_state t e)) = SOME r /\
-     bind_outputs outs ret.iret_values
-       (adopt_return_fmp ret (merge_callee_state t' e')) = SOME r' ==>
-     Q r r') /\
-  (!s. Q s s) /\
-  (!s1 s2 s3. Q s1 s2 /\ Q s2 s3 ==> Q s1 s3) /\
-  (!s s'. Q s s' ==> dead_result_rel D (Halt s) (Halt s')) /\
-  C'.ctx_entry = C.ctx_entry /\
-  (!fuel v t. run_context fuel C vs <> IntRet v t) /\
-  vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
-  terminates (run_context fuel C vs)``;
-
-Theorem lift_source_run_reach[local]:
-  (!fuel ctx inst s. !vs0 stk PG G tn fn.
-    frame_reachable retaint vs0 ctx stk PG G tn fn inst s /\ active_inst fn inst s ==>
-    (!t next. ~is_terminator inst.inst_opcode /\
-      step_inst fuel ctx inst s = OK t /\
-      active_inst fn next (t with vs_inst_idx := SUC s.vs_inst_idx) ==>
-      ?PG' G' tn'. frame_reachable retaint vs0 ctx stk PG' G' tn' fn next
-        (t with vs_inst_idx := SUC s.vs_inst_idx)) /\
-    (!ret t. step_inst fuel ctx inst s = IntRet ret t ==>
-      ?PG' G' tn' ri u n. frame_reachable retaint vs0 ctx stk PG' G' tn' fn ri u /\
-        active_inst fn ri u /\ step_inst n ctx ri u = IntRet ret t)) /\
-  (!fuel ctx bb s. !vs0 stk PG G tn fn inst.
-    lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-    get_instruction bb s.vs_inst_idx = SOME inst /\
-    frame_reachable retaint vs0 ctx stk PG G tn fn inst s ==>
-    (!t s1 next. exec_block fuel ctx bb s = OK t /\ ~t.vs_halted /\
-      enters_block fn t s1 /\ active_inst fn next s1 ==>
-      ?PG' G' tn'. frame_reachable retaint vs0 ctx stk PG' G' tn' fn next s1) /\
-    (!ret t. exec_block fuel ctx bb s = IntRet ret t ==>
-      ?PG' G' tn' ri u n. frame_reachable retaint vs0 ctx stk PG' G' tn' fn ri u /\
-        active_inst fn ri u /\ step_inst n ctx ri u = IntRet ret t)) /\
-  (!fuel ctx fn s. !vs0 stk.
-    (!s1 inst. enters_block fn s s1 /\ active_inst fn inst s1 ==>
-      ?PG G tn. frame_reachable retaint vs0 ctx stk PG G tn fn inst s1) ==>
-    !ret t. run_blocks fuel ctx fn s = IntRet ret t ==>
-      ?PG' G' tn' ri u n. frame_reachable retaint vs0 ctx stk PG' G' tn' fn ri u /\
-        active_inst fn ri u /\ step_inst n ctx ri u = IntRet ret t)
-Proof
-  ho_match_mp_tac run_defs_ind >> rpt conj_tac
-  >- suspend "step"
-  >- suspend "block"
-  >> suspend "run"
-QED
-
-Resume lift_source_run_reach[step]:
-  rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
-  Cases_on `inst.inst_opcode = INVOKE`
-  >- suspend "invoke" >>
-  conj_tac
-  >- (rpt strip_tac >> metis_tac[frame_reachable_next]) >>
-  rpt strip_tac >> metis_tac[]
-QED
-
-Resume lift_source_run_reach[invoke]:
-  conj_tac
-  >- (rpt strip_tac >>
-      qpat_x_assum `step_inst _ _ _ _ = OK _` mp_tac >>
-      once_rewrite_tac[step_inst_def] >> simp[] >> strip_tac >>
-      gvs[AllCaseEqs()] >>
-      first_x_assum (qspecl_then [`vs0`,
-        `<| cf_fn := fn; cf_inst := inst; cf_state := s;
-            cf_params := PG; cf_prov := G; cf_tvar := tn.t_var |> :: stk`] mp_tac) >>
-      (impl_tac >- (rpt strip_tac >> metis_tac[frame_reachable_call])) >>
-      strip_tac >> drule frame_reachable_ret >> simp[] >>
-      disch_then drule >> disch_then drule >>
-      disch_then (qspec_then `next` mp_tac) >> simp[] >> metis_tac[]) >>
-  rpt strip_tac >>
-  qpat_x_assum `step_inst _ _ _ _ = IntRet _ _` mp_tac >>
-  once_rewrite_tac[step_inst_def] >> simp[] >>
-  strip_tac >> gvs[AllCaseEqs()]
-QED
-
-Resume lift_source_run_reach[block]:
-  rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
-  `active_inst fn inst s` by (irule lookup_instruction_active >> simp[]) >>
-  conj_tac >> rpt gen_tac >> strip_tac >>
-  qpat_x_assum `exec_block _ _ _ _ = _` mp_tac >>
-  once_rewrite_tac[exec_block_def] >> simp[] >>
-  Cases_on `step_inst fuel ctx inst s` >> simp[] >> strip_tac >> gvs[]
-  >>~- ([`step_inst fuel ctx inst s = OK u`], suspend "block_ok")
-  >> qpat_x_assum `!inst s''. _` kall_tac >> metis_tac[]
-QED
-Resume lift_source_run_reach[block_ok]:
-  markerLib.RESUME_TAC >> rpt strip_tac >>
-  rename1 `step_inst fuel ctx inst s = OK u` >>
-  Cases_on `is_terminator inst.inst_opcode` >> gvs[]
-  >>~- ([`(if u.vs_halted then Halt u else OK u) = IntRet ret t`],
-    Cases_on `u.vs_halted` >> gvs[])
-  >>~- ([`(if u.vs_halted then Halt u else OK u) = OK t`],
-    Cases_on `u.vs_halted` >> gvs[] >> metis_tac[frame_reachable_block]) >>
-  (Cases_on `get_instruction bb (SUC s.vs_inst_idx)`
-   >- (qpat_x_assum `exec_block _ _ _ _ = _` mp_tac >>
-       once_rewrite_tac[exec_block_def] >> simp[])) >>
-  rename1 `get_instruction bb (SUC s.vs_inst_idx) = SOME ni` >>
-  drule_all venomInstProofsTheory.step_preserves_control_flow >> strip_tac >>
-  `active_inst fn ni (u with vs_inst_idx := SUC s.vs_inst_idx)` by
-    (irule lookup_instruction_active >> simp[]) >>
-  `?PG1 G1 tn1. frame_reachable retaint vs0 ctx stk PG1 G1 tn1 fn ni
-      (u with vs_inst_idx := SUC s.vs_inst_idx)` by metis_tac[] >>
-  metis_tac[]
-QED
-Resume lift_source_run_reach[run]:
-  rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
-  rpt gen_tac >> strip_tac >>
-  qpat_x_assum `run_blocks _ _ _ _ = _` mp_tac >>
-  once_rewrite_tac[run_blocks_def] >>
-  Cases_on `fuel` >> simp[] >> strip_tac >> gvs[AllCaseEqs()] >>
-  rename1 `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` >>
-  qspecl_then [`s`, `bb.bb_instructions`] strip_assume_tac eval_phis_ok_or_error_defs >>
-  gvs[] >>
-  rename1 `eval_phis s bb.bb_instructions = OK sp` >>
-  `enters_block fn s (sp with vs_inst_idx := phi_prefix_length bb.bb_instructions)` by
-    (simp[enters_block_def] >> metis_tac[]) >>
-  drule eval_phis_preserves_current_bb >> strip_tac >>
-  (Cases_on `get_instruction bb (phi_prefix_length bb.bb_instructions)`
-   >- (qpat_x_assum `exec_block _ _ _ _ = _` mp_tac >>
-       once_rewrite_tac[exec_block_def] >> simp[])) >>
-  rename1 `get_instruction bb (phi_prefix_length bb.bb_instructions) = SOME head` >>
-  `active_inst fn head (sp with vs_inst_idx := phi_prefix_length bb.bb_instructions)` by
-    (irule lookup_instruction_active >> simp[]) >>
-  `?PG G tn. frame_reachable retaint vs0 ctx stk PG G tn fn head
-      (sp with vs_inst_idx := phi_prefix_length bb.bb_instructions)` by metis_tac[]
-  >>~- ([`run_blocks n ctx fn s'' = IntRet ret t`],
-    `!s1 inst. enters_block fn s'' s1 /\ active_inst fn inst s1 ==>
-       ?PG G tn. frame_reachable retaint vs0 ctx stk PG G tn fn inst s1` by
-      (rpt strip_tac >> metis_tac[]) >> metis_tac[]) >>
-  metis_tac[]
-QED
-Finalise lift_source_run_reach[local]
-
-fun lift_same_cursor s t = ``
-  ^t.vs_vars = ^s.vs_vars /\ ^t.vs_current_bb = ^s.vs_current_bb /\
-  ^t.vs_inst_idx = ^s.vs_inst_idx /\ ^t.vs_prev_bb = ^s.vs_prev_bb``;
-
-fun lift_step_result r r' = ``
-  case (^r, ^r') of
-    (OK u, OK v) => Q u v /\ ^(lift_same_cursor ``u:venom_state`` ``v:venom_state``)
-  | _ => ^(res_rel r r')``;
-
-fun lift_output_fold s =
-  ``FOLDL (\st (x,v). update_var x v st) ^s pairs``;
-
-Theorem lift_fold_same_cursor[local]:
-  !s t. ^(lift_same_cursor ``s:venom_state`` ``t:venom_state``) ==>
-  ^(lift_same_cursor (lift_output_fold ``s:venom_state``) (lift_output_fold ``t:venom_state``))
-Proof
-  Induct_on `pairs` >> simp[] >>
-  rpt gen_tac >> PairCases_on `h` >> strip_tac >>
-  first_x_assum irule >> simp[venomStateTheory.update_var_def]
-QED
-
-Theorem lift_bind_same_cursor[local]:
-  ^(lift_same_cursor ``s:venom_state`` ``t:venom_state``) /\
-  bind_outputs outs vals s = SOME u ==>
-  ?v. bind_outputs outs vals t = SOME v /\ ^(lift_same_cursor ``u:venom_state`` ``v:venom_state``)
-Proof
-  simp[bind_outputs_def, AllCaseEqs()] >> metis_tac[lift_fold_same_cursor]
-QED
-
-Theorem lift_result_trans[local]:
-  (!u v w. Q u v /\ Q v w ==> Q u w) /\
-  ^(res_rel ``x:exec_result`` ``y:exec_result``) /\
-  ^(res_rel ``y:exec_result`` ``z:exec_result``) ==>
-  ^(res_rel ``x:exec_result`` ``z:exec_result``)
-Proof
-  Cases_on `x` >> Cases_on `y` >> Cases_on `z` >> simp[] >>
-  metis_tac[]
-QED
-
-Theorem lift_result_terminates[local]:
-  ^(res_rel ``x:exec_result`` ``y:exec_result``) ==> terminates y
-Proof
-  Cases_on `x` >> Cases_on `y` >> simp[terminates_def]
-QED
-
-(* Raw execution and the function-pair step use the same caller. Only a
-   callee return can change the state at which the caller resumes. *)
-val lift_same_caller_return = ``
-  (!outs ret t e e' u v.
-     Q e e' /\
-     bind_outputs outs ret.iret_values
-       (adopt_return_fmp ret (merge_callee_state t e)) = SOME u /\
-     bind_outputs outs ret.iret_values
-       (adopt_return_fmp ret (merge_callee_state t e')) = SOME v ==>
-     Q u v)``;
-
-Theorem lift_invoke_result[local]:
-  ^lift_same_caller_return /\
-  ^(res_rel ``r:exec_result`` ``r':exec_result``) /\
-  terminates (invoke_result outs s r) ==>
-  ^(lift_step_result ``invoke_result outs s r`` ``invoke_result outs s r'``)
-Proof
-  Cases_on `r` >> Cases_on `r'` >>
-  simp[invoke_result_def, terminates_def] >>
-  rpt strip_tac >> gvs[] >>
-  rename1 `Q e e'` >>
-  rename1 `bind_outputs outs ret.iret_values (adopt_return_fmp ret (merge_callee_state s e))` >>
-  Cases_on `bind_outputs outs ret.iret_values
-             (adopt_return_fmp ret (merge_callee_state s e))`
-  >- gvs[terminates_def] >>
-  `^(lift_same_cursor
-       ``adopt_return_fmp ret (merge_callee_state s e)``
-       ``adopt_return_fmp ret (merge_callee_state s e')``)` by
-    (Cases_on `ret.iret_adopt_fmp` >> simp[adopt_return_fmp_def, merge_callee_state_def]) >>
-  drule_all lift_bind_same_cursor >>
-  disch_then (qx_choose_then `v` strip_assume_tac) >>
-  simp[] >> metis_tac[]
-QED
-
-fun lift_entry_reach f t = ``
-  !entered at_inst. enters_block ^f ^t entered /\ active_inst ^f at_inst entered ==>
-    ?stk PG G tn. frame_reachable retaint vs C stk PG G tn ^f at_inst entered``;
-
-fun lift_call_agree n m = ``
-  !nm f cs. lookup_function nm C.ctx_functions = SOME f /\
-    E f cs /\ fn_entry_state f cs /\ ^(lift_entry_reach ``f:ir_function`` ``cs:venom_state``) /\
-    terminates (run_blocks ^n C f cs) ==>
-    ?g. lookup_function nm C'.ctx_functions = SOME g /\ fn_entry_label g = fn_entry_label f /\
-      ^(res_rel ``run_blocks ^n C f cs`` ``run_blocks ^m C' g cs``)``;
-
-Theorem lift_step_agree[local]:
-  ^(lift_call_agree ``n:num`` ``m:num``) /\
-  ^(lift_cover ``E:ir_function -> venom_state -> bool``) /\
-  ^lift_same_caller_return /\ (!s. Q s s) /\
-  frame_reachable retaint vs C stk PG G tn f i s /\ active_inst f i s /\
-  terminates (step_inst n C i s) ==>
-  ^(lift_step_result ``step_inst n C i s`` ``step_inst m C' i s``)
-Proof
-  strip_tac >>
-  Cases_on `i.inst_opcode = INVOKE`
-  >- suspend "invoke" >>
-  gvs[step_inst_non_invoke] >>
-  Cases_on `step_inst_base i s` >> gvs[terminates_def]
-QED
-
-Resume lift_step_agree[invoke]:
-  drule_all (SIMP_RULE bool_ss []
-    (Q.INST [`r` |-> `step_inst k C i s`] ld_terminating_invoke_inversion)) >>
-  disch_then (qx_choose_then `callee_name` (qx_choose_then `ops`
-    (qx_choose_then `callee` (qx_choose_then `args`
-      (qx_choose_then `cs` (fn th => MAP_EVERY assume_tac
-        (List.take (CONJUNCTS th, 5)))))))) >>
-  `E callee cs` by metis_tac[frame_reachable_unguarded] >>
-  `fn_entry_state callee cs` by metis_tac[setup_callee_fn_entry_state] >>
-  `^(lift_entry_reach ``callee:ir_function`` ``cs:venom_state``)` by
-    (rpt strip_tac >> metis_tac[frame_reachable_call]) >>
-  qpat_assum `!nm f cs. lookup_function nm C.ctx_functions = SOME f /\ _ ==> _`
-    (qspecl_then [`callee_name`, `callee`, `cs`] mp_tac) >>
-  impl_tac >- asm_rewrite_tac[] >>
-  disch_then (qx_choose_then `g` strip_assume_tac) >>
-  `setup_callee g args s = SOME cs` by metis_tac[setup_callee_entry_label] >>
-  `step_inst n C i s = invoke_result i.inst_outputs s (run_blocks n C callee cs)` by
-    simp[Once step_inst_def, invoke_result_def] >>
-  `step_inst m C' i s = invoke_result i.inst_outputs s (run_blocks m C' g cs)` by
-    simp[Once step_inst_def, invoke_result_def] >>
-  `terminates (invoke_result i.inst_outputs s (run_blocks n C callee cs))` by
-    metis_tac[] >>
-  asm_rewrite_tac[] >> irule lift_invoke_result >> asm_rewrite_tac[]
-QED
-Finalise lift_step_agree[local]
-
-fun lift_block_agree n m = ``
-  !f s. MEM f C.ctx_functions /\ ^(lift_entry_reach ``f:ir_function`` ``s:venom_state``) /\
-    terminates (run_blocks ^n C f s) ==>
-    ^(res_rel ``run_blocks ^n C f s`` ``run_blocks ^m C' f s``)``;
-
-fun lift_frame_congr m = ``
-  !fn t t'.
-    MEM fn C.ctx_functions /\ Q t t' /\ ^(lift_same_cursor ``t:venom_state`` ``t':venom_state``) /\
-    terminates (frame_run ^m C' fn t) ==>
-    ^(res_rel ``frame_run ^m C' fn t`` ``frame_run ^m C' fn t'``)``;
-
-val lift_equal_cursor_updates = ``
-  !s s' x b i p. Q s s' ==>
-     Q (s with <|vs_vars := x; vs_current_bb := b; vs_inst_idx := i; vs_prev_bb := p|>)
-       (s' with <|vs_vars := x; vs_current_bb := b; vs_inst_idx := i; vs_prev_bb := p|>)``;
-
-(* Within a block both contexts read the same instruction stream. A jump
-   uses the comparison at lesser block fuel, and an INVOKE uses the
-   comparison at lesser call fuel. *)
-Theorem lift_block_run[local]:
-  ^(lift_block_agree ``n:num`` ``m:num``) /\
-  ^(lift_call_agree ``n:num`` ``m:num``) /\
-  ^(lift_cover ``E:ir_function -> venom_state -> bool``) /\
-  ^lift_same_caller_return /\ ^(lift_frame_congr ``m:num``) /\
-  ^lift_equal_cursor_updates /\ (!s. Q s s) /\
-  (!u v w. Q u v /\ Q v w ==> Q u w) /\ MEM f C.ctx_functions ==>
-  !s. lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
-      (!i. active_inst f i s ==> ?stk PG G tn. frame_reachable retaint vs C stk PG G tn f i s) /\
-      terminates (block_run n C f bb s) ==>
-      ^(res_rel ``block_run n C f bb s`` ``block_run m C' f bb s``)
-Proof
-  strip_tac >>
-  measureInduct_on `LENGTH bb.bb_instructions - s.vs_inst_idx` >>
-  rpt strip_tac >>
-  Cases_on `get_instruction bb s.vs_inst_idx`
-  >- (`block_run n C f bb s = Error "block not terminated"` by
-        simp[block_run_def, Once exec_block_def] >>
-      gvs[terminates_def]) >>
-  rename1 `get_instruction bb s.vs_inst_idx = SOME i` >>
-  `active_inst f i s` by metis_tac[lookup_instruction_active] >>
-  `?stk PG G tn. frame_reachable retaint vs C stk PG G tn f i s` by metis_tac[] >>
-  `terminates (step_inst n C i s)` by metis_tac[block_run_head, terminates_not_error] >>
-  Cases_on `is_terminator i.inst_opcode`
-  >- suspend "jump" >>
-  `^(lift_step_result ``step_inst n C i s`` ``step_inst m C' i s``)` by
-    (irule lift_step_agree >> asm_rewrite_tac[] >>
-     qexistsl_tac [`E`, `G`, `PG`, `f`, `retaint`, `stk`, `tn`, `vs`] >>
-     asm_rewrite_tac[]) >>
-  qpat_x_assum `^(lift_step_result ``step_inst n C i s`` ``step_inst m C' i s``)` mp_tac >>
-  Cases_on `step_inst n C i s` >> Cases_on `step_inst m C' i s` >>
-  simp[] >> strip_tac
-  >- suspend "next" >>
-  `exec_block n C bb s = step_inst n C i s` by simp[Once exec_block_def] >>
-  `exec_block m C' bb s = step_inst m C' i s` by simp[Once exec_block_def] >>
-  simp[block_run_def]
-QED
-
-Resume lift_block_run[jump]:
-  `i.inst_opcode <> INVOKE` by (strip_tac >> gvs[is_terminator_def]) >>
-  `step_inst m C' i s = step_inst n C i s` by simp[step_inst_non_invoke] >>
-  Cases_on `step_inst n C i s`
-  >- suspend "jump_ok"
-  >>~- ([`step_inst n C i s = Error _`],
-    qpat_x_assum `terminates (Error _)` mp_tac >> simp[terminates_def]) >>
-  `exec_block n C bb s = step_inst n C i s` by simp[Once exec_block_def] >>
-  `exec_block m C' bb s = step_inst m C' i s` by simp[Once exec_block_def] >>
-  simp[block_run_def]
-QED
-
-Resume lift_block_run[jump_ok]:
-  rename1 `step_inst n C i s = OK u` >>
-  Cases_on `u.vs_halted`
-  >- (`exec_block n C bb s = Halt u` by simp[Once exec_block_def] >>
-      `exec_block m C' bb s = Halt u` by simp[Once exec_block_def] >>
-      simp[block_run_def]) >>
-  `block_run n C f bb s = run_blocks n C f u /\
-   block_run m C' f bb s = run_blocks m C' f u` by
-    metis_tac[block_run_terminator] >>
-  `^(lift_entry_reach ``f:ir_function`` ``u:venom_state``)` by
-    (rpt strip_tac >>
-     qexistsl_tac [`stk`, `PG`, `entry_prov f u G`, `entry_taint_vars f u tn`] >>
-     irule frame_reachable_block >> asm_rewrite_tac[] >>
-     qexistsl_tac [`n`, `i`, `s`] >> asm_rewrite_tac[]) >>
-  qpat_assum `^(lift_block_agree ``n:num`` ``m:num``)`
-    (qspecl_then [`f`, `u`] mp_tac) >>
-  fs[]
-QED
-
-Resume lift_block_run[next]:
-  rename1 `Q u dst` >>
-  qabbrev_tac `u' = u with vs_inst_idx := SUC s.vs_inst_idx` >>
-  qabbrev_tac `dst' = dst with vs_inst_idx := SUC s.vs_inst_idx` >>
-  `(u with <|vs_vars := u.vs_vars; vs_current_bb := u.vs_current_bb;
-              vs_inst_idx := SUC s.vs_inst_idx; vs_prev_bb := u.vs_prev_bb|>) = u'` by
-    simp[Abbr `u'`, venomStateTheory.venom_state_component_equality] >>
-  `(dst with <|vs_vars := u.vs_vars; vs_current_bb := u.vs_current_bb;
-                vs_inst_idx := SUC s.vs_inst_idx; vs_prev_bb := u.vs_prev_bb|>) = dst'` by
-    simp[Abbr `dst'`, venomStateTheory.venom_state_component_equality] >>
-  `Q u' dst'` by
-    (qpat_x_assum `!s s' x b i p. Q s s' ==> _`
-       (qspecl_then [`u`, `dst`, `u.vs_vars`, `u.vs_current_bb`,
-                     `SUC s.vs_inst_idx`, `u.vs_prev_bb`] mp_tac) >>
-     asm_rewrite_tac[]) >>
-  `^(lift_same_cursor ``u':venom_state`` ``dst':venom_state``)` by fs[Abbr `u'`, Abbr `dst'`] >>
-  `u.vs_current_bb = s.vs_current_bb` by
-    metis_tac[venomInstProofsTheory.step_preserves_control_flow] >>
-  `lookup_block u'.vs_current_bb f.fn_blocks = SOME bb /\
-   lookup_block dst'.vs_current_bb f.fn_blocks = SOME bb` by
-    fs[Abbr `u'`, Abbr `dst'`] >>
-  `block_run n C f bb s = block_run n C f bb u' /\
-   block_run m C' f bb s = block_run m C' f bb dst'` by
-    metis_tac[block_run_step, markerTheory.Abbrev_def] >>
-  `LENGTH bb.bb_instructions - u'.vs_inst_idx <
-    LENGTH bb.bb_instructions - s.vs_inst_idx` by
-    fs[Abbr `u'`, get_instruction_def, AllCaseEqs()] >>
-  `!j. active_inst f j u' ==> ?stk PG G tn. frame_reachable retaint vs C stk PG G tn f j u'` by
-    (rpt strip_tac >>
-     drule (cj 1 lift_source_run_reach) >> simp[] >>
-     disch_then (qspec_then `n` (qspecl_then [`u`, `j`] mp_tac o CONJUNCT1)) >>
-     simp[Abbr `u'`] >>
-     disch_then (qx_choose_then `Pj` (qx_choose_then `Gj`
-       (qx_choose_then `tj` assume_tac))) >>
-     qexistsl_tac [`stk`, `Pj`, `Gj`, `tj`] >> asm_rewrite_tac[]) >>
-  `^(res_rel ``block_run n C f bb u'`` ``block_run m C' f bb u'``)` by
-    (qpat_x_assum `!y. _ < _ ==> _` (qspec_then `u'.vs_inst_idx` mp_tac) >>
-     impl_tac >- metis_tac[] >>
-     disch_then (qspec_then `u'` mp_tac) >>
-     asm_rewrite_tac[] >> metis_tac[]) >>
-  `terminates (frame_run m C' f u')` by
-    (simp[frame_run_def] >> metis_tac[lift_result_terminates]) >>
-  `^(res_rel ``block_run m C' f bb u'`` ``block_run m C' f bb dst'``)` by
-    (qpat_x_assum `!fn t t'. MEM fn C.ctx_functions /\ _ ==> _`
-       (qspecl_then [`f`, `u'`, `dst'`] mp_tac) >>
-     impl_tac >- asm_rewrite_tac[] >>
-     simp[frame_run_def]) >>
-  `^(res_rel ``block_run n C f bb u'`` ``block_run m C' f bb dst'``)` by
-    (irule lift_result_trans >> asm_rewrite_tac[] >>
-     qexists_tac `block_run m C' f bb u'` >> asm_rewrite_tac[]) >>
-  qpat_x_assum `^(res_rel ``block_run n C f bb u'`` ``block_run m C' f bb dst'``)` mp_tac >>
-  simp[]
-QED
-Finalise lift_block_run[local]
-
-Theorem lift_terminating_block_entry[local]:
-  terminates (run_blocks (SUC n) C f s) ==>
-  ?u bb i. enters_block f s u /\ lookup_block u.vs_current_bb f.fn_blocks = SOME bb /\
-           get_instruction bb u.vs_inst_idx = SOME i /\
-           run_blocks (SUC n) C f s = block_run n C f bb u /\
-           run_blocks (SUC m) C' f s = block_run m C' f bb u
-Proof
-  Cases_on `lookup_block s.vs_current_bb f.fn_blocks`
-  >- simp[run_blocks_unfold, terminates_def] >>
-  rename1 `lookup_block s.vs_current_bb f.fn_blocks = SOME bb` >>
-  qspecl_then [`s`, `bb.bb_instructions`] strip_assume_tac eval_phis_ok_or_error_defs
-  >>~- ([`eval_phis s bb.bb_instructions = Error _`],
-    simp[run_blocks_unfold, run_block_def, terminates_def]) >>
-  rename1 `eval_phis s bb.bb_instructions = OK sp` >>
-  qabbrev_tac `u = sp with vs_inst_idx := phi_prefix_length bb.bb_instructions` >>
-  `run_blocks (SUC n) C f s = block_run n C f bb u /\
-   run_blocks (SUC m) C' f s = block_run m C' f bb u` by
-    metis_tac[run_blocks_block_run, markerTheory.Abbrev_def] >>
-  strip_tac >>
-  Cases_on `get_instruction bb u.vs_inst_idx`
-  >- (`block_run n C f bb u = Error "block not terminated"` by
-        simp[block_run_def, Once exec_block_def] >>
-      qpat_x_assum `terminates (run_blocks (SUC n) C f s)` mp_tac >>
-      simp[terminates_def]) >>
-  rename1 `get_instruction bb u.vs_inst_idx = SOME head_inst` >>
-  qexistsl_tac [`u`, `bb`, `head_inst`] >>
-  asm_rewrite_tac[] >>
-  simp[Abbr `u`, enters_block_def] >>
-  metis_tac[eval_phis_preserves_current_bb]
-QED
-
-val lift_function_pair = ``
-  \fn fn'. fn'.fn_name = fn.fn_name /\ fn_entry_label fn' = fn_entry_label fn /\
-    !s fuel. E fn s /\ fn_entry_state fn s /\ terminates (run_blocks fuel C' fn s) ==>
-      ^(res_rel ``run_blocks fuel C' fn s`` ``run_blocks (fm (fuel:num)) C' fn' s``)``;
-
-Theorem lift_run_blocks_with_calls[local]:
-  ^(lift_hyps (res_rel ``run_blocks fuel C' fn s`` ``run_blocks (fm (fuel:num)) C' fn' s``)) /\
-  (!n. n <= fm n) ==>
-  !n. ^(lift_block_agree ``n:num`` ``lift_fuel fm n``) /\
-      ^(lift_call_agree ``n:num`` ``lift_fuel fm n``)
-Proof
-  strip_tac >>
-  `^lift_same_caller_return` by
-    (rpt strip_tac >>
-     qpat_x_assum `!outs ret t t' e e' r r'. Q t t' /\ _ ==> _`
-       (qspecl_then [`outs`, `ret`, `t`, `t`, `e`, `e'`, `u`, `v`] mp_tac) >>
-     asm_rewrite_tac[]) >>
-  Induct_on `n`
-  >- (conj_tac >> simp[Once run_blocks_def, terminates_def]) >>
-  qpat_x_assum
-    `^(lift_block_agree ``n:num`` ``lift_fuel fm n``) /\
-     ^(lift_call_agree ``n:num`` ``lift_fuel fm n``)` strip_assume_tac >>
-  `^(lift_block_agree ``SUC n`` ``SUC (lift_fuel fm n)``)` by
-    (rpt gen_tac >> strip_tac >>
-     drule (Q.INST [`m` |-> `lift_fuel fm n`] lift_terminating_block_entry) >>
-     disch_then (qspecl_then [`fm`, `C'`] (qx_choose_then `u`
-       (qx_choose_then `bb` (qx_choose_then `head_inst` strip_assume_tac)))) >>
-     `^(lift_frame_congr ``lift_fuel fm n``)` by
-       (rpt gen_tac >> strip_tac >>
-        qpat_x_assum `!fn t t' fuel. (MEM fn _ \/ _) /\ _ ==> _`
-          (qspecl_then [`fn`, `t`, `t'`, `lift_fuel fm n`] mp_tac) >>
-        asm_rewrite_tac[]) >>
-     `!i. active_inst f i u ==> ?stk PG G tn. frame_reachable retaint vs C stk PG G tn f i u` by
-       (gen_tac >> qpat_x_assum `^(lift_entry_reach ``f:ir_function`` ``s:venom_state``)`
-         (qspecl_then [`u`, `i`] mp_tac) >> asm_rewrite_tac[]) >>
-     `terminates (block_run n C f bb u)` by metis_tac[] >>
-     asm_rewrite_tac[] >> irule lift_block_run >> asm_rewrite_tac[] >>
-     qexistsl_tac [`E`, `retaint`, `vs`] >> asm_rewrite_tac[]) >>
-  conj_tac
-  >- (rpt gen_tac >> strip_tac >>
-      qpat_x_assum `^(lift_block_agree ``SUC n`` ``SUC (lift_fuel fm n)``)`
-        (qspecl_then [`f`, `s`] mp_tac) >>
-      impl_tac >- asm_rewrite_tac[] >>
-      strip_tac >>
-      `run_blocks (lift_fuel fm (SUC n)) C' f s =
-       run_blocks (SUC (lift_fuel fm n)) C' f s` by
-        (irule run_blocks_terminates_mono >> simp[lift_fuel_def] >>
-         qpat_assum `^(res_rel ``run_blocks (SUC n) C f s``
-                          ``run_blocks (SUC (lift_fuel fm n)) C' f s``)`
-           (ACCEPT_TAC o MATCH_MP lift_result_terminates)) >>
-      asm_rewrite_tac[]) >>
-  rpt gen_tac >> strip_tac >>
-  `MEM f C.ctx_functions` by metis_tac[lookup_function_MEM] >>
-  `^(res_rel ``run_blocks (SUC n) C f cs``
-             ``run_blocks (SUC (lift_fuel fm n)) C' f cs``)` by
-    (qpat_x_assum `^(lift_block_agree ``SUC n`` ``SUC (lift_fuel fm n)``)`
-       (qspecl_then [`f`, `cs`] mp_tac) >> asm_rewrite_tac[]) >>
-  `terminates (run_blocks (SUC (lift_fuel fm n)) C' f cs)` by
-    qpat_assum `^(res_rel ``run_blocks (SUC n) C f cs``
-                          ``run_blocks (SUC (lift_fuel fm n)) C' f cs``)`
-      (ACCEPT_TAC o MATCH_MP lift_result_terminates) >>
-  `OPTREL ^lift_function_pair (lookup_function nm C.ctx_functions)
-                                (lookup_function nm C'.ctx_functions)` by
-    (irule list_rel_lookup_function >> simp[]) >>
-  qpat_x_assum `OPTREL _ _ _` mp_tac >>
-  Cases_on `lookup_function nm C'.ctx_functions` >>
-  asm_rewrite_tac[optionTheory.OPTREL_THM] >> BETA_TAC >>
-  strip_tac >>
-  rename1 `fn_entry_label g = fn_entry_label f` >>
-  qexists_tac `g` >> asm_rewrite_tac[lift_fuel_def] >>
-  irule lift_result_trans >> asm_rewrite_tac[] >>
-  qexists_tac `run_blocks (SUC (lift_fuel fm n)) C' f cs` >>
-  asm_rewrite_tac[] >>
-  qpat_x_assum `!s fuel. E f s /\ _ ==> _`
-    (qspecl_then [`cs`, `SUC (lift_fuel fm n)`] mp_tac) >>
-  asm_rewrite_tac[]
-QED
-
-(* The same lift keeping Q at every result, as fn_bisim_fuel_run_context_frame
-   does for equal frames; run_context_lift_general follows from it by the
-   Halt conjunct of the antecedents.  It is meant to supply the revert_in
-   clause of le_run_stage and cse_run_stage, at fm = I (lift_fuel_I), and
-   of any later instance; each needs its Q to fix vs_returndata.
-   rta_run_stage needs no Q of its own: with its per-function slot as
-   fn_bisim_fuel I, the landed fn_bisim_fuel_run_context_frame and
-   frame_result_rel_revert_payload give its clause. *)
-Theorem run_context_lift_general_frame:
-  ^(lift_hyps (res_rel ``run_blocks fuel C' fn s`` ``run_blocks (fm (fuel:num)) C' fn' s``)) /\
-  (!n. n <= fm n) ==>
-  ^(res_rel ``run_context fuel C vs`` ``run_context (lift_fuel fm fuel) C' vs``)
-Proof
-  strip_tac >>
-  `^(lift_call_agree ``fuel:num`` ``lift_fuel fm fuel``)` by
-    (mp_tac lift_run_blocks_with_calls >>
-     impl_tac >- asm_rewrite_tac[] >>
-     disch_then (qspec_then `fuel` (ACCEPT_TAC o CONJUNCT2))) >>
-  Cases_on `C.ctx_entry`
-  >- (qpat_x_assum `terminates (run_context fuel C vs)` mp_tac >>
-      simp[run_context_def, terminates_def]) >>
-  rename1 `C.ctx_entry = SOME name` >>
-  Cases_on `lookup_function name C.ctx_functions`
-  >- (qpat_x_assum `terminates (run_context fuel C vs)` mp_tac >>
-      simp[run_context_def, terminates_def]) >>
-  rename1 `lookup_function name C.ctx_functions = SOME f` >>
-  Cases_on `fn_entry_label f`
-  >- (qpat_x_assum `terminates (run_context fuel C vs)` mp_tac >>
-      simp[run_context_def, run_function_def, terminates_def]) >>
-  rename1 `fn_entry_label f = SOME lbl` >>
-  qabbrev_tac
-    `cs = vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>` >>
-  `E f cs` by
-    (qpat_x_assum `!name fn lbl. _ ==> E fn
-      (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)`
-      (qspecl_then [`name`, `f`, `lbl`] mp_tac) >> simp[Abbr `cs`]) >>
-  `fn_entry_state f cs` by
-    (simp[Abbr `cs`] >> irule context_fn_entry_state >> asm_rewrite_tac[]) >>
-  `^(lift_entry_reach ``f:ir_function`` ``cs:venom_state``)` by
-    (simp[Abbr `cs`] >> rpt strip_tac >>
-     qexistsl_tac [`[]`, `[]`, `FEMPTY`, `entry_taint`] >>
-     irule frame_reachable_entry >> rpt conj_tac
-     >- (qexists_tac `name` >> asm_rewrite_tac[])
-     >- first_assum ACCEPT_TAC >>
-     qexists_tac `lbl` >> asm_rewrite_tac[]) >>
-  `run_context fuel C vs = run_blocks fuel C f cs` by
-    simp[run_context_def, run_function_def, Abbr `cs`] >>
-  qpat_x_assum `^(lift_call_agree ``fuel:num`` ``lift_fuel fm fuel``)`
-    (qspecl_then [`name`, `f`, `cs`] mp_tac) >>
-  impl_tac >- (asm_rewrite_tac[] >>
-               qpat_x_assum `terminates (run_context fuel C vs)` mp_tac >>
-               asm_rewrite_tac[]) >>
-  disch_then (qx_choose_then `g` strip_assume_tac) >>
-  `run_context (lift_fuel fm fuel) C' vs = run_blocks (lift_fuel fm fuel) C' g cs` by
-    simp[run_context_def, run_function_def, Abbr `cs`] >>
-  asm_rewrite_tac[]
-QED
-
-(* The lift at a fuel map fm.  The landed fn_bisim_fuel_run_context is the
-   instance Q = (\s s'. execution_frame s' = execution_frame s),
-   E = (\fn s. T): fn_bisim_fuel fm at ctx := C' is the per-function
-   relation (res_rel at that Q is frame_result_rel_def); the coverage is
-   trivial; equal frames with equal variables and position are equal
-   states, which gives the congruence, the update and transitivity;
-   setup_callee and the return merge keep equal frames, the return taking
-   from the callee's end state only fields the frame keeps; and
-   dead_result_rel holds at equal Halt frames. *)
-Theorem run_context_lift_general:
-  ^(lift_hyps (res_rel ``run_blocks fuel C' fn s`` ``run_blocks (fm (fuel:num)) C' fn' s``)) /\
-  (!n. n <= fm n) ==>
-  dead_result_rel D (run_context fuel C vs)
-    (run_context (lift_fuel fm fuel) C' vs)
-Proof
-  strip_tac >> mp_tac run_context_lift_general_frame >>
-  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  qpat_x_assum `!fuel v t. run_context fuel C vs <> IntRet v t`
-    (qspec_then `fuel` mp_tac) >>
-  Cases_on `run_context fuel C vs` >>
-  Cases_on `run_context (lift_fuel fm fuel) C' vs` >>
-  simp[] >>
-  simp[dead_result_rel_def]
-QED
 
 (* The lift with the target fuel existential per function and per run. *)
 Theorem run_context_lift_general_exists:
@@ -806,63 +102,6 @@ Theorem run_context_lift_general_exists:
   ?fuel'. dead_result_rel D (run_context fuel C vs) (run_context fuel' C' vs)
 Proof
   cheat
-QED
-
-Triviality frame_run_not_ok:
-  frame_run n C fn t <> OK u
-Proof
-  simp[frame_run_def, block_run_def] >>
-  Cases_on `lookup_block t.vs_current_bb fn.fn_blocks` >> simp[] >>
-  Cases_on `exec_block n C x t` >> simp[] >>
-  IF_CASES_TAC >> simp[run_blocks_not_OK]
-QED
-
-(* The landed frame bisimulation supplies the generalized lift's premises. *)
-fun frame_instance t =
-  subst [``Q:venom_state -> venom_state -> bool`` |->
-           ``\(s:venom_state) t. execution_frame t = execution_frame s``,
-         ``E:ir_function -> venom_state -> bool`` |->
-           ``\(fn:ir_function) (s:venom_state). T``] t;
-
-Theorem run_context_lift_frame_hyps:
-  LIST_REL (fn_bisim_fuel fm) C.ctx_functions C'.ctx_functions /\
-  C'.ctx_entry = C.ctx_entry /\
-  (!fuel v t. run_context fuel C vs <> IntRet v t) /\
-  vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
-  terminates (run_context fuel C vs) ==>
-  ^(frame_instance (lift_hyps
-     (res_rel ``run_blocks fuel C' fn s`` ``run_blocks (fm (fuel:num)) C' fn' s``)))
-Proof
-  PURE_REWRITE_TAC [BETA_THM, GSYM frame_result_rel_def] >>
-  strip_tac >> ASM_REWRITE_TAC [] >> simp[] >> rpt conj_tac
-  >- (irule LIST_REL_mono >> goal_assum (drule_at Any) >>
-      simp[fn_bisim_fuel_def] >> rpt strip_tac >>
-      first_x_assum drule_all >> strip_tac >>
-      Cases_on `run_blocks fuel' C' x s` >>
-      Cases_on `run_blocks (fm fuel') C' y s` >>
-      gvs[frame_result_rel_def])
-  >- (rpt strip_tac >>
-      rename1 `terminates (frame_run n C' fn t)` >>
-      `t' = t` by
-        simp[execution_frame_def, venomStateTheory.venom_state_component_equality] >>
-      gvs[] >> Cases_on `frame_run n C' fn t` >>
-      gvs[frame_result_rel_def, terminates_def, frame_run_not_ok])
-  >- (rpt strip_tac >>
-      `execution_frame t' = execution_frame t` by
-        simp[execution_frame_def, venomStateTheory.venom_state_component_equality] >>
-      `setup_callee fn args t' = setup_callee fn args t` by
-        (irule setup_callee_execution_frame >> asm_rewrite_tac[]) >>
-      gvs[])
-  >- (rpt strip_tac >>
-      `execution_frame e' = execution_frame e` by
-        simp[execution_frame_def, venomStateTheory.venom_state_component_equality] >>
-      `t' = t` by
-        simp[execution_frame_def, venomStateTheory.venom_state_component_equality] >>
-      `merge_callee_state t e' = merge_callee_state t e` by
-        (irule execution_frame_merge_callee >> asm_rewrite_tac[]) >>
-      gvs[]) >>
-  rpt strip_tac >> irule unit_result_rel_dead_result_rel >>
-  simp[unit_result_rel_def, observable_equiv_def]
 QED
 
 Theorem run_context_lift_same_fuel:
@@ -1384,6 +623,74 @@ val _ = if null (free_vars m2v_run_stage_mode_statement)
   then print "m2v_run_stage_mode_statement: 0 free variables\n"
   else raise Fail "Unbound variables in m2v_run_stage_mode_statement"
 
+(* j is the image of i, or an instruction the pass inserts before the image
+   of the JNZ i: its id is not one of i's function. *)
+Definition rta_paired_def:
+  rta_paired C (i:instruction) (j:instruction) <=>
+    j.inst_id = i.inst_id \/
+    i.inst_opcode = JNZ /\
+    ?fn. MEM fn C.ctx_functions /\ MEM i (fn_insts fn) /\
+         ~MEM j.inst_id (fn_ir_inst_ids fn)
+End
+
+(* rta_taint_within's hypotheses; those of rta_run_stage imply them. *)
+val rta_in = ``
+  ctx_pass_stage rpolicy (CFP_Simple VP_RevertToAssert) view C C' /\
+  o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_djmp_inv 21) C.ctx_functions /\
+  dead_wf D /\ ^any_static /\ src_inv_of F o2_ptr_ok D C vs``;
+
+(* What an inserted ASSERT tells of the source's JNZ, and what the JMP needs of
+   it.  An ASSERT of the condition itself needs only the agreement on common
+   names. *)
+Definition rta_keep2_pair_def:
+  rta_keep2_pair C C' stk PG G tn fn i s stk' PG' G' tn' fn' j t <=>
+    keep2_pair C' (rta_paired C) stk PG G tn fn i s stk' PG' G' tn' fn' j t /\
+    (!cond l1 l2.
+       i.inst_opcode = JNZ /\ i.inst_operands = [cond; Label l1; Label l2] ==>
+       (!op v.
+          j.inst_opcode = ASSERT /\ j.inst_operands = [op] /\ op <> cond /\
+          eval_operand op t = SOME v /\ v <> 0w ==>
+          eval_operand cond s = SOME 0w) /\
+       (!l.
+          j.inst_opcode = JMP /\ j.inst_operands = [Label l] ==>
+          ?w. eval_operand cond s = SOME w /\ l = if w = 0w then l2 else l1)) /\
+    s.vs_gas_readings = t.vs_gas_readings
+End
+
+Theorem rta_keep2_pullback_cases:
+  ^rta_in ==>
+  pullback_cases F (\G tn fn i s. ~decode_stop G tn fn s) vs C'
+    (pullback_or_stopped F (\G tn fn i s. ~decode_stop G tn fn s) vs C
+       (rta_keep2_pair C C'))
+Proof
+  cheat
+QED
+
+Theorem rta_keep2_mem_carry:
+  ^rta_in /\
+  frame_reachable F vs C stk PG G tn fn i s /\
+  keep2_pair C' (rta_paired C) stk PG G tn fn i s stk' PG' G' tn' fn' j t ==>
+  (raw_mem_ok C fn i s ==> raw_mem_ok C' fn' j t) /\
+  (dload_offset_ok C fn i s ==> dload_offset_ok C' fn' j t) /\
+  (dload_headroom_ok C fn i s ==> dload_headroom_ok C' fn' j t)
+Proof
+  cheat
+QED
+
+Theorem rta_guard_pulls_back:
+  ^rta_in ==>
+  stop_transfer_prefix (\G tn fn i s. ~decode_stop G tn fn s)
+    vs C (rta_paired C) (\fn i. F) (keep2_pair C' (rta_paired C))
+Proof
+  cheat
+QED
+
+Theorem rta_taint_observations:
+  ^rta_in ==> ^taint_observations
+Proof
+  cheat
+QED
+
 (* The taint conjunct of rta_run_stage's src_inv_of, on its hypotheses.
    Route: taint_within_observation_transport, as ae_keep2_taint_within. *)
 Theorem rta_taint_within:
@@ -1418,12 +725,242 @@ QED
      supply part (2026-12-19 walk step ruling), which threads
      ir_supply_inst_ok from the initial supply through every step;
    - outputs unset at entry: every frame starts with no variables. *)
+Theorem ao_stage_fmp_free:
+  ^(mk_imp (fst (dest_imp ao_run_stage_term),
+      ``EVERY (\f. f.fn_eom = NONE) C'.ctx_functions /\ fmp_free_ctx C'``))
+Proof
+  strip_tac >>
+  qpat_x_assum `LIST_REL (\f g. ?unit s out. _ /\ ir_supply_inst_ok s /\ _) _ _` (K ALL_TAC) >>
+  fs[src_inv_of_def, ctx_pass_stage_def, fmp_free_ctx_def, EVERY_MEM,
+     fnScheduleContextShapeTheory.o1_ctx_shape_at_components] >>
+  `!g. MEM g C'.ctx_functions ==>
+       g.fn_eom = NONE /\ g.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok g` by
+    (gen_tac >> disch_tac >>
+     drule_all_then strip_assume_tac LIST_REL_MEM_IMP_R >>
+     pop_assum mp_tac >> BETA_TAC >> strip_tac >>
+     rename1 `fn_pass_step _ _ observed s f out` >>
+     `o1_fn_shape_at ShapeO2 observed.cu_context f` by
+       (qpat_assum `!f. MEM f C.ctx_functions ==> o1_fn_shape_at _ _ f`
+          (drule_then assume_tac) >>
+        mp_tac (Q.INST [`ctx'` |-> `observed.cu_context`, `ctx` |-> `C`, `shape` |-> `ShapeO2`, `fn` |-> `f`]
+          fnScheduleContextShapeTheory.o1_fn_shape_at_ctx_eq) >> simp[]) >>
+     `ssa_form f` by
+       (qpat_assum `!f. MEM f C.ctx_functions ==> o2_fn_row_djmp_inv j f` (drule_then mp_tac) >>
+        Cases_on `j = 4` >> fs[MEM, o2_fn_row_djmp_inv_def, o2_fn_row_def, wf_ssa_def]) >>
+     qpat_assum `!f. MEM f C.ctx_functions ==> f.fn_eom = NONE` (drule_then assume_tac) >>
+     qpat_assum `!f. MEM f C.ctx_functions ==> f.fn_fmp_signature = NONE /\ _`
+       (drule_then strip_assume_tac) >>
+     drule_all_then assume_tac (SPEC_ALL o2RowAlgebraicFmpTheory.o2_algebraic_opt_pre_fmp_syntax_ok) >>
+     `?t. ao_transform_function_supply s f = (g,t)` by
+       (Cases_on `ao_transform_function_supply s f` >>
+        gvs[fn_pass_step_def, execute_configured_fn_pass_def, fn_pass_output_def]) >>
+     pop_assum mp_tac >> simp[algebraicOptDefsTheory.ao_transform_function_supply_def] >> CASE_TAC >> strip_tac >>
+     drule_then strip_assume_tac algebraicOptSsaCmpProofsTheory.ao_visit_fold_fields >>
+     gvs[algebraicOptDefsTheory.ao_post_flip_cmp_function_def, ir_function_accfupds] >>
+     qpat_assum `_ = out.fpo_function` (ONCE_REWRITE_TAC o single o GSYM) >> simp[]) >>
+  conj_tac >> gen_tac >> disch_tac >> first_x_assum drule >> simp[]
+QED
+
+(* The source at i, the target at a member m of i's chunk in g, the function
+   before the last comparator flip.  t0 is the target at the head of the chunk,
+   t is t0 after the members before m; the chunk ends with the image.  Head and
+   saved frames alike. *)
+Definition ao_pull_pair_def:
+  ao_pull_pair C C' stk PG G tn fn i s stk' PG' G' tn' fn' j t <=>
+    tn' with t_var := FEMPTY = tn with t_var := FEMPTY /\
+    LIST_REL (\f f'.
+      lookup_function f.cf_fn.fn_name C'.ctx_functions = SOME f'.cf_fn /\
+      active_inst f'.cf_fn f'.cf_inst f'.cf_state /\
+      f'.cf_params = f.cf_params /\
+      keep2_ghosts f.cf_fn f'.cf_fn f.cf_prov (entry_taint with t_var := f.cf_tvar)
+        f'.cf_prov (entry_taint with t_var := f'.cf_tvar) /\
+      ?f0 s0 truthy flipped g supply n k bb b cs front m post t0.
+        f0 = ao_offset_function f.cf_fn /\
+        ao_place_inv C f0 s0 truthy flipped [] g supply /\
+        ao_event_sites C f0 g /\
+        f'.cf_fn = algebraicOptDefs$ao_post_flip_cmp_function g /\
+        lookup_block f.cf_state.vs_current_bb f0.fn_blocks = SOME bb /\
+        lookup_block f.cf_state.vs_current_bb g.fn_blocks = SOME b /\
+        b.bb_instructions = FLAT cs /\
+        LIST_REL (\i c.
+          ao_place C f0 s0 (ao_value_rel truthy flipped) bb i c /\
+          (LAST c).inst_id = i.inst_id) bb.bb_instructions cs /\
+        ao_source_prefix C f0 s0 n k F f.cf_state /\
+        get_instruction bb f.cf_state.vs_inst_idx =
+          SOME (algebraicOptDefs$ao_handle_offset_inst f.cf_inst) /\
+        EL f.cf_state.vs_inst_idx cs = front ++ m::post /\
+        f'.cf_inst = algebraicOptDefs$ao_post_flip_cmp_inst m /\
+        ao_same_frame f.cf_state t0 /\
+        t0.vs_inst_idx = LENGTH (FLAT (TAKE f.cf_state.vs_inst_idx cs)) /\
+        (!x. MEM x (fn_ir_vars f0) ==>
+             ao_value_rel truthy flipped x (lookup_var x f.cf_state)
+               (lookup_var x t0)) /\
+        ao_cmp_exec_chunk k C front t0 = OK f'.cf_state)
+      (<| cf_fn := fn; cf_inst := i; cf_state := s; cf_params := PG;
+          cf_prov := G; cf_tvar := tn.t_var |> :: stk)
+      (<| cf_fn := fn'; cf_inst := j; cf_state := t; cf_params := PG';
+          cf_prov := G'; cf_tvar := tn'.t_var |> :: stk')
+End
+
+val ao_in = fst (dest_imp ao_run_stage_term);
+(* i' is the target's instruction: j is the stage's row. *)
+val ao_pull_at = ``
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s) vs C
+    stk PG G tn fn i s /\
+  ~decode_stop G tn fn s /\
+  ao_pull_pair C C' stk PG G tn fn i s stk' PG' G' tn' fn' i' t``;
+
+(* The target steps inside the chunk; the source waits. *)
+Theorem ao_pull_inserted_step:
+  ^ao_in /\ ^ao_pull_at /\ i'.inst_id <> i.inst_id /\
+  step_inst fuel C' i' t = OK t' /\
+  active_inst fn' j' (t' with vs_inst_idx := SUC t.vs_inst_idx) ==>
+  keep2_ghosts fn fn' G tn (step_prov PG' G' i' t')
+    (mode_step_taint F i' t t' tn') /\
+  (keep2_ghosts fn fn' G tn (step_prov PG' G' i' t')
+     (mode_step_taint F i' t t' tn') ==>
+   ao_pull_pair C C' stk PG G tn fn i s
+     stk' PG' (step_prov PG' G' i' t') (mode_step_taint F i' t t' tn')
+     fn' j' (t' with vs_inst_idx := SUC t.vs_inst_idx))
+Proof
+  cheat
+QED
+
+Theorem ao_pull_matched_step:
+  ^ao_in /\ ^ao_pull_at /\ i'.inst_id = i.inst_id /\
+  ~is_terminator i'.inst_opcode /\ i'.inst_opcode <> INVOKE /\
+  step_inst fuel C' i' t = OK t' /\
+  active_inst fn' j' (t' with vs_inst_idx := SUC t.vs_inst_idx) ==>
+  ~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE /\
+  ?fuel0 s' i1.
+    step_inst fuel0 C i s = OK s' /\
+    active_inst fn i1 (s' with vs_inst_idx := SUC s.vs_inst_idx) /\
+    keep2_ghosts fn fn' (step_prov PG G i s') (mode_step_taint F i s s' tn)
+      (step_prov PG' G' i' t') (mode_step_taint F i' t t' tn') /\
+    (keep2_ghosts fn fn' (step_prov PG G i s') (mode_step_taint F i s s' tn)
+       (step_prov PG' G' i' t') (mode_step_taint F i' t t' tn') ==>
+     ao_pull_pair C C'
+       stk PG (step_prov PG G i s') (mode_step_taint F i s s' tn)
+       fn i1 (s' with vs_inst_idx := SUC s.vs_inst_idx)
+       stk' PG' (step_prov PG' G' i' t') (mode_step_taint F i' t t' tn')
+       fn' j' (t' with vs_inst_idx := SUC t.vs_inst_idx))
+Proof
+  cheat
+QED
+
+Theorem ao_pull_matched_block:
+  ^ao_in /\ ^ao_pull_at /\ i'.inst_id = i.inst_id /\
+  is_terminator i'.inst_opcode /\ step_inst fuel C' i' t = OK t' /\
+  ~t'.vs_halted /\ enters_block fn' t' t1 /\ active_inst fn' j' t1 ==>
+  is_terminator i.inst_opcode /\
+  ?fuel0 s' s1 i1.
+    step_inst fuel0 C i s = OK s' /\ ~s'.vs_halted /\
+    enters_block fn s' s1 /\ active_inst fn i1 s1 /\
+    keep2_ghosts fn fn' (entry_prov fn s' G) (entry_taint_vars fn s' tn)
+      (entry_prov fn' t' G') (entry_taint_vars fn' t' tn') /\
+    (keep2_ghosts fn fn' (entry_prov fn s' G) (entry_taint_vars fn s' tn)
+       (entry_prov fn' t' G') (entry_taint_vars fn' t' tn') ==>
+     ao_pull_pair C C'
+       stk PG (entry_prov fn s' G) (entry_taint_vars fn s' tn) fn i1 s1
+       stk' PG' (entry_prov fn' t' G') (entry_taint_vars fn' t' tn') fn' j' t1)
+Proof
+  cheat
+QED
+
+(* The pair ties the target's instruction to i, so the pairing is trivial. *)
+Theorem ao_guard_pulls_back:
+  ^ao_in ==>
+  stop_transfer_prefix (\G tn fn i s. ~decode_stop G tn fn s)
+    vs C (\i j. T) (\fn i. F) (ao_pull_pair C C')
+Proof
+  cheat
+QED
+
+Theorem ao_pullback_cases:
+  ^ao_in ==>
+  pullback_cases F (\G tn fn i s. ~decode_stop G tn fn s) vs C'
+    (pullback_or_stopped F (\G tn fn i s. ~decode_stop G tn fn s) vs C
+       (ao_pull_pair C C'))
+Proof
+  cheat
+QED
+
+Theorem ao_pull_mem_carry:
+  ^ao_in /\
+  frame_reachable F vs C stk PG G tn fn i s /\
+  ao_pull_pair C C' stk PG G tn fn i s stk' PG' G' tn' fn' i' t ==>
+  alloc_bound_ok s t /\
+  (raw_mem_ok C fn i s ==> raw_mem_ok C' fn' i' t) /\
+  (dload_offset_ok C fn i s ==> dload_offset_ok C' fn' i' t) /\
+  (dload_headroom_ok C fn i s ==> dload_headroom_ok C' fn' i' t)
+Proof
+  cheat
+QED
+
+Theorem ao_taint_observations:
+  ^ao_in ==> ^taint_observations
+Proof
+  cheat
+QED
+
+Theorem ao_stage_memory:
+  ^(mk_imp (fst (dest_imp ao_run_stage_term),
+      ``mem_inv raw_mem_ok C' vs /\ mem_inv dload_offset_ok C' vs /\
+        mem_inv dload_headroom_ok C' vs``))
+Proof
+  cheat
+QED
+
+Theorem ao_stage_pointer:
+  ^(mk_imp (fst (dest_imp ao_run_stage_term),
+      ``?lo. fixed_region_reserved lo C' /\ ptr_discipline_of F o2_ptr_ok lo C' vs``))
+Proof
+  cheat
+QED
+
+Theorem ao_taint_within:
+  ^(mk_imp (fst (dest_imp ao_run_stage_term), ``taint_within F D C' vs``))
+Proof
+  cheat
+QED
+
+Theorem ao_run_stage_src_inv:
+  ^(mk_imp (fst (dest_imp ao_run_stage_term), ``src_inv_of F o2_ptr_ok D C' vs``))
+Proof
+  strip_tac >>
+  mp_tac ao_stage_fmp_free >> impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  mp_tac ao_stage_memory >> impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  mp_tac ao_stage_pointer >> impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  mp_tac ao_taint_within >> impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  `reserved_intervals_wf C'.ctx_global_reserved` by fs[ctx_pass_stage_def, src_inv_of_def] >>
+  asm_rewrite_tac[src_inv_of_def] >> qexists_tac `lo` >> asm_rewrite_tac[]
+QED
+
 Theorem ao_run_stage:
   ^(stage ``CFP_Simple VP_AlgebraicOptimization`` ``[4; 15]``
      (ok_supply_steps ``CFP_Simple VP_AlgebraicOptimization``
         ``C:venom_context`` ``C':venom_context``))
 Proof
-  cheat
+  strip_tac >>
+  `vs.vs_vars = FEMPTY /\ ~vs.vs_halted` by
+    fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
+  mp_tac ao_whole_context_sim >>
+  impl_tac >-
+    (asm_rewrite_tac[] >> conj_tac
+     >- (rpt strip_tac >>
+         `MEM fn C.ctx_functions /\ fn.fn_name = name` by
+           metis_tac[venomInstTheory.lookup_function_MEM, lookup_function_selected_name] >>
+         qpat_assum `o1_ctx_shape_at ShapeO2 C` mp_tac >>
+         simp[NoAsms, o1_ctx_shape_at_def, EVERY_MEM] >> strip_tac >>
+         qpat_assum `!f. MEM f C.ctx_functions ==> o1_fn_shape_at _ _ f`
+           (mp_tac o REWRITE_RULE[o1_fn_shape_at_def] o UNDISCH o Q.SPEC `fn`) >> simp[]) >>
+     fs[o1_ctx_shape_at_def, EVERY_MEM] >> rpt strip_tac >> res_tac >>
+     fs[o1_fn_shape_at_def, fn_shape_ok_at_def, inst_shape_ok_at_def,
+        o2_fn_row_djmp_inv_def, o2_fn_row_def, EVERY_MEM]) >>
+  strip_tac >>
+  mp_tac ao_run_stage_src_inv >> impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  mp_tac ao_stage_prefix >> impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  asm_rewrite_tac[]
 QED
 
 (* MakeSSA's pointer antecedent at position 1, the output of the walk's first

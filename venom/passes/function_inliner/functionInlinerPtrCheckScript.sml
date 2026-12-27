@@ -147,9 +147,9 @@ Definition write_reach_params_def:
 End
 
 Definition write_params_step_def:
-  write_params_step C L =
+  write_params_step pl C L =
     MAP (\func. (func.fn_name,
-                 write_reach_params (ctx_ptr_param_list C func.fn_name)
+                 write_reach_params (pl func.fn_name)
                    (\nm. case ALOOKUP L nm of SOME l => l | NONE => [])
                    func))
       C.ctx_functions
@@ -157,12 +157,16 @@ End
 
 (* One round per function reaches the fixed point on an acyclic call graph;
    the check below does not rely on it. *)
-Definition ctx_write_params_def:
-  ctx_write_params C nm =
-    case ALOOKUP (FUNPOW (write_params_step C) (LENGTH C.ctx_functions) [])
+Definition ctx_write_params_with_def:
+  ctx_write_params_with pl C nm =
+    case ALOOKUP (FUNPOW (write_params_step pl C) (LENGTH C.ctx_functions) [])
            nm of
       SOME l => l
     | NONE => []
+End
+
+Definition ctx_write_params_def:
+  ctx_write_params C nm = ctx_write_params_with (ctx_ptr_param_list C) C nm
 End
 
 Definition ctx_write_param_set_def:
@@ -236,7 +240,7 @@ Proof
   gvs[EVERY_MEM] >> metis_tac[]
 QED
 
-Theorem inline_param_idx_roots[local]:
+Theorem inline_param_idx_roots:
   !params func j x.
     MEM (j,x) (param_root_idx_list params func) <=>
     ?i k. MEM i (fn_insts func) /\ i.inst_opcode = PARAM /\
