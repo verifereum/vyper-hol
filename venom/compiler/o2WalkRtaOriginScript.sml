@@ -132,6 +132,59 @@ Proof
   fs[rta_transform_function_supply_def, Abbr `P`, EVERY_MEM]
 QED
 
+Theorem rta_walk_function_block_fresh_id_origin:
+  ir_supply_inst_ok supply /\ ir_supply_covers_fn supply fn /\
+  MEM b (FST (rta_transform_function_supply supply fn)).fn_blocks ==>
+  ?source. MEM source fn.fn_blocks /\ source.bb_label = b.bb_label /\
+    (b.bb_instructions = source.bb_instructions \/
+     ?prefix i tail. source.bb_instructions = prefix ++ [i] /\
+       b.bb_instructions = prefix ++ tail /\
+       (!j. MEM j tail /\ j.inst_opcode <> JMP ==>
+         ~MEM j.inst_id (fn_ir_inst_ids fn)))
+Proof
+  strip_tac >>
+  qabbrev_tac `Q = \b. ?source. MEM source fn.fn_blocks /\ source.bb_label = b.bb_label /\
+    (b.bb_instructions = source.bb_instructions \/
+     ?prefix i tail. source.bb_instructions = prefix ++ [i] /\
+       b.bb_instructions = prefix ++ tail /\ tail <> [] /\ (LAST tail).inst_opcode = JMP /\
+       (!j. MEM j tail /\ j.inst_opcode <> JMP ==> ~MEM j.inst_id (fn_ir_inst_ids fn)))` >>
+  qabbrev_tac `P = \blocks sp. ir_supply_inst_ok sp /\
+    (!id. MEM id (fn_ir_inst_ids fn) ==> MEM id sp.irs_used_inst_ids) /\ EVERY Q blocks` >>
+  `P (FST (rta_transform_blocks_supply fn supply fn.fn_blocks))
+     (SND (rta_transform_blocks_supply fn supply fn.fn_blocks))` by
+    (irule rta_walk_fold_supply >> conj_tac
+     >- (rpt gen_tac >> strip_tac >>
+         `ir_supply_inst_ok sp' /\ (!id. MEM id (fn_ir_inst_ids fn) ==> MEM id sp'.irs_used_inst_ids)` by
+           (drule rta_transform_insts_supply_fresh >> fs[Abbr`P`, rta_fresh_ext_def] >> metis_tac[]) >>
+         Cases_on `insts = bb.bb_instructions` >- fs[Abbr`P`] >>
+         drule_all rta_walk_changed_insts >> strip_tac >>
+         `MEM bb blocks` by metis_tac[lookup_block_MEM] >>
+         `Q bb` by (fs[Abbr`P`, EVERY_MEM] >> metis_tac[]) >>
+         `!j. MEM j tail /\ j.inst_opcode <> JMP ==> ~MEM j.inst_id (fn_ir_inst_ids fn)` by
+           (drule_all rta_walk_rewrite >> strip_tac >>
+            fs[Abbr`P`, mk_iszero_inst_def, mk_assert_inst_def, mk_jmp_inst_def]
+            >- (`ir_supply_inst_ok s1 /\ s1.irs_used_inst_ids = sp.irs_used_inst_ids` by
+                  metis_tac[fresh_ir_var_inst_ok, fresh_ir_var_contract] >>
+                `~MEM iz s1.irs_used_inst_ids /\ ir_supply_inst_ok s2 /\
+                   s2.irs_used_inst_ids = iz::s1.irs_used_inst_ids` by metis_tac[fresh_inst_id_contract] >>
+                `~MEM aid s2.irs_used_inst_ids` by metis_tac[fresh_inst_id_contract] >>
+                rw[] >> fs[] >> metis_tac[MEM]) >>
+            `~MEM aid sp.irs_used_inst_ids` by metis_tac[fresh_inst_id_contract] >>
+            rw[] >> fs[] >> metis_tac[]) >>
+         `Q (bb with bb_instructions := insts)` by
+           (qpat_x_assum `Q bb` mp_tac >> simp[Abbr`Q`] >> strip_tac
+            >- (qexists_tac `source` >> simp[] >> metis_tac[]) >>
+            qpat_x_assum `prefix ++ [i] = prefix' ++ tail'`
+              (mp_tac o AP_TERM ``\xs:instruction list. (LAST xs).inst_opcode``) >>
+            fs[LAST_APPEND_NOT_NIL]) >>
+         fs[Abbr`P`, replace_block_def, EVERY_MEM, MEM_MAP] >>
+         rpt strip_tac >> Cases_on `bb'.bb_label = pred` >> gvs[] >> metis_tac[]) >>
+     fs[Abbr`P`, Abbr`Q`, venomFnScheduleRunnerTheory.ir_supply_covers_fn_def,
+        venomFnScheduleRunnerTheory.list_subset_def, EVERY_MEM] >> metis_tac[]) >>
+  Cases_on `rta_transform_blocks_supply fn supply fn.fn_blocks` >>
+  fs[rta_transform_function_supply_def, Abbr`P`, Abbr`Q`, EVERY_MEM] >> metis_tac[]
+QED
+
 Theorem rta_walk_function_block_origin:
   MEM b (FST (rta_transform_function_supply s fn)).fn_blocks ==>
   rta_walk_block_origin fn b

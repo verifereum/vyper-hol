@@ -418,7 +418,15 @@ Theorem codegen_correct_fin_at:
             (frame_resource_starved es r es' \/
              venom_frame_rel es r es' (run_context fuel unit.cu_context vs))
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  Cases_on `fin = K SOME`
+  >- (irule codegen_correct_at >> metis_tac[]) >>
+  `fin = asm_opt_finalizer` by fs[accepted_finalizers_def] >>
+  Cases_on `sh`
+  >- (qspecl_then [`fuel`, `rpolicy`, `unit`, `cplan`, `prog`, `prog'`,
+        `Inv`, `vs`, `es`] mp_tac codegen_correct_asm_opt_own >> fs[]) >>
+  qspecl_then [`ShapeO2`, `fuel`, `rpolicy`, `unit`, `cplan`, `prog`, `prog'`,
+    `Inv`, `vs`, `es`] mp_tac codegen_correct_asm_opt_own_at >> fs[]
 QED
 
 Overload cut_gas[local] = ``2 * dimword (:256)``

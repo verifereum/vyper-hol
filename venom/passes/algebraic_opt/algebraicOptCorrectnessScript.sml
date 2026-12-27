@@ -2,8 +2,8 @@ Theory algebraicOptCorrectness
 Ancestors
   algebraicOptProofs algebraicOptWfProofs algebraicOptSsaProofs algebraicOptWfSsa unitShapeDefs
   venomWf venomFnScheduleRunner
-  algebraicOptDefs algebraicOptOffsetProofs algebraicOptMainRunProofs
-  algebraicOptCmpRunProofs algebraicOptMainShapeProofs algebraicOptFoldStepScratch
+  algebraicOptDefs algebraicOptOffsetProofs algebraicOptMainShapeProofs
+  algebraicOptFoldStepScratch
 
 (* When the original run is not an error, an OK result may differ in
    variables taken from the supply. Terminal and abort results agree on

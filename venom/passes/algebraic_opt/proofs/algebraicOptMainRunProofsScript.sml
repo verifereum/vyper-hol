@@ -1,7 +1,0 @@
-Theory algebraicOptMainRunProofs
-Ancestors
-  list rich_list algebraicOptMainBlockProofs algebraicOptMainEntryProofs
-  algebraicOptMainLayoutProofs algebraicOptTraceProofs
-  algebraicOptReachabilityProofs algebraicOptCmpCoherenceProofs
-  algebraicOptRelationProofs venomExecProofs venomExecProps irSupply passSharedDefs
-  venomExecSemantics venomWf venomInst venomState stateEquiv

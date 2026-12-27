@@ -13,6 +13,8 @@ Ancestors
   o2UnitShapeDefs unitShapeDefs codegenSymO2Rel codegenSymStaticAt
   codegenEntryRel stackPlanGen codegen asmSem venomCompilerTypes venomPolicyTypes
   venomPipelineRunner venomInst venomState vfmContext vfmExecution
+  o2EntryProjection linkedOutputLayout venomPipelineData venomPipelineDriverProps
+  venomCompilerWf venomWf
 
 val _ = Parse.hide "tops";
 
@@ -146,5 +148,21 @@ Theorem o2_output_sym_static_idle_fwd:
      EXISTS (\ds. ds.ds_label = "runtime_begin") unit.cu_data_segment) ==>
     sym_unit_static_ok_at ShapeO2 out.po_unit
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  drule_then (assume_tac o cj 1) o2_unit_pipeline_success >>
+  simp[sym_unit_static_ok_at_def] >> conj_tac
+  >- (disch_tac >> Cases_on `deploy` >> fs[COND_CLAUSES]
+      >- (`MEM <|ds_label := "runtime_begin"; ds_items := [DataBytes runtime_bc]|>
+              unit.cu_data_segment` by
+            (drule lower_vyper_deploy_unit_runtime_data_mods >> simp[]) >>
+          drule_all_then assume_tac run_venom_pipeline_data_bytes_section >>
+          simp[listTheory.EXISTS_MEM] >> first_assum (irule_at Any) >> simp[]) >>
+      qspecl_then [`F`, `mods`, `exps`, `policy`, `rp`, `runtime_bc`, `unit`,
+        `layouts`, `addr`, `art`, `out`] mp_tac o2_output_runtime_reference_reflects_idle_fwd >>
+      PURE_REWRITE_TAC [COND_CLAUSES] >> impl_tac
+      >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+          qexistsl_tac [`fn`, `inst`] >> asm_rewrite_tac[]) >>
+      disch_tac >>
+      drule_then SUBST_ALL_TAC lower_vyper_runtime_unit_data_empty_mods >> fs[]) >>
+  drule run_venom_pipeline_success_unit_wf >> simp[unit_wf_def, venom_wf_def]
 QED

@@ -2176,7 +2176,7 @@ Proof
      qpat_assum `Abbrev (un = _)` (fn th => PURE_REWRITE_TAC [REWRITE_RULE [markerTheory.Abbrev_def] th]) >>
      qpat_assum `Abbrev (un' = _)` (fn th => PURE_REWRITE_TAC [REWRITE_RULE [markerTheory.Abbrev_def] th]) >>
      qpat_assum `f.cf_inst.inst_outputs = f'.cf_inst.inst_outputs` (fn th => PURE_REWRITE_TAC [th]) >>
-     irule keep2_return_ghosts >> simp[fn_ir_vars_member] >> metis_tac[ru_function_inst_members,MEM_fn_insts,fn_insts_mem_block]) >>
+     irule keep2_return_ghosts >> asm_rewrite_tac[]) >>
   `keep2_state_agrees f.cf_fn f'.cf_fn rs rt` by
     fs[keep2_state_lookup,execution_frame_def,lookup_var_def,Abbr`rs`,Abbr`rt`] >>
   `keep2_frames_agree Ck keep_paired ds f.cf_params H un f.cf_fn i2 rs

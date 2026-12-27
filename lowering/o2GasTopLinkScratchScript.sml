@@ -1,6 +1,7 @@
 (*
- * Scratch statement: the gas link of a call that is not static, the half of
- * the first O2 top that reads events.  STATED, NOT PROVED.
+ * Scratch: the premises of the gas link of a call that is not static, the
+ * half of the first O2 top that reads events.  The link itself,
+ * o2_call_gas_link_idle_fwd, is in o2CallSimLinkScratch.
  *
  * vyper_call_correct_mods_o2 splits on txp.is_static.
  * o2_static_call_gas_link_idle_fwd is the static half.  This is the other
@@ -57,7 +58,18 @@ Theorem call_entry_variant_ties:
   raw_variant fmp vs vs0 ==>
   tx with code := vs0.vs_code = tx /\ vs.vs_outcomes = MAP SND (call_trace es)
 Proof
-  cheat
+  strip_tac >>
+  drule_then assume_tac callRawVariantTheory.raw_variant_outcomes >>
+  qpat_assum `call_state_rel_mods mods exps runtime_bc am tx es`
+    (strip_assume_tac o REWRITE_RULE [call_state_rel_mods_def]) >>
+  qpat_assum `frame_tx_rel tx es ctxt`
+    (strip_assume_tac o REWRITE_RULE [frame_tx_rel_def]) >>
+  conj_tac
+  >- (qpat_assum `vs0 = _` (fn th => PURE_REWRITE_TAC [th]) >>
+      simp[entry_venom_state_frame_fields, vyperContextTheory.call_txn_component_equality]) >>
+  qpat_assum `vs.vs_outcomes = vs0.vs_outcomes` (fn th => PURE_REWRITE_TAC [th]) >>
+  qpat_assum `vs0 = _` (fn th => PURE_REWRITE_TAC [th]) >>
+  simp[entry_venom_state_frame_fields]
 QED
 
 (* The certificate's definition with its two focus disjuncts taken out and
@@ -88,21 +100,39 @@ Theorem o2_call_certificate_exits:
       marks mods exps ret am txp unit vs ==>
     ^exit_certificate``)
 Proof
-  cheat
-QED
-
-Theorem o2_call_gas_link_idle_fwd:
-  ^(gen_all ``^premises /\ ^storage_everywhere ==>
-  gas_readings_mask_rel (gas_readings es)
-    (\gs. call_storage_ok am txp (MAP SND (call_trace es)) gs ==>
-       ?vs marks tail.
-         gs = gas_explicit marks vs.vs_gas_readings ++ tail /\
-         raw_variant fmp vs vs0 /\
-         (?shadow_ctx. source_unit_execution_correct_with_mods shadow_ctx
-            marks mods exps ret am txp unit vs) /\
-         call_result_rel_at_mods gs mods exps am txp es r es')``)
-Proof
-  cheat
+  rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
+  mp_tac (Q.INST [`prog` |-> `prog'`, `labels` |-> `n2w o_f lo_reloc prog prog'`,
+                  `runtime_bc` |-> `assemble prog'`]
+    call_entry_variant_ties) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+  `txp = tx` by (qpat_assum `txp = tx with code := _` (fn th => PURE_REWRITE_TAC [th]) >>
+                 first_assum ACCEPT_TAC) >>
+  qpat_x_assum `source_unit_execution_correct_with_mods _ marks _ _ _ _ _ _ vs`
+    (strip_assume_tac o REWRITE_RULE [source_unit_execution_correct_with_mods_def])
+  >- (qpat_x_assum `!tail. ~call_storage_ok am txp _ _` (qspec_then `[]` mp_tac) >>
+      qpat_assum `vs.vs_outcomes = _` (fn th => PURE_REWRITE_TAC [th, listTheory.APPEND_NIL]) >>
+      qpat_assum `!gobs. call_storage_ok am txp _ gobs`
+        (qspec_then `gas_explicit marks vs.vs_gas_readings` (fn th => simp_tac bool_ss [th])))
+  >- (`call_external_trace (SOME (MAP SND (call_trace es)))
+         (gas_explicit marks vs.vs_gas_readings) am tx = (res,am',rqs,obs)` by
+        (qpat_assum `!tail. call_external_trace _ _ _ _ = _` (qspec_then `[]` mp_tac) >>
+         qpat_assum `txp = tx` (fn ht => qpat_assum `vs.vs_outcomes = _`
+           (fn ho => PURE_REWRITE_TAC [ht,ho,listTheory.APPEND_NIL])) >> simp_tac bool_ss []) >>
+      `source_result_ok res` by
+        (qpat_assum `call_external_trace _ _ am tx = _` (fn hc =>
+         qpat_assum `call_state_rel_mods mods exps (assemble prog') am tx es` (fn hr =>
+           ACCEPT_TAC (MATCH_MP totalBalanceOverflowTheory.call_state_rel_mods_no_recipient_overflow
+             (CONJ hr hc))))) >>
+      qpat_x_assum `source_result_ok res` mp_tac >>
+      qpat_x_assum `source_exempt_mods mods (res,am',rqs)` mp_tac >>
+      simp_tac (srw_ss()) [vyperBalanceOverflowTheory.source_result_ok_def,
+        e2eModsSourceBoundaryTheory.source_exempt_mods_def,
+        sourceExemptModsTheory.unspecified_behaviour_exempt_mods_def] >>
+      BasicProvers.EVERY_CASE_TAC >> simp[]) >>
+  rename1 `exit_result exit` >>
+  qexistsl [`func`,`shadow_func`] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  qexistsl [`res`,`am'`,`rqs`,`obs`] >> conj_tac >- first_assum ACCEPT_TAC >>
+  qexists_tac `exit` >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 (* call_result_rel_from_readings_mods over gas_readings_mask_rel and the untied
@@ -116,5 +146,24 @@ Theorem call_result_rel_o2_untied_from_mask_readings_mods:
             call_result_rel_at_mods_o2_untied gobs mods exps am tx es r es') ==>
   call_result_rel_mods_o2_untied_mask H mods exps am tx es r es'
 Proof
-  cheat
+  simp[call_result_rel_mods_o2_untied_mask_def] >> strip_tac >>
+  drule_all linkedCallPremisesTheory.source_typing_ok_runtime_ready_mods >> strip_tac >>
+  drule gas_readings_mask_rel_mono >> disch_then irule >>
+  qx_gen_tac `gobs` >> BETA_TAC >> strip_tac >>
+  qpat_assum `!gobs. valid_horizon _ _ _ _` (qspec_then `gobs` assume_tac) >>
+  conj_tac
+  >- (qpat_x_assum `call_storage_ok _ _ _ gobs ==> _` irule >>
+      irule guardSourceAlignmentTheory.valid_horizon_call_storage_ok >> qexists_tac `H` >> simp[]) >>
+  qabbrev_tac `os = MAP SND (call_trace es)` >>
+  Cases_on `call_external_trace (SOME os) gobs am tx` >>
+  rename1 `call_external_trace _ _ _ _ = (res,rest)` >>
+  PairCases_on `rest` >>
+  rename1 `call_external_trace _ _ _ _ = (res,am',rqs,obs)` >>
+  drule vyperInterpreterTheory.call_external_trace_result >> strip_tac >>
+  drule_all e2eLifecycleTheory.call_external_static_fields >> strip_tac >>
+  `valid_horizon (initial_evaluation_context am.sources am.layouts tx NONE)
+     (initial_state am []) H obs` by fs[] >>
+  drule_all vyperCallFiniteStorageTheory.call_external_storage_well_formed_on >> strip_tac >>
+  fs[e2eCorrectnessTheory.storage_ok_def, e2eCorrectnessTheory.horizon_ok_def,
+     valid_horizon_def]
 QED

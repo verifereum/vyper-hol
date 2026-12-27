@@ -10,7 +10,7 @@
  *)
 Theory o2GasPrefixSlotsScratch
 Ancestors
-  o2GasTopLinkScratch[qualified,ignore_grammar] o2UntiedResult
+  o2CallSimLinkScratch[qualified,ignore_grammar] o2UntiedResult
   e2eDefs e2eModsDefs e2eCorrectness[qualified]
   vyperInterpreter vyperCalldata callTrace frameOutcome frameGas
   vfmExecution list sorting words
@@ -75,7 +75,7 @@ End
    other change. *)
 val link_text =
   let
-    val old = concl o2GasTopLinkScratchTheory.o2_call_gas_link_idle_fwd
+    val old = concl o2CallSimLinkScratchTheory.o2_call_gas_link_idle_fwd
     val rel = ``gasReadingsMaskScratch$gas_readings_mask_rel :
                   bytes32 list -> (bytes32 list -> bool) -> bool``
     val new = Term.subst
