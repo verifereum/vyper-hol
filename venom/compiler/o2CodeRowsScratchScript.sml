@@ -26,6 +26,7 @@ Ancestors
   algebraicOptWfProofs algebraicOptCmpCoherenceProofs algebraicOptSsaCmpProofs
   algebraicOptSupplyProofs alist
   algebraicOptCmpScanProofs algebraicOptShapeProofs
+  algebraicOptFlipOriginScratch
   lowerDloadPtrStatic lowerDloadPtrReachableStatic lowerDloadDefs fmpRestoreCheck unitShapeDefs
   o2LateSccp sccpDefs assignElimDefs assignElimStructure passSharedDefs
   o1PassLift o1ContractSimplifyCfg simplifyCfgInvariant simplifyCfgDefs cfgTransform
@@ -1370,38 +1371,6 @@ Proof
   simp[ao_handle_offset_inst_def] >> rpt CASE_TAC >> gvs[]
 QED
 
-(* RETIRED: the statement names a definition that is gone.
-Theorem ao_arity_main[local]:
-  fn_inst_wf f /\
-  f0 = f with fn_blocks := MAP (\bb. bb with bb_instructions :=
-    MAP ao_handle_offset_inst bb.bb_instructions) f.fn_blocks /\
-  ao_transform_blocks_supply (dfg_build_function f0) (range_analyze f0)
-    (ao_compute_fn_iszero_targets f0) s f0.fn_blocks = (bbs,t) ==>
-  EVERY (arity_origin f) (fn_insts_blocks bbs)
-Proof
-  strip_tac >> drule ao_offset_function_insts >> strip_tac >>
-  irule ao_transform_blocks_supply_every >>
-  qexistsl_tac [`f0.fn_blocks`, `dfg_build_function f0`, `range_analyze f0`,
-    `s`, `t`, `ao_compute_fn_iszero_targets f0`] >>
-  asm_simp_tac bool_ss [GSYM fn_insts_def, EVERY_MAP, combinTheory.o_DEF] >>
-  simp_tac bool_ss [EVERY_MEM] >> qx_gen_tac `i` >> disch_tac >>
-  rpt gen_tac >> disch_tac >> gen_tac >> strip_tac >>
-  rename1 `MEM j (ao_transform_inst _ _ lbl idx targets fr (ao_handle_offset_inst i))` >>
-  disch_tac >>
-  `inst_wf i` by metis_tac[fn_inst_wf_def, fn_insts_mem_block] >>
-  `j = ao_resolve_iszero_inst targets (ao_handle_offset_inst i)` by
-    (irule ao_transform_inst_protected_origin >>
-     simp[ao_handle_offset_inst_wf] >> conj_tac
-     >- (qexistsl_tac [`dfg_build_function f0`, `fr`, `idx`, `lbl`, `range_analyze f0`] >>
-         gvs[]) >>
-     gvs[]) >>
-  `ao_handle_offset_inst i = i` by
-    (irule ao_handle_offset_arity_inst >> gvs[ao_resolve_iszero_inst_def]) >>
-  gvs[ao_resolve_iszero_inst_def] >>
-  mp_tac (Q.INST [`h` |-> `ao_resolve_iszero_op targets i.inst_opcode`] arity_origin_map) >>
-  simp[ao_resolve_iszero_op_def]
-QED
-*)
 Theorem ao_arity_main[local]:
   fn_inst_wf f /\ fn_inst_ids_distinct f /\
   EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts f) /\
@@ -1453,7 +1422,13 @@ Proof
       simp[] >> qexistsl_tac [`fr`, `cur`, `next`] >> simp[Abbr `out`, ao_transform_inst_layout]) >>
     `ao_cmp_flip_function_supply (dfg_build_function put) next out put = (g1,after)` by
       (gvs[ao_visit_def, Abbr `put`, Abbr `out`, Abbr `live`] >> metis_tac[ao_visit_flip_dfg]) >>
-    cheat) >> qpat_assum `EVERY P (fn_insts f0)` (fn th => REWRITE_TAC [th]) >>
+    `EVERY inst_wf (fn_insts put)` by fs[Abbr `P`, EVERY_CONJ] >>
+    drule_all ao_cmp_flip_function_protected_origin >> strip_tac >>
+    simp[Abbr `P`, EVERY_CONJ] >>
+    qpat_x_assum `EVERY (arity_origin put) (fn_insts g1)` mp_tac >>
+    qpat_x_assum `EVERY (\i. inst_wf i /\ arity_origin f i) (fn_insts put)` mp_tac >>
+    rpt (pop_assum kall_tac) >> simp[EVERY_MEM] >>
+    metis_tac[]) >> qpat_assum `EVERY P (fn_insts f0)` (fn th => REWRITE_TAC [th]) >>
     fs[ao_fn_inst_ids_distinct_alt, EVERY_MAP, MAP_MAP_o, combinTheory.o_DEF, ao_handle_offset_inst_shape]) >> simp[]
 QED
 
