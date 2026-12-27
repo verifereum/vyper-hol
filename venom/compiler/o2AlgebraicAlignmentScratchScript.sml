@@ -1301,6 +1301,32 @@ Proof
   metis_tac[EVERY_MEM]
 QED
 
+Triviality ao_visited_id_not_pending:
+  wf_function fn /\ ao_places ^offsets = visited ++ (lbl,idx,id)::rest ==>
+  ~MEM id (MAP (SND o SND) rest)
+Proof
+  strip_tac >>
+  `wf_function ^offsets` by
+    (irule algebraicOptOffsetProofsTheory.ao_offset_function_well_formed >>
+     qexists_tac `fn` >> simp[]) >>
+  `fn_inst_ids_distinct ^offsets` by fs[wf_function_def] >>
+  drule_all (SIMP_RULE bool_ss [pairTheory.SND] (Q.INST [`p` |-> `(lbl,idx,id)`]
+    algebraicOptFoldStepScratchTheory.ao_place_id_not_ahead)) >> simp[]
+QED
+
+Triviality ao_aligned_last_unary_operand:
+  inst_wf i /\ j.inst_opcode = ISZERO /\ MEM (Var v) j.inst_operands /\
+  (if waiting then ao_flipped_reader fn D (ao_handle_offset_inst i) j
+   else ao_image_by I fn D i j) ==>
+  j.inst_operands = [Var v]
+Proof
+  disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  `LENGTH j.inst_operands = 1` by
+    (match_mp_tac (Q.INST [`i` |-> `i`, `fn` |-> `fn`, `D` |-> `D`] ao_aligned_last_iszero) >>
+     asm_rewrite_tac[] >> qpat_x_assum `if waiting then _ else _` mp_tac >> Cases_on `waiting` >> simp[]) >>
+  qpat_x_assum `LENGTH j.inst_operands = 1` (strip_assume_tac o REWRITE_RULE [LENGTH_EQ_1]) >> gvs[]
+QED
+
 (* The alignment of fn and g.  The part on positions says of ao_pairing what
    the alignment of a pass that only inserts says of its pairing
    (rta_transform_function_partition_alignment): the two ends, and that an
