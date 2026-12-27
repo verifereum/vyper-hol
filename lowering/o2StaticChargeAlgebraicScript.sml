@@ -3,6 +3,7 @@ Ancestors
   o2StaticChargeTransform algebraicOptDefs algebraicOptWfProofs
   algebraicOptSupplyProofs algebraicOptMainShapeProofs algebraicOptShapeProofs
   venomInst venomWf vyperCompiler passSharedDefs list rich_list arithmetic
+  algebraicOptSsaCmpProofs algebraicOptCmpScanProofs
 
 Triviality ao_resolve_static_carry:
   o2_static_list_carry [i] [ao_resolve_iszero_inst targets i]
@@ -243,5 +244,27 @@ Theorem ao_transform_function_static_carry:
   ao_transform_function_supply s fn = (out,t) ==>
   o2_static_list_carry (fn_insts fn) (fn_insts out)
 Proof
-  cheat
+strip_tac >>
+  qpat_x_assum `ao_transform_function_supply _ _ = _` mp_tac >>
+  pure_rewrite_tac[ao_transform_function_supply_def, LET_THM] >>
+  qabbrev_tac `fn0 = fn with fn_blocks := MAP (\bb. bb with bb_instructions :=
+    MAP ao_handle_offset_inst bb.bb_instructions) fn.fn_blocks` >>
+  Cases_on `FOLDL (ao_visit (range_analyze fn) (ao_compute_fn_iszero_targets fn0))
+    (fn0,s) (ao_places fn0)` >> simp[] >> strip_tac >>
+  rename1 `FOLDL _ _ _ = (mid,next)` >>
+  `fn_insts fn0 = MAP ao_handle_offset_inst (fn_insts fn)` by
+    simp[Abbr `fn0`, ao_offset_function_insts] >>
+  `o2_static_list_carry (fn_insts fn) (fn_insts fn0)` by
+    (simp[] >> irule o2_static_list_carry_map >> simp[ao_offset_static_carry]) >>
+  drule ao_initial_inst_id_bound >> strip_tac >>
+  drule ao_initial_inst_ids_distinct >> strip_tac >>
+  `fn_inst_ids_distinct fn0 /\ EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts fn0)` by
+    fs[ao_fn_inst_ids_distinct_alt, EVERY_MAP, MAP_MAP_o, combinTheory.o_DEF, ao_handle_offset_inst_shape] >>
+  qpat_x_assum `fn_insts fn0 = _` kall_tac >> drule_all ao_transform_blocks_static_carry >> strip_tac >>
+  irule o2_static_list_carry_trans >> qexists_tac `fn_insts fn0` >> simp[] >>
+  irule o2_static_list_carry_trans >> qexists_tac `fn_insts mid` >> simp[] >>
+  qpat_x_assum `ao_post_flip_cmp_function mid = out` (SUBST1_TAC o SYM) >>
+  simp[ao_post_flip_cmp_function_def, fn_insts_def] >>
+  irule o2_static_list_carry_map_blocks >> simp[] >> rpt strip_tac >>
+  irule o2_static_list_carry_map >> simp[ao_operand_order_static_carry]
 QED
