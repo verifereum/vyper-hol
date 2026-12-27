@@ -98,6 +98,134 @@ Proof
   rpt CASE_TAC >> gvs[]
 QED
 
+Triviality ricf_function_trace_unchanged_defs:
+  ricf_function_trace ctx0 fn cur /\ ssa_form fn /\
+  ALL_DISTINCT (MAP (\inst. inst.inst_id) (fn_insts fn)) ==>
+  !inst v. inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> MCOPY /\
+           inst.inst_opcode <> NOP ==>
+    (dfg_get_def (dfg_build_function fn) v = SOME inst <=>
+     dfg_get_def (dfg_build_function cur) v = SOME inst)
+Proof
+  strip_tac >> drule ricf_function_trace_edit >> simp[] >> strip_tac >>
+  drule ricf_function_trace_outputs >> strip_tac >>
+  `!inst. inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> MCOPY /\
+          inst.inst_opcode <> NOP ==>
+     (MEM inst (fn_insts fn) <=> MEM inst (fn_insts cur))` by
+    (drule ricf_function_edit_insts >>
+     simp[LIST_REL_EL_EQN] >> strip_tac >> rpt strip_tac >>
+     simp[MEM_EL] >> eq_tac >> strip_tac >>
+     qexists_tac `n` >> simp[] >>
+     first_x_assum (qspec_then `n` mp_tac) >>
+     simp[ricf_inst_edit_def] >> rpt strip_tac >> gvs[]) >>
+  rpt gen_tac >> strip_tac >> eq_tac >> strip_tac
+  >- (drule dfgAnalysisPropsTheory.dfg_build_function_correct >> strip_tac >>
+      `MEM inst (fn_insts cur)` by metis_tac[] >>
+      drule_all dfgAnalysisPropsTheory.dfg_build_function_defs_complete >> strip_tac >>
+      drule dfgAnalysisPropsTheory.dfg_build_function_correct >> strip_tac >>
+      drule_all ricf_function_output_origin >> strip_tac >>
+      `old = inst` by (irule allocaRemapSSATheory.ssa_unique_output >> metis_tac[]) >>
+      gvs[ricf_inst_edit_def]) >>
+  drule dfgAnalysisPropsTheory.dfg_build_function_correct >> strip_tac >>
+  `MEM inst (fn_insts fn)` by metis_tac[] >>
+  drule_all dfgAnalysisPropsTheory.dfg_build_function_defs_complete >> strip_tac >>
+  drule dfgAnalysisPropsTheory.dfg_build_function_correct >> strip_tac >>
+  `inst' = inst` by (irule allocaRemapSSATheory.ssa_unique_output >> metis_tac[]) >>
+  gvs[]
+QED
+
+Triviality ricf_untracked_root_graph:
+  !left bp visited v.
+  (!x. bp_get_ptrs bp x <> [] ==>
+    OPTREL (\i j. i.inst_opcode = j.inst_opcode /\
+      (MEM i.inst_opcode [PHI; ASSIGN; ADD; SUB] ==>
+       i.inst_operands = j.inst_operands))
+      (dfg_get_def left x) (dfg_get_def right x)) ==>
+  bp_may_include_untracked_root left bp visited v =
+  bp_may_include_untracked_root right bp visited v
+Proof
+  ho_match_mp_tac (SIMP_RULE (srw_ss()) [GSYM AND_IMP_INTRO] bp_may_include_untracked_root_ind) >>
+  rpt gen_tac >> rpt strip_tac >>
+  Cases_on `MEM v visited \/ bp_get_ptrs bp v = []`
+  >- (ONCE_REWRITE_TAC[bp_may_include_untracked_root_def] >>
+      qpat_assum `MEM v visited \/ bp_get_ptrs bp v = []`
+        (fn th => REWRITE_TAC [th])) >>
+  `bp_get_ptrs bp v <> [] /\ ~MEM v visited` by fs[] >>
+  Cases_on `dfg_get_def left v` >> Cases_on `dfg_get_def right v` >>
+  qpat_assum `!x. bp_get_ptrs bp x <> [] ==> _`
+    (mp_tac o UNDISCH o Q.SPEC `v`) >>
+  qpat_assum `dfg_get_def left v = _` (fn th => REWRITE_TAC [th]) >>
+  qpat_assum `dfg_get_def right v = _` (fn th => REWRITE_TAC [th]) >>
+  REWRITE_TAC[optionTheory.OPTREL_def] >> BETA_TAC >> rpt strip_tac >> fs[] >>
+  ONCE_REWRITE_TAC[bp_may_include_untracked_root_def] >>
+  qpat_assum `dfg_get_def left v = _` (fn th => REWRITE_TAC [th]) >>
+  qpat_assum `dfg_get_def right v = _` (fn th => REWRITE_TAC [th]) >>
+  REWRITE_TAC [ASSUME ``~(MEM v visited \/ bp_get_ptrs bp v = [])``,
+               optionTheory.option_case_def, LET_THM] >>
+  rpt strip_tac >>
+  BETA_TAC >>
+  rename1 `dfg_get_def left v = SOME i` >>
+  rename1 `dfg_get_def right v = SOME j` >>
+  `j.inst_opcode = i.inst_opcode` by metis_tac[] >>
+  qpat_assum `j.inst_opcode = i.inst_opcode` (fn th => REWRITE_TAC [th]) >>
+  Cases_on `i.inst_opcode` >>
+  qpat_assum `i.inst_opcode = _` (fn th => REWRITE_TAC [th,opcode_case_def]) >>
+  simp[NoAsms] >>
+  qpat_assum `_ ==> i.inst_operands = j.inst_operands`
+    (mp_tac o SIMP_RULE (srw_ss()) []) >> strip_tac >>
+  qpat_x_assum `!x. bp_get_ptrs bp x <> [] ==> _` kall_tac >>
+  qpat_assum `i.inst_operands = j.inst_operands`
+    (fn th => REWRITE_TAC [inst_uses_def, th]) >>
+  fs[inst_uses_def] >>
+  simp[EXISTS_MEM] >> rpt CASE_TAC >> gvs[] >> metis_tac[]
+QED
+
+Triviality ricf_trace_graph_producers:
+  ricf_function_trace ctx0 fn cur /\ ssa_form fn /\ fn_inst_wf fn /\
+  ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn)) ==>
+  !v. OPTREL (\i j. i.inst_opcode = j.inst_opcode /\
+      (MEM i.inst_opcode [PHI; ASSIGN; ADD; SUB] ==>
+       i.inst_operands = j.inst_operands))
+      (dfg_get_def (dfg_build_function fn) v)
+      (dfg_get_def (dfg_build_function cur) v)
+Proof
+  strip_tac >> drule ricf_function_trace_edit >> simp[] >> strip_tac >>
+  drule ricf_function_trace_outputs >> strip_tac >> gen_tac >>
+  Cases_on `dfg_get_def (dfg_build_function cur) v` >> Cases_on `dfg_get_def (dfg_build_function fn) v` >>
+  simp[optionTheory.OPTREL_def]
+  >- (drule dfgAnalysisPropsTheory.dfg_build_function_correct >> strip_tac >>
+      rename1 `MEM i (fn_insts fn)` >>
+      `inst_wf i` by fs[fmpStepStructuralTheory.fn_inst_wf_fn_insts, EVERY_MEM] >>
+      `i.inst_opcode <> MCOPY /\ i.inst_opcode <> NOP` by
+        (rpt strip_tac >> fs[inst_wf_def]) >>
+      Cases_on `i.inst_opcode = INVOKE` >-
+        (`?b j. b < LENGTH fn.fn_blocks /\ j < LENGTH (EL b fn.fn_blocks).bb_instructions /\
+                 i = EL j (EL b fn.fn_blocks).bb_instructions` by
+           metis_tac[venomFnInstsProofsTheory.fn_insts_mem_block,MEM_EL] >>
+         `(EL j (EL b cur.fn_blocks).bb_instructions).inst_outputs = i.inst_outputs` by
+           metis_tac[readonlyInvokeCopyFwdExecutionShapeTheory.ricf_execution_function_invoke_outputs] >>
+         `MEM (EL j (EL b cur.fn_blocks).bb_instructions) (fn_insts cur)` by
+           (fs[ricf_function_edit_def,LIST_REL_EL_EQN,ricf_block_edit_def] >>
+            qpat_x_assum `!n. n < LENGTH fn.fn_blocks ==> _` (qspec_then `b` mp_tac) >> simp[] >> strip_tac >>
+            irule venomFnInstsProofsTheory.MEM_fn_insts >> qexists_tac `EL b cur.fn_blocks` >>
+            metis_tac[EL_MEM]) >>
+         `MEM v (EL j (EL b cur.fn_blocks).bb_instructions).inst_outputs` by fs[] >>
+         mp_tac (Q.SPECL [`cur`,`v`,`EL j (EL b cur.fn_blocks).bb_instructions`]
+                          dfgAnalysisPropsTheory.dfg_build_function_defs_complete) >> simp[]) >>
+      drule_all ricf_function_trace_unchanged_defs >> disch_then (qspec_then `v` mp_tac) >> simp[]) >>
+  qpat_assum `dfg_get_def (dfg_build_function cur) v = SOME _`
+    (mp_tac o MATCH_MP dfgAnalysisPropsTheory.dfg_build_function_correct) >> strip_tac >>
+  drule_all ricf_function_output_origin >> strip_tac
+  >- (drule_all dfgAnalysisPropsTheory.dfg_build_function_defs_complete >> fs[]) >>
+  qpat_assum `dfg_get_def (dfg_build_function fn) v = SOME _`
+    (mp_tac o MATCH_MP dfgAnalysisPropsTheory.dfg_build_function_correct) >> strip_tac >>
+  rename1 `ricf_inst_edit old target` >>
+  rename1 `dfg_get_def (dfg_build_function fn) v = SOME source` >>
+  `old = source` by (irule allocaRemapSSATheory.ssa_unique_output >> metis_tac[]) >>
+  `inst_wf old` by fs[fmpStepStructuralTheory.fn_inst_wf_fn_insts,EVERY_MEM] >>
+  `old.inst_opcode <> MCOPY` by (strip_tac >> fs[inst_wf_def]) >>
+  gvs[ricf_inst_edit_def] >> strip_tac >> fs[]
+QED
+
 (* The round's graph answers as fn's at the two locations and at the copy's
    source root.  The supplier at 24.  STATED, NOT PROVED. *)
 Theorem ricf_event_location_graph:
