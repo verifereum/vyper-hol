@@ -1945,6 +1945,18 @@ Proof
   cheat
 QED
 
+(* A SUB takes a pointer only as its first operand (affine_pointer_ops in
+   o2_ptr_ok), so this is no line of ao_scalar_operand_prov, which speaks of
+   every operand. *)
+Triviality ao_sub_operand_prov:
+  EVERY (o2_ptr_ok P) C.ctx_functions /\
+  frame_reachable F vs C stk PG G tn fn i s /\
+  i.inst_opcode = SUB /\ i.inst_operands = [op1; op2] ==>
+  op_prov G op2 = NONE
+Proof
+  cheat
+QED
+
 (* What the pass inserts.  The ASSIGN is an inserted ISZERO whose comparator was
    flipped at a later visit. *)
 Theorem ao_inserted_opcodes:
