@@ -4095,6 +4095,18 @@ Proof
   qexistsl_tac [`q`, `x`, `y`] >> simp[]
 QED
 
+Theorem ao_matched_comparator_ghosts[local]:
+  ^ao_in /\ ^ao_pull_at /\ i'.inst_id = i.inst_id /\
+  ~is_terminator i'.inst_opcode /\ i'.inst_opcode <> INVOKE /\
+  step_inst fuel C' i' t = OK t' /\
+  active_inst fn' j' (t' with vs_inst_idx := SUC t.vs_inst_idx) /\
+  step_inst fuel0 C i s = OK s' /\ is_comparator i.inst_opcode ==>
+  keep2_ghosts fn fn' (step_prov PG G i s') (mode_step_taint F i s s' tn)
+    (step_prov PG' G' i' t') (mode_step_taint F i' t t' tn')
+Proof
+  cheat
+QED
+
 Theorem ao_matched_step_ghosts[local]:
   ^ao_in /\ ^ao_pull_at /\ i'.inst_id = i.inst_id /\
   ~is_terminator i'.inst_opcode /\ i'.inst_opcode <> INVOKE /\
