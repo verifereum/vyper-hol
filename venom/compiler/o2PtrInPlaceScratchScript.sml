@@ -352,6 +352,7 @@ QED
 Theorem guard_of_stop_transfer:
   stop_transfer_prefix (\G tn fn i s. ~decode_stop G tn fn s)
     vs C paired (\fn i. F) B /\
+  EVERY wf_function C.ctx_functions /\
   frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn i s /\
   active_inst fn' j t /\ paired i j /\
