@@ -1707,6 +1707,63 @@ QED
 
 (* The output of an instruction outside this list is never a stale word and
    never a pointer. *)
+val ao_plain_excluded = ``
+  [ALLOCA; DALLOCA; PARAM; ADD; SUB; ASSIGN; MLOAD; ILOAD; SLOAD; TLOAD;
+   MUL; SHL; SHR; SAR; PHI]``;
+
+Overload "ao_plain_ghosts"[local] = ``\fn tv G.
+  !d v. MEM d (fn_insts fn) /\ ~MEM d.inst_opcode ^ao_plain_excluded /\
+        MEM v d.inst_outputs ==> var_taint tv v = {} /\ FLOOKUP G v = NONE``;
+
+Triviality ao_reachable_plain_output_frames:
+  !vs C stk PG G tn fn i s.
+    frame_reachable F vs C stk PG G tn fn i s ==> EVERY ssa_form C.ctx_functions ==>
+    MEM fn C.ctx_functions /\ ao_plain_ghosts fn tn.t_var G /\
+    EVERY (\f. MEM f.cf_fn C.ctx_functions /\
+               ao_plain_ghosts f.cf_fn f.cf_tvar f.cf_prov) stk
+Proof
+  `!is x prev G tn. (!i. MEM i is /\ i.inst_opcode = PHI ==> ~MEM x i.inst_outputs) ==>
+     FLOOKUP (phis_prov prev G is) x = FLOOKUP G x /\
+     FLOOKUP (phis_taint prev tn is) x = FLOOKUP tn.t_var x` by
+    (Induct >> simp[phis_prov_def, phis_taint_def] >> rpt strip_tac >>
+     Cases_on `h.inst_opcode = PHI` >>
+     fs[phis_prov_def, phis_taint_def, FLOOKUP_set_prov, o2Keep2StepTheory.FLOOKUP_set_var_taint]) >>
+  `!i tn s PG G u. ~MEM i.inst_opcode ^ao_plain_excluded ==>
+    out_taint tn i s = {} /\ out_prov PG G i u = NONE` by
+    (rpt gen_tac >> simp[MEM] >> strip_tac >> conj_tac
+     >- (Cases_on `i.inst_operands` >> simp[out_taint_def] >>
+         rename1 `i.inst_operands = a::ops` >> Cases_on `ops`
+         >- (Cases_on `eval_operand a s` >> simp[out_taint_def]) >>
+         rename1 `i.inst_operands = a::b::rest` >> Cases_on `rest` >>
+         Cases_on `eval_operand a s` >> simp[out_taint_def]) >>
+     simp[out_prov_def]) >>
+  ho_match_mp_tac frame_reachable_ind >> rpt conj_tac >>
+  rpt gen_tac >> strip_tac >> strip_tac
+  >- (simp[entry_taint_def, var_taint_def] >> metis_tac[venomInstTheory.lookup_function_MEM])
+  >- (fs[] >> simp[step_taint_def, step_prov_def, var_taint_set, FLOOKUP_set_prov] >>
+      rpt gen_tac >> strip_tac >>
+      Cases_on `MEM v i.inst_outputs` >> simp[]
+      >- (`i = d` by metis_tac[ssa_unique_output, active_inst_mem_fn_insts, EVERY_MEM] >>
+          gvs[] >> metis_tac[]) >>
+      metis_tac[])
+  >- (fs[] >> simp[] >> rpt gen_tac >> strip_tac >>
+      rename1 `entry_prov fn u G` >>
+      Cases_on `lookup_block u.vs_current_bb fn.fn_blocks` >>
+      simp[entry_prov_def, entry_taint_vars_def]
+      >- metis_tac[] >>
+      rename1 `lookup_block u.vs_current_bb fn.fn_blocks = SOME bb` >>
+      `!i. MEM i bb.bb_instructions /\ i.inst_opcode = PHI ==> ~MEM v i.inst_outputs` by
+        (rpt strip_tac >> rename1 `MEM q bb.bb_instructions` >>
+         `q = d` by metis_tac[venomExecProofsTheory.lookup_block_MEM, MEM_fn_insts,
+                              ssa_unique_output, EVERY_MEM] >> fs[]) >>
+      qpat_assum `!is x prev G tn. _ ==> FLOOKUP (phis_prov prev G is) x = _ /\ _`
+        (qspecl_then [`bb.bb_instructions`, `v`, `u.vs_prev_bb`, `G`, `tn`] mp_tac) >>
+      impl_tac >- simp[] >> simp[var_taint_def] >> fs[var_taint_def] >> metis_tac[])
+  >- (fs[entry_taint_def, var_taint_def] >> metis_tac[venomInstTheory.lookup_function_MEM]) >>
+  fs[] >> rpt gen_tac >> strip_tac >>
+  simp[var_taint_DRESTRICT, FLOOKUP_DRESTRICT] >> metis_tac[]
+QED
+
 Theorem ao_reachable_plain_output:
   EVERY ssa_form C.ctx_functions /\
   frame_reachable F vs C stk PG G tn fn i s /\
@@ -1717,7 +1774,9 @@ Theorem ao_reachable_plain_output:
   MEM v d.inst_outputs ==>
   op_taint tn (Var v) = {} /\ op_prov G (Var v) = NONE
 Proof
-  cheat
+  strip_tac >> drule_all_then strip_assume_tac ao_reachable_plain_output_frames >>
+  qpat_assum `ao_plain_ghosts fn tn.t_var G` (qspecl_then [`d`, `v`] mp_tac) >>
+  simp[op_taint_def, op_prov_def, var_taint_def]
 QED
 
 val ao_in = fst (dest_imp ao_run_stage_term);
