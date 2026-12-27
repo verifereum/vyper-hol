@@ -1277,6 +1277,13 @@ Theorem o2_walk_tied_readings_sim:
   taint_within F D unit.cu_context (^source_start) /\
   mem_inv dload_offset_ok unit.cu_context (^source_start) /\
   mem_inv dload_headroom_ok unit.cu_context (^source_start) /\
+  ctx_sim D unit.cu_context (stage 0) (^source_start) (^source_start) /\
+  (!fuel post.
+     run_context fuel unit.cu_context (^source_start) =
+       Abort Revert_abort post ==>
+     ?tpost. run_context fuel (stage 0) (^source_start) =
+               Abort Revert_abort tpost /\
+             tpost.vs_returndata = post.vs_returndata) /\
   (!fuel name fn lbl.
      (stage 0).ctx_entry = SOME name /\
      lookup_function name (stage 0).ctx_functions = SOME fn /\
