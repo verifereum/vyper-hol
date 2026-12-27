@@ -2545,7 +2545,11 @@ QED
 Theorem rta_stage_prefix:
   ^rta_stage_in ==> ^(prefix_in ``C:venom_context`` ``C':venom_context``)
 Proof
-  cheat
+  strip_tac >>
+  mp_tac rta_function_events >> impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  mp_tac prefix_in_of_fn_events >> impl_tac >-
+    (asm_rewrite_tac[] >> fs[ctx_pass_stage_def,o1_run_state_ok_def,o1_initial_state_ok_def]) >>
+  simp[]
 QED
 
 (* RevertToAssert at position 22, every function, INVOKE included. *)
