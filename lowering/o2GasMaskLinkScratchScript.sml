@@ -29,6 +29,7 @@ Ancestors
   dftContractGas[qualified,ignore_grammar] gasOracleReplay[qualified]
   o2GasCutRowsScratch[qualified,ignore_grammar] midRu45Padding[qualified]
   removeUnusedGasProofs[qualified] o2GasEventsCausal[qualified] gasEventsFuel[qualified]
+  o2GasTopLinkScratch[qualified,ignore_grammar] gasEventsBoundScratch o2ExitMarksBoundScratch
 
 val _ = Parse.hide "tops";
 
@@ -603,7 +604,73 @@ Theorem o2_call_walk_events_bounded:
      (vs0 with <|vs_gas_readings := gs; vs_fmp := fmp; vs_initial_fmp := fmp|>)) ==>
   ^one_bound``)
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  mp_tac (SPEC_ALL reserved_row_budget) >>
+  impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+  rename1 `!state. raw_variant fmp state vs0 ==> ?marks.
+    o2SourceCutClausesScratch$source_unit_execution_correct_retaint T premise_shadow marks
+      mods exps ret am txp unit state` >>
+  mp_tac (SPEC_ALL o2GasTopLinkScratchTheory.o2_call_certificate_exits) >>
+  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+    qexists_tac `premise_shadow` >> first_assum ACCEPT_TAC) >> strip_tac >>
+  `!rs. ?entryfn result.
+     lookup_function "__entry" unit.cu_context.ctx_functions = SOME entryfn /\
+     exit_result result /\ unit.cu_context.ctx_entry = SOME "__entry" /\
+     fn_entry_label entryfn = SOME "__entry" /\
+     gas_origin_path T (gas_explicit_sites unit.cu_context shadow_ctx)
+       unit.cu_context entryfn
+       (vs0 with <|vs_gas_readings := rs; vs_fmp := fmp; vs_initial_fmp := fmp;
+                   vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>)
+       (markf rs) result` by
+    (gen_tac >>
+     qabbrev_tac `start = vs0 with <|vs_gas_readings := rs; vs_fmp := fmp; vs_initial_fmp := fmp|>` >>
+     qpat_assum `!sh marks state. raw_variant fmp state vs0 /\
+         source_unit_execution_correct_with_mods sh marks mods exps ret am txp unit state ==> _`
+       (qspecl_then [`shadow_ctx`,`markf rs`,`start`] mp_tac) >>
+     impl_tac >- (conj_tac
+       >- simp[Abbr `start`, raw_variant_def, gas_variant_def, venom_state_component_equality] >>
+       qpat_assum `!gs. source_unit_execution_correct_with_mods _ _ _ _ _ _ _ _ _`
+         (qspec_then `rs` mp_tac) >> simp_tac (srw_ss()) [Abbr `start`]) >>
+     strip_tac >> rename1 `exit_result result` >> qexistsl [`func`,`result`] >>
+     rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+     qpat_assum `gas_origin_path T _ _ _ _ _ result` mp_tac >>
+     simp_tac (srw_ss()) [Abbr `start`, venom_state_fupdcanon]) >>
+  qpat_assum `!rs:bytes32 list. ?entryfn result. _ /\ exit_result result /\ _`
+    (qspec_then `[]` (qx_choose_then `root_fn` (qx_choose_then `initial_result` strip_assume_tac))) >>
+  qpat_assum `lower_vyper_runtime_unit_mods mods exps rpolicy = SOME unit`
+    (qx_choose_then `bound_fuel` assume_tac o
+     MATCH_MP lower_vyper_runtime_unit_exit_marks_bounded_mods) >>
+  qspecl_then [`bound_fuel`,`unit.cu_context`,`root_fn`]
+    (qx_choose_then `bound` assume_tac) gas_events_blocks_bounded >>
+  qexists_tac `bound` >> rpt gen_tac >> strip_tac >>
+  rename1 `k <= LENGTH (markf rs)` >>
+  qpat_assum `!reads:bytes32 list. ?entryfn result. _ /\ exit_result result /\ _`
+    (qspec_then `rs` (qx_choose_then `list_fn` (qx_choose_then `list_result` strip_assume_tac))) >>
+  `list_fn = root_fn` by
+    (qpat_assum `lookup_function "__entry" _ = SOME list_fn` (fn th =>
+      qpat_assum `lookup_function "__entry" _ = SOME root_fn`
+        (ACCEPT_TAC o REWRITE_RULE [th, optionTheory.SOME_11]))) >>
+  qabbrev_tac `start = vs0 with <|vs_gas_readings := rs; vs_fmp := fmp; vs_initial_fmp := fmp|>` >>
+  `LENGTH (markf rs) <= LENGTH (gas_events_blocks bound_fuel unit.cu_context root_fn
+      (start with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>))` by
+    (qpat_assum `!sh entryfn state marks result. _ /\ _ /\ _ /\ exit_result result /\
+         gas_origin_path T (gas_explicit_sites unit.cu_context sh) _ _ _ marks result ==>
+         LENGTH marks <= LENGTH (gas_events_blocks bound_fuel unit.cu_context entryfn
+           (state with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>))`
+       (qspecl_then [`shadow_ctx`,`root_fn`,`start`,`markf rs`,`list_result`] mp_tac) >>
+     impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+       qpat_assum `list_fn = root_fn` (fn th =>
+         qpat_assum `gas_origin_path T _ _ list_fn _ (markf rs) list_result`
+           (mp_tac o REWRITE_RULE [th])) >>
+       simp_tac (srw_ss()) [Abbr `start`, venom_state_fupdcanon]) >> disch_then ACCEPT_TAC) >>
+  irule arithmeticTheory.LESS_EQ_TRANS >> qexists_tac `LENGTH (markf rs)` >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  irule arithmeticTheory.LESS_EQ_TRANS >>
+  qexists_tac `LENGTH (gas_events_blocks bound_fuel unit.cu_context root_fn
+    (start with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>))` >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qpat_assum `!s. LENGTH (gas_events_blocks bound_fuel _ root_fn s) <= bound`
+    (irule o SPEC_ALL)
 QED
 
 (* Step 2: the call's readings, as one kept list for every filling, are the
