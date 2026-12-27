@@ -173,21 +173,5 @@ QED
    source call, so n has to cover the source's reads at every filling.  One n
    does for a given call: with that many readings no run asks for another.
    The error is the one next_gas_reading raises on an empty list. *)
-Theorem call_external_readings_bounded:
-  !os am tx. ?n. !gobs.
-    n <= LENGTH gobs ==>
-    FST (call_external (SOME os) gobs am tx) <>
-      INR (Error (RuntimeError "msg.gas: no gas reading"))
-Proof
-  cheat
-QED
 
 (* The same count bound for the constructor run of a deployment. *)
-Theorem load_contract_readings_bounded:
-  !os am tx mods exps. ?n. !gobs.
-    n <= LENGTH gobs ==>
-    load_contract (SOME os) gobs am tx mods exps <>
-      INR (Error (RuntimeError "msg.gas: no gas reading"))
-Proof
-  cheat
-QED
