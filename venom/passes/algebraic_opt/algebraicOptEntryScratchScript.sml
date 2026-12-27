@@ -1075,7 +1075,7 @@ QED
 
 (* By ids: the chunk of an instruction holds it once, and every other member is
    inserted. *)
-Triviality ao_place_inv_chunk_split:
+Theorem ao_place_inv_chunk_split:
   ao_place_inv ctx f0 s0 truthy flipped rest g supply /\
   lookup_block lbl f0.fn_blocks = SOME bb /\
   lookup_block lbl g.fn_blocks = SOME b /\
@@ -1183,7 +1183,7 @@ Proof
   simp[fn_ir_vars_member] >> metis_tac[]
 QED
 
-Triviality ao_entry_frame_trans:
+Theorem ao_entry_frame_trans:
   ao_same_frame s t /\ ao_same_frame t u ==> ao_same_frame s u
 Proof
   fs[ao_same_frame_def, state_equiv_def, execution_equiv_def]
