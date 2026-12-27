@@ -1310,7 +1310,11 @@ Theorem ao_source_phis_defined:
   ~s'.vs_halted /\ lookup_block s'.vs_current_bb f.fn_blocks = SOME bb ==>
   ?p. eval_phis s' bb.bb_instructions = OK p
 Proof
-  cheat
+  strip_tac >>
+  drule o1ContractSueTheory.sue_frame_reach_defined >>
+  disch_then strip_assume_tac >>
+  irule ru_phi_source_success >>
+  metis_tac[]
 QED
 
 (* The output of an ISZERO is never a stale word and never a pointer. *)
