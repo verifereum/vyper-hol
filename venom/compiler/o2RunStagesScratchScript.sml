@@ -2792,7 +2792,15 @@ Proof
   `?lbl ops. i.inst_operands = Label lbl::ops` by (qpat_x_assum `inst_wf i` mp_tac >> simp[inst_wf_def]) >>
   pop_assum strip_assume_tac >>
   `EVERY (\op. ~is_label_operand op) ops` by
-    (qpat_x_assum `o2_label_positions_ok i` mp_tac >> simp[o2_label_positions_ok_def,label_positions_ok_def]) >>
+    (qpat_x_assum `o2_label_positions_ok i` mp_tac >>
+     PURE_REWRITE_TAC [o2_label_positions_ok_def] >>
+     qpat_assum `i.inst_opcode = INVOKE` (REWRITE_TAC o single) >>
+     qpat_assum `i.inst_operands = Label lbl::ops` (REWRITE_TAC o single) >>
+     simp_tac (srw_ss()) [] >>
+     PURE_REWRITE_TAC [label_positions_ok_def] >>
+     qpat_assum `i.inst_opcode = INVOKE` (REWRITE_TAC o single) >>
+     qpat_assum `i.inst_operands = Label lbl::ops` (REWRITE_TAC o single) >>
+     simp_tac (srw_ss()) []) >>
   qpat_x_assum `m = i \/ _` strip_assume_tac
   >- (fs[decode_invoke_def] >> qpat_x_assum `ops = ops'` (SUBST_ALL_TAC o SYM) >>
       `eval_operands ops t = eval_operands ops s` by
