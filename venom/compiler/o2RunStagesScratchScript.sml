@@ -1287,7 +1287,25 @@ Theorem rta_stage_memory:
   mem_inv raw_mem_ok C' vs /\ mem_inv dload_offset_ok C' vs /\
   mem_inv dload_headroom_ok C' vs
 Proof
-  cheat
+  strip_tac >>
+  `j = 21` by fs[MEM] >>
+  `^rta_in` by fs[o1_run_state_ok_def] >>
+  drule_all rta_stage_functions >> strip_tac >>
+  drule_all rta_no_new_dalloca >> strip_tac >>
+  `pulls_back F vs vs C C' (rta_keep2_pair C C')` by
+    metis_tac[o2RunAssignElimTheory.pulls_back_from_cases, rta_keep2_pullback_cases] >>
+  mp_tac (Q.INST [`B` |-> `rta_keep2_pair C C'`] pulls_back_memory) >>
+  impl_tac >-
+    (asm_rewrite_tac[] >> rpt conj_tac
+     >- fs[ctx_pass_stage_def]
+     >- (irule LIST_REL_mono >> goal_assum (drule_at Any) >> simp[])
+     >- (rpt strip_tac >>
+         fs[rta_keep2_pair_def, o2RunKeepBoundaryTheory.keep2_pair_def,
+            o2RunKeepBoundaryTheory.keep2_frames_agree_def] >>
+         metis_tac[keep2_alloc_bound_ok])
+     >- (rpt strip_tac >> fs[rta_keep2_pair_def] >> metis_tac[rta_keep2_mem_carry]) >>
+     fs[src_inv_of_def]) >>
+  simp[]
 QED
 
 Theorem rta_stage_pointer:
