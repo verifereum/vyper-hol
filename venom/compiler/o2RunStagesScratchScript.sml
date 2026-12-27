@@ -2238,7 +2238,16 @@ Triviality ao_pull_call_partner:
        (MAP (op_prov G) ops) FEMPTY
        (callee_entry_taint F G tn callee inv) callee inst s1)
 Proof
-  cheat
+  rpt strip_tac >>
+  qpat_assum `~decode_stop _ _ _ _` (fn th =>
+    qpat_x_assum `pullback_or_stopped _ _ _ _ _ _ _ _ _ _ _ _`
+      (strip_assume_tac o SIMP_RULE bool_ss [th, pullback_or_stopped_def, pullback_at_def])) >>
+  imp_res_tac frame_reachable_while_unrestricted >>
+  imp_res_tac o1LowerDloadGhostTheory.frame_reachable_active_inst >>
+  drule_all ao_pull_call >> strip_tac >>
+  drule_all (BETA_RULE (Q.SPECL [`F`, `\G tn fn i s. ~decode_stop G tn fn s`]
+    frame_reachable_while_call)) >> strip_tac >>
+  first_x_assum irule >> metis_tac[]
 QED
 
 Triviality ao_pull_return_partner:
