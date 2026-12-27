@@ -639,6 +639,33 @@ val rta_in = ``
   o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_djmp_inv 21) C.ctx_functions /\
   dead_wf D /\ ^any_static /\ src_inv_of F o2_ptr_ok D C vs``;
 
+(* What an inserted ASSERT tells of the source's JNZ, and what the JMP needs of
+   it.  An ASSERT of the condition itself needs only the agreement on common
+   names. *)
+Definition rta_keep2_pair_def:
+  rta_keep2_pair C C' stk PG G tn fn i s stk' PG' G' tn' fn' j t <=>
+    keep2_pair C' (rta_paired C) stk PG G tn fn i s stk' PG' G' tn' fn' j t /\
+    (!cond l1 l2.
+       i.inst_opcode = JNZ /\ i.inst_operands = [cond; Label l1; Label l2] ==>
+       (!op v.
+          j.inst_opcode = ASSERT /\ j.inst_operands = [op] /\ op <> cond /\
+          eval_operand op t = SOME v /\ v <> 0w ==>
+          eval_operand cond s = SOME 0w) /\
+       (!l.
+          j.inst_opcode = JMP /\ j.inst_operands = [Label l] ==>
+          ?w. eval_operand cond s = SOME w /\ l = if w = 0w then l2 else l1)) /\
+    s.vs_gas_readings = t.vs_gas_readings
+End
+
+Theorem rta_keep2_pullback_cases:
+  ^rta_in ==>
+  pullback_cases F (\G tn fn i s. ~decode_stop G tn fn s) vs C'
+    (pullback_or_stopped F (\G tn fn i s. ~decode_stop G tn fn s) vs C
+       (rta_keep2_pair C C'))
+Proof
+  cheat
+QED
+
 Theorem rta_keep2_mem_carry:
   ^rta_in /\
   frame_reachable F vs C stk PG G tn fn i s /\
