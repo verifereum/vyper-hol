@@ -1166,13 +1166,53 @@ Proof
   cheat
 QED
 
+(* What one name's step of the pair stage carries: the shape, the two code
+   facts that keep it (both hold only before MakeSSA), the source invariant
+   and the run conjuncts at lo. *)
+fun pair_carried C = ``
+  o1_ctx_shape_at ShapeO2 ^C /\
+  EVERY all_reachable (^C).ctx_functions /\
+  EVERY (\fn. EVERY (\i. i.inst_opcode <> PHI) (fn_insts fn))
+    (^C).ctx_functions /\
+  o1_src_inv D ^C vs /\ ^(run_conj C)``
+
+(* One pass at one name: a step of run_configured_fn_pass_fold, between the
+   units it observes. *)
+Theorem o2_ircf_name_src_run:
+  !rp unit ua ub s f out lo D vs.
+    unit_with_current_fn unit f = SOME ua /\
+    fn_pass_step rp (CFP_Simple VP_InternalReturnCopyForwarding) ua s f out /\
+    unit_with_current_fn unit out.fpo_function = SOME ub /\
+    dead_wf D /\ o1_run_state_ok vs /\ ^(pair_carried ``ua.cu_context``) ==>
+    ^(pair_carried ``ub.cu_context``)
+Proof
+  cheat
+QED
+
+Theorem o2_ricf_name_src_run:
+  !rp unit ua ub s f out lo D vs.
+    unit_with_current_fn unit f = SOME ua /\
+    fn_pass_step rp (CFP_Simple VP_ReadonlyInvokeArgCopyForwarding) ua s f out /\
+    unit_with_current_fn unit out.fpo_function = SOME ub /\
+    dead_wf D /\ o1_run_state_ok vs /\ ^(pair_carried ``ua.cu_context``) ==>
+    ^(pair_carried ``ub.cu_context``)
+Proof
+  cheat
+QED
+
 (* NONE 6: form open.  Risk: the inliner's splice proofs use the check's
    single-occurrence clause; if the pair's output cannot satisfy it, the
-   inliner's proof loses a hypothesis. *)
+   inliner's proof loses a hypothesis.
+   By induction on the stage's names from o2_ircf_name_src_run and
+   o2_ricf_name_src_run. *)
 Theorem o2_pair_src_run:
   !rp u sp u' sp' lo D vs.
     run_pipeline_stage rp ^pair_stage u sp = SOME (u',sp') /\
-    o1_ctx_shape_at ShapeO2 u.cu_context /\ dead_wf D /\ o1_run_state_ok vs /\
+    o1_ctx_shape_at ShapeO2 u.cu_context /\
+    EVERY all_reachable u.cu_context.ctx_functions /\
+    EVERY (\fn. EVERY (\i. i.inst_opcode <> PHI) (fn_insts fn))
+      u.cu_context.ctx_functions /\
+    dead_wf D /\ o1_run_state_ok vs /\
     o1_src_inv D u.cu_context vs /\ ^(run_conj ``u.cu_context``) ==>
     ^(run_conj ``u'.cu_context``)
 Proof
