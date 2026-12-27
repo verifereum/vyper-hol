@@ -7,6 +7,9 @@ Ancestors
   o2PositionAlignmentScratch o2PtrRow algebraicOptDefs passSharedDefs rangeAnalysisDefs
   dfgDefs venomFnScheduleRunner irSupply pointerConfinedDefs venomWf venomInst
   venomState indexedLists list pred_set algebraicOptShapeProofs o2UnitShapeDefs[qualified]
+  lowerDloadPtrClosure lowerDloadPtrStatic lowerDloadSafetyUpdates basePtrConvergenceOrbit
+  o1ContractMakeSsaPtrOk unitLabelMapIdentity venomWfProps o2PtrAddr ptrStaticDiscipline ptrDiscipline
+  algebraicOptMainShapeProofs algebraicOptChainProofs
 
 (* The function the fold starts from, after the offset conversion. *)
 val offsets = ``(fn:ir_function) with fn_blocks :=
@@ -150,6 +153,54 @@ val pointer_names = ``
    Under the pointer row no ISZERO, and no instruction whose rule keeps an
    operand by an ASSIGN, reads a name of D; ssa_form keeps the outputs of the
    ISZEROs out of D. *)
+Triviality ao_derived_ir_vars:
+  FINITE roots /\ roots SUBSET ptr_roots P fn ==>
+  pointer_derived_vars fn roots SUBSET set (fn_ir_vars fn)
+Proof
+  strip_tac >> simp[SUBSET_DEF] >>
+  match_mp_tac (BETA_RULE (Q.INST [`X` |-> `\v. MEM v (fn_ir_vars fn)`]
+    pointer_derived_vars_induction)) >> simp[] >> conj_tac
+  >- (qpat_x_assum `roots SUBSET _` mp_tac >>
+      simp[SUBSET_DEF, ptr_roots_def, alloca_roots_def] >>
+      metis_tac[inst_output_member, ld_inst_output_ir]) >>
+  metis_tac[ld_inst_output_ir]
+QED
+
+Triviality ao_iszero_output_outside:
+  ssa_form fn /\ FINITE roots /\ roots SUBSET ptr_roots P fn /\
+  MEM i (fn_insts fn) /\ i.inst_opcode = ISZERO /\ MEM x i.inst_outputs ==>
+  x NOTIN pointer_derived_vars fn roots
+Proof
+  strip_tac >> strip_tac >>
+  `x IN roots` by
+    (drule_all mssa_derived_definition >> simp[is_pointer_preserving_op_def]) >>
+  `x IN ptr_roots P fn` by metis_tac[SUBSET_DEF] >>
+  fs[ptr_roots_def, alloca_roots_def] >>
+  rename1 `inst_output root_inst = SOME x` >>
+  `root_inst = i` by metis_tac[inst_output_member, fn_insts_MEM,
+                               ssa_form_output_unique] >> fs[]
+QED
+
+Triviality ao_scalar_read_outside:
+  o2_ptr_ok P fn /\ FINITE roots /\ roots SUBSET ptr_roots P fn /\
+  MEM i (fn_insts fn) /\
+  MEM i.inst_opcode [ISZERO; SHL; SHR; SAR; SIGNEXTEND; Exp; XOR; AND; MUL; Div; SDIV; OR] /\
+  MEM (Var x) i.inst_operands ==>
+  x NOTIN pointer_derived_vars fn roots
+Proof
+  strip_tac >> strip_tac >>
+  `pointer_derived_vars fn roots SUBSET fn_pv P fn` by
+    (simp[fn_pv_def] >> irule pointer_derived_vars_mono >> simp[FINITE_ptr_roots]) >>
+  `x IN fn_pv P fn` by metis_tac[SUBSET_DEF] >>
+  `ptr_addr_only x i` by
+    (mp_tac (Q.INST [`P` |-> `P`, `fn` |-> `fn`, `inst` |-> `i`, `v` |-> `x`]
+      o2_ptr_ok_addr_only_at_entry) >> fs[is_pointer_preserving_op_def]) >>
+  fs[MEM] >> qpat_x_assum `ptr_addr_only x i` mp_tac >>
+  qpat_x_assum `i.inst_opcode = _` (fn th =>
+    simp[ptr_addr_only_def, memLocDefsTheory.mem_write_ops_def,
+         memLocDefsTheory.mem_read_ops_def, th])
+QED
+
 Theorem ao_image_readers:
   ssa_form fn /\ ^pointer_names /\
   ao_comparator_arm_aligned D fn ==>
@@ -164,7 +215,109 @@ Theorem ao_image_readers:
      MEM (Var w) i.inst_operands /\
      set j.inst_outputs SUBSET set i.inst_outputs)
 Proof
-  cheat
+  disch_then (CONJUNCTS_THEN2 ASSUME_TAC
+    (CONJUNCTS_THEN2 (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) ASSUME_TAC)) >>
+  `D SUBSET set (fn_ir_vars fn)` by metis_tac[ao_derived_ir_vars] >>
+  `!v ch. MEM (v,ch) (ao_compute_iszero_targets (fn_insts fn)) ==>
+     EVERY (\op. !x. x IN D ==> op <> Var x) ch` by
+    (match_mp_tac (BETA_RULE (Q.INST
+       [`P` |-> `\op. !x. x IN D ==> op <> Var x`]
+       ao_compute_iszero_targets_member_property)) >>
+     simp[EVERY_MEM] >> rpt strip_tac >>
+     metis_tac[ao_iszero_output_outside, ao_scalar_read_outside, MEM]) >>
+  `!bs. fn_insts_blocks (MAP (\bb. bb with bb_instructions :=
+       MAP ao_handle_offset_inst bb.bb_instructions) bs) =
+       MAP ao_handle_offset_inst (fn_insts_blocks bs)` by
+    (Induct >> simp[fn_insts_blocks_def]) >>
+  `ao_compute_fn_iszero_targets ^offsets =
+    ao_compute_iszero_targets (fn_insts fn)` by
+    simp[ao_compute_fn_iszero_targets_def, fn_insts_def,
+         ao_compute_iszero_targets_offset] >>
+  `!h v ch x. ALOOKUP (ao_live_targets (dfg_build_function h)
+      (ao_compute_fn_iszero_targets ^offsets)) v = SOME ch /\ x IN D ==>
+      ~MEM (Var x) ch` by
+    (rpt strip_tac >>
+     drule alistTheory.ALOOKUP_MEM >> strip_tac >>
+     `MEM (v,ch) (ao_compute_iszero_targets (fn_insts fn))` by
+       metis_tac[SIMP_RULE (srw_ss()) [SUBSET_DEF] ao_live_targets_subset] >>
+     fs[EVERY_MEM] >> metis_tac[]) >>
+  `!i j x. MEM i (fn_insts fn) /\ ao_image fn D i j /\
+           x IN D /\ MEM (Var x) j.inst_operands ==>
+           MEM (Var x) i.inst_operands` by
+    (qpat_x_assum `ao_comparator_arm_aligned D fn` kall_tac >>
+     rpt strip_tac >>
+     qpat_x_assum `ao_image fn D i j` (CONJUNCTS_THEN2 ASSUME_TAC
+       (CONJUNCTS_THEN2 ASSUME_TAC (REPEAT_TCL CHOOSE_THEN
+        (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC))) o REWRITE_RULE [ao_image_def]) >>
+     rename1 `y = LAST (ao_visit_out fn h lbl idx fr w)` >>
+     `MEM (Var x) z.inst_operands` by
+       metis_tac[SIMP_RULE (srw_ss()) [EXTENSION]
+         (CONJUNCT1 ao_post_flip_cmp_inst_operands)] >>
+     `MEM (Var x) y.inst_operands` by
+       (qpat_x_assum `ao_flipped_reader fn D y z \/ _` mp_tac >>
+        rpt strip_tac >> fs[] >> metis_tac[SUBSET_DEF]) >>
+     qabbrev_tac `live = ao_live_targets (dfg_build_function h)
+       (ao_compute_fn_iszero_targets ^offsets)` >>
+     qabbrev_tac `dfg = dfg_build_function
+       (ao_put w.inst_id [ao_resolve_iszero_inst live w] h)` >>
+     `MEM y (ao_transform_inst dfg (range_analyze fn) lbl idx live fr w)` by
+       metis_tac[ao_transform_inst_nonempty,rich_listTheory.LAST_MEM] >>
+     qpat_x_assum `D = pointer_derived_vars fn roots` kall_tac >>
+     `MEM (Var x) w.inst_operands` by
+       (mp_tac (Q.INST [`V` |-> `set (inst_uses w) UNION (UNIV DIFF D)`,
+          `inst` |-> `w`, `targets` |-> `live`, `dfg` |-> `dfg`,
+          `ra` |-> `range_analyze fn`, `fr` |-> `fr`,
+          `lbl` |-> `lbl`, `idx` |-> `idx`] ao_transform_inst_support) >>
+        simp[SUBSET_DEF,inst_uses_def,MEM_operand_vars_eq_Var] >>
+        impl_tac >- (simp[Abbr`live`] >> metis_tac[]) >>
+        disch_then (qspec_then `y` mp_tac) >> simp[] >>
+        disch_then (qspec_then `x` mp_tac) >> simp[] >>
+        metis_tac[SUBSET_DEF]) >>
+     `MEM (Var x) (ao_handle_offset_inst i).inst_operands` by
+       (qpat_x_assum `ao_flipped_reader fn D (ao_handle_offset_inst i) w` mp_tac >>
+        rpt strip_tac >> fs[] >> metis_tac[SUBSET_DEF]) >>
+     metis_tac[ao_handle_offset_inst_shape,inst_uses_def,MEM_operand_vars_eq_Var]) >>
+  conj_tac >- metis_tac[] >>
+  rpt gen_tac >> strip_tac >>
+  `MEM (Var w) i.inst_operands` by metis_tac[] >>
+  `set j.inst_outputs SUBSET set i.inst_outputs` by
+    (qpat_x_assum `ao_image fn D i j` (assume_tac o CONJUNCT1 o
+       CONJUNCT2 o REWRITE_RULE [ao_image_def]) >> simp[]) >>
+  simp[] >> Cases_on `is_pointer_preserving_op i.inst_opcode` >> simp[] >>
+  Cases_on `is_comparator i.inst_opcode`
+  >- (qpat_x_assum `ao_comparator_arm_aligned D fn`
+        (mp_tac o Q.SPECL [`i`,`j`,`w`] o CONJUNCT2) >> simp[]) >>
+  qpat_x_assum `ao_comparator_arm_aligned D fn` kall_tac >>
+  `w IN fn_pv P fn` by
+    (`D SUBSET fn_pv P fn` by
+       (simp[fn_pv_def] >> irule pointer_derived_vars_mono >> simp[FINITE_ptr_roots]) >>
+     metis_tac[SUBSET_DEF]) >>
+  `i.inst_opcode = INVOKE \/ i.inst_opcode = SETFMP \/ ptr_addr_only w i` by
+    (Cases_on `i.inst_opcode = INVOKE` >> simp[] >>
+     Cases_on `i.inst_opcode = SETFMP` >> simp[] >>
+     mp_tac (Q.INST [`P` |-> `P`, `fn` |-> `fn`, `inst` |-> `i`, `v` |-> `w`]
+       o2_ptr_ok_addr_only_at_entry) >> fs[is_comparator_def]) >>
+  `~MEM i.inst_opcode [ASSERT; SHL; SHR; SAR; SIGNEXTEND; Exp; ADD; SUB;
+      XOR; AND; MUL; Div; SDIV; Mod; SMOD; OR; EQ; GT; LT; SGT; SLT;
+      ISZERO; BALANCE; EXTCODESIZE]` by
+    (simp[] >> rpt strip_tac >>
+     qpat_x_assum `ptr_addr_only w i` mp_tac >>
+     qpat_x_assum `i.inst_opcode = _` (fn th =>
+       simp[th, ptr_addr_only_def, memLocDefsTheory.mem_read_ops_def,
+            memLocDefsTheory.mem_write_ops_def])) >>
+  qpat_x_assum `ao_image fn D i j` (CONJUNCTS_THEN2 ASSUME_TAC
+    (CONJUNCTS_THEN2 ASSUME_TAC (REPEAT_TCL CHOOSE_THEN
+     (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC))) o REWRITE_RULE [ao_image_def]) >>
+  rename1 `y = LAST (ao_visit_out fn h lbl idx fr v)` >>
+  `v = i` by
+    (qpat_x_assum `ao_flipped_reader fn D (ao_handle_offset_inst i) v` mp_tac >>
+     fs[MEM,ao_handle_offset_inst_def]) >>
+  `y.inst_opcode = i.inst_opcode` by
+    (qpat_x_assum `y = LAST (ao_visit_out fn h lbl idx fr v)` SUBST1_TAC >>
+     fs[ao_transform_inst_residual_singleton, ao_resolve_iszero_inst_fields, MEM]) >>
+  `z = y` by
+    (qpat_x_assum `ao_flipped_reader fn D y z \/ _` mp_tac >> fs[MEM]) >>
+  metis_tac[ao_post_flip_cmp_inst_operands]
 QED
 
 (* Backward, the opcodes restore_window_geometry_insert lists, but for JMP, JNZ
