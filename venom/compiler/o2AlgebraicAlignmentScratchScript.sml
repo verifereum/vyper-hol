@@ -385,13 +385,190 @@ val aligned = ``
                  n < LENGTH b.bb_instructions ==> ao_pairing fn g l n <> m) /\
           MEM (Var w) (EL i b.bb_instructions).inst_operands``;
 
+Triviality ao_chunk_geometry:
+  !xs cs pos.
+    LIST_REL (\x c. ?front y. c = front ++ [y] /\
+                             R x y /\ EVERY (P x) front) xs cs /\
+    (!i. i < LENGTH xs ==>
+      pos i = LENGTH (FLAT (TAKE i cs)) + (LENGTH (EL i cs) - 1)) ==>
+    (!i j. i < j /\ j < LENGTH xs ==> pos i < pos j) /\
+    (!i. i < LENGTH xs ==> pos i < LENGTH (FLAT cs) /\
+                           R (EL i xs) (EL (pos i) (FLAT cs))) /\
+    (xs <> [] ==> pos (LENGTH xs - 1) = LENGTH (FLAT cs) - 1) /\
+    !k. k < LENGTH (FLAT cs) /\ (!i. i < LENGTH xs ==> pos i <> k) ==>
+        ?i. i < LENGTH xs /\ k < pos i /\
+            (!m n. k <= m /\ m < pos i /\ n < LENGTH xs ==> pos n <> m) /\
+            P (EL i xs) (EL k (FLAT cs))
+Proof
+  Induct_on `xs` >> Cases_on `cs`
+  >- simp[] >- simp[] >- simp[] >>
+  qx_genl_tac [`source`, `cursor`] >> disch_then (CONJUNCTS_THEN2
+    (strip_assume_tac o SIMP_RULE (srw_ss ()) []) assume_tac) >>
+  rename1 `R x y` >> rename1 `EVERY (P x) front` >>
+  rename1 `LIST_REL _ xs cs` >>
+  qpat_x_assum `_ = front ++ [y]` SUBST_ALL_TAC >>
+  qabbrev_tac `q = \i. LENGTH (FLAT (TAKE i cs)) + (LENGTH (EL i cs) - 1)` >>
+  `cursor 0 = LENGTH front` by
+    (qpat_assum `!i. i < _ ==> cursor i = _` (qspec_then `0` mp_tac) >> simp[]) >>
+  `!i. i < LENGTH xs ==> cursor (SUC i) = SUC (LENGTH front) + q i` by
+    (rpt strip_tac >>
+     qpat_assum `!i. i < _ ==> cursor i = _` (qspec_then `SUC i` mp_tac) >>
+     simp[Abbr `q`] >> decide_tac) >>
+  first_x_assum (qspecl_then [`cs`, `q`] mp_tac) >>
+  impl_tac >- simp[Abbr `q`] >> strip_tac >>
+  rpt conj_tac
+  >- (rpt gen_tac >> Cases_on `j` >> Cases_on `i` >> simp[])
+  >- (Cases
+      >- simp[EL_APPEND_EQN] >>
+      simp[] >> strip_tac >>
+      qpat_assum `!i. i < LENGTH xs ==> q i < _ /\ _` (qspec_then `n` mp_tac) >>
+      simp[EL_APPEND_EQN, DECIDE ``a + SUC b - (b + 1) = a``,
+           DECIDE ``a + SUC b < b + (c + 1) <=> a < c``])
+  >- (Cases_on `xs`
+      >- (`cs = []` by fs[] >> simp[]) >>
+      PURE_REWRITE_TAC[LENGTH, arithmeticTheory.SUC_SUB1, FLAT, LENGTH_APPEND] >>
+      qpat_assum `!i. i < LENGTH (_::_) ==> cursor (SUC i) = _`
+        (qspec_then `LENGTH t` mp_tac) >>
+      `q (LENGTH t) = LENGTH (FLAT cs) - 1` by
+        (qpat_assum `_ <> [] ==> q (LENGTH _ - 1) = _` mp_tac >>
+         PURE_REWRITE_TAC[LENGTH, arithmeticTheory.SUC_SUB1] >> simp[]) >>
+      `0 < LENGTH (FLAT cs)` by
+        (Cases_on `cs` >> fs[] >> simp[]) >>
+      simp[DECIDE ``0 < c ==> (c - 1) + SUC a = a + c``])
+  >- (qx_gen_tac `k` >> strip_tac >>
+      `LENGTH front <> k` by
+        (qpat_assum `!i. i < LENGTH (_::_) ==> cursor i <> k` (qspec_then `0` mp_tac) >>
+         PURE_REWRITE_TAC[LENGTH, DECIDE ``0 < SUC n``] >> ASM_REWRITE_TAC[]) >>
+      Cases_on `k < LENGTH front`
+      >- (qexists_tac `0` >> simp[EL_APPEND_EQN] >> conj_tac
+          >- (gen_tac >> Cases_on `n` >- simp[] >> rename1 `cursor (SUC j)` >>
+              Cases_on `j < LENGTH xs` >> simp[]) >>
+          fs[EVERY_EL]) >>
+      qabbrev_tac `u = k - SUC (LENGTH front)` >>
+      `k = SUC (LENGTH front) + u` by
+        (simp[Abbr `u`] >> qpat_assum `~(k < _)` mp_tac >>
+         qpat_assum `k <> _` mp_tac >> decide_tac) >>
+      qpat_assum `!k. k < LENGTH (FLAT cs) /\ _ ==> _` (qspec_then `u` mp_tac) >>
+      impl_tac >-
+        (conj_tac
+         >- (qpat_assum `k < LENGTH _` mp_tac >>
+             PURE_REWRITE_TAC[ASSUME ``k = SUC (LENGTH (front:'b list)) + u``, FLAT, LENGTH_APPEND, LENGTH] >>
+             decide_tac) >>
+         rpt strip_tac >>
+         qpat_assum `!i. i < LENGTH (_::_) ==> cursor i <> k` (qspec_then `SUC i` mp_tac) >>
+         PURE_REWRITE_TAC[LENGTH, DECIDE ``SUC a < SUC b <=> a < b``] >>
+         ASM_REWRITE_TAC[] >> simp[arithmeticTheory.ADD_COMM]) >>
+      strip_tac >> qexists_tac `SUC i` >>
+      simp[EL_APPEND_EQN, DECIDE ``a + SUC b - (b + 1) = a``] >>
+      Cases >- simp[] >> rename1 `cursor (SUC j)` >>
+      Cases_on `j < LENGTH xs` >> simp[] >>
+      qpat_x_assum `!m n. u <= m /\ _ ==> _` (qspecl_then [`q j`, `j`] mp_tac) >>
+      simp[])
+QED
+
+Triviality ao_aligned_lookup:
+  !bs ts. LIST_REL R bs ts ==>
+  (!b t. R b t ==> t.bb_label = b.bb_label) ==>
+  !l b t. lookup_block l bs = SOME b /\ lookup_block l ts = SOME t ==> R b t
+Proof
+  Induct >> Cases_on `ts` >> simp[lookup_block_def, FIND_thm] >>
+  rpt strip_tac >> gvs[AllCaseEqs()] >> fs[lookup_block_def] >> res_tac
+QED
+
+Triviality ao_end_flip_fields:
+  (ao_post_flip_cmp_inst x).inst_id = x.inst_id /\
+  (ao_post_flip_cmp_inst x).inst_outputs = x.inst_outputs /\
+  (ao_inserted fn D x ==>
+    ao_inserted fn D (ao_post_flip_cmp_inst x) /\
+    !w. w IN D /\ MEM (Var w) (ao_post_flip_cmp_inst x).inst_operands ==>
+        MEM (Var w) x.inst_operands)
+Proof
+  simp[cj 1 ao_post_flip_cmp_inst_shape, cj 2 ao_post_flip_cmp_inst_shape] >>
+  rpt strip_tac
+  >- simp[ao_post_flip_cmp_inst_inserted] >>
+  mp_tac (Q.INST [`i` |-> `x`] (cj 1 ao_post_flip_cmp_inst_operands)) >>
+  simp[pred_setTheory.EXTENSION] >> disch_then (qspec_then `Var w` mp_tac) >> simp[]
+QED
+
 (* After the last visit, the last comparator flip makes each place its image. *)
 Theorem ao_fold_aligned_end:
   wf_function fn /\ ao_fold_aligned fn D [] h supply /\
   g = ao_post_flip_cmp_function h ==>
   ^aligned
 Proof
-  cheat
+  strip_tac >>
+  simp[position_alignment_def, GSYM FORALL_AND_THM, GSYM IMP_CONJ_THM] >>
+  rpt gen_tac >> strip_tac >>
+  `?v. lookup_block l h.fn_blocks = SOME v /\
+       t.bb_instructions = MAP ao_post_flip_cmp_inst v.bb_instructions` by
+    (qpat_assum `lookup_block l (ao_post_flip_cmp_function h).fn_blocks = SOME t` mp_tac >>
+     simp[NoAsms, ao_post_flip_cmp_function_def, passSimulationProofsTheory.lookup_block_map_proof,
+          AllCaseEqs()] >> strip_tac >> qexists_tac `bb` >> simp[]) >>
+  fs[ao_fold_aligned_def] >>
+  drule ao_aligned_lookup >>
+  disch_then (qspecl_then [`l`, `b`, `v`] mp_tac) >> simp[] >> strip_tac >>
+  rename1 `v.bb_instructions = FLAT cs` >>
+  qabbrev_tac `xs = b.bb_instructions` >>
+  qpat_x_assum `t.bb_instructions = MAP _ _`
+    (assume_tac o REWRITE_RULE[ASSUME ``v.bb_instructions = FLAT cs``, MAP_FLAT]) >>
+  qabbrev_tac `ds = MAP (MAP ao_post_flip_cmp_inst) cs` >>
+  `ALL_DISTINCT (MAP (\y. y.inst_id) (FLAT ds))` by
+    (simp[Abbr `ds`, GSYM MAP_FLAT, MAP_MAP_o, combinTheory.o_DEF, ao_end_flip_fields] >>
+     metis_tac[venomFnInstsProofsTheory.fn_inst_ids_block_distinct, venomExecProofsTheory.lookup_block_MEM]) >>
+  `LIST_REL (\i c. ?front y. c = front ++ [y] /\
+      ao_image fn D i y /\
+      EVERY (\x. ao_inserted fn D x /\
+        !w. w IN D /\ MEM (Var w) x.inst_operands ==> MEM (Var w) i.inst_operands) front)
+    xs ds` by
+    (qpat_x_assum `LIST_REL _ xs cs` mp_tac >> simp[Abbr `ds`, LIST_REL_EL_EQN] >>
+     strip_tac >> qx_gen_tac `n` >> strip_tac >>
+     qpat_assum `!n. n < LENGTH xs ==> ?front j. _` (qspec_then `n` mp_tac) >>
+     impl_tac >- fs[] >>
+     disch_then (Q.X_CHOOSE_THEN `front` (Q.X_CHOOSE_THEN `image`
+       (map_every assume_tac o CONJUNCTS))) >>
+     qexistsl_tac [`MAP ao_post_flip_cmp_inst front`, `ao_post_flip_cmp_inst image`] >>
+     `n < LENGTH cs` by fs[] >>
+     qpat_assum `n < LENGTH cs`
+       (assume_tac o Q.ISPEC `MAP ao_post_flip_cmp_inst` o MATCH_MP listTheory.EL_MAP) >>
+     simp[ao_image_def, ao_end_flip_fields] >> conj_tac
+     >- (qpat_x_assum `?hh lbl idx fr w. _`
+           (qx_choosel_then [`hh`,`lbl`,`idx`,`fr`,`w`] assume_tac) >>
+         qexistsl_tac [`hh`,`lbl`,`idx`,`fr`,`w`,`image`] >> simp[]) >>
+     qpat_x_assum `EVERY (ao_inserted fn D) front` mp_tac >>
+     simp[EVERY_MAP, EVERY_MEM, combinTheory.o_DEF] >> rpt strip_tac >>
+     qpat_assum `!x. MEM x front ==> ao_inserted fn D x` drule >>
+     disch_then (strip_assume_tac o MATCH_MP (cj 3 ao_end_flip_fields)) >> simp[] >>
+     qpat_assum `!x w. MEM x front /\ _ ==> _` (qspecl_then [`x`, `w`] mp_tac) >> simp[]) >>
+  qabbrev_tac `q = \i. LENGTH (FLAT (TAKE i ds)) + (LENGTH (EL i ds) - 1)` >>
+  mp_tac (Q.SPECL [`xs`, `ds`, `q`]
+    (Q.INST [`R` |-> `ao_image fn D`, `P` |->
+      `\i x. ao_inserted fn D x /\
+         !w. w IN D /\ MEM (Var w) x.inst_operands ==> MEM (Var w) i.inst_operands`]
+        (INST_TYPE [alpha |-> ``:instruction``, beta |-> ``:instruction``] ao_chunk_geometry))) >>
+  impl_tac >- simp[Abbr `q`] >> strip_tac >>
+  `!i. ao_pairing fn (ao_post_flip_cmp_function h) l i =
+    if i < LENGTH xs then q i else LENGTH (FLAT ds)` by
+    (gen_tac >> simp[ao_pairing_def, Abbr `xs`] >> CASE_TAC >> simp[] >>
+     qpat_assum `!i. i < _ ==> q i < _ /\ _`
+       (strip_assume_tac o UNDISCH o Q.SPEC `i`) >>
+     qpat_assum `ao_image _ _ _ _` (assume_tac o cj 1 o REWRITE_RULE[ao_image_def]) >>
+     qpat_assum `q i < LENGTH (FLAT ds)`
+       (assume_tac o BETA_RULE o Q.ISPEC `\y:instruction. y.inst_id` o MATCH_MP listTheory.EL_MAP) >>
+     `indexedLists$findi (EL (q i) (MAP (\y. y.inst_id) (FLAT ds)))
+        (MAP (\y. y.inst_id) (FLAT ds)) = q i` by
+       (irule indexedListsTheory.findi_EL >> simp[]) >>
+     qpat_x_assum `indexedLists$findi _ _ = q i` mp_tac >> ASM_REWRITE_TAC[]) >>
+  `xs <> []` by
+    (fs[Abbr `xs`, wf_function_def, bb_well_formed_def] >>
+     metis_tac[venomExecProofsTheory.lookup_block_MEM]) >>
+  fs[Abbr `ds`, GSYM MAP_FLAT, LENGTH_NIL, DECIDE ``0 < n <=> n <> 0``] >>
+  rpt strip_tac >>
+  qpat_assum `!k. k < LENGTH (FLAT cs) /\ _ ==> ?i. _` (qspec_then `k` mp_tac) >>
+  (impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >> strip_tac) >>
+  qexists_tac `i` >> simp[] >> qx_gen_tac `n` >>
+  Cases_on `n < LENGTH xs` >> simp[] >>
+  qpat_assum `!n. ~(k <= q n) \/ _` (qspec_then `n`
+    (ACCEPT_TAC o SIMP_RULE bool_ss [ASSUME ``n < LENGTH (xs:instruction list)``]))
 QED
 
 (* The pass, by the four texts above along ao_places.  Suppliers:
