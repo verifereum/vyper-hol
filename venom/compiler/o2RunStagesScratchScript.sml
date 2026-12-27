@@ -2032,13 +2032,147 @@ Proof
   cheat
 QED
 
+val ao_pull_target = ``
+  pullback_or_stopped F (\G tn fn i s. ~decode_stop G tn fn s) vs C
+    (ao_pull_pair C C')``;
+
+val ao_pull_close = ``
+  !stk PG G tn fn i s stk' PG' G' tn' fn' i' t.
+    frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s) vs C
+      stk PG G tn fn i s /\ active_inst fn' i' t /\
+    ao_pull_pair C C' stk PG G tn fn i s stk' PG' G' tn' fn' i' t ==>
+    pullback_or_stopped F (\G tn fn i s. ~decode_stop G tn fn s) vs C
+      (ao_pull_pair C C') stk' PG' G' tn' fn' i' t``;
+
+Triviality ao_pull_entry_partner:
+  ^ao_in /\ ^ao_pull_close ==>
+  (!name fn lbl inst s1.
+     C'.ctx_entry = SOME name /\
+     lookup_function name C'.ctx_functions = SOME fn /\
+     fn_entry_label fn = SOME lbl /\
+     enters_block fn
+       (vs with <| vs_prev_bb := NONE; vs_current_bb := lbl;
+                    vs_inst_idx := 0 |>) s1 /\
+     active_inst fn inst s1 ==>
+     ^ao_pull_target [] [] FEMPTY entry_taint fn inst s1)
+Proof
+  rpt strip_tac >>
+  drule_all ao_pull_entry >> strip_tac >> first_x_assum irule >>
+  metis_tac[frame_reachable_while_entry]
+QED
+
+Triviality ao_pull_inserted_partner:
+  ^ao_in /\ ^ao_pull_close /\ ^ao_pull_at /\ active_inst fn i s /\
+  i'.inst_id <> i.inst_id /\
+  ~is_terminator i'.inst_opcode /\ i'.inst_opcode <> INVOKE /\
+  step_inst fuel C' i' t = OK t' /\
+  active_inst fn' j' (t' with vs_inst_idx := SUC t.vs_inst_idx) ==>
+  ^ao_pull_target stk' PG' (step_prov PG' G' i' t')
+    (mode_step_taint F i' t t' tn') fn' j'
+    (t' with vs_inst_idx := SUC t.vs_inst_idx)
+Proof
+  strip_tac >>
+  drule_all ao_pull_inserted_step >> strip_tac >> first_x_assum irule >> metis_tac[]
+QED
+
+Triviality ao_pull_matched_partner:
+  ^ao_in /\ ^ao_pull_close /\ ^ao_pull_at /\ active_inst fn i s /\
+  i'.inst_id = i.inst_id /\
+  ~is_terminator i'.inst_opcode /\ i'.inst_opcode <> INVOKE /\
+  step_inst fuel C' i' t = OK t' /\
+  active_inst fn' j' (t' with vs_inst_idx := SUC t.vs_inst_idx) ==>
+  ^ao_pull_target stk' PG' (step_prov PG' G' i' t')
+    (mode_step_taint F i' t t' tn') fn' j'
+    (t' with vs_inst_idx := SUC t.vs_inst_idx)
+Proof
+  strip_tac >>
+  drule_all ao_pull_matched_step >> strip_tac >>
+  drule_all (BETA_RULE (Q.SPECL [`F`, `\G tn fn i s. ~decode_stop G tn fn s`]
+    frame_reachable_while_next)) >> strip_tac >>
+  first_x_assum irule >> metis_tac[]
+QED
+
+Triviality ao_pull_block_partner:
+  ^ao_in /\ ^ao_pull_close ==>
+  (!stk PG G tn fn inst inst' s s' s1 fuel.
+     ^ao_pull_target stk PG G tn fn inst s /\
+     active_inst fn inst s /\ ~decode_stop G tn fn s /\
+     is_terminator inst.inst_opcode /\ step_inst fuel C' inst s = OK s' /\
+     ~s'.vs_halted /\ enters_block fn s' s1 /\ active_inst fn inst' s1 ==>
+     ^ao_pull_target stk PG (entry_prov fn s' G)
+       (entry_taint_vars fn s' tn) fn inst' s1)
+Proof
+  cheat
+QED
+
+Triviality ao_pull_call_partner:
+  ^ao_in /\ ^ao_pull_close ==>
+  (!stk PG G tn caller inv s nm ops callee args cs s1 inst.
+     ^ao_pull_target stk PG G tn caller inv s /\
+     active_inst caller inv s /\ ~decode_stop G tn caller s /\
+     inv.inst_opcode = INVOKE /\ decode_invoke inv = SOME (nm, ops) /\
+     lookup_function nm C'.ctx_functions = SOME callee /\
+     eval_operands ops s = SOME args /\ setup_callee callee args s = SOME cs /\
+     enters_block callee cs s1 /\ active_inst callee inst s1 ==>
+     ^ao_pull_target
+       (<| cf_fn := caller; cf_inst := inv; cf_state := s;
+           cf_params := PG; cf_prov := G; cf_tvar := tn.t_var |> :: stk)
+       (MAP (op_prov G) ops) FEMPTY
+       (callee_entry_taint F G tn callee inv) callee inst s1)
+Proof
+  cheat
+QED
+
+Triviality ao_pull_return_partner:
+  ^ao_in /\ ^ao_pull_close ==>
+  (!f stk PG G tn fn rinst s ret s_end s' inst' fuel.
+     ^ao_pull_target (f::stk) PG G tn fn rinst s /\
+     active_inst fn rinst s /\ ~decode_stop G tn fn s /\
+     step_inst fuel C' rinst s = IntRet ret s_end /\
+     bind_outputs f.cf_inst.inst_outputs ret.iret_values
+       (adopt_return_fmp ret (merge_callee_state f.cf_state s_end)) =
+       SOME s' /\
+     active_inst f.cf_fn inst'
+       (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx) ==>
+     ^ao_pull_target stk f.cf_params
+       (DRESTRICT f.cf_prov (COMPL (set f.cf_inst.inst_outputs)))
+       (tn with t_var := DRESTRICT f.cf_tvar (COMPL (set f.cf_inst.inst_outputs)))
+       f.cf_fn inst' (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx))
+Proof
+  cheat
+QED
+
 Theorem ao_pullback_cases:
   ^ao_in ==>
   pullback_cases F (\G tn fn i s. ~decode_stop G tn fn s) vs C'
     (pullback_or_stopped F (\G tn fn i s. ~decode_stop G tn fn s) vs C
        (ao_pull_pair C C'))
 Proof
-  cheat
+  strip_tac >>
+  `EVERY wf_function C.ctx_functions` by
+    fs[o1_ctx_shape_at_def, o1_fn_shape_at_def, EVERY_MEM] >>
+  `^ao_pull_close` by
+    (rpt strip_tac >> Cases_on `decode_stop G' tn' fn' t` >>
+     simp[pullback_or_stopped_def, pullback_at_def]
+     >- (drule_all ao_pull_alloc_bound >> metis_tac[]) >>
+     `~decode_stop G tn fn s` by
+       (drule_all ao_guard_pulls_back >> strip_tac >>
+        drule_all (SIMP_RULE bool_ss []
+          (Q.INST [`paired` |-> `\(x:instruction) (y:instruction). T`] guard_of_stop_transfer)) >> simp[]) >>
+     metis_tac[]) >>
+  SIMP_TAC bool_ss [pullback_cases_def, pullback_return_case_def] >>
+  rpt conj_tac
+  >- metis_tac[ao_pull_entry_partner]
+  >- (rpt gen_tac >> strip_tac >>
+      qpat_assum `~decode_stop _ _ _ _` (fn th =>
+          qpat_x_assum `pullback_or_stopped _ _ _ _ _ _ _ _ _ _ _ _`
+            (strip_assume_tac o SIMP_RULE bool_ss [th, pullback_or_stopped_def, pullback_at_def])) >> imp_res_tac frame_reachable_while_unrestricted >>
+        imp_res_tac o1LowerDloadGhostTheory.frame_reachable_active_inst >>
+      Cases_on `i.inst_id = i'.inst_id` >>
+      metis_tac[ao_pull_inserted_partner, ao_pull_matched_partner])
+  >- metis_tac[ao_pull_block_partner]
+  >- metis_tac[ao_pull_call_partner]
+  >- metis_tac[ao_pull_return_partner]
 QED
 
 Theorem ao_pull_mem_carry:
