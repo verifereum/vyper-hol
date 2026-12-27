@@ -10,6 +10,7 @@ Ancestors
   lowerDloadPtrClosure lowerDloadPtrStatic lowerDloadSafetyUpdates basePtrConvergenceOrbit
   o1ContractMakeSsaPtrOk unitLabelMapIdentity venomWfProps o2PtrAddr ptrStaticDiscipline ptrDiscipline
   algebraicOptMainShapeProofs algebraicOptChainProofs
+  o2WalkAlgebraic o2ScfgOpcodeAbsenceAlgebraic
 
 (* The function the fold starts from, after the offset conversion. *)
 val offsets = ``(fn:ir_function) with fn_blocks :=
@@ -338,7 +339,66 @@ Theorem ao_image_window_opcode:
       i.inst_opcode = SETFMP /\ i.inst_operands = [Var w] ==>
       j.inst_opcode = SETFMP /\ j.inst_operands = [Var w]
 Proof
-  cheat
+  simp_tac bool_ss [ao_image_def] >>
+  disch_then (CONJUNCTS_THEN2 ASSUME_TAC (CONJUNCTS_THEN2 ASSUME_TAC
+    (CONJUNCTS_THEN2 ASSUME_TAC
+      (qx_choosel_then [`h`,`lbl`,`idx`,`fr`,`pre`,`post`]
+        (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC))))) >>
+  qabbrev_tac `ts = ao_live_targets (dfg_build_function h)
+    (ao_compute_fn_iszero_targets ^offsets)` >>
+  qabbrev_tac `d = dfg_build_function
+    (ao_put pre.inst_id [ao_resolve_iszero_inst ts pre] h)` >>
+  qabbrev_tac `mid = LAST (ao_transform_inst d (range_analyze fn) lbl idx ts fr pre)` >>
+  qabbrev_tac `off = ao_handle_offset_inst i` >>
+  `inst_wf off` by simp[Abbr `off`,algebraicOptMainShapeProofsTheory.ao_handle_offset_inst_wf] >>
+  conj_tac
+  >- (strip_tac >>
+      `~is_comparator j.inst_opcode` by fs[MEM,is_comparator_def] >>
+      `j = post` by metis_tac[ao_post_flip_cmp_inst_operands] >>
+      `post = mid` by
+        (qpat_x_assum `ao_flipped_reader fn D mid post \/ _` mp_tac >>
+         rw[MEM,is_comparator_def] >> fs[MEM,flip_comparison_opcode_def]) >>
+      `inst_wf pre` by
+        (qpat_x_assum `ao_flipped_reader fn D off pre` mp_tac >> strip_tac >> fs[inst_wf_def]) >>
+      `mid.inst_opcode = pre.inst_opcode` by
+        (`MEM mid (ao_transform_inst d (range_analyze fn) lbl idx ts fr pre)` by
+           simp[Abbr `mid`,ao_transform_inst_nonempty,rich_listTheory.MEM_LAST_NOT_NIL] >>
+         `mid = ao_resolve_iszero_inst ts pre` by
+           (irule ao_transform_inst_protected_origin >> fs[MEM] >> metis_tac[]) >>
+         simp[ao_resolve_iszero_inst_fields]) >>
+      `pre = off` by
+        (qpat_x_assum `ao_flipped_reader fn D off pre` mp_tac >>
+         strip_tac >> fs[MEM]) >>
+      fs[MEM,Abbr `off`] >> metis_tac[offset_inst_opcode_absence]) >>
+  `MEM i.inst_opcode [DALLOCA;SETFMP] ==> j = ao_resolve_iszero_inst ts i` by
+    (strip_tac >>
+     `off = i` by fs[Abbr `off`,MEM,ao_handle_offset_inst_def] >>
+     `pre = i` by
+       (qpat_x_assum `ao_flipped_reader fn D off pre` mp_tac >>
+        strip_tac >> gvs[MEM]) >>
+     `mid = ao_resolve_iszero_inst ts i` by
+       fs[Abbr `mid`,MEM,ao_transform_inst_residual_singleton] >>
+     `post = mid /\ ~is_comparator mid.inst_opcode` by
+       (qpat_x_assum `ao_flipped_reader fn D mid post \/ _` mp_tac >>
+        gvs[MEM,is_comparator_def,ao_resolve_iszero_inst_fields]) >>
+     metis_tac[ao_post_flip_cmp_inst_operands]) >>
+  conj_tac >- metis_tac[MEM,ao_resolve_iszero_inst_fields] >>
+  rpt strip_tac >>
+  `EVERY (\x. x.inst_opcode = ISZERO ==> EVERY ($<> (Var w)) x.inst_operands /\
+         EVERY (($<> (Var w)) o Var) x.inst_outputs) (fn_insts fn)` by
+    (simp[EVERY_MEM,combinTheory.o_DEF] >>
+     metis_tac[ao_iszero_output_outside,SIMP_RULE bool_ss [MEM] ao_scalar_read_outside]) >>
+  `ALOOKUP ts w = NONE` by
+    (Cases_on `ALOOKUP ts w` >> simp[] >>
+     `set ts SUBSET set (ao_compute_iszero_targets (fn_insts fn))` by
+       simp[Abbr `ts`,ao_compute_fn_iszero_targets_def,fn_insts_def,
+            ao_offset_blocks_insts,ao_compute_iszero_targets_offset,ao_live_targets_subset] >>
+     `MEM (w,x) (ao_compute_iszero_targets (fn_insts fn))` by metis_tac[alistTheory.ALOOKUP_MEM,SUBSET_DEF] >>
+     `EVERY ($<> (Var w)) x` by metis_tac[ao_compute_iszero_targets_member_property] >>
+     fs[EVERY_MEM] >> metis_tac[ao_compute_iszero_targets_member_chain,
+                              rich_listTheory.MEM_LAST_NOT_NIL]) >>
+  `j = ao_resolve_iszero_inst ts i` by fs[MEM] >>
+  simp[ao_resolve_iszero_inst_fields,ao_resolve_iszero_inst_def,ao_resolve_iszero_op_def]
 QED
 
 (* A terminator's image keeps the opcode and the successors.  The label
