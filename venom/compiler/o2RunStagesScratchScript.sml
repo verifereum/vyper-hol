@@ -1147,19 +1147,6 @@ Proof
   cheat
 QED
 
-(* keep2_return_ghosts where the target may have names of its own. *)
-Theorem keep2_return_ghosts_fresh:
-  keep2_ghosts fn fn' H (entry_taint with t_var := v) H'
-    (entry_taint with t_var := v') /\
-  tn' with t_var := FEMPTY = tn with t_var := FEMPTY ==>
-  keep2_ghosts fn fn' (DRESTRICT H (COMPL (set outs)))
-    (tn with t_var := DRESTRICT v (COMPL (set outs)))
-    (DRESTRICT H' (COMPL (set outs)))
-    (tn' with t_var := DRESTRICT v' (COMPL (set outs)))
-Proof
-  cheat
-QED
-
 val ao_in = fst (dest_imp ao_run_stage_term);
 (* i' is the target's instruction: j is the stage's row. *)
 val ao_pull_at = ``
@@ -1167,6 +1154,16 @@ val ao_pull_at = ``
     stk PG G tn fn i s /\
   ~decode_stop G tn fn s /\
   ao_pull_pair C C' stk PG G tn fn i s stk' PG' G' tn' fn' i' t``;
+
+(* cover_noninvoke_noerror at a CODECOPY from a data-section label, which
+   label_positions_ok leaves out. *)
+Theorem codecopy_label_noerror:
+  inst.inst_opcode = CODECOPY /\ inst.inst_operands = [dst; Label l; sz] /\
+  (!op. MEM op inst.inst_operands ==> IS_SOME (eval_operand op s)) ==>
+  step_inst fuel C inst s <> Error err
+Proof
+  cheat
+QED
 
 (* The one open premise of the rows: a DJMP of the source is no Error. *)
 Overload "ao_djmp_source_steps"[local] = ``
