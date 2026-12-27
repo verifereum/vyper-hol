@@ -623,6 +623,74 @@ val _ = if null (free_vars m2v_run_stage_mode_statement)
   then print "m2v_run_stage_mode_statement: 0 free variables\n"
   else raise Fail "Unbound variables in m2v_run_stage_mode_statement"
 
+(* j is the image of i, or an instruction the pass inserts before the image
+   of the JNZ i: its id is not one of i's function. *)
+Definition rta_paired_def:
+  rta_paired C (i:instruction) (j:instruction) <=>
+    j.inst_id = i.inst_id \/
+    i.inst_opcode = JNZ /\
+    ?fn. MEM fn C.ctx_functions /\ MEM i (fn_insts fn) /\
+         ~MEM j.inst_id (fn_ir_inst_ids fn)
+End
+
+(* rta_taint_within's hypotheses; those of rta_run_stage imply them. *)
+val rta_in = ``
+  ctx_pass_stage rpolicy (CFP_Simple VP_RevertToAssert) view C C' /\
+  o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_djmp_inv 21) C.ctx_functions /\
+  dead_wf D /\ ^any_static /\ src_inv_of F o2_ptr_ok D C vs``;
+
+(* What an inserted ASSERT tells of the source's JNZ, and what the JMP needs of
+   it.  An ASSERT of the condition itself needs only the agreement on common
+   names. *)
+Definition rta_keep2_pair_def:
+  rta_keep2_pair C C' stk PG G tn fn i s stk' PG' G' tn' fn' j t <=>
+    keep2_pair C' (rta_paired C) stk PG G tn fn i s stk' PG' G' tn' fn' j t /\
+    (!cond l1 l2.
+       i.inst_opcode = JNZ /\ i.inst_operands = [cond; Label l1; Label l2] ==>
+       (!op v.
+          j.inst_opcode = ASSERT /\ j.inst_operands = [op] /\ op <> cond /\
+          eval_operand op t = SOME v /\ v <> 0w ==>
+          eval_operand cond s = SOME 0w) /\
+       (!l.
+          j.inst_opcode = JMP /\ j.inst_operands = [Label l] ==>
+          ?w. eval_operand cond s = SOME w /\ l = if w = 0w then l2 else l1)) /\
+    s.vs_gas_readings = t.vs_gas_readings
+End
+
+Theorem rta_keep2_pullback_cases:
+  ^rta_in ==>
+  pullback_cases F (\G tn fn i s. ~decode_stop G tn fn s) vs C'
+    (pullback_or_stopped F (\G tn fn i s. ~decode_stop G tn fn s) vs C
+       (rta_keep2_pair C C'))
+Proof
+  cheat
+QED
+
+Theorem rta_keep2_mem_carry:
+  ^rta_in /\
+  frame_reachable F vs C stk PG G tn fn i s /\
+  keep2_pair C' (rta_paired C) stk PG G tn fn i s stk' PG' G' tn' fn' j t ==>
+  (raw_mem_ok C fn i s ==> raw_mem_ok C' fn' j t) /\
+  (dload_offset_ok C fn i s ==> dload_offset_ok C' fn' j t) /\
+  (dload_headroom_ok C fn i s ==> dload_headroom_ok C' fn' j t)
+Proof
+  cheat
+QED
+
+Theorem rta_guard_pulls_back:
+  ^rta_in ==>
+  stop_transfer_prefix (\G tn fn i s. ~decode_stop G tn fn s)
+    vs C (rta_paired C) (\fn i. F) (keep2_pair C' (rta_paired C))
+Proof
+  cheat
+QED
+
+Theorem rta_taint_observations:
+  ^rta_in ==> ^taint_observations
+Proof
+  cheat
+QED
+
 (* The taint conjunct of rta_run_stage's src_inv_of, on its hypotheses.
    Route: taint_within_observation_transport, as ae_keep2_taint_within. *)
 Theorem rta_taint_within:
@@ -691,6 +759,148 @@ Proof
      gvs[algebraicOptDefsTheory.ao_post_flip_cmp_function_def, ir_function_accfupds] >>
      qpat_assum `_ = out.fpo_function` (ONCE_REWRITE_TAC o single o GSYM) >> simp[]) >>
   conj_tac >> gen_tac >> disch_tac >> first_x_assum drule >> simp[]
+QED
+
+(* The source at i, the target at a member m of i's chunk in g, the function
+   before the last comparator flip.  t0 is the target at the head of the chunk,
+   t is t0 after the members before m; the chunk ends with the image.  Head and
+   saved frames alike. *)
+Definition ao_pull_pair_def:
+  ao_pull_pair C C' stk PG G tn fn i s stk' PG' G' tn' fn' j t <=>
+    tn' with t_var := FEMPTY = tn with t_var := FEMPTY /\
+    LIST_REL (\f f'.
+      lookup_function f.cf_fn.fn_name C'.ctx_functions = SOME f'.cf_fn /\
+      active_inst f'.cf_fn f'.cf_inst f'.cf_state /\
+      f'.cf_params = f.cf_params /\
+      keep2_ghosts f.cf_fn f'.cf_fn f.cf_prov (entry_taint with t_var := f.cf_tvar)
+        f'.cf_prov (entry_taint with t_var := f'.cf_tvar) /\
+      ?f0 s0 truthy flipped g supply n k bb b cs front m post t0.
+        f0 = ao_offset_function f.cf_fn /\
+        ao_place_inv C f0 s0 truthy flipped [] g supply /\
+        ao_event_sites C f0 g /\
+        f'.cf_fn = algebraicOptDefs$ao_post_flip_cmp_function g /\
+        lookup_block f.cf_state.vs_current_bb f0.fn_blocks = SOME bb /\
+        lookup_block f.cf_state.vs_current_bb g.fn_blocks = SOME b /\
+        b.bb_instructions = FLAT cs /\
+        LIST_REL (\i c.
+          ao_place C f0 s0 (ao_value_rel truthy flipped) bb i c /\
+          (LAST c).inst_id = i.inst_id) bb.bb_instructions cs /\
+        ao_source_prefix C f0 s0 n k F f.cf_state /\
+        get_instruction bb f.cf_state.vs_inst_idx =
+          SOME (algebraicOptDefs$ao_handle_offset_inst f.cf_inst) /\
+        EL f.cf_state.vs_inst_idx cs = front ++ m::post /\
+        f'.cf_inst = algebraicOptDefs$ao_post_flip_cmp_inst m /\
+        ao_same_frame f.cf_state t0 /\
+        t0.vs_inst_idx = LENGTH (FLAT (TAKE f.cf_state.vs_inst_idx cs)) /\
+        (!x. MEM x (fn_ir_vars f0) ==>
+             ao_value_rel truthy flipped x (lookup_var x f.cf_state)
+               (lookup_var x t0)) /\
+        ao_cmp_exec_chunk k C front t0 = OK f'.cf_state)
+      (<| cf_fn := fn; cf_inst := i; cf_state := s; cf_params := PG;
+          cf_prov := G; cf_tvar := tn.t_var |> :: stk)
+      (<| cf_fn := fn'; cf_inst := j; cf_state := t; cf_params := PG';
+          cf_prov := G'; cf_tvar := tn'.t_var |> :: stk')
+End
+
+val ao_in = fst (dest_imp ao_run_stage_term);
+(* i' is the target's instruction: j is the stage's row. *)
+val ao_pull_at = ``
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s) vs C
+    stk PG G tn fn i s /\
+  ~decode_stop G tn fn s /\
+  ao_pull_pair C C' stk PG G tn fn i s stk' PG' G' tn' fn' i' t``;
+
+(* The target steps inside the chunk; the source waits. *)
+Theorem ao_pull_inserted_step:
+  ^ao_in /\ ^ao_pull_at /\ i'.inst_id <> i.inst_id /\
+  step_inst fuel C' i' t = OK t' /\
+  active_inst fn' j' (t' with vs_inst_idx := SUC t.vs_inst_idx) ==>
+  keep2_ghosts fn fn' G tn (step_prov PG' G' i' t')
+    (mode_step_taint F i' t t' tn') /\
+  (keep2_ghosts fn fn' G tn (step_prov PG' G' i' t')
+     (mode_step_taint F i' t t' tn') ==>
+   ao_pull_pair C C' stk PG G tn fn i s
+     stk' PG' (step_prov PG' G' i' t') (mode_step_taint F i' t t' tn')
+     fn' j' (t' with vs_inst_idx := SUC t.vs_inst_idx))
+Proof
+  cheat
+QED
+
+Theorem ao_pull_matched_step:
+  ^ao_in /\ ^ao_pull_at /\ i'.inst_id = i.inst_id /\
+  ~is_terminator i'.inst_opcode /\ i'.inst_opcode <> INVOKE /\
+  step_inst fuel C' i' t = OK t' /\
+  active_inst fn' j' (t' with vs_inst_idx := SUC t.vs_inst_idx) ==>
+  ~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE /\
+  ?fuel0 s' i1.
+    step_inst fuel0 C i s = OK s' /\
+    active_inst fn i1 (s' with vs_inst_idx := SUC s.vs_inst_idx) /\
+    keep2_ghosts fn fn' (step_prov PG G i s') (mode_step_taint F i s s' tn)
+      (step_prov PG' G' i' t') (mode_step_taint F i' t t' tn') /\
+    (keep2_ghosts fn fn' (step_prov PG G i s') (mode_step_taint F i s s' tn)
+       (step_prov PG' G' i' t') (mode_step_taint F i' t t' tn') ==>
+     ao_pull_pair C C'
+       stk PG (step_prov PG G i s') (mode_step_taint F i s s' tn)
+       fn i1 (s' with vs_inst_idx := SUC s.vs_inst_idx)
+       stk' PG' (step_prov PG' G' i' t') (mode_step_taint F i' t t' tn')
+       fn' j' (t' with vs_inst_idx := SUC t.vs_inst_idx))
+Proof
+  cheat
+QED
+
+Theorem ao_pull_matched_block:
+  ^ao_in /\ ^ao_pull_at /\ i'.inst_id = i.inst_id /\
+  is_terminator i'.inst_opcode /\ step_inst fuel C' i' t = OK t' /\
+  ~t'.vs_halted /\ enters_block fn' t' t1 /\ active_inst fn' j' t1 ==>
+  is_terminator i.inst_opcode /\
+  ?fuel0 s' s1 i1.
+    step_inst fuel0 C i s = OK s' /\ ~s'.vs_halted /\
+    enters_block fn s' s1 /\ active_inst fn i1 s1 /\
+    keep2_ghosts fn fn' (entry_prov fn s' G) (entry_taint_vars fn s' tn)
+      (entry_prov fn' t' G') (entry_taint_vars fn' t' tn') /\
+    (keep2_ghosts fn fn' (entry_prov fn s' G) (entry_taint_vars fn s' tn)
+       (entry_prov fn' t' G') (entry_taint_vars fn' t' tn') ==>
+     ao_pull_pair C C'
+       stk PG (entry_prov fn s' G) (entry_taint_vars fn s' tn) fn i1 s1
+       stk' PG' (entry_prov fn' t' G') (entry_taint_vars fn' t' tn') fn' j' t1)
+Proof
+  cheat
+QED
+
+(* The pair ties the target's instruction to i, so the pairing is trivial. *)
+Theorem ao_guard_pulls_back:
+  ^ao_in ==>
+  stop_transfer_prefix (\G tn fn i s. ~decode_stop G tn fn s)
+    vs C (\i j. T) (\fn i. F) (ao_pull_pair C C')
+Proof
+  cheat
+QED
+
+Theorem ao_pullback_cases:
+  ^ao_in ==>
+  pullback_cases F (\G tn fn i s. ~decode_stop G tn fn s) vs C'
+    (pullback_or_stopped F (\G tn fn i s. ~decode_stop G tn fn s) vs C
+       (ao_pull_pair C C'))
+Proof
+  cheat
+QED
+
+Theorem ao_pull_mem_carry:
+  ^ao_in /\
+  frame_reachable F vs C stk PG G tn fn i s /\
+  ao_pull_pair C C' stk PG G tn fn i s stk' PG' G' tn' fn' i' t ==>
+  alloc_bound_ok s t /\
+  (raw_mem_ok C fn i s ==> raw_mem_ok C' fn' i' t) /\
+  (dload_offset_ok C fn i s ==> dload_offset_ok C' fn' i' t) /\
+  (dload_headroom_ok C fn i s ==> dload_headroom_ok C' fn' i' t)
+Proof
+  cheat
+QED
+
+Theorem ao_taint_observations:
+  ^ao_in ==> ^taint_observations
+Proof
+  cheat
 QED
 
 Theorem ao_stage_memory:
