@@ -2799,6 +2799,17 @@ Proof
   simp[get_instruction_def, AllCaseEqs(), MAP_APPEND, rich_listTheory.EL_LENGTH_APPEND_rwt]
 QED
 
+Theorem ao_pull_matched_block_entry_ghosts[local]:
+  ^ao_in /\ ^ao_pull_at /\ i'.inst_id = i.inst_id /\
+  is_terminator i'.inst_opcode /\ step_inst fuel C' i' t = OK t' /\
+  ~t'.vs_halted /\ enters_block fn' t' t1 /\ active_inst fn' j' t1 /\
+  ao_djmp_source_steps C i s /\ step_inst fuel0 C i s = OK s' ==>
+  keep2_ghosts fn fn' (entry_prov fn s' G) (entry_taint_vars fn s' tn)
+    (entry_prov fn' t' G') (entry_taint_vars fn' t' tn')
+Proof
+  cheat
+QED
+
 Theorem ao_pull_matched_block:
   ^ao_in /\ ^ao_pull_at /\ i'.inst_id = i.inst_id /\
   is_terminator i'.inst_opcode /\ step_inst fuel C' i' t = OK t' /\
@@ -2816,7 +2827,69 @@ Theorem ao_pull_matched_block:
        stk PG (entry_prov fn s' G) (entry_taint_vars fn s' tn) fn i1 s1
        stk' PG' (entry_prov fn' t' G') (entry_taint_vars fn' t' tn') fn' j' t1)
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_assum `ao_pull_pair _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [ao_pull_pair_def]) >>
+  mp_tac (SIMP_RULE (srw_ss()) [] ao_pull_block_jump) >>
+  impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE fs[MEM])) >>
+  disch_then strip_assume_tac >>
+  Cases_on `fuel0` >- fs[] >> rename1 `1 <= SUC fuel0` >>
+  drule_all_then strip_assume_tac
+    (SIMP_RULE (srw_ss()) [] (Q.INST [`k` |-> `fuel0`] ao_pull_enter_aligned)) >>
+  qabbrev_tac `idx = phi_prefix_length bs.bb_instructions` >>
+  qabbrev_tac `s1 = p with vs_inst_idx := idx` >>
+  qabbrev_tac `next_chunks = cs s'.vs_current_bb` >>
+  `LIST_REL (\i c. ao_place C (ao_offset_function fn) s0
+    (ao_value_rel truthy flipped) b0 i c /\ (LAST c).inst_id = i.inst_id)
+    b0.bb_instructions next_chunks` by
+    (simp[Abbr `next_chunks`] >> first_x_assum (drule_all_then strip_assume_tac) >> simp[]) >>
+  `MEM bs fn.fn_blocks` by
+    (qpat_assum `lookup_block s'.vs_current_bb fn.fn_blocks = SOME bs`
+       (mp_tac o MATCH_MP venomExecProofsTheory.lookup_block_MEM) >> simp[]) >>
+  `bb_well_formed bs` by
+    (qpat_assum `wf_function fn`
+       (mp_tac o Q.SPEC `bs` o cj 3 o PURE_REWRITE_RULE [wf_function_def, EVERY_MEM]) >> simp[]) >>
+  qabbrev_tac `bt = b with bb_instructions := MAP ao_post_flip_cmp_inst b.bb_instructions` >>
+  `get_instruction bt idx = SOME j'` by
+    (mp_tac (Q.INST [`fn` |-> `fn'`, `inst` |-> `j'`, `s` |-> `t1`]
+       lowerDloadPtrRawReachableTheory.active_inst_block_lookup) >>
+     qpat_x_assum `lookup_block t1.vs_current_bb _.fn_blocks = SOME _` mp_tac >>
+     simp[Abbr `bt`, Abbr `idx`]) >>
+  mp_tac (Q.INST [`f0` |-> `ao_offset_function fn`, `R` |-> `ao_value_rel truthy flipped`]
+    ao_pull_block_cursor) >>
+  impl_tac >- (rpt conj_tac >> simp[Abbr `next_chunks`, Abbr `idx`, Abbr `bt`]) >>
+  disch_then strip_assume_tac >>
+  rename1 `EL idx next_chunks = m1::rest` >>
+  qabbrev_tac `i1 = EL idx bs.bb_instructions` >>
+  `s1.vs_current_bb = s'.vs_current_bb` by
+    (qpat_assum `eval_phis s' bs.bb_instructions = OK p`
+       (mp_tac o MATCH_MP venomExecProofsTheory.eval_phis_preserves_current_bb) >>
+     simp[Abbr `s1`]) >>
+  `enters_block fn s' s1` by simp[enters_block_def, Abbr `s1`, Abbr `idx`] >>
+  `active_inst fn i1 s1` by
+    (simp[active_inst_def] >> qexists_tac `bs` >>
+     simp[Abbr `i1`, Abbr `s1`, Abbr `idx`] >>
+     qpat_assum `lookup_block s'.vs_current_bb fn.fn_blocks = SOME bs`
+       (mp_tac o MATCH_MP venomExecProofsTheory.lookup_block_label) >> simp[]) >>
+  `frame_reach C fn s0 i1 s1` by
+    (irule (cj 3 frame_reach_rules) >> conj_tac >- first_assum ACCEPT_TAC >> qexistsl_tac [`SUC fuel0`, `i`, `s`, `s'`] >> simp[]) >>
+  drule_all_then assume_tac ao_pull_matched_block_entry_ghosts >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qexistsl_tac [`SUC fuel0`, `s'`, `s1`, `i1`] >> simp[] >>
+  PURE_REWRITE_TAC [ao_pull_pair_def, ZIP, LIST_REL_def] >>
+  simp[] >> conj_tac
+  >- (qpat_assum `keep2_ghosts fn fn' (entry_prov fn s' G) _ _ _`
+        (mp_tac o cj 5 o PURE_REWRITE_RULE [o2RunKeepBoundaryTheory.keep2_ghosts_def]) >> simp[]) >>
+  qexistsl_tac [`rs`, `s0`] >> simp[] >> conj_tac >- fs[] >> conj_tac
+  >- (qpat_assum `keep2_ghosts fn fn' (entry_prov fn s' G) _ _ _`
+        (mp_tac o PURE_REWRITE_RULE [o2RunKeepBoundaryTheory.keep2_ghosts_def, op_taint_def]) >>
+      simp[o2RunKeepBoundaryTheory.keep2_ghosts_def, op_taint_def]) >>
+  qexistsl_tac [`truthy`, `flipped`, `g`, `supply`, `cs`, `0`, `[]`, `m1`, `rest`, `t1`] >>
+  fs[Abbr `s1`, Abbr `next_chunks`, Abbr `i1`, Abbr `idx`, get_instruction_def, EL_MAP,
+     algebraicOptFoldStepScratchTheory.ao_same_frame_def, blockPrefixEquivTheory.lookup_var_set_inst_idx,
+     algebraicOptCmpChunkProofsTheory.ao_cmp_exec_chunk_def] >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  fs[state_equiv_def, execution_equiv_def]
 QED
 
 Theorem ao_pull_call:
