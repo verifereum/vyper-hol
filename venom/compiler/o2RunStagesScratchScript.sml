@@ -5395,7 +5395,34 @@ QED
 Triviality ao_restore_phi_exclusion:
   ^ao_restore_case ==> ^ao_restore_phi
 Proof
-  cheat
+  strip_tac >>
+  drule_all makeSsaRestoreCarryScratchTheory.restore_aligned_block_map >> strip_tac >>
+  qx_genl_tac [`dst`,`k`,`w`] >> strip_tac >>
+  `?src. MEM src fn.fn_blocks /\ dst = B src` by metis_tac[MEM_MAP] >>
+  pop_assum strip_assume_tac >>
+  qpat_assum `position_alignment R _ c D fn g` (fn th =>
+    mp_tac (Q.INST [`l` |-> `src.bb_label`,`b` |-> `src`,`t` |-> `dst`,`k` |-> `k:num`]
+      (PART_MATCH (hd o strip_conj o fst o dest_imp) position_alignment_source (concl th)))) >>
+  impl_tac >- (rpt conj_tac >> TRY (FIRST_ASSUM ACCEPT_TAC) >> metis_tac[wf_lookup_block]) >>
+  qpat_assum `(EL k dst.bb_instructions).inst_opcode = PHI` (fn th =>
+    CONV_TAC (LAND_CONV (SIMP_CONV (srw_ss()) [th,o2AlgebraicAlignmentScratchTheory.ao_inserted_def]))) >>
+  disch_then (qx_choose_then `i` strip_assume_tac) >>
+  `w IN D` by metis_tac[SUBSET_DEF] >>
+  `(EL i src.bb_instructions).inst_opcode = PHI` by
+    (qpat_assum `!i out. R D i out /\ MEM _ _ ==> _` (qspecl_then [`EL i src.bb_instructions`,`EL k dst.bb_instructions`] mp_tac) >>
+     qpat_assum `R D _ _` (fn rel =>
+       qpat_assum `(EL k dst.bb_instructions).inst_opcode = PHI` (fn th => simp[NoAsms,rel,th]))) >>
+  mp_tac (Q.INST [`opening` |-> `oa`,`mids` |-> `om`,`closing` |-> `oc`,`j` |-> `a:num`,
+     `w` |-> `w:string`] (INST [mk_var ("i", “:instruction”) |-> “EL (i:num) (src:basic_block).bb_instructions”]
+       o2_restore_window_phi_no_read)) >>
+  qpat_assum `D = pointer_derived_vars fn {v}` (fn th =>
+    RULE_ASSUM_TAC (PURE_REWRITE_RULE [GSYM th]) >> PURE_REWRITE_TAC [GSYM th]) >>
+  impl_tac >- (rpt conj_tac >> TRY (FIRST_ASSUM (FIRST o map ACCEPT_TAC o CONJUNCTS)) >>
+    metis_tac[EL_MEM,MEM_fn_insts]) >>
+  qpat_assum `!i j w. R D i j /\ _ ==> _`
+    (qspecl_then [`EL i src.bb_instructions`,`EL k dst.bb_instructions`,`w`] mp_tac) >>
+  qpat_assum `R D _ _` mp_tac >> qpat_assum `w IN D` mp_tac >>
+  POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]
 QED
 
 Triviality ao_restore_protected_origin:
