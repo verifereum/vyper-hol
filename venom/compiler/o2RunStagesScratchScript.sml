@@ -65,6 +65,7 @@ Ancestors
   gasFocusMakeSsaPresortContext gasFocusMakeSsaOrder o2CodeRowsScratch
   firstRepeatMakeSsaRetained o2WalkMakeSsa o1LowerDloadClosure firstRepeatTargetScope
   o2RemoveUnusedKeepOrder o2RemoveUnusedKeepShape o2RunRemoveUnusedKeep
+  o2RunRemoveUnusedDrop[qualified]
   removeUnusedProofs removeUnusedDefs makeSsaOrderDecodeWindow passSharedProps passSharedDefs
   algebraicOptSupplyProofs venomExecProps venomFnInstsProofs lowerDloadPtrStatic
   lowerDloadConfiguredOrigins[qualified] o1ContractLowerDload[qualified]
@@ -3438,7 +3439,25 @@ Theorem ao_scalar_operand_prov:
     [SHL; SHR; SAR; SIGNEXTEND; Exp; XOR; AND; OR; MUL; Div; SDIV] ==>
   op_prov G op = NONE
 Proof
-  cheat
+  strip_tac >>
+  drule o2PtrProvenanceTheory.o2_frame_reachable_prov_support >>
+  disch_then (qspec_then `P` mp_tac) >> simp[] >> strip_tac >>
+  drule o1LowerDloadGhostTheory.frame_reachable_active_inst >> strip_tac >>
+  `o2_ptr_ok P fn` by fs[EVERY_MEM] >>
+  `ptr_use_o2_ok P (fn_pv P fn) i` by
+    (irule o2RunRemoveUnusedDropTheory.ru_drop_ptr_use >>
+     asm_rewrite_tac[] >> conj_tac
+     >- (qpat_x_assum `MEM i.inst_opcode _` mp_tac >> simp[] >>
+         strip_tac >> simp[]) >>
+     qexists_tac `s` >> asm_rewrite_tac[]) >>
+  mp_tac (Q.INST [`pv` |-> `fn_pv P fn`, `P` |-> `P`,
+    `G` |-> `G`, `i` |-> `i`]
+    o2RunRemoveUnusedDropTheory.ru_drop_scalar_provenance) >>
+  impl_tac >-
+    (asm_rewrite_tac[] >> qpat_x_assum `MEM i.inst_opcode _` mp_tac >>
+     simp[] >> strip_tac >>
+     simp[is_pointer_preserving_op_def, mem_read_ops_def, mem_write_ops_def]) >>
+  disch_then (qspec_then `op` mp_tac) >> simp[]
 QED
 
 (* A SUB takes a pointer only as its first operand (affine_pointer_ops in
