@@ -144,16 +144,18 @@ QED
 
 (* The three memory rows at the output, from the pull-back and the carry at
    one pair. *)
-Theorem in_place_memory:
+Theorem pulls_back_memory:
   C'.ctx_entry = C.ctx_entry /\
   LIST_REL (\f g. wf_function f /\ g.fn_name = f.fn_name /\
     fn_entry_label g = fn_entry_label f) C.ctx_functions C'.ctx_functions /\
-  pulls_back F vs vs C C' (ip_pair C') /\
+  pulls_back F vs vs C C' B /\
+  (!stk PG G tn fn i s stk' PG' G' tn' fn' j t.
+     B stk PG G tn fn i s stk' PG' G' tn' fn' j t ==> alloc_bound_ok s t) /\
   (ctx_has_dalloca C' ==> ctx_has_dalloca C) /\
   ctx_dload_count C' <= ctx_dload_count C /\
   (!stk PG G tn fn i s stk' PG' G' tn' fn' i' t.
      frame_reachable F vs C stk PG G tn fn i s /\
-     ip_pair C' stk PG G tn fn i s stk' PG' G' tn' fn' i' t ==>
+     B stk PG G tn fn i s stk' PG' G' tn' fn' i' t ==>
      (raw_mem_ok C fn i s ==> raw_mem_ok C' fn' i' t) /\
      (dload_offset_ok C fn i s ==> dload_offset_ok C' fn' i' t) /\
      (dload_headroom_ok C fn i s ==> dload_headroom_ok C' fn' i' t)) /\
@@ -175,10 +177,11 @@ Proof
      metis_tac[]) >>
   `!fn' i' t. raw_reachable vs C' fn' i' t ==>
     ?fn i s. raw_reachable vs C fn i s /\
-      pullback_mem_pair vs C (ip_pair C') fn i s fn' i' t` by
+      pullback_mem_pair vs C B fn i s fn' i' t` by
     (rpt strip_tac >> irule pullback_mem_coverage >>
-     simp[ip_pair_def, alloc_bound_ok_def] >> qexistsl_tac [`C'`, `vs`] >> simp[]) >>
-  `!fn i s fn' i' t. pullback_mem_pair vs C (ip_pair C') fn i s fn' i' t ==>
+     simp[] >> conj_tac >- first_assum ACCEPT_TAC >>
+     qexistsl_tac [`C'`, `vs`] >> simp[]) >>
+  `!fn i s fn' i' t. pullback_mem_pair vs C B fn i s fn' i' t ==>
     (raw_mem_ok C fn i s ==> raw_mem_ok C' fn' i' t) /\
     (dload_offset_ok C fn i s ==> dload_offset_ok C' fn' i' t) /\
     (dload_headroom_ok C fn i s ==> dload_headroom_ok C' fn' i' t)` by
@@ -186,15 +189,39 @@ Proof
      >- metis_tac[] >>
      metis_tac[decode_prefix_mem_carry]) >>
   rpt conj_tac
-  >- (irule (Q.INST [`M` |-> `raw_mem_ok`, `ctx` |-> `C`,
-         `R` |-> `pullback_mem_pair vs C (ip_pair C')`] mem_inv_transport) >>
-      metis_tac[])
-  >- (irule (Q.INST [`M` |-> `dload_offset_ok`, `ctx` |-> `C`,
-         `R` |-> `pullback_mem_pair vs C (ip_pair C')`] mem_inv_transport) >>
-      metis_tac[]) >>
-  irule (Q.INST [`M` |-> `dload_headroom_ok`, `ctx` |-> `C`,
-     `R` |-> `pullback_mem_pair vs C (ip_pair C')`] mem_inv_transport) >>
-  metis_tac[]
+  >- (irule (Q.INST [`M` |-> `raw_mem_ok`] mem_inv_transport) >>
+      conj_tac >- metis_tac[] >>
+      qexistsl_tac [`pullback_mem_pair vs C B`, `C`] >> metis_tac[])
+  >- (irule (Q.INST [`M` |-> `dload_offset_ok`] mem_inv_transport) >>
+      conj_tac >- metis_tac[] >>
+      qexistsl_tac [`pullback_mem_pair vs C B`, `C`] >> metis_tac[]) >>
+  irule (Q.INST [`M` |-> `dload_headroom_ok`] mem_inv_transport) >>
+  conj_tac >- metis_tac[] >>
+  qexistsl_tac [`pullback_mem_pair vs C B`, `C`] >> metis_tac[]
+QED
+
+Theorem in_place_memory:
+  C'.ctx_entry = C.ctx_entry /\
+  LIST_REL (\f g. wf_function f /\ g.fn_name = f.fn_name /\
+    fn_entry_label g = fn_entry_label f) C.ctx_functions C'.ctx_functions /\
+  pulls_back F vs vs C C' (ip_pair C') /\
+  (ctx_has_dalloca C' ==> ctx_has_dalloca C) /\
+  ctx_dload_count C' <= ctx_dload_count C /\
+  (!stk PG G tn fn i s stk' PG' G' tn' fn' i' t.
+     frame_reachable F vs C stk PG G tn fn i s /\
+     ip_pair C' stk PG G tn fn i s stk' PG' G' tn' fn' i' t ==>
+     (raw_mem_ok C fn i s ==> raw_mem_ok C' fn' i' t) /\
+     (dload_offset_ok C fn i s ==> dload_offset_ok C' fn' i' t) /\
+     (dload_headroom_ok C fn i s ==> dload_headroom_ok C' fn' i' t)) /\
+  mem_inv raw_mem_ok C vs /\ mem_inv dload_offset_ok C vs /\
+  mem_inv dload_headroom_ok C vs ==>
+  mem_inv raw_mem_ok C' vs /\ mem_inv dload_offset_ok C' vs /\
+  mem_inv dload_headroom_ok C' vs
+Proof
+  strip_tac >>
+  irule (Q.INST [`B` |-> `ip_pair C'`] pulls_back_memory) >>
+  conj_tac >- simp[ip_pair_def, alloc_bound_ok_def] >>
+  qexists_tac `C` >> simp[] >> first_assum ACCEPT_TAC
 QED
 
 (* The per-pass obligation, at reached source states and the target
