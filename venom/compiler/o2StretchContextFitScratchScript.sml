@@ -316,9 +316,10 @@ QED
 
 (* ===== From the functions to the whole context ===== *)
 
-(* One source state v for every D, its gas readings chosen by o2_gas_fill.
+(* Every source state v whose readings pad to w's and whose leftover readings
+   after a normal end are w's.  o2_gas_fill gives one such v.
    At a non-static entry static_run_cond is empty, so this serves both
-   context statements.  Everything but their last conjunct. *)
+   context statements.  Everything but their lowered_inv conjunct. *)
 Theorem fmp_stretch_fn_rel_ctx:
   o1_ctx_shape_at ShapeO2 X /\ o1_ctx_shape_at ShapeO2 X' /\
   X'.ctx_entry = X.ctx_entry /\ max_live_eom X' = max_live_eom X /\
@@ -333,26 +334,48 @@ Theorem fmp_stretch_fn_rel_ctx:
   code_layout_valid w /\ fmp_variant_room (SOME fmp) X' w /\
   (!eom. max_live_eom X = SOME eom ==>
          fmp_stretch_fn_rel del X X' w fmp eom g g') ==>
-  ?v.
+  !v.
     raw_variant fmp v w /\
     (!fuel.
        gas_event_pad del
          (gas_events_blocks fuel X g
             (v with <| vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0 |>))
          v.vs_gas_readings w.vs_gas_readings) /\
+    (!fuel.
+       ((?ir u. run_blocks fuel X g
+                  (v with <| vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0 |>) =
+                IntRet ir u) \/
+        (?u. run_blocks fuel X g
+               (v with <| vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0 |>) =
+             Halt u)) ==>
+       DROP (gas_count_blocks fuel X g
+               (v with <| vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0 |>))
+         v.vs_gas_readings =
+       DROP (LENGTH (FILTER (\e. ~del e)
+               (gas_events_blocks fuel X g
+                  (v with <| vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0 |>))))
+         w.vs_gas_readings) ==>
     !D. dead_wf D /\ o1_static_inv D X v /\ static_run_cond X v ==>
         ctx_sim_fuel I D X X' v w /\
         (!fuel u.
            run_context fuel X v = Abort Revert_abort u ==>
            ?u'. run_context fuel X' w = Abort Revert_abort u' /\
-                u'.vs_returndata = u.vs_returndata)
+                u'.vs_returndata = u.vs_returndata) /\
+        (!lbl'. fn_entry_label g' = SOME lbl' ==>
+           !fuel. ?fuel' extra.
+             gas_events_blocks fuel' X' g'
+               (w with <| vs_prev_bb := NONE; vs_current_bb := lbl'; vs_inst_idx := 0 |>) =
+             FILTER (\e. ~del e)
+               (gas_events_blocks fuel X g
+                  (v with <| vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0 |>)) ++
+             extra)
 Proof
   cheat
 QED
 
 (* The last conjunct.  fmp_stretch_fn_rel relates results only and says
    nothing of the memory accesses at 56, so this needs its own walk.  v is
-   the state fmp_stretch_fn_rel_ctx returns. *)
+   any state fmp_stretch_fn_rel_ctx speaks of. *)
 Theorem o2_stretch_lowered_inv:
   (!k. 37 <= k /\ k < 56 ==>
      ctx_pass_stage rpolicy (EL k o2_fn_passes)
