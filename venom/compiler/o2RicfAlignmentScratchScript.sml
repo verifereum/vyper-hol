@@ -16,6 +16,7 @@ Ancestors
   readonlyInvokeCopyFwdHistory readonlyInvokeCopyFwdPlan
   invokeCopyFwdCommonDefs
   o2DallocaRootIsolationDefs o2WalkSrcInv o2PtrProvenance o2DsePair
+  o2PtrRunDriver frameAllocationOwnership
   o2PtrRow taintAgreeReadWindow ptrDiscipline o2PassContract o1PassContract
   unitMemInv contextCodegenRel codegenRel cfgWf venomWf
   memAliasDefs basePtrDefs venomEffects venomExecSemantics venomState venomInst
@@ -107,6 +108,33 @@ Theorem ricf_event_location_graph:
      bp_ptr_from_op e.rfe_ctx.icf_bp src = SOME p ==>
      (allocation_is_dynamic e.rfe_ctx.icf_dfg (ptr_base p) <=>
       allocation_is_dynamic (dfg_build_function fn) (ptr_base p)))
+Proof
+  cheat
+QED
+
+(* frame_dalloca_floor (frameAllocationOwnership) from the run part of the
+   discipline alone.  STATED, NOT PROVED. *)
+Theorem frame_dalloca_floor_run_ok:
+  frame_reachable F vs0 ctx stk PG G tn fn inst s /\ ptr_run_ok F lo ctx vs0 /\
+  ctx_has_dalloca ctx /\ inst.inst_opcode = DALLOCA /\
+  step_inst fuel ctx inst s = OK s' /\ inst.inst_outputs = [out] /\
+  lookup_var out s' = SOME b ==>
+  w2n vs0.vs_initial_fmp <= w2n b
+Proof
+  cheat
+QED
+
+(* An ALLOCA root's cache entry, at the copy's state, ends below every DALLOCA
+   root's event in the write's history.  STATED, NOT PROVED. *)
+Theorem ricf_static_dynamic_regions_apart[local]:
+  ptr_discipline_of F (\P fn. o2_ptr_ok P fn /\ ptr_defs_ok P fn) lo C vs /\
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s) vs C
+    stk0 PG0 G0 tn0 fn0 copy t /\
+  FLOOKUP t.vs_allocas aid1 = SOME (b1,z1) /\
+  frame_history vs C stk PG G tn fn inst s hs h /\
+  EL i h = (root,pre) /\ bp_dynamic_root_event h i aid2 b2 /\
+  b2 < dimword (:256) /\ root.inst_opcode = DALLOCA ==>
+  b1 + z1 <= b2
 Proof
   cheat
 QED
