@@ -257,5 +257,10 @@ Theorem vyper_call_correct_o2:
       (frame_resource_starved es r es' \/
        calldata_result_rel_mods_o2_untied_mask H [(NONE, tops)] [] am tx es r es')
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  qspecl_then [`fin`, `policy`, `[(NONE,tops)]`, `[]`, `deploy_bc`,
+    `runtime_bc`, `am`, `tx`, `es`, `H`] mp_tac vyper_call_correct_mods_o2 >>
+  asm_simp_tac bool_ss [compile_vyper_o2_mods_def, compile_vyper_with_mods_singleton,
+    source_typing_ok_mods_singleton, call_state_rel_mods_singleton,
+    call_within_mods_singleton]
 QED
