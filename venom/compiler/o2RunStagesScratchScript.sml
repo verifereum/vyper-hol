@@ -636,6 +636,8 @@ End
 (* rta_taint_within's hypotheses; those of rta_run_stage imply them. *)
 val rta_in = ``
   ctx_pass_stage rpolicy (CFP_Simple VP_RevertToAssert) view C C' /\
+  ^(ok_supply_steps ``CFP_Simple VP_RevertToAssert``
+      ``C:venom_context`` ``C':venom_context``) /\
   o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_djmp_inv 21) C.ctx_functions /\
   dead_wf D /\ ^any_static /\ src_inv_of F o2_ptr_ok D C vs``;
 
@@ -657,13 +659,142 @@ Definition rta_keep2_pair_def:
     s.vs_gas_readings = t.vs_gas_readings
 End
 
+val rta_keep_back = ``
+  pullback_or_stopped F (\G tn fn i s. ~decode_stop G tn fn s) vs C
+    (rta_keep2_pair C C')``;
+
+(* A target instruction unchanged in its source function. *)
+val rta_same_inst = ``
+  ?g. MEM g C.ctx_functions /\ g.fn_name = fn'.fn_name /\ MEM j (fn_insts g)``;
+
+Theorem rta_keep2_next_iszero[local]:
+  ^rta_in /\
+  ^rta_keep_back stk' PG' G' tn' fn' j t /\
+  active_inst fn' j t /\ ~decode_stop G' tn' fn' t /\
+  j.inst_opcode = ISZERO /\ ~(^rta_same_inst) /\
+  ~is_terminator j.inst_opcode /\ j.inst_opcode <> INVOKE /\
+  step_inst fuel C' j t = OK t1 /\
+  active_inst fn' j2 (t1 with vs_inst_idx := SUC t.vs_inst_idx) ==>
+  ^rta_keep_back stk' PG' (step_prov PG' G' j t1)
+    (step_taint j t t1 tn') fn' j2 (t1 with vs_inst_idx := SUC t.vs_inst_idx)
+Proof
+  cheat
+QED
+
+Theorem rta_keep2_next_assert[local]:
+  ^rta_in /\
+  ^rta_keep_back stk' PG' G' tn' fn' j t /\
+  active_inst fn' j t /\ ~decode_stop G' tn' fn' t /\
+  j.inst_opcode = ASSERT /\ ~(^rta_same_inst) /\
+  ~is_terminator j.inst_opcode /\ j.inst_opcode <> INVOKE /\
+  step_inst fuel C' j t = OK t1 /\
+  active_inst fn' j2 (t1 with vs_inst_idx := SUC t.vs_inst_idx) ==>
+  ^rta_keep_back stk' PG' (step_prov PG' G' j t1)
+    (step_taint j t t1 tn') fn' j2 (t1 with vs_inst_idx := SUC t.vs_inst_idx)
+Proof
+  cheat
+QED
+
+Theorem rta_keep2_block_jmp[local]:
+  ^rta_in /\
+  ^rta_keep_back stk' PG' G' tn' fn' j t /\
+  active_inst fn' j t /\ ~decode_stop G' tn' fn' t /\
+  j.inst_opcode = JMP /\ ~(^rta_same_inst) /\
+  is_terminator j.inst_opcode /\ step_inst fuel C' j t = OK t0 /\
+  ~t0.vs_halted /\ enters_block fn' t0 t1 /\ active_inst fn' j2 t1 ==>
+  ^rta_keep_back stk' PG' (entry_prov fn' t0 G')
+    (entry_taint_vars fn' t0 tn') fn' j2 t1
+Proof
+  cheat
+QED
+
+Theorem rta_keep2_entry[local]:
+  ^rta_in /\ C'.ctx_entry = SOME name /\
+  lookup_function name C'.ctx_functions = SOME fn' /\ fn_entry_label fn' = SOME lbl /\
+  enters_block fn' (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) t /\
+  active_inst fn' j t ==>
+  ^rta_keep_back [] [] FEMPTY entry_taint fn' j t
+Proof
+  cheat
+QED
+
+Theorem rta_keep2_next[local]:
+  ^rta_in /\
+  ^rta_keep_back stk' PG' G' tn' fn' j t /\
+  active_inst fn' j t /\ ~decode_stop G' tn' fn' t /\
+  (MEM j.inst_opcode [ISZERO; ASSERT] ==> ^rta_same_inst) /\
+  ~is_terminator j.inst_opcode /\ j.inst_opcode <> INVOKE /\
+  step_inst fuel C' j t = OK t1 /\
+  active_inst fn' j2 (t1 with vs_inst_idx := SUC t.vs_inst_idx) ==>
+  ^rta_keep_back stk' PG' (step_prov PG' G' j t1)
+    (step_taint j t t1 tn') fn' j2 (t1 with vs_inst_idx := SUC t.vs_inst_idx)
+Proof
+  cheat
+QED
+
+Theorem rta_keep2_block[local]:
+  ^rta_in /\
+  ^rta_keep_back stk' PG' G' tn' fn' j t /\
+  active_inst fn' j t /\ ~decode_stop G' tn' fn' t /\
+  (j.inst_opcode = JMP ==> ^rta_same_inst) /\
+  is_terminator j.inst_opcode /\ step_inst fuel C' j t = OK t0 /\
+  ~t0.vs_halted /\ enters_block fn' t0 t1 /\ active_inst fn' j2 t1 ==>
+  ^rta_keep_back stk' PG' (entry_prov fn' t0 G')
+    (entry_taint_vars fn' t0 tn') fn' j2 t1
+Proof
+  cheat
+QED
+
+Theorem rta_keep2_call[local]:
+  ^rta_in /\
+  ^rta_keep_back stk' PG' G' tn' fn' j t /\
+  active_inst fn' j t /\ ~decode_stop G' tn' fn' t /\
+  j.inst_opcode = INVOKE /\ decode_invoke j = SOME (nm,ops') /\
+  lookup_function nm C'.ctx_functions = SOME child' /\
+  eval_operands ops' t = SOME args /\ setup_callee child' args t = SOME cs /\
+  enters_block child' cs t1 /\ active_inst child' j2 t1 ==>
+  ^rta_keep_back
+    (<| cf_fn := fn'; cf_inst := j; cf_state := t; cf_params := PG'; cf_prov := G'; cf_tvar := tn'.t_var |> :: stk')
+    (MAP (op_prov G') ops') FEMPTY (tn' with t_var := FEMPTY) child' j2 t1
+Proof
+  cheat
+QED
+
+Theorem rta_keep2_return[local]:
+  ^rta_in /\
+  ^rta_keep_back (f'::stk') PG' G' tn' fn' j t /\
+  active_inst fn' j t /\ ~decode_stop G' tn' fn' t /\
+  step_inst fuel C' j t = IntRet ret e' /\
+  bind_outputs f'.cf_inst.inst_outputs ret.iret_values
+    (adopt_return_fmp ret (merge_callee_state f'.cf_state e')) = SOME t1 /\
+  active_inst f'.cf_fn j2 (t1 with vs_inst_idx := SUC f'.cf_state.vs_inst_idx) ==>
+  ^rta_keep_back stk' f'.cf_params (DRESTRICT f'.cf_prov (COMPL (set f'.cf_inst.inst_outputs)))
+    (tn' with t_var := DRESTRICT f'.cf_tvar (COMPL (set f'.cf_inst.inst_outputs)))
+    f'.cf_fn j2 (t1 with vs_inst_idx := SUC f'.cf_state.vs_inst_idx)
+Proof
+  cheat
+QED
+
 Theorem rta_keep2_pullback_cases:
   ^rta_in ==>
   pullback_cases F (\G tn fn i s. ~decode_stop G tn fn s) vs C'
     (pullback_or_stopped F (\G tn fn i s. ~decode_stop G tn fn s) vs C
        (rta_keep2_pair C C'))
 Proof
-  cheat
+  strip_tac >> simp[pullback_cases_def,pullback_return_case_def] >>
+  rpt conj_tac >> rpt gen_tac >> strip_tac
+  >- metis_tac[rta_keep2_entry]
+  >- (qmatch_assum_rename_tac `^rta_keep_back stk' PG' G' tn' fn' j t` >>
+      Cases_on `^rta_same_inst` >- metis_tac[rta_keep2_next] >>
+      Cases_on `j.inst_opcode = ISZERO` >- metis_tac[rta_keep2_next_iszero] >>
+      Cases_on `j.inst_opcode = ASSERT` >- metis_tac[rta_keep2_next_assert] >>
+      metis_tac[rta_keep2_next, MEM])
+  >- (qmatch_assum_rename_tac `^rta_keep_back stk' PG' G' tn' fn' j t` >>
+      Cases_on `^rta_same_inst` >- metis_tac[rta_keep2_block] >>
+      Cases_on `j.inst_opcode = JMP` >- metis_tac[rta_keep2_block_jmp] >>
+      metis_tac[rta_keep2_block])
+  >- metis_tac[rta_keep2_call]
+  >> metis_tac[rta_keep2_return]
 QED
 
 Theorem rta_keep2_mem_carry:
@@ -695,6 +826,8 @@ QED
    Route: taint_within_observation_transport, as ae_keep2_taint_within. *)
 Theorem rta_taint_within:
   ctx_pass_stage rpolicy (CFP_Simple VP_RevertToAssert) view C C' /\
+  ^(ok_supply_steps ``CFP_Simple VP_RevertToAssert``
+      ``C:venom_context`` ``C':venom_context``) /\
   o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_djmp_inv 21) C.ctx_functions /\
   dead_wf D /\ ^any_static /\ src_inv_of F o2_ptr_ok D C vs ==>
   taint_within F D C' vs
