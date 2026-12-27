@@ -425,9 +425,8 @@ QED
    DFT's input at 58, whose readings rds and oracle orc are those of DFT's
    stage.  The label map is vs_out's: the shadow keeps it.
    ctx_labels_bound at 58 and the three DFT facts have the givers named at
-   dft_exit_hyps.  They are proof route of the label pointer conclusion of
-   o2_run_venom_pipeline_correct_idle_fwd_full (o2IdleFwdDriver) and no
-   hypotheses of it. *)
+   dft_exit_hyps.  They are the proof route for the label-pointer bound
+   o2_code_end_offset_ok_idle_fwd_nonstatic (o2IdleFwdDriver). *)
 fun walk_from out = ``
   (!k. 26 <= k /\ k < LENGTH o2_fn_passes ==>
        ctx_pass_stage rpolicy (EL k o2_fn_passes)
