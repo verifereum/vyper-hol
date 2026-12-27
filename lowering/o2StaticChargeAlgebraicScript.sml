@@ -147,6 +147,7 @@ Proof
   res_tac >> gvs[is_comparator_def]
 QED
 
+(* RETIRED: the statement applies ao_cmp_flip_function_supply with its old arguments.
 Triviality ao_cmp_flip_function_static_carry:
   fn_inst_ids_distinct fn /\
   ao_cmp_flip_function_supply (dfg_build_function fn) s fn = (out,t) ==>
@@ -172,11 +173,8 @@ Proof
   >- metis_tac[] >>
   metis_tac[]
 QED
+*)
 
-Theorem ao_transform_function_static_carry:
-  wf_function fn /\ ir_supply_covers_fn s fn /\
-  ao_transform_function_supply s fn = (out,t) ==>
-  o2_static_list_carry (fn_insts fn) (fn_insts out)
 (* TEMPORARILY CHEATED - the proof predates the ordered AlgebraicOptimization definition
 Proof
   strip_tac >>
@@ -217,6 +215,10 @@ Proof
   irule o2_static_list_carry_map >> simp[ao_operand_order_static_carry]
 QED
 *)
+Theorem ao_transform_function_static_carry:
+  wf_function fn /\ ir_supply_covers_fn s fn /\
+  ao_transform_function_supply s fn = (out,t) ==>
+  o2_static_list_carry (fn_insts fn) (fn_insts out)
 Proof
   cheat
 QED

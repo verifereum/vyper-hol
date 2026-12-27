@@ -1402,6 +1402,7 @@ Proof
 QED
 *)
 
+(* RETIRED: the statement applies ao_cmp_flip_function_supply with its old arguments.
 Theorem ao_arity_comparators[local]:
   fn_inst_ids_distinct f /\ EVERY (arity_origin source) (fn_insts f) /\
   ao_cmp_flip_function_supply (dfg_build_function f) s f = (g,t) ==>
@@ -1437,6 +1438,7 @@ Proof
      gvs[ao_cmp_flip_apply_inst_def, is_comparator_def]) >>
   gvs[EVERY_MEM]
 QED
+*)
 
 Theorem ao_arity_post[local]:
   EVERY (arity_origin source) (fn_insts f) ==>
@@ -1452,10 +1454,6 @@ Proof
   fs[]
 QED
 
-Theorem ao_step_arity[local]:
-  o1_fn_shape_at ShapeO2 C f /\
-  fn_pass_step rp (CFP_Simple VP_AlgebraicOptimization) observed s f out ==>
-  EVERY (arity_origin f) (fn_insts out.fpo_function)
 (* TEMPORARILY CHEATED - the proof predates the ordered AlgebraicOptimization definition
 Proof
   strip_tac >>
@@ -1489,6 +1487,10 @@ Proof
   simp[]
 QED
 *)
+Theorem ao_step_arity[local]:
+  o1_fn_shape_at ShapeO2 C f /\
+  fn_pass_step rp (CFP_Simple VP_AlgebraicOptimization) observed s f out ==>
+  EVERY (arity_origin f) (fn_insts out.fpo_function)
 Proof
   cheat
 QED
