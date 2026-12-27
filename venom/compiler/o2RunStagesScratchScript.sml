@@ -1268,6 +1268,106 @@ Proof
   cheat
 QED
 
+Triviality rta_keep2_matched_inst:
+  ^rta_in /\ frame_reachable F vs C stk PG G tn fn i s /\
+  keep2_pair C' (rta_paired C) stk PG G tn fn i s stk' PG' G' tn' fn' j t /\
+  ^rta_same_inst ==>
+  i = j
+Proof
+  strip_tac >>
+  `MEM fn C.ctx_functions /\ active_inst fn i s` by
+    metis_tac[frame_reachable_functions_member,o1LowerDloadGhostTheory.frame_reachable_active_inst] >>
+  fs[o2RunKeepBoundaryTheory.keep2_pair_def,o2RunKeepBoundaryTheory.keep2_frames_agree_def] >>
+  `fn'.fn_name = fn.fn_name` by
+    (qpat_assum `fn' = fn with fn_blocks := _`
+      (mp_tac o AP_TERM ``\f:ir_function. f.fn_name``) >> simp[]) >>
+  `g = fn` by
+    (fs[o1_ctx_shape_at_def,ctx_wf_def,ctx_distinct_fn_names_def,ctx_fn_names_def] >>
+     drule o1ScheduleDecompHelpersTheory.lookup_function_member_iff >>
+     disch_then (fn th => mp_tac (Q.SPECL [`fn.fn_name`, `g`] th) >>
+                   mp_tac (Q.SPECL [`fn.fn_name`, `fn`] th)) >> simp[]) >>
+  `MEM i (fn_insts fn) /\ MEM j (fn_insts fn)` by
+    metis_tac[active_inst_def,MEM_fn_insts,EL_MEM] >>
+  `wf_function fn` by (fs[o1_ctx_shape_at_def] >> metis_tac[EVERY_MEM,o1_fn_shape_at_def]) >>
+  `!a z. MEM z (fn_insts a) ==> MEM z.inst_id (fn_ir_inst_ids a)` by
+    (simp[unitLabelMapIdentityTheory.fn_insts_MEM,fn_ir_inst_ids_def,block_ir_inst_ids_def,MEM_FLAT,MEM_MAP] >> metis_tac[MEM_MAP]) >>
+  fs[rta_paired_def]
+  >- metis_tac[fn_insts_id_unique,wf_function_def] >>
+  `ALL_DISTINCT (FLAT (MAP fn_ir_inst_ids C.ctx_functions))` by
+    fs[o1_ctx_shape_at_def,o1FnScheduleDecompHelpersTheory.ctx_inst_ids_distinct_ir_ids] >>
+  metis_tac[venomFnInstsProofsTheory.all_distinct_flat_map_unique]
+QED
+
+Triviality rta_keep2_next_shape:
+  MEM fn C.ctx_functions /\ wf_function fn /\ ir_supply_inst_ok supply /\
+  ir_supply_covers_fn supply fn /\
+  fn' = FST (rtaDefs$rta_transform_function_supply supply fn) /\
+  MEM b fn'.fn_blocks /\ MEM bb fn.fn_blocks /\ bb.bb_label = b.bb_label /\
+  k < LENGTH bb.bb_instructions /\ SUC l < LENGTH b.bb_instructions /\
+  EL k bb.bb_instructions = i /\ EL l b.bb_instructions = i /\
+  ~is_terminator i.inst_opcode /\ j = EL (SUC l) b.bb_instructions ==>
+  ?i2. SUC k < LENGTH bb.bb_instructions /\ i2 = EL (SUC k) bb.bb_instructions /\
+    rta_paired C i2 j /\
+    (i2 = j \/ j.inst_opcode = ISZERO \/
+     (?cond pos neg. i2.inst_opcode = JNZ /\ i2.inst_operands = [cond;Label pos;Label neg] /\
+        j.inst_opcode = ASSERT /\ j.inst_operands = [cond]))
+Proof
+  strip_tac >>
+  `ALL_DISTINCT (MAP (\inst. inst.inst_id) bb.bb_instructions)` by
+    metis_tac[dftCorrectnessTheory.bb_inst_ids_distinct] >>
+  `MEM b (FST (rtaDefs$rta_transform_function_supply supply fn)).fn_blocks` by metis_tac[] >>
+  drule (BETA_RULE o2WalkRtaOriginTheory.rta_walk_function_block_origin) >> strip_tac >>
+  `source = bb` by metis_tac[codegenReadyComputeTheory.wf_function_blocks_same_label] >>
+  qpat_x_assum `source = bb` SUBST_ALL_TAC
+  >- (`k = l` by (irule mmCorrectnessProofsTheory.all_distinct_inst_id_idx >> qexists_tac `bb.bb_instructions` >> fs[]) >>
+      qexists_tac `j` >> fs[rta_paired_def]) >>
+  `!z. MEM z tail /\ z.inst_opcode <> JMP ==> ~MEM z.inst_id (fn_ir_inst_ids fn)` by
+    metis_tac[rta_keep2_suffix_ids] >>
+  `MEM i.inst_id (fn_ir_inst_ids fn)` by
+    (simp[fn_ir_inst_ids_def,block_ir_inst_ids_def,MEM_FLAT,MEM_MAP] >>
+     metis_tac[EL_MEM,MEM_MAP]) >>
+  `l < LENGTH prefix` by
+    (Cases_on `l < LENGTH prefix` >> simp[] >>
+     `MEM i tail` by
+       (fs[EL_APPEND_EQN] >> `l - LENGTH prefix < LENGTH tail` by decide_tac >> metis_tac[EL_MEM]) >>
+     `i.inst_opcode <> JMP` by (strip_tac >> fs[is_terminator_def]) >>
+     metis_tac[]) >>
+  `EL l bb.bb_instructions = i /\ l < LENGTH bb.bb_instructions` by fs[EL_APPEND_EQN] >>
+  `k = l` by (irule mmCorrectnessProofsTheory.all_distinct_inst_id_idx >> qexists_tac `bb.bb_instructions` >> fs[]) >>
+  drule_all o2WalkRtaOriginTheory.rta_walk_rewrite >> strip_tac >>
+  qexists_tac `EL (SUC k) bb.bb_instructions` >>
+  Cases_on `SUC l < LENGTH prefix` >> fs[EL_APPEND_EQN,rta_paired_def] >>
+  `SUC l = LENGTH prefix` by decide_tac >>
+  gvs[rtaDefsTheory.mk_iszero_inst_def,rtaDefsTheory.mk_assert_inst_def] >>
+  disj2_tac >> qexists_tac `fn` >> simp[] >>
+  (conj_tac >- metis_tac[MEM_fn_insts,MEM_APPEND,MEM]) >>
+  qpat_x_assum `!z. _ ==> ~MEM z.inst_id (fn_ir_inst_ids fn)`
+    (qspec_then `HD (DROP (LENGTH prefix) b.bb_instructions)` mp_tac) >>
+  fs[DROP_LENGTH_APPEND]
+QED
+
+Triviality rta_keep2_matched_ghosts:
+  keep2_ghosts fn fn' G tn G' tn' /\ i.inst_opcode <> DRET /\
+  (!v. MEM v i.inst_outputs ==> MEM v (fn_ir_vars fn) /\ MEM v (fn_ir_vars fn')) /\
+  execution_frame s = execution_frame t /\ execution_frame s1 = execution_frame t1 /\
+  (!v. MEM v i.inst_outputs ==> lookup_var v s1 = lookup_var v t1) /\
+  (!op. MEM op i.inst_operands ==> eval_operand op t = eval_operand op s /\
+    op_prov G' op = op_prov G op /\ op_taint tn' op = op_taint tn op) ==>
+  keep2_ghosts fn fn' (step_prov PG G i s1) (step_taint i s s1 tn)
+    (step_prov PG G' i t1) (step_taint i t t1 tn')
+Proof
+  strip_tac >>
+  `tn' with t_var := FEMPTY = tn with t_var := FEMPTY` by fs[o2RunKeepBoundaryTheory.keep2_ghosts_def] >>
+  `out_prov PG G' i t1 = out_prov PG G i s1` by
+    (mp_tac (Q.INST [`j` |-> `i`,`f` |-> `\op. op`] o2Keep2StepTheory.keep2_out_prov) >> fs[]) >>
+  `out_taint tn' i t = out_taint tn i s /\
+    step_taint i t t1 tn' with t_var := FEMPTY = step_taint i s s1 tn with t_var := FEMPTY` by
+    (mp_tac (Q.INST [`j` |-> `i`,`f` |-> `\op. op`] o2Keep2StepTheory.keep2_taint_step) >> fs[]) >>
+  fs[o2RunKeepBoundaryTheory.keep2_ghosts_def,step_prov_def,o1FrameLockstepTheory.FLOOKUP_set_prov] >>
+  rpt strip_tac >> fs[step_taint_def,o2Keep2StepTheory.FLOOKUP_set_var_taint,op_taint_def] >>
+  metis_tac[]
+QED
+
 Theorem rta_keep2_next[local]:
   ^rta_in /\
   ^rta_keep_back stk' PG' G' tn' fn' j t /\
