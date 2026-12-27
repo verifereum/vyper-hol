@@ -159,5 +159,24 @@ Theorem call_result_rel_o2_untied_from_mask_readings_mods:
             call_result_rel_at_mods_o2_untied gobs mods exps am tx es r es') ==>
   call_result_rel_mods_o2_untied_mask H mods exps am tx es r es'
 Proof
-  cheat
+  simp[call_result_rel_mods_o2_untied_mask_def] >> strip_tac >>
+  drule_all linkedCallPremisesTheory.source_typing_ok_runtime_ready_mods >> strip_tac >>
+  drule gas_readings_mask_rel_mono >> disch_then irule >>
+  qx_gen_tac `gobs` >> BETA_TAC >> strip_tac >>
+  qpat_assum `!gobs. valid_horizon _ _ _ _` (qspec_then `gobs` assume_tac) >>
+  conj_tac
+  >- (qpat_x_assum `call_storage_ok _ _ _ gobs ==> _` irule >>
+      irule guardSourceAlignmentTheory.valid_horizon_call_storage_ok >> qexists_tac `H` >> simp[]) >>
+  qabbrev_tac `os = MAP SND (call_trace es)` >>
+  Cases_on `call_external_trace (SOME os) gobs am tx` >>
+  rename1 `call_external_trace _ _ _ _ = (res,rest)` >>
+  PairCases_on `rest` >>
+  rename1 `call_external_trace _ _ _ _ = (res,am',rqs,obs)` >>
+  drule vyperInterpreterTheory.call_external_trace_result >> strip_tac >>
+  drule_all e2eLifecycleTheory.call_external_static_fields >> strip_tac >>
+  `valid_horizon (initial_evaluation_context am.sources am.layouts tx NONE)
+     (initial_state am []) H obs` by fs[] >>
+  drule_all vyperCallFiniteStorageTheory.call_external_storage_well_formed_on >> strip_tac >>
+  fs[e2eCorrectnessTheory.storage_ok_def, e2eCorrectnessTheory.horizon_ok_def,
+     valid_horizon_def]
 QED
