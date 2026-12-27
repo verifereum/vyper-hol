@@ -21,8 +21,10 @@ QED
 
 Theorem algebraic_opt_phi_iszero_identity:
   (fn_phi_operand_defs_assign_or_phi func /\
-   MEM phi (fn_insts func) /\ phi.inst_opcode = PHI ==>
-   ao_resolve_iszero_inst (ao_compute_fn_iszero_targets func) phi = phi) : bool
+   MEM phi (fn_insts func) /\ phi.inst_opcode = PHI /\
+   set (MAP FST tbl) SUBSET
+    set (MAP FST (ao_compute_fn_iszero_targets func)) ==>
+   ao_resolve_iszero_inst tbl phi = phi) : bool
 Proof
   strip_tac >>
   `!v. MEM (Var v) phi.inst_operands ==>
@@ -34,9 +36,10 @@ Proof
      qpat_x_assum `fn_phi_operand_defs_assign_or_phi func`
        (mp_tac o Q.SPECL [`phi`,`v`,`i`] o REWRITE_RULE [fn_phi_operand_defs_assign_or_phi_def]) >>
      simp[]) >>
+  `!v. MEM (Var v) phi.inst_operands ==> ALOOKUP tbl v = NONE` by
+    (rpt strip_tac >> fs[ALOOKUP_NONE, pred_setTheory.SUBSET_DEF] >> metis_tac[]) >>
   simp[ao_resolve_iszero_inst_def] >>
-  `MAP (ao_resolve_iszero_op (ao_compute_fn_iszero_targets func) PHI) phi.inst_operands =
-    MAP I phi.inst_operands` by
+  `MAP (ao_resolve_iszero_op tbl PHI) phi.inst_operands = MAP I phi.inst_operands` by
     (irule MAP_CONG >> simp[] >> rpt strip_tac >>
      Cases_on `x` >> simp[ao_resolve_iszero_op_def]) >>
   fs[]
