@@ -636,6 +636,8 @@ End
 (* rta_taint_within's hypotheses; those of rta_run_stage imply them. *)
 val rta_in = ``
   ctx_pass_stage rpolicy (CFP_Simple VP_RevertToAssert) view C C' /\
+  ^(ok_supply_steps ``CFP_Simple VP_RevertToAssert``
+      ``C:venom_context`` ``C':venom_context``) /\
   o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_djmp_inv 21) C.ctx_functions /\
   dead_wf D /\ ^any_static /\ src_inv_of F o2_ptr_ok D C vs``;
 
@@ -824,6 +826,8 @@ QED
    Route: taint_within_observation_transport, as ae_keep2_taint_within. *)
 Theorem rta_taint_within:
   ctx_pass_stage rpolicy (CFP_Simple VP_RevertToAssert) view C C' /\
+  ^(ok_supply_steps ``CFP_Simple VP_RevertToAssert``
+      ``C:venom_context`` ``C':venom_context``) /\
   o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_djmp_inv 21) C.ctx_functions /\
   dead_wf D /\ ^any_static /\ src_inv_of F o2_ptr_ok D C vs ==>
   taint_within F D C' vs
