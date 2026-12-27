@@ -5498,7 +5498,22 @@ Triviality ao_restore_confinement:
   ^ao_restore_case /\ ^(nb ``^phi_window g ((B:basic_block -> basic_block) oa) a' (MAP B om) (B oc) r' v``) ==>
   inl_restore_confined g (B oa) a' (MAP B om) (B oc) r'
 Proof
-  cheat
+  disch_then (CONJUNCTS_THEN2 (fn th => assume_tac th >> strip_assume_tac th) ASSUME_TAC) >>
+  `partition_alignment R (ao_inserted fn) c (\l i. F) (\l i. F) D fn g`
+    by metis_tac[position_alignment_partition] >>
+  match_mp_tac (Q.INST [`fn` |-> `fn:ir_function`,`oa` |-> `oa`,`om` |-> `om`,`oc` |-> `oc`,
+      `a` |-> `a:num`,`r` |-> `r:num`,`v` |-> `v:string`,`cursor` |-> `c`,`rewrite` |-> `R`,
+      `inserted` |-> `ao_inserted fn`,`dropped` |-> `\l i. F`] makeSsaRestoreCarryScratchTheory.restore_confined_insert) >>
+  qpat_assum `D = pointer_derived_vars fn {v}` (fn th =>
+    RULE_ASSUM_TAC (PURE_REWRITE_RULE [GSYM th]) >> PURE_REWRITE_TAC [GSYM th]) >>
+  BETA_TAC >> PURE_REWRITE_TAC [NOT_CLAUSES,AND_CLAUSES] >>
+  rpt conj_tac >> TRY (FIRST_ASSUM (FIRST o map ACCEPT_TAC o CONJUNCTS)) >>
+  qx_genl_tac [`lbl`,`src`,`dst`,`k`,`w`] >> strip_tac >>
+  qpat_assum `!l b t. _ ==> c l (LENGTH b.bb_instructions) = _ /\ _`
+    (qspecl_then [`lbl`,`src`,`dst`] mp_tac) >>
+  impl_tac >- (conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
+  disch_then (qspecl_then [`k`,`w`] match_mp_tac o List.last o CONJUNCTS) >>
+  rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC
 QED
 
 Triviality ao_restore_redefinition:
