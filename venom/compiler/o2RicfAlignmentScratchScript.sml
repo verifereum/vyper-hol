@@ -85,6 +85,32 @@ Proof
   cheat
 QED
 
+(* The round's graph answers as fn's at the two locations and at the copy's
+   source root.  The supplier at 24.  STATED, NOT PROVED. *)
+Theorem ricf_event_location_graph:
+  ricf_located_event ctx0 fn log round b es prefix e current /\
+  ctx0 = icf_build_ctx fn_meta fns rma fn /\
+  o1_ctx_shape_at ShapeO2 C /\ MEM fn C.ctx_functions /\
+  all_reachable fn /\ fn_inst_ids_distinct fn /\ ssa_form fn /\
+  k < LENGTH current.bb_instructions /\
+  Eff_MEMORY IN write_effects (EL k current.bb_instructions).inst_opcode ==>
+  bp_get_read_location e.rfe_ctx.icf_dfg e.rfe_ctx.icf_bp
+    (ricf_event_copy e current) AddrSp_Memory =
+  bp_get_read_location (dfg_build_function fn) e.rfe_ctx.icf_bp
+    (ricf_event_copy e current) AddrSp_Memory /\
+  bp_get_write_location e.rfe_ctx.icf_dfg e.rfe_ctx.icf_bp
+    (EL k current.bb_instructions) AddrSp_Memory =
+  bp_get_write_location (dfg_build_function fn) e.rfe_ctx.icf_bp
+    (EL k current.bb_instructions) AddrSp_Memory /\
+  (!dst src sz p.
+     (ricf_event_copy e (EL b fn.fn_blocks)).inst_operands = [Var dst; src; sz] /\
+     bp_ptr_from_op e.rfe_ctx.icf_bp src = SOME p ==>
+     (allocation_is_dynamic e.rfe_ctx.icf_dfg (ptr_base p) <=>
+      allocation_is_dynamic (dfg_build_function fn) (ptr_base p)))
+Proof
+  cheat
+QED
+
 Theorem ricf_intervening_write_aliased:
   ricf_located_event ctx0 fn log round b es prefix e current /\
   ctx0 = icf_build_ctx fn_meta fns rma fn /\
@@ -104,6 +130,19 @@ Theorem ricf_intervening_write_aliased:
   active_inst fn inst s /\
   ricf_site_regions vs C stk PG G0 tn0 fn copy t /\
   ricf_site_regions vs C stk PG G tn fn inst s /\
+  bp_get_read_location e.rfe_ctx.icf_dfg e.rfe_ctx.icf_bp
+    (ricf_event_copy e current) AddrSp_Memory =
+  bp_get_read_location (dfg_build_function fn) e.rfe_ctx.icf_bp
+    (ricf_event_copy e current) AddrSp_Memory /\
+  bp_get_write_location e.rfe_ctx.icf_dfg e.rfe_ctx.icf_bp
+    (EL s.vs_inst_idx current.bb_instructions) AddrSp_Memory =
+  bp_get_write_location (dfg_build_function fn) e.rfe_ctx.icf_bp
+    (EL s.vs_inst_idx current.bb_instructions) AddrSp_Memory /\
+  (!dst src sz p.
+     copy.inst_operands = [Var dst; src; sz] /\
+     bp_ptr_from_op e.rfe_ctx.icf_bp src = SOME p ==>
+     (allocation_is_dynamic e.rfe_ctx.icf_dfg (ptr_base p) <=>
+      allocation_is_dynamic (dfg_build_function fn) (ptr_base p))) /\
   access_ok lo G0 fn copy t /\ ~in_revert_forward fn t /\
   access_ok lo G fn inst s /\ ~in_revert_forward fn s /\
   Eff_MEMORY IN
