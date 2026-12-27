@@ -9,7 +9,7 @@ Ancestors
   vyperInterpreter vyperStorageFootprint stackBoundSoundness stackBoundDefs
   vfmConstants vfmExecutionProp frameRunRaises guardSourceAlignment
   e2eTransactionWorld e2eProducers asmOptNonemptyFinalizer
-  totalBalanceOverflowCore guardTerminalBackend e2eCodeFrame
+  totalBalanceOverflowCore guardTerminalBackend vfmCodeFrame[ignore_grammar]
   callPremiseDispatch vyperBalanceOverflow vyperCallFiniteStorageSupport
   vyperTypeInitialState vfmContextLength
   vyperStorageBackend[qualified] vyperLookupStorage[qualified] vyperStorage[qualified]

@@ -2,7 +2,8 @@ Theory e2eGuardedLifecycle
 Ancestors
   arithmetic list pair pred_set
   vfmState vfmContext vfmExecution vfmRunCall vfmTotalBalance vfmSystemContracts
-  e2eTransactionHistory e2eBlockRun e2eBlockHistory
+  vfmBlockRun vfmBlockFrame vfmTransactionFrame
+  e2eTransactionHistory e2eBlockHistory
   e2eTransactionEntry e2eDeployed e2eModsLifecycle e2eModsDeployed
   e2eModsTopsDraft[qualified,ignore_grammar] e2eModsDefs e2eDefs
   e2eCorrectness[qualified,ignore_grammar]
