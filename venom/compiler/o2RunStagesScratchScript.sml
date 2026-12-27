@@ -2274,7 +2274,7 @@ Theorem rta_stage_memory:
 Proof
   strip_tac >>
   `j = 21` by fs[MEM] >>
-  `^rta_in` by fs[o1_run_state_ok_def] >>
+  `^rta_in` by gvs[o1_run_state_ok_def] >>
   drule_all rta_stage_functions >> strip_tac >>
   drule_all rta_no_new_dalloca >> strip_tac >>
   `pulls_back F vs vs C C' (rta_keep2_pair C C')` by
@@ -2312,13 +2312,82 @@ Proof
   asm_rewrite_tac[src_inv_of_def] >> qexists_tac `lo` >> asm_rewrite_tac[]
 QED
 
+Triviality rta_events_block_equal:
+  wf_function fn /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  lookup_block s.vs_current_bb
+    (FST (rtaDefs$rta_transform_function_supply sp fn)).fn_blocks = SOME bb' /\
+  state_equiv {x | ~MEM x (fn_ir_vars fn)} s t ==>
+  (case eval_phis t bb'.bb_instructions of
+     OK p => gas_events_block n C fn.fn_name bb'
+       (p with vs_inst_idx := phi_prefix_length bb'.bb_instructions)
+   | _ => []) =
+  (case eval_phis s bb.bb_instructions of
+     OK p => gas_events_block n C fn.fn_name bb
+       (p with vs_inst_idx := phi_prefix_length bb.bb_instructions)
+   | _ => [])
+Proof
+  cheat
+QED
+
+Triviality rta_events_revert_label:
+  rtaDefs$is_revert_label fn s.vs_current_bb /\ ~s.vs_halted ==>
+  gas_events_blocks n C fn s = []
+Proof
+  cheat
+QED
+
+Triviality rta_events_equal:
+  !n C fn sp s t.
+    wf_function fn /\ ir_supply_covers_fn sp fn /\ ~s.vs_halted /\
+    state_equiv {x | ~MEM x (fn_ir_vars fn)} s t ==>
+    gas_events_blocks n C (FST (rtaDefs$rta_transform_function_supply sp fn)) t =
+    gas_events_blocks n C fn s
+Proof
+  cheat
+QED
+
 (* The function-pair premise of prefix_in_of_fn_events across RevertToAssert,
    as ae_fn_events has it across AssignElimination. *)
 Theorem rta_function_events:
   ^rta_stage_in ==>
   ^(prefix_in_of_fn_events |> concl |> dest_imp |> fst |> strip_conj |> hd)
 Proof
-  cheat
+  strip_tac >>
+  drule_all rta_stage_functions >> strip_tac >>
+  simp[LIST_REL_EL_EQN] >>
+  qpat_x_assum `LIST_REL (\f g. wf_function f /\ _) _ _` mp_tac >>
+  simp[LIST_REL_EL_EQN] >> strip_tac >>
+  rpt strip_tac >>
+  rename1 `k < LENGTH C'.ctx_functions` >>
+  qpat_x_assum `!m. m < LENGTH C.ctx_functions ==> _`
+    (qspec_then `k` mp_tac) >> simp[] >> strip_tac >>
+  qpat_x_assum `EL k C'.ctx_functions = FST _` (K ALL_TAC) >> simp[] >>
+  `MEM (EL k C.ctx_functions) C.ctx_functions /\
+    MEM (EL k C'.ctx_functions) C'.ctx_functions` by simp[EL_MEM] >>
+  `^rta_in` by gvs[o1_run_state_ok_def] >>
+  `?sp. EL k C'.ctx_functions =
+       FST (rtaDefs$rta_transform_function_supply sp (EL k C.ctx_functions)) /\
+       ir_supply_inst_ok sp /\ ir_supply_covers_fn sp (EL k C.ctx_functions)` by
+    (irule rta_keep2_supply >> simp[] >>
+     qexistsl_tac [`C`,`C'`,`D`,`rpolicy`,`view`,`vs`] >> simp[]) >>
+  qexists_tac `[]` >> simp[] >>
+  conj_tac
+  >- (irule rta_events_equal >> fs[fn_entry_state_def,stateEquivProofsTheory.state_equiv_refl]) >>
+  `terminates (run_blocks n' ctx (EL k C.ctx_functions) s) ==>
+    frame_result_rel (run_blocks n' ctx (EL k C.ctx_functions) s)
+      (run_blocks n' ctx
+        (FST (rtaDefs$rta_transform_function_supply sp (EL k C.ctx_functions))) s)` by
+    (strip_tac >> irule rta_supply_function_frame_sim >> simp[]) >>
+  Cases_on `run_blocks n' ctx (EL k C.ctx_functions) s` >>
+  fs[terminates_def,frame_result_rel_def] >>
+  Cases_on `run_blocks n' ctx
+    (FST (rtaDefs$rta_transform_function_supply sp (EL k C.ctx_functions))) s` >>
+  fs[stateFrameTheory.execution_frame_def,venom_state_component_equality] >-
+    (qpat_assum `run_blocks _ _ (FST _) _ = Halt _`
+       (EXISTS_TAC o rand o rhs o concl) >> simp[])
+  >- (qpat_assum `run_blocks _ _ (FST _) _ = IntRet _ _`
+       (EXISTS_TAC o rand o rhs o concl) >> simp[])
 QED
 
 Theorem rta_stage_prefix:
