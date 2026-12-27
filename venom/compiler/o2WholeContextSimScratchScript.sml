@@ -22,11 +22,15 @@ Ancestors
   blockPrefixEquiv execEquivProofs execEquivParamBase execEquivParamProps
   venomExecProofs venomInstProofs venomExecProps stateEquiv stateEquivProps
   rtaDefs rtaSupplyProofs o2WalkRtaOrigin venomFnScheduleRunner pred_set rich_list
-  o2RunStagesScratch o2RunGasPrefixScratch lowerDloadPtrStatic venomRetProps stateFrame
+  o2RunContextLiftScratch o2RunGasPrefixScratch lowerDloadPtrStatic venomRetProps stateFrame
   algebraicOptCorrectness algebraicOptMainShapeProofs algebraicOptDefs algebraicOptEntryScratch
   branchOptCorrectness branchOptDefs branchOptSupplyProofs livenessDefs
   affineFoldingCorrectness affineFoldingDefs affineFoldingProofs
   passSimulationProps passTransform simplifyCfgSimTools unitTransformDefs
+
+Libs o2RunStageTermsLib
+
+open o2RunStageTermsLib
 
 (* The simulation of pass from C to C' at one state and one fuel, with the
    payload of a revert kept, under the function facts fns (of fn), the
@@ -205,7 +209,7 @@ QED
    admitted texts, ao_entry_gas_events and ao_entry_result_equiv; the entry
    label is ao_supply_entry. *)
 Theorem ao_stage_prefix:
-  ^(let val (hyps, stage) = dest_imp (concl ao_run_stage)
+  ^(let val (hyps, stage) = dest_imp ao_run_stage_term
     in mk_imp (hyps, last (strip_conj stage)) end)
 Proof
   strip_tac >>
