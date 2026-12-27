@@ -2314,8 +2314,14 @@ Proof
 QED
 
 val stmt_declaration_step =
-  (ho_match_mp_tac (BETA_RULE output_state_alloca_local_bind) >> conj_tac) >|
-    [first_assum ACCEPT_TAC, gen_tac >> BETA_TAC >> disch_tac];
+  fn (goal as (_, target)) =>
+    let val action = preserving_action target in
+      if same_const (action_head action) ``comp_bind`` andalso
+         same_const (action_head (lhand action)) ``declare_local`` then
+        ((ho_match_mp_tac (BETA_RULE output_state_alloca_local_bind) >> conj_tac) >|
+         [first_assum ACCEPT_TAC, gen_tac >> BETA_TAC >> disch_tac]) goal
+      else NO_TAC goal
+    end handle HOL_ERR _ => NO_TAC goal;
 
 Triviality output_state_statements:
   (!ce lc ty stmt reserved. ce.ce_alloca_locals ==> !st.
@@ -2366,8 +2372,16 @@ Proof
      disch_then (qspec_then `reserved` mp_tac) >>
      impl_tac >- first_assum ACCEPT_TAC >>
      disch_then ACCEPT_TAC) >>
+  ALL_TAC >~ [`compile_stmt _ _ _ (For _ _ (Range _ _) _ _) _`] >-
+    (PURE_ONCE_REWRITE_TAC [compile_stmt_def] >>
+     body_outputs_with_tac [stmt_declaration_step] statement_outputs >>
+     FIRST_ASSUM (fn th => match_mp_tac (SIMP_RULE (srw_ss()) [] th) >> first_assum ACCEPT_TAC)) >>
+  ALL_TAC >~ [`compile_stmt _ _ _ (For _ _ (Array _) _ _) _`] >-
+    (PURE_ONCE_REWRITE_TAC [compile_stmt_def] >>
+     body_outputs_with_tac [stmt_declaration_step] statement_outputs >>
+     FIRST_ASSUM (fn th => match_mp_tac (SIMP_RULE (srw_ss()) [] th) >> first_assum ACCEPT_TAC)) >>
   PURE_ONCE_REWRITE_TAC [compile_stmt_def] >>
-  body_outputs_with_tac [stmt_declaration_step] statement_outputs >>
+  body_outputs_tac statement_outputs >>
   FIRST_ASSUM (fn th => match_mp_tac (SIMP_RULE (srw_ss()) [] th) >> first_assum ACCEPT_TAC)
 QED
 

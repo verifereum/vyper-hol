@@ -10,6 +10,7 @@ Ancestors
   o2ReachablePtr[qualified] o2SimplifyCfgPtr[qualified]
   o2LoweredWordKindScratch o2LoweredGeneratorsScratch
   loweringWriteRoot[qualified] o2LoweredWalkInput[qualified] o2LoweredWalkShape[qualified]
+  loweringInvokeIndex[qualified]
   loweringShapeProps[qualified] packagedInternalLiveness[qualified] defaultDispatchModsGetter[qualified]
   vyperReadOnlySyntax[qualified] publicGetterProps[qualified] constSubstCorrect[qualified] compileUnitPackageShape
   loweringShapeSource loweringShapeDefs compileVyper constSubstMods[qualified]
@@ -19,6 +20,7 @@ Ancestors
   ctorDeployMemoryFrontier[qualified] allocaFrontierRoom[qualified] ctxLookupAgree[qualified]
   fcgPruning[qualified] functionInlinerOrigin[qualified] contextCodegenRel[qualified]
   unitShapeDefs[qualified] firstRepeatPhi[qualified] functionInlinerPtrCheck[qualified]
+  functionInlinerWriteParams[qualified]
   allocaBudgetProps[qualified] o1PassLift[qualified,ignore_grammar] o1CodeEndCfgRounds
   o1CodeEndCfgCollapse simplifyCfgControl simplifyCfgSimTools
   simplifyCfgShapeCore simplifyCfgStaticInterface simplifyCfgDefs[qualified,ignore_grammar]
@@ -131,7 +133,8 @@ fun reach_fns C = ``functionInlinerContract$reachable_ctx ^C with ctx_functions 
    map.  SimplifyCFG's output keeps exactly those parts, so the pair's input
    analysis is read against the same code. *)
 val lowered_w =
-  ``\nm. ctx_write_param_set ^(reach_fns ``unit.cu_context``) nm INTER ^lowered_pmap nm``
+  ``\nm. set (ctx_write_params_with (ctx_ptr_param_list unit.cu_context)
+             ^(reach_fns ``unit.cu_context``) nm) INTER ^lowered_pmap nm``
 
 (* The O2 entry's instruction-count test, o2_unit_inst_count_check, per
    function: every function, not only reachable ones.  One antecedent for the
@@ -599,23 +602,6 @@ QED
 
 (* ===== The pieces of o2_lowered_inline_ptr_ok ===== *)
 
-(* A name with one definition takes its roots from one name: affine_pointer_ops
-   leaves ADD and SUB one derived operand, ASSIGN has one operand, and no other
-   op passes a pointer on.  So two roots can only meet at a name with several
-   definitions, and fn_nonassign_outputs_single_def leaves those to ASSIGN. *)
-Theorem single_root_of_reassigned_sources:
-  !P fn v.
-    EVERY (\i. i.inst_opcode <> PHI) (fn_insts fn) /\ fn_inst_wf fn /\
-    fn_nonassign_outputs_single_def fn /\
-    affine_pointer_ops fn (ptr_roots P fn) /\
-    (!w. v IN pointer_derived_vars fn {w} /\
-         1 < LENGTH (FILTER (\i. MEM w i.inst_outputs) (fn_insts fn)) ==>
-         inline_ptr_single_root P fn (Var w)) ==>
-    inline_ptr_single_root P fn (Var v)
-Proof
-  cheat
-QED
-
 (* Rests on the emitters taking every output fresh but those of the ASSIGNs to
    a merge variable or a loop counter.  It gives inline_ptr_ok's first
    conjunct too, a PARAM having one output. *)
@@ -628,35 +614,61 @@ Proof
   cheat
 QED
 
-(* The same for an argument at a write-reaching position.  Rests on the two
-   staging rows and the return buffer's allocation. *)
-Theorem o2_lowered_write_argument_sources:
-  !deploy mods exps rp runtime_bc unit layouts addr art fn inst nm args k v w.
-    ^lowering_premises /\
-    MEM fn (^(reach_fns ``unit.cu_context``)).ctx_functions /\
-    MEM inst (fn_insts fn) /\ inst.inst_opcode = INVOKE /\
-    decode_invoke inst = SOME (nm,args) /\ k < LENGTH args /\
-    k IN ^lowered_w nm /\ EL k args = Var v /\
-    v IN pointer_derived_vars fn {w} /\
-    1 < LENGTH (FILTER (\i. MEM w i.inst_outputs) (fn_insts fn)) ==>
-    inline_ptr_single_root ^lowered_pmap fn (Var w)
-Proof
-  cheat
-QED
+(* lowered_w before its meet with lowered_pmap. *)
+val lowered_write_rounds =
+  ``\nm. set (ctx_write_params_with (ctx_ptr_param_list unit.cu_context)
+             ^(reach_fns ``unit.cu_context``) nm)``
 
-(* Left to right in the INVOKE clause.  Rests on the same rows and on a pointer
-   position of the callee being its return buffer's or a memory-passed
-   parameter's (the trial's callee_positions). *)
-Theorem o2_lowered_pointer_argument_derived:
-  !deploy mods exps rp runtime_bc unit layouts addr art fn inst nm args k.
+(* ctx_write_params_with_closed at the lowered functions' reachable parts and
+   the unit's own map: rank from lowered_inline_rank, distinct names from
+   o2_lowered_walk_input. *)
+Theorem o2_lowered_cut_param_reach:
+  !deploy mods exps rp runtime_bc unit layouts addr art fn inst.
     ^lowering_premises /\
     MEM fn (^(reach_fns ``unit.cu_context``)).ctx_functions /\
-    MEM inst (fn_insts fn) /\ inst.inst_opcode = INVOKE /\
-    decode_invoke inst = SOME (nm,args) /\ k < LENGTH args /\
-    k IN ^lowered_pmap nm ==>
-    ?v. EL k args = Var v /\ v IN fn_pv ^lowered_pmap fn
+    MEM inst (fn_insts fn) ==>
+    (!ops. mem_write_ops inst = SOME ops ==>
+       inline_param_reach_ok ^lowered_pmap ^lowered_write_rounds fn ops.iao_ofst) /\
+    !nm args k.
+      inst.inst_opcode = INVOKE /\ decode_invoke inst = SOME (nm,args) /\
+      k < LENGTH args /\ k IN ^lowered_write_rounds nm ==>
+      inline_param_reach_ok ^lowered_pmap ^lowered_write_rounds fn (EL k args)
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  drule_all o2LoweredWalkInputTheory.lowered_inline_rank >> strip_tac >>
+  drule_all o2LoweredWalkFactsTheory.o2_lowered_walk_input >> strip_tac >>
+  qabbrev_tac `C = functionInlinerContract$reachable_ctx unit.cu_context` >>
+  `ctx_wf C` by
+    (simp[Abbr `C`] >> irule functionInlinerSiteShapeTheory.reachable_ctx_wf_of_ctx_wf >>
+     fs[o2WalkInputInvariantTheory.walk_input_invariant_def]) >>
+  `ctx_distinct_fn_names (C with ctx_functions := MAP reachable_fn C.ctx_functions)` by
+    fs[ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def, MAP_MAP_o,
+       combinTheory.o_DEF, unitShapeDefsTheory.reachable_fn_def] >>
+  `!caller callee. fn_directly_calls
+      (C with ctx_functions := MAP reachable_fn C.ctx_functions) caller callee ==>
+      fn_directly_calls C caller callee` by
+    (simp[fn_directly_calls_def] >> rpt strip_tac >>
+     rename1 `lookup_function caller (MAP reachable_fn C.ctx_functions) = SOME f` >>
+     `MEM f (MAP reachable_fn C.ctx_functions)` by metis_tac[lookup_function_MEM] >>
+     fs[MEM_MAP] >> rename1 `MEM g C.ctx_functions` >>
+     `g.fn_name = caller` by
+       (drule fmpAnalysisPropsTheory.lookup_function_name >>
+        simp[unitShapeDefsTheory.reachable_fn_def]) >>
+     `lookup_function caller C.ctx_functions = SOME g` by
+       metis_tac[functionInlinerSiteShapeTheory.ctx_wf_lookup_function_self] >>
+     rename1 `MEM j (fn_insts f)` >>
+     `?lbl i. MEM i (fn_insts g) /\ j = reachable_inst g lbl i` by
+       metis_tac[unitShapeDefsTheory.reachable_fn_insts_mem] >>
+     `i.inst_opcode = INVOKE` by metis_tac[unitShapeDefsTheory.reachable_inst_fields] >>
+     `j = i` by fs[unitShapeDefsTheory.reachable_inst_fields] >>
+     qexistsl_tac [`g`, `i`, `rest`] >> fs[]) >>
+  `(C with ctx_functions updated_by MAP reachable_fn) =
+   (C with ctx_functions := MAP reachable_fn C.ctx_functions)` by
+    simp[venom_context_component_equality] >>
+  mp_tac (Q.SPECL [`ctx_ptr_param_list unit.cu_context`,
+    `C with ctx_functions := MAP reachable_fn C.ctx_functions`, `rank`, `fn`, `inst`]
+     functionInlinerWriteParamsTheory.ctx_write_params_with_closed) >>
+  simp[] >> impl_tac >- (fs[] >> metis_tac[]) >> asm_simp_tac std_ss []
 QED
 
 (* The write-reaching positions are closed.  Rests on no emitter: on an acyclic
@@ -674,7 +686,13 @@ Theorem o2_lowered_param_reach:
       k < LENGTH args /\ k IN ^lowered_w nm ==>
       inline_param_reach_ok ^lowered_pmap ^lowered_w fn (EL k args)
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  drule_all o2_lowered_cut_param_reach >> strip_tac >>
+  `!op. inline_param_reach_ok ^lowered_pmap ^lowered_write_rounds fn op ==>
+        inline_param_reach_ok ^lowered_pmap ^lowered_w fn op` by
+    (Cases >> simp[functionInlinerPtrCheckTheory.inline_param_reach_ok_def,
+                   IN_INTER] >> metis_tac[]) >>
+  conj_tac >> rpt strip_tac >> fs[IN_INTER] >> metis_tac[]
 QED
 
 (* ===== Position 1: SimplifyCFG ===== *)
@@ -775,10 +793,8 @@ QED
    its own write-reaching positions, on each function's reachable part
    (SimplifyCFG's output agrees with that part).  The per-k INVOKE statement
    and the write-address lemma of the inliner judgment's package.
-   From the pieces above: the single roots by single_root_of_reassigned_sources
-   (no PHI and well-formed instructions from o2_lowered_walk_shapes, the affine ops
-   from o2_lowered_fn_ptr_ok); at INVOKE, the decoding and right to left from
-   ptr_use_ok in fn_ptr_ok. *)
+   The module-list write-root and INVOKE argument texts supply the single roots;
+   reachable_pv_obs_agree transports the INVOKE pointer membership. *)
 Theorem o2_lowered_inline_ptr_ok:
   !deploy mods exps rp runtime_bc unit layouts addr art.
     ^lowering_premises /\ exports_ok layouts addr mods exps ==>
@@ -815,13 +831,6 @@ Proof
   gen_tac >> disch_tac >>
   drule_all o2_lowered_param_reach >> strip_tac >>
   fs[fn_ptr_ok_def] >>
-  `!v. (!w. v IN pointer_derived_vars (reachable_fn f) {w} /\
-     1 < LENGTH (FILTER (\i. MEM w i.inst_outputs) (fn_insts (reachable_fn f))) ==>
-     inline_ptr_single_root ^lowered_pmap (reachable_fn f) (Var w)) ==>
-     inline_ptr_single_root ^lowered_pmap (reachable_fn f) (Var v)` by
-    (rpt strip_tac >> irule single_root_of_reassigned_sources >>
-     simp[EVERY_MEM, fn_inst_wf_def] >>
-     metis_tac[fn_insts_def, unitShapeDefsTheory.MEM_fn_insts_blocks]) >>
   conj_tac
   >- (Cases_on `mem_write_ops inst` >> simp_tac (srw_ss()) [] >> rename1 `_ = SOME ops` >>
       conj_tac >- (
@@ -842,15 +851,28 @@ Proof
      !k v. k < LENGTH args /\ EL k args = Var v /\ v IN fn_pv ^lowered_pmap (reachable_fn f) ==>
            k IN ^lowered_pmap nm` by
     (qpat_x_assum `!i. MEM i _ ==> _ \/ _` drule >> simp[ptr_use_ok_def] >> metis_tac[]) >>
-  simp[] >> gen_tac >> disch_tac >> conj_tac
-  >- (eq_tac >- (strip_tac >> drule_all (SIMP_RULE (srw_ss()) [] o2_lowered_pointer_argument_derived) >> simp[]) >> fs[] >> metis_tac[]) >>
-  strip_tac >> conj_tac
-  >- (drule_all (SIMP_RULE (srw_ss()) [] o2_lowered_pointer_argument_derived) >> strip_tac >>
-      asm_rewrite_tac[] >> first_x_assum irule >> rpt strip_tac >>
-      irule o2_lowered_write_argument_sources >> simp[] >>
-      conj_tac >- (qexistsl [`addr`,`art`,`deploy`,`exps`,`layouts`,`mods`,`rp`,`runtime_bc`] >> simp[]) >>
-      qexistsl [`args`,`inst`,`k`,`nm`,`v`] >> fs[functionInlinerContractTheory.reachable_ctx_def]) >>
-  qpat_x_assum `!nm args k. _ ==> inline_param_reach_ok _ _ _ _` (qspecl_then [`nm`,`args`,`k`] mp_tac) >>
+  simp[] >> gen_tac >> disch_tac >>
+  `MEM inst (fn_insts f) /\ lowering_context_ok unit.cu_context` by
+    metis_tac[unitShapeDefsTheory.reachable_fn_insts_nonphi,o2LoweredWalkInputTheory.lowered_unit_context_ok] >>
+  drule_all (BETA_RULE loweringInvokeIndexTheory.lower_vyper_unit_invoke_argument_pointer_properties) >> strip_tac >>
+  `fn_ptr_ok ^lowered_pmap f` by (irule o2_lowered_fn_ptr_ok >> metis_tac[]) >>
+  drule fn_ptr_ok_ptr_defs_ok >> strip_tac >> fs[fn_ptr_ok_def] >>
+  drule_all o2LoweredWalkShapeTheory.o2_lowered_walk_shapes >> strip_tac >>
+  drule_all o1_source_unit_label_refs_no_phi >> strip_tac >>
+  `wf_function f /\ fn_defs_reach_uses f /\ first_block_no_phi f` by
+    fs[unit_wf_def,venom_wf_def,unit_defs_reach_uses_def,unit_first_block_no_phi_def,EVERY_MEM] >>
+  `fn_phis_cover_preds f` by
+    (fs[fn_phis_cover_preds_def,unitShapeDefsTheory.o1_source_unit_ok_def,EVERY_MEM,unitShapeDefsTheory.raw_opcode_ok_def] >> metis_tac[unitShapeDefsTheory.MEM_fn_insts_blocks,fn_insts_def]) >>
+  `!v. EL k args = Var v ==> (v IN fn_pv ^lowered_pmap (reachable_fn f) <=> v IN fn_pv ^lowered_pmap f)` by
+    (rpt strip_tac >> irule o2ReachablePtrTheory.reachable_pv_obs_agree >> simp[IN_DEF] >>
+     irule (cj 1 fn_obs_rules) >> qexists_tac `inst` >> fs[venomExecSemanticsTheory.decode_invoke_def,AllCaseEqs()] >> metis_tac[MEM,EL_MEM]) >>
+  conj_tac >- metis_tac[] >> strip_tac >> conj_tac
+  >- (`!r. r IN ptr_roots ^lowered_pmap (reachable_fn f) ==> r IN ptr_roots ^lowered_pmap f` by
+        metis_tac[functionInlinerSiteShapeTheory.reachable_ptr_root_subsets,SUBSET_DEF] >>
+      `!r v. v IN pointer_derived_vars (reachable_fn f) {r} ==> v IN pointer_derived_vars f {r}` by
+        (rpt gen_tac >> mp_tac (Q.INST [`fn` |-> `f`,`roots` |-> `{r}`,`roots'` |-> `{r}`] functionInlinerSiteShapeTheory.reachable_pointer_derived_subset) >> simp[SUBSET_DEF] >> disch_then (qspec_then `v` ACCEPT_TAC)) >>
+      Cases_on `EL k args` >> fs[functionInlinerPtrCheckTheory.inline_ptr_single_root_def] >> metis_tac[]) >>
+  qpat_x_assum `!k. _ ==> inline_param_reach_ok _ _ _ _` (qspec_then `k` mp_tac) >>
   fs[functionInlinerContractTheory.reachable_ctx_def]
 QED
 

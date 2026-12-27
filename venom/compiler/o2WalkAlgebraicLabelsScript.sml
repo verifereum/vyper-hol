@@ -46,7 +46,9 @@ Proof
   strip_tac >>
   `MEM j.inst_opcode [RET; RETFMP; DRET; RETPC_PARAM; PHI; INVOKE;
                       PARAM; FMP_PARAM; RETURN; STOP; OFFSET; CODECOPY] ==>
-    j = ao_resolve_iszero_inst targets i` by metis_tac[ao_transform_inst_protected_origin] >>
+    j = ao_resolve_iszero_inst targets i` by
+    (strip_tac >> irule ao_transform_inst_protected_origin >>
+     fs[MEM] >> metis_tac[]) >>
   `MEM i.inst_opcode [INVOKE; OFFSET; CODECOPY] ==> j = ao_resolve_iszero_inst targets i` by
     (simp[MEM] >> strip_tac >>
      `~MEM i.inst_opcode [SHL; SHR; SAR; SIGNEXTEND; Exp; ADD; SUB; XOR; AND; MUL;
