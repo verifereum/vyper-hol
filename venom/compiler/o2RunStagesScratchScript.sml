@@ -907,13 +907,18 @@ Proof
   cheat
 QED
 
-val rta_stage_in =
-  fst (dest_imp (stage ``CFP_Simple VP_RevertToAssert`` ``[21]`` ``T``));
+val rta_run_stage_term =
+  stage ``CFP_Simple VP_RevertToAssert`` ``[21]``
+    (ok_supply_steps ``CFP_Simple VP_RevertToAssert``
+       ``C:venom_context`` ``C':venom_context``);
+
+val rta_stage_in = fst (dest_imp rta_run_stage_term);
 
 Theorem rta_stage_fmp_free:
   ^rta_stage_in ==> EVERY (\f. f.fn_eom = NONE) C'.ctx_functions /\ fmp_free_ctx C'
 Proof
   strip_tac >>
+  qpat_x_assum `LIST_REL (\f g. ?unit s out. _ /\ ir_supply_inst_ok s /\ _) _ _` (K ALL_TAC) >>
   `j = 21` by fs[MEM] >>
   gvs[src_inv_of_def, ctx_pass_stage_def, fmp_free_ctx_def, EVERY_MEM,
       fnScheduleContextShapeTheory.o1_ctx_shape_at_components] >>
@@ -983,7 +988,7 @@ QED
 
 (* RevertToAssert at position 22, every function, INVOKE included. *)
 Theorem rta_run_stage:
-  ^(stage ``CFP_Simple VP_RevertToAssert`` ``[21]`` ``T``)
+  ^rta_run_stage_term
 Proof
   strip_tac >>
   `vs.vs_vars = FEMPTY /\ ~vs.vs_halted` by
