@@ -4018,6 +4018,53 @@ Proof
     fs[algebraicOptDefsTheory.ao_post_flip_inst_def, out_prov_def, out_taint_def, UNION_COMM])
 QED
 
+Triviality ao_matched_shift_output_ghosts:
+  (opc = SHL \/ opc = SHR \/ opc = SAR) /\
+  i.inst_opcode = opc /\ q.inst_opcode = opc /\
+  i.inst_operands = [a;b] /\ q.inst_operands = [x;y] /\ j = HD (ao_opt_shift q) /\
+  (x = Lit 0w ==> a = Lit 0w) /\
+  (MEM x j.inst_operands ==> eval_operand x t = eval_operand a s) /\
+  op_taint tn' y = op_taint tn b /\
+  IS_SOME (eval_operand y t) /\ op_prov G' y = NONE /\
+  op_taint tn b SUBSET {k | k < 32} ==>
+  out_taint tn' j t = out_taint tn i s /\
+  out_prov PG' G' j t' = out_prov PG G i s'
+Proof
+  strip_tac >>
+  (`!op. lit_eq op 0w <=> op = Lit 0w` by (Cases >> simp[lit_eq_def]) >>
+   Cases_on `x = Lit 0w` >-
+     (`a = Lit 0w` by res_tac >>
+      qpat_x_assum `j = HD _` mp_tac >>
+      simp[algebraicOptDefsTheory.ao_opt_shift_def] >> disch_then SUBST_ALL_TAC >>
+      `!n. n < 32 /\ (?u v. u IN op_taint tn b /\ v < 8 /\
+        n = u + v DIV 8) <=> n IN op_taint tn b` by
+        (gen_tac >> eq_tac >> strip_tac >- fs[arithmeticTheory.LESS_DIV_EQ_ZERO] >>
+         `n < 32` by (qpat_assum `_ SUBSET _`
+           (qspec_then `n` mp_tac o REWRITE_RULE [SUBSET_DEF]) >> simp[]) >>
+         simp[] >> qexistsl_tac [`n`, `0`] >> simp[]) >>
+      `shift_taint opc 0 (op_taint tn b) = op_taint tn b` by
+        simp[shift_taint_def, EXTENSION] >>
+      Cases_on `eval_operand y t` >> gvs[out_taint_def, out_prov_def, first_prov_def, eval_operand_def]) >>
+   qpat_x_assum `j = HD _` mp_tac >>
+   simp[algebraicOptDefsTheory.ao_opt_shift_def] >> disch_then SUBST_ALL_TAC >>
+   fs[out_taint_def, out_prov_def])
+QED
+
+Triviality ao_matched_shl_output_ghosts:
+  i.inst_opcode = SHL /\ q.inst_opcode = SHL /\
+  i.inst_operands = [a;b] /\ q.inst_operands = [x;y] /\ j = HD (ao_opt_shift q) /\
+  (x = Lit 0w ==> a = Lit 0w) /\
+  (MEM x j.inst_operands ==> eval_operand x t = eval_operand a s) /\
+  op_taint tn' y = op_taint tn b /\
+  IS_SOME (eval_operand y t) /\ op_prov G' y = NONE /\
+  op_taint tn b SUBSET {k | k < 32} ==>
+  out_taint tn' j t = out_taint tn i s /\
+  out_prov PG' G' j t' = out_prov PG G i s'
+Proof
+  strip_tac >> irule ao_matched_shift_output_ghosts >> simp[] >>
+  qexistsl_tac [`q`, `x`, `y`] >> simp[]
+QED
+
 Theorem ao_matched_step_ghosts[local]:
   ^ao_in /\ ^ao_pull_at /\ i'.inst_id = i.inst_id /\
   ~is_terminator i'.inst_opcode /\ i'.inst_opcode <> INVOKE /\
