@@ -1179,6 +1179,34 @@ Proof
     o2RunKeepBoundaryTheory.keep2_frames_agree_def] >> fs[]
 QED
 
+Theorem rta_guard_pulls_back:
+  ^rta_in ==>
+  stop_transfer_prefix (\G tn fn i s. ~decode_stop G tn fn s)
+    vs C (rta_paired C) (\fn i. F) (keep2_pair C' (rta_paired C))
+Proof
+  cheat
+QED
+
+
+Triviality rta_keep2_close_partner:
+  ^rta_in /\ active_inst fn' j t /\
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s) vs C stk PG G tn fn i s /\
+  rta_keep2_pair C C' stk PG G tn fn i s stk' PG' G' tn' fn' j t ==>
+  ^rta_keep_back stk' PG' G' tn' fn' j t
+Proof
+  strip_tac >>
+  `keep2_pair C' (rta_paired C) stk PG G tn fn i s stk' PG' G' tn' fn' j t` by
+    fs[rta_keep2_pair_def] >>
+  `rta_paired C i j /\ keep2_state_agrees fn fn' s t` by
+    fs[o2RunKeepBoundaryTheory.keep2_pair_def,o2RunKeepBoundaryTheory.keep2_frames_agree_def] >>
+  Cases_on `decode_stop G' tn' fn' t` >>
+  fs[pullback_or_stopped_def,pullback_at_def] >-
+    metis_tac[keep2_alloc_bound_ok] >>
+  `EVERY wf_function C.ctx_functions` by metis_tac[dftContractGasTheory.o1_ctx_shape_wf_functions_at] >>
+  `~decode_stop G tn fn s` by metis_tac[guard_of_stop_transfer,rta_guard_pulls_back] >>
+  metis_tac[]
+QED
+
 Theorem rta_keep2_block_jmp[local]:
   ^rta_in /\
   ^rta_keep_back stk' PG' G' tn' fn' j t /\
@@ -1189,7 +1217,8 @@ Theorem rta_keep2_block_jmp[local]:
   ^rta_keep_back stk' PG' (entry_prov fn' t0 G')
     (entry_taint_vars fn' t0 tn') fn' j2 t1
 Proof
-  cheat
+  strip_tac >> drule_all_then strip_assume_tac rta_keep2_jmp_partner >>
+  metis_tac[rta_keep2_close_partner]
 QED
 
 Theorem rta_keep2_entry_partner[local]:
@@ -1750,14 +1779,6 @@ Proof
       Cases >> simp[eval_operand_def] >>
       metis_tac[fn_ir_vars_member, fn_insts_mem_block, operand_var_in_inst_uses]) >>
   metis_tac[rta_changed_pair_opcode, rta_changed_pair_memory]
-QED
-
-Theorem rta_guard_pulls_back:
-  ^rta_in ==>
-  stop_transfer_prefix (\G tn fn i s. ~decode_stop G tn fn s)
-    vs C (rta_paired C) (\fn i. F) (keep2_pair C' (rta_paired C))
-Proof
-  cheat
 QED
 
 Triviality rta_unstopped_partner:
