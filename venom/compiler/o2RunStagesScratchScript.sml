@@ -3073,7 +3073,40 @@ Theorem ao_invoke_output_kept:
   step_inst fuel C i s = OK s' /\ MEM x i.inst_outputs ==>
   x NOTIN flipped
 Proof
-  cheat
+  strip_tac >> spose_not_then assume_tac >>
+  qpat_assum `lookup_function fn.fn_name C.ctx_functions = SOME fn`
+    (assume_tac o MATCH_MP venomInstTheory.lookup_function_MEM) >>
+  `wf_ssa fn` by
+    (qpat_assum `EVERY (o2_fn_row_djmp_inv j) C.ctx_functions`
+       (qspec_then `fn` mp_tac o REWRITE_RULE [EVERY_MEM]) >>
+     impl_tac >- first_assum ACCEPT_TAC >>
+     Cases_on `j = 4` >> fs[MEM, o2_fn_row_djmp_inv_def, o2_fn_row_def]) >>
+  `wf_function fn` by
+    (qpat_assum `o1_ctx_shape_at ShapeO2 C`
+       (qspec_then `fn` mp_tac o cj 3 o REWRITE_RULE
+         [fnScheduleContextShapeTheory.o1_ctx_shape_at_components, EVERY_MEM]) >>
+     impl_tac >- first_assum ACCEPT_TAC >> simp[o1_fn_shape_at_components]) >>
+  qabbrev_tac `f0 = ao_offset_function fn` >>
+  `ssa_form f0` by
+    (mp_tac (Q.SPECL [`fn`, `f0`] algebraicOptOffsetProofsTheory.ao_offset_function_ssa) >>
+     impl_tac >- asm_simp_tac std_ss [Abbr `f0`] >> simp[wf_ssa_def]) >>
+  drule frame_reach_active >> disch_then (assume_tac o MATCH_MP active_inst_mem_fn_insts) >>
+  `fn_insts f0 = MAP ao_handle_offset_inst (fn_insts fn)` by
+    simp[Abbr `f0`, algebraicOptMainShapeProofsTheory.ao_offset_function_insts] >>
+  `MEM i (fn_insts f0)` by
+    (simp[MEM_MAP] >>
+     qexists_tac `i` >> simp[algebraicOptDefsTheory.ao_handle_offset_inst_def]) >>
+  qpat_assum `ao_place_inv C f0 s0 truthy flipped [] g supply`
+    (qspec_then `x` mp_tac o cj 5 o REWRITE_RULE
+      [algebraicOptFoldStepScratchTheory.ao_place_inv_def]) >>
+  impl_tac >- first_assum ACCEPT_TAC >> strip_tac >>
+  rename1 `is_comparator owner.inst_opcode` >>
+  `owner = i` by
+    (mp_tac (Q.SPECL [`f0`, `owner`, `i`, `x`] ssa_unique_output) >>
+     ASM_REWRITE_TAC[]) >>
+  qpat_x_assum `owner = i` SUBST_ALL_TAC >>
+  qpat_x_assum `is_comparator i.inst_opcode` mp_tac >>
+  simp[passSharedDefsTheory.is_comparator_def]
 QED
 
 Theorem ao_pull_return:
