@@ -3459,7 +3459,7 @@ Theorem ao_scalar_operand_prov:
   EVERY (o2_ptr_ok P) C.ctx_functions /\
   frame_reachable F vs C stk PG G tn fn i s /\ MEM op i.inst_operands /\
   MEM i.inst_opcode
-    [SHL; SHR; SAR; SIGNEXTEND; Exp; XOR; AND; OR; MUL; Div; SDIV] ==>
+    [SHL; SHR; SAR; SIGNEXTEND; Exp; XOR; AND; OR; MUL; Div; SDIV; ISZERO] ==>
   op_prov G op = NONE
 Proof
   strip_tac >>
