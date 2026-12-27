@@ -1660,21 +1660,17 @@ Proof
   cheat
 QED
 
-(* The output of an ISZERO is never a stale word and never a pointer. *)
-Theorem ao_reachable_iszero_taint:
+(* The output of an instruction outside this list is never a stale word and
+   never a pointer. *)
+Theorem ao_reachable_plain_output:
   EVERY ssa_form C.ctx_functions /\
   frame_reachable F vs C stk PG G tn fn i s /\
-  MEM d (fn_insts fn) /\ d.inst_opcode = ISZERO /\ MEM v d.inst_outputs ==>
-  op_taint tn (Var v) = {}
-Proof
-  cheat
-QED
-
-Theorem ao_reachable_iszero_prov:
-  EVERY ssa_form C.ctx_functions /\
-  frame_reachable F vs C stk PG G tn fn i s /\
-  MEM d (fn_insts fn) /\ d.inst_opcode = ISZERO /\ MEM v d.inst_outputs ==>
-  op_prov G (Var v) = NONE
+  MEM d (fn_insts fn) /\
+  ~MEM d.inst_opcode
+     [ALLOCA; DALLOCA; PARAM; ADD; SUB; ASSIGN; MLOAD; ILOAD; SLOAD; TLOAD;
+      MUL; SHL; SHR; SAR; PHI] /\
+  MEM v d.inst_outputs ==>
+  op_taint tn (Var v) = {} /\ op_prov G (Var v) = NONE
 Proof
   cheat
 QED
@@ -1832,16 +1828,6 @@ Theorem ao_scalar_operand_prov:
   MEM i.inst_opcode
     [SHL; SHR; SAR; SIGNEXTEND; Exp; XOR; AND; OR; MUL; Div; SDIV] ==>
   op_prov G op = NONE
-Proof
-  cheat
-QED
-
-(* The output of a comparator is never a stale word and never a pointer. *)
-Theorem ao_reachable_comparator_ghosts:
-  EVERY ssa_form C.ctx_functions /\
-  frame_reachable F vs C stk PG G tn fn i s /\
-  MEM d (fn_insts fn) /\ is_comparator d.inst_opcode /\ MEM v d.inst_outputs ==>
-  op_taint tn (Var v) = {} /\ op_prov G (Var v) = NONE
 Proof
   cheat
 QED
