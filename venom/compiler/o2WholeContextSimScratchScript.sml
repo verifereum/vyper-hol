@@ -168,7 +168,11 @@ Theorem ao_supply_entry:
   ao_transform_function_supply sp fn = (fn',sp') ==>
   fn_entry_label fn' = fn_entry_label fn
 Proof
-  cheat
+  simp[ao_transform_function_supply_def] >>
+  Cases_on `FOLDL (ao_visit (range_analyze fn) (ao_compute_fn_iszero_targets (ao_offset_function fn)))
+    (ao_offset_function fn,sp) (ao_places (ao_offset_function fn))` >> simp[] >> strip_tac >>
+  rename1 `FOLDL _ _ _ = (mid,s1)` >> drule_at Any ao_main_function_labels >> simp[] >>
+  strip_tac >> Cases_on `mid.fn_blocks` >> gvs[ao_post_flip_cmp_function_def, fn_entry_label_def, entry_block_def]
 QED
 
 (* TEMPORARILY CHEATED - the proof predates the ordered AlgebraicOptimization definition
@@ -197,7 +201,22 @@ Triviality ao_step_bisim:
   fn_pass_step rpolicy (CFP_Simple VP_AlgebraicOptimization) observed sp fn out ==>
   fn_bisim_fuel I fn out.fpo_function
 Proof
-  cheat
+  strip_tac >> drule fn_pass_step_input_covers_fn >> strip_tac >>
+  `ao_transform_function_supply sp fn = (out.fpo_function,out.fpo_supply)` by
+    (fs[fn_pass_step_def, execute_configured_fn_pass_def] >>
+     Cases_on `ao_transform_function_supply sp fn` >> gvs[fn_pass_output_def]) >>
+  `out.fpo_function.fn_name = fn.fn_name` by fs[fn_pass_step_def] >>
+  drule ao_supply_entry >> simp[fn_bisim_fuel_def] >>
+  rpt strip_tac >>
+  `!i x. MEM i (fn_insts fn) /\ MEM x i.inst_outputs ==> lookup_var x s = NONE` by
+    fs[fn_entry_state_def, lookup_var_def] >>
+  mp_tac (Q.SPECL [`fuel`, `ctx`, `fn`, `s`, `sp`, `out.fpo_function`, `out.fpo_supply`]
+    ao_transform_function_correct) >>
+  impl_tac >- (fs[fn_entry_state_def] >> first_assum ACCEPT_TAC) >>
+  strip_tac >- fs[terminates_def] >>
+  irule run_blocks_frame_lift_result >> simp[] >>
+  qexistsl [`state_equiv (set out.fpo_supply.irs_used_vars DIFF set sp.irs_used_vars)`,
+            `UNIV:string set`] >> first_assum ACCEPT_TAC
 QED
 
 (* From ao_transform_function_correct.
@@ -229,7 +248,18 @@ Theorem ao_whole_context_sim:
           ir_supply_inst_ok s /\ out.fpo_function = fn')
         C.ctx_functions C'.ctx_functions``] [])
 Proof
-  cheat
+  strip_tac >> irule context_pair_sim >> simp[] >>
+  conj_tac >- fs[ctx_pass_stage_def] >>
+  fs[LIST_REL_EL_EQN, EVERY_EL] >>
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `!n. _ ==> ?observed s out. fn_pass_step _ _ observed s _ out /\ _`
+    (qspec_then `n` mp_tac) >> simp[] >>
+  rpt strip_tac >>
+  `out.fpo_function = EL n C'.ctx_functions` by first_assum ACCEPT_TAC >>
+  pop_assum (SUBST1_TAC o SYM) >> irule ao_step_bisim >>
+  qpat_assum `!n. _ ==> wf_function (EL n C.ctx_functions) /\ _`
+    (qspec_then `n` mp_tac) >> simp[EVERY_EL] >>
+  qexistsl [`observed`, `rpolicy`, `s`] >> simp[]
 QED
 
 (* The gas-event clause of ao_run_stage, on its hypotheses, through
@@ -280,7 +310,42 @@ Theorem ao_stage_prefix:
   ^(let val (hyps, stage) = dest_imp (concl ao_run_stage)
     in mk_imp (hyps, last (strip_conj stage)) end)
 Proof
-  cheat
+  strip_tac >>
+  `C'.ctx_entry = C.ctx_entry` by fs[ctx_pass_stage_def] >>
+  `vs.vs_vars = FEMPTY /\ ~vs.vs_halted` by
+    fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
+  `EVERY (\f. wf_function f /\ fn_inst_wf f /\ wf_ssa f /\ all_reachable f /\
+              EVERY o2_label_positions_ok (fn_insts f)) C.ctx_functions` by
+    (fs[o1_ctx_shape_at_def, EVERY_MEM] >> rpt gen_tac >> strip_tac >>
+     res_tac >>
+     fs[o1_fn_shape_at_def, fn_shape_ok_at_def, inst_shape_ok_at_def,
+        o2_fn_row_djmp_inv_def, o2_fn_row_def, EVERY_MEM]) >>
+  mp_tac prefix_in_of_fn_events >> impl_tac >-
+    (asm_rewrite_tac[] >>
+     qpat_x_assum `LIST_REL _ _ _` mp_tac >> qpat_x_assum `EVERY _ _` mp_tac >>
+     rpt (pop_assum kall_tac) >> simp[LIST_REL_EL_EQN, EVERY_EL] >>
+     rpt strip_tac >> rpt (first_x_assum (qspec_then `n` mp_tac)) >> simp[] >>
+     rpt strip_tac >>
+     rename1 `fn_pass_step rpolicy _ observed sp f out` >>
+     rename1 `out.fpo_function = h` >>
+     drule fn_pass_step_input_covers_fn >> strip_tac >>
+     `EVERY o2_label_positions_ok (fn_insts f)` by simp[EVERY_EL] >>
+     `ao_transform_function_supply sp f = (h,out.fpo_supply)` by
+       (fs[fn_pass_step_def, execute_configured_fn_pass_def] >>
+        Cases_on `ao_transform_function_supply sp f` >> gvs[fn_pass_output_def])
+     >- fs[fn_pass_step_def]
+     >- metis_tac[ao_supply_entry] >>
+     rename1 `gas_events_blocks fuel ctx h s` >>
+     `?extra. gas_events_blocks fuel ctx h s = gas_events_blocks fuel ctx f s ++ extra /\
+        ((?ir u. run_blocks fuel ctx f s = IntRet ir u) \/
+         (?u. run_blocks fuel ctx f s = Halt u) ==> extra = [])` by
+       metis_tac[ao_entry_gas_events] >>
+     `result_equiv UNIV (run_blocks fuel ctx f s) (run_blocks fuel ctx h s)` by
+       metis_tac[ao_entry_result_equiv] >>
+     qexists_tac `extra` >> simp[] >>
+     Cases_on `run_blocks fuel ctx f s` >> Cases_on `run_blocks fuel ctx h s` >>
+     gvs[result_equiv_def, execution_equiv_def]) >>
+  disch_then ACCEPT_TAC
 QED
 
 (* The rewritten tail may finish the target while the source still has
