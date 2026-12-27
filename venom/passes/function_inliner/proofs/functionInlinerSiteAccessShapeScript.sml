@@ -26,8 +26,9 @@ Theorem source_memory_read_ranges_nonreader[local]:
   ti.inst_opcode <> DRET /\ mem_read_ops ti = NONE ==>
   source_memory_read_ranges ti t = []
 Proof
-  strip_tac >> Cases_on `ti.inst_opcode` >>
-  gvs[mem_read_ops_def, source_memory_read_ranges_def] >>
+  Cases_on `ti.inst_opcode` >>
+  PURE_ASM_REWRITE_TAC [mem_read_ops_def, source_memory_read_ranges_def, opcode_case_def] >>
+  simp[] >> strip_tac >>
   rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >>
   rename1 `LENGTH rest = w2n tc + 2` >>
   `2 <= LENGTH (REVERSE rest)` by simp[] >>
