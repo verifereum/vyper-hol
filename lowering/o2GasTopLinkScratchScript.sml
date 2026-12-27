@@ -57,7 +57,18 @@ Theorem call_entry_variant_ties:
   raw_variant fmp vs vs0 ==>
   tx with code := vs0.vs_code = tx /\ vs.vs_outcomes = MAP SND (call_trace es)
 Proof
-  cheat
+  strip_tac >>
+  drule_then assume_tac callRawVariantTheory.raw_variant_outcomes >>
+  qpat_assum `call_state_rel_mods mods exps runtime_bc am tx es`
+    (strip_assume_tac o REWRITE_RULE [call_state_rel_mods_def]) >>
+  qpat_assum `frame_tx_rel tx es ctxt`
+    (strip_assume_tac o REWRITE_RULE [frame_tx_rel_def]) >>
+  conj_tac
+  >- (qpat_assum `vs0 = _` (fn th => PURE_REWRITE_TAC [th]) >>
+      simp[entry_venom_state_frame_fields, vyperContextTheory.call_txn_component_equality]) >>
+  qpat_assum `vs.vs_outcomes = vs0.vs_outcomes` (fn th => PURE_REWRITE_TAC [th]) >>
+  qpat_assum `vs0 = _` (fn th => PURE_REWRITE_TAC [th]) >>
+  simp[entry_venom_state_frame_fields]
 QED
 
 (* The certificate's definition with its two focus disjuncts taken out and
