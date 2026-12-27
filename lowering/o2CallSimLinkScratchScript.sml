@@ -12,6 +12,8 @@ Ancestors
   o2GasMaskLinkScratch[qualified,ignore_grammar]
   o2GasTopLinkScratch[qualified,ignore_grammar]
   linkedCallHorizonComposition[qualified,ignore_grammar]
+  sourceUnitEntryRun[qualified,ignore_grammar]
+  vyperInterpreter[qualified,ignore_grammar]
   o2IdleFwdDriver o2IdleFwdTexts o2CompileEntry e2eModsDefs e2eDefs
   gasReadingsMaskScratch e2eEntry compileUnit vyperCompiler vyperTypeContract
   sourceUnitExecutionMods gasSummary callTrace frameOutcome vfmExecution
@@ -80,5 +82,69 @@ Theorem o2_call_gas_link_idle_fwd:
             marks mods exps ret am txp unit vs) /\
          call_result_rel_at_mods gs mods exps am txp es r es')``)
 Proof
-  cheat
+  rpt gen_tac >>
+  disch_then (fn h =>
+    assume_tac (MATCH_MP o2_call_sim_link_idle_fwd h) >>
+    assume_tac (MATCH_MP o2GasTopLinkScratchTheory.o2_call_certificate_exits h) >>
+    strip_assume_tac h) >>
+  drule gas_readings_mask_rel_mono >> disch_then irule >>
+  qx_gen_tac `gs` >> BETA_TAC >> disch_tac >> disch_tac >>
+  qpat_x_assum `call_storage_ok _ _ _ gs ==> _` mp_tac >>
+  impl_tac >- (first_assum ACCEPT_TAC) >>
+  disch_then (qx_choosel_then [`vs`, `marks`, `tail`]
+    (map_every assume_tac o CONJUNCTS)) >>
+  qpat_assum `?shadow_ctx. source_unit_execution_correct_with_mods shadow_ctx _ _ _ _ _ _ _ _`
+    (qx_choose_then `shadow` assume_tac) >>
+  qpat_x_assum `!sh m st. raw_variant _ st _ /\ _ ==> _`
+    (qspecl_then [`shadow`, `marks`, `vs`] mp_tac) >>
+  impl_tac >- (asm_rewrite_tac[]) >> strip_tac >>
+  drule_all o2GasTopLinkScratchTheory.call_entry_variant_ties >> strip_tac >>
+  qpat_assum `gs = _` (fn filling =>
+    qpat_assum `vs.vs_outcomes = _` (fn outcomes =>
+      qpat_assum `!xs. call_external_trace _ _ _ _ = _`
+        (qspec_then `tail`
+          (strip_assume_tac o REWRITE_RULE [GSYM filling, outcomes] o
+           MATCH_MP vyperInterpreterTheory.call_external_trace_result)))) >>
+  `valid_horizon (initial_evaluation_context am.sources am.layouts txp NONE)
+     (initial_state am [])
+     (storage_trace_horizon (source_storage_trace am txp (MAP SND (call_trace es)) gs))
+     (source_storage_trace am txp (MAP SND (call_trace es)) gs)` by
+    (qpat_assum `call_storage_ok _ _ _ gs` mp_tac >>
+     simp_tac (srw_ss())
+       [call_storage_ok_def, valid_horizon_def, storage_observations_ok_def,
+        storage_trace_horizon_def, LET_THM, pairTheory.UNCURRY, listTheory.EVERY_MEM] >>
+     tautLib.TAUT_TAC) >>
+  qpat_x_assum `!H. valid_horizon _ _ H _ ==> _`
+    (qspec_then `storage_trace_horizon
+      (source_storage_trace am txp (MAP SND (call_trace es)) gs)` mp_tac) >>
+  impl_tac
+  >- (qpat_assum `source_storage_trace _ _ _ gs = _`
+        (SUBST1_TAC o SYM) >> first_assum ACCEPT_TAC) >>
+  strip_tac >>
+  drule_all sourceUnitEntryRunTheory.gas_origin_entry_exit_run_context >>
+  disch_then (qx_choose_then `fuel` assume_tac) >>
+  `external_call_result_rel_mods
+     (storage_trace_horizon (source_storage_trace am txp (MAP SND (call_trace es)) gs))
+     mods exps ret txp (call_external (SOME (MAP SND (call_trace es))) gs am txp)
+     (run_context fuel unit.cu_context vs)` by
+    (qpat_assum `call_external _ gs _ _ = _` (fn eq => PURE_REWRITE_TAC [eq]) >>
+     qpat_assum `run_context fuel _ vs = _` (fn eq => PURE_REWRITE_TAC [eq]) >>
+     first_assum ACCEPT_TAC) >>
+  qexistsl_tac [`vs`, `marks`, `tail`] >>
+  conj_tac >- (first_assum ACCEPT_TAC) >>
+  conj_tac >- (first_assum ACCEPT_TAC) >>
+  conj_tac >- (first_assum ACCEPT_TAC) >>
+  qpat_x_assum `ctx_sim _ _ _ _ _ /\ _ \/ _`
+    (DISJ_CASES_THEN (map_every assume_tac o CONJUNCTS))
+  >- (qpat_assum `!n m post tpost. run_context n _ _ = Abort Revert_abort post /\ _ ==> _`
+        (qspec_then `fuel` assume_tac) >>
+      mp_tac (Q.INST [`ctx` |-> `unit.cu_context`, `ctx'` |-> `out.po_unit.cu_context`,
+                      `vs'` |-> `vs0`, `tx` |-> `txp`]
+        (SPEC_ALL linkedCallHorizonCompositionTheory.linked_call_at_horizon_composition)) >>
+      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      disch_then ACCEPT_TAC) >>
+  mp_tac (Q.INST [`ctx` |-> `unit.cu_context`, `tx` |-> `txp`]
+    (SPEC_ALL linkedCallHorizonCompositionTheory.linked_call_at_horizon_static_abort_composition)) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then ACCEPT_TAC
 QED
