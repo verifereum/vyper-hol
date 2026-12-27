@@ -21,6 +21,10 @@ Ancestors
   o1ComposeSupport[ignore_grammar] ctxLookupAgree[ignore_grammar]
   functionInlinerSnapshotFoldShape[ignore_grammar] functionInlinerSiteShape[ignore_grammar]
   functionInlinerContract[ignore_grammar] functionInlinerDefs[ignore_grammar] cfgTransform[ignore_grammar]
+  o2IdleFwdDriver[qualified,ignore_grammar] runtimeUnitShapeMods[qualified,ignore_grammar]
+  o1SymStaticData[qualified,ignore_grammar] o2DataLabelRefs[qualified,ignore_grammar]
+  o1MakeSsaStructuralShape[qualified,ignore_grammar] venomFnInstsProofs[qualified,ignore_grammar]
+  simplifyCfgReferences[qualified,ignore_grammar]
 
 val _ = Parse.hide "tops";
 
@@ -194,7 +198,78 @@ Theorem o2_output_runtime_reference_reflects_idle_fwd:
               MEM inst (fn_insts fn) /\
               MEM (Label "runtime_begin") inst.inst_operands
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  drule_then (assume_tac o CONJUNCT1) o2_unit_pipeline_success >>
+  drule_then strip_assume_tac run_venom_pipeline_success_boundary >>
+  drule_all_then (assume_tac o CONJUNCT1)
+    runtimeUnitShapeModsTheory.lower_vyper_runtime_unit_source_unit_ok_mods >>
+  drule_all_then assume_tac (SIMP_RULE bool_ss [COND_CLAUSES]
+    (Q.INST [`deploy` |-> `F`] o2IdleFwdDriverTheory.o2_output_data_refs_ok)) >>
+  drule_all_then assume_tac (SIMP_RULE bool_ss [COND_CLAUSES]
+    (Q.SPEC `F` o2_output_unit_shape_idle_fwd)) >>
+  drule_then assume_tac lower_vyper_runtime_unit_data_empty_mods >>
+  `out.po_unit.cu_data_segment = []` by
+    (drule o1SymStaticDataTheory.run_venom_pipeline_bytes_only >> simp[]) >>
+  `!g. MEM g out.po_unit.cu_context.ctx_functions ==> fn_shape_ok_at ShapeO2 g` by
+    fs[unit_shape_ok_at_def, listTheory.EVERY_MEM] >>
+  `!g. MEM g out.po_unit.cu_context.ctx_functions ==>
+      ~MEM "runtime_begin" (fn_labels g)` by
+    (rpt strip_tac >>
+     qpat_assum `!g. MEM g _ ==> fn_shape_ok_at ShapeO2 g`
+       (drule_then assume_tac) >>
+     fs[fn_shape_ok_at_def, fn_labels_def, listTheory.MEM_MAP,
+          listTheory.EVERY_MEM, reserved_label_def] >> metis_tac[]) >>
+  fs[unit_wf_def, venom_wf_def] >>
+  qsuff_tac `F` >- simp[] >>
+  Cases_on `is_terminator inst.inst_opcode`
+  >- (drule_then strip_assume_tac venomFnInstsProofsTheory.fn_insts_mem_block >>
+      `wf_function fn` by metis_tac[] >>
+      `MEM "runtime_begin" (bb_succs bb)` by
+        (irule simplifyCfgReferencesTheory.bb_terminator_label_successor >>
+         fs[wf_function_def] >> qexists_tac `inst` >> simp[]) >>
+      fs[wf_function_def, fn_succs_closed_def] >> metis_tac[]) >>
+  Cases_on `inst.inst_opcode = PHI`
+  >- (`wf_ssa fn` by
+        (fs[codegen_ready_def, codegen_ready_fn_def, listTheory.EVERY_MEM, wf_ssa_def] >>
+         metis_tac[]) >>
+      drule_all o1MakeSsaStructuralShapeTheory.wf_ssa_phi_label_ref >> metis_tac[]) >>
+  Cases_on `inst.inst_opcode = INVOKE`
+  >- (`?l args. inst.inst_operands = Label l :: args /\
+               MEM l (ctx_fn_names out.po_unit.cu_context)` by
+        metis_tac[wf_invoke_targets_def] >>
+      `fn_shape_ok_at ShapeO2 fn` by metis_tac[] >>
+      `EVERY (\op. ~is_label_operand op) args` by
+        (qpat_assum `fn_shape_ok_at ShapeO2 fn`
+           (mp_tac o SIMP_RULE bool_ss [listTheory.EVERY_MEM] o last o
+            CONJUNCTS o REWRITE_RULE [fn_shape_ok_at_def]) >>
+         disch_then (qspec_then `inst` mp_tac) >> asm_rewrite_tac[] >>
+         disch_then (mp_tac o last o CONJUNCTS o
+           REWRITE_RULE [inst_shape_ok_at_def]) >>
+         simp[Once o2_label_positions_ok_def] >> simp[Once label_positions_ok_def]) >>
+      `~MEM (Label "runtime_begin") args` by
+        (qpat_assum `EVERY _ args`
+           (qspec_then `Label "runtime_begin"` mp_tac o
+            REWRITE_RULE [listTheory.EVERY_MEM]) >>
+         simp[stackPlanTypesTheory.is_label_operand_def]) >>
+      `l = "runtime_begin"` by fs[] >>
+      qpat_assum `MEM l (ctx_fn_names _)`
+        (qx_choose_then `callee` strip_assume_tac o
+         SIMP_RULE bool_ss [ctx_fn_names_def, listTheory.MEM_MAP]) >>
+      `fn_shape_ok_at ShapeO2 callee` by metis_tac[] >>
+      `fn_entry_label callee = SOME "runtime_begin"` by fs[fn_shape_ok_at_def] >>
+      `MEM "runtime_begin" (fn_labels callee)` by
+        (Cases_on `callee.fn_blocks` >> fs[fn_entry_label_def, entry_block_def, fn_labels_def]) >>
+      metis_tac[]) >>
+  `o2DataLabelRefs$inst_value_operands inst = inst.inst_operands` by
+    (qpat_assum `~is_terminator inst.inst_opcode` mp_tac >>
+     qpat_assum `inst.inst_opcode <> INVOKE` mp_tac >>
+     qpat_assum `inst.inst_opcode <> PHI` mp_tac >>
+     once_rewrite_tac[o2DataLabelRefsTheory.inst_value_operands_def] >>
+     Cases_on `inst.inst_opcode` >> simp_tac (srw_ss()) [is_terminator_def]) >>
+  qpat_assum `o2DataLabelRefs$unit_data_refs_ok out.po_unit`
+    (mp_tac o last o CONJUNCTS o REWRITE_RULE [o2DataLabelRefsTheory.unit_data_refs_ok_def]) >>
+  disch_then (qspecl_then [`fn`, `inst`, `"runtime_begin"`] mp_tac) >>
+  simp[]
 QED
 
 (* o1_pipeline_sym_unit_static_ok (e2eProducers), without the clause that the
