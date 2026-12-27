@@ -409,7 +409,36 @@ Theorem ao_image_terminator:
   ao_image fn D i j /\ is_terminator i.inst_opcode ==>
   j.inst_opcode = i.inst_opcode /\ get_successors j = get_successors i
 Proof
-  cheat
+  simp_tac bool_ss [ao_image_def] >>
+  disch_then (CONJUNCTS_THEN2 ASSUME_TAC (CONJUNCTS_THEN2
+    (CONJUNCTS_THEN2 ASSUME_TAC (CONJUNCTS_THEN2 ASSUME_TAC
+      (qx_choosel_then [`h`,`lbl`,`idx`,`fr`,`pre`,`post`]
+        (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC)))) ASSUME_TAC)) >>
+  qabbrev_tac `ts = ao_live_targets (dfg_build_function h)
+    (ao_compute_fn_iszero_targets ^offsets)` >>
+  qabbrev_tac `d = dfg_build_function
+    (ao_put pre.inst_id [ao_resolve_iszero_inst ts pre] h)` >>
+  qabbrev_tac `mid = LAST (ao_transform_inst d (range_analyze fn) lbl idx ts fr pre)` >>
+  `i.inst_opcode <> ADD /\ i.inst_opcode <> ISZERO /\ i.inst_opcode <> ASSERT /\
+   ~is_comparator i.inst_opcode` by
+    (qpat_assum `is_terminator i.inst_opcode` mp_tac >>
+     Cases_on `i.inst_opcode` >> fs[is_terminator_def,is_comparator_def]) >>
+  `pre = i` by
+    (qpat_x_assum `ao_flipped_reader fn D (ao_handle_offset_inst i) pre` mp_tac >>
+     simp[ao_handle_offset_inst_def]) >>
+  `mid = ao_resolve_iszero_inst ts i` by fs[Abbr `mid`,ao_transform_inst_control_owner] >>
+  `mid.inst_opcode = i.inst_opcode` by simp[ao_resolve_iszero_inst_fields] >>
+  `post = mid` by
+    (qpat_x_assum `ao_flipped_reader fn D mid post \/ _` mp_tac >> gvs[]) >>
+  `j = mid` by metis_tac[ao_post_flip_cmp_inst_operands] >>
+  `set ts SUBSET set (ao_compute_iszero_targets (fn_insts fn))` by
+    simp[Abbr `ts`,ao_compute_fn_iszero_targets_def,fn_insts_def,
+         algebraicOptMainShapeProofsTheory.ao_offset_blocks_insts,
+         algebraicOptChainProofsTheory.ao_compute_iszero_targets_offset,
+         algebraicOptChainProofsTheory.ao_live_targets_subset] >>
+  `!v chain op. ALOOKUP ts v = SOME chain /\ MEM op chain ==> ~is_label_operand op` by
+    metis_tac[algebraicOptMainShapeProofsTheory.ao_compute_iszero_targets_no_labels] >>
+  metis_tac[ao_resolve_iszero_inst_successors]
 QED
 
 Triviality comparator_not_pointer_preserving:
