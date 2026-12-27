@@ -4198,6 +4198,151 @@ Proof
   fs[stackPlanTypesTheory.is_label_operand_def]
 QED
 
+Triviality ao_matched_mul_output_ghosts:
+  i.inst_opcode = MUL /\
+  (i.inst_operands = [a;b] \/ i.inst_operands = [b;a]) /\
+  q.inst_opcode = MUL /\ q.inst_operands = [x;y] /\
+  j = ao_post_flip_inst (HD (ao_opt_muldiv q)) /\
+  (!w. x = Lit w ==> a = Lit w) /\ (!w. y = Lit w ==> b = Lit w) /\
+  (j.inst_opcode = MUL ==>
+    eval_operand x t = eval_operand a s /\ eval_operand y t = eval_operand b s) /\
+  (MEM x j.inst_operands ==> op_taint tn' x = op_taint tn a) /\
+  (MEM y j.inst_operands ==> op_taint tn' y = op_taint tn b) /\
+  (!op. MEM op j.inst_operands ==>
+    IS_SOME (eval_operand op t) /\ op_prov G' op = NONE) /\
+  taint_ok fn tn i s ==>
+  out_taint tn' j t = out_taint tn i s /\
+  out_prov PG' G' j t' = out_prov PG G i s'
+Proof
+  strip_tac >>
+  (`!op w. lit_eq op w <=> op = Lit w` by (Cases >> simp[lit_eq_def]) >>
+    Cases_on `x = Lit 0w \/ y = Lit 0w` >-
+      (`j = q with <|inst_opcode := ASSIGN; inst_operands := [Lit 0w]|>` by
+         (qpat_assum `j = _` mp_tac >> simp[algebraicOptDefsTheory.ao_opt_muldiv_def,
+          algebraicOptDefsTheory.ao_post_flip_inst_def]) >>
+       qpat_x_assum `j = ao_post_flip_inst _` (K ALL_TAC) >>
+       qpat_x_assum `j = q with <|inst_opcode := _; inst_operands := _|>` SUBST_ALL_TAC >>
+       gvs[out_taint_def, out_prov_def, first_prov_def, op_prov_def, op_taint_def, eval_operand_def]) >>
+    `x <> Lit 0w /\ y <> Lit 0w` by
+      (qpat_assum `~(_ \/ _)` mp_tac >> simp[DE_MORGAN_THM]) >>
+    Cases_on `y = Lit 1w` >-
+      (`j = q with <|inst_opcode := ASSIGN; inst_operands := [x]|>` by
+         (qpat_assum `j = _` mp_tac >> simp[algebraicOptDefsTheory.ao_opt_muldiv_def,
+          algebraicOptDefsTheory.ao_post_flip_inst_def]) >>
+       qpat_x_assum `j = ao_post_flip_inst _` (K ALL_TAC) >>
+       qpat_x_assum `j = q with <|inst_opcode := _; inst_operands := _|>` SUBST_ALL_TAC >>
+       fs[MEM] >> Cases_on `eval_operand x t` >>
+       fs[out_taint_def, out_prov_def, first_prov_def, op_taint_def, eval_operand_def]) >>
+    Cases_on `?w. y = Lit w /\ is_power_of_two w` >-
+      (qpat_x_assum `?w. y = Lit w /\ is_power_of_two w` strip_assume_tac >>
+       `w <> 0w /\ w <> 1w /\ b = Lit w` by fs[] >>
+       `j = q with <|inst_opcode := SHL; inst_operands := [Lit (word_log2 w); x]|>` by
+         (qpat_assum `j = _` mp_tac >> simp[algebraicOptDefsTheory.ao_opt_muldiv_def,
+          algebraicOptDefsTheory.ao_post_flip_inst_def]) >>
+       qpat_x_assum `j = ao_post_flip_inst _` (K ALL_TAC) >>
+       qpat_x_assum `j = q with <|inst_opcode := _; inst_operands := _|>` SUBST_ALL_TAC >>
+       `op_taint tn a = {}` by
+         (qpat_assum `taint_ok _ _ _ _` (mp_tac o cj 1 o PURE_REWRITE_RULE [taint_ok_def]) >>
+          disch_then (qspec_then `a` mp_tac) >>
+          fs[MEM, RIGHT_AND_OVER_OR, LEFT_AND_OVER_OR, EXISTS_OR_THM, op_taint_def, eval_operand_def]) >>
+       fs[MEM, out_taint_def, out_prov_def, op_taint_def, eval_operand_def,
+          ptrDisciplineEmptyTaintTheory.shift_taint_empty]) >>
+    `ao_opt_muldiv q = [q]` by
+      (Cases_on `y` >> fs[algebraicOptDefsTheory.ao_opt_muldiv_def]) >>
+    qpat_x_assum `j = _` SUBST_ALL_TAC >>
+    Cases_on `~is_lit_op x /\ is_lit_op y` >>
+    fs[algebraicOptDefsTheory.ao_post_flip_inst_def, out_prov_def, out_taint_def, UNION_COMM])
+QED
+
+Triviality ao_matched_shift_output_ghosts:
+  (opc = SHL \/ opc = SHR \/ opc = SAR) /\
+  i.inst_opcode = opc /\ q.inst_opcode = opc /\
+  i.inst_operands = [a;b] /\ q.inst_operands = [x;y] /\ j = HD (ao_opt_shift q) /\
+  (x = Lit 0w ==> a = Lit 0w) /\
+  (MEM x j.inst_operands ==> eval_operand x t = eval_operand a s) /\
+  op_taint tn' y = op_taint tn b /\
+  IS_SOME (eval_operand y t) /\ op_prov G' y = NONE /\
+  op_taint tn b SUBSET {k | k < 32} ==>
+  out_taint tn' j t = out_taint tn i s /\
+  out_prov PG' G' j t' = out_prov PG G i s'
+Proof
+  strip_tac >>
+  (`!op. lit_eq op 0w <=> op = Lit 0w` by (Cases >> simp[lit_eq_def]) >>
+   Cases_on `x = Lit 0w` >-
+     (`a = Lit 0w` by res_tac >>
+      qpat_x_assum `j = HD _` mp_tac >>
+      simp[algebraicOptDefsTheory.ao_opt_shift_def] >> disch_then SUBST_ALL_TAC >>
+      `!n. n < 32 /\ (?u v. u IN op_taint tn b /\ v < 8 /\
+        n = u + v DIV 8) <=> n IN op_taint tn b` by
+        (gen_tac >> eq_tac >> strip_tac >- fs[arithmeticTheory.LESS_DIV_EQ_ZERO] >>
+         `n < 32` by (qpat_assum `_ SUBSET _`
+           (qspec_then `n` mp_tac o REWRITE_RULE [SUBSET_DEF]) >> simp[]) >>
+         simp[] >> qexistsl_tac [`n`, `0`] >> simp[]) >>
+      `shift_taint opc 0 (op_taint tn b) = op_taint tn b` by
+        simp[shift_taint_def, EXTENSION] >>
+      Cases_on `eval_operand y t` >> gvs[out_taint_def, out_prov_def, first_prov_def, eval_operand_def]) >>
+   qpat_x_assum `j = HD _` mp_tac >>
+   simp[algebraicOptDefsTheory.ao_opt_shift_def] >> disch_then SUBST_ALL_TAC >>
+   fs[out_taint_def, out_prov_def])
+QED
+
+Triviality ao_matched_shl_output_ghosts:
+  i.inst_opcode = SHL /\ q.inst_opcode = SHL /\
+  i.inst_operands = [a;b] /\ q.inst_operands = [x;y] /\ j = HD (ao_opt_shift q) /\
+  (x = Lit 0w ==> a = Lit 0w) /\
+  (MEM x j.inst_operands ==> eval_operand x t = eval_operand a s) /\
+  op_taint tn' y = op_taint tn b /\
+  IS_SOME (eval_operand y t) /\ op_prov G' y = NONE /\
+  op_taint tn b SUBSET {k | k < 32} ==>
+  out_taint tn' j t = out_taint tn i s /\
+  out_prov PG' G' j t' = out_prov PG G i s'
+Proof
+  strip_tac >> irule ao_matched_shift_output_ghosts >> simp[] >>
+  qexistsl_tac [`q`, `x`, `y`] >> simp[]
+QED
+
+Triviality ao_matched_shr_output_ghosts:
+  i.inst_opcode = SHR /\ q.inst_opcode = SHR /\
+  i.inst_operands = [a;b] /\ q.inst_operands = [x;y] /\ j = HD (ao_opt_shift q) /\
+  (x = Lit 0w ==> a = Lit 0w) /\
+  (MEM x j.inst_operands ==> eval_operand x t = eval_operand a s) /\
+  op_taint tn' y = op_taint tn b /\
+  IS_SOME (eval_operand y t) /\ op_prov G' y = NONE /\
+  op_taint tn b SUBSET {k | k < 32} ==>
+  out_taint tn' j t = out_taint tn i s /\
+  out_prov PG' G' j t' = out_prov PG G i s'
+Proof
+  strip_tac >> irule ao_matched_shift_output_ghosts >> simp[] >>
+  qexistsl_tac [`q`, `x`, `y`] >> simp[]
+QED
+
+Triviality ao_matched_sar_output_ghosts:
+  i.inst_opcode = SAR /\ q.inst_opcode = SAR /\
+  i.inst_operands = [a;b] /\ q.inst_operands = [x;y] /\ j = HD (ao_opt_shift q) /\
+  (x = Lit 0w ==> a = Lit 0w) /\
+  (MEM x j.inst_operands ==> eval_operand x t = eval_operand a s) /\
+  op_taint tn' y = op_taint tn b /\
+  IS_SOME (eval_operand y t) /\ op_prov G' y = NONE /\
+  op_taint tn b SUBSET {k | k < 32} ==>
+  out_taint tn' j t = out_taint tn i s /\
+  out_prov PG' G' j t' = out_prov PG G i s'
+Proof
+  strip_tac >> irule ao_matched_shift_output_ghosts >> simp[] >>
+  qexistsl_tac [`q`, `x`, `y`] >> simp[]
+QED
+
+Theorem ao_matched_comparator_ghosts[local]:
+  ^ao_in /\ ^ao_pull_at /\ i'.inst_id = i.inst_id /\
+  ~is_terminator i'.inst_opcode /\ i'.inst_opcode <> INVOKE /\
+  step_inst fuel C' i' t = OK t' /\
+  active_inst fn' j' (t' with vs_inst_idx := SUC t.vs_inst_idx) /\
+  step_inst fuel0 C i s = OK s' /\ is_comparator i.inst_opcode ==>
+  keep2_ghosts fn fn' (step_prov PG G i s') (mode_step_taint F i s s' tn)
+    (step_prov PG' G' i' t') (mode_step_taint F i' t t' tn')
+Proof
+  cheat
+QED
+
 Theorem ao_matched_step_ghosts[local]:
   ^ao_in /\ ^ao_pull_at /\ i'.inst_id = i.inst_id /\
   ~is_terminator i'.inst_opcode /\ i'.inst_opcode <> INVOKE /\
