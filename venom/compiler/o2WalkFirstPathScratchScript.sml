@@ -686,7 +686,13 @@ Theorem o2_lowered_param_reach:
       k < LENGTH args /\ k IN ^lowered_w nm ==>
       inline_param_reach_ok ^lowered_pmap ^lowered_w fn (EL k args)
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  drule_all o2_lowered_cut_param_reach >> strip_tac >>
+  `!op. inline_param_reach_ok ^lowered_pmap ^lowered_write_rounds fn op ==>
+        inline_param_reach_ok ^lowered_pmap ^lowered_w fn op` by
+    (Cases >> simp[functionInlinerPtrCheckTheory.inline_param_reach_ok_def,
+                   IN_INTER] >> metis_tac[]) >>
+  conj_tac >> rpt strip_tac >> fs[IN_INTER] >> metis_tac[]
 QED
 
 (* ===== Position 1: SimplifyCFG ===== *)
