@@ -15,7 +15,7 @@ Ancestors
   e2eEntry stackPlanGen unitMemInv unitTransformDefs lowerDloadDefs
   venomCompilerWf codegenEntryRel contextCodegenRel frameRel
   o2StaticHeadlineStatements contextPlanLayoutProps passSimulationDefs
-  codegenTopsAtShapeScratch
+  codegenTopsAtShapeScratch linkedCompilePhases o2EntryProjection
 
 Libs o2IdleFwdDriverTermsLib
 
@@ -37,7 +37,14 @@ Theorem compile_vyper_o2_mods_success_phases_idle_fwd:
     deploy_out.po_final_assembly = rpolicy.rpol_final_assembly /\
     finalize_codegen fin rpolicy deploy_out.po_unit = SOME deploy_bc
 Proof
-  cheat
+  rw[compile_vyper_o2_mods_def] >>
+  drule_then strip_assume_tac compile_vyper_with_mods_success_phases >>
+  rename1 `lower_vyper_runtime_unit_mods _ _ _ = SOME runtime_unit` >>
+  rename1 `o2_unit_pipeline rpolicy runtime_unit = SOME runtime_out` >>
+  qpat_assum `o2_unit_pipeline rpolicy runtime_unit = SOME runtime_out`
+    (assume_tac o cj 1 o MATCH_MP o2_unit_pipeline_success) >>
+  qexistsl_tac [`rpolicy`, `runtime_unit`, `runtime_out`, `deploy_unit`, `deploy_out`] >>
+  asm_rewrite_tac[]
 QED
 
 val rejected_inputs = ``
