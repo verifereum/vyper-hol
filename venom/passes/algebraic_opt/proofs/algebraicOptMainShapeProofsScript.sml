@@ -73,7 +73,7 @@ QED
 (* A property of single instructions that the rewrite and the flip keep is kept
    by a visit and by the fold.  Nothing is asked of the ids: an instruction
    that shares an id is rewritten or flipped with it, and P survives that. *)
-Theorem ao_transform_insts_supply_every:
+Theorem ao_transform_insts_supply_every[local]:
   (!i d d1 lbl idx s0 fr s1.
      P i /\ ao_alloc_fresh s0 = (fr,s1) ==>
      EVERY P (ao_transform_inst d ra lbl idx (ao_live_targets d1 targets) fr i)) /\
@@ -96,8 +96,7 @@ Proof
   `EVERY P out` by (fs[Abbr `out`, Abbr `live`] >> drule venomInstTheory.FIND_MEM >> fs[EVERY_MEM] >> metis_tac[]) >>
   `fn_insts (ao_put p2 out fn) =
      FLAT (MAP (\j. if j.inst_id = p2 then out else [j]) (fn_insts fn))` by
-    simp[ao_put_def, fn_insts_def, venomFnInstsProofsTheory.fn_insts_blocks_flat, MAP_MAP_o,
-         combinTheory.o_DEF, MAP_FLAT, rich_listTheory.FLAT_FLAT] >>
+    simp[ao_put_fn_insts] >>
   `EVERY P (fn_insts (ao_put p2 out fn))` by
     (simp[EVERY_FLAT, EVERY_MAP] >> ONCE_REWRITE_TAC[EVERY_MEM] >> rpt strip_tac >> simp[] >> IF_CASES_TAC >> fs[EVERY_MEM]) >>
   Cases_on `~is_comparator i.inst_opcode` >-

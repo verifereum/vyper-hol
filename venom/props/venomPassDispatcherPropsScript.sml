@@ -79,19 +79,6 @@ Proof
        venomInstTheory.fn_insts_def, sue_blocks_invoke_labels_eq_scan]
 QED
 
-Triviality mem2var_supply_updates_blocks:
-  mem2varDefs$m2v_transform_function_supply s fn = SOME (out,s') ==>
-  ?bbs. out = fn with fn_blocks := bbs
-Proof
-  simp[mem2varDefsTheory.m2v_transform_function_supply_def,
-       mem2varDefsTheory.m2v_transform_function_supply_checked_def,
-       mem2varDefsTheory.m2v_transform_function_supply_raw_def,
-       LET_THM] >>
-  Cases_on `mem2varDefs$m2v_rewrite_blocks_supply
-             (mem2varDefs$m2v_promo_list fn) s fn.fn_blocks` >>
-  simp[AllCaseEqs()] >> metis_tac[]
-QED
-
 Theorem remove_unused_iterate_blocks:
   !fn out. removeUnusedDefs$remove_unused_iterate fn = SOME out ==>
     out = fn with fn_blocks := out.fn_blocks

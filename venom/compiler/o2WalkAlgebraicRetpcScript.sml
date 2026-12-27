@@ -512,8 +512,7 @@ Proof
          qabbrev_tac `out = ao_transform_inst d ra p0 p1 live fr i` >>
          qabbrev_tac `put = ao_put p2 out g` >>
          `fn_insts put = FLAT (MAP (\j. if j.inst_id = p2 then out else [j]) (fn_insts g))` by
-           simp[Abbr `put`, ao_put_def, fn_insts_def, venomFnInstsProofsTheory.fn_insts_blocks_flat,
-             MAP_MAP_o, combinTheory.o_DEF, MAP_FLAT, rich_listTheory.FLAT_FLAT] >>
+           simp[Abbr `put`, ao_put_fn_insts] >>
          `fn_inst_ids_distinct put /\ set out SUBSET set (fn_insts put)` by
            (simp[Abbr `put`, SUBSET_DEF, MEM_FLAT, MEM_MAP] >> conj_tac
             >- (irule ao_put_ids_distinct >> drule ao_alloc_fresh_props >> strip_tac >>
