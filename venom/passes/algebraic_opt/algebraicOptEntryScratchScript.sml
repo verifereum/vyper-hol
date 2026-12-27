@@ -19,6 +19,7 @@ Ancestors
   venomInstructionLookup stateFrame passTransform passTransformProofs
   algebraicOptRelationProofs venomExecProofs algebraicOptOffsetProofs
   algebraicOptComposeProofs algebraicOptFoldStepScratch
+  o2ScfgOpcodeAbsenceAlgebraic
   list rich_list pred_set alist
 
 Triviality ao_call_event_prefix:
@@ -466,6 +467,20 @@ Proof
   metis_tac[ao_transform_inst_added_step_off_ordered]
 QED
 
+Overload ao_residual_site[local] =
+  ``\opc. ~MEM opc
+    [SHL; SHR; SAR; SIGNEXTEND; Exp; ADD; SUB; XOR; AND; MUL;
+     Div; SDIV; Mod; SMOD; OR; EQ; GT; LT; SGT; SLT; ISZERO; BALANCE; EXTCODESIZE;
+     ASSERT]``
+
+Triviality ao_join_site_rows:
+  ((!i j. P i /\ Q j /\ R i j /\ A i j ==> C i j) /\
+   (!i j. P i /\ Q j /\ R i j /\ B i j ==> C i j) /\ D) <=>
+  ((!i j. P i /\ Q j /\ R i j /\ (A i j \/ B i j) ==> C i j) /\ D)
+Proof
+  metis_tac[]
+QED
+
 (* What the fold keeps of the call and gas sites of f0, by instruction id.  It
    names no chunk: the texts below read the chunks off ao_place_inv. *)
 Overload ao_event_sites =
@@ -475,8 +490,13 @@ Overload ao_event_sites =
          f0 becomes one *)
       (!i j. MEM i (fn_insts f0) /\ MEM j (fn_insts g) /\
              j.inst_id = i.inst_id /\
-             (i.inst_opcode = GAS \/ i.inst_opcode = INVOKE \/
-              j.inst_opcode = GAS \/ j.inst_opcode = INVOKE) ==>
+             (MEM i.inst_opcode [GAS; INVOKE; DJMP] \/
+              MEM j.inst_opcode [GAS; INVOKE; DJMP]) ==>
+         j = i \/
+         ?dfg. j = ao_resolve_iszero_inst
+                     (ao_live_targets dfg (ao_compute_fn_iszero_targets f0)) i) /\
+      (!i j. MEM i (fn_insts f0) /\ MEM j (fn_insts g) /\
+             j.inst_id = i.inst_id /\ ao_residual_site i.inst_opcode ==>
          j = i \/
          ?dfg. j = ao_resolve_iszero_inst
                      (ao_live_targets dfg (ao_compute_fn_iszero_targets f0)) i) /\
@@ -576,8 +596,9 @@ Triviality ao_waiting_event_owner:
   MEM inst (fn_insts g) /\ inst.inst_id = src.inst_id ==>
   (inst = src \/
    (EVERY (\op. !l. op <> Label l) inst.inst_operands /\
-    src.inst_opcode <> GAS /\ src.inst_opcode <> INVOKE /\
-    inst.inst_opcode <> GAS /\ inst.inst_opcode <> INVOKE))
+    ~MEM src.inst_opcode [GAS; INVOKE; DJMP] /\
+    ~MEM inst.inst_opcode [GAS; INVOKE; DJMP] /\
+    ~ao_residual_site src.inst_opcode))
 Proof
   strip_tac >>
   qpat_x_assum `ao_place_inv _ _ _ _ _ _ _ _`
@@ -644,6 +665,24 @@ Proof
   metis_tac[ao_transform_inst_residual_singleton, ao_resolve_iszero_inst_fields, MEM]
 QED
 
+Triviality ao_transform_site_origin:
+  MEM j (ao_transform_inst dfg ra lbl idx live fr i) /\
+  (MEM i.inst_opcode [GAS; INVOKE; DJMP] \/
+   MEM j.inst_opcode [GAS; INVOKE; DJMP] \/ ao_residual_site i.inst_opcode) ==>
+  j = ao_resolve_iszero_inst live i
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  Cases_on `MEM i.inst_opcode [GAS; INVOKE; DJMP] \/ ao_residual_site i.inst_opcode`
+  >- (qpat_x_assum `MEM j (ao_transform_inst _ _ _ _ _ _ _)` mp_tac >>
+      fs[ao_transform_inst_residual_singleton]) >>
+  `j.inst_opcode <> GAS /\ j.inst_opcode <> INVOKE` by
+    (mp_tac (Q.INST [`inst` |-> `i`, `targets` |-> `live`] ao_main_chunk_quiet) >>
+     fs[EVERY_MEM] >> disch_then (qspec_then `j` mp_tac) >> simp[]) >>
+  mp_tac (Q.INST [`excluded` |-> `DJMP`, `targets` |-> `live`]
+     transform_inst_opcode_absence) >>
+  fs[EVERY_MEM] >> disch_then (qspec_then `j` mp_tac) >> fs[]
+QED
+
 Triviality ao_visit_event_sites_ordinary:
   wf_ssa f0 /\
   ao_place_inv ctx f0 s0 truthy flipped ((lbl,idx,id)::rest) g supply /\
@@ -663,8 +702,9 @@ Proof
     metis_tac[ao_places_ids, MEM_MAP] >>
   Q.SUBGOAL_THEN `inst = src \/
     (EVERY (\op. !l. op <> Label l) inst.inst_operands /\
-     src.inst_opcode <> GAS /\ src.inst_opcode <> INVOKE /\
-     inst.inst_opcode <> GAS /\ inst.inst_opcode <> INVOKE)` ASSUME_TAC
+     ~MEM src.inst_opcode [GAS; INVOKE; DJMP] /\
+     ~MEM inst.inst_opcode [GAS; INVOKE; DJMP] /\
+     ~ao_residual_site src.inst_opcode)` ASSUME_TAC
   >-
     (irule ao_waiting_event_owner >> simp[] >>
      qexistsl_tac [`ctx`, `f0`, `flipped`, `g`, `(lbl,idx,id)::rest`,
@@ -710,7 +750,7 @@ Proof
      fs[Abbr `targets`, ao_compute_fn_iszero_targets_def] >>
      metis_tac[ao_compute_iszero_targets_no_labels, pred_setTheory.SUBSET_REFL]) >>
   BETA_TAC >> conj_tac >- simp[ao_put_def] >>
-  conj_tac
+  ho_match_mp_tac (iffRL ao_join_site_rows) >> conj_tac
   >- (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
       Q.SUBGOAL_THEN `MEM j (fn_insts g) \/ MEM j out` ASSUME_TAC >- metis_tac[] >>
       Cases_on `MEM j (fn_insts g)` >- metis_tac[] >>
@@ -720,38 +760,24 @@ Proof
              `supply.irs_next_inst <= j.inst_id /\ i.inst_id < supply.irs_next_inst` by metis_tac[] >>
              fs[]) >>
          metis_tac[venomInstIdsPropsTheory.fn_inst_ids_distinct_inj]) >>
-      Q.SUBGOAL_THEN `inst.inst_opcode = GAS \/ inst.inst_opcode = INVOKE` ASSUME_TAC
-      >-
-        (CCONTR_TAC >>
-         `j.inst_opcode <> GAS /\ j.inst_opcode <> INVOKE` by
-           (mp_tac (Q.INST [`inst` |-> `inst`, `targets` |-> `live`, `dfg` |-> `dfg`,
-                            `ra` |-> `ra`, `lbl` |-> `lbl`, `idx` |-> `idx`, `fr` |-> `fr`] ao_main_chunk_quiet) >>
-            simp[GSYM markerTheory.Abbrev_def, EVERY_MEM] >> metis_tac[]) >>
-         fs[] >> metis_tac[]) >>
-      `inst = src` by metis_tac[] >>
-      `out = [ao_resolve_iszero_inst live inst]` by
-        (qpat_assum `inst.inst_opcode = GAS \/ _` strip_assume_tac >>
-         simp[Abbr `out`, ao_transform_inst_residual_singleton]) >>
+      `j = ao_resolve_iszero_inst live inst` by
+        (irule ao_transform_site_origin >> asm_simp_tac bool_ss [GSYM markerTheory.Abbrev_def] >> metis_tac[]) >>
+      `inst = src` by metis_tac[ao_resolve_iszero_inst_fields] >>
       fs[Abbr `live`, Abbr `targets`] >> metis_tac[]) >>
   gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   Q.SUBGOAL_THEN `MEM j (fn_insts g) \/ MEM j out` ASSUME_TAC >- metis_tac[] >>
   Cases_on `MEM j (fn_insts g)` >- metis_tac[] >>
   `MEM j out` by metis_tac[] >>
   `j.inst_id <> inst.inst_id` by metis_tac[MEM_MAP] >>
-  `inst.inst_opcode <> GAS /\ inst.inst_opcode <> INVOKE` by
-    (CCONTR_TAC >>
-     `out = [ao_resolve_iszero_inst live inst]` by
-       (fs[] >> simp[Abbr `out`, ao_transform_inst_residual_singleton]) >>
-     gvs[ao_resolve_iszero_inst_fields]) >>
-  `MEM j (ao_transform_inst dfg ra lbl idx live fr inst)` by metis_tac[markerTheory.Abbrev_def] >>
-  `EVERY (\m. m.inst_opcode <> GAS /\ m.inst_opcode <> INVOKE)
-    (ao_transform_inst dfg ra lbl idx live fr inst)` by simp[ao_main_chunk_quiet] >>
-  qpat_x_assum `EVERY _ (ao_transform_inst _ _ _ _ _ _ _)`
-    (mp_tac o SIMP_RULE (srw_ss()) [EVERY_MEM]) >>
-  disch_then (qspec_then `j` mp_tac) >> simp[] >> strip_tac >>
+  `MEM j (ao_transform_inst dfg ra lbl idx live fr inst)` by
+    metis_tac[markerTheory.Abbrev_def] >>
+  `~MEM j.inst_opcode [GAS; INVOKE; DJMP]` by
+    (strip_tac >>
+     `j = ao_resolve_iszero_inst live inst` by metis_tac[ao_transform_site_origin] >>
+     metis_tac[ao_resolve_iszero_inst_fields]) >>
   `EVERY (\op. !l. op <> Label l) j.inst_operands` by
     (drule_all ao_event_added_label_free >> simp[]) >>
-  simp[] >> rpt gen_tac >> strip_tac >>
+  fs[] >> rpt gen_tac >> strip_tac >>
   drule_all ao_transform_inst_added_step >> simp[]
 QED
 
@@ -806,10 +832,13 @@ Proof
   `MEM id (MAP (SND o SND) (ao_places f0))` by simp[MAP_APPEND] >>
   `?src. MEM src (fn_insts f0) /\ src.inst_id = id` by metis_tac[ao_places_ids, MEM_MAP] >>
   Q.SUBGOAL_THEN `inst = src \/ EVERY (\op. !l. op <> Label l) inst.inst_operands /\
-    src.inst_opcode <> GAS /\ src.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS /\ inst.inst_opcode <> INVOKE` ASSUME_TAC
+    ~MEM src.inst_opcode [GAS; INVOKE; DJMP] /\
+    ~MEM inst.inst_opcode [GAS; INVOKE; DJMP] /\
+    ~ao_residual_site src.inst_opcode` ASSUME_TAC
   >- (irule ao_waiting_event_owner >> simp[] >> qexistsl_tac [`ctx`, `f0`, `flipped`, `g`, `(lbl,idx,id)::rest`, `s0`, `supply`, `truthy`] >> simp[]) >>
   `inst.inst_opcode <> GAS /\ inst.inst_opcode <> INVOKE` by fs[is_comparator_def] >>
   BETA_TAC >> conj_tac >- (drule algebraicOptSsaCmpProofsTheory.ao_cmp_flip_function_supply_fields >> strip_tac >> simp[ao_put_def]) >>
+  ho_match_mp_tac (iffRL ao_join_site_rows) >>
   (* Track existing sites by ID before treating the inserted instructions. *)
   (* Row 4: each output keeps the visit ID or uses a fresh ID. *)
   `!m. MEM m out ==> m.inst_id = id \/ supply.irs_next_inst <= m.inst_id` by
@@ -826,42 +855,57 @@ Proof
   conj_tac
   >- (
     (* Row 6: follow each source ID back through the flip. *)
+    `~MEM inst.inst_opcode [GAS; INVOKE; DJMP] /\ ~ao_residual_site inst.inst_opcode`
+      by fs[is_comparator_def] >>
     `!i j. MEM i (fn_insts f0) /\ MEM j (fn_insts g') /\ j.inst_id = i.inst_id ==>
        ?m. MEM m (fn_insts (ao_put id out g)) /\ m.inst_id = j.inst_id /\
-           (j = m \/ m.inst_opcode <> GAS /\ m.inst_opcode <> INVOKE /\
-                      j.inst_opcode <> GAS /\ j.inst_opcode <> INVOKE)` by
+           (j = m \/ ~MEM m.inst_opcode [GAS; INVOKE; DJMP] /\
+                      ~MEM j.inst_opcode [GAS; INVOKE; DJMP] /\
+                      ~ao_residual_site m.inst_opcode)` by
       (rpt strip_tac >> `j.inst_id < s1.irs_next_inst` by metis_tac[] >>
-       mp_tac (Q.INST [`g` |-> `ao_put id out g`, `supply` |-> `s1`] ao_cmp_flip_kept_sites) >> simp[]) >>
+       mp_tac (Q.INST [`g` |-> `ao_put id out g`, `supply` |-> `s1`] ao_cmp_flip_kept_sites) >>
+       asm_simp_tac bool_ss [] >>
+       disch_then (qx_choose_then `m` (map_every assume_tac o CONJUNCTS)) >>
+       qexists_tac `m` >> asm_simp_tac bool_ss [] >>
+       qpat_x_assum `j = m \/ _` mp_tac >>
+       POP_ASSUM_LIST (K ALL_TAC) >>
+       simp[is_comparator_def] >> metis_tac[]) >>
     (* Row 7: an output at a source ID is quiet. *)
-    `!i m. MEM i (fn_insts f0) /\ MEM m out /\ m.inst_id = i.inst_id ==>
-           m.inst_opcode <> GAS /\ m.inst_opcode <> INVOKE` by
-      (mp_tac (Q.INST [`targets` |-> `live`] ao_main_chunk_quiet) >> simp[GSYM markerTheory.Abbrev_def, EVERY_MEM] >> metis_tac[]) >>
+    `!m. MEM m out ==> ~MEM m.inst_opcode [GAS; INVOKE; DJMP]` by
+      (rpt strip_tac >> `m = ao_resolve_iszero_inst live inst` by
+         metis_tac[ao_transform_site_origin, markerTheory.Abbrev_def] >>
+       metis_tac[ao_resolve_iszero_inst_fields]) >>
     (* Row 8: the source instruction at the visit ID is quiet. *)
     `!i. MEM i (fn_insts f0) /\ i.inst_id = id ==>
-         i.inst_opcode <> GAS /\ i.inst_opcode <> INVOKE` by
+         ~MEM i.inst_opcode [GAS; INVOKE; DJMP] /\ ~ao_residual_site i.inst_opcode` by
       metis_tac[venomInstIdsPropsTheory.fn_inst_ids_distinct_inj] >>
     (* Row 9: the old site clause applies to a member retained from g. *)
     `!i j m. MEM i (fn_insts f0) /\ MEM m (fn_insts g) /\ m.inst_id = i.inst_id /\
-       (j = m \/ m.inst_opcode <> GAS /\ m.inst_opcode <> INVOKE /\
-                 j.inst_opcode <> GAS /\ j.inst_opcode <> INVOKE) /\
-       (i.inst_opcode = GAS \/ i.inst_opcode = INVOKE \/
-        j.inst_opcode = GAS \/ j.inst_opcode = INVOKE) ==>
+       (j = m \/ ~MEM m.inst_opcode [GAS; INVOKE; DJMP] /\
+                 ~MEM j.inst_opcode [GAS; INVOKE; DJMP] /\
+                 ~ao_residual_site m.inst_opcode) /\
+       (MEM i.inst_opcode [GAS; INVOKE; DJMP] \/
+        MEM j.inst_opcode [GAS; INVOKE; DJMP] \/ ao_residual_site i.inst_opcode) ==>
        j = i \/ ?d. j = ao_resolve_iszero_inst (ao_live_targets d targets) i` by
       (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
        Cases_on `j = m` >- metis_tac[] >>
        `m = i \/ ?d. m = ao_resolve_iszero_inst (ao_live_targets d targets) i` by metis_tac[] >>
        metis_tac[ao_resolve_iszero_inst_fields]) >>
     rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-    qpat_assum `!i j. _ ==> ?m. _` (qspecl_then [`i`, `j`] mp_tac) >> simp[] >>
+    qpat_assum `!i j. _ ==> ?m. _` (qspecl_then [`i`, `j`] mp_tac) >>
+    asm_simp_tac bool_ss [] >>
     disch_then (qx_choose_then `m` (map_every assume_tac o CONJUNCTS)) >>
     Q.SUBGOAL_THEN `MEM m (fn_insts g) \/ MEM m out` ASSUME_TAC >- metis_tac[] >>
-    Cases_on `MEM m (fn_insts g)` >- metis_tac[] >>
+    Cases_on `MEM m (fn_insts g)`
+    >- (qpat_assum `!i j m. _ ==> _` (qspecl_then [`i`, `j`, `m`] mp_tac) >>
+        asm_simp_tac bool_ss [DISJ_ASSOC] >> metis_tac[]) >>
     `i.inst_id = id` by metis_tac[arithmeticTheory.NOT_LESS_EQUAL] >>
     metis_tac[]) >>
   (* Row 15: the visited instruction meets the label premise. *)
   Q.SUBGOAL_THEN
     `o2_label_positions_ok inst \/ EVERY (\op. !l. op <> Label l) inst.inst_operands`
     ASSUME_TAC >- metis_tac[EVERY_MEM] >>
+  qpat_x_assum `inst = src \/ _` kall_tac >>
   (* Row 16: live chains contain no label operands. *)
   `!v chn op. ALOOKUP live v = SOME chn /\ MEM op chn ==> ~is_label_operand op` by
     (rpt strip_tac >>
@@ -1234,7 +1278,7 @@ Proof
      simp[DISJOINT_DEF, EXTENSION] >> rpt strip_tac >>
      rename1 `MEM v m.inst_outputs` >> CCONTR_TAC >> fs[] >>
      `MEM v i.inst_outputs` by
-       (qpat_assum `ao_place _ _ _ _ _ _ _` (mp_tac o cj 7 o REWRITE_RULE [ao_place_def]) >>
+       (qpat_assum `ao_place _ _ _ _ _ _ _` (mp_tac o cj 8 o REWRITE_RULE [ao_place_def]) >>
         disch_then (qspecl_then [`m`, `v`] mp_tac) >> simp[]) >>
      qpat_assum `ao_place_inv _ _ _ _ _ _ _ _` (assume_tac o cj 4 o REWRITE_RULE [ao_place_inv_def]) >>
      `m = j` by
@@ -1306,7 +1350,7 @@ Proof
                j.inst_opcode = GAS \/ j.inst_opcode = INVOKE`
      >- (`MEM j (fn_insts g)` by metis_tac[MEM, MEM_APPEND] >>
          `j = i \/ ?dfg. j = ao_resolve_iszero_inst
-           (ao_live_targets dfg (ao_compute_fn_iszero_targets f0)) i` by metis_tac[] >>
+           (ao_live_targets dfg (ao_compute_fn_iszero_targets f0)) i` by metis_tac[MEM] >>
          `j.inst_opcode = i.inst_opcode` by metis_tac[ao_resolve_iszero_inst_fields] >>
          `ao_same_frame s u` by metis_tac[ao_entry_frame_trans] >>
          `ao_fold_shape f0 s0 (truthy UNION flipped) rest g supply` by fs[ao_place_inv_def] >>

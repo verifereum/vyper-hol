@@ -313,6 +313,7 @@ Definition ao_place_def:
        LENGTH chunk = 1 /\ get_successors (HD chunk) = get_successors i) /\
     (?j. MEM j chunk /\ j.inst_id = i.inst_id /\
          j.inst_outputs = i.inst_outputs) /\
+    (LAST chunk).inst_id = i.inst_id /\
     (!j x. MEM j chunk /\ MEM x j.inst_outputs ==>
        MEM x i.inst_outputs \/ ~MEM x (fn_ir_vars f0)) /\
     (!m. m < LENGTH chunk ==>
@@ -360,6 +361,7 @@ Definition ao_place_inv_def:
     (* a flipped variable is the output of a comparator already visited *)
     (!x. x IN flipped ==>
        ?i. MEM i (fn_insts f0) /\ MEM x i.inst_outputs /\
+           is_comparator i.inst_opcode /\
            ~MEM i.inst_id (MAP (SND o SND) rest)) /\
     (* the root of a chain still live in g, which its first ISZERO reads, is
        zero in g's run exactly when it is in f0's *)
@@ -665,6 +667,17 @@ Proof
      metis_tac[algebraicOptShapeProofsTheory.ao_resolve_dret_shape]) >>
   simp_tac (srw_ss()) [inst_wf_def, ao_resolve_iszero_inst_def] >> Cases_on `inst.inst_opcode` >> fs[] >>
   rpt strip_tac >> fs[ao_resolve_iszero_op_def] >> metis_tac[]
+QED
+
+Triviality ao_rewrite_layout_last_id:
+  ao_rewrite_layout i fr out ==> (LAST out).inst_id = i.inst_id
+Proof
+  strip_tac >> `out <> []` by (strip_tac >> gvs[ao_rewrite_layout_def]) >>
+  qpat_x_assum `ao_rewrite_layout _ _ _`
+    (strip_assume_tac o PURE_REWRITE_RULE [ao_rewrite_layout_def]) >>
+  qpat_x_assum `MAP _ _ = _`
+    (mp_tac o AP_TERM ``LAST : (num # string list) list -> num # string list``) >>
+  simp[]
 QED
 
 (* Two clauses of ao_place for what the transform emits, at any opcode: the
@@ -2532,6 +2545,7 @@ Proof
      simp[SUBSET_DEF, MEM_FLAT, MEM_MAP, PULL_EXISTS] >> metis_tac[]) >>
   `?j. MEM j out /\ j.inst_id = i.inst_id /\ j.inst_outputs = i.inst_outputs` by
     (qunabbrev_tac `out` >> irule ao_transform_inst_owner >> metis_tac[]) >>
+  `(LAST out).inst_id = i.inst_id` by metis_tac[ao_rewrite_layout_last_id] >>
   `!u. MEM u out ==> u.inst_opcode <> ADDRESS /\
        !w x. u.inst_opcode = SIGNEXTEND /\ u.inst_operands = [Lit w; x] ==>
          i.inst_opcode = SIGNEXTEND /\ ?y. i.inst_operands = [Lit w; y]` by
@@ -2679,11 +2693,9 @@ Proof
     (conj_tac >- (simp[fn_ir_vars_member] >> qexistsl_tac [`bb`,`i`] >>
          qpat_assum `i.inst_outputs = [x]` (fn th => PURE_REWRITE_TAC [th]) >> simp[]) >>
      strip_tac >>
-     Q.X_CHOOSE_THEN `owner:instruction` strip_assume_tac
-       (MATCH_MP (ASSUME ``!z. z IN flipped ==>
-          ?owner. MEM owner (fn_insts f0) /\ MEM z owner.inst_outputs /\
-            ~MEM owner.inst_id (MAP (SND o SND) ((bb.bb_label,idx:num,i.inst_id)::rest))``)
-        (ASSUME ``(x:string) IN flipped``)) >>
+     qpat_assum `!z. z IN flipped ==> ?owner. _`
+       (qx_choose_then `owner` strip_assume_tac o
+        (fn th => MATCH_MP th (ASSUME ``(x:string) IN flipped``))) >>
      `owner = i` by
        (`MEM x i.inst_outputs` by simp_tac (srw_ss()) [ASSUME ``i.inst_outputs = [x]``] >>
         qpat_assum `wf_ssa f0` (assume_tac o CONJUNCT1 o REWRITE_RULE [wf_ssa_def]) >>
@@ -2805,6 +2817,9 @@ Proof
   >~ [`?j. MEM j out /\ j.inst_id = i.inst_id /\ j.inst_outputs = i.inst_outputs`] >-
     (simp_tac bool_ss [Abbr `out`] >> irule ao_transform_inst_owner >>
      qexistsl_tac [`supply`, `supply'`] >> first_assum ACCEPT_TAC)
+  >~ [`(LAST out).inst_id = i.inst_id`] >-
+    (irule ao_rewrite_layout_last_id >>
+     qexists_tac `fr` >> simp[Abbr `out`, ao_transform_inst_layout])
   >~ [`(EL _ out).inst_opcode = PHI`] >-
     (mp_tac (Q.INST [`f0` |-> `f0`, `bb` |-> `bb`, `idx` |-> `idx`, `i` |-> `i`,
        `live` |-> `live`, `dfg0` |-> `dfg0`, `dfg` |-> `dfg`, `ra` |-> `ra`,
@@ -2976,7 +2991,7 @@ Resume ao_resolve_step[singleton]:
      x NOTIN flipped /\ (~is_truthy_inst i.inst_opcode ==> x NOTIN truthy)` by
     (suspend "reads") >>
   `ao_place ctx f0 s0 (ao_value_rel truthy flipped) bb i [inst]` by
-    (simp_tac (srw_ss()) [ao_place_def, AllCaseEqs()] >>
+    (simp_tac (srw_ss()) [ao_place_def, AllCaseEqs(), ao_resolve_iszero_inst_fields] >>
      asm_simp_tac bool_ss [] >> rpt conj_tac
      >- suspend "available"
      >- suspend "signextend"
@@ -2984,7 +2999,7 @@ Resume ao_resolve_step[singleton]:
   suspend "put"
 QED
 Resume ao_resolve_step[available]:
-  qpat_assum `ao_place _ _ _ _ bb i _` (mp_tac o cj 8 o REWRITE_RULE [ao_place_def]) >>
+  qpat_assum `ao_place _ _ _ _ bb i _` (mp_tac o cj 9 o REWRITE_RULE [ao_place_def]) >>
   Cases_on `i.inst_opcode = PHI` >> simp[MEM_MAP] >> strip_tac
   >- (simp_tac bool_ss [Abbr `live`] >> irule ao_live_resolved_phi_edges >> simp[]) >>
   rpt strip_tac >> irule ao_live_resolved_available >> simp[] >>
@@ -3210,7 +3225,8 @@ QED
 
 (* The flip replaces the function's blocks and no other field. *)
 (* A member of the flip's output whose id is older than the supply is the
-   input's member of that id, or both are neither GAS nor INVOKE. *)
+   input's member of that id, or a changed comparator, ISZERO or ASSERT
+   with neither instruction at a GAS, INVOKE or DJMP site. *)
 Theorem ao_cmp_flip_kept_sites:
   fn_inst_ids_distinct g /\ set out SUBSET set (fn_insts g) /\
   ao_cmp_flip_function_supply (dfg_build_function g) supply out g =
@@ -3218,8 +3234,10 @@ Theorem ao_cmp_flip_kept_sites:
   MEM j (fn_insts g') /\ j.inst_id < supply.irs_next_inst ==>
   ?k. MEM k (fn_insts g) /\ k.inst_id = j.inst_id /\
       (j = k \/
-       k.inst_opcode <> GAS /\ k.inst_opcode <> INVOKE /\
-       j.inst_opcode <> GAS /\ j.inst_opcode <> INVOKE)
+       ~MEM k.inst_opcode [GAS; INVOKE; DJMP] /\
+       ~MEM j.inst_opcode [GAS; INVOKE; DJMP] /\
+       (is_comparator k.inst_opcode \/ k.inst_opcode = ISZERO \/
+        k.inst_opcode = ASSERT))
 Proof
   simp[ao_cmp_flip_function_supply_def, LET_THM] >> pairarg_tac >> simp[] >>
   IF_CASES_TAC >- (strip_tac >> fs[] >> qexists_tac `j` >> simp[]) >>
@@ -3794,7 +3812,8 @@ QED
 Theorem ao_cmp_flip_inv_clauses:
   wf_function f0 /\ wf_ssa f0 /\ fn_inst_wf f0 /\ all_reachable f0 /\
   ao_place_inv ctx f0 s0 truthy flipped rest g supply /\
-  MEM i (fn_insts f0) /\ ~MEM i.inst_id (MAP (SND o SND) rest) /\
+  MEM i (fn_insts f0) /\ is_comparator i.inst_opcode /\
+  ~MEM i.inst_id (MAP (SND o SND) rest) /\
   DISJOINT (set i.inst_outputs) flipped /\
   set out SUBSET set (fn_insts g) /\
   (!u. MEM u out /\ is_comparator u.inst_opcode ==> u.inst_id = i.inst_id) /\
@@ -3805,6 +3824,7 @@ Theorem ao_cmp_flip_inv_clauses:
   ao_fold_shape f0 s0 (truthy UNION flipped') rest g' supply' /\
   (!x. x IN flipped' ==>
      ?j. MEM j (fn_insts f0) /\ MEM x j.inst_outputs /\
+         is_comparator j.inst_opcode /\
          ~MEM j.inst_id (MAP (SND o SND) rest)) /\
   (!j x. MEM j (fn_insts g') /\ j.inst_opcode = ISZERO /\
          MEM j.inst_id (MAP (\j. j.inst_id) (fn_insts f0)) /\
@@ -3822,6 +3842,7 @@ Proof
   qpat_assum `ao_place_inv _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [ao_place_inv_def, ao_fold_shape_def]) >>
   `!x. x IN flipped' ==> ?j. MEM j (fn_insts f0) /\ MEM x j.inst_outputs /\
+      is_comparator j.inst_opcode /\
       ~MEM j.inst_id (MAP (SND o SND) rest)` by
     (gen_tac >> simp[IN_UNION] >> strip_tac >> res_tac >> metis_tac[]) >>
   Cases_on `flips = []`
@@ -4165,10 +4186,22 @@ Proof
   metis_tac[]
 QED
 
+Triviality ao_cmp_apply_flat_last_id:
+  chunk <> [] ==>
+  (LAST (FLAT (MAP (ao_cmp_flip_apply_inst flips removes named) chunk))).inst_id =
+  (LAST chunk).inst_id
+Proof
+  qspec_then `chunk` strip_assume_tac SNOC_CASES >> gvs[LAST_SNOC] >>
+  simp[MAP_SNOC, FLAT_SNOC, SNOC_APPEND] >>
+  simp[ao_cmp_flip_apply_inst_def, AllCaseEqs()] >>
+  rpt CASE_TAC >> gvs[]
+QED
+
 Theorem ao_cmp_flip_place_inv:
   wf_function f0 /\ wf_ssa f0 /\ fn_inst_wf f0 /\ all_reachable f0 /\
   ao_place_inv ctx f0 s0 truthy flipped rest g supply /\
-  MEM i (fn_insts f0) /\ ~MEM i.inst_id (MAP (SND o SND) rest) /\
+  MEM i (fn_insts f0) /\ is_comparator i.inst_opcode /\
+  ~MEM i.inst_id (MAP (SND o SND) rest) /\
   DISJOINT (set i.inst_outputs) flipped /\
   set out SUBSET set (fn_insts g) /\
   (!u. MEM u out /\ is_comparator u.inst_opcode ==>
@@ -4491,7 +4524,7 @@ Resume ao_cmp_flip_place_inv[user_place]:
      Cases_on `ALOOKUP named old_member.inst_id` >- simp[ao_cmp_flip_apply_inst_def] >>
      rename1 `ALOOKUP named old_member.inst_id = SOME alloc` >> PairCases_on `alloc` >> drule_all ao_cmp_inserted_wf >> simp[]) >>
   qpat_assum `ao_place _ _ _ (ao_value_rel truthy flipped) _ _ _`
-    (assume_tac o cj 8 o REWRITE_RULE [ao_place_def]) >>
+    (assume_tac o cj 9 o REWRITE_RULE [ao_place_def]) >>
   qpat_assum `Abbrev (replay = _)` (assume_tac o REWRITE_RULE [markerTheory.Abbrev_def]) >>
   mp_tac (Q.INST [`fn` |-> `g`, `insts` |-> `out`, `supply'` |-> `next`,
     `f0` |-> `f0`, `bb` |-> `src`, `i` |-> `source`, `applied` |-> `replay`]
@@ -4519,8 +4552,15 @@ Resume ao_cmp_flip_place_inv[user_place]:
     (!j w v. MEM j replay /\ j.inst_opcode = SIGNEXTEND /\ j.inst_operands = [Lit w; v] ==>
       source.inst_opcode = SIGNEXTEND /\ ?y. source.inst_operands = [Lit w; y])` by
     (qpat_assum `ao_place _ _ _ (ao_value_rel truthy flipped) _ _ _`
-       (fn th => map_every assume_tac [cj 9 (REWRITE_RULE [ao_place_def] th), cj 10 (REWRITE_RULE [ao_place_def] th)]) >>
+       (fn th => map_every assume_tac [cj 10 (REWRITE_RULE [ao_place_def] th), cj 11 (REWRITE_RULE [ao_place_def] th)]) >>
      metis_tac[]) >>
+  `(LAST replay).inst_id = source.inst_id` by
+    (qpat_assum `ao_place _ _ _ (ao_value_rel truthy flipped) src source chunk`
+       (fn th => let val rows = REWRITE_RULE [ao_place_def] th in
+          mp_tac (cj 6 rows) >> assume_tac (cj 7 rows) end) >>
+     strip_tac >>
+     `chunk <> []` by (strip_tac >> full_simp_tac bool_ss [MEM]) >>
+     simp[Abbr `replay`, ao_cmp_apply_flat_last_id]) >>
   qpat_x_assum `replay = FLAT _` (fn th => simp_tac bool_ss [Once ao_place_def, GSYM th]) >>
   reverse (rpt conj_tac)
   >- (rpt gen_tac >> strip_tac >> conj_tac >- suspend "user_run" >>
@@ -4535,10 +4575,16 @@ Resume ao_cmp_flip_place_inv[user_place]:
     (rpt gen_tac >> strip_tac >>
      `MEM x' (FLAT (MAP (\u. u.inst_outputs) replay))` by (simp[MEM_FLAT,MEM_MAP] >> metis_tac[]) >>
      qpat_x_assum `MEM x' (FLAT _)` mp_tac >> simp_tac bool_ss [Abbr `replay`] >>
-     disch_then (strip_assume_tac o MATCH_MP algebraicOptSsaCmpProofsTheory.ao_cmp_flip_apply_output_mem) >>
-     qpat_assum `ao_place _ _ _ (ao_value_rel truthy flipped) _ _ _` (assume_tac o cj 7 o REWRITE_RULE [ao_place_def]) >>
-     fs[MEM_FLAT, MEM_MAP, ir_supply_covers_fn_def, list_subset_def, EVERY_MEM] >>
-     metis_tac[ao_cmp_named_lookup, IN_DIFF]) >>
+     disch_then (strip_assume_tac o MATCH_MP algebraicOptSsaCmpProofsTheory.ao_cmp_flip_apply_output_mem)
+     >- (qpat_x_assum `MEM x' (FLAT _)`
+           (strip_assume_tac o SIMP_RULE (srw_ss()) [MEM_FLAT, MEM_MAP, PULL_EXISTS]) >>
+         qpat_assum `ao_place _ _ _ (ao_value_rel truthy flipped) _ _ _`
+           (assume_tac o cj 8 o REWRITE_RULE [ao_place_def]) >>
+         metis_tac[]) >>
+     drule_all ao_cmp_named_lookup >> simp[IN_DIFF] >> strip_tac >>
+     qpat_assum `ir_supply_covers_fn supply f0`
+       (mp_tac o cj 3 o REWRITE_RULE [ir_supply_covers_fn_def]) >>
+     simp[list_subset_def, EVERY_MEM] >> metis_tac[]) >>
   TRY (first_assum ACCEPT_TAC) >> asm_simp_tac bool_ss [] >>
   qpat_assum `EVERY (\j. j.inst_opcode <> PHI /\ _) replay` mp_tac >> rpt (pop_assum kall_tac) >>
   simp_tac (srw_ss()) [EVERY_MEM] >> metis_tac[]
