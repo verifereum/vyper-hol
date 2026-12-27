@@ -93,24 +93,26 @@ QED
 Theorem ao_cmp_guard_inst[local]:
   ao_guard ctx fn i /\
   fn_inst_ids_distinct mid /\ MEM i (fn_insts mid) /\
-  ao_cmp_flip_scan (dfg_build_function mid) (fn_insts mid) = (flips,removes,inserts) /\
+  set insts SUBSET set (fn_insts mid) /\
+  ao_cmp_flip_scan (dfg_build_function mid) insts = (flips,removes,inserts) /\
   ao_name_inserts_supply s inserts = (named,t) /\
   MEM j (ao_cmp_flip_apply_inst flips removes named i) /\ inst_shape_ok_at ShapeO2 j ==>
   ao_guard ctx fn j
 Proof
   strip_tac >>
   Cases_on `j = i` >- gvs[] >>
-  `is_comparator j.inst_opcode \/ MEM j.inst_opcode [ASSIGN; ISZERO; ASSERT]` suffices_by
-    metis_tac[ao_cmp_guard_from_shape] >>
+  irule ao_cmp_guard_from_shape >> simp[] >>
   Cases_on `ALOOKUP flips i.inst_id`
   >- (Cases_on `MEM i.inst_id removes` >- fs[ao_cmp_flip_apply_inst_def] >>
       Cases_on `ALOOKUP named i.inst_id` >- fs[ao_cmp_flip_apply_inst_def] >>
       PairCases_on `x` >>
-      rename1 `ALOOKUP named i.inst_id = SOME (v,id,z)` >>
-      `?c. MEM (i.inst_id,v,c) inserts` by metis_tac[ALOOKUP_MEM, ao_cmp_named_origin] >>
-      `i.inst_opcode = ASSERT` by
-        (fs[ao_fn_inst_ids_distinct_alt] >> drule_all ao_cmp_insert_lookup_cert >> strip_tac >> asm_rewrite_tac[]) >>
-      fs[ao_cmp_flip_apply_inst_def] >> gvs[]) >>
+      drule_all ao_name_inserts_supply_lookup_key >> strip_tac >>
+      `?v c. ALOOKUP inserts i.inst_id = SOME (v,c)` by
+        (Cases_on `ALOOKUP inserts i.inst_id` >> fs[ALOOKUP_NONE] >>
+         Cases_on `x` >> simp[]) >>
+      drule_all ao_cmp_flip_scan_lookup_safety >> strip_tac >>
+      `i.inst_opcode = ASSERT` by metis_tac[] >>
+      gvs[ao_cmp_flip_apply_inst_def]) >>
   PairCases_on `x` >>
   drule_all ao_cmp_flip_scan_lookup_safety >> strip_tac >>
   fs[ao_cmp_flip_apply_inst_def] >> metis_tac[]
@@ -128,53 +130,16 @@ Proof
   rpt CASE_TAC >> gvs[ao_post_flip_cmp_inst_def, ao_flip_comparison_comparator]
 QED
 
-Theorem ao_main_guards[local]:
-  EVERY (\i. inst_wf i /\ inst_shape_ok_at ShapeO2 i /\ ao_guard ctx fn i) (fn_insts fn) /\
-  fn0 = fn with fn_blocks := MAP (\bb. bb with bb_instructions :=
-    MAP ao_handle_offset_inst bb.bb_instructions) fn.fn_blocks /\
-  ao_transform_blocks_supply (dfg_build_function fn0) (range_analyze fn0)
-    (ao_compute_fn_iszero_targets fn0) s fn0.fn_blocks = (bbs,s1) ==>
-  EVERY (ao_guard ctx fn) (fn_insts_blocks bbs)
-Proof
-  strip_tac >>
-  `EVERY o2_label_positions_ok (fn_insts fn)` by
-    (fs[EVERY_MEM, inst_shape_ok_at_def] >> metis_tac[]) >>
-  drule_all ao_offset_function_label_contract >> strip_tac >>
-  `!v chn op. ALOOKUP (ao_compute_fn_iszero_targets fn0) v = SOME chn /\
-                 MEM op chn ==> ~is_label_operand op` by
-    metis_tac[ao_compute_iszero_targets_no_labels, ao_compute_fn_iszero_targets_def] >>
-  `fn_insts fn0 = MAP ao_handle_offset_inst (fn_insts fn)` by
-    metis_tac[ao_offset_function_insts] >>
-  irule ao_transform_blocks_supply_every >>
-  qexistsl_tac [`fn0.fn_blocks`, `dfg_build_function fn0`, `range_analyze fn0`,
-    `s`, `s1`, `ao_compute_fn_iszero_targets fn0`] >>
-  asm_simp_tac bool_ss [GSYM fn_insts_def, EVERY_MAP, combinTheory.o_DEF] >>
-  simp_tac bool_ss [EVERY_MEM] >>
-  qx_gen_tac `i` >> disch_tac >> rpt gen_tac >> disch_tac >> gen_tac >> disch_tac >>
-  rename1 `MEM j (ao_transform_inst _ _ lbl idx _ fr (ao_handle_offset_inst i))` >>
-  `inst_wf i /\ ao_guard ctx fn i` by
-    (qpat_x_assum `EVERY (\i. inst_wf i /\ _) (fn_insts fn)` (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
-     disch_then (qspec_then `i` mp_tac) >> asm_simp_tac bool_ss [MEM]) >>
-  mp_tac (Q.INST [`i` |-> `ao_handle_offset_inst i`, `j` |-> `j`,
-    `dfg` |-> `dfg_build_function fn0`, `ra` |-> `range_analyze fn0`,
-    `targets` |-> `ao_compute_fn_iszero_targets fn0`] ao_main_guard_inst) >>
-  impl_tac
-  >- (asm_simp_tac bool_ss [ao_handle_offset_inst_wf] >> conj_tac
-      >- (irule ao_offset_guard >> asm_simp_tac bool_ss []) >>
-      qpat_x_assum `!v chn op. ALOOKUP (ao_compute_fn_iszero_targets fn0) v = _ /\ _ ==> _`
-        mp_tac >> asm_simp_tac bool_ss []) >>
-  simp[]
-QED
-
 Theorem ao_cmp_guards[local]:
   EVERY (ao_guard ctx fn) (fn_insts mid) /\
   EVERY (inst_shape_ok_at ShapeO2) (fn_insts cmp) /\
   fn_inst_ids_distinct mid /\
-  ao_cmp_flip_function_supply (dfg_build_function mid) s mid = (cmp,t) ==>
+  set insts SUBSET set (fn_insts mid) /\
+  ao_cmp_flip_function_supply (dfg_build_function mid) s insts mid = (cmp,t) ==>
   EVERY (ao_guard ctx fn) (fn_insts cmp)
 Proof
   strip_tac >>
-  Cases_on `ao_cmp_flip_scan (dfg_build_function mid) (fn_insts mid)` >> PairCases_on `r` >>
+  Cases_on `ao_cmp_flip_scan (dfg_build_function mid) insts` >> PairCases_on `r` >>
   fs[ao_cmp_flip_function_supply_def] >>
   Cases_on `NULL q` >> gvs[] >>
   Cases_on `ao_name_inserts_supply s r1` >> gvs[ao_cmp_flip_apply_fn_insts] >>
@@ -194,6 +159,76 @@ Proof
   simp[]
 QED
 
+Theorem ao_main_guards[local]:
+  EVERY (\i. inst_wf i /\ inst_shape_ok_at ShapeO2 i /\ ao_guard ctx fn i) (fn_insts fn) /\
+  EVERY (\i. i.inst_opcode = ADD ==> ~(?a l. i.inst_operands = [a; Label l])) (fn_insts fn) /\
+  fn_inst_ids_distinct fn /\
+  EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts fn) /\
+  fn0 = fn with fn_blocks :=
+      MAP (\bb. bb with bb_instructions :=
+        MAP ao_handle_offset_inst bb.bb_instructions) fn.fn_blocks /\
+    FOLDL (ao_visit (range_analyze fn) (ao_compute_fn_iszero_targets fn0))
+      (fn0,s) (ao_places fn0) = (mid,s1) ==>
+  EVERY (ao_guard ctx fn) (fn_insts mid)
+Proof
+  strip_tac >> imp_res_tac ao_offset_function_insts >> imp_res_tac ao_offset_function_ids_outputs >>
+  `EVERY o2_label_positions_ok (fn_insts fn0)` by
+    (fs[EVERY_MEM, MEM_MAP] >> metis_tac[ao_handle_offset_label_positions, inst_shape_ok_at_def]) >>
+  qabbrev_tac `P = \i. (inst_wf i /\ inst_shape_ok_at ShapeO2 i) /\ ao_guard ctx fn i /\
+    (i.inst_opcode = ADD ==> ~(?a l. i.inst_operands = [a; Label l])) /\ ao_handle_offset_inst i = i` >>
+  `EVERY P (fn_insts fn0)` by
+    (qpat_x_assum `fn_insts fn0 = _` SUBST1_TAC >>
+     simp[Abbr `P`, EVERY_MAP, combinTheory.o_DEF, EVERY_MEM] >> gen_tac >> disch_tac >>
+     rename1 `MEM i (fn_insts fn)` >> fs[EVERY_MEM] >> res_tac >>
+     `ao_guard ctx fn (ao_handle_offset_inst i)` by (irule ao_offset_guard >> fs[]) >>
+     simp[ao_handle_offset_inst_wf, ao_handle_offset_inst_idem] >>
+     Cases_on `ao_handle_offset_inst i = i` >- simp[] >>
+     `o2_label_positions_ok (ao_handle_offset_inst i)` by metis_tac[inst_shape_ok_at_def, ao_handle_offset_label_positions] >>
+     qpat_x_assum `ao_handle_offset_inst i <> i` mp_tac >> simp[ao_handle_offset_inst_def] >>
+     rpt CASE_TAC >> gvs[inst_shape_ok_at_def, ao_handle_offset_inst_def, is_read0_opcode_def]) >>
+  `EVERY P (fn_insts mid)` suffices_by simp[Abbr `P`, EVERY_CONJ] >>
+  mp_tac (Q.SPECL [`ao_places fn0`,`fn0`,`s`,`mid`,`s1`] (Q.INST [`Q` |-> `\ps g t. EVERY P (fn_insts g)`,
+    `ra` |-> `range_analyze fn`, `targets` |-> `ao_compute_fn_iszero_targets fn0`] ao_fold_ids)) >>
+  impl_tac >- (conj_tac >- (simp[] >> qx_gen_tac `place` >> rpt gen_tac >> strip_tac >> PairCases_on `place` >>
+    Cases_on `FIND (\i. i.inst_id = place2) (fn_insts g)` >- gvs[ao_visit_def] >>
+    rename1 `FIND _ _ = SOME i` >> Cases_on `ao_alloc_fresh t` >> rename1 `ao_alloc_fresh t = (fr,next)` >>
+    qabbrev_tac `live = ao_live_targets (dfg_build_function g) (ao_compute_fn_iszero_targets fn0)` >>
+    qabbrev_tac `out = ao_transform_inst (dfg_build_function (ao_put place2 [ao_resolve_iszero_inst live i] g))
+      (range_analyze fn) place0 place1 live fr i` >>
+    qabbrev_tac `put = ao_put place2 out g` >>
+    `set live SUBSET set (ao_compute_iszero_targets (fn_insts fn0))` by
+      simp[Abbr `live`, ao_compute_fn_iszero_targets_def, ao_live_targets_subset] >>
+    `EVERY P out` by
+      (qpat_x_assum `EVERY P (fn_insts g)` (mp_tac o Q.SPEC `i` o REWRITE_RULE [EVERY_MEM]) >>
+       imp_res_tac venomInstTheory.FIND_MEM >> simp[Abbr `P`, Abbr `out`] >> strip_tac >>
+       imp_res_tac (Q.INST [`insts` |-> `fn_insts fn0`, `targets` |-> `live`] ao_compute_iszero_targets_no_labels) >>
+       map_every (mp_tac o GEN ``j:instruction`` o Q.INST [`insts` |-> `fn_insts fn0`, `inst` |-> `i`, `targets` |-> `live`,
+         `ra` |-> `range_analyze fn`, `lbl` |-> `place0`, `idx` |-> `place1`,
+         `dfg` |-> `dfg_build_function (ao_put place2 [ao_resolve_iszero_inst live i] g)`])
+         [ao_transform_offset_inst_o2, ao_inst_no_label_second_add, ao_main_guard_inst] >>
+       simp[NOT_EXISTS_THM, EVERY_MEM] >> rpt strip_tac >> res_tac >> simp[] >> metis_tac[]) >>
+    `EVERY P (fn_insts put) /\ set out SUBSET set (fn_insts put)` by
+      (imp_res_tac venomInstTheory.FIND_MEM >> imp_res_tac venomInstTheory.FIND_P >>
+       fs[Abbr `put`, ao_put_def, fn_insts_def, venomFnInstsProofsTheory.fn_insts_blocks_flat,
+          MAP_MAP_o, combinTheory.o_DEF, MAP_FLAT, rich_listTheory.FLAT_FLAT, EVERY_FLAT, EVERY_MAP,
+          EVERY_MEM, SUBSET_DEF, MEM_FLAT, MEM_MAP, PULL_EXISTS, COND_RAND, COND_EXPAND] >> metis_tac[MEM]) >>
+    `fn_inst_ids_distinct put` by (drule ao_alloc_fresh_props >> strip_tac >> simp[Abbr `put`] >>
+       irule ao_put_ids_distinct >> simp[] >> qexistsl_tac [`fr`,`t`,`next`] >> simp[Abbr `out`, ao_transform_inst_layout]) >>
+    `ao_cmp_flip_function_supply (dfg_build_function put) next out put = (g',t')` by
+      (gvs[ao_visit_def, Abbr `put`, Abbr `out`, Abbr `live`] >>
+       metis_tac[algebraicOptCmpScanProofsTheory.ao_visit_flip_dfg]) >>
+    drule ao_cmp_flip_function_supply_cases >> strip_tac >- (qpat_x_assum `g' = put` SUBST1_TAC >> simp[]) >>
+    fs[Abbr `P`, EVERY_CONJ] >> drule_all (SIMP_RULE (srw_ss()) [EVERY_CONJ] ao_cmp_flip_function_inst_shape_o2) >>
+    simp[] >> strip_tac >> mp_tac (Q.INST [`mid` |-> `put`, `s` |-> `next`, `insts` |-> `out`, `t` |-> `t'`,
+      `cmp` |-> `ao_cmp_flip_apply_fn flips removes named put`] ao_cmp_guards) >> fs[ETA_THM, EVERY_CONJ] >> strip_tac >>
+    RULE_ASSUM_TAC (REWRITE_RULE [ETA_THM]) >> res_tac >> REWRITE_TAC [ETA_THM] >> asm_rewrite_tac [] >>
+    drule ao_cmp_flip_scan_opcodes >> strip_tac >>
+    simp[GSYM EVERY_CONJ, ao_cmp_flip_apply_fn_insts, EVERY_FLAT, EVERY_MAP, combinTheory.o_DEF] >>
+    SIMP_TAC bool_ss [Once EVERY_MEM] >> rpt strip_tac >> irule (SIMP_RULE (srw_ss()) [] ao_cmp_apply_no_label_second_add) >>
+    fs[EVERY_MEM, pairTheory.FORALL_PROD] >> metis_tac[ALOOKUP_MEM]) >>
+    qpat_x_assum `fn0 = _` kall_tac >> fs[ao_fn_inst_ids_distinct_alt, EVERY_MAP, ao_handle_offset_inst_shape]) >> simp[]
+QED
+
 Theorem ao_transform_function_supply_guards:
   o1_fn_shape_at ShapeO2 ctx fn /\ ir_supply_covers_fn s fn /\
   EVERY (\i. i.inst_opcode = ADD ==> ~(?a l. i.inst_operands = [a; Label l])) (fn_insts fn) /\
@@ -210,45 +245,32 @@ Proof
      fs[EVERY_MEM, fn_inst_wf_def] >> metis_tac[fn_insts_MEM]) >>
   `EVERY o2_label_positions_ok (fn_insts fn)` by
     (fs[EVERY_MEM, inst_shape_ok_at_def] >> metis_tac[]) >>
+  `fn_inst_ids_distinct fn` by fs[wf_function_def] >>
+  drule ao_initial_inst_id_bound >> strip_tac >>
+
   qabbrev_tac `fn0 = fn with fn_blocks := MAP (\bb. bb with bb_instructions :=
     MAP ao_handle_offset_inst bb.bb_instructions) fn.fn_blocks` >>
-  Cases_on `ao_transform_blocks_supply (dfg_build_function fn0) (range_analyze fn0)
-      (ao_compute_fn_iszero_targets fn0) s fn0.fn_blocks` >>
-  rename1 `ao_transform_blocks_supply _ _ _ s _ = (bbs,s1)` >>
-  qabbrev_tac `mid = fn0 with fn_blocks := bbs` >>
-  Cases_on `ao_cmp_flip_function_supply (dfg_build_function mid) s1 mid` >>
-  rename1 `ao_cmp_flip_function_supply _ _ mid = (cmp,s2)` >>
-  `dst = ao_post_flip_cmp_function cmp` by gvs[ao_transform_function_supply_def] >>
-  `fn_insts mid = fn_insts_blocks bbs` by simp[Abbr `mid`, fn_insts_def] >>
+  Cases_on `FOLDL (ao_visit (range_analyze fn) (ao_compute_fn_iszero_targets fn0))
+    (fn0,s) (ao_places fn0)` >>
+  rename1 `_ = (mid,s1)` >>
+  `dst = ao_post_flip_cmp_function mid` by
+    fs[ao_transform_function_supply_def, Abbr `fn0`] >>
   `EVERY (ao_guard ctx fn) (fn_insts mid)` by
-    (mp_tac (Q.INST [`ctx` |-> `ctx`, `fn` |-> `fn`, `fn0` |-> `fn0`, `bbs` |-> `bbs`,
-      `s` |-> `s`, `s1` |-> `s1`] ao_main_guards) >>
-     impl_tac >- asm_simp_tac bool_ss [Abbr `fn0`] >>
-     asm_simp_tac bool_ss []) >>
-  `EVERY (\i. inst_wf i /\ inst_shape_ok_at ShapeO2 i) (fn_insts mid)` by
-    (simp[] >> irule ao_main_inst_shape_o2 >>
-     qexistsl_tac [`fn`, `fn0`, `s`, `s1`] >>
-     simp[Abbr `fn0`, EVERY_MEM] >>
-     fs[EVERY_MEM] >> metis_tac[]) >>
-  `fn_inst_ids_distinct mid` by
-    (mp_tac (Q.SPECL [`fn`,`fn0`,`s`,`bbs`,`s1`,`mid`]
-      ao_main_function_wf_and_bound) >>
-     impl_tac >- simp[Abbr `fn0`, Abbr `mid`] >> simp[wf_function_def]) >>
-  `EVERY (inst_shape_ok_at ShapeO2) (fn_insts cmp)` by
-    (drule_all ao_cmp_flip_function_inst_shape_o2 >> simp[EVERY_MEM]) >>
-  `EVERY (ao_guard ctx fn) (fn_insts cmp)` by metis_tac[ao_cmp_guards] >>
+    (mp_tac (Q.INST [`ctx` |-> `ctx`, `fn` |-> `fn`, `fn0` |-> `fn0`,
+      `mid` |-> `mid`, `s` |-> `s`, `s1` |-> `s1`] ao_main_guards) >>
+     simp[Abbr `fn0`]) >>
   `EVERY (\i. inst_wf i /\ inst_shape_ok_at ShapeO2 i) (fn_insts dst)` by
     (irule ao_transform_function_supply_inst_shape_o2 >>
      qexistsl_tac [`fn`,`s`,`t`] >> fs[EVERY_MEM] >> metis_tac[]) >>
-  asm_simp_tac bool_ss [ao_post_cmp_function_insts, EVERY_MAP, combinTheory.o_DEF] >>
+  asm_simp_tac bool_ss [algebraicOptSsaCmpProofsTheory.ao_post_cmp_function_insts, EVERY_MAP, combinTheory.o_DEF] >>
   simp_tac bool_ss [EVERY_MEM] >> qx_gen_tac `i` >> disch_tac >>
   mp_tac (Q.INST [`i` |-> `i`] ao_post_guard_inst) >> impl_tac
   >- (conj_tac
-      >- (qpat_x_assum `EVERY (\i. inst_label_refs_ok_at _ _ i /\ _) (fn_insts cmp)`
+      >- (qpat_x_assum `EVERY (\i. inst_label_refs_ok_at _ _ i /\ _) (fn_insts mid)`
             (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
           disch_then (qspec_then `i` mp_tac) >> asm_simp_tac bool_ss []) >>
       qpat_x_assum `EVERY (\i. inst_wf i /\ _) (fn_insts dst)` mp_tac >>
-      asm_simp_tac bool_ss [ao_post_cmp_function_insts, EVERY_MAP, combinTheory.o_DEF] >>
+      asm_simp_tac bool_ss [algebraicOptSsaCmpProofsTheory.ao_post_cmp_function_insts, EVERY_MAP, combinTheory.o_DEF] >>
       simp_tac bool_ss [EVERY_MEM] >>
       disch_then (qspec_then `i` mp_tac) >> asm_simp_tac bool_ss []) >>
   simp[]

@@ -1,5 +1,6 @@
 Theory algebraicOptChainProofs
 Ancestors
+  venomWf alist
   algebraicOptMainShapeProofs algebraicOptDefs venomInst venomExecSemantics list arithmetic
 
 Definition ao_chain_edges_def:
@@ -342,4 +343,58 @@ Proof
   gen_tac >>
   qspecl_then [`insts`, `[]`] mp_tac ao_compute_iszero_fold_min_length >>
   simp[ao_compute_iszero_targets_def]
+QED
+
+Theorem ao_compute_iszero_targets_member_chain:
+  MEM (v,chn) (ao_compute_iszero_targets insts) ==>
+  chn <> [] /\ LAST chn = Var v /\ EVERY (\op. ?w. op = Var w) (TL chn)
+Proof
+  `!xs tbl.
+      (!v chn. MEM (v,chn) tbl ==>
+        chn <> [] /\ LAST chn = Var v /\ EVERY (\op. ?w. op = Var w) (TL chn)) ==>
+      !v chn. MEM (v,chn) (FOLDL ao_compute_iszero_step tbl xs) ==>
+        chn <> [] /\ LAST chn = Var v /\ EVERY (\op. ?w. op = Var w) (TL chn)` suffices_by
+    (disch_then (qspecl_then [`insts`, `[]`] mp_tac) >> simp[ao_compute_iszero_targets_def] >> metis_tac[]) >>
+  Induct >> simp[] >- metis_tac[] >>
+  rpt gen_tac >> strip_tac >>
+  first_x_assum (qspec_then `ao_compute_iszero_step tbl h` mp_tac) >>
+  impl_tac
+  >- (simp[ao_compute_iszero_step_def] >> rpt (CASE_TAC >> gvs[]) >>
+      rpt strip_tac >> gvs[rich_listTheory.TL_SNOC, EVERY_SNOC] >>
+      imp_res_tac ALOOKUP_MEM >>
+      qpat_x_assum `!v chn. MEM (v,chn) tbl ==> _` imp_res_tac >>
+      rw[EVERY_SNOC]) >>
+  metis_tac[]
+QED
+
+Theorem ao_live_targets_subset:
+  set (ao_live_targets dfg targets) SUBSET set targets
+Proof
+  simp[ao_live_targets_def, pred_setTheory.SUBSET_DEF, MEM_FILTER]
+QED
+
+(* Each variable has at most one chain. *)
+Theorem ao_compute_fn_iszero_targets_distinct:
+  ssa_form fn ==> ALL_DISTINCT (MAP FST (ao_compute_fn_iszero_targets fn))
+Proof
+  `!is acc. ALL_DISTINCT (MAP FST acc ++ FLAT (MAP (\i. i.inst_outputs) is)) ==>
+     ALL_DISTINCT (MAP FST (FOLDL ao_compute_iszero_step acc is))` by
+    (Induct >> simp[] >> rpt strip_tac >> first_x_assum irule >>
+     Cases_on `h.inst_opcode = ISZERO` >> simp[ao_compute_iszero_step_def] >>
+     fs[ALL_DISTINCT_APPEND] >>
+     Cases_on `h.inst_operands` >> simp[] >> Cases_on `t` >> simp[] >>
+     Cases_on `h.inst_outputs` >> simp[] >> Cases_on `t` >> simp[] >>
+     gvs[ALL_DISTINCT_APPEND] >> metis_tac[]) >>
+  first_x_assum (qspecl_then [`fn_insts fn`,`[]`] mp_tac) >>
+  simp[ssa_form_def,ao_compute_fn_iszero_targets_def,ao_compute_iszero_targets_def]
+QED
+
+(* Dropping entries of a list with distinct keys leaves the lookups of the
+   others as they were. *)
+Theorem alookup_filter_distinct:
+  ALL_DISTINCT (MAP FST l) /\ ALOOKUP (FILTER P l) k = SOME c ==>
+  ALOOKUP l k = SOME c
+Proof
+  strip_tac >> drule ALOOKUP_MEM >> simp[MEM_FILTER] >>
+  metis_tac[ALOOKUP_ALL_DISTINCT_MEM]
 QED

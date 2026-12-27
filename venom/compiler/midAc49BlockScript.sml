@@ -1,5 +1,6 @@
 Theory midAc49Block
 Ancestors
+  passTransformProofs[qualified]
   midAc49Suffix midAc49ListEvents acMergeCursorProofs acMergeRuntimeProofs
   acRuntimeInvariantDefs acBlockSimulationProofs acBlockTransformProofs acSupplyProofs acRuntimePhiProofs
   runInstsExecBlockProps analysisSimDefs instIdxIndep execEquivProofs stateEquiv stateEquivProps stateFrame
@@ -128,7 +129,7 @@ Proof
   qabbrev_tac `shape = ac_merge_static xs cs su0 st` >>
   qabbrev_tac `pending = (ac_merge_pending xs cs : num -> (num # operand) list -> ir_supply -> (num # operand) option)` >>
   `EVERY (\i. i.inst_opcode <> PHI) xs` by
-    metis_tac[Abbr `xs`,Abbr `off`,algebraicOptMainBlockProofsTheory.ao_main_block_nonphi_suffix] >>
+    metis_tac[Abbr `xs`,Abbr `off`,passTransformProofsTheory.ao_main_block_nonphi_suffix] >>
   `!i v. MEM i xs /\ (MEM (Var v) i.inst_operands \/ MEM v i.inst_outputs) ==> v NOTIN ac_fresh_vars su fn` by
     (rpt gen_tac >> strip_tac >>
      `MEM i bb.bb_instructions` by metis_tac[MEM_DROP_IMP,Abbr `xs`] >>

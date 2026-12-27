@@ -3,7 +3,7 @@ Ancestors
   o2WalkAlgebraicRetpc o2WalkAlgebraicBlocks o2WalkAlgebraicNames o2WalkAlgebraicLabels
   o2WalkAlgebraic o2WalkCert o2WalkSsaOutputs o2FnRowCheck
   o1PassContract o2PassContract fmpStepBridge o1MakeSsaCfg o1ContractMakeSsaPtrOk
-  algebraicOptDefs algebraicOptWfSsa o2UnitShapeDefs unitShapeDefs
+  algebraicOptDefs algebraicOptCorrectness o2UnitShapeDefs unitShapeDefs
   venomWf venomInst cfgWf stackPlanTypes dretDesugarDefs icfOutputsSingle
   irSupply venomPassDispatcher venomFnScheduleRunnerProps list pair arithmetic
 
@@ -64,14 +64,6 @@ Proof
      metis_tac[fn_insts_blocks_MEM, fn_insts_def]) >>
   `EVERY o2_label_positions_ok (fn_insts fn)` by
     (fs[EVERY_MEM, inst_shape_ok_at_def] >> metis_tac[]) >>
-  `EVERY (\i. i.inst_opcode = ISZERO ==>
-      EVERY (\op. ~is_label_operand op) i.inst_operands) (fn_insts fn)` by
-    (simp_tac bool_ss [Once EVERY_MEM] >> qx_gen_tac `i` >> disch_tac >> disch_tac >>
-     qpat_x_assum `EVERY o2_label_positions_ok (fn_insts fn)`
-       (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
-     disch_then (qspec_then `i` mp_tac) >>
-     asm_simp_tac (srw_ss()) [Once o2_label_positions_ok_def] >>
-     simp[Once label_positions_ok_def]) >>
   `wf_ssa dst` by metis_tac[ao_preserves_wf_ssa] >>
   `wf_function dst /\ first_block_no_phi dst /\
    MAP (\bb. (bb.bb_label,bb_succs bb)) dst.fn_blocks =

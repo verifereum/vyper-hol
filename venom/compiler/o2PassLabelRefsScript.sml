@@ -15,7 +15,7 @@ Ancestors
   affineFoldingDefs rtaSupplyProofs rtaDefs
   makeSsaCurrentOrigin makeSsaOriginCleanup makeSsaOriginInvariant
   makeSsaOriginInsert makeSsaCurrentProps makeSsaOrder o1MakeSsaFormats
-  fmpStepBridge venomWf
+  fmpStepBridge venomWf algebraicOptMainShapeProofs
 
 Theorem pass_data_refs_ok_class:
   (!observed s fn out.
@@ -1155,61 +1155,11 @@ Proof
   rpt strip_tac >> gvs[is_terminator_def]
 QED
 
-Triviality ao_main_insts_label_refs:
-  !xs s idx ys s1.
-    (!v chain op. ALOOKUP targets v = SOME chain /\ MEM op chain ==>
-       ~stackPlanTypes$is_label_operand op) /\
-    algebraicOptDefs$ao_transform_insts_supply dfg ra lbl targets s idx xs =
-    (ys,s1) ==> label_refs_from (K F) xs ys
-Proof
-  Induct
-  >- simp[algebraicOptDefsTheory.ao_transform_insts_supply_def] >>
-  rpt gen_tac >>
-  pure_rewrite_tac [Once algebraicOptDefsTheory.ao_transform_insts_supply_def,
-                    pairTheory.pair_case_eq] >>
-  strip_tac >> gvs[pairTheory.pair_case_eq, MEM_APPEND] >>
-  rpt strip_tac
-  >- (drule_all ao_main_inst_label_refs >> strip_tac >>
-      qexists_tac `h` >> simp[] >> rpt strip_tac >>
-      first_x_assum drule_all >> simp[]) >>
-  first_x_assum (drule_all_then (qx_choose_then `src` strip_assume_tac)) >>
-  qexists_tac `src` >> simp[] >> rpt strip_tac >>
-  first_x_assum drule_all >> simp[]
-QED
-
-Triviality ao_main_blocks_label_refs:
-  !bbs s bbs' s1.
-    (!v chain op. ALOOKUP targets v = SOME chain /\ MEM op chain ==>
-       ~stackPlanTypes$is_label_operand op) /\
-    algebraicOptDefs$ao_transform_blocks_supply dfg ra targets s bbs =
-      (bbs',s1) ==>
-    label_refs_from (K F) (fn_insts_blocks bbs) (fn_insts_blocks bbs')
-Proof
-  Induct >>
-  simp[Once algebraicOptDefsTheory.ao_transform_blocks_supply_def,
-       fn_insts_blocks_def, algebraicOptDefsTheory.ao_transform_block_supply_def,
-       pairTheory.pair_case_eq] >>
-  rpt gen_tac >> strip_tac >> gvs[fn_insts_blocks_def, Excl "MEM_APPEND"] >>
-  rename1 `ao_transform_insts_supply _ _ _ _ _ _ _ = (insts,mid)` >>
-  rename1 `ao_transform_blocks_supply _ _ _ mid _ = (tail,s1)` >>
-  mp_tac (Q.INST [`xs` |-> `h.bb_instructions`, `ys` |-> `insts`,
-    `us` |-> `fn_insts_blocks bbs`, `vs` |-> `fn_insts_blocks tail`,
-    `extra` |-> `K F`] label_refs_from_append) >>
-  impl_tac
-  >- (conj_tac
-      >- (mp_tac (Q.SPECL [`h.bb_instructions`, `s`, `0`, `insts`, `mid`]
-            (Q.INST [`targets` |-> `targets`, `dfg` |-> `dfg`, `ra` |-> `ra`,
-                     `lbl` |-> `h.bb_label`] ao_main_insts_label_refs)) >>
-          impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >> simp[]) >>
-      first_x_assum (qspecl_then [`mid`, `tail`, `s1`] mp_tac) >>
-      impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >> simp[]) >>
-  simp[]
-QED
-
 Triviality ao_cmp_inst_label_refs:
   fn_inst_ids_distinct fn /\ MEM i (fn_insts fn) /\
+  set insts SUBSET set (fn_insts fn) /\
   algebraicOptDefs$ao_cmp_flip_scan (dfgDefs$dfg_build_function fn)
-    (fn_insts fn) = (flips,removes,inserts) /\
+    insts = (flips,removes,inserts) /\
   MEM j (algebraicOptDefs$ao_cmp_flip_apply_inst flips removes named i) ==>
   inst_label_refs_from (K F) i j
 Proof
@@ -1229,6 +1179,7 @@ Proof
   imp_res_tac alistTheory.ALOOKUP_MEM >>
   drule_all algebraicOptCmpScanProofsTheory.ao_cmp_flip_scan_flip_origin >>
   strip_tac >> rename1 `src.inst_id = i.inst_id` >>
+  `MEM src (fn_insts fn)` by fs[pred_setTheory.SUBSET_DEF] >>
   `src = i` by metis_tac[algebraicOptSupplyProofsTheory.ao_fn_inst_id_injective] >>
   gvs[algebraicOptDefsTheory.ao_cmp_flip_apply_inst_def, passSharedDefsTheory.is_comparator_def] >>
   gvs[passSharedDefsTheory.flip_comparison_opcode_def, inst_value_operands_def]
@@ -1236,12 +1187,13 @@ QED
 
 Triviality ao_cmp_function_label_refs:
   fn_inst_ids_distinct fn /\
+  set insts SUBSET set (fn_insts fn) /\
   algebraicOptDefs$ao_cmp_flip_function_supply
-    (dfgDefs$dfg_build_function fn) s fn = (fn',s') ==>
+    (dfgDefs$dfg_build_function fn) s insts fn = (fn',s') ==>
   fn_labels fn' = fn_labels fn /\
   label_refs_from (K F) (fn_insts fn) (fn_insts fn')
 Proof
-  Cases_on `algebraicOptDefs$ao_cmp_flip_scan (dfgDefs$dfg_build_function fn) (fn_insts fn)` >>
+  Cases_on `algebraicOptDefs$ao_cmp_flip_scan (dfgDefs$dfg_build_function fn) insts` >>
   PairCases_on `r` >>
   rename1 `algebraicOptDefs$ao_cmp_flip_scan _ _ = (flips,removes,inserts)` >>
   Cases_on `NULL flips` >>
@@ -1263,6 +1215,51 @@ Proof
   simp[] >> rpt strip_tac >> first_x_assum drule_all >> simp[]
 QED
 
+Triviality ao_main_blocks_label_refs:
+  fn_inst_ids_distinct fn /\
+  EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts fn) /\
+  (!v chain op. MEM (v,chain) targets /\ MEM op chain ==>
+     ~stackPlanTypes$is_label_operand op) /\
+  FOLDL (algebraicOptDefs$ao_visit ra targets) (fn,s) ps = (fn',s') ==>
+  label_refs_from (K F) (fn_insts fn) (fn_insts fn')
+Proof
+  strip_tac >>
+  mp_tac (Q.INST [`ra` |-> `ra`, `targets` |-> `targets`,
+    `Q` |-> `\ps g t. label_refs_from (K F) (fn_insts fn) (fn_insts g)`]
+    (Q.SPECL [`ps`,`fn`,`s`,`fn'`,`s'`] algebraicOptShapeProofsTheory.ao_fold_ids)) >>
+  impl_tac >- (asm_simp_tac bool_ss [Q.INST [`extra` |-> `K F`] label_refs_refl] >>
+    map_every qx_gen_tac [`p`,`g`,`t`,`g'`,`t'`] >> strip_tac >>
+    simp_tac bool_ss [combinTheory.K_THM, OR_CLAUSES] >> match_mp_tac (Q.INST [`ys` |-> `fn_insts g`] label_refs_trans_no_new) >> conj_tac >- fs[] >>
+    PairCases_on `p` >> Cases_on `FIND (\i. i.inst_id = p2) (fn_insts g)` >- (gvs[algebraicOptDefsTheory.ao_visit_def] >> metis_tac[]) >>
+    rename1 `FIND _ _ = SOME i` >> Cases_on `ao_alloc_fresh t` >> rename1 `ao_alloc_fresh t = (fr,u)` >>
+    qabbrev_tac `live = ao_live_targets (dfg_build_function g) targets` >>
+    qabbrev_tac `d = dfg_build_function (ao_put p2 [ao_resolve_iszero_inst live i] g)` >>
+    qabbrev_tac `out = ao_transform_inst d ra p0 p1 live fr i` >> qabbrev_tac `mid = ao_put p2 out g` >>
+    `fn_insts mid = FLAT (MAP (\j. if j.inst_id = p2 then out else [j]) (fn_insts g))` by
+      simp[Abbr `mid`, algebraicOptDefsTheory.ao_put_def, fn_insts_def, venomFnInstsProofsTheory.fn_insts_blocks_flat,
+           MAP_MAP_o, combinTheory.o_DEF, MAP_FLAT, rich_listTheory.FLAT_FLAT] >>
+    drule_then assume_tac venomInstTheory.FIND_MEM >>
+    `label_refs_from (K F) (fn_insts g) (fn_insts mid)` by
+      (qpat_assum `fn_insts mid = _` SUBST1_TAC >> simp_tac bool_ss [MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+       map_every qx_gen_tac [`j`,`k`] >> strip_tac >>
+       Cases_on `k.inst_id = p2` >- (qexists_tac `i` >> simp[] >>
+         mp_tac (Q.INST [`dfg` |-> `d`, `targets` |-> `live`, `lbl` |-> `p0`, `idx` |-> `p1`] ao_main_inst_label_refs) >>
+         impl_tac >- (fs[Abbr `out`, Abbr `live`] >> rpt strip_tac >> drule_then assume_tac alistTheory.ALOOKUP_MEM >>
+           fs[algebraicOptDefsTheory.ao_live_targets_def,MEM_FILTER] >> res_tac) >> simp[] >> metis_tac[]) >>
+       qexists_tac `k` >> gvs[] >> metis_tac[]) >>
+    match_mp_tac (Q.INST [`ys` |-> `fn_insts mid`] label_refs_trans_no_new) >> conj_tac >- fs[] >>
+    `ao_cmp_flip_function_supply (dfg_build_function mid) u out mid = (g',t')` by
+      (fs[algebraicOptDefsTheory.ao_visit_def, LET_THM, Abbr `mid`] >> metis_tac[algebraicOptCmpScanProofsTheory.ao_visit_flip_dfg, markerTheory.Abbrev_def]) >>
+    `ao_rewrite_layout i fr out` by
+      (drule algebraicOptSupplyProofsTheory.ao_alloc_fresh_props >>
+       simp[Abbr `out`, algebraicOptShapeProofsTheory.ao_transform_inst_layout]) >>
+    `fn_inst_ids_distinct mid` by (simp[Abbr `mid`] >> metis_tac[algebraicOptShapeProofsTheory.ao_put_ids_distinct]) >>
+    `set out SUBSET set (fn_insts mid)` by
+      (drule venomInstTheory.FIND_P >> simp[pred_setTheory.SUBSET_DEF, MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+       rpt strip_tac >> qexists_tac `i` >> simp[]) >>
+    drule_all ao_cmp_function_label_refs >> simp[]) >> simp[]
+QED
+
 Triviality ao_post_flip_label_refs:
   inst_label_refs_from (K F) i (algebraicOptDefs$ao_post_flip_cmp_inst i)
 Proof
@@ -1280,74 +1277,42 @@ Triviality ao_function_label_refs:
   algebraicOptDefs$ao_transform_function_supply s fn = (fn',s') ==>
   fn_labels fn' = fn_labels fn /\ label_refs_from (K F) (fn_insts fn) (fn_insts fn')
 Proof
-  strip_tac >>
-  qabbrev_tac `fn0 = fn with fn_blocks :=
-    MAP (\bb. bb with bb_instructions :=
-      MAP algebraicOptDefs$ao_handle_offset_inst bb.bb_instructions) fn.fn_blocks` >>
-  qabbrev_tac `targets = algebraicOptDefs$ao_compute_fn_iszero_targets fn0` >>
-  `fn_insts fn0 = MAP algebraicOptDefs$ao_handle_offset_inst (fn_insts fn)`
-    by metis_tac[algebraicOptMainShapeProofsTheory.ao_offset_function_insts] >>
+  strip_tac >> qabbrev_tac `fn0 = fn with fn_blocks :=
+    MAP (\bb. bb with bb_instructions := MAP ao_handle_offset_inst bb.bb_instructions) fn.fn_blocks` >>
+  qabbrev_tac `targets = ao_compute_fn_iszero_targets fn0` >>
+  `fn_insts fn0 = MAP ao_handle_offset_inst (fn_insts fn)` by simp[Abbr `fn0`, ao_offset_function_insts] >>
   `label_refs_from (K F) (fn_insts fn) (fn_insts fn0)` by
     (qpat_assum `fn_insts fn0 = _` SUBST1_TAC >>
      match_mp_tac label_refs_map >> gen_tac >> disch_tac >>
-     MATCH_ACCEPT_TAC ao_offset_label_refs) >>
-  `!v chain op. ALOOKUP targets v = SOME chain /\ MEM op chain ==>
-     ~stackPlanTypes$is_label_operand op` by
+     ACCEPT_TAC ao_offset_label_refs) >>
+  `fn_inst_ids_distinct fn0 /\ EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts fn0)` by
+    (qpat_assum `Abbrev (fn0 = _)` (mp_tac o MATCH_MP ao_offset_function_ids_outputs o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+     strip_tac >> gvs[wf_function_def, algebraicOptSupplyProofsTheory.ao_fn_inst_ids_distinct_alt] >>
+     fs[EVERY_MAP, combinTheory.o_DEF, algebraicOptShapeProofsTheory.ao_handle_offset_inst_shape]) >>
+  `!v chain op. MEM (v,chain) targets /\ MEM op chain ==> ~stackPlanTypes$is_label_operand op` by
     (simp[Abbr `targets`, algebraicOptDefsTheory.ao_compute_fn_iszero_targets_def] >>
-     match_mp_tac algebraicOptMainShapeProofsTheory.ao_compute_iszero_targets_no_labels >>
-     fs[EVERY_MAP, EVERY_MEM] >> rpt strip_tac >>
-     irule algebraicOptMainShapeProofsTheory.ao_handle_offset_label_positions >>
-     first_x_assum drule >> simp[]) >>
-  qpat_x_assum `algebraicOptDefs$ao_transform_function_supply _ _ = _` mp_tac >>
-  pure_rewrite_tac [algebraicOptDefsTheory.ao_transform_function_supply_def, LET_THM] >>
-  qpat_assum `Abbrev (fn0 = _)`
-    (fn th => pure_rewrite_tac [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
-  qpat_assum `Abbrev (targets = _)`
-    (fn th => pure_rewrite_tac [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
-  simp[pairTheory.pair_case_eq] >> strip_tac >>
-  rename1 `algebraicOptDefs$ao_transform_blocks_supply _ _ _ s _ = (bbs,s1)` >>
-  rename1 `algebraicOptDefs$ao_cmp_flip_function_supply _ s1 _ = (fn2,s')` >>
-  qabbrev_tac `mid = fn0 with fn_blocks := bbs` >>
-  `fn_inst_ids_distinct mid` by
-    (simp[algebraicOptSupplyProofsTheory.ao_fn_inst_ids_distinct_alt,
-          Abbr `mid`, fn_insts_def] >>
-     irule algebraicOptWfProofsTheory.ao_transform_blocks_supply_distinct_ids >>
-     qexistsl_tac [`fn0.fn_blocks`, `dfgDefs$dfg_build_function fn0`,
-                   `rangeAnalysisDefs$range_analyze fn0`, `s`, `s1`, `targets`] >>
-     simp[GSYM fn_insts_def, EVERY_MAP, MAP_MAP_o, combinTheory.o_DEF,
-          algebraicOptShapeProofsTheory.ao_handle_offset_inst_shape] >>
-     fs[venomWfTheory.wf_function_def,
-        algebraicOptSupplyProofsTheory.ao_fn_inst_ids_distinct_alt]) >>
-  drule_all ao_cmp_function_label_refs >> strip_tac >>
-  `fn_labels mid = fn_labels fn` by
-    (drule algebraicOptMainShapeProofsTheory.ao_transform_blocks_supply_labels >>
-     simp[Abbr `mid`, Abbr `fn0`, fn_labels_def, MAP_MAP_o, combinTheory.o_DEF]) >>
-  conj_tac
-  >- (qpat_x_assum `algebraicOptDefs$ao_post_flip_cmp_function _ = fn'`
-        (SUBST1_TAC o SYM) >>
-      fs[algebraicOptDefsTheory.ao_post_flip_cmp_function_def, fn_labels_def,
-         MAP_MAP_o, combinTheory.o_DEF]) >>
-  match_mp_tac (Q.INST [`ys` |-> `fn_insts fn0`] label_refs_trans_no_new) >>
-  conj_tac >- fs[] >>
-  match_mp_tac (Q.INST [`ys` |-> `fn_insts mid`] label_refs_trans_no_new) >>
-  conj_tac
-  >- (`fn_insts mid = fn_insts_blocks bbs` by simp[Abbr `mid`, fn_insts_def] >>
-      mp_tac (Q.SPECL [`fn0.fn_blocks`, `s`, `bbs`, `s1`]
-        (Q.INST [`targets` |-> `targets`, `dfg` |-> `dfgDefs$dfg_build_function fn0`,
-                 `ra` |-> `rangeAnalysisDefs$range_analyze fn0`] ao_main_blocks_label_refs)) >>
-      impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
-      simp[GSYM fn_insts_def]) >>
-  match_mp_tac (Q.INST [`ys` |-> `fn_insts fn2`] label_refs_trans_no_new) >>
-  conj_tac >- fs[] >>
-  `fn_insts fn' = MAP algebraicOptDefs$ao_post_flip_cmp_inst (fn_insts fn2)` by
-    (qpat_x_assum `algebraicOptDefs$ao_post_flip_cmp_function _ = fn'` (SUBST1_TAC o SYM) >>
-     simp[algebraicOptDefsTheory.ao_post_flip_cmp_function_def,
-          fn_insts_def, venomFnInstsProofsTheory.fn_insts_blocks_flat,
-          MAP_FLAT, MAP_MAP_o, combinTheory.o_DEF]) >>
-  qpat_assum `fn_insts fn' = _` SUBST1_TAC >>
-  match_mp_tac (REWRITE_RULE [combinTheory.K_THM, OR_CLAUSES]
-    (Q.INST [`extra` |-> `K F`] label_refs_map)) >> gen_tac >> disch_tac >>
-  MATCH_ACCEPT_TAC (REWRITE_RULE [combinTheory.K_THM, OR_CLAUSES] ao_post_flip_label_refs)
+     rpt strip_tac >> rename1 `MEM (key,ops) (ao_compute_iszero_targets _)` >>
+     mp_tac (Q.INST [`insts` |-> `fn_insts fn0`, `targets` |-> `[(key:string, ops:operand list)]`]
+       ao_compute_iszero_targets_no_labels) >>
+     fs[EVERY_MEM, MEM_MAP, PULL_EXISTS, alistTheory.ALOOKUP_def, pred_setTheory.SUBSET_DEF] >>
+     qexists_tac `op` >> simp[] >> rpt strip_tac >>
+     irule ao_handle_offset_label_positions >> res_tac) >>
+  qpat_x_assum `ao_transform_function_supply _ _ = _` mp_tac >>
+  rewrite_tac[algebraicOptDefsTheory.ao_transform_function_supply_def, LET_THM] >>
+  qpat_assum `Abbrev (fn0 = _)` (fn th => rewrite_tac[GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+  qpat_assum `Abbrev (targets = _)` (fn th => rewrite_tac[GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+  Cases_on `FOLDL (ao_visit (range_analyze fn) targets) (fn0,s) (ao_places fn0)` >>
+  simp[] >> strip_tac >> drule ao_transform_blocks_supply_labels >> strip_tac >>
+  mp_tac (Q.INST [`fn` |-> `fn0`, `fn'` |-> `q`, `s'` |-> `r`, `ra` |-> `range_analyze fn`,
+    `ps` |-> `ao_places fn0`] ao_main_blocks_label_refs) >> simp[] >>
+  impl_tac >- first_assum ACCEPT_TAC >> strip_tac >>
+  conj_tac >- gvs[algebraicOptDefsTheory.ao_post_flip_cmp_function_def, fn_labels_def, MAP_MAP_o, combinTheory.o_DEF, Abbr `fn0`] >>
+  `label_refs_from (K F) (fn_insts q) (fn_insts (ao_post_flip_cmp_function q))` by
+    (rewrite_tac[algebraicOptSsaCmpProofsTheory.ao_post_cmp_function_insts] >>
+     match_mp_tac label_refs_map >> gen_tac >> disch_tac >> ACCEPT_TAC ao_post_flip_label_refs) >>
+  match_mp_tac (Q.INST [`ys` |-> `fn_insts q`] label_refs_trans_no_new) >> conj_tac
+  >- (match_mp_tac (Q.INST [`ys` |-> `fn_insts fn0`] label_refs_trans_no_new) >> fs[]) >>
+  gvs[]
 QED
 
 Triviality ao_pass_label_refs:
