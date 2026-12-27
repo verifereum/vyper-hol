@@ -142,6 +142,36 @@ Proof
   imp_res_tac ALOOKUP_MEM >> metis_tac[]
 QED
 
+Theorem ao_cmp_flip_dload_count:
+  LENGTH (FILTER (\i. i.inst_opcode = DLOAD)
+    (fn_insts (FST (ao_cmp_flip_function_supply dfg s out g)))) <=
+  LENGTH (FILTER (\i. i.inst_opcode = DLOAD) (fn_insts g))
+Proof
+  Cases_on `ao_cmp_flip_function_supply dfg s out g` >>
+  drule algebraicOptSsaCmpProofsTheory.ao_cmp_flip_function_supply_cases >>
+  strip_tac >- gvs[] >>
+  gvs[] >>
+  rename1 `ao_cmp_flip_scan dfg out = (flips,removes,inserts)` >>
+  rename1 `ao_name_inserts_supply s inserts = (named,_)` >>
+  `!id op w orig. MEM (id,op,w,orig) flips ==> op <> DLOAD` by
+    (mp_tac (Q.INST [`excluded` |-> `DLOAD`, `xs` |-> `out`]
+       cmp_flip_scan_opcode_absence) >> simp[]) >>
+  `!i. LENGTH (FILTER (\j. j.inst_opcode = DLOAD)
+          (ao_cmp_flip_apply_inst flips removes named i)) <=
+       LENGTH (FILTER (\j. j.inst_opcode = DLOAD) [i])` by
+    (gen_tac >> Cases_on `i.inst_opcode = DLOAD`
+     >- (simp[ao_cmp_flip_apply_inst_def] >> rpt CASE_TAC >> gvs[] >>
+         IF_CASES_TAC >> simp[]) >>
+     simp[FILTER_EQ_NIL] >> irule apply_flip_opcode_absence >> fs[]) >>
+  `!xs. LENGTH (FILTER (\i. i.inst_opcode = DLOAD)
+          (FLAT (MAP (ao_cmp_flip_apply_inst flips removes named) xs))) <=
+        LENGTH (FILTER (\i. i.inst_opcode = DLOAD) xs)` by
+    (Induct >> simp[FILTER_APPEND_DISTRIB] >> strip_tac >>
+     qpat_x_assum `!i. LENGTH _ <= LENGTH _` (qspec_then `h` mp_tac) >>
+     Cases_on `h.inst_opcode = DLOAD` >> fs[] >> decide_tac) >>
+  simp[algebraicOptSsaCmpProofsTheory.ao_cmp_flip_apply_fn_insts]
+QED
+
 Triviality blocks_opcode_absence_supply:
   !ps fn s.
     (excluded = MEMTOP \/ excluded = DJMP \/ excluded = ALLOCA) /\

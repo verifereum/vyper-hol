@@ -12,23 +12,14 @@ Ancestors
   unitMemInv unitTransformDefs ptrDiscipline lowerDloadDefs immSectionDead
   functionInlinerDefs venomPipelineRunner venomExecSemantics venomState
 
-(* The driver's antecedents and its memory arm, read off
-   o2_run_venom_pipeline_correct_idle_fwd_full. *)
-val (correct_hyps, correct_concl) =
-  o2_run_venom_pipeline_correct_idle_fwd_full |> concl |> strip_forall |> snd
-  |> dest_imp;
+Libs o2IdleFwdDriverTermsLib
+
+open o2IdleFwdDriverTermsLib
 
 val driver_hyps =
-  correct_hyps |> strip_conj |> filter (not o aconv ``dead_wf D``)
+  full_driver_hyps |> strip_conj |> filter (not o aconv ``dead_wf D``)
   |> list_mk_conj;
 
-val memory_arm =
-  correct_concl |> dest_exists |> snd |> dest_conj |> snd |> dest_imp |> snd
-  |> strip_conj |> el 2;
-
-(* o2_run_venom_pipeline_correct_idle_fwd_full is this text at one D, without
-   the revert bytes and with the bound on label pointers, which is not read
-   here. *)
 Theorem o2_run_venom_pipeline_some_fuel_idle_fwd:
   ^(gen_all ``
   ^driver_hyps ==>

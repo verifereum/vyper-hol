@@ -275,6 +275,19 @@ Proof
   first_x_assum drule >> simp[global_reserved_end_def]
 QED
 
+(* The converse, for o2_call_gas_link_idle_fwd (o2GasTopLinkScratch), whose
+   premises have the plain row.  The unit's global reserved map is empty
+   (lower_vyper_runtime_unit_global_reserved_mods) and the stages before the
+   walk keep it (run_pipeline_stages_global_reserved), so the reserved end
+   is 0. *)
+Theorem budget_row_reserved:
+  ^(gen_all ``
+    lower_vyper_runtime_unit_mods mods exps rpolicy = SOME unit /\
+    ^budget_row ==> ^reserved_row``)
+Proof
+  cheat
+QED
+
 Triviality kept_cut_replay:
   n <= LENGTH rs /\ gas_prefix n rs = gas_prefix n v.vs_gas_readings /\
   raw_reachable (v with vs_gas_readings := rs) C fn inst s /\

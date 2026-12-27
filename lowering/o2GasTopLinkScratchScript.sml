@@ -15,7 +15,8 @@ Theory o2GasTopLinkScratch
 Ancestors
   o2GasTopConsumerScratch[qualified,ignore_grammar]
   o2SourceCutClausesScratch[qualified,ignore_grammar] o2IdleFwdDriver
-  o2IdleFwdTexts o2CompileEntry e2eModsDefs e2eDefs e2eEntry compileUnit
+  o2IdleFwdTexts o2CompileEntry e2eModsDefs e2eDefs gasReadingsMaskScratch
+  e2eEntry compileUnit
   vyperCompiler vyperTypeContract sourceUnitExecutionMods gasSummary
   callTrace frameOutcome vfmExecution asmOptimizer o1PassContract
   venomPipelineRunner venomPolicyTypes
@@ -43,7 +44,7 @@ val premises =
 
 Theorem o2_call_gas_link_idle_fwd:
   ^(gen_all ``^premises ==>
-  gas_readings_rel (gas_readings es)
+  gas_readings_mask_rel (gas_readings es)
     (\gs. call_storage_ok am txp (MAP SND (call_trace es)) gs ==>
        ?vs marks tail.
          gs = gas_explicit marks vs.vs_gas_readings ++ tail /\

@@ -621,6 +621,24 @@ Proof
   asm_simp_tac bool_ss [ao_transform_inst_residual_singleton, MEM]
 QED
 
+Theorem ao_transform_inst_dload_origin:
+  inst_wf inst /\ MEM out (ao_transform_inst dfg ra lbl idx targets fr inst) /\
+  out.inst_opcode = DLOAD ==>
+  out = ao_resolve_iszero_inst targets inst
+Proof
+  strip_tac >>
+  Cases_on `MEM inst.inst_opcode
+    [SHL; SHR; SAR; SIGNEXTEND; Exp; ADD; SUB; XOR; AND; MUL;
+     Div; SDIV; Mod; SMOD; OR; EQ; GT; LT; SGT; SLT; ISZERO; BALANCE; EXTCODESIZE]`
+  >- (`ao_numeric inst` by metis_tac[ao_wf_numeric] >>
+      mp_tac (Q.INST [`dfg` |-> `dfg`, `ra` |-> `ra`, `lbl` |-> `lbl`,
+        `idx` |-> `idx`, `ts` |-> `targets`, `fr` |-> `fr`]
+        ao_transform_inst_numeric) >>
+      asm_simp_tac bool_ss [EVERY_MEM] >>
+      disch_then (qspec_then `out` mp_tac) >> gvs[]) >>
+  gvs[ao_transform_inst_residual_singleton]
+QED
+
 Theorem ao_main_inst_shape_o2:
   EVERY (\i. inst_wf i /\ inst_shape_ok_at ShapeO2 i /\ i.inst_opcode <> DRET /\
     (i.inst_opcode = ADD ==> ~(?a l. i.inst_operands = [a; Label l]))) (fn_insts fn) /\

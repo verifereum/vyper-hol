@@ -76,11 +76,12 @@ End
 val link_text =
   let
     val old = concl o2GasTopLinkScratchTheory.o2_call_gas_link_idle_fwd
-    val rel = ``gas_readings_rel : bytes32 list -> (bytes32 list -> bool) -> bool``
+    val rel = ``gasReadingsMaskScratch$gas_readings_mask_rel :
+                  bytes32 list -> (bytes32 list -> bool) -> bool``
     val new = Term.subst
       [rel |-> ``gas_readings_prefix_rel :
                    bytes32 list -> (bytes32 list -> bool) -> bool``] old
-    val _ = not (aconv old new) orelse raise Fail "gas_readings_rel not found"
+    val _ = not (aconv old new) orelse raise Fail "gas_readings_mask_rel not found"
   in new end;
 
 Theorem o2_call_gas_link_idle_fwd_prefix:
