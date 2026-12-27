@@ -1281,9 +1281,10 @@ Theorem o2_walk_tied_readings_sim:
   (!fuel post.
      run_context fuel unit.cu_context (^source_start) =
        Abort Revert_abort post ==>
-     ?tpost. run_context fuel (stage 0) (^source_start) =
-               Abort Revert_abort tpost /\
-             tpost.vs_returndata = post.vs_returndata) /\
+     ?fuel' tpost.
+       run_context fuel' (stage 0) (^source_start) =
+         Abort Revert_abort tpost /\
+       tpost.vs_returndata = post.vs_returndata) /\
   (!fuel name fn lbl.
      (stage 0).ctx_entry = SOME name /\
      lookup_function name (stage 0).ctx_functions = SOME fn /\
