@@ -3167,7 +3167,8 @@ Proof
      metis_tac[]) >>
   SIMP_TAC bool_ss [pullback_cases_def, pullback_return_case_def] >>
   rpt conj_tac
-  >- metis_tac[ao_pull_entry_partner]
+  >- (mp_tac (BETA_RULE ao_pull_entry_partner) >>
+      impl_tac >- asm_rewrite_tac[] >> disch_then ACCEPT_TAC)
   >- (rpt gen_tac >> strip_tac >>
       qpat_assum `~decode_stop _ _ _ _` (fn th =>
           qpat_x_assum `pullback_or_stopped _ _ _ _ _ _ _ _ _ _ _ _`
@@ -3175,9 +3176,12 @@ Proof
         imp_res_tac o1LowerDloadGhostTheory.frame_reachable_active_inst >>
       Cases_on `i.inst_id = i'.inst_id` >>
       metis_tac[ao_pull_inserted_partner, ao_pull_matched_partner])
-  >- metis_tac[ao_pull_block_partner]
-  >- metis_tac[ao_pull_call_partner]
-  >- metis_tac[ao_pull_return_partner]
+  >- (mp_tac (BETA_RULE ao_pull_block_partner) >>
+      impl_tac >- asm_rewrite_tac[] >> disch_then ACCEPT_TAC)
+  >- (mp_tac (BETA_RULE ao_pull_call_partner) >>
+      impl_tac >- asm_rewrite_tac[] >> disch_then ACCEPT_TAC)
+  >- (mp_tac (BETA_RULE ao_pull_return_partner) >>
+      impl_tac >- asm_rewrite_tac[] >> disch_then ACCEPT_TAC)
 QED
 
 Theorem ao_pull_mem_carry:
