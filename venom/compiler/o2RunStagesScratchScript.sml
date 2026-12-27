@@ -1347,7 +1347,15 @@ Theorem codecopy_label_noerror:
   (!op. MEM op inst.inst_operands ==> IS_SOME (eval_operand op s)) ==>
   step_inst fuel C inst s <> Error err
 Proof
-  cheat
+  strip_tac >>
+  `IS_SOME (eval_operand dst s) /\ IS_SOME (eval_operand (Label l) s) /\
+   IS_SOME (eval_operand sz s)` by
+    (rpt conj_tac >> qpat_assum `!op. MEM op _ ==> _` irule >> simp[]) >>
+  drule_all_then (qspecl_then [`s`, `fuel`, `C`] SUBST1_TAC)
+    lowerDloadMacroBoundaryTheory.ld_macro_copy_step >>
+  Cases_on `eval_operand dst s` >>
+  Cases_on `eval_operand (Label l) s` >>
+  Cases_on `eval_operand sz s` >> fs[]
 QED
 
 (* The one open premise of the rows: a DJMP of the source is no Error. *)
