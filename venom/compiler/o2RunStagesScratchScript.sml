@@ -5519,7 +5519,41 @@ QED
 Triviality ao_restore_redefinition:
   ^ao_restore_case ==> inl_restore_redefined_before_use g (B oc) r' (pointer_derived_vars g {v})
 Proof
-  cheat
+  strip_tac >>
+  `partition_alignment R (ao_inserted fn) c (\l i. F) (\l i. F) D fn g`
+    by metis_tac[position_alignment_partition] >>
+  match_mp_tac (Q.INST [`fn` |-> `fn:ir_function`,`oc` |-> `oc`,`r` |-> `r:num`,
+      `cursor` |-> `c`,`rewrite` |-> `R`,`inserted` |-> `ao_inserted fn`,`dropped` |-> `\l i. F`]
+    makeSsaRestoreCarryScratchTheory.restore_redefined_insert) >>
+  qpat_assum `D = pointer_derived_vars fn {v}` (fn th =>
+    RULE_ASSUM_TAC (PURE_REWRITE_RULE [GSYM th]) >> PURE_REWRITE_TAC [GSYM th]) >>
+  BETA_TAC >> PURE_REWRITE_TAC [NOT_CLAUSES,AND_CLAUSES,OR_CLAUSES,IMP_CLAUSES,FORALL_SIMP] >>
+  rpt conj_tac >> TRY (FIRST_ASSUM (FIRST o map ACCEPT_TAC o CONJUNCTS))
+  >- (qx_genl_tac [`lbl`,`src`,`dst`] >> strip_tac >>
+      qpat_assum `!l b t. _ ==> c l (LENGTH b.bb_instructions) = _ /\ _`
+        (qspecl_then [`lbl`,`src`,`dst`] mp_tac) >>
+      impl_tac >- (conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
+      disch_then (fn th => conj_tac >- ACCEPT_TAC (CONJUNCT1 th) >>
+        ACCEPT_TAC (CONJUNCT1 (CONJUNCT2 th))))
+  >- (qx_genl_tac [`src`,`dst`] >> disch_tac >>
+      qpat_assum `!i j. R D i j ==> MEM i _ /\ _` (qspecl_then [`src`,`dst`] mp_tac) >>
+      impl_tac >- FIRST_ASSUM ACCEPT_TAC >> disch_then (ACCEPT_TAC o CONJUNCT2))
+  >- (qx_genl_tac [`src`,`dst`,`lbl`] >> strip_tac >>
+      qpat_assum `!i j. R D i j /\ is_terminator _ ==> _ /\ _` (qspecl_then [`src`,`dst`] mp_tac) >>
+      impl_tac >- (conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
+      disch_then (PURE_ONCE_REWRITE_TAC o single o CONJUNCT2) >>
+      FIRST_ASSUM ACCEPT_TAC)
+  >- (qx_genl_tac [`out`,`w`] >> strip_tac >>
+      qpat_assum `ao_inserted fn D out` mp_tac >>
+      qpat_assum `!w. w IN D ==> MEM w (fn_ir_vars fn)` (qspec_then `w` mp_tac) >>
+      qpat_assum `w IN D` mp_tac >> POP_ASSUM_LIST (K ALL_TAC) >>
+      simp[o2AlgebraicAlignmentScratchTheory.ao_inserted_def] >> metis_tac[MEM]) >>
+  qx_genl_tac [`lbl`,`src`,`dst`,`k`,`w`] >> strip_tac >>
+  qpat_assum `!l b t. _ ==> c l (LENGTH b.bb_instructions) = _ /\ _`
+    (qspecl_then [`lbl`,`src`,`dst`] mp_tac) >>
+  impl_tac >- (conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
+  disch_then (qspecl_then [`k`,`w`] match_mp_tac o List.last o CONJUNCTS) >>
+  rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC
 QED
 
 fun ao_restore_at_window th = Q.INST [`r` |-> `r0:num`,`r'` |-> `r:num`,`a'` |-> `opening_idx:num`] th;
