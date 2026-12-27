@@ -18,7 +18,7 @@ Ancestors
   loweringTypedReturn loweringReturnArity loweringLabelNamespace
   loweringShapeProps loweringInvokeArgFreshness
   compileUnitPackageShape runtimeUnitShapeMods ctorGeneratorShape ctorRegisterShape[qualified]
-  linkedGroupedDefaultSource defaultDispatchModsGetter
+  linkedGroupedDefaultSource defaultDispatchModsGetter linkedEmptyDeployCode
   linkedConstantReplacementTyping
   bodyIntCallArgMetadataMods[qualified,ignore_grammar]
   bodyIntCallOmittedDefaultsMods[qualified,ignore_grammar]
@@ -17134,6 +17134,154 @@ Proof
   simp_tac bool_ss [] >> strip_tac >> first_assum ACCEPT_TAC
 QED
 
+Triviality checked_module_package_param_bindings:
+  check_contract deploy layouts addr mods = SOME art /\
+  classify_functions_unit mods exps = (exts,ints,fb,cf,ctors) /\
+  MEM (src,(mut,nr,rr,fname,fargs,dflts,ret,fbody))
+    (if deploy then ints ++ ctors else ints) /\
+  package_internal_fn_unit mods use_trans nkey_map deploy imm
+    (src,(mut,nr,rr,fname,fargs,dflts,ret,fbody)) =
+    (label,ce,params,has_buf,lock,key,trans,view,ctor,ctor_extent,compiled_stmts,ret_ty) ==>
+  LENGTH params = LENGTH fargs /\
+  ALL_DISTINCT (MAP FST params) /\
+  EVERY (\p. ?off n. FLOOKUP ce.ce_vars (FST p) = SOME (MemLoc off n)) params
+Proof
+  strip_tac >>
+  mp_tac (Q.INST [`mode` |-> `deploy`, `f` |-> `(mut,nr,rr,fname,fargs,dflts,ret,fbody)`]
+    classified_pool_origin) >> impl_tac >- (Cases_on `deploy` >> fs[]) >>
+  strip_tac >>
+  qpat_assum `check_contract deploy _ _ mods = _` (fn checked =>
+    qpat_assum `ALOOKUP mods src = _` (fn selected =>
+    qpat_assum `MEM (FunctionDecl _ _ _ _ _ _ _ _ _) _` (fn member =>
+      mp_tac (MATCH_MP check_contract_toplevel_decl_MEM_checked
+        (LIST_CONJ [checked, selected, member]))))) >>
+  simp[check_toplevel_decl_def, params_ok_def] >> strip_tac >>
+  gvs[subst_consts_fn_mods_def] >> rename1 `ALL_DISTINCT (MAP FST fargs)` >>
+  gvs[package_internal_fn_unit_def, update_cenv_nonreentrant_def,
+      LENGTH_ZIP_MIN, MAP_ZIP, LENGTH_compute_pass_via_stack, EVERY_MEM] >>
+  rpt strip_tac >>
+  qmatch_asmsub_abbrev_tac `MEM p parameter_rows` >>
+  `MAP FST parameter_rows = MAP FST fargs` by
+    simp[Abbr `parameter_rows`, MAP_ZIP, LENGTH_compute_pass_via_stack] >>
+  `MEM (FST p) (MAP FST fargs)` by metis_tac[MEM_MAP_f] >>
+  Cases_on `allocate_args (get_struct_fields (make_struct_fields_map_mods mods))
+    fargs 0 FEMPTY` >>
+  simp[build_compile_env_unit_def, pairTheory.ELIM_UNCURRY] >>
+  metis_tac[allocate_args_FLOOKUP_arg]
+QED
+
+Triviality module_argument_table_lengths:
+  !sft mods k.
+    LENGTH (SND (SND (build_func_info_mods sft mods k))) =
+    LENGTH (build_func_param_types_mods mods k)
+Proof
+  `!tops src sft info tys.
+      (!k. LENGTH (SND (SND (info k))) = LENGTH (tys k)) ==>
+      !k. LENGTH (SND (SND (build_func_info_src sft src tops info k))) =
+          LENGTH (build_func_param_types_src src tops tys k)` by
+    (Induct >> simp[build_func_info_src_def, build_func_param_types_src_def] >>
+     Cases >>
+     rw[build_func_info_src_def, build_func_param_types_src_def,
+        compute_func_info_def, LENGTH_compute_pass_via_stack, COND_RAND]) >>
+  gen_tac >> Induct_on `mods` >>
+  simp[build_func_info_mods_def, build_func_param_types_mods_def, FORALL_PROD] >>
+  metis_tac[]
+QED
+
+Triviality module_invoke_staging_arity:
+  (if deploy then lower_vyper_deploy_unit_mods mods exps rp bc
+   else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit /\
+  check_contract deploy layouts addr mods = SOME art /\
+  exports_ok layouts addr mods exps /\
+  classify_functions_unit mods exps = (exts,ints,fb,cf,ctors) /\
+  MEM (src,(mut,nr,rr,fname,fargs,dflts,ret,fbody))
+    (if deploy then ints ++ ctors else ints) /\
+  package_internal_fn_unit mods use_trans nkey_map deploy imm
+    (src,(mut,nr,rr,fname,fargs,dflts,ret,fbody)) =
+    (label,pcenv,params,has_ret_buf,pnr,pnkey,put,pview,pctor,pimm,pbody,pret) /\
+  MEM caller unit.cu_context.ctx_functions /\ MEM inst (fn_insts caller) /\
+  inst.inst_opcode = INVOKE /\ decode_invoke inst = SOME (label,args) /\
+  ^invoke_module_env mods deploy ce /\
+  ^direct_invoke_cut ce id es start end_call caller inst /\
+  ce.ce_func_info (nsid_to_string id) = (nret,rbs,MAP SND params) /\
+  (has_ret_buf <=> nret = 0 /\ 0 < rbs) ==>
+  LENGTH es + LENGTH (omitted_defaults ce (nsid_to_string id) (LENGTH es)) = LENGTH params /\
+  LENGTH es + LENGTH (omitted_defaults ce (nsid_to_string id) (LENGTH es)) =
+    LENGTH (TAKE (LENGTH es + LENGTH (omitted_defaults ce (nsid_to_string id) (LENGTH es)))
+      (ce.ce_func_param_types (nsid_to_string id))) /\
+  LENGTH (MAP SND params) =
+    LENGTH (TAKE (LENGTH es + LENGTH (omitted_defaults ce (nsid_to_string id) (LENGTH es)))
+      (ce.ce_func_param_types (nsid_to_string id)))
+Proof
+  strip_tac >>
+  drule direct_invoke_physical_length >> strip_tac >>
+  `?ds dn ts dv dm dr dx da dd dt db dl.
+      ALOOKUP mods ds = SOME ts /\ MEM (FunctionDecl dv dm dr dx dn da dd dt db) ts /\ dv <> External /\
+      decode_invoke inst = SOME (internal_fn_label (build_func_ids_mods 0 mods (nsid_to_string (ds,dn)))
+        (nsid_to_string (ds,dn)) (MAP SND da) deploy,dl) /\
+      LENGTH (rotate_invoke_ops inst.inst_operands) = LENGTH da +
+        (if returns_stack_count (\s. MAP (FST o SND)
+          (get_struct_fields (make_struct_fields_map_mods mods) s)) dt = 0 /\ dt <> NoneT then 1 else 0) + 1` by
+    (Cases_on `deploy` >> RULE_ASSUM_TAC (SIMP_RULE bool_ss []) >>
+     FIRST [drule_all (full_beta lower_vyper_deploy_module_invoke_properties_and_raw_arity) >>
+            disch_then (fn th => qpat_assum `exports_ok _ _ _ _` (assume_tac o MATCH_MP (CONJUNCT2 th))),
+            drule_all (full_beta lower_vyper_runtime_module_invoke_properties_and_raw_arity) >>
+            disch_then (assume_tac o CONJUNCT2)] >>
+     qpat_assum `!f i. MEM f unit.cu_context.ctx_functions /\ MEM i (fn_insts f) /\ _ ==> _`
+       (qspecl_then [`caller`,`inst`] drule_all) >>
+     disch_then (strip_assume_tac o CONJUNCT1) >>
+     metis_tac[]) >>
+  pop_assum strip_assume_tac >>
+  rename1 `MEM (FunctionDecl decl_vis _ _ _ decl_name decl_args _ decl_ret _) decl_tops` >>
+  rename1 `ALOOKUP mods decl_src = SOME decl_tops` >>
+  drule check_contract_namespaces_ok >> strip_tac >>
+  mp_tac (Q.INST [`mode` |-> `deploy`, `f` |-> `(mut,nr,rr,fname,fargs,dflts,ret,fbody)`]
+    classified_pool_origin) >> impl_tac >- (Cases_on `deploy` >> fs[]) >>
+  disch_then (strip_assume_tac o SIMP_RULE (srw_ss()) [subst_consts_fn_mods_def]) >>
+  `label = internal_fn_label (build_func_ids_mods 0 mods (nsid_to_string (src,fname)))
+      (nsid_to_string (src,fname)) (MAP SND fargs) deploy /\
+    (has_ret_buf <=> returns_stack_count
+       (\s. MAP (FST o SND) (get_struct_fields (make_struct_fields_map_mods mods) s))
+       ret = 0 /\ ret <> NoneT)` by
+    (qpat_assum `package_internal_fn_unit _ _ _ _ _ _ = _` mp_tac >>
+     PURE_REWRITE_TAC [package_internal_fn_unit_def, LET_THM] >> simp[] >> metis_tac[]) >>
+  `nsid_to_string (src,fname) = nsid_to_string (decl_src,decl_name)` by
+    (qspecl_then [`mods`,`0`,`src`,`tops`,`vis`,`mut`,`nr`,`rr`,`fname`,`fargs`,`dflts'`,`ret`,`ss`,
+       `decl_src`,`decl_tops`,`decl_vis`,`dm`,`dr`,`dx`,`decl_name`,`decl_args`,`dd`,`decl_ret`,`db`]
+       mp_tac build_func_ids_mods_11 >> imp_res_tac ALOOKUP_MEM >>
+     asm_simp_tac (bool_ss ++ rewrites [optionTheory.SOME_11, PAIR_EQ]) [] >>
+     qpat_assum `decode_invoke inst = SOME (label,args)` (fn eq =>
+       qpat_assum `decode_invoke inst = SOME (internal_fn_label _ _ _ _,dl)`
+         (assume_tac o REWRITE_RULE [eq, optionTheory.SOME_11, PAIR_EQ])) >>
+     metis_tac[internal_fn_label_id_11]) >>
+  mp_tac (Q.INST [`src` |-> `src`, `tops` |-> `tops`, `vis` |-> `vis`, `mut` |-> `mut`,
+    `nr` |-> `nr`, `raw` |-> `rr`, `name` |-> `fname`, `args` |-> `fargs`, `ds` |-> `dflts'`,
+    `ret` |-> `ret`, `ss` |-> `ss`] bodyIntCallArgMetadataModsTheory.selected_function_tables) >>
+  asm_simp_tac bool_ss [] >> strip_tac >>
+  mp_tac (Q.INST [`src` |-> `decl_src`, `tops` |-> `decl_tops`, `vis` |-> `decl_vis`, `mut` |-> `dm`,
+    `nr` |-> `dr`, `raw` |-> `dx`, `name` |-> `decl_name`, `args` |-> `decl_args`, `ds` |-> `dd`,
+    `ret` |-> `decl_ret`, `ss` |-> `db`] bodyIntCallArgMetadataModsTheory.selected_function_tables) >>
+  asm_simp_tac bool_ss [] >> strip_tac >>
+  `LENGTH fargs = LENGTH decl_args /\ ret = decl_ret` by metis_tac[LENGTH_MAP] >>
+  `LENGTH es + LENGTH (omitted_defaults ce (nsid_to_string id) (LENGTH es)) = LENGTH decl_args` by
+    (qabbrev_tac `given = LENGTH es + LENGTH (omitted_defaults ce (nsid_to_string id) (LENGTH es))` >>
+     qabbrev_tac `expected = LENGTH decl_args` >>
+     qpat_assum `ce.ce_func_info (nsid_to_string id) = (nret,rbs,MAP SND params)`
+       (fn info => RULE_ASSUM_TAC (REWRITE_RULE [info,FST,SND])) >>
+     `(returns_stack_count (\s. MAP (FST o SND)
+        (get_struct_fields (make_struct_fields_map_mods mods) s)) decl_ret = 0 /\ decl_ret <> NoneT) <=>
+       nret = 0 /\ 0 < rbs` by metis_tac[] >>
+     pop_assum (fn bit => RULE_ASSUM_TAC (ONCE_REWRITE_RULE [bit])) >>
+     fs[GSYM arithmeticTheory.ADD_ASSOC]) >>
+  drule_all checked_module_package_param_bindings >> strip_tac >>
+  qpat_x_assum `^invoke_module_env mods deploy ce` (strip_assume_tac o full_beta) >>
+  qpat_assum `ce.ce_func_info = _` (fn info =>
+    qpat_assum `ce.ce_func_info (nsid_to_string id) = _` (fn row =>
+    qspecl_then [`get_struct_fields (make_struct_fields_map_mods mods)`, `mods`, `nsid_to_string id`]
+      (assume_tac o REWRITE_RULE [SYM info,row,SND,LENGTH_MAP]) module_argument_table_lengths)) >>
+  fs[LENGTH_TAKE_EQ]
+QED
+
 Theorem lower_vyper_unit_invoke_argument_pointer_properties:
   (if deploy then lower_vyper_deploy_unit_mods mods exps rp bc
    else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit /\
@@ -17145,5 +17293,133 @@ Theorem lower_vyper_unit_invoke_argument_pointer_properties:
   k < LENGTH args ==>
   ^invoke_argument_pointer_properties unit.cu_context func nm args k
 Proof
-  cheat
+  strip_tac >>
+  `nm <> "__deploy" /\ nm <> "__entry"` by
+    (`isPREFIX "internal " nm` by
+       (drule_all lower_vyper_unit_invoke_direct_cut >> strip_tac >>
+        gvs[internal_fn_label_prefix]) >>
+     conj_tac >> CCONTR_TAC >> fs[stringTheory.isPREFIX_DEF]) >>
+  drule lowering_context_ok_integrity >> strip_tac >>
+  drule_all invoke_target_resolves_uniquely >>
+  strip_tac >> rename1 `inst.inst_operands = Label target :: rest` >>
+  `target = nm` by fs[decode_invoke_def] >> pop_assum SUBST_ALL_TAC >>
+  drule lookup_function_mem >> strip_tac >>
+  `?exts ints fb cf ctors. classify_functions_unit mods exps = (exts,ints,fb,cf,ctors)` by
+    (qmatch_goalsub_abbrev_tac `classified = _` >> PairCases_on `classified` >> simp[]) >>
+  pop_assum strip_assume_tac >>
+  qabbrev_tac `entry_name = if deploy then "__deploy" else "__entry"` >>
+  qabbrev_tac `cap = if deploy then imm_len_mods mods else 0` >>
+  qabbrev_tac `pool = if deploy then ints ++ ctors else ints` >>
+  qabbrev_tac `ordered = order_internals_unit
+    (if deploy then deploy_internal_order_unit cf pool else
+     runtime_internal_order_unit (exported_runtime_fns mods exps) (main_module mods) ints) pool` >>
+  qabbrev_tac `packages = MAP (set_internal_package_target rp.rpol_target o
+    package_internal_fn_unit mods T (K global_nonreentrant_slot) deploy cap) ordered` >>
+  `?start final raw data.
+     compile_internal_fn_bodies packages start = ((),final) /\
+     extract_context_with_internals entry_name packages final = SOME (raw,data) /\
+     raw.ctx_functions = unit.cu_context.ctx_functions /\
+     EVERY (\d. internal_label_ok (FST d)) (internal_fn_descriptors packages) /\
+     EVERY (\bb. ~internal_label_ok bb.bb_label) (all_blocks start)` by
+    (Cases_on `deploy` >> fs[Abbr `packages`, Abbr `ordered`, Abbr `pool`,
+      Abbr `cap`, Abbr `entry_name`]
+     >- (Cases_on `cf`
+         >- (drule_all lower_vyper_deploy_unit_no_ctor_shape_mods >> strip_tac >>
+             fs[empty_deploy_reservation_preserves_functions, mk_venom_context_def,
+                mk_raw_function_def, fn_insts_def, fn_insts_blocks_def, mk_inst_def]) >>
+         qpat_assum `lower_vyper_deploy_unit_mods _ _ _ _ = _` (fn run =>
+         qpat_assum `classify_functions_unit _ _ = (_,_,_,SOME _,_)` (fn rows =>
+           mp_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] deploy_unit_ordered_run) run
+             |> (fn th => MATCH_MP th rows)
+             |> (fn th => MATCH_MP th (REFL (rhs (fst (dest_imp (concl th))))))))) >>
+         metis_tac[]) >>
+     qpat_assum `lower_vyper_runtime_unit_mods _ _ _ = _` (fn run =>
+     qpat_assum `classify_functions_unit _ _ = _` (fn rows =>
+       mp_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] runtime_unit_ordered_run) run
+         |> (fn th => MATCH_MP th rows)
+         |> (fn th => MATCH_MP th (REFL (rhs (fst (dest_imp (concl th))))))))) >>
+     metis_tac[]) >>
+  pop_assum strip_assume_tac >>
+  drule extract_context_internal_names >> strip_tac >>
+  `MEM nm (MAP FST (internal_fn_descriptors packages))` by
+    (qpat_assum `raw.ctx_functions = _` (fn eq =>
+     qpat_assum `MEM nm (MAP _ unit.cu_context.ctx_functions)`
+       (mp_tac o ONCE_REWRITE_RULE [GSYM eq])) >>
+     asm_simp_tac bool_ss [MEM, Abbr `entry_name`] >> Cases_on `deploy` >> simp[]) >>
+  `?src row pkg. MEM (src,row) ordered /\
+     package_internal_fn_unit mods T (K global_nonreentrant_slot) deploy cap (src,row) = pkg /\
+     FST pkg = nm` by
+    (qpat_x_assum `MEM nm (MAP FST _)` mp_tac >>
+     simp[internal_fn_descriptors_map, Abbr `packages`, MEM_MAP] >>
+     strip_tac >> rename1 `MEM row_key ordered` >>
+     qabbrev_tac `pkg = package_internal_fn_unit mods T (K global_nonreentrant_slot) deploy cap row_key` >>
+     qpat_x_assum `Abbrev (pkg = _)` (fn ab =>
+       let val eq = REWRITE_RULE [markerTheory.Abbrev_def] ab in
+         RULE_ASSUM_TAC (ONCE_REWRITE_RULE [SYM eq]) >> assume_tac eq
+       end) >>
+     PairCases_on `pkg` >> fs[set_internal_package_target_def] >>
+     Cases_on `row_key` >> metis_tac[FST]) >>
+  pop_assum strip_assume_tac >> PairCases_on `row` >> PairCases_on `pkg` >> gvs[] >>
+  `MEM (src,row0,row1,row2,row3,row4,row5,row6,row7) pool` by
+    fs[Abbr `ordered`, order_internals_unit_mem] >>
+  `ALL_DISTINCT (MAP FST (internal_fn_descriptors packages))` by
+    fs[ctx_distinct_fn_names_def, ctx_fn_names_def] >>
+  `?left right. packages = left ++
+    [(nm,pkg1 with ce_target := rp.rpol_target,pkg2,pkg3,pkg4,pkg5,
+      pkg6,pkg7,pkg8,pkg9,pkg10,pkg11)] ++ right` by
+    (simp_tac bool_ss [GSYM APPEND_ASSOC,APPEND] >> ONCE_REWRITE_TAC [GSYM MEM_SPLIT] >>
+     simp[Abbr `packages`, MEM_MAP] >>
+     qexists_tac `(src,row0,row1,row2,row3,row4,row5,row6,row7)` >>
+     asm_simp_tac bool_ss [combinTheory.o_THM,set_internal_package_target_def]) >>
+  `ALL_DISTINCT (MAP (\f. f.fn_name) raw.ctx_functions) /\ ctx_inst_ids_distinct raw /\
+    EVERY (\f. ALL_DISTINCT (MAP (\bb. bb.bb_label) f.fn_blocks)) raw.ctx_functions` by
+    (drule lowering_context_ok_static_integrity >> strip_tac >>
+     drule lowering_context_ok_bridge >> strip_tac >>
+     fs[ctx_inst_ids_distinct_def, ctx_distinct_fn_names_def, ctx_fn_names_def,
+        EVERY_MEM, fn_labels_def]) >>
+  pop_assum strip_assume_tac >>
+  qpat_assum `packages = _ ++ _` (fn eq =>
+    RULE_ASSUM_TAC (ONCE_REWRITE_RULE [eq])) >>
+  drule_all extract_context_selected_internal_code >> strip_tac >>
+  fs[Abbr `pool`] >>
+  drule_all checked_module_package_param_bindings >> strip_tac >>
+  drule_all module_callee_invoke_staging_metadata >> strip_tac >>
+  drule_all module_invoke_staging_arity >> strip_tac >>
+  `!i v. MEM i (fn_insts func) /\ i.inst_opcode <> ASSIGN /\ MEM v i.inst_outputs ==>
+     FILTER (\w. MEM v w.inst_outputs) (fn_insts func) = [i]` by
+    (Cases_on `deploy` >> fs[] >>
+     metis_tac[lowering_runtime_unique_nonassign_outputs, lowering_deploy_unique_nonassign_outputs]) >>
+  qpat_assum `raw.ctx_functions = _` (fn eq =>
+    qpat_x_assum `lookup_function _ raw.ctx_functions = _` (assume_tac o ONCE_REWRITE_RULE [eq])) >>
+  fs[] >>
+  `LENGTH prefix = if pkg3 then 1 else 0` by
+    (Cases_on `inst.inst_outputs` >> Cases_on `0 < rbs` >> fs[] >> metis_tac[LENGTH]) >>
+  Cases_on `k < LENGTH prefix`
+  >- (Cases_on `pkg3` >> gvs[] >>
+      drule_all return_buffer_argument_properties >> simp[]) >>
+  `!j. j < LENGTH (MAP SND pkg2) /\ EL j (MAP SND pkg2) ==>
+       LENGTH prefix + j NOTIN set (ctx_ptr_param_list unit.cu_context nm)` by
+    (rpt strip_tac >> gvs[EL_MAP] >>
+     `j < LENGTH pkg2` by fs[] >>
+     drule_all (SIMP_RULE (srw_ss()) []
+       (Q.INST [`ce` |-> `pkg1 with ce_target := rp.rpol_target`]
+          checked_internal_scalar_position)) >> simp[]) >>
+  `prefix ++ supplied_ops ++ default_ops = args` by
+    (qpat_assum `decode_invoke inst = SOME (nm,args)` (fn decoded =>
+     qpat_assum `decode_invoke inst = SOME (_,prefix ++ supplied_ops ++ default_ops)`
+       (mp_tac o REWRITE_RULE [decoded,optionTheory.SOME_11,PAIR_EQ])) >> metis_tac[]) >>
+  qpat_x_assum `prefix ++ supplied_ops ++ default_ops = args` (SUBST_ALL_TAC o SYM) >>
+  `LENGTH prefix <= k` by fs[arithmeticTheory.NOT_LESS] >>
+  BETA_TAC >>
+  MATCH_MP_TAC (full_beta (Q.INST [`ctx` |-> `unit.cu_context`, `inst` |-> `inst`,
+    `supplied` |-> `es:expr list`, `flags` |-> `MAP SND (pkg2:(string # bool) list)`, `ce` |-> `ce`,
+    `after_return` |-> `after_return`, `after_supplied` |-> `after_supplied`,
+    `before_invoke` |-> `before_invoke`,
+    `defaults` |-> `omitted_defaults ce (nsid_to_string id) (LENGTH (es:expr list))`,
+    `default_ce` |-> `cenv_without_defaults ce (nsid_to_string id)`,
+    `tys` |-> `TAKE (LENGTH (es:expr list) + LENGTH (omitted_defaults ce (nsid_to_string id) (LENGTH (es:expr list))))
+      (ce.ce_func_param_types (nsid_to_string id))`]
+    (CONJUNCT1 (REWRITE_RULE [IMP_CONJ_THM] staged_arguments_follow_return_prefix)))) >>
+  RULE_ASSUM_TAC (REWRITE_RULE [LENGTH_MAP]) >>
+  rpt conj_tac >> SIMP_TAC bool_ss [LENGTH_MAP] >> FIRST_ASSUM ACCEPT_TAC
 QED
