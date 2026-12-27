@@ -6,15 +6,20 @@ Ancestors
 Overload opcode_absent[local] = ``\excluded is. EVERY (\i. i.inst_opcode <> excluded) is``
 Overload blocks_opcode_absent[local] = ``\excluded bbs. EVERY (\bb. opcode_absent excluded bb.bb_instructions) bbs``
 
-Triviality comparator_flip_opcode_absence:
+Theorem comparator_flip_opcode_absence:
   (excluded = MEMTOP \/ excluded = DJMP \/ excluded = ALLOCA \/ excluded = ADDRESS \/ excluded = SIGNEXTEND) /\
   is_comparator op ==> flip_comparison_opcode op <> excluded
 Proof
   Cases_on `op` >> rw[is_comparator_def, flip_comparison_opcode_def]
 QED
 
-Triviality offset_inst_opcode_absence:
-  (excluded = MEMTOP \/ excluded = DJMP \/ excluded = ALLOCA \/ excluded = ADDRESS \/ excluded = SIGNEXTEND) /\
+Theorem offset_inst_opcode_absence:
+  (excluded = MEMTOP \/ excluded = DJMP \/ excluded = ALLOCA \/
+   excluded = ADDRESS \/ excluded = SIGNEXTEND \/ excluded = DALLOCA \/
+   excluded = CALL \/ excluded = STATICCALL \/ excluded = DELEGATECALL \/
+   excluded = CREATE \/ excluded = CREATE2 \/ excluded = INVOKE \/
+   excluded = RET \/ excluded = DRET \/ excluded = RETFMP \/
+   excluded = SETFMP \/ excluded = GETFMP \/ excluded = PHI) /\
   i.inst_opcode <> excluded ==> (ao_handle_offset_inst i).inst_opcode <> excluded
 Proof
   rw[ao_handle_offset_inst_def] >> rpt CASE_TAC >> gvs[]
@@ -35,7 +40,7 @@ Proof
   rw[ao_post_flip_inst_def] >> rpt CASE_TAC >> gvs[]
 QED
 
-Triviality post_flip_cmp_opcode_absence:
+Theorem post_flip_cmp_opcode_absence:
   (excluded = MEMTOP \/ excluded = DJMP \/ excluded = ALLOCA \/ excluded = ADDRESS \/ excluded = SIGNEXTEND) /\
   i.inst_opcode <> excluded ==> (ao_post_flip_cmp_inst i).inst_opcode <> excluded
 Proof
