@@ -2473,8 +2473,8 @@ Proof
   `i.inst_opcode = JMP \/ i.inst_opcode = JNZ` by
     (qpat_assum `MEM l (get_successors i)`
        (strip_assume_tac o REWRITE_RULE [simplifyCfgStructTheory.get_successors_mem_label]) >>
-     Cases_on `i.inst_opcode` >>
-     fs[is_terminator_def, label_positions_ok_def, EVERY_MEM,
+     drule_then strip_assume_tac terminator_opcode_cases >>
+     fs[label_positions_ok_def, EVERY_MEM,
         stackPlanTypesTheory.is_label_operand_def] >>
      qpat_assum `!op. MEM op i.inst_operands ==> ~is_label_operand op`
        (qspec_then `Label l` mp_tac) >> simp[stackPlanTypesTheory.is_label_operand_def]) >>
@@ -5475,7 +5475,31 @@ Proof
   `inl_restore_inside oa a om oc r d idx <=>
    inl_restore_inside (B oa) a' (MAP B om) (B oc) r' (B d) k` by
     (irule o2RestoreInterfaceScratchTheory.restore_inside_at_rank >>
-     simp[MEM_MAP] >> fs[EVERY_MEM] >> rpt conj_tac >> metis_tac[]) >>
+     `!m. MEM m om ==> (B m = B d <=> m = d)` by
+       (rpt strip_tac >>
+        qpat_assum `!b e. MEM b fn.fn_blocks /\ MEM e fn.fn_blocks ==> _`
+          (qspecl_then [`m`, `d`] mp_tac) >>
+        qpat_assum `EVERY (\b. MEM b fn.fn_blocks) om`
+          (mp_tac o Q.SPEC `m` o PURE_REWRITE_RULE [EVERY_MEM]) >> simp[]) >>
+     `MEM d om <=> MEM (B d) (MAP B om)` by
+       (simp[MEM_MAP] >> eq_tac >- (disch_tac >> qexists_tac `d` >> simp[]) >>
+        disch_then (qx_choose_then `mid` strip_assume_tac) >>
+        qpat_assum `!m. MEM m om ==> _` (qspec_then `mid` (fn inj =>
+          qpat_assum `MEM mid om` (fn member =>
+            qpat_assum `B d = B mid`
+              (SUBST_ALL_TAC o MATCH_MP (fst (EQ_IMP_RULE (MATCH_MP inj member))) o SYM)))) >>
+        simp[]) >>
+     simp[] >> conj_tac
+     >- (disch_then SUBST_ALL_TAC >>
+         qpat_assum `!b i j. MEM b fn.fn_blocks /\ _ ==> (_ < _ <=> i < j)`
+           (qspecl_then [`oa`, `a`, `idx`] mp_tac) >>
+         impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+         disch_then (ACCEPT_TAC o SYM)) >>
+     disch_then SUBST_ALL_TAC >>
+     qpat_assum `!b i j. MEM b fn.fn_blocks /\ _ ==> (_ < _ <=> i < j)`
+       (qspecl_then [`oc`, `idx`, `r`] mp_tac) >>
+     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     disch_then (ACCEPT_TAC o SYM)) >>
   conj_tac >- metis_tac[] >>
   conj_tac >- (qexists_tac `g` >> asm_rewrite_tac[] >> metis_tac[]) >>
   metis_tac[]
