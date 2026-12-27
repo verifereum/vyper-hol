@@ -3024,7 +3024,63 @@ Theorem ao_pull_djmp_source:
   step_inst fuel C' i' t = OK t' ==>
   ao_djmp_source_steps C i s
 Proof
-  cheat
+  strip_tac >> strip_tac >> rpt gen_tac >>
+  drule_all_then (REPEAT_TCL CHOOSE_THEN (map_every assume_tac o CONJUNCTS)) ao_pull_djmp_image >>
+  qpat_x_assum `MEM j [4;15]` kall_tac >>
+  `ao_post_flip_cmp_inst m = m` by
+    simp[o2AlgebraicAlignmentScratchTheory.ao_post_flip_cmp_inst_operands, is_comparator_def] >>
+  `!op. MEM op m.inst_operands ==> eval_operand op s = eval_operand op t` by
+    (Cases >> simp[eval_operand_def] >> strip_tac >>
+     rename1 `lookup_var v s = lookup_var v t` >> `MEM (Var v) m.inst_operands` by simp[] >>
+     `v NOTIN truthy /\ v NOTIN flipped` by
+       (qpat_assum `ao_fold_shape _ _ _ _ _ _` (mp_tac o cj 13 o REWRITE_RULE
+          [algebraicOptFoldStepScratchTheory.ao_fold_shape_def]) >>
+        disch_then (qspecl_then [`m`, `v`] mp_tac) >> simp[algebraicOptDefsTheory.is_truthy_inst_def]) >>
+     `MEM v (fn_ir_vars f0)` by
+       (qpat_assum `ao_place _ _ _ _ _ _ _` (qspec_then `0` mp_tac o cj 9 o REWRITE_RULE
+          [algebraicOptFoldStepScratchTheory.ao_place_def]) >>
+        simp[algebraicOptShapeProofsTheory.ao_resolve_iszero_inst_fields] >> disch_then (qspec_then `v` mp_tac) >>
+        simp[def_available_at_def, fn_ir_vars_member] >> strip_tac >>
+        rename1 `MEM d db.bb_instructions` >> qexistsl_tac [`db`, `d`] >> simp[]) >>
+     qpat_x_assum `!x. MEM x (fn_ir_vars f0) ==> _` (qspec_then `v` mp_tac) >>
+     simp[algebraicOptFoldStepScratchTheory.ao_value_rel_def,
+          algebraicOptRelationProofsTheory.ao_main_lookup_def]) >>
+  `?a. m.inst_operands = a :: MAP Label tgts /\ eval_operand a s = SOME w` by
+    (Cases_on `m = i` >- simp[] >>
+     qpat_x_assum `m = i \/ _` mp_tac >> simp[] >> strip_tac >>
+     rename1 `m = ao_resolve_iszero_inst (ao_live_targets dfg _) i` >>
+     qabbrev_tac `live = ao_live_targets dfg (ao_compute_fn_iszero_targets f0)` >>
+     qexists_tac `ao_resolve_iszero_op live i.inst_opcode sel` >>
+     conj_tac >- simp[algebraicOptDefsTheory.ao_resolve_iszero_inst_def, MAP_MAP_o, combinTheory.o_DEF,
+                      algebraicOptDefsTheory.ao_resolve_iszero_op_def, ETA_AX, Abbr `live`] >>
+     Cases_on `sel` >> fs[eval_operand_def, stackPlanTypesTheory.is_label_operand_def]
+     >- simp[algebraicOptDefsTheory.ao_resolve_iszero_op_def, eval_operand_def] >>
+     rename1 `lookup_var v s = SOME w` >>
+     `wf_function f0 /\ fn_inst_wf f0 /\ wf_ssa f0 /\ all_reachable f0` by
+       (rpt conj_tac >> FIRST
+          [irule algebraicOptOffsetProofsTheory.ao_offset_function_well_formed,
+           irule algebraicOptMainShapeProofsTheory.ao_offset_function_inst_wf,
+           irule algebraicOptOffsetProofsTheory.ao_offset_function_ssa,
+           irule algebraicOptOffsetProofsTheory.ao_offset_all_reachable] >>
+        qexists_tac `fn` >> simp[]) >>
+     drule_all ao_frame_source_prefix >> disch_then (qspec_then `0` strip_assume_tac) >>
+     qpat_assum `ao_fold_shape _ _ _ _ _ _`
+       (strip_assume_tac o REWRITE_RULE [algebraicOptFoldStepScratchTheory.ao_fold_shape_def]) >>
+     `?z. eval_operand (ao_resolve_iszero_op live i.inst_opcode (Var v)) s = SOME z /\
+          (if is_truthy_inst i.inst_opcode then (z = 0w <=> w = 0w) else z = w)` by
+       (irule algebraicOptFoldStepScratchTheory.ao_resolve_value >> simp[Abbr `live`] >>
+        qexistsl_tac [`bb`, `C`, `dfg`, `f0`, `k`, `n`, `s0`, `v`] >>
+        qpat_x_assum `f0 = ao_offset_function fn` SUBST_ALL_TAC >>
+        fs[algebraicOptFoldStepScratchTheory.ao_offset_source_prefix] >> first_assum ACCEPT_TAC) >>
+     gvs[algebraicOptDefsTheory.is_truthy_inst_def]) >>
+  `eval_operand a t = SOME w` by (qpat_x_assum `!op. MEM op m.inst_operands ==> _` (qspec_then `a` mp_tac) >> simp[]) >>
+  `step_inst fuel C' m t = OK t'` by fs[] >>
+  mp_tac (Q.INST [`inst` |-> `m`, `sel` |-> `a`, `ls` |-> `tgts`, `ctx` |-> `C'`,
+                  `s` |-> `t`, `t` |-> `t'`] djmpStepFactsTheory.step_inst_djmp_ok) >>
+  simp[] >> strip_tac >>
+  mp_tac (Q.INST [`inst` |-> `i`, `ls` |-> `tgts`, `fuel` |-> `fuel'`,
+                  `ctx` |-> `C`, `t` |-> `jump_to l s`] djmpStepFactsTheory.step_inst_djmp_ok) >>
+  simp[] >> strip_tac >> simp[]
 QED
 
 Theorem ao_pull_matched_block:
