@@ -636,6 +636,8 @@ End
 (* rta_taint_within's hypotheses; those of rta_run_stage imply them. *)
 val rta_in = ``
   ctx_pass_stage rpolicy (CFP_Simple VP_RevertToAssert) view C C' /\
+  ^(ok_supply_steps ``CFP_Simple VP_RevertToAssert``
+      ``C:venom_context`` ``C':venom_context``) /\
   o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_djmp_inv 21) C.ctx_functions /\
   dead_wf D /\ ^any_static /\ src_inv_of F o2_ptr_ok D C vs``;
 
@@ -657,13 +659,214 @@ Definition rta_keep2_pair_def:
     s.vs_gas_readings = t.vs_gas_readings
 End
 
+val rta_keep_back = ``
+  pullback_or_stopped F (\G tn fn i s. ~decode_stop G tn fn s) vs C
+    (rta_keep2_pair C C')``;
+
+(* A target instruction unchanged in its source function. *)
+val rta_same_inst = ``
+  ?g. MEM g C.ctx_functions /\ g.fn_name = fn'.fn_name /\ MEM j (fn_insts g)``;
+
+Theorem rta_keep2_next_iszero[local]:
+  ^rta_in /\
+  ^rta_keep_back stk' PG' G' tn' fn' j t /\
+  active_inst fn' j t /\ ~decode_stop G' tn' fn' t /\
+  j.inst_opcode = ISZERO /\ ~(^rta_same_inst) /\
+  ~is_terminator j.inst_opcode /\ j.inst_opcode <> INVOKE /\
+  step_inst fuel C' j t = OK t1 /\
+  active_inst fn' j2 (t1 with vs_inst_idx := SUC t.vs_inst_idx) ==>
+  ^rta_keep_back stk' PG' (step_prov PG' G' j t1)
+    (step_taint j t t1 tn') fn' j2 (t1 with vs_inst_idx := SUC t.vs_inst_idx)
+Proof
+  cheat
+QED
+
+Theorem rta_keep2_next_assert[local]:
+  ^rta_in /\
+  ^rta_keep_back stk' PG' G' tn' fn' j t /\
+  active_inst fn' j t /\ ~decode_stop G' tn' fn' t /\
+  j.inst_opcode = ASSERT /\ ~(^rta_same_inst) /\
+  ~is_terminator j.inst_opcode /\ j.inst_opcode <> INVOKE /\
+  step_inst fuel C' j t = OK t1 /\
+  active_inst fn' j2 (t1 with vs_inst_idx := SUC t.vs_inst_idx) ==>
+  ^rta_keep_back stk' PG' (step_prov PG' G' j t1)
+    (step_taint j t t1 tn') fn' j2 (t1 with vs_inst_idx := SUC t.vs_inst_idx)
+Proof
+  cheat
+QED
+
+Theorem rta_keep2_block_jmp[local]:
+  ^rta_in /\
+  ^rta_keep_back stk' PG' G' tn' fn' j t /\
+  active_inst fn' j t /\ ~decode_stop G' tn' fn' t /\
+  j.inst_opcode = JMP /\ ~(^rta_same_inst) /\
+  is_terminator j.inst_opcode /\ step_inst fuel C' j t = OK t0 /\
+  ~t0.vs_halted /\ enters_block fn' t0 t1 /\ active_inst fn' j2 t1 ==>
+  ^rta_keep_back stk' PG' (entry_prov fn' t0 G')
+    (entry_taint_vars fn' t0 tn') fn' j2 t1
+Proof
+  cheat
+QED
+
+Theorem rta_keep2_entry[local]:
+  ^rta_in /\ C'.ctx_entry = SOME name /\
+  lookup_function name C'.ctx_functions = SOME fn' /\ fn_entry_label fn' = SOME lbl /\
+  enters_block fn' (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) t /\
+  active_inst fn' j t ==>
+  ^rta_keep_back [] [] FEMPTY entry_taint fn' j t
+Proof
+  cheat
+QED
+
+Theorem rta_keep2_next[local]:
+  ^rta_in /\
+  ^rta_keep_back stk' PG' G' tn' fn' j t /\
+  active_inst fn' j t /\ ~decode_stop G' tn' fn' t /\
+  (MEM j.inst_opcode [ISZERO; ASSERT] ==> ^rta_same_inst) /\
+  ~is_terminator j.inst_opcode /\ j.inst_opcode <> INVOKE /\
+  step_inst fuel C' j t = OK t1 /\
+  active_inst fn' j2 (t1 with vs_inst_idx := SUC t.vs_inst_idx) ==>
+  ^rta_keep_back stk' PG' (step_prov PG' G' j t1)
+    (step_taint j t t1 tn') fn' j2 (t1 with vs_inst_idx := SUC t.vs_inst_idx)
+Proof
+  cheat
+QED
+
+Theorem rta_keep2_block[local]:
+  ^rta_in /\
+  ^rta_keep_back stk' PG' G' tn' fn' j t /\
+  active_inst fn' j t /\ ~decode_stop G' tn' fn' t /\
+  (j.inst_opcode = JMP ==> ^rta_same_inst) /\
+  is_terminator j.inst_opcode /\ step_inst fuel C' j t = OK t0 /\
+  ~t0.vs_halted /\ enters_block fn' t0 t1 /\ active_inst fn' j2 t1 ==>
+  ^rta_keep_back stk' PG' (entry_prov fn' t0 G')
+    (entry_taint_vars fn' t0 tn') fn' j2 t1
+Proof
+  cheat
+QED
+
+Theorem rta_keep2_call[local]:
+  ^rta_in /\
+  ^rta_keep_back stk' PG' G' tn' fn' j t /\
+  active_inst fn' j t /\ ~decode_stop G' tn' fn' t /\
+  j.inst_opcode = INVOKE /\ decode_invoke j = SOME (nm,ops') /\
+  lookup_function nm C'.ctx_functions = SOME child' /\
+  eval_operands ops' t = SOME args /\ setup_callee child' args t = SOME cs /\
+  enters_block child' cs t1 /\ active_inst child' j2 t1 ==>
+  ^rta_keep_back
+    (<| cf_fn := fn'; cf_inst := j; cf_state := t; cf_params := PG'; cf_prov := G'; cf_tvar := tn'.t_var |> :: stk')
+    (MAP (op_prov G') ops') FEMPTY (tn' with t_var := FEMPTY) child' j2 t1
+Proof
+  cheat
+QED
+
+Theorem rta_keep2_return[local]:
+  ^rta_in /\
+  ^rta_keep_back (f'::stk') PG' G' tn' fn' j t /\
+  active_inst fn' j t /\ ~decode_stop G' tn' fn' t /\
+  step_inst fuel C' j t = IntRet ret e' /\
+  bind_outputs f'.cf_inst.inst_outputs ret.iret_values
+    (adopt_return_fmp ret (merge_callee_state f'.cf_state e')) = SOME t1 /\
+  active_inst f'.cf_fn j2 (t1 with vs_inst_idx := SUC f'.cf_state.vs_inst_idx) ==>
+  ^rta_keep_back stk' f'.cf_params (DRESTRICT f'.cf_prov (COMPL (set f'.cf_inst.inst_outputs)))
+    (tn' with t_var := DRESTRICT f'.cf_tvar (COMPL (set f'.cf_inst.inst_outputs)))
+    f'.cf_fn j2 (t1 with vs_inst_idx := SUC f'.cf_state.vs_inst_idx)
+Proof
+  cheat
+QED
+
+Theorem rta_keep2_changed_position[local]:
+  ^rta_in /\
+  frame_reachable F vs C stk PG G tn fn i s /\
+  keep2_pair C' (rta_paired C) stk PG G tn fn i s stk' PG' G' tn' fn' j t /\
+  ~(^rta_same_inst) ==>
+  ?bb bb' prefix cond pos neg.
+    MEM bb fn.fn_blocks /\ MEM bb' fn'.fn_blocks /\
+    bb.bb_label = s.vs_current_bb /\ bb'.bb_label = t.vs_current_bb /\
+    bb.bb_instructions = prefix ++ [i] /\ s.vs_inst_idx = LENGTH prefix /\
+    i.inst_opcode = JNZ /\ i.inst_operands = [cond; Label pos; Label neg] /\
+    LENGTH prefix <= t.vs_inst_idx /\ t.vs_inst_idx < LENGTH bb'.bb_instructions /\
+    EL t.vs_inst_idx bb'.bb_instructions = j /\
+    ((?iz aid tmp. bb'.bb_instructions = prefix ++
+       [mk_iszero_inst iz cond tmp; mk_assert_inst aid (Var tmp); mk_jmp_inst i.inst_id neg]) \/
+     (?aid. bb'.bb_instructions = prefix ++ [mk_assert_inst aid cond; mk_jmp_inst i.inst_id pos]))
+Proof
+  strip_tac >>
+  `MEM fn C.ctx_functions /\ active_inst fn i s` by
+    metis_tac[frame_reachable_functions_member, o1LowerDloadGhostTheory.frame_reachable_active_inst] >>
+  fs[o2RunKeepBoundaryTheory.keep2_pair_def, o2RunKeepBoundaryTheory.keep2_frames_agree_def] >>
+  `fn'.fn_name = fn.fn_name /\ s.vs_current_bb = t.vs_current_bb` by
+    (conj_tac
+     >- (qpat_x_assum `fn' = fn with fn_blocks := _`
+          (mp_tac o AP_TERM ``\f:ir_function. f.fn_name``) >> simp[]) >>
+     fs[o2RunKeepBoundaryTheory.keep2_state_agrees_def]) >>
+  `MEM fn' C'.ctx_functions` by metis_tac[lookup_function_MEM] >>
+  fs[o1_ctx_shape_at_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def] >>
+  `wf_function fn` by metis_tac[EVERY_MEM, o1_fn_shape_at_def] >>
+  `~MEM j (fn_insts fn)` by metis_tac[] >>
+  `?supply. fn' = FST (rtaDefs$rta_transform_function_supply supply fn) /\
+      ir_supply_inst_ok supply /\ ir_supply_covers_fn supply fn` by
+    (drule_all_then (strip_assume_tac o BETA_RULE) LIST_REL_MEM_IMP_R >>
+     qmatch_assum_rename_tac `fn_pass_step rpolicy _ observed supply0 g out` >>
+     qpat_x_assum `fn_pass_step _ _ _ _ _ _` (strip_assume_tac o REWRITE_RULE [fn_pass_step_def]) >>
+     `g.fn_name = fn.fn_name` by metis_tac[] >>
+     `g = fn` by
+       (drule o1ScheduleDecompHelpersTheory.lookup_function_member_iff >>
+        disch_then (fn th => mp_tac (Q.SPECL [`fn.fn_name`, `g`] th) >>
+                            mp_tac (Q.SPECL [`fn.fn_name`, `fn`] th)) >> simp[]) >>
+     gvs[] >>
+     `ir_supply_covers_fn supply0 fn` by
+       metis_tac[venomFnScheduleRunnerPropsTheory.lookup_unique_function_member,
+                 fmpStepBridgeTheory.ir_supply_covers_unit_member] >>
+     gvs[execute_configured_fn_pass_def, fn_pass_output_def, AllCaseEqs()] >> qexists_tac `supply0` >> simp[]) >>
+  `wf_function fn'` by metis_tac[rtaSupplyProofsTheory.rta_transform_function_supply_wf_function] >>
+  qpat_x_assum `active_inst fn i s` (strip_assume_tac o REWRITE_RULE [active_inst_def]) >>
+  qpat_x_assum `active_inst fn' j t` (strip_assume_tac o REWRITE_RULE [active_inst_def]) >>
+  `MEM j (fn_insts fn')` by metis_tac[EL_MEM, MEM_fn_insts] >>
+  `MEM bb' (FST (rtaDefs$rta_transform_function_supply supply fn)).fn_blocks` by metis_tac[] >>
+  drule (BETA_RULE o2WalkRtaOriginTheory.rta_walk_function_block_origin) >> strip_tac >>
+  `source = bb` by metis_tac[codegenReadyComputeTheory.wf_function_blocks_same_label] >>
+  qpat_x_assum `source = bb` SUBST_ALL_TAC
+  >- metis_tac[EL_MEM, MEM_fn_insts] >>
+  `LENGTH prefix <= t.vs_inst_idx` by
+    (Cases_on `t.vs_inst_idx < LENGTH prefix` >> simp[] >>
+     fs[EL_APPEND_EQN] >> metis_tac[EL_MEM, MEM_fn_insts, MEM_APPEND]) >>
+  drule_all o2WalkRtaOriginTheory.rta_walk_rewrite >> strip_tac >>
+  `s.vs_inst_idx = LENGTH prefix` by
+    (Cases_on `s.vs_inst_idx < LENGTH prefix`
+     >- (`MEM i prefix` by (fs[EL_APPEND_EQN] >> metis_tac[EL_MEM]) >>
+         `MEM i (fn_insts fn')` by metis_tac[MEM_fn_insts, MEM_APPEND] >>
+         `MEM i (fn_insts fn)` by metis_tac[MEM_fn_insts, MEM_APPEND] >>
+         fs[rta_paired_def]
+         >- metis_tac[fn_insts_id_unique, wf_function_def] >>
+         `bb_well_formed bb` by metis_tac[wf_function_def] >>
+         qpat_x_assum `bb_well_formed bb` (strip_assume_tac o REWRITE_RULE [bb_well_formed_def]) >>
+         qpat_x_assum `!n. n < LENGTH bb.bb_instructions /\ _ ==> _`
+           (qspec_then `s.vs_inst_idx` mp_tac) >> simp[is_terminator_def]) >> fs[]) >>
+  qexistsl_tac [`bb`, `bb'`, `prefix`, `cond`] >>
+  fs[EL_APPEND_EQN] >> metis_tac[]
+QED
+
 Theorem rta_keep2_pullback_cases:
   ^rta_in ==>
   pullback_cases F (\G tn fn i s. ~decode_stop G tn fn s) vs C'
     (pullback_or_stopped F (\G tn fn i s. ~decode_stop G tn fn s) vs C
        (rta_keep2_pair C C'))
 Proof
-  cheat
+  strip_tac >> simp[pullback_cases_def,pullback_return_case_def] >>
+  rpt conj_tac >> rpt gen_tac >> strip_tac
+  >- metis_tac[rta_keep2_entry]
+  >- (qmatch_assum_rename_tac `^rta_keep_back stk' PG' G' tn' fn' j t` >>
+      Cases_on `^rta_same_inst` >- metis_tac[rta_keep2_next] >>
+      Cases_on `j.inst_opcode = ISZERO` >- metis_tac[rta_keep2_next_iszero] >>
+      Cases_on `j.inst_opcode = ASSERT` >- metis_tac[rta_keep2_next_assert] >>
+      metis_tac[rta_keep2_next, MEM])
+  >- (qmatch_assum_rename_tac `^rta_keep_back stk' PG' G' tn' fn' j t` >>
+      Cases_on `^rta_same_inst` >- metis_tac[rta_keep2_block] >>
+      Cases_on `j.inst_opcode = JMP` >- metis_tac[rta_keep2_block_jmp] >>
+      metis_tac[rta_keep2_block])
+  >- metis_tac[rta_keep2_call]
+  >> metis_tac[rta_keep2_return]
 QED
 
 Theorem rta_keep2_mem_carry:
@@ -695,6 +898,8 @@ QED
    Route: taint_within_observation_transport, as ae_keep2_taint_within. *)
 Theorem rta_taint_within:
   ctx_pass_stage rpolicy (CFP_Simple VP_RevertToAssert) view C C' /\
+  ^(ok_supply_steps ``CFP_Simple VP_RevertToAssert``
+      ``C:venom_context`` ``C':venom_context``) /\
   o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_djmp_inv 21) C.ctx_functions /\
   dead_wf D /\ ^any_static /\ src_inv_of F o2_ptr_ok D C vs ==>
   taint_within F D C' vs
@@ -702,13 +907,18 @@ Proof
   cheat
 QED
 
-val rta_stage_in =
-  fst (dest_imp (stage ``CFP_Simple VP_RevertToAssert`` ``[21]`` ``T``));
+val rta_run_stage_term =
+  stage ``CFP_Simple VP_RevertToAssert`` ``[21]``
+    (ok_supply_steps ``CFP_Simple VP_RevertToAssert``
+       ``C:venom_context`` ``C':venom_context``);
+
+val rta_stage_in = fst (dest_imp rta_run_stage_term);
 
 Theorem rta_stage_fmp_free:
   ^rta_stage_in ==> EVERY (\f. f.fn_eom = NONE) C'.ctx_functions /\ fmp_free_ctx C'
 Proof
   strip_tac >>
+  qpat_x_assum `LIST_REL (\f g. ?unit s out. _ /\ ir_supply_inst_ok s /\ _) _ _` (K ALL_TAC) >>
   `j = 21` by fs[MEM] >>
   gvs[src_inv_of_def, ctx_pass_stage_def, fmp_free_ctx_def, EVERY_MEM,
       fnScheduleContextShapeTheory.o1_ctx_shape_at_components] >>
@@ -778,7 +988,7 @@ QED
 
 (* RevertToAssert at position 22, every function, INVOKE included. *)
 Theorem rta_run_stage:
-  ^(stage ``CFP_Simple VP_RevertToAssert`` ``[21]`` ``T``)
+  ^rta_run_stage_term
 Proof
   strip_tac >>
   `vs.vs_vars = FEMPTY /\ ~vs.vs_halted` by
