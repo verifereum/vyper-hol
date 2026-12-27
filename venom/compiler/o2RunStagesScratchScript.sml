@@ -1021,13 +1021,110 @@ Overload ao_opcode_counts[local] = ``
     LENGTH (FILTER (\i. i.inst_opcode = DLOAD) (fn_insts g')) <=
     LENGTH (FILTER (\i. i.inst_opcode = DLOAD) (fn_insts g))``
 
+Triviality ao_chunk_opcode_count:
+  inst_wf i /\ (opc = DALLOCA \/ opc = DLOAD) ==>
+  LENGTH (FILTER (\j. j.inst_opcode = opc)
+    (ao_transform_inst dfg ra lbl idx live fr i)) =
+  LENGTH (FILTER (\j. j.inst_opcode = opc) [i])
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >> Cases_on `i.inst_opcode = opc`
+  >- (`ao_transform_inst dfg ra lbl idx live fr i = [ao_resolve_iszero_inst live i]` by
+        (irule algebraicOptShapeProofsTheory.ao_transform_inst_residual_singleton >> fs[MEM]) >>
+      simp[algebraicOptShapeProofsTheory.ao_resolve_iszero_inst_fields]) >>
+  simp[FILTER_EQ_NIL, EVERY_MEM] >> rpt strip_tac >> rename1 `MEM j _` >>
+  `j = ao_resolve_iszero_inst live i` by
+    (Cases_on `opc = DLOAD`
+     >- metis_tac[o2WalkAlgebraicTheory.ao_transform_inst_dload_origin] >>
+     irule o2WalkAlgebraicTheory.ao_transform_inst_protected_origin >>
+     fs[] >> metis_tac[]) >>
+  gvs[algebraicOptShapeProofsTheory.ao_resolve_iszero_inst_fields]
+QED
+
+Triviality ao_put_opcode_count:
+  fn_inst_ids_distinct g /\ FIND (\i. i.inst_id = id) (fn_insts g) = SOME i /\
+  inst_wf i /\ (opc = DALLOCA \/ opc = DLOAD) /\
+  out = ao_transform_inst dfg ra lbl idx live fr i ==>
+  LENGTH (FILTER (\j. j.inst_opcode = opc) (fn_insts (ao_put id out g))) =
+  LENGTH (FILTER (\j. j.inst_opcode = opc) (fn_insts g))
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  mp_tac (MATCH_MP venomInstTheory.FIND_MEM (ASSUME
+    ``FIND (\i. i.inst_id = id) (fn_insts g) = SOME i``)) >>
+  simp[MEM_SPLIT] >> strip_tac >>
+  drule venomInstTheory.FIND_P >> simp[] >> disch_tac >>
+  drule_all algebraicOptFoldStepScratchTheory.ao_put_insts >> disch_tac >>
+  drule_all ao_chunk_opcode_count >> strip_tac >>
+  qpat_x_assum `i.inst_id = id` (SUBST1_TAC o SYM) >>
+  asm_simp_tac bool_ss [FILTER_APPEND, LENGTH_APPEND]
+QED
+
+Triviality ao_flip_dalloca_absent:
+  EVERY (\i. i.inst_opcode <> DALLOCA) (fn_insts g) /\
+  ao_cmp_flip_function_supply dfg s out g = (g',s') ==>
+  EVERY (\i. i.inst_opcode <> DALLOCA) (fn_insts g')
+Proof
+  strip_tac >> drule_then strip_assume_tac algebraicOptSsaCmpProofsTheory.ao_cmp_flip_function_supply_cases >>
+  gvs[algebraicOptSsaCmpProofsTheory.ao_cmp_flip_apply_fn_insts, EVERY_FLAT, EVERY_MAP, combinTheory.o_DEF] >>
+  drule algebraicOptWfProofsTheory.ao_cmp_flip_scan_opcodes >> simp[EVERY_MEM, pairTheory.FORALL_PROD] >>
+  rpt strip_tac >>
+  rename1 `MEM hit (ao_cmp_flip_apply_inst _ _ _ inst)` >>
+  mp_tac (Q.INST [`excluded` |-> `DALLOCA`, `i` |-> `inst`, `inserts` |-> `named`]
+    o2ScfgOpcodeAbsenceAlgebraicTheory.apply_flip_opcode_absence) >>
+  impl_tac >- (simp[] >> fs[EVERY_MEM] >> rpt strip_tac >> res_tac >> fs[is_comparator_def]) >>
+  simp[EXISTS_MEM, combinTheory.o_DEF] >> qexists_tac `hit` >> simp[]
+QED
+
 Triviality ao_visit_opcode_counts:
   fn_inst_ids_distinct g /\ EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts g) /\
   EVERY inst_wf (fn_insts g) /\
   ao_visit ra (ao_compute_fn_iszero_targets f0) (g,s) p = (g',s') ==>
   EVERY inst_wf (fn_insts g') /\ ao_opcode_counts g g'
 Proof
-  cheat
+  strip_tac >> PairCases_on `p` >>
+  Cases_on `FIND (\i. i.inst_id = p2) (fn_insts g)` >- gvs[algebraicOptDefsTheory.ao_visit_def] >>
+  rename1 `FIND _ _ = SOME i` >> Cases_on `ao_alloc_fresh s` >>
+  rename1 `ao_alloc_fresh s = (fr,next)` >>
+  qabbrev_tac `live = ao_live_targets (dfg_build_function g) (ao_compute_fn_iszero_targets f0)` >>
+  qabbrev_tac `out = ao_transform_inst
+    (dfg_build_function (ao_put p2 [ao_resolve_iszero_inst live i] g)) ra p0 p1 live fr i` >>
+  qabbrev_tac `put = ao_put p2 out g` >>
+  imp_res_tac venomInstTheory.FIND_MEM >> imp_res_tac venomInstTheory.FIND_P >>
+  `inst_wf i` by fs[EVERY_MEM] >>
+  `EVERY inst_wf out` by
+    (simp[Abbr `out`] >> irule o2WalkAlgebraicTheory.ao_transform_inst_wf >> simp[] >>
+     qexists_tac `fn_insts f0` >> simp[Abbr `live`, algebraicOptDefsTheory.ao_compute_fn_iszero_targets_def,
+        algebraicOptChainProofsTheory.ao_live_targets_subset]) >>
+  `EVERY inst_wf (fn_insts put) /\ set out SUBSET set (fn_insts put)` by
+    (qpat_assum `MEM i (fn_insts g)` (mp_tac o REWRITE_RULE[MEM_SPLIT]) >> strip_tac >>
+     rename1 `fn_insts g = front ++ i::back` >>
+     mp_tac (Q.INST [`g` |-> `g`, `i` |-> `i`, `front` |-> `front`, `back` |-> `back`,
+                    `out` |-> `out`] algebraicOptFoldStepScratchTheory.ao_put_insts) >>
+     fs[Abbr `put`, EVERY_APPEND, SUBSET_DEF, MEM_APPEND]) >>
+  drule_then (assume_tac o CONJUNCT1) algebraicOptSupplyProofsTheory.ao_alloc_fresh_props >>
+  `fn_inst_ids_distinct put` by
+    (simp[Abbr `put`] >> irule algebraicOptShapeProofsTheory.ao_put_ids_distinct >> simp[] >>
+     qexistsl_tac [`fr`, `s`, `next`] >> simp[Abbr `out`, algebraicOptShapeProofsTheory.ao_transform_inst_layout]) >>
+  `ao_cmp_flip_function_supply (dfg_build_function put) next out put = (g',s')` by
+    (gvs[algebraicOptDefsTheory.ao_visit_def, Abbr `put`, Abbr `out`, Abbr `live`] >>
+     metis_tac[algebraicOptCmpScanProofsTheory.ao_visit_flip_dfg]) >>
+  drule_all_then (assume_tac o CONJUNCT1) algebraicOptFlipOriginScratchTheory.ao_cmp_flip_function_protected_origin >>
+  `!opc. opc = DALLOCA \/ opc = DLOAD ==> LENGTH (FILTER (\i. i.inst_opcode = opc) (fn_insts put)) =
+    LENGTH (FILTER (\i. i.inst_opcode = opc) (fn_insts g))` by
+    (gen_tac >> disch_tac >> mp_tac (Q.INST
+       [`g` |-> `g`, `id` |-> `p2`, `i` |-> `i`, `out` |-> `out`, `opc` |-> `opc`,
+        `dfg` |-> `dfg_build_function (ao_put p2 [ao_resolve_iszero_inst live i] g)`,
+        `ra` |-> `ra`, `lbl` |-> `p0`, `idx` |-> `p1`, `live` |-> `live`, `fr` |-> `fr`]
+       ao_put_opcode_count) >> simp[Abbr `put`, Abbr `out`]) >>
+  simp[] >> conj_tac
+  >- (ONCE_REWRITE_TAC [GSYM CONTRAPOS_THM] >> disch_tac >>
+      `FILTER (\i. i.inst_opcode = DALLOCA) (fn_insts g) = []` by
+        fs[FILTER_EQ_NIL, combinTheory.o_DEF] >>
+      `FILTER (\i. i.inst_opcode = DALLOCA) (fn_insts put) = []` by
+        (first_x_assum (qspec_then `DALLOCA` mp_tac) >> simp[]) >>
+      drule_all (SIMP_RULE bool_ss [GSYM FILTER_EQ_NIL] ao_flip_dalloca_absent) >>
+      simp_tac bool_ss [GSYM FILTER_NEQ_NIL, EXISTS_MEM]) >>
+  mp_tac (Q.INST [`dfg` |-> `dfg_build_function put`, `s` |-> `next`, `g` |-> `put`]
+    o2ScfgOpcodeAbsenceAlgebraicTheory.ao_cmp_flip_dload_count) >> fs[]
 QED
 
 Triviality ao_map_counted_opcodes:
