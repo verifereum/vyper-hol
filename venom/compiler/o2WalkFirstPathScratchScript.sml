@@ -634,7 +634,41 @@ Theorem o2_lowered_cut_param_reach:
       k < LENGTH args /\ k IN ^lowered_write_rounds nm ==>
       inline_param_reach_ok ^lowered_pmap ^lowered_write_rounds fn (EL k args)
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  drule_all o2LoweredWalkInputTheory.lowered_inline_rank >> strip_tac >>
+  drule_all o2LoweredWalkFactsTheory.o2_lowered_walk_input >> strip_tac >>
+  qabbrev_tac `C = functionInlinerContract$reachable_ctx unit.cu_context` >>
+  `ctx_wf C` by
+    (simp[Abbr `C`] >> irule functionInlinerSiteShapeTheory.reachable_ctx_wf_of_ctx_wf >>
+     fs[o2WalkInputInvariantTheory.walk_input_invariant_def]) >>
+  `ctx_distinct_fn_names (C with ctx_functions := MAP reachable_fn C.ctx_functions)` by
+    fs[ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def, MAP_MAP_o,
+       combinTheory.o_DEF, unitShapeDefsTheory.reachable_fn_def] >>
+  `!caller callee. fn_directly_calls
+      (C with ctx_functions := MAP reachable_fn C.ctx_functions) caller callee ==>
+      fn_directly_calls C caller callee` by
+    (simp[fn_directly_calls_def] >> rpt strip_tac >>
+     rename1 `lookup_function caller (MAP reachable_fn C.ctx_functions) = SOME f` >>
+     `MEM f (MAP reachable_fn C.ctx_functions)` by metis_tac[lookup_function_MEM] >>
+     fs[MEM_MAP] >> rename1 `MEM g C.ctx_functions` >>
+     `g.fn_name = caller` by
+       (drule fmpAnalysisPropsTheory.lookup_function_name >>
+        simp[unitShapeDefsTheory.reachable_fn_def]) >>
+     `lookup_function caller C.ctx_functions = SOME g` by
+       metis_tac[functionInlinerSiteShapeTheory.ctx_wf_lookup_function_self] >>
+     rename1 `MEM j (fn_insts f)` >>
+     `?lbl i. MEM i (fn_insts g) /\ j = reachable_inst g lbl i` by
+       metis_tac[unitShapeDefsTheory.reachable_fn_insts_mem] >>
+     `i.inst_opcode = INVOKE` by metis_tac[unitShapeDefsTheory.reachable_inst_fields] >>
+     `j = i` by fs[unitShapeDefsTheory.reachable_inst_fields] >>
+     qexistsl_tac [`g`, `i`, `rest`] >> fs[]) >>
+  `(C with ctx_functions updated_by MAP reachable_fn) =
+   (C with ctx_functions := MAP reachable_fn C.ctx_functions)` by
+    simp[venom_context_component_equality] >>
+  mp_tac (Q.SPECL [`ctx_ptr_param_list unit.cu_context`,
+    `C with ctx_functions := MAP reachable_fn C.ctx_functions`, `rank`, `fn`, `inst`]
+     functionInlinerWriteParamsTheory.ctx_write_params_with_closed) >>
+  simp[] >> impl_tac >- (fs[] >> metis_tac[]) >> asm_simp_tac std_ss []
 QED
 
 (* The write-reaching positions are closed.  Rests on no emitter: on an acyclic
