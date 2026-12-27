@@ -226,6 +226,31 @@ Proof
   gvs[ricf_inst_edit_def] >> strip_tac >> fs[]
 QED
 
+Triviality ricf_dynamic_id_member:
+  fn_inst_ids_distinct fn ==>
+  (allocation_is_dynamic (dfg_build_function fn) (Allocation aid) <=>
+   ?i. MEM i (fn_insts fn) /\ i.inst_id = aid /\ MEM i.inst_opcode [DALLOCA; BUMP])
+Proof
+  strip_tac >> simp[allocation_is_dynamic_def] >>
+  Cases_on `dfg_get_inst_by_id (dfg_build_function fn) aid` >> simp[]
+  >- (rpt strip_tac >> Cases_on `MEM i (fn_insts fn)` >> simp[] >>
+      drule dfgCorrectnessProofTheory.dfg_build_function_ids_complete >> fs[]) >>
+  drule dfgCorrectnessProofTheory.dfg_build_function_ids_sound >> strip_tac >>
+  drule mmDfgProofsTheory.function_ids_key >> strip_tac >>
+  metis_tac[venomFnInstsProofsTheory.fn_insts_id_unique]
+QED
+
+Triviality ricf_dynamic_id_edit:
+  LIST_REL ricf_inst_edit xs ys ==>
+  ((?i. MEM i xs /\ i.inst_id = aid /\ MEM i.inst_opcode [DALLOCA; BUMP]) <=>
+   (?i. MEM i ys /\ i.inst_id = aid /\ MEM i.inst_opcode [DALLOCA; BUMP]))
+Proof
+  qid_spec_tac `ys` >> Induct_on `xs` >> Cases_on `ys` >> simp[] >>
+  rpt strip_tac >> first_x_assum (qspec_then `t` mp_tac) >> simp[] >>
+  simp[RIGHT_AND_OVER_OR,EXISTS_OR_THM] >> fs[ricf_inst_edit_def] >>
+  metis_tac[]
+QED
+
 (* The round's graph answers as fn's at the two locations and at the copy's
    source root.  The supplier at 24.  STATED, NOT PROVED. *)
 Theorem ricf_event_location_graph:
@@ -249,7 +274,25 @@ Theorem ricf_event_location_graph:
      (allocation_is_dynamic e.rfe_ctx.icf_dfg (ptr_base p) <=>
       allocation_is_dynamic (dfg_build_function fn) (ptr_base p)))
 Proof
-  cheat
+  strip_tac >> drule ricf_located_event_validation >> strip_tac >> gvs[] >>
+  `ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn))` by metis_tac[venomInstIdsPropsTheory.fn_inst_ids_distinct_all_distinct] >>
+  `fn_inst_wf fn` by fs[o1_ctx_shape_at_def,EVERY_MEM,o1_fn_shape_at_def] >>
+  drule_all ricf_trace_graph_producers >> strip_tac >>
+  `!v. bp_may_include_untracked_root (dfg_build_function fn) (icf_build_ctx fn_meta fns rma fn).icf_bp [] v =
+       bp_may_include_untracked_root (dfg_build_function round) (icf_build_ctx fn_meta fns rma fn).icf_bp [] v` by
+    (gen_tac >> irule ricf_untracked_root_graph >> simp[]) >>
+  `!ops. bp_segment_from_ops (dfg_build_function round) (icf_build_ctx fn_meta fns rma fn).icf_bp ops =
+         bp_segment_from_ops (dfg_build_function fn) (icf_build_ctx fn_meta fns rma fn).icf_bp ops` by
+    (gen_tac >> simp[bp_segment_from_ops_def] >> Cases_on `ops.iao_ofst` >> simp[]) >>
+  simp[bp_get_read_location_def,bp_get_write_location_def] >>
+  drule ricf_function_trace_edit >> simp[] >> strip_tac >>
+  drule ricf_function_edit_ids >> strip_tac >>
+  `fn_inst_ids_distinct round` by fs[fn_inst_ids_distinct_def,GSYM venomFnInstsProofsTheory.fn_insts_blocks_map_id,GSYM fn_insts_def] >>
+  rpt strip_tac >> Cases_on `ptr_base p` >> simp[ricf_dynamic_id_member] >>
+  rename1 `ptr_base p = Allocation aid` >>
+  drule ricf_function_edit_insts >>
+  disch_then (assume_tac o SYM o MATCH_MP (Q.INST [`aid` |-> `aid`] ricf_dynamic_id_edit)) >>
+  fs[]
 QED
 
 (* frame_dalloca_floor (frameAllocationOwnership) from the run part of the
