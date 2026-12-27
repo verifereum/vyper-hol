@@ -623,6 +623,47 @@ val _ = if null (free_vars m2v_run_stage_mode_statement)
   then print "m2v_run_stage_mode_statement: 0 free variables\n"
   else raise Fail "Unbound variables in m2v_run_stage_mode_statement"
 
+(* j is the image of i, or an instruction the pass inserts before the image
+   of the JNZ i: its id is not one of i's function. *)
+Definition rta_paired_def:
+  rta_paired C (i:instruction) (j:instruction) <=>
+    j.inst_id = i.inst_id \/
+    i.inst_opcode = JNZ /\
+    ?fn. MEM fn C.ctx_functions /\ MEM i (fn_insts fn) /\
+         ~MEM j.inst_id (fn_ir_inst_ids fn)
+End
+
+(* rta_taint_within's hypotheses; those of rta_run_stage imply them. *)
+val rta_in = ``
+  ctx_pass_stage rpolicy (CFP_Simple VP_RevertToAssert) view C C' /\
+  o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_djmp_inv 21) C.ctx_functions /\
+  dead_wf D /\ ^any_static /\ src_inv_of F o2_ptr_ok D C vs``;
+
+Theorem rta_keep2_mem_carry:
+  ^rta_in /\
+  frame_reachable F vs C stk PG G tn fn i s /\
+  keep2_pair C' (rta_paired C) stk PG G tn fn i s stk' PG' G' tn' fn' j t ==>
+  (raw_mem_ok C fn i s ==> raw_mem_ok C' fn' j t) /\
+  (dload_offset_ok C fn i s ==> dload_offset_ok C' fn' j t) /\
+  (dload_headroom_ok C fn i s ==> dload_headroom_ok C' fn' j t)
+Proof
+  cheat
+QED
+
+Theorem rta_guard_pulls_back:
+  ^rta_in ==>
+  stop_transfer_prefix (\G tn fn i s. ~decode_stop G tn fn s)
+    vs C (rta_paired C) (\fn i. F) (keep2_pair C' (rta_paired C))
+Proof
+  cheat
+QED
+
+Theorem rta_taint_observations:
+  ^rta_in ==> ^taint_observations
+Proof
+  cheat
+QED
+
 (* The taint conjunct of rta_run_stage's src_inv_of, on its hypotheses.
    Route: taint_within_observation_transport, as ae_keep2_taint_within. *)
 Theorem rta_taint_within:
