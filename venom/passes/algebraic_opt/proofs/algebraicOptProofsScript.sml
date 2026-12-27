@@ -1,7 +1,7 @@
 Theory algebraicOptProofs
 Ancestors
   algebraicOptDefs venomWf venomFnScheduleRunner unitShapeDefs
-  algebraicOptOffsetProofs algebraicOptMainRunProofs algebraicOptCmpRunProofs
+  algebraicOptOffsetProofs
   algebraicOptMainShapeProofs o1PassLift
   algebraicOptShapeProofs algebraicOptComposeProofs venomInst venomExecSemantics
   venomExecProofs passTransform passTransformProofs passSimulationProofs passSharedDefs list

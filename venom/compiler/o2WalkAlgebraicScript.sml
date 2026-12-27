@@ -456,7 +456,7 @@ Proof
   rpt (IF_CASES_TAC >> gvs[])
 QED
 
-Theorem ao_transform_not_add:
+Theorem ao_transform_not_add[local]:
   i.inst_opcode <> ADD ==>
   EVERY (\j. j.inst_opcode <> ADD) (ao_transform_inst dfg ra lbl idx targets fr i)
 Proof
@@ -531,7 +531,7 @@ Proof
   simp[ao_cmp_flip_apply_inst_def, ao_handle_offset_inst_def]
 QED
 
-Theorem ao_comparator_label_free:
+Theorem ao_comparator_label_free[local]:
   is_comparator inst.inst_opcode /\ inst_shape_ok_at ShapeO2 inst ==>
   EVERY (\op. ~is_label_operand op) inst.inst_operands
 Proof
@@ -665,8 +665,7 @@ Proof
          imp_res_tac (SIMP_RULE bool_ss [EVERY_MEM, AND_IMP_INTRO] ao_inst_no_label_second_add) >>
          metis_tac[SIMP_RULE (srw_ss()) [] ao_transform_inst_protected_origin, ao_resolve_iszero_inst_fields]) >>
       `fn_insts put = FLAT (MAP (\j. if j.inst_id = p2 then out else [j]) (fn_insts g))` by
-        simp[Abbr `put`, ao_put_def, fn_insts_def, venomFnInstsProofsTheory.fn_insts_blocks_flat,
-             MAP_MAP_o, combinTheory.o_DEF, MAP_FLAT, rich_listTheory.FLAT_FLAT] >>
+        simp[Abbr `put`, ao_put_fn_insts] >>
       imp_res_tac venomInstTheory.FIND_MEM >> imp_res_tac venomInstTheory.FIND_P >>
       `EVERY P (fn_insts put)` by (simp[EVERY_FLAT, EVERY_MAP] >> ONCE_REWRITE_TAC[EVERY_MEM] >> rpt strip_tac >> simp[] >> IF_CASES_TAC >> fs[EVERY_MEM]) >>
       `set out SUBSET set (fn_insts put)` by (simp[SUBSET_DEF, MEM_FLAT, MEM_MAP, PULL_EXISTS] >> gvs[] >> metis_tac[]) >>
@@ -768,4 +767,3 @@ Proof
         (qspecl_then [`key`, `chn`, `op`] mp_tac) >> simp[]) >>
   disch_then (qspec_then `out` mp_tac) >> simp[SUBSET_DEF] >> metis_tac[]
 QED
-

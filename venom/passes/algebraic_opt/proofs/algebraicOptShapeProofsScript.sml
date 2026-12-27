@@ -1,7 +1,7 @@
 Theory algebraicOptShapeProofs
 Ancestors
-  algebraicOptDefs venomInst algebraicOptSupplyProofs irSupply
-  venomWf venomState stackPlanTypes list pred_set passSharedDefs alist dretShapeDefs
+  algebraicOptDefs venomInst algebraicOptSupplyProofs irSupply venomFnInstsProofs
+  venomWf venomState stackPlanTypes list rich_list pred_set passSharedDefs alist dretShapeDefs
 
 Theorem ao_handle_offset_inst_shape:
   (ao_handle_offset_inst inst).inst_id = inst.inst_id /\
@@ -1249,6 +1249,14 @@ Proof
   res_tac >> gvs[] >> metis_tac[]
 QED
 
+Theorem ao_put_fn_insts:
+  fn_insts (ao_put id out fn) =
+    FLAT (MAP (\i. if i.inst_id = id then out else [i]) (fn_insts fn))
+Proof
+  simp[ao_put_def, fn_insts_def, fn_insts_blocks_flat, MAP_MAP_o,
+       combinTheory.o_DEF, MAP_FLAT, FLAT_FLAT]
+QED
+
 (* One visit's put keeps ids distinct.  The texts on distinct ids over a visit
    and over the fold in algebraicOptWfProofs are proved from this one and
    ao_fold_ids. *)
@@ -1269,8 +1277,7 @@ Proof
   `fn_insts (ao_put id out g) = l1 ++ out ++ l2` by
     (qpat_x_assum `FLAT (MAP _ (fn_insts g)) = _` (SUBST1_TAC o SYM) >>
      qpat_x_assum `fn_insts g = _` kall_tac >>
-     simp[ao_put_def,fn_insts_def,venomFnInstsProofsTheory.fn_insts_blocks_flat,
-          MAP_MAP_o,combinTheory.o_DEF,MAP_FLAT,rich_listTheory.FLAT_FLAT]) >>
+     simp[ao_put_fn_insts]) >>
   drule ao_alloc_fresh_props >> strip_tac >>
   `ALL_DISTINCT (MAP (\j. j.inst_id) out)` by
     (irule ao_rewrite_layout_distinct_ids >> qexistsl_tac [`fr`,`i`] >> fs[EVERY_APPEND]) >>
@@ -1411,6 +1418,13 @@ Proof
   impl_tac >- first_assum ACCEPT_TAC >> simp[]
 QED
 
+Theorem ao_cmp_flip_scan_noncomparator:
+  !xs dfg. EVERY (\i. ~is_comparator i.inst_opcode) xs ==>
+    ao_cmp_flip_scan dfg xs = ([],[],[])
+Proof
+  Induct >> simp[ao_cmp_flip_scan_def]
+QED
+
 (* Off the comparator arm a visit is one put: no flip follows it. *)
 Theorem ao_visit_one_put:
   FIND (\i. i.inst_id = id) (fn_insts g) = SOME i /\
@@ -1427,8 +1441,6 @@ Proof
   qpat_x_assum `live = _` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
   qabbrev_tac `dfg = dfg_build_function (ao_put id [ao_resolve_iszero_inst live i] g)` >>
   qabbrev_tac `chunk = ao_transform_inst dfg ra lbl idx live fr i` >>
-  `!xs. EVERY (\u. ~is_comparator u.inst_opcode) xs ==> ao_cmp_flip_scan dfg xs = ([],[],[])` by
-    (Induct >> simp[ao_cmp_flip_scan_def]) >>
   `EVERY (\u. ~is_comparator u.inst_opcode) chunk` by
     (simp_tac bool_ss [Abbr `chunk`, ao_transform_inst_def, LET_THM] >>
      qabbrev_tac `r = ao_resolve_iszero_inst live i` >>
@@ -1449,7 +1461,7 @@ Proof
           ao_opt_and_def, ao_opt_muldiv_def, ao_opt_or_def, ao_opt_eq_def, is_comparator_def] >>
      rpt ((IF_CASES_TAC ORELSE BasicProvers.TOP_CASE_TAC ORELSE pairarg_tac) >>
           simp[is_comparator_def])) >>
-  res_tac >> simp[ao_cmp_flip_function_supply_def]
+  drule ao_cmp_flip_scan_noncomparator >> simp[ao_cmp_flip_function_supply_def]
 QED
 
 (* A comparator the transform emits is all it emits. *)
