@@ -3291,7 +3291,9 @@ Theorem ao_pass_step_function:
   out.fpo_function =
     FST (algebraicOptDefs$ao_transform_function_supply s fn)
 Proof
-  cheat
+  strip_tac >>
+  Cases_on `ao_transform_function_supply s fn` >>
+  gvs[fn_pass_step_def, execute_configured_fn_pass_def, fn_pass_output_def]
 QED
 
 Triviality ao_pull_resolved_read_origins:
