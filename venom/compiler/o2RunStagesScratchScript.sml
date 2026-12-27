@@ -1076,7 +1076,7 @@ QED
      6 and 12 is scfg_djmp_inv_of_no_djmp at scfg_no_djmp.
 
    Its own antecedent, scfg_no_djmp, is a fact of the code owed by the
-   driver: o2_lowered_no_djmp, the pre-walk carries after it, then the
+   driver: the raw opcode clause of o2_lowered_walk_shapes, the pre-walk carries after it, then the
    landed o2_fn_chain_opcode_absence at DJMP from form 0. *)
 fun scfg_no_djmp j C = ``
   MEM ^j [6; 12] ==>
@@ -1538,7 +1538,7 @@ QED
 
 (* LowerDload at position 27.
    - callee_first at row 26: the consumer's antecedent, owed (O1's
-     walk_callee_first_reachable carried along the O2 walk), as at 36. *)
+     walk_callee_first carried along the O2 walk), as at 36. *)
 Theorem lower_dload_run_stage:
   ^(stage ``CFP_Simple VP_LowerDload`` ``[26]``
      ``?names. callee_first names C.ctx_functions``)

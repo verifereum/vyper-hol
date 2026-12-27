@@ -725,25 +725,6 @@ Proof
   metis_tac[o1_ctx_shape_wf, wf_invoke_targets_prune_unit_fcg_unreachable]
 QED
 
-(* Only the reachable part is required to be well formed, and only reachable
-   callers to have valid targets.  An unreachable function may repeat a name. *)
-(* TEMPORARILY CHEATED - ctx_wf is asked of the reachable part only, and the
-   call graph's lemmas used above ask it of the whole context. *)
-Theorem walk_callee_first_reachable:
-  fcg = fcg_analyze unit.cu_context /\
-  ctx_wf (prune_unit_fcg_unreachable unit fcg).cu_context /\
-  wf_invoke_targets (prune_unit_fcg_unreachable unit fcg).cu_context /\
-  unit.cu_context.ctx_entry = SOME entry /\
-  reachable_fcg_acyclic unit.cu_context fcg ==>
-  ALL_DISTINCT (fcg_postorder fcg entry) /\
-  (!n. MEM n (fcg_postorder fcg entry) <=>
-       MEM n (ctx_fn_names (prune_unit_fcg_unreachable unit fcg).cu_context)) /\
-  callee_first (fcg_postorder fcg entry)
-    (prune_unit_fcg_unreachable unit fcg).cu_context.ctx_functions
-Proof
-  cheat
-QED
-
 (* The nine stage contexts of the walk, composed. *)
 
 (* The nine stage contexts of the walk, composed. *)
