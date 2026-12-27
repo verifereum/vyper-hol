@@ -1,7 +1,7 @@
 Theory o2RunAssignElimCarry
 Ancestors
   o2RunAssignElim o1ContractSue singleUseExpansionSupplySim o2UnitShapeDefs stackPlanTypes
-  unitShapeDefs codegenRel assignElimFunction algebraicOptMainBlockProofs
+  unitShapeDefs codegenRel assignElimFunction passTransformProofs
   ptrPhiUpdate venomExecutionReplayProps ctxLookupAgreeHelpers o2ScfgOpcodeAbsenceLocal o2ScfgOpcodeAbsenceEarly
   o2Keep2Step o2Keep2Access o2FmpFrameInvariant contextActiveInstProps dretDesugarDefs
   stateEquiv instIdxIndep runInstsExecBlockProps o1FrameLockstep

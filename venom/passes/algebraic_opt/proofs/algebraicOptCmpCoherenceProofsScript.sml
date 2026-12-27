@@ -4,7 +4,7 @@ Ancestors
   algebraicOptCmpScanProofs dfgAnalysisProps dfgDefs venomInst list pred_set
   allocaRemapSSA irSupply venomFnScheduleRunner venomInstProps unitShapeDefs
   alist passSharedDefs
-  venomFnInstsProofs
+  venomFnInstsProofs algebraicOptWfProofs algebraicOptSupplyProofs
 
 (* Only producers actually selected by this scan contribute complemented names. *)
 Definition ao_cmp_flipped_def:
@@ -167,7 +167,8 @@ QED
 Theorem ao_cmp_remove_lookup_cert:
   ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn)) /\
   MEM inst (fn_insts fn) /\
-  ao_cmp_flip_scan (dfg_build_function fn) (fn_insts fn) =
+  set insts SUBSET set (fn_insts fn) /\
+  ao_cmp_flip_scan (dfg_build_function fn) insts =
     (flips,removes,inserts) /\ MEM inst.inst_id removes ==>
   ?producer op w v iz_out.
     MEM producer (fn_insts fn) /\
@@ -193,7 +194,7 @@ Proof
      `EL n (MAP (\i. i.inst_id) (fn_insts fn)) =
       EL m (MAP (\i. i.inst_id) (fn_insts fn))` by gvs[EL_MAP] >>
      `n = m` by metis_tac[ALL_DISTINCT_EL_IMP, LENGTH_MAP] >> gvs[]) >>
-  metis_tac[]
+  fs[SUBSET_DEF] >> metis_tac[]
 QED
 
 Theorem ao_cmp_named_origin:
@@ -214,7 +215,8 @@ QED
 Theorem ao_cmp_insert_lookup_cert:
   ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn)) /\
   MEM inst (fn_insts fn) /\
-  ao_cmp_flip_scan (dfg_build_function fn) (fn_insts fn) =
+  set insts SUBSET set (fn_insts fn) /\
+  ao_cmp_flip_scan (dfg_build_function fn) insts =
     (flips,removes,inserts) /\ MEM (inst.inst_id,v,c) inserts ==>
   ?producer op w.
     MEM producer (fn_insts fn) /\ producer.inst_id = c /\
@@ -238,7 +240,7 @@ Proof
      `EL n (MAP (\i. i.inst_id) (fn_insts fn)) =
       EL m (MAP (\i. i.inst_id) (fn_insts fn))` by gvs[EL_MAP] >>
      `n = m` by metis_tac[ALL_DISTINCT_EL_IMP, LENGTH_MAP] >> gvs[]) >>
-  metis_tac[]
+  fs[SUBSET_DEF] >> metis_tac[]
 QED
 
 Theorem ao_cmp_named_lookup:
@@ -256,7 +258,8 @@ QED
 Theorem ao_cmp_remove_apply:
   ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn)) /\
   MEM inst (fn_insts fn) /\
-  ao_cmp_flip_scan (dfg_build_function fn) (fn_insts fn) =
+  set insts SUBSET set (fn_insts fn) /\
+  ao_cmp_flip_scan (dfg_build_function fn) insts =
     (flips,removes,inserts) /\ MEM inst.inst_id removes ==>
   ALOOKUP flips inst.inst_id = NONE /\
   ao_cmp_flip_apply_inst flips removes named inst =
@@ -265,15 +268,18 @@ Proof
   strip_tac >> drule_all ao_cmp_remove_lookup_cert >> strip_tac >>
   `ALOOKUP flips inst.inst_id = NONE` by
     (Cases_on `ALOOKUP flips inst.inst_id` >> simp[] >>
-     drule_all ao_cmp_flip_lookup_cert >>
-     simp[ao_cmp_flip_cert_def, ao_cmp_source_def, is_comparator_def]) >>
+     PairCases_on `x` >> fs[GSYM ao_fn_inst_ids_distinct_alt] >>
+     drule_all ao_cmp_flip_scan_lookup_safety >>
+     disch_then (mp_tac o cj 1) >> disch_then drule_all >>
+     simp[is_comparator_def]) >>
   simp[ao_cmp_flip_apply_inst_def]
 QED
 
 Theorem ao_cmp_insert_apply:
   ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn)) /\
   MEM inst (fn_insts fn) /\
-  ao_cmp_flip_scan (dfg_build_function fn) (fn_insts fn) =
+  set insts SUBSET set (fn_insts fn) /\
+  ao_cmp_flip_scan (dfg_build_function fn) insts =
     (flips,removes,inserts) /\
   ir_supply_inst_ok s /\ ao_name_inserts_supply s inserts = (named,s') /\
   ALOOKUP named inst.inst_id = SOME (out,id,v) ==>
@@ -289,8 +295,10 @@ Proof
   drule_all ao_cmp_insert_lookup_cert >> strip_tac >>
   `ALOOKUP flips inst.inst_id = NONE` by
     (Cases_on `ALOOKUP flips inst.inst_id` >> simp[] >>
-     drule_all ao_cmp_flip_lookup_cert >>
-     simp[ao_cmp_flip_cert_def, ao_cmp_source_def, is_comparator_def]) >>
+     PairCases_on `x` >> fs[GSYM ao_fn_inst_ids_distinct_alt] >>
+     drule_all ao_cmp_flip_scan_lookup_safety >>
+     disch_then (mp_tac o cj 1) >> disch_then drule_all >>
+     simp[is_comparator_def]) >>
   `~MEM inst.inst_id removes` by
     (strip_tac >> drule_all ao_cmp_remove_lookup_cert >> simp[]) >>
   simp[ao_cmp_flip_apply_inst_def]
@@ -342,13 +350,22 @@ QED
 
 Theorem ao_cmp_flipped_read_action:
   ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn)) /\
-  ao_cmp_flip_scan (dfg_build_function fn) (fn_insts fn) =
+  set insts SUBSET set (fn_insts fn) /\
+  ao_cmp_flip_scan (dfg_build_function fn) insts =
     (flips,removes,inserts) /\
-  v IN ao_cmp_flipped (dfg_build_function fn) (fn_insts fn) flips /\
+  v IN ao_cmp_flipped (dfg_build_function fn) insts flips /\
   MEM user (fn_insts fn) /\ MEM v (operand_vars user.inst_operands) ==>
   MEM user.inst_id removes \/ ?c. MEM (user.inst_id,v,c) inserts
 Proof
-  strip_tac >> drule_all ao_cmp_flipped_pair >> strip_tac >>
+  strip_tac >>
+  qpat_x_assum `_ IN ao_cmp_flipped _ _ _`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [ao_cmp_flipped_def]) >>
+  drule_all ao_cmp_flip_scan_flip_pair >> strip_tac >>
+  `i.inst_id = inst.inst_id` by gvs[ao_cmp_flip_cert_def] >>
+  `i = inst` by
+    (irule fn_insts_id_unique >> simp[] >> qexists_tac `fn` >>
+     fs[SUBSET_DEF, GSYM ao_fn_inst_ids_distinct_alt] >> metis_tac[]) >>
+  qpat_x_assum `i = inst` SUBST_ALL_TAC >>
   drule_all dfg_build_function_uses_complete >> strip_tac
   >- (qpat_x_assum `ao_cmp_remove_cert _ _ _` mp_tac >>
       simp[ao_cmp_remove_cert_def] >> strip_tac >>
@@ -375,13 +392,14 @@ QED
 
 Theorem ao_cmp_untouched_reads:
   ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn)) /\
-  ao_cmp_flip_scan (dfg_build_function fn) (fn_insts fn) =
+  set insts SUBSET set (fn_insts fn) /\
+  ao_cmp_flip_scan (dfg_build_function fn) insts =
     (flips,removes,inserts) /\
   ao_name_inserts_supply s inserts = (named,s') /\
   MEM inst (fn_insts fn) /\ ~MEM inst.inst_id removes /\
   ALOOKUP named inst.inst_id = NONE ==>
   DISJOINT (set (operand_vars inst.inst_operands))
-    (ao_cmp_flipped (dfg_build_function fn) (fn_insts fn) flips)
+    (ao_cmp_flipped (dfg_build_function fn) insts flips)
 Proof
   strip_tac >> rewrite_tac[DISJOINT_ALT] >> rpt strip_tac >>
   drule_all ao_cmp_flipped_read_action >> simp[] >> strip_tac >>
@@ -409,16 +427,17 @@ Proof
 QED
 
 Theorem ao_cmp_removed_shape:
-  !fn fs rs ins inst.
+  !fn fs rs ins inst insts.
     ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn)) /\
     ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) (fn_insts fn))) /\
-    ao_cmp_flip_scan (dfg_build_function fn) (fn_insts fn) = (fs,rs,ins) /\
+    set insts SUBSET set (fn_insts fn) /\
+    ao_cmp_flip_scan (dfg_build_function fn) insts = (fs,rs,ins) /\
     MEM inst (fn_insts fn) /\ MEM inst.inst_id rs /\
     LENGTH inst.inst_operands = 1 ==>
     ?v out. inst.inst_opcode = ISZERO /\ inst.inst_operands = [Var v] /\
       inst.inst_outputs = [out] /\
-      v IN ao_cmp_flipped (dfg_build_function fn) (fn_insts fn) fs /\
-      out NOTIN ao_cmp_flipped (dfg_build_function fn) (fn_insts fn) fs
+      v IN ao_cmp_flipped (dfg_build_function fn) insts fs /\
+      out NOTIN ao_cmp_flipped (dfg_build_function fn) insts fs
 Proof
   rpt gen_tac >> strip_tac >> drule_all ao_cmp_flip_scan_remove_pair >>
   strip_tac >>
@@ -446,19 +465,26 @@ Proof
       qexistsl_tac [`i`, `f`] >> simp[] >>
       gvs[ao_cmp_source_def]) >>
   `~is_comparator inst.inst_opcode` by simp[is_comparator_def] >>
-  drule_all ao_cmp_flipped_noncomparator_writes >>
-  simp[DISJOINT_ALT]
+  `DISJOINT (set inst.inst_outputs)
+     (ao_cmp_flipped (dfg_build_function fn) (fn_insts fn) fs)` by
+    (irule ao_cmp_flipped_noncomparator_writes >> simp[]) >>
+  strip_tac >>
+  `iz_out IN ao_cmp_flipped (dfg_build_function fn) (fn_insts fn) fs` by
+    (fs[ao_cmp_flipped_def, SUBSET_DEF] >> metis_tac[]) >>
+  qpat_x_assum `DISJOINT _ _` (mp_tac o REWRITE_RULE [DISJOINT_ALT]) >>
+  disch_then (qspec_then `iz_out` mp_tac) >> simp[]
 QED
 
 Theorem ao_cmp_named_shape:
-  !fn fs rs ins s ns s' inst v id z.
+  !fn fs rs ins s ns s' inst v id z insts.
     ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn)) /\
-    ao_cmp_flip_scan (dfg_build_function fn) (fn_insts fn) = (fs,rs,ins) /\
+    set insts SUBSET set (fn_insts fn) /\
+    ao_cmp_flip_scan (dfg_build_function fn) insts = (fs,rs,ins) /\
     ao_name_inserts_supply s ins = (ns,s') /\
     MEM inst (fn_insts fn) /\ ALOOKUP ns inst.inst_id = SOME (v,id,z) /\
     LENGTH inst.inst_operands = 1 ==>
     inst.inst_opcode = ASSERT /\ inst.inst_operands = [Var v] /\
-    v IN ao_cmp_flipped (dfg_build_function fn) (fn_insts fn) fs
+    v IN ao_cmp_flipped (dfg_build_function fn) insts fs
 Proof
   rpt gen_tac >> strip_tac >> drule ALOOKUP_MEM >> strip_tac >>
   drule_all ao_cmp_named_origin >> strip_tac >>
@@ -489,16 +515,24 @@ QED
 Theorem ao_cmp_untouched_vars:
   ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn)) /\
   ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) (fn_insts fn))) /\
-  ao_cmp_flip_scan (dfg_build_function fn) (fn_insts fn) = (fs,rs,ins) /\
+  set insts SUBSET set (fn_insts fn) /\
+  ao_cmp_flip_scan (dfg_build_function fn) insts = (fs,rs,ins) /\
   ao_name_inserts_supply s ins = (ns,s') /\ MEM inst (fn_insts fn) /\
   ALOOKUP fs inst.inst_id = NONE /\ ~MEM inst.inst_id rs /\
   ALOOKUP ns inst.inst_id = NONE ==>
   DISJOINT (set (operand_vars inst.inst_operands))
-    (ao_cmp_flipped (dfg_build_function fn) (fn_insts fn) fs) /\
+    (ao_cmp_flipped (dfg_build_function fn) insts fs) /\
   DISJOINT (set inst.inst_outputs)
-    (ao_cmp_flipped (dfg_build_function fn) (fn_insts fn) fs)
+    (ao_cmp_flipped (dfg_build_function fn) insts fs)
 Proof
   strip_tac >> conj_tac
   >- (irule ao_cmp_untouched_reads >> metis_tac[]) >>
-  irule ao_cmp_unselected_writes >> simp[]
+  `DISJOINT (set inst.inst_outputs)
+     (ao_cmp_flipped (dfg_build_function fn) (fn_insts fn) fs)` by
+    (irule ao_cmp_unselected_writes >> simp[]) >>
+  simp[DISJOINT_ALT] >> rpt strip_tac >>
+  `x IN ao_cmp_flipped (dfg_build_function fn) (fn_insts fn) fs` by
+    (fs[ao_cmp_flipped_def, SUBSET_DEF] >> metis_tac[]) >>
+  qpat_x_assum `DISJOINT _ _` (mp_tac o REWRITE_RULE [DISJOINT_ALT]) >>
+  disch_then (qspec_then `x` mp_tac) >> simp[]
 QED

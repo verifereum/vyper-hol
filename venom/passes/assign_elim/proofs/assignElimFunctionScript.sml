@@ -1,6 +1,6 @@
 Theory assignElimFunction
 Ancestors
-  algebraicOptMainBlockProofs gasEvents frameGasEvents
+  passTransformProofs gasEvents frameGasEvents
   assignElimExec assignElimStep assignElimDefs
   assignElimMap passSharedDefs passTransform passSimulationDefs passSimulationProps
   o1PassLift contextCodegenRel venomWf venomInst venomState venomExecSemantics

@@ -1831,7 +1831,7 @@ Proof
     (fs[EVERY_MEM] >> metis_tac[MEM_fn_insts]) >>
   `eval_phis t tb.bb_instructions = eval_phis t bb.bb_instructions` by
     (simp[Abbr `tb`] >> metis_tac[pin_phi_prefix,
-       algebraicOptMainBlockProofsTheory.ao_main_block_nonphi_suffix]) >>
+       passTransformProofsTheory.ao_main_block_nonphi_suffix]) >>
   `EVERY (\i. i.inst_opcode = PHI ==>
      !x. MEM (Var x) i.inst_operands ==> x NOTIN FDOM (assign_elim_copy f))
        bb.bb_instructions` by (simp[EVERY_MEM] >> metis_tac[assign_elim_phi_operand_kept]) >>
@@ -1924,7 +1924,7 @@ Proof
   `u.vs_current_bb = v.vs_current_bb` by fs[state_equiv_def] >>
   `MEM bb f.fn_blocks /\ bb.bb_label = u.vs_current_bb` by metis_tac[lookup_block_MEM,lookup_block_label] >>
   `bb_well_formed bb` by metis_tac[wf_function_bb_well_formed] >>
-  drule algebraicOptMainBlockProofsTheory.ao_main_block_nonphi_suffix >> strip_tac >>
+  drule passTransformProofsTheory.ao_main_block_nonphi_suffix >> strip_tac >>
   qabbrev_tac `tb = bb with bb_instructions :=
     FLAT (MAP (assign_elim_inst (phi_used_vars f) (assign_elim_copies f)) bb.bb_instructions)` >>
   `phi_prefix_length tb.bb_instructions = phi_prefix_length bb.bb_instructions /\

@@ -2,6 +2,7 @@ Theory algebraicOptCmpLayoutProofs
 Ancestors
   algebraicOptCmpCoherenceProofs algebraicOptCmpChunkProofs
   algebraicOptCmpPhiProofs algebraicOptCmpScanProofs algebraicOptDefs
+  algebraicOptWfProofs algebraicOptSupplyProofs
   venomExecSemantics venomInst list passSharedDefs irSupply dfgDefs
 
 Theorem ao_cmp_chunk_nonempty:
@@ -36,7 +37,8 @@ QED
 Theorem ao_cmp_phi_chunk:
   ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn)) /\
   MEM inst (fn_insts fn) /\
-  ao_cmp_flip_scan (dfg_build_function fn) (fn_insts fn) = (fs,rs,ins) /\
+  set insts SUBSET set (fn_insts fn) /\
+  ao_cmp_flip_scan (dfg_build_function fn) insts = (fs,rs,ins) /\
   ir_supply_inst_ok supply /\
   ao_name_inserts_supply supply ins = (ns,supply') /\
   inst.inst_opcode = PHI ==>
@@ -45,8 +47,10 @@ Proof
   strip_tac >> irule ao_cmp_untouched_apply >>
   `ALOOKUP fs inst.inst_id = NONE` by
     (Cases_on `ALOOKUP fs inst.inst_id` >> simp[] >>
-     drule_all ao_cmp_flip_lookup_cert >>
-     simp[ao_cmp_flip_cert_def, ao_cmp_source_def, is_comparator_def]) >>
+     PairCases_on `x` >> fs[GSYM ao_fn_inst_ids_distinct_alt] >>
+     drule_all ao_cmp_flip_scan_lookup_safety >>
+     disch_then (mp_tac o cj 1) >> disch_then drule_all >>
+     simp[is_comparator_def]) >>
   `~MEM inst.inst_id rs` by
     (strip_tac >> drule_all ao_cmp_remove_lookup_cert >> simp[]) >>
   simp[] >> Cases_on `ALOOKUP ns inst.inst_id` >> simp[] >>
@@ -56,7 +60,8 @@ QED
 Theorem ao_cmp_nonphi_chunk:
   ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn)) /\
   MEM inst (fn_insts fn) /\
-  ao_cmp_flip_scan (dfg_build_function fn) (fn_insts fn) = (fs,rs,ins) /\
+  set insts SUBSET set (fn_insts fn) /\
+  ao_cmp_flip_scan (dfg_build_function fn) insts = (fs,rs,ins) /\
   inst.inst_opcode <> PHI ==>
   EVERY (\j. j.inst_opcode <> PHI) (ao_cmp_flip_apply_inst fs rs ns inst)
 Proof
@@ -65,9 +70,10 @@ Proof
       Cases_on `MEM inst.inst_id rs` >> simp[] >>
       Cases_on `ALOOKUP ns inst.inst_id` >> simp[] >>
       PairCases_on `x` >> simp[]) >>
-  PairCases_on `x` >> drule_all ao_cmp_flip_lookup_cert >>
-  simp[ao_cmp_flip_cert_def, ao_cmp_source_def] >> strip_tac >>
-  gvs[ao_cmp_flip_apply_inst_def, is_comparator_def, flip_comparison_opcode_def]
+  PairCases_on `x` >> fs[GSYM ao_fn_inst_ids_distinct_alt] >>
+  drule_all ao_cmp_flip_scan_lookup_safety >>
+  disch_then (mp_tac o cj 1) >> disch_then drule_all >>
+  simp[ao_cmp_flip_apply_inst_def, is_comparator_def] >> strip_tac >> gvs[]
 QED
 
 Theorem ao_cmp_expand_phi_prefix:
@@ -100,7 +106,8 @@ QED
 Theorem ao_cmp_expansion_phi_layout:
   ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn)) /\
   (!i. MEM i xs ==> MEM i (fn_insts fn)) /\
-  ao_cmp_flip_scan (dfg_build_function fn) (fn_insts fn) = (fs,rs,ins) /\
+  set insts SUBSET set (fn_insts fn) /\
+  ao_cmp_flip_scan (dfg_build_function fn) insts = (fs,rs,ins) /\
   ir_supply_inst_ok supply /\
   ao_name_inserts_supply supply ins = (ns,supply') ==>
   phi_prefix_length (FLAT (MAP (ao_cmp_flip_apply_inst fs rs ns) xs)) =
@@ -143,15 +150,16 @@ QED
 (* Atomic block entry: the suffix runner starts after the same PHI prefix.
    All PHI operands are read from the entry snapshot by eval_phis. *)
 Theorem ao_cmp_expanded_phi_entry:
-  !fn supply supply' fs rs ins ns xs ys ignored flipped s t.
+  !fn supply supply' fs rs ins ns xs ys ignored flipped s t insts.
   ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn)) /\
   ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) (fn_insts fn))) /\
   (!i. MEM i xs ==> MEM i (fn_insts fn)) /\
   ir_supply_covers_fn supply fn /\ ir_supply_inst_ok supply /\
-  ao_cmp_flip_scan (dfg_build_function fn) (fn_insts fn) = (fs,rs,ins) /\
+  set insts SUBSET set (fn_insts fn) /\
+  ao_cmp_flip_scan (dfg_build_function fn) insts = (fs,rs,ins) /\
   ao_name_inserts_supply supply ins = (ns,supply') /\
   ys = FLAT (MAP (ao_cmp_flip_apply_inst fs rs ns) xs) /\
-  flipped = ao_cmp_flipped (dfg_build_function fn) (fn_insts fn) fs /\
+  flipped = ao_cmp_flipped (dfg_build_function fn) insts fs /\
   ignored = set supply'.irs_used_vars DIFF set supply.irs_used_vars /\
   ao_cmp_state_rel ignored flipped s t /\
   s.vs_prev_bb = t.vs_prev_bb /\ s.vs_current_bb = t.vs_current_bb ==>
@@ -167,10 +175,17 @@ Proof
   `phi_prefix_length ys = phi_prefix_length xs /\
    (!z. eval_phis z ys = eval_phis z xs)` by
     (gvs[] >> drule_all ao_cmp_expansion_phi_layout >> simp[]) >>
+  `flipped SUBSET ao_cmp_flipped (dfg_build_function fn) (fn_insts fn) fs` by
+    (fs[ao_cmp_flipped_def, pred_setTheory.SUBSET_DEF] >> metis_tac[]) >>
   `!inst. MEM inst xs /\ inst.inst_opcode = PHI ==>
     (!v. MEM (Var v) inst.inst_operands ==> v NOTIN ignored /\ v NOTIN flipped) /\
     (!v. MEM v inst.inst_outputs ==> v NOTIN flipped)` by
-    (gen_tac >> strip_tac >> irule ao_cmp_phi_separation >> metis_tac[]) >>
+    (gen_tac >> strip_tac >>
+     `MEM inst (fn_insts fn)` by metis_tac[] >>
+     mp_tac (Q.SPECL [`fn`, `supply`, `supply'`, `fs`, `inst`,
+       `ao_cmp_flipped (dfg_build_function fn) (fn_insts fn) fs`,
+       `ignored`] ao_cmp_phi_separation) >>
+     simp[] >> fs[pred_setTheory.SUBSET_DEF] >> metis_tac[]) >>
   simp[ao_cmp_state_rel_indices] >>
   irule ao_cmp_eval_phis >> gvs[] >> first_assum ACCEPT_TAC
 QED

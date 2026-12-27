@@ -1160,7 +1160,7 @@ Proof
   `s.vs_current_bb = t.vs_current_bb` by fs[state_equiv_def] >>
   `MEM bb f.fn_blocks /\ bb.bb_label = s.vs_current_bb` by metis_tac[lookup_block_MEM,lookup_block_label] >>
   `bb_well_formed bb` by metis_tac[wf_function_bb_well_formed] >>
-  drule algebraicOptMainBlockProofsTheory.ao_main_block_nonphi_suffix >> strip_tac >>
+  drule passTransformProofsTheory.ao_main_block_nonphi_suffix >> strip_tac >>
   qabbrev_tac `tb = bb with bb_instructions := FLAT (MAP
     (assign_elim_inst (phi_used_vars f) (assign_elim_copies f)) bb.bb_instructions)` >>
   `phi_prefix_length tb.bb_instructions = phi_prefix_length bb.bb_instructions /\
@@ -1453,7 +1453,7 @@ Proof
   Cases_on `lookup_block t.vs_current_bb f.fn_blocks` >> simp[] >>
   rename1 `lookup_block _ _ = SOME bb` >>
   `MEM bb f.fn_blocks /\ bb_well_formed bb` by metis_tac[lookup_block_MEM,wf_function_bb_well_formed] >>
-  irule ae_phi_root_corr >> simp[algebraicOptMainBlockProofsTheory.ao_main_block_nonphi_suffix] >>
+  irule ae_phi_root_corr >> simp[passTransformProofsTheory.ao_main_block_nonphi_suffix] >>
   simp[EVERY_MEM,fn_ir_vars_member] >> rpt strip_tac >>
   qexistsl_tac [`bb with bb_instructions := FLAT (MAP
     (assign_elim_inst (phi_used_vars f) (assign_elim_copies f)) bb.bb_instructions)`,`i`] >>
@@ -1759,7 +1759,7 @@ Proof
   qspecl_then [`s`,`bb.bb_instructions`] strip_assume_tac eval_phis_ok_or_error_defs
   >| [ALL_TAC,
       `bb_well_formed bb` by metis_tac[lookup_block_MEM,wf_function_bb_well_formed] >>
-      drule algebraicOptMainBlockProofsTheory.ao_main_block_nonphi_suffix >> strip_tac >>
+      drule passTransformProofsTheory.ao_main_block_nonphi_suffix >> strip_tac >>
       `EVERY (\i. i.inst_opcode = PHI ==> !x. MEM (Var x) i.inst_operands ==>
          x NOTIN FDOM (assign_elim_copy f)) bb.bb_instructions` by
         (simp[EVERY_MEM] >> metis_tac[lookup_block_MEM,assign_elim_phi_operand_kept]) >>
