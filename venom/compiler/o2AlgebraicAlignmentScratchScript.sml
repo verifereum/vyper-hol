@@ -1327,6 +1327,60 @@ Proof
   qpat_x_assum `LENGTH j.inst_operands = 1` (strip_assume_tac o REWRITE_RULE [LENGTH_EQ_1]) >> gvs[]
 QED
 
+Triviality ao_aligned_flip_last:
+  fn_inst_ids_distinct fn /\ fn_inst_ids_distinct mid /\
+  MEM i (fn_insts fn) /\ MEM inst (fn_insts fn) /\ inst.inst_id = id /\
+  is_comparator inst.inst_opcode /\ MEM j (fn_insts mid) /\
+  ^fresh_names /\ out = ao_visit_out fn g lbl idx fr inst /\
+  set out SUBSET set (fn_insts mid) /\
+  (!c. MEM c out /\ is_comparator c.inst_opcode ==>
+       out = [c] /\ c.inst_id = id /\ c.inst_outputs = inst.inst_outputs) /\
+  ir_supply_inst_ok t /\
+  ao_cmp_flip_scan (dfg_build_function mid) out = (flips,removes,inserts) /\
+  ao_name_inserts_supply t inserts = (named,supply') /\
+  (!u. MEM u (fn_insts mid) /\ u.inst_id <> id ==> ALOOKUP flips u.inst_id = NONE) /\
+  (!u. MEM u (fn_insts mid) /\ MEM u.inst_id removes ==>
+       u.inst_opcode = ISZERO /\ ?v. v NOTIN D /\ MEM (Var v) u.inst_operands) /\
+  (!u v n z. MEM u (fn_insts mid) /\ ALOOKUP named u.inst_id = SOME (v,n,z) ==>
+    u.inst_opcode = ASSERT /\ v NOTIN D /\ MEM v (fn_ir_vars fn) /\
+    n NOTIN set (fn_ir_inst_ids fn) /\ z NOTIN set (fn_ir_vars fn)) /\
+  inst_wf i /\ ~MEM id (MAP (SND o SND) (rest:(string # num # num) list)) /\
+  (if MEM i.inst_id (MAP (SND o SND) rest)
+   then ao_flipped_reader fn D (ao_handle_offset_inst i) j
+   else ao_image_by I fn D i j) ==>
+  ?extra k. ao_cmp_flip_apply_inst flips removes named j = extra ++ [k] /\
+    EVERY (\x. ao_inserted fn D x /\ (x.inst_opcode = ISZERO ==> LENGTH x.inst_operands = 1) /\
+      (!w. w IN D /\ MEM (Var w) x.inst_operands ==> MEM (Var w) i.inst_operands)) extra /\
+    (if MEM i.inst_id (MAP (SND o SND) rest)
+     then ao_flipped_reader fn D (ao_handle_offset_inst i) k
+     else ao_image_by I fn D i k)
+Proof
+  disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  reverse (Cases_on `ALOOKUP flips j.inst_id`)
+  >- (`j.inst_id = id` by metis_tac[optionTheory.NOT_NONE_SOME] >>
+      `j.inst_id = i.inst_id` by
+        (qpat_assum `if _ then _ else _` mp_tac >> IF_CASES_TAC >>
+         simp_tac (srw_ss()) [] >> strip_tac >> fs[ao_handle_offset_inst_shape]) >>
+      `~MEM i.inst_id (MAP (SND o SND) rest)` by metis_tac[] >>
+      drule_all_then (qspecl_then [`named`,`D`] (CHOOSE_THEN (CONJUNCTS_THEN ASSUME_TAC)))
+        ao_aligned_last_selected >>
+      qexistsl_tac [`[]`,`k`] >> asm_simp_tac bool_ss [APPEND, EVERY_DEF]) >>
+  Cases_on `ALOOKUP named j.inst_id`
+  >- (`MEM j.inst_id removes ==> j.inst_opcode = ISZERO /\
+         ?v. v NOTIN D /\ j.inst_operands = [Var v]` by
+        (strip_tac >> qpat_assum `!u. MEM u (fn_insts mid) /\ MEM u.inst_id removes ==> _`
+           (drule_all_then strip_assume_tac) >>
+         drule_all_then assume_tac ao_aligned_last_unary_operand >> simp[] >> metis_tac[]) >>
+      drule_all_then strip_assume_tac ao_aligned_last_unselected >>
+      qexistsl_tac [`[]`,`k`] >> asm_simp_tac (srw_ss()) []) >>
+  rename1 `ALOOKUP named j.inst_id = SOME data` >> PairCases_on `data` >>
+  qpat_assum `!u v n z. MEM u (fn_insts mid) /\ ALOOKUP named u.inst_id = _ ==> _`
+    (drule_all_then strip_assume_tac) >>
+  drule_all_then strip_assume_tac ao_aligned_last_assert >>
+  qexistsl_tac [`[u]`,`k`] >> asm_simp_tac (srw_ss()) [] >>
+  rpt strip_tac >> res_tac
+QED
+
 (* The alignment of fn and g.  The part on positions says of ao_pairing what
    the alignment of a pass that only inserts says of its pairing
    (rta_transform_function_partition_alignment): the two ends, and that an
