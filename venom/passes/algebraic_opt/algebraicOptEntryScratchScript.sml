@@ -509,7 +509,7 @@ Overload ao_event_sites =
          !k s. EVERY (\op. eval_operand op s <> NONE) j.inst_operands ==>
                ?s'. step_inst k ctx j s = OK s' /\ ao_same_frame s s')``
 
-Triviality ao_event_sites_start:
+Theorem ao_event_sites_start:
   fn_inst_ids_distinct f0 ==> ao_event_sites ctx f0 f0
 Proof
   simp[MEM_MAP] >> metis_tac[venomInstIdsPropsTheory.fn_inst_ids_distinct_inj]
@@ -942,7 +942,7 @@ Proof
   simp[Abbr `added`] >> metis_tac[]
 QED
 
-Triviality ao_fold_event_sites:
+Theorem ao_fold_event_sites:
   !rest truthy flipped g supply g' supply'.
     wf_function f0 /\ wf_ssa f0 /\ fn_inst_wf f0 /\ all_reachable f0 /\
     ao_ranges_sound ctx f0 s0 ra /\
