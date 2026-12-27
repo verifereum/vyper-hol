@@ -1327,6 +1327,15 @@ Proof
   asm_rewrite_tac[src_inv_of_def] >> qexists_tac `lo` >> asm_rewrite_tac[]
 QED
 
+(* The function-pair premise of prefix_in_of_fn_events across RevertToAssert,
+   as ae_fn_events has it across AssignElimination. *)
+Theorem rta_function_events:
+  ^rta_stage_in ==>
+  ^(prefix_in_of_fn_events |> concl |> dest_imp |> fst |> strip_conj |> hd)
+Proof
+  cheat
+QED
+
 Theorem rta_stage_prefix:
   ^rta_stage_in ==> ^(prefix_in ``C:venom_context`` ``C':venom_context``)
 Proof
