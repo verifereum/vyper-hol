@@ -1,7 +1,7 @@
 Theory o2StaticWalkEntry
 Ancestors
   o2StaticWalkBudget o2StaticWalkDriver o2StaticWalkSchedule o2StaticWalkEnd o2StaticWalkInput o2PassContract o2StaticWalkPrefix o2StaticWalkDeadStores
-  o2CompileEntry o2PolicySpec o2EntryProjectionScratch venomPipelineDriver venomPipelineRunner
+  o2CompileEntry o2PolicySpec o2EntryProjection venomPipelineDriver venomPipelineRunner
   functionInlinerContract fcgPostorder fcgDefs o1ComposeSupport venomWf
   venomFnScheduleRunner venomPassDispatcher venomPassSchedule venomCompilerTypes o1PassContract o1FnScheduleDecompHelpers deadStoreElimDefs venomFnScheduleRunnerProps irSupply
   venomLayout stackPlanGen vyperCompiler venomInst finite_map list
