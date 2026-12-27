@@ -5323,7 +5323,18 @@ Proof
   Cases_on `open_lbl = b.bb_label` >> Cases_on `close_lbl = b.bb_label` >>
   Cases_on `open_lbl = a.bb_label` >> Cases_on `close_lbl = a.bb_label` >>
   fs[inl_restore_chain_label_def] >> rpt strip_tac >>
-  gvs[] >> metis_tac[]
+  gvs[] >>
+  TRY (qmatch_goalsub_rename_tac `x NOTIN mid_labels` >>
+       Cases_on `x = b.bb_label` >> fs[]) >>
+  qpat_assum `fn_cfg_edge (scfg_chain fn a b) x y` (fn edge =>
+    qpat_x_assum `!s t. fn_cfg_edge (scfg_chain fn a b) s t ==> _`
+      (strip_assume_tac o C MATCH_MP edge)) >>
+  Cases_on `x = a.bb_label` >> fs[LEFT_EXISTS_AND_THM] >>
+  qpat_x_assum `!s t. fn_cfg_edge fn s t ==> _`
+    (fn region => qpat_assum `fn_cfg_edge fn _ y` (assume_tac o MATCH_MP region)) >>
+  Cases_on `y = a.bb_label` >> gvs[] >>
+  qpat_x_assum `!l. l <> b.bb_label ==> _` (K ALL_TAC) >>
+  metis_tac[]
 QED
 
 (* Serves inl_restore_chain_block_mem (:5065). *)
