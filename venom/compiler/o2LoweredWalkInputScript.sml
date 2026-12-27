@@ -66,7 +66,7 @@ Proof
   drule_all (BETA_RULE lower_vyper_unit_invoke_return_origin) >> strip_tac >> gvs[]
 QED
 
-Triviality lowered_unit_context_ok:
+Theorem lowered_unit_context_ok:
   (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
    else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit ==>
   lowering_context_ok unit.cu_context

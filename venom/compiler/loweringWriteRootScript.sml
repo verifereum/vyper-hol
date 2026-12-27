@@ -12172,7 +12172,7 @@ Proof
   metis_tac[MEM_MAP]
 QED
 
-Triviality runtime_unit_mods_write_roots:
+Theorem runtime_unit_mods_write_roots:
   lower_vyper_runtime_unit_mods mods exps rpolicy = SOME unit /\
   lowering_context_ok unit.cu_context ==>
   EVERY (^function_write_roots (\nm. set (ctx_ptr_param_list unit.cu_context nm)))
@@ -12954,7 +12954,7 @@ Proof
   conj_tac >> first_assum ACCEPT_TAC
 QED
 
-Triviality deploy_unit_mods_write_roots:
+Theorem deploy_unit_mods_write_roots:
   lower_vyper_deploy_unit_mods mods exps rpolicy runtime_bc = SOME unit /\
   lowering_context_ok unit.cu_context ==>
   EVERY (^function_write_roots (\nm. set (ctx_ptr_param_list unit.cu_context nm)))

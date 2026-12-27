@@ -9,6 +9,7 @@ Theory o2WalkFirstPathScratch
 Ancestors
   o2ReachablePtr[qualified] o2SimplifyCfgPtr[qualified]
   o2LoweredWordKindScratch o2LoweredGeneratorsScratch
+  loweringWriteRoot[qualified] o2LoweredWalkInput[qualified]
   loweringShapeProps[qualified] packagedInternalLiveness[qualified] defaultDispatchModsGetter[qualified]
   vyperReadOnlySyntax[qualified] publicGetterProps[qualified] constSubstCorrect[qualified] compileUnitPackageShape
   loweringShapeSource loweringShapeDefs compileVyper constSubstMods[qualified]
@@ -627,21 +628,6 @@ Proof
   cheat
 QED
 
-(* The names with several definitions that a write address derives from.  Rests
-   on the destination rows of the word-kind trial: the passing rows, and their
-   givers, the allocations and word_kind_step_target_operand. *)
-Theorem o2_lowered_write_address_sources:
-  !deploy mods exps rp runtime_bc unit layouts addr art fn inst ops v w.
-    ^lowering_premises /\
-    MEM fn (^(reach_fns ``unit.cu_context``)).ctx_functions /\
-    MEM inst (fn_insts fn) /\ mem_write_ops inst = SOME ops /\
-    ops.iao_ofst = Var v /\ v IN pointer_derived_vars fn {w} /\
-    1 < LENGTH (FILTER (\i. MEM w i.inst_outputs) (fn_insts fn)) ==>
-    inline_ptr_single_root ^lowered_pmap fn (Var w)
-Proof
-  cheat
-QED
-
 (* The same for an argument at a write-reaching position.  Rests on the two
    staging rows and the return buffer's allocation. *)
 Theorem o2_lowered_write_argument_sources:
@@ -848,12 +834,18 @@ Proof
      metis_tac[fn_insts_def, unitShapeDefsTheory.MEM_fn_insts_blocks]) >>
   conj_tac
   >- (Cases_on `mem_write_ops inst` >> simp_tac (srw_ss()) [] >> rename1 `_ = SOME ops` >>
-      conj_tac >- (Cases_on `ops.iao_ofst`
-         >>~ [`ops.iao_ofst = Var _`] >- (first_x_assum irule >> rpt strip_tac >>
-            irule o2_lowered_write_address_sources >> simp[] >>
-            conj_tac >- (qexistsl [`addr`,`art`,`deploy`,`exps`,`layouts`,`mods`,`rp`,`runtime_bc`] >> simp[]) >>
-            qexistsl [`inst`,`ops`,`s`] >> simp[]) >>
-         simp[functionInlinerPtrCheckTheory.inline_ptr_single_root_def]) >>
+      conj_tac >- (
+        `MEM inst (fn_insts f)` by metis_tac[unitShapeDefsTheory.reachable_fn_insts_nonphi] >>
+        `lowering_context_ok unit.cu_context` by metis_tac[o2LoweredWalkInputTheory.lowered_unit_context_ok] >>
+        `inline_ptr_single_root ^lowered_pmap f ops.iao_ofst` by (
+          Cases_on `deploy` >> fs[]
+          >- (drule_all loweringWriteRootTheory.deploy_unit_mods_write_roots >> simp[EVERY_MEM] >> metis_tac[])
+          >- (drule_all loweringWriteRootTheory.runtime_unit_mods_write_roots >> simp[EVERY_MEM] >> metis_tac[])) >>
+        `!r. r IN ptr_roots ^lowered_pmap (reachable_fn f) ==> r IN ptr_roots ^lowered_pmap f` by
+          metis_tac[functionInlinerSiteShapeTheory.reachable_ptr_root_subsets,SUBSET_DEF] >>
+        `!r v. v IN pointer_derived_vars (reachable_fn f) {r} ==> v IN pointer_derived_vars f {r}` by
+          (rpt gen_tac >> mp_tac (Q.INST [`fn` |-> `f`,`roots` |-> `{r}`,`roots'` |-> `{r}`] functionInlinerSiteShapeTheory.reachable_pointer_derived_subset) >> simp[SUBSET_DEF] >> disch_then (qspec_then `v` ACCEPT_TAC)) >>
+        Cases_on `ops.iao_ofst` >> fs[functionInlinerPtrCheckTheory.inline_ptr_single_root_def] >> metis_tac[]) >>
       qpat_x_assum `!x. SOME _ = SOME x ==> _` (qspec_then `ops` mp_tac) >> simp[] >> fs[functionInlinerContractTheory.reachable_ctx_def]) >>
   strip_tac >>
   `?nm args. decode_invoke inst = SOME (nm,args) /\
