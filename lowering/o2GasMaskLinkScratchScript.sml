@@ -222,24 +222,6 @@ val deleted = ``\e:string # num. ?p. MEM p [28; 33; 36; 45; 50; 55; 57] /\
 val source_run = events ``fuel:num`` ``unit.cu_context`` ``entryfn:ir_function``
   ``vs:venom_state`` ``lbl:string``;
 
-(* One bound on the source's events for every filling of one start state and
-   every fuel: the premise of gas_mask_projection_prefix that asks one length
-   for all fillings.  No termination is asked: two of the three arms of
-   source_unit_execution_correct_with_mods give no result of the run.
-   Runtime units only. *)
-Theorem lower_vyper_runtime_unit_gas_events_bounded_mods:
-  lower_vyper_runtime_unit_mods mods exps rpolicy = SOME unit /\
-  unit.cu_context.ctx_entry = SOME name /\
-  lookup_function name unit.cu_context.ctx_functions = SOME entryfn /\
-  fn_entry_label entryfn = SOME lbl ==>
-  ?n. !rs fuel.
-    LENGTH (gas_events_blocks fuel unit.cu_context entryfn
-      (vs0 with <|vs_gas_readings := rs; vs_prev_bb := NONE;
-                  vs_current_bb := lbl; vs_inst_idx := 0|>)) <= n
-Proof
-  cheat
-QED
-
 (* The producer's budget row includes the reserved end.  The lowered runtime
    unit and its pre-walk stages have an empty global reserved map. *)
 val budget_row = ``
@@ -405,7 +387,7 @@ QED
                the readings rs, for the one shadow_ctx the premises give
      explicit  \e. origin e IN gas_explicit_sites unit.cu_context shadow_ctx
      del       deleted
-     n         lower_vyper_runtime_unit_gas_events_bounded_mods' bound
+     n         o2_call_walk_events_bounded's bound
    readings is gas_readings es; slots, tev and unused are the one list's, and
    Step 2's srcs are the walk's first LENGTH (markf rs) events. *)
 val at_walk =
@@ -679,7 +661,8 @@ QED
    deletes are tev's first, and their readings are raw's first. *)
 Theorem o2_call_gas_mask_source:
   ^(gen_all ``
-  ^retaint_premises ==>
+  ^retaint_premises /\
+  (!gobs. call_storage_ok am txp (MAP SND (call_trace es)) gobs) ==>
   ?stage origin slots tev unused.
     ^stages /\ ^one_list /\
     gas_readings_mask_rel (gas_readings es)
@@ -1019,10 +1002,11 @@ Proof
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then (qx_choosel_then [`slots`,`tev`,`unused`]
     (map_every assume_tac o CONJUNCTS)) >>
-  mp_tac (Q.INST [`name` |-> `"__entry"`, `lbl` |-> `"__entry"`,
-    `vs0` |-> `vs0 with <|vs_fmp := fmp; vs_initial_fmp := fmp|>`]
-    (SPEC_ALL lower_vyper_runtime_unit_gas_events_bounded_mods)) >>
-  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  mp_tac (SPEC_ALL o2_call_walk_events_bounded) >>
+  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+    qpat_assum `!gs. source_unit_execution_correct_with_mods shadow_ctx (markf gs)
+        mods exps ret am txp unit (src gs)` mp_tac >>
+    simp_tac bool_ss [Abbr `src`]) >>
   disch_then (qx_choose_then `bound` assume_tac) >>
   qexistsl_tac [`stage`,`origin`,`slots`,`tev`,`unused`] >>
   conj_tac >- (qpat_assum `^stages`
@@ -1059,27 +1043,10 @@ Proof
             (mp_tac o AP_TERM ``MAP (\e. e IN gasExplicitSites$gas_explicit_sites unit.cu_context shadow_ctx)``) >>
           simp[MAP_MAP_o, MAP_TAKE, combinTheory.o_DEF, TAKE_APPEND1, arithmeticTheory.MIN_LE]) >>
       conj_tac
-      >- (rpt gen_tac >> strip_tac >>
-          qpat_assum `!gs. ?f more evs wf wfn wlbl. _` (qspec_then `rs` mp_tac) >>
-          disch_then (qx_choosel_then [`sf`,`extra`,`evs`,`fillfuel`,`wfn`,`wlbl`]
-            (map_every assume_tac o CONJUNCTS)) >>
-          `LENGTH evs = MIN (LENGTH (markf rs)) (LENGTH rs)` by
-            (qpat_assum `evs = TAKE _ _` SUBST1_TAC >>
-             asm_simp_tac bool_ss [LENGTH_TAKE_EQ]) >>
-          qpat_assum `!rs fuel. LENGTH (gas_events_blocks _ _ _ _) <= bound`
-            (qspecl_then [`rs`,`sf`] mp_tac) >>
-          qpat_assum `MAP origin evs = TAKE _ _`
-            (mp_tac o AP_TERM ``LENGTH : (string # num) list -> num``) >>
-          simp_tac bool_ss [LENGTH_MAP, Abbr `src`, venom_state_fupdcanon] >>
-          disch_then (fn len_eq => disch_then (fn bound_th =>
-            let val (_, args) = strip_comb (rand (rhs (concl len_eq)))
-                val take_bound = ISPECL args rich_listTheory.LENGTH_TAKE_LE
-            in mp_tac (REWRITE_RULE [GSYM len_eq] (MATCH_MP arithmeticTheory.LESS_EQ_TRANS
-                         (CONJ take_bound bound_th))) end)) >>
-          qpat_assum `k <= LENGTH (markf rs)` mp_tac >>
-          qpat_assum `k <= LENGTH rs` mp_tac >>
-          qpat_assum `LENGTH evs = MIN _ _` mp_tac >>
-          simp_tac bool_ss [arithmeticTheory.MIN_DEF] >> decide_tac) >>
+      >- (qpat_assum `^(let val (n, property) = dest_exists one_bound
+                         in subst [n |-> ``bound:num``] property end)` (fn th =>
+            qpat_assum `stage 0 = walk` (fn hw =>
+              ACCEPT_TAC (REWRITE_RULE [hw,venom_state_fupdcanon] th)))) >>
       rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >> qx_gen_tac `suffix` >>
       `MIN (LENGTH (markf rs)) (LENGTH rs) = LENGTH (markf rs)` by
         simp[arithmeticTheory.MIN_EQ_LE] >>
