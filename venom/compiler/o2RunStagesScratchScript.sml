@@ -5401,7 +5401,97 @@ QED
 Triviality ao_restore_protected_origin:
   ^ao_restore_case ==> ^ao_restore_opcode
 Proof
-  cheat
+  strip_tac >>
+  drule_all makeSsaRestoreCarryScratchTheory.restore_aligned_block_map >> strip_tac >>
+  qpat_x_assum `B = _` kall_tac >>
+  `!b k. MEM b fn.fn_blocks /\ k < LENGTH b.bb_instructions ==>
+      c b.bb_label k < LENGTH (B b).bb_instructions` by
+    (qpat_assum `position_alignment R _ c D fn g` (mp_tac o REWRITE_RULE [position_alignment_def]) >>
+     metis_tac[wf_lookup_block]) >>
+  `!b i k. MEM b fn.fn_blocks /\ i < k /\ k < LENGTH b.bb_instructions ==>
+      c b.bb_label i < c b.bb_label k` by
+    (qpat_assum `position_alignment R _ c D fn g` (mp_tac o REWRITE_RULE [position_alignment_def]) >>
+     metis_tac[wf_lookup_block]) >>
+  `!b. MEM b fn.fn_blocks ==> bb_well_formed b /\ bb_well_formed (B b)`
+    by metis_tac[wf_function_def] >>
+  `!b i. MEM b fn.fn_blocks /\ i < LENGTH b.bb_instructions /\
+     is_terminator (EL (c b.bb_label i) (B b).bb_instructions).inst_opcode ==>
+     is_terminator (EL i b.bb_instructions).inst_opcode` by
+    (rpt gen_tac >> strip_tac >>
+     `c b.bb_label i < LENGTH (B b).bb_instructions /\
+      bb_well_formed b /\ bb_well_formed (B b)` by metis_tac[] >>
+     `c b.bb_label i = PRE (LENGTH (B b).bb_instructions)` by metis_tac[bb_well_formed_def] >>
+     `c b.bb_label (LENGTH b.bb_instructions - 1) = LENGTH (B b).bb_instructions - 1` by
+       (qpat_assum `!l b t. _ ==> c l (LENGTH b.bb_instructions) = _ /\ _`
+          (qspecl_then [`b.bb_label`,`b`,`B b`] mp_tac) >>
+        impl_tac >- metis_tac[wf_lookup_block] >> simp[NoAsms]) >>
+     `b.bb_instructions <> [] /\ is_terminator (LAST b.bb_instructions).inst_opcode`
+       by metis_tac[bb_well_formed_def] >>
+     `i = LENGTH b.bb_instructions - 1` by
+       (Cases_on `i = LENGTH b.bb_instructions - 1` >> ASM_REWRITE_TAC[] >>
+        `i < LENGTH b.bb_instructions - 1` by
+          (qpat_assum `i < LENGTH b.bb_instructions` mp_tac >>
+           qpat_assum `i <> LENGTH b.bb_instructions - 1` mp_tac >> decide_tac) >>
+        `c b.bb_label i < c b.bb_label (LENGTH b.bb_instructions - 1)` by
+          (qpat_assum `!b i k. _ ==> c b.bb_label i < c b.bb_label k` match_mp_tac >> simp[]) >>
+        qpat_assum `c b.bb_label i = PRE _` (mp_tac o REWRITE_RULE [arithmeticTheory.PRE_SUB1]) >>
+        qpat_assum `c b.bb_label (LENGTH b.bb_instructions - 1) = _` mp_tac >>
+        qpat_assum `c b.bb_label i < c b.bb_label (LENGTH b.bb_instructions - 1)` mp_tac >> decide_tac) >>
+     map_every (C qpat_assum mp_tac) [`is_terminator (LAST b.bb_instructions).inst_opcode`,
+       `i = LENGTH b.bb_instructions - 1`,`b.bb_instructions <> []`] >>
+     POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[LAST_EL,arithmeticTheory.PRE_SUB1]) >>
+  `!t k. MEM t g.fn_blocks /\ k < LENGTH t.bb_instructions ==>
+      ao_inserted fn D (EL k t.bb_instructions) \/
+      ?b i. MEM b fn.fn_blocks /\ t = B b /\ i < LENGTH b.bb_instructions /\
+        k = c b.bb_label i /\ R D (EL i b.bb_instructions) (EL k t.bb_instructions)` by
+    (rpt gen_tac >> strip_tac >>
+     `?b. MEM b fn.fn_blocks /\ t = B b` by metis_tac[MEM_MAP] >> pop_assum strip_assume_tac >>
+     `lookup_block b.bb_label fn.fn_blocks = SOME b /\ lookup_block b.bb_label g.fn_blocks = SOME t`
+       by metis_tac[wf_lookup_block] >>
+     qpat_assum `position_alignment R _ c D fn g` (fn th =>
+       mp_tac (Q.INST [`l` |-> `b.bb_label`,`k` |-> `k:num`]
+         (PART_MATCH (hd o strip_conj o fst o dest_imp) position_alignment_source (concl th)))) >>
+     impl_tac >- (rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
+     disch_then (DISJ_CASES_THEN2 (fn th => disj1_tac >> ACCEPT_TAC th) (qx_choose_then `i` strip_assume_tac)) >>
+     disj2_tac >> qexistsl_tac [`b`,`i`] >> rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
+  `!b. MEM b fn.fn_blocks ==> (MEM (B b) (MAP B om) <=> MEM b om)` by
+    (qpat_assum `EVERY _ om` mp_tac >> qpat_assum `!b d. _ ==> (B b = B d <=> _)` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> simp[MEM_MAP,EVERY_MEM] >> metis_tac[]) >>
+  `!b i. MEM b fn.fn_blocks /\ i < LENGTH b.bb_instructions ==>
+     (b = oc <=> B b = B oc) /\ (b = oc /\ i = r <=> B b = B oc /\ c b.bb_label i = r') /\
+     (^(nb ``^phi_region oa a om oc r b (i:num)``) <=>
+      ^(nb ``^phi_region ((B:basic_block -> basic_block) oa) a' (MAP B om) (B oc) r' (B b) ((c:string -> num -> num) b.bb_label i)``))` by
+    (rpt gen_tac >> strip_tac >>
+     `(b = oa ==> (a < i <=> a' < c b.bb_label i)) /\
+      (b = oc ==> (i <= r <=> c b.bb_label i <= r') /\ (i = r <=> c b.bb_label i = r'))` by
+       (ASM_REWRITE_TAC[] >> metis_tac[arithmeticTheory.LESS_CASES,
+         DECIDE “x < y:num ==> ~(y <= x) /\ x <> y”,arithmeticTheory.LESS_OR_EQ]) >>
+     conj_tac >- metis_tac[] >> conj_tac >- metis_tac[] >>
+     match_mp_tac makeSsaRestoreCarryScratchTheory.restore_window_region_at_rank >> metis_tac[]) >>
+  qx_genl_tac [`dst`,`k`] >> strip_tac >>
+  qpat_assum `!t k. MEM t g.fn_blocks /\ k < _ ==> _` (qspecl_then [`dst`,`k:num`] mp_tac) >>
+  impl_tac >- (conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
+  disch_then (DISJ_CASES_THEN2 ASSUME_TAC (qx_choosel_then [`src`,`i`] strip_assume_tac))
+  >- (disj1_tac >> qpat_assum `ao_inserted fn D (EL k dst.bb_instructions)` mp_tac >>
+      POP_ASSUM_LIST (K ALL_TAC) >> simp[o2AlgebraicAlignmentScratchTheory.ao_inserted_def]) >>
+  Cases_on `MEM (EL k dst.bb_instructions).inst_opcode
+    [DALLOCA; CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2;
+     INVOKE; RET; DRET; RETFMP; SETFMP; GETFMP; MEMTOP; JMP; JNZ; DJMP]` >>
+  TRY (disj1_tac >> FIRST_ASSUM ACCEPT_TAC) >> disj2_tac >>
+  qexistsl_tac [`src`,`i:num`] >>
+  qpat_x_assum `dst = B src` SUBST_ALL_TAC >> qpat_x_assum `k = c _ _` SUBST_ALL_TAC >>
+  qpat_assum `!b i. _ ==> (b = oc <=> _) /\ _` (qspecl_then [`src`,`i:num`] mp_tac) >>
+  impl_tac >- (conj_tac >> FIRST_ASSUM ACCEPT_TAC) >> strip_tac >>
+  rpt conj_tac >> TRY (FIRST_ASSUM ACCEPT_TAC) >>
+  IF_CASES_TAC
+  >- (`is_terminator (EL i src.bb_instructions).inst_opcode` by
+        (first_x_assum match_mp_tac >> fs[MEM,is_terminator_def]) >>
+      metis_tac[]) >>
+  qpat_assum `!i out. R D i out /\ MEM _ _ ==> _` match_mp_tac >>
+  conj_tac >- FIRST_ASSUM ACCEPT_TAC >>
+  qpat_assum `MEM _ (DALLOCA::_)` mp_tac >>
+  qpat_assum `~MEM _ [JMP;JNZ;DJMP]` mp_tac >>
+  POP_ASSUM_LIST (K ALL_TAC) >> simp[] >> tautLib.TAUT_TAC
 QED
 
 Triviality ao_restore_confinement:
