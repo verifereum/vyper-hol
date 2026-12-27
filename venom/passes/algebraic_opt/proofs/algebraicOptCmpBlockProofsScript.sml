@@ -149,14 +149,15 @@ QED
 Finalise ao_cmp_exec_block_suffix
 
 Theorem ao_cmp_instruction_boundary:
-  !fn fs rs ins supply ns supply' inst ignored flipped fuel ctx s t.
+  !fn fs rs ins supply ns supply' inst ignored flipped fuel ctx s t insts.
     ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn)) /\
     ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) (fn_insts fn))) /\
-    ao_cmp_flip_scan (dfg_build_function fn) (fn_insts fn) = (fs,rs,ins) /\
+    set insts SUBSET set (fn_insts fn) /\
+    ao_cmp_flip_scan (dfg_build_function fn) insts = (fs,rs,ins) /\
     ao_name_inserts_supply supply ins = (ns,supply') /\
     ir_supply_inst_ok supply /\ ir_supply_covers_fn supply fn /\
     ignored = set supply'.irs_used_vars DIFF set supply.irs_used_vars /\
-    flipped = ao_cmp_flipped (dfg_build_function fn) (fn_insts fn) fs /\
+    flipped = ao_cmp_flipped (dfg_build_function fn) insts fs /\
     MEM inst (fn_insts fn) /\
     ((inst.inst_opcode = ISZERO \/ inst.inst_opcode = ASSERT) ==>
       LENGTH inst.inst_operands = 1) /\
@@ -192,7 +193,7 @@ Proof
     (irule ao_cmp_step >> simp[] >>
      gvs[DISJOINT_ALT, inst_ir_vars_def, inst_uses_def,
        passSharedDefsTheory.MEM_operand_vars_eq_Var,
-       EVERY_MEM] >> metis_tac[]) 
+       EVERY_MEM] >> metis_tac[])
   >- metis_tac[] >>
   Cases_on `is_terminator inst.inst_opcode` >- (gvs[] >> metis_tac[]) >>
   simp[ao_cmp_exec_chunk_single] >>
@@ -204,14 +205,15 @@ Proof
 QED
 
 Theorem ao_cmp_exec_block_expanded:
-  !fn fs rs ins supply ns supply' bb bb' ignored flipped fuel ctx s t.
+  !fn fs rs ins supply ns supply' bb bb' ignored flipped fuel ctx s t insts.
     ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn)) /\
     ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) (fn_insts fn))) /\
-    ao_cmp_flip_scan (dfg_build_function fn) (fn_insts fn) = (fs,rs,ins) /\
+    set insts SUBSET set (fn_insts fn) /\
+    ao_cmp_flip_scan (dfg_build_function fn) insts = (fs,rs,ins) /\
     ao_name_inserts_supply supply ins = (ns,supply') /\
     ir_supply_inst_ok supply /\ ir_supply_covers_fn supply fn /\
     ignored = set supply'.irs_used_vars DIFF set supply.irs_used_vars /\
-    flipped = ao_cmp_flipped (dfg_build_function fn) (fn_insts fn) fs /\
+    flipped = ao_cmp_flipped (dfg_build_function fn) insts fs /\
     (!i. MEM i bb.bb_instructions ==> MEM i (fn_insts fn) /\
       ((i.inst_opcode = ISZERO \/ i.inst_opcode = ASSERT) ==>
         LENGTH i.inst_operands = 1)) /\
@@ -243,7 +245,7 @@ Proof
          LENGTH i.inst_operands = 1)` by metis_tac[] >>
       irule ao_cmp_instruction_boundary >> simp[] >>
       conj_tac >- metis_tac[] >>
-      qexistsl_tac [`fn`, `ins`, `supply`, `supply'`] >> simp[]) >>
+      qexistsl_tac [`fn`, `ins`, `insts`, `supply`, `supply'`] >> simp[]) >>
   rpt gen_tac >> disch_tac >>
   `MEM i bb.bb_instructions` by
     (qpat_x_assum `MEM i (DROP _ _)` mp_tac >>
@@ -258,14 +260,15 @@ Proof
 QED
 
 Theorem ao_cmp_run_block_expanded:
-  !fn fs rs ins supply ns supply' bb bb' ignored flipped fuel ctx s t.
+  !fn fs rs ins supply ns supply' bb bb' ignored flipped fuel ctx s t insts.
     ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn)) /\
     ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) (fn_insts fn))) /\
-    ao_cmp_flip_scan (dfg_build_function fn) (fn_insts fn) = (fs,rs,ins) /\
+    set insts SUBSET set (fn_insts fn) /\
+    ao_cmp_flip_scan (dfg_build_function fn) insts = (fs,rs,ins) /\
     ao_name_inserts_supply supply ins = (ns,supply') /\
     ir_supply_inst_ok supply /\ ir_supply_covers_fn supply fn /\
     ignored = set supply'.irs_used_vars DIFF set supply.irs_used_vars /\
-    flipped = ao_cmp_flipped (dfg_build_function fn) (fn_insts fn) fs /\
+    flipped = ao_cmp_flipped (dfg_build_function fn) insts fs /\
     (!i. MEM i bb.bb_instructions ==> MEM i (fn_insts fn) /\
       ((i.inst_opcode = ISZERO \/ i.inst_opcode = ASSERT) ==>
         LENGTH i.inst_operands = 1)) /\
@@ -294,7 +297,7 @@ Proof
         (v with vs_inst_idx := phi_prefix_length bb'.bb_instructions) /\
       u.vs_prev_bb = v.vs_prev_bb /\ u.vs_current_bb = v.vs_current_bb))` by
     (irule ao_cmp_expanded_phi_entry >> simp[] >>
-     qexistsl_tac [`fn`, `fs`, `ins`, `ns`, `rs`, `supply`, `supply'`] >> simp[])
+     qexistsl_tac [`fn`, `fs`, `ins`, `insts`, `ns`, `rs`, `supply`, `supply'`] >> simp[])
   >- (disj1_tac >> simp[run_block_def]) >>
   `FLAT (MAP (ao_cmp_flip_apply_inst fs rs ns)
      (TAKE (phi_prefix_length bb.bb_instructions) bb.bb_instructions)) =
@@ -305,6 +308,6 @@ Proof
   simp[run_block_def] >>
   irule ao_cmp_exec_block_expanded >> simp[] >>
   reverse conj_tac >- gvs[] >>
-  qexistsl_tac [`fn`, `fs`, `ins`, `ns`, `rs`, `supply`, `supply'`] >>
+  qexistsl_tac [`fn`, `fs`, `ins`, `insts`, `ns`, `rs`, `supply`, `supply'`] >>
   simp[] >> metis_tac[]
 QED

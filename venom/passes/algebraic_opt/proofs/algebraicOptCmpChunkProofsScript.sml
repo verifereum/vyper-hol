@@ -3,7 +3,8 @@ Ancestors
   algebraicOptCmpStepProofs algebraicOptCmpCoherenceProofs
   algebraicOptCmpSimulationProofs algebraicOptCmpLocalProofs
   venomExecSemantics venomState stateFrame stateEquiv execEquivProps
-  algebraicOptCmpScanProofs venomInst passSharedDefs pred_set venomFnScheduleRunner irSupply alist
+  algebraicOptDefs algebraicOptCmpScanProofs algebraicOptCmpPairProofs algebraicOptWfProofs algebraicOptSupplyProofs
+  venomFnInstsProofs venomInst passSharedDefs pred_set venomFnScheduleRunner irSupply alist
 
 (* This evaluator is used only at nonterminating instruction boundaries. *)
 Definition ao_cmp_exec_chunk_def:
@@ -176,9 +177,10 @@ Proof
 QED
 
 Theorem ao_cmp_selected_chunk_shape:
-  !fn fs rs ins sup ns sup' inst.
+  !fn fs rs ins sup ns sup' inst insts.
     ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn)) /\
-    ao_cmp_flip_scan (dfg_build_function fn) (fn_insts fn) = (fs,rs,ins) /\
+    set insts SUBSET set (fn_insts fn) /\
+    ao_cmp_flip_scan (dfg_build_function fn) insts = (fs,rs,ins) /\
     ao_name_inserts_supply sup ins = (ns,sup') /\ ir_supply_inst_ok sup /\
     MEM inst (fn_insts fn) /\
     (ALOOKUP fs inst.inst_id <> NONE \/ MEM inst.inst_id rs \/
@@ -199,23 +201,23 @@ Proof
       PairCases_on `x` >> drule_all ao_cmp_insert_apply >> strip_tac >>
       simp[is_terminator_def]) >>
   rename1 `ALOOKUP fs inst.inst_id = SOME action` >>
-  PairCases_on `action` >> drule_all ao_cmp_producer_apply >>
-  disch_then (qspec_then `ns` strip_assume_tac) >>
-  qpat_x_assum `ao_cmp_flip_cert _ _ _` mp_tac >>
-  simp[ao_cmp_flip_cert_def, ao_cmp_source_def] >> strip_tac >>
-  gvs[is_comparator_def] >>
-  simp[passSharedDefsTheory.flip_comparison_opcode_def, is_terminator_def]
+  PairCases_on `action` >> fs[GSYM ao_fn_inst_ids_distinct_alt] >>
+  drule_all ao_cmp_flip_scan_lookup_safety >>
+  disch_then (mp_tac o cj 1) >> disch_then drule_all >>
+  simp[ao_cmp_flip_apply_inst_def, is_comparator_def] >>
+  strip_tac >> gvs[is_terminator_def]
 QED
 
 Theorem ao_cmp_selected_chunk:
-  !fn fs rs ins sup ns sup' inst ignored flipped fuel ctx s t.
+  !fn fs rs ins sup ns sup' inst ignored flipped fuel ctx s t insts.
     ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn)) /\
     ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) (fn_insts fn))) /\
-    ao_cmp_flip_scan (dfg_build_function fn) (fn_insts fn) = (fs,rs,ins) /\
+    set insts SUBSET set (fn_insts fn) /\
+    ao_cmp_flip_scan (dfg_build_function fn) insts = (fs,rs,ins) /\
     ao_name_inserts_supply sup ins = (ns,sup') /\
     ir_supply_inst_ok sup /\ ir_supply_covers_fn sup fn /\
     ignored = set sup'.irs_used_vars DIFF set sup.irs_used_vars /\
-    flipped = ao_cmp_flipped (dfg_build_function fn) (fn_insts fn) fs /\
+    flipped = ao_cmp_flipped (dfg_build_function fn) insts fs /\
     MEM inst (fn_insts fn) /\
     ((inst.inst_opcode = ISZERO \/ inst.inst_opcode = ASSERT) ==>
       LENGTH inst.inst_operands = 1) /\
@@ -266,22 +268,26 @@ QED
 
 Resume ao_cmp_selected_chunk[producer]:
   rename1 `ALOOKUP fs inst.inst_id = SOME action` >> PairCases_on `action` >>
-  drule_all ao_cmp_producer_apply >>
-  disch_then (qspec_then `ns` strip_assume_tac) >>
-  `?out. inst.inst_outputs = [out] /\ out IN flipped` by
-    (drule ALOOKUP_MEM >> strip_tac >>
-     qpat_assum `ao_cmp_flip_cert _ _ _` mp_tac >>
-     pure_rewrite_tac[ao_cmp_flip_cert_def, ao_cmp_source_def] >> strip_tac >>
-     qexists_tac `v` >> asm_rewrite_tac[] >>
-     simp[ao_cmp_flipped_def] >> qexistsl_tac [`inst`, `(inst.inst_id,action0,action1,action2)`] >>
-     simp[] >> gvs[ao_cmp_flip_cert_def, ao_cmp_source_def]) >>
+  drule ALOOKUP_MEM >> strip_tac >>
+  drule_all ao_cmp_flip_scan_flip_pair >>
+  disch_then (qx_choose_then `producer` (fn th =>
+    assume_tac (cj 1 th) >> assume_tac (cj 2 th))) >>
+  `producer.inst_id = inst.inst_id` by gvs[ao_cmp_flip_cert_def] >>
+  `producer = inst` by
+    (irule fn_insts_id_unique >> simp[] >> qexists_tac `fn` >>
+     fs[SUBSET_DEF, GSYM ao_fn_inst_ids_distinct_alt] >> metis_tac[]) >>
+  qpat_x_assum `producer = inst` SUBST_ALL_TAC >>
   drule_all ao_cmp_flip_cert_origin >> strip_tac >>
   `inst.inst_opcode <> ISZERO /\ inst.inst_opcode <> ASSERT` by
     gvs[is_comparator_def] >>
+  `?out. inst.inst_outputs = [out] /\ out IN flipped` by
+    (qexists_tac `v` >> simp[] >> simp[ao_cmp_flipped_def] >>
+     qexistsl_tac [`inst`, `(inst.inst_id,action0,action1,action2)`] >> simp[]) >>
   `DISJOINT (set (venomInst$operand_vars inst.inst_operands)) flipped` by
     (drule_all ao_cmp_flipped_nonconsumer_reads >>
-     disch_then (qspec_then `fs` mp_tac) >> asm_rewrite_tac[]) >>
-  asm_rewrite_tac[] >> irule ao_cmp_producer_chunk >>
+     disch_then (qspec_then `fs` mp_tac) >>
+     simp[DISJOINT_ALT, ao_cmp_flipped_def] >> fs[SUBSET_DEF] >> metis_tac[]) >>
+  simp[ao_cmp_flip_apply_inst_def] >> irule ao_cmp_producer_chunk >>
   gvs[is_comparator_def, DISJOINT_ALT, inst_ir_vars_def, inst_uses_def,
       venomInstTheory.operand_vars_def, venomInstTheory.operand_var_def,
       venomInstTheory.operand_vars_def, venomInstTheory.operand_var_def] >>

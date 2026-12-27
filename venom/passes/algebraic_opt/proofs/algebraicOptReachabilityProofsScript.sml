@@ -2,6 +2,7 @@ Theory algebraicOptReachabilityProofs
 Ancestors
   algebraicOptDefs venomExecSemantics venomState venomInstProps venomExecProofs
   venomWfProps venomInst unitShapeDefs passSimulationDefs dfgAnalysisProps
+  cfgWf singleUseExpansionSupplySim[qualified]
 
 (* A chain boundary must retain a Boolean value at value-sensitive uses;
    at truthy uses the root word itself suffices. *)
@@ -76,6 +77,60 @@ Inductive ao_source_prefix:
     step_inst k ctx inst s = OK t /\ ~t.vs_halted ==>
     ao_source_prefix ctx fn s0 n k T t)
 End
+
+(* What a source prefix has already computed: at a run_blocks entry every output
+   of a strictly dominating block, at an instruction boundary also every output
+   above it.  sue_boundary_available turns the second half into a value for each
+   variable available there. *)
+Theorem ao_source_prefix_defined:
+  wf_function fn /\ fn_inst_wf fn /\ all_reachable fn /\
+  fn_entry_label fn = SOME s0.vs_current_bb /\
+  ao_source_prefix ctx fn s0 n k phase s ==>
+  if phase then strict_dom_vars_defined fn s
+  else !bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb ==>
+            sue_boundary_defined fn bb s.vs_inst_idx s
+Proof
+  `!ctx fn s0 n k phase s.
+    ao_source_prefix ctx fn s0 n k phase s ==>
+    wf_function fn /\ fn_inst_wf fn /\ all_reachable fn /\
+    fn_entry_label fn = SOME s0.vs_current_bb ==>
+    if phase then strict_dom_vars_defined fn s
+    else !bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb ==>
+              sue_boundary_defined fn bb s.vs_inst_idx s` suffices_by metis_tac[] >>
+  ho_match_mp_tac ao_source_prefix_ind >> simp[] >> rpt strip_tac
+  >- metis_tac[strict_dom_vars_defined_entry]
+  >- (drule eval_phis_preserves_current_bb >> strip_tac >>
+      gvs[] >>
+      irule singleUseExpansionSupplySimTheory.sue_boundary_defined_phis >>
+      metis_tac[optionTheory.SOME_11])
+  >- (`t.vs_current_bb = s.vs_current_bb` by
+        metis_tac[venomInstPropsTheory.step_preserves_control_flow] >>
+      `inst_wf inst` by
+        (fs[get_instruction_def] >> metis_tac[venomWfTheory.fn_inst_wf_def, lookup_block_MEM, listTheory.EL_MEM]) >>
+      irule singleUseExpansionSupplySimTheory.sue_boundary_defined_step >>
+      gvs[get_instruction_def] >> qexistsl_tac [`ctx`,`k`,`s`] >>
+      metis_tac[step_inst_ok_imp_not_phi]) >>
+  rename1 `step_inst k ctx inst s = OK t` >>
+  `MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb` by
+    metis_tac[lookup_block_MEM, lookup_block_label] >>
+  `bb_well_formed bb /\ EVERY inst_wf bb.bb_instructions` by
+    metis_tac[venomWfTheory.wf_function_def, venomWfTheory.fn_inst_wf_def, listTheory.EVERY_MEM] >>
+  `s.vs_inst_idx < LENGTH bb.bb_instructions /\ EL s.vs_inst_idx bb.bb_instructions = inst` by
+    fs[get_instruction_def] >>
+  `inst = LAST bb.bb_instructions` by
+    (`s.vs_inst_idx = PRE (LENGTH bb.bb_instructions)` by metis_tac[venomWfTheory.bb_well_formed_def] >>
+     Cases_on `bb.bb_instructions` >> fs[listTheory.LAST_EL]) >>
+  `inst.inst_opcode <> INVOKE` by (strip_tac >> gvs[is_terminator_def]) >>
+  `MEM t.vs_current_bb (get_successors inst)` by
+    metis_tac[step_inst_non_invoke, step_inst_base_term_succs] >>
+  `fn_cfg_edge fn s.vs_current_bb t.vs_current_bb` by
+    (simp[venomWfTheory.fn_cfg_edge_def] >> qexists_tac `bb` >>
+     Cases_on `bb.bb_instructions` >> gvs[bb_succs_def, venomWfTheory.bb_well_formed_def, listTheory.MEM_nub, listTheory.MEM_REVERSE]) >>
+  irule singleUseExpansionSupplySimTheory.sue_boundary_defined_exit >> simp[] >>
+  qexistsl_tac [`bb`,`s.vs_inst_idx`,`s`] >>
+  simp[pred_setTheory.SUBSET_DEF] >>
+  metis_tac[all_reachable_def, step_terminator_preserves_vars, lookup_var_fdom]
+QED
 
 (* This tests both loop re-entry (t may have the same block label as s)
    and the separation between predecessor and post-PHI environments. *)

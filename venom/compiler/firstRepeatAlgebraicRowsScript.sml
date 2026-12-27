@@ -29,14 +29,14 @@ Theorem algebraic_opt_first_repeat_carry_from_origins:
   ^origins func'
 Proof
   strip_tac >>
-  `!bb inst. MEM bb func.fn_blocks /\ MEM inst bb.bb_instructions /\
-     inst.inst_opcode = PHI ==>
-     ao_resolve_iszero_inst (ao_compute_fn_iszero_targets func) inst = inst` by
-    (rpt strip_tac >> irule algebraic_opt_phi_iszero_identity >> simp[] >>
-     simp[fn_insts_def, MEM_fn_insts_blocks_iff] >> metis_tac[]) >>
-  drule_all algebraic_opt_phi_operand_defs_assign_or_phi >> strip_tac >> simp[] >>
-  irule algebraic_opt_first_repeat_carry >>
-  qexistsl_tac [`func`,`supply`,`supply'`] >> simp[] >> metis_tac[]
+  drule_all_then assume_tac algebraic_opt_phi_operand_defs_assign_or_phi >>
+  `!tbl bb inst.
+      MEM bb func.fn_blocks /\ fn_first_repeat_label func bb.bb_label /\
+      MEM inst bb.bb_instructions /\ inst.inst_opcode = PHI /\
+      set (MAP FST tbl) SUBSET set (MAP FST (ao_compute_fn_iszero_targets func)) ==>
+      ao_resolve_iszero_inst tbl inst = inst` by
+    (rpt strip_tac >> metis_tac[algebraic_opt_phi_iszero_identity, fn_insts_def, MEM_fn_insts_blocks]) >>
+  drule_all_then strip_assume_tac algebraic_opt_first_repeat_carry >> simp[]
 QED
 
 Theorem make_ssa_step_phi_operand_origins:
