@@ -1294,7 +1294,10 @@ Theorem rta_keep2_entry[local]:
   active_inst fn' j t ==>
   ^rta_keep_back [] [] FEMPTY entry_taint fn' j t
 Proof
-  cheat
+  strip_tac >> drule_all_then strip_assume_tac
+    (INST_TYPE [alpha |-> ``:(num # num) option``, beta |-> ``:num # num``]
+      rta_keep2_entry_partner) >>
+  metis_tac[rta_keep2_close_partner]
 QED
 
 Triviality rta_keep2_matched_inst:
