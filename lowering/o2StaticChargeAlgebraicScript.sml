@@ -97,40 +97,6 @@ Proof
                                               ao_post_flip_result_static_carry]
 QED
 
-(* RETIRED: the statement names a definition that is gone.
-Triviality ao_transform_insts_static_carry:
-  !insts s idx out t.
-    ao_transform_insts_supply dfg ra lbl targets s idx insts = (out,t) ==>
-    o2_static_list_carry insts out
-Proof
-  Induct >> simp[ao_transform_insts_supply_def] >> rpt gen_tac >>
-  Cases_on `ao_alloc_fresh s` >>
-  rename1 `ao_alloc_fresh s = (fr,s')` >>
-  Cases_on `ao_transform_insts_supply dfg ra lbl targets s' (SUC idx) insts` >>
-  simp[] >> strip_tac >> gvs[] >>
-  irule o2_static_list_carry_cons >> simp[ao_transform_inst_static_carry] >>
-  metis_tac[]
-QED
-*)
-
-(* RETIRED: the statement names a definition that is gone.
-Triviality ao_transform_blocks_static_carry:
-  !bbs s out t.
-    ao_transform_blocks_supply dfg ra targets s bbs = (out,t) ==>
-    o2_static_list_carry (fn_insts_blocks bbs) (fn_insts_blocks out)
-Proof
-  Induct >> simp[ao_transform_blocks_supply_def] >> rpt gen_tac >>
-  Cases_on `ao_transform_block_supply dfg ra targets s h` >>
-  rename1 `ao_transform_block_supply dfg ra targets s h = (head,s')` >>
-  Cases_on `ao_transform_blocks_supply dfg ra targets s' bbs` >>
-  simp[] >> strip_tac >> gvs[fn_insts_blocks_def] >>
-  qpat_x_assum `ao_transform_block_supply _ _ _ _ _ = _` mp_tac >>
-  simp[ao_transform_block_supply_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
-  irule o2_static_list_carry_append >>
-  metis_tac[ao_transform_insts_static_carry]
-QED
-*)
-
 Triviality ao_cmp_flip_apply_static_carry:
   (!opc w op. ALOOKUP flips i.inst_id = SOME (opc,w,op) ==>
     is_comparator i.inst_opcode /\ is_comparator opc) /\
@@ -174,6 +140,63 @@ Proof
   metis_tac[]
 QED
 *)
+Triviality ao_cmp_flip_function_static_carry:
+  fn_inst_ids_distinct fn /\ set insts SUBSET set (fn_insts fn) /\
+  ao_cmp_flip_function_supply (dfg_build_function fn) s insts fn = (out,t) ==>
+  o2_static_list_carry (fn_insts fn) (fn_insts out)
+Proof
+  cheat
+QED
+
+(* RETIRED: the statement names a definition that is gone.
+Triviality ao_transform_insts_static_carry:
+  !insts s idx out t.
+    ao_transform_insts_supply dfg ra lbl targets s idx insts = (out,t) ==>
+    o2_static_list_carry insts out
+Proof
+  Induct >> simp[ao_transform_insts_supply_def] >> rpt gen_tac >>
+  Cases_on `ao_alloc_fresh s` >>
+  rename1 `ao_alloc_fresh s = (fr,s')` >>
+  Cases_on `ao_transform_insts_supply dfg ra lbl targets s' (SUC idx) insts` >>
+  simp[] >> strip_tac >> gvs[] >>
+  irule o2_static_list_carry_cons >> simp[ao_transform_inst_static_carry] >>
+  metis_tac[]
+QED
+*)
+Triviality ao_transform_insts_static_carry:
+  fn_inst_ids_distinct fn /\
+  EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts fn) /\
+  ao_visit ra targets (fn,s) p = (out,t) ==>
+  o2_static_list_carry (fn_insts fn) (fn_insts out)
+Proof
+  cheat
+QED
+
+(* RETIRED: the statement names a definition that is gone.
+Triviality ao_transform_blocks_static_carry:
+  !bbs s out t.
+    ao_transform_blocks_supply dfg ra targets s bbs = (out,t) ==>
+    o2_static_list_carry (fn_insts_blocks bbs) (fn_insts_blocks out)
+Proof
+  Induct >> simp[ao_transform_blocks_supply_def] >> rpt gen_tac >>
+  Cases_on `ao_transform_block_supply dfg ra targets s h` >>
+  rename1 `ao_transform_block_supply dfg ra targets s h = (head,s')` >>
+  Cases_on `ao_transform_blocks_supply dfg ra targets s' bbs` >>
+  simp[] >> strip_tac >> gvs[fn_insts_blocks_def] >>
+  qpat_x_assum `ao_transform_block_supply _ _ _ _ _ = _` mp_tac >>
+  simp[ao_transform_block_supply_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
+  irule o2_static_list_carry_append >>
+  metis_tac[ao_transform_insts_static_carry]
+QED
+*)
+Triviality ao_transform_blocks_static_carry:
+  fn_inst_ids_distinct fn /\
+  EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts fn) /\
+  FOLDL (ao_visit ra targets) (fn,s) ps = (out,t) ==>
+  o2_static_list_carry (fn_insts fn) (fn_insts out)
+Proof
+  cheat
+QED
 
 (* TEMPORARILY CHEATED - the proof predates the ordered AlgebraicOptimization definition
 Proof

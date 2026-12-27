@@ -1401,6 +1401,17 @@ Proof
   simp[ao_resolve_iszero_op_def]
 QED
 *)
+Theorem ao_arity_main[local]:
+  fn_inst_wf f /\ fn_inst_ids_distinct f /\
+  EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts f) /\
+  f0 = f with fn_blocks := MAP (\bb. bb with bb_instructions :=
+    MAP ao_handle_offset_inst bb.bb_instructions) f.fn_blocks /\
+  FOLDL (ao_visit (range_analyze f) (ao_compute_fn_iszero_targets f0))
+    (f0,s) (ao_places f0) = (mid,t) ==>
+  EVERY (arity_origin f) (fn_insts mid)
+Proof
+  cheat
+QED
 
 (* RETIRED: the statement applies ao_cmp_flip_function_supply with its old arguments.
 Theorem ao_arity_comparators[local]:

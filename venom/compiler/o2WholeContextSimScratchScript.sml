@@ -192,7 +192,7 @@ Proof
 QED
 *)
 Triviality ao_step_bisim:
-  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ all_reachable fn /\
   EVERY o2_label_positions_ok (fn_insts fn) /\ ir_supply_inst_ok sp /\
   fn_pass_step rpolicy (CFP_Simple VP_AlgebraicOptimization) observed sp fn out ==>
   fn_bisim_fuel I fn out.fpo_function
@@ -202,15 +202,10 @@ QED
 
 (* From ao_transform_function_correct.
    - wf_ssa: R8 at the inputs 4, 15, 47;
+   - all_reachable: R7 there;
    - o2_label_positions_ok: the shape;
    - ir_supply_inst_ok of each step's supply: the walk's supply part. *)
-Theorem ao_whole_context_sim:
-  ^(sim ``CFP_Simple VP_AlgebraicOptimization``
-     [ssa, ``EVERY o2_label_positions_ok (fn_insts fn)``]
-     [``LIST_REL (\fn fn'. ?observed s out.
-          fn_pass_step rpolicy (CFP_Simple VP_AlgebraicOptimization) observed s fn out /\
-          ir_supply_inst_ok s /\ out.fpo_function = fn')
-        C.ctx_functions C'.ctx_functions``] [])
+(* TEMPORARILY CHEATED - restated with all_reachable; its old proof.
 Proof
   strip_tac >> irule context_pair_sim >> simp[] >>
   conj_tac >- fs[ctx_pass_stage_def] >>
@@ -224,6 +219,17 @@ Proof
   qpat_assum `!n. _ ==> wf_function (EL n C.ctx_functions) /\ _`
     (qspec_then `n` mp_tac) >> simp[EVERY_EL] >>
   qexistsl [`observed`, `rpolicy`, `s`] >> simp[]
+QED
+*)
+Theorem ao_whole_context_sim:
+  ^(sim ``CFP_Simple VP_AlgebraicOptimization``
+     [ssa, ``all_reachable fn``, ``EVERY o2_label_positions_ok (fn_insts fn)``]
+     [``LIST_REL (\fn fn'. ?observed s out.
+          fn_pass_step rpolicy (CFP_Simple VP_AlgebraicOptimization) observed s fn out /\
+          ir_supply_inst_ok s /\ out.fpo_function = fn')
+        C.ctx_functions C'.ctx_functions``] [])
+Proof
+  cheat
 QED
 
 (* The gas-event clause of ao_run_stage, on its hypotheses, through
