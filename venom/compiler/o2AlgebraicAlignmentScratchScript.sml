@@ -1288,6 +1288,19 @@ Proof
   asm_simp_tac (srw_ss()) [is_comparator_def]
 QED
 
+Triviality flat_map_chunk:
+  (!u x. MEM u front /\ MEM x (expand u) ==> P x) /\
+  (?extra k. expand j = extra ++ [k] /\ EVERY P extra /\ R k) ==>
+  ?front' k. FLAT (MAP expand (front ++ [j])) = front' ++ [k] /\
+    EVERY P front' /\ R k
+Proof
+  strip_tac >>
+  qexistsl_tac [`FLAT (MAP expand front) ++ extra`,`k`] >>
+  asm_rewrite_tac [MAP_APPEND, FLAT_APPEND, MAP, FLAT, APPEND_NIL, APPEND_ASSOC] >>
+  simp_tac (srw_ss()) [EVERY_APPEND, EVERY_FLAT, EVERY_MAP, EVERY_MEM] >>
+  metis_tac[EVERY_MEM]
+QED
+
 (* The alignment of fn and g.  The part on positions says of ao_pairing what
    the alignment of a pass that only inserts says of its pairing
    (rta_transform_function_partition_alignment): the two ends, and that an
