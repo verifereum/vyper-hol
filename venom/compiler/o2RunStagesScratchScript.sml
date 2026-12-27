@@ -3235,7 +3235,66 @@ Triviality ao_pull_block_partner:
      ^ao_pull_target stk PG (entry_prov fn s' G)
        (entry_taint_vars fn s' tn) fn inst' s1)
 Proof
-  cheat
+  rpt strip_tac >>
+  qpat_assum `~decode_stop _ _ _ _` (fn th =>
+    qpat_x_assum `pullback_or_stopped _ _ _ _ _ _ _ _ _ _ _ _`
+      (strip_assume_tac o SIMP_RULE bool_ss [th, pullback_or_stopped_def, pullback_at_def])) >>
+  imp_res_tac frame_reachable_while_unrestricted >>
+  imp_res_tac o1LowerDloadGhostTheory.frame_reachable_active_inst >>
+  rename1 `ao_pull_pair C C' src_stk src_pg src_G src_tn src_fn src u
+                             dst_stk dst_pg dst_G dst_tn dst_fn dst v` >>
+  rename1 `step_inst fuel C' dst v = OK v'` >>
+  rename1 `enters_block dst_fn v' v1` >> rename1 `active_inst dst_fn dst1 v1` >>
+  sg `dst.inst_id = src.inst_id`
+  >- (qpat_assum `ao_pull_pair _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
+     PURE_REWRITE_TAC [ao_pull_pair_def, ZIP, LIST_REL_def] >> simp[] >> rpt strip_tac >>
+     gs[algebraicOptShapeProofsTheory.ao_post_flip_cmp_inst_shape] >>
+     qpat_assum `ao_place_inv _ _ _ _ _ _ _ _`
+       (strip_assume_tac o PURE_REWRITE_RULE
+         [algebraicOptFoldStepScratchTheory.ao_place_inv_def,
+          algebraicOptFoldStepScratchTheory.ao_fold_shape_def]) >>
+     rename1 `get_instruction bb u.vs_inst_idx = SOME (ao_handle_offset_inst src)` >>
+     `?b. lookup_block u.vs_current_bb g.fn_blocks = SOME b` by
+       (mp_tac (Q.SPECL [`(ao_offset_function src_fn).fn_blocks`, `g.fn_blocks`,
+         `\(b0:basic_block) (b:basic_block). b.bb_label = b0.bb_label`,
+         `u.vs_current_bb`] branchOptCheckProofsTheory.lookup_block_LIST_REL) >>
+        fs[] >> metis_tac[]) >>
+     pop_assum strip_assume_tac >>
+     qpat_assum `!lbl bb b. lookup_block lbl _ = SOME bb /\ _ ==> _`
+       (drule_all_then strip_assume_tac) >>
+     qpat_x_assum `get_instruction bb u.vs_inst_idx = _` mp_tac >>
+     simp[get_instruction_def, AllCaseEqs()] >> strip_tac >>
+     fs[LIST_REL_EL_EQN] >>
+     qpat_x_assum `!n. n < LENGTH bb.bb_instructions ==> _`
+       (qspec_then `u.vs_inst_idx` (fn th => first_assum (mp_tac o MATCH_MP th))) >>
+     qpat_assum `EL u.vs_inst_idx bb.bb_instructions = _` (fn src_eq =>
+       qpat_assum `EL u.vs_inst_idx (cs u.vs_current_bb) = _` (fn chunk_eq =>
+         REWRITE_TAC [src_eq, chunk_eq, algebraicOptShapeProofsTheory.ao_handle_offset_inst_shape])) >>
+     SIMP_TAC bool_ss [algebraicOptFoldStepScratchTheory.ao_place_def, EVERY_MEM,
+          algebraicOptShapeProofsTheory.ao_handle_offset_inst_shape] >>
+     rpt strip_tac >>
+     `is_terminator src.inst_opcode` by
+       (qpat_assum `!j. _ ==> (is_terminator j.inst_opcode <=> is_terminator src.inst_opcode)`
+          (qspec_then `m` mp_tac) >> simp[]) >>
+     `front = [] /\ post = []` by
+       (qpat_assum `is_terminator src.inst_opcode` (fn term =>
+          qpat_assum `is_terminator src.inst_opcode ==> LENGTH _ = 1 /\ _`
+            (mp_tac o CONJUNCT1 o (fn th => MATCH_MP th term))) >>
+        Cases_on `front` >> Cases_on `post` >> fs[LENGTH_APPEND]) >>
+     qpat_assum `front = []` (fn f => qpat_assum `post = []` (fn p =>
+       qpat_assum `(LAST _).inst_id = src.inst_id`
+         (ACCEPT_TAC o SIMP_RULE (srw_ss()) [f,p])))) >>
+  `ao_djmp_source_steps C src u` by
+    (match_mp_tac (GEN_ALL ao_pull_djmp_source) >> metis_tac[]) >>
+  mp_tac (Q.INST [`stk` |-> `src_stk`, `PG` |-> `src_pg`, `G` |-> `src_G`,
+    `tn` |-> `src_tn`, `fn` |-> `src_fn`, `i` |-> `src`, `s` |-> `u`,
+    `stk'` |-> `dst_stk`, `PG'` |-> `dst_pg`, `G'` |-> `dst_G`,
+    `tn'` |-> `dst_tn`, `fn'` |-> `dst_fn`, `i'` |-> `dst`, `t` |-> `v`,
+    `t'` |-> `v'`, `t1` |-> `v1`, `j'` |-> `dst1`] ao_pull_matched_block) >>
+  impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  drule_all (BETA_RULE (Q.SPECL [`F`, `\G tn fn i s. ~decode_stop G tn fn s`]
+    frame_reachable_while_block)) >> strip_tac >>
+  first_x_assum irule >> metis_tac[]
 QED
 
 Triviality ao_pull_call_partner:
