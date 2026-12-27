@@ -495,6 +495,202 @@ val visit_step = ``
   ao_visit (range_analyze fn) (ao_compute_fn_iszero_targets ^offsets)
     (g,supply) (lbl,idx,id) = (g',supply')``;
 
+Triviality ao_visit_cover_alloc:
+  ao_alloc_fresh s = (fr,t) /\ ir_supply_covers_fn s f ==>
+  ir_supply_covers_fn t f /\ ^(subst [``fn:ir_function`` |-> ``f:ir_function``] fresh_names)
+Proof
+  strip_tac >> drule_then strip_assume_tac
+    algebraicOptSupplyProofsTheory.ao_alloc_fresh_props >>
+  conj_tac
+  >- (fs[ir_supply_covers_fn_def, list_subset_def, EVERY_MEM] >>
+      rpt strip_tac >> res_tac >> decide_tac) >>
+  asm_simp_tac bool_ss [] >> gen_tac >>
+  drule_then (qspec_then `tag` SUBST1_TAC) algebraicOptSupplyProofsTheory.ao_alloc_fresh_tags >>
+  Cases_on `tag = "iz"` >> fs[ir_supply_covers_fn_def, list_subset_def, EVERY_MEM] >>
+  rpt strip_tac >> res_tac >> decide_tac
+QED
+
+Triviality ao_visit_layout_front:
+  ao_rewrite_layout inst fr out ==>
+  ?front last.
+    out = front ++ [last] /\ last.inst_id = inst.inst_id /\
+    last.inst_outputs = inst.inst_outputs /\
+    EVERY (\j. (?tag. j.inst_id = FST (fr tag) /\
+                       j.inst_outputs = [SND (fr tag)])) front
+Proof
+  simp[ao_rewrite_layout_def, MAP_EQ_CONS] >> rpt strip_tac >> gvs[] >>
+  simp[] >> metis_tac[]
+QED
+
+Triviality ao_visit_resolved_operands:
+  MEM op (ao_resolve_iszero_inst targets inst).inst_operands ==>
+  MEM op inst.inst_operands \/
+  ?k ch. ALOOKUP targets k = SOME ch /\ MEM op ch
+Proof
+  simp[ao_resolve_iszero_inst_def, MEM_MAP] >> strip_tac >>
+  Cases_on `y` >> gvs[ao_resolve_iszero_op_def] >>
+  rpt CASE_TAC >> gvs[] >> disj2_tac >> goal_assum (drule_at Any) >>
+  irule EL_MEM >> decide_tac
+QED
+
+Triviality ao_visit_transform_labels:
+  set (inst_ir_labels inst) SUBSET labels /\
+  (!k ch l. ALOOKUP targets k = SOME ch /\ MEM (Label l) ch ==> l IN labels) /\
+  MEM j (ao_transform_inst dfg ra lbl idx targets fr inst) ==>
+  set (inst_ir_labels j) SUBSET labels
+Proof
+  strip_tac >> qabbrev_tac `r = ao_resolve_iszero_inst targets inst` >>
+  `set (inst_ir_labels r) SUBSET labels` by
+    (simp[inst_ir_labels_def, MEM_operand_ir_labels, SUBSET_DEF] >>
+     metis_tac[ao_visit_resolved_operands, inst_ir_labels_def,
+               MEM_operand_ir_labels, SUBSET_DEF]) >>
+  `ao_resolve_iszero_inst [] r = r` by
+    (`ao_resolve_iszero_op [] r.inst_opcode = I` by
+       (simp[FUN_EQ_THM] >> Cases >> simp[ao_resolve_iszero_op_def]) >> simp[ao_resolve_iszero_inst_def, MAP_ID_I]) >>
+  `MEM j (ao_transform_inst dfg ra lbl idx [] fr r)` by
+    fs[ao_transform_inst_def, Abbr `r`] >>
+  drule_then assume_tac (SIMP_RULE (srw_ss()) []
+    (Q.INST [`targets` |-> `[]`] ao_transform_inst_labels)) >>
+  metis_tac[SUBSET_TRANS]
+QED
+
+Triviality ao_visit_front_unchanged:
+  EVERY (ao_inserted fn D) front /\ MEM id (fn_ir_inst_ids fn) ==>
+  FLAT (MAP (\j. if j.inst_id = id then out else [j]) front) = front
+Proof
+  Induct_on `front` >> simp[ao_inserted_def] >> metis_tac[]
+QED
+
+Triviality ao_visit_inst_labels_subset:
+  MEM inst (fn_insts f) ==>
+  set (inst_ir_labels inst) SUBSET set (fn_ir_labels f)
+Proof
+  simp[SUBSET_DEF, fn_ir_labels_def, block_ir_labels_def, MEM_FLAT, MEM_MAP,
+       PULL_EXISTS] >> metis_tac[venomFnInstsProofsTheory.fn_insts_mem_block]
+QED
+
+Triviality ao_visit_live_property:
+  EVERY (\i. i.inst_opcode = ISZERO ==>
+    EVERY P i.inst_operands /\ EVERY (P o Var) i.inst_outputs) (fn_insts f) ==>
+  !v ch. ALOOKUP (ao_live_targets dfg (ao_compute_fn_iszero_targets f)) v = SOME ch ==>
+    EVERY P ch
+Proof
+  disch_then (mp_tac o MATCH_MP
+    algebraicOptMainShapeProofsTheory.ao_compute_iszero_targets_member_property) >>
+  simp[ao_live_targets_def, ao_compute_fn_iszero_targets_def] >>
+  metis_tac[alistTheory.ALOOKUP_MEM, MEM_FILTER]
+QED
+
+Triviality ao_visit_supply:
+  ir_supply_inst_ok supply /\ ir_supply_covers_fn supply fn /\
+  ir_supply_covers_fn supply g /\ ir_supply_covers_fn t fn /\
+  ir_supply_covers_fn t g /\ ao_alloc_fresh supply = (fr,t) /\
+  MEM inst (fn_insts g) /\ out = ao_visit_out fn g lbl idx fr inst ==>
+  EVERY (\j. set (inst_ir_vars j) SUBSET set t.irs_used_vars) out /\
+  EVERY (\j. set (inst_ir_labels j) SUBSET set t.irs_used_labels) out
+Proof
+  strip_tac >>
+  qabbrev_tac `live = ao_live_targets (dfg_build_function g) (ao_compute_fn_iszero_targets ^offsets)` >>
+  `set (inst_ir_vars inst) SUBSET set supply.irs_used_vars` by
+    metis_tac[algebraicOptCmpCoherenceProofsTheory.ao_cmp_covered_inst_vars] >>
+  `!v ch op. ALOOKUP live v = SOME ch /\ MEM op ch ==>
+      set (operand_vars [op]) SUBSET set supply.irs_used_vars` by
+    (mp_tac (BETA_RULE (Q.INST [`P` |-> `\op. set (operand_vars [op]) SUBSET set supply.irs_used_vars`,
+          `f` |-> `^offsets`, `dfg` |-> `dfg_build_function g`] ao_visit_live_property)) >>
+     impl_tac
+     >- (mp_tac (Q.SPECL [`fn`,`^offsets`,`supply`]
+           algebraicOptMainShapeProofsTheory.ao_offset_function_vars) >>
+         simp[EVERY_MEM, inst_ir_vars_def, UNION_SUBSET, combinTheory.o_DEF] >>
+         rewrite_tac[inst_uses_def] >>
+         pure_once_rewrite_tac[ao_operand_support] >>
+         simp[EVERY_MEM, operand_vars_def, operand_var_def, SUBSET_DEF] >> metis_tac[]) >>
+     qpat_assum `Abbrev (live = _)` (PURE_REWRITE_TAC o single o GSYM o
+       REWRITE_RULE [markerTheory.Abbrev_def]) >>
+     simp[EVERY_MEM] >> metis_tac[]) >>
+  conj_tac
+  >- (qpat_x_assum `out = _` SUBST1_TAC >>
+      qpat_assum `Abbrev (live = _)` (PURE_REWRITE_TAC o single o GSYM o
+        REWRITE_RULE [markerTheory.Abbrev_def]) >>
+      irule algebraicOptMainShapeProofsTheory.ao_transform_inst_supply_vars >>
+      metis_tac[]) >>
+  `set (inst_ir_labels inst) SUBSET set t.irs_used_labels` by
+    (drule ao_visit_inst_labels_subset >> fs[ir_supply_covers_fn_def, list_subset_def,
+       EVERY_MEM, SUBSET_DEF] >> metis_tac[]) >>
+  `fn_ir_labels ^offsets = fn_ir_labels fn` by
+    simp[algebraicOptMainShapeProofsTheory.ao_offset_function_label_list] >>
+  `!v ch l. ALOOKUP live v = SOME ch /\ MEM (Label l) ch ==> MEM l t.irs_used_labels` by
+    (mp_tac (BETA_RULE (Q.INST [`P` |-> `\op. !l. op = Label l ==> MEM l t.irs_used_labels`,
+          `f` |-> `^offsets`, `dfg` |-> `dfg_build_function g`] ao_visit_live_property)) >>
+     impl_tac >- (simp[EVERY_MEM] >> rpt strip_tac >>
+       drule ao_visit_inst_labels_subset >>
+       fs[inst_ir_labels_def, MEM_operand_ir_labels, SUBSET_DEF, ir_supply_covers_fn_def,
+          list_subset_def, EVERY_MEM] >> metis_tac[]) >>
+     simp[GSYM (REWRITE_RULE [markerTheory.Abbrev_def]
+       (ASSUME ``Abbrev (live = ao_live_targets (dfg_build_function g)
+                       (ao_compute_fn_iszero_targets ^offsets))``)), EVERY_MEM] >>
+     metis_tac[]) >>
+  simp[EVERY_MEM] >> rpt strip_tac >>
+  qpat_x_assum `out = _` (SUBST_ALL_TAC) >>
+  qpat_assum `Abbrev (live = _)` (RULE_ASSUM_TAC o PURE_REWRITE_RULE o single o GSYM o
+    REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  drule ao_visit_transform_labels >> metis_tac[]
+QED
+
+Triviality ao_visit_numeric_front:
+  ~is_comparator inst.inst_opcode ==>
+  EVERY (\u. MEM u.inst_opcode [NOT; XOR])
+    (FRONT (ao_transform_inst dfg ra lbl idx targets fr inst))
+Proof
+  `!xs. FRONT (ao_post_flip_result xs) = FRONT xs` by
+    (ho_match_mp_tac ao_post_flip_result_ind >> simp[ao_post_flip_result_def, FRONT_DEF] >>
+     rpt strip_tac >> Cases_on `rest` >> fs[ao_post_flip_result_def, FRONT_DEF]) >>
+  strip_tac >> simp_tac bool_ss [ao_transform_inst_def, LET_THM] >>
+  qabbrev_tac `r = ao_resolve_iszero_inst targets inst` >>
+  `~is_comparator r.inst_opcode` by simp[Abbr `r`, ao_resolve_iszero_inst_fields] >>
+  rpt (IF_CASES_TAC >> simp[FRONT_DEF]) >> Cases_on `ao_opt_producer dfg r` >> simp[]
+  >- (qabbrev_tac `i = ao_pre_flip_inst r` >>
+      `~is_comparator i.inst_opcode` by simp[Abbr `i`, ao_pre_flip_inst_shape] >>
+      Cases_on `i.inst_opcode` >> fs[is_comparator_def, ao_peephole_inst_def] >>
+      simp[ao_opt_shift_def, ao_opt_signextend_def, ao_opt_exp_def, ao_opt_addsub_def,
+           ao_opt_and_def, ao_opt_muldiv_def, ao_opt_or_def, ao_opt_eq_def, FRONT_DEF] >>
+      rpt ((IF_CASES_TAC ORELSE BasicProvers.TOP_CASE_TAC ORELSE pairarg_tac) >>
+           simp[FRONT_DEF])) >>
+  drule_then strip_assume_tac ao_opt_producer_shape >> simp[FRONT_DEF]
+QED
+
+Triviality ao_visit_read_origin:
+  ssa_form fn /\ ^pointer_names /\ ^fresh_names /\
+  ao_flipped_reader fn D (ao_handle_offset_inst i) inst /\
+  MEM x (ao_visit_out fn g lbl idx fr inst) /\ w IN D /\
+  MEM (Var w) x.inst_operands ==> MEM (Var w) i.inst_operands
+Proof
+  disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  `D SUBSET set (fn_ir_vars fn)` by metis_tac[ao_derived_ir_vars] >>
+  `ao_compute_fn_iszero_targets ^offsets = ao_compute_fn_iszero_targets fn` by
+    simp[ao_compute_fn_iszero_targets_def, ao_compute_iszero_targets_offset,
+         MATCH_MP ao_offset_function_insts (REFL ``^offsets``)] >>
+  qpat_x_assum `ao_compute_fn_iszero_targets _ = _` SUBST_ALL_TAC >>
+  qabbrev_tac `live = ao_live_targets (dfg_build_function g) (ao_compute_fn_iszero_targets fn)` >>
+  `!k ch. ALOOKUP live k = SOME ch ==> ~MEM (Var w) ch` by
+    (mp_tac (BETA_RULE (Q.INST [`P` |-> `\op. op <> Var w`, `f` |-> `fn`,
+       `dfg` |-> `dfg_build_function g`] ao_visit_live_property)) >>
+     impl_tac >- (simp[EVERY_MEM] >> rpt strip_tac >>
+        metis_tac[ao_scalar_read_outside, ao_iszero_output_outside, MEM]) >>
+     fs[Abbr `live`, EVERY_MEM] >> metis_tac[]) >>
+  qabbrev_tac `dfg = dfg_build_function (ao_put inst.inst_id [ao_resolve_iszero_inst live inst] g)` >>
+  `MEM x (ao_transform_inst dfg (range_analyze fn) lbl idx live fr inst)` by
+    simp[Abbr `dfg`, Abbr `live`] >>
+  `MEM (Var w) inst.inst_operands` by
+    (mp_tac (Q.INST [`V` |-> `set (inst_uses inst) UNION (UNIV DELETE w)`,
+       `ra` |-> `range_analyze fn`, `targets` |-> `live`, `dfg` |-> `dfg`] ao_transform_inst_support) >>
+     simp[SUBSET_DEF, inst_uses_def, MEM_operand_vars_eq_Var] >>
+     impl_tac >- metis_tac[] >>
+     disch_then (qspec_then `x` mp_tac) >> simp[] >> metis_tac[SUBSET_DEF]) >>
+  `MEM (Var w) (ao_handle_offset_inst i).inst_operands` by
+    (qpat_x_assum `inst = _ \/ _` mp_tac >> rpt strip_tac >> fs[] >> metis_tac[SUBSET_DEF]) >>
+  metis_tac[ao_handle_offset_inst_shape, inst_uses_def, MEM_operand_vars_eq_Var]
+QED
+
 (* A visit at another instruction than a comparator changes its own chunk only:
    ao_visit_one_put, ao_transform_inst_layout, ao_put_chunk, ao_put_layout. *)
 Theorem ao_fold_aligned_visit:
@@ -502,7 +698,131 @@ Theorem ao_fold_aligned_visit:
   ^visit_step /\ ~is_comparator inst.inst_opcode ==>
   ao_fold_aligned fn D rest g' supply'
 Proof
-  cheat
+  strip_tac >> Cases_on `ao_alloc_fresh supply` >>
+  rename1 `ao_alloc_fresh supply = (fr,t)` >>
+  `inst.inst_id = id` by (drule FIND_P >> simp[]) >>
+  qabbrev_tac `out = ao_visit_out fn g lbl idx fr inst` >>
+  `g' = ao_put id out g /\ supply' = t` by
+    (qpat_x_assum `ao_visit _ _ _ _ = _` mp_tac >>
+     SUBGOAL_THEN
+       ``ao_visit (range_analyze fn) (ao_compute_fn_iszero_targets ^offsets)
+          (g,supply) (lbl,idx,id) = (ao_put id out g,t)`` (fn th => simp[th]) >>
+     qunabbrev_tac `out` >> BETA_TAC >>
+     qpat_assum `inst.inst_id = id` (PURE_ONCE_REWRITE_TAC o single) >>
+     irule ao_visit_one_put >> asm_simp_tac bool_ss []) >>
+  fs[ao_fold_aligned_def] >>
+  `ir_supply_covers_fn t fn /\ ir_supply_covers_fn t g /\ ^fresh_names` by
+    metis_tac[ao_visit_cover_alloc] >>
+  drule_all_then strip_assume_tac algebraicOptSupplyProofsTheory.ao_alloc_fresh_contract >>
+  drule_then assume_tac venomInstTheory.FIND_MEM >>
+  drule_then assume_tac (CONV_RULE (DEPTH_CONV BETA_CONV) venomInstTheory.FIND_P) >>
+  `ao_rewrite_layout inst fr out` by simp[Abbr `out`, ao_transform_inst_layout] >>
+  `fn_inst_ids_distinct (ao_put id out g)` by
+    metis_tac[ao_put_ids_distinct, algebraicOptSupplyProofsTheory.ao_initial_inst_id_bound] >>
+  `MEM inst.inst_id t.irs_used_inst_ids` by
+    (qpat_assum `ir_supply_covers_fn t g` (mp_tac o CONJUNCT1 o REWRITE_RULE
+       [ir_supply_covers_fn_def, list_subset_def, EVERY_MEM, fn_ir_inst_ids_def,
+        lambdify block_ir_inst_ids_def, GSYM venomFnInstsProofsTheory.fn_insts_blocks_map_id,
+        GSYM fn_insts_def]) >>
+     disch_then (qspec_then `inst.inst_id` mp_tac) >>
+     `MEM inst.inst_id (MAP (\i. i.inst_id) (fn_insts g))` by simp[MEM_MAP_f] >>
+     asm_simp_tac bool_ss []) >>
+  `EVERY (\j. MEM j.inst_id t.irs_used_inst_ids /\ j.inst_id < t.irs_next_inst) out` by
+    (drule_then strip_assume_tac algebraicOptSupplyProofsTheory.ao_alloc_fresh_props >>
+     drule ao_rewrite_layout_ids >> simp[SUBSET_DEF, MEM_MAP, PULL_EXISTS, EVERY_MEM] >>
+     fs[ir_supply_inst_ok_def, EVERY_MEM] >> metis_tac[]) >>
+  simp[] >>
+  conj_tac
+  >- (irule algebraicOptFoldStepScratchTheory.ao_put_covers >> simp[] >>
+      `EVERY (\j. set (inst_ir_vars j) SUBSET set t.irs_used_vars) out /\
+       EVERY (\j. set (inst_ir_labels j) SUBSET set t.irs_used_labels) out` by
+        (irule ao_visit_supply >> qexistsl_tac [`fn`,`fr`,`g`,`idx`,`inst`,`lbl`,`supply`] >>
+         simp[Abbr `out`]) >>
+      fs[EVERY_MEM] >> rpt strip_tac >> res_tac >> gvs[]) >>
+  (`MEM id (fn_ir_inst_ids fn) /\ ~MEM id (MAP (SND o SND) rest)` by
+        (`MAP (SND o SND) (ao_places ^offsets) = fn_ir_inst_ids fn` by
+           (PURE_REWRITE_TAC [ao_places_ids,
+               MATCH_MP algebraicOptMainShapeProofsTheory.ao_offset_function_ids_outputs
+                        (REFL ``^offsets``)] >>
+            simp[fn_ir_inst_ids_def, lambdify block_ir_inst_ids_def, fn_insts_def,
+                 venomFnInstsProofsTheory.fn_insts_blocks_map_id]) >>
+         `ALL_DISTINCT (fn_ir_inst_ids fn)` by
+           fs[wf_function_def, fn_inst_ids_distinct_def, fn_ir_inst_ids_def, lambdify block_ir_inst_ids_def] >>
+         qpat_x_assum `MAP _ (ao_places _) = _` mp_tac >>
+         simp[] >> disch_then (SUBST_ALL_TAC o SYM) >>
+         fs[ALL_DISTINCT_APPEND]) >>
+  simp[ao_put_def, LIST_REL_MAP2] >>
+  irule LIST_REL_MEM_MONO >> goal_assum (drule_at Any) >>
+  Cases >> simp[] >> rpt strip_tac >>
+  rename1 `dst.bb_instructions = FLAT pieces` >>
+  qabbrev_tac `put = \u:instruction. if u.inst_id = id then out else [u]` >>
+  qexists_tac `MAP (\c. FLAT (MAP put c)) pieces` >>
+  simp[Abbr `put`, MAP_FLAT, rich_listTheory.FLAT_FLAT, MAP_MAP_o,
+       combinTheory.o_DEF, LIST_REL_MAP2] >>
+  irule LIST_REL_MEM_MONO >> goal_assum (drule_at Any) >>
+  Cases >> simp[] >> rpt strip_tac >>
+  rename1 `chunk = front ++ [j]` >>
+  rename1 `MEM (src_inst,chunk) (ZIP (_,pieces))` >>
+  `j.inst_id = src_inst.inst_id /\ j.inst_outputs = src_inst.inst_outputs` by
+    (qpat_assum `if _ then _ else _` mp_tac >>
+     IF_CASES_TAC >> simp[] >> rpt strip_tac >>
+     simp[ao_handle_offset_inst_shape]) >>
+  `FLAT (MAP (\u. if u.inst_id = id then out else [u]) front) = front` by
+    (irule ao_visit_front_unchanged >> qexistsl_tac [`D`,`fn`] >> gvs[]) >>
+  Cases_on `src_inst.inst_id <> id` >> simp[FLAT_APPEND]
+  >- (qpat_x_assum `if _ then _ else _` mp_tac >>
+      gvs[combinTheory.o_DEF, ao_put_def] >> strip_tac >> first_assum ACCEPT_TAC) >>
+  (`src_inst.inst_id = id` by fs[] >>
+      `MEM dst g.fn_blocks /\ MEM chunk pieces` by
+        (imp_res_tac LIST_REL_LENGTH >>
+         qpat_x_assum `MEM (_,dst) (ZIP _)` mp_tac >>
+         qpat_x_assum `MEM (src_inst,chunk) (ZIP _)` mp_tac >>
+         simp[MEM_ZIP] >> rpt strip_tac >> simp[EL_MEM]) >>
+      `j = inst` by
+        (`MEM j (fn_insts g)` by
+           metis_tac[MEM_FLAT, MEM_APPEND, MEM, venomFnInstsProofsTheory.MEM_fn_insts] >>
+         metis_tac[venomFnInstsProofsTheory.fn_insts_id_unique]) >>
+      drule_then strip_assume_tac ao_visit_layout_front >>
+      rename1 `out = extra ++ [last]` >>
+      `LAST (ao_visit_out fn g lbl idx fr inst) = last` by
+        (qpat_assum `out = extra ++ [last]` mp_tac >> simp[Abbr `out`]) >>
+      qexistsl_tac [`front ++ extra`,`last`] >>
+      simp_tac bool_ss [APPEND_ASSOC, EVERY_APPEND, MEM_APPEND] >>
+      `~MEM id (MAP (\x. SND (SND x)) rest)` by fs[combinTheory.o_DEF] >>
+      asm_simp_tac bool_ss [APPEND_ASSOC] >>
+      reverse (rpt conj_tac)
+      >- (qexistsl_tac [`g`,`lbl`,`idx`,`fr`,`inst`] >>
+          qpat_x_assum `if _ then _ else _` mp_tac >>
+          fs[ao_put_def, combinTheory.o_DEF])
+      >~ [`inst.inst_outputs = src_inst.inst_outputs`]
+      >- gvs[]
+      >~ [`!x w. (MEM x front \/ MEM x extra) /\ w IN _ /\ MEM (Var w) x.inst_operands ==>
+            MEM (Var w) src_inst.inst_operands`]
+      >- (rpt strip_tac
+          >- (qpat_assum `!x w. MEM x front /\ w IN _ /\ MEM (Var w) x.inst_operands ==> _`
+                 irule >> asm_rewrite_tac[] >> qexists_tac `x` >> asm_rewrite_tac[]) >>
+          SUBGOAL_THEN ``ao_flipped_reader fn D (ao_handle_offset_inst src_inst) inst`` ASSUME_TAC
+          >- (qpat_assum `if _ then _ else _` mp_tac >> fs[combinTheory.o_DEF]) >>
+          `MEM x out` by (qpat_assum `out = extra ++ [last]` SUBST1_TAC >> simp[]) >>
+          irule ao_visit_read_origin >>
+          qexistsl_tac [`D`,`P`,`fn`,`fr`,`g`,`idx`,`inst`,`lbl`,`roots`,`x`] >>
+          qpat_assum `Abbrev (out = _)` (PURE_REWRITE_TAC o single o GSYM o
+            REWRITE_RULE [markerTheory.Abbrev_def]) >>
+          asm_simp_tac bool_ss []) >>
+      `EVERY (\u. MEM u.inst_opcode [NOT; XOR]) extra` by
+        (`EVERY (\u. MEM u.inst_opcode [NOT; XOR]) (FRONT out)` by
+           (simp[Abbr `out`, ao_visit_numeric_front]) >>
+         qpat_x_assum `out = extra ++ [last]` (SUBST_ALL_TAC) >>
+         fs[rich_listTheory.FRONT_APPEND, FRONT_DEF]) >>
+      simp_tac bool_ss [EVERY_MEM] >> rpt strip_tac >>
+      rename1 `MEM e extra` >>
+      qpat_assum `EVERY (\u. ?tag. _) extra`
+        (mp_tac o Q.SPEC `e` o SIMP_RULE bool_ss [EVERY_MEM]) >>
+      qpat_assum `EVERY (\u. MEM u.inst_opcode _) extra`
+        (mp_tac o Q.SPEC `e` o SIMP_RULE bool_ss [EVERY_MEM]) >>
+      simp[] >> rpt strip_tac >> rename1 `e.inst_id = FST (fr tag)` >>
+      qpat_assum `!tag. ~MEM (FST (fr tag)) _ /\ _` (mp_tac o Q.SPEC `tag`) >>
+      simp[ao_inserted_def, is_pointer_preserving_op_def]))
 QED
 
 (* A visit at a comparator may also flip the one reader of its output, in its
