@@ -13,15 +13,6 @@ Definition ao_cmp_state_rel_def:
       else lookup_var v s = lookup_var v t
 End
 
-Theorem ao_cmp_state_rel_initial:
-  !ignored flipped s.
-    (!v. v IN flipped /\ v NOTIN ignored ==> lookup_var v s = NONE) ==>
-    ao_cmp_state_rel ignored flipped s s
-Proof
-  rpt strip_tac >> simp[ao_cmp_state_rel_def] >>
-  rpt strip_tac >> IF_CASES_TAC >> simp[]
-QED
-
 Theorem ao_cmp_state_rel_write:
   !ignored flipped s t out a b.
     ao_cmp_state_rel ignored flipped s t /\
