@@ -80,7 +80,7 @@ Proof
   metis_tac[run_lowering_context_ok, run_grouped_lowering_context]
 QED
 
-Triviality lowered_inline_rank:
+Theorem lowered_inline_rank:
   (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
    else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit /\
   check_contract deploy layouts addr mods = SOME art /\ unit_wf unit ==>

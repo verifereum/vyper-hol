@@ -20,6 +20,7 @@ Ancestors
   ctorDeployMemoryFrontier[qualified] allocaFrontierRoom[qualified] ctxLookupAgree[qualified]
   fcgPruning[qualified] functionInlinerOrigin[qualified] contextCodegenRel[qualified]
   unitShapeDefs[qualified] firstRepeatPhi[qualified] functionInlinerPtrCheck[qualified]
+  functionInlinerWriteParams[qualified]
   allocaBudgetProps[qualified] o1PassLift[qualified,ignore_grammar] o1CodeEndCfgRounds
   o1CodeEndCfgCollapse simplifyCfgControl simplifyCfgSimTools
   simplifyCfgShapeCore simplifyCfgStaticInterface simplifyCfgDefs[qualified,ignore_grammar]
@@ -609,6 +610,29 @@ Theorem o2_lowered_nonassign_outputs_single_def:
     ^lowering_premises /\
     MEM fn (^(reach_fns ``unit.cu_context``)).ctx_functions ==>
     fn_nonassign_outputs_single_def fn
+Proof
+  cheat
+QED
+
+(* lowered_w before its meet with lowered_pmap. *)
+val lowered_write_rounds =
+  ``\nm. set (ctx_write_params_with (ctx_ptr_param_list unit.cu_context)
+             ^(reach_fns ``unit.cu_context``) nm)``
+
+(* ctx_write_params_with_closed at the lowered functions' reachable parts and
+   the unit's own map: rank from lowered_inline_rank, distinct names from
+   o2_lowered_walk_input. *)
+Theorem o2_lowered_cut_param_reach:
+  !deploy mods exps rp runtime_bc unit layouts addr art fn inst.
+    ^lowering_premises /\
+    MEM fn (^(reach_fns ``unit.cu_context``)).ctx_functions /\
+    MEM inst (fn_insts fn) ==>
+    (!ops. mem_write_ops inst = SOME ops ==>
+       inline_param_reach_ok ^lowered_pmap ^lowered_write_rounds fn ops.iao_ofst) /\
+    !nm args k.
+      inst.inst_opcode = INVOKE /\ decode_invoke inst = SOME (nm,args) /\
+      k < LENGTH args /\ k IN ^lowered_write_rounds nm ==>
+      inline_param_reach_ok ^lowered_pmap ^lowered_write_rounds fn (EL k args)
 Proof
   cheat
 QED
