@@ -153,6 +153,65 @@ Proof
   simp[ao_cmp_flip_apply_fn_def, fn_insts_def]
 QED
 
+Theorem ao_post_cmp_function_insts:
+  fn_insts (ao_post_flip_cmp_function fn) = MAP ao_post_flip_cmp_inst (fn_insts fn)
+Proof
+  simp[ao_post_flip_cmp_function_def, fn_insts_def] >>
+  qspec_tac (`fn.fn_blocks`, `bbs`) >>
+  Induct >> simp[fn_insts_blocks_def, MAP_APPEND]
+QED
+
+Theorem ao_cmp_flip_function_supply_cases:
+  ao_cmp_flip_function_supply dfg s insts fn = (fn',s') ==>
+  fn' = fn /\ s' = s \/
+  ?flips removes inserts named.
+    ao_cmp_flip_scan dfg insts = (flips,removes,inserts) /\
+    ao_name_inserts_supply s inserts = (named,s') /\
+    fn' = ao_cmp_flip_apply_fn flips removes named fn /\
+    fn'.fn_blocks =
+      MAP (\bb. bb with bb_instructions :=
+        FLAT (MAP (ao_cmp_flip_apply_inst flips removes named)
+          bb.bb_instructions)) fn.fn_blocks
+Proof
+  Cases_on `ao_cmp_flip_scan dfg insts` >> PairCases_on `r` >>
+  Cases_on `NULL q` >> simp[ao_cmp_flip_function_supply_def] >>
+  Cases_on `ao_name_inserts_supply s r1` >> simp[] >>
+  strip_tac >> gvs[ao_cmp_flip_apply_fn_def] >> metis_tac[]
+QED
+
+Theorem ao_cmp_flip_function_supply_fields:
+  ao_cmp_flip_function_supply dfg s insts fn = (fn',s') ==>
+  ?bbs. fn' = fn with fn_blocks := bbs
+Proof
+  simp[ao_cmp_flip_function_supply_def, LET_THM] >> pairarg_tac >> simp[] >>
+  IF_CASES_TAC >- (strip_tac >> qexists_tac `fn.fn_blocks` >> fs[]) >>
+  Cases_on `ao_name_inserts_supply s inserts` >> simp[ao_cmp_flip_apply_fn_def] >>
+  strip_tac >> metis_tac[]
+QED
+
+Theorem ao_visit_fields:
+  ao_visit ra targets (fn,s) p = (fn',s') ==>
+  ?bbs. fn' = fn with fn_blocks := bbs
+Proof
+  PairCases_on `p` >> simp[ao_visit_def] >>
+  Cases_on `FIND (\i. i.inst_id = p2) (fn_insts fn)`
+  >- (simp[] >> strip_tac >> qexists_tac `fn.fn_blocks` >> simp[]) >>
+  Cases_on `ao_alloc_fresh s` >> simp[] >> strip_tac >>
+  drule_then strip_assume_tac ao_cmp_flip_function_supply_fields >>
+  gvs[ao_put_def] >> metis_tac[]
+QED
+
+Theorem ao_visit_fold_fields:
+  !ps fn s fn' s'.
+    FOLDL (ao_visit ra targets) (fn,s) ps = (fn',s') ==>
+    ?bbs. fn' = fn with fn_blocks := bbs
+Proof
+  Induct >> simp[] >- (gen_tac >> qexists_tac `fn.fn_blocks` >> simp[]) >> rpt gen_tac >>
+  Cases_on `ao_visit ra targets (fn,s) h` >> simp[] >> strip_tac >>
+  res_tac >> drule_then strip_assume_tac ao_visit_fields >>
+  gvs[] >> metis_tac[]
+QED
+
 Theorem ao_cmp_flip_apply_fn_ssa:
   ssa_form fn /\
   ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn)) /\
@@ -166,14 +225,14 @@ Proof
 QED
 
 Theorem ao_cmp_flip_function_supply_ssa:
-  ao_cmp_flip_function_supply dfg s fn = (fn',t) /\
+  ao_cmp_flip_function_supply dfg s insts fn = (fn',t) /\
   ssa_form fn /\
   ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn)) /\
   set (FLAT (MAP (\i. i.inst_outputs) (fn_insts fn))) SUBSET set s.irs_used_vars ==>
   ssa_form fn'
 Proof
   rewrite_tac[ao_cmp_flip_function_supply_def] >>
-  Cases_on `ao_cmp_flip_scan dfg (fn_insts fn)` >>
+  Cases_on `ao_cmp_flip_scan dfg insts` >>
   PairCases_on `r` >> simp[] >>
   IF_CASES_TAC >- (strip_tac >> gvs[]) >>
   Cases_on `ao_name_inserts_supply s r1` >> simp[] >> strip_tac >> gvs[] >>

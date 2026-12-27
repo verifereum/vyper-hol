@@ -17,9 +17,10 @@
  *   SUB → op1 - op2, DIV → op1 / op2, GT → op1 > op2, etc.
  *
  * TOP-LEVEL:
- *   ao_transform_function     — function-level transform
- *   ao_transform_function_supply — the same, with inserted instructions'
- *                               ids and variables from an ir_supply
+ *   ao_transform_function_supply — function-level transform, with inserted
+ *                               instructions' ids and variables from an
+ *                               ir_supply
+ *   ao_visit                  — the rewrite of one instruction
  *   ao_peephole_inst          — main peephole dispatch
  *   ao_handle_offset_inst     — add(lit,label) → offset
  *   ao_opt_producer           — producer-based pattern rewrites
@@ -30,7 +31,7 @@
 Theory algebraicOptDefs
 Ancestors
   passTransform passSharedDefs dfgDefs rangeAnalysisDefs
-  venomExecSemantics venomInst irSupply
+  venomExecSemantics venomInst irSupply indexedLists
 Libs
   pred_setTheory integerTheory
 
@@ -38,20 +39,11 @@ val _ = Parse.hide "chain";
 
 (* ===== Utilities ===== *)
 
-Definition ao_fresh_var_def:
-  ao_fresh_var (id:num) (suffix:string) =
-    STRCAT "ao_" (STRCAT (toString id) (STRCAT "_" suffix))
-End
-
 (* The rewrites take the id and output variable of each instruction they
    insert from a fresh-name function `fr`, keyed by the inserted value's
    role: "not" or "xor" for the inner value, "iz" for an inserted ISZERO.
    A rewrite inserts at most one inner value and one ISZERO.
-   ao_transform_function names them after the rewritten instruction;
-   ao_transform_function_supply allocates them from an ir_supply. *)
-Definition ao_inst_fresh_def:
-  ao_inst_fresh (id:num) (tag:string) = (id, ao_fresh_var id tag)
-End
+   ao_alloc_fresh takes them from an ir_supply. *)
 
 (* Truthy instructions: can accept a truthy value (0/nonzero).
    Matches Python TRUTHY_INSTRUCTIONS = ("iszero", "jnz", "assert", "assert_unreachable").
@@ -616,8 +608,6 @@ Definition ao_opt_comparator_def:
                 inst_operands := [op1]; inst_outputs := [tmp]; inst_error_msg := NONE; inst_alloc_pin := NONE |>;
              inst with <| inst_opcode := ISZERO;
                           inst_operands := [Var tmp] |>]
-          (* Remaining comparators: iszero insertion/removal handled by
-             ao_cmp_flip_function (separate mini-pass after peephole). *)
           else [inst])
     | _ => [inst]
 End
@@ -669,7 +659,7 @@ Definition ao_pre_flip_inst_def:
     | _ => inst
 End
 
-(* The comparator iszero phase needs the pre-peephole literal position. *)
+(* The comparator flip needs the pre-peephole literal position. *)
 Definition ao_post_flip_cmp_inst_def:
   ao_post_flip_cmp_inst inst =
     case inst.inst_operands of
@@ -711,14 +701,14 @@ Definition ao_post_flip_result_def:
     inst :: ao_post_flip_result (next::rest)
 End
 
-(* ===== Comparator Iszero Flip Mini-Pass ===== *)
+(* ===== Comparator Iszero Flip ===== *)
 
 (*
  * For comparators with single use: if use is iszero (with non-assert
  * downstream), remove the iszero and flip strict→non-strict (e.g. GT→LT
  * with val+1). If use is assert, insert iszero before assert and flip.
  *
- * This is a separate pass because it modifies two instructions
+ * It is a step of its own because it modifies two instructions
  * (the comparator and its consumer).
  *)
 
@@ -805,18 +795,7 @@ Definition ao_cmp_flip_apply_fn_def:
         fn.fn_blocks
 End
 
-(* Apply cmp_flip to a function: scan all instructions, then FLAT MAP per block. *)
-Definition ao_cmp_flip_function_def:
-  ao_cmp_flip_function dfg fn =
-    let all_insts = fn_insts fn in
-    let (flips, removes, inserts) = ao_cmp_flip_scan dfg all_insts in
-    if NULL flips then fn
-    else
-      ao_cmp_flip_apply_fn flips removes
-        (MAP (\(a, out, c). (a, (out, ao_inst_fresh c "iz"))) inserts) fn
-End
-
-(* ===== Block and Function Transform ===== *)
+(* ===== Instruction and Function Transform ===== *)
 
 (*
  * Per-instruction transform pipeline (matches Python _rewrite_all):
@@ -839,50 +818,12 @@ Definition ao_transform_inst_def:
           ao_post_flip_result result
 End
 
-Definition ao_transform_block_def:
-  ao_transform_block dfg ra targets bb =
-    bb with bb_instructions :=
-      FLAT (MAPi (\idx inst.
-        ao_transform_inst dfg ra bb.bb_label idx targets
-          (ao_inst_fresh inst.inst_id) inst)
-        bb.bb_instructions)
-End
-
 (*
- * Full pass structure (matches Python run_pass):
- *   1. Handle offset conversion (add(lit,label) → offset)
- *   2. Compute iszero targets
- *   3. Single rewrite pass: iszero resolution + producer + peephole
- *   4. Comparator iszero flip (separate mini-pass), then final operand order
- *)
-Definition ao_transform_function_def:
-  ao_transform_function fn =
-    (* Phase 1: offset conversion *)
-    let fn0 = fn with fn_blocks :=
-      MAP (\bb. bb with bb_instructions :=
-        MAP ao_handle_offset_inst bb.bb_instructions) fn.fn_blocks in
-    (* Phase 2: compute iszero targets *)
-    let targets = ao_compute_fn_iszero_targets fn0 in
-    (* Phase 3: main rewrite pass *)
-    let dfg = dfg_build_function fn0 in
-    let ra = range_analyze fn0 in
-    let fn1 = fn0 with fn_blocks :=
-      MAP (ao_transform_block dfg ra targets) fn0.fn_blocks in
-    (* Phase 4: comparator iszero flip *)
-    let dfg1 = dfg_build_function fn1 in
-    ao_post_flip_cmp_function (ao_cmp_flip_function dfg1 fn1)
-End
-
-(* ===== Supply-Threaded Transform ===== *)
-
-(*
- * ao_transform_function_supply is ao_transform_function with every
- * inserted instruction's id and output variable taken from an ir_supply,
- * as Python's InstUpdater takes them from the function
- * (fn.get_next_variable()).  ao_transform_function, which names them after
- * the rewritten instruction, is kept for venomPipeline.
+ * Every inserted instruction's id and output variable is taken from an
+ * ir_supply, as Python's InstUpdater takes them from the function
+ * (fn.get_next_variable()).
  *
- * Each instruction of the main rewrite pass gets one fresh (id, var) pair
+ * Each visited instruction gets one fresh (id, var) pair
  * for an inner value and one for an inserted ISZERO, whether or not its
  * rewrite uses them.
  *)
@@ -896,30 +837,6 @@ Definition ao_alloc_fresh_def:
        s4)
 End
 
-Definition ao_transform_insts_supply_def:
-  ao_transform_insts_supply dfg ra lbl targets s (idx:num) [] = ([], s) /\
-  ao_transform_insts_supply dfg ra lbl targets s idx (inst::insts) =
-    case ao_alloc_fresh s of (fr, s1) =>
-    case ao_transform_insts_supply dfg ra lbl targets s1 (SUC idx) insts of
-      (outs, s2) =>
-        (ao_transform_inst dfg ra lbl idx targets fr inst ++ outs, s2)
-End
-
-Definition ao_transform_block_supply_def:
-  ao_transform_block_supply dfg ra targets s bb =
-    case ao_transform_insts_supply dfg ra bb.bb_label targets s 0
-           bb.bb_instructions of
-      (insts, s1) => (bb with bb_instructions := insts, s1)
-End
-
-Definition ao_transform_blocks_supply_def:
-  ao_transform_blocks_supply dfg ra targets s [] = ([], s) /\
-  ao_transform_blocks_supply dfg ra targets s (bb::bbs) =
-    case ao_transform_block_supply dfg ra targets s bb of (bb', s1) =>
-    case ao_transform_blocks_supply dfg ra targets s1 bbs of
-      (bbs', s2) => (bb' :: bbs', s2)
-End
-
 (* Name each comparator-flip ISZERO insertion from the supply. *)
 Definition ao_name_inserts_supply_def:
   ao_name_inserts_supply s [] = ([], s) /\
@@ -930,31 +847,73 @@ Definition ao_name_inserts_supply_def:
       (named, s3) => ((a, (out, iz_id, iz)) :: named, s3)
 End
 
+(* Flip the comparators of insts that qualify, each with its one use, and
+   name an inserted ISZERO from the supply. *)
 Definition ao_cmp_flip_function_supply_def:
-  ao_cmp_flip_function_supply dfg s fn =
-    let (flips, removes, inserts) = ao_cmp_flip_scan dfg (fn_insts fn) in
+  ao_cmp_flip_function_supply dfg s insts fn =
+    let (flips, removes, inserts) = ao_cmp_flip_scan dfg insts in
     if NULL flips then (fn, s)
     else
       case ao_name_inserts_supply s inserts of
         (named, s1) => (ao_cmp_flip_apply_fn flips removes named fn, s1)
 End
 
+(* The places of fn: block label, index in the block, instruction id. *)
+Definition ao_places_def:
+  ao_places fn =
+    FLAT (MAP (\bb. MAPi (\idx i. (bb.bb_label, idx, i.inst_id))
+                         bb.bb_instructions) fn.fn_blocks)
+End
+
+Definition ao_put_def:
+  ao_put id out fn =
+    fn with fn_blocks :=
+      MAP (\bb. bb with bb_instructions :=
+             FLAT (MAP (\i. if i.inst_id = id then out else [i])
+                       bb.bb_instructions)) fn.fn_blocks
+End
+
+(* A chain is usable while all but its root are still ISZERO outputs. *)
+Definition ao_live_targets_def:
+  ao_live_targets dfg targets =
+    FILTER (\(x,chn).
+      EVERY (\op. case op of
+                    Var v => (case dfg_get_def dfg v of
+                                SOME i => i.inst_opcode = ISZERO
+                              | NONE => F)
+                  | _ => F) (TL chn)) targets
+End
+
+(* The rewrite of the instruction with id id, which stood at (lbl,idx) in the
+   function received.  Its operands are resolved first; the uses and producers
+   the rules read are those of the function with that done. *)
+Definition ao_visit_def:
+  ao_visit ra targets (fn,s) (lbl,idx,id) =
+    case FIND (\i. i.inst_id = id) (fn_insts fn) of
+      NONE => (fn,s)
+    | SOME inst =>
+        case ao_alloc_fresh s of (fr,s1) =>
+        let live = ao_live_targets (dfg_build_function fn) targets in
+        let dfg = dfg_build_function
+                    (ao_put id [ao_resolve_iszero_inst live inst] fn) in
+        let out = ao_transform_inst dfg ra lbl idx live fr inst in
+          ao_cmp_flip_function_supply dfg s1 out (ao_put id out fn)
+End
+
+(*
+ * One fold over the instructions the function has after the offset step, in
+ * block-list order, each visited once; an inserted instruction is not visited.
+ * The function is carried current: whether a comparator has a single use, and
+ * whether an ISZERO chain is intact, is read from the function as the earlier
+ * visits left it.  The ranges are computed once, on the function as received.
+ *)
 Definition ao_transform_function_supply_def:
   ao_transform_function_supply s fn =
+    let ra = range_analyze fn in
     let fn0 = fn with fn_blocks :=
       MAP (\bb. bb with bb_instructions :=
         MAP ao_handle_offset_inst bb.bb_instructions) fn.fn_blocks in
     let targets = ao_compute_fn_iszero_targets fn0 in
-    let dfg = dfg_build_function fn0 in
-    let ra = range_analyze fn0 in
-    case ao_transform_blocks_supply dfg ra targets s fn0.fn_blocks of
-      (bbs, s1) =>
-        let fn1 = fn0 with fn_blocks := bbs in
-        case ao_cmp_flip_function_supply (dfg_build_function fn1) s1 fn1 of
-          (fn2, s2) => (ao_post_flip_cmp_function fn2, s2)
-End
-
-Definition ao_transform_context_def:
-  ao_transform_context ctx =
-    ctx with ctx_functions := MAP ao_transform_function ctx.ctx_functions
+    case FOLDL (ao_visit ra targets) (fn0,s) (ao_places fn0) of
+      (fn1,s1) => (ao_post_flip_cmp_function fn1, s1)
 End
