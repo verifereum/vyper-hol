@@ -1,8 +1,0 @@
-Theory algebraicOptMainBlockProofs
-Ancestors
-  venomInstructionLookup
-  list rich_list algebraicOptMainStepProofs algebraicOptMainLayoutProofs
-  algebraicOptMainEntryProofs algebraicOptCmpBlockProofs
-  algebraicOptTraceProofs algebraicOptReachabilityProofs
-  algebraicOptShapeProofs algebraicOptDefs venomExecSemantics venomWf
-  venomInst venomState stateEquiv stateFrame venomExecProps unitShapeDefs

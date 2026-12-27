@@ -1,7 +1,7 @@
 Theory algebraicOptCmpScanProofs
 Ancestors
   algebraicOptDefs dfgDefs venomInst list passSimulationDefs dfgAnalysisProps
-  venomWf venomFnInstsProofs finite_map
+  venomWf venomFnInstsProofs finite_map algebraicOptShapeProofs dfgUpdateProps
 
 Definition ao_cmp_source_def:
   ao_cmp_source dfg inst op w v after <=>
@@ -327,25 +327,16 @@ Proof
          fs[ao_post_flip_result_def]) >>
      metis_tac[]) >>
   qpat_x_assum `out = ao_transform_inst _ _ _ _ _ _ _` kall_tac
-  >- (`!xs g. EVERY (\i. ~is_comparator i.inst_opcode) xs ==>
-               ao_cmp_flip_scan g xs = ([],[],[])` by
-        (Induct >> simp[ao_cmp_flip_scan_def]) >>
-      simp[ao_cmp_flip_function_supply_def])
+  >- simp[ao_cmp_flip_function_supply_def, ao_cmp_flip_scan_noncomparator]
   >- fs[] >>
   qpat_x_assum `out = _` SUBST_ALL_TAC >>
   `inst.inst_id = id` by (imp_res_tac FIND_P >> fs[]) >>
   `resolved.inst_id = id` by simp[Abbr `resolved`, ao_resolve_iszero_inst_def] >>
   (* With distinct IDs, a use list is the instruction list filtered by its variable. *)
-  `!g h i v. dfg_get_uses (dfg_add_use g h i) v =
-     if h = v /\ ~MEM i (dfg_get_uses g v) then i::dfg_get_uses g v
-     else dfg_get_uses g v` by
-    (rpt gen_tac >> simp[dfg_add_use_def] >>
-     Cases_on `MEM i (dfg_get_uses g h)` >> Cases_on `h = v` >>
-     gvs[] >> simp[dfg_get_uses_def, FLOOKUP_UPDATE]) >>
   `!vs g i v. dfg_get_uses (dfg_add_uses g vs i) v =
      if MEM v vs /\ ~MEM i (dfg_get_uses g v) then i::dfg_get_uses g v
      else dfg_get_uses g v` by
-    (Induct >> simp[dfg_add_uses_def] >> rpt gen_tac >>
+    (Induct >> simp[dfg_add_uses_def, dfg_get_uses_add_use] >> rpt gen_tac >>
      Cases_on `h = v` >> Cases_on `MEM i (dfg_get_uses g v)` >> simp[]) >>
   `!vs g i v. dfg_get_uses (dfg_set_inst_by_id (dfg_add_defs g vs i) i) v =
               dfg_get_uses g v` by
@@ -376,9 +367,7 @@ Proof
     (Induct >> simp[] >> rw[]) >>
   `!j. fn_insts (ao_put id [j] fn) =
        MAP (\i. if i.inst_id = id then j else i) (fn_insts fn)` by
-    (simp[fn_insts_def, ao_put_def] >>
-     qspec_tac (`fn.fn_blocks`, `bbs`) >> Induct >>
-     simp[fn_insts_blocks_def, MAP_APPEND]) >>
+    simp[ao_put_fn_insts] >>
   `!j. j.inst_id = id ==> ALL_DISTINCT (fn_insts (ao_put id [j] fn))` by
     (rpt strip_tac >> irule (ISPEC ``\i : instruction. i.inst_id`` ALL_DISTINCT_MAP) >>
      `MAP (\i. i.inst_id) (MAP (\i. if i.inst_id = id then j else i) (fn_insts fn)) =
