@@ -1827,6 +1827,8 @@ Overload "ao_place_inv_ends"[local] = ``
 Overload "ao_visit_ends"[local] = ``
   \C f0 s0 ra P.
     !truthy flipped p rest g supply g' supply'.
+      wf_function f0 /\ wf_ssa f0 /\ fn_inst_wf f0 /\ all_reachable f0 /\
+      ao_ranges_sound C f0 s0 ra /\
       ao_place_inv_ends C f0 s0 truthy flipped (p::rest) g supply /\
       (!i. MEM i (fn_insts g) /\ i.inst_id = SND (SND p) ==>
          P i.inst_opcode) /\
@@ -1836,6 +1838,13 @@ Overload "ao_visit_ends"[local] = ``
       ?truthy' flipped'.
         truthy SUBSET truthy' /\ flipped SUBSET flipped' /\
         ao_place_inv_ends C f0 s0 truthy' flipped' rest g' supply'``;
+
+(* ao_visit_comparator_tracks in the ends form. *)
+Theorem ao_visit_comparator_ends:
+  !C f0 s0 ra. ao_visit_ends C f0 s0 ra is_comparator
+Proof
+  cheat
+QED
 
 (* The id-carrying member ends its chunk through the fold; the comparators'
    visits are the one hypothesis. *)
@@ -1873,8 +1882,10 @@ Proof
 QED
 
 (* Outside JNZ, ASSERT and ASSERT_UNREACHABLE a resolved operand is the operand
-   or the output of an ISZERO. *)
+   or the output of an ISZERO.  The targets are distinct by
+   ao_compute_fn_iszero_targets_distinct. *)
 Theorem ao_resolved_operand:
+  ssa_form f0 /\
   set live SUBSET set (algebraicOptDefs$ao_compute_fn_iszero_targets f0) /\
   ~MEM opc [JNZ; ASSERT; ASSERT_UNREACHABLE] ==>
   algebraicOptDefs$ao_resolve_iszero_op live opc op = op \/
