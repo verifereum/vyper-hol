@@ -18,7 +18,7 @@ Ancestors
   cfgAnalysisProps cfgDefs
   dfAnalyzeDefs
   passTransform
-  venomWfProps
+  venomWfProps gasEvents gasEventsBlockLockstep
 Libs
   BasicProvers
 
@@ -440,6 +440,37 @@ QED
 
 (* non_terminator_not_last: now in venomExecPropsTheory *)
 
+Triviality sccp_event_operands[local]:
+  !ops st s. cond_const_sound st s /\
+    (!x. MEM (Var x) ops ==> x IN FDOM s.vs_vars) ==>
+    eval_operands (MAP (const_subst_op st) ops) s = eval_operands ops s
+Proof
+  Induct >> simp[eval_operands_def] >> rpt strip_tac >>
+  `eval_operand (const_subst_op st h) s = eval_operand h s` by
+     (Cases_on `h` >> simp[const_subst_op_def, const_lookup_def] >>
+      rpt CASE_TAC >> fs[cond_const_sound_def, eval_operand_def, lookup_var_def]) >>
+  simp[]
+QED
+
+Triviality sccp_inst_events[local]:
+  cond_const_sound st s /\
+  (!x. MEM (Var x) i.inst_operands ==> x IN FDOM s.vs_vars) ==>
+  gas_events_step fuel ctx owner (sccp_inst st i) s =
+  gas_events_step fuel ctx owner i s
+Proof
+  strip_tac >> Cases_on `i.inst_opcode = INVOKE`
+  >- (simp[sccp_inst_def, gas_events_step_def, decode_invoke_def] >>
+      Cases_on `i.inst_operands` >> simp[] >>
+      `eval_operands (MAP (const_subst_op st) t) s = eval_operands t s` by
+        (irule sccp_event_operands >> fs[] >> metis_tac[]) >>
+      Cases_on `h` >> simp[const_subst_op_def, const_lookup_def] >>
+      rpt CASE_TAC >> simp[]) >>
+  Cases_on `i.inst_opcode = GAS`
+  >- simp[sccp_inst_def, gas_events_step_def] >>
+  simp[sccp_inst_def, LET_THM] >> rpt CASE_TAC >>
+  gvs[gas_events_step_def,mk_nop_inst_def]
+QED
+
 (* At a non-PHI instruction, SSA ensures that each variable read was defined
    by a strict dominator or an earlier instruction in this block. *)
 Theorem sccp_exec_block_eq:
@@ -456,7 +487,9 @@ Theorem sccp_exec_block_eq:
     (!j v. j < s.vs_inst_idx /\ MEM v (EL j bb.bb_instructions).inst_outputs ==>
            v IN FDOM s.vs_vars) /\
     lookup_block bb.bb_label f.fn_blocks = SOME bb ==>
-    exec_block fuel ctx bb s = exec_block fuel ctx (sccp_transform_block f bb) s
+    exec_block fuel ctx bb s = exec_block fuel ctx (sccp_transform_block f bb) s /\
+    (!owner. gas_events_block fuel ctx owner bb s =
+       gas_events_block fuel ctx owner (sccp_transform_block f bb) s)
 Proof
   Induct >> rpt gen_tac >> strip_tac >- fs[] >>
   qabbrev_tac `idx = s.vs_inst_idx` >>
@@ -466,21 +499,28 @@ Proof
   `bb_well_formed bb` by metis_tac[wf_function_bb_well_formed] >>
   `inst_wf inst` by
     (simp[Abbr `inst`] >> fs[fn_inst_wf_def] >> metis_tac[MEM_EL]) >>
+  `inst.inst_opcode <> PHI ==>
+      (!x. MEM (Var x) inst.inst_operands ==> x IN FDOM s.vs_vars)` by (
+    unabbrev_all_tac >>
+    mp_tac (Q.SPECL [`f`, `bb`, `s.vs_inst_idx`, `s`] operand_vars_in_fdom) >>
+    simp[] >> metis_tac[]) >>
   `step_inst fuel ctx inst' s = step_inst fuel ctx inst s` by (
     simp[Abbr `inst'`] >> IF_CASES_TAC >> simp[] >>
     Cases_on `inst.inst_opcode = PHI` >- simp[sccp_inst_phi_identity] >>
     irule sccp_inst_step_correct_cond >>
     `cond_const_sound lat.sl_vals s` by metis_tac[markerTheory.Abbrev_def] >>
-    simp[] >> unabbrev_all_tac >>
-    mp_tac (Q.SPECL [`f`, `bb`, `s.vs_inst_idx`, `s`] operand_vars_in_fdom) >>
-    simp[] >> metis_tac[]) >>
+    simp[]) >>
+  `!owner. gas_events_step fuel ctx owner inst' s = gas_events_step fuel ctx owner inst s` by (
+    simp[Abbr `inst'`] >> IF_CASES_TAC >> simp[] >>
+    Cases_on `inst.inst_opcode = PHI` >- simp[sccp_inst_phi_identity] >>
+    irule sccp_inst_events >> metis_tac[markerTheory.Abbrev_def]) >>
   `is_terminator inst'.inst_opcode = is_terminator inst.inst_opcode` by
     (simp[Abbr `inst'`] >> IF_CASES_TAC >> simp[sccp_inst_is_terminator]) >>
   `get_instruction bb idx = SOME inst /\
     get_instruction (sccp_transform_block f bb) idx = SOME inst'` by
     simp[Abbr `inst'`, Abbr `lat`, Abbr `inst`, get_instruction_def,
          sccp_transform_block_def, sccp_bt_el, sccp_bt_length] >>
-  ONCE_REWRITE_TAC[exec_block_def] >>
+  ONCE_REWRITE_TAC[exec_block_def,gas_events_block_def] >>
   `s.vs_inst_idx = idx` by simp[Abbr `idx`] >>
   simp[] >>
   Cases_on `step_inst fuel ctx inst s` >> simp[] >>
@@ -652,9 +692,15 @@ Theorem sccp_exec_block_eq_after_eval_phis:
     exec_block fuel ctx
       (analysis_block_transform sccp_bottom (sccp_df_analyze f)
         (\lat inst. [if lat.sl_executable then sccp_inst lat.sl_vals inst else inst]) bb)
-      (s_phi with vs_inst_idx := phi_prefix_length bb.bb_instructions)
+      (s_phi with vs_inst_idx := phi_prefix_length bb.bb_instructions) /\
+    (!owner. gas_events_block fuel ctx owner bb
+      (s_phi with vs_inst_idx := phi_prefix_length bb.bb_instructions) =
+      gas_events_block fuel ctx owner
+        (analysis_block_transform sccp_bottom (sccp_df_analyze f)
+          (\lat inst. [if lat.sl_executable then sccp_inst lat.sl_vals inst else inst]) bb)
+        (s_phi with vs_inst_idx := phi_prefix_length bb.bb_instructions))
 Proof
-  rpt strip_tac >>
+  rpt gen_tac >> strip_tac >>
   qabbrev_tac `idx = phi_prefix_length bb.bb_instructions` >>
   `bb_well_formed bb` by metis_tac[wf_function_bb_well_formed] >>
   `idx < LENGTH bb.bb_instructions` by simp[Abbr `idx`, phi_prefix_length_lt_wf] >>
@@ -679,7 +725,7 @@ Proof
   Cases_on `r` >> simp[result_equiv_def, state_equiv_refl, execution_equiv_refl]
 QED
 
-Triviality sccp_run_block_analysis_equiv[local]:
+Triviality sccp_run_block_analysis_eq[local]:
   !fuel ctx f bb s.
     MEM bb f.fn_blocks /\ bb.bb_label = s.vs_current_bb /\
     MEM bb.bb_label (cfg_analyze f).cfg_dfs_pre /\
@@ -689,26 +735,23 @@ Triviality sccp_run_block_analysis_equiv[local]:
       cond_const_sound
         (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label 0).sl_vals s_phi) /\
     lookup_block bb.bb_label f.fn_blocks = SOME bb ==>
-    result_equiv {}
-      (run_block fuel ctx bb s)
-      (run_block fuel ctx
-        (analysis_block_transform sccp_bottom (sccp_df_analyze f)
-          (\lat inst. [if lat.sl_executable then sccp_inst lat.sl_vals inst else inst]) bb) s)
+    run_block fuel ctx bb s = run_block fuel ctx (sccp_transform_block f bb) s /\
+    (!owner.
+      (case eval_phis s bb.bb_instructions of
+         OK p => gas_events_block fuel ctx owner bb
+                   (p with vs_inst_idx := phi_prefix_length bb.bb_instructions)
+       | _ => []) =
+      (case eval_phis s (sccp_transform_block f bb).bb_instructions of
+         OK p => gas_events_block fuel ctx owner (sccp_transform_block f bb)
+                   (p with vs_inst_idx := phi_prefix_length
+                      (sccp_transform_block f bb).bb_instructions)
+       | _ => []))
 Proof
-  rpt strip_tac >>
-  qabbrev_tac `abt_bb = analysis_block_transform sccp_bottom
-    (sccp_df_analyze f) (\lat inst. [if lat.sl_executable then sccp_inst lat.sl_vals inst else inst]) bb` >>
-  match_mp_tac (Q.SPECL [`{}`, `fuel`, `ctx`, `bb`, `abt_bb`, `s`]
-    run_block_lift_result_equiv) >>
-  simp[Abbr `abt_bb`, sccp_analysis_block_phi_prefix_length,
-       sccp_analysis_block_eval_phis] >>
-  rpt strip_tac >>
-  mp_tac (Q.SPECL [`fuel`, `ctx`, `f`, `bb`, `s`, `s_phi`]
-    sccp_exec_block_eq_after_eval_phis) >>
-  impl_tac >- simp[] >>
-  strip_tac >>
-  pop_assum SUBST1_TAC >>
-  simp[result_equiv_refl_local]
+  rpt gen_tac >> strip_tac >>
+  simp[run_block_def, sccp_transform_block_def,
+       sccp_analysis_block_phi_prefix_length, sccp_analysis_block_eval_phis] >>
+  DISJ_CASES_TAC (Q.SPECL [`s`, `bb.bb_instructions`] eval_phis_ok_or_error_defs) >>
+  gvs[] >> irule sccp_exec_block_eq_after_eval_phis >> metis_tac[]
 QED
 
 Triviality sccp_run_block_ctx_change[local]:
@@ -757,8 +800,8 @@ Proof
     (irule MEM_lookup_block >> fs[wf_function_def, fn_labels_def]) >>
   `result_equiv {} (run_block fuel ctx bb s)
     (run_block fuel ctx (sccp_transform_block f bb) s)` by (
-    simp[sccp_transform_block_def] >>
-    irule sccp_run_block_analysis_equiv >> metis_tac[]) >>
+    drule_all_then strip_assume_tac sccp_run_block_analysis_eq >>
+    simp[result_equiv_refl_local]) >>
   `result_equiv {} (run_block fuel ctx (sccp_transform_block f bb) s)
     (run_block fuel (sccp_context ctx) (sccp_transform_block f bb) s)` by
     (irule sccp_run_block_ctx_change >> simp[]) >>
@@ -1378,6 +1421,40 @@ QED
 
 (* Main theorem: result_equiv {} at every fuel, unconditionally.
    Key improvement: no Error∨ escape, enabling direct pass_correct. *)
+Triviality sccp_block_successor[local]:
+  wf_function f /\ wf_ssa f /\ fn_inst_wf f /\
+  MEM bb f.fn_blocks /\ bb.bb_label = s.vs_current_bb /\
+  lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
+  strict_dom_vars_defined f s /\ s.vs_inst_idx = 0 /\
+  fn_reachable f s.vs_current_bb /\ run_block fuel ctx bb s = OK s' /\
+  ~s'.vs_halted ==>
+  s'.vs_inst_idx = 0 /\ strict_dom_vars_defined f s' /\
+  fn_reachable f s'.vs_current_bb
+Proof
+  strip_tac >>
+  `bb_well_formed bb` by metis_tac[wf_function_bb_well_formed] >>
+  `EVERY inst_wf bb.bb_instructions` by
+    (fs[fn_inst_wf_def] >> simp[EVERY_MEM] >> metis_tac[]) >>
+  `s'.vs_inst_idx = 0` by metis_tac[run_block_OK_inst_idx_0] >>
+  `strict_dom_vars_defined f s'` by (
+    mp_tac (Q.SPECL [`f`, `bb`, `s`, `s'`, `fuel`, `ctx`]
+      strict_dom_vars_defined_preserved_run_block) >>
+    (impl_tac >- fs[wf_ssa_def]) >> simp[]) >>
+  `MEM s'.vs_current_bb (bb_succs bb)` by (
+    mp_tac (Q.SPECL [`fuel`, `ctx`, `bb`, `s`, `s'`]
+      run_block_current_bb_in_succs) >>
+    simp[] >> disch_then irule >>
+    fs[bb_well_formed_def] >>
+    rpt strip_tac >>
+    `i = PRE (LENGTH bb.bb_instructions)` by
+      (qpat_x_assum `!i. _ /\ is_terminator _ ==> _` irule >> simp[]) >>
+    decide_tac) >>
+  `fn_reachable f s'.vs_current_bb` by (
+    irule fn_reachable_step >> qexists_tac `s.vs_current_bb` >> simp[] >>
+    simp[fn_cfg_edge_def] >> qexists_tac `bb` >> simp[]) >>
+  simp[]
+QED
+
 Theorem sccp_run_blocks_equiv:
   !fuel ctx.
     venom_wf ctx /\
@@ -1486,23 +1563,7 @@ Proof
     Cases_on `s'.vs_halted` >> simp[]
     >- simp[result_equiv_def, execution_equiv_refl]
     >>
-    `s'.vs_inst_idx = 0` by metis_tac[run_block_OK_inst_idx_0] >>
-    `strict_dom_vars_defined f s'` by (
-      mp_tac (Q.SPECL [`f`, `bb`, `s`, `s'`, `fuel`, `ctx`]
-        strict_dom_vars_defined_preserved_run_block) >>
-      (impl_tac >- fs[wf_ssa_def]) >> simp[]) >>
-    `MEM s'.vs_current_bb (bb_succs bb)` by (
-      mp_tac (Q.SPECL [`fuel`, `ctx`, `bb`, `s`, `s'`]
-        run_block_current_bb_in_succs) >>
-      simp[] >> disch_then irule >>
-      fs[bb_well_formed_def] >>
-      rpt strip_tac >>
-      `i = PRE (LENGTH bb.bb_instructions)` by
-        (qpat_x_assum `!i. _ /\ is_terminator _ ==> _` irule >> simp[]) >>
-      decide_tac) >>
-    `fn_reachable f s'.vs_current_bb` by (
-      irule fn_reachable_step >> qexists_tac `s.vs_current_bb` >> simp[] >>
-      simp[fn_cfg_edge_def] >> qexists_tac `bb` >> simp[]) >>
+    drule_all_then strip_assume_tac sccp_block_successor >>
     qpat_assum `!f' s'. MEM f' ctx.ctx_functions /\ s'.vs_inst_idx = 0 /\
       strict_dom_vars_defined f' s' /\ _ ==> _`
       (qspecl_then [`f`, `s'`] irule) >> simp[] >>
@@ -1553,8 +1614,8 @@ Proof
   `result_equiv {} (run_block fuel ctx bb s) (run_block fuel ctx bt_bb s)` by
     (Cases_on `sccp_function f` >>
      simp[Abbr `bt_bb`, result_equiv_refl_local] >>
-     simp[sccp_transform_block_def] >>
-     irule sccp_run_block_analysis_equiv >> simp[]) >>
+     mp_tac (Q.SPECL [`fuel`,`ctx`,`f`,`bb`,`s`] sccp_run_block_analysis_eq) >>
+     impl_tac >- fs[] >> strip_tac >> simp[result_equiv_refl_local]) >>
   Cases_on `run_block fuel ctx bb s` >>
   Cases_on `run_block fuel ctx bt_bb s` >>
   fs[result_equiv_def]
@@ -1585,6 +1646,57 @@ Proof
     qexists_tac `s` >> simp[] >>
     metis_tac[])
   >> simp[result_equiv_def, execution_equiv_refl]
+QED
+
+Theorem sccp_function_events:
+  wf_function f /\ wf_ssa f /\ fn_inst_wf f /\
+  sccp_function f = SOME g /\ s.vs_inst_idx = 0 /\
+  FDOM s.vs_vars = {} /\ fn_entry_label f = SOME s.vs_current_bb ==>
+  gas_events_blocks fuel ctx g s = gas_events_blocks fuel ctx f s
+Proof
+  strip_tac >>
+  `sccp_fn f = g` by simp[sccp_fn_def] >>
+  mp_tac (Q.INST [`R` |-> `\u v. u = v /\ u.vs_inst_idx = 0 /\
+      strict_dom_vars_defined f u /\ fn_reachable f u.vs_current_bb /\
+      (?entry. fn_entry_label f = SOME entry.vs_current_bb /\
+       FDOM entry.vs_vars = {} /\
+       RTC (\a b. ?bb steps. lookup_block a.vs_current_bb f.fn_blocks = SOME bb /\
+           run_block steps ctx bb a = OK b /\ ~b.vs_halted) entry u)`,
+      `f'` |-> `g`, `X` |-> `ctx`, `X'` |-> `ctx`]
+      gas_events_blocks_block_lockstep) >>
+  simp_tac bool_ss [] >> impl_tac >-
+    (conj_tac >- metis_tac[sccp_function_fn_name] >>
+     rpt gen_tac >> strip_tac >> gvs[] >>
+     rename1 `strict_dom_vars_defined f v` >>
+     Cases_on `lookup_block v.vs_current_bb f.fn_blocks`
+     >- metis_tac[lookup_block_sccp_fn_none] >>
+     rename1 `_ = SOME bb` >>
+     `lookup_block v.vs_current_bb (sccp_fn f).fn_blocks = SOME (sccp_transform_block f bb)`
+       by (drule lookup_block_sccp_fn_some >> simp[]) >>
+     `MEM bb f.fn_blocks /\ bb.bb_label = v.vs_current_bb`
+       by metis_tac[lookup_block_MEM,lookup_block_label] >>
+     `MEM bb.bb_label (cfg_analyze f).cfg_dfs_pre`
+       by metis_tac[fn_reachable_in_dfs_pre] >>
+     `sccp_state_agrees f v` by metis_tac[sccp_state_agrees_trace] >>
+     `!p. eval_phis v bb.bb_instructions = OK p ==>
+       cond_const_sound (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label 0).sl_vals p`
+       by (fs[sccp_state_agrees_def,sccp_lattice_agrees_def] >>
+           metis_tac[sccp_agree_cond_const]) >>
+     mp_tac (Q.SPECL [`n`,`ctx`,`f`,`bb`,`v`] sccp_run_block_analysis_eq) >>
+     impl_tac >- fs[] >> strip_tac >>
+     simp[] >>
+     Cases_on `run_block n ctx (sccp_transform_block f bb) v` >> simp[] >>
+     rpt strip_tac >>
+     `run_block n ctx bb v = OK v'` by metis_tac[] >>
+     drule_all_then strip_assume_tac sccp_block_successor >> simp[] >>
+     qexists_tac `entry` >> simp[] >> irule (cj 2 relationTheory.RTC_RULES_RIGHT1) >>
+     simp[] >> qexists_tac `v` >> simp[] >> metis_tac[]) >>
+  disch_then (qspecl_then [`fuel`,`s`] mp_tac) >>
+  simp[] >> impl_tac >-
+    (rpt conj_tac >- metis_tac[callee_entry_preconditions]
+     >- metis_tac[callee_entry_preconditions] >>
+     qexists_tac `s` >> simp[relationTheory.RTC_REFL]) >>
+  simp[]
 QED
 
 Theorem entry_block_sccp_fn_none:

@@ -440,7 +440,7 @@ Proof
                strict_dom_vars_defined_eval_phis,eval_phis_preserves_current_bb]) >>
   `exec_block fuel X (sccp_transform_block f bb) v = exec_block fuel X bb v` by
     (sym_tac >> simp[sccp_transform_block_def,Abbr `v`,Abbr `idx`] >>
-     irule sccp_exec_block_eq_after_eval_phis >> simp[] >>
+     irule (cj 1 sccp_exec_block_eq_after_eval_phis) >> simp[] >>
      fs[sccp_lattice_agrees_def] >> metis_tac[sccp_agree_cond_const]) >>
   simp[] >> irule LIST_REL_APPEND_suff >> conj_tac
   >- (irule sccp_trace_block_align >> simp[Abbr `v`] >>

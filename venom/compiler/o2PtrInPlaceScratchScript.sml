@@ -360,7 +360,20 @@ Theorem guard_of_stop_transfer:
   ~decode_stop G' tn' fn' t ==>
   ~decode_stop G tn fn s
 Proof
-  cheat
+  strip_tac >> CCONTR_TAC >> fs[] >>
+  drule_then assume_tac frame_reachable_while_unrestricted >>
+  `ALL_DISTINCT (fn_labels fn)` by
+    metis_tac[frame_reachable_functions_member, EVERY_MEM, wf_function_def] >>
+  `active_inst fn i s` by metis_tac[o1ContractSimplifyCfgSrcFrameTheory.scfg_frame_reachable_active] >>
+  `?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+        get_instruction bb s.vs_inst_idx = SOME i` by
+    metis_tac[active_inst_lookup_distinct, optionTheory.SOME_11] >>
+  fs[get_instruction_def, AllCaseEqs()] >>
+  fs[stop_transfer_prefix_def] >>
+  qpat_x_assum `~decode_stop G' tn' fn' t` mp_tac >> simp[] >>
+  first_x_assum irule >> simp[] >>
+  qexistsl_tac [`G`,`PG`,`PG'`,`bb`,`fn`,`i`,`j`,`s.vs_inst_idx`,`s`,`stk`,`stk'`,`tn`] >>
+  simp[]
 QED
 
 (* Owed.  The guard clause of ip_steps_ok, by contraposition from
@@ -377,9 +390,10 @@ Theorem ip_guard_of_stop_transfer:
   active_inst fn' inst' s /\ ~decode_stop G tn fn' s ==>
   ~decode_stop G tn fn s
 Proof
-  strip_tac >> CCONTR_TAC >> fs[] >>
+  strip_tac >>
   drule_then assume_tac frame_reachable_while_unrestricted >>
-  drule_all ip_pair_at_source >> disch_then strip_assume_tac >> fs[ip_pair_def] >>
+  drule_all ip_pair_at_source >> disch_then strip_assume_tac >>
+  fs[ip_pair_def] >>
   drule_all ip_active >> strip_tac >>
   `ALL_DISTINCT (fn_labels fn)` by
     metis_tac[frame_reachable_functions_member, EVERY_MEM, wf_function_def] >>
@@ -389,11 +403,7 @@ Proof
         get_instruction bb s.vs_inst_idx = SOME i` by
     metis_tac[active_inst_lookup_distinct, optionTheory.SOME_11] >>
   fs[get_instruction_def, AllCaseEqs()] >>
-  fs[stop_transfer_prefix_def] >>
-  qpat_x_assum `~decode_stop G tn fn' s` mp_tac >> simp[] >>
-  first_x_assum irule >> simp[ip_pair_def] >>
-  qexistsl_tac [`PG`,`bb`,`fn`,`inst`,`inst'`,`s.vs_inst_idx`,`stk`,`stk'`] >>
-  simp[]
+  metis_tac[guard_of_stop_transfer,ip_pair_def]
 QED
 
 Theorem ip_phi_agreement[local]:

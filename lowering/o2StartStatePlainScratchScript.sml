@@ -13,7 +13,7 @@
  *)
 Theory o2StartStatePlainScratch
 Ancestors
-  o2SeedRowsScratch o2StaticWalkBudget o2EntryProjectionScratch o2IdleFwdTexts
+  o2SeedRowsScratch o2StaticWalkBudget o2EntryProjection o2IdleFwdTexts
   o2CompileEntry o2PolicySpec compileUnit vyperTypeContract vyperCompiler
   immSectionDead e2eEntry callRawVariant functionInlinerContract o1PassContract
   lowerDloadDefs staticLayoutDefs stackPlanGen codegen fcgDefs irSupply

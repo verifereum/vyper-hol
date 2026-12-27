@@ -13,6 +13,7 @@ Ancestors
   o2GasProducerScratch[qualified,ignore_grammar]
   o2GasMaskProjectionScratch[qualified,ignore_grammar]
   o2StoppedSelectionScratch[qualified,ignore_grammar]
+  gasFocusWalkInventoryReplay[qualified,ignore_grammar]
   o2SourceCutClausesScratch[qualified,ignore_grammar]
   gasReadingsMaskScratch
   o2IdleFwdDriver o2IdleFwdTexts o2CompileEntry e2eModsDefs e2eDefs e2eEntry
@@ -116,6 +117,68 @@ val before_stop =
     val _ = length (mk_set names) = length names orelse
       raise Fail "one name at two types"
   in list_mk_exists (bound, all) end;
+
+(* That text's inventory, and for a raw that fits its slots the two clauses it
+   concludes: raw fits raw_slots, and the oracle agrees at the stop. *)
+val (inventory, raw_fits, raw_ahead) =
+  let
+    val (inventory, rest) = dest_conj (snd (strip_exists selection_concl))
+    val (raw_fits, raw_ahead) = last (strip_conj rest)
+      |> dest_forall |> snd |> dest_imp |> snd |> dest_conj
+  in (inventory, raw_fits, raw_ahead) end;
+
+(* What O1's focus_stopped_filling_replay_for concludes, at the O2 walk: DFT's
+   input is 58.  replay_filled has an oracle for the runs at 58 and 59 and the
+   lowered fact at 60, without O1's two clauses on visited states.
+   replay_trace is the joint trace of the run that is not static. *)
+val (replay_filled, replay_trace) =
+  let
+    val (filled, stopped) =
+      case gasFocusWalkInventoryReplayTheory.focus_stopped_filling_replay_for
+           |> concl |> dest_imp |> snd |> strip_disj of
+        [filled, _, stopped] => (filled, stopped)
+      | _ => raise Fail "three arms expected"
+    val (orc, clauses) = dest_exists filled
+    val kept = case strip_conj clauses of
+        [at_dft, at_cfg, _, _, lowered] => list_mk_conj [at_dft, at_cfg, lowered]
+      | _ => raise Fail "five clauses expected"
+    val trace = case strip_conj stopped of
+        [_, trace, _] => trace
+      | _ => raise Fail "three clauses expected"
+    val walk = [``7n`` |-> ``58n``, ``8n`` |-> ``59n``, ``9n`` |-> ``60n``]
+    val shape = [
+      ``o1_pipeline_spec`` |-> ``o2_pipeline_spec``,
+      ``o1_fn_passes`` |-> ``o2_fn_passes``,
+      ``o1_walk_view rpolicy`` |->
+        ``\k. walk_view_at ShapeO2 o2_fn_row_djmp_inv rpolicy (SUC k)
+                (DROP (SUC k) o2_fn_passes)``,
+      ``o1_ctx_shape`` |-> ``o1_ctx_shape_at ShapeO2``,
+      ``o1_fn_row`` |-> ``o2_fn_row_djmp_inv``,
+      ``code_end_offset_ok`` |-> ``code_end_offset_ok_at ShapeO2``]
+    val _ = List.all (fn {redex,...} => can (find_term (aconv redex)) trace) shape
+      orelse raise Fail "an O1 constant was not found"
+  in
+    (mk_exists (orc, subst walk kept),
+     trace |> subst (walk @ shape) |> QCONV (DEPTH_CONV BETA_CONV) |> concl |> rhs)
+  end;
+
+val replay_start = ``vs0 with vs_gas_readings := raw ++ [0w]``;
+
+(* The replay of one filling raw ++ [0w] at a call that is not static, from the
+   selection's inventory.  The walk's stages are asked because replay_trace
+   speaks of the unit's walk. *)
+Theorem gas_stopped_replay_own_at:
+  ^(gen_all ``
+  ^stages /\ ^selection_hyps /\ ~vs0.vs_call_ctx.cc_static /\
+  ^inventory /\ ^raw_fits /\ ^raw_ahead /\ fill g = raw ++ [0w] /\
+  (?fr. terminates (run_context fr (stage 58) (^replay_start))) ==>
+  ^replay_filled \/
+  (^replay_trace /\
+   !fuel. terminates (run_context fuel (stage 58) (^replay_start)) ==>
+          ?u. run_context fuel (stage 58) (^replay_start) = Abort ExHalt_abort u)``)
+Proof
+  cheat
+QED
 
 (* The code's side.  The run of the code is one, so tev and slots are chosen
    before the readings; a slot is NONE where the code no longer reads the gas.
@@ -1122,4 +1185,46 @@ Proof
       simp_tac bool_ss [Abbr `filled`, Abbr `kept`] >>
       rpt strip_tac >> (first_assum ACCEPT_TAC ORELSE asm_rewrite_tac[])) >>
   disch_then ACCEPT_TAC
+QED
+
+(* What gas_stopped_replay_own_at concludes, for a list rds of readings at 58. *)
+val replay_result = gas_stopped_replay_own_at
+  |> concl |> strip_forall |> snd |> dest_imp |> snd
+  |> subst [``raw ++ [0w:bytes32]`` |-> ``rds:bytes32 list``];
+
+val source_start = ``vs0 with <|vs_gas_readings := rs; vs_fmp := fmp;
+                                vs_initial_fmp := fmp|>``;
+
+(* The walk at a call that is not static, with the source's readings rs tied to
+   the readings rds at 58: rds is rs without the deleted events' readings.  The
+   replay is asked only where the run at 58 ends.  Either the unit is simulated
+   with its revert bytes, or replay_trace holds and every run of the source that
+   ends is an exceptional halt. *)
+Theorem o2_walk_tied_readings_sim:
+  ^(gen_all ``
+  ^premises /\ ^stages /\ ~vs0.vs_call_ctx.cc_static /\ dead_wf D /\
+  raw_unit_memory_ok unit.cu_context (^source_start) /\
+  ptr_discipline F 0 unit.cu_context (^source_start) /\
+  taint_within F D unit.cu_context (^source_start) /\
+  mem_inv dload_offset_ok unit.cu_context (^source_start) /\
+  mem_inv dload_headroom_ok unit.cu_context (^source_start) /\
+  (!fuel name fn lbl.
+     (stage 0).ctx_entry = SOME name /\
+     lookup_function name (stage 0).ctx_functions = SOME fn /\
+     fn_entry_label fn = SOME lbl ==>
+     gas_event_pad ^deleted
+       ^(events ``fuel:num`` ``(stage:num -> venom_context) 0`` ``fn:ir_function``
+           source_start ``lbl:string``) rs rds) /\
+  ((?fr. terminates (run_context fr (stage 58) (vs0 with vs_gas_readings := rds))) ==>
+   ^replay_result) ==>
+  (ctx_sim D unit.cu_context out.po_unit.cu_context (^source_start) vs0 /\
+   !fuel fuel' post tpost.
+     run_context fuel unit.cu_context (^source_start) = Abort Revert_abort post /\
+     run_context fuel' out.po_unit.cu_context vs0 = Abort Revert_abort tpost ==>
+     tpost.vs_returndata = post.vs_returndata) \/
+  (^replay_trace /\
+   !n. terminates (run_context n unit.cu_context (^source_start)) ==>
+       ?u. run_context n unit.cu_context (^source_start) = Abort ExHalt_abort u)``)
+Proof
+  cheat
 QED

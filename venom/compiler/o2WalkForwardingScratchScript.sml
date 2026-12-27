@@ -2062,7 +2062,10 @@ Proof
   drule o2_pair_global_reserved >> strip_tac >>
   drule_all o2_pair_inline_ptr_ok >> strip_tac >>
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-  >- (rpt gen_tac >> strip_tac >> drule_all o2_pair_src_run >> simp[])
+  >- (rpt gen_tac >> strip_tac >>
+      qpat_assum `EVERY (\fn. EVERY _ _ /\ _) _`
+        (strip_assume_tac o SIMP_RULE bool_ss [listTheory.EVERY_CONJ]) >>
+      drule_all o2_pair_src_run >> simp[])
   >> rpt strip_tac >> drule_all o2_pair_inst_count_le >> strip_tac >>
   res_tac >> decide_tac
 QED
