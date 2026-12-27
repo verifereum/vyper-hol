@@ -181,3 +181,13 @@ Theorem call_external_readings_bounded:
 Proof
   cheat
 QED
+
+(* The same count bound for the constructor run of a deployment. *)
+Theorem load_contract_readings_bounded:
+  !os am tx mods exps. ?n. !gobs.
+    n <= LENGTH gobs ==>
+    load_contract (SOME os) gobs am tx mods exps <>
+      INR (Error (RuntimeError "msg.gas: no gas reading"))
+Proof
+  cheat
+QED
