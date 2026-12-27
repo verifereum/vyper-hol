@@ -70,11 +70,15 @@ End
 (* What a visit puts before the image, and the ISZERO a flip puts before an
    ASSERT.  It defines one variable new to the function, and may read a name of
    D unless its opcode is pointer-preserving: a later flip can turn an inserted
-   ISZERO into a copy. *)
+   ISZERO into a copy.  The opcodes excluded are the ones
+   restore_window_geometry_insert lists. *)
 Definition ao_inserted_def:
   ao_inserted fn (D:string set) j <=>
     j.inst_id NOTIN set (fn_ir_inst_ids fn) /\
     (?u. j.inst_outputs = [u] /\ u NOTIN set (fn_ir_vars fn)) /\
+    ~MEM j.inst_opcode
+      [DALLOCA; CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2;
+       INVOKE; RET; DRET; RETFMP; SETFMP; GETFMP; MEMTOP; JMP; JNZ; DJMP] /\
     (is_pointer_preserving_op j.inst_opcode ==>
      !w. w IN D ==> ~MEM (Var w) j.inst_operands)
 End
@@ -138,6 +142,20 @@ Proof
   cheat
 QED
 
+(* The opcodes restore_window_geometry_insert lists, but for JMP, JNZ and DJMP,
+   which have their own branch there: an image that has one took it from its
+   source.  At the visit the giver is ao_transform_inst_protected_origin with
+   these opcodes in its list, for every h; no other step makes one. *)
+Theorem ao_image_window_opcode:
+  inst_wf i /\ ao_image fn D i j /\
+  MEM j.inst_opcode
+    [DALLOCA; CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2;
+     INVOKE; RET; DRET; RETFMP; SETFMP; GETFMP; MEMTOP] ==>
+  i.inst_opcode = j.inst_opcode
+Proof
+  cheat
+QED
+
 (* The pass as the fold of ao_visit.  The part on positions says of ao_pairing
    what the alignment of a pass that only inserts says of its pairing
    (rta_transform_function_partition_alignment): the two ends, and that an
@@ -146,7 +164,7 @@ QED
    ao_transform_function_o2_restore_discipline's hypotheses, its row at the
    position for ssa_form, and its input window for the DALLOCA of v. *)
 Theorem ao_position_alignment:
-  wf_function fn /\ ssa_form fn /\ (?P. o2_ptr_ok P fn) /\
+  wf_function fn /\ fn_inst_wf fn /\ ssa_form fn /\ (?P. o2_ptr_ok P fn) /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
   ^window_names /\ ao_comparator_arm_aligned D fn /\
   g = FST (ao_transform_function_supply s fn) ==>
