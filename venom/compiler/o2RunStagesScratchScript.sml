@@ -2405,7 +2405,48 @@ Theorem ao_frame_source_prefix:
   wf_function f /\ frame_reach C f s0 i t ==>
   !m. ?n k. m <= k /\ ao_source_prefix C f s0 n k F t
 Proof
-  cheat
+  qsuff_tac
+    `!C f s0 i t. frame_reach C f s0 i t ==> wf_function f ==>
+       !m. ?n k. m <= k /\ ao_source_prefix C f s0 n k F t`
+  >- metis_tac[] >>
+  ho_match_mp_tac frame_reach_strongind >> rpt conj_tac >> rpt strip_tac
+  >- (fs[enters_block_def] >>
+      qexistsl_tac [`SUC m`, `m`] >>
+      simp[] >>
+      irule (cj 2 algebraicOptReachabilityProofsTheory.ao_source_prefix_rules) >>
+      metis_tac[cj 1 algebraicOptReachabilityProofsTheory.ao_source_prefix_rules])
+  >- (rename1 `step_inst fuel C i s = OK u` >>
+      qpat_x_assum `wf_function _ ==> _` drule >>
+      disch_then (qspec_then `MAX fuel m` strip_assume_tac) >>
+      drule frame_reach_active >> strip_tac >>
+      fs[wf_function_def] >>
+      drule_all lowerDloadPtrRawReachableTheory.active_inst_block_lookup >>
+      strip_tac >>
+      `step_inst k C i s = OK u` by
+        (sg `terminates (step_inst fuel C i s)` >- simp[terminates_def] >>
+         drule step_inst_terminates_mono >> fs[arithmeticTheory.MAX_LE]) >>
+      qexistsl_tac [`n`, `k`] >>
+      conj_tac >- (fs[arithmeticTheory.MAX_LE] >> decide_tac) >>
+      irule (cj 3 algebraicOptReachabilityProofsTheory.ao_source_prefix_rules) >>
+      metis_tac[])
+  >- (rename1 `step_inst fuel C i s = OK u` >>
+      qpat_x_assum `wf_function _ ==> _` drule >>
+      disch_then (qspec_then `MAX fuel (SUC m)` strip_assume_tac) >>
+      drule frame_reach_active >> strip_tac >>
+      fs[enters_block_def, wf_function_def] >>
+      drule_all lowerDloadPtrRawReachableTheory.active_inst_block_lookup >>
+      strip_tac >>
+      Cases_on `k` >> fs[] >>
+      rename1 `fuel <= SUC k` >>
+      `step_inst (SUC k) C i s = OK u` by
+        (sg `terminates (step_inst fuel C i s)` >- simp[terminates_def] >>
+         drule step_inst_terminates_mono >> fs[arithmeticTheory.MAX_LE]) >>
+      `ao_source_prefix C f s0 n (SUC k) T u` by
+        (irule (cj 4 algebraicOptReachabilityProofsTheory.ao_source_prefix_rules) >>
+         metis_tac[]) >>
+      qexistsl_tac [`n`, `k`] >> simp[] >> gvs[] >>
+      irule (cj 2 algebraicOptReachabilityProofsTheory.ao_source_prefix_rules) >>
+      metis_tac[])
 QED
 
 (* The PHIs of the block a frame's run enters next have their values. *)
@@ -2416,7 +2457,11 @@ Theorem ao_source_phis_defined:
   ~s'.vs_halted /\ lookup_block s'.vs_current_bb f.fn_blocks = SOME bb ==>
   ?p. eval_phis s' bb.bb_instructions = OK p
 Proof
-  cheat
+  strip_tac >>
+  drule o1ContractSueTheory.sue_frame_reach_defined >>
+  disch_then strip_assume_tac >>
+  irule ru_phi_source_success >>
+  metis_tac[]
 QED
 
 (* The output of an instruction outside this list is never a stale word and
