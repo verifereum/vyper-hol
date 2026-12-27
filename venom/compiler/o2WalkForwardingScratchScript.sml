@@ -288,11 +288,11 @@ Proof
 QED
 
 (* CITED from the same lane (its preflight theory, proof suspended), stated
-   against main's three-argument ricf_try_forward (the lane's trial form also
-   takes a rule and the function).  fn0 is the function at the start of the
-   pass's rounds, fn the current one. *)
+   over the current ricf_try_forward.  live is the function the block rule
+   reads.  fn0 is the function at the start of the pass's rounds, fn the
+   current one. *)
 Theorem ricf_forwarded_source_tracked:
-  ricf_try_forward ctx bb i = SOME (svo, sites) /\
+  ricf_try_forward rule ctx live bb i = SOME (SOME (svo, sites)) /\
   MEM bb fn.fn_blocks /\ i < LENGTH bb.bb_instructions /\
   ctx.icf_dfg = dfg_build_function fn /\
   ctx.icf_multi_defined = icf_multi_defined_vars fn0 /\
