@@ -2100,8 +2100,10 @@ Proof
   >- (gvs[o2_label_positions_ok_def,AllCaseEqs()] >>
       gvs[inst_wf_def] >>
       qpat_x_assum `!op. _ ==> IS_SOME (eval_operand op s)` mp_tac >>
-      simp[step_inst_non_invoke,step_inst_base_def,exec_pure2_def,eval_operand_def,AllCaseEqs(), DISJ_IMP_THM, FORALL_AND_THM] >>
-      gvs[optionTheory.IS_SOME_EXISTS,LENGTH_EQ_NUM_compute] >> strip_tac >> simp[]) >>
+      simp[DISJ_IMP_THM,FORALL_AND_THM] >> strip_tac >>
+      gvs[optionTheory.IS_SOME_EXISTS,LENGTH_EQ_NUM_compute] >>
+      simp[step_inst_non_invoke] >>
+      simp[step_inst_base_def] >> simp[exec_pure2_def]) >>
   Cases_on `i.inst_opcode = CODECOPY /\ ?dst l sz. i.inst_operands = [dst; Label l; sz]`
   >- (irule codecopy_label_noerror >> simp[] >> metis_tac[]) >>
   irule requestCutPrimitiveReadyTheory.cover_noninvoke_noerror >> simp[] >>
