@@ -4519,7 +4519,7 @@ Theorem compile_expr_word_kind_eq_from_dispatch:
       ^(dispatch_claim ``compile_type_builtin_dispatch cenv ann ty tb ret_ty args cs``
                         type_builtin_expr)))
 Proof
-  simp_tac bool_ss [] >> strip_tac >>
+  BETA_TAC >> REWRITE_TAC [] >> strip_tac >>
   (ho_match_mp_tac compile_expr_ind >> rpt conj_tac)
   >- (rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
       qpat_assum `!ce (ct:type) (e:expr) (cs:compile_state) (v:vyper_value)
