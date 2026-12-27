@@ -3,6 +3,7 @@ Ancestors
   venomFnScheduleRunner venomPassDispatcherProps venomPassDispatcher
   venomPassSchedule venomInst concretizeSuffixMetadataDirect
   concretizeSuffixMetadataCFG list
+  algebraicOptSsaCmpProofs
 
 val o2_static_layout_suffix = EVAL ``DROP 37 o2_fn_passes``;
 
@@ -70,7 +71,41 @@ Triviality o2_static_layout_suffix_step:
   out.fpo_function.fn_eom = fn.fn_eom /\
   out.fpo_function.fn_mems_used = fn.fn_mems_used
 Proof
-  cheat
+  simp[o2_static_layout_suffix] >> strip_tac >>
+  gvs[fn_pass_effects_hold_def, fn_static_layout_effect_holds_def,
+      fn_pass_static_layout_effect_def, fn_static_layout_eq_def, fn_pass_tag_def,
+      execute_configured_fn_pass_def, fn_pass_output_def, AllCaseEqs(),
+      dft_fn_mems_used,
+      phiTransformTheory.transform_function_def,
+      sccpDefsTheory.sccp_function_def,
+      passTransformTheory.analysis_function_transform_def,
+      passTransformTheory.function_map_transform_def,
+      branchOptDefsTheory.branch_opt_function_supply_def,
+      affineFoldingDefsTheory.af_transform_function_def,
+      assertCombinerDefsTheory.ac_transform_function_def,
+      algebraicOptDefsTheory.ao_transform_function_supply_def,
+      algebraicOptDefsTheory.ao_post_flip_cmp_function_def,
+      fmpPruneDefsTheory.fmp_prune_function_def,
+      fmpPruneDefsTheory.fmp_prune_delete_def,
+      assignElimDefsTheory.assign_elim_function_def,
+      cse_mems_used, remove_unused_mems_used]
+  >~ [`fmp_lower_function_with_restores _ _ _ = SOME _`]
+  >- metis_tac[fmp_lower_function_with_restores_mems_used]
+  >~ [`make_ssa_current_fn _ _ = _`]
+  >- metis_tac[make_ssa_current_fn_mems_used]
+  >~ [`simplify_cfg_fn_with_labels _ = _`]
+  >- metis_tac[simplify_cfg_fn_with_labels_mems_used]
+  >~ [`mmTransformSupply$transform_function_supply _ _ = _`]
+  >- (drule mm_transform_function_supply_blocks >> simp[ir_function_component_equality])
+  >~ [`loadElimDefs$load_elim_function_supplied _ _ = _`]
+  >- (drule load_elim_supplied_blocks_only >> simp[ir_function_component_equality])
+  >~ [`sue_expand_function_supply _ _ = _`]
+  >- metis_tac[sue_expand_function_supply_mems_used]
+  >~ [`cfg_norm_function_supply _ _ = SOME _`]
+  >- metis_tac[cfg_norm_function_supply_mems_used]
+  >~ [`FOLDL (ao_visit _ _) _ _ = _`]
+  >- (drule ao_visit_fold_fields >> strip_tac >> gvs[])
+  >> Cases_on `fn.fn_blocks` >> gvs[]
 QED
 
 Triviality o2_static_layout_suffix_fold:
