@@ -781,7 +781,7 @@ QED
    ptr_use_ok in fn_ptr_ok. *)
 Theorem o2_lowered_inline_ptr_ok:
   !deploy mods exps rp runtime_bc unit layouts addr art.
-    ^lowering_premises ==>
+    ^lowering_premises /\ exports_ok layouts addr mods exps ==>
     inline_ptr_ok ^lowered_pmap ^lowered_w ^(reach_fns ``unit.cu_context``)
 Proof
   rpt gen_tac >> strip_tac >>
