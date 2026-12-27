@@ -214,7 +214,11 @@ Theorem o2_code_events_one_list:
          code_end_offset_ok_at ShapeO2
            (\ctx fn inst s. raw_reachable (^target) ctx fn inst s /\
                             gas_cut j (^target) s) (stage 58)) ==>
-      TAKE j ^target_run <<= tev``)
+      TAKE j ^target_run <<= tev /\
+      (~vs0.vs_call_ctx.cc_static /\ tail = [0w] /\
+       (?fr. terminates (run_context fr (stage 58) (^target))) ==>
+       ^(gas_stopped_replay_own_at
+         |> concl |> strip_forall |> snd |> dest_imp |> snd))``)
 Proof
   cheat
 QED
@@ -474,8 +478,8 @@ val kept_prefix =
   |> SPEC_ALL |> concl |> dest_imp |> fst |> strip_conj |> el 3 |> at_walk;
 
 (* The premise at the walk follows from two statements:
-   o2_code_events_one_list, whose last clause has TAKE j of the run at 58 as a
-   prefix of tev, and o2_producer_cut_lowered_memory, whose last conjunct has
+   o2_code_events_one_list, whose prefix conjunct gives TAKE j of the run at 58
+   as a prefix of tev, and o2_producer_cut_lowered_memory, whose last conjunct has
    the walk's first events without the deleted ones begin the run at 58.  The
    route premise is that text's, for the stages at hand; like
    this one it speaks of the first MIN (LENGTH (markf gs)) (LENGTH gs) events. *)
@@ -611,9 +615,10 @@ Proof
      ``targetfn:ir_function`` ``vs0 with vs_gas_readings := raw ++ pad_tail``
      ``targetlbl:string``)` by
     simp[Abbr `rerun`, Abbr `target_start`, Abbr `v`, venom_state_fupdcanon] >>
-  qpat_x_assum `!raw tail j fuel name fn lbl. _ ==> TAKE j _ <<= tev`
+  qpat_x_assum `!raw tail j fuel name fn lbl. _ ==> TAKE j _ <<= tev /\ _`
     (qspecl_then [`raw`, `pad_tail`, `kc`, `targetfuel`, `name`,
-                  `targetfn`, `targetlbl`] mp_tac) >>
+                  `targetfn`, `targetlbl`] (fn th =>
+      mp_tac (DISCH (fst (dest_imp (concl th))) (CONJUNCT1 (UNDISCH th))))) >>
   qpat_assum `rerun = _` (fn th => simp_tac bool_ss [GSYM th]) >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   qpat_assum `TAKE kc rerun = kept` (fn take_eq =>
@@ -1216,6 +1221,45 @@ val outcome_text =
 
 Theorem o2_call_create_window_frame_outcome:
   ^outcome_text
+Proof
+  cheat
+QED
+
+(* deleted at a sublist of its positions, and the two runs the split relates. *)
+fun deleted_at positions =
+  let
+    val all = ``[28; 33; 36; 45; 50; 55; 57] : num list``
+    val _ = can (find_term (aconv all)) deleted orelse
+      raise Fail "the deleting positions were not found"
+  in subst [all |-> positions] deleted end;
+val deleted_to_55 = deleted_at ``[28; 33; 36; 45; 50; 55] : num list``;
+val deleted_57 = deleted_at ``[57] : num list``;
+val run_0 = events ``fuel:num`` ``(stage:num -> venom_context) 0``
+  ``fn:ir_function`` source_start ``lbl:string``;
+fun run_56 fuel = events fuel ``(stage:num -> venom_context) 56``
+  ``fn':ir_function`` ``vs0 with vs_gas_readings := ms`` ``lbl':string``;
+
+(* The pad of the seven deleting positions splits at 56, with one middle list
+   for every fuel.  The last antecedent is the last conjunct of
+   o2_gas_chain_all_readings, at every ms its pad antecedent allows.
+   Expected route: gas_event_pad_factor, gas_event_pad_append (midRu45Padding)
+   and keep_padding_tail (o2RunRemoveUnusedKeepGas).  STATED, NOT PROVED. *)
+Theorem o2_pad_split_at_56:
+  ^(gen_all ``
+  ^stages /\
+  (stage 0).ctx_entry = SOME name /\
+  lookup_function name (stage 0).ctx_functions = SOME fn /\
+  fn_entry_label fn = SOME lbl /\
+  (stage 56).ctx_entry = SOME name /\
+  lookup_function name (stage 56).ctx_functions = SOME fn' /\
+  fn_entry_label fn' = SOME lbl' /\
+  (!fuel. gas_event_pad ^deleted ^run_0 rs rds) /\
+  (!ms. (!fuel. gas_event_pad ^deleted_to_55 ^run_0 rs ms) ==>
+        !fuel. ?fuel' extra.
+          ^(run_56 ``fuel':num``) =
+          FILTER (\e. ~(^deleted_to_55) e) ^run_0 ++ extra) ==>
+  ?ms. (!fuel. gas_event_pad ^deleted_to_55 ^run_0 rs ms) /\
+       (!fuel. gas_event_pad ^deleted_57 ^(run_56 ``fuel:num``) ms rds)``)
 Proof
   cheat
 QED
