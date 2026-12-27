@@ -584,6 +584,28 @@ val retaint_premises =
       raise Fail "one certificate expected"
   in list_mk_conj (map (Term.subst [old |-> new]) hyps) end;
 
+(* gas_mask_projection_prefix's one length for all fillings at the walk, word
+   for word, over Step 2's own premises: at a filling whose first k events fit
+   the call's slots, k within the marks and the readings has one bound.  The
+   storage fact leaves every filling the certificate's exit arm
+   (o2_call_certificate_exits), whose marks have one bound; the last hypothesis
+   says that markf gives them. *)
+val one_bound = ``?n:num. ^(
+  o2GasMaskProjectionScratchTheory.gas_mask_projection_prefix
+  |> SPEC_ALL |> concl |> dest_imp |> fst |> strip_conj |> el 5 |> at_walk)``;
+
+Theorem o2_call_walk_events_bounded:
+  ^(gen_all ``
+  ^retaint_premises /\
+  (!gobs. call_storage_ok am txp (MAP SND (call_trace es)) gobs) /\
+  (!gs. source_unit_execution_correct_with_mods shadow_ctx (markf gs)
+     mods exps ret am txp unit
+     (vs0 with <|vs_gas_readings := gs; vs_fmp := fmp; vs_initial_fmp := fmp|>)) ==>
+  ^one_bound``)
+Proof
+  cheat
+QED
+
 (* Step 2: the call's readings, as one kept list for every filling, are the
    source's msg.gas readings.  srcs are the walk's first events, one for each
    mark, and origin names each one's source event; those that no RemoveUnused

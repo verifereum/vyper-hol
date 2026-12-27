@@ -20,6 +20,7 @@ Ancestors
   vyperCompiler vyperTypeContract sourceUnitExecutionMods gasSummary
   callTrace frameOutcome vfmExecution asmOptimizer o1PassContract
   venomPipelineRunner venomPolicyTypes
+  o2UntiedResult o2UntiedMaskResultScratch vyperStorageFootprint vyperContext
 
 val _ = Parse.hide "tops";
 
@@ -42,8 +43,56 @@ val premises =
   in list_mk_conj (map (fn h => if aconv h static then mk_neg h
                                 else Term.subst [old |-> new] h) hyps) end;
 
+(* The source's storage fact at every readings list.  Giver at a top:
+   valid_horizon_for_dispatch_mods and valid_horizon_call_storage_ok, from
+   storage_ok, call_within_mods and the call's dispatch. *)
+val storage_everywhere = ``
+  !gobs. call_storage_ok am txp (MAP SND (call_trace es)) gobs``;
+
+(* The two ties of an entry state: the call's code, and the outcomes of a
+   variant of it. *)
+Theorem call_entry_variant_ties:
+  call_state_rel_mods mods exps runtime_bc am tx es /\
+  vs0 = entry_venom_state prog cplan es with vs_labels := labels /\
+  raw_variant fmp vs vs0 ==>
+  tx with code := vs0.vs_code = tx /\ vs.vs_outcomes = MAP SND (call_trace es)
+Proof
+  cheat
+QED
+
+(* The certificate's definition with its two focus disjuncts taken out and
+   every other word kept. *)
+val exit_certificate =
+  let
+    val (funcs, body) = strip_exists (rhs (concl (SPEC_ALL
+      sourceUnitExecutionModsTheory.source_unit_execution_correct_with_mods_def)))
+    val (context, arms) = front_last (strip_conj body)
+    val (sources, source_arms) = strip_exists (snd (dest_disj arms))
+    val (source, result_arms) = dest_conj source_arms
+    val exit_arm = snd (dest_disj result_arms)
+    val _ = free_in ``exit_result`` exit_arm orelse
+      raise Fail "the exit arm was not found"
+  in
+    list_mk_exists (funcs, list_mk_conj (context @
+      [list_mk_exists (sources, mk_conj (source, exit_arm))]))
+    |> Term.subst [``tx:call_txn`` |-> ``txp:call_txn``]
+  end;
+
+(* No filling is a focus filling: call_state_rel_mods excludes the exempt
+   source result, and the storage fact excludes the other focus arm. *)
+Theorem o2_call_certificate_exits:
+  ^(gen_all ``^premises /\ ^storage_everywhere ==>
+  !shadow_ctx marks vs.
+    raw_variant fmp vs vs0 /\
+    source_unit_execution_correct_with_mods shadow_ctx
+      marks mods exps ret am txp unit vs ==>
+    ^exit_certificate``)
+Proof
+  cheat
+QED
+
 Theorem o2_call_gas_link_idle_fwd:
-  ^(gen_all ``^premises ==>
+  ^(gen_all ``^premises /\ ^storage_everywhere ==>
   gas_readings_mask_rel (gas_readings es)
     (\gs. call_storage_ok am txp (MAP SND (call_trace es)) gs ==>
        ?vs marks tail.
@@ -52,6 +101,20 @@ Theorem o2_call_gas_link_idle_fwd:
          (?shadow_ctx. source_unit_execution_correct_with_mods shadow_ctx
             marks mods exps ret am txp unit vs) /\
          call_result_rel_at_mods gs mods exps am txp es r es')``)
+Proof
+  cheat
+QED
+
+(* call_result_rel_from_readings_mods over gas_readings_mask_rel and the untied
+   relation. *)
+Theorem call_result_rel_o2_untied_from_mask_readings_mods:
+  source_typing_ok_mods mods exps am tx /\ source_deployment_rel_mods mods exps am tx /\
+  (!gobs. valid_horizon (initial_evaluation_context am.sources am.layouts tx NONE)
+    (initial_state am []) H (source_storage_trace am tx (MAP SND (call_trace es)) gobs)) /\
+  gas_readings_mask_rel (gas_readings es)
+    (\gobs. call_storage_ok am tx (MAP SND (call_trace es)) gobs ==>
+            call_result_rel_at_mods_o2_untied gobs mods exps am tx es r es') ==>
+  call_result_rel_mods_o2_untied_mask H mods exps am tx es r es'
 Proof
   cheat
 QED
