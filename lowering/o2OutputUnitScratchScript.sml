@@ -15,10 +15,12 @@ Ancestors
   venomPipelineRunner venomInst venomState vfmContext vfmExecution
   o2EntryProjection linkedOutputLayout venomPipelineData venomPipelineDriverProps
   venomCompilerWf venomWf
-  o2PipelineStatements o2PinWalkInput o2WalkFirstPathScratch[qualified]
-  venomPipelineRunnerProps o1OpcodeRunnerPreservation o1ComposeSupport ctxLookupAgree
-  functionInlinerSnapshotFoldShape functionInlinerSiteShape
-  functionInlinerContract functionInlinerDefs cfgTransform
+  o2PipelineStatements[ignore_grammar] o2PinWalkInput[ignore_grammar]
+  o2WalkFirstPathScratch[qualified,ignore_grammar]
+  venomPipelineRunnerProps[ignore_grammar] o1OpcodeRunnerPreservation[ignore_grammar]
+  o1ComposeSupport[ignore_grammar] ctxLookupAgree[ignore_grammar]
+  functionInlinerSnapshotFoldShape[ignore_grammar] functionInlinerSiteShape[ignore_grammar]
+  functionInlinerContract[ignore_grammar] functionInlinerDefs[ignore_grammar] cfgTransform[ignore_grammar]
 
 val _ = Parse.hide "tops";
 
@@ -133,7 +135,7 @@ Proof
      fs[functionInlinerContractTheory.reachable_ctx_def, listTheory.MEM_FILTER,
         listTheory.EVERY_MEM] >>
      metis_tac[]) >>
-  `pre.cu_context = function_inliner_ctx 15 ready.cu_context` by
+  `pre.cu_context = functionInlinerDefs$function_inliner_ctx 15 ready.cu_context` by
     (qpat_assum `run_pipeline_stages _ [_;_] ready _ = _`
        (strip_assume_tac o MATCH_MP run_pipeline_stages_cons_success) >>
      gvs[run_pipeline_stages_def, run_pipeline_stage_def]) >>
@@ -179,8 +181,12 @@ QED
 (* o1_pipeline_runtime_reference_reflects.  The walk's steps are
    fn_pass_step_no_runtime_begin over the shape. *)
 Theorem o2_output_runtime_reference_reflects_idle_fwd:
-  !deploy mods exps policy rp runtime_bc unit layouts addr art out.
-    ^compiled /\
+  !mods exps policy rp unit layouts addr art out.
+    resolve_o1_policy policy = SOME rp /\
+    lower_vyper_runtime_unit_mods mods exps rp = SOME unit /\
+    check_contract F layouts addr mods = SOME art /\
+    exports_ok layouts addr mods exps /\
+    o2_unit_pipeline rp unit = SOME out /\
     (?fn inst. MEM fn out.po_unit.cu_context.ctx_functions /\
                MEM inst (fn_insts fn) /\
                MEM (Label "runtime_begin") inst.inst_operands) ==>
@@ -212,9 +218,8 @@ Proof
             (drule lower_vyper_deploy_unit_runtime_data_mods >> simp[]) >>
           drule_all_then assume_tac run_venom_pipeline_data_bytes_section >>
           simp[listTheory.EXISTS_MEM] >> first_assum (irule_at Any) >> simp[]) >>
-      qspecl_then [`F`, `mods`, `exps`, `policy`, `rp`, `runtime_bc`, `unit`,
-        `layouts`, `addr`, `art`, `out`] mp_tac o2_output_runtime_reference_reflects_idle_fwd >>
-      PURE_REWRITE_TAC [COND_CLAUSES] >> impl_tac
+      qspecl_then [`mods`, `exps`, `policy`, `rp`, `unit`, `layouts`, `addr`, `art`, `out`]
+        mp_tac o2_output_runtime_reference_reflects_idle_fwd >> impl_tac
       >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
           qexistsl_tac [`fn`, `inst`] >> asm_rewrite_tac[]) >>
       disch_tac >>
