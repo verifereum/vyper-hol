@@ -1368,6 +1368,104 @@ Proof
   metis_tac[]
 QED
 
+Triviality rta_keep2_matched_step:
+  MEM i (fn_insts fn) /\ MEM i (fn_insts fn') /\ no_dret fn /\
+  keep2_state_agrees fn fn' s t /\ s.vs_gas_readings = t.vs_gas_readings /\
+  keep2_ghosts fn fn' G tn G' tn' /\ i.inst_opcode <> INVOKE /\
+  step_inst fuel C' i t = OK t1 ==>
+  ?s1. step_inst fuel C i s = OK s1 /\
+    keep2_state_agrees fn fn' s1 t1 /\ execution_frame s1 = execution_frame t1 /\
+    s1.vs_gas_readings = t1.vs_gas_readings /\
+    keep2_ghosts fn fn' (step_prov PG G i s1) (step_taint i s s1 tn)
+      (step_prov PG G' i t1) (step_taint i t t1 tn')
+Proof
+  strip_tac >>
+  `!v. MEM (Var v) i.inst_operands \/ MEM v i.inst_outputs ==>
+        MEM v (fn_ir_vars fn) /\ MEM v (fn_ir_vars fn')` by
+    (fs[unitLabelMapIdentityTheory.fn_insts_MEM,fn_ir_vars_member] >>
+     metis_tac[operand_var_in_inst_uses]) >>
+  `step_inst fuel C i t = OK t1` by metis_tac[step_inst_non_invoke] >>
+  `result_equiv (COMPL (set (fn_ir_vars fn) INTER set (fn_ir_vars fn')))
+      (result_idx_zero (step_inst fuel C i s)) (result_idx_zero (OK t1))` by
+    (qpat_assum `step_inst fuel C i t = OK t1` (SUBST1_TAC o SYM) >>
+     irule o2Keep2StepTheory.keep2_step_result >> simp[]) >>
+  drule_then assume_tac keep2_idx_result >>
+  Cases_on `step_inst fuel C i s` >> fs[o2RunAssignElimTheory.keep2_result_rel_def] >>
+  drule_then (strip_assume_tac o SIMP_RULE (srw_ss()) []) o2Keep2StepTheory.keep2_result_full_frame >>
+  fs[] >>
+  `execution_frame s = execution_frame t` by metis_tac[o2Keep2StepTheory.keep2_state_full_frame] >>
+  irule rta_keep2_matched_ghosts >> fs[dretDesugarDefsTheory.no_dret_def,o2Keep2StepTheory.keep2_state_lookup] >>
+  rpt strip_tac >> Cases_on `op` >>
+  fs[eval_operand_def,op_prov_def,op_taint_def,o2RunKeepBoundaryTheory.keep2_ghosts_def,execution_frame_def] >>
+  metis_tac[]
+QED
+
+Theorem rta_keep2_next_partner[local]:
+  ^rta_in /\
+  ^rta_keep_back stk' PG' G' tn' fn' j t /\
+  active_inst fn' j t /\ ~decode_stop G' tn' fn' t /\
+  (MEM j.inst_opcode [ISZERO; ASSERT] ==> ^rta_same_inst) /\
+  ~is_terminator j.inst_opcode /\ j.inst_opcode <> INVOKE /\
+  step_inst fuel C' j t = OK t1 /\
+  active_inst fn' j2 (t1 with vs_inst_idx := SUC t.vs_inst_idx) ==>
+  ?stk PG G tn fn i s.
+    frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s) vs C stk PG G tn fn i s /\
+    rta_keep2_pair C C' stk PG G tn fn i s stk' PG' (step_prov PG' G' j t1)
+      (step_taint j t t1 tn') fn' j2 (t1 with vs_inst_idx := SUC t.vs_inst_idx)
+Proof
+  strip_tac >> fs[pullback_or_stopped_def,pullback_at_def] >>
+  `frame_reachable F vs C stk PG G tn fn i s` by metis_tac[frame_reachable_while_unrestricted] >>
+  qpat_x_assum `rta_keep2_pair _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [rta_keep2_pair_def]) >>
+  `^rta_same_inst` by
+    (CCONTR_TAC >> drule_all_then strip_assume_tac rta_keep2_changed_position >>
+     `t.vs_inst_idx - LENGTH prefix < 3` by fs[] >>
+     `t.vs_inst_idx - LENGTH prefix = 0 \/ t.vs_inst_idx - LENGTH prefix = 1 \/
+       t.vs_inst_idx - LENGTH prefix = 2` by decide_tac >>
+     gvs[EL_APPEND_EQN,rtaDefsTheory.mk_iszero_inst_def,rtaDefsTheory.mk_assert_inst_def,
+         rtaDefsTheory.mk_jmp_inst_def,is_terminator_def]) >>
+  `i = j` by metis_tac[rta_keep2_matched_inst] >>
+  qpat_x_assum `i = j` SUBST_ALL_TAC >>
+  qpat_x_assum `keep2_pair _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [o2RunKeepBoundaryTheory.keep2_pair_def,
+      o2RunKeepBoundaryTheory.keep2_frames_agree_def]) >>
+  `MEM fn C.ctx_functions /\ active_inst fn j s` by
+    metis_tac[frame_reachable_functions_member,o1LowerDloadGhostTheory.frame_reachable_active_inst] >>
+  `wf_function fn /\ no_dret fn` by (fs[o1_ctx_shape_at_def] >> metis_tac[EVERY_MEM,o1_fn_shape_at_def]) >>
+  `fn'.fn_name = fn.fn_name` by
+    (qpat_assum `fn' = fn with fn_blocks := _` (mp_tac o AP_TERM ``\f:ir_function. f.fn_name``) >> simp[]) >>
+  `MEM fn' C'.ctx_functions` by metis_tac[lookup_function_MEM] >>
+  drule_all_then strip_assume_tac rta_keep2_supply >>
+  `wf_function fn'` by metis_tac[rtaSupplyProofsTheory.rta_transform_function_supply_wf_function] >>
+  `MEM j (fn_insts fn) /\ MEM j (fn_insts fn')` by metis_tac[active_inst_def,MEM_fn_insts,EL_MEM] >>
+  qpat_x_assum `PG = PG'` SUBST_ALL_TAC >>
+  drule_all_then (strip_assume_tac o Q.SPECL [`PG'`,`C`]) rta_keep2_matched_step >>
+  `step_inst_base j s = OK s1 /\ step_inst_base j t = OK t1` by metis_tac[step_inst_non_invoke] >>
+  `s1.vs_current_bb = s.vs_current_bb /\ t1.vs_current_bb = t.vs_current_bb` by
+    (mp_tac (Q.SPECL [`j`,`s`,`s1`] venomInstProofs1Theory.step_inst_base_preserves_all) >>
+     mp_tac (Q.SPECL [`j`,`t`,`t1`] venomInstProofs1Theory.step_inst_base_preserves_all) >> simp[]) >>
+  `s.vs_current_bb = t.vs_current_bb` by fs[o2Keep2StepTheory.keep2_state_lookup] >>
+  qpat_x_assum `active_inst fn j s` (strip_assume_tac o REWRITE_RULE [active_inst_def]) >>
+  qpat_x_assum `active_inst fn' j t` (strip_assume_tac o REWRITE_RULE [active_inst_def]) >>
+  qpat_x_assum `active_inst fn' j2 _` (strip_assume_tac o REWRITE_RULE [active_inst_def]) >>
+  `bb'' = bb'` by (fs[] >> metis_tac[codegenReadyComputeTheory.wf_function_blocks_same_label]) >>
+  qpat_x_assum `bb'' = bb'` SUBST_ALL_TAC >>
+  `bb.bb_label = bb'.bb_label /\ SUC t.vs_inst_idx < LENGTH bb'.bb_instructions /\
+    EL (SUC t.vs_inst_idx) bb'.bb_instructions = j2` by fs[] >>
+  mp_tac (Q.INST [`b` |-> `bb'`,`k` |-> `s.vs_inst_idx`,`l` |-> `t.vs_inst_idx`,
+    `i` |-> `j`,`j` |-> `j2`] rta_keep2_next_shape) >>
+  (impl_tac >- asm_simp_tac bool_ss []) >> strip_tac >>
+  qexistsl_tac [`stk`,`PG'`,`step_prov PG' G j s1`,`step_taint j s s1 tn`,
+    `fn`,`i2`,`s1 with vs_inst_idx := SUC s.vs_inst_idx`] >>
+  (conj_tac >-
+    (irule (SRULE [mode_step_taint_false] (Q.SPEC `F` frame_reachable_while_next)) >>
+     simp[active_inst_def] >> metis_tac[])) >>
+  fs[rta_keep2_pair_def,o2RunKeepBoundaryTheory.keep2_pair_def,
+     o2RunKeepBoundaryTheory.keep2_frames_agree_def,o2Keep2StepTheory.keep2_state_lookup,
+     execution_frame_def,lookup_var_def,active_inst_def] >>
+  metis_tac[]
+QED
+
 Theorem rta_keep2_next[local]:
   ^rta_in /\
   ^rta_keep_back stk' PG' G' tn' fn' j t /\
