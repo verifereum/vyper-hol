@@ -2588,7 +2588,7 @@ Overload ao_opcode_counts[local] = ``
     LENGTH (FILTER (\i. i.inst_opcode = DLOAD) (fn_insts g))``
 
 Triviality ao_chunk_opcode_count:
-  inst_wf i /\ (opc = DALLOCA \/ opc = DLOAD) ==>
+  inst_wf i /\ ((opc = DALLOCA \/ opc = DLOAD) \/ opc = PARAM) ==>
   LENGTH (FILTER (\j. j.inst_opcode = opc)
     (ao_transform_inst dfg ra lbl idx live fr i)) =
   LENGTH (FILTER (\j. j.inst_opcode = opc) [i])
@@ -2608,7 +2608,7 @@ QED
 
 Triviality ao_put_opcode_count:
   fn_inst_ids_distinct g /\ FIND (\i. i.inst_id = id) (fn_insts g) = SOME i /\
-  inst_wf i /\ (opc = DALLOCA \/ opc = DLOAD) /\
+  inst_wf i /\ ((opc = DALLOCA \/ opc = DLOAD) \/ opc = PARAM) /\
   out = ao_transform_inst dfg ra lbl idx live fr i ==>
   LENGTH (FILTER (\j. j.inst_opcode = opc) (fn_insts (ao_put id out g))) =
   LENGTH (FILTER (\j. j.inst_opcode = opc) (fn_insts g))
