@@ -431,29 +431,6 @@ Proof
   simp[]
 QED
 
-(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
-Proof
-  strip_tac >>
-  `fn_insts fn0 = MAP ao_handle_offset_inst (fn_insts fn)` by
-    metis_tac[ao_offset_function_insts] >>
-  `EVERY (\i. i.inst_opcode = ISZERO ==> MEM i (fn_insts fn)) (fn_insts fn0)` by
-    (asm_rewrite_tac[] >> simp[EVERY_MAP, combinTheory.o_DEF, EVERY_MEM] >>
-     rpt strip_tac >> rename1 `(ao_handle_offset_inst i).inst_opcode = ISZERO` >>
-     Cases_on `ao_handle_offset_inst i = i` >- fs[] >>
-     drule ao_offset_inst_change >> simp[] >> fs[]) >>
-  `!v. retpc_var fn v ==> MEM v s.irs_used_vars` by metis_tac[retpc_var_supply_member] >>
-  qspecl_then [`fn.fn_blocks`, `s`, `bbs`, `t`] mp_tac
-    (Q.INST [`fn` |-> `fn`, `insts` |-> `fn_insts fn0`, `dfg` |-> `dfg`, `ra` |-> `ra`]
-      ao_transform_blocks_supply_retpc) >>
-  impl_tac
-  >- (asm_simp_tac bool_ss [] >> conj_tac
-      >- (simp[fn_insts_def, EVERY_MEM, MEM_fn_insts_blocks_iff] >>
-          fs[fn_inst_wf_def] >> metis_tac[]) >>
-      qpat_x_assum `ao_transform_blocks_supply _ _ _ _ _ = _` mp_tac >>
-      simp[ao_compute_fn_iszero_targets_def]) >>
-  simp[fn_insts_def]
-QED
-*)
 Theorem ao_retpc_visit_input[local]:
   FILTER (retpc_writer fn) (fn_insts g) = FILTER (retpc_writer fn) (fn_insts fn) /\
   EVERY (retpc_return fn) (fn_insts g) /\ EVERY (retpc_use_from fn) (fn_insts g) /\

@@ -159,38 +159,6 @@ Proof
   simp[]
 QED
 
-(* TEMPORARILY CHEATED - restated over the pass's one fold; its old proof.
-Proof
-  strip_tac >>
-  `EVERY o2_label_positions_ok (fn_insts fn)` by
-    (fs[EVERY_MEM, inst_shape_ok_at_def] >> metis_tac[]) >>
-  drule_all ao_offset_function_label_contract >> strip_tac >>
-  `!v chn op. ALOOKUP (ao_compute_fn_iszero_targets fn0) v = SOME chn /\
-                 MEM op chn ==> ~is_label_operand op` by
-    metis_tac[ao_compute_iszero_targets_no_labels, ao_compute_fn_iszero_targets_def] >>
-  `fn_insts fn0 = MAP ao_handle_offset_inst (fn_insts fn)` by
-    metis_tac[ao_offset_function_insts] >>
-  irule ao_transform_blocks_supply_every >>
-  qexistsl_tac [`fn0.fn_blocks`, `dfg_build_function fn0`, `range_analyze fn0`,
-    `s`, `s1`, `ao_compute_fn_iszero_targets fn0`] >>
-  asm_simp_tac bool_ss [GSYM fn_insts_def, EVERY_MAP, combinTheory.o_DEF] >>
-  simp_tac bool_ss [EVERY_MEM] >>
-  qx_gen_tac `i` >> disch_tac >> rpt gen_tac >> disch_tac >> gen_tac >> disch_tac >>
-  rename1 `MEM j (ao_transform_inst _ _ lbl idx _ fr (ao_handle_offset_inst i))` >>
-  `inst_wf i /\ ao_guard ctx fn i` by
-    (qpat_x_assum `EVERY (\i. inst_wf i /\ _) (fn_insts fn)` (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
-     disch_then (qspec_then `i` mp_tac) >> asm_simp_tac bool_ss [MEM]) >>
-  mp_tac (Q.INST [`i` |-> `ao_handle_offset_inst i`, `j` |-> `j`,
-    `dfg` |-> `dfg_build_function fn0`, `ra` |-> `range_analyze fn0`,
-    `targets` |-> `ao_compute_fn_iszero_targets fn0`] ao_main_guard_inst) >>
-  impl_tac
-  >- (asm_simp_tac bool_ss [ao_handle_offset_inst_wf] >> conj_tac
-      >- (irule ao_offset_guard >> asm_simp_tac bool_ss []) >>
-      qpat_x_assum `!v chn op. ALOOKUP (ao_compute_fn_iszero_targets fn0) v = _ /\ _ ==> _`
-        mp_tac >> asm_simp_tac bool_ss []) >>
-  simp[]
-QED
-*)
 Theorem ao_main_guards[local]:
   EVERY (\i. inst_wf i /\ inst_shape_ok_at ShapeO2 i /\ ao_guard ctx fn i) (fn_insts fn) /\
   EVERY (\i. i.inst_opcode = ADD ==> ~(?a l. i.inst_operands = [a; Label l])) (fn_insts fn) /\
