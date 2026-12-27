@@ -83,7 +83,11 @@ Theorem ricf_forwarded_source_not_dynamic[local]:
   (ricf_event_copy e current).inst_operands = [Var dst; src; sz] ==>
   ~ricf_dynamic_source e.rfe_ctx src
 Proof
-  cheat
+  strip_tac >>
+  drule ricf_event_copy_shape >> strip_tac >>
+  qpat_x_assum `ricf_event_ok e current` mp_tac >>
+  simp[ricf_event_ok_def, readonlyInvokeCopyFwdDefsTheory.ricf_try_forward_def, GSYM ricf_event_copy_def] >>
+  rpt CASE_TAC >> gvs[]
 QED
 
 (* The round's graph answers as fn's at the two locations and at the copy's
