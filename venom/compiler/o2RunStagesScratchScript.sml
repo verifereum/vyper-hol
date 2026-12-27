@@ -953,6 +953,33 @@ Proof
   conj_tac >> gen_tac >> disch_tac >> first_x_assum drule >> simp[]
 QED
 
+
+Theorem rta_stage_functions:
+  ctx_pass_stage rpolicy (CFP_Simple VP_RevertToAssert) view C C' /\
+  o1_ctx_shape_at ShapeO2 C ==>
+  LIST_REL (\f g. wf_function f /\ g.fn_name = f.fn_name /\
+    fn_entry_label g = fn_entry_label f /\
+    (?s. g = FST (rtaDefs$rta_transform_function_supply s f)))
+    C.ctx_functions C'.ctx_functions
+Proof
+  simp[ctx_pass_stage_def, o1_ctx_shape_at_def, LIST_REL_EL_EQN, EVERY_MEM] >>
+  strip_tac >> asm_rewrite_tac[] >> gen_tac >> strip_tac >>
+  qabbrev_tac `f = EL n C.ctx_functions` >>
+  qabbrev_tac `g = EL n C'.ctx_functions` >>
+  `MEM f C.ctx_functions` by metis_tac[EL_MEM] >>
+  `wf_function f /\ EVERY (inst_shape_ok_at ShapeO2) (fn_insts f)` by
+    metis_tac[o1_fn_shape_at_def, fn_shape_ok_at_def] >>
+  `?s. g = FST (rtaDefs$rta_transform_function_supply s f) /\
+       g.fn_name = f.fn_name` by
+    (qpat_assum `!n. n < LENGTH C.ctx_functions ==> _` (qspec_then `n` mp_tac) >>
+     impl_tac >- fs[] >> strip_tac >> unabbrev_all_tac >>
+     qpat_x_assum `fn_pass_step _ _ _ _ _ _` mp_tac >>
+     simp_tac bool_ss [fn_pass_step_def, execute_configured_fn_pass_def] >>
+     Cases_on `rtaDefs$rta_transform_function_supply s (EL n C.ctx_functions)` >>
+     simp[fn_pass_output_def] >> strip_tac >> qexists_tac `s` >> gvs[]) >>
+  metis_tac[o2WalkRtaCfgTheory.rta_walk_graph]
+QED
+
 Theorem rta_stage_memory:
   ^rta_stage_in ==>
   mem_inv raw_mem_ok C' vs /\ mem_inv dload_offset_ok C' vs /\
