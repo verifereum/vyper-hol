@@ -1186,3 +1186,45 @@ Proof
       rpt strip_tac >> (first_assum ACCEPT_TAC ORELSE asm_rewrite_tac[])) >>
   disch_then ACCEPT_TAC
 QED
+
+(* What gas_stopped_replay_own_at concludes, for a list rds of readings at 58. *)
+val replay_result = gas_stopped_replay_own_at
+  |> concl |> strip_forall |> snd |> dest_imp |> snd
+  |> subst [``raw ++ [0w:bytes32]`` |-> ``rds:bytes32 list``];
+
+val source_start = ``vs0 with <|vs_gas_readings := rs; vs_fmp := fmp;
+                                vs_initial_fmp := fmp|>``;
+
+(* The walk at a call that is not static, with the source's readings rs tied to
+   the readings rds at 58: rds is rs without the deleted events' readings.  The
+   replay is asked only where the run at 58 ends.  Either the unit is simulated
+   with its revert bytes, or replay_trace holds and every run of the source that
+   ends is an exceptional halt. *)
+Theorem o2_walk_tied_readings_sim:
+  ^(gen_all ``
+  ^premises /\ ^stages /\ ~vs0.vs_call_ctx.cc_static /\ dead_wf D /\
+  raw_unit_memory_ok unit.cu_context (^source_start) /\
+  ptr_discipline F 0 unit.cu_context (^source_start) /\
+  taint_within F D unit.cu_context (^source_start) /\
+  mem_inv dload_offset_ok unit.cu_context (^source_start) /\
+  mem_inv dload_headroom_ok unit.cu_context (^source_start) /\
+  (!fuel name fn lbl.
+     (stage 0).ctx_entry = SOME name /\
+     lookup_function name (stage 0).ctx_functions = SOME fn /\
+     fn_entry_label fn = SOME lbl ==>
+     gas_event_pad ^deleted
+       ^(events ``fuel:num`` ``(stage:num -> venom_context) 0`` ``fn:ir_function``
+           source_start ``lbl:string``) rs rds) /\
+  ((?fr. terminates (run_context fr (stage 58) (vs0 with vs_gas_readings := rds))) ==>
+   ^replay_result) ==>
+  (ctx_sim D unit.cu_context out.po_unit.cu_context (^source_start) vs0 /\
+   !fuel fuel' post tpost.
+     run_context fuel unit.cu_context (^source_start) = Abort Revert_abort post /\
+     run_context fuel' out.po_unit.cu_context vs0 = Abort Revert_abort tpost ==>
+     tpost.vs_returndata = post.vs_returndata) \/
+  (^replay_trace /\
+   !n. terminates (run_context n unit.cu_context (^source_start)) ==>
+       ?u. run_context n unit.cu_context (^source_start) = Abort ExHalt_abort u)``)
+Proof
+  cheat
+QED
