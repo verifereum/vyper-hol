@@ -18,6 +18,14 @@ Definition gas_readings_mask_rel_def:
         P (gobs ++ tail)
 End
 
+Theorem gas_readings_mask_rel_mono:
+  !readings P Q.
+    gas_readings_mask_rel readings P /\ (!gs. P gs ==> Q gs) ==>
+    gas_readings_mask_rel readings Q
+Proof
+  rw[gas_readings_mask_rel_def] >> metis_tac[]
+QED
+
 Triviality gas_mask_slots_from_fixed:
   !slots pre gobs mask.
     LENGTH gobs = LENGTH slots /\

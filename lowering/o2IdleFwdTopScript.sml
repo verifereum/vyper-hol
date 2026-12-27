@@ -36,9 +36,9 @@ QED
    conclusion is the NONE case of calldata_result_rel_mods_o2_untied.  Static
    and non-static entries.  Givers: lower_vyper_runtime_unit_reverts_mods
    (linkedRuntimeCalldataReject) for the lowered run, a revert with no data;
-   o2_run_venom_pipeline_correct_idle_fwd_full (o2IdleFwdDriver) for the
-   compiled one, and o2_run_venom_pipeline_some_fuel_idle_fwd
-   (o2IdleFwdSomeFuel) for its revert data. *)
+   o2_run_venom_pipeline_some_fuel_idle_fwd (o2IdleFwdSomeFuel) for the
+   compiled revert and its data, and o2_code_end_offset_ok_idle_fwd_nonstatic
+   (o2IdleFwdDriver) for the non-static codegen bound. *)
 Theorem vyper_call_rejected_mods_o2_idle_fwd:
   !fin policy mods exps deploy_bc runtime_bc am tx es.
     fin IN accepted_finalizers /\

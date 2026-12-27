@@ -275,6 +275,19 @@ Proof
   first_x_assum drule >> simp[global_reserved_end_def]
 QED
 
+(* The converse, for o2_call_gas_link_idle_fwd (o2GasTopLinkScratch), whose
+   premises have the plain row.  The unit's global reserved map is empty
+   (lower_vyper_runtime_unit_global_reserved_mods) and the stages before the
+   walk keep it (run_pipeline_stages_global_reserved), so the reserved end
+   is 0. *)
+Theorem budget_row_reserved:
+  ^(gen_all ``
+    lower_vyper_runtime_unit_mods mods exps rpolicy = SOME unit /\
+    ^budget_row ==> ^reserved_row``)
+Proof
+  cheat
+QED
+
 Triviality kept_cut_replay:
   n <= LENGTH rs /\ gas_prefix n rs = gas_prefix n v.vs_gas_readings /\
   raw_reachable (v with vs_gas_readings := rs) C fn inst s /\
@@ -570,6 +583,29 @@ val retaint_premises =
     val _ = length (filter (free_in old) hyps) = 1 orelse
       raise Fail "one certificate expected"
   in list_mk_conj (map (Term.subst [old |-> new]) hyps) end;
+
+(* gas_mask_projection_prefix's one length for all fillings at the walk, word
+   for word, over Step 2's own premises: at a filling whose first k events fit
+   the call's slots, k within the marks and the readings has one bound.  The
+   other hypotheses say what at_walk's names are: the stages, the walk's entry
+   function, and markf as the marks of the certificate at each readings list. *)
+val one_bound = ``?n:num. ^(
+  o2GasMaskProjectionScratchTheory.gas_mask_projection_prefix
+  |> SPEC_ALL |> concl |> dest_imp |> fst |> strip_conj |> el 5 |> at_walk)``;
+
+Theorem o2_call_walk_events_bounded:
+  ^(gen_all ``
+  ^retaint_premises /\ ^stages /\
+  (stage 0).ctx_entry = SOME name /\
+  lookup_function name (stage 0).ctx_functions = SOME walkfn /\
+  fn_entry_label walkfn = SOME walklbl /\
+  (!gs. source_unit_execution_correct_with_mods shadow_ctx (markf gs)
+     mods exps ret am txp unit
+     (vs0 with <|vs_gas_readings := gs; vs_fmp := fmp; vs_initial_fmp := fmp|>)) ==>
+  ^one_bound``)
+Proof
+  cheat
+QED
 
 (* Step 2: the call's readings, as one kept list for every filling, are the
    source's msg.gas readings.  srcs are the walk's first events, one for each

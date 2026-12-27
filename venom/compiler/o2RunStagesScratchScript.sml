@@ -1824,46 +1824,98 @@ Proof
   conj_tac >> gen_tac >> disch_tac >> first_x_assum drule >> simp[]
 QED
 
-(* The source at i, the target at a member m of i's chunk in g, the function
-   before the last comparator flip.  t0 is the target at the head of the chunk,
-   t is t0 after the members before m; the chunk ends with the image.  Head and
-   saved frames alike. *)
+(* The pass's image fn' of a function fn, over a state s0 a run of fn starts in:
+   g is the function before the last comparator flip, and cs gives each block's
+   chunks, one for each source instruction and ended by that instruction's
+   image. *)
+Overload "ao_fn_image"[local] = ``
+  \C fn s0 fn' truthy flipped g supply cs.
+    ao_place_inv C (ao_offset_function fn) s0 truthy flipped [] g supply /\
+    ao_event_sites C (ao_offset_function fn) g /\
+    fn' = algebraicOptDefs$ao_post_flip_cmp_function g /\
+    !lbl bb b.
+      lookup_block lbl (ao_offset_function fn).fn_blocks = SOME bb /\
+      lookup_block lbl g.fn_blocks = SOME b ==>
+      b.bb_instructions = FLAT (cs lbl) /\
+      LIST_REL (\i c.
+        ao_place C (ao_offset_function fn) s0 (ao_value_rel truthy flipped)
+          bb i c /\
+        (LAST c).inst_id = i.inst_id) bb.bb_instructions (cs lbl)``;
+
+(* The source at i, the target at a member m of i's chunk in g.  t0 is the
+   target at the head of the chunk, t is t0 after the members before m.  Head
+   and saved frames alike, each over the state its own source run starts in; a
+   saved target frame waits at its call. *)
 Definition ao_pull_pair_def:
   ao_pull_pair C C' stk PG G tn fn i s stk' PG' G' tn' fn' j t <=>
     tn' with t_var := FEMPTY = tn with t_var := FEMPTY /\
-    LIST_REL (\f f'.
-      lookup_function f.cf_fn.fn_name C'.ctx_functions = SOME f'.cf_fn /\
-      active_inst f'.cf_fn f'.cf_inst f'.cf_state /\
-      f'.cf_params = f.cf_params /\
-      keep2_ghosts f.cf_fn f'.cf_fn f.cf_prov (entry_taint with t_var := f.cf_tvar)
-        f'.cf_prov (entry_taint with t_var := f'.cf_tvar) /\
-      ?f0 s0 truthy flipped g supply n k bb b cs front m post t0.
-        f0 = ao_offset_function f.cf_fn /\
-        ao_place_inv C f0 s0 truthy flipped [] g supply /\
-        ao_event_sites C f0 g /\
-        f'.cf_fn = algebraicOptDefs$ao_post_flip_cmp_function g /\
-        lookup_block f.cf_state.vs_current_bb f0.fn_blocks = SOME bb /\
-        lookup_block f.cf_state.vs_current_bb g.fn_blocks = SOME b /\
-        b.bb_instructions = FLAT cs /\
-        LIST_REL (\i c.
-          ao_place C f0 s0 (ao_value_rel truthy flipped) bb i c /\
-          (LAST c).inst_id = i.inst_id) bb.bb_instructions cs /\
-        ao_source_prefix C f0 s0 n k F f.cf_state /\
-        get_instruction bb f.cf_state.vs_inst_idx =
-          SOME (algebraicOptDefs$ao_handle_offset_inst f.cf_inst) /\
-        EL f.cf_state.vs_inst_idx cs = front ++ m::post /\
-        f'.cf_inst = algebraicOptDefs$ao_post_flip_cmp_inst m /\
-        ao_same_frame f.cf_state t0 /\
-        t0.vs_inst_idx = LENGTH (FLAT (TAKE f.cf_state.vs_inst_idx cs)) /\
-        (!x. MEM x (fn_ir_vars f0) ==>
-             ao_value_rel truthy flipped x (lookup_var x f.cf_state)
-               (lookup_var x t0)) /\
-        ao_cmp_exec_chunk k C front t0 = OK f'.cf_state)
-      (<| cf_fn := fn; cf_inst := i; cf_state := s; cf_params := PG;
-          cf_prov := G; cf_tvar := tn.t_var |> :: stk)
-      (<| cf_fn := fn'; cf_inst := j; cf_state := t; cf_params := PG';
-          cf_prov := G'; cf_tvar := tn'.t_var |> :: stk')
+    EVERY (\f'. f'.cf_inst.inst_opcode = INVOKE) stk' /\
+    ?rs s0.
+      o1ContractSimplifyCfgSrcFrame$scfg_root_history C stk rs fn s0 /\
+      frame_reach C fn s0 i s /\
+      LIST_REL (\(f,s0) f'.
+        lookup_function f.cf_fn.fn_name C'.ctx_functions = SOME f'.cf_fn /\
+        active_inst f'.cf_fn f'.cf_inst f'.cf_state /\
+        f'.cf_params = f.cf_params /\
+        keep2_ghosts f.cf_fn f'.cf_fn f.cf_prov (entry_taint with t_var := f.cf_tvar)
+          f'.cf_prov (entry_taint with t_var := f'.cf_tvar) /\
+        ?truthy flipped g supply cs k bb front m post t0.
+          ao_fn_image C f.cf_fn s0 f'.cf_fn truthy flipped g supply cs /\
+          lookup_block f.cf_state.vs_current_bb
+            (ao_offset_function f.cf_fn).fn_blocks = SOME bb /\
+          get_instruction bb f.cf_state.vs_inst_idx =
+            SOME (algebraicOptDefs$ao_handle_offset_inst f.cf_inst) /\
+          EL f.cf_state.vs_inst_idx (cs f.cf_state.vs_current_bb) =
+            front ++ m::post /\
+          f'.cf_inst = algebraicOptDefs$ao_post_flip_cmp_inst m /\
+          ao_same_frame f.cf_state t0 /\
+          t0.vs_inst_idx =
+            LENGTH (FLAT (TAKE f.cf_state.vs_inst_idx
+              (cs f.cf_state.vs_current_bb))) /\
+          (!x. MEM x (fn_ir_vars (ao_offset_function f.cf_fn)) ==>
+               ao_value_rel truthy flipped x (lookup_var x f.cf_state)
+                 (lookup_var x t0)) /\
+          ao_cmp_exec_chunk k C front t0 = OK f'.cf_state)
+        (ZIP (<| cf_fn := fn; cf_inst := i; cf_state := s; cf_params := PG;
+                 cf_prov := G; cf_tvar := tn.t_var |> :: stk, s0::rs))
+        (<| cf_fn := fn'; cf_inst := j; cf_state := t; cf_params := PG';
+            cf_prov := G'; cf_tvar := tn'.t_var |> :: stk')
 End
+
+(* Every state of a frame's run is reached by a source prefix, at a fuel as
+   large as asked. *)
+Theorem ao_frame_source_prefix:
+  wf_function f /\ frame_reach C f s0 i t ==>
+  !m. ?n k. m <= k /\ ao_source_prefix C f s0 n k F t
+Proof
+  cheat
+QED
+
+(* The PHIs of the block a frame's run enters next have their values. *)
+Theorem ao_source_phis_defined:
+  wf_function f /\ wf_ssa f /\ fn_inst_wf f /\ all_reachable f /\
+  fn_entry_state f s0 /\ frame_reach C f s0 i s /\
+  is_terminator i.inst_opcode /\ step_inst fuel C i s = OK s' /\
+  ~s'.vs_halted /\ lookup_block s'.vs_current_bb f.fn_blocks = SOME bb ==>
+  ?p. eval_phis s' bb.bb_instructions = OK p
+Proof
+  cheat
+QED
+
+(* The output of an instruction outside this list is never a stale word and
+   never a pointer. *)
+Theorem ao_reachable_plain_output:
+  EVERY ssa_form C.ctx_functions /\
+  frame_reachable F vs C stk PG G tn fn i s /\
+  MEM d (fn_insts fn) /\
+  ~MEM d.inst_opcode
+     [ALLOCA; DALLOCA; PARAM; ADD; SUB; ASSIGN; MLOAD; ILOAD; SLOAD; TLOAD;
+      MUL; SHL; SHR; SAR; PHI] /\
+  MEM v d.inst_outputs ==>
+  op_taint tn (Var v) = {} /\ op_prov G (Var v) = NONE
+Proof
+  cheat
+QED
 
 val ao_in = fst (dest_imp ao_run_stage_term);
 (* i' is the target's instruction: j is the stage's row. *)
@@ -1872,6 +1924,170 @@ val ao_pull_at = ``
     stk PG G tn fn i s /\
   ~decode_stop G tn fn s /\
   ao_pull_pair C C' stk PG G tn fn i s stk' PG' G' tn' fn' i' t``;
+
+(* cover_noninvoke_noerror at a CODECOPY from a data-section label, which
+   label_positions_ok leaves out. *)
+Theorem codecopy_label_noerror:
+  inst.inst_opcode = CODECOPY /\ inst.inst_operands = [dst; Label l; sz] /\
+  (!op. MEM op inst.inst_operands ==> IS_SOME (eval_operand op s)) ==>
+  step_inst fuel C inst s <> Error err
+Proof
+  strip_tac >>
+  `IS_SOME (eval_operand dst s) /\ IS_SOME (eval_operand (Label l) s) /\
+   IS_SOME (eval_operand sz s)` by
+    (rpt conj_tac >> qpat_assum `!op. MEM op _ ==> _` irule >> simp[]) >>
+  drule_all_then (qspecl_then [`s`, `fuel`, `C`] SUBST1_TAC)
+    lowerDloadMacroBoundaryTheory.ld_macro_copy_step >>
+  Cases_on `eval_operand dst s` >>
+  Cases_on `eval_operand (Label l) s` >>
+  Cases_on `eval_operand sz s` >> fs[]
+QED
+
+(* The one open premise of the rows: a DJMP of the source is no Error. *)
+Overload "ao_djmp_source_steps"[local] = ``
+  \C i s. i.inst_opcode = DJMP ==> !fuel e. step_inst fuel C i s <> Error e``;
+
+(* ao_place_inv with every chunk ended by its instruction's image, and what a
+   visit under the opcode predicate P does to it. *)
+Overload "ao_place_inv_ends"[local] = ``
+  \C f0 s0 truthy flipped rest g supply.
+    ao_place_inv C f0 s0 truthy flipped rest g supply /\
+    LIST_REL (\b0 b.
+      ?chunks.
+        b.bb_instructions = FLAT chunks /\
+        LIST_REL (\i c.
+          ao_place C f0 s0 (ao_value_rel truthy flipped) b0 i c /\
+          (MEM i.inst_id (MAP (SND o SND) rest) ==>
+             ao_waiting f0 (truthy UNION flipped) i c) /\
+          (LAST c).inst_id = i.inst_id) b0.bb_instructions chunks)
+      f0.fn_blocks g.fn_blocks``;
+
+Overload "ao_visit_ends"[local] = ``
+  \C f0 s0 ra P.
+    !truthy flipped p rest g supply g' supply'.
+      ao_place_inv_ends C f0 s0 truthy flipped (p::rest) g supply /\
+      (!i. MEM i (fn_insts g) /\ i.inst_id = SND (SND p) ==>
+         P i.inst_opcode) /\
+      algebraicOptDefs$ao_visit ra
+        (algebraicOptDefs$ao_compute_fn_iszero_targets f0) (g,supply) p =
+        (g',supply') ==>
+      ?truthy' flipped'.
+        truthy SUBSET truthy' /\ flipped SUBSET flipped' /\
+        ao_place_inv_ends C f0 s0 truthy' flipped' rest g' supply'``;
+
+(* The id-carrying member ends its chunk through the fold; the comparators'
+   visits are the one hypothesis. *)
+Theorem ao_fold_ends:
+  wf_function f0 /\ wf_ssa f0 /\ fn_inst_wf f0 /\ all_reachable f0 /\
+  ao_ranges_sound C f0 s0 ra /\ ao_visit_ends C f0 s0 ra is_comparator /\
+  ao_place_inv_ends C f0 s0 truthy flipped rest g supply /\
+  FOLDL (algebraicOptDefs$ao_visit ra
+           (algebraicOptDefs$ao_compute_fn_iszero_targets f0))
+    (g,supply) rest = (g',supply') ==>
+  ?truthy' flipped'.
+    truthy SUBSET truthy' /\ flipped SUBSET flipped' /\
+    ao_place_inv_ends C f0 s0 truthy' flipped' [] g' supply'
+Proof
+  cheat
+QED
+
+(* The start of a run of a function and of its image: rows entry and call. *)
+Theorem ao_fn_image_exists:
+  ^ao_in /\ lookup_function name C.ctx_functions = SOME fn /\
+  lookup_function name C'.ctx_functions = SOME fn' /\ fn_entry_state fn s0 ==>
+  ?truthy flipped g supply cs.
+    ao_fn_image C fn s0 fn' truthy flipped g supply cs
+Proof
+  cheat
+QED
+
+(* The stage step at AlgebraicOptimization runs the pass's function. *)
+Theorem ao_pass_step_function:
+  fn_pass_step rpolicy (CFP_Simple VP_AlgebraicOptimization) observed s fn out ==>
+  out.fpo_function =
+    FST (algebraicOptDefs$ao_transform_function_supply s fn)
+Proof
+  cheat
+QED
+
+(* Outside JNZ, ASSERT and ASSERT_UNREACHABLE a resolved operand is the operand
+   or the output of an ISZERO. *)
+Theorem ao_resolved_operand:
+  set live SUBSET set (algebraicOptDefs$ao_compute_fn_iszero_targets f0) /\
+  ~MEM opc [JNZ; ASSERT; ASSERT_UNREACHABLE] ==>
+  algebraicOptDefs$ao_resolve_iszero_op live opc op = op \/
+  ?v d. algebraicOptDefs$ao_resolve_iszero_op live opc op = Var v /\
+        MEM d (fn_insts f0) /\ d.inst_opcode = ISZERO /\ d.inst_outputs = [v]
+Proof
+  cheat
+QED
+
+(* The root of a chain is no stale word at a reached use of the chain's end:
+   the chain's first ISZERO read it. *)
+Theorem ao_chain_root_taint:
+  ^ao_in /\
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s) vs C
+    stk PG G tn fn i s /\
+  MEM (Var v) i.inst_operands /\
+  ALOOKUP (ao_compute_fn_iszero_targets (ao_offset_function fn)) v = SOME chn ==>
+  op_taint tn (HD chn) = {}
+Proof
+  cheat
+QED
+
+Theorem ao_pull_alloc_bound:
+  ^ao_in /\
+  ao_pull_pair C C' stk PG G tn fn i s stk' PG' G' tn' fn' i' t ==>
+  alloc_bound_ok s t
+Proof
+  cheat
+QED
+
+Theorem ao_pull_entry:
+  ^ao_in /\ C'.ctx_entry = SOME name /\
+  lookup_function name C'.ctx_functions = SOME fn' /\
+  fn_entry_label fn' = SOME lbl /\
+  enters_block fn'
+    (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) t /\
+  active_inst fn' i' t ==>
+  ?fn i s.
+    C.ctx_entry = SOME name /\
+    lookup_function name C.ctx_functions = SOME fn /\
+    fn_entry_label fn = SOME lbl /\
+    enters_block fn
+      (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) s /\
+    active_inst fn i s /\
+    ao_pull_pair C C' [] [] FEMPTY entry_taint fn i s
+      [] [] FEMPTY entry_taint fn' i' t
+Proof
+  cheat
+QED
+
+(* An operand of these opcodes is no pointer. *)
+Theorem ao_scalar_operand_prov:
+  EVERY (o2_ptr_ok P) C.ctx_functions /\
+  frame_reachable F vs C stk PG G tn fn i s /\ MEM op i.inst_operands /\
+  MEM i.inst_opcode
+    [SHL; SHR; SAR; SIGNEXTEND; Exp; XOR; AND; OR; MUL; Div; SDIV] ==>
+  op_prov G op = NONE
+Proof
+  cheat
+QED
+
+(* What the pass inserts.  The ASSIGN is an inserted ISZERO whose comparator was
+   flipped at a later visit. *)
+Theorem ao_inserted_opcodes:
+  ^ao_in /\ lookup_function name C.ctx_functions = SOME fn /\
+  lookup_function name C'.ctx_functions = SOME fn' /\
+  MEM u (fn_insts fn') /\
+  ~MEM u.inst_id (MAP (\i. i.inst_id) (fn_insts fn)) ==>
+  MEM u.inst_opcode [NOT; XOR; ISZERO] \/
+  u.inst_opcode = ASSIGN /\
+  ?x d. u.inst_operands = [Var x] /\ MEM d (fn_insts fn) /\
+        is_comparator d.inst_opcode /\ MEM x d.inst_outputs
+Proof
+  cheat
+QED
 
 (* The target steps inside the chunk; the source waits. *)
 Theorem ao_pull_inserted_step:
@@ -1911,10 +2127,20 @@ Proof
   cheat
 QED
 
+(* The premise of ao_pull_matched_block, from the target's step. *)
+Theorem ao_pull_djmp_source:
+  ^ao_in /\ ^ao_pull_at /\ i'.inst_id = i.inst_id /\
+  step_inst fuel C' i' t = OK t' ==>
+  ao_djmp_source_steps C i s
+Proof
+  cheat
+QED
+
 Theorem ao_pull_matched_block:
   ^ao_in /\ ^ao_pull_at /\ i'.inst_id = i.inst_id /\
   is_terminator i'.inst_opcode /\ step_inst fuel C' i' t = OK t' /\
-  ~t'.vs_halted /\ enters_block fn' t' t1 /\ active_inst fn' j' t1 ==>
+  ~t'.vs_halted /\ enters_block fn' t' t1 /\ active_inst fn' j' t1 /\
+  ao_djmp_source_steps C i s ==>
   is_terminator i.inst_opcode /\
   ?fuel0 s' s1 i1.
     step_inst fuel0 C i s = OK s' /\ ~s'.vs_halted /\
@@ -1926,6 +2152,70 @@ Theorem ao_pull_matched_block:
      ao_pull_pair C C'
        stk PG (entry_prov fn s' G) (entry_taint_vars fn s' tn) fn i1 s1
        stk' PG' (entry_prov fn' t' G') (entry_taint_vars fn' t' tn') fn' j' t1)
+Proof
+  cheat
+QED
+
+Theorem ao_pull_call:
+  ^ao_in /\ ^ao_pull_at /\ i'.inst_opcode = INVOKE /\
+  decode_invoke i' = SOME (nm,ops') /\
+  lookup_function nm C'.ctx_functions = SOME child' /\
+  eval_operands ops' t = SOME args /\ setup_callee child' args t = SOME u' /\
+  enters_block child' u' t1 /\ active_inst child' j' t1 ==>
+  i.inst_opcode = INVOKE /\
+  ?ops child u s1 i1.
+    decode_invoke i = SOME (nm,ops) /\
+    lookup_function nm C.ctx_functions = SOME child /\
+    eval_operands ops s = SOME args /\ setup_callee child args s = SOME u /\
+    enters_block child u s1 /\ active_inst child i1 s1 /\
+    ao_pull_pair C C'
+      (<| cf_fn := fn; cf_inst := i; cf_state := s; cf_params := PG;
+          cf_prov := G; cf_tvar := tn.t_var |> :: stk)
+      (MAP (op_prov G) ops) FEMPTY (callee_entry_taint F G tn child i) child i1 s1
+      (<| cf_fn := fn'; cf_inst := i'; cf_state := t; cf_params := PG';
+          cf_prov := G'; cf_tvar := tn'.t_var |> :: stk')
+      (MAP (op_prov G') ops') FEMPTY (callee_entry_taint F G' tn' child' i')
+      child' j' t1
+Proof
+  cheat
+QED
+
+(* An INVOKE's outputs are not flipped. *)
+Theorem ao_invoke_output_kept:
+  ^ao_in /\ lookup_function fn.fn_name C.ctx_functions = SOME fn /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  fn_entry_state fn s0 /\
+  ao_fn_image C fn s0 fn' truthy flipped g supply cs /\
+  frame_reach C fn s0 i s /\ i.inst_opcode = INVOKE /\
+  step_inst fuel C i s = OK s' /\ MEM x i.inst_outputs ==>
+  x NOTIN flipped
+Proof
+  cheat
+QED
+
+Theorem ao_pull_return:
+  ^ao_in /\
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s) vs C
+    (f::stk) PG G tn fn i s /\
+  ~decode_stop G tn fn s /\
+  ao_pull_pair C C' (f::stk) PG G tn fn i s (f'::stk') PG' G' tn' fn' i' t /\
+  step_inst fuel C' i' t = IntRet ret e' /\
+  bind_outputs f'.cf_inst.inst_outputs ret.iret_values
+    (adopt_return_fmp ret (merge_callee_state f'.cf_state e')) = SOME t1 /\
+  active_inst f'.cf_fn j' (t1 with vs_inst_idx := SUC f'.cf_state.vs_inst_idx) ==>
+  ?fuel0 e s1 i1.
+    step_inst fuel0 C i s = IntRet ret e /\
+    bind_outputs f.cf_inst.inst_outputs ret.iret_values
+      (adopt_return_fmp ret (merge_callee_state f.cf_state e)) = SOME s1 /\
+    active_inst f.cf_fn i1 (s1 with vs_inst_idx := SUC f.cf_state.vs_inst_idx) /\
+    ao_pull_pair C C'
+      stk f.cf_params (DRESTRICT f.cf_prov (COMPL (set f.cf_inst.inst_outputs)))
+      (tn with t_var := DRESTRICT f.cf_tvar (COMPL (set f.cf_inst.inst_outputs)))
+      f.cf_fn i1 (s1 with vs_inst_idx := SUC f.cf_state.vs_inst_idx)
+      stk' f'.cf_params
+      (DRESTRICT f'.cf_prov (COMPL (set f'.cf_inst.inst_outputs)))
+      (tn' with t_var := DRESTRICT f'.cf_tvar (COMPL (set f'.cf_inst.inst_outputs)))
+      f'.cf_fn j' (t1 with vs_inst_idx := SUC f'.cf_state.vs_inst_idx)
 Proof
   cheat
 QED
@@ -1952,7 +2242,6 @@ Theorem ao_pull_mem_carry:
   ^ao_in /\
   frame_reachable F vs C stk PG G tn fn i s /\
   ao_pull_pair C C' stk PG G tn fn i s stk' PG' G' tn' fn' i' t ==>
-  alloc_bound_ok s t /\
   (raw_mem_ok C fn i s ==> raw_mem_ok C' fn' i' t) /\
   (dload_offset_ok C fn i s ==> dload_offset_ok C' fn' i' t) /\
   (dload_headroom_ok C fn i s ==> dload_headroom_ok C' fn' i' t)

@@ -216,9 +216,9 @@ val tail_back =
 (* The passes 56 to 59, from the form 56 at w to the output at vs_out.  w is
    vs_out with other readings: DFT's rds, padded at the GAS instructions the
    RemoveUnused at 56 deletes.
-   Citer: o2_run_venom_pipeline_correct_idle_fwd_full (o2IdleFwdDriver), at a
-   non-static entry.  o2_gas_chain at this w gives the runs up to 56,
-   o2_lowered_inv_56 the row at 56, and the three arms are the driver's.
+   Citer: the memory arm of o2_run_venom_pipeline_some_fuel_idle_fwd
+   (o2IdleFwdSomeFuel), at a non-static entry.  o2_gas_chain at this w gives
+   the runs up to 56 and o2_lowered_inv_56 the row at 56.
    Reads ru_tail_stage, sue_tail_stage, o2_dft_cfg_norm_exit,
    o2_cfg_norm_create_exempt_join and, for the first two arms across
    CFGNormalization, o2_cfg_norm_function_supply_facts.

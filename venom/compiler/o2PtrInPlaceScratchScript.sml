@@ -345,6 +345,24 @@ Proof
   qexists_tac `stk'` >> simp[ip_pair_def]
 QED
 
+(* stop_transfer_prefix read at one pair of points, for any relation of
+   instructions and any pair, with nothing deleted: the position k is the
+   source's own, so a target that is not at a stop gives a source that is not.
+   At rta_guard_pulls_back's conclusion keep2_pair gives paired i j. *)
+Theorem guard_of_stop_transfer:
+  stop_transfer_prefix (\G tn fn i s. ~decode_stop G tn fn s)
+    vs C paired (\fn i. F) B /\
+  EVERY wf_function C.ctx_functions /\
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn i s /\
+  active_inst fn' j t /\ paired i j /\
+  B stk PG G tn fn i s stk' PG' G' tn' fn' j t /\
+  ~decode_stop G' tn' fn' t ==>
+  ~decode_stop G tn fn s
+Proof
+  cheat
+QED
+
 (* Owed.  The guard clause of ip_steps_ok, by contraposition from
    stop_transfer_prefix at the in-place pair.  With nothing deleted the
    position k is the source's own; ip_pair asks a paired stack, which each
