@@ -1019,14 +1019,13 @@ QED
 
 Theorem keep2_return_ghosts:
   keep2_ghosts fn fn' H (entry_taint with t_var := v) H' (entry_taint with t_var := v') /\
-  (!x. MEM x (fn_ir_vars fn') ==> MEM x (fn_ir_vars fn)) /\
   tn' with t_var := FEMPTY = tn with t_var := FEMPTY ==>
   keep2_ghosts fn fn' (DRESTRICT H (COMPL (set outs)))
     (tn with t_var := DRESTRICT v (COMPL (set outs)))
     (DRESTRICT H' (COMPL (set outs)))
     (tn' with t_var := DRESTRICT v' (COMPL (set outs)))
 Proof
-  simp[keep2_ghosts_def,FLOOKUP_DRESTRICT] >> rpt strip_tac >>
+  simp[keep2_ghosts_def,FLOOKUP_DRESTRICT,op_taint_def,var_taint_def] >> rpt strip_tac >>
   rw[] >> metis_tac[]
 QED
 
@@ -1144,7 +1143,7 @@ Proof
      qpat_assum `Abbrev (un = _)` (fn th => PURE_REWRITE_TAC [REWRITE_RULE [markerTheory.Abbrev_def] th]) >>
      qpat_assum `Abbrev (un' = _)` (fn th => PURE_REWRITE_TAC [REWRITE_RULE [markerTheory.Abbrev_def] th]) >>
      qpat_assum `f.cf_inst.inst_outputs = f'.cf_inst.inst_outputs` (fn th => PURE_REWRITE_TAC [th]) >>
-     irule keep2_return_ghosts >> metis_tac[ae_target_vars_source]) >>
+     irule keep2_return_ghosts >> asm_rewrite_tac[]) >>
   `keep2_state_agrees f.cf_fn f'.cf_fn rs rt` by
     fs[keep2_state_lookup,execution_frame_def,lookup_var_def,Abbr`rs`,Abbr`rt`] >>
   `keep2_frames_agree C' keep_paired ds f.cf_params H un f.cf_fn i2 rs
