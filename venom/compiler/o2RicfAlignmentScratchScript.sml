@@ -26,7 +26,7 @@ Theorem ricf_intervening_write_aliased:
   copy = ricf_event_copy e (EL b fn.fn_blocks) /\
   o1_ctx_shape_at ShapeO2 C /\ all_reachable fn /\ fn_inst_ids_distinct fn /\
   vs.vs_allocas = FEMPTY /\ mem_inv raw_mem_ok C vs /\
-  ptr_discipline_of F o2_ptr_ok lo C vs /\
+  ptr_discipline_of F (\P fn. o2_ptr_ok P fn /\ ptr_defs_ok P fn) lo C vs /\
   frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s) vs C
     stk PG G0 tn0 fn copy t /\
   t.vs_current_bb = (EL b fn.fn_blocks).bb_label /\
