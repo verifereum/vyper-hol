@@ -156,6 +156,18 @@ Proof
   cheat
 QED
 
+(* The comparator rule's two clauses from the hypotheses of
+   ao_transform_function_o2_restore_discipline: o1_fn_shape_at ShapeO2 gives
+   wf_function and fn_inst_wf, its row at the position gives ssa_form, and its
+   input window gives the DALLOCA of v.  The rule itself stays folded. *)
+Theorem ao_comparator_arm_aligned_window:
+  wf_function fn /\ fn_inst_wf fn /\ ssa_form fn /\ (?P. o2_ptr_ok P fn) /\
+  ^window_names ==>
+  ao_comparator_arm_aligned D fn
+Proof
+  cheat
+QED
+
 (* The pass as the fold of ao_visit.  The part on positions says of ao_pairing
    what the alignment of a pass that only inserts says of its pairing
    (rta_transform_function_partition_alignment): the two ends, and that an
