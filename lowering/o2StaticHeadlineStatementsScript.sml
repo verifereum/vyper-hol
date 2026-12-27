@@ -8,7 +8,8 @@ Theory o2StaticHeadlineStatements
 Ancestors
   vfmRunFrame vfmRunCall vfmCallCollect vfmWfState vfmProgCall vfmAccountFrame
   vfmStepLength vfmSameFrame vfmHandleStep vfmTxParams relation
-  o2UntiedResult e2eO2Result o2CompileEntry e2eModsDefs e2eDefs
+  o2UntiedResult o2UntiedMaskResultScratch e2eO2Result o2CompileEntry e2eModsDefs
+  e2eDefs
   e2eCorrectness[qualified] e2eEntry codegenSymO2Mode codegenSymO2Rel compileUnit compileVyper
   staticWriteExit sourceUnitExecutionMods gasSummary ptrDiscipline
   o1PassContract vyperLoweringCorrect loweringStateRelDefs lowerDloadDefs
@@ -40,7 +41,7 @@ Theorem vyper_call_correct_mods_o2:
     ?r es'.
       run_call es = SOME (r, es') /\
       (frame_resource_starved es r es' \/
-       calldata_result_rel_mods_o2_untied H mods exps am tx es r es')
+       calldata_result_rel_mods_o2_untied_mask H mods exps am tx es r es')
 Proof
   cheat
 QED
@@ -74,7 +75,7 @@ Theorem vyper_call_correct_o2:
     ?r es'.
       run_call es = SOME (r, es') /\
       (frame_resource_starved es r es' \/
-       calldata_result_rel_mods_o2_untied H [(NONE, tops)] [] am tx es r es')
+       calldata_result_rel_mods_o2_untied_mask H [(NONE, tops)] [] am tx es r es')
 Proof
   cheat
 QED
