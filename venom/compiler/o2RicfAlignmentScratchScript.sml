@@ -133,7 +133,17 @@ Theorem frame_dalloca_floor_run_ok:
   lookup_var out s' = SOME b ==>
   w2n vs0.vs_initial_fmp <= w2n b
 Proof
-  cheat
+  strip_tac >>
+  `b = s.vs_fmp` by metis_tac[resolved_dalloca_output] >>
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
+        vs0 ctx stk PG G tn fn inst s` by
+    (drule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+     simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def]) >>
+  `allocas_below_fmp s` by (fs[ptr_run_ok_def] >> metis_tac[]) >>
+  `s.vs_initial_fmp = vs0.vs_initial_fmp` by
+    metis_tac[ptrDisciplineEmptyTaintTheory.frame_reachable_initial_fmp] >>
+  gvs[allocas_below_fmp_def]
 QED
 
 (* An ALLOCA root's cache entry, at the copy's state, ends below every DALLOCA
