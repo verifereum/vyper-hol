@@ -73,7 +73,15 @@ Theorem ricf_site_regions_nonstatic:
   wf_ssa fn /\ inst.inst_opcode <> PHI ==>
   ricf_site_regions vs C stk PG G tn fn inst s
 Proof
-  cheat
+  simp[ricf_site_regions_def] >> rpt strip_tac >>
+  Cases_on `allocation_is_dynamic (dfg_build_function fn) (Allocation aid)` >> simp[]
+  >- (mp_tac (Q.INST [`bp` |-> `bp_analyze (cfg_analyze fn) fn`,
+       `dfg` |-> `dfg_build_function fn`] bp_latest_dalloca_provenance_at_tracked_use) >>
+      impl_tac >- asm_rewrite_tac[] >>
+      disch_then (qspecl_then [`v`,`a`,`aid`,`off`] mp_tac) >> simp[]) >>
+  drule dse_history_tracked_static >> disch_then (qspec_then `P` mp_tac) >>
+  simp[] >> disch_then (qspecl_then [`fn`,`G`,`s`] mp_tac) >>
+  simp[] >> disch_then (qspecl_then [`v`,`a`,`aid`,`off`,`[]`] mp_tac) >> simp[]
 QED
 
 (* A forwarded copy passed the pass's gate with its own source.
