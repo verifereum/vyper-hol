@@ -66,3 +66,19 @@ Proof
   simp[ptr_use_o2_ok_def, ptr_addr_only_def, is_pointer_preserving_op_def] >>
   metis_tac[]
 QED
+
+Theorem o2_ptr_ok_addr_only_at_entry:
+  o2_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  MEM (Var v) inst.inst_operands /\ v IN fn_pv P fn /\
+  inst.inst_opcode <> SETFMP /\ inst.inst_opcode <> INVOKE /\
+  ~is_pointer_preserving_op inst.inst_opcode /\
+  inst.inst_opcode <> LT /\ inst.inst_opcode <> GT ==>
+  ptr_addr_only v inst
+Proof
+  strip_tac >>
+  `ptr_use_o2_ok P (fn_pv P fn) inst` by
+    (fs[o2_ptr_ok_def] >>
+     qpat_x_assum `!i. MEM i (fn_insts fn) ==> _` (qspec_then `inst` mp_tac) >>
+     simp[]) >>
+  fs[ptr_use_o2_ok_def]
+QED
