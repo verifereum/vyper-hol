@@ -6,57 +6,6 @@ Ancestors
   pair mem2varDefs sccpDefs memLocDefs venomWf callLayoutDefs
   invokeCopyFwdCommonDefs readonlyMemoryArgsDefs
 
-(* ===== The reader's premise in the every-path form ===== *)
-
-(* def_on_all_paths with "an instruction whose outputs hold v" replaced by
-   a predicate on instructions. *)
-Definition writes_on_all_paths_def:
-  writes_on_all_paths P fn bb use_inst_opt <=>
-    !path.
-      is_fn_path fn path /\ path <> [] /\
-      (?entry. fn_entry_label fn = SOME entry /\ HD path = entry) /\
-      LAST path = bb.bb_label ==>
-      (?k w_bb w_inst.
-         k < LENGTH path - 1 /\
-         MEM w_bb fn.fn_blocks /\ w_bb.bb_label = EL k path /\
-         MEM w_inst w_bb.bb_instructions /\
-         P w_inst) \/
-      (?i. i < LENGTH bb.bb_instructions /\
-           P (EL i bb.bb_instructions) /\
-           case use_inst_opt of
-             NONE => T
-           | SOME use_inst =>
-               ?j. i < j /\ j < LENGTH bb.bb_instructions /\
-                   EL j bb.bb_instructions = use_inst)
-End
-
-(* m2v_stores_dominate_loads and m2v_promotable_wf with the dominating
-   store replaced by a store on every path; on main they keep the old
-   names. *)
-Definition m2v_stores_dominate_loads_paths_def:
-  m2v_stores_dominate_loads_paths fn alloca_out <=>
-    !bb load_inst.
-      MEM bb fn.fn_blocks /\
-      MEM load_inst bb.bb_instructions /\
-      (load_inst.inst_opcode = MLOAD \/ load_inst.inst_opcode = RETURN) /\
-      MEM (Var alloca_out) load_inst.inst_operands ==>
-      writes_on_all_paths
-        (\st. st.inst_opcode = MSTORE /\ MEM (Var alloca_out) st.inst_operands)
-        fn bb (SOME load_inst)
-End
-
-Definition m2v_promotable_wf_paths_def:
-  m2v_promotable_wf_paths fn <=>
-    let dfg = dfg_build_function fn in
-    !inst alloca_out.
-      MEM inst (fn_insts fn) /\
-      inst.inst_opcode = ALLOCA /\
-      inst.inst_outputs = [alloca_out] /\
-      inst.inst_operands = [Lit (32w : bytes32)] /\
-      m2v_can_promote_alloca alloca_out (dfg_get_uses dfg alloca_out) ==>
-      m2v_stores_dominate_loads_paths fn alloca_out
-End
-
 (* ===== The store line ===== *)
 
 (* inst sits at point (k,i) of path (block EL k path, index i), strictly
@@ -444,10 +393,10 @@ End
 (* At Mem2Var's input the line gives the reader's premise.  Each hypothesis
    holds at row 8: wf_function and fn_inst_wf by the step contract's shape,
    wf_ssa by the row. *)
-Theorem m2v_store_line_promotable_wf_paths:
+Theorem m2v_store_line_promotable_wf:
   !fn. wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
        m2v_store_line 8 fn ==>
-       m2v_promotable_wf_paths fn
+       m2v_promotable_wf fn
 Proof
   cheat (* statement only *)
 QED
