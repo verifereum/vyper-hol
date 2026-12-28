@@ -515,11 +515,76 @@ QED
 (* src_inv_of F's pointer conjunct at C'.  pulls_back is
    driver_ptr_run_carry's, over the frames before a stop: scfg_run_pulls_back.
    frames_back speaks of all frames and does not give it. *)
+Triviality scfg_ptr_static_fn:
+  MEM j [0;6;12;22] /\ o1_fn_shape_at ShapeO2 C fn /\ o2_fn_row j fn /\
+  o2_ptr_ok P fn /\ o2_ptr_ok P (reachable_fn fn) ==>
+  o2_ptr_ok P (simplify_cfg_fn fn) /\
+  o2_ptr_ok P (reachable_fn (simplify_cfg_fn fn))
+Proof
+  strip_tac >> Cases_on `j = 0`
+  >- (irule (Q.SPEC `C` o2SimplifyCfgPtrTheory.simplify_cfg_ptr_ok_o2) >>
+      simp[] >>
+      `wf_function fn` by fs[o1_fn_shape_at_def] >>
+      `fn_defs_reach_uses fn /\ EVERY (\i. i.inst_opcode <> PHI) (fn_insts fn)` by
+        fs[o2_fn_row_def] >>
+      conj_tac >- metis_tac[o1ContractSimplifyCfgTheory.simplify_cfg_fn_ok_no_phi] >>
+      fs[cfgTransformTheory.no_phis_def, EVERY_MEM, fn_insts_def, fn_insts_blocks_MEM] >>
+      metis_tac[]) >>
+  `ssa_weak fn` by fs[o2_fn_row_def] >>
+  `wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\
+    first_block_no_phi fn /\ fn_shape_ok_at ShapeO2 fn` by
+    fs[o1_fn_shape_at_def] >>
+  `simplify_cfg_fn_ok fn` by metis_tac[o2ScfgDjumpSccpShapeTheory.scfg_fn_ok_weak_ssa] >>
+  `scfg_phi_safe fn` by fs[simplifyCfgPhiRepairTheory.simplify_cfg_fn_ok_phi_safe] >>
+  `EVERY o2_label_positions_ok (fn_insts fn)` by
+    fs[fn_shape_ok_at_def, inst_shape_ok_at_def, EVERY_MEM] >>
+  `scfg_jnz_condition_ok fn` by metis_tac[simplifyCfgWfssaTheory.o2_label_positions_ok_jnz_condition_ok] >>
+  drule_all o2SimplifyCfgPtrTheory.simplify_cfg_ptr_carry >> simp[]
+QED
+
+Triviality scfg_ptr_boundary:
+  o1_ctx_shape_at ShapeO2 C ==> boundary_run_ok F lo vs C scfg_run_frame
+Proof
+  simp[boundary_run_ok_def, scfg_run_frame_def] >> rpt strip_tac
+  >- metis_tac[scfg_run_pair_ptr_state_ok]
+  >- (drule frame_reachable_while_unrestricted >> strip_tac >>
+      drule scfg_frame_reachable_functions >> strip_tac >>
+      drule scfg_frame_reachable_active >> strip_tac >>
+      rename1 `active_inst g ins u` >>
+      `fn_inst_wf g` by fs[o1_ctx_shape_at_def, o1_fn_shape_at_def, EVERY_MEM] >>
+      `inst_wf ins` by metis_tac[simplifyCfgSimToolsTheory.active_inst_wf] >>
+      drule_all scfg_run_pair_fields >> simp[])
+  >> metis_tac[scfg_run_partner_ptr_state_alloc_bound]
+QED
+
 Theorem scfg_run_ptr_leg:
   ^scfg_root_in /\ pulls_back F vs vs C C' scfg_run_frame ==>
   ?lo. fixed_region_reserved lo C' /\ ptr_discipline_of F o2_ptr_ok lo C' vs
 Proof
-  cheat
+  strip_tac >>
+  qpat_x_assum `src_inv_of _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [src_inv_of_def]) >>
+  qpat_x_assum `ptr_discipline_of _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [ptr_discipline_of_run_ok]) >>
+  qexists_tac `lo` >> simp[ptr_discipline_of_run_ok] >>
+  conj_tac
+  >- (fs[ctx_pass_stage_def, fixed_region_reserved_def]) >>
+  conj_tac
+  >- (irule driver_ptr_run_carry >> conj_tac
+      >- fs[ptr_run_ok_def] >>
+      qexistsl [`scfg_run_frame`,`C`,`vs`] >> simp[] >> conj_tac
+      >- (drule o1ContractSimplifyCfgTheory.simplify_cfg_stage_functions >> strip_tac >>
+          Cases_on `ctx_has_dalloca C` >> simp[] >>
+          drule scfg_simplify_cfg_no_dalloca >> simp[ctx_has_dalloca_def])
+      >> irule scfg_ptr_boundary >> simp[]) >>
+  qexists_tac `P` >>
+  drule o1ContractSimplifyCfgTheory.simplify_cfg_stage_functions >> strip_tac >>
+  simp[EVERY_MEM, MEM_MAP, PULL_EXISTS] >> rpt strip_tac >>
+  rename1 `MEM f C.ctx_functions` >>
+  `o1_fn_shape_at ShapeO2 C f /\ o2_fn_row j f /\
+    o2_ptr_ok P f /\ o2_ptr_ok P (reachable_fn f)` by
+    fs[o1_ctx_shape_at_def, EVERY_MEM, o2_fn_row_djmp_inv_def] >>
+  drule_all scfg_ptr_static_fn >> gvs[]
 QED
 
 val (taint_frames, _) =
