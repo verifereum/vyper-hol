@@ -17,7 +17,8 @@ Ancestors
   decodeStopReach venomInstProps o2UnitShapeDefs unitTransformDefs
   ctxLookupAgreeHelpers
   o2FnRowCheck o2RunGasPrefixScratch[qualified]
-  o2ScfgGasEventsScratch[qualified]
+  o2ScfgGasEventsScratch[qualified] o2WalkSimplifyCfg[qualified]
+  irSupply venomFnInstsProofs
 Libs o2RunStageTermsLib
 
 val scfg_root_in = fst (dest_imp o2RunStageTermsLib.scfg_run_stage_term);
@@ -359,15 +360,6 @@ val frames_back = ``
       frame_reachable F vs C stk PG G tn f i s /\
       scfg_run_frame stk PG G tn f i s stk' PG' G' tn' f' i' s'``;
 
-(* scfg_run_visit_sim_stage read at frames. *)
-Theorem scfg_run_frames_back:
-  ^scfg_in ==> ^frames_back
-Proof
-  cheat
-QED
-
-(* The row without PHIs: both frame hypotheses the late legs take, from the
-   run stage's own antecedent at position 0. *)
 (* Admitted, by statement only; the supplier's proof is the glue from the visit
    simulation to a plainly reachable source frame in scfg_run_frame, then one
    citation of this text. *)
@@ -394,6 +386,61 @@ QED
    - after 12: stage 13, which ae_run_stage_same asks at 13;
    - after 22: stage 23, the input of InternalReturnCopyForwarding, which has
      no run stage in o2_run_stage_family. *)
+Triviality scfg_flat_ids_lift:
+  !fs. ALL_DISTINCT (FLAT (MAP A fs)) /\
+    EVERY (\f. ALL_DISTINCT (B f) /\
+      (!x. MEM x (B f) ==> MEM x (A f))) fs ==>
+    ALL_DISTINCT (FLAT (MAP B fs))
+Proof
+  Induct >> simp[ALL_DISTINCT_APPEND, MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+  rpt strip_tac >> spose_not_then strip_assume_tac >>
+  qpat_x_assum `EVERY _ fs` (qspec_then `y` assume_tac o REWRITE_RULE [EVERY_MEM]) >>
+  fs[] >> metis_tac[]
+QED
+
+(* The O2 shape at SimplifyCFG's output, from the stage's own hypotheses. *)
+Theorem scfg_stage_ctx_shape:
+  ctx_pass_stage rpolicy (CFP_Simple VP_SimplifyCFG) view C C' /\
+  o1_ctx_shape_at ShapeO2 C ==>
+  o1_ctx_shape_at ShapeO2 C'
+Proof
+  strip_tac >>
+  drule o1ContractSimplifyCfgTheory.simplify_cfg_stage_functions >> strip_tac >>
+  `C'.ctx_entry = C.ctx_entry` by fs[ctx_pass_stage_def] >>
+  `ctx_fn_names C' = ctx_fn_names C` by
+    (simp[ctx_fn_names_def, MAP_COMPOSE, combinTheory.o_DEF, MAP_EQ_f] >>
+     metis_tac[simplifyCfgLabelPropsTheory.simplify_cfg_fn_metadata,
+               fn_identity_metadata_eq_def]) >>
+  `EVERY (o1_fn_shape_at ShapeO2 C) C.ctx_functions` by
+    fs[fnScheduleContextShapeTheory.o1_ctx_shape_at_components] >>
+  `EVERY (o1_fn_shape_at ShapeO2 C) C'.ctx_functions` by
+    (simp[EVERY_MEM, MEM_MAP, PULL_EXISTS] >> rpt strip_tac >>
+     irule (REWRITE_RULE [simplifyCfgDefsTheory.simplify_cfg_fn_with_labels_fst]
+       o2WalkSimplifyCfgTheory.simplify_cfg_o2_fn_shape) >> fs[EVERY_MEM]) >>
+  `!f. fn_ir_inst_ids f = MAP (\i. i.inst_id) (fn_insts f)` by
+    (PURE_REWRITE_TAC [fn_ir_inst_ids_def, fn_insts_def, fn_insts_blocks_map_id] >>
+     simp_tac bool_ss [GSYM block_ir_inst_ids_def, ETA_AX]) >>
+  `!f id. MEM id (fn_ir_inst_ids (simplify_cfg_fn f)) ==>
+    MEM id (fn_ir_inst_ids f)` by
+    metis_tac[simplifyCfgInvariantTheory.simplify_cfg_fn_with_labels_ids,
+              simplifyCfgDefsTheory.simplify_cfg_fn_with_labels_fst] >>
+  qpat_x_assum `!f. fn_ir_inst_ids f = _` kall_tac >>
+  `ctx_inst_ids_distinct C'` by
+    (simp[o1FnScheduleDecompHelpersTheory.ctx_inst_ids_distinct_ir_ids,
+          MAP_COMPOSE] >>
+     irule scfg_flat_ids_lift >> qexists_tac `fn_ir_inst_ids` >>
+     conj_tac
+     >- fs[fnScheduleContextShapeTheory.o1_ctx_shape_at_components,
+           o1FnScheduleDecompHelpersTheory.ctx_inst_ids_distinct_ir_ids] >>
+     fs[EVERY_MAP, EVERY_MEM, combinTheory.o_DEF, MEM_MAP, PULL_EXISTS] >>
+     rpt strip_tac >>
+     `MEM (simplify_cfg_fn f) C'.ctx_functions` by
+       (simp[MEM_MAP] >> qexists_tac `f` >> simp[]) >>
+     `o1_fn_shape_at ShapeO2 C (simplify_cfg_fn f)` by metis_tac[] >>
+     metis_tac[fnScheduleContextShapeTheory.o1_fn_shape_at_inst_ids]) >>
+  metis_tac[o1ScheduleDecompHelpersTheory.o1_ctx_shape_transport_at]
+QED
+
 Theorem reachable_frame_visit[local]:
   frame_reachable F vs C stk PG G tn fn i s /\
   o1_ctx_shape_at ShapeO2 C /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted ==>
@@ -440,6 +487,39 @@ Proof
     metis_tac[lookup_function_selected_name, lookup_function_MEM] >>
   fs[o1_ctx_shape_at_def, EVERY_MEM, o1_fn_shape_at_def, fn_shape_ok_at_def] >>
   metis_tac[]
+QED
+
+(* scfg_run_visit_sim_stage read at frames. *)
+Theorem scfg_run_frames_back:
+  ^scfg_in ==> ^frames_back
+Proof
+  disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  rpt gen_tac >> strip_tac >>
+  `o1_ctx_shape_at ShapeO2 C'` by metis_tac[scfg_stage_ctx_shape] >>
+  `vs.vs_vars = FEMPTY /\ ~vs.vs_halted` by
+    fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
+  drule_all_then strip_assume_tac reachable_frame_visit >>
+  rename1 `visit_frame vs C' stk PG G tn fn i s k
+     (frame_visits [] (trace_function fuel' C' fn entry))` >>
+  `MEM fn C'.ctx_functions` by
+    metis_tac[ptrSafeRunTheory.frame_reachable_functions_member] >>
+  drule_all_then strip_assume_tac stage_entry_lookup_back >>
+  rename1 `lookup_function fn.fn_name C.ctx_functions = SOME f` >>
+  `fn_entry_state f entry` by fs[fn_entry_state_def] >>
+  mp_tac (Q.INST [`nm` |-> `fn.fn_name`, `f'` |-> `fn`,
+    `s` |-> `entry`] scfg_run_visit_sim_stage) >>
+  impl_tac >- asm_rewrite_tac[] >>
+  disch_then (qspec_then `fuel'` strip_assume_tac) >>
+  qpat_x_assum `scfg_run_visit_sim _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [scfg_run_visit_sim_def]) >>
+  first_x_assum drule >> strip_tac >>
+  rename1 `visit_frame vs C stk0 PG0 G0 tn0 f0 i0 s0 (m k) _` >>
+  qexistsl [`stk0`,`PG0`,`G0`,`tn0`,`f0`,`i0`,`s0`] >>
+  conj_tac
+  >- (qpat_x_assum `visit_frame vs C stk0 PG0 G0 tn0 f0 i0 s0 _ _`
+        (strip_assume_tac o REWRITE_RULE [visit_frame_def]) >>
+      metis_tac[frame_history_erasure]) >>
+  Cases_on `St k` >> fs[scfg_run_frame_def]
 QED
 
 Theorem scfg_run_pulls_back:

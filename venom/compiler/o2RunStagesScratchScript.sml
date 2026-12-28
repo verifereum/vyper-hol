@@ -337,61 +337,6 @@ Proof
   cheat
 QED
 
-Triviality scfg_flat_ids_lift:
-  !fs. ALL_DISTINCT (FLAT (MAP A fs)) /\
-    EVERY (\f. ALL_DISTINCT (B f) /\
-      (!x. MEM x (B f) ==> MEM x (A f))) fs ==>
-    ALL_DISTINCT (FLAT (MAP B fs))
-Proof
-  Induct >> simp[ALL_DISTINCT_APPEND, MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
-  rpt strip_tac >> spose_not_then strip_assume_tac >>
-  qpat_x_assum `EVERY _ fs` (qspec_then `y` assume_tac o REWRITE_RULE [EVERY_MEM]) >>
-  fs[] >> metis_tac[]
-QED
-
-(* The O2 shape at SimplifyCFG's output, from the stage's own hypotheses. *)
-Theorem scfg_stage_ctx_shape:
-  ctx_pass_stage rpolicy (CFP_Simple VP_SimplifyCFG) view C C' /\
-  o1_ctx_shape_at ShapeO2 C ==>
-  o1_ctx_shape_at ShapeO2 C'
-Proof
-  strip_tac >>
-  drule o1ContractSimplifyCfgTheory.simplify_cfg_stage_functions >> strip_tac >>
-  `C'.ctx_entry = C.ctx_entry` by fs[ctx_pass_stage_def] >>
-  `ctx_fn_names C' = ctx_fn_names C` by
-    (simp[ctx_fn_names_def, MAP_COMPOSE, combinTheory.o_DEF, MAP_EQ_f] >>
-     metis_tac[simplifyCfgLabelPropsTheory.simplify_cfg_fn_metadata,
-               fn_identity_metadata_eq_def]) >>
-  `EVERY (o1_fn_shape_at ShapeO2 C) C.ctx_functions` by
-    fs[fnScheduleContextShapeTheory.o1_ctx_shape_at_components] >>
-  `EVERY (o1_fn_shape_at ShapeO2 C) C'.ctx_functions` by
-    (simp[EVERY_MEM, MEM_MAP, PULL_EXISTS] >> rpt strip_tac >>
-     irule (REWRITE_RULE [simplifyCfgDefsTheory.simplify_cfg_fn_with_labels_fst]
-       o2WalkSimplifyCfgTheory.simplify_cfg_o2_fn_shape) >> fs[EVERY_MEM]) >>
-  `!f. fn_ir_inst_ids f = MAP (\i. i.inst_id) (fn_insts f)` by
-    (PURE_REWRITE_TAC [fn_ir_inst_ids_def, fn_insts_def, fn_insts_blocks_map_id] >>
-     simp_tac bool_ss [GSYM block_ir_inst_ids_def, ETA_AX]) >>
-  `!f id. MEM id (fn_ir_inst_ids (simplify_cfg_fn f)) ==>
-    MEM id (fn_ir_inst_ids f)` by
-    metis_tac[simplifyCfgInvariantTheory.simplify_cfg_fn_with_labels_ids,
-              simplifyCfgDefsTheory.simplify_cfg_fn_with_labels_fst] >>
-  qpat_x_assum `!f. fn_ir_inst_ids f = _` kall_tac >>
-  `ctx_inst_ids_distinct C'` by
-    (simp[o1FnScheduleDecompHelpersTheory.ctx_inst_ids_distinct_ir_ids,
-          MAP_COMPOSE] >>
-     irule scfg_flat_ids_lift >> qexists_tac `fn_ir_inst_ids` >>
-     conj_tac
-     >- fs[fnScheduleContextShapeTheory.o1_ctx_shape_at_components,
-           o1FnScheduleDecompHelpersTheory.ctx_inst_ids_distinct_ir_ids] >>
-     fs[EVERY_MAP, EVERY_MEM, combinTheory.o_DEF, MEM_MAP, PULL_EXISTS] >>
-     rpt strip_tac >>
-     `MEM (simplify_cfg_fn f) C'.ctx_functions` by
-       (simp[MEM_MAP] >> qexists_tac `f` >> simp[]) >>
-     `o1_fn_shape_at ShapeO2 C (simplify_cfg_fn f)` by metis_tac[] >>
-     metis_tac[fnScheduleContextShapeTheory.o1_fn_shape_at_inst_ids]) >>
-  metis_tac[o1ScheduleDecompHelpersTheory.o1_ctx_shape_transport_at]
-QED
-
 (* What the generic carriers ask of SCCP, at the input rows of
    sccp_run_stage and under its antecedent.  SCCP rewrites each instruction
    in place and keeps its id: a constant variable becomes its literal, a
