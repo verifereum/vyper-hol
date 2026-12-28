@@ -4012,3 +4012,15 @@ Proof
   qexistsl [`wb`, `i`, `x`, `y`, `m`] >> asm_rewrite_tac[] >>
   disj2_tac >> asm_rewrite_tac[]
 QED
+
+Theorem m2v_ao_walk_forces_forward:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
+  EVERY o2_label_positions_ok (fn_insts fn) /\
+  ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
+  ao_transform_function_supply s fn = (out,s') /\
+  fn_reachable fn v /\ (u <> v ==> fn_reachable fn u /\ fn_cfg_edge fn u v) /\
+  branch_forces F fn u v w ==>
+  branch_forces F out u v w
+Proof
+  cheat
+QED
