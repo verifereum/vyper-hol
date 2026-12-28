@@ -1846,7 +1846,7 @@ Proof
   Induct_on `ws` >> simp[] >> metis_tac[]
 QED
 
-Triviality scfg_visit_map_append:
+Theorem scfg_visit_map_append:
   scfg_visit_map us xs St1 m /\ scfg_visit_map vs ys St2 n /\
   xs <> [] /\ ~St1 (LENGTH xs - 1) /\
   EVERY (\w. (!R. (visit_step R w).re_vars = R.re_vars) /\
@@ -3993,6 +3993,125 @@ Proof
   simp[dyn_visit_sim_def]
 QED
 
+Theorem scfg_fix_phi_block_visit_map:
+  wf_function f /\ fn_inst_wf f /\ simplify_cfg_fn_ok f /\ all_reachable f /\
+  (!i. MEM i (fn_insts f) /\ i.inst_opcode = PHI ==> ALL_DISTINCT (MAP FST (phi_pairs i.inst_operands))) /\
+  fn_entry_state f s0 /\ scfg_bprefix C f s0 s /\
+  lookup_block s.vs_current_bb f.fn_blocks = SOME bb ==>
+  ?u v pre. eval_phis s bb.bb_instructions = OK u /\
+    eval_phis s (fix_phis_in_block (pred_labels f bb.bb_label) bb).bb_instructions = OK v /\
+    run_block fuel C (fix_phis_in_block (pred_labels f bb.bb_label) bb) s = run_block fuel C bb s /\
+    scfg_visit_map
+      (frame_visits p (trace_block p d fuel C f bb (u with vs_inst_idx := phi_prefix_length bb.bb_instructions)))
+      (frame_visits p (trace_block p d fuel C (fix_all_phis f) (fix_phis_in_block (pred_labels f bb.bb_label) bb)
+        (v with vs_inst_idx := phi_prefix_length (fix_phis_in_block (pred_labels f bb.bb_label) bb).bb_instructions)))
+      (\j. j < pre) (\j. j - pre) /\
+    LENGTH (frame_visits p (trace_block p d fuel C (fix_all_phis f) (fix_phis_in_block (pred_labels f bb.bb_label) bb)
+        (v with vs_inst_idx := phi_prefix_length (fix_phis_in_block (pred_labels f bb.bb_label) bb).bb_instructions))) =
+      pre + LENGTH (frame_visits p (trace_block p d fuel C f bb (u with vs_inst_idx := phi_prefix_length bb.bb_instructions))) /\
+    frame_visits p (trace_block p d fuel C f bb (u with vs_inst_idx := phi_prefix_length bb.bb_instructions)) <> []
+Proof
+  strip_tac >>
+  qabbrev_tac `fb = fix_phis_in_block (pred_labels f bb.bb_label) bb` >>
+  mp_tac (Q.INST [`fb` |-> `fb`] scfg_rooted_fix_phi_trace) >>
+  impl_tac >- (simp[Abbr `fb`]) >> strip_tac >>
+  qabbrev_tac `ps = TAKE (phi_prefix_length bb.bb_instructions) bb.bb_instructions` >>
+  qabbrev_tac `tail = DROP (phi_prefix_length bb.bb_instructions) bb.bb_instructions` >>
+  `MEM bb f.fn_blocks /\ bb_well_formed bb` by metis_tac[lookup_block_member_label,venomExecProofsTheory.wf_function_bb_well_formed] >>
+  `bb.bb_instructions = ps ++ tail /\ EVERY (\i. i.inst_opcode = PHI) ps` by
+    simp[Abbr `ps`,Abbr `tail`,analysisSimProofsBaseTheory.phi_prefix_all_phi] >>
+  `EVERY (\i. i.inst_opcode <> PHI) tail` by (simp[Abbr `tail`] >> irule simplifyCfgFixupStaticTheory.scfg_phi_suffix_nonphi >> fs[bb_well_formed_def]) >>
+  qabbrev_tac `z = u with vs_inst_idx := phi_prefix_length bb.bb_instructions` >>
+  qabbrev_tac `us = frame_visits p (trace_block p d fuel C f bb z)` >>
+  qabbrev_tac `ys = frame_visits p (trace_block p d fuel C (fix_all_phis f) fb z)` >>
+  `LIST_REL (\w v. visit_pair_ok $= w v /\ (visit_stutter_ok v ==> visit_stutter_ok w)) ys us` by
+    (simp[Abbr `ys`,Abbr `us`,Abbr `z`,Abbr `fb`] >> irule scfg_fix_phi_tail_visits >>
+     simp[] >> qexistsl_tac [`ps`,`tail`] >> simp[simplifyCfgFixupSemanticsTheory.scfg_phi_prefix_append]) >>
+  `?i. get_instruction bb z.vs_inst_idx = SOME i` by
+    (`phi_prefix_length bb.bb_instructions < LENGTH bb.bb_instructions` by metis_tac[venomExecProofsTheory.phi_prefix_length_lt_wf] >>
+     pop_assum mp_tac >> simp[Abbr `z`,venomInstTheory.get_instruction_def]) >>
+  `us <> []` by (simp[Abbr `us`] >> drule fmp_dyn_trace_block >> disch_then (qspecl_then [`p`,`fuel`,`f`,`d`,`C`] mp_tac) >> simp[]) >>
+  qexistsl_tac [`u`,`v`,`LENGTH ws`] >> simp[] >>
+  `LENGTH ys = LENGTH us` by metis_tac[LIST_REL_LENGTH] >>
+  `z.vs_current_bb = s.vs_current_bb /\ v.vs_current_bb = s.vs_current_bb /\ z.vs_prev_bb = s.vs_prev_bb` by
+    (qpat_assum `eval_phis s bb.bb_instructions = OK u` (mp_tac o MATCH_MP (SPEC_ALL venomExecProofsTheory.eval_phis_only_updates_vs_vars)) >>
+     qpat_assum `eval_phis s fb.bb_instructions = OK v` (mp_tac o MATCH_MP (SPEC_ALL venomExecProofsTheory.eval_phis_only_updates_vs_vars)) >> simp[Abbr `z`] >> simp[venomStateTheory.venom_state_component_equality]) >>
+  `lookup_block z.vs_current_bb f.fn_blocks = SOME bb /\ lookup_block z.vs_current_bb (fix_all_phis f).fn_blocks = SOME fb` by
+    simp[simplifyCfgFixupSemanticsTheory.scfg_fix_all_phis_lookup,Abbr `fb`] >>
+  `get_instruction fb z.vs_inst_idx = SOME i` by
+    (mp_tac (Q.INST [`actual_preds` |-> `pred_labels f bb.bb_label`,`n` |-> `z.vs_inst_idx`,`ps` |-> `ps`,`tail` |-> `tail`] simplifyCfgFixupPrefixesTheory.scfg_fix_phis_tail_lookup) >>
+     simp[Abbr `fb`,Abbr `z`,simplifyCfgFixupSemanticsTheory.scfg_phi_prefix_append] >> fs[Abbr `z`]) >>
+  `HD us = ((p,d,i.inst_id),f,i,z) /\ HD ys = ((p,d,i.inst_id),fix_all_phis f,i,z)` by
+    (simp[Abbr `us`,Abbr `ys`] >>
+     qpat_assum `get_instruction bb z.vs_inst_idx = SOME i` (fn th => REWRITE_TAC[MATCH_MP fmp_dyn_trace_block th]) >>
+     qpat_assum `get_instruction fb z.vs_inst_idx = SOME i` (fn th => REWRITE_TAC[MATCH_MP fmp_dyn_trace_block th]) >> simp[]) >>
+  qabbrev_tac `aps = pred_labels f bb.bb_label` >>
+  qabbrev_tac `rs = FILTER (\i. (fix_phi_inst aps i).inst_opcode = PHI) ps` >>
+  qabbrev_tac `cs = FILTER (\i. (fix_phi_inst aps i).inst_opcode <> PHI) ps` >>
+  `EVERY (\i. i.inst_opcode = PHI) (MAP (fix_phi_inst aps) rs) /\
+   EVERY (\i. i.inst_opcode <> PHI) (MAP (fix_phi_inst aps) cs ++ tail) /\
+   LENGTH rs + LENGTH cs = LENGTH ps` by
+    (irule simplifyCfgFixupSemanticsTheory.scfg_fix_phis_prefix_shape >> simp[Abbr `rs`,Abbr `cs`]) >>
+  `fb.bb_instructions = MAP (fix_phi_inst aps) rs ++ (MAP (fix_phi_inst aps) cs ++ tail)` by
+    (simp[Abbr `fb`] >> irule scfg_fix_phis_partition_instructions >> simp[Abbr `rs`,Abbr `cs`]) >>
+  `phi_prefix_length fb.bb_instructions = LENGTH rs` by
+    simp[Excl "APPEND_ASSOC",simplifyCfgFixupSemanticsTheory.scfg_phi_prefix_append] >>
+  `z.vs_inst_idx = LENGTH ps` by simp[Abbr `z`,Abbr `ps`,venomExecProofsTheory.phi_prefix_length_le] >>
+  `lookup_block s.vs_current_bb (fix_all_phis f).fn_blocks = SOME fb` by metis_tac[] >>
+  `(!j. 0 < j /\ j < LENGTH ys ==> visit_gap_ok $= [] (EL j ys) [] (EL j us))` by
+    (rpt strip_tac >> `j < LENGTH us` by simp[] >>
+     `?k t. EL j ys = ((p,d,k.inst_id),fix_all_phis f,k,t) /\ t.vs_current_bb = z.vs_current_bb /\ t.vs_inst_idx = z.vs_inst_idx + j` by
+       (qunabbrev_tac `ys` >> irule scfg_frame_trace_block_coordinate >> simp[]) >>
+     `?k t. EL j us = ((p,d,k.inst_id),f,k,t) /\ t.vs_current_bb = z.vs_current_bb /\ t.vs_inst_idx = z.vs_inst_idx + j` by
+       (qunabbrev_tac `us` >> irule scfg_frame_trace_block_coordinate >> simp[]) >>
+     `z.vs_inst_idx + j <> LENGTH rs /\ z.vs_inst_idx + j <> phi_prefix_length bb.bb_instructions` by
+       (simp[Abbr `z`,simplifyCfgFixupSemanticsTheory.scfg_phi_prefix_append] >> decide_tac) >> simp[Excl "APPEND_ASSOC",visit_gap_ok_def,visit_roots_def,block_entry_visit_def,simplifyCfgFixupSemanticsTheory.scfg_phi_prefix_append]) >>
+  `LENGTH ws = LENGTH cs` by (qpat_assum `MAP _ ws = _` (mp_tac o AP_TERM ``LENGTH:instruction list -> num``) >> simp[]) >>
+  SUBGOAL_THEN ``(ps:instruction list) = [] \/ ?pr. z.vs_prev_bb = SOME pr /\ MEM pr aps`` assume_tac
+  >- (mp_tac (Q.INST [`fn` |-> `f`] scfg_bprefix_incoming) >>
+      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac
+      >- (disj1_tac >> `EVERY (\i. i.inst_opcode <> PHI) bb.bb_instructions` by
+            metis_tac[simplifyCfgFixupSemanticsTheory.scfg_entry_block_no_phi] >>
+          simp[Abbr `ps`,venomExecProofsTheory.no_phis_phi_prefix_length_zero]) >>
+      disj2_tac >> qexists_tac `pb.bb_label` >> simp[Abbr `aps`,pred_labels_edge]) >>
+  `EVERY visit_stutter_ok ws /\ visit_gap_ok $= ws (HD ys) [] (HD us)` by
+    (Cases_on `ps = []` >- (gvs[Abbr `rs`,Abbr `cs`] >>
+      simp[visit_gap_ok_def,visit_roots_def,block_entry_visit_def,entry_roots_def,
+           scfg_phi_roots_append,phis_roots_def] >> metis_tac[scfg_phi_roots_env_corr]) >>
+     `?pr. z.vs_prev_bb = SOME pr /\ MEM pr aps` by metis_tac[] >>
+     `fn_reachable f bb.bb_label /\ (!pb. MEM pb f.fn_blocks /\ MEM bb.bb_label (bb_succs pb) ==> fn_reachable f pb.bb_label)` by fs[cfgWfTheory.all_reachable_def] >>
+     `!h. MEM h ps ==> h.inst_opcode = PHI /\ phi_well_formed h.inst_operands /\
+       ALL_DISTINCT (MAP FST (phi_pairs h.inst_operands)) /\
+       EVERY (\lbl. ?op0. resolve_phi lbl h.inst_operands = SOME op0) aps` by
+       (gen_tac >> strip_tac >> `MEM h bb.bb_instructions` by simp[] >>
+        `h.inst_opcode = PHI` by (qpat_assum `EVERY _ ps` (mp_tac o SIMP_RULE (srw_ss()) [EVERY_MEM]) >> disch_then (qspec_then `h` mp_tac) >> simp[]) >>
+        `MEM h (fn_insts f)` by (simp[unitLabelMapIdentityTheory.fn_insts_MEM] >> metis_tac[]) >>
+        `inst_wf h` by (qpat_assum `fn_inst_wf f` (mp_tac o REWRITE_RULE [fn_inst_wf_def,EVERY_MEM]) >> disch_then (qspecl_then [`bb`,`h`] mp_tac) >> simp[]) >>
+        `phi_well_formed h.inst_operands` by (qpat_x_assum `inst_wf h` mp_tac >> simp[inst_wf_def]) >> simp[] >> qunabbrev_tac `aps` >> irule scfg_reachable_pred_coverage >> metis_tac[]) >>
+     SUBGOAL_THEN ``EVERY (\h. (fix_phi_inst aps h).inst_opcode = ASSIGN) ps \/
+      EVERY (\h. (fix_phi_inst aps h).inst_opcode = PHI) ps`` strip_assume_tac
+     >- (match_mp_tac (Q.INST [`p` |-> `pr`] scfg_phi_uniform_repair) >> simp[] >>
+        simp[Abbr `aps`,scfg_pred_labels_distinct])
+     >- (`rs = [] /\ cs = ps` by (simp[Abbr `rs`,Abbr `cs`,FILTER_EQ_ID,FILTER_EQ_NIL] >> qpat_x_assum `EVERY (\h. (fix_phi_inst aps h).inst_opcode = ASSIGN) ps` mp_tac >> simp[EVERY_MEM]) >>
+         `EVERY (\h. h.inst_opcode <> PHI) fb.bb_instructions` by (simp[EVERY_MAP] >> qpat_x_assum `EVERY (\h. (fix_phi_inst aps h).inst_opcode = ASSIGN) ps` mp_tac >> simp[EVERY_MEM]) >>
+         `LIST_REL (\h (e,g,k,t). k = fix_phi_inst aps h /\ lookup_block t.vs_current_bb g.fn_blocks = SOME fb) ps ws` by
+           (simp[LIST_REL_EL_EQN] >> rpt strip_tac >>
+            qpat_assum `frame_visits p _ = ws ++ ys` (fn th => mp_tac (Q.SPECL [`n`,`v with vs_inst_idx := phi_prefix_length fb.bb_instructions`] (Q.INST [`f` |-> `fix_all_phis f`,`b` |-> `fb`,`X` |-> `C`] scfg_frame_trace_block_coordinate)) >> simp[th,EL_APPEND]) >>
+            strip_tac >> qpat_assum `MAP _ ws = _` (mp_tac o AP_TERM ``EL n : instruction list -> instruction``) >> simp[EL_MAP]) >>
+         conj_tac >- (fs[LIST_REL_EL_EQN,EVERY_EL] >> rpt strip_tac >> first_x_assum (qspec_then `n` mp_tac) >> simp[] >>
+            pairarg_tac >> simp[visit_stutter_ok_def,dyn_alloc_site_def,memLocDefsTheory.mem_write_ops_def,memLocDefsTheory.mem_read_ops_def] >> metis_tac[]) >>
+         simp[] >> match_mp_tac (Q.INST [`bb` |-> `bb`,`bb'` |-> `fb`,`p` |-> `pr`,`ps` |-> `ps`,`rest` |-> `tail`,`actual_preds` |-> `aps`] scfg_phi_repair_gap) >>
+         simp[simplifyCfgFixupSemanticsTheory.scfg_phi_prefix_append,Abbr `aps`] >>
+         qpat_x_assum `EVERY (\h. (fix_phi_inst _ h).inst_opcode = ASSIGN) ps` mp_tac >> simp[EVERY_MEM]) >>
+     `cs = [] /\ rs = ps` by (simp[Abbr `rs`,Abbr `cs`,FILTER_EQ_ID,FILTER_EQ_NIL] >> qpat_x_assum `EVERY (\h. (fix_phi_inst aps h).inst_opcode = PHI) ps` mp_tac >> simp[EVERY_MEM]) >>
+     `ws = []` by metis_tac[LENGTH_NIL] >>
+     simp[Excl "APPEND_ASSOC",visit_gap_ok_def,visit_roots_def,block_entry_visit_def,entry_roots_def,scfg_phi_roots_append] >>
+     rpt strip_tac >> `EVERY (\h. h.inst_opcode = PHI /\ phi_well_formed h.inst_operands /\ (fix_phi_inst aps h).inst_opcode = PHI) ps` by (qpat_x_assum `EVERY (\h. (fix_phi_inst aps h).inst_opcode = PHI) ps` mp_tac >> simp[EVERY_MEM] >> strip_tac >> gen_tac >> strip_tac >> first_x_assum drule >> simp[] >> metis_tac[]) >>
+     simp[scfg_retained_phi_roots,simplifyCfgFixupSemanticsTheory.scfg_phi_prefix_append] >> irule scfg_phi_roots_env_corr >> simp[]) >>
+  conj_tac >- (mp_tac (BETA_RULE (Q.INST [`pre` |-> `ws`,`vs` |-> `us`,`ws` |-> `ys`] scfg_visit_initial_stutters)) >> impl_tac >- simp[] >> simp[] >> strip_tac >> first_assum ACCEPT_TAC) >>
+  simp[]
+QED
+
 Triviality scfg_fix_phi_visit_relation:
   wf_function f /\ fn_inst_wf f /\ simplify_cfg_fn_ok f /\ all_reachable f /\
   (!i. MEM i (fn_insts f) /\ i.inst_opcode = PHI ==> ALL_DISTINCT (MAP FST (phi_pairs i.inst_operands))) ==>
@@ -4003,111 +4122,14 @@ Proof
   `s with <|vs_current_bb := s.vs_current_bb; vs_inst_idx := 0 |> = s` by
     fs[venomStateTheory.venom_state_component_equality] >> simp[] >>
   mp_tac (Q.INST [`p` |-> `[]`,`s0` |-> `s`,`C` |-> `C`] scfg_fix_phi_visit_fold) >>
-  impl_tac
-  >- (simp[fn_entry_state_def] >> rpt strip_tac >>
-      rename1 `lookup_block q.vs_current_bb f.fn_blocks = SOME bb` >>
-      qabbrev_tac `fb = fix_phis_in_block (pred_labels f bb.bb_label) bb` >>
-      mp_tac (Q.INST [`fb` |-> `fb`,`s0` |-> `s`,`s` |-> `q`,`p` |-> `[]`] scfg_rooted_fix_phi_trace) >>
-      impl_tac >- (simp[Abbr `fb`,fn_entry_state_def] >> metis_tac[]) >> strip_tac >>
-      qabbrev_tac `ps = TAKE (phi_prefix_length bb.bb_instructions) bb.bb_instructions` >>
-      qabbrev_tac `tail = DROP (phi_prefix_length bb.bb_instructions) bb.bb_instructions` >>
-      `MEM bb f.fn_blocks /\ bb_well_formed bb` by metis_tac[lookup_block_member_label,venomExecProofsTheory.wf_function_bb_well_formed] >>
-      `bb.bb_instructions = ps ++ tail /\ EVERY (\i. i.inst_opcode = PHI) ps` by
-        simp[Abbr `ps`,Abbr `tail`,analysisSimProofsBaseTheory.phi_prefix_all_phi] >>
-      `EVERY (\i. i.inst_opcode <> PHI) tail` by (simp[Abbr `tail`] >> irule simplifyCfgFixupStaticTheory.scfg_phi_suffix_nonphi >> fs[bb_well_formed_def]) >>
-      qabbrev_tac `z = u with vs_inst_idx := phi_prefix_length bb.bb_instructions` >>
-      qabbrev_tac `us = frame_visits [] (trace_block [] d fuel C f bb z)` >>
-      qabbrev_tac `ys = frame_visits [] (trace_block [] d fuel C (fix_all_phis f) fb z)` >>
-      `LIST_REL (\w v. visit_pair_ok $= w v /\ (visit_stutter_ok v ==> visit_stutter_ok w)) ys us` by
-        (simp[Abbr `ys`,Abbr `us`,Abbr `z`,Abbr `fb`] >> irule scfg_fix_phi_tail_visits >>
-         simp[] >> qexistsl_tac [`ps`,`tail`] >> simp[simplifyCfgFixupSemanticsTheory.scfg_phi_prefix_append]) >>
-      `?i. get_instruction bb z.vs_inst_idx = SOME i` by
-        (`phi_prefix_length bb.bb_instructions < LENGTH bb.bb_instructions` by metis_tac[venomExecProofsTheory.phi_prefix_length_lt_wf] >>
-         pop_assum mp_tac >> simp[Abbr `z`,venomInstTheory.get_instruction_def]) >>
-      `us <> []` by (simp[Abbr `us`] >> drule fmp_dyn_trace_block >> disch_then (qspecl_then [`[]`,`fuel`,`f`,`d`,`C`] mp_tac) >> simp[]) >>
-      qexistsl_tac [`u`,`v`,`LENGTH ws`] >> simp[] >>
-      `LENGTH ys = LENGTH us` by metis_tac[LIST_REL_LENGTH] >>
-      `z.vs_current_bb = q.vs_current_bb /\ v.vs_current_bb = q.vs_current_bb /\ z.vs_prev_bb = q.vs_prev_bb` by
-        (qpat_assum `eval_phis q bb.bb_instructions = OK u` (mp_tac o MATCH_MP (SPEC_ALL venomExecProofsTheory.eval_phis_only_updates_vs_vars)) >>
-         qpat_assum `eval_phis q fb.bb_instructions = OK v` (mp_tac o MATCH_MP (SPEC_ALL venomExecProofsTheory.eval_phis_only_updates_vs_vars)) >> simp[Abbr `z`] >> simp[venomStateTheory.venom_state_component_equality]) >>
-      `lookup_block z.vs_current_bb f.fn_blocks = SOME bb /\ lookup_block z.vs_current_bb (fix_all_phis f).fn_blocks = SOME fb` by
-        simp[simplifyCfgFixupSemanticsTheory.scfg_fix_all_phis_lookup,Abbr `fb`] >>
-      `get_instruction fb z.vs_inst_idx = SOME i` by
-        (mp_tac (Q.INST [`actual_preds` |-> `pred_labels f bb.bb_label`,`n` |-> `z.vs_inst_idx`,`ps` |-> `ps`,`tail` |-> `tail`] simplifyCfgFixupPrefixesTheory.scfg_fix_phis_tail_lookup) >>
-         simp[Abbr `fb`,Abbr `z`,simplifyCfgFixupSemanticsTheory.scfg_phi_prefix_append] >> fs[Abbr `z`]) >>
-      `HD us = (([],d,i.inst_id),f,i,z) /\ HD ys = (([],d,i.inst_id),fix_all_phis f,i,z)` by
-        (simp[Abbr `us`,Abbr `ys`] >>
-         qpat_assum `get_instruction bb z.vs_inst_idx = SOME i` (fn th => REWRITE_TAC[MATCH_MP fmp_dyn_trace_block th]) >>
-         qpat_assum `get_instruction fb z.vs_inst_idx = SOME i` (fn th => REWRITE_TAC[MATCH_MP fmp_dyn_trace_block th]) >> simp[]) >>
-      qabbrev_tac `aps = pred_labels f bb.bb_label` >>
-      qabbrev_tac `rs = FILTER (\i. (fix_phi_inst aps i).inst_opcode = PHI) ps` >>
-      qabbrev_tac `cs = FILTER (\i. (fix_phi_inst aps i).inst_opcode <> PHI) ps` >>
-      `EVERY (\i. i.inst_opcode = PHI) (MAP (fix_phi_inst aps) rs) /\
-       EVERY (\i. i.inst_opcode <> PHI) (MAP (fix_phi_inst aps) cs ++ tail) /\
-       LENGTH rs + LENGTH cs = LENGTH ps` by
-        (irule simplifyCfgFixupSemanticsTheory.scfg_fix_phis_prefix_shape >> simp[Abbr `rs`,Abbr `cs`]) >>
-      `fb.bb_instructions = MAP (fix_phi_inst aps) rs ++ (MAP (fix_phi_inst aps) cs ++ tail)` by
-        (simp[Abbr `fb`] >> irule scfg_fix_phis_partition_instructions >> simp[Abbr `rs`,Abbr `cs`]) >>
-      `phi_prefix_length fb.bb_instructions = LENGTH rs` by
-        simp[Excl "APPEND_ASSOC",simplifyCfgFixupSemanticsTheory.scfg_phi_prefix_append] >>
-      `z.vs_inst_idx = LENGTH ps` by simp[Abbr `z`,Abbr `ps`,venomExecProofsTheory.phi_prefix_length_le] >>
-      `lookup_block q.vs_current_bb (fix_all_phis f).fn_blocks = SOME fb` by metis_tac[] >>
-      `(!j. 0 < j /\ j < LENGTH ys ==> visit_gap_ok $= [] (EL j ys) [] (EL j us))` by
-        (rpt strip_tac >> `j < LENGTH us` by simp[] >>
-         `?k t. EL j ys = (([],d,k.inst_id),fix_all_phis f,k,t) /\ t.vs_current_bb = z.vs_current_bb /\ t.vs_inst_idx = z.vs_inst_idx + j` by
-           (qunabbrev_tac `ys` >> irule scfg_frame_trace_block_coordinate >> simp[]) >>
-         `?k t. EL j us = (([],d,k.inst_id),f,k,t) /\ t.vs_current_bb = z.vs_current_bb /\ t.vs_inst_idx = z.vs_inst_idx + j` by
-           (qunabbrev_tac `us` >> irule scfg_frame_trace_block_coordinate >> simp[]) >>
-         `z.vs_inst_idx + j <> LENGTH rs /\ z.vs_inst_idx + j <> phi_prefix_length bb.bb_instructions` by
-           (simp[Abbr `z`,simplifyCfgFixupSemanticsTheory.scfg_phi_prefix_append] >> decide_tac) >> simp[Excl "APPEND_ASSOC",visit_gap_ok_def,visit_roots_def,block_entry_visit_def,simplifyCfgFixupSemanticsTheory.scfg_phi_prefix_append]) >>
-      `LENGTH ws = LENGTH cs` by (qpat_assum `MAP _ ws = _` (mp_tac o AP_TERM ``LENGTH:instruction list -> num``) >> simp[]) >>
-      SUBGOAL_THEN ``(ps:instruction list) = [] \/ ?p. z.vs_prev_bb = SOME p /\ MEM p aps`` assume_tac
-      >- (`fn_entry_state f s` by simp[fn_entry_state_def] >>
-         mp_tac (Q.INST [`fn` |-> `f`,`s0` |-> `s`,`s` |-> `q`] scfg_bprefix_incoming) >>
-         impl_tac >- simp[] >> strip_tac
-         >- (disj1_tac >> `EVERY (\i. i.inst_opcode <> PHI) bb.bb_instructions` by
-               (irule simplifyCfgFixupSemanticsTheory.scfg_entry_block_no_phi >> qexistsl_tac [`f`,`q`] >> simp[fn_entry_state_def] >> metis_tac[]) >>
-             Cases_on `ps` >> simp[] >>
-             qpat_assum `EVERY _ (h::t)` mp_tac >>
-             qpat_assum `EVERY (\i. i.inst_opcode <> PHI) bb.bb_instructions` (mp_tac o REWRITE_RULE [ASSUME ``bb.bb_instructions = h::t ++ tail``]) >> simp[]) >>
-         disj2_tac >> qexists_tac `pb.bb_label` >> simp[Abbr `aps`,pred_labels_edge]) >>
-      `EVERY visit_stutter_ok ws /\ visit_gap_ok $= ws (HD ys) [] (HD us)` by
-        (Cases_on `ps = []` >- (gvs[Abbr `rs`,Abbr `cs`] >>
-          simp[visit_gap_ok_def,visit_roots_def,block_entry_visit_def,entry_roots_def,
-               scfg_phi_roots_append,phis_roots_def] >> metis_tac[scfg_phi_roots_env_corr]) >>
-         `?p. z.vs_prev_bb = SOME p /\ MEM p aps` by metis_tac[] >>
-         `fn_reachable f bb.bb_label /\ (!pb. MEM pb f.fn_blocks /\ MEM bb.bb_label (bb_succs pb) ==> fn_reachable f pb.bb_label)` by fs[cfgWfTheory.all_reachable_def] >>
-         `!h. MEM h ps ==> h.inst_opcode = PHI /\ phi_well_formed h.inst_operands /\
-           ALL_DISTINCT (MAP FST (phi_pairs h.inst_operands)) /\
-           EVERY (\q. ?op0. resolve_phi q h.inst_operands = SOME op0) aps` by
-           (gen_tac >> strip_tac >> `MEM h bb.bb_instructions` by simp[] >>
-            `h.inst_opcode = PHI` by (qpat_assum `EVERY _ ps` (mp_tac o SIMP_RULE (srw_ss()) [EVERY_MEM]) >> disch_then (qspec_then `h` mp_tac) >> simp[]) >>
-            `MEM h (fn_insts f)` by (simp[unitLabelMapIdentityTheory.fn_insts_MEM] >> metis_tac[]) >>
-            `inst_wf h` by (qpat_assum `fn_inst_wf f` (mp_tac o REWRITE_RULE [fn_inst_wf_def,EVERY_MEM]) >> disch_then (qspecl_then [`bb`,`h`] mp_tac) >> simp[]) >>
-            `phi_well_formed h.inst_operands` by (qpat_x_assum `inst_wf h` mp_tac >> simp[inst_wf_def]) >> simp[] >> qunabbrev_tac `aps` >> irule scfg_reachable_pred_coverage >> metis_tac[]) >>
-         SUBGOAL_THEN ``EVERY (\h. (fix_phi_inst aps h).inst_opcode = ASSIGN) ps \/
-          EVERY (\h. (fix_phi_inst aps h).inst_opcode = PHI) ps`` strip_assume_tac
-         >- (match_mp_tac (Q.INST [`p` |-> `p`] scfg_phi_uniform_repair) >> simp[] >>
-            simp[Abbr `aps`,scfg_pred_labels_distinct])
-         >- (`rs = [] /\ cs = ps` by (simp[Abbr `rs`,Abbr `cs`,FILTER_EQ_ID,FILTER_EQ_NIL] >> qpat_x_assum `EVERY (\h. (fix_phi_inst aps h).inst_opcode = ASSIGN) ps` mp_tac >> simp[EVERY_MEM]) >>
-             `EVERY (\h. h.inst_opcode <> PHI) fb.bb_instructions` by (simp[EVERY_MAP] >> qpat_x_assum `EVERY (\h. (fix_phi_inst aps h).inst_opcode = ASSIGN) ps` mp_tac >> simp[EVERY_MEM]) >>
-             `LIST_REL (\h (e,g,k,t). k = fix_phi_inst aps h /\ lookup_block t.vs_current_bb g.fn_blocks = SOME fb) ps ws` by
-               (simp[LIST_REL_EL_EQN] >> rpt strip_tac >>
-                qpat_assum `frame_visits [] _ = ws ++ ys` (fn th => mp_tac (Q.SPECL [`n`,`v with vs_inst_idx := phi_prefix_length fb.bb_instructions`] (Q.INST [`p` |-> `[]`,`f` |-> `fix_all_phis f`,`b` |-> `fb`,`X` |-> `C`] scfg_frame_trace_block_coordinate)) >> simp[th,EL_APPEND]) >>
-                strip_tac >> qpat_assum `MAP _ ws = _` (mp_tac o AP_TERM ``EL n : instruction list -> instruction``) >> simp[EL_MAP]) >>
-             conj_tac >- (fs[LIST_REL_EL_EQN,EVERY_EL] >> rpt strip_tac >> first_x_assum (qspec_then `n` mp_tac) >> simp[] >>
-                pairarg_tac >> simp[visit_stutter_ok_def,dyn_alloc_site_def,memLocDefsTheory.mem_write_ops_def,memLocDefsTheory.mem_read_ops_def] >> metis_tac[]) >>
-             simp[] >> match_mp_tac (Q.INST [`bb` |-> `bb`,`bb'` |-> `fb`,`p` |-> `p`,`ps` |-> `ps`,`rest` |-> `tail`,`actual_preds` |-> `aps`] scfg_phi_repair_gap) >>
-             simp[simplifyCfgFixupSemanticsTheory.scfg_phi_prefix_append,Abbr `aps`] >>
-             qpat_x_assum `EVERY (\h. (fix_phi_inst _ h).inst_opcode = ASSIGN) ps` mp_tac >> simp[EVERY_MEM]) >>
-         `cs = [] /\ rs = ps` by (simp[Abbr `rs`,Abbr `cs`,FILTER_EQ_ID,FILTER_EQ_NIL] >> qpat_x_assum `EVERY (\h. (fix_phi_inst aps h).inst_opcode = PHI) ps` mp_tac >> simp[EVERY_MEM]) >>
-         `ws = []` by metis_tac[LENGTH_NIL] >>
-         simp[Excl "APPEND_ASSOC",visit_gap_ok_def,visit_roots_def,block_entry_visit_def,entry_roots_def,scfg_phi_roots_append] >>
-         rpt strip_tac >> `EVERY (\h. h.inst_opcode = PHI /\ phi_well_formed h.inst_operands /\ (fix_phi_inst aps h).inst_opcode = PHI) ps` by (qpat_x_assum `EVERY (\h. (fix_phi_inst aps h).inst_opcode = PHI) ps` mp_tac >> simp[EVERY_MEM] >> strip_tac >> gen_tac >> strip_tac >> first_x_assum drule >> simp[] >> metis_tac[]) >>
-         simp[scfg_retained_phi_roots,simplifyCfgFixupSemanticsTheory.scfg_phi_prefix_append] >> irule scfg_phi_roots_env_corr >> simp[]) >>
-      conj_tac >- (mp_tac (BETA_RULE (Q.INST [`pre` |-> `ws`,`vs` |-> `us`,`ws` |-> `ys`] scfg_visit_initial_stutters)) >> impl_tac >- simp[] >> simp[] >> strip_tac >> first_assum ACCEPT_TAC) >>
-      simp[])
-  >> disch_then (qspecl_then [`n`,`0`,`s`] mp_tac) >> simp[scfg_bprefix_rules,fix_all_phis_entry] >> `s with vs_current_bb := s.vs_current_bb = s` by simp[venomStateTheory.venom_state_component_equality] >> simp[]
+  impl_tac >-
+    (rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC)
+     >- simp[fn_entry_state_def] >>
+     qx_genl_tac [`q`,`bb`,`fuel`,`d`] >> strip_tac >>
+     mp_tac (Q.INST [`p` |-> `[]`,`s0` |-> `s`,`s` |-> `q`] scfg_fix_phi_block_visit_map) >>
+     impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >> simp[fn_entry_state_def]) >>
+     disch_then ACCEPT_TAC) >>
+  disch_then (qspecl_then [`n`,`0`,`s`] mp_tac) >> simp[scfg_bprefix_rules,fix_all_phis_entry] >> `s with vs_current_bb := s.vs_current_bb = s` by simp[venomStateTheory.venom_state_component_equality] >> simp[]
 QED
 
 
