@@ -2,7 +2,7 @@ Theory loadElimFrameVisits
 Ancestors
   o2DynRootsDefs dftGasFromListTraceDefs venomExecSemantics venomExecProofs
   venomInst venomState venomWf venomInstProps unitLabelMapIdentity list rich_list arithmetic
-  contextCodegenRel o1PassLift
+  contextCodegenRel o1PassLift dftGasFromListTracePrefix
 
 Theorem le_frame_visits_append[local,simp]:
   frame_visits p (xs ++ ys) = frame_visits p xs ++ frame_visits p ys
@@ -477,6 +477,106 @@ Proof
   simp[Abbr`visits`]
 QED
 
+(* A bound for the block also gives exact equality when the target
+   returns OK, so a recursive trace starts after the same visits. *)
+Theorem le_ctx_bisim_block_visits[local]:
+  ctx_bisim C C' ==>
+  !n s. n = LENGTH bb.bb_instructions - s.vs_inst_idx ==>
+  ?bound. !fuel. bound <= fuel ==>
+    frame_visits p (trace_block p d fuel' C' fn bb s) <<=
+      frame_visits p (trace_block p d fuel C fn bb s) /\
+    (!u. exec_block fuel' C' bb s = OK u ==>
+      exec_block fuel C bb s = OK u /\
+      frame_visits p (trace_block p d fuel' C' fn bb s) =
+        frame_visits p (trace_block p d fuel C fn bb s))
+Proof
+  strip_tac >> completeInduct_on `n` >> rpt strip_tac >>
+  Cases_on `get_instruction bb s.vs_inst_idx`
+  >- (qexists_tac `0` >> simp[Once trace_defs,IS_PREFIX] >>
+      simp[Once exec_block_def]) >>
+  rename1 `get_instruction bb s.vs_inst_idx = SOME i` >>
+  Cases_on `?t. step_inst fuel' C' i s = OK t`
+  >- (pop_assum strip_assume_tac >>
+      drule_then (mp_tac o cj 2) ctx_bisim_step_inst >>
+      disch_then (qspecl_then [`fuel'`,`i`,`s`] mp_tac) >>
+      impl_tac >- simp[terminates_not_error] >>
+      disch_then (qx_choose_then `k` assume_tac) >>
+      `step_inst k C i s = OK t` by
+        (qpat_x_assum `step_result_rel _ _` mp_tac >>
+         qpat_assum `step_inst fuel' C' i s = OK t` (fn th => REWRITE_TAC[th]) >>
+         Cases_on `step_inst k C i s` >> simp[step_result_rel_def,frame_result_rel_def]) >>
+      qpat_x_assum `!m. m < n ==> _`
+        (qspec_then `LENGTH bb.bb_instructions - SUC s.vs_inst_idx` mp_tac) >>
+      impl_tac >- fs[get_instruction_def,AllCaseEqs()] >>
+      disch_then (qspec_then `t with vs_inst_idx := SUC s.vs_inst_idx` mp_tac) >>
+      simp[] >> disch_then (qx_choose_then `rest` assume_tac) >>
+      qexists_tac `k + rest` >> rpt gen_tac >> strip_tac >>
+      `k <= fuel /\ rest <= fuel` by decide_tac >>
+      `step_inst fuel C i s = OK t` by
+        (mp_tac (Q.INST [`n` |-> `k`,`m` |-> `fuel`] step_inst_terminates_mono) >>
+         simp[terminates_not_error]) >>
+      qpat_x_assum `!fuel. rest <= fuel ==> _` (qspec_then `fuel` mp_tac) >>
+      simp[] >> strip_tac >>
+      qpat_assum `get_instruction bb s.vs_inst_idx = SOME i` (fn th =>
+        PURE_REWRITE_TAC [MATCH_MP le_trace_block_frame_cons th]) >>
+      pure_once_rewrite_tac [exec_block_def] >>
+      Cases_on `is_terminator i.inst_opcode` >> simp[IS_PREFIX]) >>
+  qexists_tac `0` >> gen_tac >> strip_tac >>
+  qpat_assum `get_instruction bb s.vs_inst_idx = SOME i` (fn th =>
+    PURE_REWRITE_TAC [MATCH_MP le_trace_block_frame_cons th]) >>
+  pure_once_rewrite_tac [exec_block_def] >>
+  Cases_on `step_inst fuel' C' i s` >> gvs[IS_PREFIX] >>
+  Cases_on `step_inst fuel C i s` >> simp[IS_PREFIX] >>
+  Cases_on `is_terminator i.inst_opcode` >> simp[]
+QED
+
+Theorem le_ctx_bisim_blocks_visits[local]:
+  ctx_bisim C C' ==>
+  !n p d fn s. ?fuel.
+    frame_visits p (trace_blocks p d n C' fn s) <<=
+    frame_visits p (trace_blocks p d fuel C fn s)
+Proof
+  strip_tac >> Induct
+  >- (rpt gen_tac >> qexists_tac `0` >> simp[]) >>
+  rpt gen_tac >>
+  Cases_on `lookup_block s.vs_current_bb fn.fn_blocks`
+  >- (qexists_tac `0` >> simp[Once trace_defs,IS_PREFIX]) >>
+  rename1 `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` >>
+  Cases_on `eval_phis s bb.bb_instructions`
+  >- (rename1 `eval_phis s bb.bb_instructions = OK sp` >>
+      qabbrev_tac `start = sp with vs_inst_idx := phi_prefix_length bb.bb_instructions` >>
+      mp_tac (Q.SPECL [`LENGTH bb.bb_instructions - start.vs_inst_idx`,`start`]
+        (MATCH_MP (Q.INST [`fuel'` |-> `n`,`d` |-> `SUC d`] le_ctx_bisim_block_visits)
+          (ASSUME ``ctx_bisim C C'``))) >>
+      simp[] >> disch_then (qx_choose_then `bound` assume_tac) >>
+      Cases_on `?t. exec_block n C' bb start = OK t /\ ~t.vs_halted`
+      >- (pop_assum (qx_choose_then `t` strip_assume_tac) >>
+          first_x_assum (qspecl_then [`p`,`SUC d`,`fn`,`t`]
+            (qx_choose_then `tail` assume_tac)) >>
+          qexists_tac `SUC (bound + tail)` >>
+          qpat_x_assum `!fuel. bound <= fuel ==> _`
+            (qspec_then `bound + tail` mp_tac) >> simp[] >> strip_tac >>
+          `frame_visits p (trace_blocks p (SUC d) tail C fn t) <<=
+           frame_visits p (trace_blocks p (SUC d) (bound + tail) C fn t)` by
+            (mp_tac (Q.SPECL [`p`,`SUC d`,`tail`,`C`,`fn`,`t`,`bound + tail`] (cj 3 trace_prefix)) >>
+             simp[] >> disch_then strip_assume_tac >> simp[]) >>
+          pure_once_rewrite_tac [cj 3 trace_defs] >>
+          qpat_assum `Abbrev (start = _)` (fn th =>
+            simp[GSYM (PURE_REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+          metis_tac[IS_PREFIX_TRANS]) >>
+      qexists_tac `SUC bound` >>
+      qpat_x_assum `!fuel. bound <= fuel ==> _` (qspec_then `bound` mp_tac) >>
+      simp[] >> strip_tac >>
+      pure_once_rewrite_tac [cj 3 trace_defs] >>
+      qpat_assum `Abbrev (start = _)` (fn th =>
+        simp[GSYM (PURE_REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+      Cases_on `exec_block n C' bb start` >> gvs[] >>
+      Cases_on `exec_block bound C bb start` >> simp[] >>
+      rename1 `exec_block bound C bb start = OK post` >>
+      Cases_on `post.vs_halted` >> simp[] >> metis_tac[IS_PREFIX_TRANS,IS_PREFIX_APPEND3]) >>
+  qexists_tac `0` >> simp[Once trace_defs,IS_PREFIX]
+QED
+
 (* Two contexts whose functions have corresponding runs: a run of fn in C'
    makes, in its own frame, the first visits of some run of fn in C.  A step
    that continues reaches the same state in both (ctx_bisim_step_inst). *)
@@ -486,5 +586,8 @@ Theorem ctx_bisim_frame_visits_prefix:
     frame_visits [] (trace_function fuel' C' fn s) <<=
     frame_visits [] (trace_function fuel C fn s)
 Proof
-  cheat
+  strip_tac >> rpt gen_tac >>
+  Cases_on `fn_entry_label fn`
+  >- (qexists_tac `0` >> simp[trace_function_def]) >>
+  simp[trace_function_def] >> metis_tac[le_ctx_bisim_blocks_visits]
 QED
