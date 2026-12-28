@@ -334,7 +334,45 @@ QED
 Theorem scfg_run_stage:
   ^scfg_run_stage_term
 Proof
-  cheat
+  disch_then (fn root =>
+    let
+      val input = CONJ (CONJUNCT1 root) root
+    in
+      assume_tac root >> assume_tac input >>
+      strip_assume_tac root >>
+      strip_assume_tac
+        (MATCH_MP o2ScfgVisitRunScratchTheory.scfg_stage_fuel_and_revert root) >>
+      assume_tac
+        (MATCH_MP o2ScfgVisitLegsScratchTheory.scfg_run_frames_back input)
+    end) >>
+  `o1_ctx_shape_at ShapeO2 C'` by
+    metis_tac[o2ScfgVisitLegsScratchTheory.scfg_stage_ctx_shape] >>
+  `^(snd (dest_imp (concl o2ScfgVisitLegsScratchTheory.scfg_run_pulls_back)))` by (
+    mp_tac o2ScfgVisitLegsScratchTheory.scfg_run_pulls_back >>
+    impl_tac >- (
+      conj_tac >- first_assum ACCEPT_TAC >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      rpt gen_tac >> strip_tac >>
+      mp_tac o2ScfgVisitRunScratchTheory.scfg_run_visit_sim_stage >>
+      impl_tac >- (conj_tac >- first_assum ACCEPT_TAC >> simp[]) >>
+      disch_then ACCEPT_TAC) >>
+    disch_then ACCEPT_TAC) >>
+  `src_inv_of F o2_ptr_ok D C' vs` by (
+    mp_tac o2ScfgVisitLegsScratchTheory.scfg_stage_src_inv_o2 >>
+    impl_tac >- (
+      conj_tac >- first_assum ACCEPT_TAC >>
+      conj_tac >> first_assum ACCEPT_TAC) >>
+    disch_then ACCEPT_TAC) >>
+  `^(snd (dest_imp (concl o2ScfgVisitLegsScratchTheory.scfg_fn_events)))` by (
+    mp_tac o2ScfgVisitLegsScratchTheory.scfg_fn_events >>
+    impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+    disch_then ACCEPT_TAC) >>
+  `C'.ctx_entry = C.ctx_entry` by fs[ctx_pass_stage_def] >>
+  `vs.vs_vars = FEMPTY /\ ~vs.vs_halted` by
+    metis_tac[lowerDloadSafetyBoundaryTheory.lower_dload_initial_allocations] >>
+  mp_tac o2RunGasPrefixScratchTheory.prefix_in_of_fn_events >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  simp[]
 QED
 
 (* What the generic carriers ask of SCCP, at the input rows of
