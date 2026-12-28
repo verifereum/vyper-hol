@@ -3256,6 +3256,25 @@ Proof
   gvs[ao_cmp_flip_apply_inst_def] >> first_x_assum drule_all >> rw[is_comparator_def]
 QED
 
+Theorem ao_cmp_flip_kept_sites_forward:
+  fn_inst_ids_distinct g /\ set out SUBSET set (fn_insts g) /\
+  ao_cmp_flip_function_supply (dfg_build_function g) supply out g =
+    (g',supply') ==>
+  LIST_REL (\bb bb'.
+    bb'.bb_label = bb.bb_label /\
+    FILTER (\n. n < supply.irs_next_inst)
+      (MAP (\i. i.inst_id) bb'.bb_instructions) =
+    FILTER (\n. n < supply.irs_next_inst)
+      (MAP (\i. i.inst_id) bb.bb_instructions) /\
+    !k. MEM k bb.bb_instructions /\ k.inst_id < supply.irs_next_inst /\
+        ~(is_comparator k.inst_opcode \/ k.inst_opcode = ISZERO \/
+          k.inst_opcode = ASSERT) ==>
+        MEM k bb'.bb_instructions)
+    g.fn_blocks g'.fn_blocks
+Proof
+  cheat (* statement only *)
+QED
+
 (* The rewrite of a comparator writes no label. *)
 Theorem ao_transform_inst_comparator_label_free:
   is_comparator inst.inst_opcode /\
