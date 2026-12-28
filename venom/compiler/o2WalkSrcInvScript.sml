@@ -1229,15 +1229,6 @@ Proof
   cheat
 QED
 
-Theorem o2_pair_fn_fmp_signature:
-  !rp u sp u' sp'.
-    run_pipeline_stage rp ^pair_stage u sp = SOME (u',sp') /\
-    EVERY (\fn. fn.fn_fmp_signature = NONE) u.cu_context.ctx_functions ==>
-    EVERY (\fn. fn.fn_fmp_signature = NONE) u'.cu_context.ctx_functions
-Proof
-  cheat
-QED
-
 Theorem o2_pair_global_reserved:
   !rp u sp u' sp'.
     run_pipeline_stage rp ^pair_stage u sp = SOME (u',sp') ==>

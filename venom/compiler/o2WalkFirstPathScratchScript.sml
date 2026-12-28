@@ -1029,9 +1029,10 @@ val pair_runs = ``
 (* What the caller needs after the pair, at pointer map P and write set Wp, one
    conjunct per conclusion of a pair text and in its wording: o2_pair_src_code
    (two), o2_pair_no_ptr_eq, o2_pair_src_run, o2_pair_fn_eom,
-   o2_pair_fn_fmp_signature, o2_pair_global_reserved, o2_pair_inline_ptr_ok,
-   and the count bound that o2_pair_inst_count_le gives.  The run facts are a
-   carry at every lo because the caller has lo only under an existential. *)
+   o2_pair_global_reserved, o2_pair_inline_ptr_ok, and the count bound that
+   o2_pair_inst_count_le gives.  The conjunct on fn_fmp_signature has no pair
+   text: it was admitted, unused, and is deleted.  The run facts are a carry
+   at every lo because the caller has lo only under an existential. *)
 val pair_facts = ``
   EVERY pre_fmp_syntax_ok u2.cu_context.ctx_functions /\
   ^(fn_ptr_ok_carry ``u1.cu_context`` ``u2.cu_context``) /\
