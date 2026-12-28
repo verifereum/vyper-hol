@@ -28,7 +28,19 @@ Triviality extcall_return_buffer_window:
     (i IN tm.t_mem <=> i IN tn.t_mem)) ==>
   abi_decode_ptr_window Gf tm u source ro (LENGTH (TAKE cap bs))
 Proof
-  cheat
+  strip_tac >>
+  `LENGTH (TAKE cap bs) = MIN cap (LENGTH bs)` by
+    (Cases_on `cap <= LENGTH bs` >> simp[LENGTH_TAKE_EQ, MIN_DEF] >> decide_tac) >>
+  `LENGTH (TAKE cap bs) <= cap` by simp[MIN_LE] >>
+  `w2n ro + bufsz <= t.vs_alloca_next` by
+    (fs[alloca_inv_def, alloca_next_valid_def] >> metis_tac[ADD_COMM]) >>
+  `abi_decode_ptr_window G tn t source ro (LENGTH (TAKE cap bs))` by
+    (simp[abi_decode_ptr_window_def,ptr_covers_def] >>
+     qexistsl_tac [`ro`,`prov_base`,`span`] >> simp[] >> decide_tac) >>
+  irule abi_decode_ptr_window_frame >>
+  qexistsl_tac [`G`,`t`,`tn`] >> simp[] >>
+  rpt strip_tac >>
+  `i < t.vs_alloca_next` by decide_tac >> simp[]
 QED
 
 (* The allocation row bounds the window by the original frontier.  The
@@ -48,19 +60,7 @@ Triviality extcall_return_clipped_window:
   (!i. i < t.vs_alloca_next ==> (i IN tm.t_mem <=> i IN tn.t_mem)) ==>
   abi_decode_ptr_window Gf tm u source ro (LENGTH (TAKE cap bs))
 Proof
-  strip_tac >>
-  `LENGTH (TAKE cap bs) = MIN cap (LENGTH bs)` by
-    (Cases_on `cap <= LENGTH bs` >> simp[LENGTH_TAKE_EQ, MIN_DEF] >> decide_tac) >>
-  `LENGTH (TAKE cap bs) <= cap` by simp[MIN_LE] >>
-  `w2n ro + bufsz <= t.vs_alloca_next` by
-    (fs[alloca_inv_def, alloca_next_valid_def] >> metis_tac[ADD_COMM]) >>
-  `abi_decode_ptr_window G tn t source ro (LENGTH (TAKE cap bs))` by
-    (simp[abi_decode_ptr_window_def,ptr_covers_def] >>
-     qexistsl_tac [`ro`,`prov_base`,`span`] >> simp[] >> decide_tac) >>
-  irule abi_decode_ptr_window_frame >>
-  qexistsl_tac [`G`,`t`,`tn`] >> simp[] >>
-  rpt strip_tac >>
-  `i < t.vs_alloca_next` by decide_tac >> simp[]
+  ACCEPT_TAC (REWRITE_RULE [] (Q.INST [`retaint` |-> `F`] extcall_return_buffer_window))
 QED
 
 (* The allocated decoder entry in either taint mode, on the same frontier
@@ -127,7 +127,43 @@ Theorem extcall_return_buffer_decoder_entry:
           env rt) then (TAKE cap bs) else TAKE (static_length (vyper_to_abi_type env rt)) (TAKE cap
           bs)))))
 Proof
-  cheat
+  simp_tac bool_ss [LET_THM] >> strip_tac >>
+  `lookup_var source t = SOME ro` by fs[eval_operand_def] >>
+  conj_tac >- (drule_all extcall_return_buffer_window >> simp[]) >>
+  conj_tac >- (drule_all ptr_covers_frame >> simp[]) >>
+  simp[op_prov_def,op_taint_def] >>
+  conj_tac >- metis_tac[gas_path_mem_zero_history,aggregate_mem_path_alloca_inv] >>
+  conj_tac >- fs[ghost_inv_at_def] >>
+  conj_tac >- fs[ghost_inv_at_def] >>
+  qspecl_then [`u`,`en`] (qx_choose_then `ceiling` strip_assume_tac)
+    return_decoder_ceiling_exists >>
+  qexists_tac `ceiling` >> simp[] >>
+  conj_tac
+  >- ((rpt strip_tac >>
+      `evaluate_abi_decode env rt (TAKE cap bs) =
+        INL (if needs_external_call_wrap ret_type then ArrayV (TupleV [v]) else v)` by
+        (irule abi_return_source_capped_success >>
+         conj_tac >- simp[] >> qexistsl_tac [`ret_type`,`v`] >> simp[]) >>
+      drule_then assume_tac evaluate_abi_decode_vyper_valid_enc >>
+      drule_then assume_tac vyper_valid_enc_static_length_lower >>
+      qpat_assum `evaluate_abi_decode _ _ _ = INL _` mp_tac >>
+      simp[evaluate_abi_decode_def,decode_abi_value_def,AllCaseEqs()] >>
+      strip_tac >>
+      fs[vyper_valid_enc_def] >> simp[abi_valid_allocated_entry_def] >> (gvs[evaluate_abi_decode_def, decode_abi_value_def, AllCaseEqs(), vyper_valid_enc_def, abi_valid_allocated_entry_def, evaluate_abi_decode_vyper_valid_enc, vyper_valid_enc_static_length_lower, abi_return_source_capped_success]))) >>
+  `abi_static_length (vyper_to_abi_type env rt) <= LENGTH (TAKE cap bs)` by
+    (Cases_on `cap <= LENGTH bs` >> gvs[LENGTH_TAKE_EQ]) >>
+  rpt gen_tac >> disch_tac >>
+  conj_tac >- metis_tac[abi_width_coherent_inhabited] >>
+  conj_tac
+  >- (`(case type_to_abi_dec_info cenv.ce_struct_fields cenv rt of
+           DecPrimWord clamp => 32 <= abi_static_size cenv.ce_struct_fields rt
+         | _ => T)` by metis_tac[return_default_primitive_minimum] >>
+      gvs[] >>
+      Cases_on `type_to_abi_dec_info cenv.ce_struct_fields cenv
+        (if needs_external_call_wrap ret_type then TupleT [ret_type] else ret_type)` >>
+      gvs[] >> decide_tac) >>
+  CCONTR_TAC >> gvs[] >>
+  metis_tac[abi_return_reflected_success, sumTheory.sum_distinct]
 QED
 
 (* Here entry is after destination allocation and before the size test;
@@ -192,41 +228,5 @@ Theorem extcall_return_allocated_decoder_entry:
           env rt) then (TAKE cap bs) else TAKE (static_length (vyper_to_abi_type env rt)) (TAKE cap
           bs)))))
 Proof
-  simp_tac bool_ss [LET_THM] >> strip_tac >>
-  `lookup_var source t = SOME ro` by fs[eval_operand_def] >>
-  conj_tac >- (drule_all extcall_return_clipped_window >> simp[]) >>
-  conj_tac >- (drule_all ptr_covers_frame >> simp[]) >>
-  simp[op_prov_def,op_taint_def] >>
-  conj_tac >- metis_tac[gas_path_mem_zero_history,aggregate_mem_path_alloca_inv] >>
-  conj_tac >- fs[ghost_inv_at_def] >>
-  conj_tac >- fs[ghost_inv_at_def] >>
-  qspecl_then [`u`,`en`] (qx_choose_then `ceiling` strip_assume_tac)
-    return_decoder_ceiling_exists >>
-  qexists_tac `ceiling` >> simp[] >>
-  conj_tac
-  >- ((rpt strip_tac >>
-      `evaluate_abi_decode env rt (TAKE cap bs) =
-        INL (if needs_external_call_wrap ret_type then ArrayV (TupleV [v]) else v)` by
-        (irule abi_return_source_capped_success >>
-         conj_tac >- simp[] >> qexistsl_tac [`ret_type`,`v`] >> simp[]) >>
-      drule_then assume_tac evaluate_abi_decode_vyper_valid_enc >>
-      drule_then assume_tac vyper_valid_enc_static_length_lower >>
-      qpat_assum `evaluate_abi_decode _ _ _ = INL _` mp_tac >>
-      simp[evaluate_abi_decode_def,decode_abi_value_def,AllCaseEqs()] >>
-      strip_tac >>
-      fs[vyper_valid_enc_def] >> simp[abi_valid_allocated_entry_def] >> (gvs[evaluate_abi_decode_def, decode_abi_value_def, AllCaseEqs(), vyper_valid_enc_def, abi_valid_allocated_entry_def, evaluate_abi_decode_vyper_valid_enc, vyper_valid_enc_static_length_lower, abi_return_source_capped_success]))) >>
-  `abi_static_length (vyper_to_abi_type env rt) <= LENGTH (TAKE cap bs)` by
-    (Cases_on `cap <= LENGTH bs` >> gvs[LENGTH_TAKE_EQ]) >>
-  rpt gen_tac >> disch_tac >>
-  conj_tac >- metis_tac[abi_width_coherent_inhabited] >>
-  conj_tac
-  >- (`(case type_to_abi_dec_info cenv.ce_struct_fields cenv rt of
-           DecPrimWord clamp => 32 <= abi_static_size cenv.ce_struct_fields rt
-         | _ => T)` by metis_tac[return_default_primitive_minimum] >>
-      gvs[] >>
-      Cases_on `type_to_abi_dec_info cenv.ce_struct_fields cenv
-        (if needs_external_call_wrap ret_type then TupleT [ret_type] else ret_type)` >>
-      gvs[] >> decide_tac) >>
-  CCONTR_TAC >> gvs[] >>
-  metis_tac[abi_return_reflected_success, sumTheory.sum_distinct]
+  ACCEPT_TAC (REWRITE_RULE [] (Q.INST [`retaint` |-> `F`] extcall_return_buffer_decoder_entry))
 QED
