@@ -314,7 +314,7 @@ Proof
   rpt (IF_CASES_TAC >> simp[]) >> strip_tac >> gvs[]
 QED
 
-Theorem ao_transform_inst_numeric[local]:
+Theorem ao_transform_inst_numeric:
   ao_numeric inst ==> EVERY ao_numeric (ao_transform_inst dfg ra lbl idx ts fr inst)
 Proof
   disch_tac >> simp_tac bool_ss [ao_transform_inst_def, LET_THM] >>
@@ -359,7 +359,7 @@ Proof
   rpt (CASE_TAC >> gvs[Once label_positions_ok_def, is_label_operand_def])
 QED
 
-Theorem ao_wf_numeric[local]:
+Theorem ao_wf_numeric:
   inst_wf inst /\ MEM inst.inst_opcode
     [SHL; SHR; SAR; SIGNEXTEND; Exp; ADD; SUB; XOR; AND; MUL;
      Div; SDIV; Mod; SMOD; OR; EQ; GT; LT; SGT; SLT; ISZERO; BALANCE; EXTCODESIZE] ==> ao_numeric inst
