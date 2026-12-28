@@ -1,7 +1,7 @@
 (*
- * Scratch statements: the SimplifyCFG run legs at rows 6, 12 and 22 over
- * the visit pair, and the bridges between visits and frames.  Every Theorem
- * here is a statement only, its proof is `cheat`.
+ * Scratch statements: the SimplifyCFG run legs at rows 0, 6, 12 and 22, the
+ * visit pair at 6, 12 and 22, and the bridges between visits and frames.
+ * Every Theorem here is a statement only, its proof is `cheat`.
  *)
 Theory o2ScfgVisitLegsScratch
 Ancestors
@@ -16,11 +16,12 @@ Ancestors
   venomExecSemantics list rich_list finite_map
   decodeStopReach venomInstProps o2UnitShapeDefs unitTransformDefs
   ctxLookupAgreeHelpers
-  o2FnRowCheck
+  o2FnRowCheck o2RunGasPrefixScratch[qualified]
 Libs o2RunStageTermsLib
 
-val scfg_in = mk_conj (``MEM j [6; 12; 22:num]``,
-  fst (dest_imp (o2RunStageTermsLib.scfg_run_stage_term)));
+val scfg_root_in = fst (dest_imp o2RunStageTermsLib.scfg_run_stage_term);
+
+val scfg_in = mk_conj (``MEM j [6; 12; 22:num]``, scfg_root_in);
 
 fun visits fuel X f s = ``frame_visits [] (trace_function ^fuel ^X ^f ^s)``;
 
@@ -364,6 +365,16 @@ Proof
   cheat
 QED
 
+(* The row without PHIs: both frame hypotheses the late legs take, from the
+   run stage's own antecedent at position 0. *)
+Theorem scfg_run_row0_frames:
+  ^(mk_conj (``j = 0n``,
+      fst (dest_imp (o2RunStageTermsLib.scfg_run_stage_term)))) ==>
+  ^frames_back /\ pulls_back F vs vs C C' scfg_run_frame
+Proof
+  cheat
+QED
+
 (* Admitted, by statement only; the supplier's proof is the glue from the visit
    simulation to a plainly reachable source frame in scfg_run_frame, then one
    citation of this text. *)
@@ -485,11 +496,26 @@ QED
 
 (* ===== F2: the run legs ===== *)
 
+(* The static part of src_inv_of at C', in the form of O1's
+   simplify_cfg_stage_src_static. *)
+Theorem scfg_stage_src_static_o2:
+  ^scfg_root_in ==>
+  EVERY (\fn. fn.fn_eom = NONE) C'.ctx_functions /\
+  fmp_free_ctx C' /\
+  (!lo. fixed_region_reserved lo C ==> fixed_region_reserved lo C') /\
+  (!P. EVERY (\fn. o2_ptr_ok P fn /\ o2_ptr_ok P (reachable_fn fn))
+         C.ctx_functions ==>
+       EVERY (\fn. o2_ptr_ok P fn /\ o2_ptr_ok P (reachable_fn fn))
+         C'.ctx_functions)
+Proof
+  cheat
+QED
+
 (* src_inv_of F's pointer conjunct at C'.  pulls_back is
    driver_ptr_run_carry's, over the frames before a stop: scfg_run_pulls_back.
    frames_back speaks of all frames and does not give it. *)
 Theorem scfg_run_ptr_leg:
-  ^scfg_in /\ pulls_back F vs vs C C' scfg_run_frame ==>
+  ^scfg_root_in /\ pulls_back F vs vs C C' scfg_run_frame ==>
   ?lo. fixed_region_reserved lo C' /\ ptr_discipline_of F o2_ptr_ok lo C' vs
 Proof
   cheat
@@ -500,7 +526,7 @@ val (taint_frames, _) =
 
 (* taint_within F D C' vs, its frame conjunct. *)
 Theorem scfg_run_taint_leg:
-  ^scfg_in /\ ^frames_back ==> ^taint_frames
+  ^scfg_root_in /\ ^frames_back ==> ^taint_frames
 Proof
   cheat
 QED
@@ -508,7 +534,7 @@ QED
 (* What gives its final_taint conjunct: the source halts too, with the same
    taints, in an agreeing state.  O1's is scfg_context_trace_final_taint_back. *)
 Theorem scfg_run_final_taint_back:
-  ^scfg_in /\ ^frames_back /\ final_taint F vs C' t_h tn R ==>
+  ^scfg_root_in /\ ^frames_back /\ final_taint F vs C' t_h tn R ==>
   ?s_h. final_taint F vs C s_h tn R /\ scfg_data_agree s_h t_h
 Proof
   cheat
@@ -516,9 +542,22 @@ QED
 
 (* src_inv_of F's three memory rows at C'. *)
 Theorem scfg_run_mem_leg:
-  ^scfg_in /\ pulls_back F vs vs C C' scfg_run_frame ==>
+  ^scfg_root_in /\ pulls_back F vs vs C C' scfg_run_frame ==>
   mem_inv raw_mem_ok C' vs /\ mem_inv dload_offset_ok C' vs /\
   mem_inv dload_headroom_ok C' vs
+Proof
+  cheat
+QED
+
+(* The function-pair premise of prefix_in_of_fn_events, in the form of
+   ae_fn_events. *)
+Theorem scfg_fn_events:
+  MEM j [0; 6; 12; 22] /\
+  ctx_pass_stage rpolicy (CFP_Simple VP_SimplifyCFG) view C C' /\
+  o1_ctx_shape_at ShapeO2 C /\
+  EVERY (o2_fn_row_djmp_inv j) C.ctx_functions ==>
+  ^(o2RunGasPrefixScratchTheory.prefix_in_of_fn_events |> concl |> dest_imp
+      |> fst |> strip_conj |> hd)
 Proof
   cheat
 QED
