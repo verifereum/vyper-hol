@@ -476,3 +476,15 @@ Proof
     (Q.INST [`p` |-> `[]`] le_trace_blocks_frame_steps) >>
   simp[Abbr`visits`]
 QED
+
+(* Two contexts whose functions have corresponding runs: a run of fn in C'
+   makes, in its own frame, the first visits of some run of fn in C.  A step
+   that continues reaches the same state in both (ctx_bisim_step_inst). *)
+Theorem ctx_bisim_frame_visits_prefix:
+  ctx_bisim C C' ==>
+  !fn s fuel'. ?fuel.
+    frame_visits [] (trace_function fuel' C' fn s) <<=
+    frame_visits [] (trace_function fuel C fn s)
+Proof
+  cheat
+QED
