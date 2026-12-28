@@ -28,7 +28,7 @@ Theorem make_ssa_pass_user_param_count[local]:
     LENGTH (fn_user_param_insts fn)
 Proof
   strip_tac >> drule make_ssa_pass_step_replay >> strip_tac >>
-  drule_all make_ssa_step_user_param_count >> simp[]
+  fs[o1_fn_shape_def] >> drule_all make_ssa_step_user_param_count >> simp[]
 QED
 
 Theorem simplify_cfg_pass_user_param_count[local]:
