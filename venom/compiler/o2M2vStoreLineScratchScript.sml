@@ -334,6 +334,22 @@ Definition m2v_callee_ret_line_def:
       m2v_add_witness 0 g p path (SOME j)
 End
 
+Definition m2v_ret_buf_uses_def:
+  m2v_ret_buf_uses C g p <=>
+    !i u.
+      MEM i (fn_insts g) /\ MEM (Var u) i.inst_operands /\
+      u IN pointer_derived_vars g {p} ==>
+      (?ops w.
+         mem_write_ops i = SOME ops /\ ops.iao_ofst = Var w /\
+         FILTER (\op. ?x. op = Var x /\ x IN pointer_derived_vars g {p})
+           i.inst_operands = [Var w]) \/
+      (i.inst_opcode = INVOKE /\
+       icf_invoke_has_ret_buf (icf_fn_meta_of C) C.ctx_functions i /\
+       EVERY (\op. !x. op = Var x ==> x NOTIN pointer_derived_vars g {p})
+         (DROP 2 i.inst_operands)) \/
+      is_pointer_preserving_op i.inst_opcode
+End
+
 (* The pre-walk form on a context: every function satisfies the line, and a
    callee satisfies the callee fact wherever an INVOKE passes it, as return
    buffer, an allocation the line guards there (the guard's return-buffer
@@ -352,7 +368,8 @@ Definition m2v_store_line_pre_walk_def:
       MEM g C.ctx_functions /\ HD i.inst_operands = Label g.fn_name ==>
       ?p. fn_user_param_insts g <> [] /\
           (HD (fn_user_param_insts g)).inst_outputs = [p] /\
-          m2v_callee_ret_line C g p
+          m2v_callee_ret_line C g p /\
+          m2v_ret_buf_uses C g p
 End
 
 (* ===== Return-size line, R1 ===== *)

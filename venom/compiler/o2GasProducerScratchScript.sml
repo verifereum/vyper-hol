@@ -24,6 +24,7 @@ Ancestors
   codegenEntryRel codegenLabelDisciplined codegenSymO2Mode codegen
   asmOptimizer
   o2IdleFwdDriver[qualified,ignore_grammar]
+  o2ScheduleSupplyScratch[qualified,ignore_grammar]
   loweringBudgetAccountCodes[qualified,ignore_grammar]
   exprSimHypsDefs[qualified,ignore_grammar]
   compileUnit[qualified,ignore_grammar]
@@ -249,6 +250,72 @@ Theorem o2_producer_cut_lowered_memory:
          (walk_view_at ShapeO2 o2_fn_row_djmp_inv rp (SUC k)
             (DROP (SUC k) o2_fn_passes)) (stage k) (stage (SUC k))) /\
     ^stage_rows /\
+    !gs. ?f extra es walkfuel walkfn walklbl.
+      MAP project ^source_run = markf gs ++ extra /\
+      walk.ctx_entry = SOME name /\
+      lookup_function name walk.ctx_functions = SOME walkfn /\
+      fn_entry_label walkfn = SOME walklbl /\
+      ^cut <= LENGTH ^walk_run /\
+      es = TAKE ^cut ^walk_run /\
+      MAP origin es = TAKE ^cut ^source_run /\
+      !tail.
+        mem_inv (\ctx fn inst s.
+          gas_cut ^target_cut (^target) s ==>
+          lowered_mem_fact cpl.cp_max_static_eom ctx fn inst s) (stage 58) (^target) /\
+        code_end_offset_ok_at ShapeO2
+          (\ctx fn inst s. raw_reachable (^target) ctx fn inst s /\
+                           gas_cut ^target_cut (^target) s) (stage 58) /\
+        ?fuel' fn' lbl' extra'.
+          (stage 58).ctx_entry = SOME name /\
+          lookup_function name (stage 58).ctx_functions = SOME fn' /\
+          fn_entry_label fn' = SOME lbl' /\
+          ^(events ``fuel':num`` ``(stage:num -> venom_context) 58``
+              ``fn':ir_function`` target ``lbl':string``) =
+          FILTER (\e. ~(^deleted) e) es ++ extra'
+Proof
+  cheat
+QED
+
+(* The producer above restated at a given family, to replace it in the proving lane's commit. *)
+Theorem o2_producer_cut_lowered_memory_at_stage:
+  resolve_o1_policy policy = SOME rp /\
+  run_venom_pipeline (K T) (K T) (K T) rp o2_pipeline_spec unit = SOME out /\
+  ^pre_walk /\
+  o1_source_unit_ok unit /\ unit_entry_no_params unit /\
+  unit_defs_reach_uses unit /\ unit_fmp_unsealed unit /\
+  o2_fmp_room_check (2 ** 128) (unit_alloca_budget unit.cu_context)
+    unit.cu_context /\
+  o2_fmp_room_check o2_dynamic_fmp_reserve
+    (unit_alloca_budget (reachable_ctx pre.cu_context)) pre.cu_context /\
+  o1_run_state_ok vs0 /\ unit_data_layout out.po_unit vs0 /\
+  LENGTH vs0.vs_data_section < dimword (:256) DIV 2 /\
+  LENGTH vs0.vs_call_ctx.cc_calldata < 2 ** 64 /\
+  LENGTH vs0.vs_outcomes < 2 ** 64 /\
+  loweringBudgetAccountCodes$account_code_lengths_ok vs0.vs_accounts /\
+  exprSimHypsDefs$outcomes_accounts_typed (SOME vs0.vs_outcomes) /\
+  generate_context_plan out.po_unit.cu_context = SOME cpl /\
+  codegen_assembly rp out.po_unit = SOME prog /\
+  fin IN accepted_finalizers /\ fin rp prog = SOME prog' /\
+  codegen_asm_entry_rel_reloc (lo_reloc prog prog') cpl prog vs0
+    (entry_asm_state vs0 es0) /\
+  fmp_variant_room (SOME fmp) out.po_unit.cu_context vs0 /\
+  w2n fmp + 2 ** 64 * 2 ** 64 < 2 ** 254 /\
+  global_reserved_end pre.cu_context.ctx_global_reserved 0 = SOME reserved /\
+  vs0.vs_alloca_next <= reserved /\
+  (ctx_has_dalloca pre.cu_context ==>
+     reserved + unit_alloca_budget (reachable_ctx pre.cu_context) +
+       32 * ctx_dload_count pre.cu_context <= w2n fmp) /\
+  ^producer_source /\
+  stage 0 = walk /\ stage 60 = out.po_unit.cu_context /\
+  (!k. k < 60 ==>
+     ctx_pass_stage rp (EL k o2_fn_passes)
+       (walk_view_at ShapeO2 o2_fn_row_djmp_inv rp (SUC k)
+          (DROP (SUC k) o2_fn_passes)) (stage k) (stage (SUC k))) /\
+  ^stage_rows /\
+  o2ScheduleSupplyScratch$observed_steps rp o2_fn_passes names stage /\
+  ALL_DISTINCT names /\ (!n. MEM n names <=> MEM n (ctx_fn_names (stage 0))) /\
+  callee_first names (stage 0).ctx_functions ==>
+  ?origin.
     !gs. ?f extra es walkfuel walkfn walklbl.
       MAP project ^source_run = markf gs ++ extra /\
       walk.ctx_entry = SOME name /\
