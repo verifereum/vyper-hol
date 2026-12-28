@@ -280,7 +280,12 @@ Theorem fmp_lowering_view_from_finished:
      ?h. lookup_function nm observed.cu_context.ctx_functions = SOME h /\
          fn_steps_from
            (\m f. o1_fn_shape_at ShapeO2 (stage m) f /\ o2_fn_row_no_djmp m f)
-           rpolicy 56 (DROP 56 o2_fn_passes) h' h) ==>
+           rpolicy 56 (DROP 56 o2_fn_passes) h' h /\
+         LENGTH (fn_user_param_insts h) = LENGTH (fn_user_param_insts h') /\
+         !sig. h'.fn_fmp_signature = SOME sig ==>
+               fmp_seal_layout_matches_fn h' sig /\
+               fmp_expected_user_return_arity sig h =
+                 fmp_expected_user_return_arity sig h') ==>
   fmp_lowering_view X' fn observed
 Proof
   cheat
