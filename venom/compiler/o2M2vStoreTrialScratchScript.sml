@@ -2,6 +2,7 @@
 Theory o2M2vStoreTrialScratch
 Ancestors
   relation sccpDefs cfgDefs dfAnalyzeDefs venomWf o2M2vStoreLineScratch
+  o2M2vStoreLoweringAssemblyScratch
   context algebraicOptDefs affineFoldingDefs o2UnitShapeDefs
   venomFnScheduleRunner irSupply simplifyCfgDefs assignElimDefs mem2varDefs
   dfgDefs unitShapeDefs o1PassContract simplifyCfgReachuses
