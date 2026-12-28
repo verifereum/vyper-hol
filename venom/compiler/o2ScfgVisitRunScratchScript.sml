@@ -46,15 +46,16 @@ End
 
 (* A matched pair: the landed clause, the same ghosts, and O1's agreement in
    full, equal execution frames and equal variables, in the frame and in
-   every saved frame.  The revert-forward fact goes from source to target in
-   the frame. *)
+   every saved frame.  The revert-forward and decode-read facts go from source
+   to target in the frame. *)
 Definition scfg_run_pair_def:
   scfg_run_pair stk PG G tn f i s stk' PG' G' tn' f' i' s' <=>
     (!e e'. visit_pair_ok $= (e',f',i',s') (e,f,i,s)) /\
     f' = simplify_cfg_fn f /\ scfg_inst_agree i i' /\ scfg_data_agree s s' /\
     PG' = PG /\ G' = G /\ tn' = tn /\
     scfg_saved_stack (\f i s g j t. g = simplify_cfg_fn f) stk stk' /\
-    (in_revert_forward f s ==> in_revert_forward f' s')
+    (in_revert_forward f s ==> in_revert_forward f' s') /\
+    (decode_read_at f i s ==> decode_read_at f' i' s')
 End
 
 (* A target-only visit is an ASSIGN that was a PHI, and its partner is the
@@ -3248,6 +3249,28 @@ Theorem scfg_callee_change_visits:
   !fuel'. ?fuel.
     frame_visits [] (trace_function fuel' C' g s) <<=
     frame_visits [] (trace_function fuel C g s)
+Proof
+  cheat
+QED
+
+(* The own-frame relation of f's run to its output's, both in C, read as the
+   two frame-history relations between C and C': the stutter visits partnered,
+   the others paired.  The target run in C' is a prefix of the one in C. *)
+Theorem scfg_own_sim_frame_lift:
+  ^scfg_in /\
+  lookup_function nm C.ctx_functions = SOME f /\
+  lookup_function nm C'.ctx_functions = SOME f' /\ fn_entry_state f s /\
+  dyn_visit_sim $= St m
+    (frame_visits [] (trace_function fuel C f s))
+    (frame_visits [] (trace_function fuel1 C f' s)) /\
+  scfg_own_sim f St m
+    (frame_visits [] (trace_function fuel C f s))
+    (frame_visits [] (trace_function fuel1 C f' s)) /\
+  frame_visits [] (trace_function fuel' C' f' s) <<=
+  frame_visits [] (trace_function fuel1 C f' s) ==>
+  scfg_run_visit_sim vs C C' St m
+    (frame_visits [] (trace_function fuel C f s))
+    (frame_visits [] (trace_function fuel' C' f' s))
 Proof
   cheat
 QED
