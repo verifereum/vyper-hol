@@ -161,7 +161,10 @@ Triviality ricf_untracked_root_graph:
   bp_may_include_untracked_root left bp visited v =
   bp_may_include_untracked_root right bp visited v
 Proof
-  ho_match_mp_tac (SIMP_RULE (srw_ss()) [GSYM AND_IMP_INTRO] bp_may_include_untracked_root_ind) >>
+  mp_tac bp_may_include_untracked_root_ind >>
+  CONV_TAC (LAND_CONV (SIMP_CONV (bool_ss ++ simpLib.type_ssfrag ``:opcode`` ++
+      simpLib.type_ssfrag ``:operand``) [GSYM AND_IMP_INTRO])) >>
+  disch_then (ho_match_mp_tac) >>
   rpt gen_tac >> rpt strip_tac >>
   Cases_on `MEM v visited \/ bp_get_ptrs bp v = []`
   >- (ONCE_REWRITE_TAC[bp_may_include_untracked_root_def] >>
