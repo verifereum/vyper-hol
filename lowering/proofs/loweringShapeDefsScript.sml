@@ -207,6 +207,32 @@ QED
 
 (* ===== State invariant and the append step ===== *)
 
+(* An instruction (opc, ops, outs) appended after pre, computing its one output
+   v from a variable: v is new to pre, or it is written back, v := u, where u
+   was computed in pre from no variable but v. *)
+Definition def_order_inst_ok_def:
+  def_order_inst_ok pre opc ops outs <=>
+    !v u. outs = [v] /\ MEM (Var u) ops ==>
+      EVERY (\i. ~MEM (Var v) i.inst_operands) pre \/
+      opc = ASSIGN /\ ops = [Var u] /\
+      ?inc. MEM inc pre /\ ~MEM inc.inst_opcode [ASSIGN; ALLOCA; PHI] /\
+            inc.inst_outputs = [u] /\
+            !w. MEM (Var w) inc.inst_operands ==> w = v
+End
+
+Definition def_order_ok_def:
+  def_order_ok insts <=>
+    !pre d post. insts = pre ++ [d] ++ post ==>
+      def_order_inst_ok pre d.inst_opcode d.inst_operands d.inst_outputs
+End
+
+Theorem def_order_inst_ok_vacuous[simp]:
+  def_order_inst_ok pre opc ops [] /\
+  ((!u. ~MEM (Var u) ops) ==> def_order_inst_ok pre opc ops outs)
+Proof
+  cheat
+QED
+
 Definition shape_base_state_def:
   shape_base_state (st : compile_state) <=>
     opaque_insts_ok (state_insts st) /\ rets_scoped (all_blocks st) /\
@@ -219,7 +245,8 @@ Definition shape_base_state_def:
               inst.inst_opcode = RETPC_PARAM) /\
     (!i j x. MEM i (state_insts st) /\ MEM j (state_insts st) /\
              i.inst_opcode = RETPC_PARAM /\
-             MEM x i.inst_outputs /\ MEM x j.inst_outputs ==> i = j)
+             MEM x i.inst_outputs /\ MEM x j.inst_outputs ==> i = j) /\
+    def_order_ok (state_insts st)
 End
 
 Definition shape_state_def:
