@@ -2908,7 +2908,99 @@ Theorem scfg_fix_phi_block_extension:
           (v with vs_inst_idx := phi_prefix_length
             (fix_phis_in_block (pred_labels f bb.bb_label) bb).bb_instructions))) St' m'))
 Proof
-  cheat
+  strip_tac >> qx_genl_tac [`s`,`bb`,`fuel`,`d`,`us`,`ws`,`St`,`m`] >>
+  disch_then (map_every assume_tac o CONJUNCTS o CONV_RULE (DEPTH_CONV BETA_CONV)) >>
+  qabbrev_tac `fb = fix_phis_in_block (pred_labels f bb.bb_label) bb` >>
+  mp_tac (Q.INST [`fb` |-> `fb`] scfg_rooted_fix_phi_trace) >>
+  impl_tac >- simp[Abbr `fb`] >> disch_then (qx_choosel_then [`u`,`v`,`pre`] strip_assume_tac) >>
+  mp_tac scfg_fix_phi_block_visit_map >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (qx_choosel_then [`u0`,`v0`,`cnt`] strip_assume_tac) >>
+  `u0 = u /\ v0 = v` by fs[Abbr `fb`] >> pop_assum (map_every SUBST_ALL_TAC o CONJUNCTS) >>
+  qabbrev_tac `x = u with vs_inst_idx := phi_prefix_length bb.bb_instructions` >>
+  qabbrev_tac `vs = frame_visits p (trace_block p d fuel C f bb x)` >>
+  qabbrev_tac `ys = frame_visits p (trace_block p d fuel C (fix_all_phis f) fb x)` >>
+  qabbrev_tac `ts = frame_visits p (trace_block p d fuel C (fix_all_phis f) fb
+    (v with vs_inst_idx := phi_prefix_length fb.bb_instructions))` >>
+  qabbrev_tac `ps = TAKE (phi_prefix_length bb.bb_instructions) bb.bb_instructions` >>
+  qabbrev_tac `tail = DROP (phi_prefix_length bb.bb_instructions) bb.bb_instructions` >>
+  `bb.bb_instructions = ps ++ tail /\ EVERY (\i. i.inst_opcode <> PHI) tail` by
+    (simp[Abbr `ps`,Abbr `tail`,TAKE_DROP] >>
+     metis_tac[simplifyCfgFixupStaticTheory.scfg_fn_fix_phis_parts,cfgWfTheory.all_reachable_def,lookup_block_member_label]) >>
+  `LIST_REL (\(e',g',i',t') (e,g,i,t). g' = fix_all_phis f /\ g = f /\ i' = i /\ t' = t) ys vs` by
+    (qspecl_then [`LENGTH bb.bb_instructions - x.vs_inst_idx`,`x`] mp_tac scfg_fix_phi_tail_eq >>
+     impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+       simp_tac (srw_ss()) [Abbr `ps`,Abbr `x`,venomExecProofsTheory.phi_prefix_length_le]) >>
+     simp[Abbr `ys`,Abbr `vs`,Abbr `fb`]) >>
+  `ts = pre ++ ys /\ LENGTH ys = LENGTH vs /\ LENGTH ts = cnt + LENGTH vs /\ vs <> [] /\
+   scfg_visit_map vs ts (\j. j < cnt) (\j. j - cnt)` by
+    (simp[Abbr `ts`,Abbr `ys`,Abbr `vs`,Abbr `x`,Abbr `fb`] >>
+     metis_tac[LIST_REL_LENGTH]) >>
+  `LENGTH pre = cnt` by (qpat_x_assum `LENGTH ts = _` mp_tac >> asm_rewrite_tac[LENGTH_APPEND] >> decide_tac) >>
+  qabbrev_tac `St' = \j. if j < LENGTH ws then St j else j - LENGTH ws < cnt` >>
+  qabbrev_tac `m' = \j. if j < LENGTH ws then m j else LENGTH us + (j - LENGTH ws - cnt)` >>
+  `scfg_visit_map (us ++ vs) (ws ++ ts) St' m'` by
+    (qpat_assum `(us = [] /\ ws = [] /\ _) \/ _` (DISJ_CASES_THEN strip_assume_tac)
+     >- (simp_tac bool_ss [Abbr `St'`,Abbr `m'`,APPEND,LENGTH,prim_recTheory.NOT_LESS_0,
+           arithmeticTheory.ADD_CLAUSES,arithmeticTheory.SUB_0,ASSUME ``us:list_visit list = []``,
+           ASSUME ``ws:list_visit list = []``] >> rpt conj_tac >> first_assum (ACCEPT_TAC o CONV_RULE (DEPTH_CONV BETA_CONV))) >>
+     `SUC (m (LENGTH ws - 1)) = LENGTH us` by (`LENGTH us <> 0` by metis_tac[LENGTH_NIL] >> decide_tac) >>
+     mp_tac (BETA_RULE (Q.INST [`xs` |-> `ws`,`ys` |-> `ts`,`St1` |-> `St`,
+       `St2` |-> `\j. j < cnt`,`n` |-> `\j. j - cnt`] scfg_visit_map_append)) >>
+     impl_tac >- (rpt conj_tac >> TRY (first_assum (ACCEPT_TAC o CONV_RULE (DEPTH_CONV BETA_CONV)) >> NO_TAC) >>
+       qpat_assum `SUC (m (LENGTH ws - 1)) = LENGTH us` (fn th => REWRITE_TAC[th,DROP_LENGTH_NIL,EVERY_DEF])) >>
+     disch_then (fn th => map_every qunabbrev_tac [`St'`,`m'`] >>
+       CONV_TAC (DEPTH_CONV BETA_CONV) >> ACCEPT_TAC (CONV_RULE (DEPTH_CONV BETA_CONV) th))) >>
+  `ws ++ ts <> [] ==> m' 0 = 0 /\ ~St' 0` by
+    (Cases_on `ws = []`
+     >- (`s = s0 /\ us = []` by metis_tac[] >>
+         `phi_prefix_length bb.bb_instructions = 0` by
+           metis_tac[simplifyCfgFixupSemanticsTheory.scfg_entry_block_no_phi,venomExecProofsTheory.no_phis_phi_prefix_length_zero] >>
+         `pre = []` by (qunabbrev_tac `ps` >> qpat_x_assum `MAP _ pre = _` mp_tac >>
+           qpat_assum `phi_prefix_length bb.bb_instructions = 0` (fn th => REWRITE_TAC[th]) >> Cases_on `pre` >> simp[]) >>
+         fs[Abbr `St'`,Abbr `m'`]) >>
+     `0 < LENGTH ws` by metis_tac[LENGTH_NIL,arithmeticTheory.NOT_ZERO_LT_ZERO] >> fs[Abbr `St'`,Abbr `m'`]) >>
+  `scfg_own_sim f St' m' (us ++ vs) (ws ++ ts)` by
+    (map_every qunabbrev_tac [`ts`,`ys`,`vs`,`x`,`ps`,`fb`] >>
+     mp_tac (BETA_RULE (PURE_REWRITE_RULE [LET_THM] scfg_fix_phi_extended_own_sim)) >>
+     impl_tac >- (rpt conj_tac >> first_assum (ACCEPT_TAC o BETA_RULE)) >>
+     impl_tac >- (rpt conj_tac >> TRY (first_assum (ACCEPT_TAC o BETA_RULE) >> NO_TAC) >>
+       qpat_assum `LENGTH pre = cnt` (fn th => simp_tac bool_ss [th,Abbr `St'`,Abbr `m'`])) >> disch_then ACCEPT_TAC) >>
+  `!z. run_block fuel C bb s = OK z ==>
+      scfg_phi_fold_prefix f s0 z (us ++ vs) (ws ++ ts) St' m'` by
+    (qx_gen_tac `z` >> strip_tac >>
+     `exec_block fuel C bb x = OK z` by
+       (qpat_x_assum `run_block fuel C bb s = OK z` mp_tac >>
+        qpat_assum `eval_phis s bb.bb_instructions = OK u` (fn th =>
+          simp[run_block_def,th,Abbr `x`])) >>
+     mp_tac (Q.SPECL [`LENGTH bb.bb_instructions - x.vs_inst_idx`,`x`]
+       (Q.INST [`t` |-> `z`] scfg_phi_block_last_step)) >>
+     impl_tac >- simp[] >>
+     qpat_assum `Abbrev (vs = _)` (fn th =>
+       rewrite_tac [GSYM (PURE_REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+     disch_then (qx_choosel_then [`i`,`t`] strip_assume_tac) >>
+     `?e'. LAST ys = (e',fix_all_phis f,i,t)` by
+       (qpat_x_assum `LIST_REL _ ys vs` mp_tac >>
+        qpat_assum `vs <> []` (fn th => once_rewrite_tac [GSYM (MATCH_MP SNOC_LAST_FRONT th)]) >>
+        qpat_assum `LAST vs = _` (fn th => simp[LIST_REL_SNOC,th]) >>
+        rpt strip_tac >> rename1 `ys = SNOC h rest` >> PairCases_on `h` >> fs[] >>
+        metis_tac[]) >>
+     `ys <> [] /\ ts <> []` by
+       (strip_tac >> fs[] >> metis_tac[LENGTH_NIL]) >>
+     `~St' (LENGTH (ws ++ ts) - 1) /\ m' (LENGTH (ws ++ ts) - 1) = LENGTH (us ++ vs) - 1` by
+       (qpat_assum `LENGTH ts = _` (fn th =>
+          simp_tac bool_ss [Abbr `St'`,Abbr `m'`,LENGTH_APPEND,th]) >>
+        `0 < LENGTH vs` by metis_tac[NOT_NIL_EQ_LENGTH_NOT_0] >> decide_tac) >>
+     BETA_TAC >> rpt conj_tac >> TRY (first_assum (ACCEPT_TAC o BETA_RULE) >> NO_TAC) >>
+     DISJ2_TAC >> qpat_assum `vs <> []` (fn hs => qpat_assum `ts <> []` (fn ht =>
+       simp_tac bool_ss [APPEND_eq_NIL,hs,ht,rich_listTheory.LAST_APPEND_NOT_NIL])) >>
+     rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+     qexistsl_tac [`(p,d,i.inst_id)`,`e'`,`i`,`t`] >>
+     qpat_assum `ts = pre ++ ys` (fn th => qpat_assum `ys <> []` (fn hy =>
+       simp_tac bool_ss [th,hy,rich_listTheory.LAST_APPEND_NOT_NIL])) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  qexistsl_tac [`u`,`v`,`St'`,`m'`] >> map_every qunabbrev_tac [`vs`,`ts`,`x`,`fb`] >>
+  BETA_TAC >> rpt conj_tac >> TRY (first_assum (ACCEPT_TAC o BETA_RULE) >> NO_TAC)
 QED
 
 (* ===== Pair forms of the texts the three steps feed ===== *)
