@@ -32,6 +32,7 @@ Ancestors
   o2GasCutRowsScratch[qualified,ignore_grammar] midRu45Padding[qualified]
   removeUnusedGasProofs[qualified] o2GasEventsCausal[qualified] gasEventsFuel[qualified]
   o2GasTopLinkScratch[qualified,ignore_grammar] gasEventsBoundScratch o2ExitMarksBoundScratch
+  o2GasChain[qualified,ignore_grammar]
 
 val _ = Parse.hide "tops";
 
@@ -214,7 +215,11 @@ Theorem o2_code_events_one_list:
          code_end_offset_ok_at ShapeO2
            (\ctx fn inst s. raw_reachable (^target) ctx fn inst s /\
                             gas_cut j (^target) s) (stage 58)) ==>
-      TAKE j ^target_run <<= tev``)
+      TAKE j ^target_run <<= tev /\
+      (~vs0.vs_call_ctx.cc_static /\ tail = [0w] /\
+       (?fr. terminates (run_context fr (stage 58) (^target))) ==>
+       ^(gas_stopped_replay_own_at
+         |> concl |> strip_forall |> snd |> dest_imp |> snd))``)
 Proof
   cheat
 QED
@@ -474,8 +479,8 @@ val kept_prefix =
   |> SPEC_ALL |> concl |> dest_imp |> fst |> strip_conj |> el 3 |> at_walk;
 
 (* The premise at the walk follows from two statements:
-   o2_code_events_one_list, whose last clause has TAKE j of the run at 58 as a
-   prefix of tev, and o2_producer_cut_lowered_memory, whose last conjunct has
+   o2_code_events_one_list, whose prefix conjunct gives TAKE j of the run at 58
+   as a prefix of tev, and o2_producer_cut_lowered_memory, whose last conjunct has
    the walk's first events without the deleted ones begin the run at 58.  The
    route premise is that text's, for the stages at hand; like
    this one it speaks of the first MIN (LENGTH (markf gs)) (LENGTH gs) events. *)
@@ -611,9 +616,10 @@ Proof
      ``targetfn:ir_function`` ``vs0 with vs_gas_readings := raw ++ pad_tail``
      ``targetlbl:string``)` by
     simp[Abbr `rerun`, Abbr `target_start`, Abbr `v`, venom_state_fupdcanon] >>
-  qpat_x_assum `!raw tail j fuel name fn lbl. _ ==> TAKE j _ <<= tev`
+  qpat_x_assum `!raw tail j fuel name fn lbl. _ ==> TAKE j _ <<= tev /\ _`
     (qspecl_then [`raw`, `pad_tail`, `kc`, `targetfuel`, `name`,
-                  `targetfn`, `targetlbl`] mp_tac) >>
+                  `targetfn`, `targetlbl`] (fn th =>
+      mp_tac (DISCH (fst (dest_imp (concl th))) (CONJUNCT1 (UNDISCH th))))) >>
   qpat_assum `rerun = _` (fn th => simp_tac bool_ss [GSYM th]) >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   qpat_assum `TAKE kc rerun = kept` (fn take_eq =>
@@ -1259,6 +1265,31 @@ Proof
   cheat
 QED
 
+(* The chain's hypotheses that the stages do not give, at C = stage 0, the
+   stage's own functions and the source start, from its hypothesis term. *)
+val chain_rows =
+  let
+    val asked = ["ctx_invoke_param_arity_ok", "ir_supply_inst_ok",
+      "m2v_promotable_wf", "m2v_return_size_bounded", "MEMTOP",
+      "recordtype.ir_function.seldef.fn_fmp_signature", "icf_multi_defined_vars",
+      "src_inv_of", "le_sites_ok", "o2_stale_run_ok"]
+    val asks = can (find_term (fn t =>
+      is_const t andalso Lib.mem (fst (dest_const t)) asked))
+    val split = dest_imp o snd o strip_forall
+    val (walk, at_w) = split (concl o2GasChainTheory.o2_gas_chain_all_readings)
+    val (run, _) = split (snd (split (snd (split at_w))))
+    val rows = filter asks (strip_conj walk @ strip_conj run)
+    val _ = length rows = 12 orelse raise Fail "chain hypotheses changed"
+  in
+    list_mk_conj rows
+    |> subst [``C:venom_context`` |-> ``(stage:num -> venom_context) 0``,
+              ``form:num -> string -> ir_function`` |->
+                ``\p g. THE (lookup_function g
+                        ((stage:num -> venom_context) p).ctx_functions)``,
+              ``vs:venom_state`` |-> source_start]
+    |> QCONV (DEPTH_CONV BETA_CONV) |> concl |> rhs
+  end;
+
 (* The walk at a call that is not static, with the source's readings rs tied to
    the readings rds at 58: rds is rs without the deleted events' readings.  The
    replay is asked only where the run at 58 ends.  Either the unit is simulated
@@ -1267,11 +1298,15 @@ QED
 Theorem o2_walk_tied_readings_sim:
   ^(gen_all ``
   ^premises /\ ^stages /\ ~vs0.vs_call_ctx.cc_static /\ dead_wf D /\
-  raw_unit_memory_ok unit.cu_context (^source_start) /\
-  ptr_discipline F 0 unit.cu_context (^source_start) /\
-  taint_within F D unit.cu_context (^source_start) /\
-  mem_inv dload_offset_ok unit.cu_context (^source_start) /\
-  mem_inv dload_headroom_ok unit.cu_context (^source_start) /\
+  ^chain_rows /\
+  ctx_sim D unit.cu_context (stage 0) (^source_start) (^source_start) /\
+  (!fuel post.
+     run_context fuel unit.cu_context (^source_start) =
+       Abort Revert_abort post ==>
+     ?fuel' tpost.
+       run_context fuel' (stage 0) (^source_start) =
+         Abort Revert_abort tpost /\
+       tpost.vs_returndata = post.vs_returndata) /\
   (!fuel name fn lbl.
      (stage 0).ctx_entry = SOME name /\
      lookup_function name (stage 0).ctx_functions = SOME fn /\

@@ -150,7 +150,7 @@ e2eDeployCorrectnessTheory
 e2eDeployDefsTheory
 e2eDeployHandoffTheory
 e2eDeployThenCallTheory
-e2eBlockRunTheory
+vfmBlockRunTheory
 e2eBlockHistoryTheory
 e2eDeployThenCallBlocksTheory
 e2eDeployedTheory
