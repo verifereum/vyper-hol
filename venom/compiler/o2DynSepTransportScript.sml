@@ -16,6 +16,7 @@ Ancestors
   o2ScfgDjumpBypassRun o2ScfgDjumpBypassEntry simplifyCfgBypassPhiClosure simplifyCfgBypassShape
   simplifyCfgMergeSegment simplifyCfgMergeSemantics simplifyCfgAvailability simplifyCfgControl
   o2ScfgDjumpPhiFixups venomExecSemantics instIdxIndep simplifyCfgFragments simplifyCfgControlExec
+  simplifyCfgPhiLabels
 
 (* Related variables agree on their roots both ways: the source root of u is
    the target root of v mapped through a generation map.  Source variables
@@ -253,7 +254,7 @@ QED
 (* The converted PHIs are target visits, while the corresponding source
    root updates take place at the next matched visit's block entry. *)
 Theorem scfg_phi_repair_gap:
-  wf_function f /\ ssa_form f /\ fn_inst_wf f /\ simplify_cfg_fn_ok f /\
+  wf_function f /\ fn_inst_wf f /\ simplify_cfg_fn_ok f /\
   lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
   fn_reachable f bb.bb_label /\ s.vs_prev_bb = SOME p /\
   s.vs_inst_idx = phi_prefix_length bb.bb_instructions /\
@@ -283,8 +284,10 @@ Proof
      `phi_well_formed j.inst_operands` by gvs[inst_wf_def] >>
      simp[] >> gvs[] >> irule scfg_reachable_pred_coverage >> simp[]) >>
   `ALL_DISTINCT (FLAT (MAP (\j. j.inst_outputs) ps))` by
-    (drule_all ssa_form_block_outputs_distinct >>
-     simp[MAP_APPEND,FLAT_APPEND,ALL_DISTINCT_APPEND]) >>
+    (`EVERY (\j. j.inst_opcode = PHI) ps` by fs[EVERY_MEM] >>
+     `TAKE (phi_prefix_length bb.bb_instructions) bb.bb_instructions = ps` by
+       simp[simplifyCfgFixupSemanticsTheory.scfg_phi_prefix_append,TAKE_LENGTH_APPEND] >>
+     drule_all simplifyCfgPhiSemanticsTheory.scfg_phi_prefix_outputs_distinct >> simp[]) >>
   `!j k x. MEM j ps /\ MEM k ps /\ MEM x j.inst_outputs ==>
       resolve_phi p k.inst_operands <> SOME (Var x)` by
     (rpt strip_tac >>
@@ -1629,19 +1632,37 @@ Overload scfg_table_protection[local] = Term `\f.
       (!p. p IN P ==> protected_scfg_label f P p)`
 Overload scfg_visit_static[local] = Term `\f.
   scfg_reachuses_inv f /\ EVERY o2_label_positions_ok (fn_insts f) /\
-  scfg_table_protection f /\ ssa_weak f`
+  scfg_table_protection f /\ simplify_cfg_fn_ok f /\ fn_phis_cover_preds f /\
+  (!bb inst. MEM bb f.fn_blocks /\ MEM inst bb.bb_instructions /\
+             inst.inst_opcode = PHI ==>
+             ALL_DISTINCT (MAP FST (phi_pairs inst.inst_operands)))`
 Overload scfg_visit_normal[local] = Term `\f.
   (scfg_reachuses_inv f /\ EVERY o2_label_positions_ok (fn_insts f) /\
-   scfg_table_protection f /\ wf_ssa f) /\
+   scfg_table_protection f /\
+   (!bb inst. MEM bb f.fn_blocks /\ MEM inst bb.bb_instructions /\
+              inst.inst_opcode = PHI ==>
+              ALL_DISTINCT (MAP FST (phi_pairs inst.inst_operands)))) /\
   scfg_phi_preds f /\ fn_phi_labels_preds f /\ all_reachable f`
 
 Triviality scfg_visit_normal_static:
   scfg_visit_normal f ==> scfg_visit_static f
 Proof
   BETA_TAC >> strip_tac >>
-  `ssa_weak f` by metis_tac[scfg_reachuses_inv_def,venomWeakSsaDefsTheory.wf_ssa_ssa_weak] >>
-  simp[] >> BETA_TAC >> conj_tac >- first_assum ACCEPT_TAC >>
-  qexists_tac `P` >> conj_tac >> first_assum ACCEPT_TAC
+  `scfg_phi_safe f /\ fn_inst_wf f /\ fn_defs_reach_uses f` by fs[scfg_reachuses_inv_def] >>
+  `fn_phis_cover_preds f` by
+    (simp[fn_phis_cover_preds_def] >> rpt gen_tac >> strip_tac >>
+     qpat_x_assum `fn_cfg_edge f pred bb.bb_label`
+       (strip_assume_tac o REWRITE_RULE [fn_cfg_edge_def]) >>
+     `fn_reachable f bb.bb_label` by fs[cfgWfTheory.all_reachable_def] >>
+     `?op. resolve_phi pred inst.inst_operands = SOME op` by
+       (fs[cfgWfTheory.all_reachable_def] >> metis_tac[scfg_phi_safe_coverage]) >>
+     `inst_wf inst` by metis_tac[fn_inst_wf_def] >>
+     `phi_well_formed inst.inst_operands` by
+       (qpat_x_assum `inst_wf inst` mp_tac >> simp[inst_wf_def]) >>
+     metis_tac[resolve_phi_well_formed,resolve_phi_pair]) >>
+  simp[simplify_cfg_fn_ok_phi_safe] >> BETA_TAC >>
+  rpt (first_assum ACCEPT_TAC ORELSE conj_tac) >>
+  qexists_tac `P` >> asm_rewrite_tac[]
 QED
 
 (* Both extra map clauses are those returned by dyn_visit_sim_eq_compose. *)
@@ -1703,7 +1724,8 @@ Theorem scfg_visit_chain_normal:
   scfg_visit_normal (scfg_chain f a b) /\ (LAST a.bb_instructions).inst_opcode <> DJMP
 Proof
   strip_tac >>
-  `wf_function f /\ fn_inst_wf f /\ first_block_no_preds f /\ simplify_cfg_fn_ok f` by
+  `wf_function f /\ fn_inst_wf f /\ first_block_no_preds f /\ scfg_phi_safe f /\
+   fn_defs_reach_uses f /\ scfg_jnz_condition_ok f /\ simplify_cfg_fn_ok f` by
     fs[scfg_reachuses_inv_def,simplify_cfg_fn_ok_phi_safe] >>
   `MEM a f.fn_blocks /\ MEM b f.fn_blocks` by metis_tac[lookup_block_member_label] >>
   `bb_succs a = [b.bb_label]` by fs[can_merge_blocks_def] >>
@@ -1711,23 +1733,35 @@ Proof
     (strip_tac >> `a.bb_instructions <> []` by (strip_tac >> fs[venomInstTheory.bb_succs_def]) >>
      `is_djmp_block f a.bb_label a` by simp[is_djmp_block_def] >>
      `2 <= LENGTH (bb_succs a)` by metis_tac[] >> pop_assum mp_tac >> simp[]) >>
-  `scfg_collapse_inv (scfg_chain f a b)` by
-    (simp[scfg_chain_def] >> irule chain_merge_collapse_inv >>
-     simp[scfg_collapse_inv_def] >> metis_tac[]) >>
+  `scfg_reachuses_inv (scfg_chain f a b) /\ scfg_phi_preds (scfg_chain f a b)` by
+    (simp[scfg_reachuses_inv_def] >> rpt conj_tac
+     >- metis_tac[scfg_chain_def,chain_merge_wf]
+     >- metis_tac[scfg_chain_def,simplifyCfgChainDataflowTheory.chain_merge_fn_inst_wf]
+     >- metis_tac[scfg_chain_def,chain_merge_first_block_no_preds]
+     >- metis_tac[scfg_chain_def,chain_merge_phi_safe]
+     >- metis_tac[scfg_chain_def,simplifyCfgReachusesTheory.chain_merge_defs_reach_uses]
+     >- metis_tac[scfg_chain_def,chain_merge_jnz_condition_ok] >>
+     metis_tac[scfg_chain_def,simplifyCfgReachusesTheory.chain_merge_phi_preds]) >>
   `fn_phi_labels_preds (scfg_chain f a b)` by
     (simp[scfg_chain_def] >> metis_tac[chain_merge_phi_labels_preds]) >>
   `EVERY o2_label_positions_ok (fn_insts (scfg_chain f a b))` by
     (simp[scfg_chain_def] >> metis_tac[chain_merge_o2_label_positions_ok]) >>
-  `wf_ssa (scfg_chain f a b) /\ all_reachable (scfg_chain f a b)` by
-    (mp_tac (Q.INST [`fn'` |-> `scfg_chain f a b`,`fn` |-> `f`] chain_merge_ssa_invariant_jnz) >>
-     fs[scfg_chain_def,scfg_reachuses_inv_def]) >>
+  `all_reachable (scfg_chain f a b)` by
+    metis_tac[scfg_chain_def,chain_merge_all_reachable] >>
+  `!i. MEM i (fn_insts (scfg_chain f a b)) /\ i.inst_opcode = PHI ==>
+       ALL_DISTINCT (MAP FST (phi_pairs i.inst_operands))` by
+    (mp_tac (BETA_RULE (Q.INST [`f` |-> `f`,`a` |-> `a`,`b` |-> `b`]
+      simplifyCfgPhiLabelsTheory.chain_merge_phi_distinct_relaxed)) >>
+     simp[GSYM scfg_chain_def,pred_labels_edge] >>
+     fs[wf_function_def,fn_inst_wf_def,fn_phi_labels_preds_def,EVERY_MEM,
+        unitLabelMapIdentityTheory.fn_insts_MEM,PULL_EXISTS] >> metis_tac[]) >>
   SUBGOAL_THEN (Term `scfg_table_protection (scfg_chain f a b)`) assume_tac
   >- (mp_tac (Q.INST [`g` |-> `scfg_chain f a b`] merge_table_protection) >>
       impl_tac >- (simp[scfg_chain_def] >> conj_tac >- first_assum ACCEPT_TAC >>
         qexists_tac `P` >> asm_rewrite_tac[]) >>
       disch_then (ACCEPT_TAC o CONJUNCT1)) >>
-  fs[scfg_collapse_inv_def] >> conj_tac >- first_assum ACCEPT_TAC >>
-  qexists_tac `P'` >> asm_rewrite_tac[]
+  fs[unitLabelMapIdentityTheory.fn_insts_MEM,PULL_EXISTS] >>
+  qexists_tac `P'` >> simp[] >> rpt strip_tac >> res_tac
 QED
 
 (* Advance to a cut in a common instruction prefix, retaining the
@@ -1941,7 +1975,9 @@ Proof
      fs[o2ScfgDjumpPhiFixupsTheory.fn_phi_labels_preds_def] >> metis_tac[]) >>
   `bb_well_formed (scfg_chain_block a b bb)` by
     (`wf_function (scfg_chain f a b)` by
-       (mp_tac scfg_visit_chain_normal >> impl_tac >- (BETA_TAC >> simp[] >> conj_tac >- first_assum ACCEPT_TAC >> qexists_tac `P` >> conj_tac >> first_assum ACCEPT_TAC) >>
+       (mp_tac scfg_visit_chain_normal >> impl_tac
+        >- (BETA_TAC >> rpt (first_assum ACCEPT_TAC ORELSE conj_tac) >>
+            qexists_tac `P` >> asm_rewrite_tac[]) >>
         simp[scfg_reachuses_inv_def]) >>
      `lookup_block l (scfg_chain f a b).fn_blocks = SOME (scfg_chain_block a b bb)` by
        (`b.bb_instructions <> []` by metis_tac[venomExecProofsTheory.wf_function_bb_well_formed,bb_well_formed_def] >>
@@ -2104,8 +2140,8 @@ Proof
   `phis_roots t.vs_prev_bb R'.re_vars (scfg_chain_block a b bb).bb_instructions =
      phis_roots s.vs_prev_bb R'.re_vars bb.bb_instructions` by
     (simp[] >> match_mp_tac (BETA_RULE (Q.INST [`l` |-> `s.vs_current_bb`] scfg_chain_phi_roots)) >> simp[] >>
-     BETA_TAC >> conj_tac >- first_assum ACCEPT_TAC >>
-     qexists_tac `P` >> conj_tac >> first_assum ACCEPT_TAC) >>
+     BETA_TAC >> rpt (first_assum ACCEPT_TAC ORELSE conj_tac) >>
+     qexists_tac `P` >> asm_rewrite_tac[]) >>
   qpat_x_assum `phis_roots _ _ _ = _` mp_tac >> simp[] >>
   disch_then SUBST1_TAC >> irule scfg_phi_roots_env_corr >> simp[]
 QED
@@ -2200,8 +2236,9 @@ Proof
   simp[] >> conj_tac >- (
   rpt gen_tac >> match_mp_tac (BETA_RULE (Q.INST [`l` |-> `s.vs_current_bb`,`bb` |-> `bb`,
     `prev` |-> `s.vs_prev_bb`,`a` |-> `a`,`b` |-> `b`] scfg_chain_entry_gap)) >>
-  simp[block_entry_visit_def] >> BETA_TAC >> conj_tac >- (conj_tac >- first_assum ACCEPT_TAC >>
-     qexists_tac `P` >> conj_tac >> first_assum ACCEPT_TAC) >>
+  simp[block_entry_visit_def] >> BETA_TAC >> conj_tac
+  >- (rpt (first_assum ACCEPT_TAC ORELSE conj_tac) >>
+      qexists_tac `P` >> asm_rewrite_tac[]) >>
   qpat_assum `bt = _` (SUBST1_TAC o SYM) >> metis_tac[]) >>
   metis_tac[]
 QED
@@ -2250,7 +2287,8 @@ Proof
   `bb_well_formed (scfg_chain_block a b a)` by
     (`wf_function (scfg_chain f a b)` by
       (mp_tac (BETA_RULE scfg_visit_chain_normal) >> simp[] >>
-        impl_tac >- (BETA_TAC >> conj_tac >- first_assum ACCEPT_TAC >> qexists_tac `P` >> conj_tac >> first_assum ACCEPT_TAC) >>
+        impl_tac >- (BETA_TAC >> rpt (first_assum ACCEPT_TAC ORELSE conj_tac) >>
+                     qexists_tac `P` >> asm_rewrite_tac[]) >>
         simp[scfg_reachuses_inv_def]) >> metis_tac[lookup_block_member_label,venomExecProofsTheory.wf_function_bb_well_formed]) >>
   `LENGTH ys <= LENGTH b.bb_instructions` by
      (mp_tac (Q.SPECL [`LENGTH b.bb_instructions`,`v`] (Q.INST [`bb` |-> `scfg_chain_block a b a`,`f` |-> `scfg_chain f a b`,`fuel` |-> `fuel'`,`d` |-> `d'`] scfg_trace_block_length)) >>
@@ -2285,7 +2323,8 @@ Proof
       match_mp_tac (Q.INST [`a` |-> `a`,`b` |-> `b`,`bb` |-> `scfg_chain_block a b a`] scfg_chain_jump_gap) >>
       simp[block_entry_visit_def,venomExecProofsTheory.no_phis_phi_prefix_length_zero] >> gen_tac >>
       match_mp_tac (BETA_RULE (Q.INST [`l` |-> `a.bb_label`,`bb` |-> `a`] scfg_chain_phi_roots)) >>
-      simp[] >> BETA_TAC >> conj_tac >- first_assum ACCEPT_TAC >> qexists_tac `P` >> conj_tac >> first_assum ACCEPT_TAC) >>
+      simp[] >> BETA_TAC >> rpt (first_assum ACCEPT_TAC ORELSE conj_tac) >>
+      qexists_tac `P` >> asm_rewrite_tac[]) >>
   `?i s0. EL j xs = ((p,d,i.inst_id),f,i,s0) /\ s0.vs_current_bb = w.vs_current_bb /\
     s0.vs_inst_idx = w.vs_inst_idx + j` by metis_tac[scfg_frame_trace_block_coordinate] >>
   `?k t0. EL j ys = ((p,d',k.inst_id),scfg_chain f a b,k,t0) /\ t0.vs_current_bb = v.vs_current_bb /\
@@ -2322,7 +2361,8 @@ Triviality scfg_chain_block_visits:
 Proof
   strip_tac >>
   SUBGOAL_THEN (Term `scfg_visit_normal f`) assume_tac
-  >- (BETA_TAC >> simp[] >> conj_tac >- first_assum ACCEPT_TAC >> qexists_tac `P` >> conj_tac >> first_assum ACCEPT_TAC) >>
+  >- (BETA_TAC >> rpt (first_assum ACCEPT_TAC ORELSE conj_tac) >>
+      qexists_tac `P` >> asm_rewrite_tac[]) >>
   `bb.bb_label = s.vs_current_bb` by metis_tac[lookup_block_member_label] >>
   qabbrev_tac `cut = (if s.vs_current_bb = a.bb_label then LENGTH (FRONT a.bb_instructions) else LENGTH bb.bb_instructions) - s.vs_inst_idx` >>
   `!j. j < cut /\ j < LENGTH ys ==> j < LENGTH xs /\ visit_pair_ok $= (EL j ys) (EL j xs) /\
@@ -2330,7 +2370,8 @@ Proof
     (gen_tac >> strip_tac >> mp_tac (BETA_RULE (Q.INST [`f` |-> `f`,`a` |-> `a`,`b` |-> `b`, `bb` |-> `bb`,`bt` |-> `bt`,
       `C` |-> `C`,`p` |-> `p`,`d` |-> `d`,`d'` |-> `d'`,`fuel` |-> `fuel`,`fuel'` |-> `fuel'`,
       `s` |-> `s`,`t` |-> `t`,`cut` |-> `cut`,`xs` |-> `xs`,`ys` |-> `ys`] scfg_chain_prefix_map)) >>
-     impl_tac >- (simp[Abbr `cut`] >> first_assum ACCEPT_TAC) >> disch_then ACCEPT_TAC) >>
+     impl_tac >- (simp[Abbr `cut`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     disch_then ACCEPT_TAC) >>
   Cases_on `LENGTH ys <= cut`
   >- (SUBGOAL_THEN (Term `scfg_visit_map xs ys (K F) (\j. if j < cut then j else SUC j)`) assume_tac
       >- (qpat_x_assum `xs = _` kall_tac >> qpat_x_assum `ys = _` kall_tac >>
@@ -2421,17 +2462,22 @@ Proof
   `scfg_collapse_inv g` by metis_tac[do_merge_jump_collapse_inv,scfg_collapse_inv_def] >>
   `fn_phi_labels_preds g` by metis_tac[do_merge_jump_phi_labels_preds_o2] >>
   `EVERY o2_label_positions_ok (fn_insts g)` by metis_tac[o2ScfgDjumpBypassShapeTheory.do_merge_jump_o2_label_positions_ok,lookup_block_member_label] >>
-  `wf_ssa g /\ all_reachable g` by
-    (mp_tac (Q.INST [`fn'` |-> `g`,`fn` |-> `f`,`changed` |-> `T`] try_bypass_ssa_invariant_jnz) >>
-     fs[scfg_reachuses_inv_def]) >>
+  `all_reachable g` by metis_tac[do_merge_jump_all_reachable_jnz,scfg_reachuses_inv_def] >>
+  `!i. MEM i (fn_insts g) /\ i.inst_opcode = PHI ==>
+       ALL_DISTINCT (MAP FST (phi_pairs i.inst_operands))` by
+    (mp_tac (BETA_RULE (Q.INST [`f` |-> `f`,`g` |-> `g`,`a` |-> `a`,
+       `b` |-> `b`,`lm` |-> `lm`,`lm'` |-> `lm'`]
+       simplifyCfgPhiLabelsTheory.do_merge_jump_phi_distinct_relaxed)) >>
+     fs[wf_function_def,fn_inst_wf_def,EVERY_MEM,
+        unitLabelMapIdentityTheory.fn_insts_MEM,PULL_EXISTS] >> metis_tac[]) >>
   SUBGOAL_THEN (Term `scfg_table_protection g`) assume_tac
   >- (mp_tac bypass_table_protection >>
       impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
         qexists_tac `P` >> conj_tac >> first_assum ACCEPT_TAC) >>
       disch_then (ACCEPT_TAC o CONJUNCT1)) >>
   conj_tac
-  >- (fs[scfg_collapse_inv_def] >> conj_tac >- first_assum ACCEPT_TAC >>
-      qexists_tac `P'` >> asm_rewrite_tac[]) >>
+  >- (fs[scfg_collapse_inv_def,unitLabelMapIdentityTheory.fn_insts_MEM,PULL_EXISTS] >>
+      qexists_tac `P'` >> simp[] >> rpt strip_tac >> res_tac) >>
   qexistsl_tac [`b`,`dest`] >> simp[]
 QED
 
@@ -3948,7 +3994,7 @@ Proof
 QED
 
 Triviality scfg_fix_phi_visit_relation:
-  wf_function f /\ fn_inst_wf f /\ simplify_cfg_fn_ok f /\ all_reachable f /\ ssa_form f /\
+  wf_function f /\ fn_inst_wf f /\ simplify_cfg_fn_ok f /\ all_reachable f /\
   (!i. MEM i (fn_insts f) /\ i.inst_opcode = PHI ==> ALL_DISTINCT (MAP FST (phi_pairs i.inst_operands))) ==>
   scfg_visit_relation f (fix_all_phis f)
 Proof
@@ -4066,29 +4112,54 @@ QED
 
 
 Triviality scfg_visit_repair_normal:
-  scfg_reachuses_inv f /\ EVERY o2_label_positions_ok (fn_insts f) /\
-  scfg_table_protection f /\ ssa_weak f ==>
+  scfg_visit_static f ==>
   scfg_visit_normal (fix_all_phis (remove_unreachable_blocks f))
 Proof
   BETA_TAC >> strip_tac >>
-  `wf_function f /\ fn_inst_wf f /\ first_block_no_preds f /\
-   EVERY (\i. i.inst_opcode <> PHI) (HD f.fn_blocks).bb_instructions /\
-   scfg_jnz_condition_ok f` by fs[scfg_reachuses_inv_def,scfg_phi_safe_def] >>
-  mp_tac (Q.INST [`fn` |-> `f`,`pruned` |-> `remove_unreachable_blocks f`,
-    `ready` |-> `fix_all_phis (remove_unreachable_blocks f)`] scfg_prune_repair_ssa) >>
-  impl_tac >- simp[] >> strip_tac >>
+  fs[scfg_reachuses_inv_def] >>
+  `f.fn_blocks <> []` by fs[wf_function_def,fn_has_entry_def] >>
+  qabbrev_tac `pruned = remove_unreachable_blocks f` >>
+  `wf_function pruned /\ fn_inst_wf pruned /\ first_block_no_preds pruned /\
+   scfg_phi_safe pruned /\ fn_defs_reach_uses pruned /\ scfg_jnz_condition_ok pruned /\
+   all_reachable pruned` by
+    (simp[Abbr `pruned`] >> rpt conj_tac
+     >- simp[remove_unreachable_blocks_wf]
+     >- simp[remove_unreachable_blocks_fn_inst_wf]
+     >- simp[simplifyCfgGraphShapeTheory.remove_unreachable_blocks_first_no_preds]
+     >- simp[remove_unreachable_blocks_phi_safe]
+     >- simp[simplifyCfgDataflowTheory.remove_unreachable_blocks_defs_reach_uses]
+     >- simp[remove_unreachable_blocks_jnz_condition_ok] >>
+     simp[remove_unreachable_blocks_reachable]) >>
+  `!i. MEM i (fn_insts pruned) /\ i.inst_opcode = PHI ==>
+       ALL_DISTINCT (MAP FST (phi_pairs i.inst_operands))` by
+    (simp[Abbr `pruned`] >>
+     match_mp_tac (BETA_RULE simplifyCfgPhiLabelsTheory.remove_unreachable_blocks_phi_distinct) >>
+     fs[unitLabelMapIdentityTheory.fn_insts_MEM,PULL_EXISTS] >> rpt strip_tac >> res_tac) >>
+  `!i. MEM i (fn_insts (fix_all_phis pruned)) /\ i.inst_opcode = PHI ==>
+       ALL_DISTINCT (MAP FST (phi_pairs i.inst_operands))` by
+    (match_mp_tac (BETA_RULE simplifyCfgPhiLabelsTheory.fix_all_phis_phi_distinct) >>
+     fs[fn_inst_wf_def,EVERY_MEM,unitLabelMapIdentityTheory.fn_insts_MEM,PULL_EXISTS] >>
+     rpt strip_tac >> res_tac) >>
   SUBGOAL_THEN (Term `scfg_table_protection (fix_all_phis (remove_unreachable_blocks f))`) assume_tac
   >- (mp_tac (BETA_RULE scfg_fixup_table_protection) >>
       impl_tac >- (conj_tac >- first_assum ACCEPT_TAC >> conj_tac >- first_assum ACCEPT_TAC >>
         qexists_tac `P` >> conj_tac >> first_assum ACCEPT_TAC) >>
       BETA_TAC >> disch_then ACCEPT_TAC) >>
-  `wf_function (remove_unreachable_blocks f) /\ fn_inst_wf (remove_unreachable_blocks f)` by
-    simp[remove_unreachable_blocks_wf,remove_unreachable_blocks_fn_inst_wf] >>
-  RULE_ASSUM_TAC BETA_RULE >>
-  simp[scfg_reachuses_inv_def,fix_all_phis_o2_label_positions_ok,
-    remove_unreachable_blocks_o2_label_positions_ok,fix_all_phis_phi_labels_preds,
-    simplifyCfgPhiPredsTheory.fix_all_phis_phi_preds] >>
-  metis_tac[fix_all_phis_o2_label_positions_ok,remove_unreachable_blocks_o2_label_positions_ok]
+  `EVERY o2_label_positions_ok (fn_insts (fix_all_phis pruned))` by
+    (simp[Abbr `pruned`] >>
+     metis_tac[fix_all_phis_o2_label_positions_ok,remove_unreachable_blocks_o2_label_positions_ok]) >>
+  `scfg_reachuses_inv (fix_all_phis pruned)` by
+    (simp[scfg_reachuses_inv_def] >> rpt conj_tac
+     >- simp[fix_all_phis_wf]
+     >- simp[fix_all_phis_fn_inst_wf]
+     >- simp[fix_all_phis_first_block_no_preds]
+     >- simp[simplifyCfgRepairDataflowTheory.fix_all_phis_phi_safe]
+     >- simp[simplifyCfgRepairDataflowTheory.fix_all_phis_defs_reach_uses] >>
+     simp[fix_all_phis_jnz_condition_ok]) >>
+  qunabbrev_tac `pruned` >>
+  fs[scfg_reachuses_inv_def,unitLabelMapIdentityTheory.fn_insts_MEM,PULL_EXISTS,fix_all_phis_all_reachable,
+     fix_all_phis_phi_labels_preds,simplifyCfgPhiPredsTheory.fix_all_phis_phi_preds] >>
+  qexists_tac `P'` >> simp[] >> rpt strip_tac >> res_tac
 QED
 
 (* What a relation between a function and a later form of it needs for the PHI
@@ -4098,7 +4169,7 @@ Overload scfg_repair_closed[local] = Term `\V.
   (!f g h. V f g /\ V g h ==> V f h) /\
   (!f. wf_function f /\ fn_inst_wf f ==> V f (remove_unreachable_blocks f)) /\
   (!f. wf_function f /\ fn_inst_wf f /\ simplify_cfg_fn_ok f /\
-       all_reachable f /\ ssa_form f /\
+       all_reachable f /\
        (!i. MEM i (fn_insts f) /\ i.inst_opcode = PHI ==>
             ALL_DISTINCT (MAP FST (phi_pairs i.inst_operands))) ==>
        V f (fix_all_phis f))`
@@ -4122,14 +4193,14 @@ Proof
   disch_then (CONJUNCTS_THEN2 strip_assume_tac assume_tac) >> conj_tac
   >- (match_mp_tac scfg_visit_repair_normal >> first_assum ACCEPT_TAC) >> pop_assum strip_assume_tac >>
   `wf_function f /\ fn_inst_wf f /\ scfg_phi_safe f /\ fn_defs_reach_uses f` by fs[scfg_reachuses_inv_def] >>
-  `ssa_form f /\ (!i. MEM i (fn_insts f) /\ i.inst_opcode = PHI ==>
-    ALL_DISTINCT (MAP FST (phi_pairs i.inst_operands)))` by
-    (fs[venomWeakSsaDefsTheory.ssa_weak_def,unitLabelMapIdentityTheory.fn_insts_MEM] >> metis_tac[]) >>
+  `!i. MEM i (fn_insts f) /\ i.inst_opcode = PHI ==>
+    ALL_DISTINCT (MAP FST (phi_pairs i.inst_operands))` by
+    (fs[unitLabelMapIdentityTheory.fn_insts_MEM,PULL_EXISTS] >> rpt strip_tac >> res_tac) >>
   qpat_assum `!f g h. _` (qspec_then `f` (qspec_then `remove_unreachable_blocks f` match_mp_tac)) >>
   conj_tac >- (first_x_assum irule >> simp[]) >>
   first_x_assum irule >>
   simp[remove_unreachable_blocks_wf,remove_unreachable_blocks_fn_inst_wf,
-    remove_unreachable_blocks_reachable,remove_unreachable_blocks_ssa,simplify_cfg_fn_ok_phi_safe,
+    remove_unreachable_blocks_reachable,simplify_cfg_fn_ok_phi_safe,
     remove_unreachable_blocks_phi_safe,simplifyCfgDataflowTheory.remove_unreachable_blocks_defs_reach_uses] >>
   metis_tac[BETA_RULE simplifyCfgPhiLabelsTheory.remove_unreachable_blocks_phi_distinct]
 QED
@@ -4202,8 +4273,21 @@ Proof
       qpat_assum `collapse_dfs pre [] [] entry = _`
         (fn th => pure_rewrite_tac[th,pairTheory.FST]) >> disch_then ACCEPT_TAC) >>
   `subst_block_labels_fn lm post = post` by
-    (irule collapse_dfs_subst_identity_jnz >> qexistsl_tac [`pre`,`entry`,`[]`,`vis`] >>
-     qpat_assum `scfg_visit_normal pre` mp_tac >> BETA_TAC >> pure_rewrite_tac[scfg_reachuses_inv_def] >> strip_tac >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+    (qpat_assum `scfg_visit_normal pre` (strip_assume_tac o BETA_RULE) >>
+     qpat_assum `scfg_visit_normal post` (strip_assume_tac o BETA_RULE) >>
+     `ALL_DISTINCT (fn_labels pre)` by
+       (qpat_assum `scfg_reachuses_inv pre`
+          (ACCEPT_TAC o CONJUNCT1 o PURE_REWRITE_RULE [wf_function_def] o
+           CONJUNCT1 o PURE_REWRITE_RULE [scfg_reachuses_inv_def])) >>
+     `!l. MEM l (fn_labels post) ==> ~MEM l (MAP FST lm)` by
+       (match_mp_tac (Q.INST [`fn` |-> `pre`,`lbl` |-> `entry`,
+          `visited` |-> `[]`,`visited'` |-> `vis`]
+          simplifyCfgStructTheory.collapse_dfs_sources_absent) >>
+        rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     irule subst_block_labels_fn_inactive >>
+     qpat_assum `scfg_reachuses_inv post`
+       (strip_assume_tac o PURE_REWRITE_RULE [scfg_reachuses_inv_def]) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `FST (simplify_cfg_round_with_labels f) = fix_all_phis (remove_unreachable_blocks post)` by
     (pure_rewrite_tac[simplify_cfg_round_with_labels_def] >>
      qpat_assum `Abbrev (pre = _)`
@@ -4280,20 +4364,29 @@ Theorem scfg_visit_pass_step_rel:
   scfg_repair_closed V /\ scfg_collapse_closed V /\
   fn_pass_step rpolicy (CFP_Simple VP_SimplifyCFG) observed sp f out /\
   out.fpo_function = f' /\
-  o1_fn_shape_at ShapeO2 X f /\ ssa_weak f /\ scfg_djmp_inv F f ==>
+  o1_fn_shape_at ShapeO2 X f /\ simplify_cfg_fn_ok f /\ fn_phis_cover_preds f /\
+  (!bb inst. MEM bb f.fn_blocks /\ MEM inst bb.bb_instructions /\
+             inst.inst_opcode = PHI ==>
+             ALL_DISTINCT (MAP FST (phi_pairs inst.inst_operands))) /\
+  scfg_djmp_inv F f ==>
   V f f'
 Proof
   disch_then (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac strip_assume_tac)) >>
   `f' = simplify_cfg_fn f` by metis_tac[simplify_cfg_pass_step_function] >>
-  `wf_function f /\ fn_inst_wf f /\ first_block_no_preds f /\ first_block_no_phi f /\
-   EVERY o2_label_positions_ok (fn_insts f)` by
-    (qpat_x_assum `o1_fn_shape_at _ _ _` mp_tac >>
-     simp[o1_fn_shape_at_def,fn_shape_ok_at_def,inst_shape_ok_at_def,EVERY_MEM] >>
-     strip_tac >> asm_rewrite_tac[]) >>
-  `simplify_cfg_fn_ok f` by metis_tac[o2ScfgDjumpSccpShapeTheory.scfg_fn_ok_weak_ssa] >>
+  qpat_x_assum `o1_fn_shape_at _ _ _`
+    (strip_assume_tac o PURE_REWRITE_RULE [o1_fn_shape_at_def,fn_shape_ok_at_def]) >>
+  `EVERY o2_label_positions_ok (fn_insts f)` by
+    (qpat_assum `EVERY (inst_shape_ok_at ShapeO2) _` mp_tac >>
+     PURE_REWRITE_TAC [EVERY_MEM,inst_shape_ok_at_def] >>
+     rpt strip_tac >>
+     qpat_x_assum `!e. MEM e (fn_insts f) ==> _ /\ _ /\ _`
+       (drule_then strip_assume_tac) >>
+     first_assum ACCEPT_TAC) >>
   `scfg_reachuses_inv f` by
     (qpat_assum `simplify_cfg_fn_ok f` (strip_assume_tac o REWRITE_RULE [simplify_cfg_fn_ok_phi_safe]) >>
-     simp[scfg_reachuses_inv_def,o2_label_positions_ok_jnz_condition_ok]) >>
+     PURE_REWRITE_TAC [scfg_reachuses_inv_def] >>
+     rpt (conj_tac ORELSE first_assum ACCEPT_TAC) >>
+     irule o2_label_positions_ok_jnz_condition_ok >> first_assum ACCEPT_TAC) >>
   SUBGOAL_THEN (Term `scfg_table_protection f`) assume_tac
   >- (match_mp_tac (Q.INST [`local` |-> `F`] scfg_djmp_inv_table_protection) >> first_assum ACCEPT_TAC) >>
   SUBGOAL_THEN (Term `(V:ir_function -> ir_function -> bool) f f'`) assume_tac
@@ -4309,7 +4402,11 @@ QED
 Theorem scfg_dyn_visit_sim:
   fn_pass_step rpolicy (CFP_Simple VP_SimplifyCFG) observed sp f out /\
   out.fpo_function = f' /\
-  o1_fn_shape_at ShapeO2 X f /\ ssa_weak f /\ scfg_djmp_inv F f /\
+  o1_fn_shape_at ShapeO2 X f /\ simplify_cfg_fn_ok f /\ fn_phis_cover_preds f /\
+  (!bb inst. MEM bb f.fn_blocks /\ MEM inst bb.bb_instructions /\
+             inst.inst_opcode = PHI ==>
+             ALL_DISTINCT (MAP FST (phi_pairs inst.inst_operands))) /\
+  scfg_djmp_inv F f /\
   fn_entry_state f s /\
   ctx_agree R X X' /\ fn_calls_within R f /\ fn_calls_within R f' ==>
   !fuel'. ?fuel St m.
