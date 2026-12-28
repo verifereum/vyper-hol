@@ -7,7 +7,7 @@ Theory o2ConcretizeInputsScratch
 Ancestors
   o2ConcretizeCutScratch o2GasChain o2FnRowCheck o2PassContract o1PassContract
   o2MiddleStretchDefs o1SafeUpto contextCodegenRel venomPassSchedule venomExecSemantics venomWf
-  cfgWf venomInst venomState list
+  cfgWf venomInst venomState list o2ScfgDjumpAbsence venomFnInstsProofs rich_list
 
 (* view_mems_kept of o2ConcretizeCutScratch for the walk view at 37: no pass
    after ConcretizeMemLoc writes fn_mems_used. *)
@@ -42,7 +42,9 @@ QED
 Theorem o2_fn_row_no_djmp_inv:
   o2_fn_row_no_djmp k fn ==> o2_fn_row_djmp_inv k fn
 Proof
-  cheat
+  simp[o2_fn_row_no_djmp_def, o2_fn_row_djmp_inv_def] >>
+  rpt strip_tac >> irule scfg_djmp_inv_of_no_djmp >>
+  fs[EVERY_MEM] >> metis_tac[MEM_fn_insts, MEM_LAST_NOT_NIL]
 QED
 
 Theorem o2_no_djmp_stage_view:
