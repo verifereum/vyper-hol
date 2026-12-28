@@ -4687,7 +4687,7 @@ Proof
    t'.vs_allocas = t.vs_allocas /\ t'.vs_fmp = t.vs_fmp` by
     (qpat_x_assum `step_inst fuel C i s = OK s'` mp_tac >>
      qpat_x_assum `step_inst fuel' C' i t = OK t'` mp_tac >>
-     simp[step_inst_non_invoke] >> pure_once_rewrite_tac[step_inst_base_def] >>
+     simp[step_inst_non_invoke, step_inst_base_opcode_eqs] >>
      simp[exec_pure2_def, eval_operand_def, AllCaseEqs()] >>
      Cases_on `FLOOKUP s.vs_labels l` >> Cases_on `FLOOKUP t.vs_labels l` >>
      simp[AllCaseEqs()] >> rpt strip_tac >> gvs[update_var_def]) >>
