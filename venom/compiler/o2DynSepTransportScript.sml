@@ -2910,7 +2910,18 @@ Proof
       `LENGTH zs <= SUC (SUC (LENGTH ys - 1))` by decide_tac >>
       qpat_assum `LENGTH zs <= SUC (SUC (LENGTH ys - 1))` (fn th =>
         simp_tac bool_ss [MATCH_MP (SPEC_ALL DROP_LENGTH_TOO_LONG) th,EVERY_DEF]))
-  >- (IF_CASES_TAC >> decide_tac) >>
+  >- (IF_CASES_TAC
+      >- (qpat_assum `LENGTH ys =
+             LENGTH (FRONT a.bb_instructions) + LENGTH b.bb_instructions -
+             u0.vs_inst_idx` mp_tac >>
+          qpat_assum `0 < LENGTH b.bb_instructions` mp_tac >>
+          qpat_assum `LENGTH ys < 1 + _ /\ 0 < _` mp_tac >>
+          POP_ASSUM_LIST (K ALL_TAC) >>
+          decide_tac) >>
+      qpat_assum `LENGTH zs = SUC (LENGTH ys)` mp_tac >>
+      qpat_assum `0 < LENGTH ys` mp_tac >>
+      POP_ASSUM_LIST (K ALL_TAC) >>
+      decide_tac) >>
   qexistsl_tac [`xs`,`SUC (SUC d)`,`b`,`w`,`q`,`bt`,`v0`] >>
   simp_tac (srw_ss()) [Abbr `zs`,Abbr `ys`,ASSUME ``s.vs_current_bb = a.bb_label``,
     ASSUME ``exec_block (SUC q) C bb u0 = OK w``] >>
