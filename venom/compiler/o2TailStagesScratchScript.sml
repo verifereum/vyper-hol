@@ -22,6 +22,7 @@ Ancestors
   singleUseExpansionSupplySim singleUseExpansionDefs
   o1StaticPipelineCorrect[qualified,ignore_grammar]
   requestCutTraceRoute[qualified,ignore_grammar]
+  ctxLookupAgree ctxLookupAgreeHelpers fcgPruning
 
 fun entry vs lbl =
   ``^vs with <|vs_prev_bb := NONE; vs_current_bb := ^lbl; vs_inst_idx := 0|>``;
@@ -89,7 +90,31 @@ Theorem pre_walk_prune_stage:
     gas_events_blocks fuel C' fn ^(entry ``vs:venom_state`` ``lbl:string``) =
     gas_events_blocks fuel C fn ^(entry ``vs:venom_state`` ``lbl:string``)
 Proof
-  cheat
+  strip_tac >>
+  `C' = reachable_ctx C` by
+    fs[prune_unit_fcg_unreachable_def, reachable_ctx_def] >>
+  `ctx_wf C' /\ wf_invoke_targets C'` by metis_tac[] >>
+  `C'.ctx_entry = C.ctx_entry` by
+    metis_tac[prune_unit_fcg_unreachable_fields] >>
+  `ctx_fn_names C' = FILTER (\nm. fcg_is_reachable (fcg_analyze C) nm)
+      (ctx_fn_names C)` by
+    (simp[ctx_fn_names_def] >> metis_tac[prune_fcg_unreachable_names]) >>
+  `!name. C.ctx_entry = SOME name ==> fcg_is_reachable (fcg_analyze C) name` by
+    (rpt strip_tac >> qpat_assum `ctx_wf C'` mp_tac >>
+     fs[ctx_wf_def, ctx_has_entry_def, MEM_FILTER]) >>
+  `ctx_agree (fcg_is_reachable (fcg_analyze C)) C C'` by
+    metis_tac[prune_unit_ctx_agree_reachable_wf] >>
+  conj_tac
+  >- (rpt strip_tac >> metis_tac[run_context_ctx_agree]) >>
+  rpt gen_tac >> strip_tac >>
+  `fcg_is_reachable (fcg_analyze C) name` by metis_tac[] >>
+  `lookup_function name C'.ctx_functions = SOME fn` by
+    metis_tac[lookup_function_prune_fcg_reachable] >>
+  `fn.fn_name = name` by metis_tac[lookup_function_selected_name] >>
+  `fn_calls_within (fcg_is_reachable (fcg_analyze C)) fn` by
+    metis_tac[ctx_agree_selected_calls] >>
+  asm_simp_tac bool_ss [] >>
+  metis_tac[CONJUNCT2 (CONJUNCT2 gas_events_defs_ctx_agree)]
 QED
 
 (* ===== After FmpPrune ===== *)
