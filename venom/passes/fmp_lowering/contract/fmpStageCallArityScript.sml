@@ -17,7 +17,7 @@ Ancestors
   fmpLowerProps concretizeStageLookup o1MakeSsaRows o1ContractMakeSsaReplay
   o1ContractSimplifyCfg o1ContractSimplifyCfgParams
   o1ContractSueStep o1DftStep o1ContractCfgNorm o1ContractCfgNormStep
-  o1PassContract callLayoutDefs venomExecSemantics venomPassSchedule
+  o1PassContract o2PassContract callLayoutDefs venomExecSemantics venomPassSchedule
   venomPassDispatcher venomFnScheduleRunner fcgDefs fcgBridge venomWf
   venomInst fmpRestoreEraseShape fmpRestoreErase fmpRestoreEraseProps list
 
@@ -67,13 +67,13 @@ QED
 
 Theorem cfg_norm_pass_user_param_count[local]:
   fn_pass_step rpolicy (CFP_Simple VP_CFGNormalization) observed s fn out /\
-  o1_fn_shape C fn /\ o1_fn_row 8 fn ==>
+  o1_fn_shape_at shape C fn ==>
   LENGTH (fn_user_param_insts out.fpo_function) =
     LENGTH (fn_user_param_insts fn)
 Proof
   strip_tac >> drule cfg_norm_pass_step_replay >> strip_tac >>
   irule cfg_norm_function_supply_user_param_count >>
-  simp[supply_o1_inv_def] >> metis_tac[]
+  fs[o1_fn_shape_at_components] >> metis_tac[]
 QED
 
 (* The five passes after FmpLowering keep the user PARAM count. *)
@@ -87,7 +87,8 @@ Proof
   imp_res_tac simplify_cfg_pass_user_param_count >>
   imp_res_tac sue_pass_user_param_count >>
   imp_res_tac dft_pass_user_param_count >>
-  imp_res_tac cfg_norm_pass_user_param_count >>
+  imp_res_tac (SIMP_RULE (srw_ss()) [o1_fn_shape_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] cfg_norm_pass_user_param_count)) >>
   gvs[]
 QED
 
