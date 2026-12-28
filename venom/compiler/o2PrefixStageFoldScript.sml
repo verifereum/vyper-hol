@@ -135,7 +135,10 @@ Theorem o2_prefix_first:
   src_inv_of F o2_ptr_ok D (all_at C form 1) vs /\
   ^(revert ``0`` ``1`` vs vs) /\ ^(prefix ``0`` ``1`` same vs vs)
 Proof
-  cheat
+  strip_tac >>
+  mp_tac (Q.INST [`j` |-> `0n`, `C` |-> `all_at C form 0`,
+                  `C'` |-> `all_at C form 1`] scfg_run_stage) >>
+  fs[o2_fn_passes_def]
 QED
 
 (* The same-state positions the per-pass run stages supply, with their
