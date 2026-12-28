@@ -4983,7 +4983,11 @@ Proof
      simp[algebraicOptFoldStepScratchTheory.ao_same_frame_def,state_equiv_frame,state_frame_def,venom_state_component_equality] >>
      strip_tac >> simp[]) >>
   `s.vs_inst_idx < LENGTH (cs s.vs_current_bb)` by
-    fs[LIST_REL_EL_EQN,get_instruction_def,AllCaseEqs()] >>
+    (qpat_assum `LIST_REL _ bb.bb_instructions (cs s.vs_current_bb)`
+       (mp_tac o MATCH_MP LIST_REL_LENGTH) >>
+     qpat_assum `get_instruction bb s.vs_inst_idx = SOME _`
+       (mp_tac o PURE_REWRITE_RULE [get_instruction_def]) >>
+     Cases_on `s.vs_inst_idx < LENGTH bb.bb_instructions` >> simp[]) >>
   `TAKE (SUC s.vs_inst_idx) (cs s.vs_current_bb) =
     TAKE s.vs_inst_idx (cs s.vs_current_bb) ++ [front ++ [m]]` by
     (simp_tac bool_ss [arithmeticTheory.ADD1] >> metis_tac[TAKE_EL_SNOC,SNOC_APPEND]) >>
@@ -4999,7 +5003,11 @@ Proof
      simp[algebraicOptOffsetProofsTheory.ao_offset_lookup_block] >>
      disch_then (SUBST1_TAC o GSYM) >> simp[algebraicOptOffsetProofsTheory.ao_offset_get_instruction]) >>
   `SUC s.vs_inst_idx < LENGTH (cs s.vs_current_bb)` by
-    fs[LIST_REL_EL_EQN,get_instruction_def,AllCaseEqs()] >>
+    (qpat_assum `LIST_REL _ bb.bb_instructions (cs s.vs_current_bb)`
+       (mp_tac o MATCH_MP LIST_REL_LENGTH) >>
+     qpat_assum `get_instruction bb (SUC s.vs_inst_idx) = SOME _`
+       (mp_tac o PURE_REWRITE_RULE [get_instruction_def]) >>
+     Cases_on `SUC s.vs_inst_idx < LENGTH bb.bb_instructions` >> simp[]) >>
   `?m1 post1. EL (SUC s.vs_inst_idx) (cs s.vs_current_bb) = m1::post1` by
     (qpat_assum `LIST_REL (\i c. ao_place _ _ _ _ _ i c /\ _) _ _`
        (strip_assume_tac o REWRITE_RULE [LIST_REL_EL_EQN]) >>
