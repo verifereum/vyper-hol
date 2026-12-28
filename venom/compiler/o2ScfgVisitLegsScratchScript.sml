@@ -5,7 +5,7 @@
  *)
 Theory o2ScfgVisitLegsScratch
 Ancestors
-  o2ScfgVisitRunScratch o2RunStagesScratch o2DynSepTransport
+  o2ScfgVisitRunScratch o2DynSepTransport
   frameExecutionHistory o1ContractSimplifyCfgSrcFrame
   o2PtrRunDriver o2PtrRow o1PassContract
   o2PassContract ptrDiscipline o1PassLift venomInst venomState
@@ -16,9 +16,11 @@ Ancestors
   venomExecSemantics list rich_list finite_map
   decodeStopReach venomInstProps o2UnitShapeDefs unitTransformDefs
   ctxLookupAgreeHelpers
+  o2FnRowCheck
+Libs o2RunStageTermsLib
 
 val scfg_in = mk_conj (``MEM j [6; 12; 22:num]``,
-  fst (dest_imp (concl (SPEC_ALL scfg_run_stage))));
+  fst (dest_imp (o2RunStageTermsLib.scfg_run_stage_term)));
 
 fun visits fuel X f s = ``frame_visits [] (trace_function ^fuel ^X ^f ^s)``;
 
