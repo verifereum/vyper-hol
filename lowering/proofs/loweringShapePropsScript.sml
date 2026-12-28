@@ -8695,7 +8695,7 @@ fun ifexp_arm_tac frame arm vv refs next tidy =
      simp[Abbr next] >> tidy >> shape_opcode_tac);
 
 Theorem compile_ifexp_shape_mode:
-  (!ce t child. ~supported_expr_exists (expr_shape_root_mode static) child ==>
+  (!VP ce t child. ~supported_expr_exists (expr_shape_root_mode static) child ==>
      shape_mode_step static internal compiler_label (\st. cenv_shape_mode_ok static st ce)
        (cfn ce t child) (\v st. value_shape_ok st v)) /\
   ~supported_expr_exists (expr_shape_root_mode static) cond_e /\
@@ -9698,10 +9698,10 @@ in
 (* These two arms read HD even when the shape arity check accepts [].
    For [] the real child callback takes its INVALID branch for every child. *)
 Theorem compile_builtin_dispatch_body_shape_mode[local]:
-  (!ce t child. ~supported_expr_exists (expr_shape_root_mode static) child ==>
+  (!VP ce t child. ~supported_expr_exists (expr_shape_root_mode static) child ==>
      shape_mode_step static internal compiler_label (\st. cenv_shape_mode_ok static st ce)
        (cfn ce t child) (\v st. value_shape_ok st v)) /\
-  (!t child. args = [] /\ (bi = NamedConst \/ (?d n. bi = BoolChain d n)) ==>
+  (!VP t child. args = [] /\ (bi = NamedConst \/ (?d n. bi = BoolChain d n)) ==>
      shape_mode_step static internal compiler_label (\st. cenv_shape_mode_ok static st cenv)
        (cfn cenv t child) (\v st. value_shape_ok st v)) /\
   (static ==> builtin_arity bi <= LENGTH args) /\
@@ -9710,7 +9710,9 @@ Theorem compile_builtin_dispatch_body_shape_mode[local]:
     (compile_builtin_dispatch_body cfn cenv ret_ty ty bi args)
     (\v st. value_shape_ok st v)
 Proof
-  strip_tac >> Cases_on `bi` >>
+  strip_tac >>
+  RULE_ASSUM_TAC (fn th => if is_forall (concl th) then Q.SPEC `VP` th else th) >>
+  Cases_on `bi` >>
   qpat_x_assum `!t child. args = [] /\ _ ==> _`
     (fn th => mp_tac th >> simp[] >> TRY strip_tac)
   >~ [`compile_builtin_dispatch_body _ _ _ _ Abs _`] >- suspend "abs"
@@ -11441,14 +11443,14 @@ QED
 Finalise compile_call_dynamic_create_shape[local]
 
 Theorem compile_expr_body_shape_mode:
-  (!ce t child. ~supported_expr_exists (expr_shape_root_mode static) child ==>
+  (!VP ce t child. ~supported_expr_exists (expr_shape_root_mode static) child ==>
      shape_mode_step static internal compiler_label (\st. cenv_shape_mode_ok static st ce)
        (cfn ce t child) (\v st. value_shape_ok st v)) /\
-  (!ce ret t bi es. (static ==> builtin_arity bi <= LENGTH es) /\
+  (!VP ce ret t bi es. (static ==> builtin_arity bi <= LENGTH es) /\
      ~supported_exprs_exists (expr_shape_root_mode static) es ==>
      shape_mode_step static internal compiler_label (\st. cenv_shape_mode_ok static st ce)
        (bfn ce ret t bi es) (\v st. value_shape_ok st v)) /\
-  (!ce vv t tb ret es. (static ==> type_builtin_arity tb <= LENGTH es) /\
+  (!VP ce vv t tb ret es. (static ==> type_builtin_arity tb <= LENGTH es) /\
      ~supported_exprs_exists (expr_shape_root_mode static) es ==>
      shape_mode_step static internal compiler_label (\st. cenv_shape_mode_ok static st ce)
        (tfn ce vv t tb ret es) (\v st. value_shape_ok st v)) /\
@@ -11602,18 +11604,18 @@ QED
 Finalise compile_expr_body_shape_mode[local]
 
 Theorem compile_expr_shape_pointwise_mode[local]:
-  (!ce ty e st. !internal v st'.
+  (!ce ty e st. !VP internal v st'.
     ~supported_expr_exists (expr_shape_root_mode static) e /\
     compile_expr ce ty e st = (v,st') /\ cenv_shape_mode_ok static st ce /\ shape_state st /\
     shape_fresh_names VP st ==>
     shape_mode_extends static internal compiler_label st st' /\ shape_state st' /\ value_shape_ok st' v) /\
-  (!ce rt ty bi args st. !internal v st'.
+  (!ce rt ty bi args st. !VP internal v st'.
     (static ==> builtin_arity bi <= LENGTH args) /\
     ~supported_exprs_exists (expr_shape_root_mode static) args /\
     compile_builtin_dispatch ce rt ty bi args st = (v,st') /\ cenv_shape_mode_ok static st ce /\ shape_state st /\
     shape_fresh_names VP st ==>
     shape_mode_extends static internal compiler_label st st' /\ shape_state st' /\ value_shape_ok st' v) /\
-  (!ce vt ty tb rt args st. !internal v st'.
+  (!ce vt ty tb rt args st. !VP internal v st'.
     (static ==> type_builtin_arity tb <= LENGTH args) /\ ~supported_exprs_exists (expr_shape_root_mode static) args /\
     compile_type_builtin_dispatch ce vt ty tb rt args st = (v,st') /\ cenv_shape_mode_ok static st ce /\ shape_state st /\
     shape_fresh_names VP st ==>
