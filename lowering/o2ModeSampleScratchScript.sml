@@ -12,6 +12,13 @@ Ancestors
   rich_list context wordLoadStorePtr finite_map bodyPtrDefs codegenRel venomMemProps
   actualIndexInitPtr actualDecoderAllocationPtr allocaSiteResource venomMemDefs
   emitHelperProps instMemFrontier ptrSafetyTransport arithmetic list
+  fragGasOriginPtrLoop venomExecProps fragExecMem fragGasOrigin fragGasPathPtr
+  stmtForRangeMemoryParts fragGasPathMem unitTransformDefs
+  ctorDeployMemoryRunPtrPrefixRegisterAddress typedCopyOriginPtrBase
+  exprPtrUnwrapLoopEntry exprPtrUnwrapEnsureShape exprPtrUnwrapSingleSegment
+  exprPtrUnwrapEnsureSingle exprPtrUnwrapFrames exprSimStorageCopy
+  gasOriginGhostSitePlacement bufferAllocationExecution allocationPtr
+  slotCopyExecution copyExecution bodyFullUnwrapRun
 
 Theorem step_origin_ptr_path_mem_safe_mode:
   !retaint.
@@ -617,8 +624,7 @@ Proof
        eval_operand_def, bind_outputs_def] >>
      gvs[] >>
      qpat_x_assum `Var _ = buf.buf_operand` (SUBST_ALL_TAC o SYM) >>
-     simp[Once step_inst_base_def, exec_write2_def, eval_operand_def,
-       lookup_var_def, update_var_def, FLOOKUP_UPDATE] >>
+     simp[step_inst_base_opcode_eqs, exec_write2_def, eval_operand_def, lookup_var_def, update_var_def, FLOOKUP_UPDATE] >>
      strip_tac >> gvs[eval_operand_def, lookup_var_def, mstore_def,
        write_memory_with_expansion_def, update_var_def, FLOOKUP_UPDATE]) >>
   qexistsl_tac [`HG`,`u`,`q`,`p`] >>
@@ -705,4 +711,619 @@ Proof
   `replayed_slot = slot` by gvs[n2w_11, LESS_MOD] >>
   qexistsl [`J`,`tj`,`q`] >>
   fs[Abbr `u0`, Abbr `t0`, lookup_var_def] >> rpt conj_tac >> first_assum ACCEPT_TAC
+QED
+
+Theorem step_origin_ptr_path_mode:
+  !retaint.
+    ~s.vs_halted /\
+    lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
+    get_instruction bb s.vs_inst_idx = SOME i /\
+    i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
+    i.inst_opcode <> GAS /\
+    inst_mem_below_frontier i s /\ inst_dload_in_section i s /\
+    (ctx_has_dalloca ctx ==>
+      dalloca_no_wrap i s /\
+      (LENGTH s.vs_call_ctx.cc_calldata < 2 ** 64 ==> dalloca_size_bound i s)) /\
+    ptr_safe_step retaint D lo 0 ctx func PG G tn i s /\
+    step_inst 0 ctx i s = OK u /\
+    ghost_step retaint 0 ctx PG G tn i s = (G', tn') ==>
+    gas_origin_ptr_path retaint (D, lo, explicit, ctx, func, PG) (s, G, tn) []
+      (OK (u with vs_inst_idx := SUC s.vs_inst_idx), G', tn')
+Proof
+  gen_tac >> strip_tac >>
+  `mem_safe_step 0 ctx i s` by fs[mem_safe_step_non_invoke] >>
+  irule step_origin_ptr_path_mem_safe_mode >> simp[] >>
+  goal_assum (drule_at Any) >> simp[]
+QED
+
+Theorem prefix_trace_origin_ptr_indexed_mode:
+  !retaint.
+    !xs k bb u g q.
+      isPREFIX xs (DROP k bb.bb_instructions) /\
+      lookup_block (u 0).vs_current_bb func.fn_blocks = SOME bb /\
+      ~(u 0).vs_halted /\
+      EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
+                 i.inst_opcode <> GAS) xs /\
+      run_inst_seq_mem_ok xs ((u 0) with vs_inst_idx := k) /\
+      (!j. j < LENGTH xs ==>
+        (ctx_has_dalloca ctx ==>
+         dalloca_no_wrap (EL j xs) (u j) /\
+         (LENGTH (u j).vs_call_ctx.cc_calldata < 2 ** 64 ==>
+          dalloca_size_bound (EL j xs) (u j))) /\
+        step_inst 0 ctx (EL j xs) ((u j) with vs_inst_idx := k + j) =
+          OK ((u (SUC j)) with vs_inst_idx := k + j) /\
+        ptr_safe_step retaint D lo 0 ctx func PG (g j) (q j) (EL j xs)
+          ((u j) with vs_inst_idx := k + j) /\
+        ghost_step retaint 0 ctx PG (g j) (q j) (EL j xs)
+          ((u j) with vs_inst_idx := k + j) = (g (SUC j), q (SUC j))) ==>
+      gas_origin_ptr_path retaint (D, lo, explicit, ctx, func, PG)
+        ((u 0) with vs_inst_idx := k, g 0, q 0) []
+        (OK ((u (LENGTH xs)) with vs_inst_idx := k + LENGTH xs),
+         g (LENGTH xs), q (LENGTH xs))
+Proof
+  gen_tac >> Induct
+  >- (rpt strip_tac >> simp[] >>
+      irule (cj 1 gas_origin_ptr_path_rules) >> simp[]) >>
+  rpt gen_tac >> strip_tac >>
+  qpat_assum `!j. j < LENGTH _ ==> _`
+    (qspec_then `0` (strip_assume_tac o SRULE [])) >>
+  fs[EVERY_DEF] >>
+  `EVERY (\i. ~is_terminator i.inst_opcode) xs` by fs[EVERY_MEM] >>
+  `step_inst_base h ((u 0) with vs_inst_idx := k) =
+     OK ((u 1) with vs_inst_idx := k)` by gvs[step_inst_non_invoke] >>
+  `inst_mem_below_frontier h ((u 0) with vs_inst_idx := k) /\
+   inst_dload_in_section h ((u 0) with vs_inst_idx := k) /\
+   run_inst_seq_mem_ok xs ((u 1) with vs_inst_idx := SUC k)` by
+    (qpat_x_assum `run_inst_seq_mem_ok (_::_) _` mp_tac >>
+     simp[run_inst_seq_mem_ok_def]) >>
+  `get_instruction bb k = SOME h /\ isPREFIX xs (DROP (SUC k) bb.bb_instructions)` by
+    (Cases_on `DROP k bb.bb_instructions` >> gvs[] >>
+     `k < LENGTH bb.bb_instructions` by
+       (spose_not_then assume_tac >> gvs[DROP_LENGTH_TOO_LONG]) >>
+     `DROP (SUC k) bb.bb_instructions = t` by
+       (qspecl_then [`1`,`k`,`bb.bb_instructions`] mp_tac DROP_DROP >>
+        simp[ADD1]) >>
+     gvs[get_instruction_def] >>
+     qspecl_then [`0`,`k`,`bb.bb_instructions`] mp_tac EL_DROP >> gvs[]) >>
+  `(u 1).vs_current_bb = (u 0).vs_current_bb /\ ~(u 1).vs_halted` by
+    (drule_all step_preserves_control_flow >>
+     drule_all step_preserves_halted >> simp[]) >>
+  qpat_x_assum `!k bb u g q. _`
+    (qspecl_then [`SUC k`, `bb`, `u o SUC`, `g o SUC`, `q o SUC`] mp_tac) >>
+  impl_tac
+  >- (simp[] >> rpt strip_tac
+      >~ [`run_inst_seq_mem_ok`]
+      >- (drule run_inst_seq_mem_ok_inst_idx >>
+          disch_then (qspecl_then [`u 1`, `SUC k`] (SUBST1_TAC o SYM)) >>
+          first_assum ACCEPT_TAC) >>
+      qpat_x_assum `!j. j < _ ==> _` (qspec_then `SUC j` mp_tac) >>
+      simp[ADD_CLAUSES]) >>
+  simp[ADD_CLAUSES] >> strip_tac >>
+  `(ctx_has_dalloca ctx ==>
+     dalloca_no_wrap h ((u 0) with vs_inst_idx := k) /\
+     (LENGTH (u 0).vs_call_ctx.cc_calldata < 2 ** 64 ==>
+      dalloca_size_bound h ((u 0) with vs_inst_idx := k)))` by
+    (qpat_x_assum `ctx_has_dalloca ctx ==> dalloca_no_wrap h (u 0) /\ _` mp_tac >>
+     simp[dalloca_no_wrap_def, dalloca_size_bound_def,
+          instIdxIndepTheory.eval_op_inst_idx]) >>
+  `gas_origin_ptr_path retaint (D, lo, explicit, ctx, func, PG)
+     ((u 0) with vs_inst_idx := k, g 0, q 0) []
+     (OK ((u 1) with vs_inst_idx := SUC k), g 1, q 1)` by
+    (qspecl_then [`(u 0) with vs_inst_idx := k`, `h`, `g 0`, `q 0`,
+                  `(u 1) with vs_inst_idx := k`, `g 1`, `q 1`] mp_tac
+       (Q.GENL [`s`, `i`, `G`, `tn`, `u`, `G'`, `tn'`] (Q.SPEC `retaint` step_origin_ptr_path_mode)) >>
+     simp[]) >>
+  qpat_x_assum `gas_origin_ptr_path retaint _ ((u 0) with vs_inst_idx := k, g 0, q 0) [] _`
+    (mp_tac o MATCH_MP gas_origin_ptr_path_append) >>
+  disch_then (qspecl_then [`(u 1) with vs_inst_idx := SUC k`, `g 1`, `q 1`,
+    `[]`, `OK ((u (SUC (LENGTH xs))) with vs_inst_idx := SUC (k + LENGTH xs))`,
+    `g (SUC (LENGTH xs))`, `q (SUC (LENGTH xs))`] mp_tac) >>
+  simp[]
+QED
+
+Theorem prefix_trace_origin_ptr_path_mode:
+  !retaint.
+    !xs bb s G tn u g q.
+      ~s.vs_halted /\ lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
+      isPREFIX xs (DROP s.vs_inst_idx bb.bb_instructions) /\
+      u 0 = s /\ g 0 = G /\ q 0 = tn /\
+      EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
+                 i.inst_opcode <> GAS) xs /\
+      run_inst_seq_mem_ok xs s /\
+      (!j. j < LENGTH xs ==>
+        (ctx_has_dalloca ctx ==>
+         dalloca_no_wrap (EL j xs) (u j) /\
+         (LENGTH (u j).vs_call_ctx.cc_calldata < 2 ** 64 ==>
+          dalloca_size_bound (EL j xs) (u j))) /\
+        step_inst 0 ctx (EL j xs) ((u j) with vs_inst_idx := s.vs_inst_idx + j) =
+          OK ((u (SUC j)) with vs_inst_idx := s.vs_inst_idx + j) /\
+        ptr_safe_step retaint D lo 0 ctx func PG (g j) (q j) (EL j xs)
+          ((u j) with vs_inst_idx := s.vs_inst_idx + j) /\
+        ghost_step retaint 0 ctx PG (g j) (q j) (EL j xs)
+          ((u j) with vs_inst_idx := s.vs_inst_idx + j) = (g (SUC j), q (SUC j))) ==>
+      gas_origin_ptr_path retaint (D, lo, explicit, ctx, func, PG) (s, G, tn) []
+        (OK ((u (LENGTH xs)) with vs_inst_idx := s.vs_inst_idx + LENGTH xs),
+         g (LENGTH xs), q (LENGTH xs))
+Proof
+  rpt strip_tac >>
+  `s with vs_inst_idx := s.vs_inst_idx = s` by
+    simp[venom_state_component_equality] >>
+  qspecl_then [`xs`, `s.vs_inst_idx`, `bb`, `u`, `g`, `q`] mp_tac
+    (Q.SPEC `retaint` prefix_trace_origin_ptr_indexed_mode) >>
+  gvs[]
+QED
+
+Theorem dispatched_decoder_joint_step_mode:
+  !retaint.
+    ~s.vs_halted /\
+    lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+    get_instruction bb s.vs_inst_idx = SOME inst /\
+    step_inst fuel ctx inst s = OK t /\
+    ~is_terminator inst.inst_opcode /\ ~t.vs_halted /\
+    gas_events_step fuel ctx fn.fn_name inst s = [] /\
+    gas_count_step fuel ctx inst s = 0 /\
+    mem_safe_step fuel ctx inst s /\
+    (!D. ptr_safe_step retaint D lo fuel ctx fn PG G tn inst s) /\
+    (G',tn') = ghost_step retaint fuel ctx PG G tn inst s ==>
+    !D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,fn,PG)
+      (s,G,tn) [] (OK (t with vs_inst_idx := SUC s.vs_inst_idx),G',tn')
+Proof
+  rpt strip_tac >>
+  `gas_origin_ptr_edge retaint (D,lo,explicit,ctx,fn,PG)
+     (s,G,tn) [] (OK (t with vs_inst_idx := SUC s.vs_inst_idx),G',tn')` by
+    (simp[gas_origin_ptr_edge_def, gas_origin_edge_def, gas_path_ptr_edge_def] >>
+     conj_tac >> qexists_tac `fuel` >> simp[]) >>
+  `~(t with vs_inst_idx := SUC s.vs_inst_idx).vs_halted` by simp[] >>
+  metis_tac[gas_origin_ptr_path_rules, APPEND]
+QED
+
+Theorem straight_line_checked_step_origin_mode:
+  !retaint.
+    ~s.vs_halted /\ lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+    get_instruction bb s.vs_inst_idx = SOME i /\
+    i.inst_opcode <> INVOKE /\ i.inst_opcode <> GAS /\ ~is_terminator i.inst_opcode /\
+    inst_mem_below_frontier i s /\ inst_dload_in_section i s /\
+    (ctx_has_dalloca ctx ==>
+      dalloca_no_wrap i s /\
+      (LENGTH s.vs_call_ctx.cc_calldata < 2 ** 64 ==> dalloca_size_bound i s)) /\
+    ptr_safe_step retaint D lo 0 ctx fn PG G tn i s /\ step_inst_base i s = OK u ==>
+    gas_origin_ptr_path retaint (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+      (OK (u with vs_inst_idx := SUC s.vs_inst_idx),
+       step_prov PG G i u, mode_step_taint retaint i s u tn)
+Proof
+  gen_tac >> strip_tac >> irule straight_line_step_origin_mode >>
+  imp_res_tac ptr_safe_step_inst_ok >> simp[] >> metis_tac[]
+QED
+
+Theorem checks_forward_step_mode:
+  !retaint.
+    ~s.vs_halted /\ ~u.vs_halted /\
+    lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+    get_instruction bb s.vs_inst_idx = SOME i /\
+    i.inst_opcode <> INVOKE /\ i.inst_opcode <> GAS /\ i.inst_opcode <> DALLOCA /\ ~is_terminator i.inst_opcode /\
+    inst_mem_below_frontier i s /\ inst_dload_in_section i s /\
+    step_inst_base i s = OK u /\
+    (!D. ptr_inst_ok D lo 0 ctx fn G tn i s) ==>
+    gas_path_mem ctx fn s 0 (OK (u with vs_inst_idx := SUC s.vs_inst_idx)) /\
+    (!D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+      (OK (u with vs_inst_idx := SUC s.vs_inst_idx), step_prov PG G i u,
+       mode_step_taint retaint i s u tn))
+Proof
+  gen_tac >> strip_tac >>
+  `gas_path_mem_edge ctx fn s 0 (OK (u with vs_inst_idx := SUC s.vs_inst_idx))` by
+    (irule for_range_straight_line_mem_edge >> simp[] >>
+     qexists_tac `bb` >> simp[] >> metis_tac[dalloca_no_wrap_non_dalloca]) >>
+  conj_tac
+  >- (drule (cj 2 gas_path_mem_rules) >>
+      disch_then (qspec_then `0` mp_tac) >> simp[cj 1 gas_path_mem_rules]) >>
+  rpt gen_tac >>
+  irule straight_line_step_origin_mode >>
+  simp[dalloca_no_wrap_non_dalloca] >> metis_tac[]
+QED
+
+Theorem prefix_register_address_emit_origin_mode:
+  !retaint.
+    emit_op opc ops st = (out,middle) /\ fn_has_code st middle fn /\
+    ~s.vs_halted /\
+    s.vs_current_bb = st.cs_current_bb /\ s.vs_inst_idx = LENGTH st.cs_current_insts /\
+    opc <> INVOKE /\ ~is_terminator opc /\ opc <> GAS /\ opc <> DALLOCA /\
+    inst_mem_below_frontier
+      (mk_inst st.cs_next_id opc ops [STRING #"%" (toString st.cs_next_var)]) s /\
+    inst_dload_in_section
+      (mk_inst st.cs_next_id opc ops [STRING #"%" (toString st.cs_next_var)]) s /\
+    ptr_safe_step retaint D lo 0 ctx fn PG G tn
+      (mk_inst st.cs_next_id opc ops [STRING #"%" (toString st.cs_next_var)]) s /\
+    run_inst_seq
+      [mk_inst st.cs_next_id opc ops [STRING #"%" (toString st.cs_next_var)]] s =
+      OK t /\
+    ghost_step retaint 0 ctx PG G tn
+      (mk_inst st.cs_next_id opc ops [STRING #"%" (toString st.cs_next_var)]) s =
+      (H, qt) ==>
+    gas_origin_ptr_path retaint (D, lo, explicit, ctx, fn, PG) (s, G, tn) []
+      (OK (t with vs_inst_idx := LENGTH middle.cs_current_insts), H, qt)
+Proof
+  gen_tac >> strip_tac >> drule prefix_register_address_emit_shape >> strip_tac >>
+  `?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+        isPREFIX middle.cs_current_insts bb.bb_instructions` by
+    (fs[fn_has_code_def] >> metis_tac[]) >>
+  `get_instruction bb s.vs_inst_idx =
+      SOME (mk_inst st.cs_next_id opc ops [STRING #"%" (toString st.cs_next_var)])` by
+    (gvs[IS_PREFIX_APPEND] >> simp[get_instruction_def, EL_APPEND_EQN]) >>
+  `step_inst 0 ctx
+     (mk_inst st.cs_next_id opc ops [STRING #"%" (toString st.cs_next_var)]) s =
+     OK t` by
+    (qpat_x_assum `run_inst_seq _ _ = _` mp_tac >>
+     simp[run_inst_seq_def, step_inst_non_invoke, mk_inst_def] >>
+     CASE_TAC >> simp[run_inst_seq_def]) >>
+  `LENGTH middle.cs_current_insts = SUC s.vs_inst_idx` by simp[ADD1] >>
+  pop_assum SUBST1_TAC >>
+  mp_tac (Q.INST [`func` |-> `fn`,
+    `i` |-> `mk_inst st.cs_next_id opc ops [STRING #"%" (toString st.cs_next_var)]`,
+    `u` |-> `t`, `G'` |-> `H`, `tn'` |-> `qt`] (Q.SPEC `retaint` step_origin_ptr_path_mode)) >>
+  simp[mk_inst_def, dalloca_no_wrap_non_dalloca]
+QED
+
+Theorem runtime_code_alloc_origin_mode:
+  !retaint.
+    compile_alloc_buffer nb sb = (buf,mid) /\ fn_has_code sb mid func /\
+    allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ~s.vs_halted /\
+    s.vs_current_bb = sb.cs_current_bb /\
+    s.vs_inst_idx = LENGTH sb.cs_current_insts /\ buf.buf_operand = Var root /\
+    step_inst_base (mk_inst sb.cs_next_id ALLOCA [Lit (n2w nb)] [root]) s = OK u /\
+    u.vs_requests = s.vs_requests ==>
+    gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+      (OK (u with vs_inst_idx := SUC s.vs_inst_idx),
+       step_prov PG G (mk_inst sb.cs_next_id ALLOCA [Lit (n2w nb)] [root]) u,
+       mode_step_taint retaint (mk_inst sb.cs_next_id ALLOCA [Lit (n2w nb)] [root]) s u tn)
+Proof
+  gen_tac >> strip_tac >> drule unwrap_alloc_generated_code >> strip_tac >> fs[] >>
+  drule unwrap_alloc_current_block >> strip_tac >>
+  `ptr_inst_ok D lo 0 ctx func G tn
+    (mk_inst sb.cs_next_id ALLOCA [Lit (n2w nb)] [root]) s` by
+    (irule unwrap_alloc_ptr_check >> metis_tac[]) >>
+  mp_tac (Q.INST [`sa` |-> `sb`, `sb` |-> `mid`, `t` |-> `u`,
+    `lower` |-> `lo`, `i` |-> `mk_inst sb.cs_next_id ALLOCA [Lit (n2w nb)] [root]`]
+    (Q.SPEC `retaint` navigation_instruction_origin_mode)) >>
+  simp[mk_inst_def, is_terminator_def, memSafeRunTheory.inst_dload_in_section_def,
+    inst_mem_below_frontier_def, contextCodegenRelTheory.source_memory_read_ranges_def,
+    source_memory_write_ranges_def]
+QED
+
+Theorem registration_alloc_buffer_origin_mode:
+  !retaint.
+    emit_op ALLOCA [Lit (n2w n)] sa = (Var q,sb) /\
+    run_inst_seq (emitted_insts sa sb) s = OK t /\
+    fn_has_code sa sb fn /\ allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+    ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
+    s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
+    gas_origin_ptr_path retaint (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+      (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),
+       step_prov PG G (mk_inst sa.cs_next_id ALLOCA [Lit (n2w n)] [q]) t,
+       mode_step_taint retaint (mk_inst sa.cs_next_id ALLOCA [Lit (n2w n)] [q]) s t tn)
+Proof
+  gen_tac >> strip_tac >> drule emitHelperPropsTheory.emitted_insts_emit_op >> strip_tac >>
+  `q = STRING #"%" (toString sa.cs_next_var)` by fs[] >>
+  `sb.cs_current_bb = sa.cs_current_bb` by
+    (drule emit_op_same_blocks >> simp[same_blocks_def]) >>
+  qabbrev_tac `ins = mk_inst sa.cs_next_id ALLOCA [Lit (n2w n)] [q]` >>
+  `step_inst_base ins s = OK t` by gvs[run_inst_seq_def, Abbr `ins`, AllCaseEqs()] >>
+  `?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+    get_instruction bb s.vs_inst_idx = SOME ins` by
+    (drule_all fn_has_code_same_block >> strip_tac >>
+     qexists_tac `bb` >> simp[] >>
+     first_x_assum (qspec_then `0` mp_tac) >> simp[Abbr `ins`]) >>
+  `ptr_inst_ok D lo 0 ctx fn G tn ins s` by
+    (irule ptr_inst_ok_lower_bound_transport >>
+     simp[] >> qexists_tac `0` >> simp[Abbr `ins`, fragExecPtrTheory.ptr_inst_ok_alloca]) >>
+  `inst_mem_below_frontier ins s /\ inst_dload_in_section ins s` by
+    simp[Abbr `ins`, inst_mem_below_frontier_def, inst_dload_in_section_def,
+      contextCodegenRelTheory.source_memory_read_ranges_def, codegenRelTheory.source_memory_write_ranges_def, mk_inst_def] >>
+  `ins.inst_opcode <> INVOKE /\ ins.inst_opcode <> GAS /\
+    ~is_terminator ins.inst_opcode` by simp[Abbr `ins`, mk_inst_def, is_terminator_def] >>
+  `LENGTH sb.cs_current_insts = SUC s.vs_inst_idx` by simp[] >>
+  qpat_x_assum `LENGTH sb.cs_current_insts = SUC s.vs_inst_idx`
+    (fn th => pure_rewrite_tac [th]) >>
+  irule straight_line_step_origin_mode >>
+  simp[Abbr `ins`] >> metis_tac[]
+QED
+
+Theorem create_checked_step_path_mode:
+  !retaint.
+    ~s.vs_halted /\ lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
+    get_instruction bb s.vs_inst_idx = SOME i /\
+    i.inst_opcode <> INVOKE /\ i.inst_opcode <> GAS /\ ~is_terminator i.inst_opcode /\
+    ptr_inst_ok D lo 0 ctx func G tn i s /\ mem_safe_step 0 ctx i s /\
+    step_inst_base i s = OK u ==>
+    gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+      (OK (u with vs_inst_idx := SUC s.vs_inst_idx),
+       step_prov PG G i u,mode_step_taint retaint i s u tn)
+Proof
+  gen_tac >> strip_tac >>
+  `gas_origin_ptr_edge retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+     (OK (u with vs_inst_idx := SUC s.vs_inst_idx),
+      step_prov PG G i u,mode_step_taint retaint i s u tn)` by
+    (mp_tac straight_line_origin_ptr_edge_mem_safe >> simp[]) >>
+  drule (cj 2 fragGasOriginPtrTheory.gas_origin_ptr_path_rules) >>
+  disch_then (qspec_then `[]` mp_tac) >> simp[] >> disch_then irule >>
+  irule (cj 1 fragGasOriginPtrTheory.gas_origin_ptr_path_rules) >> simp[] >>
+  `step_inst 0 ctx i s = OK u` by simp[step_inst_non_invoke] >>
+  metis_tac[venomInstProofsTheory.step_preserves_halted]
+QED
+
+Theorem array_length_emit_joint_mode:
+  !retaint.
+    emit_op opc [bop] sa = (p,sb) /\
+    fn_has_code sa sb func /\
+    opc <> INVOKE /\ opc <> GAS /\ opc <> DALLOCA /\ ~is_terminator opc /\
+    ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
+    s.vs_inst_idx = LENGTH sa.cs_current_insts /\
+    (!out. step_inst_base (mk_inst sa.cs_next_id opc [bop] [out]) s =
+           OK (update_var out w s)) /\
+    (!out. ptr_inst_ok D lo 0 ctx func G tn
+           (mk_inst sa.cs_next_id opc [bop] [out]) s) /\
+    (!out. inst_mem_below_frontier (mk_inst sa.cs_next_id opc [bop] [out]) s /\
+           inst_dload_in_section (mk_inst sa.cs_next_id opc [bop] [out]) s) ==>
+    ?out t G' tn'.
+      p = Var out /\
+      t = (update_var out w s with vs_inst_idx := LENGTH sb.cs_current_insts) /\
+      G' = step_prov PG G (mk_inst sa.cs_next_id opc [bop] [out])
+             (update_var out w s) /\
+      tn' = mode_step_taint retaint (mk_inst sa.cs_next_id opc [bop] [out]) s
+              (update_var out w s) tn /\
+      gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G',tn') /\
+      eval_operand p t = SOME w /\
+      ((t with vs_inst_idx := s.vs_inst_idx) with vs_vars := s.vs_vars) = s /\
+      (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s)
+Proof
+  gen_tac >> strip_tac >> drule_all typed_copy_origin_ptr_emit_op_path >>
+  disch_then (qspecl_then [`retaint`, `0`, `0`, `explicit`, `PG`] strip_assume_tac) >>
+  qexistsl_tac [`out`, `t`, `G'`, `tn'`] >>
+  gvs[typedMemoryCopyTheory.typed_copy_state_frame_def, update_var_def,
+      venom_state_component_equality]
+QED
+
+Theorem array_length_emit_concrete_mode:
+  !retaint.
+    emit_op opc args sa = (Var out,sb) /\ fn_has_code sa sb func /\
+    opc <> INVOKE /\ opc <> GAS /\ opc <> DALLOCA /\ ~is_terminator opc /\
+    ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
+    s.vs_inst_idx = LENGTH sa.cs_current_insts /\
+    step_inst_base (mk_inst sa.cs_next_id opc args [out]) s =
+      OK (update_var out w s) /\
+    access_ok lo G func (mk_inst sa.cs_next_id opc args [out]) s /\
+    taint_ok func tn (mk_inst sa.cs_next_id opc args [out]) s /\
+    allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+    inst_mem_below_frontier (mk_inst sa.cs_next_id opc args [out]) s /\
+    inst_dload_in_section (mk_inst sa.cs_next_id opc args [out]) s ==>
+    gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+      (OK (update_var out w s with vs_inst_idx := LENGTH sb.cs_current_insts),
+       step_prov PG G (mk_inst sa.cs_next_id opc args [out]) (update_var out w s),
+       mode_step_taint retaint (mk_inst sa.cs_next_id opc args [out]) s (update_var out w s) tn)
+Proof
+  gen_tac >> strip_tac >>
+  `ptr_inst_ok D lo 0 ctx func G tn
+    (mk_inst sa.cs_next_id opc args [out]) s` by
+    (simp[ptr_inst_ok_def, mk_inst_def] >>
+     simp[GSYM mk_inst_def, step_inst_non_invoke] >>
+     rpt strip_tac >> gvs[update_var_def]) >>
+  drule emitted_insts_emit_op >> strip_tac >>
+  `sb.cs_current_bb = sa.cs_current_bb` by
+    gvs[emit_op_def, comp_bind_def, fresh_var_def, fresh_id_def,
+        comp_ignore_bind_def, comp_return_def, emit_def] >>
+  mp_tac (Q.INST [`i` |-> `mk_inst sa.cs_next_id opc args [out]`,
+    `t` |-> `update_var out w s`, `lower` |-> `lo`]
+    (Q.SPEC `retaint` navigation_instruction_origin_mode)) >>
+  gvs[mk_inst_def, ADD1]
+QED
+
+Theorem unwrap_single_slot_origin_execution_mode[local]:
+  !retaint.
+    (load = SLOAD \/ load = TLOAD) /\
+    same_blocks sa sb /\ isPREFIX sa.cs_current_insts sb.cs_current_insts /\
+    fn_has_code sa sb func /\
+    emitted_insts sa sb =
+      [mk_inst id load [src] [out]; mk_inst (id+1) MSTORE [Var root;Var out] []] /\
+    eval_operand src s = SOME key /\ op_taint tn src = {} /\ root <> out /\
+    ptr_covers G tn root s 32 /\ lookup_var root s = SOME addr /\
+    allocas_from lo s /\ w2n addr + 32 <= s.vs_alloca_next /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+    ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
+    s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
+    ?Gf tnf t.
+      gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf) /\
+      t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
+      t = (mstore (w2n addr) (slot_copy_word load s key)
+        (update_var out (slot_copy_word load s key) s)
+          with vs_inst_idx := LENGTH sb.cs_current_insts) /\
+      tnf.t_mem =
+        (tn.t_mem DIFF {j | w2n addr <= j /\ j < w2n addr+32}) UNION
+          {w2n addr+k | k IN key_taint
+            (if load=SLOAD then tn.t_stor else tn.t_trans) key} /\
+      tnf.t_stor = tn.t_stor /\ tnf.t_trans = tn.t_trans /\ tnf.t_imm = tn.t_imm /\
+      (!x. x <> out ==> FLOOKUP Gf x = FLOOKUP G x /\
+         op_taint tnf (Var x) = op_taint tn (Var x)) /\
+      (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf t)
+Proof
+  gen_tac >> disch_then (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
+  `ctx_has_dalloca ctx ==> allocas_below_fmp s` by simp[] >>
+  drule_all exprPtrUnwrapSingleSegmentTheory.copy_single_slot_segment >>
+  disch_then (qspecl_then [`id`, `func`, `PG`, `D`] strip_assume_tac) >>
+  `sb.cs_current_bb = sa.cs_current_bb /\
+   sb.cs_current_insts = sa.cs_current_insts ++
+    [mk_inst id load [src] [out]; mk_inst (id+1) MSTORE [Var root;Var out] []]` by
+    gvs[same_blocks_def, emitted_insts_def, IS_PREFIX_APPEND, DROP_LENGTH_APPEND] >>
+  `run_inst_seq_mem_ok
+    [mk_inst id load [src] [out]; mk_inst (id+1) MSTORE [Var root;Var out] []] s` by
+    (qpat_x_assum `load = SLOAD \/ load = TLOAD` strip_assume_tac >>
+     simp[run_inst_seq_mem_ok_def, mk_inst_def,
+      unitTransformDefsTheory.inst_mem_below_frontier_def,
+      memSafeRunTheory.inst_dload_in_section_def,
+      contextCodegenRelTheory.source_memory_read_ranges_def,
+      codegenRelTheory.source_memory_write_ranges_def,
+      step_inst_base_opcode_eqs, exec_read1_def, exec_write2_def,
+      codegenRelTheory.fixed_source_write_range_def,
+      eval_operand_def, lookup_var_def, update_var_def, FLOOKUP_UPDATE] >>
+     fs[lookup_var_def]) >>
+  `EVERY (\i. i.inst_opcode <> INVOKE /\ i.inst_opcode <> GAS /\
+      ~is_terminator i.inst_opcode)
+    [mk_inst id load [src] [out]; mk_inst (id+1) MSTORE [Var root;Var out] []]` by
+    (qpat_x_assum `load = SLOAD \/ load = TLOAD` strip_assume_tac >>
+     simp[mk_inst_def, is_terminator_def]) >>
+  `ctx_has_dalloca ctx ==> !pre i post u.
+    [mk_inst id load [src] [out]; mk_inst (id+1) MSTORE [Var root;Var out] []] =
+      pre ++ i::post /\ run_inst_seq pre s = OK u ==> dalloca_no_wrap i u /\
+        (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u)` by
+    (strip_tac >> rpt gen_tac >> strip_tac >>
+     `MEM i [mk_inst id load [src] [out]; mk_inst (id+1) MSTORE [Var root;Var out] []]` by
+       (qpat_assum `_ = pre ++ i::post` (fn th => pure_once_rewrite_tac[th]) >>
+        simp[listTheory.MEM_APPEND]) >>
+     `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
+     qpat_x_assum `MEM i _` mp_tac >> simp[] >> strip_tac >>
+     qpat_x_assum `load = SLOAD \/ load = TLOAD` strip_assume_tac >>
+     gvs[mk_inst_def]) >>
+  `EVERY (\i. i.inst_opcode <> ALLOCA)
+    [mk_inst id load [src] [out]; mk_inst (id+1) MSTORE [Var root;Var out] []]` by
+    (Cases_on `load = SLOAD` >> gvs[mk_inst_def]) >>
+  `inst_seq_ptr retaint D lo ctx func PG G tn
+    [mk_inst id load [src] [out]; mk_inst (id+1) MSTORE [Var root;Var out] []]
+    s Gf tnf` by
+    (drule inst_seq_ptr_non_alloca >>
+     disch_then (qspecl_then [`retaint`, `lo`, `func`, `ctx`, `PG`, `D`,
+                             `s`, `G`, `tn`, `Gf`, `tnf`] mp_tac) >> simp[]) >>
+  qpat_x_assum `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _` kall_tac >>
+  drule_all bodyFullUnwrapRunTheory.emitted_origin_ptr_path >>
+  disch_then (qspec_then `explicit` assume_tac) >>
+  `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf t` by
+    (strip_tac >>
+     drule (REWRITE_RULE [GSYM AND_IMP_INTRO] inst_seq_ptr_ghost_sites_placed) >>
+     simp[] >> Cases_on `load = SLOAD` >> gvs[mk_inst_def, is_terminator_def]) >>
+  qexistsl [`Gf`, `tnf`, `t with vs_inst_idx := LENGTH sb.cs_current_insts`] >>
+  asm_rewrite_tac[] >> gvs[mstore_def, write_memory_with_expansion_def, update_var_def]
+QED
+
+Theorem alloca_retaint_operand_frame[local]:
+  op_taint (alloca_retaint mode inst state tghost) operand = op_taint tghost operand
+Proof
+  rw[alloca_retaint_def] >>
+  Cases_on `FLOOKUP state.vs_allocas inst.inst_id` >> simp[] >>
+  Cases_on `operand` >> simp[op_taint_def]
+QED
+
+Theorem unwrap_ensure_slot_origin_single_mode:
+  !retaint.
+    (loc = LocStorage \/ loc = LocTransient) /\
+    compile_ensure_in_memory src loc nb 1 ctor imm sa = (op,sb) /\
+    fn_has_code sa sb func /\ stmt_state_rel H ctx func cenv cx es s /\
+    nb < dimword (:256) /\ 32 <= nb /\
+    (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ allocas_from lo s /\ lo <= s.vs_alloca_next /\
+    ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
+    s.vs_inst_idx = LENGTH sa.cs_current_insts /\
+    (!x. src = Var x ==> not_fresh_at sa x) /\
+    eval_operand src s = SOME p /\ op_taint tn src = {} ==>
+    ?root d a G0 tn0 Gf tnf t sm buf u.
+      fn_has_code sa sm func /\ fn_has_code sm sb func /\
+      u = update_var root d (buffer_allocation_fields s sa.cs_next_id nb) /\
+      step_inst_base (mk_inst sa.cs_next_id ALLOCA [Lit (n2w nb)] [root]) s = OK u /\
+      a = u with vs_inst_idx := SUC s.vs_inst_idx /\
+      G0 = step_prov PG G (mk_inst sa.cs_next_id ALLOCA [Lit (n2w nb)] [root]) u /\
+      tn0 = mode_step_taint retaint (mk_inst sa.cs_next_id ALLOCA [Lit (n2w nb)] [root]) s u tn /\
+      op = Var root /\ d = n2w (buffer_allocation_base s sa.cs_next_id) /\
+      compile_alloc_buffer nb sa = (buf,sm) /\ buf.buf_operand = Var root /\
+      gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK a,G0,tn0) /\
+      gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (a,G0,tn0) [] (OK t,Gf,tnf) /\
+      t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
+      t = (mstore (w2n d) (slot_copy_word (if loc=LocStorage then SLOAD else TLOAD) a p)
+        (update_var (STRING #"%" (toString sm.cs_next_var))
+          (slot_copy_word (if loc=LocStorage then SLOAD else TLOAD) a p) a)
+            with vs_inst_idx := LENGTH sb.cs_current_insts) /\
+      tnf.t_mem = (tn0.t_mem DIFF {j | w2n d <= j /\ j < w2n d+32}) UNION
+        {w2n d+k | k IN key_taint (if loc=LocStorage then tn0.t_stor else tn0.t_trans) p} /\
+      tnf.t_stor = tn0.t_stor /\ tnf.t_trans = tn0.t_trans /\ tnf.t_imm = tn0.t_imm /\
+      (!x. x <> STRING #"%" (toString sm.cs_next_var) ==>
+         FLOOKUP Gf x = FLOOKUP G0 x /\ op_taint tnf (Var x) = op_taint tn0 (Var x)) /\
+      (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf t)
+Proof
+  gen_tac >> disch_then (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
+  drule_all ensure_slot_memory_single_code >> strip_tac >>
+  `32*1 <= nb /\ 1 < 2**256` by simp[] >>
+  drule_all unwrap_alloc_loop_entry >>
+  disch_then (qspecl_then [`PG`, `G`, `D`] strip_assume_tac) >>
+  drule_all (Q.SPEC `retaint` unwrap_alloc_origin_path_mode) >>
+  disch_then (qspecl_then [`tn`, `retaint`, `explicit`, `PG`, `G`, `D`]
+    (qx_choosel_then [`out`, `u1`] strip_assume_tac)) >>
+  `out = root` by fs[] >> qpat_x_assum `out = root` SUBST_ALL_TAC >>
+  `u1 = u` by fs[] >> qpat_x_assum `u1 = u` SUBST_ALL_TAC >>
+  `allocas_from lo a` by
+    (simp[Once (GSYM exprPtrUnwrapFramesTheory.copy_allocas_inst_idx)] >>
+     qpat_x_assum `allocas_from lo s` mp_tac >>
+     qpat_x_assum `lo <= s.vs_alloca_next` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >>
+     simp[bufferAllocationExecutionTheory.buffer_allocation_fields_def] >>
+     Cases_on `FLOOKUP s.vs_allocas sa.cs_next_id` >>
+     simp[allocas_from_def, FLOOKUP_UPDATE] >> rpt strip_tac >>
+     Cases_on `aid = sa.cs_next_id` >> gvs[allocas_from_def] >> metis_tac[]) >>
+  `w2n d + 32 <= a.vs_alloca_next` by
+    (`alloca_next_valid s` by fs[stmt_state_rel_def, venomMemDefsTheory.alloca_inv_def] >>
+     qpat_x_assum `a = _` SUBST1_TAC >> qpat_x_assum `u = _` SUBST1_TAC >>
+     qpat_x_assum `d = _` SUBST1_TAC >>
+     simp[update_var_def, bufferAllocationExecutionTheory.buffer_allocation_fields_def,
+       bufferAllocationExecutionTheory.buffer_allocation_base_def] >>
+     Cases_on `FLOOKUP s.vs_allocas sa.cs_next_id`
+     >- (simp[] >> irule LESS_EQ_TRANS >> qexists `s.vs_alloca_next + 32` >> simp[MOD_LESS_EQ]) >>
+     rename1 `FLOOKUP s.vs_allocas sa.cs_next_id = SOME site` >> PairCases_on `site` >>
+     drule_all allocationPtrTheory.stmt_state_rel_alloca_site_bound >> strip_tac >>
+     fs[venomMemDefsTheory.alloca_next_valid_def] >>
+     first_x_assum drule >> simp[] >> decide_tac) >>
+  drule_all ensure_slot_memory_split >> disch_then (strip_assume_tac o SRULE []) >>
+  drule storage_copy_word_layout >> strip_tac >>
+  `same_blocks sm sb /\ isPREFIX sm.cs_current_insts sb.cs_current_insts` by gvs[] >>
+  `root <> STRING #"%" (toString sm.cs_next_var)` by
+    (qpat_x_assum `slot_copy_external sm (Var root)` mp_tac >>
+     simp[slot_copy_external_def, slot_copy_var_def] >>
+     disch_then (qspec_then `0` mp_tac) >> simp[]) >>
+  qabbrev_tac `qt = mode_step_taint retaint
+    (mk_inst sa.cs_next_id ALLOCA [Lit (n2w nb)] [root]) s u tn` >>
+  `!op. op_taint qt op = op_taint tn0 op` by
+    simp[Abbr `qt`, mode_step_taint_def, alloca_retaint_operand_frame] >>
+  `op_taint qt src = {} /\ ptr_covers G0 qt root a 32` by
+    (conj_tac >- fs[] >> irule ptr_covers_frame >>
+     qexistsl_tac [`G0`, `a`, `tn0`] >> fs[]) >>
+  `~a.vs_halted` by simp[update_var_def,
+    bufferAllocationExecutionTheory.buffer_allocation_fields_def] >>
+  Q.SUBGOAL_THEN
+    `(if loc=LocStorage then SLOAD else TLOAD) = SLOAD \/
+     (if loc=LocStorage then SLOAD else TLOAD) = TLOAD` assume_tac
+  >- (Cases_on `loc=LocStorage` >> simp[]) >>
+  `emitted_insts sm sb =
+    [mk_inst sm.cs_next_id (if loc=LocStorage then SLOAD else TLOAD) [src]
+       [STRING #"%" (toString sm.cs_next_var)];
+     mk_inst (sm.cs_next_id+1) MSTORE
+       [Var root; Var (STRING #"%" (toString sm.cs_next_var))] []]` by fs[] >>
+  `?Gf tnf t.
+    gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (a,G0,qt) [] (OK t,Gf,tnf) /\
+    t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
+    t = (mstore (w2n d) (slot_copy_word (if loc=LocStorage then SLOAD else TLOAD) a p)
+      (update_var (STRING #"%" (toString sm.cs_next_var))
+        (slot_copy_word (if loc=LocStorage then SLOAD else TLOAD) a p) a)
+          with vs_inst_idx := LENGTH sb.cs_current_insts) /\
+    tnf.t_mem = (qt.t_mem DIFF {j | w2n d <= j /\ j < w2n d+32}) UNION
+      {w2n d+k | k IN key_taint (if loc=LocStorage then qt.t_stor else qt.t_trans) p} /\
+    tnf.t_stor = qt.t_stor /\ tnf.t_trans = qt.t_trans /\ tnf.t_imm = qt.t_imm /\
+    (!x. x <> STRING #"%" (toString sm.cs_next_var) ==>
+       FLOOKUP Gf x = FLOOKUP G0 x /\ op_taint tnf (Var x) = op_taint qt (Var x)) /\
+    (ghost_sites_placed ctx G0 a ==> ghost_sites_placed ctx Gf t)` by
+    (mp_tac (Q.INST [`tn` |-> `qt`, `s` |-> `a`, `sa` |-> `sm`,
+       `load` |-> `if loc=LocStorage then SLOAD else TLOAD`, `key` |-> `p`,
+       `addr` |-> `d`, `G` |-> `G0`, `id` |-> `sm.cs_next_id`,
+       `out` |-> `STRING #"%" (toString sm.cs_next_var)`]
+      (Q.SPEC `retaint` unwrap_single_slot_origin_execution_mode)) >>
+     Cases_on `loc = LocStorage` >> simp[]) >>
+  `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G0 a` by
+    (strip_tac >>
+     `alloca_inv s` by fs[stmt_state_rel_def] >>
+     drule_then (qspecl_then [`ctx`, `G`, `PG`, `SUC s.vs_inst_idx`] mp_tac)
+       (Q.GENL [`ctx`, `G`, `PG`, `j`] ghost_sites_placed_alloca) >>
+     simp[]) >>
+  `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf t` by metis_tac[] >>
+  qexistsl [`root`, `d`, `a`, `G0`, `qt`, `Gf`, `tnf`, `t`, `sm`, `buf`, `u`] >>
+  Cases_on `loc=LocStorage` >> gvs[Abbr `qt`]
 QED
