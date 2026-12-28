@@ -1290,6 +1290,556 @@ val chain_rows =
     |> QCONV (DEPTH_CONV BETA_CONV) |> concl |> rhs
   end;
 
+(* Common inputs for the stage-56 chain and the pad split. *)
+val tied_chain_hyps = ``
+  ^premises /\ ^stages /\ ~vs0.vs_call_ctx.cc_static /\ dead_wf D /\
+  ^chain_rows``;
+
+val tied_entry_pair = ``
+  (stage 0).ctx_entry = SOME name /\
+  lookup_function name (stage 0).ctx_functions = SOME fn /\
+  fn_entry_label fn = SOME lbl /\
+  (stage 56).ctx_entry = SOME name /\
+  lookup_function name (stage 56).ctx_functions = SOME fn' /\
+  fn_entry_label fn' = SOME lbl'``;
+
+val tied_mid_pad = ``!fuel. gas_event_pad ^deleted_to_55 ^run_0 rs ms``;
+
+val tied_chain_sim = ``
+  ctx_sim_fuel I D (stage 0) (stage 56) (^source_start)
+    (vs0 with vs_gas_readings := ms)``;
+
+val tied_chain_revert = ``
+  !fuel u. run_context fuel (stage 0) (^source_start) = Abort Revert_abort u ==>
+    ?u'. run_context fuel (stage 56) (vs0 with vs_gas_readings := ms) =
+             Abort Revert_abort u' /\ u'.vs_returndata = u.vs_returndata``;
+
+val tied_chain_events = ``
+  !fuel. ?fuel' extra. ^(run_56 ``fuel':num``) =
+    FILTER (\e. ~(^deleted_to_55) e) ^run_0 ++ extra``;
+
+Triviality tied_readings_stage56_chain:
+  ^(gen_all ``^tied_chain_hyps ==>
+    ?name fn lbl fn' lbl'. ^tied_entry_pair /\
+    !ms. ^tied_mid_pad ==> ^tied_chain_sim /\ ^tied_chain_revert /\ ^tied_chain_events``)
+Proof
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_x_assum `?pre supply. _` (qx_choose_then `pre` (qx_choose_then `supply` strip_assume_tac)) >>
+  `LENGTH o2_fn_passes = 60` by simp[o2_fn_passes_def] >>
+  `!p. p <= 60 ==>
+       o1_ctx_shape_at ShapeO2 (stage p) /\
+       EVERY (o2_fn_row_no_djmp p) (stage p).ctx_functions /\
+       (stage p).ctx_entry = (stage 0).ctx_entry /\
+       (stage p).ctx_global_reserved = (stage 0).ctx_global_reserved /\
+       ctx_fn_names (stage p) = ctx_fn_names (stage 0)` by
+    (gen_tac >> disch_tac >> qpat_assum `!k. k <= LENGTH o2_fn_passes ==> _`
+       (fn th => mp_tac (Q.SPEC `p` th) >> mp_tac (Q.SPEC `0` th)) >>
+     simp_tac (srw_ss()) [] >> metis_tac[]) >>
+  qabbrev_tac `form = \p g. THE (lookup_function g (stage p).ctx_functions)` >>
+  `!p. p <= 60 ==> ALL_DISTINCT (ctx_fn_names (stage p))` by
+    (gen_tac >> disch_tac >> qpat_assum `!p. p <= 60 ==> o1_ctx_shape_at _ _ /\ _`
+       (fn th => mp_tac (cj 1 (MATCH_MP th (ASSUME ``p <= 60n``)))) >>
+     simp_tac bool_ss [o1_ctx_shape_at_def, venomWfTheory.ctx_wf_def,
+                       venomWfTheory.ctx_distinct_fn_names_def] >>
+     strip_tac >> first_assum ACCEPT_TAC) >>
+  `!p g. p <= 60 /\ MEM g (ctx_fn_names (stage 0)) ==>
+       lookup_function g (stage p).ctx_functions = SOME (form p g) /\
+       (form p g).fn_name = g` by
+    (rpt gen_tac >> strip_tac >> `MEM g (ctx_fn_names (stage p))` by metis_tac[] >>
+     Cases_on `lookup_function g (stage p).ctx_functions` >>
+     gvs[Abbr `form`, ctx_fn_names_def] >>
+     metis_tac[lookup_function_not_mem, ctxLookupAgreeHelpersTheory.lookup_function_selected_name]) >>
+  `!p. p <= 60 ==> MAP (form p) (ctx_fn_names (stage 0)) = (stage p).ctx_functions` by
+    (rpt strip_tac >> `ctx_fn_names (stage 0) = ctx_fn_names (stage p)` by metis_tac[] >>
+     pop_assum SUBST1_TAC >>
+     simp_tac (srw_ss()) [ctx_fn_names_def, LIST_EQ_REWRITE, EL_MAP, Abbr `form`] >>
+     rpt strip_tac >>
+     `ALL_DISTINCT (MAP (\f. f.fn_name) (stage p).ctx_functions)` by
+       metis_tac[ctx_fn_names_def] >>
+     rename1 `j < LENGTH (stage p).ctx_functions` >>
+     `lookup_function (EL j (stage p).ctx_functions).fn_name (stage p).ctx_functions =
+        SOME (EL j (stage p).ctx_functions)` by
+       (drule o1ScheduleDecompHelpersTheory.lookup_function_member_iff >> simp[EL_MEM]) >>
+     simp[]) >>
+  `!p. p <= 60 ==> o2MiddleStretchDefs$all_at (stage 0) form p = stage p` by
+    (rpt strip_tac >>
+     qpat_assum `!p. p <= 60 ==> MAP _ _ = _`
+       (fn th => assume_tac (MATCH_MP th (ASSUME ``p <= 60n``))) >>
+     qpat_assum `!p. p <= 60 ==> o1_ctx_shape_at _ _ /\ _`
+       (fn th => map_every assume_tac (CONJUNCTS (MATCH_MP th (ASSUME ``p <= 60n``)))) >>
+     asm_simp_tac (srw_ss()) [o2MiddleStretchDefsTheory.all_at_def,
+       venom_context_component_equality, GSYM (SIMP_CONV (srw_ss())
+         [ctx_fn_names_def, MAP_MAP_o, combinTheory.o_DEF]
+         ``MAP (form p) (ctx_fn_names (stage 0))``)]) >>
+  `!p. p <= 60 ==> ctx_wf (stage p) /\ wf_invoke_targets (stage p) /\
+                   EVERY wf_function (stage p).ctx_functions` by
+    (gen_tac >> disch_tac >> qpat_assum `!p. p <= 60 ==> o1_ctx_shape_at _ _ /\ _`
+       (mp_tac o cj 1 o C MATCH_MP (ASSUME ``p <= 60n``)) >>
+     simp_tac (srw_ss()) [o1_ctx_shape_at_def, o1_fn_shape_at_def, EVERY_MEM,
+                         venomWfTheory.wf_invoke_targets_def, fn_invoke_ok_def] >>
+     metis_tac[]) >>
+  `!p. p <= 60 ==> EVERY (o2_fn_row_djmp_inv p) (stage p).ctx_functions` by
+    (gen_tac >> disch_tac >> qpat_assum `!p. p <= 60 ==> o1_ctx_shape_at _ _ /\ _`
+       (mp_tac o cj 2 o C MATCH_MP (ASSUME ``p <= 60n``)) >>
+     simp_tac (srw_ss()) [EVERY_MEM, o2_fn_row_no_djmp_def, o2_fn_row_djmp_inv_def] >>
+     disch_then (fn th => gen_tac >> disch_then (strip_assume_tac o MATCH_MP th)) >>
+     asm_rewrite_tac[] >> disch_tac >>
+     irule o2ScfgDjumpAbsenceTheory.scfg_djmp_inv_of_no_djmp >> rpt strip_tac >>
+     metis_tac[venomFnInstsProofsTheory.MEM_fn_insts, LAST_MEM]) >>
+  `?name. pre.cu_context.ctx_entry = SOME name /\
+          reachable_fcg_acyclic pre.cu_context (fcg_analyze pre.cu_context)` by
+    (drule o2EntryProjectionTheory.o2_unit_pipeline_success >>
+     disch_then (strip_assume_tac o MATCH_MP o2PipelineStatementsTheory.o2_driver_runs o cj 1) >>
+     metis_tac[optionTheory.SOME_11, pairTheory.PAIR_EQ]) >>
+  qabbrev_tac `graph = fcg_analyze pre.cu_context` >>
+  `fcg_analyze (stage 0) = graph /\ (stage 0).ctx_entry = SOME name` by
+    (conj_tac >- (mp_tac (Q.INST [`unit` |-> `pre`, `fcg` |-> `fcg_analyze pre.cu_context`]
+        fcgPruningTheory.fcg_analyze_prune_reachable_wf) >>
+        qpat_assum `stage 0 = _` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
+        simp_tac bool_ss [Abbr `graph`] >> metis_tac[venomWfTheory.ctx_wf_def, DECIDE ``0n <= 60``]) >>
+     simp[fcgPruningTheory.prune_unit_fcg_unreachable_fields]) >>
+  qabbrev_tac `names = fcg_postorder graph name` >>
+  `ALL_DISTINCT names /\ (!n. MEM n names <=> MEM n (ctx_fn_names (stage 0))) /\
+   callee_first names (stage 0).ctx_functions` by
+    (`ctx_wf (stage 0) /\ wf_invoke_targets (stage 0)` by simp[] >>
+     `!n. MEM n (ctx_fn_names (stage 0)) <=> fcg_is_reachable graph n` by
+       (gen_tac >> eq_tac >- simp[Abbr `graph`, ctx_fn_names_def,
+           fcgPruningTheory.prune_fcg_unreachable_names, MEM_FILTER] >>
+        disch_tac >> irule fcgCorrectnessProofTheory.fcg_analyze_reachable_in_context_proof >>
+        asm_rewrite_tac[]) >>
+     conj_tac >- simp[Abbr `names`, fcgPostorderTheory.fcg_postorder_all_distinct] >>
+     conj_tac >-
+       (drule_all fcgPostorderTheory.fcg_postorder_reachable_set >>
+        simp_tac (srw_ss()) [pred_setTheory.EXTENSION, GSYM fcg_is_reachable_def] >>
+        metis_tac[]) >>
+     simp_tac bool_ss [callee_first_def, Abbr `names`] >> rpt strip_tac >>
+     `MEM g.fn_name (ctx_fn_names (stage 0))` by
+       (simp_tac (srw_ss()) [ctx_fn_names_def, MEM_MAP] >> qexists_tac `g` >> simp[]) >>
+     `fcg_is_reachable (fcg_analyze (stage 0)) g.fn_name` by metis_tac[] >>
+     drule_all_then assume_tac o1ComposeSupportTheory.member_invoke_direct_call >>
+     drule_all_then assume_tac fcgCorrectnessProofTheory.fcg_analyze_callees_complete_proof >>
+     qpat_assum `reachable_fcg_acyclic _ _` (mp_tac o SIMP_RULE (srw_ss())
+       [reachable_fcg_acyclic_def, LET_THM, EVERY_MEM, GSYM fcg_is_reachable_def,
+        ASSUME ``pre.cu_context.ctx_entry = SOME name``]) >>
+     disch_then (qspec_then `g.fn_name` mp_tac) >> metis_tac[]) >>
+  `!p. p <= 60 ==> callee_first names (stage p).ctx_functions` by
+    (mp_tac (Q.INST [`names` |-> `names`, `stage` |-> `stage`, `passes` |-> `o2_fn_passes`,
+       `rpolicy` |-> `rpolicy`, `n` |-> `60`] o2StretchStageProducersTheory.callee_first_stages) >>
+     impl_tac >- (asm_rewrite_tac[] >> rpt strip_tac >>
+       qpat_assum `!k. k < 60 ==> ctx_pass_stage _ _ _ _ _` drule >> metis_tac[]) >>
+     disch_then ACCEPT_TAC) >>
+  `!p nm. p <= 60 /\ (stage p).ctx_entry = SOME nm ==>
+     lookup_function nm (stage p).ctx_functions = SOME (form p nm) /\
+     ?lbl. fn_entry_label (form p nm) = SOME lbl` by
+    (rpt gen_tac >> strip_tac >>
+     qpat_assum `!p. p <= 60 ==> ctx_wf _ /\ _` (strip_assume_tac o SIMP_RULE bool_ss
+       [venomWfTheory.ctx_wf_def, venomWfTheory.ctx_has_entry_compute] o C MATCH_MP (ASSUME ``p <= 60n``)) >>
+     `lookup_function nm (stage p).ctx_functions = SOME (form p nm)` by
+       (qpat_assum `!p g. _ ==> lookup_function _ _ = _ /\ _` (qspecl_then [`p`,`nm`] mp_tac) >>
+        impl_tac >- (qpat_x_assum `(case (stage p).ctx_entry of NONE => F | SOME _ => _)` mp_tac >> simp[]) >>
+        strip_tac >> first_assum ACCEPT_TAC) >>
+     `wf_function (form p nm)` by metis_tac[EVERY_MEM, lookup_function_MEM] >>
+     fs[venomWfTheory.wf_function_def, venomWfTheory.fn_has_entry_def,
+        fn_entry_label_def, entry_block_def, NULL_EQ, optionTheory.OPTION_MAP_DEF]) >>
+  `code_layout_valid vs0` by
+    (qpat_assum `vs0 = _ with vs_labels := _` SUBST1_TAC >>
+     irule o2DriverOwedRowsTheory.o2_call_entry_code_layout_valid_mods >>
+     metis_tac[o2DriverOwedRowsTheory.lo_reloc_code_end]) >>
+  `o1_run_state_ok vs0 /\ "code_end" IN FDOM vs0.vs_labels` by
+    (conj_tac >- simp[o1_run_state_ok_def, entry_venom_state_def,
+                       init_venom_state_def, o1_initial_state_ok_def] >>
+     qpat_assum `code_layout_valid vs0`
+       (mp_tac o cj 2 o REWRITE_RULE [lowerDloadDefsTheory.code_layout_valid_def]) >>
+     simp_tac std_ss [finite_mapTheory.flookup_thm]) >>
+  `LENGTH vs0.vs_call_ctx.cc_calldata < dimword (:256)` by
+    (mp_tac (Q.INST [`bc` |-> `assemble prog'`, `fmp` |-> `vs0.vs_initial_fmp`,
+       `vs` |-> `vs0`, `L` |-> `n2w o_f lo_reloc prog prog'`]
+       o2DriverOwedRowsTheory.raw_variant_call_entry_calldata_bound_mods) >>
+     simp[raw_variant_def, gas_variant_def, entry_venom_state_def,
+          venom_state_component_equality, wordsTheory.dimword_def,
+          fcpLib.INDEX_CONV ``dimindex(:256)``]) >>
+  `pre.cu_data_segment = []` by
+    (`unit.cu_data_segment = []` by
+       drule_then ACCEPT_TAC linkedOutputLayoutTheory.lower_vyper_runtime_unit_data_empty_mods >>
+     qspecl_then [`o2_pipeline_spec.ps_pre_walk_stages`,`unit`,
+        `init_ir_supply unit`,`pre`,`supply`] mp_tac o1SymStaticDataTheory.run_pipeline_stages_bytes_only >> simp[]) >>
+  `!p. p <= 60 ==> !L:string |-> bytes32. "code_end" IN FDOM L ==> ctx_labels_bound (stage p) L` by
+    (rpt strip_tac >> W (fn (_,g) => mp_tac (Q.INST [
+       `u` |-> `prune_unit_fcg_unreachable pre (fcg_analyze pre.cu_context)`,
+       `rl` |-> `FLAT (GENLIST (FLAT o relss) p)`]
+       (PART_MATCH (snd o dest_imp) o2StretchStageProducersTheory.o2_stage_labels_bound g))) >>
+     impl_tac >-
+       (`p <= LENGTH o2_fn_passes` by simp[] >>
+        qpat_assum `!k. k <= LENGTH o2_fn_passes ==> _` (strip_assume_tac o C MATCH_MP (ASSUME ``p <= LENGTH o2_fn_passes``)) >>
+        simp[fcgPruningTheory.prune_unit_fcg_unreachable_fields, Abbr `graph`]) >>
+     disch_then ACCEPT_TAC) >>
+  qpat_assum `!k. k < 60 ==> ctx_pass_stage _ _ _ _ _`
+    (fn th => map_every (assume_tac o SIMP_RULE (srw_ss()) [o2_fn_passes_def] o C Q.SPEC th)
+       [`56`,`57`,`58`,`59`]) >>
+  `max_live_eom (stage 56) = max_live_eom (stage 60)` by
+    (map_every (fn k => qpat_assum `ctx_pass_stage _ _ _ (stage ^k) _`
+       (mp_tac o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
+          o1ComposeSupportTheory.ctx_pass_stage_max_live_eom))) [``56``,``57``,``58``,``59``] >>
+     simp_tac (srw_ss()) [venomPassDispatcherTheory.fn_pass_static_layout_effect_def,
+                         fn_pass_tag_def] >> metis_tac[]) >>
+  `!gs. fmp_variant_room (SOME fmp) (stage 56) (vs0 with vs_gas_readings := gs) /\
+        o1_run_state_ok (vs0 with vs_gas_readings := gs)` by
+    (gen_tac >> conj_tac >-
+       (qpat_assum `fmp_variant_room (SOME _) out.po_unit.cu_context vs0` mp_tac >>
+        simp_tac (srw_ss()) [GSYM (ASSUME ``stage 60 = out.po_unit.cu_context``),
+          ASSUME ``max_live_eom (stage 56) = max_live_eom (stage 60)``, fmp_variant_room_def]) >>
+     irule gas_variant_run_state_ok >> qexists_tac `vs0` >>
+     simp[gas_variant_def, venom_state_component_equality]) >>
+  `!fn i l. MEM fn (stage 28).ctx_functions /\ MEM i (fn_insts fn) /\
+       MEM (Label l) (inst_value_operands i) ==> IS_SOME (FLOOKUP vs0.vs_labels l)` by
+    (rpt gen_tac >> strip_tac >>
+     `!rl. (apply_unit_data_relabels rl (prune_unit_fcg_unreachable pre graph)).cu_data_segment = []` by
+       (gen_tac >> mp_tac (Q.INST [`unit` |-> `prune_unit_fcg_unreachable pre graph`, `rels` |-> `rl`]
+          o2DataLabelRefsTheory.apply_unit_data_relabels_headers) >>
+        simp[fcgPruningTheory.prune_unit_fcg_unreachable_fields, MAP_EQ_NIL]) >>
+     qpat_assum `!k. k <= LENGTH o2_fn_passes ==> _`
+       (strip_assume_tac o SIMP_RULE (srw_ss()) [ASSUME ``LENGTH o2_fn_passes = 60n``] o Q.SPEC `28`) >>
+     qpat_assum `unit_data_refs_ok _` (mp_tac o Q.SPECL [`fn`,`i`,`l`] o List.last o CONJUNCTS o
+       REWRITE_RULE [o2DataLabelRefsTheory.unit_data_refs_ok_def]) >>
+     simp[] >> strip_tac >>
+     qpat_x_assum `"code_end" IN FDOM vs0.vs_labels` mp_tac >>
+     asm_simp_tac (srw_ss()) [optionTheory.IS_SOME_EQ_NOT_NONE, finite_mapTheory.flookup_thm]) >>
+  `!k. k < 37 ==> all_at (stage 0) form k = stage k /\
+                    all_at (stage 0) form (SUC k) = stage (SUC k)` by
+    (rpt strip_tac >> irule (ASSUME ``!p. p <= 60 ==> all_at (stage 0) form p = stage p``) >> decide_tac) >>
+  `!p. p <= 60 ==> (stage p).ctx_entry = SOME name` by metis_tac[] >>
+  qpat_assum `!p. p <= 60 ==> (stage p).ctx_entry = SOME name`
+    (fn th => map_every (assume_tac o MATCH_MP th o DECIDE) [``0n <= 60``,``56n <= 60``]) >>
+  qpat_assum `!p nm. p <= 60 /\ _ ==> _`
+    (fn th => map_every (fn (p, bd, ent) =>
+      strip_assume_tac (MP (Q.SPECL [p,`name`] th) (CONJ (DECIDE bd) (ASSUME ent))))
+      [(`0`,``0n <= 60``,``(stage 0).ctx_entry = SOME name``),
+       (`56`,``56n <= 60``,``(stage 56).ctx_entry = SOME name``)]) >>
+  qabbrev_tac `fn = form 0 name` >> qabbrev_tac `fn' = form 56 name` >>
+  mp_tac (Q.INST [`C` |-> `stage 0`, `form` |-> `form`, `names` |-> `names`,
+      `sections` |-> `[<|ds_label := "code_end"; ds_items := []|>]`]
+    o2GasChainTheory.o2_gas_chain_all_readings) >>
+  impl_tac >-
+    (simp_tac (srw_ss()) [] >> rpt conj_tac >>
+     TRY (first_assum ACCEPT_TAC) >>
+     TRY (simp_tac (srw_ss()) [Abbr `form`] >>
+          first_assum (ACCEPT_TAC o SIMP_RULE (srw_ss()) [Abbr `form`])) >>
+     rpt gen_tac >> strip_tac >>
+     TRY (`k <= 60n` by decide_tac) >> TRY (`p <= 60n` by decide_tac) >>
+     TRY (`j <= 60n` by decide_tac) >>
+     TRY (`k < 60n` by decide_tac) >>
+     asm_simp_tac (srw_ss()) []
+     >- (qexists_tac `walk_view_at ShapeO2 o2_fn_row_djmp_inv rpolicy (SUC k) (DROP (SUC k) o2_fn_passes)` >> simp[])
+     >- (qexists_tac `names` >> simp[])
+     >- (qexists_tac `names` >> simp[])
+     >- (qpat_assum `stage 0 = _` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
+         irule o2StretchContextFitScratchTheory.ctx_labels_bound_stretch_ctx >>
+         asm_simp_tac (srw_ss()) [] >>
+         map_every mp_tac [ASSUME ``!p. p <= 60 ==> !L:string |-> bytes32.
+              "code_end" IN FDOM L ==> ctx_labels_bound (stage p) L``,
+            ASSUME ``p <= 60n``, ASSUME ``"code_end" IN FDOM (L:string |-> bytes32)``] >>
+         POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[DECIDE ``56n <= 60``])
+     >- (`name' = name` by
+           (map_every mp_tac [ASSUME ``(stage 0).ctx_entry = SOME name``,
+                              ASSUME ``(stage 0).ctx_entry = SOME name'``] >> simp[]) >>
+         qexists_tac `lbl'` >> simp[GSYM (REWRITE_RULE [markerTheory.Abbrev_def]
+           (ASSUME ``Abbrev (fn' = form 56 name)``))])) >>
+  disch_tac >>
+  qabbrev_tac `ss = ^source_start` >> qabbrev_tac `del = \e:string # num. ?p. MEM p [28; 33; 36; 45; 50; 55] /\
+                  ~?i. MEM i (fn_insts (form p (FST e))) /\ i.inst_id = SND e` >>
+  qabbrev_tac `ev0 = \fuel. ^(subst [source_start |-> ``ss:venom_state``] run_0)` >>
+  `!fuel e. MEM e (ev0 fuel) ==> MEM (FST e) (ctx_fn_names (stage 0))` by
+    (simp_tac (srw_ss()) [Abbr `ev0`] >> rpt gen_tac >> disch_tac >>
+     mp_tac (cj 3 o2PrefixStageFoldTheory.o2_prefix_gas_event_origin) >>
+     disch_then (qspecl_then [`fuel`,`stage 0`,`fn`,
+       `ss with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>`] mp_tac) >>
+     impl_tac >-
+       (qpat_assum `lookup_function name (stage 0).ctx_functions = SOME fn`
+          (fn th => REWRITE_TAC [MATCH_MP ctxLookupAgreeHelpersTheory.lookup_function_selected_name th, th])) >>
+     simp_tac (srw_ss()) [EVERY_MEM] >>
+     disch_then (drule_then strip_assume_tac) >>
+     simp_tac (srw_ss()) [ctx_fn_names_def, MEM_MAP] >>
+     qexists_tac `g` >>
+     qpat_assum `lookup_function (FST e) _ = SOME g` (fn th =>
+       REWRITE_TAC [MATCH_MP ctxLookupAgreeHelpersTheory.lookup_function_selected_name th,
+                    MATCH_MP lookup_function_MEM th])) >>
+  `!fuel e. MEM e (ev0 fuel) ==> ((^deleted_to_55) e <=> del e)` by
+    (rpt gen_tac >> disch_tac >>
+     drule_then assume_tac (ASSUME ``!fuel:num. !e:string # num. MEM e (ev0 fuel) ==> MEM (FST e) (ctx_fn_names (stage 0))``) >>
+     qpat_assum `!p g. p <= 60 /\ _ ==> lookup_function _ _ = _ /\ _`
+       (fn th => map_every (assume_tac o cj 1 o SIMP_RULE (srw_ss())
+         [ASSUME ``MEM (FST (e:string # num)) (ctx_fn_names (stage 0))``] o
+         C Q.SPECL th o (fn k => [k,`FST (e:string # num)`])) [`28`,`33`,`36`,`45`,`50`,`55`]) >>
+     simp[Abbr `del`, RIGHT_AND_OVER_OR, EXISTS_OR_THM]) >>
+  `!ms. (!fuel. gas_event_pad ^deleted_to_55 (ev0 fuel) rs ms) ==>
+    ctx_sim_fuel I D (stage 0) (stage 56) ss (vs0 with vs_gas_readings := ms) /\
+    (!fuel u. run_context fuel (stage 0) ss = Abort Revert_abort u ==>
+      ?u'. run_context fuel (stage 56) (vs0 with vs_gas_readings := ms) = Abort Revert_abort u' /\
+           u'.vs_returndata = u.vs_returndata) /\
+    (!fuel. ?fuel' extra. ^(run_56 ``fuel':num``) =
+       FILTER (\e. ~(^deleted_to_55) e) (ev0 fuel) ++ extra)` by
+    (gen_tac >> disch_tac >>
+     qpat_assum `!w. o1_run_state_ok w /\ _ ==> _` (qspec_then `vs0 with vs_gas_readings := ms` mp_tac) >>
+     impl_tac >-
+       (simp_tac (srw_ss()) [] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+        TRY (simp[] >> NO_TAC)
+        >- (gen_tac >> disch_tac >> `k <= 60n` by decide_tac >>
+            qpat_assum `!p. p <= 60 ==> all_at _ _ p = stage p` drule >>
+            disch_then SUBST1_TAC >>
+            qpat_assum `!p. p <= 60 ==> !L. _ ==> ctx_labels_bound _ _` (fn th =>
+              ACCEPT_TAC (MP (SPEC ``vs0.vs_labels`` (MATCH_MP th (ASSUME ``k <= 60n``)))
+                             (ASSUME ``"code_end" IN FDOM vs0.vs_labels``))))
+        >- (qpat_assum `!p. p <= 60 ==> all_at _ _ p = stage p`
+              (SUBST1_TAC o C MATCH_MP (DECIDE ``28n <= 60``)) >>
+            first_assum ACCEPT_TAC)) >>
+     disch_then (qspec_then `ss` mp_tac) >>
+     impl_tac >-
+       (simp_tac (srw_ss()) [MATCH_MP (ASSUME ``!p. p <= 60 ==> all_at (stage 0) form p = stage p``)
+          (DECIDE ``0n <= 60``)] >>
+        conj_tac >- simp[Abbr `ss`, fmp_variant_def, raw_variant_def, gas_variant_def,
+                         venom_state_component_equality] >>
+        rpt gen_tac >> strip_tac >> gvs[] >>
+        qpat_assum `Abbrev (ev0 = _)` (fn th => PURE_REWRITE_TAC
+          [GSYM (BETA_RULE (AP_THM (REWRITE_RULE [markerTheory.Abbrev_def] th) ``fuel:num``))]) >>
+        `ss.vs_gas_readings = rs` by simp[Abbr `ss`] >> pop_assum SUBST1_TAC >>
+        qpat_assum `!fuel. gas_event_pad _ (ev0 fuel) rs ms` (qspec_then `fuel:num` mp_tac) >>
+        mp_tac (Q.INST [`d1` |-> `^deleted_to_55`,`d2` |-> `del`]
+          (Q.SPECL [`ev0 (fuel:num)`,`rs`,`ms`] (INST_TYPE [``:'a`` |-> ``:string # num``]
+              o2PrefixStageFoldTheory.gas_event_pad_cong))) >>
+        qpat_assum `!fuel e. MEM e (ev0 fuel) ==> _` (qspec_then `fuel:num` assume_tac) >>
+        asm_simp_tac (srw_ss()) [Abbr `del`] >> rpt strip_tac >> gvs[]) >>
+     disch_then (qspec_then `D` mp_tac) >> impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+       qpat_assum `!p. p <= 60 ==> all_at _ _ p = stage p` (SUBST1_TAC o C MATCH_MP (DECIDE ``56n <= 60``)) >>
+       first_assum (ACCEPT_TAC o cj 1 o SPEC ``ms:bytes32 list``)) >>
+     qpat_assum `!p. p <= 60 ==> all_at _ _ p = stage p` (fn th =>
+       disch_then (strip_assume_tac o REWRITE_RULE
+         (map (MATCH_MP th o DECIDE) [``0n <= 60``,``56n <= 60``]))) >>
+     asm_rewrite_tac[] >> gen_tac >>
+     qpat_assum `!name fn fn' lbl lbl' fuel. _ ==> ?f ex. _` (qspecl_then [`name`,`fn`,`fn'`,`lbl`,`lbl'`,`fuel:num`] mp_tac) >>
+     impl_tac >- simp[] >>
+     `FILTER (\e. ~del e) (ev0 fuel) = FILTER (\e. ~(^deleted_to_55) e) (ev0 fuel)` by
+       (simp_tac (srw_ss()) [FILTER_EQ] >>
+        qpat_assum `!fuel e. MEM e (ev0 fuel) ==> (_ <=> del e)`
+          (mp_tac o SIMP_RULE (srw_ss()) [] o Q.SPEC `fuel:num`) >> POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]) >>
+     Q.UNABBREV_TAC `ev0` >> Q.UNABBREV_TAC `del` >> BETA_TAC >>
+     qpat_assum `FILTER _ _ = FILTER _ _` (fn th => PURE_REWRITE_TAC [BETA_RULE th]) >> qpat_assum `vs0 = _` (fn th => simp_tac (srw_ss()) [th])) >>
+  qexistsl [`name`,`fn`,`lbl`,`fn'`,`lbl'`] >>
+  simp_tac bool_ss (map ASSUME (strip_conj ``^tied_entry_pair``)) >>
+  Q.UNABBREV_TAC `ev0` >> Q.UNABBREV_TAC `ss` >>
+  qpat_assum `!ms. _ ==> ctx_sim_fuel _ _ _ _ _ _ /\ _` (mp_tac o BETA_RULE) >>
+  simp_tac (srw_ss()) [AC CONJ_ASSOC CONJ_COMM]
+QED
+
+Triviality tied_readings_stage56_sim:
+  ^(gen_all ``^tied_chain_hyps /\ ^tied_entry_pair /\ ^tied_mid_pad ==>
+    ^tied_chain_sim``)
+Proof
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  mp_tac (PART_MATCH (fst o dest_imp) tied_readings_stage56_chain tied_chain_hyps) >>
+  impl_tac >- asm_rewrite_tac[] >>
+  strip_tac >>
+  qpat_assum `!ms. _ ==> ctx_sim_fuel _ _ _ _ _ _ /\ _` (qspec_then `ms` mp_tac) >>
+  gvs[]
+QED
+
+Triviality tied_readings_stage56_revert:
+  ^(gen_all ``^tied_chain_hyps /\ ^tied_entry_pair /\ ^tied_mid_pad ==>
+    ^tied_chain_revert``)
+Proof
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  mp_tac (PART_MATCH (fst o dest_imp) tied_readings_stage56_chain tied_chain_hyps) >>
+  impl_tac >- asm_rewrite_tac[] >>
+  strip_tac >>
+  qpat_assum `!ms. _ ==> ctx_sim_fuel _ _ _ _ _ _ /\ _` (qspec_then `ms` mp_tac) >>
+  gvs[]
+QED
+
+Triviality tied_readings_stage56_event_prefix:
+  ^(gen_all ``^tied_chain_hyps /\ ^tied_entry_pair ==>
+    !ms. ^tied_mid_pad ==> ^tied_chain_events``)
+Proof
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  mp_tac (PART_MATCH (fst o dest_imp) tied_readings_stage56_chain tied_chain_hyps) >>
+  impl_tac >- asm_rewrite_tac[] >>
+  strip_tac >> gen_tac >> disch_tac >>
+  qpat_assum `!ms. _ ==> ctx_sim_fuel _ _ _ _ _ _ /\ _` (qspec_then `ms` mp_tac) >>
+  gvs[]
+QED
+
+val tied_all_pad = ``
+  !fuel name fn lbl.
+    (stage 0).ctx_entry = SOME name /\
+    lookup_function name (stage 0).ctx_functions = SOME fn /\
+    fn_entry_label fn = SOME lbl ==>
+    gas_event_pad ^deleted ^run_0 rs rds``;
+
+val tied_replay_start = ``vs0 with vs_gas_readings := rds``;
+
+Triviality tied_readings_late_rows:
+  ^(gen_all ``^stages ==> !p. p <= 60 ==>
+    o1_ctx_shape_at ShapeO2 (stage p) /\
+    EVERY (o2_fn_row_no_djmp p) (stage p).ctx_functions``)
+Proof
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_x_assum `?pre supply. _` (qx_choose_then `pre` (qx_choose_then `supply` strip_assume_tac)) >>
+  rpt strip_tac >> qpat_assum `!k. k <= LENGTH o2_fn_passes ==> _`
+    (mp_tac o Q.SPEC `p:num`) >>
+  simp[o2_fn_passes_def]
+QED
+
+Triviality tied_readings_entry_ready:
+  ^(gen_all ``^premises /\ ~vs0.vs_call_ctx.cc_static ==> o1_run_state_ok vs0``)
+Proof
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `code_layout_valid vs0` by
+    (qpat_assum `vs0 = _ with vs_labels := _` SUBST1_TAC >>
+     irule o2DriverOwedRowsTheory.o2_call_entry_code_layout_valid_mods >>
+     metis_tac[o2DriverOwedRowsTheory.lo_reloc_code_end]) >>
+  simp[o1_run_state_ok_def, entry_venom_state_def, init_venom_state_def,
+       o1_initial_state_ok_def]
+QED
+
+Triviality tied_readings_to_stage58:
+  ^(gen_all ``^tied_chain_hyps /\ ^tied_all_pad ==>
+  ctx_sim_fuel I D (stage 0) (stage 58) (^source_start) (^tied_replay_start) /\
+  !fuel u. run_context fuel (stage 0) (^source_start) = Abort Revert_abort u ==>
+    ?u'. run_context fuel (stage 58) (^tied_replay_start) = Abort Revert_abort u' /\
+         u'.vs_returndata = u.vs_returndata``)
+Proof
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  mp_tac (PART_MATCH (fst o dest_imp) tied_readings_stage56_chain tied_chain_hyps) >>
+  impl_tac >- asm_rewrite_tac[] >>
+  disch_then (qx_choose_then `name` (qx_choose_then `fn` (qx_choose_then `lbl`
+    (qx_choose_then `fn'` (qx_choose_then `lbl'` strip_assume_tac))))) >>
+  mp_tac (PART_MATCH (fst o dest_imp) tied_readings_stage56_event_prefix
+    ``^tied_chain_hyps /\ ^tied_entry_pair``) >>
+  impl_tac >- asm_rewrite_tac[] >> disch_tac >>
+  `!fuel. gas_event_pad ^deleted ^run_0 rs rds` by
+    (gen_tac >> qpat_assum `!fuel name fn lbl. _ ==> gas_event_pad _ _ rs rds`
+       (qspecl_then [`fuel`,`name`,`fn`,`lbl`] irule) >> simp[]) >>
+  mp_tac (SPEC_ALL o2_pad_split_at_56) >>
+  impl_tac >- (pure_asm_rewrite_tac[] >> simp_tac bool_ss []) >>
+  disch_then (qx_choose_then `ms` strip_assume_tac) >>
+  mp_tac (PART_MATCH (fst o dest_imp) tied_readings_stage56_sim
+    ``^tied_chain_hyps /\ ^tied_entry_pair /\ ^tied_mid_pad``) >>
+  mp_tac (PART_MATCH (fst o dest_imp) tied_readings_stage56_revert
+    ``^tied_chain_hyps /\ ^tied_entry_pair /\ ^tied_mid_pad``) >>
+  asm_rewrite_tac[] >> ntac 2 disch_tac >>
+  mp_tac (PART_MATCH (fst o dest_imp) tied_readings_late_rows stages) >>
+  impl_tac >- asm_rewrite_tac[] >>
+  disch_then (fn th => map_every (strip_assume_tac o SIMP_RULE (srw_ss()) [] o C Q.SPEC th)
+    [`56`,`57`]) >>
+  qpat_assum `!k. k < 60 ==> ctx_pass_stage _ _ _ _ _`
+    (fn th => map_every (assume_tac o SIMP_RULE (srw_ss()) [o2_fn_passes_def] o C Q.SPEC th)
+       [`56`,`57`]) >>
+  mp_tac (PART_MATCH (fst o dest_imp) tied_readings_entry_ready
+    ``^premises /\ ~vs0.vs_call_ctx.cc_static``) >>
+  impl_tac >- asm_rewrite_tac[] >> disch_tac >>
+  qabbrev_tac `w = vs0 with vs_gas_readings := ms` >>
+  qabbrev_tac `v = ^tied_replay_start` >>
+  `gas_variant w vs0 /\ gas_variant v vs0 /\ gas_variant w v` by
+    simp[gas_variant_def, venom_state_component_equality, Abbr `w`, Abbr `v`] >>
+  `o1_run_state_ok w /\ o1_run_state_ok v` by
+    metis_tac[gas_variant_run_state_ok] >>
+  `ALL_DISTINCT (MAP (\f. f.fn_name) (stage 57).ctx_functions)` by
+    fs[o1_ctx_shape_at_def, venomWfTheory.ctx_wf_def, venomWfTheory.ctx_distinct_fn_names_def,
+       ctx_fn_names_def] >>
+  qpat_assum `ctx_pass_stage _ (CFP_Simple VP_RemoveUnusedVariables) _ _ _`
+    (fn th => mp_tac (MATCH_MP (ONCE_REWRITE_RULE [GSYM AND_IMP_INTRO]
+      (Q.INST [`vs` |-> `w`, `w` |-> `v`, `D` |-> `D`] o2TailStagesScratchTheory.ru_tail_stage)) th)) >>
+  impl_tac >-
+    (asm_rewrite_tac[] >> rpt gen_tac >> strip_tac >>
+     gvs[Abbr `w`, Abbr `v`] >>
+     qpat_assum `!fuel. gas_event_pad _ _ ms rds` (qspec_then `fuel` mp_tac) >>
+     simp_tac pure_ss [MATCH_MP o1ScheduleDecompHelpersTheory.lookup_function_member_iff
+       (ASSUME ``ALL_DISTINCT (MAP (\f. f.fn_name) (stage 57).ctx_functions)``),
+       IMP_DISJ_THM, DE_MORGAN_THM, AC DISJ_ASSOC DISJ_COMM] >> simp_tac bool_ss []) >>
+  strip_tac >>
+  qpat_assum `ctx_pass_stage _ (CFP_Simple VP_SingleUseExpansion) _ _ _`
+    (fn th => mp_tac (MATCH_MP (ONCE_REWRITE_RULE [GSYM AND_IMP_INTRO]
+      (Q.INST [`vs` |-> `v`, `D` |-> `D`] o2TailStagesScratchTheory.sue_tail_stage)) th)) >>
+  impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  conj_tac
+  >- (`ctx_sim_fuel I D (stage 0) (stage 57) (^source_start) v` by
+        (`ctx_sim_fuel (I o I) D (stage 0) (stage 57) (^source_start) v`
+         suffices_by simp[combinTheory.I_o_ID] >>
+         irule ctx_sim_fuel_trans >> simp_tac bool_ss [ASSUME ``dead_wf D``] >> qexistsl [`stage 56`,`w`] >> simp[Abbr `w`]) >>
+      `ctx_sim_fuel (I o I) D (stage 0) (stage 58) (^source_start) v`
+      suffices_by simp[combinTheory.I_o_ID, Abbr `v`] >>
+      irule ctx_sim_fuel_trans >> simp_tac bool_ss [ASSUME ``dead_wf D``] >> qexistsl [`stage 57`,`v`] >> asm_rewrite_tac[]) >>
+  rpt strip_tac >> qpat_assum `vs0 = _` SUBST_ALL_TAC >> fs[Abbr `w`, Abbr `v`] >>
+  map_every (fn k => qpat_assum `!fuel u. run_context fuel (stage ^k) _ = Abort Revert_abort u ==> _`
+    (drule_then strip_assume_tac)) [``0n``,``56n``,``57n``] >>
+  simp[]
+QED
+
+val tied_replay_filled = fst (dest_disj replay_result);
+
+Triviality tied_readings_filled_exit:
+  ^(gen_all ``^stages /\ ^tied_replay_filled /\ dead_wf D /\ o1_run_state_ok vs0 /\
+    (ctx_labels_bound (stage 58) vs0.vs_labels) ==>
+    ctx_sim_fuel (cfg_norm_fuel (stage 60)) D (stage 58) (stage 60)
+      (^tied_replay_start) vs0 /\
+    !fuel u. run_context fuel (stage 58) (^tied_replay_start) = Abort Revert_abort u ==>
+      ?f t. run_context f (stage 60) vs0 = Abort Revert_abort t /\
+            t.vs_returndata = u.vs_returndata``)
+Proof
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  mp_tac (PART_MATCH (fst o dest_imp) tied_readings_late_rows stages) >>
+  impl_tac >- asm_rewrite_tac[] >>
+  disch_then (fn th => map_every (strip_assume_tac o SIMP_RULE (srw_ss()) [] o C Q.SPEC th)
+    [`58`,`59`]) >>
+  qpat_assum `!k. k < 60 ==> ctx_pass_stage _ _ _ _ _`
+    (fn th => map_every (assume_tac o SIMP_RULE (srw_ss()) [o2_fn_passes_def] o C Q.SPEC th)
+       [`58`,`59`]) >>
+  qpat_x_assum `?orc. _` (qx_choose_then `orc` strip_assume_tac) >>
+  drule dftContractGasTheory.ctx_pass_stage_dft >> strip_tac >>
+  `LIST_REL dft_fallible_order_kept (stage 58).ctx_functions (stage 59).ctx_functions` by
+    (fs[LIST_REL_EL_EQN, o1_ctx_shape_at_def, EVERY_EL, o1_fn_shape_at_def,
+        o2_fn_row_no_djmp_def, o2_fn_row_def] >>
+     rpt strip_tac >> gvs[] >> irule dftAbortOrderTheory.dft_fn_fallible_order_kept >> metis_tac[]) >>
+  `LIST_REL dft_fn_rel (stage 58).ctx_functions (stage 59).ctx_functions` by
+    (irule (Q.INST [`shape` |-> `ShapeO2`] dftContractGasTheory.dft_fn_rel_stage) >>
+     fs[EVERY_MEM, o2_fn_row_no_djmp_def, o2_fn_row_def] >> metis_tac[]) >>
+  fs[o1_run_state_ok_def] >>
+  mp_tac (Q.INST [`C` |-> `stage 58`, `C'` |-> `stage 59`, `vs'` |-> `vs0`,
+    `orc` |-> `orc`, `rds` |-> `rds`, `D` |-> `D`, `shape` |-> `ShapeO2`]
+    dftWaveStaticGasContractTheory.dft_replay_gas_wave_effects_at) >>
+  impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  `EVERY wf_ssa (stage 59).ctx_functions /\
+    EVERY (\fn. EVERY (\i. i.inst_opcode <> DJMP) (fn_insts fn)) (stage 59).ctx_functions` by
+    (fs[o2_fn_row_no_djmp_def, o2_fn_row_def, EVERY_MEM] >> metis_tac[]) >>
+  fs[o1_initial_state_ok_def] >>
+  conj_tac
+  >- (`ctx_sim_fuel (cfg_norm_fuel (stage 60)) D (stage 59) (stage 60) vs0 vs0` by
+        (simp_tac bool_ss [ctx_sim_fuel_def] >> rpt strip_tac >>
+         irule (Q.INST [`shape` |-> `ShapeO2`] o1ContractCfgNormTheory.cfg_norm_stage_run_fuel_at) >>
+         simp[] >> qpat_assum `ctx_pass_stage _ (CFP_Simple VP_CFGNormalization) _ _ _` mp_tac >>
+         qpat_assum `stage 60 = _` (fn th => PURE_REWRITE_TAC [th]) >>
+         POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]) >>
+      `ctx_sim_fuel (cfg_norm_fuel (stage 60) o I) D (stage 58) (stage 60) (^tied_replay_start) vs0`
+        suffices_by simp[combinTheory.I_o_ID] >>
+      irule ctx_sim_fuel_trans >> simp_tac bool_ss [ASSUME ``dead_wf D``] >>
+      qexistsl [`stage 59`,`vs0`] >> asm_rewrite_tac[]) >>
+  rpt strip_tac >>
+  `dead_result_rel D (Abort Revert_abort u) (run_context fuel (stage 59) vs0)` by
+    (qpat_assum `ctx_sim_fuel I D (stage 58) _ _ _`
+       (mp_tac o Q.SPEC `fuel` o REWRITE_RULE [ctx_sim_fuel_def]) >>
+     simp[passSimulationDefsTheory.terminates_def]) >>
+  Cases_on `run_context fuel (stage 59) vs0` >> fs[ptrDisciplineTheory.dead_result_rel_def] >>
+  qpat_x_assum `_ = Revert_abort` SUBST_ALL_TAC >>
+  rename1 `run_context fuel (stage 59) vs0 = Abort Revert_abort mid` >>
+  qpat_assum `!fuel fuel' post tpost. _ ==> _`
+    (qspecl_then [`fuel`,`fuel`,`u`,`mid`] (mp_tac o BETA_RULE)) >>
+  impl_tac >- asm_rewrite_tac[] >> disch_tac >>
+  qpat_assum `ctx_pass_stage _ (CFP_Simple VP_CFGNormalization) _ _ _`
+    (fn th => mp_tac (MATCH_MP (ONCE_REWRITE_RULE [GSYM AND_IMP_INTRO]
+      (Q.INST [`vs` |-> `vs0`, `fuel` |-> `fuel`, `s` |-> `mid`, `shape` |-> `ShapeO2`]
+        o1ContractCfgNormTheory.cfg_norm_stage_revert_payload_at)) th)) >>
+  impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  qexistsl [`cfg_norm_fuel (stage 60) fuel`,`t`] >> gvs[]
+QED
+
 (* The walk at a call that is not static, with the source's readings rs tied to
    the readings rds at 58: rds is rs without the deleted events' readings.  The
    replay is asked only where the run at 58 ends.  Either the unit is simulated
@@ -1325,5 +1875,73 @@ Theorem o2_walk_tied_readings_sim:
    !n. terminates (run_context n unit.cu_context (^source_start)) ==>
        ?u. run_context n unit.cu_context (^source_start) = Abort ExHalt_abort u)``)
 Proof
-  cheat
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  mp_tac (PART_MATCH (fst o dest_imp) tied_readings_to_stage58
+    ``^tied_chain_hyps /\ ^tied_all_pad``) >>
+  impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  qabbrev_tac `ss = ^source_start` >>
+  qabbrev_tac `v = ^tied_replay_start` >>
+  `ctx_sim D unit.cu_context (stage 58) ss v` by
+    (irule o1PipelineComposeTheory.ctx_sim_trans >>
+     simp_tac bool_ss [ASSUME ``dead_wf D``] >> qexistsl [`stage 0`,`ss`] >>
+     asm_rewrite_tac[] >> irule ctx_sim_fuel_imp_ctx_sim >> qexists_tac `I` >>
+     first_assum ACCEPT_TAC) >>
+  Cases_on `?fr. terminates (run_context fr (stage 58) v)`
+  >- (qpat_x_assum `_ ==> (_ \/ _)`
+        (drule_then (DISJ_CASES_THEN2 assume_tac (map_every assume_tac o CONJUNCTS)))
+      >- (disj1_tac >>
+          qpat_assum `stage 60 = _` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
+          mp_tac (PART_MATCH (fst o dest_imp) tied_readings_entry_ready
+            ``^premises /\ ~vs0.vs_call_ctx.cc_static``) >>
+          impl_tac >- asm_rewrite_tac[] >> disch_tac >>
+          `ctx_labels_bound (stage 58) vs0.vs_labels` by
+            (qpat_assum `?pre supply. _` (qx_choose_then `pre` (qx_choose_then `sp` strip_assume_tac)) >>
+             qpat_assum `!p. p <= LENGTH o2_fn_passes ==> _`
+               (strip_assume_tac o SIMP_RULE (srw_ss()) [o2_fn_passes_def] o Q.SPEC `58`) >>
+             `pre.cu_data_segment = []` by
+               (`unit.cu_data_segment = []` by
+                  drule_then ACCEPT_TAC linkedOutputLayoutTheory.lower_vyper_runtime_unit_data_empty_mods >>
+                qspecl_then [`o2_pipeline_spec.ps_pre_walk_stages`,`unit`,`init_ir_supply unit`,
+                  `pre`,`sp`] mp_tac o1SymStaticDataTheory.run_pipeline_stages_bytes_only >> simp[]) >>
+             W (fn (_,g) => mp_tac (Q.INST [
+               `u` |-> `prune_unit_fcg_unreachable pre (fcg_analyze pre.cu_context)`,
+               `rl` |-> `FLAT (GENLIST (FLAT o relss) 58)`]
+               (PART_MATCH (snd o dest_imp) o2StretchStageProducersTheory.o2_stage_labels_bound g))) >>
+             qpat_assum `o1_run_state_ok vs0` (mp_tac o REWRITE_RULE [o1_run_state_ok_def]) >>
+             simp[lowerDloadDefsTheory.code_layout_valid_def, finite_mapTheory.flookup_thm,
+                  fcgPruningTheory.prune_unit_fcg_unreachable_fields]) >>
+          mp_tac (PART_MATCH (fst o dest_imp) tied_readings_filled_exit
+            ``^stages /\ ^tied_replay_filled /\ dead_wf D /\ o1_run_state_ok vs0 /\
+               ctx_labels_bound (stage 58) vs0.vs_labels``) >>
+          impl_tac >- (asm_rewrite_tac[] >>
+            qpat_assum `?orc. (!fuel. gas_res_rel _ (ev_context orc fuel (stage 58) _)) /\ _` mp_tac >>
+            simp_tac bool_ss [Abbr `v`, ASSUME ``stage 60 = out.po_unit.cu_context``,
+              ASSUME ``vs0 = entry_venom_state prog' cplan es with vs_labels := n2w o_f lo_reloc prog prog'``, venom_state_fupdcanon]) >>
+          simp_tac bool_ss [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] (ASSUME ``Abbrev (v = ^tied_replay_start)``))] >>
+          strip_tac >> conj_tac
+          >- (irule o1PipelineComposeTheory.ctx_sim_trans >>
+              simp_tac bool_ss [ASSUME ``dead_wf D``] >> qexistsl [`stage 58`,`v`] >>
+              conj_tac >- first_assum ACCEPT_TAC >> irule ctx_sim_fuel_imp_ctx_sim >>
+              qexists_tac `cfg_norm_fuel (stage 60)` >> first_assum ACCEPT_TAC) >>
+          rpt strip_tac >>
+          qpat_assum `!fuel post. run_context fuel unit.cu_context ss = Abort Revert_abort post ==> _`
+            (drule_then strip_assume_tac) >>
+          map_every (fn k => qpat_assum `!fuel u. run_context fuel (stage ^k) _ = Abort Revert_abort u ==> _`
+            (drule_then strip_assume_tac)) [``0n``,``58n``] >>
+          metis_tac[o1PassLiftTheory.run_context_revert_unique])
+      >> disj2_tac >> conj_tac >- first_assum ACCEPT_TAC >> gen_tac >> disch_tac >>
+      qpat_assum `ctx_sim D unit.cu_context (stage 58) ss v`
+        (drule_then strip_assume_tac o REWRITE_RULE [ctx_sim_def]) >>
+      drule_then strip_assume_tac dead_result_rel_terminates >>
+      qpat_assum `!fuel. terminates (run_context fuel (stage 58) v) ==> _`
+        (drule_then strip_assume_tac) >>
+      Cases_on `run_context n unit.cu_context ss` >> gvs[ptrDisciplineTheory.dead_result_rel_def] >>
+      rename1 `a <> Revert_abort` >> Cases_on `a` >> gvs[]) >>
+  `!fuel. ~terminates (run_context fuel unit.cu_context ss)` by
+    (qpat_assum `ctx_sim D unit.cu_context (stage 58) ss v`
+       (mp_tac o REWRITE_RULE [ctx_sim_def]) >>
+     metis_tac[dead_result_rel_terminates]) >>
+  disj1_tac >> simp[ctx_sim_def] >> rpt strip_tac >>
+  qpat_x_assum `!fuel. ~terminates (run_context fuel unit.cu_context ss)` (qspec_then `fuel` mp_tac) >>
+  simp[passSimulationDefsTheory.terminates_def]
 QED
