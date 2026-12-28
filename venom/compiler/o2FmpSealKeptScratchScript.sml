@@ -10,6 +10,7 @@ Ancestors
   callLayoutDefs venomWf venomFnScheduleRunner removeUnusedDefs
   singleUseExpansionDefs dftDefs cfgNormDefs cfgNormSupplyScan
   cfgNormSupplyProofs cfgNormSupplySim cfgTransform irSupply venomInst list rich_list
+  dftIdempotent dftLifting dftNonSsa dftShape dftWf simplifyCfgStruct
 Libs
   pairLib
 
@@ -29,24 +30,6 @@ Theorem sue_expand_function_supply_signature_syntax_kept:
     sue_expand_function_supply s f = (g,s') /\ wf_function f ==>
     (IS_SOME (fn_hidden_fmp_param f) <=> IS_SOME (fn_hidden_fmp_param g)) /\
     (fn_user_param_insts f = [] <=> fn_user_param_insts g = []) /\
-    MAP (\i. (i.inst_opcode, LENGTH i.inst_operands)) (fn_return_insts f) =
-    MAP (\i. (i.inst_opcode, LENGTH i.inst_operands)) (fn_return_insts g)
-Proof
-  cheat (* statement only *)
-QED
-
-Theorem dft_fn_param_signature_syntax_kept:
-  !f g.
-    dft_fn f = g ==>
-    (IS_SOME (fn_hidden_fmp_param f) <=> IS_SOME (fn_hidden_fmp_param g)) /\
-    (fn_user_param_insts f = [] <=> fn_user_param_insts g = [])
-Proof
-  cheat (* statement only *)
-QED
-
-Theorem dft_fn_return_signature_syntax_kept:
-  !f g.
-    dft_fn f = g /\ wf_function f /\ fn_inst_wf f ==>
     MAP (\i. (i.inst_opcode, LENGTH i.inst_operands)) (fn_return_insts f) =
     MAP (\i. (i.inst_opcode, LENGTH i.inst_operands)) (fn_return_insts g)
 Proof
@@ -107,6 +90,137 @@ Proof
   simp[FILTER_EQ_NIL,EVERY_MEM,MEM_MAP] >> metis_tac[]
 QED
 
+val return_shapes = ``\is. MAP (\i. (i.inst_opcode,LENGTH i.inst_operands))
+  (FILTER (\i. is_raw_return_opcode i.inst_opcode) is)``;
+val block_returns = ``\bb. ^return_shapes bb.bb_instructions``;
+val fn_returns = ``\f. FLAT (MAP ^block_returns f.fn_blocks)``;
+Triviality dft_block_list_invariant:
+  (!bs lbl bb order. lookup_block lbl bs = SOME bb /\ P bs ==>
+    P (replace_block lbl (dft_block order bb) bs)) /\
+  P f.fn_blocks ==> P (dft_fn f).fn_blocks
+Proof
+  strip_tac >>
+  sg `!n cfg lr fn trip. P (FST trip).dls_blocks ==>
+    P (FST (FUNPOW (dft_loop_step cfg lr fn) n trip)).dls_blocks`
+  >- (Induct >> simp[arithmeticTheory.FUNPOW_SUC] >> rpt strip_tac >>
+      first_x_assum (drule_then (qspecl_then [`cfg`,`lr`,`fn`] assume_tac)) >>
+      qabbrev_tac `cur = FUNPOW (dft_loop_step cfg lr fn) n trip` >>
+      PairCases_on `cur` >> fs[dft_loop_step_def,LET_THM] >>
+      Cases_on `cur2` >> Cases_on `cur1` >> fs[] >>
+      pairarg_tac >> fs[] >> IF_CASES_TAC >> fs[] >>
+      gvs[dft_process_one_def,LET_THM] >>
+      Cases_on `lookup_block h cur0.dls_blocks` >> fs[] >>
+      pairarg_tac >> fs[] >> pairarg_tac >> fs[] >>
+      BasicProvers.every_case_tac >> gvs[GSYM replace_block_def] >>
+      first_x_assum irule >> metis_tac[]) >>
+  rewrite_tac[dft_fn_def,LET_THM] >>
+  CONV_TAC (DEPTH_CONV PairRules.PBETA_CONV) >> simp[]
+QED
+
+val pseudo_insts = ``\is. FILTER (\i. is_pseudo i.inst_opcode) is``;
+val entry_pseudos = ``\bbs. case bbs of [] => [] | b::_ =>
+  ^pseudo_insts b.bb_instructions``;
+
+Triviality dft_block_pseudo_insts:
+  ^pseudo_insts (dft_block order bb).bb_instructions =
+  ^pseudo_insts bb.bb_instructions
+Proof
+  `^pseudo_insts (FILTER (\i. ~is_pseudo i.inst_opcode)
+      (dft_block order bb).bb_instructions) = []` by simp[FILTER_EQ_NIL,MEM_FILTER,EVERY_MEM] >>
+  pop_assum (mp_tac o REWRITE_RULE [dft_block_non_pseudos]) >>
+  simp[dft_block_def,FILTER_APPEND,FILTER_FILTER]
+QED
+
+Triviality pseudo_opcode_membership:
+  is_pseudo op ==>
+  (MEM op (MAP (\i. i.inst_opcode) (^pseudo_insts is)) <=>
+   MEM op (MAP (\i. i.inst_opcode) is))
+Proof
+  simp[MEM_MAP,MEM_FILTER] >> metis_tac[]
+QED
+
+Theorem dft_fn_param_signature_syntax_kept:
+  !f g.
+    dft_fn f = g ==>
+    (IS_SOME (fn_hidden_fmp_param f) <=> IS_SOME (fn_hidden_fmp_param g)) /\
+    (fn_user_param_insts f = [] <=> fn_user_param_insts g = [])
+Proof
+  rpt strip_tac >>
+  `^entry_pseudos (dft_fn f).fn_blocks = ^entry_pseudos f.fn_blocks` by
+    (BETA_TAC >> irule (BETA_RULE (Q.INST [`P` |-> `\bs. ^entry_pseudos bs =
+      ^entry_pseudos f.fn_blocks`] dft_block_list_invariant)) >> simp[] >>
+     rpt gen_tac >> Cases_on `bs` >> simp[lookup_block_def,FIND_thm,replace_block_def] >>
+     Cases_on `h.bb_label = lbl` >> simp[BETA_RULE dft_block_pseudo_insts] >>
+     strip_tac >> gvs[]) >>
+  qpat_x_assum `dft_fn f = g` (SUBST_ALL_TAC o SYM) >>
+  Cases_on `f.fn_blocks` >> Cases_on `(dft_fn f).fn_blocks` >>
+  gvs[fn_hidden_fmp_param_def,fn_user_param_insts_def,fn_entry_insts_def,entry_block_def,
+      fmp_find_opcode,user_param_filter_empty] >>
+  metis_tac[MAP,MEM,SIMP_RULE (srw_ss()) [is_pseudo_def]
+    (Q.INST [`op` |-> `PARAM`] pseudo_opcode_membership),
+    SIMP_RULE (srw_ss()) [is_pseudo_def]
+    (Q.INST [`op` |-> `FMP_PARAM`] pseudo_opcode_membership)]
+QED
+
+Triviality wf_block_returns_last:
+  bb_well_formed bb ==>
+  ^block_returns bb = ^return_shapes [LAST bb.bb_instructions]
+Proof
+  strip_tac >> drule bb_well_formed_front_nonterminators >> strip_tac >>
+  `!op. is_raw_return_opcode op ==> is_terminator op` by
+    (rw[is_raw_return_opcode_def] >> simp[is_terminator_def]) >>
+  `FILTER (\i. is_raw_return_opcode i.inst_opcode) (FRONT bb.bb_instructions) = []`
+    by (fs[FILTER_EQ_NIL,EVERY_MEM] >> metis_tac[]) >>
+  `bb.bb_instructions <> []` by fs[bb_well_formed_def] >>
+  BETA_TAC >> CONV_TAC (LAND_CONV (ONCE_REWRITE_CONV
+    [GSYM (MATCH_MP APPEND_FRONT_LAST (ASSUME ``bb.bb_instructions <> []``))])) >>
+  PURE_REWRITE_TAC[FILTER_APPEND] >> simp[]
+QED
+
+val dft_block_good = ``\bb. bb_well_formed bb /\ EVERY inst_wf bb.bb_instructions /\
+  ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions)``;
+
+Triviality dft_replace_returns:
+  lookup_block lbl bs = SOME bb /\ ALL_DISTINCT (MAP (\b. b.bb_label) bs) /\
+  EVERY ^dft_block_good bs ==>
+  ALL_DISTINCT (MAP (\b. b.bb_label) (replace_block lbl (dft_block order bb) bs)) /\
+  EVERY ^dft_block_good (replace_block lbl (dft_block order bb) bs) /\
+  FLAT (MAP ^block_returns (replace_block lbl (dft_block order bb) bs)) =
+  FLAT (MAP ^block_returns bs)
+Proof
+  strip_tac >> imp_res_tac venomExecPropsTheory.lookup_block_MEM >>
+  imp_res_tac venomExecPropsTheory.lookup_block_label >>
+  `^dft_block_good bb` by
+    (qpat_assum `EVERY _ bs` (mp_tac o Q.SPEC `bb` o REWRITE_RULE [EVERY_MEM]) >>
+     simp[EVERY_MEM]) >>
+  `^dft_block_good (dft_block order bb)` by
+    (simp[] >> metis_tac[dft_block_bb_well_formed,dft_block_inst_wf,dft_block_distinct_ids]) >>
+  `(dft_block order bb).bb_label = lbl` by simp[dft_block_def] >>
+  fs[] >> conj_tac >- (irule EVERY_replace_block_covered >> simp[]) >>
+  irule FLAT_MAP_replace_block_unique >> simp[] >> qexists_tac `bb` >>
+  simp[BETA_RULE wf_block_returns_last] >> metis_tac[dft_block_last]
+QED
+
+Theorem dft_fn_return_signature_syntax_kept:
+  !f g.
+    dft_fn f = g /\ wf_function f /\ fn_inst_wf f ==>
+    MAP (\i. (i.inst_opcode, LENGTH i.inst_operands)) (fn_return_insts f) =
+    MAP (\i. (i.inst_opcode, LENGTH i.inst_operands)) (fn_return_insts g)
+Proof
+  rpt strip_tac >>
+  `ALL_DISTINCT (MAP (\b. b.bb_label) f.fn_blocks) /\ EVERY ^dft_block_good f.fn_blocks` by
+    (conj_tac >- fs[wf_function_def,fn_labels_def] >>
+     simp[EVERY_MEM] >> rpt strip_tac
+     >- fs[wf_function_def] >- metis_tac[fn_inst_wf_def] >>
+     irule wf_fn_block_inst_ids_distinct >> metis_tac[]) >>
+  `FLAT (MAP ^block_returns (dft_fn f).fn_blocks) = ^fn_returns f` by
+    (mp_tac (BETA_RULE (Q.INST [`P` |-> `\bs.
+      ALL_DISTINCT (MAP (\b. b.bb_label) bs) /\ EVERY ^dft_block_good bs /\
+      FLAT (MAP ^block_returns bs) = ^fn_returns f`] dft_block_list_invariant)) >>
+     simp[] >> metis_tac[BETA_RULE dft_replace_returns]) >>
+  gvs[fn_return_insts_def,FILTER_FLAT,MAP_FLAT,MAP_MAP_o,combinTheory.o_DEF]
+QED
+
 Theorem cfg_norm_function_supply_param_signature_syntax_kept:
   !s f g relabels s'.
     cfg_norm_function_supply s f = SOME (g,relabels,s') ==>
@@ -119,10 +233,6 @@ Proof
        user_param_filter_empty]
 QED
 
-val return_shapes = ``\is. MAP (\i. (i.inst_opcode,LENGTH i.inst_operands))
-  (FILTER (\i. is_raw_return_opcode i.inst_opcode) is)``;
-val block_returns = ``\bb. ^return_shapes bb.bb_instructions``;
-val fn_returns = ``\f. FLAT (MAP ^block_returns f.fn_blocks)``;
 val label_supply = ``\s f. ALL_DISTINCT (fn_labels f) /\
   EVERY (\l. MEM l s.irs_used_labels) (fn_labels f)``;
 
