@@ -555,7 +555,37 @@ Theorem scfg_stage_src_inv_o2:
   ^scfg_root_in /\ ^frames_back /\ pulls_back F vs vs C C' scfg_run_frame ==>
   src_inv_of F o2_ptr_ok D C' vs
 Proof
-  cheat
+  disch_then (fn hyps =>
+    let
+      val root = CONJUNCT1 hyps
+      val (frames, pullback) = CONJ_PAIR (CONJUNCT2 hyps)
+      val rooted_frames = CONJ root frames
+      val rooted_pullback = CONJ root pullback
+    in
+      strip_assume_tac root >>
+      assume_tac rooted_frames >>
+      strip_assume_tac (MATCH_MP scfg_stage_src_static_o2 root) >>
+      assume_tac (MATCH_MP scfg_run_ptr_leg rooted_pullback) >>
+      assume_tac (MATCH_MP scfg_run_taint_leg rooted_frames) >>
+      strip_assume_tac (MATCH_MP scfg_run_mem_leg rooted_pullback)
+    end) >>
+  `C'.ctx_global_reserved = C.ctx_global_reserved` by fs[ctx_pass_stage_def] >>
+  `reserved_intervals_wf C'.ctx_global_reserved` by fs[src_inv_of_def] >>
+  `taint_within F D C vs` by fs[src_inv_of_def] >>
+  simp[src_inv_of_def, taint_within_def] >>
+  conj_tac >- qpat_x_assum `^taint_frames` ACCEPT_TAC >>
+  rpt gen_tac >> disch_then assume_tac >>
+  qpat_x_assum `^scfg_root_in /\ ^frames_back`
+    (fn hyps => qpat_x_assum `final_taint F vs C' _ _ _`
+      (strip_assume_tac o MATCH_MP scfg_run_final_taint_back o
+       CONJ (CONJUNCT1 hyps) o CONJ (CONJUNCT2 hyps))) >>
+  qpat_x_assum `taint_within F D C vs`
+    (assume_tac o CONJUNCT2 o REWRITE_RULE [taint_within_def]) >>
+  qpat_x_assum `!s_h tn R. final_taint F vs C s_h tn R ==> _` drule >>
+  qpat_x_assum `scfg_data_agree _ _`
+    (strip_assume_tac o MATCH_MP o1FrameLockstepTheory.execution_frame_fields o
+     CONJUNCT1 o REWRITE_RULE [scfg_data_agree_def]) >>
+  simp[]
 QED
 
 (* The function-pair premise of prefix_in_of_fn_events, in the form of
