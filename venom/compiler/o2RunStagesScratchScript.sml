@@ -7555,7 +7555,12 @@ QED
 Theorem ao_taint_within:
   ^(mk_imp (fst (dest_imp ao_run_stage_term), ``taint_within F D C' vs``))
 Proof
-  cheat
+  strip_tac >>
+  mp_tac ao_taint_observations >> impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  mp_tac (Q.INST [`vs'` |-> `vs`]
+    o1ContractLowerDloadTaintTheory.taint_within_observation_transport) >>
+  impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE fs[src_inv_of_def])) >>
+  simp[]
 QED
 
 Theorem ao_run_stage_src_inv:
