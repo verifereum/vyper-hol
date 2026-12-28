@@ -13,7 +13,7 @@ Overload chain_run_source[local] = ``\N C a b bb s r.
   (?x. bb.bb_label = a.bb_label /\ exec_block N C bb s = OK x /\
        ~x.vs_halted /\ x.vs_current_bb = b.bb_label /\ run_block N C b x = r)``
 
-Triviality chain_segment_instruction:
+Theorem chain_segment_instruction:
   lookup_block a.bb_label f.fn_blocks = SOME a /\
   lookup_block b.bb_label f.fn_blocks = SOME b /\
   a.bb_label <> b.bb_label /\ b.bb_instructions <> [] /\
