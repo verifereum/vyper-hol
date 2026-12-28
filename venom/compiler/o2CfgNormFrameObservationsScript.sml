@@ -7,7 +7,7 @@ Ancestors
   unitMemInv unitTransformDefs venomExecProofs venomFnInstsProofs venomInst
   stateFrame list rich_list
 
-Theorem o2_frame_no_ranges[local]:
+Theorem o2_frame_no_ranges:
   MEM i.inst_opcode [PHI; JMP; JNZ; DJMP; ASSIGN; INVOKE] ==>
   inst_mem_ranges i t = []
 Proof
