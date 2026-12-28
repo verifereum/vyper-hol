@@ -18,7 +18,7 @@ Ancestors
   ctxLookupAgreeHelpers
   o2FnRowCheck o2RunGasPrefixScratch[qualified]
   o2ScfgGasEventsScratch[qualified] o2WalkSimplifyCfg[qualified]
-  irSupply venomFnInstsProofs
+  irSupply venomFnInstsProofs o2CfgNormFrameObservations[qualified]
 Libs o2RunStageTermsLib
 
 val scfg_root_in = fst (dest_imp o2RunStageTermsLib.scfg_run_stage_term);
@@ -678,13 +678,128 @@ Proof
   cheat
 QED
 
+Triviality scfg_mem_frame_bound:
+  scfg_run_frame stk (PG : (num # num) option list) (G : (string, num # num) fmap)
+    tn f i s stk' PG' G' tn' f' i' t ==>
+  alloc_bound_ok s t
+Proof
+  simp[scfg_run_frame_def] >> strip_tac
+  >- (
+    fs[scfg_run_pair_def] >>
+    `execution_frame t = execution_frame s` by fs[scfg_data_agree_def] >>
+    drule o1FrameLockstepTheory.execution_frame_fields >> strip_tac >>
+    simp[alloc_bound_ok_def] >> metis_tac[scfg_data_agree_allocas]) >>
+  metis_tac[scfg_run_partner_ptr_state_alloc_bound]
+QED
+
+Triviality scfg_mem_changed:
+  MEM j.inst_opcode [JMP; JNZ; DJMP; ASSIGN] /\ alloc_bound_ok s t ==>
+  (raw_mem_ok C f i s ==> raw_mem_ok C' f' j t) /\
+  (dload_offset_ok C f i s ==> dload_offset_ok C' f' j t)
+Proof
+  strip_tac >>
+  `inst_mem_ranges j t = []` by
+    (irule o2CfgNormFrameObservationsTheory.o2_frame_no_ranges >> fs[]) >>
+  `inst_mem_below_frontiers j t` by
+    fs[unitMemInvTheory.inst_mem_ranges_def, inst_mem_below_frontiers_def] >>
+  `j.inst_opcode <> DALLOCA /\ j.inst_opcode <> DLOAD /\
+    j.inst_opcode <> DLOADBYTES` by fs[] >>
+  fs[alloc_bound_ok_def] >>
+  simp[unitMemInvTheory.raw_mem_ok_def, inst_mem_ok_in_fn_def, dalloca_no_wrap_def,
+       lowerDloadDefsTheory.dload_offset_ok_def] >>
+  decide_tac
+QED
+
+Triviality scfg_mem_frame_transfer:
+  o1_ctx_shape_at ShapeO2 C /\ frame_reachable F vs C stk PG G tn f i s /\
+  scfg_run_frame stk PG G tn f i s stk' PG' G' tn' f' j t ==>
+  (raw_mem_ok C f i s ==> raw_mem_ok C' f' j t) /\
+  (dload_offset_ok C f i s ==> dload_offset_ok C' f' j t)
+Proof
+  strip_tac >>
+  drule scfg_mem_frame_bound >> strip_tac >>
+  qpat_x_assum `scfg_run_frame _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [scfg_run_frame_def])
+  >- (
+    fs[scfg_run_pair_def] >>
+    qpat_x_assum `scfg_inst_agree _ _`
+      (strip_assume_tac o REWRITE_RULE [scfg_inst_agree_def])
+    >- (
+      `MEM f C.ctx_functions` by metis_tac[scfg_frame_reachable_functions] >>
+      `active_inst f i s` by metis_tac[scfg_frame_reachable_active] >>
+      `fn_inst_wf f /\ no_dret f` by
+        fs[o1_ctx_shape_at_def, o1_fn_shape_at_def, EVERY_MEM] >>
+      `inst_wf i` by metis_tac[simplifyCfgSimToolsTheory.active_inst_wf] >>
+      `i.inst_opcode <> DRET` by
+        metis_tac[contextActiveInstPropsTheory.active_inst_mem_fn_insts,
+                  dretDesugarDefsTheory.no_dret_def] >>
+      `execution_frame (s with vs_gas_readings := []) =
+       execution_frame (t with vs_gas_readings := [])` by
+        fs[scfg_data_agree_def, stateFrameTheory.execution_frame_def,
+           venom_state_component_equality] >>
+      gvs[] >>
+      irule (SIMP_RULE (srw_ss()) [combinTheory.I_THM]
+        (Q.INST [`f` |-> `I`] o2RunAssignElimCarryTheory.keep2_mem_map)) >>
+      simp[] >> metis_tac[scfg_data_agree_eval_operand]) >>
+    irule scfg_mem_changed >> fs[]) >>
+  fs[scfg_run_partner_def] >>
+  irule scfg_mem_changed >> simp[]
+QED
+
 (* src_inv_of F's three memory rows at C'. *)
 Theorem scfg_run_mem_leg:
   ^scfg_root_in /\ pulls_back F vs vs C C' scfg_run_frame ==>
   mem_inv raw_mem_ok C' vs /\ mem_inv dload_offset_ok C' vs /\
   mem_inv dload_headroom_ok C' vs
 Proof
-  cheat
+  strip_tac >> rename1 `MEM row [0;6;12;22:num]` >>
+  `mem_inv raw_mem_ok C vs /\ mem_inv dload_offset_ok C vs /\
+   mem_inv dload_headroom_ok C vs /\ EVERY wf_function C.ctx_functions` by
+    fs[src_inv_of_def, o1_ctx_shape_at_def, o1_fn_shape_at_def, EVERY_MEM] >>
+  `o1_ctx_shape_at ShapeO2 C'` by metis_tac[scfg_stage_ctx_shape] >>
+  `?name fn lbl. C'.ctx_entry = SOME name /\
+    lookup_function name C'.ctx_functions = SOME fn /\ fn_entry_label fn = SOME lbl` by (
+    qpat_assum `mem_inv raw_mem_ok C vs`
+      (strip_assume_tac o REWRITE_RULE [unitMemInvTheory.mem_inv_raw_reachable]) >>
+    drule_all concretizeStageLookupTheory.ctx_pass_stage_lookup >> strip_tac >>
+    `MEM fn' C'.ctx_functions` by metis_tac[lookup_function_MEM] >>
+    `fn_entry_label fn' = SOME fn'.fn_name` by
+      fs[o1_ctx_shape_at_def, o1_fn_shape_at_def, EVERY_MEM, fn_shape_ok_at_def] >>
+    qexistsl [`name`,`fn'`,`fn'.fn_name`] >> fs[ctx_pass_stage_def]) >>
+  `!fn' j t. raw_reachable vs C' fn' j t ==>
+    ?fn i s. raw_reachable vs C fn i s /\
+      pullback_mem_pair vs C scfg_run_frame fn i s fn' j t` by (
+    rpt gen_tac >> strip_tac >>
+    mp_tac (Q.INST [`B` |-> `scfg_run_frame`, `vs'` |-> `vs`]
+      o2RunAssignElimCarryTheory.pullback_mem_coverage) >>
+    impl_tac >- (simp[] >> metis_tac[scfg_mem_frame_bound]) >>
+    disch_then ACCEPT_TAC) >>
+  drule o1ContractSimplifyCfgTheory.simplify_cfg_stage_functions >> strip_tac >>
+  `ctx_dload_count C' <= ctx_dload_count C` by
+    metis_tac[o1ContractSimplifyCfgSrcHeadroomTheory.simplify_cfg_ctx_dload_count_le] >>
+  `ctx_has_dalloca C' ==> ctx_has_dalloca C` by (
+    Cases_on `ctx_has_dalloca C` >> simp[] >>
+    drule scfg_simplify_cfg_no_dalloca >> simp[ctx_has_dalloca_def]) >>
+  `!src i s tgt j t. pullback_mem_pair vs C scfg_run_frame src i s tgt j t ==>
+    (raw_mem_ok C src i s ==> raw_mem_ok C' tgt j t) /\
+    (dload_offset_ok C src i s ==> dload_offset_ok C' tgt j t) /\
+    (dload_headroom_ok C src i s ==> dload_headroom_ok C' tgt j t)` by (
+    rpt gen_tac >> simp[o2RunAssignElimTheory.pullback_mem_pair_def] >> strip_tac
+    >- (
+      `alloc_bound_ok s t` by metis_tac[scfg_mem_frame_bound] >>
+      `(raw_mem_ok C src i s ==> raw_mem_ok C' tgt j t) /\
+       (dload_offset_ok C src i s ==> dload_offset_ok C' tgt j t)` by
+         metis_tac[scfg_mem_frame_transfer] >>
+      simp[] >> strip_tac >> fs[alloc_bound_ok_def] >>
+      metis_tac[o2RunAssignElimCarryTheory.dload_headroom_transport]) >>
+    metis_tac[o2RunAssignElimCarryTheory.decode_prefix_mem_carry]) >>
+  rpt conj_tac
+  >- (irule (Q.INST [`M` |-> `raw_mem_ok`, `R` |-> `pullback_mem_pair vs C scfg_run_frame`,
+       `ctx` |-> `C`, `vs` |-> `vs`] unitMemInvTheory.mem_inv_transport) >> simp[] >> metis_tac[])
+  >- (irule (Q.INST [`M` |-> `dload_offset_ok`, `R` |-> `pullback_mem_pair vs C scfg_run_frame`,
+       `ctx` |-> `C`, `vs` |-> `vs`] unitMemInvTheory.mem_inv_transport) >> simp[] >> metis_tac[]) >>
+  irule (Q.INST [`M` |-> `dload_headroom_ok`, `R` |-> `pullback_mem_pair vs C scfg_run_frame`,
+       `ctx` |-> `C`, `vs` |-> `vs`] unitMemInvTheory.mem_inv_transport) >> simp[] >> metis_tac[]
 QED
 
 (* The run stage's invariant at C', assembled from the legs. *)
