@@ -1119,25 +1119,26 @@ Proof
 QED
 
 Theorem cfg_norm_round_supply_entry_opcodes[local]:
-  supply_o1_inv ctx s fn /\ cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
+  wf_function fn /\ ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\ cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
   MAP (\i. i.inst_opcode) (fn_entry_insts fn') =
   MAP (\i. i.inst_opcode) (fn_entry_insts fn)
 Proof
   strip_tac >>
   `RTC cfg_norm_split_step (s,fn) (s',fn')` by
-    metis_tac[cfg_norm_round_supply_cases, supply_o1_inv_projections] >>
-  mp_tac (Q.INST [`P` |-> `\t g. supply_o1_inv ctx t g /\
+    metis_tac[cfg_norm_round_supply_cases] >>
+  mp_tac (Q.INST [`P` |-> `\t g. wf_function g /\
+    ir_supply_covers_fn t g /\ ir_supply_inst_ok t /\
     MAP (\i. i.inst_opcode) (fn_entry_insts g) =
     MAP (\i. i.inst_opcode) (fn_entry_insts fn)`] cfg_norm_split_steps_invariant) >>
   BETA_TAC >> impl_tac
   >- (rpt strip_tac >>
-      drule_all insert_split_supply_o1_inv >>
-      metis_tac[insert_split_supply_entry_opcodes, supply_o1_inv_projections]) >>
+      metis_tac[insert_split_supply_wf_function,
+                insert_split_supply_ir_covered, insert_split_supply_entry_opcodes]) >>
   disch_then (qspecl_then [`s`,`fn`,`s'`,`fn'`] mp_tac) >> simp[]
 QED
 
 Theorem cfg_norm_iter_supply_entry_opcodes[local]:
-  !n s fn fn' s' rels. supply_o1_inv ctx s fn /\
+  !n s fn fn' s' rels. wf_function fn /\ ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
     cfg_norm_iter_supply n s fn = SOME (fn',rels,s') ==>
     MAP (\i. i.inst_opcode) (fn_entry_insts fn') =
     MAP (\i. i.inst_opcode) (fn_entry_insts fn)
@@ -1148,7 +1149,13 @@ Proof
   >- gvs[cfg_norm_iter_supply_def] >>
   PairCases_on `x` >>
   rename1 `cfg_norm_round_supply s fn = SOME (mid,changed,round_rels,s1)` >>
-  `supply_o1_inv ctx s1 mid` by metis_tac[cfg_norm_round_supply_o1_inv] >>
+  `wf_function mid /\ ir_supply_covers_fn s1 mid /\ ir_supply_inst_ok s1` by
+    (mp_tac (Q.INST [`P` |-> `\t g. wf_function g /\
+        ir_supply_covers_fn t g /\ ir_supply_inst_ok t`] cfg_norm_split_steps_invariant) >>
+     BETA_TAC >> impl_tac
+     >- metis_tac[insert_split_supply_wf_function, insert_split_supply_ir_covered] >>
+     disch_then (qspecl_then [`s`,`fn`,`s1`,`mid`] mp_tac) >>
+     metis_tac[cfg_norm_round_supply_cases]) >>
   drule_all_then assume_tac cfg_norm_round_supply_entry_opcodes >>
   Cases_on `changed`
   >- (gvs[cfg_norm_iter_supply_def, AllCaseEqs()] >> metis_tac[]) >>
@@ -1160,21 +1167,18 @@ QED
    changes only terminator labels and PHI operands, so the head block
    keeps its opcode sequence. *)
 Theorem cfg_norm_function_supply_user_param_count:
-  supply_o1_inv ctx s fn /\ cfg_norm_function_supply s fn = SOME (fn',rels,s') ==>
+  wf_function fn /\ ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\ cfg_norm_function_supply s fn = SOME (fn',rels,s') ==>
   LENGTH (fn_user_param_insts fn') = LENGTH (fn_user_param_insts fn)
 Proof
   strip_tac >>
-  `supply_o1_inv ctx s' fn'` by
-    metis_tac[cfg_norm_function_supply_o1_inv] >>
-  `fn.fn_blocks <> [] /\ fn'.fn_blocks <> []` by
-    gvs[supply_o1_inv_def, o1_fn_shape_def, wf_function_def, fn_has_entry_def] >>
-  irule fn_user_param_count_entry_ops >> simp[] >>
   `MAP (\i. i.inst_opcode) (fn_entry_insts fn') =
    MAP (\i. i.inst_opcode) (fn_entry_insts fn)` by
     (gvs[cfg_norm_function_supply_def] >>
      metis_tac[cfg_norm_iter_supply_entry_opcodes]) >>
-  gvs[callLayoutDefsTheory.fn_entry_insts_def, entry_block_def,
-      listTheory.NULL_EQ]
+  `!l. LENGTH (FILTER (\i. i.inst_opcode = PARAM) l) =
+       LENGTH (FILTER (\op. op = PARAM) (MAP (\i. i.inst_opcode) l))` by
+    (Induct >> rw[]) >>
+  simp[callLayoutDefsTheory.fn_user_param_insts_def]
 QED
 
 Theorem cfg_norm_step_contract:
