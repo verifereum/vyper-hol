@@ -191,12 +191,11 @@ QED
 (* ===== The rows ===== *)
 
 Theorem make_ssa_step_user_param_count:
-  make_ssa_current_fn s fn = (fn',s') /\ o1_fn_shape ctx fn ==>
+  make_ssa_current_fn s fn = (fn',s') /\
+  wf_function fn /\ first_block_no_preds fn /\ first_block_no_phi fn ==>
   LENGTH (fn_user_param_insts fn') = LENGTH (fn_user_param_insts fn)
 Proof
   strip_tac >>
-  `wf_function fn /\ first_block_no_preds fn /\ first_block_no_phi fn` by
-    gvs[o1_fn_shape_def] >>
   `ALL_DISTINCT (fn_labels fn)` by gvs[wf_function_def] >>
   `?b0 rest. fn.fn_blocks = b0::rest` by
     (Cases_on `fn.fn_blocks` >> gvs[wf_function_def, fn_has_entry_def]) >>
