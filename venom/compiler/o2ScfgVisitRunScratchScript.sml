@@ -16,7 +16,7 @@ Libs o2RunStageTermsLib
 
 (* scfg_run_stage's antecedent, at the rows with PHIs; its last conjunct is
    the no-DJMP fact at 6 and 12. *)
-val scfg_in = mk_conj (``MEM j [6; 12; 22:num]``,
+val scfg_in = mk_conj (``MEM j [0; 6; 12; 22:num]``,
   fst (dest_imp (o2RunStageTermsLib.scfg_run_stage_term)));
 
 (* ===== F1: the visit pair ===== *)

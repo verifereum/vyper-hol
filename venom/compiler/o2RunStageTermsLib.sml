@@ -53,7 +53,7 @@ val ao_run_stage_term =
         ``C:venom_context`` ``C':venom_context``);
 
 fun scfg_no_djmp j C = ``
-  MEM ^j [6; 12] ==>
+  MEM ^j [0; 6; 12] ==>
   !fn bb. MEM fn ^C.ctx_functions /\ MEM bb fn.fn_blocks /\
           bb.bb_instructions <> [] ==>
           (LAST bb.bb_instructions).inst_opcode <> DJMP``;

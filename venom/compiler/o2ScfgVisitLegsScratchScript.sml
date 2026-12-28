@@ -22,7 +22,7 @@ Libs o2RunStageTermsLib
 
 val scfg_root_in = fst (dest_imp o2RunStageTermsLib.scfg_run_stage_term);
 
-val scfg_in = mk_conj (``MEM j [6; 12; 22:num]``, scfg_root_in);
+val scfg_in = mk_conj (``MEM j [0; 6; 12; 22:num]``, scfg_root_in);
 
 fun visits fuel X f s = ``frame_visits [] (trace_function ^fuel ^X ^f ^s)``;
 
@@ -368,14 +368,6 @@ QED
 
 (* The row without PHIs: both frame hypotheses the late legs take, from the
    run stage's own antecedent at position 0. *)
-Theorem scfg_run_row0_frames:
-  ^(mk_conj (``j = 0n``,
-      fst (dest_imp (o2RunStageTermsLib.scfg_run_stage_term)))) ==>
-  ^frames_back /\ pulls_back F vs vs C C' scfg_run_frame
-Proof
-  cheat
-QED
-
 (* Admitted, by statement only; the supplier's proof is the glue from the visit
    simulation to a plainly reachable source frame in scfg_run_frame, then one
    citation of this text. *)
