@@ -1880,7 +1880,8 @@ Theorem o2_pre_inline_dalloca_sizes_upto:
 Proof
   rpt gen_tac >> strip_tac >>
   `o1_ctx_shape unit.cu_context` by
-    metis_tac[lowered_source_unit_ok, o1_source_unit_ok_ctx_shape] >>
+    (drule_all_then strip_assume_tac lowered_source_unit_ok >>
+     drule_all_then ACCEPT_TAC o1_source_unit_ok_ctx_shape) >>
   `ALL_DISTINCT (unit_label_namespace unit)` by
     fs[venomCompilerWfTheory.unit_wf_def, unit_labels_wf_namespace] >>
   `run_mapped_functions rp [CFP_Simple VP_SimplifyCFG] unit (init_ir_supply unit) =
@@ -1965,7 +1966,8 @@ Theorem o2_pre_inline_safe_upto:
 Proof
   rpt gen_tac >> strip_tac >>
   `o1_ctx_shape unit.cu_context` by
-    metis_tac[lowered_source_unit_ok, o1_source_unit_ok_ctx_shape] >>
+    (drule_all_then strip_assume_tac lowered_source_unit_ok >>
+     drule_all_then ACCEPT_TAC o1_source_unit_ok_ctx_shape) >>
   `ALL_DISTINCT (unit_label_namespace unit)` by
     fs[venomCompilerWfTheory.unit_wf_def, unit_labels_wf_namespace] >>
   `run_mapped_functions rp [CFP_Simple VP_SimplifyCFG] unit (init_ir_supply unit) =

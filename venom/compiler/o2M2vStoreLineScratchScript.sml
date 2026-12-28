@@ -3,8 +3,10 @@
    Statements only. *)
 Theory o2M2vStoreLineScratch
 Ancestors
-  pair mem2varDefs sccpDefs memLocDefs venomWf callLayoutDefs
+  pair list arithmetic venomInst mem2varDefs sccpDefs memLocDefs venomWf callLayoutDefs
   invokeCopyFwdCommonDefs readonlyMemoryArgsDefs
+  mem2varReach dfgAnalysisProps venomFnInstsProofs venomWfProps
+  venomExecProofs lowerDloadDescriptorObservation
 
 (* ===== The store line ===== *)
 
@@ -390,6 +392,118 @@ End
 
 (* ===== Statements ===== *)
 
+Triviality m2v_link_write_member:
+  m2v_can_promote_alloca ao (dfg_get_uses (dfg_build_function fn) ao) ==>
+  !v. m2v_write_member 8 fn ao v ==> v = ao
+Proof
+  strip_tac >> ho_match_mp_tac m2v_write_member_ind >>
+  rpt conj_tac >> rpt strip_tac >> gvs[] >>
+  `m2v_is_pointer_use ao i` by (irule m2v_root_use >> simp[] >> metis_tac[]) >>
+  gvs[m2v_is_pointer_use_def]
+QED
+
+Triviality m2v_link_line_write:
+  m2v_can_promote_alloca ao (dfg_get_uses (dfg_build_function fn) ao) /\
+  MEM i (fn_insts fn) /\ m2v_line_write 8 fn ao i ==>
+  i.inst_opcode = MSTORE /\ MEM (Var ao) i.inst_operands
+Proof
+  rw[m2v_line_write_def] >>
+  `w = ao` by metis_tac[m2v_link_write_member] >> gvs[] >>
+  `MEM (Var ao) i.inst_operands` by metis_tac[ld_descriptor_offset_operand] >>
+  `m2v_is_pointer_use ao i` by metis_tac[m2v_root_use] >>
+  fs[m2v_is_pointer_use_def] >>
+  gvs[mem_write_ops_def]
+QED
+
+Triviality m2v_link_use_address:
+  fn_inst_wf fn /\
+  m2v_can_promote_alloca ao (dfg_get_uses (dfg_build_function fn) ao) /\
+  MEM i (fn_insts fn) /\ MEM (Var ao) i.inst_operands ==>
+  ?rest. i.inst_operands = Var ao :: rest
+Proof
+  strip_tac >>
+  `m2v_is_pointer_use ao i` by metis_tac[m2v_root_use] >>
+  Cases_on `i.inst_opcode = MLOAD`
+  >- (`inst_wf i` by
+        (fs[fn_inst_wf_compute, EVERY_MEM] >> metis_tac[fn_insts_mem_block]) >>
+      fs[inst_wf_def,LENGTH_EQ_NUM_compute] >> gvs[]) >>
+  fs[m2v_is_pointer_use_def] >>
+  Cases_on `i.inst_operands` >> gvs[] >>
+  Cases_on `t` >> gvs[] >> Cases_on `t'` >> gvs[]
+QED
+
+Triviality m2v_link_guard:
+  m2v_can_promote_alloca ao (dfg_get_uses (dfg_build_function fn) ao) ==>
+  ?st x. MEM st (fn_insts fn) /\ st.inst_opcode = MSTORE /\
+         st.inst_operands = [Var ao; x]
+Proof
+  strip_tac >>
+  `?st. MEM st (dfg_get_uses (dfg_build_function fn) ao) /\
+        st.inst_opcode = MSTORE` by (gvs[m2v_can_promote_alloca_def,EXISTS_MEM] >> metis_tac[]) >>
+  `MEM st (fn_insts fn) /\ MEM (Var ao) st.inst_operands` by
+    metis_tac[dfg_build_function_uses_sound,MEM_operand_vars_eq_Var] >>
+  `m2v_is_pointer_use ao st` by metis_tac[m2v_root_use] >>
+  fs[m2v_is_pointer_use_def] >>
+  Cases_on `st.inst_operands` >> gvs[] >>
+  Cases_on `t` >> gvs[] >> Cases_on `t'` >> gvs[] >> metis_tac[]
+QED
+
+Triviality m2v_link_alloc_path:
+  ssa_form fn /\ MEM ab fn.fn_blocks /\ MEM a ab.bb_instructions /\
+  a.inst_outputs = [ao] /\
+  MEM bb fn.fn_blocks /\ MEM load bb.bb_instructions /\
+  def_on_all_paths fn bb (SOME load) ao /\
+  is_fn_path fn path /\ path <> [] /\
+  (?entry. fn_entry_label fn = SOME entry /\ HD path = entry) /\
+  LAST path = bb.bb_label ==>
+  ?j p. j < LENGTH bb.bb_instructions /\ EL j bb.bb_instructions = load /\
+        fn_path_inst_before fn path j p a
+Proof
+  strip_tac >>
+  qpat_x_assum `def_on_all_paths _ _ _ _` (mp_tac o REWRITE_RULE[def_on_all_paths_def]) >>
+  disch_then (qspec_then `path` mp_tac) >> simp[] >>
+  strip_tac
+  >- (`def_inst = a` by metis_tac[ssa_form_output_unique,MEM] >>
+      gvs[] >>
+      `?j. j < LENGTH bb.bb_instructions /\ EL j bb.bb_instructions = load` by metis_tac[MEM_EL] >>
+      `?i. i < LENGTH def_bb.bb_instructions /\ EL i def_bb.bb_instructions = a` by metis_tac[MEM_EL] >>
+      qexistsl_tac [`j`,`(k,i)`] >>
+      simp[fn_path_inst_before_def] >> metis_tac[]) >>
+  `EL i bb.bb_instructions = a` by metis_tac[ssa_form_output_unique,EL_MEM,MEM] >>
+  qexistsl_tac [`j`,`(LENGTH path - 1,i)`] >>
+  simp[fn_path_inst_before_def] >>
+  `LAST path = EL (LENGTH path - 1) path` by metis_tac[LAST_EL,PRE_SUB1] >>
+  `0 < LENGTH path` by (Cases_on `path` >> fs[]) >>
+  metis_tac[]
+QED
+
+Triviality m2v_link_write_path:
+  wf_function fn /\
+  m2v_can_promote_alloca ao (dfg_get_uses (dfg_build_function fn) ao) /\
+  MEM bb fn.fn_blocks /\ path <> [] /\ LAST path = bb.bb_label /\
+  j < LENGTH bb.bb_instructions /\ EL j bb.bb_instructions = load /\
+  fn_path_inst_before fn path j (k,i) w /\ m2v_line_write 8 fn ao w ==>
+  (?k wb wi. k < LENGTH path - 1 /\ MEM wb fn.fn_blocks /\
+     wb.bb_label = EL k path /\ MEM wi wb.bb_instructions /\
+     wi.inst_opcode = MSTORE /\ MEM (Var ao) wi.inst_operands) \/
+  (?i. i < LENGTH bb.bb_instructions /\
+     (EL i bb.bb_instructions).inst_opcode = MSTORE /\
+     MEM (Var ao) (EL i bb.bb_instructions).inst_operands /\
+     ?j. i < j /\ j < LENGTH bb.bb_instructions /\ EL j bb.bb_instructions = load)
+Proof
+  strip_tac >>
+  qpat_x_assum `fn_path_inst_before _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE[fn_path_inst_before_def]) >>
+  `MEM w (fn_insts fn)` by metis_tac[MEM_fn_insts,EL_MEM] >>
+  drule_all m2v_link_line_write >> strip_tac >>
+  Cases_on `k < LENGTH path - 1` >- metis_tac[EL_MEM] >>
+  `k = LENGTH path - 1` by decide_tac >>
+  `LAST path = EL k path` by metis_tac[LAST_EL,PRE_SUB1] >>
+  `bb' = bb` by metis_tac[same_label_same_block] >>
+  gvs[] >> disj2_tac >> qexists_tac `i` >> simp[] >>
+  qexists_tac `j` >> simp[]
+QED
+
 (* At Mem2Var's input the line gives the reader's premise.  Each hypothesis
    holds at row 8: wf_function and fn_inst_wf by the step contract's shape,
    wf_ssa by the row. *)
@@ -398,5 +512,37 @@ Theorem m2v_store_line_promotable_wf:
        m2v_store_line 8 fn ==>
        m2v_promotable_wf fn
 Proof
-  cheat (* statement only *)
+  rpt strip_tac >> rw[m2v_promotable_wf_def] >>
+  rename1 `a.inst_outputs = [ao]` >>
+  `?ab. MEM ab fn.fn_blocks /\ MEM a ab.bb_instructions` by metis_tac[fn_insts_mem_block] >>
+  drule_all m2v_link_guard >> strip_tac >>
+  simp[m2v_stores_dominate_loads_def,writes_on_all_paths_def] >>
+  map_every qx_gen_tac [`bb`,`load_inst`] >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  gen_tac >> disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  `MEM load_inst (fn_insts fn)` by metis_tac[MEM_fn_insts] >>
+  drule_all m2v_link_use_address >> strip_tac >>
+  `fn_defs_reach_uses fn` by metis_tac[wf_ssa_defs_reach_uses] >>
+  `load_inst.inst_opcode <> PHI` by (fs[] >> metis_tac[]) >>
+  `def_on_all_paths fn bb (SOME load_inst) ao` by
+    (qpat_x_assum `fn_defs_reach_uses _` (mp_tac o REWRITE_RULE[fn_defs_reach_uses_def]) >>
+     disch_then (qspecl_then [`bb`,`load_inst`] mp_tac) >> simp[]) >>
+  `ssa_form fn` by fs[wf_ssa_def] >>
+  mp_tac (Q.INST [`load` |-> `load_inst`] m2v_link_alloc_path) >> simp[] >> strip_tac >>
+  `m2v_addr_member 8 fn ao ao` by simp[m2v_addr_member_rules] >>
+  qpat_x_assum `m2v_store_line 8 fn` (mp_tac o REWRITE_RULE[m2v_store_line_def]) >>
+  disch_then (qspecl_then [`a`,`ao`] mp_tac) >> simp[] >>
+  impl_tac >- metis_tac[] >>
+  disch_then (qspecl_then [`bb`,`j`,`ao`,`rest`,`path`] mp_tac) >> simp[] >>
+  impl_tac >- metis_tac[] >>
+  strip_tac
+  >- (Cases_on `q` >> rename1 `fn_path_inst_before fn path j (wk,wi) w_inst` >>
+      mp_tac (Q.INST [`load` |-> `load_inst`, `k` |-> `wk`, `i` |-> `wi`,
+                      `w` |-> `w_inst`] m2v_link_write_path) >> simp[CONJ_ASSOC]) >>
+  fs[m2v_add_witness_def] >>
+  `m = ao` by metis_tac[m2v_link_write_member] >> gvs[] >>
+  `MEM i (fn_insts fn)` by metis_tac[MEM_fn_insts] >>
+  `MEM (Var ao) i.inst_operands` by gvs[] >>
+  `m2v_is_pointer_use ao i` by metis_tac[m2v_root_use] >>
+  gvs[m2v_is_pointer_use_def]
 QED
