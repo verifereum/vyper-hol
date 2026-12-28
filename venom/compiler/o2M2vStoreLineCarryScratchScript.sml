@@ -7193,3 +7193,86 @@ Proof
   strip_tac >> DISJ2_TAC >> irule m2v_add_witness_assign_elim_carry >>
   simp[] >> metis_tac[]
 QED
+
+Theorem m2v_addr_at_member_late:
+  5 <= k ==> (m2v_addr_at k fn ao v off <=> m2v_addr_member k fn ao v /\ off = 0w)
+Proof
+  strip_tac >>
+  `!v off. m2v_addr_at k fn ao v off ==>
+           m2v_addr_member k fn ao v /\ off = 0w` by
+    (ho_match_mp_tac m2v_addr_at_ind >> rpt conj_tac >> rpt strip_tac >> gvs[]
+     >- simp[m2v_addr_member_rules]
+     >- metis_tac[cj 2 m2v_addr_member_rules]
+     >- metis_tac[cj 3 m2v_addr_member_rules]) >>
+  `!v. m2v_addr_member k fn ao v ==> m2v_addr_at k fn ao v 0w` by
+    (ho_match_mp_tac m2v_addr_member_ind >> rpt conj_tac >> rpt strip_tac
+     >- simp[m2v_addr_at_rules]
+     >- metis_tac[cj 2 m2v_addr_at_rules]
+     >- metis_tac[cj 3 m2v_addr_at_rules]
+     >> decide_tac) >>
+  metis_tac[]
+QED
+
+Triviality m2v_return_size_map_operands:
+  (!x v. (m x = Var v) <=> x = Var v) /\
+  (!n. m (Lit n) = Lit n) /\
+  (!v rest. opc = RETURN /\ ops = Var v :: rest /\ A v ==>
+            ?n. rest = [Lit n] /\ w2n n <= 32) ==>
+  !v rest. opc = RETURN /\ MAP m ops = Var v :: rest /\ A v ==>
+           ?n. rest = [Lit n] /\ w2n n <= 32
+Proof
+  strip_tac >> Cases_on `ops` >> simp[] >> rpt strip_tac >>
+  `h = Var v` by metis_tac[] >>
+  `?n. t = [Lit n] /\ w2n n <= 32` by metis_tac[] >>
+  gvs[] >> metis_tac[]
+QED
+
+Theorem m2v_return_size_line_simplify_cfg_phi_carry:
+  !fn.
+    wf_function fn /\ first_block_no_preds fn /\
+    m2v_return_size_line 6 fn ==>
+    m2v_return_size_line 7 (simplify_cfg_fn fn)
+Proof
+  gen_tac >> strip_tac >>
+  qabbrev_tac `g = simplify_cfg_fn fn` >>
+  mp_tac (Q.INST [`P` |-> `\i:instruction. F`, `Q` |-> `\i:instruction. F`,
+                  `f` |-> `fn`, `g` |-> `g`] m2v_scfg_iter_observations) >>
+  BETA_TAC >> (impl_tac >- simp[Abbr `g`]) >>
+  disch_then (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac (K ALL_TAC))) >>
+  fs[m2v_return_size_line_def] >> rpt gen_tac >> strip_tac >>
+  `MEM a (fn_insts fn)` by metis_tac[] >>
+  `m2v_addr_member 7 fn ao v` by
+    (fs[m2v_addr_at_member_late] >> metis_tac[]) >>
+  `m2v_addr_at 6 fn ao v 0w` by
+    (simp[m2v_addr_at_member_late] >>
+     mp_tac (Q.INST [`k` |-> `7`, `l` |-> `6`, `fn` |-> `fn`] m2v_addr_member_row) >>
+     simp[] >> metis_tac[]) >>
+  qabbrev_tac `P = \i. !u rs. i.inst_opcode = RETURN /\
+    i.inst_operands = Var u :: rs /\ m2v_addr_at 6 fn ao u 0w ==>
+    ?n. rs = [Lit n] /\ w2n n <= 32` >>
+  `EVERY P (fn_insts fn)` by (simp[Abbr `P`, EVERY_MEM] >> metis_tac[]) >>
+  `EVERY P (fn_insts g)` by
+    (mp_tac (Q.INST [`P` |-> `P`, `f` |-> `fn`] simplify_cfg_fn_with_labels_every) >>
+     impl_tac >- (asm_rewrite_tac[] >> rpt conj_tac
+       >- (rpt gen_tac >> strip_tac >> Cases_on `i.inst_opcode = PHI`
+           >- (simp[fix_phi_inst_def, Abbr `P`] >> rpt CASE_TAC >> simp[]) >>
+           simp[fix_phi_inst_def])
+       >- (rpt gen_tac >> simp[Abbr `P`, subst_label_inst_def] >> strip_tac >>
+           match_mp_tac (BETA_RULE (Q.INST [`A` |-> `\u. m2v_addr_at 6 fn ao u 0w`]
+             m2v_return_size_map_operands)) >> simp[subst_label_op_def] >>
+           Cases >> simp[subst_label_op_def] >> CASE_TAC >> simp[])
+       >- (rpt gen_tac >> strip_tac >> Cases_on `i.inst_opcode = PHI`
+           >- (simp[update_phi_bypass_def, Abbr `P`] >> CASE_TAC >> simp[]) >>
+           simp[update_phi_bypass_def])
+       >- (gen_tac >> strip_tac >> Cases_on `canon_jnz_inst i = i` >> simp[] >>
+           drule simplifyCfgShapeTheory.canon_jnz_inst_changed >> strip_tac >>
+           simp[Abbr `P`]) >>
+       rpt gen_tac >> strip_tac >> Cases_on `is_block_label_opcode i.inst_opcode` >>
+       simp[subst_block_labels_inst_def] >>
+       fs[Abbr `P`, subst_label_map_inst_def] >>
+       match_mp_tac (BETA_RULE (Q.INST [`A` |-> `\u. m2v_addr_at 6 fn ao u 0w`]
+             m2v_return_size_map_operands)) >> simp[subst_label_map_op_def] >>
+       Cases >> simp[subst_label_map_op_def] >> CASE_TAC >> simp[]) >>
+     simp[Abbr `g`, simplify_cfg_fn_def]) >>
+  fs[EVERY_MEM, Abbr `P`] >> metis_tac[]
+QED
