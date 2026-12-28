@@ -1256,9 +1256,11 @@ Resume mid_ac49_fixed_filling[normal]:
   `gas_events_blocks fuel X f t = gas_events_blocks fuel X f s` by
     (qpat_assum `!fuel. gas_events_blocks _ _ _ _ = _ /\ _` (qspec_then `fuel` strip_assume_tac) >>
      `!e. run_blocks fuel X f (s with vs_gas_readings := t.vs_gas_readings) <> Error e` by
-       (Cases_on `run_blocks fuel X f s` >>
+       (qpat_assum `lift_result _ _ _ (run_blocks fuel X f s) _` mp_tac >>
+        qpat_assum `(?ir u. run_blocks fuel X f s = IntRet ir u) \/ _` mp_tac >>
+        Cases_on `run_blocks fuel X f s` >> simp_tac (srw_ss()) [] >>
         Cases_on `run_blocks fuel X f (s with vs_gas_readings := t.vs_gas_readings)` >>
-        fs[lift_result_def]) >>
+        simp_tac (srw_ss()) [lift_result_def]) >>
      metis_tac[]) >>
   `gas_events_blocks fuel X f t = gas_events_blocks fuel Y f t` by
     metis_tac[gas_events_defs_ctx_agree] >>
@@ -1271,9 +1273,15 @@ Resume mid_ac49_fixed_filling[normal]:
   `(?ir u. run_blocks fuel Y f t = IntRet ir u) \/ (?u. run_blocks fuel Y f t = Halt u)` by
     (qpat_assum `!fuel. gas_events_blocks _ _ _ _ = _ /\ _` (qspec_then `fuel` strip_assume_tac) >>
      qpat_assum `!fuel. lift_result (le_padded_control {}) _ _ _ _ /\ _` (qspec_then `fuel` strip_assume_tac) >>
-     Cases_on `run_blocks fuel X f s` >> fs[] >>
-     Cases_on `run_blocks fuel X f (s with vs_gas_readings := t.vs_gas_readings)` >> fs[lift_result_def] >>
-     Cases_on `run_blocks fuel X f t` >> fs[lift_result_def]) >>
+     qpat_assum `!k u. run_blocks k Y f u = _`
+       (qspecl_then [`fuel`,`t`] (fn th => PURE_REWRITE_TAC [th])) >>
+     qpat_assum `lift_result (le_padded_control {}) _ _ _ _` mp_tac >>
+     qpat_assum `lift_result _ _ _ (run_blocks fuel X f s) _` mp_tac >>
+     qpat_assum `(?ir u. run_blocks fuel X f s = IntRet ir u) \/ _` mp_tac >>
+     Cases_on `run_blocks fuel X f s` >> simp_tac (srw_ss()) [] >>
+     Cases_on `run_blocks fuel X f (s with vs_gas_readings := t.vs_gas_readings)` >>
+     simp_tac (srw_ss()) [lift_result_def] >>
+     Cases_on `run_blocks fuel X f t` >> simp_tac (srw_ss()) [lift_result_def]) >>
   Cases_on `run_blocks fuel Y f t` >> gvs[]
 QED
 Finalise mid_ac49_fixed_filling
