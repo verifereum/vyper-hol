@@ -1371,6 +1371,24 @@ Proof
        venom_context_component_equality, GSYM (SIMP_CONV (srw_ss())
          [ctx_fn_names_def, MAP_MAP_o, combinTheory.o_DEF]
          ``MAP (form p) (ctx_fn_names (stage 0))``)]) >>
+  `!k. k = 6 \/ k = 12 ==>
+       !fn bb. MEM fn (all_at (stage 0) form k).ctx_functions /\ MEM bb fn.fn_blocks /\
+               bb.bb_instructions <> [] ==> (LAST bb.bb_instructions).inst_opcode <> DJMP` by
+    (rpt strip_tac >> `k <= 60` by decide_tac >>
+     `MEM fn (stage k).ctx_functions` by
+       (qpat_assum `!p. p <= 60 ==> all_at (stage 0) form p = stage p`
+          (fn th => REWRITE_TAC [GSYM (MATCH_MP th (ASSUME ``k <= 60n``))]) >>
+        first_assum ACCEPT_TAC) >>
+     `MEM (LAST bb.bb_instructions) (fn_insts fn)` by
+       (irule venomFnInstsProofsTheory.MEM_fn_insts >> qexists_tac `bb` >> simp[LAST_MEM]) >>
+     qpat_assum `!p. p <= 60 ==> o1_ctx_shape_at _ _ /\ _`
+       (assume_tac o cj 2 o C MATCH_MP (ASSUME ``k <= 60n``)) >>
+     map_every mp_tac [ASSUME ``EVERY (o2_fn_row_no_djmp k) (stage k).ctx_functions``,
+       ASSUME ``MEM fn (stage (k:num)).ctx_functions``,
+       ASSUME ``MEM (LAST bb.bb_instructions) (fn_insts fn)``,
+       ASSUME ``(LAST bb.bb_instructions).inst_opcode = DJMP``] >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     REWRITE_TAC [EVERY_MEM, o2_fn_row_no_djmp_def] >> metis_tac[]) >>
   `!p. p <= 60 ==> ctx_wf (stage p) /\ wf_invoke_targets (stage p) /\
                    EVERY wf_function (stage p).ctx_functions` by
     (gen_tac >> disch_tac >> qpat_assum `!p. p <= 60 ==> o1_ctx_shape_at _ _ /\ _`

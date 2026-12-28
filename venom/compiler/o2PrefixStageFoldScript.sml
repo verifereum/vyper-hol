@@ -23,6 +23,7 @@ Ancestors
   gasEventPaddingCompose o1DretDesugarContract
   removeUnusedGasProofs stateEquiv rich_list
   dftRunRel venomPassSchedule venomWf venomExecSemantics venomInst list
+Libs o2RunStageTermsLib
 
 (* ===== Clause templates ===== *)
 
@@ -153,6 +154,7 @@ Theorem o2_prefix_mid:
   ctx_pass_stage rpolicy (EL (k - 1) o2_fn_passes) view
     (all_at C form (k - 1)) (all_at C form k) /\
   o1_ctx_shape_at ShapeO2 (all_at C form (k - 1)) /\ ^(rows k1) /\ dead_wf D /\
+  ^(o2RunStageTermsLib.scfg_no_djmp k1 (at k1)) /\
   (MEM (k - 1) [1; 9] ==>
      ctx_invoke_param_arity_ok (all_at C form (k - 1)) /\
      ?P. EVERY (\fn. o2_ptr_ok P fn /\ ptr_defs_ok P fn)
@@ -1034,6 +1036,7 @@ val prefix_hyps = ``
             (MEM k [23; 24; 36] ==> view = ^(walk_view ``SUC k``))) /\
   (!k. k <= 37 ==> o1_ctx_shape_at ShapeO2 (all_at C form k)) /\
   (!k. k <= 37 ==> EVERY (o2_fn_row_djmp_inv k) (all_at C form k).ctx_functions) /\
+  (!k. ^(o2RunStageTermsLib.scfg_no_djmp k (at k))) /\
   (!j g. j <= 37 /\ MEM g (ctx_fn_names C) ==> (form j g).fn_name = g) /\
   (!k. MEM k [1; 9] ==>
      ctx_invoke_param_arity_ok (all_at C form k) /\
@@ -1149,6 +1152,8 @@ val prefix_compose_rows =
            (k = 9 ==> k - 1 = 8) /\ (k = 10 ==> k - 1 = 9) /\
            (k = 29 ==> k - 1 = 28)` by (rw[] >> simp[]) >>
           `~MEM k [24; 25; 28; 30; 31; 33; 36]` by fs[] >>
+          qpat_assum `!k. ^(o2RunStageTermsLib.scfg_no_djmp k (at k))`
+            (qspec_then `k - 1` assume_tac) >>
           irule o2_prefix_mid >> metis_tac[])
       >- (rpt gen_tac >> strip_tac >>
           `1 <= k /\ k <= 36` by gvs[] >>
@@ -1174,6 +1179,7 @@ Theorem o2_prefix_stage:
             (MEM k [23; 24; 36] ==> view = ^(walk_view ``SUC k``))) /\
   (!k. k <= 37 ==> o1_ctx_shape_at ShapeO2 (all_at C form k)) /\
   (!k. k <= 37 ==> EVERY (o2_fn_row_djmp_inv k) (all_at C form k).ctx_functions) /\
+  (!k. ^(o2RunStageTermsLib.scfg_no_djmp k (at k))) /\
   (!j g. j <= 37 /\ MEM g (ctx_fn_names C) ==> (form j g).fn_name = g) /\
   (!k. MEM k [1; 9] ==>
      ctx_invoke_param_arity_ok (all_at C form k) /\
