@@ -17,6 +17,7 @@ Ancestors
   fmpRestoreErase fmpLowerDefs fmpStageOpBase fmpStepLayout fmpRestoreEraseShape
   o2RowPseudos o2RunStagesScratch o2StretchStageFold paramLayout
   phiTransform sorting rich_list o2RowLoadElimLayout
+  o1MakeSsaRows o1ContractMakeSsaReplay mmSupplyWalkWfProofs mmTransformSupply lowerDloadPtrStatic
 
 (* ===== Labels in the mixed context ===== *)
 
@@ -341,6 +342,29 @@ Proof
   cheat
 QED
 
+Triviality stretch_makessa_user_param_count:
+  fn_pass_step rpolicy (CFP_Simple VP_MakeSSA) observed s f out /\
+  o1_fn_shape_at ShapeO2 C f ==>
+  LENGTH (fn_user_param_insts out.fpo_function) = LENGTH (fn_user_param_insts f)
+Proof
+  strip_tac >> drule make_ssa_pass_step_replay >> strip_tac >>
+  fs[o1_fn_shape_at_def] >> drule_all make_ssa_step_user_param_count >> simp[]
+QED
+
+Triviality stretch_mm_user_param_count:
+  fn_pass_step rpolicy (CFP_MemMerge F) observed s f out /\
+  o1_fn_shape_at ShapeO2 C f /\ wf_ssa f ==>
+  LENGTH (fn_user_param_insts out.fpo_function) = LENGTH (fn_user_param_insts f)
+Proof
+  strip_tac >> drule fn_pass_step_input_covers_fn >> strip_tac >>
+  `mm_supply_wf_inv s f` by
+    (fs[o1_fn_shape_at_def, wf_ssa_def] >> metis_tac[mm_supply_wf_inv_init]) >>
+  Cases_on `mmTransformSupply$transform_function_supply s f` >>
+  gvs[fn_pass_step_def, execute_configured_fn_pass_def, fn_pass_output_def] >>
+  fs[transform_function_supply_fold] >>
+  drule_all (SIMP_RULE (srw_ss()) [] mm_supply_fold_row) >> simp[]
+QED
+
 Theorem stretch_user_param_count:
   (!p. 38 <= p /\ p <= 56 ==>
      ?observed sp out.
@@ -353,7 +377,33 @@ Theorem stretch_user_param_count:
   LENGTH (fn_user_param_insts (form 56 g)) =
     LENGTH (fn_user_param_insts (form 37 g))
 Proof
-  cheat
+  strip_tac >>
+  `!p. 37 <= p /\ p < 56 ==>
+     LENGTH (fn_user_param_insts (form (SUC p) g)) =
+     LENGTH (fn_user_param_insts (form p g))` by
+    (rpt strip_tac >> `38 <= SUC p /\ SUC p <= 56` by decide_tac >>
+     qpat_x_assum `!p. _ ==> ?observed sp out. _` (qspec_then `SUC p` mp_tac) >>
+     impl_tac >- simp[] >> strip_tac >>
+     qpat_x_assum `!p. _ ==> o1_fn_shape_at _ _ _ /\ _` (qspec_then `p` mp_tac) >>
+     impl_tac >- simp[] >> strip_tac >>
+     Cases_on `p = 41` >- (gvs[] >> metis_tac[SIMP_RULE (srw_ss()) [] stretch_scfg_user_param_count]) >>
+     Cases_on `p = 38` >- (gvs[o2_fn_passes_def] >> metis_tac[stretch_makessa_user_param_count]) >>
+     Cases_on `p = 42` >- (gvs[o2_fn_passes_def, o2_fn_row_djmp_inv_def, o2_fn_row_def] >>
+                           metis_tac[stretch_mm_user_param_count]) >>
+     `p = 55 ==> canonical_param_prefix (form p g)` by
+       (strip_tac >> gvs[o2_fn_row_djmp_inv_def, o2_fn_row_def]) >>
+     `MEM p (GENLIST (\n. n + 37) 19)` by
+       (simp[MEM_GENLIST] >> qexists_tac `p - 37` >> decide_tac) >>
+     qpat_x_assum `MEM p _`
+       (strip_assume_tac o REWRITE_RULE [EVAL ``GENLIST (\n. n + 37) 19``, MEM]) >>
+     gvs[o2_fn_passes_def] >>
+     drule stretch_available_param_counts >> simp[] >> metis_tac[]) >>
+  `!n. n <= 19 ==> LENGTH (fn_user_param_insts (form (37+n) g)) =
+                  LENGTH (fn_user_param_insts (form 37 g))` by
+    (Induct >> simp[] >> strip_tac >>
+     `SUC n + 37 = SUC (37 + n) /\ 37 <= 37+n /\ 37+n < 56 /\ n <= 19` by decide_tac >>
+     metis_tac[]) >>
+  pop_assum (qspec_then `19` mp_tac) >> simp[]
 QED
 
 (* ===== The view at 56 ===== *)
