@@ -72,7 +72,7 @@ Proof
     `EVERY (\u. u.inst_opcode <> PHI) (ao_cmp_flip_apply_inst flips removes named k)` by metis_tac[ao_cmp_nonphi_chunk,ao_fn_inst_ids_distinct_alt] >> fs[EVERY_MEM] >> metis_tac[]) >> simp[]
 QED
 
-Theorem ao_post_cmp_blocks[local]:
+Theorem ao_post_cmp_blocks:
   MAP (\bb. (bb.bb_label, bb_succs bb)) (ao_post_flip_cmp_function fn).fn_blocks =
     MAP (\bb. (bb.bb_label, bb_succs bb)) fn.fn_blocks /\
   (first_block_no_phi fn ==> first_block_no_phi (ao_post_flip_cmp_function fn))
