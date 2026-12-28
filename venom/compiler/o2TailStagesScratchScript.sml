@@ -221,16 +221,6 @@ Proof
   metis_tac[sue_expand_function_supply_frame_sim, sue_expand_function_supply_frame_sim_rf]
 QED
 
-(* The static end across position 60's step, no premise beyond it: every
-   fn_eom by cfg_norm_function_supply_metadata, the reserved list by
-   cfg_norm_stage_step_def, joined by collect_fn_eoms_rel. *)
-Theorem cfg_norm_stage_step_max_live_eom:
-  cfg_norm_stage_step unit relss ctx ==>
-  max_live_eom ctx = max_live_eom unit.cu_context
-Proof
-  cheat
-QED
-
 (* ===== The tail in one ===== *)
 
 (* What cfg_norm_create_exempt_join concludes, at the walk's output: the static
