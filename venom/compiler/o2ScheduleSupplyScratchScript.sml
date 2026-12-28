@@ -101,7 +101,23 @@ Theorem o2_schedule_stages_supply:
          (walk_view_at ShapeO2 R rp (SUC k) (DROP (SUC k) passes))
          (stage k) (stage (SUC k))))
 Proof
-  cheat
+  strip_tac >> drule_all o2_schedule_stages >>
+  disch_then strip_assume_tac >> simp[] >>
+  qexistsl_tac [`stage`,`relss`] >> simp[observed_steps_def] >>
+  conj_tac
+  >- (rpt strip_tac >>
+      qpat_assum `!k. k < LENGTH passes ==> _ /\ _` (drule_then strip_assume_tac) >>
+      qpat_assum `!i. _ ==> ?obs sk out resolved. _` (drule_then strip_assume_tac) >>
+      qexistsl_tac [`obs`,`sk`,`out`] >> simp[]) >>
+  conj_tac
+  >- (rpt strip_tac >>
+      qpat_assum `!k. k <= LENGTH passes ==> _ /\ _` (drule_then strip_assume_tac) >>
+      Cases_on `u` >> fs[]) >>
+  qx_gen_tac `k` >> strip_tac >>
+  qpat_assum `!k. k < LENGTH passes ==> _ /\ _` (drule_then strip_assume_tac) >>
+  simp[] >> qx_gen_tac `i` >> strip_tac >>
+  qpat_assum `!i. _ ==> ?obs sk out resolved. _` (drule_then strip_assume_tac) >>
+  qexistsl_tac [`obs`,`sk`,`out`,`resolved`] >> simp[]
 QED
 
 (* The clause from the schedule's own stage.  A callee is observed finished,
