@@ -18,7 +18,7 @@ Ancestors
   o2RowPseudos o2RunStagesScratch o2StretchStageFold paramLayout
   phiTransform sorting rich_list o2RowLoadElimLayout
   o1MakeSsaRows o1ContractMakeSsaReplay mmSupplyWalkWfProofs mmTransformSupply lowerDloadPtrStatic
-  simplifyCfgLiteralParamPrefix
+  simplifyCfgLiteralParamPrefix o2PreWalkAbiScratch
 
 (* ===== Labels in the mixed context ===== *)
 
@@ -465,7 +465,7 @@ Triviality fmp_call_step_abi:
   fn_pass_step rpolicy pass observed s fn out ==>
   out.fpo_function.fn_call_abi = fn.fn_call_abi
 Proof
-  simp[fn_pass_step_def, fn_pass_effects_hold_def, fn_abi_effect_holds_def]
+  metis_tac[fn_pass_step_abi_effect]
 QED
 
 (* fn calls functions that it observes finished, at 60.  X' is the context at
