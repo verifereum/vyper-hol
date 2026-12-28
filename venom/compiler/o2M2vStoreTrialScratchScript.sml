@@ -28,6 +28,7 @@ Ancestors
   o2ScfgDjumpSelectorTransport stackPlanTypes worklistDefs worklistWfProofs
   cfgHelpers cfgAnalysisProps o2ScfgDjumpSccp o2ScfgDjumpSccpShape simplifyCfgLabelProps
   o2PassContract o2WalkInputInvariant
+  typedCopyLoopLayoutPtr typedCopyArrayPtr aggregateTypedCopyRawShape entryInternalAppend
 
 (* SCCP 5->6 carry, first obligation: a block SCCP marks executable has a
    contributing initialization edge.  Over landed SCCP definitions only
@@ -1224,6 +1225,70 @@ QED
    JMP, v is LT, ISZERO, JNZ), and w has the ADD of dst after MUL, MUL,
    ADD, so no INVOKE before it: the forced arm of the pre-walk witness.
    Row-0 lowering obligation 1, read at the lowering output (before P1). *)
+Triviality store_sarray_one_copy_branch:
+  !fn ub vb pre ctr lt done a b exit body.
+    lookup_block ub.bb_label fn.fn_blocks = SOME ub /\
+    lookup_block vb.bb_label fn.fn_blocks = SOME vb /\
+    ub.bb_instructions = pre ++
+      [mk_inst a ASSIGN [Lit 0w] [ctr];
+       mk_inst (a+1) JMP [Label vb.bb_label] []] /\
+    vb.bb_instructions =
+      [mk_inst b LT [Var ctr; Lit 1w] [lt];
+       mk_inst (b+1) ISZERO [Var lt] [done];
+       mk_inst (b+2) JNZ [Var done; Label exit; Label body] []] ==>
+    branch_forces T fn ub.bb_label vb.bb_label body
+Proof
+  rpt strip_tac >>
+  `ub.bb_label <> vb.bb_label` by
+    (strip_tac >>
+     `ub = vb` by metis_tac[optionTheory.SOME_11] >>
+     pop_assum (mp_tac o AP_TERM ``\bb. (LAST bb.bb_instructions).inst_opcode``) >>
+     BETA_TAC >>
+     qpat_assum `ub.bb_instructions = _` (PURE_REWRITE_TAC o single) >>
+     qpat_assum `vb.bb_instructions = _` (PURE_REWRITE_TAC o single) >>
+     simp[LAST_APPEND]) >>
+  PURE_REWRITE_TAC [branch_forces_def, LET_THM] >>
+  BETA_TAC >>
+  qexistsl_tac [`vb`, `[]`, `vb.bb_instructions`] >>
+  simp[] >>
+  qexistsl_tac [`pre`,
+    `[mk_inst a ASSIGN [Lit 0w] [ctr];
+      mk_inst (a+1) JMP [Label vb.bb_label] []]`] >>
+  simp[] >>
+  qpat_assum `lookup_block vb.bb_label fn.fn_blocks = SOME vb`
+    (assume_tac o CONV_RULE (LHS_CONV EVAL)) >>
+  EVAL_TAC >> fs[] >>
+  qpat_assum `vb = SND _` (PURE_REWRITE_TAC o single o GSYM) >>
+  qpat_assum `vb.bb_instructions = _` (PURE_REWRITE_TAC o single) >>
+  EVAL_TAC >> simp[]
+QED
+
+Triviality store_sarray_seal_body_prefix:
+  cs_extends st fin ==>
+  !back. ?wb ext.
+    MEM wb (<|bb_label := fin.cs_current_bb;
+              bb_instructions := fin.cs_current_insts ++ back|> :: fin.cs_blocks) /\
+    wb.bb_label = st.cs_current_bb /\
+    wb.bb_instructions = st.cs_current_insts ++ ext
+Proof
+  rpt strip_tac >> drule loweringShapeDefsTheory.cs_extends_block_stream >> strip_tac >>
+  rename1 `all_blocks fin = _ ++ [_] ++ later` >>
+  rename1 `added_insts st fin = extra ++ _` >>
+  `MEM <|bb_label := st.cs_current_bb;
+         bb_instructions := st.cs_current_insts ++ extra|> (all_blocks fin)` by
+    simp[] >>
+  pop_assum mp_tac >>
+  PURE_REWRITE_TAC [loweringShapeDefsTheory.all_blocks_def, MEM_APPEND,
+                    MEM_REVERSE, MEM, boolTheory.OR_CLAUSES] >>
+  strip_tac
+  >- (qexistsl_tac [`<|bb_label := st.cs_current_bb;
+                      bb_instructions := st.cs_current_insts ++ extra|>`, `extra`] >>
+      simp[]) >>
+  qexistsl_tac [`<|bb_label := fin.cs_current_bb;
+                  bb_instructions := fin.cs_current_insts ++ back|>`, `extra ++ back`] >>
+  fs[]
+QED
+
 Theorem compile_copy_sarray_typed_forces_body:
   !cenv dst dst_elem src src_elem cs cs'.
     ~(type_memory_bytes cenv dst_elem = type_memory_bytes cenv src_elem /\
@@ -1240,7 +1305,51 @@ Theorem compile_copy_sarray_typed_forces_body:
            lookup_block wb.bb_label fn.fn_blocks = SOME wb ==>
            branch_forces T fn ub.bb_label vb.bb_label wb.bb_label
 Proof
-  cheat
+  rpt strip_tac >>
+  drule_all compile_copy_sarray_typed_loop_layout >> strip_tac >>
+  drule aggregate_typed_store_extends >> strip_tac >>
+  drule cs_extends_closed_prefix >>
+  disch_then (qx_choose_then `after_test` (mp_tac o AP_TERM ``REVERSE : basic_block list -> basic_block list``)) >>
+  PURE_REWRITE_TAC [REVERSE_APPEND, REVERSE_REVERSE] >> strip_tac >>
+  drule store_sarray_seal_body_prefix >>
+  disch_then (qspec_then
+    `[mk_inst se.cs_next_id ADD [Var ctr; Lit 1w]
+        ["%" ++ toString se.cs_next_var];
+      mk_inst (se.cs_next_id+1) ASSIGN
+        [Var ("%" ++ toString se.cs_next_var)] [ctr];
+      mk_inst (se.cs_next_id+2) JMP [Label cond] []]` strip_assume_tac) >>
+  rename1 `body_label = fresh_label_output "typed_sa_body" _` >>
+  qabbrev_tac `ub = <|bb_label := cs.cs_current_bb;
+    bb_instructions := cs.cs_current_insts ++
+      [mk_inst cs.cs_next_id ASSIGN [Lit 0w] [ctr];
+       mk_inst (cs.cs_next_id+1) JMP [Label cond] []]|>` >>
+  qabbrev_tac `vb = <|bb_label := cond;
+    bb_instructions := [mk_inst sc.cs_next_id LT [Var ctr; Lit 1w] [lt];
+      mk_inst (sc.cs_next_id+1) ISZERO [Var lt] [done];
+      mk_inst (sc.cs_next_id+2) JNZ [Var done; Label exit; Label body_label] []]|>` >>
+  `si.cs_blocks = vb :: ub :: cs.cs_blocks` by simp[Abbr `ub`, Abbr `vb`] >>
+  qexistsl_tac [`ub`, `vb`, `wb`, `doff`] >> rpt conj_tac
+  >- simp[MEM_APPEND]
+  >- simp[MEM_APPEND]
+  >- (qpat_x_assum `MEM wb (_ :: _)` mp_tac >> simp[])
+  >- (qexistsl_tac
+        [`[mk_inst sb.cs_next_id MUL [Var ctr; Lit (n2w (type_memory_bytes cenv src_elem))] [so];
+           mk_inst (sb.cs_next_id+1) MUL
+             [Var ctr; Lit (n2w (type_memory_bytes cenv dst_elem))] [doff];
+           mk_inst (sb.cs_next_id+2) ADD [src; Var so] [sp]]`,
+         `mk_inst (sb.cs_next_id+3) ADD [dst; Var doff] [dp]`, `ext`] >>
+      simp[]) >>
+  rpt strip_tac >>
+  `wb.bb_label = body_label` by simp[] >>
+  pop_assum SUBST1_TAC >>
+  match_mp_tac (Q.SPECL [`fn`, `ub`, `vb`, `cs.cs_current_insts`, `ctr`, `lt`,
+                         `done`, `cs.cs_next_id`, `sc.cs_next_id`, `exit`, `body_label`]
+    store_sarray_one_copy_branch) >>
+  rpt conj_tac
+  >- first_assum ACCEPT_TAC
+  >- first_assum ACCEPT_TAC
+  >- simp[Abbr `ub`, Abbr `vb`]
+  >> simp[Abbr `vb`]
 QED
 
 (* ----- 5. AffineFolding 3 -> 4 keeps the R1 offsets -------------------- *)
