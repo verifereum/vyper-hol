@@ -12,7 +12,7 @@ Ancestors
   cfgNormSupplyProofs cfgNormSupplySim cfgTransform irSupply venomInst list rich_list
   dftIdempotent dftLifting dftNonSsa dftShape dftWf simplifyCfgStruct
   indexedLists passSharedDefs passTransform fmpPruneSim o2RowPseudos While
-  singleUseExpansionSupplySim o1ContractSueStep
+  singleUseExpansionSupplySim o1ContractSueStep o1ContractCfgNormStep
 Libs
   pairLib
 
@@ -150,46 +150,6 @@ Proof
   simp[is_raw_return_opcode_def] >>
   disch_then (mp_tac o AP_TERM ``FLAT : (opcode # num) list list -> (opcode # num) list``) >>
   simp[fn_return_insts_def,is_raw_return_opcode_def,FILTER_FLAT,MAP_FLAT,MAP_MAP_o,combinTheory.o_DEF]
-QED
-
-Triviality cfg_split_entry_opcodes:
-  lookup_block pred.bb_label f.fn_blocks = SOME pred /\
-  lookup_block target.bb_label f.fn_blocks = SOME target /\
-  insert_split_supply s f pred target = (g,t) ==>
-  MAP (\i. i.inst_opcode) (fn_entry_insts g) =
-  MAP (\i. i.inst_opcode) (fn_entry_insts f)
-Proof
-  Cases_on `f.fn_blocks` >>
-  simp[lookup_block_def,FIND_thm,insert_split_supply_def,LET_THM,
-       AllCaseEqs(),PULL_EXISTS,fn_entry_insts_def,entry_block_def,replace_block_def] >>
-  Cases_on `h.bb_label = pred.bb_label` >> Cases_on `h.bb_label = target.bb_label` >>
-  fs[] >> rpt gen_tac >> strip_tac >>
-  qpat_x_assum `_ = g` (SUBST_ALL_TAC o SYM) >>
-  fs[cfgNormSimTheory.subst_label_terminator_bb_label] >>
-  gvs[supply_subst_terminator_opcodes,supply_update_phis_opcodes]
-QED
-
-Triviality cfg_scan_entry_opcodes:
-  !bbs s f g changed rels t.
-    find_and_split_supply snapshot f s bbs = SOME (g,changed,rels,t) ==>
-    MAP (\i. i.inst_opcode) (fn_entry_insts g) =
-    MAP (\i. i.inst_opcode) (fn_entry_insts f)
-Proof
-  Induct >> simp[find_and_split_supply_def,LET_THM,AllCaseEqs(),PULL_EXISTS] >>
-  rpt strip_tac >> gvs[] >>
-  first_x_assum (drule_then assume_tac) >> asm_simp_tac (srw_ss()) [] >>
-  imp_res_tac venomExecPropsTheory.lookup_block_label >>
-  irule cfg_split_entry_opcodes >> goal_assum (drule_at Any) >> metis_tac[]
-QED
-
-Triviality cfg_iter_entry_opcodes:
-  !n s f g rels t. cfg_norm_iter_supply n s f = SOME (g,rels,t) ==>
-  MAP (\i. i.inst_opcode) (fn_entry_insts g) =
-  MAP (\i. i.inst_opcode) (fn_entry_insts f)
-Proof
-  Induct >> simp[cfg_norm_iter_supply_def,AllCaseEqs(),PULL_EXISTS] >>
-  rpt strip_tac >> gvs[cfg_norm_round_supply_def] >>
-  imp_res_tac cfg_scan_entry_opcodes >> metis_tac[]
 QED
 
 Triviality fmp_find_opcode:
@@ -344,7 +304,7 @@ Theorem cfg_norm_function_supply_param_signature_syntax_kept:
     (fn_user_param_insts f = [] <=> fn_user_param_insts g = [])
 Proof
   simp[cfg_norm_function_supply_def] >> rpt gen_tac >> strip_tac >>
-  drule cfg_iter_entry_opcodes >>
+  drule cfg_norm_iter_supply_entry_opcodes >>
   simp[fn_hidden_fmp_param_def,fn_user_param_insts_def,fmp_find_opcode,
        user_param_filter_empty]
 QED
