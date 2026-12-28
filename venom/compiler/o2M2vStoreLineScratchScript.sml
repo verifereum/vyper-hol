@@ -235,21 +235,22 @@ End
    return-buffer position.  C is the unit's context at the position where
    the form is read; fn is one of C.ctx_functions.
 
-   "Mutable" is the landed readonly-memory-args analysis, exactly as the
-   dispatcher feeds it to both forwarding passes
-   (venomPassDispatcher:413-434): not icf_is_readonly_op
-   (readonly_mem_analyze C) i pos.  "Return-buffer position" is pos = 1 under
+   "May write" is a write set W, callee name to argument indices, as in
+   inline_ptr_ok: no callee name, or pos - 1 IN W nm.  At the W of
+   m2v_store_line_pre_walk this is not icf_is_readonly_op
+   (readonly_mem_analyze C) i pos, which both forwarding passes read.
+   "Return-buffer position" is pos = 1 under
    icf_invoke_has_ret_buf (icf_fn_meta_of C) C.ctx_functions i.  Together
    this is ircf_invoke_op_may_write (internalReturnCopyFwdDefs:41) with its
    return-buffer arm removed.  pos counts all operands (0 = callee label),
    as icf_is_readonly_op does. *)
 Definition m2v_mutable_arg_guard_def:
-  m2v_mutable_arg_guard C k fn ao <=>
+  m2v_mutable_arg_guard W C k fn ao <=>
     ?i pos v.
       MEM i (fn_insts fn) /\ i.inst_opcode = INVOKE /\
       0 < pos /\ pos < LENGTH i.inst_operands /\
       EL pos i.inst_operands = Var v /\ m2v_addr_member k fn ao v /\
-      ~icf_is_readonly_op (readonly_mem_analyze C) i pos /\
+      (!nm. icf_get_callee_name i = SOME nm ==> pos - 1 IN W nm) /\
       ~(pos = 1 /\
         icf_invoke_has_ret_buf (icf_fn_meta_of C) C.ctx_functions i)
 End
@@ -287,24 +288,24 @@ End
    C: an MSTORE through M, M at a return-buffer position, or the
    mutable-argument class (working form, unsigned). *)
 Definition m2v_ctx_guard_def:
-  m2v_ctx_guard C fn ao <=>
+  m2v_ctx_guard W C fn ao <=>
     (?st v x. MEM st (fn_insts fn) /\ st.inst_opcode = MSTORE /\
               st.inst_operands = [Var v; x] /\ m2v_addr_member 0 fn ao v) \/
     (?i v. MEM i (fn_insts fn) /\ i.inst_opcode = INVOKE /\
            1 < LENGTH i.inst_operands /\ EL 1 i.inst_operands = Var v /\
            m2v_addr_member 0 fn ao v /\
            icf_invoke_has_ret_buf (icf_fn_meta_of C) C.ctx_functions i) \/
-    m2v_mutable_arg_guard C 0 fn ao
+    m2v_mutable_arg_guard W C 0 fn ao
 End
 
 (* The line before the walk, function fn of context C: under the guard,
    the conclusion as at rows 0 to 5, with the pre-walk reads and writes. *)
 Definition m2v_store_line_ctx_def:
-  m2v_store_line_ctx C fn <=>
+  m2v_store_line_ctx W C fn <=>
     !a ao.
       MEM a (fn_insts fn) /\ a.inst_opcode = ALLOCA /\
       a.inst_outputs = [ao] /\ a.inst_operands = [Lit (32w : bytes32)] /\
-      m2v_ctx_guard C fn ao ==>
+      m2v_ctx_guard W C fn ao ==>
       !bb j path.
         MEM bb fn.fn_blocks /\ j < LENGTH bb.bb_instructions /\
         m2v_ctx_read C fn ao (EL j bb.bb_instructions) /\
@@ -354,9 +355,9 @@ End
    callee satisfies the callee fact wherever an INVOKE passes it, as return
    buffer, an allocation the line guards there (the guard's return-buffer
    disjunct, on a literal-32 ALLOCA), which is where the size is visible. *)
-Definition m2v_store_line_pre_walk_def:
-  m2v_store_line_pre_walk C <=>
-    EVERY (m2v_store_line_ctx C) C.ctx_functions /\
+Definition m2v_store_line_pre_walk_at_def:
+  m2v_store_line_pre_walk_at W C <=>
+    EVERY (m2v_store_line_ctx W C) C.ctx_functions /\
     !fn a ao i v g.
       MEM fn C.ctx_functions /\ MEM a (fn_insts fn) /\
       a.inst_opcode = ALLOCA /\ a.inst_outputs = [ao] /\
@@ -370,6 +371,14 @@ Definition m2v_store_line_pre_walk_def:
           (HD (fn_user_param_insts g)).inst_outputs = [p] /\
           m2v_callee_ret_line C g p /\
           m2v_ret_buf_uses C g p
+End
+
+(* The form at the readonly analysis of the context itself: W holds exactly
+   the positions the analysis does not mark readonly. *)
+Definition m2v_store_line_pre_walk_def:
+  m2v_store_line_pre_walk C <=>
+    m2v_store_line_pre_walk_at
+      (\nm. {k | ~rma_is_readonly (readonly_mem_analyze C) nm k}) C
 End
 
 (* ===== Return-size line, R1 ===== *)

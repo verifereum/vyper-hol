@@ -1600,6 +1600,9 @@ QED
 (* buffer test (icf_invoke_has_ret_buf with icf_fn_meta_of) agrees.       *)
 (* ===================================================================== *)
 
+(* The write set of m2v_store_line_pre_walk at context C. *)
+fun mutable_w C = ``\nm. {k | ~rma_is_readonly (readonly_mem_analyze ^C) nm k}``
+
 (* Lowering output -> SimplifyCFG output. *)
 Theorem m2v_ctx_guard_back_simplify_cfg:
   !rpolicy unit supply unit' supply' fn' a ao.
@@ -1610,9 +1613,9 @@ Theorem m2v_ctx_guard_back_simplify_cfg:
     MEM fn' unit'.cu_context.ctx_functions /\
     MEM a (fn_insts fn') /\ a.inst_opcode = ALLOCA /\ a.inst_outputs = [ao] /\
     a.inst_operands = [Lit (32w : bytes32)] /\
-    m2v_ctx_guard unit'.cu_context fn' ao ==>
+    m2v_ctx_guard ^(mutable_w ``unit'.cu_context``) unit'.cu_context fn' ao ==>
     ?fn. MEM fn unit.cu_context.ctx_functions /\ fn.fn_name = fn'.fn_name /\
-         MEM a (fn_insts fn) /\ m2v_ctx_guard unit.cu_context fn ao
+         MEM a (fn_insts fn) /\ m2v_ctx_guard ^(mutable_w ``unit.cu_context``) unit.cu_context fn ao
 Proof
   cheat
 QED
@@ -1630,9 +1633,9 @@ Theorem m2v_ctx_guard_back_forwarding:
     MEM fn' unit'.cu_context.ctx_functions /\
     MEM a (fn_insts fn') /\ a.inst_opcode = ALLOCA /\ a.inst_outputs = [ao] /\
     a.inst_operands = [Lit (32w : bytes32)] /\
-    m2v_ctx_guard unit'.cu_context fn' ao ==>
+    m2v_ctx_guard ^(mutable_w ``unit'.cu_context``) unit'.cu_context fn' ao ==>
     ?fn. MEM fn unit.cu_context.ctx_functions /\ fn.fn_name = fn'.fn_name /\
-         MEM a (fn_insts fn) /\ m2v_ctx_guard unit.cu_context fn ao
+         MEM a (fn_insts fn) /\ m2v_ctx_guard ^(mutable_w ``unit.cu_context``) unit.cu_context fn ao
 Proof
   cheat
 QED
@@ -1647,9 +1650,9 @@ Theorem m2v_ctx_guard_back_dret_desugar:
     MEM fn' unit'.cu_context.ctx_functions /\
     MEM a (fn_insts fn') /\ a.inst_opcode = ALLOCA /\ a.inst_outputs = [ao] /\
     a.inst_operands = [Lit (32w : bytes32)] /\
-    m2v_ctx_guard unit'.cu_context fn' ao ==>
+    m2v_ctx_guard ^(mutable_w ``unit'.cu_context``) unit'.cu_context fn' ao ==>
     ?fn. MEM fn unit.cu_context.ctx_functions /\ fn.fn_name = fn'.fn_name /\
-         MEM a (fn_insts fn) /\ m2v_ctx_guard unit.cu_context fn ao
+         MEM a (fn_insts fn) /\ m2v_ctx_guard ^(mutable_w ``unit.cu_context``) unit.cu_context fn ao
 Proof
   cheat
 QED
@@ -1662,9 +1665,9 @@ Theorem m2v_ctx_guard_back_discard:
     MEM fn' unit'.cu_context.ctx_functions /\
     MEM a (fn_insts fn') /\ a.inst_opcode = ALLOCA /\ a.inst_outputs = [ao] /\
     a.inst_operands = [Lit (32w : bytes32)] /\
-    m2v_ctx_guard unit'.cu_context fn' ao ==>
+    m2v_ctx_guard ^(mutable_w ``unit'.cu_context``) unit'.cu_context fn' ao ==>
     ?fn. MEM fn unit.cu_context.ctx_functions /\ fn.fn_name = fn'.fn_name /\
-         MEM a (fn_insts fn) /\ m2v_ctx_guard unit.cu_context fn ao
+         MEM a (fn_insts fn) /\ m2v_ctx_guard ^(mutable_w ``unit.cu_context``) unit.cu_context fn ao
 Proof
   cheat
 QED
@@ -1838,16 +1841,16 @@ Theorem m2v_ctx_guard_back_inline_invoke:
             icf_invoke_has_ret_buf
               (icf_fn_meta_of (reachable_ctx (C with ctx_functions := fns')))
               (reachable_ctx (C with ctx_functions := fns')).ctx_functions i) \/
-     m2v_mutable_arg_guard (reachable_ctx (C with ctx_functions := fns')) 0
+     m2v_mutable_arg_guard ^(mutable_w ``reachable_ctx (C with ctx_functions := fns')``) (reachable_ctx (C with ctx_functions := fns')) 0
        fn' ao) ==>
     ?fn. MEM fn (reachable_ctx C).ctx_functions /\ fn.fn_name = fn'.fn_name /\
-      ((MEM a (fn_insts fn) /\ m2v_ctx_guard (reachable_ctx C) fn ao) \/
+      ((MEM a (fn_insts fn) /\ m2v_ctx_guard ^(mutable_w ``reachable_ctx C``) (reachable_ctx C) fn ao) \/
        ?a0 ao0.
          inline_one_site fn callee site_id ist = SOME (fn',ist') /\
          MEM a0 (fn_insts callee) /\ a0.inst_opcode = ALLOCA /\
          a0.inst_outputs = [ao0] /\ a0.inst_operands = [Lit (32w : bytes32)] /\
          ao = STRCAT (inline_prefix ist.is_inline_count) ao0 /\
-         m2v_ctx_guard (reachable_ctx C) callee ao0)
+         m2v_ctx_guard ^(mutable_w ``reachable_ctx C``) (reachable_ctx C) callee ao0)
 Proof
   cheat
 QED
@@ -1870,13 +1873,13 @@ Theorem m2v_ctx_guard_back_inline_mstore:
     (?st v x. MEM st (fn_insts fn') /\ st.inst_opcode = MSTORE /\
               st.inst_operands = [Var v; x] /\ m2v_addr_member 0 fn' ao v) ==>
     ?fn. MEM fn (reachable_ctx C).ctx_functions /\ fn.fn_name = fn'.fn_name /\
-      ((MEM a (fn_insts fn) /\ m2v_ctx_guard (reachable_ctx C) fn ao) \/
+      ((MEM a (fn_insts fn) /\ m2v_ctx_guard ^(mutable_w ``reachable_ctx C``) (reachable_ctx C) fn ao) \/
        ?a0 ao0.
          inline_one_site fn callee site_id ist = SOME (fn',ist') /\
          MEM a0 (fn_insts callee) /\ a0.inst_opcode = ALLOCA /\
          a0.inst_outputs = [ao0] /\ a0.inst_operands = [Lit (32w : bytes32)] /\
          ao = STRCAT (inline_prefix ist.is_inline_count) ao0 /\
-         m2v_ctx_guard (reachable_ctx C) callee ao0)
+         m2v_ctx_guard ^(mutable_w ``reachable_ctx C``) (reachable_ctx C) callee ao0)
 Proof
   cheat
 QED
@@ -1912,15 +1915,15 @@ Theorem m2v_ctx_guard_back_inline_site:
     MEM fn' (reachable_ctx (C with ctx_functions := fns')).ctx_functions /\
     MEM a (fn_insts fn') /\ a.inst_opcode = ALLOCA /\ a.inst_outputs = [ao] /\
     a.inst_operands = [Lit (32w : bytes32)] /\
-    m2v_ctx_guard (reachable_ctx (C with ctx_functions := fns')) fn' ao ==>
+    m2v_ctx_guard ^(mutable_w ``reachable_ctx (C with ctx_functions := fns')``) (reachable_ctx (C with ctx_functions := fns')) fn' ao ==>
     ?fn. MEM fn (reachable_ctx C).ctx_functions /\ fn.fn_name = fn'.fn_name /\
-      ((MEM a (fn_insts fn) /\ m2v_ctx_guard (reachable_ctx C) fn ao) \/
+      ((MEM a (fn_insts fn) /\ m2v_ctx_guard ^(mutable_w ``reachable_ctx C``) (reachable_ctx C) fn ao) \/
        ?a0 ao0.
          inline_one_site fn callee site_id ist = SOME (fn',ist') /\
          MEM a0 (fn_insts callee) /\ a0.inst_opcode = ALLOCA /\
          a0.inst_outputs = [ao0] /\ a0.inst_operands = [Lit (32w : bytes32)] /\
          ao = STRCAT (inline_prefix ist.is_inline_count) ao0 /\
-         m2v_ctx_guard (reachable_ctx C) callee ao0)
+         m2v_ctx_guard ^(mutable_w ``reachable_ctx C``) (reachable_ctx C) callee ao0)
 Proof
   cheat
 QED
@@ -2589,7 +2592,7 @@ Theorem m2v_store_line_ctx_lowering:
     check_contract deploy layouts target mods = SOME art /\
     (if deploy then lower_vyper_deploy_unit_mods mods exps rp rbc
      else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit ==>
-    EVERY (m2v_store_line_ctx unit.cu_context) unit.cu_context.ctx_functions
+    EVERY (m2v_store_line_ctx ^(mutable_w ``unit.cu_context``) unit.cu_context) unit.cu_context.ctx_functions
 Proof
   cheat
 QED
