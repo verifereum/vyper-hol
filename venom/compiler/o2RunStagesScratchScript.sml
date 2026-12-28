@@ -336,14 +336,10 @@ Proof
   cheat
 QED
 
-(* The O2 shape at SimplifyCFG's output.  The first two hypotheses are the
-   stage's own; ctx_inst_ids_distinct C' and the supplies are not in it. *)
+(* The O2 shape at SimplifyCFG's output, from the stage's own hypotheses. *)
 Theorem scfg_stage_ctx_shape:
   ctx_pass_stage rpolicy (CFP_Simple VP_SimplifyCFG) view C C' /\
-  o1_ctx_shape_at ShapeO2 C /\
-  ctx_inst_ids_distinct C' /\
-  ^(ok_supply_steps ``CFP_Simple VP_SimplifyCFG``
-      ``C:venom_context`` ``C':venom_context``) ==>
+  o1_ctx_shape_at ShapeO2 C ==>
   o1_ctx_shape_at ShapeO2 C'
 Proof
   cheat
