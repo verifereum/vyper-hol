@@ -289,6 +289,19 @@ Proof
   simp[]
 QED
 
+Triviality tied_form_37_unsealed:
+  ^stages /\ fmp_free_ctx (stage 0) /\ MEM g (ctx_fn_names (stage 0)) ==>
+  (THE (lookup_function g (stage 37).ctx_functions)).fn_fmp_signature = NONE
+Proof
+  disch_then (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
+  assume_tac (MP tied_row_facts (ASSUME stages)) >>
+  assume_tac (MP tied_unsealed (LIST_CONJ [ASSUME stages,ASSUME tied_rows,
+    ASSUME ``fmp_free_ctx ((stage:num -> venom_context) 0)``])) >>
+  mp_tac (SIMP_RULE std_ss [] (Q.INST [`k` |-> `37`,`g` |-> `g`] tied_form_facts)) >>
+  impl_tac >- simp[] >> strip_tac >>
+  fs[fmp_free_ctx_def,EVERY_MEM]
+QED
+
 (* The schedule's own steps, in its callee-first order, give those lines. *)
 Theorem o2_walk_tied_readings_steps:
   ^(gen_all ``
