@@ -6,6 +6,7 @@ Theory o2WalkPreWalkSupplierScratch
 Ancestors
   o2GasMaskLinkScratch[qualified,ignore_grammar]
   o2CodeRowsScratch[qualified,ignore_grammar]
+  o2WalkSrcInv[qualified,ignore_grammar]
   o2ScheduleSupplyScratch o1PassContract venomInst list
 
 (* The hypotheses of o2_walk_tied_readings_sim, one conjunct each. *)
@@ -74,6 +75,16 @@ val arity_line =
                         ((stage:num -> venom_context) p).ctx_functions)``]
   end;
 
+(* The sixth run fact, lowered_in_section as lower_vyper_unit_run_facts_mods
+   concludes it (o2WalkSrcInv), at the source start. *)
+val in_section_line =
+  let
+    val rows = o2WalkSrcInvTheory.lower_vyper_unit_run_facts_mods
+      |> concl |> strip_forall |> snd |> dest_imp |> snd |> strip_conj
+      |> filter (names_const ["inst_dload_in_section"])
+    val _ = length rows = 1 orelse raise Fail "one in-section line expected"
+  in subst [``vs:venom_state`` |-> source_start] (hd rows) end;
+
 (* The pre-walk's side: from the lowered unit to stage 0, at the source start. *)
 Theorem o2_walk_tied_readings_pre_walk:
   ^(gen_all ``
@@ -82,7 +93,8 @@ Theorem o2_walk_tied_readings_pre_walk:
   ptr_discipline F 0 unit.cu_context (^source_start) /\
   taint_within F D unit.cu_context (^source_start) /\
   mem_inv dload_offset_ok unit.cu_context (^source_start) /\
-  mem_inv dload_headroom_ok unit.cu_context (^source_start) ==>
+  mem_inv dload_headroom_ok unit.cu_context (^source_start) /\
+  ^in_section_line ==>
   ^pre_walk_lines /\ ^arity_line``)
 Proof
   cheat
