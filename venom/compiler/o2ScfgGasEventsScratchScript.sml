@@ -1,7 +1,7 @@
 (*
  * Scratch statements: SimplifyCFG's GAS events at the O2 shape and the same
  * fuel, across one chain step, one bypass step and the whole function.
- * The bypass and whole-function statements remain admitted.
+ * The whole-function statement remains admitted.
  *)
 Theory o2ScfgGasEventsScratch
 Ancestors
@@ -16,6 +16,8 @@ Ancestors
   contextCodegenRel passSimulationProps passSimulationDefs
   venomExecProofs venomExecProps venomInstProps simplifyCfgMergeGlobalRuns
   gasEventsBlockLockstep instIdxIndep simplifyCfgMergeEntry
+  simplifyCfgBypassGasEvents simplifyCfgBypassEntry simplifyCfgBypassStatic
+  simplifyCfgDataflow o2ScfgDjumpBypassEntry o2ScfgDjumpBypassExec
 
 (* merge_input local f a b and bypass_input local f a b g, the first
    hypotheses of the same-fuel run texts. *)
@@ -228,6 +230,24 @@ Proof
   metis_tac[]
 QED
 
+Triviality events_fuel_lift:
+  m <= n /\
+  (?tail. gas_events_blocks m C g t = ev ++ tail /\
+    (terminates r ==> tail = [] /\ terminates (run_blocks m C g t))) ==>
+  ?tail. gas_events_blocks n C g t = ev ++ tail /\
+    (terminates r ==> tail = [] /\ terminates (run_blocks n C g t))
+Proof
+  strip_tac >>
+  mp_tac (Q.SPECL [`m`, `C`, `g`, `t`, `n`] (cj 3 gas_events_fuel_extension)) >>
+  simp[] >> strip_tac >>
+  rename1 `gas_events_blocks n C g t = ev ++ tail ++ more` >>
+  qexists_tac `tail ++ more` >> simp[APPEND_ASSOC] >> strip_tac >>
+  `terminates (run_blocks m C g t)` by metis_tac[] >>
+  `!e. run_blocks m C g t <> Error e` by
+    (Cases_on `run_blocks m C g t` >> gvs[terminates_def]) >>
+  gvs[]
+QED
+
 Triviality chain_events_runs:
   !n s t. ^merge_input /\ fn_entry_state f s0 /\
   scfg_bprefix C f s0 s /\ ~s.vs_halted /\ scfg_chain_exit a b s t ==>
@@ -341,22 +361,29 @@ Resume chain_events_runs[pair_continue]:
   qpat_x_assum `!m. m < SUC (SUC h) ==> _` (qspec_then `h` mp_tac) >> simp[] >>
   disch_then (qspecl_then [`u`, `v`] mp_tac) >> simp[] >>
   impl_tac >- first_assum ACCEPT_TAC >> strip_tac >>
-  mp_tac (Q.SPECL [`h`, `C`, `scfg_chain f a b`, `v`, `SUC h`] (cj 3 gas_events_fuel_extension)) >>
-  simp[] >> strip_tac >>
-  rename1 `gas_events_blocks (SUC h) C (scfg_chain f a b) v =
-    gas_events_blocks h C f u ++ tail ++ more` >>
-  qexists_tac `tail ++ more` >>
-  once_rewrite_tac[gas_events_blocks_run_block, run_blocks_unfold] >> simp[] >>
-  once_rewrite_tac[gas_events_blocks_run_block, run_blocks_unfold] >> simp[APPEND_ASSOC] >>
-  strip_tac >>
-  `terminates (run_blocks h C (scfg_chain f a b) v)` by metis_tac[] >>
-  `!e. run_blocks h C (scfg_chain f a b) v <> Error e` by
-    (Cases_on `run_blocks h C (scfg_chain f a b) v` >> gvs[terminates_def]) >>
-  gvs[] >>
-  qpat_assum `run_blocks (SUC h) C (scfg_chain f a b) v = _`
-    (mp_tac o ONCE_REWRITE_RULE [run_blocks_unfold]) >> simp[]
+  `?tail. gas_events_blocks (SUC h) C (scfg_chain f a b) v = gas_events_blocks h C f u ++ tail /\
+    (terminates (run_blocks h C f u) ==> tail = [] /\
+     terminates (run_blocks (SUC h) C (scfg_chain f a b) v))` by
+    (irule events_fuel_lift >> qexists_tac `h` >> simp[] >> metis_tac[]) >>
+  `run_blocks (SUC h) C f x = run_blocks h C f u` by simp[run_blocks_unfold] >>
+  `gas_events_blocks (SUC h) C f x = gas_events_block h C f.fn_name b x ++
+    gas_events_blocks h C f u` by simp[gas_events_blocks_run_block] >>
+  qexists_tac `tail` >>
+  once_rewrite_tac[gas_events_blocks_run_block, run_blocks_unfold] >> simp[APPEND_ASSOC]
 QED
 Finalise chain_events_runs
+
+Triviality events_same_fuel_result:
+  (?extra. gas_events_blocks n ctx g s = gas_events_blocks n ctx f s ++ extra /\
+    (terminates (run_blocks n ctx f s) ==> extra = [])) /\
+  (terminates (run_blocks n ctx f s) ==>
+    frame_result_rel (run_blocks n ctx f s) (run_blocks n ctx g s)) ==>
+  ^(same_fuel_events ``g:ir_function``)
+Proof
+  strip_tac >> qexists_tac `extra` >> simp[] >>
+  Cases_on `run_blocks n ctx f s` >> Cases_on `run_blocks n ctx g s` >>
+  gvs[terminates_def, frame_result_rel_def]
+QED
 
 Theorem scfg_djmp_chain_gas_events_same_fuel:
   ^merge_input /\ fn_entry_state f s ==>
@@ -374,17 +401,179 @@ Proof
     frame_result_rel (run_blocks n ctx f s) (run_blocks n ctx (scfg_chain f a b) s)` by
     (strip_tac >> irule scfg_djmp_chain_runs_forward_fuel >> simp[] >>
      conj_tac >- first_assum ACCEPT_TAC >> qexists_tac `local` >> simp[]) >>
-  qexists_tac `extra` >> simp[] >>
-  Cases_on `run_blocks n ctx f s` >>
-  Cases_on `run_blocks n ctx (scfg_chain f a b) s` >>
-  gvs[terminates_def, frame_result_rel_def]
+  mp_tac (Q.INST [`g` |-> `scfg_chain f a b`] events_same_fuel_result) >> simp[] >> metis_tac[]
 QED
+
+Triviality bypass_events_enter:
+  ^bypass_input /\ fn_entry_state f s0 /\ scfg_bprefix C f s0 s /\
+  scfg_bypass_aligned a b s t /\ s.vs_inst_idx = 0 /\
+  lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
+  eval_phis s bb.bb_instructions = OK sp ==>
+  ?tp. lookup_block t.vs_current_bb g.fn_blocks = SOME (scfg_bypass_block a b bb) /\
+    eval_phis t (scfg_bypass_block a b bb).bb_instructions = OK tp /\
+    gas_events_block N C owner (scfg_bypass_block a b bb)
+      (tp with vs_inst_idx := phi_prefix_length (scfg_bypass_block a b bb).bb_instructions) =
+    gas_events_block N C owner bb (sp with vs_inst_idx := phi_prefix_length bb.bb_instructions)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  rpt (qpat_x_assum `?v. _` strip_assume_tac) >>
+  `a.bb_label <> b.bb_label /\ LENGTH (bb_succs b) = 1` by
+    metis_tac[can_bypass_jump_labels_distinct, can_bypass_jump_def, num_succs_def] >>
+  `bb_succs b = [HD (bb_succs b)]` by
+    (Cases_on `bb_succs b` >> gvs[LENGTH_EQ_NUM_compute]) >>
+  `lookup_block t.vs_current_bb g.fn_blocks = SOME (scfg_bypass_block a b bb)` by
+    (drule_all scfg_djmp_bypass_lookup >> disch_then (qspec_then `t.vs_current_bb` mp_tac) >>
+     gvs[scfg_bypass_aligned_def, scfg_ctrl_def]) >>
+  drule_all scfg_djmp_bypass_eval_phis >>
+  disch_then (qspec_then `0` assume_tac) >>
+  qexists_tac `scfg_ctrl s.vs_current_bb
+    (OPTION_MAP (\p. if p = b.bb_label then a.bb_label else p) s.vs_prev_bb) 0 sp` >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >-
+    (qpat_x_assum `eval_phis (scfg_ctrl _ _ _ _) _ = _` mp_tac >>
+     fs[exec_result_map_def, scfg_bypass_aligned_def]) >>
+  `bb_well_formed bb` by metis_tac[wf_function_bb_well_formed, lookup_block_member_label] >>
+  simp[scfg_bypass_phi_prefix_length] >>
+  irule scfg_bypass_gas_events_block >> simp[] >>
+  `sp.vs_current_bb = s.vs_current_bb /\ sp.vs_prev_bb = s.vs_prev_bb` by
+    (drule eval_phis_only_updates_vs_vars >> disch_then SUBST1_TAC >> simp[]) >>
+  fs[scfg_bypass_aligned_def, scfg_ctrl_def]
+QED
+
+Triviality bypass_events_skip:
+  ^bypass_input /\ u.vs_current_bb = b.bb_label /\ u.vs_inst_idx = 0 /\ ~u.vs_halted ==>
+  gas_events_blocks (SUC h) C f u = gas_events_blocks h C f (jump_to (HD (bb_succs b)) u) /\
+  run_blocks (SUC h) C f u = run_blocks h C f (jump_to (HD (bb_succs b)) u)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `LENGTH b.bb_instructions = 1 /\ LENGTH (bb_succs b) = 1` by
+    fs[can_bypass_jump_def, num_succs_def] >>
+  `b.bb_instructions = [LAST b.bb_instructions] /\ bb_succs b = [HD (bb_succs b)]` by
+    (Cases_on `b.bb_instructions` >> Cases_on `bb_succs b` >>
+     gvs[LENGTH_EQ_NUM_compute]) >>
+  `(LAST b.bb_instructions).inst_opcode = JMP` by
+    metis_tac[scfg_djmp_single_successor_transfer] >>
+  `EVERY (\i. i.inst_opcode <> PHI) b.bb_instructions` by
+    (qpat_assum `b.bb_instructions = [_]` (once_rewrite_tac o single) >> simp[]) >>
+  `phi_prefix_length b.bb_instructions = 0 /\ eval_phis u b.bb_instructions = OK u` by
+    metis_tac[eval_phis_no_phis, no_phis_phi_prefix_length_zero] >>
+  `run_block h C b u = OK (jump_to (HD (bb_succs b)) u)` by
+    (irule scfg_bypass_singleton_run_o2 >>
+     metis_tac[scfg_djmp_bypass_opcodes, simplify_cfg_fn_ok_def]) >>
+  `gas_events_block h C f.fn_name b u = []` by
+    (`get_instruction b u.vs_inst_idx = SOME (LAST b.bb_instructions)` by
+       (simp[get_instruction_def] >>
+        qpat_assum `b.bb_instructions = [_]` (once_rewrite_tac o single) >> simp[]) >>
+     CONV_TAC (LAND_CONV (REWR_CONV gas_events_block_def)) >>
+     simp[gas_events_step_def, is_terminator_def] >>
+     Cases_on `step_inst h C (LAST b.bb_instructions) u` >> simp[]) >>
+  `u with vs_inst_idx := 0 = u` by simp[venom_state_component_equality] >>
+  once_rewrite_tac[gas_events_blocks_run_block, run_blocks_unfold] >>
+  simp[jump_to_def]
+QED
+
+Triviality bypass_events_runs:
+  !n s t. ^bypass_input /\ fn_entry_state f s0 /\
+  scfg_bprefix C f s0 s /\ s.vs_inst_idx = 0 /\ ~s.vs_halted /\
+  scfg_bypass_aligned a b s t ==>
+  ?extra. gas_events_blocks n C g t = gas_events_blocks n C f s ++ extra /\
+    (terminates (run_blocks n C f s) ==> extra = [] /\ terminates (run_blocks n C g t))
+Proof
+  completeInduct_on `n` >> Cases_on `n`
+  >- (rpt strip_tac >> qexists_tac `[]` >> simp[gas_events_blocks_def, Once run_blocks_def, terminates_def]) >>
+  rename1 `SUC k` >> rpt gen_tac >> strip_tac >>
+  Cases_on `lookup_block s.vs_current_bb f.fn_blocks`
+  >- (qexists_tac `gas_events_blocks (SUC k) C g t` >>
+      simp[Once gas_events_blocks_def, run_blocks_unfold, terminates_def]) >>
+  rename1 `lookup_block _ _ = SOME bb` >>
+  Cases_on `?sp. eval_phis s bb.bb_instructions = OK sp`
+  >- (pop_assum strip_assume_tac >> suspend "entered") >>
+  `?e. eval_phis s bb.bb_instructions = Error e` by metis_tac[eval_phis_ok_or_error_defs] >>
+  qexists_tac `gas_events_blocks (SUC k) C g t` >>
+  simp[Once gas_events_blocks_def, run_blocks_unfold, run_block_def, terminates_def]
+QED
+
+Resume bypass_events_runs[entered]:
+  `g.fn_name = f.fn_name` by
+    gvs[do_merge_jump_def, AllCaseEqs()] >>
+  `(LAST a.bb_instructions).inst_opcode <> DJMP /\ (LAST b.bb_instructions).inst_opcode <> DJMP` by
+    metis_tac[scfg_djmp_bypass_opcodes] >>
+  `?tp. lookup_block t.vs_current_bb g.fn_blocks = SOME (scfg_bypass_block a b bb) /\
+    eval_phis t (scfg_bypass_block a b bb).bb_instructions = OK tp /\
+    gas_events_block k C f.fn_name (scfg_bypass_block a b bb)
+      (tp with vs_inst_idx := phi_prefix_length (scfg_bypass_block a b bb).bb_instructions) =
+    gas_events_block k C f.fn_name bb (sp with vs_inst_idx := phi_prefix_length bb.bb_instructions)` by
+    (irule bypass_events_enter >> simp[] >> metis_tac[]) >>
+  `?q. run_block k C (scfg_bypass_block a b bb) t = q /\ scfg_result (run_block k C bb s) q /\
+    (!u v. run_block k C bb s = OK u /\ q = OK v ==>
+      scfg_bypass_aligned a b
+        (if u.vs_current_bb = b.bb_label then jump_to (HD (bb_succs b)) u else u) v)` by
+    (irule bypass_block_match >> simp[] >> metis_tac[]) >>
+  Cases_on `run_block k C bb s` >> Cases_on `q` >> gvs[scfg_result_def]
+  >- suspend "continue" >>
+  qexists_tac `[]` >>
+  once_rewrite_tac[gas_events_blocks_run_block, run_blocks_unfold] >>
+  simp[terminates_def]
+QED
+
+Resume bypass_events_runs[continue]:
+  rename1 `run_block k C bb s = OK u` >>
+  rename1 `run_block k C (scfg_bypass_block a b bb) t = OK v` >>
+  qabbrev_tac `w = if u.vs_current_bb = b.bb_label then jump_to (HD (bb_succs b)) u else u` >>
+  `scfg_bypass_aligned a b w v` by fs[Abbr `w`] >>
+  `scfg_bprefix C f s0 w /\ w.vs_inst_idx = 0 /\ ~w.vs_halted` by
+    (mp_tac (Q.INST [`n` |-> `k`, `w` |-> `w`] bypass_source_prefix) >>
+     simp[Abbr `w`] >> metis_tac[]) >>
+  `~u.vs_halted /\ ~v.vs_halted /\ u.vs_inst_idx = 0` by
+    metis_tac[run_block_OK_not_halted, run_block_OK_inst_idx_0] >>
+  Cases_on `u.vs_current_bb = b.bb_label`
+  >- suspend "skip" >>
+  `w = u` by simp[Abbr `w`] >>
+  qpat_x_assum `!m. m < SUC k ==> _` (qspec_then `k` mp_tac) >> simp[] >>
+  disch_then (qspecl_then [`w`, `v`] mp_tac) >> simp[] >>
+  impl_tac >- metis_tac[] >> strip_tac >>
+  qexists_tac `extra` >>
+  once_rewrite_tac[gas_events_blocks_run_block, run_blocks_unfold] >> simp[APPEND_ASSOC]
+QED
+
+Resume bypass_events_runs[skip]:
+  `w = jump_to (HD (bb_succs b)) u` by simp[Abbr `w`] >>
+  Cases_on `k`
+  >- (qexists_tac `[]` >> once_rewrite_tac[gas_events_blocks_run_block, run_blocks_unfold] >>
+      simp[gas_events_blocks_def, Once run_blocks_def, terminates_def]) >>
+  rename1 `run_block (SUC h) C bb s = OK u` >>
+  `gas_events_blocks (SUC h) C f u = gas_events_blocks h C f w /\
+    run_blocks (SUC h) C f u = run_blocks h C f w` by
+    (mp_tac (Q.INST [`u` |-> `u`, `h` |-> `h`] bypass_events_skip) >>
+     simp[] >> metis_tac[]) >>
+  qpat_x_assum `!m. m < SUC (SUC h) ==> _` (qspec_then `h` mp_tac) >> simp[] >>
+  disch_then (qspecl_then [`w`, `v`] mp_tac) >> simp[] >>
+  impl_tac >- metis_tac[] >> strip_tac >>
+  `?tail. gas_events_blocks (SUC h) C g v = gas_events_blocks h C f w ++ tail /\
+    (terminates (run_blocks h C f w) ==> tail = [] /\ terminates (run_blocks (SUC h) C g v))` by
+    (irule events_fuel_lift >> qexists_tac `h` >> simp[] >> metis_tac[]) >>
+  qexists_tac `tail` >>
+  once_rewrite_tac[gas_events_blocks_run_block, run_blocks_unfold] >> simp[APPEND_ASSOC]
+QED
+Finalise bypass_events_runs
 
 Theorem scfg_djmp_bypass_gas_events_same_fuel:
   ^bypass_input /\ fn_entry_state f s ==>
   ^(same_fuel_events ``g:ir_function``)
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `fn_entry_label f <> SOME b.bb_label` by metis_tac[scfg_bypass_not_entry] >>
+  `scfg_bypass_aligned a b s s /\ s.vs_inst_idx = 0 /\ ~s.vs_halted` by
+    (fs[fn_entry_state_def, scfg_bypass_aligned_def, scfg_ctrl_def] >>
+     conj_tac >- metis_tac[] >> simp[venom_state_component_equality]) >>
+  `scfg_bprefix ctx f s s` by simp[scfg_bprefix_rules] >>
+  mp_tac (Q.SPECL [`n`, `s`, `s`]
+    (Q.INST [`s0` |-> `s`, `C` |-> `ctx`] bypass_events_runs)) >>
+  simp[] >> strip_tac >>
+  `terminates (run_blocks n ctx f s) ==>
+    frame_result_rel (run_blocks n ctx f s) (run_blocks n ctx g s)` by
+    (strip_tac >> irule scfg_djmp_bypass_runs_forward_fuel >> simp[] >> metis_tac[]) >>
+  mp_tac events_same_fuel_result >> simp[] >> metis_tac[]
 QED
 
 (* On the hypotheses of simplify_cfg_djmp_bisim_o2. *)

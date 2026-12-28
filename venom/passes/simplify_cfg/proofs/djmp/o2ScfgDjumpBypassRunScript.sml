@@ -103,7 +103,7 @@ Proof
   strip_tac >> irule bypass_block_match >> metis_tac[]
 QED
 
-Triviality bypass_source_prefix:
+Theorem bypass_source_prefix:
   bypass_step_input f a b g /\ scfg_bprefix C f s0 s /\
   lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\ run_block n C bb s = OK u /\
   w = (if u.vs_current_bb = b.bb_label then jump_to (HD (bb_succs b)) u else u) ==>
