@@ -3289,7 +3289,7 @@ Proof
     (irule trial_expanded_path_mem >> simp[] >> qexists `l` >> simp[Abbr `xp`]) >>
   `m2v_add_witness k f ao xp jo'` by
     (simp[Abbr `xp`,Abbr `jo'`,Abbr `split`,Abbr `p`,Abbr `l`]) >>
-  `k <= (5:rat)` by (irule ratTheory.RAT_LEQ_TRANS >> qexists `4:rat` >> simp[]) >>
+  `k <= (5:num)` by simp[] >>
   qpat_x_assum `m2v_add_witness k f ao xp jo'` mp_tac >>
   PURE_REWRITE_TAC[m2v_add_witness_def] >> ASM_REWRITE_TAC[] >>
   disch_then (qx_choosel_then [`wb`,`i`,`x`,`y`,`m`] (map_every assume_tac o CONJUNCTS)) >>
@@ -3308,7 +3308,7 @@ Proof
     (ASM_REWRITE_TAC[] >> IF_CASES_TAC >> simp[] >> metis_tac[trial_add_front]) >>
   PURE_REWRITE_TAC[m2v_add_witness_def] >>
   qexistsl [`out`,`i`,`x`,`y`,`m`] >>
-  qpat_x_assum `k <= (5:rat)` (fn th => REWRITE_TAC[th]) >>
+  qpat_x_assum `k <= (5:num)` (fn th => REWRITE_TAC[th]) >>
   rpt conj_tac
   >- (qpat_x_assum `MEM out g.fn_blocks` mp_tac >> simp[])
   >- first_assum ACCEPT_TAC

@@ -74,7 +74,7 @@ End
    literal operand. *)
 Inductive m2v_addr_member:
 [~root:]
-  m2v_addr_member k fn ao ao
+  m2v_addr_member (k : num) fn ao ao
 [~assign:]
   MEM i (fn_insts fn) /\ i.inst_opcode = ASSIGN /\
   i.inst_operands = [Var u] /\ i.inst_outputs = [v] /\
@@ -100,7 +100,7 @@ End
 Inductive m2v_write_member:
 [~root:]
   LENGTH (FILTER (\d. MEM ao d.inst_outputs) (fn_insts fn)) = 1 ==>
-  m2v_write_member k fn ao ao
+  m2v_write_member (k : num) fn ao ao
 [~assign:]
   MEM i (fn_insts fn) /\ i.inst_opcode = ASSIGN /\
   i.inst_operands = [Var u] /\ i.inst_outputs = [v] /\
@@ -404,7 +404,7 @@ End
    offset, and up to row 4 an ADD or SUB with a literal moves it. *)
 Inductive m2v_addr_at:
 [~root:]
-  m2v_addr_at k fn ao ao (0w : bytes32)
+  m2v_addr_at (k : num) fn ao ao (0w : bytes32)
 [~assign:]
   MEM i (fn_insts fn) /\ i.inst_opcode = ASSIGN /\
   i.inst_operands = [Var u] /\ i.inst_outputs = [v] /\
