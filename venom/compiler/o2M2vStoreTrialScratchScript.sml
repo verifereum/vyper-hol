@@ -26,6 +26,7 @@ Ancestors
   dfgAnalysisProps sccpConvergence dfAnalyzeProofs sccpCorrectnessProofs sccpSound
   o2ScfgDjumpSelectorTransport stackPlanTypes worklistDefs worklistWfProofs
   cfgHelpers cfgAnalysisProps o2ScfgDjumpSccp o2ScfgDjumpSccpShape simplifyCfgLabelProps
+  o2PassContract o2WalkInputInvariant
 
 (* SCCP 5->6 carry, first obligation: a block SCCP marks executable has a
    contributing initialization edge.  Over landed SCCP definitions only
@@ -1636,6 +1637,31 @@ Theorem m2v_ctx_guard_back_forwarding:
     m2v_ctx_guard ^(mutable_w ``unit'.cu_context``) unit'.cu_context fn' ao ==>
     ?fn. MEM fn unit.cu_context.ctx_functions /\ fn.fn_name = fn'.fn_name /\
          MEM a (fn_insts fn) /\ m2v_ctx_guard ^(mutable_w ``unit.cu_context``) unit.cu_context fn ao
+Proof
+  cheat
+QED
+
+(* The whole line and the return-size line over the forwarding stage, both
+   passes, at one write set W that holds no position marked readonly at the
+   stage's input. *)
+Theorem m2v_store_line_forwarding_stage:
+  !rp u sp u' sp' W.
+    walk_input_invariant u sp /\
+    o1_ctx_shape_at ShapeO2 u.cu_context /\
+    EVERY (o1_fn_row 0) u.cu_context.ctx_functions /\
+    run_pipeline_stage rp
+      (PS_MapFunctions [CFP_Simple VP_InternalReturnCopyForwarding;
+                        CFP_Simple VP_ReadonlyInvokeArgCopyForwarding])
+      u sp = SOME (u',sp') /\
+    EVERY (\inst. inst.inst_opcode <> PHI)
+      (FLAT (MAP fn_insts u.cu_context.ctx_functions)) /\
+    (!nm k. rma_is_readonly (readonly_mem_analyze u.cu_context) nm k ==>
+            k NOTIN W nm) /\
+    EVERY (m2v_no_ret_buf_copy u.cu_context) u.cu_context.ctx_functions /\
+    m2v_store_line_pre_walk_at W u.cu_context /\
+    EVERY (m2v_return_size_line 0) u.cu_context.ctx_functions ==>
+    m2v_store_line_pre_walk_at W u'.cu_context /\
+    EVERY (m2v_return_size_line 0) u'.cu_context.ctx_functions
 Proof
   cheat
 QED

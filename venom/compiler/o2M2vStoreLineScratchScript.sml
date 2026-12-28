@@ -381,6 +381,22 @@ Definition m2v_store_line_pre_walk_def:
       (\nm. {k | ~rma_is_readonly (readonly_mem_analyze C) nm k}) C
 End
 
+(* No MCOPY anywhere in fn writes into an allocation that an INVOKE of fn
+   passes as its return buffer: the INVOKE passes the return-buffer test of
+   m2v_ctx_guard's second disjunct at C. *)
+Definition m2v_no_ret_buf_copy_def:
+  m2v_no_ret_buf_copy C fn <=>
+    !a ao i v c d rest.
+      MEM a (fn_insts fn) /\ a.inst_opcode = ALLOCA /\ a.inst_outputs = [ao] /\
+      MEM i (fn_insts fn) /\ i.inst_opcode = INVOKE /\
+      1 < LENGTH i.inst_operands /\ EL 1 i.inst_operands = Var v /\
+      m2v_addr_member 0 fn ao v /\
+      icf_invoke_has_ret_buf (icf_fn_meta_of C) C.ctx_functions i /\
+      MEM c (fn_insts fn) /\ c.inst_opcode = MCOPY /\
+      c.inst_operands = Var d :: rest ==>
+      ~m2v_addr_member 0 fn ao d
+End
+
 (* ===== Return-size line, R1 ===== *)
 
 (* m2v_addr_at k fn ao v off: v holds ao's address plus net literal offset
