@@ -2739,6 +2739,7 @@ QED
 Theorem m2v_store_line_pre_walk_lowering:
   !deploy layouts target mods art exps rp rbc unit.
     check_contract deploy layouts target mods = SOME art /\
+    exports_ok layouts target mods exps /\
     (if deploy then lower_vyper_deploy_unit_mods mods exps rp rbc
      else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit ==>
     m2v_store_line_pre_walk unit.cu_context
