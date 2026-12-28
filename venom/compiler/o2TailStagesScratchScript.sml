@@ -13,7 +13,7 @@ Theory o2TailStagesScratch
 Ancestors
   o2FnRowCheck o2MiddleStretchDefs o2PassContract o1PassContract o2DataLayout o2DataLabelRefs
   functionInlinerContract unitTransformDefs unitShapeDefs ptrDiscipline
-  fcgDefs cfgNormDefs gasEventPadding gasEvents venomPassSchedule
+  fcgDefs cfgNormDefs gasEventPadding gasEvents venomPassSchedule o1SimplifyCfgGasEvents
   venomPipelineRunner venomExecSemantics compileUnit irSupply o1ContractCfgNorm
   venomWf venomInst venomState stackPlanGen list
   o2RuTailLeavesScratch o2CodeEndTransport o2PrefixStageFold unitMemInv staticAbortDefs dftRunRel contextRawReachable
@@ -71,7 +71,36 @@ Theorem pre_walk_scfg_stage:
   ^(prefix_in ``(\e:string # num. F)`` ``C:venom_context`` ``C':venom_context`` ``vs:venom_state``) /\
   (o1_src_inv D C vs ==> o1_walk_src_inv D C' vs)
 Proof
-  cheat
+  strip_tac >>
+  `ctx_pass_stage rpolicy (CFP_Simple VP_SimplifyCFG) any_view C C'` by
+    (mp_tac (Q.INST [`rp` |-> `rpolicy`,
+                     `pass` |-> `CFP_Simple VP_SimplifyCFG`,
+                     `u` |-> `unit`, `u'` |-> `unit'`] mapped_pass_stage) >>
+     fs[run_pipeline_stage_def,
+        CONJUNCT1 o1ContractSimplifyCfgTheory.o1_contract_simplify_cfg_pre_walk]) >>
+  `EVERY simplify_cfg_fn_ok C.ctx_functions` by
+    (simp[EVERY_MEM] >> rpt strip_tac >>
+     irule o1ContractSimplifyCfgTheory.simplify_cfg_fn_ok_no_phi >>
+     fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
+     rpt strip_tac >> res_tac) >>
+  rpt conj_tac
+  >- (mp_tac (Q.INST [`view` |-> `any_view`]
+        o1ContractSimplifyCfgTheory.simplify_cfg_stage_sim_fuel) >> simp[])
+  >- (rpt strip_tac >>
+      mp_tac (Q.INST [`view` |-> `any_view`, `s` |-> `u`]
+        o1ContractSimplifyCfgTheory.simplify_cfg_stage_revert_payload) >>
+      fs[o1_run_state_ok_def])
+  >- (rpt gen_tac >> strip_tac >>
+      mp_tac (Q.SPECL [`rpolicy`, `any_view`, `C`, `C'`, `vs`, `name`, `fn`, `lbl`]
+        simplify_cfg_stage_gas_prefix) >> simp[] >>
+      disch_then (qspec_then `fuel` (qx_choose_then `target_fuel`
+        (qx_choose_then `extra` strip_assume_tac))) >>
+      qexistsl_tac [`target_fuel`, `extra`] >> fs[]) >>
+  strip_tac >>
+  mp_tac (Q.SPECL [`C`, `C'`, `vs`]
+    (REWRITE_RULE [o1_stage_contract_def]
+      (Q.SPEC `any_view` o1ContractSimplifyCfgTheory.simplify_cfg_stage_pre_walk))) >>
+  simp[no_pre_def, o1_pre_walk_inv_def]
 QED
 
 (* The prune, on the inliner's output.  The two well-formedness facts are
