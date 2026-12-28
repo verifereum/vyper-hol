@@ -345,6 +345,28 @@ Proof
   Cases_on `frame_visits [] (trace_function fuel C callee cs)` >> gvs[]
 QED
 
+(* tn2 is the taint record at a returning instruction of the callee whose
+   caller waits at INVOKE i, in a state that agrees with s. *)
+Definition scfg_ret_taint_def:
+  scfg_ret_taint vs X i s PG G tn tn2 <=>
+    ?s0 stk caller hs h fr PGc Gc callee rinst sr hr n ret s_end.
+      scfg_data_agree s0 s /\
+      frame_history vs X stk PG G tn caller i s0 hs h /\
+      frame_history vs X (fr::stk) PGc Gc tn2 callee rinst sr (h::hs) hr /\
+      fr.cf_fn = caller /\ fr.cf_inst = i /\ fr.cf_state = s0 /\
+      fr.cf_params = PG /\ fr.cf_prov = G /\ fr.cf_tvar = tn.t_var /\
+      step_inst n X rinst sr = IntRet ret s_end
+End
+
+(* Admitted, by statement only: the relation is single-valued in the callee's
+   taint record. *)
+Theorem scfg_ret_taint_unique:
+  o1_ctx_shape_at ShapeO2 C /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
+  scfg_ret_taint vs C i s PG G tn a /\ scfg_ret_taint vs C i s PG G tn b ==> a = b
+Proof
+  cheat
+QED
+
 (* A target frame's source frame: matched, or the partner of a repaired
    PHI. *)
 Definition scfg_run_frame_def:
