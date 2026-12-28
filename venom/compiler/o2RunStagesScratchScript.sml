@@ -4560,6 +4560,146 @@ Proof
   simp[out_taint_def, out_prov_def, first_prov_def]
 QED
 
+Triviality ao_matched_operand_map_effects:
+  EVERY ssa_form C.ctx_functions /\
+  frame_reachable F vs C stk PG G tn fn i s /\
+  keep2_ghosts fn fn' G tn G' tn' /\
+  wf_function f0 /\ wf_ssa f0 /\ fn_inst_wf f0 /\ all_reachable f0 /\
+  f0 = ao_offset_function fn /\
+  ao_place_inv C f0 s0 truthy flipped [] g supply /\
+  ao_place C f0 s0 (ao_value_rel truthy flipped) bb i (front ++ [m]) /\
+  ao_source_prefix C f0 s0 n k F s /\
+  lookup_block s.vs_current_bb f0.fn_blocks = SOME bb /\
+  get_instruction bb s.vs_inst_idx = SOME i /\
+  ao_same_frame s t0 /\ ao_same_frame s t /\
+  (!x. MEM x (fn_ir_vars f0) ==>
+    ao_value_rel truthy flipped x (lookup_var x s) (lookup_var x t0) /\
+    EVERY (\q. ~MEM x q.inst_outputs) front) /\
+  ao_cmp_exec_chunk k C front t0 = OK t /\
+  MEM i (fn_insts fn) /\ MEM j (fn_insts fn') /\
+  i.inst_opcode <> INVOKE /\ m.inst_opcode <> INVOKE /\
+  i.inst_opcode <> PHI /\ i.inst_opcode <> DRET /\
+  ~is_truthy_inst i.inst_opcode /\
+  j = ao_post_flip_cmp_inst m /\ j = i with inst_operands := MAP f i.inst_operands /\
+  (i.inst_opcode = PARAM ==> j.inst_operands = i.inst_operands) /\
+  (!op. MEM op i.inst_operands ==>
+    IS_SOME (eval_operand op s) /\
+    (f op = op \/ f op =
+      ao_resolve_iszero_op (ao_live_targets dfg (ao_compute_fn_iszero_targets f0))
+        i.inst_opcode op) /\
+    (!v. f op = Var v ==> MEM v (fn_ir_vars f0) /\ v NOTIN truthy UNION flipped)) /\
+  step_inst k C i s = OK s' /\ step_inst fuel C' j t = OK t' ==>
+  out_taint tn' j t = out_taint tn i s /\
+  out_prov PG G' j t' = out_prov PG G i s' /\
+  step_taint j t t' tn' with t_var := FEMPTY =
+    step_taint i s s' tn with t_var := FEMPTY
+Proof
+  strip_tac >>
+  `j.inst_opcode = i.inst_opcode` by simp[] >>
+  `j.inst_opcode <> INVOKE` by simp[] >>
+  `step_inst k C m t = OK t'` by
+    (qpat_assum `step_inst fuel C' j t = OK t'` mp_tac >>
+     simp_tac bool_ss [step_inst_non_invoke, ASSUME ``j.inst_opcode <> INVOKE``,
+       ASSUME ``m.inst_opcode <> INVOKE``] >>
+     qpat_assum `j = ao_post_flip_cmp_inst m` (fn th =>
+       REWRITE_TAC [th, algebraicOptComposeProofsTheory.ao_post_flip_cmp_base])) >>
+  `ao_cmp_exec_chunk k C (front ++ [m]) t0 = OK
+     (t' with vs_inst_idx := SUC t.vs_inst_idx)` by
+    simp[algebraicOptCmpChunkProofsTheory.ao_cmp_exec_chunk_append,
+         algebraicOptCmpChunkProofsTheory.ao_cmp_exec_chunk_single] >>
+  `ao_same_frame s' (t' with vs_inst_idx := SUC t.vs_inst_idx)` by
+    (qpat_assum `ao_place _ _ _ _ _ _ _`
+       (strip_assume_tac o REWRITE_RULE [algebraicOptFoldStepScratchTheory.ao_place_def]) >>
+     qpat_assum `!n k s t. lookup_block _ _ = SOME _ /\ _ ==> _`
+       (qspecl_then [`n`,`k`,`s`,`t0`] mp_tac) >>
+     impl_tac >- (simp[] >> rpt strip_tac >> first_x_assum irule >> simp[]) >>
+     simp[stateEquivTheory.lift_result_def]) >>
+  `execution_frame s = execution_frame t /\ execution_frame s' = execution_frame t'` by
+    ((conj_tac >| [qpat_assum `ao_same_frame s t` mp_tac,
+                   qpat_assum `ao_same_frame s' _` mp_tac]) >>
+     simp_tac bool_ss [algebraicOptFoldStepScratchTheory.ao_same_frame_def, state_equiv_frame] >>
+     disch_then (mp_tac o AP_TERM ``execution_frame`` o cj 2) >>
+     simp_tac bool_ss [execution_frame_state_frame, execution_frame_updates]) >>
+  `tn' with t_var := FEMPTY = tn with t_var := FEMPTY` by
+    fs[o2RunKeepBoundaryTheory.keep2_ghosts_def] >>
+  `!op. MEM op i.inst_operands ==>
+      eval_operand (f op) t = eval_operand op s /\
+      op_taint tn' (f op) = op_taint tn op /\ op_prov G' (f op) = op_prov G op` by
+    (gen_tac >> disch_tac >>
+     `MEM (f op) j.inst_operands` by (simp[MEM_MAP] >> qexists_tac `op` >> simp[]) >>
+     qpat_assum `!op. MEM op i.inst_operands ==> _`
+       (map_every assume_tac o CONJUNCTS o C MATCH_MP (ASSUME ``MEM op i.inst_operands``)) >>
+     `!v. f op = Var v ==> v NOTIN truthy UNION flipped /\
+       ao_value_rel truthy flipped v (lookup_var v s) (lookup_var v t0) /\
+       lookup_var v t = lookup_var v t0` by
+       (gen_tac >> disch_tac >>
+        qpat_assum `!v. _ ==> MEM v (fn_ir_vars f0) /\ _` (qspec_then `v` mp_tac) >>
+        impl_tac >- (first_assum ACCEPT_TAC) >> strip_tac >>
+        qpat_assum `!x. MEM x (fn_ir_vars f0) ==> _` (qspec_then `v` mp_tac) >>
+        impl_tac >- (first_assum ACCEPT_TAC) >> strip_tac >>
+        mp_tac (Q.INST [`x` |-> `v`] (Q.SPECL [`front`, `k`, `C`, `t0`, `t`]
+          algebraicOptFoldStepScratchTheory.ao_chunk_lookup_frame)) >> simp[]) >>
+     mp_tac (Q.INST [`op'` |-> `f op`] (SPEC_ALL ao_exact_operand_agreement)) >>
+     asm_rewrite_tac[] >> strip_tac >> asm_rewrite_tac[]) >>
+  mp_tac (Q.INST [`s1` |-> `s'`, `t1` |-> `t'`] (SPEC_ALL o2Keep2StepTheory.keep2_taint_step)) >>
+  impl_tac >- (asm_rewrite_tac[] >> gen_tac >> disch_tac >>
+    qpat_assum `!op. _ ==> eval_operand _ _ = _ /\ _` (qspec_then `op`
+      (fn th => let val agrees = MATCH_MP th (ASSUME ``MEM op i.inst_operands``)
+                in ACCEPT_TAC (CONJ (cj 1 agrees) (cj 2 agrees)) end))) >> strip_tac >>
+  `!op. MEM op i.inst_operands ==> op_prov G' (f op) = op_prov G op` by
+    (gen_tac >> disch_tac >> qpat_assum `!op. _ ==> eval_operand _ _ = _ /\ _`
+       (qspec_then `op` (ACCEPT_TAC o cj 3 o C MATCH_MP (ASSUME ``MEM op i.inst_operands``)))) >>
+  asm_rewrite_tac[] >>
+  Cases_on `i.inst_opcode = DALLOCA`
+  >- (`!v. MEM v i.inst_outputs ==> lookup_var v s' = lookup_var v t'` by
+        (qpat_assum `step_inst k C i s = OK s'` mp_tac >>
+         qpat_assum `step_inst fuel C' j t = OK t'` mp_tac >>
+         simp[lowerDloadPtrDallocaTheory.dalloca_step_success] >>
+         rpt strip_tac >> gvs[] >>
+         imp_res_tac o1FrameLockstepTheory.execution_frame_fields >>
+         simp[blockPrefixEquivTheory.lookup_var_update_var_same]) >>
+      mp_tac (Q.INST [`s1` |-> `s'`, `t1` |-> `t'`]
+        (SPEC_ALL o2Keep2StepTheory.keep2_out_prov)) >> asm_rewrite_tac[]) >>
+  mp_tac (Q.INST [`s1` |-> `s'`, `t1` |-> `t' with vs_vars := s'.vs_vars`]
+    (SPEC_ALL o2Keep2StepTheory.keep2_out_prov)) >>
+  asm_rewrite_tac[execution_frame_updates] >> simp[lookup_var_def] >>
+  simp[out_prov_def]
+QED
+
+Triviality ao_matched_offset_effects:
+  i.inst_opcode = ADD /\ i.inst_operands = [Label l; Lit d] /\
+  j = ao_handle_offset_inst i /\
+  tn' with t_var := FEMPTY = tn with t_var := FEMPTY /\
+  step_inst fuel C i s = OK s' /\ step_inst fuel' C' j t = OK t' ==>
+  out_taint tn' j t = out_taint tn i s /\
+  out_prov PG' G' j t' = out_prov PG G i s' /\
+  step_taint j t t' tn' with t_var := FEMPTY =
+    step_taint i s s' tn with t_var := FEMPTY
+Proof
+  strip_tac >>
+  `j.inst_opcode = OFFSET /\ j.inst_operands = [Lit d; Label l]` by
+    fs[algebraicOptDefsTheory.ao_handle_offset_inst_def] >>
+  `step_inst fuel' C' i t = OK t'` by
+    (qpat_assum `step_inst fuel' C' j t = OK t'` mp_tac >>
+     qpat_assum `j = ao_handle_offset_inst i` (fn th =>
+       REWRITE_TAC [th, algebraicOptOffsetProofsTheory.ao_offset_step])) >>
+  `s'.vs_allocas = s.vs_allocas /\ s'.vs_fmp = s.vs_fmp /\
+   t'.vs_allocas = t.vs_allocas /\ t'.vs_fmp = t.vs_fmp` by
+    (qpat_x_assum `step_inst fuel C i s = OK s'` mp_tac >>
+     qpat_x_assum `step_inst fuel' C' i t = OK t'` mp_tac >>
+     simp[step_inst_non_invoke] >> pure_once_rewrite_tac[step_inst_base_def] >>
+     simp[exec_pure2_def, eval_operand_def, AllCaseEqs()] >>
+     Cases_on `FLOOKUP s.vs_labels l` >> Cases_on `FLOOKUP t.vs_labels l` >>
+     simp[AllCaseEqs()] >> rpt strip_tac >> gvs[update_var_def]) >>
+  qpat_assum `tn' with t_var := FEMPTY = _` mp_tac >>
+  simp[lowerDloadPtrScalarTheory.out_taint_opcode_exclusion,
+       out_prov_def, first_prov_def, op_prov_def,
+       step_taint_def, mem_taint_def, step_writes_def, codegenRelTheory.source_memory_write_ranges_def,
+       range_bytes_def, new_site_bytes_def, written_taint_def, adopt_reset_def,
+       store_taint_def, imm_taint_def, FLOOKUP_DEF, EXTENSION, taint_component_equality] >>
+  simp[SF CONJ_ss]
+QED
+
 Theorem ao_matched_step_ghosts[local]:
   ^ao_in /\ ^ao_pull_at /\ i'.inst_id = i.inst_id /\
   ~is_terminator i'.inst_opcode /\ i'.inst_opcode <> INVOKE /\
