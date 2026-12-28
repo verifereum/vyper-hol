@@ -1326,7 +1326,9 @@ Overload mm_rewrite_row_block[local] = ``
      canonical_entry_params_from 0 b.bb_instructions) /\
     (no_param_insts a.bb_instructions ==> no_param_insts b.bb_instructions) /\
     (EVERY mm_no_label_second_add a.bb_instructions ==>
-     EVERY mm_no_label_second_add b.bb_instructions)``
+     EVERY mm_no_label_second_add b.bb_instructions) /\
+    LENGTH (FILTER (\i. i.inst_opcode = PARAM) b.bb_instructions) =
+    LENGTH (FILTER (\i. i.inst_opcode = PARAM) a.bb_instructions)``
 
 Triviality mm_row_chunks:
   LIST_REL mm_rewrite_row_inst a.bb_instructions parts /\ b.bb_instructions = FLAT parts ==>
@@ -1339,10 +1341,11 @@ Proof
   >- (rpt strip_tac >> irule block_prefix_rewrite_pseudos >>
       qexists_tac `a` >> simp[] >> qexists_tac `parts` >> simp[])
   >- metis_tac[prefix_rewrite_canonical]
-  >- metis_tac[prefix_rewrite_no_params] >>
-  qpat_x_assum `LIST_REL prefix_rewrite _ _` kall_tac >>
-  simp[EVERY_FLAT, EVERY_MEM] >> fs[EVERY_MEM] >> rpt strip_tac >> fs[MEM_FLAT] >>
-  drule_all_then strip_assume_tac LIST_REL_MEM_IMP_R >> res_tac >> gvs[]
+  >- metis_tac[prefix_rewrite_no_params]
+  >- (qpat_x_assum `LIST_REL prefix_rewrite _ _` kall_tac >>
+      simp[EVERY_FLAT, EVERY_MEM] >> fs[EVERY_MEM] >> rpt strip_tac >> fs[MEM_FLAT] >>
+      drule_all_then strip_assume_tac LIST_REL_MEM_IMP_R >> res_tac >> gvs[]) >>
+  metis_tac[prefix_rewrite_user_count]
 QED
 
 Triviality mm_row_flat_map:
@@ -1536,7 +1539,8 @@ Overload mm_rewrite_row_fn[local] = ``
   \f g. (fn_pseudos_prefix f ==> fn_pseudos_prefix g) /\
         (canonical_param_prefix f ==> canonical_param_prefix g) /\
         (EVERY mm_no_label_second_add (fn_insts f) ==>
-         EVERY mm_no_label_second_add (fn_insts g))``
+         EVERY mm_no_label_second_add (fn_insts g)) /\
+        LENGTH (fn_user_param_insts g) = LENGTH (fn_user_param_insts f)``
 
 Triviality mm_block_rows:
   LIST_REL mm_rewrite_row_block f.fn_blocks g.fn_blocks ==> mm_rewrite_row_fn f g
@@ -1551,7 +1555,8 @@ Proof
      rpt strip_tac >> gvs[] >> metis_tac[]) >>
   simp[fn_insts_def, fn_insts_EVERY_block] >>
   Cases_on `f.fn_blocks` >> Cases_on `g.fn_blocks` >>
-  simp[fn_pseudos_prefix_def, GSYM EVERY_MEM, canonical_param_prefix_def] >>
+  simp[fn_pseudos_prefix_def, GSYM EVERY_MEM, canonical_param_prefix_def,
+       fn_user_param_insts_def, fn_entry_insts_def, entry_block_def] >>
   rpt strip_tac >> gvs[] >> metis_tac[]
 QED
 
@@ -1703,7 +1708,7 @@ Proof
   fs[] >> metis_tac[]
 QED
 
-Triviality mm_supply_fold_row:
+Theorem mm_supply_fold_row:
   !ns f s g t.
     mm_supply_wf_inv s f /\ FOLDL supply_step (f,s) ns = (g,t) ==>
     mm_rewrite_row_fn f g
