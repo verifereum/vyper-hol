@@ -598,5 +598,32 @@ Theorem scfg_fn_events:
   ^(o2RunGasPrefixScratchTheory.prefix_in_of_fn_events |> concl |> dest_imp
       |> fst |> strip_conj |> hd)
 Proof
-  cheat
+  strip_tac >>
+  drule o1ContractSimplifyCfgTheory.simplify_cfg_stage_functions >> strip_tac >>
+  simp[LIST_REL_MAP2, LIST_REL_EL_EQN, EL_MAP] >>
+  gen_tac >> strip_tac >> rename1 `i < LENGTH C.ctx_functions` >>
+  qabbrev_tac `f = EL i C.ctx_functions` >>
+  `MEM f C.ctx_functions` by simp[Abbr `f`, EL_MEM] >>
+  `o1_fn_shape_at ShapeO2 C f /\ o2_fn_row_djmp_inv j f` by
+    fs[o1_ctx_shape_at_def, EVERY_MEM] >>
+  `wf_function f /\ fn_inst_wf f /\ first_block_no_preds f /\
+   first_block_no_phi f /\ EVERY o2_label_positions_ok (fn_insts f)` by
+    fs[o1_fn_shape_at_def, fn_shape_ok_at_def,
+       o2UnitShapeDefsTheory.inst_shape_ok_at_def, EVERY_MEM] >>
+  `o2_fn_row j f /\ scfg_djmp_inv (j <= 16) f` by
+    fs[o2_fn_row_djmp_inv_def] >>
+  `simplify_cfg_fn_ok f` by
+    (Cases_on `j = 0`
+     >- (irule o1ContractSimplifyCfgTheory.simplify_cfg_fn_ok_no_phi >>
+         fs[o2_fn_row_def]) >>
+     irule o2ScfgDjumpSccpShapeTheory.scfg_fn_ok_weak_ssa >>
+     fs[o2_fn_row_def]) >>
+  mp_tac (Q.INST [`f` |-> `f`, `local` |-> `j <= 16`]
+    o2ScfgDjumpStickyShapeTheory.simplify_cfg_djmp_bisim_o2) >>
+  simp[fn_bisim_fuel_def] >> strip_tac >>
+  map_every qx_gen_tac [`ctx`, `fuel`, `s`] >> strip_tac >>
+  mp_tac (Q.INST [`f` |-> `f`, `local` |-> `j <= 16`,
+     `ctx` |-> `ctx`, `n` |-> `fuel`, `s` |-> `s`]
+    o2ScfgGasEventsScratchTheory.scfg_fn_gas_events_same_fuel) >>
+  simp[]
 QED
