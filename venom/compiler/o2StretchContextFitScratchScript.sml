@@ -18,6 +18,7 @@ Ancestors
   o2RowPseudos o2RunStagesScratch o2StretchStageFold paramLayout
   phiTransform sorting rich_list o2RowLoadElimLayout
   o1MakeSsaRows o1ContractMakeSsaReplay mmSupplyWalkWfProofs mmTransformSupply lowerDloadPtrStatic
+  simplifyCfgLiteralParamPrefix
 
 (* ===== Labels in the mixed context ===== *)
 
@@ -330,6 +331,53 @@ Proof
     stretch_prune_param_count, load_elim_step_user_params]
 QED
 
+Triviality stretch_scfg_user_params:
+  wf_function f /\ first_block_no_preds f /\ first_block_no_phi f /\
+  canonical_param_prefix f ==>
+  fn_user_param_insts (simplify_cfg_fn f) = fn_user_param_insts f
+Proof
+  strip_tac >>
+  qpat_x_assum `canonical_param_prefix f`
+    (mp_tac o REWRITE_RULE [canonical_param_prefix_iff]) >>
+  disch_then (qx_choosel_then [`source_entry:basic_block`, `rest`, `users`,
+    `fmp`, `retpc`, `input_body`] (CONJUNCTS_THEN ASSUME_TAC)) >>
+  qabbrev_tac `params = users ++ fmp ++ retpc` >>
+  `EVERY (\i. is_param_opcode i.inst_opcode) params` by
+    (fs[Abbr `params`, EVERY_APPEND, EVERY_MEM, is_param_opcode_iff] >>
+     metis_tac[]) >>
+  `~MEM source_entry.bb_label (MAP (\bb. bb.bb_label) rest)` by
+    fs[wf_function_def, fn_labels_def] >>
+  `EVERY (\bb.
+      (?tail. bb.bb_instructions =
+        (if bb.bb_label = source_entry.bb_label then params else []) ++ tail /\
+        no_param_insts tail) /\
+      (bb.bb_label = source_entry.bb_label ==> no_phis bb)) f.fn_blocks` by
+    (simp[EVERY_MEM] >> qx_gen_tac `bb` >>
+     disch_then (DISJ_CASES_THEN2 SUBST1_TAC ASSUME_TAC)
+     >- (conj_tac >- (qexists_tac `input_body` >> fs[Abbr `params`, APPEND_ASSOC]) >>
+         fs[first_block_no_phi_def, cfgTransformTheory.no_phis_def]) >>
+     `bb.bb_label <> source_entry.bb_label` by (fs[MEM_MAP] >> metis_tac[]) >>
+     simp[] >> fs[EVERY_MEM]) >>
+  mp_tac (Q.INST [`entry` |-> `source_entry.bb_label`]
+    (BETA_RULE simplify_cfg_iter_literal_param_prefix)) >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  disch_then (qspecl_then [`LENGTH f.fn_blocks`, `f`] mp_tac) >>
+  simp[GSYM simplifyCfgDefsTheory.simplify_cfg_fn_with_labels_def,
+       GSYM simplifyCfgDefsTheory.simplify_cfg_fn_def] >>
+  strip_tac >>
+  qabbrev_tac `g = simplify_cfg_fn f` >>
+  `g.fn_blocks <> []` by fs[wf_function_def, fn_has_entry_def] >>
+  `MEM (HD g.fn_blocks) g.fn_blocks` by (Cases_on `g.fn_blocks` >> fs[]) >>
+  `?tail. (HD g.fn_blocks).bb_instructions = params ++ tail /\
+          no_param_insts tail` by
+    (qpat_assum `EVERY _ g.fn_blocks` (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
+     disch_then (qspec_then `HD g.fn_blocks` mp_tac) >> simp[]) >>
+  `source_entry.bb_instructions = params ++ input_body` by
+    fs[Abbr `params`, APPEND_ASSOC] >>
+  simp[fn_user_param_insts_def, fn_entry_insts_def, entry_block_def, NULL_EQ,
+       FILTER_APPEND_DISTRIB, no_param_insts_queries]
+QED
+
 Triviality stretch_scfg_user_param_count:
   (?observed sp out.
     fn_pass_step rpolicy (EL (42 - 1) o2_fn_passes) observed sp
@@ -339,7 +387,12 @@ Triviality stretch_scfg_user_param_count:
   LENGTH (fn_user_param_insts (form 42 g)) =
     LENGTH (fn_user_param_insts (form 41 g))
 Proof
-  cheat
+  simp[o2_fn_passes_def] >> strip_tac >>
+  drule o1ContractSimplifyCfgTheory.simplify_cfg_pass_step_function >>
+  strip_tac >>
+  `form 42 g = simplify_cfg_fn (form 41 g)` by metis_tac[] >>
+  fs[o1_fn_shape_at_def, o2_fn_row_djmp_inv_def, o2_fn_row_def] >>
+  drule_all stretch_scfg_user_params >> simp[]
 QED
 
 Triviality stretch_makessa_user_param_count:
