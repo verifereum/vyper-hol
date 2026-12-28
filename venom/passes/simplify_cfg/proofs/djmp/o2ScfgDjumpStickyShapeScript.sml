@@ -921,7 +921,7 @@ Proof
   simp[fn_bisim_fuel_I_refl, fn_bisim_refl]
 QED
 
-Triviality scfg_o2_bisim_cleanup:
+Theorem scfg_o2_bisim_cleanup:
   scfg_o2_static f ==> scfg_o2_normal (scfg_fixup f) /\ scfg_o2_bisim f (scfg_fixup f)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -960,7 +960,7 @@ Proof
   simp[] >> metis_tac[]
 QED
 
-Triviality scfg_o2_normal_merge:
+Theorem scfg_o2_normal_merge:
   scfg_o2_normal f /\ lookup_block a.bb_label f.fn_blocks = SOME a /\
   lookup_block b.bb_label f.fn_blocks = SOME b /\ can_merge_blocks f a b ==>
   scfg_o2_normal (scfg_chain f a b) /\ scfg_o2_bisim f (scfg_chain f a b)
@@ -992,7 +992,7 @@ Proof
   qexists_tac `P'` >> asm_rewrite_tac[]
 QED
 
-Triviality scfg_o2_normal_bypass:
+Theorem scfg_o2_normal_bypass:
   scfg_o2_normal f /\ lookup_block a.bb_label f.fn_blocks = SOME a /\
   try_bypass f lm a succs = (g,lm',T) ==>
   scfg_o2_normal g /\ scfg_o2_bisim f g
