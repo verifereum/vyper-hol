@@ -329,6 +329,18 @@ Proof
     stretch_prune_param_count, load_elim_step_user_params]
 QED
 
+Triviality stretch_scfg_user_param_count:
+  (?observed sp out.
+    fn_pass_step rpolicy (EL (42 - 1) o2_fn_passes) observed sp
+      (form 41 g) out /\ out.fpo_function = form 42 g) /\
+  o1_fn_shape_at ShapeO2 (all_at C form 41) (form 41 g) /\
+  o2_fn_row_djmp_inv 41 (form 41 g) ==>
+  LENGTH (fn_user_param_insts (form 42 g)) =
+    LENGTH (fn_user_param_insts (form 41 g))
+Proof
+  cheat
+QED
+
 Theorem stretch_user_param_count:
   (!p. 38 <= p /\ p <= 56 ==>
      ?observed sp out.
