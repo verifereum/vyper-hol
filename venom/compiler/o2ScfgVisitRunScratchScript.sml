@@ -779,7 +779,10 @@ Overload scfg_table_protection[local] = Term `\f.
       (!p. p IN P ==> protected_scfg_label f P p)`
 Overload scfg_visit_normal[local] = Term `\f.
   (scfg_reachuses_inv f /\ EVERY o2_label_positions_ok (fn_insts f) /\
-   scfg_table_protection f /\ wf_ssa f) /\
+   scfg_table_protection f /\
+   (!bb inst. MEM bb f.fn_blocks /\ MEM inst bb.bb_instructions /\
+              inst.inst_opcode = PHI ==>
+              ALL_DISTINCT (MAP FST (phi_pairs inst.inst_operands)))) /\
   scfg_phi_preds f /\ fn_phi_labels_preds f /\ all_reachable f`
 
 Triviality scfg_own_ghost_index:
@@ -1603,7 +1606,7 @@ QED
    prefix fact holds again where the block hands over. *)
 Theorem scfg_fix_phi_block_extension:
   wf_function f /\ fn_inst_wf f /\ simplify_cfg_fn_ok f /\
-  all_reachable f /\ ssa_form f /\
+  all_reachable f /\
   (!i. MEM i (fn_insts f) /\ i.inst_opcode = PHI ==>
        ALL_DISTINCT (MAP FST (phi_pairs i.inst_operands))) /\
   fn_entry_state f s0 ==>
@@ -1639,7 +1642,7 @@ QED
    scfg_fix_phi_block_extension. *)
 Theorem scfg_fix_phi_visit_relation_pair:
   wf_function f /\ fn_inst_wf f /\ simplify_cfg_fn_ok f /\
-  all_reachable f /\ ssa_form f /\
+  all_reachable f /\
   (!i. MEM i (fn_insts f) /\ i.inst_opcode = PHI ==>
        ALL_DISTINCT (MAP FST (phi_pairs i.inst_operands))) ==>
   scfg_visit_relation_pair f (fix_all_phis f)
