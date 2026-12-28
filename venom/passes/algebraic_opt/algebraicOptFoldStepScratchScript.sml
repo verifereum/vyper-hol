@@ -3256,6 +3256,61 @@ Proof
   gvs[ao_cmp_flip_apply_inst_def] >> first_x_assum drule_all >> rw[is_comparator_def]
 QED
 
+Triviality ao_cmp_apply_old_ids:
+  ao_name_inserts_supply supply requests = (named,supply') ==>
+  FILTER (\n. n < supply.irs_next_inst)
+    (MAP (\i. i.inst_id)
+      (FLAT (MAP (ao_cmp_flip_apply_inst flips removes named) xs))) =
+  FILTER (\n. n < supply.irs_next_inst) (MAP (\i. i.inst_id) xs)
+Proof
+  strip_tac >> Induct_on `xs` >>
+  simp[MAP_APPEND, FILTER_APPEND_DISTRIB, ao_cmp_flip_apply_inst_ids] >>
+  Cases_on `IS_SOME (ALOOKUP flips h.inst_id) \/ MEM h.inst_id removes` >>
+  simp[]
+  >- (Cases_on `h.inst_id < supply.irs_next_inst` >> simp[]) >>
+  Cases_on `ALOOKUP named h.inst_id` >> simp[]
+  >- (Cases_on `h.inst_id < supply.irs_next_inst` >> simp[]) >>
+  rename1 `ALOOKUP named h.inst_id = SOME inserted` >>
+  PairCases_on `inserted` >>
+  drule_all algebraicOptSupplyProofsTheory.ao_name_inserts_supply_lookup_bound >>
+  simp[arithmeticTheory.NOT_LESS] >>
+  Cases_on `h.inst_id < supply.irs_next_inst` >> simp[]
+QED
+
+Triviality ao_cmp_kept_block_member:
+  fn_inst_ids_distinct g /\ set out SUBSET set (fn_insts g) /\
+  ao_cmp_flip_function_supply (dfg_build_function g) supply out g =
+    (g',supply') /\
+  MEM bb g.fn_blocks /\ MEM bb' g'.fn_blocks /\
+  FILTER (\n. n < supply.irs_next_inst) (MAP (\i. i.inst_id) bb'.bb_instructions) =
+  FILTER (\n. n < supply.irs_next_inst) (MAP (\i. i.inst_id) bb.bb_instructions) /\
+  MEM k bb.bb_instructions /\ k.inst_id < supply.irs_next_inst /\
+  ~(is_comparator k.inst_opcode \/ k.inst_opcode = ISZERO \/ k.inst_opcode = ASSERT) ==>
+  MEM k bb'.bb_instructions
+Proof
+  strip_tac >>
+  `MEM k.inst_id (FILTER (\n. n < supply.irs_next_inst)
+                   (MAP (\i. i.inst_id) bb.bb_instructions))` by
+    (simp[MEM_FILTER, MEM_MAP] >> qexists_tac `k` >> simp[]) >>
+  `MEM k.inst_id (FILTER (\n. n < supply.irs_next_inst)
+                   (MAP (\i. i.inst_id) bb'.bb_instructions))` by
+    metis_tac[] >>
+  `?j. MEM j bb'.bb_instructions /\ j.inst_id = k.inst_id` by
+    (fs[MEM_FILTER, MEM_MAP] >> metis_tac[]) >>
+  `MEM j (fn_insts g') /\ MEM k (fn_insts g)` by
+    metis_tac[MEM_fn_insts] >>
+  `?i. MEM i (fn_insts g) /\ i.inst_id = j.inst_id /\
+       (j = i \/
+        ~MEM i.inst_opcode [GAS; INVOKE; DJMP] /\
+        ~MEM j.inst_opcode [GAS; INVOKE; DJMP] /\
+        (is_comparator i.inst_opcode \/ i.inst_opcode = ISZERO \/
+         i.inst_opcode = ASSERT))` by
+    (irule ao_cmp_flip_kept_sites >> conj_tac >- first_assum ACCEPT_TAC >>
+     qexistsl_tac [`g'`,`out`,`supply`,`supply'`] >> simp[]) >>
+  `i = k` by metis_tac[venomInstIdsPropsTheory.fn_inst_ids_distinct_inj] >>
+  gvs[]
+QED
+
 Theorem ao_cmp_flip_kept_sites_forward:
   fn_inst_ids_distinct g /\ set out SUBSET set (fn_insts g) /\
   ao_cmp_flip_function_supply (dfg_build_function g) supply out g =
@@ -3272,7 +3327,27 @@ Theorem ao_cmp_flip_kept_sites_forward:
         MEM k bb'.bb_instructions)
     g.fn_blocks g'.fn_blocks
 Proof
-  cheat (* statement only *)
+  strip_tac >>
+  drule algebraicOptSsaCmpProofsTheory.ao_cmp_flip_function_supply_cases >>
+  strip_tac
+  >- (gvs[] >> irule EVERY2_refl >> simp[]) >>
+  simp[LIST_REL_EL_EQN, EL_MAP] >>
+  rpt strip_tac
+  >- (irule ao_cmp_apply_old_ids >> metis_tac[]) >>
+  qabbrev_tac `src = EL n g.fn_blocks` >>
+  qabbrev_tac `dst = src with bb_instructions :=
+    FLAT (MAP (ao_cmp_flip_apply_inst flips removes named) src.bb_instructions)` >>
+  `n < LENGTH g'.fn_blocks` by simp[] >>
+  `EL n g'.fn_blocks = dst` by simp[Abbr `src`, Abbr `dst`, EL_MAP] >>
+  `MEM src g.fn_blocks /\ MEM dst g'.fn_blocks` by
+    metis_tac[EL_MEM] >>
+  `MEM k dst.bb_instructions` by
+    (match_mp_tac (Q.INST [`bb` |-> `src`, `bb'` |-> `dst`,
+        `g` |-> `g`, `g'` |-> `g'`, `out` |-> `out`,
+        `supply` |-> `supply`, `supply'` |-> `supply'`] ao_cmp_kept_block_member) >>
+     simp[] >>
+     simp[Abbr `dst`] >> irule ao_cmp_apply_old_ids >> metis_tac[]) >>
+  fs[Abbr `dst`]
 QED
 
 (* The rewrite of a comparator writes no label. *)
