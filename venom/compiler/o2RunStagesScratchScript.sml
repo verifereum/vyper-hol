@@ -88,6 +88,7 @@ Ancestors
   phiOrigins[qualified] o2LatePhiElim[qualified] makeSsaOrderDecodeWindow[qualified]
   concretizeLayoutBlockPairing[qualified] simplifyCfgStruct[qualified]
   o2AlgebraicAlignmentScratch[qualified]
+  o2ScfgVisitRunScratch[qualified] o2ScfgVisitLegsScratch[qualified]
 Libs o2RunGasPrefixLib o2RunStageTermsLib
 
 open o2RunGasPrefixLib o2RunStageTermsLib
@@ -319,12 +320,6 @@ QED
    Its own antecedent, scfg_no_djmp, is a fact of the code owed by the
    driver: the raw opcode clause of o2_lowered_walk_shapes, the pre-walk carries after it, then the
    landed o2_fn_chain_opcode_absence at DJMP from form 0. *)
-fun scfg_no_djmp j C = ``
-  MEM ^j [6; 12] ==>
-  !fn bb. MEM fn ^C.ctx_functions /\ MEM bb fn.fn_blocks /\
-          bb.bb_instructions <> [] ==>
-          (LAST bb.bb_instructions).inst_opcode <> DJMP``;
-
 (* The label positions the O2 shape gives; used by SimplifyCFG's
    simplify_cfg_djmp_bisim_o2 and AlgebraicOptimization's
    ao_preserves_wf_function. *)
@@ -336,8 +331,7 @@ Proof
 QED
 
 Theorem scfg_run_stage:
-  ^(stage ``CFP_Simple VP_SimplifyCFG`` ``[0; 6; 12; 22]``
-     (scfg_no_djmp ``j:num`` ``C:venom_context``))
+  ^scfg_run_stage_term
 Proof
   cheat
 QED

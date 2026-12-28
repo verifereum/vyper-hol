@@ -52,6 +52,16 @@ val ao_run_stage_term =
      (ok_supply_steps ``CFP_Simple VP_AlgebraicOptimization``
         ``C:venom_context`` ``C':venom_context``);
 
+fun scfg_no_djmp j C = ``
+  MEM ^j [6; 12] ==>
+  !fn bb. MEM fn ^C.ctx_functions /\ MEM bb fn.fn_blocks /\
+          bb.bb_instructions <> [] ==>
+          (LAST bb.bb_instructions).inst_opcode <> DJMP``;
+
+val scfg_run_stage_term =
+  stage ``CFP_Simple VP_SimplifyCFG`` ``[0; 6; 12; 22]``
+     (scfg_no_djmp ``j:num`` ``C:venom_context``);
+
 fun res_rel r r' = ``
   case (^r, ^r') of
     (IntRet v x1, IntRet v' x2) => v' = v /\ Q x1 x2

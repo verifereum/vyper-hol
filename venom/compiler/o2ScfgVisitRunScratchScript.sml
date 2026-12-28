@@ -6,16 +6,18 @@
 Theory o2ScfgVisitRunScratch
 Ancestors
   lowerDloadPtrTerminal contextCodegenRel codegenRel memLocDefs
-  o2RunStagesScratch o2DynSepTransport o2HistoryTraceBridge
+  o2DynSepTransport o2HistoryTraceBridge
   frameExecutionHistory o1ContractSimplifyCfgSrcFrame
   o2RunAssignElimCarry ptrDiscipline decodeStopReach stateFrame
   o1PassLift simplifyCfgDefs cfgTransform venomInst venomState
   venomExecSemantics venomWf o2PtrRunDriver unitTransformDefs list rich_list finite_map
+  o2FnRowCheck
+Libs o2RunStageTermsLib
 
 (* scfg_run_stage's antecedent, at the rows with PHIs; its last conjunct is
    the no-DJMP fact at 6 and 12. *)
 val scfg_in = mk_conj (``MEM j [6; 12; 22:num]``,
-  fst (dest_imp (concl (SPEC_ALL scfg_run_stage))));
+  fst (dest_imp (o2RunStageTermsLib.scfg_run_stage_term)));
 
 (* ===== F1: the visit pair ===== *)
 
@@ -2965,7 +2967,7 @@ Proof
 QED
 
 Theorem scfg_stage_fuel_and_revert:
-  ^(fst (dest_imp (concl (SPEC_ALL scfg_run_stage)))) ==>
+  ^(fst (dest_imp (o2RunStageTermsLib.scfg_run_stage_term))) ==>
   ctx_sim_fuel I D C C' vs vs /\
   !fuel u. run_context fuel C vs = Abort Revert_abort u ==>
     ?u'. run_context fuel C' vs = Abort Revert_abort u' /\
