@@ -11,8 +11,58 @@ Ancestors
   singleUseExpansionDefs dftDefs cfgNormDefs cfgNormSupplyScan
   cfgNormSupplyProofs cfgNormSupplySim cfgTransform irSupply venomInst list rich_list
   dftIdempotent dftLifting dftNonSsa dftShape dftWf simplifyCfgStruct
+  indexedLists passSharedDefs passTransform fmpPruneSim o2RowPseudos While
 Libs
   pairLib
+
+Triviality filter_mapi_kept:
+  !is edit. (!k i. edit k i = i \/ (~P i /\ ~P (edit k i))) ==>
+    FILTER P (MAPi edit is) = FILTER P is
+Proof
+  Induct >> simp[] >> rpt gen_tac >> strip_tac >>
+  first_x_assum (qspec_then `edit o SUC` mp_tac) >>
+  impl_tac >- simp[combinTheory.o_DEF] >>
+  disch_then (fn th => REWRITE_TAC[th]) >>
+  first_x_assum (qspecl_then [`0`,`h`] strip_assume_tac) >> simp[]
+QED
+
+val block_filter = ``\P bs. MAP (\bb. FILTER P bb.bb_instructions) bs``;
+
+Triviality ru_pass_protected_filter:
+  (!i. P i ==> ~is_removable i /\ i.inst_opcode <> NOP) ==>
+  ^block_filter P (remove_unused_single_pass f).fn_blocks = ^block_filter P f.fn_blocks
+Proof
+  strip_tac >>
+  `!i. ~P (mk_nop_inst i)` by (rpt strip_tac >> res_tac >> fs[mk_nop_inst_def]) >>
+  `(\i. P i /\ i.inst_opcode <> NOP) = P` by (simp[FUN_EQ_THM] >> metis_tac[]) >>
+  simp[remove_unused_single_pass_def,function_map_transform_def,clear_nops_function_def,
+       clear_nops_block_def,remove_unused_block_def,MAP_MAP_o,combinTheory.o_DEF,FILTER_FILTER] >>
+  irule MAP_CONG >> simp[] >> rpt strip_tac >> irule filter_mapi_kept >>
+  rpt gen_tac >> Cases_on `P i` >> simp[remove_unused_inst_def] >>
+  rpt (IF_CASES_TAC >> gvs[])
+QED
+
+Triviality ru_function_protected_filter:
+  (!i. keep i ==> ~is_removable i /\ i.inst_opcode <> NOP) ==>
+  ^block_filter keep (remove_unused_function f).fn_blocks = ^block_filter keep f.fn_blocks
+Proof
+  strip_tac >> simp[remove_unused_function_def] >>
+  Cases_on `remove_unused_iterate f` >> fs[remove_unused_iterate_def] >>
+  mp_tac (BETA_RULE (Q.INST [`P` |-> `\g. ^block_filter keep g.fn_blocks =
+    ^block_filter keep f.fn_blocks`]
+      (Q.INST_TYPE [`:'a` |-> `:ir_function`] WhileTheory.OWHILE_INV_IND))) >>
+  disch_then (qspecl_then [`\g. remove_unused_single_pass g <> g`,
+    `remove_unused_single_pass`,`f`] mp_tac) >>
+  simp[] >> metis_tac[BETA_RULE ru_pass_protected_filter]
+QED
+
+Triviality entry_filter_from_blocks:
+  ^block_filter P f.fn_blocks = ^block_filter P g.fn_blocks ==>
+  FILTER P (fn_entry_insts f) = FILTER P (fn_entry_insts g)
+Proof
+  Cases_on `f.fn_blocks` >> Cases_on `g.fn_blocks` >>
+  simp[fn_entry_insts_def,entry_block_def]
+QED
 
 Theorem remove_unused_function_signature_syntax_kept:
   !f g.
@@ -22,7 +72,19 @@ Theorem remove_unused_function_signature_syntax_kept:
     MAP (\i. (i.inst_opcode, LENGTH i.inst_operands)) (fn_return_insts f) =
     MAP (\i. (i.inst_opcode, LENGTH i.inst_operands)) (fn_return_insts g)
 Proof
-  cheat (* statement only *)
+  rpt gen_tac >> disch_then (SUBST_ALL_TAC o SYM) >> conj_tac
+  >- (mp_tac (BETA_RULE (Q.INST [`keep` |-> `\i. is_param_opcode i.inst_opcode`]
+       ru_function_protected_filter)) >>
+      impl_tac >- (rw[is_param_opcode_iff] >> simp[is_removable_def,is_volatile_def]) >>
+      disch_then (mp_tac o MATCH_MP (BETA_RULE entry_filter_from_blocks)) >>
+      REWRITE_TAC[fn_hidden_fmp_param_def] >>
+      ONCE_REWRITE_TAC[GSYM fmp_prune_find_filter] >> simp[]) >>
+  conj_tac >- metis_tac[remove_unused_function_user_count,LENGTH_NIL] >>
+  mp_tac (BETA_RULE (Q.INST [`keep` |-> `\i. is_raw_return_opcode i.inst_opcode`]
+    ru_function_protected_filter)) >>
+  impl_tac >- (rw[is_raw_return_opcode_def] >> simp[is_removable_def,is_terminator_def]) >>
+  disch_then (mp_tac o AP_TERM ``FLAT : instruction list list -> instruction list``) >>
+  simp[fn_return_insts_def,FILTER_FLAT,MAP_MAP_o,combinTheory.o_DEF]
 QED
 
 Theorem sue_expand_function_supply_signature_syntax_kept:
