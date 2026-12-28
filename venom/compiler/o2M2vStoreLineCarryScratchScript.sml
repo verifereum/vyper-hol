@@ -2614,6 +2614,185 @@ Proof
   metis_tac[]
 QED
 
+Theorem m2v_ao_no_iszero_target[local]:
+  ssa_form fn /\ MEM i (fn_insts fn) /\ MEM v i.inst_outputs /\ i.inst_opcode <> ISZERO ==>
+  ALOOKUP (ao_compute_fn_iszero_targets fn) v = NONE
+Proof
+  simp[ao_compute_fn_iszero_targets_def] >> strip_tac >>
+  Cases_on `ALOOKUP (ao_compute_iszero_targets (fn_insts fn)) v` >> simp[] >>
+  drule ao_compute_iszero_targets_witnesses >> strip_tac >>
+  drule ao_compute_iszero_targets_min_length >> strip_tac >>
+  `SUC (LENGTH x - 2) = LENGTH x - 1 /\ SUC (LENGTH x - 2) < LENGTH x` by decide_tac >>
+  `EL (LENGTH x - 1) x = Var v` by
+    (qpat_assum `x <> []` (mp_tac o MATCH_MP LAST_EL) >> simp[arithmeticTheory.PRE_SUB1]) >>
+  mp_tac (Q.INST [`insts` |-> `fn_insts fn`,`v` |-> `v`,`chn` |-> `x`,`j` |-> `LENGTH (x:operand list) - 2`]
+    ao_compute_iszero_targets_adjacent) >>
+  impl_tac >- metis_tac[] >> strip_tac >>
+  `y = v` by
+    (qpat_assum `SUC (LENGTH x - 2) = LENGTH x - 1` (fn th =>
+       qpat_assum `EL (SUC (LENGTH x - 2)) x = Var y` (mp_tac o REWRITE_RULE [th])) >> simp[]) >>
+  gvs[] >>
+  `prod = i` by metis_tac[mssa_mem_fn_insts,venomWfPropsTheory.ssa_form_output_unique,MEM] >> gvs[]
+QED
+
+Theorem m2v_ao_w_copy_chunk[local]:
+  ao_resolve_iszero_op targets inst.inst_opcode (Var u) = Var u /\
+  (inst.inst_opcode = ASSIGN /\ inst.inst_operands = [Var u] \/
+   inst.inst_opcode = ADD /\ (inst.inst_operands = [Var u;Lit 0w] \/ inst.inst_operands = [Lit 0w;Var u]) \/
+   inst.inst_opcode = SUB /\ inst.inst_operands = [Var u;Lit 0w]) /\
+   inst.inst_outputs = [v] ==>
+  ao_transform_inst dfg ra lbl idx targets fr inst = [inst with <| inst_opcode := ASSIGN;inst_operands := [Var u] |>]
+Proof
+  strip_tac >>
+  `ao_resolve_iszero_op targets inst.inst_opcode (Lit 0w) = Lit 0w` by simp[ao_resolve_iszero_op_def] >>
+  `ao_resolve_iszero_inst targets inst = inst` by
+    gvs[ao_resolve_iszero_inst_def,instruction_component_equality] >>
+  gvs[ao_transform_inst_def,ao_opt_producer_def,ao_pre_flip_inst_def,ao_peephole_inst_def,ao_opt_addsub_def,
+      ao_post_flip_result_def,ao_post_flip_inst_def,passSharedDefsTheory.lit_eq_def,
+      passSharedDefsTheory.is_lit_op_def,instruction_component_equality]
+QED
+
+Theorem m2v_ao_w_alloca_chunk[local]:
+  a.inst_opcode = ALLOCA /\ a.inst_operands = [Lit (32w:bytes32)] /\ a.inst_outputs = [ao] ==>
+  ao_transform_inst dfg ra lbl idx targets fr a = [a]
+Proof
+  strip_tac >>
+  `ao_resolve_iszero_inst targets a = a` by
+    simp[ao_resolve_iszero_inst_def,ao_resolve_iszero_op_def,instruction_component_equality] >>
+  simp[ao_transform_inst_def,ao_opt_producer_def,ao_pre_flip_inst_def,ao_peephole_inst_def,
+       ao_post_flip_result_def,ao_post_flip_inst_def]
+QED
+
+Theorem m2v_ao_offset_count[local]:
+  fn_insts fn0 = MAP ao_handle_offset_inst (fn_insts fn) ==>
+  LENGTH (FILTER (\i. MEM v i.inst_outputs) (fn_insts fn0)) =
+  LENGTH (FILTER (\i. MEM v i.inst_outputs) (fn_insts fn))
+Proof
+  disch_then SUBST1_TAC >> simp[FILTER_MAP,combinTheory.o_DEF,ao_handle_offset_inst_shape]
+QED
+
+Theorem m2v_ao_offset_write_forward[local]:
+  fn_insts fn0 = MAP ao_handle_offset_inst (fn_insts fn) ==>
+  !v. m2v_write_member 4 fn ao v ==> m2v_write_member 4 fn0 ao v
+Proof
+  strip_tac >> ho_match_mp_tac m2v_write_member_ind >> rpt conj_tac >> rpt strip_tac
+  >- (irule (cj 1 m2v_write_member_rules) >> metis_tac[m2v_ao_offset_count]) >>
+  (`ao_handle_offset_inst i = i` by simp[ao_handle_offset_inst_def] >>
+  `MEM i (fn_insts fn0)` by
+    (qpat_assum `fn_insts fn0 = _` (fn th => rewrite_tac[th]) >> simp[MEM_MAP] >> metis_tac[]) >>
+  `LENGTH (FILTER (\d. MEM v' d.inst_outputs) (fn_insts fn0)) = 1` by
+    metis_tac[m2v_ao_offset_count])
+  >| [irule (cj 2 m2v_write_member_rules) >> simp[] >> qexistsl_tac [`i`,`v`] >> simp[] >> metis_tac[],
+      irule (cj 3 m2v_write_member_rules) >> simp[] >> qexistsl_tac [`i`,`v`] >> simp[] >> metis_tac[],
+      irule (cj 3 m2v_write_member_rules) >> simp[] >> qexistsl_tac [`i`,`v`] >> simp[] >> metis_tac[],
+      irule (cj 3 m2v_write_member_rules) >> simp[] >> qexistsl_tac [`i`,`v`] >> simp[] >> metis_tac[]]
+QED
+
+Theorem m2v_ao_resolved_alloca[local]:
+  (!key ch. ALOOKUP live key = SOME ch ==>
+    ALOOKUP (ao_compute_fn_iszero_targets fn0) key = SOME ch) /\
+  i.inst_opcode = ALLOCA /\
+  (ao_resolve_iszero_inst live i).inst_operands = [Lit (32w:bytes32)] ==>
+  i.inst_operands = [Lit (32w:bytes32)] /\
+  ao_resolve_iszero_inst live i = i
+Proof
+  Cases_on `i.inst_operands` >> simp[ao_resolve_iszero_inst_def] >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  rename1 `ao_resolve_iszero_op _ _ head = Lit (32w:bytes32)` >>
+  `head = Lit (32w:bytes32)` by
+    (irule m2v_ao_resolved_literal >> qexistsl_tac [`fn0`,`live`,`ALLOCA`] >>
+     gvs[]) >>
+  gvs[ao_resolve_iszero_op_def,instruction_component_equality]
+QED
+
+Theorem m2v_ao_memory_fields_fold[local]:
+  EVERY inst_wf (fn_insts fn0) /\ ssa_form fn0 /\ fn_inst_ids_distinct fn0 /\
+  EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts fn0) /\
+  (!i x. MEM i (fn_insts fn0) /\ (MEM (Var x) i.inst_operands \/ MEM x i.inst_outputs) ==>
+    x IN V) /\
+  FOLDL (ao_visit ra (ao_compute_fn_iszero_targets fn0)) (fn0,s) (ao_places fn0) = (g',s') ==>
+  !j. MEM j (fn_insts (ao_post_flip_cmp_function g')) /\
+    MEM j.inst_opcode [ALLOCA;MLOAD;MSTORE;RETURN] ==>
+    (!v. MEM (Var v) j.inst_operands ==> v IN V) /\
+    (j.inst_opcode = ALLOCA /\ j.inst_operands = [Lit (32w:bytes32)] ==>
+      MEM j (fn_insts fn0))
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  mp_tac (BETA_RULE (Q.INST [`P` |-> `\j.
+    (!v. MEM (Var v) j.inst_operands ==> v IN V) /\
+    (j.inst_opcode = ALLOCA /\ j.inst_operands = [Lit (32w:bytes32)] ==>
+      MEM j (fn_insts fn0))`] m2v_ao_memory_fold)) >>
+  asm_rewrite_tac[] >> impl_tac >- (conj_tac
+  >- (rpt strip_tac >> metis_tac[]) >>
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  qabbrev_tac `live = ao_live_targets (dfg_build_function g) (ao_compute_fn_iszero_targets fn0)` >>
+  `!key ch. ALOOKUP live key = SOME ch ==> ALOOKUP (ao_compute_fn_iszero_targets fn0) key = SOME ch` by
+    (simp[Abbr `live`,ao_live_targets_def] >> metis_tac[alookup_filter_distinct,ao_compute_fn_iszero_targets_distinct]) >>
+  `i.inst_opcode <> JNZ /\ i.inst_opcode <> ASSERT /\ i.inst_opcode <> ASSERT_UNREACHABLE` by fs[] >>
+  conj_tac
+  >- (simp[ao_resolve_iszero_inst_def,MEM_MAP] >> rpt gen_tac >> strip_tac >>
+      qpat_x_assum `Var v = _` (assume_tac o SYM) >>
+      drule_all m2v_ao_resolved_output >> strip_tac >> gvs[] >> metis_tac[MEM]) >>
+  simp[ao_resolve_iszero_inst_fields] >> strip_tac >>
+  drule_all m2v_ao_resolved_alloca >> strip_tac >> gvs[]) >>
+  disch_then assume_tac >> gen_tac >> strip_tac >>
+  `~is_comparator j.inst_opcode` by
+    (qpat_x_assum `MEM j.inst_opcode _` (strip_assume_tac o SIMP_RULE (srw_ss()) []) >> simp[is_comparator_def]) >>
+  `MEM j (fn_insts g')` by metis_tac[m2v_ao_postflip_noncomparator] >>
+  metis_tac[]
+QED
+
+Theorem m2v_ao_memory_addr_back[local]:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
+  EVERY o2_label_positions_ok (fn_insts fn) /\ ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
+  ao_transform_function_supply s fn = (fn',s') /\
+  MEM out (fn_insts fn') /\ MEM out.inst_opcode [ALLOCA;MSTORE;MLOAD;RETURN] ==>
+  ?i. MEM i (fn_insts fn) /\ i.inst_id = out.inst_id /\ i.inst_opcode = out.inst_opcode /\
+    (out.inst_opcode = ALLOCA /\ out.inst_operands = [Lit (32w:bytes32)] ==> i = out) /\
+    (!ao v rest. out.inst_operands = Var v :: rest /\ m2v_addr_member 5 fn' ao v ==>
+       ?u rest0. i.inst_operands = Var u :: rest0 /\ LENGTH rest0 = LENGTH rest /\
+         m2v_addr_member 4 fn ao u)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all m2v_ao_phase_bridge >>
+  disch_then (qx_choosel_then [`fn0`,`mid`] (map_every assume_tac o CONJUNCTS)) >>
+  `EVERY inst_wf (fn_insts fn0)` by metis_tac[fn_inst_wf_def,EVERY_MEM,mssa_mem_fn_insts] >>
+  `MEM out (fn_insts (ao_post_flip_cmp_function mid))` by metis_tac[] >>
+  `MEM out.inst_opcode [ALLOCA;MLOAD;MSTORE;RETURN]` by fs[] >>
+  mp_tac (Q.INST [`fn0` |-> `fn0`,`g'` |-> `mid`,`ra` |-> `range_analyze fn`] m2v_ao_memory_head_fold) >>
+  impl_tac >- asm_rewrite_tac[] >>
+  disch_then (qspec_then `out` mp_tac) >> impl_tac >- asm_rewrite_tac[] >>
+  disch_then (qx_choose_then `src` (map_every assume_tac o CONJUNCTS)) >>
+  `MEM src (fn_insts fn)` by
+    (qpat_assum `fn_insts fn0 = _` (fn th =>
+       qpat_assum `MEM src (fn_insts fn0)` (mp_tac o REWRITE_RULE [th,MEM_MAP])) >>
+     disch_then (qx_choose_then `i` strip_assume_tac) >>
+     `ao_handle_offset_inst i = i` by
+       (irule m2v_ao_offset_memory >> qpat_assum `src = _` (fn th => rewrite_tac[GSYM th]) >> fs[]) >>
+     gvs[]) >>
+  `!i x. MEM i (fn_insts fn0) /\ (MEM (Var x) i.inst_operands \/ MEM x i.inst_outputs) ==>
+    x IN set s.irs_used_vars` by metis_tac[m2v_ao_offset_var_covered] >>
+  mp_tac (Q.INST [`V` |-> `set (s:ir_supply).irs_used_vars`,`fn0` |-> `fn0`,
+    `g'` |-> `mid`,`ra` |-> `range_analyze fn`] m2v_ao_memory_fields_fold) >>
+  impl_tac >- asm_rewrite_tac[] >>
+  disch_then (qspec_then `out` mp_tac) >> impl_tac >- asm_rewrite_tac[] >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qexists_tac `src` >> asm_rewrite_tac[] >> conj_tac
+  >- (strip_tac >> `MEM out (fn_insts fn0)` by metis_tac[] >>
+      irule ao_fn_inst_id_injective >> conj_tac >- first_assum ACCEPT_TAC >>
+      qexists_tac `fn0` >> asm_rewrite_tac[]) >>
+  rpt gen_tac >> strip_tac >>
+  `v IN set s.irs_used_vars` by metis_tac[MEM] >>
+  `m2v_addr_member 4 fn0 ao v` by
+    (mp_tac (Q.INST [`V` |-> `set (s:ir_supply).irs_used_vars`,`fn0` |-> `fn0`,
+      `g` |-> `mid`,`ra` |-> `range_analyze fn`] m2v_ao_copy_final) >>
+     impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[]]) >>
+     disch_then (qspec_then `v` mp_tac) >> asm_simp_tac (srw_ss()) []) >>
+  qpat_assum `!ao v rest. out.inst_operands = _ /\ _ ==> _` drule_all >>
+  strip_tac >> qexistsl_tac [`u`,`rest0`] >> asm_rewrite_tac[] >>
+  metis_tac[m2v_ao_offset_addr_back]
+QED
+
 Theorem m2v_filter_ids[local]:
   !xs. MAP instruction_inst_id (FILTER (\i. i.inst_id < bound) xs) =
   FILTER (\n. n < bound) (MAP instruction_inst_id xs)
