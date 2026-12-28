@@ -1451,7 +1451,9 @@ Proof
   >- (irule ptr_covers_frame >> qexistsl_tac [`Gf`, `q`, `old_final`] >>
       gvs[Abbr `qf`, Abbr `ci`, mk_inst_def, mode_step_taint_non_alloca, mode_step_taint_def,
           step_taint_other_output, alloca_retaint_operand_frame]) >>
-  gvs[Abbr `qf`, Abbr `ci`, Abbr `cu`, mk_inst_def, mode_step_taint_non_alloca, step_taint_nonmemory_frame, step_taint_other_output]
+  simp[Abbr `qf`, Abbr `ci`, Abbr `cu`, mk_inst_def, mode_step_taint_non_alloca,
+       step_taint_nonmemory_frame, step_taint_other_output,
+       IgnAsm `z = _`, IgnAsm `q = _`, IgnAsm `qa = _`]
 QED
 
 Theorem copy_jump_origin_ptr_mode[local]:
@@ -1876,4 +1878,172 @@ Proof
   disch_then (qx_choosel_then [`t2`, `Gf`, `tnf`] strip_assume_tac) >>
   qexistsl_tac [`t2`, `Gf`, `tnf`, `cv`, `ds`] >> simp[] >>
   metis_tac[gas_origin_ptr_path_trans]
+QED
+
+Theorem unwrap_ensure_slot_origin_loop_mode:
+  (loc = LocStorage \/ loc = LocTransient) /\ n <> 1 /\
+  compile_ensure_in_memory src loc nb n ctor imm sa = (op,sb) /\
+  fn_has_code sa sb func /\ stmt_state_rel H ctx func cenv cx es s /\
+  nb < dimword (:256) /\ 32*n <= nb /\ n < 2**256 /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ allocas_from lo s /\ lo <= s.vs_alloca_next /\
+  ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
+  s.vs_inst_idx = LENGTH sa.cs_current_insts /\
+  (!x. src = Var x ==> not_fresh_at sa x) /\
+  eval_operand src s = SOME p /\ op_taint tn src = {} ==>
+  ?root d a G0 tn0 Gf tnf t sm buf u cv ds.
+    fn_has_code sa sm func /\ fn_has_code sm sb func /\
+    u = update_var root d (buffer_allocation_fields s sa.cs_next_id nb) /\
+    step_inst_base (mk_inst sa.cs_next_id ALLOCA [Lit (n2w nb)] [root]) s = OK u /\
+    a = u with vs_inst_idx := SUC s.vs_inst_idx /\
+    G0 = step_prov PG G (mk_inst sa.cs_next_id ALLOCA [Lit (n2w nb)] [root]) u /\
+    tn0 = mode_step_taint retaint (mk_inst sa.cs_next_id ALLOCA [Lit (n2w nb)] [root]) s u tn /\
+    op = Var root /\ d = n2w (buffer_allocation_base s sa.cs_next_id) /\
+    compile_alloc_buffer nb sa = (buf,sm) /\ buf.buf_operand = Var root /\
+    gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK a,G0,tn0) /\
+    gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (a,G0,tn0) [] (OK t,Gf,tnf) /\
+    toplevel_copy_inv cv ds root src loc p (w2n d) n a G0 tn0 n Gf tnf t /\
+    (!x. not_fresh_at sm x ==> ~MEM x ds) /\ ~t.vs_halted /\
+    t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf t)
+Proof
+  disch_then (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
+  drule_all ensure_slot_memory_loop_code >> strip_tac >>
+  drule_all unwrap_alloc_loop_entry >>
+  disch_then (qspecl_then [`PG`, `G`, `D`] strip_assume_tac) >>
+  drule_all (Q.SPEC `retaint` unwrap_alloc_origin_path_mode) >>
+  disch_then (qspecl_then [`tn`, `retaint`, `explicit`, `PG`, `G`, `D`]
+    (qx_choosel_then [`out`, `u1`] strip_assume_tac)) >>
+  `out = root` by fs[] >> qpat_x_assum `out = root` SUBST_ALL_TAC >>
+  `u1 = u` by fs[] >> qpat_x_assum `u1 = u` SUBST_ALL_TAC >>
+  drule abiBufferAllocationCodeTheory.compile_alloc_buffer_code >> strip_tac >>
+  `not_fresh_at sm root /\ (!x. src = Var x ==> not_fresh_at sm x)` by
+    (gvs[not_fresh_at_def, ASCIInumbersTheory.toString_11] >>
+     rpt strip_tac >> first_x_assum irule >> decide_tac) >>
+  qmatch_asmsub_abbrev_tac `step_inst_base alloc s = OK u` >>
+  `exec_alloca alloc s (n2w nb:bytes32) = OK u` by
+    fs[Abbr `alloc`, step_inst_base_opcode_eqs, mk_inst_def, eval_operand_def] >>
+  `allocas_from lo a` by
+    (drule_all (INST_TYPE [alpha |-> ``:256``] exec_alloca_preserves_allocas_from) >>
+     simp[IgnAsm `u = _`]) >>
+  `alloca_inv s` by fs[stmt_state_rel_def] >>
+  `alloca_next_valid u` by metis_tac[abiPathAllocInvTheory.step_inst_base_alloca_inv, alloca_inv_def] >>
+  `MEM (mk_inst sa.cs_next_id ALLOCA [Lit (n2w nb)] [root]) (fn_insts func)` by fs[] >>
+  `w2n d + 32*n <= a.vs_alloca_next` by
+    (qunabbrev_tac `alloc` >> drule_all allocationPtrTheory.alloca_step_site >>
+     disch_then (qx_choose_then `b` strip_assume_tac) >>
+     `d = n2w b` by
+       (qpat_assum `lookup_var root a = SOME d` mp_tac >>
+        qpat_assum `eval_operand (Var root) u = SOME (n2w b)` mp_tac >>
+        qpat_assum `a = _` (fn th => PURE_REWRITE_TAC[th]) >>
+        simp[NoAsms, eval_operand_def, lookup_var_def] >> rpt strip_tac >>
+        metis_tac[optionTheory.SOME_11]) >>
+     `b < dimword (:256)` by decide_tac >>
+     `w2n d = b` by (qpat_assum `d = n2w b` SUBST1_TAC >> simp[w2n_n2w]) >>
+     simp[IgnAsm `u = _`, IgnAsm `d = _`] >> irule alloca_region_below_frontier >>
+     simp[IgnAsm `u = _`] >> qexistsl [`sa.cs_next_id`, `b`, `nb`] >>
+     simp[IgnAsm `u = _`]) >>
+  `compile_word_copy_loop src (Var root) n loc LocMemory F sm = (lab,sb)` by
+    fs[compile_slot_to_memory_def] >>
+  qabbrev_tac `qt = mode_step_taint retaint alloc s u tn` >>
+  `!op. op_taint qt op = op_taint tn0 op` by
+    simp[Abbr `qt`, Abbr `alloc`, mode_step_taint_def, alloca_retaint_operand_frame] >>
+  `op_taint qt src = {} /\ ptr_covers G0 qt root a (32*n)` by
+    (conj_tac >- fs[] >> irule ptr_covers_frame >>
+     qexistsl_tac [`G0`, `a`, `tn0`] >> fs[]) >>
+  `lookup_var root a = SOME (n2w (w2n d))` by simp[] >>
+  drule_all storage_copy_loop_origin_ptr_mode >>
+  disch_then (qspecl_then [`retaint`, `explicit`, `PG`, `D`] strip_assume_tac) >>
+  `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G0 a` by
+    (strip_tac >> qunabbrev_tac `alloc` >>
+     drule_then (qspecl_then [`ctx`, `G`, `PG`, `SUC s.vs_inst_idx`] mp_tac)
+       (Q.GENL [`ctx`, `G`, `PG`, `j`] ghost_sites_placed_alloca) >>
+     simp[IgnAsm `u = _`]) >>
+  qexistsl [`root`, `d`, `a`, `G0`, `qt`, `Gf`, `tnf`, `t`, `sm`, `buf`, `u`, `cv`, `ds`] >>
+  qpat_assum `gas_origin_ptr_path retaint _ (s,G,tn) _ _` mp_tac >>
+  simp[Abbr `qt`, Abbr `alloc`] >> fs[] >> metis_tac[]
+QED
+
+Theorem unwrap_ensure_slot_origin_execution_mode:
+  (loc = LocStorage \/ loc = LocTransient) /\
+  compile_ensure_in_memory src loc nb n ctor imm sa = (op,sb) /\
+  fn_has_code sa sb func /\ stmt_state_rel H ctx func cenv cx es s /\
+  nb < dimword (:256) /\ 32*n <= nb /\ n < 2**256 /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ allocas_from lo s /\ lo <= s.vs_alloca_next /\
+  alloca_history func s /\ fn_inst_ids_distinct func /\
+  ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
+  s.vs_inst_idx = LENGTH sa.cs_current_insts /\
+  (!x. src = Var x ==> not_fresh_at sa x) /\
+  eval_operand src s = SOME p /\ op_taint tn src = {} ==>
+  ?root d a G0 tn0 Gf tnf t sm buf u.
+    fn_has_code sa sm func /\ fn_has_code sm sb func /\
+    u = update_var root d (buffer_allocation_fields s sa.cs_next_id nb) /\
+    step_inst_base (mk_inst sa.cs_next_id ALLOCA [Lit (n2w nb)] [root]) s = OK u /\
+    a = u with vs_inst_idx := SUC s.vs_inst_idx /\
+    G0 = step_prov PG G (mk_inst sa.cs_next_id ALLOCA [Lit (n2w nb)] [root]) u /\
+    tn0 = mode_step_taint retaint (mk_inst sa.cs_next_id ALLOCA [Lit (n2w nb)] [root]) s u tn /\
+    op = Var root /\ d = n2w (buffer_allocation_base s sa.cs_next_id) /\
+    compile_alloc_buffer nb sa = (buf,sm) /\ buf.buf_operand = Var root /\
+    gas_origin_ptr_path retaint (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {} |>,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK a,G0,tn0) /\
+    gas_origin_ptr_path retaint (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {} |>,lo,explicit,ctx,func,PG) (a,G0,tn0) [] (OK t,Gf,tnf) /\
+    gas_origin_ptr_path retaint (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {} |>,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf) /\
+    t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
+    alloca_history func t /\ s.vs_alloca_next <= t.vs_alloca_next /\
+    (n <> 1 ==> ?cv ds.
+      toplevel_copy_inv cv ds root src loc p (w2n d) n a G0 tn0 n Gf tnf t /\
+      (!x. not_fresh_at sm x ==> ~MEM x ds) /\ ~t.vs_halted) /\
+    (n = 1 ==>
+      t = (mstore (w2n d) (slot_copy_word (if loc=LocStorage then SLOAD else TLOAD) a p)
+        (update_var (STRING #"%" (toString sm.cs_next_var))
+          (slot_copy_word (if loc=LocStorage then SLOAD else TLOAD) a p) a)
+            with vs_inst_idx := LENGTH sb.cs_current_insts) /\
+      tnf.t_mem = (tn0.t_mem DIFF {j | w2n d <= j /\ j < w2n d+32}) UNION
+        {w2n d+k | k IN key_taint (if loc=LocStorage then tn0.t_stor else tn0.t_trans) p} /\
+      tnf.t_stor = tn0.t_stor /\ tnf.t_trans = tn0.t_trans /\ tnf.t_imm = tn0.t_imm /\
+      (!x. x <> STRING #"%" (toString sm.cs_next_var) ==>
+         FLOOKUP Gf x = FLOOKUP G0 x /\ op_taint tnf (Var x) = op_taint tn0 (Var x))) /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf t)
+Proof
+  disch_then (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
+  Cases_on `n=1`
+  >- (qpat_x_assum `n=1` SUBST_ALL_TAC >>
+      `32 <= nb` by fs[] >>
+      drule_all (Q.SPEC `retaint` unwrap_ensure_slot_origin_single_mode) >>
+      disch_then (qspecl_then [`retaint`, `explicit`, `PG`, `G`,
+        `<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {} |>`]
+        strip_assume_tac) >>
+      `alloca_history func t /\ s.vs_alloca_next <= t.vs_alloca_next` by
+        (mp_tac (Q.INST [`n` |-> `1`] bodyFullUnwrapSlotOriginTheory.unwrap_ensure_slot_origin_execution) >>
+         impl_tac >- simp[] >>
+         disch_then (qx_choosel_then [`r'`, `d'`, `a'`, `G0'`, `tn0'`, `Gf'`, `tnf'`,
+           `t'`, `sm'`, `buf'`, `u'`] strip_assume_tac) >>
+         `sm' = sm /\ r' = root /\ d' = d` by fs[] >>
+         `u' = u /\ a' = a` by fs[] >> `t' = t` by gvs[] >>
+         qpat_x_assum `t' = t` SUBST_ALL_TAC >> conj_tac >> first_assum ACCEPT_TAC) >>
+      drule_all gas_origin_ptr_path_trans >> strip_tac >>
+      qexistsl [`root`, `d`, `a`, `G0`, `tn0`, `Gf`, `tnf`, `t`, `sm`, `buf`, `u`] >>
+      asm_rewrite_tac[] >> simp[]) >>
+  drule_all unwrap_ensure_slot_origin_loop_mode >>
+  disch_then (qspecl_then [`retaint`, `explicit`, `PG`, `G`,
+    `<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {} |>`]
+    strip_assume_tac) >>
+  `alloca_history func a` by (drule_all unwrap_alloc_origin_history >> simp[]) >>
+  `copy_static t = copy_static a` by
+    (qpat_x_assum `toplevel_copy_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
+     simp[toplevel_copy_inv_def, storage_copy_inv_def, copy_prefix_def]) >>
+  drule copy_static_fields >> strip_tac >>
+  `alloca_history func t` by
+    (drule_all ensure_slot_memory_loop_code >> strip_tac >>
+     drule_all compile_slot_to_memory_boundary >> strip_tac >>
+     irule allocaHistoryTheory.alloca_history_jump >> simp[] >> qexists_tac `a` >> simp[]) >>
+  `s.vs_alloca_next <= t.vs_alloca_next` by
+    (`exec_alloca (mk_inst sa.cs_next_id ALLOCA [Lit (n2w nb)] [root]) s
+          (n2w nb:bytes32) = OK u` by
+       fs[step_inst_base_opcode_eqs, mk_inst_def, eval_operand_def] >>
+     drule exec_alloca_alloca_next_mono >> simp[IgnAsm `u = _`]) >>
+  drule_all gas_origin_ptr_path_trans >> strip_tac >>
+  qexistsl [`root`, `d`, `a`, `G0`, `tn0`, `Gf`, `tnf`, `t`, `sm`, `buf`, `u`] >>
+  asm_rewrite_tac[] >> simp_tac bool_ss [] >>
+  qexistsl [`cv`, `ds`] >>
+  qpat_x_assum `toplevel_copy_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `~t.vs_halted` mp_tac >> simp[]
 QED
