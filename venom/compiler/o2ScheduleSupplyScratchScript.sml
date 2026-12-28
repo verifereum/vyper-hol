@@ -123,36 +123,31 @@ Proof
   cheat
 QED
 
-(* The callee line of fmp_lowering_view_from_finished: the finished callee
-   against its form at stage 56.  stage is the schedule's own, read off
+(* The count and arity parts of the callee line of
+   fmp_lowering_view_from_finished: a function at the last stage against its
+   form at stage 56.  stage is the schedule's own, read off
    o2_schedule_stages_supply. *)
 Theorem fmp_view_callee_line_from_schedule:
   rows_step_contracts_from_with_shape ShapeO2 o2_fn_row_no_djmp rp 0
     o2_fn_passes /\
   EVERY (pass_data_refs_ok rp) o2_fn_passes /\
-  EVERY (o2_fn_row_no_djmp 0) u.cu_context.ctx_functions /\
-  run_named_fn_schedules execute_configured_fn_pass rp o2_fn_passes names u s =
-    SOME (u',s') /\
-  o1_ctx_shape_at ShapeO2 u.cu_context /\
-  unit_labels_wf u /\ unit_data_refs_ok u /\
-  ALL_DISTINCT names /\ (!n. MEM n names <=> MEM n (ctx_fn_names u.cu_context)) /\
-  ir_supply_inst_ok s /\
+  ALL_DISTINCT names /\
   observed_steps rp o2_fn_passes names stage /\
-  stage 0 = u.cu_context /\ stage (LENGTH o2_fn_passes) = u'.cu_context /\
   (!k. k <= LENGTH o2_fn_passes ==>
      o1_ctx_shape_at ShapeO2 (stage k) /\
-     ctx_fn_names (stage k) = ctx_fn_names u.cu_context /\
+     ctx_fn_names (stage k) = ctx_fn_names (stage 0) /\
      EVERY (o2_fn_row_no_djmp k) (stage k).ctx_functions) /\
-  EVERY (\fn. IS_SOME fn.fn_call_abi.ica_user_return_count)
+  EVERY (\fn. (stage 0).ctx_entry <> SOME fn.fn_name ==>
+              IS_SOME fn.fn_call_abi.ica_user_return_count)
     (stage 0).ctx_functions ==>
   !nm h' h.
     lookup_function nm (stage 56).ctx_functions = SOME h' /\
-    lookup_function nm u'.cu_context.ctx_functions = SOME h ==>
+    lookup_function nm (stage (LENGTH o2_fn_passes)).ctx_functions = SOME h ==>
     LENGTH (fn_user_param_insts h) = LENGTH (fn_user_param_insts h') /\
-    !sig. h'.fn_fmp_signature = SOME sig ==>
-          fmp_seal_layout_matches_fn h' sig /\
-          fmp_expected_user_return_arity sig h =
-            fmp_expected_user_return_arity sig h'
+    ((stage 0).ctx_entry <> SOME nm ==>
+     !sig. h'.fn_fmp_signature = SOME sig ==>
+           fmp_expected_user_return_arity sig h =
+             fmp_expected_user_return_arity sig h')
 Proof
   cheat
 QED
