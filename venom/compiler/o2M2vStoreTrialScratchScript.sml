@@ -3973,7 +3973,7 @@ Proof
   simp[Abbr `a`,Abbr `a1`]
 QED
 
-Theorem trial_path_index_edge[local]:
+Theorem trial_path_index_edge:
   !i path. is_fn_path fn path /\ SUC i < LENGTH path ==>
     fn_cfg_edge fn (EL i path) (EL (SUC i) path)
 Proof
