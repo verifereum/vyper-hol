@@ -21,6 +21,9 @@ Ancestors
   slotCopyExecution copyExecution bodyFullUnwrapRun
   bodyFullAllocaFresh bodyFullConvertCopyRun exprSimConvertBytes allocaFootprint
   reasonCopySourcePtr exprPtrUnwrapAllocEntry allocasBelowFmpUpdatesProps
+  fragGasCopyLoop fragGasCopySeqLiftProps fragGasStorageCopyBodyProps
+  fragGasStorageCopyHeaderProps exprSimPtrTopLevelStorageCopy bodyMemAssignTopCopyCompiler
+  bodyMemAssignTopCopyLoop checkedPrefixCursor contextCodegenRel gasEvents gasCount
 
 Theorem step_origin_ptr_path_mem_safe_mode:
   !retaint.
@@ -1449,4 +1452,428 @@ Proof
       gvs[Abbr `qf`, Abbr `ci`, mk_inst_def, mode_step_taint_non_alloca, mode_step_taint_def,
           step_taint_other_output, alloca_retaint_operand_frame]) >>
   gvs[Abbr `qf`, Abbr `ci`, Abbr `cu`, mk_inst_def, mode_step_taint_non_alloca, step_taint_nonmemory_frame, step_taint_other_output]
+QED
+
+Theorem copy_jump_origin_ptr_mode[local]:
+  ~s.vs_halted /\ allocas_from lo s /\
+  lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
+  get_instruction bb s.vs_inst_idx = SOME inst /\
+  (inst.inst_opcode = JMP \/ inst.inst_opcode = JNZ) /\
+  ptr_inst_ok D 0 0 ctx func G tn inst s /\
+  step_inst_base inst s = OK (jump_to lbl s) ==>
+  gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (OK (jump_to lbl s),G,tn)
+Proof
+  strip_tac >>
+  `ptr_inst_ok D lo 0 ctx func G tn inst s` by
+    (irule ptr_inst_ok_lower_bound_transport >> simp[] >>
+     qexists_tac `0` >> simp[]) >>
+  `inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS /\
+   is_terminator inst.inst_opcode` by gvs[is_terminator_def] >>
+  `inst_mem_below_frontier inst s /\ inst_dload_in_section inst s` by
+    (conj_tac >- (irule below_frontier_no_ranges >> gvs[]) >>
+     gvs[inst_dload_in_section_def]) >>
+  `gas_origin_ptr_edge retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (OK (jump_to lbl s),G,tn)` by
+    (simp[gas_origin_ptr_edge_def, gas_origin_edge_def, gas_path_ptr_edge_def] >>
+     conj_tac >> qexists_tac `0` >>
+     simp[step_inst_non_invoke, gas_events_step_def, gas_count_step_def,
+          mem_safe_step_non_invoke, ptr_safe_step_def, mode_step_taint_non_alloca] >> metis_tac[]) >>
+  `~(jump_to lbl s).vs_halted` by simp[jump_to_def] >>
+  drule (cj 2 gas_origin_ptr_path_rules) >>
+  simp[gas_origin_ptr_path_rules]
+QED
+
+Theorem copy_loop_iterate_origin_ptr_mode[local]:
+  !Inv cx (n:num) hdr loop_body exit remaining k G tn s.
+  (!j G tn q. j <= n /\ Inv j G tn q /\ ~q.vs_halted /\
+          q.vs_current_bb = hdr /\ q.vs_inst_idx = 0 ==>
+     ?r G1 tn1. gas_origin_ptr_path retaint cx (q,G,tn) [] (OK r,G1,tn1) /\
+         Inv j G1 tn1 r /\ ~r.vs_halted /\ r.vs_inst_idx = 0 /\
+         r.vs_current_bb = (if j = n then exit else loop_body)) /\
+  (!j G tn q. j < n /\ Inv j G tn q /\ ~q.vs_halted /\
+          q.vs_current_bb = loop_body /\ q.vs_inst_idx = 0 ==>
+     ?r G1 tn1. gas_origin_ptr_path retaint cx (q,G,tn) [] (OK r,G1,tn1) /\
+         Inv (j+1) G1 tn1 r /\ ~r.vs_halted /\
+         r.vs_current_bb = hdr /\ r.vs_inst_idx = 0) /\
+  k + remaining = n /\ Inv k G tn s /\ ~s.vs_halted /\
+  s.vs_current_bb = hdr /\ s.vs_inst_idx = 0 ==>
+  ?t Gf tnf. gas_origin_ptr_path retaint cx (s,G,tn) [] (OK t,Gf,tnf) /\
+      Inv n Gf tnf t /\ ~t.vs_halted /\
+      t.vs_current_bb = exit /\ t.vs_inst_idx = 0
+Proof
+  ntac 6 gen_tac >> Induct
+  >- (rpt gen_tac >> strip_tac >>
+      `k = n` by decide_tac >>
+      qpat_x_assum `!j G tn q. j <= n /\ _ ==> _`
+        (qspecl_then [`k`, `G`, `tn`, `s`] mp_tac) >>
+      simp[] >> strip_tac >> qexistsl_tac [`r`, `G1`, `tn1`] >> gvs[]) >>
+  rpt gen_tac >> strip_tac >>
+  `k < n /\ k <= n /\ (k+1)+remaining = n` by decide_tac >>
+  qpat_assum `!j G tn q. j <= n /\ _ ==> _`
+    (qspecl_then [`k`, `G`, `tn`, `s`] mp_tac) >>
+  (impl_tac >- simp[]) >>
+  disch_then (qx_choosel_then [`r`, `G1`, `tn1`] strip_assume_tac) >>
+  qpat_assum `!j G tn q. j < n /\ _ ==> _`
+    (qspecl_then [`k`, `G1`, `tn1`, `r`] mp_tac) >>
+  (impl_tac >- gvs[]) >>
+  disch_then (qx_choosel_then [`u`, `G2`, `tn2`] strip_assume_tac) >>
+  qpat_x_assum `!k G tn s. (_ /\ _ /\ k + remaining = n /\ _) ==> _`
+    (qspecl_then [`k+1`, `G2`, `tn2`, `u`] mp_tac) >>
+  (impl_tac >- simp[]) >>
+  strip_tac >>
+  qexistsl_tac [`t`, `Gf`, `tnf`] >> simp[] >>
+  metis_tac[gas_origin_ptr_path_trans]
+QED
+
+Theorem storage_copy_init_origin_ptr_mode[local]:
+  MEM cv ds /\ dst <> cv /\ (!x. src = Var x ==> x <> cv) /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ allocas_from lo s /\ ~s.vs_halted /\
+  n < 2**256 /\ b + 32*n < 2**256 /\ b + 32*n <= s.vs_alloca_next /\
+  lookup_var dst s = SOME (n2w b) /\ ptr_covers G tn dst s (32*n) /\
+  eval_operand src s = SOME a /\ op_taint tn src = {} /\
+  lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
+  DROP s.vs_inst_idx bb.bb_instructions =
+    [mk_inst id ASSIGN [Lit 0w] [cv]; mk_inst (id+1) JMP [Label hdr] []] ==>
+  !retaint loc D explicit PG. ?t G1 tn1.
+    gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1) /\
+    (toplevel_copy_inv cv ds dst src loc a b n s G tn 0 G1 tn1 t /\
+     allocas_from lo t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t)) /\
+    ~t.vs_halted /\ t.vs_current_bb = hdr /\ t.vs_inst_idx = 0 /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G1 t)
+Proof
+  rpt strip_tac >>
+  `isPREFIX [mk_inst id ASSIGN [Lit 0w] [cv]]
+     (DROP s.vs_inst_idx bb.bb_instructions)` by simp[] >>
+  `step_inst_base (mk_inst id ASSIGN [Lit 0w] [cv]) s = OK (update_var cv 0w s)` by
+    simp[step_inst_base_def, mk_inst_def, eval_operands_def, eval_operand_def] >>
+  `ptr_inst_ok D 0 0 ctx func G tn (mk_inst id ASSIGN [Lit 0w] [cv]) s` by
+    (simp[ptr_inst_ok_def, access_ok_def, taint_ok_def, allocas_from_def,
+          mk_inst_def, source_memory_write_ranges_def, source_memory_read_ranges_def] >>
+     simp[GSYM mk_inst_def, step_inst_non_invoke, update_var_def]) >>
+  `run_inst_seq_mem_ok [mk_inst id ASSIGN [Lit 0w] [cv]] s` by
+    (simp[run_inst_seq_mem_ok_last, inst_dload_in_section_def, mk_inst_def] >>
+     irule below_frontier_no_ranges >> simp[]) >>
+  `get_instruction bb (s.vs_inst_idx+1) =
+     SOME (mk_inst (id+1) JMP [Label hdr] [])` by
+    (`DROP (s.vs_inst_idx+1) bb.bb_instructions =
+        [mk_inst (id+1) JMP [Label hdr] []]` by
+       (`s.vs_inst_idx+1 <= LENGTH bb.bb_instructions` by
+          (qpat_x_assum `DROP _ _ = _` (mp_tac o Q.AP_TERM `LENGTH`) >>
+           simp[]) >>
+        qpat_x_assum `DROP _ _ = _` (mp_tac o Q.AP_TERM `DROP 1`) >>
+        simp[rich_listTheory.DROP_DROP, arithmeticTheory.ADD_COMM]) >>
+     `isPREFIX [mk_inst (id+1) JMP [Label hdr] []]
+        (DROP (s.vs_inst_idx+1) bb.bb_instructions)` by simp[] >>
+     drule instruction_prefix_cursor >> simp[]) >>
+  qabbrev_tac `i0 = mk_inst id ASSIGN [Lit 0w] [cv]` >>
+  qabbrev_tac `u0 = update_var cv 0w s` >>
+  qabbrev_tac `G1 = step_prov PG G i0 u0` >>
+  qabbrev_tac `tn1 = step_taint i0 s u0 tn` >>
+  `inst_seq_ptr retaint D 0 ctx func PG G tn [i0] s G1 tn1` by
+    simp[inst_seq_ptr_def, Abbr `G1`, Abbr `tn1`, Abbr `i0`, mk_inst_def,
+         mode_step_taint_non_alloca] >>
+  `run_inst_seq [i0] s = OK u0` by simp[run_inst_seq_def] >>
+  `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
+              i.inst_opcode <> ALLOCA /\ i.inst_opcode <> GAS) [i0]` by
+    simp[Abbr `i0`, mk_inst_def, is_terminator_def] >>
+  `(ctx_has_dalloca ctx ==>
+     !pre i post v. [i0] = pre ++ i::post /\
+       run_inst_seq pre s = OK v ==> dalloca_no_wrap i v /\
+         (LENGTH v.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i v))` by
+    (rpt strip_tac >> Cases_on `pre` >> gvs[Abbr `i0`, mk_inst_def]) >>
+  drule_all_then (qspec_then `explicit` strip_assume_tac)
+    (Q.INST [`retaint` |-> `retaint`] run_inst_seq_origin_ptr_lift) >>
+  qabbrev_tac `t0 = u0 with vs_inst_idx := s.vs_inst_idx + LENGTH [i0]` >>
+  `gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (t0,G1,tn1) []
+     (OK (jump_to hdr t0),G1,tn1)` by
+    (irule jmp_origin_ptr_path >>
+     simp[Abbr `t0`, Abbr `u0`, update_var_def] >>
+     gvs[allocas_from_def, allocas_below_fmp_def, update_var_def] >> metis_tac[]) >>
+  `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G1 t0` by
+    (simp[Abbr `t0`, Abbr `G1`] >> strip_tac >>
+     irule ghost_sites_placed_step_base_no_alloca >>
+     simp[Abbr `i0`, mk_inst_def] >> qexists_tac `s` >>
+     simp[Abbr `u0`, step_inst_base_def, mk_inst_def, eval_operands_def, eval_operand_def]) >>
+  qexistsl_tac [`jump_to hdr t0`, `G1`, `tn1`] >>
+  conj_tac >- metis_tac[gas_origin_ptr_path_trans] >>
+  simp[Abbr `t0`, Abbr `u0`, Abbr `G1`, Abbr `tn1`, Abbr `i0`] >>
+  rpt conj_tac
+  >- (pure_rewrite_tac[GSYM update_var_def] >>
+      irule toplevel_copy_init_inv >> simp[] >> metis_tac[])
+  >- (gvs[allocas_from_def, jump_to_def, update_var_def] >> metis_tac[]) >>
+  gvs[jump_to_def, update_var_def, allocas_below_fmp_def] >> metis_tac[]
+QED
+
+Theorem storage_copy_header_origin_ptr_mode[local]:
+  toplevel_copy_inv cv ds dst src loc a b n s0 G0 tn0 k G tn s /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ allocas_from lo s /\ ~s.vs_halted /\
+  cv <> tv /\ dst <> tv /\ (!x. src = Var x ==> x <> tv) /\ MEM tv ds /\
+  lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
+  isPREFIX [mk_inst id EQ [Var cv;Lit (n2w n)] [tv];
+    mk_inst (id+1) JNZ [Var tv;Label exit_lbl;Label body_lbl] []]
+    (DROP s.vs_inst_idx bb.bb_instructions) ==>
+  !retaint D explicit PG. ?r G1 tn1.
+    gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK r,G1,tn1) /\
+    (toplevel_copy_inv cv ds dst src loc a b n s0 G0 tn0 k G1 tn1 r /\
+     allocas_from lo r /\ (ctx_has_dalloca ctx ==> allocas_below_fmp r)) /\
+    ~r.vs_halted /\ r.vs_inst_idx = 0 /\
+    r.vs_current_bb = (if k=n then exit_lbl else body_lbl) /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G1 r)
+Proof
+  rpt strip_tac >>
+  drule_all storage_copy_header_ptr_run >>
+  disch_then (qspecl_then [`D`,`PG`]
+    (qx_choosel_then [`u`,`t`,`G1`,`tn1`] strip_assume_tac)) >>
+  `(ctx_has_dalloca ctx ==>
+     !pre i post v. [mk_inst id EQ [Var cv;Lit (n2w n)] [tv]] = pre ++ i::post /\
+       run_inst_seq pre s = OK v ==> dalloca_no_wrap i v /\
+       (LENGTH v.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i v))` by
+    (rpt strip_tac >> Cases_on `pre` >> gvs[mk_inst_def]) >>
+  `inst_seq_ptr retaint D 0 ctx func PG G tn
+    [mk_inst id EQ [Var cv;Lit (n2w n)] [tv]] s G1 tn1` by
+    simp[inst_seq_ptr_non_alloca, mk_inst_def] >>
+  drule_all_then (qspec_then `explicit` strip_assume_tac)
+    (Q.INST [`retaint` |-> `retaint`] run_inst_seq_origin_ptr_lift) >>
+  qpat_x_assum `t = _ with vs_inst_idx := _`
+    (assume_tac o CONV_RULE (REWR_CONV (GSYM markerTheory.Abbrev_def))) >>
+  `gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1)` by
+    simp[Abbr `t`] >>
+  `step_inst_base (mk_inst (id+1) JNZ [Var tv;Label exit_lbl;Label body_lbl] []) t =
+    OK (jump_to (if k=n then exit_lbl else body_lbl) t)` by
+    (Cases_on `k=n` >>
+     simp[step_inst_base_def, mk_inst_def, eval_operand_def, bool_to_word_def]) >>
+  `ptr_inst_ok D 0 0 ctx func G1 tn1
+    (mk_inst (id+1) JNZ [Var tv;Label exit_lbl;Label body_lbl] []) t` by
+    (simp[ptr_inst_ok_def, access_ok_def, taint_ok_def, allocas_from_def,
+          mk_inst_def, source_memory_write_ranges_def, source_memory_read_ranges_def] >>
+     simp[GSYM mk_inst_def, step_inst_non_invoke, jump_to_def] >>
+     rpt strip_tac >> Cases_on `op` >> gvs[op_taint_def]) >>
+  `gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (t,G1,tn1) []
+     (OK (jump_to (if k=n then exit_lbl else body_lbl) t),G1,tn1)` by
+    (irule copy_jump_origin_ptr_mode >> simp[] >>
+     qexistsl_tac [`bb`, `mk_inst (id+1) JNZ [Var tv;Label exit_lbl;Label body_lbl] []`] >>
+     simp[mk_inst_def] >> gvs[mk_inst_def]) >>
+  `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G1 t` by
+    (simp[Abbr `t`] >> strip_tac >>
+     drule (REWRITE_RULE [GSYM AND_IMP_INTRO] inst_seq_ptr_ghost_sites_placed) >>
+     simp[mk_inst_def, is_terminator_def]) >>
+  qexistsl_tac [`jump_to (if k=n then exit_lbl else body_lbl) t`, `G1`, `tn1`] >>
+  conj_tac >- (irule gas_origin_ptr_path_trans >> qexistsl_tac [`G1`, `t`, `tn1`] >>
+               gvs[]) >>
+  gvs[jump_to_def, allocas_from_def, allocas_below_fmp_def] >> metis_tac[]
+QED
+
+Theorem storage_copy_body_origin_path_mode:
+  (loc = LocStorage \/ loc = LocTransient) /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  allocas_from lo s /\
+  ALL_DISTINCT [cv;sv;vv;mv;dv;nv] /\
+  EVERY (\x. MEM x ds) [cv;sv;vv;mv;dv;nv] /\
+  ~MEM dst [cv;sv;vv;mv;dv;nv] /\
+  (!x. src = Var x ==> ~MEM x [cv;sv;vv;mv;dv;nv]) /\
+  toplevel_copy_inv cv ds dst src loc a b n s0 G0 tn0 k G tn s /\ k < n /\
+  ~s.vs_halted /\ s.vs_inst_idx = 0 /\
+  lookup_block s.vs_current_bb func.fn_blocks = SOME
+    <|bb_label := s.vs_current_bb; bb_instructions :=
+      [mk_inst id ADD [src;Var cv] [sv];
+       mk_inst (id+1) (if loc = LocStorage then SLOAD else TLOAD) [Var sv] [vv];
+       mk_inst (id+2) MUL [Var cv;Lit 32w] [mv];
+       mk_inst (id+3) ADD [Var dst;Var mv] [dv];
+       mk_inst (id+4) MSTORE [Var dv;Var vv] [];
+       mk_inst (id+5) ADD [Var cv;Lit 1w] [nv];
+       mk_inst (id+6) ASSIGN [Var nv] [cv];
+       mk_inst (id+7) JMP [Label hdr] []]|> ==>
+  !retaint D explicit PG. ?r G1 tn1.
+    gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK r,G1,tn1) /\
+    (toplevel_copy_inv cv ds dst src loc a b n s0 G0 tn0 (k+1) G1 tn1 r /\
+     allocas_from lo r /\ (ctx_has_dalloca ctx ==> allocas_below_fmp r)) /\
+    ~r.vs_halted /\ r.vs_current_bb = hdr /\ r.vs_inst_idx = 0 /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G1 r) /\
+    ?code u t bb.
+      lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
+      isPREFIX code (DROP s.vs_inst_idx bb.bb_instructions) /\
+      EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode) code /\
+      EVERY (\i. id <= i.inst_id /\ i.inst_id < id+7) code /\
+      run_inst_seq code s = OK u /\
+      t = u with vs_inst_idx := s.vs_inst_idx + LENGTH code /\
+      t.vs_current_bb = s.vs_current_bb /\
+      get_instruction bb t.vs_inst_idx = SOME (mk_inst (id+7) JMP [Label hdr] []) /\
+      r = jump_to hdr t
+Proof
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >> rpt gen_tac >>
+  qabbrev_tac `code =
+      [mk_inst id ADD [src;Var cv] [sv];
+       mk_inst (id+1) (if loc = LocStorage then SLOAD else TLOAD) [Var sv] [vv];
+       mk_inst (id+2) MUL [Var cv;Lit 32w] [mv];
+       mk_inst (id+3) ADD [Var dst;Var mv] [dv];
+       mk_inst (id+4) MSTORE [Var dv;Var vv] [];
+       mk_inst (id+5) ADD [Var cv;Lit 1w] [nv];
+       mk_inst (id+6) ASSIGN [Var nv] [cv]]` >>
+  RULE_ASSUM_TAC (REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  drule_all storage_copy_body_ptr_run >>
+  disch_then (qspecl_then [`func`, `PG`, `D`] strip_assume_tac) >>
+  qabbrev_tac `bb = <|bb_label := s.vs_current_bb;
+                       bb_instructions := code ++ [mk_inst (id+7) JMP [Label hdr] []]|>` >>
+  `lookup_block s.vs_current_bb func.fn_blocks = SOME bb` by
+    (simp[Abbr `bb`] >> fs[]) >>
+  `isPREFIX code (DROP s.vs_inst_idx bb.bb_instructions)` by simp[Abbr `bb`] >>
+  `(ctx_has_dalloca ctx ==>
+     !pre i post u. code = pre ++ i::post /\ run_inst_seq pre s = OK u ==>
+       dalloca_no_wrap i u /\
+       (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
+    (`EVERY (\i. i.inst_opcode <> DALLOCA) code` by (Cases_on `loc = LocStorage` >> fs[mk_inst_def]) >>
+     rpt disch_tac >> rpt gen_tac >> strip_tac >>
+     fs[EVERY_APPEND, memSafeRunTheory.dalloca_no_wrap_non_dalloca]) >>
+  `inst_seq_ptr retaint D 0 ctx func PG G tn code s Gf tnf` by
+    (irule (iffRL (SPEC_ALL inst_seq_ptr_non_alloca)) >> fs[EVERY_MEM]) >>
+  `gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+     (OK (r with vs_inst_idx := s.vs_inst_idx + LENGTH code),Gf,tnf) /\
+   allocas_from lo r` by
+    (irule run_inst_seq_origin_ptr_lift >>
+     rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+     qexists_tac `bb` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  qabbrev_tac `t = r with vs_inst_idx := s.vs_inst_idx + LENGTH code` >>
+  `~t.vs_halted /\ t.vs_current_bb = s.vs_current_bb /\ t.vs_inst_idx = 7 /\
+   allocas_from lo t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t)` by
+    (simp[Abbr `t`] >> gvs[allocas_from_def, allocas_below_fmp_def] >> metis_tac[]) >>
+  `get_instruction bb t.vs_inst_idx = SOME (mk_inst (id+7) JMP [Label hdr] [])` by
+    (simp[Abbr `bb`, get_instruction_def] >> fs[]) >>
+  qexistsl_tac [`jump_to hdr t`, `Gf`, `tnf`] >>
+  conj_tac
+  >- (irule gas_origin_ptr_path_trans >> qexistsl_tac [`Gf`, `t`, `tnf`] >>
+      simp[] >>
+      irule (Q.INST [`bb` |-> `bb`, `iid` |-> `id+7`] jmp_origin_ptr_path) >>
+      simp[] >> qexists_tac `id` >> fs[get_instruction_def]) >>
+  conj_tac
+  >- (gvs[Abbr `t`, jump_to_def, allocas_from_def, allocas_below_fmp_def] >>
+      metis_tac[]) >>
+  ntac 3 (conj_tac >- simp[jump_to_def]) >>
+  conj_tac >-
+    (simp[Abbr `t`] >> strip_tac >>
+     qpat_assum `inst_seq_ptr F _ _ ctx func PG G tn code s Gf tnf`
+       (mp_tac o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
+         inst_seq_ptr_ghost_sites_placed)) >>
+     simp[] >> qpat_x_assum `code = _` SUBST1_TAC >>
+     Cases_on `loc = LocStorage` >> simp[mk_inst_def, is_terminator_def]) >>
+  qexistsl_tac [`code`, `r`, `t`, `bb`] >>
+  `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode) code` by
+    fs[EVERY_MEM] >>
+  `EVERY (\i. id <= i.inst_id /\ i.inst_id < id+7) code` by
+    (qpat_x_assum `code = _` SUBST1_TAC >>
+     Cases_on `loc = LocStorage` >> simp[mk_inst_def] >> decide_tac) >>
+  asm_rewrite_tac[] >> simp[Abbr `t`]
+QED
+
+Theorem storage_copy_loop_origin_ptr_mode:
+  compile_word_copy_loop src (Var dst) n loc LocMemory F sa = (u,sb) /\
+  fn_has_code sa sb func /\ (loc = LocStorage \/ loc = LocTransient) /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ allocas_from lo s /\
+  not_fresh_at sa dst /\ (!x. src = Var x ==> not_fresh_at sa x) /\
+  eval_operand src s = SOME a /\ op_taint tn src = {} /\
+  lookup_var dst s = SOME (n2w b) /\ ptr_covers G tn dst s (32*n) /\
+  n < 2**256 /\ b + 32*n < 2**256 /\ b + 32*n <= s.vs_alloca_next /\
+  ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
+  s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
+  ?t Gf tnf cv ds.
+    gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf) /\
+    toplevel_copy_inv cv ds dst src loc a b n s G tn n Gf tnf t /\
+    (!x. not_fresh_at sa x ==> ~MEM x ds) /\ ~t.vs_halted /\
+    t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf t)
+Proof
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all toplevel_copy_compile_blocks >> strip_tac >>
+  drule_all toplevel_copy_layout_freshness >> strip_tac >>
+  drule_all toplevel_copy_layout_lookups >> strip_tac >>
+  drule_all toplevel_copy_compile_exit >> strip_tac >>
+  qmatch_asmsub_abbrev_tac `emitted_blocks sa sb =
+    [<|bb_label := loop_body; bb_instructions := body_code|>;
+     <|bb_label := hdr; bb_instructions := hdr_code|>;
+     <|bb_label := initial; bb_instructions := init_code|>]` >>
+  `MEM cv [cv;tv;sv;vv;mv;dv;nv] /\ dst <> cv /\
+   (!x. src = Var x ==> x <> cv)` by metis_tac[MEM] >>
+  `lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
+   DROP s.vs_inst_idx bb.bb_instructions =
+     [mk_inst sa.cs_next_id ASSIGN [Lit 0w] [cv];
+      mk_inst (sa.cs_next_id+1) JMP [Label hdr] []]` by simp[] >>
+  drule_all storage_copy_init_origin_ptr_mode >>
+  disch_then (qspecl_then [`retaint`, `loc`, `D`, `explicit`, `PG`] strip_assume_tac) >>
+  qmatch_asmsub_abbrev_tac `toplevel_copy_inv cv ds dst src loc a b n s G tn 0 G1 tn1 t` >>
+  qpat_x_assum `compile_word_copy_loop _ _ _ _ _ _ _ = _` kall_tac >>
+  qpat_x_assum `fn_has_code _ _ _` kall_tac >>
+  qpat_x_assum `emitted_blocks _ _ = _` kall_tac >>
+  qpat_x_assum `_ = GENLIST _ _` kall_tac >>
+  `!j Gj tj q. j <= n /\
+     (toplevel_copy_inv cv ds dst src loc a b n s G tn j Gj tj q /\
+      allocas_from lo q /\ (ctx_has_dalloca ctx ==> allocas_below_fmp q) /\
+      (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gj q)) /\
+     ~q.vs_halted /\ q.vs_current_bb = hdr /\ q.vs_inst_idx = 0 ==>
+     ?r Gr tr. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (q,Gj,tj) []
+         (OK r,Gr,tr) /\
+       (toplevel_copy_inv cv ds dst src loc a b n s G tn j Gr tr r /\
+        allocas_from lo r /\ (ctx_has_dalloca ctx ==> allocas_below_fmp r) /\
+        (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gr r)) /\
+       ~r.vs_halted /\ r.vs_inst_idx = 0 /\
+       r.vs_current_bb = (if j=n then exit else loop_body)` by
+    (rpt strip_tac >>
+     `cv <> tv /\ dst <> tv /\ (!x. src = Var x ==> x <> tv) /\ MEM tv ds` by
+       (simp[Abbr `ds`] >> metis_tac[MEM, ALL_DISTINCT]) >>
+     `isPREFIX [mk_inst (sa.cs_next_id+2) EQ [Var cv;Lit (n2w n)] [tv];
+        mk_inst ((sa.cs_next_id+2)+1) JNZ [Var tv;Label exit;Label loop_body] []]
+        (DROP q.vs_inst_idx
+          <|bb_label := hdr; bb_instructions := hdr_code|>.bb_instructions)` by
+       simp[Abbr `hdr_code`] >>
+     `lookup_block q.vs_current_bb func.fn_blocks =
+        SOME <|bb_label := hdr; bb_instructions := hdr_code|>` by metis_tac[] >>
+     drule storage_copy_header_origin_ptr_mode >> disch_then drule_all >>
+     disch_then (qspecl_then [`retaint`, `D`, `explicit`, `PG`] strip_assume_tac) >>
+     metis_tac[]) >>
+  `!j Gj tj q. j < n /\
+     (toplevel_copy_inv cv ds dst src loc a b n s G tn j Gj tj q /\
+      allocas_from lo q /\ (ctx_has_dalloca ctx ==> allocas_below_fmp q) /\
+      (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gj q)) /\
+     ~q.vs_halted /\ q.vs_current_bb = loop_body /\ q.vs_inst_idx = 0 ==>
+     ?r Gr tr. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (q,Gj,tj) []
+         (OK r,Gr,tr) /\
+       (toplevel_copy_inv cv ds dst src loc a b n s G tn (j+1) Gr tr r /\
+        allocas_from lo r /\ (ctx_has_dalloca ctx ==> allocas_below_fmp r) /\
+        (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gr r)) /\
+       ~r.vs_halted /\ r.vs_current_bb = hdr /\ r.vs_inst_idx = 0` by
+    (rpt strip_tac >>
+     `ALL_DISTINCT [cv;sv;vv;mv;dv;nv] /\
+      EVERY (\x. MEM x ds) [cv;sv;vv;mv;dv;nv] /\
+      ~MEM dst [cv;sv;vv;mv;dv;nv] /\
+      (!x. src = Var x ==> ~MEM x [cv;sv;vv;mv;dv;nv])` by
+       (qpat_x_assum `ALL_DISTINCT ds` mp_tac >>
+        qpat_x_assum `~MEM dst ds` mp_tac >>
+        qpat_x_assum `!x. src = Var x ==> ~MEM x ds` mp_tac >>
+        unabbrev_all_tac >> POP_ASSUM_LIST (K ALL_TAC) >>
+        simp[ALL_DISTINCT] >> metis_tac[]) >>
+     `lookup_block q.vs_current_bb func.fn_blocks = SOME
+        <|bb_label := q.vs_current_bb; bb_instructions :=
+          [mk_inst (sa.cs_next_id+4) ADD [src;Var cv] [sv];
+           mk_inst ((sa.cs_next_id+4)+1) (if loc = LocStorage then SLOAD else TLOAD) [Var sv] [vv];
+           mk_inst ((sa.cs_next_id+4)+2) MUL [Var cv;Lit 32w] [mv];
+           mk_inst ((sa.cs_next_id+4)+3) ADD [Var dst;Var mv] [dv];
+           mk_inst ((sa.cs_next_id+4)+4) MSTORE [Var dv;Var vv] [];
+           mk_inst ((sa.cs_next_id+4)+5) ADD [Var cv;Lit 1w] [nv];
+           mk_inst ((sa.cs_next_id+4)+6) ASSIGN [Var nv] [cv];
+           mk_inst ((sa.cs_next_id+4)+7) JMP [Label hdr] []]|>` by
+       (simp[Abbr `body_code`] >> metis_tac[]) >>
+     drule_at (Pat `lookup_block _ _ = SOME <|bb_label := _; bb_instructions := _|>`)
+       storage_copy_body_origin_path_mode >>
+     disch_then drule_all >>
+     disch_then (qspecl_then [`retaint`, `D`, `explicit`, `PG`]
+       (qx_choosel_then [`r`, `Gf`, `tnf`] strip_assume_tac)) >>
+     qexistsl_tac [`r`, `Gf`, `tnf`] >> simp[]) >>
+  qspecl_then [`\j Gj tj q. toplevel_copy_inv cv ds dst src loc a b n s G tn j Gj tj q /\
+                            allocas_from lo q /\ (ctx_has_dalloca ctx ==> allocas_below_fmp q) /\
+                            (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gj q)`,
+               `(D,lo,explicit,ctx,func,PG)`, `n`, `hdr`, `loop_body`, `exit`,
+               `n`, `0`, `G1`, `tn1`, `t`] mp_tac copy_loop_iterate_origin_ptr_mode >>
+  BETA_TAC >> impl_tac
+  >- (rpt conj_tac >> TRY (first_assum MATCH_ACCEPT_TAC) >> simp[]) >>
+  disch_then (qx_choosel_then [`t2`, `Gf`, `tnf`] strip_assume_tac) >>
+  qexistsl_tac [`t2`, `Gf`, `tnf`, `cv`, `ds`] >> simp[] >>
+  metis_tac[gas_origin_ptr_path_trans]
 QED
