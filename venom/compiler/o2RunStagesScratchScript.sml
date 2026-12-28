@@ -7542,7 +7542,42 @@ Theorem ao_stage_memory:
       ``mem_inv raw_mem_ok C' vs /\ mem_inv dload_offset_ok C' vs /\
         mem_inv dload_headroom_ok C' vs``))
 Proof
-  cheat
+  strip_tac >>
+  `EVERY wf_function C.ctx_functions` by
+    fs[o1_ctx_shape_at_def, o1_fn_shape_at_def, EVERY_MEM] >>
+  `LIST_REL (\f g. wf_function f /\ g.fn_name = f.fn_name /\
+     fn_entry_label g = fn_entry_label f) C.ctx_functions C'.ctx_functions` by
+    (qpat_assum `LIST_REL _ C.ctx_functions C'.ctx_functions` mp_tac >>
+     qpat_assum `EVERY wf_function C.ctx_functions` mp_tac >>
+     rpt (pop_assum kall_tac) >> simp[LIST_REL_EL_EQN, EVERY_EL] >>
+     strip_tac >> strip_tac >> asm_rewrite_tac[] >>
+     gen_tac >> strip_tac >>
+     `n < LENGTH C.ctx_functions` by fs[] >>
+     qpat_assum `!n. _ ==> ?observed s out. fn_pass_step _ _ observed s _ out /\ _`
+       (qspec_then `n` (fn th => qpat_assum `n < LENGTH C.ctx_functions`
+         (strip_assume_tac o MATCH_MP th))) >>
+     qabbrev_tac `f = EL n C.ctx_functions` >>
+     rename1 `fn_pass_step rpolicy (CFP_Simple VP_AlgebraicOptimization)
+       observed sp f out` >>
+     `wf_function f` by (qunabbrev_tac `f` >> res_tac) >>
+     `out.fpo_function.fn_name = f.fn_name` by fs[fn_pass_step_def] >>
+     `fn_entry_label out.fpo_function = fn_entry_label f` by
+       (drule ao_pass_step_function >>
+        Cases_on `algebraicOptDefs$ao_transform_function_supply sp f` >>
+        simp[] >> metis_tac[ao_supply_entry]) >>
+     gvs[]) >>
+  `pulls_back F vs vs C C' (ao_pull_pair C C')` by
+    (irule o2RunAssignElimTheory.pulls_back_from_cases >>
+     mp_tac ao_pullback_cases >> asm_rewrite_tac[]) >>
+  drule_all ao_no_new_dalloca >> strip_tac >>
+  mp_tac (Q.INST [`B` |-> `ao_pull_pair C C'`] pulls_back_memory) >>
+  impl_tac >-
+    (asm_rewrite_tac[] >> rpt conj_tac
+     >- fs[ctx_pass_stage_def]
+     >- (rpt gen_tac >> strip_tac >> drule_all ao_pull_alloc_bound >> simp[])
+     >- (rpt gen_tac >> strip_tac >> drule_all ao_pull_mem_carry >> simp[])
+     >> fs[src_inv_of_def]) >>
+  simp[]
 QED
 
 Theorem ao_stage_pointer:
