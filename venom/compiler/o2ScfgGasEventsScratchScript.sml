@@ -1,7 +1,6 @@
 (*
  * Scratch statements: SimplifyCFG's GAS events at the O2 shape and the same
  * fuel, across one chain step, one bypass step and the whole function.
- * The whole-function statement remains admitted.
  *)
 Theory o2ScfgGasEventsScratch
 Ancestors
@@ -18,6 +17,8 @@ Ancestors
   gasEventsBlockLockstep instIdxIndep simplifyCfgMergeEntry
   simplifyCfgBypassGasEvents simplifyCfgBypassEntry simplifyCfgBypassStatic
   simplifyCfgDataflow o2ScfgDjumpBypassEntry o2ScfgDjumpBypassExec
+  o2ScfgDjumpStickyShape simplifyCfgCleanupGasEvents simplifyCfgReachuses
+  simplifyCfgPhiRepair simplifyCfgWfssa o2ScfgDjumpPhiFixups
 
 (* The step inputs are the first hypotheses of the block matching texts. *)
 val first_hyp = fst o dest_conj o fst o dest_imp o concl o SPEC_ALL;
@@ -573,6 +574,202 @@ Proof
   mp_tac events_same_fuel_result >> simp[] >> metis_tac[]
 QED
 
+(* Use the same shape terms as the landed O2 collapse proof. *)
+Overload scfg_event_static[local] =
+  mk_abs (``f:ir_function``, fst (dest_imp (concl (SPEC_ALL scfg_o2_bisim_cleanup))))
+Overload scfg_event_normal[local] =
+  mk_abs (``f:ir_function``, first_hyp scfg_o2_normal_merge)
+Overload scfg_event_pair[local] = Term `\f g.
+  fn_bisim_fuel I f g /\
+  !ctx n s. fn_entry_state f s ==> ^(same_fuel_events ``g:ir_function``)`
+
+Triviality scfg_event_refl:
+  scfg_event_pair f f
+Proof
+  simp[fn_bisim_fuel_I_refl] >> rpt strip_tac >>
+  Cases_on `run_blocks n ctx f s` >> simp[]
+QED
+
+Triviality scfg_event_trans:
+  scfg_event_pair f g /\ scfg_event_pair g h ==> scfg_event_pair f h
+Proof
+  strip_tac >> conj_tac >- metis_tac[fn_bisim_fuel_I_trans] >>
+  rpt gen_tac >> strip_tac >>
+  `fn_entry_state g s` by fs[fn_bisim_fuel_def, fn_entry_state_def] >>
+  qpat_x_assum `!ctx n s. fn_entry_state f s ==> _`
+    (qspecl_then [`ctx`,`n`,`s`] mp_tac) >> simp[] >> strip_tac >>
+  qpat_x_assum `!ctx n s. fn_entry_state g s ==> _`
+    (qspecl_then [`ctx`,`n`,`s`] mp_tac) >> simp[] >> strip_tac >>
+  qexists_tac `extra ++ extra'` >> simp[APPEND_ASSOC] >>
+  Cases_on `run_blocks n ctx f s` >> gvs[] >> metis_tac[]
+QED
+
+Triviality scfg_events_cleanup:
+  scfg_event_static f ==>
+  scfg_event_normal (fix_all_phis (remove_unreachable_blocks f)) /\
+  scfg_event_pair f (fix_all_phis (remove_unreachable_blocks f))
+Proof
+  disch_tac >> mp_tac scfg_o2_bisim_cleanup >> impl_tac >- first_assum ACCEPT_TAC >>
+  disch_then (fn th => conj_tac >- ACCEPT_TAC (CONJUNCT1 th) >>
+    assume_tac (CONJUNCT1 (CONJUNCT2 th))) >>
+  conj_tac >- first_assum ACCEPT_TAC >> rpt strip_tac >>
+  `wf_function f /\ fn_inst_wf f /\ simplify_cfg_fn_ok f` by
+    fs[scfg_reachuses_inv_def, simplify_cfg_fn_ok_phi_safe] >>
+  drule_all scfg_cleanup_entry_observation >> strip_tac >>
+  qexists_tac `[]` >> simp[] >> Cases_on `run_blocks n ctx f s` >> simp[]
+QED
+
+Triviality scfg_events_merge:
+  scfg_event_normal f /\ lookup_block a.bb_label f.fn_blocks = SOME a /\
+  lookup_block b.bb_label f.fn_blocks = SOME b /\ can_merge_blocks f a b ==>
+  scfg_event_normal (scfg_chain f a b) /\ scfg_event_pair f (scfg_chain f a b)
+Proof
+  disch_tac >> mp_tac scfg_o2_normal_merge >> impl_tac >- first_assum ACCEPT_TAC >>
+  disch_then (fn th => conj_tac >- ACCEPT_TAC (CONJUNCT1 th) >>
+    assume_tac (CONJUNCT1 (CONJUNCT2 th))) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qpat_x_assum `scfg_event_normal f /\ _` strip_assume_tac >>
+  `wf_function f /\ fn_inst_wf f /\ first_block_no_preds f /\ simplify_cfg_fn_ok f` by
+    fs[scfg_reachuses_inv_def, simplify_cfg_fn_ok_phi_safe] >>
+  `(LAST a.bb_instructions).inst_opcode <> DJMP` by
+    (strip_tac >>
+     `bb_succs a = [b.bb_label]` by fs[can_merge_blocks_def] >>
+     `a.bb_instructions <> []` by (strip_tac >> fs[bb_succs_def]) >>
+     `is_djmp_block f a.bb_label a` by simp[is_djmp_block_def] >>
+     `2 <= LENGTH (bb_succs a)` by metis_tac[] >>
+     pop_assum mp_tac >> simp[]) >>
+  rpt strip_tac >>
+  mp_tac scfg_djmp_chain_gas_events_same_fuel >> fs[fn_phi_labels_preds_def] >>
+  disch_then match_mp_tac >> first_assum ACCEPT_TAC
+QED
+
+Triviality scfg_events_bypass:
+  scfg_event_normal f /\ lookup_block a.bb_label f.fn_blocks = SOME a /\
+  try_bypass f lm a succs = (g,lm',T) ==>
+  scfg_event_normal g /\ scfg_event_pair f g
+Proof
+  disch_tac >> mp_tac scfg_o2_normal_bypass >> impl_tac >- first_assum ACCEPT_TAC >>
+  disch_then (fn th => conj_tac >- ACCEPT_TAC (CONJUNCT1 th) >>
+    assume_tac (CONJUNCT1 (CONJUNCT2 th))) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qpat_x_assum `scfg_event_normal f /\ _` strip_assume_tac >>
+  drule try_bypass_phi_choice >> strip_tac >>
+  `wf_function f /\ fn_inst_wf f /\ first_block_no_preds f /\ simplify_cfg_fn_ok f` by
+    fs[scfg_reachuses_inv_def, simplify_cfg_fn_ok_phi_safe] >>
+  `(LAST a.bb_instructions).inst_opcode <> DJMP` by
+    (strip_tac >>
+     `a.bb_instructions <> []` by
+       (strip_tac >> fs[can_bypass_jump_def, num_succs_def, bb_succs_def]) >>
+     `is_djmp_block f a.bb_label a` by simp[is_djmp_block_def] >>
+     mp_tac scfg_bypass_avoids_djmp >> asm_rewrite_tac[] >> simp[]) >>
+  `(LAST b.bb_instructions).inst_opcode <> DJMP` by
+    (strip_tac >>
+     `LENGTH (bb_succs b) = 1` by fs[can_bypass_jump_def, num_succs_def] >>
+     `b.bb_instructions <> []` by (strip_tac >> fs[bb_succs_def]) >>
+     `is_djmp_block f b.bb_label b` by simp[is_djmp_block_def] >>
+     `2 <= LENGTH (bb_succs b)` by metis_tac[] >> decide_tac) >>
+  rpt strip_tac >>
+  mp_tac scfg_djmp_bypass_gas_events_same_fuel >> simp[] >> metis_tac[]
+QED
+
+Triviality scfg_events_collapse:
+  scfg_event_normal f ==>
+  scfg_event_normal (FST (collapse_dfs f lm vis lbl)) /\
+  scfg_event_pair f (FST (collapse_dfs f lm vis lbl))
+Proof
+  mp_tac (BETA_RULE (Q.SPEC `\g. scfg_event_normal g /\ scfg_event_pair f g`
+    collapse_property_joint)) >>
+  impl_tac
+  >- (conj_tac
+      >- (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+          pure_rewrite_tac[GSYM scfg_chain_def] >>
+          drule_all scfg_events_merge >>
+          disch_then (fn th => conj_tac >- ACCEPT_TAC (CONJUNCT1 th) >>
+            assume_tac (CONJUNCT2 th)) >>
+          irule scfg_event_trans >> qexists_tac `func` >> asm_rewrite_tac[]) >>
+      rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+      drule_all scfg_events_bypass >>
+      disch_then (fn th => conj_tac >- ACCEPT_TAC (CONJUNCT1 th) >>
+        assume_tac (CONJUNCT2 th)) >>
+      irule scfg_event_trans >> qexists_tac `func` >> asm_rewrite_tac[]) >>
+  disch_then (qspecl_then [`f`, `lm`, `vis`, `lbl`]
+    (fn th => disch_tac >> MATCH_MP_TAC th) o CONJUNCT1) >>
+  conj_tac >- first_assum ACCEPT_TAC >> MATCH_ACCEPT_TAC scfg_event_refl
+QED
+
+Triviality scfg_events_round:
+  scfg_event_static f ==>
+  scfg_event_static (FST (simplify_cfg_round_with_labels f)) /\
+  scfg_event_pair f (FST (simplify_cfg_round_with_labels f))
+Proof
+  disch_tac >> qabbrev_tac `pre = fix_all_phis (remove_unreachable_blocks f)` >>
+  SUBGOAL_THEN (Term `scfg_event_normal pre /\ scfg_event_pair f pre`)
+    (CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC)
+  >- (qunabbrev_tac `pre` >> match_mp_tac scfg_events_cleanup >> first_assum ACCEPT_TAC) >>
+  `wf_function f` by fs[scfg_reachuses_inv_def] >>
+  `?entry. fn_entry_label f = SOME entry` by
+    (Cases_on `f.fn_blocks` >> fs[wf_function_def, fn_has_entry_def, fn_entry_label_def, entry_block_def]) >>
+  pop_assum strip_assume_tac >>
+  Cases_on `collapse_dfs pre [] [] entry` >> PairCases_on `r` >>
+  rename1 `collapse_dfs pre [] [] entry = (post,lm,vis)` >>
+  SUBGOAL_THEN (Term `scfg_event_normal post /\ scfg_event_pair pre post`)
+    (CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC)
+  >- (mp_tac (Q.INST [`f` |-> `pre`, `lm` |-> `[]`, `vis` |-> `[]`, `lbl` |-> `entry`]
+       scfg_events_collapse) >> impl_tac >- first_assum ACCEPT_TAC >>
+      qpat_assum `collapse_dfs pre [] [] entry = _`
+        (fn th => pure_rewrite_tac[th, pairTheory.FST]) >>
+      disch_then ACCEPT_TAC) >>
+  `ALL_DISTINCT (fn_labels pre)` by fs[scfg_reachuses_inv_def, wf_function_def] >>
+  `EVERY (\p. ~MEM (FST p) (fn_labels post)) lm` by
+    metis_tac[simplifyCfgWfssaTheory.collapse_dfs_sources_absent] >>
+  `!l. MEM l (fn_labels post) ==> ~MEM l (MAP FST lm)` by
+    (fs[EVERY_MEM, MEM_MAP] >> metis_tac[]) >>
+  `subst_block_labels_fn lm post = post` by
+    (irule subst_block_labels_fn_inactive >> fs[scfg_reachuses_inv_def]) >>
+  `FST (simplify_cfg_round_with_labels f) = fix_all_phis (remove_unreachable_blocks post)` by
+    (pure_rewrite_tac[simplify_cfg_round_with_labels_def] >>
+     qpat_assum `Abbrev (pre = _)`
+       (fn th => simp[GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)])) >>
+  pop_assum SUBST1_TAC >>
+  SUBGOAL_THEN (Term `scfg_event_normal (fix_all_phis (remove_unreachable_blocks post)) /\
+   scfg_event_pair post (fix_all_phis (remove_unreachable_blocks post))`)
+    (CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC)
+  >- (match_mp_tac scfg_events_cleanup >>
+      qpat_assum `scfg_event_normal post` (ACCEPT_TAC o CONJUNCT1)) >>
+  conj_tac >- qpat_assum `scfg_event_normal (fix_all_phis _)` (ACCEPT_TAC o CONJUNCT1) >>
+  `scfg_event_pair f post` by
+    (irule scfg_event_trans >> qexists_tac `pre` >> asm_rewrite_tac[]) >>
+  irule scfg_event_trans >> qexists_tac `post` >> asm_rewrite_tac[]
+QED
+
+Triviality scfg_events_iter:
+  !k f. scfg_event_static f ==> scfg_event_pair f (FST (simplify_cfg_iter_with_labels k f))
+Proof
+  Induct >- (gen_tac >> disch_tac >>
+    pure_rewrite_tac[simplify_cfg_iter_with_labels_def, pairTheory.FST] >>
+    MATCH_ACCEPT_TAC scfg_event_refl) >>
+  gen_tac >> disch_tac >>
+  Cases_on `simplify_cfg_round_with_labels f` >>
+  rename1 `simplify_cfg_round_with_labels f = (mid,lm)` >>
+  Cases_on `mid.fn_blocks = f.fn_blocks`
+  >- (`FST (simplify_cfg_iter_with_labels (SUC k) f) = f` by
+        simp[simplify_cfg_iter_with_labels_def] >>
+      pop_assum SUBST1_TAC >> MATCH_ACCEPT_TAC scfg_event_refl) >>
+  SUBGOAL_THEN (Term `scfg_event_static mid /\ scfg_event_pair f mid`)
+    (CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC)
+  >- (mp_tac scfg_events_round >> impl_tac >- first_assum ACCEPT_TAC >>
+      qpat_assum `simplify_cfg_round_with_labels f = _`
+        (fn th => pure_rewrite_tac[th, pairTheory.FST]) >>
+      disch_then ACCEPT_TAC) >>
+  `scfg_event_pair mid (FST (simplify_cfg_iter_with_labels k mid))` by
+    (first_x_assum (qspec_then `mid` match_mp_tac) >> first_assum ACCEPT_TAC) >>
+  `FST (simplify_cfg_iter_with_labels (SUC k) f) =
+    FST (simplify_cfg_iter_with_labels k mid)` by
+    (Cases_on `simplify_cfg_iter_with_labels k mid` >> simp[simplify_cfg_iter_with_labels_def]) >>
+  pop_assum SUBST1_TAC >> irule scfg_event_trans >>
+  qexists_tac `mid` >> asm_rewrite_tac[]
+QED
+
 (* On the hypotheses of simplify_cfg_djmp_bisim_o2. *)
 Theorem scfg_fn_gas_events_same_fuel:
   wf_function f /\ fn_inst_wf f /\ first_block_no_preds f /\
@@ -580,5 +777,16 @@ Theorem scfg_fn_gas_events_same_fuel:
   scfg_djmp_inv local f /\ fn_entry_state f s ==>
   ^(same_fuel_events ``simplify_cfg_fn f``)
 Proof
-  cheat
+  strip_tac >>
+  `scfg_reachuses_inv f` by
+    simp[scfg_reachuses_inv_def, GSYM simplify_cfg_fn_ok_phi_safe,
+         o2_label_positions_ok_jnz_condition_ok] >>
+  SUBGOAL_THEN (Term `scfg_event_static f`) ASSUME_TAC
+  >- (conj_tac >- first_assum ACCEPT_TAC >> conj_tac >- first_assum ACCEPT_TAC >>
+      mp_tac scfg_djmp_inv_table_protection >> impl_tac >- first_assum ACCEPT_TAC >>
+      disch_then ACCEPT_TAC) >>
+  mp_tac (Q.SPECL [`LENGTH f.fn_blocks`, `f`] scfg_events_iter) >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  disch_then (qspecl_then [`ctx`,`n`,`s`] mp_tac o CONJUNCT2) >>
+  simp[simplify_cfg_fn_def, simplify_cfg_fn_with_labels_def]
 QED
