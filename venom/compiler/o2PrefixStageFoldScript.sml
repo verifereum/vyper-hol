@@ -173,7 +173,26 @@ Theorem o2_prefix_mid:
   src_inv_of F o2_ptr_ok D (all_at C form k) vs /\
   ^(revert k1 k vs vs) /\ ^(prefix k1 k same vs vs)
 Proof
-  cheat
+  strip_tac >>
+  `k = 27 ==> ?names. callee_first names (all_at C form (k - 1)).ctx_functions` by
+    (strip_tac >> `k - 1 = 26` by decide_tac >> metis_tac[]) >>
+  `MEM k [17; 26; 29; 34] ==> o2_stale_run_ok (all_at C form (k - 1)) vs` by
+    (strip_tac >> qpat_assum `MEM (k - 1) [16; 25; 28; 33] ==> _` irule >>
+     fs[MEM] >> decide_tac) >>
+  `k = 29 ==> !fn i. MEM fn (all_at C form (k - 1)).ctx_functions /\
+        MEM i (fn_insts fn) ==> i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES` by
+    (strip_tac >> rpt gen_tac >> strip_tac >>
+     `27 <= k - 1 /\ k - 1 <= 30` by decide_tac >>
+     qpat_assum `EVERY (o2_fn_row_djmp_inv (k - 1)) _`
+       (mp_tac o Q.SPEC `fn` o REWRITE_RULE [EVERY_MEM]) >>
+     impl_tac >- first_assum ACCEPT_TAC >>
+     simp_tac (srw_ss()) [o2_fn_row_djmp_inv_def, o2_fn_row_def, EVERY_MEM, ASSUME ``k = 29n``] >>
+     strip_tac >>
+     qpat_assum `!e. MEM e (fn_insts fn) ==> e.inst_opcode <> DLOAD /\ _`
+       (ACCEPT_TAC o C MATCH_MP (ASSUME ``MEM i (fn_insts fn)``) o Q.SPEC `i`)) >>
+  mp_tac o2_run_stage_family >>
+  impl_tac >- (asm_rewrite_tac[] >> metis_tac[MEM]) >>
+  disch_then ACCEPT_TAC
 QED
 
 (* The forwarding closure at 24 and 25 over the walk view.  Held. *)
