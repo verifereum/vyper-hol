@@ -408,6 +408,13 @@ QED
 
 (* ===== The view at 56 ===== *)
 
+Triviality fmp_call_step_abi:
+  fn_pass_step rpolicy pass observed s fn out ==>
+  out.fpo_function.fn_call_abi = fn.fn_call_abi
+Proof
+  simp[fn_pass_step_def, fn_pass_effects_hold_def, fn_abi_effect_holds_def]
+QED
+
 (* fn calls functions that it observes finished, at 60.  X' is the context at
    56, and each callee's last four passes start from its function there. *)
 Theorem fmp_lowering_view_from_finished:
@@ -428,7 +435,21 @@ Theorem fmp_lowering_view_from_finished:
                  fmp_expected_user_return_arity sig h') ==>
   fmp_lowering_view X' fn observed
 Proof
-  cheat
+  strip_tac >> simp[fmp_lowering_view_def] >> rpt strip_tac >>
+  qpat_x_assum `!nm h'. _ ==> ?h. _` (drule_all_then strip_assume_tac) >>
+  rename1 `lookup_function nm observed.cu_context.ctx_functions = SOME h` >>
+  qexists_tac `h` >> asm_rewrite_tac[] >>
+  drule fn_steps_from_fn_steps >> strip_tac >>
+  `h.fn_fmp_signature = h'.fn_fmp_signature` by
+    (irule fmp_call_steps_signature >>
+     qexistsl [`DROP 56 o2_fn_passes`, `rpolicy`] >>
+     simp[o2_fn_passes_def, fn_pass_tag_def, fn_pass_abi_effect_def]) >>
+  `!passes f g. fn_steps rpolicy passes f g ==> g.fn_call_abi = f.fn_call_abi` by
+    (Induct >> simp[fn_steps_def] >> rpt strip_tac >>
+     drule_then assume_tac fmp_call_step_abi >> metis_tac[]) >>
+  `h.fn_call_abi = h'.fn_call_abi` by
+    (first_x_assum irule >> qexists_tac `DROP 56 o2_fn_passes` >> first_assum ACCEPT_TAC) >>
+  asm_rewrite_tac[]
 QED
 
 (* ===== The input of the stretch root at 37 ===== *)
