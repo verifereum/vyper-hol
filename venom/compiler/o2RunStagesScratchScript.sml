@@ -4700,6 +4700,94 @@ Proof
   simp[SF CONJ_ss]
 QED
 
+Triviality ao_matched_rewrite_taint_frame:
+  MEM i.inst_opcode
+    [ADD; SUB; MUL; SHL; SHR; SAR; ASSIGN; SIGNEXTEND; Exp; XOR; AND; OR;
+     Div; SDIV; Mod; SMOD; EQ; NOT; ISZERO; BALANCE; SELFBALANCE] /\
+  u.vs_allocas = s.vs_allocas /\ u.vs_fmp = s.vs_fmp ==>
+  step_taint i s u tn with t_var := FEMPTY = tn with t_var := FEMPTY
+Proof
+  strip_tac >>
+  `new_site_bytes s u = {}` by
+    simp[new_site_bytes_def, EXTENSION, FLOOKUP_DEF, SF CONJ_ss] >>
+  `step_writes i s u = [] /\
+   store_taint SSTORE tn i s tn.t_stor = tn.t_stor /\
+   store_taint TSTORE tn i s tn.t_trans = tn.t_trans /\
+   imm_taint tn i s = tn.t_imm /\
+   ~MEM i.inst_opcode [CALL; DELEGATECALL; CREATE; CREATE2]` by
+    (qpat_x_assum `MEM i.inst_opcode _` mp_tac >> simp[MEM] >> strip_tac >>
+     simp[step_writes_def, codegenRelTheory.source_memory_write_ranges_def,
+          store_taint_def, imm_taint_def]) >>
+  `written_taint tn i s = {}` by
+    (`~MEM i.inst_opcode [MSTORE; ISTORE; MCOPY]` by fs[MEM] >>
+     qpat_x_assum `MEM i.inst_opcode _` (K ALL_TAC) >>
+     fs[MEM] >> simp[written_taint_def] >>
+     rpt CASE_TAC >> simp[]) >>
+  simp[step_taint_def, mem_taint_def, range_bytes_def, adopt_reset_def,
+       taint_component_equality]
+QED
+
+Triviality ao_matched_affine_rewrite_effects:
+  MEM i.inst_opcode [ADD; SUB] /\ i.inst_operands = [a;b] /\
+  ((j.inst_opcode = ASSIGN /\ j.inst_operands = [op] /\
+    op_taint tn' op = {} /\ op_prov G' op = first_prov G [a;b]) \/
+   (i.inst_opcode = ADD /\ j.inst_opcode = ADD /\ j.inst_operands = [y;x] /\
+    op_prov G' x = op_prov G a /\ op_prov G' y = op_prov G b /\
+    (op_prov G a = NONE \/ op_prov G b = NONE)) \/
+   (i.inst_opcode = SUB /\ j.inst_opcode = NOT /\
+    op_prov G a = NONE /\ op_prov G b = NONE)) /\
+  s'.vs_allocas = s.vs_allocas /\ s'.vs_fmp = s.vs_fmp /\
+  t'.vs_allocas = t.vs_allocas /\ t'.vs_fmp = t.vs_fmp /\
+  tn' with t_var := FEMPTY = tn with t_var := FEMPTY ==>
+  out_taint tn' j t = out_taint tn i s /\
+  out_prov PG' G' j t' = out_prov PG G i s' /\
+  step_taint j t t' tn' with t_var := FEMPTY =
+    step_taint i s s' tn with t_var := FEMPTY
+Proof
+  strip_tac >>
+  `step_taint i s s' tn with t_var := FEMPTY = tn with t_var := FEMPTY` by
+    (irule ao_matched_rewrite_taint_frame >> fs[MEM]) >>
+  `step_taint j t t' tn' with t_var := FEMPTY = tn' with t_var := FEMPTY` by
+    (irule ao_matched_rewrite_taint_frame >> fs[MEM]) >>
+  simp[lowerDloadPtrScalarTheory.out_taint_opcode_exclusion] >>
+  fs[MEM, out_prov_def, first_prov_def] >>
+  simp[lowerDloadPtrScalarTheory.out_taint_opcode_exclusion, out_taint_def] >>
+  rpt CASE_TAC >> gvs[]
+QED
+
+Triviality ao_matched_scalar_rewrite_effects:
+  MEM i.inst_opcode [Exp; AND; OR; XOR; EQ; Div; SDIV; Mod; SMOD;
+                     SIGNEXTEND; BALANCE; ISZERO] /\
+  MEM j.inst_opcode [ASSIGN; NOT; ISZERO; AND; SHR; SELFBALANCE] /\
+  (MEM j.inst_opcode [ASSIGN; SHR] ==>
+    !op. MEM op j.inst_operands ==> op_taint tn' op = {} /\ op_prov G' op = NONE) /\
+  s'.vs_allocas = s.vs_allocas /\ s'.vs_fmp = s.vs_fmp /\
+  t'.vs_allocas = t.vs_allocas /\ t'.vs_fmp = t.vs_fmp /\
+  tn' with t_var := FEMPTY = tn with t_var := FEMPTY ==>
+  out_taint tn' j t = out_taint tn i s /\
+  out_prov PG' G' j t' = out_prov PG G i s' /\
+  step_taint j t t' tn' with t_var := FEMPTY =
+    step_taint i s s' tn with t_var := FEMPTY
+Proof
+  strip_tac >>
+  `out_taint tn i s = {} /\ out_prov PG G i s' = NONE` by
+    (fs[MEM] >> simp[lowerDloadPtrScalarTheory.out_taint_opcode_exclusion, out_prov_def]) >>
+  `step_taint i s s' tn with t_var := FEMPTY = tn with t_var := FEMPTY` by
+    (irule ao_matched_rewrite_taint_frame >> fs[MEM]) >>
+  `step_taint j t t' tn' with t_var := FEMPTY = tn' with t_var := FEMPTY` by
+    (irule ao_matched_rewrite_taint_frame >> fs[MEM]) >>
+  `!ops. (!op. MEM op ops ==> op_prov G' op = NONE) ==>
+         first_prov G' ops = NONE` by
+    (Induct >> simp[first_prov_def, DISJ_IMP_THM, FORALL_AND_THM]) >>
+  asm_rewrite_tac[] >>
+  qpat_x_assum `MEM i.inst_opcode _` (K ALL_TAC) >>
+  qpat_x_assum `MEM j.inst_opcode _` mp_tac >> simp[MEM] >> strip_tac >>
+  simp[lowerDloadPtrScalarTheory.out_taint_opcode_exclusion, out_prov_def] >>
+  fs[MEM] >> simp[out_taint_def] >> rpt CASE_TAC >>
+  gvs[MEM, DISJ_IMP_THM, FORALL_AND_THM,
+      ptrDisciplineEmptyTaintTheory.shift_taint_empty]
+QED
+
 Theorem ao_matched_step_ghosts[local]:
   ^ao_in /\ ^ao_pull_at /\ i'.inst_id = i.inst_id /\
   ~is_terminator i'.inst_opcode /\ i'.inst_opcode <> INVOKE /\
