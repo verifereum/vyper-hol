@@ -1,5 +1,5 @@
 (* Scratch: what fmp_signature_syntax_wf_cong reads is kept by the passes that
-   run after FmpPrune.  Statements only.
+   run after FmpPrune.
    RemoveUnused: the pass equation alone.
    SingleUseExpansion: wf_function of the input, for all three conjuncts.
    DFT and CFGNormalization are split.  The parameter half needs the pass
@@ -12,6 +12,7 @@ Ancestors
   cfgNormSupplyProofs cfgNormSupplySim cfgTransform irSupply venomInst list rich_list
   dftIdempotent dftLifting dftNonSsa dftShape dftWf simplifyCfgStruct
   indexedLists passSharedDefs passTransform fmpPruneSim o2RowPseudos While
+  singleUseExpansionSupplySim o1ContractSueStep
 Libs
   pairLib
 
@@ -87,6 +88,44 @@ Proof
   simp[fn_return_insts_def,FILTER_FLAT,MAP_MAP_o,combinTheory.o_DEF]
 QED
 
+val opcode_shapes = ``\P is. MAP (\i. (i.inst_opcode,LENGTH i.inst_operands))
+  (FILTER (\i. P i.inst_opcode) is)``;
+
+Triviality sue_segment_shapes:
+  !is segs. LIST_REL sue_seg_syntax is segs /\ ~P ASSIGN /\ ~P PHI ==>
+    ^opcode_shapes P (FLAT segs) = ^opcode_shapes P is
+Proof
+  Induct >> Cases_on `segs` >> simp[] >> rpt strip_tac >>
+  rename1 `sue_seg_syntax source seg` >> fs[sue_seg_syntax_def] >>
+  `FILTER (\i. P i.inst_opcode) pre = []` by
+    (simp[FILTER_EQ_NIL,EVERY_MEM] >> fs[EVERY_MEM] >> metis_tac[]) >>
+  Cases_on `P source.inst_opcode` >> simp[FILTER_APPEND] >>
+  `source.inst_opcode <> PHI` by metis_tac[] >>
+  fs[] >> metis_tac[LIST_REL_LENGTH]
+QED
+
+Triviality sue_function_signature_rows:
+  sue_expand_function_supply s f = (g,t) /\ wf_function f /\ ~P ASSIGN /\ ~P PHI ==>
+  MAP (\bb. ^opcode_shapes P bb.bb_instructions) g.fn_blocks =
+  MAP (\bb. ^opcode_shapes P bb.bb_instructions) f.fn_blocks
+Proof
+  strip_tac >> drule_then assume_tac sue_expand_function_supply_labels >>
+  `LENGTH g.fn_blocks = LENGTH f.fn_blocks` by metis_tac[LENGTH_MAP] >>
+  `ALL_DISTINCT (MAP (\b. b.bb_label) f.fn_blocks) /\
+    ALL_DISTINCT (MAP (\b. b.bb_label) g.fn_blocks)` by fs[wf_function_def,fn_labels_def] >>
+  irule LIST_EQ >> simp[EL_MAP] >> rpt strip_tac >>
+  qabbrev_tac `src = EL x f.fn_blocks` >> qabbrev_tac `dst = EL x g.fn_blocks` >>
+  `dst.bb_label = src.bb_label` by
+    (qpat_assum `MAP _ g.fn_blocks = _` (mp_tac o Q.AP_TERM `EL x`) >>
+     simp[EL_MAP,Abbr `src`,Abbr `dst`]) >>
+  `lookup_block src.bb_label f.fn_blocks = SOME src /\
+    lookup_block src.bb_label g.fn_blocks = SOME dst` by
+    (conj_tac >> irule venomExecPropsTheory.MEM_lookup_block >>
+     simp[Abbr `src`,Abbr `dst`,EL_MEM]) >>
+  drule_all sue_function_lookup_syntax >> strip_tac >> gvs[] >>
+  irule (BETA_RULE sue_segment_shapes) >> simp[]
+QED
+
 Theorem sue_expand_function_supply_signature_syntax_kept:
   !s f g s'.
     sue_expand_function_supply s f = (g,s') /\ wf_function f ==>
@@ -95,7 +134,22 @@ Theorem sue_expand_function_supply_signature_syntax_kept:
     MAP (\i. (i.inst_opcode, LENGTH i.inst_operands)) (fn_return_insts f) =
     MAP (\i. (i.inst_opcode, LENGTH i.inst_operands)) (fn_return_insts g)
 Proof
-  cheat (* statement only *)
+  rpt strip_tac
+  >- (mp_tac (BETA_RULE (Q.INST [`P` |-> `$= FMP_PARAM`, `t` |-> `s'`]
+           sue_function_signature_rows)) >>
+      simp[] >> strip_tac >>
+      `!is. IS_SOME (FIND (\i. i.inst_opcode = FMP_PARAM) is) <=>
+            ^opcode_shapes ($= FMP_PARAM) is <> []` by
+        (Induct >> simp[FIND_thm] >> rw[]) >>
+      Cases_on `f.fn_blocks` >> Cases_on `g.fn_blocks` >>
+      gvs[fn_hidden_fmp_param_def,fn_entry_insts_def,entry_block_def] >>
+      metis_tac[MAP_EQ_NIL])
+  >- (drule_all sue_expand_function_supply_user_param_count >> metis_tac[LENGTH_NIL]) >>
+  mp_tac (BETA_RULE (Q.INST [`P` |-> `is_raw_return_opcode`, `t` |-> `s'`]
+    sue_function_signature_rows)) >>
+  simp[is_raw_return_opcode_def] >>
+  disch_then (mp_tac o AP_TERM ``FLAT : (opcode # num) list list -> (opcode # num) list``) >>
+  simp[fn_return_insts_def,is_raw_return_opcode_def,FILTER_FLAT,MAP_FLAT,MAP_MAP_o,combinTheory.o_DEF]
 QED
 
 Triviality cfg_split_entry_opcodes:
