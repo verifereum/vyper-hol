@@ -39,7 +39,17 @@ Theorem partial_schedule_step_witness_at:
       next.cu_data_segment =
         (apply_unit_data_relabels (FLAT rs) current).cu_data_segment /\
       list_subset s.irs_used_labels s'.irs_used_labels /\
-      ir_supply_covers_unit s current)
+      ir_supply_covers_unit s current /\
+      (!j. j < LENGTH passes ==>
+         ?sj out resolved.
+           fn_pass_step rpolicy (EL j passes) (EL j obs) sj (EL j fs) out /\
+           ir_supply_inst_ok sj /\
+           out.fpo_function = EL (SUC j) fs /\
+           resolve_label_map out.fpo_label_map = SOME resolved /\
+           EL j rs = resolved ++ out.fpo_data_relabels /\
+           EVERY (\e. MEM (FST e) (fn_labels (EL j fs)) /\
+             (MEM (SND e) (fn_labels (EL j fs)) \/
+              MEM (SND e) (fn_labels (EL (SUC j) fs)))) (EL j rs)))
 Proof
   strip_tac >> drule_all partial_schedule_step_chain_at >>
   disch_then (qx_choosel_then [`i`,`fs`,`obs`] strip_assume_tac) >>
@@ -47,9 +57,17 @@ Proof
   strip_tac >>
   qpat_x_assum `shape = ShapeO2 ==> ?rs. _` (mp_tac) >> simp[] >>
   disch_then (qx_choose_then `rs` strip_assume_tac) >>
-  qexists_tac `rs` >> gvs[fn_chain_data_relabels_def] >>
-  rpt conj_tac
-  >- (qx_gen_tac `j` >> strip_tac >>
+  `!j. j < LENGTH passes ==>
+     ?sj out resolved.
+       fn_pass_step rpolicy (EL j passes) (EL j obs) sj (EL j fs) out /\
+       ir_supply_inst_ok sj /\
+       out.fpo_function = EL (SUC j) fs /\
+       resolve_label_map out.fpo_label_map = SOME resolved /\
+       EL j rs = resolved ++ out.fpo_data_relabels /\
+       EVERY (\e. MEM (FST e) (fn_labels (EL j fs)) /\
+         (MEM (SND e) (fn_labels (EL j fs)) \/
+          MEM (SND e) (fn_labels (EL (SUC j) fs)))) (EL j rs)` by
+    (qx_gen_tac `j` >> strip_tac >>
       qpat_assum `!j. j < LENGTH passes ==> ?sj out resolved. _`
         (qspec_then `j` (fn th => first_assum (strip_assume_tac o MATCH_MP th))) >>
       rename1 `fn_pass_step rpolicy (EL j passes) (EL j obs) sj (EL j fs) out` >>
@@ -62,7 +80,10 @@ Proof
         fs[fn_pass_step_def] >>
       `EVERY (\e. MEM (FST e) (fn_labels (EL j fs))) (resolved ++ out.fpo_data_relabels)` by
         fs[EVERY_MEM] >>
-      drule_all execute_configured_fn_pass_relabel_endpoints >> simp[])
+      drule_all execute_configured_fn_pass_relabel_endpoints >> simp[]) >>
+  qexists_tac `rs` >> gvs[fn_chain_data_relabels_def] >>
+  rpt conj_tac
+  >- (rpt strip_tac >> res_tac >> metis_tac[])
   >- (simp[MEM_MAP] >> rpt strip_tac >> metis_tac[])
   >- first_assum ACCEPT_TAC
   >- (qspecl_then [`passes`,`0`,`s`,`fs`,`obs`] mp_tac
