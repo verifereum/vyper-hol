@@ -58,6 +58,60 @@ Proof
   mp_tac (Q.SPECL [`src`, `MAP (\j. [j]) dst`, `k`] prefix_rewrite_canonical) >> simp[]
 QED
 
+Triviality load_edit_user_params:
+  le_configured_context ctx /\ load_layout_edit ctx i j ==>
+    FILTER (\i. i.inst_opcode = PARAM) [j] = FILTER (\i. i.inst_opcode = PARAM) [i]
+Proof
+  Cases_on `i = j` >- asm_rewrite_tac[] >>
+  strip_tac >> `~is_pseudo i.inst_opcode /\ ~is_pseudo j.inst_opcode` by
+    metis_tac[load_layout_edit_nonpseudo] >>
+  Cases_on `i.inst_opcode = PARAM` >> Cases_on `j.inst_opcode = PARAM` >> gvs[is_pseudo_def]
+QED
+
+Triviality load_tail_user_params:
+  !src dst. le_configured_context ctx /\ LIST_REL (load_layout_edit ctx) src dst ==>
+    FILTER (\i. i.inst_opcode = PARAM) dst = FILTER (\i. i.inst_opcode = PARAM) src
+Proof
+  Induct >- simp[] >> gen_tac >> Cases >> simp[] >> rpt strip_tac >>
+  imp_res_tac load_edit_user_params >> gvs[] >> rpt CASE_TAC >> gvs[]
+QED
+
+Triviality load_round_user_params:
+  le_configured_context ctx ==>
+  fn_user_param_insts (FST (load_elim_one su ctx g result original fn)) = fn_user_param_insts fn
+Proof
+  strip_tac >>
+  Cases_on `collect_phi_actions su (MAX (fn_max_inst_id fn) (PRE su.irs_next_inst))
+    ctx g result original fn` >> PairCases_on `r` >>
+  rename1 `collect_phi_actions _ _ _ _ _ _ _ = (actions,next,blocks)` >>
+  drule le_round_blocks >>
+  qabbrev_tac `dst = FST (load_elim_one su ctx g result original fn)` >>
+  Cases_on `fn.fn_blocks` >> Cases_on `dst.fn_blocks` >>
+  simp[fn_user_param_insts_def, fn_entry_insts_def, entry_block_def] >>
+  rpt strip_tac >> gvs[FILTER_APPEND] >>
+  rename1 `fn.fn_blocks = entry::rest` >>
+  `FILTER (\i. i.inst_opcode = PARAM) (phis_for_block actions entry.bb_label) = []` by
+    (simp[FILTER_EQ_NIL, EVERY_MEM] >> rpt strip_tac >>
+     drule phis_for_block_member >> strip_tac >> gvs[]) >>
+  drule_all load_tail_user_params >> simp[]
+QED
+
+Theorem load_elim_step_user_params:
+  fn_pass_step rp (CFP_Simple VP_LoadElimination) observed s fn out ==>
+  fn_user_param_insts out.fpo_function = fn_user_param_insts fn
+Proof
+  strip_tac >>
+  `out.fpo_function = FST (load_elim_function_supplied s fn)` by
+    (Cases_on `load_elim_function_supplied s fn` >>
+     gvs[fn_pass_step_def, execute_configured_fn_pass_def, fn_pass_output_def]) >>
+  simp[] >>
+  PURE_REWRITE_TAC [load_elim_function_supplied_def, LET_THM, UNCURRY] >> BETA_TAC >>
+  ntac 5 (irule EQ_TRANS >> irule_at Any load_round_user_params >>
+    simp[le_configured_context_def, mk_load_context_def, config_addr_space_def,
+      memory_config_def, transient_config_def, storage_config_def,
+      dload_config_def, calldataload_config_def]) >> simp[]
+QED
+
 Triviality load_elim_round_canonical_layout:
   wf_function original /\ fn_labels fn = fn_labels original /\
   canonical_param_prefix fn /\ le_configured_context ctx ==>

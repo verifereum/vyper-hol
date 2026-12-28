@@ -2831,7 +2831,7 @@ Proof
     `lbl` |-> `p0`, `idx` |-> `p1`] ao_chunk_opcode_count) >> simp[Abbr `out`]
 QED
 
-Triviality ao_fn_user_param_count:
+Theorem ao_fn_user_param_count:
   o1_fn_shape_at ShapeO2 C f /\
   fn_pass_step rpolicy (CFP_Simple VP_AlgebraicOptimization) observed s f out ==>
   LENGTH (fn_user_param_insts out.fpo_function) = LENGTH (fn_user_param_insts f)

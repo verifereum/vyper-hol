@@ -75,6 +75,34 @@ Overload block_prefix_rewrite[local] = ``
   \a b. ?chunks. b.bb_instructions = FLAT chunks /\
                  LIST_REL prefix_rewrite a.bb_instructions chunks``
 
+Triviality prefix_rewrite_user_count_one:
+  prefix_rewrite i js ==>
+  LENGTH (FILTER (\j. j.inst_opcode = PARAM) js) =
+  LENGTH (FILTER (\j. j.inst_opcode = PARAM) [i])
+Proof
+  Cases_on `is_param_opcode i.inst_opcode` >> simp[] >> rpt strip_tac >>
+  gvs[is_param_opcode_iff, no_param_insts_def, EVERY_MEM, FILTER_EQ_NIL]
+QED
+
+Triviality prefix_rewrite_user_count:
+  !xs chunks. LIST_REL prefix_rewrite xs chunks ==>
+    LENGTH (FILTER (\i. i.inst_opcode = PARAM) (FLAT chunks)) =
+    LENGTH (FILTER (\i. i.inst_opcode = PARAM) xs)
+Proof
+  Induct >- simp[] >> gen_tac >> Cases >> simp[FILTER_APPEND] >>
+  rpt strip_tac >> imp_res_tac prefix_rewrite_user_count_one >> gvs[] >>
+  Cases_on `h.inst_opcode = PARAM` >> simp[]
+QED
+
+Theorem block_prefix_rewrite_user_count:
+  LIST_REL block_prefix_rewrite f.fn_blocks g.fn_blocks ==>
+  LENGTH (fn_user_param_insts g) = LENGTH (fn_user_param_insts f)
+Proof
+  Cases_on `f.fn_blocks` >> Cases_on `g.fn_blocks` >>
+  simp[fn_user_param_insts_def, fn_entry_insts_def, entry_block_def] >>
+  rpt strip_tac >> drule_then assume_tac prefix_rewrite_user_count >> simp[]
+QED
+
 Triviality block_prefix_rewrite_pseudos:
   block_prefix_rewrite a b /\ pseudos_prefix a ==> pseudos_prefix b
 Proof
@@ -120,7 +148,7 @@ Proof
   simp[fn_pseudos_prefix_def, MEM_MAP, PULL_EXISTS, make_ssa_order_block_pseudos_prefix]
 QED
 
-Triviality assign_elim_prefix_rewrite:
+Theorem assign_elim_prefix_rewrite:
   LIST_REL block_prefix_rewrite f.fn_blocks (assign_elim_function f).fn_blocks
 Proof
   simp[assign_elim_function_def, function_map_transform_def, LIST_REL_EL_EQN, EL_MAP] >>
@@ -184,7 +212,7 @@ Proof
                      mk_nop_inst_def]
 QED
 
-Triviality sccp_prefix_rewrite:
+Theorem sccp_prefix_rewrite:
   sccp_function f = SOME g ==> LIST_REL block_prefix_rewrite f.fn_blocks g.fn_blocks
 Proof
   simp[sccp_function_def, AllCaseEqs(), analysis_function_transform_def,
@@ -243,7 +271,7 @@ Proof
   gvs[is_pseudo_def, is_param_opcode_iff, no_param_insts_def]
 QED
 
-Triviality affine_prefix_rewrite:
+Theorem affine_prefix_rewrite:
   LIST_REL block_prefix_rewrite f.fn_blocks (af_transform_function f).fn_blocks
 Proof
   simp[af_transform_function_def, LIST_REL_EL_EQN, EL_MAP, af_transform_block_def] >>
@@ -341,6 +369,18 @@ Proof
   simp[remove_unused_iterate_def] >> qid_spec_tac `x` >>
   ho_match_mp_tac (GEN_ALL OWHILE_INV_IND) >> simp[] >>
   metis_tac[remove_unused_prefix_rewrite, block_prefix_rewrite_rows]
+QED
+
+Theorem remove_unused_function_user_count:
+  LENGTH (fn_user_param_insts (remove_unused_function f)) =
+  LENGTH (fn_user_param_insts f)
+Proof
+  simp[remove_unused_function_def] >>
+  Cases_on `remove_unused_iterate f` >> simp[] >>
+  qpat_x_assum `remove_unused_iterate f = SOME x` mp_tac >>
+  simp[remove_unused_iterate_def] >> qid_spec_tac `x` >>
+  ho_match_mp_tac (GEN_ALL OWHILE_INV_IND) >> simp[] >>
+  metis_tac[remove_unused_prefix_rewrite, block_prefix_rewrite_user_count]
 QED
 
 Theorem o2_remove_unused_pseudos_prefix:
@@ -486,7 +526,7 @@ Proof
   metis_tac[branch_block_prefix_rewrite]
 QED
 
-Triviality branch_prefix_rewrite:
+Theorem branch_prefix_rewrite:
   branch_opt_function_supply live s f = (g,t) ==>
   LIST_REL block_prefix_rewrite f.fn_blocks g.fn_blocks
 Proof
@@ -560,7 +600,7 @@ Proof
   metis_tac[assert_block_prefix_rewrite]
 QED
 
-Triviality assert_prefix_rewrite:
+Theorem assert_prefix_rewrite:
   ac_transform_function s f = (g,t) /\ fn_inst_ids_distinct f ==>
   LIST_REL block_prefix_rewrite f.fn_blocks g.fn_blocks
 Proof
@@ -709,6 +749,21 @@ Proof
   rpt strip_tac >>
   metis_tac[cse_single_pass_prefix_rewrite, block_prefix_rewrite_rows,
             cse_single_pass_preserves_wf_function]
+QED
+
+Theorem cse_function_user_count:
+  wf_function f ==>
+  LENGTH (fn_user_param_insts (cse_function n f)) =
+  LENGTH (fn_user_param_insts f)
+Proof
+  strip_tac >> simp[cse_function_def] >>
+  Cases_on `cse_iterate n f` >> simp[] >>
+  `wf_function x /\ LENGTH (fn_user_param_insts x) = LENGTH (fn_user_param_insts f)` suffices_by simp[] >>
+  qpat_x_assum `cse_iterate n f = SOME x` mp_tac >>
+  simp[cse_iterate_def] >> qid_spec_tac `x` >>
+  ho_match_mp_tac (GEN_ALL OWHILE_INV_IND) >> simp[] >>
+  rpt strip_tac >> metis_tac[cse_single_pass_prefix_rewrite,
+    block_prefix_rewrite_user_count, cse_single_pass_preserves_wf_function]
 QED
 
 Theorem o2_cse_pseudos_prefix:

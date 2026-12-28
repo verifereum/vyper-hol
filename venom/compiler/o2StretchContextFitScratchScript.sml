@@ -14,7 +14,9 @@ Ancestors
   venomExecSemantics venomInst venomState pred_set finite_map list
   o1FnScheduleDecomp memLocDefs o2LateRowJoinScratch venomWeakSsaDefs
   fmpStageFmpStepsRetInvokeObserved fmpStageFmpStepsCallAbi fmpStepBridge
-  fmpRestoreErase fmpLowerDefs fmpStageOpBase
+  fmpRestoreErase fmpLowerDefs fmpStageOpBase fmpStepLayout fmpRestoreEraseShape
+  o2RowPseudos o2RunStagesScratch o2StretchStageFold paramLayout
+  phiTransform sorting rich_list o2RowLoadElimLayout
 
 (* ===== Labels in the mixed context ===== *)
 
@@ -250,6 +252,82 @@ Proof
 QED
 
 (* ===== The user PARAM count, 37 to 56 ===== *)
+
+Triviality stretch_fmp_user_param_count:
+  fn_pass_step rpolicy (CFP_Simple VP_FmpLowering) observed s fn out ==>
+  LENGTH (fn_user_param_insts out.fpo_function) = LENGTH (fn_user_param_insts fn)
+Proof
+  strip_tac >> drule fmp_fn_pass_step_result >> strip_tac >>
+  drule fmp_lower_function_user_param_count >> simp[fmp_strip_user_params]
+QED
+
+Triviality stretch_phi_param_count_insts:
+  LENGTH (FILTER (\i. i.inst_opcode = PARAM) (phi_partition_insts xs)) =
+    LENGTH (FILTER (\i. i.inst_opcode = PARAM) xs) /\
+  LENGTH (FILTER (\i. i.inst_opcode = PARAM) (phiTransform$transform_insts dfg xs)) =
+    LENGTH (FILTER (\i. i.inst_opcode = PARAM) xs)
+Proof
+  `!ys. LENGTH (FILTER (\i. i.inst_opcode = PARAM) (phi_partition_insts ys)) =
+    LENGTH (FILTER (\i. i.inst_opcode = PARAM) ys)` by
+    metis_tac[phi_partition_insts_perm, PERM_FILTER, PERM_LENGTH] >>
+  simp[phiTransformTheory.transform_insts_def, FILTER_MAP, combinTheory.o_DEF, transform_inst_param_iff]
+QED
+
+Triviality stretch_phi_param_count:
+  fn_pass_step rpolicy (CFP_Simple VP_PhiElimination) observed s f out ==>
+  LENGTH (fn_user_param_insts out.fpo_function) = LENGTH (fn_user_param_insts f)
+Proof
+  simp[fn_pass_step_def, execute_configured_fn_pass_def, fn_pass_output_def] >>
+  strip_tac >> gvs[] >> Cases_on `f.fn_blocks` >>
+  simp[phiTransformTheory.transform_function_def, fn_user_param_insts_def,
+       fn_entry_insts_def, entry_block_def] >> IF_CASES_TAC >>
+  simp[phiTransformTheory.transform_block_def, stretch_phi_param_count_insts]
+QED
+
+Triviality stretch_prefix_pass_count:
+  fn_pass_step rpolicy pass observed s f out /\ wf_function f /\
+  MEM pass [CFP_Simple VP_SCCP; CFP_Simple VP_BranchOptimization;
+            CFP_Simple VP_AffineFolding; CFP_Simple VP_AssertCombiner;
+            CFP_Simple VP_AssignElimination; CFP_Simple VP_RemoveUnusedVariables;
+            CFP_CSE 20] ==>
+  LENGTH (fn_user_param_insts out.fpo_function) = LENGTH (fn_user_param_insts f)
+Proof
+  simp[fn_pass_step_def] >> rpt strip_tac >>
+  gvs[execute_configured_fn_pass_def, fn_pass_output_def, AllCaseEqs(), LET_THM] >>
+  `fn_inst_ids_distinct f` by fs[wf_function_def] >>
+  metis_tac[block_prefix_rewrite_user_count, sccp_prefix_rewrite,
+    branch_prefix_rewrite, affine_prefix_rewrite, assert_prefix_rewrite,
+    assign_elim_prefix_rewrite, remove_unused_function_user_count, cse_function_user_count]
+QED
+
+Triviality stretch_prune_param_count:
+  fn_pass_step rpolicy (CFP_Simple VP_FmpPrune) observed s f out /\
+  canonical_param_prefix f ==>
+  LENGTH (fn_user_param_insts out.fpo_function) = LENGTH (fn_user_param_insts f)
+Proof
+  strip_tac >> drule canonical_param_prefix_param_layout_ok >> strip_tac >>
+  gvs[fn_pass_step_def, execute_configured_fn_pass_def, fn_pass_output_def, AllCaseEqs()] >>
+  Cases_on `out.fpo_function = f` >> gvs[] >>
+  metis_tac[stretch_prune_entry_data]
+QED
+
+Triviality stretch_available_param_counts:
+  fn_pass_step rpolicy pass observed s f out /\ o1_fn_shape_at ShapeO2 C f /\
+  (pass = CFP_Simple VP_FmpPrune ==> canonical_param_prefix f) /\
+  MEM pass [CFP_Simple VP_FmpLowering; CFP_Simple VP_PhiElimination;
+            CFP_Simple VP_SCCP; CFP_Simple VP_LoadElimination;
+            CFP_Simple VP_RemoveUnusedVariables; CFP_Simple VP_BranchOptimization;
+            CFP_Simple VP_AffineFolding; CFP_Simple VP_AlgebraicOptimization;
+            CFP_Simple VP_AssertCombiner; CFP_Simple VP_AssignElimination;
+            CFP_CSE 20; CFP_Simple VP_FmpPrune] ==>
+  LENGTH (fn_user_param_insts out.fpo_function) = LENGTH (fn_user_param_insts f)
+Proof
+  strip_tac >> `wf_function f` by fs[o1_fn_shape_at_def] >>
+  fs[] >> rpt strip_tac >> gvs[] >>
+  metis_tac[stretch_fmp_user_param_count, stretch_phi_param_count,
+    REWRITE_RULE [MEM] stretch_prefix_pass_count, ao_fn_user_param_count,
+    stretch_prune_param_count, load_elim_step_user_params]
+QED
 
 Theorem stretch_user_param_count:
   (!p. 38 <= p /\ p <= 56 ==>

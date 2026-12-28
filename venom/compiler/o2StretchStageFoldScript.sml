@@ -857,7 +857,7 @@ Proof
   Cases_on `h.inst_opcode = RETPC_PARAM` >> gvs[] >> res_tac >> gvs[]
 QED
 
-Triviality stretch_prune_entry_data:
+Theorem stretch_prune_entry_data:
   fmp_prune_function fn = SOME fn' /\ param_layout_ok fn /\ fn' <> fn ==>
   fmp_sig_flag (\sig. sig.fms_has_fmp_param) fn /\
   ~fmp_sig_flag (\sig. sig.fms_has_fmp_param) fn' /\
