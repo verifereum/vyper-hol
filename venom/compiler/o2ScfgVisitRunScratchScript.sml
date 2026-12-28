@@ -1604,6 +1604,43 @@ QED
 
 (* The callback of the PHI repair's fold: one block extends the pair, and the
    prefix fact holds again where the block hands over. *)
+Triviality scfg_fix_phi_tail_eq:
+  !n s. n = LENGTH bb.bb_instructions - s.vs_inst_idx /\
+    wf_function f /\ bb.bb_instructions = ps ++ tail /\
+    EVERY (\i. i.inst_opcode <> PHI) tail /\ LENGTH ps <= s.vs_inst_idx ==>
+    LIST_REL (\(e',g',i',t') (e,g,i,t). i' = i /\ t' = t)
+      (frame_visits p (trace_block p d fuel C (fix_all_phis f)
+        (fix_phis_in_block (pred_labels f bb.bb_label) bb) s))
+      (frame_visits p (trace_block p d fuel C f bb s))
+Proof
+  completeInduct_on `n` >> rpt strip_tac >>
+  `get_instruction (fix_phis_in_block (pred_labels f bb.bb_label) bb)
+       s.vs_inst_idx = get_instruction bb s.vs_inst_idx` by
+    metis_tac[simplifyCfgFixupPrefixesTheory.scfg_fix_phis_tail_lookup] >>
+  Cases_on `get_instruction bb s.vs_inst_idx`
+  >- (pure_once_rewrite_tac[cj 2 dftGasFromListTraceDefsTheory.trace_defs] >>
+      simp[o2DynRootsDefsTheory.frame_visits_def]) >>
+  rename1 `get_instruction bb s.vs_inst_idx = SOME i` >>
+  qpat_assum `get_instruction bb s.vs_inst_idx = SOME i`
+    (SUBST1_TAC o Q.INST [`fn` |-> `f`, `ctx` |-> `C`] o
+      MATCH_MP o2FmpHandoffDynTraceTheory.fmp_dyn_trace_block) >>
+  qpat_assum `get_instruction (fix_phis_in_block _ bb) s.vs_inst_idx = SOME i`
+    (SUBST1_TAC o Q.INST [`fn` |-> `fix_all_phis f`, `ctx` |-> `C`] o
+      MATCH_MP o2FmpHandoffDynTraceTheory.fmp_dyn_trace_block) >>
+  Cases_on `step_inst fuel C i s` >> simp[] >>
+  Cases_on `is_terminator i.inst_opcode` >> simp[] >>
+  rename1 `step_inst fuel C i s = OK u` >>
+  first_x_assum
+    (qspec_then `LENGTH bb.bb_instructions - SUC s.vs_inst_idx` mp_tac) >>
+  impl_tac
+  >- (qpat_x_assum `get_instruction bb s.vs_inst_idx = SOME i` mp_tac >>
+      simp[venomInstTheory.get_instruction_def, AllCaseEqs()] >>
+      decide_tac) >>
+  disch_then (qspec_then `u with vs_inst_idx := SUC s.vs_inst_idx` mp_tac) >>
+  simp[] >> metis_tac[arithmeticTheory.LESS_EQ_SUC_REFL,
+                      arithmeticTheory.LESS_EQ_TRANS]
+QED
+
 Theorem scfg_fix_phi_block_extension:
   wf_function f /\ fn_inst_wf f /\ simplify_cfg_fn_ok f /\
   all_reachable f /\
