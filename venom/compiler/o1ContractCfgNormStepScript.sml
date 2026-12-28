@@ -1119,47 +1119,31 @@ Proof
 QED
 
 Theorem cfg_norm_round_supply_entry_opcodes[local]:
-  wf_function fn /\ ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\ cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
+  cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
   MAP (\i. i.inst_opcode) (fn_entry_insts fn') =
   MAP (\i. i.inst_opcode) (fn_entry_insts fn)
 Proof
-  strip_tac >>
-  `RTC cfg_norm_split_step (s,fn) (s',fn')` by
-    metis_tac[cfg_norm_round_supply_cases] >>
-  mp_tac (Q.INST [`P` |-> `\t g. wf_function g /\
-    ir_supply_covers_fn t g /\ ir_supply_inst_ok t /\
+  simp[cfg_norm_round_supply_def] >>
+  `!bbs s f g changed rels t.
+    find_and_split_supply fn f s bbs = SOME (g,changed,rels,t) ==>
     MAP (\i. i.inst_opcode) (fn_entry_insts g) =
-    MAP (\i. i.inst_opcode) (fn_entry_insts fn)`] cfg_norm_split_steps_invariant) >>
-  BETA_TAC >> impl_tac
-  >- (rpt strip_tac >>
-      metis_tac[insert_split_supply_wf_function,
-                insert_split_supply_ir_covered, insert_split_supply_entry_opcodes]) >>
-  disch_then (qspecl_then [`s`,`fn`,`s'`,`fn'`] mp_tac) >> simp[]
+    MAP (\i. i.inst_opcode) (fn_entry_insts f)` suffices_by metis_tac[] >>
+  Induct >> simp[find_and_split_supply_def,LET_THM,AllCaseEqs(),PULL_EXISTS] >>
+  rpt strip_tac >> gvs[] >>
+  first_x_assum (drule_then assume_tac) >> asm_simp_tac (srw_ss()) [] >>
+  imp_res_tac venomExecPropsTheory.lookup_block_label >>
+  irule insert_split_supply_entry_opcodes >> goal_assum (drule_at Any) >> metis_tac[]
 QED
 
-Theorem cfg_norm_iter_supply_entry_opcodes[local]:
-  !n s fn fn' s' rels. wf_function fn /\ ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
+Theorem cfg_norm_iter_supply_entry_opcodes:
+  !n s fn fn' s' rels.
     cfg_norm_iter_supply n s fn = SOME (fn',rels,s') ==>
     MAP (\i. i.inst_opcode) (fn_entry_insts fn') =
     MAP (\i. i.inst_opcode) (fn_entry_insts fn)
 Proof
-  Induct >- simp[cfg_norm_iter_supply_def] >>
-  rpt gen_tac >> strip_tac >>
-  Cases_on `cfg_norm_round_supply s fn`
-  >- gvs[cfg_norm_iter_supply_def] >>
-  PairCases_on `x` >>
-  rename1 `cfg_norm_round_supply s fn = SOME (mid,changed,round_rels,s1)` >>
-  `wf_function mid /\ ir_supply_covers_fn s1 mid /\ ir_supply_inst_ok s1` by
-    (mp_tac (Q.INST [`P` |-> `\t g. wf_function g /\
-        ir_supply_covers_fn t g /\ ir_supply_inst_ok t`] cfg_norm_split_steps_invariant) >>
-     BETA_TAC >> impl_tac
-     >- metis_tac[insert_split_supply_wf_function, insert_split_supply_ir_covered] >>
-     disch_then (qspecl_then [`s`,`fn`,`s1`,`mid`] mp_tac) >>
-     metis_tac[cfg_norm_round_supply_cases]) >>
-  drule_all_then assume_tac cfg_norm_round_supply_entry_opcodes >>
-  Cases_on `changed`
-  >- (gvs[cfg_norm_iter_supply_def, AllCaseEqs()] >> metis_tac[]) >>
-  gvs[cfg_norm_iter_supply_def]
+  Induct >> simp[cfg_norm_iter_supply_def,AllCaseEqs(),PULL_EXISTS] >>
+  rpt strip_tac >> gvs[] >>
+  imp_res_tac cfg_norm_round_supply_entry_opcodes >> metis_tac[]
 QED
 
 (* Why it holds (intuition): each round rewrites blocks in place

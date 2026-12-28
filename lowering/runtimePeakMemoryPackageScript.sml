@@ -1173,7 +1173,7 @@ Proof
   runtime_region_tac [runtime_region_init_kwargs]
 QED
 
-Theorem runtime_region_group_entries[local]:
+Theorem runtime_region_group_entries:
   !entries a s. compile_state_ok s /\ common.ec_common_label IN a /\
     ALL_DISTINCT (MAP (\(_,k,_,_). k) entries) /\
     set (MAP (\(_,k,_,_). k) entries) SUBSET a /\
