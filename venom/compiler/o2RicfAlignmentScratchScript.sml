@@ -347,7 +347,28 @@ Theorem ricf_static_dynamic_regions_apart[local]:
   b2 < dimword (:256) /\ root.inst_opcode = DALLOCA ==>
   b1 + z1 <= b2
 Proof
-  cheat
+  strip_tac >>
+  `ptr_run_ok F lo C vs` by fs[ptr_discipline_of_run_ok] >>
+  qpat_x_assum `bp_dynamic_root_event _ _ _ _` mp_tac >>
+  simp[basePtrProofsTheory.bp_dynamic_root_event_def] >> strip_tac >> gvs[] >>
+  drule_all frame_history_observation_reachable >> strip_tac >>
+  `MEM fn C.ctx_functions /\ MEM root (fn_insts fn)` by
+    metis_tac[ptrSafeRunTheory.frame_reachable_functions_member,
+              o1LowerDloadGhostTheory.frame_reachable_active_inst,
+              contextActiveInstPropsTheory.active_inst_mem_fn_insts] >>
+  `ctx_has_dalloca C` by (simp[ctx_has_dalloca_def,EXISTS_MEM] >> metis_tac[]) >>
+  `allocas_below_fmp t` by (fs[ptr_run_ok_def] >> metis_tac[]) >>
+  `t.vs_initial_fmp = vs.vs_initial_fmp` by
+    metis_tac[decodeStopReachTheory.frame_reachable_while_unrestricted,
+              ptrDisciplineEmptyTaintTheory.frame_reachable_initial_fmp] >>
+  `b1 + z1 <= w2n vs.vs_initial_fmp` by (fs[allocas_below_fmp_def] >> metis_tac[]) >>
+  `root.inst_outputs = [out]` by
+    fs[bp_inst_output_def,inst_output_def,AllCaseEqs()] >>
+  `step_inst 0 C root pre = OK t'` by simp[step_inst_non_invoke] >>
+  `w2n vs.vs_initial_fmp <= w2n (n2w b2 : 256 word)` by
+    metis_tac[frame_dalloca_floor_run_ok] >>
+  `w2n (n2w b2 : 256 word) = b2` by metis_tac[wordsTheory.w2n_n2w,arithmeticTheory.LESS_MOD] >>
+  fs[] >> decide_tac
 QED
 
 Theorem ricf_intervening_write_aliased:
