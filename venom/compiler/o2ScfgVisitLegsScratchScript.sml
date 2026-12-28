@@ -17,6 +17,7 @@ Ancestors
   decodeStopReach venomInstProps o2UnitShapeDefs unitTransformDefs
   ctxLookupAgreeHelpers
   o2FnRowCheck o2RunGasPrefixScratch[qualified]
+  o2ScfgGasEventsScratch[qualified]
 Libs o2RunStageTermsLib
 
 val scfg_root_in = fst (dest_imp o2RunStageTermsLib.scfg_run_stage_term);
@@ -545,6 +546,14 @@ Theorem scfg_run_mem_leg:
   ^scfg_root_in /\ pulls_back F vs vs C C' scfg_run_frame ==>
   mem_inv raw_mem_ok C' vs /\ mem_inv dload_offset_ok C' vs /\
   mem_inv dload_headroom_ok C' vs
+Proof
+  cheat
+QED
+
+(* The run stage's invariant at C', assembled from the legs. *)
+Theorem scfg_stage_src_inv_o2:
+  ^scfg_root_in /\ ^frames_back /\ pulls_back F vs vs C C' scfg_run_frame ==>
+  src_inv_of F o2_ptr_ok D C' vs
 Proof
   cheat
 QED
