@@ -591,37 +591,3 @@ Theorem fmp_stretch_fn_rel_ctx:
 Proof
   cheat
 QED
-
-(* The last conjunct.  fmp_stretch_fn_rel relates results only and says
-   nothing of the memory accesses at 56, so this needs its own walk.  v is
-   any state fmp_stretch_fn_rel_ctx speaks of. *)
-Theorem o2_stretch_lowered_inv:
-  (!k. 37 <= k /\ k < 56 ==>
-     ctx_pass_stage rpolicy (EL k o2_fn_passes)
-       (walk_view_at ShapeO2 o2_fn_row_no_djmp rpolicy (SUC k)
-          (DROP (SUC k) o2_fn_passes)) (all_at C form k) (all_at C form (SUC k))) /\
-  (!k. 37 <= k /\ k <= 56 ==>
-     o1_ctx_shape_at ShapeO2 (all_at C form k) /\
-     EVERY (o2_fn_row_no_djmp k) (all_at C form k).ctx_functions /\
-     ctx_labels_bound (all_at C form k) w.vs_labels) /\
-  callee_first names (all_at C form 37).ctx_functions /\
-  o1_initial_state_ok w /\ w.vs_fmp = w.vs_initial_fmp /\ code_layout_valid w /\
-  LENGTH w.vs_call_ctx.cc_calldata < dimword (:256) /\
-  fmp_variant_room (SOME fmp) (all_at C form 56) w /\
-  C.ctx_entry = SOME name /\ fn_entry_label (form 37 name) = SOME lbl /\
-  raw_variant fmp v w /\
-  (!fuel.
-     gas_event_pad
-       (\e. ?p. MEM p [45; 50; 55] /\
-                ~?i. MEM i (fn_insts (form p (FST e))) /\ i.inst_id = SND e)
-       (gas_events_blocks fuel (all_at C form 37) (form 37 name)
-          (v with <| vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0 |>))
-       v.vs_gas_readings w.vs_gas_readings) /\
-  dead_wf D /\ o1_static_inv D (all_at C form 37) v /\
-  static_run_cond (all_at C form 37) v /\
-  (!eom. max_live_eom (all_at C form 56) = SOME eom ==>
-         w2n w.vs_initial_fmp = 0 \/ eom < w2n w.vs_initial_fmp) ==>
-  o1_lowered_inv (all_at C form 56) w
-Proof
-  cheat
-QED

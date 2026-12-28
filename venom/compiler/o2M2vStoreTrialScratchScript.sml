@@ -26,6 +26,7 @@ Ancestors
   dfgAnalysisProps sccpConvergence dfAnalyzeProofs sccpCorrectnessProofs sccpSound
   o2ScfgDjumpSelectorTransport stackPlanTypes worklistDefs worklistWfProofs
   cfgHelpers cfgAnalysisProps o2ScfgDjumpSccp o2ScfgDjumpSccpShape simplifyCfgLabelProps
+  o2PassContract o2WalkInputInvariant
 
 (* SCCP 5->6 carry, first obligation: a block SCCP marks executable has a
    contributing initialization edge.  Over landed SCCP definitions only
@@ -1600,6 +1601,9 @@ QED
 (* buffer test (icf_invoke_has_ret_buf with icf_fn_meta_of) agrees.       *)
 (* ===================================================================== *)
 
+(* The write set of m2v_store_line_pre_walk at context C. *)
+fun mutable_w C = ``\nm. {k | ~rma_is_readonly (readonly_mem_analyze ^C) nm k}``
+
 (* Lowering output -> SimplifyCFG output. *)
 Theorem m2v_ctx_guard_back_simplify_cfg:
   !rpolicy unit supply unit' supply' fn' a ao.
@@ -1610,9 +1614,9 @@ Theorem m2v_ctx_guard_back_simplify_cfg:
     MEM fn' unit'.cu_context.ctx_functions /\
     MEM a (fn_insts fn') /\ a.inst_opcode = ALLOCA /\ a.inst_outputs = [ao] /\
     a.inst_operands = [Lit (32w : bytes32)] /\
-    m2v_ctx_guard unit'.cu_context fn' ao ==>
+    m2v_ctx_guard ^(mutable_w ``unit'.cu_context``) unit'.cu_context fn' ao ==>
     ?fn. MEM fn unit.cu_context.ctx_functions /\ fn.fn_name = fn'.fn_name /\
-         MEM a (fn_insts fn) /\ m2v_ctx_guard unit.cu_context fn ao
+         MEM a (fn_insts fn) /\ m2v_ctx_guard ^(mutable_w ``unit.cu_context``) unit.cu_context fn ao
 Proof
   cheat
 QED
@@ -1630,9 +1634,34 @@ Theorem m2v_ctx_guard_back_forwarding:
     MEM fn' unit'.cu_context.ctx_functions /\
     MEM a (fn_insts fn') /\ a.inst_opcode = ALLOCA /\ a.inst_outputs = [ao] /\
     a.inst_operands = [Lit (32w : bytes32)] /\
-    m2v_ctx_guard unit'.cu_context fn' ao ==>
+    m2v_ctx_guard ^(mutable_w ``unit'.cu_context``) unit'.cu_context fn' ao ==>
     ?fn. MEM fn unit.cu_context.ctx_functions /\ fn.fn_name = fn'.fn_name /\
-         MEM a (fn_insts fn) /\ m2v_ctx_guard unit.cu_context fn ao
+         MEM a (fn_insts fn) /\ m2v_ctx_guard ^(mutable_w ``unit.cu_context``) unit.cu_context fn ao
+Proof
+  cheat
+QED
+
+(* The whole line and the return-size line over the forwarding stage, both
+   passes, at one write set W that holds no position marked readonly at the
+   stage's input. *)
+Theorem m2v_store_line_forwarding_stage:
+  !rp u sp u' sp' W.
+    walk_input_invariant u sp /\
+    o1_ctx_shape_at ShapeO2 u.cu_context /\
+    EVERY (o1_fn_row 0) u.cu_context.ctx_functions /\
+    run_pipeline_stage rp
+      (PS_MapFunctions [CFP_Simple VP_InternalReturnCopyForwarding;
+                        CFP_Simple VP_ReadonlyInvokeArgCopyForwarding])
+      u sp = SOME (u',sp') /\
+    EVERY (\inst. inst.inst_opcode <> PHI)
+      (FLAT (MAP fn_insts u.cu_context.ctx_functions)) /\
+    (!nm k. rma_is_readonly (readonly_mem_analyze u.cu_context) nm k ==>
+            k NOTIN W nm) /\
+    EVERY (m2v_no_ret_buf_copy u.cu_context) u.cu_context.ctx_functions /\
+    m2v_store_line_pre_walk_at W u.cu_context /\
+    EVERY (m2v_return_size_line 0) u.cu_context.ctx_functions ==>
+    m2v_store_line_pre_walk_at W u'.cu_context /\
+    EVERY (m2v_return_size_line 0) u'.cu_context.ctx_functions
 Proof
   cheat
 QED
@@ -1647,9 +1676,9 @@ Theorem m2v_ctx_guard_back_dret_desugar:
     MEM fn' unit'.cu_context.ctx_functions /\
     MEM a (fn_insts fn') /\ a.inst_opcode = ALLOCA /\ a.inst_outputs = [ao] /\
     a.inst_operands = [Lit (32w : bytes32)] /\
-    m2v_ctx_guard unit'.cu_context fn' ao ==>
+    m2v_ctx_guard ^(mutable_w ``unit'.cu_context``) unit'.cu_context fn' ao ==>
     ?fn. MEM fn unit.cu_context.ctx_functions /\ fn.fn_name = fn'.fn_name /\
-         MEM a (fn_insts fn) /\ m2v_ctx_guard unit.cu_context fn ao
+         MEM a (fn_insts fn) /\ m2v_ctx_guard ^(mutable_w ``unit.cu_context``) unit.cu_context fn ao
 Proof
   cheat
 QED
@@ -1662,9 +1691,9 @@ Theorem m2v_ctx_guard_back_discard:
     MEM fn' unit'.cu_context.ctx_functions /\
     MEM a (fn_insts fn') /\ a.inst_opcode = ALLOCA /\ a.inst_outputs = [ao] /\
     a.inst_operands = [Lit (32w : bytes32)] /\
-    m2v_ctx_guard unit'.cu_context fn' ao ==>
+    m2v_ctx_guard ^(mutable_w ``unit'.cu_context``) unit'.cu_context fn' ao ==>
     ?fn. MEM fn unit.cu_context.ctx_functions /\ fn.fn_name = fn'.fn_name /\
-         MEM a (fn_insts fn) /\ m2v_ctx_guard unit.cu_context fn ao
+         MEM a (fn_insts fn) /\ m2v_ctx_guard ^(mutable_w ``unit.cu_context``) unit.cu_context fn ao
 Proof
   cheat
 QED
@@ -1838,16 +1867,16 @@ Theorem m2v_ctx_guard_back_inline_invoke:
             icf_invoke_has_ret_buf
               (icf_fn_meta_of (reachable_ctx (C with ctx_functions := fns')))
               (reachable_ctx (C with ctx_functions := fns')).ctx_functions i) \/
-     m2v_mutable_arg_guard (reachable_ctx (C with ctx_functions := fns')) 0
+     m2v_mutable_arg_guard ^(mutable_w ``reachable_ctx (C with ctx_functions := fns')``) (reachable_ctx (C with ctx_functions := fns')) 0
        fn' ao) ==>
     ?fn. MEM fn (reachable_ctx C).ctx_functions /\ fn.fn_name = fn'.fn_name /\
-      ((MEM a (fn_insts fn) /\ m2v_ctx_guard (reachable_ctx C) fn ao) \/
+      ((MEM a (fn_insts fn) /\ m2v_ctx_guard ^(mutable_w ``reachable_ctx C``) (reachable_ctx C) fn ao) \/
        ?a0 ao0.
          inline_one_site fn callee site_id ist = SOME (fn',ist') /\
          MEM a0 (fn_insts callee) /\ a0.inst_opcode = ALLOCA /\
          a0.inst_outputs = [ao0] /\ a0.inst_operands = [Lit (32w : bytes32)] /\
          ao = STRCAT (inline_prefix ist.is_inline_count) ao0 /\
-         m2v_ctx_guard (reachable_ctx C) callee ao0)
+         m2v_ctx_guard ^(mutable_w ``reachable_ctx C``) (reachable_ctx C) callee ao0)
 Proof
   cheat
 QED
@@ -1870,13 +1899,13 @@ Theorem m2v_ctx_guard_back_inline_mstore:
     (?st v x. MEM st (fn_insts fn') /\ st.inst_opcode = MSTORE /\
               st.inst_operands = [Var v; x] /\ m2v_addr_member 0 fn' ao v) ==>
     ?fn. MEM fn (reachable_ctx C).ctx_functions /\ fn.fn_name = fn'.fn_name /\
-      ((MEM a (fn_insts fn) /\ m2v_ctx_guard (reachable_ctx C) fn ao) \/
+      ((MEM a (fn_insts fn) /\ m2v_ctx_guard ^(mutable_w ``reachable_ctx C``) (reachable_ctx C) fn ao) \/
        ?a0 ao0.
          inline_one_site fn callee site_id ist = SOME (fn',ist') /\
          MEM a0 (fn_insts callee) /\ a0.inst_opcode = ALLOCA /\
          a0.inst_outputs = [ao0] /\ a0.inst_operands = [Lit (32w : bytes32)] /\
          ao = STRCAT (inline_prefix ist.is_inline_count) ao0 /\
-         m2v_ctx_guard (reachable_ctx C) callee ao0)
+         m2v_ctx_guard ^(mutable_w ``reachable_ctx C``) (reachable_ctx C) callee ao0)
 Proof
   cheat
 QED
@@ -1912,15 +1941,15 @@ Theorem m2v_ctx_guard_back_inline_site:
     MEM fn' (reachable_ctx (C with ctx_functions := fns')).ctx_functions /\
     MEM a (fn_insts fn') /\ a.inst_opcode = ALLOCA /\ a.inst_outputs = [ao] /\
     a.inst_operands = [Lit (32w : bytes32)] /\
-    m2v_ctx_guard (reachable_ctx (C with ctx_functions := fns')) fn' ao ==>
+    m2v_ctx_guard ^(mutable_w ``reachable_ctx (C with ctx_functions := fns')``) (reachable_ctx (C with ctx_functions := fns')) fn' ao ==>
     ?fn. MEM fn (reachable_ctx C).ctx_functions /\ fn.fn_name = fn'.fn_name /\
-      ((MEM a (fn_insts fn) /\ m2v_ctx_guard (reachable_ctx C) fn ao) \/
+      ((MEM a (fn_insts fn) /\ m2v_ctx_guard ^(mutable_w ``reachable_ctx C``) (reachable_ctx C) fn ao) \/
        ?a0 ao0.
          inline_one_site fn callee site_id ist = SOME (fn',ist') /\
          MEM a0 (fn_insts callee) /\ a0.inst_opcode = ALLOCA /\
          a0.inst_outputs = [ao0] /\ a0.inst_operands = [Lit (32w : bytes32)] /\
          ao = STRCAT (inline_prefix ist.is_inline_count) ao0 /\
-         m2v_ctx_guard (reachable_ctx C) callee ao0)
+         m2v_ctx_guard ^(mutable_w ``reachable_ctx C``) (reachable_ctx C) callee ao0)
 Proof
   cheat
 QED
@@ -2589,7 +2618,7 @@ Theorem m2v_store_line_ctx_lowering:
     check_contract deploy layouts target mods = SOME art /\
     (if deploy then lower_vyper_deploy_unit_mods mods exps rp rbc
      else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit ==>
-    EVERY (m2v_store_line_ctx unit.cu_context) unit.cu_context.ctx_functions
+    EVERY (m2v_store_line_ctx ^(mutable_w ``unit.cu_context``) unit.cu_context) unit.cu_context.ctx_functions
 Proof
   cheat
 QED
@@ -3260,7 +3289,7 @@ Proof
     (irule trial_expanded_path_mem >> simp[] >> qexists `l` >> simp[Abbr `xp`]) >>
   `m2v_add_witness k f ao xp jo'` by
     (simp[Abbr `xp`,Abbr `jo'`,Abbr `split`,Abbr `p`,Abbr `l`]) >>
-  `k <= (5:rat)` by (irule ratTheory.RAT_LEQ_TRANS >> qexists `4:rat` >> simp[]) >>
+  `k <= (5:num)` by simp[] >>
   qpat_x_assum `m2v_add_witness k f ao xp jo'` mp_tac >>
   PURE_REWRITE_TAC[m2v_add_witness_def] >> ASM_REWRITE_TAC[] >>
   disch_then (qx_choosel_then [`wb`,`i`,`x`,`y`,`m`] (map_every assume_tac o CONJUNCTS)) >>
@@ -3279,7 +3308,7 @@ Proof
     (ASM_REWRITE_TAC[] >> IF_CASES_TAC >> simp[] >> metis_tac[trial_add_front]) >>
   PURE_REWRITE_TAC[m2v_add_witness_def] >>
   qexistsl [`out`,`i`,`x`,`y`,`m`] >>
-  qpat_x_assum `k <= (5:rat)` (fn th => REWRITE_TAC[th]) >>
+  qpat_x_assum `k <= (5:num)` (fn th => REWRITE_TAC[th]) >>
   rpt conj_tac
   >- (qpat_x_assum `MEM out g.fn_blocks` mp_tac >> simp[])
   >- first_assum ACCEPT_TAC
@@ -3982,4 +4011,16 @@ Proof
   drule_all m2v_inline_force_at_projected_index >> disch_tac >>
   qexistsl [`wb`, `i`, `x`, `y`, `m`] >> asm_rewrite_tac[] >>
   disj2_tac >> asm_rewrite_tac[]
+QED
+
+Theorem m2v_ao_walk_forces_forward:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
+  EVERY o2_label_positions_ok (fn_insts fn) /\
+  ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
+  ao_transform_function_supply s fn = (out,s') /\
+  fn_reachable fn v /\ (u <> v ==> fn_reachable fn u /\ fn_cfg_edge fn u v) /\
+  branch_forces F fn u v w ==>
+  branch_forces F out u v w
+Proof
+  cheat
 QED

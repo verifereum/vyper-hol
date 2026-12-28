@@ -4860,6 +4860,120 @@ Proof
   simp[] >> metis_tac[]
 QED
 
+Triviality ao_matched_resolved_var:
+  wf_ssa f0 /\ MEM i (fn_insts f0) /\ MEM op i.inst_operands /\
+  ~is_truthy_inst i.inst_opcode /\
+  (Var v = op \/ Var v = ao_resolve_iszero_op
+    (ao_live_targets dfg (ao_compute_fn_iszero_targets f0)) i.inst_opcode op) ==>
+  MEM v (fn_ir_vars f0)
+Proof
+  strip_tac >-
+    (fs[fn_ir_vars_member, unitLabelMapIdentityTheory.fn_insts_MEM, inst_uses_def,
+        MEM_operand_vars_eq_Var] >> qexistsl_tac [`bb`, `i`] >> simp[]) >>
+  mp_tac (Q.INST [`live` |-> `ao_live_targets dfg (ao_compute_fn_iszero_targets f0)`,
+    `opc` |-> `i.inst_opcode`] (SPEC_ALL ao_resolved_operand)) >>
+  impl_tac >- fs[wf_ssa_def, algebraicOptDefsTheory.is_truthy_inst_def,
+                 algebraicOptChainProofsTheory.ao_live_targets_subset] >>
+  qpat_x_assum `Var v = ao_resolve_iszero_op _ _ _` (PURE_REWRITE_TAC o single o SYM) >>
+  strip_tac >> gvs[fn_ir_vars_member, unitLabelMapIdentityTheory.fn_insts_MEM,
+                  inst_uses_def, MEM_operand_vars_eq_Var]
+  >- (qexistsl_tac [`bb`, `i`] >> simp[]) >>
+  rename1 `MEM d bb1.bb_instructions` >> qexistsl_tac [`bb1`, `d`] >> simp[]
+QED
+
+Triviality ao_matched_residual_map:
+  ^ao_in /\ lookup_function name C.ctx_functions = SOME fn /\
+  lookup_function name C'.ctx_functions = SOME fn' /\
+  EVERY ssa_form C.ctx_functions /\ frame_reachable F vs C stk PG G tn fn i s /\
+  keep2_ghosts fn fn' G tn G' tn' /\
+  wf_function (ao_offset_function fn) /\ wf_ssa (ao_offset_function fn) /\
+  fn_inst_wf (ao_offset_function fn) /\ all_reachable (ao_offset_function fn) /\
+  ao_fn_image C fn s0 fn' truthy flipped g supply cs /\
+  lookup_block s.vs_current_bb (ao_offset_function fn).fn_blocks = SOME bb /\
+  get_instruction bb s.vs_inst_idx = SOME i /\ ao_handle_offset_inst i = i /\
+  EL s.vs_inst_idx (cs s.vs_current_bb) = front ++ [m] /\
+  m.inst_id = i.inst_id /\
+  ao_source_prefix C (ao_offset_function fn) s0 n k F s /\ ao_same_frame s t0 /\
+  (!x. MEM x (fn_ir_vars (ao_offset_function fn)) ==>
+     ao_value_rel truthy flipped x (lookup_var x s) (lookup_var x t0)) /\
+  ao_cmp_exec_chunk k C front t0 = OK t /\
+  MEM i (fn_insts fn) /\ MEM i (fn_insts (ao_offset_function fn)) /\ MEM i' (fn_insts fn') /\
+  i.inst_opcode <> INVOKE /\ i.inst_opcode <> PHI /\ i.inst_opcode <> DRET /\
+  ~is_comparator i.inst_opcode /\ ~is_truthy_inst i.inst_opcode /\
+  i.inst_opcode <> ASSIGN /\
+  i' = ao_post_flip_cmp_inst m /\
+  (m = i \/ ?dfg. m = ao_resolve_iszero_inst
+      (ao_live_targets dfg (ao_compute_fn_iszero_targets (ao_offset_function fn))) i) /\
+  (i.inst_opcode = PARAM ==> m.inst_operands = i.inst_operands) /\
+  (!op. MEM op i.inst_operands ==> IS_SOME (eval_operand op s)) /\
+  step_inst fuel0 C i s = OK s' /\ step_inst fuel C' i' t = OK t' ==>
+  out_taint tn' i' t = out_taint tn i s /\
+  out_prov PG G' i' t' = out_prov PG G i s' /\
+  step_taint i' t t' tn' with t_var := FEMPTY =
+    step_taint i s s' tn with t_var := FEMPTY
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `ao_same_frame s t /\ MEM m (fn_insts g)` by
+    (mp_tac (Q.INST [`post` |-> `[]:instruction list`] (SPEC_ALL ao_call_front_agreement)) >>
+     impl_tac >- (gvs[DISJ_ASSOC] >> first_assum ACCEPT_TAC) >> simp[]) >>
+  `ao_place C (ao_offset_function fn) s0 (ao_value_rel truthy flipped) bb i (front ++ [m]) /\
+   s.vs_inst_idx < LENGTH (cs s.vs_current_bb) /\
+   ?b. lookup_block s.vs_current_bb g.fn_blocks = SOME b /\
+       b.bb_instructions = FLAT (cs s.vs_current_bb)` by
+    (mp_tac (Q.INST [`lbl` |-> `s.vs_current_bb`, `idx` |-> `s.vs_inst_idx`,
+       `c` |-> `front ++ [m]`] (SPEC_ALL ao_pull_current_chunk)) >>
+     impl_tac >- (gvs[DISJ_ASSOC] >> first_assum ACCEPT_TAC) >>
+     disch_then (strip_assume_tac o REWRITE_RULE [ASSUME ``ao_handle_offset_inst i = i``]) >> gvs[]) >>
+  `fn_inst_ids_distinct g /\ ssa_form g` by fs[algebraicOptFoldStepScratchTheory.ao_place_inv_def] >>
+  `(!q. MEM q (front ++ [m]) ==> MEM q (fn_insts g)) /\
+    ALL_DISTINCT (MAP (\q. q.inst_id) (front ++ [m]))` by
+    (mp_tac (Q.INST [`lbl` |-> `s.vs_current_bb`, `idx` |-> `s.vs_inst_idx`,
+       `c` |-> `front ++ [m]`, `block_chunks` |-> `cs s.vs_current_bb`] (SPEC_ALL ao_pull_chunk_members)) >> impl_tac >- asm_rewrite_tac[] >> disch_then ACCEPT_TAC) >>
+  `!x. MEM x (fn_ir_vars (ao_offset_function fn)) ==> EVERY (\q. ~MEM x q.inst_outputs) front` by
+    (rpt strip_tac >> simp[EVERY_MEM] >> rpt strip_tac >>
+     rename1 `MEM q front` >>
+     `q.inst_id <> i.inst_id` by
+       (mp_tac (Q.INST [`post` |-> `[]:instruction list`, `id` |-> `i.inst_id`]
+          (SPEC_ALL ao_pull_chunk_before_last)) >> simp[EVERY_MEM, LAST_APPEND]) >>
+     mp_tac (Q.INST [`R` |-> `ao_value_rel truthy flipped`, `m` |-> `q`,
+       `c` |-> `front ++ [m]`] (SPEC_ALL ao_pull_inserted_outputs)) >>
+     impl_tac >- (asm_rewrite_tac[MEM_APPEND, MEM] >> first_assum ACCEPT_TAC) >>
+     disch_then (qspec_then `x` mp_tac) >> simp[]) >>
+  `m.inst_opcode = i.inst_opcode` by
+    (qpat_assum `m = i \/ _` strip_assume_tac >>
+     simp[algebraicOptShapeProofsTheory.ao_resolve_iszero_inst_fields]) >>
+  `i' = m` by simp[o2AlgebraicAlignmentScratchTheory.ao_post_flip_cmp_inst_operands] >>
+  `!v. MEM (Var v) m.inst_operands ==> v NOTIN truthy UNION flipped` by
+    (gen_tac >> disch_tac >>
+     qpat_assum `ao_place_inv C (ao_offset_function fn) s0 truthy flipped [] g supply`
+       (strip_assume_tac o PURE_REWRITE_RULE [algebraicOptFoldStepScratchTheory.ao_place_inv_def,
+          algebraicOptFoldStepScratchTheory.ao_fold_shape_def]) >>
+     qpat_assum `!i v. MEM i (fn_insts g) /\ v IN truthy UNION flipped /\ _ ==> _`
+       (qspecl_then [`m`, `v`] mp_tac) >> simp[]) >>
+  `step_inst k C i s = OK s'` by metis_tac[ptrSafeRunTheory.step_inst_non_invoke_fuel] >>
+  `?f dfg. i' = i with inst_operands := MAP f i.inst_operands /\
+      !op. f op = op \/ f op = ao_resolve_iszero_op
+         (ao_live_targets dfg (ao_compute_fn_iszero_targets (ao_offset_function fn))) i.inst_opcode op` by
+    (qpat_assum `m = i \/ _` strip_assume_tac
+     >- (qexists_tac `I` >> simp[]) >>
+     qexistsl_tac [`ao_resolve_iszero_op (ao_live_targets dfg
+       (ao_compute_fn_iszero_targets (ao_offset_function fn))) i.inst_opcode`, `dfg`] >>
+     fs[algebraicOptDefsTheory.ao_resolve_iszero_inst_def]) >>
+  qpat_assum `i' = m` (fn eq => qpat_assum `i' = i with inst_operands := _`
+    (fn upd => assume_tac (TRANS (SYM eq) upd))) >>
+  `m.inst_operands = MAP f i.inst_operands` by simp[] >>
+  mp_tac (Q.INST [`j` |-> `i'`, `f0` |-> `ao_offset_function fn`] (SPEC_ALL ao_matched_operand_map_effects)) >>
+  impl_tac >- (asm_rewrite_tac[] >> simp[o2AlgebraicAlignmentScratchTheory.ao_post_flip_cmp_inst_operands] >>
+    conj_tac >- (qpat_assum `i.inst_opcode = PARAM ==> _` mp_tac >> simp[]) >> rpt strip_tac >>
+    `MEM (Var v) m.inst_operands` by
+      (PURE_ONCE_REWRITE_TAC [ASSUME ``m.inst_operands = MAP f i.inst_operands``] >>
+       simp[MEM_MAP] >> qexists_tac `op` >> simp[]) >>
+    qpat_assum `!v. MEM (Var v) m.inst_operands ==> _` (qspec_then `v` (fn th =>
+      assume_tac (MATCH_MP th (ASSUME ``MEM (Var v) m.inst_operands``)))) >>
+    simp[] >> qpat_assum `!op. f op = op \/ _` (qspec_then `op` strip_assume_tac) >>
+    mp_tac (Q.INST [`f0` |-> `ao_offset_function fn`] (SPEC_ALL ao_matched_resolved_var)) >> fs[]) >> simp[]
+QED
+
 Theorem ao_matched_step_ghosts[local]:
   ^ao_in /\ ^ao_pull_at /\ i'.inst_id = i.inst_id /\
   ~is_terminator i'.inst_opcode /\ i'.inst_opcode <> INVOKE /\
@@ -4919,7 +5033,7 @@ Proof
   >- (pop_assum strip_assume_tac >> rename1 `i.inst_operands = [Label l; Lit d]` >>
       mp_tac (Q.INST [`j` |-> `i'`, `fuel` |-> `fuel0`, `fuel'` |-> `fuel`]
         (SPEC_ALL ao_matched_offset_effects)) >> simp[]) >>
-  qpat_x_assum `MEM j [4; 15]` (K ALL_TAC) >>
+  qpat_x_assum `MEM j [4; 15]` mp_tac >>
   qpat_x_assum `ao_pull_pair _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [ao_pull_pair_def]) >>
   gvs[ZIP, LIST_REL_def, call_frame_accfupds, algebraicOptShapeProofsTheory.ao_post_flip_cmp_inst_shape] >>
@@ -4930,7 +5044,79 @@ Proof
   `post = []` by
     (mp_tac (Q.INST [`fn'` |-> `ao_post_flip_cmp_function g`] (SPEC_ALL ao_matched_chunk_geometry)) >>
      impl_tac >- (fs[DISJ_ASSOC] >> first_assum ACCEPT_TAC) >> simp[]) >>
-  gvs[] >>
+  gvs[] >> disch_tac >>
+  (Cases_on `ao_handle_offset_inst i = i /\ ~is_truthy_inst i.inst_opcode /\ i.inst_opcode <> ASSIGN /\
+    (m = i \/ ?dfg. m = ao_resolve_iszero_inst
+      (ao_live_targets dfg (ao_compute_fn_iszero_targets (ao_offset_function fn))) i)`
+  >- (pop_assum (map_every assume_tac o CONJUNCTS) >>
+      drule o1ContractSimplifyCfgSrcFrameTheory.scfg_root_history_lookup >> strip_tac >>
+      `all_reachable fn` by fs[o2_fn_row_djmp_inv_def,o2_fn_row_def,EVERY_MEM] >>
+      `wf_function (ao_offset_function fn) /\ wf_ssa (ao_offset_function fn) /\
+        fn_inst_wf (ao_offset_function fn) /\ all_reachable (ao_offset_function fn)` by
+        (rpt conj_tac >-
+           (irule algebraicOptOffsetProofsTheory.ao_offset_function_well_formed >> qexists_tac `fn` >> simp[])
+         >- (irule algebraicOptOffsetProofsTheory.ao_offset_function_ssa >> qexists_tac `fn` >> simp[])
+         >- (irule algebraicOptMainShapeProofsTheory.ao_offset_function_inst_wf >> qexists_tac `fn` >> simp[]) >>
+         irule algebraicOptOffsetProofsTheory.ao_offset_all_reachable >> qexists_tac `fn` >> simp[]) >>
+      `MEM i (fn_insts (ao_offset_function fn))` by
+        (mp_tac (Q.INST [`fn0` |-> `ao_offset_function fn`] (SPEC_ALL algebraicOptMainShapeProofsTheory.ao_offset_function_insts)) >>
+         simp[] >> disch_then SUBST1_TAC >> simp[MEM_MAP] >>
+         qexists_tac `i` >> simp[]) >>
+      `m.inst_opcode = i.inst_opcode` by
+        (qpat_assum `m = i \/ _` strip_assume_tac >>
+         simp[algebraicOptShapeProofsTheory.ao_resolve_iszero_inst_fields]) >>
+      `ao_post_flip_cmp_inst m = m` by simp[o2AlgebraicAlignmentScratchTheory.ao_post_flip_cmp_inst_operands] >>
+      `EVERY wf_function C.ctx_functions` by fs[EVERY_MEM] >>
+      `i.inst_opcode <> PHI` by (drule_all o2FmpFrameInvariantTheory.frame_reachable_no_phi >> simp[]) >>
+      `~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE /\ i.inst_opcode <> DRET` by
+        (Cases_on `i.inst_opcode = DRET` >> fs[is_terminator_def]) >>
+      `inst_wf i` by
+        (qpat_assum `MEM i (fn_insts fn)`
+           (strip_assume_tac o REWRITE_RULE [unitLabelMapIdentityTheory.fn_insts_MEM]) >>
+         qpat_assum `fn_inst_wf fn` (mp_tac o REWRITE_RULE [fn_inst_wf_def]) >>
+         disch_then irule >> rename1 `MEM srcbb fn.fn_blocks` >> qexists_tac `srcbb` >> simp[]) >>
+      `i.inst_opcode = PARAM ==> m.inst_operands = i.inst_operands` by
+        (strip_tac >> qpat_assum `m = i \/ _` strip_assume_tac >>
+         fs[inst_wf_def,algebraicOptDefsTheory.ao_resolve_iszero_inst_def,
+            algebraicOptDefsTheory.ao_resolve_iszero_op_def]) >>
+      `o1_fn_shape_at ShapeO2 C fn` by fs[o1_ctx_shape_at_def,EVERY_MEM] >>
+      `o2_label_positions_ok i` by (drule o1_fn_shape_at_o2_label_positions_ok >> simp[EVERY_MEM]) >>
+      drule_then assume_tac o1ContractSimplifyCfgSrcFrameTheory.scfg_root_history_entry >>
+      `!op. MEM op i.inst_operands ==> IS_SOME (eval_operand op s)` by
+        (gen_tac >> disch_tac >> Cases_on `op` >> simp[eval_operand_def]
+         >- (drule_all o1ContractSueTheory.sue_frame_reach_operand_defined >> simp[lookup_var_def,FLOOKUP_DEF]) >>
+         drule_all ao_matched_label_kind >> simp[] >> strip_tac
+         >- (drule frame_reachable_labels >> fs[o1_run_state_ok_def,lowerDloadDefsTheory.code_layout_valid_def]) >>
+         rename1 `MEM (Label lbl) i.inst_operands` >>
+         mp_tac (Q.INST [`op` |-> `Label lbl`, `u` |-> `s'`, `fuel` |-> `fuel0`]
+           (SPEC_ALL ao_label_copy_step_defined)) >> simp[eval_operand_def]) >>
+      `?n l. k <= l /\ ao_source_prefix C (ao_offset_function fn) s0 n l F s` by
+        (drule_all ao_frame_source_prefix >> simp[algebraicOptFoldStepScratchTheory.ao_offset_source_prefix]) >>
+      `ao_cmp_exec_chunk l C front t0 = OK t` by
+        (mp_tac (Q.SPECL [`front`,`k`,`l`,`C`,`t0`,`t`] ao_chunk_params_labels_fuel) >>
+         impl_tac >- fs[algebraicOptFoldStepScratchTheory.ao_place_def,EVERY_APPEND,EVERY_MEM] >> simp[]) >>
+      `fn.fn_name = name` by (drule ctxLookupAgreeHelpersTheory.lookup_function_selected_name >> simp[]) >>
+      mp_tac (Q.INST [`fn'` |-> `ao_post_flip_cmp_function g`, `i'` |-> `ao_post_flip_cmp_inst m`,
+         `name` |-> `fn.fn_name`, `k` |-> `l`] (SPEC_ALL ao_matched_residual_map)) >>
+      impl_tac >- (fs[DISJ_ASSOC] >> gvs[] >> rpt conj_tac >>
+        TRY (first_assum ACCEPT_TAC) >> DISJ2_TAC >> qexists_tac `dfg` >> simp[]) >> simp[])) >>
+  (Cases_on `MEM i.inst_opcode [Exp; AND; OR; XOR; EQ; Div; SDIV; Mod; SMOD;
+      SIGNEXTEND; BALANCE; ISZERO] /\ MEM (ao_post_flip_cmp_inst m).inst_opcode [NOT; ISZERO; AND; SELFBALANCE]`
+  >- (pop_assum strip_assume_tac >>
+      `i.inst_opcode <> INVOKE /\ allocation_free_opcode i.inst_opcode /\
+        allocation_free_opcode (ao_post_flip_cmp_inst m).inst_opcode` by fs[MEM,ptrDisciplineEmptyTaintTheory.allocation_free_opcode_def] >>
+      `s'.vs_allocas = s.vs_allocas /\ t'.vs_allocas = t.vs_allocas` by
+        (conj_tac >- (mp_tac (Q.INST [`inst` |-> `i`, `ctx` |-> `C`, `fuel` |-> `fuel0`]
+           (SPEC_ALL ptrDisciplineEmptyTaintTheory.allocation_free_step_allocas)) >> simp[]) >>
+         mp_tac (Q.INST [`inst` |-> `ao_post_flip_cmp_inst m`, `ctx` |-> `C'`, `s` |-> `t`, `s'` |-> `t'`]
+           (SPEC_ALL ptrDisciplineEmptyTaintTheory.allocation_free_step_allocas)) >> simp[]) >>
+      `s'.vs_fmp = s.vs_fmp /\ t'.vs_fmp = t.vs_fmp` by
+        (conj_tac >- (mp_tac (Q.INST [`inst` |-> `i`, `ctx` |-> `C`, `fuel` |-> `fuel0`]
+           (SPEC_ALL ptrDisciplineEmptyTaintTheory.allocation_free_step_fmp_ok)) >> simp[]) >>
+         mp_tac (Q.INST [`inst` |-> `ao_post_flip_cmp_inst m`, `ctx` |-> `C'`, `s` |-> `t`, `s'` |-> `t'`]
+           (SPEC_ALL ptrDisciplineEmptyTaintTheory.allocation_free_step_fmp_ok)) >> simp[]) >>
+      mp_tac (Q.INST [`j` |-> `ao_post_flip_cmp_inst m`] (SPEC_ALL ao_matched_scalar_rewrite_effects)) >>
+      fs[MEM] >> simp[out_prov_def])) >>
   cheat
 QED
 
@@ -7356,7 +7542,42 @@ Theorem ao_stage_memory:
       ``mem_inv raw_mem_ok C' vs /\ mem_inv dload_offset_ok C' vs /\
         mem_inv dload_headroom_ok C' vs``))
 Proof
-  cheat
+  strip_tac >>
+  `EVERY wf_function C.ctx_functions` by
+    fs[o1_ctx_shape_at_def, o1_fn_shape_at_def, EVERY_MEM] >>
+  `LIST_REL (\f g. wf_function f /\ g.fn_name = f.fn_name /\
+     fn_entry_label g = fn_entry_label f) C.ctx_functions C'.ctx_functions` by
+    (qpat_assum `LIST_REL _ C.ctx_functions C'.ctx_functions` mp_tac >>
+     qpat_assum `EVERY wf_function C.ctx_functions` mp_tac >>
+     rpt (pop_assum kall_tac) >> simp[LIST_REL_EL_EQN, EVERY_EL] >>
+     strip_tac >> strip_tac >> asm_rewrite_tac[] >>
+     gen_tac >> strip_tac >>
+     `n < LENGTH C.ctx_functions` by fs[] >>
+     qpat_assum `!n. _ ==> ?observed s out. fn_pass_step _ _ observed s _ out /\ _`
+       (qspec_then `n` (fn th => qpat_assum `n < LENGTH C.ctx_functions`
+         (strip_assume_tac o MATCH_MP th))) >>
+     qabbrev_tac `f = EL n C.ctx_functions` >>
+     rename1 `fn_pass_step rpolicy (CFP_Simple VP_AlgebraicOptimization)
+       observed sp f out` >>
+     `wf_function f` by (qunabbrev_tac `f` >> res_tac) >>
+     `out.fpo_function.fn_name = f.fn_name` by fs[fn_pass_step_def] >>
+     `fn_entry_label out.fpo_function = fn_entry_label f` by
+       (drule ao_pass_step_function >>
+        Cases_on `algebraicOptDefs$ao_transform_function_supply sp f` >>
+        simp[] >> metis_tac[ao_supply_entry]) >>
+     gvs[]) >>
+  `pulls_back F vs vs C C' (ao_pull_pair C C')` by
+    (irule o2RunAssignElimTheory.pulls_back_from_cases >>
+     mp_tac ao_pullback_cases >> asm_rewrite_tac[]) >>
+  drule_all ao_no_new_dalloca >> strip_tac >>
+  mp_tac (Q.INST [`B` |-> `ao_pull_pair C C'`] pulls_back_memory) >>
+  impl_tac >-
+    (asm_rewrite_tac[] >> rpt conj_tac
+     >- fs[ctx_pass_stage_def]
+     >- (rpt gen_tac >> strip_tac >> drule_all ao_pull_alloc_bound >> simp[])
+     >- (rpt gen_tac >> strip_tac >> drule_all ao_pull_mem_carry >> simp[])
+     >> fs[src_inv_of_def]) >>
+  simp[]
 QED
 
 Theorem ao_stage_pointer:
@@ -7369,7 +7590,12 @@ QED
 Theorem ao_taint_within:
   ^(mk_imp (fst (dest_imp ao_run_stage_term), ``taint_within F D C' vs``))
 Proof
-  cheat
+  strip_tac >>
+  mp_tac ao_taint_observations >> impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  mp_tac (Q.INST [`vs'` |-> `vs`]
+    o1ContractLowerDloadTaintTheory.taint_within_observation_transport) >>
+  impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE fs[src_inv_of_def])) >>
+  simp[]
 QED
 
 Theorem ao_run_stage_src_inv:
