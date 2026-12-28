@@ -3702,7 +3702,7 @@ Proof
   simp[Excl "APPEND_ASSOC",TAKE_APPEND1,TAKE_LENGTH_ID_rwt]
 QED
 
-Triviality scfg_rooted_fix_phi_trace:
+Theorem scfg_rooted_fix_phi_trace:
   wf_function f /\ fn_inst_wf f /\ simplify_cfg_fn_ok f /\ all_reachable f /\
   fn_entry_state f s0 /\ scfg_bprefix C f s0 s /\
   lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
@@ -3752,7 +3752,7 @@ Proof
   qpat_x_assum `fb = _` SUBST_ALL_TAC >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
-Triviality scfg_fix_phi_tail_visits:
+Theorem scfg_fix_phi_tail_visits:
   !n s. n = LENGTH bb.bb_instructions - s.vs_inst_idx /\
     wf_function f /\ bb.bb_instructions = ps ++ tail /\
     EVERY (\i. i.inst_opcode <> PHI) tail /\ LENGTH ps <= s.vs_inst_idx ==>
