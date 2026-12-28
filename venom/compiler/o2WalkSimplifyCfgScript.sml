@@ -87,7 +87,7 @@ Proof
   fs[pred_labels_mem, first_block_no_preds_def, EVERY_MEM] >> metis_tac[]
 QED
 
-Theorem simplify_cfg_o2_fn_shape[local]:
+Theorem simplify_cfg_o2_fn_shape:
   o1_fn_shape_at ShapeO2 ctx f ==>
   o1_fn_shape_at ShapeO2 ctx (FST (simplify_cfg_fn_with_labels f))
 Proof
