@@ -373,7 +373,7 @@ Proof
        ALL_DISTINCT_APPEND]
 QED
 
-Theorem peak_blocks_same_label[local]:
+Theorem peak_blocks_same_label:
   compile_state_ok st /\ MEM bb (all_blocks st) /\ MEM bb' (all_blocks st) /\
   bb.bb_label = bb'.bb_label ==> bb = bb'
 Proof
@@ -382,7 +382,7 @@ Proof
   first_x_assum (qspecl_then [`n`, `n'`] mp_tac) >> simp[EL_MAP] >> gvs[]
 QED
 
-Theorem peak_bound_block_not_future[local]:
+Theorem peak_bound_block_not_future:
   compile_state_ok st /\ MEM bb (all_blocks st) ==>
   bb.bb_label NOTIN compiler_labels_future st.cs_next_label
 Proof
