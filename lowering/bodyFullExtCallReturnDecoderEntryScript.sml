@@ -8,6 +8,29 @@ Ancestors
   vyperABIValid vyperABI contractABI venomMemDefs venomState words list
   finite_map pred_set arithmetic
 
+(* The clipped window in either taint mode.  With `retaint` a reused
+   allocation site below the frontier is tainted again, so the frontier row
+   speaks of the return buffer's bytes only. *)
+Triviality extcall_return_buffer_window:
+  lookup_var source t = SOME ro /\
+  FLOOKUP G source = SOME (prov_base,span) /\
+  op_taint tn (Var source) = {} /\
+  prov_base <= w2n ro /\ w2n ro + cap <= prov_base + span /\
+  alloca_inv t /\ FLOOKUP t.vs_allocas live = SOME (w2n ro,bufsz) /\
+  cap <= bufsz /\
+  (!i. w2n ro <= i /\ i < w2n ro + MIN cap (LENGTH bs) ==>
+    i NOTIN tn.t_mem) /\
+  lookup_var source u = lookup_var source t /\
+  FLOOKUP Gf source = FLOOKUP G source /\
+  op_taint tm (Var source) = op_taint tn (Var source) /\
+  (!i. i < t.vs_alloca_next /\
+       (retaint ==> w2n ro <= i /\ i < w2n ro + MIN cap (LENGTH bs)) ==>
+    (i IN tm.t_mem <=> i IN tn.t_mem)) ==>
+  abi_decode_ptr_window Gf tm u source ro (LENGTH (TAKE cap bs))
+Proof
+  cheat
+QED
+
 (* The allocation row bounds the window by the original frontier.  The
    clean interval itself uses the copied byte count, not the row size. *)
 Triviality extcall_return_clipped_window:
@@ -38,6 +61,73 @@ Proof
   qexistsl_tac [`G`,`t`,`tn`] >> simp[] >>
   rpt strip_tac >>
   `i < t.vs_alloca_next` by decide_tac >> simp[]
+QED
+
+(* The allocated decoder entry in either taint mode, on the same frontier
+   row. *)
+Theorem extcall_return_buffer_decoder_entry:
+  rt = (if needs_external_call_wrap ret_type then TupleT [ret_type] else ret_type) /\
+  cap = vyper_abi_size_bound env rt /\
+  (~is_dynamic (vyper_to_abi_type env rt) ==>
+    cap = static_length (vyper_to_abi_type env rt)) /\
+  abi_static_size cenv.ce_struct_fields rt = abi_static_length (vyper_to_abi_type env rt) /\
+  abi_static_size cenv.ce_struct_fields rt <= cap /\
+  abi_static_size cenv.ce_struct_fields rt <= LENGTH bs /\
+  abi_decoder_coherent cenv env cenv.ce_struct_fields rt tv /\
+  abi_decode_bytes_widths env rt /\ assignable_type env rt /\
+  type_memory_size tv < dimword (:256) /\
+  compile_abi_decode_to_buf (Var output) (Var source) MLOAD (Lit 0w) hi
+    (type_to_abi_dec_info cenv.ce_struct_fields cenv rt) st = ((),en) /\
+  fn_has_code st en func /\ fn_inst_ids_distinct func /\
+  abi_malformed_entry H0 ctx func cenv cx es st
+    (abi_malformed_scratch_sites st en func) dstid live
+    (Lit 0w) hi (Var source) (Var output) (w2n ro) (LENGTH (TAKE cap bs)) (TAKE cap bs) 0 dest
+    (type_memory_bytes cenv rt) u /\
+  ~u.vs_halted /\ u.vs_current_bb = st.cs_current_bb /\
+  u.vs_inst_idx = LENGTH st.cs_current_insts /\
+  eval_operand (Var source) t = SOME ro /\
+  FLOOKUP G source = SOME (prov_base,span) /\
+  op_taint tn (Var source) = {} /\
+  prov_base <= w2n ro /\ w2n ro + cap <= prov_base + span /\
+  alloca_inv t /\ FLOOKUP t.vs_allocas live = SOME (w2n ro,bufsz) /\
+  cap <= bufsz /\
+  (!i. w2n ro <= i /\ i < w2n ro + MIN cap (LENGTH bs) ==>
+     i NOTIN tn.t_mem) /\
+  lookup_var source u = lookup_var source t /\
+  FLOOKUP Gf source = FLOOKUP G source /\
+  op_taint tm (Var source) = op_taint tn (Var source) /\
+  (!i. i < t.vs_alloca_next /\
+       (retaint ==> w2n ro <= i /\ i < w2n ro + MIN cap (LENGTH bs)) ==>
+    (i IN tm.t_mem <=> i IN tn.t_mem)) /\
+  ptr_covers GP tp output entry (type_memory_bytes cenv rt) /\
+  lookup_var output u = lookup_var output entry /\
+  FLOOKUP Gf output = FLOOKUP GP output /\
+  op_taint tm (Var output) = op_taint tp (Var output) /\
+  abi_decode_end_operand Gf tm (Var source) hi /\
+  alloca_history func entry /\ alloca_inv entry /\
+  gas_path_mem ctx func entry 0 (OK u) /\
+  ghost_inv_at D lo rb cenv cx es Gf tm u ==>
+  abi_decode_ptr_window Gf tm u source ro (LENGTH (TAKE cap bs)) /\
+  ptr_covers Gf tm output u (type_memory_bytes cenv rt) /\
+  abi_decode_end_operand Gf tm (Var source) hi /\
+  alloca_history func u /\ allocas_from lo u /\ lo <= u.vs_alloca_next /\
+  ?ceiling. fresh_vars_wrt ceiling u /\ en.cs_next_var <= ceiling.cs_next_var /\
+    (!v. evaluate_abi_decode_return env ret_type bs = INL v ==>
+      abi_valid_allocated_entry H0 cenv env cenv.ce_struct_fields rt tv
+        (if needs_external_call_wrap ret_type then ArrayV (TupleV [v]) else v)
+        ctx func cenv cx es st en (Lit 0w) hi (Var source) (Var output)
+        (w2n ro) (LENGTH (TAKE cap bs)) (TAKE cap bs) 0 dest dstid live ceiling u) /\
+    (!err. evaluate_abi_decode_return env ret_type bs = INR err ==>
+      (?av. has_type (vyper_to_abi_type env rt) av) /\
+      (case type_to_abi_dec_info cenv.ce_struct_fields cenv rt of
+        DecPrimWord clamp => 32 <= (LENGTH (TAKE cap bs)) | _ => T) /\
+      ~(vyper_decode_valid_enc (vyper_to_abi_type env rt) (if is_dynamic (vyper_to_abi_type env rt)
+        then (TAKE cap bs) else TAKE (static_length (vyper_to_abi_type env rt)) (TAKE cap bs)) /\
+        abi_vyper_admissible env rt (dec (vyper_to_abi_type env rt) (if is_dynamic (vyper_to_abi_type
+          env rt) then (TAKE cap bs) else TAKE (static_length (vyper_to_abi_type env rt)) (TAKE cap
+          bs)))))
+Proof
+  cheat
 QED
 
 (* Here entry is after destination allocation and before the size test;
