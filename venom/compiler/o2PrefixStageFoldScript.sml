@@ -130,6 +130,7 @@ Theorem o2_prefix_first:
   ctx_pass_stage rpolicy (EL 0 o2_fn_passes) view
     (all_at C form 0) (all_at C form 1) /\
   o1_ctx_shape_at ShapeO2 (all_at C form 0) /\ ^(rows ``0``) /\ dead_wf D /\
+  ^(o2RunStageTermsLib.scfg_no_djmp ``0:num`` (at ``0:num``)) /\
   o1_run_state_ok vs /\ src_inv_of F o2_ptr_ok D (all_at C form 0) vs ==>
   ctx_sim_fuel I D (all_at C form 0) (all_at C form 1) vs vs /\
   src_inv_of F o2_ptr_ok D (all_at C form 1) vs /\
@@ -138,7 +139,8 @@ Proof
   strip_tac >>
   mp_tac (Q.INST [`j` |-> `0n`, `C` |-> `all_at C form 0`,
                   `C'` |-> `all_at C form 1`] scfg_run_stage) >>
-  fs[o2_fn_passes_def]
+  fs[o2_fn_passes_def] >>
+  disch_then (fn th => first_assum (ACCEPT_TAC o MP th))
 QED
 
 (* The same-state positions the per-pass run stages supply, with their
@@ -1161,6 +1163,8 @@ val prefix_compose_rows =
           Cases_on `k = 1`
           >- (pop_assum SUBST_ALL_TAC >>
               rewrite_with [DECIDE ``1 - 1 = 0 /\ (1 = 37 <=> F) /\ (0 = 37 <=> F)``] >>
+              qpat_assum `!k. ^(o2RunStageTermsLib.scfg_no_djmp k (at k))`
+                (qspec_then `0` assume_tac) >>
               irule o2_prefix_first >> metis_tac[]) >>
           `2 <= k /\ k <= 36` by decide_tac >>
           Cases_on `MEM k [24; 25]`

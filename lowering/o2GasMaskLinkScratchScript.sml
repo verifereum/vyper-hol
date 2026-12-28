@@ -1371,7 +1371,7 @@ Proof
        venom_context_component_equality, GSYM (SIMP_CONV (srw_ss())
          [ctx_fn_names_def, MAP_MAP_o, combinTheory.o_DEF]
          ``MAP (form p) (ctx_fn_names (stage 0))``)]) >>
-  `!k. k = 6 \/ k = 12 ==>
+  `!k. k = 0 \/ k = 6 \/ k = 12 ==>
        !fn bb. MEM fn (all_at (stage 0) form k).ctx_functions /\ MEM bb fn.fn_blocks /\
                bb.bb_instructions <> [] ==> (LAST bb.bb_instructions).inst_opcode <> DJMP` by
     (rpt strip_tac >> `k <= 60` by decide_tac >>
