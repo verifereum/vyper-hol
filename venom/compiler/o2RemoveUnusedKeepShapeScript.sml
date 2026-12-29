@@ -34,37 +34,16 @@ Proof
   simp[clear_nops_block_def,remove_unused_block_with_def,LET_THM]
 QED
 
-Theorem ru_iterate_blocks[local]:
-  !fn fn'. OWHILE (\g. remove_unused_single_pass_with preserve g <> g)
-     (remove_unused_single_pass_with preserve) fn = SOME fn' ==>
-  fn' = fn with fn_blocks := fn'.fn_blocks /\
-  LIST_REL ^block_rel fn.fn_blocks fn'.fn_blocks
-Proof
-  ho_match_mp_tac OWHILE_IND >> simp_tac std_ss [BETA_THM] >>
-  conj_tac >- (rpt strip_tac >> simp[LIST_REL_EL_EQN,sublist_refl]) >>
-  rpt strip_tac
-  >- (mp_tac (Q.INST [`fn` |-> `fn`] (cj 1 ru_single_pass_blocks)) >>
-      strip_tac >> qpat_assum `fn' = _` (fn th => CONV_TAC (LHS_CONV (REWR_CONV th))) >> qpat_assum `remove_unused_single_pass_with preserve fn = _`
-        (fn th => ONCE_REWRITE_TAC [th]) >> simp[]) >>
-  irule LIST_REL_trans >>
-  qexists_tac `(remove_unused_single_pass_with preserve fn).fn_blocks` >>
-  simp[ru_single_pass_blocks] >>
-  rpt strip_tac >> gvs[]
-  >- (qpat_assum `EL n fn'.fn_blocks = _` (fn th => CONV_TAC (LHS_CONV (REWR_CONV th))) >>
-      qpat_assum `EL n (remove_unused_single_pass_with preserve fn).fn_blocks = _`
-        (fn th => ONCE_REWRITE_TAC [th]) >> simp[]) >>
-  metis_tac[sublist_trans]
-QED
-
 Theorem ru_function_blocks:
   fn' = remove_unused_function_with preserve fn ==>
   fn' = fn with fn_blocks := fn'.fn_blocks /\
   LIST_REL ^block_rel fn.fn_blocks fn'.fn_blocks
 Proof
-  strip_tac >> gvs[remove_unused_function_with_def,remove_unused_iterate_with_def] >>
-  BasicProvers.every_case_tac
-  >- simp[LIST_REL_EL_EQN,sublist_refl] >>
-  metis_tac[ru_iterate_blocks]
+  strip_tac >>
+  mp_tac (BETA_RULE (Q.INST [`fn` |-> `fn`, `preserve` |-> `preserve`] remove_unused_worklist_filter)) >>
+  qpat_x_assum `fn' = _` (fn th => PURE_ONCE_REWRITE_TAC [GSYM th]) >>
+  disch_then (qx_choose_then `keep` strip_assume_tac) >>
+  simp[LIST_REL_MAP2, LIST_REL_EL_EQN, EL_MAP, FILTER_sublist, MEM_FILTER, EL_MEM] >> metis_tac[]
 QED
 
 Theorem ru_function_inst_members:
@@ -86,11 +65,7 @@ Theorem ru_function_wf:
   fn_inst_wf fn /\ wf_ssa fn ==>
   wf_function fn' /\ fn_inst_wf fn' /\ wf_ssa fn'
 Proof
-  strip_tac >>
-  simp[remove_unused_function_with_def] >>
-  Cases_on `remove_unused_iterate_with preserve fn` >>
-  gvs[remove_unused_iterate_with_def] >>
-  metis_tac[owhile_preserves_bundle,wf_ssa_def,fn_inst_wf_nop_outputs_empty]
+  metis_tac[remove_unused_worklist_structure]
 QED
 
 Theorem ru_function_operand_defs:

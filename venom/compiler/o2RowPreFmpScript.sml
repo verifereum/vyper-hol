@@ -1,5 +1,6 @@
 Theory o2RowPreFmp
 Ancestors
+  removeUnusedProofs removeUnusedStructProofs
   o2FnRowCheck o1PassContract o2UnitShapeDefs venomWf venomInst
   venomPassSchedule venomPassDispatcher fmpRestoreCheck cfgWf callLayoutDefs
   phiTransform phiOrigins phiDefs affineFoldingDefs affineFoldingCorrectness
@@ -302,53 +303,6 @@ Proof
   metis_tac[restore_rewrite_nonstandard]
 QED
 
-Triviality clear_nops_pre_fmp:
-  pre_fmp_syntax_ok f ==> pre_fmp_syntax_ok (clear_nops_function f)
-Proof
-  strip_tac >> irule lower_dload_pre_fmp_syntax_transfer >>
-  qexists_tac `f` >> simp[] >>
-  `fn_insts (clear_nops_function f) =
-    FILTER (\i. i.inst_opcode <> NOP) (fn_insts f)` by
-    simp[clear_nops_function_def, clear_nops_block_def, function_map_transform_def,
-         fn_insts_def, fn_insts_blocks_flat, FILTER_FLAT, MAP_MAP_o, combinTheory.o_DEF] >>
-  simp[MEM_FILTER] >> rpt strip_tac >>
-  simp[FILTER_FILTER] >>
-  `!d. MEM d (fn_insts f) /\ MEM v d.inst_outputs ==> d.inst_opcode = DALLOCA` by
-    (rpt strip_tac >>
-     qpat_assum `FILTER _ (fn_insts f) = [alloc]`
-       (mp_tac o Q.AP_TERM `MEM (d:instruction)`) >> simp[MEM_FILTER]) >>
-  `FILTER (\d. MEM v d.inst_outputs /\ d.inst_opcode <> NOP) (fn_insts f) =
-    FILTER (\d. MEM v d.inst_outputs) (fn_insts f)` by
-    (simp[rich_listTheory.FILTER_EQ] >> rpt strip_tac >>
-     Cases_on `MEM v d.inst_outputs` >> fs[] >> res_tac >> simp[]) >>
-  simp[]
-QED
-
-Triviality remove_unused_restore_rewrite:
-  restore_safe_rewrite i (remove_unused_inst live i)
-Proof
-  simp[remove_unused_inst_def, remove_unused_must_preserve_op_def] >>
-  rpt IF_CASES_TAC >> gvs[mk_nop_inst_def, pre_fmp_opcode_def]
-QED
-
-Triviality restore_rewrite_mapi:
-  !xs g. (!k i. restore_safe_rewrite i (g k i)) ==>
-         LIST_REL restore_safe_rewrite xs (MAPi g xs)
-Proof
-  Induct >> simp[MAPi_def]
-QED
-
-Triviality remove_unused_single_pass_pre_fmp:
-  pre_fmp_syntax_ok f ==> pre_fmp_syntax_ok (remove_unused_single_pass f)
-Proof
-  strip_tac >> simp[remove_unused_single_pass_def] >> irule clear_nops_pre_fmp >>
-  irule restore_rewrite_preserves_pre_fmp >> qexists_tac `f` >> simp[] >>
-  simp[fn_insts_def, function_map_transform_def, remove_unused_block_def] >>
-  qspec_tac (`f.fn_blocks`, `blocks`) >>
-  Induct >> simp[fn_insts_blocks_def, MAPi_def, LIST_REL_APPEND_EQ] >>
-  gen_tac >> irule restore_rewrite_mapi >> simp[remove_unused_restore_rewrite]
-QED
-
 Triviality cse_inst_restore_rewrite:
   restore_safe_rewrite i (cse_inst cutoff ids dfg snap i)
 Proof
@@ -374,12 +328,18 @@ Theorem o2_remove_unused_pre_fmp_syntax_ok:
     pre_fmp_syntax_ok out.fpo_function
 Proof
   simp[fn_pass_step_def, execute_configured_fn_pass_def, fn_pass_output_def] >>
-  rpt strip_tac >> gvs[] >> simp[remove_unused_function_def] >>
-  Cases_on `remove_unused_iterate f` >> simp[] >>
-  qpat_x_assum `remove_unused_iterate _ = _` mp_tac >>
-  simp[remove_unused_iterate_def] >> qid_spec_tac `x` >>
-  ho_match_mp_tac (GEN_ALL OWHILE_INV_IND) >>
-  fs[remove_unused_single_pass_pre_fmp]
+  rpt strip_tac >> gvs[remove_unused_function_instance] >>
+  irule lower_dload_pre_fmp_syntax_transfer >> qexists_tac `f` >> simp[] >>
+  mp_tac (Q.INST [`fn` |-> `f`, `preserve` |-> `remove_unused_must_preserve_op`]
+    remove_unused_worklist_flat_filter) >>
+  disch_then (qx_choose_then `keep` strip_assume_tac) >>
+  simp[MEM_FILTER, FILTER_FILTER] >>
+  rpt strip_tac >>
+  `keep alloc` by
+    (qpat_assum `!i. _ ==> keep i` (qspec_then `alloc` mp_tac) >>
+     simp[remove_unused_must_preserve_op_def]) >>
+  `FILTER keep (FILTER (\d. MEM v d.inst_outputs) (fn_insts f)) = [alloc]` by simp[] >>
+  fs[FILTER_FILTER, CONJ_COMM]
 QED
 
 Theorem o2_cse_pre_fmp_syntax_ok:

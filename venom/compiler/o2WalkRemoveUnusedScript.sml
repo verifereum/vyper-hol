@@ -67,47 +67,6 @@ Proof
   metis_tac[MEM]
 QED
 
-Theorem rusp_first_no_phi[local]:
-  wf_function fn /\ first_block_no_phi fn ==>
-  first_block_no_phi (remove_unused_single_pass_with preserve fn)
-Proof
-  strip_tac >>
-  `fn.fn_blocks <> []` by fs[wf_function_def, fn_has_entry_def] >>
-  Cases_on `fn.fn_blocks` >> gvs[] >>
-  fs[first_block_no_phi_def, remove_unused_single_pass_with_def, LET_THM,
-     clear_nops_function_def, function_map_transform_def, clear_nops_block_def,
-     remove_unused_block_with_def, EVERY_MEM, MEM_FILTER, MEM_MAPi] >>
-  rpt strip_tac >> gvs[] >>
-  qspecl_then [`live_after_at (protect_liveness fn (remove_unused_phi_vars fn) (liveness_analyze fn))
-      h.bb_label idx (LENGTH h.bb_instructions)`, `EL idx h.bb_instructions`]
-    strip_assume_tac remove_unused_inst_cases >>
-  gvs[mk_nop_inst_def] >> metis_tac[EL_MEM]
-QED
-
-Theorem rusp_frame[local]:
-  wf_function src /\ first_block_no_phi src /\
-  dst = remove_unused_single_pass_with preserve src ==>
-  wf_function dst /\ first_block_no_phi dst /\
-  fn_labels dst = fn_labels src /\ fn_cfg_edge dst = fn_cfg_edge src /\
-  (!i. MEM i (fn_insts dst) ==> MEM i (fn_insts src))
-Proof
-  rpt strip_tac >>
-  gvs[rusp_preserves_wf_function, rusp_first_no_phi, rusp_preserves_labels, rusp_cfg_edge_eq] >>
-  fs[fn_insts_MEM] >> drule_all rusp_mem_inst_original >> metis_tac[]
-QED
-
-Theorem rusp_iterate_frame[local]:
-  !src dst. remove_unused_iterate_with preserve src = SOME dst ==>
-    wf_function src /\ first_block_no_phi src ==>
-    wf_function dst /\ first_block_no_phi dst /\
-    fn_labels dst = fn_labels src /\ fn_cfg_edge dst = fn_cfg_edge src /\
-    (!i. MEM i (fn_insts dst) ==> MEM i (fn_insts src))
-Proof
-  simp[remove_unused_iterate_with_def] >>
-  ho_match_mp_tac OWHILE_IND >> simp_tac bool_ss [BETA_THM] >>
-  rpt strip_tac >> metis_tac[rusp_frame]
-QED
-
 Theorem remove_unused_frame[local]:
   wf_function fn /\ first_block_no_phi fn ==>
   wf_function (remove_unused_function fn) /\ first_block_no_phi (remove_unused_function fn) /\
@@ -115,9 +74,21 @@ Theorem remove_unused_frame[local]:
   fn_cfg_edge (remove_unused_function fn) = fn_cfg_edge fn /\
   (!i. MEM i (fn_insts (remove_unused_function fn)) ==> MEM i (fn_insts fn))
 Proof
-  simp_tac bool_ss [remove_unused_function_instance, remove_unused_function_with_def] >>
-  Cases_on `remove_unused_iterate_with remove_unused_must_preserve_op fn` >>
-  simp[] >> metis_tac[rusp_iterate_frame]
+  strip_tac >> simp[remove_unused_function_instance] >>
+  `wf_function (remove_unused_function_with remove_unused_must_preserve_op fn) /\
+   fn_cfg_edge (remove_unused_function_with remove_unused_must_preserve_op fn) = fn_cfg_edge fn` by
+    metis_tac[remove_unused_worklist_structure] >>
+  simp[] >>
+  mp_tac (Q.INST [`fn` |-> `fn`, `preserve` |-> `remove_unused_must_preserve_op`]
+    remove_unused_worklist_filter) >>
+  disch_then (qx_choose_then `keep` strip_assume_tac) >>
+  simp[fn_labels_def, MAP_MAP_o, combinTheory.o_DEF] >>
+  conj_tac
+  >- (`fn.fn_blocks <> []` by fs[wf_function_def, fn_has_entry_def] >>
+      Cases_on `fn.fn_blocks` >>
+      gvs[first_block_no_phi_def, EVERY_MEM, MEM_FILTER]) >>
+  simp[fn_insts_def, venomFnInstsProofsTheory.fn_insts_blocks_flat,
+       MAP_MAP_o, combinTheory.o_DEF, MEM_FLAT, MEM_MAP, MEM_FILTER, PULL_EXISTS] >> metis_tac[]
 QED
 
 Theorem o2_walk_cert_remove_unused:

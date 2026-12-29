@@ -138,27 +138,15 @@ QED
 Theorem ru_function_fn_name:
   !fn. (remove_unused_function_with preserve fn).fn_name = fn.fn_name
 Proof
-  rw[remove_unused_function_with_def] >>
-  Cases_on `remove_unused_iterate_with preserve fn` >> simp[] >>
-  rename1 `SOME r` >>
-  fs[remove_unused_iterate_with_def] >>
-  pop_assum mp_tac >>
-  MAP_EVERY qid_spec_tac [`r`, `fn`] >>
-  ho_match_mp_tac WhileTheory.OWHILE_IND >> rpt strip_tac >>
-  gvs[rusp_fn_name]
+  gen_tac >> mp_tac (BETA_RULE (Q.INST [`fn` |-> `fn`] remove_unused_worklist_filter)) >>
+  strip_tac >> simp[]
 QED
 
 Theorem ru_function_entry_label:
   !fn. fn_entry_label (remove_unused_function_with preserve fn) = fn_entry_label fn
 Proof
-  rw[remove_unused_function_with_def] >>
-  Cases_on `remove_unused_iterate_with preserve fn` >> simp[] >>
-  rename1 `SOME r` >>
-  fs[remove_unused_iterate_with_def] >>
-  pop_assum mp_tac >>
-  MAP_EVERY qid_spec_tac [`r`, `fn`] >>
-  ho_match_mp_tac WhileTheory.OWHILE_IND >> rpt strip_tac >>
-  gvs[rusp_preserves_entry_label]
+  gen_tac >> mp_tac (BETA_RULE (Q.INST [`fn` |-> `fn`] remove_unused_worklist_filter)) >>
+  strip_tac >> simp[fn_entry_label_def, entry_block_def] >> Cases_on `fn.fn_blocks` >> simp[]
 QED
 
 Theorem lookup_function_ru_context:

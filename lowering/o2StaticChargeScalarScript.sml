@@ -1,5 +1,6 @@
 Theory o2StaticChargeScalar
 Ancestors
+  removeUnusedProofs removeUnusedStructProofs
   o2StaticChargeTransform passTransform passSharedDefs affineFoldingDefs
   assignElimDefs sccpDefs deadStoreElimDefs vyperCompiler venomInst
   removeUnusedDefs cseDefs phiTransform phiOrigins
@@ -110,35 +111,14 @@ Proof
   fs[dse_iterate_def, dse_single_pass_static_carry] >> metis_tac[]
 QED
 
-Triviality remove_unused_inst_static_carry:
-  o2_static_list_carry [i] [remove_unused_inst live i]
-Proof
-  simp[remove_unused_inst_def] >> IF_CASES_TAC >> simp[] >>
-  IF_CASES_TAC >> simp[] >> IF_CASES_TAC >>
-  simp[o2_static_list_carry_def, mk_nop_inst_def]
-QED
-
-Triviality remove_unused_round_static_carry:
-  o2_static_list_carry (fn_insts fn) (fn_insts (remove_unused_single_pass fn))
-Proof
-  simp[remove_unused_single_pass_def] >>
-  qmatch_goalsub_abbrev_tac `clear_nops_function mid` >>
-  irule o2_static_list_carry_trans >> simp[clear_nops_static_carry] >>
-  qexists_tac `fn_insts mid` >> simp[clear_nops_static_carry] >>
-  simp[Abbr `mid`, function_map_transform_def, fn_insts_def] >>
-  irule o2_static_list_carry_map_blocks >>
-  simp[remove_unused_block_def] >> rpt strip_tac >>
-  irule o2_static_list_carry_mapi >> simp[remove_unused_inst_static_carry]
-QED
-
 Theorem remove_unused_static_carry:
   o2_static_list_carry (fn_insts fn) (fn_insts (remove_unused_function fn))
 Proof
-  Cases_on `remove_unused_iterate fn` >>
-  simp[remove_unused_function_def] >>
-  mp_tac (Q.INST [`guard` |-> `\fn. remove_unused_single_pass fn <> fn`,
-                 `rewrite_fn` |-> `remove_unused_single_pass`] iterated_static_carry) >>
-  fs[remove_unused_iterate_def, remove_unused_round_static_carry] >> metis_tac[]
+  simp[remove_unused_function_instance] >>
+  mp_tac (Q.INST [`fn` |-> `fn`, `preserve` |-> `remove_unused_must_preserve_op`]
+    remove_unused_worklist_flat_filter) >>
+  disch_then (qx_choose_then `keep` strip_assume_tac) >>
+  simp[o2_static_list_carry_filter]
 QED
 
 Triviality cse_inst_static_carry:

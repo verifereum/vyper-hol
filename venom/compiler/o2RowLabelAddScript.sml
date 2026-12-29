@@ -1,5 +1,6 @@
 Theory o2RowLabelAdd
 Ancestors
+  o2DseSyntax
   venomInst venomWf ctxLookupAgreeHelpers stackPlanTypes unitShapeDefs o2UnitShapeDefs
   venomFnInstsProofs list rich_list indexedLists While
   passSharedDefs passTransform
@@ -113,15 +114,6 @@ Proof
     assign_elim_operand_label_origin]
 QED
 
-Triviality clear_nops_no_label_second_add:
-  EVERY no_second_label_add (fn_insts f) ==>
-  EVERY no_second_label_add (fn_insts (clear_nops_function f))
-Proof
-  simp[fn_insts_def, fn_insts_EVERY_block, clear_nops_function_def,
-       clear_nops_block_def, function_map_transform_def, EVERY_MAP, combinTheory.o_DEF] >>
-  simp[EVERY_MEM, MEM_FILTER] >> metis_tac[]
-QED
-
 Triviality cse_inst_no_label_second_add:
   no_second_label_add i ==> no_second_label_add (cse_inst cutoff ids dfg snap i)
 Proof
@@ -150,33 +142,11 @@ Proof
   fs[SIMP_RULE (srw_ss()) [] cse_single_no_label_second_add]
 QED
 
-Triviality remove_unused_single_no_label_second_add:
-  EVERY no_second_label_add (fn_insts f) ==>
-  EVERY no_second_label_add (fn_insts (remove_unused_single_pass f))
-Proof
-  strip_tac >> simp[remove_unused_single_pass_def] >>
-  irule (SIMP_RULE (srw_ss()) [] clear_nops_no_label_second_add) >>
-  fs[fn_insts_def, fn_insts_EVERY_block, function_map_transform_def,
-     remove_unused_block_def, EVERY_MAP, combinTheory.o_DEF] >>
-  fs[EVERY_MEM, MEM_MAPi, PULL_EXISTS] >>
-  rpt strip_tac >>
-  qmatch_asmsub_abbrev_tac `remove_unused_inst live i` >>
-  qspecl_then [`live`, `i`] strip_assume_tac
-    (REWRITE_RULE [GSYM remove_unused_inst_instance]
-      (Q.INST [`preserve` |-> `remove_unused_must_preserve_op`] remove_unused_inst_cases)) >>
-  gvs[mk_nop_inst_def] >>
-  fs[Abbr `i`] >> metis_tac[EL_MEM]
-QED
-
 Theorem o2_remove_unused_no_label_second_add:
   EVERY no_second_label_add (fn_insts f) ==>
   EVERY no_second_label_add (fn_insts (remove_unused_function f))
 Proof
-  strip_tac >> simp[remove_unused_function_def] >> CASE_TAC >> fs[] >>
-  qpat_x_assum `remove_unused_iterate _ = _` mp_tac >>
-  simp[remove_unused_iterate_def] >> qid_spec_tac `x` >>
-  ho_match_mp_tac (GEN_ALL OWHILE_INV_IND) >>
-  fs[SIMP_RULE (srw_ss()) [] remove_unused_single_no_label_second_add]
+  simp[remove_unused_function_preserves_inst_property]
 QED
 
 Triviality branch_block_no_label_second_add:

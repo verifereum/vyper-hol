@@ -8,15 +8,11 @@
  * Removes instructions that produce outputs never used, provided
  * the instruction is not volatile and not a terminator.
  *
- * Approach: liveness-based iterated removal.
- *   1. Run liveness analysis on current function
- *   2. NOP any removable instruction whose outputs are all dead
- *   3. Clear NOPs, repeat until fixpoint (OWHILE)
- *
- * The iteration is needed because standard liveness counts uses from
- * dead instructions — removing one dead instruction can make another's
- * output dead. Each iteration removes ≥1 instruction, so OWHILE
- * terminates (bounded by total instruction count).
+ * Approach: Python's worklist.
+ *   1. Start from every instruction with an output, the last one first
+ *   2. NOP a removable instruction none of whose outputs is read, and put
+ *      the remaining readers of its operands on the list
+ *   3. Clear NOPs once the list is empty
  *
  * After MSIZE sunset (#4909): msize_fence machinery removed.
  * MEMTOP reads Eff_MEMORY, which conflicts with volatile memory-writers
@@ -25,14 +21,14 @@
  *
  * TOP-LEVEL:
  *   remove_unused_inst     — per-instruction transform (given live set)
- *   remove_unused_function — function-level transform (iterated)
+ *   remove_unused_function — function-level transform
  *)
 
 Theory removeUnusedDefs
 Libs
   pred_setLib
 Ancestors
-  passTransform livenessDefs passSharedDefs venomEffects cfgDefs While
+  passTransform livenessDefs passSharedDefs venomEffects cfgDefs
 
 (* ===== Per-instruction transform ===== *)
 
@@ -121,22 +117,93 @@ Definition remove_unused_single_pass_def:
         fn)
 End
 
-(* Iterate until fixpoint: matches Python's worklist behavior.
-   Each iteration recomputes liveness (since removing instructions
-   changes liveness results). OWHILE terminates because each changed
-   iteration removes at least one instruction, strictly decreasing
-   the total instruction count. *)
+Triviality remove_unused_inst_changed:
+  remove_unused_inst live inst <> inst ==>
+  remove_unused_inst live inst = mk_nop_inst inst /\ inst.inst_outputs <> []
+Proof
+  rw[remove_unused_inst_def, is_removable_def] >> gvs[]
+QED
+
+Theorem fn_insts_map_transform:
+  fn_insts (function_map_transform (block_map_transform f) fn) =
+  MAP f (fn_insts fn)
+Proof
+  simp[venomInstTheory.fn_insts_def, function_map_transform_def] >>
+  qspec_tac (`fn.fn_blocks`, `bbs`) >>
+  Induct >> simp[venomInstTheory.fn_insts_blocks_def, block_map_transform_def]
+QED
+
+Theorem length_filter_map_lt:
+  !l. (!x. P (f x) ==> P x) /\ MEM y l /\ P y /\ ~P (f y) ==>
+      LENGTH (FILTER P (MAP f l)) < LENGTH (FILTER P l)
+Proof
+  Induct >> rw[] >> gvs[] >>
+  `LENGTH (FILTER P (MAP f l)) <= LENGTH (FILTER P l)` suffices_by simp[] >>
+  qpat_x_assum `!x. _` mp_tac >> rpt (pop_assum kall_tac) >>
+  strip_tac >> Induct_on `l` >> rw[] >> res_tac >> simp[]
+QED
+
+Theorem map_id_on:
+  !l. (!x. MEM x l ==> f x = x) ==> MAP f l = l
+Proof
+  Induct >> simp[]
+QED
+
+Theorem filter_foldl_pushed:
+  !vs work.
+    FILTER (\i. ~MEM i l)
+      (FOLDL (\work v. REVERSE (FILTER (\i. MEM v (inst_uses i) /\ ~MEM i work) l) ++ work)
+             work vs) =
+    FILTER (\i. ~MEM i l) work
+Proof
+  Induct >> simp[listTheory.FILTER_APPEND_DISTRIB, rich_listTheory.FILTER_REVERSE,
+                     rich_listTheory.FILTER_FILTER] >>
+  simp[listTheory.FILTER_EQ_NIL, listTheory.EVERY_MEM]
+QED
+
+(* Python's worklist. The head of the list is the instruction Python pops next,
+   the member added last. An instruction none of whose outputs is read anywhere
+   in the function becomes a NOP; the instructions that still read one of its
+   operands are then added, in program order, unless already on the list. *)
 Definition remove_unused_iterate_def:
-  remove_unused_iterate fn =
-    OWHILE (\fn. remove_unused_single_pass fn <> fn)
-           remove_unused_single_pass fn
+  remove_unused_iterate fn [] = fn /\
+  remove_unused_iterate fn (inst::work) =
+    let inst' = remove_unused_inst (fn_used_vars fn) inst in
+      if inst' = inst then remove_unused_iterate fn work
+      else
+        let fn' = function_map_transform
+                    (block_map_transform (\i. if i = inst then inst' else i)) fn in
+          remove_unused_iterate fn'
+            (FOLDL
+               (\work v.
+                  REVERSE (FILTER (\i. MEM v (inst_uses i) /\ ~MEM i work)
+                                  (fn_insts fn')) ++ work)
+               work (ordered_inst_uses inst))
+Termination
+  WF_REL_TAC `inv_image ($< LEX $< LEX $<)
+    (\(fn,work). (LENGTH (FILTER (\i. i.inst_outputs <> []) (fn_insts fn)),
+                  LENGTH (FILTER (\i. ~MEM i (fn_insts fn)) work),
+                  LENGTH work))` >>
+  reverse (rpt strip_tac) >- rw[] >>
+  drule remove_unused_inst_changed >> strip_tac >>
+  simp[fn_insts_map_transform] >>
+  Cases_on `MEM inst (fn_insts fn)`
+  >- (disj1_tac >> irule length_filter_map_lt >> conj_tac
+      >- rw[mk_nop_inst_def] >>
+      qexists_tac `inst` >> simp[mk_nop_inst_def]) >>
+  disj2_tac >>
+  `MAP (\i. if i = inst then mk_nop_inst inst else i) (fn_insts fn) =
+   fn_insts fn` by (irule map_id_on >> metis_tac[]) >>
+  simp[filter_foldl_pushed]
 End
 
+(* Start from the instructions with an output, in block and instruction order;
+   the last one is popped first. *)
 Definition remove_unused_function_def:
   remove_unused_function fn =
-    case remove_unused_iterate fn of
-      SOME fn' => fn'
-    | NONE => fn
+    clear_nops_function
+      (remove_unused_iterate fn
+         (REVERSE (FILTER (\inst. inst.inst_outputs <> []) (fn_insts fn))))
 End
 
 (* All instruction outputs across all blocks of a function. *)

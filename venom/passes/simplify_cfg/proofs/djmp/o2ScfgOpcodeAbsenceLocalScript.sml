@@ -1,20 +1,12 @@
 Theory o2ScfgOpcodeAbsenceLocal
 Ancestors
   venomInst unitShapeDefs ctxLookupAgreeHelpers
-  cseDefs removeUnusedDefs passSharedDefs passTransform
+  cseDefs removeUnusedDefs removeUnusedProofs removeUnusedStructProofs passSharedDefs passTransform
   rtaDefs rtaSupplyProofs branchOptDefs lowerDloadDefs assertCombinerDefs
   list rich_list indexedLists pair While
 
 Overload opcode_absent[local] = ``\excluded is. EVERY (\i. i.inst_opcode <> excluded) is``
 Overload blocks_opcode_absent[local] = ``\excluded bbs. EVERY (\bb. opcode_absent excluded bb.bb_instructions) bbs``
-
-Triviality clear_nops_opcode_absence:
-  opcode_absent excluded (fn_insts f) ==> opcode_absent excluded (fn_insts (clear_nops_function f))
-Proof
-  simp[fn_insts_def, fn_insts_EVERY_block, clear_nops_function_def, clear_nops_block_def,
-       function_map_transform_def, EVERY_MAP, combinTheory.o_DEF] >>
-  simp[EVERY_MEM, MEM_FILTER] >> metis_tac[]
-QED
 
 Triviality cse_inst_opcode_absence:
   excluded <> ASSIGN /\ excluded <> NOP /\
@@ -46,29 +38,16 @@ Proof
   fs[cse_single_pass_opcode_absence]
 QED
 
-Triviality remove_unused_single_pass_opcode_absence:
-  excluded <> ASSIGN /\ excluded <> NOP /\
-  opcode_absent excluded (fn_insts f) ==> opcode_absent excluded (fn_insts (remove_unused_single_pass f))
-Proof
-  strip_tac >> simp[remove_unused_single_pass_def] >>
-  irule clear_nops_opcode_absence >>
-  fs[fn_insts_def, fn_insts_EVERY_block, function_map_transform_def,
-     remove_unused_block_def, EVERY_MAP, combinTheory.o_DEF] >>
-  fs[EVERY_MEM, MEM_MAPi, PULL_EXISTS] >> rpt strip_tac >>
-  qpat_x_assum `_.inst_opcode = excluded` (mp_tac o REWRITE_RULE [remove_unused_inst_def]) >>
-  rpt IF_CASES_TAC >> simp[mk_nop_inst_def] >> metis_tac[EL_MEM]
-QED
-
 Theorem remove_unused_opcode_absence:
   excluded <> ASSIGN /\ excluded <> NOP /\
   opcode_absent excluded (fn_insts f) ==> opcode_absent excluded (fn_insts (remove_unused_function f))
 Proof
-  disch_then (CONJUNCTS_THEN assume_tac) >> simp[remove_unused_function_def] >> CASE_TAC >> simp[] >>
-  qpat_x_assum `remove_unused_iterate _ = _` mp_tac >>
-  simp[remove_unused_iterate_def] >>
-  qid_spec_tac `x` >>
-  ho_match_mp_tac (GEN_ALL OWHILE_INV_IND) >>
-  fs[remove_unused_single_pass_opcode_absence]
+  strip_tac >>
+  mp_tac (Q.INST [`fn` |-> `f`, `preserve` |-> `remove_unused_must_preserve_op`]
+    remove_unused_worklist_filter) >>
+  disch_then (qx_choose_then `keep` (strip_assume_tac o BETA_RULE)) >>
+  fs[remove_unused_function_instance, fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat,
+     EVERY_MEM, MEM_FLAT, MEM_MAP, MEM_FILTER, PULL_EXISTS] >> metis_tac[]
 QED
 
 Theorem scfg_opcode_absence_cse:
