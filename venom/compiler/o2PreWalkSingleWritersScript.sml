@@ -198,7 +198,7 @@ Proof
   Cases_on `t` >> fs[]
 QED
 
-Triviality ircf_nonassign_writers:
+Theorem ircf_nonassign_writers:
   fn_nonassign_outputs_single_def f ==>
   fn_nonassign_outputs_single_def (ircf_transform_function meta fns rma f)
 Proof
@@ -210,7 +210,7 @@ Proof
   qpat_x_assum `!n. _` (qspec_then `n` mp_tac) >> fs[] >> strip_tac >> gvs[]
 QED
 
-Triviality ricf_nonassign_writers:
+Theorem ricf_nonassign_writers:
   fn_inst_ids_distinct f /\ fn_nonassign_outputs_single_def f /\
   ricf_transform_function rule meta fns rma f = SOME out ==>
   fn_nonassign_outputs_single_def out
