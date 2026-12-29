@@ -1388,10 +1388,19 @@ Proof
 QED
 
 Theorem m2v_ao_chain_forward[local]:
+  (!i u v. MEM i (fn_insts fn) /\ i.inst_outputs = [v] /\
+     MEM (Var u) i.inst_operands /\ A u /\
+     (i.inst_opcode = ASSIGN /\ i.inst_operands = [Var u] \/
+      i.inst_opcode = PHI \/
+      is_sccp_foldable i.inst_opcode /\
+      (i.inst_opcode = ADD ==> i.inst_operands = [Var u; Lit 0w] \/
+                                i.inst_operands = [Lit 0w; Var u]) /\
+      (i.inst_opcode = SUB ==> i.inst_operands = [Var u; Lit 0w])) ==>
+     A v) /\
   ao_chain_edges (fn_insts fn) chn /\
-  EL k chn = Var u /\ m2v_addr_member 4 fn ao u ==>
+  EL k chn = Var u /\ A u ==>
   !n. k + n < LENGTH chn ==>
-    ?v. EL (k+n) chn = Var v /\ m2v_addr_member 4 fn ao v
+    ?v. EL (k+n) chn = Var v /\ A v
 Proof
   strip_tac >> Induct >> simp[] >> strip_tac >>
   `k + n < LENGTH chn` by decide_tac >>
@@ -1399,21 +1408,31 @@ Proof
   `SUC (k+n) < LENGTH chn` by decide_tac >>
   qpat_assum `ao_chain_edges _ _` (strip_assume_tac o REWRITE_RULE [ao_chain_edges_def]) >>
   first_x_assum drule >> strip_tac >>
-  `m2v_addr_member 4 fn ao y` by
-    (irule (cj 4 m2v_addr_member_rules) >> simp[] >>
-     qexistsl_tac [`prod`,`v`] >> simp[sccpDefsTheory.is_sccp_foldable_def]) >>
+  `A y` by
+    (qpat_assum `!i u v. MEM i (fn_insts fn) /\ _ ==> _`
+       (mp_tac o Q.SPECL [`prod`,`v`,`y`]) >>
+     simp[sccpDefsTheory.is_sccp_foldable_def]) >>
   qexists_tac `y` >> fs[arithmeticTheory.ADD_CLAUSES]
 QED
 
 Theorem m2v_ao_chain_member[local]:
+  (!i u v. MEM i (fn_insts fn) /\ i.inst_outputs = [v] /\
+     MEM (Var u) i.inst_operands /\ A u /\
+     (i.inst_opcode = ASSIGN /\ i.inst_operands = [Var u] \/
+      i.inst_opcode = PHI \/
+      is_sccp_foldable i.inst_opcode /\
+      (i.inst_opcode = ADD ==> i.inst_operands = [Var u; Lit 0w] \/
+                                i.inst_operands = [Lit 0w; Var u]) /\
+      (i.inst_opcode = SUB ==> i.inst_operands = [Var u; Lit 0w])) ==>
+     A v) /\
   ALOOKUP (ao_compute_fn_iszero_targets fn) v = SOME chn /\
-  MEM (Var u) chn /\ m2v_addr_member 4 fn ao u ==>
-  m2v_addr_member 4 fn ao v
+  MEM (Var u) chn /\ A u ==>
+  A v
 Proof
   simp[ao_compute_fn_iszero_targets_def] >> strip_tac >>
   drule ao_compute_iszero_targets_witnesses >> strip_tac >>
   `?k. k < LENGTH chn /\ EL k chn = Var u` by metis_tac[MEM_EL] >>
-  mp_tac (Q.INST [`fn` |-> `fn`, `chn` |-> `chn`, `k` |-> `k`, `u` |-> `u`, `ao` |-> `ao`]
+  mp_tac (Q.INST [`fn` |-> `fn`, `chn` |-> `chn`, `k` |-> `k`, `u` |-> `u`, `A` |-> `A`]
     m2v_ao_chain_forward) >> asm_rewrite_tac[] >>
   disch_then (qspec_then `LENGTH chn - 1 - k` mp_tac) >>
   `k + (LENGTH chn - 1 - k) = LENGTH chn - 1 /\
@@ -1424,18 +1443,29 @@ Proof
 QED
 
 Theorem m2v_ao_resolved_addr[local]:
+  (!i u v. MEM i (fn_insts fn) /\ i.inst_outputs = [v] /\
+     MEM (Var u) i.inst_operands /\ A u /\
+     (i.inst_opcode = ASSIGN /\ i.inst_operands = [Var u] \/
+      i.inst_opcode = PHI \/
+      is_sccp_foldable i.inst_opcode /\
+      (i.inst_opcode = ADD ==> i.inst_operands = [Var u; Lit 0w] \/
+                                i.inst_operands = [Lit 0w; Var u]) /\
+      (i.inst_opcode = SUB ==> i.inst_operands = [Var u; Lit 0w])) ==>
+     A v) /\
   (!key ch. ALOOKUP live key = SOME ch ==>
     ALOOKUP (ao_compute_fn_iszero_targets fn) key = SOME ch) /\
   ao_resolve_iszero_op live opc op = Var v /\
-  m2v_addr_member 4 fn ao v ==>
-  ?u. op = Var u /\ m2v_addr_member 4 fn ao u
+  A v ==>
+  ?u. op = Var u /\ A u
 Proof
   disch_then (CONJUNCTS_THEN2 assume_tac mp_tac) >>
   Cases_on `op` >> simp[ao_resolve_iszero_op_def] >>
   Cases_on `ALOOKUP live s` >> simp[] >>
   rpt (IF_CASES_TAC >> simp[]) >> strip_tac >>
   `MEM (Var v) x` by metis_tac[EL_MEM] >>
-  metis_tac[m2v_ao_chain_member]
+  mp_tac (Q.INST [`A` |-> `A`,`fn` |-> `fn`,`v` |-> `s`,
+    `u` |-> `v`,`chn` |-> `x`] m2v_ao_chain_member) >>
+  asm_rewrite_tac[] >> metis_tac[]
 QED
 
 Theorem m2v_ao_peephole_source[local]:
@@ -1453,7 +1483,8 @@ Theorem m2v_ao_addsub_literal[local]:
   MEM out (ao_peephole_inst dfg ra lbl idx fr inst) /\
   (out.inst_opcode = ASSIGN \/ out.inst_opcode = PHI \/ out.inst_opcode = ISZERO) /\
   MEM (Var v) out.inst_operands ==>
-  ?w. MEM (Lit w) inst.inst_operands
+  inst.inst_operands = [Var v; Lit 0w] \/
+  (inst.inst_opcode = ADD /\ inst.inst_operands = [Lit 0w; Var v])
 Proof
   strip_tac >> Cases_on `inst.inst_outputs = []` >>
   gvs[ao_peephole_inst_def, ao_opt_addsub_def] >>
@@ -1618,8 +1649,10 @@ Theorem m2v_ao_main_copy_source[local]:
   MEM (Var u) out.inst_operands ==>
   MEM (Var u) (ao_resolve_iszero_inst targets inst).inst_operands /\
   (inst.inst_opcode = ASSIGN \/ inst.inst_opcode = PHI \/ is_sccp_foldable inst.inst_opcode) /\
-  (inst.inst_opcode = ADD \/ inst.inst_opcode = SUB ==>
-    ?w. MEM (Lit w) (ao_resolve_iszero_inst targets inst).inst_operands)
+  (inst.inst_opcode = ADD ==>
+    MEM (Lit 0w) (ao_resolve_iszero_inst targets inst).inst_operands) /\
+  (inst.inst_opcode = SUB ==>
+    (ao_resolve_iszero_inst targets inst).inst_operands = [Var u; Lit 0w])
 Proof
   simp[ao_transform_inst_def] >>
   qabbrev_tac `r = ao_resolve_iszero_inst targets inst` >>
@@ -1636,9 +1669,17 @@ Proof
          is_sccp_foldable (ao_pre_flip_inst r).inst_opcode)` by
         (irule m2v_ao_peephole_source >> metis_tac[]) >>
       `((ao_pre_flip_inst r).inst_opcode = ADD \/ (ao_pre_flip_inst r).inst_opcode = SUB ==>
-        ?w. MEM (Lit w) (ao_pre_flip_inst r).inst_operands)` by
+        (ao_pre_flip_inst r).inst_operands = [Var u; Lit 0w] \/
+        ((ao_pre_flip_inst r).inst_opcode = ADD /\
+         (ao_pre_flip_inst r).inst_operands = [Lit 0w; Var u]))` by
         (strip_tac >> irule m2v_ao_addsub_literal >> metis_tac[]) >>
-      gvs[m2v_ao_preflip_members] >> metis_tac[]) >>
+      `(r.inst_opcode = SUB ==> ao_pre_flip_inst r = r)` by
+        (strip_tac >> mp_tac (Q.INST [`inst` |-> `r`] ao_residual_operand_order) >> simp[]) >>
+      `(r.inst_opcode = ADD ==> MEM (Lit 0w) (ao_pre_flip_inst r).inst_operands)` by
+        (strip_tac >> fs[m2v_ao_preflip_members] >>
+         mp_tac (Q.SPEC `Lit (0w:bytes32)` (cj 1 (Q.INST [`inst` |-> `r`] m2v_ao_preflip_members))) >>
+         simp[]) >>
+      gvs[m2v_ao_preflip_members] >> rpt strip_tac >> gvs[]) >>
   strip_tac >>
   `MEM out x` by (irule m2v_ao_postflip_copy >> simp[]) >>
   mp_tac (Q.INST [`inst` |-> `r`, `outs` |-> `x`, `out` |-> `out`, `u` |-> `u`, `dfg` |-> `dfg`] m2v_ao_producer_copy_source) >>
@@ -1660,42 +1701,79 @@ Proof
 QED
 
 Theorem m2v_ao_resolved_member[local]:
+  (!i u v. MEM i (fn_insts fn) /\ i.inst_outputs = [v] /\
+     MEM (Var u) i.inst_operands /\ A u /\
+     (i.inst_opcode = ASSIGN /\ i.inst_operands = [Var u] \/
+      i.inst_opcode = PHI \/
+      is_sccp_foldable i.inst_opcode /\
+      (i.inst_opcode = ADD ==> i.inst_operands = [Var u; Lit 0w] \/
+                                i.inst_operands = [Lit 0w; Var u]) /\
+      (i.inst_opcode = SUB ==> i.inst_operands = [Var u; Lit 0w])) ==>
+     A v) /\
   (!key ch. ALOOKUP live key = SOME ch ==>
     ALOOKUP (ao_compute_fn_iszero_targets fn) key = SOME ch) /\
   MEM inst (fn_insts fn) /\ inst_wf inst /\ inst.inst_outputs = [v] /\
   MEM (Var u) (ao_resolve_iszero_inst live inst).inst_operands /\
   (inst.inst_opcode = ASSIGN \/ inst.inst_opcode = PHI \/ is_sccp_foldable inst.inst_opcode) /\
-  (inst.inst_opcode = ADD \/ inst.inst_opcode = SUB ==>
-    ?w. MEM (Lit w) (ao_resolve_iszero_inst live inst).inst_operands) /\
-  m2v_addr_member 4 fn ao u ==> m2v_addr_member 4 fn ao v
+  (inst.inst_opcode = ADD ==>
+    MEM (Lit 0w) (ao_resolve_iszero_inst live inst).inst_operands) /\
+  (inst.inst_opcode = SUB ==>
+    (ao_resolve_iszero_inst live inst).inst_operands = [Var u; Lit 0w]) /\
+  A u ==> A v
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  `?src. MEM (Var src) inst.inst_operands /\ m2v_addr_member 4 fn ao src` by
+  `?src. MEM (Var src) inst.inst_operands /\ A src` by
     (qpat_assum `MEM (Var u) (ao_resolve_iszero_inst _ _).inst_operands`
        (strip_assume_tac o SIMP_RULE (srw_ss()) [ao_resolve_iszero_inst_def, MEM_MAP]) >>
      mp_tac (Q.INST [`live` |-> `live`,`opc` |-> `inst.inst_opcode`,
-       `op` |-> `y`,`v` |-> `u`,`fn` |-> `fn`,`ao` |-> `ao`] m2v_ao_resolved_addr) >>
+       `op` |-> `y`,`v` |-> `u`,`fn` |-> `fn`,`A` |-> `A`] m2v_ao_resolved_addr) >>
      impl_tac >- metis_tac[] >> metis_tac[]) >>
   Cases_on `inst.inst_opcode = ASSIGN`
   >- (`inst.inst_operands = [Var src]` by
         (fs[inst_wf_def] >> Cases_on `inst.inst_operands` >> gvs[] >> Cases_on `t` >> gvs[]) >>
-      irule (cj 2 m2v_addr_member_rules) >> metis_tac[]) >>
-  Cases_on `inst.inst_opcode = PHI`
-  >- (irule (cj 3 m2v_addr_member_rules) >> metis_tac[]) >>
+      metis_tac[]) >>
+  Cases_on `inst.inst_opcode = PHI` >- metis_tac[] >>
   `is_sccp_foldable inst.inst_opcode` by metis_tac[] >>
-  irule (cj 4 m2v_addr_member_rules) >> simp[] >>
-  qexistsl_tac [`inst`,`src`] >> simp[] >> strip_tac >>
-  `?w. MEM (Lit w) (ao_resolve_iszero_inst live inst).inst_operands` by metis_tac[] >>
-  qpat_x_assum `MEM (Lit w) _`
-    (strip_assume_tac o SIMP_RULE (srw_ss()) [ao_resolve_iszero_inst_def, MEM_MAP]) >>
-  `y = Lit w` by
-    (irule m2v_ao_resolved_literal >> qexistsl_tac [`fn`,`live`,`inst.inst_opcode`] >> simp[]) >>
-  qexists_tac `w` >> gvs[]
+  Cases_on `inst.inst_opcode = ADD`
+  >- (`MEM (Lit 0w) inst.inst_operands` by
+        (fs[ao_resolve_iszero_inst_def,MEM_MAP] >>
+         rename1 `ao_resolve_iszero_op live ADD lit_op = Lit 0w` >>
+         `lit_op = Lit 0w` by
+           (irule m2v_ao_resolved_literal >> qexistsl_tac [`fn`,`live`,`ADD`] >> simp[]) >>
+         gvs[]) >>
+      `LENGTH inst.inst_operands = 2` by fs[inst_wf_def] >>
+      Cases_on `inst.inst_operands` >> gvs[] >> Cases_on `t` >> gvs[] >>
+      qpat_assum `!i u v. MEM i (fn_insts fn) /\ _ ==> _`
+        (mp_tac o Q.SPECL [`inst`,`src`,`v`]) >> simp[]) >>
+  Cases_on `inst.inst_opcode = SUB` >-
+    (fs[ao_resolve_iszero_inst_def] >>
+     Cases_on `inst.inst_operands` >> gvs[] >>
+     rename1 `ao_resolve_iszero_op live SUB lit_op = Lit 0w` >>
+     `lit_op = Lit 0w` by
+       (irule m2v_ao_resolved_literal >> qexistsl_tac [`fn`,`live`,`SUB`] >> simp[]) >>
+     gvs[] >> rename1 `inst.inst_operands = [hd; Lit 0w]` >>
+     `?b. hd = Var b /\ A b` by
+       (mp_tac (Q.INST [`A` |-> `A`,`fn` |-> `fn`,`live` |-> `live`,
+          `opc` |-> `SUB`,`op` |-> `hd`,`v` |-> `u`] m2v_ao_resolved_addr) >>
+        asm_rewrite_tac[]) >>
+     gvs[] >> qpat_assum `!i u v. MEM i (fn_insts fn) /\ _ ==> _`
+        (mp_tac o Q.SPECL [`inst`,`b`,`v`]) >> simp[]) >>
+  qpat_assum `!i u v. MEM i (fn_insts fn) /\ _ ==> _`
+        (mp_tac o Q.SPECL [`inst`,`src`,`v`]) >> simp[]
 QED
 
 
 
 Theorem m2v_ao_main_copy_fact[local]:
+  (!i u v. MEM i (fn_insts fn0) /\ i.inst_outputs = [v] /\
+     MEM (Var u) i.inst_operands /\ A u /\
+     (i.inst_opcode = ASSIGN /\ i.inst_operands = [Var u] \/
+      i.inst_opcode = PHI \/
+      is_sccp_foldable i.inst_opcode /\
+      (i.inst_opcode = ADD ==> i.inst_operands = [Var u; Lit 0w] \/
+                                i.inst_operands = [Lit 0w; Var u]) /\
+      (i.inst_opcode = SUB ==> i.inst_operands = [Var u; Lit 0w])) ==>
+     A v) /\
   fn_inst_wf fn0 /\
   (!i x. MEM i (fn_insts fn0) /\ (MEM (Var x) i.inst_operands \/ MEM x i.inst_outputs) ==> x IN V) /\
   (!key ch. ALOOKUP live key = SOME ch ==>
@@ -1705,7 +1783,7 @@ Theorem m2v_ao_main_copy_fact[local]:
   MEM out (ao_transform_inst dfg ra lbl idx live fr inst) /\ out.inst_outputs = [v] /\ v IN V /\
   (out.inst_opcode = ASSIGN \/ out.inst_opcode = PHI \/ out.inst_opcode = ISZERO) /\
   (out.inst_opcode = ISZERO ==> u IN V) /\ MEM (Var u) out.inst_operands ==>
-  u IN V /\ (m2v_addr_member 4 fn0 ao u ==> m2v_addr_member 4 fn0 ao v)
+  u IN V /\ (A u ==> A v)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `inst_wf inst` by metis_tac[fn_inst_wf_def, mssa_mem_fn_insts] >>
@@ -1729,7 +1807,8 @@ Proof
            (mp_tac o Q.SPECL [`inst`,`u`]) >> simp[]) >>
      qpat_assum `!i x. MEM i (fn_insts fn0) /\ _ ==> _`
        (mp_tac o Q.SPECL [`prod`,`u`]) >> fs[]) >>
-  simp[] >> strip_tac >> irule m2v_ao_resolved_member >> metis_tac[]
+  simp[] >> strip_tac >> irule m2v_ao_resolved_member >>
+  qexistsl_tac [`fn0`,`inst`,`live`,`u`] >> asm_rewrite_tac[]
 QED
 
 Theorem m2v_ao_cmp_remove_input[local]:
@@ -1811,12 +1890,12 @@ Theorem m2v_ao_final_addr_step[local]:
     MEM (Var u) i.inst_operands /\
     (i.inst_opcode = ASSIGN /\ i.inst_operands = [Var u] \/ i.inst_opcode = PHI \/ i.inst_opcode = ISZERO) /\
     (i.inst_opcode = ISZERO ==> u IN V) ==>
-    u IN V /\ (m2v_addr_member 4 fn0 ao u ==> m2v_addr_member 4 fn0 ao v)) /\
+    u IN V /\ (A u ==> A v)) /\
   (!i u. MEM i (fn_insts mid) /\ is_comparator i.inst_opcode /\ i.inst_outputs = [u] ==> u IN V) /\
   MEM out (fn_insts after) /\ out.inst_outputs = [v] /\ v IN V /\
   (out.inst_opcode = ASSIGN /\ out.inst_operands = [Var u] \/
     out.inst_opcode = PHI /\ MEM (Var u) out.inst_operands) ==>
-  u IN V /\ (m2v_addr_member 4 fn0 ao u ==> m2v_addr_member 4 fn0 ao v)
+  u IN V /\ (A u ==> A v)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all m2v_ao_final_copy_origin >>
@@ -1837,20 +1916,30 @@ Proof
 QED
 
 Theorem m2v_ao_final_addr_back[local]:
+  A ao /\
   (!i u v. MEM i (fn_insts g) /\ i.inst_outputs = [v] /\ v IN V /\
      (i.inst_opcode = ASSIGN /\ i.inst_operands = [Var u] \/
       i.inst_opcode = PHI /\ MEM (Var u) i.inst_operands) ==>
-     u IN V /\ (m2v_addr_member 4 fn0 ao u ==> m2v_addr_member 4 fn0 ao v)) ==>
-  !v. m2v_addr_member 5 g ao v ==> v IN V ==> m2v_addr_member 4 fn0 ao v
+     u IN V /\ (A u ==> A v)) ==>
+  !v. m2v_addr_member 5 g ao v ==> v IN V ==> A v
 Proof
   strip_tac >> ho_match_mp_tac m2v_addr_member_ind >>
   rpt conj_tac >> rpt strip_tac
-  >- irule (cj 1 m2v_addr_member_rules)
+  >- first_assum ACCEPT_TAC
   >- metis_tac[]
   >- metis_tac[] >> fs[]
 QED
 
 Theorem m2v_ao_waiting_copy_fact[local]:
+  (!i u v. MEM i (fn_insts fn0) /\ i.inst_outputs = [v] /\
+     MEM (Var u) i.inst_operands /\ A u /\
+     (i.inst_opcode = ASSIGN /\ i.inst_operands = [Var u] \/
+      i.inst_opcode = PHI \/
+      is_sccp_foldable i.inst_opcode /\
+      (i.inst_opcode = ADD ==> i.inst_operands = [Var u; Lit 0w] \/
+                                i.inst_operands = [Lit 0w; Var u]) /\
+      (i.inst_opcode = SUB ==> i.inst_operands = [Var u; Lit 0w])) ==>
+     A v) /\
   fn_inst_wf fn0 /\
   (!i x. MEM i (fn_insts fn0) /\ (MEM (Var x) i.inst_operands \/ MEM x i.inst_outputs) ==> x IN V) /\
   (!key ch. ALOOKUP live key = SOME ch ==>
@@ -1864,14 +1953,14 @@ Theorem m2v_ao_waiting_copy_fact[local]:
   MEM out (ao_transform_inst dfg ra lbl idx live fr inst) /\ out.inst_outputs = [v] /\ v IN V /\
   (out.inst_opcode = ASSIGN \/ out.inst_opcode = PHI \/ out.inst_opcode = ISZERO) /\
   (out.inst_opcode = ISZERO ==> u IN V) /\ MEM (Var u) out.inst_operands ==>
-  u IN V /\ (m2v_addr_member 4 fn0 ao u ==> m2v_addr_member 4 fn0 ao v)
+  u IN V /\ (A u ==> A v)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qpat_x_assum `inst = src \/ _` (DISJ_CASES_THEN2 SUBST_ALL_TAC strip_assume_tac)
   >- (mp_tac (Q.INST [`inst` |-> `src`,`fn0` |-> `fn0`,`V` |-> `V`,
        `s` |-> `s`,`fr` |-> `fr`,`next` |-> `next`,`out` |-> `out`,
        `dfg` |-> `dfg`,`ra` |-> `ra`,`lbl` |-> `lbl`,`idx` |-> `idx`,
-       `live` |-> `live`,`u` |-> `u`,`v` |-> `v`,`ao` |-> `ao`]
+       `live` |-> `live`,`u` |-> `u`,`v` |-> `v`,`A` |-> `A`]
        m2v_ao_main_copy_fact) >> asm_rewrite_tac[]) >>
   `inst.inst_opcode = ASSIGN \/ inst.inst_opcode = ASSERT` by gvs[] >>
   `ao_transform_inst dfg ra lbl idx live fr inst = [ao_resolve_iszero_inst live inst]` by
@@ -1886,10 +1975,11 @@ Proof
       `op` |-> `y`,`op'` |-> `Var u`] m2v_ao_resolved_output) >>
      simp[] >> metis_tac[MEM]) >>
   simp[] >> strip_tac >>
-  `?x. y = Var x /\ m2v_addr_member 4 fn0 ao x` by
-    (irule m2v_ao_resolved_addr >> metis_tac[]) >>
-  irule (cj 4 m2v_addr_member_rules) >> simp[sccpDefsTheory.is_sccp_foldable_def] >>
-  qexistsl_tac [`src`,`x`] >> fs[sccpDefsTheory.is_sccp_foldable_def]
+  `?x. y = Var x /\ A x` by
+    (irule m2v_ao_resolved_addr >> qexistsl_tac [`fn0`,`live`,`ASSIGN`,`u`] >>
+     asm_rewrite_tac[] >> metis_tac[]) >>
+  qpat_assum `!i u v. MEM i (fn_insts fn0) /\ _ ==> _`
+    (mp_tac o Q.SPECL [`src`,`x`,`v`]) >> fs[sccpDefsTheory.is_sccp_foldable_def]
 QED
 
 Theorem m2v_ao_pending_flip[local]:
@@ -2051,6 +2141,15 @@ Proof
 QED
 
 Theorem m2v_ao_copy_put[local]:
+  (!i u v. MEM i (fn_insts fn0) /\ i.inst_outputs = [v] /\
+     MEM (Var u) i.inst_operands /\ A u /\
+     (i.inst_opcode = ASSIGN /\ i.inst_operands = [Var u] \/
+      i.inst_opcode = PHI \/
+      is_sccp_foldable i.inst_opcode /\
+      (i.inst_opcode = ADD ==> i.inst_operands = [Var u; Lit 0w] \/
+                                i.inst_operands = [Lit 0w; Var u]) /\
+      (i.inst_opcode = SUB ==> i.inst_operands = [Var u; Lit 0w])) ==>
+     A v) /\
   fn_inst_wf fn0 /\
   (!i x. MEM i (fn_insts fn0) /\ (MEM (Var x) i.inst_operands \/ MEM x i.inst_outputs) ==> x IN V) /\
   (!key ch. ALOOKUP live key = SOME ch ==>
@@ -2066,13 +2165,13 @@ Theorem m2v_ao_copy_put[local]:
      MEM (Var u) i.inst_operands /\
      (i.inst_opcode = ASSIGN /\ i.inst_operands = [Var u] \/ i.inst_opcode = PHI \/ i.inst_opcode = ISZERO) /\
      (i.inst_opcode = ISZERO ==> u IN V) ==>
-     u IN V /\ (m2v_addr_member 4 fn0 ao u ==> m2v_addr_member 4 fn0 ao v)) /\
+     u IN V /\ (A u ==> A v)) /\
   (!i u. MEM i (fn_insts g) /\ is_comparator i.inst_opcode /\ i.inst_outputs = [u] ==> u IN V) ==>
   (!i u v. MEM i (fn_insts (ao_put id chunk g)) /\ i.inst_outputs = [v] /\ v IN V /\
      MEM (Var u) i.inst_operands /\
      (i.inst_opcode = ASSIGN /\ i.inst_operands = [Var u] \/ i.inst_opcode = PHI \/ i.inst_opcode = ISZERO) /\
      (i.inst_opcode = ISZERO ==> u IN V) ==>
-     u IN V /\ (m2v_addr_member 4 fn0 ao u ==> m2v_addr_member 4 fn0 ao v)) /\
+     u IN V /\ (A u ==> A v)) /\
   (!i u. MEM i (fn_insts (ao_put id chunk g)) /\ is_comparator i.inst_opcode /\
     i.inst_outputs = [u] ==> u IN V)
 Proof
@@ -2082,11 +2181,13 @@ Proof
          (strip_assume_tac o SIMP_RULE (srw_ss()) [ao_put_fn_insts,MEM_FLAT,MEM_MAP]) >>
       rename1 `l = if prev.inst_id = id then _ else _` >>
       Cases_on `prev.inst_id = id` >>
-      qpat_x_assum `l = _` SUBST_ALL_TAC >> qpat_x_assum `MEM i (if _ then _ else _)` mp_tac >> asm_simp_tac bool_ss [MEM] >> strip_tac
+      qpat_x_assum `l = _` SUBST_ALL_TAC >> qpat_x_assum `MEM i (if _ then _ else _)` mp_tac >>
+      FIRST [qpat_assum `prev.inst_id = id` (fn th => REWRITE_TAC[th,COND_CLAUSES,MEM]),
+             qpat_assum `prev.inst_id <> id` (fn th => REWRITE_TAC[th,COND_CLAUSES,MEM])] >> strip_tac
       >- (qpat_x_assum `chunk = _` SUBST_ALL_TAC >> mp_tac (Q.INST [`fn0` |-> `fn0`,`V` |-> `V`,`live` |-> `live`,
           `src` |-> `src`,`inst` |-> `inst`,`s` |-> `s`,`fr` |-> `fr`,`next` |-> `next`,
           `out` |-> `i`,`dfg` |-> `dfg`,`ra` |-> `ra`,`lbl` |-> `lbl`,`idx` |-> `idx`,
-          `u` |-> `u`,`v` |-> `v`,`ao` |-> `ao`] m2v_ao_waiting_copy_fact) >>
+          `u` |-> `u`,`v` |-> `v`,`A` |-> `A`] m2v_ao_waiting_copy_fact) >>
         asm_rewrite_tac[] >> metis_tac[]) >>
       qpat_x_assum `i = prev` SUBST_ALL_TAC >>
       qpat_assum `!i u v. MEM i (fn_insts g) /\ _ ==> _`
@@ -2097,7 +2198,9 @@ Proof
      (strip_assume_tac o SIMP_RULE (srw_ss()) [ao_put_fn_insts,MEM_FLAT,MEM_MAP]) >>
   rename1 `l = if prev.inst_id = id then _ else _` >>
       Cases_on `prev.inst_id = id` >>
-      qpat_x_assum `l = _` SUBST_ALL_TAC >> qpat_x_assum `MEM i (if _ then _ else _)` mp_tac >> asm_simp_tac bool_ss [MEM] >> strip_tac
+      qpat_x_assum `l = _` SUBST_ALL_TAC >> qpat_x_assum `MEM i (if _ then _ else _)` mp_tac >>
+      FIRST [qpat_assum `prev.inst_id = id` (fn th => REWRITE_TAC[th,COND_CLAUSES,MEM]),
+             qpat_assum `prev.inst_id <> id` (fn th => REWRITE_TAC[th,COND_CLAUSES,MEM])] >> strip_tac
   >- (qpat_x_assum `chunk = _` SUBST_ALL_TAC >>
       `i.inst_outputs = inst.inst_outputs` by
         (mp_tac (Q.INST [`dfg` |-> `dfg`,`ra` |-> `ra`,`lbl` |-> `lbl`,
@@ -2127,14 +2230,14 @@ Theorem m2v_ao_copy_flip[local]:
     (i.inst_opcode = ASSIGN /\ i.inst_operands = [Var u] \/
      i.inst_opcode = PHI \/ i.inst_opcode = ISZERO) /\
     (i.inst_opcode = ISZERO ==> u IN V) ==>
-    u IN V /\ (m2v_addr_member 4 fn0 ao u ==> m2v_addr_member 4 fn0 ao v)) /\
+    u IN V /\ (A u ==> A v)) /\
   (!i u. MEM i (fn_insts mid) /\ is_comparator i.inst_opcode /\ i.inst_outputs = [u] ==> u IN V) ==>
   (!i u v. MEM i (fn_insts after) /\ i.inst_outputs = [v] /\ v IN V /\
     MEM (Var u) i.inst_operands /\
     (i.inst_opcode = ASSIGN /\ i.inst_operands = [Var u] \/
      i.inst_opcode = PHI \/ i.inst_opcode = ISZERO) /\
     (i.inst_opcode = ISZERO ==> u IN V) ==>
-    u IN V /\ (m2v_addr_member 4 fn0 ao u ==> m2v_addr_member 4 fn0 ao v)) /\
+    u IN V /\ (A u ==> A v)) /\
   (!i u. MEM i (fn_insts after) /\ is_comparator i.inst_opcode /\ i.inst_outputs = [u] ==> u IN V)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >> conj_tac
@@ -2146,13 +2249,22 @@ Proof
             (mp_tac o Q.SPECL [`i`,`u`,`v`]) >> asm_simp_tac bool_ss [] >>
           metis_tac[]) >>
       mp_tac (Q.INST [`insts` |-> `chunk`,`out` |-> `i`,`u` |-> `u`,`v` |-> `v`,
-        `ao` |-> `ao`,`V` |-> `V`,`fn0` |-> `fn0`,`mid` |-> `mid`,
+        `A` |-> `A`,`V` |-> `V`,`mid` |-> `mid`,
         `after` |-> `after`,`last` |-> `last`,`s` |-> `s`] m2v_ao_final_addr_step) >>
       asm_rewrite_tac[] >> metis_tac[]) >>
   rpt strip_tac >> drule_all m2v_ao_flip_cmp_output >> metis_tac[]
 QED
 
 Theorem m2v_ao_copy_visit[local]:
+  (!i u v. MEM i (fn_insts fn0) /\ i.inst_outputs = [v] /\
+     MEM (Var u) i.inst_operands /\ A u /\
+     (i.inst_opcode = ASSIGN /\ i.inst_operands = [Var u] \/
+      i.inst_opcode = PHI \/
+      is_sccp_foldable i.inst_opcode /\
+      (i.inst_opcode = ADD ==> i.inst_operands = [Var u; Lit 0w] \/
+                                i.inst_operands = [Lit 0w; Var u]) /\
+      (i.inst_opcode = SUB ==> i.inst_operands = [Var u; Lit 0w])) ==>
+     A v) /\
   fn_inst_wf fn0 /\
   (!i x. MEM i (fn_insts fn0) /\ (MEM (Var x) i.inst_operands \/ MEM x i.inst_outputs) ==> x IN V) /\
   ALL_DISTINCT (MAP FST (ao_compute_fn_iszero_targets fn0)) /\
@@ -2169,14 +2281,14 @@ Theorem m2v_ao_copy_visit[local]:
     (i.inst_opcode = ASSIGN /\ i.inst_operands = [Var u] \/
      i.inst_opcode = PHI \/ i.inst_opcode = ISZERO) /\
     (i.inst_opcode = ISZERO ==> u IN V) ==>
-    u IN V /\ (m2v_addr_member 4 fn0 ao u ==> m2v_addr_member 4 fn0 ao v)) /\
+    u IN V /\ (A u ==> A v)) /\
   (!i u. MEM i (fn_insts g) /\ is_comparator i.inst_opcode /\ i.inst_outputs = [u] ==> u IN V) ==>
   (!i u v. MEM i (fn_insts g') /\ i.inst_outputs = [v] /\ v IN V /\
     MEM (Var u) i.inst_operands /\
     (i.inst_opcode = ASSIGN /\ i.inst_operands = [Var u] \/
      i.inst_opcode = PHI \/ i.inst_opcode = ISZERO) /\
     (i.inst_opcode = ISZERO ==> u IN V) ==>
-    u IN V /\ (m2v_addr_member 4 fn0 ao u ==> m2v_addr_member 4 fn0 ao v)) /\
+    u IN V /\ (A u ==> A v)) /\
   (!i u. MEM i (fn_insts g') /\ is_comparator i.inst_opcode /\ i.inst_outputs = [u] ==> u IN V)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -2204,17 +2316,26 @@ Proof
      ALOOKUP (ao_compute_fn_iszero_targets fn0) key = SOME ch` by
     (simp[Abbr `live`,ao_live_targets_def] >> metis_tac[alookup_filter_distinct]) >>
   mp_tac (Q.INST [`g` |-> `g`,`id` |-> `id`,`chunk` |-> `out`,`src` |-> `src`,
-    `inst` |-> `inst`,`V` |-> `V`,`ao` |-> `ao`,`fn0` |-> `fn0`,
+    `inst` |-> `inst`,`V` |-> `V`,`A` |-> `A`,`fn0` |-> `fn0`,
     `s` |-> `s`,`next` |-> `t`,`fr` |-> `fr`,`live` |-> `live`,
     `dfg` |-> `dfg`,`ra` |-> `ra`,`lbl` |-> `lbl`,`idx` |-> `idx`]
     m2v_ao_copy_put) >> impl_tac >- (asm_rewrite_tac[] >> simp[Abbr `out`]) >>
   strip_tac >>
   mp_tac (Q.INST [`mid` |-> `ao_put id out g`,`after` |-> `g'`,
     `s` |-> `t`,`last` |-> `s'`,`chunk` |-> `out`,`V` |-> `V`,
-    `ao` |-> `ao`,`fn0` |-> `fn0`] m2v_ao_copy_flip) >> asm_rewrite_tac[]
+    `A` |-> `A`] m2v_ao_copy_flip) >> asm_rewrite_tac[]
 QED
 
 Theorem m2v_ao_copy_fold[local]:
+  (!i u v. MEM i (fn_insts fn0) /\ i.inst_outputs = [v] /\
+     MEM (Var u) i.inst_operands /\ A u /\
+     (i.inst_opcode = ASSIGN /\ i.inst_operands = [Var u] \/
+      i.inst_opcode = PHI \/
+      is_sccp_foldable i.inst_opcode /\
+      (i.inst_opcode = ADD ==> i.inst_operands = [Var u; Lit 0w] \/
+                                i.inst_operands = [Lit 0w; Var u]) /\
+      (i.inst_opcode = SUB ==> i.inst_operands = [Var u; Lit 0w])) ==>
+     A v) /\
   fn_inst_wf fn0 /\ ssa_form fn0 /\ fn_inst_ids_distinct fn0 /\
   EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts fn0) /\
   ir_supply_inst_ok s /\ V SUBSET set s.irs_used_vars /\
@@ -2223,7 +2344,7 @@ Theorem m2v_ao_copy_fold[local]:
   !i u v. MEM i (fn_insts g') /\ i.inst_outputs = [v] /\ v IN V /\
      (i.inst_opcode = ASSIGN /\ i.inst_operands = [Var u] \/
       i.inst_opcode = PHI /\ MEM (Var u) i.inst_operands) ==>
-     u IN V /\ (m2v_addr_member 4 fn0 ao u ==> m2v_addr_member 4 fn0 ao v)
+     u IN V /\ (A u ==> A v)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qabbrev_tac `Q = \(ps:(string # num # num) list) g t. ir_supply_inst_ok t /\ V SUBSET set t.irs_used_vars /\
@@ -2238,7 +2359,7 @@ Proof
       (i.inst_opcode = ASSIGN /\ i.inst_operands = [Var u] \/
        i.inst_opcode = PHI \/ i.inst_opcode = ISZERO) /\
       (i.inst_opcode = ISZERO ==> u IN V) ==>
-      u IN V /\ (m2v_addr_member 4 fn0 ao u ==> m2v_addr_member 4 fn0 ao v)) /\
+      u IN V /\ (A u ==> A v)) /\
     (!i u. MEM i (fn_insts g) /\ is_comparator i.inst_opcode /\ i.inst_outputs = [u] ==> u IN V)` >>
   `Q (ao_places fn0) fn0 s` by
     (qpat_assum `fn_inst_ids_distinct fn0` (assume_tac o REWRITE_RULE[ao_fn_inst_ids_distinct_alt]) >>
@@ -2248,11 +2369,9 @@ Proof
          conj_tac
          >- (qpat_assum `!i x. MEM i (fn_insts fn0) /\ _ ==> _`
                (mp_tac o Q.SPECL [`i`,`u`]) >> simp[]) >>
-         strip_tac >> qpat_x_assum `_ /\ _ \/ _ \/ _` strip_assume_tac
-         >- (irule (cj 2 m2v_addr_member_rules) >> qexistsl_tac [`i`,`u`] >> simp[])
-         >- (irule (cj 3 m2v_addr_member_rules) >> qexistsl_tac [`i`,`u`] >> simp[]) >>
-         irule (cj 4 m2v_addr_member_rules) >> simp[] >> qexistsl_tac [`i`,`u`] >>
-         simp[sccpDefsTheory.is_sccp_foldable_def]) >>
+         strip_tac >> qpat_x_assum `_ /\ _ \/ _ \/ _` strip_assume_tac >>
+         qpat_assum `!i u v. MEM i (fn_insts fn0) /\ _ ==> _`
+           (mp_tac o Q.SPECL [`i`,`u`,`v`]) >> simp[sccpDefsTheory.is_sccp_foldable_def]) >>
      rpt strip_tac >>
      qpat_assum `!i x. MEM i (fn_insts fn0) /\ _ ==> _`
        (mp_tac o Q.SPECL [`i`,`u`]) >> simp[]) >>
@@ -2296,7 +2415,8 @@ Proof
   mp_tac (Q.INST [`Q` |-> `Q`,`ra` |-> `ra`,`targets` |-> `ao_compute_fn_iszero_targets fn0`] ao_fold_ids) >>
   disch_then (qspecl_then [`ao_places fn0`,`fn0`,`s`,`g'`,`s'`] mp_tac) >>
   asm_rewrite_tac[] >> disch_then (mp_tac o cj 3) >>
-  simp[Abbr `Q`] >> strip_tac >> rpt gen_tac >>
+  qpat_assum `Abbrev (Q = _)` (fn th => REWRITE_TAC[REWRITE_RULE [markerTheory.Abbrev_def] th]) >>
+  BETA_TAC >> strip_tac >> rpt gen_tac >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qpat_assum `!i u v. MEM i (fn_insts g') /\ _ ==> _`
     (qspecl_then [`i`,`u`,`v`] mp_tac) >>
@@ -2344,18 +2464,25 @@ QED
 
 Theorem m2v_ao_offset_addr_back[local]:
   fn_insts fn0 = MAP ao_handle_offset_inst (fn_insts fn) ==>
-  !v. m2v_addr_member 4 fn0 ao v ==> m2v_addr_member 4 fn ao v
+  !v off. m2v_addr_at 4 fn0 ao v off ==> m2v_addr_at 4 fn ao v off
 Proof
-  strip_tac >> ho_match_mp_tac m2v_addr_member_ind >> rpt conj_tac >> rpt strip_tac
-  >- simp[m2v_addr_member_rules] >>
+  strip_tac >> ho_match_mp_tac m2v_addr_at_ind >> rpt conj_tac >> rpt strip_tac
+  >- simp[m2v_addr_at_rules] >>
   (`?src. MEM src (fn_insts fn) /\ i = ao_handle_offset_inst src` by
     (qpat_assum `fn_insts fn0 = _` (fn th =>
        qpat_assum `MEM i (fn_insts fn0)` (strip_assume_tac o REWRITE_RULE [th, MEM_MAP])) >>
      metis_tac[]) >>
-  `i = src` by metis_tac[m2v_ao_offset_foldable_unchanged] >> gvs[] )
-  >| [irule (cj 2 m2v_addr_member_rules) >> qexistsl_tac [`i`,`v`] >> simp[],
-      irule (cj 3 m2v_addr_member_rules) >> qexistsl_tac [`i`,`v`] >> simp[],
-      irule (cj 4 m2v_addr_member_rules) >> simp[] >> qexistsl_tac [`i`,`v`] >> simp[] >> metis_tac[]]
+  `i = src` by (qpat_assum `i = ao_handle_offset_inst src` (SUBST1_TAC) >>
+    irule m2v_ao_offset_foldable_unchanged >>
+    qpat_assum `i = ao_handle_offset_inst src` (SUBST1_TAC o SYM) >>
+    asm_simp_tac bool_ss [sccpDefsTheory.is_sccp_foldable_def]) >> gvs[] )
+  >- metis_tac[cj 2 m2v_addr_at_rules]
+  >- metis_tac[cj 3 m2v_addr_at_rules]
+  >- (irule (cj 4 m2v_addr_at_rules) >> simp[] >> qexistsl_tac [`i`,`v`] >> simp[])
+  >- (irule (cj 4 m2v_addr_at_rules) >> simp[] >> qexistsl_tac [`i`,`v`] >> simp[])
+  >- (irule (cj 5 m2v_addr_at_rules) >> simp[] >> qexistsl_tac [`i`,`v`] >> simp[])
+  >> irule (cj 6 m2v_addr_at_rules) >> simp[] >>
+  qexistsl_tac [`i`,`off`,`v`] >> simp[]
 QED
 
 Theorem m2v_ao_offset_var_covered[local]:
@@ -2443,19 +2570,29 @@ Proof
 QED
 
 Theorem m2v_ao_copy_final[local]:
+  A ao /\
+  (!i u v. MEM i (fn_insts fn0) /\ i.inst_outputs = [v] /\
+     MEM (Var u) i.inst_operands /\ A u /\
+     (i.inst_opcode = ASSIGN /\ i.inst_operands = [Var u] \/
+      i.inst_opcode = PHI \/
+      is_sccp_foldable i.inst_opcode /\
+      (i.inst_opcode = ADD ==> i.inst_operands = [Var u; Lit 0w] \/
+                                i.inst_operands = [Lit 0w; Var u]) /\
+      (i.inst_opcode = SUB ==> i.inst_operands = [Var u; Lit 0w])) ==>
+     A v) /\
   fn_inst_wf fn0 /\ ssa_form fn0 /\ fn_inst_ids_distinct fn0 /\
   EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts fn0) /\
   ir_supply_inst_ok s /\ V SUBSET set s.irs_used_vars /\
   (!i x. MEM i (fn_insts fn0) /\ (MEM (Var x) i.inst_operands \/ MEM x i.inst_outputs) ==> x IN V) /\
   FOLDL (ao_visit ra (ao_compute_fn_iszero_targets fn0)) (fn0,s) (ao_places fn0) = (g,s') ==>
-  !v. m2v_addr_member 5 (ao_post_flip_cmp_function g) ao v ==> v IN V ==> m2v_addr_member 4 fn0 ao v
+  !v. m2v_addr_member 5 (ao_post_flip_cmp_function g) ao v ==> v IN V ==> A v
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   mp_tac (Q.INST [`fn0` |-> `fn0`,`s` |-> `s`,`s'` |-> `s'`,`g'` |-> `g`,
-    `ra` |-> `ra`,`V` |-> `V`,`ao` |-> `ao`] m2v_ao_copy_fold) >>
+    `ra` |-> `ra`,`V` |-> `V`,`A` |-> `A`] m2v_ao_copy_fold) >>
   asm_rewrite_tac[] >> strip_tac >>
   match_mp_tac (Q.INST [`g` |-> `ao_post_flip_cmp_function g`,`V` |-> `V`,
-    `fn0` |-> `fn0`,`ao` |-> `ao`] m2v_ao_final_addr_back) >>
+    `A` |-> `A`] m2v_ao_final_addr_back) >> asm_rewrite_tac[] >>
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   `~is_comparator i.inst_opcode` by
     (qpat_assum `i.inst_opcode = ASSIGN /\ _ \/ _` strip_assume_tac >> simp[is_comparator_def]) >>
@@ -2588,16 +2725,34 @@ Theorem m2v_ao_memory_head_fold[local]:
   FOLDL (ao_visit ra (ao_compute_fn_iszero_targets fn0)) (fn0,s) (ao_places fn0) = (g',s') ==>
   !j. MEM j (fn_insts (ao_post_flip_cmp_function g')) /\ MEM j.inst_opcode [ALLOCA;MLOAD;MSTORE;RETURN] ==>
     ?i. MEM i (fn_insts fn0) /\ i.inst_id = j.inst_id /\ i.inst_opcode = j.inst_opcode /\
-      (!ao v rest. j.inst_operands = Var v::rest /\ m2v_addr_member 4 fn0 ao v ==>
+      (!A v rest. (!i u v. MEM i (fn_insts fn0) /\ i.inst_outputs = [v] /\
+     MEM (Var u) i.inst_operands /\ A u /\
+     (i.inst_opcode = ASSIGN /\ i.inst_operands = [Var u] \/
+      i.inst_opcode = PHI \/
+      is_sccp_foldable i.inst_opcode /\
+      (i.inst_opcode = ADD ==> i.inst_operands = [Var u; Lit 0w] \/
+                                i.inst_operands = [Lit 0w; Var u]) /\
+      (i.inst_opcode = SUB ==> i.inst_operands = [Var u; Lit 0w])) ==>
+     A v) /\
+        j.inst_operands = Var v::rest /\ A v ==>
         ?u rest0. i.inst_operands = Var u::rest0 /\ LENGTH rest0 = LENGTH rest /\
-          m2v_addr_member 4 fn0 ao u)
+          A u)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   mp_tac (BETA_RULE (Q.INST [`P` |-> `\j. ?i. MEM i (fn_insts fn0) /\
     i.inst_id = j.inst_id /\ i.inst_opcode = j.inst_opcode /\
-    (!ao v rest. j.inst_operands = Var v::rest /\ m2v_addr_member 4 fn0 ao v ==>
+    (!A v rest. (!i u v. MEM i (fn_insts fn0) /\ i.inst_outputs = [v] /\
+     MEM (Var u) i.inst_operands /\ A u /\
+     (i.inst_opcode = ASSIGN /\ i.inst_operands = [Var u] \/
+      i.inst_opcode = PHI \/
+      is_sccp_foldable i.inst_opcode /\
+      (i.inst_opcode = ADD ==> i.inst_operands = [Var u; Lit 0w] \/
+                                i.inst_operands = [Lit 0w; Var u]) /\
+      (i.inst_opcode = SUB ==> i.inst_operands = [Var u; Lit 0w])) ==>
+     A v) /\
+        j.inst_operands = Var v::rest /\ A v ==>
       ?u rest0. i.inst_operands = Var u::rest0 /\ LENGTH rest0 = LENGTH rest /\
-        m2v_addr_member 4 fn0 ao u)`] m2v_ao_memory_fold)) >>
+        A u)`] m2v_ao_memory_fold)) >>
   asm_rewrite_tac[] >> impl_tac >- (conj_tac
   >- (rpt strip_tac >> qexists_tac `i` >> simp[] >> metis_tac[]) >>
   rpt gen_tac >> disch_then (CONJUNCTS_THEN2 strip_assume_tac assume_tac) >>
@@ -2608,12 +2763,14 @@ Proof
     (simp[Abbr `live`,ao_live_targets_def] >> metis_tac[alookup_filter_distinct,ao_compute_fn_iszero_targets_distinct]) >>
   Cases_on `i.inst_operands` >> fs[ao_resolve_iszero_inst_def] >>
   drule_all m2v_ao_resolved_addr >> strip_tac >> gvs[] >>
-  qpat_assum `!ao v rest. _ ==> _` drule_all >> simp[]) >>
+  (qpat_assum `!A. _ ==> ?u rest0. _` (qspec_then `A` mp_tac) >>
+   impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >> disch_then ACCEPT_TAC)) >>
   disch_then assume_tac >> gen_tac >> strip_tac >>
   `~is_comparator j.inst_opcode` by
     (qpat_x_assum `MEM j.inst_opcode _` (strip_assume_tac o SIMP_RULE (srw_ss()) []) >> simp[is_comparator_def]) >>
   `MEM j (fn_insts g')` by metis_tac[m2v_ao_postflip_noncomparator] >>
-  metis_tac[]
+  qpat_assum `!j. MEM j (fn_insts g') /\ _ ==> _` (qspec_then `j` mp_tac) >>
+  impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >> disch_then ACCEPT_TAC
 QED
 
 Theorem m2v_ao_no_iszero_target[local]:
@@ -2744,16 +2901,70 @@ Proof
   metis_tac[]
 QED
 
-Theorem m2v_ao_memory_addr_back[local]:
+Theorem m2v_addr_at_member_late:
+  5 <= k ==> (m2v_addr_at k fn ao v off <=> m2v_addr_member k fn ao v /\ off = 0w)
+Proof
+  strip_tac >>
+  `!v off. m2v_addr_at k fn ao v off ==>
+           m2v_addr_member k fn ao v /\ off = 0w` by
+    (ho_match_mp_tac m2v_addr_at_ind >> rpt conj_tac >> rpt strip_tac >> gvs[]
+     >- simp[m2v_addr_member_rules]
+     >- metis_tac[cj 2 m2v_addr_member_rules]
+     >- metis_tac[cj 3 m2v_addr_member_rules]) >>
+  `!v. m2v_addr_member k fn ao v ==> m2v_addr_at k fn ao v 0w` by
+    (ho_match_mp_tac m2v_addr_member_ind >> rpt conj_tac >> rpt strip_tac
+     >- simp[m2v_addr_at_rules]
+     >- metis_tac[cj 2 m2v_addr_at_rules]
+     >- metis_tac[cj 3 m2v_addr_at_rules]
+     >> decide_tac) >>
+  metis_tac[]
+QED
+
+Triviality m2v_addr_at_implies_member:
+  !v off. m2v_addr_at k fn ao v off ==> m2v_addr_member k fn ao v
+Proof
+  ho_match_mp_tac m2v_addr_at_ind >> rpt conj_tac >> rpt strip_tac
+  >- simp[m2v_addr_member_rules]
+  >- metis_tac[cj 2 m2v_addr_member_rules]
+  >- metis_tac[cj 3 m2v_addr_member_rules]
+  >> irule (cj 4 m2v_addr_member_rules) >> asm_simp_tac bool_ss [] >>
+  qexistsl_tac [`i`,`v`] >> asm_simp_tac (srw_ss()) [sccpDefsTheory.is_sccp_foldable_def] >>
+  metis_tac[MEM]
+QED
+
+Triviality m2v_ao_zero_closed:
+  !i u v. MEM i (fn_insts fn0) /\ i.inst_outputs = [v] /\
+     MEM (Var u) i.inst_operands /\ m2v_addr_at 4 fn0 ao u 0w /\
+     (i.inst_opcode = ASSIGN /\ i.inst_operands = [Var u] \/
+      i.inst_opcode = PHI \/
+      is_sccp_foldable i.inst_opcode /\
+      (i.inst_opcode = ADD ==> i.inst_operands = [Var u; Lit 0w] \/
+                                i.inst_operands = [Lit 0w; Var u]) /\
+      (i.inst_opcode = SUB ==> i.inst_operands = [Var u; Lit 0w])) ==>
+     m2v_addr_at 4 fn0 ao v 0w
+Proof
+  rpt gen_tac >> strip_tac >> gvs[]
+  >- metis_tac[cj 2 m2v_addr_at_rules]
+  >- metis_tac[cj 3 m2v_addr_at_rules] >>
+  Cases_on `i.inst_opcode = ADD`
+  >- (`m2v_addr_at 4 fn0 ao v (0w + 0w)` suffices_by simp[wordsTheory.WORD_ADD_0] >>
+      irule (cj 4 m2v_addr_at_rules) >> simp[] >> qexistsl_tac [`i`,`u`] >> simp[]) >>
+  Cases_on `i.inst_opcode = SUB`
+  >- (`m2v_addr_at 4 fn0 ao v (0w - 0w)` suffices_by simp[wordsTheory.WORD_SUB_REFL] >>
+      irule (cj 5 m2v_addr_at_rules) >> simp[] >> qexistsl_tac [`i`,`u`] >> simp[]) >>
+  irule (cj 6 m2v_addr_at_rules) >> simp[] >> qexistsl_tac [`i`,`0w`,`u`] >> simp[]
+QED
+
+Theorem m2v_ao_memory_addr_at_back[local]:
   wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
   EVERY o2_label_positions_ok (fn_insts fn) /\ ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
   ao_transform_function_supply s fn = (fn',s') /\
   MEM out (fn_insts fn') /\ MEM out.inst_opcode [ALLOCA;MSTORE;MLOAD;RETURN] ==>
   ?i. MEM i (fn_insts fn) /\ i.inst_id = out.inst_id /\ i.inst_opcode = out.inst_opcode /\
     (out.inst_opcode = ALLOCA /\ out.inst_operands = [Lit (32w:bytes32)] ==> i = out) /\
-    (!ao v rest. out.inst_operands = Var v :: rest /\ m2v_addr_member 5 fn' ao v ==>
+    (!ao v rest. out.inst_operands = Var v :: rest /\ m2v_addr_at 5 fn' ao v 0w ==>
        ?u rest0. i.inst_operands = Var u :: rest0 /\ LENGTH rest0 = LENGTH rest /\
-         m2v_addr_member 4 fn ao u)
+         m2v_addr_at 4 fn ao u 0w)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all m2v_ao_phase_bridge >>
@@ -2785,14 +2996,66 @@ Proof
       qexists_tac `fn0` >> asm_rewrite_tac[]) >>
   rpt gen_tac >> strip_tac >>
   `v IN set s.irs_used_vars` by metis_tac[MEM] >>
-  `m2v_addr_member 4 fn0 ao v` by
+  `m2v_addr_at 4 fn0 ao v 0w` by
     (mp_tac (Q.INST [`V` |-> `set (s:ir_supply).irs_used_vars`,`fn0` |-> `fn0`,
-      `g` |-> `mid`,`ra` |-> `range_analyze fn`] m2v_ao_copy_final) >>
-     impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[]]) >>
-     disch_then (qspec_then `v` mp_tac) >> asm_simp_tac (srw_ss()) []) >>
-  qpat_assum `!ao v rest. out.inst_operands = _ /\ _ ==> _` drule_all >>
+      `g` |-> `mid`,`ra` |-> `range_analyze fn`,
+      `A` |-> `\u. m2v_addr_at 4 fn0 ao u 0w`] m2v_ao_copy_final) >>
+     BETA_TAC >> impl_tac >- (asm_rewrite_tac[pred_setTheory.SUBSET_REFL] >>
+       conj_tac >- MATCH_ACCEPT_TAC (cj 1 m2v_addr_at_rules) >>
+       ASSUM_LIST (fn ths => ACCEPT_TAC (REWRITE_RULE ths (Q.INST [`fn0` |-> `fn0`,`ao` |-> `ao`] m2v_ao_zero_closed)))) >>
+     disch_then (qspec_then `v` mp_tac) >>
+     qpat_assum `m2v_addr_at 5 _ ao v 0w` (assume_tac o SIMP_RULE (srw_ss()) [m2v_addr_at_member_late]) >>
+     asm_rewrite_tac[]) >>
+  qpat_assum `!A v rest. _ ==> _`
+    (mp_tac o Q.SPECL [`\u. m2v_addr_at 4 fn0 ao u 0w`,`v`,`rest`]) >>
+  BETA_TAC >> impl_tac >- (asm_rewrite_tac[] >> ASSUM_LIST (fn ths => ACCEPT_TAC (REWRITE_RULE ths (Q.INST [`fn0` |-> `fn0`,`ao` |-> `ao`] m2v_ao_zero_closed)))) >>
   strip_tac >> qexistsl_tac [`u`,`rest0`] >> asm_rewrite_tac[] >>
   metis_tac[m2v_ao_offset_addr_back]
+QED
+
+Theorem m2v_ao_return_literal_tail[local]:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
+  EVERY o2_label_positions_ok (fn_insts fn) /\ ir_supply_covers_fn s fn /\
+  ao_transform_function_supply s fn = (fn',s') /\
+  MEM i (fn_insts fn) /\ i.inst_opcode = RETURN /\ i.inst_operands = [op; Lit n] /\
+  MEM out (fn_insts fn') /\ out.inst_id = i.inst_id /\ out.inst_opcode = RETURN ==>
+  ?op'. out.inst_operands = [op'; Lit n]
+Proof
+  strip_tac >> drule_all m2v_ao_phase_bridge >>
+  disch_then (qx_choosel_then [`fn0`,`mid`] strip_assume_tac) >>
+  `ao_handle_offset_inst i = i` by simp[m2v_ao_offset_memory] >>
+  `MEM i (fn_insts fn0)` by metis_tac[MEM_MAP] >>
+  `~is_comparator out.inst_opcode` by simp[is_comparator_def] >>
+  `MEM out (fn_insts mid)` by metis_tac[m2v_ao_postflip_noncomparator] >>
+  `EVERY inst_wf (fn_insts fn0)` by metis_tac[fn_inst_wf_def,EVERY_MEM,mssa_mem_fn_insts] >>
+  mp_tac (BETA_RULE (Q.INST [`fn0` |-> `fn0`,`g'` |-> `mid`,
+    `ra` |-> `range_analyze fn`, `P` |-> `\j. !i op n.
+    MEM i (fn_insts fn0) /\ i.inst_id = j.inst_id /\ i.inst_operands = [op; Lit n] ==>
+    ?op'. j.inst_operands = [op'; Lit n]`] m2v_ao_memory_fold)) >>
+  impl_tac >- (asm_rewrite_tac[] >> conj_tac
+    >- (rpt strip_tac >> metis_tac[ao_fn_inst_id_injective]) >>
+    rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
+    fs[ao_resolve_iszero_inst_fields] >>
+    `?op'. i'.inst_operands = [op'; Lit n']` by metis_tac[] >>
+    simp[ao_resolve_iszero_inst_def,ao_resolve_iszero_op_def]) >>
+  disch_then (qspec_then `out` mp_tac) >> simp[] >> metis_tac[]
+QED
+
+Theorem m2v_ao_memory_addr_back[local]:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
+  EVERY o2_label_positions_ok (fn_insts fn) /\ ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
+  ao_transform_function_supply s fn = (fn',s') /\
+  MEM out (fn_insts fn') /\ MEM out.inst_opcode [ALLOCA;MSTORE;MLOAD;RETURN] ==>
+  ?i. MEM i (fn_insts fn) /\ i.inst_id = out.inst_id /\ i.inst_opcode = out.inst_opcode /\
+    (out.inst_opcode = ALLOCA /\ out.inst_operands = [Lit (32w:bytes32)] ==> i = out) /\
+    (!ao v rest. out.inst_operands = Var v :: rest /\ m2v_addr_member 5 fn' ao v ==>
+       ?u rest0. i.inst_operands = Var u :: rest0 /\ LENGTH rest0 = LENGTH rest /\
+         m2v_addr_member 4 fn ao u)
+Proof
+  strip_tac >> drule_all m2v_ao_memory_addr_at_back >> strip_tac >>
+  qexists_tac `i` >> asm_rewrite_tac[] >> rpt strip_tac >>
+  `m2v_addr_at 5 fn' ao v 0w` by simp[m2v_addr_at_member_late] >>
+  metis_tac[m2v_addr_at_implies_member]
 QED
 
 Theorem m2v_ao_flip_safe_forward[local]:
@@ -7196,25 +7459,6 @@ Proof
   simp[] >> metis_tac[]
 QED
 
-Theorem m2v_addr_at_member_late:
-  5 <= k ==> (m2v_addr_at k fn ao v off <=> m2v_addr_member k fn ao v /\ off = 0w)
-Proof
-  strip_tac >>
-  `!v off. m2v_addr_at k fn ao v off ==>
-           m2v_addr_member k fn ao v /\ off = 0w` by
-    (ho_match_mp_tac m2v_addr_at_ind >> rpt conj_tac >> rpt strip_tac >> gvs[]
-     >- simp[m2v_addr_member_rules]
-     >- metis_tac[cj 2 m2v_addr_member_rules]
-     >- metis_tac[cj 3 m2v_addr_member_rules]) >>
-  `!v. m2v_addr_member k fn ao v ==> m2v_addr_at k fn ao v 0w` by
-    (ho_match_mp_tac m2v_addr_member_ind >> rpt conj_tac >> rpt strip_tac
-     >- simp[m2v_addr_at_rules]
-     >- metis_tac[cj 2 m2v_addr_at_rules]
-     >- metis_tac[cj 3 m2v_addr_at_rules]
-     >> decide_tac) >>
-  metis_tac[]
-QED
-
 Triviality m2v_return_size_map_operands:
   (!x v. (m x = Var v) <=> x = Var v) /\
   (!n. m (Lit n) = Lit n) /\
@@ -7298,6 +7542,29 @@ Proof
   mp_tac (Q.INST [`bb` |-> `src`, `i` |-> `EL n src.bb_instructions`, `ni` |-> `ni`, `n` |-> `n`,
       `vals` |-> `(df_at sccp_bottom (sccp_df_analyze f) src.bb_label n).sl_vals`] m2v_sccp_inst_form) >>
   simp[] >> strip_tac >> gvs[mk_nop_inst_def] >> metis_tac[]
+QED
+
+Theorem m2v_return_size_line_algebraic_opt_carry:
+  !s fn fn' s'.
+    wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
+    EVERY o2_label_positions_ok (fn_insts fn) /\
+    ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
+    ao_transform_function_supply s fn = (fn',s') /\
+    m2v_return_size_line 4 fn ==>
+    m2v_return_size_line 5 fn'
+Proof
+  rpt gen_tac >> strip_tac >>
+  fs[m2v_return_size_line_def] >> rpt gen_tac >> strip_tac >>
+  `MEM a (fn_insts fn)` by
+    (mp_tac (Q.INST [`out` |-> `a`] m2v_ao_memory_addr_at_back) >>
+     simp[] >> metis_tac[]) >>
+  mp_tac (Q.INST [`out` |-> `inst`] m2v_ao_memory_addr_at_back) >>
+  simp[] >> disch_then (qx_choose_then `i` strip_assume_tac) >>
+  `?u rs. i.inst_operands = Var u :: rs /\ m2v_addr_at 4 fn ao u 0w` by metis_tac[] >>
+  `?n. rs = [Lit n] /\ w2n n <= 32` by metis_tac[] >>
+  gvs[] >>
+  mp_tac (Q.INST [`out` |-> `inst`, `op` |-> `Var u`] m2v_ao_return_literal_tail) >>
+  simp[] >> metis_tac[]
 QED
 
 Theorem m2v_return_size_line_sccp_carry:

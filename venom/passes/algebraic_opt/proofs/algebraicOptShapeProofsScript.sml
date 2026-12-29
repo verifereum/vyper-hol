@@ -1082,7 +1082,7 @@ Proof
   gvs[ao_flip_inst_labels] >> metis_tac[SUBSET_TRANS]
 QED
 
-Theorem ao_residual_operand_order[local]:
+Theorem ao_residual_operand_order:
   ~MEM inst.inst_opcode [ADD; MUL; AND; OR; XOR; EQ; GT; LT; SGT; SLT] ==>
   ao_pre_flip_inst inst = inst /\ ao_post_flip_inst inst = inst
 Proof
