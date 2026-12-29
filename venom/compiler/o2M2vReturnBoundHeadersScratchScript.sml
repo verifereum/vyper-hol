@@ -4,6 +4,9 @@ Ancestors
   vyperValue list arithmetic
   exprSimAbiEncodePlanTranslation abiEncoderProps abiTupleValueEncoding
   retAbiPlanProps sourceAbiShape abiCallerTupleLayout vyperTypeSystem
+  compileUnit compileVyper linkedReturnAbiLayout
+
+val _ = Parse.hide "body";
 
 Theorem dynamic_return_abi_list_lower[local]:
   !ts. vyper_any_dynamic tenv ts /\
@@ -107,4 +110,108 @@ Proof
       gvs[]) >>
   drule_all (cj 1 vyper_to_abi_static_length) >> strip_tac >>
   drule_all abi_caller_static_memory >> strip_tac >> metis_tac[]
+QED
+
+Theorem runtime_return_environment_fields[local]:
+  start_env.ce_max_return_size = 0 /\
+  ce = (update_cenv_nonreentrant
+        (if ret = NoneT then start_env else update_cenv_ret_abi start_env ret)
+        nr key ut iv with ce_target := target) ==>
+  (ret = NoneT ==> ce.ce_max_return_size = 0) /\
+  (ret <> NoneT ==>
+     ce.ce_max_return_size = (update_cenv_ret_abi ce ret).ce_max_return_size /\
+     ce.ce_ret_enc_info = (update_cenv_ret_abi ce ret).ce_ret_enc_info)
+Proof
+  strip_tac >> Cases_on `ret = NoneT`
+  >- gvs[update_cenv_nonreentrant_def] >>
+  `ce.ce_struct_fields = start_env.ce_struct_fields` by
+    fs[update_cenv_nonreentrant_def, update_cenv_ret_abi_def] >>
+  `(update_cenv_ret_abi start_env ret).ce_max_return_size =
+       (update_cenv_ret_abi ce ret).ce_max_return_size /\
+     (update_cenv_ret_abi start_env ret).ce_ret_enc_info =
+       (update_cenv_ret_abi ce ret).ce_ret_enc_info` by
+    (qpat_x_assum `ce = _` kall_tac >> simp[return_source_abi_fields] >>
+     rpt strip_tac >> irule type_to_abi_enc_info_struct_fields >> simp[]) >>
+  gvs[update_cenv_nonreentrant_def]
+QED
+
+Theorem o2_runtime_package_return_tie:
+  (!mods exps rp unit exts ints fb ctor imp_ctors
+    src mut nr rr name args dflts ret fbody
+    lbl cenv pos_args min_cds is_payable nr' nkey ut iv body rt.
+     lower_vyper_runtime_unit_mods mods exps rp = SOME unit /\
+     classify_functions_unit mods exps = (exts,ints,fb,ctor,imp_ctors) /\
+     MEM (src,(mut,nr,rr,name,args,dflts,ret,fbody)) exts /\
+     set_external_package_target rp.rpol_target
+       (package_external_fn_unit mods T (K global_nonreentrant_slot)
+         (src,(mut,nr,rr,name,args,dflts,ret,fbody))) =
+       (lbl,cenv,pos_args,min_cds,is_payable,nr',nkey,ut,iv,body,rt) ==>
+     (stmts_valued_return body /\ ~cenv.ce_raw_return /\ ~is_word_type ret ==>
+        cenv.ce_max_return_size < 2 ** 64) /\
+     (ret = NoneT ==> cenv.ce_max_return_size = 0) /\
+     (ret <> NoneT ==>
+        cenv.ce_max_return_size = (update_cenv_ret_abi cenv ret).ce_max_return_size /\
+        cenv.ce_ret_enc_info = (update_cenv_ret_abi cenv ret).ce_ret_enc_info) /\
+     (!common entries specs offset.
+        package_external_group_unit mods rp.rpol_target T
+          (K global_nonreentrant_slot)
+          (src,(mut,nr,rr,name,args,dflts,ret,fbody)) =
+          ExternalDefaults common entries specs offset ==>
+        common.ec_env = cenv)) /\
+  (!mods exps rp unit exts ints fb ctor imp_ctors
+    src mut nr rr name args dflts ret fbody
+    cenv is_payable nr' nkey ut iv body rt.
+     lower_vyper_runtime_unit_mods mods exps rp = SOME unit /\
+     classify_functions_unit mods exps = (exts,ints,fb,ctor,imp_ctors) /\
+     fb = SOME (src,(mut,nr,rr,name,args,dflts,ret,fbody)) /\
+     set_fallback_package_target rp.rpol_target
+       (package_fallback_fn_unit mods T (K global_nonreentrant_slot)
+         (SOME (src,(mut,nr,rr,name,args,dflts,ret,fbody)))) =
+       SOME (cenv,is_payable,nr',nkey,ut,iv,body,rt) ==>
+     (stmts_valued_return body /\ ~cenv.ce_raw_return /\ ~is_word_type ret ==>
+        cenv.ce_max_return_size < 2 ** 64) /\
+     (ret = NoneT ==> cenv.ce_max_return_size = 0) /\
+     (ret <> NoneT ==>
+        cenv.ce_max_return_size = (update_cenv_ret_abi cenv ret).ce_max_return_size /\
+        cenv.ce_ret_enc_info = (update_cenv_ret_abi cenv ret).ce_ret_enc_info))
+Proof
+  conj_tac >> rpt gen_tac >> strip_tac >>
+  qabbrev_tac `start_env =
+    build_compile_env_unit mods src External mut name args ret fbody T
+      with ce_raw_return := rr` >>
+  `start_env.ce_max_return_size = 0` by
+    simp[Abbr `start_env`, build_compile_env_unit_def, pairTheory.ELIM_UNCURRY]
+  >| [(`!common entries specs offset.
+          package_external_group_unit mods rp.rpol_target T
+            (K global_nonreentrant_slot)
+            (src,(mut,nr,rr,name,args,dflts,ret,fbody)) =
+            ExternalDefaults common entries specs offset ==>
+          common.ec_env = cenv` by
+        (Cases_on `NULL dflts` >> fs[package_external_group_unit_def]) >>
+      asm_rewrite_tac[] >>
+      `external_return_buffer_ok
+         (lbl,cenv,pos_args,min_cds,is_payable,nr',nkey,ut,iv,body,rt)` by
+        (qpat_x_assum `lower_vyper_runtime_unit_mods _ _ _ = _` mp_tac >>
+         simp[lower_vyper_runtime_unit_mods_def, AllCaseEqs(),
+              EVERY_MEM, MEM_MAP, PULL_EXISTS] >> metis_tac[]) >>
+      `cenv = (update_cenv_nonreentrant
+          (if ret = NoneT then start_env else update_cenv_ret_abi start_env ret)
+          nr global_nonreentrant_slot T (mut = View)
+            with ce_target := rp.rpol_target) /\
+        rt = (if ret = NoneT then NONE else SOME ret)` by
+        (Cases_on `ret = NoneT` >>
+         gvs[package_external_fn_unit_def, set_external_package_target_def, Abbr `start_env`])),
+      (`external_return_buffer_ok
+         ("",cenv,([] : num list),0n,is_payable,nr',nkey,ut,iv,body,rt)` by
+        (qpat_x_assum `lower_vyper_runtime_unit_mods _ _ _ = _` mp_tac >>
+         simp[lower_vyper_runtime_unit_mods_def, AllCaseEqs()]) >>
+      `cenv = (update_cenv_nonreentrant
+          (if ret = NoneT then start_env else update_cenv_ret_abi start_env ret)
+          nr global_nonreentrant_slot T (mut = View)
+            with ce_target := rp.rpol_target) /\
+        rt = (if ret = NoneT then NONE else SOME ret)` by
+        (Cases_on `ret = NoneT` >>
+         gvs[package_fallback_fn_unit_def, set_fallback_package_target_def, Abbr `start_env`]))] >>
+  drule_all runtime_return_environment_fields >> strip_tac >>
+  Cases_on `ret = NoneT` >> fs[external_return_buffer_ok_def, return_buffer_ok_def]
 QED
