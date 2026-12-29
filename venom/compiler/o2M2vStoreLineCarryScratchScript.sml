@@ -7375,7 +7375,9 @@ Theorem m2v_sccp_step_function:
   fn_pass_step rp (CFP_Simple VP_SCCP) observed s fn out ==>
   sccp_function fn = SOME out.fpo_function
 Proof
-  cheat
+  simp[fn_pass_step_def, venomPassDispatcherTheory.execute_configured_fn_pass_def,
+       AllCaseEqs(), venomPassDispatcherTheory.fn_pass_output_def] >>
+  rpt strip_tac >> gvs[]
 QED
 
 Definition m2v_fn_row_no_djmp_def:
