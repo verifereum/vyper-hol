@@ -8,6 +8,8 @@ Ancestors
   loweringInvokeIndex externalReturnSupport linkedGroupedDefaultSource
   defaultDispatchModsGetter vyperImportRefsProps vyperTypeContract alist
   runtimePeakScopedSuppliersScratch[qualified]
+  o2LoweredReturnBoundDefsScratch linkedStructFields linkedStructMemorySize
+  placeRelayoutSemantic vyperTypeContractContext words finite_map
 
 val _ = Parse.hide "body";
 
@@ -274,4 +276,184 @@ Proof
            update_cenv_nonreentrant_def, update_cenv_ret_abi_def,
            build_compile_env_unit_def, pairTheory.ELIM_UNCURRY] >> strip_tac >> gvs[]) >>
   metis_tac[runtimePeakScopedSuppliersScratchTheory.linked_group_common_fields]
+QED
+
+Theorem return_layout_copy_at_32[local]:
+  assignable_type tenv ty /\
+  sfields_tenv_consistent ce.ce_struct_fields tenv /\
+  (!t v. evaluate_type tenv t = SOME v ==>
+     type_memory_bytes ce t = type_memory_size v) /\
+  (update_cenv_ret_abi ce ty).ce_max_return_size < 2 ** 64 /\
+  n2w (update_cenv_ret_abi ce ty).ce_max_return_size = (32w:bytes32) ==>
+  (update_cenv_ret_abi ce ty).ce_ret_enc_info =
+    AbiCopy (update_cenv_ret_abi ce ty).ce_max_return_size
+Proof
+  strip_tac >> Cases_on `is_abi_dynamic ce.ce_struct_fields ty`
+  >- (`?tv. evaluate_type tenv ty = SOME tv` by
+        metis_tac[assignable_type_well_formed, well_formed_type_def, optionTheory.IS_SOME_EXISTS] >>
+      drule_all o2_dynamic_return_buffer_bound >> strip_tac >>
+      qabbrev_tac `ret_max_bound = (update_cenv_ret_abi ce ty).ce_max_return_size` >>
+      `ret_max_bound < dimword (:256)` by
+        (irule arithmeticTheory.LESS_TRANS >> qexists_tac `2 ** 64` >>
+         simp[wordsTheory.dimword_def]) >>
+      `32 < dimword (:256)` by simp[wordsTheory.dimword_def] >>
+      qpat_x_assum `n2w ret_max_bound = (32w:bytes32)` mp_tac >>
+      simp[wordsTheory.n2w_11, arithmeticTheory.LESS_MOD] >> decide_tac) >>
+  drule_all o2_static_encoder_copy_length >> strip_tac >>
+  simp[return_source_abi_fields]
+QED
+
+Theorem runtime_cenv_return_bound[local]:
+  contract_namespaces_ok F mods /\
+  ce.ce_struct_fields = make_struct_fields_map_mods mods /\
+  assignable_type (type_env_all_modules mods) ty /\
+  (~ce.ce_raw_return /\ ~is_word_type ty ==> ce.ce_max_return_size < 2 ** 64) /\
+  ce.ce_max_return_size = (update_cenv_ret_abi ce ty).ce_max_return_size /\
+  ce.ce_ret_enc_info = (update_cenv_ret_abi ce ty).ce_ret_enc_info ==>
+  cenv_return_bound_ok ce ty
+Proof
+  strip_tac >>
+  `sfields_tenv_consistent ce.ce_struct_fields (type_env_all_modules mods)` by
+    metis_tac[make_struct_fields_map_mods_consistent] >>
+  `!t v. evaluate_type (type_env_all_modules mods) t = SOME v ==>
+      type_memory_bytes ce t = type_memory_size v` by
+    metis_tac[make_struct_fields_map_mods_memory_size, SUBMAP_REFL] >>
+  PURE_REWRITE_TAC [cenv_return_bound_ok_def] >> rpt strip_tac
+  >- (gvs[] >>
+      match_mp_tac (Q.INST [`tenv` |-> `type_env_all_modules mods`] return_layout_copy_at_32) >>
+      simp[]) >>
+  `assignable_type (type_env_all_modules mods) src` by
+    metis_tac[cj 1 arg_type_fits_source_well_formed, cj 1 arg_type_fits_source_assignable,
+      assignable_type_well_formed] >>
+  `(update_cenv_ret_abi ce src).ce_max_return_size <=
+      (update_cenv_ret_abi ce ty).ce_max_return_size` by
+    (irule return_abi_size_fits >> simp[]) >>
+  `(update_cenv_ret_abi ce src).ce_max_return_size < 2 ** 64` by
+    (irule arithmeticTheory.LESS_EQ_LESS_TRANS >>
+     qexists_tac `(update_cenv_ret_abi ce ty).ce_max_return_size` >> metis_tac[]) >>
+  gvs[] >>
+  match_mp_tac (Q.INST [`tenv` |-> `type_env_all_modules mods`] return_layout_copy_at_32) >>
+  simp[]
+QED
+
+Overload body_return_ok[local] = ``\cenv stmts ret.
+  stmts_valued_return stmts ==>
+  cenv_return_bound_ok cenv (case ret of SOME t => t | NONE => BaseT BoolT)``
+
+Overload package_return_ok[local] = ``\(lbl:string,cenv,pos_args:(string # bool # bool # num # abi_dec_info) list,
+    min_cds:num,is_payable:bool,nr:bool,nkey:num,ut:bool,iv:bool,stmts,ret).
+  body_return_ok cenv stmts ret``
+
+Overload fallback_return_ok[local] = ``\fb.
+  case fb of
+    NONE => T
+  | SOME (cenv,is_payable:bool,nr:bool,nkey:num,ut:bool,iv:bool,stmts,ret) =>
+      body_return_ok cenv stmts ret``
+
+Overload common_return_ok[local] = ``\common.
+  body_return_ok common.ec_env common.ec_body common.ec_return``
+
+Overload group_return_ok[local] = ``\g.
+  case g of
+    ExternalSingle sel package => package_return_ok package
+  | ExternalDefaults common entries specs offset => common_return_ok common``
+
+Theorem runtime_package_body_bound[local]:
+  contract_namespaces_ok F mods /\
+  ce.ce_struct_fields = make_struct_fields_map_mods mods /\
+  (ty = NoneT \/ assignable_type (type_env_all_modules mods) ty) /\
+  (ret = if ty = NoneT then NONE else SOME ty) /\
+  (stmts_valued_return stmts /\ ~ce.ce_raw_return /\ ~is_word_type ty ==>
+     ce.ce_max_return_size < 2 ** 64) /\
+  (ty <> NoneT ==>
+     ce.ce_max_return_size = (update_cenv_ret_abi ce ty).ce_max_return_size /\
+     ce.ce_ret_enc_info = (update_cenv_ret_abi ce ty).ce_ret_enc_info) ==>
+  body_return_ok ce stmts ret
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >> Cases_on `ty = NoneT`
+  >- fs[cenv_return_bound_ok_def, cj 3 compileEnvTheory.is_word_type_def] >>
+  gvs[] >> strip_tac >>
+  match_mp_tac (Q.INST [`mods` |-> `mods`] runtime_cenv_return_bound) >> simp[]
+QED
+
+Theorem o2_runtime_packages_return_ok:
+  !layouts target mods art exps rp unit exts ints fb ctor imp_ctors.
+    check_contract F layouts target mods = SOME art /\
+    exports_ok layouts target mods exps /\
+    lower_vyper_runtime_unit_mods mods exps rp = SOME unit /\
+    classify_functions_unit mods exps = (exts,ints,fb,ctor,imp_ctors) ==>
+    EVERY package_return_ok
+      (MAP (set_external_package_target rp.rpol_target o
+            package_external_fn_unit mods T (K global_nonreentrant_slot)) exts) /\
+    EVERY group_return_ok
+      (MAP (package_external_group_unit mods rp.rpol_target T
+              (K global_nonreentrant_slot)) exts) /\
+    fallback_return_ok
+      (set_fallback_package_target rp.rpol_target
+        (package_fallback_fn_unit mods T (K global_nonreentrant_slot) fb))
+Proof
+  rpt gen_tac >> strip_tac >>
+  drule check_contract_namespaces_ok >> strip_tac >>
+  `!decl. MEM decl exts ==>
+     package_return_ok (set_external_package_target rp.rpol_target
+       (package_external_fn_unit mods T (K global_nonreentrant_slot) decl))` by
+    (rpt strip_tac >> PairCases_on `decl` >>
+     qabbrev_tac `pack = set_external_package_target rp.rpol_target
+       (package_external_fn_unit mods T (K global_nonreentrant_slot)
+          (decl0,decl1,decl2,decl3,decl4,decl5,decl6,decl7,decl8))` >>
+     PairCases_on `pack` >>
+     qpat_assum `Abbrev (_ = set_external_package_target _ _)`
+       (assume_tac o GSYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+     simp[] >>
+     `pack10 = if decl7 = NoneT then NONE else SOME decl7` by
+       (qpat_assum `set_external_package_target _ _ = _`
+          (mp_tac o Q.AP_TERM `\(lbl,ce,args,cds,pay,nr,key,ut,iv,ss,ret). ret`) >>
+        simp_tac (srw_ss()) [package_external_fn_unit_def, set_external_package_target_def,
+                              LET_THM, pairTheory.ELIM_UNCURRY] >>
+     disch_then (ACCEPT_TAC o SYM)) >>
+     `pack1.ce_struct_fields = make_struct_fields_map_mods mods` by
+       (qpat_assum `set_external_package_target _ _ = _`
+          (fn th => PURE_ONCE_REWRITE_TAC [GSYM (SIMP_RULE bool_ss
+            [pairTheory.FST, pairTheory.SND] (Q.AP_TERM `\p. FST (SND p)` th))]) >>
+        simp[cj 1 o2_packaged_struct_fields]) >>
+     drule_all (cj 1 o2_classified_return_type_assignable) >> disch_then assume_tac >>
+     drule_all (cj 1 o2_runtime_package_return_tie) >> strip_tac >>
+     match_mp_tac (Q.INST [`mods` |-> `mods`, `ty` |-> `decl7`]
+    runtime_package_body_bound) >> simp[]) >>
+  simp[EVERY_MAP, EVERY_MEM] >> conj_tac
+  >- (rpt strip_tac >> rename1 `MEM decl exts` >>
+      qpat_x_assum `!decl. MEM decl exts ==> _` (drule_then mp_tac) >>
+      PairCases_on `decl` >>
+      Cases_on `NULL decl6` >> simp[package_external_group_unit_def] >>
+      qabbrev_tac `pack = set_external_package_target rp.rpol_target
+        (package_external_fn_unit mods T (K global_nonreentrant_slot)
+          (decl0,decl1,decl2,decl3,decl4,decl5,decl6,decl7,decl8))` >>
+      PairCases_on `pack` >> simp[]) >>
+  Cases_on `fb`
+  >- simp[package_fallback_fn_unit_def, set_fallback_package_target_def] >>
+  rename1 `classify_functions_unit _ _ = (_,_,SOME decl,_,_)` >>
+  PairCases_on `decl` >>
+  qabbrev_tac `opt_pack = set_fallback_package_target rp.rpol_target
+    (package_fallback_fn_unit mods T (K global_nonreentrant_slot)
+       (SOME (decl0,decl1,decl2,decl3,decl4,decl5,decl6,decl7,decl8)))` >>
+  Cases_on `opt_pack` >- simp[] >>
+  rename1 `Abbrev (SOME pack = _)` >> PairCases_on `pack` >>
+  qpat_assum `Abbrev (_ = set_fallback_package_target _ _)`
+    (assume_tac o GSYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  simp[] >>
+  `pack7 = if decl7 = NoneT then NONE else SOME decl7` by
+    (qpat_assum `set_fallback_package_target _ _ = _`
+       (mp_tac o Q.AP_TERM `OPTION_MAP (\(ce,pay,nr,key,ut,iv,ss,ret). ret)`) >>
+     simp_tac (srw_ss()) [package_fallback_fn_unit_def, set_fallback_package_target_def,
+                           LET_THM, pairTheory.ELIM_UNCURRY] >>
+     disch_then (ACCEPT_TAC o SYM)) >>
+  drule_then (assume_tac o SIMP_RULE bool_ss [pairTheory.FST])
+    (cj 2 o2_packaged_struct_fields) >>
+  qpat_assum `classify_functions_unit _ _ = (_,_,SOME _,_,_)`
+    (assume_tac o REFL o rhs o concl o SIMP_RULE bool_ss [pairTheory.FST, pairTheory.SND] o
+       Q.AP_TERM `\p. FST (SND (SND p))`) >>
+  drule_all (cj 2 o2_classified_return_type_assignable) >> disch_then assume_tac >>
+  drule_all (cj 2 o2_runtime_package_return_tie) >> strip_tac >>
+  match_mp_tac (Q.INST [`mods` |-> `mods`, `ty` |-> `decl7`]
+    runtime_package_body_bound) >> simp[]
 QED
