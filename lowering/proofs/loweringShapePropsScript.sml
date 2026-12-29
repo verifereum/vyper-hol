@@ -2557,6 +2557,37 @@ Proof
   irule stmt_shape_stable_plain_mode
 QED
 
+Theorem stmt_shape_emit_write_back_mode[local]:
+  shape_mode_stable static R /\
+  ~MEM opc [GAS; RETPC_PARAM; RET; CALL; STATICCALL; ASSIGN; ALLOCA; PHI] /\
+  (!id out. lowered_inst_mode_ok static internal (mk_inst id opc [Var ctr; Lit amount] [out])) ==>
+  shape_mode_step static internal compiler_label (\st. R st /\ plain_operand st (Var ctr))
+    (do next <- emit_op opc [Var ctr; Lit amount]; emit_inst ASSIGN [next] [ctr] od)
+    (\u st. R st)
+Proof
+  strip_tac >> fs[] >> match_mp_tac shape_step_bind_mode >>
+  qexists_tac `\v st. R st /\ plain_operand st (Var ctr) /\ plain_operand st v /\
+    ?out inst. v = Var out /\ MEM inst (state_insts st) /\
+      inst.inst_opcode = opc /\ inst.inst_operands = [Var ctr; Lit amount] /\
+      inst.inst_outputs = [out]` >>
+  conj_tac
+  >- (irule shape_step_conseq_mode >> irule_at Any shape_step_emit_op_with_inst_mode >>
+      qexistsl_tac [`\st. R st /\ plain_operand st (Var ctr)`, `compiler_label`] >>
+      simp[shape_stable_conj_mode, stmt_shape_stable_plain_mode] >>
+      simp[label_or_plain_def, plain_operand_def,
+           stackPlanTypesTheory.is_label_operand_def, operand_case_not_label]) >>
+  qx_gen_tac `next` >> BETA_TAC >>
+  simp[shape_mode_step_def] >> rpt gen_tac >> strip_tac >>
+  mp_tac (Q.SPECL [`internal`, `compiler_label`, `R`, `ASSIGN`, `[next]`, `[ctr]`]
+    shape_step_emit_inst_mode) >>
+  impl_tac >- (simp[] >> stmt_shape_emit_simp >> fs[plain_operand_def]) >>
+  simp[shape_mode_step_def] >>
+  disch_then (qspecl_then [`st`, `st'`] mp_tac) >>
+  simp[label_or_plain_def] >>
+  disch_then irule >> gvs[def_order_inst_ok_def] >>
+  disj2_tac >> qexists_tac `inst` >> simp[]
+QED
+
 Theorem stmt_shape_counter_write_back_mode[local]:
   shape_mode_stable static R /\
   shape_mode_step static internal compiler_label R tail Post ==>
@@ -2566,30 +2597,12 @@ Theorem stmt_shape_counter_write_back_mode[local]:
         tail
      od) Post
 Proof
-  strip_tac >> match_mp_tac shape_step_bind_mode >>
-  qexists_tac `\v st. R st /\ plain_operand st (Var ctr) /\ plain_operand st v /\
-    ?out inst. v = Var out /\ MEM inst (state_insts st) /\
-      inst.inst_opcode = ADD /\ inst.inst_operands = [Var ctr; Lit 1w] /\
-      inst.inst_outputs = [out]` >>
-  conj_tac
-  >- (irule shape_step_conseq_mode >> irule_at Any shape_step_emit_op_with_inst_mode >>
-      qexistsl_tac [`\st. R st /\ plain_operand st (Var ctr)`, `compiler_label`] >>
-      simp[shape_stable_conj_mode, stmt_shape_stable_plain_mode] >>
-      stmt_shape_emit_simp >>
-      simp[label_or_plain_def, plain_operand_def,
-           stackPlanTypesTheory.is_label_operand_def, operand_case_not_label]) >>
-  qx_gen_tac `next` >> BETA_TAC >>
-  stmt_sequence `\u st. R st`
-    (simp[shape_mode_step_def] >> rpt gen_tac >> strip_tac >>
-     mp_tac (Q.SPECL [`internal`, `compiler_label`, `R`, `ASSIGN`, `[next]`, `[ctr]`]
-       shape_step_emit_inst_mode) >>
-     impl_tac >- (simp[] >> stmt_shape_emit_simp >> fs[plain_operand_def]) >>
-     simp[shape_mode_step_def] >>
-     disch_then (qspecl_then [`st`, `st'`] mp_tac) >>
-     simp[label_or_plain_def] >>
-     disch_then irule >> gvs[def_order_inst_ok_def] >>
-     disj2_tac >> qexists_tac `inst` >> simp[]) >>
-  asm_rewrite_tac[ETA_AX]
+  strip_tac >>
+  simp_tac bool_ss [comp_ignore_bind_def, GSYM comp_bind_assoc] >>
+  irule shape_step_bind_mode >> qexists_tac `\u st. R st` >>
+  asm_rewrite_tac[ETA_AX] >>
+  match_mp_tac (REWRITE_RULE [ETA_AX] stmt_shape_emit_write_back_mode) >>
+  simp[] >> stmt_shape_emit_simp >> simp[stackPlanTypesTheory.is_label_operand_def]
 QED
 
 Theorem compile_word_copy_loop_base_shape_mode[local]:
@@ -7609,6 +7622,141 @@ fun shape_call_block_tac frame =
   shape_call_effect_tac frame
     (ho_match_mp_tac shape_step_new_block_mode >> simp[SF ETA_ss]);
 
+Theorem shape_assign_unread_mode:
+  shape_mode_stable static R ==>
+  shape_mode_step static internal compiler_label
+    (\st. R st /\ plain_operand st a /\ plain_operand st (Var x) /\
+          EVERY (\i. ~MEM (Var x) i.inst_operands) (state_insts st) /\
+          (!y. U y ==> a <> Var y /\
+            EVERY (\i. ~MEM (Var y) i.inst_operands) (state_insts st)))
+    (emit_inst ASSIGN [a] [x])
+    (\u st. R st /\
+          !y. U y ==>
+              EVERY (\i. ~MEM (Var y) i.inst_operands) (state_insts st))
+Proof
+  strip_tac >> simp[shape_mode_step_def] >> rpt gen_tac >> strip_tac >>
+  mp_tac (Q.SPECL [`internal`,`compiler_label`,`R`,`ASSIGN`,`[a]`,`[x]`]
+    shape_step_emit_inst_mode) >>
+  (impl_tac >- (simp[] >> shape_opcode_tac >> fs[plain_operand_def])) >>
+  simp[shape_mode_step_def] >>
+  disch_then (drule_at (Pat `emit_inst ASSIGN [a] [x] _ = _`)) >>
+  simp[label_or_plain_def, def_order_inst_ok_def] >>
+  strip_tac >> simp[] >>
+  gvs[emit_inst_eq, state_insts_def, all_blocks_def, EVERY_APPEND, mk_inst_def] >>
+  metis_tac[]
+QED
+
+Theorem shape_step_keep_unread_names_mode:
+  loweringShapeDefs$shape_mode_step (\v. VP v /\ ~U v) static internal LP P m Q /\
+  (!st x. P st /\ U x ==> not_fresh_at st x) ==>
+  shape_mode_step static internal LP
+    (\st. (!x. U x ==> EVERY (\i. ~MEM (Var x) i.inst_operands) (state_insts st)) /\ P st)
+    m (\v st. (!x. U x ==> EVERY (\i. ~MEM (Var x) i.inst_operands) (state_insts st)) /\ Q v st)
+Proof
+  strip_tac >> irule shape_step_enlarge_names_mode >>
+  qexists_tac `\v. VP v /\ ~U v` >> simp[] >>
+  conj_tac >- metis_tac[] >>
+  ho_match_mp_tac (Q.INST [`VP` |-> `\v. VP v /\ ~U v`] shape_step_frame_mode) >>
+  simp[shape_mode_stable_def] >> rpt strip_tac >>
+  mp_tac (Q.SPEC `x` (Q.INST [`VP` |-> `\v. VP v /\ ~U v`] shape_stable_unread_mode)) >>
+  simp[shape_mode_stable_def] >> metis_tac[]
+QED
+
+Theorem shape_stable_plain_names_mode:
+  !ops. shape_mode_stable static (\st. EVERY (plain_operand VQ st) ops)
+Proof
+  simp[shape_mode_stable_def, EVERY_MEM] >>
+  metis_tac[plain_operand_mono_names_mode]
+QED
+
+fun shape_keep_unread_tac x =
+  simp[Abbr `Unread`] >>
+  ho_match_mp_tac
+    (SIMP_RULE (srw_ss()) [] (Q.INST [`U` |-> [QUOTE "\\y. y = ", ANTIQUOTE x]]
+       shape_step_keep_unread_names_mode));
+
+Theorem shape_step_pure_pre_right_mode[local]:
+  (b ==> shape_mode_step static internal LP (\st. P st /\ R st) m Q) ==>
+  shape_mode_step static internal LP (\st. P st /\ (b /\ R st)) m Q
+Proof
+  simp[shape_mode_step_def] >> metis_tac[]
+QED
+
+fun shape_unread_label_tac bind frame name sfx =
+  irule bind >>
+  qexists_tac ([QUOTE "\\l st. Unread st /\\ ((compiler_label l /\\ label_sfx ",
+                ANTIQUOTE (stringSyntax.fromMLstring sfx), QUOTE " l) /\\ ",
+                ANTIQUOTE frame, QUOTE " st)"]) >>
+  reverse conj_tac
+  >- (shape_keep_unread_tac (Term `result_var:string`) >>
+      conj_tac >- (shape_under_tac shape_step_fresh_label_sfx_mode [ANTIQUOTE frame] >>
+                   qexists_tac `compiler_label` >> simp[]) >>
+      simp[Abbr `ResultFrame`, plain_operand_def]) >>
+  qx_gen_tac name >> BETA_TAC >>
+  ho_match_mp_tac shape_step_pure_pre_right_mode >> strip_tac;
+
+Theorem shape_stable_restrict_names_mode[local]:
+  shape_mode_stable static R /\ (!v. VQ v ==> VP v) ==>
+  loweringShapeDefs$shape_mode_stable VQ static R
+Proof
+  simp[shape_mode_stable_def] >> rpt strip_tac >>
+  qpat_assum `!internal LP st st'. _` irule >>
+  goal_assum (drule_at Any) >>
+  fs[shape_mode_extends_def, shape_inst_names_def, EVERY_MEM] >>
+  metis_tac[]
+QED
+
+fun uint2str_frame_simps frame =
+  if fst (dest_var (Term frame)) = "ResultFrame" then
+    [Abbr `ResultFrame`]
+  else [Abbr frame, Abbr `ResultFrame`];
+
+fun uint2str_keep_unread_tac frame step =
+  shape_keep_unread_tac (Term `result_var:string`) >> conj_tac
+  >- step >> simp (plain_operand_def :: uint2str_frame_simps frame);
+
+fun uint2str_emit_tac frame name =
+  stmt_bind ([QUOTE "\\v st. Unread st /\\ ("] @ frame @
+    [QUOTE " st /\\ plain_operand (\\v. VP v /\\ v <> result_var) st v)"]) name
+    (uint2str_keep_unread_tac frame
+      (shape_under_tac shape_step_emit_op_plain_mode frame >>
+       simp (uint2str_frame_simps frame) >> shape_opcode_tac));
+
+fun uint2str_effect_from_tac source frame step =
+  shape_call_effect_tac ([QUOTE "\\st. Unread st /\\ ("] @ frame @ [QUOTE ") st"])
+    (uint2str_keep_unread_tac source step);
+
+fun uint2str_effect_tac frame = uint2str_effect_from_tac frame frame;
+
+Theorem emit_write_back_assoc[local]:
+  (do next <- emit_op opc [Var ctr; Lit amount]; emit_inst ASSIGN [next] [ctr]; tail od) =
+  comp_ignore_bind
+    (do next <- emit_op opc [Var ctr; Lit amount]; emit_inst ASSIGN [next] [ctr] od) tail
+Proof
+  simp[comp_ignore_bind_def, comp_bind_assoc]
+QED
+
+val uint2str_write_back_tac =
+  CONV_TAC (LAND_CONV (REWR_CONV emit_write_back_assoc)) >>
+  uint2str_effect_tac `ResultFrame`
+    (shape_under_tac stmt_shape_emit_write_back_mode `ResultFrame` >>
+     simp[Abbr `ResultFrame`] >> shape_opcode_tac);
+
+fun uint2str_result_write_tac keep frame =
+  let
+    val result = if keep then `\st. Unread st /\ ResultFrame st` else `ResultFrame`
+    val unread = if keep then `(=) result_var` else `K F`
+  in
+    shape_call_effect_tac result
+      (shape_under_tac (Q.INST [`x` |-> `result_var`, `U` |-> unread]
+         shape_assign_unread_mode) `ResultFrame` >>
+       simp (Abbr `Unread` :: plain_operand_def :: uint2str_frame_simps frame) >>
+       metis_tac[])
+  end;
+
+val uint2str_label_tac =
+  shape_unread_label_tac shape_step_bind_mode (Term `ResultFrame:compile_state -> bool`);
+
 Theorem compile_uint2str_shape_mode:
   shape_mode_stable static R ==>
   shape_mode_step static internal compiler_label (\st. R st /\ plain_operand st val_op)
@@ -7632,16 +7780,17 @@ Proof
     (simp[Abbr `B`] >> ho_match_mp_tac shape_stable_conj_mode >> simp[] >>
      mp_tac (Q.SPEC `[buf.buf_operand]` shape_stable_plain_operands_mode) >> simp[]) >>
   match_mp_tac shape_step_bind_mode >>
-  qexists_tac `\v st. B st /\ plain_operand st (Var v)` >> conj_tac
-  >- (shape_under_tac shape_step_fresh_var_mode `B` >> qexists_tac `compiler_label` >> simp[]) >>
+  qexists_tac `\v st. B st /\ plain_operand st (Var v) /\
+    EVERY (\i. ~MEM (Var v) i.inst_operands) (state_insts st)` >> conj_tac
+  >- (shape_under_tac shape_step_fresh_var_unread_mode `B` >> qexists_tac `compiler_label` >> simp[]) >>
   qx_gen_tac `val_var` >> simp[] >>
   qabbrev_tac `V = \st. B st /\ plain_operand st (Var val_var)` >>
   `shape_mode_stable static V` by
     (simp[Abbr `V`] >> ho_match_mp_tac shape_stable_conj_mode >> simp[] >>
      mp_tac (Q.SPEC `[Var val_var]` shape_stable_plain_operands_mode) >> simp[]) >>
   shape_call_effect_tac `V`
-    cheat (* TEMPORARILY CHEATED - needs def_order_inst_ok of this write; it was:
-    (shape_under_tac shape_step_emit_inst_guarded_framed_mode `V` >> simp[Abbr `V`, Abbr `B`, Abbr `P`] >> shape_opcode_tac) *) >>
+    (shape_under_tac (Q.INST [`U` |-> `K F`] shape_assign_unread_mode) `V` >>
+     simp[Abbr `V`, Abbr `B`, Abbr `P`]) >>
   suspend "setup"
 QED
 Resume compile_uint2str_shape_mode[setup]:
@@ -7655,128 +7804,92 @@ Resume compile_uint2str_shape_mode[setup]:
      mp_tac (Q.SPEC `[Var i_var]` shape_stable_plain_operands_mode) >> simp[]) >>
   shape_call_effect_tac `IndexFrame`
     (shape_under_tac shape_step_emit_inst_guarded_framed_mode `IndexFrame` >> simp[Abbr `IndexFrame`] >> shape_opcode_tac) >>
-  match_mp_tac shape_step_bind_mode >>
-  qexists_tac `\v st. IndexFrame st /\ plain_operand st (Var v)` >> conj_tac
-  >- (shape_under_tac shape_step_fresh_var_mode `IndexFrame` >> qexists_tac `compiler_label` >> simp[]) >>
-  qx_gen_tac `result_var` >> simp[] >>
-  qabbrev_tac `ResultFrame = \st. IndexFrame st /\ plain_operand st (Var result_var)` >>
-  `shape_mode_stable static ResultFrame` by
-    (simp[Abbr `ResultFrame`] >> ho_match_mp_tac shape_stable_conj_mode >> simp[] >>
-     mp_tac (Q.SPEC `[Var result_var]` shape_stable_plain_operands_mode) >> simp[]) >>
-  shape_call_effect_tac `ResultFrame`
-    cheat (* TEMPORARILY CHEATED - needs def_order_inst_ok of this write; it was:
-    (shape_under_tac shape_step_emit_inst_guarded_framed_mode `ResultFrame` >>
-     simp[Abbr `ResultFrame`, Abbr `IndexFrame`, Abbr `V`, Abbr `B`] >> shape_opcode_tac) *) >>
-  shape_call_label_tac `ResultFrame` `check_lbl` "u2s_check" >>
-  shape_call_label_tac `ResultFrame` `cond_lbl` "u2s_cond" >>
-  shape_call_label_tac `ResultFrame` `body_lbl` "u2s_body" >>
-  shape_call_label_tac `ResultFrame` `zero_lbl` "u2s_zero" >>
-  shape_call_label_tac `ResultFrame` `final_lbl` "u2s_final" >>
-  shape_call_label_tac `ResultFrame` `exit_lbl` "u2s_exit" >>
+  stmt_bind `\x st. EVERY (\i. ~MEM (Var x) i.inst_operands) (state_insts st) /\
+    (R st /\ EVERY (plain_operand (\v. VP v /\ v <> x) st)
+      [buf.buf_operand; Var val_var; Var i_var] /\ plain_operand st (Var x))` `result_var`
+    (shape_under_tac shape_step_fresh_var_unread_mode `IndexFrame` >>
+     qexists_tac `compiler_label` >>
+     simp[Abbr `IndexFrame`, Abbr `V`, Abbr `B`, Abbr `P`, plain_operand_def] >>
+     metis_tac[]) >>
+  qabbrev_tac `Unread = \st. EVERY (\i. ~MEM (Var result_var) i.inst_operands) (state_insts st)` >>
+  qabbrev_tac `ResultFrame = \st. R st /\ EVERY (plain_operand (\v. VP v /\ v <> result_var) st)
+    [buf.buf_operand; Var val_var; Var i_var] /\ plain_operand st (Var result_var)` >>
+  `!VQ. (!v. VQ v ==> VP v) ==> loweringShapeDefs$shape_mode_stable VQ static ResultFrame` by
+    (gen_tac >> strip_tac >>
+     `loweringShapeDefs$shape_mode_stable VQ static R` by
+       (irule shape_stable_restrict_names_mode >> qexists_tac `VP` >> simp[]) >>
+     simp[Abbr `ResultFrame`, shape_stable_conj_mode,
+          SIMP_RULE (srw_ss()) [] (Q.SPEC `[op]` shape_stable_plain_names_mode)]) >>
+  `shape_mode_stable static ResultFrame /\
+   loweringShapeDefs$shape_mode_stable (\v. VP v /\ v <> result_var) static ResultFrame` by simp[] >>
+  uint2str_result_write_tac true `ResultFrame` >>
+  uint2str_label_tac `check_lbl` "u2s_check" >>
+  uint2str_label_tac `cond_lbl` "u2s_cond" >>
+  uint2str_label_tac `body_lbl` "u2s_body" >>
+  uint2str_label_tac `zero_lbl` "u2s_zero" >>
+  uint2str_label_tac `final_lbl` "u2s_final" >>
+  uint2str_label_tac `exit_lbl` "u2s_exit" >>
   labels_differ_tac "zero_lbl" "u2s_zero" "cond_lbl" "u2s_cond" >>
   labels_differ_tac "final_lbl" "u2s_final" "body_lbl" "u2s_body" >>
-  shape_call_jump_tac `ResultFrame` >> shape_call_block_tac `ResultFrame` >>
   suspend "blocks"
 QED
 Resume compile_uint2str_shape_mode[blocks]:
-  shape_scalar_emit_bind_tac `ResultFrame` `is_zero`
-    (simp[Abbr `ResultFrame`, Abbr `IndexFrame`, Abbr `V`]) >>
-  qabbrev_tac `Z = \st. ResultFrame st /\ plain_operand st is_zero` >>
-  `shape_mode_stable static Z` by
-    (simp[Abbr `Z`] >> ho_match_mp_tac shape_stable_conj_mode >> simp[] >>
-     mp_tac (Q.SPEC `[is_zero]` shape_stable_plain_operands_mode) >> simp[]) >>
-  shape_call_effect_tac `ResultFrame`
-    (shape_under_tac shape_step_emit_inst_guarded_framed_mode `Z` >> simp[Abbr `Z`] >> shape_opcode_tac >>
-     rpt strip_tac >> gvs[jump_label_ok_def, plain_operand_def,
-       stackPlanTypesTheory.is_label_operand_def]) >>
-  shape_call_block_tac `ResultFrame` >>
-  shape_scalar_emit_bind_tac `ResultFrame` `done_op`
-    (simp[Abbr `ResultFrame`, Abbr `IndexFrame`, Abbr `V`]) >>
-  qabbrev_tac `D = \st. ResultFrame st /\ plain_operand st done_op` >>
-  `shape_mode_stable static D` by
-    (simp[Abbr `D`] >> ho_match_mp_tac shape_stable_conj_mode >> simp[] >>
-     mp_tac (Q.SPEC `[done_op]` shape_stable_plain_operands_mode) >> simp[]) >>
-  shape_call_effect_tac `ResultFrame`
-    (shape_under_tac shape_step_emit_inst_guarded_framed_mode `D` >> simp[Abbr `D`] >> shape_opcode_tac >>
-     rpt strip_tac >> gvs[jump_label_ok_def, plain_operand_def,
-       stackPlanTypesTheory.is_label_operand_def]) >>
-  shape_call_block_tac `ResultFrame` >>
+  uint2str_effect_tac `ResultFrame` (ho_match_mp_tac stmt_shape_jmp_mode >> simp[ETA_AX]) >>
+  uint2str_effect_tac `ResultFrame` (ho_match_mp_tac shape_step_new_block_mode >> simp[ETA_AX]) >>
+  uint2str_emit_tac `ResultFrame` `is_zero` >>
+  uint2str_effect_tac `ResultFrame`
+    (shape_under_tac stmt_shape_jnz_mode `\st. ResultFrame st /\
+       plain_operand (\v. VP v /\ v <> result_var) st is_zero` >>
+     simp[shape_stable_conj_mode, stmt_shape_stable_plain_mode]) >>
+  uint2str_effect_tac `ResultFrame` (ho_match_mp_tac shape_step_new_block_mode >> simp[ETA_AX]) >>
+  uint2str_emit_tac `ResultFrame` `done_op` >>
+  uint2str_effect_tac `ResultFrame`
+    (shape_under_tac stmt_shape_jnz_mode `\st. ResultFrame st /\
+       plain_operand (\v. VP v /\ v <> result_var) st done_op` >>
+     simp[shape_stable_conj_mode, stmt_shape_stable_plain_mode]) >>
+  uint2str_effect_tac `ResultFrame` (ho_match_mp_tac shape_step_new_block_mode >> simp[ETA_AX]) >>
   suspend "body"
 QED
 Resume compile_uint2str_shape_mode[body]:
-  shape_scalar_emit_bind_tac `ResultFrame` `digit_op`
-    (simp[Abbr `ResultFrame`, Abbr `IndexFrame`, Abbr `V`]) >>
-  shape_scalar_emit_bind_tac `ResultFrame` `char_val` all_tac >>
-  qabbrev_tac `C = \st. ResultFrame st /\ plain_operand st char_val` >>
-  `shape_mode_stable static C` by
-    (simp[Abbr `C`] >> ho_match_mp_tac shape_stable_conj_mode >> simp[] >>
-     mp_tac (Q.SPEC `[char_val]` shape_stable_plain_operands_mode) >> simp[]) >>
-  shape_scalar_emit_bind_tac `C` `buf_plus_nd`
-    (simp[Abbr `C`, Abbr `ResultFrame`, Abbr `IndexFrame`, Abbr `V`, Abbr `B`]) >>
-  shape_scalar_emit_bind_tac `C` `pos`
-    (simp[Abbr `C`, Abbr `ResultFrame`, Abbr `IndexFrame`]) >>
-  shape_call_effect_tac `ResultFrame`
+  uint2str_emit_tac `ResultFrame` `digit_op` >>
+  uint2str_emit_tac `ResultFrame` `char_val` >>
+  qabbrev_tac `C = \st. ResultFrame st /\ plain_operand (\v. VP v /\ v <> result_var) st char_val` >>
+  `loweringShapeDefs$shape_mode_stable (\v. VP v /\ v <> result_var) static C` by
+    simp[Abbr `C`, shape_stable_conj_mode, stmt_shape_stable_plain_mode] >>
+  uint2str_emit_tac `C` `buf_plus_nd` >>
+  uint2str_emit_tac `C` `pos` >>
+  uint2str_effect_from_tac `C` `ResultFrame`
     (shape_under_tac shape_step_emit_void_plain_mode `C` >> simp[Abbr `C`] >> shape_opcode_tac) >>
-  shape_scalar_emit_bind_tac `ResultFrame` `new_val`
-    (simp[Abbr `ResultFrame`, Abbr `IndexFrame`, Abbr `V`]) >>
-  qabbrev_tac `N = \st. ResultFrame st /\ plain_operand st new_val` >>
-  `shape_mode_stable static N` by
-    (simp[Abbr `N`] >> ho_match_mp_tac shape_stable_conj_mode >> simp[] >>
-     mp_tac (Q.SPEC `[new_val]` shape_stable_plain_operands_mode) >> simp[]) >>
-  shape_call_effect_tac `ResultFrame`
-    cheat (* TEMPORARILY CHEATED - needs def_order_inst_ok of this write; it was:
-    (shape_under_tac shape_step_emit_inst_guarded_framed_mode `N` >>
-     simp[Abbr `N`, Abbr `ResultFrame`, Abbr `IndexFrame`, Abbr `V`] >> shape_opcode_tac) *) >>
-  shape_scalar_emit_bind_tac `ResultFrame` `new_i`
-    (simp[Abbr `ResultFrame`, Abbr `IndexFrame`]) >>
-  qabbrev_tac `NextIndex = \st. ResultFrame st /\ plain_operand st new_i` >>
-  `shape_mode_stable static NextIndex` by
-    (simp[Abbr `NextIndex`] >> ho_match_mp_tac shape_stable_conj_mode >> simp[] >>
-     mp_tac (Q.SPEC `[new_i]` shape_stable_plain_operands_mode) >> simp[]) >>
-  shape_call_effect_tac `ResultFrame`
-    cheat (* TEMPORARILY CHEATED - needs def_order_inst_ok of this write; it was:
-    (shape_under_tac shape_step_emit_inst_guarded_framed_mode `NextIndex` >>
-     simp[Abbr `NextIndex`, Abbr `ResultFrame`, Abbr `IndexFrame`] >> shape_opcode_tac) *) >>
-  shape_call_jump_tac `ResultFrame` >> shape_call_block_tac `ResultFrame` >>
+  uint2str_write_back_tac >> uint2str_write_back_tac >>
+  uint2str_effect_tac `ResultFrame` (ho_match_mp_tac stmt_shape_jmp_mode >> simp[ETA_AX]) >>
+  uint2str_effect_tac `ResultFrame` (ho_match_mp_tac shape_step_new_block_mode >> simp[ETA_AX]) >>
   suspend "finish"
 QED
 Resume compile_uint2str_shape_mode[finish]:
-  shape_scalar_emit_bind_tac `ResultFrame` `zd_pos`
-    (simp[Abbr `ResultFrame`, Abbr `IndexFrame`, Abbr `V`, Abbr `B`]) >>
-  shape_call_effect_tac `ResultFrame`
+  uint2str_emit_tac `ResultFrame` `zd_pos` >>
+  uint2str_effect_tac `ResultFrame`
     (shape_under_tac shape_step_emit_void_plain_mode `ResultFrame` >> shape_opcode_tac) >>
-  shape_scalar_emit_bind_tac `ResultFrame` `zd_pos2`
-    (simp[Abbr `ResultFrame`, Abbr `IndexFrame`, Abbr `V`, Abbr `B`]) >>
-  shape_scalar_emit_bind_tac `ResultFrame` `zr_ptr` all_tac >>
-  qabbrev_tac `ZeroFrame = \st. ResultFrame st /\ plain_operand st zr_ptr` >>
-  `shape_mode_stable static ZeroFrame` by
-    (simp[Abbr `ZeroFrame`] >> ho_match_mp_tac shape_stable_conj_mode >> simp[] >>
-     mp_tac (Q.SPEC `[zr_ptr]` shape_stable_plain_operands_mode) >> simp[]) >>
-  shape_call_effect_tac `ZeroFrame`
+  uint2str_emit_tac `ResultFrame` `zd_pos2` >>
+  uint2str_emit_tac `ResultFrame` `zr_ptr` >>
+  qabbrev_tac `ZeroFrame = \st. ResultFrame st /\ plain_operand (\v. VP v /\ v <> result_var) st zr_ptr` >>
+  `loweringShapeDefs$shape_mode_stable (\v. VP v /\ v <> result_var) static ZeroFrame` by
+    simp[Abbr `ZeroFrame`, shape_stable_conj_mode, stmt_shape_stable_plain_mode] >>
+  uint2str_effect_tac `ZeroFrame`
     (shape_under_tac shape_step_emit_void_plain_mode `ZeroFrame` >> simp[Abbr `ZeroFrame`] >> shape_opcode_tac) >>
-  shape_call_effect_tac `ResultFrame`
-    cheat (* TEMPORARILY CHEATED - needs def_order_inst_ok of this write; it was:
-    (shape_under_tac shape_step_emit_inst_guarded_framed_mode `ZeroFrame` >>
-     simp[Abbr `ZeroFrame`, Abbr `ResultFrame`] >> shape_opcode_tac) *) >>
-  shape_call_jump_tac `ResultFrame` >> shape_call_block_tac `ResultFrame` >>
-  shape_scalar_emit_bind_tac `ResultFrame` `buf_nd_f`
-    (simp[Abbr `ResultFrame`, Abbr `IndexFrame`, Abbr `V`, Abbr `B`]) >>
-  shape_scalar_emit_bind_tac `ResultFrame` `nz_ptr`
-    (simp[Abbr `ResultFrame`, Abbr `IndexFrame`]) >>
-  qabbrev_tac `NonzeroFrame = \st. ResultFrame st /\ plain_operand st nz_ptr` >>
-  `shape_mode_stable static NonzeroFrame` by
-    (simp[Abbr `NonzeroFrame`] >> ho_match_mp_tac shape_stable_conj_mode >> simp[] >>
-     mp_tac (Q.SPEC `[nz_ptr]` shape_stable_plain_operands_mode) >> simp[]) >>
-  shape_call_effect_tac `NonzeroFrame`
+  uint2str_result_write_tac true `ZeroFrame` >>
+  uint2str_effect_tac `ResultFrame` (ho_match_mp_tac stmt_shape_jmp_mode >> simp[ETA_AX]) >>
+  uint2str_effect_tac `ResultFrame` (ho_match_mp_tac shape_step_new_block_mode >> simp[ETA_AX]) >>
+  uint2str_emit_tac `ResultFrame` `buf_nd_f` >>
+  uint2str_emit_tac `ResultFrame` `nz_ptr` >>
+  qabbrev_tac `NonzeroFrame = \st. ResultFrame st /\ plain_operand (\v. VP v /\ v <> result_var) st nz_ptr` >>
+  `loweringShapeDefs$shape_mode_stable (\v. VP v /\ v <> result_var) static NonzeroFrame` by
+    simp[Abbr `NonzeroFrame`, shape_stable_conj_mode, stmt_shape_stable_plain_mode] >>
+  uint2str_effect_tac `NonzeroFrame`
     (shape_under_tac shape_step_emit_void_plain_mode `NonzeroFrame` >>
-     simp[Abbr `NonzeroFrame`, Abbr `ResultFrame`, Abbr `IndexFrame`] >> shape_opcode_tac) >>
-  shape_call_effect_tac `ResultFrame`
-    cheat (* TEMPORARILY CHEATED - needs def_order_inst_ok of this write; it was:
-    (shape_under_tac shape_step_emit_inst_guarded_framed_mode `NonzeroFrame` >>
-     simp[Abbr `NonzeroFrame`, Abbr `ResultFrame`] >> shape_opcode_tac) *) >>
+     simp[Abbr `NonzeroFrame`, Abbr `ResultFrame`] >> shape_opcode_tac) >>
+  uint2str_result_write_tac false `NonzeroFrame` >>
   shape_call_jump_tac `ResultFrame` >> shape_call_block_tac `ResultFrame` >>
-  irule shape_step_return_mode >>
-  simp[Abbr `ResultFrame`, Abbr `IndexFrame`, Abbr `V`, Abbr `B`, Abbr `P`]
+  irule shape_step_return_mode >> simp[Abbr `ResultFrame`]
 QED
 Finalise compile_uint2str_shape_mode[local]
 
@@ -8694,30 +8807,6 @@ Proof
   metis_tac[plain_operand_mono_mode]
 QED
 
-Theorem shape_assign_unread_mode:
-  shape_mode_stable static R ==>
-  shape_mode_step static internal compiler_label
-    (\st. R st /\ plain_operand st a /\ plain_operand st (Var x) /\
-          EVERY (\i. ~MEM (Var x) i.inst_operands) (state_insts st) /\
-          (!y. U y ==> a <> Var y /\
-            EVERY (\i. ~MEM (Var y) i.inst_operands) (state_insts st)))
-    (emit_inst ASSIGN [a] [x])
-    (\u st. R st /\
-          !y. U y ==>
-              EVERY (\i. ~MEM (Var y) i.inst_operands) (state_insts st))
-Proof
-  strip_tac >> simp[shape_mode_step_def] >> rpt gen_tac >> strip_tac >>
-  mp_tac (Q.SPECL [`internal`,`compiler_label`,`R`,`ASSIGN`,`[a]`,`[x]`]
-    shape_step_emit_inst_mode) >>
-  (impl_tac >- (simp[] >> shape_opcode_tac >> fs[plain_operand_def])) >>
-  simp[shape_mode_step_def] >>
-  disch_then (drule_at (Pat `emit_inst ASSIGN [a] [x] _ = _`)) >>
-  simp[label_or_plain_def, def_order_inst_ok_def] >>
-  strip_tac >> simp[] >>
-  gvs[emit_inst_eq, state_insts_def, all_blocks_def, EVERY_APPEND, mk_inst_def] >>
-  metis_tac[]
-QED
-
 Theorem merge_else_edge_keeps_unread[local]:
   !xs ys st. ~MEM (Var x) ys /\
     EVERY (\i. ~MEM (Var x) i.inst_operands) (state_insts st) ==>
@@ -8866,55 +8955,6 @@ Proof
   simp[ifexp_arm_refs_def] >> IF_CASES_TAC >> simp[value_shape_ok_memory_refs]
 QED
 
-Theorem shape_step_keep_unread_names_mode:
-  loweringShapeDefs$shape_mode_step (\v. VP v /\ ~U v) static internal LP P m Q /\
-  (!st x. P st /\ U x ==> not_fresh_at st x) ==>
-  shape_mode_step static internal LP
-    (\st. (!x. U x ==> EVERY (\i. ~MEM (Var x) i.inst_operands) (state_insts st)) /\ P st)
-    m (\v st. (!x. U x ==> EVERY (\i. ~MEM (Var x) i.inst_operands) (state_insts st)) /\ Q v st)
-Proof
-  strip_tac >> irule shape_step_enlarge_names_mode >>
-  qexists_tac `\v. VP v /\ ~U v` >> simp[] >>
-  conj_tac >- metis_tac[] >>
-  ho_match_mp_tac (Q.INST [`VP` |-> `\v. VP v /\ ~U v`] shape_step_frame_mode) >>
-  simp[shape_mode_stable_def] >> rpt strip_tac >>
-  mp_tac (Q.SPEC `x` (Q.INST [`VP` |-> `\v. VP v /\ ~U v`] shape_stable_unread_mode)) >>
-  simp[shape_mode_stable_def] >> metis_tac[]
-QED
-
-Theorem shape_stable_plain_names_mode:
-  !ops. shape_mode_stable static (\st. EVERY (plain_operand VQ st) ops)
-Proof
-  simp[shape_mode_stable_def, EVERY_MEM] >>
-  metis_tac[plain_operand_mono_names_mode]
-QED
-
-fun shape_keep_unread_tac x =
-  simp[Abbr `Unread`] >>
-  ho_match_mp_tac
-    (SIMP_RULE (srw_ss()) [] (Q.INST [`U` |-> [QUOTE "\\y. y = ", ANTIQUOTE x]]
-       shape_step_keep_unread_names_mode));
-
-Theorem shape_step_pure_pre_right_mode[local]:
-  (b ==> shape_mode_step static internal LP (\st. P st /\ R st) m Q) ==>
-  shape_mode_step static internal LP (\st. P st /\ (b /\ R st)) m Q
-Proof
-  simp[shape_mode_step_def] >> metis_tac[]
-QED
-
-fun ifexp_unread_label_tac frame name sfx =
-  irule shape_step_uncurry_mode >>
-  qexists_tac ([QUOTE "\\l st. Unread st /\\ ((compiler_label l /\\ label_sfx ",
-                ANTIQUOTE (stringSyntax.fromMLstring sfx), QUOTE " l) /\\ ",
-                ANTIQUOTE frame, QUOTE " st)"]) >>
-  reverse conj_tac
-  >- (shape_keep_unread_tac (Term `result_var:string`) >>
-      conj_tac >- (shape_under_tac shape_step_fresh_label_sfx_mode [ANTIQUOTE frame] >>
-                   qexists_tac `compiler_label` >> simp[]) >>
-      simp[Abbr `ResultFrame`, plain_operand_def]) >>
-  qx_gen_tac name >> BETA_TAC >>
-  ho_match_mp_tac shape_step_pure_pre_right_mode >> strip_tac;
-
 fun ifexp_unread_effect_tac frame rule facts =
   shape_raw_effect_tac ([QUOTE "\\st. Unread st /\\ "] @ frame @ [QUOTE " st"])
     (shape_keep_unread_tac (Term `result_var:string`) >> conj_tac
@@ -8998,9 +9038,9 @@ Proof
      rpt (ho_match_mp_tac shape_stable_conj_mode >> conj_tac) >>
      simp[cenv_shape_ok_stable_names_mode] >>
      irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `[op]` shape_stable_plain_names_mode))) >>
-  ifexp_unread_label_tac (Term `ResultFrame:compile_state -> bool`) `then_lbl` "then" >>
-  ifexp_unread_label_tac (Term `ResultFrame:compile_state -> bool`) `else_lbl` "else" >>
-  ifexp_unread_label_tac (Term `ResultFrame:compile_state -> bool`) `exit_lbl` "exit" >>
+  shape_unread_label_tac shape_step_uncurry_mode (Term `ResultFrame:compile_state -> bool`) `then_lbl` "then" >>
+  shape_unread_label_tac shape_step_uncurry_mode (Term `ResultFrame:compile_state -> bool`) `else_lbl` "else" >>
+  shape_unread_label_tac shape_step_uncurry_mode (Term `ResultFrame:compile_state -> bool`) `exit_lbl` "exit" >>
   labels_differ_tac "then_lbl" "then" "else_lbl" "else" >>
   `loweringShapeDefs$shape_mode_step Names static internal compiler_label ResultFrame
      (emit_inst JNZ [cond_op; Label then_lbl; Label else_lbl] []) (\u st. ResultFrame st)` by
