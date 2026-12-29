@@ -290,7 +290,7 @@ Definition ao_opt_signextend_def:
     | _ => [inst]
 End
 
-(* Exp: x**0→1, x**1→x, 1**x→1, 0**x→iszero(x)
+(* Exp: x**0→1, 1**x→1, 0**x→iszero(x), x**1→x, in this order
    HOL4 order: [base; exponent] *)
 Definition ao_opt_exp_def:
   ao_opt_exp inst =
@@ -298,12 +298,12 @@ Definition ao_opt_exp_def:
       [base_op; exp_op] =>
         if lit_eq exp_op 0w then                    (* x^0 = 1 *)
           [inst with <| inst_opcode := ASSIGN; inst_operands := [Lit 1w] |>]
-        else if lit_eq exp_op 1w then               (* x^1 = x *)
-          [inst with <| inst_opcode := ASSIGN; inst_operands := [base_op] |>]
         else if lit_eq base_op 1w then              (* 1^x = 1 *)
           [inst with <| inst_opcode := ASSIGN; inst_operands := [Lit 1w] |>]
         else if lit_eq base_op 0w then              (* 0^x = iszero(x) *)
           [inst with <| inst_opcode := ISZERO; inst_operands := [exp_op] |>]
+        else if lit_eq exp_op 1w then               (* x^1 = x *)
+          [inst with <| inst_opcode := ASSIGN; inst_operands := [base_op] |>]
         else [inst]
     | _ => [inst]
 End
@@ -389,12 +389,13 @@ Definition ao_opt_muldiv_def:
 End
 
 (* Or: x | MAX → MAX, x | 0 → x, x | nonzero_lit → 1 (truthy context)
-   Commutative: after pre-flip, literal at op2. *)
+   Commutative: after pre-flip, a single literal is at op2; MAX is looked for
+   at both, since two literals are not flipped. *)
 Definition ao_opt_or_def:
   ao_opt_or dfg inst =
     case inst.inst_operands of
       [op1; op2] =>
-        if lit_eq op2 (0w - 1w) then
+        if lit_eq op1 (0w - 1w) \/ lit_eq op2 (0w - 1w) then
           [inst with <| inst_opcode := ASSIGN;
                         inst_operands := [Lit (0w - 1w)] |>]
         (* x | nonzero_lit → 1 when all uses are truthy *)
