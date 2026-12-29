@@ -1740,7 +1740,7 @@ Proof
        compile_copy_memory_dynamic_shape_mode]
 QED
 
-Theorem compile_store_bytestring_shape_mode[local]:
+Theorem compile_store_bytestring_shape_mode:
   !internal src dst.
     shape_mode_step static internal compiler_label
       (\st. plain_operand st src /\ plain_operand st dst)
