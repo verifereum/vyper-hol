@@ -43,6 +43,7 @@ Ancestors unitLabelMapIdentity[qualified,ignore_grammar]
   o2M2vPhiSccpForcingScratch[qualified,ignore_grammar] o2M2vPhiSccpCopyScratch
   o2WalkAlgebraic o2WalkAlgebraicBlocks
   o2FnRowCheck fnScheduleRowContract
+  o2WalkCfgContracts o1ContractSimplifyCfg o2WalkCertIntro o2PassContract o2UnitShapeProps
 
 (* ===== Common store-line transport ===== *)
 
@@ -7396,7 +7397,31 @@ QED
 Theorem m2v_row6_contract:
   !rp. rows_step_contract_with_shape ShapeO2 m2v_fn_row_no_djmp 6 rp (CFP_Simple VP_SimplifyCFG)
 Proof
-  cheat
+  gen_tac >> REWRITE_TAC [rows_step_contract_with_shape_def] >>
+  rpt gen_tac >> strip_tac >>
+  `EVERY (\g. ?j. o2_fn_row_no_djmp j g) observed.cu_context.ctx_functions` by
+    (qpat_assum `EVERY (\g. ?j. m2v_fn_row_no_djmp j g) _` mp_tac >>
+     simp[NoAsms, EVERY_MEM, m2v_fn_row_no_djmp_def] >> metis_tac[]) >>
+  qpat_assum `m2v_fn_row_no_djmp 6 fn`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [m2v_fn_row_no_djmp_def]) >>
+  `rows_step_contract_with_shape ShapeO2 o2_fn_row_no_djmp 6 rp (CFP_Simple VP_SimplifyCFG)` by
+    (irule o2_walk_simplify_cfg_linear_steps >> simp[]) >>
+  pop_assum (mp_tac o REWRITE_RULE [rows_step_contract_with_shape_def]) >>
+  disch_then (qspecl_then [`observed`, `s`, `fn`, `out`] mp_tac) >>
+  impl_tac >- simp[] >> strip_tac >>
+  `o1_fn_shape_at ShapeO2 observed.cu_context fn` by metis_tac[walk_step_input_shape] >>
+  pop_assum (strip_assume_tac o REWRITE_RULE [o1_fn_shape_at_components]) >>
+  `ssa_weak fn` by
+    (qpat_assum `o2_fn_row_no_djmp 6 fn` mp_tac >> simp[NoAsms, o2_fn_row_no_djmp_def, o2_fn_row_def]) >>
+  `scfg_jnz_condition_ok fn` by
+    (irule o2_label_positions_ok_jnz_condition_ok >>
+     qpat_assum `fn_shape_ok_at ShapeO2 fn` mp_tac >>
+     simp[NoAsms, fn_shape_ok_at_components, EVERY_MEM, inst_shape_ok_at_def] >> metis_tac[]) >>
+  `out.fpo_function = simplify_cfg_fn fn` by metis_tac[simplify_cfg_pass_step_function] >>
+  `m2v_store_line 7 (simplify_cfg_fn fn)` by (irule m2v_store_line_simplify_cfg_phi_carry >> simp[]) >>
+  `m2v_return_size_line 7 (simplify_cfg_fn fn)` by
+    (irule m2v_return_size_line_simplify_cfg_phi_carry >> simp[]) >>
+  fs[m2v_fn_row_no_djmp_def]
 QED
 
 Theorem m2v_row7_contract:
