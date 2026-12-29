@@ -4289,7 +4289,6 @@ QED
 Theorem m2v_pull_terminator:
   ^(m2v_pull_row 2)
 Proof
-(* K1: parked after the pair-arm statement change. Restore and repair in K2.
   PURE_REWRITE_TAC [pullback_at_def] >> strip_tac >>
   map_every Q.X_GEN_TAC [`stk'`, `PG'`, `G'`, `tg`, `target`, `j`, `j1`,
                          `t`, `te`, `t1`, `fuel`] >>
@@ -4457,7 +4456,18 @@ Proof
   (conj_tac >- (conj_tac >- (qpat_assum `!v m. FLOOKUP (phis_taint te.vs_prev_bb tg xs) v = _ ==> _`
                  (fn th => qpat_assum `te.vs_prev_bb = se.vs_prev_bb`
                     (fn eq => ACCEPT_TAC (REWRITE_RULE [eq] th)))) >> first_assum ACCEPT_TAC)) >>
-  disj1_tac >> rpt conj_tac >>
+  `~(?bb a z. lookup_block s1.vs_current_bb fn.fn_blocks = SOME bb /\
+       revert_forward_pair bb a z /\ a < s1.vs_inst_idx /\ s1.vs_inst_idx <= z)` by
+    (rpt strip_tac >>
+     drule_all_then assume_tac concretizePtrCoverageStaticMemTheory.enters_block_before_revert_window >>
+     decide_tac) >>
+  disj1_tac >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  reverse conj_tac
+  >- (qpat_assum `~(?bb a z. lookup_block s1.vs_current_bb fn.fn_blocks = SOME bb /\
+          revert_forward_pair bb a z /\ a < s1.vs_inst_idx /\ s1.vs_inst_idx <= z)` mp_tac >> simp[]) >>
+  rpt conj_tac >>
   qpat_assum `!off. mload off s1 = mload off s` (fn th => rewrite_tac[th]) >>
   qpat_assum `(^(bnorm ``^m2v_promoted_bytes fn s1 stk``)) = _`
     (fn th => PURE_REWRITE_TAC[th]) >>
@@ -4495,8 +4505,6 @@ Proof
       (qspecl_then [`ao`, `pvar`, `32`] mp_tac) >>
     simp[] >> metis_tac[SUBSET_TRANS]
   ]
-*)
-  cheat
 QED
 
 (* Before the n-th reading. *)
