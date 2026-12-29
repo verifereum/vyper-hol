@@ -26,6 +26,7 @@ Ancestors
   ricfWordKindTrial loweringShapeProps loweringShapeDefs moduleLowering
   vyperCompiler compileUnit compileVyper compileEnv exprLowering
   runtimeUnitShapeMods loweringLabelNamespace ctorDeployShapeMods
+  fragFuelRuntime[qualified]
   vyperTypeContract vyperTypeSystem exprSimLayoutTransport
   context emitHelper venomInst vyperAST finite_map pred_set option pair list
   loweringPackageInsts[qualified] vyperTypeContractContext[qualified]
@@ -269,6 +270,24 @@ Proof
   cheat
 QED
 
+(* The fallback's code, in the block opened at its label, as it stands in
+   compile_generate_runtime_linear_split. *)
+Theorem compile_fallback_step_word_kind_eq:
+  !fallback_fn cs r cs' Q WK.
+    fallback_shape_mode_ok F fallback_fn /\
+    OPTION_ALL ^fallback_typed fallback_fn /\
+    (case fallback_fn of
+       NONE => compile_empty_revert
+     | SOME (fb_cenv, fb_pay, fb_nr, fb_key, fb_trans, fb_view, fb_body,
+             fb_ty) =>
+         compile_fallback_body fb_cenv fb_pay fb_nr fb_key fb_trans
+           fb_view fb_body fb_ty) cs = (r,cs') /\
+    jump_label_ok cs.cs_current_bb /\ shape_state cs /\ ^frame_pre ==>
+    ?WK'. ^step_out
+Proof
+  cheat
+QED
+
 (* The dispatch strategy is Linear by lowering_policy_ok in run_lowering. *)
 Theorem compile_generate_runtime_word_kind_eq:
   !selectors external_fns internal_fns fallback_fn bucket_count
@@ -284,7 +303,66 @@ Theorem compile_generate_runtime_word_kind_eq:
     ^internals_ok ==>
     ^run_word_kind
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  qabbrev_tac `sa = initial_compile_state "__entry"` >>
+  qpat_assum `compile_generate_runtime _ _ _ _ Linear _ _ _ _ sa = _` mp_tac >>
+  ONCE_REWRITE_TAC [fragFuelRuntimeTheory.compile_generate_runtime_linear_split] >>
+  simp[comp_ignore_bind_def, comp_bind_def, comp_return_def] >>
+  rpt (pairarg_tac >> fs[oneTheory.one]) >> strip_tac >> gvs[] >>
+  qabbrev_tac `pairs = MAP (\(sel,lbl,z). (sel,lbl)) selectors` >>
+  `EVERY (\(sel,lbl). isPREFIX "fn_" lbl) pairs` by
+    (fs[Abbr `pairs`, EVERY_MAP, EVERY_MEM, FORALL_PROD] >> first_assum ACCEPT_TAC) >>
+  rename1 `fresh_label "fallback" sa = (lbl,sf)` >>
+  rename1 `compile_linear_fn_checks mid pairs external_fns sd = ((),sx)` >>
+  rename1 `emit_inst JMP [Label lbl] [] sx = ((),jump)` >>
+  rename1 `new_block lbl jump = (old,sn)` >>
+  rename1 `compile_internal_fn_bodies internal_fns se = ((),st1)` >>
+  `shape_state sf /\ jump_label_ok lbl /\ ~label_sfx "dispatch" lbl` by
+    (mp_tac (Q.SPECL [`F`,`jump_label_ok`,`K T`,`"fallback"`]
+       (Q.INST [`VP` |-> `K T`] loweringShapeRulesTheory.shape_step_fresh_label_sfx_mode)) >>
+     simp[shape_mode_stable_def, shape_mode_step_def] >> disch_then drule >>
+     simp[Abbr `sa`, shape_state_initial_compile_state, jump_label_ok_def] >>
+     `"fallback" <> "dispatch"` by simp[] >> metis_tac[loweringShapeRulesTheory.label_sfx_distinct]) >>
+  `shape_state sd /\ plain_operand (K T) sd mid` by
+    (drule_all (Q.INST [`VP` |-> `K T`, `static` |-> `F`] compile_linear_dispatch_prefix_shape_mode) >>
+     simp[shape_mode_step_def] >> disch_then drule >> simp[]) >>
+  `shape_state sx` by
+    (drule_all (Q.INST [`VP` |-> `K T`, `static` |-> `F`] compile_linear_fn_checks_shape_mode) >>
+     simp[shape_mode_step_def] >> disch_then drule >> simp[]) >>
+  `shape_state jump` by
+    (mp_tac (Q.SPECL [`F`,`jump_label_ok`,`K T`,`JMP`,`[Label lbl]`,`[]`]
+       (Q.INST [`VP` |-> `K T`, `static` |-> `F`] shape_step_emit_inst_guarded_mode)) >>
+     simp[shape_mode_stable_def, label_or_plain_def, stackPlanTypesTheory.is_label_operand_def,
+          lowered_inst_mode_ok_def, mk_inst_def, unitShapeDefsTheory.raw_opcode_ok_def, unitShapeDefsTheory.inst_shape_ok_def,
+          inst_jump_labels_ok_def, is_param_opcode_def, unitShapeDefsTheory.is_read0_opcode_def, unitShapeDefsTheory.label_positions_ok_def,
+          shape_mode_step_def] >> disch_then drule >> simp[]) >>
+  `shape_state sn /\ sn.cs_current_bb = lbl /\ sn.cs_next_var = jump.cs_next_var /\
+   state_insts sn = state_insts jump /\ state_insts sf = []` by
+    (conj_tac >- metis_tac[shape_state_new_block] >>
+     gvs[new_block_def, fresh_label_def, state_insts_def, all_blocks_def, MAP_APPEND, FLAT_APPEND, Abbr `sa`, initial_compile_state_def]) >>
+  `compile_generate_runtime selectors external_fns [] fallback_fn Linear bucket_count
+     fn_metadata_bytes dense_buckets entry_info sa = ((),se)` by
+    (simp[fragFuelRuntimeTheory.compile_generate_runtime_linear_split, comp_ignore_bind_def,
+          comp_bind_def, comp_return_def, compile_internal_fn_bodies_def, Abbr `pairs`] >> simp[]) >>
+  `shape_state se` by
+    (qspecl_then [`selectors`,`external_fns`,`fallback_fn`,`bucket_count`,
+       `fn_metadata_bytes`,`dense_buckets`,`entry_info`] mp_tac
+       (Q.INST [`VP` |-> `K T`, `static` |-> `F`] compile_linear_runtime_entry_shape_mode) >>
+     simp[shape_mode_step_def] >> disch_then drule >> simp[Abbr `sa`, shape_state_initial_compile_state]) >>
+  mp_tac (Q.SPECL [`lbl`,`pairs`,`external_fns`,`sf`,`()`,`jump`,`UNIV`,`{}`]
+    compile_linear_dispatch_word_kind_eq |> SIMP_RULE (srw_ss()) [comp_bind_def, comp_ignore_bind_def, word_kind_closed_def]) >> fs[] >>
+  disch_then (qx_choose_then `WD` strip_assume_tac) >>
+  qspecl_then [`fallback_fn`,`sn`,`()`,`se`,`UNIV`,`WD`] mp_tac compile_fallback_step_word_kind_eq >>
+  (impl_tac >- (fs[word_kind_extension_def, loweringStateRelDefsTheory.not_fresh_at_def] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then (qx_choose_then `WKf` strip_assume_tac) >>
+  qspecl_then [`internal_fns`,`se`,`()`,`st1`,`UNIV`,`WKf`] mp_tac compile_internal_fn_bodies_word_kind_eq >>
+  (impl_tac >- (fs[word_kind_extension_def] >> first_assum ACCEPT_TAC)) >>
+  disch_then (qx_choose_then `WKout` strip_assume_tac) >> qexists_tac `WKout` >>
+  fs[word_kind_extension_def, SUBSET_DEF] >>
+  map_every (fn pat => qpat_assum pat mp_tac)
+    [`!i u w. _ ==> _ IN WD \/ _`, `!i u w. _ ==> _ IN WKf \/ _`,
+     `!i u w. _ ==> _ IN WKout \/ _`, `!x. x IN WD ==> x IN WKf`, `!x. x IN WKf ==> x IN WKout`, `state_insts sn = state_insts jump`] >>
+  POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]
 QED
 
 Theorem compile_generate_grouped_runtime_word_kind_eq:
