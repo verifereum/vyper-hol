@@ -503,7 +503,62 @@ Theorem o2_linked_guarded_body:
     compile_guarded_body cenv nr nkey transient view body ret_type st = (x,st') ==>
     lowered_returns_linked (added_insts st st')
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  rename1 `compile_guarded_body cenv nr nkey transient view stmts ret_type st = (x,st')` >>
+  fs[moduleLoweringTheory.compile_guarded_body_def] >>
+  qmatch_asmsub_abbrev_tac `comp_ignore_bind lockcode _ st = _` >>
+  Cases_on `lockcode st` >> Cases_on `q` >> rename1 `lockcode st = ((),locked)` >>
+  fs[Once compileEnvTheory.comp_ignore_bind_def, Once comp_bind_pair] >>
+  Cases_on `compile_stmts cenv NoLoop (case ret_type of SOME t => t | NONE => BaseT BoolT) stmts locked` >>
+  Cases_on `q` >>
+  rename1 `compile_stmts cenv NoLoop _ stmts locked = ((),bodied)` >>
+  fs[Once compileEnvTheory.comp_ignore_bind_def, Once comp_bind_pair] >>
+  `shape_state locked /\ shape_mode_extends (K T) static F compiler_label st locked /\
+    lowered_returns_linked (added_insts st locked)` by
+    (Cases_on `nr`
+     >- (fs[Abbr `lockcode`] >>
+         mp_tac (Q.SPECL [`F`,`compiler_label`,`nkey`,`transient`,`view`]
+           (Q.INST [`VP` |-> `K T`] compile_nonreentrant_lock_shape_mode)) >>
+         simp[shape_mode_step_def] >> disch_then drule >> simp[] >>
+         strip_tac >> simp[] >> irule lowered_returns_linked_no_return >>
+         mp_tac (Q.INST [`P` |-> `\opc. opc <> RETURN`, `prefix_len` |-> `LENGTH (state_insts st)`,
+              `key` |-> `nkey`, `trans` |-> `transient`, `view` |-> `view`, `s` |-> `st`]
+           (CONJUNCT1 outcomes_free_nonreentrant)) >>
+         fs[ctorCallFreeRulesTheory.state_inst_suffix_def, added_insts_def]) >>
+     gvs[Abbr `lockcode`, compileEnvTheory.comp_return_def, shape_extends_refl_mode,
+        added_insts_def, lowered_returns_linked_no_return]) >>
+  `cenv_shape_mode_ok (K T) static locked cenv` by
+    (mp_tac (Q.SPEC `cenv` (Q.INST [`VP` |-> `K T`] cenv_shape_ok_stable_mode)) >>
+     simp[shape_mode_stable_def] >> metis_tac[]) >>
+  `shape_state bodied /\ shape_mode_extends (K T) static F compiler_label locked bodied` by
+    (mp_tac (Q.SPECL [`cenv`,`NoLoop`,`case ret_type of SOME t => t | NONE => BaseT BoolT`,`stmts`]
+       (Q.INST [`VP` |-> `K T`] (CONJUNCT2 compile_stmt_shape_mode))) >>
+     simp[shape_mode_step_def, loop_ctx_shape_ok_def] >> disch_then drule >> fs[]) >>
+  `lowered_returns_linked (added_insts locked bodied)` by
+    (mp_tac (Q.SPECL [`static`,`cenv`,`NoLoop`,`case ret_type of SOME t => t | NONE => BaseT BoolT`,
+          `stmts`,`locked`,`()`,`bodied`] (CONJUNCT1 o2_lowered_returns_linked)) >>
+     fs[loop_ctx_shape_ok_def, combinTheory.K_DEF]) >>
+  `lowered_returns_linked (added_insts bodied st')` by
+    (irule lowered_returns_linked_no_return >>
+     mp_tac (Q.SPECL [`nr`,`nkey`,`transient`,`view`,`ret_type`,`bodied`,`x`,`st'`]
+       o2_guarded_body_tail_no_return) >> simp[]) >>
+  `cs_extends bodied st'` by
+    (fs[Once comp_bind_pair, compileEnvTheory.comp_get_def] >>
+     Cases_on `block_is_terminated bodied`
+     >- gvs[compileEnvTheory.comp_return_def, compileEnvTheory.cs_extends_refl] >>
+     fs[] >> qmatch_asmsub_abbrev_tac `comp_ignore_bind unlock _ bodied = _` >>
+     Cases_on `unlock bodied` >> Cases_on `q` >> rename1 `unlock bodied = ((),su)` >>
+     fs[Once compileEnvTheory.comp_ignore_bind_def, Once comp_bind_pair] >>
+     `cs_extends bodied su` by
+       (Cases_on `nr`
+        >- (fs[Abbr `unlock`] >>
+            mp_tac (Q.SPECL [`F`,`compiler_label`,`nkey`,`transient`,`view`]
+               (Q.INST [`VP` |-> `K T`] compile_nonreentrant_unlock_shape_mode)) >>
+            simp[shape_mode_step_def] >> disch_then drule >> simp[shape_mode_extends_def]) >>
+        gvs[Abbr `unlock`, Abbr `lockcode`, compileEnvTheory.comp_return_def, compileEnvTheory.cs_extends_refl]) >>
+     Cases_on `ret_type` >> fs[] >> metis_tac[cs_extends_emit_inst, compileEnvTheory.cs_extends_trans]) >>
+  fs[shape_mode_extends_def] >>
+  metis_tac[added_insts_append, lowered_returns_linked_append, compileEnvTheory.cs_extends_trans]
 QED
 
 Theorem o2_linked_fallback_body:
@@ -516,7 +571,65 @@ Theorem o2_linked_fallback_body:
       ret_type st = (x,st') ==>
     lowered_returns_linked (added_insts st st')
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  rename1 `compile_fallback_body cenv is_payable nr nkey transient view stmts ret_type st = (x,st')` >>
+  fs[fallback_shape_mode_ok_def, moduleLoweringTheory.compile_fallback_body_def] >>
+  qmatch_asmsub_abbrev_tac `comp_ignore_bind paycode _ st = _` >>
+  Cases_on `paycode st` >> Cases_on `q` >> rename1 `paycode st = ((),paid)` >>
+  fs[Once compileEnvTheory.comp_ignore_bind_def, Once comp_bind_pair] >>
+  `!a b opc ops v. shape_state a /\ emit_op opc ops a = (v,b) /\
+       (opc = CALLVALUE /\ ops = [] \/ opc = ISZERO /\ ?p. ops = [p] /\ plain_operand (K T) a p) ==>
+       shape_state b /\ cs_extends a b /\ plain_operand (K T) b v /\
+       lowered_returns_linked (added_insts a b)` by
+    (rpt gen_tac >> strip_tac >>
+     `shape_mode_step (K T) static F compiler_label (\st. T /\ EVERY (label_or_plain (K T) st) ops)
+        (emit_op opc ops) (\x st. T /\ plain_operand (K T) st x)` by
+       (mp_tac (Q.SPECL [`F`,`compiler_label`,`K T`,`opc`,`ops`]
+         (Q.INST [`VP` |-> `K T`] shape_step_emit_op_singleton)) >>
+        fs[shape_mode_stable_def, lowered_inst_mode_ok_def,
+           raw_opcode_ok_def, inst_shape_ok_def, inst_jump_labels_ok_def, mk_inst_def,
+           is_read0_opcode_def, label_positions_ok_def, is_param_opcode_def, is_terminator_def, plain_operand_def]) >>
+     qpat_x_assum `shape_mode_step _ _ _ _ _ (emit_op _ _) _`
+       (mp_tac o REWRITE_RULE [shape_mode_step_def]) >>
+     disch_then (qspecl_then [`a`,`v`,`b`] mp_tac) >>
+     fs[shape_mode_extends_def, label_or_plain_def] >> strip_tac >>
+     drule added_insts_emit_op >> simp[mk_inst_def] >> strip_tac >>
+     irule lowered_returns_linked_no_return >> fs[]) >>
+  `shape_state paid /\ cs_extends st paid /\ lowered_returns_linked (added_insts st paid)` by
+    (Cases_on `is_payable`
+     >- fs[Abbr `paycode`, compileEnvTheory.comp_return_def, compileEnvTheory.cs_extends_refl,
+           added_insts_def, lowered_returns_linked_no_return] >>
+     fs[Abbr `paycode`] >> Cases_on `emit_op CALLVALUE [] st` >>
+     rename1 `emit_op CALLVALUE [] st = (cv,cvst)` >> fs[Once comp_bind_pair] >>
+     Cases_on `emit_op ISZERO [cv] cvst` >> rename1 `emit_op ISZERO [cv] cvst = (nz,nzst)` >>
+     fs[Once comp_bind_pair] >>
+     `shape_state cvst /\ cs_extends st cvst /\ plain_operand (K T) cvst cv /\
+       lowered_returns_linked (added_insts st cvst)` by metis_tac[] >>
+     `shape_state nzst /\ cs_extends cvst nzst /\ plain_operand (K T) nzst nz /\
+       lowered_returns_linked (added_insts cvst nzst)` by metis_tac[] >>
+     `shape_state paid /\ cs_extends nzst paid` by
+       (mp_tac (Q.SPECL [`F`,`compiler_label`,`K T`,`ASSERT`,`[nz]`]
+          (Q.INST [`VP` |-> `K T`] shape_step_emit_void_mode)) >>
+        simp[shape_mode_stable_def, lowered_inst_mode_ok_def, raw_opcode_ok_def, inst_shape_ok_def,
+             inst_jump_labels_ok_def, mk_inst_def, is_read0_opcode_def, label_positions_ok_def,
+             is_param_opcode_def, is_terminator_def, plain_operand_def, label_or_plain_def, shape_mode_step_def] >>
+        fs[plain_operand_def] >>
+        disch_then (qspecl_then [`nzst`,`paid`] mp_tac) >> fs[shape_mode_extends_def]) >>
+     `lowered_returns_linked (added_insts nzst paid)` by
+       (drule added_insts_emit_void >> simp[mk_inst_def, lowered_returns_linked_no_return]) >>
+     `lowered_returns_linked (added_insts st nzst) /\ cs_extends st nzst` by
+       metis_tac[added_insts_append, lowered_returns_linked_append, compileEnvTheory.cs_extends_trans] >>
+     metis_tac[added_insts_append, lowered_returns_linked_append, compileEnvTheory.cs_extends_trans]) >>
+  `cenv_shape_mode_ok (K T) static paid cenv` by
+    metis_tac[cenv_static_ok_shape_ok_mode] >>
+  `cs_extends paid st'` by
+    (mp_tac (Q.SPECL [`cenv`,`nr`,`nkey`,`transient`,`view`,`stmts`,`ret_type`]
+       (Q.INST [`VP` |-> `K T`] compile_guarded_body_env_shape_mode)) >>
+     simp[shape_mode_step_def] >> disch_then drule >> simp[shape_mode_extends_def]) >>
+  `lowered_returns_linked (added_insts paid st')` by
+    (qspecl_then [`static`,`cenv`,`nr`,`nkey`,`transient`,`view`,`stmts`,`ret_type`,`paid`,`x`,`st'`]
+       mp_tac o2_linked_guarded_body >> fs[combinTheory.K_DEF]) >>
+  metis_tac[added_insts_append, lowered_returns_linked_append]
 QED
 
 Theorem o2_linked_fallback_or_revert:
@@ -531,7 +644,21 @@ Theorem o2_linked_fallback_or_revert:
            fb_body fb_ty) st = (x,st') ==>
     lowered_returns_linked (added_insts st st')
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >> Cases_on `fallback_fn`
+  >- (fs[Once stmtLoweringTheory.compile_empty_revert_def] >>
+      Cases_on `compile_alloc_buffer 0 st` >> rename1 `compile_alloc_buffer 0 st = (buf,sa)` >>
+      fs[Once comp_bind_pair] >>
+      `cs_extends st sa /\ lowered_returns_linked (added_insts st sa)` by
+        (drule added_insts_allocate >> strip_tac >>
+         conj_tac >- metis_tac[exprLoweringPropsTheory.ci_mono_def] >>
+         irule lowered_returns_linked_no_return >> simp[mk_inst_def]) >>
+      `cs_extends sa st' /\ lowered_returns_linked (added_insts sa st')` by
+        (drule added_insts_emit_inst >> strip_tac >>
+         conj_tac >- metis_tac[exprLoweringPropsTheory.ci_mono_def] >>
+         irule lowered_returns_linked_no_return >> simp[mk_inst_def]) >>
+      metis_tac[added_insts_append, lowered_returns_linked_append]) >>
+  PairCases_on `x'` >> fs[] >>
+  metis_tac[o2_linked_fallback_body]
 QED
 
 Theorem o2_linked_external_fn_body:
@@ -542,7 +669,46 @@ Theorem o2_linked_external_fn_body:
     compile_external_fn_body package st = (x,st') ==>
     lowered_returns_linked (added_insts st st')
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >> PairCases_on `package` >>
+  rename1 `compile_external_fn_body (ce,pa,min_cds,pay,nr,key,ut,view,stmts,ret) st = (x,st')` >>
+  fs[external_fn_shape_mode_ok_def, moduleLoweringTheory.compile_external_fn_body_def] >>
+  Cases_on `compile_entry_checks min_cds pay st` >> Cases_on `q` >>
+  rename1 `compile_entry_checks min_cds pay st = ((),checked)` >>
+  fs[Once compileEnvTheory.comp_ignore_bind_def, Once comp_bind_pair] >>
+  fs[Once moduleLoweringTheory.compile_external_function_body_def] >>
+  Cases_on `compile_register_positional_args ce pa 4 checked` >>
+  rename1 `compile_register_positional_args ce pa 4 checked = (cf,registered)` >>
+  fs[Once comp_bind_pair] >>
+  `shape_state checked /\ cs_extends st checked` by
+    (mp_tac (Q.SPECL [`min_cds`,`pay`] (Q.INST [`VP` |-> `K T`] compile_entry_checks_shape_mode)) >>
+     simp[shape_mode_step_def] >> disch_then drule >> simp[shape_mode_extends_def]) >>
+  `cenv_shape_mode_ok (K T) static checked ce` by metis_tac[cenv_static_ok_shape_ok_mode] >>
+  `shape_state registered /\ cs_extends checked registered /\
+    cenv_shape_mode_ok (K T) static registered cf /\ cf.ce_return_pc = NONE` by
+    (mp_tac (Q.SPECL [`pa`,`ce`,`4`] (Q.INST [`VP` |-> `K T`] compile_register_positional_args_shape_mode)) >>
+     simp[shape_mode_step_def] >> disch_then drule >> simp[shape_mode_extends_def]) >>
+  `body_return_ok cf stmts ret` by
+    (strip_tac >>
+     `cenv_return_bound_ok cf (case ret of SOME t => t | NONE => BaseT BoolT) <=>
+      cenv_return_bound_ok ce (case ret of SOME t => t | NONE => BaseT BoolT)` suffices_by simp[] >>
+     irule o2M2vReturnBoundHeadersScratchTheory.cenv_return_bound_ok_frame >>
+     drule (cj 3 o2M2vReturnBoundHeadersScratchTheory.o2_return_fields_kept) >> simp[]) >>
+  `cs_extends registered st'` by
+    (mp_tac (Q.SPECL [`cf`,`nr`,`key`,`ut`,`view`,`stmts`,`ret`]
+       (Q.INST [`VP` |-> `K T`] compile_guarded_body_env_shape_mode)) >>
+     simp[shape_mode_step_def] >> disch_then drule >> simp[shape_mode_extends_def]) >>
+  `lowered_returns_linked (added_insts st checked)` by
+    metis_tac[lowered_returns_linked_no_return, o2_entry_checks_no_return] >>
+  `lowered_returns_linked (added_insts checked registered)` by
+    (irule lowered_returns_linked_no_return >>
+     qspecl_then [`static`,`pa`,`ce`,`4`,`checked`,`cf`,`registered`]
+       mp_tac o2_positional_args_no_return >> fs[combinTheory.K_DEF]) >>
+  `lowered_returns_linked (added_insts registered st')` by
+    (qspecl_then [`static`,`cf`,`nr`,`key`,`ut`,`view`,`stmts`,`ret`,`registered`,`x`,`st'`]
+       mp_tac o2_linked_guarded_body >> fs[combinTheory.K_DEF]) >>
+  `lowered_returns_linked (added_insts st registered) /\ cs_extends st registered` by
+    metis_tac[added_insts_append, lowered_returns_linked_append, compileEnvTheory.cs_extends_trans] >>
+  metis_tac[added_insts_append, lowered_returns_linked_append]
 QED
 
 Theorem o2_linked_selector_case:
@@ -578,7 +744,31 @@ Theorem o2_linked_external_fn_bodies:
     compile_external_fn_bodies fns st = (x,st') ==>
     lowered_returns_linked (added_insts st st')
 Proof
-  cheat
+  gen_tac >> Induct >> rpt gen_tac >> strip_tac >> Cases_on `x`
+  >- gvs[moduleLoweringTheory.compile_external_fn_bodies_def, compileEnvTheory.comp_return_def,
+         added_insts_def, lowered_returns_linked_no_return] >>
+  Cases_on `h` >> rename1 `compile_external_fn_bodies ((lbl,pkg)::fns) st = _` >>
+  fs[moduleLoweringTheory.compile_external_fn_bodies_def] >>
+  Cases_on `new_block lbl st` >> rename1 `new_block lbl st = (old,sc)` >>
+  fs[Once compileEnvTheory.comp_ignore_bind_def, Once comp_bind_pair] >>
+  Cases_on `compile_external_fn_body pkg sc` >> Cases_on `q` >>
+  rename1 `compile_external_fn_body pkg sc = ((),sd)` >>
+  fs[Once compileEnvTheory.comp_ignore_bind_def, Once comp_bind_pair] >>
+  `shape_state sc /\ cs_extends st sc /\ added_insts st sc = []` by
+    metis_tac[shape_state_new_block, compileEnvTheory.cs_extends_new_block, added_insts_new_block] >>
+  `shape_state sd /\ cs_extends sc sd` by
+    (drule (Q.INST [`VP` |-> `K T`] compile_external_fn_body_shape_mode) >>
+     simp[shape_mode_step_def] >> disch_then drule >> simp[shape_mode_extends_def]) >>
+  `cs_extends sd st'` by
+    (drule (Q.INST [`VP` |-> `K T`] compile_external_fn_bodies_shape_mode) >>
+     simp[shape_mode_step_def] >> disch_then drule >> simp[shape_mode_extends_def]) >>
+  `lowered_returns_linked (added_insts sc sd) /\ lowered_returns_linked (added_insts sd st')` by
+    (conj_tac
+     >- (qspecl_then [`static`,`lbl`,`pkg`,`sc`,`()`,`sd`] mp_tac o2_linked_external_fn_body >> simp[]) >>
+     metis_tac[]) >>
+  `lowered_returns_linked (added_insts st sd) /\ cs_extends st sd` by
+    metis_tac[added_insts_append, APPEND, compileEnvTheory.cs_extends_trans] >>
+  metis_tac[added_insts_append, lowered_returns_linked_append]
 QED
 
 Theorem o2_linked_fn_checks:
@@ -591,7 +781,47 @@ Theorem o2_linked_fn_checks:
     compile_linear_fn_checks method_id selectors external_fns st = (x,st') ==>
     lowered_returns_linked (added_insts st st')
 Proof
-  cheat
+  gen_tac >> Induct >> rpt gen_tac >> strip_tac >> Cases_on `x`
+  >- gvs[moduleLoweringTheory.compile_linear_fn_checks_def, compileEnvTheory.comp_return_def,
+         added_insts_def, lowered_returns_linked_no_return] >>
+  PairCases_on `h` >> fs[moduleLoweringTheory.compile_linear_fn_checks_def] >>
+  Cases_on `ALOOKUP external_fns h1`
+  >- (fs[Once compileEnvTheory.comp_ignore_bind_def, compileEnvTheory.comp_return_def, Once comp_bind_pair] >>
+      metis_tac[]) >>
+  rename1 `ALOOKUP external_fns lbl = SOME pkg` >>
+  Cases_on `compile_selector_case method_id h0 lbl (compile_external_fn_body pkg) st` >> Cases_on `q` >>
+  rename1 `compile_selector_case method_id sel lbl (compile_external_fn_body pkg) st = ((),sc)` >>
+  fs[Once compileEnvTheory.comp_ignore_bind_def, Once comp_bind_pair] >>
+  `external_fn_shape_mode_ok static (lbl,pkg) /\ package_return_ok (lbl,pkg)` by
+    metis_tac[alistTheory.ALOOKUP_MEM, EVERY_MEM] >>
+  `isPREFIX "fn_" lbl` by fs[] >>
+  `jump_label_ok lbl` by simp[jump_label_ok_def] >>
+  `~label_sfx "next" lbl` by
+    (strip_tac >>
+     `compiler_label lbl` by
+       (fs[label_sfx_def, compiler_label_def, loweringStateRelDefsTheory.compiler_labels_future_def] >> metis_tac[]) >>
+     drule compiler_label_prefix >> strip_tac >> gvs[]) >>
+  `shape_mode_step (K T) static F jump_label_ok (K T) (compile_external_fn_body pkg) (\u st. T)` by
+    metis_tac[compile_external_fn_body_shape_mode] >>
+  `shape_state sc /\ plain_operand (K T) sc method_id /\ cs_extends st sc` by
+    (qspecl_then [`method_id`,`sel`,`lbl`,`compile_external_fn_body pkg`] mp_tac
+      (Q.INST [`VP` |-> `K T`] compile_selector_case_plain_shape_mode) >>
+     fs[combinTheory.K_DEF] >> simp[shape_mode_step_def] >> disch_then drule >>
+     simp[shape_mode_extends_def, shape_fresh_names_def]) >>
+  `lowered_returns_linked (added_insts st sc)` by
+    (irule (INST_TYPE [alpha |-> ``:unit``] o2_linked_selector_case) >> simp[] >>
+     qexistsl_tac [`K T`,`compile_external_fn_body pkg`,`lbl`,`method_id`,`sel`,`static`] >>
+     simp[shape_mode_stable_def] >> conj_tac
+     >- (qx_genl_tac [`s0`,`s1`] >> strip_tac >>
+         qspecl_then [`static`,`lbl`,`pkg`,`s0`,`()`,`s1`]
+           mp_tac o2_linked_external_fn_body >> simp[]) >>
+     fs[combinTheory.K_DEF]) >>
+  `lowered_returns_linked (added_insts sc st')` by metis_tac[] >>
+  `cs_extends sc st'` by
+    (qspecl_then [`selectors`,`method_id`,`external_fns`] mp_tac
+       (Q.INST [`VP` |-> `K T`] compile_linear_fn_checks_shape_mode) >>
+     fs[] >> simp[shape_mode_step_def] >> disch_then drule >> simp[shape_mode_extends_def]) >>
+  metis_tac[added_insts_append, lowered_returns_linked_append]
 QED
 
 Theorem o2_linked_external_groups:
