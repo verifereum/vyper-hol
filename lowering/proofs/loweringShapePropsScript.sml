@@ -8709,44 +8709,45 @@ Proof
   metis_tac[plain_operand_mono_mode]
 QED
 
-(* TEMPORARILY CHEATED - the definition-order conjunct of shape_base_state
-   or its rule hypothesis breaks this proof; the proof below predates it.
+Theorem shape_assign_unread_mode[local]:
+  shape_mode_stable static R ==>
+  shape_mode_step static internal compiler_label
+    (\st. R st /\ plain_operand st a /\ plain_operand st (Var x) /\
+          EVERY (\i. ~MEM (Var x) i.inst_operands) (state_insts st) /\
+          (!y. U y ==> a <> Var y /\
+            EVERY (\i. ~MEM (Var y) i.inst_operands) (state_insts st)))
+    (emit_inst ASSIGN [a] [x])
+    (\u st. R st /\
+          !y. U y ==>
+              EVERY (\i. ~MEM (Var y) i.inst_operands) (state_insts st))
 Proof
-  Induct >> Cases_on `ys` >> simp[merge_else_edge_def]
-  >- (rpt strip_tac >> irule shape_step_return_mode >> simp[]) >>
-  rpt gen_tac >> strip_tac >> rename1 `merge_else_edge xs ys` >>
-  rename1 `emit_inst ASSIGN [b] _` >> rename1 `if a = b then _ else _` >>
-  qabbrev_tac `P = \st. R st /\ EVERY (plain_operand st) (b::ys)` >>
-  `shape_mode_stable static P` by
-    simp[Abbr `P`, shape_stable_conj_mode, shape_stable_plain_operands_mode,
-         stmt_shape_stable_plain_mode] >>
-  irule shape_step_bind_mode >>
-  qexists_tac `\v st. P st /\ (case v of NONE => T | SOME x => plain_operand st (Var x))` >>
-  reverse conj_tac
-  >- (Cases_on `a = b` >> simp[]
-      >- (irule shape_step_return_mode >> simp[Abbr `P`]) >>
-      irule shape_step_bind_mode >> qexists_tac `\x st. P st /\ plain_operand st (Var x)` >> reverse conj_tac
-      >- (shape_under_tac shape_step_fresh_var_mode `P` >>
-          qexists_tac `compiler_label` >> simp[Abbr `P`]) >>
-      qx_gen_tac `x` >> BETA_TAC >>
-      qabbrev_tac `PX = \st. P st /\ plain_operand st (Var x)` >>
-      `shape_mode_stable static PX` by
-        simp[Abbr `PX`, shape_stable_conj_mode, stmt_shape_stable_plain_mode] >>
-      irule shape_step_ignore_bind_mode >> qexists_tac `\u st. PX st` >> reverse conj_tac
-      >- (shape_under_tac shape_step_emit_inst_guarded_framed_mode `PX` >>
-          simp[Abbr `PX`, Abbr `P`, label_or_plain_def] >> shape_opcode_tac) >>
-      gen_tac >> irule shape_step_return_mode >> simp[Abbr `PX`]) >>
-  qx_gen_tac `mv` >> BETA_TAC >>
-  qabbrev_tac `V = \st. R st /\ (case mv of NONE => T | SOME x => plain_operand st (Var x))` >>
-  `shape_mode_stable static V` by
-    (Cases_on `mv` >> simp[Abbr `V`, SF ETA_ss, shape_stable_conj_mode,
-                           stmt_shape_stable_plain_mode]) >>
-  stmt_bind `\vs st. V st /\ LENGTH vs = LENGTH xs /\
-     EVERY (\v. case v of NONE => T | SOME x => plain_operand st (Var x)) vs` `vs`
-    (first_x_assum (fn th => shape_under_tac th `V`) >> simp[Abbr `V`, Abbr `P`]) >>
-  irule shape_step_return_mode >> simp[Abbr `V`]
+  strip_tac >> simp[shape_mode_step_def] >> rpt gen_tac >> strip_tac >>
+  mp_tac (Q.SPECL [`internal`,`compiler_label`,`R`,`ASSIGN`,`[a]`,`[x]`]
+    shape_step_emit_inst_mode) >>
+  (impl_tac >- (simp[] >> shape_opcode_tac >> fs[plain_operand_def])) >>
+  simp[shape_mode_step_def] >>
+  disch_then (drule_at (Pat `emit_inst ASSIGN [a] [x] _ = _`)) >>
+  simp[label_or_plain_def, def_order_inst_ok_def] >>
+  strip_tac >> simp[] >>
+  gvs[emit_inst_eq, state_insts_def, all_blocks_def, EVERY_APPEND, mk_inst_def] >>
+  metis_tac[]
 QED
-*)
+
+Theorem merge_else_edge_keeps_unread[local]:
+  !xs ys st. ~MEM (Var x) ys /\
+    EVERY (\i. ~MEM (Var x) i.inst_operands) (state_insts st) ==>
+    EVERY (\i. ~MEM (Var x) i.inst_operands)
+      (state_insts (SND (merge_else_edge xs ys st)))
+Proof
+  Induct >> Cases_on `ys` >> simp[merge_else_edge_def, comp_return_def] >>
+  rpt strip_tac >> rename1 `comp_bind (if a = b then _ else _) _ st` >>
+  Cases_on `a = b` >>
+  gvs[comp_bind_def, comp_ignore_bind_def, comp_return_def,
+      fresh_var_def, emit_inst_eq, LET_THM, pairTheory.UNCURRY] >>
+  first_x_assum irule >>
+  fs[state_insts_def, all_blocks_def, EVERY_APPEND, mk_inst_def]
+QED
+
 Theorem merge_else_edge_shape_mode[local]:
   !xs ys zs R. LENGTH xs = LENGTH ys /\ shape_mode_stable static R ==>
   shape_mode_step static internal compiler_label
@@ -8757,32 +8758,77 @@ Theorem merge_else_edge_shape_mode[local]:
         plain_operand st (Var x) /\ ~MEM (Var x) zs /\
         EVERY (\i. ~MEM (Var x) i.inst_operands) (state_insts st)) vs)
 Proof
-  cheat
+  Induct >> Cases_on `ys` >> simp[merge_else_edge_def]
+  >- (rpt strip_tac >> irule shape_step_return_mode >> simp[]) >>
+  rpt gen_tac >> strip_tac >> rename1 `merge_else_edge xs ys` >>
+  rename1 `emit_inst ASSIGN [b] _` >> rename1 `if a = b then _ else _` >>
+  qabbrev_tac `P = \st. R st /\ EVERY (plain_operand st) (b::ys) /\ EVERY (plain_operand st) zs` >>
+  `shape_mode_stable static P` by
+    (simp_tac bool_ss [Abbr `P`] >>
+     ho_match_mp_tac shape_stable_conj_mode >> asm_simp_tac bool_ss [] >>
+     ho_match_mp_tac shape_stable_conj_mode >> simp_tac bool_ss [shape_stable_plain_operands_mode]) >>
+  irule shape_step_bind_mode >>
+  qexists_tac `\v st. P st /\ (case v of NONE => T | SOME x =>
+    plain_operand st (Var x) /\ ~MEM (Var x) zs /\ ~MEM (Var x) (b::ys) /\
+    EVERY (\i. ~MEM (Var x) i.inst_operands) (state_insts st))` >>
+  reverse conj_tac
+  >- (Cases_on `a = b` >> simp[]
+      >- (irule shape_step_return_mode >> simp[Abbr `P`]) >>
+      stmt_bind `\x st. P st /\ plain_operand st (Var x) /\
+        ~MEM (Var x) zs /\ ~MEM (Var x) (b::ys) /\
+        EVERY (\i. ~MEM (Var x) i.inst_operands) (state_insts st)` `x`
+        (shape_under_tac shape_step_fresh_var_unread_mode `P` >>
+         qexists_tac `compiler_label` >>
+         simp[Abbr `P`, EVERY_MEM, plain_operand_def] >> metis_tac[]) >>
+      qabbrev_tac `PX = \st. P st /\ plain_operand st (Var x) /\
+        ~MEM (Var x) zs /\ ~MEM (Var x) (b::ys)` >>
+      `shape_mode_stable static PX` by
+        (simp[Abbr `PX`, shape_mode_stable_def] >> rpt strip_tac
+         >- (qpat_assum `shape_mode_stable static P`
+               (irule o REWRITE_RULE [shape_mode_stable_def]) >> goal_assum (drule_at Any) >> simp[]) >>
+         irule plain_operand_mono_mode >> goal_assum (drule_at Any) >> simp[]) >>
+      irule shape_step_ignore_bind_mode >>
+      qexists_tac `\u st. PX st /\ EVERY (\i. ~MEM (Var x) i.inst_operands) (state_insts st)` >>
+      reverse conj_tac
+      >- (shape_under_tac (Q.INST [`U` |-> `(=) x`] shape_assign_unread_mode) `PX` >>
+          simp[Abbr `PX`, Abbr `P`] >> metis_tac[]) >>
+      gen_tac >> irule shape_step_return_mode >> simp[Abbr `PX`]) >>
+  qx_gen_tac `mv` >> simp[] >>
+  qabbrev_tac `V = \st. R st /\
+    (case mv of NONE => T | SOME x => plain_operand st (Var x))` >>
+  `shape_mode_stable static V` by
+    (Cases_on `mv` >> simp[Abbr `V`, SF ETA_ss, shape_stable_conj_mode,
+                            stmt_shape_stable_plain_mode]) >>
+  `shape_mode_step static internal compiler_label
+     (\st. V st /\ EVERY (plain_operand st) ys /\ EVERY (plain_operand st) zs)
+     (merge_else_edge xs ys)
+     (\vs st. V st /\ LENGTH vs = LENGTH xs /\
+       EVERY (\v. case v of NONE => T | SOME x =>
+         plain_operand st (Var x) /\ ~MEM (Var x) zs /\
+         EVERY (\i. ~MEM (Var x) i.inst_operands) (state_insts st)) vs)`
+    by (first_x_assum (qspecl_then [`ys`,`zs`,`V`] irule) >> simp[]) >>
+  irule shape_step_bind_mode >>
+  qexists_tac `\vs st. R st /\ LENGTH vs = LENGTH xs /\
+    EVERY (\v. case v of NONE => T | SOME x =>
+      plain_operand st (Var x) /\ ~MEM (Var x) zs /\
+      EVERY (\i. ~MEM (Var x) i.inst_operands) (state_insts st)) (mv::vs)` >>
+  reverse conj_tac
+  >- (simp[shape_mode_step_def] >> rpt gen_tac >> strip_tac >>
+      qpat_x_assum `shape_mode_step static _ _ _ (merge_else_edge _ _) _`
+        (mp_tac o Q.SPECL [`st`,`vs`,`st'`] o REWRITE_RULE [shape_mode_step_def]) >>
+      Cases_on `mv` >> fs[Abbr `V`, Abbr `P`] >>
+      strip_tac >> simp[] >>
+      mp_tac (Q.SPECL [`xs`,`ys`,`st`] merge_else_edge_keeps_unread) >> simp[]) >>
+  gen_tac >> BETA_TAC >> irule shape_step_return_mode >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - the definition-order conjunct of shape_base_state
-   or its rule hypothesis breaks this proof; the proof below predates it.
+Theorem every_some_members[local]:
+  !vs. EVERY (\v. case v of NONE => T | SOME y => P y) vs <=>
+       !y. MEM (SOME y) vs ==> P y
 Proof
-  Induct >> Cases_on `xs` >> simp[merge_then_edge_def] >>
-  TRY (rpt strip_tac >> irule shape_step_return_mode >> simp[] >> NO_TAC) >>
-  rpt gen_tac >> rename1 `merge_then_edge (mv::vs) _` >>
-  Cases_on `mv` >> simp[merge_then_edge_def]
-  >- (strip_tac >> first_x_assum (fn th => shape_under_tac th `R`)) >>
-  strip_tac >> rename1 `emit_inst ASSIGN [a] [x]` >>
-  rename1 `merge_then_edge vs xs` >>
-  qabbrev_tac `P = \st. R st /\ EVERY (plain_operand st) xs /\
-    EVERY (\v. case v of NONE => T | SOME x => plain_operand st (Var x)) vs` >>
-  `shape_mode_stable static P` by
-    simp[Abbr `P`, shape_stable_conj_mode, shape_stable_plain_operands_mode,
-         ifexp_merge_vars_stable_mode] >>
-  irule shape_step_ignore_bind_mode >> qexists_tac `\u st. P st` >> reverse conj_tac
-  >- (shape_under_tac shape_step_emit_inst_guarded_framed_mode
-        `\st. P st /\ plain_operand st a /\ plain_operand st (Var x)` >>
-      simp[Abbr `P`, shape_stable_conj_mode, stmt_shape_stable_plain_mode,
-           label_or_plain_def] >> shape_opcode_tac) >>
-  gen_tac >> first_x_assum (fn th => shape_under_tac th `R`) >> simp[Abbr `P`]
+  Induct >> simp[] >> Cases >> simp[] >> metis_tac[]
 QED
-*)
+
 Theorem merge_then_edge_shape_mode[local]:
   !vs xs R. shape_mode_stable static R ==>
   shape_mode_step static internal compiler_label
@@ -8792,7 +8838,31 @@ Theorem merge_then_edge_shape_mode[local]:
         EVERY (\i. ~MEM (Var x) i.inst_operands) (state_insts st)) vs)
     (merge_then_edge vs xs) (\u st. R st)
 Proof
-  cheat
+  Induct >> Cases_on `xs` >> simp[merge_then_edge_def] >>
+  TRY (rpt strip_tac >> irule shape_step_return_mode >> simp[] >> NO_TAC) >>
+  rpt gen_tac >> rename1 `merge_then_edge (mv::vs) _` >>
+  Cases_on `mv` >> simp[merge_then_edge_def]
+  >- (strip_tac >> first_x_assum (fn th => shape_under_tac th `R`) >>
+      simp[every_some_members] >> metis_tac[]) >>
+  strip_tac >> rename1 `emit_inst ASSIGN [a] [x]` >>
+  rename1 `merge_then_edge vs xs` >>
+  qabbrev_tac `P = \st. R st /\ EVERY (plain_operand st) xs /\
+    EVERY (\v. case v of NONE => T | SOME y => plain_operand st (Var y)) vs /\
+    EVERY (\v. case v of NONE => T | SOME y => ~MEM (Var y) xs) vs` >>
+  `shape_mode_stable static P` by
+    (simp[Abbr `P`] >> rpt (ho_match_mp_tac shape_stable_conj_mode >> conj_tac) >>
+     simp[shape_stable_plain_operands_mode, ifexp_merge_vars_stable_mode, shape_mode_stable_def]) >>
+  irule shape_step_ignore_bind_mode >>
+  qexists_tac `\u st. P st /\ EVERY (\v. case v of NONE => T | SOME y =>
+      ~MEM (Var y) xs /\ EVERY (\i. ~MEM (Var y) i.inst_operands) (state_insts st)) vs` >>
+  reverse conj_tac
+  >- (irule shape_step_conseq_mode >>
+      irule_at Any (Q.INST [`R` |-> `P`, `U` |-> `\y. MEM (SOME y) vs`]
+        shape_assign_unread_mode) >>
+      qexistsl_tac [`vs`,`P`] >>
+      simp[Abbr `P`, every_some_members] >> metis_tac[]) >>
+  gen_tac >> first_x_assum (fn th => shape_under_tac th `R`) >>
+  simp[Abbr `P`, every_some_members] >> metis_tac[]
 QED
 
 Theorem merged_refs_plain[local]:
