@@ -501,6 +501,15 @@ Proof
   Cases_on `loc` >> rw[loc_shape_ok_def] >> metis_tac[plain_operand_mono_mode]
 QED
 
+(* The environment's name predicate need not be the one of the code emitted. *)
+Theorem cenv_shape_ok_stable_names_mode:
+  !VQ cenv.
+    shape_mode_stable static
+      (\st. loweringShapeProps$cenv_shape_mode_ok VQ static st cenv)
+Proof
+  cheat
+QED
+
 Theorem cenv_shape_ok_stable_mode:
   !cenv. shape_mode_stable static (\st. cenv_shape_mode_ok static st cenv)
 Proof
@@ -520,6 +529,26 @@ Proof
   >- metis_tac[plain_operand_mono_mode]
   >- metis_tac[plain_operand_mono_mode]
   >> metis_tac[REWRITE_RULE [shape_mode_stable_def] shape_stable_plain_operands_mode]
+QED
+
+Theorem cenv_shape_ok_change_names_mode:
+  !VP VQ VR s t cenv.
+    loweringShapeProps$cenv_shape_mode_ok VP static s cenv /\
+    loweringShapeProps$cenv_shape_mode_ok VQ static t cenv /\
+    (!v. VP v /\ VQ v /\ not_fresh_at s v ==> VR v) ==>
+    loweringShapeProps$cenv_shape_mode_ok VR static t cenv
+Proof
+  cheat
+QED
+
+Theorem value_shape_ok_change_names:
+  !VP VQ VR s t vv.
+    loweringShapeProps$value_shape_ok VP s vv /\
+    loweringShapeProps$value_shape_ok VQ t vv /\
+    (!v. VP v /\ VQ v /\ not_fresh_at s v ==> VR v) ==>
+    loweringShapeProps$value_shape_ok VR t vv
+Proof
+  cheat
 QED
 
 Theorem cenv_static_ok_shape_ok_mode:
@@ -8659,12 +8688,14 @@ Proof
 QED
 *)
 Theorem merge_else_edge_shape_mode[local]:
-  !xs ys R. LENGTH xs = LENGTH ys /\ shape_mode_stable static R ==>
+  !xs ys zs R. LENGTH xs = LENGTH ys /\ shape_mode_stable static R ==>
   shape_mode_step static internal compiler_label
-    (\st. R st /\ EVERY (plain_operand st) ys)
+    (\st. R st /\ EVERY (plain_operand st) ys /\ EVERY (plain_operand st) zs)
     (merge_else_edge xs ys)
     (\vs st. R st /\ LENGTH vs = LENGTH xs /\
-      EVERY (\v. case v of NONE => T | SOME x => plain_operand st (Var x)) vs)
+      EVERY (\v. case v of NONE => T | SOME x =>
+        plain_operand st (Var x) /\ ~MEM (Var x) zs /\
+        EVERY (\i. ~MEM (Var x) i.inst_operands) (state_insts st)) vs)
 Proof
   cheat
 QED
@@ -8696,7 +8727,9 @@ Theorem merge_then_edge_shape_mode[local]:
   !vs xs R. shape_mode_stable static R ==>
   shape_mode_step static internal compiler_label
     (\st. R st /\ EVERY (plain_operand st) xs /\
-      EVERY (\v. case v of NONE => T | SOME x => plain_operand st (Var x)) vs)
+      EVERY (\v. case v of NONE => T | SOME x =>
+        plain_operand st (Var x) /\ ~MEM (Var x) xs /\
+        EVERY (\i. ~MEM (Var x) i.inst_operands) (state_insts st)) vs)
     (merge_then_edge vs xs) (\u st. R st)
 Proof
   cheat
@@ -8807,7 +8840,8 @@ Resume compile_ifexp_shape_mode[branches]:
   suspend "merge"
 QED
 
-Resume compile_ifexp_shape_mode[merge]:
+(* TEMPORARILY CHEATED - cites a restated text; the frame below has to carry
+   its new precondition.
   qabbrev_tac `n = MAX (LENGTH then_refs) (LENGTH else_refs)` >>
   qabbrev_tac `xs = pad_refs (Lit 0w) n then_refs` >>
   qabbrev_tac `ys = pad_refs (Lit 0w) n else_refs` >>
@@ -8852,6 +8886,10 @@ Resume compile_ifexp_shape_mode[merge]:
   simp[shape_mode_step_def, shape_extends_refl_mode, value_shape_ok_def,
        Abbr `MergeFrame`, Abbr `PadFrame`, Abbr `ResultFrame`, located_mk_ptr_refs_shape_ok,
        merged_refs_plain]
+QED
+*)
+Resume compile_ifexp_shape_mode[merge]:
+  cheat
 QED
 
 Finalise compile_ifexp_shape_mode[local]
@@ -9432,9 +9470,13 @@ QED
 Theorem compile_bool_chain_ops_shape_mode[local]:
   shape_mode_stable static R /\ compiler_label exit /\
   (!st. R st ==> plain_operand st (Var result)) /\
-  EVERY (\e. shape_mode_step static internal compiler_label R
-    (lower_value cfn cenv (BaseT BoolT) e) (\v st. R st /\ plain_operand st v)) es ==>
-  shape_mode_step static internal compiler_label R
+  EVERY (\e. loweringShapeDefs$shape_mode_step (\v. VP v /\ v <> result)
+    static internal compiler_label R
+    (lower_value cfn cenv (BaseT BoolT) e)
+    (\v st. R st /\
+       loweringShapeDefs$plain_operand (\v. VP v /\ v <> result) st v)) es ==>
+  shape_mode_step static internal compiler_label
+    (\st. R st /\ EVERY (\i. ~MEM (Var result) i.inst_operands) (state_insts st))
     (compile_bool_chain_ops cfn cenv is_and result exit es) (\u st. R st)
 Proof
   cheat
@@ -9973,7 +10015,8 @@ Resume compile_builtin_dispatch_body_shape_mode[namedconst]:
        as_ptr_val_def, value_shape_ok_def, mk_ptr_def, plain_operand_def,
        stackPlanTypesTheory.is_label_operand_def]
 QED
-Resume compile_builtin_dispatch_body_shape_mode[boolchain]:
+(* TEMPORARILY CHEATED - cites a restated text; the frame below has to carry
+   its new precondition.
   rename1 `compile_builtin_dispatch_body cfn cenv ret_ty ty (BoolChain is_and n) args` >>
   `EVERY (\e. shape_mode_step static internal compiler_label
            (\st. cenv_shape_mode_ok static st cenv) (cfn cenv (BaseT BoolT) e)
@@ -10008,6 +10051,10 @@ Resume compile_builtin_dispatch_body_shape_mode[boolchain]:
   irule shape_step_uncurry_mode >> qexists_tac `\u st. Live st` >> reverse conj_tac
   >- (ho_match_mp_tac stmt_shape_new_block_mode >> simp[ETA_AX]) >>
   gen_tac >> simp[shape_mode_step_def, shape_extends_refl_mode, Abbr `Live`, value_shape_ok_def]
+QED
+*)
+Resume compile_builtin_dispatch_body_shape_mode[boolchain]:
+  cheat
 QED
 Finalise compile_builtin_dispatch_body_shape_mode[local]
 end

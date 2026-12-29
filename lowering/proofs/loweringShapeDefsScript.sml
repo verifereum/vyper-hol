@@ -711,6 +711,17 @@ Proof
   gvs[opaque_out_def] >> metis_tac[not_fresh_at_mono]
 QED
 
+(* With s = t this enlarges the name predicate; with a name still to be
+   allocated at s it excludes that name. *)
+Theorem plain_operand_change_names:
+  !VP VQ VR s t op.
+    plain_operand VP s op /\ plain_operand VQ t op /\
+    (!v. VP v /\ VQ v /\ not_fresh_at s v ==> VR v) ==>
+    plain_operand VR t op
+Proof
+  cheat
+QED
+
 Theorem label_or_plain_mono_mode:
   !internal LP st st' op.
     shape_mode_extends VP static internal LP st st' /\ label_or_plain VP st op ==>
