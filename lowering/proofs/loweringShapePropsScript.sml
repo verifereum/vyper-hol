@@ -13553,7 +13553,7 @@ Resume compile_external_return_shape_mode[return]:
 QED
 Finalise compile_external_return_shape_mode[local]
 
-Theorem compile_return_unlock_shape_mode[local]:
+Theorem compile_return_unlock_shape_mode:
   !internal cenv P. shape_mode_stable static P ==>
     shape_mode_step static internal compiler_label P (compile_return_unlock cenv)
       (\u st. P st)
@@ -13735,7 +13735,7 @@ Resume compile_return_some_shape_mode[external]:
 QED
 Finalise compile_return_some_shape_mode[local]
 
-Theorem compile_range_bound_checks_shape_mode[local]:
+Theorem compile_range_bound_checks_shape_mode:
   !internal start_op end_op rounds_op bound signed.
     shape_mode_step static internal compiler_label
       (\st. plain_operand st start_op /\ plain_operand st end_op /\
@@ -13788,7 +13788,7 @@ Proof
   simp[compile_store_memory_shape_mode]
 QED
 
-Theorem compile_iter_elem_copy_cenv_shape_mode[local]:
+Theorem compile_iter_elem_copy_cenv_shape_mode:
   !internal cenv src dst size loc target_ty elem_ty.
     shape_mode_step static internal compiler_label
       (\st. cenv_shape_mode_ok static st cenv /\ plain_operand st src /\ plain_operand st dst)
