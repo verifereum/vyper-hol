@@ -219,7 +219,60 @@ Theorem o2_selector_case_own_no_return:
       (!i. MEM i (added_insts st st') /\ i.inst_opcode = RETURN ==>
            MEM i (added_insts s s'))
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >> fs[moduleLoweringTheory.compile_selector_case_def] >>
+  Cases_on `emit_op EQ [method_id; Lit (n2w sel)] st` >>
+  rename1 `emit_op EQ [method_id; Lit (n2w sel)] st = (cmp,sa)` >> fs[Once comp_bind_pair] >>
+  Cases_on `fresh_label "next" sa` >> rename1 `fresh_label "next" sa = (next,sb)` >> fs[Once comp_bind_pair] >>
+  Cases_on `emit_inst JNZ [cmp; Label lbl; Label next] [] sb` >> Cases_on `q` >>
+  rename1 `emit_inst JNZ [cmp; Label lbl; Label next] [] sb = ((),sc)` >> fs[Once compileEnvTheory.comp_ignore_bind_def, Once comp_bind_pair] >>
+  Cases_on `new_block lbl sc` >> rename1 `new_block lbl sc = (old,entry)` >>
+  fs[Once compileEnvTheory.comp_ignore_bind_def, Once comp_bind_pair] >>
+  Cases_on `body' entry` >> rename1 `body' entry = (y,done)` >>
+  fs[Once compileEnvTheory.comp_ignore_bind_def, Once comp_bind_pair] >>
+  Cases_on `new_block next done` >> rename1 `new_block next done = (old',tail)` >>
+  fs[Once compileEnvTheory.comp_ignore_bind_def, Once comp_bind_pair, compileEnvTheory.comp_return_def] >> gvs[] >>
+  `shape_state sa /\ cs_extends st sa /\ R sa /\ plain_operand (K T) sa cmp` by
+    (mp_tac (Q.SPECL [`F`,`jump_label_ok`,`R`,`EQ`,`[method_id; Lit (n2w sel)]`]
+       (Q.INST [`VP` |-> `K T`] shape_step_emit_op_singleton)) >>
+     fs[combinTheory.K_DEF, lowered_inst_mode_ok_def, raw_opcode_ok_def, inst_shape_ok_def, label_positions_ok_def,
+        operand_case_not_label, is_read0_opcode_def, mk_inst_def, is_terminator_def,
+        is_param_opcode_def, inst_jump_labels_ok_def, label_or_plain_def, plain_operand_def,
+        stackPlanTypesTheory.is_label_operand_def] >>
+     fs[combinTheory.K_DEF, shape_mode_step_def] >> disch_then drule >> simp[shape_mode_extends_def, shape_fresh_names_def]) >>
+  `shape_mode_stable (K T) static (\s. R s /\ plain_operand (K T) s cmp)` by
+    (ho_match_mp_tac shape_stable_conj_mode >> fs[combinTheory.K_DEF, stmt_shape_stable_plain_mode]) >>
+  `shape_state sb /\ cs_extends sa sb /\ R sb /\ plain_operand (K T) sb cmp /\
+   compiler_label next /\ label_sfx "next" next` by
+    (mp_tac (Q.SPECL [`F`,`jump_label_ok`,`\s. R s /\ plain_operand (K T) s cmp`,`"next"`]
+       (Q.INST [`VP` |-> `K T`] shape_step_fresh_label_sfx_mode)) >>
+     fs[combinTheory.K_DEF, shape_mode_step_def] >> disch_then drule >> simp[shape_mode_extends_def, shape_fresh_names_def]) >>
+  `lbl <> next` by metis_tac[] >>
+  `jump_label_ok next` by simp[jump_label_ok_def] >>
+  `!id. lowered_inst_mode_ok static F (mk_inst id JNZ [cmp; Label lbl; Label next] [])` by
+    (simp[lowered_inst_mode_ok_def, raw_opcode_ok_def, inst_shape_ok_def, label_positions_ok_def,
+          operand_case_not_label, is_read0_opcode_def, mk_inst_def, is_terminator_def,
+          is_param_opcode_def, inst_jump_labels_ok_def] >>
+     fs[plain_operand_def] >> rpt strip_tac >> gvs[stackPlanTypesTheory.is_label_operand_def]) >>
+  `shape_state sc /\ cs_extends sb sc /\ R sc` by
+    (mp_tac (Q.SPECL [`F`,`jump_label_ok`,`R`,`JNZ`,`[cmp; Label lbl; Label next]`,`[]`]
+       (Q.INST [`VP` |-> `K T`] shape_step_emit_inst_mode)) >>
+     fs[combinTheory.K_DEF, shape_mode_step_def, label_or_plain_def, stackPlanTypesTheory.is_label_operand_def] >>
+     disch_then drule >> simp[shape_mode_extends_def, shape_fresh_names_def]) >>
+  `shape_state entry /\ cs_extends sc entry /\ R entry` by
+    (mp_tac (Q.SPECL [`F`,`jump_label_ok`,`R`,`lbl`](Q.INST [`VP` |-> `K T`] shape_step_new_block_mode)) >>
+     fs[combinTheory.K_DEF, jump_label_ok_def, shape_mode_step_def] >> disch_then drule >> simp[shape_mode_extends_def, shape_fresh_names_def]) >>
+  `cs_extends entry done` by
+    (qpat_x_assum `shape_mode_step _ _ _ _ R body' _` mp_tac >>
+     fs[combinTheory.K_DEF, shape_mode_step_def] >> disch_then drule >> simp[shape_mode_extends_def, shape_fresh_names_def]) >>
+  `cs_extends done st'` by metis_tac[compileEnvTheory.cs_extends_new_block] >>
+  qexistsl_tac [`entry`,`y`,`done`] >> simp[] >>
+  drule added_insts_emit_op >> strip_tac >> drule added_insts_fresh_label >> strip_tac >>
+  drule added_insts_emit_inst >> strip_tac >> imp_res_tac added_insts_new_block >>
+  `added_insts st entry = added_insts st sa ++ added_insts sb sc` by
+    metis_tac[added_insts_append, APPEND, APPEND_NIL, compileEnvTheory.cs_extends_trans] >>
+  `added_insts st st' = added_insts st entry ++ added_insts entry done` by
+    metis_tac[added_insts_append, APPEND_NIL, compileEnvTheory.cs_extends_trans] >>
+  simp[mk_inst_def] >> rpt strip_tac >> gvs[]
 QED
 
 Theorem o2_group_entries_no_return:
