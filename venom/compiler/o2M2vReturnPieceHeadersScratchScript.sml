@@ -571,7 +571,65 @@ Theorem o2_linked_fallback_body:
       ret_type st = (x,st') ==>
     lowered_returns_linked (added_insts st st')
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  rename1 `compile_fallback_body cenv is_payable nr nkey transient view stmts ret_type st = (x,st')` >>
+  fs[fallback_shape_mode_ok_def, moduleLoweringTheory.compile_fallback_body_def] >>
+  qmatch_asmsub_abbrev_tac `comp_ignore_bind paycode _ st = _` >>
+  Cases_on `paycode st` >> Cases_on `q` >> rename1 `paycode st = ((),paid)` >>
+  fs[Once compileEnvTheory.comp_ignore_bind_def, Once comp_bind_pair] >>
+  `!a b opc ops v. shape_state a /\ emit_op opc ops a = (v,b) /\
+       (opc = CALLVALUE /\ ops = [] \/ opc = ISZERO /\ ?p. ops = [p] /\ plain_operand (K T) a p) ==>
+       shape_state b /\ cs_extends a b /\ plain_operand (K T) b v /\
+       lowered_returns_linked (added_insts a b)` by
+    (rpt gen_tac >> strip_tac >>
+     `shape_mode_step (K T) static F compiler_label (\st. T /\ EVERY (label_or_plain (K T) st) ops)
+        (emit_op opc ops) (\x st. T /\ plain_operand (K T) st x)` by
+       (mp_tac (Q.SPECL [`F`,`compiler_label`,`K T`,`opc`,`ops`]
+         (Q.INST [`VP` |-> `K T`] shape_step_emit_op_singleton)) >>
+        fs[shape_mode_stable_def, lowered_inst_mode_ok_def,
+           raw_opcode_ok_def, inst_shape_ok_def, inst_jump_labels_ok_def, mk_inst_def,
+           is_read0_opcode_def, label_positions_ok_def, is_param_opcode_def, is_terminator_def, plain_operand_def]) >>
+     qpat_x_assum `shape_mode_step _ _ _ _ _ (emit_op _ _) _`
+       (mp_tac o REWRITE_RULE [shape_mode_step_def]) >>
+     disch_then (qspecl_then [`a`,`v`,`b`] mp_tac) >>
+     fs[shape_mode_extends_def, label_or_plain_def] >> strip_tac >>
+     drule added_insts_emit_op >> simp[mk_inst_def] >> strip_tac >>
+     irule lowered_returns_linked_no_return >> fs[]) >>
+  `shape_state paid /\ cs_extends st paid /\ lowered_returns_linked (added_insts st paid)` by
+    (Cases_on `is_payable`
+     >- fs[Abbr `paycode`, compileEnvTheory.comp_return_def, compileEnvTheory.cs_extends_refl,
+           added_insts_def, lowered_returns_linked_no_return] >>
+     fs[Abbr `paycode`] >> Cases_on `emit_op CALLVALUE [] st` >>
+     rename1 `emit_op CALLVALUE [] st = (cv,cvst)` >> fs[Once comp_bind_pair] >>
+     Cases_on `emit_op ISZERO [cv] cvst` >> rename1 `emit_op ISZERO [cv] cvst = (nz,nzst)` >>
+     fs[Once comp_bind_pair] >>
+     `shape_state cvst /\ cs_extends st cvst /\ plain_operand (K T) cvst cv /\
+       lowered_returns_linked (added_insts st cvst)` by metis_tac[] >>
+     `shape_state nzst /\ cs_extends cvst nzst /\ plain_operand (K T) nzst nz /\
+       lowered_returns_linked (added_insts cvst nzst)` by metis_tac[] >>
+     `shape_state paid /\ cs_extends nzst paid` by
+       (mp_tac (Q.SPECL [`F`,`compiler_label`,`K T`,`ASSERT`,`[nz]`]
+          (Q.INST [`VP` |-> `K T`] shape_step_emit_void_mode)) >>
+        simp[shape_mode_stable_def, lowered_inst_mode_ok_def, raw_opcode_ok_def, inst_shape_ok_def,
+             inst_jump_labels_ok_def, mk_inst_def, is_read0_opcode_def, label_positions_ok_def,
+             is_param_opcode_def, is_terminator_def, plain_operand_def, label_or_plain_def, shape_mode_step_def] >>
+        fs[plain_operand_def] >>
+        disch_then (qspecl_then [`nzst`,`paid`] mp_tac) >> fs[shape_mode_extends_def]) >>
+     `lowered_returns_linked (added_insts nzst paid)` by
+       (drule added_insts_emit_void >> simp[mk_inst_def, lowered_returns_linked_no_return]) >>
+     `lowered_returns_linked (added_insts st nzst) /\ cs_extends st nzst` by
+       metis_tac[added_insts_append, lowered_returns_linked_append, compileEnvTheory.cs_extends_trans] >>
+     metis_tac[added_insts_append, lowered_returns_linked_append, compileEnvTheory.cs_extends_trans]) >>
+  `cenv_shape_mode_ok (K T) static paid cenv` by
+    metis_tac[cenv_static_ok_shape_ok_mode] >>
+  `cs_extends paid st'` by
+    (mp_tac (Q.SPECL [`cenv`,`nr`,`nkey`,`transient`,`view`,`stmts`,`ret_type`]
+       (Q.INST [`VP` |-> `K T`] compile_guarded_body_env_shape_mode)) >>
+     simp[shape_mode_step_def] >> disch_then drule >> simp[shape_mode_extends_def]) >>
+  `lowered_returns_linked (added_insts paid st')` by
+    (qspecl_then [`static`,`cenv`,`nr`,`nkey`,`transient`,`view`,`stmts`,`ret_type`,`paid`,`x`,`st'`]
+       mp_tac o2_linked_guarded_body >> fs[combinTheory.K_DEF]) >>
+  metis_tac[added_insts_append, lowered_returns_linked_append]
 QED
 
 Theorem o2_linked_fallback_or_revert:
