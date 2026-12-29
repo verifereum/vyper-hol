@@ -644,7 +644,21 @@ Theorem o2_linked_fallback_or_revert:
            fb_body fb_ty) st = (x,st') ==>
     lowered_returns_linked (added_insts st st')
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >> Cases_on `fallback_fn`
+  >- (fs[Once stmtLoweringTheory.compile_empty_revert_def] >>
+      Cases_on `compile_alloc_buffer 0 st` >> rename1 `compile_alloc_buffer 0 st = (buf,sa)` >>
+      fs[Once comp_bind_pair] >>
+      `cs_extends st sa /\ lowered_returns_linked (added_insts st sa)` by
+        (drule added_insts_allocate >> strip_tac >>
+         conj_tac >- metis_tac[exprLoweringPropsTheory.ci_mono_def] >>
+         irule lowered_returns_linked_no_return >> simp[mk_inst_def]) >>
+      `cs_extends sa st' /\ lowered_returns_linked (added_insts sa st')` by
+        (drule added_insts_emit_inst >> strip_tac >>
+         conj_tac >- metis_tac[exprLoweringPropsTheory.ci_mono_def] >>
+         irule lowered_returns_linked_no_return >> simp[mk_inst_def]) >>
+      metis_tac[added_insts_append, lowered_returns_linked_append]) >>
+  PairCases_on `x'` >> fs[] >>
+  metis_tac[o2_linked_fallback_body]
 QED
 
 Theorem o2_linked_external_fn_body:
@@ -655,7 +669,46 @@ Theorem o2_linked_external_fn_body:
     compile_external_fn_body package st = (x,st') ==>
     lowered_returns_linked (added_insts st st')
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >> PairCases_on `package` >>
+  rename1 `compile_external_fn_body (ce,pa,min_cds,pay,nr,key,ut,view,stmts,ret) st = (x,st')` >>
+  fs[external_fn_shape_mode_ok_def, moduleLoweringTheory.compile_external_fn_body_def] >>
+  Cases_on `compile_entry_checks min_cds pay st` >> Cases_on `q` >>
+  rename1 `compile_entry_checks min_cds pay st = ((),checked)` >>
+  fs[Once compileEnvTheory.comp_ignore_bind_def, Once comp_bind_pair] >>
+  fs[Once moduleLoweringTheory.compile_external_function_body_def] >>
+  Cases_on `compile_register_positional_args ce pa 4 checked` >>
+  rename1 `compile_register_positional_args ce pa 4 checked = (cf,registered)` >>
+  fs[Once comp_bind_pair] >>
+  `shape_state checked /\ cs_extends st checked` by
+    (mp_tac (Q.SPECL [`min_cds`,`pay`] (Q.INST [`VP` |-> `K T`] compile_entry_checks_shape_mode)) >>
+     simp[shape_mode_step_def] >> disch_then drule >> simp[shape_mode_extends_def]) >>
+  `cenv_shape_mode_ok (K T) static checked ce` by metis_tac[cenv_static_ok_shape_ok_mode] >>
+  `shape_state registered /\ cs_extends checked registered /\
+    cenv_shape_mode_ok (K T) static registered cf /\ cf.ce_return_pc = NONE` by
+    (mp_tac (Q.SPECL [`pa`,`ce`,`4`] (Q.INST [`VP` |-> `K T`] compile_register_positional_args_shape_mode)) >>
+     simp[shape_mode_step_def] >> disch_then drule >> simp[shape_mode_extends_def]) >>
+  `body_return_ok cf stmts ret` by
+    (strip_tac >>
+     `cenv_return_bound_ok cf (case ret of SOME t => t | NONE => BaseT BoolT) <=>
+      cenv_return_bound_ok ce (case ret of SOME t => t | NONE => BaseT BoolT)` suffices_by simp[] >>
+     irule o2M2vReturnBoundHeadersScratchTheory.cenv_return_bound_ok_frame >>
+     drule (cj 3 o2M2vReturnBoundHeadersScratchTheory.o2_return_fields_kept) >> simp[]) >>
+  `cs_extends registered st'` by
+    (mp_tac (Q.SPECL [`cf`,`nr`,`key`,`ut`,`view`,`stmts`,`ret`]
+       (Q.INST [`VP` |-> `K T`] compile_guarded_body_env_shape_mode)) >>
+     simp[shape_mode_step_def] >> disch_then drule >> simp[shape_mode_extends_def]) >>
+  `lowered_returns_linked (added_insts st checked)` by
+    metis_tac[lowered_returns_linked_no_return, o2_entry_checks_no_return] >>
+  `lowered_returns_linked (added_insts checked registered)` by
+    (irule lowered_returns_linked_no_return >>
+     qspecl_then [`static`,`pa`,`ce`,`4`,`checked`,`cf`,`registered`]
+       mp_tac o2_positional_args_no_return >> fs[combinTheory.K_DEF]) >>
+  `lowered_returns_linked (added_insts registered st')` by
+    (qspecl_then [`static`,`cf`,`nr`,`key`,`ut`,`view`,`stmts`,`ret`,`registered`,`x`,`st'`]
+       mp_tac o2_linked_guarded_body >> fs[combinTheory.K_DEF]) >>
+  `lowered_returns_linked (added_insts st registered) /\ cs_extends st registered` by
+    metis_tac[added_insts_append, lowered_returns_linked_append, compileEnvTheory.cs_extends_trans] >>
+  metis_tac[added_insts_append, lowered_returns_linked_append]
 QED
 
 Theorem o2_linked_selector_case:
