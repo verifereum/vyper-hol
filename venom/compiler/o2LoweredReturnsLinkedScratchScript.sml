@@ -4,6 +4,10 @@ Ancestors
   compilerInstructionSuffix stmtLoweringMono compileEnv exprLoweringProps
   stmtLowering emitHelper supportedStmtTraverse supportedExprTraverse vyperAST pair
   rawReturnMem context moduleLowering immutableDeployExecution[qualified]
+  o2LoweredReturnBoundDefsScratch externalReturnBufferedMetadata emitHelperProps
+  o2M2vReturnBoundHeadersScratch[qualified] compileVyper[qualified]
+
+val _ = Parse.hide "cond";
 
 Definition lowered_returns_linked_def:
   lowered_returns_linked insts <=>
@@ -12,7 +16,8 @@ Definition lowered_returns_linked_def:
       inst.inst_operands = Var v :: rest ==>
       ?d. MEM d insts /\ d.inst_outputs = [v] /\
           ((d.inst_opcode = ALLOCA /\
-            ?w size. d.inst_operands = [Lit w] /\ rest = [size]) \/
+            ?w size. d.inst_operands = [Lit w] /\ rest = [size] /\
+              (w = 32w ==> ?n. size = Lit n /\ w2n n <= 32)) \/
            (d.inst_opcode = ADD /\
             ?b e. d.inst_operands = [Var b; Lit 32w] /\
               MEM e insts /\ e.inst_opcode = ALLOCA /\
@@ -200,6 +205,32 @@ fun linked_for_prefix prefix_shape =
   `loop_ctx_shape_ok (InLoop exit_lbl incr_lbl)` by
     fs[loop_ctx_shape_ok_def, jump_label_ok_def];
 
+fun linked_for_bind_step (asl, goal) =
+  let
+    val (head, args) = strip_comb (lhs (lhand goal))
+  in
+    case args of
+      [action, _, state] =>
+        let
+          val unfold =
+            if same_const head ``comp_ignore_bind`` then
+              RATOR_CONV (REWR_CONV comp_ignore_bind_def) THENC REWR_CONV comp_bind_def
+            else REWR_CONV comp_bind_def
+        in
+          (Cases_on [ANTIQUOTE (mk_comb (action, state))] >>
+           CONV_TAC (LAND_CONV (LAND_CONV unfold)) >>
+           asm_simp_tac bool_ss [LET_THM, pairTheory.UNCURRY, pairTheory.FST, pairTheory.SND]) (asl, goal)
+        end
+    | _ => NO_TAC (asl, goal)
+  end;
+
+val linked_for_return_fields =
+  qpat_assum `_ = ((env,exit_lbl,incr_lbl,cond_lbl,counter),mid)` mp_tac >>
+  simp_tac bool_ss [LET_THM] >>
+  rpt linked_for_bind_step >>
+  simp_tac bool_ss [comp_return_def, pairTheory.PAIR_EQ] >> strip_tac >>
+  drule (cj 1 o2M2vReturnBoundHeadersScratchTheory.o2_return_fields_kept) >> gvs[];
+
 val linked_for_close =
   `lowered_returns_linked (added_insts mid after_body)` by
     (first_assum (fn th =>
@@ -264,7 +295,8 @@ QED
 
 Theorem linked_alloca_last[local]:
   EVERY (\i. i.inst_opcode <> RETURN) xs /\
-  MEM (mk_inst id ALLOCA [Lit w] [buf]) xs ==>
+  MEM (mk_inst id ALLOCA [Lit w] [buf]) xs /\
+  (w = 32w ==> ?n. len = Lit n /\ w2n n <= 32) ==>
   lowered_returns_linked (xs ++ [mk_inst rid RETURN [Var buf; len] []])
 Proof
   simp[lowered_returns_linked_def, EVERY_MEM, MEM_APPEND, mk_inst_def] >>
@@ -310,6 +342,7 @@ Theorem o2_lowered_return_some_linked:
     loweringShapeDefs$shape_state st /\
     loweringShapeProps$cenv_shape_mode_ok (\v. T) static st cenv /\
     cenv.ce_return_pc = NONE /\
+    cenv_return_bound_ok cenv ty /\
     compile_stmt cenv lctx ty (Return (SOME e)) st = (x,st') ==>
     lowered_returns_linked (added_insts st st')
 Proof
@@ -427,7 +460,8 @@ Proof
   strip_tac >>
   drule compile_external_return_unlock >> strip_tac >>
   rename1 `(if nr then _ else _) norm_end = ((),ready)` >>
-  rename1 `compile_external_return (SOME ret_op) prim F info max_size F _ _ _ ready = _` >>
+  qmatch_asmsub_abbrev_tac
+    `compile_external_return (SOME ret_op) prim F info max_size F _ _ _ ready` >>
   `shape_state ready /\ loweringShapeDefs$plain_operand (K T) ready ret_op /\
    cs_extends norm_end ready /\ lowered_returns_linked (added_insts norm_end ready)` by
     (qpat_x_assum `(if nr then _ else _) norm_end = _` mp_tac >>
@@ -449,10 +483,38 @@ Proof
             simp[ci_mono_def]) >>
          drule_all linked_current_suffix >>
          simp[lowered_returns_linked_def, mk_inst_def] >> rpt strip_tac >>
-         qexists_tac `mk_inst ready.cs_next_id ALLOCA [Lit 32w] [v]` >> gvs[mk_inst_def]) >>
+         qexists_tac `mk_inst ready.cs_next_id ALLOCA [Lit 32w] [v]` >> gvs[mk_inst_def, arithmeticTheory.MOD_LESS_EQ]) >>
+     `~is_word_type ty` by
+       (qpat_assum `Abbrev (F <=> is_word_type ty)` mp_tac >>
+        simp[markerTheory.Abbrev_def]) >>
+     `n2w max_size = (32w:bytes32) ==> info = AbiCopy max_size` by
+       (qpat_x_assum `cenv_return_bound_ok cenv ty` mp_tac >>
+        simp[cenv_return_bound_ok_def] >> strip_tac >>
+        Cases_on `src_ty <> ty /\ arg_type_fits src_ty ty`
+        >- (qpat_x_assum `!c. _`
+              (qspec_then `update_cenv_ret_abi cenv src_ty` mp_tac) >>
+            simp[return_source_abi_fields, Abbr `info`, Abbr `max_size`] >>
+            disch_then match_mp_tac >> disj2_tac >> qexists_tac `src_ty` >> simp[]) >>
+        qpat_x_assum `!c. _` (qspec_then `cenv` mp_tac) >>
+        simp[Abbr `info`, Abbr `max_size`]) >>
      drule compile_external_return_abi_parts >> simp[] >> strip_tac >>
      rename1 `compile_alloc_buffer max_size ready = (buf,allocated)` >>
      rename1 `compile_abi_encode_to_buf buf.buf_operand ret_op info allocated = (len,encoded)` >>
+     `n2w max_size = (32w:bytes32) ==> ?n. len = Lit n /\ w2n n <= 32` by
+       (strip_tac >>
+        `info = AbiCopy max_size` by metis_tac[] >>
+        mp_tac (Q.SPECL [`ret_op`,`max_size`,`max_size`,`F`,`key`,
+          `transient`,`view`,`ready`,`()`,`st'`] compile_external_return_copy_parts) >>
+        impl_tac >- (simp_tac bool_ss [GSYM (ASSUME ``info = AbiCopy max_size``)] >>
+                     asm_rewrite_tac []) >>
+        strip_tac >>
+        qpat_assum `emit_inst RETURN _ _ encoded = _`
+          (strip_assume_tac o MATCH_MP (SPEC_ALL emit_inst_extends)) >>
+        qpat_assum `st'.cs_current_insts = encoded.cs_current_insts ++ _`
+          (mp_tac o AP_TERM ``\xs. (LAST xs).inst_operands``) >>
+        qpat_assum `st'.cs_current_insts = ready.cs_current_insts ++ _`
+          (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
+        simp[LAST_APPEND_CONS, LAST_CONS_cond, mk_inst_def, arithmeticTheory.MOD_LESS_EQ]) >>
      linked_stmt_shape compile_alloc_buffer_shape_mode [`max_size`,`T`] [`ready`,`buf`,`allocated`] >>
      linked_internal `ready` `allocated` >>
      linked_plain `ready` `allocated` `ret_op` >>
@@ -481,6 +543,7 @@ Theorem o2_lowered_returns_linked:
     loweringShapeDefs$shape_state st /\
     loweringShapeProps$cenv_shape_mode_ok (\v. T) static st cenv /\
     loop_ctx_shape_ok lctx /\
+    (stmts_valued_return ss ==> cenv_return_bound_ok cenv ty) /\
     compile_stmts cenv lctx ty ss st = (x,st') ==>
     lowered_returns_linked (added_insts st st')) /\
   (!rt cap imm st x st'.
@@ -494,6 +557,7 @@ Proof
          (static ==> ~stmt_has_extend stmt) /\
          shape_state st /\ loweringShapeProps$cenv_shape_mode_ok (K T) static st cenv /\
          loop_ctx_shape_ok lctx /\ cenv.ce_return_pc = NONE /\
+         (stmt_valued_return stmt ==> cenv_return_bound_ok cenv ty) /\
          compile_stmt cenv lctx ty stmt st = (x,st') ==>
          lowered_returns_linked (added_insts st st')) /\
        (!cenv lctx ty ss st x st'.
@@ -501,12 +565,14 @@ Proof
          (static ==> ~EXISTS stmt_has_extend ss) /\
          shape_state st /\ loweringShapeProps$cenv_shape_mode_ok (K T) static st cenv /\
          loop_ctx_shape_ok lctx /\ cenv.ce_return_pc = NONE /\
+         (stmts_valued_return ss ==> cenv_return_bound_ok cenv ty) /\
          compile_stmts cenv lctx ty ss st = (x,st') ==>
          lowered_returns_linked (added_insts st st'))` by
         (ho_match_mp_tac compile_stmt_ind >> rpt conj_tac >> rpt gen_tac >>
          simp[supported_stmt_expr_exists_def, supported_assignment_exists_def,
               supported_iterator_exists_def, supported_assert_exists_def,
-              supported_raise_exists_def, supported_expr_exists_def, stmt_has_extend_def] >>
+              supported_raise_exists_def, supported_expr_exists_def, stmt_has_extend_def,
+              compileVyperTheory.stmt_valued_return_def, DISJ_IMP_THM] >>
          rpt strip_tac >> fs[IMP_CONJ_THM]
          >>~- ([`compile_stmt _ _ _ (Return NONE) _ = _`],
             irule lowered_returns_linked_no_return >>
@@ -551,12 +617,20 @@ Proof
                      st = ((),st')` >>
             linked_for_open range_loop_split
               `compile_for_range_prefix cenv id fty start_e end_e bound` >>
-            linked_for_prefix range_loop_prefix_shape >> linked_for_close)
+            linked_for_prefix range_loop_prefix_shape >>
+            `cenv_return_bound_ok env ty <=> cenv_return_bound_ok cenv ty` by
+              (irule o2M2vReturnBoundHeadersScratchTheory.cenv_return_bound_ok_frame >>
+               linked_for_return_fields) >>
+            linked_for_close)
          >>~- ([`compile_stmt _ _ _ (For _ _ (Array _) _ _) _ = _`], rename1 `compile_stmt cenv lctx ty (For id fty (Array arr_e) bound loop_body)
                      st = ((),st')` >>
             linked_for_open array_loop_split
               `compile_for_array_prefix cenv id fty arr_e bound loop_body` >>
-            linked_for_prefix array_loop_prefix_shape >> linked_for_close)
+            linked_for_prefix array_loop_prefix_shape >>
+            `cenv_return_bound_ok env ty <=> cenv_return_bound_ok cenv ty` by
+              (irule o2M2vReturnBoundHeadersScratchTheory.cenv_return_bound_ok_frame >>
+               linked_for_return_fields) >>
+            linked_for_close)
          >>~- ([`compile_stmts _ _ _ [] _ = _`], qpat_x_assum `compile_stmts _ _ _ [] _ = _` mp_tac >>
             simp[Once compile_stmt_def, comp_return_def, added_insts_def,
                  lowered_returns_linked_def])
@@ -575,6 +649,9 @@ Proof
               pairTheory.ELIM_UNCURRY, pairTheory.FST, pairTheory.SND] >> strip_tac >>
             linked_stmt_shape declare_stmt_local_shape_mode [`T`,`cenv`,`s`]
               [`st`,`env`,`decl`] >>
+            `cenv_return_bound_ok env ty <=> cenv_return_bound_ok cenv ty` by
+              (irule o2M2vReturnBoundHeadersScratchTheory.cenv_return_bound_ok_frame >>
+               drule (cj 2 o2M2vReturnBoundHeadersScratchTheory.o2_return_fields_kept) >> simp[]) >>
             linked_internal `st` `decl` >>
             linked_stmt_progress (CONJUNCT1 compile_stmt_shape_mode)
               [`env`,`lctx`,`ty`,`s`] `decl` `mid` >>
@@ -632,11 +709,11 @@ Proof
       strip_tac >> simp[lowered_returns_linked_def, mk_inst_def] >>
       rpt strip_tac >>
       qexists_tac `mk_inst st.cs_next_id ALLOCA [Lit (n2w rt)] ["%" ++ toString st.cs_next_var]` >>
-      gvs[mk_inst_def]) >>
+      gvs[mk_inst_def, wordsTheory.dimword_def, venomLayoutTheory.dimindex_256]) >>
   `0 < cap` by decide_tac >>
   drule_all immutableDeployExecutionTheory.compile_constructor_epilogue_positive_insts >>
   strip_tac >> simp[lowered_returns_linked_def, mk_inst_def] >>
   rpt strip_tac >>
   qexists_tac `mk_inst st.cs_next_id ALLOCA [Lit (n2w (rt + cap))] ["%" ++ toString st.cs_next_var]` >>
-  gvs[mk_inst_def]
+  gvs[mk_inst_def, wordsTheory.dimword_def, venomLayoutTheory.dimindex_256]
 QED

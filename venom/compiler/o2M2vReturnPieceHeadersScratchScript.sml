@@ -9,6 +9,34 @@ Ancestors
   runtimeUnitShapeMods loweringLabelNamespace ctorDeployShapeMods groupedLegacyPairedCode
   groupedRuntimeBodyCode loweringFunctionOpcodes compilerInstructionSuffix loweringShapeRules
   entryRejectCode
+  o2M2vReturnBoundHeadersScratch[qualified] o2LoweredReturnBoundDefsScratch
+
+Overload body_return_ok[local] = ``\cenv stmts ret.
+  stmts_valued_return stmts ==>
+  cenv_return_bound_ok cenv (case ret of SOME t => t | NONE => BaseT BoolT)``
+
+Overload package_return_ok[local] = ``\(lbl:string,cenv,pos_args:(string # bool # bool # num # abi_dec_info) list,
+    min_cds:num,is_payable:bool,nr:bool,nkey:num,ut:bool,iv:bool,stmts,ret).
+  body_return_ok cenv stmts ret``
+
+Overload fallback_return_ok[local] = ``\fb.
+  case fb of
+    NONE => T
+  | SOME (cenv,is_payable:bool,nr:bool,nkey:num,ut:bool,iv:bool,stmts,ret) =>
+      body_return_ok cenv stmts ret``
+
+Overload common_return_ok[local] = ``\common.
+  body_return_ok common.ec_env common.ec_body common.ec_return``
+
+Overload group_return_ok[local] = ``\g.
+  case g of
+    ExternalSingle sel package => package_return_ok package
+  | ExternalDefaults common entries specs offset => common_return_ok common``
+
+Overload job_return_ok[local] = ``\job.
+  case job of
+    ExternalLegacyJob package => package_return_ok package
+  | ExternalCommonJob common vars => common_return_ok common``
 
 Theorem o2_guarded_body_tail_no_return[local]:
   !nr nkey transient view ret_type st x st'.
@@ -471,6 +499,7 @@ Theorem o2_linked_guarded_body:
     (static ==> ~EXISTS stmt_has_extend body) /\
     loweringShapeDefs$shape_state st /\
     loweringShapeProps$cenv_shape_mode_ok (\v. T) static st cenv /\
+    body_return_ok cenv body ret_type /\
     compile_guarded_body cenv nr nkey transient view body ret_type st = (x,st') ==>
     lowered_returns_linked (added_insts st st')
 Proof
@@ -482,6 +511,7 @@ Theorem o2_linked_fallback_body:
     fallback_shape_mode_ok static
       (SOME (cenv, is_payable, is_nr, nkey, use_trans, is_view, body, ret_type)) /\
     loweringShapeDefs$shape_state st /\
+    body_return_ok cenv body ret_type /\
     compile_fallback_body cenv is_payable is_nr nkey use_trans is_view body
       ret_type st = (x,st') ==>
     lowered_returns_linked (added_insts st st')
@@ -492,6 +522,7 @@ QED
 Theorem o2_linked_fallback_or_revert:
   !static fallback_fn st x st'.
     fallback_shape_mode_ok static fallback_fn /\
+    fallback_return_ok fallback_fn /\
     loweringShapeDefs$shape_state st /\
     (case fallback_fn of
        NONE => compile_empty_revert
@@ -506,6 +537,7 @@ QED
 Theorem o2_linked_external_fn_body:
   !static lbl package st x st'.
     external_fn_shape_mode_ok static (lbl,package) /\
+    package_return_ok (lbl,package) /\
     loweringShapeDefs$shape_state st /\
     compile_external_fn_body package st = (x,st') ==>
     lowered_returns_linked (added_insts st st')
@@ -541,6 +573,7 @@ QED
 Theorem o2_linked_external_fn_bodies:
   !static fns st x st'.
     EVERY (external_fn_shape_mode_ok static) fns /\
+    EVERY package_return_ok fns /\
     loweringShapeDefs$shape_state st /\
     compile_external_fn_bodies fns st = (x,st') ==>
     lowered_returns_linked (added_insts st st')
@@ -552,6 +585,7 @@ Theorem o2_linked_fn_checks:
   !static selectors method_id external_fns st x st'.
     EVERY (\(sel,lbl). isPREFIX "fn_" lbl) selectors /\
     EVERY (external_fn_shape_mode_ok static) external_fns /\
+    EVERY package_return_ok external_fns /\
     loweringShapeDefs$shape_state st /\
     loweringShapeDefs$plain_operand (\v. T) st method_id /\
     compile_linear_fn_checks method_id selectors external_fns st = (x,st') ==>
@@ -563,6 +597,7 @@ QED
 Theorem o2_linked_external_groups:
   !static groups mid st jobs st'.
     EVERY (external_group_shape_mode_ok static) groups /\
+    EVERY group_return_ok groups /\
     loweringShapeDefs$shape_state st /\
     loweringShapeDefs$plain_operand (\v. T) st mid /\
     compile_external_groups mid groups st = (jobs,st') ==>
@@ -574,7 +609,8 @@ Proof
   Cases_on `h`
   >- (PairCases_on `p` >> Cases_on `p0` >>
       rename1 `compile_external_groups mid (ExternalSingle (sel,lbl,tz) (entry,pkg)::groups) st = _` >>
-      fs[external_group_shape_mode_ok_def, moduleLoweringTheory.compile_external_groups_def] >>
+      fs[external_group_shape_mode_ok_def, moduleLoweringTheory.compile_external_groups_def,
+         moduleLoweringTheory.external_group_case_def] >>
       Cases_on `compile_selector_case mid sel lbl (compile_external_fn_body pkg) st` >> Cases_on `q` >>
       rename1 `compile_selector_case mid sel lbl (compile_external_fn_body pkg) st = ((),sc)` >>
       fs[Once compileEnvTheory.comp_ignore_bind_def, Once comp_bind_pair] >>
@@ -595,14 +631,19 @@ Proof
       `lowered_returns_linked (added_insts st sc)` by
         (irule (INST_TYPE [alpha |-> ``:unit``] o2_linked_selector_case) >> simp[] >>
          qexistsl_tac [`K T`,`compile_external_fn_body pkg`,`lbl`,`mid`,`sel`,`static`] >>
-         simp[shape_mode_stable_def] >> metis_tac[o2_linked_external_fn_body]) >>
+         simp[shape_mode_stable_def] >> conj_tac
+         >- (qx_genl_tac [`s0`,`s1`] >> strip_tac >>
+             qspecl_then [`static`,`entry`,`pkg`,`s0`,`()`,`s1`]
+               mp_tac o2_linked_external_fn_body >> simp[]) >>
+         fs[combinTheory.K_DEF]) >>
       `lowered_returns_linked (added_insts sc st')` by metis_tac[] >>
       `cs_extends sc st'` by
         (drule_all (Q.INST [`VP` |-> `K T`] compile_external_groups_shape_mode) >>
          simp[shape_mode_step_def] >> disch_then drule >> simp[shape_mode_extends_def]) >>
       metis_tac[added_insts_append, lowered_returns_linked_append]) >>
   rename1 `compile_external_groups mid (ExternalDefaults common entries specs off::groups) st = _` >>
-  fs[external_group_shape_mode_ok_def, moduleLoweringTheory.compile_external_groups_def] >>
+  fs[external_group_shape_mode_ok_def, moduleLoweringTheory.compile_external_groups_def,
+     moduleLoweringTheory.external_group_case_def] >>
   Cases_on `compile_create_kwarg_allocas common.ec_env specs st` >>
   rename1 `compile_create_kwarg_allocas common.ec_env specs st = (vars,sc)` >>
   fs[Once comp_bind_pair] >>
@@ -646,6 +687,7 @@ Theorem o2_linked_external_jobs:
   !static jobs st x st'.
     loweringShapeDefs$shape_state st /\
     EVERY (loweringShapeProps$external_job_shape_mode_ok (\v. T) static st) jobs /\
+    EVERY job_return_ok jobs /\
     compile_external_jobs jobs st = (x,st') ==>
     lowered_returns_linked (added_insts st st')
 Proof
@@ -661,7 +703,8 @@ Proof
          added_insts_def, lowered_returns_linked_no_return] >>
   Cases_on `h`
   >- (rename1 `compile_external_jobs (ExternalLegacyJob pkg::jobs) st = _` >>
-      fs[external_job_shape_mode_ok_def, moduleLoweringTheory.compile_external_jobs_def] >>
+      fs[external_job_shape_mode_ok_def, moduleLoweringTheory.compile_external_jobs_def,
+         moduleLoweringTheory.external_job_case_def] >>
       Cases_on `compile_external_fn_bodies [pkg] st` >> Cases_on `q` >>
       rename1 `compile_external_fn_bodies [pkg] st = ((),sc)` >>
       fs[Once compileEnvTheory.comp_ignore_bind_def, Once comp_bind_pair] >>
@@ -699,7 +742,7 @@ Proof
     (qpat_x_assum `!internal LP a b js. _`
        (qspecl_then [`F`,`jump_label_ok`,`st`,`entry`,`ExternalCommonJob common vars::jobs`] mp_tac) >>
      fs[combinTheory.K_DEF]) >>
-  fs[external_job_shape_mode_ok_def, external_common_shape_mode_ok_def] >>
+  fs[external_job_shape_mode_ok_def, external_common_shape_mode_ok_def, moduleLoweringTheory.external_job_case_def] >>
   `cenv_shape_mode_ok (K T) static entry (compile_register_kwarg_vars common.ec_env vars) /\
     (compile_register_kwarg_vars common.ec_env vars).ce_return_pc = NONE` by
     metis_tac[cenv_static_ok_shape_ok_mode, compile_register_kwarg_vars_shape_mode] >>
@@ -717,6 +760,16 @@ Proof
   `EVERY (external_job_shape_mode_ok (K T) static done) jobs` by metis_tac[] >>
   `lowered_returns_linked (added_insts entry registered)` by
     metis_tac[lowered_returns_linked_no_return, o2_positional_args_no_return] >>
+  `!ty. cenv_return_bound_ok cenv ty <=> cenv_return_bound_ok common.ec_env ty` by
+    (gen_tac >>
+     `cenv_return_bound_ok cenv ty <=>
+        cenv_return_bound_ok (compile_register_kwarg_vars common.ec_env vars) ty` by
+       (irule o2M2vReturnBoundHeadersScratchTheory.cenv_return_bound_ok_frame >>
+        drule (cj 3 o2M2vReturnBoundHeadersScratchTheory.o2_return_fields_kept) >> simp[]) >>
+     asm_rewrite_tac [] >>
+     irule o2M2vReturnBoundHeadersScratchTheory.cenv_return_bound_ok_frame >>
+     simp[cj 5 o2M2vReturnBoundHeadersScratchTheory.o2_return_fields_kept]) >>
+  `body_return_ok cenv common.ec_body common.ec_return` by fs[] >>
   `lowered_returns_linked (added_insts registered done)` by
     (qspecl_then [`static`,`cenv`,`common.ec_nonreentrant`,`common.ec_nkey`,`common.ec_transient`,
        `common.ec_view`,`common.ec_body`,`common.ec_return`,`registered`,`()`,`done`]
@@ -733,6 +786,7 @@ QED
 Theorem o2_linked_group_dispatch:
   !static groups fallback st jobs st'.
     EVERY (external_group_shape_mode_ok static) groups /\
+    EVERY group_return_ok groups /\
     jump_label_ok fallback /\
     ~label_sfx "dispatch" fallback /\
     loweringShapeDefs$shape_state st /\
@@ -770,7 +824,9 @@ Theorem o2_linked_runtime_entry:
    dense_buckets entry_info st x st'.
     EVERY (\(sel,lbl,z). isPREFIX "fn_" lbl) selectors /\
     EVERY (external_fn_shape_mode_ok static) external_fns /\
+    EVERY package_return_ok external_fns /\
     fallback_shape_mode_ok static fallback_fn /\
+    fallback_return_ok fallback_fn /\
     loweringShapeDefs$shape_state st /\
     compile_generate_runtime selectors external_fns [] fallback_fn Linear
       bucket_count fn_metadata_bytes dense_buckets entry_info st = (x,st') ==>
@@ -830,7 +886,9 @@ QED
 Theorem o2_linked_grouped_runtime_entry:
   !static groups fallback_fn st x st'.
     EVERY (external_group_shape_mode_ok static) groups /\
+    EVERY group_return_ok groups /\
     fallback_shape_mode_ok static fallback_fn /\
+    fallback_return_ok fallback_fn /\
     loweringShapeDefs$shape_state st /\
     compile_generate_grouped_runtime groups [] fallback_fn st = (x,st') ==>
     lowered_returns_linked (added_insts st st')
@@ -838,7 +896,8 @@ Proof
   rpt gen_tac >> strip_tac >> Cases_on `x` >>
   `EVERY group_entry_labels_ok groups` by
     (fs[EVERY_MEM] >> rpt strip_tac >> rename1 `MEM g groups` >>
-     qpat_x_assum `!e. MEM e groups ==> _` (qspec_then `g` mp_tac) >> simp[] >>
+     qpat_x_assum `!e. MEM e groups ==> external_group_shape_mode_ok static e`
+       (qspec_then `g` mp_tac) >> simp[] >>
      Cases_on `g`
      >- (PairCases_on `p` >> PairCases_on `p0` >>
          simp_tac std_ss [external_group_shape_mode_ok_def, external_fn_shape_mode_ok_def,
@@ -860,6 +919,8 @@ Proof
   `shape_state sd /\ EVERY (external_job_shape_mode_ok (K T) static sd) jobs` by
     (drule_all (Q.INST [`VP` |-> `K T`] compile_group_dispatch_linear_shape_mode) >>
      simp[shape_mode_step_def] >> disch_then drule >> simp[]) >>
+  `EVERY job_return_ok jobs` by
+    metis_tac[o2M2vReturnBoundHeadersScratchTheory.o2_group_jobs_return_ok] >>
   `shape_state sx` by
     (mp_tac (Q.SPEC `jobs` (Q.INST [`VP` |-> `K T`] compile_external_jobs_shape_mode)) >>
      simp[shape_mode_step_def] >> disch_then drule >> simp[]) >>
@@ -892,6 +953,7 @@ Theorem o2_linked_constructor_entry:
     cenv.ce_return_pc = NONE /\
     ~supported_stmts_expr_exists (expr_shape_root_mode static) body /\
     (static ==> ~EXISTS stmt_has_extend body) /\
+    cenv_return_bound_ok cenv NoneT /\
     loweringShapeDefs$shape_state st /\
     compile_generate_deploy T runtime_size immutables_len args data_size []
       cenv body is_payable is_nr nkey use_trans st = (x,st') ==>
@@ -1033,6 +1095,12 @@ Proof
      simp[shape_mode_stable_def] >> metis_tac[]) >>
   `cenv_shape_mode_ok (K T) static labeled (ce with ce_ctor_exit_label := SOME lbl)` by
     (fs[cenv_shape_mode_ok_def, jump_label_ok_def] >> metis_tac[]) >>
+  `cenv_return_bound_ok (ce with ce_ctor_exit_label := SOME lbl) NoneT` by
+    (`cenv_return_bound_ok (ce with ce_ctor_exit_label := SOME lbl) NoneT <=>
+       cenv_return_bound_ok cenv NoneT` suffices_by simp[] >>
+     irule o2M2vReturnBoundHeadersScratchTheory.cenv_return_bound_ok_frame >>
+     fs[Abbr `regcode`] >>
+     drule (cj 4 o2M2vReturnBoundHeadersScratchTheory.o2_return_fields_kept) >> simp[]) >>
   `shape_state bodied /\ shape_mode_extends (K T) static F compiler_label labeled bodied /\
     lowered_returns_linked (added_insts labeled bodied)` by
     (fs[Abbr `bodycode`] >>
@@ -1141,6 +1209,7 @@ Proof
   reverse (Cases_on `deploy` >> fs[])
   >- (Cases_on `classify_functions_unit mods exps` >> PairCases_on `r` >>
       rename1 `classify_functions_unit mods exps = (exts,ints,fb,ctor,ctors)` >>
+      drule_all o2M2vReturnBoundHeadersScratchTheory.o2_runtime_packages_return_ok >> strip_tac >>
       Cases_on `EXISTS (external_has_defaults o SND) exts`
       >- (drule_all lowered_runtime_generator >> fs[] >> strip_tac >>
           drule compile_grouped_runtime_cut >> strip_tac >>
@@ -1148,6 +1217,8 @@ Proof
           qmatch_asmsub_abbrev_tac `compile_internal_fn_bodies ps entry` >>
           `EVERY (external_group_shape_mode_ok F) gs /\ fallback_shape_mode_ok F fpkg` by
             simp[Abbr `gs`, Abbr `fpkg`, EVERY_MAP, packaged_shape_ok] >>
+          `EVERY group_return_ok gs /\ fallback_return_ok fpkg` by
+            simp[Abbr `gs`, Abbr `fpkg`] >>
           `lowered_returns_linked (added_insts (initial_compile_state "__entry") entry)` by
             metis_tac[o2_linked_grouped_runtime_entry, shape_state_initial_compile_state] >>
           `EVERY group_entry_labels_ok gs` by simp[Abbr `gs`, EVERY_MAP, package_external_group_unit_labels] >>
@@ -1169,6 +1240,8 @@ Proof
       qmatch_asmsub_abbrev_tac `compile_generate_runtime sels eps [] fpkg Linear _ _ _ _ _ = _` >>
       `EVERY (external_fn_shape_mode_ok F) eps /\ fallback_shape_mode_ok F fpkg` by
         simp[Abbr `eps`, Abbr `fpkg`, EVERY_MAP, combinTheory.o_DEF, packaged_shape_ok] >>
+      `EVERY package_return_ok eps /\ fallback_return_ok fpkg` by
+        simp[Abbr `eps`, Abbr `fpkg`] >>
       `lowered_returns_linked (added_insts (initial_compile_state "__entry") start)` by
         metis_tac[o2_linked_runtime_entry, shape_state_initial_compile_state] >>
       `cs_extends (initial_compile_state "__entry") start` by
@@ -1188,6 +1261,7 @@ Proof
       drule_all linked_deploy_constructor_run >> strip_tac >>
       drule deploy_internal_run_labels >> strip_tac >>
       imp_res_tac packaged_constructor_shape_dynamic >>
+      drule_then assume_tac o2M2vReturnBoundHeadersScratchTheory.o2_constructor_package_return_ok >>
       `cs_extends (initial_compile_state "__deploy") start` by
         metis_tac[compile_deploy_entry_labels, pairTheory.SND] >>
       `lowered_returns_linked (added_insts (initial_compile_state "__deploy") start)` by
@@ -1231,5 +1305,5 @@ Proof
      fn_insts_def, fn_insts_blocks_def, lowered_returns_linked_def, mk_inst_def] >>
   rpt strip_tac >> gvs[] >>
   qexists_tac `mk_inst 0 ALLOCA [Lit (n2w (LENGTH rbc + imm_len_mods mods))] ["%0"]` >>
-  simp[mk_inst_def]
+  simp[mk_inst_def, wordsTheory.dimword_def, venomLayoutTheory.dimindex_256]
 QED
