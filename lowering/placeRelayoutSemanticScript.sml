@@ -6,6 +6,7 @@ Ancestors
   exprSimSource exprSimHyps vyperStoragePlaceProvenance typedMemoryCopy
   vyperTypeArgFits vyperTypeInvariants exprSimHypsDefs
   exprSimIfExpCompat vyperTypeSystem vyperAST compileEnv
+  placeMemoryTypeInterfaces[qualified]
 
 Theorem arg_type_fits_source_assignable:
   (!t u. arg_type_fits t u ==>
@@ -30,6 +31,63 @@ Proof
          listTheory.MEM_EL] >>
      metis_tac[well_formed_type_def, optionTheory.IS_SOME_EXISTS]) >>
   metis_tac[arg_types_fit_LENGTH, listTheory.LENGTH_NIL]
+QED
+
+Theorem arg_type_fits_source_evaluates_slots[local]:
+  (!t u. arg_type_fits t u ==>
+    !tenv uv. evaluate_type tenv u = SOME uv ==>
+      ?tv. evaluate_type tenv t = SOME tv /\
+           type_slot_size tv <= type_slot_size uv) /\
+  (!ts us. arg_types_fit ts us ==>
+    !tenv uvs. OPT_MMAP (evaluate_type tenv) us = SOME uvs ==>
+      ?tvs. OPT_MMAP (evaluate_type tenv) ts = SOME tvs /\
+            type_slot_size_list tvs <= type_slot_size_list uvs)
+Proof
+  ho_match_mp_tac arg_type_fits_ind >> rw[arg_type_fits_def] >> gvs[]
+  >>~- ([`evaluate_type tenv (BaseT _) = SOME _`],
+    fs[vyperValueTheory.evaluate_type_def, AllCaseEqs(),
+       vyperValueTheory.type_slot_size_def] >>
+    qpat_assum `n <= m` (assume_tac o MATCH_MP exprSimPropsTheory.word_size_monotone) >>
+    gvs[vyperValueTheory.type_slot_size_def] >> decide_tac)
+  >>~- ([`evaluate_type tenv (ArrayT _ _) = SOME _`],
+    fs[vyperValueTheory.evaluate_type_def, AllCaseEqs()] >>
+    res_tac >>
+    rename1 `type_slot_size src_elem <= type_slot_size dst_elem` >>
+    `type_slot_size src_elem <> 0` by
+      (mp_tac (Q.SPECL [`t`, `u`, `src_elem`, `dst_elem`]
+         (cj 1 placeMemoryTypeInterfacesTheory.arg_type_fits_zero_slots)) >>
+       simp[] >> decide_tac) >>
+    gvs[vyperValueTheory.type_slot_size_def, arithmeticTheory.LE_MULT_LCANCEL]
+    >>~- ([`m * type_slot_size src_elem < _`],
+      irule arithmeticTheory.LESS_EQ_LESS_TRANS >>
+      qexists_tac `m * type_slot_size dst_elem` >>
+      simp[arithmeticTheory.LE_MULT_LCANCEL]) >>
+    `n * type_slot_size src_elem <= m * type_slot_size dst_elem` by
+      (irule arithmeticTheory.LESS_MONO_MULT2 >> simp[]) >>
+    decide_tac)
+  >>~- ([`evaluate_type tenv (TupleT _) = SOME _`],
+    fs[vyperValueTheory.evaluate_type_def, vyperValueTheory.evaluate_types_OPT_MMAP,
+       AllCaseEqs()] >>
+    res_tac >> gvs[vyperValueTheory.type_slot_size_def] >> decide_tac)
+  >> gvs[listTheory.OPT_MMAP_def, optionTheory.OPTION_BIND_EQUALS_OPTION] >>
+  res_tac >> simp[vyperValueTheory.type_slot_size_def] >> decide_tac
+QED
+
+Theorem arg_type_fits_source_well_formed:
+  (!t u. arg_type_fits t u ==>
+    !tenv. well_formed_type tenv u ==> well_formed_type tenv t) /\
+  (!ts us. arg_types_fit ts us ==>
+    !tenv. EVERY (well_formed_type tenv) us ==> EVERY (well_formed_type tenv) ts)
+Proof
+  conj_tac
+  >- (simp[well_formed_type_def, optionTheory.IS_SOME_EXISTS] >>
+      metis_tac[cj 1 arg_type_fits_source_evaluates_slots]) >>
+  `!tenv ls. EVERY (well_formed_type tenv) ls <=>
+     IS_SOME (OPT_MMAP (evaluate_type tenv) ls)` by
+    simp[listTheory.IS_SOME_OPT_MMAP, listTheory.EVERY_MAP, listTheory.EVERY_MEM,
+         combinTheory.o_DEF, well_formed_type_def] >>
+  simp[optionTheory.IS_SOME_EXISTS] >>
+  metis_tac[cj 2 arg_type_fits_source_evaluates_slots]
 QED
 
 Theorem strict_widened_assignment_nonword:

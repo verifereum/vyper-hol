@@ -8650,7 +8650,7 @@ Proof
   metis_tac[]
 QED
 
-Triviality classified_fallback_live_source:
+Theorem classified_fallback_live_source:
   check_contract F layouts addr mods = SOME art /\
   exports_ok layouts addr mods exps /\
   classify_functions_unit mods exps =
@@ -8759,7 +8759,7 @@ Proof
   disj1_tac >> irule loweringShapePropsTheory.classify_fold_external_source >> simp[]
 QED
 
-Triviality classified_runtime_decl_for_arity:
+Theorem classified_runtime_decl_for_arity:
   IS_SOME (ALOOKUP mods NONE) /\
   classify_functions_unit mods exps = (exts,ints,fb,ctor,imp_ctors) /\
   MEM (src,(mut,nr,raw,name,args,ds,ret,ss)) exts ==>
