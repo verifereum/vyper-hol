@@ -5768,6 +5768,20 @@ Finalise m2v_resume_call_pair_mode[local]
 val m2v_resume_call_pair = Q.INST [`mode` |-> `F`] m2v_resume_call_pair_mode
 
 (* Row 5: return to the caller. *)
+Triviality m2v_revert_window_after_invoke:
+  lookup_block lbl fn.fn_blocks = SOME bb /\
+  get_instruction bb k = SOME inst /\ inst.inst_opcode = INVOKE /\
+  s.vs_current_bb = lbl /\ s.vs_inst_idx = SUC k ==>
+  ~(?b i j. lookup_block s.vs_current_bb fn.fn_blocks = SOME b /\
+     revert_forward_pair b i j /\ i < s.vs_inst_idx /\ s.vs_inst_idx <= j)
+Proof
+  strip_tac >> strip_tac >>
+  `b = bb` by metis_tac[optionTheory.SOME_11] >>
+  qpat_x_assum `b = bb` SUBST_ALL_TAC >>
+  `i <= k /\ k <= j` by decide_tac >>
+  drule_all_then mp_tac lowerDloadPtrForwardTheory.revert_forward_pair_interval_opcode >> simp[]
+QED
+
 Theorem m2v_pull_return:
   ^(m2v_pull_row 4)
 Proof
