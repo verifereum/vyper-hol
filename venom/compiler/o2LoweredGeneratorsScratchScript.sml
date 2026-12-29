@@ -25,6 +25,7 @@ Theory o2LoweredGeneratorsScratch
 Ancestors
   ricfWordKindTrial loweringShapeProps loweringShapeDefs moduleLowering
   vyperCompiler compileUnit compileVyper compileEnv exprLowering
+  runtimeUnitShapeMods loweringLabelNamespace ctorDeployShapeMods
   vyperTypeContract vyperTypeSystem exprSimLayoutTransport
   context emitHelper venomInst vyperAST finite_map pred_set option pair list
   loweringPackageInsts[qualified] vyperTypeContractContext[qualified]
@@ -438,9 +439,9 @@ Proof
   cheat
 QED
 
-(* The shape premises of the generators at the unit's packages; the internals
-   have package_internal_fn_unit_shape.  Proved on main inside
-   runtimeUnitShapeMods and ctorDeployShapeMods, not exported. *)
+(* The shape premises of the generators at the unit's packages use the
+   exported runtime, fallback and constructor package shape theorems.
+   The internals have package_internal_fn_unit_shape. *)
 Theorem packaged_shape_ok:
   (!target mods ut nkeys fn.
      external_fn_shape_mode_ok F
@@ -452,7 +453,7 @@ Theorem packaged_shape_ok:
   (!target mods ut nkeys fb.
      fallback_shape_mode_ok F
        (set_fallback_package_target target
-          (package_fallback_fn_unit mods ut nkeys fb))) /\
+          (package_fallback_fn_unit mods ut (nkeys : string -> num) fb))) /\
   (!target mods ut nkeys fn cenv pos_args pay nr nkey ut' body ret.
      set_constructor_package_target target
        (package_constructor_unit mods ut nkeys fn) =
@@ -460,7 +461,12 @@ Theorem packaged_shape_ok:
      cenv_static_mode_ok F cenv /\ cenv.ce_return_pc = NONE /\
      ~supported_stmts_expr_exists (expr_shape_root_mode F) body)
 Proof
-  cheat
+  rpt conj_tac
+  >- simp[package_external_fn_unit_shape_dynamic]
+  >- simp[package_external_group_unit_shape_from_package,
+          package_external_fn_unit_shape_dynamic]
+  >- (rpt gen_tac >> MATCH_ACCEPT_TAC packaged_fallback_shape_dynamic)
+  >> metis_tac[packaged_constructor_shape_dynamic]
 QED
 
 (* ===== The lowering unfolded ===== *)

@@ -31,6 +31,28 @@ Proof
   simp[] >> strip_tac >> irule unit_entry_no_params_from_first >> simp[]
 QED
 
+Theorem packaged_constructor_shape_dynamic:
+  set_constructor_package_target target
+    (package_constructor_unit mods ut nkeys cf) =
+    (cenv,pos_args,pay,nr,nkey,ut',ss,ret) ==>
+  cenv_static_mode_ok F cenv /\ cenv.ce_return_pc = NONE /\
+  ~supported_stmts_expr_exists (expr_shape_root_mode F) ss
+Proof
+  PairCases_on `cf` >> strip_tac >>
+  `EVERY (\nd. ~supported_exprs_exists (expr_shape_root_mode F) (SND nd))
+      (build_func_defaults_mods mods)` by
+    simp[EVERY_MEM, expr_shape_root_mode_dynamic, dynamic_raw_expr_shape] >>
+  `cenv_static_mode_ok F
+     (build_compile_env_unit mods NONE Deploy cf0 cf3 cf4 cf6 cf7 ut) /\
+   (build_compile_env_unit mods NONE Deploy cf0 cf3 cf4 cf6 cf7 ut).ce_return_pc = NONE` by
+    simp[Q.INST [`static` |-> `F`, `vis` |-> `Deploy`]
+      build_compile_env_unit_static_mode] >>
+  gvs[package_constructor_unit_def, set_constructor_package_target_def,
+      update_cenv_nonreentrant_def, expr_shape_root_mode_dynamic,
+      dynamic_raw_stmt_shape, cenv_static_mode_ok_def] >>
+  conj_tac >> first_assum ACCEPT_TAC
+QED
+
 Theorem lowered_deploy_unit_source_shape_mods:
   lower_vyper_deploy_unit_mods mods exps rpolicy runtime_bc = SOME unit ==>
   o1_source_unit_ok unit /\ unit_entry_no_params unit
@@ -53,16 +75,7 @@ Proof
       (build_func_defaults_mods mods)` by
     simp[EVERY_MEM, expr_shape_root_mode_dynamic, dynamic_raw_expr_shape] >>
   conj_tac
-  >- (rename1 `package_constructor_unit _ _ _ cf` >> PairCases_on `cf` >>
-      `cenv_static_mode_ok F
-         (build_compile_env_unit mods NONE Deploy cf0 cf3 cf4 cf6 cf7 T) /\
-       (build_compile_env_unit mods NONE Deploy cf0 cf3 cf4 cf6 cf7 T).ce_return_pc = NONE` by
-        simp[Q.INST [`static` |-> `F`, `vis` |-> `Deploy`]
-          build_compile_env_unit_static_mode] >>
-      gvs[package_constructor_unit_def, set_constructor_package_target_def,
-          update_cenv_nonreentrant_def, expr_shape_root_mode_dynamic,
-          dynamic_raw_stmt_shape, cenv_static_mode_ok_def] >>
-      conj_tac >> first_assum ACCEPT_TAC) >>
+  >- (drule packaged_constructor_shape_dynamic >> simp[]) >>
   qmatch_goalsub_abbrev_tac `internal_fn_descriptors pkgs` >>
   qpat_assum `Abbrev _`
     (assume_tac o PURE_REWRITE_RULE[markerTheory.Abbrev_def]) >>
