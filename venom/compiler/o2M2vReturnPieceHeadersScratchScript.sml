@@ -503,7 +503,62 @@ Theorem o2_linked_guarded_body:
     compile_guarded_body cenv nr nkey transient view body ret_type st = (x,st') ==>
     lowered_returns_linked (added_insts st st')
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  rename1 `compile_guarded_body cenv nr nkey transient view stmts ret_type st = (x,st')` >>
+  fs[moduleLoweringTheory.compile_guarded_body_def] >>
+  qmatch_asmsub_abbrev_tac `comp_ignore_bind lockcode _ st = _` >>
+  Cases_on `lockcode st` >> Cases_on `q` >> rename1 `lockcode st = ((),locked)` >>
+  fs[Once compileEnvTheory.comp_ignore_bind_def, Once comp_bind_pair] >>
+  Cases_on `compile_stmts cenv NoLoop (case ret_type of SOME t => t | NONE => BaseT BoolT) stmts locked` >>
+  Cases_on `q` >>
+  rename1 `compile_stmts cenv NoLoop _ stmts locked = ((),bodied)` >>
+  fs[Once compileEnvTheory.comp_ignore_bind_def, Once comp_bind_pair] >>
+  `shape_state locked /\ shape_mode_extends (K T) static F compiler_label st locked /\
+    lowered_returns_linked (added_insts st locked)` by
+    (Cases_on `nr`
+     >- (fs[Abbr `lockcode`] >>
+         mp_tac (Q.SPECL [`F`,`compiler_label`,`nkey`,`transient`,`view`]
+           (Q.INST [`VP` |-> `K T`] compile_nonreentrant_lock_shape_mode)) >>
+         simp[shape_mode_step_def] >> disch_then drule >> simp[] >>
+         strip_tac >> simp[] >> irule lowered_returns_linked_no_return >>
+         mp_tac (Q.INST [`P` |-> `\opc. opc <> RETURN`, `prefix_len` |-> `LENGTH (state_insts st)`,
+              `key` |-> `nkey`, `trans` |-> `transient`, `view` |-> `view`, `s` |-> `st`]
+           (CONJUNCT1 outcomes_free_nonreentrant)) >>
+         fs[ctorCallFreeRulesTheory.state_inst_suffix_def, added_insts_def]) >>
+     gvs[Abbr `lockcode`, compileEnvTheory.comp_return_def, shape_extends_refl_mode,
+        added_insts_def, lowered_returns_linked_no_return]) >>
+  `cenv_shape_mode_ok (K T) static locked cenv` by
+    (mp_tac (Q.SPEC `cenv` (Q.INST [`VP` |-> `K T`] cenv_shape_ok_stable_mode)) >>
+     simp[shape_mode_stable_def] >> metis_tac[]) >>
+  `shape_state bodied /\ shape_mode_extends (K T) static F compiler_label locked bodied` by
+    (mp_tac (Q.SPECL [`cenv`,`NoLoop`,`case ret_type of SOME t => t | NONE => BaseT BoolT`,`stmts`]
+       (Q.INST [`VP` |-> `K T`] (CONJUNCT2 compile_stmt_shape_mode))) >>
+     simp[shape_mode_step_def, loop_ctx_shape_ok_def] >> disch_then drule >> fs[]) >>
+  `lowered_returns_linked (added_insts locked bodied)` by
+    (mp_tac (Q.SPECL [`static`,`cenv`,`NoLoop`,`case ret_type of SOME t => t | NONE => BaseT BoolT`,
+          `stmts`,`locked`,`()`,`bodied`] (CONJUNCT1 o2_lowered_returns_linked)) >>
+     fs[loop_ctx_shape_ok_def, combinTheory.K_DEF]) >>
+  `lowered_returns_linked (added_insts bodied st')` by
+    (irule lowered_returns_linked_no_return >>
+     mp_tac (Q.SPECL [`nr`,`nkey`,`transient`,`view`,`ret_type`,`bodied`,`x`,`st'`]
+       o2_guarded_body_tail_no_return) >> simp[]) >>
+  `cs_extends bodied st'` by
+    (fs[Once comp_bind_pair, compileEnvTheory.comp_get_def] >>
+     Cases_on `block_is_terminated bodied`
+     >- gvs[compileEnvTheory.comp_return_def, compileEnvTheory.cs_extends_refl] >>
+     fs[] >> qmatch_asmsub_abbrev_tac `comp_ignore_bind unlock _ bodied = _` >>
+     Cases_on `unlock bodied` >> Cases_on `q` >> rename1 `unlock bodied = ((),su)` >>
+     fs[Once compileEnvTheory.comp_ignore_bind_def, Once comp_bind_pair] >>
+     `cs_extends bodied su` by
+       (Cases_on `nr`
+        >- (fs[Abbr `unlock`] >>
+            mp_tac (Q.SPECL [`F`,`compiler_label`,`nkey`,`transient`,`view`]
+               (Q.INST [`VP` |-> `K T`] compile_nonreentrant_unlock_shape_mode)) >>
+            simp[shape_mode_step_def] >> disch_then drule >> simp[shape_mode_extends_def]) >>
+        gvs[Abbr `unlock`, Abbr `lockcode`, compileEnvTheory.comp_return_def, compileEnvTheory.cs_extends_refl]) >>
+     Cases_on `ret_type` >> fs[] >> metis_tac[cs_extends_emit_inst, compileEnvTheory.cs_extends_trans]) >>
+  fs[shape_mode_extends_def] >>
+  metis_tac[added_insts_append, lowered_returns_linked_append, compileEnvTheory.cs_extends_trans]
 QED
 
 Theorem o2_linked_fallback_body:
