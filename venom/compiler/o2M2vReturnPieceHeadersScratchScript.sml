@@ -1,0 +1,734 @@
+Theory o2M2vReturnPieceHeadersScratch
+Ancestors
+  o2LoweredReturnsLinkedScratch loweringOutputFreshness loweringShapeDefs
+  loweringShapeProps ctorGeneratorShape loweringHalt fragExec unitShapeDefs venomInst list
+  o2LoweredGeneratorsScratch o2LoweredWalkInput loweringWriteRoot loweringUnitInstructionCut
+  defaultDispatchModsRun bodyFullShadowInternalRun bodyFullShadowInternalCode
+  linkedDeployConstructorRun linkedEmptyDeployCode loweringPackageInsts
+  groupedInternalLabels ctorDeployEntryLabels externalEntryShape
+  runtimeUnitShapeMods loweringLabelNamespace ctorDeployShapeMods groupedLegacyPairedCode
+  groupedRuntimeBodyCode loweringFunctionOpcodes compilerInstructionSuffix loweringShapeRules
+  entryRejectCode
+
+Theorem o2_guarded_body_tail_no_return[local]:
+  !nr nkey transient view ret_type st x st'.
+    loweringShapeDefs$shape_state st /\
+    (do cs <- comp_get;
+         if block_is_terminated cs then return ()
+         else do
+           (if nr then compile_nonreentrant_unlock nkey transient view
+            else return ());
+           (case ret_type of
+              SOME (ty:type) => emit_inst INVALID [] []
+            | NONE => emit_inst STOP [] [])
+         od
+     od) st = (x,st') ==>
+    EVERY (\i. i.inst_opcode <> RETURN) (added_insts st st')
+Proof
+  cheat
+QED
+
+Theorem o2_dispatch_prefix_no_return:
+  !fallback_lbl st x st'.
+    jump_label_ok fallback_lbl /\
+    ~label_sfx "dispatch" fallback_lbl /\
+    loweringShapeDefs$shape_state st /\
+    compile_linear_dispatch_prefix fallback_lbl st = (x,st') ==>
+    EVERY (\i. i.inst_opcode <> RETURN) (added_insts st st')
+Proof
+  cheat
+QED
+
+Theorem o2_entry_checks_no_return:
+  !min_cds payable st x st'.
+    loweringShapeDefs$shape_state st /\
+    compile_entry_checks min_cds payable st = (x,st') ==>
+    EVERY (\i. i.inst_opcode <> RETURN) (added_insts st st')
+Proof
+  cheat
+QED
+
+Theorem o2_positional_args_no_return:
+  !static args cenv offset st x st'.
+    loweringShapeDefs$shape_state st /\
+    loweringShapeProps$cenv_shape_mode_ok (\v. T) static st cenv /\
+    compile_register_positional_args cenv args offset st = (x,st') ==>
+    EVERY (\i. i.inst_opcode <> RETURN) (added_insts st st')
+Proof
+  cheat
+QED
+
+Theorem o2_create_kwarg_allocas_no_return:
+  !static specs cenv st x st'.
+    EVERY (\(name,ty,e). ~supported_expr_exists (expr_shape_root_mode static) e)
+      specs /\
+    loweringShapeDefs$shape_state st /\
+    compile_create_kwarg_allocas cenv specs st = (x,st') ==>
+    EVERY (\i. i.inst_opcode <> RETURN) (added_insts st st')
+Proof
+  cheat
+QED
+
+Theorem o2_init_kwargs_no_return:
+  !static vars cenv offset count hi st x st'.
+    loweringShapeDefs$shape_state st /\
+    loweringShapeProps$cenv_shape_mode_ok (\v. T) static st cenv /\
+    loweringShapeProps$kwarg_vars_shape_mode (\v. T) static st vars /\
+    compile_init_kwargs cenv vars offset count hi st = (x,st') ==>
+    EVERY (\i. i.inst_opcode <> RETURN) (added_insts st st')
+Proof
+  cheat
+QED
+
+Theorem o2_entry_point_kwargs_no_return:
+  !static common vars offset k st x st'.
+    external_common_shape_mode_ok static common /\
+    loweringShapeDefs$shape_state st /\
+    loweringShapeProps$kwarg_vars_shape_mode (\v. T) static st vars /\
+    compile_entry_point_kwargs common.ec_env vars offset k
+      common.ec_common_label st = (x,st') ==>
+    EVERY (\i. i.inst_opcode <> RETURN) (added_insts st st')
+Proof
+  cheat
+QED
+
+Theorem o2_selector_case_own_no_return:
+  !static method_id sel lbl body R st x st'.
+    jump_label_ok lbl /\
+    ~label_sfx "next" lbl /\
+    loweringShapeDefs$shape_mode_stable (\v. T) static R /\
+    loweringShapeDefs$shape_mode_step (\v. T) static F jump_label_ok R body (\u st. T) /\
+    loweringShapeDefs$shape_state st /\
+    loweringShapeDefs$plain_operand (\v. T) st method_id /\
+    R st /\
+    compile_selector_case method_id sel lbl body st = (x,st') ==>
+    ?s y s'.
+      body s = (y,s') /\ loweringShapeDefs$shape_state s /\ R s /\
+      (!i. MEM i (added_insts s s') ==> MEM i (added_insts st st')) /\
+      (!i. MEM i (added_insts st st') /\ i.inst_opcode = RETURN ==>
+           MEM i (added_insts s s'))
+Proof
+  cheat
+QED
+
+Theorem o2_group_entries_no_return:
+  !static entries mid common vars offset st x st'.
+    external_common_shape_mode_ok static common /\
+    EVERY (\(sel,lbl,cds,k). isPREFIX "fn_" lbl) entries /\
+    loweringShapeDefs$shape_state st /\
+    loweringShapeDefs$plain_operand (\v. T) st mid /\
+    loweringShapeProps$kwarg_vars_shape_mode (\v. T) static st vars /\
+    compile_group_entries mid entries common vars offset st = (x,st') ==>
+    EVERY (\i. i.inst_opcode <> RETURN) (added_insts st st')
+Proof
+  cheat
+QED
+
+Theorem o2_group_dispatch_own_no_return:
+  !static groups fallback st jobs st'.
+    EVERY (external_group_shape_mode_ok static) groups /\
+    jump_label_ok fallback /\
+    ~label_sfx "dispatch" fallback /\
+    loweringShapeDefs$shape_state st /\
+    compile_group_dispatch_linear groups fallback st = (jobs,st') ==>
+    ?mid s s'.
+      compile_external_groups mid groups s = (jobs,s') /\
+      loweringShapeDefs$shape_state s /\
+      loweringShapeDefs$plain_operand (\v. T) s mid /\
+      (!i. MEM i (added_insts s s') ==> MEM i (added_insts st st')) /\
+      (!i. MEM i (added_insts st st') /\ i.inst_opcode = RETURN ==>
+           MEM i (added_insts s s'))
+Proof
+  cheat
+QED
+
+Theorem o2_linked_guarded_body:
+  !static cenv nr nkey transient view body ret_type st x st'.
+    cenv.ce_return_pc = NONE /\
+    ~supported_stmts_expr_exists (expr_shape_root_mode static) body /\
+    (static ==> ~EXISTS stmt_has_extend body) /\
+    loweringShapeDefs$shape_state st /\
+    loweringShapeProps$cenv_shape_mode_ok (\v. T) static st cenv /\
+    compile_guarded_body cenv nr nkey transient view body ret_type st = (x,st') ==>
+    lowered_returns_linked (added_insts st st')
+Proof
+  cheat
+QED
+
+Theorem o2_linked_fallback_body:
+  !static cenv is_payable is_nr nkey use_trans is_view body ret_type st x st'.
+    fallback_shape_mode_ok static
+      (SOME (cenv, is_payable, is_nr, nkey, use_trans, is_view, body, ret_type)) /\
+    loweringShapeDefs$shape_state st /\
+    compile_fallback_body cenv is_payable is_nr nkey use_trans is_view body
+      ret_type st = (x,st') ==>
+    lowered_returns_linked (added_insts st st')
+Proof
+  cheat
+QED
+
+Theorem o2_linked_fallback_or_revert:
+  !static fallback_fn st x st'.
+    fallback_shape_mode_ok static fallback_fn /\
+    loweringShapeDefs$shape_state st /\
+    (case fallback_fn of
+       NONE => compile_empty_revert
+     | SOME (fb_cenv,fb_pay,fb_nr,fb_key,fb_trans,fb_view,fb_body,fb_ty) =>
+         compile_fallback_body fb_cenv fb_pay fb_nr fb_key fb_trans fb_view
+           fb_body fb_ty) st = (x,st') ==>
+    lowered_returns_linked (added_insts st st')
+Proof
+  cheat
+QED
+
+Theorem o2_linked_external_fn_body:
+  !static lbl package st x st'.
+    external_fn_shape_mode_ok static (lbl,package) /\
+    loweringShapeDefs$shape_state st /\
+    compile_external_fn_body package st = (x,st') ==>
+    lowered_returns_linked (added_insts st st')
+Proof
+  cheat
+QED
+
+Theorem o2_linked_selector_case:
+  !static method_id sel lbl body R st x st'.
+    jump_label_ok lbl /\
+    ~label_sfx "next" lbl /\
+    loweringShapeDefs$shape_mode_stable (\v. T) static R /\
+    loweringShapeDefs$shape_mode_step (\v. T) static F jump_label_ok R body (\u st. T) /\
+    (!s y s'.
+       loweringShapeDefs$shape_state s /\ R s /\ body s = (y,s') ==>
+       lowered_returns_linked (added_insts s s')) /\
+    loweringShapeDefs$shape_state st /\
+    loweringShapeDefs$plain_operand (\v. T) st method_id /\
+    R st /\
+    compile_selector_case method_id sel lbl body st = (x,st') ==>
+    lowered_returns_linked (added_insts st st')
+Proof
+  cheat
+QED
+
+Theorem o2_linked_external_fn_bodies:
+  !static fns st x st'.
+    EVERY (external_fn_shape_mode_ok static) fns /\
+    loweringShapeDefs$shape_state st /\
+    compile_external_fn_bodies fns st = (x,st') ==>
+    lowered_returns_linked (added_insts st st')
+Proof
+  cheat
+QED
+
+Theorem o2_linked_fn_checks:
+  !static selectors method_id external_fns st x st'.
+    EVERY (\(sel,lbl). isPREFIX "fn_" lbl) selectors /\
+    EVERY (external_fn_shape_mode_ok static) external_fns /\
+    loweringShapeDefs$shape_state st /\
+    loweringShapeDefs$plain_operand (\v. T) st method_id /\
+    compile_linear_fn_checks method_id selectors external_fns st = (x,st') ==>
+    lowered_returns_linked (added_insts st st')
+Proof
+  cheat
+QED
+
+Theorem o2_linked_external_groups:
+  !static groups mid st jobs st'.
+    EVERY (external_group_shape_mode_ok static) groups /\
+    loweringShapeDefs$shape_state st /\
+    loweringShapeDefs$plain_operand (\v. T) st mid /\
+    compile_external_groups mid groups st = (jobs,st') ==>
+    lowered_returns_linked (added_insts st st')
+Proof
+  cheat
+QED
+
+Theorem o2_linked_external_jobs:
+  !static jobs st x st'.
+    loweringShapeDefs$shape_state st /\
+    EVERY (loweringShapeProps$external_job_shape_mode_ok (\v. T) static st) jobs /\
+    compile_external_jobs jobs st = (x,st') ==>
+    lowered_returns_linked (added_insts st st')
+Proof
+  cheat
+QED
+
+Theorem o2_linked_group_dispatch:
+  !static groups fallback st jobs st'.
+    EVERY (external_group_shape_mode_ok static) groups /\
+    jump_label_ok fallback /\
+    ~label_sfx "dispatch" fallback /\
+    loweringShapeDefs$shape_state st /\
+    compile_group_dispatch_linear groups fallback st = (jobs,st') ==>
+    lowered_returns_linked (added_insts st st')
+Proof
+  cheat
+QED
+
+Theorem o2_linked_runtime_entry:
+  !static selectors external_fns fallback_fn bucket_count fn_metadata_bytes
+   dense_buckets entry_info st x st'.
+    EVERY (\(sel,lbl,z). isPREFIX "fn_" lbl) selectors /\
+    EVERY (external_fn_shape_mode_ok static) external_fns /\
+    fallback_shape_mode_ok static fallback_fn /\
+    loweringShapeDefs$shape_state st /\
+    compile_generate_runtime selectors external_fns [] fallback_fn Linear
+      bucket_count fn_metadata_bytes dense_buckets entry_info st = (x,st') ==>
+    lowered_returns_linked (added_insts st st')
+Proof
+  rpt gen_tac >> strip_tac >> Cases_on `x` >>
+  drule compile_runtime_entry_intervals >> strip_tac >>
+  fs[CONJUNCT1 moduleLoweringTheory.compile_internal_fn_bodies_def, compileEnvTheory.comp_return_def] >>
+  `shape_state sf /\ compiler_label fl /\ label_sfx "fallback" fl` by
+    (mp_tac (Q.SPECL [`F`, `jump_label_ok`, `K T`, `"fallback"`]
+       (Q.INST [`VP` |-> `K T`] shape_step_fresh_label_sfx_mode)) >>
+     simp[shape_mode_stable_def, shape_mode_step_def, shape_fresh_names_unrestricted] >>
+     disch_then drule >> simp[]) >>
+  `jump_label_ok fl /\ ~label_sfx "dispatch" fl` by
+    (simp[jump_label_ok_def] >> strip_tac >>
+     mp_tac (Q.INST [`s1` |-> `"fallback"`, `l1` |-> `fl`, `s2` |-> `"dispatch"`, `l2` |-> `fl`] label_sfx_distinct) >> simp[]) >>
+  `shape_state sd /\ plain_operand (K T) sd mid` by
+    (drule_all (Q.INST [`VP` |-> `K T`] compile_linear_dispatch_prefix_shape_mode) >>
+     simp[shape_mode_step_def] >> disch_then drule >> simp[]) >>
+  `EVERY (\(sel,lbl). isPREFIX "fn_" lbl) (MAP (\(sel,lbl,tag). (sel,lbl)) selectors)` by
+    (fs[EVERY_MAP, EVERY_MEM] >> rpt strip_tac >>
+     rename1 `MEM selector selectors` >> PairCases_on `selector` >> fs[] >> res_tac >> fs[]) >>
+  `shape_state sx /\ cs_extends sd sx` by
+    (drule_all (Q.INST [`VP` |-> `K T`] compile_linear_fn_checks_shape_mode) >>
+     simp[shape_mode_step_def] >> disch_then drule >>
+     simp[shape_mode_extends_def]) >>
+  `shape_state jump` by
+    (mp_tac (Q.SPECL [`F`,`jump_label_ok`,`K T`,`JMP`,`[Label fl]`,`[]`]
+       (Q.INST [`VP` |-> `K T`] shape_step_emit_inst_guarded_mode)) >>
+     simp[shape_mode_stable_def, label_or_plain_def, stackPlanTypesTheory.is_label_operand_def,
+          lowered_inst_mode_ok_def, mk_inst_def, raw_opcode_ok_def,
+          inst_shape_ok_def, inst_jump_labels_ok_def, is_param_opcode_def,
+          is_read0_opcode_def, label_positions_ok_def] >>
+     simp[shape_mode_step_def] >> disch_then drule >> simp[]) >>
+  `shape_state sn` by metis_tac[shape_state_new_block] >>
+  `cs_extends sx jump /\ cs_extends jump sn` by metis_tac[cs_extends_emit_inst, compileEnvTheory.cs_extends_new_block] >>
+  `lowered_returns_linked (added_insts sf sd) /\
+   lowered_returns_linked (added_insts sd sx) /\
+   lowered_returns_linked (added_insts sn st')` by
+    metis_tac[lowered_returns_linked_no_return, o2_dispatch_prefix_no_return,
+              o2_linked_fn_checks, o2_linked_fallback_or_revert] >>
+  `added_insts st sf = [] /\ added_insts jump sn = []` by
+    metis_tac[added_insts_fresh_label, added_insts_new_block] >>
+  `lowered_returns_linked (added_insts sx jump)` by
+    (drule added_insts_emit_inst >> simp[mk_inst_def, lowered_returns_linked_no_return]) >>
+  `lowered_returns_linked (added_insts st sd)` by
+    metis_tac[added_insts_append, APPEND, compileEnvTheory.cs_extends_fresh_label] >>
+  `lowered_returns_linked (added_insts st sx) /\ cs_extends st sx` by
+    metis_tac[added_insts_append, lowered_returns_linked_append, compileEnvTheory.cs_extends_trans, compileEnvTheory.cs_extends_fresh_label] >>
+  `lowered_returns_linked (added_insts st jump) /\ cs_extends st jump` by
+    metis_tac[added_insts_append, lowered_returns_linked_append, compileEnvTheory.cs_extends_trans] >>
+  `lowered_returns_linked (added_insts st sn) /\ cs_extends st sn` by
+    metis_tac[added_insts_append, APPEND_NIL, compileEnvTheory.cs_extends_trans] >>
+  metis_tac[added_insts_append, lowered_returns_linked_append]
+QED
+
+Theorem o2_linked_grouped_runtime_entry:
+  !static groups fallback_fn st x st'.
+    EVERY (external_group_shape_mode_ok static) groups /\
+    fallback_shape_mode_ok static fallback_fn /\
+    loweringShapeDefs$shape_state st /\
+    compile_generate_grouped_runtime groups [] fallback_fn st = (x,st') ==>
+    lowered_returns_linked (added_insts st st')
+Proof
+  rpt gen_tac >> strip_tac >> Cases_on `x` >>
+  `EVERY group_entry_labels_ok groups` by
+    (fs[EVERY_MEM] >> rpt strip_tac >> rename1 `MEM g groups` >>
+     qpat_x_assum `!e. MEM e groups ==> _` (qspec_then `g` mp_tac) >> simp[] >>
+     Cases_on `g`
+     >- (PairCases_on `p` >> PairCases_on `p0` >>
+         simp_tac std_ss [external_group_shape_mode_ok_def, external_fn_shape_mode_ok_def,
+              group_entry_labels_ok_def, pairTheory.FST, pairTheory.SND] >> metis_tac[jump_label_ok_not_internal, jump_label_ok_def]) >>
+     simp_tac std_ss [external_group_shape_mode_ok_def, external_common_shape_mode_ok_def,
+          group_entry_labels_ok_def, EVERY_MEM, jump_label_ok_not_internal] >>
+     rpt strip_tac >> rename1 `(\(sel,lbl,mc,k). ~internal_label_ok lbl) entry` >> PairCases_on `entry` >>
+     full_simp_tac std_ss [] >> res_tac >> full_simp_tac std_ss [] >>
+     metis_tac[jump_label_ok_not_internal, jump_label_ok_def]) >>
+  drule_all compile_grouped_runtime_entry_layout >> strip_tac >>
+  `shape_state sf /\ compiler_label fl /\ label_sfx "fallback" fl` by
+    (mp_tac (Q.SPECL [`F`, `jump_label_ok`, `K T`, `"fallback"`]
+       (Q.INST [`VP` |-> `K T`] shape_step_fresh_label_sfx_mode)) >>
+     simp[shape_mode_stable_def, shape_mode_step_def, shape_fresh_names_unrestricted] >>
+     disch_then drule >> simp[]) >>
+  `jump_label_ok fl /\ ~label_sfx "dispatch" fl` by
+    (simp[jump_label_ok_def] >> strip_tac >>
+     mp_tac (Q.INST [`s1` |-> `"fallback"`, `l1` |-> `fl`, `s2` |-> `"dispatch"`, `l2` |-> `fl`] label_sfx_distinct) >> simp[]) >>
+  `shape_state sd /\ EVERY (external_job_shape_mode_ok (K T) static sd) jobs` by
+    (drule_all (Q.INST [`VP` |-> `K T`] compile_group_dispatch_linear_shape_mode) >>
+     simp[shape_mode_step_def] >> disch_then drule >> simp[]) >>
+  `shape_state sx` by
+    (mp_tac (Q.SPEC `jobs` (Q.INST [`VP` |-> `K T`] compile_external_jobs_shape_mode)) >>
+     simp[shape_mode_step_def] >> disch_then drule >> simp[]) >>
+  `shape_state sn` by metis_tac[shape_state_new_block] >>
+  `cs_extends st sf /\ cs_extends sx sn` by
+    metis_tac[compileEnvTheory.cs_extends_fresh_label, compileEnvTheory.cs_extends_new_block] >>
+  `cs_extends sn st'` by
+    (Cases_on `fallback_fn`
+     >- (fs[] >> metis_tac[compile_empty_revert_labels, pairTheory.SND]) >>
+     PairCases_on `x` >> fs[] >> metis_tac[compile_fallback_body_labels, pairTheory.SND]) >>
+  `lowered_returns_linked (added_insts sf sd) /\
+   lowered_returns_linked (added_insts sd sx) /\
+   lowered_returns_linked (added_insts sn st')` by
+    metis_tac[o2_linked_group_dispatch, o2_linked_external_jobs, o2_linked_fallback_or_revert] >>
+  `added_insts st sf = [] /\ added_insts sx sn = []` by
+    metis_tac[added_insts_fresh_label, added_insts_new_block] >>
+  `lowered_returns_linked (added_insts st sd) /\ cs_extends st sd` by
+    metis_tac[added_insts_append, APPEND, compileEnvTheory.cs_extends_trans] >>
+  `lowered_returns_linked (added_insts st sx) /\ cs_extends st sx` by
+    metis_tac[added_insts_append, lowered_returns_linked_append, compileEnvTheory.cs_extends_trans] >>
+  `lowered_returns_linked (added_insts st sn) /\ cs_extends st sn` by
+    metis_tac[added_insts_append, APPEND_NIL, compileEnvTheory.cs_extends_trans] >>
+  metis_tac[added_insts_append, lowered_returns_linked_append]
+QED
+
+Theorem o2_linked_constructor_entry:
+  !static runtime_size immutables_len args data_size cenv body is_payable is_nr
+   nkey use_trans st x st'.
+    cenv_static_mode_ok static cenv /\
+    cenv.ce_return_pc = NONE /\
+    ~supported_stmts_expr_exists (expr_shape_root_mode static) body /\
+    (static ==> ~EXISTS stmt_has_extend body) /\
+    loweringShapeDefs$shape_state st /\
+    compile_generate_deploy T runtime_size immutables_len args data_size []
+      cenv body is_payable is_nr nkey use_trans st = (x,st') ==>
+    lowered_returns_linked (added_insts st st')
+Proof
+  rpt gen_tac >> strip_tac >> Cases_on `x` >>
+  fs[moduleLoweringTheory.compile_generate_deploy_def] >>
+  qmatch_asmsub_abbrev_tac `comp_ignore_bind paycode _ st = _` >>
+  Cases_on `paycode st` >> Cases_on `q` >>
+  rename1 `paycode st = ((),paid)` >>
+  fs[Once compileEnvTheory.comp_ignore_bind_def, Once comp_bind_pair] >>
+  qmatch_asmsub_abbrev_tac `comp_bind immcode _ paid = _` >>
+  Cases_on `immcode paid` >> rename1 `immcode paid = (imm,allocated)` >>
+  fs[Once comp_bind_pair] >>
+  qmatch_asmsub_abbrev_tac `comp_bind regcode _ allocated = _` >>
+  Cases_on `regcode allocated` >> rename1 `regcode allocated = (ce,registered)` >>
+  fs[Once comp_bind_pair] >>
+  qmatch_asmsub_abbrev_tac `comp_ignore_bind lockcode _ registered = _` >>
+  Cases_on `lockcode registered` >> Cases_on `q` >> rename1 `lockcode registered = ((),locked)` >>
+  fs[Once compileEnvTheory.comp_ignore_bind_def, Once comp_bind_pair] >>
+  Cases_on `fresh_label "ctor_exit" locked` >> rename1 `fresh_label "ctor_exit" locked = (lbl,labeled)` >>
+  fs[Once comp_bind_pair] >>
+  qmatch_asmsub_abbrev_tac `comp_ignore_bind bodycode _ labeled = _` >>
+  Cases_on `bodycode labeled` >> Cases_on `q` >> rename1 `bodycode labeled = ((),bodied)` >>
+  fs[Once compileEnvTheory.comp_ignore_bind_def, Once comp_bind_pair] >>
+  fs[Once comp_bind_pair, compileEnvTheory.comp_get_def] >>
+  qmatch_asmsub_abbrev_tac `comp_ignore_bind jumpcode _ bodied = _` >>
+  Cases_on `jumpcode bodied` >> Cases_on `q` >> rename1 `jumpcode bodied = ((),jumped)` >>
+  fs[Once compileEnvTheory.comp_ignore_bind_def, Once comp_bind_pair] >>
+  Cases_on `new_block lbl jumped` >> rename1 `new_block lbl jumped = (old,blocked)` >>
+  fs[Once compileEnvTheory.comp_ignore_bind_def, Once comp_bind_pair] >>
+  qmatch_asmsub_abbrev_tac `comp_ignore_bind unlockcode _ blocked = _` >>
+  Cases_on `unlockcode blocked` >> Cases_on `q` >> rename1 `unlockcode blocked = ((),unlocked)` >>
+  fs[Once compileEnvTheory.comp_ignore_bind_def, Once comp_bind_pair] >>
+  Cases_on `compile_constructor_epilogue runtime_size immutables_len imm unlocked` >> Cases_on `q` >>
+  rename1 `compile_constructor_epilogue runtime_size immutables_len imm unlocked = ((),finished)` >>
+  fs[Once compileEnvTheory.comp_ignore_bind_def, Once comp_bind_pair,
+     CONJUNCT1 moduleLoweringTheory.compile_internal_fn_bodies_def, compileEnvTheory.comp_return_def] >>
+  `!a b opc ops v. shape_state a /\ emit_op opc ops a = (v,b) /\
+       (opc = CALLVALUE /\ ops = [] \/ opc = ISZERO /\ ?p. ops = [p] /\ plain_operand (K T) a p) ==>
+       shape_state b /\ cs_extends a b /\ plain_operand (K T) b v /\
+       lowered_returns_linked (added_insts a b)` by
+    (rpt gen_tac >> strip_tac >>
+     `shape_mode_step (K T) static F compiler_label (\st. T /\ EVERY (label_or_plain (K T) st) ops)
+        (emit_op opc ops) (\x st. T /\ plain_operand (K T) st x)` by
+       (mp_tac (Q.SPECL [`F`,`compiler_label`,`K T`,`opc`,`ops`]
+         (Q.INST [`VP` |-> `K T`] shape_step_emit_op_singleton)) >>
+        fs[shape_mode_stable_def, lowered_inst_mode_ok_def,
+           raw_opcode_ok_def, inst_shape_ok_def, inst_jump_labels_ok_def, mk_inst_def,
+           is_read0_opcode_def, label_positions_ok_def, is_param_opcode_def, is_terminator_def, plain_operand_def]) >>
+     qpat_x_assum `shape_mode_step _ _ _ _ _ (emit_op _ _) _`
+       (mp_tac o REWRITE_RULE [shape_mode_step_def]) >>
+     disch_then (qspecl_then [`a`,`v`,`b`] mp_tac) >>
+     fs[shape_mode_extends_def, label_or_plain_def] >> strip_tac >>
+     drule added_insts_emit_op >> simp[mk_inst_def] >> strip_tac >>
+     irule lowered_returns_linked_no_return >> fs[]) >>
+  `shape_state paid /\ cs_extends st paid /\ lowered_returns_linked (added_insts st paid)` by
+    (Cases_on `is_payable`
+     >- fs[Abbr `paycode`, compileEnvTheory.comp_return_def, compileEnvTheory.cs_extends_refl,
+           added_insts_def, lowered_returns_linked_no_return] >>
+     fs[Abbr `paycode`] >> Cases_on `emit_op CALLVALUE [] st` >>
+     rename1 `emit_op CALLVALUE [] st = (cv,cvst)` >> fs[Once comp_bind_pair] >>
+     Cases_on `emit_op ISZERO [cv] cvst` >> rename1 `emit_op ISZERO [cv] cvst = (nz,nzst)` >>
+     fs[Once comp_bind_pair] >>
+     `shape_state cvst /\ cs_extends st cvst /\ plain_operand (K T) cvst cv /\
+       lowered_returns_linked (added_insts st cvst)` by metis_tac[] >>
+     `shape_state nzst /\ cs_extends cvst nzst /\ plain_operand (K T) nzst nz /\
+       lowered_returns_linked (added_insts cvst nzst)` by metis_tac[] >>
+     `shape_state paid /\ cs_extends nzst paid` by
+       (mp_tac (Q.SPECL [`F`,`compiler_label`,`K T`,`ASSERT`,`[nz]`]
+          (Q.INST [`VP` |-> `K T`] shape_step_emit_void_mode)) >>
+        simp[shape_mode_stable_def, lowered_inst_mode_ok_def, raw_opcode_ok_def, inst_shape_ok_def,
+             inst_jump_labels_ok_def, mk_inst_def, is_read0_opcode_def, label_positions_ok_def,
+             is_param_opcode_def, is_terminator_def, plain_operand_def, label_or_plain_def, shape_mode_step_def] >>
+        fs[plain_operand_def] >>
+        disch_then (qspecl_then [`nzst`,`paid`] mp_tac) >> fs[shape_mode_extends_def]) >>
+     `lowered_returns_linked (added_insts nzst paid)` by
+       (drule added_insts_emit_void >> simp[mk_inst_def, lowered_returns_linked_no_return]) >>
+     `lowered_returns_linked (added_insts st nzst) /\ cs_extends st nzst` by
+       metis_tac[added_insts_append, lowered_returns_linked_append, compileEnvTheory.cs_extends_trans] >>
+     metis_tac[added_insts_append, lowered_returns_linked_append, compileEnvTheory.cs_extends_trans]) >>
+  `shape_state allocated /\ cs_extends paid allocated /\ plain_operand (K T) allocated imm /\
+    lowered_returns_linked (added_insts paid allocated)` by
+    (Cases_on `immutables_len > 0`
+     >- (fs[Abbr `immcode`] >> Cases_on `compile_fixed_region_with_id immutables_len paid` >>
+         rename1 `compile_fixed_region_with_id immutables_len paid = (p,allocst)` >>
+         fs[comp_bind_pair, compileEnvTheory.comp_return_def] >>
+         `shape_state allocated /\ cs_extends paid allocated /\ plain_operand (K T) allocated imm` by
+           (mp_tac (Q.SPEC `immutables_len` (Q.INST [`VP` |-> `K T`] deploy_fixed_region_plain_mode)) >>
+            simp[shape_mode_step_def] >> disch_then drule >> fs[shape_mode_extends_def]) >>
+         simp[] >> irule lowered_returns_linked_no_return >>
+         mp_tac (Q.INST [`P` |-> `\opc. opc <> RETURN`, `prefix_len` |-> `LENGTH (state_insts paid)`,
+                        `st` |-> `paid`, `sz` |-> `immutables_len`] outcomes_free_fixed_region) >>
+         fs[ctorCallFreeRulesTheory.state_inst_suffix_def, added_insts_def]) >>
+     gvs[Abbr `immcode`, compileEnvTheory.comp_return_def, compileEnvTheory.cs_extends_refl,
+        added_insts_def, lowered_returns_linked_no_return, plain_operand_def,
+        stackPlanTypesTheory.is_label_operand_def]) >>
+  `cenv_shape_mode_ok (K T) static allocated
+     (cenv with ce_imm_alloca := if immutables_len > 0 then SOME imm else NONE)` by
+    (irule cenv_shape_ok_install_imm_alloca_mode >>
+     simp[cenv_static_ok_shape_ok_mode] >> Cases_on `immutables_len > 0` >> fs[]) >>
+  `shape_state registered /\ shape_mode_extends (K T) static F compiler_label allocated registered /\
+    cenv_shape_mode_ok (K T) static registered ce /\ ce.ce_return_pc = NONE /\
+    lowered_returns_linked (added_insts allocated registered)` by
+    (fs[Abbr `regcode`] >>
+     `shape_state registered /\ shape_mode_extends (K T) static F compiler_label allocated registered /\
+       cenv_shape_mode_ok (K T) static registered ce /\ ce.ce_return_pc = NONE` by
+       (mp_tac (Q.SPECL [`args`,`cenv with ce_imm_alloca := if immutables_len > 0 then SOME imm else NONE`,
+          `0`,`data_size`] (Q.INST [`VP` |-> `K T`] ctorRegisterShapeTheory.compile_register_constructor_args_shape_mode)) >>
+        simp[shape_mode_step_def] >> disch_then drule >> fs[]) >>
+     simp[] >> irule lowered_returns_linked_no_return >>
+     mp_tac (Q.INST [`P` |-> `\opc. opc <> RETURN`, `prefix_len` |-> `LENGTH (state_insts allocated)`]
+       outcomes_free_register_constructor_args) >>
+     simp[] >>
+     disch_then (qspecl_then [`args`,`cenv with ce_imm_alloca := if immutables_len > 0 then SOME imm else NONE`,
+          `0`,`data_size`,`allocated`] mp_tac) >>
+     fs[ctorCallFreeRulesTheory.state_inst_suffix_def, added_insts_def]) >>
+  Cases_on `cenv.ce_nonreentrant` >> PairCases_on `r` >>
+  `shape_state locked /\ shape_mode_extends (K T) static F compiler_label registered locked /\
+    lowered_returns_linked (added_insts registered locked)` by
+    (Cases_on `is_nr`
+     >- (fs[Abbr `lockcode`] >>
+         mp_tac (Q.SPECL [`F`,`compiler_label`,`nkey`,`use_trans`,`r2`]
+           (Q.INST [`VP` |-> `K T`] compile_nonreentrant_lock_shape_mode)) >>
+         simp[shape_mode_step_def] >> disch_then drule >> simp[] >>
+         strip_tac >> simp[] >> irule lowered_returns_linked_no_return >>
+         mp_tac (Q.INST [`P` |-> `\opc. opc <> RETURN`, `prefix_len` |-> `LENGTH (state_insts registered)`,
+              `key` |-> `nkey`, `trans` |-> `use_trans`, `view` |-> `r2`, `s` |-> `registered`]
+           (CONJUNCT1 outcomes_free_nonreentrant)) >>
+         fs[ctorCallFreeRulesTheory.state_inst_suffix_def, added_insts_def]) >>
+     gvs[Abbr `lockcode`, compileEnvTheory.comp_return_def, shape_extends_refl_mode,
+        added_insts_def, lowered_returns_linked_no_return]) >>
+  `shape_state labeled /\ shape_mode_extends (K T) static F compiler_label locked labeled /\ compiler_label lbl` by
+    (mp_tac (Q.SPECL [`F`,`compiler_label`,`K T`,`"ctor_exit"`]
+       (Q.INST [`VP` |-> `K T`] shape_step_fresh_label_mode)) >>
+     simp[shape_mode_stable_def, shape_mode_step_def] >> disch_then drule >> simp[]) >>
+  `cenv_shape_mode_ok (K T) static labeled ce` by
+    (mp_tac (Q.SPEC `ce` (Q.INST [`VP` |-> `K T`] cenv_shape_ok_stable_mode)) >>
+     simp[shape_mode_stable_def] >> metis_tac[]) >>
+  `cenv_shape_mode_ok (K T) static labeled (ce with ce_ctor_exit_label := SOME lbl)` by
+    (fs[cenv_shape_mode_ok_def, jump_label_ok_def] >> metis_tac[]) >>
+  `shape_state bodied /\ shape_mode_extends (K T) static F compiler_label labeled bodied /\
+    lowered_returns_linked (added_insts labeled bodied)` by
+    (fs[Abbr `bodycode`] >>
+     `shape_state bodied /\ shape_mode_extends (K T) static F compiler_label labeled bodied` by
+       (mp_tac (Q.SPECL [`ce with ce_ctor_exit_label := SOME lbl`,`NoLoop`,`NoneT`,`body'`]
+           (Q.INST [`VP` |-> `K T`] (CONJUNCT2 compile_stmt_shape_mode))) >>
+         simp[shape_mode_step_def, loop_ctx_shape_ok_def] >> disch_then drule >> fs[]) >>
+     simp[] >> mp_tac (Q.SPECL [`static`,`ce with ce_ctor_exit_label := SOME lbl`,`NoLoop`,
+       `NoneT`,`body'`,`labeled`,`()`,`bodied`] (CONJUNCT1 o2_lowered_returns_linked)) >>
+     fs[loop_ctx_shape_ok_def, combinTheory.K_DEF]) >>
+  `shape_state jumped /\ shape_mode_extends (K T) static F compiler_label bodied jumped /\
+    lowered_returns_linked (added_insts bodied jumped)` by
+    (Cases_on `block_is_terminated bodied`
+     >- gvs[Abbr `jumpcode`, compileEnvTheory.comp_return_def, shape_extends_refl_mode,
+           added_insts_def, lowered_returns_linked_no_return] >>
+     fs[Abbr `jumpcode`] >>
+     `shape_state jumped /\ shape_mode_extends (K T) static F compiler_label bodied jumped` by
+       (mp_tac (Q.SPECL [`F`,`compiler_label`,`K T`,`JMP`,`[Label lbl]`,`[]`]
+          (Q.INST [`VP` |-> `K T`] shape_step_emit_inst_guarded_mode)) >>
+        simp[shape_mode_stable_def, label_or_plain_def, stackPlanTypesTheory.is_label_operand_def,
+             lowered_inst_mode_ok_def, mk_inst_def, raw_opcode_ok_def, inst_shape_ok_def,
+             inst_jump_labels_ok_def, is_param_opcode_def, is_read0_opcode_def, label_positions_ok_def,
+             jump_label_ok_def] >>
+        simp[shape_mode_step_def] >> disch_then drule >> simp[]) >>
+     simp[] >> drule added_insts_emit_inst >> simp[mk_inst_def, lowered_returns_linked_no_return]) >>
+  `shape_state blocked /\ shape_mode_extends (K T) static F compiler_label jumped blocked` by
+    (mp_tac (Q.SPECL [`F`,`compiler_label`,`K T`,`lbl`]
+       (Q.INST [`VP` |-> `K T`] shape_step_new_block_mode)) >>
+     simp[shape_mode_stable_def, compiler_label_not_internal, shape_mode_step_def] >>
+     disch_then drule >> simp[]) >>
+  `shape_state unlocked /\ shape_mode_extends (K T) static F compiler_label blocked unlocked /\
+    lowered_returns_linked (added_insts blocked unlocked)` by
+    (Cases_on `is_nr`
+     >- (fs[Abbr `unlockcode`] >>
+         mp_tac (Q.SPECL [`F`,`compiler_label`,`nkey`,`use_trans`,`r2`]
+           (Q.INST [`VP` |-> `K T`] compile_nonreentrant_unlock_shape_mode)) >>
+         simp[shape_mode_step_def] >> disch_then drule >> simp[] >>
+         strip_tac >> simp[] >> irule lowered_returns_linked_no_return >>
+         mp_tac (Q.INST [`P` |-> `\opc. opc <> RETURN`, `prefix_len` |-> `LENGTH (state_insts blocked)`,
+              `key` |-> `nkey`, `trans` |-> `use_trans`, `view` |-> `r2`, `s` |-> `blocked`]
+           (CONJUNCT2 outcomes_free_nonreentrant)) >>
+         fs[ctorCallFreeRulesTheory.state_inst_suffix_def, added_insts_def]) >>
+     gvs[Abbr `unlockcode`, Abbr `lockcode`, compileEnvTheory.comp_return_def, shape_extends_refl_mode,
+        added_insts_def, lowered_returns_linked_no_return]) >>
+  `shape_mode_extends (K T) static F compiler_label allocated unlocked` by
+    metis_tac[shape_extends_trans_mode] >>
+  `plain_operand (K T) unlocked imm` by metis_tac[plain_operand_mono_mode] >>
+  `cs_extends unlocked finished` by
+    (mp_tac (Q.SPECL [`runtime_size`,`immutables_len`,`imm`]
+       (Q.INST [`VP` |-> `K T`] ctorShapePropsTheory.compile_constructor_epilogue_shape_mode)) >>
+     simp[shape_mode_step_def] >> disch_then drule >> simp[shape_mode_extends_def]) >>
+  `lowered_returns_linked (added_insts unlocked finished)` by
+    metis_tac[CONJUNCT2 o2_lowered_returns_linked] >>
+  `added_insts locked labeled = [] /\ added_insts jumped blocked = []` by
+    metis_tac[added_insts_fresh_label, added_insts_new_block] >>
+  fs[shape_mode_extends_def] >>
+  `!a b c. cs_extends a b /\ cs_extends b c /\ lowered_returns_linked (added_insts a b) /\
+            lowered_returns_linked (added_insts b c) ==>
+            cs_extends a c /\ lowered_returns_linked (added_insts a c)` by
+     metis_tac[added_insts_append, lowered_returns_linked_append, compileEnvTheory.cs_extends_trans] >>
+  `cs_extends st allocated /\ lowered_returns_linked (added_insts st allocated)` by metis_tac[] >>
+  `cs_extends st registered /\ lowered_returns_linked (added_insts st registered)` by metis_tac[] >>
+  `cs_extends st locked /\ lowered_returns_linked (added_insts st locked)` by metis_tac[] >>
+  `cs_extends st labeled /\ lowered_returns_linked (added_insts st labeled)` by
+     metis_tac[added_insts_append, APPEND_NIL, compileEnvTheory.cs_extends_trans] >>
+  `cs_extends st bodied /\ lowered_returns_linked (added_insts st bodied)` by metis_tac[] >>
+  `cs_extends st jumped /\ lowered_returns_linked (added_insts st jumped)` by metis_tac[] >>
+  `cs_extends st blocked /\ lowered_returns_linked (added_insts st blocked)` by
+     metis_tac[added_insts_append, APPEND_NIL, compileEnvTheory.cs_extends_trans] >>
+  `cs_extends st unlocked /\ lowered_returns_linked (added_insts st unlocked)` by metis_tac[] >>
+  metis_tac[]
+QED
+
+Theorem o2_lowered_return_interval:
+  !deploy layouts target mods art exps rp rbc unit fn inst v rest.
+    check_contract deploy layouts target mods = SOME art /\
+    exports_ok layouts target mods exps /\
+    (deploy ==> ?exts ints fb cf ctors.
+       classify_functions_unit mods exps = (exts,ints,fb,SOME cf,ctors)) /\
+    (if deploy then lower_vyper_deploy_unit_mods mods exps rp rbc
+     else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit /\
+    MEM fn unit.cu_context.ctx_functions /\
+    MEM inst (fn_insts fn) /\ inst.inst_opcode = RETURN /\
+    inst.inst_operands = Var v :: rest ==>
+    ?st st'. cs_extends st st' /\ fn_has_code st st' fn /\
+             MEM inst (added_insts st st') /\ lowered_returns_linked (added_insts st st')
+Proof
+  rpt gen_tac >> strip_tac >>
+  `o1_source_unit_ok unit` by
+    (Cases_on `deploy` >> fs[] >>
+     metis_tac[lowered_runtime_unit_source_shape_mods, lowered_deploy_unit_source_shape_mods]) >>
+  `fn = HD unit.cu_context.ctx_functions` by
+    (fs[o1_source_unit_ok_def, internal_termination_ok_def, EVERY_MEM] >>
+     metis_tac[]) >>
+  `lowering_context_ok unit.cu_context` by metis_tac[lowered_unit_context_ok] >>
+  `!first entry packages final ctx data label.
+      cs_extends first entry /\ lowered_returns_linked (added_insts first entry) /\
+      state_insts first = [] /\ compile_internal_fn_bodies packages entry = ((),final) /\
+      extract_context_with_internals label packages final = SOME (ctx,data) /\
+      (packages <> [] ==> ~MEM (FST (HD packages)) (MAP (\bb. bb.bb_label) (all_blocks entry))) /\
+      lowering_context_ok ctx /\ ctx.ctx_functions = unit.cu_context.ctx_functions ==>
+      ?st st'. cs_extends st st' /\ fn_has_code st st' (HD unit.cu_context.ctx_functions) /\
+               MEM inst (added_insts st st') /\ lowered_returns_linked (added_insts st st')` by
+    (rpt gen_tac >> strip_tac >> drule_all packaged_entry_write_cut >> strip_tac >>
+     qexists_tac `first` >> qexists_tac `entry` >> metis_tac[]) >>
+  reverse (Cases_on `deploy` >> fs[])
+  >- (Cases_on `classify_functions_unit mods exps` >> PairCases_on `r` >>
+      rename1 `classify_functions_unit mods exps = (exts,ints,fb,ctor,ctors)` >>
+      Cases_on `EXISTS (external_has_defaults o SND) exts`
+      >- (drule_all lowered_runtime_generator >> fs[] >> strip_tac >>
+          drule compile_grouped_runtime_cut >> strip_tac >>
+          qmatch_asmsub_abbrev_tac `compile_generate_grouped_runtime gs [] fpkg _` >>
+          qmatch_asmsub_abbrev_tac `compile_internal_fn_bodies ps entry` >>
+          `EVERY (external_group_shape_mode_ok F) gs /\ fallback_shape_mode_ok F fpkg` by
+            simp[Abbr `gs`, Abbr `fpkg`, EVERY_MAP, packaged_shape_ok] >>
+          `lowered_returns_linked (added_insts (initial_compile_state "__entry") entry)` by
+            metis_tac[o2_linked_grouped_runtime_entry, shape_state_initial_compile_state] >>
+          `EVERY group_entry_labels_ok gs` by simp[Abbr `gs`, EVERY_MAP, package_external_group_unit_labels] >>
+          `cs_extends (initial_compile_state "__entry") entry` by metis_tac[compile_grouped_runtime_extends] >>
+          `EVERY (\d. internal_label_ok (FST d)) (internal_fn_descriptors ps)` by
+            simp[Abbr `ps`, unit_package_internal_labels] >>
+          mp_tac (Q.SPECL [`gs`, `[]`, `fpkg`, `entry`] (Q.INST [`static` |-> `F`] compile_generate_grouped_runtime_shape_mode)) >>
+          simp[internal_fn_descriptors_map] >> strip_tac >>
+          qpat_x_assum `!first entry packages final ctx data label. _`
+            (qspecl_then [`initial_compile_state "__entry"`, `entry`, `ps`, `st1`, `unit.cu_context`, `unit.cu_data_segment`, `"__entry"`] MATCH_MP_TAC) >>
+          fs[initial_compile_state_insts] >> strip_tac >>
+          `internal_label_ok (FST (HD ps))` by
+            (Cases_on `ps` >> fs[internal_fn_descriptors_map] >> PairCases_on `h` >> fs[]) >>
+          metis_tac[internal_name_not_entry_label]) >>
+      drule_all default_unit_linear_run >> strip_tac >>
+      `EVERY (\(sel,lbl,z). isPREFIX "fn_" lbl) (build_selectors (type_env_all_modules mods) (MAP SND exts))` by
+        simp[build_selectors_fn_labels] >>
+      drule_all run_linear_lowering_index_cut >> strip_tac >>
+      qmatch_asmsub_abbrev_tac `compile_generate_runtime sels eps [] fpkg Linear _ _ _ _ _ = _` >>
+      `EVERY (external_fn_shape_mode_ok F) eps /\ fallback_shape_mode_ok F fpkg` by
+        simp[Abbr `eps`, Abbr `fpkg`, EVERY_MAP, combinTheory.o_DEF, packaged_shape_ok] >>
+      `lowered_returns_linked (added_insts (initial_compile_state "__entry") start)` by
+        metis_tac[o2_linked_runtime_entry, shape_state_initial_compile_state] >>
+      `cs_extends (initial_compile_state "__entry") start` by
+        (drule_all (Q.INST [`static` |-> `F`, `VP` |-> `K T`] compile_linear_runtime_entry_shape_mode) >>
+         simp[shape_mode_step_def] >> disch_then drule >>
+         simp[shape_mode_extends_def, shape_fresh_names_unrestricted, shape_state_initial_compile_state]) >>
+      qpat_x_assum `!first entry packages final ctx data label. _`
+        (qspecl_then [`initial_compile_state "__entry"`, `start`, `ips`, `final`, `unit.cu_context`, `data`, `"__entry"`] MATCH_MP_TAC) >>
+      simp[initial_compile_state_insts] >>
+      strip_tac >>
+      `internal_label_ok (FST (HD ips))` by
+        (Cases_on `ips` >> fs[internal_fn_descriptors_map] >> PairCases_on `h` >> fs[]) >>
+      fs[EVERY_MEM, MEM_MAP] >> metis_tac[]) >>
+  Cases_on `set_constructor_package_target rp.rpol_target
+           (package_constructor_unit mods T (K global_nonreentrant_slot) cf)` >>
+      PairCases_on `r` >>
+      drule_all linked_deploy_constructor_run >> strip_tac >>
+      drule deploy_internal_run_labels >> strip_tac >>
+      imp_res_tac packaged_constructor_shape_dynamic >>
+      `cs_extends (initial_compile_state "__deploy") start` by
+        metis_tac[compile_deploy_entry_labels, pairTheory.SND] >>
+      `lowered_returns_linked (added_insts (initial_compile_state "__deploy") start)` by
+        metis_tac[o2_linked_constructor_entry, shape_state_initial_compile_state] >>
+      qmatch_asmsub_abbrev_tac `compile_internal_fn_bodies ps start` >>
+      qpat_x_assum `!first entry packages final ctx data label. _`
+        (qspecl_then [`initial_compile_state "__deploy"`, `start`, `ps`, `final`, `raw`, `data`, `"__deploy"`] MATCH_MP_TAC) >>
+      fs[initial_compile_state_insts, reserve_immutables_write_context, empty_deploy_reservation_preserves_functions] >>
+      `EVERY (\d. internal_label_ok (FST d)) (internal_fn_descriptors ps)` by
+        simp[Abbr `ps`, unit_package_internal_labels] >>
+      strip_tac >>
+      `internal_label_ok (FST (HD ps))` by
+        (Cases_on `ps` >> fs[internal_fn_descriptors_map] >> PairCases_on `h` >> fs[]) >>
+      fs[EVERY_MEM, MEM_MAP] >> metis_tac[]
+QED
+
+Theorem o2_lowered_fn_returns_linked:
+  !deploy layouts target mods art exps rp rbc unit fn.
+    check_contract deploy layouts target mods = SOME art /\
+    exports_ok layouts target mods exps /\
+    (if deploy then lower_vyper_deploy_unit_mods mods exps rp rbc
+     else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit /\
+    MEM fn unit.cu_context.ctx_functions ==>
+    lowered_returns_linked (fn_insts fn)
+Proof
+  rpt gen_tac >> strip_tac >>
+  `(deploy ==> ?exts ints fb cf ctors.
+       classify_functions_unit mods exps = (exts,ints,fb,SOME cf,ctors)) ==>
+     lowered_returns_linked (fn_insts fn)` by
+    (strip_tac >> rw[lowered_returns_linked_def] >>
+     drule_all o2_lowered_return_interval >> strip_tac >>
+     qpat_x_assum `lowered_returns_linked _` (mp_tac o REWRITE_RULE [lowered_returns_linked_def]) >>
+     disch_then (qspecl_then [`inst`,`v`,`rest`] mp_tac) >> simp[] >> strip_tac >>
+     qexists_tac `d` >> simp[] >> metis_tac[added_insts_function_member]) >>
+  Cases_on `deploy` >> fs[] >>
+  Cases_on `classify_functions_unit mods exps` >> PairCases_on `r` >>
+  Cases_on `r2` >> fs[] >>
+  drule_all lower_vyper_deploy_unit_no_ctor_shape_mods >>
+  simp[empty_deploy_reservation_preserves_functions] >> strip_tac >>
+  fs[empty_deploy_reservation_preserves_functions, mk_venom_context_def, mk_raw_function_def,
+     fn_insts_def, fn_insts_blocks_def, lowered_returns_linked_def, mk_inst_def] >>
+  rpt strip_tac >> gvs[] >>
+  qexists_tac `mk_inst 0 ALLOCA [Lit (n2w (LENGTH rbc + imm_len_mods mods))] ["%0"]` >>
+  simp[mk_inst_def]
+QED

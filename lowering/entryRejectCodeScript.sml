@@ -9,7 +9,7 @@ Ancestors
   loweringPackageInsts runtimeBodyStartDefs sorting stmtLowering
   groupedEntryCounters exprLoweringProps alist
 
-Theorem compile_runtime_entry_intervals[local]:
+Theorem compile_runtime_entry_intervals:
   compile_generate_runtime sels exts ints fb Linear buckets meta dense info sa =
     ((),sz) ==>
   ?fl sf mid sd sx jump sn se.
