@@ -353,7 +353,7 @@ Proof
       conj_tac >- first_assum ACCEPT_TAC >>
       conj_tac >- first_assum ACCEPT_TAC >>
       rpt gen_tac >> strip_tac >>
-      mp_tac o2ScfgVisitRunScratchTheory.scfg_run_visit_sim_stage >>
+      mp_tac o2ScfgVisitLegsScratchTheory.scfg_run_visit_sim_stage >>
       impl_tac >- (conj_tac >- first_assum ACCEPT_TAC >> simp[]) >>
       disch_then ACCEPT_TAC) >>
     disch_then ACCEPT_TAC) >>
