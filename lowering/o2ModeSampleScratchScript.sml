@@ -1,6 +1,6 @@
 Theory o2ModeSampleScratch
 Ancestors
-  fragGasOriginPtr fragGasSeqPtr fragGasSeqAbort ptrSafeRun ptrDiscipline
+  decoderNavigationPtr fragGasOriginPtr fragGasSeqPtr fragGasSeqAbort ptrSafeRun ptrDiscipline
   venomInst venomExecSemantics venomState venomInstProofs instIdxIndep
   memSafeRun ghostPcTransportPtr fragExec fragExecPtr
   exprPtrUnwrapAllocation bodyFullHashKeccakFixed
@@ -79,36 +79,6 @@ Proof
   gen_tac >>
   CONV_TAC (LAND_CONV (ONCE_REWRITE_CONV [gas_origin_ptr_path_cases])) >>
   simp[] >> metis_tac[]
-QED
-
-Theorem straight_line_step_origin_mode:
-  !retaint.
-    ~s.vs_halted /\
-    lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-    get_instruction bb s.vs_inst_idx = SOME i /\
-    i.inst_opcode <> INVOKE /\ i.inst_opcode <> GAS /\
-    ~is_terminator i.inst_opcode /\
-    inst_mem_below_frontier i s /\ inst_dload_in_section i s /\
-    (ctx_has_dalloca ctx ==>
-      dalloca_no_wrap i s /\
-      (LENGTH s.vs_call_ctx.cc_calldata < 2 ** 64 ==> dalloca_size_bound i s)) /\
-    ptr_inst_ok D lo 0 ctx fn G tn i s /\
-    step_inst_base i s = OK t ==>
-    gas_origin_ptr_path retaint (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
-      (OK (t with vs_inst_idx := SUC s.vs_inst_idx),
-       step_prov PG G i t, mode_step_taint retaint i s t tn)
-Proof
-  gen_tac >> strip_tac >>
-  `mem_safe_step 0 ctx i s` by simp[mem_safe_step_non_invoke] >>
-  `gas_origin_ptr_edge retaint (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
-     (OK (t with vs_inst_idx := SUC s.vs_inst_idx),
-      step_prov PG G i t, mode_step_taint retaint i s t tn)` by
-    (mp_tac (Q.INST [`func` |-> `fn`, `u` |-> `t`]
-               straight_line_origin_ptr_edge_mem_safe) >> simp[]) >>
-  drule (cj 2 gas_origin_ptr_path_rules) >>
-  disch_then (qspec_then `[]` mp_tac) >>
-  `~t.vs_halted` by metis_tac[step_preserves_halted, step_inst_non_invoke] >>
-  simp[cj 1 gas_origin_ptr_path_rules]
 QED
 
 Theorem navigation_instruction_origin_mode:
