@@ -633,7 +633,31 @@ Theorem o2_linked_external_fn_bodies:
     compile_external_fn_bodies fns st = (x,st') ==>
     lowered_returns_linked (added_insts st st')
 Proof
-  cheat
+  gen_tac >> Induct >> rpt gen_tac >> strip_tac >> Cases_on `x`
+  >- gvs[moduleLoweringTheory.compile_external_fn_bodies_def, compileEnvTheory.comp_return_def,
+         added_insts_def, lowered_returns_linked_no_return] >>
+  Cases_on `h` >> rename1 `compile_external_fn_bodies ((lbl,pkg)::fns) st = _` >>
+  fs[moduleLoweringTheory.compile_external_fn_bodies_def] >>
+  Cases_on `new_block lbl st` >> rename1 `new_block lbl st = (old,sc)` >>
+  fs[Once compileEnvTheory.comp_ignore_bind_def, Once comp_bind_pair] >>
+  Cases_on `compile_external_fn_body pkg sc` >> Cases_on `q` >>
+  rename1 `compile_external_fn_body pkg sc = ((),sd)` >>
+  fs[Once compileEnvTheory.comp_ignore_bind_def, Once comp_bind_pair] >>
+  `shape_state sc /\ cs_extends st sc /\ added_insts st sc = []` by
+    metis_tac[shape_state_new_block, compileEnvTheory.cs_extends_new_block, added_insts_new_block] >>
+  `shape_state sd /\ cs_extends sc sd` by
+    (drule (Q.INST [`VP` |-> `K T`] compile_external_fn_body_shape_mode) >>
+     simp[shape_mode_step_def] >> disch_then drule >> simp[shape_mode_extends_def]) >>
+  `cs_extends sd st'` by
+    (drule (Q.INST [`VP` |-> `K T`] compile_external_fn_bodies_shape_mode) >>
+     simp[shape_mode_step_def] >> disch_then drule >> simp[shape_mode_extends_def]) >>
+  `lowered_returns_linked (added_insts sc sd) /\ lowered_returns_linked (added_insts sd st')` by
+    (conj_tac
+     >- (qspecl_then [`static`,`lbl`,`pkg`,`sc`,`()`,`sd`] mp_tac o2_linked_external_fn_body >> simp[]) >>
+     metis_tac[]) >>
+  `lowered_returns_linked (added_insts st sd) /\ cs_extends st sd` by
+    metis_tac[added_insts_append, APPEND, compileEnvTheory.cs_extends_trans] >>
+  metis_tac[added_insts_append, lowered_returns_linked_append]
 QED
 
 Theorem o2_linked_fn_checks:
@@ -646,7 +670,47 @@ Theorem o2_linked_fn_checks:
     compile_linear_fn_checks method_id selectors external_fns st = (x,st') ==>
     lowered_returns_linked (added_insts st st')
 Proof
-  cheat
+  gen_tac >> Induct >> rpt gen_tac >> strip_tac >> Cases_on `x`
+  >- gvs[moduleLoweringTheory.compile_linear_fn_checks_def, compileEnvTheory.comp_return_def,
+         added_insts_def, lowered_returns_linked_no_return] >>
+  PairCases_on `h` >> fs[moduleLoweringTheory.compile_linear_fn_checks_def] >>
+  Cases_on `ALOOKUP external_fns h1`
+  >- (fs[Once compileEnvTheory.comp_ignore_bind_def, compileEnvTheory.comp_return_def, Once comp_bind_pair] >>
+      metis_tac[]) >>
+  rename1 `ALOOKUP external_fns lbl = SOME pkg` >>
+  Cases_on `compile_selector_case method_id h0 lbl (compile_external_fn_body pkg) st` >> Cases_on `q` >>
+  rename1 `compile_selector_case method_id sel lbl (compile_external_fn_body pkg) st = ((),sc)` >>
+  fs[Once compileEnvTheory.comp_ignore_bind_def, Once comp_bind_pair] >>
+  `external_fn_shape_mode_ok static (lbl,pkg) /\ package_return_ok (lbl,pkg)` by
+    metis_tac[alistTheory.ALOOKUP_MEM, EVERY_MEM] >>
+  `isPREFIX "fn_" lbl` by fs[] >>
+  `jump_label_ok lbl` by simp[jump_label_ok_def] >>
+  `~label_sfx "next" lbl` by
+    (strip_tac >>
+     `compiler_label lbl` by
+       (fs[label_sfx_def, compiler_label_def, loweringStateRelDefsTheory.compiler_labels_future_def] >> metis_tac[]) >>
+     drule compiler_label_prefix >> strip_tac >> gvs[]) >>
+  `shape_mode_step (K T) static F jump_label_ok (K T) (compile_external_fn_body pkg) (\u st. T)` by
+    metis_tac[compile_external_fn_body_shape_mode] >>
+  `shape_state sc /\ plain_operand (K T) sc method_id /\ cs_extends st sc` by
+    (qspecl_then [`method_id`,`sel`,`lbl`,`compile_external_fn_body pkg`] mp_tac
+      (Q.INST [`VP` |-> `K T`] compile_selector_case_plain_shape_mode) >>
+     fs[combinTheory.K_DEF] >> simp[shape_mode_step_def] >> disch_then drule >>
+     simp[shape_mode_extends_def, shape_fresh_names_def]) >>
+  `lowered_returns_linked (added_insts st sc)` by
+    (irule (INST_TYPE [alpha |-> ``:unit``] o2_linked_selector_case) >> simp[] >>
+     qexistsl_tac [`K T`,`compile_external_fn_body pkg`,`lbl`,`method_id`,`sel`,`static`] >>
+     simp[shape_mode_stable_def] >> conj_tac
+     >- (qx_genl_tac [`s0`,`s1`] >> strip_tac >>
+         qspecl_then [`static`,`lbl`,`pkg`,`s0`,`()`,`s1`]
+           mp_tac o2_linked_external_fn_body >> simp[]) >>
+     fs[combinTheory.K_DEF]) >>
+  `lowered_returns_linked (added_insts sc st')` by metis_tac[] >>
+  `cs_extends sc st'` by
+    (qspecl_then [`selectors`,`method_id`,`external_fns`] mp_tac
+       (Q.INST [`VP` |-> `K T`] compile_linear_fn_checks_shape_mode) >>
+     fs[] >> simp[shape_mode_step_def] >> disch_then drule >> simp[shape_mode_extends_def]) >>
+  metis_tac[added_insts_append, lowered_returns_linked_append]
 QED
 
 Theorem o2_linked_external_groups:
