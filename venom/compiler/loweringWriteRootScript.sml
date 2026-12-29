@@ -11373,7 +11373,7 @@ Proof
   simp[update_cenv_ret_abi_def, update_cenv_nonreentrant_def, full_beta built_unit_runtime_write_env]
 QED
 
-Triviality packaged_entry_write_cut:
+Theorem packaged_entry_write_cut:
   compile_internal_fn_bodies packages entry = ((),final) /\
   extract_context_with_internals label packages final = SOME (ctx,data) /\
   (packages <> [] ==> ~MEM (FST (HD packages)) (MAP (\bb. bb.bb_label) (all_blocks entry))) /\
