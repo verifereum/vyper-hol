@@ -4,6 +4,7 @@ Ancestors
   o2SimplifyCfgPtr simplifyCfgReach simplifyCfgDefs unitShapeDefs
   venomWf venomInst venomExecProofs venomWfProps o2M2vStoreLineScratch
   o2SimplifyCfgWalkInput simplifyCfgWfssa o2UnitShapeDefs
+  functionInlinerContract fcgPruning
   list arithmetic
 
 Triviality scfg_return_site_static:
@@ -158,4 +159,14 @@ Proof
       `scfg_jnz_condition_ok f` by metis_tac[o2_label_positions_ok_jnz_condition_ok] >>
       metis_tac[scfg_return_site_static, m2v_return_site_simplify_cfg_carry]) >>
   simp[]
+QED
+
+Theorem m2v_return_site_prune:
+  !unit.
+    EVERY m2v_return_site_fact (reachable_ctx unit.cu_context).ctx_functions ==>
+    EVERY m2v_return_site_fact
+      (prune_unit_fcg_unreachable unit (fcg_analyze unit.cu_context)).cu_context.ctx_functions
+Proof
+  simp[EVERY_MEM, functionInlinerContractTheory.reachable_ctx_def, MEM_FILTER,
+       MEM_prune_unit_fcg_unreachable_functions]
 QED
