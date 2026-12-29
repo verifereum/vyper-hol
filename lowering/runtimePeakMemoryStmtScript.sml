@@ -4183,6 +4183,18 @@ Proof
      peak_stage_tac [peak_stage_compile_expr, peak_stage_target_ref, peak_stage_addr_base])
   >~ [`compile_stmt _ _ _ (Log _ _)`] >- peak_stage_stmt_leaf_tac
   >~ [`compile_stmt _ _ _ (Return _)`] >- peak_stage_stmt_leaf_tac
+  >~ [`compile_stmt _ _ _ (Assert _ AssertBare)`] >- peak_stage_stmt_leaf_tac
+  >~ [`compile_stmt _ _ _ (Assert _ AssertUnreachable)`] >- peak_stage_stmt_leaf_tac
+  >~ [`compile_stmt _ _ _ (Assert _ (AssertReason _))`] >- peak_stage_stmt_leaf_tac
+  >~ [`compile_stmt _ _ _ (Assert _ (AssertCustomError _))`] >- peak_stage_stmt_leaf_tac
+  >~ [`compile_stmt _ _ _ (Raise RaiseBare)`] >- peak_stage_stmt_leaf_tac
+  >~ [`compile_stmt _ _ _ (Raise RaiseUnreachable)`] >- peak_stage_stmt_leaf_tac
+  >~ [`compile_stmt _ _ _ (Raise (RaiseReason _))`] >- peak_stage_stmt_leaf_tac
+  >~ [`compile_stmt _ _ _ (Raise (RaiseCustomError _))`] >- peak_stage_stmt_leaf_tac
+  >~ [`compile_stmt _ _ _ (Return (SOME _))`] >- peak_stage_stmt_leaf_tac
+  >~ [`compile_stmt _ _ _ (Assign _ _)`] >- peak_stage_stmt_leaf_tac
+  >~ [`compile_stmt _ _ _ (Append _ _)`] >- peak_stage_stmt_leaf_tac
+  >~ [`compile_stmt _ _ _ (AnnAssign _ _ _)`] >- peak_stage_stmt_leaf_tac
   >> peak_stage_stmt_leaf_tac >> peak_stage_stmt_leaf_tac
 QED
 
