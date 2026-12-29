@@ -2702,26 +2702,14 @@ Resume compile_word_copy_loop_base_shape_mode[store]:
     (ho_match_mp_tac stmt_shape_frame_mode >>
      qexists_tac `\st. plain_operand st dst_off /\ plain_operand st loaded /\ base_live st` >>
      simp[Abbr `base_live`, stmt_shape_stable_plain_mode, compile_ptr_store_base_shape_mode]) >>
-  simp[] >> irule shape_step_bind_mode >>
-  qexists_tac `\next st. plain_operand st next /\ plain_operand st (Var ctr)` >> conj_tac
-  >- suspend "increment" >>
-  stmt_frame_emit `\st. plain_operand st (Var ctr)`
+  simp[] >> suspend "increment"
 QED
-(* TEMPORARILY CHEATED - the definition-order conjunct of shape_base_state
-   or its rule hypothesis breaks this proof; the proof below predates it.
-  qx_gen_tac `new_ctr` >> BETA_TAC >>
-  stmt_sequence `\u st. plain_operand st new_ctr /\ plain_operand st (Var ctr)`
-    (ho_match_mp_tac stmt_shape_emit_inst_mode >>
-     simp[shape_stable_conj_mode, stmt_shape_stable_plain_mode, label_or_plain_def] >>
-     stmt_shape_emit_simp >>
-     simp[plain_operand_def, stackPlanTypesTheory.is_label_operand_def, operand_case_not_label]) >>
-  stmt_sequence `\u st. plain_operand st new_ctr /\ plain_operand st (Var ctr)`
-    (ho_match_mp_tac stmt_shape_jmp_mode >> simp[shape_stable_conj_mode, stmt_shape_stable_plain_mode]) >>
-  stmt_drop (ho_match_mp_tac stmt_shape_new_block_mode >> simp[shape_stable_conj_mode, stmt_shape_stable_plain_mode])
-QED
-*)
 Resume compile_word_copy_loop_base_shape_mode[increment]:
-  cheat
+  irule (SIMP_RULE (srw_ss()) [] (Q.INST [`R` |-> `K T`] stmt_shape_counter_write_back_mode)) >>
+  simp[shape_mode_stable_def, combinTheory.K_DEF] >>
+  stmt_sequence `\u st. T`
+    (ho_match_mp_tac stmt_shape_jmp_mode >> simp[stmt_shape_stable_const_mode]) >>
+  stmt_drop (ho_match_mp_tac stmt_shape_new_block_mode >> simp[stmt_shape_stable_const_mode])
 QED
 Finalise compile_word_copy_loop_base_shape_mode[local]
 
@@ -2863,29 +2851,16 @@ Resume stmt_typed_copy_loop_shape_mode[action]:
     (ho_match_mp_tac stmt_shape_frame_mode >>
      qexists_tac `\st. plain_operand st dp /\ plain_operand st sp` >>
      simp[stmt_shape_stable_plain_mode]) >>
-  simp[] >> irule shape_step_bind_mode >>
-  qexists_tac `\next st. plain_operand st next /\ plain_operand st (Var ctr)` >> conj_tac
-  >- suspend "increment" >>
-  stmt_frame_emit `\st. plain_operand st (Var ctr)`
+  simp[] >> suspend "increment"
 QED
-(* TEMPORARILY CHEATED - the definition-order conjunct of shape_base_state
-   or its rule hypothesis breaks this proof; the proof below predates it.
-  qx_gen_tac `next` >> BETA_TAC >>
-  stmt_sequence `\u st. plain_operand st next /\ plain_operand st (Var ctr)`
-    (ho_match_mp_tac stmt_shape_emit_inst_mode >>
-     simp[shape_stable_conj_mode, stmt_shape_stable_plain_mode, label_or_plain_def] >>
-     stmt_shape_emit_simp >>
-     simp[plain_operand_def, stackPlanTypesTheory.is_label_operand_def,
-       operand_case_not_label]) >>
-  stmt_sequence `\u st. plain_operand st next /\ plain_operand st (Var ctr)`
-    (ho_match_mp_tac stmt_shape_jmp_mode >> simp[shape_stable_conj_mode, stmt_shape_stable_plain_mode]) >>
+Resume stmt_typed_copy_loop_shape_mode[increment]:
+  irule (SIMP_RULE (srw_ss()) [] (Q.INST [`R` |-> `K T`] stmt_shape_counter_write_back_mode)) >>
+  simp[shape_mode_stable_def, combinTheory.K_DEF] >>
+  stmt_sequence `\u st. T`
+    (ho_match_mp_tac stmt_shape_jmp_mode >> simp[stmt_shape_stable_const_mode]) >>
   irule shape_step_bind_mode >> qexists_tac `\u st. T` >> conj_tac
   >- (gen_tac >> BETA_TAC >> irule shape_step_return_mode >> simp[]) >>
-  stmt_drop (ho_match_mp_tac stmt_shape_new_block_mode >> simp[shape_stable_conj_mode, stmt_shape_stable_plain_mode])
-QED
-*)
-Resume stmt_typed_copy_loop_shape_mode[increment]:
-  cheat
+  stmt_drop (ho_match_mp_tac stmt_shape_new_block_mode >> simp[stmt_shape_stable_const_mode])
 QED
 Finalise stmt_typed_copy_loop_shape_mode[local]
 
@@ -3859,8 +3834,7 @@ Resume compile_store_slots_shape_mode[loop]:
   simp[Abbr `live`] >> suspend "body"
 QED
 
-(* TEMPORARILY CHEATED - the definition-order conjunct of shape_base_state
-   or its rule hypothesis breaks this proof; the proof below predates it.
+Resume compile_store_slots_shape_mode[body]:
   stmt_bind `\x st. plain_operand st x /\ (plain_operand st src /\
     plain_operand st slot /\ plain_operand st (Var ctr))` `src_off`
     (stmt_frame_emit `\st. plain_operand st src /\ plain_operand st slot /\
@@ -3879,23 +3853,13 @@ QED
      qexists_tac `\st. plain_operand st src_elem /\ plain_operand st slot_elem` >>
      simp[shape_stable_conj_mode, stmt_shape_stable_plain_mode]) >>
   simp[] >>
-  stmt_bind `\next st. plain_operand st next /\ plain_operand st (Var ctr)` `next`
-    (stmt_frame_emit `\st. plain_operand st (Var ctr)`) >>
-  stmt_sequence `\u st. T`
-    (stmt_drop (ho_match_mp_tac stmt_shape_emit_inst_mode >>
-     simp[shape_stable_conj_mode, stmt_shape_stable_plain_mode, label_or_plain_def] >>
-     stmt_shape_emit_simp >>
-     simp[plain_operand_def, stackPlanTypesTheory.is_label_operand_def,
-       operand_case_not_label])) >>
+  irule (SIMP_RULE (srw_ss()) [] (Q.INST [`R` |-> `K T`] stmt_shape_counter_write_back_mode)) >>
+  simp[shape_mode_stable_def, combinTheory.K_DEF] >>
   stmt_sequence `\u st. T`
     (ho_match_mp_tac stmt_shape_jmp_mode >> simp[stmt_shape_stable_const_mode]) >>
   stmt_sequence `\x st. T`
     (ho_match_mp_tac stmt_shape_new_block_mode >> simp[stmt_shape_stable_const_mode]) >>
   irule shape_step_return_mode >> simp[]
-QED
-*)
-Resume compile_store_slots_shape_mode[body]:
-  cheat
 QED
 
 Resume compile_store_slots_shape_mode[slots]:
@@ -6748,8 +6712,7 @@ Resume compile_array_membership_loop_shape_under_mode[body]:
       gvs[stackPlanTypesTheory.is_label_operand_def]) >>
   gen_tac >> simp[] >> suspend "finish"
 QED
-(* TEMPORARILY CHEATED - the definition-order conjunct of shape_base_state
-   or its rule hypothesis breaks this proof; the proof below predates it.
+Resume compile_array_membership_loop_shape_under_mode[finish]:
   match_mp_tac shape_step_ignore_bind_mode >> qexists_tac `\u st. D st` >> conj_tac
   >- (ho_match_mp_tac shape_step_new_block_mode >> simp[SF ETA_ss]) >>
   gen_tac >> simp[] >>
@@ -6761,14 +6724,10 @@ QED
   match_mp_tac shape_step_ignore_bind_mode >> qexists_tac `\u st. D st` >> conj_tac
   >- (ho_match_mp_tac shape_step_new_block_mode >> simp[SF ETA_ss]) >>
   gen_tac >> simp[] >>
-  shape_scalar_emit_bind_tac `D` `new_idx` (simp[Abbr `D`]) >>
-  match_mp_tac shape_step_ignore_bind_mode >> qexists_tac `\u st. D st` >> conj_tac
-  >- (shape_under_tac shape_step_emit_inst_guarded_framed_mode `\st. D st /\ plain_operand st new_idx` >>
-      conj_tac
-      >- (ho_match_mp_tac shape_stable_conj_mode >> simp[] >>
-          mp_tac (Q.SPEC `[new_idx]` shape_stable_plain_operands_mode) >> simp[]) >>
-      simp[Abbr `D`] >> shape_opcode_tac) >>
-  gen_tac >> simp[] >>
+  `!st. D st ==> plain_operand st (Var idx_var)` by simp[Abbr `D`] >>
+  irule shape_step_conseq_mode >> irule_at Any stmt_shape_counter_write_back_mode >>
+  qexistsl_tac [`D`, `\v st. (A st /\ R st) /\ plain_operand st v`] >> simp[] >>
+  CONV_TAC (DEPTH_CONV ETA_CONV) >>
   match_mp_tac shape_step_ignore_bind_mode >> qexists_tac `\u st. D st` >> conj_tac
   >- (shape_under_tac shape_step_emit_inst_guarded_framed_mode `D` >> shape_opcode_tac >> simp[jump_label_ok_def]) >>
   gen_tac >> simp[] >>
@@ -6777,10 +6736,6 @@ QED
   gen_tac >> simp[] >> IF_CASES_TAC
   >- (irule shape_step_return_mode >> simp[Abbr `D`, Abbr `C`, Abbr `P`]) >>
   shape_under_tac shape_step_emit_op_plain_mode `\st. A st /\ R st` >> simp[Abbr `D`, Abbr `C`, Abbr `P`] >> shape_opcode_tac
-QED
-*)
-Resume compile_array_membership_loop_shape_under_mode[finish]:
-  cheat
 QED
 Finalise compile_array_membership_loop_shape_under_mode[local]
 
