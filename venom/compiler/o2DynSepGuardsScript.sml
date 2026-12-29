@@ -1841,7 +1841,7 @@ Overload af_source_link[local] = ``\f a b.
      (i.inst_opcode = SUB /\ ?lit. af_extract_sub_val_lit i = SOME (b,lit)))``
 
 Triviality af_root_writer:
-  fn_inst_wf f /\ af_operand_link (dfg_build_function f) (Var x) b ==>
+  fn_inst_wf f /\ af_source_link f (Var x) b ==>
   ?c. dfg_get_def (dfg_build_function f) x = SOME c /\ MEM c (fn_insts f) /\
       c.inst_outputs = [x] /\ MEM b c.inst_operands /\ c.inst_opcode <> PHI /\
       (!E:(string,num # num) fmap. gen_derived_root E c = op_root E b) /\
@@ -1852,14 +1852,14 @@ Proof
   `inst_wf i` by metis_tac[fn_inst_wf_def,fn_insts_mem_block] >>
   `i.inst_outputs = [x]` by (Cases_on `i.inst_outputs` >> gvs[inst_wf_def,LENGTH_NIL]) >>
   simp[dyn_alloc_site_def,gen_derived_root_def] >>
-  gvs[af_extract_val_lit_def,AllCaseEqs(),is_lit_op_def] >>
+  gvs[af_extract_val_lit_def,af_extract_sub_val_lit_def,AllCaseEqs(),is_lit_op_def] >>
   Cases_on `lit` >> gvs[is_lit_op_def,op_root_def] >>
   gen_tac >> Cases_on `op_root E b` >> fs[op_root_def]
 QED
 
 Triviality af_root_hop:
   wf_function f /\ ssa_weak f /\ fn_inst_wf f /\ fn_entry_state f s0 /\
-  af_operand_link (dfg_build_function f) (Var x) (Var y) /\
+  af_source_link f (Var x) (Var y) /\
   k < LENGTH vs /\ EL k vs = (e,f,i,s) /\
   (MEM (Var x) i.inst_operands \/
     ?bb. lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
@@ -2845,38 +2845,13 @@ Proof
   metis_tac[af_add_literal_root]
 QED
 
-Triviality af_rewrite_root_image:
-  af_rewrite_inst dfg info i = SOME j ==>
-  ?a b. MEM a i.inst_operands /\ i.inst_opcode <> PHI /\
-    RTC (af_operand_link dfg) a b /\
-    (!E:(string,num # num) fmap.
-      gen_derived_root E i = op_root E a /\ gen_derived_root E j = op_root E b)
-Proof
-  simp[af_rewrite_inst_def] >> rpt (IF_CASES_TAC >> simp[]) >>
-  Cases_on `i.inst_outputs` >> simp[] >> rename1 `i.inst_outputs = out::rest` >>
-  Cases_on `rest` >> simp[] >> Cases_on `ALOOKUP info out` >> simp[] >>
-  rename1 `ALOOKUP info out = SOME vi` >> Cases_on `vi` >> simp[vi_base_def,vi_offset_def] >>
-  rename1 `ALOOKUP info out = SOME (VarInfo bopt off)` >> Cases_on `bopt` >> simp[] >>
-  rename1 `ALOOKUP info out = SOME (VarInfo (SOME bop) off)` >>
-  Cases_on `bop` >> gvs[AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
-  `MEM imm_base i.inst_operands /\
-   !E:(string,num # num) fmap. gen_derived_root E i = op_root E imm_base` by
-    metis_tac[af_extracted_root] >>
-  qexists_tac `imm_base` >> simp[] >>
-  qpat_assum `af_effective_base dfg {} imm_base _ = _` (fn eq =>
-    EXISTS_TAC (rhs (concl eq)) >>
-    conj_tac >- (PURE_ONCE_REWRITE_TAC [GSYM eq] >> MATCH_ACCEPT_TAC af_effective_base_path)) >>
-  simp[gen_derived_root_def,op_root_def] >>
-  gen_tac >> BasicProvers.CASE_TAC >> simp[]
-QED
-
 Triviality af_root_path_at_visit:
   wf_function f /\ wf_ssa f /\ fn_inst_wf f /\ fn_entry_state f s0 /\
   vs = frame_visits [] (trace_function fuel X f s0) /\
   k < LENGTH vs /\ EL k vs = (e,f,i,s) /\ i.inst_opcode <> PHI /\
   lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME i /\ MEM a i.inst_operands /\
-  RTC (af_operand_link (dfg_build_function f)) a b ==>
+  RTC (af_source_link f) a b ==>
   op_root (roots_at vs k).re_vars a = op_root (roots_at vs k).re_vars b
 Proof
   disch_then (map_every ASSUME_TAC o CONJUNCTS) >>
@@ -2885,7 +2860,7 @@ Proof
   `vs = frame_visits [] (trace_blocks [] 0 fuel X f s0)` by
     fs[dftGasFromListTraceDefsTheory.trace_function_def,fn_entry_state_def,venom_state_component_equality] >>
   qabbrev_tac `E = (roots_at vs k).re_vars` >>
-  qspecl_then [`af_operand_link (dfg_build_function f)`,
+  qspecl_then [`af_source_link f`,
     `\w. op_root E a = op_root E w /\ !v. w = Var v ==> def_available_at f bb (SOME i) v`,
     `a`] (mp_tac o BETA_RULE) RTC_ALT_RIGHT_INDUCT >>
   impl_tac
@@ -2930,19 +2905,42 @@ Proof
 QED
 
 Triviality af_phis_roots:
-  !xs. phis_roots p E (MAP (af_inst f) xs) = phis_roots p E xs
+  !xs ys. LIST_REL (\i i1. ?dfg info. i1 = af_transform_inst dfg info i) xs ys ==>
+    phis_roots p E ys = phis_roots p E xs
 Proof
-  Induct >> simp[phis_roots_def] >> gen_tac >> Cases_on `h.inst_opcode = PHI`
-  >- simp[af_transform_inst_def] >> simp[af_transform_inst_not_phi]
+  Induct >> Cases_on `ys` >> simp[] >> rpt strip_tac >> gvs[] >>
+  rename1 `phis_roots p E (af_transform_inst dfg info inst :: _)` >>
+  Cases_on `inst.inst_opcode = PHI`
+  >- simp[af_transform_inst_def,phis_roots_def] >>
+  simp[phis_roots_def,af_transform_inst_not_phi]
 QED
 
 Triviality af_visit_roots:
-  visit_roots G (e,af_transform_function f,af_inst f i,s) =
-  visit_roots G (e,f,i,s)
+  visit_roots G (e,af_transform_function f,j,s) = visit_roots G (e,f,i,s)
 Proof
-  simp[visit_roots_def,block_entry_visit_def,entry_roots_def,af_lookup_block] >>
-  Cases_on `lookup_block s.vs_current_bb f.fn_blocks` >>
-  simp[af_transform_block_def,phi_prefix_length_af_transform_inst,af_phis_roots]
+  simp[visit_roots_def,block_entry_visit_def,entry_roots_def] >>
+  PURE_REWRITE_TAC [Q.INST [`f` |-> `f`,`l` |-> `s.vs_current_bb`] af_lookup_block] >>
+  Cases_on `lookup_block s.vs_current_bb f.fn_blocks` >> simp[] >>
+  rename1 `lookup_block s.vs_current_bb f.fn_blocks = SOME b` >>
+  qspecl_then [`f.fn_blocks`,`(af_transform_function f).fn_blocks`,
+    `\bb bb'. bb'.bb_label = bb.bb_label /\
+     LIST_REL (af_inst_image f) bb.bb_instructions bb'.bb_instructions`, `s.vs_current_bb`]
+    mp_tac branchOptCheckProofsTheory.lookup_block_LIST_REL >>
+  simp[af_transform_blocks] >>
+  CONV_TAC (LAND_CONV (DEPTH_CONV BETA_CONV)) >>
+  disch_then (qx_choose_then `b'` strip_assume_tac o CONJUNCT2) >>
+  `b.bb_label = s.vs_current_bb` by metis_tac[lookup_block_label] >>
+  `b' = af_block f b` by fs[] >>
+  qpat_x_assum `lookup_block _ (af_transform_function f).fn_blocks = SOME b'` (K ALL_TAC) >>
+  qpat_x_assum `b' = af_block f b` SUBST_ALL_TAC >>
+  `LIST_REL (\i j. ?dfg info. j = af_transform_inst dfg info i)
+      b.bb_instructions (af_block f b).bb_instructions` by
+    (irule LIST_REL_mono >> qexists_tac `af_inst_image f` >> simp[] >> metis_tac[]) >>
+  `phi_prefix_length (af_block f b).bb_instructions = phi_prefix_length b.bb_instructions /\
+    phis_roots s.vs_prev_bb G.re_vars (af_block f b).bb_instructions =
+    phis_roots s.vs_prev_bb G.re_vars b.bb_instructions` by
+    metis_tac[phi_prefix_length_af_transform_slots,af_phis_roots] >>
+  fs[]
 QED
 
 Triviality af_gen_step_at_visit:
@@ -2950,19 +2948,62 @@ Triviality af_gen_step_at_visit:
   vs = frame_visits [] (trace_function fuel X f s0) /\
   k < LENGTH vs /\ EL k vs = (e,f,i,s) /\
   lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
-  get_instruction bb s.vs_inst_idx = SOME i ==>
-  gen_step (af_inst f i) s (roots_at vs k) = gen_step i s (roots_at vs k)
+  get_instruction bb s.vs_inst_idx = SOME i /\
+  get_instruction (af_block f bb) s.vs_inst_idx = SOME j ==>
+  gen_step j s (roots_at vs k) = gen_step i s (roots_at vs k)
 Proof
-  disch_then (map_every ASSUME_TAC o CONJUNCTS) >>
-  simp[af_transform_inst_def] >> rpt (IF_CASES_TAC >> simp[]) >>
-  Cases_on `af_rewrite_inst (dfg_build_function f) (af_compute_fn_var_info f) i` >> simp[] >>
-  rename1 `af_rewrite_inst _ _ i = SOME j` >>
-  drule af_rewrite_root_image >> strip_tac >>
-  `op_root (roots_at vs k).re_vars a = op_root (roots_at vs k).re_vars b` by
-    (match_mp_tac (Q.INST [`X` |-> `X`,`fuel` |-> `fuel`,`e` |-> `e`,`i` |-> `i`,
-       `s` |-> `s`,`s0` |-> `s0`,`bb` |-> `bb`] af_root_path_at_visit) >> asm_rewrite_tac[]) >>
-  drule af_rewrite_inst_cases >> strip_tac >> gvs[gen_step_def,dyn_alloc_site_def] >>
-  metis_tac[]
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `MEM bb f.fn_blocks` by metis_tac[lookup_block_MEM] >>
+  drule_all_then (strip_assume_tac o SIMP_RULE std_ss [LIST_REL_EL_EQN, BETA_THM])
+    af_block_slots >>
+  `s.vs_inst_idx < LENGTH bb.bb_instructions /\ EL s.vs_inst_idx bb.bb_instructions = i /\
+    EL s.vs_inst_idx (af_block f bb).bb_instructions = j` by
+    fs[get_instruction_def,AllCaseEqs()] >>
+  `af_inst_image f i j` by metis_tac[] >>
+  Cases_on `j = i` >- simp[] >>
+  `af_rewrite_inst (dfg_build_function cur) (af_compute_fn_var_info f) i = SOME j` by
+    (qpat_x_assum `j = af_transform_inst _ _ i` mp_tac >>
+     simp[af_transform_inst_def] >> rpt IF_CASES_TAC >> fs[] >>
+     Cases_on `af_rewrite_inst (dfg_build_function cur) (af_compute_fn_var_info f) i` >> fs[]) >>
+  qpat_x_assum `j = af_transform_inst _ _ i` (K ALL_TAC) >>
+  `?a l. (i.inst_opcode = ADD /\ af_extract_val_lit i = SOME (a,l)) \/
+         (i.inst_opcode = SUB /\ af_extract_sub_val_lit i = SOME (a,l))` by
+    (qpat_assum `af_rewrite_inst _ _ i = SOME j` mp_tac >>
+     simp_tac (srw_ss()) [af_rewrite_inst_def, LET_THM, AllCaseEqs()] >>
+     rpt strip_tac >> metis_tac[]) >>
+  (qabbrev_tac `E = (roots_at vs k).re_vars` >>
+   `MEM a i.inst_operands /\ gen_derived_root E i = op_root E a /\
+     (!x. MEM (Var x) i.inst_operands ==> a = Var x)` by
+     metis_tac[af_extracted_root, af_extracted_var] >>
+   `?b. gen_derived_root E j = op_root E b /\
+        (!y. MEM (Var y) j.inst_operands <=> b = Var y)` by
+     (drule_then strip_assume_tac af_rewrite_inst_cases >>
+      qexists_tac `eff_base` >> simp[af_add_literal_root] >>
+      simp[gen_derived_root_def] >> metis_tac[]) >>
+   qspecl_then [`f`,`bb`,`s.vs_inst_idx`] mp_tac
+     (GENL [``f:ir_function``,``b:basic_block``,``p:num``] af_transform_operand_source) >>
+   impl_tac >- simp[] >>
+   qpat_assum `EL s.vs_inst_idx bb.bb_instructions = i` (fn old_slot =>
+     qpat_assum `EL s.vs_inst_idx (af_block f bb).bb_instructions = j` (fn new_slot =>
+       disch_then (strip_assume_tac o PURE_REWRITE_RULE [old_slot, new_slot]))) >>
+   `!x y. MEM x i.inst_operands /\ RTC (af_source_link f) x y ==>
+     op_root E x = op_root E y` by
+     (rpt strip_tac >> simp_tac std_ss [Abbr `E`] >>
+      match_mp_tac (Q.INST [`X` |-> `X`, `fuel` |-> `fuel`, `e` |-> `e`,
+        `i` |-> `i`, `s` |-> `s`, `s0` |-> `s0`, `bb` |-> `bb`]
+        af_root_path_at_visit) >> asm_rewrite_tac[] >> simp[]) >>
+   `op_root E a = op_root E b` by
+     (Cases_on `?y. b = Var y` >- metis_tac[] >>
+      `op_root E b = NONE` by (Cases_on `b` >> gvs[op_root_def]) >>
+      Cases_on `?x. a = Var x`
+      >- (pop_assum (qx_choose_then `x` SUBST_ALL_TAC) >>
+          qpat_x_assum `!x. MEM (Var x) i.inst_operands ==> ?opnd. _`
+            (qspec_then `x` mp_tac) >> simp[] >> strip_tac >>
+          `op_root E opnd = NONE` by (Cases_on `opnd` >> gvs[op_root_def]) >>
+          metis_tac[]) >>
+      Cases_on `a` >> gvs[op_root_def]) >>
+   drule_then strip_assume_tac af_rewrite_inst_cases >>
+   gvs[gen_step_def,dyn_alloc_site_def,Abbr `E`] >> metis_tac[])
 QED
 
 Theorem af_function_visits_align:
