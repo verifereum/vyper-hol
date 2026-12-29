@@ -1833,6 +1833,13 @@ Overload af_operand_link[local] = ``\dfg a b.
     ((i.inst_opcode = ASSIGN /\ i.inst_operands = [b]) \/
      (i.inst_opcode = ADD /\ ?lit. af_extract_val_lit i = SOME (b,lit)))``
 
+Overload af_source_link[local] = ``\f a b.
+  ?v i. a = Var v /\ LENGTH (dfg_get_uses (dfg_build_function f) v) <= 1 /\
+    dfg_get_def (dfg_build_function f) v = SOME i /\
+    ((i.inst_opcode = ASSIGN /\ i.inst_operands = [b]) \/
+     (i.inst_opcode = ADD /\ ?lit. af_extract_val_lit i = SOME (b,lit)) \/
+     (i.inst_opcode = SUB /\ ?lit. af_extract_sub_val_lit i = SOME (b,lit)))``
+
 Triviality af_root_writer:
   fn_inst_wf f /\ af_operand_link (dfg_build_function f) (Var x) b ==>
   ?c. dfg_get_def (dfg_build_function f) x = SOME c /\ MEM c (fn_insts f) /\
@@ -1948,7 +1955,7 @@ Proof
 QED
 
 Triviality af_effective_link_var:
-  fn_inst_wf fn /\ af_operand_link (dfg_build_function fn) (Var x) (Var y) ==>
+  fn_inst_wf fn /\ af_source_link fn (Var x) (Var y) ==>
   ?i. MEM i (fn_insts fn) /\ i.inst_outputs = [x] /\
     pure_decode_opcode i.inst_opcode /\
     (!v. MEM (Var v) i.inst_operands <=> v = y) /\
@@ -1968,7 +1975,7 @@ Proof
   `i.inst_outputs = [x]`
     by (Cases_on `i.inst_outputs` >> gvs[inst_wf_def,LENGTH_NIL]) >>
   qexists_tac `i` >>
-  gvs[pure_decode_opcode_def,operand_only_opcode_def,af_extract_val_lit_def,AllCaseEqs(),is_lit_op_def] >> Cases_on `lit` >> gvs[is_lit_op_def]
+  gvs[pure_decode_opcode_def,operand_only_opcode_def,af_extract_val_lit_def,af_extract_sub_val_lit_def,AllCaseEqs(),is_lit_op_def] >> Cases_on `lit` >> gvs[is_lit_op_def]
 QED
 
 Triviality af_transform_operand_path:
@@ -1985,13 +1992,6 @@ QED
 
 Overload af_block[local] = ``\f bb.
   THE (lookup_block bb.bb_label (af_transform_function f).fn_blocks)``
-
-Overload af_source_link[local] = ``\f a b.
-  ?v i. a = Var v /\ LENGTH (dfg_get_uses (dfg_build_function f) v) <= 1 /\
-    dfg_get_def (dfg_build_function f) v = SOME i /\
-    ((i.inst_opcode = ASSIGN /\ i.inst_operands = [b]) \/
-     (i.inst_opcode = ADD /\ ?lit. af_extract_val_lit i = SOME (b,lit)) \/
-     (i.inst_opcode = SUB /\ ?lit. af_extract_sub_val_lit i = SOME (b,lit)))``
 
 Triviality af_lookup_block:
   lookup_block l (af_transform_function f).fn_blocks =
@@ -2204,7 +2204,7 @@ Triviality af_window_hop_source:
   ((k < p /\ p <= m) \/ (p < k /\ anchored_before b.bb_instructions k p x)) /\
   ~af_read_cone b.bb_instructions k p /\
   MEM (Var x) (EL p b.bb_instructions).inst_operands /\
-  af_operand_link (dfg_build_function f) (Var x) (Var y) ==>
+  af_source_link f (Var x) (Var y) ==>
   ?d. d < p /\ ~af_read_cone b.bb_instructions k d /\
       MEM (Var y) (EL d b.bb_instructions).inst_operands /\
       ((k < d /\ d <= m) \/ (d < k /\ anchored_before b.bb_instructions k d y))
@@ -2274,7 +2274,7 @@ Overload af_source_window_operand[local] = ``\xs k m p v.
 Triviality af_window_chain_source:
   wf_function f /\ wf_ssa f /\ fn_inst_wf f /\ MEM b f.fn_blocks /\
   read_window_anchored b.bb_instructions k m ==>
-  !a c. RTC (af_operand_link (dfg_build_function f)) a c ==>
+  !a c. RTC (af_source_link f) a c ==>
     !p x y. a = Var x /\ c = Var y /\ af_source_window_operand b.bb_instructions k m p x ==>
       ?q. q <= p /\ af_source_window_operand b.bb_instructions k m q y
 Proof
@@ -2283,7 +2283,7 @@ Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >> rpt gen_tac >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qpat_x_assum `_ = Var y` SUBST_ALL_TAC >>
-  `?v. a' = Var v` by (qpat_assum `af_operand_link _ _ (Var y)` (mp_tac o BETA_RULE) >> simp[] >> metis_tac[]) >>
+  `?v. a' = Var v` by (qpat_assum `af_source_link _ _ (Var y)` (mp_tac o BETA_RULE) >> simp[] >> metis_tac[]) >>
   qpat_x_assum `a' = Var v` SUBST_ALL_TAC >>
   first_x_assum (qspecl_then [`p`,`x`,`v`] mp_tac) >> impl_tac >- fs[] >>
   disch_then (qx_choose_then `q` (map_every assume_tac o CONJUNCTS o BETA_RULE)) >>
