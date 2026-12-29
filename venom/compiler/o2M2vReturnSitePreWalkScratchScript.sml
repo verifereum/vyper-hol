@@ -1,22 +1,11 @@
 Theory o2M2vReturnSitePreWalkScratch
 Ancestors
   o2M2vReturnSiteScratch o2M2vReturnSiteScfgScratch o2M2vReturnSiteInlineScratch
+  o2M2vReturnSiteLoweringScratch
   o2PinWalkInput o2LoweredWalkFacts o2SimplifyCfgWalkInput o2WalkInputStatements
   o2ForwardingStageMap o2PassContract o1PassContract venomCompilerWf
   firstRepeatLinkedRuntime firstRepeatLinkedDeploy functionInlinerContract
   venomPipelineRunner fcgPruning list
-
-Theorem m2v_return_site_lowering:
-  !deploy layouts target mods art exps rp rbc unit.
-    check_contract deploy layouts target mods = SOME art /\
-    exports_ok layouts target mods exps /\
-    (if deploy then lower_vyper_deploy_unit_mods mods exps rp rbc
-     else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit ==>
-    EVERY (\fn. m2v_return_site_fact fn /\ fn_nonassign_outputs_single_def fn)
-      unit.cu_context.ctx_functions
-Proof
-  cheat
-QED
 
 Theorem m2v_return_site_pre_walk:
   !deploy layouts target mods art exps rp rbc unit threshold pre supply.
