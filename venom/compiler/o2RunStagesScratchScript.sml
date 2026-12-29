@@ -9226,7 +9226,8 @@ QED
    unit it compiles.  Supplier: owed, priced after the running read. *)
 Theorem lowered_inl_restore_discipline:
   (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
-   else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit ==>
+   else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit /\
+  check_contract deploy layouts addr mods = SOME art /\ unit_wf unit ==>
   EVERY inl_restore_discipline unit.cu_context.ctx_functions
 Proof
   cheat
