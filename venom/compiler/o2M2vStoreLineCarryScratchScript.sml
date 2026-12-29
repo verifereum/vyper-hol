@@ -42,6 +42,7 @@ Ancestors unitLabelMapIdentity[qualified,ignore_grammar]
   makeSsaCurrentCutInv o1FrameLockstep makeSsaPresortShape
   o2M2vPhiSccpForcingScratch[qualified,ignore_grammar] o2M2vPhiSccpCopyScratch
   o2WalkAlgebraic o2WalkAlgebraicBlocks
+  o2FnRowCheck fnScheduleRowContract
 
 (* ===== Common store-line transport ===== *)
 
@@ -7367,4 +7368,37 @@ Proof
      Cases_on `t` >> gvs[] >> Cases_on `t'` >> gvs[] >> metis_tac[]) >>
   `m2v_addr_at 8 fn ao ao 0w` by simp[m2v_addr_at_rules] >>
   metis_tac[]
+QED
+
+(* Scratch statement for the successful per-function SCCP dispatch. *)
+Theorem m2v_sccp_step_function:
+  fn_pass_step rp (CFP_Simple VP_SCCP) observed s fn out ==>
+  sccp_function fn = SOME out.fpo_function
+Proof
+  cheat
+QED
+
+Definition m2v_fn_row_no_djmp_def:
+  m2v_fn_row_no_djmp k fn <=>
+    o2_fn_row_no_djmp k fn /\
+    (k <= 8 ==> m2v_store_line k fn /\ m2v_return_size_line k fn)
+End
+
+(* Scratch row contracts, to be assembled from the individual carries. *)
+Theorem m2v_row5_contract:
+  !rp. rows_step_contract_with_shape ShapeO2 m2v_fn_row_no_djmp 5 rp (CFP_Simple VP_SCCP)
+Proof
+  cheat
+QED
+
+Theorem m2v_row6_contract:
+  !rp. rows_step_contract_with_shape ShapeO2 m2v_fn_row_no_djmp 6 rp (CFP_Simple VP_SimplifyCFG)
+Proof
+  cheat
+QED
+
+Theorem m2v_row7_contract:
+  !rp. rows_step_contract_with_shape ShapeO2 m2v_fn_row_no_djmp 7 rp (CFP_Simple VP_AssignElimination)
+Proof
+  cheat
 QED
