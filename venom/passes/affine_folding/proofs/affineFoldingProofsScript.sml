@@ -112,6 +112,28 @@ End
 
 (* ===== Transform Shape Preservation ===== *)
 
+Triviality af_positions_sorted:
+  !bbs start. SORTED ($< LEX $<)
+    (FLAT (MAPi (\b bb. MAPi (\i ins. (start + b,i)) bb.bb_instructions) bbs))
+Proof
+  Induct >> simp[combinTheory.o_DEF, arithmeticTheory.ADD_CLAUSES,
+    GSYM arithmeticTheory.ADD_SUC, sortingTheory.SORTED_APPEND] >>
+  rpt gen_tac >> rpt conj_tac
+  >- simp[sortingTheory.SORTED_EL_LESS, pairTheory.LEX_DEF_THM]
+  >- (first_x_assum (qspec_then `SUC start` mp_tac) >>
+      simp[arithmeticTheory.ADD_CLAUSES] >>
+      disch_then (ACCEPT_TAC o ONCE_REWRITE_RULE [arithmeticTheory.ADD_COMM])) >>
+  simp[MEM_MAPi, MEM_FLAT, PULL_EXISTS, pairTheory.LEX_DEF_THM] >>
+  rpt strip_tac >> decide_tac
+QED
+
+Triviality af_positions_distinct:
+  SORTED ($< LEX $<) (positions:(num # num) list) ==> ALL_DISTINCT positions
+Proof
+  strip_tac >> irule sortingTheory.SORTED_ALL_DISTINCT >> qexists_tac `$< LEX $<` >>
+  simp[relationTheory.irreflexive_def, pairTheory.LEX_DEF, pairTheory.FORALL_PROD]
+QED
+
 Triviality af_fold_visits:
   !P fn visit.
     (!cur b i. visit cur (b,i) =
@@ -191,20 +213,12 @@ Theorem af_transform_function_preserves:
 Proof
   rpt gen_tac >> strip_tac >> simp[af_transform_function_def] >>
   qmatch_goalsub_abbrev_tac `FOLDL visit fn positions` >>
-  `!bbs n. ALL_DISTINCT
-    (FLAT (MAPi (\b bb. MAPi (\i ins. (n + b,i)) bb.bb_instructions) bbs))` by
-    (Induct >> simp[combinTheory.o_DEF, arithmeticTheory.ADD_CLAUSES] >>
-     simp[GSYM arithmeticTheory.ADD_SUC, ALL_DISTINCT_APPEND, MEM_FLAT, MEM_MAPi,
-          PULL_EXISTS, MAPi_GENLIST, ALL_DISTINCT_GENLIST, combinTheory.S_DEF,
-          combinTheory.C_DEF, MEM_GENLIST] >> rpt gen_tac >>
-     first_x_assum (qspec_then `SUC n` mp_tac) >>
-     simp[MAPi_GENLIST, combinTheory.S_DEF, combinTheory.C_DEF,
-          arithmeticTheory.ADD_CLAUSES] >> decide_tac) >>
+  `ALL_DISTINCT positions` by
+    (irule af_positions_distinct >>
+     mp_tac (Q.SPECL [`fn.fn_blocks`, `0`] af_positions_sorted) >> simp[Abbr `positions`]) >>
   mp_tac (Q.SPECL [`P`, `fn`, `visit`] af_fold_visits) >>
   impl_tac >- (simp[Abbr `visit`] >> metis_tac[]) >>
   disch_then (qspecl_then [`positions`, `fn`] mp_tac) >>
-  qpat_x_assum `!bbs n. ALL_DISTINCT _`
-    (qspecl_then [`fn.fn_blocks`, `0`] assume_tac) >>
   fs[Abbr `positions`, MEM_FLAT, MEM_MAPi, PULL_EXISTS]
 QED
 
@@ -220,6 +234,125 @@ Proof
   qpat_x_assum `MAP (\bb. bb.bb_label) cur.fn_blocks = _` (SUBST1_TAC o SYM) >>
   simp[LUPDATE_MAP, LIST_EQ_REWRITE, EL_LUPDATE, EL_MAP] >>
   rw[]
+QED
+
+Theorem af_transform_position:
+  !fn.
+    ((af_transform_function fn) with fn_blocks := fn.fn_blocks) = fn /\
+    MAP (\bb. (bb.bb_label, LENGTH bb.bb_instructions)) (af_transform_function fn).fn_blocks =
+      MAP (\bb. (bb.bb_label, LENGTH bb.bb_instructions)) fn.fn_blocks /\
+    !b i.
+      b < LENGTH fn.fn_blocks /\ i < LENGTH (EL b fn.fn_blocks).bb_instructions ==>
+      ?cur.
+        (cur with fn_blocks := fn.fn_blocks) = fn /\
+        MAP (\bb. (bb.bb_label, LENGTH bb.bb_instructions)) cur.fn_blocks =
+          MAP (\bb. (bb.bb_label, LENGTH bb.bb_instructions)) fn.fn_blocks /\
+        (!c k. c < LENGTH fn.fn_blocks /\ k < LENGTH (EL c fn.fn_blocks).bb_instructions ==>
+           EL k (EL c cur.fn_blocks).bb_instructions =
+             if c < b \/ c = b /\ k < i
+             then EL k (EL c (af_transform_function fn).fn_blocks).bb_instructions
+             else EL k (EL c fn.fn_blocks).bb_instructions) /\
+        EL i (EL b (af_transform_function fn).fn_blocks).bb_instructions =
+          af_transform_inst (dfg_build_function cur) (af_compute_fn_var_info fn)
+            (EL i (EL b fn.fn_blocks).bb_instructions)
+Proof
+  gen_tac >> simp[af_transform_function_def, LET_THM] >>
+  qmatch_goalsub_abbrev_tac `FOLDL visit fn positions` >>
+  `SORTED ($< LEX $<) positions` by
+    (simp[Abbr `positions`] >> mp_tac (Q.SPECL [`fn.fn_blocks`, `0`] af_positions_sorted) >> simp[]) >>
+  `ALL_DISTINCT positions` by simp[af_positions_distinct] >>
+  `!b i. MEM (b,i) positions <=>
+          b < LENGTH fn.fn_blocks /\ i < LENGTH (EL b fn.fn_blocks).bb_instructions` by
+    simp[Abbr `positions`, MEM_FLAT, MEM_MAPi, PULL_EXISTS] >>
+  qabbrev_tac `shape = \gn. MAP (\bb. (bb.bb_label, LENGTH bb.bb_instructions)) gn.fn_blocks` >>
+  `!ps gn. ALL_DISTINCT ps /\ (gn with fn_blocks := fn.fn_blocks) = fn /\ shape gn = shape fn /\
+    (!b i. MEM (b,i) ps ==> MEM (b,i) positions /\
+       EL i (EL b gn.fn_blocks).bb_instructions = EL i (EL b fn.fn_blocks).bb_instructions) ==>
+    ((FOLDL visit gn ps) with fn_blocks := fn.fn_blocks) = fn /\
+    shape (FOLDL visit gn ps) = shape fn /\
+    !b i. MEM (b,i) positions /\ ~MEM (b,i) ps ==>
+       EL i (EL b (FOLDL visit gn ps).fn_blocks).bb_instructions = EL i (EL b gn.fn_blocks).bb_instructions` by
+    (mp_tac (BETA_RULE (Q.SPECL [`\_:ir_function. T`, `fn`, `visit`] af_fold_visits)) >>
+     impl_tac >- simp[Abbr `visit`] >>
+     strip_tac >> simp[Abbr `shape`] >> qx_genl_tac [`ps`, `gn`] >> strip_tac >>
+     first_x_assum (qspecl_then [`ps`, `gn`] mp_tac) >> simp[] >> metis_tac[]) >>
+  `((FOLDL visit fn positions) with fn_blocks := fn.fn_blocks) = fn /\
+   shape (FOLDL visit fn positions) = shape fn` by
+    (qpat_assum `!ps gn. _ ==> _` (qspecl_then [`positions`, `fn`] mp_tac) >> simp[]) >>
+  simp[] >> rpt gen_tac >> strip_tac >>
+  `MEM (b,i) positions` by simp[] >>
+  qpat_assum `MEM (b,i) positions`
+    (qx_choosel_then [`pre`, `post`] assume_tac o REWRITE_RULE [MEM_SPLIT]) >>
+  `ALL_DISTINCT pre /\ ALL_DISTINCT post` by fs[ALL_DISTINCT_APPEND] >>
+  `(!c k. MEM (c,k) pre ==> c < b \/ c = b /\ k < i) /\
+   (!c k. MEM (c,k) post ==> b < c \/ c = b /\ i < k)` by
+    (qpat_x_assum `SORTED _ positions` mp_tac >>
+     simp[sortingTheory.SORTED_APPEND, sortingTheory.SORTED_EQ, pairTheory.LEX_DEF_THM] >>
+     strip_tac >> conj_tac >> rpt gen_tac >> strip_tac
+     >- (qpat_x_assum `!x y. MEM x pre ==> _`
+          (qspecl_then [`(c,k)`, `(b,i)`] mp_tac) >>
+         asm_rewrite_tac [pairTheory.LEX_DEF_THM]) >>
+     qpat_x_assum `!y. MEM y post ==> _` (qspec_then `(c,k)` mp_tac) >>
+     asm_rewrite_tac [pairTheory.LEX_DEF_THM] >> decide_tac) >>
+  qabbrev_tac `cur = FOLDL visit fn pre` >>
+  `((cur with fn_blocks := fn.fn_blocks) = fn) /\ shape cur = shape fn /\
+   (!c k. MEM (c,k) positions /\ ~MEM (c,k) pre ==>
+     EL k (EL c cur.fn_blocks).bb_instructions = EL k (EL c fn.fn_blocks).bb_instructions)` by
+    (simp_tac (srw_ss()) [Abbr `cur`] >>
+     qpat_assum `!ps gn. _ ==> _` (qspecl_then [`pre`, `fn`] mp_tac) >>
+     simp[MEM_APPEND] >> metis_tac[MEM_APPEND, MEM]) >>
+  `!c k. c < LENGTH fn.fn_blocks /\ k < LENGTH (EL c fn.fn_blocks).bb_instructions /\
+          ~(c < b \/ c = b /\ k < i) ==>
+     EL k (EL c cur.fn_blocks).bb_instructions = EL k (EL c fn.fn_blocks).bb_instructions` by
+    metis_tac[] >>
+  qabbrev_tac `next = visit cur (b,i)` >>
+  `EL i (EL b cur.fn_blocks).bb_instructions = EL i (EL b fn.fn_blocks).bb_instructions` by
+    (qpat_assum `!c k. _ /\ _ /\ ~(_ \/ _) ==> _`
+       (qspecl_then [`b`, `i`] mp_tac) >> simp[]) >>
+  `((next with fn_blocks := fn.fn_blocks) = fn) /\ shape next = shape fn` by
+    (qpat_assum `!ps gn. _ ==> _` (qspecl_then [`[(b,i)]`, `cur`] mp_tac) >>
+     impl_tac >- simp[] >> strip_tac >> fs[Abbr `next`]) >>
+  `!n. n < LENGTH fn.fn_blocks ==> n < LENGTH cur.fn_blocks /\
+        LENGTH (EL n cur.fn_blocks).bb_instructions = LENGTH (EL n fn.fn_blocks).bb_instructions` by
+    (qx_gen_tac `n` >> strip_tac >> fs[Abbr `shape`] >>
+     qpat_x_assum `MAP _ cur.fn_blocks = _`
+       (mp_tac o Q.AP_TERM `\xs. (LENGTH xs, SND (EL n xs))`) >>
+     simp[] >> strip_tac >>
+     `n < LENGTH cur.fn_blocks` by metis_tac[] >>
+     qpat_x_assum `SND _ = SND _` mp_tac >> simp[EL_MAP]) >>
+  `!c k. c < LENGTH fn.fn_blocks /\ k < LENGTH (EL c fn.fn_blocks).bb_instructions /\
+         (c,k) <> (b,i) ==>
+     EL k (EL c next.fn_blocks).bb_instructions = EL k (EL c cur.fn_blocks).bb_instructions` by
+    (rw[Abbr `next`, Abbr `visit`, EL_LUPDATE] >> rw[EL_LUPDATE]) >>
+  `FOLDL visit fn positions = FOLDL visit next post` by
+    (qpat_x_assum `positions = _` SUBST1_TAC >>
+     simp[rich_listTheory.FOLDL_APPEND, Abbr `next`, Abbr `cur`]) >>
+  `!c k. MEM (c,k) positions /\ ~MEM (c,k) post ==>
+     EL k (EL c (FOLDL visit fn positions).fn_blocks).bb_instructions =
+     EL k (EL c next.fn_blocks).bb_instructions` by
+    (qpat_assum `!ps gn. _ ==> _` (qspecl_then [`post`, `next`] mp_tac) >>
+     impl_tac >- (simp[] >> qx_genl_tac [`c`, `k`] >> strip_tac >>
+        `MEM (c,k) positions` by
+          (qpat_assum `positions = _` (fn th => PURE_REWRITE_TAC [th, MEM_APPEND, MEM]) >> simp[]) >>
+        `b < c \/ b = c /\ i < k` by metis_tac[] >>
+        `~(c < b \/ c = b /\ k < i) /\ (c,k) <> (b,i)` by (simp[] >> decide_tac) >>
+        metis_tac[]) >>
+     metis_tac[]) >>
+  qexists_tac `cur` >> simp[] >> conj_tac
+  >- (rpt gen_tac >> strip_tac >> Cases_on `c < b \/ c = b /\ k < i` >> simp[] >>
+      `~MEM (c,k) post /\ (c,k) <> (b,i)` by
+        (conj_tac
+         >- (disch_tac >> qpat_x_assum `!c k. MEM (c,k) post ==> _`
+               (qspecl_then [`c`, `k`] mp_tac) >> asm_rewrite_tac [] >> decide_tac) >>
+         simp[] >> decide_tac) >>
+      metis_tac[]) >>
+  `~MEM (b,i) post` by fs[ALL_DISTINCT_APPEND] >>
+  `EL i (EL b (FOLDL visit fn positions).fn_blocks).bb_instructions =
+   EL i (EL b next.fn_blocks).bb_instructions` by metis_tac[] >>
+  `b < LENGTH cur.fn_blocks /\ i < LENGTH (EL b cur.fn_blocks).bb_instructions` by metis_tac[] >>
+  qpat_x_assum `FOLDL visit fn positions = FOLDL visit next post` (SUBST1_TAC o SYM) >>
+  qpat_x_assum `EL i (EL b (FOLDL visit fn positions).fn_blocks).bb_instructions = _` SUBST1_TAC >>
+  simp[Abbr `next`, Abbr `visit`, EL_LUPDATE]
 QED
 
 (* ===== Opcode-specific step_inst_base lemmas ===== *)
