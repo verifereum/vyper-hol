@@ -252,6 +252,8 @@ Theorem af_transform_position:
              if c < b \/ c = b /\ k < i
              then EL k (EL c (af_transform_function fn).fn_blocks).bb_instructions
              else EL k (EL c fn.fn_blocks).bb_instructions) /\
+        (!v. 1 < LENGTH (dfg_get_uses (dfg_build_function fn) v) ==>
+             1 < LENGTH (dfg_get_uses (dfg_build_function cur) v)) /\
         EL i (EL b (af_transform_function fn).fn_blocks).bb_instructions =
           af_transform_inst (dfg_build_function cur) (af_compute_fn_var_info fn)
             (EL i (EL b fn.fn_blocks).bb_instructions)
@@ -265,15 +267,71 @@ Proof
           b < LENGTH fn.fn_blocks /\ i < LENGTH (EL b fn.fn_blocks).bb_instructions` by
     simp[Abbr `positions`, MEM_FLAT, MEM_MAPi, PULL_EXISTS] >>
   qabbrev_tac `shape = \gn. MAP (\bb. (bb.bb_label, LENGTH bb.bb_instructions)) gn.fn_blocks` >>
-  `!ps gn. ALL_DISTINCT ps /\ (gn with fn_blocks := fn.fn_blocks) = fn /\ shape gn = shape fn /\
+  qabbrev_tac `shared = \gn. !v. 1 < LENGTH (dfg_get_uses (dfg_build_function fn) v) ==>
+    1 < LENGTH (dfg_get_uses (dfg_build_function gn) v)` >>
+  `shared fn` by simp[Abbr `shared`] >>
+  `!dfg info ins v. 1 < LENGTH (dfg_get_uses dfg v) /\ MEM (Var v) ins.inst_operands ==>
+     af_transform_inst dfg info ins = ins` by
+    (POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >>
+     `!base. af_effective_base dfg {} (Var v) base = Var v` by
+       (gen_tac >> simp[Once af_effective_base_def] >> IF_CASES_TAC >> fs[]) >>
+     qabbrev_tac `ext = if ins.inst_opcode = ADD then af_extract_val_lit ins
+                        else af_extract_sub_val_lit ins` >>
+     `ext = NONE \/ ?l. ext = SOME (Var v,l)` by
+       (Cases_on `ins.inst_operands` >> fs[] >>
+        rename1 `ins.inst_operands = a::rest` >> Cases_on `rest`
+        >- fs[Abbr `ext`, af_extract_val_lit_def, af_extract_sub_val_lit_def] >>
+        fs[] >> rename1 `ins.inst_operands = a::b::rest` >> Cases_on `rest` >>
+        fs[Abbr `ext`, af_extract_val_lit_def, af_extract_sub_val_lit_def] >>
+        rpt strip_tac >> gvs[passSharedDefsTheory.is_lit_op_def, AllCaseEqs()] >>
+        Cases_on `ins.inst_opcode = ADD` >> fs[] >> metis_tac[]) >>
+     `af_rewrite_inst dfg info ins = NONE` suffices_by simp[af_transform_inst_def] >>
+     qpat_x_assum `Abbrev (ext = _)` (fn th =>
+       PURE_REWRITE_TAC [af_rewrite_inst_def, LET_THM,
+         GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+     BasicProvers.EVERY_CASE_TAC >> fs[]) >>
+  `!gn b i. shared gn /\ b < LENGTH gn.fn_blocks /\
+    i < LENGTH (EL b gn.fn_blocks).bb_instructions ==> shared (visit gn (b,i))` by
+    (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+     simp[Abbr `shared`] >> rpt strip_tac >>
+     qabbrev_tac `next = visit gn (b,i)` >>
+     `1 < LENGTH (dfg_get_uses (dfg_build_function gn) v)` by (fs[] >> metis_tac[]) >>
+     `set (dfg_get_uses (dfg_build_function gn) v) SUBSET
+      set (dfg_get_uses (dfg_build_function next) v)` by
+       (simp[pred_setTheory.SUBSET_DEF] >> rpt strip_tac >>
+        drule dfg_build_function_uses_sound >> strip_tac >>
+        irule dfg_build_function_uses_complete >> simp[] >>
+        `?c k. c < LENGTH gn.fn_blocks /\
+           k < LENGTH (EL c gn.fn_blocks).bb_instructions /\
+           x = EL k (EL c gn.fn_blocks).bb_instructions` by
+          metis_tac[fn_insts_mem_block, MEM_EL] >>
+        `EL k (EL c next.fn_blocks).bb_instructions = x` by
+          (Cases_on `c = b` >> Cases_on `k = i` >>
+           fs[Abbr `next`, Abbr `visit`, EL_LUPDATE] >>
+           metis_tac[MEM_operand_vars_eq_Var]) >>
+        `c < LENGTH next.fn_blocks /\ k < LENGTH (EL c next.fn_blocks).bb_instructions` by
+          (Cases_on `c = b` >> fs[Abbr `next`, Abbr `visit`, EL_LUPDATE]) >>
+        metis_tac[MEM_fn_insts, EL_MEM]) >>
+     `CARD (set (dfg_get_uses (dfg_build_function gn) v)) <=
+      CARD (set (dfg_get_uses (dfg_build_function next) v))` by
+        metis_tac[pred_setTheory.CARD_SUBSET, FINITE_LIST_TO_SET] >>
+     fs[ALL_DISTINCT_CARD_LIST_TO_SET, dfg_build_function_uses_distinct]) >>
+  `!ps gn. shared gn /\ ALL_DISTINCT ps /\ (gn with fn_blocks := fn.fn_blocks) = fn /\ shape gn = shape fn /\
     (!b i. MEM (b,i) ps ==> MEM (b,i) positions /\
        EL i (EL b gn.fn_blocks).bb_instructions = EL i (EL b fn.fn_blocks).bb_instructions) ==>
+    shared (FOLDL visit gn ps) /\
     ((FOLDL visit gn ps) with fn_blocks := fn.fn_blocks) = fn /\
     shape (FOLDL visit gn ps) = shape fn /\
     !b i. MEM (b,i) positions /\ ~MEM (b,i) ps ==>
        EL i (EL b (FOLDL visit gn ps).fn_blocks).bb_instructions = EL i (EL b gn.fn_blocks).bb_instructions` by
-    (mp_tac (BETA_RULE (Q.SPECL [`\_:ir_function. T`, `fn`, `visit`] af_fold_visits)) >>
-     impl_tac >- simp[Abbr `visit`] >>
+    (mp_tac (Q.SPECL [`shared`, `fn`, `visit`] af_fold_visits) >>
+     impl_tac
+     >- (conj_tac >- simp[Abbr `visit`] >>
+         rpt strip_tac >>
+         `b < LENGTH cur.fn_blocks /\
+          i < LENGTH (EL b cur.fn_blocks).bb_instructions` by
+           (fs[MAP_EQ_LIST_REL, LIST_REL_EL_EQN] >> metis_tac[]) >>
+         metis_tac[]) >>
      strip_tac >> simp[Abbr `shape`] >> qx_genl_tac [`ps`, `gn`] >> strip_tac >>
      first_x_assum (qspecl_then [`ps`, `gn`] mp_tac) >> simp[] >> metis_tac[]) >>
   `((FOLDL visit fn positions) with fn_blocks := fn.fn_blocks) = fn /\
@@ -295,7 +353,7 @@ Proof
      qpat_x_assum `!y. MEM y post ==> _` (qspec_then `(c,k)` mp_tac) >>
      asm_rewrite_tac [pairTheory.LEX_DEF_THM] >> decide_tac) >>
   qabbrev_tac `cur = FOLDL visit fn pre` >>
-  `((cur with fn_blocks := fn.fn_blocks) = fn) /\ shape cur = shape fn /\
+  `shared cur /\ ((cur with fn_blocks := fn.fn_blocks) = fn) /\ shape cur = shape fn /\
    (!c k. MEM (c,k) positions /\ ~MEM (c,k) pre ==>
      EL k (EL c cur.fn_blocks).bb_instructions = EL k (EL c fn.fn_blocks).bb_instructions)` by
     (simp_tac (srw_ss()) [Abbr `cur`] >>
@@ -309,7 +367,7 @@ Proof
   `EL i (EL b cur.fn_blocks).bb_instructions = EL i (EL b fn.fn_blocks).bb_instructions` by
     (qpat_assum `!c k. _ /\ _ /\ ~(_ \/ _) ==> _`
        (qspecl_then [`b`, `i`] mp_tac) >> simp[]) >>
-  `((next with fn_blocks := fn.fn_blocks) = fn) /\ shape next = shape fn` by
+  `shared next /\ ((next with fn_blocks := fn.fn_blocks) = fn) /\ shape next = shape fn` by
     (qpat_assum `!ps gn. _ ==> _` (qspecl_then [`[(b,i)]`, `cur`] mp_tac) >>
      impl_tac >- simp[] >> strip_tac >> fs[Abbr `next`]) >>
   `!n. n < LENGTH fn.fn_blocks ==> n < LENGTH cur.fn_blocks /\
