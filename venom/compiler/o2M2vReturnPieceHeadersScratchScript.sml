@@ -36,7 +36,18 @@ Theorem o2_dispatch_prefix_no_return:
     compile_linear_dispatch_prefix fallback_lbl st = (x,st') ==>
     EVERY (\i. i.inst_opcode <> RETURN) (added_insts st st')
 Proof
-  cheat
+  `!opc ops s. opc <> RETURN ==> ci_mono s (SND (emit_op opc ops s)) /\
+     EVERY (\i. i.inst_opcode <> RETURN) (added_insts s (SND (emit_op opc ops s)))` by
+    (rpt gen_tac >> strip_tac >> Cases_on `emit_op opc ops s` >> drule added_insts_emit_op >> strip_tac >> simp[mk_inst_def]) >>
+  `!opc ops outs s. opc <> RETURN ==> ci_mono s (SND (emit_inst opc ops outs s)) /\
+     EVERY (\i. i.inst_opcode <> RETURN) (added_insts s (SND (emit_inst opc ops outs s)))` by
+    (rpt gen_tac >> strip_tac >> Cases_on `emit_inst opc ops outs s` >> drule added_insts_emit_inst >> strip_tac >> simp[mk_inst_def]) >>
+  `!fallback s. ci_mono s (SND (compile_linear_dispatch_prefix fallback s)) /\
+     EVERY (\i. i.inst_opcode <> RETURN) (added_insts s (SND (compile_linear_dispatch_prefix fallback s)))` suffices_by
+    (strip_tac >> rpt gen_tac >> strip_tac >> first_x_assum (qspecl_then [`fallback_lbl`,`st`] mp_tac) >> simp[]) >>
+  gen_tac >> simp[moduleLoweringTheory.compile_linear_dispatch_prefix_def] >>
+  rpt (FIRST [ho_match_mp_tac added_insts_bind_every >> conj_tac, ho_match_mp_tac added_insts_ignore_every >> conj_tac, gen_tac]) >>
+  simp[added_insts_fresh_label_every, added_insts_new_block_every]
 QED
 
 Theorem o2_entry_checks_no_return:
@@ -374,7 +385,27 @@ Theorem o2_group_dispatch_own_no_return:
       (!i. MEM i (added_insts st st') /\ i.inst_opcode = RETURN ==>
            MEM i (added_insts s s'))
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >> fs[moduleLoweringTheory.compile_group_dispatch_linear_def] >>
+  Cases_on `compile_linear_dispatch_prefix fallback st` >>
+  rename1 `compile_linear_dispatch_prefix fallback st = (mid,s)` >> fs[Once comp_bind_pair] >>
+  Cases_on `compile_external_groups mid groups s` >>
+  rename1 `compile_external_groups mid groups s = (out,s')` >> fs[Once comp_bind_pair] >>
+  Cases_on `emit_inst JMP [Label fallback] [] s'` >> Cases_on `q` >>
+  rename1 `emit_inst JMP [Label fallback] [] s' = ((),tail)` >>
+  fs[Once compileEnvTheory.comp_ignore_bind_def, Once comp_bind_pair, compileEnvTheory.comp_return_def] >> gvs[] >>
+  `shape_state s /\ cs_extends st s /\ plain_operand (K T) s mid` by
+    (mp_tac (Q.SPEC `fallback` (Q.INST [`VP` |-> `K T`] compile_linear_dispatch_prefix_shape_mode)) >>
+     simp[shape_mode_step_def] >> disch_then drule >> simp[shape_mode_extends_def]) >>
+  `cs_extends s s'` by
+    (mp_tac (Q.SPECL [`groups`,`mid`] (Q.INST [`VP` |-> `K T`] compile_external_groups_shape_mode)) >>
+     fs[shape_mode_step_def] >> disch_then drule >> simp[shape_mode_extends_def]) >>
+  `cs_extends s' st'` by metis_tac[cs_extends_emit_inst] >>
+  qexistsl_tac [`mid`,`s`,`s'`] >> simp[] >>
+  `EVERY (\i. i.inst_opcode <> RETURN) (added_insts st s)` by metis_tac[o2_dispatch_prefix_no_return] >>
+  drule added_insts_emit_inst >> simp[mk_inst_def] >> strip_tac >>
+  `added_insts st st' = added_insts st s ++ added_insts s s' ++ added_insts s' st'` by
+    metis_tac[added_insts_append, compileEnvTheory.cs_extends_trans, APPEND_ASSOC] >>
+  fs[EVERY_MEM] >> rpt strip_tac >> gvs[] >> metis_tac[]
 QED
 
 Theorem o2_linked_guarded_body:
