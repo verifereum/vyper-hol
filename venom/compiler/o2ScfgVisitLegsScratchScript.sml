@@ -91,9 +91,7 @@ Proof
   >> suspend "run"
 QED
 
-(* TEMPORARILY CHEATED - the step's conclusion now names its
-   ghosts, and this proof gives only the frame.
-Proof
+Resume history_walk_mutual[step]:
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
   Cases_on `inst.inst_opcode = INVOKE`
   >- (qpat_x_assum `step_inst _ _ _ _ = OK _` mp_tac >>
@@ -107,19 +105,20 @@ Proof
          irule (cj 4 frame_history_rules) >> goal_assum (drule_at Any) >>
          simp[] >> metis_tac[]) >>
       first_x_assum drule >> strip_tac >>
-      qexistsl [`DRESTRICT G (COMPL (set inst.inst_outputs))`,
-        `tn' with t_var := DRESTRICT tn.t_var (COMPL (set inst.inst_outputs))`] >>
+      rename1 `step_inst fuel' C rinst sr = IntRet ret callee_final` >>
+      qexists_tac `tn' with t_var := DRESTRICT tn.t_var (COMPL (set inst.inst_outputs))` >>
+      conj_tac
+      >- (qexists_tac `tn'` >> simp[] >> PURE_ONCE_REWRITE_TAC [scfg_ret_taint_def] >>
+          qexistsl [`s`, `stk`, `fn`, `hs`, `h`, `saved`,
+            `MAP (op_prov G) arg_ops`, `G'`, `callee_fn`,
+            `rinst`, `sr`, `hr`, `fuel'`, `ret`, `callee_final`] >>
+          simp[Abbr `saved`]) >>
       rpt strip_tac >>
       drule (cj 5 frame_history_rules) >> simp[Abbr `saved`] >>
       disch_then irule >> goal_assum (drule_at Any) >> simp[] >>
       metis_tac[])
-  >> qexistsl [`step_prov PG G inst s'`, `step_taint inst s s' tn`] >>
-  rpt strip_tac >> irule (cj 2 frame_history_rules) >>
+  >> simp[] >> rpt strip_tac >> irule (cj 2 frame_history_rules) >>
   goal_assum (drule_at Any) >> simp[] >> metis_tac[]
-QED
-*)
-Resume history_walk_mutual[step]:
-  cheat
 QED
 
 Resume history_walk_mutual[block]:
@@ -247,23 +246,6 @@ Proof
   qabbrev_tac `v = EL k L` >> PairCases_on `v` >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - the conclusion now adds the ghost chain, and this
-   proof does not say which ghosts the next frame has.
-Proof
-  simp[visit_frame_def] >> strip_tac >>
-  `TAKE (SUC (SUC k)) L = TAKE (SUC k) L ++ [(e,fn,i',s')]` by
-    simp[TAKE_SUC_BY_TAKE, SNOC_APPEND] >>
-  `LIST_REL (\(i,u) (e,g,j,t). g = fn /\ j = i /\ t = u)
-    (h ++ [(i',s')]) (TAKE (SUC (SUC k)) L)` by
-    (asm_rewrite_tac[] >> irule LIST_REL_APPEND_suff >> simp[]) >>
-  `?G' tn'. frame_history vs C stk PG G' tn' fn i' s' hs (h ++ [(i',s')])` by
-    (Cases_on `is_terminator i.inst_opcode`
-     >- (fs[] >> qexistsl [`entry_prov fn t G`, `entry_taint_vars fn t tn`] >>
-         irule (cj 3 frame_history_rules) >> goal_assum (drule_at Any) >> simp[] >> metis_tac[]) >>
-     fs[] >> metis_tac[cj 1 history_walk_mutual]) >>
-  metis_tac[]
-QED
-*)
 Theorem visit_frame_next[local]:
   frame_history vs C stk PG G tn fn i s hs h /\
   LIST_REL (\(i,u) (e,g,j,t). g = fn /\ j = i /\ t = u) h (TAKE (SUC k) L) /\
@@ -278,72 +260,48 @@ Theorem visit_frame_next[local]:
     LIST_REL (\(i,u) (e,g,j,t). g = fn /\ j = i /\ t = u) h' (TAKE (SUC (SUC k)) L) /\
     own_visit_ghosts (scfg_ret_taint vs C) PG G0 tn0 L (SUC k) G' tn'
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `visit_frame vs C stk PG G tn fn i s k L` by
+    (`k < LENGTH L` by decide_tac >> simp[visit_frame_def] >> metis_tac[]) >>
+  drule_then strip_assume_tac visit_frame_at_index >>
+  `TAKE (SUC (SUC k)) L = TAKE (SUC k) L ++ [(e,fn,i',s')]` by
+    simp[TAKE_SUC_BY_TAKE, SNOC_APPEND] >>
+  `LIST_REL (\(i,u) (e,g,j,t). g = fn /\ j = i /\ t = u)
+     (h ++ [(i',s')]) (TAKE (SUC (SUC k)) L)` by
+    (asm_rewrite_tac[] >> irule LIST_REL_APPEND_suff >> simp[]) >>
+  `!G' tn'. frame_history vs C stk PG G' tn' fn i' s' hs (h ++ [(i',s')]) /\
+     own_visit_ghosts (scfg_ret_taint vs C) PG G0 tn0 L (SUC k) G' tn' ==>
+     ?G' tn' h'. frame_history vs C stk PG G' tn' fn i' s' hs h' /\
+        LIST_REL (\(i,u) (e,g,j,t). g = fn /\ j = i /\ t = u)
+          h' (TAKE (SUC (SUC k)) L) /\
+        own_visit_ghosts (scfg_ret_taint vs C) PG G0 tn0 L (SUC k) G' tn'` by metis_tac[] >>
+  qpat_x_assum `(_ /\ s' = _) \/ (_ /\ _ /\ enters_block fn t s')` strip_assume_tac
+  >- (drule_all_then (qx_choose_then `G1` (qx_choose_then `tn1` strip_assume_tac))
+        (cj 1 history_walk_mutual) >>
+      qpat_assum `!G' tn'. frame_history _ _ _ _ G' tn' _ _ _ _ _ /\ _ ==> _`
+        (qspecl_then [`G1`, `tn1`] mp_tac) >>
+      impl_tac >-
+        (conj_tac >- metis_tac[] >>
+         Cases_on `i.inst_opcode = INVOKE` >> fs[]
+         >- (irule (cj 4 own_visit_ghosts_rules) >> metis_tac[]) >>
+         `step_inst_base i s = OK t` by fs[step_inst_non_invoke] >>
+         irule (cj 2 own_visit_ghosts_rules) >> metis_tac[]) >>
+      disch_then ACCEPT_TAC) >>
+  qpat_assum `!G' tn'. frame_history _ _ _ _ G' tn' _ _ _ _ _ /\ _ ==> _`
+    (qspecl_then [`entry_prov fn t G`, `entry_taint_vars fn t tn`] mp_tac) >>
+  impl_tac >-
+    (conj_tac
+     >- (irule (cj 3 frame_history_rules) >> goal_assum (drule_at Any) >>
+         simp[] >> metis_tac[]) >>
+     `i.inst_opcode <> INVOKE` by (strip_tac >> fs[is_terminator_def]) >>
+     `step_inst_base i s = OK t` by fs[step_inst_non_invoke] >>
+     irule (cj 3 own_visit_ghosts_rules) >> metis_tac[]) >>
+  disch_then ACCEPT_TAC
 QED
 
 (* Along one activation: once its first visit is a frame under stk, every
    later one is, over the same suspended histories.  Its ghosts are the chain
    of the visits, with each callee's taints at its return. *)
-(* TEMPORARILY CHEATED - the premise is now the history, not
-   visit_frame, and the conclusion adds the histories and the ghost chain.
-Proof
-  qabbrev_tac `L = frame_visits [] (trace_function fuel C fn s0)` >>
-  strip_tac >>
-  `L <> []` by (Cases_on `L` >> fs[]) >>
-  qpat_x_assum `visit_frame _ _ _ _ _ _ _ _ _ _ _`
-    (fn th => assume_tac th >> strip_assume_tac (REWRITE_RULE [visit_frame_def] th)) >>
-  `MEM fn C.ctx_functions` by
-    metis_tac[frame_history_erasure, ptrSafeRunTheory.frame_reachable_functions_member] >>
-  `wf_function fn /\ first_block_no_phi fn` by
-    (fs[o1_ctx_shape_at_def, o1_fn_shape_at_def, EVERY_MEM] >> metis_tac[]) >>
-  `h = [(i0,u0)]` by
-    (drule frame_history_current_endpoint >> strip_tac >>
-     `LENGTH h = 1` by (Cases_on `L` >> fs[LIST_REL_EL_EQN]) >>
-     Cases_on `h` >> fs[] >> Cases_on `t` >> fs[]) >>
-  drule frame_history_trace_prefix >> simp[] >> strip_tac >>
-  rename1 `fn_entry_state fn entry` >>
-  rename1 `frame_visits [] (trace_function m C fn entry) = pre ++ suf` >>
-  `?e. pre = [(e,fn,i0,u0)]` by
-    (rename1 `pre = [y]` >> PairCases_on `y` >> gvs[]) >>
-  `?e. EL 0 (frame_visits [] (trace_function m C fn entry)) = (e,fn,i0,u0)` by
-    gvs[] >>
-  `frame_visits [] (trace_function m C fn entry) <> []` by fs[] >>
-  `u0 = entry` by
-    (mp_tac (Q.INST [`fuel` |-> `m`, `s` |-> `entry`] trace_no_phi_first_visit) >>
-     simp[] >> strip_tac >>
-     gvs[fn_entry_state_def, venom_state_component_equality]) >>
-  `?e. EL 0 L = (e,fn,i0,u0)` by metis_tac[visit_frame_at_index] >>
-  `L = frame_visits [] (trace_function fuel C fn u0)` by
-    (qpat_x_assum `Abbrev (L = _)` mp_tac >> simp[markerTheory.Abbrev_def] >> strip_tac >>
-     `?lbl i. fn_entry_label fn = SOME lbl /\
-       EL 0 L = (([],1,i.inst_id),fn,i,s0 with <|vs_current_bb := lbl; vs_inst_idx := 0|>)` by
-       metis_tac[trace_no_phi_first_visit] >>
-     `u0 = s0 with <|vs_current_bb := lbl; vs_inst_idx := 0|>` by gvs[] >>
-     `entry = s0 with <|vs_current_bb := lbl; vs_inst_idx := 0|>` by gvs[] >>
-     asm_rewrite_tac[] >> simp[trace_function_def, venom_state_component_equality]) >>
-  `fn_entry_state fn u0` by simp[] >>
-  drule_all le_frame_visits_execution >> strip_tac >>
-  qpat_x_assum `L = frame_visits [] (trace_function fuel C fn u0)` kall_tac >>
-  qpat_x_assum `k < LENGTH L` mp_tac >>
-  Induct_on `k` >- metis_tac[] >> strip_tac >>
-  `k < LENGTH L` by decide_tac >>
-  first_x_assum drule >> strip_tac >>
-  qpat_assum `!j. j < LENGTH L ==> _`
-    (strip_assume_tac o UNDISCH o Q.SPEC `k`) >>
-  rename1 `EL k L = (tag,fn,inst,u)` >>
-  `active_inst fn inst u` by
-    (irule lookup_instruction_active >> simp[get_instruction_def] >> metis_tac[]) >>
-  qpat_x_assum `SUC k < LENGTH L ==> _` (strip_assume_tac o UNDISCH) >>
-  qpat_x_assum `!j. j < LENGTH L ==> _`
-    (strip_assume_tac o UNDISCH o Q.SPEC `SUC k`) >>
-  rename1 `EL (SUC k) L = (tag2,fn,j,v)` >>
-  `active_inst fn j v` by
-    (irule lookup_instruction_active >> simp[get_instruction_def] >> metis_tac[]) >>
-  `?e. EL k L = (e,fn,i,s)` by metis_tac[visit_frame_at_index] >>
-  gvs[] >>
-  metis_tac[visit_frame_next]
-QED
-*)
 Theorem visit_frame_along:
   o1_ctx_shape_at ShapeO2 C /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
   frame_history vs C stk PG G0 tn0 fn i0 u0 hs [(i0,u0)] /\
@@ -357,7 +315,59 @@ Theorem visit_frame_along:
     own_visit_ghosts (scfg_ret_taint vs C) PG G0 tn0
       ^(visits ``fuel:num`` ``C:venom_context`` ``fn:ir_function`` ``s0:venom_state``) k G tn
 Proof
-  cheat
+  qabbrev_tac `L = frame_visits [] (trace_function fuel C fn s0)` >>
+  strip_tac >>
+  `L <> []` by (strip_tac >> fs[]) >>
+  `MEM fn C.ctx_functions` by
+    metis_tac[frame_history_erasure, ptrSafeRunTheory.frame_reachable_functions_member] >>
+  `wf_function fn /\ first_block_no_phi fn` by
+    (fs[o1_ctx_shape_at_def, o1_fn_shape_at_def, EVERY_MEM] >> metis_tac[]) >>
+  drule frame_history_trace_prefix >> simp[] >> strip_tac >>
+  rename1 `fn_entry_state fn entry` >>
+  rename1 `frame_visits [] (trace_function m C fn entry) = pre ++ suf` >>
+  `?tag. pre = [(tag,fn,i0,u0)]` by
+    (Cases_on `pre` >> fs[] >> rename1 `frame_visits [] (trace_function m C fn entry) = v::suf` >>
+     PairCases_on `v` >> fs[]) >>
+  `?tag. EL 0 (frame_visits [] (trace_function m C fn entry)) = (tag,fn,i0,u0)` by
+    gvs[] >>
+  `frame_visits [] (trace_function m C fn entry) <> []` by fs[] >>
+  `u0 = entry` by
+    (mp_tac (Q.INST [`fuel` |-> `m`, `s` |-> `entry`] trace_no_phi_first_visit) >>
+     simp[] >> strip_tac >>
+     gvs[fn_entry_state_def, venom_state_component_equality]) >>
+  `L = frame_visits [] (trace_function fuel C fn u0)` by
+    (qpat_x_assum `Abbrev (L = _)` mp_tac >> simp[markerTheory.Abbrev_def] >> strip_tac >>
+     `?lbl i. fn_entry_label fn = SOME lbl /\
+       EL 0 L = (([],1,i.inst_id),fn,i,s0 with <|vs_current_bb := lbl; vs_inst_idx := 0|>)` by
+       metis_tac[trace_no_phi_first_visit] >>
+     `u0 = s0 with <|vs_current_bb := lbl; vs_inst_idx := 0|>` by gvs[] >>
+     `entry = s0 with <|vs_current_bb := lbl; vs_inst_idx := 0|>` by gvs[] >>
+     asm_rewrite_tac[] >> simp[trace_function_def, venom_state_component_equality]) >>
+  `fn_entry_state fn u0` by simp[] >>
+  drule_all le_frame_visits_execution >> strip_tac >>
+  qpat_x_assum `L = frame_visits [] (trace_function fuel C fn u0)` kall_tac >>
+  qpat_x_assum `k < LENGTH L` mp_tac >>
+  Induct_on `k`
+  >- (strip_tac >> qexistsl [`G0`, `tn0`, `i0`, `u0`, `[(i0,u0)]`] >>
+      simp[TAKE_SUC_BY_TAKE, SNOC_APPEND] >> irule (cj 1 own_visit_ghosts_rules) >> simp[]) >>
+  strip_tac >>
+  `k < LENGTH L` by decide_tac >>
+  first_x_assum drule >> strip_tac >>
+  qpat_assum `!j. j < LENGTH L ==> _`
+    (strip_assume_tac o UNDISCH o Q.SPEC `k`) >>
+  rename1 `EL k L = (current_tag,fn,inst,u)` >>
+  `active_inst fn inst u` by
+    (irule lookup_instruction_active >> simp[get_instruction_def] >> metis_tac[]) >>
+  qpat_x_assum `SUC k < LENGTH L ==> _` (strip_assume_tac o UNDISCH) >>
+  qpat_assum `!j. j < LENGTH L ==> _`
+    (strip_assume_tac o UNDISCH o Q.SPEC `SUC k`) >>
+  rename1 `EL (SUC k) L = (next_tag,fn,j,v)` >>
+  `active_inst fn j v` by
+    (irule lookup_instruction_active >> simp[get_instruction_def] >> metis_tac[]) >>
+  `visit_frame vs C stk PG G tn fn i s k L` by
+    (simp[visit_frame_def] >> metis_tac[]) >>
+  drule_then strip_assume_tac visit_frame_at_index >> fs[] >>
+  metis_tac[visit_frame_next]
 QED
 
 (* Into a callee: the first visit of the callee is a frame whose stack is the
@@ -518,7 +528,7 @@ Proof
   impl_tac >-
     (map_every Q.X_GEN_TAC [`x`, `y`, `z`] >>
      CONV_TAC (DEPTH_CONV BETA_CONV) >>
-     disch_then (CONJUNCTS_THEN ASSUME_TAC) >>
+     disch_then (map_every assume_tac o CONJUNCTS) >>
      MATCH_MP_TAC (Q.INST [`C` |-> `C`, `x` |-> `x`] scfg_history_edge_unique) >>
      PURE_ASM_REWRITE_TAC [] >> simp[]) >>
   simp[]
