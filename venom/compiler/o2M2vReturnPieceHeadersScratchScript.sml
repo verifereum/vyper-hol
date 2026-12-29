@@ -320,7 +320,85 @@ Theorem o2_linked_external_jobs:
     compile_external_jobs jobs st = (x,st') ==>
     lowered_returns_linked (added_insts st st')
 Proof
-  cheat
+  gen_tac >>
+  `!internal LP a b js. shape_mode_extends (K T) static internal LP a b /\
+     EVERY (external_job_shape_mode_ok (K T) static a) js ==>
+     EVERY (external_job_shape_mode_ok (K T) static b) js` by
+    (rpt gen_tac >> strip_tac >>
+     qspec_then `js` mp_tac (Q.INST [`VP` |-> `K T`] external_jobs_shape_stable_mode) >>
+     simp[shape_mode_stable_def] >> metis_tac[]) >>
+  Induct >> rpt gen_tac >> strip_tac >> Cases_on `x`
+  >- gvs[moduleLoweringTheory.compile_external_jobs_def, compileEnvTheory.comp_return_def,
+         added_insts_def, lowered_returns_linked_no_return] >>
+  Cases_on `h`
+  >- (rename1 `compile_external_jobs (ExternalLegacyJob pkg::jobs) st = _` >>
+      fs[external_job_shape_mode_ok_def, moduleLoweringTheory.compile_external_jobs_def] >>
+      Cases_on `compile_external_fn_bodies [pkg] st` >> Cases_on `q` >>
+      rename1 `compile_external_fn_bodies [pkg] st = ((),sc)` >>
+      fs[Once compileEnvTheory.comp_ignore_bind_def, Once comp_bind_pair] >>
+      `shape_state sc /\ shape_mode_extends (K T) static F jump_label_ok st sc` by
+        (qspecl_then [`[pkg]`] mp_tac (Q.INST [`VP` |-> `K T`] compile_external_fn_bodies_shape_mode) >>
+         simp[shape_mode_step_def] >> disch_then drule >> simp[]) >>
+      `EVERY (external_job_shape_mode_ok (K T) static sc) jobs` by metis_tac[] >>
+      `lowered_returns_linked (added_insts st sc) /\ lowered_returns_linked (added_insts sc st')` by
+        (conj_tac >- (qspecl_then [`static`,`[pkg]`,`st`,`()`,`sc`] mp_tac o2_linked_external_fn_bodies >> simp[]) >>
+         metis_tac[]) >>
+      `cs_extends sc st'` by
+        (qspec_then `jobs` mp_tac (Q.INST [`VP` |-> `K T`] compile_external_jobs_shape_mode) >>
+         simp[shape_mode_step_def] >> disch_then drule >> simp[shape_mode_extends_def]) >>
+      fs[shape_mode_extends_def] >> metis_tac[added_insts_append, lowered_returns_linked_append]) >>
+  rename1 `compile_external_jobs (ExternalCommonJob common vars::jobs) st = _` >>
+  `EVERY group_job_label_ok (ExternalCommonJob common vars::jobs)` by
+    (qpat_x_assum `EVERY (external_job_shape_mode_ok _ _ _) _` mp_tac >>
+     simp[EVERY_MEM] >> strip_tac >> conj_tac
+     >- fs[group_job_label_ok_def, external_job_shape_mode_ok_def, external_common_shape_mode_ok_def, jump_label_ok_not_internal] >>
+     rpt strip_tac >> rename1 `MEM job jobs` >>
+     qpat_x_assum `!e. MEM e jobs ==> _` (qspec_then `job` mp_tac) >> simp[] >>
+     Cases_on `job` >> fs[group_job_label_ok_def, external_job_shape_mode_ok_def]
+     >- (PairCases_on `p` >> fs[external_fn_shape_mode_ok_def] >>
+         strip_tac >> irule jump_label_ok_not_internal >> fs[jump_label_ok_def]) >>
+     fs[external_common_shape_mode_ok_def, jump_label_ok_not_internal]) >>
+  mp_tac (Q.INST [`pre` |-> `[]:external_job list`,`common` |-> `common`,`kwvars` |-> `vars`,
+    `post` |-> `jobs`,`sa` |-> `st`,`sb` |-> `st'`] compile_external_common_job_interval) >>
+  fs[CONJUNCT1 moduleLoweringTheory.compile_external_jobs_def, compileEnvTheory.comp_return_def] >> strip_tac >>
+  `shape_state entry /\ shape_mode_extends (K T) static F jump_label_ok st entry` by
+    (qspecl_then [`F`,`jump_label_ok`,`K T`,`common.ec_common_label`] mp_tac
+       (Q.INST [`VP` |-> `K T`] shape_step_new_block_mode) >>
+     fs[external_job_shape_mode_ok_def, external_common_shape_mode_ok_def, jump_label_ok_not_internal,
+        shape_mode_stable_def, shape_mode_step_def] >> disch_then drule >> simp[]) >>
+  `EVERY (external_job_shape_mode_ok (K T) static entry) (ExternalCommonJob common vars::jobs)` by
+    (qpat_x_assum `!internal LP a b js. _`
+       (qspecl_then [`F`,`jump_label_ok`,`st`,`entry`,`ExternalCommonJob common vars::jobs`] mp_tac) >>
+     fs[combinTheory.K_DEF]) >>
+  fs[external_job_shape_mode_ok_def, external_common_shape_mode_ok_def] >>
+  `cenv_shape_mode_ok (K T) static entry (compile_register_kwarg_vars common.ec_env vars) /\
+    (compile_register_kwarg_vars common.ec_env vars).ce_return_pc = NONE` by
+    metis_tac[cenv_static_ok_shape_ok_mode, compile_register_kwarg_vars_shape_mode] >>
+  `shape_state registered /\ shape_mode_extends (K T) static F compiler_label entry registered /\
+    cenv_shape_mode_ok (K T) static registered cenv /\ cenv.ce_return_pc = NONE` by
+    (qspecl_then [`common.ec_pos_args`,`compile_register_kwarg_vars common.ec_env vars`,`4`] mp_tac
+       (Q.INST [`VP` |-> `K T`] compile_register_positional_args_shape_mode) >>
+     simp[shape_mode_step_def] >> disch_then drule >> simp[]) >>
+  `shape_state done /\ shape_mode_extends (K T) static F compiler_label registered done` by
+    (qspecl_then [`cenv`,`common.ec_nonreentrant`,`common.ec_nkey`,`common.ec_transient`,
+       `common.ec_view`,`common.ec_body`,`common.ec_return`] mp_tac
+       (Q.INST [`VP` |-> `K T`] compile_guarded_body_env_shape_mode) >>
+     fs[] >> simp[shape_mode_step_def] >> disch_then drule >> simp[]) >>
+  `EVERY (external_job_shape_mode_ok (K T) static registered) jobs` by metis_tac[] >>
+  `EVERY (external_job_shape_mode_ok (K T) static done) jobs` by metis_tac[] >>
+  `lowered_returns_linked (added_insts entry registered)` by
+    metis_tac[lowered_returns_linked_no_return, o2_positional_args_no_return] >>
+  `lowered_returns_linked (added_insts registered done)` by
+    (qspecl_then [`static`,`cenv`,`common.ec_nonreentrant`,`common.ec_nkey`,`common.ec_transient`,
+       `common.ec_view`,`common.ec_body`,`common.ec_return`,`registered`,`()`,`done`]
+       mp_tac o2_linked_guarded_body >> fs[combinTheory.K_DEF]) >>
+  `lowered_returns_linked (added_insts done st')` by metis_tac[] >>
+  `added_insts st entry = []` by metis_tac[added_insts_new_block] >>
+  `lowered_returns_linked (added_insts st registered) /\ cs_extends st registered` by
+    metis_tac[added_insts_append, APPEND, compileEnvTheory.cs_extends_trans] >>
+  `lowered_returns_linked (added_insts st done) /\ cs_extends st done` by
+    metis_tac[added_insts_append, lowered_returns_linked_append, compileEnvTheory.cs_extends_trans] >>
+  metis_tac[added_insts_append, lowered_returns_linked_append]
 QED
 
 Theorem o2_linked_group_dispatch:
