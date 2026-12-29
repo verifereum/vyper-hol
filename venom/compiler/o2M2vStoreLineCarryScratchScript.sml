@@ -6291,17 +6291,21 @@ QED
 (* A successful origin search supplies a chain of actual source edges.
    Barriers report their own output and visited nodes report no origin. *)
 Theorem m2v_phi_origins_addr[local]:
-  (!dfg V vars.
-     dfg = dfg_build_function fn ==> m2v_addr_member k fn ao root ==>
+  (!i u v. MEM i (fn_insts fn) /\ i.inst_opcode = ASSIGN /\
+     i.inst_operands = [Var u] /\ i.inst_outputs = [v] /\ P u ==> P v) /\
+  (!i u v. MEM i (fn_insts fn) /\ i.inst_opcode = PHI /\
+     MEM (Var u) i.inst_operands /\ i.inst_outputs = [v] /\ P u ==> P v) ==>
+  ((!dfg V vars.
+     dfg = dfg_build_function fn ==> P root ==>
      root IN phiOrigins$get_origins_list dfg V vars ==>
-     ?u. MEM u vars /\ m2v_addr_member k fn ao u) /\
+     ?u. MEM u vars /\ P u) /\
   (!dfg V i.
-     dfg = dfg_build_function fn ==> m2v_addr_member k fn ao root ==>
+     dfg = dfg_build_function fn ==> P root ==>
      !v. MEM i (fn_insts fn) /\ i.inst_outputs = [v] /\
          root IN phiOrigins$get_origins dfg V i ==>
-         m2v_addr_member k fn ao v)
+         P v))
 Proof
-  ho_match_mp_tac phiOriginsTheory.get_origins_ind >> rpt conj_tac
+  strip_tac >> ho_match_mp_tac phiOriginsTheory.get_origins_ind >> rpt conj_tac
   >- simp[phiOriginsTheory.get_origins_set_eqs]
   >- (rpt strip_tac >> gvs[] >>
       qpat_x_assum `root IN _` mp_tac >>
@@ -6317,7 +6321,6 @@ Proof
       IF_CASES_TAC >> simp[] >> strip_tac
       >- gvs[] >>
       qpat_x_assum `_ ==> root IN _ ==> _` mp_tac >> simp[] >> strip_tac >>
-      irule (cj 3 m2v_addr_member_rules) >>
       metis_tac[m2v_phi_var_operand]) >>
   reverse (Cases_on `i.inst_opcode = ASSIGN`) >> simp[]
   >- (strip_tac >> gvs[]) >>
@@ -6328,9 +6331,7 @@ Proof
   `i.inst_operands = [Var u]` by
     fs[phiDefsTheory.assign_var_operand_def, AllCaseEqs()] >>
   Cases_on `phiDefs$dfg_lookup (dfg_build_function fn) u` >> simp[] >>
-  strip_tac >> irule (cj 2 m2v_addr_member_rules)
-  >- (qexistsl_tac [`i`,`u`] >> gvs[]) >>
-  qexistsl_tac [`i`,`u`] >> simp[] >>
+  strip_tac >>
   metis_tac[phiCopyRegionTheory.dfg_build_function_lookup_correct]
 QED
 
@@ -6350,26 +6351,68 @@ Proof
 QED
 
 Theorem m2v_phi_addr_copy[local]:
+  (!i u v. MEM i (fn_insts fn) /\ i.inst_opcode = ASSIGN /\
+     i.inst_operands = [Var u] /\ i.inst_outputs = [v] /\ P u ==> P v) /\
+  (!i u v. MEM i (fn_insts fn) /\ i.inst_opcode = PHI /\
+     MEM (Var u) i.inst_operands /\ i.inst_outputs = [v] /\ P u ==> P v) /\
+  MEM i (fn_insts (phiTransform$transform_function fn)) /\
+  i.inst_opcode = ASSIGN /\ i.inst_operands = [Var u] /\ i.inst_outputs = [v] /\
+  P u ==>
+  P v
+Proof
+  strip_tac >> drule m2v_phi_inst_origin >> strip_tac
+  >- metis_tac[] >>
+  gvs[] >> drule phiOriginsTheory.phi_single_origin_boundary >>
+  simp[phiOriginsTheory.compute_origins_def] >> strip_tac >> gvs[] >>
+  drule_all m2v_phi_origins_addr >> simp[] >>
+  metis_tac[pred_setTheory.IN_SING]
+QED
+
+Theorem m2v_phi_addr_copy_member[local]:
   MEM i (fn_insts (phiTransform$transform_function fn)) /\
   i.inst_opcode = ASSIGN /\ i.inst_operands = [Var u] /\ i.inst_outputs = [v] /\
   m2v_addr_member k fn ao u ==>
   m2v_addr_member k fn ao v
 Proof
-  strip_tac >> drule m2v_phi_inst_origin >> strip_tac
-  >- (irule (cj 2 m2v_addr_member_rules) >> metis_tac[]) >>
-  gvs[] >> drule phiOriginsTheory.phi_single_origin_boundary >>
-  simp[phiOriginsTheory.compute_origins_def] >> strip_tac >> gvs[] >>
-  irule (cj 2 m2v_phi_origins_addr) >> metis_tac[pred_setTheory.IN_SING]
+  strip_tac >> mp_tac (Q.INST [`P` |-> `\u. m2v_addr_member k fn ao u`] m2v_phi_addr_copy) >>
+  simp[] >> metis_tac[cj 2 m2v_addr_member_rules, cj 3 m2v_addr_member_rules]
+QED
+
+Theorem m2v_phi_addr_copy_offset[local]:
+  MEM i (fn_insts (phiTransform$transform_function fn)) /\
+  i.inst_opcode = ASSIGN /\ i.inst_operands = [Var u] /\ i.inst_outputs = [v] /\
+  m2v_addr_at k fn ao u off ==>
+  m2v_addr_at k fn ao v off
+Proof
+  strip_tac >> mp_tac (Q.INST [`P` |-> `\u. m2v_addr_at k fn ao u off`] m2v_phi_addr_copy) >>
+  simp[] >> metis_tac[cj 2 m2v_addr_at_rules, cj 3 m2v_addr_at_rules]
 QED
 
 Theorem m2v_phi_addr_back[local]:
+  (l <= 4 ==> k <= 4) ==>
+  !v off. m2v_addr_at l (phiTransform$transform_function fn) ao v off ==>
+          m2v_addr_at k fn ao v off
+Proof
+  strip_tac >> ho_match_mp_tac m2v_addr_at_ind >> rpt conj_tac >> rpt strip_tac
+  >- simp[m2v_addr_at_rules]
+  >- metis_tac[m2v_phi_addr_copy_offset]
+  >- (drule m2v_phi_inst_origin >> strip_tac >> gvs[] >>
+      irule (cj 3 m2v_addr_at_rules) >> metis_tac[]) >>
+  (drule m2v_phi_inst_origin >> strip_tac >> gvs[is_sccp_foldable_def])
+  >- (irule (cj 4 m2v_addr_at_rules) >> simp[] >> metis_tac[])
+  >- (irule (cj 4 m2v_addr_at_rules) >> simp[] >> metis_tac[])
+  >- (irule (cj 5 m2v_addr_at_rules) >> simp[] >> metis_tac[]) >>
+  irule (cj 6 m2v_addr_at_rules) >> simp[] >> metis_tac[]
+QED
+
+Theorem m2v_phi_addr_back_member[local]:
   (l <= 4 ==> k <= 4) ==>
   !v. m2v_addr_member l (phiTransform$transform_function fn) ao v ==>
       m2v_addr_member k fn ao v
 Proof
   strip_tac >> ho_match_mp_tac m2v_addr_member_ind >> rpt conj_tac
   >- simp[m2v_addr_member_rules]
-  >- metis_tac[m2v_phi_addr_copy]
+  >- metis_tac[m2v_phi_addr_copy_member]
   >- (rpt strip_tac >> drule m2v_phi_inst_origin >> strip_tac >> gvs[] >>
       irule (cj 3 m2v_addr_member_rules) >> metis_tac[]) >>
   rpt strip_tac >> drule m2v_phi_inst_origin >>
@@ -6483,6 +6526,20 @@ Proof
      once_rewrite_tac[GSYM m2v_phi_filter_partition_commutes] >> asm_rewrite_tac[]) >>
   simp[phiTransformTheory.transform_function_def, MEM_MAP, PULL_EXISTS,
        phiTransformTheory.phi_guarded_block_label] >> metis_tac[]
+QED
+
+Theorem m2v_phi_memory_addr_at_back[local]:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
+  MEM out (fn_insts (phiTransform$transform_function fn)) /\
+  MEM out.inst_opcode [ALLOCA;MSTORE;MLOAD;RETURN] ==>
+  MEM out (fn_insts fn) /\
+  (!ao v rest off. out.inst_operands = Var v :: rest /\
+     m2v_addr_at 3 (phiTransform$transform_function fn) ao v off ==>
+     m2v_addr_at 2 fn ao v off)
+Proof
+  strip_tac >> conj_tac
+  >- (mp_tac (Q.INST [`j` |-> `out`] m2v_phi_inst_origin) >> fs[]) >>
+  simp[Q.INST [`l` |-> `3`, `k` |-> `2`] m2v_phi_addr_back]
 QED
 
 (* Equal filtered records give the ordered-ID transport with exact, rather
@@ -7225,7 +7282,7 @@ Proof
   rpt gen_tac >> disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
   `!v. m2v_addr_member 3 (phiTransform$transform_function fn) ao v ==>
        m2v_addr_member 2 fn ao v` by
-    simp[Q.INST [`l` |-> `3`, `k` |-> `2`] m2v_phi_addr_back] >>
+    simp[Q.INST [`l` |-> `3`, `k` |-> `2`] m2v_phi_addr_back_member] >>
   `MEM a (fn_insts fn)` by
     (mp_tac (Q.INST [`j` |-> `a`] m2v_phi_inst_origin) >> simp[]) >>
   qexistsl [`a`,`ao`] >> conj_tac
@@ -7255,6 +7312,24 @@ Proof
   disch_tac >> disj2_tac >> simp[Abbr `out`] >>
   drule_all m2v_phi_walk_add_forward >> simp[]
 QED
+
+Theorem m2v_return_size_line_phi_elim_carry:
+  !fn.
+    wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
+    m2v_return_size_line 2 fn ==>
+    m2v_return_size_line 3 (phiTransform$transform_function fn)
+Proof
+  gen_tac >> strip_tac >> qpat_x_assum `m2v_return_size_line 2 fn` mp_tac >>
+  REWRITE_TAC[m2v_return_size_line_def] >> strip_tac >>
+  rpt gen_tac >> strip_tac >>
+  `MEM a (fn_insts fn)` by
+    (mp_tac (Q.INST [`out` |-> `a`] m2v_phi_memory_addr_at_back) >> simp[]) >>
+  `MEM inst (fn_insts fn) /\ m2v_addr_at 2 fn ao v 0w` by
+    (mp_tac (Q.INST [`out` |-> `inst`] m2v_phi_memory_addr_at_back) >>
+     simp[] >> metis_tac[]) >>
+  metis_tac[]
+QED
+
 
 Theorem m2v_af_two_var_add[local]:
   i.inst_opcode = ADD /\ i.inst_operands = [Var x; Var y] ==>
