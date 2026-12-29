@@ -376,6 +376,11 @@ Inductive m2v_addr_at:
   i.inst_operands = [Var u; Lit c] /\ i.inst_outputs = [v] /\
   m2v_addr_at k fn ao u off ==>
   m2v_addr_at k fn ao v (off - c)
+[~fold:]
+  k <= 4 /\ MEM i (fn_insts fn) /\ is_sccp_foldable i.inst_opcode /\
+  i.inst_opcode <> ADD /\ i.inst_opcode <> SUB /\
+  MEM (Var u) i.inst_operands /\ i.inst_outputs = [v] /\
+  m2v_addr_at k fn ao u off ==> m2v_addr_at k fn ao v off'
 End
 
 (* Every RETURN whose address is ao's at net offset 0 returns at most 32
