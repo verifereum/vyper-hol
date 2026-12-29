@@ -1029,8 +1029,14 @@ Proof
   gen_tac >> BETA_TAC >> irule shape_step_return_mode >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - the definition-order conjunct of shape_base_state
-   or its rule hypothesis breaks this proof; the proof below predates it.
+(* Multi-return INVOKE: every output is a plain variable. *)
+Theorem shape_step_emit_multi_op_mode:
+  !internal LP R opc ops n.
+    shape_mode_stable static R /\ ~MEM opc [GAS; RETPC_PARAM; RET; CALL; STATICCALL] /\
+    (!id outs. lowered_inst_mode_ok static internal (mk_inst id opc ops outs)) ==>
+    shape_mode_step static internal LP (\st. R st /\ EVERY (label_or_plain st) ops)
+      (emit_multi_op opc ops n)
+      (\xs st'. R st' /\ EVERY (plain_operand st') xs)
 Proof
   rpt strip_tac >> REWRITE_TAC [emit_multi_op_def] >>
   qspecl_then [`n`, `internal`, `LP`,
@@ -1039,7 +1045,25 @@ Proof
   impl_tac
   >- (fs[shape_mode_stable_def, EVERY_MEM] >> metis_tac[label_or_plain_mono_mode]) >>
   disch_then (assume_tac o BETA_RULE) >>
-  irule shape_step_bind_mode >> first_assum (irule_at Any) >>
+  irule shape_step_bind_mode >>
+  qexists_tac `\outs st. R st /\ EVERY (label_or_plain st) ops /\
+    EVERY (plain_operand st) (MAP Var outs) /\ def_order_inst_ok (state_insts st) opc ops outs` >>
+  reverse conj_tac
+  >- (simp_tac bool_ss [shape_mode_step_def] >>
+      qx_genl_tac [`st`, `outs`, `mid`] >> strip_tac >>
+      qpat_assum `shape_mode_step _ _ _ _ (fresh_vars n) _`
+        (mp_tac o BETA_RULE o Q.SPECL [`st`, `outs`, `mid`] o REWRITE_RULE [shape_mode_step_def]) >>
+      impl_tac >- asm_rewrite_tac [] >> strip_tac >>
+      asm_rewrite_tac [] >>
+      `state_insts mid = state_insts st` by
+        gvs[fresh_vars_interval, state_insts_def, all_blocks_def] >>
+      asm_rewrite_tac [] >>
+      match_mp_tac def_order_inst_ok_fresh_outputs >> conj_tac >- fs[shape_state_def] >>
+      `outs = GENLIST (\k. STRING #"%" (toString (st.cs_next_var + k))) n`
+        by gvs[fresh_vars_interval] >>
+      asm_rewrite_tac [] >> simp[EVERY_MEM, MEM_GENLIST, PULL_EXISTS] >>
+      qx_gen_tac `k` >> strip_tac >> simp[not_fresh_at_def] >>
+      qexists_tac `st.cs_next_var + k` >> simp[]) >>
   qx_gen_tac `outs` >> BETA_TAC >>
   qspecl_then [`internal`, `LP`,
     `\st. R st /\ EVERY (plain_operand st) (MAP Var outs)`, `opc`, `ops`,
@@ -1054,18 +1078,6 @@ Proof
   reverse conj_tac
   >- (irule shape_step_conseq_mode >> first_assum (irule_at Any) >> simp[]) >>
   gen_tac >> BETA_TAC >> irule shape_step_return_mode >> simp[]
-QED
-*)
-(* Multi-return INVOKE: every output is a plain variable. *)
-Theorem shape_step_emit_multi_op_mode:
-  !internal LP R opc ops n.
-    shape_mode_stable static R /\ ~MEM opc [GAS; RETPC_PARAM; RET; CALL; STATICCALL] /\
-    (!id outs. lowered_inst_mode_ok static internal (mk_inst id opc ops outs)) ==>
-    shape_mode_step static internal LP (\st. R st /\ EVERY (label_or_plain st) ops)
-      (emit_multi_op opc ops n)
-      (\xs st'. R st' /\ EVERY (plain_operand st') xs)
-Proof
-  cheat
 QED
 
 (* GAS feeds only the gas slot of a call. *)
@@ -1107,8 +1119,16 @@ Proof
   gvs[stackPlanTypesTheory.is_label_operand_def]
 QED
 
-(* TEMPORARILY CHEATED - the definition-order conjunct of shape_base_state
-   or its rule hypothesis breaks this proof; the proof below predates it.
+Theorem shape_base_emit_op_call_mode:
+  !internal LP opc g rest st x st'.
+    MEM opc [CALL; STATICCALL; DELEGATECALL] /\
+    (!id outs. lowered_inst_mode_ok static internal (mk_inst id opc (g :: rest) outs)) /\
+    (gas_operand st g \/ plain_operand st g) /\
+    EVERY (plain_operand st) rest /\ shape_base_state st /\
+    shape_fresh_names VP st /\
+    emit_op opc (g :: rest) st = (x, st') ==>
+    shape_mode_extends static internal LP st st' /\ shape_base_state st' /\
+    plain_operand st' x
 Proof
   rpt gen_tac >> strip_tac >>
   drule emit_op_facts >> strip_tac >>
@@ -1127,24 +1147,12 @@ Proof
       ~opaque_out RETPC_PARAM (state_insts st ++ [inst]) x)`
     by (match_mp_tac (Q.SPECL [`st`, `g`, `rest`, `inst`] call_append_ok) >>
         ASM_REWRITE_TAC[]) >>
+  `def_order_inst_ok (state_insts st) opc (g :: rest) [out]` by
+    (match_mp_tac def_order_inst_ok_fresh_outputs >> simp[]) >>
   `shape_mode_extends static internal LP st st' /\ shape_base_state st'`
     by (match_mp_tac (Q.SPECL [`internal`, `LP`, `st`, `st'`, `inst`] shape_base_append_inst_mode) >>
         gs[shape_inst_names_def] >> rpt strip_tac >> res_tac >> gs[]) >>
   gvs[] >> match_mp_tac (Q.SPECL [`st`, `st'`, `inst`] fresh_out_plain) >> gs[]
-QED
-*)
-Theorem shape_base_emit_op_call_mode:
-  !internal LP opc g rest st x st'.
-    MEM opc [CALL; STATICCALL; DELEGATECALL] /\
-    (!id outs. lowered_inst_mode_ok static internal (mk_inst id opc (g :: rest) outs)) /\
-    (gas_operand st g \/ plain_operand st g) /\
-    EVERY (plain_operand st) rest /\ shape_base_state st /\
-    shape_fresh_names VP st /\
-    emit_op opc (g :: rest) st = (x, st') ==>
-    shape_mode_extends static internal LP st st' /\ shape_base_state st' /\
-    plain_operand st' x
-Proof
-  cheat
 QED
 
 Theorem shape_base_emit_inst_mode:
@@ -1171,8 +1179,15 @@ Proof
   gvs[Abbr `st1`, shape_inst_names_def, EVERY_MEM] >> res_tac
 QED
 
-(* TEMPORARILY CHEATED - the definition-order conjunct of shape_base_state
-   or its rule hypothesis breaks this proof; the proof below predates it.
+Theorem shape_base_emit_op_mode:
+  !internal LP opc ops st x st'.
+    shape_base_state st /\ ~MEM opc [GAS; RETPC_PARAM; RET] /\
+    EVERY (label_or_plain st) ops /\
+    (!id outs. lowered_inst_mode_ok static internal (mk_inst id opc ops outs)) /\
+    shape_fresh_names VP st /\
+    emit_op opc ops st = (x, st') ==>
+    shape_mode_extends static internal LP st st' /\ shape_base_state st' /\
+    plain_operand st' x
 Proof
   rpt gen_tac >> strip_tac >>
   drule emit_op_facts >> strip_tac >>
@@ -1184,23 +1199,12 @@ Proof
   `inst.inst_opcode <> GAS /\ inst.inst_opcode <> RETPC_PARAM` by gvs[] >>
   `EVERY (label_or_plain st) inst.inst_operands` by gvs[] >>
   drule_all plain_append_ok >> strip_tac >>
+  `def_order_inst_ok (state_insts st) opc ops [out]` by
+    (match_mp_tac def_order_inst_ok_fresh_outputs >> simp[]) >>
   `shape_mode_extends static internal LP st st' /\ shape_base_state st'`
     by (match_mp_tac (Q.SPECL [`internal`, `LP`, `st`, `st'`, `inst`] shape_base_append_inst_mode) >>
         gs[shape_inst_names_def]) >>
   gvs[] >> match_mp_tac (Q.SPECL [`st`, `st'`, `inst`] fresh_out_plain) >> gs[]
-QED
-*)
-Theorem shape_base_emit_op_mode:
-  !internal LP opc ops st x st'.
-    shape_base_state st /\ ~MEM opc [GAS; RETPC_PARAM; RET] /\
-    EVERY (label_or_plain st) ops /\
-    (!id outs. lowered_inst_mode_ok static internal (mk_inst id opc ops outs)) /\
-    shape_fresh_names VP st /\
-    emit_op opc ops st = (x, st') ==>
-    shape_mode_extends static internal LP st st' /\ shape_base_state st' /\
-    plain_operand st' x
-Proof
-  cheat
 QED
 
 Theorem shape_base_new_block_mode:
