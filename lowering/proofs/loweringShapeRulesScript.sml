@@ -529,7 +529,7 @@ Proof
   irule fn_entry_insts_last_update >> goal_assum (drule_at Any) >> simp[]
 QED
 
-Theorem def_order_ok_snoc[local]:
+Theorem def_order_ok_snoc:
   def_order_ok insts /\
   def_order_inst_ok insts inst.inst_opcode inst.inst_operands inst.inst_outputs ==>
   def_order_ok (insts ++ [inst])
