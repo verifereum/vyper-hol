@@ -702,3 +702,33 @@ Proof
         (Cases_on `ps` >> fs[internal_fn_descriptors_map] >> PairCases_on `h` >> fs[]) >>
       fs[EVERY_MEM, MEM_MAP] >> metis_tac[]
 QED
+
+Theorem o2_lowered_fn_returns_linked:
+  !deploy layouts target mods art exps rp rbc unit fn.
+    check_contract deploy layouts target mods = SOME art /\
+    exports_ok layouts target mods exps /\
+    (if deploy then lower_vyper_deploy_unit_mods mods exps rp rbc
+     else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit /\
+    MEM fn unit.cu_context.ctx_functions ==>
+    lowered_returns_linked (fn_insts fn)
+Proof
+  rpt gen_tac >> strip_tac >>
+  `(deploy ==> ?exts ints fb cf ctors.
+       classify_functions_unit mods exps = (exts,ints,fb,SOME cf,ctors)) ==>
+     lowered_returns_linked (fn_insts fn)` by
+    (strip_tac >> rw[lowered_returns_linked_def] >>
+     drule_all o2_lowered_return_interval >> strip_tac >>
+     qpat_x_assum `lowered_returns_linked _` (mp_tac o REWRITE_RULE [lowered_returns_linked_def]) >>
+     disch_then (qspecl_then [`inst`,`v`,`rest`] mp_tac) >> simp[] >> strip_tac >>
+     qexists_tac `d` >> simp[] >> metis_tac[added_insts_function_member]) >>
+  Cases_on `deploy` >> fs[] >>
+  Cases_on `classify_functions_unit mods exps` >> PairCases_on `r` >>
+  Cases_on `r2` >> fs[] >>
+  drule_all lower_vyper_deploy_unit_no_ctor_shape_mods >>
+  simp[empty_deploy_reservation_preserves_functions] >> strip_tac >>
+  fs[empty_deploy_reservation_preserves_functions, mk_venom_context_def, mk_raw_function_def,
+     fn_insts_def, fn_insts_blocks_def, lowered_returns_linked_def, mk_inst_def] >>
+  rpt strip_tac >> gvs[] >>
+  qexists_tac `mk_inst 0 ALLOCA [Lit (n2w (LENGTH rbc + imm_len_mods mods))] ["%0"]` >>
+  simp[mk_inst_def]
+QED
