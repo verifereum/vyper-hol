@@ -81,34 +81,6 @@ Proof
   simp[] >> metis_tac[]
 QED
 
-Theorem navigation_instruction_origin_mode:
-  !retaint.
-    sb.cs_current_bb = sa.cs_current_bb /\
-    sb.cs_current_insts = sa.cs_current_insts ++ [i] /\
-    fn_has_code sa sb func /\ ~s.vs_halted /\
-    s.vs_current_bb = sa.cs_current_bb /\
-    s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-    i.inst_opcode <> INVOKE /\ i.inst_opcode <> GAS /\
-    ~is_terminator i.inst_opcode /\
-    inst_mem_below_frontier i s /\ inst_dload_in_section i s /\
-    (ctx_has_dalloca ctx ==>
-      dalloca_no_wrap i s /\
-      (LENGTH s.vs_call_ctx.cc_calldata < 2 ** 64 ==> dalloca_size_bound i s)) /\
-    ptr_inst_ok D lower 0 ctx func G tn i s /\
-    step_inst_base i s = OK t ==>
-    gas_origin_ptr_path retaint (D,lower,explicit,ctx,func,PG) (s,G,tn) []
-      (OK (t with vs_inst_idx := SUC s.vs_inst_idx),
-       step_prov PG G i t, mode_step_taint retaint i s t tn)
-Proof
-  gen_tac >> strip_tac >>
-  `?bb. lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
-    get_instruction bb s.vs_inst_idx = SOME i` by
-    (drule_all fn_has_code_same_block >> strip_tac >>
-     qexists_tac `bb` >> simp[] >>
-     first_x_assum (qspec_then `0` mp_tac) >> simp[]) >>
-  irule straight_line_step_origin_mode >> simp[] >> metis_tac[]
-QED
-
 Theorem unwrap_alloc_origin_path_mode:
   !retaint.
     compile_alloc_buffer nb sm = (buf,mid) /\ fn_has_code sm mid func /\
@@ -315,7 +287,7 @@ Proof
      `LENGTH sb.cs_current_insts = SUC s.vs_inst_idx` by simp[] >>
      `LENGTH sa.cs_current_insts + 1 = SUC s.vs_inst_idx` by simp[ADD1] >>
      pop_assum (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
-     irule (Q.SPEC `T` navigation_instruction_origin_mode) >>
+     irule (Q.INST [`retaint` |-> `T`] navigation_instruction_origin_mode) >>
      simp[mk_inst_def, is_terminator_def, inst_dload_in_section_def] >>
      conj_tac >- (irule below_frontier_no_ranges >> simp[mk_inst_def]) >>
      conj_tac >- (qexistsl_tac [`sa`,`sb`] >> simp[mk_inst_def]) >>
@@ -508,7 +480,7 @@ Proof
             step_prov PG HG ins (mstore p 0w v1),
             mode_step_taint T ins v1 (mstore p 0w v1) u)` suffices_by
            simp[Abbr `v1`, mstore_def, ADD1] >>
-         irule (Q.SPEC `T` navigation_instruction_origin_mode) >>
+         irule (Q.INST [`retaint` |-> `T`] navigation_instruction_origin_mode) >>
          simp[Abbr `ins`, Abbr `v1`, mk_inst_def, is_terminator_def,
            inst_dload_in_section_def] >>
          conj_tac >- (simp[GSYM mk_inst_def, below_frontier_MSTORE,
@@ -958,7 +930,7 @@ Proof
     (irule unwrap_alloc_ptr_check >> metis_tac[]) >>
   mp_tac (Q.INST [`sa` |-> `sb`, `sb` |-> `mid`, `t` |-> `u`,
     `lower` |-> `lo`, `i` |-> `mk_inst sb.cs_next_id ALLOCA [Lit (n2w nb)] [root]`]
-    (Q.SPEC `retaint` navigation_instruction_origin_mode)) >>
+    navigation_instruction_origin_mode) >>
   simp[mk_inst_def, is_terminator_def, memSafeRunTheory.inst_dload_in_section_def,
     inst_mem_below_frontier_def, contextCodegenRelTheory.source_memory_read_ranges_def,
     source_memory_write_ranges_def]
@@ -1087,7 +1059,7 @@ Proof
         comp_ignore_bind_def, comp_return_def, emit_def] >>
   mp_tac (Q.INST [`i` |-> `mk_inst sa.cs_next_id opc args [out]`,
     `t` |-> `update_var out w s`, `lower` |-> `lo`]
-    (Q.SPEC `retaint` navigation_instruction_origin_mode)) >>
+    navigation_instruction_origin_mode) >>
   gvs[mk_inst_def, ADD1]
 QED
 
@@ -1411,8 +1383,8 @@ Proof
   qabbrev_tac `qf = mode_step_taint retaint ci z cu qa` >>
   `!D. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (z,Ga,qa) [] (OK q,Gf,qf)` by
     (gen_tac >> simp[Abbr `qf`, IgnAsm `q = u with vs_inst_idx := _`] >>
-     qspecl_then [`retaint`] (mp_tac o Q.INST [`sa` |-> `sc`, `s` |-> `z`, `G` |-> `Ga`,
-       `tn` |-> `qa`, `i` |-> `ci`, `t` |-> `cu`, `lower` |-> `lo`]) navigation_instruction_origin_mode >>
+     mp_tac (Q.INST [`sa` |-> `sc`, `s` |-> `z`, `G` |-> `Ga`,
+       `tn` |-> `qa`, `i` |-> `ci`, `t` |-> `cu`, `lower` |-> `lo`] navigation_instruction_origin_mode) >>
      drule emit_void_same_blocks >>
      gvs[Abbr `ci`, mk_inst_def, is_terminator_def, same_blocks_def, dalloca_no_wrap_non_dalloca]) >>
   qexistsl_tac [`u`, `q`, `Gf`, `qf`, `dst`, `dw`, `z`, `Ga`, `qa`, `sc`, `buf`, `r`] >>
