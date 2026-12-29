@@ -230,7 +230,7 @@ Theorem def_order_inst_ok_vacuous[simp]:
   def_order_inst_ok pre opc ops [] /\
   ((!u. ~MEM (Var u) ops) ==> def_order_inst_ok pre opc ops outs)
 Proof
-  cheat
+  simp[def_order_inst_ok_def]
 QED
 
 Definition shape_base_state_def:

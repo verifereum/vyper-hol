@@ -1031,11 +1031,15 @@ Resume compile_word_copy_loop_shape_mode[increment]:
   qexistsl [`compiler_label`, `\st. plain_operand st (Var counter)`, `\x st. T`] >>
   conj_tac >- simp[] >> conj_tac >- simp[] >> conj_tac >- simp[] >>
   irule shape_step_bind_mode >>
-  qexists_tac `\v st. plain_operand st (Var counter) /\ plain_operand st v` >>
+  qexists_tac `\v st. plain_operand st (Var counter) /\ plain_operand st v /\
+    ?out inst. v = Var out /\ MEM inst (state_insts st) /\
+      inst.inst_opcode = ADD /\ inst.inst_operands = [Var counter; Lit 1w] /\
+      inst.inst_outputs = [out]` >>
   conj_tac
   >- (qx_gen_tac `new_ctr` >> BETA_TAC >> suspend "counter_assign") >>
-  ho_match_mp_tac shape_step_emit_op_guarded_mode >>
-  conj_tac >- (simp[shape_mode_stable_def] >> metis_tac[plain_operand_mono_mode]) >>
+  irule shape_step_conseq_mode >> irule_at Any shape_step_emit_op_with_inst_mode >>
+  qexists_tac `\st. plain_operand st (Var counter)` >>
+  qexists_tac `compiler_label` >> simp[stmt_shape_stable_plain_mode] >>
   simp[lowered_inst_mode_ok_def, raw_opcode_ok_def,
        inst_shape_ok_def, inst_jump_labels_ok_def, mk_inst_def,
        is_read0_opcode_def, label_positions_ok_def, operand_case_not_label, is_terminator_def,
@@ -1048,14 +1052,18 @@ Resume compile_word_copy_loop_shape_mode[counter_assign]:
   qexists_tac `\u st. plain_operand st (Var counter) /\ plain_operand st new_ctr` >>
   conj_tac
   >- (gen_tac >> BETA_TAC >> suspend "back_edge") >>
-  cheat (* TEMPORARILY CHEATED - needs def_order_inst_ok of this write; it was:
-  ho_match_mp_tac shape_step_emit_inst_guarded_mode >>
-  conj_tac >- (simp[shape_mode_stable_def] >> metis_tac[plain_operand_mono_mode]) >>
-  simp[lowered_inst_mode_ok_def, raw_opcode_ok_def,
-       inst_shape_ok_def, inst_jump_labels_ok_def, mk_inst_def,
-       is_read0_opcode_def, label_positions_ok_def, operand_case_not_label, is_terminator_def,
-       is_param_opcode_def, label_or_plain_def, plain_operand_def,
-       stackPlanTypesTheory.is_label_operand_def] *)
+  simp[shape_mode_step_def] >> rpt gen_tac >> strip_tac >>
+  mp_tac (Q.SPECL [`internal`, `compiler_label`,
+    `\s. plain_operand s (Var counter) /\ plain_operand s new_ctr`,
+    `ASSIGN`, `[new_ctr]`, `[counter]`] shape_step_emit_inst_mode) >>
+  impl_tac
+  >- (conj_tac >- simp[shape_stable_conj_mode, stmt_shape_stable_plain_mode] >>
+      stmt_shape_emit_simp >> fs[plain_operand_def]) >>
+  simp[shape_mode_step_def] >>
+  disch_then (qspecl_then [`st`, `st'`] mp_tac) >>
+  simp[label_or_plain_def] >>
+  disch_then irule >> gvs[def_order_inst_ok_def] >>
+  disj2_tac >> qexists_tac `inst` >> simp[]
 QED
 
 Resume compile_word_copy_loop_shape_mode[back_edge]:
@@ -13735,6 +13743,26 @@ Proof
   pairarg_tac >> gvs[]
 QED
 
+Theorem shape_step_fresh_var_no_operand_mode[local]:
+  shape_mode_stable static R ==>
+  shape_mode_step static internal LP R fresh_var
+    (\x st. R st /\ plain_operand st (Var x) /\
+       EVERY (\i. ~MEM (Var x) i.inst_operands) (state_insts st))
+Proof
+  rw[shape_mode_step_def] >>
+  mp_tac (Q.SPECL [`internal`, `LP`, `R`] shape_step_fresh_var_mode) >>
+  simp[shape_mode_step_def] >>
+  disch_then (qspecl_then [`st`, `x`, `st'`] mp_tac) >> simp[] >>
+  strip_tac >>
+  `state_insts st' = state_insts st`
+    by gvs[fresh_var_def, state_insts_def, all_blocks_def] >>
+  `~not_fresh_at st x` by
+    (gvs[fresh_var_def] >>
+     mp_tac (Q.SPECL [`st`, `st with cs_next_var := st.cs_next_var + 1`]
+       fresh_output_props) >> simp[]) >>
+  fs[shape_state_def, shape_base_state_def, EVERY_MEM] >> metis_tac[]
+QED
+
 Theorem range_loop_prefix_shape:
   ~supported_expr_exists (expr_shape_root_mode static) start_e /\
   ~supported_expr_exists (expr_shape_root_mode static) end_e ==>
@@ -13785,22 +13813,25 @@ Resume range_loop_prefix_shape[labels]:
     (ho_match_mp_tac stmt_shape_jmp_mode >> simp[SF ETA_ss]) >>
   stmt_sequence `\u st. live st`
     (ho_match_mp_tac stmt_shape_new_block_mode >> simp[SF ETA_ss]) >>
-  stmt_bind `\n st. live st /\ plain_operand st (Var n)` `counter_var`
-    (ho_match_mp_tac shape_step_fresh_var_mode >> simp[SF ETA_ss]) >>
+  stmt_bind `\n st. live st /\ plain_operand st (Var n) /\
+      EVERY (\i. ~MEM (Var n) i.inst_operands) (state_insts st)` `counter_var`
+    (ho_match_mp_tac shape_step_fresh_var_no_operand_mode >> simp[SF ETA_ss]) >>
   suspend "counter"
 QED
 Resume range_loop_prefix_shape[counter]:
   qabbrev_tac `ctr_live = \st. live st /\ plain_operand st (Var counter_var)` >>
   `shape_mode_stable static ctr_live` by
     simp[Abbr `ctr_live`, shape_stable_conj_mode, stmt_shape_stable_plain_mode] >>
-  stmt_sequence `\u st. ctr_live st`
-    cheat (* TEMPORARILY CHEATED - needs def_order_inst_ok of this write; it was:
-    (ho_match_mp_tac stmt_shape_emit_inst_mode >>
-     simp[Abbr `ctr_live`, Abbr `live`, shape_stable_conj_mode,
-       cenv_shape_ok_stable_mode, stmt_shape_stable_plain_mode, label_or_plain_def] >>
-     stmt_shape_emit_simp >>
-     simp[plain_operand_def, stackPlanTypesTheory.is_label_operand_def,
-       operand_case_not_label]) *) >>
+  irule shape_step_ignore_bind_mode >> qexists_tac `\u st. ctr_live st` >>
+  reverse conj_tac
+  >- (simp[shape_mode_step_def] >> rpt gen_tac >> strip_tac >>
+     mp_tac (Q.SPECL [`internal`, `compiler_label`, `ctr_live`, `ASSIGN`,
+       `[start_op]`, `[counter_var]`] shape_step_emit_inst_mode) >>
+     impl_tac >- (stmt_shape_emit_simp >> fs[Abbr `live`, plain_operand_def]) >>
+     simp[shape_mode_step_def] >>
+     disch_then (qspecl_then [`st`, `st'`] mp_tac) >>
+     fs[Abbr `ctr_live`, Abbr `live`, label_or_plain_def, def_order_inst_ok_def]) >>
+  gen_tac >> BETA_TAC >>
   stmt_sequence `\u st. ctr_live st` (suspend "checks") >>
   stmt_bind `\v st. plain_operand st v /\ ctr_live st` `end_val`
     (ho_match_mp_tac stmt_shape_frame_mode >>
