@@ -188,7 +188,19 @@ Theorem o2_entry_point_kwargs_no_return:
       common.ec_common_label st = (x,st') ==>
     EVERY (\i. i.inst_opcode <> RETURN) (added_insts st st')
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >> fs[moduleLoweringTheory.compile_entry_point_kwargs_def] >>
+  Cases_on `compile_init_kwargs common.ec_env vars offset k (Lit 0w) st` >> Cases_on `q` >>
+  rename1 `compile_init_kwargs common.ec_env vars offset k (Lit 0w) st = ((),mid)` >>
+  fs[compileEnvTheory.comp_ignore_bind_def, comp_bind_pair] >>
+  `cenv_shape_mode_ok (K T) static st common.ec_env` by
+    fs[external_common_shape_mode_ok_def, cenv_static_ok_shape_ok_mode] >>
+  `cs_extends st mid` by
+    (drule (REWRITE_RULE [shape_mode_step_def] (Q.INST [`VP` |-> `K T`] compile_init_kwargs_shape_mode)) >>
+     disch_then (qspec_then `static` mp_tac) >> fs[combinTheory.K_DEF,shape_mode_extends_def]) >>
+  `EVERY (\i. i.inst_opcode <> RETURN) (added_insts st mid)` by metis_tac[o2_init_kwargs_no_return] >>
+  drule added_insts_emit_inst >> simp[mk_inst_def] >> strip_tac >>
+  `cs_extends mid st'` by metis_tac[cs_extends_emit_inst] >>
+  mp_tac (Q.INST [`a` |-> `st`, `b` |-> `mid`, `c` |-> `st'`] added_insts_append) >> fs[]
 QED
 
 Theorem o2_selector_case_own_no_return:
@@ -305,7 +317,14 @@ Theorem o2_linked_selector_case:
     compile_selector_case method_id sel lbl body st = (x,st') ==>
     lowered_returns_linked (added_insts st st')
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  drule_all o2_selector_case_own_no_return >> strip_tac >>
+  `lowered_returns_linked (added_insts s s')` by metis_tac[] >>
+  rw[lowered_returns_linked_def] >>
+  qpat_x_assum `lowered_returns_linked _` (mp_tac o REWRITE_RULE [lowered_returns_linked_def]) >>
+  disch_then (qspecl_then [`inst`,`v`,`rest`] mp_tac) >>
+  simp[] >> strip_tac >>
+  qexists_tac `d` >> simp[] >> metis_tac[]
 QED
 
 Theorem o2_linked_external_fn_bodies:
