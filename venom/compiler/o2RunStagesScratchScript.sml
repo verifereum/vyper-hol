@@ -12265,7 +12265,7 @@ Proof
      gvs[o2_fn_row_djmp_inv_def, o2_fn_row_def, MEM, wf_ssa_def]) >>
   qabbrev_tac `g = af_transform_function fn` >>
   `wf_function g /\ fn_labels g = fn_labels fn` by
-    (simp[Abbr `g`, affineFoldingCorrectnessTheory.af_preserves_wf_function] >>
+    (simp[Abbr `g`, affineFoldingProofsTheory.af_preserves_wf_function] >>
      simp[af_transform_function_def, fn_labels_def, MAP_MAP_o, combinTheory.o_DEF,
           af_transform_block_label, MAP_EQ_f]) >>
   `position_alignment (af_window_rewrite fn) (\D i. F) (\l n. n) {} fn g` by

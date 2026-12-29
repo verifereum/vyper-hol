@@ -1,6 +1,6 @@
 Theory affineFoldingCorrectness
 Ancestors
-  affineFoldingProofs affineFoldingBoundary ssaBoundaryState ssaAvailablePred
+  affineFoldingProofs affineFoldingWfSsa affineFoldingBoundary ssaBoundaryState ssaAvailablePred
   o1PassLift venomExecProofs list finite_map
   venomWf
   passSimulationProps
@@ -9,123 +9,10 @@ Ancestors
   venomInst
   execEquivProps passSharedDefs passSharedProps stateEquivProps venomExecProps venomExecSemantics venomInstProps venomState
   passTransform
+  indexedLists
 
 Libs
   BasicProvers
-
-(* ===== Structural properties of af_rewrite_inst ===== *)
-
-Theorem af_rewrite_inst_preserves_id[local]:
-  !dfg vi inst result.
-    af_rewrite_inst dfg vi inst = SOME result ==>
-    result.inst_id = inst.inst_id
-Proof
-  rw[af_rewrite_inst_def] >>
-  gvs[AllCaseEqs()]
-QED
-
-Theorem af_rewrite_inst_preserves_outputs[local]:
-  !dfg vi inst result.
-    af_rewrite_inst dfg vi inst = SOME result ==>
-    result.inst_outputs = inst.inst_outputs
-Proof
-  rw[af_rewrite_inst_def] >>
-  gvs[AllCaseEqs()]
-QED
-
-Theorem af_rewrite_inst_not_terminator[local]:
-  !dfg vi inst result.
-    af_rewrite_inst dfg vi inst = SOME result ==>
-    ~is_terminator result.inst_opcode
-Proof
-  rw[af_rewrite_inst_def] >>
-  gvs[AllCaseEqs(), is_terminator_def]
-QED
-
-(* ===== Per-instruction structural properties ===== *)
-
-Theorem af_transform_inst_id:
-  !dfg vi inst.
-    (af_transform_inst dfg vi inst).inst_id = inst.inst_id
-Proof
-  rw[af_transform_inst_def] >>
-  EVERY_CASE_TAC >> rw[] >>
-  imp_res_tac af_rewrite_inst_preserves_id >> rw[]
-QED
-
-Theorem af_transform_inst_outputs:
-  !dfg vi inst.
-    (af_transform_inst dfg vi inst).inst_outputs = inst.inst_outputs
-Proof
-  rw[af_transform_inst_def] >>
-  EVERY_CASE_TAC >> rw[] >>
-  imp_res_tac af_rewrite_inst_preserves_outputs >> rw[]
-QED
-
-Theorem af_transform_inst_terminator[local]:
-  !dfg vi inst.
-    is_terminator inst.inst_opcode ==>
-    af_transform_inst dfg vi inst = inst
-Proof
-  rw[af_transform_inst_def] >>
-  Cases_on `inst.inst_outputs = []` >> simp[] >>
-  Cases_on `inst.inst_opcode` >> fs[is_terminator_def] >>
-  simp[af_rewrite_inst_def]
-QED
-
-Theorem af_transform_inst_not_terminator[local]:
-  !dfg vi inst.
-    ~is_terminator inst.inst_opcode ==>
-    ~is_terminator (af_transform_inst dfg vi inst).inst_opcode
-Proof
-  rw[af_transform_inst_def] >>
-  EVERY_CASE_TAC >> rw[] >>
-  imp_res_tac af_rewrite_inst_not_terminator >> rw[]
-QED
-
-Theorem af_transform_inst_phi[local]:
-  !dfg vi inst.
-    inst.inst_opcode = PHI ==>
-    (af_transform_inst dfg vi inst).inst_opcode = PHI
-Proof
-  rw[af_transform_inst_def]
-QED
-
-(* ===== Transform equals function_map_transform ===== *)
-
-Theorem af_transform_eq_fmt[local]:
-  !dfg vi fn.
-    fn with fn_blocks :=
-      MAP (af_transform_block dfg vi) fn.fn_blocks =
-    function_map_transform
-      (block_map_transform (af_transform_inst dfg vi)) fn
-Proof
-  rw[function_map_transform_def, block_map_transform_def,
-     af_transform_block_def, ir_function_component_equality,
-     listTheory.MAP_EQ_f]
-QED
-
-(* ===== Obligations ===== *)
-
-Theorem af_preserves_ssa_form:
-  !fn. wf_function fn /\ ssa_form fn ==> ssa_form (af_transform_function fn)
-Proof
-  rw[af_transform_function_def] >>
-  ONCE_REWRITE_TAC[af_transform_eq_fmt] >>
-  irule map_transform_preserves_ssa >>
-  rw[af_transform_inst_id, af_transform_inst_outputs]
-QED
-
-Theorem af_preserves_wf_function:
-  !fn. wf_function fn ==> wf_function (af_transform_function fn)
-Proof
-  rw[af_transform_function_def] >>
-  ONCE_REWRITE_TAC[af_transform_eq_fmt] >>
-  irule map_transform_preserves_wf >>
-  rw[af_transform_inst_id, af_transform_inst_terminator,
-     af_transform_inst_not_terminator,
-     af_transform_inst_phi, af_transform_inst_not_phi]
-QED
 
 Theorem af_rewrite_step_at_boundary:
   wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\
@@ -133,7 +20,8 @@ Theorem af_rewrite_step_at_boundary:
   get_instruction bb s.vs_inst_idx = SOME inst /\
   boundary_state fn
     (\v s. !vi. ALOOKUP (af_compute_fn_var_info fn) v = SOME vi ==> vi_sound vi v s) s /\
-  af_rewrite_inst (dfg_build_function fn) (af_compute_fn_var_info fn) inst = SOME result ==>
+  af_rewrite_inst dfg (af_compute_fn_var_info fn) inst = SOME result /\
+  (!v. MEM (Var v) result.inst_operands ==> def_available_at fn bb (SOME inst) v) ==>
   step_inst fuel ctx result s = step_inst fuel ctx inst s
 Proof
   strip_tac >>
@@ -144,9 +32,6 @@ Proof
     by gvs[get_instruction_def, AllCaseEqs()] >>
   `MEM inst bb.bb_instructions` by metis_tac[EL_MEM] >>
   drule af_rewrite_inst_cases >> strip_tac >>
-  `!v. MEM (Var v) result.inst_operands ==>
-       def_available_at fn bb (SOME inst) v`
-    by metis_tac[af_rewrite_operands_available] >>
   `boundary_pred fn bb s.vs_inst_idx
      (\v. IS_SOME (lookup_var v s) /\
         !vi. ALOOKUP (af_compute_fn_var_info fn) v = SOME vi ==> vi_sound vi v s)`

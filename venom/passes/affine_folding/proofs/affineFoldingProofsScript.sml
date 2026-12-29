@@ -13,7 +13,7 @@ Ancestors
   venomFnInstsProofs instIdxIndep affineFoldingDefs execEquivProps passSimulationDefs passSimulationProps
   passSharedDefs passSharedProps stateEquivProps venomExecProps
   venomExecSemantics venomInst venomInstProps venomState
-  passTransform list indexedLists
+  passTransform list indexedLists venomWf mmWfProofs[qualified,ignore_grammar]
 Libs
   BasicProvers
 
@@ -494,6 +494,174 @@ Proof
   rw[af_transform_inst_def] >>
   Cases_on `af_rewrite_inst dfg vi inst` >> gvs[] >>
   drule af_rewrite_inst_not_phi >> simp[]
+QED
+
+(* ===== Structural properties of af_rewrite_inst ===== *)
+
+Theorem af_rewrite_inst_preserves_id[local]:
+  !dfg vi inst result.
+    af_rewrite_inst dfg vi inst = SOME result ==>
+    result.inst_id = inst.inst_id
+Proof
+  rw[af_rewrite_inst_def] >>
+  gvs[AllCaseEqs()]
+QED
+
+Theorem af_rewrite_inst_preserves_outputs[local]:
+  !dfg vi inst result.
+    af_rewrite_inst dfg vi inst = SOME result ==>
+    result.inst_outputs = inst.inst_outputs
+Proof
+  rw[af_rewrite_inst_def] >>
+  gvs[AllCaseEqs()]
+QED
+
+Theorem af_rewrite_inst_not_terminator[local]:
+  !dfg vi inst result.
+    af_rewrite_inst dfg vi inst = SOME result ==>
+    ~is_terminator result.inst_opcode
+Proof
+  rw[af_rewrite_inst_def] >>
+  gvs[AllCaseEqs(), is_terminator_def]
+QED
+
+(* ===== Per-instruction structural properties ===== *)
+
+Theorem af_transform_inst_id:
+  !dfg vi inst.
+    (af_transform_inst dfg vi inst).inst_id = inst.inst_id
+Proof
+  rw[af_transform_inst_def] >>
+  EVERY_CASE_TAC >> rw[] >>
+  imp_res_tac af_rewrite_inst_preserves_id >> rw[]
+QED
+
+Theorem af_transform_inst_outputs:
+  !dfg vi inst.
+    (af_transform_inst dfg vi inst).inst_outputs = inst.inst_outputs
+Proof
+  rw[af_transform_inst_def] >>
+  EVERY_CASE_TAC >> rw[] >>
+  imp_res_tac af_rewrite_inst_preserves_outputs >> rw[]
+QED
+
+Theorem af_transform_inst_terminator_identity[local]:
+  !dfg vi inst.
+    is_terminator inst.inst_opcode ==>
+    af_transform_inst dfg vi inst = inst
+Proof
+  rw[af_transform_inst_def] >>
+  Cases_on `inst.inst_outputs = []` >> simp[] >>
+  Cases_on `inst.inst_opcode` >> fs[is_terminator_def] >>
+  simp[af_rewrite_inst_def]
+QED
+
+Theorem af_transform_inst_not_terminator[local]:
+  !dfg vi inst.
+    ~is_terminator inst.inst_opcode ==>
+    ~is_terminator (af_transform_inst dfg vi inst).inst_opcode
+Proof
+  rw[af_transform_inst_def] >>
+  EVERY_CASE_TAC >> rw[] >>
+  imp_res_tac af_rewrite_inst_not_terminator >> rw[]
+QED
+
+Theorem af_transform_inst_phi[local]:
+  !dfg vi inst.
+    inst.inst_opcode = PHI ==>
+    (af_transform_inst dfg vi inst).inst_opcode = PHI
+Proof
+  rw[af_transform_inst_def]
+QED
+
+(* ===== Obligations ===== *)
+
+Theorem af_preserves_ssa_form:
+  !fn. wf_function fn /\ ssa_form fn ==> ssa_form (af_transform_function fn)
+Proof
+  rpt strip_tac >>
+  irule (Q.SPEC `ssa_form` af_transform_function_preserves) >>
+  simp[] >> rpt strip_tac >>
+  `b < LENGTH cur.fn_blocks /\ i < LENGTH (EL b cur.fn_blocks).bb_instructions` by
+    (qpat_x_assum `MAP (\bb. (bb.bb_label, LENGTH bb.bb_instructions)) cur.fn_blocks = _`
+       (mp_tac o Q.AP_TERM `\xs. (LENGTH xs, SND (EL b xs))`) >>
+     simp[] >> strip_tac >>
+     `b < LENGTH cur.fn_blocks` by metis_tac[] >>
+     qpat_x_assum `SND _ = SND _` mp_tac >> simp[EL_MAP]) >>
+  qpat_x_assum `EL i (EL b cur.fn_blocks).bb_instructions = _` (SUBST1_TAC o SYM) >>
+  qabbrev_tac `dfg = dfg_build_function cur` >>
+  qabbrev_tac `info = af_compute_fn_var_info fn` >>
+  qabbrev_tac `bb = EL b cur.fn_blocks` >>
+  qabbrev_tac `next = af_transform_inst dfg info (EL i bb.bb_instructions)` >>
+  `MAP (\j. j.inst_outputs) (LUPDATE next i bb.bb_instructions) =
+   MAP (\j. j.inst_outputs) bb.bb_instructions` by
+    (simp[LUPDATE_MAP] >> irule LIST_EQ >>
+     rw[EL_LUPDATE, EL_MAP, Abbr `next`, af_transform_inst_outputs]) >>
+  fs[ssa_form_def, fn_insts_def, venomFnInstsProofsTheory.fn_insts_blocks_flat,
+     rich_listTheory.MAP_FLAT, MAP_MAP_o, combinTheory.o_DEF] >>
+  `MAP (\block. MAP (\j. j.inst_outputs) block.bb_instructions)
+       (LUPDATE (bb with bb_instructions := LUPDATE next i bb.bb_instructions) b
+          cur.fn_blocks) =
+   MAP (\block. MAP (\j. j.inst_outputs) block.bb_instructions) cur.fn_blocks` by
+    (simp[LUPDATE_MAP] >> irule LIST_EQ >>
+     rw[EL_LUPDATE, EL_MAP] >> simp[Abbr `bb`]) >>
+  simp[]
+QED
+
+Theorem af_visit_wf_function:
+  wf_function cur /\
+  b < LENGTH cur.fn_blocks /\ i < LENGTH (EL b cur.fn_blocks).bb_instructions ==>
+  wf_function (cur with fn_blocks :=
+    LUPDATE ((EL b cur.fn_blocks) with bb_instructions :=
+      LUPDATE (af_transform_inst dfg info (EL i (EL b cur.fn_blocks).bb_instructions))
+        i (EL b cur.fn_blocks).bb_instructions) b cur.fn_blocks)
+Proof
+  strip_tac >>
+  irule mmWfProofsTheory.indexed_replacement_wf >> simp[] >>
+  qabbrev_tac `bb = EL b cur.fn_blocks` >>
+  qabbrev_tac `rewrite_at = \n inst. if n = i then af_transform_inst dfg info inst else inst` >>
+  `LUPDATE (af_transform_inst dfg info (EL i bb.bb_instructions)) i bb.bb_instructions =
+   MAPi rewrite_at bb.bb_instructions` by
+    (simp[LIST_EQ_REWRITE, EL_LUPDATE, Abbr `rewrite_at`] >> rw[]) >>
+  simp[] >> rpt conj_tac
+  >~ [`bb_well_formed _`]
+  >- (irule mapi_transform_bb_well_formed >>
+      `bb_well_formed bb` by (fs[wf_function_def, Abbr `bb`] >> metis_tac[EL_MEM]) >>
+      rw[Abbr `rewrite_at`, af_transform_inst_terminator_identity, af_transform_inst_not_terminator,
+         af_transform_inst_phi, af_transform_inst_not_phi])
+  >~ [`bb_succs _ = bb_succs _`]
+  >- (irule mapi_transform_bb_succs >>
+      simp[Abbr `bb`] >>
+      rw[Abbr `rewrite_at`, af_transform_inst_terminator_identity, af_transform_inst_not_terminator]) >>
+  `MAP (\j. j.inst_id) (MAPi rewrite_at bb.bb_instructions) =
+   MAP (\j. j.inst_id) bb.bb_instructions` by
+    (rw[LIST_EQ_REWRITE, EL_MAP, Abbr `rewrite_at`] >>
+     rw[af_transform_inst_id]) >>
+  `MAP (\block. MAP (\j. j.inst_id) block.bb_instructions)
+       (LUPDATE (bb with bb_instructions := MAPi rewrite_at bb.bb_instructions) b
+          cur.fn_blocks) =
+   MAP (\block. MAP (\j. j.inst_id) block.bb_instructions) cur.fn_blocks` by
+    (simp[LUPDATE_MAP] >> irule LIST_EQ >>
+     rw[EL_LUPDATE, EL_MAP] >> simp[Abbr `bb`]) >>
+  fs[wf_function_def, fn_inst_ids_distinct_def]
+QED
+
+Theorem af_preserves_wf_function:
+  !fn. wf_function fn ==> wf_function (af_transform_function fn)
+Proof
+  rpt strip_tac >>
+  irule (Q.SPEC `wf_function` af_transform_function_preserves) >>
+  simp[] >> rpt strip_tac >>
+  `b < LENGTH cur.fn_blocks /\ i < LENGTH (EL b cur.fn_blocks).bb_instructions` by
+    (qpat_x_assum `MAP (\bb. (bb.bb_label, LENGTH bb.bb_instructions)) cur.fn_blocks = _`
+       (mp_tac o Q.AP_TERM `\xs. (LENGTH xs, SND (EL b xs))`) >>
+     simp[] >> strip_tac >>
+     `b < LENGTH cur.fn_blocks` by metis_tac[] >>
+     qpat_x_assum `SND _ = SND _` mp_tac >> simp[EL_MAP]) >>
+  qpat_x_assum `EL i (EL b cur.fn_blocks).bb_instructions = _` (SUBST1_TAC o SYM) >>
+  match_mp_tac (Q.INST [`cur` |-> `cur`, `b` |-> `b`, `i` |-> `i`,
+    `dfg` |-> `dfg_build_function cur`, `info` |-> `af_compute_fn_var_info fn`]
+    af_visit_wf_function) >> simp[]
 QED
 
 Theorem eval_phis_af_transform_inst:
