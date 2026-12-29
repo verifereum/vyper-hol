@@ -95,7 +95,13 @@ Theorem shape_step_enlarge_names_mode:
     (!st v. P st /\ VP v /\ ~VQ v ==> not_fresh_at st v) ==>
     shape_mode_step static internal LP P m Q
 Proof
-  cheat
+  simp[shape_mode_step_def] >> rpt gen_tac >> strip_tac >>
+  rpt gen_tac >> strip_tac >>
+  `shape_fresh_names VQ st` by
+    (fs[shape_fresh_names_def] >> metis_tac[]) >>
+  first_x_assum drule_all >> strip_tac >>
+  fs[shape_mode_extends_def, EVERY_MEM, shape_inst_names_def] >>
+  metis_tac[]
 QED
 
 Theorem shape_step_comp_get_mode:
@@ -124,7 +130,10 @@ Theorem shape_stable_unread_mode:
     shape_mode_stable static
       (\st. EVERY (\i. ~MEM (Var x) i.inst_operands) (state_insts st))
 Proof
-  cheat
+  rw[shape_mode_stable_def] >>
+  fs[shape_mode_extends_def] >>
+  drule state_insts_cs_extends >> simp[EVERY_MEM] >>
+  fs[EVERY_MEM, shape_inst_names_def] >> metis_tac[]
 QED
 
 Theorem shape_stable_label_or_plains_mode:
@@ -245,15 +254,6 @@ Theorem shape_step_fresh_var_unread_mode:
                EVERY (\i. ~MEM (Var x) i.inst_operands) (state_insts st') /\
                ?s. R s /\ ~not_fresh_at s x)
 Proof
-  cheat
-QED
-
-Theorem shape_step_fresh_var_mode:
-  !internal LP R.
-    shape_mode_stable static R ==>
-    shape_mode_step static internal LP R fresh_var
-      (\x st'. R st' /\ plain_operand st' (Var x))
-Proof
   simp[shape_mode_step_def, fresh_var_def, PULL_FORALL, AND_IMP_INTRO] >>
   rpt gen_tac >> strip_tac >>
   qmatch_goalsub_abbrev_tac `shape_mode_extends static _ _ st st1` >>
@@ -267,9 +267,26 @@ Proof
   `state_insts st1 = state_insts st`
     by simp[Abbr `st1`, state_insts_def, all_blocks_def] >>
   `R st1` by metis_tac[shape_mode_stable_def] >>
+  `EVERY (\i. ~MEM (Var (STRING #"%" (toString st.cs_next_var)))
+                  i.inst_operands) (state_insts st1)` by
+    (fs[shape_state_def, shape_base_state_def, EVERY_MEM] >> metis_tac[]) >>
+  `?s. R s /\ ~not_fresh_at s (STRING #"%" (toString st.cs_next_var))` by
+    (qexists_tac `st` >> simp[]) >>
   gs[plain_operand_def, shape_fresh_names_def, stackPlanTypesTheory.is_label_operand_def, shape_state_def, shape_base_state_def,
      opaque_out_def] >>
   metis_tac[]
+QED
+
+Theorem shape_step_fresh_var_mode:
+  !internal LP R.
+    shape_mode_stable static R ==>
+    shape_mode_step static internal LP R fresh_var
+      (\x st'. R st' /\ plain_operand st' (Var x))
+Proof
+  rw[shape_mode_step_def] >>
+  mp_tac (Q.SPECL [`internal`, `LP`, `R`] shape_step_fresh_var_unread_mode) >>
+  simp[shape_mode_step_def] >>
+  disch_then (qspecl_then [`st`, `x`, `st'`] mp_tac) >> simp[]
 QED
 
 Theorem shape_step_fresh_id_mode:

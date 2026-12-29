@@ -501,24 +501,56 @@ Proof
   Cases_on `loc` >> rw[loc_shape_ok_def] >> metis_tac[plain_operand_mono_mode]
 QED
 
+Theorem plain_operand_mono_names_mode[local]:
+  shape_mode_extends static internal LP st st' /\ plain_operand VQ st op ==>
+  plain_operand VQ st' op
+Proof
+  rw[plain_operand_def, shape_mode_extends_def] >>
+  imp_res_tac state_insts_cs_extends >> gvs[] >>
+  gvs[opaque_out_def] >> metis_tac[not_fresh_at_mono]
+QED
+
+Theorem retpc_operand_mono_names_mode[local]:
+  shape_mode_extends static internal LP st st' /\ retpc_operand VQ st op ==>
+  retpc_operand VQ st' op
+Proof
+  strip_tac >>
+  drule cur_entry_insts_mono_mode >> strip_tac >>
+  gvs[retpc_operand_def] >>
+  `opaque_out RETPC_PARAM (cur_entry_insts st') r`
+    by (fs[opaque_out_def] >> metis_tac[]) >>
+  fs[shape_mode_extends_def] >>
+  imp_res_tac state_insts_cs_extends >> gvs[] >>
+  gvs[opaque_out_def] >> metis_tac[not_fresh_at_mono]
+QED
+
+Theorem loc_shape_ok_mono_names_mode[local]:
+  shape_mode_extends static internal LP st st' /\
+  loweringShapeProps$loc_shape_ok VQ st loc ==>
+  loweringShapeProps$loc_shape_ok VQ st' loc
+Proof
+  Cases_on `loc` >> simp[loc_shape_ok_def] >>
+  metis_tac[plain_operand_mono_names_mode]
+QED
+
 (* The environment's name predicate need not be the one of the code emitted. *)
 Theorem cenv_shape_ok_stable_names_mode:
   !VQ cenv.
     shape_mode_stable static
       (\st. loweringShapeProps$cenv_shape_mode_ok VQ static st cenv)
 Proof
-  cheat
+  rw[shape_mode_stable_def, cenv_shape_mode_ok_def]
+  >- metis_tac[loc_shape_ok_mono_names_mode]
+  >- metis_tac[loc_shape_ok_mono_names_mode]
+  >- metis_tac[loc_shape_ok_mono_names_mode]
+  >> BasicProvers.every_case_tac >> gvs[] >>
+  metis_tac[plain_operand_mono_names_mode, retpc_operand_mono_names_mode]
 QED
 
 Theorem cenv_shape_ok_stable_mode:
   !cenv. shape_mode_stable static (\st. cenv_shape_mode_ok static st cenv)
 Proof
-  rw[shape_mode_stable_def, cenv_shape_mode_ok_def]
-  >- metis_tac[loc_shape_ok_mono_mode]
-  >- metis_tac[loc_shape_ok_mono_mode]
-  >- metis_tac[loc_shape_ok_mono_mode]
-  >> BasicProvers.every_case_tac >> gvs[] >>
-  metis_tac[plain_operand_mono_mode, retpc_operand_mono_mode]
+  simp[cenv_shape_ok_stable_names_mode]
 QED
 
 Theorem value_shape_ok_stable_mode:
@@ -531,6 +563,16 @@ Proof
   >> metis_tac[REWRITE_RULE [shape_mode_stable_def] shape_stable_plain_operands_mode]
 QED
 
+Theorem loc_shape_ok_change_names[local]:
+  loweringShapeProps$loc_shape_ok VP s loc /\
+  loweringShapeProps$loc_shape_ok VQ t loc /\
+  (!v. VP v /\ VQ v /\ not_fresh_at s v ==> VR v) ==>
+  loweringShapeProps$loc_shape_ok VR t loc
+Proof
+  Cases_on `loc` >> simp[loc_shape_ok_def] >>
+  metis_tac[plain_operand_change_names]
+QED
+
 Theorem cenv_shape_ok_change_names_mode:
   !VP VQ VR s t cenv.
     loweringShapeProps$cenv_shape_mode_ok VP static s cenv /\
@@ -538,7 +580,15 @@ Theorem cenv_shape_ok_change_names_mode:
     (!v. VP v /\ VQ v /\ not_fresh_at s v ==> VR v) ==>
     loweringShapeProps$cenv_shape_mode_ok VR static t cenv
 Proof
-  cheat
+  simp[cenv_shape_mode_ok_def] >> rpt gen_tac >> strip_tac >>
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  >- metis_tac[loc_shape_ok_change_names]
+  >- metis_tac[loc_shape_ok_change_names]
+  >- metis_tac[loc_shape_ok_change_names]
+  >- metis_tac[plain_operand_change_names] >>
+  Cases_on `cenv.ce_return_pc` >> gvs[] >>
+  rename1 `SOME loc` >> Cases_on `loc` >> gvs[retpc_operand_def] >>
+  metis_tac[]
 QED
 
 Theorem value_shape_ok_change_names:
@@ -548,7 +598,9 @@ Theorem value_shape_ok_change_names:
     (!v. VP v /\ VQ v /\ not_fresh_at s v ==> VR v) ==>
     loweringShapeProps$value_shape_ok VR t vv
 Proof
-  cheat
+  ntac 5 gen_tac >> Cases_on `vv` >>
+  simp[value_shape_ok_def, EVERY_MEM] >>
+  metis_tac[plain_operand_change_names]
 QED
 
 Theorem cenv_static_ok_shape_ok_mode:
@@ -13797,17 +13849,9 @@ Theorem shape_step_fresh_var_no_operand_mode[local]:
        EVERY (\i. ~MEM (Var x) i.inst_operands) (state_insts st))
 Proof
   rw[shape_mode_step_def] >>
-  mp_tac (Q.SPECL [`internal`, `LP`, `R`] shape_step_fresh_var_mode) >>
+  mp_tac (Q.SPECL [`internal`, `LP`, `R`] shape_step_fresh_var_unread_mode) >>
   simp[shape_mode_step_def] >>
-  disch_then (qspecl_then [`st`, `x`, `st'`] mp_tac) >> simp[] >>
-  strip_tac >>
-  `state_insts st' = state_insts st`
-    by gvs[fresh_var_def, state_insts_def, all_blocks_def] >>
-  `~not_fresh_at st x` by
-    (gvs[fresh_var_def] >>
-     mp_tac (Q.SPECL [`st`, `st with cs_next_var := st.cs_next_var + 1`]
-       fresh_output_props) >> simp[]) >>
-  fs[shape_state_def, shape_base_state_def, EVERY_MEM] >> metis_tac[]
+  disch_then (qspecl_then [`st`, `x`, `st'`] mp_tac) >> simp[]
 QED
 
 Theorem range_loop_prefix_shape:

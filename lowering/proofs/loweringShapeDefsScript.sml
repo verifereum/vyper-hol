@@ -719,7 +719,7 @@ Theorem plain_operand_change_names:
     (!v. VP v /\ VQ v /\ not_fresh_at s v ==> VR v) ==>
     plain_operand VR t op
 Proof
-  cheat
+  rw[plain_operand_def] >> metis_tac[]
 QED
 
 Theorem label_or_plain_mono_mode:
