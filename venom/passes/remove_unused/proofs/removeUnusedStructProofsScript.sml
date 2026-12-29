@@ -1231,3 +1231,15 @@ Proof
     (qspecl_then [`fn`, `REVERSE (FILTER (\i. i.inst_outputs <> []) (fn_insts fn))`] mp_tac) >>
   simp[Abbr `R`, GSYM remove_unused_function_with_def] >> metis_tac[]
 QED
+
+Theorem remove_unused_worklist_flat_filter:
+  ?keep. fn_insts (remove_unused_function_with preserve fn) = FILTER keep (fn_insts fn) /\
+    (!i. i.inst_opcode <> NOP /\ (preserve i.inst_opcode \/ ~is_removable i) ==> keep i)
+Proof
+  mp_tac remove_unused_worklist_filter >>
+  disch_then (qx_choose_then `keep` strip_assume_tac) >>
+  qexists_tac `keep` >>
+  simp[fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat,
+       FILTER_FLAT, MAP_MAP_o, combinTheory.o_DEF] >>
+  first_assum ACCEPT_TAC
+QED

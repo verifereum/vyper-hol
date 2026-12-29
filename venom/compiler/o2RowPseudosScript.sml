@@ -5,7 +5,7 @@ Ancestors
   makeSsaDefs makeSsaOrder phiTransform phiElimCorrectness phiDefs
   sccpDefs passTransform passSharedDefs assignElimDefs
   affineFoldingDefs affineFoldingProofs dfAnalyzeDefs
-  removeUnusedDefs While rich_list
+  removeUnusedDefs removeUnusedProofs removeUnusedStructProofs While rich_list
   branchOptDefs assertCombinerDefs acSupplyProofs irSupply
   mmWfProofs cseDefs cseTransformProps cseSourceProps finite_map option unitShapeDefs
   mmTransform mmTransformSupply mmScan mmSupplySsaProofs mmSupplyWfProofs
@@ -320,67 +320,39 @@ Proof
   metis_tac[block_prefix_rewrite_rows, affine_prefix_rewrite]
 QED
 
-Triviality remove_unused_inst_prefix_rewrite:
-  prefix_rewrite i
-    (FILTER (\j. j.inst_opcode <> NOP) [remove_unused_inst live i])
+Triviality remove_unused_function_prefix_rewrite:
+  LIST_REL block_prefix_rewrite f.fn_blocks (remove_unused_function f).fn_blocks
 Proof
-  Cases_on `is_param_opcode i.inst_opcode`
-  >- (`remove_unused_inst live i = i` by
-        gs[is_param_opcode_iff, remove_unused_inst_def, is_removable_def,
-           is_volatile_def] >>
-      gs[is_param_opcode_iff, no_param_insts_def]) >>
-  `(remove_unused_inst live i).inst_opcode <> NOP ==>
-   remove_unused_inst live i = i` by
-    (simp[remove_unused_inst_def] >> rpt IF_CASES_TAC >> simp[mk_nop_inst_def]) >>
-  Cases_on `(remove_unused_inst live i).inst_opcode = NOP` >> gs[no_param_insts_def]
-QED
-
-Triviality remove_unused_prefix_rewrite:
-  LIST_REL block_prefix_rewrite f.fn_blocks (remove_unused_single_pass f).fn_blocks
-Proof
-  simp[remove_unused_single_pass_def, function_map_transform_def,
-       clear_nops_function_def, clear_nops_block_def, remove_unused_block_def,
-       MAP_MAP_o, combinTheory.o_DEF, LIST_REL_EL_EQN] >>
-  rpt strip_tac >> gvs[EL_MAP] >>
-  qabbrev_tac `b = EL n f.fn_blocks` >>
-  qabbrev_tac `live = protect_liveness f (remove_unused_phi_vars f) (liveness_analyze f)` >>
-  qabbrev_tac `tr = \idx i. remove_unused_inst
-    (live_after_at live b.bb_label idx (LENGTH b.bb_instructions)) i` >>
-  qexists_tac `MAPi (\idx i. FILTER (\j. j.inst_opcode <> NOP) [tr idx i])
-                     b.bb_instructions` >>
-  `!xs (tr' : num -> instruction -> instruction).
-        FLAT (MAPi (\idx i. [tr' idx i]) xs) = MAPi tr' xs` by
-    (Induct >> simp[MAPi_def, combinTheory.o_DEF] >>
-     gen_tac >> irule MAPi_CONG >> simp[]) >>
-  pop_assum (qspecl_then [`b.bb_instructions`, `tr`]
-    (assume_tac o SIMP_RULE (srw_ss()) [FILTER_FLAT, combinTheory.o_DEF] o
-     Q.AP_TERM `FILTER (\j. j.inst_opcode <> NOP)`)) >>
-  fs[LIST_REL_EL_EQN, EL_MAPi] >> gen_tac >> strip_tac >>
-  simp[Abbr `tr`] >> irule (SIMP_RULE (srw_ss()) [] remove_unused_inst_prefix_rewrite)
+  simp[remove_unused_function_instance] >>
+  mp_tac (Q.INST [`fn` |-> `f`, `preserve` |-> `remove_unused_must_preserve_op`]
+    remove_unused_worklist_filter) >>
+  disch_then (qx_choose_then `keep` strip_assume_tac) >>
+  `!i. is_param_opcode i.inst_opcode ==> keep i` by
+    (rpt strip_tac >> fs[is_param_opcode_iff] >> first_x_assum irule >>
+     simp[is_removable_def, is_volatile_def]) >>
+  `!xs. FILTER keep xs = FLAT (MAP (\i. if keep i then [i] else []) xs)` by
+    (Induct >> simp[] >> gen_tac >> IF_CASES_TAC >> simp[]) >>
+  simp[LIST_REL_MAP2, LIST_REL_EL_EQN, EL_MAP] >> rpt strip_tac >>
+  rename1 `n < LENGTH f.fn_blocks` >>
+  qabbrev_tac `insts = (EL n f.fn_blocks).bb_instructions` >>
+  qexists_tac `MAP (\i. if keep i then [i] else []) insts` >>
+  simp[LIST_REL_MAP2, LIST_REL_EL_EQN, EL_MAP] >> rpt strip_tac >>
+  rename1 `k < LENGTH insts` >> Cases_on `keep (EL k insts)` >>
+  simp[no_param_insts_def] >> metis_tac[]
 QED
 
 Triviality remove_unused_prefixes:
   (fn_pseudos_prefix f ==> fn_pseudos_prefix (remove_unused_function f)) /\
   (canonical_param_prefix f ==> canonical_param_prefix (remove_unused_function f))
 Proof
-  simp[remove_unused_function_def] >>
-  Cases_on `remove_unused_iterate f` >> simp[] >>
-  qpat_x_assum `remove_unused_iterate f = SOME x` mp_tac >>
-  simp[remove_unused_iterate_def] >> qid_spec_tac `x` >>
-  ho_match_mp_tac (GEN_ALL OWHILE_INV_IND) >> simp[] >>
-  metis_tac[remove_unused_prefix_rewrite, block_prefix_rewrite_rows]
+  metis_tac[remove_unused_function_prefix_rewrite, block_prefix_rewrite_rows]
 QED
 
 Theorem remove_unused_function_user_count:
   LENGTH (fn_user_param_insts (remove_unused_function f)) =
   LENGTH (fn_user_param_insts f)
 Proof
-  simp[remove_unused_function_def] >>
-  Cases_on `remove_unused_iterate f` >> simp[] >>
-  qpat_x_assum `remove_unused_iterate f = SOME x` mp_tac >>
-  simp[remove_unused_iterate_def] >> qid_spec_tac `x` >>
-  ho_match_mp_tac (GEN_ALL OWHILE_INV_IND) >> simp[] >>
-  metis_tac[remove_unused_prefix_rewrite, block_prefix_rewrite_user_count]
+  metis_tac[remove_unused_function_prefix_rewrite, block_prefix_rewrite_user_count]
 QED
 
 Theorem o2_remove_unused_pseudos_prefix:

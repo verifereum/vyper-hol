@@ -1,5 +1,6 @@
 Theory o2StaticWalkSuffix
 Ancestors
+  removeUnusedProofs removeUnusedStructProofs
   venomFnScheduleRunner venomPassDispatcherProps venomPassDispatcher
   venomPassSchedule venomInst concretizeSuffixMetadataDirect
   concretizeSuffixMetadataCFG list
@@ -10,9 +11,10 @@ val o2_static_layout_suffix = EVAL ``DROP 37 o2_fn_passes``;
 Theorem remove_unused_mems_used:
   (removeUnusedDefs$remove_unused_function fn).fn_mems_used = fn.fn_mems_used
 Proof
-  Cases_on `removeUnusedDefs$remove_unused_iterate fn` >>
-  simp[removeUnusedDefsTheory.remove_unused_function_def] >>
-  drule remove_unused_iterate_blocks >> simp[ir_function_component_equality]
+  simp[remove_unused_function_instance] >>
+  mp_tac (Q.INST [`fn` |-> `fn`, `preserve` |-> `removeUnusedDefs$remove_unused_must_preserve_op`]
+    remove_unused_worklist_filter) >>
+  disch_then (qx_choose_then `keep` strip_assume_tac) >> simp[]
 QED
 
 Theorem cse_mems_used:

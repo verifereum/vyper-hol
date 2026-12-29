@@ -30,18 +30,11 @@ Theorem remove_unused_function_preserves_inst_property:
   EVERY property (fn_insts fn) ==>
   EVERY property (fn_insts (remove_unused_function fn))
 Proof
-  strip_tac >>
-  simp[remove_unused_function_instance, remove_unused_function_with_def] >>
-  Cases_on `remove_unused_iterate_with remove_unused_must_preserve_op fn` >>
-  simp[] >>
-  qspecl_then
-    [`\f. remove_unused_single_pass_with remove_unused_must_preserve_op f <> f`,
-     `remove_unused_single_pass_with remove_unused_must_preserve_op`, `fn`]
-    mp_tac
-    (OWHILE_INV_IND |> INST_TYPE [alpha |-> ``:ir_function``]
-      |> Q.INST [`P` |-> `\f. EVERY property (fn_insts f)`]) >>
-  simp[remove_unused_single_pass_with_every] >>
-  disch_then irule >> gvs[remove_unused_iterate_with_def]
+  strip_tac >> simp[remove_unused_function_instance] >>
+  mp_tac (Q.INST [`fn` |-> `fn`, `preserve` |-> `remove_unused_must_preserve_op`]
+    remove_unused_worklist_flat_filter) >>
+  disch_then (qx_choose_then `keep` strip_assume_tac) >>
+  fs[EVERY_MEM, MEM_FILTER]
 QED
 
 Theorem remove_unused_stage_no_dload:

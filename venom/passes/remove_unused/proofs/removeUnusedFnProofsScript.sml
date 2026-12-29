@@ -1,11 +1,7 @@
 (*
- * Remove Unused — OWHILE iteration correctness under wf_ssa.
- *
- * Depends on removeUnusedStructProofs for rusp_preserves_all and
- * removeUnusedSsaProofs for nop_output_not_used_as_operand.
- *
- * Key theorems reconstruct source GAS oracles through finite OWHILE
- * iteration, preserving nonzero budgets and low-fuel Error reflection.
+ * Remove Unused — reconstruction of source GAS oracles and errors under SSA.
+ * The work-list proof composes replay of individual deletions and NOP cleanup.
+ * The single-pass iteration lemmas below retain their original interfaces.
  *)
 
 Theory removeUnusedFnProofs
