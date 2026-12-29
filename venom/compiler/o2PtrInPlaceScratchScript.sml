@@ -4,9 +4,7 @@
  *
  * The in-place boundary, for the passes that rewrite instructions where
  * they stand: AffineFolding (O2 positions 4 and 15) and SCCP (6, 12, 20).
- * Both are a MAP over blocks and instructions (af_transform_function;
- * sccp_function through analysis_function_transform with one instruction
- * per instruction), so labels, block lengths and positions are kept, PHIs
+ * Both preserve labels, block lengths and positions. PHIs
  * are untouched, and a terminator stays a terminator (SCCP's JNZ -> JMP).
  * SCCP blanks a folded ASSERT to a NOP in place (mk_nop_inst) and does not
  * clear NOPs, so a reached decode read window can hold an empty NOP, which
@@ -739,16 +737,21 @@ Proof
   drule af_rewrite_inst_cases >> strip_tac >> gvs[is_terminator_def]
 QED
 
-(* af_transform_function is a MAP of
-   af_transform_inst, which keeps outputs, leaves PHI, ASSIGN and PARAM
-   alone and turns ADD or SUB into ASSIGN or ADD. *)
+(* Each affine visit keeps outputs, leaves PHI, ASSIGN and PARAM alone
+   and turns ADD or SUB into ASSIGN or ADD. *)
 Theorem af_stage_same_layout:
   ctx_pass_stage rpolicy (CFP_Simple VP_AffineFolding) view C C' ==>
   ctx_same_layout C C'
 Proof
   strip_tac >> drule_then strip_assume_tac af_context_functions >>
-  simp[ctx_same_layout_def, LIST_REL_EL_EQN, EL_MAP, same_layout_def,
-       af_transform_function_def, af_transform_block_def, af_inst_class]
+  simp[ctx_same_layout_def, LIST_REL_EL_EQN, EL_MAP, same_layout_def] >>
+  gen_tac >> strip_tac >>
+  qspec_then `EL n C.ctx_functions` strip_assume_tac af_transform_position >>
+  qspec_then `EL n C.ctx_functions` mp_tac af_transform_blocks >>
+  simp[LIST_REL_EL_EQN] >> strip_tac >>
+  conj_tac >-
+    (qpat_assum `_ with fn_blocks := _ = _` (SUBST1_TAC o SYM) >> simp[]) >>
+  rpt strip_tac >> metis_tac[af_inst_class]
 QED
 
 Theorem af_active[local]:
@@ -758,7 +761,10 @@ Theorem af_active[local]:
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
   active_inst fn' inst' s ==>
   fn' = af_transform_function fn /\
-  inst' = af_transform_inst (dfg_build_function fn) (af_compute_fn_var_info fn) inst
+  af_inst_image fn inst inst' /\
+  (wf_ssa fn /\ inst.inst_opcode <> PHI ==>
+   !bb v. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\ MEM (Var v) inst'.inst_operands ==>
+          def_available_at fn bb (SOME inst) v)
 Proof
   strip_tac >>
   `frame_reachable F vs C stk PG G tn fn inst s` by
@@ -770,18 +776,33 @@ Proof
     fs[o1_ctx_shape_at_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def,
        EVERY_MEM, o1_fn_shape_at_def, lookup_function_self] >>
   `!g. (af_transform_function g).fn_name = g.fn_name` by
-    simp[af_transform_function_def, ir_function_accfupds] >>
+    (gen_tac >> qspec_then `g` strip_assume_tac af_transform_position >>
+     qpat_assum `_ with fn_blocks := _ = g` (mp_tac o Q.AP_TERM `\f. f.fn_name`) >> simp[]) >>
   `fn' = af_transform_function fn` by gvs[lookup_function_map] >>
-  `wf_function fn'` by metis_tac[af_preserves_wf_function] >>
+  qpat_x_assum `fn' = af_transform_function fn` SUBST_ALL_TAC >>
+  `wf_function (af_transform_function fn)` by metis_tac[af_preserves_wf_function] >>
   `?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
         get_instruction bb s.vs_inst_idx = SOME inst` by
     metis_tac[active_inst_lookup_distinct, wf_function_def] >>
-  `?bb'. lookup_block s.vs_current_bb fn'.fn_blocks = SOME bb' /\
+  `?bb'. lookup_block s.vs_current_bb (af_transform_function fn).fn_blocks = SOME bb' /\
          get_instruction bb' s.vs_inst_idx = SOME inst'` by
     metis_tac[active_inst_lookup_distinct, wf_function_def] >>
-  gvs[af_transform_function_def, ir_function_accfupds, lookup_block_map,
-      af_transform_block_label, af_transform_block_def, get_instruction_def, EL_MAP,
-      AllCaseEqs()]
+  `?k. k < LENGTH fn.fn_blocks /\ EL k fn.fn_blocks = bb` by
+    metis_tac[lookup_block_MEM, MEM_EL] >>
+  qspec_then `fn` (strip_assume_tac o REWRITE_RULE [LIST_REL_EL_EQN]) af_transform_blocks >>
+  fs[] >>
+  `k < LENGTH (af_transform_function fn).fn_blocks` by simp[] >>
+  qpat_assum `!n. n < LENGTH fn.fn_blocks ==> _` (qspec_then `k` mp_tac) >>
+  simp[LIST_REL_EL_EQN] >> strip_tac >>
+  `(EL k (af_transform_function fn).fn_blocks) = bb'` by
+    (match_mp_tac (Q.SPECL [`af_transform_function fn`,
+       `EL k (af_transform_function fn).fn_blocks`, `bb'`] same_label_same_block) >>
+     simp[EL_MEM] >> metis_tac[lookup_block_MEM, lookup_block_label]) >>
+  fs[get_instruction_def, AllCaseEqs()] >> rpt strip_tac
+  >- metis_tac[] >>
+  mp_tac (Q.SPECL [`fn`, `k`, `s.vs_inst_idx`, `v`]
+           affineFoldingWfSsaTheory.af_transform_operands_available) >>
+  simp[]
 QED
 
 Theorem af_boundary_enter[local]:
@@ -843,7 +864,9 @@ Theorem af_step_at_reached[local]:
   EVERY wf_ssa C.ctx_functions /\
   o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\
   frame_reachable_while F Q vs C stk PG G tn fn inst s /\
-  af_rewrite_inst (dfg_build_function fn) (af_compute_fn_var_info fn) inst = SOME x ==>
+  af_rewrite_inst dfg (af_compute_fn_var_info fn) inst = SOME x /\
+  (!bb v. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\ MEM (Var v) x.inst_operands ==>
+          def_available_at fn bb (SOME inst) v) ==>
   step_inst fuel ctx x s = step_inst fuel ctx inst s
 Proof
   strip_tac >>
@@ -859,7 +882,7 @@ Proof
   `?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
         get_instruction bb s.vs_inst_idx = SOME inst` by
       metis_tac[active_inst_lookup_distinct, wf_function_def] >>
-  irule af_rewrite_step_at_boundary >> qexistsl_tac [`bb`, `fn`] >> simp[] >>
+  irule af_rewrite_step_at_boundary >> qexistsl_tac [`bb`, `dfg`, `fn`] >> simp[] >>
   drule af_boundary_on_run >> simp[EVERY_MEM] >>
   disch_then (qspec_then `\g v t. !vi. ALOOKUP (af_compute_fn_var_info g) v = SOME vi ==> vi_sound vi v t` mp_tac) >>
   simp[] >> impl_tac >> simp[] >> rpt strip_tac >> fs[EVERY_MEM] >>
@@ -1502,7 +1525,8 @@ Theorem af_rewrite_available_fact[local]:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME i /\
   boundary_state fn Q s /\ i.inst_opcode <> PHI /\
-  af_rewrite_inst (dfg_build_function fn) (af_compute_fn_var_info fn) i = SOME x ==>
+  af_rewrite_inst dfg (af_compute_fn_var_info fn) i = SOME x /\
+  (!v. MEM (Var v) x.inst_operands ==> def_available_at fn bb (SOME i) v) ==>
   !v. MEM (Var v) i.inst_operands \/ MEM (Var v) x.inst_operands ==> Q v s
 Proof
   strip_tac >>
@@ -1512,7 +1536,7 @@ Proof
        MEM (Var v) x.inst_operands ==>
        def_available_at fn bb (SOME (EL s.vs_inst_idx bb.bb_instructions)) v` by
     (rpt strip_tac >> imp_res_tac EL_MEM >>
-     metis_tac[af_rewrite_operands_available, wf_ssa_def, def_dominates_uses_def]) >>
+     metis_tac[wf_ssa_def, def_dominates_uses_def]) >>
   rpt strip_tac >>
   `def_available_at fn bb (SOME (EL s.vs_inst_idx bb.bb_instructions)) v` by
     metis_tac[] >>
@@ -1525,7 +1549,9 @@ Theorem af_rewrite_ghosts_upto[local]:
   ptr_run_where (gas_cut n vs) F lo C vs /\ gas_cut n vs s /\
   frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn i s /\ taint_ok fn tn i s /\
-  af_rewrite_inst (dfg_build_function fn) (af_compute_fn_var_info fn) i = SOME x ==>
+  af_rewrite_inst dfg (af_compute_fn_var_info fn) i = SOME x /\
+  (!bb v. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\ MEM (Var v) x.inst_operands ==>
+          def_available_at fn bb (SOME i) v) ==>
   ?a b l out.
     i.inst_outputs = [out] /\ x.inst_outputs = [out] /\
     (i.inst_opcode = ADD /\ (i.inst_operands = [a; Lit l] \/ i.inst_operands = [Lit l; a]) \/
@@ -1545,6 +1571,8 @@ Proof
   `?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
         get_instruction bb s.vs_inst_idx = SOME i` by
     metis_tac[active_inst_lookup_distinct, wf_function_def] >>
+  `!v. MEM (Var v) x.inst_operands ==> def_available_at fn bb (SOME i) v` by
+    metis_tac[] >>
   `MEM i (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   drule af_rewrite_base >> strip_tac >>
   mp_tac (Q.INST [`fn` |-> `fn`, `i` |-> `i`, `out` |-> `out`, `offset` |-> `offset`,
@@ -1584,7 +1612,9 @@ Theorem af_rewrite_ghosts[local]:
   ptr_run_ok F lo C vs /\
   frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn i s /\ taint_ok fn tn i s /\
-  af_rewrite_inst (dfg_build_function fn) (af_compute_fn_var_info fn) i = SOME x ==>
+  af_rewrite_inst dfg (af_compute_fn_var_info fn) i = SOME x /\
+  (!bb v. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\ MEM (Var v) x.inst_operands ==>
+          def_available_at fn bb (SOME i) v) ==>
   ?a b l out.
     i.inst_outputs = [out] /\ x.inst_outputs = [out] /\
     (i.inst_opcode = ADD /\ (i.inst_operands = [a; Lit l] \/ i.inst_operands = [Lit l; a]) \/
@@ -1619,16 +1649,29 @@ Proof
        (fs[o1_ctx_shape_at_def, o1_fn_shape_at_def, EVERY_MEM] >> metis_tac[]) >>
      metis_tac[ip_guard_of_stop_transfer]) >>
   strip_tac >> drule_all af_active >> strip_tac >>
-  Cases_on `af_rewrite_inst (dfg_build_function fn) (af_compute_fn_var_info fn) i`
-  >- gvs[af_transform_inst_def, step_inst_non_invoke, SUBSET_REFL] >>
-  gvs[af_transform_inst_def, step_inst_non_invoke] >>
-  rename1 `af_rewrite_inst _ _ i = SOME x` >>
-  `!fuel ctx. step_inst fuel ctx x s = step_inst fuel ctx i s` by
-    (rpt gen_tac >> irule af_step_at_reached >>
-     qexistsl_tac [`C`, `G`, `PG`, `\G tn fn i s. ~decode_stop G tn fn s`,
-                   `fn`, `stk`, `tn`, `vs`] >> fs[EVERY_MEM]) >>
+  `wf_ssa fn` by
+    (fs[EVERY_MEM] >> metis_tac[frame_reachable_while_unrestricted,
+                              frame_reachable_functions_member]) >>
+  Cases_on `i' = i`
+  >- (qpat_x_assum `i' = af_transform_inst _ _ i` (K ALL_TAC) >>
+      Cases_on `i.inst_opcode = INVOKE` >> gvs[step_inst_non_invoke, SUBSET_REFL]) >>
+  `af_rewrite_inst (dfg_build_function cur) (af_compute_fn_var_info fn) i = SOME i'` by
+    (qpat_x_assum `i' = af_transform_inst _ _ i` mp_tac >>
+     simp[af_transform_inst_def] >> rpt IF_CASES_TAC >> fs[] >>
+     Cases_on `af_rewrite_inst (dfg_build_function cur) (af_compute_fn_var_info fn) i` >> fs[]) >>
+  qpat_x_assum `i' = af_transform_inst _ _ i` (K ALL_TAC) >>
+  `i.inst_opcode <> PHI /\ i.inst_opcode <> INVOKE` by
+    (drule_then strip_assume_tac af_rewrite_inst_cases >> fs[]) >>
+  `!fuel ctx. step_inst fuel ctx i' s = step_inst fuel ctx i s` by
+    (rpt gen_tac >> match_mp_tac (Q.INST [`C` |-> `C`, `G` |-> `G`,
+      `PG` |-> `PG`, `Q` |-> `\G tn fn i s. ~decode_stop G tn fn s`,
+      `dfg` |-> `dfg_build_function cur`, `fn` |-> `fn`, `stk` |-> `stk`,
+      `tn` |-> `tn`, `vs` |-> `vs`] af_step_at_reached) >>
+     fs[ETA_THM]) >>
   `ptr_run_ok F lo C vs` by metis_tac[ptr_discipline_of_run_ok] >>
   `taint_ok fn tn i s` by metis_tac[ptr_run_ok_def, ptr_state_ok_def] >>
+  `!bb v. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+          MEM (Var v) i'.inst_operands ==> def_available_at fn bb (SOME i) v` by fs[] >>
   drule_all af_rewrite_ghosts >> strip_tac >>
   `!fuel h. step_inst fuel C i s <> Halt h` by
     (rpt strip_tac >> drule opcodeClassTheory.step_inst_halt_opcodes >>
@@ -1683,56 +1726,64 @@ Proof
   rw[] >> gvs[AllCaseEqs(), af_non_affine_inst]
 QED
 
-Theorem af_same_after_assigns[local]:
-  !xs op1 op2. same_after_assigns xs op1 op2 ==>
-    same_after_assigns (MAP (af_transform_inst dfg info) xs) op1 op2
+Theorem af_same_after_assigns_slots[local]:
+  !xs ys op1 op2. LIST_REL (\i i1. ?dfg info. i1 = af_transform_inst dfg info i) xs ys /\
+    same_after_assigns xs op1 op2 ==> same_after_assigns ys op1 op2
 Proof
-  Induct >> simp[same_after_assigns_def] >> rpt gen_tac >>
-  Cases_on `op1 = op2` >> simp[] >>
-  Cases_on `step_back_assign h op1` >> Cases_on `step_back_assign h op2` >>
-  simp[] >> rpt strip_tac >>
-  imp_res_tac af_step_back_assign >> simp[]
-QED
-
-Theorem af_get_instruction[local]:
-  get_instruction (af_transform_block dfg info bb) k =
-  OPTION_MAP (af_transform_inst dfg info) (get_instruction bb k)
-Proof
-  simp[af_transform_block_def, get_instruction_def, EL_MAP] >>
-  rw[]
+  `!xs ys. LIST_REL (\i i1. ?dfg info. i1 = af_transform_inst dfg info i) xs ys ==>
+    !op1 op2. same_after_assigns xs op1 op2 ==> same_after_assigns ys op1 op2`
+    suffices_by metis_tac[] >>
+  ho_match_mp_tac LIST_REL_ind >> simp[same_after_assigns_def] >>
+  rpt strip_tac >> gvs[] >>
+  Cases_on `op1 = op2` >> fs[] >>
+  Cases_on `step_back_assign i op1` >> Cases_on `step_back_assign i op2` >>
+  gvs[] >> imp_res_tac af_step_back_assign >> fs[]
 QED
 
 Theorem af_revert_forward_pair[local]:
+  LIST_REL (\i i1. ?dfg info. i1 = af_transform_inst dfg info i)
+    bb.bb_instructions bb1.bb_instructions /\
   revert_forward_pair bb i j ==>
-  revert_forward_pair (af_transform_block dfg info bb) i j
+  revert_forward_pair bb1 i j
 Proof
-  simp[revert_forward_pair_def, af_get_instruction, optionTheory.OPTION_MAP_EQ_SOME] >>
   strip_tac >>
-  conj_tac
-  >- (rpt strip_tac >>
-      rename1 `get_instruction bb _ = SOME middle` >>
-      `middle.inst_opcode = ASSIGN` by metis_tac[] >>
-      simp[af_non_affine_inst]) >>
-  `TAKE (j - SUC i) (DROP (SUC i) (af_transform_block dfg info bb).bb_instructions) =
-    TAKE (j - SUC i) (DROP (SUC i) bb.bb_instructions)` by
-    (simp[af_transform_block_def, GSYM MAP_TAKE, GSYM MAP_DROP, LIST_EQ_REWRITE, EL_MAP,
-          EL_TAKE, EL_DROP, LENGTH_TAKE_EQ, LENGTH_DROP] >>
+  drule_then strip_assume_tac lowerDloadConfiguredOriginsTheory.revert_forward_pair_split >>
+  qpat_x_assum `LIST_REL _ bb.bb_instructions _` mp_tac >>
+  asm_rewrite_tac[] >> simp[LIST_REL_SPLIT1, LIST_REL_CONS1] >> strip_tac >>
+  rename1 `LIST_REL _ pre pre'` >>
+  rename1 `LIST_REL _ mid mid'` >>
+  rename1 `LIST_REL _ post post'` >>
+  `mid' = mid` by
+    (fs[LIST_REL_EL_EQN, EVERY_EL] >> simp[LIST_EQ_REWRITE] >>
      rpt strip_tac >>
-     `(EL (SUC i + x) bb.bb_instructions).inst_opcode = ASSIGN` by
-       (qpat_x_assum `!k ins. _ ==> ins.inst_opcode = ASSIGN`
-          (qspecl_then [`SUC i + x`, `EL (SUC i + x) bb.bb_instructions`] mp_tac) >>
-        simp[get_instruction_def] >> decide_tac) >>
-     fs[arithmeticTheory.ADD_COMM, af_non_affine_inst]) >>
-  gvs[af_non_affine_inst] >>
-  simp[af_transform_block_def, GSYM MAP_TAKE, GSYM MAP_REVERSE, af_same_after_assigns]
+     qpat_assum `!n. n < LENGTH mid ==> ?dfg info. _` (qspec_then `x` mp_tac) >>
+     impl_tac >- decide_tac >> strip_tac >>
+     `(EL x mid).inst_opcode = ASSIGN` by metis_tac[] >>
+     simp[af_non_affine_inst]) >>
+  `af_transform_inst dfg info a = a /\ af_transform_inst dfg' info' b = b` by
+    (conj_tac >> irule af_non_affine_inst >> simp[]) >>
+  `LENGTH pre' = LENGTH pre /\ LIST_REL
+    (\i i1. ?dfg info. i1 = af_transform_inst dfg info i) (REVERSE pre) (REVERSE pre')` by
+    (simp[LIST_REL_REVERSE] >> metis_tac[LIST_REL_EL_EQN]) >>
+  mp_tac (Q.INST [`pre` |-> `pre'`, `post` |-> `post'`, `bb` |-> `bb1`]
+    lowerDloadConfiguredOriginsTheory.revert_forward_pair_segment) >>
+  simp[] >> metis_tac[af_same_after_assigns_slots]
 QED
 
 Theorem af_in_revert_forward[local]:
   in_revert_forward fn s ==> in_revert_forward (af_transform_function fn) s
 Proof
-  simp[in_revert_forward_def, af_transform_function_def, ir_function_accfupds,
-       lookup_block_map, af_transform_block_label, optionTheory.OPTION_MAP_EQ_SOME] >>
-  simp[revert_forward_at_def] >> metis_tac[af_revert_forward_pair]
+  simp[in_revert_forward_def] >> rpt strip_tac >>
+  mp_tac (Q.SPECL [`fn.fn_blocks`, `(af_transform_function fn).fn_blocks`,
+    `\bb bb'. bb'.bb_label = bb.bb_label /\
+       LIST_REL (af_inst_image fn) bb.bb_instructions bb'.bb_instructions`,
+    `s.vs_current_bb`] branchOptCheckProofsTheory.lookup_block_LIST_REL) >>
+  simp[af_transform_blocks] >> strip_tac >>
+  rename1 `lookup_block _ (af_transform_function fn).fn_blocks = SOME bb'` >>
+  `LIST_REL (\i i1. ?dfg info. i1 = af_transform_inst dfg info i)
+    bb.bb_instructions bb'.bb_instructions` by (fs[LIST_REL_EL_EQN] >> metis_tac[]) >>
+  qexists_tac `bb'` >> simp[] >>
+  fs[revert_forward_at_def] >> metis_tac[af_revert_forward_pair]
 QED
 
 (* The pointer clause of af_cut_pair's first conjunct, at one source state
@@ -1750,12 +1801,23 @@ Theorem af_ptr_state_ok_pair_upto:
   ptr_state_ok lo G tn fn' inst' s
 Proof
   strip_tac >> drule_all af_active >> strip_tac >>
-  Cases_on `af_rewrite_inst (dfg_build_function fn) (af_compute_fn_var_info fn) inst`
-  >- (gvs[af_transform_inst_def, ptr_state_ok_def, taint_ok_def, access_ok_def] >>
+  `wf_ssa fn` by
+    (fs[EVERY_MEM] >> metis_tac[frame_reachable_while_unrestricted,
+                              frame_reachable_functions_member]) >>
+  Cases_on `inst' = inst`
+  >- (qpat_x_assum `inst' = af_transform_inst _ _ inst` (K ALL_TAC) >>
+      gvs[ptr_state_ok_def, taint_ok_def, access_ok_def] >>
       metis_tac[af_in_revert_forward]) >>
-  gvs[af_transform_inst_def] >>
+  `af_rewrite_inst (dfg_build_function cur) (af_compute_fn_var_info fn) inst = SOME inst'` by
+    (qpat_x_assum `inst' = af_transform_inst _ _ inst` mp_tac >>
+     simp[af_transform_inst_def] >> rpt IF_CASES_TAC >> fs[] >>
+     Cases_on `af_rewrite_inst (dfg_build_function cur) (af_compute_fn_var_info fn) inst` >> fs[]) >>
+  qpat_x_assum `inst' = af_transform_inst _ _ inst` (K ALL_TAC) >>
+  `inst.inst_opcode <> PHI` by (drule_then strip_assume_tac af_rewrite_inst_cases >> fs[]) >>
   `ptr_run_where (gas_cut n vs) F lo C vs` by fs[o2_safe_cut_def] >>
   `taint_ok fn tn inst s` by fs[ptr_state_ok_def] >>
+  `!bb v. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+          MEM (Var v) inst'.inst_operands ==> def_available_at fn bb (SOME inst) v` by fs[] >>
   drule_all af_rewrite_ghosts_upto >> strip_tac >>
   gvs[ptr_state_ok_def, taint_ok_def, access_ok_def, source_memory_read_ranges_def,
       source_memory_write_ranges_def, op_taint_def] >>
@@ -1796,7 +1858,10 @@ Theorem af_no_new_dalloca:
 Proof
   strip_tac >> drule_then strip_assume_tac af_context_functions >>
   simp[ctx_has_dalloca_def, EXISTS_MEM, MEM_MAP] >>
-  rpt strip_tac >> gvs[affine_fn_insts, MEM_MAP] >> metis_tac[af_inst_class]
+  rpt strip_tac >> gvs[] >>
+  qspec_then `y` assume_tac af_transform_fn_insts >>
+  drule_all_then (strip_assume_tac o BETA_RULE) LIST_REL_MEM_IMP_R >>
+  metis_tac[af_inst_class]
 QED
 
 Theorem af_ptr_run_carry:
