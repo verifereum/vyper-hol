@@ -1,6 +1,7 @@
 Theory venomPassDispatcherProps
 Ancestors
   venomPassDispatcher fmpRestoreErase fmpRestoreEraseProps
+  removeUnusedStructProofs
   makeSsaCurrentProps cfgNormSupplyProofs singleUseExpansionSupplyProofs
   simplifyCfgLabelProps lowerDloadSupplyProofs
   concretizeMemLocTransitionProofs fmpLowerProps fmpLowerInvokeProps
@@ -77,18 +78,6 @@ Theorem sue_fn_invoke_labels_eq_scan[local]:
 Proof
   simp[sue_fn_invoke_labels_def, fcgDefsTheory.fcg_scan_function_def,
        venomInstTheory.fn_insts_def, sue_blocks_invoke_labels_eq_scan]
-QED
-
-Theorem remove_unused_iterate_blocks:
-  !fn out. removeUnusedDefs$remove_unused_iterate fn = SOME out ==>
-    out = fn with fn_blocks := out.fn_blocks
-Proof
-  simp[removeUnusedDefsTheory.remove_unused_iterate_def] >>
-  ho_match_mp_tac WhileTheory.OWHILE_IND >>
-  simp[removeUnusedDefsTheory.remove_unused_single_pass_def,
-       passSharedDefsTheory.clear_nops_function_def,
-       passTransformTheory.function_map_transform_def] >>
-  rpt strip_tac >> gvs[venomInstTheory.ir_function_component_equality]
 QED
 
 Triviality mm_dload_step_blocks:
@@ -232,47 +221,18 @@ Proof
   metis_tac[]
 QED
 
-Triviality remove_unused_inst_origin:
-  ((removeUnusedDefs$remove_unused_inst live i).inst_opcode <> NOP \/
-   (removeUnusedDefs$remove_unused_inst live i).inst_operands <> []) ==>
-  removeUnusedDefs$remove_unused_inst live i = i
-Proof
-  rw[removeUnusedDefsTheory.remove_unused_inst_def,
-     passSharedDefsTheory.mk_nop_inst_def]
-QED
-
-Triviality remove_unused_single_pass_inst_origin:
-  MEM i (fn_insts (removeUnusedDefs$remove_unused_single_pass fn)) /\
-  (i.inst_opcode <> NOP \/ i.inst_operands <> []) ==> MEM i (fn_insts fn)
-Proof
-  simp[removeUnusedDefsTheory.remove_unused_single_pass_def,
-       removeUnusedDefsTheory.remove_unused_block_def,
-       passSharedDefsTheory.clear_nops_function_def,
-       passSharedDefsTheory.clear_nops_block_def,
-       passTransformTheory.function_map_transform_def,
-       venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat,
-       MEM_FLAT, PULL_EXISTS, MEM_MAP, MEM_FILTER, indexedListsTheory.MEM_MAPi] >>
-  rpt strip_tac >> gvs[] >>
-  qexists_tac `bb'` >> metis_tac[EL_MEM, remove_unused_inst_origin]
-QED
-
-Triviality remove_unused_iterate_inst_origin:
-  !fn out. removeUnusedDefs$remove_unused_iterate fn = SOME out ==>
-    !i. MEM i (fn_insts out) /\ (i.inst_opcode <> NOP \/ i.inst_operands <> []) ==> MEM i (fn_insts fn)
-Proof
-  simp[removeUnusedDefsTheory.remove_unused_iterate_def] >>
-  ho_match_mp_tac WhileTheory.OWHILE_IND >>
-  rpt strip_tac >> gvs[] >>
-  metis_tac[remove_unused_single_pass_inst_origin]
-QED
-
 Theorem remove_unused_function_inst_origin:
   MEM i (fn_insts (removeUnusedDefs$remove_unused_function fn)) /\
   (i.inst_opcode <> NOP \/ i.inst_operands <> []) ==> MEM i (fn_insts fn)
 Proof
-  Cases_on `removeUnusedDefs$remove_unused_iterate fn` >>
-  gvs[removeUnusedDefsTheory.remove_unused_function_def] >>
-  metis_tac[remove_unused_iterate_inst_origin]
+  strip_tac >>
+  mp_tac (Q.INST [`fn` |-> `fn`,
+    `preserve` |-> `removeUnusedDefs$remove_unused_must_preserve_op`]
+    removeUnusedStructProofsTheory.remove_unused_worklist_filter) >>
+  disch_then (qx_choose_then `keep` (strip_assume_tac o BETA_RULE)) >>
+  fs[removeUnusedProofsTheory.remove_unused_function_instance,
+     venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat,
+     MEM_FLAT, MEM_MAP, MEM_FILTER, PULL_EXISTS] >> metis_tac[]
 QED
 
 Theorem fmp_prune_operand_origin:

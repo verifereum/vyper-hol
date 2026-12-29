@@ -25,24 +25,17 @@ QED
 Theorem ru_function_labels:
   fn_labels (remove_unused_function_with preserve fn) = fn_labels fn
 Proof
-  simp[remove_unused_function_with_def] >>
-  Cases_on `remove_unused_iterate_with preserve fn` >> simp[] >>
-  fs[remove_unused_iterate_with_def] >>
-  pop_assum mp_tac >> MAP_EVERY qid_spec_tac [`x`,`fn`] >>
-  ho_match_mp_tac OWHILE_IND >> rpt strip_tac >>
-  gvs[rusp_preserves_labels]
+  mp_tac (Q.INST [`fn` |-> `fn`, `preserve` |-> `preserve`]
+    remove_unused_worklist_filter) >>
+  disch_then (qx_choose_then `keep` (strip_assume_tac o BETA_RULE)) >>
+  simp[fn_labels_def, MAP_MAP_o, combinTheory.o_DEF]
 QED
 
 Theorem ru_function_cfg:
   wf_function fn ==>
   fn_cfg_edge (remove_unused_function_with preserve fn) = fn_cfg_edge fn
 Proof
-  simp[remove_unused_function_with_def] >>
-  Cases_on `remove_unused_iterate_with preserve fn` >> simp[] >>
-  fs[remove_unused_iterate_with_def] >>
-  pop_assum mp_tac >> MAP_EVERY qid_spec_tac [`x`,`fn`] >>
-  ho_match_mp_tac OWHILE_IND >> rpt strip_tac >>
-  metis_tac[rusp_cfg_edge_eq,rusp_preserves_wf_function]
+  metis_tac[remove_unused_worklist_structure]
 QED
 
 Theorem ru_function_reachable:
