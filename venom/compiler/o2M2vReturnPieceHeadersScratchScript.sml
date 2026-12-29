@@ -25,7 +25,29 @@ Theorem o2_guarded_body_tail_no_return[local]:
      od) st = (x,st') ==>
     EVERY (\i. i.inst_opcode <> RETURN) (added_insts st st')
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  fs[Once comp_bind_pair, compileEnvTheory.comp_get_def] >>
+  Cases_on `block_is_terminated st`
+  >- fs[compileEnvTheory.comp_return_def, added_insts_def] >>
+  fs[] >>
+  qmatch_asmsub_abbrev_tac `comp_ignore_bind unlock _ st = _` >>
+  Cases_on `unlock st` >> Cases_on `q` >> rename1 `unlock st = ((),su)` >>
+  fs[Once compileEnvTheory.comp_ignore_bind_def, Once comp_bind_pair] >>
+  `cs_extends st su /\ EVERY (\i. i.inst_opcode <> RETURN) (added_insts st su)` by
+    (Cases_on `nr`
+     >- (fs[Abbr `unlock`] >>
+         conj_tac
+         >- (mp_tac (Q.SPECL [`F`,`compiler_label`,`nkey`,`transient`,`view`]
+               (Q.INST [`VP` |-> `K T`, `static` |-> `F`] compile_nonreentrant_unlock_shape_mode)) >>
+             simp[shape_mode_step_def] >> disch_then drule >> simp[shape_mode_extends_def]) >>
+         mp_tac (Q.INST [`P` |-> `\opc. opc <> RETURN`, `prefix_len` |-> `LENGTH (state_insts st)`,
+             `key` |-> `nkey`, `trans` |-> `transient`, `view` |-> `view`, `s` |-> `st`]
+             (CONJUNCT2 outcomes_free_nonreentrant)) >>
+         fs[ctorCallFreeRulesTheory.state_inst_suffix_def, added_insts_def]) >>
+     gvs[Abbr `unlock`, compileEnvTheory.comp_return_def, compileEnvTheory.cs_extends_refl, added_insts_def]) >>
+  Cases_on `ret_type` >> fs[] >>
+  drule added_insts_emit_inst >> simp[mk_inst_def, exprLoweringPropsTheory.ci_mono_def] >>
+  strip_tac >> drule_all added_insts_append >> simp[]
 QED
 
 Theorem o2_dispatch_prefix_no_return:
@@ -78,7 +100,27 @@ Theorem o2_positional_args_no_return:
     compile_register_positional_args cenv args offset st = (x,st') ==>
     EVERY (\i. i.inst_opcode <> RETURN) (added_insts st st')
 Proof
-  cheat
+  `!args ce offset n s.
+     EVERY (\i. i.inst_opcode <> RETURN) (state_inst_suffix n s) ==>
+     EVERY (\i. i.inst_opcode <> RETURN)
+       (state_inst_suffix n (SND (compile_register_positional_args ce args offset s)))` suffices_by
+    (strip_tac >> rpt gen_tac >> strip_tac >>
+     first_x_assum (qspecl_then [`args`,`cenv`,`offset`,`LENGTH (state_insts st)`,`st`] mp_tac) >>
+     fs[ctorCallFreeRulesTheory.state_inst_suffix_def, added_insts_def]) >>
+  Induct >> simp[moduleLoweringTheory.compile_register_positional_args_def, compileEnvTheory.comp_return_def] >>
+  gen_tac >> PairCases_on `h` >> simp[moduleLoweringTheory.compile_register_positional_args_def] >>
+  rpt gen_tac >> strip_tac >>
+  Cases_on `FLOOKUP ce.ce_vars h0` >> simp[] >>
+  Cases_on `var_location_memory_size x` >> simp[] >>
+  Cases_on `compile_register_abi_arg ce h0 h1 h2 h4 x' offset CALLDATALOAD (Lit 0w) 4 s` >>
+  fs[Once comp_bind_pair] >>
+  first_x_assum irule >>
+  mp_tac (Q.INST [`P` |-> `\opc. opc <> RETURN`, `prefix_len` |-> `n`,
+      `ce` |-> `ce`, `name` |-> `h0`, `prim` |-> `h1`, `dyn` |-> `h2`,
+      `info` |-> `h4`, `n` |-> `x'`, `off` |-> `offset`,
+      `opc` |-> `CALLDATALOAD`, `hi` |-> `Lit 0w`, `base_adj` |-> `4`]
+      outcomes_free_register_abi_arg_suffix) >> simp[] >>
+  disch_then (qspec_then `s` mp_tac) >> simp[]
 QED
 
 Theorem o2_create_kwarg_allocas_no_return:
@@ -89,7 +131,21 @@ Theorem o2_create_kwarg_allocas_no_return:
     compile_create_kwarg_allocas cenv specs st = (x,st') ==>
     EVERY (\i. i.inst_opcode <> RETURN) (added_insts st st')
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  `!n s. ci_mono s (SND (compile_alloc_buffer n s)) /\
+    EVERY (\i. i.inst_opcode <> RETURN) (added_insts s (SND (compile_alloc_buffer n s)))` by
+    (rpt gen_tac >> Cases_on `compile_alloc_buffer n s` >>
+     drule added_insts_allocate >> strip_tac >> simp[mk_inst_def]) >>
+  `!ce s. ci_mono s (SND (compile_create_kwarg_allocas ce specs s)) /\
+    EVERY (\i. i.inst_opcode <> RETURN) (added_insts s (SND (compile_create_kwarg_allocas ce specs s)))` suffices_by
+    (disch_then (qspecl_then [`cenv`,`st`] mp_tac) >> simp[]) >>
+  qpat_x_assum `compile_create_kwarg_allocas _ _ _ = _` kall_tac >>
+  qpat_x_assum `EVERY _ specs` kall_tac >>
+  Induct_on `specs` >> simp[moduleLoweringTheory.compile_create_kwarg_allocas_def, added_insts_return_every] >>
+  gen_tac >> PairCases_on `h` >> simp[moduleLoweringTheory.compile_create_kwarg_allocas_def] >>
+  gen_tac >>
+  rpt (FIRST [ho_match_mp_tac added_insts_bind_every >> conj_tac, gen_tac]) >>
+  simp[added_insts_return_every]
 QED
 
 Theorem o2_init_kwargs_no_return:
@@ -570,7 +626,7 @@ Proof
     lowered_returns_linked (added_insts sd st')` by
     (conj_tac
      >- (irule lowered_returns_linked_no_return >>
-         qspecl_then [`static`,`specs`,`common.ec_env`,`st`,`vars`,`sc`] mp_tac o2_create_kwarg_allocas_no_return >>
+         Q.ISPECL_THEN [`static`,`specs`,`common.ec_env`,`st`,`vars`,`sc`] mp_tac o2_create_kwarg_allocas_no_return >>
          simp[]) >>
      conj_tac
      >- (irule lowered_returns_linked_no_return >>
