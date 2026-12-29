@@ -194,6 +194,63 @@ Proof
   cheat
 QED
 
+(* The internal functions one after another: compile_internal_function's step
+   over the package list.  Each list step opens the package's own block, so the
+   current label is asked of the descriptors and not of cs. *)
+Theorem compile_internal_fn_bodies_word_kind_eq:
+  !internal_fns cs r cs' Q WK.
+    ^internals_ok /\
+    compile_internal_fn_bodies internal_fns cs = (r,cs') /\
+    shape_state cs /\ ^frame_pre ==>
+    ?WK'. ^step_out
+Proof
+  Induct_on `internal_fns`
+  >- (simp[compile_internal_fn_bodies_def, comp_return_def] >>
+      rpt strip_tac >> gvs[] >> qexists_tac `WK` >>
+      metis_tac[word_kind_extension_refl]) >>
+  qx_gen_tac `package` >> PairCases_on `package` >>
+  simp[Once compile_internal_fn_bodies_def, internal_fn_descriptors_def] >>
+  rpt gen_tac >> disch_then (CONJUNCTS_THEN assume_tac) >>
+  rename1 `internal_label_ok lbl` >>
+  Cases_on `new_block lbl cs` >>
+  rename1 `new_block lbl cs = (old,opened)` >>
+  fs[comp_ignore_bind_def, comp_bind_def] >>
+  pairarg_tac >> fs[oneTheory.one] >>
+  rename1 `compile_internal_fn_bodies internal_fns mid = ((),final)` >>
+  `shape_state opened` by metis_tac[shape_state_new_block] >>
+  `opened.cs_current_bb = lbl /\ opened.cs_next_var = cs.cs_next_var /\
+   state_insts opened = state_insts cs` by
+    gvs[new_block_def, state_insts_def, all_blocks_def, MAP_APPEND, FLAT_APPEND] >>
+  drule_at_then (Pos (el 4))
+    (mp_tac o Q.ISPECL [`lbl:string`,`Q:num -> bool`,`WK:string -> bool`])
+    compile_internal_function_word_kind_eq >>
+  (impl_tac >-
+    (fs[loweringStateRelDefsTheory.not_fresh_at_def] >>
+     rpt conj_tac >> simp[] >>
+     FIRST [(rename1 `IS_SOME (type_stmts typed_env _ _)` >>
+             qexistsl_tac [`typed_env`,`rt`] >> simp[] >>
+             rpt conj_tac >> first_assum ACCEPT_TAC),
+            (rpt strip_tac >> res_tac)])) >>
+  disch_then (qx_choose_then `WM` strip_assume_tac) >>
+  `shape_state mid` by
+    (fs[internal_fn_shape_mode_ok_def] >>
+     drule_all (SRULE [] (Q.INST [`VP` |-> `combin$K T`, `static` |-> `F`]
+       compile_internal_function_shape_mode)) >>
+     rewrite_tac[shape_mode_step_def] >> disch_then drule >> simp[]) >>
+  qpat_x_assum `!cs cs' Q WK. _`
+    (qspecl_then [`mid`,`final`,`Q`,`WM`] mp_tac) >>
+  (impl_tac >- (fs[word_kind_extension_def] >> first_assum ACCEPT_TAC)) >>
+  disch_then (qx_choose_then `Wout` strip_assume_tac) >>
+  qexists_tac `Wout` >>
+  (conj_tac >- metis_tac[arithmeticTheory.LESS_EQ_TRANS] >>
+   conj_tac >-
+     (irule word_kind_extension_trans >> qexistsl_tac [`WM`,`mid`] >>
+      fs[word_kind_extension_def] >> rpt conj_tac >> rpt strip_tac >>
+      first_x_assum (drule_all_then mp_tac) >> simp[]) >>
+   rpt strip_tac >> Cases_on `MEM i (state_insts mid)` >>
+   fs[word_kind_extension_def, SUBSET_DEF] >> metis_tac[])
+QED
+
 (* ===== The generators ===== *)
 
 (* The Linear arm of compile_generate_runtime: the selector tests and the
