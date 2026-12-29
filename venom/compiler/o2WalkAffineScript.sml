@@ -204,30 +204,12 @@ Theorem affine_preserves_walk_geometry[local]:
   first_block_no_phi (af_transform_function fn)
 Proof
   strip_tac >>
-  `!dfg info i. get_successors (af_transform_inst dfg info i) = get_successors i /\
-     (af_transform_inst dfg info i).inst_id = i.inst_id` by
-    (rpt gen_tac >> simp[af_transform_inst_id] >>
-     rw[af_transform_inst_def, AllCaseEqs()] >>
-     Cases_on `af_rewrite_inst dfg info i` >> simp[] >>
-     drule affine_rewrite_records >> strip_tac >> simp[get_successors_def, is_terminator_def]) >>
   rpt conj_tac
   >- simp[fn_labels_def, af_transform_function_labels]
-  >- (irule cfg_blocks_edges >> sym_tac >>
-      mp_tac (Q.SPEC `fn` af_transform_blocks) >>
-      simp[MAP_EQ_LIST_REL, LIST_REL_EL_EQN] >> strip_tac >>
-      rpt strip_tac >>
-      `n < LENGTH fn.fn_blocks` by metis_tac[] >>
-      first_x_assum drule >> strip_tac >>
-      Cases_on `(EL n fn.fn_blocks).bb_instructions` >>
-      Cases_on `(EL n (af_transform_function fn).fn_blocks).bb_instructions` >>
-      gs[bb_succs_def, LAST_EL] >>
-      rename1 `LENGTH old_tail = LENGTH new_tail` >>
-      qpat_assum `!n'. _ ==> _`
-        (qspec_then `LENGTH new_tail` (strip_assume_tac o SIMP_RULE (srw_ss()) [])) >>
-      metis_tac[])
+  >- simp[af_cfg]
   >- (simp[fn_ir_inst_ids_def, GSYM fn_insts_blocks_inst_ids, GSYM fn_insts_def] >>
       mp_tac (Q.SPEC `fn` af_transform_fn_insts) >>
-      simp[MAP_EQ_LIST_REL, LIST_REL_EL_EQN] >> metis_tac[]) >>
+      simp[MAP_EQ_LIST_REL, LIST_REL_EL_EQN] >> metis_tac[af_transform_inst_id]) >>
   qpat_x_assum `first_block_no_phi fn` mp_tac >>
   mp_tac (Q.SPEC `fn` af_transform_blocks) >>
   Cases_on `fn.fn_blocks` >> fs[wf_function_def, fn_has_entry_def] >>

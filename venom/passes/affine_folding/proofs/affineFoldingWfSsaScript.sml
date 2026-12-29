@@ -273,7 +273,7 @@ Proof
   metis_tac[af_fold_wf]
 QED
 
-Triviality af_cfg:
+Theorem af_cfg:
   fn_cfg_edge (af_transform_function fn) = fn_cfg_edge fn
 Proof
   match_mp_tac (BETA_RULE (Q.SPECL [`\cur. fn_cfg_edge cur = fn_cfg_edge fn`, `fn`]
