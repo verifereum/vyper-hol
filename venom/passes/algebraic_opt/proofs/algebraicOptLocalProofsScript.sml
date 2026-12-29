@@ -141,15 +141,16 @@ Proof
   gvs (local_opcode_eqs [``venomInst$OR``]) >>
   gvs[exec_pure2_def, AllCaseEqs()] >>
   rename1 `inst.inst_operands = [a; b]` >>
-  Cases_on `lit_eq b (0w - 1w)`
-  >- (gvs[ao_opt_or_def] >>
+  Cases_on `lit_eq a (0w - 1w) \/ lit_eq b (0w - 1w)`
+  >- (`v1 = -1w \/ v2 = -1w` by
+        (Cases_on `a` >> Cases_on `b` >>
+         gvs[passSharedDefsTheory.lit_eq_def, eval_operand_def,
+             wordsTheory.WORD_SUB_LZERO]) >>
+      gvs[ao_opt_or_def] >>
       gvs (local_opcode_eqs [``venomInst$ASSIGN``]) >>
-      Cases_on `b` >>
-      gvs[passSharedDefsTheory.lit_eq_def, eval_operand_def] >>
       qexistsl [`-1w`, `-1w`] >>
-      simp[exec_pure1_def, eval_operand_def,
-           wordsTheory.WORD_SUB_LZERO, wordsTheory.WORD_NEG_1,
-           wordsTheory.WORD_OR_CLAUSES]) >>
+      fs[exec_pure1_def, eval_operand_def, wordsTheory.WORD_SUB_LZERO] >>
+      gvs[wordsTheory.WORD_NEG_1, wordsTheory.WORD_OR_CLAUSES]) >>
   Cases_on `ao_all_truthy dfg inst /\ is_lit_op b /\ ~lit_eq b 0w`
   >- (gvs[ao_opt_or_def] >>
       gvs (local_opcode_eqs [``venomInst$ASSIGN``]) >>
