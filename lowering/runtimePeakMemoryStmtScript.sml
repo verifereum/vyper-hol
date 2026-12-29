@@ -4191,7 +4191,15 @@ Proof
   >~ [`compile_stmt _ _ _ (Raise RaiseUnreachable)`] >- peak_stage_stmt_leaf_tac
   >~ [`compile_stmt _ _ _ (Raise (RaiseReason _))`] >- peak_stage_stmt_leaf_tac
   >~ [`compile_stmt _ _ _ (Raise (RaiseCustomError _))`] >- peak_stage_stmt_leaf_tac
-  >~ [`compile_stmt _ _ _ (Return (SOME _))`] >- peak_stage_stmt_leaf_tac
+  >~ [`compile_stmt _ _ _ (Return (SOME _))`] >-
+    (simp[Once compile_stmt_def] >>
+     match_mp_tac peak_expr_stage_bind >> conj_tac
+     >- simp[peak_stage_lower_value, peak_stage_compile_expr] >>
+     gen_tac >> BETA_TAC >>
+     Cases_on `ce.ce_return_pc`
+     >- (simp[] >> peak_stage_tac []) >>
+     rename1 `ce.ce_return_pc = SOME ret_pc` >>
+     Cases_on `ret_pc` >> simp[] >> peak_stage_tac [])
   >~ [`compile_stmt _ _ _ (Assign _ _)`] >- peak_stage_stmt_leaf_tac
   >~ [`compile_stmt _ _ _ (Append _ _)`] >- peak_stage_stmt_leaf_tac
   >~ [`compile_stmt _ _ _ (AnnAssign _ _ _)`] >- peak_stage_stmt_leaf_tac
@@ -4753,7 +4761,21 @@ Resume peak_compile_stmt_scoped_from_regions[if]:
     `res` |-> `res`, `c` |-> `c`] peak_if_policy_with_scoped_runs) >>
   asm_simp_tac bool_ss [peak_stage_lower_value, peak_stage_compile_expr] >>
   impl_tac >-
-    (rpt strip_tac >> metis_tac[pairTheory.SND]) >> simp[]
+    (qx_genl_tac [`ss`,`mid`,`fin`] >> strip_tac
+     >- (qpat_x_assum `ss = yes` SUBST_ALL_TAC >>
+         qpat_assum `!a. _ ==> peak_region_with_scoped_extend_runs mods w _ _ a
+             (SND (compile_stmts ce lc ty yes a))`
+           (qspec_then `mid`
+             (fn ih => qpat_assum `compile_stmts ce lc ty yes mid = ((),fin)`
+               (fn eq => match_mp_tac (SIMP_RULE bool_ss [eq, pairTheory.SND] ih)))) >>
+         asm_rewrite_tac []) >>
+     qpat_x_assum `ss = no` SUBST_ALL_TAC >>
+     qpat_assum `!a. _ ==> peak_region_with_scoped_extend_runs mods w _ _ a
+         (SND (compile_stmts ce lc ty no a))`
+       (qspec_then `mid`
+         (fn ih => qpat_assum `compile_stmts ce lc ty no mid = ((),fin)`
+           (fn eq => match_mp_tac (SIMP_RULE bool_ss [eq, pairTheory.SND] ih)))) >>
+     asm_rewrite_tac []) >> simp[]
 QED
 
 Resume peak_compile_stmt_scoped_from_regions[cons]:
