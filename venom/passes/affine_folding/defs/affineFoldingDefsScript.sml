@@ -268,7 +268,7 @@ Definition af_rewrite_inst_def:
     | _ => NONE
 End
 
-(* ===== Block and Function Transform ===== *)
+(* ===== Function Transform ===== *)
 
 Definition af_transform_inst_def:
   af_transform_inst dfg var_info inst =
@@ -281,18 +281,26 @@ Definition af_transform_inst_def:
       | NONE => inst
 End
 
-Definition af_transform_block_def:
-  af_transform_block dfg var_info bb =
-    bb with bb_instructions :=
-      MAP (af_transform_inst dfg var_info) bb.bb_instructions
-End
-
+(* Rewrites the instructions one position at a time, in block order.  The
+   variable information is that of the function as received; the DFG is that
+   of the function as the earlier positions left it. *)
 Definition af_transform_function_def:
   af_transform_function fn =
     let var_info = af_compute_fn_var_info fn in
-    let dfg = dfg_build_function fn in
-    fn with fn_blocks :=
-      MAP (af_transform_block dfg var_info) fn.fn_blocks
+      FOLDL
+        (\cur (b,i).
+           let bb = EL b cur.fn_blocks in
+             cur with fn_blocks :=
+               LUPDATE
+                 (bb with bb_instructions :=
+                    LUPDATE
+                      (af_transform_inst (dfg_build_function cur) var_info
+                         (EL i bb.bb_instructions))
+                      i bb.bb_instructions)
+                 b cur.fn_blocks)
+        fn
+        (FLAT (MAPi (\b bb. MAPi (\i inst. (b,i)) bb.bb_instructions)
+                    fn.fn_blocks))
 End
 
 Definition af_transform_context_def:
