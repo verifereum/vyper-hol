@@ -8650,7 +8650,7 @@ Proof
   metis_tac[]
 QED
 
-Triviality classified_fallback_live_source:
+Theorem classified_fallback_live_source:
   check_contract F layouts addr mods = SOME art /\
   exports_ok layouts addr mods exps /\
   classify_functions_unit mods exps =
