@@ -967,6 +967,29 @@ Proof
   `~EVERY (\w. ~MEM w protected) i.inst_outputs` by (simp[EXISTS_MEM] >> qexists_tac `v` >> simp[]) >> simp[]
 QED
 
+Theorem remove_unused_round_outputs:
+  remove_unused_block_with preserve lr bb = block_map_transform (^erase_inst inst) bb ==>
+  v IN block_nop_outputs preserve lr bb ==> MEM inst bb.bb_instructions /\ MEM v inst.inst_outputs
+Proof
+  simp[block_nop_outputs_def, MEM_FLAT, MEM_MAPi, PULL_EXISTS] >>
+  rpt strip_tac >>
+  rename1 `n < LENGTH bb.bb_instructions` >>
+  qabbrev_tac `current = EL n bb.bb_instructions` >>
+  qpat_x_assum `MEM v (if _ then _ else _)` mp_tac >>
+  IF_CASES_TAC >> simp[] >> strip_tac >>
+  `remove_unused_inst_with preserve
+     (live_after_at lr bb.bb_label n (LENGTH bb.bb_instructions)) current = mk_nop_inst current` by
+    simp[remove_unused_inst_with_def] >>
+  qpat_x_assum `remove_unused_block_with _ _ _ = _`
+    (mp_tac o Q.AP_TERM `\b. EL n b.bb_instructions`) >>
+  simp[remove_unused_block_with_def, block_map_transform_def, EL_MAP] >>
+  qpat_assum `Abbrev (current = _)`
+    (fn th => PURE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+  simp[] >>
+  IF_CASES_TAC >> gvs[mk_nop_inst_def, instruction_component_equality] >>
+  rpt strip_tac >> gvs[] >> `current = inst` by simp[instruction_component_equality] >> gvs[Abbr `current`, EL_MEM]
+QED
+
 Triviality kept_available:
   def_available_at fn bb site v /\ ALL_DISTINCT (fn_labels fn) /\ MEM bb fn.fn_blocks /\
   fn' = ^filter_fn keep fn /\ fn_dominates fn' = fn_dominates fn /\
@@ -1135,7 +1158,7 @@ Proof
   simp[]
 QED
 
-Triviality cleanup_wf_ssa:
+Theorem remove_unused_cleanup_wf_ssa:
   wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn ==>
   fn_inst_wf (clear_nops_function fn) /\ wf_ssa (clear_nops_function fn)
 Proof
@@ -1174,5 +1197,37 @@ Proof
     (qspecl_then [`fn`, `REVERSE (FILTER (\i. i.inst_outputs <> []) (fn_insts fn))`] mp_tac) >>
   simp[Abbr `R`, GSYM remove_unused_function_with_def] >>
   metis_tac[passSharedPropsTheory.clear_nops_function_preserves_wf,
-            passSharedCleanupCfgTheory.clear_nops_cfg, cleanup_wf_ssa]
+            passSharedCleanupCfgTheory.clear_nops_cfg, remove_unused_cleanup_wf_ssa]
+QED
+
+Theorem remove_unused_worklist_filter:
+  ?keep. remove_unused_function_with preserve fn = ^filter_fn keep fn /\
+    (!i. i.inst_opcode <> NOP /\ (preserve i.inst_opcode \/ ~is_removable i) ==> keep i)
+Proof
+  qabbrev_tac `R = \x y. ?keep. clear_nops_function y = ^filter_fn keep x /\
+    (!i. keep i ==> i.inst_opcode <> NOP) /\
+    (!i. i.inst_opcode <> NOP /\ (preserve i.inst_opcode \/ ~is_removable i) ==> keep i)` >>
+  `!x work. R x (remove_unused_iterate_with preserve x work)` by
+    (irule remove_unused_iterate_with_invariant >> simp[Abbr `R`] >> conj_tac
+     >- (rpt strip_tac >>
+         `~keep (mk_nop_inst inst)` by
+           (qpat_x_assum `!i. keep i ==> _` (qspec_then `mk_nop_inst inst` mp_tac) >>
+            simp[mk_nop_inst_def]) >>
+         qexists_tac `\i. i.inst_opcode <> NOP /\ i <> inst /\ keep i` >> rpt conj_tac
+         >- (qpat_assum `clear_nops_function _ = _` (fn th => CONV_TAC (LHS_CONV (REWR_CONV th))) >>
+             simp[ir_function_component_equality, function_map_transform_def, MAP_MAP_o, combinTheory.o_DEF] >>
+             irule MAP_CONG >> simp[basic_block_component_equality, block_map_transform_def] >> rpt strip_tac >>
+             rename1 `MEM bb fn.fn_blocks` >> simp[FILTER_MAP, combinTheory.o_DEF] >>
+             `FILTER (\i. keep (if i = inst then mk_nop_inst inst else i)) bb.bb_instructions =
+              FILTER (\i. i.inst_opcode <> NOP /\ i <> inst /\ keep i) bb.bb_instructions` by
+               (simp[FILTER_EQ] >> rpt strip_tac >> rename1 `MEM i bb.bb_instructions` >>
+                Cases_on `i = inst` >> gvs[] >> metis_tac[]) >>
+             simp[] >> irule map_id_on >> simp[MEM_FILTER]) >>
+         simp[] >> rpt strip_tac >> gvs[remove_unused_inst_with_def]) >>
+     gen_tac >> qexists_tac `\i. i.inst_opcode <> NOP` >>
+     simp[clear_nops_function_def, ir_function_component_equality] >>
+     irule MAP_CONG >> simp[clear_nops_block_def]) >>
+  qpat_x_assum `!x work. R _ _`
+    (qspecl_then [`fn`, `REVERSE (FILTER (\i. i.inst_outputs <> []) (fn_insts fn))`] mp_tac) >>
+  simp[Abbr `R`, GSYM remove_unused_function_with_def] >> metis_tac[]
 QED
