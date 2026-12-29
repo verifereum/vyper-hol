@@ -797,26 +797,26 @@ Proof
     af_visit_wf_function) >> simp[]
 QED
 
-Theorem eval_phis_af_transform_inst:
-  !dfg vi s insts.
-    eval_phis s (MAP (af_transform_inst dfg vi) insts) =
-    eval_phis s insts
+Theorem eval_phis_af_transform_slots:
+  !insts insts1.
+    LIST_REL (\i i1. ?dfg info. i1 = af_transform_inst dfg info i) insts insts1 ==>
+    !s. eval_phis s insts1 = eval_phis s insts
 Proof
-  Induct_on `insts` >> simp[eval_phis_def] >>
-  rpt gen_tac >>
-  Cases_on `h.inst_opcode = PHI` >>
-  simp[af_transform_inst_phi_identity, af_transform_inst_not_phi]
+  Induct >> Cases_on `insts1` >> simp[] >> rpt strip_tac >> gvs[] >>
+  rename1 `eval_phis s (af_transform_inst _ _ inst :: _)` >>
+  Cases_on `inst.inst_opcode = PHI` >>
+  simp[eval_phis_def, af_transform_inst_phi_identity, af_transform_inst_not_phi]
 QED
 
-Theorem phi_prefix_length_af_transform_inst:
-  !dfg vi insts.
-    phi_prefix_length (MAP (af_transform_inst dfg vi) insts) =
-    phi_prefix_length insts
+Theorem phi_prefix_length_af_transform_slots:
+  !insts insts1.
+    LIST_REL (\i i1. ?dfg info. i1 = af_transform_inst dfg info i) insts insts1 ==>
+    phi_prefix_length insts1 = phi_prefix_length insts
 Proof
-  Induct_on `insts` >> simp[phi_prefix_length_def] >>
-  rpt gen_tac >>
-  Cases_on `h.inst_opcode = PHI` >>
-  simp[af_transform_inst_phi_identity, af_transform_inst_not_phi]
+  Induct >> Cases_on `insts1` >> simp[] >> rpt strip_tac >> gvs[] >>
+  rename1 `phi_prefix_length (af_transform_inst _ _ inst :: _)` >>
+  Cases_on `inst.inst_opcode = PHI` >>
+  simp[phi_prefix_length_def, af_transform_inst_phi_identity, af_transform_inst_not_phi]
 QED
 
 Triviality af_rewrite_chain_source:
