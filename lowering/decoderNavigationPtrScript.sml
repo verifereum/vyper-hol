@@ -1762,22 +1762,22 @@ Proof
   metis_tac[]
 QED
 
-Theorem emit_mload_clean_endpoint_ptr_origin_core_exact_frame:
+Theorem emit_mload_clean_endpoint_ptr_origin_core_exact_frame_mode:
   !sa out sb q s t a G tn cx ctx PG R.
     emit_op MLOAD [Var q] sa = (out,sb) /\
     lookup_var q s = SOME a /\ ptr_covers G tn q s 32 /\
     (!i. w2n a <= i /\ i < w2n a + 32 ==> i NOTIN tn.t_mem) /\
     run_inst_seq (emitted_insts sa sb) s = OK t ==>
     ?HG u. op_taint u out = {} /\ op_prov HG out = NONE /\
-      frag_exec_ptr H cx ctx PG sa sb
+      (~retaint ==> frag_exec_ptr H cx ctx PG sa sb
         (\g z v. g = G /\ z = tn /\ v = s)
-        (\g z v. g = HG /\ z = u /\ v = (t with vs_inst_idx := SUC s.vs_inst_idx)) R /\
+        (\g z v. g = HG /\ z = u /\ v = (t with vs_inst_idx := SUC s.vs_inst_idx)) R) /\
       t.vs_memory = s.vs_memory /\ t.vs_call_ctx = s.vs_call_ctx /\
       u.t_mem = tn.t_mem /\ u.t_stor = tn.t_stor /\ u.t_trans = tn.t_trans /\
       (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s /\
         FLOOKUP HG x = FLOOKUP G x /\ op_taint u (Var x) = op_taint tn (Var x)) /\
       t.vs_allocas = s.vs_allocas /\ u.t_imm = tn.t_imm /\
-      (!D lower ctx' func.
+      (~retaint ==> !D lower ctx' func.
         fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
         s.vs_current_bb = sa.cs_current_bb /\
         s.vs_inst_idx = LENGTH sa.cs_current_insts /\
@@ -1789,7 +1789,7 @@ Theorem emit_mload_clean_endpoint_ptr_origin_core_exact_frame:
         ~s.vs_halted /\ w2n a + 32 <= s.vs_alloca_next /\
         s.vs_current_bb = sa.cs_current_bb /\
         s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-        gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+        gas_origin_ptr_path retaint (D,lower,explicit,ctx',func,PG) (s,G,tn) []
           (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),HG,u)) /\
       (!x. not_fresh_at sa x ==> FLOOKUP u.t_var x = FLOOKUP tn.t_var x)
 Proof
@@ -1834,17 +1834,20 @@ Proof
     ~s.vs_halted /\ w2n a + 32 <= s.vs_alloca_next /\
     s.vs_current_bb = sa.cs_current_bb /\
     s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-    gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+    gas_origin_ptr_path retaint (D,lower,explicit,ctx',func,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),HG,u)` by
    (rpt strip_tac >>
     drule_all fn_has_code_same_block >> strip_tac >>
     `get_instruction bb s.vs_inst_idx = SOME ins` by
       (first_x_assum (qspec_then `0` mp_tac) >> simp[Abbr `ins`, Abbr `x`]) >>
     `LENGTH sb.cs_current_insts = SUC s.vs_inst_idx` by simp[] >>
-    simp[NoAsms, Abbr `HG`, Abbr `u`] >>
+    `u = mode_step_taint retaint ins s t tn` by
+      simp[Abbr `u`, Abbr `ins`, mk_inst_def, mode_step_taint_non_alloca] >>
+    pop_assum SUBST1_TAC >>
+    simp[NoAsms, Abbr `HG`] >>
     qpat_x_assum `LENGTH sb.cs_current_insts = SUC s.vs_inst_idx`
       (fn th => pure_rewrite_tac [th]) >>
-    irule straight_line_step_origin >>
+    irule straight_line_step_origin_mode >>
     simp[Abbr `ins`, mk_inst_def, is_terminator_def,
       inst_dload_in_section_other] >>
     rpt conj_tac >>
@@ -1864,11 +1867,46 @@ Proof
   qexistsl_tac [`HG`,`u`] >>
   gvs[Abbr `x`] >>
   (reverse conj_tac >- metis_tac[]) >>
-  irule ptr_fragment_step >> simp[Abbr `ins`, mk_inst_def, is_terminator_def] >>
+  strip_tac >> irule ptr_fragment_step >> simp[Abbr `ins`, mk_inst_def, is_terminator_def] >>
   rpt strip_tac >> gvs[] >> qexists_tac `update_var (STRING #"%" (toString sa.cs_next_var)) (mload (w2n a) s) s` >>
   simp[Abbr `HG`, Abbr `u`, step_inst_base_opcode_eqs, mk_inst_def,
     exec_read1_def, eval_operand_def, update_var_def] >>
   rpt strip_tac >> irule (SRULE [mk_inst_def] ptr_inst_ok_mload) >> simp[]
+QED
+
+Theorem emit_mload_clean_endpoint_ptr_origin_core_exact_frame:
+  !sa out sb q s t a G tn cx ctx PG R.
+    emit_op MLOAD [Var q] sa = (out,sb) /\
+    lookup_var q s = SOME a /\ ptr_covers G tn q s 32 /\
+    (!i. w2n a <= i /\ i < w2n a + 32 ==> i NOTIN tn.t_mem) /\
+    run_inst_seq (emitted_insts sa sb) s = OK t ==>
+    ?HG u. op_taint u out = {} /\ op_prov HG out = NONE /\
+      frag_exec_ptr H cx ctx PG sa sb
+        (\g z v. g = G /\ z = tn /\ v = s)
+        (\g z v. g = HG /\ z = u /\ v = (t with vs_inst_idx := SUC s.vs_inst_idx)) R /\
+      t.vs_memory = s.vs_memory /\ t.vs_call_ctx = s.vs_call_ctx /\
+      u.t_mem = tn.t_mem /\ u.t_stor = tn.t_stor /\ u.t_trans = tn.t_trans /\
+      (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s /\
+        FLOOKUP HG x = FLOOKUP G x /\ op_taint u (Var x) = op_taint tn (Var x)) /\
+      t.vs_allocas = s.vs_allocas /\ u.t_imm = tn.t_imm /\
+      (!D lower ctx' func.
+        fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
+        s.vs_current_bb = sa.cs_current_bb /\
+        s.vs_inst_idx = LENGTH sa.cs_current_insts /\
+        (!fuel. ptr_safe_run F D lower fuel ctx' func PG HG u
+          (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
+        !fuel. ptr_safe_run F D lower fuel ctx' func PG G tn s) /\
+      (!D lower explicit ctx' func.
+        fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
+        ~s.vs_halted /\ w2n a + 32 <= s.vs_alloca_next /\
+        s.vs_current_bb = sa.cs_current_bb /\
+        s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
+        gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+          (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),HG,u)) /\
+      (!x. not_fresh_at sa x ==> FLOOKUP u.t_var x = FLOOKUP tn.t_var x)
+Proof
+  ACCEPT_TAC (REWRITE_RULE []
+    (Q.INST [`retaint` |-> `F`] emit_mload_clean_endpoint_ptr_origin_core_exact_frame_mode))
 QED
 
 Theorem emit_mload_clean_endpoint_ptr_origin_core:
