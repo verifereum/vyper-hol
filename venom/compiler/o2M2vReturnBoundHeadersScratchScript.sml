@@ -10,6 +10,10 @@ Ancestors
   runtimePeakScopedSuppliersScratch[qualified]
   o2LoweredReturnBoundDefsScratch linkedStructFields linkedStructMemorySize
   placeRelayoutSemantic vyperTypeContractContext words finite_map
+  runtimePeakMemoryStmt[qualified] runtimePeakMemoryPackage[qualified]
+  entryStateRel[qualified] entryLocals[qualified] calldataRegistrationExec[qualified]
+  loweringFunctionOpcodes[qualified] stmtLowering[qualified]
+  compileEnv[qualified] moduleLowering[qualified]
 
 val _ = Parse.hide "body";
 
@@ -456,4 +460,120 @@ Proof
   drule_all (cj 2 o2_runtime_package_return_tie) >> strip_tac >>
   match_mp_tac (Q.INST [`mods` |-> `mods`, `ty` |-> `decl7`]
     runtime_package_body_bound) >> simp[]
+QED
+
+Overload same_return_fields[local] = ``\c' c.
+  c'.ce_raw_return = c.ce_raw_return /\
+  c'.ce_ret_enc_info = c.ce_ret_enc_info /\
+  c'.ce_max_return_size = c.ce_max_return_size /\
+  c'.ce_struct_fields = c.ce_struct_fields``
+
+Overload job_return_ok[local] = ``\job.
+  case job of
+    ExternalLegacyJob package => package_return_ok package
+  | ExternalCommonJob common vars => common_return_ok common``
+
+Theorem o2_return_fields_kept:
+  (!cenv id ty st cenv' st'.
+     declare_local cenv id ty st = (cenv',st') ==> same_return_fields cenv' cenv) /\
+  (!cenv s st cenv' st'.
+     declare_stmt_local cenv s st = (cenv',st') ==> same_return_fields cenv' cenv) /\
+  (!cenv args off st cenv' st'.
+     compile_register_positional_args cenv args off st = (cenv',st') ==>
+     same_return_fields cenv' cenv) /\
+  (!cenv args off size st cenv' st'.
+     compile_register_constructor_args cenv args off size st = (cenv',st') ==>
+     same_return_fields cenv' cenv) /\
+  (!vars cenv. same_return_fields (compile_register_kwarg_vars cenv vars) cenv)
+Proof
+  rpt conj_tac
+  >- (rpt strip_tac >>
+      mp_tac (Q.SPEC `st` (Q.INST [`ce` |-> `cenv`]
+        (cj 1 runtimePeakMemoryStmtTheory.peak_stmt_declaration_fields))) >>
+      asm_simp_tac (srw_ss()) [] >> strip_tac >>
+      Cases_on `cenv.ce_alloca_locals` >>
+      gvs[stmtLoweringTheory.declare_local_def, compileEnvTheory.comp_bind_def,
+          compileEnvTheory.fresh_var_def, compileEnvTheory.comp_return_def])
+  >- (rpt strip_tac >>
+      mp_tac (Q.SPEC `st` (Q.INST [`ce` |-> `cenv`]
+        (cj 2 runtimePeakMemoryStmtTheory.peak_stmt_declaration_fields))) >>
+      asm_simp_tac (srw_ss()) [] >> strip_tac >>
+      Cases_on `s` >> gvs[stmtLoweringTheory.declare_stmt_local_def, compileEnvTheory.comp_return_def] >>
+      Cases_on `cenv.ce_alloca_locals` >>
+      gvs[stmtLoweringTheory.declare_local_def, compileEnvTheory.comp_bind_def,
+          compileEnvTheory.fresh_var_def, compileEnvTheory.comp_return_def])
+  >- (rpt strip_tac >>
+      drule_then strip_assume_tac calldataRegistrationExecTheory.registration_env_fields >>
+      drule (cj 1 entryStateRelTheory.compile_register_positional_args_cenv) >>
+      disch_then (fn eq => once_rewrite_tac [eq]) >> simp[])
+  >- (`!args cenv off size st cenv' st'.
+      compile_register_constructor_args cenv args off size st = (cenv',st') ==>
+      cenv'.ce_raw_return = cenv.ce_raw_return /\
+      cenv'.ce_ret_enc_info = cenv.ce_ret_enc_info /\
+      cenv'.ce_max_return_size = cenv.ce_max_return_size` by
+        (Induct >- simp[moduleLoweringTheory.compile_register_constructor_args_def, compileEnvTheory.comp_return_def] >>
+         PairCases >> rpt gen_tac >>
+         Cases_on `FLOOKUP cenv.ce_vars h0` >>
+         simp[Once moduleLoweringTheory.compile_register_constructor_args_def] >- metis_tac[] >>
+         rename1 `FLOOKUP cenv.ce_vars h0 = SOME loc` >>
+         Cases_on `var_location_memory_size loc` >> simp[] >- metis_tac[] >>
+         simp[compileEnvTheory.comp_bind_def, compileEnvTheory.comp_return_def, compileEnvTheory.comp_ignore_bind_def] >>
+         rpt (pairarg_tac >> gvs[]) >> strip_tac >>
+         drule entryLocalsTheory.register_abi_arg_allocation >> strip_tac >> gvs[] >>
+         first_x_assum drule >> simp[]) >>
+      rpt strip_tac >> first_x_assum drule >> strip_tac >>
+      qpat_assum `compile_register_constructor_args _ _ _ _ _ = _`
+        (mp_tac o AP_TERM ``\r:compile_env # compile_state. (FST r).ce_struct_fields``) >>
+      simp[loweringFunctionOpcodesTheory.register_constructor_args_struct_fields]) >>
+  rpt gen_tac >>
+  mp_tac (Q.SPECL [`vars`, `cenv`] (cj 1 entryStateRelTheory.compile_register_kwarg_vars_cenv)) >>
+  disch_then (mp_tac o AP_TERM
+    ``\ce:compile_env. (ce.ce_raw_return,ce.ce_ret_enc_info,
+                         ce.ce_max_return_size,ce.ce_struct_fields)``) >> simp[]
+QED
+Theorem cenv_return_bound_ok_frame:
+  !c' c ty.
+    same_return_fields c' c ==>
+    (cenv_return_bound_ok c' ty <=> cenv_return_bound_ok c ty)
+Proof
+  rpt gen_tac >> strip_tac >>
+  `!t. type_to_abi_enc_info c.ce_struct_fields c' t =
+       type_to_abi_enc_info c.ce_struct_fields c t` by
+    (gen_tac >> irule type_to_abi_enc_info_struct_fields >> simp[]) >>
+  asm_simp_tac (srw_ss()) [cenv_return_bound_ok_def, DISJ_IMP_THM,
+    FORALL_AND_THM, PULL_EXISTS, return_source_abi_fields]
+QED
+Theorem o2_group_jobs_return_ok:
+  !groups fallback st jobs st'.
+    EVERY group_return_ok groups /\
+    compile_group_dispatch_linear groups fallback st = (jobs,st') ==>
+    EVERY job_return_ok jobs
+Proof
+  rpt gen_tac >> strip_tac >>
+  mp_tac (Q.INST [`P` |-> `\job (label:string). job_return_ok job`,
+    `rows` |-> `MAP (\g. (0:num,case g of ExternalSingle sel package => []
+      | ExternalDefaults common entries specs off => [common.ec_common_label])) groups`,
+    `fb` |-> `fallback`, `s` |-> `st`]
+    (INST_TYPE [alpha |-> ``:num``]
+       runtimePeakMemoryPackageTheory.runtime_region_dispatch_jobs_result)) >>
+  simp[] >> impl_tac
+  >- (fs[LIST_REL_MAP2, LIST_REL_EL_EQN, EVERY_EL] >>
+      rpt strip_tac >>
+      qpat_x_assum `!n. _ ==> _` drule >> Cases_on `EL n groups` >> simp[]) >>
+  simp[LIST_REL_EL_EQN, EVERY_EL]
+QED
+Theorem o2_constructor_package_return_ok:
+  !target mods ut nkeys fn cenv pos_args pay nr nkey ut' body ret.
+    set_constructor_package_target target
+      (package_constructor_unit mods ut nkeys fn) =
+      (cenv,pos_args,pay,nr,nkey,ut',body,ret) ==>
+    cenv_return_bound_ok cenv NoneT
+Proof
+  rpt gen_tac >> PairCases_on `fn` >>
+  simp[package_constructor_unit_def, set_constructor_package_target_def,
+       update_cenv_nonreentrant_def, build_compile_env_unit_def, pairTheory.ELIM_UNCURRY] >>
+  strip_tac >> gvs[cenv_return_bound_ok_def] >>
+  rpt strip_tac >> gvs[]
+  >- fs[wordsTheory.dimword_def, venomLayoutTheory.dimindex_256, arithmeticTheory.LESS_MOD] >>
+  Cases_on `src` >> fs[arg_type_fits_def]
 QED

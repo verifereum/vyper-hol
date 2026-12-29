@@ -2032,7 +2032,7 @@ Proof
   Cases_on `s` >> simp[declare_stmt_local_def, peak_stmt_stage_declare_local]
 QED
 
-Theorem peak_stmt_declaration_fields[local]:
+Theorem peak_stmt_declaration_fields:
   (!a. (FST (declare_local ce id ty a)).ce_func_defaults = ce.ce_func_defaults /\
        (FST (declare_local ce id ty a)).ce_ctor_exit_label = ce.ce_ctor_exit_label /\
        (FST (declare_local ce id ty a)).ce_struct_fields = ce.ce_struct_fields) /\
