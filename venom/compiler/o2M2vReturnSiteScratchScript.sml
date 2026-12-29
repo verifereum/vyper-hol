@@ -1,7 +1,8 @@
 Theory o2M2vReturnSiteScratch
 Ancestors
   o2M2vStoreLineCarryScratch o2M2vStoreTrialScratch o2PreWalkSingleWriters
-  o2ForwardingStageMap
+  o2ForwardingStageMap readonlyInvokeCopyFwdLabels readonlyInvokeCopyFwdPlan
+  icfOutputsSingle venomFnInstsProofs venomInst venomWf list
 
 Definition m2v_return_site_fact_def:
   m2v_return_site_fact fn <=>
@@ -371,4 +372,109 @@ Proof
      PairCases_on `r` >> simp[] >> simp_tac bool_ss [GSYM listTheory.APPEND_ASSOC, listTheory.APPEND]) >>
   first_x_assum (qspec_then `LENGTH fn.fn_blocks` mp_tac) >>
   simp[Abbr `ok`, pairTheory.UNCURRY, LET_THM, rich_listTheory.DROP_LENGTH_NIL]
+QED
+
+Triviality ricf_return_site_edit:
+  m2v_return_site_fact old /\ ricf_function_edit old new /\
+  LIST_REL ricf_outputs_edit (fn_insts old) (fn_insts new) ==>
+  m2v_return_site_fact new
+Proof
+  strip_tac >>
+  drule readonlyInvokeCopyFwdPlanTheory.ricf_function_edit_insts >> strip_tac >>
+  `LIST_REL (\i j. ricf_inst_edit i j /\ ricf_outputs_edit i j)
+      (fn_insts old) (fn_insts new)` by fs[listTheory.LIST_REL_EL_EQN] >>
+  `!j. MEM j (fn_insts new) ==>
+      ?i. MEM i (fn_insts old) /\ ricf_inst_edit i j /\ ricf_outputs_edit i j` by
+    (rpt strip_tac >>
+     mp_tac (BETA_RULE (Q.ISPECL [`fn_insts old`, `fn_insts new`,
+       `\i j. ricf_inst_edit i j /\ ricf_outputs_edit i j`, `j:instruction`]
+       listTheory.LIST_REL_MEM_IMP_R)) >> simp[]) >>
+  `!i j. ricf_inst_edit i j /\
+      (i.inst_opcode = ALLOCA \/ i.inst_opcode = ADD \/ j.inst_opcode = RETURN) ==>
+      j = i` by
+    (simp[readonlyInvokeCopyFwdPlanTheory.ricf_inst_edit_def] >> rpt strip_tac >> gvs[]) >>
+  `!d v. MEM d (fn_insts old) /\
+      (d.inst_opcode = ALLOCA \/ d.inst_opcode = ADD) /\
+      (!i. MEM i (fn_insts old) /\ MEM v i.inst_outputs ==> i = d) ==>
+      MEM d (fn_insts new) /\
+      (!j. MEM j (fn_insts new) /\ MEM v j.inst_outputs ==> j = d)` by
+    (rpt gen_tac >> disch_then (CONJUNCTS_THEN ASSUME_TAC) >> conj_tac
+     >- (drule_all listTheory.LIST_REL_MEM_IMP >> strip_tac >> metis_tac[]) >>
+     rpt strip_tac >>
+     qpat_x_assum `!j. MEM j (fn_insts new) ==> _`
+       (qspec_then `j` mp_tac) >> simp[] >> strip_tac >>
+     `MEM v i.inst_outputs` by
+       (qpat_x_assum `ricf_outputs_edit i j` mp_tac >>
+        simp[readonlyInvokeCopyFwdPlanTheory.ricf_outputs_edit_def] >> strip_tac >> fs[]) >>
+     `i = d` by metis_tac[] >> metis_tac[]) >>
+  rewrite_tac[m2v_return_site_fact_def] >>
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `!j. MEM j (fn_insts new) ==> _`
+    (qspec_then `inst` (fn th =>
+      qpat_assum `MEM inst (fn_insts new)` (strip_assume_tac o MATCH_MP th))) >>
+  `inst = i` by metis_tac[] >>
+  qpat_x_assum `inst = i` (SUBST_ALL_TAC o SYM) >>
+  qpat_x_assum `m2v_return_site_fact old` mp_tac >>
+  rewrite_tac[m2v_return_site_fact_def] >>
+  disch_then (qspecl_then [`inst`, `v`, `rest`] (fn th =>
+    qpat_assum `MEM inst (fn_insts old)` (fn mem_th =>
+    qpat_assum `inst.inst_opcode = RETURN` (fn op_th =>
+    qpat_assum `inst.inst_operands = Var v :: rest` (fn arg_th =>
+      qx_choose_then `d` strip_assume_tac (MP th (CONJ mem_th (CONJ op_th arg_th)))))))) >>
+  `MEM d (fn_insts new) /\
+    (!j. MEM j (fn_insts new) /\ MEM v j.inst_outputs ==> j = d)` by
+    (qpat_assum `!d v. MEM d (fn_insts old) /\ _ ==> _`
+      (qspecl_then [`d`, `v`] MATCH_MP_TAC) >>
+     rpt conj_tac >- first_assum ACCEPT_TAC >- metis_tac[] >>
+     first_assum ACCEPT_TAC) >>
+  qexists_tac `d` >>
+  (rpt conj_tac >- first_assum ACCEPT_TAC >- first_assum ACCEPT_TAC >- first_assum ACCEPT_TAC)
+  >- (disj1_tac >> conj_tac >> first_assum ACCEPT_TAC) >>
+  disj2_tac >> conj_tac >- first_assum ACCEPT_TAC >>
+  `MEM e (fn_insts new) /\
+    (!j. MEM j (fn_insts new) /\ MEM b j.inst_outputs ==> j = e)` by
+    (qpat_assum `!d v. MEM d (fn_insts old) /\ _ ==> _`
+      (qspecl_then [`e`, `b`] MATCH_MP_TAC) >>
+     rpt conj_tac >- first_assum ACCEPT_TAC >- metis_tac[] >>
+     first_assum ACCEPT_TAC) >>
+  qexists_tac `b` >> qexists_tac `c` >> qexists_tac `e` >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
+QED
+
+Triviality ricf_return_site_clear_nops:
+  m2v_return_site_fact fn ==>
+  m2v_return_site_fact (clear_nops_function fn)
+Proof
+  simp[m2v_return_site_fact_def, icfOutputsSingleTheory.fn_insts_clear_nops_filter,
+       listTheory.MEM_FILTER] >>
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  first_x_assum (qspecl_then [`inst`, `v`, `rest`] mp_tac) >>
+  simp[] >> disch_then (qx_choose_then `d` strip_assume_tac) >>
+  qexists_tac `d` >> simp[] >>
+  qexists_tac `e` >> simp[]
+QED
+
+Theorem m2v_return_site_ricf_carry:
+  !rule meta fns rma fn fn'.
+    wf_function fn /\ (m2v_return_site_fact fn /\ fn_nonassign_outputs_single_def fn) /\
+    ricf_transform_function rule meta fns rma fn = SOME fn' ==>
+    m2v_return_site_fact fn' /\ fn_nonassign_outputs_single_def fn'
+Proof
+  rpt gen_tac >> strip_tac >>
+  `fn_inst_ids_distinct fn` by fs[venomWfTheory.wf_function_def] >>
+  reverse conj_tac >- metis_tac[o2PreWalkSingleWritersTheory.ricf_nonassign_writers] >>
+  `!f. fn_inst_ids_distinct f <=> ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts f))` by
+    simp[venomWfTheory.fn_inst_ids_distinct_def, venomInstTheory.fn_insts_def,
+         venomFnInstsProofsTheory.fn_insts_blocks_map_id] >>
+  MATCH_MP_TAC (BETA_RULE (Q.INST [`keep` |-> `\cur.
+    fn_inst_ids_distinct cur /\ m2v_return_site_fact cur`,
+    `out_ok` |-> `m2v_return_site_fact`, `fn` |-> `fn`, `fn'` |-> `fn'`,
+    `rule` |-> `rule`, `fn_meta` |-> `meta`, `ctx_fns` |-> `fns`, `rma` |-> `rma`]
+    readonlyInvokeCopyFwdLabelsTheory.ricf_transform_invariant)) >>
+  rpt conj_tac >- first_assum ACCEPT_TAC >- first_assum ACCEPT_TAC
+  >- (rpt strip_tac >>
+      drule_all readonlyInvokeCopyFwdLabelsTheory.ricf_step_edits >> strip_tac >>
+      metis_tac[readonlyInvokeCopyFwdPlanTheory.ricf_function_edit_ids, ricf_return_site_edit])
+  >- (rpt strip_tac >> metis_tac[ricf_return_site_clear_nops]) >>
+  first_assum ACCEPT_TAC
 QED
