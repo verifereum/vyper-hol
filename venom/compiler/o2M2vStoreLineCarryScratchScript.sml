@@ -727,7 +727,7 @@ Proof
   mp_tac (Q.INST [`k` |-> `2`, `l` |-> `1`] m2v_addr_member_row) >> simp[]
 QED
 
-Theorem m2v_path_inst_member[local]:
+Theorem m2v_path_inst_member:
   fn_path_inst_before fn path j p inst ==> MEM inst (fn_insts fn)
 Proof
   Cases_on `p` >> simp[fn_path_inst_before_def] >> metis_tac[EL_MEM, mssa_mem_fn_insts]
@@ -5393,7 +5393,7 @@ Proof
 QED
 
 (* ===== SimplifyCFG write witnesses on a retained prefix ===== *)
-Theorem m2v_scfg_prefix_definition[local]:
+Theorem m2v_scfg_prefix_definition:
   fn_inst_ids_distinct f /\ fn_defs_reach_uses f /\ is_fn_path f path /\
   fn_entry_label f = SOME (HD path) /\
   fn_path_inst_before f path j p use /\ use.inst_opcode <> PHI /\
@@ -5548,7 +5548,7 @@ QED
 (* Lift the endpoint relation by keeping the original function fixed in a
    unary predicate. The existing mutual DFS induction handles both a single
    label and the state threaded through its successor list. *)
-Theorem m2v_scfg_iter_lift[local]:
+Theorem m2v_scfg_iter_lift:
   !R Inv.
     (!f. R f f) /\
     (!f g h. R f g /\ R g h ==> R f h) /\
