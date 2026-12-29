@@ -1283,6 +1283,36 @@ Proof
   simp[]
 QED
 
+Triviality scfg_dyn_visit_sim_target_prefix:
+  dyn_visit_sim V St m us ws /\ xs <<= ws ==>
+  dyn_visit_sim V St m us xs
+Proof
+  simp[IS_PREFIX_APPEND] >> strip_tac >>
+  qpat_x_assum `ws = xs ++ _` SUBST_ALL_TAC >>
+  fs[dyn_visit_sim_def] >> rpt conj_tac >> rpt strip_tac >>
+  rename1 `j < LENGTH xs` >>
+  `j < LENGTH l + LENGTH xs` by decide_tac >> all_tac
+  >- (qpat_x_assum `!n. _ ==> visit_pair_ok _ _ _` (qspec_then `j` mp_tac) >>
+      simp[EL_APPEND_EQN])
+  >- (qpat_x_assum `!n. _ ==> visit_stutter_ok _` (qspec_then `j` mp_tac) >>
+      simp[EL_APPEND_EQN])
+  >- (qpat_x_assum `!n. _ ==> visit_gap_ok _ _ _ _ _` (qspec_then `j` mp_tac) >>
+      `j <= LENGTH xs` by decide_tac >> simp[EL_APPEND_EQN, TAKE_APPEND1]) >>
+  `SUC i <= LENGTH xs /\ j - SUC i <= LENGTH xs - SUC i` by decide_tac >>
+  qpat_x_assum `!i j. _ ==> visit_gap_ok _ _ _ _ _` (qspecl_then [`i`,`j`] mp_tac) >>
+  simp[EL_APPEND_EQN, DROP_APPEND1, TAKE_APPEND1, LENGTH_DROP]
+QED
+
+Triviality scfg_visit_frame_zero_history:
+  visit_frame vs C stk PG G tn f i u 0 L ==>
+  ?hs. frame_history vs C stk PG G tn f i u hs [(i,u)]
+Proof
+  simp[visit_frame_def] >> strip_tac >>
+  drule frame_history_current_endpoint >> strip_tac >>
+  `LENGTH h = 1` by fs[LIST_REL_EL_EQN, LENGTH_TAKE] >>
+  Cases_on `h` >> gvs[] >> metis_tac[]
+QED
+
 (* The own-frame relation of f's run to its output's, both in C, read as the
    two frame-history relations between C and C': the stutter visits partnered,
    the others paired.  The target run in C' is a prefix of the one in C.  The
@@ -1320,7 +1350,72 @@ Theorem scfg_own_sim_frame_lift:
     (frame_visits [] (trace_function fuel C f s))
     (frame_visits [] (trace_function fuel' C' f' s))
 Proof
-  cheat
+  qabbrev_tac `us = frame_visits [] (trace_function fuel C f s)` >>
+  qabbrev_tac `ws = frame_visits [] (trace_function fuel1 C f' s)` >>
+  qabbrev_tac `xs = frame_visits [] (trace_function fuel' C' f' s)` >>
+  strip_tac >> PURE_REWRITE_TAC [scfg_run_visit_sim_def] >>
+  `dyn_visit_sim $= St m us xs` by metis_tac[scfg_dyn_visit_sim_target_prefix] >>
+  asm_rewrite_tac[] >> rpt strip_tac >>
+  `f' = simplify_cfg_fn f` by metis_tac[scfg_stage_lookup_source, optionTheory.SOME_11] >>
+  `vs.vs_vars = FEMPTY /\ ~vs.vs_halted` by
+    fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
+  `k < LENGTH xs` by fs[visit_frame_def] >>
+  `m k < LENGTH us` by metis_tac[dyn_visit_sim_def] >>
+  drule visit_frame_at_index >> strip_tac >>
+  rename1 `EL k xs = (target_tag,f'',i',s')` >>
+  `f'' = f'` by
+    (`MEM (target_tag,f'',i',s') xs` by metis_tac[EL_MEM] >>
+     fs[Abbr `xs`] >> metis_tac[le_frame_visits_insts]) >>
+  qpat_x_assum `f'' = f'` SUBST_ALL_TAC >>
+  `?tail. ws = xs ++ tail` by fs[IS_PREFIX_APPEND] >>
+  `k < LENGTH ws /\ EL k ws = (target_tag,f',i',s')` by
+    (qpat_assum `ws = xs ++ _` SUBST1_TAC >> simp[EL_APPEND_EQN]) >>
+  first_x_assum drule >> strip_tac >>
+  first_x_assum drule >> strip_tac >>
+  rename1 `visit_frame vs C stk PG' FEMPTY tn0 f i0 s0 0 us` >>
+  `?hs. frame_history vs C stk PG' FEMPTY tn0 f i0 s0 hs [(i0,s0)]` by
+    metis_tac[scfg_visit_frame_zero_history] >>
+  `?e0. EL 0 us = (e0,f,i0,s0)` by metis_tac[visit_frame_at_index] >>
+  `?G tn i u h.
+    frame_history vs C stk PG' G tn f i u hs h /\
+    LIST_REL (\(i,u) (e,g,j,t). g = f /\ j = i /\ t = u) h (TAKE (SUC (m k)) us) /\
+    own_visit_ghosts (scfg_ret_taint vs C) PG' FEMPTY tn0 us (m k) G tn` by
+    (qpat_x_assum `Abbrev (us = _)` (SUBST_ALL_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+     irule visit_frame_along >> simp[] >> qexistsl [`i0`, `s0`] >> simp[]) >>
+  `visit_frame vs C stk PG' G tn f i u (m k) us` by
+    (simp[visit_frame_def] >> metis_tac[]) >>
+  `?e. EL (m k) us = (e,f,i,u)` by metis_tac[visit_frame_at_index] >>
+  `own_visit_ghosts (scfg_ret_taint vs C) PG' FEMPTY tn0 ws k G' tn'` by
+    metis_tac[scfg_own_ghost_append_prefix] >>
+  `!i u t. scfg_data_agree u t ==> scfg_ret_taint vs C i u = scfg_ret_taint vs C i t` by
+    (rpt strip_tac >> fs[scfg_data_agree_def, FUN_EQ_THM, scfg_ret_taint_def]) >>
+  qpat_assum `scfg_own_sim _ _ _ _ _`
+    (qspecl_then [`scfg_ret_taint vs C`,`PG'`,`FEMPTY`,`tn0`,`k`,`G'`,`tn'`] mp_tac o
+     CONJUNCT2 o BETA_RULE o PURE_REWRITE_RULE [scfg_own_sim_def, LET_THM]) >>
+  impl_tac >- (conj_tac >- first_assum ACCEPT_TAC >> first_assum ACCEPT_TAC) >>
+  disch_then (qx_choose_then `Ga` (qx_choose_then `tna` strip_assume_tac)) >>
+  `Ga = G /\ tna = tn` by metis_tac[scfg_own_ghost_unique, scfg_ret_taint_unique] >>
+  qpat_x_assum `Ga = G` SUBST_ALL_TAC >> qpat_x_assum `tna = tn` SUBST_ALL_TAC >>
+  qpat_assum `scfg_own_sim _ _ _ _ _`
+    (qspecl_then [`k`,`target_tag`,`f'`,`i'`,`s'`,`e`,`f`,`i`,`u`] mp_tac o
+     CONJUNCT1 o BETA_RULE o PURE_REWRITE_RULE [scfg_own_sim_def, LET_THM]) >>
+  impl_tac >- simp[] >>
+  Cases_on `St k` >> simp[]
+  >- (disch_then strip_assume_tac >>
+      qexistsl [`stk`,`PG'`,`G`,`tn`,`f`,`i`,`u`] >> simp[] >>
+      `visit_stutter_ok (target_tag,f',i',s')` by metis_tac[dyn_visit_sim_def] >>
+      `!tag. visit_stutter_ok (tag,f',i',s')` by fs[visit_stutter_ok_def] >>
+      simp[scfg_run_partner_def] >> metis_tac[]) >>
+  disch_then strip_assume_tac >>
+  `visit_pair_ok $= (target_tag,f',i',s') (e,f,i,u)` by metis_tac[dyn_visit_sim_def] >>
+  `!tag tag'. visit_pair_ok $= (tag',f',i',s') (tag,f,i,u)` by
+    (qpat_assum `visit_pair_ok $= _ _` mp_tac >>
+     PURE_REWRITE_TAC [visit_pair_ok_def] >>
+     disch_then (fn th => rpt gen_tac >> ACCEPT_TAC th)) >>
+  qexistsl [`stk`,`PG'`,`G`,`tn`,`f`,`i`,`u`] >>
+  PURE_REWRITE_TAC [scfg_run_pair_def] >>
+  qpat_x_assum `f' = simplify_cfg_fn f` SUBST_ALL_TAC >>
+  asm_rewrite_tac[] >> fs[]
 QED
 
 (* F1 at the stage, for each function and entry state. *)
