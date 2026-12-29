@@ -1,6 +1,6 @@
 Theory loweringInvokeIndex
 Ancestors
-  list rich_list pair targetPlaceSimCasesBase callLayoutDefs compileVyper compileEnv emitHelper venomInst ASCIInumbers
+  list rich_list pair targetPlaceSimCasesBase callLayoutDefs compileVyper compileEnv emitHelper emitHelperProps venomInst ASCIInumbers
   exprLowering exprLoweringProps fragExec functionInlinerDefs functionInlinerPtrCheck vyperTypeContract
   compilerInstructionSuffix compilerFirstEmission[qualified] loweringShapeDefs intCallStep intCallResult moduleLowering
   venomExecSemantics relation functionInlinerContract fcgAnalysisProps venomWf
@@ -58,7 +58,7 @@ Triviality fresh_vars_keeps_code:
     LENGTH outs = n /\ same_blocks first last /\ first.cs_current_insts = last.cs_current_insts /\
     first.cs_next_id = last.cs_next_id /\ ALL_DISTINCT outs
 Proof
-  simp[fresh_vars_interval, same_blocks_def, ALL_DISTINCT_GENLIST, toString_11]
+  simp[emitHelperPropsTheory.fresh_vars_interval, same_blocks_def, ALL_DISTINCT_GENLIST, toString_11]
 QED
 
 Triviality multi_invoke_suffix:

@@ -666,6 +666,18 @@ Proof
   rw[]
 QED
 
+Theorem fresh_vars_interval:
+  fresh_vars n st =
+    (GENLIST (\k. STRING #"%" (toString (st.cs_next_var + k))) n,
+     st with cs_next_var := st.cs_next_var + n)
+Proof
+  qid_spec_tac `st` >> Induct_on `n`
+  >- simp[fresh_vars_def, comp_return_def, compile_state_component_equality] >>
+  simp[Once fresh_vars_def, comp_bind_def, comp_return_def, fresh_var_def,
+       Once GENLIST_CONS, compile_state_component_equality, GENLIST_FUN_EQ] >>
+  simp[ADD1, AC ADD_ASSOC ADD_COMM]
+QED
+
 (* ===== Compound: emit_op then eval_operand on result ===== *)
 
 (* After emit_op, the returned operand evaluates to f(args) in the updated state.
