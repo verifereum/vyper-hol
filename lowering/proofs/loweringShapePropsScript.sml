@@ -14861,7 +14861,7 @@ Resume compile_selector_case_shape_mode[blocks]:
 QED
 Finalise compile_selector_case_shape_mode[local]
 
-Theorem compile_selector_case_plain_shape_mode[local]:
+Theorem compile_selector_case_plain_shape_mode:
   !method_id sel lbl matched.
   jump_label_ok lbl /\ ~label_sfx "next" lbl /\
   shape_mode_step static F jump_label_ok (\st. T) matched (\u st. T) ==>
