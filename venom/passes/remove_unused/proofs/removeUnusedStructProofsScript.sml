@@ -23,7 +23,7 @@ Ancestors
   venomInst
   indexedLists pointerConfinedDefs pointerConfinedProps
   list rich_list combin
-  passTransform
+  passTransform passSharedCleanupCfg
 
 (* ===== Structural preservation: remove_unused_single_pass_with preserve ===== *)
 
@@ -908,4 +908,271 @@ Proof
   rename1 `MEM inst bb.bb_instructions` >>
   `p1 inst.inst_opcode = p2 inst.inst_opcode` by metis_tac[] >>
   simp[remove_unused_inst_with_def]
+QED
+
+val erase_inst = ``\inst i. if i = inst then mk_nop_inst inst else i``;
+val kept_inst = ``\inst i. i.inst_opcode <> NOP /\ i <> inst``;
+val filter_bb = ``\keep bb. bb with bb_instructions := FILTER keep bb.bb_instructions``;
+val filter_fn = ``\keep fn. fn with fn_blocks := MAP (^filter_bb keep) fn.fn_blocks``;
+
+Theorem remove_unused_clear_replacement:
+  clear_nops_function
+    (function_map_transform (block_map_transform (^erase_inst inst)) fn) =
+  ^filter_fn (^kept_inst inst) fn
+Proof
+  simp[clear_nops_function_def, function_map_transform_def, MAP_MAP_o,
+       combinTheory.o_DEF, block_map_transform_def, clear_nops_block_def,
+       ir_function_component_equality] >>
+  irule MAP_CONG >> simp[] >> rpt strip_tac >>
+  rename1 `MEM bb fn.fn_blocks` >>
+  simp[basic_block_component_equality] >>
+  pop_assum kall_tac >> qspec_tac (`bb.bb_instructions`, `insts`) >>
+  Induct >> simp[] >>
+  rw[mk_nop_inst_def] >> gvs[]
+QED
+
+Theorem remove_unused_replace_as_round:
+  ssa_form fn /\ ~preserve inst.inst_opcode /\ is_removable inst ==>
+  ?lr. !bb. MEM bb fn.fn_blocks ==>
+    remove_unused_block_with preserve lr bb = block_map_transform (^erase_inst inst) bb
+Proof
+  strip_tac >>
+  qabbrev_tac `protected = FLAT (MAP (\i. if i = inst then [] else i.inst_outputs)
+                                    (fn_insts fn))` >>
+  qexists_tac `protect_liveness fn protected (dfAnalyzeDefs$init_df_state [] [])` >>
+  rpt strip_tac >>
+  simp[remove_unused_block_with_def, block_map_transform_def, basic_block_component_equality] >>
+  PURE_REWRITE_TAC [GSYM MAPi_EQ_MAP] >>
+  irule MAPi_CONG' >> simp[] >> rpt strip_tac >>
+  qmatch_goalsub_abbrev_tac `remove_unused_inst_with _ _ i` >>
+  `MEM i bb.bb_instructions` by simp[Abbr `i`, EL_MEM] >>
+  `MEM i (fn_insts fn)` by metis_tac[venomFnInstsProofsTheory.MEM_fn_insts] >>
+  rename1 `n < LENGTH bb.bb_instructions` >>
+  drule_all (Q.SPECL [`fn`, `protected`, `dfAnalyzeDefs$init_df_state [] []`,
+                     `bb`, `n`] live_after_protect_liveness) >>
+  disch_then (fn th => simp[th, live_after_at_def, livenessDefsTheory.live_vars_at_def,
+                            dfAnalyzeDefsTheory.init_df_state_def, dfAnalyzeDefsTheory.df_at_def]) >>
+  Cases_on `i = inst`
+  >- (`EVERY (\v. ~MEM v protected) i.inst_outputs` suffices_by
+        simp[remove_unused_inst_with_def] >>
+      simp[Abbr `protected`, EVERY_MEM, MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+      rpt strip_tac >> Cases_on `i' = inst` >> gvs[] >>
+      metis_tac[ssa_form_output_unique, venomFnInstsProofsTheory.fn_insts_mem_block]) >>
+  Cases_on `preserve i.inst_opcode` >> simp[remove_unused_inst_with_def] >>
+  Cases_on `is_removable i` >> simp[] >>
+  `?v. MEM v i.inst_outputs` by
+    (fs[is_removable_def] >> Cases_on `i.inst_outputs` >> gvs[] >> qexists_tac `h` >> simp[]) >>
+  `MEM v protected` by
+    (simp[Abbr `protected`, MEM_FLAT, MEM_MAP, PULL_EXISTS] >> qexists_tac `i` >> simp[]) >>
+  `~EVERY (\w. ~MEM w protected) i.inst_outputs` by (simp[EXISTS_MEM] >> qexists_tac `v` >> simp[]) >> simp[]
+QED
+
+Triviality kept_available:
+  def_available_at fn bb site v /\ ALL_DISTINCT (fn_labels fn) /\ MEM bb fn.fn_blocks /\
+  fn' = ^filter_fn keep fn /\ fn_dominates fn' = fn_dominates fn /\
+  (!d. MEM d (fn_insts fn) /\ MEM v d.inst_outputs ==> keep d) /\
+  OPTION_ALL keep site ==>
+  def_available_at fn' (^filter_bb keep bb) site v
+Proof
+  simp[def_available_at_def, MEM_MAP, PULL_EXISTS] >> rpt strip_tac >>
+  rename1 `MEM d db.bb_instructions` >>
+  qexistsl_tac [`d`, `db`] >>
+  `keep d` by metis_tac[venomFnInstsProofsTheory.MEM_fn_insts] >>
+  simp[MEM_FILTER, basic_block_component_equality] >> strip_tac >>
+  `db = bb` by (fs[fn_labels_def] >> metis_tac[all_distinct_map_inj_mem]) >>
+  gvs[] >> Cases_on `site` >> gvs[] >>
+  drule_all filter_preserves_el_order >> simp[]
+QED
+
+Triviality filtered_def_dominates_uses:
+  wf_function fn /\ def_dominates_uses fn /\
+  fn' = ^filter_fn keep fn /\ fn_dominates fn' = fn_dominates fn /\
+  fn_cfg_edge fn' = fn_cfg_edge fn /\
+  (!i d v. MEM i (fn_insts fn) /\ keep i /\ MEM (Var v) i.inst_operands /\
+           MEM d (fn_insts fn) /\ MEM v d.inst_outputs ==> keep d) ==>
+  def_dominates_uses fn'
+Proof
+  strip_tac >>
+  `fn_cfg_edge (^filter_fn keep fn) = fn_cfg_edge fn` by metis_tac[] >>
+  RULE_ASSUM_TAC BETA_RULE >>
+  fs[def_dominates_uses_def] >>
+  simp[def_dominates_uses_def, MEM_MAP, MEM_FILTER, PULL_EXISTS] >> rpt strip_tac >>
+  rename1 `MEM bb fn.fn_blocks` >>
+  rename1 `MEM i bb.bb_instructions` >>
+  `MEM i (fn_insts fn) /\ ALL_DISTINCT (fn_labels fn)` by
+    metis_tac[wf_function_def, venomFnInstsProofsTheory.MEM_fn_insts] >>
+  qpat_x_assum `!b i. MEM b _ /\ MEM i _ ==> _`
+    (qspecl_then [`bb`, `i`] mp_tac) >>
+  simp[] >> Cases_on `i.inst_opcode = PHI`
+  >- (simp[phi_edge_uses_wf_def] >> rpt strip_tac >>
+      qpat_x_assum `!pred v. MEM (pred,v) _ ==> _` drule >> strip_tac >>
+      rename1 `MEM pred_bb fn.fn_blocks` >>
+      qexists_tac `^filter_bb keep pred_bb` >> simp_tac (srw_ss()) [MEM_MAP] >>
+      rpt conj_tac >- (qexists_tac `pred_bb` >> simp[])
+      >- first_assum ACCEPT_TAC
+      >- (qexists_tac `(pred,v)` >> simp[]) >>
+      simp[] >> irule (BETA_RULE kept_available) >> simp[] >>
+      qexists_tac `fn` >> simp[] >> metis_tac[phi_pairs_mem_var_rusp]) >>
+  fs[] >> rpt strip_tac >> irule (BETA_RULE kept_available) >> simp[] >> qexists_tac `fn` >> simp[] >> metis_tac[]
+QED
+
+Triviality filter_block_structure:
+  bb_well_formed bb /\ keep (LAST bb.bb_instructions) ==>
+  bb_well_formed (^filter_bb keep bb) /\ bb_succs (^filter_bb keep bb) = bb_succs bb
+Proof
+  strip_tac >> fs[bb_well_formed_def] >>
+  drule_all filter_last_when_last_passes >> strip_tac >>
+  simp[bb_well_formed_def] >> conj_tac
+  >- (conj_tac
+      >- (rpt strip_tac >> CCONTR_TAC >>
+          `i < PRE (LENGTH (FILTER keep bb.bb_instructions)) /\
+           PRE (LENGTH (FILTER keep bb.bb_instructions)) < LENGTH (FILTER keep bb.bb_instructions)` by
+            (Cases_on `FILTER keep bb.bb_instructions` >> gvs[]) >>
+          drule_all filter_el_mono >> strip_tac >>
+          `is_terminator (EL j1 bb.bb_instructions).inst_opcode` by metis_tac[] >>
+          `j1 = PRE (LENGTH bb.bb_instructions)` by metis_tac[arithmeticTheory.LESS_TRANS] >>
+          decide_tac) >>
+      rpt strip_tac >> drule_all filter_el_mono >> strip_tac >> metis_tac[]) >>
+  simp[bb_succs_def] >> Cases_on `bb.bb_instructions` >>
+  Cases_on `FILTER keep bb.bb_instructions` >> gvs[]
+QED
+
+Triviality filtered_structure:
+  wf_function fn /\ fn' = ^filter_fn keep fn /\
+  (!bb. MEM bb fn.fn_blocks ==> keep (LAST bb.bb_instructions)) ==>
+  wf_function fn' /\ fn_cfg_edge fn' = fn_cfg_edge fn /\
+  fn_dominates fn' = fn_dominates fn
+Proof
+  BETA_TAC >> strip_tac >>
+  `!bb. MEM bb fn.fn_blocks ==>
+     bb_well_formed (^filter_bb keep bb) /\ bb_succs (^filter_bb keep bb) = bb_succs bb` by
+    metis_tac[BETA_RULE filter_block_structure, wf_function_def] >>
+  `fn_labels fn' = fn_labels fn /\ fn_entry_label fn' = fn_entry_label fn` by
+    (fs[fn_labels_def, fn_entry_label_def, entry_block_def, MAP_MAP_o, combinTheory.o_DEF] >>
+     Cases_on `fn.fn_blocks` >> gvs[]) >>
+  `fn_cfg_edge fn' = fn_cfg_edge fn` by
+    (simp[FUN_EQ_THM, fn_cfg_edge_def, MEM_MAP, PULL_EXISTS] >>
+     rpt gen_tac >> eq_tac >> strip_tac >> metis_tac[]) >>
+  `!path. is_fn_path fn' path = is_fn_path fn path` by
+    (Induct >> simp[is_fn_path_def] >> Cases_on `path` >> gvs[is_fn_path_def]) >>
+  `fn_dominates fn' = fn_dominates fn` by
+    simp[FUN_EQ_THM, fn_dominates_def, fn_reachable_def] >>
+  simp[] >> fs[wf_function_def, fn_has_entry_def] >> rpt conj_tac
+  >- metis_tac[]
+  >- (simp[MEM_MAP, PULL_EXISTS] >> metis_tac[])
+  >- (fs[fn_succs_closed_def] >> simp[MEM_MAP, PULL_EXISTS] >> metis_tac[]) >>
+  fs[fn_inst_ids_distinct_def, MAP_MAP_o, combinTheory.o_DEF] >>
+  irule all_distinct_flat_sublist >>
+  qexists_tac `\bb. MAP (\i. i.inst_id) bb.bb_instructions` >>
+  simp[MAP_SUBLIST, FILTER_sublist]
+QED
+
+Theorem remove_unused_clear_replacement_commutes:
+  clear_nops_function
+    (function_map_transform (block_map_transform (^erase_inst inst)) fn) =
+  clear_nops_function
+    (function_map_transform (block_map_transform (^erase_inst inst)) (clear_nops_function fn))
+Proof
+  simp[remove_unused_clear_replacement, clear_nops_function_def, clear_nops_block_def,
+       ir_function_component_equality, MAP_MAP_o, combinTheory.o_DEF, FILTER_FILTER] >>
+  irule MAP_CONG >> simp[basic_block_component_equality, FILTER_EQ] >> metis_tac[]
+QED
+
+Triviality filtered_wf_ssa:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ fn' = ^filter_fn keep fn /\
+  fn_dominates fn' = fn_dominates fn /\ fn_cfg_edge fn' = fn_cfg_edge fn /\
+  (!i d v. MEM i (fn_insts fn) /\ keep i /\ MEM (Var v) i.inst_operands /\
+           MEM d (fn_insts fn) /\ MEM v d.inst_outputs ==> keep d) ==>
+  fn_inst_wf fn' /\ wf_ssa fn'
+Proof
+  BETA_TAC >> strip_tac >> fs[wf_ssa_def] >>
+  `def_dominates_uses fn'` by metis_tac[BETA_RULE filtered_def_dominates_uses] >>
+  gvs[] >> conj_tac
+  >- (fs[fn_inst_wf_def] >> simp[MEM_MAP, MEM_FILTER, PULL_EXISTS] >> metis_tac[]) >>
+  fs[ssa_form_def, fn_insts_def, fn_insts_blocks_flat, flat_map_flat_map, MAP_MAP_o,
+     combinTheory.o_DEF] >>
+  irule all_distinct_flat_sublist >>
+  qexists_tac `\bb. FLAT (MAP (\i. i.inst_outputs) bb.bb_instructions)` >>
+  simp[flat_map_sublist, FILTER_sublist]
+QED
+
+Theorem remove_unused_clean_step_structure:
+  remove_unused_inst_with preserve (fn_used_vars fn) inst <> inst /\
+  clean = clear_nops_function fn /\
+  clean' = clear_nops_function
+    (function_map_transform (block_map_transform (^erase_inst inst)) fn) ==>
+  (wf_function clean ==> wf_function clean' /\ fn_cfg_edge clean' = fn_cfg_edge clean) /\
+  (wf_function clean /\ fn_inst_wf clean /\ wf_ssa clean ==> fn_inst_wf clean' /\ wf_ssa clean')
+Proof
+  BETA_TAC >> strip_tac >>
+  `~is_terminator inst.inst_opcode /\ EVERY (\v. ~MEM v (fn_used_vars fn)) inst.inst_outputs` by
+    (qpat_x_assum `remove_unused_inst_with _ _ _ <> _` mp_tac >>
+     rw[remove_unused_inst_with_def, is_removable_def] >> gvs[]) >>
+  `clean' = ^filter_fn (^kept_inst inst) clean` by
+    metis_tac[BETA_RULE remove_unused_clear_replacement, BETA_RULE remove_unused_clear_replacement_commutes] >>
+  RULE_ASSUM_TAC BETA_RULE >>
+  `wf_function clean ==> wf_function clean' /\ fn_cfg_edge clean' = fn_cfg_edge clean /\
+                      fn_dominates clean' = fn_dominates clean` by
+    (strip_tac >>
+     `!bb. MEM bb clean.fn_blocks ==>
+       (LAST bb.bb_instructions).inst_opcode <> NOP /\ LAST bb.bb_instructions <> inst` by
+       (rpt strip_tac >>
+        `is_terminator (LAST bb.bb_instructions).inst_opcode` by
+          metis_tac[wf_function_def, bb_well_formed_def] >> gvs[EVAL ``is_terminator NOP``]) >>
+     mp_tac (BETA_RULE (Q.INST [`fn` |-> `clean`, `fn'` |-> `clean'`,
+         `keep` |-> `\i. i.inst_opcode <> NOP /\ i <> inst`] filtered_structure)) >>
+     impl_tac >- metis_tac[] >> strip_tac >> metis_tac[]) >>
+  conj_tac >- metis_tac[] >> strip_tac >>
+  mp_tac (BETA_RULE (Q.INST [`fn` |-> `clean`, `fn'` |-> `clean'`,
+        `keep` |-> `\i. i.inst_opcode <> NOP /\ i <> inst`] filtered_wf_ssa)) >>
+  impl_tac >- (rpt conj_tac >- first_assum ACCEPT_TAC >- first_assum ACCEPT_TAC
+    >- first_assum ACCEPT_TAC >- first_assum ACCEPT_TAC >- metis_tac[] >- metis_tac[] >>
+    rpt strip_tac
+    >- (`inst_wf d` by metis_tac[fn_inst_wf_def, venomFnInstsProofsTheory.fn_insts_mem_block] >>
+        gvs[inst_wf_def]) >>
+    `MEM i (fn_insts fn)` by metis_tac[passSharedPropsTheory.clear_nops_fn_insts_subset] >>
+    fs[EVERY_MEM, MEM_fn_used_vars] >> metis_tac[]) >>
+  simp[]
+QED
+
+Triviality cleanup_wf_ssa:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn ==>
+  fn_inst_wf (clear_nops_function fn) /\ wf_ssa (clear_nops_function fn)
+Proof
+  strip_tac >>
+  `fn_cfg_edge (clear_nops_function fn) = fn_cfg_edge fn /\
+   fn_dominates (clear_nops_function fn) = fn_dominates fn` by
+    metis_tac[passSharedCleanupCfgTheory.clear_nops_cfg] >>
+  mp_tac (BETA_RULE (Q.INST [`fn'` |-> `clear_nops_function fn`,
+    `keep` |-> `\i. i.inst_opcode <> NOP`] filtered_wf_ssa)) >>
+  impl_tac >- (simp[] >> conj_tac
+    >- (simp[clear_nops_function_def, ir_function_component_equality] >>
+        irule MAP_CONG >> simp[clear_nops_block_def]) >>
+    rpt strip_tac >>
+    `inst_wf d` by metis_tac[fn_inst_wf_def, venomFnInstsProofsTheory.fn_insts_mem_block] >>
+    gvs[inst_wf_def]) >> simp[]
+QED
+
+Theorem remove_unused_worklist_structure:
+  fn' = remove_unused_function_with preserve fn ==>
+  (wf_function fn ==> wf_function fn' /\ fn_cfg_edge fn' = fn_cfg_edge fn) /\
+  (wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn ==> fn_inst_wf fn' /\ wf_ssa fn')
+Proof
+  strip_tac >>
+  qabbrev_tac `R = \x y.
+    (wf_function (clear_nops_function x) ==>
+       wf_function (clear_nops_function y) /\
+       fn_cfg_edge (clear_nops_function y) = fn_cfg_edge (clear_nops_function x)) /\
+    (wf_function (clear_nops_function x) /\ fn_inst_wf (clear_nops_function x) /\
+     wf_ssa (clear_nops_function x) ==>
+       fn_inst_wf (clear_nops_function y) /\ wf_ssa (clear_nops_function y))` >>
+  `!x work. R x (remove_unused_iterate_with preserve x work)` by
+    (irule remove_unused_iterate_with_invariant >> simp[Abbr `R`] >>
+     rpt gen_tac >> strip_tac >>
+     metis_tac[BETA_RULE remove_unused_clean_step_structure]) >>
+  qpat_x_assum `!x work. R _ _`
+    (qspecl_then [`fn`, `REVERSE (FILTER (\i. i.inst_outputs <> []) (fn_insts fn))`] mp_tac) >>
+  simp[Abbr `R`, GSYM remove_unused_function_with_def] >>
+  metis_tac[passSharedPropsTheory.clear_nops_function_preserves_wf,
+            passSharedCleanupCfgTheory.clear_nops_cfg, cleanup_wf_ssa]
 QED

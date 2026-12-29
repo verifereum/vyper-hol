@@ -180,6 +180,27 @@ Proof
        GSYM remove_unused_eliminated_vars_instance]
 QED
 
+Theorem remove_unused_iterate_with_invariant:
+  (!fn. R fn fn) /\
+  (!fn inst result.
+     remove_unused_inst_with preserve (fn_used_vars fn) inst <> inst /\
+     R (function_map_transform
+          (block_map_transform (\i. if i = inst then mk_nop_inst inst else i)) fn)
+       result ==>
+     R fn result) ==>
+  !fn work. R fn (remove_unused_iterate_with preserve fn work)
+Proof
+  strip_tac >>
+  `!p fn work. p = preserve ==> R fn (remove_unused_iterate_with p fn work)`
+    suffices_by simp[] >>
+  ho_match_mp_tac remove_unused_iterate_with_ind >>
+  simp[remove_unused_iterate_with_def] >>
+  rpt gen_tac >> strip_tac >>
+  IF_CASES_TAC >> gvs[] >>
+  drule remove_unused_inst_with_changed >> strip_tac >> gvs[] >>
+  metis_tac[]
+QED
+
 (* ===== Per-instruction: effect-free removable → state_equiv ===== *)
 
 (* Outside the pass-owned must-preserve boundary, GAS is the sole
