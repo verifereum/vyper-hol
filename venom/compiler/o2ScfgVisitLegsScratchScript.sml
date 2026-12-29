@@ -247,14 +247,8 @@ Proof
   qabbrev_tac `v = EL k L` >> PairCases_on `v` >> simp[]
 QED
 
-Theorem visit_frame_next[local]:
-  visit_frame vs C stk PG G tn fn i s k L /\
-  SUC k < LENGTH L /\ EL (SUC k) L = (e,fn,i',s') /\
-  active_inst fn i s /\ active_inst fn i' s' /\
-  step_inst n C i s = OK t /\
-  ((~is_terminator i.inst_opcode /\ s' = t with vs_inst_idx := SUC s.vs_inst_idx) \/
-   (is_terminator i.inst_opcode /\ ~t.vs_halted /\ enters_block fn t s')) ==>
-  ?G' tn'. visit_frame vs C stk PG G' tn' fn i' s' (SUC k) L
+(* TEMPORARILY CHEATED - the conclusion now adds the ghost chain, and this
+   proof does not say which ghosts the next frame has.
 Proof
   simp[visit_frame_def] >> strip_tac >>
   `TAKE (SUC (SUC k)) L = TAKE (SUC k) L ++ [(e,fn,i',s')]` by
@@ -268,6 +262,23 @@ Proof
          irule (cj 3 frame_history_rules) >> goal_assum (drule_at Any) >> simp[] >> metis_tac[]) >>
      fs[] >> metis_tac[cj 1 history_walk_mutual]) >>
   metis_tac[]
+QED
+*)
+Theorem visit_frame_next[local]:
+  frame_history vs C stk PG G tn fn i s hs h /\
+  LIST_REL (\(i,u) (e,g,j,t). g = fn /\ j = i /\ t = u) h (TAKE (SUC k) L) /\
+  own_visit_ghosts (scfg_ret_taint vs C) PG G0 tn0 L k G tn /\
+  SUC k < LENGTH L /\ EL (SUC k) L = (e,fn,i',s') /\
+  active_inst fn i s /\ active_inst fn i' s' /\
+  step_inst n C i s = OK t /\
+  ((~is_terminator i.inst_opcode /\ s' = t with vs_inst_idx := SUC s.vs_inst_idx) \/
+   (is_terminator i.inst_opcode /\ ~t.vs_halted /\ enters_block fn t s')) ==>
+  ?G' tn' h'.
+    frame_history vs C stk PG G' tn' fn i' s' hs h' /\
+    LIST_REL (\(i,u) (e,g,j,t). g = fn /\ j = i /\ t = u) h' (TAKE (SUC (SUC k)) L) /\
+    own_visit_ghosts (scfg_ret_taint vs C) PG G0 tn0 L (SUC k) G' tn'
+Proof
+  cheat
 QED
 
 (* Along one activation: once its first visit is a frame under stk, every

@@ -808,15 +808,6 @@ Proof
   simp[EL_APPEND] >> metis_tac[]
 QED
 
-(* The chain at k reads its list only below k. *)
-Theorem scfg_own_ghost_agree:
-  own_visit_ghosts call PG G0 tn0 L k G tn /\ k < LENGTH M /\
-  (!j. j < k ==> EL j M = EL j L) ==>
-  own_visit_ghosts call PG G0 tn0 M k G tn
-Proof
-  cheat
-QED
-
 (* The opcode at each index picks one rule, so the ghosts are a function of
    the visits when a call leaves one taint record. *)
 Theorem scfg_own_ghost_unique:
