@@ -7,6 +7,7 @@ Ancestors
   compileUnit compileVyper linkedReturnAbiLayout
   loweringInvokeIndex externalReturnSupport linkedGroupedDefaultSource
   defaultDispatchModsGetter vyperImportRefsProps vyperTypeContract alist
+  runtimePeakScopedSuppliersScratch[qualified]
 
 val _ = Parse.hide "body";
 
@@ -244,4 +245,33 @@ Proof
   gvs[] >>
   drule_all classified_fallback_live_source >> strip_tac >>
   metis_tac[ALOOKUP_MEM, check_contract_function_return_type]
+QED
+
+Theorem o2_packaged_struct_fields:
+  (!target mods ut nkeys fn.
+     (FST (SND (set_external_package_target target
+        (package_external_fn_unit mods ut nkeys fn)))).ce_struct_fields =
+     make_struct_fields_map_mods mods) /\
+  (!target mods ut nkeys fn package.
+     set_fallback_package_target target
+       (package_fallback_fn_unit mods ut nkeys fn) = SOME package ==>
+     (FST package).ce_struct_fields = make_struct_fields_map_mods mods) /\
+  (!target mods ut nkeys fn common entries specs offset.
+     package_external_group_unit mods target ut nkeys fn =
+       ExternalDefaults common entries specs offset ==>
+     common.ec_env.ce_struct_fields = make_struct_fields_map_mods mods)
+Proof
+  rpt conj_tac >> rpt gen_tac
+  >- (PairCases_on `fn` >> Cases_on `fn7 = NoneT` >>
+      simp[package_external_fn_unit_def, set_external_package_target_def,
+           update_cenv_nonreentrant_def, update_cenv_ret_abi_def,
+           build_compile_env_unit_def, pairTheory.ELIM_UNCURRY])
+  >- (Cases_on `fn`
+      >- simp[package_fallback_fn_unit_def, set_fallback_package_target_def] >>
+      rename1 `package_fallback_fn_unit _ _ _ (SOME decl)` >>
+      PairCases_on `decl` >> Cases_on `decl7 = NoneT` >>
+      simp[package_fallback_fn_unit_def, set_fallback_package_target_def,
+           update_cenv_nonreentrant_def, update_cenv_ret_abi_def,
+           build_compile_env_unit_def, pairTheory.ELIM_UNCURRY] >> strip_tac >> gvs[]) >>
+  metis_tac[runtimePeakScopedSuppliersScratchTheory.linked_group_common_fields]
 QED

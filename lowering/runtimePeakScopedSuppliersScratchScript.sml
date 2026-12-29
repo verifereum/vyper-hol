@@ -1099,7 +1099,7 @@ Proof
   disch_then (qspec_then `y` mp_tac) >> simp[]
 QED
 
-Triviality linked_group_common_fields:
+Theorem linked_group_common_fields:
   package_external_group_unit mods target tr keys decl =
     ExternalDefaults c entries specs off ==>
   c.ec_env.ce_struct_fields = make_struct_fields_map_mods mods
