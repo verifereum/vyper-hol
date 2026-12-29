@@ -77,7 +77,106 @@ Theorem o2_init_kwargs_no_return:
     compile_init_kwargs cenv vars offset count hi st = (x,st') ==>
     EVERY (\i. i.inst_opcode <> RETURN) (added_insts st st')
 Proof
-  cheat
+  gen_tac >>
+  `!vars cenv offset count hi.
+     shape_mode_step (K T) static T compiler_label
+       (\st. cenv_shape_mode_ok (K T) static st cenv /\ kwarg_vars_shape_mode (K T) static st vars)
+       (compile_init_kwargs cenv vars offset count hi) (\u st. T)` suffices_by
+    (strip_tac >> rpt gen_tac >> strip_tac >>
+     rename1 `compile_init_kwargs cenv vars offset k hi st = _` >>
+     first_x_assum (qspecl_then [`vars`,`cenv`,`offset`,`k`,`hi`] mp_tac) >>
+     simp[shape_mode_step_def] >> disch_then (qspecl_then [`st`,`st'`] mp_tac) >>
+     Cases_on `x` >> fs[combinTheory.K_DEF] >> strip_tac >>
+     fs[shape_mode_extends_def, EVERY_MEM] >> rpt strip_tac >>
+     qpat_x_assum `!inst. MEM inst (added_insts _ _) ==> lowered_inst_mode_ok _ _ _ \/ _` drule >>
+     simp[lowered_inst_mode_ok_def, lowered_restore_ok_def]) >>
+  Induct >> rpt gen_tac
+  >- (simp[moduleLoweringTheory.compile_init_kwargs_def] >> irule shape_step_return_mode >> simp[]) >>
+  PairCases_on `h` >> simp[moduleLoweringTheory.compile_init_kwargs_def] >>
+  qmatch_goalsub_rename_tac `if from_calldata > 0 then _ else _` >>
+  qmatch_goalsub_abbrev_tac `shape_mode_step (K T) static T compiler_label P _ _` >>
+  `shape_mode_stable (K T) static P` by
+    (simp[Abbr `P`] >> ho_match_mp_tac shape_stable_conj_mode >> conj_tac
+     >- irule cenv_shape_ok_stable_mode >>
+     rw[shape_mode_stable_def, kwarg_vars_shape_mode_def, EVERY_MEM, pairTheory.FORALL_PROD] >>
+     metis_tac[plain_operand_mono_mode]) >>
+  Cases_on `from_calldata > 0` >> simp[]
+  >- (irule shape_step_bind_mode >> qexists_tac `\head st. P st /\ plain_operand (K T) st head` >>
+      conj_tac
+      >- (qx_gen_tac `head` >> BETA_TAC >> irule shape_step_bind_mode >>
+          qexists_tac `\src st. P st /\ plain_operand (K T) st src` >>
+          conj_tac
+          >- (qx_gen_tac `src` >> BETA_TAC >> irule shape_step_ignore_bind_mode >>
+              qexists_tac `\u st. P st` >> conj_tac
+              >- (gen_tac >> BETA_TAC >> irule shape_step_conseq_mode >>
+                  qexistsl_tac [`compiler_label`,
+                    `\st. cenv_shape_mode_ok (K T) static st cenv /\ kwarg_vars_shape_mode (K T) static st vars`,
+                    `\u st. T`] >> simp[Abbr `P`, kwarg_vars_shape_mode_def]) >>
+              irule shape_step_conseq_mode >>
+              qexistsl_tac [`compiler_label`,
+                `\st. P st /\ EVERY (plain_operand (K T) st) [h1;src;Lit 0w;Lit 0w]`, `\u st. P st`] >>
+              conj_tac >- simp[] >>
+              conj_tac >- simp[Abbr `P`, kwarg_vars_shape_mode_def, plain_operand_def,
+                stackPlanTypesTheory.is_label_operand_def] >>
+              conj_tac >- simp[] >> irule (CONJUNCT1 compile_abi_decode_shape_supported_mode) >> simp[]) >>
+          IF_CASES_TAC >> simp[]
+          >- (irule shape_step_bind_mode >> qexists_tac `\rel st. P st /\ plain_operand (K T) st rel` >>
+              conj_tac
+              >- (qx_gen_tac `rel` >> BETA_TAC >> irule shape_step_bind_mode >>
+                  qexists_tac `\a st. P st /\ plain_operand (K T) st a` >> conj_tac
+                  >- (qx_gen_tac `a` >> BETA_TAC >> irule shape_step_ignore_bind_mode >>
+                      qexists_tac `\u st. P st /\ plain_operand (K T) st a` >>
+                      conj_tac >- (gen_tac >> irule shape_step_return_mode >> simp[]) >>
+                      irule shape_step_frame_from_mode >>
+                      qexistsl_tac [`\st. EVERY (plain_operand (K T) st) [a; Lit 4w]`,
+                        `\u st. T`, `\st. P st /\ plain_operand (K T) st a`] >>
+                      simp[shape_stable_conj_mode, stmt_shape_stable_plain_mode,
+                        plain_operand_def, stackPlanTypesTheory.is_label_operand_def,
+                        compile_abi_arg_ptr_guard_shape_mode]) >>
+                  irule shape_step_frame_from_mode >>
+                  qexistsl_tac [`\st. plain_operand (K T) st rel`, `\v st. plain_operand (K T) st v`, `P`] >>
+                  simp[] >> irule shape_step_emit_op_pre_mode >>
+                  simp[lowered_inst_mode_ok_def, mk_inst_def, raw_opcode_ok_def, inst_shape_ok_def,
+                       inst_jump_labels_ok_def, is_terminator_def, is_param_opcode_def,
+                       is_read0_opcode_def, label_positions_ok_def, operand_case_not_label,
+                       plain_operand_def, label_or_plain_def, stackPlanTypesTheory.is_label_operand_def]) >>
+              irule shape_step_frame_from_mode >>
+              qexistsl_tac [`\st. plain_operand (K T) st head`, `\v st. plain_operand (K T) st v`, `P`] >>
+              simp[] >> irule shape_step_emit_op_pre_mode >>
+              simp[lowered_inst_mode_ok_def, mk_inst_def, raw_opcode_ok_def, inst_shape_ok_def,
+                   inst_jump_labels_ok_def, is_terminator_def, is_param_opcode_def,
+                   is_read0_opcode_def, label_positions_ok_def, operand_case_not_label,
+                   plain_operand_def, label_or_plain_def, stackPlanTypesTheory.is_label_operand_def]) >>
+          irule shape_step_return_mode >> simp[]) >>
+      irule shape_step_frame_from_mode >>
+      qexistsl_tac [`\st. T`, `\v st. plain_operand (K T) st v`, `P`] >>
+      simp[] >> irule shape_step_emit_op_pre_mode >>
+      simp[lowered_inst_mode_ok_def, mk_inst_def, raw_opcode_ok_def, inst_shape_ok_def,
+           inst_jump_labels_ok_def, is_terminator_def, is_param_opcode_def,
+           is_read0_opcode_def, label_positions_ok_def, plain_operand_def,
+           label_or_plain_def, stackPlanTypesTheory.is_label_operand_def]) >>
+  irule shape_step_pre_fact_mode >> qexists_tac `~supported_expr_exists (expr_shape_root_mode static) h3` >>
+  conj_tac >- simp[Abbr `P`, kwarg_vars_shape_mode_def] >> strip_tac >>
+  irule shape_step_bind_mode >> qexists_tac `\v st. P st /\ plain_operand (K T) st v` >> conj_tac
+  >- (qx_gen_tac `v` >> BETA_TAC >> irule shape_step_ignore_bind_mode >>
+      qexists_tac `\u st. P st` >> conj_tac
+      >- (gen_tac >> BETA_TAC >> irule shape_step_conseq_mode >>
+          qexistsl_tac [`compiler_label`,
+            `\st. cenv_shape_mode_ok (K T) static st cenv /\ kwarg_vars_shape_mode (K T) static st vars`,
+            `\u st. T`] >> simp[Abbr `P`, kwarg_vars_shape_mode_def]) >>
+      irule shape_step_frame_from_mode >>
+      qexistsl_tac [`\st. plain_operand (K T) st v /\ plain_operand (K T) st h1`, `\u st. T`, `P`] >>
+      simp[Abbr `P`, kwarg_vars_shape_mode_def] >>
+      rpt IF_CASES_TAC >> simp[]
+      >~ [`compile_store_bytestring`] >- irule compile_store_bytestring_shape_mode
+      >~ [`compile_store_memory_typed`] >- (ONCE_REWRITE_TAC[CONJ_COMM] >> irule (CONJUNCT1 compile_typed_copy_shape_mode)) >>
+      irule shape_step_emit_void_pre_mode >>
+      simp[lowered_inst_mode_ok_def, mk_inst_def, raw_opcode_ok_def, inst_shape_ok_def,
+           inst_jump_labels_ok_def, is_terminator_def, is_param_opcode_def,
+           is_read0_opcode_def, label_positions_ok_def, operand_case_not_label,
+           plain_operand_def, label_or_plain_def, stackPlanTypesTheory.is_label_operand_def]) >>
+  irule shape_step_frame_from_mode >> irule_at Any lower_value_shape_mode >>
+  qexists_tac `P` >> simp[Abbr `P`]
 QED
 
 Theorem o2_entry_point_kwargs_no_return:
