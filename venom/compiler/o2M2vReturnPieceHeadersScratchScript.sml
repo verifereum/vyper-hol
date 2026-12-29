@@ -45,7 +45,19 @@ Theorem o2_entry_checks_no_return:
     compile_entry_checks min_cds payable st = (x,st') ==>
     EVERY (\i. i.inst_opcode <> RETURN) (added_insts st st')
 Proof
-  cheat
+  `!opc ops s. opc <> RETURN ==> ci_mono s (SND (emit_op opc ops s)) /\
+     EVERY (\i. i.inst_opcode <> RETURN) (added_insts s (SND (emit_op opc ops s)))` by
+    (rpt gen_tac >> strip_tac >> Cases_on `emit_op opc ops s` >> drule added_insts_emit_op >> strip_tac >> simp[mk_inst_def]) >>
+  `!opc ops s. opc <> RETURN ==> ci_mono s (SND (emit_void opc ops s)) /\
+     EVERY (\i. i.inst_opcode <> RETURN) (added_insts s (SND (emit_void opc ops s)))` by
+    (rpt gen_tac >> strip_tac >> Cases_on `emit_void opc ops s` >> drule added_insts_emit_void >> strip_tac >> simp[mk_inst_def]) >>
+  `!min_cds payable s. ci_mono s (SND (compile_entry_checks min_cds payable s)) /\
+     EVERY (\i. i.inst_opcode <> RETURN) (added_insts s (SND (compile_entry_checks min_cds payable s)))` suffices_by
+    (strip_tac >> rpt gen_tac >> strip_tac >> first_x_assum (qspecl_then [`min_cds`,`payable`,`st`] mp_tac) >> simp[]) >>
+  gen_tac >> gen_tac >> simp[moduleLoweringTheory.compile_entry_checks_def] >>
+  Cases_on `payable` >> Cases_on `min_cds > 4` >> simp[] >>
+  rpt (FIRST [ho_match_mp_tac added_insts_bind_every >> conj_tac, ho_match_mp_tac added_insts_ignore_every >> conj_tac, gen_tac]) >>
+  simp[added_insts_return_every]
 QED
 
 Theorem o2_positional_args_no_return:
@@ -285,7 +297,66 @@ Theorem o2_group_entries_no_return:
     compile_group_entries mid entries common vars offset st = (x,st') ==>
     EVERY (\i. i.inst_opcode <> RETURN) (added_insts st st')
 Proof
-  cheat
+  gen_tac >> Induct >> rpt gen_tac >> strip_tac >> Cases_on `x`
+  >- gvs[moduleLoweringTheory.compile_group_entries_def, compileEnvTheory.comp_return_def, added_insts_def] >>
+  PairCases_on `h` >> fs[moduleLoweringTheory.compile_group_entries_def] >>
+  qabbrev_tac `code = do compile_entry_checks h2 common.ec_payable;
+                         compile_entry_point_kwargs common.ec_env vars offset h3 common.ec_common_label od` >>
+  Cases_on `compile_selector_case mid h0 h1 code st` >> Cases_on `q` >>
+  rename1 `compile_selector_case mid h0 lbl code st = ((),sc)` >>
+  fs[Once compileEnvTheory.comp_ignore_bind_def, Once comp_bind_pair] >>
+  `jump_label_ok lbl` by simp[jump_label_ok_def] >>
+  `~label_sfx "next" lbl` by
+    (strip_tac >>
+     `compiler_label lbl` by (fs[label_sfx_def, compiler_label_def, loweringStateRelDefsTheory.compiler_labels_future_def] >> metis_tac[]) >>
+     drule compiler_label_prefix >> strip_tac >> gvs[]) >>
+  qabbrev_tac `R = \s. kwarg_vars_shape_mode (K T) static s vars` >>
+  `shape_mode_stable (K T) static R` by
+    (rw[Abbr `R`, shape_mode_stable_def, kwarg_vars_shape_mode_def, EVERY_MEM, pairTheory.FORALL_PROD] >>
+     metis_tac[plain_operand_mono_mode]) >>
+  `shape_mode_step (K T) static F jump_label_ok R code (\u s. T)` by
+    (simp[Abbr `code`] >> irule shape_step_bind_mode >> qexists_tac `\u s. R s` >> conj_tac
+     >- (gen_tac >> simp[Abbr `R`] >> irule compile_entry_point_kwargs_shape_mode >> simp[]) >>
+     irule shape_step_conseq_mode >> qexistsl_tac [`compiler_label`,`R`,`\u s. R s`] >> simp[jump_label_ok_def] >>
+     irule shape_step_frame_from_mode >>
+     qexistsl_tac [`\s. T`,`\u s. T`,`R`] >> simp[compile_entry_checks_shape_mode]) >>
+  `R st` by simp[Abbr `R`, combinTheory.K_DEF] >>
+  `?s y s'. code s = (y,s') /\ shape_state s /\ R s /\
+     (!i. MEM i (added_insts s s') ==> MEM i (added_insts st sc)) /\
+     (!i. MEM i (added_insts st sc) /\ i.inst_opcode = RETURN ==> MEM i (added_insts s s'))` by
+    (irule o2_selector_case_own_no_return >> simp[combinTheory.K_DEF] >>
+     conj_tac >- (qexistsl_tac [`lbl`,`mid`,`h0`] >> simp[]) >>
+     qexists_tac `static` >> fs[combinTheory.K_DEF]) >>
+  `EVERY (\i. i.inst_opcode <> RETURN) (added_insts s s')` by
+    (fs[Abbr `code`] >> Cases_on `compile_entry_checks h2 common.ec_payable s` >> Cases_on `q` >>
+     rename1 `compile_entry_checks h2 common.ec_payable s = ((),sd)` >>
+     fs[Once compileEnvTheory.comp_ignore_bind_def, Once comp_bind_pair] >>
+     `shape_mode_extends (K T) static F compiler_label s sd /\ shape_state sd` by
+       (mp_tac (Q.SPECL [`h2`,`common.ec_payable`] (Q.INST [`VP` |-> `K T`] compile_entry_checks_shape_mode)) >>
+        simp[shape_mode_step_def] >> disch_then drule >> simp[]) >>
+     `R sd` by metis_tac[shape_mode_stable_def] >>
+     `cs_extends sd s'` by
+       (mp_tac (Q.SPECL [`common`,`vars`,`offset`,`h3`] (Q.INST [`VP` |-> `K T`] compile_entry_point_kwargs_shape_mode)) >>
+        fs[Abbr `R`, shape_mode_step_def] >> disch_then drule >> simp[shape_mode_extends_def]) >>
+     `EVERY (\i. i.inst_opcode <> RETURN) (added_insts s sd) /\
+      EVERY (\i. i.inst_opcode <> RETURN) (added_insts sd s')` by
+       (fs[Abbr `R`, combinTheory.K_DEF] >> metis_tac[o2_entry_checks_no_return,o2_entry_point_kwargs_no_return]) >>
+     fs[shape_mode_extends_def] >> metis_tac[added_insts_append, EVERY_APPEND]) >>
+  `EVERY (\i. i.inst_opcode <> RETURN) (added_insts st sc)` by (fs[EVERY_MEM] >> metis_tac[]) >>
+  `compile_group_entries mid [(h0,lbl,h2,h3)] common vars offset st = ((),sc)` by
+    simp[moduleLoweringTheory.compile_group_entries_def, GSYM markerTheory.Abbrev_def,
+         compileEnvTheory.comp_ignore_bind_def, comp_bind_pair, compileEnvTheory.comp_return_def] >>
+  `shape_mode_extends (K T) static F jump_label_ok st sc /\ shape_state sc` by
+    (mp_tac (Q.SPECL [`[(h0,lbl,h2,h3)]`,`mid`,`common`,`vars`,`offset`]
+       (Q.INST [`VP` |-> `K T`] compile_group_entries_shape_mode)) >>
+     fs[combinTheory.K_DEF, shape_mode_step_def] >> disch_then drule >> simp[shape_fresh_names_def]) >>
+  `R sc /\ plain_operand (K T) sc mid` by metis_tac[shape_mode_stable_def,plain_operand_mono_mode] >>
+  `EVERY (\i. i.inst_opcode <> RETURN) (added_insts sc st')` by
+    (fs[Abbr `R`, combinTheory.K_DEF] >> first_x_assum drule_all >> simp[]) >>
+  `cs_extends sc st'` by
+    (mp_tac (Q.SPECL [`entries`,`mid`,`common`,`vars`,`offset`] (Q.INST [`VP` |-> `K T`] compile_group_entries_shape_mode)) >>
+     fs[Abbr `R`, combinTheory.K_DEF,shape_mode_step_def] >> disch_then drule >> simp[shape_mode_extends_def,shape_fresh_names_def]) >>
+  fs[shape_mode_extends_def] >> metis_tac[added_insts_append,EVERY_APPEND]
 QED
 
 Theorem o2_group_dispatch_own_no_return:
