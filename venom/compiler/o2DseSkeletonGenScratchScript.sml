@@ -8031,6 +8031,91 @@ Proof
   rpt (CASE_TAC >> gvs[fresh_inst_id_def])
 QED
 
+Triviality m2v_boundary_revert_rewrite:
+  ^(bnorm ``(j with inst_id := (^m2v_Ti fn i).inst_id) = ^m2v_Ti fn i /\
+    j.inst_opcode = REVERT ==>
+    i.inst_opcode = REVERT /\ j.inst_operands = i.inst_operands``)
+Proof
+  strip_tac >> mp_tac m2v_boundary_rewrite_class >>
+  strip_tac >> fs[instruction_component_equality]
+QED
+
+Triviality m2v_boundary_revert_read_taint_at:
+  ^(bnorm ``wf_function fn /\ m2v_fresh_names_disjoint fn /\
+    active_inst fn i s /\ ptr_state_ok lo G tn fn i s /\
+    in_revert_forward fn s /\ j.inst_opcode = REVERT ==>
+    ^m2v_pull vs C D stk PG G tn fn i s stk' PG' G' tg fn' j t ==>
+    !off len b. MEM (off,len) (source_memory_read_ranges j t) /\
+      off <= b /\ b < off + len ==> b NOTIN tg.t_mem``)
+Proof
+  strip_tac >> disch_then assume_tac >>
+  `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
+  drule_all_then strip_assume_tac lowerDloadPtrRawReachableTheory.active_inst_block_lookup >>
+  drule_all_then strip_assume_tac m2v_inst_names_not_fresh >>
+  `get_instruction bb s.vs_inst_idx = SOME i /\
+   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` by simp[] >>
+  qpat_x_assum `^(bnorm ``^m2v_pull vs C D stk PG G tn fn i s stk' PG' G' tg fn' j t``)`
+    mp_tac >> strip_tac
+  >- (drule_all_then strip_assume_tac m2v_boundary_revert_rewrite >>
+      `revert_forward_at bb s.vs_inst_idx` by fs[in_revert_forward_def] >>
+      qpat_x_assum `revert_forward_at bb s.vs_inst_idx`
+        (strip_assume_tac o REWRITE_RULE [revert_forward_at_def])
+      >- (rename1 `revert_forward_pair bb s.vs_inst_idx last` >>
+          `s.vs_inst_idx < last` by fs[revert_forward_pair_def] >>
+          `s.vs_inst_idx <= last /\ s.vs_inst_idx <> last` by decide_tac >>
+          qspecl_then [`bb`, `s.vs_inst_idx`, `last`, `s.vs_inst_idx`, `i`] mp_tac
+            lowerDloadPtrForwardTheory.revert_forward_pair_interval_opcode >>
+          asm_rewrite_tac[] >> simp[]) >>
+      rename1 `revert_forward_pair bb first s.vs_inst_idx` >>
+      `first < s.vs_inst_idx` by fs[revert_forward_pair_def] >>
+      sg `F` >-
+        (qpat_x_assum `~(?bb i0 j0. lookup_block _ _ = SOME bb /\ _)`
+           (irule o NOT_ELIM) >>
+         qexistsl [`bb`, `first`, `s.vs_inst_idx`] >> simp[]) >> fs[])
+  >- fs[] >>
+  drule_all_then strip_assume_tac m2v_boundary_revert_rewrite >>
+  rename1 `revert_forward_pair window i0 j0` >>
+  `window = bb` by fs[] >> qpat_x_assum `window = bb` SUBST_ALL_TAC >>
+  `i0 <= s.vs_inst_idx` by decide_tac >>
+  `s.vs_inst_idx = j0` by
+    (qspecl_then [`bb`, `i0`, `j0`, `s.vs_inst_idx`, `i`] mp_tac
+       lowerDloadPtrForwardTheory.revert_forward_pair_interval_opcode >>
+     asm_rewrite_tac[] >> simp[]) >>
+  gvs[resolve_block_assigns_def] >>
+  `!op. MEM op i.inst_operands ==> op_taint tn op = {}` by
+    (rpt strip_tac >>
+     qpat_assum `ptr_state_ok lo G tn fn i s`
+       (mp_tac o Q.SPEC `op` o CONJUNCT1 o REWRITE_RULE [taint_ok_def] o
+        CONJUNCT2 o REWRITE_RULE [ptr_state_ok_def]) >>
+     simp[]) >>
+  `!op. MEM op i.inst_operands ==> eval_operand op t = eval_operand op s` by
+    (rpt strip_tac >>
+     `op_taint tn op = {}` by simp[] >>
+     drule_all_then assume_tac taint_agree_operand_clean >>
+     `!v. op = Var v ==> v NOTIN m2v_fresh_vars fn` by
+       (qx_gen_tac `v` >> disch_then SUBST_ALL_TAC >>
+        qpat_assum `!v. Var v = p \/ Var v = rds ==> _`
+          (irule o Q.SPEC `v`) >>
+        qpat_assum `MEM (Var v) i.inst_operands`
+          (mp_tac o REWRITE_RULE [ASSUME ``i.inst_operands = [p;rds]``, MEM]) >>
+        metis_tac[]) >>
+     mp_tac (Q.INST [`oper` |-> `op`, `fresh` |-> `m2v_fresh_vars fn`,
+                     `s` |-> `t`] m2v_eval_restricted) >>
+     asm_rewrite_tac[] >> metis_tac[]) >>
+  `eval_operand p t = SOME a /\ eval_operand rds t = SOME n` by
+    (qpat_assum `!op. MEM op i.inst_operands ==> _` (fn eq =>
+       mp_tac (Q.SPEC `p` eq) >> mp_tac (Q.SPEC `rds` eq)) >> simp[]) >>
+  simp[source_memory_read_ranges_def, memory_range_of_operands_def] >>
+  rpt strip_tac >>
+  `b - w2n a < w2n n` by decide_tac >>
+  `b - w2n a + w2n a = b` by decide_tac >>
+  qpat_assum `!k. k < w2n (n:256 word) ==> _`
+    (qspec_then `b - w2n (a:256 word)` mp_tac) >>
+  REWRITE_TAC [ASSUME ``b - w2n (a:256 word) < w2n (n:256 word)``,
+               ASSUME ``b - w2n (a:256 word) + w2n a = b``,
+               ASSUME ``b IN tg.t_mem``]
+QED
+
 (* Boundary case: the source visit satisfies the stage premises and the
    pulled-back target is a REVERT inside the forwarding block. The block
    result clause has no conclusion about the incoming target memory taint. *)
@@ -8044,7 +8129,13 @@ Theorem m2v_boundary_revert_read_taint:
     !off len b. MEM (off,len) (source_memory_read_ranges j t) /\
       off <= b /\ b < off + len ==> b NOTIN tg.t_mem``)
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_then assume_tac frame_reachable_while_unrestricted >>
+  `MEM fn C.ctx_functions /\ active_inst fn i s` by
+    metis_tac[frame_reachable_functions_member,
+              o1ContractSimplifyCfgSrcFrameTheory.scfg_frame_reachable_active] >>
+  drule_all_then strip_assume_tac m2v_row8_source_facts >>
+  mp_tac m2v_boundary_revert_read_taint_at >> asm_rewrite_tac[]
 QED
 
 (* The boundary texts named _upto are the ones above them with the entry
@@ -8062,7 +8153,13 @@ Theorem m2v_boundary_revert_read_taint_upto:
     !off len b. MEM (off,len) (source_memory_read_ranges j t) /\
       off <= b /\ b < off + len ==> b NOTIN tg.t_mem``)
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_then assume_tac frame_reachable_while_unrestricted >>
+  `MEM fn C.ctx_functions /\ active_inst fn i s` by
+    metis_tac[frame_reachable_functions_member,
+              o1ContractSimplifyCfgSrcFrameTheory.scfg_frame_reachable_active] >>
+  drule_all_then strip_assume_tac m2v_row8_source_facts >>
+  mp_tac m2v_boundary_revert_read_taint_at >> asm_rewrite_tac[]
 QED
 
 Theorem m2v_boundary_promoted_assign:
