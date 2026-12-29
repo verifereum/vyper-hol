@@ -24,6 +24,7 @@
  *)
 Theory o2RunStagesScratch
 Ancestors
+  o2RestoreTypedChildScopeScratch[qualified,ignore_grammar]
   o2RunContextLiftScratch o2WholeContextSimScratch ctxLookupAgreeHelpers
   pointerClosureInclusionScratch ricfRootsJointTrial ricfRootsStageTrial
   affineFoldingWfSsa gasEventsBlockLockstep memLocDefs o1ContractMakeSsaPtrOk o2CodeRowsScratch o2RowPreFmp pointerClosure pointerConfinedDefs venomPassDispatcher
@@ -9230,7 +9231,10 @@ Theorem lowered_inl_restore_discipline:
   check_contract deploy layouts addr mods = SOME art /\ unit_wf unit ==>
   EVERY inl_restore_discipline unit.cu_context.ctx_functions
 Proof
-  cheat
+  strip_tac >>
+  irule o2RestoreTypedChildScopeScratchTheory.lowered_inl_restore_discipline_from_anchored_unit >>
+  fs[venomCompilerWfTheory.unit_wf_def, venomWfTheory.venom_wf_def, EVERY_MEM] >>
+  metis_tac[]
 QED
 
 (* (P) Each pre-walk stage form other than inlining keeps the discipline.
