@@ -5,6 +5,8 @@ Ancestors
   exprSimAbiEncodePlanTranslation abiEncoderProps abiTupleValueEncoding
   retAbiPlanProps sourceAbiShape abiCallerTupleLayout vyperTypeSystem
   compileUnit compileVyper linkedReturnAbiLayout
+  loweringInvokeIndex externalReturnSupport linkedGroupedDefaultSource
+  defaultDispatchModsGetter vyperImportRefsProps vyperTypeContract alist
 
 val _ = Parse.hide "body";
 
@@ -214,4 +216,32 @@ Proof
          gvs[package_fallback_fn_unit_def, set_fallback_package_target_def, Abbr `start_env`]))] >>
   drule_all runtime_return_environment_fields >> strip_tac >>
   Cases_on `ret = NoneT` >> fs[external_return_buffer_ok_def, return_buffer_ok_def]
+QED
+
+Theorem o2_classified_return_type_assignable:
+  (!layouts addr mods art exps exts ints fb ctor imp_ctors
+    src mut nr rr name args dflts ret body.
+     check_contract F layouts addr mods = SOME art /\
+     exports_ok layouts addr mods exps /\
+     classify_functions_unit mods exps = (exts,ints,fb,ctor,imp_ctors) /\
+     MEM (src,(mut,nr,rr,name,args,dflts,ret,body)) exts ==>
+     ret = NoneT \/ assignable_type (type_env_all_modules mods) ret) /\
+  (!layouts addr mods art exps exts ints fb ctor imp_ctors
+    src mut nr rr name args dflts ret body.
+     check_contract F layouts addr mods = SOME art /\
+     exports_ok layouts addr mods exps /\
+     classify_functions_unit mods exps = (exts,ints,fb,ctor,imp_ctors) /\
+     fb = SOME (src,(mut,nr,rr,name,args,dflts,ret,body)) ==>
+     ret = NoneT \/ assignable_type (type_env_all_modules mods) ret)
+Proof
+  conj_tac >> rpt gen_tac >> strip_tac
+  >- (drule check_contract_main_module_present >> strip_tac >>
+      drule_all classified_runtime_decl_for_arity >> strip_tac
+      >- metis_tac[ALOOKUP_MEM, check_contract_function_return_type] >>
+      drule_all classified_external_owner_allocated_mods >> strip_tac >>
+      fs[tagged_getter_source_tuple] >>
+      drule_all return_checked_getter_type >> simp[check_value_type_def]) >>
+  gvs[] >>
+  drule_all classified_fallback_live_source >> strip_tac >>
+  metis_tac[ALOOKUP_MEM, check_contract_function_return_type]
 QED
