@@ -1999,7 +1999,7 @@ Proof
   qpat_x_assum `allocas_from lo s` mp_tac >> simp[allocas_from_def]
 QED
 
-Theorem window_array_backedge_joint:
+Theorem window_array_backedge_joint_mode:
   lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
   bb.bb_instructions = prefix ++ abi_decode_backedge_insts id iv nv (Var ip) hdr /\
   lookup_block hdr func.fn_blocks = SOME hdr_bb /\
@@ -2025,7 +2025,7 @@ Theorem window_array_backedge_joint:
     tn'.t_mem = tn.t_mem DIFF {i | slot <= i /\ i < slot+32} /\
     tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\
     tn'.t_imm = tn.t_imm /\
-    !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+    !D. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,G',tn')
 
 Proof
@@ -2194,7 +2194,7 @@ Proof
        contextCodegenRelTheory.source_memory_read_ranges_def,
        codegenRelTheory.source_memory_write_ranges_def,
        codegenRelTheory.fixed_source_write_range_def, w2n_n2w]) >>
-  `!D j. inst_seq_ptr F D lo ctx func PG G tn [bai;bsi]
+  `!D j. inst_seq_ptr retaint D lo ctx func PG G tn [bai;bsi]
     (s with vs_inst_idx := j) bg2 bt2` by
     (qpat_assum `!D j. ptr_inst_ok D lo 0 ctx func G tn bai _` mp_tac >>
      qpat_assum `!D j. ptr_inst_ok D lo 0 ctx func bg1 bt1 bsi _` mp_tac >>
@@ -2205,7 +2205,8 @@ Proof
      qpat_assum `Abbrev (bg2 = _)` mp_tac >> qpat_assum `Abbrev (bt2 = _)` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >>
      fs[Abbr `bai`, Abbr `bsi`, mk_inst_def] >>
-     simp[inst_seq_ptr_def, instIdxIndepTheory.step_inst_inst_idx_indep,
+     simp[inst_seq_ptr_def, mode_step_taint_non_alloca,
+       instIdxIndepTheory.step_inst_inst_idx_indep,
        instIdxIndepTheory.exec_result_map_def, is_terminator_def,
        Abbr `bg1`, Abbr `bt1`, Abbr `bg2`, Abbr `bt2`]) >>
   qabbrev_tac `bbb = bb` >>
@@ -2220,7 +2221,7 @@ Proof
      POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >>
      fs[DROP_LENGTH_APPEND]) >>
   qabbrev_tac `back_prefix = br2 with vs_inst_idx := s.vs_inst_idx+2` >>
-  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+  `!D. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
     (s,G,tn) [] (OK back_prefix,bg2,bt2)` by
     (gen_tac >>
      qpat_assum `lookup_block s.vs_current_bb func.fn_blocks = SOME bbb` mp_tac >>
@@ -2228,11 +2229,11 @@ Proof
      qpat_assum `~s.vs_halted` mp_tac >>
      qpat_assum `run_inst_seq [bai;bsi] s = OK br2` mp_tac >>
      qpat_assum `run_inst_seq_mem_ok [bai;bsi] s` mp_tac >>
-     qpat_assum `!D j. inst_seq_ptr F D lo ctx func PG G tn [bai;bsi] _ bg2 bt2` mp_tac >>
+     qpat_assum `!D j. inst_seq_ptr retaint D lo ctx func PG G tn [bai;bsi] _ bg2 bt2` mp_tac >>
      qpat_assum `Abbrev (bai = _)` mp_tac >> qpat_assum `Abbrev (bsi = _)` mp_tac >>
      qpat_assum `Abbrev (back_prefix = _)` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >>
-     `inst_seq_ptr F D lo ctx func PG G tn [bai;bsi] s bg2 bt2` by
+     `inst_seq_ptr retaint D lo ctx func PG G tn [bai;bsi] s bg2 bt2` by
        (first_x_assum (qspecl_then [`D`, `s.vs_inst_idx`] mp_tac) >> simp[]) >>
      `(ptrDiscipline$ctx_has_dalloca ctx ==>
        !pre i post u. [bai;bsi] = pre ++ i::post /\
@@ -2246,7 +2247,7 @@ Proof
         asm_simp_tac bool_ss [memSafeRunTheory.dalloca_no_wrap_non_dalloca,
                               memSafeRunTheory.dalloca_size_bound_non_dalloca]) >>
      mp_tac (Q.SPECL [`[bai;bsi]`, `s`, `br2`, `G`, `tn`,
-       `bg2`, `bt2`, `ctx`, `func`, `bbb`] (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path)) >>
+       `bg2`, `bt2`, `ctx`, `func`, `bbb`] run_inst_seq_gas_origin_ptr_path) >>
      fs[Abbr `back_prefix`, Abbr `bai`, Abbr `bsi`, mk_inst_def, is_terminator_def] >>
      disch_then drule >> simp[]) >>
   `~back_prefix.vs_halted /\
@@ -2292,7 +2293,7 @@ Proof
        Abbr `bji`, mk_inst_def, codegenRelTheory.source_memory_write_ranges_def,
        contextCodegenRelTheory.source_memory_read_ranges_def, op_taint_def,
        step_inst_non_invoke, step_inst_base_opcode_eqs, jump_to_def]) >>
-  `!D. gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG)
+  `!D. gas_origin_ptr_edge retaint (D,lo,explicit,ctx,func,PG)
     (back_prefix,bg2,bt2) [] (OK back_s,bg2,bt2)` by
     (gen_tac >>
      qpat_assum `~back_prefix.vs_halted` mp_tac >>
@@ -2320,16 +2321,16 @@ Proof
      simp[step_inst_non_invoke, ptrSafeRunTheory.ptr_safe_step_def] >>
      simp[mk_inst_def, gasCountTheory.gas_count_step_def,
        is_terminator_def] >> metis_tac[]) >>
-  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+  `!D. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
     (s,G,tn) [] (OK back_s,bg2,bt2)` by
     (gen_tac >>
-     qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) [] _`
+     qpat_assum `!D. gas_origin_ptr_path retaint _ (s,G,tn) [] _`
        (qspec_then `D` mp_tac) >>
-     qpat_assum `!D. gas_origin_ptr_edge F _ (back_prefix,bg2,bt2) [] _`
+     qpat_assum `!D. gas_origin_ptr_edge retaint _ (back_prefix,bg2,bt2) [] _`
        (qspec_then `D` mp_tac) >>
      qpat_assum `~back_s.vs_halted` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >>
-     `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+     `gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
        (back_prefix,bg2,bt2) [] (OK back_s,bg2,bt2)` by
        metis_tac[gas_origin_ptr_path_rules, APPEND_NIL] >>
      metis_tac[gas_origin_ptr_path_append, APPEND_NIL]) >>
@@ -2377,9 +2378,43 @@ Proof
   qpat_assum `abi_encode_exec_frame func s back_s` mp_tac >>
   qpat_assum `allocas_from lo back_s` mp_tac >>
   qpat_assum `lo <= back_s.vs_alloca_next` mp_tac >>
-  qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) [] (OK back_s,bg2,bt2)` mp_tac >>
+  qpat_assum `!D. gas_origin_ptr_path retaint _ (s,G,tn) [] (OK back_s,bg2,bt2)` mp_tac >>
   qpat_assum `back_s = jump_to hdr back_prefix` mp_tac >>
   qpat_assum `bg2 = bg1` mp_tac >>
   POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >>
   rpt conj_tac >> metis_tac[]
+QED
+
+Theorem window_array_backedge_joint:
+  lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
+  bb.bb_instructions = prefix ++ abi_decode_backedge_insts id iv nv (Var ip) hdr /\
+  lookup_block hdr func.fn_blocks = SOME hdr_bb /\
+  phi_prefix_length hdr_bb.bb_instructions = 0 /\
+  s.vs_inst_idx = LENGTH prefix /\ ~s.vs_halted /\
+  eval_operand (Var iv) s = SOME (n2w k) /\
+  eval_operand (Var ip) s = SOME (n2w slot) /\
+  k < nitems /\ nitems < dimword (:256) /\
+  ip <> nv /\ ptr_covers G tn ip s 32 /\
+  slot+32 <= s.vs_alloca_next /\
+  op_prov G (Var iv) = NONE /\ op_taint tn (Var iv) = {} /\
+  alloca_inv s /\ alloca_room ctx func s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  allocas_from lo s /\ lo <= s.vs_alloca_next /\
+  t = jump_to hdr (mstore slot (n2w (SUC k))
+    (update_var nv (n2w (SUC k)) s)) ==>
+  ?G' tn'.
+    abi_encode_exec_frame func s t /\
+    allocas_from lo t /\ lo <= t.vs_alloca_next /\
+    (!x. x <> nv ==>
+      FLOOKUP G' x = FLOOKUP G x /\
+      op_taint tn' (Var x) = op_taint tn (Var x)) /\
+    FLOOKUP G' nv = NONE /\ op_taint tn' (Var nv) = {} /\
+    tn'.t_mem = tn.t_mem DIFF {i | slot <= i /\ i < slot+32} /\
+    tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\
+    tn'.t_imm = tn.t_imm /\
+    !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+      (s,G,tn) [] (OK t,G',tn')
+
+Proof
+  ACCEPT_TAC (REWRITE_RULE []
+    (Q.INST [`retaint` |-> `F`] window_array_backedge_joint_mode))
 QED
