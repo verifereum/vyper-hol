@@ -15172,16 +15172,6 @@ Proof
   simp[] >> irule shape_step_emit_op_mode >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - the definition-order conjunct of shape_base_state
-   or its rule hypothesis breaks this proof; the proof below predates it.
-Proof
-  rpt strip_tac >> irule shape_step_conseq_mode >>
-  qexistsl_tac [`LP`, `\st. P st /\ EVERY (label_or_plain st) ops /\
-                            EVERY (plain_operand st) (MAP Var outs)`,
-               `\x st. P st`] >>
-  simp[] >> irule shape_step_emit_inst_mode >> simp[]
-QED
-*)
 Theorem shape_step_emit_inst_under_mode:
   !internal LP P opc ops outs.
     shape_mode_stable static P /\ ~MEM opc [GAS; RETPC_PARAM; RET; CALL; STATICCALL] /\
@@ -15191,7 +15181,12 @@ Theorem shape_step_emit_inst_under_mode:
     (!st. P st ==> def_order_inst_ok (state_insts st) opc ops outs) ==>
     shape_mode_step static internal LP P (emit_inst opc ops outs) (\x st. P st)
 Proof
-  cheat
+  rpt strip_tac >> irule shape_step_conseq_mode >>
+  qexistsl_tac [`LP`, `\st. P st /\ EVERY (label_or_plain st) ops /\
+                            EVERY (plain_operand st) (MAP Var outs) /\
+                            def_order_inst_ok (state_insts st) opc ops outs`,
+               `\x st. P st`] >>
+  simp[] >> irule shape_step_emit_inst_mode >> simp[]
 QED
 
 Theorem shape_step_pre_fact_mode:
@@ -16915,20 +16910,14 @@ Proof
   gvs[shape_mode_extends_def, EVERY_APPEND]
 QED
 
-(* TEMPORARILY CHEATED - the definition-order conjunct of shape_base_state
-   or its rule hypothesis breaks this proof; the proof below predates it.
-Proof
-  simp[initial_compile_state_def, shape_state_def, shape_base_state_def,
-       opaque_insts_ok_def,
-       state_insts_def, all_blocks_def] >>
-  gen_tac >> mp_tac (Q.SPECL [`[]`, `lbl`] rets_scoped_append_empty) >>
-  simp[rets_scoped_def]
-QED
-*)
 Theorem shape_state_initial_compile_state:
   !lbl. shape_state (initial_compile_state lbl)
 Proof
-  cheat
+  simp[initial_compile_state_def, shape_state_def, shape_base_state_def,
+       opaque_insts_ok_def, def_order_ok_def,
+       state_insts_def, all_blocks_def] >>
+  gen_tac >> mp_tac (Q.SPECL [`[]`, `lbl`] rets_scoped_append_empty) >>
+  simp[rets_scoped_def]
 QED
 
 Theorem initial_entry_blocks_shape_mode:
