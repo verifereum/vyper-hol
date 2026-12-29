@@ -2935,9 +2935,19 @@ Proof
   PairCases_on `a` >>
   qpat_assum `(e,_,i,u) = EL n _`
     (fn th => FULL_SIMP_TAC (srw_ss()) [GSYM th]) >> strip_tac >>
+  qpat_x_assum `a5 = u` SUBST_ALL_TAC >>
+  `bb.bb_label = u.vs_current_bb` by metis_tac[lookup_block_label] >>
+  mp_tac (Q.SPECL [`f.fn_blocks`, `(af_transform_function f).fn_blocks`,
+    `\b t. t.bb_label = b.bb_label /\ LIST_REL (af_inst_image f) b.bb_instructions t.bb_instructions`,
+    `u.vs_current_bb`] branchOptCheckProofsTheory.lookup_block_LIST_REL) >>
+  simp[affineFoldingProofsTheory.af_transform_blocks] >> strip_tac >>
+  `?dfg vi. af_transform_inst dfg vi a4 = i` by
+    (fs[LIST_REL_EL_EQN,get_instruction_def,AllCaseEqs()] >>
+     qpat_assum `!n. n < LENGTH bb.bb_instructions ==> _`
+       (qspec_then `u.vs_inst_idx` mp_tac) >> simp[] >> metis_tac[]) >>
   `i = a4` by metis_tac[af_touch_identity] >>
   `mem_check_exempt f i u ==> mem_check_exempt f' i u` by
-    (mp_tac (Q.INST [`i` |-> `a4`,`u` |-> `a5`,`b` |-> `bb`] af_visit_exempt) >>
+    (mp_tac (Q.INST [`i` |-> `a4`,`j` |-> `i`,`u` |-> `u`,`b` |-> `bb`] af_visit_exempt) >>
      simp[o2FmpLoweringHandoffDefsTheory.visit_exempt_def] >>
      fs[o2PassContractTheory.o1_fn_shape_at_def] >>
      metis_tac[]) >>
