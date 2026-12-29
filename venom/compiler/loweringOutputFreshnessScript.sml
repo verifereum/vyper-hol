@@ -224,25 +224,13 @@ Proof
   first_assum ACCEPT_TAC
 QED
 
-Theorem fresh_vars_interval:
-  fresh_vars n st =
-    (GENLIST (\k. STRING #"%" (toString (st.cs_next_var + k))) n,
-     st with cs_next_var := st.cs_next_var + n)
-Proof
-  qid_spec_tac `st` >> Induct_on `n`
-  >- simp[fresh_vars_def, comp_return_def, compile_state_component_equality] >>
-  simp[Once fresh_vars_def, comp_bind_def, comp_return_def, fresh_var_def,
-       Once GENLIST_CONS, compile_state_component_equality, GENLIST_FUN_EQ] >>
-  simp[ADD1, AC ADD_ASSOC ADD_COMM]
-QED
-
 Triviality output_state_emit_multi:
   ^(inst [alpha |-> ``:operand list``] preserves_outputs) reserved
     (emit_multi_op opc operands n)
 Proof
   BETA_TAC >> gen_tac >> disch_then ASSUME_TAC >>
   simp[NoAsms, emit_multi_op_def, comp_bind_def, comp_ignore_bind_def, comp_return_def,
-       fresh_vars_interval, emit_inst_eq] >>
+       emitHelperPropsTheory.fresh_vars_interval, emit_inst_eq] >>
   qabbrev_tac `outs = GENLIST (\k. STRING #"%" (toString (st.cs_next_var + k))) n` >>
   match_mp_tac (BETA_RULE (Q.INST [`st` |-> `st`,
     `inst` |-> `mk_inst st.cs_next_id opc operands outs`] output_state_append_instruction)) >>

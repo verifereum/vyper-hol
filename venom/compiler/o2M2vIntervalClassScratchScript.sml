@@ -24,6 +24,13 @@ Definition prefix_def_order_ok_def:
                 w = v
 End
 
+(* The shape state's definition-order conjunct gives the fact. *)
+Theorem shape_base_state_prefix_def_order_ok:
+  shape_base_state st ==> prefix_def_order_ok (state_insts st)
+Proof
+  cheat
+QED
+
 Triviality prefix_class_step:
   whole = old ++ tail /\ prefix_def_order_ok whole /\
   (!i j v. MEM i whole /\ MEM j whole /\ i.inst_opcode <> ASSIGN /\

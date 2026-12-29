@@ -2,7 +2,7 @@ Theory loweringInvokeArgFreshness
 Ancestors
   exprLowering exprLoweringProps compileEnv context emitHelper venomInst
   loweringShapeDefs loweringShapeProps loweringShapeRules loweringStateRelDefs
-  loweringOutputFreshness compilerInstructionSuffix
+  emitHelperProps compilerInstructionSuffix
   unitShapeDefs vyperAST supportedExprTraverse supportedTraverseFalse list rich_list pair
 
 Overload cenv_shape_mode_ok[local] = ``loweringShapeProps$cenv_shape_mode_ok (combin$K T)``
@@ -19,7 +19,7 @@ Proof
   `!(xs : instruction list) n. DROP (LENGTH xs + n) xs = []` by
     simp[DROP_EQ_NIL, arithmeticTheory.LESS_EQ_ADD] >>
   simp[emit_multi_op_def, comp_bind_def, comp_ignore_bind_def, comp_return_def,
-       fresh_vars_interval, emit_inst_eq, added_insts_def, state_insts_def,
+       emitHelperPropsTheory.fresh_vars_interval, emit_inst_eq, added_insts_def, state_insts_def,
        all_blocks_def, FLAT_APPEND, APPEND_ASSOC, DROP_APPEND, mk_inst_def] >>
   rw[EVERY_MEM, MEM_GENLIST] >>
   res_tac >> fs[not_fresh_at_def] >>
