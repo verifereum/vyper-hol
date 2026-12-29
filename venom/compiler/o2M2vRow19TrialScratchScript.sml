@@ -1485,7 +1485,7 @@ Proof
      mp_tac (Q.INST [`window` |-> `\c n. T`] dalloca_windows_compile_expr_all_mutual) >>
      simp[] >> metis_tac[pairTheory.SND]) >>
   mp_tac (Q.SPECL [`entries`,`UNIV:string set`,`s`]
-    (Q.INST [`w` |-> `\c n. T`] runtime_region_group_entries)) >>
+    (Q.INST [`track` |-> `F`,`w` |-> `\c n. T`] runtime_region_group_entries)) >>
   impl_tac >- fs[EVERY_MEM] >>
   simp[peak_target_region_step_def,peak_target_emit_step_def,EVERY_MEM]
 QED
