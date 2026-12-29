@@ -7349,3 +7349,22 @@ Proof
   gvs[subst_operands_map_def, subst_op_map_def] >>
   metis_tac[]
 QED
+
+Theorem m2v_return_size_line_bounded:
+  !fn. m2v_return_size_line 8 fn ==> m2v_return_size_bounded fn
+Proof
+  gen_tac >> simp[m2v_return_size_line_def, m2v_return_size_bounded_def] >>
+  strip_tac >> rpt gen_tac >> strip_tac >> gvs[] >>
+  `MEM inst (fn_insts fn)` by metis_tac[MEM_fn_insts] >>
+  drule mem2varProofsTheory.m2v_promo_list_is_alloca >> strip_tac >>
+  `(w:256 word) = 32w` by
+    (qpat_assum `w2n w = 32`
+      (ACCEPT_TAC o REWRITE_RULE[wordsTheory.n2w_w2n] o Q.AP_TERM `n2w:num -> 256 word`)) >> gvs[] >>
+  `m2v_is_pointer_use ao inst` by
+    metis_tac[mem2varProofsTheory.m2v_promo_list_can_promote, mem2varReachTheory.m2v_root_use] >>
+  `?rs. inst.inst_operands = Var ao :: rs` by
+    (fs[m2v_is_pointer_use_def] >> Cases_on `inst.inst_operands` >> gvs[] >>
+     Cases_on `t` >> gvs[] >> Cases_on `t'` >> gvs[] >> metis_tac[]) >>
+  `m2v_addr_at 8 fn ao ao 0w` by simp[m2v_addr_at_rules] >>
+  metis_tac[]
+QED
