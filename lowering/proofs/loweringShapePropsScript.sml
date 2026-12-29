@@ -5792,7 +5792,7 @@ fun shape_unwrap_value_tac frame =
   irule_at Any shape_step_frame_mode >> irule_at Any unwrap_value_shape_mode >>
   qexists_tac frame >> simp[];
 
-Theorem lower_value_from_callback_shape_mode[local]:
+Theorem lower_value_from_callback_shape_mode:
   shape_mode_step static internal compiler_label (\st. cenv_shape_mode_ok static st cenv)
     (cfn cenv ty e) (\v st. value_shape_ok st v) /\ shape_mode_stable static R ==>
   shape_mode_step static internal compiler_label (\st. R st /\ cenv_shape_mode_ok static st cenv)
