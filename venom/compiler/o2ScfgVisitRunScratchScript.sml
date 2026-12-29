@@ -808,6 +808,26 @@ Proof
   simp[EL_APPEND] >> metis_tac[]
 QED
 
+(* The chain at k reads its list only below k. *)
+Theorem scfg_own_ghost_agree:
+  own_visit_ghosts call PG G0 tn0 L k G tn /\ k < LENGTH M /\
+  (!j. j < k ==> EL j M = EL j L) ==>
+  own_visit_ghosts call PG G0 tn0 M k G tn
+Proof
+  cheat
+QED
+
+(* The opcode at each index picks one rule, so the ghosts are a function of
+   the visits when a call leaves one taint record. *)
+Theorem scfg_own_ghost_unique:
+  (!i s PG G tn a b. call i s PG G tn a /\ call i s PG G tn b ==> a = b) /\
+  own_visit_ghosts call PG G0 tn0 L k G tn /\
+  own_visit_ghosts call PG G0 tn0 L k G' tn' ==>
+  G' = G /\ tn' = tn
+Proof
+  cheat
+QED
+
 Theorem scfg_own_ghost_append_suffix:
   ys <> [] ==>
   !k G tn.
@@ -3675,39 +3695,4 @@ Proof
      fs[o2FnRowCheckTheory.o2_fn_row_def]) >>
   mp_tac (Q.INST [`f` |-> `f`,`local` |-> `j <= 16`]
     o2ScfgDjumpStickyShapeTheory.simplify_cfg_djmp_bisim_o2) >> simp[]
-QED
-
-(* The own-frame relation of f's run to its output's, both in C, read as the
-   two frame-history relations between C and C': the stutter visits partnered,
-   the others paired.  The target run in C' is a prefix of the one in C. *)
-Theorem scfg_own_sim_frame_lift:
-  ^scfg_in /\
-  lookup_function nm C.ctx_functions = SOME f /\
-  lookup_function nm C'.ctx_functions = SOME f' /\ fn_entry_state f s /\
-  dyn_visit_sim $= St m
-    (frame_visits [] (trace_function fuel C f s))
-    (frame_visits [] (trace_function fuel1 C f' s)) /\
-  scfg_own_sim f St m
-    (frame_visits [] (trace_function fuel C f s))
-    (frame_visits [] (trace_function fuel1 C f' s)) /\
-  frame_visits [] (trace_function fuel' C' f' s) <<=
-  frame_visits [] (trace_function fuel1 C f' s) ==>
-  scfg_run_visit_sim vs C C' St m
-    (frame_visits [] (trace_function fuel C f s))
-    (frame_visits [] (trace_function fuel' C' f' s))
-Proof
-  cheat
-QED
-
-(* F1 at the stage, for each function and entry state. *)
-Theorem scfg_run_visit_sim_stage:
-  ^scfg_in /\
-  lookup_function nm C.ctx_functions = SOME f /\
-  lookup_function nm C'.ctx_functions = SOME f' /\ fn_entry_state f s ==>
-  !fuel'. ?fuel St m.
-    scfg_run_visit_sim vs C C' St m
-      (frame_visits [] (trace_function fuel C f s))
-      (frame_visits [] (trace_function fuel' C' f' s))
-Proof
-  cheat
 QED

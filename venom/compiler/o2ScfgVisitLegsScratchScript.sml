@@ -34,14 +34,35 @@ Overload history_block_reach[local] =
     !s1 inst. enters_block fn s s1 /\ active_inst fn inst s1 ==>
       frame_history vs C stk PG G tn fn inst s1 hs (prefix ++ [(inst,s1)])``
 
+(* tn2 is the taint record at a returning instruction of the callee whose
+   caller waits at INVOKE i, in a state that agrees with s. *)
+Definition scfg_ret_taint_def:
+  scfg_ret_taint vs X i s PG G tn tn2 <=>
+    ?s0 stk caller hs h fr PGc Gc callee rinst sr hr n ret s_end.
+      scfg_data_agree s0 s /\
+      frame_history vs X stk PG G tn caller i s0 hs h /\
+      frame_history vs X (fr::stk) PGc Gc tn2 callee rinst sr (h::hs) hr /\
+      fr.cf_fn = caller /\ fr.cf_inst = i /\ fr.cf_state = s0 /\
+      fr.cf_params = PG /\ fr.cf_prov = G /\ fr.cf_tvar = tn.t_var /\
+      step_inst n X rinst sr = IntRet ret s_end
+End
+
 (* The successful run induction retains each suspended history and appends
-   the caller's next point after a completed invocation. *)
+   the caller's next point after a completed invocation.  A step's ghosts are
+   named: at an INVOKE the taints are the callee's at its return. *)
 Theorem history_walk_mutual[local]:
   (!fuel C inst s vs stk PG G tn fn hs h s'.
      frame_history vs C stk PG G tn fn inst s hs h /\
      active_inst fn inst s /\ ~is_terminator inst.inst_opcode /\
      step_inst fuel C inst s = OK s' ==>
-     ?G' tn'. !inst'.
+     ?G' tn'.
+       (if inst.inst_opcode = INVOKE then
+          G' = DRESTRICT G (COMPL (set inst.inst_outputs)) /\
+          ?tn2. scfg_ret_taint vs C inst s PG G tn tn2 /\
+                tn' = tn2 with t_var :=
+                        DRESTRICT tn.t_var (COMPL (set inst.inst_outputs))
+        else G' = step_prov PG G inst s' /\ tn' = step_taint inst s s' tn) /\
+       !inst'.
        active_inst fn inst' (s' with vs_inst_idx := SUC s.vs_inst_idx) ==>
        frame_history vs C stk PG G' tn' fn inst'
          (s' with vs_inst_idx := SUC s.vs_inst_idx) hs
@@ -70,7 +91,9 @@ Proof
   >> suspend "run"
 QED
 
-Resume history_walk_mutual[step]:
+(* TEMPORARILY CHEATED - the step's conclusion now names its
+   ghosts, and this proof gives only the frame.
+Proof
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
   Cases_on `inst.inst_opcode = INVOKE`
   >- (qpat_x_assum `step_inst _ _ _ _ = OK _` mp_tac >>
@@ -93,6 +116,10 @@ Resume history_walk_mutual[step]:
   >> qexistsl [`step_prov PG G inst s'`, `step_taint inst s s' tn`] >>
   rpt strip_tac >> irule (cj 2 frame_history_rules) >>
   goal_assum (drule_at Any) >> simp[] >> metis_tac[]
+QED
+*)
+Resume history_walk_mutual[step]:
+  cheat
 QED
 
 Resume history_walk_mutual[block]:
@@ -244,14 +271,10 @@ Proof
 QED
 
 (* Along one activation: once its first visit is a frame under stk, every
-   later one is.  The callees in between return, so the ghosts at k exist but
-   are not read off the visits. *)
-Theorem visit_frame_along:
-  o1_ctx_shape_at ShapeO2 C /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
-  visit_frame vs C stk PG G0 tn0 fn i0 u0 0 ^(visits ``fuel:num`` ``C:venom_context`` ``fn:ir_function`` ``s0:venom_state``) /\
-  k < LENGTH ^(visits ``fuel:num`` ``C:venom_context`` ``fn:ir_function`` ``s0:venom_state``) ==>
-  ?G tn i s. visit_frame vs C stk PG G tn fn i s k
-    ^(visits ``fuel:num`` ``C:venom_context`` ``fn:ir_function`` ``s0:venom_state``)
+   later one is, over the same suspended histories.  Its ghosts are the chain
+   of the visits, with each callee's taints at its return. *)
+(* TEMPORARILY CHEATED - the premise is now the history, not
+   visit_frame, and the conclusion adds the histories and the ghost chain.
 Proof
   qabbrev_tac `L = frame_visits [] (trace_function fuel C fn s0)` >>
   strip_tac >>
@@ -309,6 +332,22 @@ Proof
   gvs[] >>
   metis_tac[visit_frame_next]
 QED
+*)
+Theorem visit_frame_along:
+  o1_ctx_shape_at ShapeO2 C /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
+  frame_history vs C stk PG G0 tn0 fn i0 u0 hs [(i0,u0)] /\
+  (?e. EL 0 ^(visits ``fuel:num`` ``C:venom_context`` ``fn:ir_function`` ``s0:venom_state``) =
+       (e,fn,i0,u0)) /\
+  k < LENGTH ^(visits ``fuel:num`` ``C:venom_context`` ``fn:ir_function`` ``s0:venom_state``) ==>
+  ?G tn i s h.
+    frame_history vs C stk PG G tn fn i s hs h /\
+    LIST_REL (\(i,u) (e,g,j,t). g = fn /\ j = i /\ t = u) h
+      (TAKE (SUC k) ^(visits ``fuel:num`` ``C:venom_context`` ``fn:ir_function`` ``s0:venom_state``)) /\
+    own_visit_ghosts (scfg_ret_taint vs C) PG G0 tn0
+      ^(visits ``fuel:num`` ``C:venom_context`` ``fn:ir_function`` ``s0:venom_state``) k G tn
+Proof
+  cheat
+QED
 
 (* Into a callee: the first visit of the callee is a frame whose stack is the
    caller's visit pushed on the caller's stack. *)
@@ -344,19 +383,6 @@ Proof
   >- (irule (cj 4 frame_history_rules) >> gvs[]) >>
   Cases_on `frame_visits [] (trace_function fuel C callee cs)` >> gvs[]
 QED
-
-(* tn2 is the taint record at a returning instruction of the callee whose
-   caller waits at INVOKE i, in a state that agrees with s. *)
-Definition scfg_ret_taint_def:
-  scfg_ret_taint vs X i s PG G tn tn2 <=>
-    ?s0 stk caller hs h fr PGc Gc callee rinst sr hr n ret s_end.
-      scfg_data_agree s0 s /\
-      frame_history vs X stk PG G tn caller i s0 hs h /\
-      frame_history vs X (fr::stk) PGc Gc tn2 callee rinst sr (h::hs) hr /\
-      fr.cf_fn = caller /\ fr.cf_inst = i /\ fr.cf_state = s0 /\
-      fr.cf_params = PG /\ fr.cf_prov = G /\ fr.cf_tvar = tn.t_var /\
-      step_inst n X rinst sr = IntRet ret s_end
-End
 
 (* One transition of frame_history with the recursive premise removed.
    Each counter records the number of exposed instruction points in a frame.
@@ -743,6 +769,104 @@ Proof
   strip_tac >> imp_res_tac scfg_history_return_terminal
   >- (qpat_x_assum `([],_,_,b,_,_,_,_) = ([],_,_,a,_,_,_,_)` mp_tac >> simp[])
   >> qpat_x_assum `([],_,_,a,_,_,_,_) = ([],_,_,b,_,_,_,_)` mp_tac >> simp[]
+QED
+
+(* ===== The target history read back: source frames and ghosts ===== *)
+
+(* One activation of the target history, h' its own part under stk' and hs',
+   against the source: both start at one entry state s0 under related saved
+   frames with the same parameters and taints, and the target's ghosts are the
+   chain over any visit list that h' matches, callee returns read in C. *)
+Definition scfg_stage_activation_def:
+  scfg_stage_activation vs C C' stk hs stk' hs' PG G' tn' f' h' <=>
+    ?f tn0 i0 s0 i0'.
+      f' = simplify_cfg_fn f /\
+      scfg_saved_stack (\f i s g j t. g = simplify_cfg_fn f) stk stk' /\
+      frame_history vs C' stk' PG FEMPTY tn0 f' i0' s0 hs' [(i0',s0)] /\
+      HD h' = (i0',s0) /\
+      frame_history vs C stk PG FEMPTY tn0 f i0 s0 hs [(i0,s0)] /\
+      !L. LENGTH h' <= LENGTH L /\
+          LIST_REL (\(i,u) (e,g,j,t). g = f' /\ j = i /\ t = u) h'
+            (TAKE (LENGTH h') L) ==>
+          own_visit_ghosts (scfg_ret_taint vs C) PG FEMPTY tn0 L
+            (PRE (LENGTH h')) G' tn'
+End
+
+(* By rule induction on the target history: the running activation and every
+   suspended one, whose source frame waits at its own INVOKE. *)
+Theorem scfg_stage_hist:
+  ^scfg_in ==>
+  !vs0 X stk' PG' G' tn' f' i' s' hs' h'.
+    frame_history vs0 X stk' PG' G' tn' f' i' s' hs' h' ==>
+    vs0 = vs /\ X = C' ==>
+    ?stk hs. LENGTH hs = LENGTH stk /\
+      scfg_stage_activation vs C C' stk hs stk' hs' PG' G' tn' f' h' /\
+      !n. n < LENGTH stk' ==>
+        ?tnn. tnn.t_var = (EL n stk').cf_tvar /\
+          (EL n stk').cf_inst.inst_opcode = INVOKE /\
+          scfg_stage_activation vs C C'
+            (DROP (SUC n) stk) (DROP (SUC n) hs)
+            (DROP (SUC n) stk') (DROP (SUC n) hs')
+            (EL n stk').cf_params (EL n stk').cf_prov tnn
+            (EL n stk').cf_fn (EL n hs') /\
+          frame_history vs C (DROP (SUC n) stk) (EL n stk).cf_params
+            (EL n stk).cf_prov tnn (EL n stk).cf_fn (EL n stk).cf_inst
+            (EL n stk).cf_state (DROP (SUC n) hs) (EL n hs)
+Proof
+  cheat
+QED
+
+(* The own-frame relation of f's run to its output's, both in C, read as the
+   two frame-history relations between C and C': the stutter visits partnered,
+   the others paired.  The target run in C' is a prefix of the one in C.  The
+   last two hypotheses are read off scfg_stage_hist: a target activation's
+   first visit has a source one under related saved frames, and its ghosts are
+   the chain of its own visits with the callees' return taints under C. *)
+Theorem scfg_own_sim_frame_lift:
+  ^scfg_in /\
+  lookup_function nm C.ctx_functions = SOME f /\
+  lookup_function nm C'.ctx_functions = SOME f' /\ fn_entry_state f s /\
+  dyn_visit_sim $= St m
+    (frame_visits [] (trace_function fuel C f s))
+    (frame_visits [] (trace_function fuel1 C f' s)) /\
+  scfg_own_sim f St m
+    (frame_visits [] (trace_function fuel C f s))
+    (frame_visits [] (trace_function fuel1 C f' s)) /\
+  frame_visits [] (trace_function fuel' C' f' s) <<=
+  frame_visits [] (trace_function fuel1 C f' s) /\
+  (!stk' PG' tn0 i0' s0'.
+     visit_frame vs C' stk' PG' FEMPTY tn0 f' i0' s0' 0
+       (frame_visits [] (trace_function fuel' C' f' s)) ==>
+     ?stk i0 s0.
+       visit_frame vs C stk PG' FEMPTY tn0 f i0 s0 0
+         (frame_visits [] (trace_function fuel C f s)) /\
+       scfg_saved_stack (\f i s g j t. g = simplify_cfg_fn f) stk stk') /\
+  (!k stk' PG' G' tn' i' s'.
+     visit_frame vs C' stk' PG' G' tn' f' i' s' k
+       (frame_visits [] (trace_function fuel' C' f' s)) ==>
+     ?tn0 i0' s0'.
+       visit_frame vs C' stk' PG' FEMPTY tn0 f' i0' s0' 0
+         (frame_visits [] (trace_function fuel' C' f' s)) /\
+       own_visit_ghosts (scfg_ret_taint vs C) PG' FEMPTY tn0
+         (frame_visits [] (trace_function fuel' C' f' s)) k G' tn') ==>
+  scfg_run_visit_sim vs C C' St m
+    (frame_visits [] (trace_function fuel C f s))
+    (frame_visits [] (trace_function fuel' C' f' s))
+Proof
+  cheat
+QED
+
+(* F1 at the stage, for each function and entry state. *)
+Theorem scfg_run_visit_sim_stage:
+  ^scfg_in /\
+  lookup_function nm C.ctx_functions = SOME f /\
+  lookup_function nm C'.ctx_functions = SOME f' /\ fn_entry_state f s ==>
+  !fuel'. ?fuel St m.
+    scfg_run_visit_sim vs C C' St m
+      (frame_visits [] (trace_function fuel C f s))
+      (frame_visits [] (trace_function fuel' C' f' s))
+Proof
+  cheat
 QED
 
 (* A target frame's source frame: matched, or the partner of a repaired
