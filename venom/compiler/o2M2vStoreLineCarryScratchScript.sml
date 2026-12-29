@@ -42,6 +42,8 @@ Ancestors unitLabelMapIdentity[qualified,ignore_grammar]
   makeSsaCurrentCutInv o1FrameLockstep makeSsaPresortShape
   o2M2vPhiSccpForcingScratch[qualified,ignore_grammar] o2M2vPhiSccpCopyScratch
   o2WalkAlgebraic o2WalkAlgebraicBlocks
+  o2FnRowCheck fnScheduleRowContract
+  o2WalkCleanupContracts o2WalkPhiSccpContracts o2WalkCfgContracts o1ContractSimplifyCfg o2WalkCertIntro o2PassContract o2UnitShapeProps
 
 (* ===== Common store-line transport ===== *)
 
@@ -7192,4 +7194,295 @@ Proof
       metis_tac[]) >>
   strip_tac >> DISJ2_TAC >> irule m2v_add_witness_assign_elim_carry >>
   simp[] >> metis_tac[]
+QED
+
+Theorem m2v_addr_at_member_late:
+  5 <= k ==> (m2v_addr_at k fn ao v off <=> m2v_addr_member k fn ao v /\ off = 0w)
+Proof
+  strip_tac >>
+  `!v off. m2v_addr_at k fn ao v off ==>
+           m2v_addr_member k fn ao v /\ off = 0w` by
+    (ho_match_mp_tac m2v_addr_at_ind >> rpt conj_tac >> rpt strip_tac >> gvs[]
+     >- simp[m2v_addr_member_rules]
+     >- metis_tac[cj 2 m2v_addr_member_rules]
+     >- metis_tac[cj 3 m2v_addr_member_rules]) >>
+  `!v. m2v_addr_member k fn ao v ==> m2v_addr_at k fn ao v 0w` by
+    (ho_match_mp_tac m2v_addr_member_ind >> rpt conj_tac >> rpt strip_tac
+     >- simp[m2v_addr_at_rules]
+     >- metis_tac[cj 2 m2v_addr_at_rules]
+     >- metis_tac[cj 3 m2v_addr_at_rules]
+     >> decide_tac) >>
+  metis_tac[]
+QED
+
+Triviality m2v_return_size_map_operands:
+  (!x v. (m x = Var v) <=> x = Var v) /\
+  (!n. m (Lit n) = Lit n) /\
+  (!v rest. opc = RETURN /\ ops = Var v :: rest /\ A v ==>
+            ?n. rest = [Lit n] /\ w2n n <= 32) ==>
+  !v rest. opc = RETURN /\ MAP m ops = Var v :: rest /\ A v ==>
+           ?n. rest = [Lit n] /\ w2n n <= 32
+Proof
+  strip_tac >> Cases_on `ops` >> simp[] >> rpt strip_tac >>
+  `h = Var v` by metis_tac[] >>
+  `?n. t = [Lit n] /\ w2n n <= 32` by metis_tac[] >>
+  gvs[] >> metis_tac[]
+QED
+
+Theorem m2v_return_size_line_simplify_cfg_phi_carry:
+  !fn.
+    wf_function fn /\ first_block_no_preds fn /\
+    m2v_return_size_line 6 fn ==>
+    m2v_return_size_line 7 (simplify_cfg_fn fn)
+Proof
+  gen_tac >> strip_tac >>
+  qabbrev_tac `g = simplify_cfg_fn fn` >>
+  mp_tac (Q.INST [`P` |-> `\i:instruction. F`, `Q` |-> `\i:instruction. F`,
+                  `f` |-> `fn`, `g` |-> `g`] m2v_scfg_iter_observations) >>
+  BETA_TAC >> (impl_tac >- simp[Abbr `g`]) >>
+  disch_then (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac (K ALL_TAC))) >>
+  fs[m2v_return_size_line_def] >> rpt gen_tac >> strip_tac >>
+  `MEM a (fn_insts fn)` by metis_tac[] >>
+  `m2v_addr_member 7 fn ao v` by
+    (fs[m2v_addr_at_member_late] >> metis_tac[]) >>
+  `m2v_addr_at 6 fn ao v 0w` by
+    (simp[m2v_addr_at_member_late] >>
+     mp_tac (Q.INST [`k` |-> `7`, `l` |-> `6`, `fn` |-> `fn`] m2v_addr_member_row) >>
+     simp[] >> metis_tac[]) >>
+  qabbrev_tac `P = \i. !u rs. i.inst_opcode = RETURN /\
+    i.inst_operands = Var u :: rs /\ m2v_addr_at 6 fn ao u 0w ==>
+    ?n. rs = [Lit n] /\ w2n n <= 32` >>
+  `EVERY P (fn_insts fn)` by (simp[Abbr `P`, EVERY_MEM] >> metis_tac[]) >>
+  `EVERY P (fn_insts g)` by
+    (mp_tac (Q.INST [`P` |-> `P`, `f` |-> `fn`] simplify_cfg_fn_with_labels_every) >>
+     impl_tac >- (asm_rewrite_tac[] >> rpt conj_tac
+       >- (rpt gen_tac >> strip_tac >> Cases_on `i.inst_opcode = PHI`
+           >- (simp[fix_phi_inst_def, Abbr `P`] >> rpt CASE_TAC >> simp[]) >>
+           simp[fix_phi_inst_def])
+       >- (rpt gen_tac >> simp[Abbr `P`, subst_label_inst_def] >> strip_tac >>
+           match_mp_tac (BETA_RULE (Q.INST [`A` |-> `\u. m2v_addr_at 6 fn ao u 0w`]
+             m2v_return_size_map_operands)) >> simp[subst_label_op_def] >>
+           Cases >> simp[subst_label_op_def] >> CASE_TAC >> simp[])
+       >- (rpt gen_tac >> strip_tac >> Cases_on `i.inst_opcode = PHI`
+           >- (simp[update_phi_bypass_def, Abbr `P`] >> CASE_TAC >> simp[]) >>
+           simp[update_phi_bypass_def])
+       >- (gen_tac >> strip_tac >> Cases_on `canon_jnz_inst i = i` >> simp[] >>
+           drule simplifyCfgShapeTheory.canon_jnz_inst_changed >> strip_tac >>
+           simp[Abbr `P`]) >>
+       rpt gen_tac >> strip_tac >> Cases_on `is_block_label_opcode i.inst_opcode` >>
+       simp[subst_block_labels_inst_def] >>
+       fs[Abbr `P`, subst_label_map_inst_def] >>
+       match_mp_tac (BETA_RULE (Q.INST [`A` |-> `\u. m2v_addr_at 6 fn ao u 0w`]
+             m2v_return_size_map_operands)) >> simp[subst_label_map_op_def] >>
+       Cases >> simp[subst_label_map_op_def] >> CASE_TAC >> simp[]) >>
+     simp[Abbr `g`, simplify_cfg_fn_def]) >>
+  fs[EVERY_MEM, Abbr `P`] >> metis_tac[]
+QED
+
+Triviality m2v_sccp_data_image:
+  fn_inst_wf f /\ sccp_function f = SOME g /\ MEM ni (fn_insts g) /\
+  ni.inst_opcode <> JMP /\ ni.inst_opcode <> NOP ==>
+  ?i vals. MEM i (fn_insts f) /\
+     (ni = i \/ ni = i with inst_operands := MAP (const_subst_op vals) i.inst_operands)
+Proof
+  strip_tac >> drule fn_insts_mem_block >> strip_tac >>
+  drule scfg_sccp_blocks >> strip_tac >>
+  qpat_x_assum `MEM bb g.fn_blocks` mp_tac >> simp[MEM_MAP] >>
+  disch_then (qx_choose_then `src` (map_every assume_tac o CONJUNCTS)) >> gvs[] >>
+  `?n. n < LENGTH src.bb_instructions /\
+       EL n (sccp_transform_block f src).bb_instructions = ni` by
+    (qpat_assum `MEM ni (sccp_transform_block f src).bb_instructions`
+       (qx_choose_then `idx` strip_assume_tac o REWRITE_RULE[MEM_EL]) >>
+     qexists_tac `idx` >> fs[scfg_sccp_block_image, indexedListsTheory.LENGTH_MAPi]) >>
+  `MEM (EL n src.bb_instructions) (fn_insts f)` by metis_tac[MEM_fn_insts, EL_MEM] >>
+  mp_tac (Q.INST [`bb` |-> `src`, `i` |-> `EL n src.bb_instructions`, `ni` |-> `ni`, `n` |-> `n`,
+      `vals` |-> `(df_at sccp_bottom (sccp_df_analyze f) src.bb_label n).sl_vals`] m2v_sccp_inst_form) >>
+  simp[] >> strip_tac >> gvs[mk_nop_inst_def] >> metis_tac[]
+QED
+
+Theorem m2v_return_size_line_sccp_carry:
+  !fn fn'.
+    fn_inst_wf fn /\
+    sccp_function fn = SOME fn' /\
+    m2v_return_size_line 5 fn ==>
+    m2v_return_size_line 6 fn'
+Proof
+  rpt gen_tac >> strip_tac >> fs[m2v_return_size_line_def] >>
+  rpt gen_tac >> strip_tac >>
+  `MEM a (fn_insts fn)` by
+    (mp_tac (Q.INST [`f` |-> `fn`, `g` |-> `fn'`, `ni` |-> `a`] m2v_sccp_data_image) >>
+     simp[] >> strip_tac >> gvs[] >>
+     `inst_wf i` by metis_tac[fn_inst_wf_def, fn_insts_mem_block] >>
+     `?sz. i.inst_operands = [Lit sz]` by
+       (qpat_x_assum `inst_wf i` mp_tac >> simp[inst_wf_def] >> metis_tac[]) >>
+     gvs[const_subst_op_def] >>
+     `i with inst_operands := [Lit 32w] = i` by simp[instruction_component_equality] >>
+     simp[]) >>
+  `m2v_addr_at 5 fn ao v 0w` by
+    (fs[m2v_addr_at_member_late] >> metis_tac[m2v_sccp_addr_back]) >>
+  mp_tac (Q.INST [`f` |-> `fn`, `g` |-> `fn'`, `ni` |-> `inst`] m2v_sccp_data_image) >>
+  simp[] >> strip_tac >> gvs[]
+  >- metis_tac[] >>
+  Cases_on `i.inst_operands` >> gvs[] >>
+  `h = Var v` by (Cases_on `h` >> gvs[const_subst_op_def] >> gvs[AllCaseEqs()]) >>
+  `?n. t = [Lit n] /\ w2n n <= 32` by metis_tac[] >>
+  gvs[const_subst_op_def] >> metis_tac[]
+QED
+
+Theorem m2v_return_size_line_assign_elim_carry:
+  !fn.
+    fn_inst_wf fn /\
+    m2v_return_size_line 7 fn ==>
+    m2v_return_size_line 8 (assign_elim_function fn)
+Proof
+  gen_tac >> strip_tac >> fs[m2v_return_size_line_def] >>
+  rpt gen_tac >> strip_tac >>
+  `MEM a (fn_insts fn)` by
+    (qpat_assum `MEM a (fn_insts (assign_elim_function fn))`
+       (strip_assume_tac o REWRITE_RULE[m2v_ae_inst_mem]) >>
+     drule_all m2v_ae_alloca_image >> metis_tac[]) >>
+  `m2v_addr_member 8 (assign_elim_function fn) ao v` by fs[m2v_addr_at_member_late] >>
+  qpat_assum `MEM inst (fn_insts (assign_elim_function fn))`
+    (strip_assume_tac o REWRITE_RULE[m2v_ae_inst_mem]) >>
+  mp_tac (Q.INST [`ni` |-> `inst`, `i` |-> `i`, `fn` |-> `fn`, `ao` |-> `ao`,
+                  `v` |-> `v`, `rest` |-> `rest`] m2v_ae_read_image) >> simp[] >> strip_tac >>
+  `m2v_addr_at 7 fn ao u 0w` by simp[m2v_addr_at_member_late] >>
+  `?n. tail = [Lit n] /\ w2n n <= 32` by metis_tac[] >>
+  gvs[subst_operands_map_def, subst_op_map_def] >>
+  metis_tac[]
+QED
+
+Theorem m2v_return_size_line_bounded:
+  !fn. m2v_return_size_line 8 fn ==> m2v_return_size_bounded fn
+Proof
+  gen_tac >> simp[m2v_return_size_line_def, m2v_return_size_bounded_def] >>
+  strip_tac >> rpt gen_tac >> strip_tac >> gvs[] >>
+  `MEM inst (fn_insts fn)` by metis_tac[MEM_fn_insts] >>
+  drule mem2varProofsTheory.m2v_promo_list_is_alloca >> strip_tac >>
+  `(w:256 word) = 32w` by
+    (qpat_assum `w2n w = 32`
+      (ACCEPT_TAC o REWRITE_RULE[wordsTheory.n2w_w2n] o Q.AP_TERM `n2w:num -> 256 word`)) >> gvs[] >>
+  `m2v_is_pointer_use ao inst` by
+    metis_tac[mem2varProofsTheory.m2v_promo_list_can_promote, mem2varReachTheory.m2v_root_use] >>
+  `?rs. inst.inst_operands = Var ao :: rs` by
+    (fs[m2v_is_pointer_use_def] >> Cases_on `inst.inst_operands` >> gvs[] >>
+     Cases_on `t` >> gvs[] >> Cases_on `t'` >> gvs[] >> metis_tac[]) >>
+  `m2v_addr_at 8 fn ao ao 0w` by simp[m2v_addr_at_rules] >>
+  metis_tac[]
+QED
+
+(* Scratch statement for the successful per-function SCCP dispatch. *)
+Theorem m2v_sccp_step_function:
+  fn_pass_step rp (CFP_Simple VP_SCCP) observed s fn out ==>
+  sccp_function fn = SOME out.fpo_function
+Proof
+  simp[fn_pass_step_def, venomPassDispatcherTheory.execute_configured_fn_pass_def,
+       AllCaseEqs(), venomPassDispatcherTheory.fn_pass_output_def] >>
+  rpt strip_tac >> gvs[]
+QED
+
+Definition m2v_fn_row_no_djmp_def:
+  m2v_fn_row_no_djmp k fn <=>
+    o2_fn_row_no_djmp k fn /\
+    (k <= 8 ==> m2v_store_line k fn /\ m2v_return_size_line k fn)
+End
+
+(* Scratch row contracts, to be assembled from the individual carries. *)
+Theorem m2v_row5_contract:
+  !rp. rows_step_contract_with_shape ShapeO2 m2v_fn_row_no_djmp 5 rp (CFP_Simple VP_SCCP)
+Proof
+  gen_tac >> REWRITE_TAC [rows_step_contract_with_shape_def] >>
+  rpt gen_tac >> strip_tac >>
+  `EVERY (\g. ?j. o2_fn_row_no_djmp j g) observed.cu_context.ctx_functions` by
+    (qpat_assum `EVERY (\g. ?j. m2v_fn_row_no_djmp j g) _` mp_tac >>
+     simp[NoAsms, EVERY_MEM, m2v_fn_row_no_djmp_def] >> metis_tac[]) >>
+  qpat_assum `m2v_fn_row_no_djmp 5 fn`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [m2v_fn_row_no_djmp_def]) >>
+  `rows_step_contract_with_shape ShapeO2 o2_fn_row_no_djmp 5 rp (CFP_Simple VP_SCCP)` by
+    (irule o2_walk_sccp_linear_steps >> simp[]) >>
+  pop_assum (mp_tac o REWRITE_RULE [rows_step_contract_with_shape_def]) >>
+  disch_then (qspecl_then [`observed`, `s`, `fn`, `out`] mp_tac) >>
+  impl_tac >- simp[] >> strip_tac >>
+  `o1_fn_shape_at ShapeO2 observed.cu_context fn` by metis_tac[walk_step_input_shape] >>
+  pop_assum (strip_assume_tac o REWRITE_RULE [o1_fn_shape_at_components]) >>
+  `wf_ssa fn` by
+    (qpat_assum `o2_fn_row_no_djmp 5 fn` mp_tac >> simp[NoAsms, o2_fn_row_no_djmp_def, o2_fn_row_def]) >>
+  `sccp_function fn = SOME out.fpo_function` by metis_tac[m2v_sccp_step_function] >>
+  `m2v_store_line 6 out.fpo_function` by (irule m2v_store_line_sccp_carry >> metis_tac[]) >>
+  `m2v_return_size_line 6 out.fpo_function` by
+    (irule m2v_return_size_line_sccp_carry >> metis_tac[]) >>
+  fs[m2v_fn_row_no_djmp_def]
+QED
+
+Theorem m2v_row6_contract:
+  !rp. rows_step_contract_with_shape ShapeO2 m2v_fn_row_no_djmp 6 rp (CFP_Simple VP_SimplifyCFG)
+Proof
+  gen_tac >> REWRITE_TAC [rows_step_contract_with_shape_def] >>
+  rpt gen_tac >> strip_tac >>
+  `EVERY (\g. ?j. o2_fn_row_no_djmp j g) observed.cu_context.ctx_functions` by
+    (qpat_assum `EVERY (\g. ?j. m2v_fn_row_no_djmp j g) _` mp_tac >>
+     simp[NoAsms, EVERY_MEM, m2v_fn_row_no_djmp_def] >> metis_tac[]) >>
+  qpat_assum `m2v_fn_row_no_djmp 6 fn`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [m2v_fn_row_no_djmp_def]) >>
+  `rows_step_contract_with_shape ShapeO2 o2_fn_row_no_djmp 6 rp (CFP_Simple VP_SimplifyCFG)` by
+    (irule o2_walk_simplify_cfg_linear_steps >> simp[]) >>
+  pop_assum (mp_tac o REWRITE_RULE [rows_step_contract_with_shape_def]) >>
+  disch_then (qspecl_then [`observed`, `s`, `fn`, `out`] mp_tac) >>
+  impl_tac >- simp[] >> strip_tac >>
+  `o1_fn_shape_at ShapeO2 observed.cu_context fn` by metis_tac[walk_step_input_shape] >>
+  pop_assum (strip_assume_tac o REWRITE_RULE [o1_fn_shape_at_components]) >>
+  `ssa_weak fn` by
+    (qpat_assum `o2_fn_row_no_djmp 6 fn` mp_tac >> simp[NoAsms, o2_fn_row_no_djmp_def, o2_fn_row_def]) >>
+  `scfg_jnz_condition_ok fn` by
+    (irule o2_label_positions_ok_jnz_condition_ok >>
+     qpat_assum `fn_shape_ok_at ShapeO2 fn` mp_tac >>
+     simp[NoAsms, fn_shape_ok_at_components, EVERY_MEM, inst_shape_ok_at_def] >> metis_tac[]) >>
+  `out.fpo_function = simplify_cfg_fn fn` by metis_tac[simplify_cfg_pass_step_function] >>
+  `m2v_store_line 7 (simplify_cfg_fn fn)` by (irule m2v_store_line_simplify_cfg_phi_carry >> simp[]) >>
+  `m2v_return_size_line 7 (simplify_cfg_fn fn)` by
+    (irule m2v_return_size_line_simplify_cfg_phi_carry >> simp[]) >>
+  fs[m2v_fn_row_no_djmp_def]
+QED
+
+Theorem m2v_row7_contract:
+  !rp. rows_step_contract_with_shape ShapeO2 m2v_fn_row_no_djmp 7 rp (CFP_Simple VP_AssignElimination)
+Proof
+  gen_tac >> REWRITE_TAC [rows_step_contract_with_shape_def] >>
+  rpt gen_tac >> strip_tac >>
+  `EVERY (\g. ?j. o2_fn_row_no_djmp j g) observed.cu_context.ctx_functions` by
+    (qpat_assum `EVERY (\g. ?j. m2v_fn_row_no_djmp j g) _` mp_tac >>
+     simp[NoAsms, EVERY_MEM, m2v_fn_row_no_djmp_def] >> metis_tac[]) >>
+  qpat_assum `m2v_fn_row_no_djmp 7 fn`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [m2v_fn_row_no_djmp_def]) >>
+  `rows_step_contract_with_shape ShapeO2 o2_fn_row_no_djmp 7 rp (CFP_Simple VP_AssignElimination)` by
+    (irule o2_walk_assign_linear_steps >> simp[]) >>
+  pop_assum (mp_tac o REWRITE_RULE [rows_step_contract_with_shape_def]) >>
+  disch_then (qspecl_then [`observed`, `s`, `fn`, `out`] mp_tac) >>
+  impl_tac >- simp[] >> strip_tac >>
+  `o1_fn_shape_at ShapeO2 observed.cu_context fn` by metis_tac[walk_step_input_shape] >>
+  pop_assum (strip_assume_tac o REWRITE_RULE [o1_fn_shape_at_components]) >>
+  `wf_ssa fn` by
+    (qpat_assum `o2_fn_row_no_djmp 7 fn` mp_tac >> simp[NoAsms, o2_fn_row_no_djmp_def, o2_fn_row_def]) >>
+  `assign_elim_pin_label_safe fn` by
+    (irule assign_elim_pin_shape_o2_label_safe >> fs[fn_shape_ok_at_components]) >>
+  `out.fpo_function = assign_elim_function fn` by
+    (qpat_assum `fn_pass_step rp (CFP_Simple VP_AssignElimination) observed s fn out` mp_tac >>
+     simp[NoAsms, fn_pass_step_def, venomPassDispatcherTheory.execute_configured_fn_pass_def,
+          venomPassDispatcherTheory.fn_pass_output_def, AllCaseEqs()] >> rpt strip_tac >> gvs[]) >>
+  `m2v_store_line 8 (assign_elim_function fn)` by (irule m2v_store_line_assign_elim_carry >> simp[]) >>
+  `m2v_return_size_line 8 (assign_elim_function fn)` by
+    (irule m2v_return_size_line_assign_elim_carry >> simp[]) >>
+  fs[m2v_fn_row_no_djmp_def]
+QED
+
+Theorem m2v_row8_premises:
+  !fn. wf_function fn /\ fn_inst_wf fn /\ o2_fn_row 8 fn /\
+       m2v_store_line 8 fn /\ m2v_return_size_line 8 fn ==>
+       m2v_promotable_wf fn /\ m2v_return_size_bounded fn
+Proof
+  gen_tac >> strip_tac >>
+  `wf_ssa fn` by (qpat_assum `o2_fn_row 8 fn` mp_tac >> simp[NoAsms, o2_fn_row_def]) >>
+  conj_tac
+  >- (irule m2v_store_line_promotable_wf >> simp[]) >>
+  irule m2v_return_size_line_bounded >> simp[]
 QED
