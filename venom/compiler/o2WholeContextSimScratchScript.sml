@@ -122,8 +122,10 @@ Proof
     gvs[fn_pass_step_def, execute_configured_fn_pass_def, fn_pass_output_def] >>
   `out.fpo_function.fn_name = fn.fn_name` by fs[fn_pass_step_def] >>
   `fn_entry_label out.fpo_function = fn_entry_label fn` by
-    (simp[af_transform_function_def, GSYM function_map_transform_def] >>
-     irule fmt_preserves_entry_label >> simp[af_transform_block_label]) >>
+    (qpat_x_assum `out.fpo_function = _` (fn eq =>
+       mp_tac (REWRITE_RULE [GSYM eq] (Q.SPEC `fn` af_transform_function_labels))) >>
+     Cases_on `out.fpo_function.fn_blocks` >> Cases_on `fn.fn_blocks` >>
+     fs[fn_entry_label_def, entry_block_def]) >>
   simp[fn_bisim_fuel_def] >> rpt strip_tac >>
   drule_all af_transform_function_correct >> simp[run_blocks_frame_result_refl]
 QED

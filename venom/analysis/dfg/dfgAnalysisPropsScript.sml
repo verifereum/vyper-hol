@@ -53,6 +53,12 @@ Proof
   ACCEPT_TAC dfg_build_function_uses_complete_proof
 QED
 
+Theorem dfg_build_function_uses_distinct:
+  ALL_DISTINCT (dfg_get_uses (dfg_build_function fn) v)
+Proof
+  ACCEPT_TAC dfg_build_function_uses_distinct_proof
+QED
+
 (* ==========================================================================
    3) Defs completeness
    ========================================================================== *)

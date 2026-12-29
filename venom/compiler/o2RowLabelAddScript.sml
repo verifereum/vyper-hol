@@ -11,7 +11,7 @@ Ancestors
   branchOptDefs branchOptSupplyProofs pair
   rtaDefs rtaSupplyProofs lowerDloadDefs concretizeMemLocDefs
   concretizeAllocationFree passSharedProps irSupply
-  affineFoldingDefs
+  affineFoldingDefs affineFoldingProofs
   algebraicOptDefs algebraicOptShapeProofs algebraicOptMainShapeProofs algebraicOptChainProofs o2WalkAlgebraic
   makeSsaDefs makeSsaCurrentInduct makeSsaOrder o1MakeSsaFormats o1MakeSsaRows
   o1LabelFlowMiddleCleanupFlow simplifyCfgStruct o1MakeSsaFrontier
@@ -303,10 +303,21 @@ Theorem o2_affine_folding_no_label_second_add:
   EVERY no_second_label_add (fn_insts f) ==>
   EVERY no_second_label_add (fn_insts (af_transform_function f))
 Proof
-  simp[fn_insts_def, fn_insts_EVERY_block, af_transform_function_def,
-       af_transform_block_def, EVERY_MAP, combinTheory.o_DEF] >>
-  simp[EVERY_MEM] >>
-  metis_tac[SIMP_RULE (srw_ss()) [] affine_inst_no_label_second_add]
+  strip_tac >>
+  irule (BETA_RULE (Q.SPEC `\g. EVERY no_second_label_add (fn_insts g)`
+    af_transform_function_preserves)) >>
+  asm_rewrite_tac[] >> simp[fn_insts_def, fn_insts_EVERY_block] >>
+  rpt strip_tac >>
+  `b < LENGTH cur.fn_blocks /\ i < LENGTH (EL b cur.fn_blocks).bb_instructions` by
+    (qpat_x_assum `MAP (\bb. (bb.bb_label, LENGTH bb.bb_instructions)) cur.fn_blocks = _`
+       (mp_tac o Q.AP_TERM `\xs. (LENGTH xs, SND (EL b xs))`) >>
+     simp[] >> strip_tac >>
+     `b < LENGTH cur.fn_blocks` by metis_tac[] >>
+     qpat_x_assum `SND _ = SND _` mp_tac >> simp[EL_MAP]) >>
+  qpat_x_assum `EL i (EL b cur.fn_blocks).bb_instructions = _` (SUBST1_TAC o SYM) >>
+  irule IMP_EVERY_LUPDATE >> asm_rewrite_tac[] >> simp[] >>
+  irule IMP_EVERY_LUPDATE >>
+  fs[EVERY_EL] >> metis_tac[affine_inst_no_label_second_add]
 QED
 
 Triviality fmp_lower_inst_no_label_second_add:

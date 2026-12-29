@@ -86,19 +86,20 @@ Proof
   simp[fn_pass_step_def, execute_configured_fn_pass_def, fn_pass_output_def] >>
   rpt strip_tac >> gvs[] >>
   irule lower_dload_pre_fmp_syntax_transfer >> qexists_tac `f` >> simp[] >>
+  qspec_then `f` assume_tac af_transform_fn_insts >>
   conj_tac
-  >- (rpt strip_tac >> irule restore_definition_from_projection >> simp[] >> qexists_tac `fn_insts f` >> simp[] >>
-      `!dfg vi l.
-        MAP (\i. (i.inst_outputs, if i.inst_opcode = DALLOCA then SOME i else NONE))
-          (MAP (af_transform_inst dfg vi) l) =
-        MAP (\i. (i.inst_outputs, if i.inst_opcode = DALLOCA then SOME i else NONE)) l`
-        by (Induct_on `l` >> simp[af_transform_inst_outputs] >>
-            metis_tac[affine_rewrite_pre_fmp]) >>
-      simp[af_transform_function_def, af_transform_block_def, fn_insts_def,
-           fn_insts_blocks_flat, MAP_FLAT, MAP_MAP_o, combinTheory.o_DEF]) >>
-  simp[af_transform_function_def, af_transform_block_def, fn_insts_def,
-       fn_insts_blocks_flat, MAP_MAP_o, combinTheory.o_DEF, MEM_FLAT, MEM_MAP] >>
-  rpt strip_tac >> gvs[MEM_MAP] >> metis_tac[affine_rewrite_pre_fmp]
+  >- (rpt strip_tac >> irule restore_definition_from_projection >> simp[] >>
+      qexists_tac `fn_insts f` >> simp[] >>
+      `MAP (\i. (i.inst_outputs, if i.inst_opcode = DALLOCA then SOME i else NONE))
+         (fn_insts f) = MAP (\i. (i.inst_outputs, if i.inst_opcode = DALLOCA then SOME i else NONE))
+         (fn_insts (af_transform_function f))` suffices_by simp[] >>
+      fs[MAP_EQ_LIST_REL, LIST_REL_EL_EQN] >> rpt gen_tac >> disch_tac >>
+      `n < LENGTH (fn_insts f)` by metis_tac[] >>
+      qpat_assum `!n. n < LENGTH (fn_insts f) ==> _` drule >>
+      strip_tac >>
+      metis_tac[affine_rewrite_pre_fmp, af_transform_inst_outputs]) >>
+  rpt strip_tac >> drule_all_then strip_assume_tac LIST_REL_MEM_IMP_R >>
+  metis_tac[affine_rewrite_pre_fmp]
 QED
 
 Theorem restore_def_from_ssa:

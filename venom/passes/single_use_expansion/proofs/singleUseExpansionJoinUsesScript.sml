@@ -8,24 +8,6 @@ Ancestors marker[qualified,ignore_grammar] makeSsaDefs[qualified,ignore_grammar]
   singleUseExpansionJoinFold singleUseExpansionOperandSyntax venomWf
   venomFnInstsProofs venomFnScheduleRunner pair indexedLists arithmetic
 
-Theorem sue_dfg_add_use_distinct[local]:
-  ALL_DISTINCT (dfg_get_uses g v) ==>
-  ALL_DISTINCT (dfg_get_uses (dfg_add_use g w i) v)
-Proof
-  Cases_on `v = w` >> Cases_on `MEM i (dfg_get_uses g w)` >>
-  simp[dfg_add_use_def] >> gvs[dfg_get_uses_def,FLOOKUP_UPDATE]
-QED
-
-Theorem sue_dfg_add_uses[local]:
-  !ws g. (MEM j (dfg_get_uses (dfg_add_uses g ws i) v) <=>
-          MEM j (dfg_get_uses g v) \/ (MEM v ws /\ j = i)) /\
-         (ALL_DISTINCT (dfg_get_uses g v) ==>
-          ALL_DISTINCT (dfg_get_uses (dfg_add_uses g ws i) v))
-Proof
-  Induct >> simp[dfg_add_uses_def,dfg_add_use_mem] >>
-  metis_tac[sue_dfg_add_use_distinct]
-QED
-
 Theorem sue_dfg_add_defs_uses[local]:
   !ws g. dfg_get_uses (dfg_add_defs g ws i) v = dfg_get_uses g v
 Proof
@@ -44,8 +26,13 @@ Theorem sue_dfg_add_inst_uses[local]:
   (ALL_DISTINCT (dfg_get_uses g v) ==>
    ALL_DISTINCT (dfg_get_uses (dfg_add_inst g i) v))
 Proof
-  simp[dfg_add_inst_def,sue_dfg_add_defs_uses,sue_dfg_add_uses,
-       MEM_operand_vars_eq_Var]
+  `!vs g. dfg_get_uses (dfg_add_uses g vs i) v =
+    if MEM v vs /\ ~MEM i (dfg_get_uses g v) then i :: dfg_get_uses g v
+    else dfg_get_uses g v` by
+    (Induct >> simp[dfg_add_uses_def, dfg_get_uses_add_use] >> rpt gen_tac >>
+     Cases_on `h = v` >> Cases_on `MEM i (dfg_get_uses g v)` >> simp[]) >>
+  simp[dfg_add_inst_def, sue_dfg_add_defs_uses, MEM_operand_vars_eq_Var] >>
+  IF_CASES_TAC >> fs[] >> metis_tac[]
 QED
 
 Theorem sue_dfg_remove_uses[local]:
@@ -56,17 +43,6 @@ Proof
   Induct >> simp[] >> rpt gen_tac >>
   Cases_on `h = v` >> Cases_on `MEM v ws` >>
   simp[dfg_remove_use_def,dfg_get_uses_def,FLOOKUP_UPDATE,FILTER_FILTER]
-QED
-
-Theorem sue_dfg_build_distinct[local]:
-  ALL_DISTINCT (dfg_get_uses (dfg_build_function fn) v)
-Proof
-  simp[dfg_build_function_def,dfg_build_insts_def] >>
-  `!is g. ALL_DISTINCT (dfg_get_uses g v) ==>
-          ALL_DISTINCT (dfg_get_uses (dfg_build_insts_rev g is) v)` by
-    (Induct >> simp[dfg_build_insts_rev_def,dfg_set_inst_by_id_def,
-                   sue_dfg_add_defs_uses,sue_dfg_add_uses]) >>
-  pop_assum irule >> simp[dfg_empty_def,dfg_get_uses_def]
 QED
 
 (* Observe the exact membership at one reserved ID and only the presence
@@ -433,7 +409,7 @@ Theorem sue_use_state_initial[local]:
   sue_use_state v (dfg_build_function fn) (fn_insts fn)
     (dfg_build_function fn,FEMPTY : num |-> instruction list,s)
 Proof
-  simp[sue_use_state_def,sue_dfg_build_distinct,sue_use_view_refl] >>
+  simp[sue_use_state_def,dfg_build_function_uses_distinct,sue_use_view_refl] >>
   strip_tac >>
   `fn_ir_inst_ids fn = MAP (\i. i.inst_id) (fn_insts fn)` by
     (pure_rewrite_tac[fn_ir_inst_ids_def,fn_insts_def,fn_insts_blocks_map_id] >>
@@ -531,7 +507,7 @@ Proof
     (irule sue_uses_singleton >> simp[]) >>
   `LENGTH (dfg_get_uses (dfg_build_function fn) v) = 1 <=>
    !j. MEM j (dfg_get_uses (dfg_build_function fn) v) ==> j = i` by
-    (irule sue_uses_singleton >> simp[sue_dfg_build_distinct]) >>
+    (irule sue_uses_singleton >> simp[dfg_build_function_uses_distinct]) >>
   simp[] >> irule sue_use_view_only >> simp[]
 QED
 

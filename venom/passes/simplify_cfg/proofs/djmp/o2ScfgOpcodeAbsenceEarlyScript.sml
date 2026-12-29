@@ -67,10 +67,21 @@ Theorem scfg_opcode_absence_affine:
   MEM op [MEMTOP; DJMP; ALLOCA] /\ opcode_absent op (fn_insts fn) ==>
   opcode_absent op (fn_insts (af_transform_function fn))
 Proof
-  simp[fn_insts_def, fn_insts_EVERY_block, af_transform_function_def,
-       af_transform_block_def, EVERY_MAP, combinTheory.o_DEF] >> simp[EVERY_MEM] >>
-  fs[fn_insts_def, fn_insts_EVERY_block, EVERY_MEM] >>
-  fs[] >> metis_tac[af_inst_opcode_absence]
+  strip_tac >>
+  irule (BETA_RULE (Q.SPEC `\g. opcode_absent op (fn_insts g)`
+    af_transform_function_preserves)) >>
+  asm_rewrite_tac[] >> simp[fn_insts_def, fn_insts_EVERY_block] >>
+  rpt strip_tac >>
+  `b < LENGTH cur.fn_blocks /\ i < LENGTH (EL b cur.fn_blocks).bb_instructions` by
+    (qpat_x_assum `MAP (\bb. (bb.bb_label, LENGTH bb.bb_instructions)) cur.fn_blocks = _`
+       (mp_tac o Q.AP_TERM `\xs. (LENGTH xs, SND (EL b xs))`) >>
+     simp[] >> strip_tac >>
+     `b < LENGTH cur.fn_blocks` by metis_tac[] >>
+     qpat_x_assum `SND _ = SND _` mp_tac >> simp[EL_MAP]) >>
+  qpat_x_assum `EL i (EL b cur.fn_blocks).bb_instructions = _` (SUBST1_TAC o SYM) >>
+  irule IMP_EVERY_LUPDATE >> asm_rewrite_tac[] >> simp[] >>
+  irule IMP_EVERY_LUPDATE >>
+  fs[EVERY_EL] >> metis_tac[af_inst_opcode_absence]
 QED
 
 Triviality sccp_inst_opcode_absence:

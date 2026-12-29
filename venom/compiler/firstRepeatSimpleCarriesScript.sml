@@ -1,7 +1,7 @@
 Theory firstRepeatSimpleCarries
 Ancestors
   firstRepeatCfg firstRepeatPhi firstRepeatCarry phiSsa phiTransform
-  affineFoldingDefs affineFoldingProofs o1MakeSsaCfg
+  affineFoldingDefs affineFoldingProofs affineFoldingWfSsa
   assignElimPassProofs assignElimStructure assignElimDefs passTransform
   o2UnitShapeDefs unitShapeDefs passSharedDefs venomInst venomWf list
 
@@ -33,26 +33,15 @@ Theorem affine_folding_first_repeat_carry:
   fn_first_repeat_phis_non_degenerate (af_transform_function func)
 Proof
   strip_tac >>
-  `!inst. get_successors
-    (af_transform_inst (dfg_build_function func) (af_compute_fn_var_info func) inst) =
-      get_successors inst` by
-    (gen_tac >> simp[af_transform_inst_def] >>
-     rpt (COND_CASES_TAC >> simp[]) >> BasicProvers.TOP_CASE_TAC >> simp[] >>
-     drule af_rewrite_inst_cases >> strip_tac >> gvs[get_successors_def, is_terminator_def]) >>
-  `fn_cfg_edge (af_transform_function func) = fn_cfg_edge func` by
-    (irule cfg_blocks_edges >>
-     simp[af_transform_function_def, MAP_MAP_o, combinTheory.o_DEF,
-          af_transform_block_def] >> irule MAP_CONG >> simp[] >>
-     rpt strip_tac >> rename1 `MEM bb func.fn_blocks` >>
-     Cases_on `bb.bb_instructions` >> simp[bb_succs_def] >>
-     PURE_ONCE_REWRITE_TAC [GSYM (CONJUNCT2 MAP)] >> simp[LAST_MAP]) >>
   irule fn_first_repeat_carry >> qexists_tac `func` >>
-  simp[fn_labels_def, af_transform_function_def, af_transform_block_def,
-       MAP_MAP_o, combinTheory.o_DEF, MEM_MAP, PULL_EXISTS] >>
+  simp[fn_labels_def, af_transform_function_labels, af_cfg] >>
   rpt strip_tac >>
-  rename1 `(af_transform_inst _ _ source).inst_opcode = PHI` >>
-  `source.inst_opcode = PHI` by metis_tac[af_transform_inst_not_phi] >>
-  fs[af_transform_inst_def] >> metis_tac[]
+  qspec_then `func` assume_tac af_transform_blocks >>
+  drule_all_then (qx_choose_then `old_bb` (strip_assume_tac o BETA_RULE)) LIST_REL_MEM_IMP_R >>
+  qpat_x_assum `LIST_REL _ func.fn_blocks _` kall_tac >>
+  drule_all_then (qx_choose_then `old` (strip_assume_tac o BETA_RULE)) LIST_REL_MEM_IMP_R >>
+  `old.inst_opcode = PHI` by metis_tac[af_transform_inst_not_phi] >>
+  qexistsl_tac [`old_bb`, `old`] >> fs[af_transform_inst_def]
 QED
 
 Theorem assign_elim_first_repeat_carry:

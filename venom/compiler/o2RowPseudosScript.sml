@@ -271,20 +271,81 @@ Proof
   gvs[is_pseudo_def, is_param_opcode_iff, no_param_insts_def]
 QED
 
+Triviality block_prefix_rewrite_refl:
+  !bs. LIST_REL block_prefix_rewrite bs bs
+Proof
+  Induct >> simp[] >> gen_tac >>
+  qexists_tac `MAP (\i. [i]) h.bb_instructions` >>
+  qspec_tac (`h.bb_instructions`, `insts`) >>
+  Induct >> simp[no_param_insts_def] >> fs[no_param_insts_def] >> rw[]
+QED
+
+Triviality block_prefix_rewrite_trans:
+  block_prefix_rewrite a b /\ block_prefix_rewrite b c ==>
+  block_prefix_rewrite a c
+Proof
+  `!i xs ys. prefix_rewrite i xs /\ LIST_REL prefix_rewrite xs ys ==>
+       prefix_rewrite i (FLAT ys)` by
+    (rpt gen_tac >> strip_tac >> conj_tac
+     >- (irule (GEN_ALL prefix_rewrite_pseudos) >> qexists_tac `xs` >> simp[]) >>
+     Cases_on `is_param_opcode i.inst_opcode`
+     >- (fs[] >> gvs[] >> Cases_on `ys` >> gvs[] >>
+         rename1 `j.inst_opcode = i.inst_opcode` >> fs[]) >>
+     simp[] >> metis_tac[prefix_rewrite_no_params]) >>
+  `!xs chunks. LIST_REL prefix_rewrite xs chunks ==>
+     !ys. LIST_REL prefix_rewrite (FLAT chunks) ys ==>
+       ?zs. FLAT zs = FLAT ys /\ LIST_REL prefix_rewrite xs zs` by
+    (Induct >> simp[] >> qx_gen_tac `i` >> Cases >> simp[] >>
+     rpt gen_tac >> strip_tac >> gen_tac >>
+     rewrite_tac[LIST_REL_SPLIT1] >> strip_tac >> gvs[] >>
+     `prefix_rewrite i (FLAT ys1)` by
+       (qpat_x_assum `!i xs ys. _ ==> prefix_rewrite i (FLAT ys)`
+          (qspecl_then [`i`, `h`, `ys1`] mp_tac) >> simp[]) >>
+     first_x_assum (qspec_then `t` mp_tac) >> simp[] >>
+     disch_then (qspec_then `ys2` mp_tac) >> simp[] >>
+     disch_then (qx_choose_then `joined` strip_assume_tac) >>
+     qexists_tac `FLAT ys1 :: joined` >> simp[FLAT_APPEND]) >>
+  strip_tac >> gvs[] >>
+  rename1 `LIST_REL _ a.bb_instructions first` >>
+  rename1 `LIST_REL _ (FLAT first) second` >>
+  first_x_assum (qspecl_then [`a.bb_instructions`, `first`] mp_tac) >> simp[] >>
+  disch_then (qspec_then `second` mp_tac) >> simp[] >>
+  disch_then (qx_choose_then `joined` strip_assume_tac) >>
+  qexists_tac `joined` >> simp[]
+QED
+
 Theorem affine_prefix_rewrite:
   LIST_REL block_prefix_rewrite f.fn_blocks (af_transform_function f).fn_blocks
 Proof
-  simp[af_transform_function_def, LIST_REL_EL_EQN, EL_MAP, af_transform_block_def] >>
-  rpt strip_tac >>
-  qexists_tac `MAP (\i. [af_transform_inst (dfg_build_function f)
-                             (af_compute_fn_var_info f) i])
-     (EL n f.fn_blocks).bb_instructions` >>
-  `!xs (tr : instruction -> instruction).
-       FLAT (MAP (\i. [tr i]) xs) = MAP tr xs` by (Induct >> simp[]) >>
-  simp[LIST_REL_EL_EQN, EL_MAP] >>
-  conj_tac >- (irule MAP_CONG >> simp[]) >>
-  gen_tac >> strip_tac >>
-  irule (SIMP_RULE (srw_ss()) [] affine_inst_prefix_rewrite)
+  match_mp_tac (BETA_RULE (Q.SPECL
+    [`\g. LIST_REL block_prefix_rewrite f.fn_blocks g.fn_blocks`, `f`]
+    af_transform_function_preserves)) >>
+  simp[block_prefix_rewrite_refl] >> rpt strip_tac >>
+  `b < LENGTH cur.fn_blocks /\ i < LENGTH (EL b cur.fn_blocks).bb_instructions` by
+    (qpat_x_assum `MAP (\bb. (bb.bb_label, LENGTH bb.bb_instructions)) cur.fn_blocks = _`
+       (mp_tac o Q.AP_TERM `\xs. (LENGTH xs, SND (EL b xs))`) >>
+     simp[] >> strip_tac >>
+     `b < LENGTH cur.fn_blocks` by metis_tac[] >>
+     qpat_x_assum `SND _ = SND _` mp_tac >> simp[EL_MAP]) >>
+  qpat_x_assum `EL i (EL b cur.fn_blocks).bb_instructions = _` (SUBST1_TAC o SYM) >>
+  irule LIST_REL_trans_same >> conj_tac >- metis_tac[block_prefix_rewrite_trans] >>
+  qexists_tac `cur.fn_blocks` >> simp[] >>
+  qpat_x_assum `LIST_REL _ _ _` kall_tac >>
+  simp[LIST_REL_EL_EQN, EL_LUPDATE] >> rpt strip_tac >>
+  Cases_on `n = b` >> simp[]
+  >- (qexists_tac `MAP (\j. [j])
+          (LUPDATE (af_transform_inst (dfg_build_function cur) (af_compute_fn_var_info f)
+            (EL i (EL b cur.fn_blocks).bb_instructions)) i (EL b cur.fn_blocks).bb_instructions)` >>
+      simp[doSwapSimTheory.flat_map_singleton, LIST_REL_EL_EQN, EL_MAP, EL_LUPDATE] >>
+      rpt strip_tac >>
+      rename1 `k < LENGTH (EL b cur.fn_blocks).bb_instructions` >>
+      Cases_on `k = i` >> simp[no_param_insts_def] >>
+      mp_tac (Q.GENL [`dfg`, `vi`, `i`] affine_inst_prefix_rewrite) >>
+      disch_then (qspecl_then [`dfg_build_function cur`, `af_compute_fn_var_info f`,
+          `EL i (EL b cur.fn_blocks).bb_instructions`] mp_tac) >>
+      simp[no_param_insts_def]) >>
+  qexists_tac `MAP (\j. [j]) (EL n cur.fn_blocks).bb_instructions` >>
+  simp[doSwapSimTheory.flat_map_singleton, LIST_REL_EL_EQN, EL_MAP, no_param_insts_def]
 QED
 
 Theorem o2_affine_folding_pseudos_prefix:
@@ -625,49 +686,6 @@ Proof
   rpt strip_tac >> gvs[] >>
   drule_all cse_avail_result_key_opcode >> strip_tac >>
   drule_all cse_avail_source_provenance >> strip_tac >> gvs[]
-QED
-
-Triviality block_prefix_rewrite_refl:
-  !bs. LIST_REL block_prefix_rewrite bs bs
-Proof
-  Induct >> simp[] >> gen_tac >>
-  qexists_tac `MAP (\i. [i]) h.bb_instructions` >>
-  qspec_tac (`h.bb_instructions`, `insts`) >>
-  Induct >> simp[no_param_insts_def] >> fs[no_param_insts_def] >> rw[]
-QED
-
-Triviality block_prefix_rewrite_trans:
-  block_prefix_rewrite a b /\ block_prefix_rewrite b c ==>
-  block_prefix_rewrite a c
-Proof
-  `!i xs ys. prefix_rewrite i xs /\ LIST_REL prefix_rewrite xs ys ==>
-       prefix_rewrite i (FLAT ys)` by
-    (rpt gen_tac >> strip_tac >> conj_tac
-     >- (irule (GEN_ALL prefix_rewrite_pseudos) >> qexists_tac `xs` >> simp[]) >>
-     Cases_on `is_param_opcode i.inst_opcode`
-     >- (fs[] >> gvs[] >> Cases_on `ys` >> gvs[] >>
-         rename1 `j.inst_opcode = i.inst_opcode` >> fs[]) >>
-     simp[] >> metis_tac[prefix_rewrite_no_params]) >>
-  `!xs chunks. LIST_REL prefix_rewrite xs chunks ==>
-     !ys. LIST_REL prefix_rewrite (FLAT chunks) ys ==>
-       ?zs. FLAT zs = FLAT ys /\ LIST_REL prefix_rewrite xs zs` by
-    (Induct >> simp[] >> qx_gen_tac `i` >> Cases >> simp[] >>
-     rpt gen_tac >> strip_tac >> gen_tac >>
-     rewrite_tac[LIST_REL_SPLIT1] >> strip_tac >> gvs[] >>
-     `prefix_rewrite i (FLAT ys1)` by
-       (qpat_x_assum `!i xs ys. _ ==> prefix_rewrite i (FLAT ys)`
-          (qspecl_then [`i`, `h`, `ys1`] mp_tac) >> simp[]) >>
-     first_x_assum (qspec_then `t` mp_tac) >> simp[] >>
-     disch_then (qspec_then `ys2` mp_tac) >> simp[] >>
-     disch_then (qx_choose_then `joined` strip_assume_tac) >>
-     qexists_tac `FLAT ys1 :: joined` >> simp[FLAT_APPEND]) >>
-  strip_tac >> gvs[] >>
-  rename1 `LIST_REL _ a.bb_instructions first` >>
-  rename1 `LIST_REL _ (FLAT first) second` >>
-  first_x_assum (qspecl_then [`a.bb_instructions`, `first`] mp_tac) >> simp[] >>
-  disch_then (qspec_then `second` mp_tac) >> simp[] >>
-  disch_then (qx_choose_then `joined` strip_assume_tac) >>
-  qexists_tac `joined` >> simp[]
 QED
 
 Triviality cse_single_pass_prefix_rewrite:

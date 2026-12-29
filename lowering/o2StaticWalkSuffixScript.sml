@@ -4,7 +4,7 @@ Ancestors
   venomFnScheduleRunner venomPassDispatcherProps venomPassDispatcher
   venomPassSchedule venomInst concretizeSuffixMetadataDirect
   concretizeSuffixMetadataCFG list
-  algebraicOptSsaCmpProofs
+  algebraicOptSsaCmpProofs affineFoldingProofs[qualified,ignore_grammar]
 
 val o2_static_layout_suffix = EVAL ``DROP 37 o2_fn_passes``;
 
@@ -42,7 +42,6 @@ Proof
       passTransformTheory.analysis_function_transform_def,
       passTransformTheory.function_map_transform_def,
       branchOptDefsTheory.branch_opt_function_supply_def,
-      affineFoldingDefsTheory.af_transform_function_def,
       assertCombinerDefsTheory.ac_transform_function_def,
       algebraicOptDefsTheory.ao_transform_function_supply_def,
       algebraicOptDefsTheory.ao_post_flip_cmp_function_def,
@@ -50,6 +49,10 @@ Proof
       fmpPruneDefsTheory.fmp_prune_delete_def,
       assignElimDefsTheory.assign_elim_function_def,
       cse_mems_used, remove_unused_mems_used]
+  >~ [`affineFoldingDefs$af_transform_function _`]
+  >- (match_mp_tac (BETA_RULE (Q.SPECL
+        [`\g. g.fn_mems_used = fn.fn_mems_used`, `fn`]
+        affineFoldingProofsTheory.af_transform_function_preserves)) >> simp[])
   >~ [`fmp_lower_function_with_restores _ _ _ = SOME _`]
   >- metis_tac[fmp_lower_function_with_restores_mems_used]
   >~ [`make_ssa_current_fn _ _ = _`]

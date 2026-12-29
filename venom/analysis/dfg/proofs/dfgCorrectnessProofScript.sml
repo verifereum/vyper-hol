@@ -416,6 +416,31 @@ Proof
   irule build_insts_rev_uses_complete >> simp[MEM_REVERSE]
 QED
 
+Theorem dfg_add_use_distinct[local]:
+  ALL_DISTINCT (dfg_get_uses g v) ==>
+  ALL_DISTINCT (dfg_get_uses (dfg_add_use g w i) v)
+Proof
+  Cases_on `v = w` >> Cases_on `MEM i (dfg_get_uses g w)` >>
+  simp[dfg_add_use_def] >> gvs[dfg_get_uses_def,FLOOKUP_UPDATE]
+QED
+
+Theorem dfg_add_uses_distinct[local]:
+  !ws g. ALL_DISTINCT (dfg_get_uses g v) ==>
+    ALL_DISTINCT (dfg_get_uses (dfg_add_uses g ws i) v)
+Proof
+  Induct >> simp[dfg_add_uses_def] >> metis_tac[dfg_add_use_distinct]
+QED
+
+Theorem dfg_build_function_uses_distinct_proof:
+  ALL_DISTINCT (dfg_get_uses (dfg_build_function fn) v)
+Proof
+  simp[dfg_build_function_def,dfg_build_insts_def] >>
+  `!is g. ALL_DISTINCT (dfg_get_uses g v) ==>
+          ALL_DISTINCT (dfg_get_uses (dfg_build_insts_rev g is) v)` by
+    (Induct >> simp[dfg_build_insts_rev_def, dfg_add_uses_distinct]) >>
+  pop_assum irule >> simp[dfg_empty_def,dfg_get_uses_def]
+QED
+
 Theorem dfg_build_function_defs_complete_proof:
   !fn v inst.
     MEM inst (fn_insts fn) /\
