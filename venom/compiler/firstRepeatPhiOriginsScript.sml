@@ -101,23 +101,33 @@ Theorem affine_folding_phi_operand_defs_assign_or_phi:
   (fn_phi_operand_defs_assign_or_phi func ==>
    fn_phi_operand_defs_assign_or_phi (af_transform_function func)) : bool
 Proof
-  strip_tac >> irule phi_operand_definition_transport >> qexists_tac `func` >>
-  simp[fn_insts_def, MEM_fn_insts_blocks_iff, MEM_MAP, PULL_EXISTS,
-       af_transform_function_def, af_transform_block_def] >>
-  reverse conj_tac
-  >- (rpt strip_tac >>
-      rename1 `(af_transform_inst _ _ source).inst_opcode = PHI` >>
-      `source.inst_opcode = PHI` by metis_tac[af_transform_inst_not_phi] >>
-      fs[af_transform_inst_def] >> metis_tac[]) >>
-  rpt strip_tac >>
-  rename1 `MEM v (af_transform_inst _ _ source).inst_outputs` >>
-  qexistsl_tac [`source`,`y`] >> simp[] >>
-  Cases_on `source.inst_outputs = []` >> gvs[af_transform_inst_def] >>
-  Cases_on `source.inst_opcode = ASSIGN \/ source.inst_opcode = PHI \/
-            source.inst_opcode = PARAM` >> gvs[] >>
-  Cases_on `af_rewrite_inst (dfg_build_function func) (af_compute_fn_var_info func) source` >>
-  gvs[] >>
-  drule af_rewrite_inst_cases >> strip_tac >> gvs[]
+  strip_tac >>
+  irule (Q.SPEC `fn_phi_operand_defs_assign_or_phi` af_transform_function_preserves) >>
+  simp[] >> rpt strip_tac >>
+  `b < LENGTH cur.fn_blocks /\ i < LENGTH (EL b cur.fn_blocks).bb_instructions` by
+    (qpat_x_assum `MAP (\bb. (bb.bb_label, LENGTH bb.bb_instructions)) cur.fn_blocks = _`
+       (mp_tac o Q.AP_TERM `\xs. (LENGTH xs, SND (EL b xs))`) >>
+     simp[] >> strip_tac >>
+     `b < LENGTH cur.fn_blocks` by metis_tac[] >>
+     qpat_x_assum `SND _ = SND _` mp_tac >> simp[EL_MAP]) >>
+  qpat_x_assum `EL i (EL b cur.fn_blocks).bb_instructions = _` (SUBST1_TAC o SYM) >>
+  `!g src.
+     (af_transform_inst g (af_compute_fn_var_info func) src).inst_outputs = src.inst_outputs /\
+     ((af_transform_inst g (af_compute_fn_var_info func) src).inst_opcode = PHI ==>
+       af_transform_inst g (af_compute_fn_var_info func) src = src) /\
+     ((af_transform_inst g (af_compute_fn_var_info func) src).inst_opcode <> ASSIGN /\
+      (af_transform_inst g (af_compute_fn_var_info func) src).inst_opcode <> PHI ==>
+       src.inst_opcode <> ASSIGN /\ src.inst_opcode <> PHI)` by
+    (rpt gen_tac >> Cases_on `src.inst_opcode = PHI` >>
+     Cases_on `src.inst_opcode = ASSIGN` >>
+     gvs[af_transform_inst_def] >>
+     Cases_on `af_rewrite_inst g (af_compute_fn_var_info func) src` >>
+     gvs[] >> drule_then strip_assume_tac af_rewrite_inst_cases >>
+     rw[] >> gvs[]) >>
+  irule phi_operand_definition_transport >> qexists_tac `cur` >>
+  simp[fn_insts_def, MEM_fn_insts_blocks_iff, PULL_EXISTS, MEM_LUPDATE] >>
+  rpt strip_tac >> gvs[MEM_LUPDATE] >>
+  metis_tac[EL_MEM]
 QED
 
 Theorem assign_elim_phi_operand_defs_assign_or_phi:

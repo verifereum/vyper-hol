@@ -3,7 +3,7 @@ Ancestors
   o2StaticChargeTransform passTransform passSharedDefs affineFoldingDefs
   assignElimDefs sccpDefs deadStoreElimDefs vyperCompiler venomInst
   removeUnusedDefs cseDefs phiTransform phiOrigins
-  list arithmetic indexedLists While
+  list arithmetic indexedLists While affineFoldingProofs
 
 Triviality affine_inst_static_carry:
   o2_static_list_carry [i] [af_transform_inst dfg info i]
@@ -17,10 +17,35 @@ QED
 Theorem affine_static_carry:
   o2_static_list_carry (fn_insts fn) (fn_insts (af_transform_function fn))
 Proof
-  simp[af_transform_function_def, fn_insts_def] >>
-  irule o2_static_list_carry_map_blocks >>
-  simp[af_transform_block_def] >> rpt strip_tac >>
-  irule o2_static_list_carry_map >> simp[affine_inst_static_carry]
+  match_mp_tac (BETA_RULE (Q.SPECL
+    [`\g. o2_static_list_carry (fn_insts fn) (fn_insts g)`, `fn`]
+    af_transform_function_preserves)) >>
+  simp[] >> rpt strip_tac >>
+  `b < LENGTH cur.fn_blocks /\ i < LENGTH (EL b cur.fn_blocks).bb_instructions` by
+    (qpat_x_assum `MAP (\bb. (bb.bb_label, LENGTH bb.bb_instructions)) cur.fn_blocks = _`
+       (mp_tac o Q.AP_TERM `\xs. (LENGTH xs, SND (EL b xs))`) >>
+     simp[] >> strip_tac >>
+     `b < LENGTH cur.fn_blocks` by metis_tac[] >>
+     qpat_x_assum `SND _ = SND _` mp_tac >> simp[EL_MAP]) >>
+  qpat_x_assum `EL i (EL b cur.fn_blocks).bb_instructions = _` (SUBST1_TAC o SYM) >>
+  irule o2_static_list_carry_trans >> qexists_tac `fn_insts cur` >> simp[] >>
+  simp[fn_insts_def, passSharedListTheory.lupdate_take_drop,
+       venomWfPropsTheory.fn_insts_blocks_flat, MAP_APPEND, FLAT_APPEND] >>
+  qspecl_then [`b`, `cur.fn_blocks`] mp_tac rich_listTheory.TAKE_DROP_SUC >>
+  simp[] >> disch_then (CONV_TAC o LAND_CONV o ONCE_DEPTH_CONV o REWR_CONV o SYM) >>
+  simp[MAP_APPEND, FLAT_APPEND] >>
+  qabbrev_tac `is = (EL b cur.fn_blocks).bb_instructions` >>
+  qspecl_then [`i`, `is`] mp_tac rich_listTheory.TAKE_DROP_SUC >>
+  simp[] >> disch_then (CONV_TAC o LAND_CONV o ONCE_DEPTH_CONV o REWR_CONV o SYM) >>
+  PURE_REWRITE_TAC [GSYM APPEND_ASSOC, APPEND] >>
+  irule o2_static_list_carry_append >> ASM_REWRITE_TAC [o2_static_list_carry_refl] >>
+  irule o2_static_list_carry_append >> ASM_REWRITE_TAC [o2_static_list_carry_refl] >>
+  qmatch_goalsub_abbrev_tac `o2_static_list_carry (_ :: suffix) _` >>
+  mp_tac (Q.GENL [`i`, `head`, `rest`, `tail`] o2_static_list_carry_cons) >>
+  disch_then (qspecl_then
+    [`EL i is`, `[af_transform_inst (dfg_build_function cur) (af_compute_fn_var_info fn) (EL i is)]`,
+     `suffix`, `suffix`] mp_tac) >>
+  simp[affine_inst_static_carry]
 QED
 
 Triviality assign_inst_static_carry:

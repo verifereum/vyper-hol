@@ -12,7 +12,7 @@ Ancestors mmWfProofs[qualified,ignore_grammar] prim_rec[qualified,ignore_grammar
   internalReturnCopyFwdDefs internalReturnCopyFwdSim
   readonlyInvokeCopyFwdDefs readonlyInvokeCopyFwdPlan
   o2RemoveUnusedKeepOrder assignElimStructure assignElimPreserve assignElimMap
-  affineFoldingDefs rtaSupplyProofs rtaDefs
+  affineFoldingDefs affineFoldingProofs rtaSupplyProofs rtaDefs
   makeSsaCurrentOrigin makeSsaOriginCleanup makeSsaOriginInvariant
   makeSsaOriginInsert makeSsaCurrentProps makeSsaOrder o1MakeSsaFormats
   fmpStepBridge venomWf fmpPruneShape o2CfgNormShape venomPassDispatcherProps
@@ -260,12 +260,36 @@ Proof
   irule pass_data_refs_from_insts >> rpt gen_tac >> strip_tac >>
   fs[fn_pass_step_def, venomPassDispatcherTheory.execute_configured_fn_pass_def,
      venomPassDispatcherTheory.fn_pass_output_def] >>
-  gvs[af_transform_function_def] >> irule fn_map_label_refs_no_new >>
-  simp[af_transform_block_def, MEM_MAP, PULL_EXISTS, af_inst_label_refs] >>
-  rpt strip_tac >> qexists_tac `y` >> simp[] >>
-  mp_tac (Q.INST [`dfg` |-> `dfg_build_function fn`,
-    `vi` |-> `af_compute_fn_var_info fn`, `i` |-> `y`] af_inst_label_refs) >>
-  simp[] >> rpt strip_tac >> first_x_assum drule_all >> simp[]
+  gvs[fn_labels_def, af_transform_function_labels] >>
+  match_mp_tac (SIMP_RULE (srw_ss()) [] (BETA_RULE (Q.SPECL
+    [`\g. label_refs_from (K F) (fn_insts fn) (fn_insts g)`, `fn`]
+    af_transform_function_preserves))) >>
+  conj_tac >- metis_tac[] >> rpt gen_tac >> strip_tac >>
+  `b < LENGTH cur.fn_blocks /\ i < LENGTH (EL b cur.fn_blocks).bb_instructions` by
+    (qpat_x_assum `MAP (\bb. (bb.bb_label, LENGTH bb.bb_instructions)) cur.fn_blocks = _`
+       (mp_tac o Q.AP_TERM `\xs. (LENGTH xs, SND (EL b xs))`) >>
+     simp[] >> strip_tac >>
+     `b < LENGTH cur.fn_blocks` by metis_tac[] >>
+     qpat_x_assum `SND _ = SND _` mp_tac >> simp[EL_MAP]) >>
+  qpat_x_assum `EL i (EL b cur.fn_blocks).bb_instructions = _` (SUBST1_TAC o SYM) >>
+  qmatch_goalsub_abbrev_tac `fn_insts next` >>
+  `label_refs_from (K F) (fn_insts cur) (fn_insts next)` by
+    (simp[Abbr `next`, fn_insts_def, MEM_fn_insts_blocks_iff, PULL_EXISTS, MEM_LUPDATE] >>
+     rpt strip_tac >> gvs[MEM_LUPDATE]
+     >- (qexistsl_tac [`EL i (EL b cur.fn_blocks).bb_instructions`, `EL b cur.fn_blocks`] >>
+         simp[EL_MEM] >>
+         mp_tac (Q.GENL [`dfg`, `vi`, `i`] af_inst_label_refs) >>
+         disch_then (qspecl_then [`dfg_build_function cur`, `af_compute_fn_var_info fn`,
+           `EL i (EL b cur.fn_blocks).bb_instructions`] mp_tac) >> simp[] >>
+         rpt strip_tac >> first_x_assum drule_all >> metis_tac[])
+     >- (rename1 `k < LENGTH (EL b cur.fn_blocks).bb_instructions` >>
+         qexistsl_tac [`EL k (EL b cur.fn_blocks).bb_instructions`, `EL b cur.fn_blocks`] >>
+         simp[EL_MEM]) >>
+     rename1 `MEM j (EL k cur.fn_blocks).bb_instructions` >>
+     qexistsl_tac [`j`, `EL k cur.fn_blocks`] >> simp[EL_MEM]) >>
+  mp_tac (Q.INST [`xs` |-> `fn_insts fn`, `ys` |-> `fn_insts cur`,
+                 `zs` |-> `fn_insts next`] label_refs_trans_no_new) >>
+  fs[]
 QED
 
 Triviality sccp_inst_label_refs:

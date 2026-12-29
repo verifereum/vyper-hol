@@ -6,6 +6,7 @@ Ancestors
   concretizeMemLocTransitionProofs fmpLowerProps fmpLowerInvokeProps
   dretDesugarProofs dftStructural venomInst list fmpRestoreCheck
   copyFwdLabels deadStoreElimRefProps
+  affineFoldingProofs[qualified,ignore_grammar]
   cseTransformProps[qualified]
   mmSupplyWfProofs[qualified,ignore_grammar]
   mmSupplyWalkWfProofs[qualified,ignore_grammar]
@@ -1109,9 +1110,17 @@ Proof
      EVERY_MEM, invoke_target_member, venomInstTheory.fn_insts_def,
      venomWfPropsTheory.fn_insts_blocks_flat] cse_no_invoke_edges))
   >~ [`affineFoldingDefs$af_transform_function _`]
-  >- (simp[affineFoldingDefsTheory.af_transform_function_def,
-           affineFoldingDefsTheory.af_transform_block_def, MEM_FLAT, PULL_EXISTS, MEM_MAP] >>
-      rpt strip_tac >> gvs[MEM_MAP] >> metis_tac[af_transform_inst_invoke])
+  >- (`!j. MEM j (fn_insts (affineFoldingDefs$af_transform_function fn)) /\ j.inst_opcode = INVOKE ==>
+           MEM j (fn_insts fn)` by
+        (match_mp_tac (BETA_RULE (Q.SPECL
+           [`\g. !j. MEM j (fn_insts g) /\ j.inst_opcode = INVOKE ==> MEM j (fn_insts fn)`, `fn`]
+           affineFoldingProofsTheory.af_transform_function_preserves)) >>
+         simp[venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat,
+              MEM_FLAT, PULL_EXISTS, MEM_MAP, MEM_LUPDATE] >>
+         rpt strip_tac >> gvs[MEM_LUPDATE] >>
+         metis_tac[EL_MEM, af_transform_inst_invoke]) >>
+      fs[venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat] >>
+      metis_tac[])
   >~ [`assertElimDefs$assert_elim_function _`]
   >- (simp[assertElimDefsTheory.assert_elim_function_def,
            passSharedDefsTheory.clear_nops_function_def,

@@ -14,7 +14,7 @@ Ancestors
   acSupplyProofs[qualified,ignore_grammar] assertCombinerDefs
   branchOptSupplyProofs[qualified,ignore_grammar]
   rtaSupplyProofs[qualified,ignore_grammar]
-  copyFwdLabels
+  copyFwdLabels affineFoldingProofs[qualified,ignore_grammar]
 Libs
   indexedListsTheory
 
@@ -273,9 +273,17 @@ Proof
   >- metis_tac[assignElimCorrectnessTheory.assign_elim_function_label_origin]
   >> fs[venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat]
   >~ [`affineFoldingDefs$af_transform_function _`]
-  >- (gvs[affineFoldingDefsTheory.af_transform_function_def,
-          affineFoldingDefsTheory.af_transform_block_def, MEM_FLAT, PULL_EXISTS, MEM_MAP] >>
-      metis_tac[affine_label_origin])
+  >- (`!j. MEM j (fn_insts (affineFoldingDefs$af_transform_function fn)) ==>
+             ~MEM (Label "runtime_begin") j.inst_operands` by
+        (match_mp_tac (BETA_RULE (Q.SPECL
+          [`\g. !j. MEM j (fn_insts g) ==> ~MEM (Label "runtime_begin") j.inst_operands`, `fn`]
+          affineFoldingProofsTheory.af_transform_function_preserves)) >>
+         simp[venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat,
+              MEM_FLAT, PULL_EXISTS, MEM_MAP, MEM_LUPDATE] >>
+         rpt strip_tac >> gvs[MEM_LUPDATE] >>
+         metis_tac[EL_MEM, affine_label_origin]) >>
+      fs[venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat] >>
+      metis_tac[])
   >~ [`assertElimDefs$assert_elim_function _`]
   >- (gvs[assertElimDefsTheory.assert_elim_function_def,
            passSharedDefsTheory.clear_nops_function_def,
