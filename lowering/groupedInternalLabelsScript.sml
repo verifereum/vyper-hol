@@ -156,7 +156,7 @@ Definition group_entry_labels_ok_def:
     EVERY (\(sel,lbl,mc,k). ~internal_label_ok lbl) entries)
 End
 
-Definition group_job_label_ok_def[local]:
+Definition group_job_label_ok_def:
   (group_job_label_ok (ExternalLegacyJob package) <=> ~internal_label_ok (FST package)) /\
   (group_job_label_ok (ExternalCommonJob common vars) <=> ~internal_label_ok common.ec_common_label)
 End
