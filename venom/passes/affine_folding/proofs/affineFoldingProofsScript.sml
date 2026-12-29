@@ -13,7 +13,7 @@ Ancestors
   venomFnInstsProofs instIdxIndep affineFoldingDefs execEquivProps passSimulationDefs passSimulationProps
   passSharedDefs passSharedProps stateEquivProps venomExecProps
   venomExecSemantics venomInst venomInstProps venomState
-  passTransform list indexedLists venomWf mmWfProofs[qualified,ignore_grammar]
+  dfgAnalysisProps passTransform list indexedLists venomWf mmWfProofs[qualified,ignore_grammar]
 Libs
   BasicProvers
 
@@ -817,4 +817,171 @@ Proof
   rpt gen_tac >>
   Cases_on `h.inst_opcode = PHI` >>
   simp[af_transform_inst_phi_identity, af_transform_inst_not_phi]
+QED
+
+Triviality af_rewrite_chain_source:
+  af_rewrite_inst dfg info inst = SOME x /\ MEM v x.inst_outputs /\
+  (x.inst_opcode = ASSIGN /\ x.inst_operands = [a] \/
+   x.inst_opcode = ADD /\ ~is_lit_op a /\
+     (x.inst_operands = [a; Lit l] \/ x.inst_operands = [Lit l; a])) ==>
+  ?src target w.
+    a = af_effective_base dfg {} src target /\ MEM v inst.inst_outputs /\
+    (inst.inst_opcode = ADD /\ ~is_lit_op src /\
+       (inst.inst_operands = [src; Lit w] \/ inst.inst_operands = [Lit w; src]) \/
+     inst.inst_opcode = SUB /\ ~is_lit_op src /\ inst.inst_operands = [src; Lit w])
+Proof
+  simp[af_rewrite_inst_def, LET_THM, AllCaseEqs()] >> strip_tac >> gvs[] >>
+  gvs[af_extract_val_lit_def, af_extract_sub_val_lit_def, AllCaseEqs()] >>
+  rename1 `is_lit_op lit` >> Cases_on `lit` >> gvs[is_lit_op_def] >> metis_tac[]
+QED
+
+Triviality af_transform_inst_change:
+  af_transform_inst dfg info i <> i ==>
+  af_rewrite_inst dfg info i = SOME (af_transform_inst dfg info i)
+Proof
+  rw[af_transform_inst_def] >>
+  Cases_on `af_rewrite_inst dfg info i` >> fs[]
+QED
+
+Theorem af_effective_base_walk[local]:
+  !R gn seen src target.
+    (!x v a l. MEM x (fn_insts gn) /\ MEM v x.inst_outputs /\
+     (x.inst_opcode = ASSIGN /\ x.inst_operands = [a] \/
+      x.inst_opcode = ADD /\ ~is_lit_op a /\
+        (x.inst_operands = [a; Lit l] \/ x.inst_operands = [Lit l; a])) ==>
+     RTC R a (Var v)) ==>
+    RTC R (af_effective_base (dfg_build_function gn) seen src target) src
+Proof
+  qx_genl_tac [`R`, `gn`] >>
+  qsuff_tac `!dfg seen src target. dfg = dfg_build_function gn ==>
+    (!x v a l. MEM x (fn_insts gn) /\ MEM v x.inst_outputs /\
+     (x.inst_opcode = ASSIGN /\ x.inst_operands = [a] \/
+      x.inst_opcode = ADD /\ ~is_lit_op a /\
+        (x.inst_operands = [a; Lit l] \/ x.inst_operands = [Lit l; a])) ==>
+     RTC R a (Var v)) ==> RTC R (af_effective_base dfg seen src target) src`
+  >- metis_tac[] >>
+  ho_match_mp_tac af_effective_base_ind >> rpt gen_tac >> strip_tac >>
+  disch_then SUBST_ALL_TAC >> disch_tac >>
+  ONCE_REWRITE_TAC[af_effective_base_def] >>
+  Cases_on `src = target` >> simp[] >>
+  Cases_on `src` >> simp[] >>
+  rename1 `RTC R _ (Var v)` >>
+  Cases_on `LENGTH (dfg_get_uses (dfg_build_function gn) v) > 1` >> simp[] >>
+  Cases_on `dfg_get_def (dfg_build_function gn) v` >> simp[] >>
+  rename1 `dfg_get_def (dfg_build_function gn) v = SOME prod` >>
+  Cases_on `prod.inst_id IN seen` >> simp[] >>
+  drule dfg_build_function_correct >> strip_tac >>
+  Cases_on `prod.inst_opcode = ASSIGN` >> simp[]
+  >- (Cases_on `prod.inst_operands` >> simp[] >>
+      Cases_on `t` >> simp[] >>
+      irule relationTheory.RTC_TRANS >> qexists_tac `h` >> conj_tac
+      >- (qpat_assum `!v p a tail. _ ==> _`
+            (qspecl_then [`v`, `prod`, `h`, `[]`] mp_tac) >>
+          simp[] >> disch_then irule >> first_assum ACCEPT_TAC) >>
+      qpat_assum `!x v a l. _ ==> RTC R a (Var v)`
+        (qspecl_then [`prod`, `v`, `h`, `0w`] mp_tac) >> simp[]) >>
+  Cases_on `prod.inst_opcode = ADD` >> simp[] >>
+  Cases_on `af_extract_val_lit prod` >> simp[] >>
+  PairCases_on `x` >> simp[] >>
+  rename1 `RTC R (af_effective_base _ _ a target) (Var v)` >>
+  irule relationTheory.RTC_TRANS >> qexists_tac `a` >> conj_tac
+  >- (qpat_assum `!v p pair a lit. _ ==> _`
+        (qspecl_then [`v`, `prod`, `(a,x1)`, `a`, `x1`] mp_tac) >>
+      simp[] >> disch_then irule >> first_assum ACCEPT_TAC) >>
+  qpat_assum `!x v a l. _ ==> RTC R a (Var v)` irule >>
+      qpat_x_assum `af_extract_val_lit prod = SOME _` mp_tac >>
+      simp[af_extract_val_lit_def, AllCaseEqs()] >>
+      rpt strip_tac >> rename1 `is_lit_op lit` >>
+      Cases_on `lit` >> gvs[is_lit_op_def] >> metis_tac[]
+QED
+
+Theorem af_transform_function_chain[local]:
+  !fn x v a l.
+     MEM x (fn_insts (af_transform_function fn)) /\ MEM v x.inst_outputs /\
+     (x.inst_opcode = ASSIGN /\ x.inst_operands = [a] \/
+      x.inst_opcode = ADD /\ ~is_lit_op a /\
+        (x.inst_operands = [a; Lit l] \/ x.inst_operands = [Lit l; a])) ==>
+     RTC
+      (\a b. ?i v l.
+         MEM i (fn_insts fn) /\ b = Var v /\ MEM v i.inst_outputs /\
+         (i.inst_opcode = ASSIGN /\ i.inst_operands = [a] \/
+          i.inst_opcode = ADD /\ ~is_lit_op a /\
+            (i.inst_operands = [a; Lit l] \/ i.inst_operands = [Lit l; a]) \/
+          i.inst_opcode = SUB /\ ~is_lit_op a /\ i.inst_operands = [a; Lit l]))
+      a (Var v)
+Proof
+  gen_tac >>
+  qabbrev_tac `edge = \a b. ?i v l.
+    MEM i (fn_insts fn) /\ b = Var v /\ MEM v i.inst_outputs /\
+    (i.inst_opcode = ASSIGN /\ i.inst_operands = [a] \/
+     i.inst_opcode = ADD /\ ~is_lit_op a /\
+       (i.inst_operands = [a; Lit l] \/ i.inst_operands = [Lit l; a]) \/
+     i.inst_opcode = SUB /\ ~is_lit_op a /\ i.inst_operands = [a; Lit l])` >>
+  match_mp_tac (BETA_RULE (Q.SPECL [`\gn. !x v a l.
+    MEM x (fn_insts gn) /\ MEM v x.inst_outputs /\
+    (x.inst_opcode = ASSIGN /\ x.inst_operands = [a] \/
+     x.inst_opcode = ADD /\ ~is_lit_op a /\
+       (x.inst_operands = [a; Lit l] \/ x.inst_operands = [Lit l; a])) ==>
+    RTC edge a (Var v)`, `fn`] af_transform_function_preserves)) >>
+  conj_tac >- (rpt gen_tac >> strip_tac >> irule relationTheory.RTC_SINGLE >>
+               simp[Abbr `edge`] >> qexistsl [`x`, `l`] >> simp[]) >>
+  qx_genl_tac [`cur`, `b`, `i`] >> strip_tac >>
+  qabbrev_tac `old = EL i (EL b fn.fn_blocks).bb_instructions` >>
+  qabbrev_tac `info = af_compute_fn_var_info fn` >>
+  qabbrev_tac `new = af_transform_inst (dfg_build_function cur) info old` >>
+  qabbrev_tac `bb = EL b cur.fn_blocks` >>
+  qabbrev_tac `gn = cur with fn_blocks :=
+    LUPDATE (bb with bb_instructions := LUPDATE new i bb.bb_instructions) b cur.fn_blocks` >>
+  qx_genl_tac [`x`, `v`, `a`, `l`] >>
+  disch_then (fn th => assume_tac th >> assume_tac (CONJUNCT1 (CONJUNCT2 th)) >>
+    assume_tac (CONJUNCT2 (CONJUNCT2 th)) >> assume_tac (CONJUNCT1 th)) >>
+  `MEM bb cur.fn_blocks` by
+    (qpat_assum `MAP _ cur.fn_blocks = _` (mp_tac o Q.AP_TERM `LENGTH`) >>
+     simp[Abbr `bb`] >> metis_tac[EL_MEM]) >>
+  `MEM x (fn_insts cur) \/ x = new` by
+    (drule fn_insts_mem_block >> disch_then (qx_choose_then `blk` strip_assume_tac) >>
+     `MEM blk (LUPDATE (bb with bb_instructions := LUPDATE new i bb.bb_instructions)
+        b cur.fn_blocks)` by fs[Abbr `gn`] >>
+     drule MEM_LUPDATE_E >> strip_tac
+     >- (`MEM x (LUPDATE new i bb.bb_instructions)` by fs[] >>
+         qpat_x_assum `MEM x (LUPDATE _ _ _)` (strip_assume_tac o MATCH_MP MEM_LUPDATE_E) >>
+         simp[] >> imp_res_tac MEM_fn_insts >> simp[]) >>
+     imp_res_tac MEM_fn_insts >> simp[])
+  >- metis_tac[] >>
+  `x = af_transform_inst (dfg_build_function cur) info old` by fs[Abbr `new`] >>
+  `MEM old (fn_insts fn)` by
+    (simp[Abbr `old`] >> irule MEM_fn_insts >> qexists_tac `EL b fn.fn_blocks` >> simp[EL_MEM]) >>
+  Cases_on `x = old`
+  >- (irule relationTheory.RTC_SINGLE >> simp[Abbr `edge`] >> qexistsl [`x`, `l`] >> gvs[]) >>
+  `af_rewrite_inst (dfg_build_function cur) info old = SOME x` by
+    metis_tac[af_transform_inst_change] >>
+  drule_all af_rewrite_chain_source >> strip_tac >>
+  `RTC edge a src` by
+    (asm_rewrite_tac[] >> irule af_effective_base_walk >> first_assum ACCEPT_TAC) >>
+  `RTC edge src (Var v)` by
+    (irule relationTheory.RTC_SINGLE >> simp[Abbr `edge`] >> qexistsl [`old`, `w`] >> simp[]) >>
+  metis_tac[relationTheory.RTC_TRANS]
+QED
+
+Theorem af_effective_base_chain:
+  !fn gn seen src target.
+    (!x. MEM x (fn_insts gn) ==>
+       MEM x (fn_insts fn) \/ MEM x (fn_insts (af_transform_function fn))) ==>
+    RTC
+      (\a b. ?i v l.
+         MEM i (fn_insts fn) /\ b = Var v /\ MEM v i.inst_outputs /\
+         (i.inst_opcode = ASSIGN /\ i.inst_operands = [a] \/
+          i.inst_opcode = ADD /\ ~is_lit_op a /\
+            (i.inst_operands = [a; Lit l] \/ i.inst_operands = [Lit l; a]) \/
+          i.inst_opcode = SUB /\ ~is_lit_op a /\ i.inst_operands = [a; Lit l]))
+      (af_effective_base (dfg_build_function gn) seen src target) src
+Proof
+  rpt gen_tac >> disch_tac >> irule af_effective_base_walk >>
+  qx_genl_tac [`x`, `v`, `a`, `l`] >>
+  disch_then (fn th => assume_tac (CONJUNCT2 th) >>
+    first_x_assum (strip_assume_tac o C MATCH_MP (CONJUNCT1 th)))
+  >- (irule relationTheory.RTC_SINGLE >> simp[] >>
+      qexistsl [`x`, `l`] >> fs[]) >>
+  match_mp_tac (Q.SPECL [`fn`, `x`, `v`, `a`, `l`] af_transform_function_chain) >>
+  simp[]
 QED
