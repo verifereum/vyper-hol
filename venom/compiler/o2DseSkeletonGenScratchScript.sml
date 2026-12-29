@@ -2477,6 +2477,32 @@ QED
 (* Row 2: a non-terminator, non-INVOKE target step: a rewritten MSTORE or
    MLOAD, a kept instruction, or the MSTORE inserted before a promoted
    RETURN (the source does not step). *)
+Triviality m2v_revert_not_at_nonendpoint:
+  wf_function fn /\ active_inst fn i s /\
+  i.inst_opcode <> RETURNDATACOPY /\ i.inst_opcode <> REVERT ==>
+  ~in_revert_forward fn s
+Proof
+  strip_tac >>
+  `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
+  drule_all_then strip_assume_tac lowerDloadPtrRawReachableTheory.active_inst_block_lookup >>
+  simp[in_revert_forward_def, revert_forward_at_def] >>
+  rpt strip_tac >> gvs[revert_forward_pair_def]
+QED
+
+Triviality m2v_revert_window_next:
+  s1.vs_current_bb = s.vs_current_bb /\ s1.vs_inst_idx = SUC s.vs_inst_idx /\
+  ~in_revert_forward fn s /\
+  ~(?bb a z. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+     revert_forward_pair bb a z /\ a < s.vs_inst_idx /\ s.vs_inst_idx <= z) ==>
+  ~(?bb a z. lookup_block s1.vs_current_bb fn.fn_blocks = SOME bb /\
+     revert_forward_pair bb a z /\ a < s1.vs_inst_idx /\ s1.vs_inst_idx <= z)
+Proof
+  strip_tac >> rpt strip_tac >>
+  `~(a < s.vs_inst_idx /\ s.vs_inst_idx <= z)` by metis_tac[] >>
+  `a = s.vs_inst_idx` by decide_tac >>
+  fs[in_revert_forward_def, revert_forward_at_def] >> metis_tac[]
+QED
+
 Theorem m2v_pull_step:
   ^(m2v_pull_row 1)
 Proof
@@ -2618,7 +2644,6 @@ Resume m2v_pull_step[promoted_mstore]:
 QED
 
 Resume m2v_pull_step[promoted_mstore_pair]:
-(* K1: parked after the pair-arm statement change. Restore and repair in K2.
   qabbrev_tac `j = i with <|inst_opcode := ASSIGN; inst_operands := [value]; inst_outputs := [pvar]|>` >>
   qabbrev_tac `se = mstore (w2n a) x s` >>
   `t.vs_current_bb = s.vs_current_bb /\ t.vs_inst_idx = s.vs_inst_idx` by
@@ -2659,13 +2684,16 @@ Resume m2v_pull_step[promoted_mstore_pair]:
   conj_tac
   >- (conj_tac >- (match_mp_tac m2v_step_taint_bound >> first_assum ACCEPT_TAC) >>
       first_assum ACCEPT_TAC) >>
+  `~in_revert_forward fn s` by
+    (match_mp_tac (Q.INST [`i` |-> `i:instruction`] m2v_revert_not_at_nonendpoint) >> simp[]) >>
   disj1_tac >>
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- first_assum ACCEPT_TAC >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  suspend "promoted_mstore_carry"
-*)
-  cheat
+  conj_tac >- (conj_tac >- first_assum ACCEPT_TAC >>
+               suspend "promoted_mstore_carry") >>
+  match_mp_tac (Q.INST [`s` |-> `s:venom_state`] m2v_revert_window_next) >>
+  conj_tac >- (simp[Abbr `se`, mstore_preserves]) >>
+  conj_tac >- simp[] >> conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Triviality m2v_store_taint_other_region:
@@ -2818,7 +2846,6 @@ Resume m2v_pull_step[promoted_mstore_conjuncts]:
 QED
 
 Resume m2v_pull_step[kept_alloca_pair]:
-(* K1: parked after the pair-arm statement change. Restore and repair in K2.
   `raw_reachable vs C fn i s` by
     (drule_all frameRawProjectionTheory.frame_reachable_raw >> simp[]) >>
   `o1_initial_state_ok vs /\ mem_inv raw_mem_ok C vs` by
@@ -2875,13 +2902,16 @@ Resume m2v_pull_step[kept_alloca_pair]:
   conj_tac
   >- (conj_tac >- (match_mp_tac m2v_step_taint_bound >> first_assum ACCEPT_TAC) >>
       first_assum ACCEPT_TAC) >>
+  `~in_revert_forward fn s` by
+    (match_mp_tac (Q.INST [`i` |-> `i:instruction`] m2v_revert_not_at_nonendpoint) >> simp[]) >>
   disj1_tac >>
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- first_assum ACCEPT_TAC >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  suspend "kept_alloca_invariant"
-*)
-  cheat
+  conj_tac >- (conj_tac >- first_assum ACCEPT_TAC >>
+               suspend "kept_alloca_invariant") >>
+  match_mp_tac (Q.INST [`s` |-> `s:venom_state`] m2v_revert_window_next) >>
+  conj_tac >- (simp[] >> metis_tac[venomInstProofsTheory.step_preserves_control_flow]) >>
+  conj_tac >- simp[] >> conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Resume m2v_pull_step[kept_alloca_invariant]:
@@ -3004,7 +3034,6 @@ Resume m2v_pull_step[promoted_mload]:
 QED
 
 Resume m2v_pull_step[promoted_mload_pair]:
-(* K1: parked after the pair-arm statement change. Restore and repair in K2.
   qabbrev_tac `j = i with <|inst_opcode := ASSIGN; inst_operands := [Var pvar]|>` >>
   qabbrev_tac `se = update_var out (mload (w2n a) s) s` >>
   `t.vs_current_bb = s.vs_current_bb /\ t.vs_inst_idx = s.vs_inst_idx` by
@@ -3045,13 +3074,16 @@ Resume m2v_pull_step[promoted_mload_pair]:
   conj_tac
   >- (conj_tac >- (match_mp_tac m2v_step_taint_bound >> first_assum ACCEPT_TAC) >>
       first_assum ACCEPT_TAC) >>
+  `~in_revert_forward fn s` by
+    (match_mp_tac (Q.INST [`i` |-> `i:instruction`] m2v_revert_not_at_nonendpoint) >> simp[]) >>
   disj1_tac >>
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- first_assum ACCEPT_TAC >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  suspend "promoted_mload_carry"
-*)
-  cheat
+  conj_tac >- (conj_tac >- first_assum ACCEPT_TAC >>
+               suspend "promoted_mload_carry") >>
+  match_mp_tac (Q.INST [`s` |-> `s:venom_state`] m2v_revert_window_next) >>
+  conj_tac >- (simp[Abbr `se`, update_var_preserves]) >>
+  conj_tac >- simp[] >> conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Resume m2v_pull_step[promoted_mload_carry]:
@@ -3322,7 +3354,6 @@ Proof
 QED
 
 Resume m2v_pull_step[kept_nop]:
-(* K1: parked after the pair-arm statement change. Restore and repair in K2.
   `i.inst_outputs = []` by
     (`inst_wf i` by metis_tac[m2v_row8_source_facts, active_inst_mem_fn_insts, fn_inst_wf_MEM] >>
      pop_assum mp_tac >>
@@ -3342,6 +3373,14 @@ Resume m2v_pull_step[kept_nop]:
        `C`, `stk`, `PG`, `G`, `tn`, `fn`, `i`, `i1`, `s`, `s`, `fuel`]
        frame_reachable_while_next) >>
      simp[step_prov_def, set_prov_def, DRESTRICT_UNIV, m2v_nop_taint]) >>
+  `~in_revert_forward fn s` by
+    (match_mp_tac (Q.INST [`i` |-> `i:instruction`] m2v_revert_not_at_nonendpoint) >> simp[]) >>
+  `~(?bb a z. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+       revert_forward_pair bb a z /\ a < SUC s.vs_inst_idx /\ SUC s.vs_inst_idx <= z)` by
+    (mp_tac (Q.INST [`s` |-> `s:venom_state`, `s1` |-> `s with vs_inst_idx := SUC s.vs_inst_idx`]
+       m2v_revert_window_next) >>
+     impl_tac >- (conj_tac >- simp[] >> conj_tac >- simp[] >> conj_tac >> first_assum ACCEPT_TAC) >>
+     simp[]) >>
   qexistsl_tac [`stk`, `PG`, `G`, `tn`, `fn`, `i1`, `s with vs_inst_idx := SUC s.vs_inst_idx`] >>
   simp[step_prov_def, set_prov_def, DRESTRICT_UNIV, m2v_nop_taint] >>
   conj_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
@@ -3360,8 +3399,6 @@ Resume m2v_pull_step[kept_nop]:
       mp_tac (Q.SPECL [`fn`, `bb`, `s.vs_inst_idx`, `t`, `t`, `fuel`, `C'`, `i`]
         m2v_pvars_set_preserved_step) >> fs[get_instruction_def]) >>
   first_assum ACCEPT_TAC
-*)
-  cheat
 QED
 
 Triviality m2v_kept_pointer_format:
@@ -3848,7 +3885,6 @@ Proof
 QED
 
 Resume m2v_pull_step[kept_pair]:
-(* K1: parked after the pair-arm statement change. Restore and repair in K2.
   qabbrev_tac `X = ^(bnorm ``^m2v_promoted_bytes fn s stk``)` >>
   qabbrev_tac `tr = t with vs_vars := DRESTRICT t.vs_vars (COMPL (m2v_fresh_vars fn))` >>
   qabbrev_tac `ter = te with vs_vars := DRESTRICT te.vs_vars (COMPL (m2v_fresh_vars fn))` >>
@@ -3929,14 +3965,15 @@ Resume m2v_pull_step[kept_pair]:
   disj1_tac >>
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- first_assum ACCEPT_TAC >>
+  reverse conj_tac
+  >- (match_mp_tac (Q.INST [`s` |-> `s:venom_state`] m2v_revert_window_next) >>
+      conj_tac >- simp[] >> conj_tac >- simp[] >> conj_tac >> first_assum ACCEPT_TAC) >>
   mp_tac (Q.SPECL [`vs`, `C`, `D`, `C'`, `fsup`, `isup`, `stk`, `stk'`, `PG`,
                     `G`, `tn`, `tg`, `fn`, `i`, `s`, `t`, `se`, `te`]
     m2v_kept_pair_carry) >>
   impl_tac >- (fs[Abbr `ter`, Abbr `X`, Abbr `tr`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then (qspecl_then [`i1`, `step_prov PG G i se`] mp_tac) >> simp[] >> strip_tac >>
   rpt conj_tac >> first_assum ACCEPT_TAC
-*)
-  cheat
 QED
 
 Finalise m2v_pull_step
@@ -4252,7 +4289,6 @@ QED
 Theorem m2v_pull_terminator:
   ^(m2v_pull_row 2)
 Proof
-(* K1: parked after the pair-arm statement change. Restore and repair in K2.
   PURE_REWRITE_TAC [pullback_at_def] >> strip_tac >>
   map_every Q.X_GEN_TAC [`stk'`, `PG'`, `G'`, `tg`, `target`, `j`, `j1`,
                          `t`, `te`, `t1`, `fuel`] >>
@@ -4420,7 +4456,18 @@ Proof
   (conj_tac >- (conj_tac >- (qpat_assum `!v m. FLOOKUP (phis_taint te.vs_prev_bb tg xs) v = _ ==> _`
                  (fn th => qpat_assum `te.vs_prev_bb = se.vs_prev_bb`
                     (fn eq => ACCEPT_TAC (REWRITE_RULE [eq] th)))) >> first_assum ACCEPT_TAC)) >>
-  disj1_tac >> rpt conj_tac >>
+  `~(?bb a z. lookup_block s1.vs_current_bb fn.fn_blocks = SOME bb /\
+       revert_forward_pair bb a z /\ a < s1.vs_inst_idx /\ s1.vs_inst_idx <= z)` by
+    (rpt strip_tac >>
+     drule_all_then assume_tac concretizePtrCoverageStaticMemTheory.enters_block_before_revert_window >>
+     decide_tac) >>
+  disj1_tac >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  reverse conj_tac
+  >- (qpat_assum `~(?bb a z. lookup_block s1.vs_current_bb fn.fn_blocks = SOME bb /\
+          revert_forward_pair bb a z /\ a < s1.vs_inst_idx /\ s1.vs_inst_idx <= z)` mp_tac >> simp[]) >>
+  rpt conj_tac >>
   qpat_assum `!off. mload off s1 = mload off s` (fn th => rewrite_tac[th]) >>
   qpat_assum `(^(bnorm ``^m2v_promoted_bytes fn s1 stk``)) = _`
     (fn th => PURE_REWRITE_TAC[th]) >>
@@ -4458,8 +4505,6 @@ Proof
       (qspecl_then [`ao`, `pvar`, `32`] mp_tac) >>
     simp[] >> metis_tac[SUBSET_TRANS]
   ]
-*)
-  cheat
 QED
 
 (* Before the n-th reading. *)
@@ -5785,7 +5830,6 @@ QED
 Theorem m2v_pull_return:
   ^(m2v_pull_row 4)
 Proof
-(* K1: parked after the pair-arm statement change. Restore and repair in K2.
   PURE_REWRITE_TAC [pullback_at_def] >> strip_tac >>
   map_every Q.X_GEN_TAC [`tf`, `stk'`, `PG'`, `G'`, `tg`, `fn'`, `j`, `t`,
                          `ret`, `te`, `tr`, `j1`, `fuel`] >>
@@ -5840,6 +5884,20 @@ Proof
   qabbrev_tac `tr1 = tr with vs_inst_idx := SUC tf.cf_state.vs_inst_idx` >>
   qabbrev_tac `un = tn with t_var := DRESTRICT sf.cf_tvar (COMPL (set sf.cf_inst.inst_outputs))` >>
   `wf_function sf.cf_fn` by fs[EVERY_MEM] >>
+  `active_inst sf.cf_fn sf.cf_inst sf.cf_state /\ sf.cf_inst.inst_opcode = INVOKE` by
+    (qpat_assum `frame_reachable F vs C (sf::rest) PG G tn fn i s`
+       (mp_tac o MATCH_MP frame_alias_reachable_invariant) >> simp[]) >>
+  `ALL_DISTINCT (fn_labels sf.cf_fn)` by fs[wf_function_def] >>
+  drule_all_then strip_assume_tac
+    (Q.INST [`fn` |-> `sf.cf_fn`, `s` |-> `sf.cf_state`, `inst` |-> `sf.cf_inst`]
+       lowerDloadPtrRawReachableTheory.active_inst_block_lookup) >>
+  `sr.vs_current_bb = sf.cf_state.vs_current_bb` by
+    (qpat_assum `bind_outputs sf.cf_inst.inst_outputs _ _ = SOME sr`
+       (ACCEPT_TAC o MATCH_MP frameHistoryCfgTheory.return_binding_current_bb)) >>
+  `~(?b a z. lookup_block sr1.vs_current_bb sf.cf_fn.fn_blocks = SOME b /\
+      revert_forward_pair b a z /\ a < sr1.vs_inst_idx /\ sr1.vs_inst_idx <= z)` by
+    (irule m2v_revert_window_after_invoke >>
+     fs[Abbr `sr1`] >> metis_tac[]) >>
   `tr1.vs_current_bb = sr1.vs_current_bb /\ tr1.vs_inst_idx = sr1.vs_inst_idx` by
     (qpat_assum `taint_agree _ D _ _ sr1 _` (mp_tac o MATCH_MP taint_agree_frame) >>
      DISCH_THEN (fn th =>
@@ -5859,8 +5917,6 @@ Proof
       >- (simp[FLOOKUP_DRESTRICT, AllCaseEqs()] >> metis_tac[MEM]) >>
       metis_tac[MEM]) >>
   disj1_tac >> fs[Abbr `un`] >> metis_tac[]
-*)
-  cheat
 QED
 
 (* Before the n-th reading. *)
