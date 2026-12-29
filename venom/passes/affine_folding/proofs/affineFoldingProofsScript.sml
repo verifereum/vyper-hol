@@ -13,7 +13,7 @@ Ancestors
   venomFnInstsProofs instIdxIndep affineFoldingDefs execEquivProps passSimulationDefs passSimulationProps
   passSharedDefs passSharedProps stateEquivProps venomExecProps
   venomExecSemantics venomInst venomInstProps venomState
-  passTransform
+  passTransform list indexedLists
 Libs
   BasicProvers
 
@@ -112,10 +112,114 @@ End
 
 (* ===== Transform Shape Preservation ===== *)
 
-Theorem af_transform_block_label:
-  !dfg vi bb. (af_transform_block dfg vi bb).bb_label = bb.bb_label
+Triviality af_fold_visits:
+  !P fn visit.
+    (!cur b i. visit cur (b,i) =
+       cur with fn_blocks :=
+         LUPDATE ((EL b cur.fn_blocks) with bb_instructions :=
+           LUPDATE (af_transform_inst (dfg_build_function cur) (af_compute_fn_var_info fn)
+                     (EL i (EL b cur.fn_blocks).bb_instructions))
+             i (EL b cur.fn_blocks).bb_instructions) b cur.fn_blocks) /\
+    (!cur b i. P cur /\
+       b < LENGTH fn.fn_blocks /\ i < LENGTH (EL b fn.fn_blocks).bb_instructions /\
+       (cur with fn_blocks := fn.fn_blocks) = fn /\
+       MAP (\bb. (bb.bb_label, LENGTH bb.bb_instructions)) cur.fn_blocks =
+         MAP (\bb. (bb.bb_label, LENGTH bb.bb_instructions)) fn.fn_blocks /\
+       EL i (EL b cur.fn_blocks).bb_instructions = EL i (EL b fn.fn_blocks).bb_instructions ==>
+       P (visit cur (b,i))) ==>
+    !positions cur.
+      P cur /\ ALL_DISTINCT positions /\
+      (cur with fn_blocks := fn.fn_blocks) = fn /\
+      MAP (\bb. (bb.bb_label, LENGTH bb.bb_instructions)) cur.fn_blocks =
+        MAP (\bb. (bb.bb_label, LENGTH bb.bb_instructions)) fn.fn_blocks /\
+      (!b i. MEM (b,i) positions ==>
+         b < LENGTH fn.fn_blocks /\ i < LENGTH (EL b fn.fn_blocks).bb_instructions /\
+         EL i (EL b cur.fn_blocks).bb_instructions = EL i (EL b fn.fn_blocks).bb_instructions) ==>
+      P (FOLDL visit cur positions) /\
+      ((FOLDL visit cur positions) with fn_blocks := fn.fn_blocks) = fn /\
+      MAP (\bb. (bb.bb_label, LENGTH bb.bb_instructions)) (FOLDL visit cur positions).fn_blocks =
+        MAP (\bb. (bb.bb_label, LENGTH bb.bb_instructions)) fn.fn_blocks /\
+      !b i. b < LENGTH fn.fn_blocks /\ i < LENGTH (EL b fn.fn_blocks).bb_instructions /\
+        ~MEM (b,i) positions ==>
+        EL i (EL b (FOLDL visit cur positions).fn_blocks).bb_instructions =
+        EL i (EL b cur.fn_blocks).bb_instructions
 Proof
-  rw[af_transform_block_def]
+  rpt gen_tac >> strip_tac >> Induct >- simp[] >>
+  Cases >> rpt gen_tac >> strip_tac >>
+  qpat_x_assum `ALL_DISTINCT (_::_)` (strip_assume_tac o SIMP_RULE (srw_ss()) []) >>
+  rename1 `~MEM (b,i) positions` >>
+  `b < LENGTH fn.fn_blocks /\ i < LENGTH (EL b fn.fn_blocks).bb_instructions /\
+   EL i (EL b cur.fn_blocks).bb_instructions = EL i (EL b fn.fn_blocks).bb_instructions`
+    by metis_tac[MEM] >>
+  `!n. n < LENGTH fn.fn_blocks ==> n < LENGTH cur.fn_blocks` by
+    fs[LIST_EQ_REWRITE] >>
+  qabbrev_tac `next = visit cur (b,i)` >>
+  `P next` by metis_tac[Abbr `next`] >>
+  `(next with fn_blocks := fn.fn_blocks) = fn` by simp[Abbr `next`] >>
+  `MAP (\bb. (bb.bb_label, LENGTH bb.bb_instructions)) next.fn_blocks =
+   MAP (\bb. (bb.bb_label, LENGTH bb.bb_instructions)) fn.fn_blocks` by
+    (qpat_x_assum `MAP _ cur.fn_blocks = _` (SUBST1_TAC o SYM) >>
+     simp[Abbr `next`, LUPDATE_MAP] >>
+     irule LIST_EQ >> rw[EL_LUPDATE, EL_MAP]) >>
+  `!c k. c < LENGTH fn.fn_blocks /\ (c,k) <> (b,i) ==>
+     EL k (EL c next.fn_blocks).bb_instructions = EL k (EL c cur.fn_blocks).bb_instructions` by
+    (rw[Abbr `next`, EL_LUPDATE] >> rw[EL_LUPDATE]) >>
+  qpat_x_assum `!cur. _ ==> P (FOLDL _ cur _ ) /\ _` (qspec_then `next` mp_tac) >>
+  impl_tac >- (simp[] >> metis_tac[MEM]) >>
+  strip_tac >> PURE_REWRITE_TAC [FOLDL] >>
+  qpat_x_assum `Abbrev (next = _)`
+    (SUBST1_TAC o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  simp[] >> metis_tac[MEM]
+QED
+
+Theorem af_transform_function_preserves:
+  !P fn.
+    P fn /\
+    (!cur b i.
+       P cur /\
+       b < LENGTH fn.fn_blocks /\ i < LENGTH (EL b fn.fn_blocks).bb_instructions /\
+       (cur with fn_blocks := fn.fn_blocks) = fn /\
+       MAP (\bb. (bb.bb_label, LENGTH bb.bb_instructions)) cur.fn_blocks =
+         MAP (\bb. (bb.bb_label, LENGTH bb.bb_instructions)) fn.fn_blocks /\
+       EL i (EL b cur.fn_blocks).bb_instructions = EL i (EL b fn.fn_blocks).bb_instructions ==>
+       P (cur with fn_blocks :=
+          LUPDATE ((EL b cur.fn_blocks) with bb_instructions :=
+            LUPDATE (af_transform_inst (dfg_build_function cur) (af_compute_fn_var_info fn)
+                       (EL i (EL b fn.fn_blocks).bb_instructions))
+              i (EL b cur.fn_blocks).bb_instructions) b cur.fn_blocks)) ==>
+    P (af_transform_function fn)
+Proof
+  rpt gen_tac >> strip_tac >> simp[af_transform_function_def] >>
+  qmatch_goalsub_abbrev_tac `FOLDL visit fn positions` >>
+  `!bbs n. ALL_DISTINCT
+    (FLAT (MAPi (\b bb. MAPi (\i ins. (n + b,i)) bb.bb_instructions) bbs))` by
+    (Induct >> simp[combinTheory.o_DEF, arithmeticTheory.ADD_CLAUSES] >>
+     simp[GSYM arithmeticTheory.ADD_SUC, ALL_DISTINCT_APPEND, MEM_FLAT, MEM_MAPi,
+          PULL_EXISTS, MAPi_GENLIST, ALL_DISTINCT_GENLIST, combinTheory.S_DEF,
+          combinTheory.C_DEF, MEM_GENLIST] >> rpt gen_tac >>
+     first_x_assum (qspec_then `SUC n` mp_tac) >>
+     simp[MAPi_GENLIST, combinTheory.S_DEF, combinTheory.C_DEF,
+          arithmeticTheory.ADD_CLAUSES] >> decide_tac) >>
+  mp_tac (Q.SPECL [`P`, `fn`, `visit`] af_fold_visits) >>
+  impl_tac >- (simp[Abbr `visit`] >> metis_tac[]) >>
+  disch_then (qspecl_then [`positions`, `fn`] mp_tac) >>
+  qpat_x_assum `!bbs n. ALL_DISTINCT _`
+    (qspecl_then [`fn.fn_blocks`, `0`] assume_tac) >>
+  fs[Abbr `positions`, MEM_FLAT, MEM_MAPi, PULL_EXISTS]
+QED
+
+Theorem af_transform_function_labels:
+  !fn. MAP (\bb. bb.bb_label) (af_transform_function fn).fn_blocks =
+       MAP (\bb. bb.bb_label) fn.fn_blocks
+Proof
+  gen_tac >>
+  irule (BETA_RULE (Q.SPEC
+    `\cur. MAP (\bb. bb.bb_label) cur.fn_blocks = MAP (\bb. bb.bb_label) fn.fn_blocks`
+    af_transform_function_preserves)) >>
+  simp[] >> rpt strip_tac >>
+  qpat_x_assum `MAP (\bb. bb.bb_label) cur.fn_blocks = _` (SUBST1_TAC o SYM) >>
+  simp[LUPDATE_MAP, LIST_EQ_REWRITE, EL_LUPDATE, EL_MAP] >>
+  rw[]
 QED
 
 (* ===== Opcode-specific step_inst_base lemmas ===== *)
