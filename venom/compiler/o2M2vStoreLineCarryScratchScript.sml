@@ -877,6 +877,29 @@ QED
 Theorem m2v_mssa_addr_back_row[local]:
   (!i. MEM i (fn_insts fn') ==> mssa_inst_origin orig fn i) /\
   EVERY (\i. i.inst_opcode <> PHI) (fn_insts fn) /\
+  m2v_addr_at 2 fn' ao v off ==>
+  m2v_addr_at 1 fn (orig ao) (orig v) off
+Proof
+  strip_tac >> qpat_x_assum `m2v_addr_at 2 _ _ _ _` mp_tac >>
+  qid_spec_tac `off` >> qid_spec_tac `v` >>
+  ho_match_mp_tac m2v_addr_at_ind >> rpt conj_tac >> rpt strip_tac
+  >- simp[m2v_addr_at_rules]
+  >- (qpat_x_assum `!i. MEM i (fn_insts fn') ==> _` drule >>
+      simp[mssa_inst_origin_def] >> strip_tac >> gvs[EVERY_MEM] >>
+      irule (cj 2 m2v_addr_at_rules) >> metis_tac[])
+  >- (qpat_x_assum `!i. MEM i (fn_insts fn') ==> _` drule >>
+      simp[mssa_inst_origin_def] >> strip_tac >> gvs[EVERY_MEM] >> metis_tac[]) >>
+  (qpat_x_assum `!i. MEM i (fn_insts fn') ==> _` drule >>
+   simp[mssa_inst_origin_def] >> strip_tac >> gvs[sccpDefsTheory.is_sccp_foldable_def])
+  >- (irule (cj 4 m2v_addr_at_rules) >> simp[] >> metis_tac[])
+  >- (irule (cj 4 m2v_addr_at_rules) >> simp[] >> metis_tac[])
+  >- (irule (cj 5 m2v_addr_at_rules) >> simp[] >> metis_tac[]) >>
+  irule (cj 6 m2v_addr_at_rules) >> simp[] >> metis_tac[mssa_map_var_mem]
+QED
+
+Theorem m2v_mssa_addr_back_row_member[local]:
+  (!i. MEM i (fn_insts fn') ==> mssa_inst_origin orig fn i) /\
+  EVERY (\i. i.inst_opcode <> PHI) (fn_insts fn) /\
   m2v_addr_member 2 fn' ao v ==>
   m2v_addr_member 1 fn (orig ao) (orig v)
 Proof
@@ -912,9 +935,73 @@ Proof
   qexistsl_tac [`a`, `ta`] >> simp[] >>
   rename1 `st'.inst_operands = [Var v; x]` >>
   `m2v_addr_member 1 fn (orig ao') (orig v)` by
-    metis_tac[m2v_mssa_addr_back_row] >>
+    metis_tac[m2v_mssa_addr_back_row_member] >>
   `mssa_inst_origin orig fn st'` by metis_tac[] >>
   drule m2v_mssa_noncopy_origin >> simp[] >> strip_tac >> metis_tac[]
+QED
+
+Theorem m2v_mssa_origin_no_phi[local]:
+  wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\
+  first_block_no_phi fn /\ all_reachable fn /\ fn_defs_reach_uses fn /\
+  EVERY (\inst. inst.inst_opcode <> PHI) (fn_insts fn) /\
+  ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
+  make_ssa_current_fn s fn = (fn',s') ==>
+  ?orig. !inst. MEM inst (fn_insts fn') ==> mssa_inst_origin orig fn inst
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `make_ssa_input_ok fn` by metis_tac[m2v_mssa_no_phi_input] >>
+  `make_ssa_precondition fn` by
+    (fs[make_ssa_precondition_def,make_ssa_input_ok_def,
+        make_ssa_retained_phis_non_degenerate_def,EVERY_MEM] >>
+     metis_tac[mssa_mem_fn_insts]) >>
+  drule_all mssa_origin >> metis_tac[]
+QED
+
+Theorem m2v_mssa_memory_addr_at_back[local]:
+  wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\
+  first_block_no_phi fn /\ all_reachable fn /\ fn_defs_reach_uses fn /\
+  EVERY (\inst. inst.inst_opcode <> PHI) (fn_insts fn) /\
+  ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
+  make_ssa_current_fn s fn = (fn',s') ==>
+  ?orig. !out. MEM out (fn_insts fn') /\ MEM out.inst_opcode [ALLOCA;MSTORE;MLOAD;RETURN] ==>
+    ?i. MEM i (fn_insts fn) /\ i.inst_id = out.inst_id /\ i.inst_opcode = out.inst_opcode /\
+      i.inst_outputs = MAP orig out.inst_outputs /\
+      (out.inst_opcode = ALLOCA /\ out.inst_operands = [Lit (32w:bytes32)] ==>
+         i.inst_operands = [Lit 32w]) /\
+      (!ao v rest off. out.inst_operands = Var v :: rest /\ m2v_addr_at 2 fn' ao v off ==>
+         ?u rest0. i.inst_operands = Var u :: rest0 /\ LENGTH rest0 = LENGTH rest /\
+           m2v_addr_at 1 fn (orig ao) u off)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all m2v_mssa_origin_no_phi >> strip_tac >>
+  qexists_tac `orig` >> rpt gen_tac >> strip_tac >>
+  `mssa_inst_origin orig fn out` by metis_tac[] >>
+  `out.inst_opcode <> NOP /\ out.inst_opcode <> PHI /\ out.inst_opcode <> ASSIGN` by fs[] >>
+  drule_all m2v_mssa_noncopy_origin >> strip_tac >>
+  qexists_tac `src` >> simp[] >> rpt strip_tac >> fs[] >>
+  irule m2v_mssa_addr_back_row >> metis_tac[]
+QED
+
+Theorem m2v_mssa_return_literal_tail[local]:
+  wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\
+  first_block_no_phi fn /\ all_reachable fn /\ fn_defs_reach_uses fn /\
+  EVERY (\inst. inst.inst_opcode <> PHI) (fn_insts fn) /\
+  ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
+  make_ssa_current_fn s fn = (fn',s') /\
+  MEM i (fn_insts fn) /\ i.inst_opcode = RETURN /\ i.inst_operands = [op; Lit n] /\
+  MEM out (fn_insts fn') /\ out.inst_id = i.inst_id /\ out.inst_opcode = RETURN ==>
+  ?op'. out.inst_operands = [op'; Lit n]
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all m2v_mssa_origin_no_phi >> strip_tac >>
+  `mssa_inst_origin orig fn out` by metis_tac[] >>
+  `out.inst_opcode <> NOP /\ out.inst_opcode <> PHI /\ out.inst_opcode <> ASSIGN` by simp[] >>
+  drule_all m2v_mssa_noncopy_origin >> strip_tac >>
+  `fn_inst_ids_distinct fn` by fs[wf_function_def] >>
+  `src = i` by metis_tac[fn_insts_id_unique] >> gvs[] >>
+  Cases_on `out.inst_operands` >> gvs[] >>
+  rename1 `out.inst_operands = [first;second]` >>
+  Cases_on `second` >> gvs[]
 QED
 
 Theorem m2v_mssa_read_site_back[local]:
@@ -982,7 +1069,7 @@ Proof
      (EL j bb.bb_instructions).inst_operands = Var (orig v) ::
        MAP (\op. case op of Var u => Var (orig u) | _ => op) rest` by
     (drule_all m2v_mssa_read_site_back >> simp[]) >>
-  `m2v_addr_member 1 fn (orig ao') (orig v)` by metis_tac[m2v_mssa_addr_back_row] >>
+  `m2v_addr_member 1 fn (orig ao') (orig v)` by metis_tac[m2v_mssa_addr_back_row_member] >>
   `is_fn_path fn path` by metis_tac[simplifyCfgDataflowTheory.is_fn_path_edge_mono] >>
   qexistsl_tac [`bb`, `j`] >> simp[] >>
   Cases_on `p` >>
@@ -1385,6 +1472,40 @@ Proof
       `LAST path = bb.bb_label` by simp[] >>
       disj1_tac >> drule_all m2v_mssa_line_write_path >> simp[]) >>
   strip_tac >> disj2_tac >> drule_all m2v_mssa_add_forward >> simp[]
+QED
+
+Theorem m2v_return_size_line_make_ssa_carry:
+  !s fn fn' s'.
+    wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\
+    first_block_no_phi fn /\ all_reachable fn /\ fn_defs_reach_uses fn /\
+    EVERY (\inst. inst.inst_opcode <> PHI) (fn_insts fn) /\
+    ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
+    make_ssa_current_fn s fn = (fn',s') /\
+    m2v_return_size_line 1 fn ==>
+    m2v_return_size_line 2 fn'
+Proof
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all m2v_mssa_memory_addr_at_back >> strip_tac >>
+  qpat_x_assum `m2v_return_size_line 1 fn` mp_tac >>
+  REWRITE_TAC[m2v_return_size_line_def] >> strip_tac >>
+  rpt gen_tac >> strip_tac >>
+  qpat_assum `!out. MEM out _ /\ _ ==> _` (qspec_then `a` mp_tac) >>
+  impl_tac >- simp[] >>
+  disch_then (qx_choose_then `a0` (map_every assume_tac o CONJUNCTS)) >>
+  qpat_assum `!out. MEM out _ /\ _ ==> _` (qspec_then `inst` mp_tac) >>
+  impl_tac >- simp[] >>
+  disch_then (qx_choose_then `i0` (map_every assume_tac o CONJUNCTS)) >>
+  qpat_x_assum `!ao v rest off. _ ==> ?u rest0. i0.inst_operands = _ /\ _`
+    (qspecl_then [`ao`,`v`,`rest`,`0w`] mp_tac) >>
+  impl_tac >- simp[] >>
+  disch_then (qx_choosel_then [`u`,`rest0`] (map_every assume_tac o CONJUNCTS)) >>
+  qpat_assum `!a ao inst v rest. _ ==> _`
+    (qspecl_then [`a0`,`orig ao`,`i0`,`u`,`rest0`] mp_tac) >>
+  impl_tac >- simp[] >>
+  disch_then (qx_choose_then `n` (map_every assume_tac o CONJUNCTS)) >>
+  `i0.inst_operands = [Var u;Lit n]` by fs[] >>
+  mp_tac (Q.INST [`i` |-> `i0`,`out` |-> `inst`,`op` |-> `Var u`] m2v_mssa_return_literal_tail) >>
+  impl_tac >- simp[] >> strip_tac >> gvs[]
 QED
 
 Theorem m2v_ao_chain_forward[local]:
