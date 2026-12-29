@@ -38,6 +38,31 @@ val stmt_windows_tac =
     CHANGED_TAC (first_assum irule >> simp[]),
     COND_CASES_TAC, BasicProvers.TOP_CASE_TAC, pairarg_tac]);
 
+Theorem dalloca_windows_compile_stmt_targets_with_runs:
+  (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
+  (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
+  (!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
+  ((!ce lc ty s st. compile_state_ok st ==>
+     peak_region_with_extend_runs window (peak_stmt_targets ce lc) {} st
+       (SND (compile_stmt ce lc ty s st))) /\
+   (!ce lc ty ss st. compile_state_ok st ==>
+     peak_region_with_extend_runs window (peak_stmt_targets ce lc) {} st
+       (SND (compile_stmts ce lc ty ss st))))
+Proof
+  strip_tac >>
+  `!ce ty e. preserves_dalloca_windows window (compile_expr ce ty e)` by
+    (simp[dalloca_windows_result_state] >>
+     mp_tac dalloca_windows_compile_expr_all_mutual >> simp[]) >>
+  mp_tac (Q.INST [
+    `policy` |-> `\ce. T`,
+    `r1` |-> `\x. F`,
+    `r2` |-> `\x. F`] runtimePeakMemoryStmtTheory.peak_compile_stmt_policy_mutual_with_runs) >>
+  simp[supported_stmt_exists_false, supported_exists_false] >>
+  disch_then irule >> rpt strip_tac >>
+  Cases_on `compile_expr ce ety e a` >> simp[] >>
+  metis_tac[peak_compile_expr_from_windows_with_runs]
+QED
+
 Theorem dalloca_windows_compile_stmt_targets_all:
   (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
   (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
@@ -49,18 +74,8 @@ Theorem dalloca_windows_compile_stmt_targets_all:
      peak_target_region_step window (peak_stmt_targets ce lc) {} st
        (SND (compile_stmts ce lc ty ss st))))
 Proof
-  strip_tac >>
-  `!ce ty e. preserves_dalloca_windows window (compile_expr ce ty e)` by
-    (simp[dalloca_windows_result_state] >>
-     mp_tac dalloca_windows_compile_expr_all_mutual >> simp[]) >>
-  mp_tac (Q.INST [
-    `policy` |-> `\ce. T`,
-    `r1` |-> `\x. F`,
-    `r2` |-> `\x. F`] runtimePeakMemoryStmtTheory.peak_compile_stmt_policy_mutual) >>
-  simp[supported_stmt_exists_false, supported_exists_false] >>
-  disch_then irule >> rpt strip_tac >>
-  Cases_on `compile_expr ce ety e a` >> simp[] >>
-  metis_tac[peak_compile_expr_from_windows]
+  strip_tac >> drule_all dalloca_windows_compile_stmt_targets_with_runs >>
+  simp_tac bool_ss [] >> metis_tac[]
 QED
 
 Theorem dalloca_windows_compile_stmts_all:

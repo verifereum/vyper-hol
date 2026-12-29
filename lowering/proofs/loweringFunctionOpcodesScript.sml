@@ -225,6 +225,24 @@ Proof
   rpt (pairarg_tac >> simp[]) >> strip_tac >> gvs[]
 QED
 
+Theorem register_constructor_args_struct_fields:
+  !args cenv off sz st.
+    (FST (compile_register_constructor_args cenv args off sz st)).ce_struct_fields =
+    cenv.ce_struct_fields
+Proof
+  Induct >- simp[compile_register_constructor_args_def, comp_return_def] >>
+  PairCases >> rpt gen_tac >>
+  Cases_on `FLOOKUP cenv.ce_vars h0` >>
+  simp[Once compile_register_constructor_args_def] >>
+  qmatch_goalsub_rename_tac `var_location_memory_size loc` >>
+  Cases_on `var_location_memory_size loc` >> simp[] >>
+  simp[comp_bind_def, comp_return_def, comp_ignore_bind_def] >>
+  rpt (pairarg_tac >> gvs[]) >>
+  qpat_x_assum `compile_register_abi_arg _ _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
+  simp[compile_register_abi_arg_def, comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
+  rpt (pairarg_tac >> simp[]) >> strip_tac >> gvs[]
+QED
+
 Theorem every_state_insts_constructor_args_bind[local]:
   (!st. EVERY P (state_inst_suffix prefix_len st) ==>
     EVERY P (state_inst_suffix prefix_len
