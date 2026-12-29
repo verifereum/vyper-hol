@@ -2336,13 +2336,6 @@ Proof
   simp[boundary_state_entry, state_equiv_refl]
 QED
 
-Triviality stretch_af_get_inst:
-  get_instruction (af_transform_block dfg vi bb) n =
-  OPTION_MAP (af_transform_inst dfg vi) (get_instruction bb n)
-Proof
-  simp[af_transform_block_def, get_instruction_def, EL_MAP] >> rw[]
-QED
-
 Triviality stretch_af_special_inst:
   (is_terminator i.inst_opcode \/ MEM i.inst_opcode [GAS; INVOKE; MEMTOP] \/
    MEM (af_transform_inst dfg vi i).inst_opcode [GAS; INVOKE; MEMTOP]) ==>
@@ -2353,24 +2346,30 @@ Proof
   drule af_rewrite_inst_cases >> strip_tac >> gvs[is_terminator_def]
 QED
 
-Triviality stretch_af_step:
+Theorem stretch_af_step[local]:
   wf_function f /\ wf_ssa f /\ fn_inst_wf f /\
   lookup_block u.vs_current_bb f.fn_blocks = SOME bb /\
   boundary_state f
     (\x s. !vi. ALOOKUP (af_compute_fn_var_info f) x = SOME vi ==> vi_sound vi x s) u /\
   get_instruction bb u.vs_inst_idx = SOME i /\
-  j = af_transform_inst (dfg_build_function f) (af_compute_fn_var_info f) i ==>
+  j = af_transform_inst dfg (af_compute_fn_var_info f) i /\
+  (!v. i.inst_opcode <> PHI /\ MEM (Var v) j.inst_operands ==> def_available_at f bb (SOME i) v) ==>
     (!k. step_inst k X j u = step_inst k X i u) /\
     (is_terminator j.inst_opcode <=> is_terminator i.inst_opcode) /\
     ((is_terminator i.inst_opcode \/ MEM i.inst_opcode [GAS; INVOKE; MEMTOP] \/
       MEM j.inst_opcode [GAS; INVOKE; MEMTOP]) ==> j = i)
 Proof
-  strip_tac >> gvs[] >> rpt conj_tac
-  >- (simp[af_transform_inst_def] >>
-      Cases_on `af_rewrite_inst (dfg_build_function f) (af_compute_fn_var_info f) i` >>
-      simp[] >> metis_tac[af_rewrite_step_at_boundary])
-  >- simp[affineFoldingProofsTheory.af_transform_inst_terminator] >>
-  strip_tac >> irule stretch_af_special_inst >> simp[]
+  strip_tac >> Cases_on `j = i` >- simp[] >>
+  `af_rewrite_inst dfg (af_compute_fn_var_info f) i = SOME j` by
+    (qpat_x_assum `j = af_transform_inst _ _ i` mp_tac >>
+     simp[af_transform_inst_def] >> rpt IF_CASES_TAC >> fs[] >>
+     Cases_on `af_rewrite_inst dfg (af_compute_fn_var_info f) i` >> fs[]) >>
+  `i.inst_opcode <> PHI` by (drule af_rewrite_inst_cases >> strip_tac >> simp[]) >>
+  rpt conj_tac
+  >- (gen_tac >> match_mp_tac (Q.INST [`fn` |-> `f`, `bb` |-> `bb`, `dfg` |-> `dfg`]
+         af_rewrite_step_at_boundary) >> asm_rewrite_tac[] >> metis_tac[])
+  >- metis_tac[affineFoldingProofsTheory.af_transform_inst_terminator] >>
+  metis_tac[stretch_af_special_inst]
 QED
 
 Triviality stretch_af_gas_kept:
@@ -2382,37 +2381,85 @@ Proof
   strip_tac >>
   qabbrev_tac `Q = \x s. !vi. ALOOKUP (af_compute_fn_var_info f) x = SOME vi ==>
                              vi_sound vi x s` >>
-  qabbrev_tac `bt = af_transform_block (dfg_build_function f) (af_compute_fn_var_info f)` >>
   `fn_local_fact f Q` by simp[Abbr `Q`, af_local_fact] >>
-  `!lbl. lookup_block lbl (af_transform_function f).fn_blocks =
-    OPTION_MAP bt (lookup_block lbl f.fn_blocks)` by
-    simp[Abbr `bt`, af_transform_function_def, lookup_block_map, af_transform_block_label] >>
-  qexists_tac `\bb tb u v. u = v /\ tb = bt bb /\
-    lookup_block u.vs_current_bb f.fn_blocks = SOME bb /\ boundary_state f Q u` >>
-  simp[gas_kept_def, af_transform_function_def, GSYM markerTheory.Abbrev_def] >>
+  `wf_function (af_transform_function f)` by metis_tac[af_preserves_wf_function] >>
+  `(af_transform_function f).fn_name = f.fn_name` by
+    (qspec_then `f` strip_assume_tac af_transform_position >>
+     qpat_assum `_ with fn_blocks := _ = f` (mp_tac o Q.AP_TERM `\f. f.fn_name`) >> simp[]) >>
+  `!l bb. lookup_block l f.fn_blocks = SOME bb ==>
+      ?tb. lookup_block l (af_transform_function f).fn_blocks = SOME tb /\
+           LIST_REL (\i j. ?dfg vi. j = af_transform_inst dfg vi i)
+                    bb.bb_instructions tb.bb_instructions` by
+    (rpt strip_tac >>
+     mp_tac (Q.SPECL [`f.fn_blocks`, `(af_transform_function f).fn_blocks`,
+       `\b t. t.bb_label = b.bb_label /\
+              LIST_REL (af_inst_image f) b.bb_instructions t.bb_instructions`, `l`]
+       lookup_block_LIST_REL) >>
+     simp[af_transform_blocks] >> strip_tac >>
+     rename1 `lookup_block l (af_transform_function f).fn_blocks = SOME tb` >>
+     qexists_tac `tb` >> fs[LIST_REL_EL_EQN] >> metis_tac[]) >>
+  `!bb tb u i. lookup_block u.vs_current_bb f.fn_blocks = SOME bb /\
+       lookup_block u.vs_current_bb (af_transform_function f).fn_blocks = SOME tb /\
+       get_instruction bb u.vs_inst_idx = SOME i ==>
+       ?j dfg. get_instruction tb u.vs_inst_idx = SOME j /\
+          j = af_transform_inst dfg (af_compute_fn_var_info f) i /\
+          (!v. i.inst_opcode <> PHI /\ MEM (Var v) j.inst_operands ==>
+               def_available_at f bb (SOME i) v)` by
+    (rpt strip_tac >>
+     `?b. b < LENGTH f.fn_blocks /\ EL b f.fn_blocks = bb` by
+       metis_tac[lookup_block_MEM, MEM_EL] >>
+     qspec_then `f` (strip_assume_tac o REWRITE_RULE [LIST_REL_EL_EQN]) af_transform_blocks >>
+     qpat_x_assum `!n. n < LENGTH f.fn_blocks ==> _`
+       (drule_then (strip_assume_tac o BETA_RULE)) >>
+     `EL b (af_transform_function f).fn_blocks = tb` by
+       (match_mp_tac (Q.SPECL [`af_transform_function f`,
+          `EL b (af_transform_function f).fn_blocks`, `tb`] same_label_same_block) >>
+        simp[EL_MEM] >> metis_tac[lookup_block_MEM, lookup_block_label]) >>
+     fs[get_instruction_def, AllCaseEqs()] >>
+     `u.vs_inst_idx < LENGTH tb.bb_instructions` by metis_tac[] >>
+     `af_inst_image f i (EL u.vs_inst_idx tb.bb_instructions)` by metis_tac[] >>
+     pop_assum strip_assume_tac >>
+     qexists_tac `dfg_build_function cur` >>
+     simp[] >> rpt strip_tac >>
+     qspecl_then [`f`, `b`, `u.vs_inst_idx`, `v`] mp_tac
+       affineFoldingWfSsaTheory.af_transform_operands_available >> simp[]) >>
+  qexists_tac `\bb tb u v. u = v /\
+    lookup_block u.vs_current_bb f.fn_blocks = SOME bb /\
+    lookup_block u.vs_current_bb (af_transform_function f).fn_blocks = SOME tb /\
+    boundary_state f Q u` >>
+  simp[gas_kept_def, GSYM markerTheory.Abbrev_def] >>
   rpt conj_tac
   >- (rpt strip_tac >> gvs[] >>
-      simp[Abbr `bt`, af_transform_block_def, eval_phis_af_transform_inst,
-           phi_prefix_length_af_transform_inst] >>
-      conj_tac >- metis_tac[eval_phis_preserves_current_bb] >>
-      drule_all_then ACCEPT_TAC boundary_state_phis) >>
+      rename1 `eval_phis u bb.bb_instructions = OK p` >>
+      qpat_assum `!l bb. _ ==> ?tb. _` (drule_then strip_assume_tac) >>
+      drule_then (qspec_then `u` assume_tac) eval_phis_af_transform_slots >>
+      drule_then assume_tac phi_prefix_length_af_transform_slots >>
+      qexistsl_tac [`tb`, `p`] >>
+      simp[] >>
+      `p.vs_current_bb = u.vs_current_bb` by metis_tac[eval_phis_preserves_current_bb] >>
+      simp[] >> drule_all_then ACCEPT_TAC boundary_state_phis) >>
   rpt gen_tac
-  >- (simp[quiet_step_def] >> rpt strip_tac >> gvs[] >>
+  >- (simp[quiet_step_def] >> rpt gen_tac >> disch_then strip_assume_tac >> gvs[] >>
       rename1 `get_instruction bb u.vs_inst_idx = SOME i` >>
+      qpat_assum `!bb tb u i. _ ==> ?dfg. _` (drule_all_then strip_assume_tac) >>
+      rename1 `get_instruction tb _ = SOME (af_transform_inst dfg _ i)` >>
+      qabbrev_tac `j = af_transform_inst dfg (af_compute_fn_var_info f) i` >>
       drule_all stretch_boundary_visit >> strip_tac >>
-      qabbrev_tac `j = af_transform_inst (dfg_build_function f) (af_compute_fn_var_info f) i` >>
+      `w.vs_current_bb = u.vs_current_bb` by metis_tac[step_preserves_control_flow] >>
       mp_tac (Q.INST [`f` |-> `f`, `u` |-> `u`, `bb` |-> `bb`, `i` |-> `i`,
-                       `X` |-> `X`, `j` |-> `j`] stretch_af_step) >>
-      impl_tac >- fs[Abbr `Q`, Abbr `j`] >>
-      strip_tac >> irule RTC_SINGLE >>
-      simp[quiet_step_def, Abbr `bt`, stretch_af_get_inst, GSYM markerTheory.Abbrev_def] >>
-      qexistsl_tac [`k`, `w`] >> fs[] >> metis_tac[]) >>
+                       `X` |-> `X`, `j` |-> `j`, `dfg` |-> `dfg`] stretch_af_step) >>
+      impl_tac >- fs[Abbr `Q`] >>
+      strip_tac >> simp[] >> irule RTC_SINGLE >>
+      simp[quiet_step_def, Abbr `j`] >>
+      qexistsl_tac [`k`, `w`] >> simp[] >> metis_tac[MEM]) >>
   strip_tac >> gvs[] >>
   rename1 `get_instruction bb u.vs_inst_idx = SOME i` >>
-  `af_transform_inst (dfg_build_function f) (af_compute_fn_var_info f) i = i` by
-    (irule stretch_af_special_inst >> simp[]) >>
+  qpat_assum `!bb tb u i. _ ==> ?dfg. _` (drule_all_then strip_assume_tac) >>
+  rename1 `get_instruction tb _ = SOME (af_transform_inst dfg _ i)` >>
+  `af_transform_inst dfg (af_compute_fn_var_info f) i = i` by
+    metis_tac[stretch_af_special_inst, MEM] >>
   qexistsl_tac [`u`, `i`] >>
-  simp[RTC_REFL, Abbr `bt`, stretch_af_get_inst] >>
+  simp[RTC_REFL] >>
   gen_tac >> Cases_on `step_inst k X i u` >> simp[] >>
   rename1 `step_inst k X i u = OK w` >>
   `~is_terminator GAS /\ ~is_terminator INVOKE` by simp[is_terminator_def] >>
@@ -2426,7 +2473,8 @@ Proof
          Cases_on `vi` >> gvs[vi_sound_def, GSYM lookup_var_def]) >>
       strip_tac >> drule_all_then ACCEPT_TAC stretch_boundary_exit) >>
   `~is_terminator i.inst_opcode` by simp[] >>
-  drule_all_then ACCEPT_TAC stretch_boundary_visit
+  `w.vs_current_bb = u.vs_current_bb` by metis_tac[step_preserves_control_flow] >>
+  simp[] >> drule_all_then (ACCEPT_TAC o CONJUNCT2) stretch_boundary_visit
 QED
 
 Triviality stretch_af_entry_scope:
@@ -2436,18 +2484,14 @@ Triviality stretch_af_entry_scope:
   EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts (af_transform_function f))
 Proof
   strip_tac >> conj_tac
-  >- (simp[af_transform_function_def, GSYM function_map_transform_def] >>
-      irule fmt_preserves_entry_label >> simp[af_transform_block_label]) >>
+  >- (qspec_then `f` mp_tac af_transform_function_labels >>
+      Cases_on `f.fn_blocks` >> Cases_on `(af_transform_function f).fn_blocks` >>
+      simp[fn_entry_label_def, entry_block_def]) >>
   `!j. MEM j (fn_insts (af_transform_function f)) /\ MEM j.inst_opcode [INVOKE; MEMTOP] ==>
        MEM j (fn_insts f)` by
-    (simp[fn_insts_def, MEM_fn_insts_blocks_iff, af_transform_function_def,
-          af_transform_block_def, MEM_MAP] >>
-     gen_tac >> DISCH_THEN (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
-     gvs[MEM_MAP] >>
-     rename1 `MEM i bb.bb_instructions` >>
-     `af_transform_inst (dfg_build_function f) (af_compute_fn_var_info f) i = i` by
-       (irule stretch_af_special_inst >> simp[]) >>
-     metis_tac[]) >>
+    (rpt strip_tac >> qspec_then `f` assume_tac af_transform_fn_insts >>
+     drule_all_then strip_assume_tac (BETA_RULE LIST_REL_MEM_IMP_R) >>
+     metis_tac[stretch_af_special_inst, MEM]) >>
   fs[fn_calls_within_def, EVERY_MEM, inst_calls_within_def] >> metis_tac[]
 QED
 
