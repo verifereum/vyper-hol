@@ -1740,7 +1740,7 @@ Proof
        compile_copy_memory_dynamic_shape_mode]
 QED
 
-Theorem compile_store_bytestring_shape_mode[local]:
+Theorem compile_store_bytestring_shape_mode:
   !internal src dst.
     shape_mode_step static internal compiler_label
       (\st. plain_operand st src /\ plain_operand st dst)
@@ -15253,7 +15253,7 @@ Resume compile_selector_case_shape_mode[blocks]:
 QED
 Finalise compile_selector_case_shape_mode[local]
 
-Theorem compile_selector_case_plain_shape_mode[local]:
+Theorem compile_selector_case_plain_shape_mode:
   !method_id sel lbl matched.
   jump_label_ok lbl /\ ~label_sfx "next" lbl /\
   shape_mode_step static F jump_label_ok (\st. T) matched (\u st. T) ==>
@@ -17477,7 +17477,7 @@ Proof
        kwarg_vars_shape_mode_static]
 QED
 
-Theorem external_jobs_shape_stable_mode[local]:
+Theorem external_jobs_shape_stable_mode:
   !jobs. shape_mode_stable static (\st. EVERY ((external_job_shape_mode_ok static) st) jobs)
 Proof
   rw[shape_mode_stable_def, EVERY_MEM] >>
