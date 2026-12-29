@@ -1428,7 +1428,86 @@ Theorem scfg_run_visit_sim_stage:
       (frame_visits [] (trace_function fuel C f s))
       (frame_visits [] (trace_function fuel' C' f' s))
 Proof
-  cheat
+  strip_tac >> gen_tac >>
+  `f' = simplify_cfg_fn f` by metis_tac[scfg_stage_lookup_source, optionTheory.SOME_11] >>
+  qpat_x_assum `f' = simplify_cfg_fn f` SUBST_ALL_TAC >>
+  `MEM f C.ctx_functions /\ MEM (simplify_cfg_fn f) C'.ctx_functions` by metis_tac[lookup_function_MEM] >>
+  `o1_ctx_shape_at ShapeO2 C'` by metis_tac[scfg_stage_ctx_shape] >>
+  `o1_fn_shape_at ShapeO2 C f /\ o1_fn_shape_at ShapeO2 C' (simplify_cfg_fn f)` by
+    fs[o1_ctx_shape_at_def, EVERY_MEM] >>
+  `(simplify_cfg_fn f).fn_name = f.fn_name` by
+    metis_tac[simplifyCfgLabelPropsTheory.simplify_cfg_fn_metadata, fn_identity_metadata_eq_def] >>
+  `fn_entry_state (simplify_cfg_fn f) s` by fs[fn_entry_state_def, o1_fn_shape_at_def, fn_shape_ok_at_def] >>
+  mp_tac (Q.INST [`g` |-> `(simplify_cfg_fn f)`] scfg_callee_change_visits) >>
+  asm_rewrite_tac[] >> disch_then (qspec_then `fuel'` (qx_choose_then `fuel1` assume_tac)) >>
+  mp_tac (Q.INST [`f'` |-> `simplify_cfg_fn f`] scfg_stage_visit_map) >>
+  asm_rewrite_tac[] >> disch_then (qspec_then `fuel1` strip_assume_tac) >>
+  qexistsl [`fuel`,`St`,`m`] >>
+  mp_tac (Q.INST [`f'` |-> `simplify_cfg_fn f`] scfg_own_sim_frame_lift) >>
+  asm_rewrite_tac[] >> impl_tac
+  >- (qabbrev_tac `us = frame_visits [] (trace_function fuel C f s)` >>
+      qabbrev_tac `xs = frame_visits [] (trace_function fuel' C' (simplify_cfg_fn f) s)` >>
+      conj_tac
+      >- (rpt strip_tac >>
+          `0 < LENGTH xs` by fs[visit_frame_def] >>
+          `m 0 < LENGTH us` by metis_tac[scfg_dyn_visit_sim_target_prefix, dyn_visit_sim_def] >>
+          `0 < LENGTH us` by decide_tac >>
+          `?e. EL 0 xs = (e,(simplify_cfg_fn f),i0',s0')` by metis_tac[visit_frame_at_index] >>
+          `s0' = s` by
+            (`xs <> []` by (strip_tac >> fs[]) >>
+             fs[Abbr `xs`, o1_fn_shape_at_def] >>
+             drule_all trace_no_phi_first_visit >> strip_tac >>
+             gvs[fn_entry_state_def, venom_state_component_equality]) >>
+          drule scfg_visit_frame_zero_history >> strip_tac >>
+          mp_tac scfg_stage_hist >> asm_rewrite_tac[] >>
+          disch_then (drule_then (mp_tac o SIMP_RULE bool_ss [])) >> strip_tac >>
+          qpat_x_assum `scfg_stage_activation _ _ _ _ _ _ _ _ _ _ _ _`
+            (strip_assume_tac o REWRITE_RULE [scfg_stage_activation_def]) >>
+          `f' = f` by
+            (`f'.fn_name = f.fn_name` by
+               metis_tac[simplifyCfgLabelPropsTheory.simplify_cfg_fn_metadata, fn_identity_metadata_eq_def] >>
+             `MEM f' C.ctx_functions` by
+               metis_tac[frame_history_erasure, ptrSafeRunTheory.frame_reachable_functions_member] >>
+             `ALL_DISTINCT (MAP (\f. f.fn_name) C.ctx_functions)` by
+               fs[o1_ctx_shape_at_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def] >>
+             metis_tac[lookup_function_self, optionTheory.SOME_11]) >>
+          qpat_x_assum `f' = f` SUBST_ALL_TAC >>
+          `i0'' = i0' /\ s0 = s` by fs[] >>
+          `tn0' = tn0` by
+            (qpat_x_assum `!L. _ ==> own_visit_ghosts _ _ _ _ L _ _ _` (qspec_then `xs` mp_tac) >>
+             Cases_on `xs` >> fs[] >> once_rewrite_tac[own_visit_ghosts_cases] >>
+             simp_tac (srw_ss()) [] >> disch_then (ACCEPT_TAC o SYM)) >>
+          `EL 0 us = (([],1,i0.inst_id),f,i0,s)` by
+            (`us <> []` by (strip_tac >> fs[]) >>
+             fs[Abbr `us`, o1_fn_shape_at_def] >>
+             drule_all trace_no_phi_first_visit >> strip_tac >>
+             `s with <|vs_current_bb := lbl; vs_inst_idx := 0|> = s` by
+               fs[fn_entry_state_def, venom_state_component_equality] >>
+             `i = i0` by metis_tac[scfg_history_active_unique,
+                frameHistoryDefinitionsTheory.frame_history_active,
+                dftContractGasTheory.o1_ctx_shape_wf_functions_at] >>
+             gvs[fn_entry_state_def, venom_state_component_equality]) >>
+          qexistsl [`stk`,`i0`,`s`] >> simp[visit_frame_def] >>
+          qexistsl [`hs'`,`[(i0,s)]`] >> Cases_on `us` >> fs[]) >>
+      rpt strip_tac >>
+      qpat_x_assum `visit_frame vs C' stk' PG' G' tn' (simplify_cfg_fn f) i' s' k xs`
+        (strip_assume_tac o REWRITE_RULE [visit_frame_def]) >>
+      mp_tac scfg_stage_hist >> asm_rewrite_tac[] >>
+      disch_then (drule_then (mp_tac o SIMP_RULE bool_ss [])) >> strip_tac >>
+      qpat_x_assum `scfg_stage_activation _ _ _ _ _ _ _ _ _ _ _ _`
+        (strip_assume_tac o REWRITE_RULE [scfg_stage_activation_def]) >>
+      qpat_x_assum `simplify_cfg_fn f = simplify_cfg_fn f'` kall_tac >>
+      `LENGTH h = SUC k` by fs[LIST_REL_EL_EQN, LENGTH_TAKE] >>
+      rename1 `frame_history vs C' stk' PG' FEMPTY tn0 (simplify_cfg_fn f) i0' u0 hs [(i0',u0)]` >>
+      qexistsl [`tn0`,`i0'`,`u0`] >> simp[visit_frame_def] >> conj_tac
+      >- (qexistsl [`hs`,`[(i0',u0)]`] >> simp[] >>
+          `?e. EL 0 xs = (e,simplify_cfg_fn f,i0',u0)` by
+            (qpat_x_assum `LIST_REL _ _ _` (mp_tac o REWRITE_RULE [LIST_REL_EL_EQN]) >>
+             simp[EL_TAKE] >> strip_tac >> first_x_assum (qspec_then `0` mp_tac) >> simp[] >>
+             Cases_on `h` >> Cases_on `EL 0 xs` >> rename1 `EL 0 xs = (tag,p)` >> PairCases_on `p` >> gvs[]) >>
+          Cases_on `xs` >> fs[]) >>
+      qpat_x_assum `!L. _ ==> own_visit_ghosts _ _ _ _ L _ _ _` (qspec_then `xs` mp_tac) >>
+      simp[]) >> simp[]
 QED
 
 (* A target frame's source frame: matched, or the partner of a repaired
