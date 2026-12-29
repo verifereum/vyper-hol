@@ -2590,8 +2590,6 @@ QED
 Overload af_boundary[local] = ``\f. boundary_state f
   (\v s. !vi. ALOOKUP (af_compute_fn_var_info f) v = SOME vi ==> vi_sound vi v s)``
 
-Overload af_inst[local] = ``\f. af_transform_inst (dfg_build_function f) (af_compute_fn_var_info f)``
-
 Triviality af_decode_seed:
   wf_function f /\ wf_ssa f /\ fn_inst_wf f /\ af_boundary f s /\
   lookup_block s.vs_current_bb f.fn_blocks = SOME b /\
@@ -3013,8 +3011,9 @@ Theorem af_function_visits_align:
 Proof
   strip_tac >>
   `fn_entry_label (af_transform_function f) = fn_entry_label f` by
-    simp[af_transform_function_def,GSYM passTransformTheory.function_map_transform_def,
-         passSimulationPropsTheory.fmt_preserves_entry_label,af_transform_block_label] >>
+    (mp_tac (Q.SPEC `f` af_transform_function_labels) >>
+     Cases_on `(af_transform_function f).fn_blocks` >> Cases_on `f.fn_blocks` >>
+     simp[fn_entry_label_def, entry_block_def]) >>
   `fn_entry_label f = SOME s.vs_current_bb` by fs[fn_entry_state_def] >>
   `s with <| vs_current_bb := s.vs_current_bb; vs_inst_idx := 0 |> = s` by
     fs[fn_entry_state_def,venom_state_component_equality] >>
@@ -3033,10 +3032,11 @@ Proof
   `LIST_REL (af_aligned_visit f) vs ws` by metis_tac[af_function_visits_align] >>
   pop_assum (strip_assume_tac o REWRITE_RULE [LIST_REL_EL_EQN]) >>
   conj_tac >- simp[] >>
-  `!k. k < LENGTH vs ==> ?e i u bb.
-      EL k vs = (e,f,i,u) /\ EL k ws = (e,af_transform_function f,af_inst f i,u) /\
+  `!k. k < LENGTH vs ==> ?e i j u bb.
+      EL k vs = (e,f,i,u) /\ EL k ws = (e,af_transform_function f,j,u) /\
       lookup_block u.vs_current_bb f.fn_blocks = SOME bb /\
-      get_instruction bb u.vs_inst_idx = SOME i` by
+      get_instruction bb u.vs_inst_idx = SOME i /\
+      get_instruction (af_block f bb) u.vs_inst_idx = SOME j` by
     (rpt strip_tac >> first_x_assum drule >>
      qabbrev_tac `v = EL k vs` >> qabbrev_tac `w = EL k ws` >>
      PairCases_on `v` >> PairCases_on `w` >> simp[markerTheory.Abbrev_def] >> metis_tac[]) >>
@@ -3044,78 +3044,124 @@ Proof
                            FOLDL visit_step empty_roots (TAKE k vs)` by
     (Induct >- simp[] >> strip_tac >>
      `k < LENGTH vs /\ k < LENGTH ws` by decide_tac >>
-     qpat_assum `!k. k < LENGTH vs ==> ?e i u bb. _` (qspec_then `k` mp_tac) >> simp_tac bool_ss [] >>
+     qpat_assum `!k. k < LENGTH vs ==> ?e i j u bb. _` (qspec_then `k` mp_tac) >> simp_tac bool_ss [] >>
      impl_tac >- first_assum ACCEPT_TAC >> strip_tac >>
      `TAKE (SUC k) vs = TAKE k vs ++ [EL k vs] /\
       TAKE (SUC k) ws = TAKE k ws ++ [EL k ws]` by metis_tac[TAKE_SUC,TAKE1_DROP] >>
      qpat_x_assum `vs = frame_visits _ _` (fn src =>
        qpat_x_assum `ws = frame_visits _ _` kall_tac >>
-       simp[FOLDL_APPEND,visit_step_def,af_visit_roots,GSYM roots_at_def] >>
+       simp[FOLDL_APPEND,visit_step_def] >>
        assume_tac src) >>
+     SUBST1_TAC (Q.INST [`G` |-> `FOLDL visit_step empty_roots (TAKE k vs)`,
+       `e` |-> `e`, `s` |-> `u`, `i` |-> `i`, `j` |-> `j`] af_visit_roots) >>
      qpat_assum `EL k vs = _` (fn th => PURE_REWRITE_TAC [GSYM th,GSYM roots_at_def]) >>
      match_mp_tac (Q.INST [`X` |-> `X`,`fuel` |-> `fuel`,`s0` |-> `s`,`s` |-> `u`] af_gen_step_at_visit) >>
      metis_tac[]) >>
   rpt strip_tac >> qpat_assum `!k. k < LENGTH vs ==> _` drule >> strip_tac >>
   qpat_x_assum `vs = frame_visits _ _` kall_tac >> qpat_x_assum `ws = frame_visits _ _` kall_tac >>
-  simp[roots_at_def,af_visit_roots]
+  simp[roots_at_def] >>
+  MATCH_ACCEPT_TAC (Q.INST [`i` |-> `i`, `j` |-> `j`] af_visit_roots)
 QED
 
 Triviality af_step_back:
-  step_back_assign i a = SOME b ==> step_back_assign (af_inst f i) a = SOME b
+  step_back_assign i a = SOME b ==>
+  step_back_assign (af_transform_inst dfg info i) a = SOME b
 Proof
-  Cases_on `af_inst f i = i` >> simp[] >>
-  `i.inst_opcode <> ASSIGN` by (CCONTR_TAC >> gvs[af_transform_inst_def]) >>
-  Cases_on `a` >> simp[step_back_assign_def,af_transform_inst_outputs] >> rw[]
+  Cases_on `a` >> simp[step_back_assign_def, af_transform_inst_outputs] >>
+  rw[] >> gvs[AllCaseEqs(), af_decode_inst_shape]
 QED
 
 Triviality af_same_after_assigns:
-  !xs a b. same_after_assigns xs a b ==> same_after_assigns (MAP (af_inst f) xs) a b
+  !xs ys a b.
+    LIST_REL (\i i1. ?dfg info. i1 = af_transform_inst dfg info i) xs ys /\
+    same_after_assigns xs a b ==>
+    same_after_assigns ys a b
 Proof
-  Induct >> simp[same_after_assigns_def] >> rpt gen_tac >> Cases_on `a = b` >>
-  Cases_on `step_back_assign h a` >> Cases_on `step_back_assign h b` >>
-  simp[] >> strip_tac >> imp_res_tac af_step_back >> simp[]
+  `!xs ys. LIST_REL (\i i1. ?dfg info. i1 = af_transform_inst dfg info i) xs ys ==>
+    !a b. same_after_assigns xs a b ==> same_after_assigns ys a b`
+    suffices_by metis_tac[] >>
+  ho_match_mp_tac LIST_REL_ind >> simp[same_after_assigns_def] >>
+  rpt strip_tac >> gvs[] >>
+  Cases_on `a = b` >> fs[] >>
+  Cases_on `step_back_assign i a` >> Cases_on `step_back_assign i b` >>
+  gvs[] >> imp_res_tac af_step_back >> fs[]
 QED
 
 Triviality af_revert_forward_pair:
-  revert_forward_pair bb i j ==> revert_forward_pair (af_block f bb) i j
+  LIST_REL (\i i1. ?dfg info. i1 = af_transform_inst dfg info i)
+    bb.bb_instructions bb1.bb_instructions /\
+  revert_forward_pair bb i j ==>
+  revert_forward_pair bb1 i j
 Proof
-  strip_tac >> drule lowerDloadConfiguredOriginsTheory.revert_forward_pair_split >> strip_tac >>
-  `MAP (af_inst f) mid = mid` by
-    (simp[LIST_EQ_REWRITE,EL_MAP] >> fs[EVERY_EL] >> rpt strip_tac >> simp[af_transform_inst_def]) >>
-  `af_inst f a = a /\ af_inst f b = b` by simp[af_decode_inst_shape] >>
-  asm_rewrite_tac[] >>
-  mp_tac (Q.INST [`pre` |-> `MAP (af_inst f) pre`,`post` |-> `MAP (af_inst f) post`,
-     `bb` |-> `af_block f bb`] lowerDloadConfiguredOriginsTheory.revert_forward_pair_segment) >>
-  simp[af_transform_block_def,GSYM MAP_REVERSE,af_same_after_assigns] >> metis_tac[af_same_after_assigns]
+  strip_tac >>
+  drule_then strip_assume_tac lowerDloadConfiguredOriginsTheory.revert_forward_pair_split >>
+  qpat_x_assum `LIST_REL _ bb.bb_instructions _` mp_tac >>
+  asm_rewrite_tac[] >> simp[LIST_REL_SPLIT1, LIST_REL_CONS1] >> strip_tac >>
+  rename1 `LIST_REL _ pre pre'` >>
+  rename1 `LIST_REL _ mid mid'` >>
+  rename1 `LIST_REL _ post post'` >>
+  `mid' = mid` by
+    (fs[LIST_REL_EL_EQN, EVERY_EL] >> simp[LIST_EQ_REWRITE] >>
+     rpt strip_tac >>
+     qpat_assum `!n. n < LENGTH mid ==> ?dfg info. _` (qspec_then `x` mp_tac) >>
+     impl_tac >- decide_tac >> strip_tac >>
+     `(EL x mid).inst_opcode = ASSIGN` by metis_tac[] >>
+     simp[af_decode_inst_shape]) >>
+  `af_transform_inst dfg info a = a /\ af_transform_inst dfg' info' b = b` by
+    (conj_tac >> match_mp_tac (CONJUNCT2 af_decode_inst_shape) >> simp[]) >>
+  `LENGTH pre' = LENGTH pre /\ LIST_REL
+    (\i i1. ?dfg info. i1 = af_transform_inst dfg info i) (REVERSE pre) (REVERSE pre')` by
+    (simp[LIST_REL_REVERSE] >> metis_tac[LIST_REL_EL_EQN]) >>
+  mp_tac (Q.INST [`pre` |-> `pre'`, `post` |-> `post'`, `bb` |-> `bb1`]
+    lowerDloadConfiguredOriginsTheory.revert_forward_pair_segment) >>
+  simp[] >> metis_tac[af_same_after_assigns]
 QED
 
 Theorem af_revert_forward[local]:
   in_revert_forward f s ==> in_revert_forward (af_transform_function f) s
 Proof
-  simp[in_revert_forward_def,revert_forward_at_def,af_lookup_block] >>
+  simp[in_revert_forward_def, revert_forward_at_def] >> rpt strip_tac >>
+  mp_tac (Q.SPECL [`f.fn_blocks`, `(af_transform_function f).fn_blocks`,
+    `\bb bb'. bb'.bb_label = bb.bb_label /\
+       LIST_REL (af_inst_image f) bb.bb_instructions bb'.bb_instructions`,
+    `s.vs_current_bb`] branchOptCheckProofsTheory.lookup_block_LIST_REL) >>
+  simp[af_transform_blocks] >> strip_tac >>
+  rename1 `lookup_block _ (af_transform_function f).fn_blocks = SOME b'` >>
+  `LIST_REL (\i i1. ?dfg info. i1 = af_transform_inst dfg info i)
+    bb.bb_instructions b'.bb_instructions` by (fs[LIST_REL_EL_EQN] >> metis_tac[]) >>
   metis_tac[af_revert_forward_pair]
 QED
 
 Triviality af_gen_access:
-  gen_access E (e,af_transform_function f,af_inst f i,u) g r ==> gen_access E (e,f,i,u) g r
+  gen_access E (e,g1,af_transform_inst dfg info i,u) g r ==> gen_access E (e,f,i,u) g r
 Proof
   Cases_on `r` >> simp[o2FmpLoweringHandoffDefsTheory.gen_access_def,af_transform_inst_def] >>
   rpt (IF_CASES_TAC >> simp[]) >>
-  Cases_on `af_rewrite_inst (dfg_build_function f) (af_compute_fn_var_info f) i` >> simp[] >>
+  Cases_on `af_rewrite_inst dfg info i` >> simp[] >>
   drule af_rewrite_inst_cases >> strip_tac >> gvs[mem_read_ops_def,mem_write_ops_def]
 QED
 
 Theorem af_visit_exempt:
   wf_function f /\ wf_ssa f /\ fn_inst_wf f /\ af_boundary f u /\
   lookup_block u.vs_current_bb f.fn_blocks = SOME b /\ get_instruction b u.vs_inst_idx = SOME i /\
-  visit_exempt (e,f,i,u) ==> visit_exempt (e,af_transform_function f,af_inst f i,u)
+  get_instruction (af_block f b) u.vs_inst_idx = SOME j /\
+  visit_exempt (e,f,i,u) ==> visit_exempt (e,af_transform_function f,j,u)
 Proof
-  simp[o2FmpLoweringHandoffDefsTheory.visit_exempt_def,mem_check_exempt_def] >> strip_tac >- metis_tac[af_revert_forward] >>
+  simp[o2FmpLoweringHandoffDefsTheory.visit_exempt_def,mem_check_exempt_def] >> strip_tac
+  >- metis_tac[af_revert_forward] >>
   disj2_tac >> `MEM i.inst_opcode [MLOAD;ILOAD;SHA3]` by fs[decode_read_at_def] >>
-  `af_inst f i = i` by fs[af_decode_inst_shape] >> asm_rewrite_tac[] >>
+  `MEM b f.fn_blocks` by metis_tac[lookup_block_MEM] >>
+  drule_all_then (strip_assume_tac o SIMP_RULE std_ss [LIST_REL_EL_EQN, BETA_THM])
+    af_block_slots >>
+  `af_inst_image f i j` by (fs[get_instruction_def,AllCaseEqs()] >> metis_tac[]) >>
+  `j = i` by (fs[af_decode_inst_shape] >> metis_tac[]) >>
+  qpat_x_assum `j = af_transform_inst _ _ i` (K ALL_TAC) >>
+  qpat_x_assum `j = i` SUBST_ALL_TAC >>
+  `lookup_block u.vs_current_bb (af_transform_function f).fn_blocks = SOME (af_block f b)` by
+    (mp_tac (Q.INST [`f` |-> `f`, `l` |-> `u.vs_current_bb`] af_lookup_block) >> simp[]) >>
   match_mp_tac (Q.SPECL [`f`,`af_transform_function f`,`b`,`af_block f b`,`u`,`u`,`i`,`i`]
     decode_read_at_transport_window) >>
-  simp[af_lookup_block,af_transform_block_def,get_instruction_map] >> rpt strip_tac >>
+  simp[] >> rpt strip_tac >>
   qexists_tac `m` >> conj_tac
   >- (irule af_block_window_anchor >> metis_tac[lookup_block_MEM]) >>
   mp_tac (Q.INST [`s` |-> `u`, `u` |-> `u'`] af_decode_slice_after_read) >> simp[]
@@ -3147,7 +3193,12 @@ Proof
      qpat_assum `LIST_REL _ vs ws` (mp_tac o REWRITE_RULE [LIST_REL_EL_EQN]) >>
      disch_then (qspec_then `k` mp_tac o CONJUNCT2) >> impl_tac >- first_assum ACCEPT_TAC >>
      qabbrev_tac `a = EL k vs` >> qabbrev_tac `b = EL k ws` >>
-     PairCases_on `a` >> PairCases_on `b` >> fs[] >> metis_tac[af_gen_access,af_visit_exempt]) >>
+     PairCases_on `a` >> PairCases_on `b` >> fs[] >> strip_tac >>
+     `MEM bb f.fn_blocks` by metis_tac[lookup_block_MEM] >>
+     drule_all_then (strip_assume_tac o SIMP_RULE std_ss [LIST_REL_EL_EQN, BETA_THM])
+       af_block_slots >>
+     `af_inst_image f a4 b4` by (fs[get_instruction_def,AllCaseEqs()] >> metis_tac[]) >>
+     metis_tac[af_gen_access,af_visit_exempt]) >>
   `!k g. gen_demanded ws k g ==> gen_demanded vs k g` by
     (simp[o2FmpLoweringHandoffDefsTheory.gen_demanded_def] >> metis_tac[]) >>
   qpat_x_assum `dyn_sep vs` mp_tac >> simp[o2FmpLoweringHandoffDefsTheory.dyn_sep_def] >> metis_tac[]
