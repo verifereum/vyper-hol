@@ -8,13 +8,13 @@ Definition m2v_return_site_fact_def:
     !inst v rest.
       MEM inst (fn_insts fn) /\ inst.inst_opcode = RETURN /\
       inst.inst_operands = Var v :: rest ==>
-      ?d. MEM d (fn_insts fn) /\ d.inst_outputs = [v] /\
+      ?d. MEM d (fn_insts fn) /\ MEM v d.inst_outputs /\
           (!i. MEM i (fn_insts fn) /\ MEM v i.inst_outputs ==> i = d) /\
           ((d.inst_opcode = ALLOCA /\
             (d.inst_operands = [Lit 32w] ==> ?n. rest = [Lit n] /\ w2n n <= 32)) \/
            (d.inst_opcode = ADD /\
             ?b c e. d.inst_operands = [Var b; Lit c] /\ c <> 0w /\
-              MEM e (fn_insts fn) /\ e.inst_opcode = ALLOCA /\ e.inst_outputs = [b] /\
+              MEM e (fn_insts fn) /\ e.inst_opcode = ALLOCA /\ MEM b e.inst_outputs /\
               (!i. MEM i (fn_insts fn) /\ MEM b i.inst_outputs ==> i = e)))
 End
 
