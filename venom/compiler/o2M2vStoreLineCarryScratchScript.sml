@@ -7326,3 +7326,26 @@ Proof
   `?n. t = [Lit n] /\ w2n n <= 32` by metis_tac[] >>
   gvs[const_subst_op_def] >> metis_tac[]
 QED
+
+Theorem m2v_return_size_line_assign_elim_carry:
+  !fn.
+    fn_inst_wf fn /\
+    m2v_return_size_line 7 fn ==>
+    m2v_return_size_line 8 (assign_elim_function fn)
+Proof
+  gen_tac >> strip_tac >> fs[m2v_return_size_line_def] >>
+  rpt gen_tac >> strip_tac >>
+  `MEM a (fn_insts fn)` by
+    (qpat_assum `MEM a (fn_insts (assign_elim_function fn))`
+       (strip_assume_tac o REWRITE_RULE[m2v_ae_inst_mem]) >>
+     drule_all m2v_ae_alloca_image >> metis_tac[]) >>
+  `m2v_addr_member 8 (assign_elim_function fn) ao v` by fs[m2v_addr_at_member_late] >>
+  qpat_assum `MEM inst (fn_insts (assign_elim_function fn))`
+    (strip_assume_tac o REWRITE_RULE[m2v_ae_inst_mem]) >>
+  mp_tac (Q.INST [`ni` |-> `inst`, `i` |-> `i`, `fn` |-> `fn`, `ao` |-> `ao`,
+                  `v` |-> `v`, `rest` |-> `rest`] m2v_ae_read_image) >> simp[] >> strip_tac >>
+  `m2v_addr_at 7 fn ao u 0w` by simp[m2v_addr_at_member_late] >>
+  `?n. tail = [Lit n] /\ w2n n <= 32` by metis_tac[] >>
+  gvs[subst_operands_map_def, subst_op_map_def] >>
+  metis_tac[]
+QED
