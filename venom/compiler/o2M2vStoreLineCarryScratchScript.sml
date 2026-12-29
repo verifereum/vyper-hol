@@ -7474,3 +7474,15 @@ Proof
     (irule m2v_return_size_line_assign_elim_carry >> simp[]) >>
   fs[m2v_fn_row_no_djmp_def]
 QED
+
+Theorem m2v_row8_premises:
+  !fn. wf_function fn /\ fn_inst_wf fn /\ o2_fn_row 8 fn /\
+       m2v_store_line 8 fn /\ m2v_return_size_line 8 fn ==>
+       m2v_promotable_wf fn /\ m2v_return_size_bounded fn
+Proof
+  gen_tac >> strip_tac >>
+  `wf_ssa fn` by (qpat_assum `o2_fn_row 8 fn` mp_tac >> simp[NoAsms, o2_fn_row_def]) >>
+  conj_tac
+  >- (irule m2v_store_line_promotable_wf >> simp[]) >>
+  irule m2v_return_size_line_bounded >> simp[]
+QED
