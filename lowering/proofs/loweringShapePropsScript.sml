@@ -744,21 +744,6 @@ Proof
   fs[shape_mode_step_def] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - the definition-order conjunct of shape_base_state
-   or its rule hypothesis breaks this proof; the proof below predates it.
-Proof
-  rpt strip_tac >> rewrite_tac[shape_mode_step_def] >> rpt strip_tac >>
-  `!id. lowered_inst_mode_ok static internal (mk_inst id opc ops outs)` by metis_tac[] >>
-  `shape_mode_step static internal compiler_label
-     (\st. P st /\ EVERY (label_or_plain st) ops /\
-            EVERY (plain_operand st) (MAP Var outs)) (emit_inst opc ops outs)
-     (\x st. P st)` by
-    (irule shape_step_emit_inst_mode >> simp[]) >>
-  `EVERY (label_or_plain st) ops /\ EVERY (plain_operand st) (MAP Var outs)`
-    by metis_tac[] >>
-  fs[shape_mode_step_def] >> metis_tac[]
-QED
-*)
 Theorem stmt_shape_emit_inst_mode[local]:
   !internal P opc ops outs.
     shape_mode_stable static P /\
@@ -770,7 +755,17 @@ Theorem stmt_shape_emit_inst_mode[local]:
     shape_mode_step static internal compiler_label P (emit_inst opc ops outs)
       (\x st. P st)
 Proof
-  cheat
+  rpt strip_tac >> rewrite_tac[shape_mode_step_def] >> rpt strip_tac >>
+  `!id. lowered_inst_mode_ok static internal (mk_inst id opc ops outs)` by metis_tac[] >>
+  `shape_mode_step static internal compiler_label
+     (\st. P st /\ EVERY (label_or_plain st) ops /\
+            EVERY (plain_operand st) (MAP Var outs) /\
+            def_order_inst_ok (state_insts st) opc ops outs) (emit_inst opc ops outs)
+     (\x st. P st)` by
+    (irule shape_step_emit_inst_mode >> simp[]) >>
+  `EVERY (label_or_plain st) ops /\ EVERY (plain_operand st) (MAP Var outs)`
+    by metis_tac[] >>
+  fs[shape_mode_step_def] >> metis_tac[]
 QED
 
 Theorem stmt_shape_emit_void_mode[local]:
@@ -2560,6 +2555,41 @@ Theorem stmt_shape_stable_optional_mode[local]:
 Proof
   Cases >> simp[] >- simp[shape_mode_stable_def] >>
   irule stmt_shape_stable_plain_mode
+QED
+
+Theorem stmt_shape_counter_write_back_mode[local]:
+  shape_mode_stable static R /\
+  shape_mode_step static internal compiler_label R tail Post ==>
+  shape_mode_step static internal compiler_label (\st. R st /\ plain_operand st (Var ctr))
+    (do next <- emit_op ADD [Var ctr; Lit 1w];
+        emit_inst ASSIGN [next] [ctr];
+        tail
+     od) Post
+Proof
+  strip_tac >> match_mp_tac shape_step_bind_mode >>
+  qexists_tac `\v st. R st /\ plain_operand st (Var ctr) /\ plain_operand st v /\
+    ?out inst. v = Var out /\ MEM inst (state_insts st) /\
+      inst.inst_opcode = ADD /\ inst.inst_operands = [Var ctr; Lit 1w] /\
+      inst.inst_outputs = [out]` >>
+  conj_tac
+  >- (irule shape_step_conseq_mode >> irule_at Any shape_step_emit_op_with_inst_mode >>
+      qexistsl_tac [`\st. R st /\ plain_operand st (Var ctr)`, `compiler_label`] >>
+      simp[shape_stable_conj_mode, stmt_shape_stable_plain_mode] >>
+      stmt_shape_emit_simp >>
+      simp[label_or_plain_def, plain_operand_def,
+           stackPlanTypesTheory.is_label_operand_def, operand_case_not_label]) >>
+  qx_gen_tac `next` >> BETA_TAC >>
+  stmt_sequence `\u st. R st`
+    (simp[shape_mode_step_def] >> rpt gen_tac >> strip_tac >>
+     mp_tac (Q.SPECL [`internal`, `compiler_label`, `R`, `ASSIGN`, `[next]`, `[ctr]`]
+       shape_step_emit_inst_mode) >>
+     impl_tac >- (simp[] >> stmt_shape_emit_simp >> fs[plain_operand_def]) >>
+     simp[shape_mode_step_def] >>
+     disch_then (qspecl_then [`st`, `st'`] mp_tac) >>
+     simp[label_or_plain_def] >>
+     disch_then irule >> gvs[def_order_inst_ok_def] >>
+     disj2_tac >> qexists_tac `inst` >> simp[]) >>
+  asm_rewrite_tac[ETA_AX]
 QED
 
 Theorem compile_word_copy_loop_base_shape_mode[local]:
@@ -9639,15 +9669,6 @@ Proof
   Cases_on `swapped` >> simp[] >> metis_tac[label_sfx_distinct]
 QED
 
-(* TEMPORARILY CHEATED - the definition-order conjunct of shape_base_state
-   or its rule hypothesis breaks this proof; the proof below predates it.
-Proof
-  strip_tac >> stmt_drop (ho_match_mp_tac stmt_shape_emit_inst_mode >>
-    simp[shape_stable_conj_mode, stmt_shape_stable_plain_mode, label_or_plain_def] >>
-    stmt_shape_emit_simp >>
-    simp[plain_operand_def, stackPlanTypesTheory.is_label_operand_def, operand_case_not_label])
-QED
-*)
 Theorem stmt_shape_assign_mode[local]:
   shape_mode_stable static R /\
   (!st. R st ==> plain_operand st (Var result)) ==>
@@ -9656,7 +9677,13 @@ Theorem stmt_shape_assign_mode[local]:
           def_order_inst_ok (state_insts st) ASSIGN [v] [result])
     (emit_inst ASSIGN [v] [result]) (\u st. R st)
 Proof
-  cheat
+  strip_tac >> simp[shape_mode_step_def] >> rpt gen_tac >> strip_tac >>
+  mp_tac (Q.SPECL [`internal`, `compiler_label`, `R`, `ASSIGN`, `[v]`, `[result]`]
+    shape_step_emit_inst_mode) >>
+  impl_tac >- (simp[] >> stmt_shape_emit_simp >> fs[plain_operand_def]) >>
+  simp[shape_mode_step_def] >>
+  disch_then (qspecl_then [`st`, `st'`] mp_tac) >>
+  simp[label_or_plain_def] >> metis_tac[]
 QED
 
 Theorem compile_bool_chain_ops_shape_mode[local]:
@@ -12946,22 +12973,6 @@ Proof
   irule shape_step_return_mode >> simp[Abbr `live`]
 QED
 
-(* TEMPORARILY CHEATED - the definition-order conjunct of shape_base_state
-   or its rule hypothesis breaks this proof; the proof below predates it.
-Proof
-  rpt strip_tac >> simp[end_slot_loop_def] >>
-  stmt_bind `\next st. plain_operand st next /\ (R st /\ plain_operand st (Var ctr))` `next`
-    (stmt_frame_emit `\st. plain_operand st (Var ctr)`) >>
-  stmt_sequence `\u st. R st`
-    (stmt_drop (ho_match_mp_tac stmt_shape_emit_inst_mode >>
-     simp[shape_stable_conj_mode, stmt_shape_stable_plain_mode, label_or_plain_def] >>
-     stmt_shape_emit_simp >>
-     simp[plain_operand_def, stackPlanTypesTheory.is_label_operand_def, operand_case_not_label])) >>
-  stmt_sequence `\u st. R st` (ho_match_mp_tac stmt_shape_jmp_mode >> simp[ETA_AX]) >>
-  stmt_sequence `\u st. R st` (ho_match_mp_tac stmt_shape_new_block_mode >> simp[ETA_AX]) >>
-  irule shape_step_return_mode >> simp[]
-QED
-*)
 Theorem end_slot_loop_shape_mode[local]:
   !internal R ctr cond_lbl exit_lbl.
     shape_mode_stable static R /\ compiler_label cond_lbl /\ compiler_label exit_lbl ==>
@@ -12969,7 +12980,11 @@ Theorem end_slot_loop_shape_mode[local]:
       (\st. R st /\ plain_operand st (Var ctr))
       (end_slot_loop (ctr, cond_lbl, exit_lbl)) (\u st. R st)
 Proof
-  cheat
+  rpt strip_tac >> simp[end_slot_loop_def] >>
+  irule stmt_shape_counter_write_back_mode >> simp[] >>
+  stmt_sequence `\u st. R st` (ho_match_mp_tac stmt_shape_jmp_mode >> simp[ETA_AX]) >>
+  stmt_sequence `\u st. R st` (ho_match_mp_tac stmt_shape_new_block_mode >> simp[ETA_AX]) >>
+  irule shape_step_return_mode >> simp[]
 QED
 
 Theorem emit_slot_zero_shape_mode[local]:
@@ -14511,8 +14526,10 @@ Proof
   irule shape_step_return_mode >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - the definition-order conjunct of shape_base_state
-   or its rule hypothesis breaks this proof; the proof below predates it.
+Triviality loop_tail_shape:
+  compiler_label exit_lbl /\ compiler_label incr_lbl /\ compiler_label cond_lbl ==>
+  shape_mode_step static internal compiler_label (\st. plain_operand st (Var counter))
+    (^loop_tail exit_lbl incr_lbl cond_lbl counter) (\u st. T)
 Proof
   strip_tac >> BETA_TAC >>
   stmt_sequence `\u st. plain_operand st (Var counter)`
@@ -14524,28 +14541,13 @@ Proof
      irule emit_jmp_if_not_terminated_shape_mode >> simp[jump_label_ok_def]) >>
   stmt_sequence `\u st. plain_operand st (Var counter)`
     (ho_match_mp_tac stmt_shape_new_block_mode >> simp[stmt_shape_stable_plain_mode]) >>
-  stmt_bind `\v st. plain_operand st v /\ plain_operand st (Var counter)` `next_counter`
-    (ho_match_mp_tac stmt_shape_frame_mode >>
-     qexists_tac `\st. plain_operand st (Var counter)` >>
-     simp[stmt_shape_stable_plain_mode] >> stmt_plain_emit) >>
-  stmt_sequence `\u st. plain_operand st next_counter /\ plain_operand st (Var counter)`
-    (ho_match_mp_tac stmt_shape_emit_inst_mode >> simp[shape_stable_conj_mode,
-       stmt_shape_stable_plain_mode, label_or_plain_def] >> stmt_shape_emit_simp >>
-     simp[plain_operand_def, stackPlanTypesTheory.is_label_operand_def,
-       operand_case_not_label]) >>
-  stmt_sequence `\u st. plain_operand st next_counter /\ plain_operand st (Var counter)`
-    (ho_match_mp_tac stmt_shape_jmp_mode >> simp[shape_stable_conj_mode, stmt_shape_stable_plain_mode]) >>
-  stmt_sequence `\u st. plain_operand st next_counter /\ plain_operand st (Var counter)`
-    (ho_match_mp_tac stmt_shape_new_block_mode >> simp[shape_stable_conj_mode, stmt_shape_stable_plain_mode]) >>
+  irule (SIMP_RULE (srw_ss()) [] (Q.INST [`R` |-> `K T`] stmt_shape_counter_write_back_mode)) >>
+  simp[shape_mode_stable_def, combinTheory.K_DEF] >>
+  stmt_sequence `\u st. T`
+    (ho_match_mp_tac stmt_shape_jmp_mode >> simp[stmt_shape_stable_const_mode]) >>
+  stmt_sequence `\u st. T`
+    (ho_match_mp_tac stmt_shape_new_block_mode >> simp[stmt_shape_stable_const_mode]) >>
   irule shape_step_return_mode >> simp[]
-QED
-*)
-Triviality loop_tail_shape:
-  compiler_label exit_lbl /\ compiler_label incr_lbl /\ compiler_label cond_lbl ==>
-  shape_mode_step static internal compiler_label (\st. plain_operand st (Var counter))
-    (^loop_tail exit_lbl incr_lbl cond_lbl counter) (\u st. T)
-Proof
-  cheat
 QED
 
 val loop_body_property = ``\static (cenv : compile_env) ty loop_body (P : instruction -> bool).
