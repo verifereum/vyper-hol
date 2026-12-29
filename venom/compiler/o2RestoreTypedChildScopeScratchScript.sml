@@ -784,28 +784,6 @@ Proof
   gvs[] >> first_x_assum irule >> metis_tac[]
 QED
 
-Theorem restore_extend_assert_positions:
-  compile_extend_array cenv dst loc elem cap src_ty src_vv st = ((),st') /\
-  shape_state st /\ cenv_shape_mode_ok (K T) F st cenv /\
-  acyclic_struct_metadata cenv.ce_struct_fields /\
-  plain_operand (not_fresh_at st) st dst /\
-  value_shape_ok (not_fresh_at st) st src_vv /\
-  (!b. cenv.ce_imm_alloca = SOME b ==> plain_operand (not_fresh_at st) st b) /\
-  (compile_state_ok st /\ fn_has_code st st' fn /\
-    (?before_window after_window.
-      added_insts st st' =
-        before_window ++ [EL a opening.bb_instructions] ++
-        inl_restore_interior opening a mids closing r ++
-        [EL r closing.bb_instructions] ++ after_window) /\
-    (!i. MEM i (fn_insts fn) /\ ~MEM i (added_insts st st') ==>
-      shape_inst_names (\v. not_fresh_at st v \/ ~not_fresh_at st' v) i)) /\
-  wf_function fn /\ extend_restore_ok fn.fn_blocks opening a mids closing r /\
-  (EL a opening.bb_instructions).inst_outputs = [root] ==>
-  extend_decode_window_ok fn opening a mids closing r
-Proof
-  cheat
-QED
-
 val typed_assert_location = ``
   \fn i. ?bb k.
     lookup_block bb.bb_label fn.fn_blocks = SOME bb /\
