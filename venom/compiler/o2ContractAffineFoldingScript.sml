@@ -19,12 +19,12 @@ Triviality af_fn_bisim_fuel:
 Proof
   strip_tac >>
   `(af_transform_function fn).fn_name = fn.fn_name` by
-    simp[af_transform_function_def, ir_function_accfupds] >>
+    (mp_tac (Q.SPEC `fn` af_transform_position) >> strip_tac >>
+     qpat_assum `_ with fn_blocks := _ = fn` (mp_tac o Q.AP_TERM `\f. f.fn_name`) >> simp[]) >>
   `fn_entry_label (af_transform_function fn) = fn_entry_label fn` by
-    (simp[af_transform_function_def,
-          GSYM passTransformTheory.function_map_transform_def] >>
-     irule passSimulationPropsTheory.fmt_preserves_entry_label >>
-     simp[af_transform_block_label]) >>
+    (mp_tac (Q.SPEC `fn` af_transform_function_labels) >>
+     Cases_on `(af_transform_function fn).fn_blocks` >> Cases_on `fn.fn_blocks` >>
+     simp[fn_entry_label_def, entry_block_def]) >>
   simp[fn_bisim_fuel_def] >> rpt strip_tac >>
   drule_all af_transform_function_correct >>
   simp[run_blocks_frame_result_refl]
