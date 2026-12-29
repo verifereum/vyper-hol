@@ -2984,7 +2984,7 @@ Proof
   simp[] >> metis_tac[]
 QED
 
-Theorem inline_ptr_caller_var_fresh[local]:
+Theorem inline_ptr_caller_var_fresh:
   inliner_site_fresh C ist /\ MEM caller (reachable_ctx C).ctx_functions /\
   MEM i (fn_insts caller) /\ (MEM v i.inst_outputs \/ MEM (Var v) i.inst_operands) ==>
   !s. v <> STRCAT (inline_prefix ist.is_inline_count) s
