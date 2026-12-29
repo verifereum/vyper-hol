@@ -246,7 +246,35 @@ Theorem o2_prefix_keep:
   ^(revert_in (at k1) keep_ctx vs vs') /\
   ^(prefix_in (at k1) keep_ctx (filtered keep_del) vs vs')
 Proof
-  cheat
+  strip_tac >>
+  qabbrev_tac `X = all_at C form (k - 1)` >>
+  qabbrev_tac `kept_ctx = remove_unused_context_with remove_unused_keep_alloca_op X` >>
+  `EL (k - 1) o2_fn_passes = CFP_Simple VP_RemoveUnusedVariables` by
+    (qpat_assum `MEM k [28; 33; 36]` (mp_tac o REWRITE_RULE [MEM]) >>
+     strip_tac >> gvs[venomPassScheduleTheory.o2_fn_passes_def]) >>
+  `EVERY wf_ssa X.ctx_functions` by
+    (qpat_assum `MEM k [28; 33; 36]` (mp_tac o REWRITE_RULE [MEM]) >>
+     strip_tac >> fs[o2_fn_row_def, EVERY_MEM]) >>
+  `o1_run_state_ok vs` by metis_tac[gas_variant_run_state_ok] >>
+  qpat_assum `src_inv_of F o2_ptr_ok D X vs`
+    (strip_assume_tac o REWRITE_RULE [src_inv_of_def, ptr_discipline_of_run_ok]) >>
+  `o2_src_pre D lo X vs` by
+    (simp[o2RunAssignElimTheory.o2_src_pre_def, ptr_discipline_of_run_ok] >>
+     fs[EVERY_MEM, o1_ctx_shape_at_def, o1_fn_shape_at_def] >>
+     metis_tac[wf_ssa_def, venomWfPropsTheory.wf_ssa_defs_reach_uses]) >>
+  mp_tac (BETA_RULE (Q.INST [`C` |-> `X`, `Ck` |-> `kept_ctx`, `C'` |-> `all_at C form k`]
+    ru_keep_run_rows)) >>
+  impl_tac >- gvs[Abbr `X`, Abbr `kept_ctx`, ETA_THM] >> strip_tac >>
+  mp_tac (Q.INST [`C` |-> `X`, `Ck` |-> `kept_ctx`] o2RunRemoveUnusedKeepTheory.ru_keep_half_code_row) >>
+  impl_tac >- (simp[Abbr `kept_ctx`, ETA_THM] >> metis_tac[]) >> strip_tac >>
+  `src_inv_of F o2_ptr_ok D kept_ctx vs'` by
+    (simp[src_inv_of_def, ptr_discipline_of_run_ok] >> metis_tac[]) >>
+  mp_tac (BETA_RULE (Q.INST [`C` |-> `X`, `Ck` |-> `kept_ctx`, `C'` |-> `all_at C form k`]
+    ru_keep_sim_padding)) >>
+  impl_tac >- gvs[Abbr `X`, Abbr `kept_ctx`, ETA_THM] >> strip_tac >>
+  mp_tac (BETA_RULE (Q.INST [`C` |-> `X`, `Ck` |-> `kept_ctx`] ru_keep_event_prefix)) >>
+  impl_tac >- gvs[Abbr `X`, Abbr `kept_ctx`, ETA_THM] >>
+  gvs[Abbr `X`, Abbr `kept_ctx`, ETA_THM]
 QED
 
 (* The drop half: from the keep context to the pass output, one state. *)
