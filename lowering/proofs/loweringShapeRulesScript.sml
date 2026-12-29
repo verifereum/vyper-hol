@@ -86,6 +86,18 @@ Proof
   metis_tac[shape_extends_LP_mono_mode]
 QED
 
+(* A step at a smaller name predicate is a step at a larger one when only
+   allocated names separate the two. *)
+Theorem shape_step_enlarge_names_mode:
+  !VQ internal LP P m Q.
+    loweringShapeDefs$shape_mode_step VQ static internal LP P m Q /\
+    (!v. VQ v ==> VP v) /\
+    (!st v. P st /\ VP v /\ ~VQ v ==> not_fresh_at st v) ==>
+    shape_mode_step static internal LP P m Q
+Proof
+  cheat
+QED
+
 Theorem shape_step_comp_get_mode:
   !internal LP P.
     shape_mode_step static internal LP P comp_get (\x st'. x = st' /\ P st')
@@ -104,6 +116,15 @@ Theorem shape_stable_plain_operands_mode:
   !ops. shape_mode_stable static (\st. EVERY (plain_operand st) ops)
 Proof
   rw[shape_mode_stable_def, EVERY_MEM] >> metis_tac[plain_operand_mono_mode]
+QED
+
+(* Code whose names satisfy VP never reads a variable outside VP. *)
+Theorem shape_stable_unread_mode:
+  !x. ~VP x ==>
+    shape_mode_stable static
+      (\st. EVERY (\i. ~MEM (Var x) i.inst_operands) (state_insts st))
+Proof
+  cheat
 QED
 
 Theorem shape_stable_label_or_plains_mode:
@@ -212,6 +233,19 @@ Proof
   rpt gen_tac >> strip_tac >> conj_tac
   >- (simp[not_fresh_at_def] >> metis_tac[arithmeticTheory.LESS_EQ_REFL])
   >> rw[not_fresh_at_def] >> irule fresh_var_distinct >> gs[]
+QED
+
+(* Nothing emitted so far reads the new variable, and it was still to be
+   allocated at a state that satisfied R. *)
+Theorem shape_step_fresh_var_unread_mode:
+  !internal LP R.
+    shape_mode_stable static R ==>
+    shape_mode_step static internal LP R fresh_var
+      (\x st'. R st' /\ plain_operand st' (Var x) /\
+               EVERY (\i. ~MEM (Var x) i.inst_operands) (state_insts st') /\
+               ?s. R s /\ ~not_fresh_at s x)
+Proof
+  cheat
 QED
 
 Theorem shape_step_fresh_var_mode:

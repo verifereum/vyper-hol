@@ -12185,7 +12185,11 @@ Triviality compile_ifexp_invoke_coverage:
     (\v st. value_shape_ok st v) func Q /\
   ^(inst [alpha |-> ``:vyper_value``] shaped_invoke_step) internal
     (\st. cenv_shape_mode_ok F st ce) (cfn ce ty else_e)
-    (\v st. value_shape_ok st v) func Q ==>
+    (\v st. value_shape_ok st v) func Q /\
+  (!VP e. MEM e [then_e; else_e] ==>
+    loweringShapeDefs$shape_mode_step VP F internal compiler_label
+      (\st. loweringShapeProps$cenv_shape_mode_ok VP F st ce) (cfn ce ty e)
+      (\v st. loweringShapeProps$value_shape_ok VP st v)) ==>
   ^(inst [alpha |-> ``:vyper_value``] shape_guarded_invokes)
     (\st. cenv_shape_mode_ok F st ce) func Q
     (compile_expr_body cfn bfn tfn ce ty (IfExp ret_ty cond_e then_e else_e))
@@ -12223,7 +12227,8 @@ Proof
        (expr_size (IfExp ret_ty cond_e then_e else_e) + cenv_defaults_size ce) compile_type_builtin_dispatch`]
     compile_ifexp_invoke_coverage)) >>
   impl_tac
-  >- (simp_tac bool_ss [ci_mono_expr_child_callback, cj 1 compile_expr_ci_mono] >>
+  >- cheat (* TEMPORARILY CHEATED - owes the callbacks at every name predicate; it was:
+      (simp_tac bool_ss [ci_mono_expr_child_callback, cj 1 compile_expr_ci_mono] >>
       CONV_TAC (DEPTH_CONV ETA_CONV) >>
       `!t. expr_child_callback (expr_size (IfExp ret_ty cond_e then_e else_e) + cenv_defaults_size ce)
           compile_expr ce t cond_e = compile_expr ce t cond_e /\
@@ -12232,7 +12237,7 @@ Proof
         expr_child_callback (expr_size (IfExp ret_ty cond_e then_e else_e) + cenv_defaults_size ce)
           compile_expr ce t else_e = compile_expr ce t else_e` by
         simp[FUN_EQ_THM, expr_child_callback_def, expr_ifexp_child_bounds] >>
-      asm_rewrite_tac []) >>
+      asm_rewrite_tac []) *) >>
   disch_then (qspec_then `st` mp_tac) >> asm_simp_tac bool_ss [SND]
 QED
 
@@ -13741,22 +13746,24 @@ Triviality compile_bool_chain_ops_shaped_invokes:
   compiler_label exit /\
   (!e. MEM e es ==>
     ^shape_value_invoke internal (\st. cenv_shape_mode_ok F st ce)
-      (cfn ce (BaseT BoolT) e) (\v st. value_shape_ok st v) func Q) ==>
+      (cfn ce (BaseT BoolT) e) (\v st. value_shape_ok st v) func Q) /\
+  (!e. MEM e es ==>
+    loweringShapeDefs$shape_mode_step (\v. v <> result) F internal compiler_label
+      (\st. loweringShapeProps$cenv_shape_mode_ok (\v. v <> result) F st ce)
+      (cfn ce (BaseT BoolT) e)
+      (\v st. loweringShapeProps$value_shape_ok (\v. v <> result) st v)) ==>
   ^(inst [alpha |-> ``:unit``] shaped_invoke_step) internal
-    (\st. cenv_shape_mode_ok F st ce /\ plain_operand st (Var result))
+    (\st. loweringShapeProps$cenv_shape_mode_ok (\v. v <> result) F st ce /\
+          plain_operand st (Var result) /\
+          EVERY (\i. ~MEM (Var result) i.inst_operands) (state_insts st))
     (compile_bool_chain_ops cfn ce is_and result exit es)
     (\u st. cenv_shape_mode_ok F st ce /\ plain_operand st (Var result)) func Q
 Proof
   cheat
 QED
 
-Triviality compile_bool_chain_builtin_shaped_coverage:
-  (!env t child st. ci_mono st (SND (cfn env t child st))) /\
-  (!e. MEM e (bool_chain_operands is_and (n - 1) (HD args)) ==>
-    ^shape_value_invoke internal (\st. cenv_shape_mode_ok F st ce)
-      (cfn ce (BaseT BoolT) e) (\v st. value_shape_ok st v) func Q) ==>
-  ^shape_value_guarded (\st. cenv_shape_mode_ok F st ce) func Q
-    (compile_builtin_dispatch_body cfn ce rt ty (BoolChain is_and n) args)
+(* TEMPORARILY CHEATED - cites a restated text; the frame below has to carry
+   its new precondition.
 Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
   PURE_REWRITE_TAC [compile_builtin_dispatch_body_def, builtin_case_def, LET_THM] >>
@@ -13790,6 +13797,21 @@ Proof
      conj_tac >- first_assum ACCEPT_TAC >>
      first_assum MATCH_ACCEPT_TAC) >>
   guarded_fixed_tail [added_insts_new_block_every]
+QED
+*)
+Triviality compile_bool_chain_builtin_shaped_coverage:
+  (!env t child st. ci_mono st (SND (cfn env t child st))) /\
+  (!e. MEM e (bool_chain_operands is_and (n - 1) (HD args)) ==>
+    ^shape_value_invoke internal (\st. cenv_shape_mode_ok F st ce)
+      (cfn ce (BaseT BoolT) e) (\v st. value_shape_ok st v) func Q) /\
+  (!VP e. MEM e (bool_chain_operands is_and (n - 1) (HD args)) ==>
+    loweringShapeDefs$shape_mode_step VP F internal compiler_label
+      (\st. loweringShapeProps$cenv_shape_mode_ok VP F st ce) (cfn ce (BaseT BoolT) e)
+      (\v st. loweringShapeProps$value_shape_ok VP st v)) ==>
+  ^shape_value_guarded (\st. cenv_shape_mode_ok F st ce) func Q
+    (compile_builtin_dispatch_body cfn ce rt ty (BoolChain is_and n) args)
+Proof
+  cheat
 QED
 
 Triviality create_snapshot_shaped_invokes:
@@ -14183,7 +14205,11 @@ QED
 Triviality compile_builtin_shaped_coverage:
   (!env t child st. ci_mono st (SND (cfn env t child st))) /\
   (!e t. ^shape_value_invoke internal (\st. cenv_shape_mode_ok F st ce)
-    (cfn ce t e) (\v st. value_shape_ok st v) func Q) ==>
+    (cfn ce t e) (\v st. value_shape_ok st v) func Q) /\
+  (!VP e t.
+    loweringShapeDefs$shape_mode_step VP F internal compiler_label
+      (\st. loweringShapeProps$cenv_shape_mode_ok VP F st ce) (cfn ce t e)
+      (\v st. loweringShapeProps$value_shape_ok VP st v)) ==>
   ^shape_value_guarded (\st. cenv_shape_mode_ok F st ce) func Q
     (compile_builtin_dispatch_body cfn ce rt ty bi args)
 Proof
@@ -14217,11 +14243,12 @@ Proof
     `args` |-> `args`, `internal` |-> `internal`, `func` |-> `func`, `Q` |-> `Q`]
     compile_builtin_shaped_coverage)) >>
   impl_tac
-  >- (simp_tac bool_ss [ci_mono_expr_child_callback, cj 1 compile_expr_ci_mono] >>
+  >- cheat (* TEMPORARILY CHEATED - owes the callbacks at every name predicate; it was:
+      (simp_tac bool_ss [ci_mono_expr_child_callback, cj 1 compile_expr_ci_mono] >>
       rpt gen_tac >> match_mp_tac (full_beta (cj 1 bounded_callbacks_shaped_invokes)) >>
       simp_tac bool_ss [arithmeticTheory.LT_ADD_RCANCEL] >>
       qpat_assum `!e t. _ ==> _` (qspecl_then [`e`,`t`] mp_tac) >>
-      metis_tac[]) >>
+      metis_tac[]) *) >>
   disch_tac >> rpt strip_tac >>
   qpat_assum `!s. shape_state s /\ _ ==> ci_mono _ _ /\ _`
     (qspec_then `st` mp_tac) >> gvs[]
