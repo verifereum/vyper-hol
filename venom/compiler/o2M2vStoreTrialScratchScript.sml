@@ -28,6 +28,7 @@ Ancestors
   o2ScfgDjumpSelectorTransport stackPlanTypes worklistDefs worklistWfProofs
   cfgHelpers cfgAnalysisProps o2ScfgDjumpSccp o2ScfgDjumpSccpShape simplifyCfgLabelProps
   o2PassContract o2WalkInputInvariant
+  affineFoldingProofs affineFoldingBoundary ssaAvailablePred venomSsaAvailability
   typedCopyLoopLayoutPtr typedCopyArrayPtr aggregateTypedCopyRawShape entryInternalAppend
 
 (* SCCP 5->6 carry, first obligation: a block SCCP marks executable has a
@@ -1357,13 +1358,398 @@ QED
 (* A variable at net offset off from ao in the output was at the same
    offset in the input: AF refolds literal chains in place and keeps output
    names. *)
+Theorem m2v_af_insts_map:
+  fn_insts (af_transform_function fn) =
+    MAP (af_transform_inst (dfg_build_function fn) (af_compute_fn_var_info fn))
+      (fn_insts fn)
+Proof
+  simp[af_transform_function_def, fn_insts_def] >>
+  qmatch_goalsub_abbrev_tac `MAP (af_transform_block dfg info) blocks` >>
+  pop_assum kall_tac >> Induct_on `blocks` >>
+  simp[fn_insts_blocks_def, af_transform_block_def]
+QED
+
+Theorem m2v_af_unaffected:
+  i.inst_opcode <> ADD /\ i.inst_opcode <> SUB ==>
+  af_transform_inst dfg info i = i
+Proof
+  simp[af_transform_inst_def, af_rewrite_inst_def]
+QED
+
+Theorem m2v_af_inst_fixed_iff:
+  i.inst_opcode <> ADD /\ i.inst_opcode <> SUB /\ i.inst_opcode <> ASSIGN ==>
+  (af_transform_inst dfg info src = i <=> src = i)
+Proof
+  strip_tac >> eq_tac >> strip_tac
+  >- (qpat_x_assum `af_transform_inst _ _ _ = _` mp_tac >>
+      simp[af_transform_inst_def, AllCaseEqs()] >>
+      metis_tac[affineFoldingProofsTheory.af_rewrite_inst_cases]) >>
+  gvs[m2v_af_unaffected]
+QED
+
+Theorem m2v_af_mem_fixed:
+  i.inst_opcode <> ADD /\ i.inst_opcode <> SUB /\ i.inst_opcode <> ASSIGN ==>
+  (MEM i (fn_insts (af_transform_function fn)) <=> MEM i (fn_insts fn))
+Proof
+  simp[m2v_af_insts_map, MEM_MAP] >> metis_tac[m2v_af_inst_fixed_iff]
+QED
+
+Triviality m2v_af_prefix_lookup:
+  wf_ssa fn /\ fn_insts fn = pre ++ tail /\
+  ALOOKUP (FOLDL af_compute_info_step [] pre) u = SOME vi ==>
+  ALOOKUP (af_compute_fn_var_info fn) u = SOME vi
+Proof
+  strip_tac >> simp[af_compute_fn_var_info_def, af_compute_var_info_def] >>
+  irule af_info_prefix_agrees >> fs[wf_ssa_def,ssa_form_def] >> metis_tac[]
+QED
+
+Triviality m2v_af_info_at_output:
+  wf_ssa fn /\ ALOOKUP (af_compute_fn_var_info fn) v = SOME vi ==>
+  ?pre i tail. fn_insts fn = pre ++ i::tail /\ i.inst_outputs = [v] /\
+    ALOOKUP (af_compute_info_step (FOLDL af_compute_info_step [] pre) i) v = SOME vi
+Proof
+  strip_tac >>
+  `MEM v (FLAT (MAP (\i. i.inst_outputs) (fn_insts fn)))` by
+    (CCONTR_TAC >> drule af_info_fold_other >> disch_then (qspec_then `[]` mp_tac) >>
+     fs[af_compute_fn_var_info_def,af_compute_var_info_def]) >>
+  fs[MEM_FLAT,MEM_MAP] >> rename1 `MEM i (fn_insts fn)` >>
+  `?pre tail. fn_insts fn = pre ++ i::tail` by metis_tac[MEM_SPLIT] >>
+  `ALOOKUP (af_compute_info_step (FOLDL af_compute_info_step [] pre) i) v = SOME vi` by
+    metis_tac[af_info_at_definition] >>
+  `~MEM v (FLAT (MAP (\i. i.inst_outputs) pre))` by
+    (fs[wf_ssa_def,ssa_form_def,MAP_APPEND,FLAT_APPEND,ALL_DISTINCT_APPEND] >> metis_tac[]) >>
+  `ALOOKUP (FOLDL af_compute_info_step [] pre) v = NONE` by
+    (drule af_info_fold_other >> disch_then (qspec_then `[]` mp_tac) >> simp[]) >>
+  qexistsl_tac [`pre`,`i`,`tail`] >> simp[] >>
+  Cases_on `i.inst_outputs` >> gvs[af_compute_info_step_def] >>
+  Cases_on `t` >> gvs[af_compute_info_step_def]
+QED
+
+Triviality m2v_af_info_nondefault_source:
+  i.inst_outputs = [v] /\
+  ALOOKUP (af_compute_info_step info i) v = SOME (VarInfo (SOME (Var b)) d) /\
+  (b <> v \/ d <> 0w) ==>
+  ?u e. MEM (Var u) i.inst_operands /\ MEM i.inst_opcode [ADD;SUB;ASSIGN] /\
+    vi_lookup info (Var u) = VarInfo (SOME (Var b)) e
+Proof
+  strip_tac >> fs[af_compute_info_step_def] >> BasicProvers.EVERY_CASE_TAC >>
+  gvs[LET_THM,transfer_assign_def,transfer_add_def,transfer_sub_def] >>
+  BasicProvers.EVERY_CASE_TAC >> gvs[] >>
+  rename1 `vi_lookup info op = VarInfo (SOME (Var b)) _` >>
+  Cases_on `op` >> gvs[vi_lookup_def] >> metis_tac[]
+QED
+
+Triviality m2v_af_self_base_zero:
+  wf_function fn /\ wf_ssa fn /\
+  ALOOKUP (af_compute_fn_var_info fn) v = SOME (VarInfo (SOME (Var v)) d) ==> d = 0w
+Proof
+  strip_tac >> CCONTR_TAC >> drule_all m2v_af_info_at_output >> strip_tac >>
+  `?u e. MEM (Var u) i.inst_operands /\ MEM i.inst_opcode [ADD;SUB;ASSIGN] /\
+    vi_lookup (FOLDL af_compute_info_step [] pre) (Var u) = VarInfo (SOME (Var v)) e` by
+    (irule m2v_af_info_nondefault_source >> qexistsl_tac [`d`,`v`] >> simp[]) >>
+  `MEM i (fn_insts fn)` by simp[] >>
+  drule fn_insts_mem_block >> strip_tac >>
+  `ssa_form fn /\ def_dominates_uses fn` by fs[wf_ssa_def] >>
+  `i.inst_opcode <> PHI` by fs[] >>
+  `def_available_at fn bb (SOME i) u` by metis_tac[def_dominates_uses_def] >>
+  `u <> v` by metis_tac[ssa_output_unavailable_at_definition,MEM] >>
+  `ALOOKUP (FOLDL af_compute_info_step [] pre) u = SOME (VarInfo (SOME (Var v)) e)` by
+    (Cases_on `ALOOKUP (FOLDL af_compute_info_step [] pre) u` >> fs[vi_lookup_def]) >>
+  `ALOOKUP (af_compute_fn_var_info fn) u = SOME (VarInfo (SOME (Var v)) e)` by
+    metis_tac[m2v_af_prefix_lookup] >>
+  qpat_x_assum `def_available_at fn bb (SOME i) u`
+    (strip_assume_tac o REWRITE_RULE [def_available_at_def]) >>
+  rename1 `MEM ui ub.bb_instructions` >>
+  rename1 `fn_dominates fn ub.bb_label bb.bb_label` >>
+  `def_available_at fn ub (SOME ui) v` by
+    (mp_tac (Q.INST [`fn` |-> `fn`,`bb` |-> `ub`,`inst` |-> `ui`,
+       `v` |-> `u`,`vi` |-> `VarInfo (SOME (Var v)) e`,`b` |-> `v`]
+       af_var_info_base_available) >> simp[vi_base_def]) >>
+  qpat_x_assum `def_available_at fn ub (SOME ui) v`
+    (strip_assume_tac o REWRITE_RULE [def_available_at_def]) >>
+  rename1 `MEM vi vb.bb_instructions` >>
+  `vi = i` by metis_tac[ssa_form_output_unique,MEM] >>
+  `vb = bb` by metis_tac[wf_function_instruction_block] >> gvs[] >>
+  `ub.bb_label = bb.bb_label` by metis_tac[fn_dominates_antisymmetric] >>
+  `ub = bb` by
+    (irule (Q.INST_TYPE [`:'b` |-> `:string`] distinct_projection_member_eq) >>
+     qexistsl_tac [`(\b. [b.bb_label])`,`bb.bb_label`,`fn.fn_blocks`] >>
+     fs[wf_function_def,fn_labels_def] >>
+     `!bs. FLAT (MAP (\b. [b.bb_label]) bs) = MAP (\b. b.bb_label) bs` by (Induct >> simp[]) >> simp[]) >> gvs[] >>
+  `i'' = j` by (irule inst_ids_el_eq >> fs[wf_function_def] >> metis_tac[arithmeticTheory.LESS_TRANS]) >>
+  `j' = i'` by (irule inst_ids_el_eq >> fs[wf_function_def] >> metis_tac[arithmeticTheory.LESS_TRANS]) >> decide_tac
+QED
+
+Theorem m2v_af_dfg_single_output:
+  fn_inst_wf fn /\ dfg_get_def (dfg_build_function fn) v = SOME i /\
+  (i.inst_opcode = ASSIGN \/ i.inst_opcode = ADD) ==>
+  MEM i (fn_insts fn) /\ i.inst_outputs = [v]
+Proof
+  strip_tac >> drule dfg_build_function_correct >> strip_tac >> simp[] >>
+  `inst_wf i` by metis_tac[fn_inst_wf_def, fn_insts_mem_block] >>
+  `LENGTH i.inst_outputs = 1` by gvs[inst_wf_def] >>
+  Cases_on `i.inst_outputs` >> gvs[]
+QED
+
+Triviality m2v_af_prefix_relative:
+  wf_function fn /\ wf_ssa fn /\ fn_insts fn = pre ++ tail /\
+  vi_lookup (FOLDL af_compute_info_step [] pre) (Var u) = VarInfo (SOME b) e ==>
+  (Var u = b /\ e = 0w \/ Var u <> b /\
+   ALOOKUP (af_compute_fn_var_info fn) u = SOME (VarInfo (SOME b) e))
+Proof
+  strip_tac >> Cases_on `ALOOKUP (FOLDL af_compute_info_step [] pre) u` >>
+  gvs[vi_lookup_def] >>
+  `ALOOKUP (af_compute_fn_var_info fn) u = SOME (VarInfo (SOME b) e)`
+    by metis_tac[m2v_af_prefix_lookup] >>
+  Cases_on `b = Var u` >> gvs[] >> metis_tac[m2v_af_self_base_zero]
+QED
+
+Triviality m2v_af_lookup_lit:
+  vi_lookup info (Lit c) = VarInfo NONE c
+Proof
+  simp[vi_lookup_def]
+QED
+
+Triviality m2v_af_literal_info_step:
+  wf_function fn /\ wf_ssa fn /\ MEM i (fn_insts fn) /\ i.inst_outputs = [v] /\
+  (i.inst_opcode = ASSIGN /\ i.inst_operands = [Var u] /\ delta = 0w \/
+   i.inst_opcode = ADD /\
+     (i.inst_operands = [Var u; Lit delta] \/ i.inst_operands = [Lit delta; Var u]) \/
+   i.inst_opcode = SUB /\ ?c. i.inst_operands = [Var u; Lit c] /\ delta = -c) /\
+  ALOOKUP (af_compute_fn_var_info fn) v = SOME (VarInfo (SOME b) d) ==>
+  ?e. (Var u = b /\ e = 0w \/ Var u <> b /\
+       ALOOKUP (af_compute_fn_var_info fn) u = SOME (VarInfo (SOME b) e)) /\
+      d = e + delta
+Proof
+  strip_tac >>
+  `?pre tail. fn_insts fn = pre ++ i::tail` by metis_tac[MEM_SPLIT] >>
+  `ALOOKUP (af_compute_info_step (FOLDL af_compute_info_step [] pre) i) v =
+    SOME (VarInfo (SOME b) d)` by metis_tac[af_info_at_definition,MEM] >>
+  Cases_on `vi_lookup (FOLDL af_compute_info_step [] pre) (Var u)` >>
+  gvs[af_compute_info_step_def,transfer_assign_def,transfer_add_def,
+      transfer_sub_def,m2v_af_lookup_lit,wordsTheory.WORD_SUB,AllCaseEqs()] >>
+  rename1 `vi_lookup _ (Var u) = VarInfo (SOME b) e0` >>
+  `Var u = b /\ e0 = 0w \/ Var u <> b /\
+   ALOOKUP (af_compute_fn_var_info fn) u = SOME (VarInfo (SOME b) e0)`
+    by (irule m2v_af_prefix_relative >> simp[] >> qexistsl_tac [`pre`,`i::tail`] >> simp[]) >>
+  gvs[wordsTheory.word_sub_def,wordsTheory.WORD_ADD_COMM,wordsTheory.WORD_ADD_0]
+QED
+
+Triviality m2v_af_literal_addr_step:
+  MEM i (fn_insts fn) /\ i.inst_outputs = [v] /\
+  (i.inst_opcode = ASSIGN /\ i.inst_operands = [Var u] /\ delta = 0w \/
+   i.inst_opcode = ADD /\
+     (i.inst_operands = [Var u; Lit delta] \/ i.inst_operands = [Lit delta; Var u]) \/
+   i.inst_opcode = SUB /\ ?c. i.inst_operands = [Var u; Lit c] /\ delta = -c) /\
+  m2v_addr_at 3 fn ao u off ==> m2v_addr_at 3 fn ao v (off + delta)
+Proof
+  strip_tac >> gvs[GSYM wordsTheory.word_sub_def,wordsTheory.WORD_ADD_0]
+  >- (irule (cj 2 m2v_addr_at_rules) >> metis_tac[])
+  >- (irule (cj 4 m2v_addr_at_rules) >> simp[] >> metis_tac[])
+  >- (irule (cj 4 m2v_addr_at_rules) >> simp[] >> metis_tac[]) >>
+  irule (cj 5 m2v_addr_at_rules) >> simp[] >> metis_tac[]
+QED
+
+Triviality m2v_af_extract_literal:
+  (i.inst_opcode = ADD /\ af_extract_val_lit i = SOME (Var u,lit) \/
+   i.inst_opcode = SUB /\ af_extract_sub_val_lit i = SOME (Var u,lit)) ==>
+  ?c. lit = Lit c /\
+      (i.inst_opcode = ADD /\
+         (i.inst_operands = [Var u; Lit c] \/ i.inst_operands = [Lit c; Var u]) \/
+       i.inst_opcode = SUB /\ i.inst_operands = [Var u; Lit c])
+Proof
+  rpt strip_tac >> gvs[af_extract_val_lit_def,af_extract_sub_val_lit_def,AllCaseEqs()] >>
+  Cases_on `lit` >> gvs[passSharedDefsTheory.is_lit_op_def]
+QED
+
+Triviality m2v_af_effective_var:
+  af_effective_base dfg seen cur target = Var v ==> ?u. cur = Var u
+Proof
+  Cases_on `cur` >> ONCE_REWRITE_TAC[af_effective_base_def] >>
+  gvs[AllCaseEqs()] >> strip_tac >> gvs[]
+QED
+
+Triviality m2v_af_effective_var_cases:
+  af_effective_base dfg seen (Var u) target = Var w ==>
+  u = w \/ ?prod src. Var u <> target /\
+    ~(LENGTH (dfg_get_uses dfg u) > 1) /\ dfg_get_def dfg u = SOME prod /\
+    prod.inst_id NOTIN seen /\
+    (prod.inst_opcode = ASSIGN /\ prod.inst_operands = [src] \/
+     prod.inst_opcode = ADD /\ ?lit. af_extract_val_lit prod = SOME (src,lit)) /\
+    af_effective_base dfg (prod.inst_id INSERT seen) src target = Var w
+Proof
+  CONV_TAC (LAND_CONV (ONCE_REWRITE_CONV [af_effective_base_def])) >> simp[] >>
+  Cases_on `Var u = target` >> simp[]
+  >- (strip_tac >> gvs[]) >>
+  Cases_on `LENGTH (dfg_get_uses dfg u) > 1` >> simp[] >>
+  Cases_on `dfg_get_def dfg u` >> simp[] >>
+  rename1 `dfg_get_def _ _ = SOME prod` >>
+  Cases_on `prod.inst_id IN seen` >> simp[] >>
+  Cases_on `prod.inst_opcode = ASSIGN` >> simp[]
+  >- (Cases_on `prod.inst_operands` >> simp[] >>
+      Cases_on `t` >> simp[] >> metis_tac[]) >>
+  Cases_on `prod.inst_opcode = ADD` >> simp[] >>
+  Cases_on `af_extract_val_lit prod` >> simp[] >>
+  Cases_on `x` >> simp[] >> metis_tac[]
+QED
+
+Triviality m2v_af_walk_exact:
+  !dfg seen cur target.
+    dfg = dfg_build_function fn /\ fn_inst_wf fn /\ wf_function fn /\ wf_ssa fn ==>
+    !u w d e x ao. cur = Var u /\ af_effective_base dfg seen cur target = Var w /\
+      (Var u = target /\ d = 0w \/ Var u <> target /\
+       ALOOKUP (af_compute_fn_var_info fn) u = SOME (VarInfo (SOME target) d)) /\
+      (Var w = target /\ e = 0w \/ Var w <> target /\
+       ALOOKUP (af_compute_fn_var_info fn) w = SOME (VarInfo (SOME target) e)) /\
+      m2v_addr_at 3 fn ao w (x + e) ==>
+      m2v_addr_at 3 fn ao u (x + d)
+Proof
+  ho_match_mp_tac af_effective_base_ind >> rpt gen_tac >> strip_tac >>
+  strip_tac >> qpat_x_assum `dfg = _` SUBST_ALL_TAC >>
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_x_assum `cur = _` SUBST_ALL_TAC >>
+  drule m2v_af_effective_var_cases >> strip_tac
+  >- (rpt (qpat_x_assum `!a b c d. _` kall_tac) >> gvs[]) >>
+  rename1 `dfg_get_def (dfg_build_function fn) dst = SOME prod` >>
+  `MEM prod (fn_insts fn) /\ prod.inst_outputs = [dst]`
+    by (irule m2v_af_dfg_single_output >> simp[]) >>
+  qpat_assum `af_effective_base _ (_ INSERT _) _ _ = _`
+    (strip_assume_tac o MATCH_MP m2v_af_effective_var) >>
+  rename1 `src = Var srcv` >> qpat_x_assum `src = _` SUBST_ALL_TAC >>
+  `ALOOKUP (af_compute_fn_var_info fn) dst = SOME (VarInfo (SOME target) d)`
+    by fs[] >>
+  `?delta. (prod.inst_opcode = ASSIGN /\ prod.inst_operands = [Var srcv] /\ delta = 0w \/
+      prod.inst_opcode = ADD /\
+      (prod.inst_operands = [Var srcv;Lit delta] \/ prod.inst_operands = [Lit delta;Var srcv]))`
+    by (Cases_on `prod.inst_opcode = ASSIGN` >- (qexists_tac `0w` >> fs[]) >>
+        mp_tac (Q.INST [`i` |-> `prod`,`u` |-> `srcv`,`lit` |-> `lit`]
+          m2v_af_extract_literal) >> simp[] >> metis_tac[]) >>
+  `?d0. (Var srcv = target /\ d0 = 0w \/ Var srcv <> target /\
+        ALOOKUP (af_compute_fn_var_info fn) srcv = SOME (VarInfo (SOME target) d0)) /\
+        d = d0 + delta` by
+    (mp_tac (Q.INST [`i` |-> `prod`,`u` |-> `srcv`,`v` |-> `dst`,
+       `b` |-> `target`,`delta` |-> `delta`] m2v_af_literal_info_step) >> simp[]) >>
+  rename1 `d = d0 + delta` >>
+  `m2v_addr_at 3 fn ao srcv (x + d0)` by
+    (FIRST [qpat_assum `prod.inst_opcode = ASSIGN` (K ALL_TAC) >>
+            qpat_x_assum `!a b c ds. _ ==> _`
+              (qspecl_then [`dst`,`prod`,`Var srcv`,`[]`] mp_tac),
+            qpat_x_assum `!a b c ds e. _ ==> _`
+              (qspecl_then [`dst`,`prod`,`(Var srcv,lit)`,`Var srcv`,`lit`] mp_tac)] >>
+     (impl_tac >- (simp[] >> fs[])) >> (impl_tac >- simp[]) >>
+     disch_then (qspecl_then [`srcv`,`w`,`d0`,`e`,`x`,`ao`] mp_tac) >>
+     impl_tac >- (simp[] >> metis_tac[]) >> simp[]) >>
+  `m2v_addr_at 3 fn ao dst ((x + d0) + delta)` by
+    (irule m2v_af_literal_addr_step >> qexistsl_tac [`prod`,`srcv`] >> simp[]) >>
+  rpt (qpat_x_assum `!a b c d. _` kall_tac) >>
+  gvs[wordsTheory.WORD_ADD_ASSOC,wordsTheory.WORD_ADD_0]
+QED
+
+Triviality m2v_af_rewrite_delta:
+  af_rewrite_inst dfg info i = SOME r /\ r.inst_outputs = [v] /\
+  (r.inst_opcode = ASSIGN /\ r.inst_operands = [Var u] /\ delta = 0w \/
+   r.inst_opcode = ADD /\
+     (r.inst_operands = [Var u;Lit delta] \/ r.inst_operands = [Lit delta;Var u])) ==>
+  ?b d e imm lit. i.inst_outputs = [v] /\
+    ALOOKUP info v = SOME (VarInfo (SOME b) d) /\
+    (i.inst_opcode = ADD /\ af_extract_val_lit i = SOME (imm,lit) \/
+     i.inst_opcode = SUB /\ af_extract_sub_val_lit i = SOME (imm,lit)) /\
+    af_effective_base dfg {} imm b = Var u /\
+    (Var u = b /\ e = 0w \/ Var u <> b /\ ALOOKUP info u = SOME (VarInfo (SOME b) e)) /\
+    d = e + delta
+Proof
+  simp[af_rewrite_inst_def, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
+  Cases_on `vi` >> gvs[vi_base_def,vi_offset_def] >>
+  TRY (Cases_on `evi`) >> gvs[vi_base_def,vi_offset_def] >>
+  metis_tac[wordsTheory.WORD_SUB_ADD,wordsTheory.WORD_ADD_COMM,wordsTheory.WORD_ADD_0]
+QED
+
+Theorem m2v_af_changed:
+  af_transform_inst dfg info i = r /\ r <> i ==>
+  af_rewrite_inst dfg info i = SOME r
+Proof
+  Cases_on `af_rewrite_inst dfg info i` >> simp[af_transform_inst_def, AllCaseEqs()] >>
+  metis_tac[]
+QED
+
+Triviality m2v_af_rewrite_exact:
+  wf_function fn /\ wf_ssa fn /\ fn_inst_wf fn /\ MEM i (fn_insts fn) /\
+  af_rewrite_inst (dfg_build_function fn) (af_compute_fn_var_info fn) i = SOME r /\
+  r.inst_outputs = [v] /\
+  (r.inst_opcode = ASSIGN /\ r.inst_operands = [Var u] /\ delta = 0w \/
+   r.inst_opcode = ADD /\
+     (r.inst_operands = [Var u;Lit delta] \/ r.inst_operands = [Lit delta;Var u])) /\
+  m2v_addr_at 3 fn ao u off ==> m2v_addr_at 3 fn ao v (off + delta)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all m2v_af_rewrite_delta >>
+  disch_then (qx_choosel_then [`b`,`d`,`e`,`imm`,`lit`] (map_every assume_tac o CONJUNCTS)) >>
+  drule m2v_af_effective_var >> disch_then (qx_choose_then `srcv` SUBST_ALL_TAC) >>
+  `?c. (i.inst_opcode = ADD /\
+        (i.inst_operands = [Var srcv;Lit c] \/ i.inst_operands = [Lit c;Var srcv]) \/
+       i.inst_opcode = SUB /\ ?w. i.inst_operands = [Var srcv;Lit w] /\ c = -w)`
+    by (mp_tac (Q.INST [`u` |-> `srcv`] m2v_af_extract_literal) >>
+        impl_tac >- metis_tac[] >> metis_tac[]) >>
+  `?d0. (Var srcv = b /\ d0 = 0w \/ Var srcv <> b /\
+    ALOOKUP (af_compute_fn_var_info fn) srcv = SOME (VarInfo (SOME b) d0)) /\ d = d0 + c` by
+    (mp_tac (Q.INST [`u` |-> `srcv`,`delta` |-> `c`] m2v_af_literal_info_step) >> simp[]) >>
+  `m2v_addr_at 3 fn ao u ((off - e) + e)` by simp[wordsTheory.WORD_SUB_ADD] >>
+  `m2v_addr_at 3 fn ao srcv ((off - e) + d0)` by
+    (mp_tac (Q.SPECL [`dfg_build_function fn`,`{}`,`Var srcv`,`b`] m2v_af_walk_exact) >>
+     impl_tac >- simp[] >> disch_then (qspecl_then [`srcv`,`u`,`d0`,`e`,`off-e`,`ao`] mp_tac) >>
+     simp[]) >>
+  `m2v_addr_at 3 fn ao v (((off-e)+d0)+c)` by
+    (irule m2v_af_literal_addr_step >> qexistsl_tac [`i`,`srcv`] >> simp[]) >>
+  `((off-e)+d0)+c = off+delta` by
+    (`d0+c = e+delta` by metis_tac[] >>
+     REWRITE_TAC[GSYM wordsTheory.WORD_ADD_ASSOC] >>
+     qpat_x_assum `d0+c = _` SUBST1_TAC >>
+     REWRITE_TAC[wordsTheory.WORD_ADD_ASSOC,wordsTheory.WORD_SUB_ADD]) >>
+  metis_tac[]
+QED
+
+Triviality m2v_af_transform_literal:
+  wf_function fn /\ wf_ssa fn /\ fn_inst_wf fn /\
+  MEM r (fn_insts (af_transform_function fn)) /\ r.inst_outputs = [v] /\
+  (r.inst_opcode = ASSIGN /\ r.inst_operands = [Var u] /\ delta = 0w \/
+   r.inst_opcode = ADD /\
+     (r.inst_operands = [Var u;Lit delta] \/ r.inst_operands = [Lit delta;Var u]) \/
+   r.inst_opcode = SUB /\ ?c. r.inst_operands = [Var u;Lit c] /\ delta = -c) /\
+  m2v_addr_at 3 fn ao u off ==> m2v_addr_at 3 fn ao v (off + delta)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_x_assum `MEM r _` mp_tac >> simp[m2v_af_insts_map,MEM_MAP] >>
+  disch_then (qx_choose_then `i` strip_assume_tac) >>
+  Cases_on `r = i`
+  >- (irule m2v_af_literal_addr_step >> qexistsl_tac [`i`,`u`] >> fs[]) >>
+  `af_rewrite_inst (dfg_build_function fn) (af_compute_fn_var_info fn) i = SOME r`
+    by (irule m2v_af_changed >> simp[]) >>
+  drule af_rewrite_inst_cases >> strip_tac >>
+  irule m2v_af_rewrite_exact >> simp[] >> qexistsl_tac [`i`,`r`,`u`] >> fs[]
+QED
+
 Theorem m2v_addr_at_affine_folding_back:
   !fn ao v off.
     wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
     m2v_addr_at 4 (af_transform_function fn) ao v off ==>
     m2v_addr_at 3 fn ao v off
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `m2v_addr_at 4 _ _ _ _` mp_tac >>
+  qid_spec_tac `off` >> qid_spec_tac `v` >>
+  ho_match_mp_tac m2v_addr_at_ind >> rpt conj_tac >> rpt strip_tac
+  >- simp[m2v_addr_at_rules]
+  >- (rename1 `i.inst_outputs = [dst]` >>
+      mp_tac (Q.INST [`delta` |-> `0w:bytes32`,`r` |-> `i`,`u` |-> `v`,`v` |-> `dst`]
+        m2v_af_transform_literal) >> simp[wordsTheory.WORD_ADD_0])
+  >- (irule (cj 3 m2v_addr_at_rules) >> qexistsl_tac [`i`,`v`] >> fs[m2v_af_mem_fixed])
+  >- (irule m2v_af_transform_literal >> simp[] >> qexistsl_tac [`i`,`v`] >> simp[])
+  >- (irule m2v_af_transform_literal >> simp[] >> qexistsl_tac [`i`,`v`] >> simp[])
+  >- (simp[wordsTheory.word_sub_def] >>
+      irule m2v_af_transform_literal >> metis_tac[]) >>
+  `i.inst_opcode <> ASSIGN` by (strip_tac >> fs[sccpDefsTheory.is_sccp_foldable_def]) >>
+  `MEM i (fn_insts fn)` by fs[m2v_af_mem_fixed] >>
+  irule (cj 6 m2v_addr_at_rules) >> simp[] >> qexistsl_tac [`i`,`off`,`v`] >> simp[]
 QED
 
 Theorem m2v_return_size_line_affine_folding_carry:
@@ -1372,7 +1758,18 @@ Theorem m2v_return_size_line_affine_folding_carry:
     m2v_return_size_line 3 fn ==>
     m2v_return_size_line 4 (af_transform_function fn)
 Proof
-  cheat
+  gen_tac >> strip_tac >>
+  qpat_x_assum `m2v_return_size_line 3 fn` mp_tac >>
+  REWRITE_TAC[m2v_return_size_line_def] >> strip_tac >>
+  rpt gen_tac >> strip_tac >>
+  `MEM a (fn_insts fn)` by
+    (mp_tac (Q.INST [`i` |-> `a`,`fn` |-> `fn`] m2v_af_mem_fixed) >> simp[]) >>
+  `MEM inst (fn_insts fn)` by
+    (mp_tac (Q.INST [`i` |-> `inst`,`fn` |-> `fn`] m2v_af_mem_fixed) >> simp[]) >>
+  `m2v_addr_at 3 fn ao v 0w` by metis_tac[m2v_addr_at_affine_folding_back] >>
+  qpat_assum `!a ao inst v rest. _ ==> _`
+    (qspecl_then [`a`,`ao`,`inst`,`v`,`rest`] mp_tac) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> disch_then ACCEPT_TAC
 QED
 
 (* ----- 6. Bridge, ADD case --------------------------------------------- *)

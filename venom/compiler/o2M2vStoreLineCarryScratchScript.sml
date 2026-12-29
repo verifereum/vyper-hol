@@ -6462,17 +6462,6 @@ Proof
 QED
 
 (* ===== Affine folding ===== *)
-Theorem m2v_af_insts_map[local]:
-  fn_insts (af_transform_function fn) =
-    MAP (af_transform_inst (dfg_build_function fn) (af_compute_fn_var_info fn))
-      (fn_insts fn)
-Proof
-  simp[af_transform_function_def, fn_insts_def] >>
-  qmatch_goalsub_abbrev_tac `MAP (af_transform_block dfg info) blocks` >>
-  pop_assum kall_tac >> Induct_on `blocks` >>
-  simp[fn_insts_blocks_def, af_transform_block_def]
-QED
-
 Theorem m2v_af_step_cases[local]:
   af_rewrite_inst dfg info i = SOME r ==>
   ?v base imm lit.
@@ -6501,39 +6490,6 @@ Theorem m2v_af_extract_shape[local]:
 Proof
   rw[af_extract_val_lit_def, af_extract_sub_val_lit_def, AllCaseEqs()] >>
   Cases_on `lit` >> gvs[passSharedDefsTheory.is_lit_op_def]
-QED
-
-Theorem m2v_af_unaffected[local]:
-  i.inst_opcode <> ADD /\ i.inst_opcode <> SUB ==>
-  af_transform_inst dfg info i = i
-Proof
-  simp[af_transform_inst_def, af_rewrite_inst_def]
-QED
-
-Theorem m2v_af_changed[local]:
-  af_transform_inst dfg info i = r /\ r <> i ==>
-  af_rewrite_inst dfg info i = SOME r
-Proof
-  Cases_on `af_rewrite_inst dfg info i` >> simp[af_transform_inst_def, AllCaseEqs()] >>
-  metis_tac[]
-QED
-
-Theorem m2v_af_inst_fixed_iff[local]:
-  i.inst_opcode <> ADD /\ i.inst_opcode <> SUB /\ i.inst_opcode <> ASSIGN ==>
-  (af_transform_inst dfg info src = i <=> src = i)
-Proof
-  strip_tac >> eq_tac >> strip_tac
-  >- (qpat_x_assum `af_transform_inst _ _ _ = _` mp_tac >>
-      simp[af_transform_inst_def, AllCaseEqs()] >>
-      metis_tac[affineFoldingProofsTheory.af_rewrite_inst_cases]) >>
-  gvs[m2v_af_unaffected]
-QED
-
-Theorem m2v_af_mem_fixed[local]:
-  i.inst_opcode <> ADD /\ i.inst_opcode <> SUB /\ i.inst_opcode <> ASSIGN ==>
-  (MEM i (fn_insts (af_transform_function fn)) <=> MEM i (fn_insts fn))
-Proof
-  simp[m2v_af_insts_map, MEM_MAP] >> metis_tac[m2v_af_inst_fixed_iff]
 QED
 
 Theorem m2v_af_prefix[local]:
@@ -6591,17 +6547,6 @@ Proof
   `i.inst_opcode <> ADD /\ i.inst_opcode <> SUB /\ i.inst_opcode <> ASSIGN`
     by (rpt conj_tac >> strip_tac >> gvs[memLocDefsTheory.mem_write_ops_def]) >>
   drule m2v_af_prefix >> simp[af_transform_function_def]
-QED
-
-Theorem m2v_af_dfg_single_output[local]:
-  fn_inst_wf fn /\ dfg_get_def (dfg_build_function fn) v = SOME i /\
-  (i.inst_opcode = ASSIGN \/ i.inst_opcode = ADD) ==>
-  MEM i (fn_insts fn) /\ i.inst_outputs = [v]
-Proof
-  strip_tac >> drule dfg_build_function_correct >> strip_tac >> simp[] >>
-  `inst_wf i` by metis_tac[fn_inst_wf_def, mssa_mem_fn_insts] >>
-  `LENGTH i.inst_outputs = 1` by gvs[inst_wf_def] >>
-  Cases_on `i.inst_outputs` >> gvs[]
 QED
 
 Theorem m2v_af_walk_addr_back[local]:
