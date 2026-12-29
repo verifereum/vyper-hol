@@ -356,23 +356,6 @@ Proof
   cheat
 QED
 
-(* public_getters_typed at deploy, for the getter disjunct of
-   o2_lowered_bodies_live there. *)
-Theorem deploy_public_getters_typed:
-  !layouts addr mods art mut nr rr name args dflts ret body.
-    check_contract T layouts addr mods = SOME art /\
-    MEM (mut,nr,rr,name,args,dflts,ret,body)
-      (MAP (subst_consts_fn_mods (consts_env_mods mods))
-         (public_getters (main_module mods))) ==>
-    ?env env'.
-      env.fn_sigs = art.cta_fn_sigs /\
-      (!id t. FLOOKUP env.var_types id = SOME t ==>
-         well_formed_type env.type_defs t) /\
-      type_stmts env ret body = SOME env'
-Proof
-  cheat
-QED
-
 (* ===== The packages ===== *)
 
 (* A package holds its function's body and return type, at an environment with
