@@ -816,7 +816,17 @@ Theorem scfg_own_ghost_unique:
   own_visit_ghosts call PG G0 tn0 L k G' tn' ==>
   G' = G /\ tn' = tn
 Proof
-  cheat
+  qid_spec_tac `tn'` >> qid_spec_tac `G'` >>
+  qid_spec_tac `tn` >> qid_spec_tac `G` >>
+  Induct_on `k`
+  >- (simp[Once own_visit_ghosts_cases] >> simp[Once own_visit_ghosts_cases]) >>
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `own_visit_ghosts _ _ _ _ _ (SUC k) G' tn'`
+    (strip_assume_tac o SIMP_RULE bool_ss [Once own_visit_ghosts_cases]) >>
+  qpat_x_assum `own_visit_ghosts _ _ _ _ _ (SUC k) G tn`
+    (strip_assume_tac o SIMP_RULE bool_ss [Once own_visit_ghosts_cases]) >>
+  gvs[is_terminator_def] >>
+  metis_tac[]
 QED
 
 Theorem scfg_own_ghost_append_suffix:
