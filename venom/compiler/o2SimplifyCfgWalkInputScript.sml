@@ -233,7 +233,7 @@ val scfg_walk_pending = ``\labels pending unit supply.
     EVERY (\i. i.inst_opcode <> PHI) (fn_insts f)) unit.cu_context.ctx_functions /\
   EVERY (\f. ~MEM f.fn_name pending ==> o1_fn_row 0 f) unit.cu_context.ctx_functions``
 
-Triviality o2_simplify_cfg_walk_input_with:
+Theorem o2_simplify_cfg_walk_input_with:
   !Q rp unit supply unit' supply'.
     walk_input_invariant unit supply /\
     o1_ctx_shape_at ShapeO2 unit.cu_context /\

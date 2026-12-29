@@ -3,6 +3,7 @@ Ancestors
   o2M2vReturnSiteScratch o2LateSimplifyCfg o2M2vStoreLineCarryScratch
   o2SimplifyCfgPtr simplifyCfgReach simplifyCfgDefs unitShapeDefs
   venomWf venomInst venomExecProofs venomWfProps o2M2vStoreLineScratch
+  o2SimplifyCfgWalkInput simplifyCfgWfssa o2UnitShapeDefs
   list arithmetic
 
 Triviality scfg_return_site_static:
@@ -133,4 +134,28 @@ Proof
    (!i. MEM i (fn_insts (simplify_cfg_fn fn)) /\ MEM addrname i.inst_outputs ==> i = e)` by
     (irule scfg_return_site_writer >> simp[] >> metis_tac[]) >>
   qexists `e` >> simp[]
+QED
+
+Theorem m2v_return_site_simplify_cfg_stage:
+  !rp unit supply out supply'.
+    walk_input_invariant unit supply /\
+    o1_ctx_shape_at ShapeO2 unit.cu_context /\
+    o1_source_unit_ok_at ShapeO2 unit /\ unit_defs_reach_uses unit /\
+    EVERY (\f. m2v_return_site_fact f /\ fn_defs_reach_uses f)
+      unit.cu_context.ctx_functions /\
+    run_pipeline_stage rp (PS_MapFunctions [CFP_Simple VP_SimplifyCFG])
+      unit supply = SOME (out,supply') ==>
+    EVERY (\f. m2v_return_site_fact f /\ fn_defs_reach_uses f)
+      out.cu_context.ctx_functions
+Proof
+  rpt gen_tac >> strip_tac >>
+  mp_tac (BETA_RULE (Q.SPECL [`\f. m2v_return_site_fact f /\ fn_defs_reach_uses f`,
+    `rp`, `unit`, `supply`, `out`, `supply'`] o2_simplify_cfg_walk_input_with)) >>
+  simp[] >> impl_tac
+  >- (gen_tac >> strip_tac >>
+      `EVERY o2_label_positions_ok (fn_insts f)` by
+        (fs[fn_shape_ok_at_def, EVERY_MEM, inst_shape_ok_at_def] >> metis_tac[]) >>
+      `scfg_jnz_condition_ok f` by metis_tac[o2_label_positions_ok_jnz_condition_ok] >>
+      metis_tac[scfg_return_site_static, m2v_return_site_simplify_cfg_carry]) >>
+  simp[]
 QED
