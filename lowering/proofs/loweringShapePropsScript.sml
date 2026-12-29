@@ -8904,7 +8904,7 @@ Proof
   metis_tac[plain_operand_mono_names_mode]
 QED
 
-fun ifexp_unread_tac x =
+fun shape_keep_unread_tac x =
   simp[Abbr `Unread`] >>
   ho_match_mp_tac
     (SIMP_RULE (srw_ss()) [] (Q.INST [`U` |-> [QUOTE "\\y. y = ", ANTIQUOTE x]]
@@ -8923,7 +8923,7 @@ fun ifexp_unread_label_tac frame name sfx =
                 ANTIQUOTE (stringSyntax.fromMLstring sfx), QUOTE " l) /\\ ",
                 ANTIQUOTE frame, QUOTE " st)"]) >>
   reverse conj_tac
-  >- (ifexp_unread_tac (Term `result_var:string`) >>
+  >- (shape_keep_unread_tac (Term `result_var:string`) >>
       conj_tac >- (shape_under_tac shape_step_fresh_label_sfx_mode [ANTIQUOTE frame] >>
                    qexists_tac `compiler_label` >> simp[]) >>
       simp[Abbr `ResultFrame`, plain_operand_def]) >>
@@ -8932,7 +8932,7 @@ fun ifexp_unread_label_tac frame name sfx =
 
 fun ifexp_unread_effect_tac frame rule facts =
   shape_raw_effect_tac ([QUOTE "\\st. Unread st /\\ "] @ frame @ [QUOTE " st"])
-    (ifexp_unread_tac (Term `result_var:string`) >> conj_tac
+    (shape_keep_unread_tac (Term `result_var:string`) >> conj_tac
      >- (ho_match_mp_tac rule >> simp[SF ETA_ss]) >>
      facts >> simp[plain_operand_def]);
 
@@ -8942,7 +8942,7 @@ fun ifexp_arm_tac frame arm vv refs next tidy =
   qexists_tac ([QUOTE "\\v st. Unread st /\\ ("] @ frame @
     [QUOTE " st /\\ loweringShapeProps$value_shape_ok Names st v)"]) >>
   reverse conj_tac
-  >- (ifexp_unread_tac (Term `result_var:string`) >> conj_tac
+  >- (shape_keep_unread_tac (Term `result_var:string`) >> conj_tac
       >- (first_assum (qspecl_then [`Names:string -> bool`, `cenv`, `ty`, arm] assume_tac) >>
           shape_under_tac callback_shape_framed_mode frame >> tidy >> goalStack.print_tac "CALLBACK") >>
       tidy >> simp[plain_operand_def]) >>
@@ -8958,7 +8958,7 @@ fun ifexp_arm_tac frame arm vv refs next tidy =
   qexists_tac ([QUOTE "\\op st. Unread st /\\ ("] @ next @
     [QUOTE " st /\\ plain_operand Names st op)"]) >>
   reverse conj_tac
-  >- (ifexp_unread_tac (Term `result_var:string`) >> conj_tac
+  >- (shape_keep_unread_tac (Term `result_var:string`) >> conj_tac
       >- (shape_under_tac compile_ifexp_arm_shape_mode next >>
           simp[Abbr next, Abbr refs, ifexp_arm_refs_plain] >> tidy) >>
       simp[Abbr next] >> tidy >> simp[plain_operand_def]) >>
@@ -9023,7 +9023,7 @@ Proof
   irule shape_step_uncurry_mode >>
   qexists_tac `\u st. Unread st /\ ResultFrame st` >> conj_tac
   >- (gen_tac >> BETA_TAC >> suspend "branches") >>
-  ifexp_unread_tac (Term `result_var:string`) >>
+  shape_keep_unread_tac (Term `result_var:string`) >>
   fs[Abbr `Names`] >> simp[Abbr `ResultFrame`, plain_operand_def]
 QED
 
@@ -9033,7 +9033,7 @@ Resume compile_ifexp_shape_mode[branches]:
     (simp[Abbr `ResultFrame`, Abbr `Names`]) >>
   irule shape_step_uncurry_mode >>
   qexists_tac `\l st. Unread st /\ (compiler_label l /\ ThenRefsFrame st)` >> reverse conj_tac
-  >- (ifexp_unread_tac (Term `result_var:string`) >> conj_tac
+  >- (shape_keep_unread_tac (Term `result_var:string`) >> conj_tac
       >- (Cases_on `is_word_type annot` >> simp[] >> CONV_TAC (DEPTH_CONV ETA_CONV)
           >- (irule shape_step_return_mode >> simp[]) >>
           shape_under_tac shape_step_fresh_label_mode `ThenRefsFrame` >>
@@ -9659,43 +9659,6 @@ Proof
   cheat
 QED
 
-(* TEMPORARILY CHEATED - the definition-order conjunct of shape_base_state
-   or its rule hypothesis breaks this proof; the proof below predates it.
-Proof
-  Induct_on `es`
-  >- simp[compile_bool_chain_ops_def, shape_step_return_mode] >>
-  Cases_on `es` >> simp[Once compile_bool_chain_ops_def] >> rpt strip_tac >>
-  (irule shape_step_bind_mode >>
-   qexists_tac `\v st. R st /\ plain_operand st v` >> reverse conj_tac >- simp[]) >>
-  qx_gen_tac `c` >> BETA_TAC
-  >- (stmt_sequence `\u st. R st` (irule stmt_shape_assign_mode >> simp[]) >>
-      ho_match_mp_tac stmt_shape_jmp_mode >> simp[ETA_AX]) >>
-  irule shape_step_bind_mode >>
-  qexists_tac `\p st. (R st /\ plain_operand st c) /\
-    compiler_label (FST p) /\ compiler_label (SND p) /\ FST p <> SND p` >>
-  reverse conj_tac
-  >- (Cases_on `is_and` >> simp[]
-      >- (ho_match_mp_tac (SIMP_RULE (srw_ss()) []
-               (Q.INST [`swapped` |-> `F`] shape_step_fresh_distinct_labels_mode)) >>
-          simp[shape_stable_conj_mode, stmt_shape_stable_plain_mode]) >>
-      ho_match_mp_tac (SIMP_RULE (srw_ss()) []
-               (Q.INST [`swapped` |-> `T`] shape_step_fresh_distinct_labels_mode)) >>
-      simp[shape_stable_conj_mode, stmt_shape_stable_plain_mode]) >>
-  qx_gen_tac `p` >> BETA_TAC >> once_rewrite_tac[CONJ_COMM] >>
-  ho_match_mp_tac shape_step_pure_pre_mode >> strip_tac >>
-  stmt_sequence `\u st. R st`
-    (Cases_on `is_and` >> simp[] >>
-     stmt_drop (ho_match_mp_tac stmt_shape_jnz_mode >>
-       simp[shape_stable_conj_mode, stmt_shape_stable_plain_mode] >> metis_tac[])) >>
-  stmt_sequence `\u st. R st` (ho_match_mp_tac stmt_shape_new_block_mode >> simp[ETA_AX]) >>
-  stmt_sequence `\u st. R st`
-    (irule shape_step_conseq_mode >> irule_at Any stmt_shape_assign_mode >>
-     qexists_tac `R` >> simp[plain_operand_def, stackPlanTypesTheory.is_label_operand_def]) >>
-  stmt_sequence `\u st. R st` (ho_match_mp_tac stmt_shape_jmp_mode >> simp[ETA_AX]) >>
-  stmt_sequence `\u st. R st` (ho_match_mp_tac stmt_shape_new_block_mode >> simp[ETA_AX]) >>
-  gvs[ETA_AX] >> first_x_assum irule >> simp[]
-QED
-*)
 Theorem compile_bool_chain_ops_shape_mode[local]:
   shape_mode_stable static R /\ compiler_label exit /\
   (!st. R st ==> plain_operand st (Var result)) /\
@@ -9708,7 +9671,72 @@ Theorem compile_bool_chain_ops_shape_mode[local]:
     (\st. R st /\ EVERY (\i. ~MEM (Var result) i.inst_operands) (state_insts st))
     (compile_bool_chain_ops cfn cenv is_and result exit es) (\u st. R st)
 Proof
-  cheat
+  Induct_on `es`
+  >- simp[compile_bool_chain_ops_def, shape_step_return_mode] >>
+  Cases_on `es` >> simp[Once compile_bool_chain_ops_def] >> rpt strip_tac >>
+  `!st. R st ==> not_fresh_at st result` by
+    fs[plain_operand_def, stackPlanTypesTheory.is_label_operand_def] >>
+  qabbrev_tac `Unread = \st. EVERY (\i. ~MEM (Var result) i.inst_operands) (state_insts st)` >>
+  (irule shape_step_bind_mode >>
+   qexists_tac `\v st. Unread st /\ (R st /\ plain_operand (\x. VP x /\ x <> result) st v)` >>
+   reverse conj_tac
+   >- (irule shape_step_conseq_mode >>
+       qexistsl_tac [`compiler_label`, `\st. Unread st /\ R st`,
+         `\v st. Unread st /\ (R st /\ plain_operand (\x. VP x /\ x <> result) st v)`] >>
+       simp[] >> shape_keep_unread_tac (Term `result:string`) >> simp[plain_operand_def] >>
+       metis_tac[])) >>
+  qx_gen_tac `c` >> BETA_TAC
+  >- (stmt_sequence `\u st. R st`
+        (shape_under_tac (Q.INST [`U` |-> `K F`] shape_assign_unread_mode) `R` >>
+         simp[Abbr `Unread`, plain_operand_def] >> metis_tac[]) >>
+      ho_match_mp_tac stmt_shape_jmp_mode >> simp[ETA_AX]) >>
+  qabbrev_tac `Cond = \st. R st /\ plain_operand (\x. VP x /\ x <> result) st c` >>
+  `loweringShapeDefs$shape_mode_stable (\x. VP x /\ x <> result) static R` by
+    (fs[shape_mode_stable_def] >>
+     qx_genl_tac [`inside`, `label_ok`, `before`, `after`] >> strip_tac >>
+     qpat_assum `!internal LP st st'. _`
+       (qspecl_then [`inside`, `label_ok`, `before`, `after`] match_mp_tac) >>
+     fs[shape_mode_extends_def, shape_inst_names_def, EVERY_MEM] >> metis_tac[]) >>
+  `loweringShapeDefs$shape_mode_stable (\x. VP x /\ x <> result) static Cond` by
+    (simp[Abbr `Cond`] >> ho_match_mp_tac shape_stable_conj_mode >> simp[] >>
+     irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `[c]` shape_stable_plain_names_mode))) >>
+  irule shape_step_bind_mode >>
+  qexists_tac `\p st. Unread st /\ ((compiler_label (FST p) /\
+    compiler_label (SND p) /\ FST p <> SND p) /\ Cond st)` >>
+  reverse conj_tac
+  >- (shape_keep_unread_tac (Term `result:string`) >> conj_tac
+      >- (Cases_on `is_and` >> simp[] >| [
+        shape_under_tac (SIMP_RULE (srw_ss()) [] (Q.INST [`swapped` |-> `F`] shape_step_fresh_distinct_labels_mode)) `Cond`,
+        shape_under_tac (SIMP_RULE (srw_ss()) [] (Q.INST [`swapped` |-> `T`] shape_step_fresh_distinct_labels_mode)) `Cond`] >>
+        qexists_tac `compiler_label` >> simp[]) >>
+      simp[Abbr `Cond`, plain_operand_def] >> metis_tac[]) >>
+  qx_gen_tac `p` >> BETA_TAC >>
+  ho_match_mp_tac shape_step_pure_pre_right_mode >> strip_tac >>
+  stmt_sequence `\u st. Unread st /\ R st`
+    (shape_keep_unread_tac (Term `result:string`) >> conj_tac
+     >- (Cases_on `is_and` >> simp[] >>
+         shape_under_tac stmt_shape_jnz_mode `Cond` >> simp[Abbr `Cond`, plain_operand_def]) >>
+     simp[Abbr `Cond`, plain_operand_def] >> metis_tac[]) >>
+  stmt_sequence `\u st. Unread st /\ R st`
+    (shape_keep_unread_tac (Term `result:string`) >> conj_tac
+     >- (ho_match_mp_tac stmt_shape_new_block_mode >> simp[ETA_AX]) >>
+     simp[plain_operand_def] >> metis_tac[]) >>
+  stmt_sequence `\u st. Unread st /\ R st`
+    (shape_under_tac (Q.INST [`x` |-> `result`, `U` |-> `(=) result`] shape_assign_unread_mode) `R` >>
+     simp[Abbr `Unread`, plain_operand_def, stackPlanTypesTheory.is_label_operand_def] >>
+     metis_tac[]) >>
+  stmt_sequence `\u st. Unread st /\ R st`
+    (shape_keep_unread_tac (Term `result:string`) >> conj_tac
+     >- (ho_match_mp_tac stmt_shape_jmp_mode >> simp[ETA_AX]) >>
+     simp[plain_operand_def] >> metis_tac[]) >>
+  stmt_sequence `\u st. R st /\ Unread st`
+    (irule shape_step_conseq_mode >>
+     qexistsl_tac [`compiler_label`, `\st. Unread st /\ R st`, `\u st. Unread st /\ R st`] >>
+     simp[] >> shape_keep_unread_tac (Term `result:string`) >> conj_tac
+     >- (ho_match_mp_tac stmt_shape_new_block_mode >> simp[ETA_AX]) >>
+     simp[plain_operand_def] >> metis_tac[]) >>
+  simp[Abbr `Unread`] >> first_x_assum irule >> simp[]
+
 QED
 
 local
@@ -10047,9 +10075,11 @@ Theorem compile_builtin_dispatch_body_shape_mode[local]:
     (compile_builtin_dispatch_body cfn cenv ret_ty ty bi args)
     (\v st. value_shape_ok st v)
 Proof
-  strip_tac >>
-  RULE_ASSUM_TAC (fn th => if is_forall (concl th) then Q.SPEC `VP` th else th) >>
-  Cases_on `bi` >>
+  strip_tac >> Cases_on `bi`
+  >~ [`compile_builtin_dispatch_body _ _ _ _ (BoolChain _ _) _`]
+  >- (qpat_x_assum `!VQ t child. args = [] /\ _ ==> _`
+        (assume_tac o SIMP_RULE (srw_ss()) []) >> suspend "boolchain")
+  >> RULE_ASSUM_TAC (fn th => if is_forall (concl th) then Q.SPEC `VP` th else th) >>
   qpat_x_assum `!t child. args = [] /\ _ ==> _`
     (fn th => mp_tac th >> simp[] >> TRY strip_tac)
   >~ [`compile_builtin_dispatch_body _ _ _ _ Abs _`] >- suspend "abs"
@@ -10080,7 +10110,6 @@ Proof
   >~ [`compile_builtin_dispatch_body _ _ _ _ ECMul _`] >- suspend "ecmul"
   >~ [`compile_builtin_dispatch_body _ _ _ _ (Bop b) _`] >- suspend "bop"
   >~ [`compile_builtin_dispatch_body _ _ _ _ NamedConst _`] >- suspend "namedconst"
-  >~ [`compile_builtin_dispatch_body _ _ _ _ (BoolChain _ _) _`] >- suspend "boolchain"
   >> suspend "slice"
 QED
 
@@ -10246,13 +10275,13 @@ Resume compile_builtin_dispatch_body_shape_mode[namedconst]:
        as_ptr_val_def, value_shape_ok_def, mk_ptr_def, plain_operand_def,
        stackPlanTypesTheory.is_label_operand_def]
 QED
-(* TEMPORARILY CHEATED - cites a restated text; the frame below has to carry
-   its new precondition.
+Resume compile_builtin_dispatch_body_shape_mode[boolchain]:
   rename1 `compile_builtin_dispatch_body cfn cenv ret_ty ty (BoolChain is_and n) args` >>
-  `EVERY (\e. shape_mode_step static internal compiler_label
-           (\st. cenv_shape_mode_ok static st cenv) (cfn cenv (BaseT BoolT) e)
-           (\v st. value_shape_ok st v)) (bool_chain_operands is_and (n - 1) (HD args))` by
-    (Cases_on `args` >- simp[EVERY_MEM] >>
+  `!VQ. EVERY (\e. loweringShapeDefs$shape_mode_step VQ static internal compiler_label
+           (\st. loweringShapeProps$cenv_shape_mode_ok VQ static st cenv) (cfn cenv (BaseT BoolT) e)
+           (\v st. loweringShapeProps$value_shape_ok VQ st v))
+           (bool_chain_operands is_and (n - 1) (HD args))` by
+    (gen_tac >> Cases_on `args` >- simp[EVERY_MEM] >>
      gvs[supported_expr_exists_def] >>
      rename1 `bool_chain_operands is_and (n - 1) head` >>
      `EVERY (\e. ~supported_expr_exists (expr_shape_root_mode static) e)
@@ -10262,30 +10291,40 @@ QED
   CONV_TAC (LAND_CONV (REWR_CONV (GSYM ETA_AX))) >>
   simp[compile_builtin_dispatch_body_def] >> CONV_TAC (DEPTH_CONV ETA_CONV) >>
   irule shape_step_uncurry_mode >>
-  qexists_tac `\r st. cenv_shape_mode_ok static st cenv /\ plain_operand st (Var r)` >>
+  qexists_tac `\r st. EVERY (\i. ~MEM (Var r) i.inst_operands) (state_insts st) /\
+    (loweringShapeProps$cenv_shape_mode_ok (\v. VP v /\ v <> r) static st cenv /\
+     plain_operand st (Var r))` >>
   reverse conj_tac
-  >- (ho_match_mp_tac shape_step_fresh_var_mode >> simp[cenv_shape_ok_stable_mode]) >>
+  >- (shape_under_tac shape_step_fresh_var_unread_mode `\st. cenv_shape_mode_ok static st cenv` >>
+      qexists_tac `compiler_label` >> simp[cenv_shape_ok_stable_mode] >>
+      rpt strip_tac >> irule cenv_shape_ok_change_names_mode >>
+      qexistsl_tac [`VP`, `VP`, `s`] >> simp[] >> metis_tac[]) >>
   qx_gen_tac `result` >> BETA_TAC >>
-  qabbrev_tac `Live = \st. cenv_shape_mode_ok static st cenv /\ plain_operand st (Var result)` >>
-  `shape_mode_stable static Live` by
-    simp[Abbr `Live`, shape_stable_conj_mode, cenv_shape_ok_stable_mode, stmt_shape_stable_plain_mode] >>
-  irule shape_step_uncurry_mode >> qexists_tac `\l st. Live st /\ compiler_label l` >>
-  reverse conj_tac >- simp[shape_step_fresh_label_mode] >>
-  qx_gen_tac `exit` >> BETA_TAC >> once_rewrite_tac[CONJ_COMM] >>
-  ho_match_mp_tac shape_step_pure_pre_mode >> strip_tac >>
+  qabbrev_tac `Unread = \st. EVERY (\i. ~MEM (Var result) i.inst_operands) (state_insts st)` >>
+  qabbrev_tac `Live = \st. loweringShapeProps$cenv_shape_mode_ok (\v. VP v /\ v <> result)
+      static st cenv /\ plain_operand st (Var result)` >>
+  `!VQ. loweringShapeDefs$shape_mode_stable VQ static Live` by
+    (gen_tac >> simp[Abbr `Live`] >> ho_match_mp_tac shape_stable_conj_mode >>
+     simp[cenv_shape_ok_stable_names_mode] >>
+     irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `[Var result]` shape_stable_plain_names_mode))) >>
+  irule shape_step_uncurry_mode >>
+  qexists_tac `\l st. Unread st /\ (compiler_label l /\ Live st)` >>
+  reverse conj_tac
+  >- (shape_keep_unread_tac (Term `result:string`) >> conj_tac
+      >- (shape_under_tac shape_step_fresh_label_mode `Live` >>
+          qexists_tac `compiler_label` >> simp[]) >>
+      simp[Abbr `Live`, plain_operand_def] >> metis_tac[]) >>
+  qx_gen_tac `exit` >> BETA_TAC >> ho_match_mp_tac shape_step_pure_pre_right_mode >> strip_tac >>
   irule shape_step_uncurry_mode >> qexists_tac `\u st. Live st` >> reverse conj_tac
-  >- (irule compile_bool_chain_ops_shape_mode >> simp[] >> conj_tac
+  >- (shape_under_tac compile_bool_chain_ops_shape_mode `Live` >> conj_tac
       >- simp[Abbr `Live`] >>
-      gvs[EVERY_MEM] >> rpt strip_tac >>
-      shape_under_tac lower_value_from_callback_shape_mode `Live` >> simp[Abbr `Live`]) >>
+      fs[EVERY_MEM] >> rpt strip_tac >>
+      shape_under_tac lower_value_from_callback_shape_mode `Live` >>
+      simp[Abbr `Live`] >> metis_tac[]) >>
   gen_tac >> BETA_TAC >>
   irule shape_step_uncurry_mode >> qexists_tac `\u st. Live st` >> reverse conj_tac
   >- (ho_match_mp_tac stmt_shape_new_block_mode >> simp[ETA_AX]) >>
   gen_tac >> simp[shape_mode_step_def, shape_extends_refl_mode, Abbr `Live`, value_shape_ok_def]
-QED
-*)
-Resume compile_builtin_dispatch_body_shape_mode[boolchain]:
-  cheat
 QED
 Finalise compile_builtin_dispatch_body_shape_mode[local]
 end
