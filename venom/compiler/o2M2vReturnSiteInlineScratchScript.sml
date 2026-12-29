@@ -105,7 +105,8 @@ QED
 Theorem m2v_return_site_inline_stage:
   !rp th unit supply out supply'.
     inliner_shape_ok_at ShapeO2 unit.cu_context /\
-    inliner_input_guard unit.cu_context /\
+    EVERY (\fn. EVERY (\l. ~isPREFIX "inl" l) (fn_labels fn ++ fn_all_vars fn))
+      (reachable_ctx unit.cu_context).ctx_functions /\
     EVERY (icf_outputs_single_def {DALLOCA}) (reachable_ctx unit.cu_context).ctx_functions /\
     run_pipeline_stage rp (PS_InlineFunctions th) unit supply = SOME (out,supply') /\
     EVERY m2v_return_site_fact (reachable_ctx unit.cu_context).ctx_functions ==>
@@ -114,9 +115,6 @@ Proof
   rpt gen_tac >> strip_tac >>
   `out.cu_context = function_inliner_ctx th unit.cu_context` by
     gvs[run_pipeline_stage_def] >>
-  `EVERY (\fn. EVERY (\l. ~isPREFIX "inl" l) (fn_labels fn ++ fn_all_vars fn))
-    (reachable_ctx unit.cu_context).ctx_functions` by
-    (simp_tac bool_ss [Once EVERY_MEM] >> metis_tac[inliner_input_guard_names]) >>
   asm_rewrite_tac[] >>
   mp_tac (BETA_RULE (Q.INST [`R` |-> `\ctx. EVERY m2v_return_site_fact ctx.ctx_functions`,
     `C` |-> `unit.cu_context`, `threshold` |-> `th`]
