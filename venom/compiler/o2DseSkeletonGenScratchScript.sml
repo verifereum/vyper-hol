@@ -5785,7 +5785,6 @@ QED
 Theorem m2v_pull_return:
   ^(m2v_pull_row 4)
 Proof
-(* K1: parked after the pair-arm statement change. Restore and repair in K2.
   PURE_REWRITE_TAC [pullback_at_def] >> strip_tac >>
   map_every Q.X_GEN_TAC [`tf`, `stk'`, `PG'`, `G'`, `tg`, `fn'`, `j`, `t`,
                          `ret`, `te`, `tr`, `j1`, `fuel`] >>
@@ -5840,6 +5839,20 @@ Proof
   qabbrev_tac `tr1 = tr with vs_inst_idx := SUC tf.cf_state.vs_inst_idx` >>
   qabbrev_tac `un = tn with t_var := DRESTRICT sf.cf_tvar (COMPL (set sf.cf_inst.inst_outputs))` >>
   `wf_function sf.cf_fn` by fs[EVERY_MEM] >>
+  `active_inst sf.cf_fn sf.cf_inst sf.cf_state /\ sf.cf_inst.inst_opcode = INVOKE` by
+    (qpat_assum `frame_reachable F vs C (sf::rest) PG G tn fn i s`
+       (mp_tac o MATCH_MP frame_alias_reachable_invariant) >> simp[]) >>
+  `ALL_DISTINCT (fn_labels sf.cf_fn)` by fs[wf_function_def] >>
+  drule_all_then strip_assume_tac
+    (Q.INST [`fn` |-> `sf.cf_fn`, `s` |-> `sf.cf_state`, `inst` |-> `sf.cf_inst`]
+       lowerDloadPtrRawReachableTheory.active_inst_block_lookup) >>
+  `sr.vs_current_bb = sf.cf_state.vs_current_bb` by
+    (qpat_assum `bind_outputs sf.cf_inst.inst_outputs _ _ = SOME sr`
+       (ACCEPT_TAC o MATCH_MP frameHistoryCfgTheory.return_binding_current_bb)) >>
+  `~(?b a z. lookup_block sr1.vs_current_bb sf.cf_fn.fn_blocks = SOME b /\
+      revert_forward_pair b a z /\ a < sr1.vs_inst_idx /\ sr1.vs_inst_idx <= z)` by
+    (irule m2v_revert_window_after_invoke >>
+     fs[Abbr `sr1`] >> metis_tac[]) >>
   `tr1.vs_current_bb = sr1.vs_current_bb /\ tr1.vs_inst_idx = sr1.vs_inst_idx` by
     (qpat_assum `taint_agree _ D _ _ sr1 _` (mp_tac o MATCH_MP taint_agree_frame) >>
      DISCH_THEN (fn th =>
@@ -5859,8 +5872,6 @@ Proof
       >- (simp[FLOOKUP_DRESTRICT, AllCaseEqs()] >> metis_tac[MEM]) >>
       metis_tac[MEM]) >>
   disj1_tac >> fs[Abbr `un`] >> metis_tac[]
-*)
-  cheat
 QED
 
 (* Before the n-th reading. *)
