@@ -15,33 +15,6 @@ val region = ``\mods track window allowed binds first last.
   if track then peak_region_with_scoped_extend_runs mods window allowed binds first last
   else peak_target_region_step window allowed binds first last``
 
-Theorem runtime_entry_region_compose_scope_text:
-  ^region mods track w t p a b /\ ^region mods track w t p b c /\
-  (* Only use this name premise at a run-bearing cut. Attach a kwarg
-     bind or dispatch prefix with peak_target_scoped_runs_after_plain_prefix. *)
-  (track ==> a.cs_next_var <= b.cs_next_var /\ b.cs_next_var <= c.cs_next_var /\
-    ^outside_code a b c) ==>
-  ^region mods track w t p a c
-Proof
-  cheat
-QED
-
-Theorem runtime_entry_plain_scope_text:
-  peak_target_region_step w t p b c /\ EVERY (\i. i.inst_opcode <> SETFMP) (added_insts b c) ==>
-  ^region mods track w t p b c
-Proof
-  cheat
-QED
-
-Theorem kwarg_capture_counter_slice:
-  EVERY (\(name,ty,e). ~supported_expr_exists (expr_shape_root_mode F) e) specs /\
-  shape_state g /\ compile_create_kwarg_allocas ce specs g = (vars,k) ==>
-  g.cs_next_var <= k.cs_next_var /\ shape_state k /\
-  kwarg_vars_shape_mode (\v. ~not_fresh_at g v) F k vars
-Proof
-  cheat
-QED
-
 Triviality grouped_job_shape_mono:
   shape_mode_extends (K T) F F jump_label_ok s t /\ (!v. P v ==> Q v) /\
   external_job_shape_mode_ok P F s job ==>
