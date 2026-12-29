@@ -124,7 +124,7 @@ Proof
   rw[remove_unused_inst_def, is_removable_def] >> gvs[]
 QED
 
-Triviality fn_insts_map_transform:
+Theorem fn_insts_map_transform:
   fn_insts (function_map_transform (block_map_transform f) fn) =
   MAP f (fn_insts fn)
 Proof
@@ -133,7 +133,7 @@ Proof
   Induct >> simp[venomInstTheory.fn_insts_blocks_def, block_map_transform_def]
 QED
 
-Triviality length_filter_map_lt:
+Theorem length_filter_map_lt:
   !l. (!x. P (f x) ==> P x) /\ MEM y l /\ P y /\ ~P (f y) ==>
       LENGTH (FILTER P (MAP f l)) < LENGTH (FILTER P l)
 Proof
@@ -143,13 +143,13 @@ Proof
   strip_tac >> Induct_on `l` >> rw[] >> res_tac >> simp[]
 QED
 
-Triviality map_id_on:
+Theorem map_id_on:
   !l. (!x. MEM x l ==> f x = x) ==> MAP f l = l
 Proof
   Induct >> simp[]
 QED
 
-Triviality filter_foldl_pushed:
+Theorem filter_foldl_pushed:
   !vs work.
     FILTER (\i. ~MEM i l)
       (FOLDL (\work v. REVERSE (FILTER (\i. MEM v (inst_uses i) /\ ~MEM i work) l) ++ work)

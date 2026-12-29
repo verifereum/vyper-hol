@@ -14,7 +14,7 @@ Ancestors
   opcodeClass execEquivProps livenessProofs passSharedDefs passSharedProps venomInst
   stateEquiv stateEquivProofs venomExecProofs venomExecProps
   venomState venomExecSemantics indexedLists cfgTransform cfgAnalysisProps pointerConfinedDefs
-  venomWfProps
+  venomWfProps cfgDefs
 Libs
   pairLib
 
@@ -46,17 +46,51 @@ Definition remove_unused_single_pass_with_def:
         fn)
 End
 
+Triviality remove_unused_inst_with_changed:
+  remove_unused_inst_with preserve live inst <> inst ==>
+  remove_unused_inst_with preserve live inst = mk_nop_inst inst /\
+  inst.inst_outputs <> []
+Proof
+  rw[remove_unused_inst_with_def, is_removable_def] >> gvs[]
+QED
+
 Definition remove_unused_iterate_with_def:
-  remove_unused_iterate_with preserve fn =
-    OWHILE (\fn. remove_unused_single_pass_with preserve fn <> fn)
-           (remove_unused_single_pass_with preserve) fn
+  remove_unused_iterate_with preserve fn [] = fn /\
+  remove_unused_iterate_with preserve fn (inst::work) =
+    let inst' = remove_unused_inst_with preserve (fn_used_vars fn) inst in
+      if inst' = inst then remove_unused_iterate_with preserve fn work
+      else
+        let fn' = function_map_transform
+                    (block_map_transform (\i. if i = inst then inst' else i)) fn in
+          remove_unused_iterate_with preserve fn'
+            (FOLDL
+               (\work v.
+                  REVERSE (FILTER (\i. MEM v (inst_uses i) /\ ~MEM i work)
+                                  (fn_insts fn')) ++ work)
+               work (ordered_inst_uses inst))
+Termination
+  WF_REL_TAC `inv_image ($< LEX $< LEX $<)
+    (\(_,fn,work). (LENGTH (FILTER (\i. i.inst_outputs <> []) (fn_insts fn)),
+                    LENGTH (FILTER (\i. ~MEM i (fn_insts fn)) work),
+                    LENGTH work))` >>
+  reverse (rpt strip_tac) >- rw[] >>
+  drule remove_unused_inst_with_changed >> strip_tac >>
+  simp[fn_insts_map_transform] >>
+  Cases_on `MEM inst (fn_insts fn)`
+  >- (disj1_tac >> irule length_filter_map_lt >> conj_tac
+      >- rw[mk_nop_inst_def] >>
+      qexists_tac `inst` >> simp[mk_nop_inst_def]) >>
+  disj2_tac >>
+  `MAP (\i. if i = inst then mk_nop_inst inst else i) (fn_insts fn) =
+   fn_insts fn` by (irule map_id_on >> metis_tac[]) >>
+  simp[filter_foldl_pushed]
 End
 
 Definition remove_unused_function_with_def:
   remove_unused_function_with preserve fn =
-    case remove_unused_iterate_with preserve fn of
-      SOME fn' => fn'
-    | NONE => fn
+    clear_nops_function
+      (remove_unused_iterate_with preserve fn
+         (REVERSE (FILTER (\inst. inst.inst_outputs <> []) (fn_insts fn))))
 End
 
 Definition remove_unused_eliminated_vars_with_def:
@@ -106,8 +140,12 @@ Theorem remove_unused_iterate_instance:
   remove_unused_iterate =
     remove_unused_iterate_with remove_unused_must_preserve_op
 Proof
-  simp[FUN_EQ_THM, remove_unused_iterate_def, remove_unused_iterate_with_def,
-       GSYM remove_unused_single_pass_instance]
+  simp[FUN_EQ_THM] >>
+  ho_match_mp_tac remove_unused_iterate_ind >>
+  rpt strip_tac >>
+  simp[Once remove_unused_iterate_def, Once remove_unused_iterate_with_def,
+       GSYM remove_unused_inst_instance] >>
+  IF_CASES_TAC >> gvs[]
 QED
 
 Theorem remove_unused_function_instance:
