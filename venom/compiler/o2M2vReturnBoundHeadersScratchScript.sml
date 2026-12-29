@@ -2,6 +2,8 @@ Theory o2M2vReturnBoundHeadersScratch
 Ancestors
   externalReturnBufferedMetadata abiTypeBoundProps vyperABI vyperTypeValues
   vyperValue list arithmetic
+  exprSimAbiEncodePlanTranslation abiEncoderProps abiTupleValueEncoding
+  retAbiPlanProps sourceAbiShape abiCallerTupleLayout vyperTypeSystem
 
 Theorem dynamic_return_abi_list_lower[local]:
   !ts. vyper_any_dynamic tenv ts /\
@@ -73,4 +75,36 @@ Proof
   disch_then (qspec_then `ts` mp_tac) >>
   simp[] >> disch_then irule >>
   metis_tac[dynamic_return_abi_type_lower]
+QED
+
+Theorem o2_static_encoder_copy_length:
+  !tenv ce ty.
+    assignable_type tenv ty /\
+    sfields_tenv_consistent ce.ce_struct_fields tenv /\
+    (!t v. evaluate_type tenv t = SOME v ==>
+       type_memory_bytes ce t = type_memory_size v) /\
+    ~is_abi_dynamic ce.ce_struct_fields ty ==>
+    type_to_abi_enc_info ce.ce_struct_fields ce ty =
+      AbiCopy (type_memory_bytes ce ty) /\
+    type_memory_bytes ce ty = abi_size_bound ce.ce_struct_fields ty
+Proof
+  rpt strip_tac >>
+  `?tv. evaluate_type tenv ty = SOME tv` by
+    metis_tac[assignable_type_well_formed, well_formed_type_def, optionTheory.IS_SOME_EXISTS] >>
+  drule_all abi_props_vyper_typed >> strip_tac >>
+  `~vyper_is_dynamic tenv ty` by fs[] >>
+  `~is_dynamic (vyper_to_abi_type tenv ty)` by
+    simp[cj 1 source_abi_dynamic_shape] >>
+  `type_memory_bytes ce ty = type_memory_size tv` by metis_tac[]
+  >>~- ([`type_to_abi_enc_info _ _ _ = AbiCopy _`],
+      `abi_enc_plan tenv ty (type_to_abi_enc_info ce.ce_struct_fields ce ty)` by
+        metis_tac[abi_encode_translated_plan, finite_mapTheory.SUBMAP_REFL] >>
+      qpat_x_assum `abi_enc_plan _ _ _` mp_tac >>
+      simp[Once abi_enc_plan_cases] >> strip_tac >>
+      gvs[source_abi_dynamic_shape, vyper_is_dynamic_def] >>
+      `type_to_abi_enc_info ce.ce_struct_fields ce ty = AbiCopy 32` by
+        metis_tac[abi_word_metadata] >>
+      gvs[]) >>
+  drule_all (cj 1 vyper_to_abi_static_length) >> strip_tac >>
+  drule_all abi_caller_static_memory >> strip_tac >> metis_tac[]
 QED
