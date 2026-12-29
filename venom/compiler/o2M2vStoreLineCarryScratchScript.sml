@@ -7276,3 +7276,53 @@ Proof
      simp[Abbr `g`, simplify_cfg_fn_def]) >>
   fs[EVERY_MEM, Abbr `P`] >> metis_tac[]
 QED
+
+Triviality m2v_sccp_data_image:
+  fn_inst_wf f /\ sccp_function f = SOME g /\ MEM ni (fn_insts g) /\
+  ni.inst_opcode <> JMP /\ ni.inst_opcode <> NOP ==>
+  ?i vals. MEM i (fn_insts f) /\
+     (ni = i \/ ni = i with inst_operands := MAP (const_subst_op vals) i.inst_operands)
+Proof
+  strip_tac >> drule fn_insts_mem_block >> strip_tac >>
+  drule scfg_sccp_blocks >> strip_tac >>
+  qpat_x_assum `MEM bb g.fn_blocks` mp_tac >> simp[MEM_MAP] >>
+  disch_then (qx_choose_then `src` (map_every assume_tac o CONJUNCTS)) >> gvs[] >>
+  `?n. n < LENGTH src.bb_instructions /\
+       EL n (sccp_transform_block f src).bb_instructions = ni` by
+    (qpat_assum `MEM ni (sccp_transform_block f src).bb_instructions`
+       (qx_choose_then `idx` strip_assume_tac o REWRITE_RULE[MEM_EL]) >>
+     qexists_tac `idx` >> fs[scfg_sccp_block_image, indexedListsTheory.LENGTH_MAPi]) >>
+  `MEM (EL n src.bb_instructions) (fn_insts f)` by metis_tac[MEM_fn_insts, EL_MEM] >>
+  mp_tac (Q.INST [`bb` |-> `src`, `i` |-> `EL n src.bb_instructions`, `ni` |-> `ni`, `n` |-> `n`,
+      `vals` |-> `(df_at sccp_bottom (sccp_df_analyze f) src.bb_label n).sl_vals`] m2v_sccp_inst_form) >>
+  simp[] >> strip_tac >> gvs[mk_nop_inst_def] >> metis_tac[]
+QED
+
+Theorem m2v_return_size_line_sccp_carry:
+  !fn fn'.
+    fn_inst_wf fn /\
+    sccp_function fn = SOME fn' /\
+    m2v_return_size_line 5 fn ==>
+    m2v_return_size_line 6 fn'
+Proof
+  rpt gen_tac >> strip_tac >> fs[m2v_return_size_line_def] >>
+  rpt gen_tac >> strip_tac >>
+  `MEM a (fn_insts fn)` by
+    (mp_tac (Q.INST [`f` |-> `fn`, `g` |-> `fn'`, `ni` |-> `a`] m2v_sccp_data_image) >>
+     simp[] >> strip_tac >> gvs[] >>
+     `inst_wf i` by metis_tac[fn_inst_wf_def, fn_insts_mem_block] >>
+     `?sz. i.inst_operands = [Lit sz]` by
+       (qpat_x_assum `inst_wf i` mp_tac >> simp[inst_wf_def] >> metis_tac[]) >>
+     gvs[const_subst_op_def] >>
+     `i with inst_operands := [Lit 32w] = i` by simp[instruction_component_equality] >>
+     simp[]) >>
+  `m2v_addr_at 5 fn ao v 0w` by
+    (fs[m2v_addr_at_member_late] >> metis_tac[m2v_sccp_addr_back]) >>
+  mp_tac (Q.INST [`f` |-> `fn`, `g` |-> `fn'`, `ni` |-> `inst`] m2v_sccp_data_image) >>
+  simp[] >> strip_tac >> gvs[]
+  >- metis_tac[] >>
+  Cases_on `i.inst_operands` >> gvs[] >>
+  `h = Var v` by (Cases_on `h` >> gvs[const_subst_op_def] >> gvs[AllCaseEqs()]) >>
+  `?n. t = [Lit n] /\ w2n n <= 32` by metis_tac[] >>
+  gvs[const_subst_op_def] >> metis_tac[]
+QED
