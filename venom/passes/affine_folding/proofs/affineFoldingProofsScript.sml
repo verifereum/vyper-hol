@@ -13,7 +13,7 @@ Ancestors
   venomFnInstsProofs instIdxIndep affineFoldingDefs execEquivProps passSimulationDefs passSimulationProps
   passSharedDefs passSharedProps stateEquivProps venomExecProps
   venomExecSemantics venomInst venomInstProps venomState
-  dfgAnalysisProps passTransform list indexedLists venomWf mmWfProofs[qualified,ignore_grammar]
+  dfgAnalysisProps passTransform passSharedList list indexedLists venomWf mmWfProofs[qualified,ignore_grammar]
 Libs
   BasicProvers
 
@@ -984,4 +984,54 @@ Proof
       qexistsl [`x`, `l`] >> fs[]) >>
   match_mp_tac (Q.SPECL [`fn`, `x`, `v`, `a`, `l`] af_transform_function_chain) >>
   simp[]
+QED
+
+Overload af_inst_image =
+  ``\fn i i1. ?cur.
+      (!x. MEM x (fn_insts cur) ==>
+           MEM x (fn_insts fn) \/ MEM x (fn_insts (af_transform_function fn))) /\
+      i1 = af_transform_inst (dfg_build_function cur) (af_compute_fn_var_info fn) i``
+
+Theorem af_transform_blocks:
+  !fn.
+    LIST_REL (\bb bb'. bb'.bb_label = bb.bb_label /\
+        LIST_REL (af_inst_image fn) bb.bb_instructions bb'.bb_instructions)
+      fn.fn_blocks (af_transform_function fn).fn_blocks
+Proof
+  gen_tac >>
+  mp_tac (Q.SPEC `fn` af_transform_position) >>
+  simp[MAP_EQ_LIST_REL, LIST_REL_EL_EQN] >> strip_tac >>
+  qx_gen_tac `b` >> disch_tac >>
+  qx_gen_tac `i` >> disch_tac >>
+  qpat_assum `!b i. _ ==> ?cur. _`
+    (qspecl_then [`b`, `i`] (mp_tac o SIMP_RULE (srw_ss()) [])) >>
+  impl_tac >- simp[] >>
+  disch_then (qx_choose_then `cur` strip_assume_tac) >>
+  qexists_tac `cur` >> simp[] >>
+  rpt strip_tac >>
+  drule fn_insts_mem_block >> disch_then (qx_choose_then `bb` strip_assume_tac) >>
+  qpat_x_assum `MEM bb cur.fn_blocks` (strip_assume_tac o REWRITE_RULE[MEM_EL]) >>
+  qpat_x_assum `MEM x bb.bb_instructions` (strip_assume_tac o REWRITE_RULE[MEM_EL]) >>
+  rename1 `n < LENGTH cur.fn_blocks` >>
+  rename1 `k < LENGTH bb.bb_instructions` >>
+  `n < LENGTH fn.fn_blocks /\ n < LENGTH (af_transform_function fn).fn_blocks`
+    by fs[] >>
+  `k < LENGTH (EL n fn.fn_blocks).bb_instructions /\
+    k < LENGTH (EL n (af_transform_function fn).fn_blocks).bb_instructions` by
+    (qpat_assum `!n. n < LENGTH cur.fn_blocks ==> _` (qspec_then `n` mp_tac) >>
+     qpat_assum `!n. n < LENGTH (af_transform_function fn).fn_blocks ==> _`
+       (qspec_then `n` mp_tac) >>
+     simp[] >> metis_tac[]) >>
+  qpat_assum `!c k. _ ==> _ = if _ then _ else _`
+    (qspecl_then [`n`, `k`] mp_tac) >>
+  simp[] >> IF_CASES_TAC >> metis_tac[MEM_fn_insts, EL_MEM]
+QED
+
+Theorem af_transform_fn_insts:
+  !fn. LIST_REL (af_inst_image fn) (fn_insts fn) (fn_insts (af_transform_function fn))
+Proof
+  gen_tac >> simp[fn_insts_def, fn_insts_blocks_flat] >>
+  irule passSharedListTheory.list_rel_flat >>
+  mp_tac (Q.SPEC `fn` af_transform_blocks) >>
+  simp[LIST_REL_MAP1, LIST_REL_MAP2, LIST_REL_CONJ, fn_insts_def, fn_insts_blocks_flat] >> metis_tac[]
 QED
