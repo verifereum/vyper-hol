@@ -86,6 +86,24 @@ Proof
   metis_tac[shape_extends_LP_mono_mode]
 QED
 
+(* A step at a smaller name predicate is a step at a larger one when only
+   allocated names separate the two. *)
+Theorem shape_step_enlarge_names_mode:
+  !VQ internal LP P m Q.
+    loweringShapeDefs$shape_mode_step VQ static internal LP P m Q /\
+    (!v. VQ v ==> VP v) /\
+    (!st v. P st /\ VP v /\ ~VQ v ==> not_fresh_at st v) ==>
+    shape_mode_step static internal LP P m Q
+Proof
+  simp[shape_mode_step_def] >> rpt gen_tac >> strip_tac >>
+  rpt gen_tac >> strip_tac >>
+  `shape_fresh_names VQ st` by
+    (fs[shape_fresh_names_def] >> metis_tac[]) >>
+  first_x_assum drule_all >> strip_tac >>
+  fs[shape_mode_extends_def, EVERY_MEM, shape_inst_names_def] >>
+  metis_tac[]
+QED
+
 Theorem shape_step_comp_get_mode:
   !internal LP P.
     shape_mode_step static internal LP P comp_get (\x st'. x = st' /\ P st')
@@ -104,6 +122,18 @@ Theorem shape_stable_plain_operands_mode:
   !ops. shape_mode_stable static (\st. EVERY (plain_operand st) ops)
 Proof
   rw[shape_mode_stable_def, EVERY_MEM] >> metis_tac[plain_operand_mono_mode]
+QED
+
+(* Code whose names satisfy VP never reads a variable outside VP. *)
+Theorem shape_stable_unread_mode:
+  !x. ~VP x ==>
+    shape_mode_stable static
+      (\st. EVERY (\i. ~MEM (Var x) i.inst_operands) (state_insts st))
+Proof
+  rw[shape_mode_stable_def] >>
+  fs[shape_mode_extends_def] >>
+  drule state_insts_cs_extends >> simp[EVERY_MEM] >>
+  fs[EVERY_MEM, shape_inst_names_def] >> metis_tac[]
 QED
 
 Theorem shape_stable_label_or_plains_mode:
@@ -214,11 +244,15 @@ Proof
   >> rw[not_fresh_at_def] >> irule fresh_var_distinct >> gs[]
 QED
 
-Theorem shape_step_fresh_var_mode:
+(* Nothing emitted so far reads the new variable, and it was still to be
+   allocated at a state that satisfied R. *)
+Theorem shape_step_fresh_var_unread_mode:
   !internal LP R.
     shape_mode_stable static R ==>
     shape_mode_step static internal LP R fresh_var
-      (\x st'. R st' /\ plain_operand st' (Var x))
+      (\x st'. R st' /\ plain_operand st' (Var x) /\
+               EVERY (\i. ~MEM (Var x) i.inst_operands) (state_insts st') /\
+               ?s. R s /\ ~not_fresh_at s x)
 Proof
   simp[shape_mode_step_def, fresh_var_def, PULL_FORALL, AND_IMP_INTRO] >>
   rpt gen_tac >> strip_tac >>
@@ -233,9 +267,26 @@ Proof
   `state_insts st1 = state_insts st`
     by simp[Abbr `st1`, state_insts_def, all_blocks_def] >>
   `R st1` by metis_tac[shape_mode_stable_def] >>
+  `EVERY (\i. ~MEM (Var (STRING #"%" (toString st.cs_next_var)))
+                  i.inst_operands) (state_insts st1)` by
+    (fs[shape_state_def, shape_base_state_def, EVERY_MEM] >> metis_tac[]) >>
+  `?s. R s /\ ~not_fresh_at s (STRING #"%" (toString st.cs_next_var))` by
+    (qexists_tac `st` >> simp[]) >>
   gs[plain_operand_def, shape_fresh_names_def, stackPlanTypesTheory.is_label_operand_def, shape_state_def, shape_base_state_def,
      opaque_out_def] >>
   metis_tac[]
+QED
+
+Theorem shape_step_fresh_var_mode:
+  !internal LP R.
+    shape_mode_stable static R ==>
+    shape_mode_step static internal LP R fresh_var
+      (\x st'. R st' /\ plain_operand st' (Var x))
+Proof
+  rw[shape_mode_step_def] >>
+  mp_tac (Q.SPECL [`internal`, `LP`, `R`] shape_step_fresh_var_unread_mode) >>
+  simp[shape_mode_step_def] >>
+  disch_then (qspecl_then [`st`, `x`, `st'`] mp_tac) >> simp[]
 QED
 
 Theorem shape_step_fresh_id_mode:
@@ -478,6 +529,17 @@ Proof
   irule fn_entry_insts_last_update >> goal_assum (drule_at Any) >> simp[]
 QED
 
+Theorem def_order_ok_snoc:
+  def_order_ok insts /\
+  def_order_inst_ok insts inst.inst_opcode inst.inst_operands inst.inst_outputs ==>
+  def_order_ok (insts ++ [inst])
+Proof
+  simp[def_order_ok_def] >> strip_tac >> rpt gen_tac >>
+  disch_then (mp_tac o SYM) >>
+  rewrite_tac[APPEND_EQ_APPEND_MID] >> simp[APPEND_EQ_SING] >>
+  strip_tac >> gvs[] >> first_x_assum irule >> simp[]
+QED
+
 (* Appending one instruction to the open block. *)
 Theorem shape_base_append_mode[local]:
   !internal LP st st' inst.
@@ -485,6 +547,8 @@ Theorem shape_base_append_mode[local]:
     (lowered_inst_mode_ok static internal inst \/
      ~static /\ lowered_restore_ok (fn_suffix (all_blocks st')) inst) /\
     shape_inst_names VP inst /\
+    def_order_inst_ok (state_insts st) inst.inst_opcode inst.inst_operands
+      inst.inst_outputs /\
     st'.cs_blocks = st.cs_blocks /\ st'.cs_current_bb = st.cs_current_bb /\
     st'.cs_current_insts = st.cs_current_insts ++ [inst] /\
     st.cs_next_var <= st'.cs_next_var /\
@@ -543,18 +607,21 @@ Proof
           qpat_x_assum `MEM inst.inst_opcode [GAS; RETPC_PARAM] ==> _` mp_tac >>
           simp[])
       >> metis_tac[])
-  >> match_mp_tac (Q.SPECL [`st`] retpc_writer_unique_snoc) >>
-  rpt conj_tac >- first_assum ACCEPT_TAC >- first_assum ACCEPT_TAC
-  >- (strip_tac >>
-      qpat_x_assum `MEM inst.inst_opcode [GAS; RETPC_PARAM] ==> _` mp_tac >>
-      simp[])
-  >> metis_tac[]
+  >- (match_mp_tac (Q.SPECL [`st`] retpc_writer_unique_snoc) >>
+      rpt conj_tac >- first_assum ACCEPT_TAC >- first_assum ACCEPT_TAC
+      >- (strip_tac >>
+          qpat_x_assum `MEM inst.inst_opcode [GAS; RETPC_PARAM] ==> _` mp_tac >>
+          simp[])
+      >> metis_tac[]) >>
+  match_mp_tac def_order_ok_snoc >> simp[]
 QED
 
 Theorem shape_base_append_inst_mode:
   !internal LP st st' inst.
     shape_base_state st /\ lowered_inst_mode_ok static internal inst /\
     shape_inst_names VP inst /\
+    def_order_inst_ok (state_insts st) inst.inst_opcode inst.inst_operands
+      inst.inst_outputs /\
     st'.cs_blocks = st.cs_blocks /\ st'.cs_current_bb = st.cs_current_bb /\
     st'.cs_current_insts = st.cs_current_insts ++ [inst] /\
     st.cs_next_var <= st'.cs_next_var /\
@@ -584,6 +651,8 @@ Theorem shape_append_inst_mode:
     shape_state st /\ lowered_inst_mode_ok static internal inst /\
     ~MEM inst.inst_opcode [CALL; STATICCALL] /\
     shape_inst_names VP inst /\
+    def_order_inst_ok (state_insts st) inst.inst_opcode inst.inst_operands
+      inst.inst_outputs /\
     st'.cs_blocks = st.cs_blocks /\ st'.cs_current_bb = st.cs_current_bb /\
     st'.cs_current_insts = st.cs_current_insts ++ [inst] /\
     st.cs_next_var <= st'.cs_next_var /\
@@ -730,7 +799,9 @@ Theorem shape_step_emit_mode:
     ~MEM inst.inst_opcode [GAS; RETPC_PARAM; RET; CALL; STATICCALL] ==>
     shape_mode_step static internal LP
       (\st. R st /\ EVERY (label_or_plain st) inst.inst_operands /\
-            EVERY (plain_operand st) (MAP Var inst.inst_outputs))
+            EVERY (plain_operand st) (MAP Var inst.inst_outputs) /\
+            def_order_inst_ok (state_insts st) inst.inst_opcode inst.inst_operands
+              inst.inst_outputs)
       (emit inst) (\x st'. R st')
 Proof
   simp[shape_mode_step_def, emit_def, PULL_FORALL, AND_IMP_INTRO] >>
@@ -831,12 +902,23 @@ Proof
   irule fresh_output_props >> simp[]
 QED
 
-Theorem shape_step_emit_op_singleton:
+Theorem def_order_inst_ok_fresh_outputs[local]:
+  shape_base_state st /\ EVERY (\x. ~not_fresh_at st x) outs ==>
+  def_order_inst_ok (state_insts st) opc ops outs
+Proof
+  simp[shape_base_state_def, def_order_inst_ok_def, EVERY_MEM] >>
+  rpt strip_tac >> gvs[] >> disj1_tac >> metis_tac[]
+QED
+
+Theorem shape_step_emit_op_with_inst_mode:
   !internal LP R opc ops.
     shape_mode_stable static R /\ ~MEM opc [GAS; RETPC_PARAM; RET; CALL; STATICCALL] /\
     (!id out. lowered_inst_mode_ok static internal (mk_inst id opc ops [out])) ==>
     shape_mode_step static internal LP (\st. R st /\ EVERY (label_or_plain st) ops)
-      (emit_op opc ops) (\x st'. R st' /\ plain_operand st' x)
+      (emit_op opc ops)
+      (\x st. R st /\ plain_operand st x /\
+        ?out inst. x = Var out /\ MEM inst (state_insts st) /\
+          inst.inst_opcode = opc /\ inst.inst_operands = ops /\ inst.inst_outputs = [out])
 Proof
   rpt strip_tac >> simp[shape_mode_step_def] >>
   rpt gen_tac >> strip_tac >>
@@ -848,12 +930,29 @@ Proof
     by fs[Abbr `inst`, mk_inst_def] >>
   `inst.inst_opcode <> GAS /\ inst.inst_opcode <> RETPC_PARAM` by gvs[] >>
   `EVERY (label_or_plain st) inst.inst_operands` by gvs[] >>
+  `def_order_inst_ok (state_insts st) opc ops [out]` by
+    (match_mp_tac def_order_inst_ok_fresh_outputs >> fs[shape_state_def]) >>
   drule_all plain_append_ok >> strip_tac >>
   `shape_mode_extends static internal LP st st' /\ shape_state st'`
     by (match_mp_tac (Q.SPECL [`internal`, `LP`, `st`, `st'`, `inst`] shape_append_inst_mode) >>
         gs[shape_inst_names_def]) >>
   `R st'` by metis_tac[shape_mode_stable_def] >>
-  gvs[] >> match_mp_tac (Q.SPECL [`st`, `st'`, `inst`] fresh_out_plain) >> gs[shape_state_def]
+  `plain_operand st' x` by
+    (gvs[] >> match_mp_tac (Q.SPECL [`st`, `st'`, `inst`] fresh_out_plain) >>
+     gs[shape_state_def]) >>
+  simp[] >> qexists_tac `inst` >> simp[]
+QED
+
+Theorem shape_step_emit_op_singleton:
+  !internal LP R opc ops.
+    shape_mode_stable static R /\ ~MEM opc [GAS; RETPC_PARAM; RET; CALL; STATICCALL] /\
+    (!id out. lowered_inst_mode_ok static internal (mk_inst id opc ops [out])) ==>
+    shape_mode_step static internal LP (\st. R st /\ EVERY (label_or_plain st) ops)
+      (emit_op opc ops) (\x st'. R st' /\ plain_operand st' x)
+Proof
+  rpt gen_tac >> strip_tac >> irule shape_step_conseq_mode >>
+  irule_at Any shape_step_emit_op_with_inst_mode >>
+  qexistsl_tac [`R`, `LP`] >> simp[]
 QED
 
 Theorem shape_step_emit_op_mode:
@@ -872,7 +971,8 @@ Theorem shape_step_emit_inst_mode:
     (!id. lowered_inst_mode_ok static internal (mk_inst id opc ops outs)) ==>
     shape_mode_step static internal LP
       (\st. R st /\ EVERY (label_or_plain st) ops /\
-            EVERY (plain_operand st) (MAP Var outs))
+            EVERY (plain_operand st) (MAP Var outs) /\
+            def_order_inst_ok (state_insts st) opc ops outs)
       (emit_inst opc ops outs) (\x st'. R st')
 Proof
   rpt strip_tac >> simp[shape_mode_step_def, emit_inst_eq] >>
@@ -945,7 +1045,25 @@ Proof
   impl_tac
   >- (fs[shape_mode_stable_def, EVERY_MEM] >> metis_tac[label_or_plain_mono_mode]) >>
   disch_then (assume_tac o BETA_RULE) >>
-  irule shape_step_bind_mode >> first_assum (irule_at Any) >>
+  irule shape_step_bind_mode >>
+  qexists_tac `\outs st. R st /\ EVERY (label_or_plain st) ops /\
+    EVERY (plain_operand st) (MAP Var outs) /\ def_order_inst_ok (state_insts st) opc ops outs` >>
+  reverse conj_tac
+  >- (simp_tac bool_ss [shape_mode_step_def] >>
+      qx_genl_tac [`st`, `outs`, `mid`] >> strip_tac >>
+      qpat_assum `shape_mode_step _ _ _ _ (fresh_vars n) _`
+        (mp_tac o BETA_RULE o Q.SPECL [`st`, `outs`, `mid`] o REWRITE_RULE [shape_mode_step_def]) >>
+      impl_tac >- asm_rewrite_tac [] >> strip_tac >>
+      asm_rewrite_tac [] >>
+      `state_insts mid = state_insts st` by
+        gvs[fresh_vars_interval, state_insts_def, all_blocks_def] >>
+      asm_rewrite_tac [] >>
+      match_mp_tac def_order_inst_ok_fresh_outputs >> conj_tac >- fs[shape_state_def] >>
+      `outs = GENLIST (\k. STRING #"%" (toString (st.cs_next_var + k))) n`
+        by gvs[fresh_vars_interval] >>
+      asm_rewrite_tac [] >> simp[EVERY_MEM, MEM_GENLIST, PULL_EXISTS] >>
+      qx_gen_tac `k` >> strip_tac >> simp[not_fresh_at_def] >>
+      qexists_tac `st.cs_next_var + k` >> simp[]) >>
   qx_gen_tac `outs` >> BETA_TAC >>
   qspecl_then [`internal`, `LP`,
     `\st. R st /\ EVERY (plain_operand st) (MAP Var outs)`, `opc`, `ops`,
@@ -1029,6 +1147,8 @@ Proof
       ~opaque_out RETPC_PARAM (state_insts st ++ [inst]) x)`
     by (match_mp_tac (Q.SPECL [`st`, `g`, `rest`, `inst`] call_append_ok) >>
         ASM_REWRITE_TAC[]) >>
+  `def_order_inst_ok (state_insts st) opc (g :: rest) [out]` by
+    (match_mp_tac def_order_inst_ok_fresh_outputs >> simp[]) >>
   `shape_mode_extends static internal LP st st' /\ shape_base_state st'`
     by (match_mp_tac (Q.SPECL [`internal`, `LP`, `st`, `st'`, `inst`] shape_base_append_inst_mode) >>
         gs[shape_inst_names_def] >> rpt strip_tac >> res_tac >> gs[]) >>
@@ -1039,6 +1159,7 @@ Theorem shape_base_emit_inst_mode:
   !internal LP opc ops outs st u st'.
     shape_base_state st /\ ~MEM opc [GAS; RETPC_PARAM; RET] /\
     EVERY (label_or_plain st) ops /\ EVERY (plain_operand st) (MAP Var outs) /\
+    def_order_inst_ok (state_insts st) opc ops outs /\
     (!id. lowered_inst_mode_ok static internal (mk_inst id opc ops outs)) /\
     emit_inst opc ops outs st = (u, st') ==>
     shape_mode_extends static internal LP st st' /\ shape_base_state st'
@@ -1078,6 +1199,8 @@ Proof
   `inst.inst_opcode <> GAS /\ inst.inst_opcode <> RETPC_PARAM` by gvs[] >>
   `EVERY (label_or_plain st) inst.inst_operands` by gvs[] >>
   drule_all plain_append_ok >> strip_tac >>
+  `def_order_inst_ok (state_insts st) opc ops [out]` by
+    (match_mp_tac def_order_inst_ok_fresh_outputs >> simp[]) >>
   `shape_mode_extends static internal LP st st' /\ shape_base_state st'`
     by (match_mp_tac (Q.SPECL [`internal`, `LP`, `st`, `st'`, `inst`] shape_base_append_inst_mode) >>
         gs[shape_inst_names_def]) >>
@@ -1144,7 +1267,8 @@ Theorem shape_base_step_emit_inst_mode:
     (!id. lowered_inst_mode_ok static internal (mk_inst id opc ops outs)) ==>
     shape_base_mode_step static internal LP
       (\st. R st /\ EVERY (label_or_plain st) ops /\
-            EVERY (plain_operand st) (MAP Var outs))
+            EVERY (plain_operand st) (MAP Var outs) /\
+            def_order_inst_ok (state_insts st) opc ops outs)
       (emit_inst opc ops outs) (\x st'. R st')
 Proof
   rpt strip_tac >> rw[shape_base_mode_step_def] >>
@@ -1274,6 +1398,7 @@ Theorem shape_base_step_emit_inst_guarded_mode:
     shape_mode_stable static P /\ ~MEM opc [GAS; RETPC_PARAM; RET] /\
     (!st. P st ==> EVERY (label_or_plain st) ops /\
       EVERY (plain_operand st) (MAP Var outs) /\
+      def_order_inst_ok (state_insts st) opc ops outs /\
       (!id. lowered_inst_mode_ok static internal (mk_inst id opc ops outs))) ==>
     shape_base_mode_step static internal LP P (emit_inst opc ops outs) (\x st. P st)
 Proof
@@ -2029,6 +2154,8 @@ Theorem shape_base_append_inst:
   !internal LP st st' inst.
     shape_base_state st /\ lowered_inst_ok internal inst /\
     shape_inst_names VP inst /\
+    def_order_inst_ok (state_insts st) inst.inst_opcode inst.inst_operands
+      inst.inst_outputs /\
     st'.cs_blocks = st.cs_blocks /\ st'.cs_current_bb = st.cs_current_bb /\
     st'.cs_current_insts = st.cs_current_insts ++ [inst] /\
     st.cs_next_var <= st'.cs_next_var /\
@@ -2058,6 +2185,8 @@ Theorem shape_append_inst:
     shape_state st /\ lowered_inst_ok internal inst /\
     ~MEM inst.inst_opcode [CALL; STATICCALL] /\
     shape_inst_names VP inst /\
+    def_order_inst_ok (state_insts st) inst.inst_opcode inst.inst_operands
+      inst.inst_outputs /\
     st'.cs_blocks = st.cs_blocks /\ st'.cs_current_bb = st.cs_current_bb /\
     st'.cs_current_insts = st.cs_current_insts ++ [inst] /\
     st.cs_next_var <= st'.cs_next_var /\
@@ -2088,7 +2217,9 @@ Theorem shape_step_emit:
     ~MEM inst.inst_opcode [GAS; RETPC_PARAM; RET; CALL; STATICCALL] ==>
     shape_step internal LP
       (\st. R st /\ EVERY (label_or_plain st) inst.inst_operands /\
-            EVERY (plain_operand st) (MAP Var inst.inst_outputs))
+            EVERY (plain_operand st) (MAP Var inst.inst_outputs) /\
+            def_order_inst_ok (state_insts st) inst.inst_opcode inst.inst_operands
+              inst.inst_outputs)
       (emit inst) (\x st'. R st')
 Proof
   ACCEPT_TAC (PURE_REWRITE_RULE
@@ -2114,7 +2245,8 @@ Theorem shape_step_emit_inst:
     (!id. lowered_inst_ok internal (mk_inst id opc ops outs)) ==>
     shape_step internal LP
       (\st. R st /\ EVERY (label_or_plain st) ops /\
-            EVERY (plain_operand st) (MAP Var outs))
+            EVERY (plain_operand st) (MAP Var outs) /\
+            def_order_inst_ok (state_insts st) opc ops outs)
       (emit_inst opc ops outs) (\x st'. R st')
 Proof
   ACCEPT_TAC (PURE_REWRITE_RULE
@@ -2200,6 +2332,7 @@ Theorem shape_base_emit_inst:
   !internal LP opc ops outs st u st'.
     shape_base_state st /\ ~MEM opc [GAS; RETPC_PARAM; RET] /\
     EVERY (label_or_plain st) ops /\ EVERY (plain_operand st) (MAP Var outs) /\
+    def_order_inst_ok (state_insts st) opc ops outs /\
     (!id. lowered_inst_ok internal (mk_inst id opc ops outs)) /\
     emit_inst opc ops outs st = (u, st') ==>
     shape_extends internal LP st st' /\ shape_base_state st'
@@ -2267,7 +2400,8 @@ Theorem shape_base_step_emit_inst:
     (!id. lowered_inst_ok internal (mk_inst id opc ops outs)) ==>
     shape_base_step internal LP
       (\st. R st /\ EVERY (label_or_plain st) ops /\
-            EVERY (plain_operand st) (MAP Var outs))
+            EVERY (plain_operand st) (MAP Var outs) /\
+            def_order_inst_ok (state_insts st) opc ops outs)
       (emit_inst opc ops outs) (\x st'. R st')
 Proof
   ACCEPT_TAC (PURE_REWRITE_RULE
@@ -2348,6 +2482,7 @@ Theorem shape_base_step_emit_inst_guarded_names:
     shape_stable P /\ ~MEM opc [GAS; RETPC_PARAM; RET] /\
     (!st. P st ==> EVERY (label_or_plain st) ops /\
       EVERY (plain_operand st) (MAP Var outs) /\
+      def_order_inst_ok (state_insts st) opc ops outs /\
       (!id. lowered_inst_ok internal (mk_inst id opc ops outs))) ==>
     shape_base_step internal LP P (emit_inst opc ops outs) (\x st. P st)
 Proof

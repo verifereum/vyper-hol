@@ -1,31 +1,11 @@
 (* Scratch: no old instruction reads a member of the address class of a slot
-   minted after the cut.  Statement only. *)
+   minted after the cut. *)
 Theory o2M2vIntervalClassScratch
 Ancestors
   o2M2vStoreLineScratch loweringShapeDefs
 
-(* An output v computed from a variable is new to the list so far, or is
-   written back: v := u, where u was computed earlier from no variable but v
-   that m2v_addr_member's phi and fold rules follow at row 0. *)
-Definition prefix_def_order_ok_def:
-  prefix_def_order_ok insts <=>
-    !pre d post v u.
-      insts = pre ++ [d] ++ post /\ d.inst_outputs = [v] /\
-      MEM (Var u) d.inst_operands ==>
-      EVERY (\i. ~MEM (Var v) i.inst_operands) pre \/
-      d.inst_opcode = ASSIGN /\ d.inst_operands = [Var u] /\
-      ?inc. MEM inc pre /\ inc.inst_opcode <> ASSIGN /\
-            inc.inst_opcode <> ALLOCA /\ inc.inst_outputs = [u] /\
-            !w. MEM (Var w) inc.inst_operands /\
-                (inc.inst_opcode = PHI \/
-                 is_sccp_foldable inc.inst_opcode /\
-                 (inc.inst_opcode = ADD \/ inc.inst_opcode = SUB ==>
-                  ?c. MEM (Lit c) inc.inst_operands)) ==>
-                w = v
-End
-
 Triviality prefix_class_step:
-  whole = old ++ tail /\ prefix_def_order_ok whole /\
+  whole = old ++ tail /\ def_order_ok whole /\
   (!i j v. MEM i whole /\ MEM j whole /\ i.inst_opcode <> ASSIGN /\
            MEM v i.inst_outputs /\ MEM v j.inst_outputs ==> j = i) /\
   MEM d whole /\ d.inst_outputs = [v] /\ MEM (Var u) d.inst_operands /\
@@ -62,8 +42,11 @@ Proof
       qpat_x_assum `whole = old ++ tail` SUBST1_TAC >>
       qpat_x_assum `tail = pre ++ d::post` SUBST1_TAC >>
       REWRITE_TAC [GSYM listTheory.APPEND_ASSOC, listTheory.APPEND]) >>
-    qpat_x_assum `prefix_def_order_ok whole` (mp_tac o REWRITE_RULE [prefix_def_order_ok_def]) >>
-    disch_then (qspecl_then [`old ++ pre`,`d`,`post`,`v`,`u`] mp_tac) >>
+    qpat_x_assum `def_order_ok whole` (mp_tac o REWRITE_RULE [def_order_ok_def]) >>
+    disch_then (qspecl_then [`old ++ pre`,`d`,`post`] mp_tac) >>
+    impl_tac >- simp[] >>
+    simp_tac std_ss [def_order_inst_ok_def] >>
+    disch_then (qspecl_then [`v`,`u`] mp_tac) >>
     impl_tac >- simp[] >> strip_tac
     >- fs[listTheory.EVERY_APPEND] >>
     `MEM inc whole` by (
@@ -71,7 +54,7 @@ Proof
       fs[listTheory.MEM_APPEND]) >>
     qpat_x_assum `!e. MEM e whole /\ e.inst_outputs = [u] /\ _ ==> _`
       (qspec_then `inc` mp_tac) >>
-    impl_tac >- simp[] >>
+    impl_tac >- fs[] >>
     disch_then (qx_choose_then `w` strip_assume_tac) >>
     `w = v` by metis_tac[] >>
     fs[]) >>
@@ -89,7 +72,7 @@ Triviality prefix_class_ind:
   whole = old ++ tail /\
   (!i. MEM i (fn_insts func) ==> MEM i whole) /\
   EVERY (\i. ~MEM (Var ao) i.inst_operands) old /\
-  prefix_def_order_ok whole /\
+  def_order_ok whole /\
   (!i j v. MEM i whole /\ MEM j whole /\ i.inst_opcode <> ASSIGN /\
            MEM v i.inst_outputs /\ MEM v j.inst_outputs ==> j = i) /\
   (?a. MEM a whole /\ a.inst_opcode = ALLOCA /\ MEM ao a.inst_outputs) ==>
@@ -128,7 +111,7 @@ Theorem prefix_addr_class_not_operand:
     cs_extends sb sf /\
     (!i. MEM i (fn_insts func) ==> MEM i (state_insts sf)) /\
     EVERY (\i. ~MEM (Var ao) i.inst_operands) (state_insts sb) /\
-    prefix_def_order_ok (state_insts sf) /\
+    def_order_ok (state_insts sf) /\
     (!i j v. MEM i (state_insts sf) /\ MEM j (state_insts sf) /\
              i.inst_opcode <> ASSIGN /\
              MEM v i.inst_outputs /\ MEM v j.inst_outputs ==> j = i) /\

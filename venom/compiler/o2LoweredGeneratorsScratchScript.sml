@@ -544,7 +544,22 @@ Theorem lowered_runtime_generator:
       extract_context_with_internals "__entry" ^runtime_internals st1 =
         SOME (unit.cu_context,unit.cu_data_segment)
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  Cases_on `EXISTS (external_has_defaults o SND) exts` >>
+  qpat_x_assum `lower_vyper_runtime_unit_mods _ _ _ = SOME _` mp_tac >>
+  simp[lower_vyper_runtime_unit_mods_def, AllCaseEqs()] >> strip_tac
+  >~ [`run_grouped_lowering _ _ _ _ _ = SOME _`] >-
+   (qpat_x_assum `run_grouped_lowering _ _ _ _ _ = SOME _` mp_tac >>
+    simp[run_grouped_lowering_def] >> pairarg_tac >>
+    simp[AllCaseEqs()] >> strip_tac >> gvs[] >>
+    rename1 `extract_context_with_internals "__entry" _ final = SOME _` >>
+    qexists_tac `final` >> simp[])
+  >~ [`run_lowering _ _ _ _ _ _ _ _ _ _ = SOME _`] >-
+   (qpat_x_assum `run_lowering _ _ _ _ _ _ _ _ _ _ = SOME _` mp_tac >>
+    simp[run_lowering_def] >> pairarg_tac >>
+    simp[AllCaseEqs()] >> strip_tac >> gvs[lowering_policy_ok_def] >>
+    rename1 `extract_context_with_internals "__entry" _ final = SOME _` >>
+    qexists_tac `final` >> simp[])
 QED
 
 Theorem lowered_deploy_generator:
@@ -560,7 +575,14 @@ Theorem lowered_deploy_generator:
         SOME (ctx,data) /\
       unit.cu_context = install_immutable_reservation ^immutables ctx
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `lower_vyper_deploy_unit_mods _ _ _ _ = SOME _` mp_tac >>
+  simp[lower_vyper_deploy_unit_mods_def] >> pairarg_tac >>
+  simp[AllCaseEqs()] >> strip_tac >>
+  qpat_x_assum `run_deploy_lowering _ _ _ _ _ _ _ _ _ _ _ _ _ "__deploy" = SOME _` mp_tac >>
+  simp[run_deploy_lowering_def] >> pairarg_tac >>
+  simp[AllCaseEqs()] >> strip_tac >> gvs[] >>
+  metis_tac[]
 QED
 
 (* ===== The deploy wrapper ===== *)

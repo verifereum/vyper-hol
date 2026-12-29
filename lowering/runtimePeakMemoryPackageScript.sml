@@ -2670,6 +2670,9 @@ Proof
     gvs[loweringShapeRulesTheory.emit_inst_eq, all_blocks_def] >>
   `state_insts t = state_insts s ++ [mk_inst s.cs_next_id JMP [Label k] []]` by
     fs[state_insts_def, all_blocks_def] >>
+  `def_order_ok (state_insts t)` by
+    (asm_rewrite_tac[] >> irule loweringShapeRulesTheory.def_order_ok_snoc >>
+     simp[mk_inst_def] >> fs[shape_state_def, shape_base_state_def]) >>
   `shape_state t` by
    (fs[shape_state_def] >> REWRITE_TAC [shape_base_state_def] >>
     asm_rewrite_tac[] >>

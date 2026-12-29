@@ -2048,7 +2048,7 @@ Proof
     shape_state empty` by
     simp[Abbr `empty`, code_patch_def, state_insts_def, all_blocks_def,
          shape_state_def, shape_base_state_def, opaque_insts_ok_def,
-         rets_scoped_def, APPEND_EQ_CONS] >>
+         rets_scoped_def, APPEND_EQ_CONS, def_order_ok_def] >>
   `plain_operand VP empty dst /\ plain_operand VP empty src` by
     fs[plain_operand_def, opaque_out_def, not_fresh_at_def] >>
   `shape_fresh_names VP empty` by fs[shape_fresh_names_def, not_fresh_at_def] >>
@@ -2356,7 +2356,7 @@ Proof
        shape_state_def,shape_base_state_def,opaque_insts_ok_def,rets_scoped_def,APPEND_EQ_CONS,
        MAP_APPEND,DROP_APPEND,DROP_LENGTH_TOO_LONG] >>
   qpat_assum `!B L insts. _` (qspecl_then [`[]`,`""`,`[]`] mp_tac) >>
-  simp[code_patch_def,oneTheory.one]
+  simp[code_patch_def,oneTheory.one,def_order_ok_def]
 QED
 
 Theorem restore_typed_replay_targets:
