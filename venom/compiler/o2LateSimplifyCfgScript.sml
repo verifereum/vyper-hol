@@ -5,13 +5,13 @@ Ancestors
   simplifyCfgStruct cfgTransform simplifyCfgDefs pointerClosure o1PassContract
   pred_set list venomInst pointerConfinedDefs ptrDiscipline o2LateRow
 
-Theorem scfg_late_inst_origins[local]:
+Theorem scfg_late_inst_origins:
   MEM j (fn_insts (FST (simplify_cfg_fn_with_labels fn))) ==>
   ?i. MEM i (fn_insts fn) /\
     (!v. MEM (Var v) j.inst_operands ==> MEM (Var v) i.inst_operands) /\
     (!v. MEM v j.inst_outputs ==> MEM v i.inst_outputs) /\
     (is_pointer_preserving_op j.inst_opcode ==> is_pointer_preserving_op i.inst_opcode) /\
-    (MEM j.inst_opcode ([ALLOCA; DALLOCA; PARAM; BUMP; ADD; SUB; MSTORE] ++ le_nonmemory_opcodes) ==>
+    (MEM j.inst_opcode ([ALLOCA; DALLOCA; PARAM; BUMP; ADD; SUB; MSTORE; RETURN] ++ le_nonmemory_opcodes) ==>
       i.inst_opcode = j.inst_opcode /\ i.inst_outputs = j.inst_outputs /\
       LIST_REL (\a b. a = b \/ ?l l'. a = Label l /\ b = Label l') i.inst_operands j.inst_operands)
 Proof
@@ -19,7 +19,7 @@ Proof
     (!v. MEM (Var v) j.inst_operands ==> MEM (Var v) i.inst_operands) /\
     (!v. MEM v j.inst_outputs ==> MEM v i.inst_outputs) /\
     (is_pointer_preserving_op j.inst_opcode ==> is_pointer_preserving_op i.inst_opcode) /\
-    (MEM j.inst_opcode ([ALLOCA; DALLOCA; PARAM; BUMP; ADD; SUB; MSTORE] ++ le_nonmemory_opcodes) ==>
+    (MEM j.inst_opcode ([ALLOCA; DALLOCA; PARAM; BUMP; ADD; SUB; MSTORE; RETURN] ++ le_nonmemory_opcodes) ==>
       i.inst_opcode = j.inst_opcode /\ i.inst_outputs = j.inst_outputs /\
       LIST_REL (\a b. a = b \/ ?l l'. a = Label l /\ b = Label l') i.inst_operands j.inst_operands)` >>
   `!i. rel i i` by simp[le_nonmemory_opcodes_def, Abbr `rel`, LIST_REL_refl] >>
@@ -78,7 +78,7 @@ Proof
     (!v. MEM (Var v) j.inst_operands ==> MEM (Var v) i.inst_operands) /\
     (!v. MEM v j.inst_outputs ==> MEM v i.inst_outputs) /\
     (is_pointer_preserving_op j.inst_opcode ==> is_pointer_preserving_op i.inst_opcode) /\
-    (MEM j.inst_opcode ([ALLOCA; DALLOCA; PARAM; BUMP; ADD; SUB; MSTORE] ++ le_nonmemory_opcodes) ==>
+    (MEM j.inst_opcode ([ALLOCA; DALLOCA; PARAM; BUMP; ADD; SUB; MSTORE; RETURN] ++ le_nonmemory_opcodes) ==>
       i.inst_opcode = j.inst_opcode /\ i.inst_outputs = j.inst_outputs /\
       LIST_REL (\a b. a = b \/ ?l l'. a = Label l /\ b = Label l') i.inst_operands j.inst_operands)` by
     metis_tac[scfg_late_inst_origins, pairTheory.FST] >>
