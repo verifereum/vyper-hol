@@ -237,7 +237,7 @@ Proof
   irule ptr_inst_ok_mstore >> simp[]
 QED
 
-Theorem abi_decode_allocated_word_success_joint:
+Theorem abi_decode_allocated_word_success_joint_mode:
   compile_abi_decode_to_buf (Var dst) (Var src) MLOAD (Lit 0w) hi
     (DecPrimWord clamp) sa = ((),sb) /\
   run_inst_seq (emitted_insts sa sb) s = OK t /\
@@ -249,7 +249,7 @@ Theorem abi_decode_allocated_word_success_joint:
   fn_inst_ids_distinct fn /\ ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?H tf.
-    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+    (!D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
        (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),H,tf)) /\
     tf.t_mem = tn.t_mem DIFF {i | w2n dw <= i /\ i < w2n dw + 32} /\
     tf.t_stor = tn.t_stor /\ tf.t_trans = tn.t_trans /\ tf.t_imm = tn.t_imm /\
@@ -348,7 +348,33 @@ Proof
        (fn eq => qpat_assum `EVERY (\i. i.inst_opcode <> DALLOCA) _`
          (mp_tac o ONCE_REWRITE_RULE [eq])) kall_tac) >>
      simp[EVERY_APPEND, dalloca_no_wrap_non_dalloca]) >>
+  `EVERY (\i. i.inst_opcode <> ALLOCA) (pre ++ (cl ++ post))` by
+    (simp[] >> fs[EVERY_MEM]) >>
+  `!D. inst_seq_ptr retaint D 0 ctx fn PG G tn (pre ++ (cl ++ post)) s G3 tf` by
+    simp[inst_seq_ptr_non_alloca] >>
   rpt gen_tac >>
   qpat_assum `LENGTH sb.cs_current_insts = _` (once_rewrite_tac o single) >>
   irule (cj 1 run_inst_seq_origin_ptr_lift) >> gvs[] >> first_assum ACCEPT_TAC
+QED
+
+Theorem abi_decode_allocated_word_success_joint:
+  compile_abi_decode_to_buf (Var dst) (Var src) MLOAD (Lit 0w) hi
+    (DecPrimWord clamp) sa = ((),sb) /\
+  run_inst_seq (emitted_insts sa sb) s = OK t /\
+  abi_decode_ptr_window G tn s src a n /\
+  32 <= n /\ w2n a+n <= s.vs_alloca_next /\
+  lookup_var dst s = SOME dw /\ ptr_covers G tn dst s 32 /\
+  w2n dw+32 <= s.vs_alloca_next /\ not_fresh_at sa dst /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ allocas_from lo s /\ fn_has_code sa sb fn /\
+  fn_inst_ids_distinct fn /\ ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
+  s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
+  ?H tf.
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+       (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),H,tf)) /\
+    tf.t_mem = tn.t_mem DIFF {i | w2n dw <= i /\ i < w2n dw + 32} /\
+    tf.t_stor = tn.t_stor /\ tf.t_trans = tn.t_trans /\ tf.t_imm = tn.t_imm /\
+    (!x. not_fresh_at sa x ==>
+      FLOOKUP H x = FLOOKUP G x /\ op_taint tf (Var x) = op_taint tn (Var x))
+Proof
+  ACCEPT_TAC (Q.INST [`retaint` |-> `F`] abi_decode_allocated_word_success_joint_mode)
 QED
