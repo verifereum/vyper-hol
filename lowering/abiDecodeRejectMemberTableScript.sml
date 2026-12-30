@@ -268,12 +268,15 @@ val member_reject = ``\ts. !ty tv. MEM ty ts /\
   type_memory_size tv < dimword (:256) /\ abi_size_bound sf ty < dimword (:256) ==>
   (^child_contract) ty``;
 
-Theorem malformed_table_scan_for_prefix[local]:
+fun at_retaint tm = Term.subst
+  [``gas_origin_ptr_path F`` |-> ``gas_origin_ptr_path (retaint:bool)``] tm;
+
+Theorem malformed_table_scan_for_prefix_mode[local]:
   (^source_table) ce env sf par b ts /\ L = LENGTH xs /\
   type_memory_bytes ce par <= outsz /\ outsz < dimword (:256) /\
   EVERY (assignable_type env) ts /\ has_types (vyper_to_abi_types env ts) avs /\
-  (^member_reject) ts ==>
-  L < b + (^head_sum) ts \/ ?i. i < LENGTH ts /\ (^prefix_members) ts i
+  (^(at_retaint member_reject)) ts ==>
+  L < b + (^head_sum) ts \/ ?i. i < LENGTH ts /\ (^(at_retaint prefix_members)) ts i
 Proof
   simp_tac bool_ss [LET_THM, TAKE_LENGTH_ID_rwt, vyper_to_abi_types_MAP,
                    has_types_LIST_REL, LIST_REL_EL_EQN, LENGTH_MAP] >>
@@ -336,6 +339,16 @@ Proof
                           disch_then ACCEPT_TAC]) >>
   conj_tac >- (irule LESS_EQ_TRANS >> qexists_tac `type_memory_bytes ce par` >> simp[]) >>
   asm_simp_tac bool_ss []
+QED
+
+Theorem malformed_table_scan_for_prefix[local]:
+  (^source_table) ce env sf par b ts /\ L = LENGTH xs /\
+  type_memory_bytes ce par <= outsz /\ outsz < dimword (:256) /\
+  EVERY (assignable_type env) ts /\ has_types (vyper_to_abi_types env ts) avs /\
+  (^member_reject) ts ==>
+  L < b + (^head_sum) ts \/ ?i. i < LENGTH ts /\ (^prefix_members) ts i
+Proof
+  ACCEPT_TAC (REWRITE_RULE [] (Q.INST [`retaint` |-> `F`] malformed_table_scan_for_prefix_mode))
 QED
 
 (* Apply the checked scan and execution cuts to the same member layout. *)
@@ -567,9 +580,6 @@ val reject_ih = ``\ce env sf ty tv. !H0 output b_op hi st en func ctx cenv cx es
   (^guarded_ghosts) b_op b output (type_memory_bytes ce ty) s G tn
     ((^short_anchor) (type_to_abi_dec_info sf ce ty) b s) ==>
   (^abort) s G tn``;
-
-fun at_retaint tm = Term.subst
-  [``gas_origin_ptr_path F`` |-> ``gas_origin_ptr_path (retaint:bool)``] tm;
 
 Theorem malformed_table_members_specialize_mode[local]:
   LIST_REL (abi_decoder_coherent ce env sf) ts tvs /\
