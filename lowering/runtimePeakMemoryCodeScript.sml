@@ -1,7 +1,7 @@
 (* Block-local allocation windows in the runtime compiler's emitted code. *)
 Theory runtimePeakMemoryCode
 Ancestors
-  loweringShapeDefs loweringStateRelDefs stmtLowering
+  loweringShapeDefs loweringStateRelDefs stmtLowering abiEncoder
   runtimePeakMemorySourceGate compileEnv context venomInst exprLoweringProps
   builtinSystem builtinCreate builtinSimple dallocaCalldata dallocaCreateCopy
   dallocaCreateGeometry loweringBudgetAccountCodes
