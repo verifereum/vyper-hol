@@ -1,4 +1,4 @@
-(* Scratch, statements only: stale agreement at a substituted operand, and the
+(* Scratch, statements only: stale membership at a substituted operand, and the
    next rule under the AssignElimination history bundle ae_hist_thread_steps.
    The next rule's conclusion is taken from the bundle's own conclusion, so it
    is that conjunct exactly.  Both Theorems are admitted. *)
@@ -12,15 +12,15 @@ val (ae_premises, ae_steps) = dest_imp (concl ae_hist_thread_steps);
 (* The bundle's conjuncts: lockstep form, entry, next, block, call, return. *)
 val ae_next = List.nth (strip_conj ae_steps, 2);
 
-(* ae_copy_agree's shape with the point's history: the substituted operand of
-   the reached instruction is stale exactly when the operand is. *)
+(* ae_copy_agree's shape with the point's history: if the substituted
+   operand of the reached instruction is stale, so is the operand. *)
 Theorem ae_copy_stale_agree:
   ctx_pass_stage rpolicy (CFP_Simple VP_AssignElimination) view C C' /\
   o2_src_pre D lo C vs /\
   frame_history vs C stk PG G tn fn inst s hs h /\
   inst.inst_opcode <> PHI /\ MEM (Var x) inst.inst_operands /\
   subst_op_map (assign_elim_copies fn) (Var x) = Var r ==>
-  (r IN dse_stale_vars fn PG h <=> x IN dse_stale_vars fn PG h)
+  r IN dse_stale_vars fn PG h ==> x IN dse_stale_vars fn PG h
 Proof
   cheat
 QED
