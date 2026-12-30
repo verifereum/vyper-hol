@@ -276,7 +276,7 @@ Proof
   ACCEPT_TAC (Q.INST [`retaint` |-> `F`] bulk_decode_header_ghosts_mode)
 QED
 
-Theorem abi_valid_allocated_joint_bulk:
+Theorem abi_valid_allocated_joint_bulk_mode:
   type_to_abi_dec_info sf ce (ArrayT ty (Dynamic maxn)) =
     DecDynArray ei abi_sz mem_sz F maxn /\ ~dec_info_needs_clamp ei ==>
   !v ctx func cenv cx es st en source hi output B L xs p d dstid live ceiling s H0.
@@ -294,7 +294,7 @@ Theorem abi_valid_allocated_joint_bulk:
       ceiling dstid d (type_memory_bytes ce (ArrayT ty (Dynamic maxn))) s u /\
     u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
     u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables /\
-    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK u,G',tn')) /\
     ptr_covers G' tn' output u (type_memory_bytes ce (ArrayT ty (Dynamic maxn))) /\
     abi_decode_ptr_window G' tn' u source (n2w (B+p)) (L-p) /\
@@ -351,7 +351,7 @@ Proof
     (qhdtm_assum `stmt_state_rel`
        (ACCEPT_TAC o MATCH_MP (SPEC_ALL bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp))) >>
   `p < dimword (:256)` by decide_tac >>
-  mp_tac (Q.INST [`stride` |-> `type_memory_size tv`, `PG` |-> `PG`] bulk_decode_header_ghosts) >>
+  mp_tac (Q.INST [`stride` |-> `type_memory_size tv`, `PG` |-> `PG`] bulk_decode_header_ghosts_mode) >>
   impl_tac >- gvs[AC ADD_ASSOC ADD_COMM] >>
   disch_then (qx_choosel_then [`G2`,`tn2`]
     (map_every assume_tac o CONJUNCTS o BETA_RULE o PURE_REWRITE_RULE [LET_THM])) >>
@@ -419,15 +419,15 @@ Proof
      irule fragGasSeqPtrContextTheory.run_inst_seq_allocas_below_fmp >>
      qexistsl_tac [`emitted_insts st c1 ++ emitted_insts c1 c2`, `s`] >>
      simp[bop_run_inst_seq_append_ok] >> qexists_tac `r1` >> simp[]) >>
-  drule_all abi_decode_bulk_payload_success_joint >>
-  disch_then (qspec_then `PG` (qx_choose_then `G3` (qx_choose_then `tn3`
+  drule_all abi_decode_bulk_payload_success_joint_mode >>
+  disch_then (qspecl_then [`retaint`,`PG`] (qx_choose_then `G3` (qx_choose_then `tn3`
     (map_every assume_tac o CONJUNCTS)))) >>
   qabbrev_tac `u = actual with vs_inst_idx := LENGTH en.cs_current_insts` >>
-  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+  `!D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
     (s,G,tn) [] (OK u,G3,tn3)` by
     (rpt gen_tac >>
-     `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK s2,G2,tn2)` by simp[] >>
-     `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s2,G2,tn2) [] (OK u,G3,tn3)` by
+     `gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK s2,G2,tn2)` by simp[] >>
+     `gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s2,G2,tn2) [] (OK u,G3,tn3)` by
        gvs[Abbr `t`, Abbr `u`] >>
      metis_tac[gas_origin_ptr_path_append, APPEND]) >>
   `!i. d <= i /\ i < d+32+LENGTH vs*mem_sz ==> i NOTIN tn3.t_mem` by
@@ -493,4 +493,39 @@ Proof
   qexistsl [`u`,`G3`,`tn3`] >>
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
   simp[Abbr `u`]
+QED
+
+Theorem abi_valid_allocated_joint_bulk:
+  type_to_abi_dec_info sf ce (ArrayT ty (Dynamic maxn)) =
+    DecDynArray ei abi_sz mem_sz F maxn /\ ~dec_info_needs_clamp ei ==>
+  !v ctx func cenv cx es st en source hi output B L xs p d dstid live ceiling s H0.
+  abi_valid_allocated_entry H0 ce env sf (ArrayT ty (Dynamic maxn))
+    (ArrayTV tv (Dynamic maxn)) v ctx func cenv cx es st en (Lit 0w) hi
+    (Var source) (Var output) B L xs p d dstid live ceiling s ==>
+  !G tn PG lo.
+  abi_decode_ptr_window G tn s source (n2w (B+p)) (L-p) /\
+  ptr_covers G tn output s (type_memory_bytes ce (ArrayT ty (Dynamic maxn))) /\
+  (?base sz. FLOOKUP G source = SOME (base,sz) /\ 0 < sz) /\
+  abi_decode_end_operand G tn (Var source) hi /\
+  allocas_from lo s /\ lo <= s.vs_alloca_next /\ alloca_history func s ==>
+  ?u G' tn'.
+    abi_valid_allocated_post (ArrayTV tv (Dynamic maxn)) v ctx func cenv cx es st en
+      ceiling dstid d (type_memory_bytes ce (ArrayT ty (Dynamic maxn))) s u /\
+    u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
+    u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables /\
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+      (s,G,tn) [] (OK u,G',tn')) /\
+    ptr_covers G' tn' output u (type_memory_bytes ce (ArrayT ty (Dynamic maxn))) /\
+    abi_decode_ptr_window G' tn' u source (n2w (B+p)) (L-p) /\
+    (!mem. mem_agree_outside tn'.t_mem u.vs_memory mem ==>
+      val_in_memory (ArrayTV tv (Dynamic maxn)) v d mem) /\
+    (!x. abi_decoder_operand_live st.cs_next_var (Var x) ==>
+      FLOOKUP G' x = FLOOKUP G x /\ op_taint tn' (Var x) = op_taint tn (Var x)) /\
+    tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
+    (!a. ~(d <= a /\ a < d+type_memory_bytes ce (ArrayT ty (Dynamic maxn))) /\
+      ~abi_malformed_site_range (abi_malformed_scratch_sites st en func) s u a 1 ==>
+      (a IN tn'.t_mem <=> a IN tn.t_mem)) /\
+    alloca_history func u /\ allocas_from lo u /\ lo <= u.vs_alloca_next
+Proof
+  ACCEPT_TAC (Q.INST [`retaint` |-> `F`] abi_valid_allocated_joint_bulk_mode)
 QED
