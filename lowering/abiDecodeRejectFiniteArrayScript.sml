@@ -132,7 +132,7 @@ Proof
 QED
 
 (* The header jumps to the body before its first (separate) index load. *)
-Theorem finite_reject_header[local]:
+Theorem finite_reject_header_mode[local]:
   (^repeat_entry) j h Gh th /\
   compile_abi_decode_dyn_loop (Var output) (Var source) MLOAD (Lit 0w) hi di stride memsz
     (Var ip) cnt ls = ((),en) /\ fn_has_code ls en func /\
@@ -145,7 +145,7 @@ Theorem finite_reject_header[local]:
     b.vs_current_bb = fresh_label_output "dec_dyn_body" (ls.cs_next_label+1) /\
     b.vs_inst_idx = 0 /\ ptr_covers Gb tb ip b 32 /\ mload slot b = n2w j /\
     (!a. slot <= a /\ a < slot+32 ==> a NOTIN tb.t_mem) /\
-    FLOOKUP Gb source = FLOOKUP Gh source /\ (^worlds) h b /\ (^path) h Gh th (OK b) Gb tb
+    FLOOKUP Gb source = FLOOKUP Gh source /\ (^worlds) h b /\ (^(at_taint_mode path)) h Gh th (OK b) Gb tb
 Proof
   simp_tac bool_ss [] >> strip_tac >>
   qhdtm_assum `abi_malformed_entry`
@@ -174,8 +174,8 @@ Proof
   `ctx_has_dalloca ctx ==> allocas_below_fmp h` by
     (qhdtm_assum `abi_malformed_entry`
        (ACCEPT_TAC o MATCH_MP abiMalformedEntryPropsTheory.abi_malformed_entry_allocas_below_fmp)) >>
-  drule_all malformed_finite_header_body_joint >>
-  disch_then (strip_assume_tac o Q.SPEC `PG`) >>
+  drule_all malformed_finite_header_body_joint_mode >>
+  disch_then (qspecl_then [`retaint`, `PG`] strip_assume_tac) >>
   rename1 `body_state = jump_to _ _` >>
   rename1 `abi_decode_ptr_window Gb tb body_state source _ _` >>
   `abi_malformed_resource_post ctx func cenv cx es st.cs_next_var sites dstid h body_state` by
@@ -199,6 +199,24 @@ Proof
   qexistsl [`body_state`,`Gb`,`tb`] >>
   qpat_x_assum `body_state = jump_to _ _` kall_tac >> simp[] >>
   Cases_on `hi` >> fs[abi_decode_end_operand_def,op_prov_def,op_taint_def] >> metis_tac[]
+QED
+
+Theorem finite_reject_header[local]:
+  (^repeat_entry) j h Gh th /\
+  compile_abi_decode_dyn_loop (Var output) (Var source) MLOAD (Lit 0w) hi di stride memsz
+    (Var ip) cnt ls = ((),en) /\ fn_has_code ls en func /\
+  hdr = fresh_label_output "dec_dyn_hdr" ls.cs_next_label /\
+  st.cs_next_var <= ls.cs_next_var /\ not_fresh_at ls ip /\
+  ls.cs_next_var + 4 <= ceiling.cs_next_var /\
+  n = abi_head_word (DROP p xs) /\ j < n /\ p+32 <= L ==>
+  ?b Gb tb. (^parent) b /\ (^counter) b /\ (^root_ghosts) b Gb tb /\
+    fresh_vars_wrt ceiling b /\ ~b.vs_halted /\
+    b.vs_current_bb = fresh_label_output "dec_dyn_body" (ls.cs_next_label+1) /\
+    b.vs_inst_idx = 0 /\ ptr_covers Gb tb ip b 32 /\ mload slot b = n2w j /\
+    (!a. slot <= a /\ a < slot+32 ==> a NOTIN tb.t_mem) /\
+    FLOOKUP Gb source = FLOOKUP Gh source /\ (^worlds) h b /\ (^path) h Gh th (OK b) Gb tb
+Proof
+  ACCEPT_TAC (Q.INST [`retaint` |-> `F`] finite_reject_header_mode)
 QED
 
 (* The body cursor is the one created by this loop prefix; its first
@@ -575,8 +593,8 @@ Proof
 QED
 
 (* Normalize both arms to the same passing interface before invoking it. *)
-Theorem finite_reject_after_indexed_reads[local]:
-  ^scalar_abort_lift /\ (^parent) t /\ (^counter) t /\ (^root_ghosts) t H z /\
+Theorem finite_reject_after_indexed_reads_mode[local]:
+  ^(at_taint_mode scalar_abort_lift) /\ (^parent) t /\ (^counter) t /\ (^root_ghosts) t H z /\
   abi_malformed_entry H0 ctx func cenv cx es cut sites dstid live
     (Lit 0w) hi (Var source) (Var output) B L xs p d outsz t /\
   (^read_layout) cut t H z data head /\ fn_has_code cut sb func /\
@@ -594,9 +612,9 @@ Theorem finite_reject_after_indexed_reads[local]:
   (!a. slot <= a /\ a < slot+32 ==> a NOTIN z.t_mem) /\
   p+32+j*stride+stride <= L /\ (dec_info_needs_offset di ==> 32 <= stride) /\
   stride < dimword (:256) ==>
-  (^abort) t H z \/ ?u Gu tu.
+  (^(at_taint_mode abort)) t H z \/ ?u Gu tu.
     (case di of DecPrimWord clamp => p+32+j*stride+stride <= L | _ => T) /\
-    (^child_cut) (p+32 + if dec_info_needs_offset di then abi_head_word (DROP (p+32+j*stride) xs) else
+    (^(at_taint_mode child_cut)) (p+32 + if dec_info_needs_offset di then abi_head_word (DROP (p+32+j*stride) xs) else
       j*stride) t H z u Gu tu
 Proof
   simp_tac bool_ss [listTheory.EVERY_DEF] >> strip_tac >>
@@ -614,7 +632,7 @@ Proof
   `displacement < dimword (:256)` by
     simp[Abbr `displacement`,abi_head_word_def,dec_number_def,contractABITheory.dest_NumV_def,w2n_lt] >>
   qabbrev_tac `q = p+32 + if dec_info_needs_offset di then displacement else j*stride` >>
-  `(^abort) t H z \/ ?nav cmp off.
+  `(^(at_taint_mode abort)) t H z \/ ?nav cmp off.
     (^pass_mode) cut nav cmp off data displacement q t H z /\
     (?x. child = Var x /\ ~retpc_var func x) /\
     abi_decode_indexed_address (Var output) idx memsz nav = (dstop,sb) /\
@@ -657,7 +675,7 @@ Proof
            `sa` |-> `cut`, `sm` |-> `cmp`, `sb` |-> `nav`,
            `data` |-> `dv`, `hi` |-> `ep`, `off` |-> `ov`,
            `dp` |-> `B+p+32-b`, `hp` |-> `B+L-b`, `delta` |-> `n2w displacement`]
-           malformed_indexed_pointer_guard_revert_joint) >>
+           malformed_indexed_pointer_guard_revert_joint_mode) >>
          asm_rewrite_tac[GSYM calldata_operand_live_not_fresh] >>
          simp[CONJ_ASSOC]) >>
      disj2_tac >> qexistsl [`cut`,`cut`,`head`] >> gvs[Abbr `q`] >> decide_tac) >>
@@ -671,10 +689,37 @@ Proof
   >- (qexistsl [`b`,`k`] >> asm_rewrite_tac[]) >>
   Q.SUBGOAL_THEN `?ep. hi = Var ep /\ ~retpc_var func ep` assume_tac
   >- (qexists_tac `ep` >> asm_rewrite_tac[]) >>
-  mp_tac (BETA_RULE (Q.INST [`delta` |-> `displacement`] finite_reject_indexed_pass_boundary)) >>
+  mp_tac (BETA_RULE (Q.INST [`delta` |-> `displacement`] finite_reject_indexed_pass_boundary_mode)) >>
   (impl_tac >- asm_rewrite_tac[]) >>
   disch_then (qx_choosel_then [`u`,`Gu`,`tu`] assume_tac) >>
   qexistsl [`u`,`Gu`,`tu`] >> simp[Abbr `q`, Abbr `displacement`] >> Cases_on `di` >> simp[]
+QED
+
+Theorem finite_reject_after_indexed_reads[local]:
+  ^scalar_abort_lift /\ (^parent) t /\ (^counter) t /\ (^root_ghosts) t H z /\
+  abi_malformed_entry H0 ctx func cenv cx es cut sites dstid live
+    (Lit 0w) hi (Var source) (Var output) B L xs p d outsz t /\
+  (^read_layout) cut t H z data head /\ fn_has_code cut sb func /\
+  child_sites SUBSET sites /\ st.cs_next_var <= cut.cs_next_var /\ not_fresh_at cut ip /\
+  sb.cs_next_var <= ceiling.cs_next_var /\ fn_inst_ids_distinct func /\
+  32+j*memsz+memsz <= outsz /\ fresh_vars_wrt ceiling t /\ ~t.vs_halted /\
+  t.vs_current_bb = cut.cs_current_bb /\ t.vs_inst_idx = LENGTH cut.cs_current_insts /\
+  eval_operand idx t = SOME (n2w j) /\ op_taint z idx = {} /\ op_prov H idx = NONE /\
+  eval_operand data t = SOME (n2w (B+p+32)) /\ op_taint z data = {} /\
+    op_prov H data = op_prov H (Var source) /\
+  eval_operand head t = SOME (n2w (B+p+32+j*stride)) /\ op_taint z head = {} /\
+    op_prov H head = op_prov H (Var source) /\
+  EVERY (abi_decoder_operand_live cut.cs_next_var) [idx;data;head] /\
+  ptr_covers H z ip t 32 /\ mload slot t = n2w j /\
+  (!a. slot <= a /\ a < slot+32 ==> a NOTIN z.t_mem) /\
+  p+32+j*stride+stride <= L /\ (dec_info_needs_offset di ==> 32 <= stride) /\
+  stride < dimword (:256) ==>
+  (^abort) t H z \/ ?u Gu tu.
+    (case di of DecPrimWord clamp => p+32+j*stride+stride <= L | _ => T) /\
+    (^child_cut) (p+32 + if dec_info_needs_offset di then abi_head_word (DROP (p+32+j*stride) xs) else
+      j*stride) t H z u Gu tu
+Proof
+  ACCEPT_TAC (Q.INST [`retaint` |-> `F`] finite_reject_after_indexed_reads_mode)
 QED
 
 (* Splice execution up to the child, with an early exit for a failed guard. *)
@@ -986,10 +1031,10 @@ Proof
   ACCEPT_TAC (Q.INST [`retaint` |-> `F`] finite_reject_bad_child_mode)
 QED
 
-Theorem finite_reject_good_child[local]:
-  (^success_ih) /\ ^child_layout /\ ^child_meta /\ ^backedge_layout /\
-  (^child_cut) q h Gh th u Gu tu /\ (^good_at) q /\ j < n /\ n < dimword (:256) ==>
-  ?t H z. (^repeat_entry) (SUC j) t H z /\ (^worlds) h t /\ (^path) h Gh th (OK t) H z
+Theorem finite_reject_good_child_mode[local]:
+  (^(at_taint_mode success_ih)) /\ ^child_layout /\ ^child_meta /\ ^backedge_layout /\
+  (^(at_taint_mode child_cut)) q h Gh th u Gu tu /\ (^good_at) q /\ j < n /\ n < dimword (:256) ==>
+  ?t H z. (^repeat_entry) (SUC j) t H z /\ (^worlds) h t /\ (^(at_taint_mode path)) h Gh th (OK t) H z
 Proof
   simp_tac bool_ss [] >> disch_then (CONJUNCTS_THEN2 (mk_asm "valid") strip_assume_tac) >>
   rename1 `dstop = Var r` >> rename1 `child = Var src` >>
@@ -1017,13 +1062,21 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `lookup_block w.vs_current_bb func.fn_blocks = SOME bb` by simp[] >>
   drule_all (BETA_RULE (Q.INST [`id` |-> `se.cs_next_id`,
-    `next` |-> `se.cs_next_var`, `prefix` |-> `se.cs_current_insts`] finite_reject_repeat)) >>
-  disch_then (qspec_then `PG` (qx_choosel_then [`t`,`H`,`z`] (map_every assume_tac o CONJUNCTS))) >>
+    `next` |-> `se.cs_next_var`, `prefix` |-> `se.cs_current_insts`] finite_reject_repeat_mode)) >>
+  disch_then (qspecl_then [`retaint`, `PG`] (qx_choosel_then [`t`,`H`,`z`] (map_every assume_tac o CONJUNCTS))) >>
   qexistsl [`t`,`H`,`z`] >> asm_rewrite_tac[] >> rpt gen_tac >>
   irule fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >>
   qexistsl [`Gu`,`u`,`tu`] >> simp[] >>
   irule fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >>
   qexistsl [`Gw`,`w`,`tw`] >> simp[]
+QED
+
+Theorem finite_reject_good_child[local]:
+  (^success_ih) /\ ^child_layout /\ ^child_meta /\ ^backedge_layout /\
+  (^child_cut) q h Gh th u Gu tu /\ (^good_at) q /\ j < n /\ n < dimword (:256) ==>
+  ?t H z. (^repeat_entry) (SUC j) t H z /\ (^worlds) h t /\ (^path) h Gh th (OK t) H z
+Proof
+  ACCEPT_TAC (Q.INST [`retaint` |-> `F`] finite_reject_good_child_mode)
 QED
 
 val loop_layout = ``
