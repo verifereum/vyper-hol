@@ -501,6 +501,35 @@ Definition cr_dyn_apart_def:
        ~cl_in_range r i)
 End
 
+(* (g3) in the function's own frame, on the returning run, a write through an
+   operand with no record, at or above the end of the fixed region, is an
+   access of a dynamic allocation in the second form, at a visit (c) and (h)
+   speak of. *)
+Definition cr_unrecorded_write_dynamic_def:
+  cr_unrecorded_write_dynamic eom X' g' PG' t m jr te <=>
+    (run_blocks m X' g' t = IntRet jr te ==>
+     !vs PG1 G fn inst s op i.
+       vs = frame_visits [] (trace_function m X' g' t) /\
+       cl_point X' g' PG' t [] PG1 G fn inst s /\ op_prov G op = NONE /\
+       cl_writes inst s op i /\ eom <= i ==>
+       ?k gen off len.
+         k < LENGTH vs /\ ~visit_exempt (EL k vs) /\
+         gen_access (roots_at vs k) (EL k vs) gen (off,len) /\
+         off <= i /\ i < off + len)
+End
+
+(* (j) no own-frame write of the returning run is at a held exception. *)
+Definition cr_write_no_exception_def:
+  cr_write_no_exception X' g' PG' t m jr te <=>
+    (run_blocks m X' g' t = IntRet jr te ==>
+     !PG1 G tn fn inst s op i.
+       frame_reachable_from F g' [] PG' FEMPTY entry_taint t X'
+         [] PG1 G tn fn inst s /\
+       cl_writes inst s op i ==>
+       ~decode_stop G tn fn s /\ ~in_revert_forward fn s /\
+       ~decode_read_at fn inst s)
+End
+
 (* ===== The second header ===== *)
 
 Theorem cr_handoff_own_frame:
@@ -518,12 +547,13 @@ Theorem cr_handoff_own_frame:
     cr_bump_inside (stretch_ctx C form 38 g) (form 38 g) t /\
     cr_static_apart psites ro (form 38 g) PG' /\
     cr_entry_ext PG PG0 /\ cr_entry_tie sm PG0 PG' /\
-    cl_overlap_called (stretch_ctx C form 38 g) (form 38 g) ro PG' t m jr te /\
-    cl_apart_called (stretch_ctx C form 38 g) (form 38 g) ro PG' t m jr te /\
     cr_unrecorded_write_placed psites eom (stretch_ctx C form 38 g)
       (form 38 g) PG' t m jr te /\
+    cr_unrecorded_write_dynamic eom (stretch_ctx C form 38 g)
+      (form 38 g) PG' t m jr te /\
     cr_dyn_apart (stretch_ctx C form 38 g) (form 38 g) ro PG' t m jr te /\
-    cl_entry_list ro (form 38 g) PG' ==>
+    cl_entry_list ro (form 38 g) PG' /\
+    cr_write_no_exception (stretch_ctx C form 38 g) (form 38 g) PG' t m jr te ==>
     cl_overlap_at (\stk. stk = []) (stretch_ctx C form 38 g) (form 38 g)
       ro PG' t /\
     cl_apart_at (\stk. stk = []) (stretch_ctx C form 38 g) (form 38 g)
