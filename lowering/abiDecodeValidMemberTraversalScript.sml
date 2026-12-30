@@ -88,8 +88,8 @@ val decode_members_run = ``\tys tvs.
    (a IN tn'.t_mem <=> a IN tn.t_mem)) /\
  alloca_history func u /\ allocas_from lo u /\ lo <= u.vs_alloca_next``;
 
-Theorem decoder_joint_members_nil[local]:
-  (^decode_members_run) [] []
+Theorem decoder_joint_members_nil_mode[local]:
+  (^(Term.subst [``gas_origin_ptr_path F`` |-> ``gas_origin_ptr_path (retaint:bool)``] decode_members_run)) [] []
 Proof
   BETA_TAC >>
   simp_tac bool_ss [abi_valid_allocated_members_entry_def,
@@ -103,6 +103,12 @@ Proof
     gas_origin_ptr_path_rules] >>
   fs[abi_malformed_entry_def] >> irule abi_malformed_resource_refl >>
   metis_tac[]
+QED
+
+Theorem decoder_joint_members_nil[local]:
+  (^decode_members_run) [] []
+Proof
+  ACCEPT_TAC (REWRITE_RULE [] (Q.INST [`retaint` |-> `F`] decoder_joint_members_nil_mode))
 QED
 
 Theorem allocated_member_setup_split[local]:
