@@ -1044,28 +1044,31 @@ val finite_arm = ``!ce env sf ty tv cap ei stride mem_sz elem_dyn n
 val _ = if null (free_vars finite_arm) andalso null (free_vars ordinary_success)
         then () else raise Fail "Unclosed rejection contract";
 
+fun at_retaint tm = Term.subst
+  [``gas_origin_ptr_path F`` |-> ``gas_origin_ptr_path (retaint:bool)``] tm;
+
 val discharge_reject_window =
   qpat_assum `?src ep. _ = Var src /\ _ = Var ep /\ _ /\ _ /\
     abi_decode_ptr_window _ _ _ src _ _ /\ _ /\ _ /\ (!bb. _ ==> _)`
     (qx_choosel_then [`entry_src`,`entry_ep`] (map_every assume_tac o CONJUNCTS)) >>
   qexistsl_tac [`entry_src`,`entry_ep`] >> rpt conj_tac >> first_assum ACCEPT_TAC;
 
-Theorem abi_malformed_allocated_joint_from_finite_arm:
-  ^finite_arm ==> ^ordinary_success ==>
-  !ce env sf ty tv. (^coherent_reject) ce env sf ty tv
+Theorem abi_malformed_allocated_joint_from_finite_arm_mode:
+  ^(at_retaint finite_arm) ==> ^(at_retaint ordinary_success) ==>
+  !ce env sf ty tv. (^(at_retaint coherent_reject)) ce env sf ty tv
 Proof
   disch_then (mk_asm "finite") >> disch_then (mk_asm "valid") >>
   `!ce env sf ty tv. abi_decoder_coherent ce env sf ty tv ==>
-     (^coherent_reject) ce env sf ty tv` suffices_by
+     (^(at_retaint coherent_reject)) ce env sf ty tv` suffices_by
    (BETA_TAC >> disch_then (mk_asm "coherent") >>
     rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
     asm "coherent" drule_all >> simp[]) >>
   asm "valid" assume_tac >>
-  `^scalar_lift` by
-    (BETA_TAC >> rpt gen_tac >> MATCH_ACCEPT_TAC malformed_guard_abort_joint) >>
+  `^(at_retaint scalar_lift)` by
+    (BETA_TAC >> rpt gen_tac >> MATCH_ACCEPT_TAC malformed_guard_abort_joint_mode) >>
   BETA_TAC >>
   MATCH_MP_TAC
-    (BETA_RULE (Q.INST [`P` |-> `^coherent_reject`] calldata_coherent_induction)) >>
+    (BETA_RULE (Q.INST [`P` |-> `^(at_retaint coherent_reject)`] calldata_coherent_induction)) >>
   rpt conj_tac >> rpt gen_tac >>
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS)
@@ -1080,7 +1083,7 @@ Proof
           qpat_x_assum `b_op = Var source` SUBST_ALL_TAC >>
           mp_tac (Q.INST [`ty` |-> `BaseT bt`, `tv` |-> `BaseTV bt`,
                            `clamp` |-> `cl`, `p` |-> `b`]
-            malformed_scalar_allocated_abort) >>
+            malformed_scalar_allocated_abort_mode) >>
           (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
           disch_then ACCEPT_TAC) >>
       rename1 `type_to_abi_dec_info sf ce (BaseT bt) = DecBytestring len` >>
@@ -1095,7 +1098,7 @@ Proof
            (qspec_then `bb` mp_tac) >> simp[]) >>
       mp_tac (Q.INST [`ty` |-> `BaseT bt`, `tv` |-> `BaseTV bt`,
                        `n` |-> `len`, `p` |-> `b`]
-        malformed_bytes_allocated_abort) >>
+        malformed_bytes_allocated_abort_mode) >>
       (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
       disch_then ACCEPT_TAC)
   >- (`?clamp. type_to_abi_dec_info sf ce (FlagT nsid) = DecPrimWord clamp` by
@@ -1107,13 +1110,13 @@ Proof
       qpat_x_assum `b_op = Var source` SUBST_ALL_TAC >>
       mp_tac (Q.INST [`ty` |-> `FlagT nsid`, `tv` |-> `FlagTV n`,
                        `clamp` |-> `cl`, `p` |-> `b`]
-        malformed_scalar_allocated_abort) >>
+        malformed_scalar_allocated_abort_mode) >>
       (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
       disch_then ACCEPT_TAC)
   >- (namedCases_on `bound` ["n", "cap"]
       >- (qpat_x_assum `bytes = _` SUBST_ALL_TAC >>
           mp_tac (Q.INST [`par` |-> `ArrayT ty (Fixed n)`, `tv` |-> `ArrayTV tv (Fixed n)`]
-            malformed_table_first_failure_joint) >>
+            malformed_table_first_failure_joint_mode) >>
           rule_assum_tac (SIMP_RULE bool_ss [GSYM CONJ_ASSOC]) >>
           simp_tac bool_ss [GSYM CONJ_ASSOC] >>
           (impl_tac >-
@@ -1166,7 +1169,7 @@ Proof
                                     first_assum ACCEPT_TAC) >> first_assum ACCEPT_TAC) >>
          disch_then ACCEPT_TAC) >>
       mp_tac (Q.INST [`p` |-> `b`, `hi` |-> `ep`]
-        (INST_TYPE [alpha |-> ``:256``] malformed_dynarray_prefix_or_bulk_joint)) >>
+        (INST_TYPE [alpha |-> ``:256``] malformed_dynarray_prefix_or_bulk_joint_mode)) >>
       BETA_TAC >>
       (impl_tac >-
         (rpt conj_tac >> FIRST
@@ -1192,7 +1195,7 @@ Proof
       qpat_assum `LIST_REL (\t v. !H0. _) _ _`
         (strip_assume_tac o REWRITE_RULE [EVERY2_EVERY]) >>
       mp_tac (Q.INST [`par` |-> `TupleT tys`, `tv` |-> `TupleTV tvs`]
-        malformed_table_first_failure_joint) >>
+        malformed_table_first_failure_joint_mode) >>
       rule_assum_tac (SIMP_RULE bool_ss [GSYM CONJ_ASSOC]) >>
       simp_tac bool_ss [GSYM CONJ_ASSOC] >>
       (impl_tac >-
@@ -1206,7 +1209,7 @@ Proof
   qpat_assum `LIST_REL (\t v. !H0. _) _ _`
     (strip_assume_tac o REWRITE_RULE [EVERY2_EVERY]) >>
   mp_tac (Q.INST [`par` |-> `StructT nsid`, `tv` |-> `StructTV (ZIP (MAP FST (args:(string # type) list),tvs))`]
-    malformed_table_first_failure_joint) >>
+    malformed_table_first_failure_joint_mode) >>
   rule_assum_tac (SIMP_RULE bool_ss [GSYM CONJ_ASSOC]) >>
   simp_tac bool_ss [GSYM CONJ_ASSOC] >>
   (impl_tac >-
@@ -1214,6 +1217,115 @@ Proof
      qexistsl_tac [`nsid`, `args`, `tvs`] >> simp_tac bool_ss [] >>
      rpt conj_tac >> first_assum ACCEPT_TAC])) >>
   disch_then ACCEPT_TAC
+QED
+
+Theorem abi_malformed_allocated_joint_from_finite_arm:
+  ^finite_arm ==> ^ordinary_success ==>
+  !ce env sf ty tv. (^coherent_reject) ce env sf ty tv
+Proof
+  ACCEPT_TAC (Q.INST [`retaint` |-> `F`] abi_malformed_allocated_joint_from_finite_arm_mode)
+QED
+
+Theorem abi_malformed_allocated_joint_from_success_mode:
+  (!H0 ce env sf ty tv v ctx func cenv cx es st en source hi output
+    B L xs p d dstid live ceiling s G tn lo PG.
+    abi_valid_allocated_entry H0 ce env sf ty tv v ctx func cenv cx es
+      st en (Lit 0w) hi (Var source) (Var output) B L xs p d dstid live ceiling s /\
+    abi_decode_ptr_window G tn s source (n2w (B+p)) (L-p) /\
+    ptr_covers G tn output s (type_memory_bytes ce ty) /\
+    (?b sz. FLOOKUP G source = SOME (b,sz) /\ 0 < sz) /\
+    abi_decode_end_operand G tn (Var source) hi /\
+    allocas_from lo s /\ lo <= s.vs_alloca_next /\ alloca_history func s ==>
+    ?u G' tn'.
+      abi_valid_allocated_post tv v ctx func cenv cx es st en ceiling dstid
+        d (type_memory_bytes ce ty) s u /\
+      u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
+      u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables /\
+      (!D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
+        (s,G,tn) [] (OK u,G',tn')) /\
+      ptr_covers G' tn' output u (type_memory_bytes ce ty) /\
+      abi_decode_ptr_window G' tn' u source (n2w (B+p)) (L-p) /\
+      (!mem. mem_agree_outside tn'.t_mem u.vs_memory mem ==>
+         val_in_memory tv v d mem) /\
+      (!x. abi_decoder_operand_live st.cs_next_var (Var x) ==>
+         FLOOKUP G' x = FLOOKUP G x /\
+         op_taint tn' (Var x) = op_taint tn (Var x)) /\
+      tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
+      (!a. ~(d <= a /\ a < d+type_memory_bytes ce ty) /\
+           ~abi_malformed_site_range
+              (abi_malformed_scratch_sites st en func) s u a 1 ==>
+           (a IN tn'.t_mem <=> a IN tn.t_mem)) /\
+      alloca_history func u /\ allocas_from lo u /\ lo <= u.vs_alloca_next) ==>
+  (!H0 ce env sf ty tv ctx func cenv cx es st en hi pos output
+    B L xs p d dstid live ceiling s G tn lo PG bytes.
+    abi_decoder_coherent ce env sf ty tv /\
+    abi_decode_bytes_widths env ty /\
+    compile_abi_decode_to_buf (Var output) pos MLOAD (Lit 0w) hi
+      (type_to_abi_dec_info sf ce ty) st = ((),en) /\
+    fn_has_code st en func /\ fn_inst_ids_distinct func /\
+    (?av. has_type (vyper_to_abi_type env ty) av) /\
+    assignable_type env ty /\ type_memory_size tv < dimword (:256) /\
+    abi_size_bound sf ty < dimword (:256) /\
+    abi_malformed_entry H0 ctx func cenv cx es st
+      (abi_malformed_scratch_sites st en func) dstid live
+      (Lit 0w) hi pos (Var output) B L xs p d (type_memory_bytes ce ty) s /\
+    (case type_to_abi_dec_info sf ce ty of DecPrimWord clamp => p+32 <= L | _ => T) /\
+    fresh_vars_wrt ceiling s /\ en.cs_next_var <= ceiling.cs_next_var /\
+    ~s.vs_halted /\ s.vs_current_bb = st.cs_current_bb /\
+    s.vs_inst_idx = LENGTH st.cs_current_insts /\
+    bytes = (if is_dynamic (vyper_to_abi_type env ty) then DROP p xs
+      else TAKE (static_length (vyper_to_abi_type env ty)) (DROP p xs)) /\
+    ~(vyper_decode_valid_enc (vyper_to_abi_type env ty) bytes /\
+      abi_vyper_admissible env ty (dec (vyper_to_abi_type env ty) bytes)) /\
+    (?src ep. pos = Var src /\ hi = Var ep /\
+      ~retpc_var func src /\ ~retpc_var func ep /\
+      abi_decode_ptr_window G tn s src (n2w (B+p)) (L-p) /\
+      abi_decode_end_operand G tn pos hi /\
+      (?site site_sz. FLOOKUP G src = SOME (site,site_sz) /\ 0 < site_sz /\ site+site_sz < 2 ** 254) /\
+      (!bb. lookup_block s.vs_current_bb func.fn_blocks = SOME bb ==>
+        (((?n. type_to_abi_dec_info sf ce ty = DecBytestring n) /\ p+32 > L ==>
+           anchored_before bb.bb_instructions s.vs_inst_idx (s.vs_inst_idx+6) ep) /\
+         ((?ei stride msz dyn cap. type_to_abi_dec_info sf ce ty =
+            DecDynArray ei stride msz dyn cap) /\ p+32 > L ==>
+           anchored_before bb.bb_instructions s.vs_inst_idx (s.vs_inst_idx+7) ep)))) /\
+    ptr_covers G tn output s (type_memory_bytes ce ty) /\
+    allocas_from lo s /\ lo <= s.vs_alloca_next /\ alloca_history func s ==>
+    ?u G' tn'.
+      u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
+      u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables /\
+      (!D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
+        (s,G,tn) [] (Abort Revert_abort u,G',tn')))
+Proof
+  mp_tac abi_malformed_allocated_joint_from_finite_arm_mode >>
+  (impl_tac >-
+    (BETA_TAC >> rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+     mp_tac (BETA_RULE (Q.INST [`maxn` |-> `cap`, `di` |-> `ei`, `memsz` |-> `mem_sz`,
+       `dyn` |-> `elem_dyn`, `pos` |-> `b_op`, `p` |-> `b`]
+       abiDecodeRejectFiniteArrayTheory.malformed_finite_array_first_failure_joint_mode)) >>
+     rule_assum_tac (SIMP_RULE bool_ss [GSYM CONJ_ASSOC]) >>
+     simp_tac bool_ss [GSYM CONJ_ASSOC] >>
+     (impl_tac >-
+       (rpt conj_tac >> FIRST
+         [first_assum ACCEPT_TAC,
+          discharge_reject_window,
+          MATCH_ACCEPT_TAC malformed_guard_abort_joint_mode,
+          qpat_assum `type_to_abi_dec_info _ _ (ArrayT _ (Dynamic _)) = _`
+            (fn desc => qpat_assum `compile_abi_decode_to_buf _ _ _ _ _ _ _ = _`
+              (ACCEPT_TAC o PURE_REWRITE_RULE [desc])),
+          qpat_assum `bytes = _`
+            (fn th => let val view = SIMP_RULE (srw_ss())
+                [vyperABITheory.vyper_to_abi_type_def, is_dynamic_def] th
+              in qpat_assum `~vyper_decode_valid_enc _ bytes \/ _`
+                (ACCEPT_TAC o PURE_REWRITE_RULE [view]) end)])) >>
+     disch_then ACCEPT_TAC)) >>
+  disch_then (mk_asm "induct") >> disch_tac >>
+  asm "induct" (mp_tac o BETA_RULE) >>
+  (impl_tac >-
+    (rule_assum_tac (PURE_REWRITE_RULE [GSYM CONJ_ASSOC]) >>
+     PURE_REWRITE_TAC [GSYM CONJ_ASSOC] >> first_assum ACCEPT_TAC)) >>
+  disch_then (mk_asm "reject") >> rpt gen_tac >> disch_tac >>
+  asm "reject" (qspecl_then [`ce`,`env`,`sf`,`ty`,`tv`] mp_tac) >>
+  disch_then (fn th => first_assum (ACCEPT_TAC o MATCH_MP (SPEC_ALL th)))
 QED
 
 Theorem abi_malformed_allocated_joint_from_success:
@@ -1286,34 +1398,5 @@ Theorem abi_malformed_allocated_joint_from_success:
       (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (Abort Revert_abort u,G',tn')))
 Proof
-  mp_tac abi_malformed_allocated_joint_from_finite_arm >>
-  (impl_tac >-
-    (BETA_TAC >> rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-     mp_tac (BETA_RULE (Q.INST [`maxn` |-> `cap`, `di` |-> `ei`, `memsz` |-> `mem_sz`,
-       `dyn` |-> `elem_dyn`, `pos` |-> `b_op`, `p` |-> `b`]
-       abiDecodeRejectFiniteArrayTheory.malformed_finite_array_first_failure_joint)) >>
-     rule_assum_tac (SIMP_RULE bool_ss [GSYM CONJ_ASSOC]) >>
-     simp_tac bool_ss [GSYM CONJ_ASSOC] >>
-     (impl_tac >-
-       (rpt conj_tac >> FIRST
-         [first_assum ACCEPT_TAC,
-          discharge_reject_window,
-          MATCH_ACCEPT_TAC malformed_guard_abort_joint,
-          qpat_assum `type_to_abi_dec_info _ _ (ArrayT _ (Dynamic _)) = _`
-            (fn desc => qpat_assum `compile_abi_decode_to_buf _ _ _ _ _ _ _ = _`
-              (ACCEPT_TAC o PURE_REWRITE_RULE [desc])),
-          qpat_assum `bytes = _`
-            (fn th => let val view = SIMP_RULE (srw_ss())
-                [vyperABITheory.vyper_to_abi_type_def, is_dynamic_def] th
-              in qpat_assum `~vyper_decode_valid_enc _ bytes \/ _`
-                (ACCEPT_TAC o PURE_REWRITE_RULE [view]) end)])) >>
-     disch_then ACCEPT_TAC)) >>
-  disch_then (mk_asm "induct") >> disch_tac >>
-  asm "induct" (mp_tac o BETA_RULE) >>
-  (impl_tac >-
-    (rule_assum_tac (PURE_REWRITE_RULE [GSYM CONJ_ASSOC]) >>
-     PURE_REWRITE_TAC [GSYM CONJ_ASSOC] >> first_assum ACCEPT_TAC)) >>
-  disch_then (mk_asm "reject") >> rpt gen_tac >> disch_tac >>
-  asm "reject" (qspecl_then [`ce`,`env`,`sf`,`ty`,`tv`] mp_tac) >>
-  disch_then (fn th => first_assum (ACCEPT_TAC o MATCH_MP (SPEC_ALL th)))
+  ACCEPT_TAC (Q.INST [`retaint` |-> `F`] abi_malformed_allocated_joint_from_success_mode)
 QED
