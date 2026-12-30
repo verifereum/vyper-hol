@@ -567,13 +567,13 @@ Proof
   irule malformed_guard_abort_joint >> simp[] >> metis_tac[]
 QED
 
-Theorem malformed_decode_stop_abort[local]:
+Theorem malformed_decode_stop_abort_mode[local]:
   decode_stop G tn func s /\ ~s.vs_halted /\ allocas_from lo s /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?post H z.
     post.vs_accounts = s.vs_accounts /\ post.vs_transient = s.vs_transient /\
     post.vs_call_ctx = s.vs_call_ctx /\ post.vs_immutables = s.vs_immutables /\
-    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (Abort Revert_abort post,H,z))
 Proof
   strip_tac >>
@@ -584,8 +584,8 @@ Proof
   mp_tac (Q.INST [`tb` |-> `bb`,`fuel` |-> `0`] decode_abort_prefix_block_replay) >>
   simp[] >> disch_then (qx_choose_then `post` strip_assume_tac) >>
   drule_all decode_abort_prefix_gas_path >> strip_tac >>
-  Cases_on `ghost_run F 0 ctx func PG G tn s` >>
-  rename1 `ghost_run F 0 ctx func PG G tn s = (H,z)` >>
+  Cases_on `ghost_run retaint 0 ctx func PG G tn s` >>
+  rename1 `ghost_run retaint 0 ctx func PG G tn s = (H,z)` >>
   `post.vs_accounts = s.vs_accounts /\ post.vs_transient = s.vs_transient /\
    post.vs_call_ctx = s.vs_call_ctx /\ post.vs_immutables = s.vs_immutables` by
     (qpat_assum `post = revert_state _` (once_rewrite_tac o single) >>
@@ -593,6 +593,18 @@ Proof
   qexistsl_tac [`post`,`H`,`z`] >> simp[] >>
   rpt gen_tac >> irule (cj 4 gas_origin_ptr_path_rules) >> simp[run_from_def] >>
   qexists_tac `0` >> simp[]
+QED
+
+Theorem malformed_decode_stop_abort[local]:
+  decode_stop G tn func s /\ ~s.vs_halted /\ allocas_from lo s /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
+  ?post H z.
+    post.vs_accounts = s.vs_accounts /\ post.vs_transient = s.vs_transient /\
+    post.vs_call_ctx = s.vs_call_ctx /\ post.vs_immutables = s.vs_immutables /\
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+       (s,G,tn) [] (Abort Revert_abort post,H,z))
+Proof
+  ACCEPT_TAC (REWRITE_RULE [] (Q.INST [`retaint` |-> `F`] malformed_decode_stop_abort_mode))
 QED
 
 (* The short head uses the endpoint anchor. A readable head executes MLOAD. *)
