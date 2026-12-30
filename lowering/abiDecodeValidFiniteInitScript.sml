@@ -86,7 +86,7 @@ Proof
 QED
 
 (* Compose the count setup at the actual cursor left by the guard. *)
-Theorem finite_init_header_cut[local]:
+Theorem finite_init_header_cut_mode[local]:
   abi_decode_dynarray_memory_prefix (Var source) (Lit 0w) hi maxn stride st = (addr,gs) /\
   abi_decode_array_header (Var output) addr MLOAD gs = (cnt,hs) /\
   run_inst_seq (emitted_insts st gs) s = OK g /\
@@ -107,7 +107,7 @@ Theorem finite_init_header_cut[local]:
   (B+L <= d \/ d+cap <= B) /\
   maxn < dimword (:256) /\ allocas_from lo s ==>
   ?H th.
-    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK (u with vs_inst_idx := LENGTH hs.cs_current_insts),H,th)) /\
     abi_decode_ptr_window H th u source (n2w (B+p)) (L-p) /\ ptr_covers H th output u cap /\
     op_prov H cnt = NONE /\ op_taint th cnt = {} /\
@@ -126,7 +126,7 @@ Proof
   `p < dimword (:256) /\ B+p+32 < dimword (:256) /\ B+p+32 <= s.vs_alloca_next`
     by decide_tac >>
   mp_tac (Q.INST [`sa` |-> `st`, `sb` |-> `gs`, `u` |-> `g`]
-    abi_decode_dynarray_absolute_prefix_success) >>
+    abi_decode_dynarray_absolute_prefix_success_mode) >>
   impl_tac >- asm_simp_tac bool_ss [] >>
   disch_then (qx_choosel_then [`Gg`,`tg`] (map_every assume_tac o CONJUNCTS)) >>
   qpat_x_assum `addr = Var source` SUBST_ALL_TAC >>
@@ -162,8 +162,8 @@ Proof
         qpat_assum `g = s with vs_vars := _` SUBST1_TAC >>
         simp[ptrDisciplineTheory.allocas_below_fmp_def]) >>
      simp[]) >>
-  drule_all abi_decode_array_header_success_joint >>
-  disch_then (qspec_then `PG` (qx_choosel_then [`H`,`th`] strip_assume_tac)) >>
+  drule_all abi_decode_array_header_success_joint_mode >>
+  disch_then (qspecl_then [`retaint`,`PG`] (qx_choosel_then [`H`,`th`] strip_assume_tac)) >>
   `!x. not_fresh_at st x ==> lookup_var x u = lookup_var x s /\
       FLOOKUP H x = FLOOKUP G x /\ op_taint th (Var x) = op_taint tn (Var x)` by
     (rpt strip_tac >> fs[Abbr `g0`, lookup_var_def] >>
@@ -177,6 +177,41 @@ Proof
   drule_all entrySinkExtractionTheory.run_inst_seq_preserves_entry_control >> strip_tac >>
   qexistsl [`H`,`th`] >> simp[] >> rpt gen_tac >>
   metis_tac[gas_origin_ptr_path_append, APPEND_NIL]
+QED
+
+Theorem finite_init_header_cut[local]:
+  abi_decode_dynarray_memory_prefix (Var source) (Lit 0w) hi maxn stride st = (addr,gs) /\
+  abi_decode_array_header (Var output) addr MLOAD gs = (cnt,hs) /\
+  run_inst_seq (emitted_insts st gs) s = OK g /\
+  run_inst_seq (emitted_insts gs hs)
+    (g with vs_inst_idx := LENGTH gs.cs_current_insts) = OK u /\
+  fn_has_code st gs func /\ fn_has_code gs hs func /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  ~s.vs_halted /\ s.vs_current_bb = st.cs_current_bb /\
+  s.vs_inst_idx = LENGTH st.cs_current_insts /\
+  not_fresh_at st source /\ not_fresh_at st output /\
+  (!x. hi = Var x ==> not_fresh_at st x) /\
+  eval_operand hi s = SOME (n2w (B+L)) /\ lookup_var output s = SOME (n2w d) /\
+  abi_decode_ptr_window G tn s source (n2w (B+p)) (L-p) /\ ptr_covers G tn output s cap /\
+  (?base sz. FLOOKUP G source = SOME (base,sz) /\ 0 < sz) /\
+  abi_decode_end_operand G tn (Var source) hi /\
+  n = w2n (mload (B+p) s) /\ n <= maxn /\ p+32+n*stride <= L /\
+  B+L < dimword (:256) /\ B+L <= s.vs_alloca_next /\
+  32 <= cap /\ d+cap < dimword (:256) /\ d+cap <= s.vs_alloca_next /\
+  (B+L <= d \/ d+cap <= B) /\
+  maxn < dimword (:256) /\ allocas_from lo s ==>
+  ?H th.
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+      (s,G,tn) [] (OK (u with vs_inst_idx := LENGTH hs.cs_current_insts),H,th)) /\
+    abi_decode_ptr_window H th u source (n2w (B+p)) (L-p) /\ ptr_covers H th output u cap /\
+    op_prov H cnt = NONE /\ op_taint th cnt = {} /\
+    (!x. not_fresh_at st x ==> lookup_var x u = lookup_var x s /\
+      FLOOKUP H x = FLOOKUP G x /\ op_taint th (Var x) = op_taint tn (Var x)) /\
+    th.t_mem = tn.t_mem DIFF {i | d <= i /\ i < d+32} /\
+    th.t_stor = tn.t_stor /\ th.t_trans = tn.t_trans /\ th.t_imm = tn.t_imm /\
+    u.vs_allocas = s.vs_allocas /\ u.vs_alloca_next = s.vs_alloca_next /\
+    ~u.vs_halted /\ u.vs_current_bb = hs.cs_current_bb /\ allocas_from lo u
+Proof
+  ACCEPT_TAC (Q.INST [`retaint` |-> `F`] finite_init_header_cut_mode)
 QED
 
 (* The ghost replay uses the counter slot registered by the physical run. *)
