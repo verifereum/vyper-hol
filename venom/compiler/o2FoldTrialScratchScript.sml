@@ -1,11 +1,13 @@
 (* Scratch, statements only: the invariant of the one-induction fold through
    walk positions 23 to 37, and the fold's return case as far as it goes.
    Row q is the caller at position q: 23 to 37 are bridged callers, 38 is the
-   hand-off's real target.  The Theorem is admitted. *)
+   hand-off's real target.  Also the level caller's call entry.  Every Theorem
+   is admitted. *)
 Theory o2FoldTrialScratch
 Ancestors
   o2FmpLoweringHandoffDefs fmpStageRel o1LowerDloadRelocationKernel
   o1LowerDloadShared ptrDiscipline contextCodegenRel dftGasFromListTraceDefs
+  o1PassContract o1PassLift unitShapeDefs venomWf
   venomExecSemantics venomInst venomState finite_map pred_set list
 
 (* One row's caller at a matched point.
@@ -112,9 +114,22 @@ Proof
   cheat
 QED
 
+(* The level call: any argument words and any caller state give the callee
+   entry.  The function's shape alone supplies both conditions, a first block
+   and no PHI in it. *)
+Theorem fold_level_call_entry:
+  wf_function callee /\ first_block_no_phi callee ==>
+  ?cs i.
+    setup_callee callee args s = SOME cs /\
+    enters_block callee cs cs /\ active_inst callee i cs
+Proof
+  cheat
+QED
+
 val () = app (fn (name, th) =>
     print ("HEADER " ^ name ^ "\n" ^ term_to_string (concl th) ^ "\n"))
   [("fold_row_tie_def", fold_row_tie_def),
    ("fold_call_words_def", fold_call_words_def),
    ("fold_chain_inv_def", fold_chain_inv_def),
-   ("fold_chain_ret", fold_chain_ret)];
+   ("fold_chain_ret", fold_chain_ret),
+   ("fold_level_call_entry", fold_level_call_entry)];
