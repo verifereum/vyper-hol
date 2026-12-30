@@ -327,7 +327,7 @@ QED
 
 Finalise abi_decode_ptr_relative_load
 
-Theorem abi_decode_pointer_add_origin:
+Theorem abi_decode_pointer_add_origin_mode:
   emit_op ADD [Var src;bound] sa = (hi,sb) /\
   fn_has_code sa sb func /\ retpc_shape_ok func /\
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
@@ -345,7 +345,7 @@ Theorem abi_decode_pointer_add_origin:
     t = (s with vs_vars := t.vs_vars) with vs_inst_idx := LENGTH sb.cs_current_insts /\
     t.vs_vars = s.vs_vars |+ (v, ro + n2w L) /\
     sb.cs_current_bb = sa.cs_current_bb /\
-    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (OK t,G',tn')) /\
     (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s /\
       FLOOKUP G' x = FLOOKUP G x /\ op_taint tn' (Var x) = op_taint tn (Var x)) /\
@@ -398,8 +398,12 @@ Proof
      fs[Abbr `v`, inst_seq_ptr_def, mk_inst_def, step_inst_base_opcode_eqs,
         exec_pure2_def, eval_operand_def, step_taint_def, imm_taint_def,
         adopt_reset_def, update_var_def]) >>
+  `inst_seq_ptr retaint <|d_stor := K (K {}); d_trans := K (K {});
+     d_imm := K {}; d_ret := K {}|> lo ctx func PG G tn
+     (emitted_insts sa sb) s G' tn'` by
+    simp[inst_seq_ptr_non_alloca, mk_inst_def] >>
   qabbrev_tac `t = u with vs_inst_idx := LENGTH sb.cs_current_insts` >>
-  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+  `!D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,G',tn')` by
     (rpt gen_tac >> irule fragGasOriginPtrDeadTheory.gas_origin_ptr_path_from_no_dead >>
      simp[Abbr `t`, NoAsms] >> irule fragGasOriginPtrLoopTheory.emitted_origin_ptr_path >>
@@ -422,4 +426,32 @@ Proof
   >- (qexists_tac `mk_inst sa.cs_next_id ADD [Var src;bound] [v]` >> simp[mk_inst_def]) >>
   qpat_assum `u = s with vs_vars := _` (fn th => ONCE_REWRITE_TAC [th]) >>
   simp[venom_state_component_equality]
+QED
+
+Theorem abi_decode_pointer_add_origin:
+  emit_op ADD [Var src;bound] sa = (hi,sb) /\
+  fn_has_code sa sb func /\ retpc_shape_ok func /\
+  ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
+  s.vs_inst_idx = LENGTH sa.cs_current_insts /\
+  allocas_from lo s /\ lo <= s.vs_alloca_next /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  lookup_var src s = SOME ro /\ eval_operand bound s = SOME (n2w L) /\
+  op_prov G bound = NONE /\ op_taint tn bound = {} /\
+  op_taint tn (Var src) = {} /\ not_fresh_at sa src ==>
+  ?v t G' tn'.
+    hi = Var v /\ ~retpc_var func v /\ not_fresh_at sb v /\
+    (?i. MEM i (fn_insts func) /\ i.inst_opcode = ADD /\ MEM v i.inst_outputs) /\
+    eval_operand hi t = SOME (n2w (w2n ro+L)) /\
+    abi_decode_end_operand G' tn' (Var src) hi /\
+    t = (s with vs_vars := t.vs_vars) with vs_inst_idx := LENGTH sb.cs_current_insts /\
+    t.vs_vars = s.vs_vars |+ (v, ro + n2w L) /\
+    sb.cs_current_bb = sa.cs_current_bb /\
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+       (s,G,tn) [] (OK t,G',tn')) /\
+    (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s /\
+      FLOOKUP G' x = FLOOKUP G x /\ op_taint tn' (Var x) = op_taint tn (Var x)) /\
+    tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
+    tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm
+Proof
+  ACCEPT_TAC (Q.INST [`retaint` |-> `F`] abi_decode_pointer_add_origin_mode)
 QED
