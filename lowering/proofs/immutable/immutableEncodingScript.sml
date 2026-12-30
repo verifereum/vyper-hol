@@ -1,6 +1,6 @@
 Theory immutableEncoding
 Ancestors
-  valueEncoding
+  valueEncoding vyperTyping
 
 (* Total capacity fitting. Padding is deliberately canonical zero padding;
    semantic memory correspondence alone does not imply this exact encoding. *)
