@@ -78,12 +78,12 @@ Proof
   ACCEPT_TAC (REWRITE_RULE [] (Q.INST [`retaint` |-> `F`] precheck_codesize_edge_mode))
 QED
 
-Theorem precheck_assert_path[local]:
+Theorem precheck_assert_path_mode[local]:
   ~s.vs_halted /\ lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME (mk_inst id ASSERT [op] []) /\
   eval_operand op s = SOME w /\ op_taint tn op = {} /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (if w = 0w then Abort Revert_abort (revert_state (set_returndata [] s))
      else OK (s with vs_inst_idx := SUC s.vs_inst_idx),G,tn)
 Proof
@@ -113,16 +113,29 @@ Proof
     simp[ptr_inst_ok_def, step_inst_non_invoke, Abbr `i`, mk_inst_def,
          step_ASSERT_ok, access_ok_def, taint_ok_def, source_memory_read_ranges_def,
          source_memory_write_ranges_def] >>
-  `gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `mem_safe_step 0 ctx i s` by simp[mem_safe_step_non_invoke] >>
+  `gas_origin_ptr_edge retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
        (OK (s with vs_inst_idx := SUC s.vs_inst_idx),G,tn)` by
     (mp_tac (Q.INST [`i` |-> `i`, `u` |-> `s`, `bb` |-> `bb`,
         `ctx` |-> `ctx`, `func` |-> `func`, `D` |-> `D`, `lo` |-> `lo`,
         `explicit` |-> `explicit`, `PG` |-> `PG`, `G` |-> `G`, `tn` |-> `tn`]
-         straight_line_origin_ptr_edge) >>
+         straight_line_origin_ptr_edge_mem_safe) >>
      impl_tac >- fs[Abbr `i`, mk_inst_def] >>
-     simp[Abbr `i`, mk_inst_def, bop_assert_ghost]) >>
+     simp[Abbr `i`, mk_inst_def, mode_step_taint_non_alloca, bop_assert_ghost]) >>
   drule (cj 2 gas_origin_ptr_path_rules) >> disch_then (qspec_then `[]` mp_tac) >>
   simp[] >> disch_then irule >> irule (cj 1 gas_origin_ptr_path_rules) >> simp[]
+QED
+
+Theorem precheck_assert_path[local]:
+  ~s.vs_halted /\ lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
+  get_instruction bb s.vs_inst_idx = SOME (mk_inst id ASSERT [op] []) /\
+  eval_operand op s = SOME w /\ op_taint tn op = {} /\
+  allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (if w = 0w then Abort Revert_abort (revert_state (set_returndata [] s))
+     else OK (s with vs_inst_idx := SUC s.vs_inst_idx),G,tn)
+Proof
+  ACCEPT_TAC (REWRITE_RULE [] (Q.INST [`retaint` |-> `F`] precheck_assert_path_mode))
 QED
 
 (* A single physical endpoint, including on rejection. *)
