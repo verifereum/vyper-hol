@@ -474,7 +474,7 @@ Definition cr_hidden_called_def:
      cl_hidden_pos_at (\stk. stk <> []) X' g' ro PG' t)
 End
 
-(* STOP: outside (a) to (f), no supplier.  In the function's own frame, a
+(* (g) in the function's own frame, on the returning run, a
    write through an operand with no record, below the end of the fixed
    region, lies in a placed static site of the function. *)
 Definition cr_unrecorded_write_placed_def:
@@ -485,3 +485,49 @@ Definition cr_unrecorded_write_placed_def:
        cl_writes inst s op i /\ i < eom ==>
        ?aid site. FLOOKUP psites aid = SOME site /\ cl_in_range site i)
 End
+
+(* (h) on the returning run, a dynamic allocation the function's own frame
+   accesses lies apart from every protected range.  Sites and accesses are
+   dyn_sep_def's, at the visits (c) speaks of. *)
+Definition cr_dyn_apart_def:
+  cr_dyn_apart X' g' ro PG' t m jr te <=>
+    (run_blocks m X' g' t = IntRet jr te ==>
+     !vs k gen off len b z r i.
+       vs = frame_visits [] (trace_function m X' g' t) /\ k < LENGTH vs /\
+       gen_access (roots_at vs k) (EL k vs) gen (off,len) /\
+       ~visit_exempt (EL k vs) /\
+       FLOOKUP (roots_at vs k).re_sites gen = SOME (b,z) /\
+       cl_protected ro g' PG' r /\ cl_in_range (b,z) i ==>
+       ~cl_in_range r i)
+End
+
+(* ===== The second header ===== *)
+
+Theorem cr_handoff_own_frame:
+  !rpolicy C form Del g D vs' fmp eom gs0 sm lo stk PG G tn p fl ei s t
+   PG0 PG' psites ro m jr te.
+    run_blocks m (stretch_ctx C form 38 g) (form 38 g) t = IntRet jr te /\
+    cr_src_ptr_ok C form g PG0 tn eom s /\
+    cr_src_allocas C form g PG0 tn eom s /\
+    cr_handoff_step rpolicy C form g /\
+    cr_handoff_callees Del C form g vs' fmp eom /\
+    cr_handoff_root D C form g vs' fmp eom gs0 /\
+    cr_handoff_entry D C form g vs' fmp eom gs0 sm lo stk PG G tn p fl ei s t /\
+    cr_handoff_gas Del C form g s t /\
+    cr_bump_record (form 38 g) /\
+    cr_bump_inside (stretch_ctx C form 38 g) (form 38 g) t /\
+    cr_static_apart psites ro (form 38 g) PG' /\
+    cr_entry_ext PG PG0 /\ cr_entry_tie sm PG0 PG' /\
+    cl_overlap_called (stretch_ctx C form 38 g) (form 38 g) ro PG' t m jr te /\
+    cl_apart_called (stretch_ctx C form 38 g) (form 38 g) ro PG' t m jr te /\
+    cr_unrecorded_write_placed psites eom (stretch_ctx C form 38 g)
+      (form 38 g) PG' t m jr te /\
+    cr_dyn_apart (stretch_ctx C form 38 g) (form 38 g) ro PG' t m jr te /\
+    cl_entry_list ro (form 38 g) PG' ==>
+    cl_overlap_at (\stk. stk = []) (stretch_ctx C form 38 g) (form 38 g)
+      ro PG' t /\
+    cl_apart_at (\stk. stk = []) (stretch_ctx C form 38 g) (form 38 g)
+      ro PG' t
+Proof
+  cheat
+QED
