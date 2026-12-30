@@ -37,7 +37,7 @@ Proof
     step_inst_base_opcode_eqs, mk_inst_def, jump_to_def]
 QED
 
-Theorem return_default_test_joint[local]:
+Theorem return_default_test_joint_mode[local]:
   emit_op RETURNDATASIZE [] a = (rds,m) /\
   emit_op ISZERO [rds] m = (test,b) /\ fn_has_code a b func /\
   ~s.vs_halted /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ allocas_from lo s /\
@@ -45,7 +45,7 @@ Theorem return_default_test_joint[local]:
   s.vs_inst_idx = LENGTH a.cs_current_insts /\
   LENGTH s.vs_returndata < dimword (:256) ==>
   ?u H tm.
-    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK u,H,tm)) /\
     eval_operand test u = SOME (if s.vs_returndata = [] then 1w else 0w) /\
     op_taint tm test = {} /\
@@ -83,7 +83,7 @@ Proof
   simp[op_taint_def, finite_mapTheory.FLOOKUP_UPDATE,
     eval_operand_def, lookup_var_def]
 QED
-Resume return_default_test_joint[path]:
+Resume return_default_test_joint_mode[path]:
   gen_tac >> irule bodyFullUnwrapRunTheory.emitted_origin_ptr_path >>
   conj_tac >- simp[] >>
   qexistsl_tac [`emitted_insts a b`, `a`] >> simp[is_terminator_def] >>
@@ -103,7 +103,7 @@ Resume return_default_test_joint[path]:
     finite_mapTheory.FLOOKUP_UPDATE]) >>
   irule inst_seq_ptr_lower_bound_transport >>
   conj_tac >- simp[mk_inst_def] >> simp[] >>
-  qexists_tac `0` >> simp[] >>
+  qexists_tac `0` >> simp[inst_seq_ptr_non_alloca, mk_inst_def] >>
   simp[inst_seq_ptr_def, step_inst_base_opcode_eqs, mk_inst_def,
     exec_read0_def, exec_pure1_def, eval_operands_def, eval_operand_def,
     lookup_var_def, update_var_def, finite_mapTheory.FLOOKUP_UPDATE] >>
@@ -122,7 +122,34 @@ Resume return_default_test_joint[path]:
   qpat_assum `ctx_has_dalloca ctx ==> _ /\ _` (fn th =>
     ACCEPT_TAC (DISCH ``ctx_has_dalloca ctx`` (CONJUNCT2 (UNDISCH th))))
 QED
-Finalise return_default_test_joint[local]
+Finalise return_default_test_joint_mode[local]
+
+Theorem return_default_test_joint[local]:
+  emit_op RETURNDATASIZE [] a = (rds,m) /\
+  emit_op ISZERO [rds] m = (test,b) /\ fn_has_code a b func /\
+  ~s.vs_halted /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ allocas_from lo s /\
+  s.vs_current_bb = a.cs_current_bb /\
+  s.vs_inst_idx = LENGTH a.cs_current_insts /\
+  LENGTH s.vs_returndata < dimword (:256) ==>
+  ?u H tm.
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+      (s,G,tn) [] (OK u,H,tm)) /\
+    eval_operand test u = SOME (if s.vs_returndata = [] then 1w else 0w) /\
+    op_taint tm test = {} /\
+    H = DRESTRICT (DRESTRICT G
+      (COMPL {STRING #"%" (toString a.cs_next_var)}))
+      (COMPL {STRING #"%" (toString m.cs_next_var)}) /\
+    tm = tn with t_var :=
+      (tn.t_var |+ (STRING #"%" (toString a.cs_next_var),{})) |+
+        (STRING #"%" (toString m.cs_next_var),{}) /\
+    u = (update_var (STRING #"%" (toString m.cs_next_var))
+      (if s.vs_returndata = [] then 1w else 0w)
+      (update_var (STRING #"%" (toString a.cs_next_var))
+        (n2w (LENGTH s.vs_returndata)) s))
+      with vs_inst_idx := LENGTH b.cs_current_insts
+Proof
+  ACCEPT_TAC (REWRITE_RULE [] (Q.INST [`retaint` |-> `F`] return_default_test_joint_mode))
+QED
 
 Theorem return_default_shell_joint:
   emit_op RETURNDATASIZE [] a = (rds,a1) /\
