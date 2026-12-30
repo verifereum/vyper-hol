@@ -7,6 +7,7 @@ Ancestors
   o2RunStagesScratch o2PassContract venomPassDispatcher
   contextCodegenRel venomWf venomInst venomState list
   assignElimDefs passSharedDefs frameExecutionHistory o2DseStale
+  o2M2vStaleCopyScratch assignElimMap venomWfProps venomExecProofs
 
 val (ae_premises, ae_steps) = dest_imp (concl ae_hist_thread_steps);
 (* The bundle's conjuncts: lockstep form, entry, next, block, call, return. *)
@@ -22,7 +23,28 @@ Theorem ae_copy_stale_agree:
   subst_op_map (assign_elim_copies fn) (Var x) = Var r ==>
   r IN dse_stale_vars fn PG h ==> x IN dse_stale_vars fn PG h
 Proof
-  cheat
+  strip_tac >> strip_tac >>
+  `EVERY (\f. wf_function f /\ ssa_form f /\ fn_defs_reach_uses f) C.ctx_functions` by
+    fs[o2RunAssignElimTheory.o2_src_pre_def,o1_ctx_shape_at_def,o1_fn_shape_at_def,EVERY_MEM] >>
+  drule_all ae_copy_ghost_history >> strip_tac >>
+  `wf_function fn /\ ssa_form fn /\ fn_defs_reach_uses fn` by fs[EVERY_MEM] >>
+  `active_inst fn inst s` by metis_tac[frameHistoryDefinitionsTheory.frame_history_active] >>
+  fs[active_inst_def] >>
+  `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` by
+    (irule MEM_lookup_block >> fs[wf_function_def,fn_labels_def]) >>
+  `EVERY wf_function C.ctx_functions` by fs[EVERY_MEM] >>
+  drule frame_history_erasure >> strip_tac >>
+  drule_all_then assume_tac o2AssignElimWindowTheory.ae_frame_block_reachable >>
+  `def_available_at fn bb (SOME inst) x` by
+    (irule def_on_all_paths_available >> fs[fn_defs_reach_uses_def] >> metis_tac[EL_MEM]) >>
+  `!n v. def_available_at fn bb (SOME inst) v /\
+    assign_elim_resolve (assign_elim_copy fn) n (Var v) = Var r ==> v IN dse_stale_vars fn PG h` by
+    (Induct >> simp[assign_elim_resolve_def] >> rpt gen_tac >> strip_tac >>
+     Cases_on `FLOOKUP (assign_elim_copy fn) v` >> fs[] >>
+     rename1 `FLOOKUP (assign_elim_copy fn) v = SOME src` >> Cases_on `src` >>
+     fs[assign_elim_resolve_nonvar] >>
+     metis_tac[assign_elim_copy_available,ae_copy_ghost_stale_at_def]) >>
+  fs[o2AssignElimPtrTheory.pin_subst_resolve] >> metis_tac[]
 QED
 
 Theorem ae_hist_thread_next:
