@@ -12,6 +12,10 @@ Ancestors
   o2FmpLoweringHandoffDefs o2DynRootsDefs o2MiddleStretchDefs
   o2PassContract o1PassContract fmpStageRel gasEventPadding gasCount
   gasEvents passSimulationDefs option ptrStaticDiscipline
+  frameJointTransition frameJointTrace frameActivationLifetime
+  frameResolvedTrace frameActivationCache frameActivationLookup
+  frameRelocationBinding frameRelocationGuardedValues frameRelocationLocal
+  concretizeLayoutPositions unitMemInv unitShapeDefs stackPlanGen
 
 (* ===== The reach relation from a general start ===== *)
 
@@ -593,6 +597,131 @@ Theorem cr_handoff_own_frame:
       ro PG' t /\
     cl_apart_at (\stk. stk = []) (stretch_ctx C form 38 g) (form 38 g)
       ro PG' t
+Proof
+  cheat
+QED
+
+(* ===== The third header: the placing step, form 36 to form 37 =====
+
+   Both forms are uniform and both runs start at the one root state vs0; no
+   trace is restarted at a function's entry.  What is new at form 37 is the
+   record list PG0, the form-36 list moved by the placement. *)
+
+(* The stage and its context conditions *)
+Definition cp_stage_def:
+  cp_stage rpolicy view C form lo eom <=>
+    ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc) view
+      (all_at C form 36) (all_at C form 37) /\
+    o1_ctx_shape (all_at C form 36) /\
+    EVERY (\fn. fn.fn_eom = NONE) (all_at C form 36).ctx_functions /\
+    ctx_inst_ids_distinct (all_at C form 36) /\
+    EVERY wf_function (all_at C form 36).ctx_functions /\
+    (?P. EVERY (\fn. o1_fn_shape (all_at C form 36) fn /\ fn_ptr_ok P fn)
+           (all_at C form 36).ctx_functions) /\
+    fixed_region_reserved lo (all_at C form 36) /\
+    max_live_eom (all_at C form 37) = SOME eom
+End
+
+(* The root, at form 36 *)
+Definition cp_root36_def:
+  cp_root36 D lo C form vs0 <=>
+    o1_run_state_ok vs0 /\ vs0.vs_allocas = FEMPTY /\
+    mem_inv raw_mem_ok (all_at C form 36) vs0 /\
+    ptr_discipline F lo (all_at C form 36) vs0 /\
+    taint_within F D (all_at C form 36) vs0
+End
+
+(* The function's entry at form 36, on a trace from the root *)
+Definition cp_entry36_def:
+  cp_entry36 C form g vs0 q0 esc qsc stk36 PG36 tn36 ei36 s36 oms om hs h <=>
+    joint_trace vs0 (all_at C form 36) q0 esc qsc
+      (JointConfig stk36 PG36 FEMPTY tn36 (form 36 g) ei36 s36 oms om hs h) /\
+    fn_entry_state (form 36 g) s36
+End
+
+Definition cp_entry_ann_def:
+  cp_entry_ann (C : venom_context) (form : num -> string -> ir_function) g
+      nlife birth ids rp rv anns stk36 PG36 tn36 ei36 s36 oms om hs h <=>
+    resolved_config_ok
+      (JointConfig stk36 PG36 FEMPTY tn36 (form 36 g) ei36 s36 oms om hs h)
+      (birth::ids) ((rp,rv)::anns) /\
+    lifetime_ok nlife (birth::ids)
+      (JointConfig stk36 PG36 FEMPTY tn36 (form 36 g) ei36 s36 oms om hs h)
+End
+
+(* The two entries are paired, for every continuation of the form-36 trace *)
+Definition cp_entry_pair_def:
+  cp_entry_pair lo Obs C form g birth ids rv stk36 PG36 tn36 ei36 s36 oms om hs h s <=>
+    s36.vs_labels = s.vs_labels /\
+    !es qs q.
+      joint_chain (all_at C form 36)
+        (JointConfig stk36 PG36 FEMPTY tn36 (form 36 g) ei36 s36 oms om hs h)
+        es qs q ==>
+      local_rel (\u. F)
+        (guarded_ptr (retpc_var (form 36 g))
+          (activation_lookup (0:num) (concretize_positions (all_at C form 37))
+            (birth::ids) (form 36 g::MAP (\f. f.cf_fn) stk36)) rv)
+        (guarded_bytes (retpc_var (form 36 g)) rv tn36)
+        (joint_relocation_demand lo (concretize_positions (all_at C form 37))
+          (JointConfig stk36 PG36 FEMPTY tn36 (form 36 g) ei36 s36 oms om hs h)
+          es qs 0) Obs s36 s
+End
+
+(* The record list of form 37 is the form-36 list moved by the placement *)
+Definition cp_entry_tie_def:
+  cp_entry_tie lo C form g stk36 PG36 tn36 ei36 s36 oms om hs h PG0 <=>
+    LENGTH PG0 = LENGTH PG36 /\
+    !k. k < LENGTH PG36 ==>
+        case EL k PG36 of
+          NONE => EL k PG0 = NONE
+        | SOME (b,sz) =>
+            ?z. relocation_pair lo (concretize_positions (all_at C form 37))
+                  (JointConfig stk36 PG36 FEMPTY tn36 (form 36 g) ei36 s36 oms om hs h)
+                  b z /\
+                EL k PG0 = SOME (z,sz)
+End
+
+(* The function's entry at form 37, from the same root *)
+Definition cp_entry37_def:
+  cp_entry37 C form g vs0 stk PG G tn ei s PG0 eom <=>
+    frame_reachable F vs0 (all_at C form 37) stk PG G tn (form 37 g) ei s /\
+    fn_entry_state (form 37 g) s /\ cr_entry_ext PG PG0 /\
+    eom <= s.vs_alloca_next
+End
+
+(* psites holds the function's own placed buffers and the reserved bytes
+   below lo. *)
+Definition cp_psites_cover_def:
+  cp_psites_cover lo C form g stk36 PG36 tn36 ei36 s36 oms om hs h
+      (psites : num |-> (num # num)) <=>
+    (?k0. FLOOKUP psites k0 = SOME (0,lo)) /\
+    !es qs q aid b sz.
+      joint_chain (all_at C form 36)
+        (JointConfig stk36 PG36 FEMPTY tn36 (form 36 g) ei36 s36 oms om hs h)
+        es qs q /\
+      activation_cache q (LENGTH stk36) (form 36 g) aid (b,sz) ==>
+      FLOOKUP psites aid =
+        SOME (concretize_positions (all_at C form 37) (form 36 g) aid, sz)
+End
+
+Theorem cp_placing_own_entry:
+  !rpolicy view C form g D lo eom vs0 q0 esc qsc stk36 PG36 tn36 ei36 s36 oms
+   om hs h birth ids rp rv anns nlife Obs stk PG G tn ei s PG0 psites m jr se.
+    cp_stage rpolicy view C form lo eom /\
+    cp_root36 D lo C form vs0 /\
+    cp_entry36 C form g vs0 q0 esc qsc stk36 PG36 tn36 ei36 s36 oms om hs h /\
+    cp_entry_ann C form g nlife birth ids rp rv anns
+      stk36 PG36 tn36 ei36 s36 oms om hs h /\
+    cp_entry_pair lo Obs C form g birth ids rv
+      stk36 PG36 tn36 ei36 s36 oms om hs h s /\
+    cp_entry_tie lo C form g stk36 PG36 tn36 ei36 s36 oms om hs h PG0 /\
+    cp_entry37 C form g vs0 stk PG G tn ei s PG0 eom /\
+    cp_psites_cover lo C form g stk36 PG36 tn36 ei36 s36 oms om hs h psites /\
+    cr_src_write_no_exception C form g PG0 tn s ==>
+    cr_src_ptr_ok C form g PG0 tn eom s /\
+    cr_src_allocas C form g PG0 tn eom s /\
+    cr_unrecorded_write_placed psites eom (all_at C form 37) (form 37 g)
+      PG0 s m jr se
 Proof
   cheat
 QED
