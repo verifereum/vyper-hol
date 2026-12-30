@@ -43,13 +43,13 @@ Proof
   simp[access_ok_def, mk_inst_def, FLOOKUP_DEF] >> metis_tac[]
 QED
 
-Theorem clamp_scalar_step_safe:
+Theorem clamp_scalar_step_safe_mode:
   MEM opc [SIGNEXTEND; SHR; SHL; EQ; ISZERO; ASSERT] /\
   EVERY (\op. op_taint tn op = {} /\ op_prov G op = NONE) ops /\
   step_inst fuel ctx (mk_inst id opc ops outs) s = OK t /\
   t.vs_requests = s.vs_requests /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  ptr_safe_step F D lo fuel ctx fn PG G tn (mk_inst id opc ops outs) s
+  ptr_safe_step retaint D lo fuel ctx fn PG G tn (mk_inst id opc ops outs) s
 Proof
   strip_tac >>
   `!op. MEM op ops ==> op_taint tn op = {}` by gvs[EVERY_MEM] >>
@@ -62,6 +62,17 @@ Proof
   gvs[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def, taint_ok_def,
       mk_inst_def, source_memory_write_ranges_def,
       source_memory_read_ranges_def] >> metis_tac[MEM]
+QED
+
+Theorem clamp_scalar_step_safe:
+  MEM opc [SIGNEXTEND; SHR; SHL; EQ; ISZERO; ASSERT] /\
+  EVERY (\op. op_taint tn op = {} /\ op_prov G op = NONE) ops /\
+  step_inst fuel ctx (mk_inst id opc ops outs) s = OK t /\
+  t.vs_requests = s.vs_requests /\
+  allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
+  ptr_safe_step F D lo fuel ctx fn PG G tn (mk_inst id opc ops outs) s
+Proof
+  ACCEPT_TAC (REWRITE_RULE [] (Q.INST [`retaint` |-> `F`] clamp_scalar_step_safe_mode))
 QED
 
 Theorem clamp_scalar_out_taint:
