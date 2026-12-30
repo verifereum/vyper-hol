@@ -55,6 +55,32 @@ Proof
   cheat
 QED
 
+(* m2v_no_ret_buf_copy at the lowered unit. *)
+Theorem m2v_no_ret_buf_copy_lowering:
+  !deploy mods exps rp runtime_bc unit layouts addr art.
+    (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
+     else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit /\
+    check_contract deploy layouts addr mods = SOME art /\
+    exports_ok layouts addr mods exps /\ unit_wf unit ==>
+    EVERY (m2v_no_ret_buf_copy unit.cu_context) unit.cu_context.ctx_functions
+Proof
+  cheat
+QED
+
+(* m2v_no_ret_buf_copy across SimplifyCFG. *)
+Theorem m2v_no_ret_buf_copy_simplify_cfg:
+  !rp unit supply unit' supply'.
+    walk_input_invariant unit supply /\
+    o1_ctx_shape_at ShapeO2 unit.cu_context /\
+    o1_source_unit_ok_at ShapeO2 unit /\ unit_defs_reach_uses unit /\
+    run_pipeline_stage rp (PS_MapFunctions [CFP_Simple VP_SimplifyCFG])
+      unit supply = SOME (unit',supply') /\
+    EVERY (m2v_no_ret_buf_copy unit.cu_context) unit.cu_context.ctx_functions ==>
+    EVERY (m2v_no_ret_buf_copy unit'.cu_context) unit'.cu_context.ctx_functions
+Proof
+  cheat
+QED
+
 (* The forwarding pair: a position marked readonly stays marked. *)
 Theorem m2v_forwarding_stage_readonly:
   !rp u sp u' sp'.
