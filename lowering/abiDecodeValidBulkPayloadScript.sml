@@ -8,7 +8,7 @@ Ancestors calldataDecodePtr[qualified,ignore_grammar] abiDecodePtrMemberFrame[qu
   venomState ptrDiscipline fragGasSeqPtr venomInst abiEncoder abiDecoderComposition compileEnv
   venomExecSemantics freshWrites ghostPcTransportPtr fragGasOriginPtrLoop
 
-Theorem bulk_payload_copy_endpoint[local]:
+Theorem bulk_payload_copy_endpoint_mode[local]:
   emit_void MCOPY [Var dst;Var src;lenop] sa = ((),sb) /\
   run_inst_seq (emitted_insts sa sb) s = OK t /\
   fn_has_code sa sb func /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ~s.vs_halted /\
@@ -21,7 +21,7 @@ Theorem bulk_payload_copy_endpoint[local]:
   d+k <= s.vs_alloca_next /\ b+k <= s.vs_alloca_next /\
   (!i. b <= i /\ i < b+k ==> i NOTIN tn.t_mem) ==>
   ?tf.
-    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
        (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),G,tf)) /\
     t = mcopy d b k s /\ tf.t_var = tn.t_var /\
     tf.t_mem = tn.t_mem DIFF {i | d <= i /\ i < d+k} /\
@@ -76,8 +76,31 @@ Proof
        (qpat_assum `emitted_insts sa sb = [mk_inst _ _ _ _]` (SUBST1_TAC o SYM) >>
         qpat_assum `emitted_insts sa sb = pre ++ i::post` SUBST1_TAC >> simp[]) >>
      fs[mk_inst_def]) >>
-  `inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa sb) s G tf` by simp[] >>
+  `inst_seq_ptr retaint D 0 ctx func PG G tn (emitted_insts sa sb) s G tf` by
+    simp[inst_seq_ptr_non_alloca, mk_inst_def] >>
   drule_all (cj 1 run_inst_seq_origin_ptr_lift) >> simp[]
+QED
+
+Theorem bulk_payload_copy_endpoint[local]:
+  emit_void MCOPY [Var dst;Var src;lenop] sa = ((),sb) /\
+  run_inst_seq (emitted_insts sa sb) s = OK t /\
+  fn_has_code sa sb func /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ~s.vs_halted /\
+  s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
+  allocas_from lo s /\
+  lookup_var dst s = SOME (n2w d) /\ lookup_var src s = SOME (n2w b) /\
+  eval_operand lenop s = SOME (n2w k) /\ op_taint tn lenop = {} /\
+  ptr_covers G tn dst s k /\ ptr_covers G tn src s k /\
+  d < dimword (:256) /\ b < dimword (:256) /\ k < dimword (:256) /\
+  d+k <= s.vs_alloca_next /\ b+k <= s.vs_alloca_next /\
+  (!i. b <= i /\ i < b+k ==> i NOTIN tn.t_mem) ==>
+  ?tf.
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+       (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),G,tf)) /\
+    t = mcopy d b k s /\ tf.t_var = tn.t_var /\
+    tf.t_mem = tn.t_mem DIFF {i | d <= i /\ i < d+k} /\
+    tf.t_stor = tn.t_stor /\ tf.t_trans = tn.t_trans /\ tf.t_imm = tn.t_imm
+Proof
+  ACCEPT_TAC (REWRITE_RULE [] (Q.INST [`retaint` |-> `F`] bulk_payload_copy_endpoint_mode))
 QED
 
 Theorem bulk_payload_actual_cuts[local]:
