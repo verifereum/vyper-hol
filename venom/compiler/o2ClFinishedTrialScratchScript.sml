@@ -16,6 +16,7 @@ Ancestors
   frameResolvedTrace frameActivationCache frameActivationLookup
   frameRelocationBinding frameRelocationGuardedValues frameRelocationLocal
   concretizeLayoutPositions unitMemInv unitShapeDefs stackPlanGen
+  o2ConcretizeCutScratch
 
 (* ===== The reach relation from a general start ===== *)
 
@@ -609,26 +610,19 @@ QED
 
 (* The stage and its context conditions *)
 Definition cp_stage_def:
-  cp_stage rpolicy view C form lo eom <=>
+  cp_stage rpolicy view C form g eom <=>
+    MEM g (ctx_fn_names C) /\
     ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc) view
       (all_at C form 36) (all_at C form 37) /\
-    o1_ctx_shape (all_at C form 36) /\
-    EVERY (\fn. fn.fn_eom = NONE) (all_at C form 36).ctx_functions /\
-    ctx_inst_ids_distinct (all_at C form 36) /\
-    EVERY wf_function (all_at C form 36).ctx_functions /\
-    (?P. EVERY (\fn. o1_fn_shape (all_at C form 36) fn /\ fn_ptr_ok P fn)
-           (all_at C form 36).ctx_functions) /\
-    fixed_region_reserved lo (all_at C form 36) /\
+    o1_ctx_shape_at ShapeO2 (all_at C form 36) /\
     max_live_eom (all_at C form 37) = SOME eom
 End
 
-(* The root, at form 36 *)
+(* The root, at form 36, with o2_safe_cut at the whole run *)
 Definition cp_root36_def:
   cp_root36 D lo C form vs0 <=>
     o1_run_state_ok vs0 /\ vs0.vs_allocas = FEMPTY /\
-    mem_inv raw_mem_ok (all_at C form 36) vs0 /\
-    ptr_discipline F lo (all_at C form 36) vs0 /\
-    taint_within F D (all_at C form 36) vs0
+    o2_safe_cut D lo (SUC (LENGTH vs0.vs_gas_readings)) (all_at C form 36) vs0
 End
 
 (* The function's entry at form 36, on a trace from the root *)
@@ -640,13 +634,16 @@ Definition cp_entry36_def:
 End
 
 Definition cp_entry_ann_def:
-  cp_entry_ann (C : venom_context) (form : num -> string -> ir_function) g
-      nlife birth ids rp rv anns stk36 PG36 tn36 ei36 s36 oms om hs h <=>
+  cp_entry_ann C form g nlife birth ids rp rv anns stk36 PG36 tn36 ei36 s36 oms om hs h <=>
     resolved_config_ok
       (JointConfig stk36 PG36 FEMPTY tn36 (form 36 g) ei36 s36 oms om hs h)
       (birth::ids) ((rp,rv)::anns) /\
     lifetime_ok nlife (birth::ids)
-      (JointConfig stk36 PG36 FEMPTY tn36 (form 36 g) ei36 s36 oms om hs h)
+      (JointConfig stk36 PG36 FEMPTY tn36 (form 36 g) ei36 s36 oms om hs h) /\
+    (~ctx_has_dalloca (all_at C form 36) ==>
+     resolved_complete
+       (JointConfig stk36 PG36 FEMPTY tn36 (form 36 g) ei36 s36 oms om hs h)
+       ((rp,rv)::anns))
 End
 
 (* The two entries are paired, for every continuation of the form-36 trace *)
@@ -707,7 +704,7 @@ End
 Theorem cp_placing_own_entry:
   !rpolicy view C form g D lo eom vs0 q0 esc qsc stk36 PG36 tn36 ei36 s36 oms
    om hs h birth ids rp rv anns nlife Obs stk PG G tn ei s PG0 psites m jr se.
-    cp_stage rpolicy view C form lo eom /\
+    cp_stage rpolicy view C form g eom /\
     cp_root36 D lo C form vs0 /\
     cp_entry36 C form g vs0 q0 esc qsc stk36 PG36 tn36 ei36 s36 oms om hs h /\
     cp_entry_ann C form g nlife birth ids rp rv anns
