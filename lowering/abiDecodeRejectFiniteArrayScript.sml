@@ -723,6 +723,61 @@ Proof
 QED
 
 (* Splice execution up to the child, with an early exit for a failed guard. *)
+Theorem finite_reject_to_child_mode[local]:
+  ^(at_taint_mode scalar_abort_lift) /\ (^repeat_entry) j h Gh th /\
+  compile_abi_decode_dyn_loop (Var output) (Var source) MLOAD (Lit 0w) hi di stride memsz
+    (Var ip) cnt ls = ((),en) /\ fn_has_code ls en func /\
+  hdr = fresh_label_output "dec_dyn_hdr" ls.cs_next_label /\
+  st.cs_next_var <= ls.cs_next_var /\ not_fresh_at ls ip /\
+  ls.cs_next_var + 4 <= ceiling.cs_next_var /\ fn_inst_ids_distinct func /\
+  abi_decode_array_element_setup (Var ip) (Var source) (Var output) MLOAD (Lit 0w)
+    hi di stride memsz sa = ((idx,child,dstop),sb) /\ fn_has_code sa sb func /\
+  sa.cs_current_bb = fresh_label_output "dec_dyn_body" (ls.cs_next_label+1) /\
+  sa.cs_current_insts = [] /\ sa.cs_next_var = ls.cs_next_var+4 /\
+  sb.cs_next_var <= ceiling.cs_next_var /\ child_sites SUBSET sites /\
+  n = abi_head_word (DROP p xs) /\ j < n /\ p+32+n*stride <= L /\
+  (dec_info_needs_offset di ==> 32 <= stride) /\ stride < dimword (:256) /\
+  32+n*memsz <= outsz ==>
+  (^(at_taint_mode abort)) h Gh th \/ ?u Gu tu.
+    (case di of DecPrimWord clamp => p+32+j*stride+stride <= L | _ => T) /\
+    (^(at_taint_mode child_cut)) (p+32 + if dec_info_needs_offset di then abi_head_word (DROP (p+32+j*stride) xs) else
+      j*stride) h Gh th u Gu tu
+Proof
+  simp_tac bool_ss [] >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `p+32 <= L` by decide_tac >>
+  drule_all (BETA_RULE finite_reject_header_mode) >>
+  disch_then (qspecl_then [`retaint`,`PG`] (qx_choosel_then [`b`,`Gb`,`tb`] (map_every assume_tac o CONJUNCTS))) >>
+  `b.vs_current_bb = sa.cs_current_bb /\ b.vs_inst_idx = LENGTH sa.cs_current_insts /\
+   st.cs_next_var <= sa.cs_next_var /\ not_fresh_at sa ip` by
+    (fs[not_fresh_at_def] >> decide_tac) >>
+  drule_all (BETA_RULE finite_reject_indexed_read_boundary_mode) >>
+  disch_then (qspecl_then [`retaint`,`PG`] (qx_choosel_then [`data`,`head`,`cut`,`t`,`H`,`z`] (map_every assume_tac o CONJUNCTS))) >>
+  `st.cs_next_var <= cut.cs_next_var /\ not_fresh_at cut ip` by
+    (fs[not_fresh_at_def] >> decide_tac) >>
+  `p+32+j*stride+stride <= L /\ 32+j*memsz+memsz <= outsz` by
+    (`SUC j <= n` by decide_tac >>
+     `SUC j * stride <= n * stride /\ SUC j * memsz <= n * memsz` by simp[LE_MULT_RCANCEL] >>
+     qpat_x_assum `SUC j * stride <= _` mp_tac >>
+     qpat_x_assum `SUC j * memsz <= _` mp_tac >>
+     pure_rewrite_tac[MULT_CLAUSES] >> decide_tac) >>
+  `EVERY (abi_decoder_operand_live cut.cs_next_var) [idx;data;head]` by simp[] >>
+  `op_prov H (Var source) = op_prov Gh (Var source)` by simp[op_prov_def] >>
+  `!D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (h,Gh,th) [] (OK t,H,z)` by
+    (rpt gen_tac >> irule fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >>
+     qexistsl [`Gb`,`b`,`tb`] >> simp[]) >>
+  mp_tac (BETA_RULE finite_reject_after_indexed_reads_mode) >>
+  (impl_tac >- asm_rewrite_tac[]) >>
+  disch_then (DISJ_CASES_THEN2
+    (qx_choosel_then [`v`,`Gv`,`tv`] strip_assume_tac)
+    (qx_choosel_then [`u`,`Gu`,`tu`] (map_every assume_tac o CONJUNCTS)))
+  >- (disj1_tac >> qexistsl [`v`,`Gv`,`tv`] >> simp[] >>
+      rpt gen_tac >> irule fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >>
+      qexistsl [`H`,`t`,`z`] >> simp[]) >>
+  disj2_tac >> qexistsl [`u`,`Gu`,`tu`] >> simp[] >>
+  rpt gen_tac >> irule fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >>
+  qexistsl [`H`,`t`,`z`] >> simp[]
+QED
+
 Theorem finite_reject_to_child[local]:
   ^scalar_abort_lift /\ (^repeat_entry) j h Gh th /\
   compile_abi_decode_dyn_loop (Var output) (Var source) MLOAD (Lit 0w) hi di stride memsz
@@ -743,39 +798,7 @@ Theorem finite_reject_to_child[local]:
     (^child_cut) (p+32 + if dec_info_needs_offset di then abi_head_word (DROP (p+32+j*stride) xs) else
       j*stride) h Gh th u Gu tu
 Proof
-  simp_tac bool_ss [] >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  `p+32 <= L` by decide_tac >>
-  drule_all (BETA_RULE finite_reject_header) >>
-  disch_then (qspec_then `PG` (qx_choosel_then [`b`,`Gb`,`tb`] (map_every assume_tac o CONJUNCTS))) >>
-  `b.vs_current_bb = sa.cs_current_bb /\ b.vs_inst_idx = LENGTH sa.cs_current_insts /\
-   st.cs_next_var <= sa.cs_next_var /\ not_fresh_at sa ip` by
-    (fs[not_fresh_at_def] >> decide_tac) >>
-  drule_all (BETA_RULE finite_reject_indexed_read_boundary) >>
-  disch_then (qspec_then `PG` (qx_choosel_then [`data`,`head`,`cut`,`t`,`H`,`z`] (map_every assume_tac o CONJUNCTS))) >>
-  `st.cs_next_var <= cut.cs_next_var /\ not_fresh_at cut ip` by
-    (fs[not_fresh_at_def] >> decide_tac) >>
-  `p+32+j*stride+stride <= L /\ 32+j*memsz+memsz <= outsz` by
-    (`SUC j <= n` by decide_tac >>
-     `SUC j * stride <= n * stride /\ SUC j * memsz <= n * memsz` by simp[LE_MULT_RCANCEL] >>
-     qpat_x_assum `SUC j * stride <= _` mp_tac >>
-     qpat_x_assum `SUC j * memsz <= _` mp_tac >>
-     pure_rewrite_tac[MULT_CLAUSES] >> decide_tac) >>
-  `EVERY (abi_decoder_operand_live cut.cs_next_var) [idx;data;head]` by simp[] >>
-  `op_prov H (Var source) = op_prov Gh (Var source)` by simp[op_prov_def] >>
-  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (h,Gh,th) [] (OK t,H,z)` by
-    (rpt gen_tac >> irule fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >>
-     qexistsl [`Gb`,`b`,`tb`] >> simp[]) >>
-  mp_tac (BETA_RULE finite_reject_after_indexed_reads) >>
-  (impl_tac >- asm_rewrite_tac[]) >>
-  disch_then (DISJ_CASES_THEN2
-    (qx_choosel_then [`v`,`Gv`,`tv`] strip_assume_tac)
-    (qx_choosel_then [`u`,`Gu`,`tu`] (map_every assume_tac o CONJUNCTS)))
-  >- (disj1_tac >> qexistsl [`v`,`Gv`,`tv`] >> simp[] >>
-      rpt gen_tac >> irule fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >>
-      qexistsl [`H`,`t`,`z`] >> simp[]) >>
-  disj2_tac >> qexistsl [`u`,`Gu`,`tu`] >> simp[] >>
-  rpt gen_tac >> irule fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >>
-  qexistsl [`H`,`t`,`z`] >> simp[]
+  ACCEPT_TAC (Q.INST [`retaint` |-> `F`] finite_reject_to_child_mode)
 QED
 
 (* Restore the parent's live operands and source window at the child's return. *)
@@ -1098,15 +1121,15 @@ val first_bad = ``\i.
   i < n /\ n < dimword (:256) /\ (!j. j < i ==> (^good_at) ((^selected_pos) j)) /\
   (^malformed_view) ty ((^source_view) ty ((^selected_pos) i))``;
 
-Theorem finite_reject_loop_to_bad[local]:
-  ^scalar_abort_lift /\ ^loop_layout /\ ^child_layout /\ ^child_meta /\
-  ^backedge_layout /\ (^success_ih) /\ (^reject_ih) ce env sf ty tv /\
+Theorem finite_reject_loop_to_bad_mode[local]:
+  ^(at_taint_mode scalar_abort_lift) /\ ^loop_layout /\ ^child_layout /\ ^child_meta /\
+  ^backedge_layout /\ (^(at_taint_mode success_ih)) /\ (^(at_taint_mode reject_ih)) ce env sf ty tv /\
   (case di of DecPrimWord clamp => 32 <= stride | _ => T) /\
-  (^first_bad) i ==> !j h Gh th. j <= i /\ (^repeat_entry) j h Gh th ==> (^abort) h Gh th
+  (^first_bad) i ==> !j h Gh th. j <= i /\ (^repeat_entry) j h Gh th ==> (^(at_taint_mode abort)) h Gh th
 Proof
   simp_tac bool_ss [] >>
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  `!m j h Gh th. m = i-j /\ j <= i /\ (^repeat_entry) j h Gh th ==> (^abort) h Gh th`
+  `!m j h Gh th. m = i-j /\ j <= i /\ (^repeat_entry) j h Gh th ==> (^(at_taint_mode abort)) h Gh th`
     suffices_by
       (BETA_TAC >> strip_tac >> qx_genl_tac [`j`,`h`,`Gh`,`th`] >>
        qpat_x_assum `!m j h Gh th. m = i-j /\ _ ==> _`
@@ -1116,7 +1139,7 @@ Proof
   BETA_TAC >> completeInduct_on `m` >>
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   `j < n` by decide_tac >>
-  mp_tac (BETA_RULE finite_reject_to_child) >> (impl_tac >- asm_rewrite_tac[]) >>
+  mp_tac (BETA_RULE finite_reject_to_child_mode) >> (impl_tac >- asm_rewrite_tac[]) >>
   simp_tac bool_ss [LET_THM] >>
   qabbrev_tac `q = p+32 + if dec_info_needs_offset di then
     abi_head_word (DROP (p+32+j*stride) xs) else j*stride` >>
@@ -1131,14 +1154,14 @@ Proof
         (assume_tac o SIMP_RULE bool_ss [])
       >- (qpat_assum `j = i` (fn th => simp_tac bool_ss [Abbr `q`,th]) >>
           first_assum ACCEPT_TAC) >>
-      mp_tac (SIMP_RULE bool_ss [] finite_reject_bad_child) >>
+      mp_tac (SIMP_RULE bool_ss [] finite_reject_bad_child_mode) >>
       (impl_tac >- rpt (first_assum ACCEPT_TAC ORELSE conj_tac)) >>
       disch_then ACCEPT_TAC) >>
   `j < i` by decide_tac >>
   Q.SUBGOAL_THEN `(^good_at) q` (assume_tac o SIMP_RULE bool_ss [])
   >- (simp_tac bool_ss [Abbr `q`] >>
       first_assum irule >> simp[]) >>
-  mp_tac (SIMP_RULE bool_ss [] finite_reject_good_child) >>
+  mp_tac (SIMP_RULE bool_ss [] finite_reject_good_child_mode) >>
   (impl_tac >- rpt (first_assum ACCEPT_TAC ORELSE conj_tac)) >>
   disch_then (qx_choosel_then [`t`,`H`,`z`]
     (CONJUNCTS_THEN2 assume_tac strip_assume_tac)) >>
@@ -1150,6 +1173,15 @@ Proof
   qexistsl [`w`,`Gw`,`tw`] >> simp[] >> rpt gen_tac >>
   irule fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >>
   qexistsl [`H`,`t`,`z`] >> simp[]
+QED
+
+Theorem finite_reject_loop_to_bad[local]:
+  ^scalar_abort_lift /\ ^loop_layout /\ ^child_layout /\ ^child_meta /\
+  ^backedge_layout /\ (^success_ih) /\ (^reject_ih) ce env sf ty tv /\
+  (case di of DecPrimWord clamp => 32 <= stride | _ => T) /\
+  (^first_bad) i ==> !j h Gh th. j <= i /\ (^repeat_entry) j h Gh th ==> (^abort) h Gh th
+Proof
+  ACCEPT_TAC (Q.INST [`retaint` |-> `F`] finite_reject_loop_to_bad_mode)
 QED
 
 (* The span guard has passed, so the selected failure cannot be a short
