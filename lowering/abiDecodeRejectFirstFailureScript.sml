@@ -323,7 +323,7 @@ Proof
   qpat_x_assum `u = s with vs_vars := _` SUBST1_TAC >> simp[]
 QED
 
-Theorem malformed_guard_abort_joint[local]:
+Theorem malformed_guard_abort_joint_mode[local]:
   bop_scalar_seq R A code B /\
   (!op. op IN A ==> op_prov G op = NONE /\ op_taint tn op = {}) /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ allocas_from lo s /\ ~s.vs_halted /\
@@ -333,7 +333,7 @@ Theorem malformed_guard_abort_joint[local]:
   ?u G' tn'.
     u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
     u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables /\
-    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (Abort Revert_abort u,G',tn'))
 Proof
   strip_tac >> drule_all malformed_guard_abort_world >> strip_tac >>
@@ -361,9 +361,12 @@ Proof
      disch_then (mp_tac o CONJUNCT1) >> simp[] >> strip_tac >> simp[]) >>
   `?j. !D lower explicit PG G tn H th.
      inst_seq_ptr F D lower ctx func PG G tn cut s H th ==>
-     gas_origin_ptr_path F (D,lower,explicit,ctx,func,PG)
+     gas_origin_ptr_path retaint (D,lower,explicit,ctx,func,PG)
        (s,G,tn) [] (Abort Revert_abort (t with vs_inst_idx := j),H,th)` by
-    (irule run_inst_seq_abort_origin_ptr_uniform >> fs[EVERY_MEM] >> metis_tac[]) >>
+    (`EVERY (\i. i.inst_opcode <> ALLOCA) cut` by fs[EVERY_MEM] >>
+     mp_tac (Q.SPECL [`cut`,`s`,`Revert_abort`,`t`,`ctx`,`func`,`bb`]
+       run_inst_seq_abort_origin_ptr_uniform) >>
+     simp[inst_seq_ptr_non_alloca] >> fs[EVERY_MEM] >> metis_tac[]) >>
   `!D. ?H th. inst_seq_ptr F D 0 ctx func PG G tn cut s H th` by
     (gen_tac >> qunabbrev_tac `cut` >>
      drule_at (Pat `run_inst_seq _ _ = OK _`) bop_scalar_seq_assert_abort_checked >>
@@ -376,6 +379,22 @@ Proof
   `H = G' /\ th = tn'` by metis_tac[inst_seq_ptr_ghost_unique] >> gvs[] >>
   irule (Q.INST [`lo0` |-> `0`] inst_seq_ptr_lower_bound_transport) >>
   fs[EVERY_MEM]
+QED
+
+Theorem malformed_guard_abort_joint[local]:
+  bop_scalar_seq R A code B /\
+  (!op. op IN A ==> op_prov G op = NONE /\ op_taint tn op = {}) /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ allocas_from lo s /\ ~s.vs_halted /\
+  lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
+  isPREFIX code (DROP s.vs_inst_idx bb.bb_instructions) /\
+  run_inst_seq code s = Abort Revert_abort t ==>
+  ?u G' tn'.
+    u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
+    u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables /\
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+      (s,G,tn) [] (Abort Revert_abort u,G',tn'))
+Proof
+  ACCEPT_TAC (REWRITE_RULE [] (Q.INST [`retaint` |-> `F`] malformed_guard_abort_joint_mode))
 QED
 
 (* A successful scalar guard keeps the frame and advances the actual cursor. *)
