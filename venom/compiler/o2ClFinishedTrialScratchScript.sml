@@ -1,9 +1,9 @@
-(* Scratch, statements only: the named hypotheses of the finished callee's
-   no-write line, up to the first one with no supplier.  g is the finished
-   callee, t its entry state, Xf the finished context, PG the chosen entry
-   record list, ro the finished context's marks.  A run of g starts with an
-   empty stack, so a point with stk = [] is in g's own frame and any other
-   point is in a frame g called.  No header is typed. *)
+(* Scratch, statements only: the finished callee's no-write line, with every
+   missing line a named hypothesis.  g is the finished callee, t its entry
+   state, Xf the finished context, PG the chosen entry record list, ro the
+   finished context's marks.  A run of g starts with an empty stack, so a
+   point with stk = [] is in g's own frame and any other point is in a frame
+   g called.  The one Theorem is admitted. *)
 Theory o2ClFinishedTrialScratch
 Ancestors
   readonlyProvenanceSupport readonlyMemoryArgsDefs invokeCopyFwdCommonDefs
@@ -99,10 +99,11 @@ End
 (* Overlap and apartness at the points whose stack satisfies P. *)
 Definition cl_overlap_at_def:
   cl_overlap_at P Xf g ro PG t <=>
-    !stk PG1 G fn inst s r op i.
+    !stk PG1 G fn inst s r q op i.
       cl_point Xf g PG t stk PG1 G fn inst s /\ P stk /\
-      cl_protected ro g PG r /\ cl_in_range r i /\ cl_writes inst s op i ==>
-      op_prov G op = SOME r
+      cl_protected ro g PG r /\ op_prov G op = SOME q /\
+      cl_writes inst s op i /\ cl_in_range r i ==>
+      q = r
 End
 
 Definition cl_apart_at_def:
@@ -151,7 +152,7 @@ Definition cl_apart_own_def:
      cl_apart_at (\stk. stk = []) Xf g ro PG t)
 End
 
-(* 5 *)
+(* 5, not a hypothesis of the header: readonly_site_support_step gives it. *)
 Definition cl_bump_step_def:
   cl_bump_step Xf ro <=>
     !V fn G PG inst s' q.
@@ -175,7 +176,8 @@ Definition cl_apart_called_def:
      cl_apart_at (\stk. stk <> []) Xf g ro PG t)
 End
 
-(* 7: dsites maps the caller's dynamic allocations, by generation, to their
+(* 7, not a hypothesis of the header: a line of the caller's side of the call.
+   dsites maps the caller's dynamic allocations, by generation, to their
    sites. *)
 Definition cl_dyn_subrange_def:
   cl_dyn_subrange (dsites : (num # num) |-> (num # num)) ro g PG <=>
@@ -188,9 +190,12 @@ End
 (* 8 *)
 Definition cl_no_carry_to_bytes_def:
   cl_no_carry_to_bytes Xf g ro PG t m jr te <=>
-    !r. run_blocks m Xf g t = IntRet jr te /\ cl_protected ro g PG r /\
+    !r. fn_entry_state g t /\ run_blocks m Xf g t = IntRet jr te /\
+        cl_protected ro g PG r /\
         cl_overlap_own Xf g ro PG t m jr te /\
+        cl_apart_own Xf g ro PG t m jr te /\
         cl_overlap_called Xf g ro PG t m jr te /\
+        cl_apart_called Xf g ro PG t m jr te /\
         (!stk PG1 G fn inst s wo.
            cl_point Xf g PG t stk PG1 G fn inst s /\
            mem_write_ops inst = SOME wo ==>
@@ -199,10 +204,10 @@ Definition cl_no_carry_to_bytes_def:
             read_byte i te.vs_memory = read_byte i t.vs_memory
 End
 
-(* 9, the stop: the premise readonly_site_support_call puts on the
-   return-buffer position, at every call of the returning run. *)
-Definition cl_ret_buf_apart_def:
-  cl_ret_buf_apart Xf g ro PG t m jr te <=>
+(* 9: at every call of the returning run, the operand at the hidden
+   free-pointer position carries no protected record. *)
+Definition cl_hidden_pos_apart_def:
+  cl_hidden_pos_apart Xf g ro PG t m jr te <=>
     (run_blocks m Xf g t = IntRet jr te ==>
      !stk PG1 G fn inst s r nm ops k.
        cl_point Xf g PG t stk PG1 G fn inst s /\ cl_protected ro g PG r /\
@@ -211,3 +216,64 @@ Definition cl_ret_buf_apart_def:
        icf_invoke_layout Xf.ctx_functions inst = SOME (nm, SOME (SUC k)) ==>
        op_prov G (EL k ops) <> SOME r)
 End
+
+(* Six lines on the finished context. *)
+Definition cl_no_dalloca_def:
+  cl_no_dalloca Xf <=> ~ctx_has_dalloca Xf
+End
+
+Definition cl_no_alloca_def:
+  cl_no_alloca Xf <=>
+    EVERY (\fn. EVERY (\inst. inst.inst_opcode <> ALLOCA) (fn_insts fn))
+      Xf.ctx_functions
+End
+
+Definition cl_ssa_all_def:
+  cl_ssa_all Xf <=> EVERY wf_ssa Xf.ctx_functions
+End
+
+Definition cl_param_order_all_def:
+  cl_param_order_all Xf <=> EVERY ricf_param_order_ok Xf.ctx_functions
+End
+
+Definition cl_inst_wf_all_def:
+  cl_inst_wf_all Xf <=> EVERY fn_inst_wf Xf.ctx_functions
+End
+
+Definition cl_distinct_names_def:
+  cl_distinct_names Xf <=>
+    ALL_DISTINCT (MAP (\fn. fn.fn_name) Xf.ctx_functions)
+End
+
+(* ricf_analysis_readonly_origin_contract_fn with its marks and origins as
+   the variables ro and V. *)
+Definition cl_marks_contract_def:
+  cl_marks_contract Xf ro V <=>
+    !fn. ALL_DISTINCT (MAP (\f. f.fn_name) Xf.ctx_functions) /\
+         MEM fn Xf.ctx_functions /\ wf_ssa fn /\ ricf_param_order_ok fn /\
+         fn_inst_wf fn ==>
+         readonly_origin_contract Xf.ctx_functions ro V fn
+End
+
+(* ===== The header ===== *)
+
+Theorem cl_finished_callee_no_write:
+  !Xf nm g ro V PG t m jr te.
+    lookup_function nm Xf.ctx_functions = SOME g /\ fn_entry_state g t /\
+    run_blocks m Xf g t = IntRet jr te /\
+    cl_callee_ssa g /\ cl_callee_param_order g /\
+    cl_entry_list ro g PG /\
+    cl_overlap_own Xf g ro PG t m jr te /\
+    cl_apart_own Xf g ro PG t m jr te /\
+    cl_overlap_called Xf g ro PG t m jr te /\
+    cl_apart_called Xf g ro PG t m jr te /\
+    cl_no_carry_to_bytes Xf g ro PG t m jr te /\
+    cl_hidden_pos_apart Xf g ro PG t m jr te /\
+    cl_no_dalloca Xf /\ cl_no_alloca Xf /\
+    cl_ssa_all Xf /\ cl_param_order_all Xf /\ cl_inst_wf_all Xf /\
+    cl_distinct_names Xf /\ cl_marks_contract Xf ro V ==>
+    !r i. cl_protected ro g PG r /\ cl_in_range r i ==>
+          read_byte i te.vs_memory = read_byte i t.vs_memory
+Proof
+  cheat
+QED
