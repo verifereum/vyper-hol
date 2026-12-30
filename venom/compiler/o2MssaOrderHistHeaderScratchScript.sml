@@ -91,6 +91,86 @@ Proof
   simp[in_decode_abort_prefix_def] >> metis_tac[decode_stop_at_block]
 QED
 
+Theorem make_ssa_order_replay_param_prefix_history[local]:
+  (!G tn fn i s. active_inst fn i s /\ is_param_opcode i.inst_opcode ==> Q G tn fn i s) ==>
+  !ps s G tn i h.
+    ALL_DISTINCT (fn_labels fn) /\
+    frame_history vs C stk PG G tn fn i s hs h /\
+    frame_reachable_while F Q vs C stk PG G tn fn i s /\
+    lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+    DROP s.vs_inst_idx bb.bb_instructions = ps ++ j::tail /\
+    make_ssa_params_ready ps s /\
+    (ps <> [] ==> dse_stale_vars fn PG h = {}) ==>
+    frame_reachable_while F Q vs C stk PG (make_ssa_param_provenance ps PG G)
+      (make_ssa_param_taint ps tn) fn j
+      (make_ssa_param_updates (make_ssa_param_reads ps s) s with
+        vs_inst_idx := s.vs_inst_idx + LENGTH ps) /\
+    ?extra. frame_history vs C stk PG (make_ssa_param_provenance ps PG G)
+      (make_ssa_param_taint ps tn) fn j
+      (make_ssa_param_updates (make_ssa_param_reads ps s) s with
+        vs_inst_idx := s.vs_inst_idx + LENGTH ps) hs (h ++ extra) /\
+      dse_stale_vars fn PG (h ++ extra) = dse_stale_vars fn PG h
+Proof
+  strip_tac >> Induct >- (
+    simp[make_ssa_params_ready_def] >> rpt strip_tac >>
+    `i = j` suffices_by (strip_tac >> gvs[] >> qexists_tac `[]` >> simp[]) >>
+    `active_inst fn j s` by metis_tac[make_ssa_order_drop_active] >>
+    metis_tac[frameHistoryDefinitionsTheory.frame_history_active, dftGasToListReachBoundaryTheory.active_inst_lookup_distinct, optionTheory.SOME_11]) >>
+  rpt gen_tac >> simp[make_ssa_params_ready_def] >> strip_tac >>
+  rename1 `is_param_opcode p.inst_opcode` >>
+  `i = p` by
+    (imp_res_tac make_ssa_order_drop_active >>
+     metis_tac[frameHistoryDefinitionsTheory.frame_history_active, dftGasToListReachBoundaryTheory.active_inst_lookup_distinct, optionTheory.SOME_11]) >>
+  qpat_x_assum `i = p` SUBST_ALL_TAC >>
+  `?idx out. p.inst_operands = [Lit idx] /\ p.inst_outputs = [out]` by
+    metis_tac[make_ssa_order_param_shape] >>
+  qabbrev_tac `st = update_var out
+    (if p.inst_opcode = RETPC_PARAM then s.vs_return_pc_token
+     else EL (w2n idx) s.vs_params) s` >>
+  `step_inst 0 C p s = OK st` by simp[makeSsaOrderExecTheory.make_ssa_order_param_ok, Abbr `st`] >>
+  `~is_terminator p.inst_opcode /\ p.inst_opcode <> INVOKE` by
+    gvs[is_param_opcode_iff, is_terminator_def] >>
+  `DROP (SUC s.vs_inst_idx) bb.bb_instructions = ps ++ j::tail` by
+    (drule make_ssa_order_drop_suc >> simp[]) >>
+  `ps ++ j::tail <> []` by simp[] >>
+  Cases_on `ps ++ j::tail` >> gvs[] >>
+  rename1 `DROP (SUC s.vs_inst_idx) bb.bb_instructions = i'::is` >>
+  rename1 `frame_history vs C stk PG G tn fn p s hs hist0` >>
+  qabbrev_tac `t = st with vs_inst_idx := SUC s.vs_inst_idx` >>
+  `active_inst fn i' t` by
+    (irule make_ssa_order_drop_active >> simp[Abbr `t`, Abbr `st`, update_var_def] >>
+     metis_tac[]) >>
+  `frame_reachable_while F Q vs C stk PG (step_prov PG G p st) (step_taint p s st tn) fn i' t` by
+    (simp[Abbr `t`] >>
+     irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_while_next)) >>
+     simp[] >> metis_tac[frameHistoryDefinitionsTheory.frame_history_active]) >>
+  `frame_history vs C stk PG (step_prov PG G p st) (step_taint p s st tn) fn i' t hs (hist0 ++ [(i',t)])` by
+    (simp[Abbr`t`] >> irule frame_history_next >> metis_tac[frameHistoryDefinitionsTheory.frame_history_active]) >>
+  `dse_stale_vars fn PG (hist0 ++ [(i',t)]) = {}` by
+    (qpat_assum `frame_history vs C stk PG G tn fn p s hs hist0`
+      (once_rewrite_tac o single o MATCH_MP dse_stale_vars_append) >>
+     fs[dse_stale_step_def,is_param_opcode_iff]) >>
+  `make_ssa_params_ready ps t` by simp[make_ssa_params_ready_def, Abbr `t`, Abbr `st`, update_var_def] >>
+  `step_prov PG G p st = step_prov PG G p ARB` by
+    (drule_all make_ssa_order_param_ghost >> simp[]) >>
+  `make_ssa_param_reads ps t = make_ssa_param_reads ps s` by
+    simp[Abbr `t`, Abbr `st`, update_var_def] >>
+  `make_ssa_param_updates (make_ssa_param_reads ps t) t =
+    make_ssa_param_updates (make_ssa_param_reads ps s) st with
+      vs_inst_idx := SUC s.vs_inst_idx` by
+    (asm_rewrite_tac[] >> qunabbrev_tac `t` >>
+     simp[make_ssa_order_param_updates_index]) >>
+  first_x_assum (qspecl_then [`t`, `step_prov PG G p st`, `step_taint p s st tn`, `i'`, `hist0 ++ [(i',t)]`] mp_tac) >>
+  `step_taint p s st tn = tn with t_var := tn.t_var |+ (out,{})` by
+    (drule_all make_ssa_order_param_ghost >> simp[Abbr `st`]) >>
+  asm_simp_tac (srw_ss()) [] >>
+  simp[Abbr `t`, venom_state_accfupds, Abbr `st`, update_var_def,
+       arithmeticTheory.ADD_CLAUSES] >> strip_tac >> simp[] >>
+  qexists_tac `[(i',update_var out (if p.inst_opcode = RETPC_PARAM then s.vs_return_pc_token
+                    else EL (w2n idx) s.vs_params) s with vs_inst_idx := SUC s.vs_inst_idx)] ++ extra` >>
+  fs[update_var_def,venom_state_accfupds]
+QED
+
 Theorem make_ssa_order_cut_align_history[local]:
   (!G tn fn i s. active_inst fn i s /\ is_param_opcode i.inst_opcode ==> Q G tn fn i s) /\
   wf_function fn /\ wf_ssa fn /\
@@ -110,7 +190,64 @@ Theorem make_ssa_order_cut_align_history[local]:
     dse_stale_vars fn PG (h ++ extra) = dse_stale_vars fn PG h /\
     (rest <> [] ==> dse_stale_vars fn PG (h ++ extra) = {})
 Proof
-  cheat
+  rpt strip_tac >>
+  drule make_ssa_order_cut_control >> strip_tac >>
+  qpat_x_assum `make_ssa_order_cut fn s t ps`
+    (strip_assume_tac o REWRITE_RULE [make_ssa_order_cut_def]) >>
+  `lookup_block t.vs_current_bb (ordered_fn fn).fn_blocks = SOME (make_ssa_order_block bb)` by
+    simp[lookup_function_map, passSimulationPropsTheory.lookup_block_map, makeSsaOrderTheory.make_ssa_order_block_label] >>
+  `ALL_DISTINCT (fn_labels (ordered_fn fn)) /\ ALL_DISTINCT (fn_labels fn)` by
+    fs[wf_function_def, fn_labels_def, MAP_MAP_o, combinTheory.o_DEF,
+       makeSsaOrderTheory.make_ssa_order_block_label] >>
+  drule_all make_ssa_order_active_drop >> strip_tac >> fs[] >>
+  drule_all make_ssa_order_tail_ordinary >> strip_tac >>
+  `make_ssa_params_ready prefix s /\ make_ssa_params_ready (order_params tail) s` by
+    fs[make_ssa_params_ready_def, EVERY_APPEND] >>
+  `prefix <> [] ==> dse_stale_vars fn PG h = {}` by fs[] >>
+  qpat_assum `!G tn fn i s. active_inst fn i s /\ is_param_opcode i.inst_opcode ==> Q G tn fn i s`
+    (mp_tac o Q.SPECL [`prefix`,`s`,`G`,`tn`,`j`,`h`] o MP (Q.INST [`C` |-> `C`, `j` |-> `i`]
+      make_ssa_order_replay_param_prefix_history)) >>
+  impl_tac >- simp[] >> strip_tac >>
+  qabbrev_tac `u = make_ssa_param_updates (make_ssa_param_reads prefix s) s with
+                    vs_inst_idx := s.vs_inst_idx + LENGTH prefix` >>
+  `u.vs_params = s.vs_params /\ u.vs_return_pc_token = s.vs_return_pc_token /\
+    u.vs_current_bb = s.vs_current_bb` by
+    (simp[Abbr `u`, makeSsaCurrentRuntimeTheory.current_runtime_fold_frame] >>
+     mp_tac (Q.SPECL [`make_ssa_param_reads prefix s`, `s`] makeSsaCurrentRuntimeTheory.current_runtime_fold_frame) >>
+     simp[stateFrameTheory.execution_frame_def, venom_state_component_equality]) >>
+  `DROP u.vs_inst_idx bb.bb_instructions = i::tail` by
+    (simp[Abbr `u`] >>
+     qpat_assum `DROP s.vs_inst_idx bb.bb_instructions = _`
+       (mp_tac o Q.AP_TERM `DROP (LENGTH prefix)`) >>
+     `LENGTH prefix - (LENGTH prefix + 1) = 0` by decide_tac >>
+     simp[rich_listTheory.DROP_DROP_T, DROP_APPEND, arithmeticTheory.ADD_COMM]) >>
+  qpat_x_assum `ps = prefix ++ order_params tail` SUBST_ALL_TAC >>
+  qexistsl_tac [`u`, `make_ssa_param_provenance prefix PG G`,
+    `make_ssa_param_taint prefix tn`, `order_params tail`,`extra`] >>
+  simp[make_ssa_order_cut_def, rich_listTheory.FOLDL_APPEND] >> rpt conj_tac
+  >- fs[make_ssa_params_ready_def]
+  >- (simp[Abbr `u`, make_ssa_order_param_updates_index, MAP_APPEND, rich_listTheory.FOLDL_APPEND] >>
+      qpat_x_assum `t = make_ssa_param_updates (make_ssa_param_reads _ s) s with
+                      vs_inst_idx := t.vs_inst_idx` mp_tac >>
+      simp[MAP_APPEND, rich_listTheory.FOLDL_APPEND])
+  >- fs[EVERY_APPEND]
+  >- fs[EVERY_APPEND]
+  >- fs[make_ssa_order_tail_def]
+  >- (rpt gen_tac >> strip_tac >>
+  irule make_ssa_order_pending_disjoint >>
+  conj_tac >- (`i.inst_opcode <> PHI` by fs[EVERY_APPEND] >>
+      `!opc. opc <> PHI /\ ~is_param_opcode opc ==> ~is_pseudo opc` by
+        (Cases >> simp[is_pseudo_def,is_param_opcode_iff]) >> metis_tac[]) >>
+  qexistsl_tac [`bb`, `fn`, `p`,
+    `TAKE s.vs_inst_idx bb.bb_instructions ++ prefix`, `tail`] >>
+  fs[MEM_FILTER] >>
+  `MEM bb fn.fn_blocks` by metis_tac[venomExecProofsTheory.lookup_block_MEM] >>
+  conj_tac >- (
+    qpat_assum `DROP s.vs_inst_idx bb.bb_instructions = _` (fn th =>
+      qspecl_then [`s.vs_inst_idx`, `bb.bb_instructions`]
+        (mp_tac o REWRITE_RULE [th] o SYM) TAKE_DROP) >>
+    simp_tac pure_ss [APPEND_ASSOC, APPEND] >> DISCH_THEN ACCEPT_TAC) >>
+  simp[]) >> fs[]
 QED
 
 Theorem make_ssa_order_cut_no_pending_after_barrier[local]:
