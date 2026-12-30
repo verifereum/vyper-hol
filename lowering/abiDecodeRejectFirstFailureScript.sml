@@ -86,7 +86,7 @@ Proof
   strip_tac >> gvs[]
 QED
 
-Theorem malformed_absolute_word_load[local]:
+Theorem malformed_absolute_word_load_mode[local]:
   emit_op MLOAD [Var source] st = (value,sb) /\
   fn_has_code st sb func /\
   abi_decode_ptr_window G tn s source (n2w (B+p)) (L-p) /\
@@ -104,7 +104,7 @@ Theorem malformed_absolute_word_load[local]:
     loaded.vs_call_ctx = s.vs_call_ctx /\ loaded.vs_immutables = s.vs_immutables /\
     (!x. not_fresh_at st x ==> lookup_var x loaded = lookup_var x s /\
       FLOOKUP HG x = FLOOKUP G x /\ op_taint th (Var x) = op_taint tn (Var x)) /\
-    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK loaded,HG,th))
 Proof
   strip_tac >>
@@ -122,11 +122,11 @@ Proof
   `run_inst_seq (emitted_insts st sb) s = OK raw` by
     simp[Abbr `raw`, run_inst_seq_def, step_inst_base_opcode_eqs, mk_inst_def,
          exec_read1_def, eval_operand_def, w2n_n2w] >>
-  drule_all emit_mload_clean_endpoint_ptr_origin_core_exact_frame >>
-  disch_then (qspecl_then [`ARB`, `cx`, `ctx`, `PG`, `ARB`]
+  drule_all emit_mload_clean_endpoint_ptr_origin_core_exact_frame_mode >>
+  disch_then (qspecl_then [`retaint`, `ARB`, `cx`, `ctx`, `PG`, `ARB`]
     (qx_choosel_then [`HG`, `th`] (map_every assume_tac o CONJUNCTS))) >>
   qabbrev_tac `loaded = raw with vs_inst_idx := LENGTH sb.cs_current_insts` >>
-  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+  `!D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK loaded,HG,th)` by
     (rpt gen_tac >> simp[Abbr `loaded`, NoAsms] >>
      qpat_assum `!D lower explicit ctx' f. _ ==> gas_origin_ptr_path _ _ _ _ _`
@@ -149,6 +149,30 @@ Proof
   rpt strip_tac >> qpat_assum `!x. not_fresh_at st x ==> lookup_var x raw = _ /\ _`
     (fn th => qpat_assum `not_fresh_at st x`
        (ACCEPT_TAC o REWRITE_RULE [lookup_var_def] o CONJUNCT1 o MATCH_MP th))
+QED
+
+Theorem malformed_absolute_word_load[local]:
+  emit_op MLOAD [Var source] st = (value,sb) /\
+  fn_has_code st sb func /\
+  abi_decode_ptr_window G tn s source (n2w (B+p)) (L-p) /\
+  p+32 <= L /\ B+L < dimword(:256) /\ B+p+32 <= s.vs_alloca_next /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ allocas_from lo s /\
+  ~s.vs_halted /\ s.vs_current_bb = st.cs_current_bb /\
+  s.vs_inst_idx = LENGTH st.cs_current_insts ==>
+  ?loaded HG th.
+    eval_operand value loaded = SOME (abi_decode_load MLOAD (n2w (B+p):bytes32) s) /\
+    op_prov HG value = NONE /\ op_taint th value = {} /\
+    ~loaded.vs_halted /\ loaded.vs_current_bb = sb.cs_current_bb /\
+    loaded.vs_inst_idx = LENGTH sb.cs_current_insts /\ allocas_from lo loaded /\
+    (ctx_has_dalloca ctx ==> allocas_below_fmp loaded) /\
+    loaded.vs_accounts = s.vs_accounts /\ loaded.vs_transient = s.vs_transient /\
+    loaded.vs_call_ctx = s.vs_call_ctx /\ loaded.vs_immutables = s.vs_immutables /\
+    (!x. not_fresh_at st x ==> lookup_var x loaded = lookup_var x s /\
+      FLOOKUP HG x = FLOOKUP G x /\ op_taint th (Var x) = op_taint tn (Var x)) /\
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+      (s,G,tn) [] (OK loaded,HG,th))
+Proof
+  ACCEPT_TAC (Q.INST [`retaint` |-> `F`] malformed_absolute_word_load_mode)
 QED
 
 Theorem malformed_scalar_prefix_abort[local]:
@@ -553,6 +577,61 @@ QED
 
 (* Run the count comparison at the actual load endpoint.  Pruning is used
    only to select the outcome; the witnesses are on the unpruned run. *)
+Theorem malformed_count_compare_cut_mode[local]:
+  abi_decode_le_guard cnt (Lit (n2w n)) sa = ((),sb) /\
+  EVERY (\i. abi_decoder_reentry_opcode i.inst_opcode) (emitted_insts sa sb) /\
+  bop_scalar_seq {x | not_fresh_at sa x} {cnt;Lit (n2w n)} (emitted_insts sa sb) A /\
+  fn_has_code sa sb func /\ sb.cs_current_bb = sa.cs_current_bb /\
+  eval_operand cnt s = SOME cv /\ abi_decoder_operand_live sa.cs_next_var cnt /\
+  n < dimword(:256) /\ op_prov G cnt = NONE /\ op_taint tn cnt = {} /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ allocas_from lo s /\ ~s.vs_halted /\
+  s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
+  if w2n cv <= n then
+    ?u G' tn'.
+      u = s with <|vs_vars := u.vs_vars; vs_inst_idx := LENGTH sb.cs_current_insts|> /\
+      (!x. not_fresh_at sa x ==> lookup_var x u = lookup_var x s /\
+        FLOOKUP G' x = FLOOKUP G x /\ op_taint tn' (Var x) = op_taint tn (Var x)) /\
+      tn'.t_mem = tn.t_mem /\
+      (!D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
+        (s,G,tn) [] (OK u,G',tn'))
+  else
+    ?u G' tn'.
+      u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
+      u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables /\
+      (!D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
+        (s,G,tn) [] (Abort Revert_abort u,G',tn'))
+Proof
+  strip_tac >> drule abiDecoderGuardTheory.abi_decode_le_guard_shape >> strip_tac >>
+  `!op. op IN {cnt;Lit (n2w n)} ==> op_prov G op = NONE /\ op_taint tn op = {}` by
+    (simp[] >> rpt strip_tac >> gvs[op_prov_def, op_taint_def]) >>
+  qabbrev_tac `clean = abi_decoder_prune_vars sa.cs_next_var s` >>
+  `eval_operand cnt clean = SOME cv /\ eval_operand (Lit (n2w n)) clean = SOME (n2w n) /\
+   fresh_vars_wrt sa clean` by
+    simp[Abbr `clean`, abi_decoder_prune_eval, abi_decoder_prune_fresh, eval_operand_def] >>
+  `w2n (n2w n:bytes32) = n` by simp[w2n_n2w, LESS_MOD] >>
+  Cases_on `w2n cv <= n` >> simp[]
+  >- (`?raw. run_inst_seq (emitted_insts sa sb) clean = OK raw` by
+        metis_tac[abiDecoderGuardTheory.abi_decode_le_guard_sequence] >>
+      `abi_decoder_vars_extend s.vs_vars clean s` by simp[Abbr `clean`, abi_decoder_prune_extension] >>
+      drule_all abi_decoder_sequence_vars_extend >> strip_tac >>
+      drule_all malformed_guard_success_cut_mode >>
+      disch_then (qspecl_then [`retaint`,`PG`] strip_assume_tac) >>
+      qexistsl_tac [`v with vs_inst_idx := LENGTH sb.cs_current_insts`, `G'`, `tn'`] >>
+      simp[] >> conj_tac
+      >- (qpat_x_assum `v = s with vs_vars := _` SUBST1_TAC >> simp[]) >>
+      rpt strip_tac >> fs[lookup_var_def]) >>
+  `?t. run_inst_seq (emitted_insts sa sb) clean = Abort Revert_abort t` by
+    (drule abi_decode_le_guard_reverts >>
+     disch_then (qspecl_then [`n2w n`,`cv`,`clean`] mp_tac) >> simp[]) >>
+  `?t. run_inst_seq (emitted_insts sa sb) s = Abort Revert_abort t` by
+    (qunabbrev_tac `clean` >> metis_tac[abi_decoder_sequence_revert_reentry]) >>
+  `?bb. lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
+    isPREFIX (emitted_insts sa sb) (DROP s.vs_inst_idx bb.bb_instructions)` by
+    (qpat_assum `inst_extends sa sb` (assume_tac o REWRITE_RULE[inst_extends_def]) >>
+     drule_all fn_has_code_code >> simp[] >> metis_tac[]) >>
+  irule malformed_guard_abort_joint_mode >> simp[] >> metis_tac[]
+QED
+
 Theorem malformed_count_compare_cut[local]:
   abi_decode_le_guard cnt (Lit (n2w n)) sa = ((),sb) /\
   EVERY (\i. abi_decoder_reentry_opcode i.inst_opcode) (emitted_insts sa sb) /\
@@ -577,35 +656,7 @@ Theorem malformed_count_compare_cut[local]:
       (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (Abort Revert_abort u,G',tn'))
 Proof
-  strip_tac >> drule abiDecoderGuardTheory.abi_decode_le_guard_shape >> strip_tac >>
-  `!op. op IN {cnt;Lit (n2w n)} ==> op_prov G op = NONE /\ op_taint tn op = {}` by
-    (simp[] >> rpt strip_tac >> gvs[op_prov_def, op_taint_def]) >>
-  qabbrev_tac `clean = abi_decoder_prune_vars sa.cs_next_var s` >>
-  `eval_operand cnt clean = SOME cv /\ eval_operand (Lit (n2w n)) clean = SOME (n2w n) /\
-   fresh_vars_wrt sa clean` by
-    simp[Abbr `clean`, abi_decoder_prune_eval, abi_decoder_prune_fresh, eval_operand_def] >>
-  `w2n (n2w n:bytes32) = n` by simp[w2n_n2w, LESS_MOD] >>
-  Cases_on `w2n cv <= n` >> simp[]
-  >- (`?raw. run_inst_seq (emitted_insts sa sb) clean = OK raw` by
-        metis_tac[abiDecoderGuardTheory.abi_decode_le_guard_sequence] >>
-      `abi_decoder_vars_extend s.vs_vars clean s` by simp[Abbr `clean`, abi_decoder_prune_extension] >>
-      drule_all abi_decoder_sequence_vars_extend >> strip_tac >>
-      drule_all malformed_guard_success_cut >>
-      disch_then (qspec_then `PG` strip_assume_tac) >>
-      qexistsl_tac [`v with vs_inst_idx := LENGTH sb.cs_current_insts`, `G'`, `tn'`] >>
-      simp[] >> conj_tac
-      >- (qpat_x_assum `v = s with vs_vars := _` SUBST1_TAC >> simp[]) >>
-      rpt strip_tac >> fs[lookup_var_def]) >>
-  `?t. run_inst_seq (emitted_insts sa sb) clean = Abort Revert_abort t` by
-    (drule abi_decode_le_guard_reverts >>
-     disch_then (qspecl_then [`n2w n`,`cv`,`clean`] mp_tac) >> simp[]) >>
-  `?t. run_inst_seq (emitted_insts sa sb) s = Abort Revert_abort t` by
-    (qunabbrev_tac `clean` >> metis_tac[abi_decoder_sequence_revert_reentry]) >>
-  `?bb. lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
-    isPREFIX (emitted_insts sa sb) (DROP s.vs_inst_idx bb.bb_instructions)` by
-    (qpat_assum `inst_extends sa sb` (assume_tac o REWRITE_RULE[inst_extends_def]) >>
-     drule_all fn_has_code_code >> simp[] >> metis_tac[]) >>
-  irule malformed_guard_abort_joint >> simp[] >> metis_tac[]
+  ACCEPT_TAC (Q.INST [`retaint` |-> `F`] malformed_count_compare_cut_mode)
 QED
 
 Theorem malformed_decode_stop_abort_mode[local]:
