@@ -1233,6 +1233,45 @@ Proof
   POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]
 QED
 
+Theorem finite_reject_enter_loop_mode[local]:
+  abi_decode_memory_array_loop_init (Var output) (Var source) (Lit 0w) hi maxn stride st =
+    ((Var ip,cnt),ls) /\
+  compile_abi_decode_dyn_loop (Var output) (Var source) MLOAD (Lit 0w) hi di stride memsz
+    (Var ip) cnt ls = ((),en) /\ fn_has_code st en func /\ fn_inst_ids_distinct func /\
+  (^parent) s /\ (^root_ghosts) s G tn /\
+  fresh_vars_wrt ceiling s /\ en.cs_next_var <= ceiling.cs_next_var /\
+  ~s.vs_halted /\ s.vs_current_bb = st.cs_current_bb /\
+  s.vs_inst_idx = LENGTH st.cs_current_insts /\
+  maxn < dimword (:256) /\ maxn*stride < dimword (:256) /\ 32 <= outsz /\
+  n = abi_head_word (DROP p xs) /\ n <= maxn /\ p+32+n*stride <= L /\
+  inst = mk_inst (ls.cs_next_id-2) ALLOCA [Lit 32w]
+    [STRING #"%" (toString (ls.cs_next_var-1))] /\
+  MEM inst (fn_insts func) /\ ls.cs_next_id-2 IN sites /\
+  hdr = fresh_label_output "dec_dyn_hdr" ls.cs_next_label ==>
+  ?h slot Gh th. (^repeat_entry) 0 h Gh th /\ (^worlds) s h /\ (^(at_taint_mode path)) s G tn (OK h) Gh th
+Proof
+  simp_tac bool_ss [] >> strip_tac >>
+  qspec_then `ip` mp_tac (Q.GEN `ix`
+    (SIMP_RULE bool_ss [rich_listTheory.LENGTH_REPLICATE]
+      (Q.INST [`vs` |-> `REPLICATE n (NoneV:vyperValue$value)`,
+               `ip` |-> `Var ix`, `H` |-> `H0`]
+        abi_valid_allocated_finite_init_joint_mode))) >>
+  (impl_tac >-
+    (qpat_x_assum `inst = mk_inst _ _ _ _` SUBST_ALL_TAC >> asm_rewrite_tac[] >>
+     qexistsl [`b`,`k`] >> asm_rewrite_tac[])) >>
+  disch_then (qx_choosel_then [`h`,`slot`,`Gh`,`th`] (map_every assume_tac o CONJUNCTS)) >>
+  `abi_decoder_operand_live st.cs_next_var (Var source)` by
+    (qpat_assum `abi_malformed_entry _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+       (mp_tac o REWRITE_RULE [abi_malformed_entry_def]) >> simp[]) >>
+  `FLOOKUP Gh source = SOME (b,k)` by
+    (qpat_assum `!x. abi_decoder_operand_live st.cs_next_var (Var x) ==> _`
+       (qspec_then `source` mp_tac) >> asm_rewrite_tac[] >> simp[]) >>
+  qhdtm_x_assum `abi_valid_allocated_array_inv`
+    (strip_assume_tac o SIMP_RULE bool_ss [abiValidAllocatedArrayPrefixTheory.abi_valid_allocated_array_inv_def]) >>
+  qexistsl [`h`,`slot`,`Gh`,`th`] >>
+  fs[eval_operand_def,venomInstTheory.mk_inst_def]
+QED
+
 Theorem finite_reject_enter_loop[local]:
   abi_decode_memory_array_loop_init (Var output) (Var source) (Lit 0w) hi maxn stride st =
     ((Var ip,cnt),ls) /\
@@ -1250,26 +1289,7 @@ Theorem finite_reject_enter_loop[local]:
   hdr = fresh_label_output "dec_dyn_hdr" ls.cs_next_label ==>
   ?h slot Gh th. (^repeat_entry) 0 h Gh th /\ (^worlds) s h /\ (^path) s G tn (OK h) Gh th
 Proof
-  simp_tac bool_ss [] >> strip_tac >>
-  qspec_then `ip` mp_tac (Q.GEN `ix`
-    (SIMP_RULE bool_ss [rich_listTheory.LENGTH_REPLICATE]
-      (Q.INST [`vs` |-> `REPLICATE n (NoneV:vyperValue$value)`,
-               `ip` |-> `Var ix`, `H` |-> `H0`]
-        abi_valid_allocated_finite_init_joint))) >>
-  (impl_tac >-
-    (qpat_x_assum `inst = mk_inst _ _ _ _` SUBST_ALL_TAC >> asm_rewrite_tac[] >>
-     qexistsl [`b`,`k`] >> asm_rewrite_tac[])) >>
-  disch_then (qx_choosel_then [`h`,`slot`,`Gh`,`th`] (map_every assume_tac o CONJUNCTS)) >>
-  `abi_decoder_operand_live st.cs_next_var (Var source)` by
-    (qpat_assum `abi_malformed_entry _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
-       (mp_tac o REWRITE_RULE [abi_malformed_entry_def]) >> simp[]) >>
-  `FLOOKUP Gh source = SOME (b,k)` by
-    (qpat_assum `!x. abi_decoder_operand_live st.cs_next_var (Var x) ==> _`
-       (qspec_then `source` mp_tac) >> asm_rewrite_tac[] >> simp[]) >>
-  qhdtm_x_assum `abi_valid_allocated_array_inv`
-    (strip_assume_tac o SIMP_RULE bool_ss [abiValidAllocatedArrayPrefixTheory.abi_valid_allocated_array_inv_def]) >>
-  qexistsl [`h`,`slot`,`Gh`,`th`] >>
-  fs[eval_operand_def,venomInstTheory.mk_inst_def]
+  ACCEPT_TAC (Q.INST [`retaint` |-> `F`] finite_reject_enter_loop_mode)
 QED
 
 (* Identify the actual allocation instruction, not just its address. *)
@@ -1327,8 +1347,8 @@ Proof
   goal_assum (drule_at Any) >> simp[]
 QED
 
-Theorem malformed_finite_array_first_failure_joint:
-  ^scalar_abort_lift /\ (^success_ih) /\ (^reject_ih) ce env sf ty tv /\
+Theorem malformed_finite_array_first_failure_joint_mode:
+  ^(at_taint_mode scalar_abort_lift) /\ (^(at_taint_mode success_ih)) /\ (^(at_taint_mode reject_ih)) ce env sf ty tv /\
   abi_decoder_coherent ce env sf (ArrayT ty (Dynamic maxn)) (ArrayTV tv (Dynamic maxn)) /\
   abi_decode_bytes_widths env (ArrayT ty (Dynamic maxn)) /\
   type_to_abi_dec_info sf ce (ArrayT ty (Dynamic maxn)) = DecDynArray di stride memsz dyn maxn /\
@@ -1347,7 +1367,7 @@ Theorem malformed_finite_array_first_failure_joint:
   (^malformed_view) (ArrayT ty (Dynamic maxn)) (DROP p xs) /\
   n = abi_head_word (DROP p xs) /\ n <= maxn /\ p+32+n*stride <= L /\
   (^entry_ghosts) pos p output (type_memory_bytes ce (ArrayT ty (Dynamic maxn))) s G tn ==>
-  (^abort) s G tn
+  (^(at_taint_mode abort)) s G tn
 Proof
   BETA_TAC >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   qabbrev_tac `sites = abi_malformed_scratch_sites st en func` >>
@@ -1413,7 +1433,7 @@ Proof
   qabbrev_tac `hdr = fresh_label_output "dec_dyn_hdr" ls.cs_next_label` >>
   qpat_assum `Abbrev (hdr = _)` (assume_tac o REWRITE_RULE[markerTheory.Abbrev_def]) >>
   rule_assum_tac BETA_RULE >>
-  mp_tac (BETA_RULE finite_reject_enter_loop) >>
+  mp_tac (BETA_RULE finite_reject_enter_loop_mode) >>
   (impl_tac >- rpt (first_assum ACCEPT_TAC ORELSE conj_tac)) >>
   disch_then (qx_choosel_then [`h`,`slot`,`Gh`,`th`]
     (CONJUNCTS_THEN2 assume_tac strip_assume_tac)) >>
@@ -1431,7 +1451,7 @@ Proof
     (conj_tac >- (irule freshWritesTheory.not_fresh_at_mono >> qexists `ls` >> simp[] >> decide_tac) >>
      qpat_assum `not_fresh_at ls ip` (mp_tac o REWRITE_RULE[not_fresh_at_def]) >>
      disch_then (qspec_then `se.cs_next_var` mp_tac) >> simp[]) >>
-  mp_tac (BETA_RULE (Q.INST [`idx` |-> `Var iv`] finite_reject_loop_to_bad)) >>
+  mp_tac (BETA_RULE (Q.INST [`idx` |-> `Var iv`] finite_reject_loop_to_bad_mode)) >>
   (impl_tac >-
     (rpt (first_assum ACCEPT_TAC ORELSE conj_tac ORELSE REFL_TAC) >>
      TRY (goal_assum (drule_at Any) >> NO_TAC) >>
@@ -1445,4 +1465,29 @@ Proof
   conj_tac >- simp[] >> rpt gen_tac >>
   irule fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >>
   qexistsl [`Gh`,`h`,`th`] >> simp[]
+QED
+
+Theorem malformed_finite_array_first_failure_joint:
+  ^scalar_abort_lift /\ (^success_ih) /\ (^reject_ih) ce env sf ty tv /\
+  abi_decoder_coherent ce env sf (ArrayT ty (Dynamic maxn)) (ArrayTV tv (Dynamic maxn)) /\
+  abi_decode_bytes_widths env (ArrayT ty (Dynamic maxn)) /\
+  type_to_abi_dec_info sf ce (ArrayT ty (Dynamic maxn)) = DecDynArray di stride memsz dyn maxn /\
+  compile_abi_decode_to_buf (Var output) pos MLOAD (Lit 0w) hi
+    (DecDynArray di stride memsz dyn maxn) st = ((),en) /\
+  (dyn \/ dec_info_needs_clamp di) /\ fn_has_code st en func /\ fn_inst_ids_distinct func /\
+  (?av. has_type (vyper_to_abi_type env (ArrayT ty (Dynamic maxn))) av) /\
+  assignable_type env (ArrayT ty (Dynamic maxn)) /\
+  type_memory_size (ArrayTV tv (Dynamic maxn)) < dimword (:256) /\
+  abi_size_bound sf (ArrayT ty (Dynamic maxn)) < dimword (:256) /\
+  abi_malformed_entry H0 ctx func cenv cx es st (abi_malformed_scratch_sites st en func)
+    dstid live (Lit 0w) hi pos (Var output) B L xs p d
+    (type_memory_bytes ce (ArrayT ty (Dynamic maxn))) s /\
+  fresh_vars_wrt ceiling s /\ en.cs_next_var <= ceiling.cs_next_var /\
+  ~s.vs_halted /\ s.vs_current_bb = st.cs_current_bb /\ s.vs_inst_idx = LENGTH st.cs_current_insts /\
+  (^malformed_view) (ArrayT ty (Dynamic maxn)) (DROP p xs) /\
+  n = abi_head_word (DROP p xs) /\ n <= maxn /\ p+32+n*stride <= L /\
+  (^entry_ghosts) pos p output (type_memory_bytes ce (ArrayT ty (Dynamic maxn))) s G tn ==>
+  (^abort) s G tn
+Proof
+  ACCEPT_TAC (Q.INST [`retaint` |-> `F`] malformed_finite_array_first_failure_joint_mode)
 QED
