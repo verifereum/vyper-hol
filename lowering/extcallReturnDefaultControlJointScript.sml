@@ -338,6 +338,58 @@ QED
 Finalise return_default_shell_joint_frame
 
 (* Expose the chosen block entry with the frame at that same endpoint. *)
+Theorem return_default_shell_entry_mode:
+  emit_op RETURNDATASIZE [] a = (rds,a1) /\
+  emit_op ISZERO [rds] a1 = (test,a2) /\
+  fresh_label "extcall_default" a2 = (dl,a3) /\
+  fresh_label "extcall_decode" a3 = (cl,a4) /\
+  fresh_label "extcall_exit" a4 = (xl,a5) /\
+  emit_inst JNZ [test;Label dl;Label cl] [] a5 = ((),a6) /\
+  fn_has_code a a2 func /\ fn_has_code a5 a6 func /\
+  ~s.vs_halted /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ allocas_from lo s /\
+  s.vs_current_bb = a.cs_current_bb /\
+  s.vs_inst_idx = LENGTH a.cs_current_insts /\
+  LENGTH s.vs_returndata < dimword (:256) ==>
+  ?u J tm.
+    (!D. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
+      (s,G,tn) [] (OK u,J,tm)) /\
+    (!x. not_fresh_at a x ==>
+      lookup_var x u = lookup_var x s /\ FLOOKUP J x = FLOOKUP G x /\
+      op_taint tm (Var x) = op_taint tn (Var x)) /\
+    u.vs_allocas = s.vs_allocas /\ u.vs_alloca_next = s.vs_alloca_next /\
+    u.vs_memory = s.vs_memory /\ u.vs_accounts = s.vs_accounts /\
+    u.vs_returndata = s.vs_returndata /\ ~u.vs_halted /\
+    u.vs_inst_idx = 0 /\
+    u.vs_current_bb = (if s.vs_returndata = [] then dl else cl) /\
+    tm.t_mem = tn.t_mem /\ tm.t_stor = tn.t_stor /\
+    tm.t_trans = tn.t_trans /\ tm.t_imm = tn.t_imm /\
+    (alloca_history func s ==> alloca_history func u) /\
+    (!H cenv cx ee.
+      local_ptrs_reserved cenv a /\ stmt_state_rel H ctx func cenv cx ee s ==>
+      stmt_state_rel H ctx func cenv cx ee u) /\
+    (!D d cenv cx ee.
+      ghost_inv_at D lo d cenv cx ee G tn s /\ local_ptrs_reserved cenv a /\
+      (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at a x) /\
+      (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at a x) ==>
+      ghost_inv_at D lo d cenv cx ee J tm u) /\
+    (!cenv es sa G0 tn0 s0.
+      sa.cs_next_var <= a.cs_next_var /\ ghost_kept_at lo cenv es sa G0 tn0 s0 G tn ==>
+      ghost_kept_at lo cenv es sa G0 tn0 s0 J tm) /\
+    (!cenv es ee sa s0.
+      sa.cs_next_var <= a.cs_next_var /\ wb_frame cenv es ee sa s0 s ==>
+      wb_frame cenv es ee sa s0 u)
+Proof
+  strip_tac >> drule_all return_default_shell_joint_mode >>
+  disch_then (qspecl_then [`tn`, `retaint`, `explicit`, `PG`, `G`] strip_assume_tac) >>
+  `a.cs_next_var <= a1.cs_next_var` by
+    (qpat_assum `emit_op RETURNDATASIZE _ _ = _`
+       (mp_tac o MATCH_MP emitHelperPropsTheory.emitted_insts_emit_op) >> simp[]) >>
+  drule_at (Pat `u = jump_to _ _`) return_default_shell_joint_frame >>
+  disch_then (qspecl_then [`tn`, `tm`, `func`, `a`, `H`, `G`] mp_tac) >>
+  (impl_tac >- simp[]) >> strip_tac >>
+  qexistsl_tac [`u`, `H`, `tm`] >> simp[]
+QED
+
 Theorem return_default_shell_entry:
   emit_op RETURNDATASIZE [] a = (rds,a1) /\
   emit_op ISZERO [rds] a1 = (test,a2) /\
@@ -379,13 +431,5 @@ Theorem return_default_shell_entry:
       sa.cs_next_var <= a.cs_next_var /\ wb_frame cenv es ee sa s0 s ==>
       wb_frame cenv es ee sa s0 u)
 Proof
-  strip_tac >> drule_all return_default_shell_joint >>
-  disch_then (qspecl_then [`tn`, `explicit`, `PG`, `G`] strip_assume_tac) >>
-  `a.cs_next_var <= a1.cs_next_var` by
-    (qpat_assum `emit_op RETURNDATASIZE _ _ = _`
-       (mp_tac o MATCH_MP emitHelperPropsTheory.emitted_insts_emit_op) >> simp[]) >>
-  drule_at (Pat `u = jump_to _ _`) return_default_shell_joint_frame >>
-  disch_then (qspecl_then [`tn`, `tm`, `func`, `a`, `H`, `G`] mp_tac) >>
-  (impl_tac >- simp[]) >> strip_tac >>
-  qexistsl_tac [`u`, `H`, `tm`] >> simp[]
+  ACCEPT_TAC (REWRITE_RULE [] (Q.INST [`retaint` |-> `F`] return_default_shell_entry_mode))
 QED
