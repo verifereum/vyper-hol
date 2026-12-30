@@ -12,7 +12,7 @@ Ancestors
   bodyPtrDefs ptrDiscipline loweringStateRelDefs venomState venomInst
   contractABI vyperTypeABI list words arithmetic finite_map pred_set
 
-Theorem abi_valid_allocated_bytes_joint_observations:
+Theorem abi_valid_allocated_bytes_joint_observations_mode:
   (ty = BaseT (BytesT (Dynamic n)) \/ ty = BaseT (StringT n)) /\
   abi_valid_allocated_entry H ce env sf ty tv v ctx func cenv cx es
     st en (Lit 0w) hi (Var source) (Var output) B L xs p d dstid live ceiling s /\
@@ -26,7 +26,7 @@ Theorem abi_valid_allocated_bytes_joint_observations:
       d (type_memory_bytes ce ty) s t /\
     t.vs_accounts = s.vs_accounts /\ t.vs_transient = s.vs_transient /\
     t.vs_call_ctx = s.vs_call_ctx /\ t.vs_immutables = s.vs_immutables /\
-    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,G',tn')) /\
     ptr_covers G' tn' output t (type_memory_bytes ce ty) /\
     abi_decode_ptr_window G' tn' t source (n2w (B+p)) (L-p) /\
@@ -148,13 +148,17 @@ Proof
      qpat_assum `EVERY (\i. abi_decoder_reentry_opcode _) _`
        (qspec_then `i` mp_tac o REWRITE_RULE [EVERY_MEM]) >>
      simp[abi_decoder_reentry_opcode_def, MEM_APPEND]) >>
-  `!explicit. gas_origin_ptr_path F (empty_dead,lo,explicit,ctx,func,PG)
+  `EVERY (\i. i.inst_opcode <> ALLOCA) (emitted_insts st en)` by
+    (fs[EVERY_MEM] >> metis_tac[]) >>
+  `inst_seq_ptr retaint empty_dead 0 ctx func PG G tn (emitted_insts st en) s Gf tf` by
+    simp[fragGasSeqPtrTheory.inst_seq_ptr_non_alloca] >>
+  `!explicit. gas_origin_ptr_path retaint (empty_dead,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (OK t,Gf,tf)` by
     (gen_tac >> drule_all run_inst_seq_origin_ptr_lift >> simp[Abbr `t`]) >>
-  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+  `!D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (OK t,Gf,tf)` by
     (rpt gen_tac >> irule fragGasOriginPtrDeadTheory.gas_origin_ptr_path_from_no_dead >>
-     qpat_assum `!explicit. gas_origin_ptr_path F (empty_dead,_,_,_,_,_) _ [] _`
+     qpat_assum `!explicit. gas_origin_ptr_path retaint (empty_dead,_,_,_,_,_) _ [] _`
        (qspec_then `explicit` mp_tac) >> simp[Abbr `empty_dead`]) >>
   `alloca_history func t` by
     (irule body_full_path_alloca_history >> simp[] >> metis_tac[]) >>
@@ -203,4 +207,34 @@ Proof
      drule vyperTypeABITheory.ceil32_mono >> decide_tac) >>
   qexistsl [`t`, `Gf`, `tf`] >> simp[] >>
   simp[abi_decoder_operand_live_def, abi_decoder_older_vars_def, GSYM not_fresh_at_def]
+QED
+
+Theorem abi_valid_allocated_bytes_joint_observations:
+  (ty = BaseT (BytesT (Dynamic n)) \/ ty = BaseT (StringT n)) /\
+  abi_valid_allocated_entry H ce env sf ty tv v ctx func cenv cx es
+    st en (Lit 0w) hi (Var source) (Var output) B L xs p d dstid live ceiling s /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  abi_decode_ptr_window G tn s source (n2w (B+p)) (L-p) /\
+  ptr_covers G tn output s (type_memory_bytes ce ty) /\
+  abi_decode_end_operand G tn (Var source) hi /\
+  allocas_from lo s /\ lo <= s.vs_alloca_next /\ alloca_history func s ==>
+  !PG. ?t G' tn'.
+    abi_valid_allocated_post tv v ctx func cenv cx es st en ceiling dstid
+      d (type_memory_bytes ce ty) s t /\
+    t.vs_accounts = s.vs_accounts /\ t.vs_transient = s.vs_transient /\
+    t.vs_call_ctx = s.vs_call_ctx /\ t.vs_immutables = s.vs_immutables /\
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+      (s,G,tn) [] (OK t,G',tn')) /\
+    ptr_covers G' tn' output t (type_memory_bytes ce ty) /\
+    abi_decode_ptr_window G' tn' t source (n2w (B+p)) (L-p) /\
+    (!mem. mem_agree_outside tn'.t_mem t.vs_memory mem ==> val_in_memory tv v d mem) /\
+    (!x. abi_decoder_operand_live st.cs_next_var (Var x) ==>
+      FLOOKUP G' x = FLOOKUP G x /\ op_taint tn' (Var x) = op_taint tn (Var x)) /\
+    tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
+    (!a. ~(d <= a /\ a < d+type_memory_bytes ce ty) /\
+      ~abi_malformed_site_range (abi_malformed_scratch_sites st en func) s t a 1 ==>
+      (a IN tn'.t_mem <=> a IN tn.t_mem)) /\
+    alloca_history func t /\ allocas_from lo t /\ lo <= t.vs_alloca_next
+Proof
+  ACCEPT_TAC (Q.INST [`retaint` |-> `F`] abi_valid_allocated_bytes_joint_observations_mode)
 QED
