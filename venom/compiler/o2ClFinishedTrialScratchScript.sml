@@ -1,0 +1,213 @@
+(* Scratch, statements only: the named hypotheses of the finished callee's
+   no-write line, up to the first one with no supplier.  g is the finished
+   callee, t its entry state, Xf the finished context, PG the chosen entry
+   record list, ro the finished context's marks.  A run of g starts with an
+   empty stack, so a point with stk = [] is in g's own frame and any other
+   point is in a frame g called.  No header is typed. *)
+Theory o2ClFinishedTrialScratch
+Ancestors
+  readonlyProvenanceSupport readonlyMemoryArgsDefs invokeCopyFwdCommonDefs
+  ptrDiscipline codegenRel o1PassLift
+  venomExecSemantics venomWf venomInst venomState finite_map list
+
+(* ===== The reach relation from a general start ===== *)
+
+(* Copied by script from the start-reach scratch theory (local commit
+   6acda2e2a3); its stepping rules are the landed frame_reachable's. *)
+Inductive frame_reachable_from:
+[~entry:]
+  (!fn0 stk0 PG0 G0 tn0 vs0 ctx lbl inst s1.
+     fn_entry_label fn0 = SOME lbl /\
+     enters_block fn0
+       (vs0 with <| vs_prev_bb := NONE; vs_current_bb := lbl;
+                    vs_inst_idx := 0 |>) s1 /\
+     active_inst fn0 inst s1 ==>
+     frame_reachable_from retaint fn0 stk0 PG0 G0 tn0 vs0 ctx stk0 PG0 G0 tn0 fn0 inst s1)
+[~next:]
+  (!fn0 stk0 PG0 G0 tn0 vs0 ctx stk PG G tn fn inst inst' s s' fuel.
+     frame_reachable_from retaint fn0 stk0 PG0 G0 tn0 vs0 ctx stk PG G tn fn inst s /\ active_inst fn inst s /\
+     ~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\
+     step_inst fuel ctx inst s = OK s' /\
+     active_inst fn inst' (s' with vs_inst_idx := SUC s.vs_inst_idx) ==>
+     frame_reachable_from retaint fn0 stk0 PG0 G0 tn0 vs0 ctx stk PG (step_prov PG G inst s')
+       (mode_step_taint retaint inst s s' tn) fn inst'
+       (s' with vs_inst_idx := SUC s.vs_inst_idx))
+[~block:]
+  (!fn0 stk0 PG0 G0 tn0 vs0 ctx stk PG G tn fn inst inst' s s' s1 fuel.
+     frame_reachable_from retaint fn0 stk0 PG0 G0 tn0 vs0 ctx stk PG G tn fn inst s /\ active_inst fn inst s /\
+     is_terminator inst.inst_opcode /\ step_inst fuel ctx inst s = OK s' /\
+     ~s'.vs_halted /\ enters_block fn s' s1 /\ active_inst fn inst' s1 ==>
+     frame_reachable_from retaint fn0 stk0 PG0 G0 tn0 vs0 ctx stk PG (entry_prov fn s' G)
+       (entry_taint_vars fn s' tn) fn inst' s1)
+[~call:]
+  (!fn0 stk0 PG0 G0 tn0 vs0 ctx stk PG G tn caller inv s nm ops callee args cs s1 inst.
+     frame_reachable_from retaint fn0 stk0 PG0 G0 tn0 vs0 ctx stk PG G tn caller inv s /\
+     active_inst caller inv s /\
+     inv.inst_opcode = INVOKE /\ decode_invoke inv = SOME (nm, ops) /\
+     lookup_function nm ctx.ctx_functions = SOME callee /\
+     eval_operands ops s = SOME args /\ setup_callee callee args s = SOME cs /\
+     enters_block callee cs s1 /\ active_inst callee inst s1 ==>
+     frame_reachable_from retaint fn0 stk0 PG0 G0 tn0 vs0 ctx
+       (<| cf_fn := caller; cf_inst := inv; cf_state := s;
+           cf_params := PG; cf_prov := G; cf_tvar := tn.t_var |> :: stk)
+       (MAP (op_prov G) ops) FEMPTY (callee_entry_taint retaint G tn callee inv) callee inst s1)
+[~ret:]
+  (!fn0 stk0 PG0 G0 tn0 vs0 ctx f stk PG G tn fn rinst s ret s_end s' inst' fuel.
+     frame_reachable_from retaint fn0 stk0 PG0 G0 tn0 vs0 ctx (f::stk) PG G tn fn rinst s /\
+     active_inst fn rinst s /\
+     step_inst fuel ctx rinst s = IntRet ret s_end /\
+     bind_outputs f.cf_inst.inst_outputs ret.iret_values
+       (adopt_return_fmp ret (merge_callee_state f.cf_state s_end)) =
+       SOME s' /\
+     active_inst f.cf_fn inst'
+       (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx) ==>
+     frame_reachable_from retaint fn0 stk0 PG0 G0 tn0 vs0 ctx stk f.cf_params
+       (DRESTRICT f.cf_prov (COMPL (set f.cf_inst.inst_outputs)))
+       (tn with t_var := DRESTRICT f.cf_tvar (COMPL (set f.cf_inst.inst_outputs)))
+       f.cf_fn inst' (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx))
+End
+
+(* ===== Words the lines share ===== *)
+
+Definition cl_point_def:
+  cl_point Xf g PG t stk PG1 G fn inst s <=>
+    ?tn. frame_reachable_from F g [] PG FEMPTY entry_taint t Xf
+           stk PG1 G tn fn inst s
+End
+
+Definition cl_in_range_def:
+  cl_in_range (r : num # num) i <=> FST r <= i /\ i < FST r + SND r
+End
+
+(* A record of the chosen list all of whose positions are marked. *)
+Definition cl_protected_def:
+  cl_protected ro g PG r <=>
+    MEM (SOME r) PG /\
+    !k. k < LENGTH PG /\ EL k PG = SOME r ==> ro g.fn_name k
+End
+
+(* inst, at s, writes byte i through the address operand op. *)
+Definition cl_writes_def:
+  cl_writes inst s op i <=>
+    ?wo off len.
+      mem_write_ops inst = SOME wo /\ wo.iao_ofst = op /\
+      eval_operand op s = SOME off /\
+      MEM (w2n off,len) (source_memory_write_ranges inst s) /\
+      w2n off <= i /\ i < w2n off + len
+End
+
+(* Overlap and apartness at the points whose stack satisfies P. *)
+Definition cl_overlap_at_def:
+  cl_overlap_at P Xf g ro PG t <=>
+    !stk PG1 G fn inst s r op i.
+      cl_point Xf g PG t stk PG1 G fn inst s /\ P stk /\
+      cl_protected ro g PG r /\ cl_in_range r i /\ cl_writes inst s op i ==>
+      op_prov G op = SOME r
+End
+
+Definition cl_apart_at_def:
+  cl_apart_at P Xf g ro PG t <=>
+    !stk PG1 G fn inst s r op i.
+      cl_point Xf g PG t stk PG1 G fn inst s /\ P stk /\
+      cl_protected ro g PG r /\ op_prov G op = NONE /\
+      cl_writes inst s op i ==>
+      ~cl_in_range r i
+End
+
+(* ===== The named hypotheses, in the order's order ===== *)
+
+(* 1, first fact *)
+Definition cl_callee_ssa_def:
+  cl_callee_ssa g <=> wf_ssa g
+End
+
+(* 1, second fact *)
+Definition cl_callee_param_order_def:
+  cl_callee_param_order g <=> ricf_param_order_ok g
+End
+
+(* 2: one entry per user parameter; an argument whose record overlaps a
+   protected one carries that same record, so it is marked too. *)
+Definition cl_entry_list_def:
+  cl_entry_list ro g PG <=>
+    LENGTH PG = LENGTH (fn_user_param_insts g) /\
+    !r r' i.
+      cl_protected ro g PG r /\ MEM (SOME r') PG /\
+      cl_in_range r i /\ cl_in_range r' i ==>
+      r' = r
+End
+
+(* 3 *)
+Definition cl_overlap_own_def:
+  cl_overlap_own Xf g ro PG t m jr te <=>
+    (run_blocks m Xf g t = IntRet jr te ==>
+     cl_overlap_at (\stk. stk = []) Xf g ro PG t)
+End
+
+(* 4 *)
+Definition cl_apart_own_def:
+  cl_apart_own Xf g ro PG t m jr te <=>
+    (run_blocks m Xf g t = IntRet jr te ==>
+     cl_apart_at (\stk. stk = []) Xf g ro PG t)
+End
+
+(* 5 *)
+Definition cl_bump_step_def:
+  cl_bump_step Xf ro <=>
+    !V fn G PG inst s' q.
+      readonly_origin_contract Xf.ctx_functions ro V fn /\
+      readonly_site_support V fn G q /\ readonly_param_support ro fn PG q /\
+      MEM inst (fn_insts fn) /\ inst.inst_opcode = BUMP ==>
+      readonly_site_support V fn (step_prov PG G inst s') q
+End
+
+(* 6, overlap *)
+Definition cl_overlap_called_def:
+  cl_overlap_called Xf g ro PG t m jr te <=>
+    (run_blocks m Xf g t = IntRet jr te ==>
+     cl_overlap_at (\stk. stk <> []) Xf g ro PG t)
+End
+
+(* 6, apartness *)
+Definition cl_apart_called_def:
+  cl_apart_called Xf g ro PG t m jr te <=>
+    (run_blocks m Xf g t = IntRet jr te ==>
+     cl_apart_at (\stk. stk <> []) Xf g ro PG t)
+End
+
+(* 7: dsites maps the caller's dynamic allocations, by generation, to their
+   sites. *)
+Definition cl_dyn_subrange_def:
+  cl_dyn_subrange (dsites : (num # num) |-> (num # num)) ro g PG <=>
+    !r key site i.
+      cl_protected ro g PG r /\ FLOOKUP dsites key = SOME site /\
+      cl_in_range r i /\ cl_in_range site i ==>
+      FST site <= FST r /\ FST r + SND r <= FST site + SND site
+End
+
+(* 8 *)
+Definition cl_no_carry_to_bytes_def:
+  cl_no_carry_to_bytes Xf g ro PG t m jr te <=>
+    !r. run_blocks m Xf g t = IntRet jr te /\ cl_protected ro g PG r /\
+        cl_overlap_own Xf g ro PG t m jr te /\
+        cl_overlap_called Xf g ro PG t m jr te /\
+        (!stk PG1 G fn inst s wo.
+           cl_point Xf g PG t stk PG1 G fn inst s /\
+           mem_write_ops inst = SOME wo ==>
+           op_prov G wo.iao_ofst <> SOME r) ==>
+        !i. cl_in_range r i ==>
+            read_byte i te.vs_memory = read_byte i t.vs_memory
+End
+
+(* 9, the stop: the premise readonly_site_support_call puts on the
+   return-buffer position, at every call of the returning run. *)
+Definition cl_ret_buf_apart_def:
+  cl_ret_buf_apart Xf g ro PG t m jr te <=>
+    (run_blocks m Xf g t = IntRet jr te ==>
+     !stk PG1 G fn inst s r nm ops k.
+       cl_point Xf g PG t stk PG1 G fn inst s /\ cl_protected ro g PG r /\
+       inst.inst_opcode = INVOKE /\ decode_invoke inst = SOME (nm,ops) /\
+       k < LENGTH ops /\
+       icf_invoke_layout Xf.ctx_functions inst = SOME (nm, SOME (SUC k)) ==>
+       op_prov G (EL k ops) <> SOME r)
+End
