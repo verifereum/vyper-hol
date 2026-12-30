@@ -101,16 +101,25 @@ val prefix_members = ``\ts i. !j. j <= i ==>
        ((^source_view) (EL j ts) ((^source_pos) (EL j ts) ((^head_sum) (TAKE j ts))))
    else (^good_view) (EL j ts) ((^head_sum) (TAKE j ts)))``;
 
-Theorem malformed_table_valid_child[local]:
-  (^valid_child)
+fun at_retaint tm = Term.subst
+  [``gas_origin_ptr_path F`` |-> ``gas_origin_ptr_path (retaint:bool)``] tm;
+
+Theorem malformed_table_valid_child_mode[local]:
+  (^(at_retaint valid_child))
 Proof
   BETA_TAC >> rpt gen_tac >> strip_tac >>
   qpat_x_assum `p = Var src` SUBST_ALL_TAC >>
   mp_tac (Q.INST [`source` |-> `src`,`output` |-> `x`,`p` |-> `q`,`d` |-> `a`]
-    abi_valid_allocated_joint) >>
+    abi_valid_allocated_joint_mode) >>
   (impl_tac >- (asm_rewrite_tac[] >> qexistsl_tac [`b`,`sz`] >> asm_rewrite_tac[])) >>
   disch_then (qx_choosel_then [`u`,`H`,`z`] strip_assume_tac) >>
   qexistsl_tac [`u`,`H`,`z`] >> asm_rewrite_tac[]
+QED
+
+Theorem malformed_table_valid_child[local]:
+  (^valid_child)
+Proof
+  ACCEPT_TAC (Q.INST [`retaint` |-> `F`] malformed_table_valid_child_mode)
 QED
 
 Theorem malformed_table_head_then_prefix_mode[local]:
@@ -282,9 +291,6 @@ val member_reject = ``\ts. !ty tv. MEM ty ts /\
   assignable_type env ty /\ (?av. has_type (vyper_to_abi_type env ty) av) /\
   type_memory_size tv < dimword (:256) /\ abi_size_bound sf ty < dimword (:256) ==>
   (^child_contract) ty``;
-
-fun at_retaint tm = Term.subst
-  [``gas_origin_ptr_path F`` |-> ``gas_origin_ptr_path (retaint:bool)``] tm;
 
 Theorem malformed_table_scan_for_prefix_mode[local]:
   (^source_table) ce env sf par b ts /\ L = LENGTH xs /\
@@ -667,6 +673,67 @@ Proof
 QED
 
 (* H6 supplies the immediate coherent children in constructor order. *)
+Theorem malformed_table_first_failure_joint_mode:
+  (^parent_inputs) par tv /\
+  ((?ts tvs. par = TupleT ts /\ tv = TupleTV tvs /\
+      LIST_REL (abi_decoder_coherent ce env sf) ts tvs /\
+      EVERY (\(t,v). (^(at_retaint reject_ih)) ce env sf t v) (ZIP (ts,tvs))) \/
+   (?nsid args tvs. par = StructT nsid /\ tv = StructTV (ZIP (MAP FST args,tvs)) /\
+      FLOOKUP env nsid = SOME (StructArgs args) /\
+      LIST_REL (abi_decoder_coherent ce (env \\ nsid) (sf \\ nsid_to_string nsid))
+        (MAP SND args) tvs /\
+      EVERY (\(t,v). (^(at_retaint reject_ih)) ce (env \\ nsid) (sf \\ nsid_to_string nsid) t v)
+        (ZIP (MAP SND args,tvs))) \/
+   (?t n etv. par = ArrayT t (Fixed n) /\ tv = ArrayTV etv (Fixed n) /\
+      (^(at_retaint reject_ih)) ce env sf t etv)) ==>
+  (^(at_retaint abort)) s G tn
+Proof
+  simp_tac bool_ss [] >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qpat_x_assum `(?ts tvs. par = TupleT ts /\ _) \/ _` strip_assume_tac
+  >- (qpat_x_assum `par = TupleT _` SUBST_ALL_TAC >>
+      `(^(at_retaint valid_child))` by (BETA_TAC >> MATCH_ACCEPT_TAC (BETA_RULE malformed_table_valid_child_mode)) >>
+      `(^(at_retaint member_reject)) ts` by
+        (mp_tac malformed_table_members_specialize_mode >> simp_tac bool_ss [] >>
+         (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> disch_then ACCEPT_TAC) >>
+      rule_assum_tac (SIMP_RULE bool_ss []) >>
+      mp_tac malformed_tuple_table_joint_mode >> simp_tac bool_ss [] >>
+      (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+      disch_then ACCEPT_TAC)
+  >- (qpat_x_assum `par = StructT _` SUBST_ALL_TAC >>
+      `((\env sf. (^(at_retaint valid_child))) (env \\ nsid) (sf \\ nsid_to_string nsid))` by
+        (BETA_TAC >> MATCH_ACCEPT_TAC (BETA_RULE malformed_table_valid_child_mode)) >>
+      `!args'. FLOOKUP env nsid = SOME (StructArgs args') ==>
+        (\env sf. (^(at_retaint member_reject)) (MAP SND args')) (env \\ nsid) (sf \\ nsid_to_string nsid)` by
+        (rpt strip_tac >> `args' = args` by gvs[optionTheory.SOME_11, type_args_11] >>
+         qpat_x_assum `args' = args` SUBST_ALL_TAC >>
+         mp_tac (Q.INST [`env` |-> `env \\ nsid`, `sf` |-> `sf \\ nsid_to_string nsid`,
+                          `ts` |-> `MAP SND (args:(string # type) list)`]
+                         malformed_table_members_specialize_mode) >>
+         simp_tac bool_ss [] >>
+         (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> disch_then ACCEPT_TAC) >>
+      rule_assum_tac (SIMP_RULE bool_ss []) >>
+      mp_tac malformed_struct_table_joint_mode >> simp_tac bool_ss [] >>
+      (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> disch_then ACCEPT_TAC) >>
+  qpat_x_assum `par = ArrayT _ (Fixed _)` SUBST_ALL_TAC >>
+  `(^(at_retaint valid_child))` by (BETA_TAC >> MATCH_ACCEPT_TAC (BETA_RULE malformed_table_valid_child_mode)) >>
+  `abi_decoder_coherent ce env sf t etv` by
+    fs[abi_decoder_coherent_array_iff] >>
+  `(^(at_retaint member_reject)) (REPLICATE n t)` by
+    (mp_tac (Q.INST [`ts` |-> `REPLICATE n t`, `tvs` |-> `REPLICATE n etv`]
+                     malformed_table_members_specialize_mode) >>
+     simp_tac bool_ss [] >>
+     (impl_tac >-
+       (conj_tac >- simp[LIST_REL_REPLICATE_same] >>
+        conj_tac >-
+          (simp_tac bool_ss [vyperMiscTheory.ZIP_REPLICATE, EVERY_REPLICATE] >>
+           disj2_tac >> CONV_TAC pairLib.GEN_BETA_CONV >> first_assum ACCEPT_TAC) >>
+        rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+     disch_then ACCEPT_TAC) >>
+  rule_assum_tac (SIMP_RULE bool_ss []) >>
+  mp_tac malformed_fixed_table_joint_mode >> simp_tac bool_ss [] >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> disch_then ACCEPT_TAC
+QED
+
 Theorem malformed_table_first_failure_joint:
   (^parent_inputs) par tv /\
   ((?ts tvs. par = TupleT ts /\ tv = TupleTV tvs /\
@@ -682,48 +749,5 @@ Theorem malformed_table_first_failure_joint:
       (^reject_ih) ce env sf t etv)) ==>
   (^abort) s G tn
 Proof
-  simp_tac bool_ss [] >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  qpat_x_assum `(?ts tvs. par = TupleT ts /\ _) \/ _` strip_assume_tac
-  >- (qpat_x_assum `par = TupleT _` SUBST_ALL_TAC >>
-      `(^valid_child)` by (BETA_TAC >> MATCH_ACCEPT_TAC (BETA_RULE malformed_table_valid_child)) >>
-      `(^member_reject) ts` by
-        (mp_tac malformed_table_members_specialize >> simp_tac bool_ss [] >>
-         (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> disch_then ACCEPT_TAC) >>
-      rule_assum_tac (SIMP_RULE bool_ss []) >>
-      mp_tac malformed_tuple_table_joint >> simp_tac bool_ss [] >>
-      (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-      disch_then ACCEPT_TAC)
-  >- (qpat_x_assum `par = StructT _` SUBST_ALL_TAC >>
-      `((\env sf. (^valid_child)) (env \\ nsid) (sf \\ nsid_to_string nsid))` by
-        (BETA_TAC >> MATCH_ACCEPT_TAC (BETA_RULE malformed_table_valid_child)) >>
-      `!args'. FLOOKUP env nsid = SOME (StructArgs args') ==>
-        (\env sf. (^member_reject) (MAP SND args')) (env \\ nsid) (sf \\ nsid_to_string nsid)` by
-        (rpt strip_tac >> `args' = args` by gvs[optionTheory.SOME_11, type_args_11] >>
-         qpat_x_assum `args' = args` SUBST_ALL_TAC >>
-         mp_tac (Q.INST [`env` |-> `env \\ nsid`, `sf` |-> `sf \\ nsid_to_string nsid`,
-                          `ts` |-> `MAP SND (args:(string # type) list)`]
-                         malformed_table_members_specialize) >>
-         simp_tac bool_ss [] >>
-         (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> disch_then ACCEPT_TAC) >>
-      rule_assum_tac (SIMP_RULE bool_ss []) >>
-      mp_tac malformed_struct_table_joint >> simp_tac bool_ss [] >>
-      (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> disch_then ACCEPT_TAC) >>
-  qpat_x_assum `par = ArrayT _ (Fixed _)` SUBST_ALL_TAC >>
-  `(^valid_child)` by (BETA_TAC >> MATCH_ACCEPT_TAC (BETA_RULE malformed_table_valid_child)) >>
-  `abi_decoder_coherent ce env sf t etv` by
-    fs[abi_decoder_coherent_array_iff] >>
-  `(^member_reject) (REPLICATE n t)` by
-    (mp_tac (Q.INST [`ts` |-> `REPLICATE n t`, `tvs` |-> `REPLICATE n etv`]
-                     malformed_table_members_specialize) >>
-     simp_tac bool_ss [] >>
-     (impl_tac >-
-       (conj_tac >- simp[LIST_REL_REPLICATE_same] >>
-        conj_tac >-
-          (simp_tac bool_ss [vyperMiscTheory.ZIP_REPLICATE, EVERY_REPLICATE] >>
-           disj2_tac >> CONV_TAC pairLib.GEN_BETA_CONV >> first_assum ACCEPT_TAC) >>
-        rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-     disch_then ACCEPT_TAC) >>
-  rule_assum_tac (SIMP_RULE bool_ss []) >>
-  mp_tac malformed_fixed_table_joint >> simp_tac bool_ss [] >>
-  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> disch_then ACCEPT_TAC
+  ACCEPT_TAC (Q.INST [`retaint` |-> `F`] malformed_table_first_failure_joint_mode)
 QED
