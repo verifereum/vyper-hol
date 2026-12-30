@@ -81,6 +81,26 @@ Proof
   cheat
 QED
 
+(* At SimplifyCFG's output a position marked readonly is outside the lowered
+   write set.  The set is the lowered_w quotation of o2WalkFirstPathScratch. *)
+Theorem o2_scfg_readonly_outside_lowered_w:
+  !deploy mods exps rp runtime_bc unit layouts addr art u1 s1.
+    (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
+     else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit /\
+    check_contract deploy layouts addr mods = SOME art /\ unit_wf unit /\
+    exports_ok layouts addr mods exps /\
+    run_pipeline_stage rp (PS_MapFunctions [CFP_Simple VP_SimplifyCFG])
+      unit (init_ir_supply unit) = SOME (u1,s1) ==>
+    !nm k. rma_is_readonly (readonly_mem_analyze u1.cu_context) nm k ==>
+           k NOTIN
+             (\nm. set (ctx_write_params_with (ctx_ptr_param_list unit.cu_context)
+                         (functionInlinerContract$reachable_ctx unit.cu_context
+                            with ctx_functions updated_by MAP reachable_fn) nm) INTER
+                   (\nm. set (ctx_ptr_param_list unit.cu_context nm)) nm) nm
+Proof
+  cheat
+QED
+
 (* The forwarding pair: a position marked readonly stays marked. *)
 Theorem m2v_forwarding_stage_readonly:
   !rp u sp u' sp'.
