@@ -9,6 +9,9 @@ Ancestors
   readonlyProvenanceSupport readonlyMemoryArgsDefs invokeCopyFwdCommonDefs
   ptrDiscipline codegenRel o1PassLift
   venomExecSemantics venomWf venomInst venomState finite_map list
+  o2FmpLoweringHandoffDefs o2DynRootsDefs o2MiddleStretchDefs
+  o2PassContract o1PassContract fmpStageRel gasEventPadding gasCount
+  gasEvents passSimulationDefs option ptrStaticDiscipline
 
 (* ===== The reach relation from a general start ===== *)
 
@@ -277,3 +280,208 @@ Theorem cl_finished_callee_no_write:
 Proof
   cheat
 QED
+
+(* ===== Second header: the crossing to the output form of position 37 =====
+
+   form 37 g is the function as the hand-off takes it, form 38 g as the
+   hand-off leaves it; X = all_at C form 37 and X' = stretch_ctx C form 38 g
+   are the hand-off's own two contexts.  s and t are the paired entry states.
+   PG is the record list the hand-off's entry relation names, PG0 the chosen
+   list of form 37 g, PG' the chosen list of form 38 g.  psites maps an
+   allocation id to the placed static site of the function. *)
+
+(* Copied by script from the start-reach scratch theory (local commit
+   6acda2e2a3). *)
+Inductive frame_reachable_while_from:
+[~entry:]
+  (!Q fn0 stk0 PG0 G0 tn0 vs0 ctx lbl inst s1.
+     fn_entry_label fn0 = SOME lbl /\
+     enters_block fn0
+       (vs0 with <| vs_prev_bb := NONE; vs_current_bb := lbl;
+                    vs_inst_idx := 0 |>) s1 /\
+     active_inst fn0 inst s1 ==>
+     frame_reachable_while_from retaint Q fn0 stk0 PG0 G0 tn0 vs0 ctx stk0 PG0 G0 tn0 fn0 inst s1)
+[~next:]
+  (!Q fn0 stk0 PG0 G0 tn0 vs0 ctx stk PG G tn fn inst inst' s s' fuel.
+     frame_reachable_while_from retaint Q fn0 stk0 PG0 G0 tn0 vs0 ctx stk PG G tn fn inst s /\
+     active_inst fn inst s /\ Q G tn fn inst s /\
+     ~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\
+     step_inst fuel ctx inst s = OK s' /\
+     active_inst fn inst' (s' with vs_inst_idx := SUC s.vs_inst_idx) ==>
+     frame_reachable_while_from retaint Q fn0 stk0 PG0 G0 tn0 vs0 ctx stk PG (step_prov PG G inst s')
+       (mode_step_taint retaint inst s s' tn) fn inst'
+       (s' with vs_inst_idx := SUC s.vs_inst_idx))
+[~block:]
+  (!Q fn0 stk0 PG0 G0 tn0 vs0 ctx stk PG G tn fn inst inst' s s' s1 fuel.
+     frame_reachable_while_from retaint Q fn0 stk0 PG0 G0 tn0 vs0 ctx stk PG G tn fn inst s /\
+     active_inst fn inst s /\ Q G tn fn inst s /\
+     is_terminator inst.inst_opcode /\ step_inst fuel ctx inst s = OK s' /\
+     ~s'.vs_halted /\ enters_block fn s' s1 /\ active_inst fn inst' s1 ==>
+     frame_reachable_while_from retaint Q fn0 stk0 PG0 G0 tn0 vs0 ctx stk PG (entry_prov fn s' G)
+       (entry_taint_vars fn s' tn) fn inst' s1)
+[~call:]
+  (!Q fn0 stk0 PG0 G0 tn0 vs0 ctx stk PG G tn caller inv s nm ops callee args cs s1 inst.
+     frame_reachable_while_from retaint Q fn0 stk0 PG0 G0 tn0 vs0 ctx stk PG G tn caller inv s /\
+     active_inst caller inv s /\ Q G tn caller inv s /\
+     inv.inst_opcode = INVOKE /\ decode_invoke inv = SOME (nm, ops) /\
+     lookup_function nm ctx.ctx_functions = SOME callee /\
+     eval_operands ops s = SOME args /\ setup_callee callee args s = SOME cs /\
+     enters_block callee cs s1 /\ active_inst callee inst s1 ==>
+     frame_reachable_while_from retaint Q fn0 stk0 PG0 G0 tn0 vs0 ctx
+       (<| cf_fn := caller; cf_inst := inv; cf_state := s;
+           cf_params := PG; cf_prov := G; cf_tvar := tn.t_var |> :: stk)
+       (MAP (op_prov G) ops) FEMPTY (callee_entry_taint retaint G tn callee inv) callee inst s1)
+[~ret:]
+  (!Q fn0 stk0 PG0 G0 tn0 vs0 ctx f stk PG G tn fn rinst s ret s_end s' inst' fuel.
+     frame_reachable_while_from retaint Q fn0 stk0 PG0 G0 tn0 vs0 ctx (f::stk) PG G tn fn rinst s /\
+     active_inst fn rinst s /\ Q G tn fn rinst s /\
+     step_inst fuel ctx rinst s = IntRet ret s_end /\
+     bind_outputs f.cf_inst.inst_outputs ret.iret_values
+       (adopt_return_fmp ret (merge_callee_state f.cf_state s_end)) =
+       SOME s' /\
+     active_inst f.cf_fn inst'
+       (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx) ==>
+     frame_reachable_while_from retaint Q fn0 stk0 PG0 G0 tn0 vs0 ctx stk f.cf_params
+       (DRESTRICT f.cf_prov (COMPL (set f.cf_inst.inst_outputs)))
+       (tn with t_var := DRESTRICT f.cf_tvar (COMPL (set f.cf_inst.inst_outputs)))
+       f.cf_fn inst' (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx))
+End
+
+(* (a) the pointer line of ptr_discipline_of, from the function's own entry *)
+Definition cr_src_ptr_ok_def:
+  cr_src_ptr_ok C form g PG0 tn eom s <=>
+    !stk PG1 G tn1 fn inst u.
+      frame_reachable_while_from F (\G tn fn inst s. ~decode_stop G tn fn s)
+        (form 37 g) [] PG0 FEMPTY tn s (all_at C form 37)
+        stk PG1 G tn1 fn inst u ==>
+      ptr_state_ok eom G tn1 fn inst u \/ decode_stop G tn1 fn u
+End
+
+(* (a) its allocation lines, from the function's own entry *)
+Definition cr_src_allocas_def:
+  cr_src_allocas C form g PG0 tn eom s <=>
+    eom <= s.vs_alloca_next /\
+    !stk PG1 G tn1 fn inst u.
+      frame_reachable_while_from F (\G tn fn inst s. ~decode_stop G tn fn s)
+        (form 37 g) [] PG0 FEMPTY tn s (all_at C form 37)
+        stk PG1 G tn1 fn inst u ==>
+      allocas_from eom u /\
+      (ctx_has_dalloca (all_at C form 37) ==> allocas_below_fmp u)
+End
+
+(* (b) the five antecedents of fmp_handoff_dyn_sep_def *)
+Definition cr_handoff_step_def:
+  cr_handoff_step rpolicy C form g <=>
+    MEM g (ctx_fn_names C) /\
+    lookup_function (form 37 g).fn_name (all_at C form 37).ctx_functions =
+      SOME (form 37 g) /\
+    lookup_function (form 37 g).fn_name
+      (stretch_ctx C form 38 g).ctx_functions = SOME (form 38 g) /\
+    ?observed sp out.
+      fn_pass_step rpolicy (CFP_Simple VP_FmpLowering)
+        observed sp (form 37 g) out /\
+      out.fpo_function = form 38 g /\
+      fmp_lowering_view (stretch_ctx C form 38 g) (form 37 g) observed
+End
+
+Definition cr_handoff_callees_def:
+  cr_handoff_callees Del C form g vs' fmp eom <=>
+    fmp_stretch_callees Del (all_at C form 37) (stretch_ctx C form 38 g)
+      vs' fmp eom (form 37 g)
+End
+
+Definition cr_handoff_root_def:
+  cr_handoff_root D C form g vs' fmp eom gs0 <=>
+    fmp_stretch_root D (all_at C form 37) (stretch_ctx C form 38 g)
+      vs' fmp eom gs0
+End
+
+Definition cr_handoff_entry_def:
+  cr_handoff_entry D C form g vs' fmp eom gs0 sm lo stk PG G tn p fl ei s t <=>
+    fmp_stretch_entry D (all_at C form 37) (fmp_src_root vs' fmp gs0)
+      vs' fmp eom sm lo stk PG G tn p fl (form 37 g) (form 38 g) ei s t
+End
+
+Definition cr_handoff_gas_def:
+  cr_handoff_gas Del C form g s t <=>
+    !fuel. gas_event_pad (\e. FST e <> (form 37 g).fn_name /\ Del e)
+             (gas_events_blocks fuel (all_at C form 37) (form 37 g) s)
+             s.vs_gas_readings t.vs_gas_readings
+End
+
+(* (c) a BUMP's first output has a record of the second form *)
+Definition cr_bump_record_def:
+  cr_bump_record g' <=>
+    !inst s R ptr rest site.
+      MEM inst (fn_insts g') /\ inst.inst_opcode = BUMP /\
+      inst.inst_outputs = ptr::rest /\ ~MEM ptr rest /\
+      dyn_alloc_site inst s = SOME site ==>
+      ?k. FLOOKUP (gen_step inst s R).re_vars ptr = SOME k /\
+          FLOOKUP (gen_step inst s R).re_sites k = SOME site
+End
+
+(* (c) an access through it stays inside that allocation *)
+Definition cr_bump_inside_def:
+  cr_bump_inside X' g' t <=> dyn_sep_guard X' g' t
+End
+
+(* (d) *)
+Definition cr_static_apart_def:
+  cr_static_apart (psites : num |-> (num # num)) ro g' PG' <=>
+    !aid site r i.
+      FLOOKUP psites aid = SOME site /\ cl_protected ro g' PG' r /\
+      cl_in_range site i ==>
+      ~cl_in_range r i
+End
+
+(* (e) the chosen list of form 37 g extends the entry relation's list *)
+Definition cr_entry_ext_def:
+  cr_entry_ext PG (PG0 : (num # num) option list) <=>
+    !k r. k < LENGTH PG /\ EL k PG = SOME r ==>
+          k < LENGTH PG0 /\ EL k PG0 = SOME r
+End
+
+(* (e) the chosen list of form 38 g is its image under the site map *)
+Definition cr_entry_tie_def:
+  cr_entry_tie sm PG0 PG' <=>
+    LENGTH PG' = LENGTH PG0 /\
+    !k. k < LENGTH PG0 ==>
+        EL k PG' =
+        OPTION_MAP
+          (\r. case FLOOKUP sm r of
+                 NONE => r
+               | SOME (c,id) => (c, SND r))
+          (EL k PG0)
+End
+
+(* The hidden-position line split by frame; at P = K T it is
+   cl_hidden_pos_apart's body. *)
+Definition cl_hidden_pos_at_def:
+  cl_hidden_pos_at P Xf g ro PG t <=>
+    !stk PG1 G fn inst s r nm ops k.
+      cl_point Xf g PG t stk PG1 G fn inst s /\ P stk /\
+      cl_protected ro g PG r /\
+      inst.inst_opcode = INVOKE /\ decode_invoke inst = SOME (nm,ops) /\
+      k < LENGTH ops /\
+      icf_invoke_layout Xf.ctx_functions inst = SOME (nm, SOME (SUC k)) ==>
+      op_prov G (EL k ops) <> SOME r
+End
+
+(* (f), beside cl_overlap_called and cl_apart_called *)
+Definition cr_hidden_called_def:
+  cr_hidden_called X' g' ro PG' t m jr te <=>
+    (run_blocks m X' g' t = IntRet jr te ==>
+     cl_hidden_pos_at (\stk. stk <> []) X' g' ro PG' t)
+End
+
+(* STOP: outside (a) to (f), no supplier.  In the function's own frame, a
+   write through an operand with no record, below the end of the fixed
+   region, lies in a placed static site of the function. *)
+Definition cr_unrecorded_write_placed_def:
+  cr_unrecorded_write_placed psites eom X' g' PG' t m jr te <=>
+    (run_blocks m X' g' t = IntRet jr te ==>
+     !PG1 G fn inst s op i.
+       cl_point X' g' PG' t [] PG1 G fn inst s /\ op_prov G op = NONE /\
+       cl_writes inst s op i /\ i < eom ==>
+       ?aid site. FLOOKUP psites aid = SOME site /\ cl_in_range site i)
+End
