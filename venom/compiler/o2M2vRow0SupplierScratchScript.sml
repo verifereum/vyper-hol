@@ -18,7 +18,9 @@ Theorem m2v_pin_walk_input_row:
        PS_InlineFunctions threshold; PS_DiscardAnalyses]
       unit (init_ir_supply unit) = SOME (pre,supply) /\
     pre.cu_context.ctx_entry = SOME entry /\
-    reachable_fcg_acyclic pre.cu_context (fcg_analyze pre.cu_context) ==>
+    reachable_fcg_acyclic pre.cu_context (fcg_analyze pre.cu_context) /\
+    m2v_store_line_pre_walk
+      (prune_unit_fcg_unreachable pre (fcg_analyze pre.cu_context)).cu_context ==>
     EVERY (m2v_fn_row_no_djmp 0)
       (prune_unit_fcg_unreachable pre
         (fcg_analyze pre.cu_context)).cu_context.ctx_functions
