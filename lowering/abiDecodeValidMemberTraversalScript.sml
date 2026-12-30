@@ -231,7 +231,7 @@ Proof
   ACCEPT_TAC (Q.INST [`retaint` |-> `F`] allocated_member_add_origin_mode)
 QED
 
-Theorem allocated_dynamic_source_origin[local]:
+Theorem allocated_dynamic_source_origin_mode[local]:
   compile_getelemptr_abi (Var source) T ao MLOAD (Lit 0w) (Var hi) sa = (out,sb) /\
   run_inst_seq (emitted_insts sa sb) s = OK t /\
   fn_has_code sa sb func /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ~s.vs_halted /\
@@ -242,7 +242,7 @@ Theorem allocated_dynamic_source_origin[local]:
   p+ao+32 <= L /\ B+L < dimword (:256) /\ B+p+ao+32 <= s.vs_alloca_next ==>
   ?x H u. out = Var x /\ FLOOKUP H x = FLOOKUP G source /\ op_taint u out = {} /\
     sa.cs_next_var <= sb.cs_next_var /\ abi_decoder_operand_live sb.cs_next_var out /\
-    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),H,u)) /\
     t = s with vs_vars := t.vs_vars /\ allocas_from lo t /\
     u.t_mem = tn.t_mem /\ u.t_stor = tn.t_stor /\ u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
@@ -262,13 +262,34 @@ Proof
    ao+32 <= w2n (n2w (B+L) : bytes32) - w2n (n2w (B+p) : bytes32) /\
    w2n (n2w (B+p) : bytes32)+ao+32 <= s.vs_alloca_next` by
     (simp[] >> decide_tac) >>
-  drule_all abi_decode_getelemptr_success_origin >>
-  disch_then (qspec_then `PG` (qx_choosel_then [`x`,`H`,`u`] strip_assume_tac)) >>
+  drule_all abi_decode_getelemptr_success_origin_mode >>
+  disch_then (qspecl_then [`retaint`,`PG`] (qx_choosel_then [`x`,`H`,`u`] strip_assume_tac)) >>
   `FLOOKUP H x = SOME (ib,isz)` by
     (qpat_x_assum `op_prov H out = _` mp_tac >> simp[op_prov_def]) >>
   qexistsl_tac [`x`,`H`,`u`] >> simp[] >>
   drule abi_decoder_member_pointer_counters >>
   simp[abi_decoder_operand_live_def, abi_decoder_older_vars_def, GSYM not_fresh_at_def]
+QED
+
+Theorem allocated_dynamic_source_origin[local]:
+  compile_getelemptr_abi (Var source) T ao MLOAD (Lit 0w) (Var hi) sa = (out,sb) /\
+  run_inst_seq (emitted_insts sa sb) s = OK t /\
+  fn_has_code sa sb func /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ~s.vs_halted /\
+  s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
+  allocas_from lo s /\ abi_decode_ptr_window G tn s source (n2w (B+p)) (L-p) /\
+  abi_decode_end_operand G tn (Var source) (Var hi) /\ lookup_var hi s = SOME (n2w (B+L)) /\
+  not_fresh_at sa source /\ not_fresh_at sa hi /\
+  p+ao+32 <= L /\ B+L < dimword (:256) /\ B+p+ao+32 <= s.vs_alloca_next ==>
+  ?x H u. out = Var x /\ FLOOKUP H x = FLOOKUP G source /\ op_taint u out = {} /\
+    sa.cs_next_var <= sb.cs_next_var /\ abi_decoder_operand_live sb.cs_next_var out /\
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+      (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),H,u)) /\
+    t = s with vs_vars := t.vs_vars /\ allocas_from lo t /\
+    u.t_mem = tn.t_mem /\ u.t_stor = tn.t_stor /\ u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
+    (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s /\
+      FLOOKUP H x = FLOOKUP G x /\ op_taint u (Var x) = op_taint tn (Var x))
+Proof
+  ACCEPT_TAC (Q.INST [`retaint` |-> `F`] allocated_dynamic_source_origin_mode)
 QED
 
 Theorem allocated_member_source_origin:
