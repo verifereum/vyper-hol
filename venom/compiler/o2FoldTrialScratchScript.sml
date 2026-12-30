@@ -239,7 +239,7 @@ End
 (* The return case.  The readings line is the entry clause's own count line at
    the returning level run. *)
 Theorem fold_chain_ret:
-  fold_chain_inv del form R D X vr eom lo0 W sm ps fl fmp0 PG stk pfx G g ri s
+  fold_chain_inv del form R D X vr eom lo0 Wg sm ps fl fmp0 PG stk pfx G g ri s
                  rs0 rt0 es n rows /\
   ri.inst_opcode = RET /\ step_inst k X ri s = IntRet ir se /\
   DROP n rs0 = DROP (LENGTH (FILTER (\e. ~del e) es)) rt0 ==>
@@ -268,7 +268,7 @@ QED
    the last three hypotheses: no field of the invariant gives them, and no
    printed text ties a level site to its placed position. *)
 Theorem fold_chain_call_entry:
-  fold_chain_inv del form R D X vr eom lo0 W sm ps fl
+  fold_chain_inv del form R D X vr eom lo0 Wg sm ps fl
                  (w2n vs'.vs_initial_fmp) PG stk pfx G g ei s
                  rs0 rt0 es n rows /\
   ei.inst_opcode = INVOKE /\ decode_invoke ei = SOME (nm,ops) /\
