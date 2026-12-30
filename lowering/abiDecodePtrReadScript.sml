@@ -196,7 +196,7 @@ Proof
   ACCEPT_TAC (Q.INST [`retaint` |-> `F`] abi_decode_ptr_address_mode)
 QED
 
-Theorem abi_decode_ptr_relative_load:
+Theorem abi_decode_ptr_relative_load_mode:
   compile_abi_dec_addr (Var src) pos sa = (addr,sb) /\
   emit_op MLOAD [addr] sb = (v,sc) /\
   fn_has_code sa sc func /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
@@ -206,8 +206,8 @@ Theorem abi_decode_ptr_relative_load:
   eval_operand pos s = SOME (n2w p) /\ op_taint tn pos = {} /\
   p+32 <= h /\ w2n b+h < dimword(:256) ==>
   ?out t G' tn'. v = Var out /\ not_fresh_at sc out /\
-    gas_path_ptr F D 0 ctx func PG G tn s 0 G' tn' (OK t) /\
-    inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa sc) s G' tn' /\
+    gas_path_ptr retaint D 0 ctx func PG G tn s 0 G' tn' (OK t) /\
+    inst_seq_ptr retaint D 0 ctx func PG G tn (emitted_insts sa sc) s G' tn' /\
     run_inst_seq (emitted_insts sa sc) s =
       OK (t with vs_inst_idx := s.vs_inst_idx) /\
     lookup_var out t = SOME (mload (w2n b+p) s) /\
@@ -236,10 +236,10 @@ Proof
     metis_tac[emit_op_extends_next_var] >>
   drule_all fn_has_code_split >> strip_tac >>
   `p <= h` by decide_tac >>
-  drule_all (abi_decode_ptr_address |> Q.INST [`D` |-> `D`, `PG` |-> `PG`]) >>
-  disch_then (qspecl_then [`PG`, `D`] strip_assume_tac) >>
+  drule_all (abi_decode_ptr_address_mode |> Q.INST [`D` |-> `D`, `PG` |-> `PG`]) >>
+  disch_then (qspecl_then [`retaint`, `PG`, `D`] strip_assume_tac) >>
   rename1 `addr = Var ap` >>
-  qmatch_asmsub_abbrev_tac `gas_path_ptr F D 0 ctx func PG G tn s 0 H tm (OK u)` >>
+  qmatch_asmsub_abbrev_tac `gas_path_ptr retaint D 0 ctx func PG G tn s 0 H tm (OK u)` >>
   `lookup_var ap u = SOME (b+n2w p) /\ ptr_covers H tm ap u 32 /\
    (!i. w2n (b+n2w p) <= i /\ i < w2n (b+n2w p)+32 ==> i NOTIN tm.t_mem)` by
     gvs[abi_decode_ptr_window_def, ptr_covers_def] >>
@@ -256,15 +256,21 @@ Proof
   `!out. step_inst_base (mk_inst sb.cs_next_id MLOAD [Var ap] [out]) u =
     OK (update_var out (mload (w2n (b+n2w p)) u) u)` by
     simp[step_inst_base_def, mk_inst_def, exec_read1_def, eval_operand_def] >>
-  drule_all (emit_op_zero_path_ptr |> Q.INST [`opc` |-> `MLOAD`]
+  drule_all (emit_op_zero_path_ptr_mode |> Q.INST [`opc` |-> `MLOAD`]
     |> SRULE [is_terminator_def]) >>
-  disch_then (qspec_then `PG` strip_assume_tac) >>
-  qmatch_asmsub_abbrev_tac `gas_path_ptr F D 0 ctx func PG H tm u 0 Hf tmf (OK tf)` >>
+  disch_then (qspecl_then [`retaint`, `PG`] strip_assume_tac) >>
+  `mode_step_taint retaint (mk_inst sb.cs_next_id MLOAD [Var ap] [out]) u
+    (update_var out (mload (w2n (b+n2w p)) u) u) tm =
+   step_taint (mk_inst sb.cs_next_id MLOAD [Var ap] [out]) u
+    (update_var out (mload (w2n (b+n2w p)) u) u) tm` by
+    simp[mode_step_taint_non_alloca, mk_inst_def] >>
+  pop_assum (fn th => RULE_ASSUM_TAC (PURE_REWRITE_RULE [th])) >>
+  qmatch_asmsub_abbrev_tac `gas_path_ptr retaint D 0 ctx func PG H tm u 0 Hf tmf (OK tf)` >>
   suspend "load_finish"
 QED
 
-Resume abi_decode_ptr_relative_load[load_finish]:
-  `gas_path_ptr F D 0 ctx func PG G tn s 0 Hf tmf (OK tf)` by
+Resume abi_decode_ptr_relative_load_mode[load_finish]:
+  `gas_path_ptr retaint D 0 ctx func PG G tn s 0 Hf tmf (OK tf)` by
     (drule_all gas_path_ptr_then >> simp[]) >>
   drule_all (emit_op_raw_checked_ptr |> Q.INST [`opc` |-> `MLOAD`]
     |> SRULE [is_terminator_def]) >>
@@ -281,7 +287,7 @@ Resume abi_decode_ptr_relative_load[load_finish]:
   suspend "load_compose"
 QED
 
-Resume abi_decode_ptr_relative_load[load_compose]:
+Resume abi_decode_ptr_relative_load_mode[load_compose]:
   qpat_assum `emit_op ADD _ _ = _`
     (mp_then Any strip_assume_tac emitted_insts_emit_op) >>
   `EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts sa sb) /\
@@ -289,12 +295,22 @@ Resume abi_decode_ptr_relative_load[load_compose]:
     simp[mk_inst_def, is_terminator_def] >>
   `sb.cs_current_insts = sa.cs_current_insts ++ emitted_insts sa sb /\
    sc.cs_current_insts = sb.cs_current_insts ++ emitted_insts sb sc` by simp[] >>
+  `EVERY (\i. i.inst_opcode <> ALLOCA) (emitted_insts sa sb)` by
+    simp[mk_inst_def] >>
+  `inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa sb) s H tm` by
+    (mp_tac (Q.SPECL [`emitted_insts sa sb`, `s`, `G`, `tn`, `H`, `tm`]
+       (Q.INST [`retaint` |-> `retaint`, `D` |-> `D`, `lo` |-> `0`,
+                `ctx` |-> `ctx`, `fn` |-> `func`, `PG` |-> `PG`]
+          inst_seq_ptr_non_alloca)) >> asm_rewrite_tac[]) >>
   drule_all emitted_insts_join_normalized_ptr >> strip_tac >>
+  `emitted_insts sa sc = emitted_insts sa sb ++ emitted_insts sb sc` by gvs[] >>
+  `inst_seq_ptr retaint D 0 ctx func PG G tn (emitted_insts sa sc) s Hf tmf` by
+    simp[inst_seq_ptr_non_alloca, mk_inst_def] >>
   qexistsl_tac [`tf`, `Hf`, `tmf`] >> asm_rewrite_tac[] >>
   suspend "load_fields"
 QED
 
-Resume abi_decode_ptr_relative_load[load_fields]:
+Resume abi_decode_ptr_relative_load_mode[load_fields]:
   `w2n (b+n2w p) = w2n b+p` by
     (irule w2n_add_n2w_lt >> decide_tac) >>
   `state_frame tf = state_frame (s with vs_inst_idx := tf.vs_inst_idx)` by
@@ -339,7 +355,7 @@ Resume abi_decode_ptr_relative_load[load_fields]:
   simp_tac (srw_ss()) [lookup_var_def, op_taint_def]
 QED
 
-Resume abi_decode_ptr_relative_load[load_fresh]:
+Resume abi_decode_ptr_relative_load_mode[load_fresh]:
   strip_tac >>
   `lookup_var src s = SOME b` by fs[abi_decode_ptr_window_def] >>
   `ap = STRING #"%" (toString sa.cs_next_var) /\
@@ -358,7 +374,41 @@ Resume abi_decode_ptr_relative_load[load_fresh]:
   fs[Abbr `tf`, fresh_vars_wrt_def]
 QED
 
-Finalise abi_decode_ptr_relative_load
+Finalise abi_decode_ptr_relative_load_mode
+
+Theorem abi_decode_ptr_relative_load:
+  compile_abi_dec_addr (Var src) pos sa = (addr,sb) /\
+  emit_op MLOAD [addr] sb = (v,sc) /\
+  fn_has_code sa sc func /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
+  s.vs_inst_idx = LENGTH sa.cs_current_insts /\
+  abi_decode_ptr_window G tn s src b h /\
+  eval_operand pos s = SOME (n2w p) /\ op_taint tn pos = {} /\
+  p+32 <= h /\ w2n b+h < dimword(:256) ==>
+  ?out t G' tn'. v = Var out /\ not_fresh_at sc out /\
+    gas_path_ptr F D 0 ctx func PG G tn s 0 G' tn' (OK t) /\
+    inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa sc) s G' tn' /\
+    run_inst_seq (emitted_insts sa sc) s =
+      OK (t with vs_inst_idx := s.vs_inst_idx) /\
+    lookup_var out t = SOME (mload (w2n b+p) s) /\
+    op_prov G' v = NONE /\ op_taint tn' v = {} /\
+    ~t.vs_halted /\ t.vs_current_bb = sc.cs_current_bb /\
+    t.vs_inst_idx = LENGTH sc.cs_current_insts /\
+    t.vs_memory = s.vs_memory /\ t.vs_allocas = s.vs_allocas /\
+    t.vs_accounts = s.vs_accounts /\ t.vs_transient = s.vs_transient /\
+    t.vs_call_ctx = s.vs_call_ctx /\
+    state_frame t = state_frame (s with vs_inst_idx := t.vs_inst_idx) /\
+    tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
+    tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
+    (fresh_vars_wrt sa s ==> fresh_vars_wrt sc t) /\
+    (?ap. addr = Var ap /\ not_fresh_at sc ap /\
+      abi_decode_ptr_window G' tn' t ap (b+n2w p) (h-p)) /\
+    (!x. not_fresh_at sa x ==>
+      lookup_var x t = lookup_var x s /\ FLOOKUP G' x = FLOOKUP G x /\
+      op_taint tn' (Var x) = op_taint tn (Var x))
+Proof
+  ACCEPT_TAC (Q.INST [`retaint` |-> `F`] abi_decode_ptr_relative_load_mode)
+QED
 
 Theorem abi_decode_pointer_add_origin_mode:
   emit_op ADD [Var src;bound] sa = (hi,sb) /\
