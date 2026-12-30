@@ -568,10 +568,13 @@ val reject_ih = ``\ce env sf ty tv. !H0 output b_op hi st en func ctx cenv cx es
     ((^short_anchor) (type_to_abi_dec_info sf ce ty) b s) ==>
   (^abort) s G tn``;
 
-Theorem malformed_table_members_specialize[local]:
+fun at_retaint tm = Term.subst
+  [``gas_origin_ptr_path F`` |-> ``gas_origin_ptr_path (retaint:bool)``] tm;
+
+Theorem malformed_table_members_specialize_mode[local]:
   LIST_REL (abi_decoder_coherent ce env sf) ts tvs /\
-  EVERY (\(t,tv). (^reject_ih) ce env sf t tv) (ZIP (ts,tvs)) /\
-  fn_inst_ids_distinct func ==> (^member_reject) ts
+  EVERY (\(t,tv). (^(at_retaint reject_ih)) ce env sf t tv) (ZIP (ts,tvs)) /\
+  fn_inst_ids_distinct func ==> (^(at_retaint member_reject)) ts
 Proof
   simp_tac bool_ss [] >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
@@ -589,6 +592,14 @@ Proof
   asm_simp_tac (srw_ss()) [] >> disch_then (mk_asm "reject") >>
   rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   asm "reject" drule_all >> simp[]
+QED
+
+Theorem malformed_table_members_specialize[local]:
+  LIST_REL (abi_decoder_coherent ce env sf) ts tvs /\
+  EVERY (\(t,tv). (^reject_ih) ce env sf t tv) (ZIP (ts,tvs)) /\
+  fn_inst_ids_distinct func ==> (^member_reject) ts
+Proof
+  ACCEPT_TAC (REWRITE_RULE [] (Q.INST [`retaint` |-> `F`] malformed_table_members_specialize_mode))
 QED
 
 (* H6 supplies the immediate coherent children in constructor order. *)
