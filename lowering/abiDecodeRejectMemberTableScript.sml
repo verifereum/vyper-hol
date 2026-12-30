@@ -432,9 +432,9 @@ val parent_inputs = ``\par tv.
   (^malformed_view) par ((^source_view) par b) /\
   (^ghosts) b_op b output (type_memory_bytes ce par) s G tn``;
 
-Theorem malformed_tuple_table_joint[local]:
-  (^valid_child) /\ (^member_reject) ts /\
-  (^parent_inputs) (TupleT ts) tv ==> (^abort) s G tn
+Theorem malformed_tuple_table_joint_mode[local]:
+  (^(at_retaint valid_child)) /\ (^(at_retaint member_reject)) ts /\
+  (^parent_inputs) (TupleT ts) tv ==> (^(at_retaint abort)) s G tn
 Proof
   simp_tac bool_ss [LET_THM] >>
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
@@ -469,15 +469,22 @@ Proof
   mp_tac (Q.INST [`pos` |-> `b_op`, `outsz` |-> `type_memory_bytes ce (TupleT ts)`,
                    `par` |-> `TupleT ts`,
                    `dyn` |-> `EXISTS (is_abi_dynamic ce.ce_struct_fields) ts`]
-                 malformed_table_scanned_abort) >>
+                 malformed_table_scanned_abort_mode) >>
   simp_tac bool_ss [LET_THM, TAKE_LENGTH_ID_rwt, LESS_EQ_REFL] >>
   (impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, asm_simp_tac bool_ss [LESS_EQ_REFL]])) >>
   disch_then ACCEPT_TAC
 QED
 
-Theorem malformed_fixed_table_joint[local]:
-  (^valid_child) /\ (^member_reject) (REPLICATE n t) /\
-  (^parent_inputs) (ArrayT t (Fixed n)) tv ==> (^abort) s G tn
+Theorem malformed_tuple_table_joint[local]:
+  (^valid_child) /\ (^member_reject) ts /\
+  (^parent_inputs) (TupleT ts) tv ==> (^abort) s G tn
+Proof
+  ACCEPT_TAC (Q.INST [`retaint` |-> `F`] malformed_tuple_table_joint_mode)
+QED
+
+Theorem malformed_fixed_table_joint_mode[local]:
+  (^(at_retaint valid_child)) /\ (^(at_retaint member_reject)) (REPLICATE n t) /\
+  (^parent_inputs) (ArrayT t (Fixed n)) tv ==> (^(at_retaint abort)) s G tn
 Proof
   simp_tac bool_ss [LET_THM] >>
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
@@ -521,17 +528,24 @@ Proof
   mp_tac (Q.INST [`pos` |-> `b_op`, `outsz` |-> `type_memory_bytes ce (ArrayT t (Fixed n))`,
                    `par` |-> `ArrayT t (Fixed n)`, `ts` |-> `REPLICATE n t`,
                    `dyn` |-> `is_abi_dynamic ce.ce_struct_fields t`]
-                 malformed_table_scanned_abort) >>
+                 malformed_table_scanned_abort_mode) >>
   simp_tac bool_ss [LET_THM, TAKE_LENGTH_ID_rwt, LESS_EQ_REFL] >>
   (impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, asm_simp_tac bool_ss [LESS_EQ_REFL]])) >>
   disch_then ACCEPT_TAC
 QED
 
-Theorem malformed_struct_table_joint[local]:
-  ((\env sf. (^valid_child)) (env \\ nsid) (sf \\ nsid_to_string nsid)) /\
+Theorem malformed_fixed_table_joint[local]:
+  (^valid_child) /\ (^member_reject) (REPLICATE n t) /\
+  (^parent_inputs) (ArrayT t (Fixed n)) tv ==> (^abort) s G tn
+Proof
+  ACCEPT_TAC (Q.INST [`retaint` |-> `F`] malformed_fixed_table_joint_mode)
+QED
+
+Theorem malformed_struct_table_joint_mode[local]:
+  ((\env sf. (^(at_retaint valid_child))) (env \\ nsid) (sf \\ nsid_to_string nsid)) /\
   (!args. FLOOKUP env nsid = SOME (StructArgs args) ==>
-    (\env sf. (^member_reject) (MAP SND args)) (env \\ nsid) (sf \\ nsid_to_string nsid)) /\
-  (^parent_inputs) (StructT nsid) tv ==> (^abort) s G tn
+    (\env sf. (^(at_retaint member_reject)) (MAP SND args)) (env \\ nsid) (sf \\ nsid_to_string nsid)) /\
+  (^parent_inputs) (StructT nsid) tv ==> (^(at_retaint abort)) s G tn
 Proof
   simp_tac bool_ss [LET_THM] >>
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
@@ -586,10 +600,19 @@ Proof
                    `par` |-> `StructT nsid`, `ts` |-> `MAP SND (args:(string # type) list)`,
                    `env` |-> `env \\ nsid`, `sf` |-> `sf \\ nsid_to_string nsid`,
                    `dyn` |-> `EXISTS (is_abi_dynamic ce.ce_struct_fields) (MAP SND (args:(string # type) list))`]
-                 malformed_table_scanned_abort) >>
+                 malformed_table_scanned_abort_mode) >>
   simp_tac bool_ss [LET_THM, TAKE_LENGTH_ID_rwt, LESS_EQ_REFL] >>
   (impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, asm_simp_tac bool_ss [LESS_EQ_REFL]])) >>
   disch_then ACCEPT_TAC
+QED
+
+Theorem malformed_struct_table_joint[local]:
+  ((\env sf. (^valid_child)) (env \\ nsid) (sf \\ nsid_to_string nsid)) /\
+  (!args. FLOOKUP env nsid = SOME (StructArgs args) ==>
+    (\env sf. (^member_reject) (MAP SND args)) (env \\ nsid) (sf \\ nsid_to_string nsid)) /\
+  (^parent_inputs) (StructT nsid) tv ==> (^abort) s G tn
+Proof
+  ACCEPT_TAC (Q.INST [`retaint` |-> `F`] malformed_struct_table_joint_mode)
 QED
 
 (* The coherent induction hypothesis for a child. *)
