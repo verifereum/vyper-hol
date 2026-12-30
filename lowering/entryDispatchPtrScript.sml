@@ -104,6 +104,23 @@ Proof
                         set_var_taint_def, FLOOKUP_UPDATE]
 QED
 
+Theorem ptr_safe_run_scalar_continuation_mode:
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  get_instruction bb s.vs_inst_idx = SOME inst /\
+  step_inst fuel ctx inst s = OK t /\
+  ~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\
+  t.vs_current_bb = s.vs_current_bb /\
+  ptr_safe_step retaint D lo fuel ctx fn PG G tn inst s /\
+  ptr_safe_run retaint D lo fuel ctx fn PG (step_prov PG G inst t)
+    (mode_step_taint retaint inst s t tn) (t with vs_inst_idx := SUC s.vs_inst_idx) ==>
+  ptr_safe_run retaint D lo fuel ctx fn PG G tn s
+Proof
+  strip_tac >>
+  fs[ptr_safe_run_def] >>
+  once_rewrite_tac[ptr_safe_block_def] >> simp[ghost_step_def] >> gvs[] >>
+  fs[Once ptr_safe_step_def, ptr_inst_ok_def]
+QED
+
 Theorem ptr_safe_run_scalar_continuation:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME inst /\
@@ -115,10 +132,7 @@ Theorem ptr_safe_run_scalar_continuation:
     (step_taint inst s t tn) (t with vs_inst_idx := SUC s.vs_inst_idx) ==>
   ptr_safe_run F D lo fuel ctx fn PG G tn s
 Proof
-  strip_tac >>
-  fs[ptr_safe_run_def] >>
-  once_rewrite_tac[ptr_safe_block_def] >> simp[ghost_step_def] >> gvs[] >>
-  fs[Once ptr_safe_step_def, ptr_inst_ok_def]
+  ACCEPT_TAC (REWRITE_RULE [mode_step_taint_false] (Q.INST [`retaint` |-> `F`] ptr_safe_run_scalar_continuation_mode))
 QED
 
 Theorem compile_selector_checks_cons_layout:
