@@ -125,7 +125,7 @@ QED
 
 (* The end and data operands share a source site. The failing bound is
    stable under moving that site because the loaded displacement is scalar. *)
-Theorem malformed_indexed_pointer_guard_revert_joint:
+Theorem malformed_indexed_pointer_guard_revert_joint_mode:
   emit_op ADD [Var data;Var off] sa = (child,sm) /\
   compile_abi_decode_ptr_bound child (Var data) (Var hi) sm = ((),sb) /\
   not_fresh_at sa data /\ not_fresh_at sa off /\ not_fresh_at sa hi /\
@@ -143,7 +143,7 @@ Theorem malformed_indexed_pointer_guard_revert_joint:
   ?u G' tn'.
     u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
     u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables /\
-    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (Abort Revert_abort u,G',tn'))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -169,8 +169,8 @@ Proof
   mp_tac (Q.INST [`tb` |-> `bb`, `fuel` |-> `0`] decode_abort_prefix_block_replay) >>
   simp[] >> disch_then (qx_choose_then `u` strip_assume_tac) >>
   drule_all decode_abort_prefix_gas_path >> strip_tac >>
-  Cases_on `ghost_run F 0 ctx func PG G tn s` >>
-  rename1 `ghost_run F 0 ctx func PG G tn s = (H,z)` >>
+  Cases_on `ghost_run retaint 0 ctx func PG G tn s` >>
+  rename1 `ghost_run retaint 0 ctx func PG G tn s = (H,z)` >>
   qexistsl [`u`,`H`,`z`] >>
   `u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
    u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables` by
@@ -179,4 +179,28 @@ Proof
   simp[] >> rpt gen_tac >>
   irule (cj 4 gas_origin_ptr_path_rules) >> simp[run_from_def] >>
   qexists_tac `0` >> simp[]
+QED
+
+Theorem malformed_indexed_pointer_guard_revert_joint:
+  emit_op ADD [Var data;Var off] sa = (child,sm) /\
+  compile_abi_decode_ptr_bound child (Var data) (Var hi) sm = ((),sb) /\
+  not_fresh_at sa data /\ not_fresh_at sa off /\ not_fresh_at sa hi /\
+  ALL_DISTINCT [data;hi;off] /\
+  FLOOKUP G data = SOME (b,k) /\ FLOOKUP G hi = SOME (b,k) /\
+  FLOOKUP G off = NONE /\ 0 < k /\ b+k < dimword (:256) /\
+  dp <= k /\ hp <= k /\ hp < dp+w2n delta /\
+  lookup_var data s = SOME (n2w (b+dp)) /\
+  lookup_var hi s = SOME (n2w (b+hp)) /\ lookup_var off s = SOME delta /\
+  ~retpc_var func data /\ ~retpc_var func hi /\ ~retpc_var func off /\
+  op_taint tn (Var data) = {} /\ op_taint tn (Var hi) = {} /\ op_taint tn (Var off) = {} /\
+  fn_has_code sa sb func /\ ALL_DISTINCT (fn_labels func) /\
+  s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ allocas_from lo s /\ ~s.vs_halted ==>
+  ?u G' tn'.
+    u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
+    u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables /\
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+       (s,G,tn) [] (Abort Revert_abort u,G',tn'))
+Proof
+  ACCEPT_TAC (REWRITE_RULE [] (Q.INST [`retaint` |-> `F`] malformed_indexed_pointer_guard_revert_joint_mode))
 QED
