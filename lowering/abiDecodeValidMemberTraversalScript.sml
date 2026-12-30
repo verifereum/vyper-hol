@@ -803,7 +803,7 @@ Proof
   last_x_assum (qspec_then `tail` mp_tac) >> asm_rewrite_tac[]
 QED
 
-Theorem member_end_check_origin[local]:
+Theorem member_end_check_origin_mode[local]:
   compile_abi_decode_end_check (Var endpoint) (Var hi) sa = ((),sb) /\
   lookup_var endpoint s = SOME q /\ lookup_var hi s = SOME h /\
   FLOOKUP G endpoint = SOME (b,sz) /\
@@ -813,7 +813,7 @@ Theorem member_end_check_origin[local]:
   fn_has_code sa sb func /\ ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\ allocas_from lo s ==>
   ?t H u. run_inst_seq (emitted_insts sa sb) s = OK t /\
-    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),H,u)) /\
     t = s with vs_vars := t.vs_vars /\
     (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s /\
@@ -853,13 +853,36 @@ Proof
      `MEM i (emitted_insts sa sb)` by fs[MEM_APPEND] >>
      qpat_assum `EVERY (\i. i.inst_opcode = GT \/ _) _`
        (qspec_then `i` mp_tac o REWRITE_RULE [EVERY_MEM]) >> simp[] >> strip_tac >> gvs[]) >>
+  `inst_seq_ptr retaint D 0 ctx func PG G tn (emitted_insts sa sb) s H u` by
+    (fs[EVERY_CONJ] >> simp[inst_seq_ptr_non_alloca]) >>
   `s.vs_inst_idx + LENGTH (emitted_insts sa sb) = LENGTH sb.cs_current_insts` by
     (fs[IS_PREFIX_APPEND] >> simp[emitted_insts_def, DROP_LENGTH_APPEND]) >>
   mp_tac (Q.INST [`code` |-> `emitted_insts sa sb`, `bb` |-> `bb`,
-    `G'` |-> `H`, `tn'` |-> `u`] (Q.INST [`retaint` |-> `F`] run_inst_seq_origin_ptr_lift)) >>
+    `G'` |-> `H`, `tn'` |-> `u`] run_inst_seq_origin_ptr_lift) >>
   impl_tac >- (simp[IS_PREFIX_APPEND] >> rpt conj_tac >>
     first_assum (ACCEPT_TAC o SRULE [])) >>
   simp[]
+QED
+
+Theorem member_end_check_origin[local]:
+  compile_abi_decode_end_check (Var endpoint) (Var hi) sa = ((),sb) /\
+  lookup_var endpoint s = SOME q /\ lookup_var hi s = SOME h /\
+  FLOOKUP G endpoint = SOME (b,sz) /\
+  abi_decode_end_operand G tn (Var endpoint) (Var hi) /\
+  0 < sz /\ b <= w2n q /\ w2n q <= w2n h /\ w2n h <= b+sz /\
+  op_taint tn (Var endpoint) = {} /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  fn_has_code sa sb func /\ ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
+  s.vs_inst_idx = LENGTH sa.cs_current_insts /\ allocas_from lo s ==>
+  ?t H u. run_inst_seq (emitted_insts sa sb) s = OK t /\
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+      (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),H,u)) /\
+    t = s with vs_vars := t.vs_vars /\
+    (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s /\
+      FLOOKUP H x = FLOOKUP G x /\ op_taint u (Var x) = op_taint tn (Var x)) /\
+    u.t_mem = tn.t_mem /\ u.t_stor = tn.t_stor /\
+    u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm
+Proof
+  ACCEPT_TAC (Q.INST [`retaint` |-> `F`] member_end_check_origin_mode)
 QED
 
 Theorem allocated_complex_end_guard_origin:
