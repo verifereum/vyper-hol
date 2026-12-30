@@ -215,31 +215,33 @@ Proof
 QED
 
 (* The ghost replay uses the counter slot registered by the physical run. *)
-Theorem finite_init_index_cut[local]:
-  abi_decode_index_init hs = (ip,ls) /\ fn_has_code hs ls func /\
-  run_inst_seq (emitted_insts hs ls) (u with vs_inst_idx := LENGTH hs.cs_current_insts) =
-    OK (t with vs_inst_idx := LENGTH hs.cs_current_insts) /\
-  (ctx_has_dalloca ctx ==> allocas_below_fmp u /\
-    u.vs_alloca_next + pending_alloca_size func u <= w2n u.vs_initial_fmp) /\
-  ~u.vs_halted /\ u.vs_current_bb = hs.cs_current_bb /\
-  allocas_from lo u /\ u.vs_allocas = s.vs_allocas /\
-  u.vs_alloca_next = s.vs_alloca_next /\ lo <= s.vs_alloca_next /\
-  alloca_room ctx func s /\ alloca_inv s /\
-  MEM (mk_inst (ls.cs_next_id-2) ALLOCA [Lit 32w]
-    [STRING #"%" (toString (ls.cs_next_var-1))]) (fn_insts func) /\
-  (!aid e. FLOOKUP s.vs_allocas aid = SOME e ==> FLOOKUP t.vs_allocas aid = SOME e) /\
-  FLOOKUP t.vs_allocas (ls.cs_next_id-2) = SOME (slot,32) /\
-  eval_operand ip t = SOME (n2w slot) /\ slot+32 < dimword (:256) ==>
-  ?J tj q.
-    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
-      (u with vs_inst_idx := LENGTH hs.cs_current_insts,G,tn) []
-      (OK (t with vs_inst_idx := LENGTH ls.cs_current_insts),J,tj)) /\
-    ip = Var q /\ ptr_covers J tj q t 32 /\
-    tj.t_mem = tn.t_mem DIFF {i | slot <= i /\ i < slot+32} /\
-    tj.t_stor = tn.t_stor /\ tj.t_trans = tn.t_trans /\ tj.t_imm = tn.t_imm /\
-    (!x. not_fresh_at hs x ==> lookup_var x t = lookup_var x u /\
-      FLOOKUP J x = FLOOKUP G x /\ op_taint tj (Var x) = op_taint tn (Var x))
+Theorem finite_init_index_cut_mode:
+  !retaint.
+    abi_decode_index_init hs = (ip,ls) /\ fn_has_code hs ls func /\
+    run_inst_seq (emitted_insts hs ls) (u with vs_inst_idx := LENGTH hs.cs_current_insts) =
+      OK (t with vs_inst_idx := LENGTH hs.cs_current_insts) /\
+    (ctx_has_dalloca ctx ==> allocas_below_fmp u /\
+      u.vs_alloca_next + pending_alloca_size func u <= w2n u.vs_initial_fmp) /\
+    ~u.vs_halted /\ u.vs_current_bb = hs.cs_current_bb /\
+    allocas_from lo u /\ u.vs_allocas = s.vs_allocas /\
+    u.vs_alloca_next = s.vs_alloca_next /\ lo <= s.vs_alloca_next /\
+    alloca_room ctx func s /\ alloca_inv s /\
+    MEM (mk_inst (ls.cs_next_id-2) ALLOCA [Lit 32w]
+      [STRING #"%" (toString (ls.cs_next_var-1))]) (fn_insts func) /\
+    (!aid e. FLOOKUP s.vs_allocas aid = SOME e ==> FLOOKUP t.vs_allocas aid = SOME e) /\
+    FLOOKUP t.vs_allocas (ls.cs_next_id-2) = SOME (slot,32) /\
+    eval_operand ip t = SOME (n2w slot) /\ slot+32 < dimword (:256) ==>
+    ?J tj q.
+      (!D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
+        (u with vs_inst_idx := LENGTH hs.cs_current_insts,G,tn) []
+        (OK (t with vs_inst_idx := LENGTH ls.cs_current_insts),J,tj)) /\
+      ip = Var q /\ ptr_covers J tj q t 32 /\
+      tj.t_mem = tn.t_mem DIFF {i | slot <= i /\ i < slot+32} /\
+      tj.t_stor = tn.t_stor /\ tj.t_trans = tn.t_trans /\ tj.t_imm = tn.t_imm /\
+      (!x. not_fresh_at hs x ==> lookup_var x t = lookup_var x u /\
+        FLOOKUP J x = FLOOKUP G x /\ op_taint tj (Var x) = op_taint tn (Var x))
 Proof
+  gen_tac >>
   strip_tac >> drule abi_decode_index_init_shape >> strip_tac >>
   `ls.cs_next_id - 2 = hs.cs_next_id` by decide_tac >>
   `s.vs_alloca_next < dimword (:256)` by metis_tac[alloca_room_next_lt] >>
@@ -268,7 +270,7 @@ Proof
     (fs[Abbr `u0`, Abbr `t0`, allocas_from_def, eval_operand_def, lookup_var_def,
         AllCaseEqs()] >> metis_tac[]) >>
   `?J tj q replayed_slot.
-     (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (u0,G,tn) []
+     (!D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (u0,G,tn) []
         (OK (t0 with vs_inst_idx := LENGTH ls.cs_current_insts),J,tj)) /\
      ip = Var q /\ eval_operand ip t0 = SOME (n2w replayed_slot) /\
      replayed_slot+32 < dimword (:256) /\ ptr_covers J tj q t 32 /\
@@ -281,8 +283,8 @@ Proof
        (?p. FLOOKUP u0.vs_allocas hs.cs_next_id = SOME (p,32) /\
          p+32 <= u0.vs_alloca_next /\ u0.vs_alloca_next < dimword (:256))`
        suffices_by
-         (disch_tac >> drule_all actual_index_init_endpoint_ptr_origin_core >>
-          disch_then (qspecl_then [`tn`,`cx`,`ctx`,`R`,`PG`,`H`,`G`]
+         (disch_tac >> drule_all (Q.SPEC `retaint` actual_index_init_endpoint_ptr_origin_core_mode) >>
+          disch_then (qspecl_then [`tn`,`retaint`,`cx`,`ctx`,`R`,`PG`,`H`,`G`]
             (qx_choosel_then [`HG`,`z`,`v`,`p`] strip_assume_tac)) >>
           qexistsl [`HG`,`z`,`v`,`p`] >>
           fs[Abbr `u0`, Abbr `t0`, lookup_var_def] >>
@@ -292,6 +294,34 @@ Proof
   `replayed_slot = slot` by gvs[n2w_11, LESS_MOD] >>
   qexistsl [`J`,`tj`,`q`] >>
   fs[Abbr `u0`, Abbr `t0`, lookup_var_def] >> rpt conj_tac >> first_assum ACCEPT_TAC
+QED
+
+Theorem finite_init_index_cut[local]:
+  abi_decode_index_init hs = (ip,ls) /\ fn_has_code hs ls func /\
+  run_inst_seq (emitted_insts hs ls) (u with vs_inst_idx := LENGTH hs.cs_current_insts) =
+    OK (t with vs_inst_idx := LENGTH hs.cs_current_insts) /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp u /\
+    u.vs_alloca_next + pending_alloca_size func u <= w2n u.vs_initial_fmp) /\
+  ~u.vs_halted /\ u.vs_current_bb = hs.cs_current_bb /\
+  allocas_from lo u /\ u.vs_allocas = s.vs_allocas /\
+  u.vs_alloca_next = s.vs_alloca_next /\ lo <= s.vs_alloca_next /\
+  alloca_room ctx func s /\ alloca_inv s /\
+  MEM (mk_inst (ls.cs_next_id-2) ALLOCA [Lit 32w]
+    [STRING #"%" (toString (ls.cs_next_var-1))]) (fn_insts func) /\
+  (!aid e. FLOOKUP s.vs_allocas aid = SOME e ==> FLOOKUP t.vs_allocas aid = SOME e) /\
+  FLOOKUP t.vs_allocas (ls.cs_next_id-2) = SOME (slot,32) /\
+  eval_operand ip t = SOME (n2w slot) /\ slot+32 < dimword (:256) ==>
+  ?J tj q.
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+      (u with vs_inst_idx := LENGTH hs.cs_current_insts,G,tn) []
+      (OK (t with vs_inst_idx := LENGTH ls.cs_current_insts),J,tj)) /\
+    ip = Var q /\ ptr_covers J tj q t 32 /\
+    tj.t_mem = tn.t_mem DIFF {i | slot <= i /\ i < slot+32} /\
+    tj.t_stor = tn.t_stor /\ tj.t_trans = tn.t_trans /\ tj.t_imm = tn.t_imm /\
+    (!x. not_fresh_at hs x ==> lookup_var x t = lookup_var x u /\
+      FLOOKUP J x = FLOOKUP G x /\ op_taint tj (Var x) = op_taint tn (Var x))
+Proof
+  ACCEPT_TAC (Q.SPEC `F` finite_init_index_cut_mode)
 QED
 
 (* Move the physical post along the same emitted entry jump used for replay. *)
