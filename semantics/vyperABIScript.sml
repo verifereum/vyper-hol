@@ -28,6 +28,8 @@ Definition vyper_base_to_abi_type_def[simp]:
   vyper_base_to_abi_type (StringT _) = String ∧
   vyper_base_to_abi_type (BytesT (Dynamic _)) = Bytes NONE ∧
   vyper_base_to_abi_type (BytesT (Fixed n)) = Bytes (SOME n) ∧
+  vyper_base_to_abi_type StringInfT = String ∧
+  vyper_base_to_abi_type BytesInfT = Bytes NONE ∧
   vyper_base_to_abi_type AddressT = Address
 End
 val () = cv_auto_trans vyper_base_to_abi_type_def;
@@ -87,6 +89,9 @@ Definition abi_to_vyper_def[simp]:
     (if compatible_bound b (LENGTH bs) then SOME $ BytesV bs else NONE) ∧
   abi_to_vyper env (BaseT $ StringT z) (BytesV bs) =
     (if LENGTH bs ≤ z then SOME $ StringV (MAP (CHR o w2n) bs) else NONE) ∧
+  abi_to_vyper env (BaseT BytesInfT) (BytesV bs) = SOME $ BytesV bs ∧
+  abi_to_vyper env (BaseT StringInfT) (BytesV bs) =
+    SOME $ StringV (MAP (CHR o w2n) bs) ∧
   abi_to_vyper env (BaseT $ DecimalT) (IntV i) =
     (if within_int_bound decimal_bound i then SOME $ DecimalV i else NONE) ∧
   abi_to_vyper env (TupleT ts) (ListV vs) =
@@ -142,6 +147,8 @@ QED
 Definition vyper_is_dynamic_def:
   vyper_is_dynamic env (BaseT (StringT _)) = T ∧
   vyper_is_dynamic env (BaseT (BytesT (Dynamic _))) = T ∧
+  vyper_is_dynamic env (BaseT StringInfT) = T ∧
+  vyper_is_dynamic env (BaseT BytesInfT) = T ∧
   vyper_is_dynamic env (BaseT _) = F ∧
   vyper_is_dynamic env (TupleT ts) = vyper_any_dynamic env ts ∧
   vyper_is_dynamic env (ArrayT t (Dynamic _)) = T ∧
@@ -188,6 +195,11 @@ val () = cv_auto_trans_rec vyper_is_dynamic_def (
 Definition vyper_abi_size_bound_def:
   vyper_abi_size_bound env (BaseT (StringT n)) = 32 + ceil32 n ∧
   vyper_abi_size_bound env (BaseT (BytesT (Dynamic n))) = 32 + ceil32 n ∧
+  (* INF has no size bound in Vyper.  2 ** 256 exceeds every byte string an
+     EVM frame carries, so the TAKE and LENGTH uses below cap nothing, and a
+     static-size check on a type holding INF fails. *)
+  vyper_abi_size_bound env (BaseT StringInfT) = 2 ** 256 ∧
+  vyper_abi_size_bound env (BaseT BytesInfT) = 2 ** 256 ∧
   vyper_abi_size_bound env (BaseT _) = 32 ∧
   vyper_abi_size_bound env (TupleT ts) =
     vyper_abi_size_bound_list env ts ∧
@@ -455,6 +467,8 @@ Definition default_to_abi_def:
   default_to_abi (BaseTV (StringT _)) = BytesV [] ∧
   default_to_abi (BaseTV (BytesT (Fixed n))) = BytesV (REPLICATE n 0w) ∧
   default_to_abi (BaseTV (BytesT (Dynamic _))) = BytesV [] ∧
+  default_to_abi (BaseTV StringInfT) = BytesV [] ∧
+  default_to_abi (BaseTV BytesInfT) = BytesV [] ∧
   default_to_abi (TupleTV tvs) = ListV (default_to_abi_list tvs) ∧
   default_to_abi (ArrayTV tv (Fixed n)) = ListV (REPLICATE n (default_to_abi tv)) ∧
   default_to_abi (ArrayTV _ (Dynamic _)) = ListV [] ∧
@@ -511,6 +525,9 @@ Definition vyper_to_abi_base_def[simp]:
   vyper_to_abi_base DecimalT (DecimalV i) = SOME (contractABI$IntV i) ∧
   vyper_to_abi_base (StringT _) (StringV s) = SOME (contractABI$BytesV (MAP n2w_o_ORD s)) ∧
   vyper_to_abi_base (BytesT _) (BytesV bs) = SOME (contractABI$BytesV bs) ∧
+  vyper_to_abi_base StringInfT (StringV s) =
+    SOME (contractABI$BytesV (MAP n2w_o_ORD s)) ∧
+  vyper_to_abi_base BytesInfT (BytesV bs) = SOME (contractABI$BytesV bs) ∧
   (* AddressT uses BytesV but converts to NumV - must come after BytesT to avoid
      pattern overlap issues in cv_trans *)
   vyper_to_abi_base AddressT (BytesV bs) =

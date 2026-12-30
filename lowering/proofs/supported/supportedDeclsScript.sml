@@ -11,7 +11,8 @@ Ancestors
 
 Definition supported_function_return_def:
   supported_function_return tops External ty =
-    (ty = NoneT \/ supported_place_type tops ty) /\
+    (ty = NoneT \/ supported_place_type tops ty \/
+     ty = BaseT BytesInfT \/ ty = BaseT StringInfT) /\
   supported_function_return tops Internal ty = T /\
   supported_function_return tops Deploy ty = supported_return_type tops ty
 End

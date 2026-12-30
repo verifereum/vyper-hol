@@ -201,6 +201,10 @@ Definition encode_value_def:
   (* String - encode as bytes *)
   encode_value (BaseTV (StringT max)) (StringV s) =
     encode_dyn_bytes_slots max (MAP (n2w o ORD) s) /\
+  (* INF bytestrings have no storage encoding: Vyper refuses them in
+     storage, and no finite slot count holds every length. *)
+  encode_value (BaseTV BytesInfT) v = NONE /\
+  encode_value (BaseTV StringInfT) v = NONE /\
   (* Other base types - single slot *)
   encode_value (BaseTV bt) v =
     (case encode_base_to_slot v (BaseTV bt) of
@@ -347,6 +351,10 @@ Definition decode_value_def:
     (case decode_dyn_bytes storage offset max of
      | SOME bs => SOME (StringV (MAP (CHR o w2n) bs))
      | NONE => NONE) /\
+  (* INF bytestrings are never stored: they occupy one slot that decodes
+     to the empty value. *)
+  decode_value storage offset (BaseTV BytesInfT) = SOME (BytesV []) /\
+  decode_value storage offset (BaseTV StringInfT) = SOME (StringV "") /\
   (* Other base types - single slot *)
   decode_value storage offset (BaseTV bt) =
     SOME (decode_base_from_slot (read_slot storage offset) (BaseTV bt)) /\

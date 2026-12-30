@@ -99,6 +99,9 @@ Definition value_has_type_def:
   (* String *)
   value_has_type (BaseTV (StringT max)) (StringV s) =
     (LENGTH s ≤ max) ∧
+  (* Bytes[INF], String[INF]: any length *)
+  value_has_type (BaseTV BytesInfT) (BytesV bs) = T ∧
+  value_has_type (BaseTV StringInfT) (StringV s) = T ∧
   (* Flag *)
   value_has_type (FlagTV m') (FlagV k) = (k < 2 ** m') ∧
   (* None *)
@@ -150,6 +153,69 @@ Termination
   Induct_on `sparse` >> simp[basicSizeTheory.pair_size_def] >>
   Cases >> simp[basicSizeTheory.pair_size_def]
 End
+
+Definition default_inf_leaves_ok_def:
+  default_inf_leaves_ok (P : num -> bool) (BaseTV BytesInfT) = P 0 ∧
+  default_inf_leaves_ok P (BaseTV StringInfT) = P 0 ∧
+  default_inf_leaves_ok P (TupleTV tvs) = defaults_inf_leaves_ok P tvs ∧
+  default_inf_leaves_ok P (ArrayTV tv (Fixed n)) = default_inf_leaves_ok P tv ∧
+  default_inf_leaves_ok P (StructTV ftypes) =
+    default_fields_inf_leaves_ok P ftypes ∧
+  default_inf_leaves_ok P _ = T ∧
+  defaults_inf_leaves_ok P [] = T ∧
+  defaults_inf_leaves_ok P (tv::tvs) =
+    (default_inf_leaves_ok P tv ∧ defaults_inf_leaves_ok P tvs) ∧
+  default_fields_inf_leaves_ok P [] = T ∧
+  default_fields_inf_leaves_ok P ((_,tv)::ftypes) =
+    (default_inf_leaves_ok P tv ∧ default_fields_inf_leaves_ok P ftypes)
+End
+
+Definition inf_leaves_ok_def:
+  inf_leaves_ok (P : num -> bool) (BaseTV BytesInfT) (BytesV bs) =
+    P (LENGTH bs) ∧
+  inf_leaves_ok P (BaseTV StringInfT) (StringV s) = P (LENGTH s) ∧
+  inf_leaves_ok P (TupleTV tvs) (ArrayV (TupleV vs)) =
+    values_inf_leaves_ok P tvs vs ∧
+  inf_leaves_ok P (ArrayTV tv (Fixed n)) (ArrayV (SArrayV sparse)) =
+    (default_inf_leaves_ok P tv ∧ sparse_inf_leaves_ok P tv sparse) ∧
+  inf_leaves_ok P (ArrayTV tv (Dynamic max)) (ArrayV (DynArrayV vs)) =
+    all_inf_leaves_ok P tv vs ∧
+  inf_leaves_ok P (StructTV ftypes) (StructV fields) =
+    fields_inf_leaves_ok P ftypes fields ∧
+  inf_leaves_ok P _ _ = T ∧
+
+  values_inf_leaves_ok P (tv::tvs) (v::vs) =
+    (inf_leaves_ok P tv v ∧ values_inf_leaves_ok P tvs vs) ∧
+  values_inf_leaves_ok P _ _ = T ∧
+
+  sparse_inf_leaves_ok P tv [] = T ∧
+  sparse_inf_leaves_ok P tv ((k:num,v)::rest) =
+    (inf_leaves_ok P tv v ∧ sparse_inf_leaves_ok P tv rest) ∧
+
+  all_inf_leaves_ok P tv [] = T ∧
+  all_inf_leaves_ok P tv (v::vs) =
+    (inf_leaves_ok P tv v ∧ all_inf_leaves_ok P tv vs) ∧
+
+  fields_inf_leaves_ok P ((_,tv)::ftypes) ((_,v)::fields) =
+    (inf_leaves_ok P tv v ∧ fields_inf_leaves_ok P ftypes fields) ∧
+  fields_inf_leaves_ok P _ _ = T
+Termination
+  WF_REL_TAC `measure (λx. case x of
+    | INL (_, _, v) => value_size v
+    | INR (INL (_, _, vs)) => list_size value_size vs
+    | INR (INR (INL (_, _, sparse))) =>
+        list_size (pair_size (λx. 0) value_size) sparse
+    | INR (INR (INR (INL (_, _, vs)))) => list_size value_size vs
+    | INR (INR (INR (INR (_, _, fields)))) =>
+        list_size (pair_size (λx. 0) value_size) fields)` >>
+  rpt conj_tac >>
+  TRY (Induct >> simp[basicSizeTheory.pair_size_def] >>
+       Cases >> simp[basicSizeTheory.pair_size_def] >> NO_TAC) >>
+  Induct_on `sparse` >> simp[basicSizeTheory.pair_size_def] >>
+  Cases >> simp[basicSizeTheory.pair_size_def]
+End
+
+Overload value_no_inf = ``inf_leaves_ok (K F)``
 
 (* ===== Helper lemmas  ===== *)
 

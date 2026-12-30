@@ -55,6 +55,10 @@ End
 Definition type_memory_size_def:
   type_memory_size (BaseTV (BytesT (Dynamic n))) = 32 + 32 * word_size n ∧
   type_memory_size (BaseTV (StringT n)) = 32 + 32 * word_size n ∧
+  (* PLACEHOLDER: one word for Bytes[INF]/String[INF], which no memory
+     variable holds yet; the INF-locals window rewrites it. *)
+  type_memory_size (BaseTV StringInfT) = 32 ∧
+  type_memory_size (BaseTV BytesInfT) = 32 ∧
   type_memory_size (BaseTV _) = 32 ∧
   type_memory_size (FlagTV _) = 32 ∧
   type_memory_size NoneTV = 0 ∧

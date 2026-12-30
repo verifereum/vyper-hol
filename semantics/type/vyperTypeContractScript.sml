@@ -1115,7 +1115,8 @@ Definition function_header_ok_def:
   function_header_ok vis (mut : function_mutability) (nr : bool) rr
       (name : identifier) (args : argument list)
       (dflts : expr list) ret <=>
-    (rr ==> vis = External /\ (?n. ret = BaseT (BytesT (Dynamic n)))) /\
+    (rr ==> vis = External /\
+            ((?n. ret = BaseT (BytesT (Dynamic n))) \/ ret = BaseT BytesInfT)) /\
     (* Constructor code returns the deployed runtime, not an ABI value. *)
     (vis = Deploy ==> NULL dflts /\ ret = NoneT /\ ~nr) /\
     (* The source treats Pure as a read-only guard, while the compiler's
@@ -1133,6 +1134,8 @@ Definition function_header_ok_def:
 End
 
 Definition event_indexable_type_def:
+  event_indexable_type (BaseT BytesInfT) = F /\
+  event_indexable_type (BaseT StringInfT) = F /\
   event_indexable_type (BaseT _) = T /\
   event_indexable_type (FlagT _) = T /\
   event_indexable_type _ = F
@@ -1266,7 +1269,9 @@ Definition check_toplevel_decl_def:
     | ErrorDecl id args => params_ok tenv args
     | FunctionDecl vis mut nr rr name args dflts ret body =>
         ~MEM "self" (MAP FST args) /\
-        params_ok tenv args /\ (ret = NoneT \/ assignable_type tenv ret) /\
+        params_ok tenv args /\
+        (ret = NoneT \/ assignable_type tenv ret \/
+         (vis = External /\ is_inf_bytestring_type ret)) /\
         function_header_ok vis mut nr rr name args dflts ret /\
         function_mutability_ok mods vis mut nr dflts body /\
         stmts_loop_calls_ok mods body

@@ -9,6 +9,8 @@ Libs
   cv_transLib
 
 Definition imported_type_refs_ok_def:
+  imported_type_refs_ok (BaseT BytesInfT) = T /\
+  imported_type_refs_ok (BaseT StringInfT) = T /\
   imported_type_refs_ok (BaseT _) = T /\
   imported_type_refs_ok (TupleT tys) = imported_types_refs_ok tys /\
   imported_type_refs_ok (ArrayT ty _) = imported_type_refs_ok ty /\

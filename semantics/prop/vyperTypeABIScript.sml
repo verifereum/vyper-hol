@@ -735,6 +735,10 @@ Proof
   rpt strip_tac >> gvs[]
 QED
 
+Definition abi_inf_leaf_fits_def:
+  abi_inf_leaf_fits len = (32 + ceil32 len <= 2 ** 256)
+End
+
 Theorem vyper_to_abi_base_enc_length_bound[local]:
   !tenv bt v av tv.
     vyper_to_abi_base bt v = SOME av /\

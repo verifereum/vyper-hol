@@ -3294,6 +3294,28 @@ Proof
   metis_tac[raw_call_dalloca_chunk_to_window, create_copy_dalloca_chunk_to_window, ADD_COMM]
 QED
 
+Definition inf_return_dalloca_chunk_def:
+  inf_return_dalloca_chunk chunk k <=>
+    ?val_op bt n ce sa sr x.
+      (bt = BaseT (BytesT (Dynamic n)) \/ bt = BaseT (StringT n)) /\
+      compile_external_inf_return val_op
+        (type_to_abi_enc_info ce.ce_struct_fields ce (TupleT [bt])) sa = (x,sr) /\
+      sr.cs_current_bb = sa.cs_current_bb /\
+      chunk = DROP (LENGTH sa.cs_current_insts) sr.cs_current_insts /\
+      k < LENGTH chunk /\ (EL k chunk).inst_opcode = DALLOCA /\
+      (!j. j < LENGTH chunk /\ j <> k ==> (EL j chunk).inst_opcode <> DALLOCA)
+End
+
+Definition inf_return_dalloca_window_def:
+  inf_return_dalloca_window fn i s <=>
+    ?bb prefix chunk suffix k.
+      lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+      bb.bb_instructions = prefix ++ chunk ++ suffix /\
+      s.vs_inst_idx = LENGTH prefix + k /\
+      i = EL k chunk /\
+      inf_return_dalloca_chunk chunk k
+End
+
 (* Statement-facing steps track only branch destinations.  The stronger
    copy-side certificates are still sufficient, but not necessary here. *)
 Definition peak_target_emit_step_def:

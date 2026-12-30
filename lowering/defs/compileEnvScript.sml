@@ -149,6 +149,8 @@ Definition vyper_type_str_def:
   vyper_type_str (BaseT (BytesT (Dynamic n))) =
     "Bytes[" ++ toString n ++ "]" ∧
   vyper_type_str (BaseT (StringT n)) = "String[" ++ toString n ++ "]" ∧
+  vyper_type_str (BaseT StringInfT) = "String[INF]" ∧
+  vyper_type_str (BaseT BytesInfT) = "Bytes[INF]" ∧
   vyper_type_str (ArrayT t (Fixed n)) =
     vyper_type_str t ++ "[" ++ toString n ++ "]" ∧
   vyper_type_str (ArrayT t (Dynamic n)) =
@@ -248,6 +250,8 @@ QED
 Definition is_abi_dynamic_def:
   is_abi_dynamic sfields (BaseT (BytesT (Dynamic _))) = T ∧
   is_abi_dynamic sfields (BaseT (StringT _)) = T ∧
+  is_abi_dynamic sfields (BaseT StringInfT) = T ∧
+  is_abi_dynamic sfields (BaseT BytesInfT) = T ∧
   is_abi_dynamic sfields (ArrayT _ (Dynamic _)) = T ∧
   is_abi_dynamic sfields (ArrayT elem (Fixed _)) =
     is_abi_dynamic sfields elem ∧
@@ -289,6 +293,8 @@ End
 Definition abi_static_size_def:
   abi_static_size sfields (BaseT (BytesT (Dynamic _))) = 0 ∧
   abi_static_size sfields (BaseT (StringT _)) = 0 ∧
+  abi_static_size sfields (BaseT StringInfT) = 0 ∧
+  abi_static_size sfields (BaseT BytesInfT) = 0 ∧
   abi_static_size sfields (BaseT _) = 32 ∧
   abi_static_size sfields (FlagT _) = 32 ∧
   abi_static_size sfields NoneT = 0 ∧
@@ -332,6 +338,10 @@ Definition abi_size_bound_def:
     32 + ((n + 31) DIV 32) * 32 ∧
   abi_size_bound sfields (BaseT (StringT n)) =
     32 + ((n + 31) DIV 32) * 32 ∧
+  (* INF has no static bound; as vyper_abi_size_bound, 2 ** 256 makes every
+     static-buffer check on a type holding INF fail. *)
+  abi_size_bound sfields (BaseT StringInfT) = 2 ** 256 ∧
+  abi_size_bound sfields (BaseT BytesInfT) = 2 ** 256 ∧
   abi_size_bound sfields (ArrayT elem (Dynamic n)) =
     32 + n * (abi_embedded_static_size sfields elem +
               (if is_abi_dynamic sfields elem
@@ -986,6 +996,11 @@ End
 Definition type_memory_bytes_def:
   type_memory_bytes cenv (BaseT (BytesT (Dynamic n))) = 32 + ((n + 31) DIV 32) * 32 ∧
   type_memory_bytes cenv (BaseT (StringT n)) = 32 + ((n + 31) DIV 32) * 32 ∧
+  (* PLACEHOLDER: one word for Bytes[INF]/String[INF], which no memory
+     variable holds yet (type_memory_size_slots: 32 * slot size 1).  The
+     INF-locals window rewrites it to Vyper's 64-byte pointer cell. *)
+  type_memory_bytes cenv (BaseT StringInfT) = 32 ∧
+  type_memory_bytes cenv (BaseT BytesInfT) = 32 ∧
   type_memory_bytes cenv (BaseT _) = 32 ∧
   type_memory_bytes cenv (FlagT _) = 32 ∧
   type_memory_bytes cenv (ArrayT elem_ty (Fixed n)) =

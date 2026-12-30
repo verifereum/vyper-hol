@@ -71,7 +71,7 @@ End
 Definition storable_value_def:
   storable_value cx mid n v ⇔
     ∀tv. storage_type_of cx mid n = SOME tv ⇒
-         value_has_type tv v
+         value_has_type tv v ∧ value_no_inf tv v
 End
 
 Definition well_formed_layout_def:
@@ -139,6 +139,10 @@ Definition slots_in_range_def:
     (w2n (read_slot storage offset) ≤ max) ∧
   slots_in_range storage offset (BaseTV (StringT max)) =
     (w2n (read_slot storage offset) ≤ max) ∧
+  slots_in_range storage offset (BaseTV BytesInfT) =
+    (read_slot storage offset = 0w) ∧
+  slots_in_range storage offset (BaseTV StringInfT) =
+    (read_slot storage offset = 0w) ∧
   slots_in_range storage offset (BaseTV DecimalT) =
     word_slot_canonical (read_slot storage offset) (BaseTV DecimalT) ∧
   slots_in_range storage offset (BaseTV BoolT) =

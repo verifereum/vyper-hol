@@ -59,6 +59,8 @@ End
 Definition tv_abi_dynamic_def:
   tv_abi_dynamic (BaseTV (BytesT (Dynamic _))) = T /\
   tv_abi_dynamic (BaseTV (StringT _)) = T /\
+  tv_abi_dynamic (BaseTV BytesInfT) = T /\
+  tv_abi_dynamic (BaseTV StringInfT) = T /\
   tv_abi_dynamic (ArrayTV _ (Dynamic _)) = T /\
   tv_abi_dynamic (ArrayTV t (Fixed _)) = tv_abi_dynamic t /\
   tv_abi_dynamic (TupleTV ts) = tv_abi_dynamic_list ts /\
@@ -99,6 +101,8 @@ Definition tv_needs_clamp_def:
   tv_needs_clamp (BaseTV (UintT n)) = (n < 256) /\
   tv_needs_clamp (BaseTV (IntT n)) = (n < 256) /\
   tv_needs_clamp (BaseTV (BytesT (Fixed n))) = (n < 32) /\
+  tv_needs_clamp (BaseTV BytesInfT) = T /\
+  tv_needs_clamp (BaseTV StringInfT) = T /\
   tv_needs_clamp (BaseTV _) = T /\
   tv_needs_clamp (FlagTV m) = (m < 256) /\
   tv_needs_clamp NoneTV = F /\

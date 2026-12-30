@@ -5,7 +5,7 @@ Ancestors
   runtimePeakMemoryStmtAll runtimePeakMemoryExprAll runtimePeakMemoryExpr
   runtimePeakMemoryPackage runtimePeakMemoryRuntime runtimePeakMemoryCode
   compileUnit compileVyper moduleLowering vyperCompiler stmtLowering
-  compileEnv venomInst list pair option defaultDispatchModsRun
+  compileEnv venomInst list pair option defaultDispatchModsRun vyperTypeContract
 
 Theorem linked_runtime_stmt_regions[local]:
   (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
@@ -159,4 +159,19 @@ Proof
   simp[linked_runtime_selector_labels, runtime_linked_internal_descriptor_labels] >>
   metis_tac[linked_runtime_external_regions, linked_internal_package_regions,
             linked_runtime_fallback_regions]
+QED
+
+(* Scratch-only candidate for the ordinary INF return allocation window. *)
+Theorem lower_vyper_runtime_unit_dalloca_windows_mods_inf_return:
+  (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
+  (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
+  (!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) /\
+  (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k) /\
+  check_contract F layouts addr mods = SOME art /\
+  exports_ok layouts addr mods exps /\
+  lower_vyper_runtime_unit_mods mods exps rp = SOME unit ==>
+  !fn. MEM fn unit.cu_context.ctx_functions ==>
+    function_dalloca_windows window fn
+Proof
+  cheat
 QED

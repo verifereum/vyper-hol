@@ -23,6 +23,8 @@ Definition abi_decoder_scalar_valid_def:
   abi_decoder_scalar_valid (UintT n) = (0 < n /\ n <= 256) /\
   abi_decoder_scalar_valid (IntT n) = (0 < n /\ n <= 256) /\
   abi_decoder_scalar_valid (BytesT (Fixed n)) = (n <= 32) /\
+  abi_decoder_scalar_valid BytesInfT = F /\
+  abi_decoder_scalar_valid StringInfT = F /\
   abi_decoder_scalar_valid _ = T
 End
 
