@@ -722,3 +722,27 @@ Theorem cp_placing_own_entry:
 Proof
   cheat
 QED
+
+(* ===== The fourth header: the entry form of the owed pairing =====
+
+   A function's entry reached from the root at form 37 is paired with an
+   entry of the same function on a form-36 trace from the same root. *)
+
+Theorem cp_pullback_entry:
+  !rpolicy view C form g D lo eom vs0 stk PG G tn ei s.
+    cp_stage rpolicy view C form g eom /\
+    cp_root36 D lo C form vs0 /\
+    frame_reachable F vs0 (all_at C form 37) stk PG G tn (form 37 g) ei s /\
+    fn_entry_state (form 37 g) s ==>
+    ?q0 esc qsc stk36 PG36 tn36 ei36 s36 oms om hs h birth ids rp rv anns
+     nlife Obs PG0.
+      cp_entry36 C form g vs0 q0 esc qsc stk36 PG36 tn36 ei36 s36 oms om hs h /\
+      cp_entry_ann C form g nlife birth ids rp rv anns
+        stk36 PG36 tn36 ei36 s36 oms om hs h /\
+      cp_entry_pair lo Obs C form g birth ids rv
+        stk36 PG36 tn36 ei36 s36 oms om hs h s /\
+      cp_entry_tie lo C form g stk36 PG36 tn36 ei36 s36 oms om hs h PG0 /\
+      cr_entry_ext PG PG0
+Proof
+  cheat
+QED
