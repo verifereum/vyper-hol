@@ -10,7 +10,10 @@ Ancestors
   o1MakeSsaOrderPtr o1ContractMakeSsaPresort o2MssaHistHeadersScratch
   makeSsaOrderDecodeStop makeSsaOrder venomExecProofs o2PtrRunDriver
   contextCodegenRel venomWf venomInst venomState list
-  makeSsaOrderControl makeSsaOrderExec venomInstIdsProps sorting o2DsePair[qualified,ignore_grammar]
+  makeSsaOrderControl makeSsaOrderExec makeSsaSortedBoundary makeSsaOrderBasic
+  frameCfgBoundary dftPacketShapeFacts o2PassContract frameHistoryDefinitions
+  unitShapeDefs venomInstIdsProps sorting
+  o2DsePair[qualified,ignore_grammar]
 
 Theorem make_ssa_order_wf_function:
   wf_function fn ==> wf_function (ordered_fn fn)
@@ -314,7 +317,37 @@ Theorem make_ssa_order_block_no_param[local]:
   ~v.vs_halted /\ enters_block fn v z /\ active_inst (ordered_fn fn) j z ==>
   ~is_param_opcode j.inst_opcode
 Proof
-  cheat
+  strip_tac >> drule_all LIST_REL_MEM_IMP_R >> strip_tac >>
+  rename1 `make_ssa_presort_run source fn` >>
+  `o1_fn_shape_at ShapeO2 C source` by metis_tac[dft_packet_shape_member_fn] >>
+  `wf_function source /\ first_block_no_preds source` by fs[o1_fn_shape_at_def] >>
+  `wf_function fn /\ first_block_no_preds (ordered_fn fn)` by
+    (qpat_x_assum `make_ssa_presort_run source fn` mp_tac >>
+     simp[make_ssa_presort_run_def] >> strip_tac >>
+     metis_tac[make_ssa_sorted_first_block_no_preds]) >>
+  `active_inst fn i s` by metis_tac[frame_history_active] >>
+  drule_all active_terminator_cfg_transition >> strip_tac >>
+  qpat_x_assum `fn_cfg_edge fn _ _` mp_tac >> simp[fn_cfg_edge_def] >> strip_tac >>
+  rename1 `MEM z.vs_current_bb (bb_succs frombb)` >>
+  `MEM z.vs_current_bb (bb_succs (make_ssa_order_block frombb))` by
+    metis_tac[bb_succs_make_ssa_order_block_mono] >>
+  qpat_x_assum `active_inst (ordered_fn fn) j z` mp_tac >>
+  simp[active_inst_def, MEM_MAP, PULL_EXISTS, make_ssa_order_block_label] >> rpt strip_tac >>
+  rename1 `z.vs_inst_idx < LENGTH (make_ssa_order_block bb).bb_instructions` >>
+  `MEM j bb.bb_instructions` by
+    (drule EL_MEM >> strip_tac >>
+     metis_tac[make_ssa_order_block_insts_perm, PERM_MEM_EQ]) >>
+  Cases_on `fn.fn_blocks` >> fs[param_layout_ok_def] >>
+  rename1 `fn.fn_blocks = entry::others` >>
+  `z.vs_current_bb <> entry.bb_label` by
+    (qpat_x_assum `first_block_no_preds _` mp_tac >>
+     simp[first_block_no_preds_def, EVERY_MEM, MEM_MAP, PULL_EXISTS,
+          make_ssa_order_block_label] >>
+     metis_tac[]) >>
+  `MEM bb others` by metis_tac[] >>
+  qpat_x_assum `EVERY _ others` (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
+  disch_then (qspec_then `bb` mp_tac) >>
+  simp[callLayoutDefsTheory.no_param_insts_def, EVERY_MEM] >> metis_tac[]
 QED
 
 (* The premises are make_ssa_presort_param_layout's: C0's layout, its
