@@ -40,14 +40,16 @@ val C = ``\ce env sf ty tv.
    ~abi_malformed_site_range (abi_malformed_scratch_sites st en func) s u a 1 ==>
    (a IN tn'.t_mem <=> a IN tn.t_mem)) /\
  alloca_history func u /\ allocas_from lo u /\ lo <= u.vs_alloca_next``;
+val C_mode = Term.subst
+  [``gas_origin_ptr_path F`` |-> ``gas_origin_ptr_path (retaint:bool)``] C;
 in
-Theorem abi_valid_allocated_finite_array_joint:
+Theorem abi_valid_allocated_finite_array_joint_mode:
   !ce env sf ty tv maxn.
-    abi_decoder_coherent ce env sf ty tv /\ (^C) ce env sf ty tv /\
+    abi_decoder_coherent ce env sf ty tv /\ (^C_mode) ce env sf ty tv /\
     abi_decoder_header ce env (ArrayT ty (Dynamic maxn)) (ArrayTV tv (Dynamic maxn)) /\
     (is_abi_dynamic ce.ce_struct_fields ty \/
      dec_info_needs_clamp (type_to_abi_dec_info sf ce ty)) ==>
-    (^C) ce env sf (ArrayT ty (Dynamic maxn)) (ArrayTV tv (Dynamic maxn))
+    (^C_mode) ce env sf (ArrayT ty (Dynamic maxn)) (ArrayTV tv (Dynamic maxn))
 Proof
   BETA_TAC >> rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   rpt gen_tac >> disch_tac >> rpt gen_tac >>
@@ -131,8 +133,8 @@ Proof
     simp[Abbr `sites`, Abbr `outsz`] >>
   `LENGTH vs = abi_head_word (DROP p xs)` by metis_tac[] >>
   drule_all (Q.INST [`tv` |-> `tv`, `vs` |-> `vs`, `PG` |-> `PG`,
-                    `sites` |-> `sites`, `outsz` |-> `outsz`] abi_valid_allocated_finite_init_joint) >>
-  disch_then (qspecl_then [`tv`,`PG`]
+                    `sites` |-> `sites`, `outsz` |-> `outsz`] abi_valid_allocated_finite_init_joint_mode) >>
+  disch_then (qspecl_then [`tv`,`retaint`,`PG`]
     (qx_choosel_then [`head`,`slot`,`Gh`,`th`] (map_every assume_tac o CONJUNCTS))) >>
   qpat_x_assum `v = ArrayV _` SUBST_ALL_TAC >>
   `abi_malformed_scratch_sites st en func SUBSET sites` by simp[Abbr `sites`] >>
@@ -150,8 +152,8 @@ Proof
               (mp_then Any (fn loop =>
                 qpat_assum `abi_decode_ptr_window Gh th head _ _ _`
                   (mp_then Any mp_tac loop)) loop)) loop)) loop))
-      (BETA_RULE abi_valid_allocated_finite_loop_joint)) >>
-  disch_then (qspecl_then [`lo`,`PG`] mp_tac) >>
+      (BETA_RULE abi_valid_allocated_finite_loop_joint_mode)) >>
+  disch_then (qspecl_then [`retaint`,`lo`,`PG`] mp_tac) >>
   (impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[NoAsms])) >>
   disch_then (qx_choosel_then [`u`,`Gu`,`tu`] (map_every assume_tac o CONJUNCTS)) >>
   drule_all abi_decoder_recursive_loop_end >> strip_tac >>
@@ -175,9 +177,9 @@ Proof
           then SUBST1_TAC th else NO_TAC) >> first_assum ACCEPT_TAC)
     else NO_TAC))
   >- (rpt gen_tac >> irule gas_origin_ptr_path_trans >>
-      qpat_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) _ _`
+      qpat_assum `!D explicit. gas_origin_ptr_path retaint _ (s,G,tn) _ _`
         (qspecl_then [`D`,`explicit`] (irule_at Any)) >>
-      qpat_assum `!D explicit. gas_origin_ptr_path F _ (head,Gh,th) _ _`
+      qpat_assum `!D explicit. gas_origin_ptr_path retaint _ (head,Gh,th) _ _`
         (qspecl_then [`D`,`explicit`] ACCEPT_TAC))
   >- (gen_tac >> disch_tac >>
       qpat_assum `!x. abi_decoder_operand_live _ _ ==> FLOOKUP Gh _ = _ /\ _`
@@ -199,7 +201,7 @@ Proof
        (qx_choose_then `Hhead`
          (ACCEPT_TAC o CONJUNCT2 o MATCH_MP stmt_state_rel_local_ptrs_alloca))) >>
   `head.vs_alloca_next <= u.vs_alloca_next` by
-    (qpat_assum `!D explicit. gas_origin_ptr_path F _ (head,Gh,th) _ _`
+    (qpat_assum `!D explicit. gas_origin_ptr_path retaint _ (head,Gh,th) _ _`
        (mp_tac o SPEC_ALL) >>
      disch_then (mp_tac o CONJUNCT2 o MATCH_MP fragGasOriginPtrTheory.gas_origin_ptr_path_projections) >>
      disch_then (mp_tac o MATCH_MP fragGasPathPtrTheory.gas_path_ptr_erase) >>
@@ -228,5 +230,16 @@ Proof
   qpat_assum `!a. _ /\ ~abi_malformed_site_range sites head u a 1 ==> _`
     (qspec_then `a` irule) >>
   conj_tac >> first_assum ACCEPT_TAC
+QED
+
+Theorem abi_valid_allocated_finite_array_joint:
+  !ce env sf ty tv maxn.
+    abi_decoder_coherent ce env sf ty tv /\ (^C) ce env sf ty tv /\
+    abi_decoder_header ce env (ArrayT ty (Dynamic maxn)) (ArrayTV tv (Dynamic maxn)) /\
+    (is_abi_dynamic ce.ce_struct_fields ty \/
+     dec_info_needs_clamp (type_to_abi_dec_info sf ce ty)) ==>
+    (^C) ce env sf (ArrayT ty (Dynamic maxn)) (ArrayTV tv (Dynamic maxn))
+Proof
+  ACCEPT_TAC (Q.INST [`retaint` |-> `F`] abi_valid_allocated_finite_array_joint_mode)
 QED
 end
