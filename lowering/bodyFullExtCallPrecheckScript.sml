@@ -139,13 +139,13 @@ Proof
 QED
 
 (* A single physical endpoint, including on rejection. *)
-Theorem extcall_codesize_checked_path:
+Theorem extcall_codesize_checked_path_mode:
   compile_extcodesize_check addr a = ((),b) /\ fn_has_code a b func /\
   ~s.vs_halted /\ s.vs_current_bb = a.cs_current_bb /\
   s.vs_inst_idx = LENGTH a.cs_current_insts /\
   eval_operand addr s = SOME aw /\ op_taint tn addr = {} /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  !D. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (if (n2w (LENGTH (lookup_account (w2w aw) s.vs_accounts).code) : bytes32) = 0w
      then Abort Revert_abort (revert_state (set_returndata []
        (update_var (STRING #"%" (toString a.cs_next_var))
@@ -166,10 +166,10 @@ Proof
   qmatch_goalsub_abbrev_tac `update_var out w s` >>
   qabbrev_tac `u = update_var out w s with vs_inst_idx := SUC s.vs_inst_idx` >>
   qabbrev_tac `tm = tn with t_var := tn.t_var |+ (out,{})` >>
-  `!D. gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `!D. gas_origin_ptr_edge retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
            (OK u,G \\ out,tm)` by
     (simp[NoAsms, Abbr `u`, Abbr `tm`, Abbr `w`] >> gen_tac >>
-     irule precheck_codesize_edge >> metis_tac[]) >>
+     irule precheck_codesize_edge_mode >> metis_tac[]) >>
   `~u.vs_halted /\ lookup_block u.vs_current_bb func.fn_blocks = SOME bb /\
    get_instruction bb u.vs_inst_idx = SOME (mk_inst (a.cs_next_id + 1) ASSERT [Var out] []) /\
    eval_operand (Var out) u = SOME w /\ op_taint tm (Var out) = {} /\ allocas_from lo u` by
@@ -181,19 +181,40 @@ Proof
      qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp s`
        (ACCEPT_TAC o SRULE[allocas_below_fmp_def])) >>
   gen_tac >>
-  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (u,G \\ out,tm) []
+  `gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (u,G \\ out,tm) []
      (if w = 0w then Abort Revert_abort (revert_state (set_returndata [] u))
       else OK (u with vs_inst_idx := LENGTH b.cs_current_insts),G \\ out,tm)` by
     (`SUC u.vs_inst_idx = LENGTH b.cs_current_insts` by
        simp[Abbr `u`, update_var_def] >>
      qpat_x_assum `SUC _ = LENGTH _` (SUBST1_TAC o SYM) >>
-     irule precheck_assert_path >> metis_tac[]) >>
+     irule precheck_assert_path_mode >> metis_tac[]) >>
   `update_var out w s with vs_inst_idx := SUC s.vs_inst_idx = u` by simp[Abbr `u`] >>
   qpat_x_assum `update_var _ _ _ with vs_inst_idx := _ = u` SUBST1_TAC >>
-  `gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `gas_origin_ptr_edge retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
            (OK u,G \\ out,tm)` by metis_tac[] >>
   drule (cj 2 gas_origin_ptr_path_rules) >> disch_then (qspec_then `[]` mp_tac) >>
   simp[Abbr `tm`]
+QED
+
+Theorem extcall_codesize_checked_path:
+  compile_extcodesize_check addr a = ((),b) /\ fn_has_code a b func /\
+  ~s.vs_halted /\ s.vs_current_bb = a.cs_current_bb /\
+  s.vs_inst_idx = LENGTH a.cs_current_insts /\
+  eval_operand addr s = SOME aw /\ op_taint tn addr = {} /\
+  allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
+  !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (if (n2w (LENGTH (lookup_account (w2w aw) s.vs_accounts).code) : bytes32) = 0w
+     then Abort Revert_abort (revert_state (set_returndata []
+       (update_var (STRING #"%" (toString a.cs_next_var))
+          (n2w (LENGTH (lookup_account (w2w aw) s.vs_accounts).code)) s
+        with vs_inst_idx := SUC s.vs_inst_idx)))
+     else OK ((update_var (STRING #"%" (toString a.cs_next_var))
+          (n2w (LENGTH (lookup_account (w2w aw) s.vs_accounts).code)) s
+        with vs_inst_idx := SUC s.vs_inst_idx) with vs_inst_idx := LENGTH b.cs_current_insts),
+     G \\ (STRING #"%" (toString a.cs_next_var)),
+     tn with t_var := tn.t_var |+ (STRING #"%" (toString a.cs_next_var),{}))
+Proof
+  ACCEPT_TAC (REWRITE_RULE [] (Q.INST [`retaint` |-> `F`] extcall_codesize_checked_path_mode))
 QED
 
 Theorem precheck_guard_agrees[local]:
