@@ -134,7 +134,7 @@ Proof
   fs[bop_run_inst_seq_append_ok] >> metis_tac[]
 QED
 
-Theorem allocated_member_add_origin[local]:
+Theorem allocated_member_add_origin_mode[local]:
   emit_op ADD [Var source; Lit (n2w ao)] sa = (out,sb) /\
   lookup_var source s = SOME aw /\ op_taint tn (Var source) = {} /\
   not_fresh_at sa source /\ run_inst_seq (emitted_insts sa sb) s = OK t /\
@@ -143,7 +143,7 @@ Theorem allocated_member_add_origin[local]:
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\ allocas_from lo s ==>
   ?x H u. out = Var x /\ FLOOKUP H x = FLOOKUP G source /\ op_taint u out = {} /\
     sa.cs_next_var <= sb.cs_next_var /\ abi_decoder_operand_live sb.cs_next_var out /\
-    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),H,u)) /\
     t = s with vs_vars := t.vs_vars /\ allocas_from lo t /\
     u.t_mem = tn.t_mem /\ u.t_stor = tn.t_stor /\ u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
@@ -199,15 +199,36 @@ Proof
     (gen_tac >> disch_tac >>
      qpat_x_assum `!p. not_fresh_at sa p ==> _` (qspec_then `p` mp_tac) >>
      simp[lookup_var_def]) >>
+  `!D. inst_seq_ptr retaint D 0 ctx func PG G tn (emitted_insts sa sb) s H u` by
+    simp[inst_seq_ptr_non_alloca, mk_inst_def] >>
   qexistsl_tac [`x`,`H`,`u`] >> simp[] >>
   rpt gen_tac >>
   `s.vs_inst_idx + LENGTH (emitted_insts sa sb) = LENGTH sb.cs_current_insts` by simp[] >>
   mp_tac (Q.INST [`code` |-> `emitted_insts sa sb`, `bb` |-> `bb`,
-     `G'` |-> `H`, `tn'` |-> `u`] (Q.INST [`retaint` |-> `F`] run_inst_seq_origin_ptr_lift)) >>
+     `G'` |-> `H`, `tn'` |-> `u`] run_inst_seq_origin_ptr_lift) >>
   impl_tac
   >- (simp[mk_inst_def, is_terminator_def, IS_PREFIX_APPEND] >> rpt strip_tac >>
       `i.inst_opcode <> DALLOCA` suffices_by simp[] >> Cases_on `pre` >> gvs[]) >>
   simp[]
+QED
+
+Theorem allocated_member_add_origin[local]:
+  emit_op ADD [Var source; Lit (n2w ao)] sa = (out,sb) /\
+  lookup_var source s = SOME aw /\ op_taint tn (Var source) = {} /\
+  not_fresh_at sa source /\ run_inst_seq (emitted_insts sa sb) s = OK t /\
+  fn_has_code sa sb func /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
+  s.vs_inst_idx = LENGTH sa.cs_current_insts /\ allocas_from lo s ==>
+  ?x H u. out = Var x /\ FLOOKUP H x = FLOOKUP G source /\ op_taint u out = {} /\
+    sa.cs_next_var <= sb.cs_next_var /\ abi_decoder_operand_live sb.cs_next_var out /\
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+      (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),H,u)) /\
+    t = s with vs_vars := t.vs_vars /\ allocas_from lo t /\
+    u.t_mem = tn.t_mem /\ u.t_stor = tn.t_stor /\ u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
+    (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s /\
+      FLOOKUP H x = FLOOKUP G x /\ op_taint u (Var x) = op_taint tn (Var x))
+Proof
+  ACCEPT_TAC (Q.INST [`retaint` |-> `F`] allocated_member_add_origin_mode)
 QED
 
 Theorem allocated_dynamic_source_origin[local]:
