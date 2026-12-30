@@ -256,7 +256,32 @@ Theorem make_ssa_order_cut_no_pending_after_barrier[local]:
   (i.inst_opcode = INVOKE \/ i.inst_opcode = DALLOCA) ==>
   ps = []
 Proof
-  cheat
+  strip_tac >>
+  fs[make_ssa_order_cut_def] >>
+  `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
+  drule_all make_ssa_order_active_drop >> strip_tac >>
+  rename1 `DROP s.vs_inst_idx bb.bb_instructions = i::tail` >>
+  `MEM bb fn.fn_blocks` by metis_tac[lookup_block_MEM] >>
+  qabbrev_tac `pre = TAKE s.vs_inst_idx bb.bb_instructions` >>
+  `bb.bb_instructions = pre ++ i::tail` by metis_tac[TAKE_DROP,Abbr`pre`] >>
+  `no_param_insts (i::tail)` by
+    (Cases_on `fn.fn_blocks` >> fs[param_layout_ok_def] >>
+     rename1 `fn.fn_blocks = entry::others`
+     >- (gvs[] >> qpat_x_assum `no_param_insts (dropWhile _ _)` mp_tac >>
+         Cases_on `EVERY (\j. j.inst_opcode <> INVOKE /\ j.inst_opcode <> DALLOCA) pre`
+         >- (PURE_REWRITE_TAC [GSYM APPEND_ASSOC, APPEND] >>
+             asm_simp_tac std_ss [dropWhile_APPEND_EVERY,dropWhile_def] >> simp[]) >>
+         `EXISTS ($~ o (\j. j.inst_opcode <> INVOKE /\ j.inst_opcode <> DALLOCA)) pre` by
+           (qpat_x_assum `~EVERY _ pre` mp_tac >>
+            simp[EVERY_MEM,EXISTS_MEM,combinTheory.o_DEF]) >>
+         PURE_REWRITE_TAC [GSYM APPEND_ASSOC, APPEND] >>
+         asm_simp_tac std_ss [dropWhile_APPEND_EXISTS,callLayoutDefsTheory.no_param_insts_def,EVERY_APPEND] >> simp[]) >>
+     `no_param_insts bb.bb_instructions` by
+       (qpat_x_assum `EVERY _ others` (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
+        disch_then (qspec_then `bb` mp_tac) >> simp[]) >>
+     qpat_assum `bb.bb_instructions = _` (fn th => fs[th,callLayoutDefsTheory.no_param_insts_def,EVERY_APPEND])) >>
+  fs[make_ssa_order_tail_def,callLayoutDefsTheory.no_param_insts_def,FILTER_EQ_NIL,EVERY_MEM] >>
+  `order_params tail = []` by simp[FILTER_EQ_NIL,EVERY_MEM] >> gvs[]
 QED
 
 Theorem make_ssa_order_stale_phis_block[local]:
