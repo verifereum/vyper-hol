@@ -530,7 +530,45 @@ Definition cr_write_no_exception_def:
        ~decode_read_at fn inst s)
 End
 
-(* ===== The second header ===== *)
+(* (g4) in the function's own frame, on the returning run, a write through an
+   operand with a record lies inside that record, and the record is on the
+   chosen list. *)
+Definition cr_recorded_write_inside_def:
+  cr_recorded_write_inside X' g' PG' t m jr te <=>
+    (run_blocks m X' g' t = IntRet jr te ==>
+     !PG1 G fn inst s op q i.
+       cl_point X' g' PG' t [] PG1 G fn inst s /\ op_prov G op = SOME q /\
+       cl_writes inst s op i ==>
+       MEM (SOME q) PG' /\ cl_in_range q i)
+End
+
+(* (h), entry side: a protected range ends at or below lo, the free pointer
+   the function is entered with. *)
+Definition cr_protected_below_entry_def:
+  cr_protected_below_entry ro g' PG' (lo : num) <=>
+    !r i. cl_protected ro g' PG' r /\ cl_in_range r i ==> i < lo
+End
+
+(* (j0) as (j), for form 37 g from s, over the reach of (a). *)
+Definition cr_src_write_no_exception_def:
+  cr_src_write_no_exception C form g PG0 tn s <=>
+    !m0 ir se.
+      run_blocks m0 (all_at C form 37) (form 37 g) s = IntRet ir se ==>
+      !PG1 G tn1 fn inst u op i.
+        frame_reachable_while_from F (\G tn fn inst s. ~decode_stop G tn fn s)
+          (form 37 g) [] PG0 FEMPTY tn s (all_at C form 37)
+          [] PG1 G tn1 fn inst u /\
+        cl_writes inst u op i ==>
+        ~decode_stop G tn1 fn u /\ ~in_revert_forward fn u /\
+        ~decode_read_at fn inst u
+End
+
+(* ===== The second header: the hand-off step =====
+
+   Its hypotheses speak of form 37, of the pair and of the entry.  What the
+   hand-off itself makes true at form 38 belongs to its proof:
+   cr_bump_record, cr_bump_inside, cr_unrecorded_write_dynamic,
+   cr_recorded_write_inside, and cr_dyn_apart through its run side. *)
 
 Theorem cr_handoff_own_frame:
   !rpolicy C form Del g D vs' fmp eom gs0 sm lo stk PG G tn p fl ei s t
@@ -543,17 +581,14 @@ Theorem cr_handoff_own_frame:
     cr_handoff_root D C form g vs' fmp eom gs0 /\
     cr_handoff_entry D C form g vs' fmp eom gs0 sm lo stk PG G tn p fl ei s t /\
     cr_handoff_gas Del C form g s t /\
-    cr_bump_record (form 38 g) /\
-    cr_bump_inside (stretch_ctx C form 38 g) (form 38 g) t /\
     cr_static_apart psites ro (form 38 g) PG' /\
     cr_entry_ext PG PG0 /\ cr_entry_tie sm PG0 PG' /\
     cr_unrecorded_write_placed psites eom (stretch_ctx C form 38 g)
       (form 38 g) PG' t m jr te /\
-    cr_unrecorded_write_dynamic eom (stretch_ctx C form 38 g)
-      (form 38 g) PG' t m jr te /\
-    cr_dyn_apart (stretch_ctx C form 38 g) (form 38 g) ro PG' t m jr te /\
+    cr_protected_below_entry ro (form 38 g) PG' lo /\
     cl_entry_list ro (form 38 g) PG' /\
-    cr_write_no_exception (stretch_ctx C form 38 g) (form 38 g) PG' t m jr te ==>
+    cr_write_no_exception (stretch_ctx C form 38 g) (form 38 g) PG' t m jr te /\
+    cr_src_write_no_exception C form g PG0 tn s ==>
     cl_overlap_at (\stk. stk = []) (stretch_ctx C form 38 g) (form 38 g)
       ro PG' t /\
     cl_apart_at (\stk. stk = []) (stretch_ctx C form 38 g) (form 38 g)
