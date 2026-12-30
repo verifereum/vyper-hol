@@ -27,12 +27,12 @@ Proof
   simp[Once (GSYM listTheory.APPEND_ASSOC)]
 QED
 
-Theorem precheck_codesize_edge[local]:
+Theorem precheck_codesize_edge_mode[local]:
   ~s.vs_halted /\ lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME (mk_inst id EXTCODESIZE [addr] [out]) /\
   eval_operand addr s = SOME aw /\ op_taint tn addr = {} /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  gas_origin_ptr_edge retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (update_var out (n2w (LENGTH (lookup_account (w2w aw) s.vs_accounts).code)) s
       with vs_inst_idx := SUC s.vs_inst_idx),
      G \\ out, tn with t_var := tn.t_var |+ (out,{}))
@@ -54,13 +54,28 @@ Proof
   `<|t_mem := tn.t_mem; t_var := tn.t_var |+ (out,{}); t_stor := tn.t_stor;
      t_trans := tn.t_trans; t_imm := tn.t_imm|> = tn with t_var := tn.t_var |+ (out,{})` by
     simp[taint_component_equality] >>
-  drule_all straight_line_origin_ptr_edge >>
+  `mem_safe_step 0 ctx i s` by simp[mem_safe_step_non_invoke] >>
+  drule_all straight_line_origin_ptr_edge_mem_safe >>
+  disch_then (qspecl_then [`retaint`,`explicit`,`PG`] mp_tac) >>
   simp[Abbr `i`, Abbr `u`, mk_inst_def, step_prov_def, set_prov_def,
-       out_prov_def, step_taint_def, set_var_taint_def, out_taint_def,
+       out_prov_def, mode_step_taint_non_alloca, step_taint_def, set_var_taint_def, out_taint_def,
        mem_taint_def, step_writes_def, imm_taint_def, new_site_bytes_def,
        written_taint_def, source_memory_write_ranges_def, store_taint_def,
        adopt_reset_def, range_bytes_def, update_var_def, FLOOKUP_DEF,
        GSYM fmap_domsub, SF CONJ_ss, taint_component_equality]
+QED
+
+Theorem precheck_codesize_edge[local]:
+  ~s.vs_halted /\ lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
+  get_instruction bb s.vs_inst_idx = SOME (mk_inst id EXTCODESIZE [addr] [out]) /\
+  eval_operand addr s = SOME aw /\ op_taint tn addr = {} /\
+  allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
+  gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (OK (update_var out (n2w (LENGTH (lookup_account (w2w aw) s.vs_accounts).code)) s
+      with vs_inst_idx := SUC s.vs_inst_idx),
+     G \\ out, tn with t_var := tn.t_var |+ (out,{}))
+Proof
+  ACCEPT_TAC (REWRITE_RULE [] (Q.INST [`retaint` |-> `F`] precheck_codesize_edge_mode))
 QED
 
 Theorem precheck_assert_path[local]:
