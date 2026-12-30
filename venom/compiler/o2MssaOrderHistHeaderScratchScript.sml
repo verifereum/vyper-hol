@@ -8,6 +8,26 @@ Ancestors
   makeSsaOrderCtx makeSsaOrderCuts makeSsaOrderFrame decodeAbortDefs
   frameExecutionHistory o2DseStale ptrDiscipline decodeStopReach
   contextCodegenRel venomWf venomInst venomState list
+  makeSsaOrder makeSsaOrderControl venomInstIdsProps sorting
+
+Theorem make_ssa_order_wf_function:
+  wf_function fn ==> wf_function (ordered_fn fn)
+Proof
+  simp[wf_function_def, fn_labels_def, MAP_MAP_o, combinTheory.o_DEF,
+       make_ssa_order_block_label, fn_has_entry_def, MEM_MAP, PULL_EXISTS] >>
+  strip_tac >> conj_tac >- metis_tac[make_ssa_order_block_well_formed] >>
+  conj_tac
+  >- (fs[fn_succs_closed_def, fn_labels_def, MAP_MAP_o, combinTheory.o_DEF,
+         make_ssa_order_block_label, MEM_MAP, PULL_EXISTS] >>
+      rpt strip_tac >> rename1 `MEM succ (bb_succs (make_ssa_order_block bb))` >>
+      `bb_well_formed bb` by metis_tac[] >>
+      `bb_succs (make_ssa_order_block bb) = bb_succs bb` by
+        metis_tac[bb_well_formed_def, bb_succs_make_ssa_order_block] >>
+      metis_tac[]) >>
+  fs[fn_inst_ids_distinct_def, GSYM fn_insts_blocks_map_id] >>
+  mp_tac (Q.INST [`bbs` |-> `fn.fn_blocks`] make_ssa_order_insts_perm) >>
+  metis_tac[PERM_MAP, ALL_DISTINCT_PERM]
+QED
 
 val (hist_obligations, _) = dest_imp (concl hist_thread_walk);
 
