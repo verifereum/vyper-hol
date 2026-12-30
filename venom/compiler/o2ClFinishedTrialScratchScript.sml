@@ -615,6 +615,9 @@ Definition cp_stage_def:
     ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc) view
       (all_at C form 36) (all_at C form 37) /\
     o1_ctx_shape_at ShapeO2 (all_at C form 36) /\
+    o1_ctx_shape_at ShapeO2 (all_at C form 37) /\
+    EVERY (o2_fn_row_djmp_inv 36) (all_at C form 36).ctx_functions /\
+    (?names. callee_first names (all_at C form 36).ctx_functions) /\
     max_live_eom (all_at C form 37) = SOME eom
 End
 
@@ -622,7 +625,9 @@ End
 Definition cp_root36_def:
   cp_root36 D lo C form vs0 <=>
     o1_run_state_ok vs0 /\ vs0.vs_allocas = FEMPTY /\
-    o2_safe_cut D lo (SUC (LENGTH vs0.vs_gas_readings)) (all_at C form 36) vs0
+    dead_wf D /\
+    o2_safe_cut D lo (SUC (LENGTH vs0.vs_gas_readings)) (all_at C form 36) vs0 /\
+    fmp_variant_room NONE (all_at C form 37) vs0
 End
 
 (* The function's entry at form 36, on a trace from the root *)
@@ -725,15 +730,17 @@ QED
 
 (* ===== The fourth header: the entry form of the owed pairing =====
 
-   A function's entry reached from the root at form 37 is paired with an
-   entry of the same function on a form-36 trace from the same root. *)
+   A function's entry reached from the root at form 37, with no decode_stop
+   on the way or at the entry, is paired with an entry of the same function
+   on a form-36 trace from the same root. *)
 
 Theorem cp_pullback_entry:
   !rpolicy view C form g D lo eom vs0 stk PG G tn ei s.
     cp_stage rpolicy view C form g eom /\
     cp_root36 D lo C form vs0 /\
-    frame_reachable F vs0 (all_at C form 37) stk PG G tn (form 37 g) ei s /\
-    fn_entry_state (form 37 g) s ==>
+    frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
+      vs0 (all_at C form 37) stk PG G tn (form 37 g) ei s /\
+    ~decode_stop G tn (form 37 g) s /\ fn_entry_state (form 37 g) s ==>
     ?q0 esc qsc stk36 PG36 tn36 ei36 s36 oms om hs h birth ids rp rv anns
      nlife Obs PG0.
       cp_entry36 C form g vs0 q0 esc qsc stk36 PG36 tn36 ei36 s36 oms om hs h /\
