@@ -1398,36 +1398,6 @@ Proof
        IgnAsm `z = _`, IgnAsm `q = _`, IgnAsm `qa = _`]
 QED
 
-Theorem copy_jump_origin_ptr_mode[local]:
-  ~s.vs_halted /\ allocas_from lo s /\
-  lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
-  get_instruction bb s.vs_inst_idx = SOME inst /\
-  (inst.inst_opcode = JMP \/ inst.inst_opcode = JNZ) /\
-  ptr_inst_ok D 0 0 ctx func G tn inst s /\
-  step_inst_base inst s = OK (jump_to lbl s) ==>
-  gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
-    (OK (jump_to lbl s),G,tn)
-Proof
-  strip_tac >>
-  `ptr_inst_ok D lo 0 ctx func G tn inst s` by
-    (irule ptr_inst_ok_lower_bound_transport >> simp[] >>
-     qexists_tac `0` >> simp[]) >>
-  `inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS /\
-   is_terminator inst.inst_opcode` by gvs[is_terminator_def] >>
-  `inst_mem_below_frontier inst s /\ inst_dload_in_section inst s` by
-    (conj_tac >- (irule below_frontier_no_ranges >> gvs[]) >>
-     gvs[inst_dload_in_section_def]) >>
-  `gas_origin_ptr_edge retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
-    (OK (jump_to lbl s),G,tn)` by
-    (simp[gas_origin_ptr_edge_def, gas_origin_edge_def, gas_path_ptr_edge_def] >>
-     conj_tac >> qexists_tac `0` >>
-     simp[step_inst_non_invoke, gas_events_step_def, gas_count_step_def,
-          mem_safe_step_non_invoke, ptr_safe_step_def, mode_step_taint_non_alloca] >> metis_tac[]) >>
-  `~(jump_to lbl s).vs_halted` by simp[jump_to_def] >>
-  drule (cj 2 gas_origin_ptr_path_rules) >>
-  simp[gas_origin_ptr_path_rules]
-QED
-
 Theorem copy_loop_iterate_origin_ptr_mode[local]:
   !Inv cx (n:num) hdr loop_body exit remaining k G tn s.
   (!j G tn q. j <= n /\ Inv j G tn q /\ ~q.vs_halted /\
