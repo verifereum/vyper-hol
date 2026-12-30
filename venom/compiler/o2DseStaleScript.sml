@@ -225,7 +225,7 @@ Proof
   rpt (CASE_TAC >> gvs[])
 QED
 
-Triviality dse_stale_phis_unwritten:
+Theorem dse_stale_phis_unwritten:
   ^dse_stale_phis_unwritten_statement
 Proof
   Induct >> simp[dse_stale_phis_def, origin_phi_writes_def] >>
