@@ -885,7 +885,7 @@ Proof
   ACCEPT_TAC (Q.INST [`retaint` |-> `F`] member_end_check_origin_mode)
 QED
 
-Theorem allocated_complex_end_guard_origin:
+Theorem allocated_complex_end_guard_origin_mode:
   abi_decode_complex_end_guard (Var source) (Var hi) n sa = ((),sb) /\
   fn_has_code sa sb func /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ~s.vs_halted /\
   s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
@@ -896,7 +896,7 @@ Theorem allocated_complex_end_guard_origin:
   not_fresh_at sa source /\ not_fresh_at sa hi /\
   allocas_from lo s /\ run_inst_seq (emitted_insts sa sb) s = OK u ==>
   ?G' tn'.
-    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (u with vs_inst_idx := LENGTH sb.cs_current_insts),G',tn')) /\
     u = s with vs_vars := u.vs_vars /\
     (!x. not_fresh_at sa x ==> lookup_var x u = lookup_var x s /\
@@ -921,8 +921,8 @@ Proof
     (conj_tac >> irule cs_extends_same_block >> fs[inst_extends_def, emit_op_same_blocks,
       same_blocks_def]) >>
   `fn_has_code sa mid func /\ fn_has_code mid sb func` by metis_tac[fn_has_code_split] >>
-  drule_all allocated_member_add_origin >>
-  disch_then (qspecl_then [`PG`,`G`] (qx_choosel_then [`endpoint`,`G1`,`tn1`] strip_assume_tac)) >>
+  drule_all allocated_member_add_origin_mode >>
+  disch_then (qspecl_then [`retaint`,`PG`,`G`] (qx_choosel_then [`endpoint`,`G1`,`tn1`] strip_assume_tac)) >>
   drule emitted_insts_emit_op >> strip_tac >>
   `endpoint = STRING #"%" (toString sa.cs_next_var)` by fs[] >>
   qabbrev_tac `r' = r with vs_inst_idx := LENGTH mid.cs_current_insts` >>
@@ -957,8 +957,8 @@ Proof
      fs[allocas_from_def, emit_op_same_blocks, same_blocks_def]) >>
   `compile_abi_decode_end_check (Var endpoint) (Var hi) mid = ((),sb) /\
    FLOOKUP G1 endpoint = SOME (b,sz) /\ op_taint tn1 (Var endpoint) = {}` by gvs[] >>
-  drule_all member_end_check_origin >>
-  disch_then (qspec_then `PG` (qx_choosel_then [`t`,`H`,`tn2`] strip_assume_tac)) >>
+  drule_all member_end_check_origin_mode >>
+  disch_then (qspecl_then [`retaint`,`PG`] (qx_choosel_then [`t`,`H`,`tn2`] strip_assume_tac)) >>
   `r with vs_inst_idx := s.vs_inst_idx = r` by
     (qpat_assum `r = s with vs_vars := _` (fn th => once_rewrite_tac[th]) >> simp[]) >>
   `run_inst_seq (emitted_insts mid sb) r = OK (t with vs_inst_idx := s.vs_inst_idx)` by
@@ -992,9 +992,9 @@ Proof
       `u with vs_inst_idx := LENGTH sb.cs_current_insts =
        t with vs_inst_idx := LENGTH sb.cs_current_insts` by simp[] >>
       pop_assum (fn th => once_rewrite_tac [th]) >>
-      qpat_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) _ _`
+      qpat_assum `!D explicit. gas_origin_ptr_path retaint _ (s,G,tn) _ _`
         (qspecl_then [`D`,`explicit`] mp_tac) >>
-      qpat_assum `!D explicit. gas_origin_ptr_path F _ (r',G1,tn1) _ _`
+      qpat_assum `!D explicit. gas_origin_ptr_path retaint _ (r',G1,tn1) _ _`
         (qspecl_then [`D`,`explicit`] mp_tac) >>
       simp[Abbr `r'`] >>
       metis_tac[gas_origin_ptr_path_append, APPEND_NIL]) >>
@@ -1004,6 +1004,28 @@ Proof
   qpat_x_assum `!x. not_fresh_at sa x ==> _` (qspec_then `x` mp_tac) >>
   qpat_x_assum `!x. not_fresh_at mid x ==> _` (qspec_then `x` mp_tac) >>
   simp[Abbr `r'`, lookup_var_def]
+QED
+
+Theorem allocated_complex_end_guard_origin:
+  abi_decode_complex_end_guard (Var source) (Var hi) n sa = ((),sb) /\
+  fn_has_code sa sb func /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ~s.vs_halted /\
+  s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
+  abi_decode_ptr_window G tn s source q (w2n h - w2n q) /\
+  lookup_var hi s = SOME h /\ w2n q + n <= w2n h /\
+  FLOOKUP G source = SOME (b,sz) /\ 0 < sz /\
+  abi_decode_end_operand G tn (Var source) (Var hi) /\
+  not_fresh_at sa source /\ not_fresh_at sa hi /\
+  allocas_from lo s /\ run_inst_seq (emitted_insts sa sb) s = OK u ==>
+  ?G' tn'.
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+      (OK (u with vs_inst_idx := LENGTH sb.cs_current_insts),G',tn')) /\
+    u = s with vs_vars := u.vs_vars /\
+    (!x. not_fresh_at sa x ==> lookup_var x u = lookup_var x s /\
+      FLOOKUP G' x = FLOOKUP G x /\ op_taint tn' (Var x) = op_taint tn (Var x)) /\
+    tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
+    tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\ allocas_from lo u
+Proof
+  ACCEPT_TAC (Q.INST [`retaint` |-> `F`] allocated_complex_end_guard_origin_mode)
 QED
 
 (* The physical guard and the pointer path start with the same sequence run. *)
