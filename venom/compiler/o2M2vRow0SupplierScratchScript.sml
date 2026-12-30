@@ -108,6 +108,8 @@ Theorem m2v_pin_walk_store_line_carry:
       unit (init_ir_supply unit) = SOME (pre,supply) /\
     pre.cu_context.ctx_entry = SOME entry /\
     reachable_fcg_acyclic pre.cu_context (fcg_analyze pre.cu_context) /\
+    (!fn. MEM fn unit.cu_context.ctx_functions ==>
+          LENGTH (fn_insts fn) < dimword (:256)) /\
     m2v_store_line_pre_walk unit.cu_context ==>
     m2v_store_line_pre_walk
       (prune_unit_fcg_unreachable pre (fcg_analyze pre.cu_context)).cu_context
