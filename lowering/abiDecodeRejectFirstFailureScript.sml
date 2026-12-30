@@ -249,7 +249,7 @@ QED
 
 (* The final store does not execute on rejection, but its compiler extension
    is needed to locate the preceding cuts in the enclosing function. *)
-Theorem malformed_scalar_allocated_abort[local]:
+Theorem malformed_scalar_allocated_abort_mode[local]:
   abi_decoder_coherent ce env sf ty tv /\ abi_decode_bytes_widths env ty /\
   type_to_abi_dec_info sf ce ty = DecPrimWord clamp /\
   compile_abi_decode_to_buf (Var output) (Var source) MLOAD (Lit 0w) hi
@@ -270,7 +270,7 @@ Theorem malformed_scalar_allocated_abort[local]:
   ?u G' tn'.
     u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
     u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables /\
-    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (Abort Revert_abort u,G',tn'))
 Proof
   strip_tac >>
@@ -298,7 +298,34 @@ Proof
     (irule malformed_scalar_rejects_clamp >>
      metis_tac[]) >>
   drule_all abiDecoderScalarOutcomeTheory.abi_decoder_primitive_clamp_wf >> strip_tac >>
-  irule malformed_scalar_prefix_abort >> metis_tac[]
+  irule malformed_scalar_prefix_abort_mode >> metis_tac[]
+QED
+
+Theorem malformed_scalar_allocated_abort[local]:
+  abi_decoder_coherent ce env sf ty tv /\ abi_decode_bytes_widths env ty /\
+  type_to_abi_dec_info sf ce ty = DecPrimWord clamp /\
+  compile_abi_decode_to_buf (Var output) (Var source) MLOAD (Lit 0w) hi
+    (type_to_abi_dec_info sf ce ty) st = ((),en) /\
+  fn_has_code st en func /\
+  (?av. has_type (vyper_to_abi_type env ty) av) /\ assignable_type env ty /\
+  abi_malformed_entry H0 ctx func cenv cx es st
+    (abi_malformed_scratch_sites st en func) dstid live
+    (Lit 0w) hi (Var source) (Var output) B L xs p d (type_memory_bytes ce ty) s /\
+  p+32 <= L /\ fresh_vars_wrt ceiling s /\ en.cs_next_var <= ceiling.cs_next_var /\
+  ~s.vs_halted /\ s.vs_current_bb = st.cs_current_bb /\
+  s.vs_inst_idx = LENGTH st.cs_current_insts /\
+  bytes = (if is_dynamic (vyper_to_abi_type env ty) then DROP p xs
+    else TAKE (static_length (vyper_to_abi_type env ty)) (DROP p xs)) /\
+  ~(vyper_decode_valid_enc (vyper_to_abi_type env ty) bytes /\
+    abi_vyper_admissible env ty (dec (vyper_to_abi_type env ty) bytes)) /\
+  abi_decode_ptr_window G tn s source (n2w (B+p)) (L-p) /\ allocas_from lo s ==>
+  ?u G' tn'.
+    u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
+    u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables /\
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+      (s,G,tn) [] (Abort Revert_abort u,G',tn'))
+Proof
+  ACCEPT_TAC (Q.INST [`retaint` |-> `F`] malformed_scalar_allocated_abort_mode)
 QED
 
 (* Every guard's temporaries are fresh relative to the selected live variables. *)
