@@ -113,8 +113,8 @@ Proof
   qexistsl_tac [`u`,`H`,`z`] >> asm_rewrite_tac[]
 QED
 
-Theorem malformed_table_head_then_prefix[local]:
-  (^valid_child) /\ fn_inst_ids_distinct func /\
+Theorem malformed_table_head_then_prefix_mode[local]:
+  (^(Term.subst [``gas_origin_ptr_path F`` |-> ``gas_origin_ptr_path (retaint:bool)``] valid_child)) /\ fn_inst_ids_distinct func /\
   (^entry) st en pos output b d outsz s /\ (^pc) st s /\ (^ghosts) pos b output outsz s G tn /\
   en.cs_next_var <= ceiling.cs_next_var /\ fn_has_code st en func /\
   compile_abi_decode_to_buf (Var output) pos MLOAD (Lit 0w) hi
@@ -122,8 +122,8 @@ Theorem malformed_table_head_then_prefix[local]:
   FOLDR (\(_,asz,_) acc. asz + acc) 0 (abi_decoder_member_infos sf ce ts) = (^head_sum) ts /\
   (^head_sum) ts < 2 ** 254 /\
   (L < b + (^head_sum) ts \/
-   ?i. i < LENGTH ts /\ (^prefix_members) ts i) ==>
-  (^abort) s G tn
+   ?i. i < LENGTH ts /\ (^(Term.subst [``gas_origin_ptr_path F`` |-> ``gas_origin_ptr_path (retaint:bool)``] prefix_members)) ts i) ==>
+  (^(Term.subst [``gas_origin_ptr_path F`` |-> ``gas_origin_ptr_path (retaint:bool)``] abort)) s G tn
 Proof
   BETA_TAC >> disch_then (fn th => let val cs = CONJUNCTS th in
     MAP_EVERY assume_tac (List.take (cs, length cs - 1)) >>
@@ -142,8 +142,8 @@ Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   `sh.cs_next_var <= ceiling.cs_next_var` by decide_tac >>
   Cases_on `b+headsz <= L`
-  >- (drule_all decoder_joint_complex_guard >>
-      disch_then (qspec_then `PG` (qx_choosel_then [`r`,`H`,`z`] strip_assume_tac)) >>
+  >- (drule_all decoder_joint_complex_guard_mode >>
+      disch_then (qspecl_then [`retaint`,`PG`] (qx_choosel_then [`r`,`H`,`z`] strip_assume_tac)) >>
       `abi_malformed_scratch_sites sh en func SUBSET abi_malformed_scratch_sites st en func` by
         (irule abi_malformed_scratch_sites_nested >> simp[]) >>
       `local_ptrs_reserved cenv sh` by
@@ -155,21 +155,21 @@ Proof
          qpat_assum `Abbrev (headsz = _)`
            (pure_once_rewrite_tac o single o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
          first_assum ACCEPT_TAC) >>
-      `(?i. i < LENGTH ts /\ (^prefix_members) ts i)` by
+      `(?i. i < LENGTH ts /\ (^(Term.subst [``gas_origin_ptr_path F`` |-> ``gas_origin_ptr_path (retaint:bool)``] prefix_members)) ts i)` by
         (BETA_TAC >> asm "scan" mp_tac >> simp[GSYM arithmeticTheory.NOT_LESS]) >>
       rename1 `i < LENGTH ts` >>
-      `(^abort) r H z` suffices_by
+      `(^(Term.subst [``gas_origin_ptr_path F`` |-> ``gas_origin_ptr_path (retaint:bool)``] abort)) r H z` suffices_by
         (BETA_TAC >> disch_then (qx_choosel_then [`u`,`Hf`,`zf`] strip_assume_tac) >>
          qexistsl_tac [`u`,`Hf`,`zf`] >> conj_tac >- asm_rewrite_tac[] >>
          rpt gen_tac >>
-         qpat_assum `!D explicit. gas_origin_ptr_path F _ (r,H,z) [] _`
+         qpat_assum `!D explicit. gas_origin_ptr_path retaint _ (r,H,z) [] _`
            (qspecl_then [`D`,`explicit`] mp_tac) >>
-         qpat_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) [] (OK r,H,z)`
+         qpat_assum `!D explicit. gas_origin_ptr_path retaint _ (s,G,tn) [] (OK r,H,z)`
            (qspecl_then [`D`,`explicit`] mp_tac) >>
          POP_ASSUM_LIST (K all_tac) >>
          metis_tac[gas_origin_ptr_path_append, APPEND_NIL]) >>
       BETA_TAC >>
-      mp_tac (Q.INST [`pos` |-> `Var src`] (BETA_RULE malformed_table_prefix_reject_joint)) >>
+      mp_tac (Q.INST [`pos` |-> `Var src`] (BETA_RULE malformed_table_prefix_reject_joint_mode)) >>
       (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
       disch_then (qspecl_then [`i`,`ts`,`0`,`0`,`sh`,`en`,`r`,`H`,`z`] mp_tac) >>
       simp_tac bool_ss [ADD_CLAUSES, LET_THM] >>
@@ -206,11 +206,26 @@ Proof
   mp_tac (Q.INST [`p` |-> `B+b-ib`,`h` |-> `B+L-ib`,
       `b` |-> `ib`,`cap` |-> `isz`,`sa` |-> `st`,`sb` |-> `sh`,
       `hi` |-> `ep`,`k` |-> `headsz`,`s` |-> `s`,`lo` |-> `lo`,`PG` |-> `PG`]
-    malformed_complex_end_guard_abort) >>
+    malformed_complex_end_guard_abort_mode) >>
   impl_tac >-
     (asm_simp_tac bool_ss [EVERY_DEF] >> rpt conj_tac >>
      FIRST [first_assum ACCEPT_TAC, decide_tac, metis_tac[]]) >>
   simp_tac bool_ss [CONJ_ASSOC]
+QED
+
+Theorem malformed_table_head_then_prefix[local]:
+  (^valid_child) /\ fn_inst_ids_distinct func /\
+  (^entry) st en pos output b d outsz s /\ (^pc) st s /\ (^ghosts) pos b output outsz s G tn /\
+  en.cs_next_var <= ceiling.cs_next_var /\ fn_has_code st en func /\
+  compile_abi_decode_to_buf (Var output) pos MLOAD (Lit 0w) hi
+    (DecComplex dyn (abi_decoder_member_infos sf ce ts)) st = ((),en) /\
+  FOLDR (\(_,asz,_) acc. asz + acc) 0 (abi_decoder_member_infos sf ce ts) = (^head_sum) ts /\
+  (^head_sum) ts < 2 ** 254 /\
+  (L < b + (^head_sum) ts \/
+   ?i. i < LENGTH ts /\ (^prefix_members) ts i) ==>
+  (^abort) s G tn
+Proof
+  ACCEPT_TAC (Q.INST [`retaint` |-> `F`] malformed_table_head_then_prefix_mode)
 QED
 
 (* Keep the source scan's ABI slice separate from the compiler's member cursor. *)
@@ -352,8 +367,8 @@ Proof
 QED
 
 (* Apply the checked scan and execution cuts to the same member layout. *)
-Theorem malformed_table_scanned_abort[local]:
-  (^valid_child) /\
+Theorem malformed_table_scanned_abort_mode[local]:
+  (^(Term.subst [``gas_origin_ptr_path F`` |-> ``gas_origin_ptr_path (retaint:bool)``] valid_child)) /\
   fn_inst_ids_distinct func /\
   (^entry) st en pos output b d outsz s /\ (^pc) st s /\ (^ghosts) pos b output outsz s G tn /\
   en.cs_next_var <= ceiling.cs_next_var /\ fn_has_code st en func /\
@@ -363,7 +378,7 @@ Theorem malformed_table_scanned_abort[local]:
   (^source_table) ce env sf par b ts /\ L = LENGTH xs /\
   type_memory_bytes ce par <= outsz /\ outsz < dimword (:256) /\
   EVERY (assignable_type env) ts /\ has_types (vyper_to_abi_types env ts) avs /\
-  (^member_reject) ts ==> (^abort) s G tn
+  (^(Term.subst [``gas_origin_ptr_path F`` |-> ``gas_origin_ptr_path (retaint:bool)``] member_reject)) ts ==> (^(Term.subst [``gas_origin_ptr_path F`` |-> ``gas_origin_ptr_path (retaint:bool)``] abort)) s G tn
 Proof
   simp_tac bool_ss [LET_THM, TAKE_LENGTH_ID_rwt] >>
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
@@ -377,15 +392,31 @@ Proof
      drule_all abiMalformedEntryPropsTheory.abi_decode_source_alloca_bound >>
      decide_tac) >>
   `(^head_sum) ts < 2 ** 254` by (BETA_TAC >> decide_tac) >>
-  `L < b + (^head_sum) ts \/ ?i. i < LENGTH ts /\ (^prefix_members) ts i` suffices_by
+  `L < b + (^head_sum) ts \/ ?i. i < LENGTH ts /\ (^(Term.subst [``gas_origin_ptr_path F`` |-> ``gas_origin_ptr_path (retaint:bool)``] prefix_members)) ts i` suffices_by
     (simp_tac bool_ss [] >> disch_tac >>
      rule_assum_tac BETA_RULE >>
-     MATCH_MP_TAC (SIMP_RULE bool_ss [] malformed_table_head_then_prefix) >>
+     MATCH_MP_TAC (SIMP_RULE bool_ss [] malformed_table_head_then_prefix_mode) >>
      asm_rewrite_tac[]) >>
-  mp_tac malformed_table_scan_for_prefix >>
+  mp_tac malformed_table_scan_for_prefix_mode >>
   simp_tac bool_ss [LET_THM, TAKE_LENGTH_ID_rwt] >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   asm_simp_tac bool_ss []
+QED
+
+Theorem malformed_table_scanned_abort[local]:
+  (^valid_child) /\
+  fn_inst_ids_distinct func /\
+  (^entry) st en pos output b d outsz s /\ (^pc) st s /\ (^ghosts) pos b output outsz s G tn /\
+  en.cs_next_var <= ceiling.cs_next_var /\ fn_has_code st en func /\
+  compile_abi_decode_to_buf (Var output) pos MLOAD (Lit 0w) hi
+    (DecComplex dyn (abi_decoder_member_infos sf ce ts)) st = ((),en) /\
+  LIST_REL (abi_decoder_coherent ce env sf) ts tvs /\ (^dest_sum) ts <= outsz /\
+  (^source_table) ce env sf par b ts /\ L = LENGTH xs /\
+  type_memory_bytes ce par <= outsz /\ outsz < dimword (:256) /\
+  EVERY (assignable_type env) ts /\ has_types (vyper_to_abi_types env ts) avs /\
+  (^member_reject) ts ==> (^abort) s G tn
+Proof
+  ACCEPT_TAC (Q.INST [`retaint` |-> `F`] malformed_table_scanned_abort_mode)
 QED
 
 (* Common physical and semantic inputs of the three table constructors. *)
