@@ -42,7 +42,7 @@ Ancestors unitLabelMapIdentity[qualified,ignore_grammar]
   makeSsaCurrentCutInv o1FrameLockstep makeSsaPresortShape
   o2M2vPhiSccpForcingScratch[qualified,ignore_grammar] o2M2vPhiSccpCopyScratch
   o2WalkAlgebraic o2WalkAlgebraicBlocks
-  o2FnRowCheck fnScheduleRowContract
+  o2FnRowCheck fnScheduleRowContract o2M2vReturnSiteScratch
   o2WalkCleanupContracts o2WalkPhiSccpContracts o2WalkCfgContracts o1ContractSimplifyCfg o2WalkCertIntro o2PassContract o2UnitShapeProps
 
 (* ===== Common store-line transport ===== *)
@@ -7843,7 +7843,8 @@ QED
 Definition m2v_fn_row_no_djmp_def:
   m2v_fn_row_no_djmp k fn <=>
     o2_fn_row_no_djmp k fn /\
-    (k <= 8 ==> m2v_store_line k fn /\ m2v_return_size_line k fn)
+    (k <= 8 ==> m2v_store_line k fn /\ m2v_return_size_line k fn) /\
+    (k = 0 ==> m2v_return_site_fact fn)
 End
 
 (* Scratch row contracts, to be assembled from the individual carries. *)
