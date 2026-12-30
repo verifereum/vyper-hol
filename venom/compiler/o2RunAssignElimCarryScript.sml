@@ -17,7 +17,7 @@ Ancestors
   frameExecutionHistory simplifyCfgDataflow[qualified] venomWfProps
   arithmetic While allocaRemapSSA venomInstProps venomExecProps passSimulationProps
   frameRawProjection concretizePtrCoverageStaticMemReachability
-  o2DseStale
+  o2DseStale o2StaleRunCarry[qualified,ignore_grammar]
   frameExecutionPrefix[qualified,ignore_grammar] cseTransformProps[qualified,ignore_grammar]
   o2RemoveUnusedKeepShape[qualified,ignore_grammar] removeUnusedProofs[qualified,ignore_grammar]
   cseDefs[qualified,ignore_grammar] passSharedProps[qualified,ignore_grammar]
@@ -336,58 +336,6 @@ Proof
        allocas_from_def, allocas_below_fmp_def] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - port the existing proof below to carry its source history.
-Proof
-  strip_tac >> completeInduct_on `n` >> rpt gen_tac >>
-  disch_then (map_every ASSUME_TAC o CONJUNCTS) >>
-  `active_inst fn' j t /\ keep2_state_agrees fn fn' s t` by fs[keep2_frames_agree_def] >>
-  `frame_reachable F vs C stk PG G tn fn i s` by metis_tac[frame_reachable_while_unrestricted] >>
-  drule frame_reachable_functions_member >> strip_tac >>
-  `wf_function fn` by fs[o2_src_pre_def,o1_ctx_shape_at_def,o1_fn_shape_at_def,EVERY_MEM] >>
-  `MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb` by
-    metis_tac[lookup_block_MEM,lookup_block_label] >>
-  `EL s.vs_inst_idx bb.bb_instructions = i` by
-    (fs[active_inst_def] >> `bb' = bb` by metis_tac[venomExecProofsTheory.same_label_same_block] >>
-     gvs[]) >>
-  Cases_on `decode_stop G tn fn s`
-  >- (simp[pullback_or_stopped_def] >> DISJ2_TAC >>
-      conj_tac
-      >- (drule_all ae_stop_transfer >> simp[stop_transfer_prefix_def] >>
-          disch_then (qspecl_then [`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`,
-            `stk'`,`PG'`,`G'`,`tn'`,`fn'`,`j`,`t`,`bb`,`k`] mp_tac) >>
-          simp[]) >>
-      qexistsl_tac [`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`] >>
-      metis_tac[keep2_alloc_bound_ok]) >>
-  Cases_on `s.vs_inst_idx = k`
-  >- (simp[pullback_or_stopped_def,pullback_at_def] >> DISJ1_TAC >>
-      qexistsl_tac [`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`] >>
-      fs[ae_keep2_pair_def,keep2_pair_def]) >>
-  `s.vs_inst_idx < k` by decide_tac >>
-  `ae_deleted fn i` by metis_tac[LESS_EQ_REFL] >>
-  `i.inst_opcode = ASSIGN` by metis_tac[ae_deleted_def,assign_elim_forwardable_shape] >>
-  `~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE` by simp[is_terminator_def] >>
-  drule_all ae_keep2_stutter >> strip_tac >>
-  `s1.vs_current_bb = s.vs_current_bb` by metis_tac[step_preserves_control_flow] >>
-  qabbrev_tac `u = s1 with vs_inst_idx := SUC s.vs_inst_idx` >>
-  qabbrev_tac `i2 = EL (SUC s.vs_inst_idx) bb.bb_instructions` >>
-  `active_inst fn i2 u` by
-    (simp[active_inst_def,Abbr`u`,Abbr`i2`] >> qexists_tac `bb` >> simp[]) >>
-  `frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s) vs C stk PG
-    (step_prov PG G i s1) (step_taint i s s1 tn) fn i2 u` by
-    (simp[Abbr`u`] >>
-     irule (SRULE [mode_step_taint_false] (Q.SPEC `F` frame_reachable_while_next)) >>
-     metis_tac[]) >>
-  `keep2_frames_agree C' keep_paired stk PG (step_prov PG G i s1)
-    (step_taint i s s1 tn) fn i2 u stk' PG' G' tn' fn' j t` by
-    metis_tac[Abbr`u`] >>
-  qpat_x_assum `!m. m < n ==> _` (qspec_then `k - u.vs_inst_idx` mp_tac) >>
-  impl_tac >- (simp[Abbr`u`] >> decide_tac) >>
-  disch_then (qspecl_then [`stk`,`PG`,`step_prov PG G i s1`,`step_taint i s s1 tn`,
-    `fn`,`i2`,`u`,`stk'`,`PG'`,`G'`,`tn'`,`fn'`,`j`,`t`,`bb`,`k`] mp_tac) >>
-  impl_tac >- (simp[Abbr`u`] >> metis_tac[arithmeticTheory.LESS_EQ_TRANS,arithmeticTheory.LESS_EQ_SUC_REFL]) >>
-  simp[]
-QED
-*)
 Theorem ae_pullback_advance_history:
   ctx_pass_stage rpolicy (CFP_Simple VP_AssignElimination) view C C' /\ o2_src_pre D lo C vs ==>
   !n stk PG G tn fn i s hs h stk' PG' G' tn' fn' j t bb k.
@@ -414,7 +362,104 @@ Theorem ae_pullback_advance_history:
         (!v. MEM v (fn_ir_vars fn') /\ v IN dse_stale_vars fn PG h ==>
              v IN dse_stale_vars fn PG (h ++ extra)))
 Proof
-  cheat
+  strip_tac >> completeInduct_on `n` >> rpt gen_tac >>
+  disch_then (map_every ASSUME_TAC o CONJUNCTS) >>
+  `active_inst fn' j t /\ keep2_state_agrees fn fn' s t` by fs[keep2_frames_agree_def] >>
+  `frame_reachable F vs C stk PG G tn fn i s` by metis_tac[frame_reachable_while_unrestricted] >>
+  drule frame_reachable_functions_member >> strip_tac >>
+  `wf_function fn` by fs[o2_src_pre_def,o1_ctx_shape_at_def,o1_fn_shape_at_def,EVERY_MEM] >>
+  `MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb` by
+    metis_tac[lookup_block_MEM,lookup_block_label] >>
+  `EL s.vs_inst_idx bb.bb_instructions = i` by
+    (fs[active_inst_def] >> `bb' = bb` by metis_tac[venomExecProofsTheory.same_label_same_block] >>
+     gvs[]) >>
+  Cases_on `decode_stop G tn fn s`
+  >- (`decode_stop G' tn' fn' t` by
+        (drule_all ae_stop_transfer >> simp[stop_transfer_prefix_def] >>
+         disch_then (qspecl_then [`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`,
+           `stk'`,`PG'`,`G'`,`tn'`,`fn'`,`j`,`t`,`bb`,`k`] mp_tac) >>
+         simp[]) >>
+      conj_tac
+      >- (simp[pullback_or_stopped_def] >>
+          disj2_tac >> qexistsl_tac [`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`] >>
+          metis_tac[keep2_alloc_bound_ok]) >>
+      Cases_on `s.vs_inst_idx = k`
+      >- (fs[] >> strip_tac >> disj2_tac >> qexistsl_tac [`G`,`tn`,`s`,`[]`] >>
+          fs[ae_keep2_pair_def,keep2_pair_def]) >>
+      `s.vs_inst_idx < k` by decide_tac >>
+      `ae_deleted fn i` by metis_tac[LESS_EQ_REFL] >>
+      `i.inst_opcode = ASSIGN` by metis_tac[ae_deleted_def,assign_elim_forwardable_shape] >>
+      strip_tac >> disj1_tac >> simp[] >>
+      `decode_abort_prefix_at bb s` by metis_tac[decode_stop_at_block] >>
+      `get_instruction bb s.vs_inst_idx = SOME i` by simp[get_instruction_def] >>
+      `pure_decode_run (DROP s.vs_inst_idx bb.bb_instructions) s` by
+        (drule decodeAbortDefsTheory.decode_abort_prefix_nonread >> simp[] >> metis_tac[]) >>
+      drule decodeAbortDefsTheory.pure_decode_run_first_fault_prefix >> strip_tac >>
+      rename1 `decode_fault_at (EL q (DROP s.vs_inst_idx bb.bb_instructions)) (states q)` >>
+      `q + s.vs_inst_idx < LENGTH bb.bb_instructions` by fs[LENGTH_DROP] >>
+      `EL q (DROP s.vs_inst_idx bb.bb_instructions) = EL (q + s.vs_inst_idx) bb.bb_instructions` by
+        simp[rich_listTheory.EL_DROP] >>
+      `(EL (q + s.vs_inst_idx) bb.bb_instructions).inst_opcode = ASSERT` by
+        (qpat_assum `decode_fault_at _ _` (mp_tac o REWRITE_RULE [decodeAbortDefsTheory.decode_fault_at_def]) >> simp[]) >>
+      `k - s.vs_inst_idx <= q` by
+        (CCONTR_TAC >> `s.vs_inst_idx <= q + s.vs_inst_idx /\ q + s.vs_inst_idx < k` by decide_tac >>
+         `ae_deleted fn (EL (q + s.vs_inst_idx) bb.bb_instructions)` by metis_tac[] >>
+         `(EL (q + s.vs_inst_idx) bb.bb_instructions).inst_opcode = ASSIGN` by
+           metis_tac[ae_deleted_def,assign_elim_forwardable_shape] >> fs[]) >>
+      `EL (k - s.vs_inst_idx) (DROP s.vs_inst_idx bb.bb_instructions) = EL k bb.bb_instructions` by
+        simp[rich_listTheory.EL_DROP] >>
+      Cases_on `k - s.vs_inst_idx = q`
+      >- metis_tac[o2StaleRunCarryTheory.dse_stale_access_ok_window] >>
+      `k - s.vs_inst_idx < q` by decide_tac >>
+      metis_tac[o2StaleRunCarryTheory.dse_stale_access_ok_window]) >>
+  Cases_on `s.vs_inst_idx = k`
+  >- (conj_tac
+      >- (simp[pullback_or_stopped_def,pullback_at_def] >> disj1_tac >>
+          qexistsl_tac [`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`] >> fs[ae_keep2_pair_def,keep2_pair_def]) >>
+      strip_tac >> disj2_tac >> qexistsl_tac [`G`,`tn`,`s`,`[]`] >> fs[ae_keep2_pair_def,keep2_pair_def]) >>
+  `s.vs_inst_idx < k` by decide_tac >>
+  `ae_deleted fn i` by metis_tac[LESS_EQ_REFL] >>
+  `i.inst_opcode = ASSIGN` by metis_tac[ae_deleted_def,assign_elim_forwardable_shape] >>
+  `~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE` by simp[is_terminator_def] >>
+  drule_all ae_keep2_stutter >> strip_tac >>
+  `s1.vs_current_bb = s.vs_current_bb` by metis_tac[step_preserves_control_flow] >>
+  qabbrev_tac `u = s1 with vs_inst_idx := SUC s.vs_inst_idx` >>
+  qabbrev_tac `i2 = EL (SUC s.vs_inst_idx) bb.bb_instructions` >>
+  `active_inst fn i2 u` by (simp[active_inst_def,Abbr`u`,Abbr`i2`] >> qexists_tac `bb` >> simp[]) >>
+  `frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s) vs C stk PG
+    (step_prov PG G i s1) (step_taint i s s1 tn) fn i2 u` by
+    (simp[Abbr`u`] >> irule (SRULE [mode_step_taint_false] (Q.SPEC `F` frame_reachable_while_next)) >> metis_tac[]) >>
+  `frame_history vs C stk PG (step_prov PG G i s1) (step_taint i s s1 tn) fn i2 u hs (h ++ [(i2,u)])` by
+    (simp[Abbr`u`] >> irule frame_history_next >> metis_tac[]) >>
+  `keep2_frames_agree C' keep_paired stk PG (step_prov PG G i s1)
+    (step_taint i s s1 tn) fn i2 u stk' PG' G' tn' fn' j t` by metis_tac[Abbr`u`] >>
+  qpat_x_assum `!m. m < n ==> _` (qspec_then `k - u.vs_inst_idx` mp_tac) >>
+  impl_tac >- (simp[Abbr`u`] >> decide_tac) >>
+  disch_then (qspecl_then [`stk`,`PG`,`step_prov PG G i s1`,`step_taint i s s1 tn`,
+    `fn`,`i2`,`u`,`hs`,`h ++ [(i2,u)]`,`stk'`,`PG'`,`G'`,`tn'`,`fn'`,`j`,`t`,`bb`,`k`] mp_tac) >>
+  impl_tac >- (simp[Abbr`u`] >> metis_tac[arithmeticTheory.LESS_EQ_TRANS,arithmeticTheory.LESS_EQ_SUC_REFL]) >>
+  strip_tac >> conj_tac >- first_assum ACCEPT_TAC >> strip_tac >>
+  qpat_assum `j.inst_opcode = (EL k bb.bb_instructions).inst_opcode ==> _`
+    (fn th => strip_assume_tac (MATCH_MP th (ASSUME ``j.inst_opcode = (EL k bb.bb_instructions).inst_opcode``)))
+  >- (disj1_tac >> simp[]) >>
+  disj2_tac >> qexistsl_tac [`G2`,`tn2`,`u'`,`[(i2,u)] ++ extra`] >> PURE_REWRITE_TAC[GSYM APPEND_ASSOC] >> simp[] >>
+  `EVERY wf_function C.ctx_functions /\ fn_inst_wf fn /\ ssa_form fn /\ fn_defs_reach_uses fn /\ ctx_wf C` by
+    fs[o2_src_pre_def,o1_ctx_shape_at_def,o1_fn_shape_at_def,EVERY_MEM] >>
+  `fn_reachable fn bb.bb_label` by metis_tac[ae_frame_block_reachable] >>
+  `MEM i bb.bb_instructions` by metis_tac[EL_MEM,arithmeticTheory.LESS_TRANS] >>
+  `lookup_function fn.fn_name C.ctx_functions = SOME fn` by
+    (irule lookup_function_self >> fs[ctx_wf_def,ctx_distinct_fn_names_def,ctx_fn_names_def]) >>
+  `!f. (assign_elim_function f).fn_name = f.fn_name` by simp[assign_elim_function_def,function_map_transform_def] >>
+  `fn' = assign_elim_function fn` by
+    (`lookup_function fn.fn_name C'.ctx_functions = SOME fn'` by fs[keep2_frames_agree_def] >>
+     drule ae_stage_functions >> strip_tac >>
+     qpat_x_assum `lookup_function fn.fn_name C'.ctx_functions = SOME fn'` mp_tac >> simp[lookup_function_map]) >>
+  `!v. MEM v (fn_ir_vars fn') ==> ~MEM v i.inst_outputs` by metis_tac[ae_deleted_var_absent] >>
+  rpt strip_tac >>
+  `v IN dse_stale_vars fn PG (h ++ [(i2,u)])` suffices_by metis_tac[] >>
+  qpat_assum `frame_history vs C stk PG G tn fn i s hs h`
+    (once_rewrite_tac o single o MATCH_MP dse_stale_vars_append) >>
+  simp[dse_stale_step_def] >> rpt (CASE_TAC >> fs[]) >> metis_tac[]
 QED
 
 Theorem ae_pullback_advance[local]:
