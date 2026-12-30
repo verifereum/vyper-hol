@@ -10,7 +10,7 @@ Ancestors
   o1MakeSsaOrderPtr o1ContractMakeSsaPresort o2MssaHistHeadersScratch
   makeSsaOrderDecodeStop makeSsaOrder venomExecProofs o2PtrRunDriver
   contextCodegenRel venomWf venomInst venomState list
-  makeSsaOrderControl venomInstIdsProps sorting o2DsePair[qualified,ignore_grammar]
+  makeSsaOrderControl makeSsaOrderExec venomInstIdsProps sorting o2DsePair[qualified,ignore_grammar]
 
 Theorem make_ssa_order_wf_function:
   wf_function fn ==> wf_function (ordered_fn fn)
@@ -289,7 +289,20 @@ Theorem make_ssa_order_stale_phis_block[local]:
   dse_stale_phis prev stale (make_ssa_order_block bb).bb_instructions =
   dse_stale_phis prev stale bb.bb_instructions
 Proof
-  cheat
+  strip_tac >> drule make_ssa_order_block_parts >> strip_tac >>
+  qabbrev_tac `sorted = FILTER (\i. is_param_opcode i.inst_opcode) rest ++
+                         FILTER (\i. ~is_param_opcode i.inst_opcode) rest` >>
+  `EVERY (\i. i.inst_opcode <> PHI) sorted` by
+    (simp[Abbr `sorted`, EVERY_APPEND, EVERY_MEM, MEM_FILTER] >>
+     qpat_x_assum `EVERY _ rest` (mp_tac o REWRITE_RULE [EVERY_MEM]) >> metis_tac[]) >>
+  qpat_assum `(make_ssa_order_block bb).bb_instructions = _` SUBST1_TAC >>
+  qpat_assum `bb.bb_instructions = _` SUBST1_TAC >>
+  qsuff_tac `!prefix. dse_stale_phis prev stale (prefix ++ sorted) =
+                     dse_stale_phis prev stale (prefix ++ rest)`
+  >- (disch_then (qspec_then `phis` mp_tac) >> simp[Abbr `sorted`, APPEND_ASSOC]) >>
+  Induct
+  >- (Cases_on `sorted` >> Cases_on `rest` >> fs[dse_stale_phis_def]) >>
+  simp[dse_stale_phis_def]
 QED
 
 Theorem make_ssa_order_block_no_param[local]:
