@@ -398,7 +398,7 @@ Proof
 QED
 
 (* A successful scalar guard keeps the frame and advances the actual cursor. *)
-Theorem malformed_guard_success_cut[local]:
+Theorem malformed_guard_success_cut_mode[local]:
   bop_scalar_seq R A (emitted_insts sa sb) B /\
   (!op. op IN A ==> op_prov G op = NONE /\ op_taint tn op = {}) /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ allocas_from lo s /\ ~s.vs_halted /\
@@ -411,7 +411,7 @@ Theorem malformed_guard_success_cut[local]:
       FLOOKUP G' x = FLOOKUP G x /\ op_taint tn' (Var x) = op_taint tn (Var x)) /\
     (!op. op IN B ==> op_prov G' op = NONE /\ op_taint tn' op = {}) /\
     tn'.t_mem = tn.t_mem /\
-    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK (raw with vs_inst_idx := LENGTH sb.cs_current_insts),G',tn'))
 Proof
   strip_tac >>
@@ -439,7 +439,29 @@ Proof
     (rpt strip_tac >> `MEM i (emitted_insts sa sb)` by simp[] >>
      drule_all bodyPtrBopScalarOutcomeTheory.bop_scalar_seq_outputs >>
      disch_then (mp_tac o CONJUNCT1) >> simp[] >> strip_tac >> simp[]) >>
+  `EVERY (\i. i.inst_opcode <> ALLOCA) (emitted_insts sa sb)` by fs[EVERY_MEM] >>
+  `inst_seq_ptr retaint D 0 ctx func PG G tn (emitted_insts sa sb) s G' tn'` by
+    simp[inst_seq_ptr_non_alloca] >>
   drule_all run_inst_seq_origin_ptr_lift >> simp[]
+QED
+
+Theorem malformed_guard_success_cut[local]:
+  bop_scalar_seq R A (emitted_insts sa sb) B /\
+  (!op. op IN A ==> op_prov G op = NONE /\ op_taint tn op = {}) /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ allocas_from lo s /\ ~s.vs_halted /\
+  fn_has_code sa sb func /\ inst_extends sa sb /\ sb.cs_current_bb = sa.cs_current_bb /\
+  s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
+  run_inst_seq (emitted_insts sa sb) s = OK raw ==>
+  ?G' tn'.
+    raw = s with vs_vars := raw.vs_vars /\
+    (!x. x IN R ==> lookup_var x raw = lookup_var x s /\
+      FLOOKUP G' x = FLOOKUP G x /\ op_taint tn' (Var x) = op_taint tn (Var x)) /\
+    (!op. op IN B ==> op_prov G' op = NONE /\ op_taint tn' op = {}) /\
+    tn'.t_mem = tn.t_mem /\
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+      (s,G,tn) [] (OK (raw with vs_inst_idx := LENGTH sb.cs_current_insts),G',tn'))
+Proof
+  ACCEPT_TAC (REWRITE_RULE [] (Q.INST [`retaint` |-> `F`] malformed_guard_success_cut_mode))
 QED
 
 (* The bounded aggregate guard is an ADD followed by a scalar range check. *)
