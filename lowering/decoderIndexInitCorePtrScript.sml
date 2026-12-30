@@ -45,6 +45,36 @@ Proof
   qexistsl_tac [`alloc`,`32w:bytes32`,`s`] >> simp[] >> decide_tac
 QED
 
+Theorem index_alloca_room_at_cursor[local]:
+  emit_op ALLOCA [Lit 32w] sa = (q,allocation_st) /\
+  fn_has_code sa allocation_st func /\
+  step_inst_base (mk_inst sa.cs_next_id ALLOCA [Lit 32w]
+    [STRING #"%" (toString sa.cs_next_var)]) s = OK v /\
+  allocas_below_fmp s /\
+  s.vs_alloca_next + pending_alloca_size func s <= w2n s.vs_initial_fmp ==>
+  allocas_below_fmp (v with vs_inst_idx := k)
+Proof
+  strip_tac >> drule emitted_insts_emit_op >> strip_tac >>
+  qabbrev_tac `alloc = mk_inst sa.cs_next_id ALLOCA [Lit 32w]
+    [STRING #"%" (toString sa.cs_next_var)]` >>
+  `MEM alloc (fn_insts func)` by
+    (irule fn_has_code_current_member >>
+     qexistsl_tac [`sa`,`allocation_st`] >> gvs[Abbr `alloc`]) >>
+  `exec_alloca alloc s (32w:bytes32) = OK v` by
+    (qpat_x_assum `step_inst_base _ s = OK v` mp_tac >>
+     simp[Abbr `alloc`, step_inst_base_opcode_eqs, mk_inst_def, eval_operand_def]) >>
+  `v.vs_alloca_next + pending_alloca_size func v <=
+   s.vs_alloca_next + pending_alloca_size func s` by
+    (irule exec_alloca_static_charge >>
+     qexistsl_tac [`alloc`,`32w:bytes32`] >> simp[Abbr `alloc`, mk_inst_def]) >>
+  `v.vs_alloca_next <= w2n s.vs_initial_fmp` by decide_tac >>
+  qpat_x_assum `exec_alloca alloc _ _ = _` mp_tac >>
+  simp[exec_alloca_def, AllCaseEqs(), LET_THM] >>
+  strip_tac >> gvs[update_var_def, allocas_below_fmp_def] >>
+  rpt strip_tac >> fs[FLOOKUP_UPDATE] >>
+  Cases_on `aid = alloc.inst_id` >> gvs[] >> res_tac
+QED
+
 Theorem abi_decode_index_init_endpoint_exact_ptr_origin_core:
   abi_decode_index_init sa = (ip,sb) /\
   abi_decoder_budget first last b cap s /\
