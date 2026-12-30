@@ -21,7 +21,7 @@ Ancestors
   fragGasCopySeqLiftProps
   bodyFullAbiDecodeScalarNoAlloca[qualified,ignore_grammar]
 
-Theorem abi_decode_array_header_success_joint:
+Theorem abi_decode_array_header_success_joint_mode:
   abi_decode_array_header (Var output) (Var addr) MLOAD sa = (cnt,sb) /\
   run_inst_seq (emitted_insts sa sb) s = OK u /\
   fn_has_code sa sb func /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ~s.vs_halted /\
@@ -35,7 +35,7 @@ Theorem abi_decode_array_header_success_joint:
   a+32 <= s.vs_alloca_next /\ d+cap <= s.vs_alloca_next /\
   allocas_from lo s ==>
   ?G' tn'.
-    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK (u with vs_inst_idx := LENGTH sb.cs_current_insts),G',tn')) /\
     ptr_covers G' tn' output u cap /\
     abi_decode_ptr_window G' tn' u output (n2w d) 32 /\
@@ -76,11 +76,11 @@ Proof
   `lookup_var addr s = SOME (n2w a) /\ ptr_covers G tn addr s 32 /\
      (!i. w2n (n2w a:bytes32) <= i /\ i < w2n (n2w a:bytes32)+32 ==> i NOTIN tn.t_mem)` by
     fs[abi_decode_ptr_window_def] >>
-  drule_all emit_mload_clean_endpoint_ptr_origin_core >>
-  disch_then (qspecl_then [`ARB`, `ARB`, `ctx`, `PG`, `ARB`]
+  drule_all emit_mload_clean_endpoint_ptr_origin_core_mode >>
+  disch_then (qspecl_then [`retaint`, `ARB`, `ARB`, `ctx`, `PG`, `ARB`]
     (qx_choose_then `G1` (qx_choose_then `tn1` strip_assume_tac))) >>
-  qpat_x_assum `frag_exec_ptr _ _ _ _ _ _ _ _ _` kall_tac >>
-  qpat_x_assum `!D lower ctx' func. _ ==> !fuel. ptr_safe_run F _ _ _ _ _ _ _ _ _` kall_tac >>
+  qpat_x_assum `~retaint ==> frag_exec_ptr _ _ _ _ _ _ _ _ _` kall_tac >>
+  qpat_x_assum `~retaint ==> !D lower ctx' func. _ ==> !fuel. ptr_safe_run retaint _ _ _ _ _ _ _ _ _` kall_tac >>
   `loaded = update_var (STRING #"%" (toString sa.cs_next_var)) (mload a s) s` by
     (qpat_x_assum `run_inst_seq (emitted_insts sa middle) s = OK loaded` mp_tac >>
      simp[run_inst_seq_def, step_inst_base_opcode_eqs, mk_inst_def,
@@ -138,22 +138,22 @@ Proof
     (drule emit_mstore_mem_ok >> disch_then irule >>
      qexists_tac `n2w d` >> simp[eval_operand_def, w2n_n2w] >> decide_tac) >>
   `sb.cs_current_bb = middle.cs_current_bb` by fs[same_blocks_def] >>
-  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+  `!D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
      (prepared,G1,tn1) [] (OK (stored with vs_inst_idx := LENGTH sb.cs_current_insts),G1,tn2)` by
     (rpt gen_tac >>
      `ptr_inst_ok D lo 0 ctx func G1 tn1 inst prepared` by
        ((irule (ptr_inst_ok_lower_bound_transport |> Q.INST [`lo0` |-> `0`]) >>
         simp[Abbr `inst`] >> irule ptr_inst_ok_mstore >> simp[] >> (metis_tac[Abbr `inst`, ptr_inst_ok_lower_bound_transport |> Q.INST [`lo0` |-> `0`], ptr_inst_ok_mstore]))) >>
-     `inst_seq_ptr F D lo ctx func PG G1 tn1 (emitted_insts middle sb) prepared G1 tn2` by
-       simp[inst_seq_ptr_def, Abbr `tn2`] >>
+     `inst_seq_ptr retaint D lo ctx func PG G1 tn1 (emitted_insts middle sb) prepared G1 tn2` by
+       simp[inst_seq_ptr_def, mode_step_taint_non_alloca, Abbr `tn2`] >>
      irule fragGasOriginPtrLoopTheory.emitted_origin_ptr_path >>
      simp[] >> qexists_tac `middle` >>
      simp[is_terminator_def, APPEND_EQ_CONS,
           memSafeRunTheory.dalloca_no_wrap_non_dalloca]) >>
-  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+  `!D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
      (s,G,tn) [] (OK (u with vs_inst_idx := LENGTH sb.cs_current_insts),G1,tn2)` by
     (rpt gen_tac >>
-     `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK prepared,G1,tn1)` by
+     `gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK prepared,G1,tn1)` by
        (simp[Abbr `prepared`] >> first_x_assum irule >> simp[w2n_n2w]) >>
      `stored with vs_inst_idx := LENGTH sb.cs_current_insts =
         u with vs_inst_idx := LENGTH sb.cs_current_insts` by
@@ -182,6 +182,36 @@ Proof
      disch_then ACCEPT_TAC) >>
   qexistsl_tac [`G1`, `tn2`] >> simp[] >> rpt strip_tac >>
   qpat_assum `!x. not_fresh_at sa x ==> _` (qspec_then `x` mp_tac) >> simp[]
+QED
+
+Theorem abi_decode_array_header_success_joint:
+  abi_decode_array_header (Var output) (Var addr) MLOAD sa = (cnt,sb) /\
+  run_inst_seq (emitted_insts sa sb) s = OK u /\
+  fn_has_code sa sb func /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ~s.vs_halted /\
+  s.vs_current_bb = sa.cs_current_bb /\
+  s.vs_inst_idx = LENGTH sa.cs_current_insts /\
+  not_fresh_at sa output /\ not_fresh_at sa addr /\
+  lookup_var output s = SOME (n2w d) /\
+  abi_decode_ptr_window G tn s addr (n2w a) 32 /\
+  ptr_covers G tn output s cap /\ 32 <= cap /\
+  a+32 < dimword (:256) /\ d+cap < dimword (:256) /\
+  a+32 <= s.vs_alloca_next /\ d+cap <= s.vs_alloca_next /\
+  allocas_from lo s ==>
+  ?G' tn'.
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+      (s,G,tn) [] (OK (u with vs_inst_idx := LENGTH sb.cs_current_insts),G',tn')) /\
+    ptr_covers G' tn' output u cap /\
+    abi_decode_ptr_window G' tn' u output (n2w d) 32 /\
+    op_prov G' cnt = NONE /\ op_taint tn' cnt = {} /\
+    eval_operand cnt u = SOME (mload a s) /\
+    (!x. not_fresh_at sa x ==> lookup_var x u = lookup_var x s /\
+      FLOOKUP G' x = FLOOKUP G x /\ op_taint tn' (Var x) = op_taint tn (Var x)) /\
+    tn'.t_mem = tn.t_mem DIFF {x | d <= x /\ x < d+32} /\
+    tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
+    u.vs_allocas = s.vs_allocas /\ u.vs_alloca_next = s.vs_alloca_next /\
+    allocas_from lo u
+Proof
+  ACCEPT_TAC (Q.INST [`retaint` |-> `F`] abi_decode_array_header_success_joint_mode)
 QED
 
 Theorem abi_decode_array_position_load_cut[local]:
