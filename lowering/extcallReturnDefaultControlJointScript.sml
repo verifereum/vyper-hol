@@ -8,14 +8,14 @@ Ancestors
   exprLoweringProps fragGasSeqPtr bodyFullGhostFrame bodyPtrDefs
   freshWrites exprSimWordArgs allocaHistory loweringStateRelDefs
 
-Theorem return_default_select_joint[local]:
+Theorem return_default_select_joint_mode[local]:
   emit_inst JNZ [test;Label yes;Label no] [] a = ((),b) /\
   fn_has_code a b func /\ ~s.vs_halted /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   allocas_from lo s /\ s.vs_current_bb = a.cs_current_bb /\
   s.vs_inst_idx = LENGTH a.cs_current_insts /\
   eval_operand test s = SOME (if empty then 1w else 0w) /\
   op_taint tn test = {} ==>
-  !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  !D. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (jump_to (if empty then yes else no) s),G,tn)
 Proof
   strip_tac >> gen_tac >>
@@ -24,7 +24,7 @@ Proof
      [mk_inst a.cs_next_id JNZ [test;Label yes;Label no] []]` by
     gvs[emit_inst_def, comp_bind_def, fresh_id_def, emit_def] >>
   drule_all fn_has_code_same_block >> strip_tac >>
-  irule copy_jump_origin_ptr >> simp[] >>
+  irule copy_jump_origin_ptr_mode >> simp[] >>
   qexists_tac `mk_inst a.cs_next_id JNZ [test;Label yes;Label no] []` >>
   simp[mk_inst_def] >>
   conj_tac >- (Cases_on `empty` >> simp[step_inst_base_opcode_eqs, mk_inst_def]) >>
@@ -35,6 +35,19 @@ Proof
   conj_tac >- (gen_tac >> Cases_on `op = test` >> gvs[] >> Cases_on `op` >> gvs[op_taint_def]) >>
   Cases_on `empty` >> simp[GSYM mk_inst_def, step_inst_non_invoke,
     step_inst_base_opcode_eqs, mk_inst_def, jump_to_def]
+QED
+
+Theorem return_default_select_joint[local]:
+  emit_inst JNZ [test;Label yes;Label no] [] a = ((),b) /\
+  fn_has_code a b func /\ ~s.vs_halted /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  allocas_from lo s /\ s.vs_current_bb = a.cs_current_bb /\
+  s.vs_inst_idx = LENGTH a.cs_current_insts /\
+  eval_operand test s = SOME (if empty then 1w else 0w) /\
+  op_taint tn test = {} ==>
+  !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (OK (jump_to (if empty then yes else no) s),G,tn)
+Proof
+  ACCEPT_TAC (REWRITE_RULE [] (Q.INST [`retaint` |-> `F`] return_default_select_joint_mode))
 QED
 
 Theorem return_default_test_joint_mode[local]:
