@@ -175,7 +175,7 @@ Proof
   ACCEPT_TAC (Q.INST [`retaint` |-> `F`] malformed_absolute_word_load_mode)
 QED
 
-Theorem malformed_scalar_prefix_abort[local]:
+Theorem malformed_scalar_prefix_abort_mode[local]:
   emit_op MLOAD [Var source] st = (value,sb) /\
   compile_abi_clamp_basetype value clamp sb = ((),sc) /\
   fn_has_code st sb func /\ fn_has_code sb sc func /\
@@ -189,11 +189,11 @@ Theorem malformed_scalar_prefix_abort[local]:
   ?u G' tn'.
     u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
     u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables /\
-    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (Abort Revert_abort u,G',tn'))
 Proof
-  strip_tac >> drule_all malformed_absolute_word_load >>
-  disch_then (qspec_then `PG`
+  strip_tac >> drule_all malformed_absolute_word_load_mode >>
+  disch_then (qspecl_then [`retaint`, `PG`]
     (qx_choosel_then [`loaded`,`HG`,`th`] (map_every assume_tac o CONJUNCTS))) >>
   `?stopped. run_inst_seq (emitted_insts sb sc) loaded = Abort Revert_abort stopped` by
     (irule abi_decoder_sequence_revert_reentry >>
@@ -215,16 +215,36 @@ Proof
     isPREFIX (emitted_insts sb sc) (DROP loaded.vs_inst_idx bb.bb_instructions)` by
     (drule calldataClampPtrTheory.calldata_clamp_instructions >> strip_tac >>
      drule_all fn_has_code_code >> simp[] >> metis_tac[]) >>
-  drule_all (Q.INST [`R` |-> `{} : string set`] (SPEC_ALL exact_scalar_clamp_abort_joint)
+  drule_all (Q.INST [`R` |-> `{} : string set`] (SPEC_ALL exact_scalar_clamp_abort_joint_mode)
     |> SIMP_RULE (srw_ss()) []) >>
-  disch_then (qspec_then `PG` strip_assume_tac) >>
+  disch_then (qspecl_then [`retaint`, `PG`] strip_assume_tac) >>
   qexistsl_tac [`stopped with vs_inst_idx := j`, `H`, `u`] >> simp[] >>
   rpt gen_tac >>
-  qpat_x_assum `!D explicit. gas_origin_ptr_path F _ (loaded,_,_) _ _`
+  qpat_x_assum `!D explicit. gas_origin_ptr_path retaint _ (loaded,_,_) _ _`
     (qspecl_then [`D`, `explicit`] mp_tac) >>
-  qpat_x_assum `!D explicit. gas_origin_ptr_path F _ (s,_,_) _ _`
+  qpat_x_assum `!D explicit. gas_origin_ptr_path retaint _ (s,_,_) _ _`
     (qspecl_then [`D`, `explicit`] mp_tac) >>
   POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[gas_origin_ptr_path_append, APPEND]
+QED
+
+Theorem malformed_scalar_prefix_abort[local]:
+  emit_op MLOAD [Var source] st = (value,sb) /\
+  compile_abi_clamp_basetype value clamp sb = ((),sc) /\
+  fn_has_code st sb func /\ fn_has_code sb sc func /\
+  abi_decode_ptr_window G tn s source (n2w (B+p)) (L-p) /\
+  p+32 <= L /\ B+L < dimword(:256) /\ B+p+32 <= s.vs_alloca_next /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ allocas_from lo s /\
+  ~s.vs_halted /\ s.vs_current_bb = st.cs_current_bb /\
+  s.vs_inst_idx = LENGTH st.cs_current_insts /\
+  abi_decoder_clamp_wf clamp /\
+  ~abi_decoder_clamp_valid clamp (abi_decode_load MLOAD (n2w (B+p):bytes32) s) ==>
+  ?u G' tn'.
+    u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
+    u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables /\
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+      (s,G,tn) [] (Abort Revert_abort u,G',tn'))
+Proof
+  ACCEPT_TAC (Q.INST [`retaint` |-> `F`] malformed_scalar_prefix_abort_mode)
 QED
 
 (* The final store does not execute on rejection, but its compiler extension
@@ -700,7 +720,7 @@ Proof
 QED
 
 (* The short head uses the endpoint anchor. A readable head executes MLOAD. *)
-Theorem malformed_bytes_allocated_abort[local]:
+Theorem malformed_bytes_allocated_abort_mode[local]:
   abi_decoder_coherent ce env sf ty tv /\
   type_to_abi_dec_info sf ce ty = DecBytestring n /\
   compile_abi_decode_to_buf (Var output) (Var source) MLOAD (Lit 0w) (Var ep)
@@ -725,7 +745,7 @@ Theorem malformed_bytes_allocated_abort[local]:
   ?u G' tn'.
     u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
     u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables /\
-    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (Abort Revert_abort u,G',tn'))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -794,8 +814,8 @@ Proof
        qexistsl_tac [`cnt`,`c2`,`c3`] >>
        fs[same_blocks_def]) >>
     `B+p+32 <= s.vs_alloca_next` by decide_tac >>
-    drule_all malformed_absolute_word_load >>
-    disch_then (qspec_then `PG`
+    drule_all malformed_absolute_word_load_mode >>
+    disch_then (qspecl_then [`retaint`, `PG`]
       (qx_choosel_then [`loaded`,`HG`,`th`] (map_every assume_tac o CONJUNCTS))) >>
     qabbrev_tac `cv = abi_decode_load MLOAD (n2w (B+p):bytes32) s` >>
     `cv = abi_decode_load MLOAD (n2w (B+p):bytes32) s` by simp[Abbr `cv`] >>
@@ -803,7 +823,7 @@ Proof
     `?post H z.
       post.vs_accounts = loaded.vs_accounts /\ post.vs_transient = loaded.vs_transient /\
       post.vs_call_ctx = loaded.vs_call_ctx /\ post.vs_immutables = loaded.vs_immutables /\
-      (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+      (!D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
          (loaded,HG,th) [] (Abort Revert_abort post,H,z))` by
       (Cases_on `w2n cv <= n`
        >- (
@@ -860,7 +880,7 @@ Proof
              `len` |-> `w2n (cv:bytes32)`,`s` |-> `loaded`,`G` |-> `HG`,`tn` |-> `th`]
              abi_decode_bytes_absolute_loaded_stop) >>
            impl_tac >- (asm_rewrite_tac[] >> metis_tac[]) >> disch_then ACCEPT_TAC) >>
-        drule_all malformed_decode_stop_abort >> disch_then (qspec_then `PG` ACCEPT_TAC)) >>
+        drule_all malformed_decode_stop_abort_mode >> disch_then (qspecl_then [`retaint`, `PG`] ACCEPT_TAC)) >>
        `abi_decode_count_guard MLOAD (Var source) n st = (cnt,sc)` by
          (rewrite_tac[abi_decode_count_guard_trace] >> qexists_tac `sl` >> asm_rewrite_tac[]) >>
        drule malformed_count_guard_split >> strip_tac >>
@@ -869,8 +889,8 @@ Proof
        qpat_assum `!R. _ ==> ?A. _` (qspec_then `{x | not_fresh_at sl x}` mp_tac) >>
        simp_tac (srw_ss()) [] >> strip_tac >>
        `abi_decoder_operand_live sl.cs_next_var cnt` by metis_tac[abi_decoder_operand_live_emit] >>
-       drule_all malformed_count_compare_cut >>
-       disch_then (qspec_then `PG` mp_tac) >> PURE_ASM_REWRITE_TAC [COND_CLAUSES] >>
+       drule_all malformed_count_compare_cut_mode >>
+       disch_then (qspecl_then [`retaint`, `PG`] mp_tac) >> PURE_ASM_REWRITE_TAC [COND_CLAUSES] >>
        disch_then ACCEPT_TAC) >>
     qexistsl_tac [`post`,`H`,`z`] >> simp[] >> rpt gen_tac >>
     irule fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >>
@@ -892,7 +912,38 @@ Proof
     (mp_tac (Q.INST [`dst` |-> `output`,`src` |-> `source`,`hi` |-> `ep`,
        `max_len` |-> `n`,`sa` |-> `st`,`sb` |-> `en`,`b` |-> `site`,`cap` |-> `site_sz`]
        abi_decode_bytes_absolute_short_stop) >> asm_rewrite_tac[]) >>
-  drule_all malformed_decode_stop_abort >> disch_then (qspec_then `PG` ACCEPT_TAC)
+  drule_all malformed_decode_stop_abort_mode >> disch_then (qspecl_then [`retaint`, `PG`] ACCEPT_TAC)
+QED
+
+Theorem malformed_bytes_allocated_abort[local]:
+  abi_decoder_coherent ce env sf ty tv /\
+  type_to_abi_dec_info sf ce ty = DecBytestring n /\
+  compile_abi_decode_to_buf (Var output) (Var source) MLOAD (Lit 0w) (Var ep)
+    (type_to_abi_dec_info sf ce ty) st = ((),en) /\
+  fn_has_code st en func /\
+  abi_malformed_entry H0 ctx func cenv cx es st
+    (abi_malformed_scratch_sites st en func) dstid live
+    (Lit 0w) (Var ep) (Var source) (Var output) B L xs p d (type_memory_bytes ce ty) s /\
+  ~s.vs_halted /\ s.vs_current_bb = st.cs_current_bb /\
+  s.vs_inst_idx = LENGTH st.cs_current_insts /\
+  bytes = (if is_dynamic (vyper_to_abi_type env ty) then DROP p xs
+    else TAKE (static_length (vyper_to_abi_type env ty)) (DROP p xs)) /\
+  ~(vyper_decode_valid_enc (vyper_to_abi_type env ty) bytes /\
+    abi_vyper_admissible env ty (dec (vyper_to_abi_type env ty) bytes)) /\
+  abi_decode_ptr_window G tn s source (n2w (B+p)) (L-p) /\
+  abi_decode_end_operand G tn (Var source) (Var ep) /\
+  FLOOKUP G source = SOME (site,site_sz) /\ 0 < site_sz /\ site+site_sz < 2 ** 254 /\
+  ~retpc_var func source /\ ~retpc_var func ep /\
+  (!bb. lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\ p+32 > L ==>
+    anchored_before bb.bb_instructions s.vs_inst_idx (s.vs_inst_idx+6) ep) /\
+  allocas_from lo s ==>
+  ?u G' tn'.
+    u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
+    u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables /\
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+      (s,G,tn) [] (Abort Revert_abort u,G',tn'))
+Proof
+  ACCEPT_TAC (Q.INST [`retaint` |-> `F`] malformed_bytes_allocated_abort_mode)
 QED
 
 (* HOL notation for the independently closed success and rejection contracts. *)
