@@ -42,7 +42,7 @@ Ancestors unitLabelMapIdentity[qualified,ignore_grammar]
   makeSsaCurrentCutInv o1FrameLockstep makeSsaPresortShape
   o2M2vPhiSccpForcingScratch[qualified,ignore_grammar] o2M2vPhiSccpCopyScratch
   o2WalkAlgebraic o2WalkAlgebraicBlocks
-  o2FnRowCheck fnScheduleRowContract o2M2vReturnSiteScratch o2ContractAffineFolding
+  o2FnRowCheck fnScheduleRowContract o2M2vReturnSiteScratch o2ContractAffineFolding o2ContractPhiElimination[qualified,ignore_grammar]
   o2WalkCleanupContracts o2WalkPhiSccpContracts o2WalkCfgContracts o2WalkAlgebraicContracts o1ContractSimplifyCfg o2WalkCertIntro o2PassContract o2UnitShapeProps
 
 (* ===== Common store-line transport ===== *)
@@ -7848,6 +7848,32 @@ Definition m2v_fn_row_no_djmp_def:
 End
 
 (* Scratch row contracts, to be assembled from the individual carries. *)
+Theorem m2v_row2_contract:
+  !rp. rows_step_contract_with_shape ShapeO2 m2v_fn_row_no_djmp 2 rp (CFP_Simple VP_PhiElimination)
+Proof
+  gen_tac >> REWRITE_TAC [rows_step_contract_with_shape_def] >>
+  rpt gen_tac >> strip_tac >>
+  `EVERY (\g. ?j. o2_fn_row_no_djmp j g) observed.cu_context.ctx_functions` by
+    (qpat_assum `EVERY (\g. ?j. m2v_fn_row_no_djmp j g) _` mp_tac >>
+     simp[NoAsms, EVERY_MEM, m2v_fn_row_no_djmp_def] >> metis_tac[]) >>
+  qpat_assum `m2v_fn_row_no_djmp 2 fn`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [m2v_fn_row_no_djmp_def]) >>
+  `rows_step_contract_with_shape ShapeO2 o2_fn_row_no_djmp 2 rp (CFP_Simple VP_PhiElimination)` by
+    (irule o2_walk_phi_elimination_linear_steps >> simp[]) >>
+  pop_assum (mp_tac o REWRITE_RULE [rows_step_contract_with_shape_def]) >>
+  disch_then (qspecl_then [`observed`, `s`, `fn`, `out`] mp_tac) >>
+  impl_tac >- simp[] >> strip_tac >>
+  `o1_fn_shape_at ShapeO2 observed.cu_context fn` by metis_tac[walk_step_input_shape] >>
+  pop_assum (strip_assume_tac o REWRITE_RULE [o1_fn_shape_at_components]) >>
+  `wf_ssa fn` by
+    (qpat_assum `o2_fn_row_no_djmp 2 fn` mp_tac >> simp[NoAsms, o2_fn_row_no_djmp_def, o2_fn_row_def]) >>
+  `out.fpo_function = phiTransform$transform_function fn` by metis_tac[o2ContractPhiEliminationTheory.phi_elim_pass_step_function] >>
+  `m2v_store_line 3 (phiTransform$transform_function fn)` by (irule m2v_store_line_phi_elim_carry >> simp[]) >>
+  `m2v_return_size_line 3 (phiTransform$transform_function fn)` by
+    (irule m2v_return_size_line_phi_elim_carry >> simp[]) >>
+  fs[m2v_fn_row_no_djmp_def]
+QED
+
 Theorem m2v_row3_contract:
   !rp. rows_step_contract_with_shape ShapeO2 m2v_fn_row_no_djmp 3 rp (CFP_Simple VP_AffineFolding)
 Proof
