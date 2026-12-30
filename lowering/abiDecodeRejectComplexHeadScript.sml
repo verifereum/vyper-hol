@@ -103,7 +103,7 @@ Proof
   drule_all (Q.INST [`s` |-> `t`] complex_end_guard_pure_revert) >> simp[]
 QED
 
-Theorem malformed_complex_end_guard_abort:
+Theorem malformed_complex_end_guard_abort_mode:
   abi_decode_complex_end_guard (Var src) (Var hi) k sa = ((),sb) /\
   abi_decoder_operand_live sa.cs_next_var (Var src) /\
   abi_decoder_operand_live sa.cs_next_var (Var hi) /\ fn_has_code sa sb func /\
@@ -119,7 +119,7 @@ Theorem malformed_complex_end_guard_abort:
   ?post H z.
     post.vs_accounts = s.vs_accounts /\ post.vs_transient = s.vs_transient /\
     post.vs_call_ctx = s.vs_call_ctx /\ post.vs_immutables = s.vs_immutables /\
-    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (Abort Revert_abort post,H,z))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -148,8 +148,8 @@ Proof
     decode_abort_prefix_block_replay) >> simp[] >>
   disch_then (qx_choose_then `post` strip_assume_tac) >>
   drule_all decode_abort_prefix_gas_path >> strip_tac >>
-  Cases_on `ghost_run F 0 ctx func PG G tn s` >>
-  rename1 `ghost_run F 0 ctx func PG G tn s = (H,z)` >>
+  Cases_on `ghost_run retaint 0 ctx func PG G tn s` >>
+  rename1 `ghost_run retaint 0 ctx func PG G tn s = (H,z)` >>
   `post.vs_accounts = s.vs_accounts /\ post.vs_transient = s.vs_transient /\
    post.vs_call_ctx = s.vs_call_ctx /\ post.vs_immutables = s.vs_immutables` by
     (qpat_assum `post = revert_state _` (once_rewrite_tac o single) >>
@@ -157,6 +157,28 @@ Proof
   qexistsl_tac [`post`,`H`,`z`] >> simp[] >>
   rpt gen_tac >> irule (cj 4 gas_origin_ptr_path_rules) >> simp[run_from_def] >>
   qexists_tac `0` >> simp[]
+QED
+
+Theorem malformed_complex_end_guard_abort:
+  abi_decode_complex_end_guard (Var src) (Var hi) k sa = ((),sb) /\
+  abi_decoder_operand_live sa.cs_next_var (Var src) /\
+  abi_decoder_operand_live sa.cs_next_var (Var hi) /\ fn_has_code sa sb func /\
+  s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
+  ALL_DISTINCT (fn_labels func) /\
+  FLOOKUP G src = SOME (b,cap) /\ FLOOKUP G hi = SOME (b,cap) /\ 0 < cap /\
+  p <= cap /\ h <= cap /\ b+cap < 2 ** 254 /\ k < 2 ** 254 /\ h < p+k /\
+  lookup_var src s = SOME (n2w (b+p)) /\ lookup_var hi s = SOME (n2w (b+h)) /\
+  ~retpc_var func src /\ ~retpc_var func hi /\
+  op_taint tn (Var src) = {} /\ op_taint tn (Var hi) = {} /\
+  ~s.vs_halted /\ allocas_from lo s /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
+  ?post H z.
+    post.vs_accounts = s.vs_accounts /\ post.vs_transient = s.vs_transient /\
+    post.vs_call_ctx = s.vs_call_ctx /\ post.vs_immutables = s.vs_immutables /\
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+       (s,G,tn) [] (Abort Revert_abort post,H,z))
+Proof
+  ACCEPT_TAC (REWRITE_RULE [] (Q.INST [`retaint` |-> `F`] malformed_complex_end_guard_abort_mode))
 QED
 
 Theorem malformed_complex_end_guard_pass:
