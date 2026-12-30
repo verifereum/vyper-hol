@@ -75,16 +75,6 @@ Proof
   cheat
 QED
 
-(* DretDesugar changes nothing where no function has a DRET. *)
-Theorem dret_desugar_stage_identity_no_dret:
-  !rpolicy view C C'.
-    ctx_pass_stage rpolicy (CFP_Simple VP_DretDesugar) view C C' /\
-    EVERY no_dret C.ctx_functions ==>
-    C' = C
-Proof
-  cheat
-QED
-
 (* The every-context hypothesis of m2v_store_line_pre_walk_reachable. *)
 Theorem readonly_mem_analyze_above_supported:
   !C0. ALL_DISTINCT (MAP (\f. f.fn_name) C0.ctx_functions) ==>
