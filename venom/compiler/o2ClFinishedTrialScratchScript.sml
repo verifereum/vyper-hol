@@ -681,7 +681,10 @@ Theorem cp_phis_prov_placed:
     phis_prov prev G (MAP (concretize_inst_with_positions lps) insts) =
     phis_prov prev G insts
 Proof
-  cheat
+  Induct_on `insts` >>
+  simp[phis_prov_def, concretizeStepStructureTheory.concretize_positions_phi] >>
+  rpt gen_tac >> IF_CASES_TAC >>
+  simp[concretizeStepStructureTheory.concretize_positions_phi]
 QED
 
 (* The records of a restarted point against the target observation at of the
