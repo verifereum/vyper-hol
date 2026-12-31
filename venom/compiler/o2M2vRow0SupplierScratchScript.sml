@@ -13,6 +13,8 @@ Ancestors
   o2PtrRowBase indexedLists passSharedDefs invokeCopyFwdDefiniteAssignment
   readonlyInvokeCopyFwdReadonlyPositions readonlyInvokeCopyFwdPlan
   forwardingParamLayout o2ForwardingFnShape fnScheduleContextShape o1PassContract o2PassContract
+  o2ForwardingStageMap o1FnScheduleDecomp unitLabelMapEmpty mappedFnProperty
+  o1FnScheduleDecompHelpers venomFnScheduleRunner venomFnScheduleRunnerProps
   list rich_list finite_map alist pair pred_set While
 
 Theorem icf_fn_meta_of_cong:
@@ -1458,4 +1460,101 @@ Proof
         venomPassDispatcherTheory.fn_pass_output_def, optionTheory.OPTION_MAP_EQ_SOME] >>
      rpt strip_tac >> gvs[]) >>
   simp[] >> metis_tac[BETA_RULE forwarding_readonly_replace]
+QED
+
+Triviality forwarding_readonly_step_context:
+  ^forwarding_readonly_ready u.cu_context /\
+  MEM pass [CFP_Simple VP_InternalReturnCopyForwarding;
+            CFP_Simple VP_ReadonlyInvokeArgCopyForwarding] /\
+  fn_pass_step rp pass u a f out /\
+  D = (u.cu_context with ctx_functions :=
+    MAP (\g. if g.fn_name = f.fn_name then out.fpo_function else g)
+      u.cu_context.ctx_functions) ==>
+  out.fpo_function.fn_name = f.fn_name /\
+  ^forwarding_readonly_ready D /\ ^forwarding_readonly_kept u.cu_context D
+Proof
+  BETA_TAC >> strip_tac >>
+  `lookup_unique_function f.fn_name u.cu_context.ctx_functions = SOME f /\
+   out.fpo_function.fn_name = f.fn_name /\
+   out.fpo_function.fn_call_abi = f.fn_call_abi` by
+    fs[fn_pass_step_def, venomPassDispatcherTheory.fn_pass_effects_hold_def,
+       venomPassDispatcherTheory.fn_abi_effect_holds_def] >>
+  `replace_unique_function f.fn_name out.fpo_function u.cu_context.ctx_functions =
+   SOME D.ctx_functions` by
+    (drule lookup_unique_function_FILTER >> simp[replace_unique_function_def]) >>
+  drule_all_then strip_assume_tac m2v_forwarding_readonly_step >>
+  mp_tac (Q.INST [`C` |-> `u.cu_context`, `g` |-> `out.fpo_function`,
+    `fns'` |-> `D.ctx_functions`] (BETA_RULE forwarding_readonly_replace)) >>
+  `MEM f u.cu_context.ctx_functions` by metis_tac[lookup_unique_function_member] >>
+  impl_tac >- (fs[] >> metis_tac[]) >>
+  simp[]
+QED
+
+Theorem m2v_forwarding_readonly_visit:
+  !rp name u a v b.
+    ALL_DISTINCT (MAP (\g. g.fn_name) u.cu_context.ctx_functions) /\
+    o1_ctx_shape_at ShapeO2 u.cu_context /\
+    EVERY (o1_fn_row 0) u.cu_context.ctx_functions /\
+    EVERY param_layout_ok u.cu_context.ctx_functions /\
+    EVERY (\g. fn_hidden_fmp_param g = NONE) u.cu_context.ctx_functions /\
+    run_configured_fn_passes execute_configured_fn_pass rp
+      [CFP_Simple VP_InternalReturnCopyForwarding;
+       CFP_Simple VP_ReadonlyInvokeArgCopyForwarding] name u a = SOME (v,b) ==>
+    ALL_DISTINCT (MAP (\g. g.fn_name) v.cu_context.ctx_functions) /\
+    o1_ctx_shape_at ShapeO2 v.cu_context /\
+    EVERY (o1_fn_row 0) v.cu_context.ctx_functions /\
+    EVERY param_layout_ok v.cu_context.ctx_functions /\
+    EVERY (\g. fn_hidden_fmp_param g = NONE) v.cu_context.ctx_functions /\
+    !nm k. rma_is_readonly (readonly_mem_analyze u.cu_context) nm k ==>
+      rma_is_readonly (readonly_mem_analyze v.cu_context) nm k
+Proof
+  rpt gen_tac >> strip_tac >>
+  drule run_configured_fn_passes_success >> strip_tac >>
+  `MEM fn u.cu_context.ctx_functions /\ fn.fn_name = name` by
+    metis_tac[lookup_unique_function_member] >>
+  `wf_function fn` by
+    (fs[o1_ctx_shape_at_def, o1_fn_shape_at_def, EVERY_MEM] >> metis_tac[]) >>
+  `labels = [] /\ data_relabels = []` by
+    (mp_tac (BETA_RULE (Q.INST [`P` |-> `\(_ : ir_function). T`,
+       `unit` |-> `u`, `supply` |-> `a`, `out` |-> `fn'`, `supply'` |-> `b`]
+       forwarding_pair_passes)) >> simp[]) >>
+  `MAP (\f. if f.fn_name = fn.fn_name then fn else f)
+       u.cu_context.ctx_functions = u.cu_context.ctx_functions` by
+     (drule o1FnScheduleDecompTheory.replace_fn_unique_id >>
+      simp[o1FnScheduleDecompTheory.replace_fn_def]) >>
+  qpat_x_assum `run_configured_fn_pass_fold _ _ (_::_::_) _ _ _ [] [] = _`
+    (mp_tac o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
+      run_configured_fn_pass_fold_cons_step)) >>
+  asm_simp_tac bool_ss [] >> simp[] >> strip_tac >>
+  rename1 `fn_pass_step rp _ u a fn mid` >>
+  `mid.fpo_function.fn_name = name` by fs[fn_pass_step_def] >>
+  qpat_x_assum `run_configured_fn_pass_fold _ _ [_] _ _ _ _ _ = _`
+    (mp_tac o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
+      run_configured_fn_pass_fold_cons_step)) >>
+  impl_tac >- asm_rewrite_tac[] >>
+  strip_tac >>
+  rename1 `fn_pass_step rp _ mid_unit mid.fpo_supply mid.fpo_function last` >>
+  `^forwarding_readonly_ready mid_unit.cu_context /\
+   ^forwarding_readonly_kept u.cu_context mid_unit.cu_context` by
+    (BETA_TAC >>
+     mp_tac (BETA_RULE (Q.INST [`D` |-> `mid_unit.cu_context`, `u` |-> `u`,
+       `pass` |-> `CFP_Simple VP_InternalReturnCopyForwarding`, `out` |-> `mid`,
+       `rp` |-> `rp`, `a` |-> `a`, `f` |-> `fn`]
+       forwarding_readonly_step_context)) >> simp[]) >>
+  `fn' = last.fpo_function` by fs[run_configured_fn_pass_fold_def] >>
+  `v.cu_context = (u.cu_context with ctx_functions := fns)` by
+    gvs[no_ctor_empty_label_map, unitLabelMapTheory.apply_unit_data_relabels_def] >>
+  `v.cu_context = (mid_unit.cu_context with ctx_functions :=
+     MAP (\g. if g.fn_name = mid.fpo_function.fn_name then last.fpo_function else g)
+       mid_unit.cu_context.ctx_functions)` by
+    (drule replace_unique_function_MAP >> strip_tac >>
+     simp[MAP_MAP_o, combinTheory.o_DEF, venom_context_component_equality] >>
+     irule MAP_CONG >> simp[] >>
+     rpt strip_tac >> IF_CASES_TAC >> simp[]) >>
+  mp_tac (BETA_RULE (Q.INST [`D` |-> `v.cu_context`, `u` |-> `mid_unit`,
+    `pass` |-> `CFP_Simple VP_ReadonlyInvokeArgCopyForwarding`, `out` |-> `last`,
+    `a` |-> `mid.fpo_supply`, `f` |-> `mid.fpo_function`]
+     forwarding_readonly_step_context)) >>
+  impl_tac >- gvs[] >>
+  strip_tac >> fs[] >> metis_tac[]
 QED
