@@ -5864,7 +5864,7 @@ Proof
      qpat_x_assum `bb' = bs` SUBST_ALL_TAC >>
      qpat_x_assum `_ < LENGTH bs.bb_instructions` mp_tac >>
      simp[]) >>
-  Cases_on `post'` >- fs[] >>
+  Cases_on `post'` >- (qpat_x_assum `[] <> []` mp_tac >> REWRITE_TAC []) >>
   rename1 `bs.bb_instructions = pre' ++ [sf.lf_inst] ++ ni::rest` >>
   Cases_on `lower_dload_inst_supply d ni` >>
   rename1 `lower_dload_inst_supply d ni = (nextcode,nd)` >>
@@ -5987,7 +5987,7 @@ Proof
   ntac 7 (conj_tac >- simp[]) >>
   conj_tac >- simp[] >>
   conj_tac >- suspend "tail_caps" >>
-  conj_tac >- first_assum (ACCEPT_TAC o SIMP_RULE (srw_ss()) []) >>
+  conj_tac >- fs[] >>
   conj_tac >- (qpat_x_assum `LENGTH supports = _` mp_tac >>
                POP_ASSUM_LIST (K ALL_TAC) >> simp[LENGTH_TL]) >>
   conj_tac >- (qpat_x_assum `LENGTH savedkeys = _` mp_tac >>

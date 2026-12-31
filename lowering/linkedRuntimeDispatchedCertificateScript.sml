@@ -9238,13 +9238,12 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_legacy_valu
      `checks` |-> `opened`, `m` |-> `mc`, `reg` |-> `checked`,
      `ctx` |-> `unit.cu_context`, `site` |-> `ARB`, `s` |-> `start`,
      `Ghit` |-> `Gh`, `tnhit` |-> `tnh`] grouped_legacy_check_seam) >>
-  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  impl_tac >- ((rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
     >~ [`unit_alloca_budget unit.cu_context < 2 ** 254`]
-    >- (drule allocaFrontierRoomTheory.lowering_context_ok_alloca_headroom >> simp[])
-    >~ [`ctx_has_dalloca unit.cu_context ==> unit_alloca_budget _ <= _ /\ _`]
-    >- (strip_tac >> qpat_assum `ctx_has_dalloca unit.cu_context ==>
+    >- (drule allocaFrontierRoomTheory.lowering_context_ok_alloca_headroom >> simp[])) >>
+    strip_tac >> qpat_assum `ctx_has_dalloca unit.cu_context ==>
           unit_alloca_budget unit.cu_context <= w2n vs.vs_initial_fmp /\ _`
-          (drule_then (fn bounds => simp[NoAsms, bounds])))) >>
+          (drule_then (fn bounds => simp[NoAsms, bounds]))) >>
   disch_then (CONJUNCTS_THEN2 assume_tac assume_tac) >>
   linked_grouped_value_frame_tac >>
   Cases_on `mut <> Payable /\ tx.value <> 0`
@@ -9840,7 +9839,9 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_legacy_gett
      qpat_assum `!e k v. subst_consts_expr_mods (consts_env_mods mods) _ = _` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >> ntac 3 strip_tac >>
      Cases_on `top` >> simp[external_getter_tuple_def, is_public_getter_decl_def] >>
-     Cases_on `v` >> simp[external_getter_tuple_def, is_public_getter_decl_def] >>
+     FIRST [qmatch_goalsub_rename_tac `external_getter_tuple _ (VariableDecl vis _ _ _ _)`,
+            qmatch_goalsub_rename_tac `external_getter_tuple _ (HashMapDecl vis _ _ _ _ _)`] >>
+     Cases_on `vis` >> simp[external_getter_tuple_def, is_public_getter_decl_def] >>
      simp[variable_getter_def, getter_def, pairTheory.UNCURRY, AllCaseEqs()] >>
      rpt strip_tac >> gvs[]) >>
   linked_positional_getter_type_tac >>
