@@ -3,8 +3,13 @@ Theory o2M2vRow0SupplierScratch
 Ancestors
   o2M2vStoreLineCarryScratch o2M2vStoreTrialScratch
   o2M2vReturnSitePreWalkScratch o2PinWalkInput o2ReadonlyMemoryArgsScratch
-  readonlyMemoryArgsDefs readonlyMemoryArgsSound
-  list rich_list finite_map alist pair While
+  readonlyMemoryArgsDefs readonlyMemoryArgsSound readonlyMemoryArgsParam
+  callLayoutDefs functionInlinerPtrCheck functionInlinerWriteParams
+  invokeCopyFwdCommonDefs o1OpcodeRunnerPreservation o2LoweredWalkFacts
+  o2PreWalkOpcodes o2UnitShapeDefs o2WalkInputInvariant o2WalkSrcInv
+  readonlyInvokeCopyFwdExecutionWriteClassification[qualified]
+  unitShapeDefs venomInst venomPipelineRunner venomWf
+  list rich_list finite_map alist pair pred_set While
 
 Theorem m2v_pin_walk_input_row:
   !deploy mods exps rp runtime_bc unit layouts addr art threshold pre supply entry.
@@ -83,6 +88,94 @@ Proof
   cheat
 QED
 
+Theorem m2v_readonly_param_root[local]:
+  fn_inst_wf f /\ ricf_param_order_ok f /\
+  ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) (fn_user_param_insts f))) /\
+  MEM (k,root) (param_root_idx_list pl f) /\
+  k < LENGTH (collect_param_info meta f).fpi_invoke_params /\
+  pv_closure f [root] = SOME vars /\ MEM v vars ==>
+  k IN root_param_indices_op (fn_var_defs f)
+    (collect_param_info meta f).fpi_invoke_param_index
+    (LENGTH (collect_param_info meta f).fpi_invoke_params) {} (Var v)
+Proof
+  simp[inline_param_idx_roots] >> strip_tac >>
+  qpat_x_assum `ricf_param_order_ok f` (mp_tac o REWRITE_RULE [ricf_param_order_ok_def]) >>
+  disch_then drule_all >> strip_tac >> gvs[inst_output_def] >>
+  simp[root_param_indices_op_def] >>
+  irule pv_closure_param_root_index >> simp[] >>
+  qexistsl_tac [`vars`, `EL (w2n idx)
+    (FLAT (MAP (\p. p.inst_outputs) (fn_user_param_insts f)))`, `i`] >>
+  simp[inst_output_def, collect_param_info_index]
+QED
+
+Theorem m2v_readonly_write_step[local]:
+  ALL_DISTINCT (MAP (\f. f.fn_name) C.ctx_functions) /\
+  EVERY (\f. fn_hidden_fmp_param f = NONE) C.ctx_functions /\
+  MEM f C.ctx_functions /\ fn_inst_wf f /\ ricf_param_order_ok f /\
+  ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) (fn_user_param_insts f))) /\
+  (!nm j. rma_is_readonly (readonly_mem_analyze C) nm j ==> ~MEM j (wl nm)) /\
+  rma_is_readonly (readonly_mem_analyze C) f.fn_name k ==>
+  ~MEM k (write_reach_params pl wl f)
+Proof
+  strip_tac >>
+  qabbrev_tac `info = collect_param_info (icf_fn_meta_of C) f` >>
+  qabbrev_tac `tab = readonly_mem_analyze C` >>
+  qabbrev_tac `marks = rma_analyze_fn C.ctx_functions tab (fn_var_defs f) info f` >>
+  `k < LENGTH marks /\ EL k marks` by
+    (mp_tac (Q.SPECL [`icf_fn_meta_of C`, `C`, `f`, `k`] rma_analyze_fn_equation) >>
+     fs[GSYM readonly_mem_analyze_def, Abbr `tab`, Abbr `marks`, Abbr `info`,
+        rma_is_readonly_iff] >> strip_tac >> gvs[]) >>
+  `k < LENGTH info.fpi_invoke_params` by
+    metis_tac[Abbr `marks`, rma_analyze_fn_readonly] >>
+  simp[write_reach_params_def, MEM_MAP, MEM_FILTER, pairTheory.EXISTS_PROD] >>
+  rpt strip_tac >> rename1 `MEM (k,root) (param_root_idx_list pl f)` >>
+  CCONTR_TAC >> fs[] >>
+  qspecl_then [`f`, `[root]`] strip_assume_tac o2_pv_closure_total >> gvs[] >>
+  rename1 `pv_closure f [root] = SOME vars` >>
+  `!v. MEM v vars ==> k IN root_param_indices_op (fn_var_defs f)
+      info.fpi_invoke_param_index (LENGTH info.fpi_invoke_params) {} (Var v)` by
+    metis_tac[Abbr `info`, m2v_readonly_param_root] >>
+  fs[EXISTS_MEM, unitLabelMapIdentityTheory.fn_insts_MEM] >>
+  rename1 `MEM i bb.bb_instructions`
+  >- (Cases_on `mem_write_ops i` >> gvs[] >>
+      rename1 `mem_write_ops i = SOME ops` >>
+      Cases_on `ops.iao_ofst` >> gvs[] >>
+      `i.inst_opcode <> INVOKE` by (CCONTR_TAC >> fs[memLocDefsTheory.mem_write_ops_def]) >>
+      metis_tac[Abbr `marks`, rma_analyze_fn_no_write]) >>
+  Cases_on `decode_invoke i` >> gvs[] >>
+  rename1 `decode_invoke i = SOME target` >> PairCases_on `target` >>
+  fs[EXISTS_MEM, indexedListsTheory.MEM_MAPi] >>
+  rename1 `j < LENGTH args` >> Cases_on `EL j args` >> gvs[] >>
+  rename1 `decode_invoke i = SOME (nm,args)` >>
+  `i.inst_operands = Label nm :: args` by
+    fs[venomExecSemanticsTheory.decode_invoke_def, AllCaseEqs()] >>
+  `!h. icf_invoke_layout C.ctx_functions i = SOME (nm,h) ==> h <> SOME (SUC j)` by
+    metis_tac[readonlyInvokeCopyFwdExecutionWriteClassificationTheory.icf_invoke_layout_no_hidden] >>
+  metis_tac[Abbr `marks`, Abbr `tab`, rma_analyze_fn_readonly_call]
+QED
+
+Theorem m2v_readonly_write_rounds[local]:
+  !n nm k.
+    ALL_DISTINCT (MAP (\f. f.fn_name) C.ctx_functions) /\
+    EVERY (\f. fn_hidden_fmp_param f = NONE) C.ctx_functions /\
+    EVERY (\f. fn_inst_wf f /\ ricf_param_order_ok f) C.ctx_functions /\
+    EVERY (\f. ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) (fn_user_param_insts f))))
+      C.ctx_functions /\
+    rma_is_readonly (readonly_mem_analyze C) nm k ==>
+    ~MEM k (case ALOOKUP (FUNPOW (write_params_step pm C) n []) nm of
+              NONE => [] | SOME ws => ws)
+Proof
+  Induct >- simp[ALOOKUP_def] >>
+  rpt gen_tac >> strip_tac >>
+  ONCE_REWRITE_TAC[arithmeticTheory.FUNPOW_SUC] >>
+  ONCE_REWRITE_TAC[o2_write_step_lookup] >>
+  Cases_on `lookup_function nm C.ctx_functions` >> simp[] >>
+  rename1 `lookup_function nm C.ctx_functions = SOME f` >>
+  `f.fn_name = nm /\ MEM f C.ctx_functions` by
+    metis_tac[vyperCompilerTheory.lookup_function_result_name, venomInstTheory.lookup_function_MEM] >>
+  irule m2v_readonly_write_step >> fs[EVERY_MEM] >> metis_tac[]
+QED
+
 (* At SimplifyCFG's output a position marked readonly is outside the lowered
    write set.  The set is the lowered_w quotation of o2WalkFirstPathScratch. *)
 Theorem o2_scfg_readonly_outside_lowered_w:
@@ -91,6 +184,7 @@ Theorem o2_scfg_readonly_outside_lowered_w:
      else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit /\
     check_contract deploy layouts addr mods = SOME art /\ unit_wf unit /\
     exports_ok layouts addr mods exps /\
+    (!fn. MEM fn unit.cu_context.ctx_functions ==> LENGTH (fn_insts fn) < dimword (:256)) /\
     run_pipeline_stage rp (PS_MapFunctions [CFP_Simple VP_SimplifyCFG])
       unit (init_ir_supply unit) = SOME (u1,s1) ==>
     !nm k. rma_is_readonly (readonly_mem_analyze u1.cu_context) nm k ==>
@@ -100,7 +194,36 @@ Theorem o2_scfg_readonly_outside_lowered_w:
                             with ctx_functions updated_by MAP reachable_fn) nm) INTER
                    (\nm. set (ctx_ptr_param_list unit.cu_context nm)) nm) nm
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  drule_all o2_lowered_walk_input >> strip_tac >>
+  drule_all o2_scfg_param_order_ok >> strip_tac >>
+  drule_all o2_scfg_user_param_outputs_distinct >> strip_tac >>
+  `ctx_wf u1.cu_context` by
+    (irule run_pipeline_stages_ctx_wf >>
+     qexistsl_tac [`rp`, `init_ir_supply unit`, `s1`,
+                   `[PS_MapFunctions [CFP_Simple VP_SimplifyCFG]]`, `unit`] >>
+     fs[run_pipeline_stages_def, walk_input_invariant_def]) >>
+  `ALL_DISTINCT (MAP (\f. f.fn_name) u1.cu_context.ctx_functions)` by
+    fs[ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def] >>
+  `EVERY (\f. EVERY (\i. i.inst_opcode <> FMP_PARAM) (fn_insts f))
+     u1.cu_context.ctx_functions` by
+    (mp_tac (BETA_RULE (Q.INST [`op_ok` |-> `\op. op <> FMP_PARAM`,
+      `s` |-> `init_ir_supply unit`, `out` |-> `u1`, `s'` |-> `s1`]
+       o2_simplify_cfg_stage_opcode_every)) >> simp[] >>
+     fs[o1_source_unit_ok_at_def, raw_opcode_ok_def, EVERY_MEM] >>
+     `SETFMP <> FMP_PARAM` by simp[] >> metis_tac[]) >>
+  `EVERY (\f. fn_hidden_fmp_param f = NONE) u1.cu_context.ctx_functions` by
+    (fs[EVERY_MEM, fn_hidden_fmp_param_def, fn_entry_insts_def,
+        mem2varBlockSimHelpersTheory.FIND_NONE_EVERY] >>
+     qx_gen_tac `f` >> strip_tac >>
+     first_x_assum drule >> Cases_on `f.fn_blocks` >>
+     simp[entry_block_def, fn_insts_def, fn_insts_blocks_def, EVERY_MEM]) >>
+  rpt strip_tac >> BETA_TAC >>
+  drule_all o2_scfg_write_set_grows >>
+  disch_then (qspecl_then [`ctx_ptr_param_list unit.cu_context`, `nm`] assume_tac) >>
+  `~MEM k (ctx_write_params_with (ctx_ptr_param_list unit.cu_context) u1.cu_context nm)` by
+    (simp[ctx_write_params_with_def] >> irule m2v_readonly_write_rounds >> simp[]) >>
+  gvs[SUBSET_DEF] >> metis_tac[]
 QED
 
 (* The forwarding pair: a position marked readonly stays marked. *)
