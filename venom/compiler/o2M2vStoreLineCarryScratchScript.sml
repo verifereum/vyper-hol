@@ -5242,7 +5242,7 @@ Theorem m2v_scfg_data_from_origins[local]:
       (i.inst_opcode = PHI /\ j.inst_outputs = i.inst_outputs /\
        (j.inst_opcode = PHI \/ j.inst_opcode = ASSIGN) /\
        (!u. MEM (Var u) j.inst_operands ==> MEM (Var u) i.inst_operands)))) ==>
-  (!j. MEM j (fn_insts g) /\ (j.inst_opcode = ALLOCA \/ j.inst_opcode = MSTORE) ==>
+  (!j. MEM j (fn_insts g) /\ (j.inst_opcode = ALLOCA \/ j.inst_opcode = MSTORE \/ j.inst_opcode = PARAM) ==>
        MEM j (fn_insts f)) /\
   (!k ao v. m2v_addr_member k g ao v ==> m2v_addr_member k f ao v) /\
   (!v. LENGTH (FILTER (\i. MEM v i.inst_outputs) (fn_insts g)) <=
@@ -5263,7 +5263,7 @@ QED
 
 Theorem m2v_scfg_restrict_data[local]:
   fn_inst_ids_distinct f /\ g = remove_unreachable_blocks f ==>
-  (!j. MEM j (fn_insts g) /\ (j.inst_opcode = ALLOCA \/ j.inst_opcode = MSTORE) ==>
+  (!j. MEM j (fn_insts g) /\ (j.inst_opcode = ALLOCA \/ j.inst_opcode = MSTORE \/ j.inst_opcode = PARAM) ==>
        MEM j (fn_insts f)) /\
   (!k ao v. m2v_addr_member k g ao v ==> m2v_addr_member k f ao v) /\
   (!v. LENGTH (FILTER (\i. MEM v i.inst_outputs) (fn_insts g)) <=
@@ -5298,7 +5298,7 @@ QED
 
 Theorem m2v_scfg_fix_phis_data[local]:
   fn_inst_ids_distinct f /\ g = fix_all_phis f ==>
-  (!j. MEM j (fn_insts g) /\ (j.inst_opcode = ALLOCA \/ j.inst_opcode = MSTORE) ==>
+  (!j. MEM j (fn_insts g) /\ (j.inst_opcode = ALLOCA \/ j.inst_opcode = MSTORE \/ j.inst_opcode = PARAM) ==>
        MEM j (fn_insts f)) /\
   (!k ao v. m2v_addr_member k g ao v ==> m2v_addr_member k f ao v) /\
   (!v. LENGTH (FILTER (\i. MEM v i.inst_outputs) (fn_insts g)) <=
@@ -5328,7 +5328,7 @@ Theorem m2v_scfg_merge_data[local]:
   g = f with fn_blocks := update_succ_phi_labels b.bb_label a.bb_label
     (replace_block a.bb_label (merge_blocks a b) (remove_block b.bb_label f.fn_blocks))
     (bb_succs (merge_blocks a b)) ==>
-  (!j. MEM j (fn_insts g) /\ (j.inst_opcode = ALLOCA \/ j.inst_opcode = MSTORE) ==>
+  (!j. MEM j (fn_insts g) /\ (j.inst_opcode = ALLOCA \/ j.inst_opcode = MSTORE \/ j.inst_opcode = PARAM) ==>
        MEM j (fn_insts f)) /\
   (!k ao v. m2v_addr_member k g ao v ==> m2v_addr_member k f ao v) /\
   (!v. LENGTH (FILTER (\i. MEM v i.inst_outputs) (fn_insts g)) <=
@@ -5373,7 +5373,7 @@ Theorem m2v_scfg_bypass_data[local]:
   wf_function f /\ can_bypass_jump f a b /\
   lookup_block a.bb_label f.fn_blocks = SOME a /\ lookup_block b.bb_label f.fn_blocks = SOME b /\
   do_merge_jump f a b lm = SOME (g,lm') ==>
-  (!j. MEM j (fn_insts g) /\ (j.inst_opcode = ALLOCA \/ j.inst_opcode = MSTORE) ==>
+  (!j. MEM j (fn_insts g) /\ (j.inst_opcode = ALLOCA \/ j.inst_opcode = MSTORE \/ j.inst_opcode = PARAM) ==>
        MEM j (fn_insts f)) /\
   (!k ao v. m2v_addr_member k g ao v ==> m2v_addr_member k f ao v) /\
   (!v. LENGTH (FILTER (\i. MEM v i.inst_outputs) (fn_insts g)) <=
@@ -5408,7 +5408,7 @@ QED
 
 Theorem m2v_scfg_subst_data[local]:
   fn_inst_ids_distinct f /\ g = subst_block_labels_fn lm f ==>
-  (!j. MEM j (fn_insts g) /\ (j.inst_opcode = ALLOCA \/ j.inst_opcode = MSTORE) ==>
+  (!j. MEM j (fn_insts g) /\ (j.inst_opcode = ALLOCA \/ j.inst_opcode = MSTORE \/ j.inst_opcode = PARAM) ==>
        MEM j (fn_insts f)) /\
   (!k ao v. m2v_addr_member k g ao v ==> m2v_addr_member k f ao v) /\
   (!v. LENGTH (FILTER (\i. MEM v i.inst_outputs) (fn_insts g)) <=
@@ -5724,13 +5724,134 @@ Proof
   metis_tac[lookup_block_member_label, EVERY_MEM]
 QED
 
+(* ===== Walk row 0: coherent cut and ADD-witness transport ===== *)
+Theorem m2v_w1_prune_fold[local]:
+  FOLDL (\lat i. sccp_transfer_inst (remove_unreachable_blocks f) i lat) z xs =
+  FOLDL (\lat i. sccp_transfer_inst f i lat) z xs
+Proof
+  irule FOLDL_CONG >> simp[sccp_transfer_inst_def]
+QED
+
+Theorem m2v_w1_prune_branch[local]:
+  wf_function f /\ fn_inst_wf f /\ EVERY (\i. i.inst_opcode <> PHI) (fn_insts f) /\
+  fn_reachable f u /\ fn_reachable f v /\ branch_forces tl f u v w ==>
+  fn_reachable f w /\ branch_forces tl (remove_unreachable_blocks f) u v w
+Proof
+  strip_tac >> drule_all trial_branch_forces_edges >> strip_tac >>
+  conj_tac >- metis_tac[simplifyCfgRestrictionTheory.scfg_reachable_step] >>
+  `wf_function (remove_unreachable_blocks f) /\
+   EVERY (\i. i.inst_opcode <> PHI) (fn_insts (remove_unreachable_blocks f))` by
+    simp[remove_unreachable_blocks_wf, remove_unreachable_blocks_every] >>
+  `ALL_DISTINCT (fn_labels f)` by fs[wf_function_def] >>
+  `lookup_block u (remove_unreachable_blocks f).fn_blocks = lookup_block u f.fn_blocks /\
+   lookup_block v (remove_unreachable_blocks f).fn_blocks = lookup_block v f.fn_blocks` by
+    simp[simplifyCfgRestrictionTheory.scfg_restriction_lookup_reachable] >>
+  qpat_x_assum `branch_forces tl f u v w` mp_tac >>
+  simp[trial_branch_no_phi_run, m2v_w1_prune_fold]
+QED
+
+Theorem m2v_w1_prune_path_member[local]:
+  is_fn_path (remove_unreachable_blocks f) path /\
+  fn_entry_label (remove_unreachable_blocks f) = SOME (HD path) /\
+  MEM l path ==> fn_reachable f l
+Proof
+  simp[remove_unreachable_blocks_entry] >> strip_tac >>
+  irule simplifyCfgDataflowTheory.entry_path_member_reachable >>
+  qexistsl [`HD path`, `path`] >>
+  simp[simplifyCfgDataflowTheory.remove_unreachable_blocks_path_input]
+QED
+
+Theorem m2v_w1_prune_address_use[local]:
+  wf_function f /\ fn_defs_reach_uses f /\
+  MEM a (fn_insts f) /\ (a.inst_opcode = ALLOCA \/ a.inst_opcode = PARAM) /\ a.inst_outputs = [ao] /\
+  MEM wb f.fn_blocks /\ fn_reachable f wb.bb_label /\ MEM use wb.bb_instructions /\
+  use.inst_opcode <> PHI /\ MEM (Var m) use.inst_operands /\
+  m2v_write_member 0 f ao m ==>
+  m2v_write_member 0 (remove_unreachable_blocks f) ao m
+Proof
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  `?path. is_fn_path f path /\ path <> [] /\
+          fn_entry_label f = SOME (HD path) /\ LAST path = wb.bb_label` by
+    metis_tac[fn_reachable_def, venomExecProofsTheory.rtc_to_fn_path] >>
+  qpat_x_assum `MEM use wb.bb_instructions` (mp_tac o REWRITE_RULE [MEM_EL]) >>
+  disch_then (qx_choose_then `n` strip_assume_tac) >>
+  `fn_path_inst_before f path (LENGTH wb.bb_instructions)
+      (LENGTH path - 1,n) use` by
+    (`0 < LENGTH path` by simp[LENGTH_NON_NIL] >>
+     simp[fn_path_inst_before_def] >> qexists `wb` >>
+     simp[] >> metis_tac[LAST_EL, arithmeticTheory.PRE_SUB1]) >>
+  `!i q. MEM i.inst_opcode [a.inst_opcode; ASSIGN; ADD; SUB] /\
+         fn_path_inst_before f path (LENGTH wb.bb_instructions) q i ==>
+         MEM i (fn_insts (remove_unreachable_blocks f))` by
+    (rpt gen_tac >> Cases_on `q` >> simp[fn_path_inst_before_def] >> strip_tac >>
+     rename1 `db.bb_label = EL k path` >>
+     `fn_reachable f db.bb_label` by
+       metis_tac[EL_MEM, simplifyCfgDataflowTheory.entry_path_member_reachable] >>
+     `MEM db (remove_unreachable_blocks f).fn_blocks` by
+       simp[remove_unreachable_blocks_member] >>
+     metis_tac[mssa_mem_fn_insts, EL_MEM]) >>
+  `fn_inst_ids_distinct f` by fs[wf_function_def] >>
+  `!v. LENGTH (FILTER (\i. MEM v i.inst_outputs) (fn_insts (remove_unreachable_blocks f))) <=
+       LENGTH (FILTER (\i. MEM v i.inst_outputs) (fn_insts f))` by
+    metis_tac[m2v_scfg_restrict_data] >>
+  drule_all m2v_scfg_write_from_prefix >> simp[]
+QED
+
+Theorem m2v_w1_prune_add_route[local]:
+  wf_function f /\ fn_inst_wf f /\ EVERY (\i. i.inst_opcode <> PHI) (fn_insts f) /\
+  is_fn_path (remove_unreachable_blocks f) path /\
+  fn_entry_label (remove_unreachable_blocks f) = SOME (HD path) /\
+  (MEM w path /\ A \/
+   B /\ ?n. n < LENGTH path - 1 /\
+       (branch_forces tl f (EL n path) (EL n path) w \/
+        0 < n /\ branch_forces tl f (EL (n - 1) path) (EL n path) w)) ==>
+  fn_reachable f w /\
+  (MEM w path /\ A \/
+   B /\ ?n. n < LENGTH path - 1 /\
+       (branch_forces tl (remove_unreachable_blocks f) (EL n path) (EL n path) w \/
+        0 < n /\ branch_forces tl (remove_unreachable_blocks f)
+          (EL (n - 1) path) (EL n path) w))
+Proof
+  strip_tac >- (simp[] >> metis_tac[m2v_w1_prune_path_member]) >>
+  `fn_reachable f (EL n path)` by
+    (`n < LENGTH path` by decide_tac >> metis_tac[m2v_w1_prune_path_member, EL_MEM])
+  >- (drule_all m2v_w1_prune_branch >> strip_tac >> simp[] >> metis_tac[]) >>
+  `fn_reachable f (EL (n - 1) path)` by
+    (`n - 1 < LENGTH path` by decide_tac >> metis_tac[m2v_w1_prune_path_member, EL_MEM]) >>
+  drule_all m2v_w1_prune_branch >> strip_tac >> simp[] >> metis_tac[]
+QED
+
+Theorem m2v_w1_add_prune:
+  wf_function f /\ fn_inst_wf f /\ fn_defs_reach_uses f /\
+  EVERY (\i. i.inst_opcode <> PHI) (fn_insts f) /\
+  MEM a (fn_insts f) /\ (a.inst_opcode = ALLOCA \/ a.inst_opcode = PARAM) /\ a.inst_outputs = [ao] /\
+  is_fn_path (remove_unreachable_blocks f) path /\
+  fn_entry_label (remove_unreachable_blocks f) = SOME (HD path) /\
+  m2v_add_witness 0 f ao path jo ==>
+  m2v_add_witness 0 (remove_unreachable_blocks f) ao path jo
+Proof
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  qpat_x_assum `m2v_add_witness 0 f ao path jo` mp_tac >>
+  simp[m2v_add_witness_def] >>
+  disch_then (qx_choose_then `wb` (qx_choose_then `i`
+    (qx_choose_then `x` (qx_choose_then `y` (qx_choose_then `m`
+      (REPEAT_TCL CONJUNCTS_THEN assume_tac)))))) >>
+  drule_all m2v_w1_prune_add_route >>
+  disch_then (CONJUNCTS_THEN assume_tac) >>
+  `MEM wb (remove_unreachable_blocks f).fn_blocks` by simp[remove_unreachable_blocks_member] >>
+  `i.inst_opcode <> PHI /\ MEM (Var m) i.inst_operands` by (simp[] >> metis_tac[]) >>
+  `m2v_write_member 0 (remove_unreachable_blocks f) ao m` by
+    (drule_all m2v_w1_prune_address_use >> simp[]) >>
+  qexistsl [`wb`,`i`,`x`,`y`,`m`] >> simp[]
+QED
+
 (* ===== SimplifyCFG: compose the observations at the selected read ===== *)
-Theorem m2v_scfg_iter_observations[local]:
+Theorem m2v_scfg_iter_observations:
   (!i. P i \/ Q i ==> i.inst_opcode <> PHI /\ ~is_terminator i.inst_opcode) /\
   (!i. Q i ==> i.inst_opcode <> NOP /\ i.inst_opcode <> ASSIGN) /\
   (!i. C i ==> ~MEM i.inst_opcode [PHI; NOP; ASSIGN; JMP; JNZ; DJMP]) /\
   wf_function f /\ first_block_no_preds f /\ g = simplify_cfg_fn f ==>
-  (!i. MEM i (fn_insts g) /\ (i.inst_opcode = ALLOCA \/ i.inst_opcode = MSTORE) ==>
+  (!i. MEM i (fn_insts g) /\ (i.inst_opcode = ALLOCA \/ i.inst_opcode = MSTORE \/ i.inst_opcode = PARAM) ==>
        MEM i (fn_insts f)) /\
   (!k ao v. m2v_addr_member k g ao v ==> m2v_addr_member k f ao v) /\
   (!v. LENGTH (FILTER (\i. MEM v i.inst_outputs) (fn_insts g)) <=
@@ -5750,12 +5871,20 @@ Theorem m2v_scfg_iter_observations[local]:
       (!i. Q i /\ (?q. fn_path_inst_before g path j q i) ==>
            ?q. fn_path_inst_before f path0 j0 q i) /\
       (!i. P i /\ (?q. fn_path_inst_before f path0 j0 q i) ==>
-           ?q. fn_path_inst_before g path j q i)
+           ?q. fn_path_inst_before g path j q i) /\
+      (fn_inst_wf f /\ scfg_jnz_condition_ok f /\ fn_defs_reach_uses f /\
+       EVERY (\i. i.inst_opcode <> PHI) (fn_insts f) /\ fn_entry_label g = SOME (HD path) ==>
+       !a ao. MEM a (fn_insts g) /\ (a.inst_opcode = ALLOCA \/ a.inst_opcode = PARAM) /\
+         a.inst_outputs = [ao] ==> m2v_add_witness 0 f ao path0 (SOME j0) ==>
+         m2v_add_witness 0 g ao path (SOME j))
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   qabbrev_tac `Read = \i. ~MEM i.inst_opcode [PHI; NOP; ASSIGN; JMP; JNZ; DJMP]` >>
+  qabbrev_tac `Static = \f. fn_inst_wf f /\ scfg_jnz_condition_ok f /\ fn_defs_reach_uses f /\
+    EVERY (\i. i.inst_opcode <> PHI) (fn_insts f)` >>
+  qabbrev_tac `guarded = Static f` >>
   qabbrev_tac `Data = \f g.
-    (!i. MEM i (fn_insts g) /\ (i.inst_opcode = ALLOCA \/ i.inst_opcode = MSTORE) ==>
+    (!i. MEM i (fn_insts g) /\ (i.inst_opcode = ALLOCA \/ i.inst_opcode = MSTORE \/ i.inst_opcode = PARAM) ==>
          MEM i (fn_insts f)) /\
     (!k ao v. m2v_addr_member k g ao v ==> m2v_addr_member k f ao v) /\
     (!v. LENGTH (FILTER (\i. MEM v i.inst_outputs) (fn_insts g)) <=
@@ -5774,13 +5903,17 @@ Proof
         (!i. Q i /\ (?q. fn_path_inst_before g path j q i) ==>
              ?q. fn_path_inst_before f path0 j0 q i) /\
         (!i. P i /\ (?q. fn_path_inst_before f path0 j0 q i) ==>
-             ?q. fn_path_inst_before g path j q i)` >>
+             ?q. fn_path_inst_before g path j q i) /\
+        (guarded /\ fn_entry_label g = SOME (HD path) ==>
+         !a ao. MEM a (fn_insts g) /\ (a.inst_opcode = ALLOCA \/ a.inst_opcode = PARAM) /\
+           a.inst_outputs = [ao] ==> m2v_add_witness 0 f ao path0 (SOME j0) ==>
+           m2v_add_witness 0 g ao path (SOME j))` >>
   `(!f. Data f f) /\ (!f g h. Data f g /\ Data g h ==> Data f h)` by
     (simp[Abbr `Data`] >> metis_tac[arithmeticTheory.LESS_EQ_TRANS]) >>
   `!f. Site f f` by
     (simp[Abbr `Site`] >> rpt gen_tac >> strip_tac >> qexistsl [`bb`,`j`,`path`] >> simp[]) >>
-  `!f g h. Site f g /\ Site g h ==> Site f h` by
-    (map_every qx_gen_tac [`src`,`mid`,`dst`] >> simp[Abbr `Site`, Abbr `Read`] >>
+  `!f g h. Data g h /\ Site f g /\ Site g h ==> Site f h` by
+    (map_every qx_gen_tac [`src`,`mid`,`dst`] >> simp[Abbr `Site`, Abbr `Read`, Abbr `Data`] >>
      strip_tac >> simp[] >> map_every qx_gen_tac [`path`,`bb`,`j`] >>
      disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
      qpat_x_assum `!p b n. is_fn_path dst p /\ _ ==> _`
@@ -5793,7 +5926,8 @@ Proof
      (impl_tac >- simp[]) >>
      disch_then (qx_choose_then `oldbb` (qx_choose_then `oldj` (qx_choose_then `oldpath`
        (REPEAT_TCL CONJUNCTS_THEN assume_tac)))) >>
-     qexistsl [`oldbb`,`oldj`,`oldpath`] >> simp[] >> metis_tac[]) >>
+     qexistsl [`oldbb`,`oldj`,`oldpath`] >> simp[] >> rpt conj_tac >>
+     metis_tac[]) >>
   `Data f g /\ Site f g` suffices_by
     (simp[Abbr `Data`, Abbr `Site`] >>
      disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >> asm_rewrite_tac[] >>
@@ -5801,8 +5935,8 @@ Proof
      qpat_x_assum `!p b n. is_fn_path (simplify_cfg_fn f) p /\ _ ==> _`
        (qspecl_then [`path`,`bb`,`j`] mp_tac) >>
      (impl_tac >- (asm_rewrite_tac[] >> simp[Abbr `Read`] >> metis_tac[])) >>
-     simp[]) >>
-  mp_tac (Q.SPECL [`\f g. Data f g /\ Site f g`, `\f. wf_function f /\ first_block_no_preds f`]
+     simp[Abbr `guarded`, Abbr `Static`, CONJ_ASSOC]) >>
+  mp_tac (Q.SPECL [`\f g. Data f g /\ Site f g`, `\f. wf_function f /\ first_block_no_preds f /\ (guarded ==> Static f)`]
     m2v_scfg_iter_lift) >> CONV_TAC (DEPTH_CONV BETA_CONV) >> (impl_tac >- (
     rpt conj_tac
     >- metis_tac[]
@@ -5811,14 +5945,27 @@ Proof
     >- (
       qx_gen_tac `src` >> strip_tac >>
       simp[remove_unreachable_blocks_wf, remove_unreachable_blocks_first_block_no_preds] >>
+      conj_tac >- (strip_tac >> fs[Abbr `Static`] >> metis_tac[cj 1 m2v_w1_static_edits]) >>
       conj_tac
       >- (simp[Abbr `Data`] >> metis_tac[m2v_scfg_restrict_data, wf_function_def]) >>
       simp[Abbr `Site`, remove_unreachable_blocks_entry] >> rpt gen_tac >> strip_tac >>
       mp_tac (Q.INST [`f` |-> `src`, `g` |-> `remove_unreachable_blocks src`] m2v_scfg_prune_prefix) >>
       simp[] >> disch_then (qspecl_then [`path`,`bb`,`j`] mp_tac) >> simp[] >>
-      strip_tac >> qexistsl [`bb`,`j`,`path`] >> simp[])
+      strip_tac >> qexistsl [`bb`,`j`,`path`] >> simp[] >>
+      disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+      rpt gen_tac >> disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >> disch_tac >>
+      `Static src` by (qpat_assum `guarded ==> Static src` irule >> first_assum ACCEPT_TAC) >>
+      pop_assum (fn th => qpat_assum `Abbrev (Static = _)` (fn d =>
+        (REPEAT_TCL CONJUNCTS_THEN assume_tac)
+          (BETA_RULE (REWRITE_RULE [REWRITE_RULE [markerTheory.Abbrev_def] d] th)))) >>
+      irule m2v_w1_add_prune >> asm_rewrite_tac[] >>
+      qexists `a` >> asm_rewrite_tac[] >>
+      metis_tac[m2v_scfg_restrict_data, wf_function_def])
     >- (
-      qx_gen_tac `src` >> strip_tac >> simp[fix_all_phis_wf, fix_all_phis_first_block_no_preds] >>
+      qx_gen_tac `src` >> strip_tac >> Cases_on `guarded`
+      >- (`fix_all_phis src = src` by (fs[Abbr `Static`] >> simp[m2v_w1_fix_all_phis_id]) >>
+          fs[]) >>
+      simp[fix_all_phis_wf, fix_all_phis_first_block_no_preds] >>
       conj_tac
       >- (simp[Abbr `Data`] >> metis_tac[m2v_scfg_fix_phis_data, wf_function_def]) >>
       simp[Abbr `Site`, fix_all_phis_entry] >>
@@ -5830,7 +5977,10 @@ Proof
       disch_then (qx_choose_then `oldbb` (qx_choose_then `oldj` strip_assume_tac)) >>
       qexistsl [`oldbb`,`oldj`,`path`] >> simp[])
     >- (
-      map_every qx_gen_tac [`src`,`lm`] >> strip_tac >> simp[subst_block_labels_fn_wf] >>
+      map_every qx_gen_tac [`src`,`lm`] >> strip_tac >> Cases_on `guarded`
+      >- (`subst_block_labels_fn lm src = src` by (fs[Abbr `Static`] >> simp[m2v_w1_subst_id]) >>
+          fs[]) >>
+      simp[subst_block_labels_fn_wf] >>
       conj_tac
       >- metis_tac[subst_block_labels_fn_first_block_no_preds, wf_function_def] >>
       conj_tac
@@ -5847,28 +5997,75 @@ Proof
       qexistsl [`oldbb`,`oldj`,`path`] >> simp[])
     >- (
       map_every qx_gen_tac [`src`,`a`,`b`,`dst`] >> strip_tac >>
-      conj_tac >- (conj_tac
-        >- (simp[] >> irule chain_merge_wf >> simp[])
-        >> simp[] >> irule chain_merge_first_block_no_preds >>
-           metis_tac[lookup_block_member_label]) >>
+      conj_tac
+      >- (rpt conj_tac
+          >- (simp[] >> irule chain_merge_wf >> simp[])
+          >- (simp[] >> irule chain_merge_first_block_no_preds >> metis_tac[lookup_block_member_label]) >>
+          strip_tac >> fs[Abbr `Static`] >> metis_tac[cj 2 m2v_w1_static_edits]) >>
       conj_tac
       >- (simp[Abbr `Data`] >> metis_tac[m2v_scfg_merge_data]) >>
-      simp[Abbr `Site`] >>
+      simp_tac (srw_ss()) [Abbr `Site`] >>
       mp_tac (Q.INST [`C` |-> `Read`, `f` |-> `src`, `a` |-> `a`, `b` |-> `b`, `g` |-> `dst`]
-        m2v_scfg_merge_prefix) >>
-      simp[] >> (impl_tac >- (asm_rewrite_tac[] >> simp[Abbr `Read`, DISJ_IMP_THM])) >>
-      disch_then (CONJUNCTS_THEN2 assume_tac (mk_asm "prefix")) >> simp[] >> rpt gen_tac >> strip_tac >>
-      asm_x "prefix" (qspecl_then [`path`,`bb`,`j`] mp_tac) >> simp[] >>
-      disch_then (qx_choose_then `oldbb` (qx_choose_then `oldj` (qx_choose_then `oldpath` strip_assume_tac))) >>
-      qexistsl [`oldbb`,`oldj`,`oldpath`] >> simp[])
+        m2v_w1_merge_exact_cut) >>
+      (impl_tac >- (asm_rewrite_tac[] >> simp[Abbr `Read`, DISJ_IMP_THM])) >>
+      simp_tac bool_ss [UNWIND_THM2, LET_THM] >>
+      disch_then (CONJUNCTS_THEN2 assume_tac (mk_asm "cut")) >>
+      qpat_x_assum `dst = _` (mk_asm "merge") >> asm_rewrite_tac[] >>
+      rpt gen_tac >> disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+      asm_x "cut" (qspecl_then [`path`,`bb`,`j`] mp_tac) >> simp[] >>
+      disch_then (qx_choose_then `bb0` (REPEAT_TCL CONJUNCTS_THEN assume_tac)) >>
+      qexistsl [`bb0`, `if bb.bb_label = a.bb_label /\ LENGTH (FRONT a.bb_instructions) <= j
+                     then j - LENGTH (FRONT a.bb_instructions) else j`,
+            `FLAT (MAP (\l. if l = a.bb_label then [a.bb_label;b.bb_label] else [l]) (FRONT path)) ++
+             (if bb.bb_label = a.bb_label /\ LENGTH (FRONT a.bb_instructions) <= j
+              then [a.bb_label;b.bb_label] else [bb.bb_label])`] >>
+      asm_simp_tac bool_ss [] >> conj_tac >- metis_tac[] >>
+      conj_tac >- (simp[] >> IF_CASES_TAC >> simp[]) >>
+      disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+      rpt gen_tac >> disch_tac >> disch_tac >>
+      `Static src` by (qpat_assum `guarded ==> Static src` irule >> first_assum ACCEPT_TAC) >>
+      pop_assum (fn th => qpat_assum `Abbrev (Static = _)` (fn d =>
+        (REPEAT_TCL CONJUNCTS_THEN assume_tac)
+          (BETA_RULE (REWRITE_RULE [REWRITE_RULE [markerTheory.Abbrev_def] d] th)))) >>
+      mp_tac (Q.SPECL [`src`,`dst`,`a`,`b`,`0`,`ao`,`path`,`j`,`SOME j`] m2v_add_witness_scfg_merge) >>
+      asm "merge" (fn th => simp[GSYM th]) >>
+      qpat_x_assum `m2v_add_witness 0 src ao _ _` mp_tac >>
+      Cases_on `bb.bb_label = a.bb_label /\ LENGTH (FRONT a.bb_instructions) <= j` >> simp[])
     >> (
-      rpt gen_tac >> strip_tac >>
-      conj_tac >- (conj_tac
-        >- (irule do_merge_jump_wf >> metis_tac[])
-        >> irule do_merge_jump_first_block_no_preds >> metis_tac[]) >>
+      map_every qx_gen_tac [`src`,`lm`,`a`,`b`,`dst`,`lm'`] >> strip_tac >>
+      conj_tac
+      >- (rpt conj_tac
+          >- (irule do_merge_jump_wf >> metis_tac[])
+          >- (irule do_merge_jump_first_block_no_preds >> metis_tac[]) >>
+          strip_tac >> fs[Abbr `Static`] >> metis_tac[cj 3 m2v_w1_static_edits]) >>
       conj_tac >- (simp[Abbr `Data`] >> drule_all m2v_scfg_bypass_data >> disch_then ACCEPT_TAC) >>
-      `!i. Read i ==> ~MEM i.inst_opcode [PHI; NOP; ASSIGN; JMP; JNZ; DJMP]` by simp[Abbr `Read`] >>
-      simp[Abbr `Site`] >> drule_all m2v_scfg_bypass_prefix >> disch_then ACCEPT_TAC))) >> simp[]
+      `?target. bb_succs b = [target]` by
+        (`LENGTH (bb_succs b) = 1` by fs[can_bypass_jump_def, num_succs_def] >>
+         Cases_on `bb_succs b` >> gvs[]) >>
+      rename1 `bb_succs b = [target]` >>
+      simp[Abbr `Site`] >>
+      mp_tac (Q.INST [`C` |-> `Read`, `f` |-> `src`, `g` |-> `dst`,
+                      `a` |-> `a`, `b` |-> `b`, `lm` |-> `lm`, `lm'` |-> `lm'`,
+                      `target` |-> `target`] m2v_w1_bypass_exact_cut) >>
+      (impl_tac >- (asm_rewrite_tac[] >> simp[Abbr `Read`, DISJ_IMP_THM])) >>
+      simp_tac bool_ss [UNWIND_THM2, LET_THM] >>
+      disch_then (CONJUNCTS_THEN2 assume_tac (mk_asm "cut")) >> simp[] >>
+      rpt gen_tac >> disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+      asm_x "cut" (qspecl_then [`path`,`bb`,`j`] mp_tac) >> simp[] >>
+      disch_then (qx_choose_then `bb0` (REPEAT_TCL CONJUNCTS_THEN assume_tac)) >>
+      qabbrev_tac `path0 = FLAT (MAPi (\n l.
+        if l = a.bb_label /\ SUC n < LENGTH path /\ EL (SUC n) path = target
+        then [a.bb_label;b.bb_label] else [l]) path)` >>
+      qexistsl [`bb0`,`j`,`path0`] >> asm_rewrite_tac[] >>
+      disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+      rpt gen_tac >> disch_tac >> disch_tac >>
+      `Static src` by (qpat_assum `guarded ==> Static src` irule >> first_assum ACCEPT_TAC) >>
+      pop_assum (fn th => qpat_assum `Abbrev (Static = _)` (fn d =>
+        (REPEAT_TCL CONJUNCTS_THEN assume_tac)
+          (BETA_RULE (REWRITE_RULE [REWRITE_RULE [markerTheory.Abbrev_def] d] th)))) >>
+      mp_tac (Q.SPECL [`src`,`dst`,`a`,`b`,`lm`,`lm'`,`0`,`ao`,`path`,`SOME j`]
+        m2v_add_witness_scfg_bypass) >>
+      simp[Abbr `path0`]))) >> simp[Abbr `guarded`]
 QED
 
 Theorem m2v_ret_buf_uses_simplify_cfg:
@@ -6104,127 +6301,6 @@ Proof
   disch_then (qspecl_then [`wi0`,`q0`] mp_tac) >> simp[]
 QED
 
-(* ===== Walk row 0: coherent cut and ADD-witness transport ===== *)
-Theorem m2v_w1_prune_fold[local]:
-  FOLDL (\lat i. sccp_transfer_inst (remove_unreachable_blocks f) i lat) z xs =
-  FOLDL (\lat i. sccp_transfer_inst f i lat) z xs
-Proof
-  irule FOLDL_CONG >> simp[sccp_transfer_inst_def]
-QED
-
-Theorem m2v_w1_prune_branch[local]:
-  wf_function f /\ fn_inst_wf f /\ EVERY (\i. i.inst_opcode <> PHI) (fn_insts f) /\
-  fn_reachable f u /\ fn_reachable f v /\ branch_forces tl f u v w ==>
-  fn_reachable f w /\ branch_forces tl (remove_unreachable_blocks f) u v w
-Proof
-  strip_tac >> drule_all trial_branch_forces_edges >> strip_tac >>
-  conj_tac >- metis_tac[simplifyCfgRestrictionTheory.scfg_reachable_step] >>
-  `wf_function (remove_unreachable_blocks f) /\
-   EVERY (\i. i.inst_opcode <> PHI) (fn_insts (remove_unreachable_blocks f))` by
-    simp[remove_unreachable_blocks_wf, remove_unreachable_blocks_every] >>
-  `ALL_DISTINCT (fn_labels f)` by fs[wf_function_def] >>
-  `lookup_block u (remove_unreachable_blocks f).fn_blocks = lookup_block u f.fn_blocks /\
-   lookup_block v (remove_unreachable_blocks f).fn_blocks = lookup_block v f.fn_blocks` by
-    simp[simplifyCfgRestrictionTheory.scfg_restriction_lookup_reachable] >>
-  qpat_x_assum `branch_forces tl f u v w` mp_tac >>
-  simp[trial_branch_no_phi_run, m2v_w1_prune_fold]
-QED
-
-Theorem m2v_w1_prune_path_member[local]:
-  is_fn_path (remove_unreachable_blocks f) path /\
-  fn_entry_label (remove_unreachable_blocks f) = SOME (HD path) /\
-  MEM l path ==> fn_reachable f l
-Proof
-  simp[remove_unreachable_blocks_entry] >> strip_tac >>
-  irule simplifyCfgDataflowTheory.entry_path_member_reachable >>
-  qexistsl [`HD path`, `path`] >>
-  simp[simplifyCfgDataflowTheory.remove_unreachable_blocks_path_input]
-QED
-
-Theorem m2v_w1_prune_address_use[local]:
-  wf_function f /\ fn_defs_reach_uses f /\
-  MEM a (fn_insts f) /\ (a.inst_opcode = ALLOCA \/ a.inst_opcode = PARAM) /\ a.inst_outputs = [ao] /\
-  MEM wb f.fn_blocks /\ fn_reachable f wb.bb_label /\ MEM use wb.bb_instructions /\
-  use.inst_opcode <> PHI /\ MEM (Var m) use.inst_operands /\
-  m2v_write_member 0 f ao m ==>
-  m2v_write_member 0 (remove_unreachable_blocks f) ao m
-Proof
-  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
-  `?path. is_fn_path f path /\ path <> [] /\
-          fn_entry_label f = SOME (HD path) /\ LAST path = wb.bb_label` by
-    metis_tac[fn_reachable_def, venomExecProofsTheory.rtc_to_fn_path] >>
-  qpat_x_assum `MEM use wb.bb_instructions` (mp_tac o REWRITE_RULE [MEM_EL]) >>
-  disch_then (qx_choose_then `n` strip_assume_tac) >>
-  `fn_path_inst_before f path (LENGTH wb.bb_instructions)
-      (LENGTH path - 1,n) use` by
-    (`0 < LENGTH path` by simp[LENGTH_NON_NIL] >>
-     simp[fn_path_inst_before_def] >> qexists `wb` >>
-     simp[] >> metis_tac[LAST_EL, arithmeticTheory.PRE_SUB1]) >>
-  `!i q. MEM i.inst_opcode [a.inst_opcode; ASSIGN; ADD; SUB] /\
-         fn_path_inst_before f path (LENGTH wb.bb_instructions) q i ==>
-         MEM i (fn_insts (remove_unreachable_blocks f))` by
-    (rpt gen_tac >> Cases_on `q` >> simp[fn_path_inst_before_def] >> strip_tac >>
-     rename1 `db.bb_label = EL k path` >>
-     `fn_reachable f db.bb_label` by
-       metis_tac[EL_MEM, simplifyCfgDataflowTheory.entry_path_member_reachable] >>
-     `MEM db (remove_unreachable_blocks f).fn_blocks` by
-       simp[remove_unreachable_blocks_member] >>
-     metis_tac[mssa_mem_fn_insts, EL_MEM]) >>
-  `fn_inst_ids_distinct f` by fs[wf_function_def] >>
-  `!v. LENGTH (FILTER (\i. MEM v i.inst_outputs) (fn_insts (remove_unreachable_blocks f))) <=
-       LENGTH (FILTER (\i. MEM v i.inst_outputs) (fn_insts f))` by
-    metis_tac[m2v_scfg_restrict_data] >>
-  drule_all m2v_scfg_write_from_prefix >> simp[]
-QED
-
-Theorem m2v_w1_prune_add_route[local]:
-  wf_function f /\ fn_inst_wf f /\ EVERY (\i. i.inst_opcode <> PHI) (fn_insts f) /\
-  is_fn_path (remove_unreachable_blocks f) path /\
-  fn_entry_label (remove_unreachable_blocks f) = SOME (HD path) /\
-  (MEM w path /\ A \/
-   B /\ ?n. n < LENGTH path - 1 /\
-       (branch_forces tl f (EL n path) (EL n path) w \/
-        0 < n /\ branch_forces tl f (EL (n - 1) path) (EL n path) w)) ==>
-  fn_reachable f w /\
-  (MEM w path /\ A \/
-   B /\ ?n. n < LENGTH path - 1 /\
-       (branch_forces tl (remove_unreachable_blocks f) (EL n path) (EL n path) w \/
-        0 < n /\ branch_forces tl (remove_unreachable_blocks f)
-          (EL (n - 1) path) (EL n path) w))
-Proof
-  strip_tac >- (simp[] >> metis_tac[m2v_w1_prune_path_member]) >>
-  `fn_reachable f (EL n path)` by
-    (`n < LENGTH path` by decide_tac >> metis_tac[m2v_w1_prune_path_member, EL_MEM])
-  >- (drule_all m2v_w1_prune_branch >> strip_tac >> simp[] >> metis_tac[]) >>
-  `fn_reachable f (EL (n - 1) path)` by
-    (`n - 1 < LENGTH path` by decide_tac >> metis_tac[m2v_w1_prune_path_member, EL_MEM]) >>
-  drule_all m2v_w1_prune_branch >> strip_tac >> simp[] >> metis_tac[]
-QED
-
-Theorem m2v_w1_add_prune:
-  wf_function f /\ fn_inst_wf f /\ fn_defs_reach_uses f /\
-  EVERY (\i. i.inst_opcode <> PHI) (fn_insts f) /\
-  MEM a (fn_insts f) /\ (a.inst_opcode = ALLOCA \/ a.inst_opcode = PARAM) /\ a.inst_outputs = [ao] /\
-  is_fn_path (remove_unreachable_blocks f) path /\
-  fn_entry_label (remove_unreachable_blocks f) = SOME (HD path) /\
-  m2v_add_witness 0 f ao path jo ==>
-  m2v_add_witness 0 (remove_unreachable_blocks f) ao path jo
-Proof
-  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
-  qpat_x_assum `m2v_add_witness 0 f ao path jo` mp_tac >>
-  simp[m2v_add_witness_def] >>
-  disch_then (qx_choose_then `wb` (qx_choose_then `i`
-    (qx_choose_then `x` (qx_choose_then `y` (qx_choose_then `m`
-      (REPEAT_TCL CONJUNCTS_THEN assume_tac)))))) >>
-  drule_all m2v_w1_prune_add_route >>
-  disch_then (CONJUNCTS_THEN assume_tac) >>
-  `MEM wb (remove_unreachable_blocks f).fn_blocks` by simp[remove_unreachable_blocks_member] >>
-  `i.inst_opcode <> PHI /\ MEM (Var m) i.inst_operands` by (simp[] >> metis_tac[]) >>
-  `m2v_write_member 0 (remove_unreachable_blocks f) ao m` by
-    (drule_all m2v_w1_prune_address_use >> simp[]) >>
-  qexistsl [`wb`,`i`,`x`,`y`,`m`] >> simp[]
-QED
-
 Theorem m2v_w1_counted_write_push:
   fn_inst_ids_distinct f /\ fn_defs_reach_uses f /\ is_fn_path f path0 /\
   fn_entry_label f = SOME (HD path0) /\
@@ -6329,7 +6405,8 @@ Proof
   mp_tac (Q.INST [`g` |-> `remove_unreachable_blocks f`] m2v_scfg_restrict_data) >>
   (impl_tac >- simp[]) >> disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   match_mp_tac (Q.INST [`f` |-> `f`] (REWRITE_RULE [AND_IMP_INTRO] m2v_w1_line_step)) >>
-  asm_rewrite_tac[remove_unreachable_blocks_entry] >> rpt gen_tac >> strip_tac >>
+  asm_rewrite_tac[remove_unreachable_blocks_entry] >>
+  conj_tac >- metis_tac[] >> rpt gen_tac >> strip_tac >>
   qexistsl [`bb`, `j`, `path`] >>
   mp_tac (Q.INST [`g` |-> `remove_unreachable_blocks f`] m2v_scfg_prune_prefix) >>
   (impl_tac >- simp[]) >> disch_then (qspecl_then [`path`, `bb`, `j`] mp_tac) >>
@@ -6376,7 +6453,7 @@ Proof
   disch_then (CONJUNCTS_THEN2 assume_tac (mk_asm "cut")) >>
   qpat_x_assum `g = _` (mk_asm "merge") >>
   match_mp_tac (Q.INST [`f` |-> `f`] (REWRITE_RULE [AND_IMP_INTRO] m2v_w1_line_step)) >>
-  asm_rewrite_tac[] >> rpt gen_tac >>
+  asm_rewrite_tac[] >> conj_tac >- metis_tac[] >> rpt gen_tac >>
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   asm_x "cut" (qspecl_then [`path`, `bb`, `j`] mp_tac) >>
   (impl_tac >- asm_rewrite_tac[]) >>
@@ -6421,7 +6498,7 @@ Proof
   simp_tac bool_ss [UNWIND_THM2, LET_THM] >>
   disch_then (CONJUNCTS_THEN2 assume_tac (mk_asm "cut")) >>
   match_mp_tac (Q.INST [`f` |-> `f`] (REWRITE_RULE [AND_IMP_INTRO] m2v_w1_line_step)) >>
-  asm_rewrite_tac[] >> rpt gen_tac >>
+  asm_rewrite_tac[] >> conj_tac >- metis_tac[] >> rpt gen_tac >>
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   asm_x "cut" (qspecl_then [`path`, `bb`, `j`] mp_tac) >>
   (impl_tac >- asm_rewrite_tac[]) >>
