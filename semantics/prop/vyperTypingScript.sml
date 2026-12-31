@@ -872,8 +872,27 @@ Proof
   metis_tac [safe_cast_result_well_typed_mutual]
 QED
 
+Theorem default_no_inf_leaves_imp_ok[local]:
+  (!Q tv. default_inf_leaves_ok (K F) tv ==> default_inf_leaves_ok Q tv) /\
+  (!Q tvs. defaults_inf_leaves_ok (K F) tvs ==> defaults_inf_leaves_ok Q tvs) /\
+  (!Q fs. default_fields_inf_leaves_ok (K F) fs ==> default_fields_inf_leaves_ok Q fs)
+Proof
+  ho_match_mp_tac default_inf_leaves_ok_ind >> rw[default_inf_leaves_ok_def]
+QED
+
+Theorem no_inf_leaves_imp_ok[local]:
+  (!Q tv v. value_no_inf tv v ==> inf_leaves_ok Q tv v) /\
+  (!Q tvs vs. values_inf_leaves_ok (K F) tvs vs ==> values_inf_leaves_ok Q tvs vs) /\
+  (!Q tv sp. sparse_inf_leaves_ok (K F) tv sp ==> sparse_inf_leaves_ok Q tv sp) /\
+  (!Q tv vs. all_inf_leaves_ok (K F) tv vs ==> all_inf_leaves_ok Q tv vs) /\
+  (!Q ts fs. fields_inf_leaves_ok (K F) ts fs ==> fields_inf_leaves_ok Q ts fs)
+Proof
+  ho_match_mp_tac inf_leaves_ok_ind >> rw[inf_leaves_ok_def] >>
+  irule (cj 1 default_no_inf_leaves_imp_ok) >> simp[]
+QED
+
 Theorem value_no_inf_imp_inf_leaves_ok:
   value_no_inf tv v ==> inf_leaves_ok P tv v
 Proof
-  cheat
+  metis_tac[no_inf_leaves_imp_ok]
 QED
