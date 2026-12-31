@@ -18,6 +18,7 @@ Ancestors
   concretizePtrStagePairedBridge concretizePtrHistoryCoverage concretizeDecodeCutStop
   concretizePtrCoverageStaticMemReachability concretizePtrChronologicalHistory
   concretizePtrPrefixLedger
+  concretizePtrRow
 
 (* Use the paired visit's request count to obtain the source taint fact. *)
 Theorem concretize_paired_codecopy_reflect_at_copy[local]:
@@ -73,6 +74,7 @@ Proof
      metis_tac[]) >>
   `taint_ok a.po_fn a.po_taint a.po_inst a.po_state` by metis_tac[] >>
   `fn_ptr_ok P a.po_fn` by fs[EVERY_MEM] >>
+  imp_res_tac (MATCH_MP listTheory.EVERY_MONOTONIC (Q.GEN `fn` fn_ptr_ok_concretize_ptr_ok)) >>
   drule_all ptr_frame_current_static >> strip_tac >>
   `FDOM a.po_prov SUBSET fn_pv P a.po_fn` by
     (fs[ptr_static_support_def, SUBSET_DEF, FLOOKUP_DEF] >>

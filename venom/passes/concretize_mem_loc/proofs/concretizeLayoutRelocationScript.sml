@@ -6,6 +6,7 @@ Ancestors
   frameJointTransition ptrDiscipline o1PassContract o1ScheduleDecomp
   unitTransformDefs venomInst venomWf cfgWf frameWriteOwnership frameDemandOwnership
   frameOriginHistory frameOriginReachable finite_map list pred_set arithmetic
+  o1SafeUptoOf concretizePtrRow
 
 (* This is numerical noncollision only. The cache-to-metadata bridge is
  * explicit, and is not a premise added to either frozen stage theorem.
@@ -35,6 +36,9 @@ Proof
   `source_memory_write_ranges inst s <> []` by
     (strip_tac >> gvs[range_bytes_def]) >>
   drule_all_then strip_assume_tac frame_reachable_write_while >>
+  imp_res_tac ptr_discipline_upto_implies_of >>
+  imp_res_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ptr_discipline_upto_of_mono)
+    (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)) >>
   `access_ok lo G fn inst s` by
     (drule_all ptr_discipline_upto_at >> simp[]) >>
   drule_all access_ok_write_site >> strip_tac >>

@@ -1,5 +1,8 @@
 Theory gasFocusConcretizeWriterSeed
 Ancestors
+  o2ConcretizeSharedPilotScratch
+  o1SafeUptoOf
+  concretizePtrRow
   o2UnitShapeDefs[qualified]
   o2PassContract[qualified]
   concretizeAnalysisMetadataSchedule[qualified]
@@ -23,7 +26,7 @@ Theorem ptr_cut_actual_writer_seed:
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
-  ptr_discipline_upto F lo n C vs /\ gas_cut n vs a.po_state /\
+  ptr_discipline_upto_of F fn_concretize_ptr_ok lo n C vs /\ gas_cut n vs a.po_state /\
   ptr_stage_placements C' positions /\
   ptr_structural_transcript R vs C Ct h a ht at done tokens registry births PT TG saved entries H /\
   w < LENGTH h /\ EL w H = (tsw,rw,bw,PTw,TGw,sw,ew) /\
@@ -80,7 +83,7 @@ Proof
   gvs[] >>
   drule ptr_structural_transcript_ownership >>
   disch_then (qspec_then `w` mp_tac) >> simp[ptr_snapshot_ownership_def] >> strip_tac >>
-  drule ptr_discipline_upto_fn_ptr_ok >> strip_tac >>
+  drule o2ConcretizeSharedPilotScratchTheory.ptr_discipline_upto_fn_ptr_ok_weak >> strip_tac >>
   `EVERY wf_function C.ctx_functions /\ EVERY fn_inst_wf C.ctx_functions` by
     (qpat_assum `o1_ctx_shape_at ShapeO2 C` mp_tac >>
      simp[NoAsms, o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, EVERY_MEM] >>

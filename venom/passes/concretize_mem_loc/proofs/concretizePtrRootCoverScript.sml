@@ -1,5 +1,5 @@
 Theory concretizePtrRootCover
-Ancestors concretizePtrParamSupport
+Ancestors concretizePtrParamSupport concretizePtrRow
   o1FnScheduleDecompHelpers venomWf ptrDiscipline concretizeAnalysisRoots
   concretizePtrFrameOrigins concretizePtrBPOrigins pointerConfinedDefs
   venomInst list finite_map pred_set words
@@ -55,7 +55,7 @@ Proof
   rpt strip_tac >> irule ptr_param_root_cover >> simp[] >>
   drule ptr_frame_current_static >>
   disch_then (qspec_then `P` mp_tac) >> simp[] >>
-  fs[EVERY_MEM] >> metis_tac[]
+  fs[EVERY_MEM] >> metis_tac[fn_ptr_ok_concretize_ptr_ok]
 QED
 
 Theorem ptr_frame_saved_root_cover:

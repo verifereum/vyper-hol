@@ -22,6 +22,7 @@ Ancestors
   concretizeLayoutPhaseStore concretizeLayoutLocalReturn
   frameRelocationCleanValueSteps frameRelocationScalarSteps concretizeLayoutPhaseAffine concretizeLayoutPhaseCompare
   frameRelocationBinding
+  o1SafeUptoOf concretizePtrRow
 
 Theorem layout_annotation_update_ordinary_unique:
   ev = SOME (OriginOrdinary fuel post) /\
@@ -176,6 +177,9 @@ Proof
      metis_tac[MEM_EL]) >>
   `gas_cut ncut vs0 s /\ ptr_discipline_upto F lo ncut C vs0` by
     (drule_all layout_ordinary_entry_cut >> simp[]) >>
+  imp_res_tac ptr_discipline_upto_implies_of >>
+  imp_res_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ptr_discipline_upto_of_mono)
+    (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)) >>
   simp[] >> strip_tac >> drule_all ptr_discipline_upto_at >> simp[]
 QED
 

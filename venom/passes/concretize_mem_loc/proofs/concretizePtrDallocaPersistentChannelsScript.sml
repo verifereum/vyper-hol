@@ -1,5 +1,7 @@
 Theory concretizePtrDallocaPersistentChannels
 Ancestors
+  ptrStaticDiscipline
+  concretizePtrRow
   passSharedDefs concretizeMemLocDefs concretizePtrDallocaPersistentSteps concretizePtrStorageWriteFamily
   concretizePtrCallFamily concretizePtrRequestCompletionProbe
   concretizePtrPairedPrefix concretizePtrPairedFields concretizePtrTaggedSupport
@@ -45,7 +47,7 @@ QED
 
 
 Theorem ptr_dalloca_store_selector_clean[local]:
-  fn_ptr_ok P fn /\ opaque_use_ok fn /\ MEM inst (fn_insts fn) /\
+  fn_concretize_ptr_ok P fn /\ opaque_use_ok fn /\ MEM inst (fn_insts fn) /\
   taint_ok fn tn inst s /\ inst.inst_operands = [key;data] /\
   (!v tag. FLOOKUP TG v = SOME tag ==> v IN fn_pv P fn) /\
   MEM inst.inst_opcode [SSTORE;TSTORE;ISTORE] ==>
@@ -55,11 +57,11 @@ Proof
   `EVERY (ptr_nonopaque_operand fn) inst.inst_operands` by
     (irule ptr_nonopaque_instruction_operands >> simp[] >> fs[MEM]) >>
   `!v. MEM (Var v) inst.inst_operands ==> v NOTIN fn_pv P fn` by
-    (qpat_x_assum `fn_ptr_ok P fn` mp_tac >>
-     simp[fn_ptr_ok_def] >> strip_tac >>
+    (qpat_x_assum `fn_concretize_ptr_ok P fn` mp_tac >>
+     simp[fn_concretize_ptr_ok_def, fn_static_o2_ptr_ok_def] >> strip_tac >>
      qpat_x_assum `!inst. MEM inst (fn_insts fn) ==> _`
        (qspec_then `inst` mp_tac) >> fs[MEM] >>
-     simp[ptr_use_ok_def, is_pointer_preserving_op_def,
+     simp[ptr_use_static_o2_ok_def, ptr_addr_only_def, is_pointer_preserving_op_def,
           mem_write_ops_def, mem_read_ops_def] >> metis_tac[]) >>
   `op_prov TG key = NONE` by
     (Cases_on `key` >> simp[op_prov_def] >>
@@ -72,7 +74,7 @@ Proof
 QED
 
 Theorem ptr_dalloca_store_selector_equal:
-  fn_ptr_ok P fn /\ opaque_use_ok fn /\ MEM inst (fn_insts fn) /\
+  fn_concretize_ptr_ok P fn /\ opaque_use_ok fn /\ MEM inst (fn_insts fn) /\
   taint_ok fn tn inst s /\ inst.inst_operands = [key;data] /\
   (!v tag. FLOOKUP TG v = SOME tag ==> v IN fn_pv P fn) /\
   MEM inst.inst_opcode [SSTORE;TSTORE;ISTORE] /\
@@ -168,11 +170,11 @@ Proof
   `MEM a.po_inst.inst_opcode [SSTORE;TSTORE;ISTORE;CALL;DELEGATECALL;CREATE;CREATE2]` by (fs[] >> metis_tac[]) >>
   drule_all ptr_dalloca_persistent_nonwindow >> strip_tac >>
   drule_all ptr_dalloca_persistent_context >> strip_tac >>
-  drule_all ptr_dalloca_store_selector_equal >> simp[]
+  imp_res_tac fn_ptr_ok_concretize_ptr_ok >> drule_all ptr_dalloca_store_selector_equal >> simp[]
 QED
 
 Theorem ptr_dalloca_call_adoption:
-  fn_ptr_ok P a.po_fn /\ opaque_use_ok a.po_fn /\
+  fn_concretize_ptr_ok P a.po_fn /\ opaque_use_ok a.po_fn /\
   MEM a.po_inst (fn_insts a.po_fn) /\ inst_wf a.po_inst /\
   taint_ok a.po_fn a.po_taint a.po_inst a.po_state /\
   (!v tag. FLOOKUP TG v = SOME tag ==> v IN fn_pv P a.po_fn) /\
@@ -215,7 +217,7 @@ QED
 Finalise ptr_dalloca_call_adoption
 
 Theorem ptr_dalloca_oracle_adoption:
-  fn_ptr_ok P a.po_fn /\ opaque_use_ok a.po_fn /\
+  fn_concretize_ptr_ok P a.po_fn /\ opaque_use_ok a.po_fn /\
   MEM a.po_inst (fn_insts a.po_fn) /\ inst_wf a.po_inst /\
   taint_ok a.po_fn a.po_taint a.po_inst a.po_state /\
   (!v tag. FLOOKUP TG v = SOME tag ==> v IN fn_pv P a.po_fn) /\
@@ -285,7 +287,7 @@ Proof
   drule_all ptr_dalloca_persistent_nonwindow >> strip_tac >>
   drule_all ptr_dalloca_persistent_context >> strip_tac >>
   `MEM a.po_inst.inst_opcode [CALL;DELEGATECALL;CREATE;CREATE2]` by simp[] >>
-  drule_all ptr_dalloca_oracle_adoption >> simp[]
+  imp_res_tac fn_ptr_ok_concretize_ptr_ok >> drule_all ptr_dalloca_oracle_adoption >> simp[]
 QED
 Resume ptr_dalloca_actual_persistent_next[alloca]:
   `at.po_inst = a.po_inst \/ at.po_inst.inst_opcode = ASSIGN \/

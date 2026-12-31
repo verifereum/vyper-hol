@@ -21,6 +21,7 @@ Ancestors
   concretizePtrEnvironmentReadProducer concretizePtrUnaryEnvironmentReadProducer
   concretizePtrAssertionProducer concretizePtrStructuralDispatch
   concretizePtrDallocaProducer concretizePtrRestoreProducer concretizePtrRestoreOwnership
+  concretizePtrRow
 
 Theorem ptr_paired_universal_jump_extension[local]:
   ptr_paired_prefix R lp positions lo vs C C'
@@ -262,7 +263,7 @@ Proof
   strip_tac >>
   `?P. fn_ptr_ok P a.po_fn` by (fs[ptr_discipline_def, EVERY_MEM] >> metis_tac[]) >>
   Cases_on `a.po_inst.inst_opcode = SETFMP`
-  >- (simp[] >> drule_all concretize_restore_syntax >> simp[]) >>
+  >- (simp[] >> imp_res_tac fn_ptr_ok_concretize_ptr_ok >> drule_all concretize_restore_syntax >> simp[]) >>
   `~MEM a.po_inst.inst_opcode
     [MEMTOP; GETFMP; FMP_PARAM; DRET; RETFMP; NOP]` by
     (drule_all fn_ptr_ok_non_setfmp >> simp[]) >>

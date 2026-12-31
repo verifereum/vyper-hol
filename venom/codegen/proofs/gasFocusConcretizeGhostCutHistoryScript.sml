@@ -1,5 +1,8 @@
 Theory gasFocusConcretizeGhostCutHistory
 Ancestors
+  o2ConcretizeSharedPilotScratch
+  o1SafeUptoOf
+  concretizePtrRow
   o2UnitShapeDefs[qualified]
   o2PassContract[qualified]
   concretizeAnalysisMetadataSchedule[qualified]
@@ -30,7 +33,7 @@ Theorem focus_concretize_cut_ghost_history_ptr_safe:
   o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
   code_layout_valid vs /\ EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   alloca_frontier_upto n C vs /\ fixed_region_reserved lo C /\
-  o1_ptr_safe_upto D lo n C vs /\ gas_cut n vs at.po_state /\
+  o1_ptr_safe_upto_of fn_concretize_ptr_ok D lo n C vs /\ gas_cut n vs at.po_state /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\
   max_live_eom C' = SOME eom /\ (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) /\
@@ -224,7 +227,7 @@ Proof
      qpat_assum `EL (SUC i) H = _` (irule_at Any) >>
      qpat_assum `FLOOKUP TGw u = SOME (tok,id)` (irule_at Any) >>
      qpat_assum `p + ix IN (EL r ht).po_taint.t_mem` (irule_at Any) >>
-     qpat_assum `o1_ptr_safe_upto D lo n C vs` (irule_at Any) >>
+     qpat_assum `o1_ptr_safe_upto_of fn_concretize_ptr_ok D lo n C vs` (irule_at Any) >>
      qpat_assum `max_live_eom C' = SOME eom` (irule_at Any) >>
      qpat_assum `callee_first names C.ctx_functions` (irule_at Any) >>
      qpat_assum `ctx_pass_stage rpolicy _ _ C C'` (irule_at Any) >>
@@ -341,11 +344,11 @@ Proof
      before_row0 before_row1 before_row2 before_row3 before_row4 before_row5` by
     (drule ptr_structural_transcript_ownership >> disch_then (qspec_then `i` mp_tac) >>
      simp[ptr_snapshot_ownership_def] >> decide_tac) >>
-  `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
-    (fs[o1SafeUptoTheory.o1_ptr_safe_upto_def,
-        o1SafeUptoTheory.ptr_discipline_upto_def, EVERY_MEM] >> metis_tac[]) >>
+  `?P. EVERY (fn_concretize_ptr_ok P) C.ctx_functions` by
+    (fs[o1_ptr_safe_upto_of_def,
+        ptr_discipline_upto_of_def, EVERY_MEM] >> metis_tac[]) >>
   drule_all gasFocusConcretizeTaggedSupportTheory.ptr_focus_source_tagged_support >> strip_tac >>
-  `fn_ptr_ok P (EL i h).po_fn` by fs[EVERY_MEM] >>
+  `fn_concretize_ptr_ok P (EL i h).po_fn` by fs[EVERY_MEM] >>
   `opaque_use_ok (EL i h).po_fn` by
     (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, o2UnitShapeDefsTheory.fn_shape_ok_at_def, EVERY_MEM] >> metis_tac[]) >>
   `MEM (EL i h).po_inst (fn_insts (EL i h).po_fn)` by
@@ -378,8 +381,8 @@ Proof
      >- (irule ptr_dalloca_actual_fresh_bytes >>
          qhdtm_assum `ptr_paired_prefix` (irule_at Any) >> qexists `q` >> simp[]) >>
      conj_tac >- (
-       `ptr_discipline_upto F lo n C vs` by
-         fs[o1SafeUptoTheory.o1_ptr_safe_upto_def] >>
+       `ptr_discipline_upto_of F fn_concretize_ptr_ok lo n C vs` by
+         fs[o1_ptr_safe_upto_of_def] >>
        `~in_revert_forward (EL (EL q done) h).po_fn (EL (EL q done) h).po_state` by
          (qpat_assum `EVERY _ done` (qspec_then `q` mp_tac o REWRITE_RULE [EVERY_EL]) >> simp[]) >>
        qpat_assum `EL q done = i` (SUBST_ALL_TAC o SYM) >>
@@ -532,7 +535,7 @@ Proof
     `FDOM (EL i h).po_prov SUBSET fn_pv P (EL i h).po_fn` by
       (qpat_assum `ptr_observation_reachable vs C (EL i h)`
          (assume_tac o REWRITE_RULE [ptr_observation_reachable_def]) >>
-       drule lowerDloadPtrSupportTheory.frame_reachable_prov_supported >>
+       drule o2ConcretizeSharedPilotScratchTheory.frame_reachable_prov_supported_weak >>
        disch_then (qspec_then `P` (mp_tac o cj 2)) >>
        simp[GSYM EVERY_MEM] >> metis_tac[]) >>
     drule_all focus_cut_ghost_runtime_next_with_positions >>
@@ -692,7 +695,7 @@ Theorem focus_concretize_cut_ghost_endpoint_ptr_safe:
   o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
   code_layout_valid vs /\ EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   alloca_frontier_upto n C vs /\ fixed_region_reserved lo C /\
-  o1_ptr_safe_upto D lo n C vs /\ gas_cut n vs at.po_state /\
+  o1_ptr_safe_upto_of fn_concretize_ptr_ok D lo n C vs /\ gas_cut n vs at.po_state /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\
   max_live_eom C' = SOME eom /\ (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) /\

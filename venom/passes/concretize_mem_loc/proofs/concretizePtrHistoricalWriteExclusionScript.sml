@@ -1,5 +1,6 @@
 Theory concretizePtrHistoricalWriteExclusion
 Ancestors
+  concretizePtrRow
   o2UnitShapeDefs
   concretizePtrPairedPrefix concretizePtrHistoricalWriteClassification
   concretizePtrDemandWriteExclusion concretizePtrWritePurity
@@ -302,7 +303,7 @@ QED
 Theorem ptr_ordinary_write_operand_transport:
   ptr_mixed_vars births positions TG tn fn ft src tgt /\
   src.vs_labels = tgt.vs_labels /\
-  fn_ptr_ok P fn /\ opaque_use_ok fn /\ MEM inst (fn_insts fn) /\
+  fn_concretize_ptr_ok P fn /\ opaque_use_ok fn /\ MEM inst (fn_insts fn) /\
   taint_ok fn tn inst src /\ o2_label_positions_ok inst /\ inst.inst_opcode <> DRET /\
   (!u. u IN FDOM TG ==> u IN fn_pv P fn) /\
   q IN range_bytes (step_writes inst tgt postt) ==>
@@ -389,7 +390,7 @@ Proof
   `!u. u IN FDOM TGj ==> u IN fn_pv P (EL j h).po_fn` by
     (rpt strip_tac >> irule ptr_transcript_tagged_domain_support >> simp[] >>
      rpt (goal_assum (drule_at Any)) >> simp[]) >>
-  drule_all ptr_ordinary_write_operand_transport >>
+  imp_res_tac fn_ptr_ok_concretize_ptr_ok >> drule_all ptr_ordinary_write_operand_transport >>
   disch_then (qx_choose_then `ops` (qx_choose_then `sizeop`
     (qx_choose_then `x` (qx_choose_then `z` (qx_choose_then `xt`
       (map_every assume_tac o CONJUNCTS)))))) >>

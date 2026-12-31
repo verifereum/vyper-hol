@@ -1,5 +1,6 @@
 Theory concretizeAnalysisSafeKill
 Ancestors
+  concretizePtrRow
   o2PassContract[qualified]
   concretizeAnalysisMetadataSchedule[qualified] venomWfProps
   concretizeAnalysisRuntimeSizes concretizeAnalysisReverseInstance
@@ -19,7 +20,7 @@ Theorem concretize_production_kill_covers_static[local]:
   callee_first names C.ctx_functions /\ ctx_inst_ids_distinct C /\
   (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   joint_origin_history vs0 C stk PG G tn fn inst s oms om hs h /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\ EVERY ssa_form C.ctx_functions /\
+  EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\ EVERY ssa_form C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\ all_reachable fn /\
   view C' fn observed /\
   pre_fmp_syntax_ok fn /\
@@ -47,7 +48,7 @@ Proof
     (fs[EVERY_MEM, fn_inst_wf_def, fn_insts_def, fn_insts_blocks_flat, MEM_FLAT, MEM_MAP] >>
      metis_tac[]) >>
   `MEM fn C.ctx_functions` by metis_tac[ptr_frame_current_static] >>
-  `fn_ptr_ok P fn /\ wf_function fn` by fs[EVERY_MEM] >>
+  `fn_concretize_ptr_ok P fn /\ wf_function fn` by fs[EVERY_MEM] >>
   `active_inst fn inst s` by
     metis_tac[joint_origin_history_projection, frame_history_active] >>
   `MEM inst (fn_insts fn)` by
@@ -82,7 +83,7 @@ Theorem concretize_protected_cached_byte_no_kill_static:
   callee_first names C.ctx_functions /\ ctx_inst_ids_distinct C /\
   (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   joint_origin_history vs0 C stk PG G tn fn inst s oms om hs h /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\ EVERY ssa_form C.ctx_functions /\
+  EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\ EVERY ssa_form C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\ all_reachable fn /\
   view C' fn observed /\
   pre_fmp_syntax_ok fn /\

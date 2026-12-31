@@ -1,5 +1,7 @@
 Theory gasFocusConcretizeCutDelegate
 Ancestors
+  ptrStaticDiscipline
+  concretizePtrRow
   o2PassContract[qualified] o2UnitShapeDefs[qualified]
   concretizePtrCreateFamily[qualified]
   concretizePtrDallocaWriterGeometry lowerDloadSafetyDelegate
@@ -307,7 +309,7 @@ Theorem ptr_focus_delegate_step:
   frame_reachable F vs C a.po_stack a.po_params a.po_prov a.po_taint
     a.po_fn a.po_inst a.po_state /\
   o1_ctx_shape_at ShapeO2 C /\ EVERY ssa_form C.ctx_functions /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\
+  EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\
   (!ai. MEM ai (fn_insts a.po_fn) /\ ai.inst_opcode = ALLOCA ==>
         ?p. FLOOKUP (lp a.po_fn) (Allocation ai.inst_id) = SOME p) /\
   a.po_inst.inst_opcode = DELEGATECALL /\
@@ -349,14 +351,14 @@ Proof
     (drule frame_reachable_initial_fmp >> simp[dyn_floor_def]) >>
   `MEM a.po_inst (fn_insts a.po_fn)` by
     (fs[active_inst_def, fn_insts_MEM] >> metis_tac[lookup_block_MEM, MEM_EL]) >>
-  `inst_wf a.po_inst /\ fn_ptr_ok P a.po_fn /\ opaque_use_ok a.po_fn /\
+  `inst_wf a.po_inst /\ fn_concretize_ptr_ok P a.po_fn /\ opaque_use_ok a.po_fn /\
    ssa_form a.po_fn /\ EVERY bb_well_formed a.po_fn.fn_blocks /\
    ALL_DISTINCT (fn_labels a.po_fn)` by
     (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, wf_function_def, o2UnitShapeDefsTheory.fn_shape_ok_at_def, EVERY_MEM] >>
      metis_tac[]) >>
   `at.po_inst = a.po_inst` by simp[concretize_positions_unchanged] >>
   `EVERY (ptr_nonopaque_operand a.po_fn) a.po_inst.inst_operands /\
-   ptr_use_ok P (fn_pv P a.po_fn) a.po_inst /\
+   ptr_use_static_o2_ok P (fn_pv P a.po_fn) a.po_inst /\
    (!v tag. FLOOKUP TG v = SOME tag ==> v IN fn_pv P a.po_fn)` by
     (conj_tac
      >- (simp[EVERY_MEM] >> rpt strip_tac >> Cases_on `e` >>
@@ -365,7 +367,7 @@ Proof
          qpat_assum `opaque_use_ok _` (mp_tac o REWRITE_RULE [opaque_use_ok_def]) >>
          disch_then (qspecl_then [`a.po_inst`,`v`] mp_tac) >>
          gvs[retpc_use_ok_def, MEM]) >>
-     conj_tac >- (irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]) >>
+     conj_tac >- (irule (cj 7 fn_concretize_ptr_ok_non_setfmp) >> simp[]) >>
      fs[ptr_static_support_def]) >>
   `ptr_mixed_vars births positions TG a.po_taint a.po_fn at.po_fn a.po_state at.po_state /\
    ptr_history_content a.po_taint a.po_state at.po_state` by

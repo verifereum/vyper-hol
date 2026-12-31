@@ -47,6 +47,29 @@ Proof
   qpat_x_assum `_ ==> _ /\ _` mp_tac >> simp[]
 QED
 
+Theorem frame_reachable_caches_below_upto_weak:
+  frame_reachable F vs0 ctx stk PG G tn fn inst s /\ ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut ctx vs0 /\ gas_cut ncut vs0 s /\
+  ctx_has_dalloca ctx ==>
+  !k aid b sz.
+    k < LENGTH ((fn,s.vs_allocas)::MAP (\f. (f.cf_fn,f.cf_state.vs_allocas)) stk) /\
+    FLOOKUP (SND (EL k ((fn,s.vs_allocas)::
+      MAP (\f. (f.cf_fn,f.cf_state.vs_allocas)) stk))) aid = SOME (b,sz) ==>
+    b + sz <= w2n s.vs_initial_fmp
+Proof
+  strip_tac >>
+  drule_all_then strip_assume_tac frame_reachable_allocas_upto >>
+  drule_all frame_reachable_saved_below_fmp_upto_weak >> strip_tac >>
+  drule ptrDisciplineEmptyTaintTheory.frame_reachable_initial_fmp >> strip_tac >>
+  rpt gen_tac >> Cases_on `k` >> simp[]
+  >- (fs[allocas_below_fmp_def] >> metis_tac[]) >>
+  strip_tac >>
+  `allocas_below_fmp (EL n stk).cf_state /\
+   (EL n stk).cf_state.vs_initial_fmp = vs0.vs_initial_fmp` by fs[EVERY_EL] >>
+  fs[allocas_below_fmp_def] >>
+  `FLOOKUP (EL n stk).cf_state.vs_allocas aid = SOME (b,sz)` by gvs[EL_MAP] >>
+  metis_tac[]
+QED
+
 Theorem dload_create_operand_safety_weak:
   ((i.inst_opcode = CREATE /\ i.inst_operands = [value;a;sz] /\
     MEM op [value;sz]) \/

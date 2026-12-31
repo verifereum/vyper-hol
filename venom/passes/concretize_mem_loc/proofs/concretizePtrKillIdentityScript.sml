@@ -10,6 +10,7 @@ Ancestors
   pointerConfinedDefs pointerClosure
   ptrDiscipline o1PassContract venomWf cfgWf cfgAnalysisProps basePtrDefs
   venomExecSemantics venomState venomInst memLocDefs finite_map pred_set list enumeral
+  concretizePtrRow
 
 Theorem ptr_find_base_member:
   MEM a (find_base_allocas bp (Var v)) <=>
@@ -103,6 +104,7 @@ Theorem ptr_reachable_base_write_identity_static:
   ?site. FLOOKUP G v = SOME site /\ FLOOKUP s.vs_allocas aid = SOME site
 Proof
   strip_tac >>
+  imp_res_tac (MATCH_MP listTheory.EVERY_MONOTONIC (Q.GEN `fn` fn_ptr_ok_concretize_ptr_ok)) >>
   `MEM fn ctx.ctx_functions` by
     metis_tac[concretizePtrParamSupportTheory.ptr_frame_current_static] >>
   `fn_ptr_ok P fn /\ ssa_form fn /\ EVERY inst_wf (fn_insts fn)` by (fs[EVERY_MEM] >> metis_tac[]) >>
@@ -125,7 +127,7 @@ Proof
   `!bid u. u IN pointer_derived_vars fn (ptr_bp_alloc_roots fn bid) ==>
     ?off. MEM (Ptr (Allocation bid) off)
       (bp_get_ptrs (bp_analyze_fuel (concretize_memloc_fuel fn) (cfg_analyze fn) fn) u)` by
-    (rpt strip_tac >> irule ptr_bp_production_coverage >>
+    (rpt strip_tac >> imp_res_tac fn_ptr_ok_concretize_ptr_ok >> irule ptr_bp_production_coverage >>
      goal_assum (drule_at Any) >> simp[] >>
      metis_tac[bp_scan_production_complete]) >>
   `!r. r IN ptr_frame_site_roots (dyn_floor ctx vs) fn s.vs_allocas PG site ==>

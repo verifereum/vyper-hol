@@ -10,6 +10,7 @@ Ancestors
   unitShapeDefs contextCodegenRel ptrDiscipline o1PassContract opcodeClass
   concretizeLayoutLocalReturn venomInst venomState venomExecSemantics
   pointerConfinedDefs memLocDefs pred_set list arithmetic finite_map words
+  o1SafeUptoOf concretizePtrRow
 
 Theorem ld_focus_frame_halt_row:
   ld_sync lo P C vs stk PG G tn fn inst s t0 A frames N /\
@@ -71,6 +72,9 @@ Proof
     (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
      gvs[listTheory.MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
          decodeAbortDefsTheory.operand_only_opcode_def] >> metis_tac[]) >>
+  imp_res_tac ptr_discipline_upto_implies_of >>
+  imp_res_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ptr_discipline_upto_of_mono)
+    (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)) >>
   drule_all ptr_discipline_upto_at >> strip_tac >>
   qpat_x_assum `~decode_stop G tn fn s ==> _` drule >> strip_tac >>
   `!op. MEM op inst.inst_operands ==> op_taint tn op = {}` by

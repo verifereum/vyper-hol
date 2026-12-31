@@ -1,5 +1,7 @@
 Theory concretizeAnalysisWriteSafety
-Ancestors venomWfProps
+Ancestors
+  concretizePtrRow
+  venomWfProps
   ptrDiscipline arithmetic list finite_map concretizeAnalysisScanCoverage
   concretizePtrReadCoverage concretizeAnalysisBoundary concretizeMemLocDefs
   basePtrDefs frameOriginReachable frameOriginUpdates venomWf pred_set
@@ -62,7 +64,7 @@ QED
 
 Theorem origin_frame_singleton_write_identity:
   origin_frame_reachable vs0 ctx stk PG G tn fn inst s oms om /\
-  EVERY (fn_ptr_ok P) ctx.ctx_functions /\ EVERY wf_function ctx.ctx_functions /\
+  EVERY (fn_concretize_ptr_ok P) ctx.ctx_functions /\ EVERY wf_function ctx.ctx_functions /\
   pre_fmp_syntax_ok fn /\ wf_function fn /\ all_reachable fn /\ ssa_form fn /\
   vs0.vs_allocas = FEMPTY /\ FLOOKUP om v = SOME (OriginLocal aid,site) /\
   mem_write_ops inst = SOME ops /\ ops.iao_ofst = Var v /\

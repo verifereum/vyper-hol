@@ -1,5 +1,6 @@
 Theory concretizeStageBlockEnd
 Ancestors
+  concretizePtrRow
   o2ConcretizeSharedPilotScratch
   o2PassContract[qualified]
   ptrSafeRun[qualified]
@@ -129,7 +130,7 @@ Theorem concretize_stage_owner_block_end:
                      code_layout_valid vs) /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   EVERY all_reachable C.ctx_functions /\ EVERY ssa_form C.ctx_functions /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\
+  EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\
   ptr_source_ownership vs C h a tokens registry births PT TG saved /\
   ptr_stage_placements C' positions /\
   C.ctx_entry = SOME entry /\ lookup_function entry C'.ctx_functions = SOME output /\
@@ -172,7 +173,7 @@ QED
 Resume concretize_stage_owner_block_end[entry_owned]:
   gvs[] >>
   qabbrev_tac `f = ptr_owner_view 0 a` >>
-  `fn_ptr_ok P f.cf_fn` by
+  `fn_concretize_ptr_ok P f.cf_fn` by
     (fs[EVERY_MEM] >>
      metis_tac[venomInstTheory.lookup_function_MEM]) >>
   `wf_function f.cf_fn /\ fn_inst_wf f.cf_fn /\
@@ -251,6 +252,7 @@ Proof
   `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
     (fs[ptr_discipline_def, EVERY_MEM] >> metis_tac[]) >>
   imp_res_tac o1_ctx_shape_implies_o2 >>
+  imp_res_tac (MATCH_MP listTheory.EVERY_MONOTONIC (Q.GEN `fn` fn_ptr_ok_concretize_ptr_ok)) >>
   mp_tac (Q.INST [`view` |-> `o1_walk_view rpolicy 2`]
     concretize_stage_owner_block_end) >>
   impl_tac >- (rpt conj_tac >> asm_rewrite_tac[]) >>

@@ -1,5 +1,8 @@
 Theory concretizeAnalysisExclusiveSources
-Ancestors concretizeAnalysisRoots pointerClosure ptrDiscipline
+Ancestors
+  ptrStaticDiscipline
+  concretizePtrRow
+  concretizeAnalysisRoots pointerClosure ptrDiscipline
   pointerConfinedDefs venomInst memLocDefs pred_set list
   lowerDloadDescriptorObservation
 
@@ -26,7 +29,7 @@ Proof
 QED
 
 Theorem phi_allocation_exclusive_inputs:
-  fn_ptr_ok P fn /\ MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions /\
+  fn_concretize_ptr_ok P fn /\ MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions /\
   inst.inst_opcode = PHI /\ MEM out inst.inst_outputs /\ out IN fn_obs fn /\
   out NOTIN pointer_derived_vars fn (ptr_roots P fn DIFF alloca_roots fn) /\
   (?u. MEM (Var u) inst.inst_operands /\
@@ -41,17 +44,17 @@ Proof
      simp[is_pointer_preserving_op_def] >> metis_tac[]) >>
   `u IN fn_pv P fn` by simp[fn_pv_root_decomposition] >>
   `v IN fn_pv P fn` by
-    (fs[fn_ptr_ok_def, phi_ptr_ok_def] >> metis_tac[]) >>
+    (fs[fn_concretize_ptr_ok_def, fn_static_o2_ptr_ok_def, phi_ptr_ok_def] >> metis_tac[]) >>
   gvs[fn_pv_root_decomposition]
 QED
 
 Theorem write_allocation_exclusive:
-  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   mem_write_ops inst = SOME ops /\ ops.iao_ofst = Var v /\
   v IN pointer_derived_vars fn (alloca_roots fn) ==>
   v NOTIN pointer_derived_vars fn (ptr_roots P fn DIFF alloca_roots fn)
 Proof
-  simp[fn_ptr_ok_def] >> metis_tac[]
+  simp[fn_concretize_ptr_ok_def, fn_static_o2_ptr_ok_def] >> metis_tac[]
 QED
 
 Theorem write_offset_observed:

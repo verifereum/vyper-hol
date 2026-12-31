@@ -12,6 +12,7 @@ Ancestors
   concretizeStepStructure concretizeMemLocDefs codegenRel passSharedDefs
   ptrDiscipline o1PassContract venomWf memLocDefs venomState
   list finite_map words arithmetic pred_set
+  concretizePtrRow
 
 (* Both the original live static allocation and its placement are strictly
    between the fixed and dynamic identity bands. *)
@@ -171,8 +172,8 @@ Theorem ptr_dalloca_two_sided_write_operands:
     (!op. IS_SOME (eval_operand op src) = IS_SOME (eval_operand op tgt))
 Proof
   strip_tac
-  >- (drule_all ptr_dalloca_forward_write_operands >> metis_tac[]) >>
-  drule_all ptr_ordinary_write_operand_transport >> metis_tac[]
+  >- (imp_res_tac fn_ptr_ok_concretize_ptr_ok >> drule_all ptr_dalloca_forward_write_operands >> metis_tac[]) >>
+  imp_res_tac fn_ptr_ok_concretize_ptr_ok >> drule_all ptr_ordinary_write_operand_transport >> metis_tac[]
 QED
 
 Theorem ptr_dalloca_owned_destination_band:

@@ -1,5 +1,6 @@
 Theory gasFocusConcretizeControlExtension
 Ancestors
+  concretizePtrRow
   o2PassContract[qualified]
   gasFocusConcretizeInvokeSuccessor gasFocusConcretizeJumpScalar
   concretizePtrPairedJump concretizePtrPairedJumpEntry
@@ -15,7 +16,7 @@ Ancestors
 Theorem ptr_focus_invoke_extension:
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
-  (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
+  (?P. EVERY (fn_concretize_ptr_ok P) C.ctx_functions) /\
   access_ok lo a.po_prov a.po_fn a.po_inst a.po_state /\
   taint_ok a.po_fn a.po_taint a.po_inst a.po_state /\
   allocas_from lo a.po_state /\
@@ -55,7 +56,7 @@ QED
 Theorem ptr_focus_jump_extension:
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
-  (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
+  (?P. EVERY (fn_concretize_ptr_ok P) C.ctx_functions) /\
   access_ok lo a.po_prov a.po_fn a.po_inst a.po_state /\
   taint_ok a.po_fn a.po_taint a.po_inst a.po_state /\
   allocas_from lo a.po_state /\

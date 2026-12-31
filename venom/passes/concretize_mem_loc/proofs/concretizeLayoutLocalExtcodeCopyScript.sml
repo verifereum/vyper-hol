@@ -9,6 +9,7 @@ Ancestors concretizeLayoutCutSafe o1SafeUpto concretizeLayoutLocalCalldataCopy c
   frameResolvedTrace frameRelocationBinding frameJointDemand
   concretizeLayoutRelocation frameActivationLifetime o1PassContract venomWf venomInst
   frameRelocationTaintOrder frameRelocationMemory frameRelocationObservations
+  concretizePtrRow
 
 Theorem extcodecopy_execution:
   inst.inst_opcode = EXTCODECOPY /\ inst.inst_operands = [opa;opd;ops;opn] /\
@@ -195,6 +196,7 @@ Resume concretize_extcodecopy_local_complete_headroom_static[fn]:
   `frame_reachable F vs0 C stk PG G tn fn inst s` by
     (fs[joint_config_reachable_def] >>
      metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
+  imp_res_tac (MATCH_MP listTheory.EVERY_MONOTONIC (Q.GEN `fn` fn_ptr_ok_concretize_ptr_ok)) >>
   drule_all ptr_frame_current_static >> strip_tac >> fs[EVERY_MEM] >> metis_tac[]
 QED
 Resume concretize_extcodecopy_local_complete_headroom_static[step]:

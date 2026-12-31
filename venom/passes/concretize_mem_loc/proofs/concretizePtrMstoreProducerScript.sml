@@ -18,6 +18,7 @@ Ancestors
   concretizePtrValueTransport concretizePtrPrefixLedger concretizePtrBytes
   concretizePtrComparisonTransport concretizePtrRequestHistory finite_map list arithmetic
   frameResolvedTrace
+  concretizePtrRow
 
 Theorem ptr_mstore_transcript_successor_static:
   ptr_paired_prefix R lp positions lo vs C C'
@@ -355,7 +356,7 @@ QED
 
 Resume ptr_mstore_write_producer_static[fixed_bytes]:
   `op_prov TG op2 = NONE` by
-    (drule_all concretizePtrWritePurityTheory.ptr_mstore_value_no_provenance >> simp[]) >>
+    (imp_res_tac fn_ptr_ok_concretize_ptr_ok >> drule_all concretizePtrWritePurityTheory.ptr_mstore_value_no_provenance >> simp[]) >>
   `addr' = addr /\ word_agree_except (op_taint a.po_taint op2) val val'` by
     (gvs[ptr_lookup_transport_def, ptr_value_transport_def] >>
      gvs[word_agree_except_bits, fcpTheory.CART_EQ]) >>
@@ -424,7 +425,7 @@ QED
 
 Resume ptr_mstore_write_producer_static[owned_bytes]:
   `op_prov TG op2 = NONE` by
-    (drule_all concretizePtrWritePurityTheory.ptr_mstore_value_no_provenance >> simp[]) >>
+    (imp_res_tac fn_ptr_ok_concretize_ptr_ok >> drule_all concretizePtrWritePurityTheory.ptr_mstore_value_no_provenance >> simp[]) >>
   `addr' = addr - n2w db + n2w pb /\
    word_agree_except (op_taint a.po_taint op2) val val'` by
     gvs[ptr_lookup_transport_def, ptr_value_transport_def, op_prov_def] >>

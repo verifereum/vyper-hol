@@ -1,5 +1,6 @@
 Theory gasFocusConcretizeCutCall
 Ancestors
+  concretizePtrRow
   concretizePtrCallPointExecution concretizePtrCallFamily concretizePtrOrdinaryNext
   gasFocusConcretizeTaggedSupport concretizePtrPrefixWriteAttach
   concretizePtrPairedFields concretizePtrTaintContent concretizePtrSharedFields
@@ -164,7 +165,7 @@ QED
 Theorem ptr_focus_call_step:
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
-  (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
+  (?P. EVERY (fn_concretize_ptr_ok P) C.ctx_functions) /\
   EVERY (\f. fn_inst_wf f /\ opaque_use_ok f /\ ssa_form f /\
     EVERY bb_well_formed f.fn_blocks /\ ALL_DISTINCT (fn_labels f) /\
     (!i. MEM i (fn_insts f) /\ i.inst_opcode = ALLOCA ==>
@@ -214,7 +215,7 @@ Proof
   `EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions` by
     (fs[EVERY_MEM, fn_inst_wf_def, fn_insts_MEM] >> metis_tac[]) >>
   drule_all ptr_focus_source_tagged_support >> strip_tac >>
-  `inst_wf a.po_inst /\ fn_ptr_ok P a.po_fn /\ opaque_use_ok a.po_fn /\
+  `inst_wf a.po_inst /\ fn_concretize_ptr_ok P a.po_fn /\ opaque_use_ok a.po_fn /\
    ssa_form a.po_fn /\ EVERY bb_well_formed a.po_fn.fn_blocks /\
    ALL_DISTINCT (fn_labels a.po_fn) /\
    (!i. MEM i (fn_insts a.po_fn) /\ i.inst_opcode = ALLOCA ==>

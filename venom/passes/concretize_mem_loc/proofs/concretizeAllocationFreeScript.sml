@@ -1,5 +1,8 @@
 Theory concretizeAllocationFree
-Ancestors passTransform
+Ancestors
+  ptrStaticDiscipline
+  concretizePtrRow
+  passTransform
   o1PassContract venomPassDispatcher
   concretizeMemLocDefs concretizeMemLocTransitionProofs
   staticLayoutAllocatorProofs ptrDisciplineEmptyTaint ptrDiscipline
@@ -106,7 +109,7 @@ QED
 
 Theorem concretize_stage_allocation_free_sources:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc) view C C' /\
-  (!fn. MEM fn C.ctx_functions ==> ?P. fn_ptr_ok P fn) /\ ~ctx_has_dalloca C ==>
+  (!fn. MEM fn C.ctx_functions ==> ?P. fn_concretize_ptr_ok P fn) /\ ~ctx_has_dalloca C ==>
   EVERY (\fn. EVERY (\inst. allocation_free_opcode inst.inst_opcode)
                       (fn_insts fn)) C'.ctx_functions
 Proof
@@ -132,12 +135,12 @@ Proof
   `inst.inst_opcode <> DALLOCA` by (fs[EVERY_MEM] >> simp[]) >>
   Cases_on `inst.inst_opcode = SETFMP`
   >- (`pre_fmp_syntax_ok src` by
-        (qpat_x_assum `fn_ptr_ok P src`
-           (strip_assume_tac o REWRITE_RULE[fn_ptr_ok_def]) >>
+        (qpat_x_assum `fn_concretize_ptr_ok P src`
+           (strip_assume_tac o REWRITE_RULE[fn_concretize_ptr_ok_def, fn_static_o2_ptr_ok_def]) >>
          qpat_x_assum `!i. MEM i (fn_insts src) ==> _`
            (qspec_then `inst` mp_tac) >> simp[]) >>
       drule_all no_dalloca_excludes_restore >> simp[]) >>
-  drule_all fn_ptr_ok_non_setfmp >> simp[allocation_free_opcode_def]
+  drule_all fn_concretize_ptr_ok_non_setfmp >> simp[allocation_free_opcode_def]
 QED
 
 Theorem concretize_stage_allocation_free:
@@ -147,8 +150,8 @@ Theorem concretize_stage_allocation_free:
                       (fn_insts fn)) C'.ctx_functions
 Proof
   strip_tac >>
-  `!fn. MEM fn C.ctx_functions ==> ?P. fn_ptr_ok P fn` by
-    (fs[ptr_discipline_def, EVERY_MEM] >> metis_tac[]) >>
+  `!fn. MEM fn C.ctx_functions ==> ?P. fn_concretize_ptr_ok P fn` by
+    (fs[ptr_discipline_def, EVERY_MEM] >> metis_tac[fn_ptr_ok_concretize_ptr_ok]) >>
   drule_all concretize_stage_allocation_free_sources >> simp[]
 QED
 

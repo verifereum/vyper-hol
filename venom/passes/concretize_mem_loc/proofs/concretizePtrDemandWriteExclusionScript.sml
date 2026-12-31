@@ -1,5 +1,6 @@
 Theory concretizePtrDemandWriteExclusion
 Ancestors
+  concretizePtrRow
   o2ConcretizeSharedPilotScratch
   o2PassContract[qualified]
   concretizeAnalysisMetadataSchedule[qualified] concretizePtrProtectedLivesets concretizePtrTokenInterval
@@ -719,9 +720,9 @@ Theorem ptr_other_owner_separation_from_liveset:
   lookup_function owner.fn_name C'.ctx_functions = SOME out'.fpo_function /\
   ctx_fn_names observed.cu_context = ctx_fn_names C /\
   ctx_fn_names observed'.cu_context = ctx_fn_names C /\
-  fn.fn_eom = NONE /\ fn_ptr_ok P fn /\ pre_fmp_syntax_ok fn /\ wf_function fn /\ ssa_form fn /\ all_reachable fn /\
+  fn.fn_eom = NONE /\ fn_concretize_ptr_ok P fn /\ pre_fmp_syntax_ok fn /\ wf_function fn /\ ssa_form fn /\ all_reachable fn /\
   fn_inst_wf fn /\ EVERY inst_wf (fn_insts fn) /\ ptr_history_cfg_ok fn (cfg_analyze fn) /\
-  owner.fn_eom = NONE /\ fn_ptr_ok P owner /\ pre_fmp_syntax_ok owner /\ wf_function owner /\ ssa_form owner /\ all_reachable owner /\
+  owner.fn_eom = NONE /\ fn_concretize_ptr_ok P owner /\ pre_fmp_syntax_ok owner /\ wf_function owner /\ ssa_form owner /\ all_reachable owner /\
   fn_inst_wf owner /\ EVERY inst_wf (fn_insts owner) /\ ptr_history_cfg_ok owner (cfg_analyze owner) /\
   MEM (Allocation aid,pa,sz) out.fpo_function.fn_mems_used /\
   MEM (Allocation bid,pb,sb) out'.fpo_function.fn_mems_used /\
@@ -1043,6 +1044,7 @@ Proof
   `j < LENGTH h` by decide_tac >>
   `ptr_observation_reachable vs C A` by simp[ptr_observation_reachable_def] >>
   imp_res_tac o1_ctx_shape_implies_o2 >>
+  imp_res_tac fn_ptr_ok_concretize_ptr_ok >>
   mp_tac (Q.INST [`A` |-> `A`, `j` |-> `j`, `e` |-> `e`, `d` |-> `d`,
     `owner` |-> `owner`, `observed'` |-> `observed'`, `out'` |-> `out'`,
     `reservedA` |-> `reservedA`, `reservedB` |-> `reservedB`, `itemsA` |-> `itemsA`,

@@ -1,5 +1,6 @@
 Theory concretizePtrDallocaRuntimeSteps
 Ancestors
+  concretizePtrRow
   concretizePtrDallocaAffine concretizePtrObservationInterface
   concretizePtrDallocaBoundaryProbes concretizePtrBPReverse
   concretizePtrDallocaGhostInterface concretizePtrPrefixLedger o1FrameLockstep
@@ -11,7 +12,7 @@ Ancestors
 (* Only demanded arithmetic operands need scalar agreement.  In particular,
    this does not assert equality of all syntactically nonpointer variables. *)
 Theorem ptr_dalloca_runtime_affine_values:
-  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   (inst.inst_opcode = ADD \/ inst.inst_opcode = SUB) /\
   inst.inst_operands = [a;b] /\ FDOM G SUBSET fn_pv P fn /\
   ptr_dalloca_ghost_vars G tn.t_var s target_prov tnt.t_var t /\
@@ -38,7 +39,7 @@ Proof
 QED
 
 Theorem ptr_dalloca_runtime_affine_sites:
-  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   (inst.inst_opcode = ADD \/ inst.inst_opcode = SUB) /\
   inst.inst_operands = [a;b] /\ FDOM G SUBSET fn_pv P fn /\
   ptr_ledger_erases dyn births TG G /\
@@ -205,7 +206,7 @@ QED
 
 Theorem ptr_dalloca_runtime_next_sites:
   inst.inst_opcode <> ALLOCA /\
-  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   FDOM G SUBSET fn_pv P fn /\ ptr_ledger_erases dyn births TG G /\
   ((inst.inst_opcode = ADD \/ inst.inst_opcode = SUB) ==>
      ?a b. inst.inst_operands = [a;b]) /\
@@ -270,7 +271,7 @@ QED
 
 Theorem ptr_dalloca_runtime_next_values:
   inst.inst_opcode <> ALLOCA /\
-  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\ FDOM G SUBSET fn_pv P fn /\
+  fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\ FDOM G SUBSET fn_pv P fn /\
   ((inst.inst_opcode = ADD \/ inst.inst_opcode = SUB) ==>
      ?a b. inst.inst_operands = [a;b]) /\
   (inst.inst_opcode = ASSIGN ==> ?op. inst.inst_operands = [op]) /\
@@ -439,7 +440,7 @@ Proof
   `!v site. FLOOKUP target_prov v = SOME site ==>
      FLOOKUP G v = SOME site /\ FLOOKUP TG v = NONE` by
     (fs[ptr_dalloca_ghost_vars_def] >> metis_tac[]) >>
-  drule_all ptr_dalloca_runtime_next_sites >>
+  imp_res_tac fn_ptr_ok_concretize_ptr_ok >> drule_all ptr_dalloca_runtime_next_sites >>
   disch_then (qspec_then `token` strip_assume_tac) >>
   reverse conj_tac >- metis_tac[] >>
   `!op. op_taint tnt op SUBSET op_taint tn op` by
@@ -451,7 +452,7 @@ Proof
   goal_assum (drule_at Any) >> simp[] >> conj_tac
   >- (rpt strip_tac >> simp[lookup_var_set_inst_idx] >>
       `MEM v inst.inst_outputs` by simp[] >>
-      drule_all ptr_dalloca_runtime_next_values >> simp[]) >>
+      imp_res_tac fn_ptr_ok_concretize_ptr_ok >> drule_all ptr_dalloca_runtime_next_values >> simp[]) >>
   simp[lookup_var_set_inst_idx] >> rpt strip_tac >>
   metis_tac[step_inst_preserves_lookup]
 QED

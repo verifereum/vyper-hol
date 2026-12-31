@@ -1,30 +1,33 @@
 Theory concretizeAnalysisAffine
-Ancestors venomWfProps concretizeAnalysisSupport concretizeAnalysisBoundary ptrDiscipline
+Ancestors
+  ptrStaticDiscipline
+  concretizePtrRow
+  venomWfProps concretizeAnalysisSupport concretizeAnalysisBoundary ptrDiscipline
   pointerConfinedDefs removeUnusedSsaProofs basePtrDefs basePtrProofs
   list pred_set venomInst combin
 
 Theorem fn_ptr_ok_add_exclusion:
-  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   inst.inst_opcode = ADD /\ inst.inst_operands = [Var x; Var y] ==>
   ~(x IN fn_pv P fn /\ y IN fn_pv P fn)
 Proof
-  rw[fn_ptr_ok_def, affine_pointer_ops_def, fn_pv_def] >>
+  rw[fn_concretize_ptr_ok_def, fn_static_o2_ptr_ok_def, affine_pointer_ops_def, fn_pv_def] >>
   gvs[fn_insts_def, fn_insts_blocks_flat, MEM_FLAT, MEM_MAP] >>
   metis_tac[]
 QED
 
 Theorem fn_ptr_ok_sub_exclusion:
-  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   inst.inst_opcode = SUB /\ inst.inst_operands = [Var x; Var y] ==>
   y NOTIN fn_pv P fn
 Proof
-  rw[fn_ptr_ok_def, affine_pointer_ops_def, fn_pv_def] >>
+  rw[fn_concretize_ptr_ok_def, fn_static_o2_ptr_ok_def, affine_pointer_ops_def, fn_pv_def] >>
   gvs[fn_insts_def, fn_insts_blocks_flat, MEM_FLAT, MEM_MAP] >>
   metis_tac[]
 QED
 
 Theorem bp_supported_add_right_empty:
-  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   bp_supported (fn_pv P fn) r /\ inst.inst_opcode = ADD /\
   inst.inst_operands = [Var x; Var y] /\ x IN fn_pv P fn ==>
   bp_get_ptrs r y = []
@@ -33,7 +36,7 @@ Proof
 QED
 
 Theorem bp_supported_add_left_empty:
-  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   bp_supported (fn_pv P fn) r /\ inst.inst_opcode = ADD /\
   inst.inst_operands = [Var x; Var y] /\ y IN fn_pv P fn ==>
   bp_get_ptrs r x = []
@@ -42,7 +45,7 @@ Proof
 QED
 
 Theorem bp_supported_sub_right_empty:
-  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   bp_supported (fn_pv P fn) r /\ inst.inst_opcode = SUB /\
   inst.inst_operands = [Var x; Var y] ==>
   bp_get_ptrs r y = []
@@ -63,7 +66,7 @@ Proof
 QED
 
 Theorem bp_affine_add_base_transfer:
-  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   bp_supported (fn_pv P fn) r /\ inst_output inst = SOME out /\
   inst.inst_opcode = ADD /\ inst.inst_operands = [Var x; Var y] /\
   bp_get_ptrs r x <> [] ==>
@@ -74,7 +77,7 @@ Proof
 QED
 
 Theorem bp_affine_add_right_base_transfer:
-  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   bp_supported (fn_pv P fn) r /\ inst_output inst = SOME out /\
   inst.inst_opcode = ADD /\ inst.inst_operands = [Var x; Var y] /\
   bp_get_ptrs r y <> [] ==>
@@ -85,7 +88,7 @@ Proof
 QED
 
 Theorem bp_affine_sub_base_transfer:
-  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   bp_supported (fn_pv P fn) r /\ inst_output inst = SOME out /\
   inst.inst_opcode = SUB /\ inst.inst_operands = [Var x; Var y] /\
   bp_get_ptrs r x <> [] ==>

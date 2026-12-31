@@ -9,6 +9,7 @@ Ancestors concretizeLayoutCutSafe o1SafeUpto concretizeLayoutReturnCopySteps con
   frameRelocationLocal frameRelocationValues frameRelocationGuardedValues
   frameRelocationEnvironment concretizeLayoutReaderContext
   ptrDiscipline venomExecSemantics venomState codegenRel list pred_set finite_map words
+  o1SafeUptoOf concretizePtrRow
 
 Theorem local_obs_returndata:
   concretize_local_obs s t ==> s.vs_returndata = t.vs_returndata
@@ -113,6 +114,7 @@ Resume concretize_returncopy_execution_geometry_headroom_static[fn]:
   `frame_reachable F vs0 C stk PG G tn fn inst s` by
     (fs[joint_config_reachable_def] >>
      metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
+  imp_res_tac (MATCH_MP listTheory.EVERY_MONOTONIC (Q.GEN `fn` fn_ptr_ok_concretize_ptr_ok)) >>
   drule_all ptr_frame_current_static >> strip_tac >> fs[EVERY_MEM] >> metis_tac[]
 QED
 Resume concretize_returncopy_execution_geometry_headroom_static[step]:
@@ -357,6 +359,9 @@ Proof
     (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
      gvs[listTheory.MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
          decodeAbortDefsTheory.operand_only_opcode_def] >> metis_tac[]) >>
+  imp_res_tac ptr_discipline_upto_implies_of >>
+  imp_res_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ptr_discipline_upto_of_mono)
+    (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)) >>
   `taint_ok fn tn inst s` by (drule_all ptr_discipline_upto_at >> simp[]) >>
   `!u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn` by
     (drule resolved_config_current >> simp[] >> strip_tac >>

@@ -1,5 +1,8 @@
 Theory concretizeAnalysisOriginFlow
 Ancestors
+  ptrStaticDiscipline
+  concretizePtrRow
+  venomExecProofs venomExecSemantics lowerDloadPtrOrdinary
   concretizeAnalysisCoverage concretizeAnalysisBaseModel singleWriterScan
   concretizePtrClosure frameOriginUpdates frameOriginHistoryCompletedWrites basePtrDefs venomInst
   pointerClosure pointerConfinedDefs ptrDiscipline relation list pred_set finite_map
@@ -150,37 +153,35 @@ Proof
 QED
 
 Theorem origin_flow_inherited_descriptor[local]:
-  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   (inst.inst_opcode = ADD \/ inst.inst_opcode = SUB \/ inst.inst_opcode = ASSIGN) /\
   inst_output inst = SOME v /\ MEM (Var u) inst.inst_operands /\
   u IN fn_pv P fn /\ step_inst fuel ctx inst s = OK s' ==>
   ?seed sources. bp_descriptor inst = SOME (v,seed,sources) /\ u IN sources
 Proof
   rpt strip_tac
-  >- (drule_at (Pos last) origin_flow_arithmetic_shape >> simp[] >> strip_tac >>
-      `!l. ~MEM (Label l) inst.inst_operands` by
-        (fs[fn_ptr_ok_def] >>
-         qpat_x_assum `!i. MEM i (fn_insts fn) ==> _` drule >> simp[] >>
-         metis_tac[]) >>
-      Cases_on `op1` >> Cases_on `op2` >>
-      gvs[bp_descriptor_def])
-  >- (drule_at (Pos last) origin_flow_arithmetic_shape >> simp[] >> strip_tac >>
-      `!l. ~MEM (Label l) inst.inst_operands` by
-        (fs[fn_ptr_ok_def] >>
-         qpat_x_assum `!i. MEM i (fn_insts fn) ==> _` drule >> simp[] >>
-         metis_tac[]) >>
+  >- (`?op1 op2. inst.inst_operands = [op1;op2]` by
+        (qpat_x_assum `step_inst _ _ _ _ = OK _` mp_tac >>
+         simp[step_inst_non_invoke, step_inst_base_opcode_eqs] >>
+         strip_tac >> drule exec_pure2_output >> strip_tac >> metis_tac[]) >>
+      Cases_on `op1` >> Cases_on `op2` >> gvs[bp_descriptor_def])
+  >- (`?op1 op2. inst.inst_operands = [op1;op2]` by
+        (qpat_x_assum `step_inst _ _ _ _ = OK _` mp_tac >>
+         simp[step_inst_non_invoke, step_inst_base_opcode_eqs] >>
+         strip_tac >> drule exec_pure2_output >> strip_tac >> metis_tac[]) >>
       `!w. op2 = Var w ==> w NOTIN fn_pv P fn` by
-        (gvs[fn_ptr_ok_def, affine_pointer_ops_def, fn_pv_def,
+        (gvs[fn_concretize_ptr_ok_def, fn_static_o2_ptr_ok_def,
+             affine_pointer_ops_def, fn_pv_def,
              fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat,
              MEM_FLAT, MEM_MAP] >> metis_tac[]) >>
       Cases_on `op1` >> Cases_on `op2` >>
       gvs[bp_descriptor_def] >> metis_tac[]) >>
-  drule_all origin_flow_assign_shape >> strip_tac >>
-  gvs[bp_descriptor_def]
+  qpat_x_assum `step_inst _ _ _ _ = OK _` mp_tac >>
+  simp[assign_step_success] >> strip_tac >> gvs[bp_descriptor_def]
 QED
 
 Theorem origin_local_flow_step:
-  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\ origin_local_flow fn om /\
+  fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\ origin_local_flow fn om /\
   step_inst fuel ctx inst s = OK s' ==>
   origin_local_flow fn (origin_step PG om inst s')
 Proof

@@ -5,6 +5,7 @@ Ancestors
   frameAllocationOwnership frameReadOwnership frameJointDemand frameJointTransition frameJointTrace
   frameOriginHistory frameOriginReachable ptrDiscipline o1PassContract
   basePtrDefs cfgAnalysis venomWf venomInst venomInstProps removeUnusedSsaProofs list finite_map pred_set
+  o1SafeUptoOf concretizePtrRow
 
 Theorem joint_current_production_origin:
   gas_cut ncut vs0 s /\
@@ -28,9 +29,9 @@ Proof
   `ctx_has_dalloca ctx ==>
      ptr_discipline_upto F lo ncut ctx vs0 /\ gas_cut ncut vs0 s` by simp[] >>
   drule joint_origin_history_erasure >> strip_tac >>
+  imp_res_tac (MATCH_MP listTheory.EVERY_MONOTONIC (Q.GEN `fn` fn_ptr_ok_concretize_ptr_ok)) >>
   drule_all origin_frame_current_lookup >> strip_tac >> Cases_on `tag`
-  >- (disj1_tac >> metis_tac[origin_frame_current_cache,
-        origin_frame_current_production_coverage])
+  >- (disj1_tac >> metis_tac[origin_frame_current_cache, origin_frame_current_production_coverage])
   >- (disj2_tac >> metis_tac[origin_frame_current_incoming,
         joint_incoming_allocation_owner_upto]) >>
   drule_all origin_frame_dynamic_site_upto >> strip_tac >> gvs[]
@@ -96,6 +97,9 @@ Proof
   `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs0 ctx stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
     (irule frame_reachable_access_while >> simp[]) >>
+  imp_res_tac ptr_discipline_upto_implies_of >>
+  imp_res_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ptr_discipline_upto_of_mono)
+    (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)) >>
   `access_ok lo G fn inst s` by (drule_all ptr_discipline_upto_at >> simp[]) >>
   drule_all access_ok_read_site >> strip_tac >>
   `ctx_has_dalloca ctx ==> FST (b,sz) < w2n vs0.vs_initial_fmp` by

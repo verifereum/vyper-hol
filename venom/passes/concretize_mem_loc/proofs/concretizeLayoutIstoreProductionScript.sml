@@ -6,6 +6,7 @@ Ancestors concretizeLayoutCutSafe o1SafeUpto concretizeLayoutStoreProduction fra
   frameRelocationOpaque frameRelocationGuardedValues frameOriginReachable frameOriginHistory
   concretizePtrParamSupport o1PassContract venomWf venomInst
   venomExecSemantics venomState codegenRel finiteByteDemand byte finite_map pred_set list words
+  concretizePtrRow
 
 Theorem step_taint_istore_mem:
   inst.inst_opcode = ISTORE /\ inst.inst_operands = [opd;opv] /\
@@ -274,6 +275,7 @@ Resume concretize_istore_demand_execution_headroom_static[support]:
   `EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions` by
     (fs[o1_ctx_shape_def, o1_fn_shape_def, fn_inst_wf_def,
         fn_insts_def, fn_insts_blocks_MEM, EVERY_MEM] >> metis_tac[]) >>
+  imp_res_tac (MATCH_MP listTheory.EVERY_MONOTONIC (Q.GEN `fn` fn_ptr_ok_concretize_ptr_ok)) >>
   drule_all ptr_frame_current_static >> strip_tac >>
   qexists_tac `Q` >> conj_tac >- (fs[EVERY_MEM] >> metis_tac[]) >>
   conj_tac >- simp[] >>

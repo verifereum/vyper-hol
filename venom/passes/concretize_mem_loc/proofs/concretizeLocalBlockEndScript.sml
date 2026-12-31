@@ -1,5 +1,6 @@
 Theory concretizeLocalBlockEnd
 Ancestors
+  concretizePtrRow
   concretizeBlockEnd concretizeAnalysisUsedDemand concretizeAnalysisLivenessProduction
   concretizeAnalysisLivenessPaths concretizeAnalysisLivenessTransfer
   concretizeAnalysisStoreMark concretizeAnalysisMetadataSchedule concretizeStageLookup
@@ -56,7 +57,7 @@ Theorem concretize_tagged_local_liveset:
   pre_fmp_syntax_ok a.po_fn /\
   ~allocation_is_dynamic (dfg_build_function a.po_fn) (Allocation aid) /\
   fn_inst_wf a.po_fn /\ EVERY inst_wf (fn_insts a.po_fn) /\
-  fn_ptr_ok P a.po_fn /\ active_inst a.po_fn a.po_inst a.po_state /\
+  fn_concretize_ptr_ok P a.po_fn /\ active_inst a.po_fn a.po_inst a.po_state /\
   FLOOKUP TG v = SOME (HD tokens,aid) /\ ops.iao_ofst = Var v /\
   (mem_read_ops a.po_inst = SOME ops \/ mem_write_ops a.po_inst = SOME ops) ==>
   ?uses. FLOOKUP (context_mem_livesets (concretize_memloc_fuel a.po_fn) ctx a.po_fn

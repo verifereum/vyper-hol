@@ -1,7 +1,9 @@
 Theory gasFocusConcretizeGhostCutPoints
 Ancestors
+  o1SafeUptoOf
+  concretizePtrRow
   o2PassContract[qualified]
-  o2ConcretizeSharedPilotScratch[qualified]
+  o2ConcretizeSharedPilotScratch
   gasFocusConcretizeEndpointCut gasFocusConcretizeHistoricalCut
   gasFocusChronologicalCut concretizePtrStructuralTrace
   concretizePtrStructuralTranscript concretizePtrChronologicalHistory
@@ -12,7 +14,7 @@ Ancestors
    already done their work: only source shape and bounded safety are needed
    to recover the point facts.  Source and target indices range independently. *)
 Theorem focus_concretize_ghost_cut_points_ptr_safe:
-  o1_ctx_shape_at ShapeO2 C /\ o1_ptr_safe_upto D lo n C vs /\
+  o1_ctx_shape_at ShapeO2 C /\ o1_ptr_safe_upto_of fn_concretize_ptr_ok D lo n C vs /\
   ptr_paired_prefix R lp positions lo vs C Ct
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
   gas_cut n vs at.po_state ==>
@@ -39,7 +41,7 @@ Theorem focus_concretize_ghost_cut_points_ptr_safe:
     EVERY (\f. gas_cut n vs f.cf_state) (EL q ht).po_stack)
 Proof
   strip_tac >>
-  `ptr_discipline_upto F lo n C vs` by fs[o1_ptr_safe_upto_def] >>
+  `ptr_discipline_upto_of F fn_concretize_ptr_ok lo n C vs` by fs[o1_ptr_safe_upto_of_def] >>
   `gas_cut n vs a.po_state` by (drule_all ptr_paired_endpoint_cut_safety >> simp[]) >>
   drule ptr_paired_prefix_transcript >> strip_tac >>
   drule ptr_structural_transcript_erasure >> strip_tac >>

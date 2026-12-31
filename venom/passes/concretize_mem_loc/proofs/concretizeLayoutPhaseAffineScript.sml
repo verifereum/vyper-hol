@@ -5,6 +5,7 @@ Ancestors concretizeLayoutCutSafe concretizeLayoutPhaseOrigin concretizeLayoutPh
   venomExecSemantics venomState venomInst ptrDiscipline list
   frameJointTrace frameJointTransition frameOriginHistory frameOriginReachable
   concretizePtrParamSupport concretizeAnalysisAffine
+  concretizePtrRow
 
 Theorem layout_affine_trace_step:
   vs0.vs_allocas = FEMPTY /\ layout_cut_safe D lo ncut vs0 C q /\
@@ -46,6 +47,8 @@ Proof
   `frame_reachable F vs0 C stk PG G tn fn inst s` by
     (gvs[joint_config_reachable_def] >>
      metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
+  imp_res_tac (MATCH_MP listTheory.EVERY_MONOTONIC (Q.GEN `fn` fn_ptr_ok_concretize_ptr_ok)) >>
+  imp_res_tac fn_ptr_ok_concretize_ptr_ok >>
   `!u p. FLOOKUP om u = SOME p ==> u IN fn_pv P fn` by
     (drule_all ptr_frame_current_static >> strip_tac >>
      `origin_erase om = G` by

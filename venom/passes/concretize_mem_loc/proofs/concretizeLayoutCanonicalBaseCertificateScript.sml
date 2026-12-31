@@ -9,6 +9,7 @@ Ancestors concretizeLayoutCutSafe frameGasEvents concretizeMemLocDefs passShared
   concretizeStepStructure frameSelectedSimulation frameFiniteExecution
   frameRankedTerminalCorridor frameRelocationCleanValueSteps
   frameRelocationScalarSteps ptrDiscipline venomWf venomExecSemantics venomInst list
+  concretizePtrRow
 
 (* The exhaustive base-step certificate for the canonical relations, from
    the closed ordinary dispatch and one leaf per remaining family. *)
@@ -114,7 +115,7 @@ Proof
   drule layout_canonical_ordinary_edge >>
   disch_then (drule_at (Pat `layout_ordinary_trace _ _ _ _ _ _ _ _`)) >>
   disch_then (qspecl_then [`post`, `i`] mp_tac) >> simp[] >> strip_tac >>
-  `pre_fmp_syntax_ok fn` by (drule_all concretize_restore_syntax >> simp[]) >>
+  `pre_fmp_syntax_ok fn` by (imp_res_tac fn_ptr_ok_concretize_ptr_ok >> drule_all concretize_restore_syntax >> simp[]) >>
   `g.lop_cursor < LENGTH (MAP FST path)` by simp[] >>
   drule_all layout_restore_trace_step >> strip_tac >>
   qexistsl_tac [`k`, `tpost`] >> simp[] >>

@@ -1,5 +1,7 @@
 Theory gasFocusConcretizeCutFmpOps
 Ancestors
+  ptrStaticDiscipline
+  concretizePtrRow
   o2UnitShapeDefs[qualified]
   o2PassContract[qualified]
   concretizeAnalysisMetadataSchedule[qualified]
@@ -19,7 +21,7 @@ Ancestors
 
 (* These instructions do not accept a displaced fixed-allocation pointer. *)
 Theorem cut_fmp_scalar_operands[local]:
-  fn_ptr_ok P f /\ opaque_use_ok f /\ MEM inst (fn_insts f) /\
+  fn_concretize_ptr_ok P f /\ opaque_use_ok f /\ MEM inst (fn_insts f) /\
   taint_ok f tn inst s /\ ptr_static_support P f TG /\
   MEM inst.inst_opcode [INITIAL_FMP; BUMP; DALLOCA] ==>
   EVERY (\op. ptr_nonopaque_operand f op /\ op_prov TG op = NONE /\
@@ -29,10 +31,10 @@ Proof
   `EVERY (ptr_nonopaque_operand f) inst.inst_operands` by
     (irule ptr_nonopaque_instruction_operands >> fs[MEM]) >>
   `!v. MEM (Var v) inst.inst_operands ==> v NOTIN fn_pv P f` by
-    (qpat_x_assum `fn_ptr_ok P f` mp_tac >> simp[fn_ptr_ok_def] >> strip_tac >>
+    (qpat_x_assum `fn_concretize_ptr_ok P f` mp_tac >> simp[fn_concretize_ptr_ok_def, fn_static_o2_ptr_ok_def] >> strip_tac >>
      qpat_x_assum `!i. MEM i (fn_insts f) ==> _` (qspec_then `inst` mp_tac) >>
      simp[] >> fs[MEM] >>
-     simp[ptr_use_ok_def, is_pointer_preserving_op_def,
+     simp[ptr_use_static_o2_ok_def, ptr_addr_only_def, is_pointer_preserving_op_def,
           mem_write_ops_def, mem_read_ops_def] >> metis_tac[]) >>
   simp[EVERY_MEM] >> gen_tac >> strip_tac >>
   `ptr_nonopaque_operand f op` by fs[EVERY_MEM] >> simp[] >> conj_tac
@@ -135,7 +137,7 @@ Theorem ptr_focus_fmp_op_step:
   concretize_view_mems_kept view C' /\
   o1_ctx_shape_at ShapeO2 C /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\
-  (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
+  (?P. EVERY (fn_concretize_ptr_ok P) C.ctx_functions) /\
   taint_ok a.po_fn a.po_taint a.po_inst a.po_state /\
   at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
   MEM a.po_inst.inst_opcode [INITIAL_FMP; BUMP; DALLOCA] /\
@@ -171,7 +173,7 @@ Proof
      conj_tac >- fs[EVERY_MEM] >> qexists_tac `a.po_inst` >> simp[]) >>
   `EVERY (\op. ptr_nonopaque_operand a.po_fn op /\ op_prov TG op = NONE /\
               op_taint a.po_taint op = {}) a.po_inst.inst_operands` by
-    (`opaque_use_ok a.po_fn /\ fn_ptr_ok P a.po_fn` by
+    (`opaque_use_ok a.po_fn /\ fn_concretize_ptr_ok P a.po_fn` by
        (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, o2UnitShapeDefsTheory.fn_shape_ok_at_def, EVERY_MEM] >> metis_tac[]) >>
      drule_all cut_fmp_scalar_operands >> simp[]) >>
   `at.po_inst = a.po_inst` by gvs[concretize_positions_unchanged] >>

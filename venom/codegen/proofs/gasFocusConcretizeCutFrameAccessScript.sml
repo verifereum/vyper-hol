@@ -1,5 +1,7 @@
 Theory gasFocusConcretizeCutFrameAccess
 Ancestors
+  o1SafeUptoOf
+  concretizePtrRow
   o2ConcretizeSharedPilotScratch
   o2UnitShapeDefs[qualified]
   o2PassContract[qualified]
@@ -80,7 +82,7 @@ Theorem focus_concretize_paired_frame_access_ptr_safe[local]:
   concretize_view_mems_kept view C' /\
   o1_ctx_shape_at ShapeO2 C /\ o1_initial_state_ok vs /\
   vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
-  o1_ptr_safe_upto D lo n C vs /\ alloca_frontier_upto n C vs /\
+  o1_ptr_safe_upto_of fn_concretize_ptr_ok D lo n C vs /\ alloca_frontier_upto n C vs /\
   EVERY ssa_form C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
@@ -106,7 +108,7 @@ Theorem focus_concretize_paired_frame_access_ptr_safe[local]:
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\ fixed_region_reserved lo C /\
-   ptr_discipline_upto F lo n C vs` by fs[o1SafeUptoTheory.o1_ptr_safe_upto_def] >>
+   ptr_discipline_upto_of F fn_concretize_ptr_ok lo n C vs` by fs[o1_ptr_safe_upto_of_def] >>
   drule decodeStopReachTheory.frame_reachable_while_unrestricted >> strip_tac >>
   drule concretizePtrChronologicalDemandTheory.ptr_frame_operand_instructions >> strip_tac >>
   drule ptrSafeRunTheory.frame_reachable_functions_member >> strip_tac >>
@@ -392,7 +394,7 @@ Resume focus_concretize_paired_frame_access_ptr_safe[access]:
     (drule_all concretize_stage_entry_reserved_block_end >> strip_tac >> gvs[]) >>
   first_x_assum irule >> simp[] >>
   rpt gen_tac >> strip_tac >>
-  drule o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_fn_ptr_ok >> strip_tac >>
+  drule o2ConcretizeSharedPilotScratchTheory.ptr_discipline_upto_fn_ptr_ok_weak >> strip_tac >>
   `?d owner. d <= LENGTH a.po_stack /\
      EL (LENGTH a.po_stack - d) tokens = token /\
      owner = (ptr_owner_view d a).cf_fn /\
@@ -404,9 +406,9 @@ Resume focus_concretize_paired_frame_access_ptr_safe[access]:
      simp[] >> disch_then drule_all >> simp[] >> metis_tac[]) >>
   drule ptr_structural_transcript_erasure >>
   disch_then (strip_assume_tac o MATCH_MP ptr_structural_trace_ownership) >>
-  `EVERY (fn_ptr_ok P) C.ctx_functions` by (fs[EVERY_MEM] >> metis_tac[]) >>
+  `EVERY (fn_concretize_ptr_ok P) C.ctx_functions` by (fs[EVERY_MEM] >> metis_tac[]) >>
   `EVERY pre_fmp_syntax_ok C.ctx_functions` by
-    (fs[o1SafeUptoTheory.o1_ptr_safe_upto_def,
+    (fs[o1_ptr_safe_upto_of_def,
         o1PassContractTheory.fmp_free_ctx_def, EVERY_MEM] >> metis_tac[]) >>
   mp_tac (Q.INST [`p` |-> `pa`, `tok` |-> `token`] concretize_stage_owner_block_end) >>
   impl_tac >- (rpt conj_tac >> asm_rewrite_tac[]) >>
@@ -457,9 +459,9 @@ Resume focus_concretize_paired_frame_access_ptr_safe[taint]:
   irule (INST_TYPE [alpha |-> ``:ir_function``] ptr_dalloca_taint_transport) >>
   qexistsl [`a.po_fn`,`a.po_state`,`a.po_taint`] >>
   asm_rewrite_tac[] >> simp[] >> strip_tac >>
-  drule o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_fn_ptr_ok >> strip_tac >>
+  drule o2ConcretizeSharedPilotScratchTheory.ptr_discipline_upto_fn_ptr_ok_weak >> strip_tac >>
   drule_all ptr_focus_source_tagged_support >> strip_tac >>
-  `fn_ptr_ok P a.po_fn` by fs[EVERY_MEM] >>
+  `fn_concretize_ptr_ok P a.po_fn` by fs[EVERY_MEM] >>
   `opaque_use_ok a.po_fn` by fs[o2UnitShapeDefsTheory.fn_shape_ok_at_def] >>
   drule ptr_paired_prefix_endpoint >> strip_tac >>
   `ptr_mixed_vars births positions TG a.po_taint a.po_fn at.po_fn
@@ -477,7 +479,7 @@ Theorem focus_concretize_cut_frame_access_block:
   concretize_view_mems_kept view C' /\
   o1_ctx_shape_at ShapeO2 C /\ o1_ctx_shape_at ShapeO2 C' /\ o1_initial_state_ok vs /\
   vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
-  o1_ptr_safe_upto D lo n C vs /\
+  o1_ptr_safe_upto_of fn_concretize_ptr_ok D lo n C vs /\
   mem_inv (\ctx fn inst s. gas_cut n vs s ==> dload_headroom_ok ctx fn inst s) C vs /\
   (!fn inst s. raw_reachable vs C fn inst s /\ gas_cut n vs s ==>
     raw_mem_ok C fn inst s /\ dload_offset_ok C fn inst s) /\
@@ -525,13 +527,13 @@ Proof
      (impl_tac >- simp[]) >> (impl_tac >- simp[]) >> strip_tac
      >- (drule_all concretizePtrHistoryCoverageTheory.ptr_paired_prefix_source_while >>
          strip_tac >>
-         `ptr_discipline_upto F lo n C vs` by fs[o1SafeUptoTheory.o1_ptr_safe_upto_def] >>
+         `ptr_discipline_upto_of F fn_concretize_ptr_ok lo n C vs` by fs[o1_ptr_safe_upto_of_def] >>
          drule_all gasFocusConcretizeEndpointCutTheory.ptr_paired_endpoint_cut_safety >>
          strip_tac >>
          `~decode_stop a.po_prov a.po_taint a.po_fn a.po_state` by
            (strip_tac >>
             `fixed_region_reserved lo C /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions` by
-              fs[o1SafeUptoTheory.o1_ptr_safe_upto_def] >>
+              fs[o1_ptr_safe_upto_of_def] >>
             `!b. max_live_eom C' = SOME b ==> b < 2 ** 254` by
               asm_simp_tac bool_ss [optionTheory.SOME_11] >>
             drule_all gasFocusConcretizeDecodeCutTheory.ptr_paired_decode_stop_relocated_upto >>
@@ -626,6 +628,9 @@ Theorem focus_concretize_cut_frame_access:
       vs C' stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
     gas_cut n vs s ==> access_ok eom G fn inst s /\ taint_ok fn tn inst s
 Proof
+  strip_tac >> imp_res_tac o1_ptr_safe_upto_implies_of >>
+  imp_res_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] o1_ptr_safe_upto_of_mono)
+    (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)) >>
   metis_tac[focus_concretize_cut_frame_access_block,
     concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept, o1_ctx_shape_implies_o2]
 QED

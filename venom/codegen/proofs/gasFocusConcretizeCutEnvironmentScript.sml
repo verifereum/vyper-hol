@@ -1,5 +1,9 @@
 Theory gasFocusConcretizeCutEnvironment
 Ancestors
+  ptrStaticDiscipline
+  o2ConcretizeSharedPilotScratch
+  o1SafeUptoOf
+  concretizePtrRow
   o2UnitShapeDefs[qualified]
   o2PassContract[qualified]
   concretizeAnalysisMetadataSchedule[qualified] concretizePtrUnaryEnvironmentReadProducer[qualified]
@@ -20,7 +24,7 @@ Ancestors
   list rich_list finite_map pred_set
 
 Theorem focus_unary_environment_operands[local]:
-  fn_ptr_ok P fn /\ opaque_use_ok fn /\ MEM inst (fn_insts fn) /\
+  fn_concretize_ptr_ok P fn /\ opaque_use_ok fn /\ MEM inst (fn_insts fn) /\
   taint_ok fn tn inst s /\ ptr_static_support P fn TG /\
   MEM inst.inst_opcode [BLOCKHASH; BLOBHASH; BALANCE; EXTCODESIZE;
     EXTCODEHASH; CALLDATALOAD; DLOAD] ==>
@@ -31,11 +35,11 @@ Proof
   `EVERY (ptr_nonopaque_operand fn) inst.inst_operands` by
     (irule ptr_nonopaque_instruction_operands >> simp[] >> fs[MEM]) >>
   `!v. MEM (Var v) inst.inst_operands ==> v NOTIN fn_pv P fn` by
-    (qpat_x_assum `fn_ptr_ok P fn` mp_tac >>
-     simp[fn_ptr_ok_def] >> strip_tac >>
+    (qpat_x_assum `fn_concretize_ptr_ok P fn` mp_tac >>
+     simp[fn_concretize_ptr_ok_def, fn_static_o2_ptr_ok_def] >> strip_tac >>
      qpat_x_assum `!inst. MEM inst (fn_insts fn) ==> _`
        (qspec_then `inst` mp_tac) >> fs[MEM] >>
-     simp[ptr_use_ok_def, is_pointer_preserving_op_def,
+     simp[ptr_use_static_o2_ok_def, ptr_addr_only_def, is_pointer_preserving_op_def,
           mem_write_ops_def, mem_read_ops_def] >> metis_tac[]) >>
   simp[EVERY_MEM] >> gen_tac >> strip_tac >>
   `ptr_nonopaque_operand fn op` by fs[EVERY_MEM] >> simp[] >> conj_tac
@@ -75,7 +79,7 @@ Theorem ptr_focus_environment_step:
   concretize_view_mems_kept view C' /\
   o1_ctx_shape_at ShapeO2 C /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ callee_first names C.ctx_functions /\
-  ptr_discipline_upto F lo n C vs /\ gas_cut n vs at.po_state /\
+  ptr_discipline_upto_of F fn_concretize_ptr_ok lo n C vs /\ gas_cut n vs at.po_state /\
   MEM a.po_inst.inst_opcode [CALLER; ADDRESS; CALLVALUE; ORIGIN; GASPRICE; CHAINID;
     COINBASE; TIMESTAMP; NUMBER; PREVRANDAO; GASLIMIT; BASEFEE; CALLDATASIZE;
     RETURNDATASIZE; BLOBBASEFEE; CODESIZE; SELFBALANCE; BLOCKHASH; BLOBHASH;
@@ -129,13 +133,13 @@ Resume ptr_focus_environment_step[execute]:
     (strip_assume_tac o REWRITE_RULE [ptr_paired_sample_def]) >>
   Cases_on `MEM a.po_inst.inst_opcode [BLOCKHASH; BLOBHASH; BALANCE;
     EXTCODESIZE; EXTCODEHASH; CALLDATALOAD; DLOAD]`
-  >- (`?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
-        (drule o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_fn_ptr_ok >>
+  >- (`?P. EVERY (fn_concretize_ptr_ok P) C.ctx_functions` by
+        (drule o2ConcretizeSharedPilotScratchTheory.ptr_discipline_upto_fn_ptr_ok_weak >>
          strip_tac >> metis_tac[]) >>
       drule ptr_paired_prefix_transcript >> strip_tac >>
       drule ptr_structural_transcript_erasure >> strip_tac >>
       drule ptr_structural_trace_ownership >> strip_tac >>
-      `?P. fn_ptr_ok P a.po_fn /\ ptr_static_support P a.po_fn TG` by
+      `?P. fn_concretize_ptr_ok P a.po_fn /\ ptr_static_support P a.po_fn TG` by
         (drule_all ptr_focus_source_tagged_support >> fs[EVERY_MEM] >> metis_tac[]) >>
       `opaque_use_ok a.po_fn` by fs[o2PassContractTheory.o1_fn_shape_at_def, o2UnitShapeDefsTheory.fn_shape_ok_at_def] >>
       `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)

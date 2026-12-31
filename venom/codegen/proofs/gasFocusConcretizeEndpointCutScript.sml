@@ -1,5 +1,7 @@
 Theory gasFocusConcretizeEndpointCut
 Ancestors
+  o1SafeUptoOf
+  concretizePtrRow
   concretizePtrPairedPrefix concretizePtrStructuralTranscript
   concretizePtrStructuralTrace concretizePtrDeletedGapHistory
   concretizePtrChronologicalHistory concretizePtrSourceOwnership
@@ -22,7 +24,7 @@ QED
 Theorem ptr_paired_endpoint_cut_safety:
   ptr_paired_prefix R lp positions lo vs C Ct
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
-  ptr_discipline_upto F lo n C vs /\ gas_cut n vs at.po_state ==>
+  ptr_discipline_upto_of F fn_concretize_ptr_ok lo n C vs /\ gas_cut n vs at.po_state ==>
   frame_reachable F vs C a.po_stack a.po_params a.po_prov a.po_taint
     a.po_fn a.po_inst a.po_state /\
   gas_cut n vs a.po_state /\

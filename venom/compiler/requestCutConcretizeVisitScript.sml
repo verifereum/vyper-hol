@@ -15,6 +15,7 @@ Ancestors
   venomExecSemantics venomInst venomWf venomState memLocDefs concretizeMemLocDefs
   codegenRel contextCodegenRel copyFwdEquiv allocaRemapDefs
   list rich_list arithmetic finite_map pred_set words
+  concretizePtrRow
 
 Theorem external_input_range[local]:
   ((i.inst_opcode = CALL /\ i.inst_operands = [g;addr;v;off;sz;ro;rs] /\
@@ -83,6 +84,7 @@ Proof
   `EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions` by
     simp[o1_ctx_shape_instructions_wf] >>
   drule_all ptr_source_ownership_prov_erases >> strip_tac >>
+  imp_res_tac (MATCH_MP listTheory.EVERY_MONOTONIC (Q.GEN `fn` fn_ptr_ok_concretize_ptr_ok)) >>
   drule_all ptr_frame_current_static >> strip_tac >>
   `FDOM a.po_prov SUBSET fn_pv P a.po_fn` by
     (fs[ptr_static_support_def, SUBSET_DEF, FLOOKUP_DEF] >>

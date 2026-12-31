@@ -1,5 +1,6 @@
 Theory concretizePtrReadOrigin
 Ancestors
+  concretizePtrRow
   concretizePtrChronologicalDemand concretizePtrSelectedOrigin
   concretizePtrCallAncestry concretizePtrActivationSupport
   concretizePtrProductionCoverage concretizePtrRuntimeGeneration
@@ -17,7 +18,7 @@ Proof
 QED
 
 Theorem ptr_production_selected_read_seed:
-  fn_ptr_ok P fn /\ pre_fmp_syntax_ok fn /\ ssa_form fn /\ EVERY inst_wf (fn_insts fn) /\
+  fn_concretize_ptr_ok P fn /\ pre_fmp_syntax_ok fn /\ ssa_form fn /\ EVERY inst_wf (fn_insts fn) /\
   wf_function fn /\ all_reachable fn /\ MEM inst (fn_insts fn) /\
   MEM (Var v) inst.inst_operands /\
   (inst_read_op inst = SOME (Var v) \/ inst.inst_opcode = INVOKE) /\
@@ -61,7 +62,7 @@ Proof
   drule_all ptr_selected_origin >> strip_tac
   >- (disj1_tac >> simp[ptr_activation_read_seed_def] >>
       qexists `aid` >> simp[] >>
-      irule ptr_production_selected_read_seed >> simp[] >> metis_tac[])
+      imp_res_tac fn_ptr_ok_concretize_ptr_ok >> irule ptr_production_selected_read_seed >> simp[] >> metis_tac[])
   >- (disj2_tac >> disj1_tac >> simp[MEM_EL] >> qexists `w2n idx` >> simp[]) >>
   simp[]
 QED

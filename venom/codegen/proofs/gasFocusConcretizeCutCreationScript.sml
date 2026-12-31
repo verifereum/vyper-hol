@@ -1,5 +1,7 @@
 Theory gasFocusConcretizeCutCreation
 Ancestors
+  ptrStaticDiscipline
+  o2ConcretizeSharedPilotScratch
   o2UnitShapeDefs[qualified]
   o2PassContract[qualified]
   concretizeAnalysisMetadataSchedule[qualified] concretizePtrCreateFamily[qualified]
@@ -20,7 +22,7 @@ Ancestors
 Theorem focus_create_operand_transport[local]:
   ptr_mixed_vars births positions TG tn f g s t /\ s.vs_labels = t.vs_labels /\
   EVERY (ptr_nonopaque_operand f) i.inst_operands /\
-  ptr_use_ok P pv i /\ FDOM TG SUBSET pv /\ taint_ok f tn i s /\
+  ptr_use_static_o2_ok P pv i /\ FDOM TG SUBSET pv /\ taint_ok f tn i s /\
   ((i.inst_opcode = CREATE /\ i.inst_operands = [vop;off;sz] /\ args = [vop;sz]) \/
    (i.inst_opcode = CREATE2 /\ i.inst_operands = [vop;off;sz;salt] /\ args = [vop;sz;salt])) ==>
   (!op. MEM op args ==> eval_operand op s = eval_operand op t) /\
@@ -35,7 +37,7 @@ Proof
         MEM op [vop;sz]) \/
        (i.inst_opcode = CREATE2 /\ i.inst_operands = [vop;off;sz;salt] /\
         MEM op [vop;sz;salt]))` by metis_tac[] >>
-     metis_tac[dload_create_operand_safety]) >>
+     metis_tac[o2ConcretizeSharedPilotScratchTheory.dload_create_operand_safety_weak]) >>
   `!arg. MEM arg i.inst_operands ==> op_taint tn arg = {}` by
     (qpat_assum `!op. MEM op args ==> _` (qspec_then `vop` mp_tac) >> gvs[]) >>
   `!op. MEM op i.inst_operands ==>
@@ -58,7 +60,7 @@ Theorem focus_create_reflect[local]:
   ptr_mixed_vars births positions TG tn f g s t /\
   ptr_history_content tn s t /\
   EVERY (ptr_nonopaque_operand f) i.inst_operands /\
-  ptr_use_ok P pv i /\ FDOM TG SUBSET pv /\ taint_ok f tn i s /\
+  ptr_use_static_o2_ok P pv i /\ FDOM TG SUBSET pv /\ taint_ok f tn i s /\
   MEM i.inst_opcode [CREATE; CREATE2] /\
   i.inst_outputs = [out] /\ ~retpc_var f out /\ ~in_revert_forward f s /\
   (!ops x y sz j. mem_read_ops i = SOME ops /\
@@ -143,7 +145,7 @@ Theorem ptr_focus_creation_step:
   concretize_view_mems_kept view C' /\
   o1_ctx_shape_at ShapeO2 C /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\
-  ptr_use_ok P pv a.po_inst /\ FDOM TG SUBSET pv /\
+  ptr_use_static_o2_ok P pv a.po_inst /\ FDOM TG SUBSET pv /\
   taint_ok a.po_fn a.po_taint a.po_inst a.po_state /\
   MEM a.po_inst.inst_opcode [CREATE; CREATE2] /\
   at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\

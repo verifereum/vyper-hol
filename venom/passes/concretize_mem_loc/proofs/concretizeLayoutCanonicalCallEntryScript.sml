@@ -11,6 +11,7 @@ Ancestors
   ptrDiscipline o1PassContract venomWf venomInstProofs1 venomExecProofs
   frameControlAgreement frameResolvedCoherent frameActivationLifetime
   venomInst list arithmetic
+  o1SafeUptoOf concretizePtrRow
 
 Theorem layout_canonical_invoke_witness:
   layout_canonical_ES D lo vs0 C C' q0 path es qs ass qend q n i s j t /\
@@ -173,6 +174,9 @@ Proof
     (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
      fs[decodeAbortDefsTheory.pure_decode_opcode_def,
         decodeAbortDefsTheory.operand_only_opcode_def]) >>
+  imp_res_tac ptr_discipline_upto_implies_of >>
+  imp_res_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ptr_discipline_upto_of_mono)
+    (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)) >>
   `taint_ok caller tn i s` by (drule_all ptr_discipline_upto_at >> simp[]) >>
   `MEM i (fn_insts caller)` by
     (fs[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[MEM_EL]) >>

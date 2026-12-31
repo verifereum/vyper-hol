@@ -1,5 +1,8 @@
 Theory gasFocusConcretizeCutRetExecution
 Ancestors
+  ptrStaticDiscipline
+  o2ConcretizeSharedPilotScratch
+  concretizePtrRow
   o2UnitShapeDefs[qualified]
   o2PassContract[qualified]
   gasFocusConcretizeTaggedSupport concretizePtrReturnTransport
@@ -16,14 +19,14 @@ Ancestors
 (* A RET's final operand is control, not one of the returned scalars. *)
 Theorem ptr_focus_ret_scalar_front[local]:
   MEM i (fn_insts f) /\ i.inst_opcode = RET /\
-  i.inst_operands = ops ++ [last] /\ fn_ptr_ok P f /\
+  i.inst_operands = ops ++ [last] /\ fn_concretize_ptr_ok P f /\
   ptr_static_support P f TG /\ taint_ok f tn i s /\ opaque_use_ok f ==>
   EVERY (\op. ptr_nonopaque_operand f op /\ op_prov TG op = NONE /\
               op_taint tn op = {}) ops
 Proof
   strip_tac >>
-  `ptr_use_ok P (fn_pv P f) i` by
-    (irule (cj 8 ptrDisciplineTheory.fn_ptr_ok_non_setfmp) >> simp[]) >>
+  `ptr_use_static_o2_ok P (fn_pv P f) i` by
+    (irule (cj 7 fn_concretize_ptr_ok_non_setfmp) >> simp[]) >>
   `FDOM TG SUBSET fn_pv P f` by
     ((simp[SUBSET_DEF, FLOOKUP_DEF] >> fs[ptr_static_support_def] >> (simp[SUBSET_DEF, FLOOKUP_DEF, ptr_static_support_def]))) >>
   simp[EVERY_MEM] >> qx_gen_tac `op` >> disch_tac >>
@@ -32,7 +35,7 @@ Proof
     (qpat_x_assum `taint_ok _ _ _ _` mp_tac >>
      simp[taint_ok_def] >> strip_tac >>
      first_x_assum (qspec_then `op` mp_tac) >> simp[]) >>
-  `op_prov TG op = NONE` by metis_tac[ret_operand_no_provenance] >>
+  `op_prov TG op = NONE` by metis_tac[o2ConcretizeSharedPilotScratchTheory.ret_operand_no_provenance_weak] >>
   simp[] >> Cases_on `op` >> simp[ptr_nonopaque_operand_def] >>
   rename1 `~retpc_var f v` >> disch_tac >>
   `retpc_use_ok i v` by metis_tac[opaque_use_ok_retpc_use] >>
@@ -89,7 +92,7 @@ QED
 Theorem ptr_focus_ret_execution:
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
-  o1_ctx_shape_at ShapeO2 C /\ (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
+  o1_ctx_shape_at ShapeO2 C /\ (?P. EVERY (fn_concretize_ptr_ok P) C.ctx_functions) /\
   taint_ok a.po_fn a.po_taint a.po_inst a.po_state /\
   a.po_inst.inst_opcode = RET /\
   at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
@@ -123,7 +126,7 @@ Proof
     (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, EVERY_MEM, fn_inst_wf_def, fn_insts_MEM] >>
      metis_tac[]) >>
   drule_all ptr_focus_source_tagged_support >> strip_tac >>
-  `fn_ptr_ok P a.po_fn /\ opaque_use_ok a.po_fn` by
+  `fn_concretize_ptr_ok P a.po_fn /\ opaque_use_ok a.po_fn` by
     (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, o2UnitShapeDefsTheory.fn_shape_ok_at_def, EVERY_MEM] >> metis_tac[]) >>
   `MEM a.po_inst (fn_insts a.po_fn)` by
     (drule ptr_gap_ownership_history >> strip_tac >>

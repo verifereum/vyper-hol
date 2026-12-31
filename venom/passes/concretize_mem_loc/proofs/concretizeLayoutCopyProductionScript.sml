@@ -8,6 +8,7 @@ Ancestors concretizeLayoutCutSafe o1SafeUpto concretizeLayoutStoreProduction fra
   frameRelocationCopySteps venomExecSemantics finite_map list words pred_set
   o1PassContract venomWf venomInst concretizeLayoutRelocation frameActivationCache
   frameRelocationWriteCoverage contextCodegenRel codegenRel finiteByteDemand
+  concretizePtrRow
 
 (* A demanded copy result is clean, so its simultaneous pre-state producer
    is clean. No corresponding fact is needed for tainted producer lanes. *)
@@ -218,6 +219,7 @@ Resume concretize_mcopy_execution_geometry_headroom_static[size]:
      `EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions` by
        (fs[o1_ctx_shape_def, o1_fn_shape_def, fn_inst_wf_def, fn_insts_def,
            fn_insts_blocks_MEM, EVERY_MEM] >> metis_tac[]) >>
+     imp_res_tac (MATCH_MP listTheory.EVERY_MONOTONIC (Q.GEN `fn` fn_ptr_ok_concretize_ptr_ok)) >>
      drule_all ptr_frame_current_static >> strip_tac >>
      qexists_tac `Q` >> conj_tac >- (fs[EVERY_MEM] >> metis_tac[]) >>
      drule resolved_config_current >> simp[] >> strip_tac >>

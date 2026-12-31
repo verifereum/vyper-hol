@@ -5,6 +5,7 @@ Ancestors concretizeLayoutCutSafe concretizeLayoutPhaseAbort concretizeLayoutExt
   concretizeLayoutPhaseOrigin frameJointTrace frameJointTransition frameOriginReachable
   frameOriginHistory frameResolvedTrace frameRelocationReachableSupport
   frameRelocationLocal frameRelocationEnvironment
+  o1SafeUptoOf concretizePtrRow
 
 Theorem concretize_external_abort_complete:
   o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
@@ -102,6 +103,9 @@ Proof
     (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
      gvs[listTheory.MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
          decodeAbortDefsTheory.operand_only_opcode_def] >> metis_tac[]) >>
+  imp_res_tac ptr_discipline_upto_implies_of >>
+  imp_res_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ptr_discipline_upto_of_mono)
+    (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)) >>
   `taint_ok fn tn inst s` by metis_tac[ptr_discipline_upto_at] >>
   `!u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn` by
     (qpat_x_assum `resolved_config_ok _ _ _` mp_tac >>

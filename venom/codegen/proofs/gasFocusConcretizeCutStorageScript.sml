@@ -1,5 +1,6 @@
 Theory gasFocusConcretizeCutStorage
 Ancestors
+  ptrStaticDiscipline
   o2UnitShapeDefs[qualified]
   o2PassContract[qualified]
   concretizeAnalysisMetadataSchedule[qualified]
@@ -18,15 +19,15 @@ Ancestors
   list finite_map pred_set
 
 Theorem focus_storage_scalar[local]:
-  ptr_use_ok P pv i /\ FDOM TG SUBSET pv /\ MEM op i.inst_operands /\
+  ptr_use_static_o2_ok P pv i /\ FDOM TG SUBSET pv /\ MEM op i.inst_operands /\
   MEM i.inst_opcode [SLOAD; TLOAD; SSTORE; TSTORE] ==>
   op_prov TG op = NONE
 Proof
   Cases_on `op` >> simp[op_prov_def] >> strip_tac >>
   rename1 `FLOOKUP TG v = NONE` >>
   `v NOTIN pv` by
-    (qpat_x_assum `ptr_use_ok _ _ _` mp_tac >>
-     fs[MEM] >> simp[ptr_use_ok_def, is_pointer_preserving_op_def,
+    (qpat_x_assum `ptr_use_static_o2_ok _ _ _` mp_tac >>
+     fs[MEM] >> simp[ptr_use_static_o2_ok_def, ptr_addr_only_def, is_pointer_preserving_op_def,
                      mem_read_ops_def, mem_write_ops_def] >> metis_tac[]) >>
   fs[SUBSET_DEF, FLOOKUP_DEF] >> metis_tac[]
 QED
@@ -43,7 +44,7 @@ QED
 Theorem focus_storage_operand[local]:
   ptr_mixed_vars births positions (TG : (string,num # num) fmap) tn f g s t /\
   ptr_history_content tn s t /\ EVERY (ptr_nonopaque_operand f) i.inst_operands /\
-  ptr_use_ok P pv i /\ FDOM TG SUBSET pv /\ MEM op i.inst_operands /\
+  ptr_use_static_o2_ok P pv i /\ FDOM TG SUBSET pv /\ MEM op i.inst_operands /\
   MEM i.inst_opcode [SLOAD; TLOAD; SSTORE; TSTORE] ==>
   ptr_lookup_transport births positions NONE (op_taint tn op)
     (eval_operand op s) (eval_operand op t)
@@ -137,7 +138,7 @@ QED
 Theorem focus_storage_reflect[local]:
   ptr_mixed_vars births positions TG tn f g s t /\ ptr_history_content tn s t /\
   EVERY (ptr_nonopaque_operand f) i.inst_operands /\
-  ptr_use_ok P pv i /\ FDOM TG SUBSET pv /\ taint_ok f tn i s /\
+  ptr_use_static_o2_ok P pv i /\ FDOM TG SUBSET pv /\ taint_ok f tn i s /\
   MEM i.inst_opcode [SLOAD; TLOAD; SSTORE; TSTORE] /\
   inst_wf i /\ ssa_form f /\ MEM i (fn_insts f) /\ step_inst_base i t = OK postt ==>
   ?post. step_inst_base i s = OK post /\
@@ -207,7 +208,7 @@ Theorem ptr_focus_storage_step:
   concretize_view_mems_kept view C' /\
   o1_ctx_shape_at ShapeO2 C /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\
-  ptr_use_ok P pv a.po_inst /\ FDOM TG SUBSET pv /\
+  ptr_use_static_o2_ok P pv a.po_inst /\ FDOM TG SUBSET pv /\
   taint_ok a.po_fn a.po_taint a.po_inst a.po_state /\
   MEM a.po_inst.inst_opcode [SLOAD; TLOAD; SSTORE; TSTORE] /\
   at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\

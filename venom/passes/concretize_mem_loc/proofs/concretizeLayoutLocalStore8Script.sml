@@ -9,6 +9,7 @@ Ancestors concretizeLayoutCutSafe o1SafeUpto concretizeLayoutStoreProduction con
   concretizeLayoutAccessGeometry frameRelocationWriteCoverage frameJointDemand
   frameRelocationOpaque concretizePtrParamSupport codegenRel o1PassContract
   venomWf venomInst finite_map list pred_set words
+  concretizePtrRow
 
 Theorem mstore8_value_origin_free[local]:
   fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
@@ -110,6 +111,7 @@ Resume concretize_mstore8_execution_geometry_headroom_static[value]:
   `EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions` by
     (fs[o1_ctx_shape_def, o1_fn_shape_def, fn_inst_wf_def, fn_insts_def,
         fn_insts_blocks_MEM, EVERY_MEM] >> metis_tac[]) >>
+  imp_res_tac (MATCH_MP listTheory.EVERY_MONOTONIC (Q.GEN `fn` fn_ptr_ok_concretize_ptr_ok)) >>
   drule_all ptr_frame_current_static >> strip_tac >>
   `fn_ptr_ok Q fn` by metis_tac[EVERY_MEM] >>
   `!u. FLOOKUP rv u <> NONE ==> u IN fn_pv Q fn` by

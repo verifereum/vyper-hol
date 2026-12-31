@@ -3,6 +3,8 @@
  *)
 Theory concretizePtrCallFamily
 Ancestors
+  ptrStaticDiscipline
+  concretizePtrRow
   o2ConcretizeSharedPilotScratch
   concretizePtrStorageReadProducer concretizePtrMloadRecovery
   concretizePtrPairedPrefixProbe concretizePtrOperationalOpcodes
@@ -23,7 +25,7 @@ Ancestors
   concretizePtrPrefixWriteAttach
 
 Theorem ptr_call_scalar_not_pointer[local]:
-  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   ((inst.inst_opcode = CALL /\ pre = [gas; addr; value]) \/
    (inst.inst_opcode = STATICCALL /\ pre = [gas; addr])) /\
   inst.inst_operands = pre ++ [aop; azop; rop; rzop] /\
@@ -31,20 +33,21 @@ Theorem ptr_call_scalar_not_pointer[local]:
   v NOTIN fn_pv P fn
 Proof
   strip_tac >> strip_tac >>
-  `ptr_use_ok P (fn_pv P fn) inst` by
-    (irule (cj 8 ptrDisciplineTheory.fn_ptr_ok_non_setfmp) >> simp[]) >>
-  qpat_x_assum `fn_ptr_ok _ _` kall_tac >>
-  fs[ptr_use_ok_def] >>
+  `ptr_use_static_o2_ok P (fn_pv P fn) inst` by
+    (irule (cj 7 fn_concretize_ptr_ok_non_setfmp) >> simp[]) >>
+  qpat_x_assum `fn_concretize_ptr_ok _ _` kall_tac >>
+  fs[ptr_use_static_o2_ok_def, ptr_addr_only_def] >>
   qpat_x_assum `!v. _ ==> _` (qspec_then `v` mp_tac) >>
   simp[is_pointer_preserving_op_def, mem_write_ops_def, mem_read_ops_def,
        Excl "FILTER"] >> strip_tac >>
   gvs[AllCaseEqs()] >>
   fs[MEM] >> gvs[] >>
-  rpt strip_tac >> gvs[]
+  rpt strip_tac >> gvs[] >>
+  rpt (BasicProvers.FULL_CASE_TAC >> gvs[])
 QED
 
 Theorem ptr_call_operand_transport:
-  fn_ptr_ok P fn /\ opaque_use_ok fn /\ MEM inst (fn_insts fn) /\
+  fn_concretize_ptr_ok P fn /\ opaque_use_ok fn /\ MEM inst (fn_insts fn) /\
   taint_ok fn tn inst s /\
   ((inst.inst_opcode = CALL /\ pre = [gas; addr; value]) \/
    (inst.inst_opcode = STATICCALL /\ pre = [gas; addr])) /\
@@ -326,7 +329,7 @@ Proof
         (eval_operand op a.po_state) (eval_operand op at.po_state)) /\
     eval_operands (pre ++ [as_op;rs_op]) a.po_state =
     eval_operands (pre ++ [as_op;rs_op]) at.po_state` by
-    (irule ptr_call_operand_transport >> simp[] >> metis_tac[]) >>
+    (imp_res_tac fn_ptr_ok_concretize_ptr_ok >> irule ptr_call_operand_transport >> simp[] >> metis_tac[]) >>
   `?sa sr. eval_operand ao_op a.po_state = SOME sa /\
       eval_operand ro_op a.po_state = SOME sr /\
       ptr_lookup_transport births positions (op_prov TG ao_op) {} (SOME sa) (SOME ao) /\

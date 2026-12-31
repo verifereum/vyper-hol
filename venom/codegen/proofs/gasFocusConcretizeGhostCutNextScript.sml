@@ -1,5 +1,8 @@
 Theory gasFocusConcretizeGhostCutNext
-Ancestors concretizePtrDallocaScalarReads[qualified]
+Ancestors
+  ptrStaticDiscipline
+  concretizePtrRow
+  concretizePtrDallocaScalarReads[qualified]
   concretizePtrDallocaRuntimeHistory concretizePtrDallocaEndpointDemands
   concretizePtrDallocaGhostInterface concretizePtrStructuralTranscript
   concretizePtrPairedPrefix concretizePtrRequestHistory
@@ -11,7 +14,7 @@ Ancestors concretizePtrDallocaScalarReads[qualified]
 
 (* Scalar reads cannot use a runtime pointer for their address/key. *)
 Theorem cut_scalar_read_clean[local]:
-  fn_ptr_ok P fn /\ opaque_use_ok fn /\ MEM inst (fn_insts fn) /\
+  fn_concretize_ptr_ok P fn /\ opaque_use_ok fn /\ MEM inst (fn_insts fn) /\
   taint_ok fn tn inst s /\ FDOM G SUBSET fn_pv P fn /\
   MEM inst.inst_opcode [ILOAD;SLOAD;TLOAD] /\ inst.inst_operands = [op] ==>
   ptr_nonopaque_operand fn op /\ op_prov G op = NONE /\ op_taint tn op = {}
@@ -21,8 +24,8 @@ Proof
     (irule ptr_nonopaque_instruction_operands >> fs[MEM]) >>
   `!v. MEM (Var v) inst.inst_operands ==> v NOTIN fn_pv P fn` by
     (`inst.inst_opcode <> SETFMP` by fs[MEM] >>
-     drule_all fn_ptr_ok_non_setfmp >> fs[MEM] >>
-     simp[ptr_use_ok_def, is_pointer_preserving_op_def,
+     drule_all fn_concretize_ptr_ok_non_setfmp >> fs[MEM] >>
+     simp[ptr_use_static_o2_ok_def, ptr_addr_only_def, is_pointer_preserving_op_def,
           mem_write_ops_def, mem_read_ops_def] >> metis_tac[]) >>
   conj_tac
   >- gvs[EVERY_MEM, MEM] >>
@@ -34,7 +37,7 @@ Proof
 QED
 
 Theorem cut_unary_mask_demands[local]:
-  fn_ptr_ok P fn /\ opaque_use_ok fn /\ MEM inst (fn_insts fn) /\
+  fn_concretize_ptr_ok P fn /\ opaque_use_ok fn /\ MEM inst (fn_insts fn) /\
   taint_ok fn tn inst s /\ FDOM G SUBSET fn_pv P fn /\
   ptr_ledger_erases dyn births TG G /\ ptr_mixed_vars births positions TG tn fn ft s t /\
   s.vs_labels = t.vs_labels /\ access_ok lo G fn inst s /\ ~in_revert_forward fn s /\
@@ -76,7 +79,7 @@ Theorem focus_cut_ghost_runtime_next_with_positions:
   ~is_terminator a.po_inst.inst_opcode /\ a.po_inst.inst_opcode <> INVOKE /\
   at.po_inst = concretize_inst_with_positions lp a.po_inst /\
   (a.po_inst.inst_opcode = ALLOCA ==> at.po_inst.inst_opcode <> NOP) /\
-  fn_ptr_ok P a.po_fn /\ opaque_use_ok a.po_fn /\ MEM a.po_inst (fn_insts a.po_fn) /\
+  fn_concretize_ptr_ok P a.po_fn /\ opaque_use_ok a.po_fn /\ MEM a.po_inst (fn_insts a.po_fn) /\
   inst_wf a.po_inst /\ FDOM a.po_prov SUBSET fn_pv P a.po_fn /\
   (!v tag. FLOOKUP TG v = SOME tag ==> v IN fn_pv P a.po_fn) /\
   taint_ok a.po_fn a.po_taint a.po_inst a.po_state /\
@@ -135,7 +138,7 @@ Proof
      goal_assum (drule_at (Pat `ptr_mixed_vars _ _ _ _ _ _ _ _`)) >>
      goal_assum (drule_at (Pat `ptr_ledger_erases _ _ _ _`)) >>
      goal_assum (drule_at (Pat `access_ok _ _ _ _ _`)) >>
-     goal_assum (drule_at (Pat `fn_ptr_ok _ _`)) >> simp[]) >>
+     goal_assum (drule_at (Pat `fn_concretize_ptr_ok _ _`)) >> simp[]) >>
   drule_all ptr_dalloca_runtime_demands >> strip_tac >>
   `((a.po_inst.inst_opcode = ADD \/ a.po_inst.inst_opcode = SUB) ==>
       ?x y. a.po_inst.inst_operands = [x;y]) /\
@@ -200,5 +203,6 @@ Theorem focus_cut_ghost_runtime_next:
 Proof
   strip_tac >>
   `a.po_inst.inst_opcode = ALLOCA ==> at.po_inst.inst_opcode <> NOP` by simp[] >>
+  imp_res_tac fn_ptr_ok_concretize_ptr_ok >>
   drule_all focus_cut_ghost_runtime_next_with_positions >> simp[]
 QED

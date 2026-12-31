@@ -1,5 +1,7 @@
 Theory gasFocusConcretizeCutAffine
 Ancestors
+  ptrStaticDiscipline
+  concretizePtrRow
   o2UnitShapeDefs[qualified]
   o2PassContract[qualified]
   concretizeAnalysisMetadataSchedule[qualified]
@@ -20,7 +22,7 @@ Ancestors
 (* The mixed relation also tracks return-PC variables. The affine output is
    not one of those variables, and a scalar operand has zero displacement. *)
 Theorem cut_affine_provenance[local]:
-  fn_ptr_ok P f /\ ptr_static_support P f TG /\
+  fn_concretize_ptr_ok P f /\ ptr_static_support P f TG /\
   MEM i (fn_insts f) /\ i.inst_operands = [x;y] /\
   MEM i.inst_opcode [ADD; SUB] ==>
   (i.inst_opcode = ADD ==> op_prov TG x = NONE \/ op_prov TG y = NONE) /\
@@ -29,7 +31,7 @@ Proof
   strip_tac >>
   `~(?u v. x = Var u /\ y = Var v /\ u IN fn_pv P f /\ v IN fn_pv P f) /\
     (i.inst_opcode = SUB ==> !v. y = Var v ==> v NOTIN fn_pv P f)` by
-    (fs[fn_ptr_ok_def, affine_pointer_ops_def, fn_insts_MEM, fn_pv_def, MEM] >>
+    (fs[fn_concretize_ptr_ok_def, fn_static_o2_ptr_ok_def, affine_pointer_ops_def, fn_insts_MEM, fn_pv_def, MEM] >>
      metis_tac[]) >>
   Cases_on `x` >> Cases_on `y` >> simp[op_prov_def] >>
   Cases_on `FLOOKUP TG s` >> gvs[ptr_static_support_def] >>
@@ -44,7 +46,7 @@ Theorem ptr_focus_affine_step:
   concretize_view_mems_kept view C' /\
   o1_ctx_shape_at ShapeO2 C /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\
-  (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
+  (?P. EVERY (fn_concretize_ptr_ok P) C.ctx_functions) /\
   taint_ok a.po_fn a.po_taint a.po_inst a.po_state /\
   at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
   MEM a.po_inst.inst_opcode [ADD; SUB] /\ ptr_chrono_step C' at zt ==>
@@ -104,7 +106,7 @@ Resume ptr_focus_affine_step[operands]:
   `ptr_nonopaque_operand a.po_fn x /\ ptr_nonopaque_operand a.po_fn y` by
     (qpat_x_assum `EVERY (ptr_nonopaque_operand _) _` mp_tac >>
      asm_rewrite_tac[EVERY_DEF]) >>
-  `fn_ptr_ok P a.po_fn` by fs[EVERY_MEM] >>
+  `fn_concretize_ptr_ok P a.po_fn` by fs[EVERY_MEM] >>
   drule_all cut_affine_provenance >> simp[] >> strip_tac >>
   fs[taint_ok_def, MEM] >>
   qpat_x_assum `!op. _ /\ op_taint _ op <> {} ==> _`

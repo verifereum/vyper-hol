@@ -1,5 +1,8 @@
 Theory gasFocusConcretizeCutAssertion
 Ancestors
+  ptrStaticDiscipline
+  o1SafeUptoOf
+  concretizePtrRow
   o2UnitShapeDefs[qualified]
   o2PassContract[qualified]
   concretizeAnalysisMetadataSchedule[qualified] concretizePtrAssertionProducer[qualified]
@@ -17,7 +20,7 @@ Ancestors
   finite_map list pred_set
 
 Theorem focus_assertion_operand_discipline[local]:
-  fn_ptr_ok P fn /\ opaque_use_ok fn /\ MEM inst (fn_insts fn) /\
+  fn_concretize_ptr_ok P fn /\ opaque_use_ok fn /\ MEM inst (fn_insts fn) /\
   taint_ok fn tn inst s /\ ptr_static_support P fn TG /\
   MEM inst.inst_opcode [ASSERT; ASSERT_UNREACHABLE] ==>
   EVERY (\op. ptr_nonopaque_operand fn op /\ op_prov TG op = NONE /\
@@ -27,11 +30,11 @@ Proof
   `EVERY (ptr_nonopaque_operand fn) inst.inst_operands` by
     (irule ptr_nonopaque_instruction_operands >> simp[] >> fs[MEM]) >>
   `!v. MEM (Var v) inst.inst_operands ==> v NOTIN fn_pv P fn` by
-    (qpat_x_assum `fn_ptr_ok P fn` mp_tac >>
-     simp[fn_ptr_ok_def] >> strip_tac >>
+    (qpat_x_assum `fn_concretize_ptr_ok P fn` mp_tac >>
+     simp[fn_concretize_ptr_ok_def, fn_static_o2_ptr_ok_def] >> strip_tac >>
      qpat_x_assum `!inst. MEM inst (fn_insts fn) ==> _`
        (qspec_then `inst` mp_tac) >> fs[MEM] >>
-     simp[ptr_use_ok_def, is_pointer_preserving_op_def,
+     simp[ptr_use_static_o2_ok_def, ptr_addr_only_def, is_pointer_preserving_op_def,
           mem_write_ops_def, mem_read_ops_def] >> metis_tac[]) >>
   simp[EVERY_MEM] >> gen_tac >> strip_tac >>
   `ptr_nonopaque_operand fn op` by fs[EVERY_MEM] >> simp[] >> conj_tac
@@ -48,7 +51,7 @@ Theorem ptr_focus_assertion_step:
     view C C' /\
   concretize_view_mems_kept view C' /\
   o1_ctx_shape_at ShapeO2 C /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
-  ptr_discipline_upto F lo n C vs /\ gas_cut n vs at.po_state /\
+  ptr_discipline_upto_of F fn_concretize_ptr_ok lo n C vs /\ gas_cut n vs at.po_state /\
   frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
   ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
@@ -89,11 +92,11 @@ Proof
    a.po_inst.inst_opcode <> INVOKE /\ ~is_terminator a.po_inst.inst_opcode` by
     (fs[MEM] >> simp[is_terminator_def]) >>
   `at.po_inst = a.po_inst` by gvs[concretize_positions_unchanged] >>
-  `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
-    (fs[ptr_discipline_upto_def, EVERY_MEM] >> metis_tac[]) >>
+  `?P. EVERY (fn_concretize_ptr_ok P) C.ctx_functions` by
+    (fs[ptr_discipline_upto_of_def, EVERY_MEM] >> metis_tac[]) >>
   `ptr_static_support P a.po_fn TG` by
     (drule_all ptr_focus_source_tagged_support >> simp[]) >>
-  `fn_ptr_ok P a.po_fn` by fs[EVERY_MEM] >>
+  `fn_concretize_ptr_ok P a.po_fn` by fs[EVERY_MEM] >>
   drule_all focus_assertion_operand_discipline >> strip_tac >>
   `eval_operands a.po_inst.inst_operands a.po_state =
    eval_operands a.po_inst.inst_operands at.po_state` by

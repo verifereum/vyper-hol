@@ -1,5 +1,7 @@
 Theory gasFocusConcretizeCutBufferCopy
 Ancestors
+  ptrStaticDiscipline
+  concretizePtrRow
   o2UnitShapeDefs[qualified]
   o2PassContract[qualified]
   concretizeAnalysisMetadataSchedule[qualified] concretizePtrBufferCopyFamily[qualified]
@@ -201,7 +203,7 @@ Proof
 QED
 
 Theorem focus_buffer_copy_operand_discipline[local]:
-  fn_ptr_ok P fn /\ opaque_use_ok fn /\ MEM inst (fn_insts fn) /\
+  fn_concretize_ptr_ok P fn /\ opaque_use_ok fn /\ MEM inst (fn_insts fn) /\
   taint_ok fn tn inst s /\ ptr_static_support P fn TG /\
   MEM inst.inst_opcode [CALLDATACOPY; CODECOPY; DLOADBYTES; RETURNDATACOPY] /\
   inst.inst_operands = [dop;sop;nop] ==>
@@ -213,10 +215,10 @@ Proof
   `EVERY (ptr_nonopaque_operand fn) inst.inst_operands` by
     (irule ptr_nonopaque_instruction_operands >> simp[] >> fs[MEM]) >>
   `!v. (sop = Var v \/ nop = Var v) ==> v NOTIN fn_pv P fn` by
-    (qpat_x_assum `fn_ptr_ok P fn` mp_tac >>
-     simp[fn_ptr_ok_def] >> strip_tac >>
+    (qpat_x_assum `fn_concretize_ptr_ok P fn` mp_tac >>
+     simp[fn_concretize_ptr_ok_def, fn_static_o2_ptr_ok_def] >> strip_tac >>
      qpat_x_assum `!i. MEM i (fn_insts fn) ==> _` (qspec_then `inst` mp_tac) >>
-     fs[MEM] >> simp[ptr_use_ok_def, is_pointer_preserving_op_def,
+     fs[MEM] >> simp[ptr_use_static_o2_ok_def, ptr_addr_only_def, is_pointer_preserving_op_def,
                     mem_write_ops_def, mem_read_ops_def] >>
      rpt strip_tac >> gvs[] >>
      qpat_x_assum `!v'. _` (qspec_then `v` mp_tac) >>
@@ -236,7 +238,7 @@ Theorem ptr_focus_buffer_copy_step:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc) view C C' /\
   concretize_view_mems_kept view C' /\
   o1_ctx_shape_at ShapeO2 C /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\ callee_first names C.ctx_functions /\
+  EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\ callee_first names C.ctx_functions /\
   frame_reachable F vs C a.po_stack a.po_params a.po_prov a.po_taint
     a.po_fn a.po_inst a.po_state /\
   ptr_ledger_erases (dyn_floor C vs) births TG a.po_prov /\
@@ -267,7 +269,7 @@ Proof
      simp[Once frame_reachable_cases] >> metis_tac[]) >>
   `MEM a.po_inst (fn_insts a.po_fn)` by
     (fs[active_inst_def, fn_insts_MEM] >> metis_tac[lookup_block_MEM, MEM_EL]) >>
-  `inst_wf a.po_inst /\ fn_ptr_ok P a.po_fn /\ opaque_use_ok a.po_fn /\
+  `inst_wf a.po_inst /\ fn_concretize_ptr_ok P a.po_fn /\ opaque_use_ok a.po_fn /\
    EVERY bb_well_formed a.po_fn.fn_blocks /\ ALL_DISTINCT (fn_labels a.po_fn)` by
     (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, wf_function_def, o2UnitShapeDefsTheory.fn_shape_ok_at_def, EVERY_MEM] >>
      metis_tac[]) >>

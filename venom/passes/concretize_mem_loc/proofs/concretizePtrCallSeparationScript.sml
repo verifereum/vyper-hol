@@ -1,5 +1,6 @@
 Theory concretizePtrCallSeparation
 Ancestors
+  concretizePtrRow
   o2ConcretizeSharedPilotScratch
   o2PassContract[qualified]
   concretizeAnalysisMetadataSchedule[qualified]
@@ -24,7 +25,7 @@ Theorem ptr_output_suspended_descendant_separation_static:
   addr = ((EL n stk).cf_state.vs_current_bb,(EL n stk).cf_state.vs_inst_idx) /\
   view C' fn observed /\
   ctx_fn_names observed.cu_context = ctx_fn_names C /\
-  fn.fn_eom = NONE /\ fn_ptr_ok P fn /\
+  fn.fn_eom = NONE /\ fn_concretize_ptr_ok P fn /\
   wf_function fn /\ ptr_history_cfg_ok fn (cfg_analyze fn) /\
   concretize_function_fuel_in_context (concretize_memloc_fuel fn)
     observed.cu_context reserved fn = SOME fn' /\
@@ -123,5 +124,6 @@ Proof
   pure_rewrite_tac[concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept] >>
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
   mp_tac o1_ctx_shape_implies_o2 >>
+  mp_tac fn_ptr_ok_concretize_ptr_ok >>
   tautLib.TAUT_TAC
 QED

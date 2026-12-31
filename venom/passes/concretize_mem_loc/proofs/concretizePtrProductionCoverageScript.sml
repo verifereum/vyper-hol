@@ -1,12 +1,15 @@
 Theory concretizePtrProductionCoverage
-Ancestors venomWfProps concretizeAnalysisOriginCoverage concretizeAnalysisOriginFlow
+Ancestors
+  ptrStaticDiscipline
+  concretizePtrRow
+  venomWfProps concretizeAnalysisOriginCoverage concretizeAnalysisOriginFlow
   concretizeAnalysisBaseModel concretizeAnalysisAffine concretizeAnalysisRoots
   concretizePtrClosure concretizePtrBPOrigins pointerClosure pointerConfinedDefs
   ptrDiscipline venomWf venomInst basePtrDefs list pred_set removeUnusedSsaProofs
   fmpRestoreEraseProps fmpRestoreCheck
 
 Theorem ptr_flow_step_descriptor[local]:
-  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\ inst_wf inst /\
+  fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\ inst_wf inst /\
   is_pointer_preserving_op inst.inst_opcode /\
   MEM (Var u) inst.inst_operands /\ u IN fn_pv P fn /\
   MEM out inst.inst_outputs ==>
@@ -21,18 +24,11 @@ Proof
      Cases_on `inst.inst_outputs` >> gvs[] >> Cases_on `t` >> gvs[]) >>
   gvs[inst_wf_def]
   >- (Cases_on `inst.inst_operands` >> gvs[] >> Cases_on `t` >> gvs[] >>
-      `!l. ~MEM (Label l) inst.inst_operands` by
-        (fs[fn_ptr_ok_def] >>
-         qpat_x_assum `!i. MEM i (fn_insts fn) ==> _`
-           (qspec_then `inst` mp_tac) >> simp[] >> metis_tac[]) >>
       Cases_on `h` >> gvs[bp_descriptor_def])
   >- (Cases_on `inst.inst_operands` >> gvs[] >> Cases_on `t` >> gvs[] >>
-      `!l. ~MEM (Label l) inst.inst_operands` by
-        (fs[fn_ptr_ok_def] >>
-         qpat_x_assum `!i. MEM i (fn_insts fn) ==> _`
-           (qspec_then `inst` mp_tac) >> simp[] >> metis_tac[]) >>
       Cases_on `h` >> gvs[bp_descriptor_def] >>
-      gvs[fn_ptr_ok_def, affine_pointer_ops_def, fn_pv_def,
+      gvs[fn_concretize_ptr_ok_def, fn_static_o2_ptr_ok_def,
+          affine_pointer_ops_def, fn_pv_def,
           fn_insts_def, fn_insts_blocks_flat, MEM_FLAT, MEM_MAP] >> metis_tac[])
   >- (Cases_on `inst.inst_operands` >> gvs[bp_descriptor_def])
   >> simp[bp_descriptor_def] >>
@@ -44,7 +40,7 @@ Proof
 QED
 
 Theorem ptr_bp_derived_flow:
-  fn_ptr_ok P fn /\ pre_fmp_syntax_ok fn /\ EVERY inst_wf (fn_insts fn) /\
+  fn_concretize_ptr_ok P fn /\ pre_fmp_syntax_ok fn /\ EVERY inst_wf (fn_insts fn) /\
   v IN pointer_derived_vars fn (ptr_bp_alloc_roots fn aid) ==>
   bp_flow fn aid v
 Proof
@@ -74,7 +70,7 @@ Proof
 QED
 
 Theorem ptr_bp_production_coverage:
-  fn_ptr_ok P fn /\ pre_fmp_syntax_ok fn /\ ssa_form fn /\ EVERY inst_wf (fn_insts fn) /\
+  fn_concretize_ptr_ok P fn /\ pre_fmp_syntax_ok fn /\ ssa_form fn /\ EVERY inst_wf (fn_insts fn) /\
   (!i. MEM i (fn_insts fn) ==> MEM i (bp_scan_insts fn cfg.cfg_dfs_pre)) /\
   v IN pointer_derived_vars fn (ptr_bp_alloc_roots fn aid) ==>
   ?off. MEM (Ptr (Allocation aid) off)

@@ -15,6 +15,7 @@ Ancestors
   arithmetic concretizePtrPairedFields finite_map words memLocDefs
   concretizePtrHistoricalPlacement concretizePtrPlacementBounds
   concretizePtrStagePlacements concretizePtrComparisonTransport
+  concretizePtrRow
 
 Theorem ptr_paired_mcopy_endpoint_inputs_memory_static:
   ptr_paired_memory_prefix R lp positions lo vs C C'
@@ -132,7 +133,7 @@ Resume ptr_paired_mcopy_endpoint_inputs_memory_static[purity]:
      <|iao_ofst := dop; iao_size := SOME nop; iao_max_size := SOME nop|>` by
     simp[mem_write_ops_def] >>
   `op_prov TG nop = NONE` by
-    (drule ptr_write_max_size_no_provenance >> simp[] >>
+    (imp_res_tac fn_ptr_ok_concretize_ptr_ok >> drule ptr_write_max_size_no_provenance >> simp[] >>
      disch_then drule >> simp[]) >>
   suspend "evaluations"
 QED

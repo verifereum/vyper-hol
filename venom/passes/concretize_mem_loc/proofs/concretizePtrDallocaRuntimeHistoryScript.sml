@@ -1,5 +1,6 @@
 Theory concretizePtrDallocaRuntimeHistory
 Ancestors
+  concretizePtrRow
   o2ConcretizeSharedPilotScratch
   o2PassContract[qualified]
   concretizePtrDallocaHistoricalRead concretizePtrDallocaHistoricalPersistent
@@ -102,7 +103,7 @@ Proof
     `s` |-> `(EL n0 h).po_state`, `t` |-> `(EL q ht).po_state`,
     `inst` |-> `(EL n0 h).po_inst`]
     (INST_TYPE [alpha |-> ``:num``] ptr_dalloca_runtime_mask_demands)) >>
-  (impl_tac >- (fs[MEM] >> metis_tac[])) >> simp[]
+  (impl_tac >- (fs[MEM] >> metis_tac[fn_ptr_ok_concretize_ptr_ok])) >> simp[]
 QED
 
 (* The two raw executions below are obtained from the actual adjacent
@@ -116,7 +117,7 @@ Theorem ptr_dalloca_runtime_chrono_next:
       (?pos. at.po_inst.inst_operands = [Lit pos]) /\
       at.po_inst.inst_outputs = a.po_inst.inst_outputs) \/
    (a.po_inst.inst_opcode <> ALLOCA /\ at.po_inst = a.po_inst)) /\
-  fn_ptr_ok P a.po_fn /\ MEM a.po_inst (fn_insts a.po_fn) /\
+  fn_concretize_ptr_ok P a.po_fn /\ MEM a.po_inst (fn_insts a.po_fn) /\
   FDOM a.po_prov SUBSET fn_pv P a.po_fn /\
   ((a.po_inst.inst_opcode = ADD \/ a.po_inst.inst_opcode = SUB) ==>
      ?x y. a.po_inst.inst_operands = [x;y]) /\
@@ -356,6 +357,7 @@ Proof
   drule o1_ctx_shape_instructions_wf >> strip_tac >>
   `frame_reachable F vs C a.po_stack a.po_params a.po_prov a.po_taint
      a.po_fn a.po_inst a.po_state` by fs[ptr_observation_reachable_def] >>
+  imp_res_tac (MATCH_MP listTheory.EVERY_MONOTONIC (Q.GEN `fn` fn_ptr_ok_concretize_ptr_ok)) >>
   mp_tac (Q.INST [`P` |-> `P0`, `fn` |-> `a.po_fn`,
     `G` |-> `a.po_prov`, `PG` |-> `a.po_params`, `tn` |-> `a.po_taint`,
     `s` |-> `a.po_state`, `inst` |-> `a.po_inst`, `stk` |-> `a.po_stack`,
@@ -437,6 +439,7 @@ Proof
   `ptr_chrono_step C' t (EL (SUC q) ht)` by
     (drule ptr_structural_trace_target >> strip_tac >>
      metis_tac[ptr_chrono_history_adjacent]) >>
+  imp_res_tac fn_ptr_ok_concretize_ptr_ok >>
   mp_tac (Q.INST [
     `C` |-> `C`, `Ct` |-> `C'`, `token` |-> `token`,
     `a` |-> `a`, `b` |-> `EL (SUC n0) h`,

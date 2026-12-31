@@ -7,6 +7,7 @@ Ancestors
   frameOriginHistory frameOriginReachable frameAllocationOwnership frameJointTransition
   concretizeAnalysisScanCoverage ptrDiscipline concretizeAnalysisLivenessTransfer
   concretizeAnalysisWriteSafety frameHistoryCfg
+  concretizePtrRow
 
 (* The only conversion from analysis facts to the executable allocator input. *)
 Theorem context_liveset_intersection:
@@ -73,8 +74,8 @@ Proof
     (bp_analyze_fuel (concretize_memloc_fuel fn) (cfg_analyze fn) fn) u` by
     (irule origin_frame_current_production_coverage >>
      fs[layout_cut_safe_def, ptr_discipline_upto_def] >>
-     `EVERY (fn_ptr_ok P) ctx.ctx_functions` by
-       (fs[EVERY_MEM] >> metis_tac[]) >>
+     `EVERY (fn_concretize_ptr_ok P) ctx.ctx_functions` by
+       (fs[EVERY_MEM] >> metis_tac[fn_ptr_ok_concretize_ptr_ok]) >>
      goal_assum (drule_at Any) >> metis_tac[]) >>
   `MEM (Var u) inst.inst_operands` by metis_tac[write_ops_operand] >>
   simp[ml_used_gen_def, ml_operand_gen_def] >>

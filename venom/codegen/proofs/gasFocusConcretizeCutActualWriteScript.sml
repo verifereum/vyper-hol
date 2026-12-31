@@ -1,5 +1,8 @@
 Theory gasFocusConcretizeCutActualWrite
 Ancestors
+  o2ConcretizeSharedPilotScratch
+  o1SafeUptoOf
+  concretizePtrRow
   o2UnitShapeDefs[qualified]
   o2PassContract[qualified]
   concretizeAnalysisMetadataSchedule[qualified]
@@ -26,7 +29,7 @@ Ancestors
 Theorem ptr_paired_historical_event_upto[local]:
   ptr_paired_prefix R lp positions lo vs C C'
     h endpoint ht at done tokens registry births PT TG saved entries H calls ws /\
-  o1_ctx_shape_at ShapeO2 C /\ ptr_discipline_upto F lo n C vs /\ gas_cut n vs at.po_state /\
+  o1_ctx_shape_at ShapeO2 C /\ ptr_discipline_upto_of F fn_concretize_ptr_ok lo n C vs /\ gas_cut n vs at.po_state /\
   q < LENGTH done ==>
   ?tsj rj bj PTj TGj sj ej next.
     EL (EL q done) H = (tsj,rj,bj,PTj,TGj,sj,ej) /\
@@ -115,7 +118,7 @@ Theorem ptr_paired_actual_write_classification_upto[local]:
   concretize_view_mems_kept view C' /\
   o1_ctx_shape_at ShapeO2 C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
   code_layout_valid vs /\ EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  ptr_discipline_upto F lo n C vs /\ gas_cut n vs at.po_state /\
+  ptr_discipline_upto_of F fn_concretize_ptr_ok lo n C vs /\ gas_cut n vs at.po_state /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   q < LENGTH done /\
   ~in_revert_forward (EL (EL q done) h).po_fn (EL (EL q done) h).po_state /\
@@ -158,7 +161,7 @@ Proof
              decodeAbortDefsTheory.operand_only_opcode_def]) >>
      qpat_x_assum `ptr_observation_reachable _ _ _`
        (strip_assume_tac o REWRITE_RULE [ptr_observation_reachable_def]) >>
-     drule_all ptr_discipline_upto_nonwindow >> simp[]) >>
+     drule_all o2ConcretizeSharedPilotScratchTheory.ptr_discipline_upto_nonwindow_weak >> simp[]) >>
   `EL q done < LENGTH h` by decide_tac >>
   drule ptr_structural_transcript_ownership >>
   disch_then (qspec_then `EL q done` mp_tac) >>
@@ -169,18 +172,18 @@ Proof
      fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, EVERY_MEM] >>
      first_x_assum drule >> simp[]) >>
   drule_all ptr_source_ownership_erases_upto >> strip_tac >>
-  drule ptr_discipline_upto_fn_ptr_ok >> strip_tac >>
+  drule o2ConcretizeSharedPilotScratchTheory.ptr_discipline_upto_fn_ptr_ok_weak >> strip_tac >>
   fs[ptr_observation_reachable_def] >>
   drule_all ptr_frame_current_static >> strip_tac >>
   drule ptr_frame_operand_instructions >> strip_tac >>
   qmatch_asmsub_abbrev_tac `ptr_mixed_vars bj positions TGj aa.po_taint
     aa.po_fn (EL q ht).po_fn aa.po_state (EL q ht).po_state` >>
-  `fn_ptr_ok P aa.po_fn /\ opaque_use_ok aa.po_fn /\ o2_label_positions_ok aa.po_inst` by
+  `fn_concretize_ptr_ok P aa.po_fn /\ opaque_use_ok aa.po_fn /\ o2_label_positions_ok aa.po_inst` by
     (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, o2UnitShapeDefsTheory.fn_shape_ok_at_def, EVERY_MEM,
         o2UnitShapeDefsTheory.inst_shape_ok_at_def] >> metis_tac[]) >>
   `aa.po_inst.inst_opcode <> DRET` by
     (Cases_on `aa.po_inst.inst_opcode = SETFMP` >> simp[] >>
-     irule (cj 2 ptrDisciplineTheory.fn_ptr_ok_non_setfmp) >> simp[] >>
+     irule (cj 2 fn_concretize_ptr_ok_non_setfmp) >> simp[] >>
      goal_assum (drule_at Any) >> simp[]) >>
   `aa.po_state.vs_labels = (EL q ht).po_state.vs_labels` by
     (drule ptr_history_content_labels >> simp[]) >>
@@ -234,7 +237,7 @@ Theorem ptr_paired_actual_write_origin_upto:
   concretize_view_mems_kept view C' /\
   o1_ctx_shape_at ShapeO2 C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
   code_layout_valid vs /\ EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  ptr_discipline_upto F lo n C vs /\ gas_cut n vs at.po_state /\
+  ptr_discipline_upto_of F fn_concretize_ptr_ok lo n C vs /\ gas_cut n vs at.po_state /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   q < LENGTH done /\
   ~in_revert_forward (EL (EL q done) h).po_fn (EL (EL q done) h).po_state /\
@@ -267,7 +270,7 @@ Theorem ptr_paired_identity_write_reflection_upto[local]:
   concretize_view_mems_kept view C' /\
   o1_ctx_shape_at ShapeO2 C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
   code_layout_valid vs /\ EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  fixed_region_reserved lo C /\ ptr_discipline_upto F lo n C vs /\ gas_cut n vs at.po_state /\
+  fixed_region_reserved lo C /\ ptr_discipline_upto_of F fn_concretize_ptr_ok lo n C vs /\ gas_cut n vs at.po_state /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   max_live_eom C' = SOME eom /\ (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) /\
   (x < lo \/ dyn_floor C vs <= x) /\ q < LENGTH done /\
@@ -308,7 +311,7 @@ Theorem ptr_paired_fixed_actual_write_reflection_upto:
   concretize_view_mems_kept view C' /\
   o1_ctx_shape_at ShapeO2 C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
   code_layout_valid vs /\ EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  fixed_region_reserved lo C /\ ptr_discipline_upto F lo n C vs /\ gas_cut n vs at.po_state /\
+  fixed_region_reserved lo C /\ ptr_discipline_upto_of F fn_concretize_ptr_ok lo n C vs /\ gas_cut n vs at.po_state /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   max_live_eom C' = SOME eom /\ (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) /\
   (x < lo \/ dyn_floor C vs <= x) /\ q < LENGTH done /\
@@ -326,7 +329,7 @@ Proof
 QED
 
 Theorem ptr_cut_owner_allocas_from:
-  ptr_observation_reachable vs C obs /\ ptr_discipline_upto F lo n C vs /\
+  ptr_observation_reachable vs C obs /\ ptr_discipline_upto_of F fn_concretize_ptr_ok lo n C vs /\
   gas_cut n vs obs.po_state /\ d <= LENGTH obs.po_stack ==>
   allocas_from lo (ptr_owner_view d obs).cf_state
 Proof
@@ -341,7 +344,7 @@ QED
 (* With no DALLOCA it is enough to bound the active frontier: saved
    allocations lie below it, so the cut need not be queried at saved states. *)
 Theorem ptr_cut_owner_below_floor:
-  ptr_observation_reachable vs C obs /\ ptr_discipline_upto F lo n C vs /\
+  ptr_observation_reachable vs C obs /\ ptr_discipline_upto_of F fn_concretize_ptr_ok lo n C vs /\
   gas_cut n vs obs.po_state /\ alloca_frontier_upto n C vs /\
   vs.vs_allocas = FEMPTY /\ d <= LENGTH obs.po_stack /\
   FLOOKUP (ptr_owner_view d obs).cf_state.vs_allocas aid = SOME (b,sz) ==>
@@ -353,7 +356,7 @@ Proof
       Cases_on `d = LENGTH obs.po_stack`
       >- (`allocas_below_fmp obs.po_state` by metis_tac[frame_reachable_allocas_upto] >>
           fs[ptr_owner_view_def, allocas_below_fmp_def] >> metis_tac[]) >>
-      drule_all frame_reachable_saved_below_fmp_upto >> strip_tac >>
+      drule_all o2ConcretizeSharedPilotScratchTheory.frame_reachable_saved_below_fmp_upto_weak >> strip_tac >>
       qabbrev_tac `j = LENGTH obs.po_stack - d - 1` >>
       `j < LENGTH obs.po_stack` by (simp[Abbr `j`] >> decide_tac) >>
       `allocas_below_fmp (EL j obs.po_stack).cf_state /\
@@ -385,7 +388,7 @@ Theorem ptr_cut_paired_write_ledger_identity:
   ptr_paired_prefix R lp positions lo vs C C'
     h endpoint ht at done tokens registry births PT TG saved entries H calls ws /\
   o1_initial_state_ok vs /\ alloca_frontier_upto n C vs /\
-  ptr_discipline_upto F lo n C vs /\ gas_cut n vs at.po_state /\
+  ptr_discipline_upto_of F fn_concretize_ptr_ok lo n C vs /\ gas_cut n vs at.po_state /\
   q < LENGTH done /\ ~is_terminator (EL (EL q done) h).po_inst.inst_opcode /\
   (EL (EL q done) h).po_inst.inst_opcode <> INVOKE /\
   (x < lo \/ dyn_floor C vs <= x) /\
@@ -448,7 +451,7 @@ Theorem focus_cut_paired_actual_write_identity:
   o1_ctx_shape_at ShapeO2 C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
   code_layout_valid vs /\ EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   alloca_frontier_upto n C vs /\ fixed_region_reserved lo C /\
-  ptr_discipline_upto F lo n C vs /\ gas_cut n vs at.po_state /\
+  ptr_discipline_upto_of F fn_concretize_ptr_ok lo n C vs /\ gas_cut n vs at.po_state /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   max_live_eom C' = SOME eom /\ (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) /\
   q < LENGTH done /\

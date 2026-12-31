@@ -6,6 +6,7 @@ Ancestors
   ptrDiscipline decodeStopReach venomExecSemantics venomState venomMemProps
   ptrDisciplineEmptyTaint contextCodegenRel removeUnusedSsaProofs
   venomInst venomWf finite_map list
+  o1SafeUptoOf concretizePtrRow
 
 Definition cache_has_site_def:
   cache_has_site s site <=> ?aid. FLOOKUP s.vs_allocas aid = SOME site
@@ -242,6 +243,9 @@ Theorem frame_reachable_caches_below_upto:
     b + sz <= w2n s.vs_initial_fmp
 Proof
   strip_tac >>
+  imp_res_tac ptr_discipline_upto_implies_of >>
+  imp_res_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ptr_discipline_upto_of_mono)
+    (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)) >>
   drule_all_then strip_assume_tac frame_reachable_allocas_upto >>
   drule_all frame_reachable_saved_below_fmp_upto >> strip_tac >>
   drule ptrDisciplineEmptyTaintTheory.frame_reachable_initial_fmp >> strip_tac >>

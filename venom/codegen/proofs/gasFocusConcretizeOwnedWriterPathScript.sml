@@ -1,5 +1,8 @@
 Theory gasFocusConcretizeOwnedWriterPath
 Ancestors
+  o2ConcretizeSharedPilotScratch
+  o1SafeUptoOf
+  concretizePtrRow
   o2PassContract[qualified]
   concretizeAnalysisMetadataSchedule[qualified]
   concretizePtrStagePlacements concretizePtrDemandWriteExclusion concretizePtrOwnerDemand[qualified]
@@ -51,7 +54,7 @@ Theorem ptr_cut_active_owner_no_kill[local]:
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   callee_first names C.ctx_functions /\ ctx_inst_ids_distinct C /\
   o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\ EVERY pre_fmp_syntax_ok C.ctx_functions /\
+  EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\ EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   ptr_chrono_history vs C h endpoint /\ SUC k < LENGTH h /\ a = EL k h /\
@@ -113,7 +116,7 @@ Theorem ptr_cut_owner_interval_no_kill[local]:
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ EVERY fn_defs_reach_uses C.ctx_functions /\
   EVERY all_reachable C.ctx_functions /\
-  ptr_discipline_upto F lo n C vs /\ gas_cut n vs endpoint.po_state /\
+  ptr_discipline_upto_of F fn_concretize_ptr_ok lo n C vs /\ gas_cut n vs endpoint.po_state /\
   ptr_chrono_history vs C h endpoint /\ i <= j /\ j < LENGTH h /\
   (ptr_owner_view d (EL i h)).cf_fn = fn /\
   view C' fn observed /\ b <= x /\ x < b + sz /\
@@ -155,7 +158,7 @@ Proof
        (irule ptr_chrono_history_cut >> metis_tac[]) >> fs[EVERY_EL]) >>
   Cases_on `mem_write_ops (EL k h).po_inst`
   >- simp[ptr_owner_view_def, ptr_ml_can_kill_def, inst_write_size_def] >>
-  drule ptr_discipline_upto_fn_ptr_ok >> strip_tac >>
+  drule o2ConcretizeSharedPilotScratchTheory.ptr_discipline_upto_fn_ptr_ok_weak >> strip_tac >>
   `access_ok lo (EL k h).po_prov (EL k h).po_fn (EL k h).po_inst (EL k h).po_state` by
     (qpat_assum `ptr_observation_reachable vs C (EL k h)`
        (strip_assume_tac o REWRITE_RULE [ptr_observation_reachable_def]) >>
@@ -168,7 +171,7 @@ Proof
         simp[memLocDefsTheory.mem_write_ops_def, MEM,
             decodeAbortDefsTheory.pure_decode_opcode_def,
             decodeAbortDefsTheory.operand_only_opcode_def]) >>
-     drule_all (cj 1 o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_nonwindow) >> simp[]) >>
+     drule_all (cj 1 o2ConcretizeSharedPilotScratchTheory.ptr_discipline_upto_nonwindow_weak) >> simp[]) >>
   simp[ptr_owner_view_def] >> metis_tac[ptr_cut_active_owner_no_kill]
 QED
 
@@ -189,7 +192,7 @@ Theorem focus_cut_owned_writer_path:
   o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
   code_layout_valid vs /\ EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   alloca_frontier_upto n C vs /\ fixed_region_reserved lo C /\
-  ptr_discipline_upto F lo n C vs /\ gas_cut n vs at.po_state /\
+  ptr_discipline_upto_of F fn_concretize_ptr_ok lo n C vs /\ gas_cut n vs at.po_state /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\
   max_live_eom C' = SOME eom /\ (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) /\
@@ -270,7 +273,7 @@ Proof
     mems (ptr_owner_view d (EL w h)).cf_inst` by
     (gen_tac >> irule ptr_cut_actual_writer_seed >>
      (metis_tac[])) >>
-  drule ptr_discipline_upto_fn_ptr_ok >> strip_tac >>
+  drule o2ConcretizeSharedPilotScratchTheory.ptr_discipline_upto_fn_ptr_ok_weak >> strip_tac >>
   `EVERY wf_function C.ctx_functions /\ EVERY fn_inst_wf C.ctx_functions` by
     (qpat_assum `o1_ctx_shape_at ShapeO2 C` mp_tac >>
      simp[NoAsms, o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, EVERY_MEM] >>
@@ -311,9 +314,9 @@ Resume focus_cut_owned_writer_path[interval]:
          [ptr_frame_operand_instructions, ptr_frame_context_membership,
           frame_reachable_initial_fmp]) >>
      simp[dyn_floor_def] >>
-     `fn_ptr_ok P (EL w h).po_fn` by fs[EVERY_MEM] >>
+     `fn_concretize_ptr_ok P (EL w h).po_fn` by fs[EVERY_MEM] >>
      Cases_on `(EL w h).po_inst.inst_opcode = SETFMP` >> simp[] >>
-     drule_all (cj 2 fn_ptr_ok_non_setfmp) >> simp[]) >>
+     drule_all (cj 2 fn_concretize_ptr_ok_non_setfmp) >> simp[]) >>
   `~is_terminator (EL w h).po_inst.inst_opcode /\
    (EL w h).po_inst.inst_opcode <> INVOKE` by metis_tac[ptr_actual_write_ordinary] >>
   drule ptr_paired_prefix_writes >> strip_tac >>
@@ -545,7 +548,7 @@ Resume focus_cut_owned_writer_path[post_write]:
                         `fn` |-> `owner`,`p` |-> `pb`] (SPEC_ALL ptr_owner_layout_row)) >>
      strip_tac >>
      rename1 `static_alloca_items owner = SOME itemsB` >>
-     `fn_ptr_ok P fn /\ fn_ptr_ok P owner /\ wf_function owner /\
+     `fn_concretize_ptr_ok P fn /\ fn_concretize_ptr_ok P owner /\ wf_function owner /\
       all_reachable owner /\ ssa_form owner /\ fn_inst_wf owner /\ EVERY inst_wf (fn_insts owner)` by
        (rpt (conj_tac >-
           (irule (iffLR EVERY_MEM) >> qexists `C.ctx_functions` >>

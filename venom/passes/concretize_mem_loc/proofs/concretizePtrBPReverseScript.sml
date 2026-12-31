@@ -1,5 +1,8 @@
 Theory concretizePtrBPReverse
-Ancestors basePtrProofs venomWfProps
+Ancestors
+  ptrStaticDiscipline
+  concretizePtrRow
+  basePtrProofs venomWfProps
   concretizePtrClosure concretizePtrBPOrigins basePtrProps ptrDiscipline
   venomWf venomInst pointerConfinedDefs pointerClosure basePtrDefs list pred_set
   removeUnusedSsaProofs fmpRestoreCheck fmpRestoreEraseProps
@@ -57,14 +60,14 @@ Proof
 QED
 
 Theorem ptr_reverse_affine:
-  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   (inst.inst_opcode = ADD \/ inst.inst_opcode = SUB) /\
   inst.inst_operands = [op1; op2] ==>
   ~(?v1 v2. op1 = Var v1 /\ op2 = Var v2 /\
              v1 IN fn_pv P fn /\ v2 IN fn_pv P fn) /\
   (inst.inst_opcode = SUB ==> !v. op2 = Var v ==> v NOTIN fn_pv P fn)
 Proof
-  simp[fn_ptr_ok_def, affine_pointer_ops_def, fn_pv_def,
+  simp[fn_concretize_ptr_ok_def, fn_static_o2_ptr_ok_def, affine_pointer_ops_def, fn_pv_def,
        fn_insts_def, fn_insts_blocks_flat, MEM_FLAT, MEM_MAP] >> metis_tac[]
 QED
 
@@ -97,7 +100,7 @@ Proof
   >- (
       Cases_on `inst.inst_operands` >> gvs[] >>
       Cases_on `t` >> gvs[] >>
-      drule ptr_reverse_affine >> strip_tac >>
+      imp_res_tac fn_ptr_ok_concretize_ptr_ok >> drule ptr_reverse_affine >> strip_tac >>
       `!l. ~MEM (Label l) inst.inst_operands` by
         (irule ptr_reverse_no_labels >> simp[] >>
          qexistsl [`P`, `fn`, `v`] >> simp[]) >>
@@ -117,7 +120,7 @@ Proof
   >- (
       Cases_on `inst.inst_operands` >> gvs[] >>
       Cases_on `t` >> gvs[] >>
-      drule ptr_reverse_affine >> strip_tac >>
+      imp_res_tac fn_ptr_ok_concretize_ptr_ok >> drule ptr_reverse_affine >> strip_tac >>
       qpat_x_assum `!op2 op1 inst. _`
         (qspecl_then [`EL 1 inst.inst_operands`,
                       `EL 0 inst.inst_operands`, `inst`] mp_tac) >>

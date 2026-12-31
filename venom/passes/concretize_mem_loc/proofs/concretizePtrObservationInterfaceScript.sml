@@ -1,5 +1,6 @@
 Theory concretizePtrObservationInterface
 Ancestors
+  ptrStaticDiscipline
   o2ConcretizeSharedPilotScratch
   concretizeAnalysisMetadataSchedule[qualified]
   decodeStopReach decodeAbortDefs
@@ -16,6 +17,7 @@ Ancestors
   concretizePtrPrefixLedger o1PassContract venomExecProofs
   venomInst venomExecSemantics contextCodegenRel unitLabelMapIdentity
   list finite_map words arithmetic
+  concretizePtrRow
 
 (* access_ok retains ownership even when a provenance-bearing range lies
    numerically below lo. The absent-provenance alternative is explicit. *)
@@ -78,7 +80,7 @@ val observation_range_transport_schema = ``
 ``;
 
 Theorem ptr_terminal_length_prov:
-  ptr_use_ok P pv inst /\ FDOM G SUBSET pv /\
+  ptr_use_static_o2_ok P pv inst /\ FDOM G SUBSET pv /\
   (inst.inst_opcode = RETURN \/ inst.inst_opcode = REVERT) /\
   inst.inst_operands = [addr;lenop] ==>
   op_prov G lenop = NONE
@@ -88,8 +90,8 @@ Proof
   Cases_on `FLOOKUP G v` >> simp[] >>
   `v IN FDOM G` by fs[FLOOKUP_DEF] >>
   `v IN pv` by fs[pred_setTheory.SUBSET_DEF] >>
-  qpat_x_assum `ptr_use_ok _ _ _` mp_tac >>
-  simp[ptr_use_ok_def, is_pointer_preserving_op_def,
+  qpat_x_assum `ptr_use_static_o2_ok _ _ _` mp_tac >>
+  simp[ptr_use_static_o2_ok_def, ptr_addr_only_def, is_pointer_preserving_op_def,
        mem_read_ops_def, mem_write_ops_def] >>
   qexists_tac `v` >> Cases_on `addr = Var v` >> gvs[]
 QED
@@ -150,7 +152,8 @@ Theorem ptr_terminal_revert_empty:
     t1.vs_returndata = []
 Proof
   strip_tac >>
-  `op_prov G lenop = NONE` by metis_tac[ptr_terminal_length_prov] >>
+  `op_prov G lenop = NONE` by
+    metis_tac[ptr_terminal_length_prov, ptr_use_ok_static, ptr_use_static_ok_o2] >>
   `op_taint tn lenop = {}` by metis_tac[ptr_terminal_length_taint] >>
   `eval_operand lenop s = eval_operand lenop t` by
     (irule ptr_mixed_scalar_eval >> metis_tac[]) >>
@@ -168,7 +171,7 @@ QED
 Theorem ptr_terminal_read_range_transport:
   ptr_ledger_erases dyn births TG G /\
   ptr_mixed_vars births positions TG tn f g s t /\
-  s.vs_labels = t.vs_labels /\ ptr_use_ok P pv inst /\
+  s.vs_labels = t.vs_labels /\ ptr_use_static_o2_ok P pv inst /\
   FDOM G SUBSET pv /\ taint_ok f tn inst s /\
   ptr_nonopaque_operand f addr /\ ptr_nonopaque_operand f lenop /\
   inst.inst_operands = [addr;lenop] /\
@@ -379,6 +382,7 @@ Resume ptr_paired_terminal_static_bound[terminal_operands]:
     (fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM, fn_inst_wf_def, fn_insts_MEM] >>
      metis_tac[]) >>
   drule_all ptr_source_ownership_prov_erases >> strip_tac >>
+  imp_res_tac (MATCH_MP listTheory.EVERY_MONOTONIC (Q.GEN `fn` fn_ptr_ok_concretize_ptr_ok)) >>
   drule_all ptr_frame_current_static >> strip_tac >>
   `FDOM a.po_prov SUBSET fn_pv P a.po_fn` by
     (fs[ptr_static_support_def, pred_setTheory.SUBSET_DEF, FLOOKUP_DEF] >>
@@ -393,7 +397,7 @@ Resume ptr_paired_terminal_static_bound[terminal_operands]:
   `source_memory_write_ranges at.po_inst at.po_state = []` by
     gvs[codegenRelTheory.source_memory_write_ranges_def] >>
   simp[] >> strip_tac >>
-  drule ptr_terminal_read_range_transport >>
+  imp_res_tac ptr_use_ok_static >> imp_res_tac ptr_use_static_ok_o2 >> drule ptr_terminal_read_range_transport >>
   disch_then drule >> disch_then drule >> disch_then drule >>
   disch_then (qspecl_then [`off`, `lenop`, `len`, `addr`] mp_tac) >>
   simp[] >> strip_tac >>

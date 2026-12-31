@@ -3,6 +3,8 @@
  *)
 Theory concretizePtrByteStoreFamily
 Ancestors
+  ptrStaticDiscipline
+  concretizePtrRow
   o2ConcretizeSharedPilotScratch
   concretizePtrStorageReadProducer ptrDiscipline concretizePtrRequestHistory
   concretizePtrTaintContent concretizePtrOpaqueRetpc concretizePtrSharedFields
@@ -41,7 +43,7 @@ Proof
 QED
 
 Theorem ptr_byte_store_istore_operands_no_provenance:
-  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   inst.inst_opcode = ISTORE /\
   (!x. x IN FDOM TG ==> x IN fn_pv P fn) /\
   MEM op inst.inst_operands ==> op_prov TG op = NONE
@@ -49,7 +51,7 @@ Proof
   strip_tac >>
   `!v. MEM (Var v) inst.inst_operands ==> v NOTIN fn_pv P fn` by
     (`inst.inst_opcode <> SETFMP` by simp[] >>
-     drule_all fn_ptr_ok_non_setfmp >> simp[]) >>
+     drule_all fn_concretize_ptr_ok_non_setfmp >> simp[]) >>
   Cases_on `op` >> gvs[op_prov_def] >> metis_tac[flookup_thm]
 QED
 
@@ -81,17 +83,17 @@ Proof
 QED
 
 Theorem ptr_byte_store_mstore8_value_no_provenance:
-  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   inst.inst_opcode = MSTORE8 /\ inst.inst_operands = [a;v] /\
   (!x. x IN FDOM TG ==> x IN fn_pv P fn) ==>
   op_prov TG v = NONE
 Proof
   strip_tac >>
-  `ptr_use_ok P (fn_pv P fn) inst` by
-    (irule (cj 8 ptrDisciplineTheory.fn_ptr_ok_non_setfmp) >> simp[]) >>
+  `ptr_use_static_o2_ok P (fn_pv P fn) inst` by
+    (irule (cj 7 fn_concretize_ptr_ok_non_setfmp) >> simp[]) >>
   `!x. v = Var x ==> x NOTIN fn_pv P fn` by
     (rpt strip_tac >>
-     gvs[ptr_use_ok_def, is_pointer_preserving_op_def,
+     gvs[ptr_use_static_o2_ok_def, ptr_addr_only_def, is_pointer_preserving_op_def,
        mem_write_ops_def, mem_read_ops_def] >>
      first_x_assum (qspec_then `x` mp_tac) >> simp[] >>
      strip_tac >> gvs[] >> strip_tac >> gvs[]) >>
@@ -139,7 +141,7 @@ Theorem ptr_byte_store_istore_mixed_execution:
 Proof
   strip_tac >>
   `op_prov TG a = NONE /\ op_prov TG v = NONE` by
-    (conj_tac >> irule ptr_byte_store_istore_operands_no_provenance >>
+    (conj_tac >> imp_res_tac fn_ptr_ok_concretize_ptr_ok >> irule ptr_byte_store_istore_operands_no_provenance >>
      metis_tac[listTheory.MEM]) >>
   `op_taint tn a = {}` by
     (spose_not_then assume_tac >>
@@ -183,7 +185,7 @@ Theorem ptr_byte_store_mstore8_mixed_execution:
 Proof
   strip_tac >>
   `op_prov TG v = NONE` by
-    (irule ptr_byte_store_mstore8_value_no_provenance >> metis_tac[]) >>
+    (imp_res_tac fn_ptr_ok_concretize_ptr_ok >> irule ptr_byte_store_mstore8_value_no_provenance >> metis_tac[]) >>
   `op_taint tn v = {}` by
     (metis_tac[ptr_byte_store_mstore8_operands_untainted, listTheory.MEM]) >>
   `s.vs_labels = t.vs_labels` by metis_tac[ptr_history_content_labels] >>
@@ -572,8 +574,8 @@ Resume ptr_byte_store_write_producer_static[fixed_bytes]:
   markerLib.RESUME_TAC >> (
   `op_prov TG op2 = NONE` by
     (Cases_on `a.po_inst.inst_opcode = MSTORE8`
-     >- (fs[] >> irule ptr_byte_store_mstore8_value_no_provenance >> metis_tac[]) >>
-     fs[] >> irule ptr_byte_store_istore_operands_no_provenance >>
+     >- (fs[] >> imp_res_tac fn_ptr_ok_concretize_ptr_ok >> irule ptr_byte_store_mstore8_value_no_provenance >> metis_tac[]) >>
+     fs[] >> imp_res_tac fn_ptr_ok_concretize_ptr_ok >> irule ptr_byte_store_istore_operands_no_provenance >>
      qexistsl_tac [`P`,`a.po_fn`,`a.po_inst`] >> simp[]) >>
   `op_taint a.po_taint op1 = {}` by metis_tac[] >>
   `eval_operand op1 at.po_state = SOME addr` by
@@ -629,7 +631,7 @@ Resume ptr_byte_store_write_producer_static[owned]:
   `a.po_inst.inst_opcode = MSTORE8` by
     (Cases_on `a.po_inst.inst_opcode = MSTORE8` >> fs[] >>
      `op_prov TG (Var dv) = NONE` by
-       (irule ptr_byte_store_istore_operands_no_provenance >>
+       (imp_res_tac fn_ptr_ok_concretize_ptr_ok >> irule ptr_byte_store_istore_operands_no_provenance >>
         qexistsl_tac [`P`,`a.po_fn`,`a.po_inst`] >> simp[]) >>
      fs[op_prov_def]) >>
   fs[] >> suspend "mstore8_owned")
@@ -676,7 +678,7 @@ QED
 Resume ptr_byte_store_write_producer_static[mstore8_owned_bytes]:
   markerLib.RESUME_TAC >>
   `op_prov TG op2 = NONE` by
-    (irule ptr_byte_store_mstore8_value_no_provenance >> metis_tac[]) >>
+    (imp_res_tac fn_ptr_ok_concretize_ptr_ok >> irule ptr_byte_store_mstore8_value_no_provenance >> metis_tac[]) >>
   `op_taint a.po_taint op2 = {}` by
     (metis_tac[ptr_byte_store_mstore8_operands_untainted, listTheory.MEM]) >>
   `val' = val` by

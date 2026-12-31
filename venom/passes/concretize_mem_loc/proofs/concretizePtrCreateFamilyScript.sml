@@ -3,6 +3,7 @@
  *)
 Theory concretizePtrCreateFamily
 Ancestors
+  ptrStaticDiscipline
   o2ConcretizeSharedPilotScratch
   decodeStopReach decodeAbortDefs
   lowerDloadExternalBackward lowerDloadPtrCreateInterfaces
@@ -405,7 +406,7 @@ Proof
 QED
 
 Theorem ptr_create_family_delegate_scalar_provenance[local]:
-  ptr_use_ok P pv inst /\
+  ptr_use_static_o2_ok P pv inst /\
   (!v tag. FLOOKUP TG v = SOME tag ==> v IN pv) /\
   inst.inst_opcode = DELEGATECALL /\
   inst.inst_operands = [gas;addr;off;sz;ret;rsz] ==>
@@ -415,9 +416,10 @@ Proof
   strip_tac >>
   `!v. MEM (Var v) [gas;addr;sz;rsz] ==> v NOTIN pv` by
     (rpt strip_tac >>
-     fs[ptr_use_ok_def, is_pointer_preserving_op_def, mem_write_ops_def, mem_read_ops_def] >>
-     qpat_x_assum `!v. _ ==> _ /\ _` (qspec_then `v` mp_tac) >>
-     gvs[] >> rpt strip_tac >> gvs[] >> fs[AllCaseEqs()] >> gvs[]) >>
+     fs[ptr_use_static_o2_ok_def, ptr_addr_only_def, is_pointer_preserving_op_def, mem_write_ops_def, mem_read_ops_def] >>
+     qpat_x_assum `!v. _ ==> _ \/ _` (qspec_then `v` mp_tac) >>
+     gvs[] >> rpt strip_tac >> gvs[] >> fs[AllCaseEqs()] >> gvs[] >>
+     rpt (BasicProvers.FULL_CASE_TAC >> gvs[])) >>
   rpt conj_tac >>
   map_every Cases_on [`gas`,`addr`,`sz`,`rsz`] >>
   gvs[op_prov_def] >> metis_tac[optionTheory.option_CASES]
@@ -427,7 +429,7 @@ Theorem ptr_create_family_delegate_operand_transport:
   ptr_mixed_vars births positions TG tn f g s t /\
   s.vs_labels = t.vs_labels /\
   EVERY (ptr_nonopaque_operand f) inst.inst_operands /\
-  taint_ok f tn inst s /\ ptr_use_ok P pv inst /\
+  taint_ok f tn inst s /\ ptr_use_static_o2_ok P pv inst /\
   (!v tag. FLOOKUP TG v = SOME tag ==> v IN pv) /\
   inst.inst_opcode = DELEGATECALL /\ inst.inst_operands = [gas;addr;off;sz;ret;rsz] /\
   eval_operand gas t = SOME gv /\ eval_operand addr t = SOME av /\
@@ -515,7 +517,7 @@ Proof
     eval_operand ro_op a.po_state = SOME r /\ eval_operand rs_op a.po_state = SOME rs /\
     ptr_lookup_transport births positions (op_prov TG ao_op) {} (SOME x) (SOME ao) /\
     ptr_lookup_transport births positions (op_prov TG ro_op) {} (SOME r) (SOME ro)` by
-    (irule ptr_create_family_delegate_operand_transport >>
+    (imp_res_tac ptr_use_ok_static >> imp_res_tac ptr_use_static_ok_o2 >> irule ptr_create_family_delegate_operand_transport >>
      rpt (goal_assum (drule_at Any)) >> simp[]) >>
   `read_memory (w2n x) (w2n as_) a.po_state =
    read_memory (w2n ao) (w2n as_) at.po_state` by
@@ -1092,7 +1094,7 @@ Proof
     eval_operand ro_op a.po_state = SOME r /\ eval_operand rz_op a.po_state = SOME rz /\
     ptr_lookup_transport births positions (op_prov TG ao_op) {} (SOME x) (SOME ao) /\
     ptr_lookup_transport births positions (op_prov TG ro_op) {} (SOME r) (SOME ro)` by
-    (irule ptr_create_family_delegate_operand_transport >>
+    (imp_res_tac ptr_use_ok_static >> imp_res_tac ptr_use_static_ok_o2 >> irule ptr_create_family_delegate_operand_transport >>
      rpt (goal_assum (drule_at Any)) >> simp[]) >>
   `!j. j < MIN (w2n rz) (LENGTH z.po_state.vs_returndata) ==>
     read_byte (w2n r+j) z.po_state.vs_memory =

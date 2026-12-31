@@ -1,5 +1,6 @@
 Theory concretizePtrDallocaPairedObservation
 Ancestors
+  concretizePtrRow
   o2ConcretizeSharedPilotScratch
   concretizePtrDallocaFinalObservation concretizePtrDallocaHaltSteps
   concretizePtrDallocaGhostHistory concretizePtrDallocaGhostInterface
@@ -58,7 +59,7 @@ Theorem ptr_dalloca_create_request_growth[local]:
   s.vs_labels = t.vs_labels /\ s.vs_outcomes = t.vs_outcomes /\
   s.vs_call_ctx = t.vs_call_ctx /\
   EVERY (ptr_nonopaque_operand f) inst.inst_operands /\
-  ptr_use_ok P pv inst /\ FDOM TG SUBSET pv /\ taint_ok f tn inst s /\
+  ptr_use_static_o2_ok P pv inst /\ FDOM TG SUBSET pv /\ taint_ok f tn inst s /\
   MEM inst.inst_opcode [CREATE;CREATE2] /\ step_inst fuel CT inst t = OK post ==>
   ?srcpost. step_inst 0 CS inst s = OK srcpost /\
     LENGTH s.vs_requests < LENGTH srcpost.vs_requests
@@ -80,7 +81,7 @@ Proof
   `op_prov TG szop = NONE /\ op_taint tn szop = {} /\ ptr_nonopaque_operand f szop` by
     (`op_prov TG szop = NONE /\
        (!op. MEM op inst.inst_operands ==> op_taint tn op = {})` by
-       (irule dload_create_operand_safety >> simp[] >>
+       (irule o2ConcretizeSharedPilotScratchTheory.dload_create_operand_safety_weak >> simp[] >>
         conj_tac >- metis_tac[] >>
         qexists `ARB` >> qexists `s` >> fs[taint_ok_def]) >>
      fs[EVERY_MEM] >> metis_tac[MEM]) >>
@@ -121,7 +122,7 @@ Theorem focus_cut_paired_request_observation:
   active_inst at.po_fn at.po_inst at.po_state /\
   EVERY bb_well_formed at.po_fn.fn_blocks /\
   inst_wf a.po_inst /\ MEM a.po_inst (fn_insts a.po_fn) /\
-  fn_ptr_ok P a.po_fn /\ opaque_use_ok a.po_fn /\
+  fn_concretize_ptr_ok P a.po_fn /\ opaque_use_ok a.po_fn /\
   taint_ok a.po_fn a.po_taint a.po_inst a.po_state /\
   (!v tag. FLOOKUP TG v = SOME tag ==> v IN fn_pv P a.po_fn) /\
   ptr_history_content a.po_taint a.po_state at.po_state /\
@@ -181,8 +182,8 @@ Resume focus_cut_paired_request_observation[actual_request]:
      Cases_on `a.po_inst.inst_opcode = DELEGATECALL`
      >- (drule_all ptr_dalloca_delegate_request_growth >> simp[]) >>
      `MEM a.po_inst.inst_opcode [CREATE;CREATE2]` by fs[MEM] >>
-     `ptr_use_ok P (fn_pv P a.po_fn) a.po_inst /\ FDOM TG SUBSET fn_pv P a.po_fn` by
-       (conj_tac >- (irule (cj 8 fn_ptr_ok_non_setfmp) >> fs[MEM]) >>
+     `ptr_use_static_o2_ok P (fn_pv P a.po_fn) a.po_inst /\ FDOM TG SUBSET fn_pv P a.po_fn` by
+       (conj_tac >- (irule (cj 7 fn_concretize_ptr_ok_non_setfmp) >> fs[MEM]) >>
         fs[SUBSET_DEF, FLOOKUP_DEF] >> metis_tac[]) >>
      `EVERY (ptr_nonopaque_operand a.po_fn) a.po_inst.inst_operands` by
        (irule ptr_nonopaque_instruction_operands >> fs[MEM]) >>
@@ -330,6 +331,7 @@ Proof
   qpat_assum `ptr_discipline F lo C vs` mp_tac >>
   pure_rewrite_tac[ptr_discipline_def] >> strip_tac >>
   `EVERY (fn_ptr_ok P) C.ctx_functions` by fs[EVERY_MEM] >>
+  imp_res_tac (MATCH_MP listTheory.EVERY_MONOTONIC (Q.GEN `fn` fn_ptr_ok_concretize_ptr_ok)) >>
   drule_all ptr_frame_current_static >> strip_tac >>
   `FDOM a.po_prov SUBSET fn_pv P a.po_fn` by
     (fs[ptr_static_support_def, SUBSET_DEF, FLOOKUP_DEF] >>
@@ -427,7 +429,7 @@ Resume ptr_dalloca_paired_observation_taint_static[observations]:
             rpt (goal_assum (drule_at Any))) >>
          `EVERY (ptr_nonopaque_operand a.po_fn) a.po_inst.inst_operands` by
            (irule ptr_nonopaque_instruction_operands >> fs[MEM]) >>
-         drule_all ptr_dalloca_create_request_growth >> simp[]) >>
+         imp_res_tac ptr_use_ok_static >> imp_res_tac ptr_use_static_ok_o2 >> drule_all ptr_dalloca_create_request_growth >> simp[]) >>
       `a.po_taint.t_stor SUBSET D.d_stor a.po_state.vs_call_ctx.cc_address
          (a.po_state.vs_accounts a.po_state.vs_call_ctx.cc_address).storage /\
        a.po_taint.t_trans SUBSET D.d_trans a.po_state.vs_call_ctx.cc_address
@@ -541,6 +543,7 @@ Resume ptr_dalloca_paired_observation_taint_static[return]:
              eval_operands_def, AllCaseEqs()] >> metis_tac[]) >>
      `MEM (w2n yt,w2n target_size) (source_memory_read_ranges a.po_inst at.po_state)` by
        simp[source_memory_read_ranges_def, memory_range_of_operands_def] >>
+     imp_res_tac ptr_use_ok_static >> imp_res_tac ptr_use_static_ok_o2 >>
      mp_tac (Q.INST [`dyn` |-> `dyn_floor C vs`, `G` |-> `a.po_prov`,
        `tn` |-> `a.po_taint`, `f` |-> `a.po_fn`, `g` |-> `at.po_fn`,
        `s` |-> `a.po_state`, `t` |-> `at.po_state`, `inst` |-> `a.po_inst`,

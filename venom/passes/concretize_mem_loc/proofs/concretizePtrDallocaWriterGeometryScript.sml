@@ -1,5 +1,6 @@
 Theory concretizePtrDallocaWriterGeometry
 Ancestors
+  concretizePtrRow
   o2ConcretizeSharedPilotScratch
   o2UnitShapeDefs
   concretizeAnalysisMetadataSchedule[qualified]
@@ -22,7 +23,7 @@ Ancestors
 Theorem ptr_dalloca_forward_write_operands:
   ptr_mixed_vars births positions TG tn fn ft src tgt /\
   src.vs_labels = tgt.vs_labels /\
-  fn_ptr_ok P fn /\ opaque_use_ok fn /\ MEM inst (fn_insts fn) /\
+  fn_concretize_ptr_ok P fn /\ opaque_use_ok fn /\ MEM inst (fn_insts fn) /\
   taint_ok fn tn inst src /\ o2_label_positions_ok inst /\ inst.inst_opcode <> DRET /\
   (!u. u IN FDOM TG ==> u IN fn_pv P fn) /\
   q IN range_bytes (step_writes inst src post) ==>
@@ -221,7 +222,7 @@ Theorem ptr_dalloca_owned_write_forward:
     eval_operand ops.iao_ofst tgt = SOME xt /\ eval_operand sizeop tgt = SOME z /\
     b+k = w2n x+off /\ pa+k = w2n xt+off /\ off < w2n z
 Proof
-  strip_tac >> drule_all ptr_dalloca_forward_write_operands >> strip_tac >>
+  strip_tac >> imp_res_tac fn_ptr_ok_concretize_ptr_ok >> drule_all ptr_dalloca_forward_write_operands >> strip_tac >>
   gvs[] >>
   `op_prov TG (Var u) = SOME (token,aid)` by simp[op_prov_def] >>
   `b <= w2n x /\ w2n x + w2n z <= b+sz` by

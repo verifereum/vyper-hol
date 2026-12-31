@@ -13,6 +13,7 @@ Ancestors
   frameDemandTaint frameJointTaint frameJointRevert frameOriginCacheReach unitTransformDefs
   concretizeAnalysisLivenessPaths frameJointTrace frameJointTransition frameActivationCache frameCfgBoundary
   venomInstProps frameHistoryCfg cfgAnalysisProps frameHistoryInstructions contextCodegenRel ptrDiscipline venomExecSemantics venomExecProofs venomWf relation list
+  o1SafeUptoOf concretizePtrRow
 
 (* The indexed analysis includes the PHIs evaluated by block entry. *)
 Theorem indexed_block_prefix[local]:
@@ -337,8 +338,12 @@ Proof
     (strip_assume_tac o REWRITE_RULE [ptr_discipline_upto_def]) >>
   `EVERY (fn_ptr_ok P) C.ctx_functions` by
     (fs[EVERY_MEM] >> metis_tac[]) >>
+  imp_res_tac ptr_discipline_upto_implies_of >>
+  imp_res_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ptr_discipline_upto_of_mono)
+    (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)) >>
   `access_ok lo G fn inst s` by (drule_all ptr_discipline_upto_at >> simp[]) >>
   imp_res_tac o1_ctx_shape_implies_o2 >>
+  imp_res_tac (MATCH_MP listTheory.EVERY_MONOTONIC (Q.GEN `fn` fn_ptr_ok_concretize_ptr_ok)) >>
   drule_all concretize_protected_cached_byte_no_kill_static >> simp[]
 QED
 
@@ -416,6 +421,7 @@ Proof
   fs[layout_cut_safe_def, ptr_discipline_upto_def] >>
   `EVERY (fn_ptr_ok P) C.ctx_functions` by
     (fs[EVERY_MEM] >> metis_tac[]) >>
+  imp_res_tac (MATCH_MP listTheory.EVERY_MONOTONIC (Q.GEN `fn` fn_ptr_ok_concretize_ptr_ok)) >>
   `Allocation aid IN bp_bases
     (bp_analyze_fuel (concretize_memloc_fuel fn) (cfg_analyze fn) fn) v` by
     (irule origin_frame_current_production_coverage >> metis_tac[]) >>

@@ -15,6 +15,8 @@
  *)
 Theory concretizeLayoutCutSafe
 Ancestors
+  o1SafeUptoOf
+  concretizePtrRow
   frameJointTrace frameJointTransition frameOriginHistory frameOriginReachable
   o1SafeUpto ptrDiscipline ptrSafeRun contextCodegenRel gasOracleReplay gasCount
   stateEquiv venomExecSemantics venomState venomInst list arithmetic
@@ -161,20 +163,20 @@ Proof
 QED
 
 Theorem ptr_discipline_upto_at:
-  ptr_discipline_upto F lo n C vs0 /\
+  ptr_discipline_upto_of F fn_concretize_ptr_ok lo n C vs0 /\
   frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs0 C stk PG G tn fn inst s /\ gas_cut n vs0 s ==>
   (~decode_stop G tn fn s ==>
    access_ok lo G fn inst s /\ taint_ok fn tn inst s) /\ allocas_from lo s /\
   (ctx_has_dalloca C ==> allocas_below_fmp s)
 Proof
-  simp[ptr_discipline_upto_def, ptr_state_ok_def] >> metis_tac[]
+  simp[ptr_discipline_upto_of_def, ptr_state_ok_def] >> metis_tac[]
 QED
 
 Theorem frame_reachable_allocas_upto:
   !vs0 C stk PG G tn fn inst s.
   frame_reachable F vs0 C stk PG G tn fn inst s ==>
-  ptr_discipline_upto F lo n C vs0 /\ gas_cut n vs0 s ==>
+  ptr_discipline_upto_of F fn_concretize_ptr_ok lo n C vs0 /\ gas_cut n vs0 s ==>
   allocas_from lo s /\ (ctx_has_dalloca C ==> allocas_below_fmp s)
 Proof
   rpt gen_tac >> strip_tac >> strip_tac >>
@@ -190,7 +192,14 @@ Theorem frame_reachable_allocas:
   frame_reachable F vs0 C stk PG G tn fn inst s /\ ptr_discipline F lo C vs0 ==>
   allocas_from lo s /\ (ctx_has_dalloca C ==> allocas_below_fmp s)
 Proof
-  metis_tac[frame_reachable_allocas_upto, ptr_discipline_upto_whole, gas_cut_whole]
+  strip_tac >>
+  drule ptr_discipline_upto_whole >>
+  disch_then (qspec_then `SUC (LENGTH vs0.vs_gas_readings)` assume_tac) >>
+  imp_res_tac ptr_discipline_upto_implies_of >>
+  imp_res_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ptr_discipline_upto_of_mono)
+    (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)) >>
+  `gas_cut (SUC (LENGTH vs0.vs_gas_readings)) vs0 s` by simp[gas_cut_whole] >>
+  drule_all frame_reachable_allocas_upto >> simp[]
 QED
 
 Theorem frame_reachable_write_while:
@@ -417,6 +426,9 @@ Theorem layout_cut_safe_ptr_at:
 Proof
   strip_tac >> drule_all layout_cut_safe_frame >> strip_tac >>
   fs[layout_cut_safe_def] >>
+  imp_res_tac ptr_discipline_upto_implies_of >>
+  imp_res_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ptr_discipline_upto_of_mono)
+    (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)) >>
   drule_all_then strip_assume_tac frame_reachable_allocas_upto >>
   simp[] >> strip_tac >>
   drule_all_then strip_assume_tac ptr_discipline_upto_at >> simp[]

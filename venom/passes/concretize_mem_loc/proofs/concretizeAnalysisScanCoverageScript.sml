@@ -1,5 +1,7 @@
 Theory concretizeAnalysisScanCoverage
-Ancestors venomWfProps
+Ancestors
+  concretizePtrRow
+  venomWfProps
   concretizeAnalysisScan concretizeAnalysisOriginCoverage cfgAnalysisProps cfgWf
   removeUnusedSsaProofs venomExecProofs venomInstProps venomWf venomInst
   codegenReadyCompute list pred_set fmpRestoreCheck
@@ -33,7 +35,7 @@ QED
 
 Theorem origin_frame_current_production_coverage:
   origin_frame_reachable vs0 ctx stk PG G tn fn inst s oms om /\
-  EVERY (fn_ptr_ok P) ctx.ctx_functions /\ EVERY wf_function ctx.ctx_functions /\
+  EVERY (fn_concretize_ptr_ok P) ctx.ctx_functions /\ EVERY wf_function ctx.ctx_functions /\
   pre_fmp_syntax_ok fn /\ wf_function fn /\ all_reachable fn /\ ssa_form fn /\
   FLOOKUP om v = SOME (OriginLocal aid,site) ==>
   Allocation aid IN bp_bases

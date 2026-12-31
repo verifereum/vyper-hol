@@ -21,6 +21,7 @@ Ancestors
   passSharedDefs
   memSafeRun venomWf venomInst venomState contextCodegenRel codegenRel
   list rich_list arithmetic words finite_map pred_set
+  concretizePtrRow
 
 Theorem ptr_dalloca_paired_frame_block_static:
   ptr_paired_prefix R lp positions lo vs C C'
@@ -106,10 +107,12 @@ Proof
   pure_rewrite_tac[ptr_discipline_def] >> strip_tac >>
   `EVERY (fn_ptr_ok P) C.ctx_functions` by fs[EVERY_MEM] >>
   `fn_ptr_ok P a.po_fn` by fs[EVERY_MEM] >>
+  imp_res_tac fn_ptr_ok_concretize_ptr_ok >>
   `access_ok lo a.po_prov a.po_fn a.po_inst a.po_state /\
    taint_ok a.po_fn a.po_taint a.po_inst a.po_state` by
     (qpat_assum `!stk PG G tn fn inst s. frame_reachable_while F _ _ _ _ _ _ _ _ _ _ ==> _`
        (drule_then strip_assume_tac) >> fs[ptr_state_ok_def]) >>
+  imp_res_tac (MATCH_MP listTheory.EVERY_MONOTONIC (Q.GEN `fn` fn_ptr_ok_concretize_ptr_ok)) >>
   drule_all ptr_frame_current_static >> strip_tac >>
   `FDOM a.po_prov SUBSET fn_pv P a.po_fn` by
     (fs[ptr_static_support_def, SUBSET_DEF, FLOOKUP_DEF] >>
@@ -340,7 +343,7 @@ Resume ptr_dalloca_paired_frame_block_static[read_transport]:
   >- (rpt strip_tac >> first_assum irule) >>
   asm_rewrite_tac[] >>
   strip_tac >> qx_gen_tac `op` >> strip_tac >> sym_tac >>
-  drule_all ptr_dalloca_mul_clean_demands >>
+  imp_res_tac fn_ptr_ok_concretize_ptr_ok >> drule_all ptr_dalloca_mul_clean_demands >>
   disch_then irule >> first_assum ACCEPT_TAC
 QED
 

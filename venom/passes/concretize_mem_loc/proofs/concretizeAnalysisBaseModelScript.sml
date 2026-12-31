@@ -1,6 +1,8 @@
 (* Proof-only base-set model; offsets are intentionally abstracted away. *)
 Theory concretizeAnalysisBaseModel
-Ancestors singleWriterScan concretizeAnalysisAffine concretizeAnalysisSupport
+Ancestors
+  concretizePtrRow
+  singleWriterScan concretizeAnalysisAffine concretizeAnalysisSupport
   concretizeAnalysisBoundary basePtrDefs basePtrProofs ptrDiscipline
   list pred_set combin finite_map venomInst fmpRestoreCheck
 
@@ -158,7 +160,7 @@ Proof
 QED
 
 Theorem bp_add_descriptor_refines:
-  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   bp_supported (fn_pv P fn) r /\
   inst_output inst = SOME out /\ inst.inst_opcode = ADD /\
   inst.inst_operands = [Var x; Var y] /\
@@ -211,7 +213,7 @@ Proof
 QED
 
 Theorem bp_sub_descriptor_refines:
-  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   bp_supported (fn_pv P fn) r /\
   inst_output inst = SOME out /\ inst.inst_opcode = SUB /\
   inst.inst_operands = [Var x; Var y] /\
@@ -249,7 +251,7 @@ Proof
 QED
 
 Theorem bp_descriptor_refines:
-  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   bp_supported (fn_pv P fn) r /\
   (!d. bp_descriptor inst = SOME d ==> MEM d ds) /\
   sw_admissible ds (bp_bases r) ==>
@@ -298,7 +300,7 @@ QED
 
 Theorem bp_process_block_descriptor_refines:
   !insts r.
-  fn_ptr_ok P fn /\ pre_fmp_syntax_ok fn /\ EVERY (\i. MEM i (fn_insts fn)) insts /\
+  fn_concretize_ptr_ok P fn /\ pre_fmp_syntax_ok fn /\ EVERY (\i. MEM i (fn_insts fn)) insts /\
   bp_supported (fn_pv P fn) r /\ sw_consistent ds /\
   EVERY (\d. MEM d ds) (bp_descriptor_stream insts) /\
   sw_admissible ds (bp_bases r) ==>
@@ -332,7 +334,8 @@ Theorem bp_process_block_descriptor_admissible:
   sw_admissible ds (bp_bases r) ==>
   sw_admissible ds (bp_bases (SND (bp_process_block r insts)))
 Proof
-  strip_tac >> drule_all bp_process_block_descriptor_refines >>
+  strip_tac >> imp_res_tac fn_ptr_ok_concretize_ptr_ok >>
+  drule_all bp_process_block_descriptor_refines >>
   disch_then SUBST1_TAC >> irule sw_scan_admissible >> simp[]
 QED
 
@@ -342,7 +345,7 @@ Theorem bp_process_block_descriptor_bottom:
   bp_bases (SND (bp_process_block FEMPTY insts)) =
     sw_scan (bp_descriptor_stream insts) (\v. {})
 Proof
-  strip_tac >>
+  strip_tac >> imp_res_tac fn_ptr_ok_concretize_ptr_ok >>
   `bp_bases FEMPTY = (\v. {})` by
     simp[FUN_EQ_THM, bp_bases_def, bp_get_ptrs_def] >>
   `bp_bases (SND (bp_process_block FEMPTY insts)) =

@@ -1,5 +1,8 @@
 Theory concretizePtrProductionSeparation
-Ancestors venomWfProps
+Ancestors
+  ptrStaticDiscipline
+  concretizePtrRow
+  venomWfProps
   concretizePtrCandidateSeparation concretizePtrOrdering
   staticLayoutAllocatorProofs concretizeMemLocDefs sorting list finite_map
   venomInst removeUnusedSsaProofs ptrDiscipline
@@ -199,7 +202,7 @@ Proof
 QED
 
 Theorem ptr_production_completed_local_local:
-  fn_ptr_ok P fn /\ static_alloca_items fn = SOME items /\
+  fn_concretize_ptr_ok P fn /\ static_alloca_items fn = SOME items /\
   candidate = compute_alloc_map_fuel_in_context fuel ctx fn bpr cfg
     (forced_candidate_positions items fn.fn_forced_alloc_positions FEMPTY) reserved /\
   complete_alloc_positions_with_imports items fn.fn_forced_alloc_positions
@@ -215,7 +218,7 @@ Theorem ptr_production_completed_local_local:
   reserved_intervals_disjoint (pa,sa) (pb,sb)
 Proof
   strip_tac >>
-  `fn.fn_forced_alloc_positions = FEMPTY` by fs[fn_ptr_ok_def] >>
+  `fn.fn_forced_alloc_positions = FEMPTY` by fs[fn_concretize_ptr_ok_def, fn_static_o2_ptr_ok_def] >>
   gvs[ptr_empty_forced_positions] >>
   irule ptr_completion_pair_separation >> simp[] >>
   goal_assum (drule_at (Pat `complete_alloc_positions_with_imports _ _ _ _ _ _ = SOME _`)) >>
@@ -234,7 +237,7 @@ Proof
 QED
 
 Theorem ptr_production_completed_local_import:
-  fn_ptr_ok P fn /\ static_alloca_items fn = SOME items /\
+  fn_concretize_ptr_ok P fn /\ static_alloca_items fn = SOME items /\
   candidate = compute_alloc_map_fuel_in_context fuel ctx fn bpr cfg
     (forced_candidate_positions items fn.fn_forced_alloc_positions FEMPTY) reserved /\
   imported = FILTER (\(p,s). p <> 0 \/ s <> 0)
@@ -252,7 +255,7 @@ Theorem ptr_production_completed_local_import:
   reserved_intervals_disjoint (pa,sa) (pb,sb)
 Proof
   strip_tac >>
-  `fn.fn_forced_alloc_positions = FEMPTY` by fs[fn_ptr_ok_def] >>
+  `fn.fn_forced_alloc_positions = FEMPTY` by fs[fn_concretize_ptr_ok_def, fn_static_o2_ptr_ok_def] >>
   `MEM (pb,sb) imported` by
     (simp[MEM_FILTER, MEM_MAP] >>
      qexists `(b,pb,sb)` >> simp[]) >>

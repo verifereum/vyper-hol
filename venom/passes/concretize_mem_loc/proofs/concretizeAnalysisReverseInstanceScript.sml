@@ -1,5 +1,6 @@
 Theory concretizeAnalysisReverseInstance
 Ancestors
+  concretizePtrRow
   concretizeAnalysisReverseCoverage concretizeAnalysisWriteSafety
   frameOriginHistory frameOriginReachable frameOriginCacheReach frameOriginUpdates
   concretizeMemLocDefs basePtrDefs cfgAnalysis memLocDefs
@@ -8,7 +9,7 @@ Ancestors
 Theorem joint_origin_history_singleton_write_cached_site:
   joint_origin_history vs0 ctx stk PG G tn fn inst s oms om hs h /\
   vs0.vs_allocas = FEMPTY /\
-  EVERY (fn_ptr_ok P) ctx.ctx_functions /\
+  EVERY (fn_concretize_ptr_ok P) ctx.ctx_functions /\
   EVERY wf_function ctx.ctx_functions /\ EVERY fn_inst_wf ctx.ctx_functions /\
   EVERY ssa_form ctx.ctx_functions /\ EVERY fn_defs_reach_uses ctx.ctx_functions /\
   ctx_inst_ids_distinct ctx /\ pre_fmp_syntax_ok fn /\ all_reachable fn /\

@@ -8,6 +8,7 @@ Ancestors concretizeLayoutCutSafe o1SafeUpto concretizeLayoutLocalOffset
   concretizeLayoutOperandCleanliness concretizeLayoutLoadProduction
   pointerConfinedDefs memLocDefs frameOriginReachable frameOriginHistory
   ptrDiscipline venomExecSemantics venomState venomWf codegenRel finite_map pred_set list
+  o1SafeUptoOf concretizePtrRow
 
 Theorem assertion_operands[local]:
   ptr_discipline_upto F lo ncut C vs0 /\ gas_cut ncut vs0 s /\
@@ -29,6 +30,9 @@ Theorem assertion_operands[local]:
   !op. MEM op inst.inst_operands ==> eval_operand op s = eval_operand op t
 Proof
   strip_tac >>
+  imp_res_tac ptr_discipline_upto_implies_of >>
+  imp_res_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ptr_discipline_upto_of_mono)
+    (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)) >>
   `taint_ok fn tn inst s` by (drule_all ptr_discipline_upto_at >> simp[]) >>
   `!u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn` by
     (drule resolved_config_current >> simp[] >> strip_tac >>

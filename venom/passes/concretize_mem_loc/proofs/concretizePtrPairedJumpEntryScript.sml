@@ -13,6 +13,7 @@ Ancestors
   venomExecSemantics venomState venomWf unitShapeDefs ptrDiscipline ptrDisciplineEmptyTaint
   pointerConfinedDefs memLocDefs
   unitLabelMapIdentity frameHistoryInstructions contextCodegenRel passSimulationDefs passSimulationProps venomExecProofs venomInst finite_map list
+  concretizePtrRow
 
 Theorem ptr_owned_jnz_scalar:
   ptr_source_ownership vs0 C h a tokens registry births PT TG saved /\
@@ -28,6 +29,7 @@ Proof
   drule ptr_gap_ownership_history >> strip_tac >>
   drule ptr_chrono_history_reachable >> strip_tac >>
   gvs[ptr_observation_reachable_def] >>
+  imp_res_tac (MATCH_MP listTheory.EVERY_MONOTONIC (Q.GEN `fn` fn_ptr_ok_concretize_ptr_ok)) >>
   drule_all ptr_frame_current_static >> strip_tac >>
   `active_inst a.po_fn a.po_inst a.po_state` by
     (qpat_x_assum `frame_reachable F _ _ _ _ _ _ _ _ _` mp_tac >>

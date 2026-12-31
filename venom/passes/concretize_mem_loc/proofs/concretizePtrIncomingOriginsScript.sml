@@ -2,6 +2,7 @@ Theory concretizePtrIncomingOrigins
 Ancestors venomWfProps contextCodegenRel ptrDiscipline frameOriginUpdates frameOriginReachable concretizePtrParamSupport concretizePtrRootCover
   pointerClosure pointerConfinedDefs venomInst finite_map pred_set list words
   execEquivParamBase removeUnusedSsaProofs concretizeAnalysisRoots concretizePtrFrameOrigins
+  concretizePtrRow
 
 Definition origin_tag_supported_def:
   origin_tag_supported tag X om <=>
@@ -194,6 +195,7 @@ Resume origin_incoming_invariant[next]:
   first_x_assum (qspec_then `P` mp_tac) >> simp[] >> strip_tac >>
   irule origin_incoming_step >> simp[] >>
   `frame_reachable F vs0 ctx stk PG G tn fn inst s` by metis_tac[origin_frame_erasure] >>
+  imp_res_tac (MATCH_MP listTheory.EVERY_MONOTONIC (Q.GEN `fn` fn_ptr_ok_concretize_ptr_ok)) >>
   `MEM fn ctx.ctx_functions /\ ptr_params_ok P fn PG` by
     metis_tac[ptr_frame_current_static] >>
   `MEM inst (fn_insts fn)` by
@@ -246,6 +248,7 @@ Resume origin_parameter_invariant[next]:
   first_x_assum (qspec_then `P` mp_tac) >> simp[] >> strip_tac >>
   gen_tac >> irule origin_parameter_step >> simp[] >>
   `frame_reachable F vs0 ctx stk PG G tn fn inst s` by metis_tac[origin_frame_erasure] >>
+  imp_res_tac (MATCH_MP listTheory.EVERY_MONOTONIC (Q.GEN `fn` fn_ptr_ok_concretize_ptr_ok)) >>
   `MEM fn ctx.ctx_functions /\ ptr_params_ok P fn PG` by
     metis_tac[ptr_frame_current_static] >>
   `MEM inst (fn_insts fn)` by

@@ -1,5 +1,6 @@
 Theory gasFocusConcretizeCutMcopy
 Ancestors
+  concretizePtrRow
   concretizePtrPairedPrefix concretizePtrWritePurity concretizePtrOpaqueRetpc
   concretizePtrChronologicalHistory concretizePtrRequestHistory
   concretizeStepStructure concretizePtrCopyContent concretizePtrParamSupport
@@ -19,7 +20,7 @@ Theorem ptr_focus_mcopy_inputs[local]:
   at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
   ptr_chrono_step C' at zt /\
   inst_wf a.po_inst /\ MEM a.po_inst (fn_insts a.po_fn) /\
-  fn_ptr_ok P a.po_fn /\ ptr_static_support P a.po_fn TG /\
+  fn_concretize_ptr_ok P a.po_fn /\ ptr_static_support P a.po_fn TG /\
   EVERY (ptr_nonopaque_operand a.po_fn) a.po_inst.inst_operands /\
   taint_ok a.po_fn a.po_taint a.po_inst a.po_state ==>
   ?dop sop nop d r dt rt n.
@@ -283,7 +284,7 @@ Theorem ptr_focus_mcopy_step:
   at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
   ptr_chrono_step C' at zt /\
   inst_wf a.po_inst /\ MEM a.po_inst (fn_insts a.po_fn) /\
-  fn_ptr_ok P a.po_fn /\ ptr_static_support P a.po_fn TG /\
+  fn_concretize_ptr_ok P a.po_fn /\ ptr_static_support P a.po_fn TG /\
   EVERY (ptr_nonopaque_operand a.po_fn) a.po_inst.inst_operands /\
   taint_ok a.po_fn a.po_taint a.po_inst a.po_state /\
   active_inst a.po_fn a.po_inst a.po_state /\ EVERY bb_well_formed a.po_fn.fn_blocks /\

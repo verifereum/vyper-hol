@@ -7,6 +7,7 @@ Ancestors concretizeLayoutCutSafe o1SafeUpto concretizeLayoutPhaseOrigin concret
   frameOriginUpdates frameResolvedTrace frameResolvedOrigins
   frameJointTrace frameJointTransition frameOriginHistory frameOriginReachable
   venomExecSemantics venomState venomInst ptrDiscipline finite_map list
+  o1SafeUptoOf concretizePtrRow
 
 Theorem layout_assert_trace_step:
   vs0.vs_allocas = FEMPTY /\ layout_cut_safe D lo ncut vs0 C q /\
@@ -252,6 +253,9 @@ Proof
      `frame_reachable F vs0 C stk PG G tn fn inst s /\ gas_cut ncut vs0 s` by
        metis_tac[layout_cut_safe_frame] >>
      `ptr_discipline_upto F lo ncut C vs0` by fs[layout_cut_safe_def] >>
+     imp_res_tac ptr_discipline_upto_implies_of >>
+     imp_res_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ptr_discipline_upto_of_mono)
+       (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)) >>
      drule_all_then strip_assume_tac frame_reachable_allocas_upto >>
      fs[allocas_below_fmp_def]) >>
   `w2n s.vs_initial_fmp = w2n vs0.vs_initial_fmp` by

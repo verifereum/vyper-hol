@@ -9,6 +9,7 @@ Ancestors
   frameOriginHistory frameOriginReachable ptrDiscipline o1PassContract
   concretizeMemLocDefs venomWf finite_map list arithmetic
   contextCodegenRel frameJointTrace unitTransformDefs frameJointTransition frameAllocationOwnership
+  o1SafeUptoOf concretizePtrRow
 
 Theorem concretize_write_owner_liveset_headroom_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
@@ -44,6 +45,9 @@ Proof
      simp[pred_setTheory.SUBSET_DEF, range_bytes_def] >>
      qexists_tac `byte` >> simp[]) >>
   drule_all_then strip_assume_tac frame_reachable_write_while >>
+  imp_res_tac ptr_discipline_upto_implies_of >>
+  imp_res_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ptr_discipline_upto_of_mono)
+    (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)) >>
   `access_ok lo G fn inst s` by metis_tac[ptr_discipline_upto_at] >>
   `ctx_has_dalloca C ==>
      ptr_discipline_upto F lo ncut C vs0 /\ gas_cut ncut vs0 s` by simp[] >>
@@ -74,6 +78,7 @@ Resume concretize_write_owner_liveset_headroom_static[local]:
     (fs[layout_cut_safe_def, ptr_discipline_upto_def, EVERY_MEM] >> metis_tac[]) >>
   `MEM fn C.ctx_functions` by metis_tac[ptrSafeRunTheory.frame_reachable_functions_member] >>
   `wf_function fn /\ all_reachable fn /\ pre_fmp_syntax_ok fn /\ ssa_form fn` by metis_tac[EVERY_MEM] >>
+  imp_res_tac (MATCH_MP listTheory.EVERY_MONOTONIC (Q.GEN `fn` fn_ptr_ok_concretize_ptr_ok)) >>
   `Allocation aid IN bp_bases
     (bp_analyze_fuel (concretize_memloc_fuel fn) (cfg_analyze fn) fn) v` by
     (drule_all origin_frame_current_production_coverage >> simp[]) >>

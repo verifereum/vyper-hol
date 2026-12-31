@@ -1,5 +1,8 @@
 Theory concretizeLayoutAccessGeometry
-Ancestors concretizeLayoutCutSafe o1SafeUpto gasOracleReplay venomInst concretizeLayoutPointerRanges frameRelocationBinding frameRelocationStoreValues
+Ancestors
+  o1SafeUptoOf
+  concretizePtrRow
+  concretizeLayoutCutSafe o1SafeUpto gasOracleReplay venomInst concretizeLayoutPointerRanges frameRelocationBinding frameRelocationStoreValues
   frameRelocationMemoryAccess frameRelocationMemoryOpaque frameRelocationCleanOperands
   frameJointTrace frameJointTransition frameOriginReachable frameOriginHistory
   frameResolvedTrace frameActivationLookup frameActivationLifetime
@@ -8,7 +11,7 @@ Ancestors concretizeLayoutCutSafe o1SafeUpto gasOracleReplay venomInst concretiz
 Theorem frame_reachable_saved_allocas_from:
   !vs0 C stk PG G tn fn inst s.
   frame_reachable F vs0 C stk PG G tn fn inst s ==>
-  ptr_discipline_upto F lo ncut C vs0 /\ gas_cut ncut vs0 s ==>
+  ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut C vs0 /\ gas_cut ncut vs0 s ==>
   EVERY (\f. allocas_from lo f.cf_state) stk
 Proof
   ho_match_mp_tac frame_reachable_strongind >> rpt conj_tac >>
@@ -45,6 +48,9 @@ Proof
   `frame_reachable F vs0 C stk PG G tn fn inst s` by
     (fs[joint_config_reachable_def] >>
      metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
+  imp_res_tac ptr_discipline_upto_implies_of >>
+  imp_res_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ptr_discipline_upto_of_mono)
+    (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)) >>
   `allocas_from lo s` by metis_tac[frame_reachable_allocas_upto] >>
   drule_all frame_reachable_saved_allocas_from >> strip_tac >>
   gvs[frameActivationCacheTheory.activation_cache_def]

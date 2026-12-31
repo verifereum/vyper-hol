@@ -1,5 +1,7 @@
 Theory concretizePtrCurrentRangeTransport
 Ancestors
+  ptrStaticDiscipline
+  concretizePtrRow
   o2UnitShapeDefs[qualified]
   concretizePtrObservationInterface concretizePtrWritePurity
   concretizePtrOpaqueRetpc concretizePtrOwnershipErasure concretizeLayoutAccessGeometry
@@ -8,21 +10,22 @@ Ancestors
   list finite_map pred_set
 
 Theorem ptr_read_max_size_not_pointer:
-  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   mem_read_ops inst = SOME ops /\ ops.iao_max_size = SOME sizeop ==>
   !v. sizeop = Var v ==> v NOTIN fn_pv P fn
 Proof
   strip_tac >>
-  `ptr_use_ok P (fn_pv P fn) inst` by
-    (irule (cj 8 ptrDisciplineTheory.fn_ptr_ok_non_setfmp) >> simp[] >> CCONTR_TAC >> fs[mem_read_ops_def]) >>
-  qpat_x_assum `fn_ptr_ok P fn` kall_tac >>
+  `ptr_use_static_o2_ok P (fn_pv P fn) inst` by
+    (irule (cj 7 fn_concretize_ptr_ok_non_setfmp) >> simp[] >> CCONTR_TAC >> fs[mem_read_ops_def]) >>
+  qpat_x_assum `fn_concretize_ptr_ok P fn` kall_tac >>
   Cases_on `inst.inst_opcode` >>
   gvs[mem_read_ops_def, AllCaseEqs()] >>
   rpt strip_tac >>
-  gvs[ptr_use_ok_def, is_pointer_preserving_op_def,
+  gvs[ptr_use_static_o2_ok_def, ptr_addr_only_def, is_pointer_preserving_op_def,
       mem_write_ops_def, mem_read_ops_def] >>
   first_x_assum (qspec_then `v` mp_tac) >> simp[] >>
   strip_tac >> gvs[AllCaseEqs()] >> rpt strip_tac >> gvs[]
+  >> rpt (BasicProvers.FULL_CASE_TAC >> gvs[])
   >- metis_tac[MEM_REVERSE, MEM] >>
   `inst.inst_operands = REVERSE (Var v::Var v::v10::v11)` by
     metis_tac[REVERSE_REVERSE] >>
@@ -194,7 +197,7 @@ Proof
 QED
 
 Theorem ptr_current_range_transport:
-  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\ inst_wf inst /\
+  fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\ inst_wf inst /\
   opaque_use_ok fn /\ o2_label_positions_ok inst /\
   ptr_ledger_erases dyn births TG G /\ FDOM G SUBSET fn_pv P fn /\
   ptr_mixed_vars births positions TG tn fn ft src tgt /\
@@ -219,7 +222,7 @@ Proof
   strip_tac >>
   `inst.inst_opcode <> DRET` by
     (Cases_on `inst.inst_opcode = SETFMP` >> simp[] >>
-     drule_all (cj 2 fn_ptr_ok_non_setfmp) >> simp[]) >>
+     drule_all (cj 2 fn_concretize_ptr_ok_non_setfmp) >> simp[]) >>
   `~MEM inst.inst_opcode [ASSIGN; PHI; RET; RETFMP; DRET]` by
     (strip_tac >> gvs[source_memory_read_ranges_def, source_memory_write_ranges_def]) >>
   `EVERY (ptr_nonopaque_operand fn) inst.inst_operands` by

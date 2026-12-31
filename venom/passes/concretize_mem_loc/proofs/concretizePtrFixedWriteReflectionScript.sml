@@ -17,6 +17,7 @@ Ancestors
   venomExecSemantics venomInst concretizeMemLocDefs memLocDefs words
   passSharedDefs codegenRel concretizePtrWriteClassification
   ptrDiscipline list pred_set arithmetic finite_map
+  concretizePtrRow
 
 Theorem ptr_paired_fixed_actual_write_reflection_static:
   ptr_paired_prefix R lp positions lo vs C C'
@@ -106,7 +107,7 @@ Proof
     (rpt strip_tac >> simp[Abbr `aa`] >>
      irule ptr_transcript_tagged_domain_support >>
      rpt (goal_assum (drule_at Any)) >> simp[]) >>
-  drule_all ptr_ordinary_write_operand_transport >>
+  imp_res_tac fn_ptr_ok_concretize_ptr_ok >> drule_all ptr_ordinary_write_operand_transport >>
   disch_then (qx_choose_then `ops` (qx_choose_then `sizeop`
     (qx_choose_then `dest` (qx_choose_then `z` (qx_choose_then `destt`
       (map_every assume_tac o CONJUNCTS)))))) >>

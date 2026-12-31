@@ -1,5 +1,8 @@
 Theory concretizePtrParamSupport
-Ancestors concretizePtrRuntimeOrigins concretizeAnalysisRoots ptrDiscipline
+Ancestors
+  ptrStaticDiscipline
+  concretizePtrRow
+  concretizePtrRuntimeOrigins concretizeAnalysisRoots ptrDiscipline
   pointerClosure pointerConfinedDefs venomInst venomWf finite_map list pred_set words
   contextCodegenRel removeUnusedSsaProofs
 
@@ -44,7 +47,7 @@ QED
 
 Theorem ptr_static_step:
   ptr_params_ok P fn PG /\ ptr_static_support P fn G /\
-  MEM inst (fn_insts fn) /\ fn_ptr_ok P fn /\ EVERY inst_wf (fn_insts fn) ==>
+  MEM inst (fn_insts fn) /\ fn_concretize_ptr_ok P fn /\ EVERY inst_wf (fn_insts fn) ==>
   ptr_static_support P fn (step_prov PG G inst s')
 Proof
   strip_tac >> simp[ptr_static_site_iff] >> gen_tac >>
@@ -68,7 +71,7 @@ Proof
 QED
 
 Theorem ptr_static_invoke_params:
-  ptr_static_support P fn G /\ fn_ptr_ok P fn /\
+  ptr_static_support P fn G /\ fn_concretize_ptr_ok P fn /\
   MEM callinst (fn_insts fn) /\ callinst.inst_opcode = INVOKE /\
   decode_invoke callinst = SOME (nm,ops) /\
   lookup_function nm ctx.ctx_functions = SOME callee ==>
@@ -80,16 +83,16 @@ Proof
        suffices_by metis_tac[] >>
      Induct >> simp[lookup_function_def, FIND_thm] >>
      rpt strip_tac >> gvs[AllCaseEqs()] >> metis_tac[lookup_function_def]) >>
-  `ptr_use_ok P (fn_pv P fn) callinst` by
-    (irule (cj 8 ptrDisciplineTheory.fn_ptr_ok_non_setfmp) >> simp[]) >>
-  gvs[ptr_use_ok_def, ptr_params_ok_def] >> rpt strip_tac >> gvs[EL_MAP] >>
+  `ptr_use_static_o2_ok P (fn_pv P fn) callinst` by
+    (irule (cj 7 fn_concretize_ptr_ok_non_setfmp) >> simp[]) >>
+  gvs[ptr_use_static_o2_ok_def, ptr_addr_only_def, ptr_params_ok_def] >> rpt strip_tac >> gvs[EL_MAP] >>
   Cases_on `EL k ops` >> gvs[op_prov_def, ptr_static_support_def] >> metis_tac[]
 QED
 
 Theorem ptr_frame_static_invariant:
   !vs0 ctx stk PG G tn fn inst s.
     frame_reachable F vs0 ctx stk PG G tn fn inst s ==>
-    !P. EVERY (fn_ptr_ok P) ctx.ctx_functions /\
+    !P. EVERY (fn_concretize_ptr_ok P) ctx.ctx_functions /\
       EVERY (\f. EVERY inst_wf (fn_insts f)) ctx.ctx_functions ==>
     MEM fn ctx.ctx_functions /\ ptr_params_ok P fn PG /\
     ptr_static_support P fn G /\
@@ -124,7 +127,7 @@ QED
 
 Theorem ptr_frame_current_static:
   frame_reachable F vs0 ctx stk PG G tn fn inst s /\
-  EVERY (fn_ptr_ok P) ctx.ctx_functions /\
+  EVERY (fn_concretize_ptr_ok P) ctx.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) ctx.ctx_functions ==>
   MEM fn ctx.ctx_functions /\ ptr_params_ok P fn PG /\
   ptr_static_support P fn G
@@ -140,7 +143,10 @@ Theorem ptr_frame_saved_static:
   ptr_params_ok P (EL n stk).cf_fn (EL n stk).cf_params /\
   ptr_static_support P (EL n stk).cf_fn (EL n stk).cf_prov
 Proof
-  strip_tac >> drule ptr_frame_static_invariant >>
+  strip_tac >>
+  `EVERY (fn_concretize_ptr_ok P) ctx.ctx_functions` by
+    metis_tac[EVERY_MEM, fn_ptr_ok_concretize_ptr_ok] >>
+  drule ptr_frame_static_invariant >>
   disch_then (qspec_then `P` mp_tac) >> simp[] >>
   simp[EVERY_EL] >> metis_tac[]
 QED

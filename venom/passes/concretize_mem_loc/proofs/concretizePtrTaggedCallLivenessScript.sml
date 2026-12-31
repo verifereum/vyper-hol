@@ -1,5 +1,6 @@
 Theory concretizePtrTaggedCallLiveness
 Ancestors
+  concretizePtrRow
   o2ConcretizeSharedPilotScratch
   o2PassContract[qualified]
   concretizeAnalysisMetadataSchedule[qualified] concretizePtrTaggedCallOrigins concretizePtrTaggedOrigins
@@ -47,7 +48,7 @@ Theorem ptr_source_tagged_owner_call_liveset:
   ptr_source_ownership vs C h a tokens registry births PT TG saved /\
   n < LENGTH a.po_stack /\ EL (SUC n) tokens = owner /\
   FLOOKUP TG v = SOME (owner,aid) /\ fn = (EL n a.po_stack).cf_fn /\
-  fn_ptr_ok P fn /\ ssa_form fn /\ wf_function fn /\ all_reachable fn /\
+  fn_concretize_ptr_ok P fn /\ ssa_form fn /\ wf_function fn /\ all_reachable fn /\
   pre_fmp_syntax_ok fn /\ ~allocation_is_dynamic (dfg_build_function fn) (Allocation aid) /\
   fn_inst_wf fn /\ EVERY inst_wf (fn_insts fn) /\
   ptr_history_cfg_ok fn (cfg_analyze fn) ==>
@@ -102,7 +103,7 @@ Theorem ptr_output_tagged_ancestor_destination_separation_static:
   addr = ((EL n stk).cf_state.vs_current_bb,(EL n stk).cf_state.vs_inst_idx) /\
   view C' fn observed /\
   ctx_fn_names observed.cu_context = ctx_fn_names C /\
-  fn.fn_eom = NONE /\ fn_ptr_ok P fn /\ pre_fmp_syntax_ok fn /\
+  fn.fn_eom = NONE /\ fn_concretize_ptr_ok P fn /\ pre_fmp_syntax_ok fn /\
   wf_function fn /\ ptr_history_cfg_ok fn (cfg_analyze fn) /\
   concretize_function_fuel_in_context (concretize_memloc_fuel fn)
     observed.cu_context reserved fn = SOME fn' /\
@@ -173,5 +174,6 @@ Proof
   pure_rewrite_tac[concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept] >>
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
   mp_tac o1_ctx_shape_implies_o2 >>
+  mp_tac fn_ptr_ok_concretize_ptr_ok >>
   tautLib.TAUT_TAC
 QED

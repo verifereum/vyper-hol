@@ -1,5 +1,7 @@
 Theory gasFocusConcretizeDecodeCut
 Ancestors
+  o1SafeUptoOf
+  concretizePtrRow
   o2PassContract[qualified]
   concretizeAnalysisMetadataSchedule[qualified]
   decodeStopReach[qualified]
@@ -24,7 +26,7 @@ Theorem ptr_paired_decode_stop_relocated_upto:
   concretize_view_mems_kept view C' /\
   o1_ctx_shape_at ShapeO2 C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
   code_layout_valid vs /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
-  o1_ptr_safe_upto D lo n C vs /\ alloca_frontier_upto n C vs /\
+  o1_ptr_safe_upto_of fn_concretize_ptr_ok D lo n C vs /\ alloca_frontier_upto n C vs /\
   gas_cut n vs at.po_state /\ fixed_region_reserved lo C /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
@@ -40,7 +42,7 @@ Theorem ptr_paired_decode_stop_relocated_upto:
   decode_stop at.po_prov at.po_taint at.po_fn at.po_state
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  `ptr_discipline_upto F lo n C vs` by fs[o1_ptr_safe_upto_def] >>
+  `ptr_discipline_upto_of F fn_concretize_ptr_ok lo n C vs` by fs[o1_ptr_safe_upto_of_def] >>
   drule_all focus_concretize_cut_ghost_endpoint_ptr_safe >> strip_tac >>
   drule ptr_paired_prefix_memory >> strip_tac >>
   drule_all ptr_paired_decode_relocation_upto >>

@@ -1,5 +1,7 @@
 Theory gasFocusConcretizeHistoricalCut
 Ancestors
+  o1SafeUptoOf
+  concretizePtrRow
   o2PassContract[qualified]
   concretizeAnalysisMetadataSchedule[qualified]
   gasFocusChronologicalCut concretizeLayoutCutSafe
@@ -14,7 +16,7 @@ Ancestors
 
 Theorem ptr_source_ownership_erases_upto:
   ptr_source_ownership vs C h a tokens registry births PT TG saved /\
-  ptr_discipline_upto F lo n C vs /\
+  ptr_discipline_upto_of F fn_concretize_ptr_ok lo n C vs /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   gas_cut n vs a.po_state ==>
   ptr_params_erases (dyn_floor C vs) births PT a.po_params /\
@@ -34,8 +36,8 @@ Proof
      qpat_assum `!obs. MEM obs h ==> frame_reachable F _ _ _ _ _ _ _ _ _`
        (drule_then assume_tac) >>
      drule_all frame_reachable_allocas_upto >> simp[]) >>
-  fs[ptr_discipline_upto_def] >>
-  `EVERY (fn_ptr_ok P) C.ctx_functions` by (fs[EVERY_MEM] >> metis_tac[]) >>
+  fs[ptr_discipline_upto_of_def] >>
+  `EVERY (fn_concretize_ptr_ok P) C.ctx_functions` by (fs[EVERY_MEM] >> metis_tac[]) >>
   drule_all ptr_source_ownership_history_erases >> simp[]
 QED
 
@@ -72,7 +74,7 @@ Theorem ptr_transcript_historical_placement_upto:
   EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\ o1_ctx_shape_at ShapeO2 C /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
-  ptr_discipline_upto F lo n C vs /\ gas_cut n vs a.po_state /\
+  ptr_discipline_upto_of F fn_concretize_ptr_ok lo n C vs /\ gas_cut n vs a.po_state /\
   ptr_stage_placements C' positions /\
   ptr_structural_transcript R vs C Ct h a ht at done tokens registry births PT TG saved entries H /\
   i <= j /\ j < LENGTH h /\
@@ -135,7 +137,7 @@ Theorem ptr_historical_write_classification_upto:
   EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\ o1_ctx_shape_at ShapeO2 C /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
-  ptr_discipline_upto F lo n C vs /\ gas_cut n vs a.po_state /\
+  ptr_discipline_upto_of F fn_concretize_ptr_ok lo n C vs /\ gas_cut n vs a.po_state /\
   ptr_stage_placements C' positions /\
   ptr_structural_transcript R vs C Ct h a ht at done tokens registry births PT TG saved entries H /\
   j < LENGTH h /\ EL j H = (tsj,rj,bj,PTj,TGj,sj,ej) /\

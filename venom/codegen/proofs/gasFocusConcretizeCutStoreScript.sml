@@ -1,5 +1,6 @@
 Theory gasFocusConcretizeCutStore
 Ancestors
+  concretizePtrRow
   o2UnitShapeDefs[qualified]
   o2PassContract[qualified]
   concretizeAnalysisMetadataSchedule[qualified]
@@ -89,7 +90,7 @@ QED
 Theorem ptr_focus_store_operand_facts[local]:
   MEM inst.inst_opcode [MSTORE; MSTORE8; ISTORE] /\
   inst.inst_operands = [d; v] /\ taint_ok f tn inst s /\
-  fn_ptr_ok P f /\ MEM inst (fn_insts f) /\
+  fn_concretize_ptr_ok P f /\ MEM inst (fn_insts f) /\
   (!x. x IN FDOM TG ==> x IN fn_pv P f) ==>
   op_taint tn d = {} /\ op_prov TG v = NONE /\
   (inst.inst_opcode = ISTORE ==> op_prov TG d = NONE) /\
@@ -387,7 +388,7 @@ QED
 Theorem ptr_focus_store_setup[local]:
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
-  o1_ctx_shape_at ShapeO2 C /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
+  o1_ctx_shape_at ShapeO2 C /\ EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\
   MEM a.po_inst.inst_opcode [MSTORE; MSTORE8; ISTORE] ==>
   ptr_source_ownership vs C h a tokens registry births PT TG saved /\
   dyn_floor C a.po_state = dyn_floor C vs /\
@@ -396,7 +397,7 @@ Theorem ptr_focus_store_setup[local]:
   EVERY bb_well_formed a.po_fn.fn_blocks /\
   ALL_DISTINCT (fn_labels a.po_fn) /\ ALL_DISTINCT (fn_labels at.po_fn) /\
   EVERY (ptr_nonopaque_operand a.po_fn) a.po_inst.inst_operands /\
-  fn_ptr_ok P a.po_fn /\ (!x. x IN FDOM TG ==> x IN fn_pv P a.po_fn)
+  fn_concretize_ptr_ok P a.po_fn /\ (!x. x IN FDOM TG ==> x IN fn_pv P a.po_fn)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule ptr_paired_prefix_endpoint >> strip_tac >>
@@ -416,7 +417,7 @@ Proof
      simp[Once frame_reachable_cases] >> rpt strip_tac >> gvs[]) >>
   `MEM a.po_inst (fn_insts a.po_fn)` by
     (fs[active_inst_def, fn_insts_MEM] >> metis_tac[MEM_EL]) >>
-  `inst_wf a.po_inst /\ fn_ptr_ok P a.po_fn` by (fs[EVERY_MEM] >> metis_tac[]) >>
+  `inst_wf a.po_inst /\ fn_concretize_ptr_ok P a.po_fn` by (fs[EVERY_MEM] >> metis_tac[]) >>
   `a.po_inst.inst_outputs = []` by gvs[listTheory.MEM, inst_wf_def] >>
   `wf_function a.po_fn /\ opaque_use_ok a.po_fn` by
     (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, o2UnitShapeDefsTheory.fn_shape_ok_at_def, EVERY_MEM] >> metis_tac[]) >>
@@ -484,7 +485,7 @@ Theorem ptr_focus_store_step:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc) view C C' /\
   concretize_view_mems_kept view C' /\
   EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\ o1_ctx_shape_at ShapeO2 C /\
-  callee_first names C.ctx_functions /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
+  callee_first names C.ctx_functions /\ EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\
   ptr_ledger_erases (dyn_floor C vs) births TG a.po_prov /\
   access_ok lo a.po_prov a.po_fn a.po_inst a.po_state /\
   taint_ok a.po_fn a.po_taint a.po_inst a.po_state /\

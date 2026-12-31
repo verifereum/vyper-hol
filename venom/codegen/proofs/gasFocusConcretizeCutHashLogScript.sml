@@ -1,5 +1,6 @@
 Theory gasFocusConcretizeCutHashLog
 Ancestors
+  concretizePtrRow
   o2PassContract[qualified] o2UnitShapeDefs[qualified]
   concretizePtrHashLogFamily[qualified]
   gasFocusConcretizeTaggedSupport concretizePtrCurrentRangeTransport
@@ -116,7 +117,7 @@ QED
 
 Theorem focus_hash_log_execution:
   inst_wf inst /\ MEM inst.inst_opcode [SHA3; LOG] /\
-  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\ opaque_use_ok fn /\
+  fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\ opaque_use_ok fn /\
   ptr_static_support P fn TG /\ taint_ok fn tn inst s /\
   ptr_mixed_vars births positions TG tn fn ft s t /\
   ptr_history_content tn s t /\
@@ -233,7 +234,7 @@ Theorem ptr_focus_hash_log_step:
   frame_reachable F vs C a.po_stack a.po_params a.po_prov a.po_taint
     a.po_fn a.po_inst a.po_state /\
   o1_ctx_shape_at ShapeO2 C /\ EVERY ssa_form C.ctx_functions /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\
+  EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\
   (!ai. MEM ai (fn_insts a.po_fn) /\ ai.inst_opcode = ALLOCA ==>
         ?p. FLOOKUP (lp a.po_fn) (Allocation ai.inst_id) = SOME p) /\
   MEM a.po_inst.inst_opcode [SHA3; LOG] /\
@@ -268,7 +269,7 @@ Proof
      simp[Once frame_reachable_cases] >> metis_tac[]) >>
   `MEM a.po_inst (fn_insts a.po_fn)` by
     (fs[active_inst_def, fn_insts_MEM] >> metis_tac[lookup_block_MEM, MEM_EL]) >>
-  `inst_wf a.po_inst /\ fn_ptr_ok P a.po_fn /\ opaque_use_ok a.po_fn /\
+  `inst_wf a.po_inst /\ fn_concretize_ptr_ok P a.po_fn /\ opaque_use_ok a.po_fn /\
    EVERY bb_well_formed a.po_fn.fn_blocks /\ ALL_DISTINCT (fn_labels a.po_fn)` by
     (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, wf_function_def, o2UnitShapeDefsTheory.fn_shape_ok_at_def, EVERY_MEM] >>
      metis_tac[]) >>

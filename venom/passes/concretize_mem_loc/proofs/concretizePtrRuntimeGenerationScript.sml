@@ -1,5 +1,6 @@
 Theory concretizePtrRuntimeGeneration
 Ancestors
+  concretizePtrRow
   concretizePtrHistoryCfg concretizePtrHistoryUsed concretizePtrProductionCoverage
   concretizeAnalysisWriteSafety concretizeAnalysisScanCoverage
   concretizeAnalysisLivenessTransfer concretizeAnalysisBoundary
@@ -15,7 +16,7 @@ Proof
 QED
 
 Theorem ptr_production_operand_gen:
-  fn_ptr_ok P fn /\ pre_fmp_syntax_ok fn /\ ssa_form fn /\ EVERY inst_wf (fn_insts fn) /\
+  fn_concretize_ptr_ok P fn /\ pre_fmp_syntax_ok fn /\ ssa_form fn /\ EVERY inst_wf (fn_insts fn) /\
   (!i. MEM i (fn_insts fn) ==> MEM i (bp_scan_insts fn cfg.cfg_dfs_pre)) /\
   MEM inst (fn_insts fn) /\ MEM (Var v) inst.inst_operands /\
   v IN pointer_derived_vars fn (ptr_bp_alloc_roots fn aid) ==>
@@ -38,7 +39,7 @@ Theorem ptr_production_operand_used_seed:
   ml_used_gen (Allocation aid)
     (bp_analyze_fuel (concretize_memloc_fuel fn) cfg fn) mems inst
 Proof
-  strip_tac >> drule_all ptr_production_operand_gen >> simp[ml_used_gen_def]
+  strip_tac >> imp_res_tac fn_ptr_ok_concretize_ptr_ok >> drule_all ptr_production_operand_gen >> simp[ml_used_gen_def]
 QED
 
 (* Reuse the checked two-call PARAM-store fixture, rather than duplicating it.

@@ -8,6 +8,7 @@ Ancestors
   concretizeStageBlockEnd o1LowerDloadClosure ptrDiscipline pointerConfinedDefs list
   o1ComposeSupport gasFocusConcretizeCutCoverage o1PassContract o1SafeUpto
   unitTransformDefs lowerDloadDefs unitMemInv venomPassSchedule venomPassDispatcher
+  o1SafeUptoOf concretizePtrRow
 
 (* C2 and C3 share the raw filling. C4 uses the corresponding lowered
    root, while the finite GAS prefix can use a different fuel at each stage. *)
@@ -82,6 +83,9 @@ Proof
   `concretize_view_mems_kept (o1_walk_view rpolicy 2) C3` by
     simp[concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept] >>
   imp_res_tac o1_ctx_shape_implies_o2 >>
+  imp_res_tac o1_ptr_safe_upto_implies_of >>
+  imp_res_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] o1_ptr_safe_upto_of_mono)
+    (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)) >>
   drule_all_then (assume_tac o CONJUNCT1) focus_concretize_cut_fields_cut_headroom >>
   drule_all_then assume_tac focus_concretize_cut_taint_within >>
   mp_tac (Q.INST [`C` |-> `C2`, `C'` |-> `C3`, `vs` |-> `root3`,

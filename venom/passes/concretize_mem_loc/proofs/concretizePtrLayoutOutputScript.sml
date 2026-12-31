@@ -1,5 +1,7 @@
 Theory concretizePtrLayoutOutput
-Ancestors concretizePtrExecutedCoverage concretizePtrImportOrigins
+Ancestors
+  concretizePtrRow
+  concretizePtrExecutedCoverage concretizePtrImportOrigins
   concretizeMemLocDefs staticLayoutDefs staticLayoutCompletionProofs
   concretizePtrProductionSeparation staticLayoutAllocatorProofs
   o1PassContract list finite_map
@@ -79,7 +81,7 @@ Proof
 QED
 
 Theorem ptr_output_local_import_separation:
-  fn.fn_eom = NONE /\ fn_ptr_ok P fn /\
+  fn.fn_eom = NONE /\ fn_concretize_ptr_ok P fn /\
   concretize_function_fuel_in_context fuel ctx reserved fn = SOME fn' /\
   fn_pass_step rpolicy (CFP_Simple VP_ConcretizeMemLoc) observed s fn out /\
   fn' = out.fpo_function /\
@@ -142,7 +144,7 @@ Proof
 QED
 
 Theorem ptr_output_local_local_separation:
-  fn.fn_eom = NONE /\ fn_ptr_ok P fn /\
+  fn.fn_eom = NONE /\ fn_concretize_ptr_ok P fn /\
   concretize_function_fuel_in_context fuel ctx reserved fn = SOME fn' /\
   fn_pass_step rpolicy (CFP_Simple VP_ConcretizeMemLoc) observed s fn out /\
   fn' = out.fpo_function /\

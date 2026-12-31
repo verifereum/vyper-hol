@@ -12,6 +12,7 @@ Ancestors concretizeLayoutCutSafe o1SafeUpto concretizeLayoutLocalCopy concretiz
   frameRelocationWriteCoverage contextCodegenRel codegenRel finiteByteDemand pred_set
   frameRelocationMemory frameRelocationTaintOrder frameRelocationStoreSteps
   frameRelocationObservations
+  concretizePtrRow
 
 (* Immutable byte sources share one padded-slice write boundary. *)
 Definition clean_copy_source_def:
@@ -363,6 +364,7 @@ Resume concretize_calldatacopy_execution_geometry_headroom_static[fn]:
   `frame_reachable F vs0 C stk PG G tn fn inst s` by
     (fs[joint_config_reachable_def] >>
      metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
+  imp_res_tac (MATCH_MP listTheory.EVERY_MONOTONIC (Q.GEN `fn` fn_ptr_ok_concretize_ptr_ok)) >>
   drule_all ptr_frame_current_static >> strip_tac >> fs[EVERY_MEM] >> metis_tac[]
 QED
 Resume concretize_calldatacopy_execution_geometry_headroom_static[step]:

@@ -19,6 +19,7 @@ Ancestors
   concretizePtrObservationInterface concretizePtrParamSupport concretizeStepStructure
   concretizeMemLocDefs unitShapeDefs unitLabelMapIdentity frameRawEndpoints
   frameHistoryInstructions ctxLookupAgreeHelpers venomInstProofs1
+  concretizePtrRow
 
 (* ===== Target fmp facts in a revert-forwarding window ===== *)
 
@@ -267,6 +268,7 @@ Resume ptr_paired_target_static_fields[dalloca]:
   `EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions` by
     (fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM, fn_inst_wf_def, fn_insts_MEM] >>
      metis_tac[]) >>
+  imp_res_tac (MATCH_MP listTheory.EVERY_MONOTONIC (Q.GEN `fn` fn_ptr_ok_concretize_ptr_ok)) >>
   drule_all ptr_frame_current_static >> strip_tac >>
   `FDOM a.po_prov SUBSET fn_pv P a.po_fn` by
     (fs[ptr_static_support_def, SUBSET_DEF, FLOOKUP_DEF] >>

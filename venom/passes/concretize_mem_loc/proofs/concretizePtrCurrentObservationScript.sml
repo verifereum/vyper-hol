@@ -18,6 +18,7 @@ Ancestors
   ptrDiscipline unitMemInv unitShapeDefs venomWf o1PassContract
   contextCodegenRel codegenRel memLocDefs pointerConfinedDefs
   venomInst list finite_map pred_set words arithmetic
+  concretizePtrRow
 
 Theorem ptr_frame_dyn_range_in_fmp_region:
   frame_reachable F vs C stk PG G tn fn inst s /\
@@ -135,6 +136,7 @@ Resume ptr_paired_current_static_bound_static[range_supply]:
   `EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions` by
     (fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM, fn_inst_wf_def, fn_insts_MEM] >>
      metis_tac[]) >>
+  imp_res_tac (MATCH_MP listTheory.EVERY_MONOTONIC (Q.GEN `fn` fn_ptr_ok_concretize_ptr_ok)) >>
   drule_all ptr_frame_current_static >> strip_tac >>
   `FDOM a.po_prov SUBSET fn_pv P a.po_fn` by
     (fs[ptr_static_support_def, SUBSET_DEF, FLOOKUP_DEF] >>
@@ -159,6 +161,7 @@ QED
 
 Resume ptr_paired_current_static_bound_static[range_bound]:
   markerLib.RESUME_TAC >> rpt disch_tac >>
+  imp_res_tac fn_ptr_ok_concretize_ptr_ok >>
   drule_all ptr_current_range_transport >>
   disch_then (qx_choose_then `off_s` strip_assume_tac)
   >- suspend "scalar_bound" >>

@@ -2,6 +2,7 @@ Theory frameRelocationReachableSupport
 Ancestors concretizePtrParamSupport frameResolvedTrace
   frameRelocationArithmeticClassification ptrDiscipline pointerConfinedDefs
   venomInst venomWf finite_map
+  concretizePtrRow
 
 Theorem resolved_static_support:
   ptr_static_support P fn G /\
@@ -21,6 +22,7 @@ Theorem reachable_resolved_support:
   !u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn
 Proof
   rpt strip_tac >>
+  imp_res_tac (MATCH_MP listTheory.EVERY_MONOTONIC (Q.GEN `fn` fn_ptr_ok_concretize_ptr_ok)) >>
   drule_all ptr_frame_current_static >> strip_tac >>
   drule resolved_frame_erasure >> strip_tac >>
   drule_all resolved_static_support >> simp[]

@@ -7,6 +7,7 @@ Ancestors concretizePtrOwnedAssignPrefix concretizePtrTaggedSupport
   concretizePtrActivationChronology concretizePtrActivationBirths
   concretizePtrLedgerAlignment concretizeMemLocDefs
   venomExecSemantics venomState venomInst finite_map list pred_set arithmetic
+  concretizePtrRow
 
 Theorem ptr_tagged_affine_conditions[local]:
   affine_pointer_ops fn (ptr_roots P fn) /\
@@ -49,6 +50,7 @@ Proof
   `!v tag. FLOOKUP TG v = SOME tag ==> v IN fn_pv P a.po_fn` by
     (rpt strip_tac >> irule ptr_source_tagged_var_support >>
      rpt (goal_assum (drule_at Any))) >>
+  imp_res_tac (MATCH_MP listTheory.EVERY_MONOTONIC (Q.GEN `fn` fn_ptr_ok_concretize_ptr_ok)) >>
   drule_all ptr_frame_current_static >> strip_tac >>
   `fn_ptr_ok P a.po_fn` by gvs[EVERY_MEM] >>
   `!vs0 ctx stk PG G tn fn inst s.

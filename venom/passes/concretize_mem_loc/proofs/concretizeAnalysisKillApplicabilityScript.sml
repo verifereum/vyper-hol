@@ -1,5 +1,6 @@
 Theory concretizeAnalysisKillApplicability
 Ancestors
+  concretizePtrRow
   concretizeAnalysisExclusiveWriters concretizeAnalysisExclusiveSources
   concretizePtrBPOrigins concretizePtrReadCoverage concretizeAnalysisWriteSafety
   concretizeAnalysisRoots pointerClosure pointerConfinedDefs ptrDiscipline
@@ -7,7 +8,7 @@ Ancestors
   venomInst pred_set list
 
 Theorem production_write_allocation_exclusive:
-  fn_ptr_ok P fn /\ wf_function fn /\ MEM inst (fn_insts fn) /\
+  fn_concretize_ptr_ok P fn /\ wf_function fn /\ MEM inst (fn_insts fn) /\
   ~allocation_is_dynamic (dfg_build_function fn) (Allocation aid) /\
   mem_write_ops inst = SOME ops /\ ops.iao_ofst = Var v /\
   MEM (Ptr (Allocation aid) off) (bp_get_ptrs (bp_analyze_fuel fuel cfg fn) v) ==>
@@ -26,7 +27,7 @@ Proof
 QED
 
 Theorem production_kill_allocation_exclusive:
-  fn_ptr_ok P fn /\ wf_function fn /\ MEM inst (fn_insts fn) /\
+  fn_concretize_ptr_ok P fn /\ wf_function fn /\ MEM inst (fn_insts fn) /\
   mem_write_ops inst = SOME ops /\ ops.iao_ofst = Var v /\
   ptr_ml_can_kill (Allocation aid)
     (ml_static_ptrs (dfg_build_function fn) (bp_analyze_fuel fuel cfg fn)) sizes inst ==>

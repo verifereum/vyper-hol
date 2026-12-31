@@ -2,6 +2,7 @@ Theory concretizePtrDallocaAffine
 Ancestors
   concretizePtrBPReverse concretizePtrDallocaGhostInterface
   ptrDiscipline venomState venomInst finite_map pred_set list
+  concretizePtrRow
 
 Theorem ptr_dalloca_affine_out_prov:
   fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
@@ -14,7 +15,7 @@ Proof
   strip_tac >>
   `~(?v w. a = Var v /\ b = Var w /\
            v IN fn_pv P fn /\ w IN fn_pv P fn)` by
-    metis_tac[ptr_reverse_affine] >>
+    metis_tac[fn_ptr_ok_concretize_ptr_ok, ptr_reverse_affine] >>
   gvs[out_prov_def] >>
   Cases_on `a` >> Cases_on `b` >>
   gvs[first_prov_def, op_prov_def, AllCaseEqs()] >>
@@ -34,7 +35,7 @@ Proof
   strip_tac >>
   `~(?v w. a = Var v /\ b = Var w /\
            v IN fn_pv P fn /\ w IN fn_pv P fn)` by
-    metis_tac[ptr_reverse_affine] >>
+    metis_tac[fn_ptr_ok_concretize_ptr_ok, ptr_reverse_affine] >>
   gvs[out_prov_def, ptr_dalloca_ghost_vars_def] >>
   Cases_on `a` >> Cases_on `b` >>
   gvs[first_prov_def, op_prov_def, AllCaseEqs()] >>

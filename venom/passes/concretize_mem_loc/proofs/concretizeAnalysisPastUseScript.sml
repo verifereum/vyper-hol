@@ -8,6 +8,7 @@ Ancestors
   concretizeAnalysisRuntimeItems concretizeAnalysisLivenessTransfer
   staticLayoutAllocatorProofs concretizeMemLocDefs dfgDefs
   frameActivationSeparation frameActivationCache frameIncomingArgument venomInst o1PassContract cfgWf venomWf finite_map list arithmetic
+  o1SafeUptoOf concretizePtrRow
 
 Theorem joint_write_past_owner_generator:
   joint_trace vs0 C q0 es qs q /\ o1_ctx_shape C /\ layout_cut_safe D lo ncut vs0 C q /\
@@ -55,6 +56,9 @@ Proof
      simp[pred_setTheory.SUBSET_DEF, range_bytes_def] >>
      qexists_tac `byte` >> simp[]) >>
   drule_all_then strip_assume_tac frame_reachable_write_while >>
+  imp_res_tac ptr_discipline_upto_implies_of >>
+  imp_res_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ptr_discipline_upto_of_mono)
+    (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)) >>
   `access_ok lo G fn inst s` by metis_tac[ptr_discipline_upto_at] >>
   `ctx_has_dalloca C ==>
      ptr_discipline_upto F lo ncut C vs0 /\ gas_cut ncut vs0 s` by simp[] >>

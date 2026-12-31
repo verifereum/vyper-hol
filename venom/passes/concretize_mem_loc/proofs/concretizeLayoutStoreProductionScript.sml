@@ -9,6 +9,7 @@ Ancestors concretizeLayoutCutSafe o1SafeUpto concretizeLayoutAccessGeometry conc
   frameOriginHistory memLocDefs ptrDiscipline o1PassContract unitMemInv
   contextCodegenRel finiteByteDemand codegenRel venomWf venomInst concretizePtrParamSupport
   venomExecSemantics venomMemProps frameOriginCache finite_map list words pred_set
+  concretizePtrRow
 
 Theorem coherent_written_interval:
   (!a z w. D a z /\ R a w ==> z = w) /\
@@ -193,6 +194,7 @@ Resume concretize_mstore_execution_geometry_headroom_static[support]:
   pop_assum strip_assume_tac >>
   `EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions` by
     (fs[o1_ctx_shape_def, o1_fn_shape_def, fn_inst_wf_def, fn_insts_def, fn_insts_blocks_MEM, EVERY_MEM] >> metis_tac[]) >>
+  imp_res_tac (MATCH_MP listTheory.EVERY_MONOTONIC (Q.GEN `fn` fn_ptr_ok_concretize_ptr_ok)) >>
   drule_all ptr_frame_current_static >> strip_tac >>
   qexists_tac `Q` >> conj_tac >- (fs[EVERY_MEM] >> metis_tac[]) >>
   drule resolved_config_current >> simp[] >> strip_tac >>

@@ -12,6 +12,7 @@ Ancestors concretizeLayoutCutSafe concretizeLayoutCanonicalBase concretizeLayout
   concretizeLayoutPhaseTrace concretizeLayoutPhaseSha3 concretizeLayoutPhaseLog
   concretizeLayoutLocalCalldataReaders concretizeLayoutLocalReturn
   frameRelocationBinding venomWf o1PassContract venomState
+  o1SafeUptoOf concretizePtrRow
 
 (* Leaf of the exhaustive base certificate: successful ordinary memory,
    calldata, code-copy, hash and log steps, in the shape of
@@ -81,6 +82,9 @@ Proof
     (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
      simp[decodeAbortDefsTheory.pure_decode_opcode_def,
           decodeAbortDefsTheory.operand_only_opcode_def]) >>
+  imp_res_tac ptr_discipline_upto_implies_of >>
+  imp_res_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ptr_discipline_upto_of_mono)
+    (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)) >>
   `taint_ok fn tn i s` by (drule_all ptr_discipline_upto_at >> simp[]) >>
   `eval_operand opn s = eval_operand opn t` by
     (drule_at (Pat `local_rel _ _ _ _ _ _ _`)
