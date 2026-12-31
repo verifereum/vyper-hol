@@ -727,7 +727,6 @@ val root_set_type = ``:'roots``;
 fun write_step_for rel = rhs (concl (BETA_CONV
   (mk_comb (inst [root_set_type |-> (fst o dom_rng o type_of) rel] write_step_rel, rel))));
 
-val write_step = write_step_for issued_subset;
 val full_beta = CONV_RULE (TOP_DEPTH_CONV BETA_CONV);
 
 fun specialize_write_step rel th = full_beta
@@ -760,6 +759,7 @@ val value_only_write_invariant = ``\P first last func ce reserved roots st.
   EVERY (^classified_invoke_root (SND roots)) (added_insts first st)``;
 
 val value_only_write_step = write_step_for REL;
+val write_step = value_only_write_step;
 
 Triviality issued_subset_transitive:
   transitive ^issued_subset
@@ -911,8 +911,7 @@ QED
 val write_step_bind_roots = SIMP_RULE bool_ss [write_root_transition_transitive]
   (specialize_write_step REL write_step_bind_rel);
 
-val write_step_bind = SIMP_RULE bool_ss [issued_subset_transitive]
-  (specialize_write_step issued_subset write_step_bind_rel);
+val write_step_bind = write_step_bind_roots;
 
 Triviality write_step_ignore_bind:
   transitive rel /\ ^write_step_rel rel last pre m (\v. midpost) /\
@@ -927,8 +926,7 @@ QED
 val write_step_ignore_bind_roots = SIMP_RULE bool_ss [write_root_transition_transitive]
   (specialize_write_step REL write_step_ignore_bind);
 
-val write_step_ignore_bind = SIMP_RULE bool_ss [issued_subset_transitive]
-  (specialize_write_step issued_subset write_step_ignore_bind);
+val write_step_ignore_bind = write_step_ignore_bind_roots;
 
 Triviality write_step_return:
   reflexive rel ==>
@@ -938,8 +936,8 @@ Proof
   qexists_tac `issued` >> simp[]
 QED
 
-val write_step_return = SIMP_RULE bool_ss [relationTheory.reflexive_def, SUBSET_REFL]
-  (specialize_write_step issued_subset write_step_return);
+val write_step_return = SIMP_RULE bool_ss [write_root_transition_reflexive]
+  (specialize_write_step REL write_step_return);
 
 Triviality write_step_return_frame:
   reflexive rel ==>
@@ -952,8 +950,7 @@ QED
 val write_step_return_frame_roots = SIMP_RULE bool_ss [write_root_transition_reflexive]
   (specialize_write_step REL write_step_return_frame);
 
-val write_step_return_frame = SIMP_RULE bool_ss [relationTheory.reflexive_def, SUBSET_REFL]
-  (specialize_write_step issued_subset write_step_return_frame);
+val write_step_return_frame = write_step_return_frame_roots;
 
 Triviality write_step_consequence:
   (!issued st. pre issued st ==> pre' issued st) /\
@@ -970,7 +967,7 @@ Proof
 QED
 
 val write_step_consequence_roots = specialize_write_step REL write_step_consequence;
-val write_step_consequence = specialize_write_step issued_subset write_step_consequence;
+val write_step_consequence = write_step_consequence_roots;
 
 Triviality write_step_keep_issued:
   ^write_step_rel rel last pre m post /\
@@ -987,7 +984,7 @@ Proof
 QED
 
 val write_step_keep_issued_roots = specialize_write_step REL write_step_keep_issued;
-val write_step_keep_issued = specialize_write_step issued_subset write_step_keep_issued;
+val write_step_keep_issued = write_step_keep_issued_roots;
 
 Triviality write_step_keep_precondition:
   ^write_step last pre m (\v issued st. invariant issued st /\ provides v issued) /\
@@ -1169,6 +1166,14 @@ val usable_write_address = ``\P func issued v.
 
 val usable_write_operand = ``\P func issued dst.
   !v. dst = Var v ==> ^usable_write_address P func issued v``;
+
+val separated_write_operand = ``\P func roots dst.
+  ^usable_write_operand P func (FST roots) dst /\
+  (!v. dst = Var v ==> ^SEP func (SND roots) v)``;
+
+val value_only_write_at = ``\P first last func ce reserved dst roots st.
+  ^value_only_write_invariant P first last func ce reserved roots st /\
+  ^separated_write_operand P func roots dst``;
 
 Triviality write_step_emit_void:
   opc <> INVOKE /\
@@ -1383,12 +1388,14 @@ Proof
 QED
 
 
-val cursor_frame = ``\P func data_ptr off_ptr issued.
-  ^usable_write_operand P func issued data_ptr /\
-  ^usable_write_operand P func issued off_ptr``;
+val cursor_frame = ``\P func data_ptr off_ptr roots.
+  ^separated_write_operand P func roots data_ptr /\
+  ^separated_write_operand P func roots off_ptr``;
 
 Triviality cursor_frame_mono:
-  a SUBSET b /\ ^cursor_frame P func data_ptr off_ptr a ==>
+  ^write_root_invariant P first last func ce (FST a) reserved st /\
+  ^REL a b /\ SND b SUBSET alloca_roots func /\
+  ^cursor_frame P func data_ptr off_ptr a ==>
   ^cursor_frame P func data_ptr off_ptr b
 Proof
   simp[SUBSET_DEF] >> metis_tac[]
@@ -1479,9 +1486,9 @@ Proof
 QED
 
 
-val concat_pre = ``\P first last func ce reserved data_ptr off_ptr issued st.
-  ^write_root_invariant P first last func ce issued reserved st /\
-  ^cursor_frame P func data_ptr off_ptr issued``;
+val concat_pre = ``\P first last func ce reserved data_ptr off_ptr roots st.
+  ^value_only_write_invariant P first last func ce reserved roots st /\
+  ^cursor_frame P func data_ptr off_ptr roots``;
 
 Triviality write_step_concat_chunk_then:
   ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\
@@ -1747,9 +1754,7 @@ Proof
   gen_tac >> match_mp_tac (full_beta write_step_store_or_copy) >> simp[]
 QED
 
-val write_at = ``\P first last func ce reserved dst issued st.
-  ^write_root_invariant P first last func ce issued reserved st /\
-  ^usable_write_operand P func issued dst``;
+val write_at = value_only_write_at;
 
 Triviality write_step_typed_member:
   ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\
@@ -2405,14 +2410,6 @@ Proof
   first_assum ACCEPT_TAC
 QED
 
-val separated_write_operand = ``\P func roots dst.
-  ^usable_write_operand P func (FST roots) dst /\
-  (!v. dst = Var v ==> ^SEP func (SND roots) v)``;
-
-val value_only_write_at = ``\P first last func ce reserved dst roots st.
-  ^value_only_write_invariant P first last func ce reserved roots st /\
-  ^separated_write_operand P func roots dst``;
-
 Triviality write_step_emit_void_at_roots:
   opc <> INVOKE /\
   (!id ops. mem_write_ops (mk_inst id opc operands []) = SOME ops ==>
@@ -2977,11 +2974,14 @@ Proof
   BETA_TAC >> simp[fmap_eq_flookup, FLOOKUP_DRESTRICT]
 QED
 
-val usable_params = ``\P func issued (params:(string # bool # operand) list).
-  EVERY (\(_,_,opnd). ^usable_write_operand P func issued opnd) params``;
+val usable_params = ``\P func roots (params:(string # bool # operand) list).
+  EVERY (\(_,_,opnd). ^separated_write_operand P func roots opnd) params``;
 
 Triviality usable_params_mono:
-  a SUBSET b /\ ^usable_params P func a params ==> ^usable_params P func b params
+  ^write_root_invariant P first last func ce (FST a) reserved st /\
+  ^REL a b /\ SND b SUBSET alloca_roots func /\
+  ^usable_params P func a params ==>
+  ^usable_params P func b params
 Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> simp[EVERY_MEM] >>
   strip_tac >> qx_gen_tac `param` >> PairCases_on `param` >> simp[] >> strip_tac >>
@@ -3611,8 +3611,7 @@ Proof
   rpt gen_tac >> DISCH_THEN ACCEPT_TAC
 QED
 
-val write_base_invariant = ``\P first last func ce reserved issued st.
-  ^write_root_invariant P first last func ce issued reserved st``;
+val write_base_invariant = value_only_write_invariant;
 
 Triviality write_step_at_return_after:
   ^write_step last (^write_at P first last func ce reserved dst) m
@@ -4937,8 +4936,8 @@ Proof
   rpt (FIRST [no_writes_step_tac, IF_CASES_TAC])
 QED
 
-val usable_return_buf = ``\P func ret_buf issued.
-  case ret_buf of NONE => T | SOME dst => ^usable_write_operand P func issued dst``;
+val usable_return_buf = ``\P func ret_buf roots.
+  case ret_buf of NONE => T | SOME dst => ^separated_write_operand P func roots dst``;
 
 Triviality write_step_internal_return:
   ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
@@ -5128,9 +5127,9 @@ Proof
 QED
 
 
-val write_literal_post = ``\P first last func ce reserved vv issued st.
-  ^write_base_invariant P first last func ce reserved issued st /\
-  ^usable_write_operand P func issued
+val write_literal_post = ``\P first last func ce reserved vv roots st.
+  ^write_base_invariant P first last func ce reserved roots st /\
+  ^separated_write_operand P func roots
     (case vv of StackValue ty value => value | LocatedValue ty p => p.ptr_operand)``;
 
 Triviality write_step_literal_vv:
@@ -6507,9 +6506,9 @@ Proof
   conj_tac >| [write_roots_return_tac, rpt gen_tac >> DISCH_THEN ACCEPT_TAC]
 QED
 
-val materialized_pre = ``\P first last func imm ce reserved params issued st.
-  ^write_base_invariant P first last func (^materialized_env imm ce) reserved issued st /\
-  ^usable_params P func issued params``;
+val materialized_pre = ``\P first last func imm ce reserved params roots st.
+  ^write_base_invariant P first last func (^materialized_env imm ce) reserved roots st /\
+  ^usable_params P func roots params``;
 
 val drop_current_param_tac = rpt gen_tac >>
   disch_then (CONJUNCTS_THEN2 ASSUME_TAC (CONJUNCTS_THEN2 kall_tac ASSUME_TAC)) >>
@@ -7037,8 +7036,8 @@ Proof
   match_mp_tac (full_beta write_step_store_memory) >> simp[]
 QED
 
-val usable_stage = ``\P func issued (stage:operand option).
-  case stage of NONE => T | SOME p => ^usable_write_operand P func issued p``;
+val usable_stage = ``\P func roots (stage:operand option).
+  case stage of NONE => T | SOME p => ^separated_write_operand P func roots p``;
 
 Triviality write_step_iter_store_at:
   ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
@@ -7586,11 +7585,13 @@ Proof
   ho_match_mp_tac (full_beta write_step_nonwriting) >> prove_nonwrite_tac
 QED
 
-val abi_frame = ``\P func ops issued.
-  EVERY (\opnd. ^usable_write_operand P func issued opnd) ops``;
+val abi_frame = ``\P func ops roots.
+  EVERY (\opnd. ^separated_write_operand P func roots opnd) ops``;
 
 Triviality abi_frame_mono:
-  a SUBSET b /\ ^abi_frame P func ops a ==> ^abi_frame P func ops b
+  ^write_root_invariant P first last func ce (FST a) reserved st /\
+  ^REL a b /\ SND b SUBSET alloca_roots func /\ ^abi_frame P func ops a ==>
+  ^abi_frame P func ops b
 Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
   simp[EVERY_MEM] >> metis_tac[full_beta usable_write_operand_mono]
@@ -7706,8 +7707,8 @@ Proof
   MATCH_ACCEPT_TAC (GEN_ALL (full_beta abi_frame_mono))
 QED
 
-val abi_pre = ``\kept issued st. ^write_base_invariant P first last func ce reserved issued st /\
-  ^abi_frame P func kept issued``;
+val abi_pre = ``\kept roots st. ^write_base_invariant P first last func ce reserved roots st /\
+  ^abi_frame P func kept roots``;
 
 fun abi_bind_tac ty kept = write_bind_tac ty `\v. ^abi_pre ^kept`;
 
@@ -9865,8 +9866,8 @@ Proof
 QED
 
 
-val stable_scalar_post = ``\P first last func ce reserved value issued st.
-  ^write_base_invariant P first last func ce reserved issued st /\ ^stable_write_scalar P func value``;
+val stable_scalar_post = ``\P first last func ce reserved value roots st.
+  ^write_base_invariant P first last func ce reserved roots st /\ ^stable_write_scalar P func value``;
 
 Triviality write_step_blueprint_check:
   ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\ fn_ptr_ok P func /\
@@ -10278,8 +10279,8 @@ Proof
   gen_tac >> write_base_rule_tac write_step_create_dispatch
 QED
 
-val blueprint_offset_post = ``\P first last func ce reserved folded value issued st.
-  ^write_base_invariant P first last func ce reserved issued st /\
+val blueprint_offset_post = ``\P first last func ce reserved folded value roots st.
+  ^write_base_invariant P first last func ce reserved roots st /\
   (is_int_literal folded ==> ?w. value = Lit w)``;
 
 Triviality write_step_blueprint_offset:
@@ -10656,10 +10657,10 @@ val write_type_callback = ``\P first last func reserved tfn.
 
 val write_child_at = ``\P first last func ce reserved (m:vyper_value compiler) st.
   ci_mono st (SND (m st)) /\
-  !issued. ^write_base_invariant P first last func ce reserved issued st /\
+  !roots. ^write_base_invariant P first last func ce reserved roots st /\
     ci_mono (SND (m st)) last ==>
-    ?issued'. issued SUBSET issued' /\
-      ^write_base_invariant P first last func ce reserved issued' (SND (m st))``;
+    ?roots'. ^REL roots roots' /\
+      ^write_base_invariant P first last func ce reserved roots' (SND (m st))``;
 
 Triviality write_child_all_states:
   ^write_child_step P first last func ce reserved m <=>
@@ -11643,20 +11644,20 @@ Proof
   fs[Abbr `init`]
 QED
 
-val digit_pointer = ``\P func issued opnd.
-  ?v. opnd = Var v /\ ^write_base P func issued v``;
+val digit_pointer = ``\P func roots opnd.
+  ?v. opnd = Var v /\ ^write_base P func (FST roots) v /\ ^SEP func (SND roots) v``;
 
-val digit_frame = ``\P func kept issued. EVERY (^digit_pointer P func issued) kept``;
+val digit_frame = ``\P func kept roots. EVERY (^digit_pointer P func roots) kept``;
 
-val digit_pre = ``\kept issued st.
-  ^write_base_invariant P first last func ce reserved issued st /\ ^digit_frame P func kept issued``;
+val digit_pre = ``\kept roots st.
+  ^write_base_invariant P first last func ce reserved roots st /\ ^digit_frame P func kept roots``;
 
 val digit_counter = ``\func counter.
   ?init. MEM init (fn_insts func) /\ init.inst_opcode = ASSIGN /\ MEM counter init.inst_outputs``;
 
-val digit_loop_pre = ``\counter kept issued st.
-  ^write_base_invariant P first last func ce reserved issued st /\
-  (^digit_frame P func kept issued /\ counter NOTIN issued /\ ^digit_counter func counter)``;
+val digit_loop_pre = ``\counter kept roots st.
+  ^write_base_invariant P first last func ce reserved roots st /\
+  (^digit_frame P func kept roots /\ counter NOTIN FST roots /\ ^digit_counter func counter)``;
 
 Triviality write_step_digit_alloc:
   ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
@@ -13056,12 +13057,14 @@ Proof
   DISCH_THEN ACCEPT_TAC
 QED
 
-val usable_return_pointer = ``\P func issued opnd.
-  ?v. opnd = Var v /\ ^usable_write_address P func issued v``;
+val usable_return_pointer = ``\P func roots opnd.
+  ?v. opnd = Var v /\ ^separated_write_operand P func roots opnd``;
 
 Triviality optional_return_pointer_mono:
-  issued SUBSET seen /\ OPTION_ALL (^usable_return_pointer P func issued) rb ==>
-  OPTION_ALL (^usable_return_pointer P func seen) rb
+  ^write_root_invariant P first last func ce (FST a) reserved st /\
+  ^REL a b /\ SND b SUBSET alloca_roots func /\
+  OPTION_ALL (^usable_return_pointer P func a) rb ==>
+  OPTION_ALL (^usable_return_pointer P func b) rb
 Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
   Cases_on `rb` >> simp[SUBSET_DEF] >> metis_tac[]
