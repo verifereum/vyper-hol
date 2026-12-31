@@ -561,9 +561,10 @@ Proof
         fs[alloca_inv_def,alloca_next_valid_def] >> metis_tac[]) >>
      `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
         i.inst_opcode <> ALLOCA /\ i.inst_opcode <> GAS) (emitted_insts st middle)` by
-       (drule prefix_loop_element_setup_code >> simp[LET_THM] >>
-        strip_tac >> Cases_on `dec_info_needs_offset (type_to_abi_dec_info sf ce ty)` >>
-        gvs[mk_inst_def,is_terminator_def]) >>
+       (drule prefix_loop_element_setup_code >>
+        Cases_on `dec_info_needs_offset (type_to_abi_dec_info sf ce ty)` >>
+        pop_assum (fn th =>
+          simp_tac (srw_ss()) [th,LET_THM,mk_inst_def,is_terminator_def])) >>
      `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)
         (emitted_insts st middle)` by
        (irule listTheory.EVERY_MONOTONIC >> goal_assum (drule_at Any) >> simp[]) >>
@@ -600,11 +601,22 @@ Proof
   `!x. abi_decoder_older_vars next x ==> lookup_var x t = lookup_var x X0` by
     (rpt strip_tac >> drule_all prefix_complete_array_setup_vars >> simp[]) >>
   `t.vs_memory = X0.vs_memory` by fs[abi_decoder_address_frame_def] >>
+  conj_tac >-
+    (qpat_assum `(^Ok) k ctx func site ids D N d _ next limit_st
+         tv vs slot_id slot initial j j prepared` (mp_tac o BETA_RULE) >>
+     qpat_assum `type_memory_bytes ce (ArrayT ty (Dynamic maxn)) = _`
+       (fn th => simp_tac std_ss [th])) >>
+  `allocas_from lo prepared` by
+    (qpat_assum `allocas_from lo X0` mp_tac >>
+     qpat_assum `t.vs_allocas = X0.vs_allocas`
+       (fn th => simp_tac (srw_ss()) [Abbr `prepared`,allocas_from_def,th])) >>
+  `op_prov H ops2 = SOME (b,cap)` by
+    (qpat_assum `op_prov H ops2 = op_prov X1 (Var dst_var)` SUBST1_TAC >>
+     simp[op_prov_def]) >>
   unabbrev_all_tac >>
-  pure_rewrite_tac[deploy_ctor_array_observation_inst_idx] >>
-  rule_assum_tac BETA_RULE >>
-  gvs[SUBSET_REFL,lookup_var_def,op_prov_def,allocas_from_def,Excl "enc_def"] >>
-  metis_tac[]
+  simp[SUBSET_REFL,lookup_var_def,Excl "enc_def"] >>
+  qpat_assum `!x. abi_decoder_older_vars next x ==> lookup_var x t = lookup_var x X0`
+    (ACCEPT_TAC o REWRITE_RULE [lookup_var_def])
 QED
 
 
@@ -641,7 +653,16 @@ Theorem prefix_complete_array_body_iteration_pair_mode:
 Proof
   disch_then (mk_asm "child") >> strip_tac >>
   mp_tac prefix_complete_array_body_pair_mode >>
-  (impl_tac >- (PairCases_on `X` >> gvs[Excl "enc_def"])) >>
+  (impl_tac >-
+    (PairCases_on `X` >>
+     rule_assum_tac (SIMP_RULE std_ss []) >> simp_tac std_ss [] >>
+     rpt (first_x_assum (CONJUNCTS_THEN assume_tac)) >>
+     rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+     strip_tac >> conj_tac
+     >- (qpat_assum `checked ==> sb + LENGTH _ <= LENGTH initial.vs_data_section` irule >>
+         first_assum ACCEPT_TAC) >>
+     qpat_assum `checked ==> alloca_history func X0` irule >>
+     first_assum ACCEPT_TAC)) >>
   strip_tac >> PairCases_on `X` >>
   full_simp_tac std_ss [] >>
   drule abi_decoder_recursive_data_facts >> strip_tac >>
@@ -1109,9 +1130,10 @@ Proof
   qmatch_asmsub_abbrev_tac `abi_decode_sim ctx func X0 prepared` >>
   `t.vs_fmp = X0.vs_fmp` by
     (`EVERY (\i. abi_decoder_reentry_opcode i.inst_opcode) (emitted_insts st middle)` by
-       (drule prefix_loop_element_setup_code >> simp[LET_THM] >>
-        strip_tac >> Cases_on `dec_info_needs_offset (type_to_abi_dec_info sf ce ty)` >>
-        gvs[abi_decoder_reentry_opcode_def,mk_inst_def]) >>
+       (drule prefix_loop_element_setup_code >>
+        Cases_on `dec_info_needs_offset (type_to_abi_dec_info sf ce ty)` >>
+        pop_assum (fn th =>
+          simp_tac (srw_ss()) [th,LET_THM,abi_decoder_reentry_opcode_def,mk_inst_def])) >>
      drule_all entry_decoder_sequence_obs >> simp[entry_decoder_obs_fmp]) >>
   `(checked ==> gas_path_mem ctx func X0 0 (OK prepared) /\
                 alloca_history func prepared /\
@@ -1131,9 +1153,10 @@ Proof
         fs[alloca_inv_def,alloca_next_valid_def] >> metis_tac[]) >>
      `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
         i.inst_opcode <> ALLOCA /\ i.inst_opcode <> GAS) (emitted_insts st middle)` by
-       (drule prefix_loop_element_setup_code >> simp[LET_THM] >>
-        strip_tac >> Cases_on `dec_info_needs_offset (type_to_abi_dec_info sf ce ty)` >>
-        gvs[mk_inst_def,is_terminator_def]) >>
+       (drule prefix_loop_element_setup_code >>
+        Cases_on `dec_info_needs_offset (type_to_abi_dec_info sf ce ty)` >>
+        pop_assum (fn th =>
+          simp_tac (srw_ss()) [th,LET_THM,mk_inst_def,is_terminator_def])) >>
      `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
         i.inst_opcode <> GAS) (emitted_insts st middle)` by
        (irule listTheory.EVERY_MONOTONIC >> goal_assum (drule_at Any) >> simp[]) >>
@@ -1185,11 +1208,22 @@ Proof
   `!x. abi_decoder_older_vars next x ==> lookup_var x t = lookup_var x X0` by
     (rpt strip_tac >> drule_all prefix_complete_array_setup_vars >> simp[]) >>
   `t.vs_memory = X0.vs_memory` by fs[abi_decoder_address_frame_def] >>
+  conj_tac >-
+    (qpat_assum `(^Ok) k ctx func site ids D N d _ next limit_st
+         tv vs slot_id slot initial j j prepared` (mp_tac o BETA_RULE) >>
+     qpat_assum `type_memory_bytes ce (ArrayT ty (Dynamic maxn)) = _`
+       (fn th => simp_tac std_ss [th])) >>
+  `allocas_from lo prepared` by
+    (qpat_assum `allocas_from lo X0` mp_tac >>
+     qpat_assum `t.vs_allocas = X0.vs_allocas`
+       (fn th => simp_tac (srw_ss()) [Abbr `prepared`,allocas_from_def,th])) >>
+  `op_prov H ops2 = SOME (b,cap)` by
+    (qpat_assum `op_prov H ops2 = op_prov X1 (Var dst_var)` SUBST1_TAC >>
+     simp[op_prov_def]) >>
   unabbrev_all_tac >>
-  pure_rewrite_tac[deploy_ctor_array_observation_inst_idx] >>
-  rule_assum_tac BETA_RULE >>
-  gvs[SUBSET_REFL,lookup_var_def,op_prov_def,allocas_from_def,Excl "enc_def"] >>
-  metis_tac[]
+  simp[SUBSET_REFL,lookup_var_def,Excl "enc_def"] >>
+  qpat_assum `!x. abi_decoder_older_vars next x ==> lookup_var x t = lookup_var x X0`
+    (ACCEPT_TAC o REWRITE_RULE [lookup_var_def])
 QED
 
 Theorem prefix_complete_array_body_iteration_path_mode_fmp[local]:
@@ -1204,9 +1238,18 @@ Theorem prefix_complete_array_body_iteration_path_mode_fmp[local]:
 Proof
   disch_then (mk_asm "child") >> strip_tac >>
   mp_tac prefix_complete_array_body_path_mode >>
-  (impl_tac >- (PairCases_on `X` >> gvs[Excl "enc_def"])) >>
+  (impl_tac >-
+    (PairCases_on `X` >>
+     rule_assum_tac (SIMP_RULE std_ss []) >> simp_tac std_ss [] >>
+     rpt (first_x_assum (CONJUNCTS_THEN assume_tac)) >>
+     rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+     strip_tac >> conj_tac
+     >- (qpat_assum `checked ==> sb + LENGTH _ <= LENGTH initial.vs_data_section` irule >>
+         first_assum ACCEPT_TAC) >>
+     qpat_assum `checked ==> alloca_history func X0` irule >>
+     first_assum ACCEPT_TAC)) >>
   strip_tac >> PairCases_on `X` >>
-  fs[Excl "enc_def"] >>
+  full_simp_tac std_ss [] >>
   drule abi_decoder_recursive_data_facts >> strip_tac >>
   qpat_assum `abi_decoder_recursive_loop_compiled _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
     (MAP_EVERY assume_tac o CONJUNCTS o PURE_REWRITE_RULE [abi_decoder_recursive_loop_compiled_def]) >>
