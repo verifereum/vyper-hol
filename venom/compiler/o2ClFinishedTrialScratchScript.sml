@@ -839,3 +839,106 @@ Theorem cp_pullback_entry_trace:
 Proof
   cheat
 QED
+
+(* ===== The restarted run on a chosen root history ===== *)
+
+(* ht0 is a history that ends at an entry of g, with stack stk.  A point
+   of the run restarted at that entry is the end of an extension of ht0 which
+   never leaves the entry's occurrence.  Nothing is said of record lists or
+   maps.  The entry block has no PHI, so the restart is at s itself; the
+   labels are distinct, so the restart is at the entry's instruction. *)
+Theorem cp_restart_history_extension:
+  !vs0 X g ht0 stk PG G tn ei s PG0 stk1 PG1 G1 tn1 fn inst u.
+    ptr_chrono_history vs0 X ht0 (ptr_observe stk PG G tn g ei s) /\
+    fn_entry_state g s /\ first_block_no_phi g /\
+    ALL_DISTINCT (fn_labels g) /\
+    frame_reachable_from F g [] PG0 FEMPTY entry_taint s X
+      stk1 PG1 G1 tn1 fn inst u ==>
+    ?ext at stk1'.
+      ptr_chrono_history vs0 X (ht0 ++ ext) at /\
+      at.po_fn = fn /\ at.po_inst = inst /\ at.po_state = u /\
+      at.po_stack = stk1' ++ stk /\
+      LIST_REL (\f' f. f'.cf_fn = f.cf_fn /\ f'.cf_inst = f.cf_inst /\
+                       f'.cf_state = f.cf_state) stk1' stk1 /\
+      EVERY (\x. ?pre. x.po_stack = pre ++ stk) ext
+Proof
+  cheat
+QED
+
+(* The records of a restarted point against the target observation at of the
+   root history and the source tags of its snapshot: a record is a record of
+   at, or the placed site of a tag one of callers owns.  The three parts are
+   the current map and parameters, and each restarted frame's. *)
+Definition cp_record_relation_def:
+  cp_record_relation (positions : allocation |-> (num # num)) callers
+      stk1 PG1 G1 at (tokens : num list,registry : num |-> ir_function,
+        births : (num # num) |-> (num # num),PT,TG,saved,
+        entries : num |-> num) <=>
+    let rel = (\rec tgt tag. !r.
+          rec = SOME r <=>
+          tgt = SOME r \/
+          ?token aid. tag = SOME (token,aid) /\ MEM token callers /\
+                      FLOOKUP positions (Allocation aid) = SOME r);
+        rels = (\P1 M1 Pt Mt (PT',TG').
+          LENGTH P1 = LENGTH Pt /\ LENGTH PT' = LENGTH Pt /\
+          (!k. k < LENGTH P1 ==> rel (EL k P1) (EL k Pt) (EL k PT')) /\
+          !v. rel (FLOOKUP M1 v) (FLOOKUP Mt v) (FLOOKUP TG' v))
+    in
+      rels PG1 G1 at.po_params at.po_prov (PT,TG) /\
+      LENGTH stk1 <= LENGTH at.po_stack /\
+      LENGTH saved = LENGTH at.po_stack /\
+      !k. k < LENGTH stk1 ==>
+          rels (EL k stk1).cf_params (EL k stk1).cf_prov
+            (EL k at.po_stack).cf_params (EL k at.po_stack).cf_prov
+            (EL k saved)
+End
+
+(* The entry snapshot, and with it PG0 and the callers' tokens, is fixed
+   before the writes.  ext and at are as cp_restart_history_extension gives
+   them, and the paired prefix is of exactly that history.  The run of the
+   function returns: only then do function, instruction and state name one
+   occurrence of a point, so that at and G1 speak of the same one.  The
+   ALLOCA line is ptr_paired_history_coverage_safe's. *)
+Theorem cp_restart_record_relation:
+  !rpolicy view C form g D lo eom vs0 R lp positions ht0 stk PG G tn ei s
+   tokens_e registry_e births_e PT_e TG_e saved_e entries_e PG0 m0 ir se.
+    cp_stage rpolicy view C form g eom /\
+    cp_root36 D lo C form vs0 /\
+    EVERY (\f. !i. MEM i (fn_insts f) /\ i.inst_opcode = ALLOCA ==>
+        IS_SOME (FLOOKUP (lp f) (Allocation i.inst_id)))
+      (all_at C form 36).ctx_functions /\
+    ptr_chrono_history vs0 (all_at C form 37) ht0
+      (ptr_observe stk PG G tn (form 37 g) ei s) /\
+    fn_entry_state (form 37 g) s /\
+    run_blocks m0 (all_at C form 37) (form 37 g) s = IntRet ir se /\
+    LENGTH PG0 = LENGTH PG /\
+    (!k. k < LENGTH PG0 ==>
+         EL k PG0 =
+         case EL k PG of
+           SOME r => SOME r
+         | NONE =>
+             (case EL k PT_e of
+                NONE => NONE
+              | SOME (token : num,aid) =>
+                  FLOOKUP positions (Allocation aid))) ==>
+    !PG1 G1 tn1 fn inst u op i ext at h a done tokens registry births PT TG
+     saved entries H calls ws.
+      frame_reachable_from F (form 37 g) [] PG0 FEMPTY entry_taint s
+        (all_at C form 37) [] PG1 G1 tn1 fn inst u /\
+      cl_writes inst u op i /\
+      ptr_chrono_history vs0 (all_at C form 37) (ht0 ++ ext) at /\
+      at.po_fn = fn /\ at.po_inst = inst /\ at.po_state = u /\
+      at.po_stack = stk /\ EVERY (\x. ?pre. x.po_stack = pre ++ stk) ext /\
+      ptr_paired_prefix R lp positions lo vs0
+        (all_at C form 36) (all_at C form 37)
+        h a (ht0 ++ ext) at done tokens registry births PT TG saved entries
+        H calls ws /\
+      EL (LENGTH ht0 - 1) H =
+        (tokens_e,registry_e,births_e,PT_e,TG_e,saved_e,entries_e) ==>
+      cp_record_relation positions (TL tokens_e) [] PG1 G1 at
+        (tokens,registry,births,PT,TG,saved,entries) /\
+      !v b sz. FLOOKUP G1 v = SOME (b,sz) /\ b < eom ==>
+               MEM (SOME (b,sz)) PG0
+Proof
+  cheat
+QED
