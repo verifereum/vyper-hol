@@ -83,7 +83,15 @@ Theorem icf_fn_meta_of_reachable_lookup:
     MEM g (reachable_ctx C).ctx_functions ==>
     FLOOKUP (icf_fn_meta_of (reachable_ctx C)) g.fn_name = FLOOKUP (icf_fn_meta_of C) g.fn_name
 Proof
-  cheat
+  `!K f. ALL_DISTINCT (MAP (\g. g.fn_name) K.ctx_functions) /\
+         MEM f K.ctx_functions ==>
+         FLOOKUP (icf_fn_meta_of K) f.fn_name = SOME (icf_fn_meta_of_fn f)` by
+    (rpt strip_tac >> rewrite_tac[icf_fn_meta_of_def, FOLDL_FUPDATE_LIST] >>
+     irule alistTheory.mem_to_flookup >>
+     simp[MAP_MAP_o, combinTheory.o_DEF, MEM_MAP] >> metis_tac[]) >>
+  rpt strip_tac >>
+  `MEM g C.ctx_functions` by fs[reachable_ctx_def, MEM_FILTER] >>
+  metis_tac[rma_reachable_distinct]
 QED
 
 Theorem rma_reachable_table_supported:
