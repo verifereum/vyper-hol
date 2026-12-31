@@ -708,6 +708,28 @@ Proof
   cheat
 QED
 
+Theorem val_in_memory_default_val_wf_mutual[local]:
+  (!tv off mem.
+    val_in_memory tv (default_value tv) off mem ==> val_wf tv (default_value tv)) /\
+  (!tvs off mem.
+    tuple_in_memory (MAP default_value tvs) tvs off mem ==>
+    tuple_val_wf (MAP default_value tvs) tvs) /\
+  (!fields off mem.
+    fields_in_memory (MAP (\(id,t). (id, default_value t)) fields) fields off mem ==>
+    fields_val_wf (MAP (\(id,t). (id, default_value t)) fields) fields)
+Proof
+  ho_match_mp_tac type_memory_size_ind >>
+  rw[default_value_def, val_wf_def, type_memory_size_def, val_in_memory_def,
+     default_value_tuple_MAP, default_value_struct_MAP] >>
+  metis_tac[]
+QED
+
+Theorem val_in_memory_default_val_wf:
+  val_in_memory tv (default_value tv) off mem ==> val_wf tv (default_value tv)
+Proof
+  metis_tac[val_in_memory_default_val_wf_mutual]
+QED
+
 (* Slot i of an n-slot array of t-sized elements ends inside the array. *)
 Theorem slot_end_le[local]:
   ∀(k:num) n t. k < n ⇒ k * t + t ≤ n * t
@@ -1172,66 +1194,6 @@ Proof
   REWRITE_TAC[arithmeticTheory.MULT] >> DECIDE_TAC
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0009
-Proof
-  ho_match_mp_tac val_in_memory_ind >> rpt conj_tac >>
-  rpt gen_tac >> rpt strip_tac >>
-  TRY (fs[val_in_memory_def] >> NO_TAC) >>
-  TRY (first_assum (strip_assume_tac o MATCH_MP mem_bytes_at_agree_window))
-  (* primitives and strings *)
-  >> TRY (gvs[val_in_memory_def, val_wf_def] >> NO_TAC)
-  >~ [`BytesV`]
-  >- (Cases_on `ty` >>
-      gvs[val_in_memory_def, val_wf_def, type_memory_size_def] >>
-      TRY (rename1 `BaseTV bt` >> Cases_on `bt` >>
-           gvs[val_in_memory_def, val_wf_def, type_memory_size_def] >>
-           TRY (rename1 `BytesT bnd` >> Cases_on `bnd` >>
-                gvs[val_in_memory_def, val_wf_def, type_memory_size_def])))
-  >~ [`StructV`]
-  >- (Cases_on `ty` >> gvs[val_in_memory_def, val_wf_def] >>
-      first_x_assum irule >> gvs[type_memory_size_def])
-  >~ [`DynArrayV`]
-  >- (Cases_on `ty` >> gvs[val_in_memory_def, val_wf_def] >>
-      Cases_on `b` >> gvs[val_in_memory_def, val_wf_def, type_memory_size_def] >>
-      `LENGTH vs * type_memory_size t ≤ n * type_memory_size t` by
-        simp[arithmeticTheory.LE_MULT_RCANCEL] >>
-      first_x_assum irule >> simp[])
-  >~ [`SArrayV`]
-  >- (Cases_on `ty` >> gvs[val_in_memory_def, val_wf_def] >>
-      Cases_on `b` >> gvs[val_in_memory_def, val_wf_def, type_memory_size_def] >>
-      conj_tac
-      >- (first_x_assum irule >> simp[] >> rpt gen_tac >> strip_tac >>
-          drule_all kvs_val_wf_mem >> drule_all kvs_val_wf_bound >>
-          rpt strip_tac >> simp[] >>
-          qspecl_then [`off`, `n`, `type_memory_size t`, `k`, `mem`, `mem'`]
-            mp_tac mem_bytes_at_agree_slot >>
-          impl_tac >- fs[] >> simp[]) >>
-      rpt strip_tac >>
-      qpat_x_assum `∀i. _ ⇒ ∀x. _` (qspec_then `i` mp_tac) >>
-      simp[] >> disch_then irule >>
-      simp[val_wf_default_value_proof] >>
-      qspecl_then [`off`, `n`, `type_memory_size t`, `i`, `mem`, `mem'`]
-        mp_tac mem_bytes_at_agree_slot >>
-      impl_tac >- fs[] >> simp[])
-  >~ [`TupleV`]
-  >- (Cases_on `ty` >> gvs[val_in_memory_def, val_wf_def] >>
-      first_x_assum irule >> gvs[type_memory_size_def])
-  >~ [`fields_in_memory ((_,_)::_)`]
-  >- (Cases_on `field_tvs` >> TRY (Cases_on `h`) >>
-      gvs[val_in_memory_def, val_wf_def, LET_THM, type_memory_size_def] >>
-      conj_tac >> first_x_assum irule >> simp[])
-  >~ [`elems_in_memory (_::_)`]
-  >- (gvs[val_in_memory_def, val_wf_def, arithmeticTheory.MULT_CLAUSES] >>
-      conj_tac >> first_x_assum irule >> simp[])
-  >~ [`kvs_in_memory ((_,_)::_)`]
-  >- (fs[val_in_memory_def] >> rpt conj_tac >>
-      first_x_assum irule >> metis_tac[])
-  >~ [`tuple_in_memory (_::_)`]
-  >- (Cases_on `tvs` >>
-      gvs[val_in_memory_def, val_wf_def, LET_THM, type_memory_size_def] >>
-      conj_tac >> first_x_assum irule >> simp[])
-QED
-*)
 Theorem val_in_memory_mem_agree_proof:
   (∀ ty v off mem mem'.
     val_in_memory ty v off mem ∧ val_wf ty v ∧
@@ -1264,7 +1226,68 @@ Theorem val_in_memory_mem_agree_proof:
     mem_bytes_at off (type_memory_size_list tvs) mem' ⇒
     tuple_in_memory vs tvs off mem')
 Proof
-  cheat
+  ho_match_mp_tac val_in_memory_ind >> rpt conj_tac >>
+  rpt gen_tac >> rpt strip_tac >>
+  TRY (fs[val_in_memory_def] >> NO_TAC) >>
+  TRY (first_assum (strip_assume_tac o MATCH_MP mem_bytes_at_agree_window))
+  (* Word-sized primitives *)
+  >> TRY (gvs[val_in_memory_def, val_wf_def] >> NO_TAC)
+  >~ [`StringV`]
+  >- (Cases_on `ty` >> gvs[val_in_memory_def, val_wf_def] >>
+      rename1 `BaseTV bt` >> Cases_on `bt` >>
+      gvs[val_in_memory_def, val_wf_def])
+  >~ [`BytesV`]
+  >- (Cases_on `ty` >>
+      gvs[val_in_memory_def, val_wf_def, type_memory_size_def] >>
+      TRY (rename1 `BaseTV bt` >> Cases_on `bt` >>
+           gvs[val_in_memory_def, val_wf_def, type_memory_size_def] >>
+           TRY (rename1 `BytesT bnd` >> Cases_on `bnd` >>
+                gvs[val_in_memory_def, val_wf_def, type_memory_size_def])))
+  >~ [`StructV`]
+  >- (Cases_on `ty` >> gvs[val_in_memory_def, val_wf_def] >>
+      first_x_assum irule >> gvs[type_memory_size_def])
+  >~ [`DynArrayV`]
+  >- (Cases_on `ty` >> gvs[val_in_memory_def, val_wf_def] >>
+      Cases_on `b` >> gvs[val_in_memory_def, val_wf_def, type_memory_size_def] >>
+      `LENGTH vs * type_memory_size t ≤ n * type_memory_size t` by
+        simp[arithmeticTheory.LE_MULT_RCANCEL] >>
+      first_x_assum irule >> simp[])
+  >~ [`SArrayV`]
+  >- (Cases_on `ty` >> gvs[val_in_memory_def, val_wf_def] >>
+      Cases_on `b` >> gvs[val_in_memory_def, val_wf_def, type_memory_size_def] >>
+      conj_tac
+      >- (first_x_assum irule >> simp[] >> rpt gen_tac >> strip_tac >>
+          drule_all kvs_val_wf_mem >> drule_all kvs_val_wf_bound >>
+          rpt strip_tac >> simp[] >>
+          qspecl_then [`off`, `n`, `type_memory_size t`, `k`, `mem`, `mem'`]
+            mp_tac mem_bytes_at_agree_slot >>
+          impl_tac >- fs[] >> simp[]) >>
+      rpt strip_tac >>
+      qpat_x_assum `∀i. _ ⇒ ∀x. _` (qspec_then `i` mp_tac) >>
+      simp[] >> disch_then irule >>
+      `val_wf t (default_value t)` by
+        (irule val_in_memory_default_val_wf >> metis_tac[]) >>
+      simp[] >>
+      qspecl_then [`off`, `n`, `type_memory_size t`, `i`, `mem`, `mem'`]
+        mp_tac mem_bytes_at_agree_slot >>
+      impl_tac >- fs[] >> simp[])
+  >~ [`TupleV`]
+  >- (Cases_on `ty` >> gvs[val_in_memory_def, val_wf_def] >>
+      first_x_assum irule >> gvs[type_memory_size_def])
+  >~ [`fields_in_memory ((_,_)::_)`]
+  >- (Cases_on `field_tvs` >> TRY (Cases_on `h`) >>
+      gvs[val_in_memory_def, val_wf_def, LET_THM, type_memory_size_def] >>
+      conj_tac >> first_x_assum irule >> simp[])
+  >~ [`elems_in_memory (_::_)`]
+  >- (gvs[val_in_memory_def, val_wf_def, arithmeticTheory.MULT_CLAUSES] >>
+      conj_tac >> first_x_assum irule >> simp[])
+  >~ [`kvs_in_memory ((_,_)::_)`]
+  >- (fs[val_in_memory_def] >> rpt conj_tac >>
+      first_x_assum irule >> metis_tac[])
+  >~ [`tuple_in_memory (_::_)`]
+  >- (Cases_on `tvs` >>
+      gvs[val_in_memory_def, val_wf_def, LET_THM, type_memory_size_def] >>
+      conj_tac >> first_x_assum irule >> simp[])
 QED
 
 (* ===== Layer 2: val_in_memory decomposition lemmas ===== *)
