@@ -712,6 +712,507 @@ Definition cp_record_relation_def:
             (EL k saved)
 End
 
+Theorem cp_rel_set_prov[local]:
+  (!v. rel (FLOOKUP G1 v) (FLOOKUP G2 v) (FLOOKUP G3 v)) /\
+  rel NONE NONE NONE /\ rel p1 p2 p3 ==>
+  !v. rel (FLOOKUP (set_prov G1 outs p1) v)
+          (FLOOKUP (set_prov G2 outs p2) v)
+          (FLOOKUP (set_prov G3 outs p3) v)
+Proof
+  strip_tac >> gen_tac >> Cases_on `outs` >> simp[set_prov_def, FLOOKUP_DRESTRICT] >>
+  Cases_on `t` >> simp[set_prov_def, FLOOKUP_DRESTRICT] >>
+  Cases_on `p1` >> Cases_on `p2` >> Cases_on `p3` >>
+  simp[set_prov_def, FLOOKUP_UPDATE, FLOOKUP_DRESTRICT] >>
+  rpt IF_CASES_TAC >> gvs[]
+QED
+
+Theorem cp_rel_op_prov[local]:
+  (!v. rel (FLOOKUP G1 v) (FLOOKUP G2 v) (FLOOKUP G3 v)) /\ rel NONE NONE NONE ==>
+  !op. rel (op_prov G1 op) (op_prov G2 op) (op_prov G3 op)
+Proof
+  strip_tac >> Cases >> simp[op_prov_def]
+QED
+
+Theorem cp_rel_phis_prov[local]:
+  (!v. rel (FLOOKUP G1 v) (FLOOKUP G2 v) (FLOOKUP G3 v)) /\ rel NONE NONE NONE ==>
+  !prev is v. rel (FLOOKUP (phis_prov prev G1 is) v)
+                 (FLOOKUP (phis_prov prev G2 is) v)
+                 (FLOOKUP (phis_prov prev G3 is) v)
+Proof
+  strip_tac >> gen_tac >> Induct >> simp[phis_prov_def] >> rpt strip_tac >>
+  Cases_on `h.inst_opcode = PHI` >> simp[] >>
+  irule cp_rel_set_prov >> simp[] >>
+  Cases_on `prev` >> simp[phi_prov_def] >>
+  Cases_on `resolve_phi x h.inst_operands` >> simp[] >> metis_tac[cp_rel_op_prov]
+QED
+
+Theorem cp_tagged_next_fields[local]:
+  ptr_tagged_chrono_step C token a z PT TG saved PT' TG' saved' /\
+  LENGTH a.po_stack = LENGTH z.po_stack /\ ~is_terminator a.po_inst.inst_opcode ==>
+  PT' = PT /\ saved' = saved /\
+  TG' = ptr_tagged_step token PT TG a.po_inst z.po_state
+Proof
+  simp[Once concretizePtrSourceOwnershipTheory.ptr_tagged_chrono_step_cases] >>
+  rpt strip_tac >> gvs[ptr_observe_def, concretizePtrSourceOwnershipTheory.ptr_tagged_step_def, step_prov_def,
+                      out_prov_def, lookup_var_def]
+QED
+
+Theorem cp_source_inst_wf[local]:
+  ptr_chrono_history vs C h a /\ EVERY fn_inst_wf C.ctx_functions ==>
+  inst_wf a.po_inst /\ MEM a.po_inst (fn_insts a.po_fn) /\ MEM a.po_fn C.ctx_functions
+Proof
+  strip_tac >> drule ptr_chrono_history_reachable >>
+  simp[ptr_observation_reachable_def] >> strip_tac >>
+  drule concretizePtrOperationalOpcodesTheory.ptr_frame_context_membership >> strip_tac >>
+  drule o1LowerDloadGhostTheory.frame_reachable_active_inst >> strip_tac >>
+  drule contextActiveInstPropsTheory.active_inst_mem_fn_insts >> strip_tac >>
+  fs[EVERY_MEM, fn_inst_wf_def, fn_insts_def, o1PassContractTheory.fn_insts_blocks_MEM] >> metis_tac[]
+QED
+
+Theorem cp_concrete_shape[local]:
+  inst_wf i /\ (i.inst_opcode = ALLOCA ==> IS_SOME (FLOOKUP ps (Allocation i.inst_id))) ==>
+  (concretize_inst_with_positions ps i).inst_opcode <> ALLOCA /\
+  (is_terminator (concretize_inst_with_positions ps i).inst_opcode <=> is_terminator i.inst_opcode) /\
+  ((concretize_inst_with_positions ps i).inst_opcode = INVOKE <=> i.inst_opcode = INVOKE)
+Proof
+  Cases_on `i.inst_opcode = ALLOCA` >> simp[concretizeMemLocDefsTheory.concretize_inst_with_positions_def] >>
+  simp[inst_wf_def] >> Cases_on `i.inst_outputs` >> simp[] >>
+  Cases_on `t` >> simp[] >> Cases_on `FLOOKUP ps (Allocation i.inst_id)` >>
+  simp[passSharedDefsTheory.mk_assign_inst_def, is_terminator_def]
+QED
+
+Theorem cp_rel_first_prov[local]:
+  (!op. rel (op_prov G1 op) (op_prov G2 op) (op_prov G3 op)) /\
+  (!op. op_prov G0 op = NONE ==>
+    op_prov G1 op = NONE /\ op_prov G2 op = NONE /\ op_prov G3 op = NONE) /\
+  rel NONE NONE NONE /\
+  (inst.inst_opcode = ASSIGN \/ inst.inst_opcode = ADD \/ inst.inst_opcode = SUB) /\
+  inst_wf inst /\
+  (!x y. inst.inst_operands = [x;y] ==> op_prov G0 x = NONE \/ op_prov G0 y = NONE) ==>
+  rel (first_prov G1 inst.inst_operands) (first_prov G2 inst.inst_operands)
+      (first_prov G3 inst.inst_operands)
+Proof
+  strip_tac >>
+  `!p:(num # num) option. (case p of NONE => NONE | SOME r => SOME r) = p` by (Cases >> simp[]) >>
+  fs[inst_wf_def, LENGTH_EQ_NUM_compute] >>
+  rpt (qpat_x_assum `?x. _` strip_assume_tac) >> gvs[first_prov_def] >>
+  rename1 `inst.inst_operands = [x;y]` >>
+  `(op_prov G1 x = NONE /\ op_prov G2 x = NONE /\ op_prov G3 x = NONE) \/
+    (op_prov G1 y = NONE /\ op_prov G2 y = NONE /\ op_prov G3 y = NONE)` by metis_tac[] >>
+  pop_assum strip_assume_tac >>
+  qpat_assum `!op. rel _ _ _` (qspec_then `x` mp_tac) >>
+  qpat_assum `!op. rel _ _ _` (qspec_then `y` mp_tac) >>
+  gvs[first_prov_def] >>
+  Cases_on `op_prov G1 x` >> Cases_on `op_prov G2 x` >> Cases_on `op_prov G3 x` >> gvs[]
+QED
+
+Theorem cp_rel_next_prov[local]:
+  (!v. rel (FLOOKUP G1 v) (FLOOKUP G2 v) (FLOOKUP G3 v)) /\
+  rel NONE NONE NONE /\ (!r. rel r r NONE) /\ (!aid. rel NONE NONE (SOME (token,aid))) /\
+  LENGTH P1 = LENGTH P2 /\ LENGTH P3 = LENGTH P2 /\
+  (!k. k < LENGTH P1 ==> rel (EL k P1) (EL k P2) (EL k P3)) /\
+  ((inst.inst_opcode = ASSIGN \/ inst.inst_opcode = ADD \/ inst.inst_opcode = SUB) ==>
+     rel (first_prov G1 inst.inst_operands) (first_prov G2 inst.inst_operands)
+       (first_prov G3 inst.inst_operands)) /\
+  inst_wf inst /\
+  (inst.inst_opcode = ALLOCA ==> IS_SOME (FLOOKUP ps (Allocation inst.inst_id))) ==>
+  !v. rel (FLOOKUP (step_prov P1 G1 (concretize_inst_with_positions ps inst) s) v)
+          (FLOOKUP (step_prov P2 G2 (concretize_inst_with_positions ps inst) s) v)
+          (FLOOKUP (ptr_tagged_step token P3 G3 inst t) v)
+Proof
+  strip_tac >>
+  Cases_on `inst.inst_opcode = ALLOCA`
+  >- (fs[inst_wf_def] >> Cases_on `inst.inst_outputs` >> gvs[] >>
+      Cases_on `FLOOKUP ps (Allocation inst.inst_id)` >>
+      gvs[concretizeMemLocDefsTheory.concretize_inst_with_positions_def, passSharedDefsTheory.mk_assign_inst_def,
+          concretizePtrSourceOwnershipTheory.ptr_tagged_step_def, step_prov_def,
+          out_prov_def, first_prov_def, op_prov_def] >>
+      irule cp_rel_set_prov >> simp[] >> Cases_on `FLOOKUP t.vs_allocas inst.inst_id` >> simp[]) >>
+  simp[concretizeMemLocDefsTheory.concretize_inst_with_positions_def, concretizePtrSourceOwnershipTheory.ptr_tagged_step_def,
+       step_prov_def] >> Cases_on `inst.inst_opcode = DALLOCA` >> simp[] >>
+  irule cp_rel_set_prov >> simp[out_prov_def] >>
+  Cases_on `inst.inst_opcode = PARAM` >> simp[]
+  >- (fs[inst_wf_def] >> rpt (qpat_x_assum `?idx. _` strip_assume_tac) >> simp[] >> IF_CASES_TAC >> simp[]) >>
+  IF_CASES_TAC >> simp[] >> metis_tac[]
+QED
+
+Theorem cp_current_next[local]:
+  LENGTH P1 = LENGTH P2 /\ LENGTH P3 = LENGTH P2 /\
+  (!k r. k < LENGTH P1 ==> (EL k P1 = SOME r <=>
+    EL k P2 = SOME r \/ ?tok aid. EL k P3 = SOME (tok,aid) /\
+      MEM tok callers /\ FLOOKUP positions (Allocation aid) = SOME r)) /\
+  (!v r. FLOOKUP G1 v = SOME r <=> FLOOKUP G2 v = SOME r \/
+    ?tok aid. FLOOKUP G3 v = SOME (tok,aid) /\
+      MEM tok callers /\ FLOOKUP positions (Allocation aid) = SOME r) /\
+  (!v. IS_SOME (FLOOKUP G2 v) \/ IS_SOME (FLOOKUP G3 v) ==> IS_SOME (FLOOKUP G0 v)) /\
+  (!x y. (inst.inst_opcode = ADD \/ inst.inst_opcode = SUB) /\ inst.inst_operands = [x;y] ==>
+    op_prov G0 x = NONE \/ op_prov G0 y = NONE) /\
+  ~MEM token callers /\ inst_wf inst /\
+  (inst.inst_opcode = ALLOCA ==> IS_SOME (FLOOKUP ps (Allocation inst.inst_id))) ==>
+  !v r. FLOOKUP (step_prov P1 G1 (concretize_inst_with_positions ps inst) s) v = SOME r <=>
+    FLOOKUP (step_prov P2 G2 (concretize_inst_with_positions ps inst) s) v = SOME r \/
+    ?tok aid. FLOOKUP (ptr_tagged_step token P3 G3 inst t) v = SOME (tok,aid) /\
+       MEM tok callers /\ FLOOKUP positions (Allocation aid) = SOME r
+Proof
+  strip_tac >>
+  qabbrev_tac `rel = \rec tgt tag. !r. rec = SOME r <=> tgt = SOME r \/
+    ?tok aid. tag = SOME (tok,aid) /\ MEM tok callers /\ FLOOKUP positions (Allocation aid) = SOME r` >>
+  `!v. rel (FLOOKUP G1 v) (FLOOKUP G2 v) (FLOOKUP G3 v)` by fs[Abbr `rel`] >>
+  `rel NONE NONE NONE /\ (!r. rel r r NONE) /\ (!aid. rel NONE NONE (SOME (token,aid)))` by
+    simp[Abbr `rel`] >>
+  `!op. rel (op_prov G1 op) (op_prov G2 op) (op_prov G3 op)` by metis_tac[cp_rel_op_prov] >>
+  `!op. op_prov G0 op = NONE ==>
+     op_prov G1 op = NONE /\ op_prov G2 op = NONE /\ op_prov G3 op = NONE` by
+    (Cases >> simp[op_prov_def] >> strip_tac >>
+     `FLOOKUP G2 s = NONE /\ FLOOKUP G3 s = NONE` by
+       (Cases_on `FLOOKUP G2 s` >> Cases_on `FLOOKUP G3 s` >> gvs[] >>
+        qpat_assum `!v. IS_SOME (FLOOKUP G2 v) \/ IS_SOME (FLOOKUP G3 v) ==> IS_SOME (FLOOKUP G0 v)`
+          (qspec_then `s` mp_tac) >> simp[]) >>
+     simp[] >> qpat_assum `!v. rel _ _ _` (qspec_then `s` mp_tac) >>
+     Cases_on `FLOOKUP G1 s` >> simp[Abbr `rel`]) >>
+  `(inst.inst_opcode = ASSIGN \/ inst.inst_opcode = ADD \/ inst.inst_opcode = SUB) ==>
+    rel (first_prov G1 inst.inst_operands) (first_prov G2 inst.inst_operands) (first_prov G3 inst.inst_operands)` by
+    (strip_tac >> irule cp_rel_first_prov >> simp[] >> qexists_tac `G0` >> simp[] >>
+     rpt strip_tac >> fs[inst_wf_def] >>
+     qpat_assum `!x y. (inst.inst_opcode = ADD \/ _) /\ _ ==> _` (qspecl_then [`x`,`y`] mp_tac) >> simp[]) >>
+  `!k. k < LENGTH P1 ==> rel (EL k P1) (EL k P2) (EL k P3)` by fs[Abbr `rel`] >>
+  mp_tac (Q.INST [`rel` |-> `rel`, `inst` |-> `inst`, `ps` |-> `ps`, `s` |-> `s`, `t` |-> `t`,
+    `G1` |-> `G1`, `G2` |-> `G2`, `G3` |-> `G3`, `P1` |-> `P1`,
+    `P2` |-> `P2`, `P3` |-> `P3`, `token` |-> `token`] cp_rel_next_prov) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  simp[Abbr `rel`]
+QED
+
+Theorem cp_source_affine[local]:
+  cp_root36 D lo C form vs /\ ptr_chrono_history vs (all_at C form 36) h obs ==>
+  !x y. (obs.po_inst.inst_opcode = ADD \/ obs.po_inst.inst_opcode = SUB) /\
+    obs.po_inst.inst_operands = [x;y] ==> op_prov obs.po_prov x = NONE \/ op_prov obs.po_prov y = NONE
+Proof
+  strip_tac >> fs[cp_root36_def, o2_safe_cut_def] >>
+  drule ptr_chrono_history_reachable >> simp[ptr_observation_reachable_def] >> strip_tac >>
+  `EVERY (o2_ptr_ok P) (all_at C form 36).ctx_functions` by fs[EVERY_MEM] >>
+  rpt strip_tac >>
+  mp_tac (Q.INST [`C` |-> `all_at C form 36`, `vs` |-> `vs`,
+    `stk` |-> `obs.po_stack`, `PG` |-> `obs.po_params`, `G` |-> `obs.po_prov`,
+    `tn` |-> `obs.po_taint`, `fn` |-> `obs.po_fn`, `inst` |-> `obs.po_inst`,
+    `s` |-> `obs.po_state`, `P` |-> `P`, `a` |-> `x`, `b` |-> `y`]
+    o2PtrProvenanceTheory.o2_frame_affine_provenance_exclusions) >> simp[]
+QED
+
+Theorem cp_paired_fmp_floor[local]:
+  ptr_paired_sample positions a at snapshot /\
+  cp_stage rpolicy view C form g eom /\ cp_root36 D lo C form vs /\
+  ptr_chrono_history vs (all_at C form 36) h a ==>
+  eom <= w2n at.po_state.vs_fmp
+Proof
+  strip_tac >>
+  `EVERY wf_function (all_at C form 36).ctx_functions` by
+    fs[cp_stage_def, o1_ctx_shape_at_def, o1_fn_shape_at_def, EVERY_MEM] >>
+  drule ptr_chrono_history_reachable >> simp[ptr_observation_reachable_def] >> strip_tac >>
+  drule_all frameRawProjectionTheory.frame_reachable_raw >> strip_tac >>
+  `src_inv_of F o2_ptr_ok D (all_at C form 36) vs` by
+    (simp[o2_safe_cut_whole] >> qexists_tac `lo` >> fs[cp_root36_def]) >>
+  `raw_mem_ok (all_at C form 36) a.po_fn a.po_inst a.po_state` by
+    (fs[o2PtrRowTheory.src_inv_of_def, mem_inv_raw_reachable] >> metis_tac[]) >>
+  drule ptrDisciplineEmptyTaintTheory.frame_reachable_initial_fmp >> strip_tac >>
+  PairCases_on `snapshot` >>
+  `a.po_state.vs_fmp = at.po_state.vs_fmp` by
+    (fs[ptr_paired_sample_def, concretizePtrRequestHistoryTheory.ptr_history_content_def,
+        concretizePtrTaintContentTheory.ptr_taint_content_def,
+        concretizePtrTaintContentTheory.ptr_taint_control_def,
+        concretizePtrOpaqueRetpcTheory.ptr_core_shared_def,
+        concretizePtrSharedFieldsTheory.ptr_shared_fields_def]) >>
+  fs[cp_stage_def, cp_root36_def, fmp_variant_room_def, raw_mem_ok_def] >>
+  res_tac >> decide_tac
+QED
+
+Theorem cp_bottom_next[local]:
+  inst.inst_opcode <> ALLOCA /\
+  step_inst fuel Ct inst u = OK s' /\ eom <= w2n u.vs_fmp /\
+  (!v b sz. FLOOKUP G v = SOME (b,sz) /\ b < eom ==> MEM (SOME (b,sz)) PG) ==>
+  !v b sz. FLOOKUP (step_prov PG G inst s') v = SOME (b,sz) /\ b < eom ==>
+    MEM (SOME (b,sz)) PG
+Proof
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  Cases_on `inst.inst_opcode = DALLOCA`
+  >- (fs[step_prov_def] >> drule runtimeProvenanceSourcesTheory.set_prov_source >>
+      strip_tac >- metis_tac[] >>
+      drule lowerDloadPtrDallocaTheory.dalloca_step_success >> simp[] >> strip_tac >>
+      fs[] >> gvs[out_prov_def, lookup_var_def, update_var_def, FLOOKUP_UPDATE, set_prov_def] >> decide_tac) >>
+  drule_all runtimeProvenanceSourcesTheory.step_prov_source >> strip_tac >>
+  fs[] >> metis_tac[MEM_EL]
+QED
+
+Theorem cp_tagged_block_fields[local]:
+  ptr_tagged_chrono_step C token a z PT TG saved PT' TG' saved' /\
+  LENGTH a.po_stack = LENGTH z.po_stack /\ is_terminator a.po_inst.inst_opcode ==>
+  PT' = PT /\ saved' = saved /\ TG' = entry_prov z.po_fn z.po_state TG
+Proof
+  simp[Once concretizePtrSourceOwnershipTheory.ptr_tagged_chrono_step_cases] >>
+  rpt strip_tac >> gvs[ptr_observe_def, is_terminator_def] >>
+  drule frameCfgBoundaryTheory.enters_block_control_labels >> simp[entry_prov_def]
+QED
+
+Theorem cp_entry_prov_labels[local]:
+  enters_block fn s s1 ==> entry_prov fn s G = entry_prov fn s1 G
+Proof
+  strip_tac >> drule frameCfgBoundaryTheory.enters_block_control_labels >> simp[entry_prov_def]
+QED
+
+Theorem cp_block_maps[local]:
+  ptr_paired_cursor lp z zt /\
+  (!v. rel (FLOOKUP G1 v) (FLOOKUP G2 v) (FLOOKUP G3 v)) /\ rel NONE NONE NONE ==>
+  !v. rel (FLOOKUP (entry_prov zt.po_fn zt.po_state G1) v)
+          (FLOOKUP (entry_prov zt.po_fn zt.po_state G2) v)
+          (FLOOKUP (entry_prov z.po_fn z.po_state G3) v)
+Proof
+  strip_tac >>
+  fs[ptr_paired_cursor_def, concretizePtrPrefixLedgerTheory.ptr_ledger_block_alignment_def, entry_prov_def, cp_phis_prov_placed] >>
+  drule_all cp_rel_phis_prov >> simp[]
+QED
+
+Theorem cp_bottom_entry[local]:
+  (!v b sz. FLOOKUP G v = SOME (b,sz) /\ b < eom ==> MEM (SOME (b,sz)) PG) ==>
+  !v b sz. FLOOKUP (entry_prov fn s G) v = SOME (b,sz) /\ b < eom ==> MEM (SOME (b,sz)) PG
+Proof
+  strip_tac >> rpt gen_tac >> simp[entry_prov_def] >>
+  Cases_on `lookup_block s.vs_current_bb fn.fn_blocks` >> simp[] >> strip_tac
+  >- metis_tac[] >>
+  drule runtimeProvenanceSourcesTheory.phis_prov_source >> strip_tac >- metis_tac[] >>
+  Cases_on `op` >> gvs[op_prov_def] >> metis_tac[]
+QED
+
+Theorem cp_tagged_call_fields[local]:
+  ptr_tagged_chrono_step C token a z PT TG saved PT' TG' saved' /\
+  LENGTH z.po_stack = SUC (LENGTH a.po_stack) ==>
+  ?nm ops. a.po_inst.inst_opcode = INVOKE /\ decode_invoke a.po_inst = SOME (nm,ops) /\
+    PT' = MAP (op_prov TG) ops /\ TG' = FEMPTY /\ saved' = (PT,TG)::saved
+Proof
+  simp[Once concretizePtrSourceOwnershipTheory.ptr_tagged_chrono_step_cases] >>
+  rpt strip_tac >> gvs[ptr_observe_def] >> metis_tac[]
+QED
+
+Theorem cp_tagged_ret_fields[local]:
+  ptr_tagged_chrono_step C token a z PT TG saved PT' TG' saved' /\
+  LENGTH a.po_stack = SUC (LENGTH z.po_stack) ==>
+  ?f as_ RPT RTG tail. a.po_stack = f::as_ /\ saved = (RPT,RTG)::tail /\
+    PT' = RPT /\ TG' = DRESTRICT RTG (COMPL (set f.cf_inst.inst_outputs)) /\ saved' = tail
+Proof
+  simp[Once concretizePtrSourceOwnershipTheory.ptr_tagged_chrono_step_cases] >>
+  rpt strip_tac >> gvs[ptr_observe_def] >> metis_tac[]
+QED
+
+Theorem cp_front_extend[local]:
+  h <> [] /\ EXISTS P (FRONT h) ==> EXISTS P (FRONT (h ++ [x]))
+Proof
+  simp[rich_listTheory.FRONT_APPEND] >> strip_tac >>
+  qpat_assum `h <> []` (mp_tac o MATCH_MP APPEND_FRONT_LAST) >>
+  disch_then (fn th => CONV_TAC (RAND_CONV (REWR_CONV (GSYM th)))) >>
+  simp[EXISTS_APPEND]
+QED
+
+Theorem cp_window_extend[local]:
+  ptr_chrono_history vs Ct ht at /\ ptr_chrono_step Ct at zt /\
+  EVERY fn_inst_wf C.ctx_functions /\ EVERY (\g. ALL_DISTINCT (fn_labels g)) Ct.ctx_functions /\
+  lookup_block at.po_state.vs_current_bb at.po_fn.fn_blocks = SOME bb /\
+  revert_forward_pair bb i j /\ i < at.po_state.vs_inst_idx /\ at.po_state.vs_inst_idx <= j ==>
+  ?bb i j. lookup_block zt.po_state.vs_current_bb zt.po_fn.fn_blocks = SOME bb /\
+    revert_forward_pair bb i j /\ i < zt.po_state.vs_inst_idx /\ zt.po_state.vs_inst_idx <= j
+Proof
+  strip_tac >> irule gasFocusConcretizeForwardWindowTheory.ptr_focus_forward_window_successor >>
+  rpt (goal_assum (drule_at Any)) >>
+  metis_tac[]
+QED
+
+Theorem cp_decode_extend[local]:
+  ptr_chrono_history vs Ct ht at /\ ptr_chrono_step Ct at zt /\
+  EVERY (\g. ALL_DISTINCT (fn_labels g)) Ct.ctx_functions /\
+  EXISTS (\x. decode_stop x.po_prov x.po_taint x.po_fn x.po_state) (FRONT ht) ==>
+  ?bb. lookup_block zt.po_state.vs_current_bb zt.po_fn.fn_blocks = SOME bb /\
+    pure_decode_run (DROP zt.po_state.vs_inst_idx bb.bb_instructions) zt.po_state /\
+    EXISTS (\x. decode_stop x.po_prov x.po_taint x.po_fn x.po_state) (FRONT (ht ++ [zt]))
+Proof
+  strip_tac >>
+  `ptr_chrono_history vs Ct (ht ++ [zt]) zt` by metis_tac[ptr_chrono_history_rules] >>
+  `EXISTS (\x. decode_stop x.po_prov x.po_taint x.po_fn x.po_state) (FRONT (ht ++ [zt]))` by
+    (irule cp_front_extend >> simp[] >> metis_tac[ptr_chrono_history_end]) >>
+  simp[] >> mp_tac (Q.SPECL [`vs`,`Ct`,`ht ++ [zt]`,`zt`]
+    concretizeDecodeSuffixTheory.ptr_chrono_decode_front) >> simp[]
+QED
+
+Theorem cp_prefix_geometry[local]:
+  ptr_paired_prefix R lp positions lo vs C Ct
+    h a ht at done tokens registry births PT TG saved entries H calls ws ==>
+  ptr_chrono_history vs C h a /\ ptr_chrono_history vs Ct ht at /\
+  ptr_source_ownership vs C h a tokens registry births PT TG saved /\
+  LENGTH h = LENGTH ht /\ LENGTH H = LENGTH h /\ h <> [] /\ ht <> [] /\
+  LAST h = a /\ LAST ht = at /\
+  EL (LENGTH ht - 1) H = (tokens,registry,births,PT,TG,saved,entries) /\
+  LENGTH a.po_stack = LENGTH at.po_stack /\
+  LENGTH tokens = SUC (LENGTH at.po_stack) /\ ALL_DISTINCT tokens /\
+  LENGTH saved = LENGTH at.po_stack /\ done = COUNT_LIST (LENGTH h - 1)
+Proof
+  strip_tac >> drule ptr_paired_prefix_transcript >> strip_tac >>
+  drule concretizePtrStructuralTranscriptTheory.ptr_structural_transcript_endpoint >> strip_tac >>
+  drule concretizePtrStructuralTranscriptTheory.ptr_structural_transcript_erasure >> strip_tac >>
+  drule concretizePtrStructuralTraceTheory.ptr_structural_trace_source >> strip_tac >>
+  qpat_assum `ptr_structural_trace R vs C Ct h a ht at done _ _ _ _ _ _ _`
+    (mp_tac o MATCH_MP concretizePtrStructuralTraceTheory.ptr_structural_trace_target) >> strip_tac >>
+  drule concretizePtrStructuralTraceTheory.ptr_structural_trace_ownership >> strip_tac >>
+  drule concretizePtrStructuralTraceTheory.ptr_structural_trace_depth >> strip_tac >>
+  drule concretizePtrStructuralTraceTheory.ptr_structural_trace_departures >> strip_tac >>
+  drule concretizePtrStructuralTraceTheory.ptr_structural_trace_embedding >> strip_tac >>
+  qpat_assum `ptr_chrono_history vs C h a` (mp_tac o MATCH_MP ptr_chrono_history_end) >> strip_tac >>
+  qpat_assum `ptr_chrono_history vs Ct ht at` (mp_tac o MATCH_MP ptr_chrono_history_end) >>
+  strip_tac >>
+  drule concretizePtrSourceOwnershipTheory.ptr_source_ownership_stack_length >> strip_tac >>
+  drule concretizePtrSourceOwnershipTheory.ptr_source_ownership_caches >> strip_tac >>
+  drule concretizePtrActivationBirthsTheory.ptr_source_birth_caches_activations >> strip_tac >>
+  drule concretizePtrActivationChronologyTheory.ptr_source_activations_distinct >> strip_tac >>
+  `LENGTH h = LENGTH ht` by (gvs[rich_listTheory.LENGTH_COUNT_LIST] >> decide_tac) >>
+  `H <> []` by (Cases_on `H` >> gvs[]) >>
+  gvs[LAST_EL, arithmeticTheory.PRE_SUB1]
+QED
+
+Theorem cp_paired_append_snapshot[local]:
+  ptr_paired_prefix R lp positions lo vs C Ct
+    h a ht at done tokens registry births PT TG saved entries H calls ws /\
+  ptr_paired_prefix R lp positions lo vs C Ct
+    (h ++ delta) z (ht ++ [zt]) zt (done ++ [LENGTH h - 1])
+    tokens' registry' births' PT' TG' saved' entries'
+    (H ++ snapshots) calls' ws' ==>
+  delta = [z] /\ LENGTH snapshots = 1 /\
+  concretizePtrStructuralTranscript$ptr_snapshot_step C h a z
+    (tokens,registry,births,PT,TG,saved,entries)
+    (tokens',registry',births',PT',TG',saved',entries')
+Proof
+  strip_tac >> qpat_assum `ptr_paired_prefix _ _ _ _ _ _ _ h a _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (mp_tac o MATCH_MP cp_prefix_geometry) >> strip_tac >>
+  qpat_assum `ptr_paired_prefix _ _ _ _ _ _ _ (h ++ delta) _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (mp_tac o MATCH_MP cp_prefix_geometry) >> strip_tac >>
+  `LENGTH delta = 1 /\ LENGTH snapshots = 1` by (fs[] >> decide_tac) >>
+  `delta = [z]` by (Cases_on `delta` >> gvs[] >> Cases_on `t` >> gvs[]) >>
+  simp[] >> qpat_assum `ptr_paired_prefix _ _ _ _ _ _ _ (h ++ delta) _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o MATCH_MP ptr_paired_prefix_transcript) >>
+  drule concretizePtrStructuralTranscriptTheory.ptr_structural_transcript_adjacent >>
+  disch_then (qspec_then `LENGTH h - 1` mp_tac) >>
+  `SUC (LENGTH h - 1) = LENGTH h` by (Cases_on `h` >> gvs[]) >>
+  `LENGTH h - 1 < LENGTH h` by (Cases_on `h` >> gvs[]) >>
+  simp[EL_APPEND_EQN, rich_listTheory.TAKE_APPEND, GSYM LAST_EL] >>
+  `LENGTH h - 1 < LENGTH H` by decide_tac >>
+  `LENGTH (h ++ delta) - 1 = LENGTH h` by simp[] >>
+  `TAKE (LENGTH ht) h = h` by metis_tac[TAKE_LENGTH_ID] >>
+  `EL (LENGTH ht - 1) h = LAST h` by
+    (qpat_assum `h <> []` (assume_tac o MATCH_MP (SPEC_ALL LAST_EL)) >>
+     gvs[arithmeticTheory.PRE_SUB1]) >>
+  `HD snapshots = (tokens',registry',births',PT',TG',saved',entries')` by
+    (Cases_on `snapshots` >> gvs[EL_APPEND_EQN]) >>
+  qpat_assum `TAKE (LENGTH ht) h = h` (fn th => PURE_REWRITE_TAC[th]) >>
+  gvs[]
+QED
+
+Theorem cp_paired_saved_invoke[local]:
+  ptr_paired_prefix R lp positions lo vs C Ct
+    h a ht at done tokens registry births PT TG saved entries H calls ws /\
+  k < LENGTH at.po_stack ==>
+  (EL k a.po_stack).cf_inst = (EL k at.po_stack).cf_inst
+Proof
+  strip_tac >> drule ptr_paired_prefix_callers >> strip_tac >>
+  fs[ptr_paired_callers_def] >>
+  first_x_assum (qspec_then `k` mp_tac) >> simp[] >>
+  Cases_on `EL k calls` >> simp[ptr_paired_call_def, ptr_paired_frame_def] >>
+  strip_tac >> drule cp_prefix_geometry >> strip_tac >>
+  rename1 `j < LENGTH done` >>
+  `j < LENGTH ht` by (gvs[rich_listTheory.LENGTH_COUNT_LIST] >> decide_tac) >>
+  drule_all ptr_paired_prefix_alignment >> strip_tac >>
+  gvs[EL_APPEND_EQN, rich_listTheory.LENGTH_COUNT_LIST] >> drule ptr_paired_cursor_image >> strip_tac >>
+  gvs[concretizeMemLocDefsTheory.concretize_inst_with_positions_def]
+QED
+
+Theorem cp_entry_pair_params[local]:
+  ptr_paired_prefix R lp positions lo vs C Ct
+    h a ht at done tokens registry births PT TG saved entries H calls ws /\
+  at.po_state.vs_inst_idx = 0 /\ at.po_state.vs_prev_bb = NONE ==>
+  LENGTH PT = LENGTH at.po_params /\
+  (!token aid. MEM (SOME (token,aid)) PT ==> MEM token (TL tokens))
+Proof
+  strip_tac >> drule ptr_paired_prefix_transcript >> strip_tac >>
+  qpat_x_assum `ptr_structural_transcript _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
+  simp[Once concretizePtrStructuralTranscriptTheory.ptr_structural_transcript_cases] >>
+  strip_tac >> gvs[]
+  >- (qpat_x_assum `ptr_chrono_history vs Ct [at] at` mp_tac >>
+      simp[Once ptr_chrono_history_cases] >> strip_tac >> gvs[ptr_observe_def] >>
+      metis_tac[ptr_chrono_history_end]) >>
+  rename1 `ptr_chrono_step Ct atp at` >>
+  rename1 `ptr_structural_transcript R vs C Ct hp ap htp atp _ _ _ _ _ _ _ _ _` >>
+  drule concretizePtrStructuralTranscriptTheory.ptr_structural_transcript_erasure >> strip_tac >>
+  drule concretizePtrStructuralTraceTheory.ptr_structural_trace_target >> strip_tac >>
+  `htp <> []` by metis_tac[ptr_chrono_history_end] >>
+  `LENGTH at.po_stack = SUC (LENGTH atp.po_stack)` by
+    (`ptr_chrono_history vs Ct (htp ++ [at]) at` by metis_tac[ptr_chrono_history_rules] >>
+     mp_tac (Q.SPECL [`vs`,`Ct`,`htp ++ [at]`,`at`] cp_entry_sample_root_or_call) >>
+     simp[APPEND_EQ_SING, APPEND_11] >> strip_tac >> gvs[] >>
+     rpt strip_tac >> `b = atp` by metis_tac[ptr_chrono_history_end] >>
+     qpat_x_assum `b = atp` SUBST_ALL_TAC >> decide_tac)
+  >| [decide_tac, ALL_TAC, decide_tac] >>
+  drule concretizePtrStructuralTraceTheory.ptr_structural_trace_ownership >> strip_tac >>
+  qpat_x_assum `ptr_tagged_chrono_step C _ ap a _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `ptr_chrono_step Ct atp at` mp_tac >>
+  simp[Once ptr_chrono_step_cases, Once concretizePtrSourceOwnershipTheory.ptr_tagged_chrono_step_cases] >>
+  rpt strip_tac >> gvs[ptr_observe_def, concretizePtrActivationChronologyTheory.ptr_activation_tokens_def] >>
+  drule (Q.INST [`k` |-> `0`] cp_paired_saved_invoke) >> simp[ptr_observe_def] >> strip_tac >>
+  gvs[MEM_MAP] >> rpt strip_tac >> Cases_on `y` >> gvs[op_prov_def] >>
+  metis_tac[concretizePtrSourceOwnershipTheory.ptr_source_ownership_live_prov]
+QED
+
+Theorem cp_restart_fixed_ind[local]:
+  (!lbl inst s1. fn_entry_label fn0 = SOME lbl /\
+    enters_block fn0
+      (s0 with <| vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0 |>) s1 /\
+    active_inst fn0 inst s1 ==> P [] PG0 FEMPTY entry_taint fn0 inst s1) /\
+  (!stk PG G tn fn inst inst' s s' fuel.
+    P stk PG G tn fn inst s /\ active_inst fn inst s /\
+    ~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\
+    step_inst fuel ctx inst s = OK s' /\
+    active_inst fn inst' (s' with vs_inst_idx := SUC s.vs_inst_idx) ==>
+    P stk PG (step_prov PG G inst s') (mode_step_taint F inst s s' tn) fn inst'
+      (s' with vs_inst_idx := SUC s.vs_inst_idx)) /\
+  (!stk PG G tn fn inst inst' s s' s1 fuel.
+    P stk PG G tn fn inst s /\ active_inst fn inst s /\
+    is_terminator inst.inst_opcode /\ step_inst fuel ctx inst s = OK s' /\
+    ~s'.vs_halted /\ enters_block fn s' s1 /\ active_inst fn inst' s1 ==>
+    P stk PG (entry_prov fn s' G) (entry_taint_vars fn s' tn) fn inst' s1) /\
+  (!stk PG G tn caller inv s nm ops callee args cs s1 inst.
+    P stk PG G tn caller inv s /\ active_inst caller inv s /\
+    inv.inst_opcode = INVOKE /\ decode_invoke inv = SOME (nm,ops) /\
+    lookup_function nm ctx.ctx_functions = SOME callee /\
+    eval_operands ops s = SOME args /\ setup_callee callee args s = SOME cs /\
+    enters_block callee cs s1 /\ active_inst callee inst s1 ==>
+    P (<| cf_fn := caller; cf_inst := inv; cf_state := s;
+          cf_params := PG; cf_prov := G; cf_tvar := tn.t_var |> :: stk)
+      (MAP (op_prov G) ops) FEMPTY (callee_entry_taint F G tn callee inv) callee inst s1) /\
+  (!f stk PG G tn fn rinst s ret s_end s' inst' fuel.
+    P (f::stk) PG G tn fn rinst s /\ active_inst fn rinst s /\
+    step_inst fuel ctx rinst s = IntRet ret s_end /\
+    bind_outputs f.cf_inst.inst_outputs ret.iret_values
+      (adopt_return_fmp ret (merge_callee_state f.cf_state s_end)) = SOME s' /\
+    active_inst f.cf_fn inst' (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx) ==>
+    P stk f.cf_params (DRESTRICT f.cf_prov (COMPL (set f.cf_inst.inst_outputs)))
+      (tn with t_var := DRESTRICT f.cf_tvar (COMPL (set f.cf_inst.inst_outputs)))
+      f.cf_fn inst' (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx)) ==>
+  !stk PG G tn fn inst u.
+    frame_reachable_from F fn0 [] PG0 FEMPTY entry_taint s0 ctx stk PG G tn fn inst u ==>
+    P stk PG G tn fn inst u
+Proof
+  strip_tac >>
+  `!f0 fs ps m t v X stk PG G tn fn inst u.
+    frame_reachable_from F f0 fs ps m t v X stk PG G tn fn inst u ==>
+    f0 = fn0 /\ fs = [] /\ ps = PG0 /\ m = FEMPTY /\ t = entry_taint /\ v = s0 /\ X = ctx ==>
+    P stk PG G tn fn inst u` suffices_by metis_tac[] >>
+  ho_match_mp_tac (Q.SPEC `F` frame_reachable_from_ind) >> rpt conj_tac >>
+  rpt gen_tac >> strip_tac >> strip_tac >> gvs[] >> metis_tac[]
+QED
+
 (* ===== The restarted run on a chosen root history ===== *)
 
 (* ht0 ends at an entry of form 37 g and is paired; the pairing's last snapshot
@@ -824,7 +1325,338 @@ Theorem cp_restart_paired_history:
            pure_decode_run (DROP at.po_state.vs_inst_idx bb.bb_instructions) at.po_state /\
            EXISTS (\x. decode_stop x.po_prov x.po_taint x.po_fn x.po_state) (FRONT (ht0 ++ ext))))
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  `EVERY (\f. first_block_no_phi f /\ fn_inst_wf f /\
+     EVERY bb_well_formed f.fn_blocks /\
+     (!i. MEM i (fn_insts f) /\ i.inst_opcode = ALLOCA ==>
+       IS_SOME (FLOOKUP (lp f) (Allocation i.inst_id)))) (all_at C form 36).ctx_functions` by
+    (fs[cp_stage_def, o1_ctx_shape_at_def, o1_fn_shape_at_def, wf_function_def, EVERY_MEM] >> metis_tac[]) >>
+  `EVERY (\f. ALL_DISTINCT (fn_labels f)) (all_at C form 37).ctx_functions` by
+    (fs[cp_stage_def, o1_ctx_shape_at_def, o1_fn_shape_at_def, wf_function_def, EVERY_MEM] >> metis_tac[]) >>
+  `(all_at C form 36).ctx_entry = (all_at C form 37).ctx_entry` by simp[all_at_def] >>
+  `vs0.vs_vars = FEMPTY` by fs[cp_root36_def, o1_run_state_ok_def, unitTransformDefsTheory.o1_initial_state_ok_def] >>
+  `EVERY fn_inst_wf (all_at C form 36).ctx_functions` by (fs[EVERY_MEM] >> metis_tac[]) >>
+  ho_match_mp_tac cp_restart_fixed_ind >> rpt conj_tac >> rpt gen_tac >>
+  disch_then (map_every assume_tac o CONJUNCTS)
+  >- (`wf_function (form 37 g) /\ first_block_no_phi (form 37 g)` by
+       (fs[cp_stage_def, o1_ctx_shape_at_def, o1_fn_shape_at_def, all_at_def, ctx_fn_names_def,
+           EVERY_MAP, EVERY_MEM, MEM_MAP] >> metis_tac[]) >>
+      `s.vs_prev_bb = NONE /\ s.vs_inst_idx = 0 /\ s.vs_current_bb = lbl` by fs[fn_entry_state_def] >>
+      `lookup_block lbl (form 37 g).fn_blocks = SOME (HD (form 37 g).fn_blocks)` by
+        (Cases_on `(form 37 g).fn_blocks` >>
+         gvs[fn_entry_label_def, entry_block_def, lookup_block_def, FIND_thm]) >>
+      `u = s` by
+        (qpat_x_assum `enters_block _ _ u` mp_tac >> simp[venom_state_component_equality] >>
+         `s with <| vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0 |> = s` by
+           simp[venom_state_component_equality] >>
+         fs[first_block_no_phi_def, makeSsaCurrentLockstepTheory.enters_block_no_phi]) >>
+      `ptr_chrono_history vs0 (all_at C form 37) ht0 (ptr_observe stk PG G tn (form 37 g) ei s)` by
+        metis_tac[cp_prefix_geometry] >>
+      `active_inst (form 37 g) ei s` by
+        (drule ptr_chrono_history_reachable >> simp[ptr_observation_reachable_def, ptr_observe_def] >>
+         metis_tac[o1LowerDloadGhostTheory.frame_reachable_active_inst]) >>
+      `inst = ei` by metis_tac[fmpStageBlockSimCodeTheory.active_inst_unique, wf_function_def] >>
+      qpat_x_assum `u = s` SUBST_ALL_TAC >> qpat_x_assum `inst = ei` SUBST_ALL_TAC >>
+      `G = FEMPTY` by
+        (qpat_assum `ptr_chrono_history vs0 (all_at C form 37) ht0 _`
+           (mp_tac o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] (SPEC_ALL cp_entry_sample_root_or_call))) >>
+         simp[ptr_observe_def]) >>
+      drule_then (map_every assume_tac o CONJUNCTS) cp_prefix_geometry >>
+      drule ptr_paired_prefix_endpoint >> strip_tac >>
+      drule_then (map_every assume_tac o CONJUNCTS) ptr_paired_cursor_image >>
+      drule_all ptr_paired_prefix_source_while >> strip_tac >>
+      `a0.po_state.vs_inst_idx = 0 /\ a0.po_state.vs_prev_bb = NONE` by
+        fs[ptr_paired_cursor_def, ptr_observe_def] >>
+      `a0.po_prov = FEMPTY` by
+        (mp_tac (Q.SPECL [`vs0`,`all_at C form 36`,`h0`,`a0`] cp_entry_sample_root_or_call) >> simp[]) >>
+      `LENGTH PT_e = LENGTH PG /\ !tok aid. MEM (SOME (tok,aid)) PT_e ==> MEM tok (TL tokens_e)` by
+        (drule cp_entry_pair_params >> simp[ptr_observe_def] >> metis_tac[]) >>
+      drule_all cp_pairing_record_support >> strip_tac >>
+      `cp_record_relation positions (TL tokens_e) [] PG0 FEMPTY
+        (ptr_observe stk PG G tn (form 37 g) ei s)
+        (tokens_e,registry_e,births_e,PT_e,TG_e,saved_e,entries_e)` by
+        (fs[cp_record_relation_def, ptr_observe_def] >> rpt conj_tac
+         >- (rpt strip_tac >>
+             `!tok aid. EL k PT_e = SOME (tok,aid) ==> MEM tok (TL tokens_e)` by
+               (rpt strip_tac >> `k < LENGTH PT_e` by decide_tac >> metis_tac[MEM_EL]) >>
+             Cases_on `EL k PG` >> Cases_on `EL k PT_e` >> gvs[AllCaseEqs()] >> metis_tac[]) >>
+         rpt strip_tac >>
+         qpat_x_assum `!v. IS_SOME (FLOOKUP TG_e v) \/ _ ==> _` (qspec_then `v` mp_tac) >> simp[]) >>
+      qexists_tac `[]` >> simp[] >>
+      goal_assum (drule_at Any) >>
+      fs[ptr_observe_def] >> disj1_tac >>
+      goal_assum (drule_at Any) >> qexistsl_tac [`h0`,`COUNT_LIST (LENGTH ht0 - 1)`,`registry_e`,`births_e`,`PT_e`,`TG_e`,`saved_e`,`entries_e`,`H0`,`calls0`,`ws0`] >> simp[] >> gvs[]) >>
+  qpat_x_assum `?ext at stk1'. _`
+    (CHOOSE_THEN (CHOOSE_THEN (CHOOSE_THEN (map_every assume_tac o CONJUNCTS)))) >>
+  rename1 `ptr_chrono_history vs0 (all_at C form 37) (ht0 ++ ext) at` >>
+  `at = ptr_observe at.po_stack at.po_params at.po_prov at.po_taint at.po_fn at.po_inst at.po_state` by
+    (simp[ptr_observe_def, ptr_observation_component_equality])
+  >| [(qabbrev_tac `zt = ptr_observe at.po_stack at.po_params (step_prov at.po_params at.po_prov inst s')
+         (step_taint inst u s' at.po_taint) fn inst' (s' with vs_inst_idx := SUC u.vs_inst_idx)` >>
+      `ptr_chrono_step (all_at C form 37) at zt` by
+        (qunabbrev_tac `zt` >> qpat_assum `at = ptr_observe _ _ _ _ _ _ _`
+           (fn th => CONV_TAC (LAND_CONV (REWR_CONV th))) >>
+         qpat_assum `at.po_fn = fn` (fn th => PURE_REWRITE_TAC[th]) >>
+         qpat_assum `at.po_inst = inst` (fn th => PURE_REWRITE_TAC[th]) >>
+         qpat_assum `at.po_state = u` (fn th => PURE_REWRITE_TAC[th]) >>
+         irule (CONJUNCT1 ptr_chrono_step_rules) >> simp[] >> metis_tac[]) >>
+      qabbrev_tac `stkT = stk1'`),
+   (rename1 `enters_block fn s' s1` >>
+    qabbrev_tac `zt = ptr_observe at.po_stack at.po_params (entry_prov fn s' at.po_prov)
+       (entry_taint_vars fn s' at.po_taint) fn inst' s1` >>
+    `ptr_chrono_step (all_at C form 37) at zt` by
+      (qunabbrev_tac `zt` >> qpat_assum `at = ptr_observe _ _ _ _ _ _ _`
+         (fn th => CONV_TAC (LAND_CONV (REWR_CONV th))) >>
+       qpat_assum `at.po_fn = fn` (fn th => PURE_REWRITE_TAC[th]) >>
+       qpat_assum `at.po_inst = inst` (fn th => PURE_REWRITE_TAC[th]) >>
+       qpat_assum `at.po_state = u` (fn th => PURE_REWRITE_TAC[th]) >>
+       irule (List.nth (CONJUNCTS ptr_chrono_step_rules,1)) >>
+       rpt conj_tac >> simp[] >> goal_assum (drule_at Any)) >>
+    qabbrev_tac `stkT = stk1'`),
+   (qabbrev_tac `ft = <| cf_fn := fn; cf_inst := inst; cf_state := u;
+         cf_params := at.po_params; cf_prov := at.po_prov; cf_tvar := at.po_taint.t_var |>` >>
+    qabbrev_tac `zt = ptr_observe (ft::at.po_stack) (MAP (op_prov at.po_prov) ops) FEMPTY
+       (at.po_taint with t_var := FEMPTY) fn' inst' u'` >>
+    `ptr_chrono_step (all_at C form 37) at zt` by
+      (qunabbrev_tac `zt` >> qunabbrev_tac `ft` >>
+       qpat_assum `at = ptr_observe _ _ _ _ _ _ _`
+         (fn th => CONV_TAC (LAND_CONV (REWR_CONV th))) >>
+       qpat_assum `at.po_fn = fn` (fn th => PURE_REWRITE_TAC[th]) >>
+       qpat_assum `at.po_inst = inst` (fn th => PURE_REWRITE_TAC[th]) >>
+       qpat_assum `at.po_state = u` (fn th => PURE_REWRITE_TAC[th]) >>
+       irule (List.nth (CONJUNCTS ptr_chrono_step_rules,2)) >> simp[] >> metis_tac[]) >>
+    qabbrev_tac `stkT = ft::stk1'`),
+   (qpat_x_assum `LIST_REL _ stk1' (f::stk1)` mp_tac >>
+    simp[LIST_REL_CONS2] >> strip_tac >>
+    rename1 `stk1' = ft::stkt` >>
+    `at.po_stack = ft::(stkt ++ stk)` by fs[] >>
+    qabbrev_tac `zt = ptr_observe (stkt ++ stk) ft.cf_params
+      (DRESTRICT ft.cf_prov (COMPL (set ft.cf_inst.inst_outputs)))
+      (at.po_taint with t_var := DRESTRICT ft.cf_tvar (COMPL (set ft.cf_inst.inst_outputs)))
+      f.cf_fn inst' (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx)` >>
+    `ptr_chrono_step (all_at C form 37) at zt` by
+      (qunabbrev_tac `zt` >> qpat_assum `at = ptr_observe _ _ _ _ _ _ _`
+         (fn th => CONV_TAC (LAND_CONV (REWR_CONV th))) >>
+       qpat_assum `at.po_stack = ft::(stkt ++ stk)` (fn th => PURE_REWRITE_TAC[th]) >>
+       simp[] >>
+       qpat_assum `ft.cf_fn = f.cf_fn` (fn th => PURE_REWRITE_TAC[GSYM th]) >>
+       qpat_assum `ft.cf_inst = f.cf_inst` (fn th => PURE_REWRITE_TAC[GSYM th]) >>
+       qpat_assum `ft.cf_state = f.cf_state` (fn th => PURE_REWRITE_TAC[GSYM th]) >>
+       irule (List.nth (CONJUNCTS ptr_chrono_step_rules,3)) >> simp[] >> metis_tac[]) >>
+    qabbrev_tac `stkT = stkt`)] >>
+  (qexistsl_tac [`ext ++ [zt]`,`zt`,`stkT`] >>
+  rpt conj_tac
+  >| [ (once_rewrite_tac[APPEND_ASSOC] >> irule (CONJUNCT2 ptr_chrono_history_rules) >> metis_tac[]),
+       simp[Abbr `zt`, ptr_observe_def], simp[Abbr `zt`, ptr_observe_def],
+       simp[Abbr `zt`, ptr_observe_def], simp[Abbr `zt`, Abbr `stkT`, ptr_observe_def],
+       (simp[Abbr `stkT`] >> simp[Abbr `ft`]), ALL_TAC]) >>
+  (qpat_x_assum `(?h a done tokens registry births PT TG saved entries H calls ws pre Gb. _) \/ _`
+    strip_assume_tac)
+  >> qpat_x_assum `at = ptr_observe _ _ _ _ _ _ _` (K ALL_TAC) >>
+  (FIRST [
+    (qpat_assum `revert_forward_pair bb i j` (K ALL_TAC) >>
+     disj2_tac >> disj1_tac >> drule_all cp_window_extend >> simp[]),
+    (qpat_assum `EXISTS _ (FRONT (ht0 ++ ext))` (K ALL_TAC) >>
+     disj2_tac >> disj2_tac >> once_rewrite_tac[APPEND_ASSOC] >>
+     drule_all cp_decode_extend >> simp[]), ALL_TAC]) >>
+  once_rewrite_tac[APPEND_ASSOC] >>
+  mp_tac (Q.INST [`C` |-> `all_at C form 36`, `Ct` |-> `all_at C form 37`,
+    `vs` |-> `vs0`, `ht` |-> `ht0 ++ ext`] cp_paired_coverage_step) >>
+  (impl_tac >- (simp[] >> conj_tac >> first_assum ACCEPT_TAC)) >>
+  strip_tac >>
+  (FIRST [
+    (qpat_assum `revert_forward_pair bb i j` (K ALL_TAC) >>
+     disj2_tac >> disj1_tac >> qexistsl_tac [`bb`,`i`,`j`] >> simp[]),
+    (qpat_assum `EXISTS _ (FRONT ((ht0 ++ ext) ++ [zt]))` (K ALL_TAC) >>
+     disj2_tac >> disj2_tac >> qexists_tac `bb` >> simp[]), ALL_TAC]) >>
+  disj1_tac >>
+  drule_all cp_paired_append_snapshot >> strip_tac >>
+  qpat_assum `ptr_paired_prefix _ _ _ _ _ _ _ h a _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (map_every assume_tac o CONJUNCTS o MATCH_MP cp_prefix_geometry) >>
+  qpat_assum `ptr_paired_prefix _ _ _ _ _ _ _ (h ++ delta) _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (map_every assume_tac o CONJUNCTS o MATCH_MP cp_prefix_geometry) >>
+  `LENGTH ht0 - 1 < LENGTH H` by
+    (fs[] >> `ht0 <> []` by metis_tac[cp_prefix_geometry] >> Cases_on `ht0` >> gvs[]) >>
+  `EL (LENGTH ht0 - 1) (H ++ snapshots) =
+     (tokens_e,registry_e,births_e,PT_e,TG_e,saved_e,entries_e)` by simp[EL_APPEND_EQN] >>
+  qpat_assum `concretizePtrStructuralTranscript$ptr_snapshot_step _ _ _ _ _ _`
+    (map_every assume_tac o CONJUNCTS o REWRITE_RULE [concretizePtrStructuralTranscriptTheory.ptr_snapshot_step_def]) >>
+  qpat_assum `ptr_paired_prefix _ _ _ _ _ _ _ h a _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o MATCH_MP (SPEC_ALL ptr_paired_prefix_endpoint)) >>
+  qpat_assum `ptr_paired_prefix _ _ _ _ _ _ _ (h ++ delta) _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o MATCH_MP (SPEC_ALL ptr_paired_prefix_endpoint)) >>
+  simp[] >>
+  qexistsl_tac [`h ++ delta`,`z`,`done ++ [LENGTH h - 1]`,`registry'`,`births'`,`PT'`,`TG'`,
+    `saved'`,`entries'`,`H ++ snapshots`,`calls'`,`ws'`] >>
+  `tokens_e <> []` by metis_tac[cp_prefix_geometry, LENGTH_NIL, DECIDE ``SUC n <> 0``] >>
+  `~MEM (HD tokens) (TL tokens_e)` by
+    (Cases_on `pre` >> Cases_on `tokens_e` >> gvs[ALL_DISTINCT_APPEND]) >>
+  `LENGTH a.po_stack = LENGTH at.po_stack /\ LENGTH z.po_stack = LENGTH zt.po_stack` by simp[] >>
+  `LENGTH at.po_stack = LENGTH stk1' + LENGTH stk` by simp[] >>
+  `LENGTH zt.po_stack = LENGTH stkT + LENGTH stk` by simp[Abbr `zt`, Abbr `stkT`, ptr_observe_def]
+    >| [qexists_tac `pre`, qexists_tac `pre`, qexists_tac `LENGTH h::pre`, qexists_tac `TL pre`] >>
+  `LENGTH stk1' = LENGTH pre` by
+    (qpat_assum `LENGTH pre = _` mp_tac >> simp[] >> metis_tac[LIST_REL_LENGTH]) >>
+  `tokens' = ptr_activation_tokens h a z (pre ++ tokens_e)` by simp[] >>
+  (FIRST [
+    (qpat_assum `Abbrev (stkT = stk1')` (K ALL_TAC) >> `tokens' = pre ++ tokens_e` by
+       simp[concretizePtrActivationChronologyTheory.ptr_activation_tokens_def, Abbr `stkT`]),
+    (qpat_assum `Abbrev (stkT = ft::stk1')` (K ALL_TAC) >>
+     `tokens' = (LENGTH h::pre) ++ tokens_e` by
+       simp[concretizePtrActivationChronologyTheory.ptr_activation_tokens_def, Abbr `stkT`]),
+    (`tokens' = TL pre ++ tokens_e` by
+       (qpat_assum `stk1' = ft::stkT` mp_tac >> simp[concretizePtrActivationChronologyTheory.ptr_activation_tokens_def] >>
+        Cases_on `pre` >> gvs[]))]) >>
+  rpt (qpat_x_assum `tokens' = ptr_activation_tokens _ _ _ _` (K ALL_TAC)) >>
+  qpat_x_assum `registry' = ptr_activation_registry _ _ _ _` (K ALL_TAC) >>
+  qpat_x_assum `births' = ptr_birth_overlay _ _ _` (K ALL_TAC) >>
+  qpat_x_assum `tokens' = _` SUBST_ALL_TAC >>
+  qpat_x_assum `delta = [z]` SUBST_ALL_TAC >>
+  asm_rewrite_tac[] >>
+  qpat_assum `ptr_chrono_history vs0 (all_at C form 36) h a`
+    (mp_tac o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] cp_source_inst_wf)) >> simp[] >> strip_tac >>
+  `a.po_inst.inst_opcode = ALLOCA ==> IS_SOME (FLOOKUP (lp a.po_fn) (Allocation a.po_inst.inst_id))` by
+    (fs[EVERY_MEM] >> metis_tac[]) >>
+  drule_all cp_concrete_shape >> strip_tac
+  >- (`LENGTH a.po_stack = LENGTH z.po_stack` by fs[Abbr `zt`, ptr_observe_def] >>
+      `concretize_inst_with_positions (lp a.po_fn) a.po_inst = inst` by metis_tac[] >>
+      `~is_terminator a.po_inst.inst_opcode` by
+        (qpat_assum `is_terminator (concretize_inst_with_positions _ _).inst_opcode <=> _` mp_tac >>
+         qpat_assum `concretize_inst_with_positions _ _ = inst` (fn th => REWRITE_TAC[th]) >> simp[]) >>
+      drule_all cp_tagged_next_fields >> strip_tac >>
+      mp_tac (Q.SPECL [`rpolicy`,`view`,`C`,`form`,`g`,`D`,`lo`,`eom`,`vs0`,`R`,`lp`,`positions`,
+        `h`,`a`,`ht0 ++ ext`,`at`,`done`,`tokens`,`registry`,`births`,`PT`,`TG`,`saved`,`entries`,`H`,`calls`,`ws`]
+        cp_pairing_record_support) >> simp[] >> strip_tac >>
+      `!x y. (a.po_inst.inst_opcode = ADD \/ a.po_inst.inst_opcode = SUB) /\
+        a.po_inst.inst_operands = [x;y] ==> op_prov a.po_prov x = NONE \/ op_prov a.po_prov y = NONE` by
+        (mp_tac (Q.INST [`vs` |-> `vs0`, `h` |-> `h`, `obs` |-> `a`] cp_source_affine) >> simp[]) >>
+      `cp_record_relation positions (TL tokens_e) stk1 PG1 (step_prov PG1 G1 inst s') zt
+        (pre ++ tokens_e,registry',births',PT',TG',saved',entries')` by
+        (qpat_assum `cp_record_relation positions _ stk1 PG1 G1 at _`
+           (map_every assume_tac o CONJUNCTS o SIMP_RULE (srw_ss()) [cp_record_relation_def, LET_THM]) >>
+         simp[cp_record_relation_def, Abbr `zt`, ptr_observe_def] >>
+         mp_tac (Q.INST [`P1` |-> `PG1`, `P2` |-> `at.po_params`, `P3` |-> `PT`,
+          `G1` |-> `G1`, `G2` |-> `at.po_prov`, `G3` |-> `TG`, `G0` |-> `a.po_prov`,
+          `inst` |-> `a.po_inst`, `ps` |-> `lp a.po_fn`, `positions` |-> `positions`,
+          `callers` |-> `TL tokens_e`, `token` |-> `HD tokens`, `s` |-> `s'`, `t` |-> `z.po_state`]
+          cp_current_next) >> simp[] >>
+         qpat_assum `at.po_inst = concretize_inst_with_positions _ _` (fn th => PURE_REWRITE_TAC[GSYM th]) >>
+         simp[] >>
+         impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC,
+           (rpt strip_tac >> qpat_assum `!v. IS_SOME (FLOOKUP TG v) \/ _ ==> _` (qspec_then `v` mp_tac) >> simp[])]) >>
+         simp[] >>
+         qpat_assum `!k. k < LENGTH stk1 ==> _` mp_tac >>
+         qpat_assum `at.po_stack = _` (fn th => PURE_REWRITE_TAC[th]) >> simp[]) >>
+      `eom <= w2n u.vs_fmp` by
+        (qpat_assum `at.po_state = u` (fn th => PURE_REWRITE_TAC[GSYM th]) >>
+         qpat_assum `ptr_paired_sample positions a at _` (fn th =>
+           mp_tac (Q.INST [`C'` |-> `C`] (MATCH_MP
+             (REWRITE_RULE [GSYM AND_IMP_INTRO] (Q.INST [`vs` |-> `vs0`, `C` |-> `C`,
+               `rpolicy` |-> `rpolicy`, `view` |-> `view`, `form` |-> `form`,
+               `g` |-> `g`, `eom` |-> `eom`, `D` |-> `D`, `lo` |-> `lo`, `h` |-> `h`]
+               cp_paired_fmp_floor)) th))) >> simp[]) >>
+      `inst.inst_opcode <> ALLOCA` by
+        (qpat_assum `(concretize_inst_with_positions _ _).inst_opcode <> ALLOCA` mp_tac >>
+         qpat_assum `concretize_inst_with_positions _ _ = inst` (fn th => REWRITE_TAC[th]) >> simp[]) >>
+      Cases_on `stk1`
+      >- (qexists_tac `step_prov PG1 G1 inst s'` >> conj_tac
+          >- (qpat_x_assum `cp_record_relation positions _ [] PG1 (step_prov _ _ _ _) _ _` mp_tac >> asm_rewrite_tac[]) >>
+          qpat_assum `LAST ((PG1,G1)::MAP _ []) = _` mp_tac >> simp[] >>
+          strip_tac >>
+          mp_tac (Q.INST [`inst` |-> `inst`, `Ct` |-> `all_at C form 37`,
+            `fuel` |-> `fuel`, `u` |-> `u`, `s'` |-> `s'`, `PG` |-> `PG0`, `G` |-> `Gb`,
+            `eom` |-> `eom`] cp_bottom_next) >> fs[] >>
+          qpat_assum `!v b sz. FLOOKUP Gb v = SOME (b,sz) /\ _ ==> _` mp_tac >>
+          disch_then (fn th => disch_then (fn th2 => ACCEPT_TAC (MP th2 th)))) >>
+      qexists_tac `Gb` >> conj_tac
+      >- (qpat_x_assum `cp_record_relation positions _ (_::_) PG1 (step_prov _ _ _ _) _ _` mp_tac >> asm_rewrite_tac[]) >>
+      fs[] >> first_assum ACCEPT_TAC)
+  >- (`LENGTH a.po_stack = LENGTH z.po_stack` by fs[Abbr `zt`, ptr_observe_def] >>
+      `concretize_inst_with_positions (lp a.po_fn) a.po_inst = inst` by metis_tac[] >>
+      `is_terminator a.po_inst.inst_opcode` by
+        (qpat_assum `is_terminator (concretize_inst_with_positions _ _).inst_opcode <=> _` mp_tac >>
+         qpat_assum `concretize_inst_with_positions _ _ = inst` (fn th => REWRITE_TAC[th]) >> simp[]) >>
+      drule_all cp_tagged_block_fields >> strip_tac >>
+      `!M. entry_prov zt.po_fn zt.po_state M = entry_prov fn s' M` by
+        (simp[Abbr `zt`, ptr_observe_def] >> drule cp_entry_prov_labels >> simp[]) >>
+      qpat_assum `cp_record_relation positions _ stk1 PG1 G1 at _`
+        (map_every assume_tac o CONJUNCTS o SIMP_RULE (srw_ss()) [cp_record_relation_def, LET_THM]) >>
+      `!v r. FLOOKUP (entry_prov fn s' G1) v = SOME r <=>
+        FLOOKUP (entry_prov fn s' at.po_prov) v = SOME r \/
+        ?tok aid. FLOOKUP TG' v = SOME (tok,aid) /\ MEM tok (TL tokens_e) /\
+          FLOOKUP positions (Allocation aid) = SOME r` by
+        (mp_tac (Q.INST [`rel` |-> `\rec tgt tag. !r. rec = SOME r <=> tgt = SOME r \/
+            ?tok aid. tag = SOME (tok,aid) /\ MEM tok (TL tokens_e) /\
+            FLOOKUP positions (Allocation aid) = SOME r`,
+          `lp` |-> `lp`, `z` |-> `z`, `zt` |-> `zt`, `G1` |-> `G1`,
+          `G2` |-> `at.po_prov`, `G3` |-> `TG`] cp_block_maps) >> simp[]) >>
+      `cp_record_relation positions (TL tokens_e) stk1 PG1 (entry_prov fn s' G1) zt
+        (pre ++ tokens_e,registry',births',PT',TG',saved',entries')` by
+        (simp[cp_record_relation_def, Abbr `zt`, ptr_observe_def] >>
+         qpat_assum `!v r. FLOOKUP (entry_prov fn s' G1) v = SOME r <=> _` mp_tac >> simp[] >>
+         qpat_assum `!k. k < LENGTH stk1 ==> _` mp_tac >>
+         qpat_assum `at.po_stack = _` (fn th => PURE_REWRITE_TAC[th]) >> simp[]) >>
+      Cases_on `stk1`
+      >- (qexists_tac `entry_prov fn s' G1` >> conj_tac
+          >- (qpat_x_assum `cp_record_relation positions _ [] PG1 (entry_prov _ _ _) _ _` mp_tac >> asm_rewrite_tac[]) >>
+          qpat_x_assum `!v r. FLOOKUP (entry_prov fn s' G1) v = SOME r <=> _` (K ALL_TAC) >>
+          qpat_assum `LAST ((PG1,G1)::MAP _ []) = _` mp_tac >> simp[] >> strip_tac >>
+          mp_tac (Q.INST [`fn` |-> `fn`, `s` |-> `s'`, `PG` |-> `PG0`, `G` |-> `Gb`,
+            `eom` |-> `eom`] cp_bottom_entry) >> fs[] >>
+          qpat_assum `!v b sz. FLOOKUP Gb v = SOME (b,sz) /\ _ ==> _` mp_tac >>
+          disch_then (fn th => disch_then (fn th2 => ACCEPT_TAC (MP th2 th)))) >>
+      qexists_tac `Gb` >> conj_tac
+      >- (qpat_x_assum `cp_record_relation positions _ (_::_) PG1 (entry_prov _ _ _) _ _` mp_tac >> asm_rewrite_tac[]) >>
+      fs[] >> first_assum ACCEPT_TAC)
+  >- (`LENGTH z.po_stack = SUC (LENGTH a.po_stack)` by fs[Abbr `zt`, ptr_observe_def] >>
+      drule_all cp_tagged_call_fields >> strip_tac >>
+      `a.po_inst = inst` by
+        (qpat_assum `at.po_inst = inst` (fn th => PURE_REWRITE_TAC[GSYM th]) >>
+         qpat_assum `at.po_inst = concretize_inst_with_positions _ _` (fn th => PURE_REWRITE_TAC[th]) >>
+         simp[concretizeMemLocDefsTheory.concretize_inst_with_positions_def]) >>
+      `PT' = MAP (op_prov TG) ops` by fs[] >>
+      qpat_assum `cp_record_relation positions _ stk1 PG1 G1 at _`
+        (map_every assume_tac o CONJUNCTS o SIMP_RULE (srw_ss()) [cp_record_relation_def, LET_THM]) >>
+      `!op r. op_prov G1 op = SOME r <=>
+        op_prov at.po_prov op = SOME r \/
+        ?tok aid. op_prov TG op = SOME (tok,aid) /\ MEM tok (TL tokens_e) /\
+          FLOOKUP positions (Allocation aid) = SOME r` by
+        (Cases >> simp[op_prov_def]) >>
+      simp[cp_record_relation_def, Abbr `zt`, Abbr `ft`, ptr_observe_def, EL_MAP] >>
+      Cases >> simp[] >>
+      qpat_assum `!k. k < LENGTH stk1 ==> _` mp_tac >>
+      qpat_assum `at.po_stack = _` (fn th => PURE_REWRITE_TAC[th]) >> simp[]) >>
+  `LENGTH stkT = LENGTH stk1` by metis_tac[LIST_REL_LENGTH] >>
+  `LENGTH a.po_stack = SUC (LENGTH z.po_stack)` by fs[Abbr `zt`, ptr_observe_def] >>
+  drule_all cp_tagged_ret_fields >> strip_tac >>
+  rename1 `a.po_stack = fa::astk` >>
+  `fa.cf_inst = ft.cf_inst` by
+    (qpat_assum `ptr_paired_prefix _ _ _ _ _ _ _ h a _ _ _ _ _ _ _ _ _ _ _ _ _`
+       (mp_tac o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
+          (Q.INST [`k` |-> `0`] cp_paired_saved_invoke))) >> simp[]) >>
+  qpat_assum `cp_record_relation positions _ (f::stk1) PG1 G1 at _`
+    (map_every assume_tac o CONJUNCTS o SIMP_RULE (srw_ss()) [cp_record_relation_def, LET_THM]) >>
+  qpat_assum `!k. k < SUC (LENGTH stk1) ==> _` (qspec_then `0` (fn th =>
+    qpat_assum `at.po_stack = ft::_` (fn st =>
+      qpat_assum `saved = _::_` (fn sv =>
+        map_every assume_tac (CONJUNCTS (SIMP_RULE (srw_ss()) [st,sv] th)))))) >>
+  `cp_record_relation positions (TL tokens_e) stk1 f.cf_params
+    (DRESTRICT f.cf_prov (COMPL (set f.cf_inst.inst_outputs))) zt
+    (TL pre ++ tokens_e,registry',births',PT',TG',saved',entries')` by
+    (simp[cp_record_relation_def, Abbr `zt`, ptr_observe_def] >>
+     rpt conj_tac
+     >- (gen_tac >> Cases_on `v IN set f.cf_inst.inst_outputs` >> simp[FLOOKUP_DRESTRICT]) >>
+     gen_tac >>
+     qpat_assum `!k. k < SUC (LENGTH stk1) ==> _` (qspec_then `SUC k` (fn th =>
+       qpat_assum `at.po_stack = ft::_` (fn st =>
+         qpat_assum `saved = _::_` (fn sv =>
+           ACCEPT_TAC (SIMP_RULE (srw_ss()) [st,sv] th)))))) >>
+  Cases_on `stk1`
+  >- (qexists_tac `DRESTRICT f.cf_prov (COMPL (set f.cf_inst.inst_outputs))` >>
+      fs[] >> rpt strip_tac >> Cases_on `v IN set f.cf_inst.inst_outputs` >> fs[FLOOKUP_DRESTRICT] >>
+      qpat_assum `!v b sz. FLOOKUP Gb v = SOME (b,sz) /\ _ ==> _`
+        (qspecl_then [`v`,`b`,`sz`] mp_tac) >> simp[]) >>
+  qexists_tac `Gb` >> fs[] >> first_assum ACCEPT_TAC
 QED
 
 (* ===== The placing header ===== *)
