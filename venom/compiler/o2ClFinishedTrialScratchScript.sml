@@ -17,7 +17,7 @@ Ancestors
   concretizePtrChronologicalHistory concretizePtrStagePlacements
   concretizePtrPairedFields concretizePtrPairedPrefix concretizePtrHistoryCoverage
   contextCodegenRel decodeAbortDefs decodeStopReach lowerDloadPtrForward
-  concretizePtrTagSupport
+  concretizePtrTagSupport o2ConcretizePlacingPilotScratch
 
 (* ===== The reach relation from a general start ===== *)
 
