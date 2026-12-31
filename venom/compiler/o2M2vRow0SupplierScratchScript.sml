@@ -9,6 +9,8 @@ Ancestors
   o2PreWalkOpcodes o2UnitShapeDefs o2WalkInputInvariant o2WalkSrcInv
   readonlyInvokeCopyFwdExecutionWriteClassification[qualified]
   unitShapeDefs venomInst venomPipelineRunner venomWf
+  readonlyMemoryArgsOrigin dfgAnalysisProps internalReturnCopyFwdDefs
+  o2PtrRowBase indexedLists passSharedDefs
   list rich_list finite_map alist pair pred_set While
 
 Theorem icf_invoke_layout_decode_no_hidden:
@@ -417,4 +419,238 @@ Theorem m2v_pin_walk_store_line_carry:
       (prune_unit_fcg_unreachable pre (fcg_analyze pre.cu_context)).cu_context
 Proof
   cheat
+QED
+
+Triviality ircf_root_list_members:
+  !vs defs idx n seen k.
+    k IN root_param_indices_list defs idx n seen vs <=>
+    ?v. MEM v vs /\ k IN root_param_indices defs idx n seen v
+Proof
+  Induct >> simp[CONJUNCT2 root_param_indices_def] >> metis_tac[]
+QED
+
+Triviality ircf_root_alloca_empty:
+  root NOTIN seen /\
+  (!i. MEM i (case FLOOKUP defs root of NONE => [] | SOME is => is) ==>
+       i.inst_opcode = ALLOCA) ==>
+  root_param_indices defs idx n seen root = {}
+Proof
+  strip_tac >> simp[Once root_param_indices_def] >>
+  Cases_on `FLOOKUP defs root` >> gvs[] >>
+  `FLAT (MAP root_from_inst_ops x) = []` by
+    (simp[FLAT_EQ_NIL, EVERY_MEM, MEM_MAP, PULL_EXISTS] >>
+     rpt strip_tac >> res_tac >> simp[root_from_inst_ops_def]) >>
+  `~EXISTS (\i. i.inst_opcode = PARAM) x` by
+    (simp[EXISTS_MEM, EVERY_MEM, combinTheory.o_DEF] >> rpt strip_tac >> res_tac >> gvs[]) >>
+  Cases_on `FLOOKUP idx root` >> simp[CONJUNCT2 root_param_indices_def]
+QED
+
+Triviality ircf_root_graph_subset:
+  !old new root idx n.
+    (!i. MEM i (case FLOOKUP new root of NONE => [] | SOME is => is) ==>
+       i.inst_opcode = ALLOCA) /\
+    (!v i'. MEM i' (case FLOOKUP new v of NONE => [] | SOME is => is) ==>
+       ?i. MEM i (case FLOOKUP old v of NONE => [] | SOME is => is) /\
+           i'.inst_opcode = i.inst_opcode /\
+           (!u. MEM u (root_from_inst_ops i') ==>
+                u = root \/ MEM u (root_from_inst_ops i))) ==>
+    !seen v. root NOTIN seen ==>
+      root_param_indices new idx n seen v SUBSET
+      root_param_indices old idx n seen v
+Proof
+  rpt gen_tac >> strip_tac >>
+  `!m seen v. CARD (FDOM new DIFF seen) = m /\ root NOTIN seen ==>
+             root_param_indices new idx n seen v SUBSET
+             root_param_indices old idx n seen v` suffices_by metis_tac[] >>
+  completeInduct_on `m` >> rpt strip_tac >>
+  Cases_on `v IN seen` >- (simp[Once root_param_indices_def] >> simp[Once root_param_indices_def]) >>
+  Cases_on `v = root` >- metis_tac[ircf_root_alloca_empty, EMPTY_SUBSET] >>
+  Cases_on `FLOOKUP new v` >- simp[Once root_param_indices_def] >>
+  rename1 `FLOOKUP new v = SOME defs` >>
+  `CARD (FDOM new DIFF (v INSERT seen)) < CARD (FDOM new DIFF seen)` by
+    (irule CARD_PSUBSET >> fs[FLOOKUP_DEF, PSUBSET_DEF, EXTENSION, SUBSET_DEF] >>
+     qexists_tac `v` >> simp[]) >>
+  `root NOTIN (v INSERT seen)` by simp[] >>
+  `root_param_indices new idx n (v INSERT seen) root = {}`
+    by metis_tac[ircf_root_alloca_empty] >>
+  `!u x. x IN root_param_indices new idx n (v INSERT seen) u ==>
+         u <> root /\ x IN root_param_indices old idx n (v INSERT seen) u` by
+    (rpt strip_tac >> gvs[] >>
+     qpat_x_assum `!m. m < _ ==> _` (drule_then (qspecl_then [`v INSERT seen`, `u`] mp_tac)) >>
+     simp[SUBSET_DEF]) >>
+  qpat_x_assum `!m'. m' < _ ==> _` kall_tac >>
+  qpat_x_assum `!v i'. MEM i' _ ==> _` (qspec_then `v` mp_tac) >>
+  CONV_TAC (RAND_CONV (BINOP_CONV (REWR_CONV (CONJUNCT1 root_param_indices_def)))) >>
+  Cases_on `FLOOKUP old v` >> Cases_on `FLOOKUP idx v` >>
+  simp[SUBSET_DEF, ircf_root_list_members, EXISTS_MEM, MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+  rpt strip_tac >> metis_tac[]
+QED
+
+Triviality ircf_assign_root_not_multi:
+  !md dfg seen v root.
+    icf_assign_root md dfg seen v = SOME root ==> root NOTIN md
+Proof
+  recInduct icf_assign_root_ind >> rpt strip_tac >>
+  qpat_x_assum `icf_assign_root _ _ _ _ = SOME _` mp_tac >>
+  simp[Once icf_assign_root_def, AllCaseEqs()] >> metis_tac[]
+QED
+
+Triviality ircf_producers_mem:
+  MEM i (case FLOOKUP (fn_var_defs f) v of NONE => [] | SOME is => is) <=>
+  MEM i (fn_insts f) /\ MEM v i.inst_outputs
+Proof
+  simp[fn_var_defs_producers, MEM_FLAT, MEM_MAP, MEM_FILTER, PULL_EXISTS] >>
+  metis_tac[]
+QED
+
+Triviality ircf_root_inputs_map:
+  (!op. sub op = op \/ ?v. op = Var v /\ sub op = Var root) /\
+  inst_wf i /\ MEM v (root_from_inst_ops
+    (i with inst_operands := MAP sub i.inst_operands)) ==>
+  v = root \/ MEM v (root_from_inst_ops i)
+Proof
+  strip_tac >>
+  `!op. sub op = Var v ==> v = root \/ op = Var v` by
+    (gen_tac >> first_x_assum (qspec_then `op` strip_assume_tac) >> simp[]) >>
+  qpat_x_assum `!op. sub op = op \/ _` kall_tac >>
+  `!a. MEM v (case a of Var u => [u] | _ => []) <=> a = Var v` by
+    (Cases >> simp[] >> metis_tac[]) >>
+  Cases_on `i.inst_opcode` >> fs[root_from_inst_ops_def] >>
+  gvs[inst_wf_def, LENGTH_EQ_NUM_compute, MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+  gvs[AllCaseEqs()] >> metis_tac[]
+QED
+
+Triviality ircf_forward_member_edit:
+  fn_inst_wf f /\ f.fn_blocks = pre ++ [bb] ++ post /\
+  ircf_try_forward ctx bb k = SOME xs /\
+  icf_assign_root ctx.icf_multi_defined ctx.icf_dfg {} src = SOME root /\
+  (EL k bb.bb_instructions).inst_operands = [Var dst; Var src; Lit sz] /\
+  MEM j (fn_insts (f with fn_blocks := pre ++ [bb with bb_instructions := xs] ++ post)) ==>
+  ?i. MEM i (fn_insts f) /\ inst_wf i /\ i.inst_outputs = j.inst_outputs /\
+      i.inst_id = j.inst_id /\
+      ((i.inst_opcode = MCOPY /\ j = mk_nop_inst i) \/
+       (?sub. j = (i with inst_operands := MAP sub i.inst_operands) /\
+              !op. sub op = op \/ ?v. op = Var v /\ sub op = Var root))
+Proof
+  strip_tac >>
+  drule_then strip_assume_tac ircf_try_forward_prefix_and_copy >>
+  drule_then strip_assume_tac ircf_try_forward_update >>
+  `src_root = root` by
+    (gvs[] >> metis_tac[optionTheory.SOME_11]) >>
+  `!i. MEM i (fn_insts f) ==> inst_wf i` by
+    metis_tac[MEM_fn_insts_blocks_iff, fn_inst_wf_def, fn_insts_def] >>
+  fs[fn_insts_def, venomFnInstsProofsTheory.fn_insts_blocks_flat, MEM_APPEND]
+  >- (qexists_tac `j` >> simp[] >> disj2_tac >> qexists_tac `I` >> simp[])
+  >- (qpat_x_assum `MEM j (MAPi _ _)`
+        (strip_assume_tac o REWRITE_RULE [MEM_EL]) >>
+      rename1 `j = EL idx (MAPi _ _)` >>
+      qexists_tac `EL idx bb.bb_instructions` >>
+      gvs[indexedListsTheory.EL_MAPi, EL_MEM] >>
+      `inst_wf (EL idx bb.bb_instructions)` by metis_tac[EL_MEM] >>
+      Cases_on `idx = k` >- gvs[mk_nop_inst_def, inst_wf_def] >>
+      simp[] >> IF_CASES_TAC >> simp[]
+      >- (disj2_tac >> qexists_tac `\op. case op of Var v => if v IN dst_aliases then Var root else op | _ => op` >>
+          simp[] >> Cases >> simp[] >> metis_tac[]) >>
+      disj2_tac >> qexists_tac `I` >> simp[]) >>
+  qexists_tac `j` >> simp[] >> disj2_tac >> qexists_tac `I` >> simp[]
+QED
+Theorem ircf_try_forward_no_new_param_roots:
+  !info ctx f pre bb post k new_insts f'.
+    fn_inst_wf f /\
+    f.fn_blocks = pre ++ [bb] ++ post /\
+    ctx.icf_dfg = dfg_build_function f /\
+    ctx.icf_multi_defined = icf_multi_defined_vars f /\
+    ircf_try_forward ctx bb k = SOME new_insts /\
+    f' = (f with fn_blocks :=
+      pre ++ [bb with bb_instructions := new_insts] ++ post) ==>
+    !i'. MEM i' (fn_insts f') ==>
+      ?i. MEM i (fn_insts f) /\ i.inst_id = i'.inst_id /\
+        (!w'. mem_write_ops i' = SOME w' ==>
+          ?w. mem_write_ops i = SOME w /\
+            root_param_indices_op (fn_var_defs f') info.fpi_invoke_param_index
+              (LENGTH info.fpi_invoke_params) {} w'.iao_ofst SUBSET
+            root_param_indices_op (fn_var_defs f) info.fpi_invoke_param_index
+              (LENGTH info.fpi_invoke_params) {} w.iao_ofst) /\
+        (i'.inst_opcode = INVOKE ==> i.inst_opcode = INVOKE /\
+          LENGTH i.inst_operands = LENGTH i'.inst_operands /\
+          icf_get_callee_name i = icf_get_callee_name i' /\
+          !j. j < LENGTH i'.inst_operands ==>
+            root_param_indices_op (fn_var_defs f') info.fpi_invoke_param_index
+              (LENGTH info.fpi_invoke_params) {} (EL j i'.inst_operands) SUBSET
+            root_param_indices_op (fn_var_defs f) info.fpi_invoke_param_index
+              (LENGTH info.fpi_invoke_params) {} (EL j i.inst_operands))
+Proof
+  rpt gen_tac >> strip_tac >>
+  drule_then strip_assume_tac ircf_try_forward_checks >>
+  `!j. MEM j (fn_insts f') ==>
+       ?i. MEM i (fn_insts f) /\ inst_wf i /\ i.inst_outputs = j.inst_outputs /\
+           i.inst_id = j.inst_id /\
+           ((i.inst_opcode = MCOPY /\ j = mk_nop_inst i) \/
+            (?sub. j = (i with inst_operands := MAP sub i.inst_operands) /\
+                   !op. sub op = op \/ ?v. op = Var v /\ sub op = Var src_root))` by
+    (rpt strip_tac >> irule ircf_forward_member_edit >> metis_tac[]) >>
+  `!i. MEM i (fn_insts f) /\ MEM src_root i.inst_outputs ==>
+       i.inst_opcode = ALLOCA` by
+    (`src_root NOTIN icf_multi_defined_vars f` by metis_tac[ircf_assign_root_not_multi] >>
+     `MEM src_root si.inst_outputs /\ MEM si (fn_insts f)` by
+       metis_tac[dfgAnalysisPropsTheory.dfg_build_function_correct] >>
+     fs[icf_multi_defined_vars_def, icf_is_alloca_def] >>
+     rpt strip_tac >>
+     `?ds. FLOOKUP (fn_var_defs f) src_root = SOME ds /\ MEM i ds /\ MEM si ds`
+       by metis_tac[fn_var_defs_mem, optionTheory.SOME_11] >>
+     Cases_on `ds` >> gvs[] >> Cases_on `t` >> gvs[]) >>
+  qpat_x_assum `f' = _` kall_tac >>
+  `!i. MEM i (case FLOOKUP (fn_var_defs f') src_root of NONE => [] | SOME is => is) ==>
+       i.inst_opcode = ALLOCA` by
+    (simp[ircf_producers_mem] >> rpt strip_tac >>
+     qpat_x_assum `!j. MEM j (fn_insts f') ==> _` drule >>
+     strip_tac
+     >- (qpat_x_assum `i = mk_nop_inst _` SUBST_ALL_TAC >> fs[mk_nop_inst_def]) >>
+     qpat_x_assum `i = _ with inst_operands := _` SUBST_ALL_TAC >> fs[] >>
+     first_x_assum drule_all >> simp[]) >>
+  `!v. root_param_indices (fn_var_defs f') info.fpi_invoke_param_index
+           (LENGTH info.fpi_invoke_params) {} v SUBSET
+       root_param_indices (fn_var_defs f) info.fpi_invoke_param_index
+           (LENGTH info.fpi_invoke_params) {} v` by
+    (rpt strip_tac >> irule ircf_root_graph_subset >>
+     qexists_tac `src_root` >> simp[ircf_producers_mem] >>
+     rpt strip_tac >> qpat_x_assum `!j. MEM j (fn_insts f') ==> _` drule >>
+     strip_tac
+     >- (qpat_x_assum `i' = mk_nop_inst _` SUBST_ALL_TAC >> fs[mk_nop_inst_def]) >>
+     qpat_x_assum `i' = _ with inst_operands := _` SUBST_ALL_TAC >> fs[] >>
+     rename1 `inst_wf old` >> qexists_tac `old` >> simp[] >>
+     metis_tac[ircf_root_inputs_map]) >>
+  `!a b. (b = a \/ (?v. a = Var v /\ b = Var src_root)) ==>
+       root_param_indices_op (fn_var_defs f') info.fpi_invoke_param_index
+           (LENGTH info.fpi_invoke_params) {} b SUBSET
+       root_param_indices_op (fn_var_defs f) info.fpi_invoke_param_index
+           (LENGTH info.fpi_invoke_params) {} a` by
+    (`root_param_indices (fn_var_defs f') info.fpi_invoke_param_index
+        (LENGTH info.fpi_invoke_params) {} src_root = {}` by
+       (irule ircf_root_alloca_empty >> simp[]) >>
+     Cases >> rpt strip_tac >> gvs[root_param_indices_op_def]) >>
+  rpt strip_tac >> qpat_x_assum `!j. MEM j (fn_insts f') ==> _` drule >> strip_tac >>
+  qexists_tac `i`
+  >- (qpat_x_assum `i' = mk_nop_inst _` SUBST_ALL_TAC >>
+      simp_tac (srw_ss()) [mk_nop_inst_def, memLocDefsTheory.mem_write_ops_def] >>
+      FIRST_ASSUM ACCEPT_TAC) >>
+  qpat_x_assum `i' = _ with inst_operands := _` SUBST_ALL_TAC >>
+  simp_tac (srw_ss()) [] >> conj_tac >- FIRST_ASSUM ACCEPT_TAC >> conj_tac
+  >- (rpt strip_tac >>
+      mp_tac (Q.INST [`f` |-> `sub`, `inst` |-> `i`]
+        o2PtrRowBaseTheory.mem_write_address_map) >>
+      Cases_on `mem_write_ops i` >> asm_simp_tac (srw_ss()) [] >>
+      disch_then SUBST1_TAC >>
+      qpat_x_assum `!a b. _ ==> root_param_indices_op _ _ _ _ b SUBSET _` irule >>
+      first_x_assum MATCH_ACCEPT_TAC) >>
+  strip_tac >> simp_tac (srw_ss()) [EL_MAP] >>
+  `icf_get_callee_name i = icf_get_callee_name (i with inst_operands := MAP sub i.inst_operands)` by
+    (Cases_on `i.inst_operands` >> simp[icf_get_callee_name_def] >>
+     rename1 `i.inst_operands = a::args` >>
+     qpat_x_assum `!op. sub op = op \/ _` (qspec_then `a` strip_assume_tac) >>
+     Cases_on `a` >> fs[icf_get_callee_name_def]) >>
+  conj_tac >- FIRST_ASSUM ACCEPT_TAC >>
+  rpt strip_tac >>
+  qpat_x_assum `!a b. _ ==> root_param_indices_op _ _ _ _ b SUBSET _` irule >>
+  first_x_assum MATCH_ACCEPT_TAC
 QED
