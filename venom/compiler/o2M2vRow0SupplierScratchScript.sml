@@ -117,17 +117,16 @@ Proof
   cheat
 QED
 
-(* m2v_no_ret_buf_copy across SimplifyCFG. *)
-Theorem m2v_no_ret_buf_copy_simplify_cfg:
+Theorem m2v_scfg_invoke_has_ret_buf_eq:
   !rp unit supply unit' supply'.
     walk_input_invariant unit supply /\
     o1_ctx_shape_at ShapeO2 unit.cu_context /\
     o1_source_unit_ok_at ShapeO2 unit /\ unit_defs_reach_uses unit /\
     EVERY param_layout_ok unit.cu_context.ctx_functions /\
     run_pipeline_stage rp (PS_MapFunctions [CFP_Simple VP_SimplifyCFG])
-      unit supply = SOME (unit',supply') /\
-    EVERY (m2v_no_ret_buf_copy unit.cu_context) unit.cu_context.ctx_functions ==>
-    EVERY (m2v_no_ret_buf_copy unit'.cu_context) unit'.cu_context.ctx_functions
+      unit supply = SOME (unit',supply') ==>
+    !i. icf_invoke_has_ret_buf (icf_fn_meta_of unit'.cu_context) unit'.cu_context.ctx_functions i =
+        icf_invoke_has_ret_buf (icf_fn_meta_of unit.cu_context) unit.cu_context.ctx_functions i
 Proof
   rpt gen_tac >> strip_tac >>
   qabbrev_tac `Q = \f. ?old. MEM old unit.cu_context.ctx_functions /\
@@ -247,9 +246,41 @@ Proof
      fs[] >> Cases_on `x` >> rename1 `icf_invoke_layout _ i = SOME (nm,h)` >>
      qpat_x_assum `!i nm h. _ <=> _` (qspecl_then [`i`,`nm`,`h`] mp_tac) >>
      simp[EQ_SYM_EQ]) >>
+  simp[invokeCopyFwdCommonDefsTheory.icf_invoke_has_ret_buf_def]
+QED
+
+(* m2v_no_ret_buf_copy across SimplifyCFG. *)
+Theorem m2v_no_ret_buf_copy_simplify_cfg:
+  !rp unit supply unit' supply'.
+    walk_input_invariant unit supply /\
+    o1_ctx_shape_at ShapeO2 unit.cu_context /\
+    o1_source_unit_ok_at ShapeO2 unit /\ unit_defs_reach_uses unit /\
+    EVERY param_layout_ok unit.cu_context.ctx_functions /\
+    run_pipeline_stage rp (PS_MapFunctions [CFP_Simple VP_SimplifyCFG])
+      unit supply = SOME (unit',supply') /\
+    EVERY (m2v_no_ret_buf_copy unit.cu_context) unit.cu_context.ctx_functions ==>
+    EVERY (m2v_no_ret_buf_copy unit'.cu_context) unit'.cu_context.ctx_functions
+Proof
+  rpt gen_tac >> strip_tac >>
+  qabbrev_tac `Q = \f. ?old. MEM old unit.cu_context.ctx_functions /\
+    old.fn_name = f.fn_name /\ old.fn_call_abi = f.fn_call_abi /\
+    (!i. MEM i (fn_insts f) /\ ~is_terminator i.inst_opcode ==> MEM i (fn_insts old))` >>
+  mp_tac (Q.SPECL [`Q`,`rp`,`unit`,`supply`,`unit'`,`supply'`]
+    o2_simplify_cfg_walk_input_with) >> asm_rewrite_tac[] >>
+  impl_tac
+  >- (simp[Abbr `Q`] >> conj_tac
+      >- (rpt strip_tac >> qexists_tac `old` >>
+          `fn_identity_metadata_eq (simplify_cfg_fn f) f` by
+            metis_tac[simplifyCfgLabelPropsTheory.simplify_cfg_fn_metadata] >>
+          fs[fn_identity_metadata_eq_def,SUBSET_DEF,MEM_FILTER] >>
+          metis_tac[])
+      >> simp[EVERY_MEM] >> gen_tac >> strip_tac >> qexists_tac `f` >> simp[]) >>
+  strip_tac >>
   `!i. icf_invoke_has_ret_buf (icf_fn_meta_of unit'.cu_context) unit'.cu_context.ctx_functions i =
        icf_invoke_has_ret_buf (icf_fn_meta_of unit.cu_context) unit.cu_context.ctx_functions i` by
-    simp[invokeCopyFwdCommonDefsTheory.icf_invoke_has_ret_buf_def] >>
+    (drule_all m2v_scfg_invoke_has_ret_buf_eq >> simp[]) >>
+  qpat_x_assum `EVERY Q unit'.cu_context.ctx_functions` mp_tac >>
+  simp[Abbr `Q`,EVERY_MEM] >> strip_tac >>
   simp[EVERY_MEM,m2v_no_ret_buf_copy_def] >> rpt strip_tac >>
   rename1 `MEM f unit'.cu_context.ctx_functions` >>
   qpat_x_assum `!f. MEM f unit'.cu_context.ctx_functions ==> ?old. _`
