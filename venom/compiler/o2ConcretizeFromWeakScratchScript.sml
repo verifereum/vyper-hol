@@ -1,6 +1,6 @@
 Theory o2ConcretizeFromWeakScratch
 Ancestors
-  o2ConcretizeCutScratch o1SafeUptoOf concretizePtrRow o2PassContract
+  o2ConcretizeCutScratch o2ClFinishedTrialScratch o1SafeUptoOf concretizePtrRow o2PassContract
   gasFocusConcretizeCutCoverage gasFocusConcretizeGhostCutHistory
   gasFocusConcretizeCutTaintWithin gasFocusConcretizeCutFrameAccess
   concretizeAnalysisMetadataSchedule[qualified] fnScheduleContextShape
@@ -258,4 +258,137 @@ Proof
   strip_tac >> strip_tac >>
   first_x_assum match_mp_tac >>
   fs[fnScheduleContextShapeTheory.o1_ctx_shape_at_components]
+QED
+
+
+(* The local range target is quoted verbatim from the trial file. *)
+val range_target = close ``
+  cp_stage rpolicy view C form g eom /\
+  cp_root36 D lo C form vs0 /\
+  ptr_paired_prefix R lp positions lo vs0
+    (all_at C form 36) (all_at C form 37)
+    h a ht at done tokens registry births PT TG saved entries H calls ws /\
+  ptr_stage_placements (all_at C form 37) positions /\
+  ~in_revert_forward a.po_fn a.po_state /\
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs0 (all_at C form 36) a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
+  ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
+  at.po_inst = a.po_inst /\
+  ((mops = mem_read_ops a.po_inst /\
+    rs = source_memory_read_ranges a.po_inst a.po_state /\
+    rt = source_memory_read_ranges at.po_inst at.po_state) \/
+   (mops = mem_write_ops a.po_inst /\
+    rs = source_memory_write_ranges a.po_inst a.po_state /\
+    rt = source_memory_write_ranges at.po_inst at.po_state)) /\
+  MEM (off,len) rt /\ 0 < len ==>
+  ?off_s. MEM (off_s,len) rs /\
+    ((off = off_s /\ off_s + len <= lo /\
+       (!ops. mops = SOME ops ==> op_prov a.po_prov ops.iao_ofst = NONE /\
+                                  op_prov TG ops.iao_ofst = NONE)) \/
+     (?ops x y. mops = SOME ops /\
+       eval_operand ops.iao_ofst a.po_state = SOME x /\
+       eval_operand ops.iao_ofst at.po_state = SOME y /\
+       off_s = w2n x /\ off = w2n y /\
+       ptr_lookup_transport births positions (op_prov TG ops.iao_ofst) {}
+         (SOME x) (SOME y) /\
+       ((x = y /\ op_prov TG ops.iao_ofst = NONE /\
+           (w2n x + len <= lo \/ dyn_floor (all_at C form 36) vs0 <= w2n x)) \/
+        (?v token aid b sz pa d owner output.
+          ops.iao_ofst = Var v /\ FLOOKUP TG v = SOME (token,aid) /\
+          FLOOKUP a.po_prov v = SOME (b,sz) /\
+          EL (LENGTH h - 1) H = (tokens,registry,births,PT,TG,saved,entries) /\
+          d <= LENGTH a.po_stack /\ EL (LENGTH a.po_stack - d) tokens = token /\
+          FLOOKUP registry token = SOME owner /\ owner = (ptr_owner_view d a).cf_fn /\
+          FLOOKUP (ptr_owner_view d a).cf_state.vs_allocas aid = SOME (b,sz) /\
+          lookup_function owner.fn_name (all_at C form 37).ctx_functions = SOME output /\
+          MEM (Allocation aid,pa,sz) output.fn_mems_used /\
+          FLOOKUP births (token,aid) = SOME (b,sz) /\
+          FLOOKUP positions (Allocation aid) = SOME (pa,sz) /\
+          b <= w2n x /\ w2n x + len <= b + sz /\
+          w2n y = pa + (w2n x - b) /\ pa + sz <= eom /\ w2n y + len <= eom))))``;
+
+fun pair_args body =
+  map (fn v =>
+    case fst (dest_var v) of
+      "C" => mk_var ("Xs", type_of v)
+    | "C'" => mk_var ("Xt", type_of v)
+    | "vs" => mk_var ("vs0", type_of v)
+    | "n" => ``SUC (LENGTH (vs0:venom_state).vs_gas_readings)``
+    | "endpoint" => mk_var ("a", type_of v)
+    | _ => v) (free_vars body);
+
+Theorem cp_paired_access_ranges_from_weak:
+  ^weak_t1 ==> ^range_target
+Proof
+  strip_tac >> rpt gen_tac >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  fs[cp_stage_def, cp_root36_def, o2_safe_cut_def, o1PassContractTheory.o1_run_state_ok_def] >>
+  qabbrev_tac `Xs = all_at C form 36` >>
+  qabbrev_tac `Xt = all_at C form 37` >>
+  `ptr_discipline_upto_of F fn_concretize_ptr_ok lo
+      (SUC (LENGTH vs0.vs_gas_readings)) Xs vs0` by
+    (fs[ptr_run_where_def, ptr_discipline_upto_of_def] >>
+     conj_tac >-
+       (qexists_tac `P` >> fs[listTheory.EVERY_MEM] >>
+        metis_tac[o2_ptr_ok_concretize_clause]) >>
+     first_assum ACCEPT_TAC) >>
+  first_x_assum (mp_tac o SPECL (pair_args t1_body)) >>
+  fs[fnScheduleContextShapeTheory.o1_ctx_shape_at_components]
+QED
+
+Theorem cp_pairing_record_support_from_weak:
+  ^weak_t2 ==> ^(concl cp_pairing_record_support)
+Proof
+  strip_tac >> rpt gen_tac >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_x_assum `cp_stage _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [cp_stage_def]) >>
+  qpat_x_assum `cp_root36 _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE
+      [cp_root36_def, o2_safe_cut_def, o1PassContractTheory.o1_run_state_ok_def]) >>
+  qabbrev_tac `Xs = all_at C form 36` >>
+  qabbrev_tac `Xt = all_at C form 37` >>
+  `ptr_discipline_upto_of F fn_concretize_ptr_ok lo
+      (SUC (LENGTH vs0.vs_gas_readings)) Xs vs0` by
+    (fs[ptr_run_where_def, ptr_discipline_upto_of_def] >>
+     conj_tac >-
+       (qexists_tac `P` >> fs[listTheory.EVERY_MEM] >>
+        metis_tac[o2_ptr_ok_concretize_clause]) >>
+     first_assum ACCEPT_TAC) >>
+  `o1_ptr_safe_upto_of fn_concretize_ptr_ok D lo
+      (SUC (LENGTH vs0.vs_gas_readings)) Xs vs0` by
+    simp[o1_ptr_safe_upto_of_def] >>
+  `EVERY wf_function Xs.ctx_functions` by
+    fs[o2PassContractTheory.o1_ctx_shape_at_def,
+       o2PassContractTheory.o1_fn_shape_at_def, listTheory.EVERY_MEM] >>
+  `EVERY wf_ssa Xs.ctx_functions /\ EVERY all_reachable Xs.ctx_functions` by
+    (qpat_assum `EVERY (o2_fn_row_djmp_inv 36) _` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     simp[o2FnRowCheckTheory.o2_fn_row_djmp_inv_def,
+          o2FnRowCheckTheory.o2_fn_row_def, listTheory.EVERY_MEM] >>
+     metis_tac[]) >>
+  `EVERY ssa_form Xs.ctx_functions` by
+    fs[venomWfTheory.wf_ssa_def, listTheory.EVERY_MEM] >>
+  `EVERY fn_defs_reach_uses Xs.ctx_functions` by
+    (qpat_assum `EVERY wf_ssa _` mp_tac >>
+     qpat_assum `EVERY wf_function _` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     simp[listTheory.EVERY_MEM] >>
+     metis_tac[venomWfPropsTheory.wf_ssa_defs_reach_uses]) >>
+  `mem_inv raw_mem_ok Xs vs0` by
+    (qpat_assum `mem_inv _ Xs vs0` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     simp[unitMemInvTheory.mem_inv_raw_reachable] >> metis_tac[]) >>
+  `alloca_frontier_upto (SUC (LENGTH vs0.vs_gas_readings)) Xs vs0` by
+    (qpat_assum `EVERY wf_function _` mp_tac >>
+     qpat_assum `mem_inv raw_mem_ok _ _` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     metis_tac[o1SafeUptoTheory.mem_inv_raw_alloca_frontier_upto]) >>
+  `eom <= w2n vs0.vs_initial_fmp` by
+    fs[o1PassContractTheory.fmp_variant_room_def] >>
+  first_x_assum (mp_tac o SPECL (pair_args t2_body)) >>
+  (impl_tac >- fs[fnScheduleContextShapeTheory.o1_ctx_shape_at_components]) >>
+  strip_tac >>
+  drule concretizePtrDallocaGhostInterfaceTheory.ptr_dalloca_ghost_sample_active_fields >>
+  strip_tac >> rpt conj_tac >> rpt strip_tac >> metis_tac[]
 QED
