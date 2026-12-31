@@ -1,7 +1,7 @@
 Theory o2M2vReadonlyReachScratch
 Ancestors
   readonlyMemoryArgsDefs readonlyMemoryArgsSound functionInlinerContract fcgDefs fcgDfs
-  ctxLookupAgreeHelpers venomInst venomInstProps finite_map list rich_list pred_set
+  ctxLookupAgreeHelpers venomInst venomInstProps finite_map list rich_list pred_set pair While
 
 Theorem rma_reachable_distinct[local]:
   ALL_DISTINCT (MAP (\f. f.fn_name) C.ctx_functions) ==>
@@ -177,11 +177,52 @@ Proof
   simp[rma_analyze_reachable]
 QED
 
+Theorem rma_readonly_name_in_context:
+  rma_is_readonly (readonly_mem_analyze C) nm k ==>
+  ?f. MEM f C.ctx_functions /\ f.fn_name = nm
+Proof
+  CCONTR_TAC >> fs[] >>
+  `!xs infos tab. EVERY (\f. f.fn_name <> nm) xs /\ FLOOKUP tab nm = NONE ==>
+    FLOOKUP (FOLDL (\fm fn.
+      case FLOOKUP infos fn.fn_name of
+        SOME info => fm |+ (fn.fn_name, GENLIST (\i. T) (LENGTH info.fpi_invoke_params))
+      | NONE => fm) tab xs) nm = NONE` by
+    (Induct >> simp[] >> rpt strip_tac >>
+     first_x_assum irule >> Cases_on `FLOOKUP infos h.fn_name` >> simp[FLOOKUP_UPDATE]) >>
+  `!infos defs tab. FLOOKUP tab nm = NONE ==>
+    FLOOKUP (SND (rma_fixpoint_step C.ctx_functions infos defs tab)) nm = NONE` by
+    (simp[rma_fixpoint_step_def, LET_THM] >>
+     qabbrev_tac `functions = C.ctx_functions` >>
+     rpt gen_tac >> strip_tac >>
+     qmatch_goalsub_abbrev_tac `FOLDL visit (F,tab) functions` >>
+     `!xs a. EVERY (\f. f.fn_name <> nm) xs /\ FLOOKUP (SND a) nm = NONE ==>
+       FLOOKUP (SND (FOLDL visit a xs)) nm = NONE` suffices_by
+       (disch_then irule >> fs[Abbr `functions`, EVERY_MEM] >> metis_tac[]) >>
+     Induct >> simp[] >> rpt strip_tac >> first_x_assum irule >>
+     PairCases_on `a` >> fs[Abbr `visit`, LET_THM] >>
+     Cases_on `FLOOKUP infos h.fn_name` >> Cases_on `FLOOKUP defs h.fn_name` >>
+     simp[FLOOKUP_UPDATE, COND_RAND, COND_RATOR]) >>
+  qpat_x_assum `rma_is_readonly _ _ _` mp_tac >>
+  simp[readonly_mem_analyze_def, rma_analyze_def, LET_THM, rma_is_readonly_iff] >>
+  qmatch_goalsub_abbrev_tac `OWHILE guard advance start` >>
+  Cases_on `OWHILE guard advance start` >> simp[FLOOKUP_EMPTY] >>
+  rename1 `OWHILE guard advance start = SOME result` >>
+  mp_tac (OWHILE_INV_IND
+    |> INST_TYPE [alpha |-> ``:(bool # (string, bool list) fmap)``]
+    |> Q.INST [`P` |-> `\a. FLOOKUP (SND a) nm = NONE`]
+    |> Q.SPECL [`guard`, `advance`, `start`]) >>
+  impl_tac
+  >- (simp[Abbr `start`, Abbr `advance`, FORALL_PROD, rma_init_state_def] >>
+      fs[EVERY_MEM] >> metis_tac[FLOOKUP_EMPTY]) >>
+  disch_then (qspec_then `result` mp_tac) >>
+  PairCases_on `result` >> simp[]
+QED
+
 Theorem rma_readonly_mark_in_context:
   !C nm k.
     ALL_DISTINCT (MAP (\f. f.fn_name) C.ctx_functions) /\
     rma_is_readonly (readonly_mem_analyze C) nm k ==>
     ?f. MEM f C.ctx_functions /\ f.fn_name = nm
 Proof
-  cheat
+  metis_tac[rma_readonly_name_in_context]
 QED
