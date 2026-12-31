@@ -92,7 +92,7 @@ Proof
         (irule ALOOKUP_ALL_DISTINCT_MEM >> fs[contract_namespaces_ok_def]) >>
       gvs[toplevel_vtype_keys_toplevel_def, ALL_DISTINCT_APPEND] >>
       metis_tac[module_toplevel_vtype_key_MEM_Variable_any]) >>
-  conj_tac >- metis_tac[no_ctor_evaluated_default_admissible] >>
+  conj_tac >- metis_tac[default_immutable_admissible, evaluate_type_well_formed_type_value] >>
   qabbrev_tac `ce = (ARB:compile_env) with ce_struct_fields := make_struct_fields_map_mods mods` >>
   `type_memory_bytes ce ty = type_memory_size cell0` by
     (mp_tac (Q.INST [`dep` |-> `F`, `env` |-> `type_env_all_modules mods`,

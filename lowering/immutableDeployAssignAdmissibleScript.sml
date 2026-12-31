@@ -33,13 +33,6 @@ Proof
   metis_tac[typed_immutable_admissible_mutual]
 QED
 
-Theorem default_immutable_admissible:
-  well_formed_type_value tv ==>
-  immutable_value_admissible tv (default_value tv)
-Proof
-  metis_tac[typed_immutable_admissible, default_value_well_typed]
-QED
-
 Theorem evaluated_immutable_admissible:
   evaluate_type tenv ty = SOME tv /\ value_has_type tv v ==>
   immutable_value_admissible tv v

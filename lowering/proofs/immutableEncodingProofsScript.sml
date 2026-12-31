@@ -599,3 +599,28 @@ Proof
   simp[default_value_def, default_value_tuple_MAP, default_value_struct_MAP,
        immutable_value_admissible_def, default_inf_leaves_ok_def]
 QED
+
+Theorem default_immutable_admissible_mutual[local]:
+  (!tv. well_formed_type_value tv /\ default_inf_leaves_ok (K F) tv ==>
+        immutable_value_admissible tv (default_value tv)) /\
+  (!tvs. EVERY well_formed_type_value tvs /\ defaults_inf_leaves_ok (K F) tvs ==>
+         immutable_tuple_admissible tvs (MAP default_value tvs)) /\
+  (!fts. EVERY (well_formed_type_value o SND) fts /\
+         default_fields_inf_leaves_ok (K F) fts ==>
+         immutable_fields_admissible fts
+           (MAP (\(id,t). (id, default_value t)) fts))
+Proof
+  ho_match_mp_tac type_memory_size_ind >>
+  rw[vyperTypingTheory.well_formed_type_value_def,
+     default_value_def, default_value_tuple_MAP, default_value_struct_MAP,
+     immutable_value_admissible_def, default_inf_leaves_ok_def,
+     no_ctor_zero_address_bytes] >>
+  gvs[ETA_THM]
+QED
+
+Theorem default_immutable_admissible:
+  well_formed_type_value tv /\ default_inf_leaves_ok (K F) tv ==>
+  immutable_value_admissible tv (default_value tv)
+Proof
+  metis_tac[default_immutable_admissible_mutual]
+QED

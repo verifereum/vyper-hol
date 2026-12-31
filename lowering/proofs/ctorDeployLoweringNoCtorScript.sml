@@ -11,7 +11,7 @@ Ancestors
   compileVyper vyperInterpreter e2eDeployDefs moduleLowering
   immutableDeployExecution ctorDeployDefs immSectionDead e2eEntry venomState vyperCompiler
   immutableEncoding immutableEncodingProofs immutableSectionRel immutableValue
-  valueEncoding valueEncodingDefs vyperValue vyperTypeInitialState vyperTypeContractStaticMaps
+  valueEncoding valueEncodingDefs vyperValue vyperTypeValues vyperTypeInitialState vyperTypeContractStaticMaps
   vyperTypeConstantCells abiCallerBuiltinInput entryStateRel
   venomPipelineData venomPipelineDriver venomPipelineRunner venomFnScheduleRunner
   unitLabelMap unitLabelMapEmpty fcgPruning vyperStorageTrace
@@ -2242,35 +2242,6 @@ Proof
 QED
 
 
-Theorem no_ctor_address_default_admissible:
-  immutable_value_admissible (BaseTV AddressT)
-     (default_value (BaseTV AddressT))
-Proof
-  simp[default_value_def, immutable_value_admissible_def,
-       no_ctor_zero_address_bytes]
-QED
-
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0040
-Proof
-  ho_match_mp_tac type_memory_size_ind >>
-  rw[vyperTypingTheory.well_formed_type_value_def,
-     default_value_def, default_value_tuple_MAP, default_value_struct_MAP,
-     immutable_value_admissible_def, no_ctor_zero_address_bytes] >>
-  gvs[ETA_THM]
-QED
-*)
-Theorem no_ctor_default_admissible:
-  (!tv. well_formed_type_value tv ==>
-        immutable_value_admissible tv (default_value tv)) /\
-  (!tvs. EVERY well_formed_type_value tvs ==>
-         immutable_tuple_admissible tvs (MAP default_value tvs)) /\
-  (!fts. EVERY (well_formed_type_value o SND) fts ==>
-         immutable_fields_admissible fts
-           (MAP (\(id,t). (id, default_value t)) fts))
-Proof
-  cheat
-QED
-
 Theorem no_ctor_compile_struct_fields[local]:
   (build_compile_env tops vis mut name args ret (code_stmts:stmt list) trans).ce_struct_fields =
     make_struct_fields_map tops
@@ -2298,14 +2269,6 @@ Proof
   simp[abiDecoderCoherenceTheory.abi_decoder_header_def,
        GSYM type_mem_bytes_type_memory_bytes] >>
   simp[no_ctor_compile_struct_fields]
-QED
-
-Theorem no_ctor_evaluated_default_admissible:
-  evaluate_type env ty = SOME tv ==>
-  immutable_value_admissible tv (default_value tv)
-Proof
-  strip_tac >> irule (cj 1 no_ctor_default_admissible) >>
-  metis_tac[vyperTypeValuesTheory.evaluate_type_well_formed_type_value]
 QED
 
 Theorem no_ctor_constants_preserve_lookup:
@@ -2345,6 +2308,10 @@ Proof
   irule no_ctor_zero_section >> rpt gen_tac >> strip_tac >>
   `MEM (VariableDecl vis Immutable name ty slot) tops` by simp[] >>
   drule_all no_ctor_checked_initial_lookup >> strip_tac >>
+  drule_all no_ctor_checked_decl >> strip_tac >>
+  `assignable_type (type_env_all_modules [(NONE,tops)]) ty` by
+    simp[no_ctor_singleton_type_env] >>
+  drule_all_then strip_assume_tac assignable_type_evaluate_no_inf >>
   `v = default_value tv` by
     metis_tac[no_ctor_initial_defaults] >>
   gvs[] >>
@@ -2354,7 +2321,7 @@ Proof
       goal_assum (drule_at Any) >> simp[] >>
       goal_assum (drule_at Any) >> simp[] >> metis_tac[]) >>
   conj_tac
-  >- metis_tac[no_ctor_evaluated_default_admissible] >>
+  >- metis_tac[default_immutable_admissible, evaluate_type_well_formed_type_value] >>
   pure_rewrite_tac[GSYM listTheory.APPEND_ASSOC, listTheory.APPEND] >>
   drule no_ctor_checked_type_size >>
   disch_then irule >>
