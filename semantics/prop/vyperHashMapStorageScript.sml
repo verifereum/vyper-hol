@@ -112,20 +112,13 @@ QED
 
 (* ===== Write Success ===== *)
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round sign-off text elaboration
-Proof
-  rw[hashmap_write_def]
-  \\ `IS_SOME (encode_value tv v)` by
-    metis_tac[CONJUNCT1 value_has_type_equiv]
-  \\ Cases_on `encode_value tv v` \\ gvs[]
-QED
-*)
 Theorem hashmap_write_some:
   ∀storage base kt tv kv v.
     IS_SOME (encode_value tv v) ⇒
     ∃storage'. hashmap_write storage base kt tv kv v = SOME storage'
 Proof
-  cheat
+  rw[hashmap_write_def]
+  \\ Cases_on `encode_value tv v` \\ gvs[]
 QED
 
 (* ===== Read After Write: Same Key ===== *)
