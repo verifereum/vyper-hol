@@ -100,7 +100,7 @@ Proof
   `!j u. RTC (pure_dda_step xs) j u ==> ^ready j ==>
       RTC (pure_dda_step (FILTER P xs)) (^pos j) (^pos u) /\ ^ready u` by
     (mp_tac (Q.INST [`ys` |-> `FILTER P xs`,`pos` |-> `^pos`,`ready` |-> `^ready`,`xs` |-> `xs`]
-       map_pure_dda_path) >> simp[] >> metis_tac[]) >>
+       map_pure_dda_path) >> simp[NoAsms] >> metis_tac[]) >>
   ho_match_mp_tac anchored_before_ind >> conj_tac >>
   rpt gen_tac >> disch_then (map_every ASSUME_TAC o CONJUNCTS) >>
   disch_then (map_every ASSUME_TAC o CONJUNCTS) >>

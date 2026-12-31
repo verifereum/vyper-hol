@@ -5987,7 +5987,7 @@ Proof
   ntac 7 (conj_tac >- simp[]) >>
   conj_tac >- simp[] >>
   conj_tac >- suspend "tail_caps" >>
-  conj_tac >- fs[] >>
+  conj_tac >- first_assum (ACCEPT_TAC o SIMP_RULE (srw_ss()) []) >>
   conj_tac >- (qpat_x_assum `LENGTH supports = _` mp_tac >>
                POP_ASSUM_LIST (K ALL_TAC) >> simp[LENGTH_TL]) >>
   conj_tac >- (qpat_x_assum `LENGTH savedkeys = _` mp_tac >>
@@ -6362,7 +6362,8 @@ Proof
     (BETA_TAC >> strip_tac >>
      drule_all decodeStopReachTheory.decode_abort_prefix_step >> strip_tac >>
      qpat_x_assum `!fuel ctx t'. step_inst _ _ _ _ = OK _ ==> _` drule_all >>
-     strip_tac >> gvs[]) >>
+     strip_tac >>
+     qpat_x_assum `LENGTH t.vs_requests < LENGTH t'.vs_requests` mp_tac >> simp[]) >>
   drule_all ld_recursive_combined_saved_forget >>
   disch_then (mp_tac o MATCH_MP ld_recursive_saved_forget) >>
   qpat_x_assum `(^ld_recursive_combined_candidate) _ _ _ _ _ _ _` kall_tac >>
