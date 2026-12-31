@@ -267,27 +267,6 @@ Proof
   gvs[SUBSET_DEF] >> metis_tac[]
 QED
 
-(* The forwarding pair: a position marked readonly stays marked. *)
-Theorem m2v_forwarding_stage_readonly:
-  !rp u sp u' sp'.
-    walk_input_invariant u sp /\
-    o1_ctx_shape_at ShapeO2 u.cu_context /\
-    EVERY (o1_fn_row 0) u.cu_context.ctx_functions /\
-    EVERY param_layout_ok u.cu_context.ctx_functions /\
-    run_pipeline_stage rp
-      (PS_MapFunctions [CFP_Simple VP_InternalReturnCopyForwarding;
-                        CFP_Simple VP_ReadonlyInvokeArgCopyForwarding])
-      u sp = SOME (u',sp') /\
-    EVERY (\inst. inst.inst_opcode <> PHI)
-      (FLAT (MAP fn_insts u.cu_context.ctx_functions)) /\
-    EVERY (m2v_no_ret_buf_copy u.cu_context) u.cu_context.ctx_functions /\
-    EVERY (m2v_return_size_line 0) u.cu_context.ctx_functions ==>
-    !nm k. rma_is_readonly (readonly_mem_analyze u.cu_context) nm k ==>
-           rma_is_readonly (readonly_mem_analyze u'.cu_context) nm k
-Proof
-  cheat
-QED
-
 Theorem rma_canonical_lookup[local]:
   ALL_DISTINCT (MAP (\f. f.fn_name) functions) /\ MEM f functions ==>
   FLOOKUP (FOLDL (\fm f. fm |+ (f.fn_name, make f)) FEMPTY functions)
@@ -1557,4 +1536,41 @@ Proof
      forwarding_readonly_step_context)) >>
   impl_tac >- gvs[] >>
   strip_tac >> fs[] >> metis_tac[]
+QED
+
+(* The forwarding pair: a position marked readonly stays marked. *)
+Theorem m2v_forwarding_stage_readonly:
+  !rp u sp u' sp'.
+    walk_input_invariant u sp /\
+    o1_ctx_shape_at ShapeO2 u.cu_context /\
+    EVERY (o1_fn_row 0) u.cu_context.ctx_functions /\
+    EVERY param_layout_ok u.cu_context.ctx_functions /\
+    run_pipeline_stage rp
+      (PS_MapFunctions [CFP_Simple VP_InternalReturnCopyForwarding;
+                        CFP_Simple VP_ReadonlyInvokeArgCopyForwarding])
+      u sp = SOME (u',sp') /\
+    EVERY (\inst. inst.inst_opcode <> PHI)
+      (FLAT (MAP fn_insts u.cu_context.ctx_functions)) /\
+    EVERY (m2v_no_ret_buf_copy u.cu_context) u.cu_context.ctx_functions /\
+    EVERY (m2v_return_size_line 0) u.cu_context.ctx_functions ==>
+    !nm k. rma_is_readonly (readonly_mem_analyze u.cu_context) nm k ==>
+           rma_is_readonly (readonly_mem_analyze u'.cu_context) nm k
+Proof
+  rpt gen_tac >> strip_tac >>
+  `ALL_DISTINCT (MAP (\g. g.fn_name) u.cu_context.ctx_functions)` by
+    fs[o1_ctx_shape_at_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def] >>
+  `EVERY (\g. fn_hidden_fmp_param g = NONE) u.cu_context.ctx_functions` by
+    (fs[EVERY_MEM] >> metis_tac[row0_no_hidden_fmp]) >>
+  mp_tac (BETA_RULE (Q.INST [`holds` |-> `\(v : compilation_unit) (b : ir_supply).
+      ^forwarding_readonly_ready v.cu_context /\
+      ^forwarding_readonly_kept u.cu_context v.cu_context`,
+    `passes` |-> `[CFP_Simple VP_InternalReturnCopyForwarding;
+                   CFP_Simple VP_ReadonlyInvokeArgCopyForwarding]`,
+    `unit` |-> `u`, `s` |-> `sp`, `out` |-> `u'`, `s'` |-> `sp'`]
+    run_pipeline_stage_mapped_invariant)) >>
+  impl_tac
+  >- (simp[] >> rpt gen_tac >> strip_tac >>
+      drule_all_then strip_assume_tac m2v_forwarding_readonly_visit >>
+      simp[] >> metis_tac[]) >>
+  simp[]
 QED
