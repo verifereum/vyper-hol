@@ -606,6 +606,7 @@ Definition cp_stage_def:
     MEM g (ctx_fn_names C) /\
     ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc) view
       (all_at C form 36) (all_at C form 37) /\
+    concretize_view_mems_kept view (all_at C form 37) /\
     o1_ctx_shape_at ShapeO2 (all_at C form 36) /\
     o1_ctx_shape_at ShapeO2 (all_at C form 37) /\
     EVERY (o2_fn_row_djmp_inv 36) (all_at C form 36).ctx_functions /\
