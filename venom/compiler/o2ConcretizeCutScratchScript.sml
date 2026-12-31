@@ -248,13 +248,61 @@ val clause = ``
 Theorem fn_ptr_ok_concretize_clause:
   fn_ptr_ok P fn ==> ^clause P fn
 Proof
-  cheat
+  strip_tac >>
+  `fn_static_o2_ptr_ok P fn` by
+    metis_tac[fn_ptr_ok_static, fn_static_ptr_ok_o2] >>
+  fs[fn_ptr_ok_def] >>
+  `!inst u w. MEM inst (fn_insts fn) /\
+      MEM inst.inst_opcode [LT; GT; EQ] /\
+      inst.inst_operands = [Var u; Var w] ==>
+      (u IN fn_pv P fn <=> w IN fn_pv P fn)` by
+    (rpt gen_tac >> strip_tac >>
+     `ptr_use_ok P (fn_pv P fn) inst` by
+       (qpat_assum `!i. MEM i (fn_insts fn) ==> _`
+          (drule_then strip_assume_tac) >>
+        gvs[]) >>
+     `~is_pointer_preserving_op inst.inst_opcode` by
+       (fs[MEM, is_pointer_preserving_op_def]) >>
+     qpat_x_assum `ptr_use_ok P (fn_pv P fn) inst` mp_tac >>
+     fs[MEM] >>
+     simp[ptr_use_ok_def, memLocDefsTheory.mem_read_ops_def,
+          memLocDefsTheory.mem_write_ops_def] >>
+     metis_tac[]) >>
+  fs[MEM] >> conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Theorem o2_ptr_ok_concretize_clause:
   o2_ptr_ok P fn ==> ^clause P fn
 Proof
-  cheat
+  strip_tac >> fs[o2_ptr_ok_def] >>
+  `!inst. ptr_use_o2_ok P (fn_pv P fn) inst ==>
+          ptr_use_static_o2_ok P (fn_pv P fn) inst` by
+    (simp[ptr_use_o2_ok_def, ptr_use_static_o2_ok_def] >>
+     metis_tac[]) >>
+  `fn_static_o2_ptr_ok P fn` by
+    (simp[fn_static_o2_ptr_ok_def] >>
+     rpt gen_tac >> strip_tac >>
+     qpat_assum `!i. MEM i (fn_insts fn) ==> _`
+       (drule_then strip_assume_tac) >>
+     gvs[] >> metis_tac[]) >>
+  `!inst u w. MEM inst (fn_insts fn) /\
+      MEM inst.inst_opcode [LT; GT; EQ] /\
+      inst.inst_operands = [Var u; Var w] ==>
+      (u IN fn_pv P fn <=> w IN fn_pv P fn)` by
+    (rpt gen_tac >> strip_tac >>
+     `ptr_use_o2_ok P (fn_pv P fn) inst` by
+       (qpat_assum `!i. MEM i (fn_insts fn) ==> _`
+          (drule_then strip_assume_tac) >>
+        gvs[]) >>
+     `~is_pointer_preserving_op inst.inst_opcode` by
+       (fs[MEM, is_pointer_preserving_op_def]) >>
+     qpat_x_assum `ptr_use_o2_ok P (fn_pv P fn) inst` mp_tac >>
+     fs[MEM] >>
+     simp[ptr_use_o2_ok_def, ptr_addr_only_def,
+          memLocDefsTheory.mem_read_ops_def,
+          memLocDefsTheory.mem_write_ops_def] >>
+     metis_tac[]) >>
+  fs[MEM] >> conj_tac >> first_assum ACCEPT_TAC
 QED
 
 (* ===== The input row up to the cut ===== *)
