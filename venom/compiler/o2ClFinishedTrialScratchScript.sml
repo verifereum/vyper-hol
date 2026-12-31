@@ -647,7 +647,15 @@ Theorem cp_entry_sample_last_edge[local]:
     a.po_prov = FEMPTY /\
     LENGTH a.po_stack = SUC (LENGTH b.po_stack)
 Proof
-  cheat
+  simp[Once ptr_chrono_step_cases] >>
+  rpt strip_tac >> gvs[ptr_observe_def] >>
+  rename1 `step_inst fuel X term u = OK post` >>
+  `term.inst_opcode <> INVOKE` by
+    metis_tac[venomExecProofsTheory.is_terminator_not_invoke] >>
+  `step_inst_base term u = OK post` by fs[step_inst_non_invoke] >>
+  `post.vs_prev_bb = SOME u.vs_current_bb` by
+    metis_tac[venomExecProofsTheory.step_inst_base_term_prev_bb] >>
+  drule frameCfgBoundaryTheory.enters_block_control_labels >> simp[]
 QED
 
 (* A point with index 0 and no previous block is the root, or was entered by a
@@ -661,7 +669,33 @@ Theorem cp_entry_sample_root_or_call:
      ?h' b. h = h' ++ [a] /\ ptr_chrono_history vs X h' b /\
             LENGTH a.po_stack = SUC (LENGTH b.po_stack))
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  drule ptr_chrono_history_end >> strip_tac >>
+  Cases_on `h` using SNOC_CASES >- fs[] >>
+  gvs[SNOC_APPEND] >>
+  rename1 `ptr_chrono_history vs X (pre ++ [a]) a` >>
+  Cases_on `pre = []`
+  >- (fs[] >>
+      drule concretizePtrPairedRootTheory.ptr_chrono_root_inversion >>
+      strip_tac >>
+      qpat_x_assum `a = ptr_observe _ _ _ _ _ _ _`
+        (mp_tac o Q.AP_TERM `\obs. obs.po_prov`) >>
+      simp[ptr_observe_def]) >>
+  qabbrev_tac `k = PRE (LENGTH pre)` >>
+  `0 < LENGTH pre` by (Cases_on `pre` >> fs[]) >>
+  `k < LENGTH pre /\ SUC k = LENGTH pre` by
+    (simp[Abbr `k`] >> decide_tac) >>
+  `ptr_chrono_history vs X pre (EL k pre)` by
+    (drule concretizePtrStructuralTraceTheory.ptr_chrono_history_prefix >>
+     disch_then (qspec_then `k` mp_tac) >>
+     simp[TAKE_APPEND1, EL_APPEND_EQN]) >>
+  `ptr_chrono_step X (EL k pre) a` by
+    (qpat_assum `ptr_chrono_history vs X (pre ++ [a]) a`
+       (mp_tac o MATCH_MP concretizePtrLifetimeTheory.ptr_chrono_history_adjacent) >>
+     disch_then (qspec_then `k` mp_tac) >>
+     simp[EL_APPEND_EQN]) >>
+  drule_all cp_entry_sample_last_edge >> strip_tac >>
+  simp[] >> qexists_tac `EL k pre` >> simp[]
 QED
 
 (* At the end of a pairing a parameter has no target record and source tag at
