@@ -12,6 +12,23 @@ Proof
   cheat
 QED
 
+Theorem icf_invoke_layout_name_mem:
+  !functions i nm hp.
+    icf_invoke_layout functions i = SOME (nm, hp) ==>
+    MEM nm (MAP (\f. f.fn_name) functions)
+Proof
+  cheat
+QED
+
+Theorem icf_fn_meta_of_reachable_lookup:
+  !C g.
+    ALL_DISTINCT (MAP (\f. f.fn_name) C.ctx_functions) /\
+    MEM g (reachable_ctx C).ctx_functions ==>
+    FLOOKUP (icf_fn_meta_of (reachable_ctx C)) g.fn_name = FLOOKUP (icf_fn_meta_of C) g.fn_name
+Proof
+  cheat
+QED
+
 Theorem rma_reachable_table_supported:
   !C. ALL_DISTINCT (MAP (\f. f.fn_name) C.ctx_functions) ==>
     !nm s k.
