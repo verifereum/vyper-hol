@@ -7,7 +7,7 @@ Ancestors
   exprSimProps loweringPosts exprSimStorageCopy
   context typedCopyDomain compileEnv loweringStateRelDefs emitHelper emitHelperProps structFieldsProps valueEncoding valueEncodingDefs valueEncodingProps
   valueEncodingProofs valueCopy fragExec exprLoweringProps
-  vyperTypeSystem vyperTypeArgFits vyperValue vyperTyping
+  vyperTypeSystem vyperTypeArgFits vyperValue vyperTyping exprSimBufferEmpty valueInfMemory
   venomExecSemantics venomState venomInst words list pair finite_map arithmetic vfmConstants
 
 Theorem typed_copy_struct_size_list[local]:
@@ -3218,20 +3218,32 @@ Proof
      qexists_tac `tenv` >> simp[] >> metis_tac[]) >>
   `default_value tv = default_value tv'` by
     metis_tac[typed_copy_default_widening] >>
+  rewrite_tac[typed_copy_entry_def] >> rpt gen_tac >> strip_tac >>
+  `evaluate_type tenv (ArrayT se (Fixed cap)) = SOME (ArrayTV tv (Fixed cap))` by
+    simp[evaluate_type_def] >>
+  `value_has_type (ArrayTV tv (Fixed cap)) (ArrayV (SArrayV l))` by
+    simp[value_has_type_def] >>
+  drule_all evaluated_typed_memory_no_inf >> simp[inf_leaves_ok_def] >> strip_tac >>
+  `default_inf_leaves_ok (K F) tv'` by
+    (qpat_assum `type_widens_to tenv se de`
+       (strip_assume_tac o REWRITE_RULE [type_widens_to_def])
+     >- gvs[] >>
+     irule (cj 1 arg_type_fits_default_inf_leaves) >>
+     goal_assum (drule_at (Pat `arg_type_fits se de`)) >>
+     qexistsl_tac [`tenv`, `tv`] >> simp[]) >>
   `!i. i < cap ==> typed_copy_entry cenv ctx de se tv' tv
       (case ALOOKUP l i of NONE => default_value tv | SOME v => v)` by
-    (rpt strip_tac >> first_x_assum irule >>
+    (rpt strip_tac >> qpat_assum `!cd cs cdt cst cv. _` irule >>
      simp[Once type_rank_def] >>
      `val_wf tv (case ALOOKUP l i of NONE => default_value tv | SOME v => v)` by
-       (irule typed_copy_sparse_lookup_wf >> qexists_tac `cap` >> fs[val_wf_def]) >>
+       (irule sparse_lookup_wf_with_default >> simp[] >> qexists_tac `cap` >> fs[val_wf_def]) >>
      `val_wf tv' (case ALOOKUP l i of NONE => default_value tv | SOME v => v)` by
-       (asm_rewrite_tac[] >> irule typed_copy_sparse_lookup_wf >>
+       (asm_rewrite_tac[] >> irule sparse_lookup_wf_with_default >> simp[] >>
         qexists_tac `cap` >> fs[val_wf_def]) >>
      Cases_on `ALOOKUP l i` >> gvs[]
      >- metis_tac[vyperTypingTheory.default_value_well_typed,
                  cj 1 vyperTypingTheory.evaluate_type_well_formed] >>
      metis_tac[valueEncodingProofsTheory.sparse_has_type_lookup]) >>
-  simp[typed_copy_entry_def] >> rpt strip_tac >>
   qpat_x_assum `compile_store_memory_typed _ _ _ _ _ _ = _` mp_tac >>
   simp[Once compile_store_memory_typed_def, is_word_type_def,
        is_bytestring_type_def] >> strip_tac >>

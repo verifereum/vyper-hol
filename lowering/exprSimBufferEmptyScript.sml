@@ -17,7 +17,7 @@
  *)
 Theory exprSimBufferEmpty
 Ancestors
-  valueEncodingProofs valueEncodingProps valueEncoding valueEncodingDefs vyperValue builtinSimple
+  valueEncodingProofs valueEncodingProps valueEncoding valueEncodingDefs vyperValue vyperTyping vyperTypeSystem vyperTypeValues builtinSimple
   list rich_list
 Libs
   wordsLib
@@ -36,11 +36,24 @@ Proof
   simp[default_value_def, val_in_memory_def, mem_bytes_at_def]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0018
+Theorem default_memory_zero_words:
+  (!tv off mem.
+    default_inf_leaves_ok (K F) tv /\
+    (!i. i + 32 <= type_memory_size tv ==> mem_word_at (off + i) mem = 0w) ==>
+    val_in_memory tv (default_value tv) off mem) /\
+  (!tvs off mem.
+    defaults_inf_leaves_ok (K F) tvs /\
+    (!i. i + 32 <= type_memory_size_list tvs ==> mem_word_at (off + i) mem = 0w) ==>
+    tuple_in_memory (MAP default_value tvs) tvs off mem) /\
+  (!fields off mem.
+    default_fields_inf_leaves_ok (K F) fields /\
+    (!i. i + 32 <= type_memory_size_fields fields ==> mem_word_at (off + i) mem = 0w) ==>
+    fields_in_memory (MAP (\(id,t). (id, default_value t)) fields) fields off mem)
 Proof
   ho_match_mp_tac type_memory_size_ind >>
   simp[default_value_def, default_value_tuple_MAP, default_value_struct_MAP,
        type_memory_size_def, val_in_memory_def, mem_bytes_at_def,
+       default_inf_leaves_ok_def,
        val_to_w256_def, typed_val_to_w256_def, integer_wordTheory.i2w_def,
        word_of_bytes_be_pad_right, byteTheory.word_of_bytes_be_def,
        word_of_bytes_replicate_zero] >>
@@ -55,7 +68,7 @@ Proof
   >- (rpt strip_tac >> first_x_assum (qspec_then `0` mp_tac) >>
       simp[] >> EVAL_TAC)
   >- (rpt strip_tac >> first_x_assum (qspec_then `0` mp_tac) >> simp[])
-  >- (rpt strip_tac >> first_x_assum irule >> rpt strip_tac >>
+  >- (rpt strip_tac >> first_x_assum irule >> simp[] >> rpt strip_tac >>
       `i * type_memory_size tv + type_memory_size tv <= n * type_memory_size tv` by
         (`SUC i * type_memory_size tv <= n * type_memory_size tv` by
            (irule arithmeticTheory.LESS_MONO_MULT >> simp[]) >>
@@ -66,25 +79,11 @@ Proof
       `i * type_memory_size tv + i' + off = i' + (off + i * type_memory_size tv)`
         by decide_tac >> asm_rewrite_tac[])
   >- (rpt strip_tac >> first_x_assum (qspec_then `0` mp_tac) >> simp[])
-  >> rpt strip_tac >> first_x_assum irule >> rpt strip_tac >>
+  >> rpt strip_tac >> first_x_assum irule >> simp[] >> rpt strip_tac >>
   first_x_assum (qspec_then `type_memory_size tv + i` mp_tac) >>
   (impl_tac >- decide_tac) >>
   `type_memory_size tv + i + off = i + (off + type_memory_size tv)`
     by decide_tac >> asm_rewrite_tac[]
-QED
-*)
-Theorem default_memory_zero_words:
-  (!tv off mem.
-    (!i. i + 32 <= type_memory_size tv ==> mem_word_at (off + i) mem = 0w) ==>
-    val_in_memory tv (default_value tv) off mem) /\
-  (!tvs off mem.
-    (!i. i + 32 <= type_memory_size_list tvs ==> mem_word_at (off + i) mem = 0w) ==>
-    tuple_in_memory (MAP default_value tvs) tvs off mem) /\
-  (!fields off mem.
-    (!i. i + 32 <= type_memory_size_fields fields ==> mem_word_at (off + i) mem = 0w) ==>
-    fields_in_memory (MAP (\(id,t). (id, default_value t)) fields) fields off mem)
-Proof
-  cheat
 QED
 
 Theorem mem_word_at_zero_range:
@@ -102,13 +101,45 @@ QED
 
 Theorem default_memory_zero_bytes:
   !tv off mem.
+    default_inf_leaves_ok (K F) tv /\
     mem_bytes_at off (type_memory_size tv) mem =
       REPLICATE (type_memory_size tv) 0w ==>
     val_in_memory tv (default_value tv) off mem
 Proof
-  rpt strip_tac >> irule (cj 1 default_memory_zero_words) >>
-  rpt strip_tac >> irule mem_word_at_zero_range >>
-  goal_assum (drule_at Any) >> simp[]
+  rpt strip_tac >> irule (cj 1 default_memory_zero_words) >> simp[] >>
+  rpt strip_tac >> metis_tac[mem_word_at_zero_range, arithmeticTheory.ADD_COMM]
+QED
+
+Theorem arg_type_fits_default_inf_leaves:
+  (!t u tv uv P.
+     arg_type_fits t u /\ evaluate_type tenv t = SOME tv /\
+     evaluate_type tenv u = SOME uv /\ default_inf_leaves_ok P tv ==>
+     default_inf_leaves_ok P uv) /\
+  (!ts us tvs uvs P.
+     arg_types_fit ts us /\
+     LIST_REL (\ty tv. evaluate_type tenv ty = SOME tv) ts tvs /\
+     LIST_REL (\ty tv. evaluate_type tenv ty = SOME tv) us uvs /\
+     defaults_inf_leaves_ok P tvs ==>
+     defaults_inf_leaves_ok P uvs)
+Proof
+  ho_match_mp_tac arg_type_fits_ind >> rw[arg_type_fits_def] >>
+  imp_res_tac evaluate_type_ArrayT_cases >>
+  imp_res_tac evaluate_type_TupleT_cases >>
+  gvs[evaluate_type_def, default_inf_leaves_ok_def] >>
+  metis_tac[]
+QED
+
+Theorem sparse_lookup_wf_with_default:
+  !kvs tv n i.
+    kvs_val_wf kvs tv n /\ default_inf_leaves_ok (K F) tv ==>
+    val_wf tv (case ALOOKUP kvs i of NONE => default_value tv | SOME v => v)
+Proof
+  `!tv. default_inf_leaves_ok (K F) tv ==> val_wf tv (default_value tv)` by
+    (rpt strip_tac >> irule val_in_memory_default_val_wf >>
+     qexistsl_tac [`[]:word8 list`, `0`] >>
+     irule default_memory_zero_bytes >> simp[mem_bytes_at_def]) >>
+  Induct >> simp[val_wf_def] >> Cases >> simp[val_wf_def, alistTheory.ALOOKUP_def] >>
+  rpt strip_tac >> Cases_on `q = i` >> gvs[] >> metis_tac[]
 QED
 
 Theorem mem_bytes_at_zero_extend:
