@@ -77,6 +77,17 @@ Proof
   cheat
 QED
 
+Theorem o2_simplify_cfg_pre_walk_functions:
+  walk_input_invariant unit supply /\
+  o1_ctx_shape_at ShapeO2 unit.cu_context /\
+  o1_source_unit_ok_at ShapeO2 unit /\ unit_defs_reach_uses unit /\
+  run_pipeline_stage rp (PS_MapFunctions [CFP_Simple VP_SimplifyCFG])
+    unit supply = SOME (unit',supply') ==>
+  unit'.cu_context.ctx_functions = MAP simplify_cfg_fn unit.cu_context.ctx_functions
+Proof
+  cheat
+QED
+
 (* SimplifyCFG: the store line at the output, given that the guard goes back
    to the input. *)
 Theorem m2v_store_line_pre_walk_simplify_cfg:

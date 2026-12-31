@@ -113,7 +113,7 @@ Proof
   asm_x "carry" (fn th => metis_tac[th])
 QED
 
-Theorem m2v_write_offset_operand[local]:
+Theorem m2v_write_offset_operand:
   mem_write_ops i = SOME ops ==> MEM ops.iao_ofst i.inst_operands
 Proof
   strip_tac >>
@@ -4168,7 +4168,7 @@ Proof
   strip_tac >> qexists `bb` >> metis_tac[lookup_block_member_label]
 QED
 
-Theorem m2v_scfg_protected_noncontrol[local]:
+Theorem m2v_scfg_protected_noncontrol:
   (MEM i.inst_opcode [ALLOCA; ASSIGN; ADD; SUB] \/ mem_write_ops i <> NONE) ==>
   i.inst_opcode <> PHI /\ ~is_terminator i.inst_opcode
 Proof
@@ -5491,7 +5491,7 @@ Proof
   rename1 `SUC (LENGTH tail) <= 1` >> Cases_on `tail` >> gvs[]
 QED
 
-Theorem m2v_scfg_write_from_prefix[local]:
+Theorem m2v_scfg_write_from_prefix:
   fn_inst_ids_distinct f /\ fn_defs_reach_uses f /\ is_fn_path f path /\
   fn_entry_label f = SOME (HD path) /\
   MEM a (fn_insts f) /\ (a.inst_opcode = ALLOCA \/ a.inst_opcode = PARAM) /\ a.inst_outputs = [ao] /\
