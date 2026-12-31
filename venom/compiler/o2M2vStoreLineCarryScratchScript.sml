@@ -5179,7 +5179,7 @@ QED
 
 (* Edited PHIs either disappear, remain PHIs, or become copies from an old
    PHI input. Other changes are confined to terminators. *)
-Theorem m2v_scfg_addr_origin[local]:
+Theorem m2v_scfg_addr_origin:
   (!j. MEM j (fn_insts g) ==> ?i. MEM i (fn_insts f) /\
      (j = i \/ j.inst_opcode = NOP \/ is_terminator j.inst_opcode \/
       (i.inst_opcode = PHI /\ j.inst_outputs = i.inst_outputs /\
