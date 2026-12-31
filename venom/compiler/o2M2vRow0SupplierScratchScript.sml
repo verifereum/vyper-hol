@@ -2198,6 +2198,10 @@ Proof
     (drule_all m2v_return_site_simplify_cfg_stage >> simp[EVERY_MEM] >> metis_tac[]) >>
   `EVERY (m2v_return_size_line 0) cfg.cu_context.ctx_functions` by
     (fs[EVERY_MEM] >> metis_tac[m2v_return_site_size_line]) >>
+  `ALL_DISTINCT (unit_label_namespace unit)` by fs[unit_wf_def,unit_labels_wf_namespace] >>
+  `EVERY param_layout_ok cfg.cu_context.ctx_functions` by
+    (mp_tac (Q.INST [`sh` |-> `ShapeO2`,`rpolicy` |-> `rp`,`out` |-> `cfg`,
+      `supply` |-> `sc`] run_pre_walk_simplify_cfg_param_layout_ok) >> simp[]) >>
   mp_tac (Q.SPECL [`rp`,`cfg`,`sc`,`fwd`,`sf`] m2v_forwarding_stage_readonly) >>
   asm_rewrite_tac[] >> strip_tac >>
   qabbrev_tac `wm = \nm. {k | ~rma_is_readonly (readonly_mem_analyze fwd.cu_context) nm k}` >>
@@ -2220,7 +2224,6 @@ Proof
   `m2v_store_line_pre_walk fwd.cu_context` by fs[m2v_store_line_pre_walk_def,Abbr `wm`] >>
   drule_all lowered_source_unit_ok >> strip_tac >>
   `o1_ctx_shape unit.cu_context` by metis_tac[o1_source_unit_ok_ctx_shape] >>
-  `ALL_DISTINCT (unit_label_namespace unit)` by fs[unit_wf_def,unit_labels_wf_namespace] >>
   `ir_supply_inst_ok (init_ir_supply unit)` by simp[init_ir_supply_inst_ok] >>
   `run_mapped_functions rp [CFP_Simple VP_SimplifyCFG] unit (init_ir_supply unit) = SOME (cfg,sc)` by
     fs[run_pipeline_stage_def] >>
