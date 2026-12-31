@@ -14,6 +14,21 @@ Ancestors
   readonlyInvokeCopyFwdReadonlyPositions readonlyInvokeCopyFwdPlan
   list rich_list finite_map alist pair pred_set While
 
+Theorem icf_fn_meta_of_cong:
+  ctx_fn_names C = ctx_fn_names C' /\
+  MAP icf_fn_meta_of_fn C.ctx_functions = MAP icf_fn_meta_of_fn C'.ctx_functions ==>
+  icf_fn_meta_of C = icf_fn_meta_of C'
+Proof
+  simp[icf_fn_meta_of_def,ctx_fn_names_def] >>
+  `!xs ys fm.
+      MAP (\f. f.fn_name) xs = MAP (\f. f.fn_name) ys /\
+      MAP icf_fn_meta_of_fn xs = MAP icf_fn_meta_of_fn ys ==>
+      FOLDL (\m f. m |+ (f.fn_name,icf_fn_meta_of_fn f)) fm xs =
+      FOLDL (\m f. m |+ (f.fn_name,icf_fn_meta_of_fn f)) fm ys` by
+    (Induct >> Cases_on `ys` >> simp[]) >>
+  metis_tac[]
+QED
+
 Theorem icf_invoke_layout_decode_no_hidden:
   EVERY (\fn. fn_hidden_fmp_param fn = NONE) functions ==>
   (icf_invoke_layout functions inst = SOME (nm,h) <=>
