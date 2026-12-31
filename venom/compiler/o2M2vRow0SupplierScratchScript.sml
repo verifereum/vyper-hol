@@ -10,7 +10,7 @@ Ancestors
   readonlyInvokeCopyFwdExecutionWriteClassification[qualified]
   unitShapeDefs venomInst venomPipelineRunner venomWf
   readonlyMemoryArgsOrigin dfgAnalysisProps internalReturnCopyFwdDefs
-  o2PtrRowBase indexedLists passSharedDefs
+  o2PtrRowBase indexedLists passSharedDefs invokeCopyFwdDefiniteAssignment
   list rich_list finite_map alist pair pred_set While
 
 Theorem icf_invoke_layout_decode_no_hidden:
@@ -653,4 +653,284 @@ Proof
   rpt strip_tac >>
   qpat_x_assum `!a b. _ ==> root_param_indices_op _ _ _ _ b SUBSET _` irule >>
   first_x_assum MATCH_ACCEPT_TAC
+QED
+
+Triviality ircf_phi_operand_map_wf:
+  (!l. sub (Label l) = Label l) /\ (!v. ?u. sub (Var v) = Var u) ==>
+  !ops. phi_well_formed ops ==> phi_well_formed (MAP sub ops)
+Proof
+  strip_tac >> ho_match_mp_tac venomInstTheory.phi_pairs_ind >>
+  rw[phi_well_formed_def] >>
+  rename1 `phi_well_formed (Label l :: sub (Var v) :: _)` >>
+  qpat_x_assum `!v. ?u. sub (Var v) = Var u` (qspec_then `v` strip_assume_tac) >>
+  fs[phi_well_formed_def]
+QED
+
+Triviality ircf_rewrite_operands_wf:
+  inst_wf i /\ (!op. sub op = op \/ ?v u. op = Var v /\ sub op = Var u) ==>
+  inst_wf (i with inst_operands := MAP sub i.inst_operands)
+Proof
+  strip_tac >>
+  `(!l. sub (Label l) = Label l) /\ (!w. sub (Lit w) = Lit w) /\
+   (!v. ?u. sub (Var v) = Var u)` by
+    (rpt conj_tac >> gen_tac
+     >- (first_x_assum (qspec_then `Label l` mp_tac) >> simp[])
+     >- (first_x_assum (qspec_then `Lit w` mp_tac) >> simp[]) >>
+     first_x_assum (qspec_then `Var v` mp_tac) >> simp[] >> metis_tac[]) >>
+  `!op. get_label (sub op) = get_label op` by
+    (Cases >> simp[venomStateTheory.get_label_def] >>
+     qpat_x_assum `!v. ?u. sub (Var v) = Var u` (qspec_then `s` strip_assume_tac) >>
+     simp[venomStateTheory.get_label_def]) >>
+  `parse_dret_shape (i with inst_operands := MAP sub i.inst_operands) =
+   parse_dret_shape i` by
+    (Cases_on `i.inst_operands` >> simp[dretShapeDefsTheory.parse_dret_shape_def] >>
+     Cases_on `h` >> fs[dretShapeDefsTheory.parse_dret_shape_def] >>
+     qpat_x_assum `!v. ?u. sub (Var v) = Var u` (qspec_then `s` strip_assume_tac) >>
+     simp[]) >>
+  qpat_x_assum `inst_wf i` mp_tac >>
+  simp_tac (srw_ss()) [inst_wf_def] >>
+  Cases_on `i.inst_opcode` >> simp_tac (srw_ss()) [] >>
+  rpt strip_tac >> gvs[EVERY_MAP, combinTheory.o_DEF, LENGTH_NIL] >>
+  metis_tac[ircf_phi_operand_map_wf]
+QED
+
+Triviality ircf_layout_label:
+  EVERY (\f. fn_hidden_fmp_param f = NONE) functions /\
+  i.inst_operands = Label name :: args ==>
+  icf_invoke_layout functions i =
+    if IS_SOME (FIND (\f. f.fn_name = name) functions) then SOME (name,NONE) else NONE
+Proof
+  strip_tac >> Cases_on `icf_invoke_layout functions i`
+  >- (mp_tac (Q.INST [`inst` |-> `i`, `nm` |-> `name`, `h` |-> `NONE`] icf_invoke_layout_decode_no_hidden) >>
+      simp[venomExecSemanticsTheory.decode_invoke_def]) >>
+  PairCases_on `x` >>
+  mp_tac (Q.INST [`inst` |-> `i`, `nm` |-> `x0`, `h` |-> `x1`] icf_invoke_layout_decode_no_hidden) >>
+  simp[venomExecSemanticsTheory.decode_invoke_def] >> strip_tac >> gvs[]
+QED
+
+Triviality ircf_invoke_roots_subset:
+  EVERY (\f. fn_hidden_fmp_param f = NONE) functions /\
+  i.inst_operands = Label name :: args /\ j.inst_operands = Label name :: args' /\
+  LENGTH args' = LENGTH args /\
+  (!k. k < LENGTH args' ==> new (EL k args') SUBSET old (EL k args)) ==>
+  rma_handle_invoke functions st new j SUBSET rma_handle_invoke functions st old i
+Proof
+  strip_tac >>
+  `!inst xs. inst.inst_operands = Label name :: xs ==>
+      icf_invoke_layout functions inst =
+        if IS_SOME (FIND (\f. f.fn_name = name) functions) then SOME (name,NONE) else NONE`
+    by metis_tac[ircf_layout_label] >>
+  res_tac >>
+  Cases_on `IS_SOME (FIND (\f. f.fn_name = name) functions)`
+  >- (fs[rma_handle_invoke_def, SUBSET_DEF, IN_BIGUNION, MEM_MAPi, PULL_EXISTS] >>
+      rpt strip_tac >> rename1 `x IN (if callee_arg_readonly st name idx then _ else _)` >>
+      qexists_tac `idx` >> Cases_on `callee_arg_readonly st name idx` >> gvs[] >>
+      metis_tac[]) >>
+  fs[rma_handle_invoke_def, SUBSET_DEF, IN_BIGUNION, MEM_MAP, MEM_EL, PULL_EXISTS] >>
+  rpt strip_tac >> rename1 `x IN new (EL idx args')` >>
+  qexists_tac `idx` >> simp[] >> metis_tac[]
+QED
+
+Triviality rma_readonly_point_edits:
+  EVERY (\f. fn_hidden_fmp_param f = NONE) functions /\
+  fn_inst_wf f /\ fn_inst_wf g /\
+  (!j. MEM j (fn_insts g) ==>
+    ?i. MEM i (fn_insts f) /\
+      (!w'. mem_write_ops j = SOME w' ==>
+        ?w. mem_write_ops i = SOME w /\
+          root_param_indices_op (fn_var_defs g) info.fpi_invoke_param_index
+            (LENGTH info.fpi_invoke_params) {} w'.iao_ofst SUBSET
+          root_param_indices_op (fn_var_defs f) info.fpi_invoke_param_index
+            (LENGTH info.fpi_invoke_params) {} w.iao_ofst) /\
+      (j.inst_opcode = INVOKE ==> i.inst_opcode = INVOKE /\
+         LENGTH i.inst_operands = LENGTH j.inst_operands /\
+         icf_get_callee_name i = icf_get_callee_name j /\
+         !p. p < LENGTH j.inst_operands ==>
+            root_param_indices_op (fn_var_defs g) info.fpi_invoke_param_index
+              (LENGTH info.fpi_invoke_params) {} (EL p j.inst_operands) SUBSET
+            root_param_indices_op (fn_var_defs f) info.fpi_invoke_param_index
+              (LENGTH info.fpi_invoke_params) {} (EL p i.inst_operands))) /\
+  k < LENGTH (rma_analyze_fn functions st (fn_var_defs f) info f) /\
+  EL k (rma_analyze_fn functions st (fn_var_defs f) info f) ==>
+  k < LENGTH (rma_analyze_fn functions st (fn_var_defs g) info g) /\
+  EL k (rma_analyze_fn functions st (fn_var_defs g) info g)
+Proof
+  strip_tac >> drule_all_then strip_assume_tac rma_analyze_fn_readonly >>
+  `LENGTH info.fpi_invoke_params <> 0` by decide_tac >>
+  simp[rma_analyze_fn_def, LIST_TO_SET_MAP, IN_BIGUNION_IMAGE, EL_GENLIST] >>
+  CCONTR_TAC >> fs[] >>
+  rename1 `MEM inst bb.bb_instructions` >>
+  `MEM inst (fn_insts g)` by metis_tac[MEM_fn_insts_blocks_iff, fn_insts_def] >>
+  qpat_x_assum `!j. MEM j (fn_insts g) ==> _` drule >> strip_tac >>
+  `?b. MEM b f.fn_blocks /\ MEM i b.bb_instructions`
+    by metis_tac[MEM_fn_insts_blocks_iff, fn_insts_def] >>
+  qpat_x_assum `!bb inst. MEM bb f.fn_blocks /\ _ ==> _` drule_all >> strip_tac >>
+  Cases_on `inst.inst_opcode = INVOKE`
+  >- (fs[] >>
+      `inst_wf i /\ inst_wf inst` by metis_tac[fn_inst_wf_def] >>
+      `?name args args'. i.inst_operands = Label name :: args /\
+                        inst.inst_operands = Label name :: args'` by
+        (fs[inst_wf_def] >> gvs[icf_get_callee_name_def] >> metis_tac[]) >>
+      qabbrev_tac `old = root_param_indices_op (fn_var_defs f)
+        info.fpi_invoke_param_index (LENGTH info.fpi_invoke_params) {}` >>
+      qabbrev_tac `new = root_param_indices_op (fn_var_defs g)
+        info.fpi_invoke_param_index (LENGTH info.fpi_invoke_params) {}` >>
+      `rma_handle_invoke functions st new inst SUBSET rma_handle_invoke functions st old i` by
+        (irule ircf_invoke_roots_subset >> simp[] >> conj_tac
+         >- (rpt strip_tac >> rename1 `idx < LENGTH args'` >>
+             qpat_x_assum `!p. p < LENGTH inst.inst_operands ==> _` (qspec_then `SUC idx` mp_tac) >>
+             simp[]) >>
+         fs[]) >>
+      fs[SUBSET_DEF] >> metis_tac[]) >>
+  Cases_on `mem_write_ops inst` >> fs[] >>
+  `i.inst_opcode <> INVOKE` by (strip_tac >> fs[memLocDefsTheory.mem_write_ops_def]) >>
+  qpat_x_assum `k NOTIN _` mp_tac >>
+  simp_tac (srw_ss()) [ASSUME ``i.inst_opcode <> INVOKE``, ASSUME ``mem_write_ops i = SOME w``] >>
+  fs[SUBSET_DEF] >> metis_tac[]
+QED
+
+Triviality ircf_single_edit_keeps:
+  EVERY (\h. fn_hidden_fmp_param h = NONE) functions /\
+  fn_inst_wf f /\ f.fn_blocks = pre ++ [bb] ++ post /\
+  ctx.icf_dfg = dfg_build_function f /\
+  ctx.icf_multi_defined = icf_multi_defined_vars f /\
+  ircf_try_forward ctx bb at = SOME xs /\
+  g = (f with fn_blocks := pre ++ [bb with bb_instructions := xs] ++ post) /\
+  k < LENGTH (rma_analyze_fn functions st (fn_var_defs f) info f) /\
+  EL k (rma_analyze_fn functions st (fn_var_defs f) info f) ==>
+  fn_inst_wf g /\ icf_multi_defined_vars g = icf_multi_defined_vars f /\
+  k < LENGTH (rma_analyze_fn functions st (fn_var_defs g) info g) /\
+  EL k (rma_analyze_fn functions st (fn_var_defs g) info g)
+Proof
+  strip_tac >>
+  drule_then strip_assume_tac ircf_try_forward_prefix_and_copy >>
+  drule_then strip_assume_tac ircf_try_forward_inst_fields >>
+  drule_then strip_assume_tac ircf_try_forward_checks >>
+  `fn_inst_wf g` by
+    (rewrite_tac[fn_inst_wf_def] >> rpt strip_tac >>
+     rename1 `MEM inst b.bb_instructions` >>
+     `MEM inst (fn_insts g)` by
+       (rewrite_tac[fn_insts_def, MEM_fn_insts_blocks_iff] >>
+        qexists_tac `b` >> conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
+     mp_tac (Q.INST [`k` |-> `at`, `j` |-> `inst`, `root` |-> `src_root`]
+       ircf_forward_member_edit) >>
+     qpat_assum `g = _` (fn th => rewrite_tac [GSYM th]) >>
+     simp_tac (srw_ss()) [ASSUME ``MEM inst (fn_insts g)``, ASSUME ``fn_inst_wf f``,
+       ASSUME ``f.fn_blocks = pre ++ [bb] ++ post``,
+       ASSUME ``ircf_try_forward ctx bb at = SOME xs``,
+       ASSUME ``icf_assign_root ctx.icf_multi_defined ctx.icf_dfg {} src = SOME src_root``,
+       ASSUME ``(EL at bb.bb_instructions).inst_operands = [Var dst; Var src; Lit sz]``] >>
+     strip_tac
+     >- simp[mk_nop_inst_def, inst_wf_def] >>
+     qpat_x_assum `inst = _ with inst_operands := _` SUBST_ALL_TAC >>
+     irule ircf_rewrite_operands_wf >> metis_tac[]) >>
+  `MAP (\i. i.inst_outputs) xs = MAP (\i. i.inst_outputs) bb.bb_instructions` by
+    (simp[LIST_EQ_REWRITE, EL_MAP] >> gen_tac >> strip_tac >>
+     rename1 `idx < LENGTH bb.bb_instructions` >>
+     Cases_on `idx = at`
+     >- (`MEM bb f.fn_blocks` by simp[] >>
+         `inst_wf (EL at bb.bb_instructions)` by
+           metis_tac[fn_inst_wf_def, EL_MEM] >>
+         qpat_x_assum `inst_wf (EL at _)` mp_tac >>
+         simp[inst_wf_def, mk_nop_inst_def]) >>
+     qpat_x_assum `!i. i < LENGTH bb.bb_instructions ==> _` (qspec_then `idx` mp_tac) >>
+     simp[]) >>
+  `icf_multi_defined_vars g = icf_multi_defined_vars f` by
+    (irule icf_multi_defined_vars_same_outputs >>
+     simp[fn_insts_def, venomFnInstsProofsTheory.fn_insts_blocks_flat]) >>
+  simp_tac (srw_ss()) [ASSUME ``fn_inst_wf g``,
+    ASSUME ``icf_multi_defined_vars g = icf_multi_defined_vars f``] >>
+  mp_tac (Q.INST [`f` |-> `f`, `g` |-> `g`] rma_readonly_point_edits) >>
+  simp_tac (srw_ss()) [ASSUME ``fn_inst_wf f``, ASSUME ``fn_inst_wf g``,
+    ASSUME ``EVERY (\h. fn_hidden_fmp_param h = NONE) functions``,
+    ASSUME ``k < LENGTH (rma_analyze_fn functions st (fn_var_defs f) info f)``,
+    ASSUME ``EL k (rma_analyze_fn functions st (fn_var_defs f) info f)``] >>
+  disch_then irule >>
+  mp_tac (Q.SPECL [`info`, `ctx`, `f`, `pre`, `bb`, `post`, `at`, `xs`, `g`]
+    ircf_try_forward_no_new_param_roots) >>
+  simp[] >> metis_tac[]
+QED
+
+Triviality ircf_block_readonly_keep:
+  EVERY (\h. fn_hidden_fmp_param h = NONE) functions /\
+  f = (fn with fn_blocks := pre ++ [bb] ++ post) /\ fn_inst_wf f /\
+  ctx.icf_dfg = dfg_build_function f /\
+  ctx.icf_multi_defined = icf_multi_defined_vars f /\
+  k < LENGTH (rma_analyze_fn functions st (fn_var_defs f) info f) /\
+  EL k (rma_analyze_fn functions st (fn_var_defs f) info f) /\
+  ircf_transform_block ctx fn pre post bb = (changed,ctx',bb') /\
+  g = (fn with fn_blocks := pre ++ [bb'] ++ post) ==>
+  ctx'.icf_dfg = dfg_build_function g /\
+  ctx'.icf_multi_defined = icf_multi_defined_vars g /\
+  fn_inst_wf g /\
+  k < LENGTH (rma_analyze_fn functions st (fn_var_defs g) info g) /\
+  EL k (rma_analyze_fn functions st (fn_var_defs g) info g)
+Proof
+  strip_tac >> qpat_x_assum `f = _` SUBST_ALL_TAC >>
+  fs[ircf_transform_block_def] >>
+  qmatch_asmsub_abbrev_tac `FOLDL advance start indices = _` >>
+  qabbrev_tac `ok = \((flag:bool),c,b).
+    let cur = fn with fn_blocks := pre ++ [b] ++ post in
+    c.icf_dfg = dfg_build_function cur /\
+    c.icf_multi_defined = icf_multi_defined_vars cur /\ fn_inst_wf cur /\
+    k < LENGTH (rma_analyze_fn functions st (fn_var_defs cur) info cur) /\
+    EL k (rma_analyze_fn functions st (fn_var_defs cur) info cur)` >>
+  `ok (FOLDL advance start indices)` suffices_by simp[Abbr `ok`] >>
+  `!is a. ok a ==> ok (FOLDL advance a is)` suffices_by
+    (disch_then irule >> fs[Abbr `start`, Abbr `ok`]) >>
+  Induct >> simp[] >> rpt strip_tac >> first_x_assum irule >>
+  PairCases_on `a` >> fs[Abbr `advance`, Abbr `ok`, LET_THM] >>
+  rpt (COND_CASES_TAC >> simp[]) >>
+  Cases_on `ircf_try_forward a1 a2 h` >> simp[] >>
+  rename1 `ircf_try_forward a1 a2 h = SOME edited` >>
+  mp_tac (Q.INST [`f` |-> `fn with fn_blocks := pre ++ [a2] ++ post`,
+    `g` |-> `fn with fn_blocks := pre ++ [a2 with bb_instructions := edited] ++ post`,
+    `bb` |-> `a2`, `ctx` |-> `a1`, `at` |-> `h`, `xs` |-> `edited`]
+    ircf_single_edit_keeps) >>
+  simp[] >> metis_tac[]
+QED
+Theorem rma_analyze_fn_ircf_transform:
+  !functions st info fn_meta f f' k.
+    EVERY (\fn. fn_hidden_fmp_param fn = NONE) functions /\
+    fn_inst_wf f /\
+    f' = ircf_transform_function fn_meta functions st f /\
+    k < LENGTH (rma_analyze_fn functions st (fn_var_defs f) info f) /\
+    EL k (rma_analyze_fn functions st (fn_var_defs f) info f) ==>
+    k < LENGTH (rma_analyze_fn functions st (fn_var_defs f') info f') /\
+    EL k (rma_analyze_fn functions st (fn_var_defs f') info f')
+Proof
+  rpt gen_tac >> strip_tac >> fs[ircf_transform_function_def, pairTheory.UNCURRY, LET_THM] >>
+  qabbrev_tac `start = (F, icf_build_ctx fn_meta functions st f, [] : basic_block list)` >>
+  qmatch_goalsub_abbrev_tac `FOLDL advance start _` >>
+  qabbrev_tac `ok = \n ((flag:bool),c,acc).
+    let cur = f with fn_blocks := acc ++ DROP n f.fn_blocks in
+    c.icf_dfg = dfg_build_function cur /\ c.icf_multi_defined = icf_multi_defined_vars cur /\
+    fn_inst_wf cur /\
+    k < LENGTH (rma_analyze_fn functions st (fn_var_defs cur) info cur) /\
+    EL k (rma_analyze_fn functions st (fn_var_defs cur) info cur)` >>
+  `!n. n <= LENGTH f.fn_blocks ==> ok n (FOLDL advance start (COUNT_LIST n))` by
+    (Induct
+     >- simp[Abbr `ok`, Abbr `start`, icf_build_ctx_def, COUNT_LIST_GENLIST] >>
+     strip_tac >>
+     `n < LENGTH f.fn_blocks` by decide_tac >>
+     `n <= LENGTH f.fn_blocks` by decide_tac >>
+     first_x_assum drule >> simp[COUNT_LIST_SNOC, FOLDL_SNOC] >>
+     Cases_on `FOLDL advance start (COUNT_LIST n)` >> PairCases_on `r` >>
+     simp[Abbr `ok`, Abbr `advance`, LET_THM] >>
+     Cases_on `ircf_transform_block r0 f r1 (DROP (n + 1) f.fn_blocks) (EL n f.fn_blocks)` >>
+     rename1 `ircf_transform_block _ _ _ _ _ = (_, result)` >>
+     PairCases_on `result` >> simp[pairTheory.UNCURRY, LET_THM] >>
+     strip_tac >>
+     `DROP n f.fn_blocks = EL n f.fn_blocks :: DROP (n + 1) f.fn_blocks` by
+       (irule DROP_EL_CONS >> FIRST_ASSUM ACCEPT_TAC) >>
+     mp_tac (Q.INST [`fn` |-> `f`, `f` |-> `f with fn_blocks := r1 ++ DROP n f.fn_blocks`,
+       `bb` |-> `EL n f.fn_blocks`, `pre` |-> `r1`,
+       `post` |-> `DROP (n + 1) f.fn_blocks`, `ctx` |-> `r0`,
+       `ctx'` |-> `result0`, `bb'` |-> `result1`, `changed` |-> `q'`,
+       `g` |-> `f with fn_blocks := (r1 ++ [result1]) ++ DROP (n + 1) f.fn_blocks`]
+       ircf_block_readonly_keep) >>
+     rewrite_tac[GSYM APPEND_ASSOC, APPEND, arithmeticTheory.ADD1] >> simp[]) >>
+  first_x_assum (qspec_then `LENGTH f.fn_blocks` mp_tac) >>
+  Cases_on `FOLDL advance start (COUNT_LIST (LENGTH f.fn_blocks))` >>
+  PairCases_on `r` >> simp[Abbr `ok`]
 QED
