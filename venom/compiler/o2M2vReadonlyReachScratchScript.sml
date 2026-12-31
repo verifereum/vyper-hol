@@ -1,6 +1,50 @@
 Theory o2M2vReadonlyReachScratch
 Ancestors
-  readonlyMemoryArgsDefs functionInlinerContract finite_map list pred_set
+  readonlyMemoryArgsDefs functionInlinerContract fcgDefs fcgDfs
+  ctxLookupAgreeHelpers venomInst venomInstProps finite_map list rich_list pred_set
+
+Theorem rma_reachable_distinct[local]:
+  ALL_DISTINCT (MAP (\f. f.fn_name) C.ctx_functions) ==>
+  ALL_DISTINCT (MAP (\f. f.fn_name) (reachable_ctx C).ctx_functions)
+Proof
+  simp[reachable_ctx_def] >>
+  metis_tac[sublist_ALL_DISTINCT, MAP_SUBLIST, FILTER_sublist]
+QED
+
+Theorem rma_reachable_lookup[local]:
+  ALL_DISTINCT (MAP (\g. g.fn_name) C.ctx_functions) /\
+  MEM f (reachable_ctx C).ctx_functions /\ MEM i (fn_insts f) /\
+  i.inst_opcode = INVOKE /\ i.inst_operands = Label nm :: args ==>
+  lookup_function nm (reachable_ctx C).ctx_functions =
+    lookup_function nm C.ctx_functions
+Proof
+  strip_tac >>
+  Cases_on `lookup_function nm C.ctx_functions`
+  >- (Cases_on `lookup_function nm (reachable_ctx C).ctx_functions` >> simp[] >>
+      imp_res_tac venomInstTheory.lookup_function_not_mem >>
+      imp_res_tac venomInstTheory.lookup_function_mem >>
+      fs[reachable_ctx_def, MEM_MAP, MEM_FILTER] >> metis_tac[]) >>
+  rename1 `lookup_function nm C.ctx_functions = SOME callee` >>
+  imp_res_tac lookup_function_selected_name >>
+  imp_res_tac venomInstTheory.lookup_function_MEM >>
+  `lookup_function f.fn_name C.ctx_functions = SOME f` by
+    (irule venomInstPropsTheory.lookup_function_self >>
+     fs[reachable_ctx_def, MEM_FILTER]) >>
+  `fn_directly_calls C f.fn_name nm` by
+    (simp[fn_directly_calls_def] >> metis_tac[]) >>
+  `MEM nm (ctx_fn_names C)` by
+    metis_tac[ctx_fn_names_def, venomInstTheory.lookup_function_mem] >>
+  `fcg_is_reachable (fcg_analyze C) nm` by
+    (Cases_on `C.ctx_entry` >>
+     fs[reachable_ctx_def, MEM_FILTER, fcg_analyze_def, fcg_is_reachable_def,
+        fcg_empty_def] >>
+     rename1 `C.ctx_entry = SOME entry` >>
+     drule_all (Q.SPECL [`C`, `[entry]`, `[]`, `fcg_empty`]
+       fcg_dfs_reachable_closed |> SIMP_RULE (srw_ss()) [fcg_empty_def]) >>
+     simp[]) >>
+  `MEM callee (reachable_ctx C).ctx_functions` by simp[reachable_ctx_def, MEM_FILTER] >>
+  metis_tac[venomInstPropsTheory.lookup_function_self, rma_reachable_distinct]
+QED
 
 Theorem icf_invoke_layout_reachable:
   !C fn i.
@@ -9,7 +53,14 @@ Theorem icf_invoke_layout_reachable:
     MEM i (fn_insts fn) /\ i.inst_opcode = INVOKE ==>
     icf_invoke_layout (reachable_ctx C).ctx_functions i = icf_invoke_layout C.ctx_functions i
 Proof
-  cheat
+  rpt strip_tac >>
+  Cases_on `i.inst_operands` >> simp[icf_invoke_layout_def, icf_get_callee_name_def] >>
+  rename1 `i.inst_operands = operand :: args` >> Cases_on `operand` >>
+  simp[icf_invoke_layout_def, icf_get_callee_name_def] >>
+  rename1 `i.inst_operands = Label nm :: args` >>
+  `lookup_function nm (reachable_ctx C).ctx_functions =
+    lookup_function nm C.ctx_functions` by metis_tac[rma_reachable_lookup] >>
+  fs[lookup_function_def]
 QED
 
 Theorem icf_invoke_layout_name_mem:
