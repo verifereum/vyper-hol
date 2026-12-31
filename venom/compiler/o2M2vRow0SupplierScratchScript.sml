@@ -270,6 +270,7 @@ Theorem m2v_forwarding_stage_readonly:
     walk_input_invariant u sp /\
     o1_ctx_shape_at ShapeO2 u.cu_context /\
     EVERY (o1_fn_row 0) u.cu_context.ctx_functions /\
+    EVERY param_layout_ok u.cu_context.ctx_functions /\
     run_pipeline_stage rp
       (PS_MapFunctions [CFP_Simple VP_InternalReturnCopyForwarding;
                         CFP_Simple VP_ReadonlyInvokeArgCopyForwarding])
@@ -1311,3 +1312,40 @@ Proof
       fs[]) >>
   metis_tac[ricf_readonly_function_edit_trans]
 QED
+
+(* Proposed (d) statement pending review. *)
+val m2v_forwarding_readonly_step_and_schedule_statement = ``
+  (!rp pass u sp f out fns'.
+    MEM pass [CFP_Simple VP_InternalReturnCopyForwarding;
+              CFP_Simple VP_ReadonlyInvokeArgCopyForwarding] /\
+    ALL_DISTINCT (MAP (\g. g.fn_name) u.cu_context.ctx_functions) /\
+    o1_ctx_shape_at ShapeO2 u.cu_context /\
+    EVERY (o1_fn_row 0) u.cu_context.ctx_functions /\
+    EVERY param_layout_ok u.cu_context.ctx_functions /\
+    EVERY (\g. fn_hidden_fmp_param g = NONE) u.cu_context.ctx_functions /\
+    fn_pass_step rp pass u sp f out /\
+    replace_unique_function f.fn_name out.fpo_function
+      u.cu_context.ctx_functions = SOME fns' ==>
+    (pass = CFP_Simple VP_InternalReturnCopyForwarding ==>
+      out.fpo_function =
+      ircf_transform_function (icf_fn_meta_of u.cu_context)
+        u.cu_context.ctx_functions (readonly_mem_analyze u.cu_context) f) /\
+    (pass = CFP_Simple VP_ReadonlyInvokeArgCopyForwarding ==>
+      ricf_transform_function (icf_pin_block u.cu_context.ctx_functions)
+        (icf_fn_meta_of u.cu_context) u.cu_context.ctx_functions
+        (readonly_mem_analyze u.cu_context) f = SOME out.fpo_function) /\
+    !nm k. rma_is_readonly (readonly_mem_analyze u.cu_context) nm k ==>
+      rma_is_readonly
+        (readonly_mem_analyze (u.cu_context with ctx_functions := fns')) nm k) /\
+  (!rp names u sp u' sp'.
+    ALL_DISTINCT (MAP (\g. g.fn_name) u.cu_context.ctx_functions) /\
+    o1_ctx_shape_at ShapeO2 u.cu_context /\
+    EVERY (o1_fn_row 0) u.cu_context.ctx_functions /\
+    EVERY param_layout_ok u.cu_context.ctx_functions /\
+    EVERY (\g. fn_hidden_fmp_param g = NONE) u.cu_context.ctx_functions /\
+    run_named_fn_schedules execute_configured_fn_pass rp
+      [CFP_Simple VP_InternalReturnCopyForwarding;
+       CFP_Simple VP_ReadonlyInvokeArgCopyForwarding] names u sp =
+      SOME (u',sp') ==>
+    !nm k. rma_is_readonly (readonly_mem_analyze u.cu_context) nm k ==>
+      rma_is_readonly (readonly_mem_analyze u'.cu_context) nm k)``;
