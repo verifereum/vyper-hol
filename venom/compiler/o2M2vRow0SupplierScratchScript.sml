@@ -165,7 +165,6 @@ Theorem m2v_lowered_return_buffer_package:
      exts ints fb cf ctors pcenv params pnr pkey put pview pctor pimm pbody pret.
       MEM (src,tops) mods /\
       MEM (FunctionDecl vis mut nr rr name args dflts ret src_body) tops /\
-      ret <> NoneT /\
       classify_functions_unit mods exps = (exts,ints,fb,cf,ctors) /\
       subst_consts_fn_mods (consts_env_mods mods)
         (mut,nr,rr,name,args,dflts,ret,src_body) =
