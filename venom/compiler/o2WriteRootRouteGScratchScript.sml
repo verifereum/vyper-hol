@@ -268,16 +268,3 @@ Theorem lowered_return_buffer_operand_excludes_write_destinations:
 Proof
   cheat
 QED
-
-Theorem constructor_package_module_index_env:
-  classify_functions_unit mods exps = (exts,ints,fb,SOME cf,imp_ctors) /\
-  set_constructor_package_target target (package_constructor_unit mods tr keys cf) =
-    (ce,args,pay,nr,key,use_trans,ss,rt) ==>
-  (?mut raw name formals ds. cf = (mut,nr,raw,name,formals,ds,rt,ss)) /\
-  !imm off size st exit.
-    ^module_index_env mods T
-      ((FST (compile_register_constructor_args
-        (ce with ce_imm_alloca := imm) args off size st)) with ce_ctor_exit_label := SOME exit)
-Proof
-  cheat
-QED

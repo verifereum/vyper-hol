@@ -8281,6 +8281,27 @@ Proof
   disch_then (ACCEPT_TAC o CONJUNCT2)
 QED
 
+Theorem constructor_package_module_index_env:
+  classify_functions_unit mods exps = (exts,ints,fb,SOME cf,imp_ctors) /\
+  set_constructor_package_target target (package_constructor_unit mods tr keys cf) =
+    (ce,args,pay,nr,key,use_trans,ss,rt) ==>
+  (?mut raw name formals ds. cf = (mut,nr,raw,name,formals,ds,rt,ss)) /\
+  !imm off size st exit.
+    ^module_index_env mods T
+      ((FST (compile_register_constructor_args
+        (ce with ce_imm_alloca := imm) args off size st)) with ce_ctor_exit_label := SOME exit)
+Proof
+  BETA_TAC >> PairCases_on `cf` >>
+  simp[package_constructor_unit_def, set_constructor_package_target_def, LET_THM] >>
+  strip_tac >> gvs[] >> rpt gen_tac >>
+  qmatch_goalsub_abbrev_tac `FST (compile_register_constructor_args prepared pos_args off nbytes st)` >>
+  qspecl_then [`pos_args`, `prepared`, `off`, `nbytes`, `st`]
+    strip_assume_tac constructor_register_index_environment >>
+  asm_simp_tac bool_ss [] >> simp[Abbr `prepared`] >>
+  simp[update_cenv_nonreentrant_def, build_compile_env_unit_def, LET_THM] >>
+  rpt (pairarg_tac >> simp[])
+QED
+
 Triviality linked_constructor_action_invoke_arity:
   check_contract T layouts addr mods = SOME art /\
   classify_functions_unit mods exps = (exts,ints,fb,SOME cf,imp_ctors) /\
