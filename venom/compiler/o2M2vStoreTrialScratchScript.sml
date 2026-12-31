@@ -4,6 +4,7 @@ Ancestors
   relation sccpDefs cfgDefs dfAnalyzeDefs venomWf o2M2vStoreLineScratch
   o2M2vStoreLoweringAssemblyScratch
   o2M2vAoWalkEndpointsScratch
+  o2M2vReadonlyReachScratch
   context algebraicOptDefs affineFoldingDefs o2UnitShapeDefs
   venomFnScheduleRunner irSupply simplifyCfgDefs assignElimDefs mem2varDefs
   dfgDefs unitShapeDefs o1PassContract simplifyCfgReachuses
@@ -2401,6 +2402,34 @@ Proof
   cheat
 QED
 
+Theorem m2v_reachable_invoke_ret_buf:
+  !C fn i.
+    ALL_DISTINCT (MAP (\f. f.fn_name) C.ctx_functions) /\
+    MEM fn (reachable_ctx C).ctx_functions /\
+    MEM i (fn_insts fn) /\ i.inst_opcode = INVOKE ==>
+    (icf_invoke_has_ret_buf (icf_fn_meta_of (reachable_ctx C))
+       (reachable_ctx C).ctx_functions i <=>
+     icf_invoke_has_ret_buf (icf_fn_meta_of C) C.ctx_functions i)
+Proof
+  rpt strip_tac >>
+  `icf_invoke_layout (reachable_ctx C).ctx_functions i =
+    icf_invoke_layout C.ctx_functions i` by
+    metis_tac[icf_invoke_layout_reachable] >>
+  Cases_on `icf_invoke_layout C.ctx_functions i`
+  >- fs[icf_invoke_has_ret_buf_def] >>
+  rename1 `icf_invoke_layout C.ctx_functions i = SOME layout` >>
+  PairCases_on `layout` >>
+  rename1 `icf_invoke_layout C.ctx_functions i = SOME (nm,hp)` >>
+  `MEM nm (MAP (\f. f.fn_name) (reachable_ctx C).ctx_functions)` by
+    metis_tac[icf_invoke_layout_name_mem] >>
+  `?g. MEM g (reachable_ctx C).ctx_functions /\ g.fn_name = nm` by
+    metis_tac[MEM_MAP] >>
+  `FLOOKUP (icf_fn_meta_of (reachable_ctx C)) nm =
+    FLOOKUP (icf_fn_meta_of C) nm` by
+    metis_tac[icf_fn_meta_of_reachable_lookup] >>
+  fs[icf_invoke_has_ret_buf_def]
+QED
+
 (* The line moves from a context to its reachable part.  For a reachable
    function every context read in the guard, the reads and the writes is
    local to its reachable callees: icf_invoke_has_ret_buf looks up the
@@ -2430,7 +2459,90 @@ Theorem m2v_store_line_pre_walk_reachable:
     m2v_store_line_pre_walk C ==>
     m2v_store_line_pre_walk (reachable_ctx C)
 Proof
-  cheat
+  rpt strip_tac >> qabbrev_tac `R = reachable_ctx C` >>
+  qabbrev_tac `st = DRESTRICT (readonly_mem_analyze C)
+    (set (MAP (\f. f.fn_name) R.ctx_functions))` >>
+  `!f. MEM f R.ctx_functions ==> MEM f C.ctx_functions /\
+        fcg_is_reachable (fcg_analyze C) f.fn_name` by
+    simp[Abbr `R`,reachable_ctx_def,MEM_FILTER] >>
+  `!xs : ir_function list. ALL_DISTINCT (MAP (\f. f.fn_name) xs) ==>
+    ALL_DISTINCT (MAP (\f. f.fn_name)
+      (FILTER (\f. fcg_is_reachable (fcg_analyze C) f.fn_name) xs))` by
+    (Induct >> rw[MEM_MAP,MEM_FILTER] >> metis_tac[]) >>
+  `ALL_DISTINCT (MAP (\f. f.fn_name) R.ctx_functions)` by
+    simp[Abbr `R`,reachable_ctx_def] >>
+  `!nm k. rma_is_readonly st nm k ==> rma_is_readonly (readonly_mem_analyze R) nm k` by
+    (qpat_x_assum `!C0. ALL_DISTINCT _ ==> _` (qspec_then `R` mp_tac) >>
+     asm_rewrite_tac[] >> disch_then (qspec_then `st` mp_tac) >>
+     impl_tac >- (simp[Abbr `st`,Abbr `R`] >> metis_tac[rma_reachable_table_supported]) >> simp[]) >>
+  `!nm k. MEM nm (MAP (\f. f.fn_name) R.ctx_functions) /\
+          rma_is_readonly (readonly_mem_analyze C) nm k ==>
+          rma_is_readonly st nm k` by
+    simp[Abbr `st`,readonlyMemoryArgsSoundTheory.rma_is_readonly_iff,FLOOKUP_DRESTRICT] >>
+  `!n m. fcg_is_reachable (fcg_analyze C) n /\ fn_directly_calls C n m /\
+         MEM m (ctx_fn_names C) ==> fcg_is_reachable (fcg_analyze C) m` by
+    (Cases_on `C.ctx_entry` >> simp[fcg_analyze_def,fcg_is_reachable_def,fcg_empty_def] >>
+     rename1 `C.ctx_entry = SOME entry` >>
+     mp_tac (Q.SPECL [`C`,`[entry]`,`[]`,`fcg_empty`] fcgDfsTheory.fcg_dfs_reachable_closed) >>
+     simp[fcg_empty_def]) >>
+  `!f i nm k. MEM f R.ctx_functions /\ MEM i (fn_insts f) /\ i.inst_opcode = INVOKE /\
+         icf_get_callee_name i = SOME nm /\ rma_is_readonly (readonly_mem_analyze C) nm k ==>
+         rma_is_readonly (readonly_mem_analyze R) nm k` by
+    (rpt strip_tac >> `?g. MEM g C.ctx_functions /\ g.fn_name = nm` by
+       metis_tac[rma_readonly_mark_in_context] >>
+     `?args. i.inst_operands = Label nm :: args` by
+       (Cases_on `i.inst_operands` >> fs[icf_get_callee_name_def] >>
+        rename1 `i.inst_operands = hd::args` >> Cases_on `hd` >> fs[]) >>
+     `fn_directly_calls C f.fn_name nm` by
+       (simp[fn_directly_calls_def] >> qexists_tac `f` >>
+        simp[o1ScheduleDecompHelpersTheory.lookup_function_member_iff] >> metis_tac[]) >>
+     `fcg_is_reachable (fcg_analyze C) nm` by metis_tac[ctx_fn_names_def,MEM_MAP] >>
+     `MEM nm (MAP (\g. g.fn_name) R.ctx_functions)` by
+       (simp[Abbr `R`,reachable_ctx_def,MEM_MAP,MEM_FILTER] >> metis_tac[]) >> metis_tac[]) >>
+  `!f i. MEM f R.ctx_functions /\ MEM i (fn_insts f) /\ i.inst_opcode = INVOKE ==>
+     (icf_invoke_has_ret_buf (icf_fn_meta_of R) R.ctx_functions i <=>
+      icf_invoke_has_ret_buf (icf_fn_meta_of C) C.ctx_functions i)` by
+    (simp[Abbr `R`] >> metis_tac[m2v_reachable_invoke_ret_buf]) >>
+  `!f i ao. MEM f R.ctx_functions /\ MEM i (fn_insts f) ==>
+    (m2v_ctx_read R f ao i <=> m2v_ctx_read C f ao i) /\
+    (m2v_ctx_write R f ao i <=> m2v_ctx_write C f ao i)` by
+    (rpt strip_tac >> Cases_on `i.inst_opcode = INVOKE` >>
+     asm_simp_tac bool_ss [m2v_ctx_read_def,m2v_ctx_write_def] >> metis_tac[]) >>
+  `!f ao. MEM f R.ctx_functions /\
+    m2v_ctx_guard (\nm. {k | ~rma_is_readonly (readonly_mem_analyze R) nm k}) R f ao ==>
+    m2v_ctx_guard (\nm. {k | ~rma_is_readonly (readonly_mem_analyze C) nm k}) C f ao` by
+    (simp[m2v_ctx_guard_def,m2v_mutable_arg_guard_def] >> metis_tac[]) >>
+  `!f bb j. MEM bb f.fn_blocks /\ j < LENGTH bb.bb_instructions ==>
+    MEM (EL j bb.bb_instructions) (fn_insts f)` by metis_tac[EL_MEM,MEM_fn_insts] >>
+  `!f path j q w. fn_path_inst_before f path j q w ==> MEM w (fn_insts f)` by
+    (rpt gen_tac >> Cases_on `q` >> simp[fn_path_inst_before_def] >> metis_tac[]) >>
+  fs[m2v_store_line_pre_walk_def,m2v_store_line_pre_walk_at_def,EVERY_MEM] >>
+  conj_tac
+  >- (rpt strip_tac >> rename1 `MEM f R.ctx_functions` >>
+      `m2v_store_line_ctx (\nm. {k | ~rma_is_readonly (readonly_mem_analyze C) nm k}) C f` by metis_tac[] >>
+      fs[m2v_store_line_ctx_def] >> rpt strip_tac >>
+      rename1 `a.inst_outputs = [ao]` >> rename1 `j < LENGTH bb.bb_instructions` >>
+      rename1 `is_fn_path f path` >>
+      qpat_x_assum `!a ao. MEM a (fn_insts f) /\ _ ==> _`
+        (qspecl_then [`a`,`ao`] mp_tac) >> impl_tac >- metis_tac[] >>
+      disch_then (qspecl_then [`bb`,`j`,`path`] mp_tac) >>
+      impl_tac >- metis_tac[] >> strip_tac >> metis_tac[]) >>
+  rpt strip_tac >> rename1 `MEM fn R.ctx_functions` >>
+  rename1 `a.inst_outputs = [ao]` >> rename1 `EL 1 i.inst_operands = Var v` >>
+  rename1 `MEM g R.ctx_functions` >>
+  qpat_x_assum `!fn a ao i v g. MEM fn C.ctx_functions /\ _ ==> _`
+    (qspecl_then [`fn`,`a`,`ao`,`i`,`v`,`g`] mp_tac) >>
+  impl_tac >- (simp[] >> metis_tac[]) >> strip_tac >>
+  qexists_tac `p` >> simp[] >> conj_tac
+  >- (fs[m2v_callee_ret_line_def] >> rpt strip_tac >>
+      rename1 `j < LENGTH bb.bb_instructions` >> rename1 `is_fn_path g path` >>
+      qpat_x_assum `!bb j path. MEM bb g.fn_blocks /\ _ ==> _`
+        (qspecl_then [`bb`,`j`,`path`] mp_tac) >>
+      impl_tac >- simp[] >> strip_tac >> metis_tac[]) >>
+  fs[m2v_ret_buf_uses_def] >> rpt strip_tac >>
+  rename1 `MEM use_i (fn_insts g)` >> rename1 `MEM (Var u) use_i.inst_operands` >>
+  qpat_x_assum `!i u. MEM i (fn_insts g) /\ _ ==> _`
+    (qspecl_then [`use_i`,`u`] mp_tac) >> impl_tac >- simp[] >> metis_tac[]
 QED
 
 (* The guard-back across the inliner is stated per splice, so that the
@@ -2816,19 +2928,6 @@ Proof
   cheat
 QED
 
-(* After a round inlines the candidate at every recorded site, no reachable
-   function calls it, so removing it leaves the reachable part unchanged. *)
-Theorem inline_candidate_remove_reachable_ctx:
-  !C callee ist C' ist'.
-    inliner_shape_ok_at ShapeO2 C /\ inliner_site_fresh C ist /\
-    MEM callee (reachable_ctx C).ctx_functions /\
-    0 < LENGTH (fcg_get_call_sites (fcg_analyze C) callee.fn_name) /\
-    inline_candidate C (fcg_analyze C) callee ist = (C',ist') ==>
-    reachable_ctx (remove_function callee.fn_name C') = reachable_ctx C'
-Proof
-  cheat
-QED
-
 (* The pre-walk line across one inline_at_site step, on the reachable
    part.  It reads the guard back through m2v_ctx_guard_back_inline_site
    and moves the line from the origin allocation to its copy. *)
@@ -2869,7 +2968,7 @@ QED
    unreachable-function prune keeps.  Proof: induction over the rounds and,
    inside a round, over its sites, carrying the line, the comparison fact,
    reachability, and the inliner's shape and pointer facts by their
-   per-splice carries; each removal by inline_candidate_remove_reachable_ctx. *)
+   per-splice carries. *)
 Theorem m2v_store_line_pre_walk_inline:
   !rpolicy th unit supply unit' supply' P W.
     inliner_shape_ok_at ShapeO2 unit.cu_context /\
