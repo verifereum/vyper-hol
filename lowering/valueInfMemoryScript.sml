@@ -1,6 +1,6 @@
 Theory valueInfMemory
 Ancestors vyperTyping vyperValue vyperTypeDefaults valueEncodingDefs
-  valueEncodingProofs list pair
+  valueEncodingProofs valueTypingMemoryProps list pair
 
 Theorem typed_no_inf_default_mutual[local]:
   (!tv v. value_has_type tv v /\ value_no_inf tv v ==>
@@ -134,4 +134,23 @@ Theorem evaluated_typed_memory_no_inf:
   val_in_memory tv v off mem ==> value_no_inf tv v
 Proof
   metis_tac[evaluated_typed_memory_no_inf_mutual]
+QED
+
+Theorem typed_value_in_memory_wf:
+  (!tv v off. value_has_type tv v /\ val_in_memory tv v off mem ==>
+    val_wf tv v) /\
+  (!tvs vs off. values_have_types tvs vs /\ tuple_in_memory vs tvs off mem ==>
+    tuple_val_wf vs tvs) /\
+  (!tv n kvs off. sparse_has_type tv n kvs /\ kvs_in_memory kvs off tv mem ==>
+    kvs_val_wf kvs tv n) /\
+  (!tv vs off. all_have_type tv vs /\ elems_in_memory vs off tv mem ==>
+    elems_val_wf vs tv) /\
+  (!fts fs off. struct_has_type fts fs /\ fields_in_memory fs fts off mem ==>
+    fields_val_wf fs fts)
+Proof
+  ho_match_mp_tac value_has_type_ind >>
+  rw[value_has_type_def, val_in_memory_def, val_wf_def, valueEncodingTheory.type_memory_size_def] >>
+  res_tac >> fs[] >>
+  irule arithmeticTheory.LESS_EQ_TRANS >>
+  goal_assum (drule_at Any) >> simp[valueTypingMemoryPropsTheory.word_size_capacity]
 QED

@@ -671,7 +671,7 @@ QED
    The free variable s is scaffolding: mstore only reads s.vs_memory
    (overridden to mem), so the result is independent of other fields. *)
 (* Helper: kvs_val_wf implies val_wf for each MEM element *)
-Theorem kvs_val_wf_mem[local]:
+Theorem kvs_val_wf_mem:
   ∀ kvs tv bound k v.
     kvs_val_wf kvs tv bound ∧ MEM (k,v) kvs ⇒ val_wf tv v
 Proof
@@ -731,6 +731,16 @@ Proof
 QED
 
 (* Slot i of an n-slot array of t-sized elements ends inside the array. *)
+Theorem represented_sparse_lookup_val_wf:
+  kvs_val_wf kvs tv n /\
+  val_in_memory tv (case ALOOKUP kvs i of NONE => default_value tv | SOME v => v)
+    off mem ==>
+  val_wf tv (case ALOOKUP kvs i of NONE => default_value tv | SOME v => v)
+Proof
+  strip_tac >> Cases_on `ALOOKUP kvs i` >> fs[] >>
+  metis_tac[val_in_memory_default_val_wf, kvs_val_wf_mem, alistTheory.ALOOKUP_MEM]
+QED
+
 Theorem slot_end_le[local]:
   ∀(k:num) n t. k < n ⇒ k * t + t ≤ n * t
 Proof
@@ -741,7 +751,36 @@ Proof
   REWRITE_TAC[arithmeticTheory.MULT] >> DECIDE_TAC
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0007
+Theorem mstore_preserves_val_in_memory_proof:
+  (∀ ty v off mem off2 (w:bytes32).
+    val_in_memory ty v off mem ∧ val_wf ty v ∧
+    (off2 + 32 ≤ off ∨ off + type_memory_size ty ≤ off2) ⇒
+    val_in_memory ty v off (mstore off2 w (s with vs_memory := mem)).vs_memory) ∧
+  (∀ fields field_tvs off mem off2 (w:bytes32).
+    fields_in_memory fields field_tvs off mem ∧
+    fields_val_wf fields field_tvs ∧
+    (off2 + 32 ≤ off ∨ off + type_memory_size_fields field_tvs ≤ off2) ⇒
+    fields_in_memory fields field_tvs off
+      (mstore off2 w (s with vs_memory := mem)).vs_memory) ∧
+  (∀ vs off tv mem off2 (w:bytes32).
+    elems_in_memory vs off tv mem ∧ elems_val_wf vs tv ∧
+    (off2 + 32 ≤ off ∨
+     off + LENGTH vs * type_memory_size tv ≤ off2) ⇒
+    elems_in_memory vs off tv
+      (mstore off2 w (s with vs_memory := mem)).vs_memory) ∧
+  (∀ (kvs : (num # value) list) base_off tv mem off2 (w:bytes32).
+    kvs_in_memory kvs base_off tv mem ∧
+    (∀ k v. MEM (k,v) kvs ⇒ val_wf tv v) ∧
+    (∀ k v. MEM (k,v) kvs ⇒
+      off2 + 32 ≤ base_off + k * type_memory_size tv ∨
+      base_off + k * type_memory_size tv + type_memory_size tv ≤ off2) ⇒
+    kvs_in_memory kvs base_off tv
+      (mstore off2 w (s with vs_memory := mem)).vs_memory) ∧
+  (∀ vs tvs off mem off2 (w:bytes32).
+    tuple_in_memory vs tvs off mem ∧ tuple_val_wf vs tvs ∧
+    (off2 + 32 ≤ off ∨ off + type_memory_size_list tvs ≤ off2) ⇒
+    tuple_in_memory vs tvs off
+      (mstore off2 w (s with vs_memory := mem)).vs_memory)
 Proof
   ho_match_mp_tac val_in_memory_ind >> rpt conj_tac
   (* 1-4: Primitives (BoolV, IntV, FlagV, DecimalV) + NoneV + base [] cases *)
@@ -764,7 +803,9 @@ Proof
       fs[mstore_mem_word_at_disjoint_proof, mstore_mem_bytes_at_disjoint_proof])
   (* 6: StringV *)
   >- (rpt gen_tac >> rpt strip_tac >>
-      gvs[val_in_memory_def, val_wf_def] >>
+      Cases_on `ty` >> gvs[val_in_memory_def, val_wf_def] >>
+      TRY (rename1 `BaseTV bt` >> Cases_on `bt` >>
+           gvs[val_in_memory_def, val_wf_def]) >>
       `off + 32 ≤ off2 ∨ off2 + 32 ≤ off` by DECIDE_TAC >>
       simp[mstore_mem_word_at_disjoint_proof, mstore_mem_bytes_at_disjoint_proof] >>
       gvs[])
@@ -802,7 +843,9 @@ Proof
       rpt strip_tac >>
       qpat_x_assum `∀i. _ ⇒ ∀x y. _` (qspec_then `i` mp_tac) >>
       simp[] >> disch_then irule >>
-      simp[val_wf_default_value_proof] >>
+      `val_wf t (default_value t)` by
+        (irule val_in_memory_default_val_wf >> metis_tac[]) >>
+      simp[] >>
       drule slot_end_le >>
       disch_then (qspec_then `type_memory_size t` mp_tac) >>
       DECIDE_TAC))
@@ -835,40 +878,6 @@ Proof
       gvs[val_in_memory_def, val_wf_def, type_memory_size_def, LET_THM,
           AllCaseEqs()] >>
       conj_tac >> first_x_assum irule >> simp[type_memory_size_def])
-QED
-*)
-Theorem mstore_preserves_val_in_memory_proof:
-  (∀ ty v off mem off2 (w:bytes32).
-    val_in_memory ty v off mem ∧ val_wf ty v ∧
-    (off2 + 32 ≤ off ∨ off + type_memory_size ty ≤ off2) ⇒
-    val_in_memory ty v off (mstore off2 w (s with vs_memory := mem)).vs_memory) ∧
-  (∀ fields field_tvs off mem off2 (w:bytes32).
-    fields_in_memory fields field_tvs off mem ∧
-    fields_val_wf fields field_tvs ∧
-    (off2 + 32 ≤ off ∨ off + type_memory_size_fields field_tvs ≤ off2) ⇒
-    fields_in_memory fields field_tvs off
-      (mstore off2 w (s with vs_memory := mem)).vs_memory) ∧
-  (∀ vs off tv mem off2 (w:bytes32).
-    elems_in_memory vs off tv mem ∧ elems_val_wf vs tv ∧
-    (off2 + 32 ≤ off ∨
-     off + LENGTH vs * type_memory_size tv ≤ off2) ⇒
-    elems_in_memory vs off tv
-      (mstore off2 w (s with vs_memory := mem)).vs_memory) ∧
-  (∀ (kvs : (num # value) list) base_off tv mem off2 (w:bytes32).
-    kvs_in_memory kvs base_off tv mem ∧
-    (∀ k v. MEM (k,v) kvs ⇒ val_wf tv v) ∧
-    (∀ k v. MEM (k,v) kvs ⇒
-      off2 + 32 ≤ base_off + k * type_memory_size tv ∨
-      base_off + k * type_memory_size tv + type_memory_size tv ≤ off2) ⇒
-    kvs_in_memory kvs base_off tv
-      (mstore off2 w (s with vs_memory := mem)).vs_memory) ∧
-  (∀ vs tvs off mem off2 (w:bytes32).
-    tuple_in_memory vs tvs off mem ∧ tuple_val_wf vs tvs ∧
-    (off2 + 32 ≤ off ∨ off + type_memory_size_list tvs ≤ off2) ⇒
-    tuple_in_memory vs tvs off
-      (mstore off2 w (s with vs_memory := mem)).vs_memory)
-Proof
-  cheat
 QED
 
 (* ===== Layer 2: memory agreement on a footprint ===== *)
@@ -1454,7 +1463,35 @@ Proof
   REWRITE_TAC[arithmeticTheory.MULT] >> DECIDE_TAC
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0010
+Theorem val_in_memory_relocate_proof:
+  (!ty v a mem b mem'.
+    val_in_memory ty v a mem /\ val_wf ty v /\
+    mem_bytes_at a (type_memory_size ty) mem =
+    mem_bytes_at b (type_memory_size ty) mem' ==>
+    val_in_memory ty v b mem') /\
+  (!fields field_tvs a mem b mem'.
+    fields_in_memory fields field_tvs a mem /\
+    fields_val_wf fields field_tvs /\
+    mem_bytes_at a (type_memory_size_fields field_tvs) mem =
+    mem_bytes_at b (type_memory_size_fields field_tvs) mem' ==>
+    fields_in_memory fields field_tvs b mem') /\
+  (!vs a tv mem b mem'.
+    elems_in_memory vs a tv mem /\ elems_val_wf vs tv /\
+    mem_bytes_at a (LENGTH vs * type_memory_size tv) mem =
+    mem_bytes_at b (LENGTH vs * type_memory_size tv) mem' ==>
+    elems_in_memory vs b tv mem') /\
+  (!(kvs : (num # value) list) a tv mem b mem'.
+    kvs_in_memory kvs a tv mem /\
+    (!k v. MEM (k,v) kvs ==>
+      val_wf tv v /\
+      mem_bytes_at (a+k*type_memory_size tv) (type_memory_size tv) mem =
+      mem_bytes_at (b+k*type_memory_size tv) (type_memory_size tv) mem') ==>
+    kvs_in_memory kvs b tv mem') /\
+  (!vs tvs a mem b mem'.
+    tuple_in_memory vs tvs a mem /\ tuple_val_wf vs tvs /\
+    mem_bytes_at a (type_memory_size_list tvs) mem =
+    mem_bytes_at b (type_memory_size_list tvs) mem' ==>
+    tuple_in_memory vs tvs b mem')
 Proof
   ho_match_mp_tac val_in_memory_ind >> rpt conj_tac >>
   rpt strip_tac >>
@@ -1464,6 +1501,14 @@ Proof
        qpat_x_assum `!i. _ ==> mem_word_at _ _ = _`
          (qspec_then `0` mp_tac) >> simp[] >>
        disch_then (assume_tac o SYM) >> simp[] >> NO_TAC)
+  >~ [`StringV`]
+  >- (Cases_on `ty` >> gvs[val_in_memory_def, val_wf_def] >>
+      TRY (rename1 `BaseTV bt` >> Cases_on `bt` >>
+           gvs[val_in_memory_def, val_wf_def]) >>
+      qpat_x_assum `!i. _ ==> mem_word_at _ _ = _`
+        (qspec_then `0` mp_tac) >>
+      qpat_x_assum `!i k. _ ==> mem_bytes_at _ _ _ = _`
+        (qspecl_then [`32`, `LENGTH s`] mp_tac) >> simp[] >> metis_tac[])
   >~ [`BytesV`]
   >- (Cases_on `ty` >>
       gvs[val_in_memory_def, val_wf_def, type_memory_size_def] >>
@@ -1498,7 +1543,9 @@ Proof
       rpt strip_tac >>
       qpat_x_assum `!i. _ ==> !x y. _` (qspec_then `i` mp_tac) >>
       simp[] >> disch_then irule >>
-      simp[val_wf_default_value_proof] >>
+      `val_wf elem_tv (default_value elem_tv)` by
+        (irule val_in_memory_default_val_wf >> metis_tac[]) >>
+      simp[] >>
       irule mem_bytes_at_translate_slot >> qexists_tac `bound` >> simp[])
   >~ [`TupleV`]
   >- (Cases_on `ty` >> gvs[val_in_memory_def, val_wf_def] >>
@@ -1523,39 +1570,6 @@ Proof
       first_x_assum irule >>
       qpat_x_assum `!i k. _ ==> mem_bytes_at _ _ _ = _`
         (qspec_then `0` mp_tac) >> simp[])
-QED
-*)
-Theorem val_in_memory_relocate_proof:
-  (!ty v a mem b mem'.
-    val_in_memory ty v a mem /\ val_wf ty v /\
-    mem_bytes_at a (type_memory_size ty) mem =
-    mem_bytes_at b (type_memory_size ty) mem' ==>
-    val_in_memory ty v b mem') /\
-  (!fields field_tvs a mem b mem'.
-    fields_in_memory fields field_tvs a mem /\
-    fields_val_wf fields field_tvs /\
-    mem_bytes_at a (type_memory_size_fields field_tvs) mem =
-    mem_bytes_at b (type_memory_size_fields field_tvs) mem' ==>
-    fields_in_memory fields field_tvs b mem') /\
-  (!vs a tv mem b mem'.
-    elems_in_memory vs a tv mem /\ elems_val_wf vs tv /\
-    mem_bytes_at a (LENGTH vs * type_memory_size tv) mem =
-    mem_bytes_at b (LENGTH vs * type_memory_size tv) mem' ==>
-    elems_in_memory vs b tv mem') /\
-  (!(kvs : (num # value) list) a tv mem b mem'.
-    kvs_in_memory kvs a tv mem /\
-    (!k v. MEM (k,v) kvs ==>
-      val_wf tv v /\
-      mem_bytes_at (a+k*type_memory_size tv) (type_memory_size tv) mem =
-      mem_bytes_at (b+k*type_memory_size tv) (type_memory_size tv) mem') ==>
-    kvs_in_memory kvs b tv mem') /\
-  (!vs tvs a mem b mem'.
-    tuple_in_memory vs tvs a mem /\ tuple_val_wf vs tvs /\
-    mem_bytes_at a (type_memory_size_list tvs) mem =
-    mem_bytes_at b (type_memory_size_list tvs) mem' ==>
-    tuple_in_memory vs tvs b mem')
-Proof
-  cheat
 QED
 
 (* Zero-layout values occupy no memory, for any backing memory. *)
