@@ -68,7 +68,13 @@ Theorem icf_invoke_layout_name_mem:
     icf_invoke_layout functions i = SOME (nm, hp) ==>
     MEM nm (MAP (\f. f.fn_name) functions)
 Proof
-  cheat
+  rpt gen_tac >>
+  Cases_on `icf_get_callee_name i` >> simp[icf_invoke_layout_def] >>
+  rename1 `icf_get_callee_name i = SOME name` >>
+  Cases_on `FIND (\f. f.fn_name = name) functions` >> simp[MEM_MAP] >>
+  strip_tac >>
+  drule venomInstTheory.FIND_MEM >> drule venomInstTheory.FIND_P >>
+  simp[] >> metis_tac[]
 QED
 
 Theorem icf_fn_meta_of_reachable_lookup:
