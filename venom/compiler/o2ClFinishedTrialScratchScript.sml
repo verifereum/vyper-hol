@@ -640,6 +640,16 @@ End
 
 (* ===== What the restarted run asks of a history and of its pairing ===== *)
 
+Theorem cp_entry_sample_last_edge[local]:
+  !X b a.
+    ptr_chrono_step X b a /\
+    a.po_state.vs_inst_idx = 0 /\ a.po_state.vs_prev_bb = NONE ==>
+    a.po_prov = FEMPTY /\
+    LENGTH a.po_stack = SUC (LENGTH b.po_stack)
+Proof
+  cheat
+QED
+
 (* A point with index 0 and no previous block is the root, or was entered by a
    call. *)
 Theorem cp_entry_sample_root_or_call:
