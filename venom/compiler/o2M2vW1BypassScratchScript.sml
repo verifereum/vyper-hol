@@ -196,24 +196,6 @@ Proof
   gvs[Excl "MAPi_def", LAST_APPEND_NOT_NIL, LAST_CONS_cond] >> metis_tac[]
 QED
 
-Theorem w1_bypass_branch_run:
-  wf_function f /\ EVERY (\i. i.inst_opcode <> PHI) (fn_insts f) ==>
-  (branch_forces F f u v w <=>
-   ?vb pre. lookup_block v f.fn_blocks = SOME vb /\ vb.bb_instructions <> [] /\
-     (LAST vb.bb_instructions).inst_opcode = JNZ /\
-     (if u = v then pre = [] else
-      ?ub. lookup_block u f.fn_blocks = SOME ub /\ ub.bb_instructions <> [] /\
-        (LAST ub.bb_instructions).inst_opcode = JMP /\
-        (LAST ub.bb_instructions).inst_operands = [Label v] /\
-        pre = FRONT ub.bb_instructions) /\
-     FDOM (FOLDL (\lat i. sccp_transfer_inst f i lat)
-       (sccp_bottom with sl_executable := T) (pre ++ vb.bb_instructions)).sl_targets = {w})
-Proof
-  strip_tac >> drule trial_branch_no_phi_run >> simp[] >>
-  disch_then (fn th => PURE_REWRITE_TAC[th]) >> simp[] >>
-  Cases_on `u = v` >> simp[] >> metis_tac[]
-QED
-
 Theorem w1_bypass_retarget_jnz:
   i.inst_opcode = JNZ /\ inst_wf i /\ scfg_jnz_inst_ok i /\
   st.sl_executable /\ st.sl_targets = FEMPTY /\ w <> old /\
@@ -353,48 +335,81 @@ Proof
 QED
 
 Theorem w1_bypass_live_branch:
-  wf_function f /\ fn_inst_wf f /\ scfg_jnz_condition_ok f /\
-  EVERY (\i. i.inst_opcode <> PHI) (fn_insts f) /\
-  wf_function g /\ EVERY (\i. i.inst_opcode <> PHI) (fn_insts g) /\
-  lookup_block a.bb_label f.fn_blocks = SOME a /\
-  lookup_block b.bb_label f.fn_blocks = SOME b /\ can_bypass_jump f a b /\
-  bb_succs b = [target] /\ lookup_block target f.fn_blocks = SOME t /\
-  do_merge_jump f a b lm = SOME (g,lm') /\
-  branch_forces F f u v w /\ v <> b.bb_label /\ w <> b.bb_label ==>
-  branch_forces F g (if u = b.bb_label then v else u) v w \/
-  (!l. fn_cfg_edge g v l ==> l = w)
+  !tl.
+    wf_function f /\ fn_inst_wf f /\ scfg_jnz_condition_ok f /\
+    EVERY (\i. i.inst_opcode <> PHI) (fn_insts f) /\
+    wf_function g /\ EVERY (\i. i.inst_opcode <> PHI) (fn_insts g) /\
+    lookup_block a.bb_label f.fn_blocks = SOME a /\
+    lookup_block b.bb_label f.fn_blocks = SOME b /\ can_bypass_jump f a b /\
+    bb_succs b = [target] /\ lookup_block target f.fn_blocks = SOME t /\
+    do_merge_jump f a b lm = SOME (g,lm') /\
+    branch_forces tl f u v w /\ v <> b.bb_label /\ w <> b.bb_label ==>
+    branch_forces tl g (if u = b.bb_label then v else u) v w \/
+    (!l. fn_cfg_edge g v l ==> l = w)
 Proof
-  strip_tac >> drule_all (iffLR w1_bypass_branch_run) >> strip_tac >>
+  gen_tac >> strip_tac >> drule_all (iffLR trial_branch_no_phi_run) >> strip_tac >>
   drule_all w1_bypass_lookup_nophi >> strip_tac >>
   `b.bb_instructions = [LAST b.bb_instructions]` by metis_tac[w1_bypass_single_terminator] >>
-  `(if (if u = b.bb_label then v else u) = v then pre = [] else
-     ?ub. lookup_block (if u = b.bb_label then v else u) g.fn_blocks = SOME ub /\ ub.bb_instructions <> [] /\
-       (LAST ub.bb_instructions).inst_opcode = JMP /\
-       (LAST ub.bb_instructions).inst_operands = [Label v] /\
-       pre = FRONT ub.bb_instructions)` by
-    (irule w1_bypass_predecessor >> simp[] >> qexistsl [`a`,`f`] >> simp[] >>
-     rpt strip_tac >> drule_all w1_bypass_lookup_nophi >> simp[]) >>
-  simp[Once w1_bypass_branch_run] >>
+  qabbrev_tac `pre = TAKE (LENGTH xs - LENGTH vtl) xs` >>
+  `xs = pre ++ vtl /\ EVERY (\i. ~is_terminator i.inst_opcode) pre /\
+   (if (if u = b.bb_label then v else u) = v then pre = [] else
+    vpre = [] /\
+    ?ub upre utl. lookup_block (if u = b.bb_label then v else u) g.fn_blocks = SOME ub /\
+      ub.bb_instructions = upre ++ utl /\ utl <> [] /\
+      (LAST utl).inst_opcode = JMP /\ (LAST utl).inst_operands = [Label v] /\
+      (if tl then EVERY (\i. i.inst_opcode <> INVOKE) utl else upre = []) /\
+      pre = FRONT utl)` by
+    (Cases_on `u = v` >- fs[Abbr `pre`] >> fs[] >>
+     `LAST ub.bb_instructions = LAST utl /\
+      EVERY (\i. ~is_terminator i.inst_opcode) (FRONT utl)` by
+       (`bb_well_formed ub` by metis_tac[lookup_block_member_label,wf_function_def] >>
+        drule bb_well_formed_front_nonterminators >> simp[FRONT_APPEND_NOT_NIL,LAST_APPEND_NOT_NIL]) >>
+     Cases_on `u = b.bb_label` >-
+       (`ub = b` by metis_tac[optionTheory.SOME_11] >>
+        `FRONT utl = []` by
+          (qpat_x_assum `ub.bb_instructions = upre ++ utl` mp_tac >> fs[] >>
+           Cases_on `upre` >> Cases_on `utl` >> gvs[]) >>
+        simp[Abbr `pre`]) >>
+     `u <> a.bb_label` by
+       (strip_tac >> `a = ub` by metis_tac[optionTheory.SOME_11] >>
+        `bb_succs ub = [v]` by (irule w1_bypass_jmp_succs >> simp[]) >>
+        gvs[can_bypass_jump_def,num_succs_def]) >>
+     `lookup_block u g.fn_blocks = SOME ub` by (drule_all w1_bypass_lookup_nophi >> simp[]) >>
+     simp[Abbr `pre`,TAKE_APPEND1] >> qexistsl [`upre`,`utl`] >> simp[]) >>
+  `EVERY (\i. ~is_terminator i.inst_opcode) (vpre ++ FRONT vtl)` by
+    (`bb_well_formed vb` by metis_tac[lookup_block_member_label,wf_function_def] >>
+     drule bb_well_formed_front_nonterminators >> simp[FRONT_APPEND_NOT_NIL]) >>
+  simp[Once trial_branch_no_phi_run] >>
   qpat_x_assum `lookup_block v g.fn_blocks = SOME _` mp_tac >>
   Cases_on `v = a.bb_label` >-
     (simp[] >> strip_tac >>
-     `MEM vb f.fn_blocks` by metis_tac[lookup_block_member_label] >>
-     `inst_wf (LAST vb.bb_instructions) /\ scfg_jnz_inst_ok (LAST vb.bb_instructions)` by
-       metis_tac[LAST_MEM, fn_inst_wf_def, scfg_jnz_condition_ok_def] >>
-     `EVERY (\i. ~is_terminator i.inst_opcode) (pre ++ FRONT vb.bb_instructions)` by
-       (simp[EVERY_APPEND] >> conj_tac
-        >- (Cases_on `u = v` >> gvs[] >>
-            metis_tac[lookup_block_member_label, wf_function_def,bb_well_formed_front_nonterminators]) >>
-        metis_tac[wf_function_def,bb_well_formed_front_nonterminators]) >>
-     drule_all (Q.INST [`old` |-> `b.bb_label`] w1_bypass_retarget_run) >>
-     disch_then (qspecl_then [`target`,`g`] mp_tac) >> simp[] >> strip_tac
-     >- (disj1_tac >> qexists `pre` >> fs[]) >>
+     `MEM vb f.fn_blocks /\ MEM (LAST vtl) vb.bb_instructions` by
+       metis_tac[lookup_block_member_label,LAST_MEM,MEM_APPEND] >>
+     `inst_wf (LAST vtl) /\ scfg_jnz_inst_ok (LAST vtl)` by
+       metis_tac[fn_inst_wf_def,scfg_jnz_condition_ok_def] >>
+     qabbrev_tac `conv = \i. if is_terminator i.inst_opcode
+                       then canon_jnz_inst (subst_label_inst b.bb_label target i) else i` >>
+     `MAP conv vpre = vpre` by
+       (irule unitLabelMapIdentityTheory.MAP_eq_self >> fs[Abbr `conv`,EVERY_MEM,EVERY_APPEND]) >>
+     `!z. (conv z).inst_opcode = INVOKE <=> z.inst_opcode = INVOKE` by
+       (gen_tac >> simp[Abbr `conv`] >> IF_CASES_TAC >> simp[] >>
+        `is_terminator (canon_jnz_inst (subst_label_inst b.bb_label target z)).inst_opcode` by
+          simp[w1_bypass_term_class] >> EQ_TAC >> strip_tac >> fs[is_terminator_def]) >>
+     `EVERY (\i. ~is_terminator i.inst_opcode) (pre ++ FRONT vtl)` by fs[EVERY_APPEND] >>
+     `FDOM (FOLDL (\lat i. sccp_transfer_inst f i lat)
+        (sccp_bottom with sl_executable := T) (pre ++ vtl)).sl_targets = {w}` by metis_tac[] >>
+     drule_all (Q.INST [`old` |-> `b.bb_label`, `xs` |-> `vtl`, `pre` |-> `pre`] w1_bypass_retarget_run) >>
+     disch_then (qspecl_then [`target`,`g`] mp_tac) >>
+     qpat_assum `Abbrev (conv = _)` (fn d => simp[GSYM (REWRITE_RULE [markerTheory.Abbrev_def] d)]) >>
+     strip_tac >-
+       (disj1_tac >> qexistsl [`vpre`,`MAP conv vtl`,`pre ++ MAP conv vtl`] >>
+        simp[EVERY_MAP] >> Cases_on `tl` >> fs[] >> metis_tac[]) >>
      disj2_tac >> `ALL_DISTINCT (fn_labels g)` by fs[wf_function_def] >>
      simp[scfg_lookup_edge] >> rpt strip_tac >>
      qmatch_asmsub_abbrev_tac `MEM l (bb_succs out)` >>
      `bb_succs out = [w]` by
-       (irule w1_bypass_jmp_succs >> simp[Abbr `out`]) >> fs[]) >>
-  simp[] >> strip_tac >> disj1_tac >> qexists `pre` >> simp[] >>
+       (irule w1_bypass_jmp_succs >> simp[Abbr `out`,MAP_APPEND,LAST_APPEND_NOT_NIL]) >> fs[]) >>
+  simp[] >> strip_tac >> disj1_tac >> qexistsl [`vpre`,`vtl`,`xs`] >> simp[] >>
   metis_tac[w1_bypass_fold_independent]
 QED
 
@@ -499,27 +514,28 @@ Proof
 QED
 
 Theorem w1_bypass_el_control:
-  wf_function f /\ fn_inst_wf f /\ scfg_jnz_condition_ok f /\
-  EVERY (\i. i.inst_opcode <> PHI) (fn_insts f) /\
-  wf_function g /\ EVERY (\i. i.inst_opcode <> PHI) (fn_insts g) /\
-  lookup_block a.bb_label f.fn_blocks = SOME a /\
-  lookup_block b.bb_label f.fn_blocks = SOME b /\ can_bypass_jump f a b /\
-  bb_succs b = [target] /\ lookup_block target f.fn_blocks = SOME t /\
-  do_merge_jump f a b lm = SOME (g,lm') /\ w <> b.bb_label /\
-  is_fn_path g path /\ FILTER (\x. x <> b.bb_label) path0 = path /\
-  LAST path0 <> b.bb_label /\ (MEM b.bb_label path0 ==> MEM target path) /\
-  (?n. n < LENGTH path0 - 1 /\
-    (branch_forces F f (EL n path0) (EL n path0) w \/
-     0 < n /\ branch_forces F f (EL (n-1) path0) (EL n path0) w)) ==>
-  MEM w path \/
-  (?n. n < LENGTH path - 1 /\
-    (branch_forces F g (EL n path) (EL n path) w \/
-     0 < n /\ branch_forces F g (EL (n-1) path) (EL n path) w))
+  !tl.
+    wf_function f /\ fn_inst_wf f /\ scfg_jnz_condition_ok f /\
+    EVERY (\i. i.inst_opcode <> PHI) (fn_insts f) /\
+    wf_function g /\ EVERY (\i. i.inst_opcode <> PHI) (fn_insts g) /\
+    lookup_block a.bb_label f.fn_blocks = SOME a /\
+    lookup_block b.bb_label f.fn_blocks = SOME b /\ can_bypass_jump f a b /\
+    bb_succs b = [target] /\ lookup_block target f.fn_blocks = SOME t /\
+    do_merge_jump f a b lm = SOME (g,lm') /\ w <> b.bb_label /\
+    is_fn_path g path /\ FILTER (\x. x <> b.bb_label) path0 = path /\
+    LAST path0 <> b.bb_label /\ (MEM b.bb_label path0 ==> MEM target path) /\
+    (?n. n < LENGTH path0 - 1 /\
+      (branch_forces tl f (EL n path0) (EL n path0) w \/
+       0 < n /\ branch_forces tl f (EL (n-1) path0) (EL n path0) w)) ==>
+    MEM w path \/
+    (?n. n < LENGTH path - 1 /\
+      (branch_forces tl g (EL n path) (EL n path) w \/
+       0 < n /\ branch_forces tl g (EL (n-1) path) (EL n path) w))
 Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `!u v. MEM v path0 /\ branch_forces F f u v w ==>
+  gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `!u v. MEM v path0 /\ branch_forces tl f u v w ==>
      if v = b.bb_label then MEM w path else
-       branch_forces F g (if u = b.bb_label then v else u) v w \/
+       branch_forces tl g (if u = b.bb_label then v else u) v w \/
        (!l. fn_cfg_edge g v l ==> l = w)` by
     (rpt strip_tac >> Cases_on `v = b.bb_label` >-
        (`fn_cfg_edge f b.bb_label w` by metis_tac[trial_branch_forces_edges] >>
@@ -527,9 +543,9 @@ Proof
         fs[scfg_lookup_edge] >> gvs[]) >>
      simp[] >> drule_all w1_bypass_live_branch >> simp[]) >>
   qpat_x_assum `?n. _` mp_tac >>
-  pure_rewrite_tac[w1_bypass_occ_split |> Q.ISPEC `\u v. branch_forces F f u v w` |> BETA_RULE,
-    w1_bypass_occ_split |> Q.ISPEC `\u v. branch_forces F g u v w` |> BETA_RULE] >> disch_tac >>
-  irule (Q.SPECL [`\u v. branch_forces F f u v w`,`\u v. branch_forces F g u v w`]
+  pure_rewrite_tac[w1_bypass_occ_split |> Q.ISPEC `\u v. branch_forces tl f u v w` |> BETA_RULE,
+    w1_bypass_occ_split |> Q.ISPEC `\u v. branch_forces tl g u v w` |> BETA_RULE] >> disch_tac >>
+  irule (Q.SPECL [`\u v. branch_forces tl f u v w`,`\u v. branch_forces tl g u v w`]
     w1_bypass_filtered_control |> BETA_RULE) >>
   simp[] >> qexistsl [`b.bb_label`,`f`,`path0`] >>
   pure_rewrite_tac[w1_bypass_append_cons] >> asm_rewrite_tac[]
@@ -588,21 +604,22 @@ QED
 
 (* The only source path is the expansion selected by the W1 cut. *)
 Theorem m2v_w1_add_bypass:
-  wf_function f /\ fn_inst_wf f /\ scfg_jnz_condition_ok f /\
-  EVERY (\i. i.inst_opcode <> PHI) (fn_insts f) /\
-  wf_function g /\ fn_inst_wf g /\ EVERY (\i. i.inst_opcode <> PHI) (fn_insts g) /\
-  lookup_block a.bb_label f.fn_blocks = SOME a /\
-  lookup_block b.bb_label f.fn_blocks = SOME b /\ can_bypass_jump f a b /\
-  bb_succs b = [target] /\ do_merge_jump f a b lm = SOME (g,lm') /\
-  is_fn_path g path /\ path <> [] /\
-  (?entry. fn_entry_label g = SOME entry /\ HD path = entry) /\
-  path0 = FLAT (MAPi (\n l.
-    if l = a.bb_label /\ SUC n < LENGTH path /\ EL (SUC n) path = target
-    then [a.bb_label;b.bb_label] else [l]) path) /\
-  m2v_add_witness 0 f ao path0 NONE ==>
-  m2v_add_witness 0 g ao path NONE
+  !jo.
+    wf_function f /\ fn_inst_wf f /\ scfg_jnz_condition_ok f /\
+    EVERY (\i. i.inst_opcode <> PHI) (fn_insts f) /\
+    wf_function g /\ fn_inst_wf g /\ EVERY (\i. i.inst_opcode <> PHI) (fn_insts g) /\
+    lookup_block a.bb_label f.fn_blocks = SOME a /\
+    lookup_block b.bb_label f.fn_blocks = SOME b /\ can_bypass_jump f a b /\
+    bb_succs b = [target] /\ do_merge_jump f a b lm = SOME (g,lm') /\
+    is_fn_path g path /\ path <> [] /\
+    (?entry. fn_entry_label g = SOME entry /\ HD path = entry) /\
+    path0 = FLAT (MAPi (\n l.
+      if l = a.bb_label /\ SUC n < LENGTH path /\ EL (SUC n) path = target
+      then [a.bb_label;b.bb_label] else [l]) path) /\
+    m2v_add_witness 0 f ao path0 jo ==>
+    m2v_add_witness 0 g ao path jo
 Proof
-  strip_tac >>
+  gen_tac >> strip_tac >>
   `?t. lookup_block target f.fn_blocks = SOME t` by
     (Cases_on `lookup_block target f.fn_blocks` >-
        (qpat_x_assum `do_merge_jump _ _ _ _ = _` mp_tac >> simp[do_merge_jump_def]) >> simp[]) >>
@@ -617,7 +634,7 @@ Proof
      disch_then (qspecl_then [`target`,`a.bb_label`] mp_tac) >>
      `LAST path <> b.bb_label` by (fs[EVERY_MEM] >> metis_tac[LAST_MEM]) >> simp[]) >>
   qpat_x_assum `path0 = FLAT _` kall_tac >>
-  qpat_x_assum `m2v_add_witness 0 f ao path0 NONE` mp_tac >>
+  qpat_x_assum `m2v_add_witness 0 f ao path0 jo` mp_tac >>
   simp[m2v_add_witness_def] >>
   disch_then (qx_choosel_then [`wb`,`i`,`x`,`y`,`m`] (map_every assume_tac o CONJUNCTS)) >>
   drule_all w1_bypass_keeps_add >> strip_tac >>
@@ -626,8 +643,60 @@ Proof
       FILTER (\i. ~is_terminator i.inst_opcode) (fn_insts f)` by
        (drule_all w1_bypass_nonterm_list >> simp[]) >>
      irule trial_nonterm_write_member >> simp[] >> qexists `f` >> simp[]) >>
+  `lookup_block wb.bb_label f.fn_blocks = SOME wb /\
+   lookup_block wb.bb_label g.fn_blocks = SOME out` by
+    metis_tac[MEM_lookup_block,wf_function_def,fn_labels_def] >>
+  qabbrev_tac `conv = \z. if wb.bb_label = a.bb_label /\ is_terminator z.inst_opcode
+                         then canon_jnz_inst (subst_label_inst b.bb_label target z) else z` >>
+  `out.bb_instructions = MAP conv wb.bb_instructions` by
+    (drule_all w1_bypass_lookup_nophi >> simp[Abbr `conv`] >>
+     Cases_on `wb.bb_label = a.bb_label` >> simp[]) >>
+  `!z. ((conv z).inst_opcode = INVOKE <=> z.inst_opcode = INVOKE) /\
+       (conv z = i <=> z = i)` by
+    (gen_tac >> simp[Abbr `conv`] >> IF_CASES_TAC >> fs[] >>
+     `is_terminator (canon_jnz_inst (subst_label_inst b.bb_label target z)).inst_opcode` by
+       simp[w1_bypass_term_class] >>
+     `~is_terminator i.inst_opcode /\ ~is_terminator INVOKE` by simp[is_terminator_def] >>
+     metis_tac[]) >>
+  `path0 <> []` by (Cases_on `path0` >> fs[]) >>
+  `FILTER (\x. x <> b.bb_label) (FRONT path0) = FRONT path` by
+    (`path0 = FRONT path0 ++ [LAST path0]` by simp[APPEND_FRONT_LAST] >>
+     qpat_assum `FILTER _ path0 = path` (mp_tac o AP_TERM ``FRONT : string list -> string list``) >>
+     qpat_x_assum `path0 = FRONT _ ++ _` (fn th => CONV_TAC (LAND_CONV (ONCE_REWRITE_CONV [th]))) >>
+     simp[FILTER_APPEND,FRONT_APPEND_NOT_NIL]) >>
   qexistsl [`out`,`i`,`x`,`y`,`m`] >> simp[] >>
-  qpat_x_assum `MEM wb.bb_label path0 \/ _` (DISJ_CASES_THEN assume_tac)
-  >- (disj1_tac >> qpat_assum `FILTER _ path0 = path` (SUBST1_TAC o SYM) >> simp[MEM_FILTER]) >>
-  drule_all w1_bypass_el_control >> simp[]
+  qpat_x_assum `MEM wb.bb_label path0 /\ _ \/ _` (DISJ_CASES_THEN (CONJUNCTS_THEN assume_tac))
+  >- (disj1_tac >> conj_tac >-
+        (qpat_assum `FILTER _ path0 = path` (SUBST1_TAC o SYM) >> simp[MEM_FILTER]) >>
+      rpt strip_tac >>
+      `~MEM wb.bb_label (FRONT path0)` by
+        (qpat_x_assum `~MEM wb.bb_label (FRONT path)` mp_tac >>
+         qpat_assum `FILTER _ (FRONT path0) = FRONT path` (SUBST1_TAC o SYM) >>
+         simp[MEM_FILTER]) >>
+      `idx < LENGTH wb.bb_instructions /\ EL idx wb.bb_instructions = i` by
+        (qpat_x_assum `EL idx (MAP conv wb.bb_instructions) = i` mp_tac >>
+         simp[EL_MAP] >> metis_tac[]) >>
+      simp[GSYM MAP_TAKE,GSYM MAP_DROP,EVERY_MAP] >>
+      metis_tac[]) >>
+  `IS_SOME jo ==> ?pre post. out.bb_instructions = pre ++ [i] ++ post /\
+       EVERY (\l. l.inst_opcode <> INVOKE) pre` by
+    (strip_tac >> qpat_x_assum `IS_SOME jo ==> _` (fn th => drule th) >> strip_tac >>
+     qexistsl [`MAP conv pre`,`MAP conv post`] >> simp[MAP_APPEND,EVERY_MAP]) >>
+  mp_tac (Q.SPEC `IS_SOME (jo:num option)` (Q.INST [`w` |-> `wb.bb_label`] w1_bypass_el_control)) >>
+  (impl_tac >- (asm_rewrite_tac[] >> metis_tac[])) >>
+  DISCH_THEN (DISJ_CASES_THEN assume_tac)
+  >- (disj1_tac >> simp[] >> rpt strip_tac >>
+      `IS_SOME jo` by simp[] >>
+      qpat_x_assum `IS_SOME jo ==> ?pre post. out.bb_instructions = _ /\ _` (fn th => drule th) >>
+      strip_tac >>
+      `ALL_DISTINCT (MAP (\i. i.inst_id) out.bb_instructions)` by
+        metis_tac[wf_function_def,fn_inst_ids_block_distinct] >>
+      `ALL_DISTINCT out.bb_instructions` by metis_tac[ALL_DISTINCT_MAP] >>
+      `LENGTH pre < LENGTH out.bb_instructions /\ EL (LENGTH pre) out.bb_instructions = i` by
+        simp[EL_APPEND_EQN] >>
+      `idx = LENGTH pre` by metis_tac[EL_ALL_DISTINCT_EL_EQ,LENGTH_MAP] >>
+      qpat_assum `out.bb_instructions = MAP conv _` (SUBST1_TAC o SYM) >>
+      qpat_assum `out.bb_instructions = pre ++ [i] ++ post` SUBST1_TAC >>
+      simp[DROP_APPEND1,TAKE_APPEND1,LENGTH_DROP,EVERY_DROP,EVERY_TAKE]) >>
+  disj2_tac >> conj_tac >- metis_tac[] >> first_assum ACCEPT_TAC
 QED

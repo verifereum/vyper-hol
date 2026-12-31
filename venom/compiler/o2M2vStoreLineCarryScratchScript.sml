@@ -6063,9 +6063,9 @@ Proof
       pop_assum (fn th => qpat_assum `Abbrev (Static = _)` (fn d =>
         (REPEAT_TCL CONJUNCTS_THEN assume_tac)
           (BETA_RULE (REWRITE_RULE [REWRITE_RULE [markerTheory.Abbrev_def] d] th)))) >>
-      mp_tac (Q.SPECL [`src`,`dst`,`a`,`b`,`lm`,`lm'`,`0`,`ao`,`path`,`SOME j`]
-        m2v_add_witness_scfg_bypass) >>
-      simp[Abbr `path0`]))) >> simp[Abbr `guarded`]
+      drule_all (cj 3 m2v_w1_static_edits) >> strip_tac >>
+      irule m2v_w1_add_bypass >> asm_rewrite_tac[] >> conj_tac >- (qexists `HD path` >> asm_rewrite_tac[]) >>
+      qexistsl [`a`,`b`,`src`,`lm`,`lm'`,`path0`,`target`] >> simp[Abbr `path0`]))) >> simp[Abbr `guarded`]
 QED
 
 Theorem m2v_ret_buf_uses_simplify_cfg:

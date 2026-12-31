@@ -4057,35 +4057,6 @@ Proof
   rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[Abbr `xp`])
 QED
 
-(* Bypass of b = [JMP t] behind a's JNZ (do_merge_jump), with the
-   canonicalised JNZ: when a's other target is t, a's JNZ becomes
-   [c; t; t] and canon_jnz_inst turns it into JMP t.  The input path puts b
-   between every a and t the output path passes consecutively; the read
-   index is unchanged (b holds no read).  Cases: u = b, v = t at u <> v
-   becomes u = v at t (the run over [JMP t] defines nothing, and under
-   fn_inst_wf every PHI operand is a variable, so v's PHIs are CL_Top on
-   both sides); v = a forced to t is lost with the JNZ when canonicalised,
-   and then t follows a on the output path, so the on-path arm holds and
-   the forced arm's head conjunct gives its window; a JNZ retargeted
-   without canonicalisation keeps its forced slot. *)
-Theorem m2v_add_witness_scfg_bypass:
-  !f g a b lm lm' k ao path jo.
-    wf_function f /\ fn_inst_wf f /\ first_block_no_preds f /\
-    can_bypass_jump f a b /\
-    lookup_block a.bb_label f.fn_blocks = SOME a /\
-    lookup_block b.bb_label f.fn_blocks = SOME b /\
-    do_merge_jump f a b lm = SOME (g,lm') /\
-    k <= 4 /\ is_fn_path g path /\ path <> [] /\
-    m2v_add_witness k f ao
-      (FLAT (MAPi (\n l. if l = a.bb_label /\ SUC n < LENGTH path /\
-                            EL (SUC n) path = HD (bb_succs b)
-                         then [a.bb_label; b.bb_label] else [l]) path))
-      jo ==>
-    m2v_add_witness k g ao path jo
-Proof
-  cheat
-QED
-
 (* ----- P6: the inliner's split, per splice ---------------------------- *)
 
 (* The call block B (label L) becomes B' = before ++ [JMP clone entry],
