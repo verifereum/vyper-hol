@@ -1389,9 +1389,13 @@ Proof
     (mp_tac (Q.INST [`op` |-> `i.inst_opcode`] decodeAbortDefsTheory.read_window_opcode_facts) >>
      simp[]) >>
   `i.inst_outputs = [w]` by
-    (Cases_on `i.inst_opcode` >>
-     fs[inst_wf_def,LENGTH_EQ_NUM_compute,MEM,decodeAbortDefsTheory.pure_decode_opcode_def,
-        decodeAbortDefsTheory.operand_only_opcode_def] >> gvs[MEM]) >>
+    (`LENGTH i.inst_outputs = 1` by
+       (qpat_x_assum `pure_decode_opcode _` mp_tac >>
+        simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+             decodeAbortDefsTheory.operand_only_opcode_def, MEM] >>
+        strip_tac >> qpat_x_assum `inst_wf i` mp_tac >> simp[inst_wf_def] >>
+        strip_tac >> first_assum ACCEPT_TAC) >>
+     gvs[LENGTH_EQ_NUM_compute, MEM]) >>
   Cases_on `i.inst_opcode = ASSIGN`
   >- (gvs[inst_wf_def,LENGTH_EQ_NUM_compute,MEM] >>
       fs[sccp_transfer_inst_def,const_eval_operand_def,const_subst_var_preimage,const_lookup_def,FLOOKUP_UPDATE]) >>
