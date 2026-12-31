@@ -110,7 +110,9 @@ Proof
     (`!op w. abi_decoder_operand_live next op /\ eval_operand op initial = SOME w ==>
         eval_operand op s = SOME w` by
        (rpt strip_tac >> drule_all deploy_ctor_array_observation_operand >> simp[]) >>
-     fs[abi_decoder_ranges_def, eval_operand_def, Excl "enc_def"] >> conj_tac >>
+     qpat_assum `abi_decoder_ranges DLOAD (Lit 0w) hi src dst 0 sb _ d _ b cap initial`
+       (MAP_EVERY assume_tac o CONJUNCTS o PURE_REWRITE_RULE [abi_decoder_ranges_def]) >>
+     conj_tac >>
      first_x_assum irule >> simp[]) >>
   `mem_bytes_at sb (LENGTH (enc (Array NONE (vyper_to_abi_type env ty)) (ListV avs)))
     (abi_decode_source DLOAD s) = enc (Array NONE (vyper_to_abi_type env ty)) (ListV avs)` by

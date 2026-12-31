@@ -187,18 +187,28 @@ Proof
     (qpat_x_assum `abi_decoder_ranges _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
      simp_tac bool_ss [abi_decoder_ranges_def, eval_operand_def] >> strip_tac >> conj_tac >>
      first_x_assum irule >> simp[]) >>
+  `s.vs_data_section = initial.vs_data_section` by
+    (qpat_assum `(^O) k ctx func site ids D N d outsz next limit_st
+       tv vs slot_id slot initial j j s` (strip_assume_tac o BETA_RULE) >>
+     first_assum ACCEPT_TAC) >>
   `mem_bytes_at sb (LENGTH (enc (Array NONE (vyper_to_abi_type env ty)) (ListV avs)))
     (abi_decode_source DLOAD s) = enc (Array NONE (vyper_to_abi_type env ty)) (ListV avs)` by
-    fs[abi_decode_source_def, Excl "enc_def"] >>
+    asm_simp_tac (srw_ss()) [abi_decode_source_def, Excl "enc_def"] >>
   `sb + LENGTH (enc (Array NONE (vyper_to_abi_type env ty)) (ListV avs)) < dimword (:256)` by
-    fs[abi_decoder_ranges_def, eval_operand_def, Excl "enc_def"] >>
+    (qpat_assum `abi_decoder_ranges DLOAD (Lit 0w) hi src dst 0 sb _ d _ b cap initial`
+       (MAP_EVERY assume_tac o CONJUNCTS o
+        SIMP_RULE bool_ss [abi_decoder_ranges_def, arithmeticTheory.ADD_CLAUSES]) >>
+     first_assum ACCEPT_TAC) >>
   drule_all canonical_dynamic_array_count_load >> strip_tac >>
   `abi_decode_load DLOAD (n2w sb : bytes32) s = n2w (LENGTH vs)` by
     (qpat_x_assum `abi_decode_load _ _ _ = _` mp_tac >> asm_rewrite_tac[]) >>
   `32 <= LENGTH (enc (Array NONE (vyper_to_abi_type env ty)) (ListV avs))` by
     (pure_rewrite_tac[canonical_array_tuple] >> simp[enc_number_def, LENGTH_word_to_bytes]) >>
   `sb < dimword (:256) /\ sb+32 <= LENGTH s.vs_data_section` by
-    (fs[Excl "enc_def"] >> decide_tac) >>
+    (qpat_assum `s.vs_data_section = initial.vs_data_section` (fn th => REWRITE_TAC [th]) >>
+     qpat_assum `sb + LENGTH _ < dimword (:256)` mp_tac >>
+     qpat_assum `sb + LENGTH _ <= LENGTH initial.vs_data_section` mp_tac >>
+     qpat_assum `32 <= LENGTH _` mp_tac >> decide_tac) >>
   `slot+32 <= s.vs_alloca_next` by
     (fs[alloca_inv_def, alloca_next_valid_def, Excl "enc_def"] >> metis_tac[]) >>
   `abi_decode_loop_cfg func hdr st.cs_current_bb exit_lbl hid ip src DLOAD

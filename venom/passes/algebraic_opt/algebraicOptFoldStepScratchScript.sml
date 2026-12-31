@@ -2009,7 +2009,9 @@ Resume ao_resolve_inst_step[truthy]:
   `?w. eval_operand op a = SOME w` by
     (Cases_on `eval_operand op a` >> simp[] >>
      qpat_x_assum `!e. step_inst k ctx i a <> Error e` mp_tac >>
-     fs[is_truthy_inst_def, step_inst_non_invoke, step_inst_base_opcode_eqs, exec_pure1_def]) >>
+     qpat_assum `is_truthy_inst i.inst_opcode`
+       (strip_assume_tac o REWRITE_RULE [is_truthy_inst_def]) >>
+     asm_simp_tac (srw_ss()) [step_inst_non_invoke, step_inst_base_opcode_eqs, exec_pure1_def]) >>
   `MEM op i.inst_operands` by (Cases_on `i.inst_opcode = JNZ` >> simp[]) >>
   `?z. eval_operand (r op) b = SOME z /\ (z = 0w <=> w = 0w)` by metis_tac[] >>
   qpat_assum `inst.inst_opcode <> INVOKE` (fn dst =>
@@ -2037,9 +2039,11 @@ Resume ao_resolve_inst_step[truthy]:
   qpat_assum `step_inst_base inst b = _` (fn th => ONCE_REWRITE_TAC[th]) >>
   qpat_assum `a with <|vs_vars := _; vs_inst_idx := _|> = b`
     (fn th => ONCE_REWRITE_TAC[GSYM th]) >>
-  Cases_on `w = 0w` >> gvs[is_truthy_inst_def, step_inst_base_opcode_eqs, lift_result_def, Abbr `G`,
-    ao_same_frame_def, state_equiv_def, execution_equiv_def, jump_to_def,
-    revert_state_def, halt_state_def, set_returndata_def]
+  Cases_on `w = 0w` >>
+  gvs[is_truthy_inst_def, step_inst_base_opcode_eqs] >>
+  gvs[lift_result_def, jump_to_def, revert_state_def, halt_state_def,
+      set_returndata_def] >>
+  gvs[Abbr `G`, ao_same_frame_def, state_equiv_def, execution_equiv_def]
 QED
 Finalise ao_resolve_inst_step
 
