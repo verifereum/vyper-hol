@@ -1234,3 +1234,80 @@ Proof
     (fs[readonly_mem_analyze_def] >> metis_tac[rma_analyze_fn_equation]) >>
   fs[rma_is_readonly_iff]
 QED
+
+Triviality ricf_transform_readonly_invariant:
+  keep fn /\
+  (!ctx cur changed ctx' next.
+    ctx.icf_dfg = dfg_build_function cur /\
+    ctx.icf_functions = ctx_fns /\ ctx.icf_rma = rma /\ keep cur /\
+    ricf_function_step rule ctx cur = SOME (changed,ctx',next) ==>
+    ctx'.icf_dfg = dfg_build_function next /\
+    ctx'.icf_functions = ctx_fns /\ ctx'.icf_rma = rma /\ keep next) /\
+  (!cur. keep cur ==> out_ok cur) /\
+  ricf_transform_function rule fn_meta ctx_fns rma fn = SOME fn' ==>
+  out_ok fn'
+Proof
+  strip_tac >>
+  qpat_x_assum `ricf_transform_function _ _ _ _ _ = SOME _` mp_tac >>
+  PURE_REWRITE_TAC[readonlyInvokeCopyFwdDefsTheory.ricf_transform_function_def, LET_THM] >> BETA_TAC >>
+  qmatch_goalsub_abbrev_tac `OWHILE guard advance start` >>
+  Cases_on `OWHILE guard advance start` >> simp[] >- metis_tac[] >>
+  rename1 `OWHILE guard advance start = SOME result` >>
+  Cases_on `result` >> simp[] >>
+  rename1 `OWHILE guard advance start = SOME (SOME final)` >>
+  PairCases_on `final` >> simp[] >> strip_tac >>
+  mp_tac (OWHILE_INV_IND
+    |> INST_TYPE [alpha |-> ``:(bool # icf_ctx # ir_function) option``]
+    |> Q.INST [`P` |-> `OPTION_ALL (\(_,ctx,cur).
+         ctx.icf_dfg = dfg_build_function cur /\
+         ctx.icf_functions = ctx_fns /\ ctx.icf_rma = rma /\ keep cur)`]
+    |> Q.SPECL [`guard`, `advance`, `start`]) >>
+  impl_tac
+  >- (simp[Abbr `start`, Abbr `advance`, icf_build_ctx_def, optionTheory.FORALL_OPTION, FORALL_PROD] >>
+      rpt strip_tac >> qmatch_goalsub_rename_tac `ricf_function_step rule live cur` >>
+      Cases_on `ricf_function_step rule live cur` >> simp[] >>
+      rename1 `ricf_function_step _ _ _ = SOME next` >>
+      PairCases_on `next` >> simp[] >> metis_tac[]) >>
+  disch_then (qspec_then `SOME (final0,final1,final2)` mp_tac) >>
+  simp[] >> metis_tac[]
+QED
+
+(* Ordered scratch assumption. The live round trace must preserve its
+   analysis context as well as the existing DFG tie. *)
+Theorem ricf_step_readonly_edit:
+  ctx.icf_dfg = dfg_build_function fn /\
+  fn_inst_ids_distinct fn /\
+  ricf_function_step rule ctx fn = SOME (changed,ctx',fn') ==>
+  ricf_readonly_function_edit ctx.icf_functions ctx.icf_rma fn fn' /\
+  ctx'.icf_functions = ctx.icf_functions /\
+  ctx'.icf_rma = ctx.icf_rma /\
+  ctx'.icf_dfg = dfg_build_function fn'
+Proof
+  cheat
+QED
+
+Theorem ricf_transform_readonly_edit:
+  fn_inst_ids_distinct fn /\
+  ricf_transform_function rule fn_meta ctx_fns rma fn = SOME fn' ==>
+  ?cur. ricf_readonly_function_edit ctx_fns rma fn cur /\
+        (fn' = cur \/ fn' = clear_nops_function cur)
+Proof
+  strip_tac >>
+  irule (BETA_RULE (Q.INST [`keep` |-> `\cur.
+      fn_inst_ids_distinct cur /\ ricf_readonly_function_edit ctx_fns rma fn cur`,
+    `out_ok` |-> `\out. ?cur. ricf_readonly_function_edit ctx_fns rma fn cur /\
+                    (out = cur \/ out = clear_nops_function cur)`]
+    ricf_transform_readonly_invariant)) >>
+  first_assum (irule_at Any) >> simp[] >> conj_tac
+  >- (rpt strip_tac >> qexists_tac `cur` >> simp[]) >>
+  rpt strip_tac >>
+  drule_all_then strip_assume_tac ricf_step_readonly_edit >>
+  gvs[] >~ [`fn_inst_ids_distinct next`]
+  >- (qpat_assum `ricf_readonly_function_edit _ _ cur next`
+        (assume_tac o MATCH_MP ricf_function_edit_ids o
+         MATCH_MP ricf_readonly_function_edit_forget) >>
+      `!g. fn_inst_ids_distinct g <=> ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts g))` by
+        simp[fn_inst_ids_distinct_def, fn_insts_def, venomInstIdsPropsTheory.fn_insts_blocks_map_id] >>
+      fs[]) >>
+  metis_tac[ricf_readonly_function_edit_trans]
+QED
