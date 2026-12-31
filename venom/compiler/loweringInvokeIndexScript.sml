@@ -8683,6 +8683,24 @@ Proof
   qexistsl_tac [`x5`,`x7`] >> simp[]
 QED
 
+Theorem fallback_package_module_index_env:
+  set_fallback_package_target target (package_fallback_fn_unit mods tr keys fb) = package ==>
+  case package of
+    NONE => T
+  | SOME (ce,pay,nr,key,use_trans,view,ss,rt) =>
+      ^module_index_env mods F ce /\
+      ?src mut raw name formals ds ret.
+        fb = SOME (src,(mut,nr,raw,name,formals,ds,ret,ss))
+Proof
+  BETA_TAC >> Cases_on `fb`
+  >- simp[package_fallback_fn_unit_def, set_fallback_package_target_def] >>
+  PairCases_on `x` >> Cases_on `x7 = NoneT` >>
+  simp[package_fallback_fn_unit_def, set_fallback_package_target_def,
+    update_cenv_nonreentrant_def, update_cenv_ret_abi_def,
+    build_compile_env_unit_def, LET_THM] >>
+  rpt (pairarg_tac >> simp[]) >> strip_tac >> gvs[]
+QED
+
 Triviality checked_runtime_fallback_invokes:
   check_contract F layouts addr mods = SOME art /\
   exports_ok layouts addr mods exps /\
@@ -8693,39 +8711,35 @@ Triviality checked_runtime_fallback_invokes:
         (package_fallback_fn_unit mods tr keys fb)))
 Proof
   BETA_TAC >> strip_tac >>
-  Cases_on `fb`
-  >- (simp[package_fallback_fn_unit_def, set_fallback_package_target_def,
-        compile_empty_revert_def] >>
-      invoke_contained_steps_tac []) >>
+  qabbrev_tac `pkg = set_fallback_package_target target
+    (package_fallback_fn_unit mods tr keys fb)` >>
+  qpat_assum `Abbrev (pkg = _)` (mp_tac o
+    MATCH_MP (full_beta fallback_package_module_index_env) o
+    SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  Cases_on `pkg`
+  >- (simp[compile_empty_revert_def] >> invoke_contained_steps_tac []) >>
   PairCases_on `x` >>
+  simp_tac bool_ss [optionTheory.option_case_def, pair_case_thm, UNCURRY, FST, SND] >>
+  strip_tac >>
+  qpat_x_assum `fb = SOME _` SUBST_ALL_TAC >>
   drule_all classified_fallback_live_source >> strip_tac >>
-  `function_live layouts addr mods (live_functions layouts addr mods) (x0,x4)` by
+  qpat_x_assum `x6 = _` SUBST_ALL_TAC >>
+  `function_live layouts addr mods (live_functions layouts addr mods) (src,name)` by
     (irule module_allocated_function_live >> qexists_tac `tops` >> simp[]) >>
-  qabbrev_tac `start_env = build_compile_env_unit mods x0 External x1 x4 x5 x7 x8 tr` >>
-  `^module_index_env mods F start_env` by
-    (BETA_TAC >> simp[Abbr `start_env`,build_compile_env_unit_def, LET_THM] >>
-     rpt (pairarg_tac >> simp[])) >>
   qpat_assum `check_contract F layouts addr mods = SOME art` (fn checked =>
     mp_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] (full_beta
-      (Q.INST [`vis` |-> `External`, `deploy` |-> `F`, `src` |-> `x0`,
-        `mut` |-> `x1`, `nr` |-> `x2`, `raw` |-> `x3`, `name` |-> `x4`,
-        `formals` |-> `x5`, `ret` |-> `x7`, `func` |-> `func`]
+      (Q.INST [`vis` |-> `External`, `deploy` |-> `F`, `src` |-> `src`,
+        `mut` |-> `mut`, `nr` |-> `x2`, `raw` |-> `raw`, `name` |-> `name`,
+        `formals` |-> `formals`, `ret` |-> `ret`, `func` |-> `func`]
           checked_module_body_invoke_sizes))) checked)) >>
   disch_then (mp_tac o SIMP_RULE bool_ss [AND_IMP_INTRO]) >>
   impl_tac >- simp[check_function_body_in_mode_def] >>
   disch_tac >>
-  qpat_assum `Abbrev (start_env = _)` (fn eq =>
-    simp_tac bool_ss [package_fallback_fn_unit_def, set_fallback_package_target_def,
-      LET_THM, optionTheory.option_case_def, pair_case_thm, UNCURRY, FST, SND,
-      GSYM (REWRITE_RULE [markerTheory.Abbrev_def] eq)]) >>
   match_mp_tac (SIMP_RULE bool_ss [] (full_beta (Q.INST [
     `Q` |-> `^module_arity_at F mods layouts addr func`] fallback_body_index))) >>
-  qpat_assum `x8 = _` SUBST1_TAC >>
-  qmatch_goalsub_abbrev_tac `compile_stmts actual NoLoop body_ret _ _` >>
-  qpat_assum `!ce lc rt. _` (qspecl_then [`actual`,`NoLoop`,`body_ret`] mp_tac) >>
-  impl_tac
-  >- (rule_assum_tac BETA_RULE >> Cases_on `x7 = NoneT` >>
-      fs[Abbr `actual`,update_cenv_ret_abi_def, update_cenv_nonreentrant_def]) >>
+  qmatch_goalsub_abbrev_tac `compile_stmts x0 NoLoop body_ret _ _` >>
+  qpat_assum `!ce lc rt. _` (qspecl_then [`x0`,`NoLoop`,`body_ret`] mp_tac) >>
+  impl_tac >- asm_rewrite_tac [] >>
   simp_tac bool_ss [CONJ_ASSOC]
 QED
 
@@ -11662,24 +11676,22 @@ Triviality raw_runtime_fallback_invokes:
     (^index_fallback_action
       (set_fallback_package_target target (package_fallback_fn_unit mods tr keys fb)))
 Proof
-  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> Cases_on `fb`
-  >- (simp[package_fallback_fn_unit_def, set_fallback_package_target_def,
-        compile_empty_revert_def] >> invoke_contained_steps_tac []) >>
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  qabbrev_tac `pkg = set_fallback_package_target target
+    (package_fallback_fn_unit mods tr keys fb)` >>
+  qpat_assum `Abbrev (pkg = _)` (mp_tac o
+    MATCH_MP (full_beta fallback_package_module_index_env) o
+    SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  Cases_on `pkg`
+  >- (simp[compile_empty_revert_def] >> invoke_contained_steps_tac []) >>
   PairCases_on `x` >>
-  qabbrev_tac `start_env = build_compile_env_unit mods x0 External x1 x4 x5 x7 x8 tr` >>
-  `^invoke_module_env mods F start_env` by
-    (BETA_TAC >> simp[Abbr `start_env`, build_compile_env_unit_def, LET_THM] >>
-     rpt (pairarg_tac >> simp[])) >>
-  qpat_assum `Abbrev (start_env = _)` (fn eq =>
-    simp_tac bool_ss [package_fallback_fn_unit_def, set_fallback_package_target_def,
-      LET_THM, optionTheory.option_case_def, pair_case_thm, UNCURRY, FST, SND,
-      GSYM (REWRITE_RULE [markerTheory.Abbrev_def] eq)]) >>
+  simp_tac bool_ss [optionTheory.option_case_def, pair_case_thm, UNCURRY, FST, SND] >>
+  strip_tac >>
   match_mp_tac (SIMP_RULE bool_ss [] (full_beta (Q.INST [
     `Q` |-> `^raw_module_invoke_cut mods F func`] fallback_body_index))) >>
   match_mp_tac (SIMP_RULE bool_ss [] (full_beta
     (Q.INST [`deploy` |-> `F`] raw_module_stmts_invoke_cut))) >>
-  RULE_ASSUM_TAC full_beta >> Cases_on `x7 = NoneT` >>
-  fs[update_cenv_ret_abi_def, update_cenv_nonreentrant_def]
+  asm_rewrite_tac []
 QED
 
 Triviality raw_runtime_external_packages:

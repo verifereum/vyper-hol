@@ -269,18 +269,6 @@ Proof
   cheat
 QED
 
-Theorem fallback_package_module_index_env:
-  set_fallback_package_target target (package_fallback_fn_unit mods tr keys fb) = package ==>
-  case package of
-    NONE => T
-  | SOME (ce,pay,nr,key,use_trans,view,ss,rt) =>
-      ^module_index_env mods F ce /\
-      ?src mut raw name formals ds ret.
-        fb = SOME (src,(mut,nr,raw,name,formals,ds,ret,ss))
-Proof
-  cheat
-QED
-
 Theorem constructor_package_module_index_env:
   classify_functions_unit mods exps = (exts,ints,fb,SOME cf,imp_ctors) /\
   set_constructor_package_target target (package_constructor_unit mods tr keys cf) =
