@@ -4,6 +4,7 @@ Ancestors
   relation sccpDefs cfgDefs dfAnalyzeDefs venomWf o2M2vStoreLineScratch
   o2M2vStoreLoweringAssemblyScratch
   o2M2vAoWalkEndpointsScratch
+  o2M2vReadonlyReachScratch
   context algebraicOptDefs affineFoldingDefs o2UnitShapeDefs
   venomFnScheduleRunner irSupply simplifyCfgDefs assignElimDefs mem2varDefs
   dfgDefs unitShapeDefs o1PassContract simplifyCfgReachuses
@@ -2397,6 +2398,18 @@ Theorem m2v_ptr_compare_confined_dret_desugar:
     run_pipeline_stage rpolicy (PS_MapFunctions [CFP_Simple VP_DretDesugar])
       unit supply = SOME (unit',supply') ==>
     EVERY (m2v_ptr_compare_confined P) unit'.cu_context.ctx_functions
+Proof
+  cheat
+QED
+
+Theorem m2v_reachable_invoke_ret_buf:
+  !C fn i.
+    ALL_DISTINCT (MAP (\f. f.fn_name) C.ctx_functions) /\
+    MEM fn (reachable_ctx C).ctx_functions /\
+    MEM i (fn_insts fn) /\ i.inst_opcode = INVOKE ==>
+    (icf_invoke_has_ret_buf (icf_fn_meta_of (reachable_ctx C))
+       (reachable_ctx C).ctx_functions i <=>
+     icf_invoke_has_ret_buf (icf_fn_meta_of C) C.ctx_functions i)
 Proof
   cheat
 QED
