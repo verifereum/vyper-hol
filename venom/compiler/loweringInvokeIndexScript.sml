@@ -16425,6 +16425,11 @@ val grouped_package_env = ``\mods group.
     ExternalSingle sel pack => ^invoke_module_env mods F (FST (SND pack))
   | ExternalDefaults common entries specs off => ^invoke_module_env mods F common.ec_env``;
 
+val grouped_package_index_env = ``\mods group.
+  case group of
+    ExternalSingle sel pack => ^module_index_env mods F (FST (SND pack))
+  | ExternalDefaults common entries specs off => ^module_index_env mods F common.ec_env``;
+
 val grouped_job_env = ``\mods job.
   case job of
     ExternalLegacyJob pack => ^invoke_module_env mods F (FST (SND pack))
@@ -16459,7 +16464,7 @@ Proof
 QED
 
 Triviality packaged_group_module_env:
-  ^grouped_package_env mods
+  ^grouped_package_index_env mods
     (package_external_group_unit mods target tr keys (src,(mut,nr,raw,name,formals,ds,ret,ss)))
 Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
@@ -16942,6 +16947,13 @@ Proof
      simp[EVERY_MAP, EVERY_MEM] >> rpt strip_tac >>
      irule runtimeUnitShapeModsTheory.package_external_group_unit_shape_from_package >>
      simp[package_external_fn_unit_shape_dynamic]) >>
+  `EVERY (^grouped_package_index_env mods) groups` by
+    (qpat_assum `groups = MAP _ exts` SUBST1_TAC >>
+     PURE_REWRITE_TAC [EVERY_MAP, combinTheory.o_DEF] >>
+     PURE_ONCE_REWRITE_TAC [EVERY_MEM] >> BETA_TAC >>
+     qx_gen_tac `source` >> PairCases_on `source` >> strip_tac >>
+     simp_tac bool_ss [] >>
+     MATCH_ACCEPT_TAC (SIMP_RULE bool_ss [] (full_beta packaged_group_module_env))) >>
   `EVERY (internal_fn_shape_mode_ok F) packages /\
     EVERY (\d. internal_label_ok (FST d)) (internal_fn_descriptors packages)` by
     (drule (Q.INST [`static` |-> `F`] package_internal_fn_unit_shape) >>
@@ -16967,11 +16979,10 @@ Proof
         `func` |-> `func`, `mods` |-> `mods`] grouped_runtime_entry_shaped_invokes)) >>
       impl_tac
       >- (asm_simp_tac bool_ss [] >> conj_tac
-          >- (qpat_assum `groups = MAP _ exts` SUBST1_TAC >>
-              PURE_REWRITE_TAC [EVERY_MAP, combinTheory.o_DEF] >>
-              PURE_ONCE_REWRITE_TAC [EVERY_MEM] >> BETA_TAC >>
-              qx_gen_tac `source` >> PairCases_on `source` >> strip_tac >>
-              MATCH_ACCEPT_TAC (SIMP_RULE bool_ss [] (full_beta packaged_group_module_env))) >>
+          >- (qpat_assum `EVERY (^grouped_package_index_env mods) groups` mp_tac >>
+              BETA_TAC >> simp_tac bool_ss [EVERY_MEM] >>
+              disch_then (fn th => qx_gen_tac `group` >> mp_tac (Q.SPEC `group` th)) >>
+              Cases_on `group` >> simp[]) >>
           qpat_assum `fallback = _` SUBST1_TAC >>
           match_mp_tac (SIMP_RULE bool_ss [] (full_beta runtime_fallback_shaped_invokes)) >>
           first_assum ACCEPT_TAC) >>

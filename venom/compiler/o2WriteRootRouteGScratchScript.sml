@@ -251,14 +251,6 @@ Proof
 QED
 
 (* Proposed restatements of the four Index carriers. *)
-Theorem packaged_group_module_env:
-  ^classified_group_index_env mods
-    (package_external_group_unit mods target tr keys
-      (src,(mut,nr,raw,name,formals,ds,ret,ss)))
-Proof
-  cheat
-QED
-
 Theorem external_group_jobs_module_env:
   !groups. EVERY (^classified_group_index_env mods) groups ==>
   !mid st. EVERY (^classified_job_index_env mods) (FST (compile_external_groups mid groups st))
