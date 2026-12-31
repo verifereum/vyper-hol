@@ -60,7 +60,7 @@ Theorem u2s_loop_joint_given_cond:
         ghost_inv_at (DF H) lo d cenv cx es G' tn' t) /\
       ghost_kept_at lo cenv es a G0 tn0 s0 G' tn' /\
       eval_operand (Var (u2s_var a 2)) t = SOME (n2w (b+n-LENGTH (num_to_dec_string X))) /\
-      val_in_memory ty (StringV (num_to_dec_string X))
+      val_in_memory (BaseTV (StringT cap)) (StringV (num_to_dec_string X))
         (b+n-LENGTH (num_to_dec_string X)) t.vs_memory /\
       FLOOKUP G' (u2s_var a 2) = SOME (b,sz) /\
       op_taint tn' (Var (u2s_var a 2)) = {} /\
@@ -89,7 +89,7 @@ Resume u2s_loop_joint_given_cond[final]:
        (fs[u2s_safe_def] >> metis_tac[]) >>
      first_assum (ACCEPT_TAC o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp)) >>
   drule_all (Q.INST [`s` |-> `c`] (SPEC_ALL u2s_final_joint_result)) >>
-  disch_then (qspecl_then [`ty`, `explicit`, `PG`]
+  disch_then (qspecl_then [`explicit`, `cap`, `PG`]
     (qx_choose_then `sf` (qx_choose_then `Gf`
       (qx_choose_then `tnf` strip_assume_tac)))) >>
   qexistsl_tac [`sf`, `Gf`, `tnf`] >>

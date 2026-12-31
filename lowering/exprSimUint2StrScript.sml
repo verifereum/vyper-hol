@@ -95,18 +95,14 @@ Proof
   metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0040
-Proof
-  strip_tac >> simp[valueEncodingDefsTheory.val_in_memory_def,
-    mstore_mem_word_at_same, mstore_mem_bytes_at_disjoint]
-QED
-*)
 Theorem mstore_string_header:
   mem_bytes_at (p + 32) (LENGTH str) s.vs_memory = MAP (n2w o ORD) str ==>
-  val_in_memory ty (StringV str) p
+  val_in_memory (BaseTV (StringT cap)) (StringV str) p
     (mstore p (n2w (LENGTH str)) s).vs_memory
 Proof
-  cheat
+  strip_tac >>
+  simp[valueEncodingDefsTheory.val_in_memory_def,
+       mstore_mem_word_at_same, mstore_mem_bytes_at_disjoint]
 QED
 
 Theorem uint2str_dimindex_256[local,simp]:
@@ -1157,14 +1153,14 @@ Theorem u2s_final_encoding:
   s2 = update_var (u2s_var a 15) (n2w (b+n-LENGTH str)) s1 /\
   s3 = mstore (b+n-LENGTH str) (n2w (LENGTH str)) s2 /\
   t = update_var (u2s_var a 2) (n2w (b+n-LENGTH str)) s3 ==>
-  val_in_memory ty (StringV str) (b+n-LENGTH str) t.vs_memory /\
+  val_in_memory (BaseTV (StringT cap)) (StringV str) (b+n-LENGTH str) t.vs_memory /\
   eval_operand (Var (u2s_var a 2)) t = SOME (n2w (b+n-LENGTH str))
 Proof
   strip_tac >>
   `mem_bytes_at (b+n-LENGTH str+32) (LENGTH str) s2.vs_memory =
      MAP (n2w o ORD) str` by
     gvs[u2s_digits_def, venomStateTheory.update_var_def] >>
-  drule mstore_string_header >> disch_then (qspec_then `ty` assume_tac) >>
+  drule mstore_string_header >> disch_then (qspec_then `cap` assume_tac) >>
   gvs[venomStateTheory.update_var_def, venomStateTheory.eval_operand_def,
       venomStateTheory.lookup_var_def, finite_mapTheory.FLOOKUP_UPDATE]
 QED
@@ -1202,7 +1198,7 @@ Theorem u2s_final_result:
   ?t. run_inst_seq (TAKE 4 (u2s_final a buf n)) s = OK t /\
       u2s_safe H ctx fn cenv cx es a buf b sz inst s0 t /\
       eval_operand (Var (u2s_var a 2)) t = SOME (n2w (b+n-LENGTH str)) /\
-      val_in_memory ty (StringV str) (b+n-LENGTH str) t.vs_memory /\
+      val_in_memory (BaseTV (StringT cap)) (StringV str) (b+n-LENGTH str) t.vs_memory /\
       b <= b+n-LENGTH str /\ b+n-LENGTH str+32+LENGTH str <= b+sz /\
       t.vs_current_bb = s.vs_current_bb /\ t.vs_inst_idx = s.vs_inst_idx /\
       t.vs_prev_bb = s.vs_prev_bb /\ t.vs_halted = s.vs_halted
@@ -1226,7 +1222,7 @@ Proof
   rule_assum_tac (REWRITE_RULE [markerTheory.Abbrev_def]) >>
   `u2s_safe H ctx fn cenv cx es a buf b sz inst s0 t` by
     metis_tac[u2s_final_safe] >>
-  `val_in_memory ty (StringV str) (b+n-LENGTH str) t.vs_memory /\
+  `val_in_memory (BaseTV (StringT cap)) (StringV str) (b+n-LENGTH str) t.vs_memory /\
    eval_operand (Var (u2s_var a 2)) t = SOME (n2w (b+n-LENGTH str))` by
     (drule_all u2s_final_encoding >> simp[]) >>
   simp[] >> simp_tac (srw_ss()) [u2s_update_control, u2s_mstore_control]
@@ -1280,7 +1276,7 @@ Theorem u2s_zero_encoding:
   s4 = update_var (u2s_var a 13) (n2w (b+n-1)) s3 /\
   s5 = mstore (b+n-1) 1w s4 /\
   t = update_var (u2s_var a 2) (n2w (b+n-1)) s5 ==>
-  val_in_memory ty (StringV "0") (b+n-1) t.vs_memory /\
+  val_in_memory (BaseTV (StringT cap)) (StringV "0") (b+n-1) t.vs_memory /\
   eval_operand (Var (u2s_var a 2)) t = SOME (n2w (b+n-1))
 Proof
   strip_tac >>
@@ -1290,7 +1286,7 @@ Proof
   `mem_bytes_at (b+n-1+32) (LENGTH "0") s4.vs_memory =
      MAP (n2w o ORD) "0"` by
     gvs[venomStateTheory.update_var_def] >>
-  drule mstore_string_header >> disch_then (qspec_then `ty` assume_tac) >>
+  drule mstore_string_header >> disch_then (qspec_then `cap` assume_tac) >>
   gvs[venomStateTheory.update_var_def, venomStateTheory.eval_operand_def,
       venomStateTheory.lookup_var_def, finite_mapTheory.FLOOKUP_UPDATE]
 QED
@@ -1335,7 +1331,7 @@ Theorem u2s_zero_result:
   ?t. run_inst_seq (TAKE 6 (u2s_zero a buf n)) s = OK t /\
       u2s_safe H ctx fn cenv cx es a buf b sz inst s0 t /\
       eval_operand (Var (u2s_var a 2)) t = SOME (n2w (b+n-1)) /\
-      val_in_memory ty (StringV "0") (b+n-1) t.vs_memory /\
+      val_in_memory (BaseTV (StringT cap)) (StringV "0") (b+n-1) t.vs_memory /\
       b <= b+n-1 /\ b+n-1+33 <= b+sz /\
       t.vs_current_bb = s.vs_current_bb /\ t.vs_inst_idx = s.vs_inst_idx /\
       t.vs_prev_bb = s.vs_prev_bb /\ t.vs_halted = s.vs_halted
@@ -1359,7 +1355,7 @@ Proof
   rule_assum_tac (REWRITE_RULE [markerTheory.Abbrev_def]) >>
   `u2s_safe H ctx fn cenv cx es a buf b sz inst s0 t` by
     metis_tac[u2s_zero_safe] >>
-  `val_in_memory ty (StringV "0") (b+n-1) t.vs_memory /\
+  `val_in_memory (BaseTV (StringT cap)) (StringV "0") (b+n-1) t.vs_memory /\
    eval_operand (Var (u2s_var a 2)) t = SOME (n2w (b+n-1))` by
     (drule_all u2s_zero_encoding >> simp[]) >>
   simp[] >> simp_tac (srw_ss()) [u2s_update_control, u2s_mstore_control]
@@ -1814,7 +1810,7 @@ Theorem u2s_final_exit:
   n+32 <= sz /\ b+sz < dimword (:256) ==>
   ?t. u2s_safe H ctx func cenv cx es a buf b sz inst s0 t /\
       eval_operand (Var (u2s_var a 2)) t = SOME (n2w (b+n-LENGTH str)) /\
-      val_in_memory ty (StringV str) (b+n-LENGTH str) t.vs_memory /\
+      val_in_memory (BaseTV (StringT cap)) (StringV str) (b+n-LENGTH str) t.vs_memory /\
       b <= b+n-LENGTH str /\ b+n-LENGTH str+32+LENGTH str <= b+sz /\
       t.vs_current_bb = u2s_label a 5 /\ t.vs_inst_idx = 0 /\ ~t.vs_halted /\
       (!fuel r. run_from fuel ctx fn t = r /\ (!e. r <> Error e) ==>
@@ -1822,8 +1818,7 @@ Theorem u2s_final_exit:
 Proof
   strip_tac >>
   drule u2s_final_result >> simp[] >>
-  disch_then (qspec_then `ty` mp_tac) >>
-  disch_then (qspecl_then [`str`, `n`, `X`] mp_tac) >> simp[] >> strip_tac >>
+  disch_then (qspecl_then [`str`, `n`, `cap`, `X`] mp_tac) >> simp[] >> strip_tac >>
   qexists_tac `jump_to (u2s_label a 5) t` >>
   fs[venomStateTheory.eval_operand_def, venomStateTheory.lookup_var_def] >>
   simp[u2s_safe_jump, venomStateTheory.jump_to_def,
@@ -1845,7 +1840,7 @@ Theorem u2s_loop:
   X < dimword (:256) /\ LENGTH (num_to_dec_string X) <= n /\ n+32 <= sz /\ b+sz < dimword (:256) ==>
   ?t. u2s_safe H ctx func cenv cx es a buf b sz inst s0 t /\
       eval_operand (Var (u2s_var a 2)) t = SOME (n2w (b+n-LENGTH (num_to_dec_string X))) /\
-      val_in_memory ty (StringV (num_to_dec_string X))
+      val_in_memory (BaseTV (StringT cap)) (StringV (num_to_dec_string X))
         (b+n-LENGTH (num_to_dec_string X)) t.vs_memory /\
       b <= b+n-LENGTH (num_to_dec_string X) /\
       b+n-LENGTH (num_to_dec_string X)+32+LENGTH (num_to_dec_string X) <= b+sz /\
@@ -1875,7 +1870,7 @@ Resume u2s_loop[zero_quotient]:
   `str = num_to_dec_string X` by gvs[u2s_digits_def] >>
   `?t. u2s_safe H ctx func cenv cx es a (Var p) b sz inst s0 t /\
       eval_operand (Var (u2s_var a 2)) t = SOME (n2w (b+n-LENGTH str)) /\
-      val_in_memory ty (StringV str) (b+n-LENGTH str) t.vs_memory /\
+      val_in_memory (BaseTV (StringT cap)) (StringV str) (b+n-LENGTH str) t.vs_memory /\
       b <= b+n-LENGTH str /\ b+n-LENGTH str+32+LENGTH str <= b+sz /\
       t.vs_current_bb = u2s_label a 5 /\ t.vs_inst_idx = 0 /\ ~t.vs_halted /\
       (!fuel r. run_from fuel ctx fn t = r /\ (!e. r <> Error e) ==>
@@ -1919,14 +1914,14 @@ Theorem u2s_zero_exit:
   1 <= n /\ n+32 <= sz /\ b+sz < dimword (:256) ==>
   ?t. u2s_safe H ctx func cenv cx es a buf b sz inst s0 t /\
       eval_operand (Var (u2s_var a 2)) t = SOME (n2w (b+n-1)) /\
-      val_in_memory ty (StringV "0") (b+n-1) t.vs_memory /\
+      val_in_memory (BaseTV (StringT cap)) (StringV "0") (b+n-1) t.vs_memory /\
       b <= b+n-1 /\ b+n-1+33 <= b+sz /\
       t.vs_current_bb = u2s_label a 5 /\ t.vs_inst_idx = 0 /\ ~t.vs_halted /\
       (!fuel r. run_from fuel ctx fn t = r /\ (!e. r <> Error e) ==>
                 ?fuel'. run_from fuel' ctx fn s = r)
 Proof
   strip_tac >> drule u2s_zero_result >> simp[] >>
-  disch_then (qspecl_then [`ty`, `n`] mp_tac) >> simp[] >> strip_tac >>
+  disch_then (qspecl_then [`n`, `cap`] mp_tac) >> simp[] >> strip_tac >>
   qexists_tac `jump_to (u2s_label a 5) t` >>
   fs[venomStateTheory.eval_operand_def, venomStateTheory.lookup_var_def] >>
   simp[u2s_safe_jump, venomStateTheory.jump_to_def,
@@ -1999,7 +1994,7 @@ Theorem u2s_check_exit:
   X < dimword (:256) /\ LENGTH (num_to_dec_string X) <= n /\ n+32 <= sz /\ b+sz < dimword (:256) ==>
   ?t. u2s_safe H ctx func cenv cx es a buf b sz inst s0 t /\
       eval_operand (Var (u2s_var a 2)) t = SOME (n2w (b+n-LENGTH (num_to_dec_string X))) /\
-      val_in_memory ty (StringV (num_to_dec_string X))
+      val_in_memory (BaseTV (StringT cap)) (StringV (num_to_dec_string X))
         (b+n-LENGTH (num_to_dec_string X)) t.vs_memory /\
       b <= b+n-LENGTH (num_to_dec_string X) /\
       b+n-LENGTH (num_to_dec_string X)+32+LENGTH (num_to_dec_string X) <= b+sz /\
@@ -2028,7 +2023,7 @@ Resume u2s_check_exit[positive_input]:
   gvs[] >>
   `?t. u2s_safe H ctx func cenv cx es a (Var p) b sz inst s0 t /\
       eval_operand (Var (u2s_var a 2)) t = SOME (n2w (b+n-LENGTH (num_to_dec_string X))) /\
-      val_in_memory ty (StringV (num_to_dec_string X))
+      val_in_memory (BaseTV (StringT cap)) (StringV (num_to_dec_string X))
         (b+n-LENGTH (num_to_dec_string X)) t.vs_memory /\
       b <= b+n-LENGTH (num_to_dec_string X) /\
       b+n-LENGTH (num_to_dec_string X)+32+LENGTH (num_to_dec_string X) <= b+sz /\
@@ -2053,7 +2048,7 @@ Resume u2s_check_exit[zero_input]:
      simp[u2s_blocks_def]) >>
   `?t. u2s_safe H ctx func cenv cx es a (Var p) b sz inst s0 t /\
       eval_operand (Var (u2s_var a 2)) t = SOME (n2w (b+n-1)) /\
-      val_in_memory ty (StringV "0") (b+n-1) t.vs_memory /\
+      val_in_memory (BaseTV (StringT cap)) (StringV "0") (b+n-1) t.vs_memory /\
       b <= b+n-1 /\ b+n-1+33 <= b+sz /\
       t.vs_current_bb = u2s_label a 5 /\ t.vs_inst_idx = 0 /\ ~t.vs_halted /\
       (!fuel r. run_from fuel ctx fn t = r /\ (!e. r <> Error e) ==>
@@ -2113,7 +2108,7 @@ Theorem u2s_setup_exit:
   X < dimword (:256) /\ LENGTH (num_to_dec_string X) <= n /\ n+32 <= sz /\ b+sz < dimword (:256) ==>
   ?t. u2s_safe H ctx func cenv cx es a buf b sz inst s0 t /\
       eval_operand (Var (u2s_var a 2)) t = SOME (n2w (b+n-LENGTH (num_to_dec_string X))) /\
-      val_in_memory ty (StringV (num_to_dec_string X))
+      val_in_memory (BaseTV (StringT cap)) (StringV (num_to_dec_string X))
         (b+n-LENGTH (num_to_dec_string X)) t.vs_memory /\
       b <= b+n-LENGTH (num_to_dec_string X) /\
       b+n-LENGTH (num_to_dec_string X)+32+LENGTH (num_to_dec_string X) <= b+sz /\
@@ -2126,8 +2121,8 @@ Proof
   drule_at (Pat `u2s_safe H _ _ _ _ _ _ _ _ _ _ _ _`) u2s_setup_transition >>
   disch_then (qspecl_then [`pre`, `op`, `fn`, `bb`, `X`] mp_tac) >> simp[] >> strip_tac >>
   drule_at (Pat `u2s_safe H _ _ _ _ _ _ _ _ _ _ _ _`) u2s_check_exit >>
-  disch_then (qspecl_then [`ty`, `op`, `n`, `fn`, `X`] mp_tac) >> gvs[] >> strip_tac >>
-  rename1 `val_in_memory ty _ _ out.vs_memory` >>
+  disch_then (qspecl_then [`op`, `n`, `fn`, `cap`, `X`] mp_tac) >> gvs[] >> strip_tac >>
+  rename1 `val_in_memory (BaseTV (StringT cap)) _ _ out.vs_memory` >>
   qexists_tac `out` >> simp[] >> metis_tac[]
 QED
 
@@ -2146,7 +2141,7 @@ Theorem u2s_setup_entry_exit:
   X < dimword (:256) /\ LENGTH (num_to_dec_string X) <= n /\ n+32 <= sz /\ b+sz < dimword (:256) ==>
   ?t. u2s_safe H ctx func cenv cx es a buf b sz inst s0 t /\
       eval_operand (Var (u2s_var a 2)) t = SOME (n2w (b+n-LENGTH (num_to_dec_string X))) /\
-      val_in_memory ty (StringV (num_to_dec_string X))
+      val_in_memory (BaseTV (StringT cap)) (StringV (num_to_dec_string X))
         (b+n-LENGTH (num_to_dec_string X)) t.vs_memory /\
       b <= b+n-LENGTH (num_to_dec_string X) /\
       b+n-LENGTH (num_to_dec_string X)+32+LENGTH (num_to_dec_string X) <= b+sz /\
@@ -2360,14 +2355,13 @@ Theorem u2s_final_path:
   ?t. gas_marked_path F ctx fn s 0 (OK t) /\
       u2s_safe H ctx func cenv cx es a buf b sz inst s0 t /\
       eval_operand (Var (u2s_var a 2)) t = SOME (n2w (b+n-LENGTH str)) /\
-      val_in_memory ty (StringV str) (b+n-LENGTH str) t.vs_memory /\
+      val_in_memory (BaseTV (StringT cap)) (StringV str) (b+n-LENGTH str) t.vs_memory /\
       b <= b+n-LENGTH str /\ b+n-LENGTH str+32+LENGTH str <= b+sz /\
       t.vs_current_bb = u2s_label a 5 /\ t.vs_inst_idx = 0 /\ ~t.vs_halted
 Proof
   strip_tac >>
   drule u2s_final_result >> simp[] >>
-  disch_then (qspec_then `ty` mp_tac) >>
-  disch_then (qspecl_then [`str`, `n`, `X`] mp_tac) >> simp[] >> strip_tac >>
+  disch_then (qspecl_then [`str`, `n`, `cap`, `X`] mp_tac) >> simp[] >> strip_tac >>
   `gas_marked_path F ctx fn s 0 (OK (jump_to (u2s_label a 5) t))` by
     (qspecl_then [`ctx`, `fn`, `s`,
        `<|bb_label := u2s_label a 4; bb_instructions := u2s_final a (Var p) n|>`, `[]`,
@@ -2396,12 +2390,12 @@ Theorem u2s_zero_path:
   ?t. gas_marked_path F ctx fn s 0 (OK t) /\
       u2s_safe H ctx func cenv cx es a buf b sz inst s0 t /\
       eval_operand (Var (u2s_var a 2)) t = SOME (n2w (b+n-1)) /\
-      val_in_memory ty (StringV "0") (b+n-1) t.vs_memory /\
+      val_in_memory (BaseTV (StringT cap)) (StringV "0") (b+n-1) t.vs_memory /\
       b <= b+n-1 /\ b+n-1+33 <= b+sz /\
       t.vs_current_bb = u2s_label a 5 /\ t.vs_inst_idx = 0 /\ ~t.vs_halted
 Proof
   strip_tac >> drule u2s_zero_result >> simp[] >>
-  disch_then (qspecl_then [`ty`, `n`] mp_tac) >> simp[] >> strip_tac >>
+  disch_then (qspecl_then [`n`, `cap`] mp_tac) >> simp[] >> strip_tac >>
   `gas_marked_path F ctx fn s 0 (OK (jump_to (u2s_label a 5) t))` by
     (qspecl_then [`ctx`, `fn`, `s`,
        `<|bb_label := u2s_label a 3; bb_instructions := u2s_zero a (Var p) n|>`, `[]`,
@@ -2432,7 +2426,7 @@ Theorem u2s_loop_path:
   ?t. gas_marked_path F ctx fn s 0 (OK t) /\
       u2s_safe H ctx func cenv cx es a buf b sz inst s0 t /\
       eval_operand (Var (u2s_var a 2)) t = SOME (n2w (b+n-LENGTH (num_to_dec_string X))) /\
-      val_in_memory ty (StringV (num_to_dec_string X))
+      val_in_memory (BaseTV (StringT cap)) (StringV (num_to_dec_string X))
         (b+n-LENGTH (num_to_dec_string X)) t.vs_memory /\
       b <= b+n-LENGTH (num_to_dec_string X) /\
       b+n-LENGTH (num_to_dec_string X)+32+LENGTH (num_to_dec_string X) <= b+sz /\
@@ -2460,7 +2454,7 @@ Resume u2s_loop_path[zero_quotient]:
   `?t. gas_marked_path F ctx fn c 0 (OK t) /\
       u2s_safe H ctx func cenv cx es a (Var p) b sz inst s0 t /\
       eval_operand (Var (u2s_var a 2)) t = SOME (n2w (b+n-LENGTH str)) /\
-      val_in_memory ty (StringV str) (b+n-LENGTH str) t.vs_memory /\
+      val_in_memory (BaseTV (StringT cap)) (StringV str) (b+n-LENGTH str) t.vs_memory /\
       b <= b+n-LENGTH str /\ b+n-LENGTH str+32+LENGTH str <= b+sz /\
       t.vs_current_bb = u2s_label a 5 /\ t.vs_inst_idx = 0 /\ ~t.vs_halted` by
     (irule u2s_final_path >> simp[] >> conj_tac
@@ -2507,7 +2501,7 @@ Theorem u2s_check_exit_path:
   ?t. gas_marked_path F ctx fn s 0 (OK t) /\
       u2s_safe H ctx func cenv cx es a buf b sz inst s0 t /\
       eval_operand (Var (u2s_var a 2)) t = SOME (n2w (b+n-LENGTH (num_to_dec_string X))) /\
-      val_in_memory ty (StringV (num_to_dec_string X))
+      val_in_memory (BaseTV (StringT cap)) (StringV (num_to_dec_string X))
         (b+n-LENGTH (num_to_dec_string X)) t.vs_memory /\
       b <= b+n-LENGTH (num_to_dec_string X) /\
       b+n-LENGTH (num_to_dec_string X)+32+LENGTH (num_to_dec_string X) <= b+sz /\
@@ -2527,7 +2521,7 @@ Proof
   `?t. gas_marked_path F ctx fn c 0 (OK t) /\
       u2s_safe H ctx func cenv cx es a buf b sz inst s0 t /\
       eval_operand (Var (u2s_var a 2)) t = SOME (n2w (b+n-LENGTH (num_to_dec_string X))) /\
-      val_in_memory ty (StringV (num_to_dec_string X))
+      val_in_memory (BaseTV (StringT cap)) (StringV (num_to_dec_string X))
         (b+n-LENGTH (num_to_dec_string X)) t.vs_memory /\
       b <= b+n-LENGTH (num_to_dec_string X) /\
       b+n-LENGTH (num_to_dec_string X)+32+LENGTH (num_to_dec_string X) <= b+sz /\
@@ -2562,7 +2556,7 @@ Theorem u2s_setup_entry_path:
   ?t. gas_marked_path F ctx fn s 0 (OK t) /\
       u2s_safe H ctx func cenv cx es a buf b sz inst s0 t /\
       eval_operand (Var (u2s_var a 2)) t = SOME (n2w (b+n-LENGTH (num_to_dec_string X))) /\
-      val_in_memory ty (StringV (num_to_dec_string X))
+      val_in_memory (BaseTV (StringT cap)) (StringV (num_to_dec_string X))
         (b+n-LENGTH (num_to_dec_string X)) t.vs_memory /\
       b <= b+n-LENGTH (num_to_dec_string X) /\
       b+n-LENGTH (num_to_dec_string X)+32+LENGTH (num_to_dec_string X) <= b+sz /\
@@ -2595,7 +2589,7 @@ Proof
   `?u. gas_marked_path F ctx fn (jump_to (u2s_label a 0) t) 0 (OK u) /\
       u2s_safe H ctx func cenv cx es a buf b sz inst s0 u /\
       eval_operand (Var (u2s_var a 2)) u = SOME (n2w (b+n-LENGTH (num_to_dec_string X))) /\
-      val_in_memory ty (StringV (num_to_dec_string X))
+      val_in_memory (BaseTV (StringT cap)) (StringV (num_to_dec_string X))
         (b+n-LENGTH (num_to_dec_string X)) u.vs_memory /\
       b <= b+n-LENGTH (num_to_dec_string X) /\
       b+n-LENGTH (num_to_dec_string X)+32+LENGTH (num_to_dec_string X) <= b+sz /\
@@ -2772,6 +2766,7 @@ Theorem u2s_alloc_vv_path:
   X < dimword (:256) /\ LENGTH (num_to_dec_string X) <= n /\ n+32 <= sz /\ sz + n < dimword (:256) /\
   ~is_word_type (expr_type e) /\
   evaluate_type (get_tenv cx) (expr_type e) = SOME tv /\
+  tv = BaseTV (StringT cap) /\
   val_wf tv (StringV (num_to_dec_string X)) /\
   val_footprint tv (StringV (num_to_dec_string X)) <= 32+LENGTH (num_to_dec_string X) ==>
   ?t. gas_marked_path F ctx fn s 0 (OK t) /\
@@ -2783,13 +2778,14 @@ Theorem u2s_alloc_vv_path:
       t.vs_requests = s.vs_requests /\ t.vs_call_ctx = s.vs_call_ctx
 Proof
   strip_tac >>
+  qpat_x_assum `tv = BaseTV (StringT cap)` SUBST_ALL_TAC >>
   `0 < n` by (Cases_on `num_to_dec_string X` >> gvs[] >> decide_tac) >> drule compile_uint2str_layout >> strip_tac >>
   drule_all u2s_alloc_ready_path >> strip_tac >>
-  mp_tac (Q.INST [`s` |-> `ready`, `buf` |-> `ba.buf_operand`, `ty` |-> `tv`,
+  mp_tac (Q.INST [`s` |-> `ready`, `buf` |-> `ba.buf_operand`, `cap` |-> `cap`,
                   `sz` |-> `sz + n`]
     u2s_setup_entry_path) >>
   impl_tac >- (simp[] >> metis_tac[]) >> strip_tac >>
-  rename1 `val_in_memory tv _ _ t.vs_memory` >>
+  rename1 `val_in_memory (BaseTV (StringT cap)) _ _ t.vs_memory` >>
   `stmt_state_rel H ctx func cenv cx es t /\ wb_frame cenv es es sa s t /\
     FLOOKUP t.vs_allocas sa.cs_next_id = SOME (b,sz + n) /\
     pure_frame cenv func es sa s t` by metis_tac[] >>
@@ -2827,6 +2823,7 @@ Theorem u2s_alloc_vv_exit:
   X < dimword (:256) /\ LENGTH (num_to_dec_string X) <= n /\ n+32 <= sz /\ sz + n < dimword (:256) /\
   ~is_word_type (expr_type e) /\
   evaluate_type (get_tenv cx) (expr_type e) = SOME tv /\
+  tv = BaseTV (StringT cap) /\
   val_wf tv (StringV (num_to_dec_string X)) /\
   val_footprint tv (StringV (num_to_dec_string X)) <= 32+LENGTH (num_to_dec_string X) ==>
   ?t. vv_post H ctx func cenv cx e es sa sb s es (Value (StringV (num_to_dec_string X)))
@@ -2853,6 +2850,7 @@ Theorem u2s_alloc_vv_frag:
   X < dimword (:256) /\ LENGTH (num_to_dec_string X) <= n /\ n+32 <= sz /\ sz + n < dimword (:256) /\
   ~is_word_type (expr_type e) /\
   evaluate_type (get_tenv cx) (expr_type e) = SOME tv /\
+  tv = BaseTV (StringT cap) /\
   val_wf tv (StringV (num_to_dec_string X)) /\
   val_footprint tv (StringV (num_to_dec_string X)) <= 32+LENGTH (num_to_dec_string X) ==>
   frag_exec ctx sa sb (\t. t = s)
@@ -3146,7 +3144,7 @@ Proof
   `word_size n <= n` by (irule vyperArithTheory.word_size_le >> decide_tac) >>
   mp_tac (u2s_alloc_vv_path |> Q.INST
     [`e` |-> `Builtin (BaseT (StringT n)) (Uint2Str n) [e]`, `op` |-> `x`,
-     `sa` |-> `sm`, `fn` |-> `func`, `es` |-> `es'`, `tv` |-> `BaseTV (StringT n)`]
+     `sa` |-> `sm`, `fn` |-> `func`, `es` |-> `es'`, `tv` |-> `BaseTV (StringT n)`, `cap` |-> `n`]
     |> SRULE [vyperASTTheory.expr_type_def]) >>
   impl_tac
   >- (simp[is_word_type_def, vyperValueTheory.evaluate_type_def,
