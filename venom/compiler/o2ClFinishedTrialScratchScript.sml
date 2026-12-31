@@ -1503,7 +1503,11 @@ Proof
     `saved'`,`entries'`,`H ++ snapshots`,`calls'`,`ws'`] >>
   `tokens_e <> []` by metis_tac[cp_prefix_geometry, LENGTH_NIL, DECIDE ``SUC n <> 0``] >>
   `~MEM (HD tokens) (TL tokens_e)` by
-    (Cases_on `pre` >> Cases_on `tokens_e` >> gvs[ALL_DISTINCT_APPEND]) >>
+    (qpat_assum `tokens = pre ++ tokens_e` (fn eq =>
+       qpat_assum `ALL_DISTINCT tokens` (mp_tac o REWRITE_RULE [eq]) >>
+       PURE_REWRITE_TAC [eq]) >>
+     Cases_on `pre` >> Cases_on `tokens_e` >>
+     simp[ALL_DISTINCT_APPEND]) >>
   `LENGTH a.po_stack = LENGTH at.po_stack /\ LENGTH z.po_stack = LENGTH zt.po_stack` by simp[] >>
   `LENGTH at.po_stack = LENGTH stk1' + LENGTH stk` by simp[] >>
   `LENGTH zt.po_stack = LENGTH stkT + LENGTH stk` by simp[Abbr `zt`, Abbr `stkT`, ptr_observe_def]
