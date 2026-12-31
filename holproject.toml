@@ -38,7 +38,7 @@ extra_deps = ["tests/fixtures/*.json", "bytecode/*.json"]
 
 [dependencies.verifereum]
 git = "https://github.com/verifereum/verifereum.git"
-rev = "acc3d0b6d99407e608e0a284e29d6519b066a681"
+rev = "c7b518264f024854fc0efb7302b36478e125a4cf"
 
 # Functor parameter signatures are not inferred by HOL's module scanner.
 [actions.JsonWildcardBoundsFn]
