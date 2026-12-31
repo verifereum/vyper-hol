@@ -140,7 +140,7 @@ QED
 
 (* The store line through the whole pre-walk run and the prune. *)
 Theorem m2v_pin_walk_store_line_carry:
-  !deploy mods exps rp runtime_bc unit layouts addr art threshold pre supply entry.
+  !deploy mods exps rp runtime_bc unit layouts (addr:address) art threshold pre supply entry.
     (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
      else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit /\
     check_contract deploy layouts addr mods = SOME art /\
