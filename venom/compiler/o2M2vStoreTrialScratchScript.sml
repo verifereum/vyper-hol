@@ -3150,7 +3150,8 @@ Theorem m2v_add_witness_drop_index:
     wf_function fn /\ m2v_add_witness k fn ao path (SOME j) ==>
     m2v_add_witness k fn ao path NONE
 Proof
-  cheat
+  rpt gen_tac >> Cases_on `k <= 5` >>
+  simp[m2v_add_witness_def] >> metis_tac[branch_forces_drop_tail]
 QED
 
 (* Row 0: the pre-walk line gives the walk line.  The guard's MSTORE arm,
