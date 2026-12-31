@@ -30,5 +30,6 @@ Proof
   `val_in_memory dtv v off mem'` by
     metis_tac[bytestring_val_in_memory_transfer, optionTheory.SOME_11] >>
   simp[] >> irule immutable_memory_bytes >> simp[] >>
-  metis_tac[evaluated_immutable_admissible, evaluate_type_well_formed_type_value]
+  metis_tac[evaluated_immutable_admissible, evaluate_type_well_formed_type_value,
+       valueInfMemoryTheory.evaluated_typed_memory_no_inf]
 QED

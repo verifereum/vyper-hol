@@ -2,7 +2,7 @@
 Theory immutableRepSensitivity
 Ancestors
   immSectionDead representationCleanPtr bodyPtrDefs valueEncoding
-  valueEncodingDefs valueEncodingProofs valueEncodingTyping
+  valueEncodingDefs valueEncodingProofs memoryValueFrame
   exprSimAggregateEncoding vyperValue vyperTyping vyperAST
   arithmetic words list alist pair pred_set
 
@@ -60,7 +60,7 @@ Proof
   >- (simp[] >>
       `value_has_type tv (EL k vs)` by
         fs[value_has_type_def, all_have_type_EVERY, EVERY_EL] >>
-      `val_wf tv (EL k vs)` by metis_tac[value_has_type_val_wf] >>
+      `val_wf tv (EL k vs)` by fs[val_wf_def, elems_val_wf_every, EVERY_EL] >>
       `!m. mem_agree_outside dirty mem m ==>
         val_in_memory tv (EL k vs) (a+32+k*type_memory_size tv) m` by
         (rpt strip_tac >> irule elems_in_memory_EL >> simp[] >>
@@ -74,54 +74,6 @@ Proof
   simp[RIGHT_ADD_DISTRIB] >> decide_tac
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0031
-Proof
-  conj_tac
-  >- (Cases_on `bt` >> rpt gen_tac
-      >~ [`BaseTV (BytesT bd)`]
-      >- (Cases_on `bd` >> Cases_on `v` >>
-          simp[value_has_type_def, default_value_def]
-          >- (rpt strip_tac >>
-              drule robust_val_in_memory_bytes_clean >> simp[] >>
-              disch_then (qspec_then `a+j` mp_tac) >>
-              gvs[type_memory_size_def]) >>
-          rpt strip_tac >>
-          drule robust_val_in_memory_bytes_clean >> simp[] >> strip_tac >>
-          qpat_assum `!m. mem_agree_outside _ _ _ ==> _`
-            (qspec_then `mem` mp_tac) >>
-          simp_tac (srw_ss()) [mem_agree_outside_def, val_in_memory_def] >> strip_tac >>
-          gvs[well_formed_type_value_def] >>
-          simp[mem_dead_bytes_def] >>
-          rpt (first_x_assum (qspec_then `a+j` mp_tac)) >>
-          simp[] >> decide_tac) >>
-      Cases_on `v` >> simp[value_has_type_def, default_value_def]
-      >~ [`BaseTV (StringT n)`]
-      >- (rpt strip_tac >>
-          drule robust_val_in_memory_string_clean >> strip_tac >>
-          qpat_assum `!m. mem_agree_outside _ _ _ ==> _`
-            (qspec_then `mem` mp_tac) >>
-          simp_tac (srw_ss())
-            [mem_agree_outside_def, val_in_memory_def, LENGTH_MAP] >> strip_tac >>
-          gvs[well_formed_type_value_def] >> simp[mem_dead_bytes_def] >>
-          rpt (first_x_assum (qspec_then `a+j` mp_tac)) >>
-          simp[] >> decide_tac)
-      >~ [`BytesV bs`]
-      >- (rpt strip_tac >>
-          drule robust_val_in_memory_bytes_clean >> simp[] >>
-          disch_then (qspec_then `a+j` mp_tac) >>
-          gvs[type_memory_size_def]) >>
-      rpt strip_tac >> gvs[val_in_memory_def] >> drule robust_mem_word_at_clean >> simp[] >>
-      disch_then (qspec_then `a+j` mp_tac) >>
-      gvs[type_memory_size_def]) >>
-  conj_tac
-  >- (rpt gen_tac >> Cases_on `v` >>
-      simp[value_has_type_def, default_value_def] >> rpt strip_tac >>
-      gvs[val_in_memory_def] >> drule robust_mem_word_at_clean >>
-      simp[] >> disch_then (qspec_then `a+j` mp_tac) >>
-      gvs[type_memory_size_def]) >>
-  simp[type_memory_size_def]
-QED
-*)
 Theorem body_assign_immutable_sensitivity_base[local]:
   (!bt v a mem dirty.
      well_formed_type_value (BaseTV bt) /\
@@ -148,7 +100,51 @@ Theorem body_assign_immutable_sensitivity_base[local]:
      !j. j < type_memory_size NoneTV /\ a+j IN dirty ==>
           mem_dead_bytes mem a NoneTV (a+j))
 Proof
-  cheat
+  conj_tac
+  >- (Cases_on `bt` >> rpt gen_tac
+      >~ [`BaseTV (BytesT bd)`]
+      >- (Cases_on `bd` >> Cases_on `v` >>
+          simp[value_has_type_def, default_value_def]
+          >- (rpt strip_tac >>
+              drule robust_val_in_memory_bytes_clean >> simp[] >>
+              disch_then (qspec_then `a+j` mp_tac) >>
+              gvs[type_memory_size_def]) >>
+          rpt strip_tac >>
+          drule robust_val_in_memory_bytes_clean >> simp[] >> strip_tac >>
+          qpat_assum `!m. mem_agree_outside _ _ _ ==> _`
+            (qspec_then `mem` mp_tac) >>
+          simp_tac (srw_ss()) [mem_agree_outside_def, val_in_memory_def] >> strip_tac >>
+          gvs[well_formed_type_value_def] >>
+          simp[mem_dead_bytes_def] >>
+          rpt (first_x_assum (qspec_then `a+j` mp_tac)) >>
+          simp[] >> decide_tac) >>
+      Cases_on `v` >> simp[value_has_type_def, default_value_def,
+        val_wf_def]
+      >~ [`BaseTV (StringT n)`]
+      >- (rpt strip_tac >>
+          drule robust_val_in_memory_string_clean >> strip_tac >>
+          qpat_assum `!m. mem_agree_outside _ _ _ ==> _`
+            (qspec_then `mem` mp_tac) >>
+          simp_tac (srw_ss())
+            [mem_agree_outside_def, val_in_memory_def, LENGTH_MAP] >> strip_tac >>
+          gvs[well_formed_type_value_def] >> simp[mem_dead_bytes_def] >>
+          rpt (first_x_assum (qspec_then `a+j` mp_tac)) >>
+          simp[] >> decide_tac)
+      >~ [`BytesV bs`]
+      >- (rpt strip_tac >>
+          drule robust_val_in_memory_bytes_clean >> simp[] >>
+          disch_then (qspec_then `a+j` mp_tac) >>
+          gvs[type_memory_size_def]) >>
+      rpt strip_tac >> gvs[val_in_memory_def] >> drule robust_mem_word_at_clean >> simp[] >>
+      disch_then (qspec_then `a+j` mp_tac) >>
+      gvs[type_memory_size_def]) >>
+  conj_tac
+  >- (rpt gen_tac >> Cases_on `v` >>
+      simp[value_has_type_def, default_value_def] >> rpt strip_tac >>
+      gvs[val_in_memory_def] >> drule robust_mem_word_at_clean >>
+      simp[] >> disch_then (qspec_then `a+j` mp_tac) >>
+      gvs[type_memory_size_def]) >>
+  simp[type_memory_size_def]
 QED
 
 Theorem body_assign_immutable_sensitivity_tuple_list[local]:
@@ -305,6 +301,7 @@ Proof
   `!m. mem_agree_outside dirty mem m ==>
        val_in_memory (ArrayTV tv (Fixed n)) (ArrayV (SArrayV kvs)) a m`
     by metis_tac[] >>
+  `kvs_val_wf kvs tv n` by gvs[val_wf_def] >>
   qpat_x_assum `well_formed_type_value (ArrayTV _ _) /\ _` kall_tac >>
   gvs[type_memory_size_def] >> rpt strip_tac >>
   `0 < type_memory_size tv` by
@@ -320,11 +317,13 @@ Proof
          val_in_memory tv w (a + (j DIV type_memory_size tv) * type_memory_size tv) m)` by
     (Cases_on `ALOOKUP kvs (j DIV type_memory_size tv)`
      >- (qexists_tac `default_value tv` >>
-         simp[val_wf_default_value_proof] >> metis_tac[]) >>
+         simp[] >>
+         metis_tac[val_in_memory_default_val_wf, mem_agree_outside_def]) >>
      rename1 `ALOOKUP kvs _ = SOME w` >>
      `value_has_type tv w` by metis_tac[sparse_has_type_lookup] >>
      qexists_tac `w` >>
-     simp[value_has_type_val_wf] >> metis_tac[kvs_in_memory_lookup, MULT_COMM]) >>
+     simp[] >>
+     metis_tac[kvs_val_wf_mem, ALOOKUP_MEM, kvs_in_memory_lookup, MULT_COMM]) >>
   `a + (j DIV type_memory_size tv) * type_memory_size tv +
      j MOD type_memory_size tv = a+j` by decide_tac >>
   `mem_dead_bytes mem (a + (j DIV type_memory_size tv) * type_memory_size tv)

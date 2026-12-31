@@ -125,20 +125,6 @@ Proof
   drule robust_mem_bytes_at_clean >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0026
-Proof
-  rpt gen_tac >> disch_tac >>
-  `!mem'. mem_agree_outside m mem mem' ==>
-     mem_word_at a mem' = n2w (LENGTH str)` by
-    (gvs[val_in_memory_def] >> metis_tac[]) >>
-  `!mem'. mem_agree_outside m mem mem' ==>
-     mem_bytes_at (a+32) (LENGTH str) mem' = MAP (n2w o ORD) str` by
-    (gvs[val_in_memory_def] >> metis_tac[]) >>
-  conj_tac
-  >- (drule robust_mem_word_at_clean >> simp[]) >>
-  drule robust_mem_bytes_at_clean >> simp[]
-QED
-*)
 Theorem robust_val_in_memory_string_clean:
   !m mem ty str a.
     (!mem'. mem_agree_outside m mem mem' ==>
@@ -146,7 +132,20 @@ Theorem robust_val_in_memory_string_clean:
     (!i. a <= i /\ i < a+32 ==> i NOTIN m) /\
     (!i. a+32 <= i /\ i < a+32+LENGTH str ==> i NOTIN m)
 Proof
-  cheat
+  rpt gen_tac >> disch_tac >>
+  `!mem'. mem_agree_outside m mem mem' ==>
+     mem_word_at a mem' = n2w (LENGTH str)` by
+    (Cases_on `ty` >> gvs[val_in_memory_def]
+     >- (Cases_on `b` >> gvs[val_in_memory_def] >> metis_tac[]) >>
+     metis_tac[]) >>
+  `!mem'. mem_agree_outside m mem mem' ==>
+     mem_bytes_at (a+32) (LENGTH str) mem' = MAP (n2w o ORD) str` by
+    (Cases_on `ty` >> gvs[val_in_memory_def]
+     >- (Cases_on `b` >> gvs[val_in_memory_def] >> metis_tac[]) >>
+     metis_tac[]) >>
+  conj_tac
+  >- (drule robust_mem_word_at_clean >> simp[]) >>
+  drule robust_mem_bytes_at_clean >> simp[]
 QED
 
 (* The static ABI theorem includes sparse defaults and all copied bytes. *)

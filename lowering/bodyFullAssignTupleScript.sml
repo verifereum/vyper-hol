@@ -3375,10 +3375,10 @@ Theorem tuple_immutable_word_stmt_post[local]:
     (u with vs_inst_idx := LENGTH sb.cs_current_insts)
 Proof
   strip_tac >>
-  `immutable_value_admissible tv v` by (irule evaluated_immutable_admissible >> metis_tac[]) >>
   `well_formed_type_value tv` by metis_tac[evaluate_type_well_formed_type_value] >>
   drule_all stmtSimDeclStoreTheory.typed_word_store >>
   disch_then (qspecl_then [`off`,`s`] strip_assume_tac) >>
+  `immutable_value_admissible tv v` by metis_tac[evaluated_immutable_admissible, valueInfMemoryTheory.evaluated_typed_memory_no_inf] >>
   `immutable_value_bytes_rel tv v (mem_bytes_at off (type_memory_size tv) u.vs_memory)` by
     (irule immutable_memory_bytes >> simp[]) >>
   `~u.vs_halted /\ u.vs_current_bb = sb.cs_current_bb /\
@@ -4094,7 +4094,7 @@ Proof
      qpat_assum `!x. x IN tf.t_mem <=> _` (qspec_then `off+i` mp_tac) >>
      simp[] >> decide_tac) >>
   `val_in_memory tv vi off u.vs_memory` by metis_tac[mem_agree_outside_def] >>
-  `immutable_value_admissible tv vi` by metis_tac[evaluated_immutable_admissible] >>
+  `immutable_value_admissible tv vi` by metis_tac[evaluated_immutable_admissible, valueInfMemoryTheory.evaluated_typed_memory_no_inf] >>
   `immutable_value_bytes_rel tv vi (mem_bytes_at off (type_memory_size tv) u.vs_memory)` by
     metis_tac[immutable_memory_bytes,evaluate_type_well_formed_type_value] >>
   `!i. off <= i /\ i < off + type_memory_size tv /\ i IN tf.t_mem ==>
@@ -6083,7 +6083,7 @@ Resume tuple_immutable_runtime_bytes_joint[stmt_post]:
   `stmt_post H ctx fn cx lctx ce ce sa sb st s (INL ()) fin
      (q with vs_inst_idx := LENGTH sb.cs_current_insts)` suffices_by
     simp[] >>
-  `immutable_value_admissible dtv vi` by metis_tac[evaluated_immutable_admissible] >>
+  `immutable_value_admissible dtv vi` by metis_tac[evaluated_immutable_admissible, valueInfMemoryTheory.evaluated_typed_memory_no_inf] >>
   `(q with <|vs_vars := s.vs_vars; vs_memory := s.vs_memory;
       vs_immutables := s.vs_immutables; vs_prev_bb := s.vs_prev_bb;
       vs_current_bb := s.vs_current_bb; vs_inst_idx := s.vs_inst_idx|>) = s` by

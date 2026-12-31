@@ -6588,7 +6588,7 @@ Resume immutable_word_store_endpoint[post]:
   markerLib.RESUME_TAC >>
   `LENGTH s.vs_memory <= LENGTH u.vs_memory` by
     simp[venomMemPropsTheory.LENGTH_mstore_eq] >>
-  `immutable_value_admissible itv v` by metis_tac[evaluated_immutable_admissible] >>
+  `immutable_value_admissible itv v` by metis_tac[evaluated_immutable_admissible, valueInfMemoryTheory.evaluated_typed_memory_no_inf] >>
   irule immutable_assign_suffix_stmt_post_linked >>
   simp[IgnAsm `u.vs_memory = _`] >>
   qexistsl_tac [`env`,`exps`,`id`,`itv`,`ity`,`mods`,`off`,`owner`,`v`] >>
@@ -13083,7 +13083,7 @@ Proof
   `LENGTH s.vs_memory <= LENGTH u.vs_memory` by
     (drule_all immutableAssignStoreLengthTheory.immutable_assign_store_words_memory_length >> simp[]) >>
   `immutable_value_admissible itv v` by
-    (drule_all immutableDeployAssignAdmissibleTheory.evaluated_immutable_admissible >> simp[]) >>
+    metis_tac[immutableDeployAssignAdmissibleTheory.evaluated_immutable_admissible, valueInfMemoryTheory.evaluated_typed_memory_no_inf] >>
   `u.vs_allocas = s.vs_allocas /\ u.vs_alloca_next = s.vs_alloca_next /\
    u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
    u.vs_requests = s.vs_requests /\ u.vs_call_ctx = s.vs_call_ctx /\
@@ -16235,6 +16235,9 @@ Resume body_assign_immutable_memory_joint[bytes]:
        (mp_then Any ACCEPT_TAC (cj 1 evaluate_type_well_formed))) >>
   `value_has_type itv v` by
     (drule_all type_widens_to_value_has_type >> strip_tac >> gvs[]) >>
+  `value_no_inf itv v` by
+    (qspecl_then [`get_tenv cx`, `ity`, `itv`] mp_tac valueCopyBytesTheory.bytestring_type_value >>
+     simp[] >> rw[inf_leaves_ok_def]) >>
   `immutable_value_admissible itv v` by drule_all_then ACCEPT_TAC typed_immutable_admissible >>
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
        stmt_state_rel H ctx func ce cx ee s /\ ghost_inv_at (DF H) lo d ce cx ee G tn s /\
