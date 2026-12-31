@@ -11,7 +11,7 @@ Ancestors
   unitShapeDefs venomInst venomPipelineRunner venomWf
   readonlyMemoryArgsOrigin dfgAnalysisProps internalReturnCopyFwdDefs
   o2PtrRowBase indexedLists passSharedDefs invokeCopyFwdDefiniteAssignment
-  readonlyInvokeCopyFwdReadonlyPositions readonlyInvokeCopyFwdPlan
+  readonlyInvokeCopyFwdReadonlyPositions readonlyInvokeCopyFwdPlan readonlyInvokeCopyFwdLabels
   forwardingParamLayout o2ForwardingFnShape fnScheduleContextShape o1PassContract o2PassContract
   o2ForwardingStageMap o1FnScheduleDecomp unitLabelMapEmpty mappedFnProperty
   o1FnScheduleDecompHelpers venomFnScheduleRunner venomFnScheduleRunnerProps
@@ -1257,18 +1257,6 @@ QED
 
 (* Ordered scratch assumption. The live round trace must preserve its
    analysis context as well as the existing DFG tie. *)
-Theorem ricf_step_readonly_edit:
-  ctx.icf_dfg = dfg_build_function fn /\
-  fn_inst_ids_distinct fn /\
-  ricf_function_step rule ctx fn = SOME (changed,ctx',fn') ==>
-  ricf_readonly_function_edit ctx.icf_functions ctx.icf_rma fn fn' /\
-  ctx'.icf_functions = ctx.icf_functions /\
-  ctx'.icf_rma = ctx.icf_rma /\
-  ctx'.icf_dfg = dfg_build_function fn'
-Proof
-  cheat
-QED
-
 Theorem ricf_transform_readonly_edit:
   fn_inst_ids_distinct fn /\
   ricf_transform_function rule fn_meta ctx_fns rma fn = SOME fn' ==>
@@ -1284,7 +1272,7 @@ Proof
   first_assum (irule_at Any) >> simp[] >> conj_tac
   >- (rpt strip_tac >> qexists_tac `cur` >> simp[]) >>
   rpt strip_tac >>
-  drule_all_then strip_assume_tac ricf_step_readonly_edit >>
+  drule_all_then strip_assume_tac readonlyInvokeCopyFwdLabelsTheory.ricf_step_readonly_edit >>
   gvs[] >~ [`fn_inst_ids_distinct next`]
   >- (qpat_assum `ricf_readonly_function_edit _ _ cur next`
         (assume_tac o MATCH_MP ricf_function_edit_ids o
