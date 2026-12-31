@@ -676,11 +676,18 @@ Theorem cp_pairing_record_support:
       (all_at C form 36).ctx_functions /\
     ptr_paired_prefix R lp positions lo vs0
       (all_at C form 36) (all_at C form 37)
-      h a ht at done tokens registry births PT TG saved entries H calls ws ==>
-    (!k. k < LENGTH at.po_params /\ IS_SOME (EL k at.po_params) ==>
-         EL k PT = NONE) /\
-    !v. IS_SOME (FLOOKUP TG v) \/ IS_SOME (FLOOKUP at.po_prov v) ==>
-        IS_SOME (FLOOKUP a.po_prov v)
+      h a ht at done tokens registry births PT TG saved entries H calls ws /\
+    EVERY (\n. ~in_revert_forward (EL n h).po_fn (EL n h).po_state) done /\
+    EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                           (EL n h).po_fn (EL n h).po_state) done ==>
+    LENGTH PT = LENGTH a.po_params /\ LENGTH a.po_params = LENGTH at.po_params /\
+    (!k site. k < LENGTH a.po_params /\ EL k at.po_params = SOME site ==>
+         EL k a.po_params = SOME site /\ EL k PT = NONE) /\
+    (!v site. FLOOKUP at.po_prov v = SOME site ==>
+         FLOOKUP a.po_prov v = SOME site /\ FLOOKUP TG v = NONE) /\
+    (!v site. FLOOKUP TG v = NONE /\ FLOOKUP a.po_prov v = SOME site ==>
+         FLOOKUP at.po_prov v = SOME site) /\
+    !v. IS_SOME (FLOOKUP TG v) ==> IS_SOME (FLOOKUP a.po_prov v)
 Proof
   cheat
 QED
@@ -1384,7 +1391,12 @@ Proof
         (mp_tac (Q.SPECL [`vs0`,`all_at C form 36`,`h0`,`a0`] cp_entry_sample_root_or_call) >> simp[]) >>
       `LENGTH PT_e = LENGTH PG /\ !tok aid. MEM (SOME (tok,aid)) PT_e ==> MEM tok (TL tokens_e)` by
         (drule cp_entry_pair_params >> simp[ptr_observe_def] >> metis_tac[]) >>
-      drule_all cp_pairing_record_support >> strip_tac >>
+      `(!k. k < LENGTH PG /\ IS_SOME (EL k PG) ==> EL k PT_e = NONE) /\
+        (!v. IS_SOME (FLOOKUP TG_e v) \/ IS_SOME (FLOOKUP G v) ==>
+             IS_SOME (FLOOKUP a0.po_prov v))` by
+        (drule_all cp_pairing_record_support >>
+         POP_ASSUM_LIST (K ALL_TAC) >> simp[ptr_observe_def] >> metis_tac[IS_SOME_EXISTS]) >>
+      pop_assum strip_assume_tac >>
       `cp_record_relation positions (TL tokens_e) [] PG0 FEMPTY
         (ptr_observe stk PG G tn (form 37 g) ei s)
         (tokens_e,registry_e,births_e,PT_e,TG_e,saved_e,entries_e)` by
@@ -1541,9 +1553,12 @@ Proof
         (qpat_assum `is_terminator (concretize_inst_with_positions _ _).inst_opcode <=> _` mp_tac >>
          qpat_assum `concretize_inst_with_positions _ _ = inst` (fn th => REWRITE_TAC[th]) >> simp[]) >>
       drule_all cp_tagged_next_fields >> strip_tac >>
-      mp_tac (Q.SPECL [`rpolicy`,`view`,`C`,`form`,`g`,`D`,`lo`,`eom`,`vs0`,`R`,`lp`,`positions`,
-        `h`,`a`,`ht0 ++ ext`,`at`,`done`,`tokens`,`registry`,`births`,`PT`,`TG`,`saved`,`entries`,`H`,`calls`,`ws`]
-        cp_pairing_record_support) >> simp[] >> strip_tac >>
+      `!v. IS_SOME (FLOOKUP TG v) \/ IS_SOME (FLOOKUP at.po_prov v) ==>
+            IS_SOME (FLOOKUP a.po_prov v)` by
+        (mp_tac (Q.SPECL [`rpolicy`,`view`,`C`,`form`,`g`,`D`,`lo`,`eom`,`vs0`,`R`,`lp`,`positions`,
+          `h`,`a`,`ht0 ++ ext`,`at`,`done`,`tokens`,`registry`,`births`,`PT`,`TG`,`saved`,`entries`,`H`,`calls`,`ws`]
+          cp_pairing_record_support) >> impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+         POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[IS_SOME_EXISTS]) >>
       `!x y. (a.po_inst.inst_opcode = ADD \/ a.po_inst.inst_opcode = SUB) /\
         a.po_inst.inst_operands = [x;y] ==> op_prov a.po_prov x = NONE \/ op_prov a.po_prov y = NONE` by
         (mp_tac (Q.INST [`vs` |-> `vs0`, `h` |-> `h`, `obs` |-> `a`] cp_source_affine) >> simp[]) >>
@@ -1684,6 +1699,54 @@ QED
    is read off it as in cp_restart_paired_history above.  After it come the
    premises of ptr_paired_history_coverage_safe with no giver at the O2
    rules. *)
+Theorem cp_paired_access_ranges[local]:
+  cp_stage rpolicy view C form g eom /\
+  cp_root36 D lo C form vs0 /\
+  ptr_paired_prefix R lp positions lo vs0
+    (all_at C form 36) (all_at C form 37)
+    h a ht at done tokens registry births PT TG saved entries H calls ws /\
+  ptr_stage_placements (all_at C form 37) positions /\
+  ~in_revert_forward a.po_fn a.po_state /\
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs0 (all_at C form 36) a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
+  ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
+  at.po_inst = a.po_inst /\
+  ((mops = mem_read_ops a.po_inst /\
+    rs = source_memory_read_ranges a.po_inst a.po_state /\
+    rt = source_memory_read_ranges at.po_inst at.po_state) \/
+   (mops = mem_write_ops a.po_inst /\
+    rs = source_memory_write_ranges a.po_inst a.po_state /\
+    rt = source_memory_write_ranges at.po_inst at.po_state)) /\
+  MEM (off,len) rt /\ 0 < len ==>
+  ?off_s. MEM (off_s,len) rs /\
+    ((off = off_s /\ off_s + len <= lo /\
+       (!ops. mops = SOME ops ==> op_prov a.po_prov ops.iao_ofst = NONE /\
+                                  op_prov TG ops.iao_ofst = NONE)) \/
+     (?ops x y. mops = SOME ops /\
+       eval_operand ops.iao_ofst a.po_state = SOME x /\
+       eval_operand ops.iao_ofst at.po_state = SOME y /\
+       off_s = w2n x /\ off = w2n y /\
+       ptr_lookup_transport births positions (op_prov TG ops.iao_ofst) {}
+         (SOME x) (SOME y) /\
+       ((x = y /\ op_prov TG ops.iao_ofst = NONE /\
+           (w2n x + len <= lo \/ dyn_floor (all_at C form 36) vs0 <= w2n x)) \/
+        (?v token aid b sz pa d owner output.
+          ops.iao_ofst = Var v /\ FLOOKUP TG v = SOME (token,aid) /\
+          FLOOKUP a.po_prov v = SOME (b,sz) /\
+          EL (LENGTH h - 1) H = (tokens,registry,births,PT,TG,saved,entries) /\
+          d <= LENGTH a.po_stack /\ EL (LENGTH a.po_stack - d) tokens = token /\
+          FLOOKUP registry token = SOME owner /\ owner = (ptr_owner_view d a).cf_fn /\
+          FLOOKUP (ptr_owner_view d a).cf_state.vs_allocas aid = SOME (b,sz) /\
+          lookup_function owner.fn_name (all_at C form 37).ctx_functions = SOME output /\
+          MEM (Allocation aid,pa,sz) output.fn_mems_used /\
+          FLOOKUP births (token,aid) = SOME (b,sz) /\
+          FLOOKUP positions (Allocation aid) = SOME (pa,sz) /\
+          b <= w2n x /\ w2n x + len <= b + sz /\
+          w2n y = pa + (w2n x - b) /\ pa + sz <= eom /\ w2n y + len <= eom))))
+Proof
+  cheat
+QED
+
 Theorem cp_placing_own_entry:
   !rpolicy C form g D lo eom vs0 R lp positions stk PG G tn ei s
    h0 a0 ht0 done0 tokens_e registry_e births_e PT_e TG_e saved_e entries_e
@@ -1754,7 +1817,7 @@ Theorem cp_placing_own_entry:
       (all_at C form 36).ctx_functions /\
     (!f f'. ptr_paired_code R lp positions f f' ==> f'.fn_name = f.fn_name) /\
     cp_psites_cover lo positions form g psites /\
-    cr_src_write_no_exception C form g PG0 tn s ==>
+    (!m0 ir se. cr_write_no_exception (all_at C form 37) (form 37 g) PG0 s m0 ir se) ==>
     cr_src_recorded_write C form g PG0 eom s /\
     cr_unrecorded_write_placed psites eom (all_at C form 37) (form 37 g)
       PG0 s m jr se
