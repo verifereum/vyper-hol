@@ -4620,7 +4620,7 @@ Theorem m2v_scfg_bypass_term_fields[local]:
          then canon_jnz_inst (subst_label_inst old new i) else i) ==>
   (is_terminator out.inst_opcode <=> is_terminator i.inst_opcode) /\
   (out.inst_opcode = PHI <=> i.inst_opcode = PHI) /\
-  ((out.inst_opcode = MLOAD \/ out.inst_opcode = RETURN) ==>
+  ((~MEM out.inst_opcode [PHI; NOP; ASSIGN; JMP; JNZ; DJMP]) ==>
    i.inst_opcode = out.inst_opcode /\
    !v rest. out.inst_operands = Var v::rest ==> ?rs. i.inst_operands = Var v::rs)
 Proof
@@ -4640,18 +4640,20 @@ Theorem m2v_scfg_bypass_map_fields[local]:
   out = (if dst then update_phi_bypass al bl mid else mid) ==>
   ((i.inst_opcode <> PHI /\ ~is_terminator i.inst_opcode) ==> out = i) /\
   ((out.inst_opcode <> PHI /\ ~is_terminator out.inst_opcode) ==> out = i) /\
-  ((out.inst_opcode = MLOAD \/ out.inst_opcode = RETURN) ==>
+  ((~MEM out.inst_opcode [PHI; NOP; ASSIGN; JMP; JNZ; DJMP]) ==>
    i.inst_opcode = out.inst_opcode /\
    !v rest. out.inst_operands = Var v::rest ==> ?rs. i.inst_operands = Var v::rs)
 Proof
   strip_tac >>
   `((is_terminator mid.inst_opcode <=> is_terminator i.inst_opcode) /\
     (mid.inst_opcode = PHI <=> i.inst_opcode = PHI) /\
-    ((mid.inst_opcode = MLOAD \/ mid.inst_opcode = RETURN) ==>
+    ((~MEM mid.inst_opcode [PHI; NOP; ASSIGN; JMP; JNZ; DJMP]) ==>
      i.inst_opcode = mid.inst_opcode /\
      !v rest. mid.inst_operands = Var v::rest ==> ?rs. i.inst_operands = Var v::rs))` by
-    (Cases_on `src` >> fs[] >> irule m2v_scfg_bypass_term_fields >>
-     qexists `tl` >> qexists `bl` >> simp[]) >>
+    (Cases_on `src` >> fs[] >>
+     mp_tac (Q.INST [`old` |-> `bl`, `new` |-> `tl`,
+       `out` |-> `if is_terminator i.inst_opcode then canon_jnz_inst (subst_label_inst bl tl i) else i`]
+       m2v_scfg_bypass_term_fields) >> simp[]) >>
   `out.inst_opcode = mid.inst_opcode` by
     (Cases_on `dst` >> simp[simplifyCfgShapeTheory.update_phi_bypass_opcode]) >>
   qpat_x_assum `mid = _` (mk_asm "term_update") >>
@@ -4663,7 +4665,7 @@ Proof
   rpt conj_tac
   >- (strip_tac >> metis_tac[])
   >- (strip_tac >> metis_tac[]) >>
-  strip_tac >> `mid.inst_opcode <> PHI` by fs[] >>
+  strip_tac >> `mid.inst_opcode <> PHI` by (fs[] >> metis_tac[]) >>
   `out = mid` by simp[] >> fs[]
 QED
 
@@ -4730,7 +4732,7 @@ Theorem m2v_scfg_bypass_map[local]:
                 else canon_jnz_inst (subst_label_inst bl tl i))) ==>
   (!i. i.inst_opcode <> PHI /\ ~is_terminator i.inst_opcode ==> conv i = i) /\
   (!i. (conv i).inst_opcode <> PHI /\ ~is_terminator (conv i).inst_opcode ==> conv i = i) /\
-  (!i. (conv i).inst_opcode = MLOAD \/ (conv i).inst_opcode = RETURN ==>
+  (!i. ~MEM (conv i).inst_opcode [PHI; NOP; ASSIGN; JMP; JNZ; DJMP] ==>
      i.inst_opcode = (conv i).inst_opcode /\
      !v rest. (conv i).inst_operands = Var v::rest ==> ?rs. i.inst_operands = Var v::rs)
 Proof
@@ -4757,7 +4759,7 @@ Theorem m2v_scfg_bypass_lists[local]:
     out.bb_instructions = MAP conv old.bb_instructions /\
     (!i. i.inst_opcode <> PHI /\ ~is_terminator i.inst_opcode ==> conv i = i) /\
     (!i. (conv i).inst_opcode <> PHI /\ ~is_terminator (conv i).inst_opcode ==> conv i = i) /\
-    (!i. (conv i).inst_opcode = MLOAD \/ (conv i).inst_opcode = RETURN ==>
+    (!i. ~MEM (conv i).inst_opcode [PHI; NOP; ASSIGN; JMP; JNZ; DJMP] ==>
        i.inst_opcode = (conv i).inst_opcode /\
        !v rest. (conv i).inst_operands = Var v::rest ==> ?rs. i.inst_operands = Var v::rs)
 Proof
@@ -4767,7 +4769,12 @@ Proof
   mp_tac (Q.INST [`src` |-> `l = a.bb_label`, `dst` |-> `(l:string) = target`,
                   `al` |-> `a.bb_label`, `bl` |-> `b.bb_label`,
                   `tl` |-> `target`] m2v_scfg_bypass_map) >>
-  (impl_tac >- simp[Abbr `conv`]) >> simp[]
+  (impl_tac >- simp[Abbr `conv`]) >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  rpt conj_tac >- first_assum ACCEPT_TAC >- first_assum ACCEPT_TAC >>
+  qx_gen_tac `i` >> strip_tac >>
+  qpat_x_assum `!i. ~MEM (conv i).inst_opcode _ ==> _` (qspec_then `i` mp_tac) >>
+  simp[]
 QED
 
 Theorem m2v_scfg_bypass_step[local]:
@@ -4786,6 +4793,7 @@ Proof
     metis_tac[wf_function_def, lookup_block_member_label] >>
   `?out. lookup_block x g.fn_blocks = SOME out` by metis_tac[scfg_lookup_edge] >>
   drule_all m2v_scfg_bypass_lists >> strip_tac >>
+  qpat_x_assum `!i. ~MEM (conv i).inst_opcode _ ==> _` kall_tac >>
   `!i. ~is_terminator i.inst_opcode ==> ~MEM i b.bb_instructions` by
     (`LENGTH b.bb_instructions = 1` by fs[can_bypass_jump_def] >>
      Cases_on `b.bb_instructions` >> fs[] >>
@@ -4811,10 +4819,12 @@ Theorem m2v_scfg_bypass_final[local]:
   lookup_block target f.fn_blocks = SOME t /\
   do_merge_jump f a b lm = SOME (g,lm') /\
   (!i. P i \/ Q i ==> i.inst_opcode <> PHI /\ ~is_terminator i.inst_opcode) /\
-  (!i. C i ==> i.inst_opcode = MLOAD \/ i.inst_opcode = RETURN) /\
+  (!i. C i ==> ~MEM i.inst_opcode [PHI; NOP; ASSIGN; JMP; JNZ; DJMP]) /\
   MEM out g.fn_blocks /\ j < LENGTH out.bb_instructions /\ C (EL j out.bb_instructions) ==>
   ?bb0 j0 seg. MEM bb0 f.fn_blocks /\ j0 < LENGTH bb0.bb_instructions /\
     (EL j0 bb0.bb_instructions).inst_opcode = (EL j out.bb_instructions).inst_opcode /\
+    (~is_terminator (EL j out.bb_instructions).inst_opcode ==>
+        EL j0 bb0.bb_instructions = EL j out.bb_instructions) /\
     (!v rest. (EL j out.bb_instructions).inst_operands = Var v::rest ==>
        ?rs. (EL j0 bb0.bb_instructions).inst_operands = Var v::rs) /\
     is_fn_path f seg /\ seg <> [] /\ HD seg = out.bb_label /\ LAST seg = bb0.bb_label /\
@@ -4829,15 +4839,23 @@ Proof
   `!i. P i ==> conv i = i` by metis_tac[] >>
   `!i. Q (conv i) ==> conv i = i` by metis_tac[] >>
   `!i. C (conv i) ==> i.inst_opcode = (conv i).inst_opcode /\
+      (~is_terminator (conv i).inst_opcode ==> i = conv i) /\
       !v rest. (conv i).inst_operands = Var v::rest ==> ?rs. i.inst_operands = Var v::rs` by
-    metis_tac[] >>
+    (gen_tac >> strip_tac >>
+     `~MEM (conv i).inst_opcode [PHI; NOP; ASSIGN; JMP; JNZ; DJMP]` by metis_tac[] >>
+     `(conv i).inst_opcode <> PHI` by (strip_tac >> fs[]) >>
+     metis_tac[]) >>
+  qpat_x_assum `!i. ~MEM (conv i).inst_opcode _ ==> _` kall_tac >>
+  qpat_x_assum `!i. C i ==> ~MEM i.inst_opcode _` kall_tac >>
   mp_tac (Q.INST [`R` |-> `\i o'. i.inst_opcode = o'.inst_opcode /\
+                               (~is_terminator o'.inst_opcode ==> i = o') /\
                                !v rest. o'.inst_operands = Var v::rest ==> ?rs. i.inst_operands = Var v::rs`,
                  `xs` |-> `old.bb_instructions`] m2v_scfg_map_cut) >>
-  (impl_tac >- fs[]) >> strip_tac >>
+  (impl_tac >- (BETA_TAC >> rpt conj_tac >> metis_tac[])) >> strip_tac >>
   ntac 4 (qpat_x_assum `!i. _ ==> conv i = i` kall_tac) >>
   mp_tac (BETA_RULE (Q.INST [`l` |-> `out.bb_label`, `j0` |-> `j`,
                  `R` |-> `\i o'. i.inst_opcode = o'.inst_opcode /\
+                              (~is_terminator o'.inst_opcode ==> i = o') /\
                               !v rest. o'.inst_operands = Var v::rest ==> ?rs. i.inst_operands = Var v::rs`]
     m2v_scfg_single_cut)) >> (impl_tac >- fs[]) >> simp[CONJ_ASSOC]
 QED
@@ -4847,13 +4865,15 @@ Theorem m2v_scfg_bypass_prefix[local]:
   lookup_block a.bb_label f.fn_blocks = SOME a /\ lookup_block b.bb_label f.fn_blocks = SOME b /\
   do_merge_jump f a b lm = SOME (g,lm') /\
   (!i. P i \/ Q i ==> i.inst_opcode <> PHI /\ ~is_terminator i.inst_opcode) /\
-  (!i. C i ==> i.inst_opcode = MLOAD \/ i.inst_opcode = RETURN) ==>
+  (!i. C i ==> ~MEM i.inst_opcode [PHI; NOP; ASSIGN; JMP; JNZ; DJMP]) ==>
   fn_entry_label f = fn_entry_label g /\
   !path bb j. is_fn_path g path /\ path <> [] /\ LAST path = bb.bb_label /\
     MEM bb g.fn_blocks /\ j < LENGTH bb.bb_instructions /\ C (EL j bb.bb_instructions) ==>
     ?bb0 j0 path0.
       MEM bb0 f.fn_blocks /\ j0 < LENGTH bb0.bb_instructions /\
       (EL j0 bb0.bb_instructions).inst_opcode = (EL j bb.bb_instructions).inst_opcode /\
+      (~is_terminator (EL j bb.bb_instructions).inst_opcode ==>
+          EL j0 bb0.bb_instructions = EL j bb.bb_instructions) /\
       (!v rest. (EL j bb.bb_instructions).inst_operands = Var v::rest ==>
           ?rs. (EL j0 bb0.bb_instructions).inst_operands = Var v::rs) /\
       is_fn_path f path0 /\ path0 <> [] /\ HD path0 = HD path /\ LAST path0 = bb0.bb_label /\
@@ -4872,6 +4892,7 @@ Proof
   `ALL_DISTINCT (fn_labels f)` by fs[wf_function_def] >>
   drule_all m2v_scfg_bypass_edges >> strip_tac >>
   mp_tac (Q.INST [`R` |-> `\i o'. i.inst_opcode = o'.inst_opcode /\
+                               (~is_terminator o'.inst_opcode ==> i = o') /\
                                !v rest. o'.inst_operands = Var v::rest ==> ?rs. i.inst_operands = Var v::rs`]
     m2v_scfg_expand_prefix) >>
   impl_tac >- (
@@ -4906,6 +4927,7 @@ Proof
     metis_tac[wf_function_def, lookup_block_member_label] >>
   `?out. lookup_block x g.fn_blocks = SOME out` by metis_tac[scfg_lookup_edge] >>
   drule_all m2v_scfg_bypass_lists >> strip_tac >>
+  qpat_x_assum `!i. ~MEM (conv i).inst_opcode _ ==> _` kall_tac >>
   `!i. ~is_terminator i.inst_opcode ==> ~MEM i b.bb_instructions` by
     (`LENGTH b.bb_instructions = 1` by fs[can_bypass_jump_def] >>
      Cases_on `b.bb_instructions` >> fs[] >>
@@ -4929,11 +4951,13 @@ Theorem m2v_w1_bypass_final_exact[local]:
   lookup_block target f.fn_blocks = SOME t /\
   do_merge_jump f a b lm = SOME (g,lm') /\
   (!i. P i \/ Q i ==> i.inst_opcode <> PHI /\ ~is_terminator i.inst_opcode) /\
-  (!i. C i ==> i.inst_opcode = MLOAD \/ i.inst_opcode = RETURN) /\
+  (!i. C i ==> ~MEM i.inst_opcode [PHI; NOP; ASSIGN; JMP; JNZ; DJMP]) /\
   MEM out g.fn_blocks /\ j < LENGTH out.bb_instructions /\ C (EL j out.bb_instructions) ==>
   ?bb0. MEM bb0 f.fn_blocks /\ bb0.bb_label = out.bb_label /\
     j < LENGTH bb0.bb_instructions /\
     (EL j bb0.bb_instructions).inst_opcode = (EL j out.bb_instructions).inst_opcode /\
+    (~is_terminator (EL j out.bb_instructions).inst_opcode ==>
+        EL j bb0.bb_instructions = EL j out.bb_instructions) /\
     (!v rest. (EL j out.bb_instructions).inst_operands = Var v::rest ==>
        ?rs. (EL j bb0.bb_instructions).inst_operands = Var v::rs) /\
     (!i. Q i /\ (?q. fn_path_inst_before g [out.bb_label] j q i) ==>
@@ -4947,12 +4971,19 @@ Proof
   `!i. P i ==> conv i = i` by metis_tac[] >>
   `!i. Q (conv i) ==> conv i = i` by metis_tac[] >>
   `!i. C (conv i) ==> i.inst_opcode = (conv i).inst_opcode /\
+      (~is_terminator (conv i).inst_opcode ==> i = conv i) /\
       !v rest. (conv i).inst_operands = Var v::rest ==> ?rs. i.inst_operands = Var v::rs` by
-    metis_tac[] >>
+    (gen_tac >> strip_tac >>
+     `~MEM (conv i).inst_opcode [PHI; NOP; ASSIGN; JMP; JNZ; DJMP]` by metis_tac[] >>
+     `(conv i).inst_opcode <> PHI` by (strip_tac >> fs[]) >>
+     metis_tac[]) >>
+  qpat_x_assum `!i. ~MEM (conv i).inst_opcode _ ==> _` kall_tac >>
+  qpat_x_assum `!i. C i ==> ~MEM i.inst_opcode _` kall_tac >>
   mp_tac (Q.INST [`R` |-> `\i o'. i.inst_opcode = o'.inst_opcode /\
+                               (~is_terminator o'.inst_opcode ==> i = o') /\
                                !v rest. o'.inst_operands = Var v::rest ==> ?rs. i.inst_operands = Var v::rs`,
                  `xs` |-> `old.bb_instructions`] m2v_scfg_map_cut) >>
-  (impl_tac >- fs[]) >> strip_tac >>
+  (impl_tac >- (BETA_TAC >> rpt conj_tac >> metis_tac[])) >> strip_tac >>
   qspecl_then [`f`,`out.bb_label`,`old`] mp_tac m2v_scfg_lookup_cut >> simp[] >> strip_tac >>
   qspecl_then [`g`,`out.bb_label`,`out`] mp_tac m2v_scfg_lookup_cut >> simp[] >> strip_tac >>
   qexists `old` >> simp[] >> metis_tac[lookup_block_member_label]
@@ -4963,7 +4994,7 @@ Theorem m2v_w1_bypass_exact_cut:
   lookup_block a.bb_label f.fn_blocks = SOME a /\ lookup_block b.bb_label f.fn_blocks = SOME b /\
   bb_succs b = [target] /\ do_merge_jump f a b lm = SOME (g,lm') /\
   (!i. P i \/ Q i ==> i.inst_opcode <> PHI /\ ~is_terminator i.inst_opcode) /\
-  (!i. C i ==> i.inst_opcode = MLOAD \/ i.inst_opcode = RETURN) ==>
+  (!i. C i ==> ~MEM i.inst_opcode [PHI; NOP; ASSIGN; JMP; JNZ; DJMP]) ==>
   fn_entry_label f = fn_entry_label g /\
   !path bb j. is_fn_path g path /\ path <> [] /\ LAST path = bb.bb_label /\
     MEM bb g.fn_blocks /\ j < LENGTH bb.bb_instructions /\ C (EL j bb.bb_instructions) ==>
@@ -4973,6 +5004,8 @@ Theorem m2v_w1_bypass_exact_cut:
     ?bb0.
       MEM bb0 f.fn_blocks /\ j < LENGTH bb0.bb_instructions /\
       (EL j bb0.bb_instructions).inst_opcode = (EL j bb.bb_instructions).inst_opcode /\
+      (~is_terminator (EL j bb.bb_instructions).inst_opcode ==>
+          EL j bb0.bb_instructions = EL j bb.bb_instructions) /\
       (!v rest. (EL j bb.bb_instructions).inst_operands = Var v::rest ==>
           ?rs. (EL j bb0.bb_instructions).inst_operands = Var v::rs) /\
       is_fn_path f path0 /\ path0 <> [] /\ HD path0 = HD path /\ LAST path0 = bb0.bb_label /\
@@ -5434,8 +5467,8 @@ Theorem m2v_scfg_prefix_unique_producer[local]:
   MEM (Var v) use.inst_operands /\
   MEM d (fn_insts f) /\ MEM v d.inst_outputs /\
   LENGTH (FILTER (\i. MEM v i.inst_outputs) (fn_insts f)) = 1 /\
-  MEM d.inst_opcode [ALLOCA; ASSIGN; ADD; SUB] /\
-  (!i q. MEM i.inst_opcode [ALLOCA; ASSIGN; ADD; SUB] /\
+  MEM d.inst_opcode ops /\
+  (!i q. MEM i.inst_opcode ops /\
          fn_path_inst_before f path j q i ==> MEM i (fn_insts g)) /\
   LENGTH (FILTER (\i. MEM v i.inst_outputs) (fn_insts g)) <= 1 ==>
   (?q. fn_path_inst_before f path j q d) /\ MEM d (fn_insts g) /\
@@ -5461,8 +5494,8 @@ QED
 Theorem m2v_scfg_write_from_prefix[local]:
   fn_inst_ids_distinct f /\ fn_defs_reach_uses f /\ is_fn_path f path /\
   fn_entry_label f = SOME (HD path) /\
-  MEM a (fn_insts f) /\ a.inst_opcode = ALLOCA /\ a.inst_outputs = [ao] /\
-  (!i q. MEM i.inst_opcode [ALLOCA; ASSIGN; ADD; SUB] /\
+  MEM a (fn_insts f) /\ (a.inst_opcode = ALLOCA \/ a.inst_opcode = PARAM) /\ a.inst_outputs = [ao] /\
+  (!i q. MEM i.inst_opcode [a.inst_opcode; ASSIGN; ADD; SUB] /\
          fn_path_inst_before f path j q i ==> MEM i (fn_insts g)) /\
   (!v. LENGTH (FILTER (\i. MEM v i.inst_outputs) (fn_insts g)) <=
        LENGTH (FILTER (\i. MEM v i.inst_outputs) (fn_insts f))) ==>
@@ -5470,17 +5503,17 @@ Theorem m2v_scfg_write_from_prefix[local]:
       !use p. fn_path_inst_before f path j p use /\ use.inst_opcode <> PHI /\
               MEM (Var v) use.inst_operands ==> m2v_write_member k g ao v
 Proof
-  strip_tac >> ho_match_mp_tac m2v_write_member_ind >> rpt conj_tac >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >> ho_match_mp_tac m2v_write_member_ind >> rpt conj_tac >>
   rpt gen_tac >> disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   rpt gen_tac >> disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac)
   >- (`LENGTH (FILTER (\i. MEM ao i.inst_outputs) (fn_insts g)) = 1` by
-        (mp_tac (Q.INST [`d` |-> `a`, `v` |-> `ao`] m2v_scfg_prefix_unique_producer) >>
+        (mp_tac (Q.INST [`d` |-> `a`, `v` |-> `ao`, `ops` |-> `[a.inst_opcode; ASSIGN; ADD; SUB]`] m2v_scfg_prefix_unique_producer) >>
          (impl_tac >- (fs[] >> metis_tac[])) >> simp[]) >>
       simp[m2v_write_member_rules])
   >- (rename1 `i.inst_operands = [Var u]` >> rename1 `i.inst_outputs = [v]` >>
       `(?q. fn_path_inst_before f path j q i) /\ MEM i (fn_insts g) /\
        LENGTH (FILTER (\i. MEM v i.inst_outputs) (fn_insts g)) = 1` by
-        (mp_tac (Q.INST [`d` |-> `i`] m2v_scfg_prefix_unique_producer) >>
+        (mp_tac (Q.INST [`d` |-> `i`, `ops` |-> `[a.inst_opcode; ASSIGN; ADD; SUB]`] m2v_scfg_prefix_unique_producer) >>
          (impl_tac >- (fs[] >> metis_tac[])) >> simp[]) >>
       rename1 `fn_path_inst_before f path j q i` >>
       `m2v_write_member k g ao u` by
@@ -5492,7 +5525,7 @@ Proof
                    MEM (Var u) use.inst_operands ==> m2v_write_member k g ao u` >>
   `(?q. fn_path_inst_before f path j q i) /\ MEM i (fn_insts g) /\
    LENGTH (FILTER (\i. MEM dst i.inst_outputs) (fn_insts g)) = 1` by
-    (mp_tac (Q.INST [`d` |-> `i`, `v` |-> `dst`] m2v_scfg_prefix_unique_producer) >>
+    (mp_tac (Q.INST [`d` |-> `i`, `v` |-> `dst`, `ops` |-> `[a.inst_opcode; ASSIGN; ADD; SUB]`] m2v_scfg_prefix_unique_producer) >>
      (impl_tac >- (fs[] >> metis_tac[])) >> simp[]) >>
   rename1 `fn_path_inst_before f path j q i` >>
   `m2v_write_member k g ao u` by
@@ -5695,6 +5728,7 @@ QED
 Theorem m2v_scfg_iter_observations[local]:
   (!i. P i \/ Q i ==> i.inst_opcode <> PHI /\ ~is_terminator i.inst_opcode) /\
   (!i. Q i ==> i.inst_opcode <> NOP /\ i.inst_opcode <> ASSIGN) /\
+  (!i. C i ==> ~MEM i.inst_opcode [PHI; NOP; ASSIGN; JMP; JNZ; DJMP]) /\
   wf_function f /\ first_block_no_preds f /\ g = simplify_cfg_fn f ==>
   (!i. MEM i (fn_insts g) /\ (i.inst_opcode = ALLOCA \/ i.inst_opcode = MSTORE) ==>
        MEM i (fn_insts f)) /\
@@ -5704,11 +5738,12 @@ Theorem m2v_scfg_iter_observations[local]:
   fn_entry_label f = fn_entry_label g /\
   !path bb j. is_fn_path g path /\ path <> [] /\ LAST path = bb.bb_label /\
     MEM bb g.fn_blocks /\ j < LENGTH bb.bb_instructions /\
-    ((EL j bb.bb_instructions).inst_opcode = MLOAD \/
-     (EL j bb.bb_instructions).inst_opcode = RETURN) ==>
+    C (EL j bb.bb_instructions) ==>
     ?bb0 j0 path0.
       MEM bb0 f.fn_blocks /\ j0 < LENGTH bb0.bb_instructions /\
       (EL j0 bb0.bb_instructions).inst_opcode = (EL j bb.bb_instructions).inst_opcode /\
+      (~is_terminator (EL j bb.bb_instructions).inst_opcode ==>
+          EL j0 bb0.bb_instructions = EL j bb.bb_instructions) /\
       (!v rest. (EL j bb.bb_instructions).inst_operands = Var v::rest ==>
           ?rs. (EL j0 bb0.bb_instructions).inst_operands = Var v::rs) /\
       is_fn_path f path0 /\ path0 <> [] /\ HD path0 = HD path /\ LAST path0 = bb0.bb_label /\
@@ -5718,7 +5753,7 @@ Theorem m2v_scfg_iter_observations[local]:
            ?q. fn_path_inst_before g path j q i)
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
-  qabbrev_tac `Read = \i. i.inst_opcode = MLOAD \/ i.inst_opcode = RETURN` >>
+  qabbrev_tac `Read = \i. ~MEM i.inst_opcode [PHI; NOP; ASSIGN; JMP; JNZ; DJMP]` >>
   qabbrev_tac `Data = \f g.
     (!i. MEM i (fn_insts g) /\ (i.inst_opcode = ALLOCA \/ i.inst_opcode = MSTORE) ==>
          MEM i (fn_insts f)) /\
@@ -5731,6 +5766,8 @@ Proof
       ?bb0 j0 path0.
         MEM bb0 f.fn_blocks /\ j0 < LENGTH bb0.bb_instructions /\
         (EL j0 bb0.bb_instructions).inst_opcode = (EL j bb.bb_instructions).inst_opcode /\
+        (~is_terminator (EL j bb.bb_instructions).inst_opcode ==>
+            EL j0 bb0.bb_instructions = EL j bb.bb_instructions) /\
         (!v rest. (EL j bb.bb_instructions).inst_operands = Var v::rest ==>
             ?rs. (EL j0 bb0.bb_instructions).inst_operands = Var v::rs) /\
         is_fn_path f path0 /\ path0 <> [] /\ HD path0 = HD path /\ LAST path0 = bb0.bb_label /\
@@ -5758,8 +5795,13 @@ Proof
        (REPEAT_TCL CONJUNCTS_THEN assume_tac)))) >>
      qexistsl [`oldbb`,`oldj`,`oldpath`] >> simp[] >> metis_tac[]) >>
   `Data f g /\ Site f g` suffices_by
-    (simp[Abbr `Data`, Abbr `Site`, Abbr `Read`] >>
-     disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >> asm_rewrite_tac[]) >>
+    (simp[Abbr `Data`, Abbr `Site`] >>
+     disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >> asm_rewrite_tac[] >>
+     rpt gen_tac >> disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+     qpat_x_assum `!p b n. is_fn_path (simplify_cfg_fn f) p /\ _ ==> _`
+       (qspecl_then [`path`,`bb`,`j`] mp_tac) >>
+     (impl_tac >- (asm_rewrite_tac[] >> simp[Abbr `Read`] >> metis_tac[])) >>
+     simp[]) >>
   mp_tac (Q.SPECL [`\f g. Data f g /\ Site f g`, `\f. wf_function f /\ first_block_no_preds f`]
     m2v_scfg_iter_lift) >> CONV_TAC (DEPTH_CONV BETA_CONV) >> (impl_tac >- (
     rpt conj_tac
@@ -5825,7 +5867,7 @@ Proof
         >- (irule do_merge_jump_wf >> metis_tac[])
         >> irule do_merge_jump_first_block_no_preds >> metis_tac[]) >>
       conj_tac >- (simp[Abbr `Data`] >> drule_all m2v_scfg_bypass_data >> disch_then ACCEPT_TAC) >>
-      `!i. Read i ==> i.inst_opcode = MLOAD \/ i.inst_opcode = RETURN` by simp[Abbr `Read`] >>
+      `!i. Read i ==> ~MEM i.inst_opcode [PHI; NOP; ASSIGN; JMP; JNZ; DJMP]` by simp[Abbr `Read`] >>
       simp[Abbr `Site`] >> drule_all m2v_scfg_bypass_prefix >> disch_then ACCEPT_TAC))) >> simp[]
 QED
 
@@ -5884,10 +5926,10 @@ Theorem m2v_scfg_line_interface[local]:
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   mp_tac (Q.INST [`P` |-> `\i. MEM i.inst_opcode [ALLOCA; ASSIGN; ADD; SUB] \/ mem_write_ops i <> NONE`,
-      `Q` |-> `\i. i.inst_opcode = ALLOCA`] m2v_scfg_iter_observations) >>
-  (impl_tac >- (asm_rewrite_tac[] >> conj_tac
+      `Q` |-> `\i. i.inst_opcode = ALLOCA`, `C` |-> `\i. i.inst_opcode = MLOAD \/ i.inst_opcode = RETURN`] m2v_scfg_iter_observations) >>
+  (impl_tac >- (asm_rewrite_tac[] >> rpt conj_tac
     >- (simp[] >> metis_tac[m2v_scfg_protected_noncontrol, MEM])
-    >> simp[])) >> CONV_TAC (DEPTH_CONV BETA_CONV) >>
+    >> simp[DISJ_IMP_THM])) >> CONV_TAC (DEPTH_CONV BETA_CONV) >>
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   qpat_x_assum `g = simplify_cfg_fn f` kall_tac >>
   `!ao v. m2v_addr_member l g ao v ==> m2v_addr_member k f ao v` by
@@ -5925,7 +5967,11 @@ Proof
   `!i q. MEM i.inst_opcode [ALLOCA; ASSIGN; ADD; SUB] /\
          fn_path_inst_before f path0 j0 q i ==> MEM i (fn_insts g)` by
     (rpt gen_tac >> strip_tac >> metis_tac[m2v_path_inst_member]) >>
-  drule_all m2v_scfg_write_from_prefix >> simp[]
+  mp_tac (Q.INST [`path` |-> `path0`, `j` |-> `j0`]
+    m2v_scfg_write_from_prefix) >>
+  (impl_tac >- asm_rewrite_tac[]) >>
+  disch_then (qspec_then `w0` mp_tac) >> simp[] >>
+  disch_then (qspecl_then [`wi0`,`q0`] mp_tac) >> simp[]
 QED
 
 (* ===== Walk row 0: coherent cut and ADD-witness transport ===== *)
@@ -5938,8 +5984,8 @@ QED
 
 Theorem m2v_w1_prune_branch[local]:
   wf_function f /\ fn_inst_wf f /\ EVERY (\i. i.inst_opcode <> PHI) (fn_insts f) /\
-  fn_reachable f u /\ fn_reachable f v /\ branch_forces F f u v w ==>
-  fn_reachable f w /\ branch_forces F (remove_unreachable_blocks f) u v w
+  fn_reachable f u /\ fn_reachable f v /\ branch_forces tl f u v w ==>
+  fn_reachable f w /\ branch_forces tl (remove_unreachable_blocks f) u v w
 Proof
   strip_tac >> drule_all trial_branch_forces_edges >> strip_tac >>
   conj_tac >- metis_tac[simplifyCfgRestrictionTheory.scfg_reachable_step] >>
@@ -5950,7 +5996,7 @@ Proof
   `lookup_block u (remove_unreachable_blocks f).fn_blocks = lookup_block u f.fn_blocks /\
    lookup_block v (remove_unreachable_blocks f).fn_blocks = lookup_block v f.fn_blocks` by
     simp[simplifyCfgRestrictionTheory.scfg_restriction_lookup_reachable] >>
-  qpat_x_assum `branch_forces F f u v w` mp_tac >>
+  qpat_x_assum `branch_forces tl f u v w` mp_tac >>
   simp[trial_branch_no_phi_run, m2v_w1_prune_fold]
 QED
 
@@ -5967,13 +6013,13 @@ QED
 
 Theorem m2v_w1_prune_address_use[local]:
   wf_function f /\ fn_defs_reach_uses f /\
-  MEM a (fn_insts f) /\ a.inst_opcode = ALLOCA /\ a.inst_outputs = [ao] /\
+  MEM a (fn_insts f) /\ (a.inst_opcode = ALLOCA \/ a.inst_opcode = PARAM) /\ a.inst_outputs = [ao] /\
   MEM wb f.fn_blocks /\ fn_reachable f wb.bb_label /\ MEM use wb.bb_instructions /\
   use.inst_opcode <> PHI /\ MEM (Var m) use.inst_operands /\
   m2v_write_member 0 f ao m ==>
   m2v_write_member 0 (remove_unreachable_blocks f) ao m
 Proof
-  strip_tac >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   `?path. is_fn_path f path /\ path <> [] /\
           fn_entry_label f = SOME (HD path) /\ LAST path = wb.bb_label` by
     metis_tac[fn_reachable_def, venomExecProofsTheory.rtc_to_fn_path] >>
@@ -5984,7 +6030,7 @@ Proof
     (`0 < LENGTH path` by simp[LENGTH_NON_NIL] >>
      simp[fn_path_inst_before_def] >> qexists `wb` >>
      simp[] >> metis_tac[LAST_EL, arithmeticTheory.PRE_SUB1]) >>
-  `!i q. MEM i.inst_opcode [ALLOCA; ASSIGN; ADD; SUB] /\
+  `!i q. MEM i.inst_opcode [a.inst_opcode; ASSIGN; ADD; SUB] /\
          fn_path_inst_before f path (LENGTH wb.bb_instructions) q i ==>
          MEM i (fn_insts (remove_unreachable_blocks f))` by
     (rpt gen_tac >> Cases_on `q` >> simp[fn_path_inst_before_def] >> strip_tac >>
@@ -6005,15 +6051,15 @@ Theorem m2v_w1_prune_add_route[local]:
   wf_function f /\ fn_inst_wf f /\ EVERY (\i. i.inst_opcode <> PHI) (fn_insts f) /\
   is_fn_path (remove_unreachable_blocks f) path /\
   fn_entry_label (remove_unreachable_blocks f) = SOME (HD path) /\
-  (MEM w path \/
-   ?n. n < LENGTH path - 1 /\
-       (branch_forces F f (EL n path) (EL n path) w \/
-        0 < n /\ branch_forces F f (EL (n - 1) path) (EL n path) w)) ==>
+  (MEM w path /\ A \/
+   B /\ ?n. n < LENGTH path - 1 /\
+       (branch_forces tl f (EL n path) (EL n path) w \/
+        0 < n /\ branch_forces tl f (EL (n - 1) path) (EL n path) w)) ==>
   fn_reachable f w /\
-  (MEM w path \/
-   ?n. n < LENGTH path - 1 /\
-       (branch_forces F (remove_unreachable_blocks f) (EL n path) (EL n path) w \/
-        0 < n /\ branch_forces F (remove_unreachable_blocks f)
+  (MEM w path /\ A \/
+   B /\ ?n. n < LENGTH path - 1 /\
+       (branch_forces tl (remove_unreachable_blocks f) (EL n path) (EL n path) w \/
+        0 < n /\ branch_forces tl (remove_unreachable_blocks f)
           (EL (n - 1) path) (EL n path) w))
 Proof
   strip_tac >- (simp[] >> metis_tac[m2v_w1_prune_path_member]) >>
@@ -6028,14 +6074,14 @@ QED
 Theorem m2v_w1_add_prune:
   wf_function f /\ fn_inst_wf f /\ fn_defs_reach_uses f /\
   EVERY (\i. i.inst_opcode <> PHI) (fn_insts f) /\
-  MEM a (fn_insts f) /\ a.inst_opcode = ALLOCA /\ a.inst_outputs = [ao] /\
+  MEM a (fn_insts f) /\ (a.inst_opcode = ALLOCA \/ a.inst_opcode = PARAM) /\ a.inst_outputs = [ao] /\
   is_fn_path (remove_unreachable_blocks f) path /\
   fn_entry_label (remove_unreachable_blocks f) = SOME (HD path) /\
-  m2v_add_witness 0 f ao path NONE ==>
-  m2v_add_witness 0 (remove_unreachable_blocks f) ao path NONE
+  m2v_add_witness 0 f ao path jo ==>
+  m2v_add_witness 0 (remove_unreachable_blocks f) ao path jo
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
-  qpat_x_assum `m2v_add_witness 0 f ao path NONE` mp_tac >>
+  qpat_x_assum `m2v_add_witness 0 f ao path jo` mp_tac >>
   simp[m2v_add_witness_def] >>
   disch_then (qx_choose_then `wb` (qx_choose_then `i`
     (qx_choose_then `x` (qx_choose_then `y` (qx_choose_then `m`
@@ -6240,7 +6286,8 @@ Proof
      `Q` |-> `\i. i.inst_opcode = ALLOCA`,
      `C` |-> `\i. i.inst_opcode = MLOAD \/ i.inst_opcode = RETURN`]
     m2v_w1_bypass_exact_cut) >>
-  (impl_tac >- (asm_rewrite_tac[] >> BETA_TAC >> metis_tac[m2v_w1_cut_noncontrol])) >>
+  (impl_tac >- (asm_rewrite_tac[] >> BETA_TAC >> conj_tac
+    >- metis_tac[m2v_w1_cut_noncontrol] >> simp[DISJ_IMP_THM])) >>
   simp_tac bool_ss [UNWIND_THM2, LET_THM] >>
   disch_then (CONJUNCTS_THEN2 assume_tac (mk_asm "cut")) >>
   match_mp_tac (Q.INST [`f` |-> `f`] (REWRITE_RULE [AND_IMP_INTRO] m2v_w1_line_step)) >>
@@ -7499,13 +7546,13 @@ Proof
   qabbrev_tac `g = simplify_cfg_fn fn` >>
   mp_tac (Q.INST [`P` |-> `\i. MEM i.inst_opcode [ALLOCA; ASSIGN; ADD; SUB] \/
         mem_write_ops i <> NONE \/ i.inst_opcode = INVOKE`,
-      `Q` |-> `\i. i.inst_opcode = ALLOCA`, `f` |-> `fn`, `g` |-> `g`]
+      `Q` |-> `\i. i.inst_opcode = ALLOCA`, `f` |-> `fn`, `g` |-> `g`, `C` |-> `\i. i.inst_opcode = MLOAD \/ i.inst_opcode = RETURN`]
     m2v_scfg_iter_observations) >>
-  (impl_tac >- (asm_rewrite_tac[] >> conj_tac
+  (impl_tac >- (asm_rewrite_tac[] >> rpt conj_tac
     >- (simp[] >> gen_tac >> Cases_on `mem_write_ops i = NONE`
         >- (simp[] >> strip_tac >> gvs[is_terminator_def]) >>
         simp[] >> metis_tac[m2v_scfg_protected_noncontrol])
-    >> simp[Abbr `g`])) >> CONV_TAC (DEPTH_CONV BETA_CONV) >>
+    >> simp[Abbr `g`, DISJ_IMP_THM])) >> CONV_TAC (DEPTH_CONV BETA_CONV) >>
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   match_mp_tac (Q.INST [`f` |-> `fn`, `k` |-> `6`] m2v_store_line_transport) >>
   conj_tac >- first_assum ACCEPT_TAC >>
@@ -7674,8 +7721,8 @@ Proof
   gen_tac >> strip_tac >>
   qabbrev_tac `g = simplify_cfg_fn fn` >>
   mp_tac (Q.INST [`P` |-> `\i:instruction. F`, `Q` |-> `\i:instruction. F`,
-                  `f` |-> `fn`, `g` |-> `g`] m2v_scfg_iter_observations) >>
-  BETA_TAC >> (impl_tac >- simp[Abbr `g`]) >>
+                  `f` |-> `fn`, `g` |-> `g`, `C` |-> `\i. i.inst_opcode = MLOAD \/ i.inst_opcode = RETURN`] m2v_scfg_iter_observations) >>
+  BETA_TAC >> (impl_tac >- simp[Abbr `g`, DISJ_IMP_THM]) >>
   disch_then (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac (K ALL_TAC))) >>
   fs[m2v_return_size_line_def] >> rpt gen_tac >> strip_tac >>
   `MEM a (fn_insts fn)` by metis_tac[] >>
