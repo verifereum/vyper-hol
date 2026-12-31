@@ -11,6 +11,7 @@ Ancestors
   unitShapeDefs venomInst venomPipelineRunner venomWf
   readonlyMemoryArgsOrigin dfgAnalysisProps internalReturnCopyFwdDefs
   o2PtrRowBase indexedLists passSharedDefs invokeCopyFwdDefiniteAssignment
+  readonlyInvokeCopyFwdReadonlyPositions readonlyInvokeCopyFwdPlan
   list rich_list finite_map alist pair pred_set While
 
 Theorem icf_invoke_layout_decode_no_hidden:
@@ -933,4 +934,154 @@ Proof
   first_x_assum (qspec_then `LENGTH f.fn_blocks` mp_tac) >>
   Cases_on `FOLDL advance start (COUNT_LIST (LENGTH f.fn_blocks))` >>
   PairCases_on `r` >> simp[Abbr `ok`]
+QED
+
+Triviality rma_root_relevant_producers_subset:
+  !old new idx n.
+    (!v i. MEM i (case FLOOKUP new v of NONE => [] | SOME is => is) /\
+           (i.inst_opcode = PARAM \/ root_from_inst_ops i <> []) ==>
+      MEM i (case FLOOKUP old v of NONE => [] | SOME is => is)) ==>
+    !seen v. root_param_indices new idx n seen v SUBSET
+             root_param_indices old idx n seen v
+Proof
+  rpt gen_tac >> strip_tac >>
+  `!m seen v. CARD (FDOM new DIFF seen) = m ==>
+    root_param_indices new idx n seen v SUBSET root_param_indices old idx n seen v`
+    suffices_by metis_tac[] >>
+  completeInduct_on `m` >> rpt strip_tac >>
+  Cases_on `v IN seen` >- (simp[Once root_param_indices_def] >> simp[Once root_param_indices_def]) >>
+  Cases_on `FLOOKUP new v` >- simp[Once root_param_indices_def] >>
+  `CARD (FDOM new DIFF (v INSERT seen)) < CARD (FDOM new DIFF seen)` by
+    (irule CARD_PSUBSET >> fs[FLOOKUP_DEF, PSUBSET_DEF, EXTENSION, SUBSET_DEF] >>
+     qexists_tac `v` >> simp[]) >>
+  `!u. root_param_indices new idx n (v INSERT seen) u SUBSET
+       root_param_indices old idx n (v INSERT seen) u` by
+    (gen_tac >> qpat_x_assum `!m. m < _ ==> _`
+       (qspec_then `CARD (FDOM new DIFF (v INSERT seen))` mp_tac) >>
+     impl_tac >- metis_tac[] >>
+     disch_then (qspecl_then [`v INSERT seen`, `u`] mp_tac) >> simp[]) >>
+  qpat_x_assum `!m'. m' < _ ==> _` kall_tac >>
+  qpat_x_assum `!v i. _` (qspec_then `v` mp_tac) >>
+  CONV_TAC (RAND_CONV (BINOP_CONV (REWR_CONV (CONJUNCT1 root_param_indices_def)))) >>
+  Cases_on `FLOOKUP old v` >> Cases_on `FLOOKUP idx v` >>
+  simp[SUBSET_DEF, ircf_root_list_members, EXISTS_MEM, MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+  rpt strip_tac >> fs[COND_RAND, COND_RATOR] >> metis_tac[MEM, SUBSET_DEF]
+QED
+
+Triviality ricf_readonly_insts:
+  ricf_readonly_function_edit functions st f cur /\
+  (g = cur \/ g = clear_nops_function cur) /\ MEM j (fn_insts g) ==>
+  ?i. MEM i (fn_insts f) /\ ricf_readonly_inst_edit functions st i j
+Proof
+  strip_tac >>
+  `MEM j (fn_insts cur)` by metis_tac[passSharedPropsTheory.clear_nops_fn_insts_subset] >>
+  fs[ricf_readonly_function_edit_def, fn_insts_def, MEM_fn_insts_blocks_iff] >>
+  rename1 `MEM j bb'.bb_instructions` >>
+  `?bb. MEM bb f.fn_blocks /\ ricf_readonly_block_edit functions st bb bb'` by
+    metis_tac[LIST_REL_MEM_IMP_R] >>
+  fs[ricf_readonly_block_edit_def] >> metis_tac[LIST_REL_MEM_IMP_R]
+QED
+
+Triviality ricf_readonly_roots_subset:
+  ricf_readonly_function_edit functions st f cur /\
+  (g = cur \/ g = clear_nops_function cur) ==>
+  !op. root_param_indices_op (fn_var_defs g) idx n {} op SUBSET
+       root_param_indices_op (fn_var_defs f) idx n {} op
+Proof
+  disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  `!j. MEM j (fn_insts g) ==>
+       ?i. MEM i (fn_insts f) /\ ricf_readonly_inst_edit functions st i j`
+    by metis_tac[ricf_readonly_insts] >>
+  `!seen v. root_param_indices (fn_var_defs g) idx n seen v SUBSET
+            root_param_indices (fn_var_defs f) idx n seen v` by
+    (irule rma_root_relevant_producers_subset >> simp[ircf_producers_mem] >>
+     rpt strip_tac >> rename1 `MEM v j.inst_outputs` >>
+     qpat_x_assum `!j. MEM j (fn_insts _) ==> _` (qspec_then `j` mp_tac) >>
+     simp[] >> strip_tac >>
+     fs[ricf_readonly_inst_edit_def, ricf_inst_edit_def] >>
+     Cases_on `i.inst_opcode = INVOKE` >> gvs[root_from_inst_ops_def] >>
+     metis_tac[]) >>
+  Cases >> simp[root_param_indices_op_def]
+QED
+
+Triviality ricf_invoke_readonly_subset:
+  EVERY (\f. fn_hidden_fmp_param f = NONE) functions /\
+  ricf_readonly_inst_edit functions st i j /\ inst_wf i /\
+  i.inst_opcode = INVOKE /\ (!op. new op SUBSET old op) ==>
+  rma_handle_invoke functions st new j SUBSET
+  rma_handle_invoke functions st old i
+Proof
+  strip_tac >>
+  `?name args. i.inst_operands = Label name :: args` by fs[inst_wf_def] >>
+  fs[ricf_readonly_inst_edit_def] >>
+  `?args'. j.inst_operands = Label name :: args' /\ LENGTH args' = LENGTH args` by
+    (Cases_on `j.inst_operands` >> fs[icf_get_callee_name_def] >>
+     Cases_on `h` >> gvs[]) >>
+  `icf_invoke_layout functions i =
+    if IS_SOME (FIND (\f. f.fn_name = name) functions) then SOME (name,NONE) else NONE`
+    by metis_tac[ircf_layout_label] >>
+  `icf_invoke_layout functions j = icf_invoke_layout functions i`
+    by metis_tac[ircf_layout_label] >>
+  Cases_on `IS_SOME (FIND (\f. f.fn_name = name) functions)`
+  >- (fs[rma_handle_invoke_def, SUBSET_DEF, IN_BIGUNION, MEM_MAPi, PULL_EXISTS] >>
+      rpt strip_tac >> rename1 `x IN (if callee_arg_readonly st name p then _ else _)` >>
+      Cases_on `callee_arg_readonly st name p` >> fs[] >>
+      qexists_tac `p` >> simp[] >>
+      qpat_x_assum `!p. p < SUC _ ==> _` (qspec_then `SUC p` mp_tac) >>
+      simp[icf_is_readonly_user_op_def, rma_is_readonly_callee_arg] >> metis_tac[]) >>
+  fs[rma_handle_invoke_def, SUBSET_DEF, IN_BIGUNION, MEM_MAP, MEM_EL, PULL_EXISTS] >>
+  rpt strip_tac >> rename1 `x IN new (EL p args')` >>
+  qexists_tac `p` >> simp[] >>
+  qpat_x_assum `!p. p < SUC _ ==> _` (qspec_then `SUC p` mp_tac) >>
+  simp[icf_is_readonly_user_op_def] >> metis_tac[]
+QED
+
+Theorem rma_analyze_fn_ricf_readonly_edit:
+  !functions st info f cur f' k.
+    EVERY (\fn. fn_hidden_fmp_param fn = NONE) functions /\
+    fn_inst_wf f /\
+    ricf_readonly_function_edit functions st f cur /\
+    (f' = cur \/ f' = clear_nops_function cur) /\
+    k < LENGTH (rma_analyze_fn functions st (fn_var_defs f) info f) /\
+    EL k (rma_analyze_fn functions st (fn_var_defs f) info f) ==>
+    k < LENGTH (rma_analyze_fn functions st (fn_var_defs f') info f') /\
+    EL k (rma_analyze_fn functions st (fn_var_defs f') info f')
+Proof
+  rpt gen_tac >> disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  drule_all_then strip_assume_tac rma_analyze_fn_readonly >>
+  `LENGTH info.fpi_invoke_params <> 0` by decide_tac >>
+  `!j. MEM j (fn_insts f') ==>
+       ?i. MEM i (fn_insts f) /\ ricf_readonly_inst_edit functions st i j`
+    by metis_tac[ricf_readonly_insts] >>
+  `!op. root_param_indices_op (fn_var_defs f') info.fpi_invoke_param_index
+         (LENGTH info.fpi_invoke_params) {} op SUBSET
+        root_param_indices_op (fn_var_defs f) info.fpi_invoke_param_index
+         (LENGTH info.fpi_invoke_params) {} op`
+    by (irule ricf_readonly_roots_subset >> metis_tac[]) >>
+  qpat_x_assum `f' = cur \/ _` kall_tac >>
+  simp[rma_analyze_fn_def, LIST_TO_SET_MAP, IN_BIGUNION_IMAGE, EL_GENLIST] >>
+  CCONTR_TAC >> fs[] >>
+  rename1 `MEM j bb.bb_instructions` >>
+  `MEM j (fn_insts f')` by metis_tac[MEM_fn_insts_blocks_iff, fn_insts_def] >>
+  qpat_x_assum `!j. MEM j (fn_insts _) ==> _` (drule_then strip_assume_tac) >>
+  `?b. MEM b f.fn_blocks /\ MEM i b.bb_instructions`
+    by metis_tac[MEM_fn_insts_blocks_iff, fn_insts_def] >>
+  `inst_wf i` by metis_tac[fn_inst_wf_def] >>
+  qpat_x_assum `!bb inst. _` (qspecl_then [`b`, `i`] mp_tac) >>
+  `ricf_inst_edit i j` by metis_tac[ricf_readonly_inst_edit_def] >>
+  Cases_on `j.inst_opcode = INVOKE`
+  >- (`i.inst_opcode = INVOKE` by gvs[ricf_inst_edit_def] >>
+      `rma_handle_invoke functions st
+        (root_param_indices_op (fn_var_defs f') info.fpi_invoke_param_index
+          (LENGTH info.fpi_invoke_params) {}) j SUBSET
+        rma_handle_invoke functions st
+        (root_param_indices_op (fn_var_defs f) info.fpi_invoke_param_index
+          (LENGTH info.fpi_invoke_params) {}) i`
+        by (irule ricf_invoke_readonly_subset >> simp[]) >>
+      fs[SUBSET_DEF] >> metis_tac[]) >>
+  `i.inst_opcode <> INVOKE` by gvs[ricf_inst_edit_def] >>
+  Cases_on `j = i`
+  >- (gvs[] >> Cases_on `mem_write_ops i` >> fs[SUBSET_DEF] >> metis_tac[]) >>
+  `j.inst_opcode = NOP` by gvs[ricf_inst_edit_def] >>
+  fs[memLocDefsTheory.mem_write_ops_def]
 QED
