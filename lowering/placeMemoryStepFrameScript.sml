@@ -1,7 +1,7 @@
 Theory placeMemoryStepFrame
 Ancestors
   compileEnv placeMemoryDeadSuffix placeMemoryFieldRebuild placeMemoryIndexRebuild
-  vyperTypeDefaults exprSimProps
+  vyperTypeDefaults exprSimProps valueInfMemory valueEncodingProofs
   vyperPlaceStatePreservation vyperAssignPreservesType vyperValueOperation
   exprSimAggregateEncoding exprSimPop valueEncoding valueEncodingDefs valueEncodingProps valueEncodingTyping
   placeMemoryTypedBase vyperState vyperTyping loweringPosts arithmetic list rich_list alist
@@ -98,13 +98,11 @@ Proof
   Cases_on `v` >> gvs[evaluate_subscripts_def] >>
   rename1 `val_wf _ (ArrayV av)` >> Cases_on `av` >>
   gvs[val_wf_def, evaluate_subscripts_def, array_index_def, oEL_THM, AllCaseEqs()]
-  >- (drule typed_memory_sparse_lookup_wf >>
-      disch_then (qspec_then `Num i` assume_tac) >>
-      drule_all_then assume_tac typed_memory_sarray_element >>
+  >- (drule_all_then assume_tac typed_memory_sarray_element >>
+      drule_all_then assume_tac represented_sparse_lookup_val_wf >>
       Cases_on `ALOOKUP l (Num i)` >> gvs[])
-  >- (drule typed_memory_sparse_lookup_wf >>
-      disch_then (qspec_then `Num i` assume_tac) >>
-      drule_all_then assume_tac typed_memory_sarray_element >>
+  >- (drule_all_then assume_tac typed_memory_sarray_element >>
+      drule_all_then assume_tac represented_sparse_lookup_val_wf >>
       Cases_on `ALOOKUP l (Num i)` >> gvs[])
   >- (drule_all_then assume_tac elems_val_wf_EL >>
       gvs[val_in_memory_dynarray] >>
@@ -166,9 +164,10 @@ Resume typed_memory_step_restore[sparse]:
   qx_gen_tac `j` >> strip_tac >> Cases_on `j = Num i` >> simp[] >>
   irule val_in_memory_mem_agree >>
   conj_tac
-  >- (irule typed_memory_sparse_lookup_wf >>
-      qexists_tac `n` >> irule (cj 3 value_has_type_val_wf) >>
-      first_assum ACCEPT_TAC) >>
+  >- (drule_all_then assume_tac typed_memory_sarray_element >>
+      Cases_on `ALOOKUP l j` >> fs[]
+      >- metis_tac[val_in_memory_default_val_wf] >>
+      metis_tac[cj 1 typed_value_in_memory_wf, sparse_has_type_lookup]) >>
   qexistsl_tac [`type_memory_size etv`, `mem`] >> simp[] >>
   reverse conj_tac >- (drule_all typed_memory_sarray_element >> simp[]) >>
   sym_tac >>
