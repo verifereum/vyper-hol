@@ -7,6 +7,9 @@ Ancestors
   o2RunStagesScratch o1ContractMakeSsaPresortDefs paramLayout
   makeSsaCurrentLockstep o1FrameLockstep o2FnRowCheck o2PassContract
   contextCodegenRel venomWf venomInst venomState list
+  o2StretchParamLayout makeSsaPresortLockstep makeSsaPresortBlockShape
+  makeSsaOrder callLayoutDefs o1PassContract
+  venomExecSemantics rich_list
 
 val (_, landed_steps) = dest_imp (concl make_ssa_hist_thread_steps);
 val presort_steps =
@@ -23,7 +26,74 @@ Theorem make_ssa_presort_param_layout:
   LIST_REL make_ssa_presort_run C.ctx_functions C0.ctx_functions ==>
   EVERY param_layout_ok C0.ctx_functions
 Proof
-  cheat
+  strip_tac >> simp[EVERY_MEM] >> rpt strip_tac >>
+  drule_all LIST_REL_MEM_IMP_R >> strip_tac >>
+  rename1 `make_ssa_presort_run f g` >>
+  `wf_function f /\ first_block_no_preds f /\ first_block_no_phi f` by
+    fs[o1_ctx_shape_at_def, EVERY_MEM, o1_fn_shape_at_def] >>
+  `param_layout_ok f` by fs[EVERY_MEM] >>
+  fs[make_ssa_presort_run_def] >>
+  `param_layout_ok (ordered_fn g)` by metis_tac[make_ssa_current_fn_param_layout] >>
+  `fn_entry_label g = fn_entry_label f /\ first_block_no_phi g` by
+    (irule make_ssa_presort_entry_shape >> simp[] >> metis_tac[]) >>
+  Cases_on `f.fn_blocks` >> Cases_on `g.fn_blocks` >>
+  gvs[param_layout_ok_def, first_block_no_phi_def, fn_entry_label_def, entry_block_def,
+      EVERY_MAP, no_param_insts_def, make_ssa_order_block_every_inst] >>
+  rename1 `f.fn_blocks = b::bs` >> rename1 `g.fn_blocks = c::cs` >>
+  `bb_well_formed c` by fs[wf_function_def, EVERY_MEM] >>
+  drule_all make_ssa_order_block_phi_free >> strip_tac >>
+  `FILTER (\i. is_param_opcode i.inst_opcode) (make_ssa_order_block c).bb_instructions =
+   FILTER (\i. is_param_opcode i.inst_opcode) c.bb_instructions` by
+    simp[FILTER_APPEND_DISTRIB, FILTER_FILTER] >>
+  asm_rewrite_tac [] >>
+  `lookup_block b.bb_label f.fn_blocks = SOME b` by simp[lookup_block_def, FIND_thm] >>
+  drule_all make_ssa_presort_block_shape >> strip_tac >>
+  `bb' = c` by
+    (qpat_x_assum `lookup_block b.bb_label g.fn_blocks = SOME bb'` mp_tac >>
+     simp[lookup_block_def, FIND_thm]) >>
+  qpat_x_assum `bb' = c` SUBST_ALL_TAC >>
+  simp[] >>
+  `phi_prefix_length b.bb_instructions = 0 /\ phi_prefix_length c.bb_instructions = 0` by
+    (Cases_on `b.bb_instructions` >> Cases_on `c.bb_instructions` >>
+     gvs[phi_prefix_length_def]) >>
+  fs[] >>
+  qabbrev_tac `d = LENGTH c.bb_instructions - LENGTH b.bb_instructions` >>
+  `EVERY (\i. i.inst_opcode <> INVOKE /\ i.inst_opcode <> DALLOCA)
+     (TAKE d c.bb_instructions)` by
+    (simp[EVERY_EL] >> gen_tac >> strip_tac >>
+     `n < d` by (fs[LENGTH_TAKE_EQ] >> decide_tac) >>
+     qpat_assum `!j. j < d ==> _`
+       (qspec_then `n` (fn th => strip_assume_tac (MP th (ASSUME ``n < d``)))) >>
+     simp[EL_TAKE]) >>
+  `LENGTH c.bb_instructions - d = LENGTH b.bb_instructions` by
+    simp[Abbr `d`] >>
+  `MAP (\i. i.inst_opcode) (DROP d c.bb_instructions) =
+   MAP (\i. i.inst_opcode) b.bb_instructions` by
+    (simp[LIST_EQ_REWRITE, EL_MAP, LENGTH_DROP, EL_DROP] >>
+     rpt strip_tac >>
+     qpat_assum `!k. k < LENGTH b.bb_instructions ==> _`
+       (qspec_then `x` (fn th => strip_assume_tac
+         (MP th (ASSUME ``x < LENGTH b.bb_instructions``)))) >>
+     ONCE_REWRITE_TAC[arithmeticTheory.ADD_COMM] >> first_assum ACCEPT_TAC) >>
+  `!xs:instruction list. MAP (\i. i.inst_opcode)
+     (dropWhile (\i. i.inst_opcode <> INVOKE /\ i.inst_opcode <> DALLOCA) xs) =
+    dropWhile (\op. op <> INVOKE /\ op <> DALLOCA) (MAP (\i. i.inst_opcode) xs)` by
+    (Induct >> simp[dropWhile_def] >> rw[]) >>
+  `MAP (\i. i.inst_opcode)
+     (dropWhile (\i. i.inst_opcode <> INVOKE /\ i.inst_opcode <> DALLOCA)
+       (DROP d c.bb_instructions)) =
+   MAP (\i. i.inst_opcode)
+     (dropWhile (\i. i.inst_opcode <> INVOKE /\ i.inst_opcode <> DALLOCA)
+       b.bb_instructions)` by simp[] >>
+  `EVERY (\i. ~is_param_opcode i.inst_opcode)
+    (dropWhile (\i. i.inst_opcode <> INVOKE /\ i.inst_opcode <> DALLOCA)
+      (DROP d c.bb_instructions))` by
+    (qpat_x_assum `MAP _ (dropWhile _ (DROP _ _)) = MAP _ _`
+       (mp_tac o Q.AP_TERM `EVERY (\op. ~is_param_opcode op)`) >>
+     simp[EVERY_MAP]) >>
+  qspecl_then [`(\i:instruction. i.inst_opcode <> INVOKE /\ i.inst_opcode <> DALLOCA)`,
+    `TAKE d c.bb_instructions`, `DROP d c.bb_instructions`]
+    mp_tac dropWhile_APPEND_EVERY >> simp[]
 QED
 
 Theorem make_ssa_presort_hist_thread_steps:
