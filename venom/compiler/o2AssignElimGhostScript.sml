@@ -30,7 +30,7 @@ Proof
   metis_tac[assign_elim_entry_copy_unavailable]
 QED
 
-Theorem ae_copy_succ_cases[local]:
+Theorem ae_copy_succ_cases:
   wf_function fn /\ ssa_form fn /\ fn_defs_reach_uses fn /\
   MEM bb fn.fn_blocks /\ SUC n < LENGTH bb.bb_instructions /\ i = EL n bb.bb_instructions /\
   FLOOKUP (assign_elim_copy fn) v = SOME src /\

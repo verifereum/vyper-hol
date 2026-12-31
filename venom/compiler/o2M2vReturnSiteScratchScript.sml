@@ -1,6 +1,6 @@
 Theory o2M2vReturnSiteScratch
 Ancestors
-  o2M2vStoreLineCarryScratch o2M2vStoreTrialScratch o2PreWalkSingleWriters
+  o2M2vStoreLineScratch o2M2vStoreTrialScratch o2PreWalkSingleWriters
   o2ForwardingStageMap readonlyInvokeCopyFwdLabels readonlyInvokeCopyFwdPlan
   icfOutputsSingle venomFnInstsProofs venomInst venomWf list
 

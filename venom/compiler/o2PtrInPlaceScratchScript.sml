@@ -343,6 +343,13 @@ Proof
   qexists_tac `stk'` >> simp[ip_pair_def]
 QED
 
+Theorem stop_transfer_prefix_no_deleted:
+  stop_transfer_prefix Q vs C paired deleted B ==>
+  stop_transfer_prefix Q vs C paired (\fn i. F) B
+Proof
+  rw[stop_transfer_prefix_def] >> metis_tac[]
+QED
+
 (* stop_transfer_prefix read at one pair of points, for any relation of
    instructions and any pair, with nothing deleted: the position k is the
    source's own, so a target that is not at a stop gives a source that is not.

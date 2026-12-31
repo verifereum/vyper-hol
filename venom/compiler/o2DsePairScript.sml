@@ -8551,7 +8551,7 @@ Proof
   fs[inst_wf_def, o2DseStaleTheory.dse_stale_step_def, passSharedDefsTheory.mk_nop_inst_def]
 QED
 
-Triviality dse_hist_prior_stop:
+Theorem dse_hist_prior_stop:
   frame_history vs C stk PG G tn fn j t hs h /\
   (decode_stop G tn fn t \/
    EVERY wf_function C.ctx_functions /\

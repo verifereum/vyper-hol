@@ -5,7 +5,8 @@ Ancestors
   venomWf venomInst venomExecProofs venomWfProps o2M2vStoreLineScratch
   o2SimplifyCfgWalkInput simplifyCfgWfssa o2UnitShapeDefs
   functionInlinerContract fcgPruning
-  list arithmetic
+  list arithmetic o2WalkLinearSplitsScratch fnScheduleRowContract
+  o2FnRowCheck o2PassContract venomPassSchedule
 
 Triviality scfg_return_site_static:
   wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\
@@ -169,4 +170,37 @@ Theorem m2v_return_site_prune:
 Proof
   simp[EVERY_MEM, functionInlinerContractTheory.reachable_ctx_def, MEM_FILTER,
        MEM_prune_unit_fcg_unreachable_functions]
+QED
+
+Theorem m2v_row0_contract:
+  !rp. rows_step_contract_with_shape ShapeO2 m2v_fn_row_no_djmp 0 rp (CFP_Simple VP_SimplifyCFG)
+Proof
+  gen_tac >> REWRITE_TAC [rows_step_contract_with_shape_def] >>
+  rpt gen_tac >> strip_tac >>
+  `EVERY (\g. ?j. o2_fn_row_no_djmp j g) observed.cu_context.ctx_functions` by
+    (qpat_assum `EVERY (\g. ?j. m2v_fn_row_no_djmp j g) _` mp_tac >>
+     simp[NoAsms, listTheory.EVERY_MEM, m2v_fn_row_no_djmp_def] >> metis_tac[]) >>
+  qpat_assum `m2v_fn_row_no_djmp 0 fn`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [m2v_fn_row_no_djmp_def]) >>
+  `rows_step_contract_with_shape ShapeO2 o2_fn_row_no_djmp 0 rp (CFP_Simple VP_SimplifyCFG)` by
+    (irule o2_walk_simplify_cfg_linear >> simp[]) >>
+  pop_assum (mp_tac o REWRITE_RULE [rows_step_contract_with_shape_def]) >>
+  disch_then (qspecl_then [`observed`, `s`, `fn`, `out`] mp_tac) >>
+  impl_tac >- simp[] >> strip_tac >>
+  `o1_fn_shape_at ShapeO2 observed.cu_context fn` by metis_tac[o2WalkCertIntroTheory.walk_step_input_shape] >>
+  pop_assum (strip_assume_tac o REWRITE_RULE [o1_fn_shape_at_components]) >>
+  `fn_defs_reach_uses fn /\ EVERY (\i. i.inst_opcode <> PHI) (fn_insts fn)` by
+    (qpat_assum `o2_fn_row_no_djmp 0 fn` mp_tac >> simp[NoAsms, o2_fn_row_no_djmp_def, o2_fn_row_def]) >>
+  `scfg_jnz_condition_ok fn` by
+    (irule simplifyCfgWfssaTheory.o2_label_positions_ok_jnz_condition_ok >>
+     qpat_assum `fn_shape_ok_at ShapeO2 fn` mp_tac >>
+     simp[NoAsms, o2UnitShapePropsTheory.fn_shape_ok_at_components, listTheory.EVERY_MEM, inst_shape_ok_at_def] >> metis_tac[]) >>
+  `out.fpo_function = simplify_cfg_fn fn` by metis_tac[o1ContractSimplifyCfgTheory.simplify_cfg_pass_step_function] >>
+  `m2v_store_line 1 (simplify_cfg_fn fn)` by
+    (irule m2v_store_line_simplify_cfg_carry >> simp[]) >>
+  `m2v_return_site_fact (simplify_cfg_fn fn)` by
+    (irule m2v_return_site_simplify_cfg_carry >> simp[]) >>
+  `m2v_return_size_line 1 (simplify_cfg_fn fn)` by
+    metis_tac[m2v_return_site_size_line] >>
+  fs[m2v_fn_row_no_djmp_def]
 QED
