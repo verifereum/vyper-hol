@@ -1,6 +1,7 @@
 Theory readonlyInvokeCopyFwdLabels
 Ancestors
   readonlyInvokeCopyFwdDefs readonlyInvokeCopyFwdPlan invokeCopyFwdCommonDefs icfOutputsSingle
+  readonlyInvokeCopyFwdReadonlyPositions
   venomInst venomWf venomFnInstsProofs passSharedDefs passSharedProps
   indexedLists While list rich_list pair combin arithmetic option
 
@@ -14,7 +15,12 @@ Triviality ricf_pass_block_live_trace:
      fn_inst_ids_distinct (fn with fn_blocks := pre ++ [bb] ++ post))
     bb out /\
   (ctx.icf_dfg = dfg_build_function (fn with fn_blocks := pre ++ [bb] ++ post) ==>
-   ctx'.icf_dfg = dfg_build_function (fn with fn_blocks := pre ++ [out] ++ post))
+   ctx'.icf_dfg = dfg_build_function (fn with fn_blocks := pre ++ [out] ++ post)) /\
+  (ctx.icf_dfg = dfg_build_function (fn with fn_blocks := pre ++ [bb] ++ post) /\
+   fn_inst_ids_distinct (fn with fn_blocks := pre ++ [bb] ++ post) ==>
+   ricf_readonly_block_edit ctx.icf_functions ctx.icf_rma bb out) /\
+  ctx'.icf_functions = ctx.icf_functions /\
+  ctx'.icf_rma = ctx.icf_rma
 Proof
   simp[ricf_pass_block_def] >>
   qmatch_goalsub_abbrev_tac `FOLDL advance _ _` >>
@@ -24,7 +30,11 @@ Proof
        fn_inst_ids_distinct (fn with fn_blocks := pre ++ [b] ++ post))
        b out /\
      (s.icf_dfg = dfg_build_function (fn with fn_blocks := pre ++ [b] ++ post) ==>
-      final.icf_dfg = dfg_build_function (fn with fn_blocks := pre ++ [out] ++ post))`
+      final.icf_dfg = dfg_build_function (fn with fn_blocks := pre ++ [out] ++ post)) /\
+     (s.icf_dfg = dfg_build_function (fn with fn_blocks := pre ++ [b] ++ post) /\
+      fn_inst_ids_distinct (fn with fn_blocks := pre ++ [b] ++ post) ==>
+      ricf_readonly_block_edit s.icf_functions s.icf_rma b out) /\
+     final.icf_functions = s.icf_functions /\ final.icf_rma = s.icf_rma`
     suffices_by metis_tac[] >>
   `!indices. FOLDL advance NONE indices = NONE` by
     (Induct >> simp[Abbr `advance`]) >>
@@ -61,9 +71,14 @@ Proof
     (qspecl_then [`T`,`s'`,`next`,`done`,`final`,`out`] mp_tac) >>
   impl_tac >- first_assum ACCEPT_TAC >>
   simp[Abbr `s'`] >> strip_tac >>
-  conj_tac >- metis_tac[ricf_block_trace_cons] >>
-  rpt strip_tac
-  >- (irule ricf_block_edit_trans >> qexists_tac `next` >>
+  `MAP (\i. i.inst_id) next.bb_instructions = MAP (\i. i.inst_id) b.bb_instructions` by
+    simp[Abbr `next`, ricf_event_ids] >>
+  conj_tac
+  >- (conj_tac
+      >- (qexists_tac `e::es` >> irule ricf_block_trace_cons >>
+          qpat_x_assum `Abbrev (next = _)` (SUBST_ALL_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+          simp[]) >>
+      rpt strip_tac >> irule ricf_block_edit_trans >> qexists_tac `next` >>
       conj_tac
       >- (simp[Abbr `next`] >> irule ricf_event_block_edit >> simp[] >>
           mp_tac (Q.INST [`old` |-> `b`,`cur` |-> `b`,
@@ -74,10 +89,18 @@ Proof
              fs[Abbr `e`, fn_inst_ids_distinct_def,
                 fn_insts_def, fn_insts_blocks_map_id] >> simp[MAP_APPEND]) >>
           simp[]) >>
-      `MAP (\i. i.inst_id) next.bb_instructions = MAP (\i. i.inst_id) b.bb_instructions` by
-        simp[Abbr `next`, ricf_event_ids] >>
       fs[fn_inst_ids_distinct_def, MAP_APPEND]) >>
-  simp[]
+  simp[] >> rpt strip_tac >>
+  irule ricf_readonly_block_edit_trans >> qexists_tac `next` >>
+  conj_tac >-
+    (mp_tac (Q.INST [`e` |-> `e`, `cur` |-> `b`, `old` |-> `b`,
+       `fn` |-> `fn with fn_blocks := pre ++ [b] ++ post`]
+       ricf_event_readonly_block_edit) >>
+     impl_tac >-
+       fs[Abbr `e`, fn_inst_ids_distinct_def, fn_insts_def,
+          fn_insts_blocks_map_id, MAP_APPEND] >>
+     simp[Abbr `e`, Abbr `next`]) >>
+  fs[fn_inst_ids_distinct_def, MAP_APPEND]
 QED
 
 Triviality ricf_trace_blocks_ids:
@@ -94,7 +117,13 @@ Triviality ricf_step_live_trace:
   LIST_REL (^ricf_trace_edit (ctx.icf_dfg = dfg_build_function fn /\ fn_inst_ids_distinct fn))
     fn.fn_blocks fn'.fn_blocks /\
   (ctx.icf_dfg = dfg_build_function fn ==>
-   ctx'.icf_dfg = dfg_build_function fn')
+   ctx'.icf_dfg = dfg_build_function fn') /\
+  fn' = fn with fn_blocks := fn'.fn_blocks /\
+  (ctx.icf_dfg = dfg_build_function fn /\ fn_inst_ids_distinct fn ==>
+   LIST_REL (ricf_readonly_block_edit ctx.icf_functions ctx.icf_rma)
+     fn.fn_blocks fn'.fn_blocks) /\
+  ctx'.icf_functions = ctx.icf_functions /\
+  ctx'.icf_rma = ctx.icf_rma
 Proof
   PURE_REWRITE_TAC[ricf_function_step_def] >>
   qmatch_goalsub_abbrev_tac `FOLDL advance _ _` >>
@@ -104,7 +133,11 @@ Proof
     LIST_REL (^ricf_trace_edit (synced /\ fn_inst_ids_distinct fn))
       (TAKE n fn.fn_blocks) acc /\
     (synced ==>
-      st.icf_dfg = dfg_build_function (fn with fn_blocks := acc ++ DROP n fn.fn_blocks))`
+      st.icf_dfg = dfg_build_function (fn with fn_blocks := acc ++ DROP n fn.fn_blocks)) /\
+    (synced /\ fn_inst_ids_distinct fn ==>
+     LIST_REL (ricf_readonly_block_edit ctx.icf_functions ctx.icf_rma)
+       (TAKE n fn.fn_blocks) acc) /\
+    st.icf_functions = ctx.icf_functions /\ st.icf_rma = ctx.icf_rma`
     suffices_by
       (disch_then (qspec_then `LENGTH fn.fn_blocks` mp_tac) >>
        Cases_on `FOLDL advance (SOME (F,ctx,[])) (COUNT_LIST (LENGTH fn.fn_blocks))`
@@ -146,7 +179,8 @@ Proof
   RULE_ASSUM_TAC (SIMP_RULE bool_ss [GSYM APPEND_ASSOC, APPEND]) >>
   simp[GSYM SNOC_APPEND, LIST_REL_SNOC] >> conj_tac
   >- (fs[Abbr `live`, ADD1] >> metis_tac[]) >>
-  simp_tac bool_ss [SNOC_APPEND, GSYM APPEND_ASSOC, APPEND] >> fs[Abbr `live`, ADD1]
+  simp_tac bool_ss [SNOC_APPEND, GSYM APPEND_ASSOC, APPEND] >>
+  fs[Abbr `live`, ADD1, GSYM SNOC_APPEND, LIST_REL_SNOC] >> metis_tac[]
 QED
 
 Theorem ricf_transform_invariant:
@@ -205,6 +239,19 @@ Proof
       gvs[ricf_function_edit_def, LIST_REL_EL_EQN] >> metis_tac[]) >>
   simp[fn_insts_def] >> irule ricf_outputs_blocks >>
   fs[LIST_REL_EL_EQN] >> metis_tac[ricf_block_trace_outputs_rel, LIST_REL_EL_EQN]
+QED
+
+Theorem ricf_step_readonly_edit:
+  ctx.icf_dfg = dfg_build_function fn /\
+  fn_inst_ids_distinct fn /\
+  ricf_function_step rule ctx fn = SOME (changed,ctx',fn') ==>
+  ricf_readonly_function_edit ctx.icf_functions ctx.icf_rma fn fn' /\
+  ctx'.icf_functions = ctx.icf_functions /\
+  ctx'.icf_rma = ctx.icf_rma /\
+  ctx'.icf_dfg = dfg_build_function fn'
+Proof
+  strip_tac >> drule_then strip_assume_tac (BETA_RULE ricf_step_live_trace) >>
+  simp[ricf_readonly_function_edit_def] >> metis_tac[]
 QED
 
 Theorem ricf_transform_fn_labels:
