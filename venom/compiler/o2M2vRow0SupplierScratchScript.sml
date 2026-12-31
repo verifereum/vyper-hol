@@ -153,6 +153,33 @@ Proof
   metis_tac[listTheory.MEM]
 QED
 
+Theorem m2v_lowered_return_buffer_package:
+  !deploy mods exps rp runtime_bc unit layouts (addr:address) art callee.
+    (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
+     else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit /\
+    check_contract deploy layouts addr mods = SOME art /\
+    exports_ok layouts addr mods exps /\ unit_wf unit /\
+    MEM callee unit.cu_context.ctx_functions /\
+    callee.fn_call_abi.ica_has_memory_return_buffer = SOME T ==>
+    ?src tops vis mut nr rr name args dflts ret src_body dflts' src_body'
+     exts ints fb cf ctors pcenv params pnr pkey put pview pctor pimm pbody pret.
+      MEM (src,tops) mods /\
+      MEM (FunctionDecl vis mut nr rr name args dflts ret src_body) tops /\
+      ret <> NoneT /\
+      classify_functions_unit mods exps = (exts,ints,fb,cf,ctors) /\
+      subst_consts_fn_mods (consts_env_mods mods)
+        (mut,nr,rr,name,args,dflts,ret,src_body) =
+        (mut,nr,rr,name,args,dflts',ret,src_body') /\
+      MEM (src,(mut,nr,rr,name,args,dflts',ret,src_body'))
+        (if deploy then ints ++ ctors else ints) /\
+      package_internal_fn_unit mods T (K global_nonreentrant_slot) deploy
+        (if deploy then imm_len_mods mods else 0)
+        (src,(mut,nr,rr,name,args,dflts',ret,src_body')) =
+      (callee.fn_name,pcenv,params,T,pnr,pkey,put,pview,pctor,pimm,pbody,pret)
+Proof
+  cheat
+QED
+
 (* m2v_no_ret_buf_copy at the lowered unit. *)
 Theorem m2v_no_ret_buf_copy_lowering:
   !deploy mods exps rp runtime_bc unit layouts (addr:address) art.
