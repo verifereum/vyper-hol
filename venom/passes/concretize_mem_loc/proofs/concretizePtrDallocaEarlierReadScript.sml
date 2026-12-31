@@ -1,5 +1,6 @@
 Theory concretizePtrDallocaEarlierRead
 Ancestors
+  concretizeAnalysisMetadataSchedule[qualified]
   concretizePtrPairedPrefix
   concretizePtrDallocaWriterGeometry concretizePtrDallocaWriterProbe
   concretizePtrHistoricalWriteExclusion concretizePtrObservationInterface
@@ -118,6 +119,7 @@ Theorem ptr_dalloca_earlier_copy_read_memory_static:
      FLOOKUP positions (Allocation id) = SOME (pos,size) /\
      ix < size /\ w2n x+off = base+ix /\ w2n y+off = pos+ix))
 Proof
+  assume_tac concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `~in_revert_forward (EL (EL q done) h).po_fn
       (EL (EL q done) h).po_state` by

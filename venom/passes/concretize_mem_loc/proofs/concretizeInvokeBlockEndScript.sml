@@ -9,7 +9,8 @@ Ancestors
 
 Theorem concretize_stage_invoke_import_block_end:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   C.ctx_entry = SOME entry /\
@@ -34,9 +35,8 @@ Proof
   `MEM nm (fn_invoke_targets caller)` by
     (simp[concretizeAnalysisMetadataOwnershipTheory.invoke_target_instruction] >>
      metis_tac[]) >>
-  qpat_assum `o1_walk_view _ _ _ _ _`
-    (assume_tac o SIMP_RULE (srw_ss()) [o1_walk_view_def]) >>
-  drule_all concretize_walk_view_mems_used >> strip_tac >>
+  drule_then (drule_all_then strip_assume_tac)
+    (iffLR concretizeAnalysisMetadataScheduleTheory.concretize_view_mems_kept_def) >>
   `MEM (a,p,sz) (callee_mems_used observed.cu_context nm)` by
     simp[callee_mems_used_def] >>
   drule_all active_invoke_context_liveset >>
@@ -61,7 +61,8 @@ QED
 
 Theorem concretize_stage_descendant_block_end:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
                       code_layout_valid vs) /\

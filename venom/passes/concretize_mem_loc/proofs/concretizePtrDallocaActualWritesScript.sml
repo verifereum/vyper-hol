@@ -1,5 +1,6 @@
 Theory concretizePtrDallocaActualWrites
 Ancestors
+  concretizeAnalysisMetadataSchedule[qualified]
   concretizePtrDallocaWriterGeometry concretizePtrHistoricalWriteClassification
   concretizePtrExactWriteTransport concretizePtrStageReserved concretizePtrStageBounds
   concretizePtrOwnerFloor concretizePtrSourceOwnership concretizePtrMloadEndpoint
@@ -26,6 +27,7 @@ Theorem ptr_dalloca_live_owner_bands:
   FLOOKUP positions (Allocation aid) = SOME (pa,sz) /\ sz <> 0 ==>
   lo <= b /\ b+sz <= dyn_floor C vs /\ lo <= pa /\ pa+sz <= dyn_floor C vs
 Proof
+  assume_tac concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept >>
   strip_tac >>
   `EVERY wf_function C.ctx_functions /\
    EVERY (\fn. EVERY inst_wf (fn_insts fn)) C.ctx_functions` by
@@ -187,6 +189,7 @@ Theorem ptr_dalloca_owned_destination_band:
   lo <= w2n x /\ w2n x+w2n z <= dyn_floor C vs /\
   lo <= w2n y /\ w2n y+w2n z <= dyn_floor C vs
 Proof
+  assume_tac concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept >>
   strip_tac >>
   `sz <> 0` by decide_tac >>
   drule_all ptr_dalloca_live_owner_bands >> strip_tac >>

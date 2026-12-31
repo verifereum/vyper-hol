@@ -1,5 +1,6 @@
 Theory concretizeLayoutLocalDemand
-Ancestors concretizeLayoutCutSafe o1SafeUpto concretizeLayoutCommonCall concretizeLayoutInterference
+Ancestors
+  concretizeAnalysisMetadataSchedule[qualified] concretizeLayoutCutSafe o1SafeUpto concretizeLayoutCommonCall concretizeLayoutInterference
   concretizeLayoutNumeric concretizeMemLocDefs staticLayoutAllocatorProofs
   concretizeAnalysisWriteLiveset concretizeAnalysisOwnerDemand
   concretizeAnalysisImportSizes concretizePtrOrdering
@@ -172,6 +173,7 @@ Resume concretize_same_activation_write_demand_disjoint_headroom_static[livesets
 QED
 
 Resume concretize_same_activation_write_demand_disjoint_headroom_static[numeric]:
+  assume_tac concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept >>
   `!inst p s. MEM inst (fn_insts owner) /\ is_alloca_op inst.inst_opcode ==>
       ~MEM (Allocation inst.inst_id,p,s) (imported_mems_used observed.cu_context owner)` by
     (rpt strip_tac >> drule_all concretize_imports_exclude_local >>

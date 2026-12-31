@@ -1,5 +1,6 @@
 Theory concretizePtrComparisonStep
-Ancestors concretizePtrComparisonTransport concretizePtrValueTransport pair concretizePtrStageZero
+Ancestors
+  concretizeAnalysisMetadataSchedule[qualified] concretizePtrComparisonTransport concretizePtrValueTransport pair concretizePtrStageZero
   concretizePtrOpaqueRetpc concretizePtrReturnTransport concretizePtrPlacementBounds
   pointerConfinedDefs memLocDefs
   concretizePtrAffineTransport concretizePtrSourceOwnership
@@ -315,6 +316,7 @@ Theorem ptr_mixed_comparison_values_static[local]:
   (w2n x' < w2n y' <=> w2n x < w2n y) /\
   (w2n x' > w2n y' <=> w2n x > w2n y)
 Proof
+  assume_tac concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept >>
   strip_tac >>
   Cases_on `?u v. a.po_inst.inst_operands = [Var u; Var v]`
   >- (gvs[] >>

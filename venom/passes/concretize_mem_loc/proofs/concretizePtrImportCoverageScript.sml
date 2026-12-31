@@ -59,7 +59,8 @@ Proof
 QED
 
 Theorem ptr_o1_walk_invoke_demand:
-  o1_walk_view rpolicy 2 C' fn observed /\
+  view C' fn observed /\
+  concretize_view_mems_kept view C' /\
   MEM i (fn_insts fn) /\ i.inst_opcode = INVOKE /\
   i.inst_operands = Label nm :: ops /\
   lookup_function nm C'.ctx_functions = SOME g /\
@@ -71,9 +72,8 @@ Proof
   `MEM nm (fn_invoke_targets fn)` by
     (simp[fn_invoke_targets_def, fcg_scan_function_def, mem_get_invoke_targets] >>
      metis_tac[]) >>
-  qpat_assum `o1_walk_view rpolicy 2 C' fn observed`
-    (assume_tac o SIMP_RULE (srw_ss ()) [o1PassContractTheory.o1_walk_view_def]) >>
-  drule_all concretize_walk_view_mems_used >> strip_tac >>
+  drule_then (drule_all_then strip_assume_tac)
+    (iffLR concretizeAnalysisMetadataScheduleTheory.concretize_view_mems_kept_def) >>
   `!xs. set (incr_ssort alloc_to xs) = set xs` by
     metis_tac[enumeralTheory.set_OWL_thm, enumeralTheory.OWL] >>
   simp[ml_callee_gen_def, callee_mems_used_def] >>
@@ -82,7 +82,8 @@ QED
 
 Theorem ptr_stage_mems_coherent:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   lookup_function x C'.ctx_functions = SOME f /\
@@ -114,11 +115,12 @@ QED
 
 Theorem ptr_stage_invoke_import_tuple:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   ctx_fn_names observed.cu_context = ctx_fn_names C /\
-  o1_walk_view rpolicy 2 C' fn observed /\
+  view C' fn observed /\
   MEM i (fn_insts fn) /\ i.inst_opcode = INVOKE /\
   i.inst_operands = Label nm :: ops /\
   lookup_function nm C'.ctx_functions = SOME g /\
@@ -129,9 +131,8 @@ Proof
   `MEM nm (fn_invoke_targets fn)` by
     (simp[fn_invoke_targets_def, fcg_scan_function_def, mem_get_invoke_targets] >>
      metis_tac[]) >>
-  qpat_assum `o1_walk_view rpolicy 2 C' fn observed`
-    (assume_tac o SIMP_RULE (srw_ss ()) [o1PassContractTheory.o1_walk_view_def]) >>
-  drule_all concretize_walk_view_mems_used >> strip_tac >>
+  drule_then (drule_all_then strip_assume_tac)
+    (iffLR concretizeAnalysisMetadataScheduleTheory.concretize_view_mems_kept_def) >>
   irule ptr_import_callee_coherent >> reverse conj_tac
   >- (qexistsl_tac [`i`,`nm`,`ops`] >> simp[callee_mems_used_def]) >>
   rpt strip_tac >>

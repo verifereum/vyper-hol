@@ -1,5 +1,6 @@
 Theory concretizePtrOwnerDemand
 Ancestors
+  concretizeAnalysisMetadataSchedule[qualified]
   concretizePtrImportOrigins concretizePtrKillSoundness
   concretizePtrOwnerPath concretizePtrEndpointOrigin
   concretizePtrChronologicalDemand concretizePtrChronologicalHistory
@@ -150,6 +151,7 @@ Theorem ptr_stage_owner_interval_no_kill_static:
          else SOME (context_alloca_size fn (imported_mems_used observed.cu_context fn) a))
     (ptr_owner_view d (EL k h)).cf_inst
 Proof
+  assume_tac concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept >>
   strip_tac >>
   `vs.vs_allocas = FEMPTY` by
     gvs[o1_run_state_ok_def, unitTransformDefsTheory.o1_initial_state_ok_def] >>

@@ -36,6 +36,8 @@ Theorem concretize_positions_static_item:
   canonical_metadata C C' (Allocation aid) (concretize_positions C' owner aid) sz
 Proof
   strip_tac >>
+  `concretize_view_mems_kept (o1_walk_view rpolicy 2) C'` by
+    simp[concretize_o1_walk_view_mems_kept] >>
   `lookup_function owner.fn_name C.ctx_functions = SOME owner` by
     (gvs[o1_ctx_shape_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def,
          lookup_function_member_iff]) >>
@@ -194,6 +196,7 @@ Theorem concretize_positions_cache_room_static:
   activation_cache (EL k (q0::qs)) d owner aid (b,sz) ==>
   concretize_positions C' owner aid + sz <= eom
 Proof
+  assume_tac concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept >>
   strip_tac >>
   drule_all concretize_positions_trace_cache_static >> strip_tac >>
   fs[canonical_metadata_def] >>

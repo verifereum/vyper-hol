@@ -1,5 +1,6 @@
 Theory gasFocusSourceProvider
 Ancestors
+  concretizeAnalysisMetadataSchedule[qualified]
   fmpCodeEndOriginProps[qualified,ignore_grammar]
   ptrSafeRun[qualified] venomInstProps[qualified,ignore_grammar] lowerDloadSourceInterface[qualified,ignore_grammar] lowerDloadSafetyKernel[qualified,ignore_grammar]
   gasFocusFmpCutFieldMemory[qualified,ignore_grammar] contextActiveInstProps
@@ -2299,6 +2300,8 @@ Proof
   `ctx_has_dalloca (stage 2) ==> cpl.cp_max_static_eom <= w2n V.vs_initial_fmp` by
     (drule_all fmp_variant_room_raw_eom >> simp[]) >>
   `cpl.cp_max_static_eom < 2 ** 254` by decide_tac >>
+  `concretize_view_mems_kept (o1_walk_view rpolicy 2) (stage 3)` by
+    simp[concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept] >>
   drule_all gasFocusConcretizeCutCoverageTheory.focus_concretize_cut_coverage_ptr_safe >> disch_tac >>
   simp[NoAsms, code_end_offset_ok_def] >> rpt gen_tac >> strip_tac >>
   drule_all focus_concretize_cut_read >> strip_tac >>
@@ -2690,10 +2693,12 @@ Proof
     (drule_all fmp_variant_room_raw_eom >> simp[]) >>
   `ctx_has_dalloca (stage 2) ==> cpl.cp_max_static_eom <= w2n V.vs_initial_fmp` by simp[] >>
   `cpl.cp_max_static_eom < 2 ** 254` by decide_tac >>
+  `concretize_view_mems_kept (o1_walk_view rpolicy 2) (stage 3)` by
+    simp[concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept] >>
   mp_tac (Q.INST [`C` |-> `(stage:num -> venom_context) 2`,
     `C'` |-> `(stage:num -> venom_context) 3`, `vs` |-> `V`,
-    `eom` |-> `cpl.cp_max_static_eom`, `names` |-> `fcg_postorder (fcg_analyze pre.cu_context) nm`]
-    focus_concretize_cut_frame_access_block) >>
+    `eom` |-> `cpl.cp_max_static_eom`, `names` |-> `fcg_postorder (fcg_analyze pre.cu_context) nm`,
+    `view` |-> `o1_walk_view rpolicy 2`] focus_concretize_cut_frame_access_block) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then assume_tac >>
   `taint_within_upto F D n (stage 3) V` by

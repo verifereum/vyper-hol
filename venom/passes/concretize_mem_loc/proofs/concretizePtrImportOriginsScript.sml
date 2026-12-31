@@ -107,9 +107,10 @@ Proof
 QED
 
 Theorem ptr_stage_observed_callee:
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc) view C C' /\
+  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc) stage_view C C' /\
+  concretize_view_mems_kept view C' /\
   ctx_fn_names observed.cu_context = ctx_fn_names C /\
-  o1_walk_view rpolicy 2 C' fn observed /\
+  view C' fn observed /\
   MEM name (fn_invoke_targets fn) /\
   lookup_function name observed.cu_context.ctx_functions = SOME callee ==>
   ?g'. lookup_function name C'.ctx_functions = SOME g' /\
@@ -122,16 +123,16 @@ Proof
   `?g'. lookup_function name C'.ctx_functions = SOME g'` by
     (Cases_on `lookup_function name C'.ctx_functions` >> simp[] >>
      metis_tac[lookup_function_not_mem, ctx_fn_names_def]) >>
-  qpat_assum `o1_walk_view rpolicy 2 C' fn observed`
-    (assume_tac o SIMP_RULE (srw_ss ()) [o1PassContractTheory.o1_walk_view_def]) >>
-  drule_all concretize_walk_view_mems_used >> strip_tac >>
+  drule_then (drule_all_then strip_assume_tac)
+    (iffLR concretizeAnalysisMetadataScheduleTheory.concretize_view_mems_kept_def) >>
   gvs[] >> goal_assum drule >> simp[]
 QED
 
 Theorem ptr_stage_import_lookup:
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc) view C C' /\
+  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc) stage_view C C' /\
+  concretize_view_mems_kept view C' /\
   ctx_fn_names observed.cu_context = ctx_fn_names C /\
-  o1_walk_view rpolicy 2 C' fn observed /\
+  view C' fn observed /\
   MEM item (imported_mems_used observed.cu_context fn) ==>
   ?name g'. MEM name (fn_invoke_targets fn) /\
     lookup_function name C'.ctx_functions = SOME g' /\
@@ -160,7 +161,8 @@ QED
 Theorem ptr_stage_mems_canonical:
   !n name g a p sz.
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   callee_first names C.ctx_functions /\
   list_index name names = SOME n /\
@@ -203,7 +205,8 @@ QED
 Theorem ptr_stage_mems_source:
   !n name g a p sz.
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   callee_first names C.ctx_functions /\
   list_index name names = SOME n /\
@@ -219,12 +222,13 @@ QED
 
 Theorem ptr_stage_import_source:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   callee_first names C.ctx_functions /\
   lookup_function fn.fn_name C.ctx_functions = SOME fn /\
   ctx_fn_names observed.cu_context = ctx_fn_names C /\
-  o1_walk_view rpolicy 2 C' fn observed /\
+  view C' fn observed /\
   MEM (a,p,sz) (imported_mems_used observed.cu_context fn) ==>
   ?owner i. MEM owner C.ctx_functions /\ MEM i (fn_insts owner) /\
     i.inst_opcode = ALLOCA /\ a = Allocation i.inst_id /\
@@ -265,14 +269,15 @@ QED
 
 Theorem ptr_stage_local_not_imported:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   lookup_function fn.fn_name C.ctx_functions = SOME fn /\
   lookup_function fn.fn_name C'.ctx_functions = SOME out.fpo_function /\
   fn_pass_step rpolicy (CFP_Simple VP_ConcretizeMemLoc) observed s fn out /\
   ctx_fn_names observed.cu_context = ctx_fn_names C /\
-  o1_walk_view rpolicy 2 C' fn observed /\
+  view C' fn observed /\
   MEM i (fn_insts fn) /\ i.inst_opcode = ALLOCA ==>
   ~MEM (Allocation i.inst_id)
     (MAP FST (imported_mems_used observed.cu_context fn))
@@ -303,7 +308,8 @@ QED
 
 Theorem ptr_stage_lookup_mems_canonical:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   callee_first names C.ctx_functions /\
   lookup_function name C'.ctx_functions = SOME g /\

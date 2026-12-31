@@ -3,6 +3,7 @@
  *)
 Theory concretizePtrBufferCopyFamily
 Ancestors
+  concretizeAnalysisMetadataSchedule[qualified]
   concretizePtrStorageReadProducer concretizePtrBufferCopyContent
   concretizePtrPairedPrefixProbe
   concretizePtrOpaqueRetpc ptrDiscipline memLocDefs list pointerConfinedDefs
@@ -304,6 +305,7 @@ Theorem ptr_paired_prefix_buffer_copy_static[local]:
       tokens registry births PT TG' saved entries
       (H ++ [(tokens,registry,births,PT,TG',saved,entries)]) calls (ws ++ extra)
 Proof
+  assume_tac concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept >>
   strip_tac >>
   drule ptr_paired_prefix_endpoint >> strip_tac >>
   drule ptr_paired_prefix_transcript >> strip_tac >>

@@ -1,5 +1,6 @@
 Theory gasFocusConcretizeGhostCutDemand
 Ancestors
+  concretizeAnalysisMetadataSchedule[qualified]
   gasFocusConcretizeOwnedWriterPath gasFocusConcretizeGhostCutEffect
   gasFocusConcretizeGhostCutPoints concretizePtrDallocaEarlierRead
   concretizePtrDallocaActualFresh concretizePtrDallocaStaticFresh
@@ -200,7 +201,8 @@ Theorem focus_cut_frontier_demanded_reflection_ptr_safe:
   (q = 0 \/ EL (q-1) done < i) /\ i <= EL q (done ++ [LENGTH h-1]) /\
   EL i H = (tsi,ri,bi,PTi,TGi,si,ei) /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   o1_ctx_shape C /\ EVERY all_reachable C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\
   o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
@@ -496,9 +498,11 @@ Theorem focus_cut_frontier_demanded_reflection:
     pos+ix IN (EL r ht).po_taint.t_mem ==> base+ix IN (EL j h).po_taint.t_mem) ==>
   pa+k IN (EL q ht).po_taint.t_mem ==> b+k IN (EL i h).po_taint.t_mem
 Proof
+  assume_tac concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `o1_ptr_safe_upto D lo n C vs` by fs[o1_safe_upto_def] >>
-  mp_tac focus_cut_frontier_demanded_reflection_ptr_safe >> impl_tac
+  mp_tac (Q.INST [`view` |-> `o1_walk_view rpolicy 2`]
+    focus_cut_frontier_demanded_reflection_ptr_safe) >> impl_tac
   >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then ACCEPT_TAC
 QED

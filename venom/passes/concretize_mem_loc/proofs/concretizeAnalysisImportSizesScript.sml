@@ -1,5 +1,6 @@
 Theory concretizeAnalysisImportSizes
 Ancestors
+  concretizeAnalysisMetadataSchedule[qualified]
   concretizeAnalysisMetadataOwnership concretizeAnalysisOwnership
   concretizeAnalysisMetadata concretizeAnalysisSizes concretizeMemLocDefs
   o1PassContract list pair
@@ -13,6 +14,7 @@ Theorem concretize_imports_source_owns:
   EVERY (\(a,p,s). source_owns C caller a s)
     (imported_mems_used observed.cu_context caller)
 Proof
+  assume_tac concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept >>
   strip_tac >> irule imported_mems_used_every >> rpt strip_tac >>
   `MEM name (fn_invoke_targets caller)` by metis_tac[invoke_target_instruction] >>
   drule_all concretize_observed_source_owns >> strip_tac >>
@@ -22,10 +24,12 @@ QED
 
 Theorem concretize_imports_exclude_local:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
+  o1_ctx_shape C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   callee_first names C.ctx_functions /\ ctx_inst_ids_distinct C /\
-  MEM caller C.ctx_functions /\ o1_walk_view rpolicy 2 C' caller observed /\
+  MEM caller C.ctx_functions /\ view C' caller observed /\
   MEM local_inst (fn_insts caller) ==>
   ~EXISTS (\(a,p,s). a = Allocation local_inst.inst_id)
     (imported_mems_used observed.cu_context caller)
@@ -67,10 +71,12 @@ QED
 
 Theorem concretize_local_context_size:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
+  o1_ctx_shape C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   callee_first names C.ctx_functions /\ ctx_inst_ids_distinct C /\
-  MEM caller C.ctx_functions /\ o1_walk_view rpolicy 2 C' caller observed /\
+  MEM caller C.ctx_functions /\ view C' caller observed /\
   MEM inst (fn_insts caller) ==>
   context_alloca_size caller (imported_mems_used observed.cu_context caller)
     (Allocation inst.inst_id) = get_alloca_size caller (Allocation inst.inst_id)

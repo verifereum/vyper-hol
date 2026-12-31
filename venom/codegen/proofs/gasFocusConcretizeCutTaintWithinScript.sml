@@ -1,5 +1,6 @@
 Theory gasFocusConcretizeCutTaintWithin
 Ancestors
+  concretizeAnalysisMetadataSchedule[qualified]
   ptrSafeRun[qualified]
   decodeStopReach[qualified]
   gasFocusConcretizeCutCoverage o1SafeUpto concretizeLayoutCutSafe
@@ -30,7 +31,8 @@ QED
 
 Theorem focus_concretize_cut_taint_within:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   o1_ctx_shape C /\ o1_ctx_shape C' /\ o1_initial_state_ok vs /\
   vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
   o1_ptr_safe_upto D lo n C vs /\

@@ -1,5 +1,6 @@
 Theory concretizePtrObservationInterface
 Ancestors
+  concretizeAnalysisMetadataSchedule[qualified]
   decodeStopReach decodeAbortDefs
   concretizePtrHistoryCoverage concretizePtrStageBounds
   concretizePtrComparisonTransport ptrDiscipline unitMemInv
@@ -228,6 +229,7 @@ Theorem ptr_paired_current_range_static_bound_static:
   ptr_lookup_transport births positions (op_prov TG ops.iao_ofst) {} (SOME x) (SOME y) ==>
   n = 0 \/ w2n y + n <= eom \/ (y = x /\ dyn_floor C vs <= w2n x)
 Proof
+  assume_tac concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept >>
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   Cases_on `n = 0` >- simp[] >>
   drule_all ptr_paired_current_range_classification_static >> strip_tac

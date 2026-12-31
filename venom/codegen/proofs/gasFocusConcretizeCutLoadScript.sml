@@ -1,5 +1,6 @@
 Theory gasFocusConcretizeCutLoad
-Ancestors concretizePtrExecutedCoverage[qualified,ignore_grammar] marker[qualified,ignore_grammar]
+Ancestors
+  concretizeAnalysisMetadataSchedule[qualified] concretizePtrExecutedCoverage[qualified,ignore_grammar] marker[qualified,ignore_grammar]
   concretizePtrMixedLoadTransport concretizePtrLoadTransport
   concretizePtrOrdinaryNext concretizePtrPairedPrefix concretizePtrPairedFields
   concretizePtrStructuralTranscript concretizePtrStructuralTrace
@@ -88,7 +89,8 @@ Theorem ptr_focus_load_step:
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   o1_ctx_shape C /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
   MEM a.po_inst.inst_opcode [MLOAD; ILOAD] /\
   at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
@@ -191,7 +193,7 @@ Resume ptr_focus_load_step[attach]:
     (fs[wf_function_def, ptr_paired_code_def] >>
      metis_tac[fn_labels_def, concretize_positions_labels]) >>
   drule ptr_paired_stage_local_allocas >>
-  disch_then (qspecl_then [`o1_walk_view rpolicy 2`,`rpolicy`] mp_tac) >>
+  disch_then (qspecl_then [`view`,`rpolicy`] mp_tac) >>
   simp[] >> strip_tac >>
   `ptr_paired_sample positions z zt
      (tokens,registry,births,PT,step_prov PT TG a.po_inst z.po_state,saved,entries)` by

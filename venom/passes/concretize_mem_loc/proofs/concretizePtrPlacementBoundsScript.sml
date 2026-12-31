@@ -1,5 +1,6 @@
 Theory concretizePtrPlacementBounds
-Ancestors concretizePtrImportOrigins concretizePtrLayoutOutput
+Ancestors
+  concretizeAnalysisMetadataSchedule[qualified] concretizePtrImportOrigins concretizePtrLayoutOutput
   staticLayoutAllocatorProofs staticLayoutCompletionProofs staticLayoutDefs concretizeMemLocDefs
   concretizePtrStagePlacements o1ScheduleDecompHelpers o1ScheduleDecomp
   ctxLookupAgreeHelpers fcgDefs
@@ -60,7 +61,8 @@ QED
 Theorem ptr_stage_indexed_mems_strict[local]:
   !n name g a p sz.
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   callee_first names C.ctx_functions /\
   list_index name names = SOME n /\
@@ -87,7 +89,8 @@ QED
 
 Theorem ptr_stage_mems_strict_bound:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\ o1_ctx_shape C /\
   callee_first names C.ctx_functions /\ MEM g C'.ctx_functions /\
   MEM (a,p,sz) g.fn_mems_used ==> p + sz < dimword(:256)
@@ -116,7 +119,8 @@ QED
 
 Theorem ptr_stage_placements_strict_bound:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\ o1_ctx_shape C /\
   callee_first names C.ctx_functions /\
   ptr_stage_placements C' positions /\

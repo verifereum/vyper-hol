@@ -1,5 +1,6 @@
 Theory concretizePtrFixedWriteReflection
-Ancestors concretizePtrHistoricalWriteExclusion concretizePtrStageReserved
+Ancestors
+  concretizeAnalysisMetadataSchedule[qualified] concretizePtrHistoricalWriteExclusion concretizePtrStageReserved
   concretizePtrExactWriteTransport concretizePtrHistoricalWriteClassification
   concretizePtrWritePurity concretizePtrValueTransport
   concretizePtrSourceOwnership concretizePtrOwnershipErasure concretizePtrComparisonTransport
@@ -37,6 +38,7 @@ Theorem ptr_paired_fixed_actual_write_reflection_static:
   in_revert_forward (EL (EL q done) h).po_fn
     (EL (EL q done) h).po_state
 Proof
+  assume_tac concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qpat_x_assum `x < lo \/ _` (assume_tac o REWRITE_RULE [DISJ_EQ_IMP]) >>
   Cases_on `in_revert_forward (EL (EL q done) h).po_fn

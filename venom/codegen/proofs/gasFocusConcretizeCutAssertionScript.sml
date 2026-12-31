@@ -1,5 +1,6 @@
 Theory gasFocusConcretizeCutAssertion
-Ancestors concretizePtrAssertionProducer[qualified]
+Ancestors
+  concretizeAnalysisMetadataSchedule[qualified] concretizePtrAssertionProducer[qualified]
   gasFocusConcretizeEndpointCut gasFocusConcretizeTaggedSupport
   concretizePtrParamSupport concretizePtrRequestHistory concretizePtrReturnTransport
   concretizePtrValueTransport concretizePtrOpaqueRetpc concretizePtrOrdinaryNext
@@ -42,7 +43,8 @@ Theorem ptr_focus_assertion_step:
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   o1_ctx_shape C /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
   ptr_discipline_upto F lo n C vs /\ gas_cut n vs at.po_state /\
   frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
@@ -123,7 +125,7 @@ Resume ptr_focus_assertion_step[attach]:
   `ALL_DISTINCT (fn_labels at.po_fn)` by
     (fs[ptr_paired_code_def] >> metis_tac[fn_labels_def, concretize_positions_labels]) >>
   drule ptr_paired_stage_local_allocas >>
-  disch_then (qspecl_then [`o1_walk_view rpolicy 2`, `rpolicy`] mp_tac) >>
+  disch_then (qspecl_then [`view`, `rpolicy`] mp_tac) >>
   simp[] >> strip_tac >>
   asm_x "assertion" assume_tac >> fs[MEM] >>
   `ptr_paired_sample positions z zt

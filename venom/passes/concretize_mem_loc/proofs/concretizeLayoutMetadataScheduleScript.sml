@@ -72,8 +72,12 @@ Theorem concretize_stage_canonical_bounded[local]:
     lookup_function name C'.ctx_functions = SOME out ==>
     EVERY (\(a,p,s). canonical_metadata C C' a p s) out.fn_mems_used
 Proof
-  strip_tac >> completeInduct_on `n` >> rpt strip_tac >>
-  drule_all concretize_stage_lookup >> strip_tac >> gvs[] >>
+  strip_tac >>
+  `concretize_view_mems_kept (o1_walk_view rpolicy 2) C'` by
+    simp[concretize_o1_walk_view_mems_kept] >>
+  completeInduct_on `n` >> rpt strip_tac >>
+  drule_all_then (strip_assume_tac o REWRITE_RULE[o1_walk_view_def])
+    concretize_stage_lookup >> gvs[] >>
   irule concretize_context_canonical_metadata >>
   `MEM fn C.ctx_functions` by metis_tac[lookup_function_MEM] >>
   `fn.fn_name = name` by metis_tac[lookup_function_selected_name] >>
@@ -120,7 +124,10 @@ Theorem concretize_observed_canonical_metadata:
   lookup_function name observed.cu_context.ctx_functions = SOME g ==>
   EVERY (\(a,p,s). canonical_metadata C C' a p s) g.fn_mems_used
 Proof
-  strip_tac >> drule_all source_invoke_lookup >> strip_tac >>
+  strip_tac >>
+  `concretize_view_mems_kept (o1_walk_view rpolicy 2) C'` by
+    simp[concretize_o1_walk_view_mems_kept] >>
+  drule_all source_invoke_lookup >> strip_tac >>
   drule_all concretize_stage_lookup >> strip_tac >>
   `EVERY (\(a,p,s). canonical_metadata C C' a p s) out.fn_mems_used` by
     metis_tac[concretize_stage_canonical_metadata] >>

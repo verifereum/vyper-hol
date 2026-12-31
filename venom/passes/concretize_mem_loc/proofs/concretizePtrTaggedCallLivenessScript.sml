@@ -1,5 +1,6 @@
 Theory concretizePtrTaggedCallLiveness
-Ancestors concretizePtrTaggedCallOrigins concretizePtrTaggedOrigins
+Ancestors
+  concretizeAnalysisMetadataSchedule[qualified] concretizePtrTaggedCallOrigins concretizePtrTaggedOrigins
   concretizePtrSourceOwnership concretizePtrActivationBirths
   concretizePtrActivationChronology concretizePtrChronologicalHistory
   concretizePtrRuntimeGeneration concretizePtrOwnerConflict
@@ -85,7 +86,8 @@ QED
 
 Theorem ptr_output_tagged_ancestor_destination_separation_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
@@ -96,7 +98,7 @@ Theorem ptr_output_tagged_ancestor_destination_separation_static:
   FLOOKUP ds.vs_allocas bid = SOME (db,sb) /\
   fn = (EL n stk).cf_fn /\
   addr = ((EL n stk).cf_state.vs_current_bb,(EL n stk).cf_state.vs_inst_idx) /\
-  o1_walk_view rpolicy 2 C' fn observed /\
+  view C' fn observed /\
   ctx_fn_names observed.cu_context = ctx_fn_names C /\
   fn.fn_eom = NONE /\ fn_ptr_ok P fn /\ pre_fmp_syntax_ok fn /\
   wf_function fn /\ ptr_history_cfg_ok fn (cfg_analyze fn) /\
@@ -127,7 +129,7 @@ Proof
   TRY (qexists_tac `P` >> first_assum ACCEPT_TAC >> NO_TAC) >>
   qexistsl_tac [`C`, `C'`, `Allocation aid`, `addr`, `db`, `desc`, `ds`,
     `endpoint`, `fn'`, `h`, `items`, `k`, `xs`, `n`, `names`, `out`,
-    `reserved`, `rpolicy`, `s`, `stk`, `t`, `vs`] >>
+    `reserved`, `rpolicy`, `s`, `stk`, `t`, `view`, `vs`] >>
   simp[] >> metis_tac[]
 QED
 
@@ -163,7 +165,10 @@ Theorem ptr_output_tagged_ancestor_destination_separation:
   ?pb. MEM (Allocation bid,pb,sb) (imported_mems_used observed.cu_context fn) /\
     reserved_intervals_disjoint (pa,sa) (pb,sb)
 Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL ptr_output_tagged_ancestor_destination_separation_static) >>
+  rpt gen_tac >>
+  mp_tac (Q.INST [`view` |-> `o1_walk_view rpolicy 2`]
+    (SPEC_ALL ptr_output_tagged_ancestor_destination_separation_static)) >>
+  pure_rewrite_tac[concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept] >>
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
   tautLib.TAUT_TAC
 QED

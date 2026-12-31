@@ -1,5 +1,6 @@
 Theory gasFocusConcretizeCutCoverage
 Ancestors
+  concretizeAnalysisMetadataSchedule[qualified]
   concretizePtrStagePairedBridge concretizePtrStagePlacements
   concretizePtrImportOrigins concretizePtrPairedFields
   concretizeStageShape concretizeStepStructure
@@ -66,7 +67,8 @@ Ancestors
    execution, including one outside the cut, is needed to construct it. *)
 Theorem concretize_cut_paired_row[local]:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
   ptr_stage_placements C' positions /\ i < LENGTH C.ctx_functions /\
   R (EL i C.ctx_functions) (EL i C'.ctx_functions) ==>
@@ -115,7 +117,8 @@ QED
 
 Theorem concretize_cut_stage_pairing[local]:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   o1_ctx_shape C /\ o1_ptr_safe_upto D lo n C vs /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions ==>
   ?R lp positions.
@@ -192,7 +195,8 @@ Theorem ptr_paired_fixed_read_recovery_upto:
   ptr_paired_prefix R lp positions lo vs C C'
     h endpoint ht at done tokens registry births PT TG saved entries H calls ws /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   o1_ctx_shape C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
   code_layout_valid vs /\ EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   alloca_frontier_upto n C vs /\ fixed_region_reserved lo C /\
@@ -314,7 +318,8 @@ Theorem ptr_paired_owned_read_recovery_upto:
   ptr_paired_prefix R lp positions lo vs C C'
     h endpoint ht at done tokens registry births PT TG saved entries H calls ws /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   o1_ctx_shape C /\ EVERY all_reachable C.ctx_functions /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\ EVERY ssa_form C.ctx_functions /\
   o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
@@ -439,7 +444,8 @@ Theorem focus_cut_paired_read_bytes_ptr_safe:
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   o1_ctx_shape C /\ EVERY all_reachable C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ EVERY fn_defs_reach_uses C.ctx_functions /\
   o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
@@ -499,7 +505,8 @@ Proof
   >- (`w2n x+j < lo \/ dyn_floor C vs <= w2n x+j` by
         (qpat_x_assum `(_ + len <= lo \/ _) /\ _` strip_assume_tac >> decide_tac) >>
       drule ptr_paired_fixed_read_recovery_upto >> disch_then irule >> simp[] >>
-      rpt conj_tac >> goal_assum (drule_at Any) >> simp[]) >>
+      rpt conj_tac >> goal_assum (drule_at Any) >> simp[] >>
+      qexists_tac `rpolicy` >> simp[]) >>
   suspend "owned"
 QED
 
@@ -547,7 +554,8 @@ Theorem focus_cut_paired_access_ranges:
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   o1_ctx_shape C /\ o1_initial_state_ok vs /\
   vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
   ptr_discipline_upto F lo n C vs /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
@@ -732,7 +740,8 @@ QED
 
 Theorem focus_concretize_cut_coverage_ptr_safe:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   o1_ctx_shape C /\ o1_initial_state_ok vs /\
   vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
   o1_ptr_safe_upto D lo n C vs /\ alloca_frontier_upto n C vs /\
@@ -1214,7 +1223,8 @@ QED
 
 Theorem ptr_cut_paired_static_mem_cut_headroom[local]:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   o1_ctx_shape C /\ o1_initial_state_ok vs /\
   vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
   o1_ptr_safe_upto D lo n C vs /\
@@ -1346,7 +1356,8 @@ QED
 
 Theorem focus_concretize_cut_fields_cut_headroom:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   o1_ctx_shape C /\ o1_initial_state_ok vs /\
   vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
   o1_ptr_safe_upto D lo n C vs /\
@@ -1519,7 +1530,8 @@ Finalise focus_concretize_cut_fields_cut_headroom
 
 Theorem focus_concretize_cut_fields:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   o1_ctx_shape C /\ o1_initial_state_ok vs /\
   vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
   o1_safe_upto D lo n C vs /\ alloca_frontier_upto n C vs /\

@@ -1,5 +1,6 @@
 Theory concretizePtrExecutedCoverage
-Ancestors venomWfProps
+Ancestors
+  concretizeAnalysisMetadataSchedule[qualified] venomWfProps
   concretizePtrImportCoverage concretizePtrImportOrigins concretizePtrAllocationSize
   o1ScheduleDecompHelpers
   staticLayoutAllocatorProofs staticLayoutCompletionProofs
@@ -185,7 +186,8 @@ QED
 
 Theorem ptr_frame_current_mems_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   frame_reachable F vs C stk PG G tn fn inst s /\
@@ -210,14 +212,18 @@ Theorem ptr_frame_current_mems:
   ?g p. lookup_function fn.fn_name C'.ctx_functions = SOME g /\
     MEM (Allocation aid,p,sz) g.fn_mems_used
 Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL ptr_frame_current_mems_static) >>
+  rpt gen_tac >>
+  mp_tac (Q.INST [`view` |-> `o1_walk_view rpolicy 2`]
+    (SPEC_ALL ptr_frame_current_mems_static)) >>
+  pure_rewrite_tac[concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept] >>
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
   tautLib.TAUT_TAC
 QED
 
 Theorem ptr_frame_saved_mems_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   frame_reachable F vs C stk PG G tn fn inst s /\
@@ -244,7 +250,10 @@ Theorem ptr_frame_saved_mems:
   ?g p. lookup_function f.cf_fn.fn_name C'.ctx_functions = SOME g /\
     MEM (Allocation aid,p,sz) g.fn_mems_used
 Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL ptr_frame_saved_mems_static) >>
+  rpt gen_tac >>
+  mp_tac (Q.INST [`view` |-> `o1_walk_view rpolicy 2`]
+    (SPEC_ALL ptr_frame_saved_mems_static)) >>
+  pure_rewrite_tac[concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept] >>
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
   tautLib.TAUT_TAC
 QED
@@ -262,6 +271,7 @@ Theorem ptr_frame_owning_callee_demand:
   ml_callee_gen (Allocation aid)
     (\name. incr_ssort alloc_to (MAP FST (callee_mems_used observed.cu_context name))) call
 Proof
+  assume_tac concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept >>
   strip_tac >> drule_all ptr_frame_current_mems >> strip_tac >>
   drule_all ptr_o1_walk_invoke_demand >> simp[]
 QED

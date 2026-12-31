@@ -11,6 +11,7 @@ Ancestors
   passSharedFrame passSharedDefs concretizeLayoutCanonicalCallEntry concretizeLayoutSelectedBaseInterface concretizeLayoutCanonicalBlock
   concretizeLayoutCanonicalDeferred concretizeLayoutCanonicalRunNext
   concretizeLayoutCanonicalBaseCorridor
+  concretizeAnalysisMetadataSchedule[qualified]
   decodeAbortBlock[qualified] simplifyCfgDataflow[qualified]
 
 Triviality layout_copy_phi_var_same_insts:
@@ -272,6 +273,8 @@ Proof
      rename1 `run_function _ _ f0` >>
      Cases_on `fn_entry_label f0` >>
      simp[run_function_def, passSimulationDefsTheory.terminates_def]) >>
+  `concretize_view_mems_kept (o1_walk_view rpolicy 2) C'` by
+    simp[concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept] >>
   drule_all concretizeAnalysisMetadataOwnershipTheory.concretize_stage_lookup >>
   disch_then (qx_choose_then `out` strip_assume_tac) >>
   `fn.fn_name = name` by metis_tac[fmpAnalysisPropsTheory.lookup_function_name] >>
@@ -928,7 +931,9 @@ Proof
          fixed_region_reserved lo B /\ ptr_discipline_upto F lo n B vs /\
          taint_within_upto F D n B vs /\ alloca_frontier_upto n B vs /\
          finite_run_prefix B f s es` by
-    (drule_all concretizeAnalysisMetadataOwnershipTheory.concretize_stage_lookup >>
+    (`concretize_view_mems_kept (o1_walk_view rpolicy 2) C'` by
+       simp[concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept] >>
+     drule_all concretizeAnalysisMetadataOwnershipTheory.concretize_stage_lookup >>
      disch_then (qx_choose_then `out` strip_assume_tac) >>
      `fn.fn_name = name` by metis_tac[fmpAnalysisPropsTheory.lookup_function_name] >>
      qabbrev_tac `lift = \g:ir_function. if g.fn_name = name then
@@ -2041,6 +2046,8 @@ Proof
      Cases_on `fn_entry_label f0` >>
      simp[run_function_def, passSimulationDefsTheory.terminates_def]) >>
   (* Replay the stage after rebasing only the source entry's block-end metadata. *)
+  `concretize_view_mems_kept (o1_walk_view rpolicy 2) C'` by
+    simp[concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept] >>
   drule_all concretizeAnalysisMetadataOwnershipTheory.concretize_stage_lookup >>
   disch_then (qx_choose_then `out` strip_assume_tac) >>
   `fn.fn_name = name` by metis_tac[fmpAnalysisPropsTheory.lookup_function_name] >>

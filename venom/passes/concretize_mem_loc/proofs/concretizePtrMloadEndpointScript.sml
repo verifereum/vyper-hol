@@ -1,5 +1,6 @@
 Theory concretizePtrMloadEndpoint
-Ancestors concretizePtrMstoreProducer concretizePtrMloadIntegrationAudit
+Ancestors
+  concretizeAnalysisMetadataSchedule[qualified] concretizePtrMstoreProducer concretizePtrMloadIntegrationAudit
   concretizePtrOpaqueRetpc stackPlanGen stackPlanTypes
   concretizePtrPairedPrefix concretizePtrStructuralTranscript
   concretizePtrStructuralTrace concretizePtrSourceOwnership
@@ -203,6 +204,7 @@ Theorem ptr_paired_current_range_classification_memory_static:
     b <= w2n x /\ w2n x + n <= b+sz /\
     pa+sz < dimword(:256) /\ w2n y = pa + (w2n x-b))
 Proof
+  assume_tac concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept >>
   strip_tac >> (
   drule ptr_paired_memory_transcript >> strip_tac >>
   drule ptr_structural_transcript_erasure >> strip_tac >>

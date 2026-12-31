@@ -1,5 +1,6 @@
 Theory concretizeLayoutLocalCompare
-Ancestors concretizeLayoutCutSafe concretizeLayoutPointerRanges frameRelocationCompareAccess
+Ancestors
+  concretizeAnalysisMetadataSchedule[qualified] concretizeLayoutCutSafe concretizeLayoutPointerRanges frameRelocationCompareAccess
   frameRelocationCompareSteps frameActivationSeparation frameResolvedTrace
   frameActivationLifetime frameActivationCache frameJointTransition finite_map list
   frameActivationLookup frameRawEndpoints concretizeLayoutPositions
@@ -92,6 +93,7 @@ Triviality layout_decode_relocation_bound:
   activation_lookup (0:num) (concretize_positions C') (birth::ids) (fn::MAP (\f. f.cf_fn) stk)
     (token,aid) + sz < 2 ** 254
 Proof
+  assume_tac concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept >>
   strip_tac >>
   drule_all (Q.ISPECL [`concretize_positions C'`, `0:num`]
     (Q.GENL [`positions`, `default`] resolved_activation_lookup)) >>

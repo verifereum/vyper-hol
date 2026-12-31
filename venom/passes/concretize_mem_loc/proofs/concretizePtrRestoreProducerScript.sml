@@ -1,5 +1,6 @@
 Theory concretizePtrRestoreProducer
 Ancestors
+  concretizeAnalysisMetadataSchedule[qualified]
   decodeStopReach decodeAbortDefs
   concretizePtrRestoreOwnership concretizePtrDallocaProducer concretizePtrOrdinaryNext
   concretizePtrPairedPrefix concretizePtrPairedFields concretizePtrStructuralTranscript
@@ -15,7 +16,8 @@ Theorem ptr_paired_prefix_restore:
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   o1_ctx_shape C /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
   pre_fmp_syntax_ok a.po_fn /\ a.po_inst.inst_opcode = SETFMP /\
   taint_ok a.po_fn a.po_taint a.po_inst a.po_state /\
@@ -95,7 +97,7 @@ Resume ptr_paired_prefix_restore[advance]:
   `ALL_DISTINCT (fn_labels at.po_fn)` by
     (fs[ptr_paired_code_def] >> metis_tac[fn_labels_def, concretize_positions_labels]) >>
   drule ptr_paired_stage_local_allocas >>
-  disch_then (qspecl_then [`o1_walk_view rpolicy 2`, `rpolicy`] mp_tac) >>
+  disch_then (qspecl_then [`view`, `rpolicy`] mp_tac) >>
   simp[] >> strip_tac >>
   `ptr_paired_sample positions z zt (tokens,registry,births,PT,TG,saved,entries)` by
     (simp[ptr_paired_sample_def, Abbr `z`, Abbr `post`, ptr_ledger_next_def,
@@ -132,6 +134,7 @@ Theorem ptr_paired_prefix_restore_whole:
     tokens registry births PT TG saved entries
     (H ++ [(tokens,registry,births,PT,TG,saved,entries)]) calls ws
 Proof
+  assume_tac concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept >>
   strip_tac >>
   `frame_reachable F vs C a.po_stack a.po_params a.po_prov a.po_taint
     a.po_fn a.po_inst a.po_state` by

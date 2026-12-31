@@ -19,6 +19,7 @@ Ancestors
   passSimulationDefs venomPassSchedule venomExecSemantics venomWf venomInst
   venomState gasEvents o1PassLift list o2PtrRunDriver decodeStopReach
   gasCount[qualified] concretizeLayoutCutSafe[qualified]
+  concretizeAnalysisMetadataSchedule[qualified]
 
 (* ===== The cut predicate ===== *)
 
@@ -282,19 +283,9 @@ val root_ok = ``
 
 (* ===== The three landed lemmas, generalised in place ===== *)
 
-(* All that is read of the view: the callees seen have the memory uses of
-   the output's callees. *)
-val view_mems_kept = ``
-  !fn observed name g'.
-    view (C':venom_context) (fn:ir_function) (observed:compilation_unit) /\
-    MEM name (fn_invoke_targets fn) /\
-    lookup_function name C'.ctx_functions = SOME g' ==>
-    ?g. lookup_function name observed.cu_context.ctx_functions = SOME g /\
-        g.fn_name = g'.fn_name /\ g.fn_mems_used = g'.fn_mems_used``;
-
 val prems = ``
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc) view C C' /\
-  ^view_mems_kept /\
+  concretize_view_mems_kept view C' /\
   o1_ctx_shape_at shape C /\ ^root_ok /\
   ^(ptr_safe_cut clause) /\ ^mem_safe_cut /\
   alloca_frontier_upto n C vs /\

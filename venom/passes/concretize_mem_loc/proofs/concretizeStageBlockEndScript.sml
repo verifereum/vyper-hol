@@ -5,6 +5,7 @@ Ancestors
   concretizeStageLookup concretizePtrExecutedCoverage concretizePtrAllocationSize
   concretizePtrStagePlacements concretizePtrOwnerPath concretizePtrHistoryCfg
   concretizePtrStageBounds concretizePtrImportOrigins
+  concretizeAnalysisMetadataSchedule[qualified]
   concretizePtrTaggedCallLiveness concretizePtrActivationChronology concretizePtrActivationBirths
   concretizePtrSourceOwnership concretizePtrChronologicalHistory
   staticLayoutAllocatorProofs staticLayoutFoldProofs o1ScheduleDecompHelpers
@@ -14,14 +15,15 @@ Ancestors
 
 Triviality concretize_entry_stage_layout:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   C.ctx_entry = SOME entry /\
   lookup_function entry C.ctx_functions = SOME fn /\
   lookup_function entry C'.ctx_functions = SOME output ==>
   ?observed items layout.
     static_alloca_items fn = SOME items /\
-    o1_walk_view rpolicy 2 C' fn observed /\
+    view C' fn observed /\
     ctx_fn_names observed.cu_context = ctx_fn_names C /\
     concretize_function_fuel_in_context (concretize_memloc_fuel fn)
       observed.cu_context C.ctx_global_reserved fn = SOME output /\
@@ -117,7 +119,8 @@ QED
 
 Theorem concretize_stage_owner_block_end:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
@@ -240,18 +243,21 @@ Theorem concretize_stage_tagged_block_end:
   ?bound. FLOOKUP output.fn_bb_eom (ptr_owner_view 0 a).cf_state.vs_current_bb = SOME bound /\
           ?p. FLOOKUP positions (Allocation aid) = SOME (p,sz) /\ p + sz <= bound
 Proof
+  assume_tac concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept >>
   strip_tac >>
   drule_all ptr_stage_placements_live_owner_static >> strip_tac >>
   `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
     (fs[ptr_discipline_def, EVERY_MEM] >> metis_tac[]) >>
-  mp_tac concretize_stage_owner_block_end >>
+  mp_tac (Q.INST [`view` |-> `o1_walk_view rpolicy 2`]
+    concretize_stage_owner_block_end) >>
   impl_tac >- (rpt conj_tac >> asm_rewrite_tac[]) >>
   metis_tac[]
 QED
 
 Theorem concretize_stage_entry_reserved_block_end:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   o1_ctx_shape C /\ fixed_region_reserved lo C /\
   global_reserved_end C.ctx_global_reserved 0 = SOME global_end /\
@@ -301,6 +307,8 @@ Proof
   `C.ctx_entry = SOME entry /\ C.ctx_global_reserved = C'.ctx_global_reserved` by
     fs[ctx_pass_stage_def] >>
   drule_all ptr_stage_lookup_origin >> strip_tac >>
+  `concretize_view_mems_kept (o1_walk_view rpolicy 2) C'` by
+    simp[concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept] >>
   drule_all concretize_entry_stage_layout >> strip_tac >>
   rename1 `output =
     (apply_context_concretize_layout layout_obs.cu_context layout fn) with fn_bb_eom := _` >>

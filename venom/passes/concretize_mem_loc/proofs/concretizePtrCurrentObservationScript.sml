@@ -1,5 +1,6 @@
 Theory concretizePtrCurrentObservation
 Ancestors
+  concretizeAnalysisMetadataSchedule[qualified]
   concretizePtrDecodeCut
   concretizePtrCurrentRangeTransport concretizePtrObservationInterface concretizePtrStageBounds
   concretizePtrForwardingTransport concretizePtrPairedPrefix
@@ -163,6 +164,8 @@ QED
 
 Resume ptr_paired_current_static_bound_static[scalar_bound]:
   markerLib.RESUME_TAC >> rpt disch_tac >>
+  assume_tac (Q.INST [`C'` |-> `Ct`]
+    concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept) >>
   Cases_on `len = 0` >- simp[] >>
   `off_s + len <= lo` by
     (Q.SUBGOAL_THEN

@@ -1,5 +1,6 @@
 Theory concretizePtrDallocaMemoryProbe
 Ancestors
+  concretizeAnalysisMetadataSchedule[qualified]
   concretizePtrDallocaGhostInterface concretizePtrChronologicalHistory
   concretizePtrPrefixLedger concretizePtrDallocaWriterGeometry
   concretizePtrDallocaEarlierRead concretizePtrDallocaWriterTaint
@@ -288,6 +289,7 @@ Theorem ptr_dalloca_suffix_fresh_exclusion_memory_static:
   step_inst fuel C' (EL r ht).po_inst (EL r ht).po_state = OK post ==>
   pa+k NOTIN new_site_bytes (EL r ht).po_state post
 Proof
+  assume_tac concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept >>
   strip_tac >>
   `k < sz /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
    EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions` by

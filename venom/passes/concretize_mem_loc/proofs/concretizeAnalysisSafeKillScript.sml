@@ -1,5 +1,6 @@
 Theory concretizeAnalysisSafeKill
-Ancestors venomWfProps
+Ancestors
+  concretizeAnalysisMetadataSchedule[qualified] venomWfProps
   concretizeAnalysisRuntimeSizes concretizeAnalysisReverseInstance
   concretizeAnalysisSuccessfulWrites concretizePtrReadCoverage
   concretizeAnalysisExclusiveWriters concretizeAnalysisKillApplicability
@@ -10,14 +11,16 @@ Ancestors venomWfProps
 
 Theorem concretize_production_kill_covers_static[local]:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
+  o1_ctx_shape C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   callee_first names C.ctx_functions /\ ctx_inst_ids_distinct C /\
   (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   joint_origin_history vs0 C stk PG G tn fn inst s oms om hs h /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\ EVERY ssa_form C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\ all_reachable fn /\
-  o1_walk_view rpolicy 2 C' fn observed /\
+  view C' fn observed /\
   pre_fmp_syntax_ok fn /\
   bp = ml_static_ptrs (dfg_build_function fn)
     (bp_analyze_fuel (concretize_memloc_fuel fn) (cfg_analyze fn) fn) /\
@@ -71,14 +74,16 @@ QED
 
 Theorem concretize_protected_cached_byte_no_kill_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
+  o1_ctx_shape C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   callee_first names C.ctx_functions /\ ctx_inst_ids_distinct C /\
   (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   joint_origin_history vs0 C stk PG G tn fn inst s oms om hs h /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\ EVERY ssa_form C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\ all_reachable fn /\
-  o1_walk_view rpolicy 2 C' fn observed /\
+  view C' fn observed /\
   pre_fmp_syntax_ok fn /\
   bp = ml_static_ptrs (dfg_build_function fn)
     (bp_analyze_fuel (concretize_memloc_fuel fn) (cfg_analyze fn) fn) /\

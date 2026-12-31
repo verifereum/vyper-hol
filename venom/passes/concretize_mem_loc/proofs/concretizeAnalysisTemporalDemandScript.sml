@@ -1,5 +1,6 @@
 Theory concretizeAnalysisTemporalDemand
 Ancestors
+  concretizeAnalysisMetadataSchedule[qualified]
   ptrSafeRun[qualified]
   concretizeLayoutCutSafe o1SafeUpto
   cfgCorrectnessProof
@@ -319,6 +320,7 @@ Theorem concretize_joint_cached_no_kill[local]:
   byte NOTIN joint_writes (JointConfig stk PG G tn fn inst s oms om hs h) ev ==>
   ~ptr_ml_can_kill (Allocation aid) bp sizes inst
 Proof
+  assume_tac concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept >>
   strip_tac >> strip_tac >> drule kill_has_variable_write >> strip_tac >>
   drule_all surviving_write_step >> strip_tac >>
   fs[joint_config_reachable_def] >>

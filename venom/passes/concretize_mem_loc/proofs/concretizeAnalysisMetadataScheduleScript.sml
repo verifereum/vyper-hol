@@ -91,3 +91,20 @@ Theorem concretize_walk_view_mems_used:
 Proof
   metis_tac[walk_view_mems_used, concretize_suffix_mems_used]
 QED
+
+Definition concretize_view_mems_kept_def:
+  concretize_view_mems_kept view C' <=>
+    !fn observed name g'.
+      view (C':venom_context) (fn:ir_function) (observed:compilation_unit) /\
+      MEM name (fn_invoke_targets fn) /\
+      lookup_function name C'.ctx_functions = SOME g' ==>
+      ?g. lookup_function name observed.cu_context.ctx_functions = SOME g /\
+          g.fn_name = g'.fn_name /\ g.fn_mems_used = g'.fn_mems_used
+End
+
+Theorem concretize_o1_walk_view_mems_kept:
+  concretize_view_mems_kept (o1_walk_view rpolicy 2) C'
+Proof
+  simp[concretize_view_mems_kept_def, o1_walk_view_def] >>
+  rpt strip_tac >> drule_all concretize_walk_view_mems_used >> simp[]
+QED

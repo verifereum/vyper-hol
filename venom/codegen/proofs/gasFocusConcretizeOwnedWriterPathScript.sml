@@ -1,5 +1,6 @@
 Theory gasFocusConcretizeOwnedWriterPath
 Ancestors
+  concretizeAnalysisMetadataSchedule[qualified]
   concretizePtrStagePlacements concretizePtrDemandWriteExclusion concretizePtrOwnerDemand[qualified]
   concretizePtrImportOrigins concretizePtrPairedFields
   o1PassContract venomWf venomInst concretizeMemLocDefs
@@ -43,7 +44,9 @@ Ancestors
    its protected byte. Only this edge's access fact is needed. *)
 Theorem ptr_cut_active_owner_no_kill[local]:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
+  o1_ctx_shape C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   callee_first names C.ctx_functions /\ ctx_inst_ids_distinct C /\
   o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
@@ -51,7 +54,7 @@ Theorem ptr_cut_active_owner_no_kill[local]:
   EVERY ssa_form C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   ptr_chrono_history vs C h endpoint /\ SUC k < LENGTH h /\ a = EL k h /\
-  o1_walk_view rpolicy 2 C' a.po_fn observed /\ access_ok lo a.po_prov a.po_fn a.po_inst a.po_state /\
+  view C' a.po_fn observed /\ access_ok lo a.po_prov a.po_fn a.po_inst a.po_state /\
   ~in_revert_forward a.po_fn a.po_state /\ FLOOKUP a.po_state.vs_allocas aid = SOME (b,sz) /\
   b <= x /\ x < b + sz /\ x NOTIN range_bytes (step_writes a.po_inst a.po_state (EL (SUC k) h).po_state) ==>
   ~ptr_ml_can_kill (Allocation aid)
@@ -100,7 +103,9 @@ QED
 
 Theorem ptr_cut_owner_interval_no_kill[local]:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
+  o1_ctx_shape C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   callee_first names C.ctx_functions /\ ctx_inst_ids_distinct C /\
   o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
@@ -110,7 +115,7 @@ Theorem ptr_cut_owner_interval_no_kill[local]:
   ptr_discipline_upto F lo n C vs /\ gas_cut n vs endpoint.po_state /\
   ptr_chrono_history vs C h endpoint /\ i <= j /\ j < LENGTH h /\
   (ptr_owner_view d (EL i h)).cf_fn = fn /\
-  o1_walk_view rpolicy 2 C' fn observed /\ b <= x /\ x < b + sz /\
+  view C' fn observed /\ b <= x /\ x < b + sz /\
   (!k. i <= k /\ k <= j ==> d <= LENGTH (EL k h).po_stack /\
     FLOOKUP (ptr_owner_view d (EL k h)).cf_state.vs_allocas aid = SOME (b,sz)) /\
   (!k. i <= k /\ k < j ==> ~in_revert_forward (EL k h).po_fn (EL k h).po_state /\
@@ -175,7 +180,8 @@ Theorem focus_cut_owned_writer_path:
   (qi = 0 \/ EL (qi-1) done < i) /\ i <= EL qi (done ++ [LENGTH h-1]) /\
   EL i H = (tsi,ri,bi,PTi,TGi,si,ei) /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   o1_ctx_shape C /\ EVERY all_reachable C.ctx_functions /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\
@@ -448,7 +454,7 @@ Resume focus_cut_owned_writer_path[post_write]:
         qpat_assum `o1_ctx_shape C` mp_tac >>
         simp[o1_ctx_shape_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def] >> (gvs[o1_ctx_shape_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def, venomInstPropsTheory.lookup_function_self]))) >>
      drule_all ctx_pass_stage_lookup >> strip_tac >>
-     rename1 `o1_walk_view rpolicy 2 C' fn observed` >>
+     rename1 `view C' fn observed` >>
      `wf_function fn /\ all_reachable fn` by fs[EVERY_MEM] >>
      `ptr_history_cfg_ok fn (cfg_analyze fn)` by simp[ptr_history_cfg_analyze_ok] >>
      `(ptr_owner_view d (EL t h)).cf_fn = (ptr_owner_view d (EL r h)).cf_fn` by
@@ -531,7 +537,7 @@ Resume focus_cut_owned_writer_path[post_write]:
         metis_tac[o1_ctx_shape_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def]) >>
      drule_all (Q.INST [`fn` |-> `owner`, `name` |-> `owner.fn_name`]
          (SPEC_ALL ctx_pass_stage_lookup)) >> strip_tac >>
-     rename1 `o1_walk_view rpolicy 2 C' owner observedB` >>
+     rename1 `view C' owner observedB` >>
      rename1 `fn_pass_step rpolicy _ observedB supplyB owner outB` >>
      `lookup_function owner.fn_name C'.ctx_functions = SOME outB.fpo_function` by metis_tac[] >>
      drule_all (Q.INST [`A` |-> `EL t h`,`d` |-> `e`,`aid` |-> `bid`,

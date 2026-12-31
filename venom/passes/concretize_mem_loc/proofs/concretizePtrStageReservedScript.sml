@@ -1,5 +1,6 @@
 Theory concretizePtrStageReserved
-Ancestors concretizePtrStageBounds concretizePtrLayoutOutput
+Ancestors
+  concretizeAnalysisMetadataSchedule[qualified] concretizePtrStageBounds concretizePtrLayoutOutput
   concretizePtrImportOrigins staticLayoutCompletionProofs staticLayoutAllocatorProofs
   concretizeMemLocDefs staticLayoutDefs o1PassContract venomPassDispatcher
   o1ScheduleDecomp o1ScheduleDecompHelpers venomWf fcgDefs
@@ -52,7 +53,8 @@ QED
 Theorem ptr_stage_indexed_mems_reserved[local]:
   !n name g a p sz.
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   callee_first names C.ctx_functions /\
   list_index name names = SOME n /\
@@ -67,7 +69,7 @@ Proof
     out.fpo_function = g /\
     observed.cu_context.ctx_global_reserved = C.ctx_global_reserved /\
     ctx_fn_names observed.cu_context = ctx_fn_names C /\
-    o1_walk_view rpolicy 2 C' fn observed` by
+    view C' fn observed` by
     (qpat_x_assum `ctx_pass_stage _ _ _ _ _` mp_tac >>
      simp[ctx_pass_stage_def] >> strip_tac >>
      drule_all LIST_REL_MEM_IMP_R >> strip_tac >> metis_tac[]) >>
@@ -90,7 +92,8 @@ QED
 
 Theorem ptr_stage_mems_reserved:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\ o1_ctx_shape C /\
   callee_first names C.ctx_functions /\
   MEM g C'.ctx_functions /\ MEM (a,p,sz) g.fn_mems_used /\ 0 < sz ==>
@@ -102,7 +105,7 @@ Proof
     out.fpo_function = g /\
     observed.cu_context.ctx_global_reserved = C.ctx_global_reserved /\
     ctx_fn_names observed.cu_context = ctx_fn_names C /\
-    o1_walk_view rpolicy 2 C' fn observed` by
+    view C' fn observed` by
     (qpat_x_assum `ctx_pass_stage _ _ _ _ _` mp_tac >>
      simp[ctx_pass_stage_def] >> strip_tac >>
      drule_all LIST_REL_MEM_IMP_R >> strip_tac >> metis_tac[]) >>
@@ -121,7 +124,8 @@ QED
 
 Theorem ptr_stage_placements_reserved_prefix:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\ o1_ctx_shape C /\
   callee_first names C.ctx_functions /\ fixed_region_reserved lo C /\
   ptr_stage_placements C' positions /\

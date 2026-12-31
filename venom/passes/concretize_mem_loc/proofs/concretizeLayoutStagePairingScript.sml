@@ -2,6 +2,7 @@ Theory concretizeLayoutStagePairing
 Ancestors concretizeLayoutPositions concretizeLayoutNumeric
   concretizeLayoutBlockPairing concretizeStepStructure
   concretizeAnalysisMetadataOwnership concretizeMemLocDefs
+  concretizeAnalysisMetadataSchedule[qualified]
   staticLayoutAllocatorProofs staticLayoutDefs venomExecSemantics
   list finite_map
 
@@ -29,7 +30,12 @@ Theorem layout_stage_row_produce:
              observed.cu_context observed.cu_context.ctx_global_reserved layout fn
        else laid_out)
 Proof
-  strip_tac >> drule_all concretize_stage_lookup >> strip_tac >>
+  strip_tac >>
+  `concretize_view_mems_kept (o1_walk_view rpolicy 2) C'` by
+    simp[concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept] >>
+  drule_all_then
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [o1PassContractTheory.o1_walk_view_def])
+    concretize_stage_lookup >>
   qexistsl [`out`, `observed`] >> simp[] >>
   qpat_x_assum `concretize_function_fuel_in_context _ _ _ _ = _` mp_tac >>
   simp[concretize_function_fuel_in_context_def, fn_has_static_layout_def] >>

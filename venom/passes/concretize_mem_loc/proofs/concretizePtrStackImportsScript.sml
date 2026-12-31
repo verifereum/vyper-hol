@@ -1,5 +1,6 @@
 Theory concretizePtrStackImports
-Ancestors venomWfProps
+Ancestors
+  concretizeAnalysisMetadataSchedule[qualified] venomWfProps
   concretizePtrExecutedCoverage concretizePtrCallAncestry
   concretizePtrImportCoverage concretizePtrImportOrigins
   ptrDiscipline venomExecSemantics venomInst o1PassContract
@@ -68,14 +69,15 @@ QED
 
 Theorem ptr_stage_import_retained:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   lookup_function fn.fn_name C.ctx_functions = SOME fn /\
   lookup_function fn.fn_name C'.ctx_functions = SOME out.fpo_function /\
   fn_pass_step rpolicy (CFP_Simple VP_ConcretizeMemLoc) observed s fn out /\
   ctx_fn_names observed.cu_context = ctx_fn_names C /\
-  o1_walk_view rpolicy 2 C' fn observed /\
+  view C' fn observed /\
   MEM (a,p,sz) (imported_mems_used observed.cu_context fn) ==>
   MEM (a,p,sz) out.fpo_function.fn_mems_used
 Proof
@@ -105,7 +107,8 @@ QED
 
 Theorem ptr_stage_call_mems:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\ o1_ctx_shape C /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   MEM caller C.ctx_functions /\ MEM call (fn_insts caller) /\
@@ -138,7 +141,8 @@ QED
 Theorem ptr_stack_tuple_transport[local]:
   !stk child k n owner own_out.
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\ o1_ctx_shape C /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   ptr_stack_edges child stk /\ MEM child C.ctx_functions /\
@@ -167,7 +171,8 @@ QED
 
 Theorem ptr_frame_descendant_mems_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
@@ -220,7 +225,10 @@ Theorem ptr_frame_descendant_mems:
     lookup_function nm C'.ctx_functions = SOME g /\
     MEM (Allocation aid,p,sz) g.fn_mems_used
 Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL ptr_frame_descendant_mems_static) >>
+  rpt gen_tac >>
+  mp_tac (Q.INST [`view` |-> `o1_walk_view rpolicy 2`]
+    (SPEC_ALL ptr_frame_descendant_mems_static)) >>
+  pure_rewrite_tac[concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept] >>
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
   tautLib.TAUT_TAC
 QED
@@ -235,7 +243,8 @@ QED
 
 Theorem ptr_frame_descendant_demand_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
@@ -243,7 +252,7 @@ Theorem ptr_frame_descendant_demand_static:
   n < LENGTH stk /\ k <= n /\
   EL k ((fn,s) :: MAP (\f. (f.cf_fn,f.cf_state)) stk) = (owner,os) /\
   FLOOKUP os.vs_allocas aid = SOME (b,sz) /\
-  o1_walk_view rpolicy 2 C' (EL n stk).cf_fn observed ==>
+  view C' (EL n stk).cf_fn observed ==>
   ml_callee_gen (Allocation aid)
     (\name. incr_ssort alloc_to (MAP FST (callee_mems_used observed.cu_context name)))
     (EL n stk).cf_inst
@@ -269,14 +278,18 @@ Theorem ptr_frame_descendant_demand:
     (\name. incr_ssort alloc_to (MAP FST (callee_mems_used observed.cu_context name)))
     (EL n stk).cf_inst
 Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL ptr_frame_descendant_demand_static) >>
+  rpt gen_tac >>
+  mp_tac (Q.INST [`view` |-> `o1_walk_view rpolicy 2`]
+    (SPEC_ALL ptr_frame_descendant_demand_static)) >>
+  pure_rewrite_tac[concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept] >>
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
   tautLib.TAUT_TAC
 QED
 
 Theorem ptr_frame_descendant_import_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
@@ -284,7 +297,7 @@ Theorem ptr_frame_descendant_import_static:
   n < LENGTH stk /\ k <= n /\
   EL k ((fn,s) :: MAP (\f. (f.cf_fn,f.cf_state)) stk) = (owner,os) /\
   FLOOKUP os.vs_allocas aid = SOME (b,sz) /\
-  o1_walk_view rpolicy 2 C' (EL n stk).cf_fn observed /\
+  view C' (EL n stk).cf_fn observed /\
   ctx_fn_names observed.cu_context = ctx_fn_names C ==>
   ?p. MEM (Allocation aid,p,sz)
     (imported_mems_used observed.cu_context (EL n stk).cf_fn)
@@ -310,7 +323,10 @@ Theorem ptr_frame_descendant_import:
   ?p. MEM (Allocation aid,p,sz)
     (imported_mems_used observed.cu_context (EL n stk).cf_fn)
 Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL ptr_frame_descendant_import_static) >>
+  rpt gen_tac >>
+  mp_tac (Q.INST [`view` |-> `o1_walk_view rpolicy 2`]
+    (SPEC_ALL ptr_frame_descendant_import_static)) >>
+  pure_rewrite_tac[concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept] >>
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
   tautLib.TAUT_TAC
 QED

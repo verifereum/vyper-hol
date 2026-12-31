@@ -1,5 +1,6 @@
 Theory gasFocusConcretizeGhostCutHistory
 Ancestors
+  concretizeAnalysisMetadataSchedule[qualified]
   ptrSafeRun[qualified]
   gasFocusConcretizeGhostCutDemand gasFocusConcretizeGhostCutPoints contextActiveInstProps
   gasFocusConcretizeGhostCutEffect gasFocusConcretizeGhostCutNext
@@ -20,7 +21,8 @@ Theorem focus_concretize_cut_ghost_history_ptr_safe:
   ptr_paired_prefix R lp positions lo vs C C'
     h endpoint ht at done tokens registry births PT TG saved entries H calls ws /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   o1_ctx_shape C /\ EVERY all_reachable C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\
   o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
@@ -681,7 +683,8 @@ Theorem focus_concretize_cut_ghost_endpoint_ptr_safe:
   ptr_paired_prefix R lp positions lo vs C C'
     h endpoint ht at done tokens registry births PT TG saved entries H calls ws /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   o1_ctx_shape C /\ EVERY all_reachable C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\
   o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\

@@ -1,5 +1,6 @@
 Theory gasFocusConcretizeHistoricalCut
 Ancestors
+  concretizeAnalysisMetadataSchedule[qualified]
   gasFocusChronologicalCut concretizeLayoutCutSafe
   concretizePtrHistoricalPlacement concretizePtrExecutedCoverage
   concretizePtrSourceOwnership concretizePtrActivationBirths
@@ -65,7 +66,8 @@ QED
 
 Theorem ptr_transcript_historical_placement_upto:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\ o1_ctx_shape C /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
@@ -127,7 +129,8 @@ QED
 
 Theorem ptr_historical_write_classification_upto:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\ o1_ctx_shape C /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\

@@ -77,21 +77,23 @@ QED
 
 Theorem concretize_stage_lookup:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   lookup_function name C.ctx_functions = SOME fn ==>
   ?out observed.
     lookup_function name C'.ctx_functions = SOME out /\
-    walk_view o1_fn_row rpolicy 3 (DROP 3 o1_fn_passes) C' fn observed /\
+    view C' fn observed /\
     concretize_function_fuel_in_context (concretize_memloc_fuel fn)
       observed.cu_context observed.cu_context.ctx_global_reserved fn = SOME out
 Proof
   strip_tac >> drule_all ctx_pass_stage_lookup >> strip_tac >>
-  gvs[fn_pass_step_def, o1_walk_view_def, AllCaseEqs()] >> metis_tac[]
+  gvs[fn_pass_step_def, AllCaseEqs()] >> metis_tac[]
 QED
 
 Theorem concretize_stage_source_owns_bounded[local]:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\ o1_ctx_shape C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   callee_first names C.ctx_functions ==>
   !n name fn out.
@@ -117,14 +119,16 @@ Proof
     (qpat_x_assum `!m. m < n ==> _` (qspec_then `j` mp_tac) >>
      simp[] >> disch_then irule >>
      conj_tac >- simp[] >> metis_tac[]) >>
-  drule_all concretize_walk_view_mems_used >> strip_tac >> gvs[] >>
+  drule_then (drule_all_then strip_assume_tac)
+    (iffLR concretize_view_mems_kept_def) >> gvs[] >>
   gvs[EVERY_MEM, FORALL_PROD] >> rpt strip_tac >>
   irule source_owns_prepend_call >> metis_tac[]
 QED
 
 Theorem concretize_stage_source_owns:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\ o1_ctx_shape C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   callee_first names C.ctx_functions /\
   lookup_function name C.ctx_functions = SOME fn /\
@@ -141,21 +145,24 @@ QED
 
 Theorem concretize_observed_source_owns:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
+  o1_ctx_shape C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   callee_first names C.ctx_functions /\
-  MEM caller C.ctx_functions /\ o1_walk_view rpolicy 2 C' caller observed /\
+  MEM caller C.ctx_functions /\ view C' caller observed /\
   MEM name (fn_invoke_targets caller) /\
   lookup_function name observed.cu_context.ctx_functions = SOME g ==>
   ?callee. lookup_function name C.ctx_functions = SOME callee /\
     source_call C caller callee /\
     EVERY (\(a,p,s). source_owns C callee a s) g.fn_mems_used
 Proof
-  strip_tac >> drule_all source_invoke_lookup >> strip_tac >>
+  strip_tac >>
+  drule_all source_invoke_lookup >> strip_tac >>
   drule_all concretize_stage_lookup >> strip_tac >>
   `EVERY (\(a,p,s). source_owns C callee a s) out.fn_mems_used` by
     metis_tac[concretize_stage_source_owns] >>
-  gvs[o1_walk_view_def] >>
-  drule_all concretize_walk_view_mems_used >> strip_tac >> gvs[] >>
+  drule_then (drule_all_then strip_assume_tac)
+    (iffLR concretizeAnalysisMetadataScheduleTheory.concretize_view_mems_kept_def) >> gvs[] >>
   metis_tac[]
 QED

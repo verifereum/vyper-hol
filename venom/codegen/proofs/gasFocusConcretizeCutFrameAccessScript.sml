@@ -1,5 +1,6 @@
 Theory gasFocusConcretizeCutFrameAccess
 Ancestors
+  concretizeAnalysisMetadataSchedule[qualified]
   ptrForwardRevertTaintProps[qualified,ignore_grammar]
   ptrSafeRun[qualified]
   decodeStopReach[qualified]
@@ -72,7 +73,8 @@ Theorem focus_concretize_paired_frame_access_ptr_safe[local]:
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   o1_ctx_shape C /\ o1_initial_state_ok vs /\
   vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
   o1_ptr_safe_upto D lo n C vs /\ alloca_frontier_upto n C vs /\
@@ -468,7 +470,8 @@ Finalise focus_concretize_paired_frame_access_ptr_safe[local]
 
 Theorem focus_concretize_cut_frame_access_block:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   o1_ctx_shape C /\ o1_ctx_shape C' /\ o1_initial_state_ok vs /\
   vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
   o1_ptr_safe_upto D lo n C vs /\
@@ -620,5 +623,6 @@ Theorem focus_concretize_cut_frame_access:
       vs C' stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
     gas_cut n vs s ==> access_ok eom G fn inst s /\ taint_ok fn tn inst s
 Proof
-  metis_tac[focus_concretize_cut_frame_access_block]
+  metis_tac[focus_concretize_cut_frame_access_block,
+    concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept]
 QED

@@ -1,5 +1,6 @@
 Theory gasFocusConcretizeCutBufferCopy
-Ancestors concretizePtrBufferCopyFamily[qualified]
+Ancestors
+  concretizeAnalysisMetadataSchedule[qualified] concretizePtrBufferCopyFamily[qualified]
   gasFocusConcretizeTaggedSupport concretizePtrParamSupport
   concretizePtrBufferCopyContent concretizePtrOrdinaryNext
   concretizePtrPairedPrefix concretizePtrPairedFields concretizePtrPrefixWriteAttach
@@ -230,7 +231,8 @@ QED
 Theorem ptr_focus_buffer_copy_step:
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc) (o1_walk_view rpolicy 2) C C' /\
+  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc) view C C' /\
+  concretize_view_mems_kept view C' /\
   o1_ctx_shape C /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\ callee_first names C.ctx_functions /\
   frame_reachable F vs C a.po_stack a.po_params a.po_prov a.po_taint
@@ -363,7 +365,7 @@ Resume ptr_focus_buffer_copy_step[attach]:
      simp[ptr_activation_tokens_def, ptr_activation_registry_def,
           Abbr `z`, ptr_ledger_next_def, ptr_observe_def]) >>
   drule ptr_paired_stage_local_allocas >>
-  disch_then (qspecl_then [`o1_walk_view rpolicy 2`,`rpolicy`] mp_tac) >>
+  disch_then (qspecl_then [`view`,`rpolicy`] mp_tac) >>
   simp[] >> strip_tac >>
   `ptr_paired_cursor lp z zt` by
     (drule ptr_ordinary_next_cursor >> disch_then irule >>

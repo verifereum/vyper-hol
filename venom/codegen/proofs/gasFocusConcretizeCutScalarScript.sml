@@ -1,5 +1,6 @@
 Theory gasFocusConcretizeCutScalar
 Ancestors
+  concretizeAnalysisMetadataSchedule[qualified]
   gasFocusConcretizeTaggedSupport concretizePtrScalarCoreProducer
   concretizePtrShiftProducer concretizePtrReturnTransport concretizePtrOpaqueRetpc
   concretizePtrPairedPrefix concretizePtrPairedFields concretizePtrOrdinaryNext
@@ -151,7 +152,8 @@ Theorem ptr_focus_scalar_step:
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   o1_ctx_shape C /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\
   (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
@@ -241,7 +243,7 @@ Resume ptr_focus_scalar_step[attach]:
   `ALL_DISTINCT (fn_labels at.po_fn)` by
     (fs[ptr_paired_code_def] >> metis_tac[fn_labels_def, concretize_positions_labels]) >>
   drule ptr_paired_stage_local_allocas >>
-  disch_then (qspecl_then [`o1_walk_view rpolicy 2`, `rpolicy`] mp_tac) >>
+  disch_then (qspecl_then [`view`, `rpolicy`] mp_tac) >>
   simp[] >> strip_tac >>
   `ptr_paired_sample positions z zt
      (tokens,registry,births,PT,step_prov PT TG a.po_inst z.po_state,saved,entries)` by

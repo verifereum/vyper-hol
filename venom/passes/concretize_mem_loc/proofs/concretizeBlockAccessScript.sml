@@ -1,5 +1,6 @@
 Theory concretizeBlockAccess
 Ancestors
+  concretizeAnalysisMetadataSchedule[qualified]
   concretizeStageBlockEnd concretizePtrStagePlacements concretizePtrPlacementBounds
   concretizePtrDallocaEndpointDemands concretizePtrDallocaDisciplineTransport
   concretizePtrDallocaGhostInterface concretizePtrPrefixLedger concretizePtrOwnerPath
@@ -40,6 +41,7 @@ Theorem concretize_block_access:
     FLOOKUP at.po_prov v = SOME site) ==>
   access_ok bound at.po_prov at.po_fn a.po_inst at.po_state
 Proof
+  assume_tac concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `lo <= bound` by
     (drule_all concretize_stage_entry_reserved_block_end >> strip_tac >> gvs[]) >>

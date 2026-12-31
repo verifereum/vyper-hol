@@ -1,5 +1,6 @@
 Theory concretizePtrStagePlacements
-Ancestors concretizePtrSourceOwnership concretizePtrExecutedCoverage
+Ancestors
+  concretizeAnalysisMetadataSchedule[qualified] concretizePtrSourceOwnership concretizePtrExecutedCoverage
   concretizePtrImportCoverage concretizePtrImportOrigins
   concretizePtrActivationBirths concretizePtrActivationChronology
   concretizePtrChronologicalHistory concretizePtrOwnerPath ptrDiscipline
@@ -27,7 +28,8 @@ QED
 
 Theorem ptr_stage_placements_exists:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\ o1_ctx_shape C /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions ==>
   ?positions. ptr_stage_placements C' positions
@@ -76,6 +78,7 @@ Theorem ptr_stage_placements_live_owner_static:
     MEM (Allocation aid,p,sz) output.fn_mems_used /\
     FLOOKUP positions (Allocation aid) = SOME (p,sz)
 Proof
+  assume_tac concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept >>
   strip_tac >>
   `EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions` by
     (fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM, fn_inst_wf_def, fn_insts_def,

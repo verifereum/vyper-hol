@@ -1,5 +1,6 @@
 Theory concretizeLayoutCommonCall
-Ancestors concretizeLayoutCutSafe o1SafeUpto concretizeLayoutInterference concretizeLayoutNumeric
+Ancestors
+  concretizeAnalysisMetadataSchedule[qualified] concretizeLayoutCutSafe o1SafeUpto concretizeLayoutInterference concretizeLayoutNumeric
   concretizeLayoutMetadataSchedule concretizeLayoutDemand
   concretizeAnalysisImportSizes concretizeAnalysisRuntimeItems
   concretizeAnalysisOwnership o1ScheduleDecompHelpers
@@ -64,6 +65,7 @@ Theorem concretize_common_call_activation_disjoint_headroom_static:
   canonical_metadata C C' (Allocation aidB) pB szB ==>
   pA + szA <= pB \/ pB + szB <= pA
 Proof
+  assume_tac concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept >>
   strip_tac >>
   `n <= LENGTH es /\ 0 < j` by decide_tac >>
   `joint_config_reachable vs0 C (EL j (q0::qs))` by

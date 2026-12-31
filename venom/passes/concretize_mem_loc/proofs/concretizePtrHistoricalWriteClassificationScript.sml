@@ -1,5 +1,6 @@
 Theory concretizePtrHistoricalWriteClassification
-Ancestors concretizePtrHistoricalPlacement concretizePtrPlacementBounds
+Ancestors
+  concretizeAnalysisMetadataSchedule[qualified] concretizePtrHistoricalPlacement concretizePtrPlacementBounds
   concretizePtrWriteClassification concretizePtrSourceOwnership
   concretizePtrStructuralTranscript concretizePtrStructuralTrace
   concretizePtrPrefixLedger ptrDiscipline venomInst memLocDefs finite_map words list
@@ -35,6 +36,7 @@ Theorem ptr_historical_write_classification_static:
     FLOOKUP positions (Allocation bid) = SOME (pb,sb) /\
     db <= w2n d /\ w2n d + len <= db+sb /\ pb+sb < dimword(:256))
 Proof
+  assume_tac concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept >>
   strip_tac >>
   `op_taint (EL j h).po_taint ops.iao_ofst = {}` by
     (drule_all ptr_write_offset_untainted >> simp[]) >>

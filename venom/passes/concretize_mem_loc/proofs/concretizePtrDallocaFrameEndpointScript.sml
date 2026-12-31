@@ -1,5 +1,6 @@
 Theory concretizePtrDallocaFrameEndpoint
 Ancestors
+  concretizeAnalysisMetadataSchedule[qualified]
   ptrSafeRun[qualified]
   concretizePtrDallocaGhostHistory concretizePtrDallocaEndpointDemands
   concretizePtrDallocaDisciplineTransport concretizePtrCurrentRangeTransport
@@ -47,6 +48,7 @@ Theorem ptr_dalloca_paired_frame_block_static:
      FLOOKUP output.fn_bb_eom (ptr_owner_view 0 at).cf_state.vs_current_bb = SOME bound ==>
      access_ok bound at.po_prov at.po_fn at.po_inst at.po_state)
 Proof
+  assume_tac concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `(ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp)` by simp[] >>
   `lo <= eom` by (drule_all ptr_stage_fixed_region_bound >> simp[]) >>
@@ -151,6 +153,7 @@ QED
 
 Resume ptr_dalloca_paired_frame_block_static[ordinary]:
   markerLib.RESUME_TAC >> rpt disch_tac >>
+  assume_tac concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept >>
   `ptr_stage_placements C' positions` by fs[ptr_paired_memory_prefix_def] >>
   `vs.vs_allocas = FEMPTY` by
     fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>

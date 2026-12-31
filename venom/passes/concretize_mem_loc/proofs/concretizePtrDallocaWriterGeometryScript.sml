@@ -1,5 +1,6 @@
 Theory concretizePtrDallocaWriterGeometry
 Ancestors
+  concretizeAnalysisMetadataSchedule[qualified]
   concretizePtrDallocaWriterProbe concretizePtrHistoricalWriteExclusion
   concretizePtrExactWriteTransport concretizePtrWriteOwnership
   concretizePtrDemandWriteExclusion concretizePtrStructuralTranscript
@@ -304,6 +305,7 @@ Theorem ptr_dalloca_writer_forward_memory_static:
     eval_operand sizeop (EL q ht).po_state = SOME z /\
     b+k = w2n x+off /\ pa+k = w2n xt+off /\ off < w2n z
 Proof
+  assume_tac concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `~in_revert_forward (EL (EL q done) h).po_fn
       (EL (EL q done) h).po_state` by

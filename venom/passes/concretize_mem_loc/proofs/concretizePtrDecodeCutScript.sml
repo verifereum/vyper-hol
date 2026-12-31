@@ -1,5 +1,6 @@
 Theory concretizePtrDecodeCut
 Ancestors
+  concretizeAnalysisMetadataSchedule[qualified]
   concretizePtrPairedPrefix concretizePtrStructuralTrace concretizePtrHistoryCoverage
   concretizePtrStructuralTranscript concretizePtrChronologicalHistory
   concretizePtrDallocaHistoricalMemory concretizePtrLedgerAlignment
@@ -128,7 +129,8 @@ QED
 
 Theorem ptr_decode_relocation_witness:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\ o1_ctx_shape C /\
   callee_first names C.ctx_functions /\
   ptr_stage_placements C' positions /\ max_live_eom C' = SOME eom /\
@@ -249,7 +251,8 @@ QED
 
 Theorem ptr_paired_decode_relocation_upto:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   o1_ctx_shape C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
   code_layout_valid vs /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
   ptr_discipline_upto F lo n C vs /\ alloca_frontier_upto n C vs /\
@@ -364,13 +367,15 @@ Theorem ptr_paired_decode_layout_witness:
     at.po_state.vs_code = a.po_state.vs_code /\
     at.po_state.vs_data_section = a.po_state.vs_data_section
 Proof
+  assume_tac concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `EVERY wf_function C.ctx_functions` by
     (fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >> metis_tac[]) >>
   `ptr_discipline_upto F lo (SUC (LENGTH vs.vs_gas_readings)) C vs /\
     alloca_frontier_upto (SUC (LENGTH vs.vs_gas_readings)) C vs` by
     metis_tac[ptr_discipline_upto_whole, mem_inv_raw_alloca_frontier_upto] >>
-  mp_tac (Q.INST [`n` |-> `SUC (LENGTH vs.vs_gas_readings)`]
+  mp_tac (Q.INST [`n` |-> `SUC (LENGTH vs.vs_gas_readings)`,
+    `view` |-> `o1_walk_view rpolicy 2`]
     ptr_paired_decode_relocation_upto) >>
   impl_tac >- simp[] >>
   disch_then (qx_choosel_then [`bb`, `bbt`, `move`] strip_assume_tac) >>
@@ -497,7 +502,8 @@ QED
 
 Theorem ptr_paired_decode_cursor_read_upto:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   o1_ctx_shape C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
   code_layout_valid vs /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
   ptr_discipline_upto F lo n C vs /\ alloca_frontier_upto n C vs /\
@@ -520,7 +526,8 @@ QED
 
 Theorem ptr_paired_decode_cursor_abort_prefix_upto:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   o1_ctx_shape C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
   code_layout_valid vs /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
   ptr_discipline_upto F lo n C vs /\ alloca_frontier_upto n C vs /\
@@ -572,6 +579,7 @@ Theorem ptr_paired_decode_cursor_read:
   MEM a.po_inst.inst_opcode [MLOAD; ILOAD; SHA3] ==>
   decode_read_at at.po_fn at.po_inst at.po_state
 Proof
+  assume_tac concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all ptr_decode_cut_whole >> disch_then (qspec_then `at.po_state` strip_assume_tac) >>
   drule_all ptr_paired_decode_cursor_read_upto >> simp[]
@@ -591,6 +599,7 @@ Theorem ptr_paired_decode_cursor_abort_prefix:
   decode_stop a.po_prov a.po_taint a.po_fn a.po_state ==>
   in_decode_abort_prefix at.po_fn at.po_state
 Proof
+  assume_tac concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all ptr_decode_cut_whole >> disch_then (qspec_then `at.po_state` strip_assume_tac) >>
   drule_all ptr_paired_decode_cursor_abort_prefix_upto >> simp[]

@@ -1,5 +1,6 @@
 Theory gasFocusConcretizeWriterSeed
 Ancestors
+  concretizeAnalysisMetadataSchedule[qualified]
   gasFocusConcretizeHistoricalCut gasFocusConcretizeOwnedSeed
   concretizePtrHistoricalWriteExclusion concretizePtrWriteClassification
   concretizePtrStructuralTranscript concretizePtrStructuralTrace
@@ -13,7 +14,8 @@ Ancestors
    even if the writing instruction executes in a descendant frame. *)
 Theorem ptr_cut_actual_writer_seed:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\ o1_ctx_shape C /\
   EVERY all_reachable C.ctx_functions /\ EVERY ssa_form C.ctx_functions /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\

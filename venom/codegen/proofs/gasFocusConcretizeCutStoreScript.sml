@@ -1,5 +1,6 @@
 Theory gasFocusConcretizeCutStore
 Ancestors
+  concretizeAnalysisMetadataSchedule[qualified]
   concretizePtrPrefixWriteAttach concretizePtrOrdinaryNext
   concretizePtrByteStoreFamily concretizePtrWriteFootprint
   concretizePtrPairedPrefix concretizePtrRequestHistory
@@ -478,7 +479,8 @@ QED
 Theorem ptr_focus_store_step:
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc) (o1_walk_view rpolicy 2) C C' /\
+  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc) view C C' /\
+  concretize_view_mems_kept view C' /\
   EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\ o1_ctx_shape C /\
   callee_first names C.ctx_functions /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
   ptr_ledger_erases (dyn_floor C vs) births TG a.po_prov /\

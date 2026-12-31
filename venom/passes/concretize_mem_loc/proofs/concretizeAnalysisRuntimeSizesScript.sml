@@ -1,17 +1,20 @@
 Theory concretizeAnalysisRuntimeSizes
 Ancestors
+  concretizeAnalysisMetadataSchedule[qualified]
   concretizeAnalysisImportSizes concretizeAnalysisStageSizes
   concretizeAnalysisSizes concretizeAnalysisOwnership frameExecutionHistory frameHistoryCfg
   o1PassContract venomWf venomInst list finite_map pred_set
 
 Theorem concretize_runtime_context_size_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
+  o1_ctx_shape C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   callee_first names C.ctx_functions /\ ctx_inst_ids_distinct C /\
   (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   frame_reachable F vs0 C stk PG G tn fn inst s /\
-  o1_walk_view rpolicy 2 C' fn observed /\
+  view C' fn observed /\
   FLOOKUP s.vs_allocas aid = SOME (b,sz) ==>
   context_alloca_size fn (imported_mems_used observed.cu_context fn)
     (Allocation aid) = sz
@@ -43,7 +46,10 @@ Theorem concretize_runtime_context_size:
   context_alloca_size fn (imported_mems_used observed.cu_context fn)
     (Allocation aid) = sz
 Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL concretize_runtime_context_size_static) >>
+  rpt gen_tac >>
+  mp_tac (Q.INST [`view` |-> `o1_walk_view rpolicy 2`]
+    (SPEC_ALL concretize_runtime_context_size_static)) >>
+  pure_rewrite_tac[concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept] >>
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
   tautLib.TAUT_TAC
 QED

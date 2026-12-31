@@ -1,5 +1,6 @@
 Theory concretizeLayoutWriteCall
-Ancestors concretizeLayoutCutSafe o1SafeUpto concretizeLayoutCommonCall concretizeAnalysisWriteLiveset
+Ancestors
+  concretizeAnalysisMetadataSchedule[qualified] concretizeLayoutCutSafe o1SafeUpto concretizeLayoutCommonCall concretizeAnalysisWriteLiveset
   o1ScheduleDecompHelpers concretizeAnalysisOwnership concretizeAnalysisTemporalDemand
   concretizeAnalysisImportedDemand concretizeAnalysisImportSizes
   concretizeAnalysisRuntimeItems concretizeAnalysisMetadataOwnership
@@ -113,6 +114,7 @@ Resume concretize_common_call_write_activation_disjoint_headroom_static[livesets
 QED
 
 Resume concretize_common_call_write_activation_disjoint_headroom_static[numeric]:
+  assume_tac concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept >>
   qpat_x_assum `joint_trace _ _ _ _ _ _` kall_tac >>
   qpat_x_assum `!k. c < k /\ k <= n ==> _` kall_tac >>
   qpat_x_assum `joint_config_reachable _ _ _` kall_tac >>
