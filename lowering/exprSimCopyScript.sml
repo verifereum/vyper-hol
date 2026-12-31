@@ -27,7 +27,7 @@ Ancestors
   exprSimAlloc exprSimOps
   list finite_map
    exprLowering compileEnv loweringStateRelDefs context vyperAST vyperInterpreter
-  vyperState valueEncoding valueEncodingDefs
+  vyperState valueEncoding valueEncodingDefs valueInfMemory
   fragExec localPtrsProps loweringSlice exprLoweringProps emitHelperProps
   exprSimStorageCopy immutableCopyExecution storageDecodeMemory
   vyperTypeStatePreservation vyperTypeValues valueEncodingTyping vyperStorageBackend
@@ -631,11 +631,39 @@ QED
 Theorem immutable_holds_bounds:
   immutable_holds cenv cx t (Value v) a es s /\
   evaluate_type (get_tenv cx) t = SOME tv ==>
-  val_wf tv v /\ w2n a + type_memory_size tv < dimword (:256)
+  w2n a + type_memory_size tv < dimword (:256)
 Proof
   rw[immutable_holds_def, sub_layout_def, read_result_def, return_def] >>
   `off + k < dimword (:256)` by decide_tac >>
-  gvs[] >> metis_tac[value_has_type_val_wf, arithmeticTheory.ADD_ASSOC]
+  gvs[] >> decide_tac
+QED
+
+Theorem state_rel_immutable_value_memory[local]:
+  state_rel H func cenv cx es s /\
+  (src = cenv.ce_module \/ IS_SOME (ALOOKUP cenv.ce_modules src)) /\
+  FLOOKUP cenv.ce_module_vars (src,name) = SOME (ImmutableLoc off) /\
+  FLOOKUP (case ALOOKUP es.immutables cx.txn.target of
+             NONE => FEMPTY | SOME imms => get_source_immutables src imms)
+    name = SOME (itv,iv) ==>
+  val_in_memory itv iv off
+    (if cenv.ce_is_ctor then s.vs_memory else s.vs_data_section)
+Proof
+  strip_tac >> gvs[state_rel_def, optionTheory.IS_SOME_EXISTS] >>
+  res_tac >> gvs[immutables_rel_def] >> metis_tac[]
+QED
+
+Theorem immutable_holds_typed_bound:
+  stmt_state_rel H ctx func cenv cx es s /\
+  immutable_holds cenv cx t (Value v) a es s' /\
+  evaluate_type (get_tenv cx) t = SOME tv ==>
+  val_wf tv v
+Proof
+  strip_tac >>
+  `state_rel H func cenv cx es s` by metis_tac[stateRelProjTheory.stmt_state_rel_state_rel] >>
+  qpat_x_assum `immutable_holds _ _ _ _ _ _ _`
+    (mp_tac o REWRITE_RULE [immutable_holds_def, read_result_def, return_def]) >>
+  strip_tac >> gvs[sub_layout_def] >>
+  metis_tac[cj 1 typed_value_in_memory_wf, state_rel_immutable_value_memory]
 QED
 
 Theorem immutable_holds_memory:
@@ -712,6 +740,7 @@ Theorem copy_runtime_contents:
 Proof
   rpt strip_tac >>
   drule_all immutable_holds_bounds >> strip_tac >>
+  `val_wf tv v` by metis_tac[immutable_holds_typed_bound] >>
   drule_all immutable_holds_data >> strip_tac >>
   gvs[read_result_def, return_def] >>
   simp[val_footprint_le] >>
@@ -1289,6 +1318,7 @@ Theorem copy_ctor_contents:
     mem_bytes_at off len zz.vs_memory = mem_bytes_at off len uu.vs_memory)
 Proof
   strip_tac >> drule_all immutable_holds_bounds >> strip_tac >>
+  `val_wf tv v` by metis_tac[immutable_holds_typed_bound] >>
   drule_all immutable_holds_memory >> strip_tac >>
   simp[val_footprint_le] >>
   Cases_on `type_slot_size tv = 0`
@@ -1341,7 +1371,8 @@ Proof
   `?tv. evaluate_type (get_tenv cx) t = SOME tv` by
     (gvs[immutable_holds_def] >> metis_tac[]) >>
   `val_wf tv v /\ w2n a + type_memory_size tv < dimword (:256)` by
-    (drule_all immutable_holds_bounds >> simp[]) >>
+    (`stmt_state_rel H ctx func cenv cx es' s1` by fs[vv_post_def] >>
+     metis_tac[immutable_holds_bounds, immutable_holds_typed_bound]) >>
   `type_memory_bytes cenv t = type_memory_size tv` by metis_tac[] >>
   `type_memory_bytes cenv t < dimword (:256)` by decide_tac >>
   `ci_mono sm mid` by
@@ -1453,7 +1484,8 @@ Proof
   `?tv. evaluate_type (get_tenv cx) t = SOME tv` by
     (gvs[immutable_holds_def] >> metis_tac[]) >>
   `val_wf tv v /\ w2n a + type_memory_size tv < dimword (:256)` by
-    (drule_all immutable_holds_bounds >> simp[]) >>
+    (`stmt_state_rel H ctx func cenv cx es' s1` by fs[vv_post_def] >>
+     metis_tac[immutable_holds_bounds, immutable_holds_typed_bound]) >>
   `type_memory_bytes cenv t = type_memory_size tv` by metis_tac[] >>
   `type_memory_bytes cenv t < dimword (:256)` by decide_tac >>
   `ci_mono sm mid` by
@@ -1648,7 +1680,8 @@ Proof
   `?tv. evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME tv` by
     (gvs[immutable_holds_def] >> metis_tac[]) >>
   `val_wf tv v /\ w2n a + type_memory_size tv < dimword (:256)` by
-    (drule_all immutable_holds_bounds >> simp[]) >>
+    (`stmt_state_rel H ctx func cenv cx es' s` by fs[vv_post_def] >>
+     metis_tac[immutable_holds_bounds, immutable_holds_typed_bound]) >>
   `type_memory_bytes cenv (post_value_type cenv e) = type_memory_size tv` by metis_tac[] >>
   `type_memory_bytes cenv (post_value_type cenv e) < dimword (:256)` by decide_tac >>
   `ci_mono sm mid` by
