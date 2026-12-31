@@ -251,7 +251,9 @@ Proof
     first_assum ACCEPT_TAC)) >>
   strip_tac >>
   `fields_in_memory fields (ZIP (MAP FST args,tvs)) d actual.vs_memory` by
-    (irule static_fields_memory_zip >> fs[abi_decoder_metadata_def, Once value_has_type_def]) >>
+    (irule static_fields_memory_zip >> simp[] >>
+     qpat_assum `abi_decoder_metadata _ _ (StructT _) _ _ _ _` mp_tac >>
+     simp[NoAsms,abi_decoder_metadata_def, Once value_has_type_def]) >>
   qexists `actual` >> asm_simp_tac bool_ss [val_in_memory_struct]
 QED
 

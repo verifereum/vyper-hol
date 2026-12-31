@@ -19,7 +19,9 @@ Theorem array_scalar_step_abort_frame[local]:
 Proof
   simp[scalar_shape_def, scalar_binary_def, scalar_unary_def,
        LENGTH_EQ_NUM_compute] >> strip_tac >>
-  gvs[step_inst_base_opcode_eqs, exec_pure1_def, exec_pure2_def,
+  qpat_x_assum `step_inst_base ins s = _` mp_tac >>
+  simp[step_inst_base_opcode_eqs] >>
+  simp[exec_pure1_def, exec_pure2_def,
       AllCaseEqs()]
 QED
 
