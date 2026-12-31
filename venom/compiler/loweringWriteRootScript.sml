@@ -685,7 +685,7 @@ Proof
 QED
 
 val scalar_emit = ``\P func opc operands.
-  opc <> ASSIGN /\ opc <> ALLOCA /\ opc <> DALLOCA /\ opc <> PARAM /\
+  opc <> ASSIGN /\ opc <> ALLOCA /\ opc <> DALLOCA /\ opc <> PARAM /\ opc <> INVOKE /\
   (!id v. mem_write_ops (mk_inst id opc operands [v]) = NONE) /\
   (is_pointer_preserving_op opc ==>
    !u. MEM (Var u) operands ==> u NOTIN fn_pv P func)``;
@@ -828,8 +828,10 @@ Proof
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
+val unary_write_step = write_step_for issued_subset;
+
 Triviality write_step_keep_tags:
-  ^write_step last
+  ^unary_write_step last
     (\issued st. ^write_root_invariant P first last func ce issued reserved st /\
                  pre issued st) m
     (\v issued st. ^write_root_invariant P first last func ce issued reserved st /\
@@ -1141,7 +1143,7 @@ QED
 
 
 Triviality write_step_emit_op_nonwrite:
-  (!id v. mem_write_ops (mk_inst id opc operands [v]) = NONE) ==>
+  opc <> INVOKE /\ (!id v. mem_write_ops (mk_inst id opc operands [v]) = NONE) ==>
   ^(inst [alpha |-> ``:operand``] write_step) last
     (\issued st. ^write_root_invariant P first last func ce issued reserved st)
     (emit_op opc operands)
@@ -1169,6 +1171,7 @@ val usable_write_operand = ``\P func issued dst.
   !v. dst = Var v ==> ^usable_write_address P func issued v``;
 
 Triviality write_step_emit_void:
+  opc <> INVOKE /\
   (!id ops v issued. mem_write_ops (mk_inst id opc operands []) = SOME ops /\
                      ops.iao_ofst = Var v /\ frame issued ==>
     ^usable_write_address P func issued v) ==>
@@ -1372,6 +1375,7 @@ Triviality write_step_store_or_copy_frame:
 Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
   match_mp_tac (full_beta write_step_emit_void) >>
+  conj_tac >- gvs[] >>
   rpt gen_tac >> Cases_on `args` >> gvs[mk_inst_def, mem_write_ops_def]
   >- (strip_tac >> gvs[] >> metis_tac[]) >>
   rename1 `LENGTH suffix = 1` >>
@@ -2441,21 +2445,24 @@ QED
 Triviality offset_origin_separated:
   ^write_root_invariant P first last func ce issued reserved st /\
   ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\
-  emit_op ADD [dst; displacement] st = (addr,next) /\ ci_mono next last /\
+  emit_op opc [dst; displacement] st = (addr,next) /\ ci_mono next last /\
   tags SUBSET alloca_roots func /\ ^write_scalar P func issued displacement /\
-  (!v. dst = Var v ==> ^SEP func tags v) ==>
+  (!v. dst = Var v ==> ^SEP func tags v) /\ (opc = ADD \/ opc = SUB) ==>
   !v. addr = Var v ==> ^SEP func tags v
 Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
-  disch_then (funpow 7 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  disch_then (funpow 8 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
   mp_tac (full_beta (Q.INST [`before_emit` |-> `st`, `after_emit` |-> `next`,
-     `result` |-> `addr`, `opc` |-> `ADD`, `operands` |-> `[dst; displacement]`]
+     `result` |-> `addr`, `operands` |-> `[dst; displacement]`]
      write_root_invariant_emit_nonwrite)) >>
-  impl_tac >- (conj_tac >- first_assum ACCEPT_TAC >> simp[mk_inst_def, mem_write_ops_def]) >>
+  impl_tac
+  >- (conj_tac >- first_assum ACCEPT_TAC >>
+      qpat_x_assum `opc = ADD \/ opc = SUB` (DISJ_CASES_THEN SUBST_ALL_TAC) >>
+      simp[mk_inst_def, mem_write_ops_def]) >>
   disch_then (Q.X_CHOOSE_THEN `d` (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC)) >>
   qpat_x_assum `addr = Var d` SUBST1_TAC >> simp[] >>
   qx_gen_tac `r` >> strip_tac >> spose_not_then assume_tac >>
-  qabbrev_tac `offset_inst = mk_inst st.cs_next_id ADD [dst; displacement] [d]` >>
+  qabbrev_tac `offset_inst = mk_inst st.cs_next_id opc [dst; displacement] [d]` >>
   `!i. MEM i (fn_insts func) /\ MEM d i.inst_outputs ==> i = offset_inst` by
     (rpt strip_tac >> match_mp_tac (Q.INST [`v` |-> `d`] singleton_output_definition) >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
@@ -2467,7 +2474,9 @@ Proof
      qpat_assum `!i. _ ==> i = offset_inst`
        (qspec_then `allocation` mp_tac) >>
      impl_tac >- asm_rewrite_tac[] >>
-     disch_then SUBST_ALL_TAC >> fs[Abbr `offset_inst`, mk_inst_def]) >>
+     disch_then SUBST_ALL_TAC >>
+     qpat_x_assum `opc = ADD \/ opc = SUB` (DISJ_CASES_THEN SUBST_ALL_TAC) >>
+     fs[Abbr `offset_inst`, mk_inst_def]) >>
   qpat_x_assum `d IN pointer_derived_vars func {r}` mp_tac >>
   simp[pointer_derived_vars_def, SET_TO_LIST_SING] >>
   disch_then (mp_tac o MATCH_MP (SPEC_ALL pointer_use_vars_mem_char)) >>
@@ -2537,7 +2546,7 @@ Proof
   conj_tac >- asm_simp_tac (srw_ss()) [mk_inst_def] >>
   match_mp_tac (full_beta (Q.INST [`issued` |-> `FST (roots:string set # string set)`,
     `tags` |-> `SND (roots:string set # string set)`, `st` |-> `st`,
-    `next` |-> `next`, `dst` |-> `dst`, `displacement` |-> `displacement`]
+    `next` |-> `next`, `dst` |-> `dst`, `displacement` |-> `displacement`, `opc` |-> `ADD`]
     offset_origin_separated)) >>
   conj_tac >- qpat_assum `_ /\ SND roots SUBSET FST roots /\ _`
     (ACCEPT_TAC o CONJUNCT1) >>
@@ -5432,6 +5441,7 @@ Proof
 QED
 
 Triviality write_step_emit_op_frame:
+  opc <> INVOKE /\
   (!id out ops v issued. mem_write_ops (mk_inst id opc operands [out]) = SOME ops /\
                          ops.iao_ofst = Var v /\ frame issued ==>
     ^usable_write_address P func issued v) ==>
@@ -7607,6 +7617,7 @@ Proof
 QED
 
 Triviality write_step_abi_emit:
+  opc <> INVOKE /\
   (!id ws v. mem_write_ops (mk_inst id opc operands []) = SOME ws /\
              ws.iao_ofst = Var v ==> MEM (Var v) kept) ==>
   ^(inst [alpha |-> ``:unit``] write_step) last
@@ -8445,6 +8456,7 @@ Proof
 QED
 
 Triviality write_step_abi_emit_op:
+  opc <> INVOKE /\
   (!id out ws v. mem_write_ops (mk_inst id opc operands [out]) = SOME ws /\
                  ws.iao_ofst = Var v ==> MEM (Var v) kept) ==>
   ^abi_slot_step last (^abi_pre kept) (emit_op opc operands) (\v. ^abi_pre kept)
