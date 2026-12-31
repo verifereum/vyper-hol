@@ -510,18 +510,6 @@ Proof
        immutable_word_of_zero_bytes]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0007
-Proof
-  ho_match_mp_tac type_memory_size_ind >>
-  rw[default_value_def, default_value_tuple_MAP, default_value_struct_MAP,
-     encode_immutable_value_def, type_memory_size_def,
-     immutable_word_bytes_def, typed_val_to_w256_def, val_to_w256_def,
-     integer_wordTheory.i2w_0, no_ctor_padded_zero_word,
-     no_ctor_zero_word_bytes, no_ctor_zero_address_bytes,
-     no_ctor_flat_zero_slots, no_ctor_fit_zero,
-     rich_listTheory.REPLICATE_APPEND]
-QED
-*)
 Theorem no_ctor_default_encoding:
   (!tv. encode_immutable_value tv (default_value tv) =
     REPLICATE (type_memory_size tv) 0w) /\
@@ -531,7 +519,17 @@ Theorem no_ctor_default_encoding:
     (MAP (\(id,t). (id, default_value t)) fts) =
     REPLICATE (type_memory_size_fields fts) 0w)
 Proof
-  cheat
+  ho_match_mp_tac type_memory_size_ind >>
+  rw[default_value_def, default_value_tuple_MAP, default_value_struct_MAP,
+     encode_immutable_value_def, type_memory_size_def,
+     immutable_word_bytes_def, typed_val_to_w256_def, val_to_w256_def,
+     integer_wordTheory.i2w_0, no_ctor_padded_zero_word,
+     no_ctor_zero_word_bytes, no_ctor_zero_address_bytes,
+     no_ctor_flat_zero_slots, no_ctor_fit_zero,
+     rich_listTheory.REPLICATE_APPEND] >>
+  simp[listTheory.PAD_RIGHT, GSYM rich_listTheory.REPLICATE_GENLIST,
+       byteTheory.word_of_bytes_be_def, immutable_word_of_zero_bytes,
+       no_ctor_zero_word_bytes, no_ctor_fit_zero]
 QED
 
 Theorem section_tuple_cons_valid:
