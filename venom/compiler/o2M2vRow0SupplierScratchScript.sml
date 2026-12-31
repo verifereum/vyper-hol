@@ -79,7 +79,15 @@ Theorem m2v_pin_walk_input_row:
       (prune_unit_fcg_unreachable pre
         (fcg_analyze pre.cu_context)).cu_context.ctx_functions
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  drule_all o2_pin_walk_input_row >> strip_tac >>
+  drule_all m2v_return_site_pre_walk >> strip_tac >>
+  drule_all (BETA_RULE o2_pin_walk_input) >> strip_tac >>
+  `EVERY wf_function
+    (prune_unit_fcg_unreachable pre (fcg_analyze pre.cu_context)).cu_context.ctx_functions` by
+    (fs[o1_ctx_shape_at_def, o1_fn_shape_at_components, EVERY_MEM] >> metis_tac[]) >>
+  drule_all m2v_store_line_pre_walk_row_zero >> strip_tac >>
+  fs[EVERY_MEM, m2v_fn_row_no_djmp_def] >> metis_tac[m2v_return_site_size_line]
 QED
 
 Theorem o2_simplify_cfg_pre_walk_functions:
