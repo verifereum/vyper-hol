@@ -1550,9 +1550,7 @@ Theorem m2v_forwarding_stage_readonly:
                         CFP_Simple VP_ReadonlyInvokeArgCopyForwarding])
       u sp = SOME (u',sp') /\
     EVERY (\inst. inst.inst_opcode <> PHI)
-      (FLAT (MAP fn_insts u.cu_context.ctx_functions)) /\
-    EVERY (m2v_no_ret_buf_copy u.cu_context) u.cu_context.ctx_functions /\
-    EVERY (m2v_return_size_line 0) u.cu_context.ctx_functions ==>
+      (FLAT (MAP fn_insts u.cu_context.ctx_functions)) ==>
     !nm k. rma_is_readonly (readonly_mem_analyze u.cu_context) nm k ==>
            rma_is_readonly (readonly_mem_analyze u'.cu_context) nm k
 Proof
