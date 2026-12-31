@@ -3161,7 +3161,27 @@ Theorem m2v_store_line_pre_walk_row_zero:
     EVERY wf_function C.ctx_functions /\ m2v_store_line_pre_walk C ==>
     EVERY (m2v_store_line 0) C.ctx_functions
 Proof
-  cheat
+  simp[m2v_store_line_pre_walk_def,m2v_store_line_pre_walk_at_def,
+       EVERY_MEM] >>
+  rpt strip_tac >>
+  rename1 `MEM fn C.ctx_functions` >>
+  `wf_function fn` by metis_tac[] >>
+  `m2v_store_line_ctx
+     (\nm. {k | ~rma_is_readonly (readonly_mem_analyze C) nm k}) C fn`
+    by metis_tac[] >>
+  fs[m2v_store_line_ctx_def,m2v_store_line_def] >>
+  rpt strip_tac >>
+  `m2v_ctx_guard
+     (\nm. {k | ~rma_is_readonly (readonly_mem_analyze C) nm k}) C fn ao`
+    by metis_tac[m2v_ctx_guard_def] >>
+  `m2v_ctx_read C fn ao (EL j bb.bb_instructions)`
+    by metis_tac[m2v_ctx_read_def] >>
+  `(?q w_inst. fn_path_inst_before fn path j q w_inst /\
+                m2v_ctx_write C fn ao w_inst) \/
+   m2v_add_witness 0 fn ao path (SOME j)` by metis_tac[] >>
+  `!i. m2v_ctx_write C fn ao i ==> m2v_line_write 0 fn ao i` by
+    (simp[m2v_ctx_write_def,m2v_line_write_def] >> metis_tac[EL_MEM]) >>
+  metis_tac[m2v_add_witness_drop_index]
 QED
 
 (* ----- Row-0 lowering obligation 2 ------------------------------------ *)
