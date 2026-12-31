@@ -12,6 +12,7 @@ Ancestors
   readonlyMemoryArgsOrigin dfgAnalysisProps internalReturnCopyFwdDefs
   o2PtrRowBase indexedLists passSharedDefs invokeCopyFwdDefiniteAssignment
   readonlyInvokeCopyFwdReadonlyPositions readonlyInvokeCopyFwdPlan
+  forwardingParamLayout o2ForwardingFnShape fnScheduleContextShape o1PassContract o2PassContract
   list rich_list finite_map alist pair pred_set While
 
 Theorem icf_fn_meta_of_cong:
@@ -1313,9 +1314,110 @@ Proof
   metis_tac[ricf_readonly_function_edit_trans]
 QED
 
-(* Proposed (d) statement pending review. *)
-val m2v_forwarding_readonly_step_and_schedule_statement = ``
-  (!rp pass u sp f out fns'.
+val forwarding_readonly_ready = ``\C.
+  ALL_DISTINCT (MAP (\g. g.fn_name) C.ctx_functions) /\
+  o1_ctx_shape_at ShapeO2 C /\
+  EVERY (o1_fn_row 0) C.ctx_functions /\
+  EVERY param_layout_ok C.ctx_functions /\
+  EVERY (\g. fn_hidden_fmp_param g = NONE) C.ctx_functions``;
+
+val forwarding_readonly_kept = ``\C D.
+  !nm k. rma_is_readonly (readonly_mem_analyze C) nm k ==>
+         rma_is_readonly (readonly_mem_analyze D) nm k``;
+
+Triviality row0_no_hidden_fmp:
+  o1_fn_row 0 f ==> fn_hidden_fmp_param f = NONE
+Proof
+  simp[o1_fn_row_def, fmpRestoreCheckTheory.pre_fmp_syntax_ok_def,
+       fn_hidden_fmp_param_def, mem2varBlockSimHelpersTheory.FIND_NONE_EVERY] >>
+  Cases_on `f.fn_blocks` >>
+  simp[fn_entry_insts_def, entry_block_def, fn_insts_def, fn_insts_blocks_def,
+       EVERY_MEM, fmpRestoreCheckTheory.pre_fmp_opcode_def] >>
+  strip_tac >> qx_gen_tac `i` >> strip_tac >>
+  first_x_assum (qspec_then `i` mp_tac) >> Cases_on `i.inst_opcode` >> simp[]
+QED
+
+Triviality forwarding_user_params:
+  FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts g) =
+  FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts f) ==>
+  fn_user_param_insts g = fn_user_param_insts f
+Proof
+  `(\i. i.inst_opcode = PARAM /\ is_param_opcode i.inst_opcode) =
+   (\i. i.inst_opcode = PARAM)` by
+    (simp[FUN_EQ_THM, is_param_opcode_iff] >> metis_tac[]) >>
+  disch_then (mp_tac o AP_TERM ``FILTER (\i : instruction. i.inst_opcode = PARAM)``) >>
+  simp[fn_user_param_insts_def, FILTER_FILTER]
+QED
+
+Triviality forwarding_readonly_replace:
+  ^forwarding_readonly_ready C /\ MEM f C.ctx_functions /\
+  (g = ircf_transform_function (icf_fn_meta_of C) C.ctx_functions (readonly_mem_analyze C) f \/
+   ricf_transform_function (icf_pin_block C.ctx_functions) (icf_fn_meta_of C)
+     C.ctx_functions (readonly_mem_analyze C) f = SOME g) /\
+  g.fn_call_abi = f.fn_call_abi /\
+  replace_unique_function f.fn_name g C.ctx_functions = SOME fns' /\
+  D = (C with ctx_functions := fns') ==>
+  ^forwarding_readonly_ready D /\ ^forwarding_readonly_kept C D
+Proof
+  BETA_TAC >> disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  `o1_fn_shape_at ShapeO2 C f /\ o1_fn_row 0 f /\ param_layout_ok f` by
+    (fs[o1_ctx_shape_at_def, EVERY_MEM] >> metis_tac[]) >>
+  `fn_inst_wf f /\ fn_inst_ids_distinct f` by fs[o1_fn_shape_at_def, wf_function_def] >>
+  `o1_fn_shape_at ShapeO2 C g /\ o1_fn_row 0 g /\
+   set (fn_ir_inst_ids g) SUBSET set (fn_ir_inst_ids f)` by
+    metis_tac[BETA_RULE ircf_pre_walk_fn_shape, BETA_RULE ricf_pre_walk_fn_shape] >>
+  `param_layout_ok g /\ fn_user_param_insts g = fn_user_param_insts f` by
+    metis_tac[BETA_RULE forwardingParamLayoutTheory.ircf_transform_entry_params,
+              BETA_RULE forwardingParamLayoutTheory.ricf_transform_entry_params,
+              forwarding_user_params] >>
+  `o1_ctx_shape_at ShapeO2 D` by
+    (drule o1FnScheduleDecompHelpersTheory.replace_unique_function_MAP >> strip_tac >>
+     fs[] >> irule o1_ctx_shape_at_MAP_replace >> simp[] >>
+     fs[o1_ctx_shape_at_def, o1FnScheduleDecompHelpersTheory.ctx_inst_ids_distinct_ir_ids,
+        SUBSET_DEF] >>
+     rpt strip_tac >>
+     imp_res_tac MEM_EL >>
+     metis_tac[o1PartialScheduleTheory.ALL_DISTINCT_FLAT_EL_disjoint, LENGTH_MAP, EL_MAP]) >>
+  `EVERY (o1_fn_row 0) D.ctx_functions /\ EVERY param_layout_ok D.ctx_functions` by
+    (drule o1FnScheduleDecompHelpersTheory.replace_unique_function_MAP >> strip_tac >>
+     fs[EVERY_MEM] >> metis_tac[fnScheduleReplacePropsTheory.MEM_MAP_replace_fn]) >>
+  `ALL_DISTINCT (MAP (\h. h.fn_name) D.ctx_functions) /\
+   EVERY (\h. fn_hidden_fmp_param h = NONE) D.ctx_functions` by
+    (conj_tac
+     >- (drule venomFnScheduleRunnerPropsTheory.replace_unique_function_name_order >> simp[]) >>
+     qpat_x_assum `D = _` SUBST_ALL_TAC >>
+     fs[EVERY_MEM] >> metis_tac[row0_no_hidden_fmp]) >>
+  asm_simp_tac bool_ss [] >>
+  `icf_fn_meta_of_fn g = icf_fn_meta_of_fn f` by simp[icf_fn_meta_of_fn_def] >>
+  `!k. rma_is_readonly (readonly_mem_analyze C) f.fn_name k ==>
+     k < LENGTH (rma_analyze_fn C.ctx_functions (readonly_mem_analyze C)
+       (fn_var_defs g) (collect_param_info (icf_fn_meta_of C) f) g) /\
+     EL k (rma_analyze_fn C.ctx_functions (readonly_mem_analyze C)
+       (fn_var_defs g) (collect_param_info (icf_fn_meta_of C) f) g)` by
+    (gen_tac >> disch_tac >>
+     mp_tac (REWRITE_RULE [GSYM readonly_mem_analyze_def]
+       (Q.SPECL [`icf_fn_meta_of C`, `C`, `f`, `k`] rma_analyze_fn_equation)) >>
+     impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+     fs[rma_is_readonly_iff]
+     >- metis_tac[rma_analyze_fn_ircf_transform] >>
+     drule_all_then strip_assume_tac ricf_transform_readonly_edit >>
+     metis_tac[rma_analyze_fn_ricf_readonly_edit]) >>
+  `fn_hidden_fmp_param g = NONE` by metis_tac[row0_no_hidden_fmp] >>
+  mp_tac (Q.SPECL [`C`, `D`, `f`, `g`, `fns'`]
+    rma_readonly_support_after_replace) >>
+  impl_tac >- asm_rewrite_tac[] >>
+  strip_tac >>
+  mp_tac (Q.SPEC `D` readonly_mem_analyze_above_supported) >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  disch_then (qspec_then `readonly_mem_analyze C` mp_tac) >>
+  impl_tac
+  >- (rpt strip_tac >> qpat_x_assum `!nm k. rma_is_readonly _ nm k ==> _`
+        (qspecl_then [`nm`, `k`] mp_tac) >> fs[rma_is_readonly_iff]) >>
+  asm_rewrite_tac[]
+QED
+
+Theorem m2v_forwarding_readonly_step:
+  !rp pass u sp f out fns'.
     MEM pass [CFP_Simple VP_InternalReturnCopyForwarding;
               CFP_Simple VP_ReadonlyInvokeArgCopyForwarding] /\
     ALL_DISTINCT (MAP (\g. g.fn_name) u.cu_context.ctx_functions) /\
@@ -1336,16 +1438,24 @@ val m2v_forwarding_readonly_step_and_schedule_statement = ``
         (readonly_mem_analyze u.cu_context) f = SOME out.fpo_function) /\
     !nm k. rma_is_readonly (readonly_mem_analyze u.cu_context) nm k ==>
       rma_is_readonly
-        (readonly_mem_analyze (u.cu_context with ctx_functions := fns')) nm k) /\
-  (!rp names u sp u' sp'.
-    ALL_DISTINCT (MAP (\g. g.fn_name) u.cu_context.ctx_functions) /\
-    o1_ctx_shape_at ShapeO2 u.cu_context /\
-    EVERY (o1_fn_row 0) u.cu_context.ctx_functions /\
-    EVERY param_layout_ok u.cu_context.ctx_functions /\
-    EVERY (\g. fn_hidden_fmp_param g = NONE) u.cu_context.ctx_functions /\
-    run_named_fn_schedules execute_configured_fn_pass rp
-      [CFP_Simple VP_InternalReturnCopyForwarding;
-       CFP_Simple VP_ReadonlyInvokeArgCopyForwarding] names u sp =
-      SOME (u',sp') ==>
-    !nm k. rma_is_readonly (readonly_mem_analyze u.cu_context) nm k ==>
-      rma_is_readonly (readonly_mem_analyze u'.cu_context) nm k)``;
+        (readonly_mem_analyze (u.cu_context with ctx_functions := fns')) nm k
+Proof
+  rpt gen_tac >> disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  `MEM f u.cu_context.ctx_functions /\ out.fpo_function.fn_call_abi = f.fn_call_abi` by
+    (fs[fn_pass_step_def, venomPassDispatcherTheory.fn_pass_effects_hold_def,
+        venomPassDispatcherTheory.fn_abi_effect_holds_def] >>
+     metis_tac[venomFnScheduleRunnerPropsTheory.lookup_unique_function_member]) >>
+  `pass = CFP_Simple VP_InternalReturnCopyForwarding \/
+   pass = CFP_Simple VP_ReadonlyInvokeArgCopyForwarding` by fs[] >>
+  `((pass = CFP_Simple VP_InternalReturnCopyForwarding) ==>
+      out.fpo_function = ircf_transform_function (icf_fn_meta_of u.cu_context)
+        u.cu_context.ctx_functions (readonly_mem_analyze u.cu_context) f) /\
+   ((pass = CFP_Simple VP_ReadonlyInvokeArgCopyForwarding) ==>
+      ricf_transform_function (icf_pin_block u.cu_context.ctx_functions)
+        (icf_fn_meta_of u.cu_context) u.cu_context.ctx_functions
+        (readonly_mem_analyze u.cu_context) f = SOME out.fpo_function)` by
+    (fs[fn_pass_step_def, venomPassDispatcherTheory.execute_configured_fn_pass_def,
+        venomPassDispatcherTheory.fn_pass_output_def, optionTheory.OPTION_MAP_EQ_SOME] >>
+     rpt strip_tac >> gvs[]) >>
+  simp[] >> metis_tac[BETA_RULE forwarding_readonly_replace]
+QED
