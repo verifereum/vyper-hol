@@ -1,6 +1,6 @@
 Theory o2M2vReadonlyReachScratch
 Ancestors
-  readonlyMemoryArgsDefs functionInlinerContract fcgDefs fcgDfs
+  readonlyMemoryArgsDefs readonlyMemoryArgsSound functionInlinerContract fcgDefs fcgDfs
   ctxLookupAgreeHelpers venomInst venomInstProps finite_map list rich_list pred_set
 
 Theorem rma_reachable_distinct[local]:
@@ -94,6 +94,53 @@ Proof
   metis_tac[rma_reachable_distinct]
 QED
 
+Theorem rma_handle_reachable[local]:
+  ALL_DISTINCT (MAP (\g. g.fn_name) C.ctx_functions) /\
+  MEM f (reachable_ctx C).ctx_functions /\ MEM i (fn_insts f) /\
+  i.inst_opcode = INVOKE ==>
+  rma_handle_invoke (reachable_ctx C).ctx_functions
+    (DRESTRICT st (set (MAP (\g. g.fn_name) (reachable_ctx C).ctx_functions)))
+    root i =
+  rma_handle_invoke C.ctx_functions st root i
+Proof
+  strip_tac >>
+  drule_all icf_invoke_layout_reachable >> disch_then (assume_tac o SYM) >>
+  Cases_on `i.inst_operands` >> simp[rma_handle_invoke_def] >>
+  Cases_on `icf_invoke_layout (reachable_ctx C).ctx_functions i` >> simp[] >>
+  rename1 `icf_invoke_layout (reachable_ctx C).ctx_functions i = SOME layout` >>
+  PairCases_on `layout` >>
+  drule_then assume_tac icf_invoke_layout_name_mem >>
+  simp[callee_arg_readonly_def, FLOOKUP_DRESTRICT]
+QED
+
+Theorem rma_analyze_reachable[local]:
+  ALL_DISTINCT (MAP (\g. g.fn_name) C.ctx_functions) /\
+  MEM f (reachable_ctx C).ctx_functions ==>
+  rma_analyze_fn (reachable_ctx C).ctx_functions
+    (DRESTRICT st (set (MAP (\g. g.fn_name) (reachable_ctx C).ctx_functions)))
+    defs info f =
+  rma_analyze_fn C.ctx_functions st defs info f
+Proof
+  strip_tac >>
+  `!bb i root. MEM bb f.fn_blocks /\ MEM i bb.bb_instructions ==>
+    (if i.inst_opcode = INVOKE then
+       rma_handle_invoke (reachable_ctx C).ctx_functions
+         (DRESTRICT st (set (MAP (\g. g.fn_name) (reachable_ctx C).ctx_functions)))
+         root i
+     else case mem_write_ops i of NONE => {} | SOME ops => root ops.iao_ofst) =
+    (if i.inst_opcode = INVOKE then rma_handle_invoke C.ctx_functions st root i
+     else case mem_write_ops i of NONE => {} | SOME ops => root ops.iao_ofst)` by
+    (rpt strip_tac >> Cases_on `i.inst_opcode = INVOKE` >> simp[] >>
+     metis_tac[rma_handle_reachable, unitShapeDefsTheory.MEM_fn_insts_blocks_iff, fn_insts_def]) >>
+  simp_tac std_ss [rma_analyze_fn_def, LET_THM] >>
+  COND_CASES_TAC >> asm_simp_tac std_ss [] >>
+  AP_THM_TAC >> AP_TERM_TAC >> ABS_TAC >> NTAC 4 AP_TERM_TAC >>
+  simp_tac std_ss [MAP_EQ_f] >> rpt strip_tac >>
+  NTAC 2 AP_TERM_TAC >>
+  simp_tac std_ss [MAP_EQ_f] >> rpt strip_tac >>
+  first_x_assum irule >> metis_tac[]
+QED
+
 Theorem rma_reachable_table_supported:
   !C. ALL_DISTINCT (MAP (\f. f.fn_name) C.ctx_functions) ==>
     !nm s k.
@@ -112,7 +159,22 @@ Theorem rma_reachable_table_supported:
                 (set (MAP (\g. g.fn_name) (reachable_ctx C).ctx_functions)))
               (fn_var_defs f) (collect_param_info (icf_fn_meta_of (reachable_ctx C)) f) f)
 Proof
-  cheat
+  rpt strip_tac >>
+  qpat_x_assum `FLOOKUP (DRESTRICT _ _) nm = SOME s` mp_tac >>
+  simp[FLOOKUP_DRESTRICT, COND_RAND, COND_RATOR, MEM_MAP, PULL_EXISTS] >>
+  rpt strip_tac >>
+  rename1 `MEM f (reachable_ctx C).ctx_functions` >>
+  qexists_tac `f` >> simp[] >>
+  `MEM f C.ctx_functions` by fs[reachable_ctx_def, MEM_FILTER] >>
+  `rma_is_readonly (readonly_mem_analyze C) f.fn_name k`
+    by metis_tac[rma_is_readonly_iff] >>
+  mp_tac (Q.SPECL [`icf_fn_meta_of C`, `C`, `f`, `k`]
+    rma_analyze_fn_equation |> REWRITE_RULE [GSYM readonly_mem_analyze_def]) >>
+  simp[] >> strip_tac >> gvs[] >>
+  `collect_param_info (icf_fn_meta_of (reachable_ctx C)) f =
+    collect_param_info (icf_fn_meta_of C) f` by
+    (drule_all icf_fn_meta_of_reachable_lookup >> simp[collect_param_info_def]) >>
+  simp[rma_analyze_reachable]
 QED
 
 Theorem rma_readonly_mark_in_context:
