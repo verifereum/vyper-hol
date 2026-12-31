@@ -17,6 +17,7 @@ Ancestors
   concretizePtrChronologicalHistory concretizePtrStagePlacements
   concretizePtrPairedFields concretizePtrPairedPrefix concretizePtrHistoryCoverage
   contextCodegenRel decodeAbortDefs decodeStopReach lowerDloadPtrForward
+  concretizePtrTagSupport
 
 (* ===== The reach relation from a general start ===== *)
 
@@ -720,8 +721,7 @@ Theorem cp_pairing_record_support:
     (!v site. FLOOKUP at.po_prov v = SOME site ==>
          FLOOKUP a.po_prov v = SOME site /\ FLOOKUP TG v = NONE) /\
     (!v site. FLOOKUP TG v = NONE /\ FLOOKUP a.po_prov v = SOME site ==>
-         FLOOKUP at.po_prov v = SOME site) /\
-    !v. IS_SOME (FLOOKUP TG v) ==> IS_SOME (FLOOKUP a.po_prov v)
+         FLOOKUP at.po_prov v = SOME site)
 Proof
   cheat
 QED
@@ -1429,6 +1429,8 @@ Proof
         (!v. IS_SOME (FLOOKUP TG_e v) \/ IS_SOME (FLOOKUP G v) ==>
              IS_SOME (FLOOKUP a0.po_prov v))` by
         (drule_all cp_pairing_record_support >>
+         qpat_assum `ptr_source_ownership vs0 (all_at C form 36) h0 a0 tokens_e registry_e births_e PT_e TG_e saved_e`
+           (mp_tac o CONJUNCT1 o MATCH_MP (SPEC_ALL ptr_source_ownership_tag_support)) >>
          POP_ASSUM_LIST (K ALL_TAC) >> simp[ptr_observe_def] >> metis_tac[IS_SOME_EXISTS]) >>
       pop_assum strip_assume_tac >>
       `cp_record_relation positions (TL tokens_e) [] PG0 FEMPTY
@@ -1592,6 +1594,8 @@ Proof
         (mp_tac (Q.SPECL [`rpolicy`,`view`,`C`,`form`,`g`,`D`,`lo`,`eom`,`vs0`,`R`,`lp`,`positions`,
           `h`,`a`,`ht0 ++ ext`,`at`,`done`,`tokens`,`registry`,`births`,`PT`,`TG`,`saved`,`entries`,`H`,`calls`,`ws`]
           cp_pairing_record_support) >> impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+         qpat_assum `ptr_source_ownership vs0 (all_at C form 36) h a tokens registry births PT TG saved`
+           (mp_tac o CONJUNCT1 o MATCH_MP (SPEC_ALL ptr_source_ownership_tag_support)) >>
          POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[IS_SOME_EXISTS]) >>
       `!x y. (a.po_inst.inst_opcode = ADD \/ a.po_inst.inst_opcode = SUB) /\
         a.po_inst.inst_operands = [x;y] ==> op_prov a.po_prov x = NONE \/ op_prov a.po_prov y = NONE` by
