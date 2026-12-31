@@ -131,3 +131,10 @@ Theorem value_result_is_value:
 Proof
   rw[value_result_typed_def] >> metis_tac[]
 QED
+
+Theorem assignable_type_evaluate_no_inf:
+  assignable_type tenv ty /\ evaluate_type tenv ty = SOME tv ==>
+  default_inf_leaves_ok (K F) tv /\ !v. value_no_inf tv v
+Proof
+  cheat
+QED

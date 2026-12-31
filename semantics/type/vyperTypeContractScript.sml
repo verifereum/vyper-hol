@@ -1516,7 +1516,8 @@ Theorem check_contract_function_return_type:
   check_contract in_deploy layouts addr mods = SOME art /\
   MEM (src,tls) mods /\
   MEM (FunctionDecl vis mut nr rr name args dflts ret body) tls ==>
-  ret = NoneT \/ assignable_type (type_env_all_modules mods) ret
+  ret = NoneT \/ assignable_type (type_env_all_modules mods) ret \/
+  (vis = External /\ is_inf_bytestring_type ret)
 Proof
   cheat
 QED

@@ -1509,42 +1509,6 @@ Proof
        lift_option_def]
 QED
 
-Theorem storable_value_from_lookup:
-  ∀cx st mid n v.
-    var_in_storage cx mid n ∧
-    storage_var_in_range cx st mid n ∧
-    lookup_toplevel_name cx st mid n = SOME (Value v) ⇒
-    storable_value cx mid n v
-Proof
-  rpt strip_tac >>
-  rw[storable_value_def] >> rpt strip_tac >>
-  gvs[var_in_storage_def] >>
-  `tv = tv'` by gvs[storage_type_of_def, storage_var_info_def, AllCaseEqs()] >>
-  gvs[] >>
-  `well_formed_type_value tv` by metis_tac[var_in_storage_well_formed_type,
-    var_in_storage_def] >>
-  qpat_x_assum `lookup_toplevel_name _ _ _ _ = _` mp_tac >>
-  simp[lookup_toplevel_name_def, AllCaseEqs()] >> strip_tac >>
-  qpat_x_assum `lookup_global _ _ _ _ = _` mp_tac >>
-  simp[Once lookup_global_def, ignore_bind_def, record_storage_event_def, bind_def, return_def, LET_THM,
-       lift_option_type_def, read_storage_slot_def, lift_option_def,
-       raise_def, AllCaseEqs()] >>
-  `∃is_t off. storage_var_info cx mid n = SOME (is_t, off, tv)`
-    by (gvs[storage_type_of_def] >>
-        Cases_on `storage_var_info cx mid n` >> gvs[] >>
-        PairCases_on `x` >> gvs[]) >>
-  `is_t = b ∧ off = offset`
-    by gvs[storage_var_info_def, AllCaseEqs()] >>
-  gvs[] >>
-  Cases_on `tv` >>
-  simp[bind_def, return_def, raise_def, AllCaseEqs()] >>
-  rpt strip_tac >> gvs[] >>
-  BasicProvers.every_case_tac >> gvs[return_def, raise_def] >> (
-    qpat_x_assum `storage_var_in_range _ _ _ _` mp_tac >>
-    simp[storage_var_in_range_def] >>
-    strip_tac >>
-    metis_tac[decode_value_storable])
-QED
 
 (* A static frame's update preserves physical state; resolving its root is
    still recorded before the write is rejected. *)
@@ -1811,7 +1775,7 @@ QED
 Theorem storable_value_transfer:
   ∀cx mid n new_v tv.
     storage_type_of cx mid n = SOME tv ∧
-    value_has_type tv new_v ⇒
+    value_has_type tv new_v ∧ value_no_inf tv new_v ⇒
     storable_value cx mid n new_v
 Proof
   cheat

@@ -1662,3 +1662,12 @@ Proof
   rpt strip_tac >> drule type_place_expr_vtype_annotation >>
   simp[vtype_annotation_ok_def]
 QED
+
+Theorem type_stmt_inf_return_bounded:
+  (type_stmt env (BaseT BytesInfT) (Return (SOME e)) = SOME env' ⇒
+  ∃n. expr_type e = BaseT (BytesT (Dynamic n))) ∧
+  (type_stmt env (BaseT StringInfT) (Return (SOME e)) = SOME env' ⇒
+  ∃n. expr_type e = BaseT (StringT n))
+Proof
+  cheat
+QED

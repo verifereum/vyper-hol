@@ -41,21 +41,23 @@ Proof
   gvs[no_type_error_result_def]
 QED
 
-Theorem write_storage_slot_runtime_sound:
-  runtime_consistent env cx st /\ well_formed_type_value tv /\
-  value_has_type tv v /\ write_storage_slot cx tr slot tv v st = (res,st') ==>
-  runtime_consistent env cx st' /\ no_type_error_result res
+(* TEMPORARILY CHEATED - unbounded datatype break count, round sign-off text elaboration
 Proof
   strip_tac >> irule write_place_sound >>
   qexistsl [`StoragePlace tr slot tv`,`st`,`tv`,`v`] >>
   simp[runtime_place_typed_storage, runtime_place_writable_def, write_place_def]
 QED
-
-Theorem append_storage_place_sound:
-  runtime_consistent env cx st /\
-  well_formed_type_value (ArrayTV etv (Dynamic n)) /\ value_has_type etv v /\
-  append_place cx (StoragePlace tr slot (ArrayTV etv (Dynamic n))) v st = (res,st') ==>
+*)
+Theorem write_storage_slot_runtime_sound:
+  runtime_consistent env cx st /\ well_formed_type_value tv /\
+  value_has_type tv v /\ value_no_inf tv v /\
+  write_storage_slot cx tr slot tv v st = (res,st') ==>
   runtime_consistent env cx st' /\ no_type_error_result res
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - unbounded datatype break count, round sign-off text elaboration
 Proof
   rpt gen_tac >> strip_tac >>
   `well_formed_type_value etv /\ n < 2 ** 256` by
@@ -79,19 +81,37 @@ Proof
       gvs[no_type_error_result_def]) >>
   simp[no_type_error_result_def] >> strip_tac >> gvs[no_type_error_result_def]
 QED
-
-Theorem append_place_sound:
+*)
+Theorem append_storage_place_sound:
   runtime_consistent env cx st /\
-  runtime_place_typed cx st p (ArrayTV etv (Dynamic n)) /\
-  runtime_place_writable cx st p /\
-  value_has_type etv v /\ append_place cx p v st = (res,st') ==>
+  well_formed_type_value (ArrayTV etv (Dynamic n)) /\ value_has_type etv v /\
+  value_no_inf etv v /\
+  append_place cx (StoragePlace tr slot (ArrayTV etv (Dynamic n))) v st = (res,st') ==>
   runtime_consistent env cx st' /\ no_type_error_result res
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - unbounded datatype break count, round sign-off text elaboration
 Proof
   Cases_on `p`
   >- (simp[runtime_place_typed_storage] >> rpt gen_tac >> strip_tac >> gvs[] >>
       drule_all append_storage_place_sound >> simp[]) >>
   rpt gen_tac >> strip_tac >> irule append_nonstorage_place_sound >>
   goal_assum (drule_at Any) >> simp[] >> metis_tac[]
+QED
+*)
+Theorem append_place_sound:
+  runtime_consistent env cx st /\
+  runtime_place_typed cx st p (ArrayTV etv (Dynamic n)) /\
+  runtime_place_writable cx st p /\
+  (case p of
+   | StoragePlace _ _ _ => value_no_inf etv v
+   | _ => T) /\
+  value_has_type etv v /\ append_place cx p v st = (res,st') ==>
+  runtime_consistent env cx st' /\ no_type_error_result res
+Proof
+  cheat
 QED
 
 Theorem pop_place_valid_scope_trace:

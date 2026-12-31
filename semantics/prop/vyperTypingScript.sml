@@ -343,13 +343,14 @@ Proof
 QED
 *)
 Theorem encode_default_value:
-  (∀tv. IS_SOME (encode_value tv (default_value tv))) ∧
-  (∀tvs offset.
+  (∀tv. default_inf_leaves_ok (K F) tv ⇒
+    IS_SOME (encode_value tv (default_value tv))) ∧
+  (∀tvs offset. defaults_inf_leaves_ok (K F) tvs ⇒
     IS_SOME (encode_tuple offset tvs (MAP default_value tvs))) ∧
-  (∀ftypes offset.
+  (∀ftypes offset. default_fields_inf_leaves_ok (K F) ftypes ⇒
     IS_SOME (encode_struct offset ftypes
       (MAP (λ(id,t). (id,default_value t)) ftypes))) ∧
-  (∀p : string # type_value.
+  (∀p : string # type_value. default_inf_leaves_ok (K F) (SND p) ⇒
     IS_SOME (encode_value (SND p) (default_value (SND p))))
 Proof
   cheat
@@ -369,12 +370,17 @@ Proof
 QED
 *)
 Theorem value_has_type_equiv:
-  (∀tv v. value_has_type tv v ⇒ IS_SOME (encode_value tv v)) ∧
-  (∀tvs vs. values_have_types tvs vs ⇒ IS_SOME (encode_tuple 0 tvs vs)) ∧
-  (∀tv n sparse. sparse_has_type tv n sparse ⇒
+  (∀tv v. value_has_type tv v ∧ value_no_inf tv v ⇒
+     IS_SOME (encode_value tv v)) ∧
+  (∀tvs vs. values_have_types tvs vs ∧ values_inf_leaves_ok (K F) tvs vs ⇒
+     IS_SOME (encode_tuple 0 tvs vs)) ∧
+  (∀tv n sparse. sparse_has_type tv n sparse ∧
+     sparse_inf_leaves_ok (K F) tv sparse ⇒
      IS_SOME (encode_static_array tv 0 sparse)) ∧
-  (∀tv vs. all_have_type tv vs ⇒ IS_SOME (encode_dyn_array tv 0 vs)) ∧
-  (∀ftypes fields. struct_has_type ftypes fields ⇒
+  (∀tv vs. all_have_type tv vs ∧ all_inf_leaves_ok (K F) tv vs ⇒
+     IS_SOME (encode_dyn_array tv 0 vs)) ∧
+  (∀ftypes fields. struct_has_type ftypes fields ∧
+     fields_inf_leaves_ok (K F) ftypes fields ⇒
      IS_SOME (encode_struct 0 ftypes fields))
 Proof
   cheat
@@ -449,11 +455,12 @@ Theorem value_has_type_inv:
     tv = BaseTV DecimalT ∧ within_int_bound (Signed 168) d) ∧
   (value_has_type tv (FlagV k) ⇔ ∃m. tv = FlagTV m ∧ k < 2 ** m) ∧
   (value_has_type tv (StringV s) ⇔
-    ∃m. tv = BaseTV (StringT m) ∧ LENGTH s ≤ m) ∧
+    (∃m. tv = BaseTV (StringT m) ∧ LENGTH s ≤ m) ∨ tv = BaseTV StringInfT) ∧
   (value_has_type tv (BytesV bs) ⇔
     (tv = BaseTV AddressT ∧ LENGTH bs = 20) ∨
     (∃n. tv = BaseTV (BytesT (Fixed n)) ∧ LENGTH bs = n) ∨
-    (∃m. tv = BaseTV (BytesT (Dynamic m)) ∧ LENGTH bs ≤ m)) ∧
+    (∃m. tv = BaseTV (BytesT (Dynamic m)) ∧ LENGTH bs ≤ m) ∨
+    tv = BaseTV BytesInfT) ∧
   (value_has_type tv (ArrayV (TupleV vs)) ⇔
     ∃tvs. tv = TupleTV tvs ∧ values_have_types tvs vs) ∧
   (value_has_type tv (ArrayV (SArrayV sp)) ⇔
@@ -876,4 +883,10 @@ Theorem safe_cast_result_well_typed:
   !tv v v'. safe_cast tv v = SOME v' ==> value_has_type tv v'
 Proof
   metis_tac [safe_cast_result_well_typed_mutual]
+QED
+
+Theorem value_no_inf_imp_inf_leaves_ok:
+  value_no_inf tv v ==> inf_leaves_ok P tv v
+Proof
+  cheat
 QED

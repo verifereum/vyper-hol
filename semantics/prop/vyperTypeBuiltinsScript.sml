@@ -323,7 +323,8 @@ Proof
 QED
 *)
 Theorem is_comparable_type_inv[local]:
-  !ty. is_comparable_type ty ⇔ (∃b. ty = BaseT b) ∨ (∃fid. ty = FlagT fid)
+  !ty. is_comparable_type ty ⇔ (∃b. ty = BaseT b ∧ b ≠ BytesInfT ∧ b ≠ StringInfT) ∨
+    (∃fid. ty = FlagT fid)
 Proof
   cheat
 QED
