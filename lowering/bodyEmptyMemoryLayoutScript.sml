@@ -1,6 +1,6 @@
 Theory bodyEmptyMemoryLayout
 Ancestors
-  exprSimBufferEmpty
+  exprSimBufferEmpty vyperTyping
   bodyPtrEnvBuiltinsSelectorBuffer[qualified,ignore_grammar]
   typedMemoryCopy compileEnv bodyPtrDefs exprSimAggregateLayout valueEncodingDefs
   valueEncoding exprSimHypsDefs[qualified]
@@ -42,6 +42,7 @@ QED
 
 Theorem empty_default_clean_memory:
   evaluate_type tenv ty = SOME tv /\
+    default_inf_leaves_ok (K F) tv /\
   type_memory_bytes cenv ty = type_memory_size tv /\
   (if is_bytestring_type ty \/ (case ty of ArrayT _ (Dynamic _) => T | _ => F)
    then mem_word_at off mem = 0w
