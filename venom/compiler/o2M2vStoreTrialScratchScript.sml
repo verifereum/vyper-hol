@@ -3,6 +3,7 @@ Theory o2M2vStoreTrialScratch
 Ancestors
   relation sccpDefs cfgDefs dfAnalyzeDefs venomWf o2M2vStoreLineScratch
   o2M2vStoreLoweringAssemblyScratch
+  o2M2vAoWalkEndpointsScratch
   context algebraicOptDefs affineFoldingDefs o2UnitShapeDefs
   venomFnScheduleRunner irSupply simplifyCfgDefs assignElimDefs mem2varDefs
   dfgDefs unitShapeDefs o1PassContract simplifyCfgReachuses
@@ -3140,7 +3141,75 @@ Theorem branch_forces_drop_tail:
   !fn u v w.
     wf_function fn /\ branch_forces T fn u v w ==> branch_forces F fn u v w
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  `!l bb pre tl. lookup_block l fn.fn_blocks = SOME bb /\
+    bb.bb_instructions = pre ++ tl /\ tl <> [] ==>
+    EVERY (\i. ~is_terminator i.inst_opcode) pre /\
+    EVERY (\i. ~is_terminator i.inst_opcode) (FRONT tl)` by
+    (rpt strip_tac >>
+     `bb_well_formed bb` by metis_tac[lookup_block_member_label,wf_function_def] >>
+     drule bb_well_formed_front_nonterminators >> simp[FRONT_APPEND_NOT_NIL]) >>
+  `!tl a b. tl <> [] /\ (LAST tl).inst_opcode = JNZ /\
+    EVERY (\i. ~is_terminator i.inst_opcode) (FRONT tl) /\
+    a.sl_executable /\ b.sl_executable /\ a.sl_targets = FEMPTY /\ b.sl_targets = FEMPTY /\
+    (!x c. const_lookup a.sl_vals x = CL_Const c ==> const_lookup b.sl_vals x = CL_Const c) /\
+    FDOM (FOLDL (\lat i. sccp_transfer_inst fn i lat) a tl).sl_targets = {w} ==>
+    FDOM (FOLDL (\lat i. sccp_transfer_inst fn i lat) b tl).sl_targets = {w}` by
+    (rpt gen_tac >> strip_tac >>
+     mp_tac (Q.INST [`xs` |-> `FRONT tl`,`i` |-> `LAST tl`] trial_sccp_jnz_run_singleton_refine) >>
+     simp[APPEND_FRONT_LAST]) >>
+  qpat_x_assum `branch_forces T fn u v w` mp_tac >>
+  simp[branch_forces_def,LET_THM] >>
+  Cases_on `u = v` >> simp[] >> strip_tac
+  >- (rename1 `lookup_block _ fn.fn_blocks = SOME vb` >>
+      rename1 `vb.bb_instructions = vpre ++ vtl` >>
+      `EVERY (\i. ~is_terminator i.inst_opcode) vpre /\
+       EVERY (\i. ~is_terminator i.inst_opcode) (FRONT vtl)` by metis_tac[] >>
+      qabbrev_tac `z = sccp_bottom with sl_executable := T` >>
+      qabbrev_tac `b = FOLDL (\lat i. sccp_transfer_inst fn i lat) z vpre` >>
+      `z.sl_executable /\ b.sl_executable /\ z.sl_targets = FEMPTY /\ b.sl_targets = FEMPTY` by
+        simp[Abbr `z`,Abbr `b`,trial_sccp_fold_exec,trial_sccp_nonterm_targets,sccp_bottom_def] >>
+      `!x c. const_lookup z.sl_vals x = CL_Const c ==> const_lookup b.sl_vals x = CL_Const c` by
+        simp[Abbr `z`,sccp_bottom_def,const_lookup_def] >>
+      `FDOM (FOLDL (\lat i. sccp_transfer_inst fn i lat) b vtl).sl_targets = {w}` by
+        (qpat_x_assum `!tl a b. tl <> [] /\ _ ==> _`
+           (qspecl_then [`vtl`,`z`,`b`] mp_tac) >> simp[]) >>
+      fs[Abbr `b`,LAST_APPEND_NOT_NIL,FOLDL_APPEND]) >>
+  rename1 `lookup_block v fn.fn_blocks = SOME vb` >>
+  rename1 `lookup_block u fn.fn_blocks = SOME ub` >>
+  rename1 `ub.bb_instructions = upre ++ utl` >>
+  `EVERY (\i. ~is_terminator i.inst_opcode) upre /\
+   EVERY (\i. ~is_terminator i.inst_opcode) (FRONT utl)` by metis_tac[] >>
+  `EVERY (\i. ~is_terminator i.inst_opcode) (FRONT vb.bb_instructions)` by
+    metis_tac[lookup_block_member_label,wf_function_def,bb_well_formed_front_nonterminators] >>
+  `EVERY (\i. i.inst_opcode <> DJMP) utl` by
+    (qsuff_tac `EVERY (\i. i.inst_opcode <> DJMP) (FRONT utl ++ [LAST utl])`
+     >- metis_tac[APPEND_FRONT_LAST] >>
+     simp[] >> fs[EVERY_MEM] >> metis_tac[is_terminator_def]) >>
+  qabbrev_tac `z = sccp_bottom with sl_executable := T` >>
+  qabbrev_tac `p = FOLDL (\lat i. sccp_transfer_inst fn i lat) z upre` >>
+  `z.sl_executable /\ p.sl_executable /\ z.sl_targets = FEMPTY /\ p.sl_targets = FEMPTY` by
+    simp[Abbr `z`,Abbr `p`,trial_sccp_fold_exec,trial_sccp_nonterm_targets,sccp_bottom_def] >>
+  qabbrev_tac `a = FOLDL (\lat i. sccp_transfer_inst fn i lat) z utl` >>
+  qabbrev_tac `b = FOLDL (\lat i. sccp_transfer_inst fn i lat) p utl` >>
+  `a.sl_executable /\ b.sl_executable /\
+   (!x c. const_lookup a.sl_vals x = CL_Const c ==> const_lookup b.sl_vals x = CL_Const c)` by
+    (simp[Abbr `a`,Abbr `b`,trial_sccp_fold_exec] >>
+     mp_tac (Q.SPECL [`fn`,`utl`,`z`,`p`] sccp_run_const_refine) >>
+     simp[Abbr `z`,sccp_bottom_def,const_lookup_def]) >>
+  `FLOOKUP a.sl_targets v <> NONE /\ FLOOKUP b.sl_targets v <> NONE` by
+    (simp[Abbr `a`,Abbr `b`] >> metis_tac[trial_sccp_jmp_run]) >>
+  qabbrev_tac `a1 = sccp_edge_transfer fn u v a` >>
+  qabbrev_tac `b1 = sccp_edge_transfer fn u v b` >>
+  `a1.sl_executable /\ b1.sl_executable /\ a1.sl_targets = FEMPTY /\ b1.sl_targets = FEMPTY` by
+    simp[Abbr `a1`,Abbr `b1`,sccp_edge_transfer_def,m2v_ao_walk_phi_fields] >>
+  `!x c. const_lookup a1.sl_vals x = CL_Const c ==> const_lookup b1.sl_vals x = CL_Const c` by
+    (mp_tac (Q.SPECL [`fn`,`u`,`v`,`a`,`b`] sccp_edge_transfer_const_refine) >>
+     simp[Abbr `a1`,Abbr `b1`]) >>
+  `FDOM (FOLDL (\lat i. sccp_transfer_inst fn i lat) b1 vb.bb_instructions).sl_targets = {w}` by
+    (qpat_x_assum `!tl a b. tl <> [] /\ _ ==> _`
+       (qspecl_then [`vb.bb_instructions`,`a1`,`b1`] mp_tac) >> simp[]) >>
+  fs[LAST_APPEND_NOT_NIL,Abbr `b1`,Abbr `b`,Abbr `p`,FOLDL_APPEND]
 QED
 
 (* The bridge for the witness: drop the index conjuncts, then
@@ -4314,15 +4383,6 @@ Proof
   simp[trial_bb_succs_mem,get_successors_def,get_label_def,is_terminator_def]
 QED
 
-Theorem trial_sccp_phi_fields[local]:
-  !xs lat.
-    (sccp_eval_phis_for_edge src vs xs lat).sl_executable = lat.sl_executable /\
-    (sccp_eval_phis_for_edge src vs xs lat).sl_targets = lat.sl_targets
-Proof
-  Induct >- simp[sccp_eval_phis_for_edge_def] >>
-  simp[sccp_eval_phis_cons] >> rpt gen_tac >> BasicProvers.EVERY_CASE_TAC >> simp[]
-QED
-
 Theorem trial_sccp_edge_phi_repair[local]:
   lookup_block v caller.fn_blocks = SOME vb /\
   lookup_block v out.fn_blocks = SOME ob /\
@@ -4346,7 +4406,7 @@ Proof
      trial_sccp_phi_numeric_repair) >>
   disch_then (qspecl_then [`vb.bb_instructions`,`a with sl_targets := FEMPTY`,
       `a with sl_targets := FEMPTY`] mp_tac) >>
-  simp[trial_sccp_phi_fields]
+  simp[m2v_ao_walk_phi_fields]
 QED
 
 Theorem branch_forces_inline_split:
@@ -4448,7 +4508,7 @@ Proof
          `MEM i (fn_insts caller)` by metis_tac[lookup_block_member_label,MEM_fn_insts] >>
          metis_tac[])
      >> `u <> cb.bb_label` by (strip_tac >> gvs[]) >>
-     simp[Abbr `a0`,Abbr `a1`,sccp_edge_transfer_def,trial_sccp_phi_fields] >> fs[]) >>
+     simp[Abbr `a0`,Abbr `a1`,sccp_edge_transfer_def,m2v_ao_walk_phi_fields] >> fs[]) >>
   `EVERY (\i. ~is_terminator i.inst_opcode) (FRONT vb.bb_instructions)` by
     (irule trial_suffix_front_nonterm >> simp[] >> qexistsl [`vb`,`caller`,`v`,`[]`] >> simp[]) >>
   `FDOM (FOLDL (\lat i. sccp_transfer_inst caller i lat) a1 vb.bb_instructions).sl_targets = {w}` by
