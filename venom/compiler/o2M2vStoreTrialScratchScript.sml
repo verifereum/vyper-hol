@@ -2489,7 +2489,7 @@ Proof
          icf_get_callee_name i = SOME nm /\ rma_is_readonly (readonly_mem_analyze C) nm k ==>
          rma_is_readonly (readonly_mem_analyze R) nm k` by
     (rpt strip_tac >> `?g. MEM g C.ctx_functions /\ g.fn_name = nm` by
-       metis_tac[rma_readonly_mark_in_context] >>
+       metis_tac[rma_readonly_name_in_context] >>
      `?args. i.inst_operands = Label nm :: args` by
        (Cases_on `i.inst_operands` >> fs[icf_get_callee_name_def] >>
         rename1 `i.inst_operands = hd::args` >> Cases_on `hd` >> fs[]) >>

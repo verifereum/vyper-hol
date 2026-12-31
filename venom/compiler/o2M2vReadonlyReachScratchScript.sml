@@ -217,12 +217,3 @@ Proof
   disch_then (qspec_then `result` mp_tac) >>
   PairCases_on `result` >> simp[]
 QED
-
-Theorem rma_readonly_mark_in_context:
-  !C nm k.
-    ALL_DISTINCT (MAP (\f. f.fn_name) C.ctx_functions) /\
-    rma_is_readonly (readonly_mem_analyze C) nm k ==>
-    ?f. MEM f C.ctx_functions /\ f.fn_name = nm
-Proof
-  metis_tac[rma_readonly_name_in_context]
-QED
