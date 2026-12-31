@@ -110,7 +110,7 @@ Proof
   rpt strip_tac >> metis_tac[mem_word_at_zero_range, arithmeticTheory.ADD_COMM]
 QED
 
-Theorem arg_type_fits_default_inf_leaves:
+Theorem arg_type_fits_default_inf_leaves[local]:
   (!t u tv uv P.
      arg_type_fits t u /\ evaluate_type tenv t = SOME tv /\
      evaluate_type tenv u = SOME uv /\ default_inf_leaves_ok P tv ==>
@@ -127,6 +127,15 @@ Proof
   imp_res_tac evaluate_type_TupleT_cases >>
   gvs[evaluate_type_def, default_inf_leaves_ok_def] >>
   metis_tac[]
+QED
+
+Theorem type_widens_to_default_inf_leaves:
+  type_widens_to tenv t u /\ evaluate_type tenv t = SOME tv /\
+  evaluate_type tenv u = SOME uv /\ default_inf_leaves_ok P tv ==>
+  default_inf_leaves_ok P uv
+Proof
+  rw[type_widens_to_def] >> gvs[] >>
+  drule_all_then ACCEPT_TAC (cj 1 arg_type_fits_default_inf_leaves)
 QED
 
 Theorem sparse_lookup_wf_with_default:

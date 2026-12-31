@@ -3225,12 +3225,9 @@ Proof
     simp[value_has_type_def] >>
   drule_all evaluated_typed_memory_no_inf >> simp[inf_leaves_ok_def] >> strip_tac >>
   `default_inf_leaves_ok (K F) tv'` by
-    (qpat_assum `type_widens_to tenv se de`
-       (strip_assume_tac o REWRITE_RULE [type_widens_to_def])
-     >- gvs[] >>
-     irule (cj 1 arg_type_fits_default_inf_leaves) >>
-     goal_assum (drule_at (Pat `arg_type_fits se de`)) >>
-     qexistsl_tac [`tenv`, `tv`] >> simp[]) >>
+    (irule type_widens_to_default_inf_leaves >>
+     goal_assum (drule_at (Pat `type_widens_to tenv se de`)) >>
+     qexists_tac `tv` >> simp[]) >>
   `!i. i < cap ==> typed_copy_entry cenv ctx de se tv' tv
       (case ALOOKUP l i of NONE => default_value tv | SOME v => v)` by
     (rpt strip_tac >> qpat_assum `!cd cs cdt cst cv. _` irule >>

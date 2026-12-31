@@ -1,6 +1,7 @@
 (* Rank assembly for task-owned, footprint-sensitive typed copying. *)
 Theory externalReturnCopyRecursive
 Ancestors
+  exprSimBufferEmpty valueInfMemory
   typedMemoryCopy
   externalReturnCopyAdapter externalReturnCopyFields
   externalReturnCopyArrays externalReturnCopyBulk externalReturnCopyFrame
@@ -280,19 +281,31 @@ Proof
     (conj_tac >> irule return_copy_memory_size >>
      qexists_tac `tenv` >> simp[] >> metis_tac[]) >>
   `default_value tv = default_value tv'` by metis_tac[return_copy_default_widening] >>
+  pure_rewrite_tac[return_copy_entry_def] >> rpt gen_tac >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  `evaluate_type tenv (ArrayT se (Fixed cap)) = SOME (ArrayTV tv (Fixed cap))` by
+    simp[evaluate_type_def] >>
+  `value_has_type (ArrayTV tv (Fixed cap)) (ArrayV (SArrayV l))` by
+    simp[value_has_type_def] >>
+  `default_inf_leaves_ok (K F) tv` by
+    (drule_all evaluated_typed_memory_no_inf >> simp[inf_leaves_ok_def]) >>
+  `default_inf_leaves_ok (K F) tv'` by
+    (mp_tac (Q.INST [`t` |-> `se`, `u` |-> `de`,
+         `tv` |-> `tv`, `uv` |-> `tv'`, `P` |-> `K F`]
+       type_widens_to_default_inf_leaves) >> simp[]) >>
   `!i. i < cap ==> return_copy_entry cenv ctx tenv de se tv' tv
       (case ALOOKUP l i of NONE => default_value tv | SOME v => v)` by
-    (rpt strip_tac >> first_x_assum irule >> simp[Once type_rank_def] >>
+    (rpt strip_tac >> qpat_assum `!cd cs cdt cst cv. _` irule >> simp[Once type_rank_def] >>
      `val_wf tv (case ALOOKUP l i of NONE => default_value tv | SOME v => v)` by
-       (irule return_copy_sparse_lookup_wf >> qexists_tac `cap` >> fs[val_wf_def]) >>
-     `val_wf tv' (case ALOOKUP l i of NONE => default_value tv | SOME v => v)` by
-       (asm_rewrite_tac[] >> irule return_copy_sparse_lookup_wf >>
+       (irule sparse_lookup_wf_with_default >> simp[] >>
         qexists_tac `cap` >> fs[val_wf_def]) >>
-     Cases_on `ALOOKUP l i` >> gvs[]
-     >- metis_tac[vyperTypingTheory.default_value_well_typed,
-                 cj 1 vyperTypingTheory.evaluate_type_well_formed] >>
-     metis_tac[valueEncodingProofsTheory.sparse_has_type_lookup]) >>
-  simp[return_copy_entry_def] >> rpt strip_tac >>
+     `val_wf tv' (case ALOOKUP l i of NONE => default_value tv | SOME v => v)` by
+       (asm_rewrite_tac[] >> irule sparse_lookup_wf_with_default >> simp[] >>
+        qexists_tac `cap` >> fs[val_wf_def]) >>
+     Cases_on `ALOOKUP l i` >> gvs[] >>
+     metis_tac[vyperTypingTheory.default_value_well_typed,
+               cj 1 vyperTypingTheory.evaluate_type_well_formed,
+               valueEncodingProofsTheory.sparse_has_type_lookup]) >>
   qpat_x_assum `compile_store_memory_typed _ _ _ _ _ _ = _` mp_tac >>
   simp[Once compile_store_memory_typed_def, is_word_type_def,
        is_bytestring_type_def] >> strip_tac >>
@@ -310,7 +323,7 @@ Proof
      qpat_x_assum `!i. i < cap ==> return_copy_entry _ _ _ _ _ _ _ _`
        (qspec_then `i` mp_tac) >> simp[] >> strip_tac >>
      `val_wf tv' (case ALOOKUP l i of NONE => default_value tv | SOME v => v)` by
-       (asm_rewrite_tac[] >> irule return_copy_sparse_lookup_wf >>
+       (asm_rewrite_tac[] >> irule sparse_lookup_wf_with_default >> simp[] >>
         qexists_tac `cap` >> fs[val_wf_def]) >>
      Cases_on `ALOOKUP l i` >> gvs[]
      >- metis_tac[vyperTypingTheory.default_value_well_typed,
@@ -318,7 +331,8 @@ Proof
      metis_tac[valueEncodingProofsTheory.sparse_has_type_lookup])) >>
   rpt strip_tac >>
   `val_wf tv (case ALOOKUP l i of NONE => default_value tv | SOME v => v)` by
-    (irule return_copy_sparse_lookup_wf >> qexists_tac `cap` >> fs[val_wf_def]) >>
+    (irule sparse_lookup_wf_with_default >> simp[] >>
+        qexists_tac `cap` >> fs[val_wf_def]) >>
   drule externalReturnCopyTransportTheory.return_footprint_le_layout >> strip_tac >>
   `i * type_memory_size tv + type_memory_size tv <= cap * type_memory_size tv` by
     (`SUC i <= cap` by decide_tac >>
