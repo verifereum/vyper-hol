@@ -1973,7 +1973,14 @@ Theorem ci_mono_compile_store_bytestring:
   ∀ val_op dst_op sa.
     ci_mono sa (SND (compile_store_bytestring val_op dst_op sa))
 Proof
-  cheat
+  simp[contextTheory.compile_store_bytestring_def,
+       contextTheory.compile_bytestring_copy_len_def,
+       contextTheory.compile_bytestring_rounded_len_def, LET_THM] >>
+  rpt (CHANGED_TAC (rpt gen_tac >>
+    (TRY (irule ci_mono_bind >> conj_tac) >>
+     TRY (irule ci_mono_ignore_bind >> conj_tac) >>
+     simp[pairTheory.FORALL_PROD, ci_mono_comp_return,
+          ci_mono_emit_op, ci_mono_emit_void])))
 QED
 
 Theorem ci_mono_compile_copy_memory:

@@ -195,7 +195,19 @@ Theorem valid_conversion_nonword_source:
   well_formed_type tenv src /\ valid_conversion src dst /\
   ~is_word_type src ==> is_bytestring_type src
 Proof
-  cheat
+  Cases_on `src` >> simp[is_word_type_def, is_bytestring_type_def]
+  >~ [`BaseT bt`]
+  >- (Cases_on `bt` >> simp[is_word_type_def, is_bytestring_type_def]
+      >~ [`BytesT bd`]
+      >- (Cases_on `bd` >>
+          simp[is_word_type_def, is_bytestring_type_def,
+               well_formed_type_def, evaluate_type_def]) >>
+      Cases_on `dst` >> simp[valid_conversion_def] >>
+      rename1 `¬valid_conversion _ (BaseT dt)` >>
+      Cases_on `dt` >> simp[valid_conversion_def] >>
+      rename1 `¬valid_conversion _ (BaseT (BytesT dbd))` >>
+      Cases_on `dbd` >> simp[valid_conversion_def]) >>
+  Cases_on `dst` >> simp[valid_conversion_def]
 QED
 
 Theorem mk_convert_op_bytestring_word:

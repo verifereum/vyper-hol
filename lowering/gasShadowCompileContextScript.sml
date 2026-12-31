@@ -313,7 +313,10 @@ Theorem gas_shadow_compiles_bytestring_copy_len:
   gas_shadow_compiles (compile_bytestring_copy_len op)
     (compile_bytestring_copy_len op)
 Proof
-  cheat
+  simp[compile_bytestring_copy_len_def, compile_bytestring_rounded_len_def, LET_THM] >>
+  match_mp_tac gas_shadow_compiles_bind >> conj_tac
+  >- simp[gas_shadow_compiles_bind, gas_shadow_compiles_return] >>
+  simp[pairTheory.FORALL_PROD]
 QED
 
 Theorem gas_shadow_compiles_store_bytestring:

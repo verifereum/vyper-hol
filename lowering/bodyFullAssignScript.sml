@@ -16237,7 +16237,7 @@ Resume body_assign_immutable_memory_joint[bytes]:
     (drule_all type_widens_to_value_has_type >> strip_tac >> gvs[]) >>
   `value_no_inf itv v` by
     (qspecl_then [`get_tenv cx`, `ity`, `itv`] mp_tac valueCopyBytesTheory.bytestring_type_value >>
-     simp[] >> rw[inf_leaves_ok_def]) >>
+     rw[] >> Cases_on `v` >> simp[inf_leaves_ok_def]) >>
   `immutable_value_admissible itv v` by drule_all_then ACCEPT_TAC typed_immutable_admissible >>
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
        stmt_state_rel H ctx func ce cx ee s /\ ghost_inv_at (DF H) lo d ce cx ee G tn s /\
