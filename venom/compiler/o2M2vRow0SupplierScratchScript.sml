@@ -11,7 +11,7 @@ Ancestors
   o1ContractSimplifyCfg o1ContractSimplifyCfgSrcStatic irSupply venomCompilerWf
   o2ForwardingWalkInput o2ForwardingFnShape fnScheduleReplaceProps
   o2PtrRowBase o2WalkStageFactsScratch functionInlinerContract venomWf venomInst
-  o2ReadonlyMemoryArgsScratch
+  o2ReadonlyMemoryArgsScratch loweringParamPrefix simplifyCfgParamPrefix o2PreWalkOpcodes
 
 Theorem m2v_pin_walk_input_row:
   !deploy mods exps rp runtime_bc unit layouts addr art threshold pre supply entry.
@@ -44,6 +44,7 @@ Theorem m2v_store_line_pre_walk_simplify_cfg:
     walk_input_invariant unit supply /\
     o1_ctx_shape_at ShapeO2 unit.cu_context /\
     o1_source_unit_ok_at ShapeO2 unit /\ unit_defs_reach_uses unit /\
+    EVERY param_layout_ok unit.cu_context.ctx_functions /\
     run_pipeline_stage rp (PS_MapFunctions [CFP_Simple VP_SimplifyCFG])
       unit supply = SOME (unit',supply') /\
     (!fn' a ao.
@@ -82,6 +83,7 @@ Theorem m2v_no_ret_buf_copy_simplify_cfg:
     walk_input_invariant unit supply /\
     o1_ctx_shape_at ShapeO2 unit.cu_context /\
     o1_source_unit_ok_at ShapeO2 unit /\ unit_defs_reach_uses unit /\
+    EVERY param_layout_ok unit.cu_context.ctx_functions /\
     run_pipeline_stage rp (PS_MapFunctions [CFP_Simple VP_SimplifyCFG])
       unit supply = SOME (unit',supply') /\
     EVERY (m2v_no_ret_buf_copy unit.cu_context) unit.cu_context.ctx_functions ==>
@@ -181,6 +183,7 @@ Proof
   qpat_x_assum `run_pipeline_stages rp [PS_DiscardAnalyses] _ _ = _` mp_tac >>
   simp[run_pipeline_stages_def,run_pipeline_stage_discard] >> strip_tac >>
   drule_all o2_lowered_walk_input >> strip_tac >>
+  drule lower_vyper_unit_param_layout_ok >> strip_tac >>
   `EVERY wf_function unit.cu_context.ctx_functions /\ EVERY fn_inst_wf unit.cu_context.ctx_functions` by
     (fs[o1_ctx_shape_at_def, o1_fn_shape_at_def,EVERY_MEM] >> metis_tac[]) >>
   `m2v_store_line_pre_walk cfg.cu_context` by

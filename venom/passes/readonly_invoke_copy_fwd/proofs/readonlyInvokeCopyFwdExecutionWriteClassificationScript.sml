@@ -13,7 +13,7 @@ Ancestors
   ptrDiscipline taintAgree venomState finite_map list pred_set words
   readonlyMemoryArgsDefs
 
-Theorem icf_invoke_layout_no_hidden[local]:
+Theorem icf_invoke_layout_no_hidden:
   EVERY (\fn. fn_hidden_fmp_param fn = NONE) functions ==>
   !inst nm k. icf_invoke_layout functions inst <> SOME (nm, SOME k)
 Proof
