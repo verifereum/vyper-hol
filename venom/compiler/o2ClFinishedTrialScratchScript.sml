@@ -12,10 +12,7 @@ Ancestors
   o2FmpLoweringHandoffDefs o2DynRootsDefs o2MiddleStretchDefs
   o2PassContract o1PassContract fmpStageRel gasEventPadding gasCount
   gasEvents passSimulationDefs option ptrStaticDiscipline
-  frameJointTransition frameJointTrace frameActivationLifetime
-  frameResolvedTrace frameActivationCache frameActivationLookup
-  frameRelocationBinding frameRelocationGuardedValues frameRelocationLocal
-  concretizeLayoutPositions unitMemInv unitShapeDefs stackPlanGen
+  unitMemInv unitShapeDefs stackPlanGen
   o2ConcretizeCutScratch o1SafeUpto
   concretizePtrChronologicalHistory concretizePtrStagePlacements
   concretizePtrPairedFields concretizePtrPairedPrefix
@@ -354,26 +351,17 @@ Inductive frame_reachable_while_from:
        f.cf_fn inst' (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx))
 End
 
-(* (a) the pointer line of ptr_discipline_of, from the function's own entry *)
-Definition cr_src_ptr_ok_def:
-  cr_src_ptr_ok C form g PG0 tn eom s <=>
-    !stk PG1 G tn1 fn inst u.
-      frame_reachable_while_from F (\G tn fn inst s. ~decode_stop G tn fn s)
-        (form 37 g) [] PG0 FEMPTY tn s (all_at C form 37)
-        stk PG1 G tn1 fn inst u ==>
-      ptr_state_ok eom G tn1 fn inst u \/ decode_stop G tn1 fn u
-End
-
-(* (a) its allocation lines, from the function's own entry *)
-Definition cr_src_allocas_def:
-  cr_src_allocas C form g PG0 tn eom s <=>
-    eom <= s.vs_alloca_next /\
-    !stk PG1 G tn1 fn inst u.
-      frame_reachable_while_from F (\G tn fn inst s. ~decode_stop G tn fn s)
-        (form 37 g) [] PG0 FEMPTY tn s (all_at C form 37)
-        stk PG1 G tn1 fn inst u ==>
-      allocas_from eom u /\
-      (ctx_has_dalloca (all_at C form 37) ==> allocas_below_fmp u)
+(* (a) in the function's own frame, on a returning run, a write through an
+   operand with a record lies inside that record, and a record that starts
+   below the end of the fixed region is on the chosen list. *)
+Definition cr_src_recorded_write_def:
+  cr_src_recorded_write C form g PG0 eom s <=>
+    !m0 ir se.
+      run_blocks m0 (all_at C form 37) (form 37 g) s = IntRet ir se ==>
+      !PG1 G fn inst u op b sz i.
+        cl_point (all_at C form 37) (form 37 g) PG0 s [] PG1 G fn inst u /\
+        op_prov G op = SOME (b,sz) /\ cl_writes inst u op i ==>
+        cl_in_range (b,sz) i /\ (b < eom ==> MEM (SOME (b,sz)) PG0)
 End
 
 (* (b) the five antecedents of fmp_handoff_dyn_sep_def *)
@@ -556,7 +544,8 @@ Definition cr_protected_below_entry_def:
     !r i. cl_protected ro g' PG' r /\ cl_in_range r i ==> i < lo
 End
 
-(* (j0) as (j), for form 37 g from s, over the reach of (a). *)
+(* (j0) as (j), for form 37 g from s, over the reach with no decode_stop on
+   the way. *)
 Definition cr_src_write_no_exception_def:
   cr_src_write_no_exception C form g PG0 tn s <=>
     !m0 ir se.
@@ -581,8 +570,7 @@ Theorem cr_handoff_own_frame:
   !rpolicy C form Del g D vs' fmp eom gs0 sm lo stk PG G tn p fl ei s t
    PG0 PG' psites ro m jr te.
     run_blocks m (stretch_ctx C form 38 g) (form 38 g) t = IntRet jr te /\
-    cr_src_ptr_ok C form g PG0 tn eom s /\
-    cr_src_allocas C form g PG0 tn eom s /\
+    cr_src_recorded_write C form g PG0 eom s /\
     cr_handoff_step rpolicy C form g /\
     cr_handoff_callees Del C form g vs' fmp eom /\
     cr_handoff_root D C form g vs' fmp eom gs0 /\
@@ -606,9 +594,8 @@ QED
 
 (* ===== The third header: the placing step, form 36 to form 37 =====
 
-   Both forms are uniform and both runs start at the one root state vs0; no
-   trace is restarted at a function's entry.  What is new at form 37 is the
-   record list PG0, the form-36 list moved by the placement. *)
+   Both forms are uniform and both runs start at the one root state vs0.  The
+   record list PG0 of form 37 is read off one snapshot of their pairing. *)
 
 (* The stage and its context conditions *)
 Definition cp_stage_def:
@@ -632,162 +619,56 @@ Definition cp_root36_def:
     fmp_variant_room NONE (all_at C form 37) vs0
 End
 
-(* The function's entry at form 36, on a trace from the root *)
-Definition cp_entry36_def:
-  cp_entry36 C form g vs0 q0 esc qsc stk36 PG36 tn36 ei36 s36 oms om hs h <=>
-    joint_trace vs0 (all_at C form 36) q0 esc qsc
-      (JointConfig stk36 PG36 FEMPTY tn36 (form 36 g) ei36 s36 oms om hs h) /\
-    fn_entry_state (form 36 g) s36
-End
-
-Definition cp_entry_ann_def:
-  cp_entry_ann C form g nlife birth ids rp rv anns stk36 PG36 tn36 ei36 s36 oms om hs h <=>
-    resolved_config_ok
-      (JointConfig stk36 PG36 FEMPTY tn36 (form 36 g) ei36 s36 oms om hs h)
-      (birth::ids) ((rp,rv)::anns) /\
-    lifetime_ok nlife (birth::ids)
-      (JointConfig stk36 PG36 FEMPTY tn36 (form 36 g) ei36 s36 oms om hs h) /\
-    (~ctx_has_dalloca (all_at C form 36) ==>
-     resolved_complete
-       (JointConfig stk36 PG36 FEMPTY tn36 (form 36 g) ei36 s36 oms om hs h)
-       ((rp,rv)::anns))
-End
-
-(* The two entries are paired, for every continuation of the form-36 trace *)
-Definition cp_entry_pair_def:
-  cp_entry_pair lo Obs C form g birth ids rv stk36 PG36 tn36 ei36 s36 oms om hs h s <=>
-    s36.vs_labels = s.vs_labels /\
-    !es qs q.
-      joint_chain (all_at C form 36)
-        (JointConfig stk36 PG36 FEMPTY tn36 (form 36 g) ei36 s36 oms om hs h)
-        es qs q ==>
-      local_rel (\u. F)
-        (guarded_ptr (retpc_var (form 36 g))
-          (activation_lookup (0:num) (concretize_positions (all_at C form 37))
-            (birth::ids) (form 36 g::MAP (\f. f.cf_fn) stk36)) rv)
-        (guarded_bytes (retpc_var (form 36 g)) rv tn36)
-        (joint_relocation_demand lo (concretize_positions (all_at C form 37))
-          (JointConfig stk36 PG36 FEMPTY tn36 (form 36 g) ei36 s36 oms om hs h)
-          es qs 0) Obs s36 s
-End
-
-(* The record list of form 37 is the form-36 list moved by the placement *)
-Definition cp_entry_tie_def:
-  cp_entry_tie lo C form g stk36 PG36 tn36 ei36 s36 oms om hs h PG0 <=>
-    LENGTH PG0 = LENGTH PG36 /\
-    !k. k < LENGTH PG36 ==>
-        case EL k PG36 of
-          NONE => EL k PG0 = NONE
-        | SOME (b,sz) =>
-            ?z. relocation_pair lo (concretize_positions (all_at C form 37))
-                  (JointConfig stk36 PG36 FEMPTY tn36 (form 36 g) ei36 s36 oms om hs h)
-                  b z /\
-                EL k PG0 = SOME (z,sz)
-End
-
 (* The function's entry at form 37, from the same root *)
 Definition cp_entry37_def:
-  cp_entry37 C form g vs0 stk PG G tn ei s PG0 eom <=>
+  cp_entry37 C form g vs0 stk PG G tn ei s PG0 <=>
     frame_reachable F vs0 (all_at C form 37) stk PG G tn (form 37 g) ei s /\
-    fn_entry_state (form 37 g) s /\ cr_entry_ext PG PG0 /\
-    eom <= s.vs_alloca_next
+    fn_entry_state (form 37 g) s /\ cr_entry_ext PG PG0
 End
 
-(* psites holds the function's own placed buffers and the reserved bytes
-   below lo. *)
+(* psites holds the placed sites of the function's own ALLOCAs and the
+   reserved bytes below lo. *)
 Definition cp_psites_cover_def:
-  cp_psites_cover lo C form g stk36 PG36 tn36 ei36 s36 oms om hs h
-      (psites : num |-> (num # num)) <=>
+  cp_psites_cover lo positions form g (psites : num |-> (num # num)) <=>
     (?k0. FLOOKUP psites k0 = SOME (0,lo)) /\
-    !es qs q aid b sz.
-      joint_chain (all_at C form 36)
-        (JointConfig stk36 PG36 FEMPTY tn36 (form 36 g) ei36 s36 oms om hs h)
-        es qs q /\
-      activation_cache q (LENGTH stk36) (form 36 g) aid (b,sz) ==>
-      FLOOKUP psites aid =
-        SOME (concretize_positions (all_at C form 37) (form 36 g) aid, sz)
+    !inst site.
+      MEM inst (fn_insts (form 36 g)) /\ inst.inst_opcode = ALLOCA /\
+      FLOOKUP positions (Allocation inst.inst_id) = SOME site ==>
+      FLOOKUP psites inst.inst_id = SOME site
 End
 
+(* The view is the O2 walk view of cml_cut_stage.  The paired prefix is the
+   one at the entry itself, so its last snapshot is the entry's, and PG0 is
+   read off it as in cp_restart_record_relation below.  After it come the
+   premises of ptr_paired_history_coverage_safe with no giver at the O2
+   rules. *)
 Theorem cp_placing_own_entry:
-  !rpolicy view C form g D lo eom vs0 q0 esc qsc stk36 PG36 tn36 ei36 s36 oms
-   om hs h birth ids rp rv anns nlife Obs stk PG G tn ei s PG0 psites m jr se.
-    cp_stage rpolicy view C form g eom /\
+  !rpolicy C form g D lo eom vs0 R lp positions stk PG G tn ei s
+   h0 a0 ht0 done0 tokens_e registry_e births_e PT_e TG_e saved_e entries_e
+   H0 calls0 ws0 PG0 psites m jr se.
+    cp_stage rpolicy
+      (walk_view_at ShapeO2 o2_fn_row_djmp_inv rpolicy 37
+         (DROP 37 o2_fn_passes)) C form g eom /\
     cp_root36 D lo C form vs0 /\
-    cp_entry36 C form g vs0 q0 esc qsc stk36 PG36 tn36 ei36 s36 oms om hs h /\
-    cp_entry_ann C form g nlife birth ids rp rv anns
-      stk36 PG36 tn36 ei36 s36 oms om hs h /\
-    cp_entry_pair lo Obs C form g birth ids rv
-      stk36 PG36 tn36 ei36 s36 oms om hs h s /\
-    cp_entry_tie lo C form g stk36 PG36 tn36 ei36 s36 oms om hs h PG0 /\
-    cp_entry37 C form g vs0 stk PG G tn ei s PG0 eom /\
-    cp_psites_cover lo C form g stk36 PG36 tn36 ei36 s36 oms om hs h psites /\
-    cr_src_write_no_exception C form g PG0 tn s ==>
-    cr_src_ptr_ok C form g PG0 tn eom s /\
-    cr_src_allocas C form g PG0 tn eom s /\
-    cr_unrecorded_write_placed psites eom (all_at C form 37) (form 37 g)
-      PG0 s m jr se
-Proof
-  cheat
-QED
-
-(* ===== The fourth header: the entry form of the owed pairing =====
-
-   A function's entry reached from the root at form 37, with no decode_stop
-   on the way or at the entry, is paired with an entry of the same function
-   on a form-36 trace from the same root. *)
-
-Theorem cp_pullback_entry:
-  !rpolicy view C form g D lo eom vs0 stk PG G tn ei s.
-    cp_stage rpolicy view C form g eom /\
-    cp_root36 D lo C form vs0 /\
+    cp_entry37 C form g vs0 stk PG G tn ei s PG0 /\
     frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
       vs0 (all_at C form 37) stk PG G tn (form 37 g) ei s /\
-    ~decode_stop G tn (form 37 g) s /\ fn_entry_state (form 37 g) s ==>
-    ?q0 esc qsc stk36 PG36 tn36 ei36 s36 oms om hs h birth ids rp rv anns
-     nlife Obs PG0.
-      cp_entry36 C form g vs0 q0 esc qsc stk36 PG36 tn36 ei36 s36 oms om hs h /\
-      cp_entry_ann C form g nlife birth ids rp rv anns
-        stk36 PG36 tn36 ei36 s36 oms om hs h /\
-      cp_entry_pair lo Obs C form g birth ids rv
-        stk36 PG36 tn36 ei36 s36 oms om hs h s /\
-      cp_entry_tie lo C form g stk36 PG36 tn36 ei36 s36 oms om hs h PG0 /\
-      cr_entry_ext PG PG0
-Proof
-  cheat
-QED
-
-(* ===== The bridge from the landed pairing: the entry's trace ===== *)
-
-(* A point at index 0 with no previous block is a function's entry.
-   Route: cases on the last rule of the history.  The entry and call rules
-   start with FEMPTY as the map, from a state with empty variables, and at
-   index 0 enters_block changes no variable.  The next and ret rules end at a
-   successor index.  In the block rule the terminator sets the previous block
-   (le_terminator_prev_bb) and eval_phis keeps it (eval_phis_prev_bb). *)
-Theorem cp_chrono_entry_fields:
-  !vs0 X h stk PG G tn fn inst s.
-    ptr_chrono_history vs0 X h (ptr_observe stk PG G tn fn inst s) /\
-    vs0.vs_vars = FEMPTY /\
-    s.vs_inst_idx = 0 /\ s.vs_prev_bb = NONE ==>
-    s.vs_vars = FEMPTY /\ G = FEMPTY
-Proof
-  cheat
-QED
-
-(* The part of cp_pullback_entry the landed pairing reaches: the form-36
-   trace, its annotations and the equal labels.  After cp_pullback_entry's
-   own hypotheses come the stop premise and the step premise of
-   ptr_paired_history_coverage, that theorem's four static hypotheses with
-   no giver at the O2 rules, and, where the context has a DALLOCA, the
-   pointer line joint_trace_coherent_annotations_upto asks (section 5, trace
-   texts at the O2 pointer rules). *)
-Theorem cp_pullback_entry_trace:
-  !rpolicy view C form g D lo eom vs0 stk PG G tn ei s R lp positions.
-    cp_stage rpolicy view C form g eom /\
-    cp_root36 D lo C form vs0 /\
-    frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
-      vs0 (all_at C form 37) stk PG G tn (form 37 g) ei s /\
-    ~decode_stop G tn (form 37 g) s /\ fn_entry_state (form 37 g) s /\
+    ~decode_stop G tn (form 37 g) s /\
+    ptr_paired_prefix R lp positions lo vs0
+      (all_at C form 36) (all_at C form 37)
+      h0 a0 ht0 (ptr_observe stk PG G tn (form 37 g) ei s) done0
+      tokens_e registry_e births_e PT_e TG_e saved_e entries_e
+      H0 calls0 ws0 /\
+    LENGTH PG0 = LENGTH PG /\
+    (!k. k < LENGTH PG0 ==>
+         EL k PG0 =
+         case EL k PG of
+           SOME r => SOME r
+         | NONE =>
+             (case EL k PT_e of
+                NONE => NONE
+              | SOME (token : num,aid) =>
+                  FLOOKUP positions (Allocation aid))) /\
     (!h a ht at done tokens registry births PT TG saved entries H calls ws.
       ptr_paired_prefix R lp positions lo vs0
         (all_at C form 36) (all_at C form 37)
@@ -827,15 +708,11 @@ Theorem cp_pullback_entry_trace:
         IS_SOME (FLOOKUP (lp f) (Allocation i.inst_id)))
       (all_at C form 36).ctx_functions /\
     (!f f'. ptr_paired_code R lp positions f f' ==> f'.fn_name = f.fn_name) /\
-    (ctx_has_dalloca (all_at C form 36) ==>
-      ptr_discipline_upto F lo (SUC (LENGTH vs0.vs_gas_readings))
-        (all_at C form 36) vs0) ==>
-    ?q0 esc qsc stk36 PG36 tn36 ei36 s36 oms om hs h birth ids rp rv anns
-     nlife.
-      cp_entry36 C form g vs0 q0 esc qsc stk36 PG36 tn36 ei36 s36 oms om hs h /\
-      cp_entry_ann C form g nlife birth ids rp rv anns
-        stk36 PG36 tn36 ei36 s36 oms om hs h /\
-      s36.vs_labels = s.vs_labels
+    cp_psites_cover lo positions form g psites /\
+    cr_src_write_no_exception C form g PG0 tn s ==>
+    cr_src_recorded_write C form g PG0 eom s /\
+    cr_unrecorded_write_placed psites eom (all_at C form 37) (form 37 g)
+      PG0 s m jr se
 Proof
   cheat
 QED
