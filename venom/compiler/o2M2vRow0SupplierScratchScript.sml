@@ -77,6 +77,152 @@ Proof
   cheat
 QED
 
+Theorem o2_simplify_cfg_pre_walk_functions:
+  walk_input_invariant unit supply /\
+  o1_ctx_shape_at ShapeO2 unit.cu_context /\
+  o1_source_unit_ok_at ShapeO2 unit /\ unit_defs_reach_uses unit /\
+  run_pipeline_stage rp (PS_MapFunctions [CFP_Simple VP_SimplifyCFG])
+    unit supply = SOME (unit',supply') ==>
+  unit'.cu_context.ctx_functions = MAP simplify_cfg_fn unit.cu_context.ctx_functions
+Proof
+  strip_tac >>
+  mp_tac (BETA_RULE (Q.SPECL [`K T`,`rp`,`unit`,`supply`,`unit'`,`supply'`]
+    o2_simplify_cfg_walk_input_with)) >> simp[combinTheory.K_DEF]
+QED
+
+Theorem m2v_scfg_invoke_has_ret_buf_eq:
+  !rp unit supply unit' supply'.
+    walk_input_invariant unit supply /\
+    o1_ctx_shape_at ShapeO2 unit.cu_context /\
+    o1_source_unit_ok_at ShapeO2 unit /\ unit_defs_reach_uses unit /\
+    EVERY param_layout_ok unit.cu_context.ctx_functions /\
+    run_pipeline_stage rp (PS_MapFunctions [CFP_Simple VP_SimplifyCFG])
+      unit supply = SOME (unit',supply') ==>
+    !i. icf_invoke_has_ret_buf (icf_fn_meta_of unit'.cu_context) unit'.cu_context.ctx_functions i =
+        icf_invoke_has_ret_buf (icf_fn_meta_of unit.cu_context) unit.cu_context.ctx_functions i
+Proof
+  rpt gen_tac >> strip_tac >>
+  qabbrev_tac `Q = \f. ?old. MEM old unit.cu_context.ctx_functions /\
+    old.fn_name = f.fn_name /\ old.fn_call_abi = f.fn_call_abi /\
+    (!i. MEM i (fn_insts f) /\ ~is_terminator i.inst_opcode ==> MEM i (fn_insts old))` >>
+  mp_tac (Q.SPECL [`Q`,`rp`,`unit`,`supply`,`unit'`,`supply'`]
+    o2_simplify_cfg_walk_input_with) >> asm_rewrite_tac[] >>
+  impl_tac
+  >- (simp[Abbr `Q`] >> conj_tac
+      >- (rpt strip_tac >> qexists_tac `old` >>
+          `fn_identity_metadata_eq (simplify_cfg_fn f) f` by
+            metis_tac[simplifyCfgLabelPropsTheory.simplify_cfg_fn_metadata] >>
+          fs[fn_identity_metadata_eq_def,SUBSET_DEF,MEM_FILTER] >>
+          metis_tac[])
+      >> simp[EVERY_MEM] >> gen_tac >> strip_tac >> qexists_tac `f` >> simp[]) >>
+  strip_tac >>
+  qpat_x_assum `unit'.cu_context.ctx_functions = MAP simplify_cfg_fn _` kall_tac >>
+  `ALL_DISTINCT (unit_label_namespace unit)` by
+    fs[o2WalkInputInvariantTheory.walk_input_invariant_def,unit_labels_wf_namespace] >>
+  qabbrev_tac `params = \nm. FILTER (\i. is_param_opcode i.inst_opcode)
+    (fn_entry_insts (THE (lookup_function nm unit.cu_context.ctx_functions)))` >>
+  mp_tac (BETA_RULE (Q.INST [`scope` |-> `K T`, `params` |-> `params`,
+      `unit` |-> `unit`, `out` |-> `unit'`, `s` |-> `supply`, `s'` |-> `supply'`]
+      run_pre_walk_simplify_cfg_scoped_entry_params)) >> simp[] >>
+  impl_tac
+  >- (asm_rewrite_tac[] >> simp[EVERY_MEM,Abbr `params`] >>
+      rpt strip_tac >>
+      `lookup_function f.fn_name unit.cu_context.ctx_functions = SOME f` by
+        (irule functionInlinerSiteShapeTheory.ctx_wf_lookup_function_self >> fs[o2WalkInputInvariantTheory.walk_input_invariant_def]) >>
+      fs[o1_ctx_shape_at_def,o1_fn_shape_at_def,EVERY_MEM]) >>
+  strip_tac >>
+  `!f. MEM f unit'.cu_context.ctx_functions ==>
+       ?old. MEM old unit.cu_context.ctx_functions /\
+         old.fn_name = f.fn_name /\ old.fn_call_abi = f.fn_call_abi /\
+         fn_user_param_insts old = fn_user_param_insts f /\
+         (!i. MEM i (fn_insts f) /\ ~is_terminator i.inst_opcode ==> MEM i (fn_insts old))` by
+    (rpt strip_tac >> fs[Abbr `Q`,EVERY_MEM] >>
+     qpat_x_assum `!f. MEM f unit'.cu_context.ctx_functions ==> ?old. _`
+       (qspec_then `f` mp_tac) >> asm_rewrite_tac[] >> strip_tac >>
+     qexists_tac `old` >> asm_rewrite_tac[] >>
+     `lookup_function f.fn_name unit.cu_context.ctx_functions = SOME old` by
+       (qpat_x_assum `old.fn_name = f.fn_name` (fn th => rewrite_tac[GSYM th]) >>
+        irule functionInlinerSiteShapeTheory.ctx_wf_lookup_function_self >>
+        fs[o2WalkInputInvariantTheory.walk_input_invariant_def]) >>
+     `FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts old) =
+       FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts f)` by
+       (qpat_x_assum `!f. MEM f unit'.cu_context.ctx_functions ==> wf_function f /\ _`
+          (qspec_then `f` mp_tac) >> asm_rewrite_tac[] >> simp[Abbr `params`]) >>
+     `(\i. i.inst_opcode = PARAM /\ is_param_opcode i.inst_opcode) =
+       (\i. i.inst_opcode = PARAM)` by
+       (simp[FUN_EQ_THM,is_param_opcode_iff] >> metis_tac[]) >>
+     qpat_x_assum `FILTER _ (fn_entry_insts old) = FILTER _ (fn_entry_insts f)`
+       (mp_tac o AP_TERM ``FILTER (\i. i.inst_opcode = PARAM)``) >>
+     asm_simp_tac bool_ss [callLayoutDefsTheory.fn_user_param_insts_def,rich_listTheory.FILTER_FILTER]) >>
+  `ctx_fn_names unit'.cu_context = ctx_fn_names unit.cu_context` by
+    (`!threshold. PS_MapFunctions [CFP_Simple VP_SimplifyCFG] <>
+                  PS_InlineFunctions threshold` by simp[] >>
+     drule_all run_pipeline_stage_structural >> simp[]) >>
+  `icf_fn_meta_of unit'.cu_context = icf_fn_meta_of unit.cu_context` by
+    (irule icf_fn_meta_of_cong >> asm_rewrite_tac[] >>
+     qpat_x_assum `ctx_fn_names unit'.cu_context = ctx_fn_names unit.cu_context` mp_tac >>
+     simp[ctx_fn_names_def,MAP_EQ_EVERY2,LIST_REL_EL_EQN] >> rpt strip_tac >>
+     rename1 `n < LENGTH unit'.cu_context.ctx_functions` >>
+     qabbrev_tac `f = EL n unit'.cu_context.ctx_functions` >>
+     qabbrev_tac `g = EL n unit.cu_context.ctx_functions` >>
+     `MEM f unit'.cu_context.ctx_functions /\ MEM g unit.cu_context.ctx_functions` by
+       simp[Abbr `f`,Abbr `g`,EL_MEM] >>
+     qpat_x_assum `!f. MEM f unit'.cu_context.ctx_functions ==> ?old. _`
+       (qspec_then `f` mp_tac) >> asm_rewrite_tac[] >> strip_tac >>
+     `old.fn_name = g.fn_name` by metis_tac[] >>
+     `lookup_function old.fn_name unit.cu_context.ctx_functions = SOME old /\
+       lookup_function g.fn_name unit.cu_context.ctx_functions = SOME g` by
+       (conj_tac >> irule functionInlinerSiteShapeTheory.ctx_wf_lookup_function_self >>
+        fs[o2WalkInputInvariantTheory.walk_input_invariant_def]) >>
+     `old = g` by
+       (qpat_x_assum `lookup_function old.fn_name _ = SOME old` mp_tac >>
+        qpat_x_assum `old.fn_name = g.fn_name` (fn th => rewrite_tac[th]) >>
+        simp[EQ_SYM_EQ]) >>
+     fs[Abbr `f`,Abbr `g`,icf_fn_meta_of_fn_def]) >>
+  `EVERY (\f. EVERY (\i. i.inst_opcode <> FMP_PARAM) (fn_insts f))
+    unit.cu_context.ctx_functions` by
+    (qpat_x_assum `o1_source_unit_ok_at ShapeO2 unit` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     simp[o2UnitShapeDefsTheory.o1_source_unit_ok_at_def,unitShapeDefsTheory.raw_opcode_ok_def,EVERY_MEM] >>
+     rpt strip_tac >>
+     qpat_x_assum `!fn. MEM fn unit.cu_context.ctx_functions ==> !inst. MEM inst (fn_insts fn) ==> _`
+       (qspec_then `f` mp_tac) >> simp[] >>
+     qexists_tac `i` >> simp[]) >>
+  `EVERY (\f. EVERY (\i. i.inst_opcode <> FMP_PARAM) (fn_insts f))
+    unit'.cu_context.ctx_functions` by
+    (mp_tac (BETA_RULE (Q.INST
+       [`op_ok` |-> `\op. op <> FMP_PARAM`, `out` |-> `unit'`,
+        `s` |-> `supply`, `s'` |-> `supply'`]
+       o2_simplify_cfg_stage_opcode_every)) >> simp[]) >>
+  `!xs. EVERY (\i. i.inst_opcode <> FMP_PARAM) xs ==>
+        FIND (\i. i.inst_opcode = FMP_PARAM) xs = NONE` by
+    (Induct >> simp[FIND_thm]) >>
+  `!f. EVERY (\i. i.inst_opcode <> FMP_PARAM) (fn_insts f) ==>
+       fn_hidden_fmp_param f = NONE` by
+    (gen_tac >> Cases_on `f.fn_blocks` >>
+     simp[callLayoutDefsTheory.fn_hidden_fmp_param_def,callLayoutDefsTheory.fn_entry_insts_def,
+          entry_block_def,fn_insts_def,fn_insts_blocks_def,EVERY_APPEND]) >>
+  `EVERY (\f. fn_hidden_fmp_param f = NONE) unit.cu_context.ctx_functions /\
+   EVERY (\f. fn_hidden_fmp_param f = NONE) unit'.cu_context.ctx_functions` by
+    (fs[EVERY_MEM] >> metis_tac[]) >>
+  `!xs nm. IS_SOME (FIND (\f. f.fn_name = nm) xs) <=>
+      MEM nm (MAP (\f. f.fn_name) xs)` by
+    (Induct >> simp[FIND_thm] >> rpt strip_tac >> Cases_on `h.fn_name = nm` >> simp[]) >>
+  `!i nm h. icf_invoke_layout unit'.cu_context.ctx_functions i = SOME (nm,h) <=>
+            icf_invoke_layout unit.cu_context.ctx_functions i = SOME (nm,h)` by
+    (simp[icf_invoke_layout_decode_no_hidden,GSYM ctx_fn_names_def]) >>
+  `!i. icf_invoke_layout unit'.cu_context.ctx_functions i =
+       icf_invoke_layout unit.cu_context.ctx_functions i` by
+    (qpat_x_assum `!i nm h. _ <=> _` mp_tac >> POP_ASSUM_LIST (K ALL_TAC) >>
+     strip_tac >> gen_tac >>
+     Cases_on `icf_invoke_layout unit'.cu_context.ctx_functions i` >>
+     Cases_on `icf_invoke_layout unit.cu_context.ctx_functions i` >>
+     fs[] >> Cases_on `x` >> rename1 `icf_invoke_layout _ i = SOME (nm,h)` >>
+     qpat_x_assum `!i nm h. _ <=> _` (qspecl_then [`i`,`nm`,`h`] mp_tac) >>
+     simp[EQ_SYM_EQ]) >>
+  simp[invokeCopyFwdCommonDefsTheory.icf_invoke_has_ret_buf_def]
+QED
+
 (* SimplifyCFG: the store line at the output, given that the guard goes back
    to the input. *)
 Theorem m2v_store_line_pre_walk_simplify_cfg:
@@ -102,7 +248,183 @@ Theorem m2v_store_line_pre_walk_simplify_cfg:
     m2v_store_line_pre_walk unit.cu_context ==>
     m2v_store_line_pre_walk unit'.cu_context
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  drule_all o2_simplify_cfg_pre_walk_functions >> strip_tac >>
+  drule_all m2v_scfg_invoke_has_ret_buf_eq >> strip_tac >>
+  drule_all o2_simplify_cfg_stage_call_arity_origins >> strip_tac >>
+  qabbrev_tac `ctx0 = unit.cu_context` >> qabbrev_tac `ctx1 = unit'.cu_context` >>
+  `!f. MEM f ctx0.ctx_functions ==>
+       wf_function f /\ fn_inst_wf f /\ first_block_no_preds f /\
+       scfg_jnz_condition_ok f /\ fn_defs_reach_uses f /\
+       EVERY (\i. i.inst_opcode <> PHI) (fn_insts f) /\ no_dret f /\
+       (simplify_cfg_fn f).fn_name = f.fn_name` by
+    (gen_tac >> strip_tac >>
+     `o1_fn_shape_at ShapeO2 ctx0 f` by fs[o1_ctx_shape_at_def,EVERY_MEM] >>
+     `fn_defs_reach_uses f` by fs[Abbr `ctx0`,unit_defs_reach_uses_def,EVERY_MEM] >>
+     `EVERY (\i. i.inst_opcode <> PHI) (fn_insts f)` by
+       (fs[Abbr `ctx0`,o1_source_unit_ok_at_def,EVERY_MEM] >> rpt strip_tac >>
+        qpat_x_assum `!fn. MEM fn unit.cu_context.ctx_functions ==> !inst. MEM inst (fn_insts fn) ==> raw_opcode_ok _ \/ _`
+          (qspec_then `f` mp_tac) >> simp[] >>
+        qexists_tac `i` >> simp[raw_opcode_ok_def]) >>
+     `scfg_jnz_condition_ok f` by
+       (irule simplifyCfgWfssaTheory.o2_label_positions_ok_jnz_condition_ok >>
+        fs[o1_fn_shape_at_def,fn_shape_ok_at_def,inst_shape_ok_at_def,EVERY_MEM] >> metis_tac[]) >>
+     fs[o1_fn_shape_at_def] >>
+     metis_tac[simplifyCfgLabelPropsTheory.simplify_cfg_fn_metadata,fn_identity_metadata_eq_def]) >>
+  `!f. MEM f ctx0.ctx_functions ==> lookup_function f.fn_name ctx0.ctx_functions = SOME f` by
+    (rpt strip_tac >> irule functionInlinerSiteShapeTheory.ctx_wf_lookup_function_self >>
+     fs[o1_ctx_shape_at_def]) >>
+  `ALL_DISTINCT (unit_label_namespace unit)` by
+    fs[walk_input_invariant_def,unit_labels_wf_namespace] >>
+  qabbrev_tac `params = \nm. FILTER (\i. is_param_opcode i.inst_opcode)
+    (fn_entry_insts (THE (lookup_function nm ctx0.ctx_functions)))` >>
+  mp_tac (BETA_RULE (Q.INST [`scope` |-> `K T`,`params` |-> `params`,
+      `unit` |-> `unit`,`out` |-> `unit'`,`s` |-> `supply`,`s'` |-> `supply'`]
+      run_pre_walk_simplify_cfg_scoped_entry_params)) >> simp[] >>
+  impl_tac
+  >- (asm_rewrite_tac[] >> simp[EVERY_MEM,Abbr `params`] >>
+      rpt strip_tac >> fs[o1_ctx_shape_at_def,o1_fn_shape_at_def,EVERY_MEM]) >>
+  strip_tac >>
+  `!f. MEM f ctx0.ctx_functions ==> fn_user_param_insts (simplify_cfg_fn f) = fn_user_param_insts f` by
+    (rpt strip_tac >> fs[EVERY_MEM,Abbr `ctx1`,Abbr `ctx0`] >>
+     `MEM (simplify_cfg_fn f) (MAP simplify_cfg_fn unit.cu_context.ctx_functions)` by
+       (simp[MEM_MAP] >> metis_tac[]) >>
+     `(simplify_cfg_fn f).fn_name = f.fn_name` by fs[] >>
+     `FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts (simplify_cfg_fn f)) =
+       FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts f)` by
+       (qpat_assum `!f. MEM f (MAP simplify_cfg_fn _) ==> wf_function f /\ _`
+          (qspec_then `simplify_cfg_fn f` mp_tac) >> simp[Abbr `params`]) >>
+     `(\i. i.inst_opcode = PARAM /\ is_param_opcode i.inst_opcode) =
+       (\i. i.inst_opcode = PARAM)` by (simp[FUN_EQ_THM,is_param_opcode_iff] >> metis_tac[]) >>
+     qpat_x_assum `FILTER _ (fn_entry_insts (simplify_cfg_fn f)) = _`
+       (mp_tac o AP_TERM ``FILTER (\i. i.inst_opcode = PARAM)``) >>
+     asm_simp_tac bool_ss [fn_user_param_insts_def,rich_listTheory.FILTER_FILTER]) >>
+  `!f i. MEM f ctx0.ctx_functions /\ MEM i (fn_insts (simplify_cfg_fn f)) /\
+         i.inst_opcode = INVOKE ==> MEM i (fn_insts f)` by
+    (rpt strip_tac >>
+     `MEM (simplify_cfg_fn f) ctx1.ctx_functions` by (simp[MEM_MAP] >> metis_tac[]) >>
+     fs[EVERY_MEM] >> metis_tac[optionTheory.SOME_11]) >>
+  `!g a. fn_user_param_insts g <> [] /\ a = HD (fn_user_param_insts g) ==>
+      MEM a (fn_insts g) /\ a.inst_opcode = PARAM` by
+    (rpt strip_tac >> `MEM a (fn_user_param_insts g)` by (Cases_on `fn_user_param_insts g` >> fs[]) >>
+     fs[fn_user_param_insts_def,MEM_FILTER,fn_entry_insts_def,entry_block_def,AllCaseEqs()] >>
+     Cases_on `g.fn_blocks` >> gvs[fn_insts_def,fn_insts_blocks_def]) >>
+  qabbrev_tac `Cut = \i. ~MEM i.inst_opcode [PHI; NOP; ASSIGN; JMP; JNZ; DJMP]` >>
+  `!f g. MEM f ctx0.ctx_functions /\ g = simplify_cfg_fn f ==>
+     (!a. MEM a (fn_insts g) /\ (a.inst_opcode = ALLOCA \/ a.inst_opcode = PARAM) ==> MEM a (fn_insts f)) /\
+     (!ao v. m2v_addr_member 0 g ao v ==> m2v_addr_member 0 f ao v) /\
+     !a ao bb j path. MEM a (fn_insts g) /\ (a.inst_opcode = ALLOCA \/ a.inst_opcode = PARAM) /\
+       a.inst_outputs = [ao] /\ MEM bb g.fn_blocks /\ j < LENGTH bb.bb_instructions /\
+       Cut (EL j bb.bb_instructions) /\ is_fn_path g path /\ path <> [] /\
+       fn_entry_label g = SOME (HD path) /\ LAST path = bb.bb_label ==>
+       ?bb0 j0 path0. MEM bb0 f.fn_blocks /\ j0 < LENGTH bb0.bb_instructions /\
+         (EL j0 bb0.bb_instructions).inst_opcode = (EL j bb.bb_instructions).inst_opcode /\
+         (m2v_ctx_read ctx1 g ao (EL j bb.bb_instructions) ==> m2v_ctx_read ctx0 f ao (EL j0 bb0.bb_instructions)) /\
+         is_fn_path f path0 /\ path0 <> [] /\ fn_entry_label f = SOME (HD path0) /\ LAST path0 = bb0.bb_label /\
+         ((?q. fn_path_inst_before g path j q a) ==> ?q. fn_path_inst_before f path0 j0 q a) /\
+         ((?q w. fn_path_inst_before f path0 j0 q w /\ m2v_ctx_write ctx0 f ao w) \/
+          m2v_add_witness 0 f ao path0 (SOME j0) ==>
+          (?q w. fn_path_inst_before g path j q w /\ m2v_ctx_write ctx1 g ao w) \/
+          m2v_add_witness 0 g ao path (SOME j))` suffices_by
+    (strip_tac >>
+     fs[m2v_store_line_pre_walk_def,m2v_store_line_pre_walk_at_def] >>
+     simp[EVERY_MAP,EVERY_MEM] >> conj_tac
+     >- (gen_tac >> strip_tac >> rename1 `MEM f ctx0.ctx_functions` >>
+         simp[m2v_store_line_ctx_def] >> rpt gen_tac >> strip_tac >>
+         `m2v_store_line_ctx (\nm. {k | ~rma_is_readonly (readonly_mem_analyze ctx0) nm k}) ctx0 f` by fs[EVERY_MEM] >>
+         `MEM a (fn_insts f) /\ m2v_ctx_guard (\nm. {k | ~rma_is_readonly (readonly_mem_analyze ctx0) nm k}) ctx0 f ao` by
+           (`MEM (simplify_cfg_fn f) (MAP simplify_cfg_fn ctx0.ctx_functions)` by (simp[MEM_MAP] >> qexists_tac `f` >> simp[]) >>
+            qpat_assum `!fn' a ao. _ ==> ?fn. _`
+              (qspecl_then [`simplify_cfg_fn f`,`a`,`ao`] mp_tac) >>
+            impl_tac >- simp[] >> strip_tac >> rename1 `old.fn_name = (simplify_cfg_fn f).fn_name` >>
+            `lookup_function old.fn_name ctx0.ctx_functions = SOME old` by simp[] >>
+            `lookup_function f.fn_name ctx0.ctx_functions = SOME f` by simp[] >>
+            `old.fn_name = f.fn_name` by fs[] >>
+            `old = f` by (qpat_assum `lookup_function old.fn_name _ = SOME old` mp_tac >>
+              qpat_assum `old.fn_name = f.fn_name` (fn th => REWRITE_TAC[th]) >>
+              qpat_assum `lookup_function f.fn_name _ = SOME f` (fn th => REWRITE_TAC[th]) >> simp[]) >>
+            gvs[]) >>
+         rpt gen_tac >> strip_tac >>
+         `Cut (EL j bb.bb_instructions)` by fs[Abbr `Cut`,m2v_ctx_read_def] >>
+         qpat_assum `!f. MEM f ctx0.ctx_functions ==> (!a. _) /\ _` drule >> strip_tac >>
+         first_x_assum (qspecl_then [`a`,`ao`,`bb`,`j`,`path`] mp_tac) >>
+         impl_tac >- simp[] >> strip_tac >>
+         fs[m2v_store_line_ctx_def] >> metis_tac[]) >>
+     rpt gen_tac >> strip_tac >>
+     qpat_x_assum `MEM fn (MAP simplify_cfg_fn _)` (strip_assume_tac o REWRITE_RULE [MEM_MAP]) >>
+     rename1 `fn = simplify_cfg_fn f` >>
+     qpat_x_assum `MEM g (MAP simplify_cfg_fn _)` (strip_assume_tac o REWRITE_RULE [MEM_MAP]) >>
+     rename1 `g = simplify_cfg_fn h` >>
+     `MEM a (fn_insts f) /\ m2v_addr_member 0 f ao v /\ MEM i (fn_insts f)` by
+       (qpat_assum `!f. MEM f ctx0.ctx_functions ==> (!a. _) /\ _` (qspec_then `f` mp_tac) >>
+        impl_tac >- simp[] >> strip_tac >> fs[]) >>
+     `?p. fn_user_param_insts h <> [] /\ (HD (fn_user_param_insts h)).inst_outputs = [p] /\
+              m2v_callee_ret_line ctx0 h p /\ m2v_ret_buf_uses ctx0 h p` by
+       (qpat_assum `!fn a ao i v g. _ ==> ?p. _` (qspecl_then [`f`,`a`,`ao`,`i`,`v`,`h`] mp_tac) >>
+        impl_tac >- fs[] >> simp[]) >>
+     qexists_tac `p` >> fs[] >> conj_tac
+     >- (simp[m2v_callee_ret_line_def] >> rpt gen_tac >> strip_tac >>
+         `Cut (EL j bb.bb_instructions)` by fs[Abbr `Cut`] >>
+         qabbrev_tac `a0 = HD (fn_user_param_insts (simplify_cfg_fn h))` >>
+         `MEM a0 (fn_insts (simplify_cfg_fn h)) /\ a0.inst_opcode = PARAM /\ a0.inst_outputs = [p]` by
+           (fs[Abbr `a0`] >> metis_tac[]) >>
+         qpat_assum `MEM h ctx0.ctx_functions` (fn mem =>
+           qpat_assum `!f. MEM f ctx0.ctx_functions ==> (!a. _) /\ _`
+             (fn th => strip_assume_tac (MATCH_MP (Q.SPEC `h` th) mem))) >>
+         first_x_assum (qspecl_then [`a0`,`p`,`bb`,`j`,`path`] mp_tac) >>
+         impl_tac >- simp[] >> strip_tac >> fs[m2v_callee_ret_line_def] >> metis_tac[]) >>
+     metis_tac[m2v_ret_buf_uses_simplify_cfg]) >>
+  rpt gen_tac >> strip_tac >>
+     qpat_assum `!f. MEM f ctx0.ctx_functions ==> wf_function f /\ _` drule >> strip_tac >>
+     mp_tac (Q.INST [`P` |-> `\i. MEM i.inst_opcode [ALLOCA; PARAM; ASSIGN; ADD; SUB] \/
+          mem_write_ops i <> NONE \/ i.inst_opcode = INVOKE`,
+        `Q` |-> `\i. i.inst_opcode = ALLOCA \/ i.inst_opcode = PARAM`,`C` |-> `Cut`]
+        m2v_scfg_iter_observations) >>
+     impl_tac >- (simp[Abbr `Cut`] >> conj_tac
+       >- (gen_tac >> Cases_on `mem_write_ops i = NONE` >> simp[is_terminator_def] >>
+           rpt strip_tac >> gvs[is_terminator_def] >> metis_tac[m2v_scfg_protected_noncontrol])
+       >> rpt strip_tac >> gvs[]) >>
+     CONV_TAC (DEPTH_CONV BETA_CONV) >> strip_tac >> rpt conj_tac >- metis_tac[] >- metis_tac[] >>
+     rpt gen_tac >> disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+     qpat_x_assum `!path bb j. is_fn_path g path /\ _ ==> _`
+       (qspecl_then [`path`,`bb`,`j`] mp_tac) >> simp[] >> strip_tac >>
+     qexistsl [`bb0`,`j0`,`path0`] >> simp[] >> rpt conj_tac
+     >- (simp[m2v_ctx_read_def] >> strip_tac >>
+         fs[is_terminator_def] >> metis_tac[dretDesugarDefsTheory.no_dret_def,o1ContractMakeSsaPtrOkTheory.mssa_mem_fn_insts,EL_MEM])
+     >- metis_tac[] >>
+     strip_tac >- (
+       `fn_inst_ids_distinct f` by fs[wf_function_def] >>
+       `!i q. MEM i.inst_opcode [a.inst_opcode; ASSIGN; ADD; SUB] /\
+         fn_path_inst_before f path0 j0 q i ==> MEM i (fn_insts (simplify_cfg_fn f))` by
+         (rpt gen_tac >> disch_then (CONJUNCTS_THEN assume_tac) >>
+          qpat_assum `!i. (mem_write_ops i = NONE ==> _) /\ _ ==> _`
+            (qspec_then `i` mp_tac) >> impl_tac
+          >- (conj_tac >- (fs[] >> rpt strip_tac >> gvs[]) >> qexists_tac `q'` >> simp[]) >>
+          strip_tac >> rename1 `fn_path_inst_before (simplify_cfg_fn f) path j q1 i` >>
+          irule m2v_path_inst_member >> qexistsl [`j`,`q1`,`path`] >> simp[]) >>
+       `MEM a (fn_insts f)` by metis_tac[] >>
+       mp_tac (Q.INST [`path` |-> `path0`,`j` |-> `j0`,`k` |-> `0`,
+          `g` |-> `simplify_cfg_fn f`] m2v_scfg_write_from_prefix) >> simp[] >> strip_tac >>
+       qpat_x_assum `(_ /\ _) ==> !v. m2v_write_member _ _ _ v ==> _` mp_tac >>
+       impl_tac >- (gvs[] >> first_assum ACCEPT_TAC) >> strip_tac >>
+       `MEM w (fn_insts f)` by (irule m2v_path_inst_member >> qexistsl [`j0`,`q`,`path0`] >> simp[]) >>
+       `w.inst_opcode <> PHI` by fs[EVERY_MEM] >>
+       `!v. m2v_write_member 0 f ao v /\ MEM (Var v) w.inst_operands ==>
+            m2v_write_member 0 (simplify_cfg_fn f) ao v` by
+         (rpt strip_tac >> qpat_assum `!v. m2v_write_member 0 f ao v ==> _` (qspec_then `v` mp_tac) >>
+          impl_tac >- simp[] >> disch_then (qspecl_then [`w`,`q`] mp_tac) >> simp[]) >>
+       qpat_assum `!i. (mem_write_ops i = NONE ==> _) /\ _ ==> _` (qspec_then `w` mp_tac) >>
+       impl_tac >- (conj_tac >- (strip_tac >> fs[m2v_ctx_write_def]) >> qexists_tac `q` >> simp[]) >>
+       strip_tac >> rename1 `fn_path_inst_before (simplify_cfg_fn f) path j pos w` >>
+       DISJ1_TAC >> qexistsl [`pos`,`w`] >> simp[m2v_ctx_write_def] >>
+       (qpat_x_assum `m2v_ctx_write ctx0 f ao w` (strip_assume_tac o REWRITE_RULE [m2v_ctx_write_def])
+        >- (rename1 `ops.iao_ofst = Var v` >> DISJ1_TAC >> qexistsl [`ops`,`v`] >> simp[] >>
+            qpat_assum `mem_write_ops w = SOME ops` (mp_tac o MATCH_MP m2v_write_offset_operand) >>
+            qpat_assum `ops.iao_ofst = Var v` (fn th => REWRITE_TAC[th]) >> simp[])
+        >> DISJ2_TAC >> simp[] >> rename1 `EL 1 w.inst_operands = Var v` >>
+        qpat_assum `1 < LENGTH w.inst_operands` (mp_tac o MATCH_MP EL_MEM) >>
+        qpat_assum `EL 1 w.inst_operands = Var v` (fn th => REWRITE_TAC[th]) >> simp[])) >>
+     metis_tac[]
 QED
 
 Theorem m2v_lowered_mcopy_destination_derived:
@@ -380,112 +702,12 @@ Proof
           metis_tac[])
       >> simp[EVERY_MEM] >> gen_tac >> strip_tac >> qexists_tac `f` >> simp[]) >>
   strip_tac >>
-  `ALL_DISTINCT (unit_label_namespace unit)` by
-    fs[o2WalkInputInvariantTheory.walk_input_invariant_def,unit_labels_wf_namespace] >>
-  qabbrev_tac `params = \nm. FILTER (\i. is_param_opcode i.inst_opcode)
-    (fn_entry_insts (THE (lookup_function nm unit.cu_context.ctx_functions)))` >>
-  mp_tac (BETA_RULE (Q.INST [`scope` |-> `K T`, `params` |-> `params`,
-      `unit` |-> `unit`, `out` |-> `unit'`, `s` |-> `supply`, `s'` |-> `supply'`]
-      run_pre_walk_simplify_cfg_scoped_entry_params)) >> simp[] >>
-  impl_tac
-  >- (asm_rewrite_tac[] >> simp[EVERY_MEM,Abbr `params`] >>
-      rpt strip_tac >>
-      `lookup_function f.fn_name unit.cu_context.ctx_functions = SOME f` by
-        (irule functionInlinerSiteShapeTheory.ctx_wf_lookup_function_self >> fs[o2WalkInputInvariantTheory.walk_input_invariant_def]) >>
-      fs[o1_ctx_shape_at_def,o1_fn_shape_at_def,EVERY_MEM]) >>
-  strip_tac >>
-  `!f. MEM f unit'.cu_context.ctx_functions ==>
-       ?old. MEM old unit.cu_context.ctx_functions /\
-         old.fn_name = f.fn_name /\ old.fn_call_abi = f.fn_call_abi /\
-         fn_user_param_insts old = fn_user_param_insts f /\
-         (!i. MEM i (fn_insts f) /\ ~is_terminator i.inst_opcode ==> MEM i (fn_insts old))` by
-    (rpt strip_tac >> fs[Abbr `Q`,EVERY_MEM] >>
-     qpat_x_assum `!f. MEM f unit'.cu_context.ctx_functions ==> ?old. _`
-       (qspec_then `f` mp_tac) >> asm_rewrite_tac[] >> strip_tac >>
-     qexists_tac `old` >> asm_rewrite_tac[] >>
-     `lookup_function f.fn_name unit.cu_context.ctx_functions = SOME old` by
-       (qpat_x_assum `old.fn_name = f.fn_name` (fn th => rewrite_tac[GSYM th]) >>
-        irule functionInlinerSiteShapeTheory.ctx_wf_lookup_function_self >>
-        fs[o2WalkInputInvariantTheory.walk_input_invariant_def]) >>
-     `FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts old) =
-       FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts f)` by
-       (qpat_x_assum `!f. MEM f unit'.cu_context.ctx_functions ==> wf_function f /\ _`
-          (qspec_then `f` mp_tac) >> asm_rewrite_tac[] >> simp[Abbr `params`]) >>
-     `(\i. i.inst_opcode = PARAM /\ is_param_opcode i.inst_opcode) =
-       (\i. i.inst_opcode = PARAM)` by
-       (simp[FUN_EQ_THM,is_param_opcode_iff] >> metis_tac[]) >>
-     qpat_x_assum `FILTER _ (fn_entry_insts old) = FILTER _ (fn_entry_insts f)`
-       (mp_tac o AP_TERM ``FILTER (\i. i.inst_opcode = PARAM)``) >>
-     asm_simp_tac bool_ss [callLayoutDefsTheory.fn_user_param_insts_def,rich_listTheory.FILTER_FILTER]) >>
-  `ctx_fn_names unit'.cu_context = ctx_fn_names unit.cu_context` by
-    (`!threshold. PS_MapFunctions [CFP_Simple VP_SimplifyCFG] <>
-                  PS_InlineFunctions threshold` by simp[] >>
-     drule_all run_pipeline_stage_structural >> simp[]) >>
-  `icf_fn_meta_of unit'.cu_context = icf_fn_meta_of unit.cu_context` by
-    (irule icf_fn_meta_of_cong >> asm_rewrite_tac[] >>
-     qpat_x_assum `ctx_fn_names unit'.cu_context = ctx_fn_names unit.cu_context` mp_tac >>
-     simp[ctx_fn_names_def,MAP_EQ_EVERY2,LIST_REL_EL_EQN] >> rpt strip_tac >>
-     rename1 `n < LENGTH unit'.cu_context.ctx_functions` >>
-     qabbrev_tac `f = EL n unit'.cu_context.ctx_functions` >>
-     qabbrev_tac `g = EL n unit.cu_context.ctx_functions` >>
-     `MEM f unit'.cu_context.ctx_functions /\ MEM g unit.cu_context.ctx_functions` by
-       simp[Abbr `f`,Abbr `g`,EL_MEM] >>
-     qpat_x_assum `!f. MEM f unit'.cu_context.ctx_functions ==> ?old. _`
-       (qspec_then `f` mp_tac) >> asm_rewrite_tac[] >> strip_tac >>
-     `old.fn_name = g.fn_name` by metis_tac[] >>
-     `lookup_function old.fn_name unit.cu_context.ctx_functions = SOME old /\
-       lookup_function g.fn_name unit.cu_context.ctx_functions = SOME g` by
-       (conj_tac >> irule functionInlinerSiteShapeTheory.ctx_wf_lookup_function_self >>
-        fs[o2WalkInputInvariantTheory.walk_input_invariant_def]) >>
-     `old = g` by
-       (qpat_x_assum `lookup_function old.fn_name _ = SOME old` mp_tac >>
-        qpat_x_assum `old.fn_name = g.fn_name` (fn th => rewrite_tac[th]) >>
-        simp[EQ_SYM_EQ]) >>
-     fs[Abbr `f`,Abbr `g`,icf_fn_meta_of_fn_def]) >>
-  `EVERY (\f. EVERY (\i. i.inst_opcode <> FMP_PARAM) (fn_insts f))
-    unit.cu_context.ctx_functions` by
-    (qpat_x_assum `o1_source_unit_ok_at ShapeO2 unit` mp_tac >>
-     POP_ASSUM_LIST (K ALL_TAC) >>
-     simp[o2UnitShapeDefsTheory.o1_source_unit_ok_at_def,unitShapeDefsTheory.raw_opcode_ok_def,EVERY_MEM] >>
-     rpt strip_tac >>
-     qpat_x_assum `!fn. MEM fn unit.cu_context.ctx_functions ==> !inst. MEM inst (fn_insts fn) ==> _`
-       (qspec_then `f` mp_tac) >> simp[] >>
-     qexists_tac `i` >> simp[]) >>
-  `EVERY (\f. EVERY (\i. i.inst_opcode <> FMP_PARAM) (fn_insts f))
-    unit'.cu_context.ctx_functions` by
-    (mp_tac (BETA_RULE (Q.INST
-       [`op_ok` |-> `\op. op <> FMP_PARAM`, `out` |-> `unit'`,
-        `s` |-> `supply`, `s'` |-> `supply'`]
-       o2_simplify_cfg_stage_opcode_every)) >> simp[]) >>
-  `!xs. EVERY (\i. i.inst_opcode <> FMP_PARAM) xs ==>
-        FIND (\i. i.inst_opcode = FMP_PARAM) xs = NONE` by
-    (Induct >> simp[FIND_thm]) >>
-  `!f. EVERY (\i. i.inst_opcode <> FMP_PARAM) (fn_insts f) ==>
-       fn_hidden_fmp_param f = NONE` by
-    (gen_tac >> Cases_on `f.fn_blocks` >>
-     simp[callLayoutDefsTheory.fn_hidden_fmp_param_def,callLayoutDefsTheory.fn_entry_insts_def,
-          entry_block_def,fn_insts_def,fn_insts_blocks_def,EVERY_APPEND]) >>
-  `EVERY (\f. fn_hidden_fmp_param f = NONE) unit.cu_context.ctx_functions /\
-   EVERY (\f. fn_hidden_fmp_param f = NONE) unit'.cu_context.ctx_functions` by
-    (fs[EVERY_MEM] >> metis_tac[]) >>
-  `!xs nm. IS_SOME (FIND (\f. f.fn_name = nm) xs) <=>
-      MEM nm (MAP (\f. f.fn_name) xs)` by
-    (Induct >> simp[FIND_thm] >> rpt strip_tac >> Cases_on `h.fn_name = nm` >> simp[]) >>
-  `!i nm h. icf_invoke_layout unit'.cu_context.ctx_functions i = SOME (nm,h) <=>
-            icf_invoke_layout unit.cu_context.ctx_functions i = SOME (nm,h)` by
-    (simp[icf_invoke_layout_decode_no_hidden,GSYM ctx_fn_names_def]) >>
-  `!i. icf_invoke_layout unit'.cu_context.ctx_functions i =
-       icf_invoke_layout unit.cu_context.ctx_functions i` by
-    (qpat_x_assum `!i nm h. _ <=> _` mp_tac >> POP_ASSUM_LIST (K ALL_TAC) >>
-     strip_tac >> gen_tac >>
-     Cases_on `icf_invoke_layout unit'.cu_context.ctx_functions i` >>
-     Cases_on `icf_invoke_layout unit.cu_context.ctx_functions i` >>
-     fs[] >> Cases_on `x` >> rename1 `icf_invoke_layout _ i = SOME (nm,h)` >>
-     qpat_x_assum `!i nm h. _ <=> _` (qspecl_then [`i`,`nm`,`h`] mp_tac) >>
-     simp[EQ_SYM_EQ]) >>
+  qpat_x_assum `unit'.cu_context.ctx_functions = MAP simplify_cfg_fn _` kall_tac >>
   `!i. icf_invoke_has_ret_buf (icf_fn_meta_of unit'.cu_context) unit'.cu_context.ctx_functions i =
        icf_invoke_has_ret_buf (icf_fn_meta_of unit.cu_context) unit.cu_context.ctx_functions i` by
-    simp[invokeCopyFwdCommonDefsTheory.icf_invoke_has_ret_buf_def] >>
+    (drule_all m2v_scfg_invoke_has_ret_buf_eq >> simp[]) >>
+  qpat_x_assum `EVERY Q unit'.cu_context.ctx_functions` mp_tac >>
+  simp[Abbr `Q`,EVERY_MEM] >> strip_tac >>
   simp[EVERY_MEM,m2v_no_ret_buf_copy_def] >> rpt strip_tac >>
   rename1 `MEM f unit'.cu_context.ctx_functions` >>
   qpat_x_assum `!f. MEM f unit'.cu_context.ctx_functions ==> ?old. _`
@@ -837,6 +1059,7 @@ Proof
   mp_tac (BETA_RULE (Q.SPECL [`K T`,`rp`,`unit`,`init_ir_supply unit`,`cfg`,`sc`]
      o2_simplify_cfg_walk_input_with)) >> simp[combinTheory.K_DEF] >>
   strip_tac >>
+  qpat_x_assum `cfg.cu_context.ctx_functions = MAP simplify_cfg_fn _` kall_tac >>
   `EVERY (\inst. inst.inst_opcode <> PHI) (FLAT (MAP fn_insts cfg.cu_context.ctx_functions))` by
     fs[EVERY_FLAT, EVERY_MAP] >>
   `EVERY (m2v_no_ret_buf_copy unit.cu_context) unit.cu_context.ctx_functions` by

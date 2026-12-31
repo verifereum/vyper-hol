@@ -35,7 +35,7 @@ Proof
 QED
 
 Theorem m2v_write_member_source:
-  MEM a (fn_insts fn) /\ a.inst_opcode = ALLOCA /\
+  MEM a (fn_insts fn) /\
   a.inst_outputs = [ao] /\ m2v_write_member k fn ao w /\
   MEM i (fn_insts fn) /\ MEM w i.inst_outputs ==>
   (i = a /\ w = ao) \/
