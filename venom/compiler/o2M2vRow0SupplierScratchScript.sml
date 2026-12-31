@@ -2,7 +2,9 @@
 Theory o2M2vRow0SupplierScratch
 Ancestors
   o2M2vStoreLineCarryScratch o2M2vStoreTrialScratch
-  o2M2vReturnSitePreWalkScratch o2PinWalkInput
+  o2M2vReturnSitePreWalkScratch o2PinWalkInput o2ReadonlyMemoryArgsScratch
+  readonlyMemoryArgsDefs readonlyMemoryArgsSound
+  list rich_list finite_map alist pair While
 
 Theorem m2v_pin_walk_input_row:
   !deploy mods exps rp runtime_bc unit layouts addr art threshold pre supply entry.
@@ -121,6 +123,61 @@ Proof
   cheat
 QED
 
+Theorem rma_canonical_lookup[local]:
+  ALL_DISTINCT (MAP (\f. f.fn_name) functions) /\ MEM f functions ==>
+  FLOOKUP (FOLDL (\fm f. fm |+ (f.fn_name, make f)) FEMPTY functions)
+    f.fn_name = SOME (make f)
+Proof
+  strip_tac >> rewrite_tac[FOLDL_FUPDATE_LIST] >> irule mem_to_flookup >>
+  simp[MAP_MAP_o, combinTheory.o_DEF, MEM_MAP] >> metis_tac[]
+QED
+
+Theorem rma_supported_step[local]:
+  (!nm k. rma_is_readonly lower nm k ==> rma_is_readonly tab nm k) /\
+  (!f info defs k. MEM f functions /\
+    FLOOKUP infos f.fn_name = SOME info /\ FLOOKUP dfgs f.fn_name = SOME defs /\
+    rma_is_readonly lower f.fn_name k ==>
+    k < LENGTH (rma_analyze_fn functions lower defs info f) /\
+    EL k (rma_analyze_fn functions lower defs info f)) ==>
+  !nm k. rma_is_readonly lower nm k ==>
+    rma_is_readonly (SND (rma_fixpoint_step functions infos dfgs tab)) nm k
+Proof
+  strip_tac >>
+  simp[rma_fixpoint_step_def, LET_THM] >>
+  qmatch_goalsub_abbrev_tac `FOLDL advance (F,tab) functions` >>
+  qabbrev_tac `P = \(_:bool, table). !nm k. rma_is_readonly lower nm k ==>
+                                       rma_is_readonly table nm k` >>
+  `!f a. MEM f functions /\ P a ==> P (advance a f)` by
+    (gen_tac >> Cases >> simp[Abbr `P`, Abbr `advance`] >> strip_tac >>
+     Cases_on `FLOOKUP infos f.fn_name` >> Cases_on `FLOOKUP dfgs f.fn_name` >>
+     gvs[] >> IF_CASES_TAC >> gvs[] >>
+     rpt strip_tac >> Cases_on `nm = f.fn_name` >>
+     gvs[] >> simp[rma_is_readonly_iff, FLOOKUP_UPDATE]
+     >- (irule rma_analyze_fn_table_monotone >> qexists_tac `lower` >>
+         simp[] >> metis_tac[]) >>
+     metis_tac[rma_is_readonly_iff]) >>
+  `P (F,tab)` by simp[Abbr `P`] >>
+  qspecl_then [`P`, `advance`, `advance`, `functions`, `(F,tab)`]
+    mp_tac FOLDL_CONG_invariant >>
+  simp[] >> Cases_on `FOLDL advance (F,tab) functions` >> simp[Abbr `P`]
+QED
+
+Theorem rma_init_full_lookup[local]:
+  ALL_DISTINCT (MAP (\f. f.fn_name) functions) /\ MEM f functions /\
+  (!g. MEM g functions ==> FLOOKUP infos g.fn_name = SOME (make g)) ==>
+  FLOOKUP (rma_init_state functions infos) f.fn_name =
+    SOME (GENLIST (\i. T) (LENGTH (make f).fpi_invoke_params))
+Proof
+  strip_tac >>
+  simp[rma_init_state_def] >>
+  qmatch_goalsub_abbrev_tac `FOLDL lhs FEMPTY functions` >>
+  qabbrev_tac `rhs = \fm g. fm |+ (g.fn_name, GENLIST (\i. T)
+    (LENGTH (make g).fpi_invoke_params))` >>
+  `FOLDL lhs FEMPTY functions = FOLDL rhs FEMPTY functions` by
+    (irule FOLDL_CONG >> simp[Abbr `lhs`, Abbr `rhs`]) >>
+  simp[Abbr `rhs`, rma_canonical_lookup]
+QED
+
 (* The every-context hypothesis of m2v_store_line_pre_walk_reachable. *)
 Theorem readonly_mem_analyze_above_supported:
   !C0. ALL_DISTINCT (MAP (\f. f.fn_name) C0.ctx_functions) ==>
@@ -135,7 +192,63 @@ Theorem readonly_mem_analyze_above_supported:
         !nm k. rma_is_readonly st nm k ==>
                rma_is_readonly (readonly_mem_analyze C0) nm k
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >> gen_tac >> strip_tac >>
+  qabbrev_tac `functions = C0.ctx_functions` >>
+  qabbrev_tac `infos = FOLDL
+    (\fm f. fm |+ (f.fn_name, collect_param_info (icf_fn_meta_of C0) f))
+    FEMPTY functions` >>
+  qabbrev_tac `dfgs = FOLDL (\fm f. fm |+ (f.fn_name, fn_var_defs f))
+    FEMPTY functions` >>
+  qabbrev_tac `initial = rma_init_state functions infos` >>
+  qabbrev_tac `advance = \(_:bool, table). rma_fixpoint_step functions infos dfgs table` >>
+  `?final. OWHILE (\(changed, _). changed) advance (T,initial) =
+              SOME (F, final)` by
+    (simp[Abbr `advance`, Abbr `initial`] >> irule rma_owhile_terminates >> simp[]) >>
+  `readonly_mem_analyze C0 = final` by
+    fs[readonly_mem_analyze_def, rma_analyze_def, Abbr `functions`,
+       Abbr `infos`, Abbr `dfgs`, Abbr `initial`, Abbr `advance`] >>
+  simp[] >>
+  `!f. MEM f functions ==>
+       FLOOKUP infos f.fn_name = SOME (collect_param_info (icf_fn_meta_of C0) f) /\
+       FLOOKUP dfgs f.fn_name = SOME (fn_var_defs f)` by
+    (simp[Abbr `infos`, Abbr `dfgs`, rma_canonical_lookup]) >>
+  `!nm k. rma_is_readonly st nm k ==>
+      ?f. MEM f functions /\ f.fn_name = nm /\
+          k < LENGTH (rma_analyze_fn functions st (fn_var_defs f)
+                        (collect_param_info (icf_fn_meta_of C0) f) f) /\
+          EL k (rma_analyze_fn functions st (fn_var_defs f)
+                        (collect_param_info (icf_fn_meta_of C0) f) f)` by
+    metis_tac[rma_is_readonly_iff] >>
+  `!f info defs k. MEM f functions /\ FLOOKUP infos f.fn_name = SOME info /\
+        FLOOKUP dfgs f.fn_name = SOME defs /\ rma_is_readonly st f.fn_name k ==>
+        k < LENGTH (rma_analyze_fn functions st defs info f) /\
+        EL k (rma_analyze_fn functions st defs info f)` by
+    (rpt strip_tac >> qpat_x_assum `!f. MEM f functions ==> _` drule >>
+     strip_tac >> gvs[] >>
+     qpat_x_assum `!nm k. rma_is_readonly st nm k ==> _` drule >>
+     strip_tac >>
+     `f' = f` by metis_tac[MEM_EL, EL_MAP, ALL_DISTINCT_EL_IMP, LENGTH_MAP] >>
+     gvs[]) >>
+  qabbrev_tac `P = \(_:bool, table). !nm k. rma_is_readonly st nm k ==>
+                                       rma_is_readonly table nm k` >>
+  `P (T,initial)` by
+    (simp[Abbr `P`, Abbr `initial`] >> rpt strip_tac >>
+     qpat_x_assum `!nm k. rma_is_readonly st nm k ==> _` drule >>
+     strip_tac >> gvs[] >>
+     `FLOOKUP (rma_init_state functions infos) f.fn_name =
+        SOME (GENLIST (\i. T) (LENGTH (collect_param_info (icf_fn_meta_of C0) f).fpi_invoke_params))` by
+       (irule rma_init_full_lookup >> simp[] >> metis_tac[]) >>
+     simp[rma_is_readonly_iff] >>
+     qspecl_then [`functions`, `st`, `fn_var_defs f`,
+       `collect_param_info (icf_fn_meta_of C0) f`, `f`, `k`]
+       mp_tac rma_analyze_fn_readonly >>
+     impl_tac >- metis_tac[] >> simp[]) >>
+  `!a. P a /\ (\(changed, _). changed) a ==> P (advance a)` by
+    (Cases >> simp[Abbr `P`, Abbr `advance`, ELIM_UNCURRY] >> rpt strip_tac >>
+     irule rma_supported_step >> metis_tac[]) >>
+  qspecl_then [`P`, `\(changed, _). changed`, `advance`, `(T,initial)`]
+    mp_tac (Q.GEN `P` OWHILE_INV_IND) >>
+  simp[Abbr `P`]
 QED
 
 (* The store line through the whole pre-walk run and the prune. *)
