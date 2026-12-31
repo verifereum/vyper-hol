@@ -131,6 +131,35 @@ val write_root_invariant = ``\P first last func ce issued reserved st.
          mem_write_ops inst = SOME ops /\ ops.iao_ofst = Var v ==>
        (v IN fn_pv P func ==> v IN issued) /\ ^one_origin P func v))``;
 
+Triviality issued_alloca_root:
+  ^write_root_invariant P first last func ce issued reserved st /\
+  r IN alloca_roots func /\ v IN issued /\
+  v IN pointer_derived_vars func {r} ==>
+  r IN issued
+Proof
+  simp[] >> strip_tac >>
+  `r IN ptr_roots P func` by simp[ptr_roots_def] >>
+  `r IN fn_pv P func` by metis_tac[ptr_roots_subset_fn_pv, SUBSET_DEF] >>
+  `!w. w IN pointer_derived_vars func {r} ==>
+       w IN fn_pv P func /\ (w IN issued ==> r IN issued)` by
+    (mp_tac (BETA_RULE (Q.INST [`fn` |-> `func`, `roots` |-> `{r}`,
+       `X` |-> `\w. w IN fn_pv P func /\ (w IN issued ==> r IN issued)`]
+       pointer_derived_vars_induction)) >>
+     impl_tac
+     >- (asm_simp_tac (srw_ss()) [] >>
+         map_every qx_gen_tac [`i`, `u`, `w`] >> strip_tac >>
+         `w IN fn_pv P func` by metis_tac[fn_pv_forward] >>
+         asm_rewrite_tac[] >> strip_tac >>
+         qpat_x_assum `!x. x IN issued ==> _` (qspec_then `w` mp_tac) >>
+         asm_rewrite_tac[] >> strip_tac >>
+         qpat_x_assum `!j. MEM j (fn_insts func) /\ MEM w j.inst_outputs ==> _`
+           (qspec_then `i` mp_tac) >>
+         asm_rewrite_tac[] >> gvs[] >> strip_tac >>
+         gvs[is_pointer_preserving_op_def] >> metis_tac[]) >>
+     disch_then ACCEPT_TAC) >>
+  first_x_assum (qspec_then `v` mp_tac) >> asm_simp_tac (srw_ss()) []
+QED
+
 Triviality write_root_invariant_start:
   ci_mono first last /\ fn_has_code first last func /\
   (!name opnd sz. FLOOKUP ce.ce_vars name <> SOME (PtrVar opnd sz)) /\
