@@ -139,10 +139,8 @@ Definition slots_in_range_def:
     (w2n (read_slot storage offset) ≤ max) ∧
   slots_in_range storage offset (BaseTV (StringT max)) =
     (w2n (read_slot storage offset) ≤ max) ∧
-  slots_in_range storage offset (BaseTV BytesInfT) =
-    (read_slot storage offset = 0w) ∧
-  slots_in_range storage offset (BaseTV StringInfT) =
-    (read_slot storage offset = 0w) ∧
+  slots_in_range storage offset (BaseTV BytesInfT) = F ∧
+  slots_in_range storage offset (BaseTV StringInfT) = F ∧
   slots_in_range storage offset (BaseTV DecimalT) =
     word_slot_canonical (read_slot storage offset) (BaseTV DecimalT) ∧
   slots_in_range storage offset (BaseTV BoolT) =
