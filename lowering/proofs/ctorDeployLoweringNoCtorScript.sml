@@ -2096,10 +2096,11 @@ Proof
   rewrite_tac[GSYM rich_listTheory.REPLICATE_APPEND,
               listTheory.APPEND_ASSOC] >>
   conj_tac
-  >- (qspec_then `tv` mp_tac (cj 1 immutable_default_zero_decodes_mutual) >>
-      disch_then (qspecl_then
-        [`REPLICATE (compute_immutables_len sf pre) 0w`,
-         `REPLICATE (compute_immutables_len sf post) 0w`] mp_tac) >> simp[]) >>
+  >- (qspecl_then
+        [`tv`, `REPLICATE (compute_immutables_len sf pre) 0w`,
+         `REPLICATE (compute_immutables_len sf post) 0w`]
+        mp_tac (cj 1 immutable_default_zero_decodes_mutual) >> simp[] >>
+      metis_tac[immutable_default_admissible_no_inf]) >>
   simp[mem_bytes_at_def, rich_listTheory.DROP_APPEND,
        rich_listTheory.TAKE_APPEND, GSYM no_ctor_default_encoding] >>
   `type_memory_size tv -
