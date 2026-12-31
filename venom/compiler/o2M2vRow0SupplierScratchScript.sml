@@ -85,7 +85,9 @@ Theorem o2_simplify_cfg_pre_walk_functions:
     unit supply = SOME (unit',supply') ==>
   unit'.cu_context.ctx_functions = MAP simplify_cfg_fn unit.cu_context.ctx_functions
 Proof
-  cheat
+  strip_tac >>
+  mp_tac (BETA_RULE (Q.SPECL [`K T`,`rp`,`unit`,`supply`,`unit'`,`supply'`]
+    o2_simplify_cfg_walk_input_with)) >> simp[combinTheory.K_DEF]
 QED
 
 Theorem m2v_scfg_invoke_has_ret_buf_eq:
@@ -114,6 +116,7 @@ Proof
           metis_tac[])
       >> simp[EVERY_MEM] >> gen_tac >> strip_tac >> qexists_tac `f` >> simp[]) >>
   strip_tac >>
+  qpat_x_assum `unit'.cu_context.ctx_functions = MAP simplify_cfg_fn _` kall_tac >>
   `ALL_DISTINCT (unit_label_namespace unit)` by
     fs[o2WalkInputInvariantTheory.walk_input_invariant_def,unit_labels_wf_namespace] >>
   qabbrev_tac `params = \nm. FILTER (\i. is_param_opcode i.inst_opcode)
@@ -463,6 +466,7 @@ Proof
           metis_tac[])
       >> simp[EVERY_MEM] >> gen_tac >> strip_tac >> qexists_tac `f` >> simp[]) >>
   strip_tac >>
+  qpat_x_assum `unit'.cu_context.ctx_functions = MAP simplify_cfg_fn _` kall_tac >>
   `!i. icf_invoke_has_ret_buf (icf_fn_meta_of unit'.cu_context) unit'.cu_context.ctx_functions i =
        icf_invoke_has_ret_buf (icf_fn_meta_of unit.cu_context) unit.cu_context.ctx_functions i` by
     (drule_all m2v_scfg_invoke_has_ret_buf_eq >> simp[]) >>
@@ -819,6 +823,7 @@ Proof
   mp_tac (BETA_RULE (Q.SPECL [`K T`,`rp`,`unit`,`init_ir_supply unit`,`cfg`,`sc`]
      o2_simplify_cfg_walk_input_with)) >> simp[combinTheory.K_DEF] >>
   strip_tac >>
+  qpat_x_assum `cfg.cu_context.ctx_functions = MAP simplify_cfg_fn _` kall_tac >>
   `EVERY (\inst. inst.inst_opcode <> PHI) (FLAT (MAP fn_insts cfg.cu_context.ctx_functions))` by
     fs[EVERY_FLAT, EVERY_MAP] >>
   `EVERY (m2v_no_ret_buf_copy unit.cu_context) unit.cu_context.ctx_functions` by

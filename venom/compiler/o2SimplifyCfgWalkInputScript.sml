@@ -225,7 +225,10 @@ Proof
   Cases_on `h.fn_name = name` >> simp[]
 QED
 
-val scfg_walk_pending = ``\labels pending unit supply.
+val scfg_walk_pending = ``\labels original pending unit supply.
+  unit.cu_context.ctx_functions =
+    MAP (\f. if MEM f.fn_name pending then f else simplify_cfg_fn f) original /\
+  ALL_DISTINCT pending /\
   walk_input_invariant unit supply /\ o1_ctx_shape_at ShapeO2 unit.cu_context /\
   EVERY Q unit.cu_context.ctx_functions /\
   set (unit_label_namespace unit) SUBSET labels /\
@@ -246,21 +249,44 @@ Theorem o2_simplify_cfg_walk_input_with:
     EVERY (o1_fn_row 0) unit'.cu_context.ctx_functions /\
     EVERY Q unit'.cu_context.ctx_functions /\
     EVERY (\f. EVERY (\i. i.inst_opcode <> PHI) (fn_insts f)) unit'.cu_context.ctx_functions /\
-    set (unit_label_namespace unit') SUBSET set (unit_label_namespace unit)
+    set (unit_label_namespace unit') SUBSET set (unit_label_namespace unit) /\
+    unit'.cu_context.ctx_functions = MAP simplify_cfg_fn unit.cu_context.ctx_functions
 Proof
   BETA_TAC >> rpt gen_tac >> strip_tac >>
   drule_all shape_o2_source_scfg_inputs >> strip_tac >>
-  mp_tac (BETA_RULE (Q.INST [`holds` |-> `^scfg_walk_pending (set (unit_label_namespace unit))`,
+  `ALL_DISTINCT (ctx_fn_names unit.cu_context)` by
+    fs[o1_ctx_shape_at_def, ctx_wf_def, ctx_distinct_fn_names_def] >>
+  `MAP (\f. if MEM f.fn_name (ctx_fn_names unit.cu_context) then f else simplify_cfg_fn f)
+      unit.cu_context.ctx_functions = MAP I unit.cu_context.ctx_functions` by
+    (irule MAP_CONG >> rw[ctx_fn_names_def] >> fs[MEM_MAP] >> metis_tac[]) >>
+  mp_tac (BETA_RULE (Q.INST [`holds` |-> `^scfg_walk_pending (set (unit_label_namespace unit)) unit.cu_context.ctx_functions`,
     `rp` |-> `rp`, `passes` |-> `[CFP_Simple VP_SimplifyCFG]`]
     run_named_fn_schedules_suffix_invariant)) >>
   impl_tac
-  >- (rpt gen_tac >> strip_tac >> drule_all (BETA_RULE o2_simplify_cfg_walk_visit) >>
-      strip_tac >> simp[EVERY_MEM] >> rpt strip_tac >>
-      fs[EVERY_MEM] >> metis_tac[SUBSET_TRANS]) >>
+  >- (rpt gen_tac >> strip_tac >>
+      `v.cu_context.ctx_functions =
+         MAP (\h. if h.fn_name = name then simplify_cfg_fn h else h) u.cu_context.ctx_functions` by
+        (`unit_labels_wf u /\ unit_data_refs_ok u` by fs[walk_input_invariant_def] >>
+         drule_all o2_simplify_cfg_pre_walk_visit >> strip_tac >>
+         `lookup_unique_function name u.cu_context.ctx_functions = SOME f` by
+           (drule run_configured_fn_passes_success >> strip_tac >>
+            metis_tac[lookup_unique_function_unique]) >>
+         `g = simplify_cfg_fn f` by
+           (mp_tac (Q.INST [`func` |-> `f`] simplify_cfg_fn_with_labels_fst) >> simp[]) >>
+         simp[] >> irule MAP_CONG >> rw[] >> fs[] >> metis_tac[lookup_unique_function_unique]) >>
+      drule_all (BETA_RULE o2_simplify_cfg_walk_visit) >> strip_tac >>
+      conj_tac
+      >- (simp[MAP_MAP_o, combinTheory.o_DEF] >> irule MAP_CONG >> simp[] >>
+          gen_tac >> strip_tac >> rename1 `MEM h unit.cu_context.ctx_functions` >>
+          `(simplify_cfg_fn h).fn_name = h.fn_name` by
+            metis_tac[simplify_cfg_fn_metadata, fn_identity_metadata_eq_def] >>
+          Cases_on `h.fn_name = name` >> fs[] >> Cases_on `MEM h.fn_name names` >> fs[]) >>
+      conj_tac >- fs[] >>
+      simp[EVERY_MEM] >> rpt strip_tac >> fs[EVERY_MEM] >> metis_tac[SUBSET_TRANS]) >>
   disch_then (mp_tac o Q.SPECL [`ctx_fn_names unit.cu_context`, `unit`, `supply`,
      `unit'`, `supply'`]) >>
   fs[run_pipeline_stage_def, run_mapped_functions_def, ctx_fn_names_def,
-     EVERY_MEM, MEM_MAP] >>
+     EVERY_MEM, MEM_MAP, MAP_ID] >>
   metis_tac[]
 QED
 
