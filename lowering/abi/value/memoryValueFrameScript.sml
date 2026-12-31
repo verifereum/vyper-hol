@@ -5,51 +5,7 @@ Theory memoryValueFrame
 Ancestors
   valueEncodingDefs memoryValueDefs valueEncoding valueEncodingProps valueEncodingProofs
   memoryReadProps venomState venomExecSemantics vyperValue list alist arithmetic pair
-  typeValueInduction
-
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0018
-Proof
-  Cases_on `bt` >> simp[default_value_def, val_wf_def, type_memory_size_def] >>
-  rename1 `val_wf (BaseTV (BytesT byte_bound)) _` >> Cases_on `byte_bound` >>
-  simp[default_value_def, val_wf_def, type_memory_size_def]
-QED
-*)
-Theorem default_base_val_wf:
-  !bt. val_wf (BaseTV bt) (default_value (BaseTV bt))
-Proof
-  cheat
-QED
-
-Theorem default_array_val_wf:
-  !tv array_bound. val_wf (ArrayTV tv array_bound) (default_value (ArrayTV tv array_bound))
-Proof
-  rpt gen_tac >> Cases_on `array_bound` >> simp[default_value_def, val_wf_def]
-QED
-
-Theorem default_value_val_wf:
-  (!tv. val_wf tv (default_value tv)) /\
-  (!tvs. fields_val_wf (MAP (\(name,tv). (name,default_value tv)) tvs) tvs) /\
-  (!p:string # type_value. val_wf (SND p) (default_value (SND p))) /\
-  (!tvs. tuple_val_wf (MAP default_value tvs) tvs)
-Proof
-  ho_match_mp_tac type_value_mutual_induction >>
-  simp[default_base_val_wf, default_array_val_wf,
-    default_value_def, default_value_struct_MAP, default_value_tuple_MAP,
-    val_wf_def, type_memory_size_def] >> rpt gen_tac >> strip_tac >>
-  qmatch_asmsub_rename_tac `val_wf (SND field_entry) _` >>
-  PairCases_on `field_entry` >> fs[val_wf_def]
-QED
-
-Theorem sparse_slot_val_wf:
-  !sparse tv array_bound i.
-    kvs_val_wf sparse tv array_bound ==>
-    val_wf tv (case ALOOKUP sparse i of NONE => default_value tv | SOME v => v)
-Proof
-  Induct_on `sparse` >- simp[CONJUNCT1 default_value_val_wf] >>
-  rpt gen_tac >> rename1 `kvs_val_wf (entry::rest) _ _` >>
-  PairCases_on `entry` >> rw[val_wf_def, ALOOKUP_def] >>
-  first_x_assum (qspecl_then [`tv`, `array_bound`, `i`] mp_tac) >> simp[]
-QED
+  typeValueInduction memoryValueEncoding
 
 Theorem elems_val_wf_every:
   !vs tv. elems_val_wf vs tv <=> EVERY (val_wf tv) vs
@@ -126,6 +82,19 @@ Proof
   Cases_on `v` >> simp[memory_value_rel_def]
 QED
 
+Theorem sparse_slot_wf_from_memory[local]:
+  !sparse tv bound i off mem.
+    kvs_val_wf sparse tv bound /\
+    memory_value_rel tv
+      (case ALOOKUP sparse i of NONE => default_value tv | SOME v => v)
+      off mem ==>
+    val_wf tv (case ALOOKUP sparse i of NONE => default_value tv | SOME v => v)
+Proof
+  Induct >> simp[val_wf_def] >-
+    metis_tac[CONJUNCT1 default_memory_encoding, val_in_memory_default_val_wf] >>
+  Cases >> rw[val_wf_def, ALOOKUP_def] >> metis_tac[]
+QED
+
 Theorem memory_value_frame_fixed_array:
   !tv array_bound.
     memory_value_frame tv ==> memory_value_frame (ArrayTV tv (Fixed array_bound))
@@ -137,8 +106,10 @@ Proof
   rename1 `ALOOKUP sparse _` >> rpt strip_tac >>
   rename1 `i < array_bound` >>
   `val_wf tv (case ALOOKUP sparse i of NONE => default_value tv | SOME value => value)` by
-    (mp_tac (Q.SPECL [`sparse`, `tv`, `array_bound`, `i`] sparse_slot_val_wf) >>
-     fs[val_wf_def]) >>
+    (irule sparse_slot_wf_from_memory >>
+     fs[val_wf_def, memory_value_rel_def] >>
+     conj_tac >- (qexists_tac `array_bound` >> simp[]) >>
+     qexistsl_tac [`mem`, `offset + i * type_memory_size tv`] >> simp[]) >>
   `mem_bytes_at (offset + i * type_memory_size tv) (type_memory_size tv) mem =
     mem_bytes_at (offset + i * type_memory_size tv) (type_memory_size tv) mem'` by
     (mp_tac (Q.SPECL [`offset`, `0`, `array_bound`, `type_memory_size tv`, `i`, `mem`, `mem'`]
