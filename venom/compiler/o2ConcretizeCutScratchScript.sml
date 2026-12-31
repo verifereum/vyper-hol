@@ -13,7 +13,7 @@ Theory o2ConcretizeCutScratch
 Ancestors
   o2FmpCallScalarScratch gasFocusConcretizeCutTaintWithin
   gasFocusConcretizeCutCoverage gasFocusConcretizeCutFrameAccess
-  o2FnRowCheck o2PtrRow o2PassContract o1PassContract o1SafeUpto
+  o2FnRowCheck o2PtrRow o2PassContract o1PassContract o1SafeUpto o1SafeUptoOf
   concretizePtrRow ptrStaticDiscipline ptrDiscipline pointerConfinedDefs taintAgreeReadWindow
   lowerDloadDefs unitMemInv unitTransformDefs contextRawReachable
   passSimulationDefs venomPassSchedule venomExecSemantics venomWf venomInst
@@ -268,19 +268,7 @@ QED
 
 (* o1_ptr_safe_upto with the pointer clause Q, asked of the functions
    themselves only. *)
-fun ptr_safe_cut Q = ``
-  reserved_intervals_wf C.ctx_global_reserved /\
-  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  fmp_free_ctx C /\ fixed_region_reserved lo C /\
-  lo <= vs.vs_alloca_next /\
-  (?P. EVERY (^Q P) C.ctx_functions) /\
-  (!stk PG G tn fn inst s.
-     frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
-       vs C stk PG G tn fn inst s /\ gas_cut n vs s ==>
-     (ptr_state_ok lo G tn fn inst s \/ decode_stop G tn fn s) /\
-     allocas_from lo s /\
-     (ctx_has_dalloca C ==> allocas_below_fmp s)) /\
-  taint_within_upto F D n C vs``;
+fun ptr_safe_cut Q = ``o1_ptr_safe_upto_of ^Q D lo n C vs``;
 
 val mem_safe_cut = ``
   mem_inv (\ctx fn inst s. gas_cut n vs s ==> dload_headroom_ok ctx fn inst s)
