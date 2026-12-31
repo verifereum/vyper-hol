@@ -120,7 +120,10 @@ Proof
      disch_then (qspecl_then [`lo`, `o2pc`, `prog`,
        `mid with as_stack := mid.as_stack ++ rest`,
        `DROP (LENGTH (compute_operands inst)) mid.as_stack ++ rest`, `vs`] mp_tac) >>
-     simp[] >> impl_tac >- gvs[listTheory.APPEND_ASSOC] >> metis_tac[]) >>
+     simp[] >> impl_tac >-
+       (qpat_x_assum `!cs ss ai cr. _` kall_tac >>
+        qpat_x_assum `!e. _` kall_tac >>
+        gvs[listTheory.APPEND_ASSOC]) >> metis_tac[]) >>
   `asm_step lo o2pc (AsmOp name)
      (mid with as_stack := mid.as_stack ++ rest) = AsmFault out` by
     (`mid.as_pc < LENGTH prog /\ EL mid.as_pc prog = AsmOp name` by

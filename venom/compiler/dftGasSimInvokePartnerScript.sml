@@ -63,14 +63,15 @@ Proof
      first_x_assum irule >>
      metis_tac[dft_swap_output_frame]) >>
   gvs[ev_step_ordinary, step_inst_non_invoke] >>
-  Cases_on `x.inst_opcode` >>
-  gvs[dft_gas_swap_pair_def, is_pseudo_def, is_terminator_def,
-      is_alloca_op_def, read_effects_def, write_effects_def,
-      empty_effects_def, all_effects_def, opcode_fail_class_def] >>
-  stepInstBaseLib.with_opcode_clause gvs >>
   qpat_x_assum `ev_step _ _ _ _ _ i s = _` kall_tac >>
   qpat_x_assum `inst_wf i` kall_tac >>
   qpat_x_assum `!v. ~MEM v i.inst_outputs ==> _` kall_tac >>
+  Cases_on `x.inst_opcode` >>
+  gvs[dft_gas_swap_pair_def, is_pseudo_def, is_terminator_def,
+      is_alloca_op_def, opcode_fail_class_def] >>
+  gvs[read_effects_def, write_effects_def,
+      empty_effects_def, all_effects_def] >>
+  stepInstBaseLib.with_opcode_clause gvs >>
   all_tac >>~- ([`exec_pure2 _ x _ = OK _`],
     qpat_x_assum `exec_pure2 _ _ _ = OK _`
       (strip_assume_tac o SRULE [exec_pure2_def, AllCaseEqs()]) >>

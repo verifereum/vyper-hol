@@ -87,7 +87,7 @@ Proof
       (impl_tac >- simp[]) >> strip_tac >>
       qpat_x_assum `!i. i < LENGTH order ==> _` kall_tac >>
       qpat_x_assum `!f. MEM f order ==> ?bb. _` kall_tac >>
-      gvs[ADD1] >>
+      fs[ADD1] >> gvs[] >>
       `i < LENGTH order` by decide_tac >>
       `MEM (EL i order) order` by metis_tac[MEM_EL] >>
       rename1 `bdy <> NONE` >> Cases_on `bdy` >> gvs[] >>
