@@ -13,6 +13,26 @@ Ancestors
   o2PtrRowBase o2WalkStageFactsScratch functionInlinerContract venomWf venomInst
   o2ReadonlyMemoryArgsScratch loweringParamPrefix simplifyCfgParamPrefix o2PreWalkOpcodes
 
+Theorem icf_invoke_layout_decode_no_hidden:
+  EVERY (\fn. fn_hidden_fmp_param fn = NONE) functions ==>
+  (icf_invoke_layout functions inst = SOME (nm,h) <=>
+   h = NONE /\ (?ops. decode_invoke inst = SOME (nm,ops)) /\
+   IS_SOME (FIND (\fn. fn.fn_name = nm) functions))
+Proof
+  strip_tac >> Cases_on `inst.inst_operands` >>
+  simp[icf_invoke_layout_def, icf_get_callee_name_def,
+       venomExecSemanticsTheory.decode_invoke_def] >>
+  rename1 `inst.inst_operands = operand::args` >> Cases_on `operand` >>
+  simp[icf_invoke_layout_def, icf_get_callee_name_def,
+       venomExecSemanticsTheory.decode_invoke_def] >>
+  rename1 `inst.inst_operands = Label name :: args` >>
+  Cases_on `FIND (\fn. fn.fn_name = name) functions`
+  >- (simp[] >> rpt strip_tac >> gvs[]) >>
+  rename1 `FIND _ functions = SOME callee` >>
+  `fn_hidden_fmp_param callee = NONE` by (drule venomInstTheory.FIND_MEM >> fs[EVERY_MEM]) >>
+  simp[] >> Cases_on `name = nm` >> gvs[]
+QED
+
 Theorem m2v_pin_walk_input_row:
   !deploy mods exps rp runtime_bc unit layouts addr art threshold pre supply entry.
     (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
