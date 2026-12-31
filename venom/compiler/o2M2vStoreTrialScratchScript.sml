@@ -2928,19 +2928,6 @@ Proof
   cheat
 QED
 
-(* After a round inlines the candidate at every recorded site, no reachable
-   function calls it, so removing it leaves the reachable part unchanged. *)
-Theorem inline_candidate_remove_reachable_ctx:
-  !C callee ist C' ist'.
-    inliner_shape_ok_at ShapeO2 C /\ inliner_site_fresh C ist /\
-    MEM callee (reachable_ctx C).ctx_functions /\
-    0 < LENGTH (fcg_get_call_sites (fcg_analyze C) callee.fn_name) /\
-    inline_candidate C (fcg_analyze C) callee ist = (C',ist') ==>
-    reachable_ctx (remove_function callee.fn_name C') = reachable_ctx C'
-Proof
-  cheat
-QED
-
 (* The pre-walk line across one inline_at_site step, on the reachable
    part.  It reads the guard back through m2v_ctx_guard_back_inline_site
    and moves the line from the origin allocation to its copy. *)
@@ -2981,7 +2968,7 @@ QED
    unreachable-function prune keeps.  Proof: induction over the rounds and,
    inside a round, over its sites, carrying the line, the comparison fact,
    reachability, and the inliner's shape and pointer facts by their
-   per-splice carries; each removal by inline_candidate_remove_reachable_ctx. *)
+   per-splice carries. *)
 Theorem m2v_store_line_pre_walk_inline:
   !rpolicy th unit supply unit' supply' P W.
     inliner_shape_ok_at ShapeO2 unit.cu_context /\
