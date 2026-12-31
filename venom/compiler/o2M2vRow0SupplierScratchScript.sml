@@ -3,7 +3,7 @@ Theory o2M2vRow0SupplierScratch
 Ancestors
   o2M2vStoreLineCarryScratch o2M2vStoreTrialScratch
   o2M2vReturnSitePreWalkScratch o2PinWalkInput
-  o2WalkFirstPathScratch[qualified]
+  o2WalkFirstPathScratch[qualified] entryRawFunction[qualified]
 
 Theorem m2v_pin_walk_input_row:
   !deploy mods exps rp runtime_bc unit layouts addr art threshold pre supply entry.
@@ -153,6 +153,14 @@ Proof
   metis_tac[listTheory.MEM]
 QED
 
+Theorem extract_context_with_internals_package:
+  extract_context_with_internals entry ips st = SOME (ctx,data) ==>
+  ?eb fs. package_internal_blocks (internal_fn_descriptors ips) (all_blocks st) = SOME (eb,fs)
+Proof
+  simp[vyperCompilerTheory.extract_context_with_internals_def, loweringShapeDefsTheory.all_blocks_def, AllCaseEqs()] >>
+  metis_tac[]
+QED
+
 Theorem m2v_lowered_return_buffer_package:
   !deploy mods exps rp runtime_bc unit layouts (addr:address) art callee.
     (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
@@ -176,7 +184,112 @@ Theorem m2v_lowered_return_buffer_package:
         (src,(mut,nr,rr,name,args,dflts',ret,src_body')) =
       (callee.fn_name,pcenv,params,T,pnr,pkey,put,pview,pctor,pimm,pbody,pret)
 Proof
-  cheat
+  rpt strip_tac >>
+  Cases_on `classify_functions_unit mods exps` >> PairCases_on `r` >>
+  rename1 `classify_functions_unit mods exps = (exts,ints,fb,cf,ctors)` >>
+  qabbrev_tac `pool = if deploy then ints ++ ctors else ints` >>
+  qabbrev_tac `pack =
+    package_internal_fn_unit mods T (K global_nonreentrant_slot)
+      deploy (if deploy then imm_len_mods mods else 0) :
+      (num option # function_mutability # bool # bool # string #
+       (string # type) list # expr list # type # stmt list) ->
+      (string # compile_env # (string # bool) list # bool # bool # num # bool #
+       bool # bool # num # stmt list # type option)` >>
+  qsuff_tac `?sources raw entry st data.
+      extract_context_with_internals entry
+        (MAP (set_internal_package_target rp.rpol_target o pack) sources) st =
+        SOME (raw,data) /\ raw.ctx_functions = unit.cu_context.ctx_functions /\
+      ALL_DISTINCT (ctx_fn_names raw) /\ callee.fn_name <> entry /\
+      (!src f. MEM (src,f) sources ==> MEM (src,f) pool)`
+  >- (strip_tac >>
+      `MEM callee raw.ctx_functions` by metis_tac[] >>
+      `lookup_function callee.fn_name raw.ctx_functions = SOME callee` by
+        simp[o1ScheduleDecompHelpersTheory.lookup_function_member_iff, GSYM venomInstTheory.ctx_fn_names_def] >>
+      qabbrev_tac `ips = MAP (set_internal_package_target rp.rpol_target o pack) sources` >>
+      `MEM callee.fn_name (MAP FST (internal_fn_descriptors ips))` by
+        (drule bodyFullShadowInternalCodeTheory.extract_context_internal_names >> strip_tac >>
+         `MEM callee.fn_name (MAP (\f. f.fn_name) raw.ctx_functions)` by
+           metis_tac[listTheory.MEM_MAP] >>
+         qpat_assum `MAP _ raw.ctx_functions = _` (fn names =>
+           qpat_x_assum `MEM callee.fn_name (MAP _ raw.ctx_functions)`
+             (mp_tac o REWRITE_RULE [names])) >>
+         simp[]) >>
+      `?buf returns_count. MEM (callee.fn_name,buf,returns_count) (internal_fn_descriptors ips)` by
+        (fs[listTheory.MEM_MAP, pairTheory.EXISTS_PROD] >> metis_tac[]) >>
+      drule_all intCallLookupTheory.packaged_ordered_internal_lookup >> strip_tac >>
+      `buf = T` by
+        (qpat_x_assum `lookup_function _ _ = SOME (mk_internal_function _ _ _ _)` mp_tac >>
+         simp[] >>
+         disch_then (mp_tac o AP_TERM ``\f. f.fn_call_abi.ica_has_memory_return_buffer``) >>
+         simp[vyperCompilerTheory.mk_internal_function_metadata]) >>
+      qpat_x_assum `MEM (callee.fn_name,buf,_) (internal_fn_descriptors ips)` mp_tac >>
+      simp_tac bool_ss [Abbr `ips`, GSYM listTheory.MAP_MAP_o,
+        compileVyperTheory.internal_fn_descriptors_set_internal_package_target] >>
+      simp_tac bool_ss [bodyFullShadowInternalCodeTheory.internal_fn_descriptors_map,
+        listTheory.MAP_MAP_o, listTheory.MEM_MAP, combinTheory.o_THM] >>
+      disch_then (qx_choose_then `row` strip_assume_tac) >>
+      Cases_on `row` >> rename1 `MEM (src,f) sources` >>
+      `MEM (src,f) pool` by metis_tac[] >>
+      `MEM (src,f) ints \/ deploy /\ MEM (src,f) ctors` by
+        (Cases_on `deploy` >> fs[Abbr `pool`]) >>
+      mp_tac (Q.INST [`mode` |-> `deploy`, `mods` |-> `mods`, `exps` |-> `exps`,
+        `layouts` |-> `layouts`, `addr` |-> `addr`, `art` |-> `art`,
+        `exts` |-> `exts`, `ints` |-> `ints`, `fb` |-> `fb`, `cf` |-> `cf`,
+        `ctors` |-> `ctors`, `src` |-> `src`, `f` |-> `f`]
+        (INST_TYPE [alpha |-> ``:address``]
+          packagedInternalLivenessTheory.classified_pool_origin)) >>
+      simp[] >> strip_tac >>
+      qabbrev_tac `p = pack (src,f)` >> PairCases_on `p` >> fs[] >>
+      qpat_x_assum `f = subst_consts_fn_mods _ _` SUBST_ALL_TAC >>
+      fs[constSubstModsTheory.subst_consts_fn_mods_def] >>
+      gvs[markerTheory.Abbrev_def] >>
+      metis_tac[alistTheory.ALOOKUP_MEM]) >>
+  qsuff_tac `!entry (ips:(string # compile_env # (string # bool) list # bool #
+                           bool # num # bool # bool # bool # num # stmt list # type option) list)
+               st raw data.
+      extract_context_with_internals entry ips st = SOME (raw,data) /\
+      ALL_DISTINCT (ctx_fn_names raw) /\ MEM callee raw.ctx_functions ==>
+      callee.fn_name <> entry`
+  >- (strip_tac >> Cases_on `deploy` >> fs[Abbr `pool`, Abbr `pack`]
+      >- (Cases_on `cf`
+          >- (drule_all linkedEmptyDeployCodeTheory.lower_vyper_deploy_unit_no_ctor_shape_mods >>
+              strip_tac >>
+              gvs[linkedEmptyDeployCodeTheory.empty_deploy_reservation_preserves_functions,
+                 venomInstTheory.mk_venom_context_def,
+                 venomInstTheory.mk_raw_function_metadata, venomInstTheory.default_internal_call_abi_def]) >>
+          rename1 `classify_functions_unit mods exps = (exts,ints,fb,SOME constructor,ctors)` >>
+          drule_all (SIMP_RULE bool_ss [] (Q.INST [`ips` |->
+            `MAP (set_internal_package_target rp.rpol_target o
+              package_internal_fn_unit mods T (K global_nonreentrant_slot) T
+                (imm_len_mods mods))
+              (order_internals_unit (deploy_internal_order_unit (SOME constructor)
+                (ints ++ ctors)) (ints ++ ctors))`]
+            bodyFullShadowInternalRunTheory.deploy_unit_ordered_run)) >> strip_tac >>
+          imp_res_tac vyperCompilerTheory.lowering_context_ok_integrity >> fs[venomWfTheory.ctx_distinct_fn_names_def] >>
+          qexistsl_tac [`order_internals_unit (deploy_internal_order_unit (SOME constructor)
+                           (ints ++ ctors)) (ints ++ ctors)`,
+                       `raw`,`"__deploy"`,`final`,`data`] >>
+          fs[bodyFullShadowInternalRunTheory.order_internals_unit_mem, venomInstTheory.ctx_fn_names_def] >>
+          metis_tac[]) >>
+      drule_all (SIMP_RULE bool_ss [] (Q.INST [`ips` |->
+        `MAP (set_internal_package_target rp.rpol_target o
+          package_internal_fn_unit mods T (K global_nonreentrant_slot) F 0)
+          (order_internals_unit (runtime_internal_order_unit
+            (exported_runtime_fns mods exps) (main_module mods) ints) ints)`]
+        bodyFullShadowInternalRunTheory.runtime_unit_ordered_run)) >> strip_tac >>
+      imp_res_tac vyperCompilerTheory.lowering_context_ok_integrity >> fs[venomWfTheory.ctx_distinct_fn_names_def] >>
+      qexistsl_tac [`order_internals_unit (runtime_internal_order_unit
+                       (exported_runtime_fns mods exps) (main_module mods) ints) ints`,
+                   `unit.cu_context`,`"__entry"`,`final`,`data`] >>
+      simp[bodyFullShadowInternalRunTheory.order_internals_unit_mem] >>
+      metis_tac[]) >>
+  rpt strip_tac >>
+  `lookup_function entry raw.ctx_functions = SOME callee` by
+    metis_tac[o1ScheduleDecompHelpersTheory.lookup_function_member_iff, venomInstTheory.ctx_fn_names_def] >>
+  drule extract_context_with_internals_package >> strip_tac >>
+  drule_all entryRawFunctionTheory.extracted_entry_raw_function >>
+  disch_then SUBST_ALL_TAC >>
+  gvs[venomInstTheory.mk_raw_function_metadata, venomInstTheory.default_internal_call_abi_def]
 QED
 
 (* m2v_no_ret_buf_copy at the lowered unit. *)
