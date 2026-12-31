@@ -3,6 +3,15 @@ Theory o2M2vRow0SupplierScratch
 Ancestors
   o2M2vStoreLineCarryScratch o2M2vStoreTrialScratch
   o2M2vReturnSitePreWalkScratch o2PinWalkInput
+  venomPipelineRunner venomPipelineRunnerProps o2LoweredWalkFacts o2SimplifyCfgWalkInput
+  o2PassContract o1PassContract o2M2vStoreLineScratch
+  o2M2vReturnSiteScratch o2M2vReturnSiteLoweringScratch o2M2vReturnSiteScfgScratch
+  list pred_set
+  o2WalkFirstPathScratch o2WalkSrcInv o1PipelineCompose o1ComposeSupport
+  o1ContractSimplifyCfg o1ContractSimplifyCfgSrcStatic irSupply venomCompilerWf
+  o2ForwardingWalkInput o2ForwardingFnShape fnScheduleReplaceProps
+  o2PtrRowBase o2WalkStageFactsScratch functionInlinerContract venomWf venomInst
+  o2ReadonlyMemoryArgsScratch
 
 Theorem m2v_pin_walk_input_row:
   !deploy mods exps rp runtime_bc unit layouts addr art threshold pre supply entry.
@@ -160,5 +169,186 @@ Theorem m2v_pin_walk_store_line_carry:
     m2v_store_line_pre_walk
       (prune_unit_fcg_unreachable pre (fcg_analyze pre.cu_context)).cu_context
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  drule_then strip_assume_tac run_pipeline_stages_cons_success >>
+  rename1 `run_pipeline_stage rp (PS_MapFunctions [CFP_Simple VP_SimplifyCFG]) unit _ = SOME (cfg,sc)` >>
+  drule_then strip_assume_tac run_pipeline_stages_cons_success >>
+  rename1 `run_pipeline_stage rp _ cfg sc = SOME (fwd,sf)` >>
+  drule_then strip_assume_tac run_pipeline_stages_cons_success >>
+  rename1 `run_pipeline_stage rp _ fwd sf = SOME (ready,sr)` >>
+  drule_then strip_assume_tac run_pipeline_stages_cons_success >>
+  rename1 `run_pipeline_stage rp (PS_InlineFunctions threshold) ready sr = SOME (inl,si)` >>
+  qpat_x_assum `run_pipeline_stages rp [PS_DiscardAnalyses] _ _ = _` mp_tac >>
+  simp[run_pipeline_stages_def,run_pipeline_stage_discard] >> strip_tac >>
+  drule_all o2_lowered_walk_input >> strip_tac >>
+  `EVERY wf_function unit.cu_context.ctx_functions /\ EVERY fn_inst_wf unit.cu_context.ctx_functions` by
+    (fs[o1_ctx_shape_at_def, o1_fn_shape_at_def,EVERY_MEM] >> metis_tac[]) >>
+  `m2v_store_line_pre_walk cfg.cu_context` by
+    (mp_tac (Q.SPECL [`rp`,`unit`,`init_ir_supply unit`,`cfg`,`sc`]
+       m2v_store_line_pre_walk_simplify_cfg) >> asm_rewrite_tac[] >>
+     impl_tac >- (rpt strip_tac >> metis_tac[m2v_ctx_guard_back_simplify_cfg]) >> simp[]) >>
+  mp_tac (BETA_RULE (Q.SPECL [`K T`,`rp`,`unit`,`init_ir_supply unit`,`cfg`,`sc`]
+     o2_simplify_cfg_walk_input_with)) >> simp[combinTheory.K_DEF] >>
+  strip_tac >>
+  `EVERY (\inst. inst.inst_opcode <> PHI) (FLAT (MAP fn_insts cfg.cu_context.ctx_functions))` by
+    fs[EVERY_FLAT, EVERY_MAP] >>
+  `EVERY (m2v_no_ret_buf_copy unit.cu_context) unit.cu_context.ctx_functions` by
+    metis_tac[m2v_no_ret_buf_copy_lowering] >>
+  drule_all m2v_no_ret_buf_copy_simplify_cfg >> strip_tac >>
+  drule_all m2v_return_site_lowering >> strip_tac >>
+  `EVERY (\f. m2v_return_site_fact f /\ fn_defs_reach_uses f) unit.cu_context.ctx_functions` by
+    fs[unit_defs_reach_uses_def,EVERY_CONJ] >>
+  `EVERY (m2v_return_site_fact) cfg.cu_context.ctx_functions` by
+    (drule_all m2v_return_site_simplify_cfg_stage >> simp[EVERY_MEM] >> metis_tac[]) >>
+  `EVERY (m2v_return_size_line 0) cfg.cu_context.ctx_functions` by
+    (fs[EVERY_MEM] >> metis_tac[m2v_return_site_size_line]) >>
+  mp_tac (Q.SPECL [`rp`,`cfg`,`sc`,`fwd`,`sf`] m2v_forwarding_stage_readonly) >>
+  asm_rewrite_tac[] >> strip_tac >>
+  qabbrev_tac `wm = \nm. {k | ~rma_is_readonly (readonly_mem_analyze fwd.cu_context) nm k}` >>
+  `!nm k. rma_is_readonly (readonly_mem_analyze cfg.cu_context) nm k ==> k NOTIN wm nm` by
+    (simp[Abbr `wm`] >> metis_tac[]) >>
+  `!f ao. m2v_ctx_guard wm cfg.cu_context f ao ==>
+          m2v_ctx_guard (\nm. {k | ~rma_is_readonly (readonly_mem_analyze cfg.cu_context) nm k})
+            cfg.cu_context f ao` by
+    (simp[Abbr `wm`,m2v_ctx_guard_def,m2v_mutable_arg_guard_def] >>
+     qpat_x_assum `!nm k. rma_is_readonly _ nm k ==> rma_is_readonly _ nm k` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]) >>
+  `m2v_store_line_pre_walk_at wm cfg.cu_context` by
+    (qpat_x_assum `m2v_store_line_pre_walk cfg.cu_context` mp_tac >>
+     simp_tac bool_ss [m2v_store_line_pre_walk_def,m2v_store_line_pre_walk_at_def,
+       EVERY_MEM,m2v_store_line_ctx_def] >>
+     qpat_x_assum `!f ao. m2v_ctx_guard _ _ f ao ==> _` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]) >>
+  mp_tac (Q.SPECL [`rp`,`cfg`,`sc`,`fwd`,`sf`,`wm`] m2v_store_line_forwarding_stage) >>
+  asm_rewrite_tac[] >> strip_tac >>
+  `m2v_store_line_pre_walk fwd.cu_context` by fs[m2v_store_line_pre_walk_def,Abbr `wm`] >>
+  drule_all lowered_source_unit_ok >> strip_tac >>
+  `o1_ctx_shape unit.cu_context` by metis_tac[o1_source_unit_ok_ctx_shape] >>
+  `ALL_DISTINCT (unit_label_namespace unit)` by fs[unit_wf_def,unit_labels_wf_namespace] >>
+  `ir_supply_inst_ok (init_ir_supply unit)` by simp[init_ir_supply_inst_ok] >>
+  `run_mapped_functions rp [CFP_Simple VP_SimplifyCFG] unit (init_ir_supply unit) = SOME (cfg,sc)` by
+    fs[run_pipeline_stage_def] >>
+  `o1_step_contract rp (CFP_Simple VP_SimplifyCFG)` by simp[o1_contract_simplify_cfg_pre_walk] >>
+  drule_all mapped_pass_stage >> strip_tac >>
+  drule_all o2_lowered_src_code >> strip_tac >>
+  `EVERY (\fn. EVERY (\i. i.inst_opcode <> PHI) (fn_insts fn)) unit.cu_context.ctx_functions` by fs[EVERY_CONJ] >>
+  `EVERY simplify_cfg_fn_ok unit.cu_context.ctx_functions` by
+    (simp[EVERY_MEM] >> rpt strip_tac >> irule simplify_cfg_fn_ok_no_phi >> fs[EVERY_MEM,unit_defs_reach_uses_def] >> metis_tac[]) >>
+  qabbrev_tac `P = \nm. set (ctx_ptr_param_list unit.cu_context nm)` >>
+  qabbrev_tac `W0 : string -> num set = \nm. set (ctx_write_params_with (ctx_ptr_param_list unit.cu_context)
+    (functionInlinerContract$reachable_ctx unit.cu_context with ctx_functions updated_by MAP reachable_fn) nm) INTER P nm` >>
+  `EVERY (\fn. fn_ptr_ok P fn /\ fn_ptr_ok P (reachable_fn fn)) unit.cu_context.ctx_functions` by
+    (simp[Abbr `P`,EVERY_MEM] >> metis_tac[o2_lowered_fn_ptr_ok]) >>
+  `EVERY (\fn. no_ptr_eq P fn /\ no_ptr_eq P (reachable_fn fn)) unit.cu_context.ctx_functions` by
+    (simp[Abbr `P`,EVERY_MEM] >> metis_tac[o2_lowered_no_ptr_eq]) >>
+  drule_all scfg_fn_ptr_ok_o1 >> strip_tac >>
+  drule simplify_cfg_stage_no_ptr_eq >> disch_then (qspecl_then [`ShapeO1`,`P`] mp_tac) >>
+  simp[o1_ctx_shape_at_o1] >> strip_tac >>
+  `EVERY pre_fmp_syntax_ok cfg.cu_context.ctx_functions` by fs[o1_fn_row_def,EVERY_MEM] >>
+  drule_all o2_pair_src_code >> strip_tac >>
+  `EVERY (\fn. fn_ptr_ok P fn /\ fn_ptr_ok P (reachable_fn fn)) fwd.cu_context.ctx_functions` by metis_tac[] >>
+  `ready.cu_context = fwd.cu_context` by
+    (irule o2_dret_identity >> fs[EVERY_MEM] >> metis_tac[]) >>
+  `m2v_store_line_pre_walk ready.cu_context` by simp[] >>
+  drule_all o2_forwarding_stage_shape >> strip_tac >>
+  `o1_ctx_shape_at ShapeO2 ready.cu_context` by simp[] >>
+  `ALL_DISTINCT (MAP (\f. f.fn_name) ready.cu_context.ctx_functions)` by
+    fs[o1_ctx_shape_at_def,ctx_wf_def,ctx_distinct_fn_names_def,ctx_fn_names_def] >>
+  `m2v_store_line_pre_walk (functionInlinerContract$reachable_ctx ready.cu_context)` by
+    (irule m2v_store_line_pre_walk_reachable >> asm_rewrite_tac[] >>
+     ACCEPT_TAC readonly_mem_analyze_above_supported) >>
+  drule_all o2_pair_no_ptr_eq >> strip_tac >>
+  `inline_ptr_ok P W0 (functionInlinerContract$reachable_ctx cfg.cu_context)` by
+    (drule_all o2_lowered_inline_ptr_ok >> strip_tac >>
+     mp_tac (Q.SPECL [`rp`,`unit`,`init_ir_supply unit`,`cfg`,`sc`,`P`,`W0`]
+       o2_simplify_cfg_inline_ptr_ok) >> asm_rewrite_tac[] >>
+     fs[Abbr `P`, Abbr `W0`]) >>
+  mp_tac (Q.ISPECL [`deploy:bool`,`mods:(num option # toplevel list) list`,`exps:(string # num) list`,`rp:resolved_compiler_policy`,
+    `runtime_bc:word8 list`,`unit:compilation_unit`,`layouts:(address # ((num option # string) # num) list # ((num option # string) # num) list) list`,`addr:address`,`art:contract_type_artifact`,`cfg:compilation_unit`,`sc:ir_supply`]
+    o2_scfg_iso_row) >> asm_rewrite_tac[] >> strip_tac >>
+  mp_tac (Q.ISPECL [`deploy:bool`,`mods:(num option # toplevel list) list`,`exps:(string # num) list`,`rp:resolved_compiler_policy`,
+    `runtime_bc:word8 list`,`unit:compilation_unit`,`layouts:(address # ((num option # string) # num) list # ((num option # string) # num) list) list`,`addr:address`,`art:contract_type_artifact`,`cfg:compilation_unit`,`sc:ir_supply`]
+    o2_scfg_all_reachable) >> asm_rewrite_tac[] >> strip_tac >>
+  mp_tac (Q.ISPECL [`deploy:bool`,`mods:(num option # toplevel list) list`,`exps:(string # num) list`,`rp:resolved_compiler_policy`,
+    `runtime_bc:word8 list`,`unit:compilation_unit`,`layouts:(address # ((num option # string) # num) list # ((num option # string) # num) list) list`,`addr:address`,`art:contract_type_artifact`,`cfg:compilation_unit`,`sc:ir_supply`]
+    o2_scfg_outputs_single) >> asm_rewrite_tac[] >> strip_tac >>
+  `!nm k. rma_is_readonly (readonly_mem_analyze cfg.cu_context) nm k ==> k NOTIN W0 nm` by
+    (mp_tac (Q.ISPECL [`deploy:bool`,`mods:(num option # toplevel list) list`,`exps:(string # num) list`,`rp:resolved_compiler_policy`,
+       `runtime_bc:word8 list`,`unit:compilation_unit`,`layouts:(address # ((num option # string) # num) list # ((num option # string) # num) list) list`,`addr:address`,`art:contract_type_artifact`,`cfg:compilation_unit`,`sc:ir_supply`]
+       o2_scfg_readonly_outside_lowered_w) >> asm_rewrite_tac[] >> simp[Abbr `P`,Abbr `W0`]) >>
+  `EVERY (\fn. EVERY (\i. i.inst_opcode <> PHI) (fn_insts fn) /\
+     scfg_opcode_outputs_single {ALLOCA; DALLOCA} fn /\ fn_inst_wf fn) cfg.cu_context.ctx_functions` by
+    (fs[o1_ctx_shape_at_def,o1_fn_shape_at_def,EVERY_MEM] >> metis_tac[]) >>
+  `inline_ptr_ok P W0 (functionInlinerContract$reachable_ctx ready.cu_context)` by
+    (simp[] >> mp_tac (Q.SPECL [`rp`,`cfg`,`sc`,`fwd`,`sf`,`P`,`W0`]
+       o2_pair_inline_ptr_ok) >> asm_rewrite_tac[] >> fs[Abbr `P`,EVERY_CONJ] >>
+     impl_tac >- (qpat_x_assum `!fn. _ ==> dalloca_roots_isolated _ fn /\ _` mp_tac >>
+                   POP_ASSUM_LIST (K ALL_TAC) >> simp[]) >> simp[]) >>
+  mp_tac (Q.INST [`u` |-> `unit`,`u'` |-> `cfg`,`s` |-> `init_ir_supply unit`,`s'` |-> `sc`]
+    scfg_inst_count_bound) >> asm_rewrite_tac[] >> strip_tac >>
+  `!f g. wf_function g /\ set (fn_ir_inst_ids g) SUBSET set (fn_ir_inst_ids f) ==>
+         LENGTH (fn_insts g) <= LENGTH (fn_insts f)` by
+    (rpt strip_tac >>
+     `ALL_DISTINCT (fn_ir_inst_ids g)` by fs[wf_function_def,fn_inst_ids_distinct_ir_ids] >>
+     `LENGTH (fn_ir_inst_ids g) <= LENGTH (fn_ir_inst_ids f)` by
+       (irule distinct_members_length_le >> fs[EVERY_MEM,SUBSET_DEF]) >>
+     fs[fn_ir_inst_ids_def,GSYM rtaSupplyProofsTheory.fn_insts_blocks_inst_ids,GSYM fn_insts_def]) >>
+  `EVERY (\fn. LENGTH (fn_insts fn) < dimword (:256)) fwd.cu_context.ctx_functions` by
+    (mp_tac (BETA_RULE (Q.INST [`unit` |-> `cfg`,`out` |-> `fwd`,`supply` |-> `sc`,
+       `supply'` |-> `sf`,`P` |-> `\fn. LENGTH (fn_insts fn) < dimword (:256)`]
+       o2_forwarding_stage_shape_with)) >> asm_rewrite_tac[] >> impl_tac
+     >- (conj_tac >- fs[EVERY_MEM] >> conj_tac >> rpt strip_tac
+         >- (rename1 `LENGTH (fn_insts (ircf_transform_function meta fns rma src)) < _` >>
+             mp_tac (BETA_RULE (Q.INST [`ctx` |-> `cfg.cu_context`,`f` |-> `src`,`meta` |-> `meta`,
+                `fns` |-> `fns`,`rma` |-> `rma`] ircf_pre_walk_fn_shape)) >> asm_rewrite_tac[] >> strip_tac >>
+             `LENGTH (fn_insts (ircf_transform_function meta fns rma src)) <= LENGTH (fn_insts src)` by
+               (qpat_x_assum `!f g. wf_function g /\ _ ==> _` irule >> fs[o1_fn_shape_at_def]) >>
+             decide_tac)
+         >> rename1 `ricf_transform_function rule meta fns rma src = SOME dst` >>
+            mp_tac (BETA_RULE (Q.INST [`ctx` |-> `cfg.cu_context`,`f` |-> `src`,`meta` |-> `meta`,
+              `fns` |-> `fns`,`rma` |-> `rma`,`rule` |-> `rule`,`g` |-> `dst`] ricf_pre_walk_fn_shape)) >>
+            asm_rewrite_tac[] >> strip_tac >>
+            `LENGTH (fn_insts dst) <= LENGTH (fn_insts src)` by
+              (qpat_x_assum `!f g. wf_function g /\ _ ==> _` irule >> fs[o1_fn_shape_at_def]) >>
+            decide_tac) >> simp[]) >>
+  mp_tac (Q.ISPECL [`deploy:bool`,`mods:(num option # toplevel list) list`,`exps:(string # num) list`,`rp:resolved_compiler_policy`,
+    `runtime_bc:word8 list`,`unit:compilation_unit`,`layouts:(address # ((num option # string) # num) list # ((num option # string) # num) list) list`,`addr:address`,`art:contract_type_artifact`,
+    `cfg:compilation_unit`,`sc:ir_supply`,`fwd:compilation_unit`,`sf:ir_supply`,`ready:compilation_unit`,`sr:ir_supply`]
+    o2_pre_walk_stage_code) >> impl_tac >- (asm_rewrite_tac[] >> fs[EVERY_MEM]) >> strip_tac >>
+  `inliner_scoped_input_guard ready.cu_context` by
+    (qpat_x_assum `inliner_input_guard ready.cu_context` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     simp[inliner_input_guard_def,functionInlinerScopedGuardTheory.inliner_scoped_input_guard_def,EVERY_MEM] >>
+     metis_tac[SIMP_RULE bool_ss [EVERY_MEM]
+       functionInlinerRestoreDisciplineTheory.inl_restore_discipline_no_setfmp]) >>
+  mp_tac (Q.ISPECL [`deploy:bool`,`mods:(num option # toplevel list) list`,`exps:(string # num) list`,`rp:resolved_compiler_policy`,
+    `runtime_bc:word8 list`,`unit:compilation_unit`,`layouts:(address # ((num option # string) # num) list # ((num option # string) # num) list) list`,`addr:address`,`art:contract_type_artifact`,
+    `cfg:compilation_unit`,`sc:ir_supply`,`fwd:compilation_unit`,`sf:ir_supply`,`ready:compilation_unit`,`sr:ir_supply`]
+    o2_pre_inline_defs_reach_uses) >> impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  `EVERY (o2_ptr_ok P) unit.cu_context.ctx_functions /\
+   EVERY (o2_ptr_ok P) cfg.cu_context.ctx_functions /\
+   EVERY (o2_ptr_ok P) fwd.cu_context.ctx_functions` by
+    (fs[EVERY_MEM,fmp_free_ctx_def] >> rpt strip_tac >> irule fn_ptr_ok_o2 >> metis_tac[]) >>
+  `EVERY (\fn. fn_defs_reach_uses fn /\ o2_ptr_ok P fn /\ o2_ptr_ok P (reachable_fn fn) /\
+         ptr_defs_ok P fn /\ ptr_defs_ok P (reachable_fn fn)) ready.cu_context.ctx_functions` by
+    (fs[EVERY_MEM,EVERY_CONJ,fmp_free_ctx_def, o1_ctx_shape_at_def, o1_fn_shape_at_def] >> rpt strip_tac >>
+     metis_tac[fn_ptr_ok_o2,fn_ptr_ok_ptr_defs_ok,functionInlinerSitePtrTheory.inline_pruned_pre_fmp_syntax_ok]) >>
+  `EVERY wf_function cfg.cu_context.ctx_functions /\ EVERY fn_inst_wf cfg.cu_context.ctx_functions /\
+   EVERY fn_inst_wf ready.cu_context.ctx_functions` by
+    fs[o1_ctx_shape_at_def,o1_fn_shape_at_def,EVERY_MEM] >>
+  `EVERY (m2v_ptr_compare_confined P) unit.cu_context.ctx_functions` by
+    (simp[Abbr `P`] >> drule_all m2v_ptr_compare_confined_lowering >> simp[]) >>
+  `EVERY (m2v_ptr_compare_confined P) cfg.cu_context.ctx_functions` by
+    (mp_tac (Q.SPECL [`rp`,`unit`,`init_ir_supply unit`,`cfg`,`sc`,`P`]
+       m2v_ptr_compare_confined_simplify_cfg) >> impl_tac >- fs[EVERY_MEM] >> simp[]) >>
+  `EVERY (m2v_ptr_compare_confined P) fwd.cu_context.ctx_functions` by
+    (mp_tac (Q.SPECL [`rp`,`cfg`,`sc`,`fwd`,`sf`,`P`]
+       m2v_ptr_compare_confined_forwarding) >> impl_tac >- fs[EVERY_MEM] >> simp[]) >>
+  `EVERY (m2v_ptr_compare_confined P) (functionInlinerContract$reachable_ctx ready.cu_context).ctx_functions` by
+    (simp[functionInlinerContractTheory.reachable_ctx_def,EVERY_MEM,MEM_FILTER] >> fs[EVERY_MEM]) >>
+  `!nm. W0 nm SUBSET P nm` by simp[Abbr `W0`] >>
+  simp[o2SeedRowsScratchTheory.prune_unit_fcg_unreachable_reachable_ctx] >>
+  mp_tac (Q.SPECL [`rp`,`threshold`,`ready`,`sr`,`inl`,`si`,`P`,`W0`]
+    m2v_store_line_pre_walk_inline) >> asm_rewrite_tac[readonly_mem_analyze_above_supported] >>
+  impl_tac >- ACCEPT_TAC rma_analyze_fn_table_monotone >> simp[]
 QED
