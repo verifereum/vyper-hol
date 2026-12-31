@@ -1781,6 +1781,75 @@ Proof
   cheat
 QED
 
+Theorem cp_own_restart_function[local]:
+  !stk PG G tn fn inst u.
+    frame_reachable_from F fn0 [] PG0 FEMPTY entry_taint s0 ctx stk PG G tn fn inst u ==>
+    (if stk = [] then fn else (LAST stk).cf_fn) = fn0
+Proof
+  ho_match_mp_tac cp_restart_fixed_ind >> simp[] >> rpt conj_tac >>
+  rpt gen_tac >> strip_tac >> Cases_on `stk` >> gvs[]
+QED
+
+Theorem cp_write_opcode_exclusions[local]:
+  mem_write_ops inst = SOME wo ==>
+  ~MEM inst.inst_opcode [ASSIGN; REVERT; NOP; ASSERT; MLOAD; ILOAD; SHA3] /\
+  ~pure_decode_opcode inst.inst_opcode
+Proof
+  Cases_on `inst.inst_opcode` >>
+  simp[memLocDefsTheory.mem_write_ops_def, pure_decode_opcode_def,
+       decodeAbortDefsTheory.operand_only_opcode_def]
+QED
+
+Theorem cp_placing_dyn_floor[local]:
+  !C C' s eom. fmp_variant_room NONE C' s /\ max_live_eom C' = SOME eom ==>
+    eom <= dyn_floor C s
+Proof
+  simp[fmp_variant_room_def, dyn_floor_def] >> rpt strip_tac >>
+  `eom <= w2n s.vs_initial_fmp` by metis_tac[] >>
+  `w2n s.vs_initial_fmp < dimword (:256)` by irule wordsTheory.w2n_lt >>
+  Cases_on `ctx_has_dalloca C` >> simp[] >> decide_tac
+QED
+
+Theorem cp_placing_source_access[local]:
+  !D lo C form vs0 stk PG G tn fn inst s.
+    cp_root36 D lo C form vs0 /\
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs0 (all_at C form 36) stk PG G tn fn inst s /\
+    ~decode_stop G tn fn s ==> access_ok lo G fn inst s
+Proof
+  simp[cp_root36_def, o2_safe_cut_def, ptr_run_where_def, ptr_state_ok_def,
+       gas_cut_whole] >> rpt strip_tac >> metis_tac[]
+QED
+
+Theorem cp_chrono_active[local]:
+  ptr_chrono_history vs C h a ==> active_inst a.po_fn a.po_inst a.po_state
+Proof
+  strip_tac >> drule ptr_chrono_history_reachable >>
+  simp[ptr_observation_reachable_def] >>
+  metis_tac[o1LowerDloadGhostTheory.frame_reachable_active_inst]
+QED
+
+Theorem cp_op_prov_some[local]:
+  op_prov G op = SOME r ==> ?v. op = Var v /\ FLOOKUP G v = SOME r
+Proof
+  Cases_on `op` >> simp[op_prov_def]
+QED
+
+Theorem cp_op_prov_var[local]:
+  op_prov G (Var v) = FLOOKUP G v
+Proof
+  simp[op_prov_def]
+QED
+
+Theorem cp_all_at_pair[local]:
+  MEM g (ctx_fn_names C) /\
+  LIST_REL rel (all_at C form i).ctx_functions (all_at C form j).ctx_functions ==>
+  rel (form i g) (form j g) /\ MEM (form i g) (all_at C form i).ctx_functions
+Proof
+  simp[ctx_fn_names_def, all_at_def, MEM_EL, LIST_REL_EL_EQN] >>
+  rpt strip_tac >> fs[EL_MAP] >> qexists_tac `n` >> simp[EL_MAP]
+QED
+
 Theorem cp_placing_own_entry:
   !rpolicy C form g D lo eom vs0 R lp positions stk PG G tn ei s
    h0 a0 ht0 done0 tokens_e registry_e births_e PT_e TG_e saved_e entries_e
@@ -1856,5 +1925,324 @@ Theorem cp_placing_own_entry:
     cr_unrecorded_write_placed psites eom (all_at C form 37) (form 37 g)
       PG0 s m jr se
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  `fn_entry_state (form 37 g) s` by fs[cp_entry37_def] >>
+  mp_tac (Q.SPECL [`rpolicy`,
+    `walk_view_at ShapeO2 o2_fn_row_djmp_inv rpolicy 37 (DROP 37 o2_fn_passes)`,
+    `C`,`form`,`g`,`D`,`lo`,`eom`,`vs0`,`R`,`lp`,`positions`,`stk`,`PG`,`G`,`tn`,`ei`,`s`,
+    `h0`,`a0`,`ht0`,`done0`,`tokens_e`,`registry_e`,`births_e`,`PT_e`,`TG_e`,`saved_e`,
+    `entries_e`,`H0`,`calls0`,`ws0`,`PG0`] cp_restart_paired_history) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+  `eom <= dyn_floor (all_at C form 36) vs0` by
+    (irule cp_placing_dyn_floor >> qexists_tac `all_at C form 37` >>
+     fs[cp_root36_def, cp_stage_def]) >>
+  `!m0 ir te PG1 G1 tn1 fn inst u op i.
+    run_blocks m0 (all_at C form 37) (form 37 g) s = IntRet ir te /\
+    frame_reachable_from F (form 37 g) [] PG0 FEMPTY entry_taint s
+      (all_at C form 37) [] PG1 G1 tn1 fn inst u /\
+    cl_writes inst u op i ==>
+    (!b sz. op_prov G1 op = SOME (b,sz) ==>
+      cl_in_range (b,sz) i /\ (b < eom ==> MEM (SOME (b,sz)) PG0)) /\
+    (op_prov G1 op = NONE /\ i < eom ==>
+      ?aid site. FLOOKUP psites aid = SOME site /\ cl_in_range site i)` suffices_by
+    (simp[cr_src_recorded_write_def, cr_unrecorded_write_placed_def, cl_point_def] >>
+     metis_tac[]) >>
+  rpt gen_tac >> strip_tac >>
+  `~in_revert_forward fn u` by
+    (qpat_assum `!m0 ir se. cr_write_no_exception _ _ _ _ m0 ir se`
+       (qspecl_then [`m0`,`ir`,`te`] (fn th =>
+         first_assum (mp_tac o MATCH_MP (PURE_REWRITE_RULE [cr_write_no_exception_def] th)))) >>
+     disch_then (qspecl_then [`PG1`,`G1`,`tn1`,`fn`,`inst`,`u`,`op`,`i`] mp_tac) >> simp[]) >>
+  `fn = form 37 g` by
+    (drule cp_own_restart_function >> simp[]) >>
+  qpat_x_assum `!stk1 PG1 G1 tn1 fn inst u. frame_reachable_from _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ ==> _`
+    (qspecl_then [`[]`,`PG1`,`G1`,`tn1`,`fn`,`inst`,`u`] mp_tac) >>
+  simp[] >> strip_tac >>
+  fs[cl_writes_def] >> drule cp_write_opcode_exclusions >> strip_tac >>
+  `EVERY fn_inst_wf (all_at C form 37).ctx_functions /\
+   EVERY wf_function (all_at C form 37).ctx_functions` by
+    fs[cp_stage_def, fnScheduleContextShapeTheory.o1_ctx_shape_at_components,
+       EVERY_MEM, o1_fn_shape_at_components] >>
+  `MEM at.po_fn (all_at C form 37).ctx_functions` by
+    (qpat_assum `ptr_chrono_history vs0 (all_at C form 37) (ht0 ++ ext) at`
+       (mp_tac o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] cp_source_inst_wf)) >> simp[]) >>
+  `wf_function at.po_fn` by fs[EVERY_MEM] >>
+  `at.po_inst = inst` by metis_tac[] >>
+  `active_inst at.po_fn at.po_inst at.po_state` by
+    (qpat_assum `ptr_chrono_history vs0 (all_at C form 37) (ht0 ++ ext) at`
+       (ACCEPT_TAC o MATCH_MP cp_chrono_active)) >>
+  `?target_bb. lookup_block at.po_state.vs_current_bb at.po_fn.fn_blocks = SOME target_bb /\
+     get_instruction target_bb at.po_state.vs_inst_idx = SOME at.po_inst` by
+    (irule dftGasFromListLookupTheory.wf_active_lookup >> simp[]) >>
+  pop_assum strip_assume_tac
+  >| [ALL_TAC,
+      (rename1 `revert_forward_pair bb cut_i cut_j` >>
+       `target_bb = bb` by
+         (qpat_assum `lookup_block _ _ = SOME target_bb` mp_tac >>
+          qpat_assum `lookup_block _ _ = SOME bb` mp_tac >>
+          POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[optionTheory.SOME_11]) >>
+       qpat_x_assum `target_bb = bb` SUBST_ALL_TAC >>
+       `cut_i < u.vs_inst_idx` by
+         (qpat_assum `at.po_state = u` (fn eq =>
+          qpat_assum `cut_i < at.po_state.vs_inst_idx` (ACCEPT_TAC o REWRITE_RULE [eq]))) >>
+       mp_tac (Q.SPECL [`bb`,`cut_i`,`cut_j`,`at.po_state.vs_inst_idx`,`inst`]
+         lowerDloadPtrForwardTheory.revert_forward_pair_interval_opcode) >>
+       impl_tac >-
+         (qpat_x_assum `cut_i < at.po_state.vs_inst_idx` mp_tac >> simp[] >> decide_tac) >>
+       rpt strip_tac >> fs[] >> decide_tac),
+      (`target_bb = bb` by
+         (qpat_assum `lookup_block _ _ = SOME target_bb` mp_tac >>
+          qpat_assum `lookup_block _ _ = SOME bb` mp_tac >>
+          POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[optionTheory.SOME_11]) >>
+       qpat_x_assum `target_bb = bb` SUBST_ALL_TAC >>
+       `get_instruction bb at.po_state.vs_inst_idx = SOME inst` by fs[] >>
+       mp_tac (Q.INST [`bb` |-> `bb`,`s` |-> `at.po_state`,`inst` |-> `inst`] decode_suffix_pure_head) >>
+       impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+       disch_then (mp_tac o CONJUNCT1) >> rpt strip_tac >> fs[])]
+  >>
+  `concretize_inst_with_positions (lp a.po_fn) a.po_inst = a.po_inst` by
+    (irule concretizeStepShapeTheory.concretize_positions_other_opcode >>
+     qpat_assum `concretize_inst_with_positions (lp a.po_fn) a.po_inst = inst` (fn eq => REWRITE_TAC[eq]) >>
+     fs[]) >>
+  `at.po_inst = a.po_inst` by metis_tac[] >>
+  `~decode_stop at.po_prov at.po_taint at.po_fn at.po_state` by
+    (strip_tac >> drule_all decode_stop_head_opcode >> fs[]) >>
+  `~decode_stop a.po_prov a.po_taint a.po_fn a.po_state` by
+    (qpat_assum `!h a ht at done tokens registry births PT TG saved entries H calls ws.
+       ptr_paired_prefix _ _ _ _ _ _ _ h a ht at done tokens registry births PT TG saved entries H calls ws /\ _ ==> _`
+       (qspecl_then [`h`,`a`,`ht0 ++ ext`,`at`,`done`,`tokens_e`,`registry`,`births`,`PT`,`TG`,`saved`,`entries`,`H`,`calls`,`ws`] mp_tac) >> simp[]) >>
+  qpat_assum `ptr_paired_prefix _ _ _ _ _ _ _ h a _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o MATCH_MP (SPEC_ALL ptr_paired_prefix_endpoint)) >>
+  qpat_assum `ptr_paired_prefix _ _ _ _ _ _ _ h a _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o MATCH_MP cp_prefix_geometry) >>
+  `EVERY fn_inst_wf (all_at C form 36).ctx_functions` by
+    fs[cp_stage_def, fnScheduleContextShapeTheory.o1_ctx_shape_at_components,
+       EVERY_MEM, o1_fn_shape_at_components] >>
+  qpat_assum `ptr_chrono_history vs0 (all_at C form 36) h a`
+    (mp_tac o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] cp_source_inst_wf)) >> simp[] >> strip_tac >>
+  `fn_inst_wf a.po_fn` by fs[EVERY_MEM] >>
+  `EVERY (\bb. EVERY (\inst. inst.inst_opcode = NOP ==> inst.inst_outputs = [])
+      bb.bb_instructions) a.po_fn.fn_blocks` by
+    (qpat_assum `fn_inst_wf a.po_fn` mp_tac >> POP_ASSUM_LIST (K ALL_TAC) >>
+     simp[EVERY_MEM] >> metis_tac[concretizePtrOwnedAssignPrefixTheory.ptr_assign_prefix_nop_outputs]) >>
+  `a.po_inst = inst` by metis_tac[] >>
+  `a.po_inst.inst_opcode <> NOP` by fs[] >>
+  `~in_revert_forward a.po_fn a.po_state` by
+    (strip_tac >> drule_all concretizePtrForwardingTransportTheory.ptr_paired_cursor_forwarding >> fs[]) >>
+  `access_ok lo a.po_prov a.po_fn a.po_inst a.po_state` by
+    (mp_tac (Q.SPECL [`D`,`lo`,`C`,`form`,`vs0`,`a.po_stack`,`a.po_params`,`a.po_prov`,
+       `a.po_taint`,`a.po_fn`,`a.po_inst`,`a.po_state`] cp_placing_source_access) >> simp[]) >>
+  `!b sz. op_prov G1 op = SOME (b,sz) /\ b < eom ==> MEM (SOME (b,sz)) PG0` by
+    (qpat_assum `!v b sz. FLOOKUP G1 v = SOME (b,sz) /\ b < eom ==> _` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[cp_op_prov_some]) >>
+  `!r. op_prov G1 op = SOME r <=> op_prov at.po_prov op = SOME r \/
+      ?token aid. op_prov TG op = SOME (token,aid) /\ MEM token (TL tokens_e) /\
+                  FLOOKUP positions (Allocation aid) = SOME r` by
+    (qpat_assum `cp_record_relation positions _ [] _ G1 at _`
+       (mp_tac o SIMP_RULE (srw_ss()) [cp_record_relation_def, LET_THM]) >>
+     POP_ASSUM_LIST (K ALL_TAC) >> strip_tac >>
+     mp_tac (Q.INST [`G1` |-> `G1`, `G2` |-> `at.po_prov`, `G3` |-> `TG`,
+       `rel` |-> `\p t tag. !r. p = SOME r <=> t = SOME r \/
+          ?token aid. tag = SOME (token,aid) /\ MEM token (TL tokens_e) /\
+                      FLOOKUP positions (Allocation aid) = SOME r`] cp_rel_op_prov) >> simp[]) >>
+  mp_tac (Q.SPECL [`rpolicy`,
+    `walk_view_at ShapeO2 o2_fn_row_djmp_inv rpolicy 37 (DROP 37 o2_fn_passes)`,
+    `C`,`form`,`g`,`D`,`lo`,`eom`,`vs0`,`R`,`lp`,`positions`,
+    `h`,`a`,`ht0 ++ ext`,`at`,`done`,`tokens_e`,`registry`,`births`,`PT`,`TG`,`saved`,`entries`,`H`,`calls`,`ws`]
+    cp_pairing_record_support) >> impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+  `(!r. op_prov at.po_prov op = SOME r ==>
+       op_prov a.po_prov op = SOME r /\ op_prov TG op = NONE) /\
+   (!r. op_prov TG op = NONE /\ op_prov a.po_prov op = SOME r ==>
+       op_prov at.po_prov op = SOME r)` by
+    (qpat_assum `!v site. FLOOKUP at.po_prov v = SOME site ==> _` mp_tac >>
+     qpat_assum `!v site. FLOOKUP TG v = NONE /\ FLOOKUP a.po_prov v = SOME site ==> _` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >>
+     drule cp_op_prov_some >> strip_tac >> fs[cp_op_prov_var] >> metis_tac[]) >>
+  pop_assum strip_assume_tac >>
+  `0 < len` by decide_tac >>
+  `op_prov TG op = NONE ==> op_prov G1 op = op_prov a.po_prov op` by
+    (qpat_assum `!r. op_prov G1 op = SOME r <=> _` mp_tac >>
+     qpat_assum `!r. op_prov at.po_prov op = SOME r ==> _` mp_tac >>
+     qpat_assum `!r. op_prov TG op = NONE /\ op_prov a.po_prov op = SOME r ==> _` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >> fs[] >>
+     `!r. op_prov G1 op = SOME r <=> op_prov a.po_prov op = SOME r` by metis_tac[] >>
+     Cases_on `op_prov G1 op` >> Cases_on `op_prov a.po_prov op` >> fs[] >> metis_tac[]) >>
+  `!tok aid site. op_prov TG op = SOME (tok,aid) /\
+    FLOOKUP positions (Allocation aid) = SOME site ==>
+    op_prov G1 op = if MEM tok (TL tokens_e) then SOME site else NONE` by
+    (qpat_assum `!r. op_prov G1 op = SOME r <=> _` mp_tac >>
+     qpat_assum `!r. op_prov at.po_prov op = SOME r ==> _` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >>
+     `op_prov at.po_prov op = NONE` by (Cases_on `op_prov at.po_prov op` >> fs[] >> metis_tac[]) >>
+     `!r. op_prov G1 op = SOME r <=> MEM tok (TL tokens_e) /\ site = r` by
+       (gen_tac >> fs[] >> metis_tac[optionTheory.SOME_11, pairTheory.PAIR_EQ]) >>
+     Cases_on `MEM tok (TL tokens_e)` >> Cases_on `op_prov G1 op` >> fs[] >>
+     rename1 `op_prov G1 op = SOME r0` >>
+     qpat_x_assum `!r. r0 = r <=> site = r` (qspec_then `r0` mp_tac) >> simp[]) >>
+  `i < lo ==> ?aid site. FLOOKUP psites aid = SOME site /\ cl_in_range site i` by
+    (qpat_assum `cp_psites_cover lo positions form g psites`
+       (mp_tac o REWRITE_RULE [cp_psites_cover_def]) >>
+     POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >> qexistsl_tac [`k0`,`(0,lo)`] >>
+     simp[cl_in_range_def]) >>
+  `!src_off b sz. op_prov a.po_prov op = SOME (b,sz) /\
+      MEM (src_off,len) (source_memory_write_ranges a.po_inst a.po_state) ==>
+      b <= src_off /\ src_off + len <= b + sz` by
+    (rpt strip_tac >> drule cp_op_prov_some >> strip_tac >>
+     `mem_write_ops a.po_inst = SOME wo` by simp[] >>
+     `wo.iao_ofst = Var v` by fs[] >>
+     `len <> 0` by decide_tac >> drule_all access_ok_write_site_bounds >> simp[]) >>
+  rename1 `eval_operand op u = SOME addrword` >>
+  `op_prov TG op = NONE /\
+     MEM (w2n addrword,len) (source_memory_write_ranges a.po_inst a.po_state) ==>
+     !b sz. op_prov G1 op = SOME (b,sz) ==>
+       cl_in_range (b,sz) i /\ (b < eom ==> MEM (SOME (b,sz)) PG0)` by
+    (strip_tac >> rpt gen_tac >> strip_tac >> conj_tac
+     >- (`op_prov a.po_prov op = SOME (b,sz)` by
+           (qpat_assum `op_prov TG op = NONE ==> _` mp_tac >>
+            qpat_assum `op_prov TG op = NONE` mp_tac >>
+            qpat_assum `op_prov G1 op = SOME (b,sz)` mp_tac >>
+            POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]) >>
+         `b <= w2n addrword /\ w2n addrword + len <= b+sz` by
+           (qpat_assum `!src_off b sz. op_prov a.po_prov op = SOME (b,sz) /\ _ ==> _`
+              (qspecl_then [`w2n addrword`,`b`,`sz`] irule) >> simp[]) >>
+         simp[cl_in_range_def] >> decide_tac) >>
+     strip_tac >>
+     qpat_assum `!b sz. op_prov G1 op = SOME (b,sz) /\ b < eom ==> _`
+       (qspecl_then [`b`,`sz`] irule) >> conj_tac >> first_assum ACCEPT_TAC) >>
+  mp_tac (Q.INST [`rpolicy` |-> `rpolicy`,
+    `view` |-> `walk_view_at ShapeO2 o2_fn_row_djmp_inv rpolicy 37 (DROP 37 o2_fn_passes)`,
+    `C` |-> `C`, `form` |-> `form`, `g` |-> `g`, `D` |-> `D`, `lo` |-> `lo`,
+    `eom` |-> `eom`, `vs0` |-> `vs0`, `R` |-> `R`, `lp` |-> `lp`, `positions` |-> `positions`,
+    `h` |-> `h`, `a` |-> `a`, `ht` |-> `ht0 ++ ext`, `at` |-> `at`, `done` |-> `done`,
+    `tokens` |-> `tokens_e`, `registry` |-> `registry`, `births` |-> `births`, `PT` |-> `PT`,
+    `TG` |-> `TG`, `saved` |-> `saved`, `entries` |-> `entries`, `H` |-> `H`, `calls` |-> `calls`, `ws` |-> `ws`,
+    `mops` |-> `SOME wo`, `rs` |-> `source_memory_write_ranges a.po_inst a.po_state`,
+    `rt` |-> `source_memory_write_ranges at.po_inst at.po_state`, `off` |-> `w2n (addrword:256 word)`,
+    `len` |-> `len`] cp_paired_access_ranges) >>
+  impl_tac >- simp[] >> strip_tac
+  >- (`op_prov a.po_prov op = NONE /\ op_prov TG op = NONE` by
+        (qpat_assum `!ops. SOME wo = SOME ops ==> _` (qspec_then `wo` mp_tac) >>
+         qpat_assum `wo.iao_ofst = op` mp_tac >> POP_ASSUM_LIST (K ALL_TAC) >> simp[]) >>
+      `op_prov G1 op = NONE` by
+        (qpat_assum `op_prov TG op = NONE ==> _` mp_tac >>
+         qpat_assum `op_prov TG op = NONE` mp_tac >>
+         qpat_assum `op_prov a.po_prov op = NONE` mp_tac >>
+         POP_ASSUM_LIST (K ALL_TAC) >> simp[]) >>
+      `op_prov at.po_prov op = NONE` by
+        (qpat_assum `!r. op_prov at.po_prov op = SOME r ==> _` mp_tac >>
+         qpat_assum `op_prov a.po_prov op = NONE` mp_tac >>
+         POP_ASSUM_LIST (K ALL_TAC) >> Cases_on `op_prov at.po_prov op` >> simp[]) >>
+      `i < lo` by decide_tac >> simp[])
+  >- (`op_prov TG op = NONE` by
+        (qpat_assum `SOME wo = SOME ops` mp_tac >>
+         qpat_assum `wo.iao_ofst = op` mp_tac >>
+         qpat_assum `op_prov TG ops.iao_ofst = NONE` mp_tac >>
+         POP_ASSUM_LIST (K ALL_TAC) >> simp[] >> metis_tac[]) >>
+      `w2n addrword + len <= lo` by
+        (qpat_assum `x = y` SUBST_ALL_TAC >> decide_tac) >>
+      `MEM (w2n addrword,len) (source_memory_write_ranges a.po_inst a.po_state)` by
+        (qpat_assum `MEM (off_s,len) (source_memory_write_ranges a.po_inst a.po_state)` mp_tac >>
+         qpat_assum `off_s = w2n x` mp_tac >> qpat_assum `x = y` mp_tac >>
+         qpat_assum `w2n addrword = w2n y` mp_tac >>
+         POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]) >>
+      `i < lo` by decide_tac >>
+      conj_tac
+      >- (qpat_assum `op_prov TG op = NONE /\ _ ==> !b sz. _` mp_tac >>
+          qpat_assum `op_prov TG op = NONE` mp_tac >>
+          qpat_assum `MEM (w2n addrword,len) (source_memory_write_ranges a.po_inst a.po_state)` mp_tac >>
+          POP_ASSUM_LIST (K ALL_TAC) >> simp[]) >>
+      strip_tac >> qpat_assum `i < lo ==> _` irule >> first_assum ACCEPT_TAC)
+  >- (`op_prov TG op = NONE` by
+        (qpat_assum `SOME wo = SOME ops` mp_tac >>
+         qpat_assum `wo.iao_ofst = op` mp_tac >>
+         qpat_assum `op_prov TG ops.iao_ofst = NONE` mp_tac >>
+         POP_ASSUM_LIST (K ALL_TAC) >> simp[] >> metis_tac[]) >>
+      `dyn_floor (all_at C form 36) vs0 <= w2n addrword` by
+        (qpat_assum `x = y` SUBST_ALL_TAC >> decide_tac) >>
+      `MEM (w2n addrword,len) (source_memory_write_ranges a.po_inst a.po_state)` by
+        (qpat_assum `MEM (off_s,len) (source_memory_write_ranges a.po_inst a.po_state)` mp_tac >>
+         qpat_assum `off_s = w2n x` mp_tac >> qpat_assum `x = y` mp_tac >>
+         qpat_assum `w2n addrword = w2n y` mp_tac >>
+         POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]) >>
+      `eom <= i` by decide_tac >>
+      conj_tac
+      >- (qpat_assum `op_prov TG op = NONE /\ _ ==> !b sz. _` mp_tac >>
+          qpat_assum `op_prov TG op = NONE` mp_tac >>
+          qpat_assum `MEM (w2n addrword,len) (source_memory_write_ranges a.po_inst a.po_state)` mp_tac >>
+          POP_ASSUM_LIST (K ALL_TAC) >> simp[]) >>
+      strip_tac >> `F` by decide_tac >> fs[]) >>
+  `op = Var v` by fs[] >>
+  `op_prov TG op = SOME (token,aid)` by fs[cp_op_prov_var] >>
+  `op_prov G1 op = if MEM token (TL tokens_e) then SOME (pa,sz) else NONE` by
+    (qpat_assum `!tok aid site. op_prov TG op = SOME (tok,aid) /\ _ ==> _`
+       (qspecl_then [`token`,`aid`,`(pa,sz)`] mp_tac) >> simp[]) >>
+  `cl_in_range (pa,sz) i` by (simp[cl_in_range_def] >> decide_tac) >>
+  conj_tac
+  >- (Cases_on `MEM token (TL tokens_e)` >> fs[] >> metis_tac[]) >>
+  strip_tac >>
+  `~MEM token (TL tokens_e)` by (strip_tac >> fs[]) >>
+  `LENGTH tokens_e = SUC (LENGTH a.po_stack)` by decide_tac >>
+  `d = LENGTH a.po_stack` by
+    (qpat_assum `d <= LENGTH a.po_stack` mp_tac >>
+     qpat_assum `EL (LENGTH a.po_stack - d) tokens_e = token` mp_tac >>
+     qpat_assum `~MEM token (TL tokens_e)` mp_tac >>
+     qpat_assum `LENGTH tokens_e = SUC (LENGTH a.po_stack)` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     Cases_on `tokens_e` >> simp[] >> rpt strip_tac >>
+     Cases_on `LENGTH a.po_stack - d`
+     >- decide_tac >>
+     fs[] >> rename1 `EL k tail = token` >>
+     `k < LENGTH tail` by decide_tac >> metis_tac[EL_MEM]) >>
+  `EL (LENGTH h - 1) h = a` by
+    (qpat_assum `LAST h = a` mp_tac >> qpat_assum `h <> []` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> simp[LAST_EL, arithmeticTheory.PRE_SUB1]) >>
+  `vs0.vs_allocas = FEMPTY` by fs[cp_root36_def] >>
+  `LENGTH h - 1 < LENGTH h` by
+    (qpat_assum `h <> []` mp_tac >> POP_ASSUM_LIST (K ALL_TAC) >> Cases_on `h` >> simp[]) >>
+  qpat_x_assum `d = LENGTH a.po_stack` SUBST_ALL_TAC >>
+  mp_tac (Q.INST [`vs` |-> `vs0`, `C` |-> `all_at C form 36`, `h` |-> `h`,
+    `endpoint` |-> `a`, `j` |-> `LENGTH h - 1`, `d` |-> `LENGTH a.po_stack`,
+    `aid` |-> `aid`, `site` |-> `(b,sz)`]
+    concretizePtrOwnerDemandTheory.ptr_chrono_owner_allocation_inst) >>
+  impl_tac >-
+    (qpat_assum `EL (LENGTH h - 1) h = a` (fn eq => REWRITE_TAC [eq]) >>
+     ASM_REWRITE_TAC [arithmeticTheory.LESS_EQ_REFL]) >>
+  qpat_assum `EL (LENGTH h - 1) h = a` (fn eq => REWRITE_TAC [eq]) >>
+  simp[concretizePtrOwnerPathTheory.ptr_owner_view_current] >> strip_tac >>
+  `MEM g (ctx_fn_names C)` by fs[cp_stage_def] >>
+  mp_tac (Q.INST [`rel` |-> `ptr_paired_code R lp (positions:allocation |-> num # num)`, `i` |-> `36`, `j` |-> `37`,
+    `C` |-> `C`, `form` |-> `form`, `g` |-> `g`] cp_all_at_pair) >>
+  impl_tac >- ASM_REWRITE_TAC [] >> strip_tac >>
+  `a.po_fn.fn_name = (form 36 g).fn_name` by
+    (qpat_assum `!f f'. ptr_paired_code R lp positions f f' ==> _` (fn th =>
+       qpat_assum `ptr_paired_code R lp positions a.po_fn at.po_fn`
+         (mp_tac o MATCH_MP (Q.SPECL [`a.po_fn`, `at.po_fn`] th))) >>
+     qpat_assum `!f f'. ptr_paired_code R lp positions f f' ==> _` (fn th =>
+       qpat_assum `ptr_paired_code R lp positions (form 36 g) (form 37 g)`
+         (mp_tac o MATCH_MP (Q.SPECL [`form 36 g`,`form 37 g`] th))) >>
+     qpat_assum `at.po_fn = form 37 g` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]) >>
+  `ctx_wf (all_at C form 36)` by
+    fs[cp_stage_def, fnScheduleContextShapeTheory.o1_ctx_shape_at_components] >>
+  `lookup_function a.po_fn.fn_name (all_at C form 36).ctx_functions = SOME a.po_fn` by
+    (irule functionInlinerSiteShapeTheory.ctx_wf_lookup_function_self >> simp[]) >>
+  `lookup_function a.po_fn.fn_name (all_at C form 36).ctx_functions = SOME (form 36 g)` by
+    (qpat_assum `a.po_fn.fn_name = (form 36 g).fn_name` (fn eq => REWRITE_TAC[eq]) >>
+     irule functionInlinerSiteShapeTheory.ctx_wf_lookup_function_self >> simp[]) >>
+  `a.po_fn = form 36 g` by
+    (qpat_assum `lookup_function _ _ = SOME a.po_fn` mp_tac >>
+     qpat_assum `lookup_function _ _ = SOME (form 36 g)` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[optionTheory.SOME_11]) >>
+  rename1 `allocation_inst.inst_opcode = ALLOCA` >>
+  `FLOOKUP psites aid = SOME (pa,sz)` by
+    (qpat_assum `cp_psites_cover lo positions form g psites`
+       (mp_tac o Q.SPECL [`allocation_inst`,`(pa,sz)`] o CONJUNCT2 o
+          REWRITE_RULE [cp_psites_cover_def]) >>
+     qpat_assum `MEM allocation_inst (fn_insts a.po_fn)` mp_tac >>
+     qpat_assum `a.po_fn = form 36 g` mp_tac >>
+     qpat_assum `allocation_inst.inst_opcode = ALLOCA` mp_tac >>
+     qpat_assum `allocation_inst.inst_id = aid` mp_tac >>
+     qpat_assum `FLOOKUP positions (Allocation aid) = SOME (pa,sz)` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]) >>
+  qexistsl_tac [`aid`,`(pa,sz)`] >> ASM_REWRITE_TAC []
 QED
