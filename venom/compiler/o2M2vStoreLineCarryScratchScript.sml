@@ -5871,6 +5871,136 @@ Proof
       simp[Abbr `Site`] >> drule_all m2v_scfg_bypass_prefix >> disch_then ACCEPT_TAC))) >> simp[]
 QED
 
+Theorem m2v_ret_buf_uses_simplify_cfg:
+  wf_function f /\ fn_inst_wf f /\ first_block_no_preds f /\
+  scfg_jnz_condition_ok f /\ fn_defs_reach_uses f /\
+  EVERY (\i. i.inst_opcode <> PHI) (fn_insts f) /\
+  g = simplify_cfg_fn f /\
+  (!i. icf_invoke_has_ret_buf (icf_fn_meta_of C') C'.ctx_functions i =
+       icf_invoke_has_ret_buf (icf_fn_meta_of C) C.ctx_functions i) /\
+  m2v_ret_buf_uses C f p ==>
+  m2v_ret_buf_uses C' g p
+Proof
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  qabbrev_tac `A = pointer_derived_vars f {p}` >>
+  qabbrev_tac `B = pointer_derived_vars g {p}` >>
+  `!i. MEM i (fn_insts g) /\ ~is_terminator i.inst_opcode ==> MEM i (fn_insts f)` by
+    (qabbrev_tac `R = \f g. !i. MEM i (fn_insts g) /\ ~is_terminator i.inst_opcode ==> MEM i (fn_insts f)` >>
+     qabbrev_tac `Inv = \f. wf_function f /\ fn_inst_wf f /\ first_block_no_preds f /\
+       scfg_jnz_condition_ok f /\ fn_defs_reach_uses f /\ EVERY (\i. i.inst_opcode <> PHI) (fn_insts f)` >>
+     mp_tac (Q.SPECL [`R`,`Inv`] m2v_scfg_iter_lift) >>
+     impl_tac >- (
+       rpt conj_tac
+       >- simp[Abbr `R`]
+       >- (simp[Abbr `R`] >> metis_tac[])
+       >- simp[Abbr `Inv`, wf_function_def]
+       >- (simp[Abbr `Inv`, Abbr `R`] >> qx_gen_tac `src` >> strip_tac >>
+           conj_tac >- metis_tac[cj 1 m2v_w1_static_edits] >>
+           Cases_on `fn_entry_label src` >>
+           simp[fn_insts_def, MEM_fn_insts_blocks_iff, remove_unreachable_blocks_def, MEM_FILTER] >> metis_tac[])
+       >- (simp[Abbr `Inv`] >> rpt strip_tac >>
+           drule m2v_w1_fix_all_phis_id >> disch_then SUBST1_TAC >> simp[Abbr `R`])
+       >- (simp[Abbr `Inv`] >> rpt strip_tac >>
+           drule_all m2v_w1_subst_id >> disch_then SUBST1_TAC >> simp[Abbr `R`])
+       >- (map_every qx_gen_tac [`src`,`a`,`b`,`dst`] >> simp[Abbr `Inv`] >> strip_tac >>
+           conj_tac >- metis_tac[cj 2 m2v_w1_static_edits] >>
+           simp[Abbr `R`] >>
+           qabbrev_tac `P = \i. i.inst_opcode <> PHI /\ ~is_terminator i.inst_opcode ==> MEM i (fn_insts src)` >>
+           `EVERY P (fn_insts dst)` by
+             (`EVERY (\bb. EVERY P bb.bb_instructions) dst.fn_blocks` suffices_by
+                simp[EVERY_MEM, mssa_mem_fn_insts, PULL_EXISTS] >>
+              simp[] >> ho_match_mp_tac chain_merge_every_inst >>
+              simp[Abbr `P`, EVERY_MEM, subst_label_inst_fields] >>
+              metis_tac[mssa_mem_fn_insts, lookup_block_member_label]) >>
+           drule_all (cj 2 m2v_w1_static_edits) >> strip_tac >>
+           fs[EVERY_MEM, Abbr `P`] >> metis_tac[])
+       >> map_every qx_gen_tac [`src`,`lm`,`a`,`b`,`dst`,`lm'`] >>
+       simp[Abbr `Inv`] >> strip_tac >>
+       drule_all (cj 3 m2v_w1_static_edits) >> strip_tac >> simp[] >>
+       simp[Abbr `R`] >> rpt strip_tac >>
+       `?target t. bb_succs b = [target] /\ lookup_block target src.fn_blocks = SOME t` by
+         (qpat_x_assum `do_merge_jump _ _ _ _ = _` mp_tac >>
+          simp[do_merge_jump_def, AllCaseEqs()] >> metis_tac[]) >>
+       `i.inst_opcode <> PHI` by
+         (qpat_assum `EVERY _ (fn_insts dst)` (mp_tac o REWRITE_RULE [EVERY_MEM]) >> simp[]) >>
+       fs[mssa_mem_fn_insts] >>
+       rename1 `MEM i out.bb_instructions` >>
+       `ALL_DISTINCT (fn_labels dst)` by metis_tac[wf_function_def] >>
+       `lookup_block out.bb_label dst.fn_blocks = SOME out` by simp[m2v_scfg_lookup_iff] >>
+       drule_all m2v_scfg_bypass_lookup_map >> strip_tac >> fs[MEM_MAP] >>
+       rename1 `MEM oldi old.bb_instructions` >>
+       mp_tac (Q.INST [`i` |-> `oldi`, `j` |-> `i`,
+         `src` |-> `out.bb_label = a.bb_label`, `dst` |-> `out.bb_label = target`,
+         `al` |-> `a.bb_label`, `bl` |-> `b.bb_label`, `tl` |-> `target`]
+         m2v_scfg_bypass_origin) >>
+       (impl_tac >- simp[]) >> strip_tac >>
+       metis_tac[lookup_block_member_label]) >>
+     disch_then (qspec_then `f` mp_tac) >> simp[Abbr `Inv`, Abbr `R`]) >>
+  `B SUBSET A` by
+    (simp[Abbr `B`] >> irule o1LowerDloadClosureTheory.pointer_derived_vars_least >>
+     simp[Abbr `A`, pred_setTheory.SUBSET_DEF] >>
+     reverse conj_tac >- (irule pointerConfinedPropsTheory.roots_in_pointer_derived_vars >> simp[]) >>
+     rpt strip_tac >>
+     `~is_terminator inst.inst_opcode` by
+       (Cases_on `inst.inst_opcode` >> gvs[pointerConfinedDefsTheory.is_pointer_preserving_op_def, is_terminator_def]) >>
+     irule o1LowerDloadClosureTheory.pointer_derived_vars_forward >>
+     simp[] >> qexistsl [`inst`,`u`] >> simp[] >> metis_tac[]) >>
+  qpat_x_assum `m2v_ret_buf_uses C f p` (mp_tac o REWRITE_RULE [m2v_ret_buf_uses_def]) >>
+  qpat_assum `Abbrev (A = _)` (fn th => PURE_REWRITE_TAC[GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+  strip_tac >>
+  qabbrev_tac `TermOK = \i. is_terminator i.inst_opcode ==>
+    !u. MEM (Var u) i.inst_operands ==> u NOTIN A` >>
+  `EVERY TermOK (fn_insts f)` by
+    (simp[Abbr `TermOK`, EVERY_MEM] >> rpt strip_tac >>
+     qpat_assum `!i u. MEM i (fn_insts f) /\ _ ==> _`
+       (qspecl_then [`i`,`u`] mp_tac) >> simp[] >>
+     strip_tac
+     >- (Cases_on `i.inst_opcode` >>
+         gvs[is_terminator_def, memLocDefsTheory.mem_write_ops_def]) >>
+     Cases_on `i.inst_opcode` >> gvs[is_terminator_def, pointerConfinedDefsTheory.is_pointer_preserving_op_def]) >>
+  `EVERY TermOK (fn_insts (simplify_cfg_fn f))` by
+    (simp[simplify_cfg_fn_def] >> irule simplify_cfg_fn_with_labels_every >>
+     simp[Abbr `TermOK`, simplifyCfgStructTheory.fix_phi_inst_terminator,
+          subst_label_inst_def, MEM_MAP, simplifyCfgShapeTheory.subst_label_op_var,
+          simplifyCfgShapeTheory.update_phi_bypass_opcode, subst_block_labels_inst_shape] >>
+     rpt conj_tac >>
+     rpt strip_tac
+     >~ [`MEM (Var u) (canon_jnz_inst i).inst_operands`]
+     >- (Cases_on `canon_jnz_inst i = i` >- (fs[] >> metis_tac[]) >>
+         drule simplifyCfgShapeTheory.canon_jnz_inst_changed >> strip_tac >>
+         fs[is_terminator_def] >> metis_tac[canon_jnz_inst_var_subset])
+     >~ [`MEM (Var u) (fix_phi_inst ps i).inst_operands`]
+     >- metis_tac[simplifyCfgShapeTheory.fix_phi_inst_terminator]
+     >~ [`MEM (Var u) (update_phi_bypass al bl i).inst_operands`]
+     >- metis_tac[simplifyCfgShapeTheory.update_phi_bypass_var_subset]
+     >> Cases_on `is_block_label_opcode i.inst_opcode` >>
+     fs[subst_block_labels_inst_def, subst_label_map_inst_def, MEM_MAP, m2v_scfg_subst_var] >>
+     metis_tac[m2v_scfg_subst_var]) >>
+  simp[m2v_ret_buf_uses_def] >>
+  qpat_assum `Abbrev (B = _)` (fn th => PURE_REWRITE_TAC[GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+  rpt gen_tac >> strip_tac >>
+  `u IN A` by metis_tac[pred_setTheory.SUBSET_DEF] >>
+  `~is_terminator i.inst_opcode` by
+    (qpat_assum `EVERY TermOK (fn_insts (simplify_cfg_fn f))`
+      (mp_tac o REWRITE_RULE [EVERY_MEM]) >> simp[Abbr `TermOK`] >> metis_tac[]) >>
+  `MEM i (fn_insts f)` by metis_tac[] >>
+  qpat_x_assum `!i u. MEM i (fn_insts f) /\ _ ==> _`
+    (qspecl_then [`i`,`u`] mp_tac) >> simp[] >>
+  strip_tac
+  >- (DISJ1_TAC >> qexistsl [`ops`,`w`] >> simp[] >>
+      qabbrev_tac `pa = \op. ?x. op = Var x /\ x IN A` >>
+      qabbrev_tac `pb = \op. ?x. op = Var x /\ x IN B` >>
+      `(\op. pb op /\ pa op) = pb` by
+        (simp[FUN_EQ_THM, Abbr `pa`, Abbr `pb`] >> metis_tac[pred_setTheory.SUBSET_DEF]) >>
+      `FILTER pa i.inst_operands = [Var w]` by fs[Abbr `pa`] >>
+      `FILTER pb i.inst_operands = FILTER pb (FILTER pa i.inst_operands)` by
+        simp[rich_listTheory.FILTER_FILTER] >>
+      `MEM (Var u) (FILTER pb i.inst_operands)` by simp[MEM_FILTER, Abbr `pb`] >>
+      qpat_x_assum `MEM (Var u) (FILTER pb _)` mp_tac >>
+      simp[Abbr `pb`] >> Cases_on `w IN B` >> simp[]) >>
+  simp[] >> fs[EVERY_MEM] >> metis_tac[pred_setTheory.SUBSET_DEF]
+QED
+
 Theorem m2v_write_member_row[local]:
   (k <= 4 ==> l <= 4) ==>
   !v. m2v_write_member k f ao v ==> m2v_write_member l f ao v
