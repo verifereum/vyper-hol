@@ -7,7 +7,7 @@ Ancestors decoderNavigationPtr fragGasOriginPtr fragGasSeqPtr fragGasSeqMem frag
   venomExecSemantics venomState venomInst finite_map pred_set words list arithmetic
   decodeAbortDefs[qualified]
 
-Theorem decoder_index_backedge_ptr_core_uniform_origin_frame:
+Theorem decoder_index_backedge_ptr_core_uniform_origin_frame_mode:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   bb.bb_instructions = prefix ++ abi_decode_backedge_insts id iv nv (Var q) hdr /\
   s.vs_inst_idx = LENGTH prefix /\ ~s.vs_halted /\ q <> nv /\
@@ -31,9 +31,9 @@ Theorem decoder_index_backedge_ptr_core_uniform_origin_frame:
       FLOOKUP H x = FLOOKUP G x /\ op_taint u (Var x) = op_taint tn (Var x)) /\
     op_taint u (Var nv) = {} /\ op_prov H (Var nv) = NONE /\
     (slot + 32 <= s.vs_alloca_next ==>
-      !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
+      !D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,fn,PG)
         (s,G,tn) [] (OK t,H,u)) /\
-    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+    (~retaint ==> !D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
       !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
     (!x. x <> nv ==> FLOOKUP u.t_var x = FLOOKUP tn.t_var x)
 Proof
@@ -99,7 +99,7 @@ Proof
   `step_inst_base store a = OK ss` by
     simp[Abbr `store`, Abbr `ss`, step_inst_base_opcode_eqs,
          exec_write2_def, mk_inst_def, eval_operand_def, w2n_n2w] >>
-  `!D k n. ptr_safe_step F D lo k ctx fn PG H v store (a with vs_inst_idx := n)` by
+  `!D k n. ptr_safe_step retaint D lo k ctx fn PG H v store (a with vs_inst_idx := n)` by
     (rpt gen_tac >> simp[ptr_safe_step_def] >>
      `allocas_from lo a /\ (ctx_has_dalloca ctx ==> allocas_below_fmp a)` by
        (simp[Abbr `a`, allocas_from_def, allocas_below_fmp_def, update_var_def] >>
@@ -124,7 +124,7 @@ Proof
         gvs[mk_inst_def, is_terminator_def, exec_result_map_def]) >>
      gvs[mk_inst_def] >>
      simp[Abbr `ss`, mstore_def] >> rpt strip_tac >> gvs[] >> metis_tac[]) >>
-  `!D k. ptr_safe_step F D lo k ctx fn PG G tn ainst s` by
+  `!D k. ptr_safe_step retaint D lo k ctx fn PG G tn ainst s` by
     (rpt gen_tac >> simp[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def, taint_ok_def,
           Abbr `ainst`, mk_inst_def, source_memory_write_ranges_def,
           source_memory_read_ranges_def, op_taint_def] >>
@@ -132,16 +132,18 @@ Proof
                      Cases_on `op = Lit 1w` >> gvs[]) >>
         simp[step_inst_non_invoke, step_inst_base_opcode_eqs, exec_pure2_def,
           eval_operand_def, update_var_def] >> rpt strip_tac >> gvs[]) >>
-  `slot + 32 <= s.vs_alloca_next ==> !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+  `slot + 32 <= s.vs_alloca_next ==> !D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (OK (jump_to hdr ss),H,u)` by
     (strip_tac >> rpt gen_tac >>
-     qpat_assum `!D k. ptr_safe_step F D lo k ctx fn PG G tn ainst s`
+     qpat_assum `!D k. ptr_safe_step retaint D lo k ctx fn PG G tn ainst s`
        (qspecl_then [`D`,`0`] assume_tac) >>
-     `gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+     `gas_origin_ptr_path retaint (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
        (OK (a with vs_inst_idx := SUC (LENGTH prefix)),H,v)` by
-       (simp_tac bool_ss [Abbr `H`, Abbr `v`] >>
+       (`v = mode_step_taint retaint ainst s a tn` by
+          simp[Abbr `v`, Abbr `ainst`, mode_step_taint_non_alloca, mk_inst_def] >>
+        pop_assum SUBST1_TAC >> simp_tac bool_ss [Abbr `H`] >>
         `SUC (LENGTH prefix) = SUC s.vs_inst_idx` by simp[] >>
-        pop_assum SUBST1_TAC >> irule decoderNavigationPtrTheory.straight_line_step_origin >>
+        pop_assum SUBST1_TAC >> irule decoderNavigationPtrTheory.straight_line_step_origin_mode >>
         simp[Abbr `ainst`, mk_inst_def, is_terminator_def,
           get_instruction_def, abi_decode_backedge_insts_def, EL_APPEND_EQN,
           below_frontier_no_ranges, inst_dload_in_section_other,
@@ -149,21 +151,21 @@ Proof
         gvs[ptr_safe_step_def, mk_inst_def] >> metis_tac[]) >>
      qabbrev_tac `aa = a with vs_inst_idx := SUC (LENGTH prefix)` >>
      qabbrev_tac `ss2 = ss with vs_inst_idx := LENGTH prefix + 2` >>
-     `gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (aa,H,v) [] (OK ss2,H,u)` by
-       (qsuff_tac `gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (aa,H,v) []
+     `gas_origin_ptr_path retaint (D,lo,explicit,ctx,fn,PG) (aa,H,v) [] (OK ss2,H,u)` by
+       (qsuff_tac `gas_origin_ptr_path retaint (D,lo,explicit,ctx,fn,PG) (aa,H,v) []
           (OK ((ss with vs_inst_idx := SUC (LENGTH prefix)) with vs_inst_idx := SUC aa.vs_inst_idx),
            step_prov PG H store (ss with vs_inst_idx := SUC (LENGTH prefix)),
-           step_taint store aa (ss with vs_inst_idx := SUC (LENGTH prefix)) v)`
+           mode_step_taint retaint store aa (ss with vs_inst_idx := SUC (LENGTH prefix)) v)`
         >- simp[Abbr `aa`, Abbr `ss2`, step_prov_inst_idx, step_taint_inst_idx,
-             Abbr `u`, ADD1] >>
+             Abbr `u`, Abbr `store`, mk_inst_def, mode_step_taint_non_alloca, ADD1] >>
         `ptr_inst_ok D lo 0 ctx fn H v store aa` by
-          (qpat_assum `!D k n. ptr_safe_step F _ _ _ _ _ _ _ _ _ _`
+          (qpat_assum `!D k n. ptr_safe_step retaint _ _ _ _ _ _ _ _ _ _`
             (qspecl_then [`D`,`0`,`SUC (LENGTH prefix)`] mp_tac) >>
            simp_tac bool_ss [Abbr `aa`] >> metis_tac[ptr_safe_step_def]) >>
         `step_inst_base store aa = OK (ss with vs_inst_idx := SUC (LENGTH prefix))` by
           simp[Abbr `aa`, step_inst_inst_idx_indep, exec_result_map_def,
             Abbr `store`, mk_inst_def, is_terminator_def] >>
-        irule decoderNavigationPtrTheory.straight_line_step_origin >> simp[] >>
+        irule decoderNavigationPtrTheory.straight_line_step_origin_mode >> simp[] >>
         simp[Abbr `aa`, Abbr `store`, Abbr `a`, Abbr `ss`,
           mk_inst_def, is_terminator_def, get_instruction_def,
           abi_decode_backedge_insts_def, EL_APPEND_EQN, ADD1,
@@ -174,7 +176,7 @@ Proof
      `~ss2.vs_halted /\ ss2.vs_current_bb = s.vs_current_bb /\
       ss2.vs_inst_idx = LENGTH prefix + 2 /\ jump_to hdr ss2 = jump_to hdr ss` by
        simp[Abbr `ss2`, Abbr `ss`, Abbr `a`, mstore_def, update_var_def, jump_to_def] >>
-     `gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
+     `gas_origin_ptr_path retaint (D,lo,explicit,ctx,fn,PG)
        (ss2,H,u) [] (OK (jump_to hdr ss),H,u)` by
        (qpat_assum `jump_to hdr ss2 = jump_to hdr ss`
           (fn th => pure_rewrite_tac [GSYM th]) >>
@@ -188,7 +190,7 @@ Proof
   `!x. x <> nv ==> FLOOKUP u.t_var x = FLOOKUP tn.t_var x` by
     simp[FLOOKUP_UPDATE] >>
   qexistsl_tac [`H`, `u`, `jump_to hdr ss`] >>
-  simp[] >> gen_tac >> strip_tac >> gen_tac >>
+  Cases_on `retaint` >> simp[] >> gen_tac >> strip_tac >> gen_tac >>
   `EVERY (\i. i.inst_opcode <> ASSERT) (abi_decode_backedge_insts id iv nv (Var q) hdr)` by
     simp[abi_decode_backedge_insts_def, Abbr `ainst`, Abbr `store`, mk_inst_def] >>
   `!g u st. LENGTH prefix <= st.vs_inst_idx ==>
@@ -248,6 +250,40 @@ Proof
   gvs[GSYM jump_to_def, ptr_safe_run_def] >>
   qpat_x_assum `!fuel. option_CASE _ _ _` (qspec_then `n` mp_tac) >>
   simp[jump_to_def]
+QED
+
+Theorem decoder_index_backedge_ptr_core_uniform_origin_frame:
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  bb.bb_instructions = prefix ++ abi_decode_backedge_insts id iv nv (Var q) hdr /\
+  s.vs_inst_idx = LENGTH prefix /\ ~s.vs_halted /\ q <> nv /\
+  ptr_covers G tn q s 32 /\ lookup_var q s = SOME (n2w slot) /\
+  slot + 32 < dimword (:256) /\
+  eval_operand (Var iv) s = SOME (n2w j) /\
+  op_taint tn (Var iv) = {} /\ op_prov G (Var iv) = NONE /\
+  j < ncount /\ ncount < dimword (:256) /\ DISJOINT P tn.t_mem /\
+  allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  lookup_block hdr fn.fn_blocks = SOME hdr_bb /\
+  phi_prefix_length hdr_bb.bb_instructions = 0 ==>
+  ?H u t.
+    t = jump_to hdr (mstore slot (n2w (SUC j)) (update_var nv (n2w (SUC j)) s)) /\
+    t.vs_allocas = s.vs_allocas /\ t.vs_initial_fmp = s.vs_initial_fmp /\
+    t.vs_fmp = s.vs_fmp /\ ptr_covers H u q t 32 /\
+    mload slot t = n2w (SUC j) /\
+    DISJOINT {a | slot <= a /\ a < slot + 32} u.t_mem /\
+    DISJOINT P u.t_mem /\ u.t_stor = tn.t_stor /\ u.t_trans = tn.t_trans /\
+    u.t_imm = tn.t_imm /\ u.t_mem SUBSET tn.t_mem /\
+    (!x. x <> nv ==> lookup_var x t = lookup_var x s /\
+      FLOOKUP H x = FLOOKUP G x /\ op_taint u (Var x) = op_taint tn (Var x)) /\
+    op_taint u (Var nv) = {} /\ op_prov H (Var nv) = NONE /\
+    (slot + 32 <= s.vs_alloca_next ==>
+      !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
+        (s,G,tn) [] (OK t,H,u)) /\
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
+    (!x. x <> nv ==> FLOOKUP u.t_var x = FLOOKUP tn.t_var x)
+Proof
+  ACCEPT_TAC (REWRITE_RULE []
+    (Q.INST [`retaint` |-> `F`] decoder_index_backedge_ptr_core_uniform_origin_frame_mode))
 QED
 
 Theorem decoder_index_backedge_ptr_core_uniform_origin:

@@ -165,6 +165,199 @@ Proof
   imp_res_tac emitted_insts_emit_op >> simp[mk_inst_def, is_terminator_def]
 QED
 
+Theorem indexed_destination_endpoint_ptr_origin_core_exact_frame_mode:
+  !st out ready root idx stride s t d j total G tn cx ctx PG R.
+    abi_decode_indexed_address (Var root) idx stride st = (out,ready) /\
+    lookup_var root s = SOME (n2w d) /\ ptr_covers G tn root s total /\
+    eval_operand idx s = SOME (n2w j) /\
+    not_fresh_at st root /\ (!x. idx = Var x ==> not_fresh_at st x) /\
+    op_taint tn idx = {} /\ op_prov G idx = NONE /\
+    32 + j * stride + stride <= total /\
+    d + 32 + j * stride < dimword (:256) /\ stride < dimword (:256) /\
+    run_inst_seq (emitted_insts st ready) s = OK t ==>
+    ?HG u child. out = Var child /\
+      ptr_covers HG u child (t with vs_inst_idx := 3 + s.vs_inst_idx) stride /\
+      (~retaint ==> frag_exec_ptr H cx ctx PG st ready
+        (\g z v. g = G /\ z = tn /\ v = s)
+        (\g z v. g = HG /\ z = u /\ v = (t with vs_inst_idx := 3 + s.vs_inst_idx)) R) /\
+      t.vs_memory = s.vs_memory /\ t.vs_call_ctx = s.vs_call_ctx /\
+      u.t_mem = tn.t_mem /\ u.t_stor = tn.t_stor /\ u.t_trans = tn.t_trans /\
+      (!x. not_fresh_at st x ==> lookup_var x t = lookup_var x s /\
+        FLOOKUP HG x = FLOOKUP G x /\ op_taint u (Var x) = op_taint tn (Var x)) /\
+      t.vs_allocas = s.vs_allocas /\ u.t_imm = tn.t_imm /\
+      (~retaint ==> !D lower ctx' func.
+        fn_has_code st ready func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
+        s.vs_current_bb = st.cs_current_bb /\
+        s.vs_inst_idx = LENGTH st.cs_current_insts /\
+        (!fuel. ptr_safe_run F D lower fuel ctx' func PG HG u
+          (t with vs_inst_idx := LENGTH ready.cs_current_insts)) ==>
+        !fuel. ptr_safe_run F D lower fuel ctx' func PG G tn s) /\
+      (!D lower explicit ctx' func.
+        fn_has_code st ready func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
+        ~s.vs_halted /\ s.vs_current_bb = st.cs_current_bb /\
+        s.vs_inst_idx = LENGTH st.cs_current_insts ==>
+        gas_origin_ptr_path retaint (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+          (OK (t with vs_inst_idx := LENGTH ready.cs_current_insts),HG,u)) /\
+      (!x. not_fresh_at st x ==> FLOOKUP u.t_var x = FLOOKUP tn.t_var x)
+Proof
+  rpt gen_tac >>
+  simp[abi_decode_indexed_address_def, comp_bind_def] >>
+  pairarg_tac >> simp[] >> pairarg_tac >> simp[] >> strip_tac >>
+  rename1 `emit_op ADD [Var root; Lit 32w] st = (data_op,c1)` >>
+  rename1 `emit_op MUL [idx; Lit (n2w stride)] c1 = (offset_op,c2)` >>
+  `inst_extends st c1 /\ inst_extends c1 c2 /\ inst_extends c2 ready` by
+    metis_tac[inst_extends_emit_op] >>
+  `emitted_insts st ready = emitted_insts st c1 ++ emitted_insts c1 c2 ++ emitted_insts c2 ready` by
+    (fs[inst_extends_def] >> metis_tac[emitted_insts_append, APPEND_ASSOC]) >>
+  fs[] >> drule run_inst_seq_append_ok >> strip_tac >>
+  rename1 `run_inst_seq (emitted_insts c2 ready) s2 = OK t` >>
+  qpat_x_assum `run_inst_seq (_ ++ _) s = OK s2` (strip_assume_tac o MATCH_MP run_inst_seq_append_ok) >>
+  rename1 `run_inst_seq (emitted_insts st c1) s = OK s1` >>
+  `eval_operand (Lit 32w) s = SOME (n2w 32) /\
+   op_taint tn (Lit 32w) = {} /\ op_prov G (Lit 32w) = NONE /\
+   32 + (j * stride + stride) <= total' /\ w2n (n2w d : 256 word) + 32 < dimword (:256)` by
+    (simp[eval_operand_def, op_taint_def, op_prov_def, w2n_n2w] >> decide_tac) >>
+  drule_all_then (strip_assume_tac o SPEC_ALL) emit_ptr_offset_endpoint_ptr_origin_core_exact_frame_mode >>
+  rename1 `~retaint ==> frag_exec_ptr H cx ctx PG st c1 _ (\g z v. g = H1 /\ z = u1 /\ v = _) R` >>
+  gvs[] >>
+  `d < dimword (:256)` by decide_tac >>
+  `st.cs_next_var <= c1.cs_next_var /\ c1.cs_next_var <= c2.cs_next_var` by
+    metis_tac[ci_mono_emit_op, ci_mono_def, pairTheory.SND] >>
+  `!x. not_fresh_at st x ==> not_fresh_at c1 x /\ not_fresh_at c2 x` by
+    (simp[not_fresh_at_def] >> rpt strip_tac >> first_x_assum irule >> decide_tac) >>
+  `s1.vs_labels = s.vs_labels` by
+    (qpat_assum `emit_op ADD [Var root; Lit 32w] st = _`
+       (mp_then Any strip_assume_tac emitted_insts_emit_op) >>
+     qpat_x_assum `run_inst_seq (emitted_insts st c1) s = OK s1` mp_tac >>
+     asm_rewrite_tac[] >> POP_ASSUM_LIST (K all_tac) >>
+     simp[run_inst_seq_def, step_inst_base_opcode_eqs, mk_inst_def, exec_pure2_def,
+          eval_operand_def, AllCaseEqs()] >>
+     rpt strip_tac >> gvs[update_var_def]) >>
+  `eval_operand idx s1 = SOME (n2w j) /\ op_taint u1 idx = {} /\ op_prov H1 idx = NONE` by
+    (Cases_on `idx` >> gvs[eval_operand_def, op_taint_def, op_prov_def] >> metis_tac[]) >>
+  `eval_operand (Lit (n2w stride)) s1 = SOME (n2w stride) /\
+   op_taint u1 (Lit (n2w stride)) = {} /\ op_prov H1 (Lit (n2w stride)) = NONE` by
+    simp[eval_operand_def, op_taint_def, op_prov_def] >>
+  qabbrev_tac `ss1 = s1 with vs_inst_idx := SUC s.vs_inst_idx` >>
+  `run_inst_seq (emitted_insts c1 c2) ss1 = OK (s2 with vs_inst_idx := ss1.vs_inst_idx)` by
+    (qpat_assum `emit_op MUL _ c1 = _` (mp_then Any mp_tac emit_op_run_pc) >>
+     disch_then (qspecl_then [`s1`,`SUC s.vs_inst_idx`] mp_tac) >>
+     simp[is_terminator_def, exec_result_map_def, Abbr `ss1`]) >>
+  `eval_operand idx ss1 = SOME (n2w j) /\
+   eval_operand (Lit (n2w stride)) ss1 = SOME (n2w stride)` by simp[Abbr `ss1`] >>
+  drule_all_then (strip_assume_tac o SPEC_ALL)
+    (SRULE [] (Q.SPEC `MUL` emit_scalar_binop_endpoint_ptr_origin_core_exact_frame_mode)) >>
+  rename1 `op_prov H2 offset_op = NONE` >> rename1 `op_taint u2 offset_op = {}` >>
+  fs[Abbr `ss1`, cj 4 moduleLoweringPropsTheory.control_moves_keep_vars] >>
+  `not_fresh_at c1 q` by
+    (qpat_assum `emit_op ADD [Var root; Lit 32w] st = _`
+      (mp_then Any mp_tac abi_decoder_operand_live_emit) >>
+     simp[calldata_operand_live_not_fresh]) >>
+  `ptr_covers H2 u2 q s2 (stride + j * stride)` by
+    (irule decoderGhostFramePtrTheory.ptr_covers_frame >> goal_assum (drule_at Any) >> metis_tac[]) >>
+  `lookup_var q s2 = SOME (n2w (d + 32))` by metis_tac[] >>
+  `eval_operand offset_op s2 = SOME (n2w (j * stride))` by
+    (qpat_assum `emit_op MUL _ c1 = _`
+       (mp_then Any strip_assume_tac emitted_insts_emit_op) >>
+     qpat_x_assum `run_inst_seq (emitted_insts c1 c2) s1 = OK s2` mp_tac >>
+     asm_rewrite_tac[run_inst_seq_def, step_inst_base_def, mk_inst_def,
+                     exec_pure2_def, eval_operand_def, GSYM word_mul_n2w] >>
+     qpat_assum `eval_operand idx s1 = SOME (n2w j)` mp_tac >>
+     POP_ASSUM_LIST (K all_tac) >> strip_tac >> strip_tac >>
+     gvs[eval_operand_def, lookup_var_def, update_var_def, FLOOKUP_UPDATE]) >>
+  qabbrev_tac `ss2 = s2 with vs_inst_idx := SUC (SUC s.vs_inst_idx)` >>
+  `run_inst_seq (emitted_insts c2 ready) ss2 = OK (t with vs_inst_idx := ss2.vs_inst_idx)` by
+    (qpat_assum `emit_op ADD _ c2 = _` (mp_then Any mp_tac emit_op_run_pc) >>
+     disch_then (qspecl_then [`s2`,`SUC (SUC s.vs_inst_idx)`] mp_tac) >>
+     simp[is_terminator_def, exec_result_map_def, Abbr `ss2`]) >>
+  `lookup_var q ss2 = SOME (n2w (d + 32)) /\
+   ptr_covers H2 u2 q ss2 (stride + j * stride) /\
+   eval_operand offset_op ss2 = SOME (n2w (j * stride)) /\
+   j * stride + stride <= stride + j * stride /\
+   w2n (n2w (d + 32) : 256 word) + j * stride < dimword (:256)` by
+    (simp[Abbr `ss2`, w2n_n2w,
+       cj 4 moduleLoweringPropsTheory.control_moves_keep_vars] >> decide_tac) >>
+  drule_all_then (strip_assume_tac o SPEC_ALL) emit_ptr_offset_endpoint_ptr_origin_core_exact_frame_mode >>
+  fs[Abbr `ss2`, ADD1] >>
+  `same_blocks st c1 /\ same_blocks c1 c2 /\ same_blocks c2 ready` by
+    metis_tac[emit_op_same_blocks] >>
+  `cs_extends st c1 /\ cs_extends c1 c2 /\ cs_extends c2 ready` by
+    (rpt conj_tac >> irule cs_extends_same_block >>
+     fs[inst_extends_def, same_blocks_def]) >>
+  `s1.vs_current_bb = s.vs_current_bb /\ s2.vs_current_bb = s1.vs_current_bb` by
+   (conj_tac >> irule (cj 2 emit_op_run_control_frame) >>
+    goal_assum (drule_at Any) >> simp[] >> metis_tac[]) >>
+  `s1.vs_initial_fmp = s.vs_initial_fmp /\ s1.vs_fmp = s.vs_fmp /\
+   s2.vs_initial_fmp = s1.vs_initial_fmp /\ s2.vs_fmp = s1.vs_fmp` by
+    (imp_res_tac decoder_setup_emit_fmp_frame >> metis_tac[]) >>
+  `~retaint ==> !D lower ctx' func.
+    fn_has_code st ready func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
+    s.vs_current_bb = st.cs_current_bb /\
+    s.vs_inst_idx = LENGTH st.cs_current_insts /\
+    (!fuel. ptr_safe_run F D lower fuel ctx' func PG HG u
+      (t with vs_inst_idx := LENGTH ready.cs_current_insts)) ==>
+    !fuel. ptr_safe_run F D lower fuel ctx' func PG G tn s` by
+   (strip_tac >> fs[] >> rpt strip_tac >>
+    `fn_has_code st c1 func /\ fn_has_code c1 c2 func /\ fn_has_code c2 ready func` by
+      metis_tac[fn_has_code_split, cs_extends_trans] >>
+    `LENGTH c1.cs_current_insts = LENGTH st.cs_current_insts + 1 /\
+     LENGTH c2.cs_current_insts = LENGTH st.cs_current_insts + 2` by
+     (imp_res_tac emitted_insts_emit_op >> gvs[]) >>
+    `!fuel. ptr_safe_run F D lower fuel ctx' func PG H2 u2
+      (s2 with vs_inst_idx := LENGTH c2.cs_current_insts)` by
+     (qpat_x_assum `!D lower ctx' func. fn_has_code c2 ready func /\ _ ==> _`
+        (qspecl_then [`D`,`lower`,`ctx'`,`func`] mp_tac) >>
+      gvs[allocas_from_def, same_blocks_def, allocas_below_fmp_def] >> metis_tac[]) >>
+    `!fuel. ptr_safe_run F D lower fuel ctx' func PG H1 u1
+      (s1 with vs_inst_idx := LENGTH c1.cs_current_insts)` by
+     (qpat_x_assum `!D lower ctx' func. fn_has_code c1 c2 func /\ _ ==> _`
+        (qspecl_then [`D`,`lower`,`ctx'`,`func`] mp_tac) >>
+      gvs[allocas_from_def, same_blocks_def, allocas_below_fmp_def] >> metis_tac[]) >>
+    qpat_x_assum `!D lower ctx' func. fn_has_code st c1 func /\ _ ==> _`
+      (qspecl_then [`D`,`lower`,`ctx'`,`func`] mp_tac) >> simp[]) >>
+  `!D lower explicit ctx' func.
+    fn_has_code st ready func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
+    ~s.vs_halted /\ s.vs_current_bb = st.cs_current_bb /\
+    s.vs_inst_idx = LENGTH st.cs_current_insts ==>
+    gas_origin_ptr_path retaint (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+      (OK (t with vs_inst_idx := LENGTH ready.cs_current_insts),HG,u)` by
+   (rpt strip_tac >>
+    `fn_has_code st c1 func /\ fn_has_code c1 c2 func /\ fn_has_code c2 ready func` by
+      metis_tac[fn_has_code_split, cs_extends_trans] >>
+    `LENGTH c1.cs_current_insts = LENGTH st.cs_current_insts + 1 /\
+     LENGTH c2.cs_current_insts = LENGTH st.cs_current_insts + 2` by
+      (imp_res_tac emitted_insts_emit_op >> gvs[]) >>
+    `s1.vs_halted = s.vs_halted /\ s2.vs_halted = s1.vs_halted` by
+      (conj_tac >> irule run_inst_seq_preserves_halted >> goal_assum (drule_at Any) >>
+       imp_res_tac emitted_insts_emit_op >> simp[mk_inst_def, is_terminator_def]) >>
+    `gas_origin_ptr_path retaint (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+      (OK (s1 with vs_inst_idx := LENGTH c1.cs_current_insts),H1,u1)` by
+      (first_assum irule >> simp[]) >>
+    `gas_origin_ptr_path retaint (D,lower,explicit,ctx',func,PG)
+      (s1 with vs_inst_idx := LENGTH c1.cs_current_insts,H1,u1) []
+      (OK (s2 with vs_inst_idx := LENGTH c2.cs_current_insts),H2,u2)` by
+      (qpat_x_assum `!D lower explicit ctx' func. fn_has_code c1 c2 func /\ _ ==> _`
+         (qspecl_then [`D`,`lower`,`explicit`,`ctx'`,`func`] mp_tac) >>
+       gvs[allocas_from_def, same_blocks_def, allocas_below_fmp_def] >> metis_tac[]) >>
+    `gas_origin_ptr_path retaint (D,lower,explicit,ctx',func,PG)
+      (s2 with vs_inst_idx := LENGTH c2.cs_current_insts,H2,u2) []
+      (OK (t with vs_inst_idx := LENGTH ready.cs_current_insts),HG,u)` by
+      (qpat_x_assum `!D lower explicit ctx' func. fn_has_code c2 ready func /\ _ ==> _`
+         (qspecl_then [`D`,`lower`,`explicit`,`ctx'`,`func`] mp_tac) >>
+       gvs[allocas_from_def, same_blocks_def, allocas_below_fmp_def] >> metis_tac[]) >>
+    metis_tac[gas_origin_ptr_path_append, APPEND_NIL]) >>
+  qexistsl_tac [`HG`,`u`] >> simp[ADD_COMM] >>
+  conj_tac >-
+    (strip_tac >> fs[] >> irule frag_exec_ptr_seq >>
+     qexistsl_tac [`(\g z v. g = H1 /\ z = u1 /\ v = s1 with vs_inst_idx := s.vs_inst_idx + 1)`, `c1`] >>
+     simp[] >> (conj_tac >- metis_tac[cs_extends_trans]) >>
+     irule frag_exec_ptr_seq >>
+     qexistsl_tac [`(\g z v. g = H2 /\ z = u2 /\ v = s2 with vs_inst_idx := s.vs_inst_idx + 2)`, `c2`] >>
+     simp[]) >>
+  rpt strip_tac >>
+  fs[cj 4 moduleLoweringPropsTheory.control_moves_keep_vars] >> metis_tac[]
+QED
+
 Theorem indexed_destination_endpoint_ptr_origin_core_exact_frame:
   !st out ready root idx stride s t d j total G tn cx ctx PG R.
     abi_decode_indexed_address (Var root) idx stride st = (out,ready) /\
@@ -200,164 +393,8 @@ Theorem indexed_destination_endpoint_ptr_origin_core_exact_frame:
           (OK (t with vs_inst_idx := LENGTH ready.cs_current_insts),HG,u)) /\
       (!x. not_fresh_at st x ==> FLOOKUP u.t_var x = FLOOKUP tn.t_var x)
 Proof
-  rpt gen_tac >>
-  simp[abi_decode_indexed_address_def, comp_bind_def] >>
-  pairarg_tac >> simp[] >> pairarg_tac >> simp[] >> strip_tac >>
-  rename1 `emit_op ADD [Var root; Lit 32w] st = (data_op,c1)` >>
-  rename1 `emit_op MUL [idx; Lit (n2w stride)] c1 = (offset_op,c2)` >>
-  `inst_extends st c1 /\ inst_extends c1 c2 /\ inst_extends c2 ready` by
-    metis_tac[inst_extends_emit_op] >>
-  `emitted_insts st ready = emitted_insts st c1 ++ emitted_insts c1 c2 ++ emitted_insts c2 ready` by
-    (fs[inst_extends_def] >> metis_tac[emitted_insts_append, APPEND_ASSOC]) >>
-  fs[] >> drule run_inst_seq_append_ok >> strip_tac >>
-  rename1 `run_inst_seq (emitted_insts c2 ready) s2 = OK t` >>
-  qpat_x_assum `run_inst_seq (_ ++ _) s = OK s2` (strip_assume_tac o MATCH_MP run_inst_seq_append_ok) >>
-  rename1 `run_inst_seq (emitted_insts st c1) s = OK s1` >>
-  `eval_operand (Lit 32w) s = SOME (n2w 32) /\
-   op_taint tn (Lit 32w) = {} /\ op_prov G (Lit 32w) = NONE /\
-   32 + (j * stride + stride) <= total' /\ w2n (n2w d : 256 word) + 32 < dimword (:256)` by
-    (simp[eval_operand_def, op_taint_def, op_prov_def, w2n_n2w] >> decide_tac) >>
-  drule_all emit_ptr_offset_endpoint_ptr_origin_core_exact_frame >>
-  disch_then (qspecl_then [`H`,`cx`,`ctx`,`PG`,`R`] strip_assume_tac) >>
-  rename1 `frag_exec_ptr H cx ctx PG st c1 _ (\g z v. g = H1 /\ z = u1 /\ v = _) R` >>
-  gvs[] >>
-  `d < dimword (:256)` by decide_tac >>
-  `st.cs_next_var <= c1.cs_next_var /\ c1.cs_next_var <= c2.cs_next_var` by
-    metis_tac[ci_mono_emit_op, ci_mono_def, pairTheory.SND] >>
-  `!x. not_fresh_at st x ==> not_fresh_at c1 x /\ not_fresh_at c2 x` by
-    (simp[not_fresh_at_def] >> rpt strip_tac >> first_x_assum irule >> decide_tac) >>
-  `s1.vs_labels = s.vs_labels` by
-    (qpat_assum `emit_op ADD [Var root; Lit 32w] st = _`
-       (mp_then Any strip_assume_tac emitted_insts_emit_op) >>
-     qpat_x_assum `run_inst_seq (emitted_insts st c1) s = OK s1` mp_tac >>
-     asm_rewrite_tac[] >> POP_ASSUM_LIST (K all_tac) >>
-     simp[run_inst_seq_def, step_inst_base_opcode_eqs, mk_inst_def, exec_pure2_def,
-          eval_operand_def, AllCaseEqs()] >>
-     rpt strip_tac >> gvs[update_var_def]) >>
-  `eval_operand idx s1 = SOME (n2w j) /\ op_taint u1 idx = {} /\ op_prov H1 idx = NONE` by
-    (Cases_on `idx` >> gvs[eval_operand_def, op_taint_def, op_prov_def] >> metis_tac[]) >>
-  `eval_operand (Lit (n2w stride)) s1 = SOME (n2w stride) /\
-   op_taint u1 (Lit (n2w stride)) = {} /\ op_prov H1 (Lit (n2w stride)) = NONE` by
-    simp[eval_operand_def, op_taint_def, op_prov_def] >>
-  qabbrev_tac `ss1 = s1 with vs_inst_idx := SUC s.vs_inst_idx` >>
-  `run_inst_seq (emitted_insts c1 c2) ss1 = OK (s2 with vs_inst_idx := ss1.vs_inst_idx)` by
-    (qpat_assum `emit_op MUL _ c1 = _` (mp_then Any mp_tac emit_op_run_pc) >>
-     disch_then (qspecl_then [`s1`,`SUC s.vs_inst_idx`] mp_tac) >>
-     simp[is_terminator_def, exec_result_map_def, Abbr `ss1`]) >>
-  `eval_operand idx ss1 = SOME (n2w j) /\
-   eval_operand (Lit (n2w stride)) ss1 = SOME (n2w stride)` by simp[Abbr `ss1`] >>
-  drule_all (SRULE [] (Q.SPEC `MUL` emit_scalar_binop_endpoint_ptr_origin_core_exact_frame)) >>
-  disch_then (qspecl_then [`H`,`cx`,`ctx`,`PG`,`R`] strip_assume_tac) >>
-  rename1 `op_prov H2 offset_op = NONE` >> rename1 `op_taint u2 offset_op = {}` >>
-  fs[Abbr `ss1`, cj 4 moduleLoweringPropsTheory.control_moves_keep_vars] >>
-  `not_fresh_at c1 q` by
-    (qpat_assum `emit_op ADD [Var root; Lit 32w] st = _`
-      (mp_then Any mp_tac abi_decoder_operand_live_emit) >>
-     simp[calldata_operand_live_not_fresh]) >>
-  `ptr_covers H2 u2 q s2 (stride + j * stride)` by
-    (irule decoderGhostFramePtrTheory.ptr_covers_frame >> goal_assum (drule_at Any) >> metis_tac[]) >>
-  `lookup_var q s2 = SOME (n2w (d + 32))` by metis_tac[] >>
-  `eval_operand offset_op s2 = SOME (n2w (j * stride))` by
-    (qpat_assum `emit_op MUL _ c1 = _`
-       (mp_then Any strip_assume_tac emitted_insts_emit_op) >>
-     qpat_x_assum `run_inst_seq (emitted_insts c1 c2) s1 = OK s2` mp_tac >>
-     asm_rewrite_tac[run_inst_seq_def, step_inst_base_def, mk_inst_def,
-                     exec_pure2_def, eval_operand_def, GSYM word_mul_n2w] >>
-     qpat_assum `eval_operand idx s1 = SOME (n2w j)` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >> strip_tac >> strip_tac >>
-     gvs[eval_operand_def, lookup_var_def, update_var_def, FLOOKUP_UPDATE]) >>
-  qabbrev_tac `ss2 = s2 with vs_inst_idx := SUC (SUC s.vs_inst_idx)` >>
-  `run_inst_seq (emitted_insts c2 ready) ss2 = OK (t with vs_inst_idx := ss2.vs_inst_idx)` by
-    (qpat_assum `emit_op ADD _ c2 = _` (mp_then Any mp_tac emit_op_run_pc) >>
-     disch_then (qspecl_then [`s2`,`SUC (SUC s.vs_inst_idx)`] mp_tac) >>
-     simp[is_terminator_def, exec_result_map_def, Abbr `ss2`]) >>
-  `lookup_var q ss2 = SOME (n2w (d + 32)) /\
-   ptr_covers H2 u2 q ss2 (stride + j * stride) /\
-   eval_operand offset_op ss2 = SOME (n2w (j * stride)) /\
-   j * stride + stride <= stride + j * stride /\
-   w2n (n2w (d + 32) : 256 word) + j * stride < dimword (:256)` by
-    (simp[Abbr `ss2`, w2n_n2w,
-       cj 4 moduleLoweringPropsTheory.control_moves_keep_vars] >> decide_tac) >>
-  drule_all emit_ptr_offset_endpoint_ptr_origin_core_exact_frame >>
-  disch_then (qspecl_then [`H`,`cx`,`ctx`,`PG`,`R`] strip_assume_tac) >>
-  fs[Abbr `ss2`, ADD1] >>
-  `same_blocks st c1 /\ same_blocks c1 c2 /\ same_blocks c2 ready` by
-    metis_tac[emit_op_same_blocks] >>
-  `cs_extends st c1 /\ cs_extends c1 c2 /\ cs_extends c2 ready` by
-    (rpt conj_tac >> irule cs_extends_same_block >>
-     fs[inst_extends_def, same_blocks_def]) >>
-  `s1.vs_current_bb = s.vs_current_bb /\ s2.vs_current_bb = s1.vs_current_bb` by
-   (conj_tac >> irule (cj 2 emit_op_run_control_frame) >>
-    goal_assum (drule_at Any) >> simp[] >> metis_tac[]) >>
-  `s1.vs_initial_fmp = s.vs_initial_fmp /\ s1.vs_fmp = s.vs_fmp /\
-   s2.vs_initial_fmp = s1.vs_initial_fmp /\ s2.vs_fmp = s1.vs_fmp` by
-    (imp_res_tac decoder_setup_emit_fmp_frame >> metis_tac[]) >>
-  `!D lower ctx' func.
-    fn_has_code st ready func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
-    s.vs_current_bb = st.cs_current_bb /\
-    s.vs_inst_idx = LENGTH st.cs_current_insts /\
-    (!fuel. ptr_safe_run F D lower fuel ctx' func PG HG u
-      (t with vs_inst_idx := LENGTH ready.cs_current_insts)) ==>
-    !fuel. ptr_safe_run F D lower fuel ctx' func PG G tn s` by
-   (rpt strip_tac >>
-    `fn_has_code st c1 func /\ fn_has_code c1 c2 func /\ fn_has_code c2 ready func` by
-      metis_tac[fn_has_code_split, cs_extends_trans] >>
-    `LENGTH c1.cs_current_insts = LENGTH st.cs_current_insts + 1 /\
-     LENGTH c2.cs_current_insts = LENGTH st.cs_current_insts + 2` by
-     (imp_res_tac emitted_insts_emit_op >> gvs[]) >>
-    `!fuel. ptr_safe_run F D lower fuel ctx' func PG H2 u2
-      (s2 with vs_inst_idx := LENGTH c2.cs_current_insts)` by
-     (qpat_x_assum `!D lower ctx' func. fn_has_code c2 ready func /\ _ ==> _`
-        (qspecl_then [`D`,`lower`,`ctx'`,`func`] mp_tac) >>
-      gvs[allocas_from_def, same_blocks_def, allocas_below_fmp_def] >> metis_tac[]) >>
-    `!fuel. ptr_safe_run F D lower fuel ctx' func PG H1 u1
-      (s1 with vs_inst_idx := LENGTH c1.cs_current_insts)` by
-     (qpat_x_assum `!D lower ctx' func. fn_has_code c1 c2 func /\ _ ==> _`
-        (qspecl_then [`D`,`lower`,`ctx'`,`func`] mp_tac) >>
-      gvs[allocas_from_def, same_blocks_def, allocas_below_fmp_def] >> metis_tac[]) >>
-    qpat_x_assum `!D lower ctx' func. fn_has_code st c1 func /\ _ ==> _`
-      (qspecl_then [`D`,`lower`,`ctx'`,`func`] mp_tac) >> simp[]) >>
-  `!D lower explicit ctx' func.
-    fn_has_code st ready func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
-    ~s.vs_halted /\ s.vs_current_bb = st.cs_current_bb /\
-    s.vs_inst_idx = LENGTH st.cs_current_insts ==>
-    gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
-      (OK (t with vs_inst_idx := LENGTH ready.cs_current_insts),HG,u)` by
-   (rpt strip_tac >>
-    `fn_has_code st c1 func /\ fn_has_code c1 c2 func /\ fn_has_code c2 ready func` by
-      metis_tac[fn_has_code_split, cs_extends_trans] >>
-    `LENGTH c1.cs_current_insts = LENGTH st.cs_current_insts + 1 /\
-     LENGTH c2.cs_current_insts = LENGTH st.cs_current_insts + 2` by
-      (imp_res_tac emitted_insts_emit_op >> gvs[]) >>
-    `s1.vs_halted = s.vs_halted /\ s2.vs_halted = s1.vs_halted` by
-      (conj_tac >> irule run_inst_seq_preserves_halted >> goal_assum (drule_at Any) >>
-       imp_res_tac emitted_insts_emit_op >> simp[mk_inst_def, is_terminator_def]) >>
-    `gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
-      (OK (s1 with vs_inst_idx := LENGTH c1.cs_current_insts),H1,u1)` by
-      (first_assum irule >> simp[]) >>
-    `gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG)
-      (s1 with vs_inst_idx := LENGTH c1.cs_current_insts,H1,u1) []
-      (OK (s2 with vs_inst_idx := LENGTH c2.cs_current_insts),H2,u2)` by
-      (qpat_x_assum `!D lower explicit ctx' func. fn_has_code c1 c2 func /\ _ ==> _`
-         (qspecl_then [`D`,`lower`,`explicit`,`ctx'`,`func`] mp_tac) >>
-       gvs[allocas_from_def, same_blocks_def, allocas_below_fmp_def] >> metis_tac[]) >>
-    `gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG)
-      (s2 with vs_inst_idx := LENGTH c2.cs_current_insts,H2,u2) []
-      (OK (t with vs_inst_idx := LENGTH ready.cs_current_insts),HG,u)` by
-      (qpat_x_assum `!D lower explicit ctx' func. fn_has_code c2 ready func /\ _ ==> _`
-         (qspecl_then [`D`,`lower`,`explicit`,`ctx'`,`func`] mp_tac) >>
-       gvs[allocas_from_def, same_blocks_def, allocas_below_fmp_def] >> metis_tac[]) >>
-    metis_tac[gas_origin_ptr_path_append, APPEND_NIL]) >>
-  qexistsl_tac [`HG`,`u`] >> simp[ADD_COMM] >>
-  conj_tac >-
-    (irule frag_exec_ptr_seq >>
-     qexistsl_tac [`(\g z v. g = H1 /\ z = u1 /\ v = s1 with vs_inst_idx := s.vs_inst_idx + 1)`, `c1`] >>
-     simp[] >> (conj_tac >- metis_tac[cs_extends_trans]) >>
-     irule frag_exec_ptr_seq >>
-     qexistsl_tac [`(\g z v. g = H2 /\ z = u2 /\ v = s2 with vs_inst_idx := s.vs_inst_idx + 2)`, `c2`] >>
-     simp[]) >>
-  rpt strip_tac >>
-  fs[cj 4 moduleLoweringPropsTheory.control_moves_keep_vars] >> metis_tac[]
+  ACCEPT_TAC (REWRITE_RULE []
+    (Q.INST [`retaint` |-> `F`] indexed_destination_endpoint_ptr_origin_core_exact_frame_mode))
 QED
 
 Theorem indexed_destination_endpoint_ptr_origin_core:

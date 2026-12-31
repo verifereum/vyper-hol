@@ -89,6 +89,44 @@ Proof
 QED
 
 (* Compiler-facing boundary: fresh_var changes no emitted code. *)
+Theorem emit_op_zero_path_ptr_mode:
+  emit_op opc args sa = (op,sb) /\ fn_has_code sa sb func /\
+  opc <> INVOKE /\ opc <> GAS /\ ~is_terminator opc /\
+  ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
+  s.vs_inst_idx = LENGTH sa.cs_current_insts /\
+  (!out. ptr_inst_ok D lo 0 ctx func G tn
+     (mk_inst sa.cs_next_id opc args [out]) s) /\
+  (!out. step_inst_base (mk_inst sa.cs_next_id opc args [out]) s =
+     OK (update_var out w s)) ==>
+  ?out. op = Var out /\
+    gas_path_ptr retaint D lo ctx func PG G tn s 0
+      (step_prov PG G (mk_inst sa.cs_next_id opc args [out]) (update_var out w s))
+      (mode_step_taint retaint (mk_inst sa.cs_next_id opc args [out]) s (update_var out w s) tn)
+      (OK (update_var out w s with vs_inst_idx := SUC s.vs_inst_idx))
+Proof
+  strip_tac >> drule emitted_insts_emit_op >> strip_tac >>
+  `sb.cs_current_bb = sa.cs_current_bb` by
+    gvs[emit_op_def, comp_bind_def, fresh_var_def, fresh_id_def,
+        comp_ignore_bind_def, comp_return_def, emit_def] >>
+  drule_all fn_has_code_same_block >> strip_tac >>
+  qmatch_asmsub_abbrev_tac `op = Var out` >>
+  `get_instruction bb (LENGTH sa.cs_current_insts) =
+    SOME (mk_inst sa.cs_next_id opc args [out])` by
+    (first_x_assum (qspec_then `0` mp_tac) >> simp[Abbr `out`]) >>
+  `gas_path_ptr_edge retaint D lo ctx func PG G tn s 0
+    (step_prov PG G (mk_inst sa.cs_next_id opc args [out]) (update_var out w s))
+    (mode_step_taint retaint (mk_inst sa.cs_next_id opc args [out]) s (update_var out w s) tn)
+    (OK (update_var out w s with vs_inst_idx := SUC s.vs_inst_idx))` by
+    (qpat_assum `!out. step_inst_base _ _ = _` (qspec_then `out` assume_tac) >>
+     drule_at (Pat `step_inst_base _ _ = _`)
+       straight_line_ptr_edge >>
+     simp[mk_inst_def] >> disch_then irule >> gvs[mk_inst_def] >>
+     metis_tac[]) >>
+  drule (cj 2 gas_path_ptr_rules) >> disch_then (qspec_then `0` mp_tac) >>
+  simp[] >> disch_then irule >>
+  irule (cj 1 gas_path_ptr_rules) >> simp[update_var_def]
+QED
+
 Theorem emit_op_zero_path_ptr:
   emit_op opc args sa = (op,sb) /\ fn_has_code sa sb func /\
   opc <> INVOKE /\ opc <> GAS /\ ~is_terminator opc /\
@@ -104,27 +142,7 @@ Theorem emit_op_zero_path_ptr:
       (step_taint (mk_inst sa.cs_next_id opc args [out]) s (update_var out w s) tn)
       (OK (update_var out w s with vs_inst_idx := SUC s.vs_inst_idx))
 Proof
-  strip_tac >> drule emitted_insts_emit_op >> strip_tac >>
-  `sb.cs_current_bb = sa.cs_current_bb` by
-    gvs[emit_op_def, comp_bind_def, fresh_var_def, fresh_id_def,
-        comp_ignore_bind_def, comp_return_def, emit_def] >>
-  drule_all fn_has_code_same_block >> strip_tac >>
-  qmatch_asmsub_abbrev_tac `op = Var out` >>
-  `get_instruction bb (LENGTH sa.cs_current_insts) =
-    SOME (mk_inst sa.cs_next_id opc args [out])` by
-    (first_x_assum (qspec_then `0` mp_tac) >> simp[Abbr `out`]) >>
-  `gas_path_ptr_edge F D lo ctx func PG G tn s 0
-    (step_prov PG G (mk_inst sa.cs_next_id opc args [out]) (update_var out w s))
-    (step_taint (mk_inst sa.cs_next_id opc args [out]) s (update_var out w s) tn)
-    (OK (update_var out w s with vs_inst_idx := SUC s.vs_inst_idx))` by
-    (qpat_assum `!out. step_inst_base _ _ = _` (qspec_then `out` assume_tac) >>
-     drule_at (Pat `step_inst_base _ _ = _`)
-       (SRULE [] (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge)) >>
-     simp[mk_inst_def] >> disch_then irule >> gvs[mk_inst_def] >>
-     metis_tac[]) >>
-  drule (cj 2 gas_path_ptr_rules) >> disch_then (qspec_then `0` mp_tac) >>
-  simp[] >> disch_then irule >>
-  irule (cj 1 gas_path_ptr_rules) >> simp[update_var_def]
+  ACCEPT_TAC (REWRITE_RULE [mode_step_taint_false] (Q.INST [`retaint` |-> `F`] emit_op_zero_path_ptr_mode))
 QED
 
 Theorem emit_add_member_path_ptr:

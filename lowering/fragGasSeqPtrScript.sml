@@ -97,6 +97,27 @@ Proof
   simp[gas_count_step_def, ptr_safe_step_def, ghost_step_non_invoke]
 QED
 
+Theorem gas_path_ptr_step_mode:
+  ~s.vs_halted /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  get_instruction bb s.vs_inst_idx = SOME i /\
+  i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
+  ptr_inst_ok D lo 0 ctx fn G tn i s /\
+  step_inst_base i s = OK u /\
+  gas_path_ptr retaint D lo ctx fn PG (step_prov PG G i u) (mode_step_taint retaint i s u tn)
+    (u with vs_inst_idx := SUC s.vs_inst_idx) n G' tn' r ==>
+  gas_path_ptr retaint D lo ctx fn PG G tn s
+    ((if i.inst_opcode = GAS then 1 else 0) + n) G' tn' r
+Proof
+  strip_tac >>
+  `gas_path_ptr_edge retaint D lo ctx fn PG G tn s
+     (if i.inst_opcode = GAS then 1 else 0)
+     (step_prov PG G i u) (mode_step_taint retaint i s u tn)
+     (OK (u with vs_inst_idx := SUC s.vs_inst_idx))` by
+    metis_tac[straight_line_ptr_edge] >>
+  drule (cj 2 gas_path_ptr_rules) >> disch_then drule >> simp[]
+QED
+
 Theorem gas_path_ptr_step:
   ~s.vs_halted /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -109,13 +130,7 @@ Theorem gas_path_ptr_step:
   gas_path_ptr F D lo ctx fn PG G tn s
     ((if i.inst_opcode = GAS then 1 else 0) + n) G' tn' r
 Proof
-  strip_tac >>
-  `gas_path_ptr_edge F D lo ctx fn PG G tn s
-     (if i.inst_opcode = GAS then 1 else 0)
-     (step_prov PG G i u) (step_taint i s u tn)
-     (OK (u with vs_inst_idx := SUC s.vs_inst_idx))` by
-    metis_tac[SRULE [] (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge)] >>
-  drule (cj 2 gas_path_ptr_rules) >> disch_then drule >> simp[]
+  ACCEPT_TAC (REWRITE_RULE [mode_step_taint_false] (Q.INST [`retaint` |-> `F`] gas_path_ptr_step_mode))
 QED
 
 Theorem gas_path_ptr_abort:
@@ -135,15 +150,15 @@ Proof
   simp[gas_count_step_def, ptr_safe_step_def, exit_result_def]
 QED
 
-Theorem run_inst_seq_gas_path_ptr:
+Theorem run_inst_seq_gas_path_ptr_mode:
   !code s t G tn G' tn' ctx fn bb.
     ~s.vs_halted /\
     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
     isPREFIX code (DROP s.vs_inst_idx bb.bb_instructions) /\
     EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode) code /\
-    inst_seq_ptr F D lo ctx fn PG G tn code s G' tn' /\
+    inst_seq_ptr retaint D lo ctx fn PG G tn code s G' tn' /\
     run_inst_seq code s = OK t ==>
-    gas_path_ptr F D lo ctx fn PG G tn s
+    gas_path_ptr retaint D lo ctx fn PG G tn s
       (LENGTH (FILTER (\i. i.inst_opcode = GAS) code)) G' tn'
       (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH code))
 Proof
@@ -161,10 +176,25 @@ Proof
   `EVERY (\i. ~is_terminator i.inst_opcode) code` by fs[EVERY_MEM] >>
   first_x_assum (qspecl_then [`u with vs_inst_idx := SUC s.vs_inst_idx`,
     `t with vs_inst_idx := SUC s.vs_inst_idx`, `step_prov PG G h u`,
-    `step_taint h s u tn`, `G'`, `tn'`, `ctx`, `fn`, `bb`] mp_tac) >>
+    `mode_step_taint retaint h s u tn`, `G'`, `tn'`, `ctx`, `fn`, `bb`] mp_tac) >>
   simp[run_inst_seq_inst_idx, exec_result_map_def] >> strip_tac >>
-  drule_at (Pat `gas_path_ptr F _ _ _ _ _ _ _ _ _ _ _ _`) gas_path_ptr_step >>
+  drule_at (Pat `gas_path_ptr retaint _ _ _ _ _ _ _ _ _ _ _ _`) gas_path_ptr_step_mode >>
   simp[] >> Cases_on `h.inst_opcode = GAS` >> simp[ADD1]
+QED
+
+Theorem run_inst_seq_gas_path_ptr:
+  !code s t G tn G' tn' ctx fn bb.
+    ~s.vs_halted /\
+    lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+    isPREFIX code (DROP s.vs_inst_idx bb.bb_instructions) /\
+    EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode) code /\
+    inst_seq_ptr F D lo ctx fn PG G tn code s G' tn' /\
+    run_inst_seq code s = OK t ==>
+    gas_path_ptr F D lo ctx fn PG G tn s
+      (LENGTH (FILTER (\i. i.inst_opcode = GAS) code)) G' tn'
+      (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH code))
+Proof
+  ACCEPT_TAC (REWRITE_RULE [] (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_path_ptr_mode))
 QED
 
 (* An aborting instruction ends the executed prefix: the instructions after
@@ -353,6 +383,27 @@ Proof
   Cases_on `i.inst_opcode = GAS` >> simp[]
 QED
 
+Theorem straight_line_origin_ptr_edge_mode:
+  ~s.vs_halted /\
+  lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
+  get_instruction bb s.vs_inst_idx = SOME i /\
+  i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
+  inst_mem_below_frontier i s /\ inst_dload_in_section i s /\
+  (ctx_has_dalloca ctx ==>
+    dalloca_no_wrap i s /\
+    (LENGTH s.vs_call_ctx.cc_calldata < 2 ** 64 ==> dalloca_size_bound i s)) /\
+  ptr_inst_ok D lo 0 ctx func G tn i s /\
+  step_inst_base i s = OK u ==>
+  gas_origin_ptr_edge retaint (D, lo, explicit, ctx, func, PG) (s, G, tn)
+    (if i.inst_opcode = GAS then [(func.fn_name, i.inst_id) IN explicit] else [])
+    (OK (u with vs_inst_idx := SUC s.vs_inst_idx),
+     step_prov PG G i u, mode_step_taint retaint i s u tn)
+Proof
+  strip_tac >>
+  irule straight_line_origin_ptr_edge_mem_safe >>
+  simp[mem_safe_step_non_invoke] >> goal_assum (drule_at Any) >> simp[]
+QED
+
 Theorem straight_line_origin_ptr_edge:
   ~s.vs_halted /\
   lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
@@ -369,9 +420,7 @@ Theorem straight_line_origin_ptr_edge:
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx),
      step_prov PG G i u, step_taint i s u tn)
 Proof
-  strip_tac >>
-  irule (SRULE [] (Q.INST [`retaint` |-> `F`] straight_line_origin_ptr_edge_mem_safe)) >>
-  simp[mem_safe_step_non_invoke] >> goal_assum (drule_at Any) >> simp[]
+  ACCEPT_TAC (REWRITE_RULE [mode_step_taint_false] (Q.INST [`retaint` |-> `F`] straight_line_origin_ptr_edge_mode))
 QED
 
 Theorem sha_origin_abort_edge[local]:

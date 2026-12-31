@@ -107,6 +107,128 @@ QED
 
 (* The register and memory behavior at the guard/header boundary is independent
    of the outer entry relation or the value returned by decoding. *)
+Theorem bulk_decode_header_ghosts_mode[local]:
+  abi_decode_dynarray_memory_prefix (Var source) (Lit 0w) hi maxn stride st = (addr,c1) /\
+  abi_decode_array_header (Var output) addr MLOAD c1 = (cnt,c2) /\
+  run_inst_seq (emitted_insts st c1) s = OK r1 /\
+  run_inst_seq (emitted_insts c1 c2) r1 = OK r2 /\
+  EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)
+    (emitted_insts c1 c2) /\
+  EVERY (\i. abi_decoder_reentry_opcode i.inst_opcode) (emitted_insts c1 c2) /\
+  fn_has_code st c1 func /\ fn_has_code c1 c2 func /\
+  c1.cs_current_bb = st.cs_current_bb /\ c2.cs_current_bb = st.cs_current_bb /\
+  st.cs_next_var <= c1.cs_next_var /\ c1.cs_next_var <= c2.cs_next_var /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ~s.vs_halted /\ s.vs_current_bb = st.cs_current_bb /\
+  s.vs_inst_idx = LENGTH st.cs_current_insts /\ hi <> Lit 0w /\
+  not_fresh_at st source /\ not_fresh_at st output /\
+  (!x. hi = Var x ==> not_fresh_at st x) /\
+  abi_decode_ptr_window G tn s source (n2w (B+p)) (L-p) /\ ptr_covers G tn output s cap /\
+  lookup_var output s = SOME (n2w d) /\
+  eval_operand hi s = SOME (n2w (B+L)) /\
+  (?base sz. FLOOKUP G source = SOME (base,sz) /\ 0 < sz) /\
+  abi_decode_end_operand G tn (Var source) hi /\ allocas_from lo s /\
+  maxn < dimword (:256) /\
+  p < dimword (:256) /\ B+L < dimword (:256) /\ B+L <= s.vs_alloca_next /\
+  w2n (mload (B+p) s) <= maxn /\ p+32+w2n (mload (B+p) s)*stride <= L /\
+  32 <= cap /\ d+cap < dimword (:256) /\ d+cap <= s.vs_alloca_next /\
+  (B+L <= d \/ d+cap <= B) ==>
+  ?G2 tn2.
+    (!D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
+      (s,G,tn) [] (OK (r2 with vs_inst_idx := LENGTH c2.cs_current_insts),G2,tn2)) /\
+    ~(r2 with vs_inst_idx := LENGTH c2.cs_current_insts).vs_halted /\
+    (r2 with vs_inst_idx := LENGTH c2.cs_current_insts).vs_current_bb = c2.cs_current_bb /\
+    (r2 with vs_inst_idx := LENGTH c2.cs_current_insts).vs_alloca_next = s.vs_alloca_next /\
+    allocas_from lo (r2 with vs_inst_idx := LENGTH c2.cs_current_insts) /\
+    lookup_var output (r2 with vs_inst_idx := LENGTH c2.cs_current_insts) = SOME (n2w d) /\
+    ptr_covers G2 tn2 output (r2 with vs_inst_idx := LENGTH c2.cs_current_insts) cap /\
+    abi_decode_ptr_window G2 tn2 (r2 with vs_inst_idx := LENGTH c2.cs_current_insts) source (n2w (B+p)) (L-p)
+      /\
+    eval_operand cnt (r2 with vs_inst_idx := LENGTH c2.cs_current_insts) = SOME (mload (B+p) s) /\
+    op_prov G2 cnt = NONE /\ op_taint tn2 cnt = {} /\
+    w2n (mload (B+p) s) <= maxn /\ p+32+w2n (mload (B+p) s)*stride <= L /\
+    (!x. not_fresh_at st x ==> FLOOKUP G2 x = FLOOKUP G x /\
+       op_taint tn2 (Var x) = op_taint tn (Var x)) /\
+    tn2.t_mem = tn.t_mem DIFF {x | d <= x /\ x < d+32} /\
+    tn2.t_stor = tn.t_stor /\ tn2.t_trans = tn.t_trans /\ tn2.t_imm = tn.t_imm
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `p+32 <= L` by decide_tac >>
+  mp_tac (Q.INST [`sa` |-> `st`, `sb` |-> `c1`, `u` |-> `r1`,
+    `n` |-> `w2n (mload (B+p) s)`] abi_decode_dynarray_absolute_prefix_success_mode) >>
+  impl_tac >- asm_simp_tac bool_ss [] >>
+  disch_then (qx_choosel_then [`G1`,`tn1`] (map_every assume_tac o CONJUNCTS)) >>
+  qpat_x_assum `addr = Var source` SUBST_ALL_TAC >>
+  `abi_decode_ptr_window G1 tn1 r1 source (n2w (B+p)) 32` by
+    (qpat_assum `abi_decode_ptr_window G1 tn1 r1 source _ _`
+       (mp_tac o REWRITE_RULE [abi_decode_ptr_window_def]) >>
+     simp_tac bool_ss [abi_decode_ptr_window_def] >> strip_tac >>
+     conj_tac >-
+       (irule reasonCopySourcePtrTheory.ptr_covers_mono >> qexists_tac `L-p` >> simp[] >> decide_tac) >>
+     gen_tac >> disch_tac >>
+     qpat_assum `!i. _ /\ _ ==> i NOTIN tn1.t_mem` irule >> decide_tac) >>
+  qabbrev_tac `s1 = r1 with vs_inst_idx := LENGTH c1.cs_current_insts` >>
+  qabbrev_tac `u2 = r2 with vs_inst_idx := LENGTH c1.cs_current_insts` >>
+  `run_inst_seq (emitted_insts c1 c2) s1 = OK u2` by
+    (`EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts c1 c2)` by fs[EVERY_MEM] >>
+     simp[Abbr `s1`, Abbr `u2`, run_inst_seq_inst_idx, exec_result_map_def]) >>
+  `~s1.vs_halted /\ s1.vs_current_bb = c1.cs_current_bb /\
+   s1.vs_inst_idx = LENGTH c1.cs_current_insts /\ s1.vs_alloca_next = s.vs_alloca_next /\
+   s1.vs_labels = s.vs_labels /\ mload (B+p) s1 = mload (B+p) s` by
+    (qpat_assum `r1 = s with vs_vars := _` (fn th => once_rewrite_tac[th]) >>
+     simp[Abbr `s1`, mload_def] >>
+     qpat_assum `r1 = s with vs_vars := _` (fn th => once_rewrite_tac[th]) >> simp[]) >>
+  `abi_decode_ptr_window G1 tn1 s1 source (n2w (B+p)) 32 /\
+   abi_decode_ptr_window G1 tn1 s1 source (n2w (B+p)) (L-p) /\ allocas_from lo s1` by
+    (fs[Abbr `s1`, abi_decode_ptr_window_def, lookup_var_def, allocas_from_def] >> (metis_tac[Abbr `s1`, abi_decode_ptr_window_def, lookup_var_def, allocas_from_def])) >>
+  `lookup_var output s1 = SOME (n2w d) /\ ptr_covers G1 tn1 output s1 cap` by
+    (qpat_assum `!x. not_fresh_at st x ==> _` (qspec_then `output` mp_tac) >>
+     (impl_tac >- simp[]) >>
+     disch_then (map_every assume_tac o CONJUNCTS) >> conj_tac
+     >- (simp[Abbr `s1`, lookup_var_def] >> metis_tac[lookup_var_def]) >>
+     irule ptr_covers_frame >> qexistsl [`G`,`s`,`tn`] >>
+     simp[Abbr `s1`, lookup_var_def] >> metis_tac[lookup_var_def]) >>
+  `not_fresh_at c1 output /\ not_fresh_at c1 source` by
+    metis_tac[not_fresh_at_mono] >>
+  `B+p < dimword (:256) /\ B+p+32 < dimword (:256) /\
+   B+p+32 <= s1.vs_alloca_next` by decide_tac >>
+  `d+cap <= s1.vs_alloca_next` by simp[] >>
+  `ctx_has_dalloca ctx ==> allocas_below_fmp s1` by
+    (`allocas_below_fmp s1 <=> allocas_below_fmp s` by
+       (qunabbrev_tac `s1` >>
+        qpat_assum `r1 = s with vs_vars := _` SUBST1_TAC >>
+        simp[ptrDisciplineTheory.allocas_below_fmp_def]) >>
+     simp[]) >>
+  drule_all abi_decode_array_header_success_joint_mode >>
+  disch_then (qspecl_then [`retaint`, `PG`] (qx_choose_then `G2` (qx_choose_then `tn2`
+    (map_every assume_tac o CONJUNCTS o SRULE [])))) >>
+  `r2.vs_halted = r1.vs_halted /\ r2.vs_current_bb = r1.vs_current_bb` by
+    metis_tac[run_inst_seq_preserves_entry_control] >>
+  `u2.vs_labels = s1.vs_labels` by
+    (drule_all abi_valid_allocated_sequence_static >> simp[Abbr `u2`, Abbr `s1`]) >>
+  `abi_decode_ptr_window G2 tn2 u2 source (n2w (B+p)) (L-p)` by
+    (irule abi_decode_ptr_window_frame >> qexistsl [`G1`,`s1`,`tn1`] >>
+     qpat_assum `!x. not_fresh_at c1 x ==> _` (qspec_then `source` mp_tac) >>
+     simp[w2n_n2w, IN_DIFF] >> decide_tac) >>
+  qexistsl [`G2`,`tn2`] >>
+  `!D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+      (OK (r2 with vs_inst_idx := LENGTH c2.cs_current_insts),G2,tn2)` by
+    (rpt gen_tac >>
+     `gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK s1,G1,tn1)` by
+       simp[Abbr `s1`] >>
+     `gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s1,G1,tn1) []
+        (OK (r2 with vs_inst_idx := LENGTH c2.cs_current_insts),G2,tn2)` by
+       (simp[Abbr `u2`] >> (gvs[])) >>
+     metis_tac[gas_origin_ptr_path_append, APPEND]) >>
+  `lookup_var output u2 = SOME (n2w d)` by
+    (qpat_assum `!x. not_fresh_at c1 x ==> _` (qspec_then `output` mp_tac) >> simp[]) >>
+  `!x. not_fresh_at st x ==> FLOOKUP G2 x = FLOOKUP G x /\
+      op_taint tn2 (Var x) = op_taint tn (Var x)` by
+    (rpt strip_tac >> `not_fresh_at c1 x` by metis_tac[not_fresh_at_mono] >>
+     metis_tac[]) >>
+  gvs[Abbr `u2`, Abbr `s1`, lookup_var_def, eval_op_inst_idx,
+      allocas_from_def, abi_decode_ptr_window_def] >> first_assum ACCEPT_TAC
+QED
+
 Theorem bulk_decode_header_ghosts[local]:
   abi_decode_dynarray_memory_prefix (Var source) (Lit 0w) hi maxn stride st = (addr,c1) /\
   abi_decode_array_header (Var output) addr MLOAD c1 = (cnt,c2) /\
@@ -151,85 +273,10 @@ Theorem bulk_decode_header_ghosts[local]:
     tn2.t_mem = tn.t_mem DIFF {x | d <= x /\ x < d+32} /\
     tn2.t_stor = tn.t_stor /\ tn2.t_trans = tn.t_trans /\ tn2.t_imm = tn.t_imm
 Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `p+32 <= L` by decide_tac >>
-  mp_tac (Q.INST [`sa` |-> `st`, `sb` |-> `c1`, `u` |-> `r1`,
-    `n` |-> `w2n (mload (B+p) s)`] abi_decode_dynarray_absolute_prefix_success) >>
-  impl_tac >- asm_simp_tac bool_ss [] >>
-  disch_then (qx_choosel_then [`G1`,`tn1`] (map_every assume_tac o CONJUNCTS)) >>
-  qpat_x_assum `addr = Var source` SUBST_ALL_TAC >>
-  `abi_decode_ptr_window G1 tn1 r1 source (n2w (B+p)) 32` by
-    (qpat_assum `abi_decode_ptr_window G1 tn1 r1 source _ _`
-       (mp_tac o REWRITE_RULE [abi_decode_ptr_window_def]) >>
-     simp_tac bool_ss [abi_decode_ptr_window_def] >> strip_tac >>
-     conj_tac >-
-       (irule reasonCopySourcePtrTheory.ptr_covers_mono >> qexists_tac `L-p` >> simp[] >> decide_tac) >>
-     gen_tac >> disch_tac >>
-     qpat_assum `!i. _ /\ _ ==> i NOTIN tn1.t_mem` irule >> decide_tac) >>
-  qabbrev_tac `s1 = r1 with vs_inst_idx := LENGTH c1.cs_current_insts` >>
-  qabbrev_tac `u2 = r2 with vs_inst_idx := LENGTH c1.cs_current_insts` >>
-  `run_inst_seq (emitted_insts c1 c2) s1 = OK u2` by
-    (`EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts c1 c2)` by fs[EVERY_MEM] >>
-     simp[Abbr `s1`, Abbr `u2`, run_inst_seq_inst_idx, exec_result_map_def]) >>
-  `~s1.vs_halted /\ s1.vs_current_bb = c1.cs_current_bb /\
-   s1.vs_inst_idx = LENGTH c1.cs_current_insts /\ s1.vs_alloca_next = s.vs_alloca_next /\
-   s1.vs_labels = s.vs_labels /\ mload (B+p) s1 = mload (B+p) s` by
-    (qpat_assum `r1 = s with vs_vars := _` (fn th => once_rewrite_tac[th]) >>
-     simp[Abbr `s1`, mload_def] >>
-     qpat_assum `r1 = s with vs_vars := _` (fn th => once_rewrite_tac[th]) >> simp[]) >>
-  `abi_decode_ptr_window G1 tn1 s1 source (n2w (B+p)) 32 /\
-   abi_decode_ptr_window G1 tn1 s1 source (n2w (B+p)) (L-p) /\ allocas_from lo s1` by
-    (fs[Abbr `s1`, abi_decode_ptr_window_def, lookup_var_def, allocas_from_def] >> (metis_tac[Abbr `s1`, abi_decode_ptr_window_def, lookup_var_def, allocas_from_def])) >>
-  `lookup_var output s1 = SOME (n2w d) /\ ptr_covers G1 tn1 output s1 cap` by
-    (qpat_assum `!x. not_fresh_at st x ==> _` (qspec_then `output` mp_tac) >>
-     (impl_tac >- simp[]) >>
-     disch_then (map_every assume_tac o CONJUNCTS) >> conj_tac
-     >- (simp[Abbr `s1`, lookup_var_def] >> metis_tac[lookup_var_def]) >>
-     irule ptr_covers_frame >> qexistsl [`G`,`s`,`tn`] >>
-     simp[Abbr `s1`, lookup_var_def] >> metis_tac[lookup_var_def]) >>
-  `not_fresh_at c1 output /\ not_fresh_at c1 source` by
-    metis_tac[not_fresh_at_mono] >>
-  `B+p < dimword (:256) /\ B+p+32 < dimword (:256) /\
-   B+p+32 <= s1.vs_alloca_next` by decide_tac >>
-  `d+cap <= s1.vs_alloca_next` by simp[] >>
-  `ctx_has_dalloca ctx ==> allocas_below_fmp s1` by
-    (`allocas_below_fmp s1 <=> allocas_below_fmp s` by
-       (qunabbrev_tac `s1` >>
-        qpat_assum `r1 = s with vs_vars := _` SUBST1_TAC >>
-        simp[ptrDisciplineTheory.allocas_below_fmp_def]) >>
-     simp[]) >>
-  drule_all abi_decode_array_header_success_joint >>
-  disch_then (qspec_then `PG` (qx_choose_then `G2` (qx_choose_then `tn2`
-    (map_every assume_tac o CONJUNCTS o SRULE [])))) >>
-  `r2.vs_halted = r1.vs_halted /\ r2.vs_current_bb = r1.vs_current_bb` by
-    metis_tac[run_inst_seq_preserves_entry_control] >>
-  `u2.vs_labels = s1.vs_labels` by
-    (drule_all abi_valid_allocated_sequence_static >> simp[Abbr `u2`, Abbr `s1`]) >>
-  `abi_decode_ptr_window G2 tn2 u2 source (n2w (B+p)) (L-p)` by
-    (irule abi_decode_ptr_window_frame >> qexistsl [`G1`,`s1`,`tn1`] >>
-     qpat_assum `!x. not_fresh_at c1 x ==> _` (qspec_then `source` mp_tac) >>
-     simp[w2n_n2w, IN_DIFF] >> decide_tac) >>
-  qexistsl [`G2`,`tn2`] >>
-  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
-      (OK (r2 with vs_inst_idx := LENGTH c2.cs_current_insts),G2,tn2)` by
-    (rpt gen_tac >>
-     `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK s1,G1,tn1)` by
-       simp[Abbr `s1`] >>
-     `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s1,G1,tn1) []
-        (OK (r2 with vs_inst_idx := LENGTH c2.cs_current_insts),G2,tn2)` by
-       (simp[Abbr `u2`] >> (gvs[])) >>
-     metis_tac[gas_origin_ptr_path_append, APPEND]) >>
-  `lookup_var output u2 = SOME (n2w d)` by
-    (qpat_assum `!x. not_fresh_at c1 x ==> _` (qspec_then `output` mp_tac) >> simp[]) >>
-  `!x. not_fresh_at st x ==> FLOOKUP G2 x = FLOOKUP G x /\
-      op_taint tn2 (Var x) = op_taint tn (Var x)` by
-    (rpt strip_tac >> `not_fresh_at c1 x` by metis_tac[not_fresh_at_mono] >>
-     metis_tac[]) >>
-  gvs[Abbr `u2`, Abbr `s1`, lookup_var_def, eval_op_inst_idx,
-      allocas_from_def, abi_decode_ptr_window_def] >> first_assum ACCEPT_TAC
+  ACCEPT_TAC (Q.INST [`retaint` |-> `F`] bulk_decode_header_ghosts_mode)
 QED
 
-Theorem abi_valid_allocated_joint_bulk:
+Theorem abi_valid_allocated_joint_bulk_mode:
   type_to_abi_dec_info sf ce (ArrayT ty (Dynamic maxn)) =
     DecDynArray ei abi_sz mem_sz F maxn /\ ~dec_info_needs_clamp ei ==>
   !v ctx func cenv cx es st en source hi output B L xs p d dstid live ceiling s H0.
@@ -247,7 +294,7 @@ Theorem abi_valid_allocated_joint_bulk:
       ceiling dstid d (type_memory_bytes ce (ArrayT ty (Dynamic maxn))) s u /\
     u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
     u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables /\
-    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK u,G',tn')) /\
     ptr_covers G' tn' output u (type_memory_bytes ce (ArrayT ty (Dynamic maxn))) /\
     abi_decode_ptr_window G' tn' u source (n2w (B+p)) (L-p) /\
@@ -304,7 +351,7 @@ Proof
     (qhdtm_assum `stmt_state_rel`
        (ACCEPT_TAC o MATCH_MP (SPEC_ALL bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp))) >>
   `p < dimword (:256)` by decide_tac >>
-  mp_tac (Q.INST [`stride` |-> `type_memory_size tv`, `PG` |-> `PG`] bulk_decode_header_ghosts) >>
+  mp_tac (Q.INST [`stride` |-> `type_memory_size tv`, `PG` |-> `PG`] bulk_decode_header_ghosts_mode) >>
   impl_tac >- gvs[AC ADD_ASSOC ADD_COMM] >>
   disch_then (qx_choosel_then [`G2`,`tn2`]
     (map_every assume_tac o CONJUNCTS o BETA_RULE o PURE_REWRITE_RULE [LET_THM])) >>
@@ -372,15 +419,15 @@ Proof
      irule fragGasSeqPtrContextTheory.run_inst_seq_allocas_below_fmp >>
      qexistsl_tac [`emitted_insts st c1 ++ emitted_insts c1 c2`, `s`] >>
      simp[bop_run_inst_seq_append_ok] >> qexists_tac `r1` >> simp[]) >>
-  drule_all abi_decode_bulk_payload_success_joint >>
-  disch_then (qspec_then `PG` (qx_choose_then `G3` (qx_choose_then `tn3`
+  drule_all abi_decode_bulk_payload_success_joint_mode >>
+  disch_then (qspecl_then [`retaint`,`PG`] (qx_choose_then `G3` (qx_choose_then `tn3`
     (map_every assume_tac o CONJUNCTS)))) >>
   qabbrev_tac `u = actual with vs_inst_idx := LENGTH en.cs_current_insts` >>
-  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+  `!D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
     (s,G,tn) [] (OK u,G3,tn3)` by
     (rpt gen_tac >>
-     `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK s2,G2,tn2)` by simp[] >>
-     `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s2,G2,tn2) [] (OK u,G3,tn3)` by
+     `gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK s2,G2,tn2)` by simp[] >>
+     `gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s2,G2,tn2) [] (OK u,G3,tn3)` by
        gvs[Abbr `t`, Abbr `u`] >>
      metis_tac[gas_origin_ptr_path_append, APPEND]) >>
   `!i. d <= i /\ i < d+32+LENGTH vs*mem_sz ==> i NOTIN tn3.t_mem` by
@@ -446,4 +493,39 @@ Proof
   qexistsl [`u`,`G3`,`tn3`] >>
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
   simp[Abbr `u`]
+QED
+
+Theorem abi_valid_allocated_joint_bulk:
+  type_to_abi_dec_info sf ce (ArrayT ty (Dynamic maxn)) =
+    DecDynArray ei abi_sz mem_sz F maxn /\ ~dec_info_needs_clamp ei ==>
+  !v ctx func cenv cx es st en source hi output B L xs p d dstid live ceiling s H0.
+  abi_valid_allocated_entry H0 ce env sf (ArrayT ty (Dynamic maxn))
+    (ArrayTV tv (Dynamic maxn)) v ctx func cenv cx es st en (Lit 0w) hi
+    (Var source) (Var output) B L xs p d dstid live ceiling s ==>
+  !G tn PG lo.
+  abi_decode_ptr_window G tn s source (n2w (B+p)) (L-p) /\
+  ptr_covers G tn output s (type_memory_bytes ce (ArrayT ty (Dynamic maxn))) /\
+  (?base sz. FLOOKUP G source = SOME (base,sz) /\ 0 < sz) /\
+  abi_decode_end_operand G tn (Var source) hi /\
+  allocas_from lo s /\ lo <= s.vs_alloca_next /\ alloca_history func s ==>
+  ?u G' tn'.
+    abi_valid_allocated_post (ArrayTV tv (Dynamic maxn)) v ctx func cenv cx es st en
+      ceiling dstid d (type_memory_bytes ce (ArrayT ty (Dynamic maxn))) s u /\
+    u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
+    u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables /\
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+      (s,G,tn) [] (OK u,G',tn')) /\
+    ptr_covers G' tn' output u (type_memory_bytes ce (ArrayT ty (Dynamic maxn))) /\
+    abi_decode_ptr_window G' tn' u source (n2w (B+p)) (L-p) /\
+    (!mem. mem_agree_outside tn'.t_mem u.vs_memory mem ==>
+      val_in_memory (ArrayTV tv (Dynamic maxn)) v d mem) /\
+    (!x. abi_decoder_operand_live st.cs_next_var (Var x) ==>
+      FLOOKUP G' x = FLOOKUP G x /\ op_taint tn' (Var x) = op_taint tn (Var x)) /\
+    tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
+    (!a. ~(d <= a /\ a < d+type_memory_bytes ce (ArrayT ty (Dynamic maxn))) /\
+      ~abi_malformed_site_range (abi_malformed_scratch_sites st en func) s u a 1 ==>
+      (a IN tn'.t_mem <=> a IN tn.t_mem)) /\
+    alloca_history func u /\ allocas_from lo u /\ lo <= u.vs_alloca_next
+Proof
+  ACCEPT_TAC (Q.INST [`retaint` |-> `F`] abi_valid_allocated_joint_bulk_mode)
 QED

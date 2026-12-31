@@ -90,14 +90,14 @@ Proof
 QED
 
 (* A jump checked at the reserved bound 0 is a zero-mark joint edge at lo. *)
-Theorem copy_jump_origin_ptr:
+Theorem copy_jump_origin_ptr_mode:
   ~s.vs_halted /\ allocas_from lo s /\
   lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME inst /\
   (inst.inst_opcode = JMP \/ inst.inst_opcode = JNZ) /\
   ptr_inst_ok D 0 0 ctx func G tn inst s /\
   step_inst_base inst s = OK (jump_to lbl s) ==>
-  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (jump_to lbl s),G,tn)
 Proof
   strip_tac >>
@@ -109,15 +109,28 @@ Proof
   `inst_mem_below_frontier inst s /\ inst_dload_in_section inst s` by
     (conj_tac >- (irule below_frontier_no_ranges >> gvs[]) >>
      gvs[inst_dload_in_section_def]) >>
-  `gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `gas_origin_ptr_edge retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (jump_to lbl s),G,tn)` by
     (simp[gas_origin_ptr_edge_def, gas_origin_edge_def, gas_path_ptr_edge_def] >>
      conj_tac >> qexists_tac `0` >>
      simp[step_inst_non_invoke, gas_events_step_def, gas_count_step_def,
-          mem_safe_step_non_invoke, ptr_safe_step_def] >> metis_tac[]) >>
+          mem_safe_step_non_invoke, ptr_safe_step_def, mode_step_taint_non_alloca] >> metis_tac[]) >>
   `~(jump_to lbl s).vs_halted` by simp[jump_to_def] >>
   drule (cj 2 gas_origin_ptr_path_rules) >>
   simp[gas_origin_ptr_path_rules]
+QED
+
+Theorem copy_jump_origin_ptr:
+  ~s.vs_halted /\ allocas_from lo s /\
+  lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
+  get_instruction bb s.vs_inst_idx = SOME inst /\
+  (inst.inst_opcode = JMP \/ inst.inst_opcode = JNZ) /\
+  ptr_inst_ok D 0 0 ctx func G tn inst s /\
+  step_inst_base inst s = OK (jump_to lbl s) ==>
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (OK (jump_to lbl s),G,tn)
+Proof
+  ACCEPT_TAC (REWRITE_RULE [] (Q.INST [`retaint` |-> `F`] copy_jump_origin_ptr_mode))
 QED
 
 Theorem origin_ptr_path_then[local]:

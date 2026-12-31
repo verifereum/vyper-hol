@@ -350,7 +350,7 @@ Proof
 QED
 
 
-Theorem malformed_dynarray_short_head_outcome:
+Theorem malformed_dynarray_short_head_outcome_mode:
   abi_decode_dynarray_memory_prefix (Var src) (Lit 0w) (Var hi)
     max_count stride sa = (addr,sb) /\
   abi_decoder_operand_live sa.cs_next_var (Var src) /\
@@ -372,7 +372,7 @@ Theorem malformed_dynarray_short_head_outcome:
   ?post H z.
     post.vs_accounts = s.vs_accounts /\ post.vs_transient = s.vs_transient /\
     post.vs_call_ctx = s.vs_call_ctx /\ post.vs_immutables = s.vs_immutables /\
-    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (Abort Revert_abort post,H,z))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -409,8 +409,8 @@ Proof
     decode_abort_prefix_block_replay) >> simp[] >>
   disch_then (qx_choose_then `post` strip_assume_tac) >>
   drule_all decode_abort_prefix_gas_path >> strip_tac >>
-  Cases_on `ghost_run F 0 ctx func PG G tn s` >>
-  rename1 `ghost_run F 0 ctx func PG G tn s = (H,z)` >>
+  Cases_on `ghost_run retaint 0 ctx func PG G tn s` >>
+  rename1 `ghost_run retaint 0 ctx func PG G tn s = (H,z)` >>
   `post.vs_accounts = s.vs_accounts /\ post.vs_transient = s.vs_transient /\
    post.vs_call_ctx = s.vs_call_ctx /\ post.vs_immutables = s.vs_immutables` by
     (qpat_assum `post = revert_state _` (once_rewrite_tac o single) >>
@@ -418,6 +418,34 @@ Proof
   qexistsl_tac [`post`,`H`,`z`] >> simp[] >>
   rpt gen_tac >> irule (cj 4 gas_origin_ptr_path_rules) >> simp[run_from_def] >>
   qexists_tac `0` >> simp[]
+QED
+
+Theorem malformed_dynarray_short_head_outcome:
+  abi_decode_dynarray_memory_prefix (Var src) (Lit 0w) (Var hi)
+    max_count stride sa = (addr,sb) /\
+  abi_decoder_operand_live sa.cs_next_var (Var src) /\
+  abi_decoder_operand_live sa.cs_next_var (Var hi) /\ fn_has_code sa sb func /\
+  s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
+  ALL_DISTINCT (fn_labels func) /\ retpc_shape_ok func /\
+  (!bb. lookup_block s.vs_current_bb func.fn_blocks = SOME bb ==>
+    anchored_before bb.bb_instructions s.vs_inst_idx (s.vs_inst_idx+7) hi) /\
+  FLOOKUP G src = SOME (b,cap) /\ FLOOKUP G hi = SOME (b,cap) /\ 0 < cap /\
+  src_off <= cap /\ hi_off <= cap /\ b+cap < 2 ** 254 /\
+  max_count < dimword (:256) /\ max_count*stride < 2 ** 254 /\ hi_off < src_off+32 /\
+  lookup_var src s = SOME (n2w (b+src_off)) /\
+  lookup_var hi s = SOME (n2w (b+hi_off)) /\
+  ~retpc_var func src /\ ~retpc_var func hi /\
+  op_taint tn (Var src) = {} /\ op_taint tn (Var hi) = {} /\
+  ~s.vs_halted /\ allocas_from lo s /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
+  decode_stop G tn func s /\
+  ?post H z.
+    post.vs_accounts = s.vs_accounts /\ post.vs_transient = s.vs_transient /\
+    post.vs_call_ctx = s.vs_call_ctx /\ post.vs_immutables = s.vs_immutables /\
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+       (s,G,tn) [] (Abort Revert_abort post,H,z))
+Proof
+  ACCEPT_TAC (REWRITE_RULE [] (Q.INST [`retaint` |-> `F`] malformed_dynarray_short_head_outcome_mode))
 QED
 
 Theorem abi_decode_dynarray_stop_after_count:
@@ -502,7 +530,7 @@ Proof
     qpat_assum `pure_decode_run (code ++ rest) t` (ACCEPT_TAC o SRULE [eq]))
 QED
 
-Theorem malformed_dynarray_readable_head_revert:
+Theorem malformed_dynarray_readable_head_revert_mode:
   abi_decode_dynarray_memory_prefix (Var src) (Lit 0w) (Var hi)
     max_count stride sa = (addr,sb) /\
   abi_decoder_operand_live sa.cs_next_var (Var src) /\
@@ -522,7 +550,7 @@ Theorem malformed_dynarray_readable_head_revert:
   ?post H z.
     post.vs_accounts = s.vs_accounts /\ post.vs_transient = s.vs_transient /\
     post.vs_call_ctx = s.vs_call_ctx /\ post.vs_immutables = s.vs_immutables /\
-    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (Abort Revert_abort post,H,z))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -564,20 +592,20 @@ Proof
   `run_inst_seq (emitted_insts sa sl) s = OK u` by
     simp[Abbr `u`, run_inst_seq_def, step_inst_base_opcode_eqs, mk_inst_def,
       exec_read1_def, eval_operand_def, w2n_n2w, LESS_MOD] >>
-  drule_all emit_mload_clean_endpoint_ptr_origin_core_exact_frame >>
-  disch_then (qspecl_then [`ARB`, `cx`, `ctx`, `PG`, `ARB`]
+  drule_all emit_mload_clean_endpoint_ptr_origin_core_exact_frame_mode >>
+  disch_then (qspecl_then [`retaint`, `ARB`, `cx`, `ctx`, `PG`, `ARB`]
     (qx_choosel_then [`H0`, `tn0`] (map_every assume_tac o CONJUNCTS))) >>
   qabbrev_tac `t = u with vs_inst_idx := LENGTH sl.cs_current_insts` >>
-  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+  `!D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,H0,tn0)` by
     (rpt gen_tac >> simp[Abbr `t`, NoAsms] >>
-     qpat_assum `!D lower explicit ctx' func. _ ==> gas_origin_ptr_path F _ _ _ _`
+     qpat_assum `!D lower explicit ctx' func. _ ==> gas_origin_ptr_path retaint _ _ _ _`
        (qspecl_then [`D`, `lo`, `explicit`, `ctx`, `func`] mp_tac) >>
      simp[w2n_n2w, LESS_MOD]) >>
   suspend "after_load"
 QED
 
-Resume malformed_dynarray_readable_head_revert[after_load]:
+Resume malformed_dynarray_readable_head_revert_mode[after_load]:
   `lookup_block t.vs_current_bb func.fn_blocks = SOME bb` by
     (simp_tac (srw_ss()) [Abbr `t`, Abbr `u`, update_var_def] >>
      qpat_assum `lookup_block s.vs_current_bb func.fn_blocks = SOME bb` ACCEPT_TAC) >>
@@ -631,20 +659,93 @@ Resume malformed_dynarray_readable_head_revert[after_load]:
     decode_abort_prefix_block_replay) >> simp[] >>
   disch_then (qx_choose_then `post` strip_assume_tac) >>
   drule_all decode_abort_prefix_gas_path >> strip_tac >>
-  Cases_on `ghost_run F 0 ctx func PG H0 tn0 t` >>
-  rename1 `ghost_run F 0 ctx func PG H0 tn0 t = (H,z)` >>
+  Cases_on `ghost_run retaint 0 ctx func PG H0 tn0 t` >>
+  rename1 `ghost_run retaint 0 ctx func PG H0 tn0 t = (H,z)` >>
   `post.vs_accounts = t.vs_accounts /\ post.vs_transient = t.vs_transient /\
    post.vs_call_ctx = t.vs_call_ctx /\ post.vs_immutables = t.vs_immutables` by
     (qpat_assum `post = revert_state _` (once_rewrite_tac o single) >>
      simp[revert_state_def, set_returndata_def]) >>
-  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+  `!D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
      (t,H0,tn0) [] (Abort Revert_abort post,H,z)` by
     (rpt gen_tac >> irule (cj 4 gas_origin_ptr_path_rules) >> simp[run_from_def] >>
      qexists_tac `0` >> simp[]) >>
   qexistsl_tac [`post`,`H`,`z`] >> simp[] >>
   rpt gen_tac >> metis_tac[gas_origin_ptr_path_append, APPEND_NIL]
 QED
-Finalise malformed_dynarray_readable_head_revert
+Finalise malformed_dynarray_readable_head_revert_mode
+
+Theorem malformed_dynarray_readable_head_revert:
+  abi_decode_dynarray_memory_prefix (Var src) (Lit 0w) (Var hi)
+    max_count stride sa = (addr,sb) /\
+  abi_decoder_operand_live sa.cs_next_var (Var src) /\
+  abi_decoder_operand_live sa.cs_next_var (Var hi) /\ fn_has_code sa sb func /\
+  s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
+  ALL_DISTINCT (fn_labels func) /\ retpc_shape_ok func /\
+  FLOOKUP G src = SOME (b,cap) /\ FLOOKUP G hi = SOME (b,cap) /\ 0 < cap /\
+  src_off+32 <= hi_off /\ hi_off <= cap /\ b+cap < 2 ** 254 /\
+  max_count < dimword (:256) /\ max_count*stride < 2 ** 254 /\
+  abi_decode_ptr_window G tn s src (n2w (b+src_off)) (hi_off-src_off) /\
+  lookup_var hi s = SOME (n2w (b+hi_off)) /\ b+src_off+32 <= s.vs_alloca_next /\
+  ~retpc_var func src /\ ~retpc_var func hi /\
+  op_taint tn (Var hi) = {} /\ ~s.vs_halted /\ allocas_from lo s /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  n = w2n (mload (b+src_off) s) /\
+  (max_count < n \/ hi_off < src_off+32+n*stride) ==>
+  ?post H z.
+    post.vs_accounts = s.vs_accounts /\ post.vs_transient = s.vs_transient /\
+    post.vs_call_ctx = s.vs_call_ctx /\ post.vs_immutables = s.vs_immutables /\
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+       (s,G,tn) [] (Abort Revert_abort post,H,z))
+Proof
+  ACCEPT_TAC (Q.INST [`retaint` |-> `F`] malformed_dynarray_readable_head_revert_mode)
+QED
+
+Theorem malformed_dynarray_head_load_outcome_mode:
+  abi_decode_dynarray_memory_prefix (Var src) (Lit 0w) (Var hi)
+    max_count stride sa = (addr,sb) /\
+  abi_decoder_operand_live sa.cs_next_var (Var src) /\
+  abi_decoder_operand_live sa.cs_next_var (Var hi) /\ fn_has_code sa sb func /\
+  s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
+  ALL_DISTINCT (fn_labels func) /\ retpc_shape_ok func /\
+  (!bb. lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\ hi_off < src_off+32 ==>
+    anchored_before bb.bb_instructions s.vs_inst_idx (s.vs_inst_idx+7) hi) /\
+  FLOOKUP G src = SOME (b,cap) /\ FLOOKUP G hi = SOME (b,cap) /\ 0 < cap /\
+  src_off <= hi_off /\ hi_off <= cap /\ b+cap < 2 ** 254 /\
+  max_count < dimword (:256) /\ max_count*stride < 2 ** 254 /\
+  abi_decode_ptr_window G tn s src (n2w (b+src_off)) (hi_off-src_off) /\
+  lookup_var hi s = SOME (n2w (b+hi_off)) /\ b+hi_off <= s.vs_alloca_next /\
+  ~retpc_var func src /\ ~retpc_var func hi /\
+  op_taint tn (Var hi) = {} /\ ~s.vs_halted /\ allocas_from lo s /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  n = w2n (mload (b+src_off) s) ==>
+  (?post H z.
+    post.vs_accounts = s.vs_accounts /\ post.vs_transient = s.vs_transient /\
+    post.vs_call_ctx = s.vs_call_ctx /\ post.vs_immutables = s.vs_immutables /\
+    (!D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
+       (s,G,tn) [] (Abort Revert_abort post,H,z))) \/
+  (src_off+32 <= hi_off /\ n <= max_count /\ src_off+32+n*stride <= hi_off)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `src_off <= cap` by decide_tac >>
+  Cases_on `src_off+32 <= hi_off` >| [all_tac,
+    (disj1_tac >>
+     `op_taint tn (Var src) = {} /\ lookup_var src s = SOME (n2w (b+src_off))` by
+       (fs[abi_decode_ptr_window_def, ptr_covers_def] >> metis_tac[optionTheory.SOME_11]) >>
+     `hi_off < src_off+32` by decide_tac >>
+     `!bb. lookup_block s.vs_current_bb func.fn_blocks = SOME bb ==>
+       anchored_before bb.bb_instructions s.vs_inst_idx (s.vs_inst_idx+7) hi` by
+       metis_tac[] >>
+     drule_all malformed_dynarray_short_head_outcome_mode >> strip_tac >> metis_tac[])] >>
+  Cases_on `n <= max_count /\ src_off+32+n*stride <= hi_off` >- simp[] >>
+  disj1_tac >>
+  `b+src_off+32 <= s.vs_alloca_next` by decide_tac >>
+  mp_tac (SPEC_ALL malformed_dynarray_readable_head_revert_mode) >>
+  impl_tac >-
+    (asm_simp_tac bool_ss [] >>
+     qpat_assum `n = w2n (mload (b+src_off) s)` (PURE_ONCE_REWRITE_TAC o single o SYM) >>
+     decide_tac) >>
+  simp_tac bool_ss []
+QED
 
 Theorem malformed_dynarray_head_load_outcome:
   abi_decode_dynarray_memory_prefix (Var src) (Lit 0w) (Var hi)
@@ -671,24 +772,5 @@ Theorem malformed_dynarray_head_load_outcome:
        (s,G,tn) [] (Abort Revert_abort post,H,z))) \/
   (src_off+32 <= hi_off /\ n <= max_count /\ src_off+32+n*stride <= hi_off)
 Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `src_off <= cap` by decide_tac >>
-  Cases_on `src_off+32 <= hi_off` >| [all_tac,
-    (disj1_tac >>
-     `op_taint tn (Var src) = {} /\ lookup_var src s = SOME (n2w (b+src_off))` by
-       (fs[abi_decode_ptr_window_def, ptr_covers_def] >> metis_tac[optionTheory.SOME_11]) >>
-     `hi_off < src_off+32` by decide_tac >>
-     `!bb. lookup_block s.vs_current_bb func.fn_blocks = SOME bb ==>
-       anchored_before bb.bb_instructions s.vs_inst_idx (s.vs_inst_idx+7) hi` by
-       metis_tac[] >>
-     drule_all malformed_dynarray_short_head_outcome >> strip_tac >> metis_tac[])] >>
-  Cases_on `n <= max_count /\ src_off+32+n*stride <= hi_off` >- simp[] >>
-  disj1_tac >>
-  `b+src_off+32 <= s.vs_alloca_next` by decide_tac >>
-  mp_tac (SPEC_ALL malformed_dynarray_readable_head_revert) >>
-  impl_tac >-
-    (asm_simp_tac bool_ss [] >>
-     qpat_assum `n = w2n (mload (b+src_off) s)` (PURE_ONCE_REWRITE_TAC o single o SYM) >>
-     decide_tac) >>
-  simp_tac bool_ss []
+  ACCEPT_TAC (Q.INST [`retaint` |-> `F`] malformed_dynarray_head_load_outcome_mode)
 QED

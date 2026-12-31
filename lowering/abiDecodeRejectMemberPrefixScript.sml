@@ -83,8 +83,8 @@ val good_view = ``\ty ao.
   (?v. abi_to_vyper env ty
          (dec (vyper_to_abi_type env ty) (DROP ((^source_pos) ty ao) xs)) = SOME v)``;
 
-Theorem malformed_table_prefix_reject_joint:
-  fn_inst_ids_distinct func /\ (^valid_child) ==>
+Theorem malformed_table_prefix_reject_joint_mode:
+  fn_inst_ids_distinct func /\ (^(Term.subst [``gas_origin_ptr_path F`` |-> ``gas_origin_ptr_path (retaint:bool)``] valid_child)) ==>
   !i ts ao vo st en s G tn.
     i < LENGTH ts /\ b + ao + (^head_sum) ts <= L /\
     (!j. j <= i ==>
@@ -92,7 +92,7 @@ Theorem malformed_table_prefix_reject_joint:
         (?av. has_type (vyper_to_abi_type env (EL j ts)) av) /\
         abi_decode_bytes_widths env (EL j ts) /\
         type_memory_size tv < dimword (:256) /\ abi_size_bound sf (EL j ts) < dimword (:256) /\
-        (^child_contract) (EL j ts)) /\
+        (^(Term.subst [``gas_origin_ptr_path F`` |-> ``gas_origin_ptr_path (retaint:bool)``] child_contract)) (EL j ts)) /\
       vo + (^dest_sum) (TAKE j ts) + type_memory_bytes ce (EL j ts) <= outsz /\
       (if j = i then (^malformed_view) (EL j ts) ((^source_view) (EL j ts) ((^source_pos) (EL j ts)
         (ao + (^head_sum) (TAKE j ts))))
@@ -101,7 +101,7 @@ Theorem malformed_table_prefix_reject_joint:
       (abi_decoder_member_infos sf ce ts) ao vo st = ((),en) /\ fn_has_code st en func /\
     en.cs_next_var <= ceiling.cs_next_var /\ (^entry) st en pos output b d outsz s /\
     (^pc) st s /\ (^ghosts) pos b output outsz s G tn ==>
-    (^abort) s G tn
+    (^(Term.subst [``gas_origin_ptr_path F`` |-> ``gas_origin_ptr_path (retaint:bool)``] abort)) s G tn
 Proof
   simp_tac bool_ss [LET_THM] >>
   disch_then (CONJUNCTS_THEN2 assume_tac (mk_asm "valid")) >>
@@ -144,7 +144,7 @@ Proof
     `sites` |-> `abi_malformed_scratch_sites st en func`,
     `dyn` |-> `dec_info_needs_offset
        (type_to_abi_dec_info (sf : string |-> (string # type # num) list) ce ty)`]
-    (SPEC_ALL malformed_table_member_setup)) >>
+    (SPEC_ALL malformed_table_member_setup_mode)) >>
   impl_tac >- (rpt conj_tac >> rpt (first_assum ACCEPT_TAC) >> qexists_tac `ep` >> simp[]) >>
   disch_then (DISJ_CASES_THEN2 (fn th => POP_ASSUM_LIST (K all_tac) >> mp_tac th >> metis_tac[])
     (qx_choosel_then [`r`,`G1`,`tn1`,`x`,`y`] strip_assume_tac)) >>
@@ -239,9 +239,9 @@ Proof
        POP_ASSUM_LIST (K all_tac) >> metis_tac[])) >>
     disch_then (qx_choose_then `u` (qx_choose_then `H` (qx_choose_then `z` strip_assume_tac))) >>
     qexistsl_tac [`u`, `H`, `z`] >> simp[] >> rpt gen_tac >>
-    qpat_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) [] _`
+    qpat_assum `!D explicit. gas_origin_ptr_path retaint _ (s,G,tn) [] _`
       (qspecl_then [`D`, `explicit`] mp_tac) >>
-    qpat_assum `!D explicit. gas_origin_ptr_path F _ (r,G1,tn1) [] _`
+    qpat_assum `!D explicit. gas_origin_ptr_path retaint _ (r,G1,tn1) [] _`
       (qspecl_then [`D`, `explicit`] mp_tac) >>
     POP_ASSUM_LIST (K all_tac) >> metis_tac[gas_origin_ptr_path_append, APPEND_NIL]) >>
   asm_x "view" mp_tac >> simp_tac bool_ss [EQ_SYM_EQ, numTheory.NOT_SUC, LET_THM] >>
@@ -384,11 +384,34 @@ Proof
         qpat_assum `t.vs_immutables = r.vs_immutables` SUBST1_TAC >>
         qpat_assum `r.vs_immutables = s.vs_immutables` (fn th => simp_tac bool_ss [th]))) >>
   rpt gen_tac >>
-  qpat_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) [] _`
+  qpat_assum `!D explicit. gas_origin_ptr_path retaint _ (s,G,tn) [] _`
     (qspecl_then [`D`, `explicit`] mp_tac) >>
-  qpat_assum `!D explicit. gas_origin_ptr_path F _ (r,G1,tn1) [] _`
+  qpat_assum `!D explicit. gas_origin_ptr_path retaint _ (r,G1,tn1) [] _`
     (qspecl_then [`D`, `explicit`] mp_tac) >>
-  qpat_assum `!D explicit. gas_origin_ptr_path F _ (t,G2,tn2) [] _`
+  qpat_assum `!D explicit. gas_origin_ptr_path retaint _ (t,G2,tn2) [] _`
     (qspecl_then [`D`, `explicit`] mp_tac) >>
   POP_ASSUM_LIST (K all_tac) >> metis_tac[gas_origin_ptr_path_append, APPEND_NIL]
+QED
+
+Theorem malformed_table_prefix_reject_joint:
+  fn_inst_ids_distinct func /\ (^valid_child) ==>
+  !i ts ao vo st en s G tn.
+    i < LENGTH ts /\ b + ao + (^head_sum) ts <= L /\
+    (!j. j <= i ==>
+      (?tv. abi_decoder_coherent ce env sf (EL j ts) tv /\ assignable_type env (EL j ts) /\
+        (?av. has_type (vyper_to_abi_type env (EL j ts)) av) /\
+        abi_decode_bytes_widths env (EL j ts) /\
+        type_memory_size tv < dimword (:256) /\ abi_size_bound sf (EL j ts) < dimword (:256) /\
+        (^child_contract) (EL j ts)) /\
+      vo + (^dest_sum) (TAKE j ts) + type_memory_bytes ce (EL j ts) <= outsz /\
+      (if j = i then (^malformed_view) (EL j ts) ((^source_view) (EL j ts) ((^source_pos) (EL j ts)
+        (ao + (^head_sum) (TAKE j ts))))
+       else (^good_view) (EL j ts) (ao + (^head_sum) (TAKE j ts)))) /\
+    compile_abi_decode_complex_elems (Var output) pos MLOAD (Lit 0w) hi
+      (abi_decoder_member_infos sf ce ts) ao vo st = ((),en) /\ fn_has_code st en func /\
+    en.cs_next_var <= ceiling.cs_next_var /\ (^entry) st en pos output b d outsz s /\
+    (^pc) st s /\ (^ghosts) pos b output outsz s G tn ==>
+    (^abort) s G tn
+Proof
+  ACCEPT_TAC (Q.INST [`retaint` |-> `F`] malformed_table_prefix_reject_joint_mode)
 QED

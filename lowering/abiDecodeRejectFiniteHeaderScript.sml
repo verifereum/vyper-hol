@@ -59,6 +59,36 @@ Proof
       fresh_id_def, emit_def]
 QED
 
+Theorem finite_header_load_mode[local]:
+  emit_op MLOAD [Var q] a = (out,b) /\ fn_has_code a b func /\
+  ~s.vs_halted /\ s.vs_current_bb = a.cs_current_bb /\
+  s.vs_inst_idx = LENGTH a.cs_current_insts /\ allocas_from lo s /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ lookup_var q s = SOME w /\
+  ptr_covers G tn q s 32 /\ w2n w + 32 <= s.vs_alloca_next /\
+  (!i. w2n w <= i /\ i < w2n w + 32 ==> i NOTIN tn.t_mem) ==>
+  ?G' tn'.
+    out = Var (STRING #"%" (toString a.cs_next_var)) /\
+    op_taint tn' out = {} /\ op_prov G' out = NONE /\
+    tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
+    tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
+    b.cs_current_bb = a.cs_current_bb /\
+    LENGTH b.cs_current_insts = SUC s.vs_inst_idx /\
+    (!x. not_fresh_at a x ==> FLOOKUP G' x = FLOOKUP G x /\
+      op_taint tn' (Var x) = op_taint tn (Var x)) /\
+    !D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+      (OK (update_var (STRING #"%" (toString a.cs_next_var)) (mload (w2n w) s) s
+             with vs_inst_idx := LENGTH b.cs_current_insts),G',tn')
+Proof
+  strip_tac >>
+  `eval_operand (Var q) s = SOME (n2w (w2n w))` by simp[eval_operand_def] >>
+  `w2n w < dimword(:256)` by simp[w2n_lt] >>
+  drule_all abiEncoderWindowLeavesTheory.window_emit_load_run >> strip_tac >>
+  drule_all emit_mload_clean_endpoint_ptr_origin_core_exact_frame_mode >>
+  disch_then (qspecl_then [`retaint`,`ARB`,`ARB`,`ARB`,`PG`,`ARB`] strip_assume_tac) >>
+  drule emitted_insts_emit_op >> strip_tac >>
+  qexistsl_tac [`HG`,`u`] >> gvs[] >> metis_tac[]
+QED
+
 Theorem finite_header_load[local]:
   emit_op MLOAD [Var q] a = (out,b) /\ fn_has_code a b func /\
   ~s.vs_halted /\ s.vs_current_bb = a.cs_current_bb /\
@@ -79,14 +109,45 @@ Theorem finite_header_load[local]:
       (OK (update_var (STRING #"%" (toString a.cs_next_var)) (mload (w2n w) s) s
              with vs_inst_idx := LENGTH b.cs_current_insts),G',tn')
 Proof
+  ACCEPT_TAC (Q.INST [`retaint` |-> `F`] finite_header_load_mode)
+QED
+
+Theorem finite_header_branch_mode[local]:
+  emit_op LT [Var ix;cnt] a = (lt,b) /\ emit_op ISZERO [lt] b = (done,c) /\
+  emit_inst JNZ [done;Label exit_lbl;Label body_lbl] [] c = ((),d) /\ fn_has_code a d func /\
+  ~s.vs_halted /\ s.vs_current_bb = a.cs_current_bb /\
+  s.vs_inst_idx = LENGTH a.cs_current_insts /\ allocas_from lo s /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ lookup_var ix s = SOME (n2w j) /\
+  eval_operand cnt s = SOME (n2w n) /\ j < n /\ n < dimword(:256) /\
+  op_taint tn (Var ix) = {} /\ op_prov G (Var ix) = NONE /\
+  op_taint tn cnt = {} /\ op_prov G cnt = NONE ==>
+  ?G' tn'.
+    tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
+    tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
+    (!x. not_fresh_at a x ==> FLOOKUP G' x = FLOOKUP G x /\
+      op_taint tn' (Var x) = op_taint tn (Var x)) /\
+    !D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+      (OK (jump_to body_lbl
+        (update_var (STRING #"%" (toString (a.cs_next_var + 1))) 0w
+          (update_var (STRING #"%" (toString a.cs_next_var)) 1w s))),G',tn')
+Proof
   strip_tac >>
-  `eval_operand (Var q) s = SOME (n2w (w2n w))` by simp[eval_operand_def] >>
-  `w2n w < dimword(:256)` by simp[w2n_lt] >>
-  drule_all abiEncoderWindowLeavesTheory.window_emit_load_run >> strip_tac >>
-  drule_all emit_mload_clean_endpoint_ptr_origin_core_exact_frame >>
-  disch_then (qspecl_then [`ARB`,`ARB`,`ARB`,`PG`,`ARB`] strip_assume_tac) >>
-  drule emitted_insts_emit_op >> strip_tac >>
-  qexistsl_tac [`HG`,`u`] >> gvs[] >> metis_tac[]
+  `j <= n /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s)` by simp[] >>
+  `FLOOKUP G ix = NONE` by fs[op_prov_def] >>
+  `lt = Var (STRING #"%" (toString a.cs_next_var))` by
+    metis_tac[emitted_insts_emit_op] >>
+  `done = Var (STRING #"%" (toString (a.cs_next_var + 1)))` by
+    metis_tac[emitted_insts_emit_op] >>
+  qabbrev_tac `x = STRING #"%" (toString a.cs_next_var)` >>
+  qabbrev_tac `y = STRING #"%" (toString (a.cs_next_var + 1))` >>
+  qexistsl_tac [`DRESTRICT (DRESTRICT G (COMPL {x})) (COMPL {y})`,
+    `tn with t_var := (tn.t_var |+ (x,{})) |+ (y,{})`] >>
+  rpt conj_tac >- simp[] >- simp[] >- simp[] >- simp[]
+  >- (simp[not_fresh_at_def, FLOOKUP_DRESTRICT, op_taint_def, FLOOKUP_UPDATE] >>
+      metis_tac[LESS_EQ_REFL, LESS_EQ_ADD]) >>
+  rpt gen_tac >> drule_all typed_copy_origin_ptr_header_branch_path >>
+  disch_then (qspecl_then [`retaint`,`explicit`,`PG`,`D`] strip_assume_tac) >>
+  `j <> n` by decide_tac >> gvs[]
 QED
 
 Theorem finite_header_branch[local]:
@@ -108,26 +169,10 @@ Theorem finite_header_branch[local]:
         (update_var (STRING #"%" (toString (a.cs_next_var + 1))) 0w
           (update_var (STRING #"%" (toString a.cs_next_var)) 1w s))),G',tn')
 Proof
-  strip_tac >>
-  `j <= n /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s)` by simp[] >>
-  `FLOOKUP G ix = NONE` by fs[op_prov_def] >>
-  `lt = Var (STRING #"%" (toString a.cs_next_var))` by
-    metis_tac[emitted_insts_emit_op] >>
-  `done = Var (STRING #"%" (toString (a.cs_next_var + 1)))` by
-    metis_tac[emitted_insts_emit_op] >>
-  qabbrev_tac `x = STRING #"%" (toString a.cs_next_var)` >>
-  qabbrev_tac `y = STRING #"%" (toString (a.cs_next_var + 1))` >>
-  qexistsl_tac [`DRESTRICT (DRESTRICT G (COMPL {x})) (COMPL {y})`,
-    `tn with t_var := (tn.t_var |+ (x,{})) |+ (y,{})`] >>
-  rpt conj_tac >- simp[] >- simp[] >- simp[] >- simp[]
-  >- (simp[not_fresh_at_def, FLOOKUP_DRESTRICT, op_taint_def, FLOOKUP_UPDATE] >>
-      metis_tac[LESS_EQ_REFL, LESS_EQ_ADD]) >>
-  rpt gen_tac >> drule_all (Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_header_branch_path) >>
-  disch_then (qspecl_then [`explicit`,`PG`,`D`] strip_assume_tac) >>
-  `j <> n` by decide_tac >> gvs[]
+  ACCEPT_TAC (Q.INST [`retaint` |-> `F`] finite_header_branch_mode)
 QED
 
-Theorem malformed_finite_header_body_joint:
+Theorem malformed_finite_header_body_joint_mode:
   compile_abi_decode_dyn_loop (Var dst) (Var source) MLOAD (Lit 0w) hi di asz msz
     (Var slotvar) initial_count ls = ((),en) /\ fn_has_code ls en func /\
   ~s.vs_halted /\ s.vs_current_bb = fresh_label_output "dec_dyn_hdr" ls.cs_next_label /\
@@ -159,7 +204,7 @@ Theorem malformed_finite_header_body_joint:
     lookup_var slotvar b = SOME slot /\ mload (w2n slot) b = n2w j /\
     ptr_covers Gb tb slotvar b 32 /\ abi_decode_ptr_window Gb tb b source (n2w (B+p)) (L-p) /\
     ptr_covers Gb tb dst b cap /\
-    !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK b,Gb,tb)
+    !D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK b,Gb,tb)
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   drule abi_decode_dyn_loop_trace >> strip_tac >>
@@ -197,9 +242,9 @@ Proof
   suspend "loads"
 QED
 
-Resume malformed_finite_header_body_joint[loads]:
-  drule_all finite_header_load >>
-  disch_then (qspec_then `PG` strip_assume_tac) >>
+Resume malformed_finite_header_body_joint_mode[loads]:
+  drule_all finite_header_load_mode >>
+  disch_then (qspecl_then [`retaint`, `PG`] strip_assume_tac) >>
   rename1 `op_prov G1 idx = NONE` >> rename1 `op_taint tn1 idx = {}` >>
   qabbrev_tac `ix = STRING #"%" (toString a.cs_next_var)` >>
   qabbrev_tac `s1 = update_var ix (mload (w2n slot) s) s with vs_inst_idx := LENGTH a1.cs_current_insts` >>
@@ -238,7 +283,7 @@ Resume malformed_finite_header_body_joint[loads]:
        (qspec_then `i` mp_tac) >> (impl_tac >- decide_tac) >> simp[]) >>
   `a1.cs_next_var = a.cs_next_var + 1 /\ a3.cs_next_var = a1.cs_next_var + 1` by metis_tac[emitted_insts_emit_op] >>
   qpat_x_assum `emit_op MLOAD [Var slotvar] a = _` kall_tac >>
-  drule_all finite_header_load >> disch_then (qspec_then `PG` strip_assume_tac) >>
+  drule_all finite_header_load_mode >> disch_then (qspecl_then [`retaint`, `PG`] strip_assume_tac) >>
   rename1 `op_prov G3 cnt = NONE` >> rename1 `op_taint tn3 cnt = {}` >>
   qabbrev_tac `cv = STRING #"%" (toString a1.cs_next_var)` >>
   qabbrev_tac `s3 = update_var cv (mload (w2n (n2w (B+p):bytes32)) s1) s1
@@ -267,14 +312,14 @@ Resume malformed_finite_header_body_joint[loads]:
        (drule_then assume_tac) >>
      simp[Abbr `s3`,allocas_below_fmp_def,update_var_def] >>
      fs[allocas_below_fmp_def]) >>
-  drule_all finite_header_branch >> disch_then (qspec_then `PG` strip_assume_tac) >>
+  drule_all finite_header_branch_mode >> disch_then (qspecl_then [`retaint`, `PG`] strip_assume_tac) >>
   rename1 `tn4.t_mem = tn3.t_mem` >>
-  rename1 `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+  rename1 `!D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
     (s3,G3,tn3) [] (OK (jump_to _ _),G4,tn4)` >>
   qabbrev_tac `b = jump_to (FST (SND labels))
     (update_var (STRING #"%" (toString (a3.cs_next_var + 1))) 0w
        (update_var (STRING #"%" (toString a3.cs_next_var)) 1w s3))` >>
-  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+  `!D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK b,G4,tn4)` by
     (rpt gen_tac >>
      metis_tac[SIMP_RULE (srw_ss()) []
@@ -321,4 +366,41 @@ Resume malformed_finite_header_body_joint[loads]:
        jump_to_def, update_var_def]
 QED
 
-Finalise malformed_finite_header_body_joint
+Finalise malformed_finite_header_body_joint_mode
+
+Theorem malformed_finite_header_body_joint:
+  compile_abi_decode_dyn_loop (Var dst) (Var source) MLOAD (Lit 0w) hi di asz msz
+    (Var slotvar) initial_count ls = ((),en) /\ fn_has_code ls en func /\
+  ~s.vs_halted /\ s.vs_current_bb = fresh_label_output "dec_dyn_hdr" ls.cs_next_label /\
+  s.vs_inst_idx = 0 /\ allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  abi_decode_ptr_window G tn s source (n2w (B+p)) (L-p) /\
+  mem_bytes_at B L s.vs_memory = xs /\ p + 32 <= L /\
+  B + L < dimword(:256) /\ B + L <= s.vs_alloca_next /\
+  n = abi_head_word (DROP p xs) /\ j < n /\
+  lookup_var slotvar s = SOME slot /\ ptr_covers G tn slotvar s 32 /\
+  w2n slot + 32 <= s.vs_alloca_next /\ mload (w2n slot) s = n2w j /\
+  (!i. w2n slot <= i /\ i < w2n slot + 32 ==> i NOTIN tn.t_mem) /\
+  ptr_covers G tn dst s cap /\
+  not_fresh_at ls slotvar /\ not_fresh_at ls source /\ not_fresh_at ls dst /\
+  (!x. hi = Var x ==> not_fresh_at ls x) /\
+  ls.cs_next_var + 4 <= ceiling.cs_next_var /\ fresh_vars_wrt ceiling s ==>
+  ?b Gb tb.
+    b = jump_to (fresh_label_output "dec_dyn_body" (ls.cs_next_label + 1))
+      (abi_decode_position_header_state (Lit 0w) ls.cs_next_var B p j n s) /\
+    ~b.vs_halted /\ b.vs_current_bb = fresh_label_output "dec_dyn_body" (ls.cs_next_label + 1) /\
+    b.vs_inst_idx = 0 /\ b.vs_memory = s.vs_memory /\ b.vs_allocas = s.vs_allocas /\
+    b.vs_alloca_next = s.vs_alloca_next /\ b.vs_fmp = s.vs_fmp /\ allocas_from lo b /\
+    b.vs_accounts = s.vs_accounts /\ b.vs_transient = s.vs_transient /\
+    b.vs_call_ctx = s.vs_call_ctx /\ b.vs_immutables = s.vs_immutables /\
+    b.vs_labels = s.vs_labels /\ fresh_vars_wrt ceiling b /\
+    tb.t_mem = tn.t_mem /\ tb.t_stor = tn.t_stor /\
+    tb.t_trans = tn.t_trans /\ tb.t_imm = tn.t_imm /\
+    (!x. not_fresh_at ls x ==> lookup_var x b = lookup_var x s /\
+      FLOOKUP Gb x = FLOOKUP G x /\ op_taint tb (Var x) = op_taint tn (Var x)) /\
+    lookup_var slotvar b = SOME slot /\ mload (w2n slot) b = n2w j /\
+    ptr_covers Gb tb slotvar b 32 /\ abi_decode_ptr_window Gb tb b source (n2w (B+p)) (L-p) /\
+    ptr_covers Gb tb dst b cap /\
+    !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK b,Gb,tb)
+Proof
+  ACCEPT_TAC (Q.INST [`retaint` |-> `F`] malformed_finite_header_body_joint_mode)
+QED

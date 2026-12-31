@@ -43,13 +43,13 @@ Proof
   simp[access_ok_def, mk_inst_def, FLOOKUP_DEF] >> metis_tac[]
 QED
 
-Theorem clamp_scalar_step_safe:
+Theorem clamp_scalar_step_safe_mode:
   MEM opc [SIGNEXTEND; SHR; SHL; EQ; ISZERO; ASSERT] /\
   EVERY (\op. op_taint tn op = {} /\ op_prov G op = NONE) ops /\
   step_inst fuel ctx (mk_inst id opc ops outs) s = OK t /\
   t.vs_requests = s.vs_requests /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  ptr_safe_step F D lo fuel ctx fn PG G tn (mk_inst id opc ops outs) s
+  ptr_safe_step retaint D lo fuel ctx fn PG G tn (mk_inst id opc ops outs) s
 Proof
   strip_tac >>
   `!op. MEM op ops ==> op_taint tn op = {}` by gvs[EVERY_MEM] >>
@@ -62,6 +62,17 @@ Proof
   gvs[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def, taint_ok_def,
       mk_inst_def, source_memory_write_ranges_def,
       source_memory_read_ranges_def] >> metis_tac[MEM]
+QED
+
+Theorem clamp_scalar_step_safe:
+  MEM opc [SIGNEXTEND; SHR; SHL; EQ; ISZERO; ASSERT] /\
+  EVERY (\op. op_taint tn op = {} /\ op_prov G op = NONE) ops /\
+  step_inst fuel ctx (mk_inst id opc ops outs) s = OK t /\
+  t.vs_requests = s.vs_requests /\
+  allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
+  ptr_safe_step F D lo fuel ctx fn PG G tn (mk_inst id opc ops outs) s
+Proof
+  ACCEPT_TAC (REWRITE_RULE [] (Q.INST [`retaint` |-> `F`] clamp_scalar_step_safe_mode))
 QED
 
 Theorem clamp_scalar_out_taint:
@@ -128,6 +139,31 @@ Proof
   Cases_on `tail` >> simp[]
 QED
 
+Theorem clamp_scalar_continuation_mode:
+  MEM opc [SIGNEXTEND; SHR; SHL; EQ; ISZERO; ASSERT] /\
+  EVERY (\op. op_taint tn op = {} /\ op_prov G op = NONE) ops /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  get_instruction bb s.vs_inst_idx = SOME (mk_inst id opc ops outs) /\
+  step_inst_base (mk_inst id opc ops outs) s = OK t /\
+  allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  (!fuel. ptr_safe_run retaint D lo fuel ctx fn PG
+    (step_prov PG G (mk_inst id opc ops outs) t)
+    (mode_step_taint retaint (mk_inst id opc ops outs) s t tn)
+    (t with vs_inst_idx := SUC s.vs_inst_idx)) ==>
+  !fuel. ptr_safe_run retaint D lo fuel ctx fn PG G tn s
+Proof
+  strip_tac >>
+  `?vars. t = s with vs_vars := vars` by metis_tac[clamp_scalar_state_frame] >>
+  `opc <> INVOKE /\ ~is_terminator opc` by (fs[MEM, is_terminator_def]) >>
+  `!fuel. step_inst fuel ctx (mk_inst id opc ops outs) s = OK t` by
+    simp[step_inst_non_invoke, mk_inst_def] >>
+  gen_tac >> irule ptr_safe_run_scalar_continuation_mode >>
+  qexistsl_tac [`bb`, `mk_inst id opc ops outs`, `t`] >>
+  simp[mk_inst_def] >>
+  irule (SRULE [mk_inst_def] clamp_scalar_step_safe_mode) >>
+  simp[GSYM mk_inst_def] >> fs[MEM]
+QED
+
 Theorem clamp_scalar_continuation:
   MEM opc [SIGNEXTEND; SHR; SHL; EQ; ISZERO; ASSERT] /\
   EVERY (\op. op_taint tn op = {} /\ op_prov G op = NONE) ops /\
@@ -141,16 +177,34 @@ Theorem clamp_scalar_continuation:
     (t with vs_inst_idx := SUC s.vs_inst_idx)) ==>
   !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s
 Proof
+  ACCEPT_TAC (REWRITE_RULE [mode_step_taint_false] (Q.INST [`retaint` |-> `F`] clamp_scalar_continuation_mode))
+QED
+
+Theorem clamp_scalar_indexed_continuation_mode:
+  MEM opc [SIGNEXTEND; SHR; SHL; EQ; ISZERO; ASSERT] /\
+  EVERY (\op. op_taint tn op = {} /\ op_prov G op = NONE) ops /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  get_instruction bb n = SOME (mk_inst id opc ops outs) /\
+  step_inst_base (mk_inst id opc ops outs) s = OK t /\
+  allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  (!fuel. ptr_safe_run retaint D lo fuel ctx fn PG
+    (step_prov PG G (mk_inst id opc ops outs) t)
+    (mode_step_taint retaint (mk_inst id opc ops outs) s t tn)
+    (t with vs_inst_idx := SUC n)) ==>
+  !fuel. ptr_safe_run retaint D lo fuel ctx fn PG G tn (s with vs_inst_idx := n)
+Proof
   strip_tac >>
-  `?vars. t = s with vs_vars := vars` by metis_tac[clamp_scalar_state_frame] >>
-  `opc <> INVOKE /\ ~is_terminator opc` by (fs[MEM, is_terminator_def]) >>
-  `!fuel. step_inst fuel ctx (mk_inst id opc ops outs) s = OK t` by
-    simp[step_inst_non_invoke, mk_inst_def] >>
-  gen_tac >> irule ptr_safe_run_scalar_continuation >>
-  qexistsl_tac [`bb`, `mk_inst id opc ops outs`, `t`] >>
-  simp[mk_inst_def] >>
-  irule (SRULE [mk_inst_def] clamp_scalar_step_safe) >>
-  simp[GSYM mk_inst_def] >> fs[MEM]
+  `opc <> INVOKE /\ ~is_terminator opc` by fs[MEM, is_terminator_def] >>
+  `~is_terminator (mk_inst id opc ops outs).inst_opcode` by simp[mk_inst_def] >>
+  `step_inst_base (mk_inst id opc ops outs) (s with vs_inst_idx := n) =
+     OK (t with vs_inst_idx := n)` by
+    simp[step_inst_inst_idx_indep, exec_result_map_def] >>
+  irule clamp_scalar_continuation_mode >>
+  simp_tac (srw_ss()) [allocas_from_def, allocas_below_fmp_def] >>
+  asm_rewrite_tac[GSYM allocas_from_def, GSYM allocas_below_fmp_def] >>
+  goal_assum $ drule_at (Pat `get_instruction`) >>
+  qexists_tac `t with vs_inst_idx := n` >>
+  fs[MEM] >> gvs[step_prov_inst_idx, step_taint_inst_idx, mode_step_taint_non_alloca, mk_inst_def]
 QED
 
 Theorem clamp_scalar_indexed_continuation:
@@ -166,19 +220,7 @@ Theorem clamp_scalar_indexed_continuation:
     (t with vs_inst_idx := SUC n)) ==>
   !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn (s with vs_inst_idx := n)
 Proof
-  strip_tac >>
-  `opc <> INVOKE /\ ~is_terminator opc` by fs[MEM, is_terminator_def] >>
-  `~is_terminator (mk_inst id opc ops outs).inst_opcode` by simp[mk_inst_def] >>
-  `step_inst_base (mk_inst id opc ops outs) (s with vs_inst_idx := n) =
-     OK (t with vs_inst_idx := n)` by
-    simp[step_inst_inst_idx_indep, exec_result_map_def] >>
-  irule clamp_scalar_continuation >>
-  simp_tac (srw_ss()) [allocas_from_def, allocas_below_fmp_def] >>
-  asm_rewrite_tac[GSYM allocas_from_def, GSYM allocas_below_fmp_def] >>
-  goal_assum $ drule_at (Pat `get_instruction`) >>
-  qexists_tac `t with vs_inst_idx := n` >>
-  simp[step_prov_inst_idx, step_taint_inst_idx] >>
-  fs[MEM]
+  ACCEPT_TAC (REWRITE_RULE [mode_step_taint_false] (Q.INST [`retaint` |-> `F`] clamp_scalar_indexed_continuation_mode))
 QED
 
 Theorem clamp_scalar_lookup_frame:

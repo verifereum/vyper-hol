@@ -329,7 +329,7 @@ Proof
        source_memory_write_ranges_def, inst_dload_in_section_other]
 QED
 
-Theorem abi_decode_getelemptr_success_ptr:
+Theorem abi_decode_getelemptr_success_ptr_mode:
   compile_getelemptr_abi (Var parent) T off MLOAD (Lit 0w) (Var hi) sa = (v,sb) /\
   fn_has_code sa sb func /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ~s.vs_halted /\
   s.vs_current_bb = sa.cs_current_bb /\
@@ -341,8 +341,8 @@ Theorem abi_decode_getelemptr_success_ptr:
   off+32 <= w2n h - w2n p /\
   run_inst_seq (emitted_insts sa sb) s = OK u ==>
   ?out G' tn'. v = Var out /\ not_fresh_at sb out /\
-    inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa sb) s G' tn' /\
-    gas_path_ptr F D 0 ctx func PG G tn s 0 G' tn'
+    inst_seq_ptr retaint D 0 ctx func PG G tn (emitted_insts sa sb) s G' tn' /\
+    gas_path_ptr retaint D 0 ctx func PG G tn s 0 G' tn'
       (OK (u with vs_inst_idx := LENGTH sb.cs_current_insts)) /\
     lookup_var out u = SOME (p + mload (w2n p+off) s) /\
     w2n p <= w2n (p + mload (w2n p+off) s) /\
@@ -375,15 +375,15 @@ Proof
   `eval_operand (Lit (n2w off)) s = SOME (n2w off) /\ op_taint tn (Lit (n2w off)) = {} /\
    (ctx_has_dalloca ctx ==> allocas_below_fmp s)` by
     simp[eval_operand_def, op_taint_def] >>
-  drule_all abi_decode_ptr_relative_load >>
-  disch_then (qspecl_then [`PG`, `D`] strip_assume_tac) >>
+  drule_all abi_decode_ptr_relative_load_mode >>
+  disch_then (qspecl_then [`retaint`, `PG`, `D`] strip_assume_tac) >>
   rename1 `run_inst_seq (emitted_insts sa c2) s = OK (r with vs_inst_idx := s.vs_inst_idx)` >>
-  rename1 `inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa c2) s G1 tn1` >>
+  rename1 `inst_seq_ptr retaint D 0 ctx func PG G tn (emitted_insts sa c2) s G1 tn1` >>
   rename1 `rel = Var rel_var` >>
   suspend "addition"
 QED
 
-Resume abi_decode_getelemptr_success_ptr[addition]:
+Resume abi_decode_getelemptr_success_ptr_mode[addition]:
   `lookup_var parent s = SOME p /\ op_taint tn (Var parent) = {} /\
     ib <= w2n p /\ w2n h <= ib+isz` by
     (fs[abi_decode_ptr_window_def, ptr_covers_def] >> gvs[] >> decide_tac) >>
@@ -408,7 +408,7 @@ Resume abi_decode_getelemptr_success_ptr[addition]:
   suspend "bound"
 QED
 
-Resume abi_decode_getelemptr_success_ptr[bound]:
+Resume abi_decode_getelemptr_success_ptr_mode[bound]:
   rename1 `run_inst_seq (emitted_insts c2 mid) r =
     OK (m with vs_inst_idx := LENGTH c2.cs_current_insts)` >>
   `run_inst_seq (emitted_insts c2 mid) r = OK (m with vs_inst_idx := r.vs_inst_idx)` by simp[] >>
@@ -432,12 +432,19 @@ Resume abi_decode_getelemptr_success_ptr[bound]:
   `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\ i.inst_opcode <> GAS)
     (emitted_insts sa c2) /\
    EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\ i.inst_opcode <> GAS)
-    (emitted_insts c2 mid)` by
+    (emitted_insts c2 mid) /\
+   EVERY (\i. i.inst_opcode <> ALLOCA) (emitted_insts sa c2) /\
+   EVERY (\i. i.inst_opcode <> ALLOCA) (emitted_insts c2 mid)` by
     (qpat_assum `emit_op ADD [Var parent; Lit (n2w off)] sa = _`
        (mp_then Any strip_assume_tac emitted_insts_emit_op) >>
      qpat_assum `emit_op MLOAD _ _ = _`
        (mp_then Any strip_assume_tac emitted_insts_emit_op) >>
      fs[mk_inst_def, is_terminator_def]) >>
+  `inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa c2) s G1 tn1` by
+    (mp_tac (Q.SPECL [`emitted_insts sa c2`, `s`, `G`, `tn`, `G1`, `tn1`]
+       (Q.INST [`retaint` |-> `retaint`, `D` |-> `D`, `lo` |-> `0`,
+                `ctx` |-> `ctx`, `fn` |-> `func`, `PG` |-> `PG`]
+          inst_seq_ptr_non_alloca)) >> asm_rewrite_tac[]) >>
   `r.vs_inst_idx = s.vs_inst_idx + LENGTH (emitted_insts sa c2) /\
    m.vs_inst_idx = r.vs_inst_idx + LENGTH (emitted_insts c2 mid)` by
     (fs[inst_extends_def] >> decide_tac) >>
@@ -485,7 +492,7 @@ Resume abi_decode_getelemptr_success_ptr[bound]:
   suspend "finish"
 QED
 
-Resume abi_decode_getelemptr_success_ptr[finish]:
+Resume abi_decode_getelemptr_success_ptr_mode[finish]:
   rename1 `inst_seq_ptr F D 0 ctx func PG G2 tn2 (emitted_insts mid sb) m G3 tn3` >>
   `(u with vs_inst_idx := LENGTH sb.cs_current_insts).vs_inst_idx =
     m.vs_inst_idx + LENGTH (emitted_insts mid sb)` by (fs[inst_extends_def] >> decide_tac) >>
@@ -552,9 +559,23 @@ Resume abi_decode_getelemptr_success_ptr[finish]:
      qpat_x_assum `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\ i.inst_opcode <> GAS)
        (emitted_insts mid sb)` mp_tac >>
      simp[EVERY_APPEND, EVERY_CONJ, FILTER_EQ_NIL, GSYM EVERY_MEM]) >>
-  `gas_path_ptr F D 0 ctx func PG G tn s 0 G3 tn3
+  `EVERY (\i. i.inst_opcode <> ALLOCA) (emitted_insts sa sb)` by
+    (qpat_assum `emitted_insts sa sb = emitted_insts sa mid ++ emitted_insts mid sb`
+       (fn th => pure_once_rewrite_tac [th]) >>
+     qpat_assum `emitted_insts sa mid = emitted_insts sa c2 ++ emitted_insts c2 mid`
+       (fn th => pure_once_rewrite_tac [th]) >>
+     qpat_assum `EVERY (\i. i.inst_opcode <> ALLOCA) (emitted_insts sa c2)` mp_tac >>
+     qpat_assum `EVERY (\i. i.inst_opcode <> ALLOCA) (emitted_insts c2 mid)` mp_tac >>
+     qpat_assum `EVERY (\i. i.inst_opcode <> ALLOCA /\ _) (emitted_insts mid sb)`
+       mp_tac >> simp[NoAsms, EVERY_CONJ, EVERY_APPEND]) >>
+  `inst_seq_ptr retaint D 0 ctx func PG G tn (emitted_insts sa sb) s G3 tn3` by
+    (mp_tac (Q.SPECL [`emitted_insts sa sb`, `s`, `G`, `tn`, `G3`, `tn3`]
+       (Q.INST [`retaint` |-> `retaint`, `D` |-> `D`, `lo` |-> `0`,
+                `ctx` |-> `ctx`, `fn` |-> `func`, `PG` |-> `PG`]
+          inst_seq_ptr_non_alloca)) >> asm_rewrite_tac[]) >>
+  `gas_path_ptr retaint D 0 ctx func PG G tn s 0 G3 tn3
     (OK (u with vs_inst_idx := LENGTH sb.cs_current_insts))` by
-    (drule_all run_inst_seq_gas_path_ptr >>
+    (drule_all run_inst_seq_gas_path_ptr_mode >>
      qpat_assum `FILTER (\i. i.inst_opcode = GAS) (emitted_insts sa sb) = []` (fn th => pure_rewrite_tac[th]) >>
      `LENGTH sb.cs_current_insts = s.vs_inst_idx + LENGTH (emitted_insts sa sb)` by
        (qpat_assum `sb.cs_current_insts = sa.cs_current_insts ++ emitted_insts sa sb`
@@ -568,9 +589,40 @@ Resume abi_decode_getelemptr_success_ptr[finish]:
 
 QED
 
-Finalise abi_decode_getelemptr_success_ptr
+Finalise abi_decode_getelemptr_success_ptr_mode
 
-Theorem abi_decode_getelemptr_success_origin:
+Theorem abi_decode_getelemptr_success_ptr:
+  compile_getelemptr_abi (Var parent) T off MLOAD (Lit 0w) (Var hi) sa = (v,sb) /\
+  fn_has_code sa sb func /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ~s.vs_halted /\
+  s.vs_current_bb = sa.cs_current_bb /\
+  s.vs_inst_idx = LENGTH sa.cs_current_insts /\
+  abi_decode_ptr_window G tn s parent p (w2n h - w2n p) /\
+  FLOOKUP G parent = SOME (ib,isz) /\ 0 < isz /\
+  abi_decode_end_operand G tn (Var parent) (Var hi) /\ lookup_var hi s = SOME h /\
+  not_fresh_at sa parent /\ not_fresh_at sa hi /\
+  off+32 <= w2n h - w2n p /\
+  run_inst_seq (emitted_insts sa sb) s = OK u ==>
+  ?out G' tn'. v = Var out /\ not_fresh_at sb out /\
+    inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa sb) s G' tn' /\
+    gas_path_ptr F D 0 ctx func PG G tn s 0 G' tn'
+      (OK (u with vs_inst_idx := LENGTH sb.cs_current_insts)) /\
+    lookup_var out u = SOME (p + mload (w2n p+off) s) /\
+    w2n p <= w2n (p + mload (w2n p+off) s) /\
+    w2n (p + mload (w2n p+off) s) <= w2n h /\
+    op_prov G' v = SOME (ib,isz) /\ op_taint tn' v = {} /\
+    abi_decode_end_operand G' tn' v (Var hi) /\
+    ~u.vs_halted /\ u.vs_current_bb = sb.cs_current_bb /\
+    state_frame u = state_frame s /\ u.vs_memory = s.vs_memory /\
+    u.vs_allocas = s.vs_allocas /\ u.vs_accounts = s.vs_accounts /\
+    u.vs_transient = s.vs_transient /\ u.vs_call_ctx = s.vs_call_ctx /\
+    tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
+    (!x. not_fresh_at sa x ==> lookup_var x u = lookup_var x s /\
+      FLOOKUP G' x = FLOOKUP G x /\ op_taint tn' (Var x) = op_taint tn (Var x))
+Proof
+  ACCEPT_TAC (Q.INST [`retaint` |-> `F`] abi_decode_getelemptr_success_ptr_mode)
+QED
+
+Theorem abi_decode_getelemptr_success_origin_mode:
   compile_getelemptr_abi (Var parent) T off MLOAD (Lit 0w) (Var hi) sa = (v,sb) /\
   fn_has_code sa sb func /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ~s.vs_halted /\
   s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
@@ -581,7 +633,7 @@ Theorem abi_decode_getelemptr_success_origin:
   off+32 <= w2n h - w2n p /\ w2n p+off+32 <= s.vs_alloca_next /\
   allocas_from lo s /\ run_inst_seq (emitted_insts sa sb) s = OK t ==>
   ?out H tm. v = Var out /\ not_fresh_at sb out /\
-    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),H,tm)) /\
     lookup_var out t = SOME (p + mload (w2n p+off) s) /\
     w2n p <= w2n (p + mload (w2n p+off) s) /\
@@ -651,10 +703,10 @@ Proof
   suspend "origin"
 QED
 
-Resume abi_decode_getelemptr_success_origin[origin]:
-  drule_all abi_decode_getelemptr_success_ptr >>
-  disch_then (qspecl_then [`PG`,`ARB:dead`] strip_assume_tac) >>
-  rename1 `inst_seq_ptr F ARB 0 ctx func PG G tn (emitted_insts sa sb) s H tm` >>
+Resume abi_decode_getelemptr_success_origin_mode[origin]:
+  drule_all abi_decode_getelemptr_success_ptr_mode >>
+  disch_then (qspecl_then [`retaint`,`PG`,`ARB:dead`] strip_assume_tac) >>
+  rename1 `inst_seq_ptr retaint ARB 0 ctx func PG G tn (emitted_insts sa sb) s H tm` >>
   `allocas_from lo t` by
     (pure_rewrite_tac [allocas_from_def] >>
      qpat_assum `t.vs_allocas = s.vs_allocas` SUBST1_TAC >>
@@ -663,20 +715,28 @@ Resume abi_decode_getelemptr_success_origin[origin]:
     (qpat_assum `state_frame t = state_frame s`
        (mp_tac o REWRITE_RULE [state_frame_def]) >>
      simp[venom_state_component_equality]) >>
-  `!D. inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa sb) s H tm` by
-    (gen_tac >> drule_all abi_decode_getelemptr_success_ptr >>
-     disch_then (qspecl_then [`PG`,`D`] strip_assume_tac) >>
+  `EVERY (\i. i.inst_opcode <> ALLOCA) (emitted_insts sa sb)` by
+    (qpat_assum `EVERY (\i. _ /\ _ /\ _ /\ _ /\ _) (emitted_insts sa sb)` mp_tac >>
+     simp_tac bool_ss [EVERY_CONJ]) >>
+  `!dead g z. inst_seq_ptr retaint dead 0 ctx func PG G tn (emitted_insts sa sb) s g z <=>
+    inst_seq_ptr F dead 0 ctx func PG G tn (emitted_insts sa sb) s g z` by
+    (rpt gen_tac >> irule inst_seq_ptr_non_alloca >> first_assum ACCEPT_TAC) >>
+  `!D. inst_seq_ptr retaint D 0 ctx func PG G tn (emitted_insts sa sb) s H tm` by
+    (gen_tac >> drule_all abi_decode_getelemptr_success_ptr_mode >>
+     disch_then (qspecl_then [`retaint`,`PG`,`D`] strip_assume_tac) >>
+     qpat_assum `!dead g z. inst_seq_ptr retaint dead _ _ _ _ _ _ _ _ g z <=> _`
+       (fn th => REWRITE_TAC [th] >> RULE_ASSUM_TAC (REWRITE_RULE [th])) >>
      metis_tac[inst_seq_ptr_ghost_unique]) >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
       i.inst_opcode <> ALLOCA /\ i.inst_opcode <> GAS) (emitted_insts sa sb)` by
     (qpat_assum `EVERY (\i. _ /\ _ /\ _ /\ _ /\ _) (emitted_insts sa sb)` mp_tac >>
      simp_tac bool_ss [EVERY_CONJ]) >>
-  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `!D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),H,tm)` by
     (rpt gen_tac >>
      qpat_assum `LENGTH sb.cs_current_insts = _` SUBST1_TAC >>
-     qpat_assum `!D. inst_seq_ptr F D 0 _ _ _ _ _ _ _ _ _` (qspec_then `D` assume_tac) >>
-     mp_tac (Q.INST [`code` |-> `emitted_insts sa sb`, `G'` |-> `H`, `tn'` |-> `tm`, `retaint` |-> `F`]
+     qpat_assum `!D. inst_seq_ptr retaint D 0 _ _ _ _ _ _ _ _ _` (qspec_then `D` assume_tac) >>
+     mp_tac (Q.INST [`code` |-> `emitted_insts sa sb`, `G'` |-> `H`, `tn'` |-> `tm`, `retaint` |-> `retaint`]
        run_inst_seq_origin_ptr_lift) >>
      impl_tac
      >- (qpat_assum `s.vs_current_bb = _` SUBST1_TAC >>
@@ -688,4 +748,30 @@ Resume abi_decode_getelemptr_success_origin[origin]:
   rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[]]
 QED
 
-Finalise abi_decode_getelemptr_success_origin
+Finalise abi_decode_getelemptr_success_origin_mode
+
+Theorem abi_decode_getelemptr_success_origin:
+  compile_getelemptr_abi (Var parent) T off MLOAD (Lit 0w) (Var hi) sa = (v,sb) /\
+  fn_has_code sa sb func /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ~s.vs_halted /\
+  s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
+  abi_decode_ptr_window G tn s parent p (w2n h - w2n p) /\
+  FLOOKUP G parent = SOME (ib,isz) /\ 0 < isz /\
+  abi_decode_end_operand G tn (Var parent) (Var hi) /\ lookup_var hi s = SOME h /\
+  not_fresh_at sa parent /\ not_fresh_at sa hi /\
+  off+32 <= w2n h - w2n p /\ w2n p+off+32 <= s.vs_alloca_next /\
+  allocas_from lo s /\ run_inst_seq (emitted_insts sa sb) s = OK t ==>
+  ?out H tm. v = Var out /\ not_fresh_at sb out /\
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+      (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),H,tm)) /\
+    lookup_var out t = SOME (p + mload (w2n p+off) s) /\
+    w2n p <= w2n (p + mload (w2n p+off) s) /\
+    w2n (p + mload (w2n p+off) s) <= w2n h /\
+    op_prov H v = SOME (ib,isz) /\ op_taint tm v = {} /\
+    abi_decode_end_operand H tm v (Var hi) /\
+    t = s with vs_vars := t.vs_vars /\ allocas_from lo t /\
+    tm.t_mem = tn.t_mem /\ tm.t_stor = tn.t_stor /\ tm.t_trans = tn.t_trans /\ tm.t_imm = tn.t_imm /\
+    (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s /\
+      FLOOKUP H x = FLOOKUP G x /\ op_taint tm (Var x) = op_taint tn (Var x))
+Proof
+  ACCEPT_TAC (Q.INST [`retaint` |-> `F`] abi_decode_getelemptr_success_origin_mode)
+QED

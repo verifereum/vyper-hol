@@ -101,7 +101,7 @@ Proof
   simp[] >> metis_tac[fn_has_code_split]
 QED
 
-Theorem malformed_dynarray_prefix_or_bulk_joint:
+Theorem malformed_dynarray_prefix_or_bulk_joint_mode:
   abi_decoder_coherent ce env sf (ArrayT ty (Dynamic cap)) (ArrayTV tv (Dynamic cap)) /\
   abi_decode_bytes_widths env (ArrayT ty (Dynamic cap)) /\
   type_to_abi_dec_info sf ce (ArrayT ty (Dynamic cap)) =
@@ -135,7 +135,7 @@ Theorem malformed_dynarray_prefix_or_bulk_joint:
   (?u H z.
     u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
     u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables /\
-    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (Abort Revert_abort u,H,z))) \/
   ((elem_dyn \/ dec_info_needs_clamp ei) /\ p+32 <= L /\ ?n.
     n = abi_head_word (DROP p xs) /\ n = w2n (mload (B+p) s) /\
@@ -180,7 +180,7 @@ Proof
     (fs[Abbr `src_off`,Abbr `hi_off`] >> decide_tac) >>
   mp_tac (Q.INST [`b` |-> `site`,`cap` |-> `site_sz`,`max_count` |-> `cap`,
     `sa` |-> `st`,`sb` |-> `sp`]
-    malformed_dynarray_head_load_outcome) >>
+    malformed_dynarray_head_load_outcome_mode) >>
   (impl_tac >-
     (asm_rewrite_tac[] >> gen_tac >> strip_tac >>
      `p+32 > L` by (fs[Abbr `src_off`,Abbr `hi_off`] >> decide_tac) >> metis_tac[])) >>
@@ -222,6 +222,50 @@ Proof
       qpat_assum `~(cap < n)` (rewrite_tac o single) >>
       simp_tac bool_ss [LET_THM] >>
       disch_then (fn th => ACCEPT_TAC (List.last (CONJUNCTS th)))
+QED
+
+Theorem malformed_dynarray_prefix_or_bulk_joint:
+  abi_decoder_coherent ce env sf (ArrayT ty (Dynamic cap)) (ArrayTV tv (Dynamic cap)) /\
+  abi_decode_bytes_widths env (ArrayT ty (Dynamic cap)) /\
+  type_to_abi_dec_info sf ce (ArrayT ty (Dynamic cap)) =
+    DecDynArray ei stride mem_sz elem_dyn cap /\
+  compile_abi_decode_to_buf (Var output) (Var src) MLOAD (Lit 0w) (Var hi)
+    (DecDynArray ei stride mem_sz elem_dyn cap) st = ((),en) /\
+  fn_has_code st en func /\
+  (?av. has_type (vyper_to_abi_type env (ArrayT ty (Dynamic cap))) av) /\
+  assignable_type env (ArrayT ty (Dynamic cap)) /\
+  type_memory_size (ArrayTV tv (Dynamic cap)) < dimword(:256) /\
+  abi_size_bound sf (ArrayT ty (Dynamic cap)) < dimword(:256) /\
+  stmt_state_rel H0 ctx func cenv cx es s /\
+  abi_malformed_destination func cenv es.scopes dstid d
+    (type_memory_bytes ce (ArrayT ty (Dynamic cap))) s /\
+  FLOOKUP s.vs_allocas live = SOME (B,sz) /\
+  FLOOKUP G src = SOME (site,site_sz) /\ FLOOKUP G hi = SOME (site,site_sz) /\
+  0 < site_sz /\ site+site_sz < 2 ** 254 /\
+  p <= L /\ L <= sz /\ mem_bytes_at B L s.vs_memory = xs /\
+  abi_decoder_operand_live st.cs_next_var (Var src) /\
+  abi_decoder_operand_live st.cs_next_var (Var hi) /\
+  ALL_DISTINCT (fn_labels func) /\ retpc_shape_ok func /\
+  ~retpc_var func src /\ ~retpc_var func hi /\
+  (!bb. lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\ p+32 > L ==>
+     anchored_before bb.bb_instructions s.vs_inst_idx (s.vs_inst_idx+7) hi) /\
+  ~s.vs_halted /\ s.vs_current_bb = st.cs_current_bb /\
+  s.vs_inst_idx = LENGTH st.cs_current_insts /\
+  ~(^abi_ok) env (ArrayT ty (Dynamic cap)) (DROP p xs) /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ allocas_from lo s /\
+  abi_decode_ptr_window G tn s src (n2w (B+p)) (L-p) /\
+  lookup_var hi s = SOME (n2w (B+L)) /\ op_taint tn (Var hi) = {} ==>
+  (?u H z.
+    u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
+    u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables /\
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+      (s,G,tn) [] (Abort Revert_abort u,H,z))) \/
+  ((elem_dyn \/ dec_info_needs_clamp ei) /\ p+32 <= L /\ ?n.
+    n = abi_head_word (DROP p xs) /\ n = w2n (mload (B+p) s) /\
+    n <= cap /\ p+32+n*stride <= L /\
+    (^member_scan) ce env sf (ArrayT ty (Dynamic cap)) (p+32) 32 (REPLICATE n ty))
+Proof
+  ACCEPT_TAC (Q.INST [`retaint` |-> `F`] malformed_dynarray_prefix_or_bulk_joint_mode)
 QED
 
 (* The selector's ASSERT still supplies the end operand after the

@@ -873,7 +873,7 @@ Proof
   qexistsl_tac [`u`,`H`,`th`] >> simp[Abbr `u`]
 QED
 
-Theorem abi_decode_dynarray_absolute_prefix_run:
+Theorem abi_decode_dynarray_absolute_prefix_run_mode:
   abi_decode_dynarray_memory_prefix (Var source) (Lit 0w) hi maxn stride sa = (addr,sb) /\
   fn_has_code sa sb func /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
@@ -888,7 +888,7 @@ Theorem abi_decode_dynarray_absolute_prefix_run:
   ?u G' tn'.
     run_inst_seq (emitted_insts sa sb) s = OK u /\
     addr = Var source /\ not_fresh_at sb source /\
-    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK (u with vs_inst_idx := LENGTH sb.cs_current_insts),G',tn')) /\
     u = s with vs_vars := u.vs_vars /\
     abi_decode_ptr_window G' tn' u source (n2w (B+p)) (L-p) /\
@@ -969,7 +969,9 @@ Proof
   `inst_seq_ptr F D0 lo ctx func PG G tn (emitted_insts sa sb) s H th` by
     (irule (fragGasCopySeqLiftPropsTheory.inst_seq_ptr_lower_bound_transport
        |> Q.INST [`lo0` |-> `0`]) >> simp[EVERY_CONJ]) >>
-  `!explicit. gas_origin_ptr_path F (D0,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `inst_seq_ptr retaint D0 lo ctx func PG G tn (emitted_insts sa sb) s H th` by
+    simp[inst_seq_ptr_non_alloca] >>
+  `!explicit. gas_origin_ptr_path retaint (D0,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (u with vs_inst_idx := LENGTH sb.cs_current_insts),H,th)` by
     (gen_tac >> irule fragGasOriginPtrLoopTheory.emitted_origin_ptr_path >>
      conj_tac >- first_assum ACCEPT_TAC >>
@@ -981,6 +983,65 @@ Proof
      simp[]) >>
   qexistsl_tac [`u`,`H`,`th`] >> asm_simp_tac bool_ss [] >>
   qunabbrev_tac `D0` >> metis_tac[gas_origin_ptr_path_from_no_dead]
+QED
+
+Theorem abi_decode_dynarray_absolute_prefix_run:
+  abi_decode_dynarray_memory_prefix (Var source) (Lit 0w) hi maxn stride sa = (addr,sb) /\
+  fn_has_code sa sb func /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
+  ~s.vs_halted /\ allocas_from lo s /\
+  not_fresh_at sa source /\ (!x. hi = Var x ==> not_fresh_at sa x) /\
+  abi_decode_ptr_window G tn s source (n2w (B+p)) (L-p) /\
+  abi_decode_end_operand G tn (Var source) hi /\
+  (?base sz. FLOOKUP G source = SOME (base,sz) /\ 0 < sz) /\
+  eval_operand hi s = SOME (n2w (B+L)) /\
+  n = w2n (mload (B+p) s) /\ n <= maxn /\ maxn < dimword (:256) /\
+  p+32+n*stride <= L /\ B+L < dimword (:256) /\ B+L <= s.vs_alloca_next ==>
+  ?u G' tn'.
+    run_inst_seq (emitted_insts sa sb) s = OK u /\
+    addr = Var source /\ not_fresh_at sb source /\
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+      (s,G,tn) [] (OK (u with vs_inst_idx := LENGTH sb.cs_current_insts),G',tn')) /\
+    u = s with vs_vars := u.vs_vars /\
+    abi_decode_ptr_window G' tn' u source (n2w (B+p)) (L-p) /\
+    (!x. not_fresh_at sa x ==> lookup_var x u = lookup_var x s /\
+      FLOOKUP G' x = FLOOKUP G x /\ op_taint tn' (Var x) = op_taint tn (Var x)) /\
+    tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
+    tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\ allocas_from lo u
+Proof
+  ACCEPT_TAC (Q.INST [`retaint` |-> `F`] abi_decode_dynarray_absolute_prefix_run_mode)
+QED
+
+Theorem abi_decode_dynarray_absolute_prefix_success_mode:
+  abi_decode_dynarray_memory_prefix (Var source) (Lit 0w) hi maxn stride sa = (addr,sb) /\
+  run_inst_seq (emitted_insts sa sb) s = OK u /\
+  fn_has_code sa sb func /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
+  ~s.vs_halted /\ allocas_from lo s /\
+  not_fresh_at sa source /\ (!x. hi = Var x ==> not_fresh_at sa x) /\
+  abi_decode_ptr_window G tn s source (n2w (B+p)) (L-p) /\
+  abi_decode_end_operand G tn (Var source) hi /\
+  (?base sz. FLOOKUP G source = SOME (base,sz) /\ 0 < sz) /\
+  eval_operand hi s = SOME (n2w (B+L)) /\
+  n = w2n (mload (B+p) s) /\ n <= maxn /\ maxn < dimword (:256) /\
+  p+32+n*stride <= L /\ B+L < dimword (:256) /\ B+L <= s.vs_alloca_next ==>
+  ?G' tn'.
+    addr = Var source /\ not_fresh_at sb source /\
+    (!D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
+      (s,G,tn) [] (OK (u with vs_inst_idx := LENGTH sb.cs_current_insts),G',tn')) /\
+    u = s with vs_vars := u.vs_vars /\
+    abi_decode_ptr_window G' tn' u source (n2w (B+p)) (L-p) /\
+    (!x. not_fresh_at sa x ==> lookup_var x u = lookup_var x s /\
+      FLOOKUP G' x = FLOOKUP G x /\ op_taint tn' (Var x) = op_taint tn (Var x)) /\
+    tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
+    tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\ allocas_from lo u
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all abi_decode_dynarray_absolute_prefix_run_mode >>
+  disch_then (qspecl_then [`retaint`, `PG`] (qx_choosel_then [`t`,`Gf`,`tnf`] (map_every assume_tac o CONJUNCTS))) >>
+  `t = u` by metis_tac[exec_result_11] >>
+  qpat_x_assum `t = u` SUBST_ALL_TAC >>
+  qexistsl_tac [`Gf`,`tnf`] >> simp[]
 QED
 
 Theorem abi_decode_dynarray_absolute_prefix_success:
@@ -1007,10 +1068,5 @@ Theorem abi_decode_dynarray_absolute_prefix_success:
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\ allocas_from lo u
 Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all abi_decode_dynarray_absolute_prefix_run >>
-  disch_then (qspec_then `PG` (qx_choosel_then [`t`,`Gf`,`tnf`] (map_every assume_tac o CONJUNCTS))) >>
-  `t = u` by metis_tac[exec_result_11] >>
-  qpat_x_assum `t = u` SUBST_ALL_TAC >>
-  qexistsl_tac [`Gf`,`tnf`] >> simp[]
+  ACCEPT_TAC (Q.INST [`retaint` |-> `F`] abi_decode_dynarray_absolute_prefix_success_mode)
 QED

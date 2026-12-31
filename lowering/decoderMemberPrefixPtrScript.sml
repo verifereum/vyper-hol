@@ -372,6 +372,59 @@ Proof
   qexistsl_tac [`x`,`H`,`u`] >> gvs[lookup_var_def]
 QED
 
+Theorem member_navigation_emit_pointer_pc_uniform_origin_mode:
+  emit_op ADD [Var root; offset] sa = (out,sb) /\
+  lookup_var root s = SOME a /\ ptr_covers G tn root s cap /\
+  eval_operand offset s = SOME (n2w off) /\
+  op_taint tn offset = {} /\ op_prov G offset = NONE /\
+  off + n <= cap /\ w2n a + off < dimword(:256) /\
+  run_inst_seq (emitted_insts sa sb) s = OK t /\
+  fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  s.vs_current_bb = sa.cs_current_bb ==>
+  ?x H u. out = Var x /\
+    lookup_var x t = SOME (n2w (w2n a + off)) /\ ptr_covers H u x t n /\
+    t.vs_memory = s.vs_memory /\ t.vs_call_ctx = s.vs_call_ctx /\
+    t.vs_allocas = s.vs_allocas /\
+    u.t_mem = tn.t_mem /\ u.t_stor = tn.t_stor /\
+    u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
+    (!q. not_fresh_at sa q ==> lookup_var q t = lookup_var q s /\
+      FLOOKUP H q = FLOOKUP G q /\ op_taint u (Var q) = op_taint tn (Var q)) /\
+    (~retaint ==> !D. (!fuel. ptr_safe_run retaint D lower fuel ctx func PG H u
+      (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
+     !fuel. ptr_safe_run retaint D lower fuel ctx func PG G tn
+      (s with vs_inst_idx := LENGTH sa.cs_current_insts)) /\
+    (~s.vs_halted ==> !D explicit.
+      gas_origin_ptr_path retaint (D,lower,explicit,ctx,func,PG)
+        (s with vs_inst_idx := LENGTH sa.cs_current_insts,G,tn) []
+        (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),H,u))
+Proof
+  strip_tac >>
+  `run_inst_seq (emitted_insts sa sb)
+      (s with vs_inst_idx := LENGTH sa.cs_current_insts) =
+      OK (t with vs_inst_idx := LENGTH sa.cs_current_insts)` by
+    (drule emit_op_run_pc >> simp[is_terminator_def] >>
+     disch_then (qspecl_then [`s`,`LENGTH sa.cs_current_insts`] mp_tac) >>
+     simp[exec_result_map_def]) >>
+  `allocas_from lower (s with vs_inst_idx := LENGTH sa.cs_current_insts)` by
+    (fs[allocas_from_def] >> metis_tac[]) >>
+  `lookup_var root (s with vs_inst_idx := LENGTH sa.cs_current_insts) = SOME a /\
+   ptr_covers G tn root (s with vs_inst_idx := LENGTH sa.cs_current_insts) cap /\
+   eval_operand offset (s with vs_inst_idx := LENGTH sa.cs_current_insts) = SOME (n2w off)` by
+    (gvs[ptr_covers_def, lookup_var_def] >> Cases_on `offset` >> gvs[eval_operand_def, lookup_var_def]) >>
+  `(s with vs_inst_idx := LENGTH sa.cs_current_insts).vs_current_bb = sa.cs_current_bb /\
+   (s with vs_inst_idx := LENGTH sa.cs_current_insts).vs_inst_idx = LENGTH sa.cs_current_insts` by simp[] >>
+  qpat_x_assum `run_inst_seq (emitted_insts sa sb) s = OK t` kall_tac >>
+  drule_all (Q.INST
+    [`s` |-> `s with vs_inst_idx := LENGTH sa.cs_current_insts`,
+     `t` |-> `t with vs_inst_idx := LENGTH sa.cs_current_insts`]
+    (SPEC_ALL emit_ptr_offset_endpoint_ptr_origin_core_mode)) >>
+  disch_then (qspecl_then [`retaint`,`ARB`,`ARB`,`ARB`,`PG`,`ARB`]
+    (qx_choose_then `HG` (qx_choose_then `u` (qx_choose_then `q` strip_assume_tac)))) >>
+  qexistsl_tac [`q`,`HG`,`u`] >>
+  gvs[ptr_covers_def,lookup_var_def] >> rpt strip_tac >>
+  first_x_assum irule >> simp[allocas_below_fmp_def]
+QED
+
 Theorem member_navigation_emit_pointer_pc_uniform_origin:
   emit_op ADD [Var root; offset] sa = (out,sb) /\
   lookup_var root s = SOME a /\ ptr_covers G tn root s cap /\
@@ -398,31 +451,7 @@ Theorem member_navigation_emit_pointer_pc_uniform_origin:
         (s with vs_inst_idx := LENGTH sa.cs_current_insts,G,tn) []
         (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),H,u))
 Proof
-  strip_tac >>
-  `run_inst_seq (emitted_insts sa sb)
-      (s with vs_inst_idx := LENGTH sa.cs_current_insts) =
-      OK (t with vs_inst_idx := LENGTH sa.cs_current_insts)` by
-    (drule emit_op_run_pc >> simp[is_terminator_def] >>
-     disch_then (qspecl_then [`s`,`LENGTH sa.cs_current_insts`] mp_tac) >>
-     simp[exec_result_map_def]) >>
-  `allocas_from lower (s with vs_inst_idx := LENGTH sa.cs_current_insts)` by
-    (fs[allocas_from_def] >> metis_tac[]) >>
-  `lookup_var root (s with vs_inst_idx := LENGTH sa.cs_current_insts) = SOME a /\
-   ptr_covers G tn root (s with vs_inst_idx := LENGTH sa.cs_current_insts) cap /\
-   eval_operand offset (s with vs_inst_idx := LENGTH sa.cs_current_insts) = SOME (n2w off)` by
-    (gvs[ptr_covers_def, lookup_var_def] >> Cases_on `offset` >> gvs[eval_operand_def, lookup_var_def]) >>
-  `(s with vs_inst_idx := LENGTH sa.cs_current_insts).vs_current_bb = sa.cs_current_bb /\
-   (s with vs_inst_idx := LENGTH sa.cs_current_insts).vs_inst_idx = LENGTH sa.cs_current_insts` by simp[] >>
-  qpat_x_assum `run_inst_seq (emitted_insts sa sb) s = OK t` kall_tac >>
-  drule_all (Q.INST
-    [`s` |-> `s with vs_inst_idx := LENGTH sa.cs_current_insts`,
-     `t` |-> `t with vs_inst_idx := LENGTH sa.cs_current_insts`]
-    (SPEC_ALL emit_ptr_offset_endpoint_ptr_origin_core)) >>
-  disch_then (qspecl_then [`ARB`,`ARB`,`ARB`,`PG`,`ARB`]
-    (qx_choose_then `HG` (qx_choose_then `u` (qx_choose_then `q` strip_assume_tac)))) >>
-  qexistsl_tac [`q`,`HG`,`u`] >>
-  gvs[ptr_covers_def,lookup_var_def] >> rpt strip_tac >>
-  first_x_assum irule >> simp[allocas_below_fmp_def]
+  ACCEPT_TAC (REWRITE_RULE [] (Q.INST [`retaint` |-> `F`] member_navigation_emit_pointer_pc_uniform_origin_mode))
 QED
 
 Theorem member_navigation_emit_pointer_pc_uniform:

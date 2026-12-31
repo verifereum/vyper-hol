@@ -8,7 +8,7 @@ Ancestors calldataDecodePtr[qualified,ignore_grammar] abiDecodePtrMemberFrame[qu
   venomState ptrDiscipline fragGasSeqPtr venomInst abiEncoder abiDecoderComposition compileEnv
   venomExecSemantics freshWrites ghostPcTransportPtr fragGasOriginPtrLoop
 
-Theorem bulk_payload_copy_endpoint[local]:
+Theorem bulk_payload_copy_endpoint_mode[local]:
   emit_void MCOPY [Var dst;Var src;lenop] sa = ((),sb) /\
   run_inst_seq (emitted_insts sa sb) s = OK t /\
   fn_has_code sa sb func /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ~s.vs_halted /\
@@ -21,7 +21,7 @@ Theorem bulk_payload_copy_endpoint[local]:
   d+k <= s.vs_alloca_next /\ b+k <= s.vs_alloca_next /\
   (!i. b <= i /\ i < b+k ==> i NOTIN tn.t_mem) ==>
   ?tf.
-    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
        (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),G,tf)) /\
     t = mcopy d b k s /\ tf.t_var = tn.t_var /\
     tf.t_mem = tn.t_mem DIFF {i | d <= i /\ i < d+k} /\
@@ -76,8 +76,31 @@ Proof
        (qpat_assum `emitted_insts sa sb = [mk_inst _ _ _ _]` (SUBST1_TAC o SYM) >>
         qpat_assum `emitted_insts sa sb = pre ++ i::post` SUBST1_TAC >> simp[]) >>
      fs[mk_inst_def]) >>
-  `inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa sb) s G tf` by simp[] >>
+  `inst_seq_ptr retaint D 0 ctx func PG G tn (emitted_insts sa sb) s G tf` by
+    simp[inst_seq_ptr_non_alloca, mk_inst_def] >>
   drule_all (cj 1 run_inst_seq_origin_ptr_lift) >> simp[]
+QED
+
+Theorem bulk_payload_copy_endpoint[local]:
+  emit_void MCOPY [Var dst;Var src;lenop] sa = ((),sb) /\
+  run_inst_seq (emitted_insts sa sb) s = OK t /\
+  fn_has_code sa sb func /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ~s.vs_halted /\
+  s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
+  allocas_from lo s /\
+  lookup_var dst s = SOME (n2w d) /\ lookup_var src s = SOME (n2w b) /\
+  eval_operand lenop s = SOME (n2w k) /\ op_taint tn lenop = {} /\
+  ptr_covers G tn dst s k /\ ptr_covers G tn src s k /\
+  d < dimword (:256) /\ b < dimword (:256) /\ k < dimword (:256) /\
+  d+k <= s.vs_alloca_next /\ b+k <= s.vs_alloca_next /\
+  (!i. b <= i /\ i < b+k ==> i NOTIN tn.t_mem) ==>
+  ?tf.
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+       (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),G,tf)) /\
+    t = mcopy d b k s /\ tf.t_var = tn.t_var /\
+    tf.t_mem = tn.t_mem DIFF {i | d <= i /\ i < d+k} /\
+    tf.t_stor = tn.t_stor /\ tf.t_trans = tn.t_trans /\ tf.t_imm = tn.t_imm
+Proof
+  ACCEPT_TAC (REWRITE_RULE [] (Q.INST [`retaint` |-> `F`] bulk_payload_copy_endpoint_mode))
 QED
 
 Theorem bulk_payload_actual_cuts[local]:
@@ -114,6 +137,44 @@ Proof
 QED
 
 (* The scalar copy length leaves the source and destination roots live. *)
+Theorem bulk_payload_scalar_cuts_mode[local]:
+  emit_op MUL [cnt;Lit (n2w mem_sz)] sa = (sz,c2) /\
+  run_inst_seq (emitted_insts sa c2) s = OK s2 /\
+  fn_has_code sa c2 func /\ allocas_from lo s /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ~s.vs_halted /\
+  s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
+  eval_operand cnt s = SOME (n2w n) /\ op_taint tn cnt = {} /\ op_prov G cnt = NONE ==>
+  ?G2 tn2.
+    (!D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+       (OK (s2 with vs_inst_idx := LENGTH c2.cs_current_insts),G2,tn2)) /\
+    eval_operand sz s2 = SOME (n2w (n*mem_sz)) /\ op_taint tn2 sz = {} /\
+    (!x. not_fresh_at sa x ==> lookup_var x s2 = lookup_var x s /\
+      FLOOKUP G2 x = FLOOKUP G x /\ op_taint tn2 (Var x) = op_taint tn (Var x)) /\
+    (s2 with vs_vars := s.vs_vars) = s /\ s2.vs_current_bb = c2.cs_current_bb /\
+    tn2.t_mem = tn.t_mem /\ tn2.t_stor = tn.t_stor /\
+    tn2.t_trans = tn.t_trans /\ tn2.t_imm = tn.t_imm
+Proof
+  strip_tac >>
+  `eval_operand (Lit (n2w mem_sz)) s = SOME (n2w mem_sz) /\
+   op_taint tn (Lit (n2w mem_sz)) = {} /\ op_prov G (Lit (n2w mem_sz)) = NONE` by
+    simp[eval_operand_def, op_taint_def, op_prov_def] >>
+  drule_all (SRULE [] (Q.INST [`H` |-> `ARB`, `opc` |-> `MUL`]
+    (SPEC_ALL emit_scalar_binop_endpoint_ptr_origin_core_mode))) >>
+  disch_then (qspecl_then [`retaint`,`ARB`,`ARB`,`ARB`,`PG`] strip_assume_tac) >>
+  rename1 `op_taint tn2 sz = {}` >> rename1 `op_prov G2 sz = NONE` >>
+  `eval_operand sz s2 = SOME (n2w (n*mem_sz)) /\ (s2 with vs_vars := s.vs_vars) = s` by
+    (qpat_assum `emit_op MUL _ _ = _` (mp_then Any strip_assume_tac emitted_insts_emit_op) >>
+     gvs[run_inst_seq_def, step_inst_base_opcode_eqs, mk_inst_def, exec_pure2_def,
+       eval_operand_def, lookup_var_def, update_var_def, finite_mapTheory.FLOOKUP_UPDATE,
+       word_mul_n2w]) >>
+  `s2.vs_current_bb = c2.cs_current_bb` by
+    (drule emit_op_same_blocks >> strip_tac >>
+     qpat_assum `s2 with vs_vars := s.vs_vars = s`
+       (mp_tac o AP_TERM ``\v:venom_state. v.vs_current_bb``) >>
+     fs[same_blocks_def]) >>
+  qexistsl_tac [`G2`,`tn2`] >> simp[]
+QED
+
 Theorem bulk_payload_scalar_cuts[local]:
   emit_op MUL [cnt;Lit (n2w mem_sz)] sa = (sz,c2) /\
   run_inst_seq (emitted_insts sa c2) s = OK s2 /\
@@ -131,29 +192,11 @@ Theorem bulk_payload_scalar_cuts[local]:
     tn2.t_mem = tn.t_mem /\ tn2.t_stor = tn.t_stor /\
     tn2.t_trans = tn.t_trans /\ tn2.t_imm = tn.t_imm
 Proof
-  strip_tac >>
-  `eval_operand (Lit (n2w mem_sz)) s = SOME (n2w mem_sz) /\
-   op_taint tn (Lit (n2w mem_sz)) = {} /\ op_prov G (Lit (n2w mem_sz)) = NONE` by
-    simp[eval_operand_def, op_taint_def, op_prov_def] >>
-  drule_all (SRULE [] (Q.INST [`H` |-> `ARB`, `opc` |-> `MUL`]
-    (SPEC_ALL emit_scalar_binop_endpoint_ptr_origin_core))) >>
-  disch_then (qspecl_then [`ARB`,`ARB`,`ARB`,`PG`] strip_assume_tac) >>
-  rename1 `op_taint tn2 sz = {}` >> rename1 `op_prov G2 sz = NONE` >>
-  `eval_operand sz s2 = SOME (n2w (n*mem_sz)) /\ (s2 with vs_vars := s.vs_vars) = s` by
-    (qpat_assum `emit_op MUL _ _ = _` (mp_then Any strip_assume_tac emitted_insts_emit_op) >>
-     gvs[run_inst_seq_def, step_inst_base_opcode_eqs, mk_inst_def, exec_pure2_def,
-       eval_operand_def, lookup_var_def, update_var_def, finite_mapTheory.FLOOKUP_UPDATE,
-       word_mul_n2w]) >>
-  `s2.vs_current_bb = c2.cs_current_bb` by
-    (drule emit_op_same_blocks >> strip_tac >>
-     qpat_assum `s2 with vs_vars := s.vs_vars = s`
-       (mp_tac o AP_TERM ``\v:venom_state. v.vs_current_bb``) >>
-     fs[same_blocks_def]) >>
-  qexistsl_tac [`G2`,`tn2`] >> simp[]
+  ACCEPT_TAC (REWRITE_RULE [] (Q.INST [`retaint` |-> `F`] bulk_payload_scalar_cuts_mode))
 QED
 
 (* Both computed copy addresses belong to the same actual payload run. *)
-Theorem bulk_payload_address_cuts[local]:
+Theorem bulk_payload_address_cuts_mode[local]:
   emit_op ADD [Var base_v;off] c2 = (src,c3) /\
   emit_op ADD [Var dst;Lit 32w] c3 = (data,c4) /\
   run_inst_seq (emitted_insts c2 c3) s2 = OK s3 /\
@@ -171,7 +214,7 @@ Theorem bulk_payload_address_cuts[local]:
     src = Var x /\ data = Var y /\
     lookup_var x s4 = SOME (n2w (B+p+32)) /\ ptr_covers G4 tn4 x s4 k /\
     lookup_var y s4 = SOME (n2w (d+32)) /\ ptr_covers G4 tn4 y s4 k /\
-    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
        (s2 with vs_inst_idx := LENGTH c2.cs_current_insts,G2,tn2) []
        (OK (s4 with vs_inst_idx := LENGTH c4.cs_current_insts),G4,tn4)) /\
     (!x. not_fresh_at c2 x ==> lookup_var x s4 = lookup_var x s2 /\
@@ -199,10 +242,10 @@ Proof
   drule_all (Q.INST [`H` |-> `ARB`, `sa` |-> `c2`, `off` |-> `p+32`,
     `n` |-> `k`, `total` |-> `L`, `s` |-> `s2 with vs_inst_idx := LENGTH c2.cs_current_insts`,
     `t` |-> `s3 with vs_inst_idx := LENGTH c2.cs_current_insts`]
-    (SPEC_ALL emit_ptr_offset_endpoint_ptr_origin_core)) >>
-  disch_then (qspecl_then [`ARB`,`ARB`,`ARB`,`PG`] (strip_assume_tac o SRULE [])) >>
-  qpat_x_assum `frag_exec_ptr _ _ _ _ _ _ _ _ _` kall_tac >>
-  qpat_x_assum `!D lower ctx' func. _ ==> !fuel. _` kall_tac >>
+    (SPEC_ALL emit_ptr_offset_endpoint_ptr_origin_core_mode)) >>
+  disch_then (qspecl_then [`retaint`,`ARB`,`ARB`,`ARB`,`PG`] (strip_assume_tac o SRULE [])) >>
+  qpat_x_assum `~retaint ==> frag_exec_ptr _ _ _ _ _ _ _ _ _` kall_tac >>
+  qpat_x_assum `~retaint ==> !D lower ctx' func. _ ==> !fuel. _` kall_tac >>
   rename1 `src = Var x` >> rename1 `ptr_covers G3 tn3 x s3 k` >>
   `B < dimword (:256) /\ d < dimword (:256)` by decide_tac >>
   `lookup_var x s3 = SOME (n2w (B+p+32))` by
@@ -244,10 +287,10 @@ Proof
   drule_all (Q.INST [`H` |-> `ARB`, `sa` |-> `c3`, `off` |-> `32`,
     `n` |-> `k`, `total` |-> `cap`, `s` |-> `s3 with vs_inst_idx := LENGTH c3.cs_current_insts`,
     `t` |-> `s4 with vs_inst_idx := LENGTH c3.cs_current_insts`]
-    (SPEC_ALL emit_ptr_offset_endpoint_ptr_origin_core)) >>
-  disch_then (qspecl_then [`ARB`,`ARB`,`ARB`,`PG`] (strip_assume_tac o SRULE [])) >>
-  qpat_x_assum `frag_exec_ptr _ _ _ _ _ _ _ _ _` kall_tac >>
-  qpat_x_assum `!D lower ctx' func. _ ==> !fuel. _` kall_tac >>
+    (SPEC_ALL emit_ptr_offset_endpoint_ptr_origin_core_mode)) >>
+  disch_then (qspecl_then [`retaint`,`ARB`,`ARB`,`ARB`,`PG`] (strip_assume_tac o SRULE [])) >>
+  qpat_x_assum `~retaint ==> frag_exec_ptr _ _ _ _ _ _ _ _ _` kall_tac >>
+  qpat_x_assum `~retaint ==> !D lower ctx' func. _ ==> !fuel. _` kall_tac >>
   rename1 `data = Var y` >> rename1 `ptr_covers G4 tn4 y s4 k` >>
   `lookup_var y s4 = SOME (n2w (d+32))` by
     gvs[blockPrefixEquivTheory.lookup_var_set_inst_idx] >>
@@ -289,8 +332,38 @@ Proof
   qexistsl [`G3`,`s3 with vs_inst_idx := LENGTH c3.cs_current_insts`,`tn3`] >> simp[]
 QED
 
+Theorem bulk_payload_address_cuts[local]:
+  emit_op ADD [Var base_v;off] c2 = (src,c3) /\
+  emit_op ADD [Var dst;Lit 32w] c3 = (data,c4) /\
+  run_inst_seq (emitted_insts c2 c3) s2 = OK s3 /\
+  run_inst_seq (emitted_insts c3 c4) s3 = OK s4 /\
+  fn_has_code c2 c3 func /\ fn_has_code c3 c4 func /\
+  allocas_from lo s2 /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s2) /\ ~s2.vs_halted /\
+  s2.vs_current_bb = c2.cs_current_bb /\
+  lookup_var base_v s2 = SOME (n2w B) /\ ptr_covers G2 tn2 base_v s2 L /\
+  lookup_var dst s2 = SOME (n2w d) /\ ptr_covers G2 tn2 dst s2 cap /\
+  not_fresh_at c2 dst /\
+  eval_operand off s2 = SOME (n2w (p+32)) /\ op_taint tn2 off = {} /\
+  op_prov G2 off = NONE /\ p+32+k <= L /\ 32+k <= cap /\
+  B+p+32 < dimword (:256) /\ d+32 < dimword (:256) ==>
+  ?G4 tn4 x y.
+    src = Var x /\ data = Var y /\
+    lookup_var x s4 = SOME (n2w (B+p+32)) /\ ptr_covers G4 tn4 x s4 k /\
+    lookup_var y s4 = SOME (n2w (d+32)) /\ ptr_covers G4 tn4 y s4 k /\
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+       (s2 with vs_inst_idx := LENGTH c2.cs_current_insts,G2,tn2) []
+       (OK (s4 with vs_inst_idx := LENGTH c4.cs_current_insts),G4,tn4)) /\
+    (!x. not_fresh_at c2 x ==> lookup_var x s4 = lookup_var x s2 /\
+      FLOOKUP G4 x = FLOOKUP G2 x /\ op_taint tn4 (Var x) = op_taint tn2 (Var x)) /\
+    (s4 with vs_vars := s2.vs_vars) = s2 /\ s4.vs_current_bb = c4.cs_current_bb /\
+    tn4.t_mem = tn2.t_mem /\ tn4.t_stor = tn2.t_stor /\
+    tn4.t_trans = tn2.t_trans /\ tn4.t_imm = tn2.t_imm
+Proof
+  ACCEPT_TAC (REWRITE_RULE [] (Q.INST [`retaint` |-> `F`] bulk_payload_address_cuts_mode))
+QED
+
 (* Join the two arithmetic pairs and the copy on the supplied physical run. *)
-Theorem abi_decode_bulk_payload_success_joint:
+Theorem abi_decode_bulk_payload_success_joint_mode:
   abi_decode_bulk_payload (Var dst) (Var base_v) cnt mem_sz MLOAD (Lit 0w) sa = ((),sb) /\
   run_inst_seq (emitted_insts sa sb) s = OK t /\
   fn_has_code sa sb func /\ allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ~s.vs_halted /\
@@ -305,7 +378,7 @@ Theorem abi_decode_bulk_payload_success_joint:
   p+32+n*mem_sz <= L /\ 32+n*mem_sz <= cap /\
   (B+L <= d \/ d+cap <= B) ==>
   ?Gf tf.
-    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
        (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),Gf,tf)) /\
     abi_decode_ptr_window Gf tf t base_v (n2w (B+p)) (L-p) /\ ptr_covers Gf tf dst t cap /\
     (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s /\
@@ -326,7 +399,7 @@ Proof
   mp_tac (Q.SPECL [`sa`,`c2`,`sb`,`func`] fn_has_code_split) >> simp[] >> strip_tac >>
   mp_tac (Q.SPECL [`c2`,`c3`,`sb`,`func`] fn_has_code_split) >> simp[] >> strip_tac >>
   mp_tac (Q.SPECL [`c3`,`c4`,`sb`,`func`] fn_has_code_split) >> simp[] >> strip_tac >>
-  drule_all bulk_payload_scalar_cuts >> disch_then (qspec_then `PG` strip_assume_tac) >>
+  drule_all bulk_payload_scalar_cuts_mode >> disch_then (qspecl_then [`retaint`,`PG`] strip_assume_tac) >>
   `allocas_from lo s2 /\ ~s2.vs_halted` by
     (qpat_assum `s2 with vs_vars := s.vs_vars = s` (fn th =>
        assume_tac (SRULE [] (AP_TERM ``(\v:venom_state. v.vs_allocas)`` th)) >>
@@ -354,7 +427,7 @@ Proof
   `eval_operand (Lit 32w) s2 = SOME 32w /\ op_taint tn2 (Lit 32w) = {} /\
    op_prov G2 (Lit 32w) = NONE` by simp[eval_operand_def, op_taint_def, op_prov_def] >>
   mp_tac (SRULE [] (Q.INST [`k` |-> `n*mem_sz`, `B` |-> `B+p`, `p` |-> `0`, `L` |-> `L-p`,
-    `off` |-> `Lit 32w`] bulk_payload_address_cuts)) >>
+    `off` |-> `Lit 32w`] bulk_payload_address_cuts_mode)) >>
   impl_tac >- (simp[] >> decide_tac) >>
   disch_then strip_assume_tac >>
   rename1 `src = Var src_v` >> rename1 `data = Var data_v` >>
@@ -414,7 +487,7 @@ Proof
     `ctx` |-> `ctx`, `func` |-> `func`, `lo` |-> `lo`,
     `G` |-> `G4`, `tn` |-> `tn4`, `PG` |-> `PG`,
     `d` |-> `d+32`, `b` |-> `B+p+32`, `k` |-> `n*mem_sz`]
-    (SPEC_ALL bulk_payload_copy_endpoint)) >>
+    (SPEC_ALL bulk_payload_copy_endpoint_mode)) >>
   impl_tac >- simp[] >>
   disch_then (strip_assume_tac o SRULE []) >>
   `t = mcopy (d+32) (B+p+32) (n*mem_sz) s4` by
@@ -466,4 +539,32 @@ Proof
           qpat_assum `allocas_from lo s` (mp_tac o REWRITE_RULE [allocas_from_def]) >>
           simp[NoAsms, allocas_from_def, frame]))
   >> (first_assum ACCEPT_TAC ORELSE simp[])
+QED
+
+Theorem abi_decode_bulk_payload_success_joint:
+  abi_decode_bulk_payload (Var dst) (Var base_v) cnt mem_sz MLOAD (Lit 0w) sa = ((),sb) /\
+  run_inst_seq (emitted_insts sa sb) s = OK t /\
+  fn_has_code sa sb func /\ allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ~s.vs_halted /\
+  s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
+  abi_decode_ptr_window G tn s base_v (n2w (B+p)) (L-p) /\
+  lookup_var dst s = SOME (n2w d) /\ ptr_covers G tn dst s cap /\
+  not_fresh_at sa base_v /\ not_fresh_at sa dst /\
+  eval_operand cnt s = SOME (n2w n) /\
+  op_taint tn cnt = {} /\ op_prov G cnt = NONE /\
+  B+p+32 < dimword (:256) /\ d+32 < dimword (:256) /\ n*mem_sz < dimword (:256) /\
+  B+L <= s.vs_alloca_next /\ d+cap <= s.vs_alloca_next /\
+  p+32+n*mem_sz <= L /\ 32+n*mem_sz <= cap /\
+  (B+L <= d \/ d+cap <= B) ==>
+  ?Gf tf.
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+       (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),Gf,tf)) /\
+    abi_decode_ptr_window Gf tf t base_v (n2w (B+p)) (L-p) /\ ptr_covers Gf tf dst t cap /\
+    (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s /\
+       FLOOKUP Gf x = FLOOKUP G x /\ op_taint tf (Var x) = op_taint tn (Var x)) /\
+    (t with vs_vars := s.vs_vars) = mcopy (d+32) (B+p+32) (n*mem_sz) s /\
+    t.vs_allocas = s.vs_allocas /\ t.vs_alloca_next = s.vs_alloca_next /\ allocas_from lo t /\
+    tf.t_stor = tn.t_stor /\ tf.t_trans = tn.t_trans /\ tf.t_imm = tn.t_imm /\
+    tf.t_mem = tn.t_mem DIFF {i | d+32 <= i /\ i < d+32+n*mem_sz}
+Proof
+  ACCEPT_TAC (REWRITE_RULE [] (Q.INST [`retaint` |-> `F`] abi_decode_bulk_payload_success_joint_mode))
 QED
