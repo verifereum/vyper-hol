@@ -16737,7 +16737,11 @@ Theorem module_callee_invoke_staging_metadata:
     ^invoke_module_env mods deploy ce /\
     ^direct_invoke_cut ce id es start end_call caller inst /\
     ce.ce_func_info (nsid_to_string id) = (nret,rbs,MAP SND params) /\
-    (has_ret_buf <=> nret = 0 /\ 0 < rbs)
+    (has_ret_buf <=> nret = 0 /\ 0 < rbs) /\
+    ?decl_src decl_name tops vis dmut dnr raw formals defaults dret body.
+      id = (decl_src,decl_name) /\ ALOOKUP mods decl_src = SOME tops /\
+      MEM (FunctionDecl vis dmut dnr raw decl_name formals defaults dret body) tops /\
+      vis <> External
 Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
   `^module_arity_at deploy mods layouts addr caller inst` by
@@ -16777,7 +16781,9 @@ Proof
   `callee_ret <> NoneT ==> 0 < type_memory_bytes ce callee_ret` by
     (strip_tac >> drule_all_then ACCEPT_TAC checked_module_return_bytes_positive) >>
   Cases_on `callee_ret` >> gvs[compute_func_info_def, LENGTH_compute_pass_via_stack, MAP_ZIP,
-    GSYM type_mem_bytes_type_memory_bytes, arithmeticTheory.GREATER_DEF]
+    GSYM type_mem_bytes_type_memory_bytes, arithmeticTheory.GREATER_DEF] >>
+  qexistsl_tac [`call_vis`,`call_mut`,`call_nr`,`call_raw`,`call_formals`,
+    `call_defaults`,`call_ret`,`call_body`] >> asm_rewrite_tac []
 QED
 
 Triviality group_dispatch_job_environments:
@@ -17576,7 +17582,9 @@ Proof
   drule_all extract_context_selected_internal_code >> strip_tac >>
   fs[Abbr `pool`] >>
   drule_all checked_module_package_param_bindings >> strip_tac >>
-  drule_all module_callee_invoke_staging_metadata >> strip_tac >>
+  drule_all module_callee_invoke_staging_metadata >>
+  disch_then (qx_choosel_then [`ce`,`id`,`es`,`call_start`,`call_end`,`nret`,`rbs`]
+    (funpow 3 (CONJUNCTS_THEN2 STRIP_ASSUME_TAC) (STRIP_ASSUME_TAC o CONJUNCT1))) >>
   drule_all module_invoke_staging_arity >> strip_tac >>
   `!i v. MEM i (fn_insts func) /\ i.inst_opcode <> ASSIGN /\ MEM v i.inst_outputs ==>
      FILTER (\w. MEM v w.inst_outputs) (fn_insts func) = [i]` by
