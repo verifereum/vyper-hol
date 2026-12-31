@@ -16,7 +16,9 @@ Ancestors
   frameResolvedTrace frameActivationCache frameActivationLookup
   frameRelocationBinding frameRelocationGuardedValues frameRelocationLocal
   concretizeLayoutPositions unitMemInv unitShapeDefs stackPlanGen
-  o2ConcretizeCutScratch
+  o2ConcretizeCutScratch o1SafeUpto
+  concretizePtrChronologicalHistory concretizePtrStagePlacements
+  concretizePtrPairedFields concretizePtrPairedPrefix
 
 (* ===== The reach relation from a general start ===== *)
 
@@ -750,6 +752,90 @@ Theorem cp_pullback_entry:
         stk36 PG36 tn36 ei36 s36 oms om hs h s /\
       cp_entry_tie lo C form g stk36 PG36 tn36 ei36 s36 oms om hs h PG0 /\
       cr_entry_ext PG PG0
+Proof
+  cheat
+QED
+
+(* ===== The bridge from the landed pairing: the entry's trace ===== *)
+
+(* A point at index 0 with no previous block is a function's entry.
+   Route: cases on the last rule of the history.  The entry and call rules
+   start with FEMPTY as the map, from a state with empty variables, and at
+   index 0 enters_block changes no variable.  The next and ret rules end at a
+   successor index.  In the block rule the terminator sets the previous block
+   (le_terminator_prev_bb) and eval_phis keeps it (eval_phis_prev_bb). *)
+Theorem cp_chrono_entry_fields:
+  !vs0 X h stk PG G tn fn inst s.
+    ptr_chrono_history vs0 X h (ptr_observe stk PG G tn fn inst s) /\
+    vs0.vs_vars = FEMPTY /\
+    s.vs_inst_idx = 0 /\ s.vs_prev_bb = NONE ==>
+    s.vs_vars = FEMPTY /\ G = FEMPTY
+Proof
+  cheat
+QED
+
+(* The part of cp_pullback_entry the landed pairing reaches: the form-36
+   trace, its annotations and the equal labels.  After cp_pullback_entry's
+   own hypotheses come the stop premise and the step premise of
+   ptr_paired_history_coverage, that theorem's four static hypotheses with
+   no giver at the O2 rules, and, where the context has a DALLOCA, the
+   pointer line joint_trace_coherent_annotations_upto asks (section 5, trace
+   texts at the O2 pointer rules). *)
+Theorem cp_pullback_entry_trace:
+  !rpolicy view C form g D lo eom vs0 stk PG G tn ei s R lp positions.
+    cp_stage rpolicy view C form g eom /\
+    cp_root36 D lo C form vs0 /\
+    frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
+      vs0 (all_at C form 37) stk PG G tn (form 37 g) ei s /\
+    ~decode_stop G tn (form 37 g) s /\ fn_entry_state (form 37 g) s /\
+    (!h a ht at done tokens registry births PT TG saved entries H calls ws.
+      ptr_paired_prefix R lp positions lo vs0
+        (all_at C form 36) (all_at C form 37)
+        h a ht at done tokens registry births PT TG saved entries H calls ws /\
+      EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                             (EL n h).po_fn (EL n h).po_state) done /\
+      decode_stop a.po_prov a.po_taint a.po_fn a.po_state ==>
+      decode_stop at.po_prov at.po_taint at.po_fn at.po_state) /\
+    (!h a ht at done tokens registry births PT TG saved entries H calls ws zt.
+      ptr_paired_prefix R lp positions lo vs0
+        (all_at C form 36) (all_at C form 37)
+        h a ht at done tokens registry births PT TG saved entries H calls ws /\
+      EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                             (EL n h).po_fn (EL n h).po_state) done /\
+      a.po_state.vs_inst_idx = at.po_state.vs_inst_idx /\
+      at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
+      ~in_revert_forward a.po_fn a.po_state /\
+      frame_reachable_while F (\G tn f inst s. ~decode_stop G tn f s)
+        vs0 (all_at C form 36) a.po_stack a.po_params a.po_prov a.po_taint
+        a.po_fn a.po_inst a.po_state /\
+      ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
+      ptr_chrono_step (all_at C form 37) at zt ==>
+      ?delta z tokens' registry' births' PT' TG' saved' entries' snapshots
+       calls' ws'.
+        delta <> [] /\ LENGTH snapshots = LENGTH delta /\
+        ptr_paired_prefix R lp positions lo vs0
+          (all_at C form 36) (all_at C form 37)
+          (h ++ delta) z (ht ++ [zt]) zt (done ++ [LENGTH h - 1])
+          tokens' registry' births' PT' TG' saved' entries'
+          (H ++ snapshots) calls' ws' /\
+        z.po_state.vs_inst_idx = zt.po_state.vs_inst_idx /\
+        zt.po_inst = concretize_inst_with_positions (lp z.po_fn) z.po_inst) /\
+    LIST_REL (ptr_paired_code R lp positions)
+      (all_at C form 36).ctx_functions (all_at C form 37).ctx_functions /\
+    ptr_stage_placements (all_at C form 37) positions /\
+    EVERY (\f. !i. MEM i (fn_insts f) /\ i.inst_opcode = ALLOCA ==>
+        IS_SOME (FLOOKUP (lp f) (Allocation i.inst_id)))
+      (all_at C form 36).ctx_functions /\
+    (!f f'. ptr_paired_code R lp positions f f' ==> f'.fn_name = f.fn_name) /\
+    (ctx_has_dalloca (all_at C form 36) ==>
+      ptr_discipline_upto F lo (SUC (LENGTH vs0.vs_gas_readings))
+        (all_at C form 36) vs0) ==>
+    ?q0 esc qsc stk36 PG36 tn36 ei36 s36 oms om hs h birth ids rp rv anns
+     nlife.
+      cp_entry36 C form g vs0 q0 esc qsc stk36 PG36 tn36 ei36 s36 oms om hs h /\
+      cp_entry_ann C form g nlife birth ids rp rv anns
+        stk36 PG36 tn36 ei36 s36 oms om hs h /\
+      s36.vs_labels = s.vs_labels
 Proof
   cheat
 QED
