@@ -90,9 +90,20 @@ val classified_invoke_root = ``\value_only inst.
     decode_invoke inst = SOME (label,args) /\ ret_buf_label label ==>
     ?r rest. args = Var r :: rest /\ r IN value_only``;
 
+val REL = inst [alpha |-> ``:string``]
+  ``\roots roots'. FST roots SUBSET FST roots' /\
+    SND roots SUBSET SND roots' /\ SND roots' INTER FST roots SUBSET SND roots``;
+
+val SEP = ``\func value_only v.
+  !r. r IN value_only ==> v NOTIN pointer_derived_vars func {r}``;
+
 val value_only_write_invariant = ``\P first last func ce reserved roots st.
   ^write_root_invariant P first last func ce (FST roots) reserved st /\
   SND roots SUBSET FST roots /\ SND roots SUBSET alloca_roots func /\
+  (!name v sz. FLOOKUP ce.ce_vars name = SOME (PtrVar (Var v) sz) ==>
+     ^SEP func (SND roots) v) /\
+  (!v sz. ce.ce_return_buf = SOME (PtrVar (Var v) sz) ==>
+     ^SEP func (SND roots) v) /\
   EVERY (^excludes_write_origins func (SND roots)) (added_insts first st) /\
   EVERY (^classified_invoke_root (SND roots)) (added_insts first st)``;
 
@@ -102,7 +113,7 @@ val value_only_child_step = ``\P first last func ce reserved
   !roots st v next.
     ^value_only_write_invariant P first last func ce reserved roots st /\
     action st = (v,next) /\ ci_mono next last ==>
-    ?roots'. FST roots SUBSET FST roots' /\ SND roots SUBSET SND roots' /\
+    ?roots'. ^REL roots roots' /\
       ^value_only_write_invariant P first last func ce reserved roots' next``;
 
 val internal_body_env = ``\(ce:compile_env) vars rb pc imm.
