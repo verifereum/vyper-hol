@@ -1,5 +1,6 @@
 Theory concretizePtrDallocaRuntimeBlockHistory
 Ancestors
+  o2PassContract[qualified]
   ptrSafeRun[qualified]
   concretizePtrDallocaRuntimeBlock concretizePtrDallocaGhostInterface
   concretizePtrMixedPhi
@@ -103,7 +104,7 @@ QED
 Theorem ptr_dalloca_historical_runtime_block:
   ptr_paired_prefix R lp positions lo vs C Ct
     h endpoint ht at done tokens registry births PT TG saved entries H calls ws /\
-  o1_ctx_shape C /\ q < LENGTH done /\ n0 = EL q done /\
+  o1_ctx_shape_at ShapeO2 C /\ q < LENGTH done /\ n0 = EL q done /\
   EL n0 H = (ts0,rw0,bw0,PT0,TG0,sv0,en0) /\
   ptr_tagged_chrono_step C (HD ts0) (EL n0 h) (EL (SUC n0) h)
     PT0 TG0 sv0 PT' TG' saved' /\
@@ -145,7 +146,7 @@ Proof
   `MEM (EL n0 h).po_fn C.ctx_functions` by
     (fs[ptr_observation_reachable_def] >> metis_tac[ptrSafeRunTheory.frame_reachable_functions_member]) >>
   `wf_function (EL n0 h).po_fn` by
-    (fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >> metis_tac[]) >>
+    (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, EVERY_MEM] >> metis_tac[]) >>
   `ptr_paired_alignment R lp positions h ht done H` by fs[ptr_paired_prefix_def] >>
   qpat_assum `ptr_paired_alignment _ _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE[ptr_paired_alignment_def]) >>

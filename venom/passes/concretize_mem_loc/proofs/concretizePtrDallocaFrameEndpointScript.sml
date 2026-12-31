@@ -1,5 +1,7 @@
 Theory concretizePtrDallocaFrameEndpoint
 Ancestors
+  o2ConcretizeSharedPilotScratch
+  o2UnitShapeDefs
   concretizeAnalysisMetadataSchedule[qualified]
   ptrSafeRun[qualified]
   concretizePtrDallocaGhostHistory concretizePtrDallocaEndpointDemands
@@ -57,6 +59,7 @@ Proof
   drule ptr_paired_prefix_samples >>
   disch_then (strip_assume_tac o
     REWRITE_RULE[ptr_paired_samples_def, ptr_sample_list_def]) >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   drule ptr_paired_prefix_transcript >> strip_tac >>
   drule ptr_structural_transcript_endpoint >> strip_tac >>
   drule ptr_structural_transcript_erasure >> strip_tac >>
@@ -85,6 +88,8 @@ Proof
     (fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >> metis_tac[]) >>
   `opaque_use_ok a.po_fn /\ label_positions_ok a.po_inst` by
     (fs[fn_shape_ok_def, EVERY_MEM, inst_shape_ok_def] >> metis_tac[]) >>
+  `o2_label_positions_ok a.po_inst` by
+    metis_tac[fn_shape_ok_def, EVERY_MEM, inst_shape_ok_o2_label_positions_ok] >>
   Cases_on `a.po_inst.inst_opcode = ALLOCA`
   >- (qpat_assum `at.po_inst = concretize_inst_with_positions _ _` mp_tac >>
       `LENGTH a.po_inst.inst_outputs = 1` by fs[inst_wf_def] >>

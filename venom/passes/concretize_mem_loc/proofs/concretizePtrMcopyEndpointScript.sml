@@ -1,5 +1,7 @@
 Theory concretizePtrMcopyEndpoint
-Ancestors concretizePtrMloadEndpoint concretizePtrWritePurity concretizePtrTaggedSupport
+Ancestors
+  o2ConcretizeSharedPilotScratch
+  concretizePtrMloadEndpoint concretizePtrWritePurity concretizePtrTaggedSupport
   concretizePtrMstoreProducer concretizePtrMloadIntegrationAudit
   concretizePtrOpaqueRetpc stackPlanGen stackPlanTypes
   concretizePtrPairedPrefix concretizePtrStructuralTranscript
@@ -50,6 +52,7 @@ Theorem ptr_paired_mcopy_endpoint_inputs_memory_static:
       OK (mcopy (w2n d) (w2n r) (w2n n) a.po_state))
 Proof
   strip_tac >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   drule ptr_paired_memory_endpoint >> strip_tac >>
   drule ptr_paired_memory_transcript >> strip_tac >>
   drule ptr_structural_transcript_erasure >> strip_tac >>

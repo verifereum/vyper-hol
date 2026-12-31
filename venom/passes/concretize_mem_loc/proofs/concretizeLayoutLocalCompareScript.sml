@@ -1,5 +1,6 @@
 Theory concretizeLayoutLocalCompare
 Ancestors
+  o2ConcretizeSharedPilotScratch
   concretizeAnalysisMetadataSchedule[qualified] concretizeLayoutCutSafe concretizeLayoutPointerRanges frameRelocationCompareAccess
   frameRelocationCompareSteps frameActivationSeparation frameResolvedTrace
   frameActivationLifetime frameActivationCache frameJointTransition finite_map list
@@ -106,6 +107,7 @@ Proof
      MEM (Allocation aid,concretize_positions C' owner aid,sz) g.fn_mems_used` by
     (fs[concretizeLayoutMetadataScheduleTheory.canonical_metadata_def] >>
      metis_tac[venomInstTheory.lookup_function_MEM, venomInstTheory.FIND_MEM]) >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   drule_all ptr_stage_mems_endpoint_bound >> strip_tac >>
   fs[] >> decide_tac
 QED

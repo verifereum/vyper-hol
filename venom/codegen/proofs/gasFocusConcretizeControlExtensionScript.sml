@@ -1,5 +1,6 @@
 Theory gasFocusConcretizeControlExtension
 Ancestors
+  o2PassContract[qualified]
   gasFocusConcretizeInvokeSuccessor gasFocusConcretizeJumpScalar
   concretizePtrPairedJump concretizePtrPairedJumpEntry
   concretizePtrPairedPrefix concretizePtrStructuralTranscript
@@ -59,7 +60,7 @@ Theorem ptr_focus_jump_extension:
   taint_ok a.po_fn a.po_taint a.po_inst a.po_state /\
   allocas_from lo a.po_state /\
   (ctx_has_dalloca C ==> allocas_below_fmp a.po_state) /\
-  o1_ctx_shape C /\
+  o1_ctx_shape_at ShapeO2 C /\
   EVERY (\f. fn_inst_wf f /\ retpc_shape_ok f /\ opaque_use_ok f /\
     EVERY bb_well_formed f.fn_blocks /\ ALL_DISTINCT (fn_labels f) /\
     (!i. MEM i (fn_insts f) /\ i.inst_opcode = ALLOCA ==>

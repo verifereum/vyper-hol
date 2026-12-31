@@ -1,5 +1,6 @@
 Theory concretizeAnalysisSafeKill
 Ancestors
+  o2PassContract[qualified]
   concretizeAnalysisMetadataSchedule[qualified] venomWfProps
   concretizeAnalysisRuntimeSizes concretizeAnalysisReverseInstance
   concretizeAnalysisSuccessfulWrites concretizePtrReadCoverage
@@ -13,7 +14,7 @@ Theorem concretize_production_kill_covers_static[local]:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     view C C' /\
   concretize_view_mems_kept view C' /\
-  o1_ctx_shape C /\
+  o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   callee_first names C.ctx_functions /\ ctx_inst_ids_distinct C /\
   (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
@@ -41,7 +42,7 @@ Proof
   `frame_reachable F vs0 C stk PG G tn fn inst s` by
     metis_tac[joint_origin_history_erasure, origin_frame_erasure] >>
   `EVERY wf_function C.ctx_functions /\ EVERY fn_inst_wf C.ctx_functions` by
-    (gvs[o1_ctx_shape_def, EVERY_MEM] >> metis_tac[o1_fn_shape_def]) >>
+    (gvs[o2PassContractTheory.o1_ctx_shape_at_def, EVERY_MEM] >> metis_tac[o2PassContractTheory.o1_fn_shape_at_def]) >>
   `EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions` by
     (fs[EVERY_MEM, fn_inst_wf_def, fn_insts_def, fn_insts_blocks_flat, MEM_FLAT, MEM_MAP] >>
      metis_tac[]) >>
@@ -76,7 +77,7 @@ Theorem concretize_protected_cached_byte_no_kill_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     view C C' /\
   concretize_view_mems_kept view C' /\
-  o1_ctx_shape C /\
+  o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   callee_first names C.ctx_functions /\ ctx_inst_ids_distinct C /\
   (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\

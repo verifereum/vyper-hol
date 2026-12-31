@@ -1,5 +1,7 @@
 Theory concretizePtrRetpcProducer
-Ancestors concretizePtrRequestHistory concretizePtrReturnTransport
+Ancestors
+  o2ConcretizeSharedPilotScratch
+  concretizePtrRequestHistory concretizePtrReturnTransport
   concretizePtrTaggedSupport concretizePtrSourceOwnership
   concretizePtrPairedNextAttach concretizePtrPairedPrefixProbe
   concretizePtrOpaqueRetpc concretizeStepStructure concretizeStepShape
@@ -49,6 +51,7 @@ Theorem ptr_paired_prefix_retpc_param_static:
       (H ++ [(tokens,registry,births,PT,TG',saved,entries)]) calls ws
 Proof
   strip_tac >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   drule ptr_paired_prefix_endpoint >> strip_tac >>
   drule ptr_paired_prefix_transcript >> strip_tac >>
   drule ptr_structural_transcript_erasure >> strip_tac >>

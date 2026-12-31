@@ -1,5 +1,6 @@
 Theory concretizeLayoutWriteCall
 Ancestors
+  o2ConcretizeSharedPilotScratch
   concretizeAnalysisMetadataSchedule[qualified] concretizeLayoutCutSafe o1SafeUpto concretizeLayoutCommonCall concretizeAnalysisWriteLiveset
   o1ScheduleDecompHelpers concretizeAnalysisOwnership concretizeAnalysisTemporalDemand
   concretizeAnalysisImportedDemand concretizeAnalysisImportSizes
@@ -34,6 +35,7 @@ Theorem concretize_common_call_write_activation_disjoint_headroom_static:
   pA+szA <= pB \/ pB+szB <= pA
 Proof
   strip_tac >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   `n <= LENGTH es` by decide_tac >>
   `joint_config_reachable vs0 C (EL n (q0::qs)) /\
    joint_transition C (EL n (q0::qs)) (EL n es) (EL (SUC n) (q0::qs))` by

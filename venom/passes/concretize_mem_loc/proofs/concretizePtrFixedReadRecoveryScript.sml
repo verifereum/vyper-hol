@@ -1,5 +1,7 @@
 Theory concretizePtrFixedReadRecovery
-Ancestors o1PassContract unitTransformDefs concretizePtrOwnerFloor concretizePtrFixedReadAudit concretizePtrFixedWriteReflection
+Ancestors
+  o2ConcretizeSharedPilotScratch
+  o1PassContract unitTransformDefs concretizePtrOwnerFloor concretizePtrFixedReadAudit concretizePtrFixedWriteReflection
   concretizePtrRevertHistory concretizePtrActualWrites
   concretizePtrActiveWriteOwner concretizePtrHistoryObservation
   concretizePtrOwnedReadAudit concretizePtrActualByteFrame
@@ -33,6 +35,7 @@ Theorem ptr_paired_fixed_read_recovery_static:
   read_byte x endpoint.po_state.vs_memory = read_byte x at.po_state.vs_memory
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   drule ptr_paired_prefix_transcript >> strip_tac >>
   drule ptr_structural_transcript_erasure >> strip_tac >>
   drule ptr_structural_trace_source >> strip_tac >>

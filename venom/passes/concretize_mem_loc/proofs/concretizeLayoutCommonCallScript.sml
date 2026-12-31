@@ -1,5 +1,6 @@
 Theory concretizeLayoutCommonCall
 Ancestors
+  o2ConcretizeSharedPilotScratch
   concretizeAnalysisMetadataSchedule[qualified] concretizeLayoutCutSafe o1SafeUpto concretizeLayoutInterference concretizeLayoutNumeric
   concretizeLayoutMetadataSchedule concretizeLayoutDemand
   concretizeAnalysisImportSizes concretizeAnalysisRuntimeItems
@@ -120,7 +121,8 @@ Proof
      simp[] >> metis_tac[]) >>
   `!inst p s. MEM inst (fn_insts caller) /\ is_alloca_op inst.inst_opcode ==>
       ~MEM (Allocation inst.inst_id,p,s) (imported_mems_used observed.cu_context caller)` by
-    (rpt strip_tac >> drule_all concretize_imports_exclude_local >>
+    (rpt strip_tac >> imp_res_tac o1_ctx_shape_implies_o2 >>
+      drule_all concretize_imports_exclude_local >>
      simp[EXISTS_MEM, EXISTS_PROD] >> metis_tac[]) >>
   `sinter inst_addr_to addrsA addrsB <> []` by
     (`MEM (s0.vs_current_bb,s0.vs_inst_idx) (sinter inst_addr_to addrsA addrsB)` by

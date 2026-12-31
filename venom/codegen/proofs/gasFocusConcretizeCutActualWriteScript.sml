@@ -1,5 +1,7 @@
 Theory gasFocusConcretizeCutActualWrite
 Ancestors
+  o2UnitShapeDefs[qualified]
+  o2PassContract[qualified]
   concretizeAnalysisMetadataSchedule[qualified]
   gasFocusConcretizeEndpointCut gasFocusChronologicalCut
   concretizePtrPairedFields concretizePtrStageReserved concretizePtrPlacementBounds
@@ -24,7 +26,7 @@ Ancestors
 Theorem ptr_paired_historical_event_upto[local]:
   ptr_paired_prefix R lp positions lo vs C C'
     h endpoint ht at done tokens registry births PT TG saved entries H calls ws /\
-  o1_ctx_shape C /\ ptr_discipline_upto F lo n C vs /\ gas_cut n vs at.po_state /\
+  o1_ctx_shape_at ShapeO2 C /\ ptr_discipline_upto F lo n C vs /\ gas_cut n vs at.po_state /\
   q < LENGTH done ==>
   ?tsj rj bj PTj TGj sj ej next.
     EL (EL q done) H = (tsj,rj,bj,PTj,TGj,sj,ej) /\
@@ -86,7 +88,7 @@ Proof
   `MEM aa.po_fn C.ctx_functions` by
     (fs[ptr_observation_reachable_def] >> drule ptr_frame_context_membership >> simp[]) >>
   `fn_inst_ids_distinct aa.po_fn` by
-    (fs[o1_ctx_shape_def, o1_fn_shape_def, fn_shape_ok_def,
+    (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, o2UnitShapeDefsTheory.fn_shape_ok_at_def,
         EVERY_MEM, wf_function_def] >> metis_tac[]) >>
   `(EL q ht).po_inst = concretize_inst_with_positions (lp aa.po_fn) aa.po_inst` by
     (irule ptr_departed_cursor_instruction >> simp[]) >>
@@ -111,7 +113,7 @@ Theorem ptr_paired_actual_write_classification_upto[local]:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     view C C' /\
   concretize_view_mems_kept view C' /\
-  o1_ctx_shape C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
+  o1_ctx_shape_at ShapeO2 C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
   code_layout_valid vs /\ EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ptr_discipline_upto F lo n C vs /\ gas_cut n vs at.po_state /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
@@ -164,7 +166,7 @@ Proof
   `EVERY (\fn. EVERY inst_wf (fn_insts fn)) C.ctx_functions` by
     (pure_once_rewrite_tac[EVERY_MEM] >> qx_gen_tac `f` >> strip_tac >>
      BETA_TAC >> irule ptr_fn_inst_wf_flat >>
-     fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
+     fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, EVERY_MEM] >>
      first_x_assum drule >> simp[]) >>
   drule_all ptr_source_ownership_erases_upto >> strip_tac >>
   drule ptr_discipline_upto_fn_ptr_ok >> strip_tac >>
@@ -173,9 +175,9 @@ Proof
   drule ptr_frame_operand_instructions >> strip_tac >>
   qmatch_asmsub_abbrev_tac `ptr_mixed_vars bj positions TGj aa.po_taint
     aa.po_fn (EL q ht).po_fn aa.po_state (EL q ht).po_state` >>
-  `fn_ptr_ok P aa.po_fn /\ opaque_use_ok aa.po_fn /\ label_positions_ok aa.po_inst` by
-    (fs[o1_ctx_shape_def, o1_fn_shape_def, fn_shape_ok_def, EVERY_MEM,
-        inst_shape_ok_def] >> metis_tac[]) >>
+  `fn_ptr_ok P aa.po_fn /\ opaque_use_ok aa.po_fn /\ o2_label_positions_ok aa.po_inst` by
+    (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, o2UnitShapeDefsTheory.fn_shape_ok_at_def, EVERY_MEM,
+        o2UnitShapeDefsTheory.inst_shape_ok_at_def] >> metis_tac[]) >>
   `aa.po_inst.inst_opcode <> DRET` by
     (Cases_on `aa.po_inst.inst_opcode = SETFMP` >> simp[] >>
      irule (cj 2 ptrDisciplineTheory.fn_ptr_ok_non_setfmp) >> simp[] >>
@@ -230,7 +232,7 @@ Theorem ptr_paired_actual_write_origin_upto:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     view C C' /\
   concretize_view_mems_kept view C' /\
-  o1_ctx_shape C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
+  o1_ctx_shape_at ShapeO2 C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
   code_layout_valid vs /\ EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ptr_discipline_upto F lo n C vs /\ gas_cut n vs at.po_state /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
@@ -263,7 +265,7 @@ Theorem ptr_paired_identity_write_reflection_upto[local]:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     view C C' /\
   concretize_view_mems_kept view C' /\
-  o1_ctx_shape C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
+  o1_ctx_shape_at ShapeO2 C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
   code_layout_valid vs /\ EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   fixed_region_reserved lo C /\ ptr_discipline_upto F lo n C vs /\ gas_cut n vs at.po_state /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
@@ -304,7 +306,7 @@ Theorem ptr_paired_fixed_actual_write_reflection_upto:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     view C C' /\
   concretize_view_mems_kept view C' /\
-  o1_ctx_shape C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
+  o1_ctx_shape_at ShapeO2 C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
   code_layout_valid vs /\ EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   fixed_region_reserved lo C /\ ptr_discipline_upto F lo n C vs /\ gas_cut n vs at.po_state /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
@@ -443,7 +445,7 @@ Theorem focus_cut_paired_actual_write_identity:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     view C C' /\
   concretize_view_mems_kept view C' /\
-  o1_ctx_shape C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
+  o1_ctx_shape_at ShapeO2 C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
   code_layout_valid vs /\ EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   alloca_frontier_upto n C vs /\ fixed_region_reserved lo C /\
   ptr_discipline_upto F lo n C vs /\ gas_cut n vs at.po_state /\

@@ -1,5 +1,6 @@
 Theory concretizeAnalysisMetadataOwnership
 Ancestors
+  o2PassContract[qualified]
   concretizeAnalysisMetadata concretizeAnalysisOwnership
   concretizeAnalysisMetadataSchedule staticLayoutAllocatorProofs
   concretizeStageLookup concretizeMemLocDefs list fcgBridge fcgDefs
@@ -57,13 +58,13 @@ Proof
 QED
 
 Theorem source_invoke_lookup:
-  o1_ctx_shape C /\ MEM fn C.ctx_functions /\
+  o1_ctx_shape_at ShapeO2 C /\ MEM fn C.ctx_functions /\
   MEM name (fn_invoke_targets fn) ==>
   ?callee. lookup_function name C.ctx_functions = SOME callee /\
     source_call C fn callee
 Proof
-  simp[o1_ctx_shape_def, EVERY_MEM] >> rpt strip_tac >>
-  `fn_invoke_ok (ctx_fn_names C) fn` by metis_tac[o1_fn_shape_def] >>
+  simp[o2PassContractTheory.o1_ctx_shape_at_def, EVERY_MEM] >> rpt strip_tac >>
+  `fn_invoke_ok (ctx_fn_names C) fn` by metis_tac[o2PassContractTheory.o1_fn_shape_at_def] >>
   `MEM name (ctx_fn_names C)` by
     (gvs[invoke_target_instruction, fn_invoke_ok_def] >>
      first_x_assum drule_all >> simp[]) >>
@@ -93,7 +94,7 @@ QED
 Theorem concretize_stage_source_owns_bounded[local]:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     view C C' /\
-  concretize_view_mems_kept view C' /\ o1_ctx_shape C /\
+  concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   callee_first names C.ctx_functions ==>
   !n name fn out.
@@ -128,7 +129,7 @@ QED
 Theorem concretize_stage_source_owns:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     view C C' /\
-  concretize_view_mems_kept view C' /\ o1_ctx_shape C /\
+  concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   callee_first names C.ctx_functions /\
   lookup_function name C.ctx_functions = SOME fn /\
@@ -147,7 +148,7 @@ Theorem concretize_observed_source_owns:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     view C C' /\
   concretize_view_mems_kept view C' /\
-  o1_ctx_shape C /\
+  o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   callee_first names C.ctx_functions /\
   MEM caller C.ctx_functions /\ view C' caller observed /\

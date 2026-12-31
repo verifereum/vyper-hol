@@ -1,5 +1,6 @@
 Theory concretizePtrDallocaEarlierRead
 Ancestors
+  o2ConcretizeSharedPilotScratch
   concretizeAnalysisMetadataSchedule[qualified]
   concretizePtrPairedPrefix
   concretizePtrDallocaWriterGeometry concretizePtrDallocaWriterProbe
@@ -154,7 +155,8 @@ Proof
     simp[mem_read_ops_def, source_memory_read_ranges_def] >>
   `!id pos size. FLOOKUP positions (Allocation id) = SOME (pos,size) ==>
      pos+size < dimword(:256)` by
-    (rpt strip_tac >> drule_all ptr_stage_placements_strict_bound >> simp[]) >>
+    (rpt strip_tac >> imp_res_tac o1_ctx_shape_implies_o2 >>
+      drule_all ptr_stage_placements_strict_bound >> simp[]) >>
   drule_all ptr_dalloca_demand_writer_index_static >> strip_tac >>
   drule_all (SPEC_ALL ptr_dalloca_read_byte_classification
     |> Q.INST [`ops` |-> `<|iao_ofst := cp_src; iao_size := SOME cp_n; iao_max_size := SOME cp_n|>`]

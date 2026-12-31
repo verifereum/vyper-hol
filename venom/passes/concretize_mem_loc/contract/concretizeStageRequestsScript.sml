@@ -6,6 +6,7 @@
  *)
 Theory concretizeStageRequests
 Ancestors
+  o2ConcretizeSharedPilotScratch
   concretizeStageSim dfgDefs fmpRestoreCheck o1RequestContract o1PassContract ptrDiscipline
   unitMemInv concretizeMemLocDefs venomPassDispatcher cfgWf
   concretizeLayoutStageSimulation concretizeLayoutCorridorRequests
@@ -59,6 +60,7 @@ Theorem layout_stage_request_finite_abort_headroom_static[local]:
     LIST_REL (request_agree_except D) post.vs_requests post'.vs_requests
 Proof
   strip_tac >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   `MEM fn C.ctx_functions /\ fn.fn_name = name` by
     metis_tac[venomInstTheory.lookup_function_MEM,
               ctxLookupAgreeHelpersTheory.lookup_function_selected_name] >>
@@ -524,7 +526,8 @@ Proof
      canonical driver at the actual scheduled function. *)
   `vs.vs_allocas = FEMPTY` by fs[o1_initial_state_ok_def] >>
   `EVERY (\g. EVERY inst_wf (fn_insts g)) B.ctx_functions` by
-    metis_tac[o1_ctx_shape_instructions_wf] >>
+    (qpat_assum `o1_ctx_shape B`
+      (mp_tac o MATCH_MP o1_ctx_shape_instructions_wf o MATCH_MP o1_ctx_shape_implies_o2) >> simp[]) >>
   `EVERY wf_function B.ctx_functions` by
     (qpat_assum `o1_ctx_shape B`
        (fn th => rpt (pop_assum kall_tac) >> mp_tac th) >>

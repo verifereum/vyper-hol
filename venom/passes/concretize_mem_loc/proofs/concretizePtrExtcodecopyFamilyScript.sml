@@ -3,6 +3,7 @@
  *)
 Theory concretizePtrExtcodecopyFamily
 Ancestors
+  o2ConcretizeSharedPilotScratch
   concretizePtrStorageReadProducer concretizePtrBufferCopyContent concretizePtrPairedNextAttach
   concretizePtrWriteClassification concretizePtrRequestHistory concretizePtrTaintContent
   concretizePtrPrefixLedger ptrDiscipline codegenRel memLocDefs
@@ -179,7 +180,9 @@ Theorem ptr_extcodecopy_prefix_execution_static[local]:
       read_byte (w2n dst+i) post.vs_memory =
       read_byte (w2n dt+i) zt.po_state.vs_memory)
 Proof
-  strip_tac >> drule ptr_paired_prefix_endpoint >> strip_tac >>
+  strip_tac >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
+  drule ptr_paired_prefix_endpoint >> strip_tac >>
   drule ptr_paired_prefix_transcript >> strip_tac >>
   drule ptr_structural_transcript_erasure >> strip_tac >>
   drule ptr_structural_trace_ownership >> strip_tac >>
@@ -318,7 +321,9 @@ Theorem ptr_extcodecopy_transcript_successor_static[local]:
       read_byte (w2n dst+j) z.po_state.vs_memory =
       read_byte (w2n dt+j) zt.po_state.vs_memory)
 Proof
-  strip_tac >> drule_all ptr_extcodecopy_prefix_execution_static >> strip_tac >>
+  strip_tac >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
+  drule_all ptr_extcodecopy_prefix_execution_static >> strip_tac >>
   drule ptr_paired_prefix_transcript >> strip_tac >>
   drule ptr_structural_transcript_erasure >> strip_tac >>
   drule ptr_structural_trace_ownership >> strip_tac >>
@@ -398,6 +403,7 @@ Theorem ptr_extcodecopy_write_certificate_static[local]:
     (LENGTH h - 1,LENGTH done,rho)
 Proof
   strip_tac >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   drule ptr_paired_prefix_endpoint >> strip_tac >>
   drule ptr_paired_prefix_transcript >> strip_tac >>
   drule ptr_structural_transcript_erasure >> strip_tac >>
@@ -596,6 +602,7 @@ Theorem ptr_extcodecopy_prefix_step_static[local]:
     (H ++ [(tokens,registry,births,PT,TG,saved,entries)]) calls (ws ++ extra)
 Proof
   strip_tac >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   `a.po_inst.inst_outputs = []` by
     (drule_all ptr_extcodecopy_prefix_execution_static >> strip_tac >> simp[]) >>
   drule_all ptr_extcodecopy_transcript_successor_static >> strip_tac >>

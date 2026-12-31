@@ -1,5 +1,7 @@
 Theory gasFocusConcretizeCutComparison
 Ancestors
+  o2UnitShapeDefs[qualified]
+  o2PassContract[qualified]
   concretizeAnalysisMetadataSchedule[qualified] concretizePtrComparisonStep[qualified] marker[qualified,ignore_grammar]
   concretizePtrComparisonTransport concretizePtrValueTransport
   concretizePtrOrdinaryNext concretizePtrPairedPrefix concretizePtrPairedFields
@@ -296,7 +298,7 @@ Theorem ptr_focus_comparison_step:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     view C C' /\
   concretize_view_mems_kept view C' /\
-  o1_ctx_shape C /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
+  o1_ctx_shape_at ShapeO2 C /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ callee_first names C.ctx_functions /\
   o1_initial_state_ok vs /\ ptr_discipline_upto F lo n C vs /\
   gas_cut n vs at.po_state /\
@@ -325,7 +327,7 @@ Proof
   `MEM a.po_inst (fn_insts a.po_fn)` by
     (fs[active_inst_def, fn_insts_MEM] >> metis_tac[MEM_EL]) >>
   `EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions` by
-    (fs[o1_ctx_shape_def, o1_fn_shape_def, wf_function_def,
+    (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, wf_function_def,
         EVERY_MEM, fn_inst_wf_def, fn_insts_MEM] >> metis_tac[]) >>
   `inst_wf a.po_inst` by
     (qpat_assum `EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions`
@@ -401,7 +403,7 @@ Resume ptr_focus_comparison_step[operands]:
   `EVERY (ptr_nonopaque_operand a.po_fn) a.po_inst.inst_operands` by
     (irule ptr_nonopaque_instruction_operands >>
      `opaque_use_ok a.po_fn` by
-       (fs[o1_ctx_shape_def, o1_fn_shape_def, fn_shape_ok_def, EVERY_MEM] >> metis_tac[]) >>
+       (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, o2UnitShapeDefsTheory.fn_shape_ok_at_def, EVERY_MEM] >> metis_tac[]) >>
      fs[MEM]) >>
   fs[MEM, taint_ok_def, EVERY_MEM] >> rpt strip_tac >>
   qpat_x_assum `!op. MEM op _ /\ _ ==> _` (qspec_then `op` mp_tac) >>
@@ -410,12 +412,12 @@ QED
 
 Resume ptr_focus_comparison_step[attach]:
   markerLib.RESUME_TAC >>
-  `o1_fn_shape C a.po_fn` by
-    (qpat_assum `o1_ctx_shape C` (mp_tac o REWRITE_RULE [o1_ctx_shape_def, EVERY_MEM]) >>
+  `o1_fn_shape_at ShapeO2 C a.po_fn` by
+    (qpat_assum `o1_ctx_shape_at ShapeO2 C` (mp_tac o REWRITE_RULE [o2PassContractTheory.o1_ctx_shape_at_def, EVERY_MEM]) >>
      simp[]) >>
   `EVERY bb_well_formed a.po_fn.fn_blocks /\ ALL_DISTINCT (fn_labels a.po_fn)` by
-    (qpat_assum `o1_fn_shape C a.po_fn`
-       (mp_tac o REWRITE_RULE [o1_fn_shape_def, wf_function_def, EVERY_MEM]) >>
+    (qpat_assum `o1_fn_shape_at ShapeO2 C a.po_fn`
+       (mp_tac o REWRITE_RULE [o2PassContractTheory.o1_fn_shape_at_def, wf_function_def, EVERY_MEM]) >>
      simp[EVERY_MEM]) >>
   `?i. active_inst a.po_fn i
      ((update_var out v a.po_state) with vs_inst_idx := SUC a.po_state.vs_inst_idx)` by

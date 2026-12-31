@@ -1,5 +1,6 @@
 Theory concretizeAnalysisTemporalDemand
 Ancestors
+  o2ConcretizeSharedPilotScratch
   concretizeAnalysisMetadataSchedule[qualified]
   ptrSafeRun[qualified]
   concretizeLayoutCutSafe o1SafeUpto
@@ -337,6 +338,7 @@ Proof
   `EVERY (fn_ptr_ok P) C.ctx_functions` by
     (fs[EVERY_MEM] >> metis_tac[]) >>
   `access_ok lo G fn inst s` by (drule_all ptr_discipline_upto_at >> simp[]) >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   drule_all concretize_protected_cached_byte_no_kill_static >> simp[]
 QED
 

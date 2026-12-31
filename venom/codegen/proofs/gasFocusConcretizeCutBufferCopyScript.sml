@@ -1,5 +1,7 @@
 Theory gasFocusConcretizeCutBufferCopy
 Ancestors
+  o2UnitShapeDefs[qualified]
+  o2PassContract[qualified]
   concretizeAnalysisMetadataSchedule[qualified] concretizePtrBufferCopyFamily[qualified]
   gasFocusConcretizeTaggedSupport concretizePtrParamSupport
   concretizePtrBufferCopyContent concretizePtrOrdinaryNext
@@ -233,7 +235,7 @@ Theorem ptr_focus_buffer_copy_step:
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc) view C C' /\
   concretize_view_mems_kept view C' /\
-  o1_ctx_shape C /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
+  o1_ctx_shape_at ShapeO2 C /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\ callee_first names C.ctx_functions /\
   frame_reachable F vs C a.po_stack a.po_params a.po_prov a.po_taint
     a.po_fn a.po_inst a.po_state /\
@@ -257,7 +259,7 @@ Proof
   `dyn_floor C a.po_state = dyn_floor C vs` by
     (drule frame_reachable_initial_fmp >> simp[dyn_floor_def]) >>
   `EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions` by
-    (fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM, fn_inst_wf_def, fn_insts_MEM] >>
+    (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, EVERY_MEM, fn_inst_wf_def, fn_insts_MEM] >>
      metis_tac[]) >>
   drule_all ptr_focus_source_tagged_support >> strip_tac >>
   `active_inst a.po_fn a.po_inst a.po_state` by
@@ -267,7 +269,7 @@ Proof
     (fs[active_inst_def, fn_insts_MEM] >> metis_tac[lookup_block_MEM, MEM_EL]) >>
   `inst_wf a.po_inst /\ fn_ptr_ok P a.po_fn /\ opaque_use_ok a.po_fn /\
    EVERY bb_well_formed a.po_fn.fn_blocks /\ ALL_DISTINCT (fn_labels a.po_fn)` by
-    (fs[o1_ctx_shape_def, o1_fn_shape_def, wf_function_def, fn_shape_ok_def, EVERY_MEM] >>
+    (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, wf_function_def, o2UnitShapeDefsTheory.fn_shape_ok_at_def, EVERY_MEM] >>
      metis_tac[]) >>
   `?dop sop nop. a.po_inst.inst_operands = [dop;sop;nop] /\ a.po_inst.inst_outputs = []` by
     (fs[MEM] >> gvs[inst_wf_def, LENGTH_EQ_NUM_compute]) >>

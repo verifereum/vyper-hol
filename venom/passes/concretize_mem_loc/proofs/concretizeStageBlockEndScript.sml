@@ -1,5 +1,7 @@
 Theory concretizeStageBlockEnd
 Ancestors
+  o2ConcretizeSharedPilotScratch
+  o2PassContract[qualified]
   ptrSafeRun[qualified]
   concretizeLocalBlockEnd concretizeInvokeBlockEnd concretizeBlockEnd
   concretizeStageLookup concretizePtrExecutedCoverage concretizePtrAllocationSize
@@ -56,7 +58,7 @@ Proof
 QED
 
 Triviality entry_owner_fun:
-  ptr_observation_reachable vs C a /\ o1_ctx_shape C /\
+  ptr_observation_reachable vs C a /\ o1_ctx_shape_at ShapeO2 C /\
   C.ctx_entry = SOME entry ==>
   lookup_function entry C.ctx_functions = SOME (ptr_owner_view 0 a).cf_fn
 Proof
@@ -64,7 +66,7 @@ Proof
   drule_all frame_entry_last >> strip_tac >>
   drule ptrSafeRunTheory.frame_reachable_functions_member >> strip_tac >>
   `ALL_DISTINCT (MAP (\f. f.fn_name) C.ctx_functions)` by
-    fs[o1_ctx_shape_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def] >>
+    fs[o2PassContractTheory.o1_ctx_shape_at_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def] >>
   simp[lookup_function_member_iff] >>
   Cases_on `a.po_stack` >> fs[ptr_owner_view_def, LAST_EL, EVERY_EL] >>
   rename1 `a.po_stack = first :: rest` >>
@@ -123,7 +125,7 @@ Theorem concretize_stage_owner_block_end:
   concretize_view_mems_kept view C' /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
-  o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
+  o1_ctx_shape_at ShapeO2 C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
                      code_layout_valid vs) /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   EVERY all_reachable C.ctx_functions /\ EVERY ssa_form C.ctx_functions /\
@@ -177,7 +179,7 @@ Resume concretize_stage_owner_block_end[entry_owned]:
    EVERY inst_wf (fn_insts f.cf_fn) /\ ssa_form f.cf_fn /\ all_reachable f.cf_fn` by
     (mp_tac (MATCH_MP venomInstTheory.lookup_function_MEM
        (ASSUME ``lookup_function entry C.ctx_functions = SOME f.cf_fn``)) >>
-     fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM, fn_inst_wf_def,
+     fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, EVERY_MEM, fn_inst_wf_def,
         fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[]) >>
   `active_inst f.cf_fn f.cf_inst f.cf_state` by
     (simp[Abbr `f`] >> drule ptr_owner_view_active >> simp[]) >>
@@ -248,6 +250,7 @@ Proof
   drule_all ptr_stage_placements_live_owner_static >> strip_tac >>
   `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
     (fs[ptr_discipline_def, EVERY_MEM] >> metis_tac[]) >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   mp_tac (Q.INST [`view` |-> `o1_walk_view rpolicy 2`]
     concretize_stage_owner_block_end) >>
   impl_tac >- (rpt conj_tac >> asm_rewrite_tac[]) >>
@@ -259,7 +262,7 @@ Theorem concretize_stage_entry_reserved_block_end:
     view C C' /\
   concretize_view_mems_kept view C' /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  o1_ctx_shape C /\ fixed_region_reserved lo C /\
+  o1_ctx_shape_at ShapeO2 C /\ fixed_region_reserved lo C /\
   global_reserved_end C.ctx_global_reserved 0 = SOME global_end /\
   ptr_observation_reachable vs C a /\ C.ctx_entry = SOME entry /\
   lookup_function entry C'.ctx_functions = SOME output ==>
@@ -304,6 +307,7 @@ Theorem concretize_stage_block_end_le_max_live:
   bound <= eom
 Proof
   strip_tac >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   `C.ctx_entry = SOME entry /\ C.ctx_global_reserved = C'.ctx_global_reserved` by
     fs[ctx_pass_stage_def] >>
   drule_all ptr_stage_lookup_origin >> strip_tac >>

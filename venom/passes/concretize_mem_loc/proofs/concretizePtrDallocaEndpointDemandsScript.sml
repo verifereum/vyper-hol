@@ -1,5 +1,6 @@
 Theory concretizePtrDallocaEndpointDemands
 Ancestors
+  o2UnitShapeDefs
   concretizePtrDallocaRuntimeSteps concretizePtrDallocaDisciplineTransport
   concretizePtrValueTransport concretizePtrDallocaGhostInterface
   concretizePtrScalarCoreProducer concretizePtrShiftProducer
@@ -326,7 +327,7 @@ QED
 
 Theorem ptr_dalloca_range_cases[local]:
   fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\ inst_wf inst /\
-  opaque_use_ok fn /\ label_positions_ok inst /\
+  opaque_use_ok fn /\ o2_label_positions_ok inst /\
   ptr_ledger_erases dyn births TG G /\ FDOM G SUBSET fn_pv P fn /\
   ptr_mixed_vars births positions TG tn fn ft s t /\
   s.vs_labels = t.vs_labels /\ taint_ok fn tn inst s /\
@@ -393,7 +394,7 @@ QED
    the current instruction's memory offsets, not target access ranges. *)
 Theorem ptr_dalloca_access_cases:
   fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\ inst_wf inst /\
-  opaque_use_ok fn /\ label_positions_ok inst /\
+  opaque_use_ok fn /\ o2_label_positions_ok inst /\
   ptr_ledger_erases dyn births TG G /\ FDOM G SUBSET fn_pv P fn /\
   ptr_mixed_vars births positions TG tn fn ft s t /\
   s.vs_labels = t.vs_labels /\ taint_ok fn tn inst s /\

@@ -1,5 +1,6 @@
 Theory concretizeLayoutLocalDemand
 Ancestors
+  o2ConcretizeSharedPilotScratch
   concretizeAnalysisMetadataSchedule[qualified] concretizeLayoutCutSafe o1SafeUpto concretizeLayoutCommonCall concretizeLayoutInterference
   concretizeLayoutNumeric concretizeMemLocDefs staticLayoutAllocatorProofs
   concretizeAnalysisWriteLiveset concretizeAnalysisOwnerDemand
@@ -92,6 +93,7 @@ Theorem concretize_same_activation_write_demand_disjoint_headroom_static:
   pA+szA <= pB \/ pB+szB <= pA
 Proof
   strip_tac >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   `vs0.vs_allocas = FEMPTY` by gvs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
   `activation_cache (EL n (q0::qs)) d owner aidA (bA,szA)` by
     (irule (cj 2 joint_untainted_demand_cache) >>

@@ -1,5 +1,7 @@
 Theory concretizeAnalysisImportSizes
 Ancestors
+  o2ConcretizeSharedPilotScratch
+  o2PassContract[qualified]
   concretizeAnalysisMetadataSchedule[qualified]
   concretizeAnalysisMetadataOwnership concretizeAnalysisOwnership
   concretizeAnalysisMetadata concretizeAnalysisSizes concretizeMemLocDefs
@@ -17,6 +19,7 @@ Proof
   assume_tac concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept >>
   strip_tac >> irule imported_mems_used_every >> rpt strip_tac >>
   `MEM name (fn_invoke_targets caller)` by metis_tac[invoke_target_instruction] >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   drule_all concretize_observed_source_owns >> strip_tac >>
   gvs[EVERY_MEM, FORALL_PROD] >> rpt strip_tac >>
   irule source_owns_prepend_call >> metis_tac[]
@@ -26,7 +29,7 @@ Theorem concretize_imports_exclude_local:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     view C C' /\
   concretize_view_mems_kept view C' /\
-  o1_ctx_shape C /\
+  o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   callee_first names C.ctx_functions /\ ctx_inst_ids_distinct C /\
   MEM caller C.ctx_functions /\ view C' caller observed /\
@@ -73,7 +76,7 @@ Theorem concretize_local_context_size:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     view C C' /\
   concretize_view_mems_kept view C' /\
-  o1_ctx_shape C /\
+  o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   callee_first names C.ctx_functions /\ ctx_inst_ids_distinct C /\
   MEM caller C.ctx_functions /\ view C' caller observed /\

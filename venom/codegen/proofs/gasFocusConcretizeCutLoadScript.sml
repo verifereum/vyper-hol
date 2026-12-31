@@ -1,5 +1,7 @@
 Theory gasFocusConcretizeCutLoad
 Ancestors
+  o2UnitShapeDefs[qualified]
+  o2PassContract[qualified]
   concretizeAnalysisMetadataSchedule[qualified] concretizePtrExecutedCoverage[qualified,ignore_grammar] marker[qualified,ignore_grammar]
   concretizePtrMixedLoadTransport concretizePtrLoadTransport
   concretizePtrOrdinaryNext concretizePtrPairedPrefix concretizePtrPairedFields
@@ -91,7 +93,7 @@ Theorem ptr_focus_load_step:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     view C C' /\
   concretize_view_mems_kept view C' /\
-  o1_ctx_shape C /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
+  o1_ctx_shape_at ShapeO2 C /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
   MEM a.po_inst.inst_opcode [MLOAD; ILOAD] /\
   at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
   ptr_chrono_step C' at zt /\
@@ -122,9 +124,9 @@ Proof
        (strip_assume_tac o REWRITE_RULE [active_inst_def]) >>
      simp[fn_insts_MEM] >> qexists_tac `bb` >>
      qpat_assum `EL _ _ = _` (rewrite_tac o single o SYM) >> simp[EL_MEM]) >>
-  `o1_fn_shape C a.po_fn` by fs[o1_ctx_shape_def, EVERY_MEM] >>
-  `inst_wf a.po_inst /\ fn_shape_ok a.po_fn /\ wf_function a.po_fn` by
-    (qpat_assum `o1_fn_shape _ _` (strip_assume_tac o REWRITE_RULE [o1_fn_shape_def]) >>
+  `o1_fn_shape_at ShapeO2 C a.po_fn` by fs[o2PassContractTheory.o1_ctx_shape_at_def, EVERY_MEM] >>
+  `inst_wf a.po_inst /\ fn_shape_ok_at ShapeO2 a.po_fn /\ wf_function a.po_fn` by
+    (qpat_assum `o1_fn_shape_at ShapeO2 _ _` (strip_assume_tac o REWRITE_RULE [o2PassContractTheory.o1_fn_shape_at_def]) >>
      qpat_x_assum `MEM a.po_inst (fn_insts a.po_fn)`
        (strip_assume_tac o REWRITE_RULE [fn_insts_MEM]) >>
      simp[] >> qpat_x_assum `fn_inst_wf _` (assume_tac o REWRITE_RULE [fn_inst_wf_def]) >>
@@ -139,14 +141,19 @@ QED
 
 Resume ptr_focus_load_step[execute]:
   `~retpc_var a.po_fn out` by
-    (fs[fn_shape_ok_def, retpc_shape_ok_def] >>
+    (fs[o2UnitShapeDefsTheory.fn_shape_ok_at_def, retpc_shape_ok_def] >>
      spose_not_then assume_tac >>
      qpat_x_assum `!inst x. MEM inst (fn_insts a.po_fn) /\ MEM x inst.inst_outputs /\ retpc_var a.po_fn x ==> _`
        (qspecl_then [`a.po_inst`,`out`] mp_tac) >> simp[MEM]) >>
   `~is_label_operand op` by
-    (`label_positions_ok a.po_inst` by
-        (fs[fn_shape_ok_def, EVERY_MEM, inst_shape_ok_def] >> metis_tac[]) >>
-     fs[MEM] >> gvs[label_positions_ok_def]) >>
+    (`o2_label_positions_ok a.po_inst` by
+        (fs[o2UnitShapeDefsTheory.fn_shape_ok_at_def, EVERY_MEM, o2UnitShapeDefsTheory.inst_shape_ok_at_def] >> metis_tac[]) >>
+     qpat_assum `o2_label_positions_ok a.po_inst` mp_tac >>
+     qpat_assum `a.po_inst.inst_operands = [op]` mp_tac >>
+     qpat_assum `MEM a.po_inst.inst_opcode [MLOAD; ILOAD]` mp_tac >>
+     rpt (pop_assum kall_tac) >> simp[MEM] >> strip_tac >>
+     simp[Once o2UnitShapeDefsTheory.o2_label_positions_ok_def] >>
+     simp[Once label_positions_ok_def]) >>
   `ptr_mixed_vars births positions TG a.po_taint a.po_fn at.po_fn
      a.po_state at.po_state /\ a.po_state.vs_labels = at.po_state.vs_labels` by
     (fs[ptr_paired_sample_def] >> metis_tac[ptr_history_content_labels]) >>

@@ -1,5 +1,7 @@
 Theory concretizePtrCurrentObservation
 Ancestors
+  o2ConcretizeSharedPilotScratch
+  o2UnitShapeDefs
   concretizeAnalysisMetadataSchedule[qualified]
   concretizePtrDecodeCut
   concretizePtrCurrentRangeTransport concretizePtrObservationInterface concretizePtrStageBounds
@@ -62,7 +64,8 @@ Theorem ptr_paired_current_static_bound_static:
     len = 0 \/ off + len <= eom \/
     w2n at.po_state.vs_initial_fmp <= off)
 Proof
-  strip_tac >> Cases_on `in_revert_forward a.po_fn a.po_state`
+  strip_tac >> imp_res_tac o1_ctx_shape_implies_o2 >>
+  Cases_on `in_revert_forward a.po_fn a.po_state`
   >- (disj1_tac >> drule_all ptr_paired_prefix_forwarding_static >> simp[]) >>
   disj2_tac >>
   Cases_on `a.po_inst.inst_opcode = ALLOCA`
@@ -136,8 +139,8 @@ Resume ptr_paired_current_static_bound_static[range_supply]:
   `FDOM a.po_prov SUBSET fn_pv P a.po_fn` by
     (fs[ptr_static_support_def, SUBSET_DEF, FLOOKUP_DEF] >>
      metis_tac[optionTheory.NOT_NONE_SOME]) >>
-  `opaque_use_ok a.po_fn /\ label_positions_ok a.po_inst` by
-    (fs[fn_shape_ok_def, EVERY_MEM, inst_shape_ok_def] >> metis_tac[]) >>
+  `opaque_use_ok a.po_fn /\ o2_label_positions_ok a.po_inst` by
+    (fs[fn_shape_ok_def, EVERY_MEM] >> metis_tac[inst_shape_ok_o2_label_positions_ok]) >>
   qpat_x_assum `at.po_inst = a.po_inst` (fn th => rewrite_tac[th]) >>
   rpt gen_tac >> strip_tac >>
   Q.SUBGOAL_THEN `?mops ranges_s ranges_t.

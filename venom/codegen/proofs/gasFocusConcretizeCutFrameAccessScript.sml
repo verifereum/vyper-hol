@@ -1,5 +1,8 @@
 Theory gasFocusConcretizeCutFrameAccess
 Ancestors
+  o2ConcretizeSharedPilotScratch
+  o2UnitShapeDefs[qualified]
+  o2PassContract[qualified]
   concretizeAnalysisMetadataSchedule[qualified]
   ptrForwardRevertTaintProps[qualified,ignore_grammar]
   ptrSafeRun[qualified]
@@ -75,7 +78,7 @@ Theorem focus_concretize_paired_frame_access_ptr_safe[local]:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     view C C' /\
   concretize_view_mems_kept view C' /\
-  o1_ctx_shape C /\ o1_initial_state_ok vs /\
+  o1_ctx_shape_at ShapeO2 C /\ o1_initial_state_ok vs /\
   vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
   o1_ptr_safe_upto D lo n C vs /\ alloca_frontier_upto n C vs /\
   EVERY ssa_form C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
@@ -107,9 +110,9 @@ Proof
   drule decodeStopReachTheory.frame_reachable_while_unrestricted >> strip_tac >>
   drule concretizePtrChronologicalDemandTheory.ptr_frame_operand_instructions >> strip_tac >>
   drule ptrSafeRunTheory.frame_reachable_functions_member >> strip_tac >>
-  `inst_wf a.po_inst /\ wf_function a.po_fn /\ fn_shape_ok a.po_fn /\
+  `inst_wf a.po_inst /\ wf_function a.po_fn /\ fn_shape_ok_at ShapeO2 a.po_fn /\
    EVERY (\fn. EVERY inst_wf (fn_insts fn)) C.ctx_functions` by
-    (fs[o1PassContractTheory.o1_ctx_shape_def,o1PassContractTheory.o1_fn_shape_def,
+    (fs[o2PassContractTheory.o1_ctx_shape_at_def,o2PassContractTheory.o1_fn_shape_at_def,
         EVERY_MEM] >> metis_tac[concretizePtrHistoricalWriteExclusionTheory.ptr_fn_inst_wf_flat,
                               EVERY_MEM]) >>
   Cases_on `a.po_inst.inst_opcode = ALLOCA`
@@ -221,7 +224,7 @@ Resume focus_concretize_paired_frame_access_ptr_safe[forward_target_shape]:
     (qx_choose_then `out` strip_assume_tac))) >>
   `wf_function (EL k C.ctx_functions) /\ fn_inst_wf (EL k C.ctx_functions) /\
    (EL k C.ctx_functions).fn_eom = NONE` by
-    fs[o1PassContractTheory.o1_ctx_shape_def, o1PassContractTheory.o1_fn_shape_def, EVERY_EL] >>
+    fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, EVERY_EL] >>
   qpat_x_assum `fn_pass_step _ _ _ _ _ _` mp_tac >>
   simp[o1PassContractTheory.fn_pass_step_def] >>
   Cases_on `concretize_function_fuel_in_context (concretize_memloc_fuel (EL k C.ctx_functions))
@@ -257,7 +260,7 @@ Resume focus_concretize_paired_frame_access_ptr_safe[forward_target_shape]:
   qabbrev_tac `src = EL k C.ctx_functions` >>
   `MEM src C.ctx_functions` by simp[Abbr `src`, EL_MEM] >>
   `wf_function src /\ fn_inst_wf src /\ src.fn_eom = NONE` by
-    fs[o1PassContractTheory.o1_ctx_shape_def, o1PassContractTheory.o1_fn_shape_def,
+    fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def,
        EVERY_MEM] >>
   gvs[o1PassContractTheory.fn_pass_step_def,
       venomPassDispatcherTheory.execute_configured_fn_pass_concretize, AllCaseEqs()] >>
@@ -457,7 +460,7 @@ Resume focus_concretize_paired_frame_access_ptr_safe[taint]:
   drule o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_fn_ptr_ok >> strip_tac >>
   drule_all ptr_focus_source_tagged_support >> strip_tac >>
   `fn_ptr_ok P a.po_fn` by fs[EVERY_MEM] >>
-  `opaque_use_ok a.po_fn` by fs[unitShapeDefsTheory.fn_shape_ok_def] >>
+  `opaque_use_ok a.po_fn` by fs[o2UnitShapeDefsTheory.fn_shape_ok_at_def] >>
   drule ptr_paired_prefix_endpoint >> strip_tac >>
   `ptr_mixed_vars births positions TG a.po_taint a.po_fn at.po_fn
       a.po_state at.po_state /\ a.po_state.vs_labels = at.po_state.vs_labels` by
@@ -472,7 +475,7 @@ Theorem focus_concretize_cut_frame_access_block:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     view C C' /\
   concretize_view_mems_kept view C' /\
-  o1_ctx_shape C /\ o1_ctx_shape C' /\ o1_initial_state_ok vs /\
+  o1_ctx_shape_at ShapeO2 C /\ o1_ctx_shape_at ShapeO2 C' /\ o1_initial_state_ok vs /\
   vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
   o1_ptr_safe_upto D lo n C vs /\
   mem_inv (\ctx fn inst s. gas_cut n vs s ==> dload_headroom_ok ctx fn inst s) C vs /\
@@ -499,7 +502,7 @@ Proof
   drule_all focus_concretize_cut_coverage_ptr_safe >> strip_tac >>
   `EVERY wf_function C'.ctx_functions /\
    EVERY (\fn. EVERY inst_wf (fn_insts fn)) C'.ctx_functions` by
-    (fs[o1PassContractTheory.o1_ctx_shape_def,o1PassContractTheory.o1_fn_shape_def,
+    (fs[o2PassContractTheory.o1_ctx_shape_at_def,o2PassContractTheory.o1_fn_shape_at_def,
         EVERY_MEM] >> metis_tac[concretizePtrHistoricalWriteExclusionTheory.ptr_fn_inst_wf_flat,
                               EVERY_MEM]) >>
   `!ht at. ptr_chrono_history vs C' ht at /\ gas_cut n vs at.po_state /\
@@ -624,5 +627,5 @@ Theorem focus_concretize_cut_frame_access:
     gas_cut n vs s ==> access_ok eom G fn inst s /\ taint_ok fn tn inst s
 Proof
   metis_tac[focus_concretize_cut_frame_access_block,
-    concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept]
+    concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept, o1_ctx_shape_implies_o2]
 QED

@@ -1,5 +1,7 @@
 Theory gasFocusConcretizeGhostCutPoints
 Ancestors
+  o2PassContract[qualified]
+  o2ConcretizeSharedPilotScratch[qualified]
   gasFocusConcretizeEndpointCut gasFocusConcretizeHistoricalCut
   gasFocusChronologicalCut concretizePtrStructuralTrace
   concretizePtrStructuralTranscript concretizePtrChronologicalHistory
@@ -10,7 +12,7 @@ Ancestors
    already done their work: only source shape and bounded safety are needed
    to recover the point facts.  Source and target indices range independently. *)
 Theorem focus_concretize_ghost_cut_points_ptr_safe:
-  o1_ctx_shape C /\ o1_ptr_safe_upto D lo n C vs /\
+  o1_ctx_shape_at ShapeO2 C /\ o1_ptr_safe_upto D lo n C vs /\
   ptr_paired_prefix R lp positions lo vs C Ct
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
   gas_cut n vs at.po_state ==>
@@ -63,7 +65,7 @@ Proof
      (EL i h).po_taint (EL i h).po_fn (EL i h).po_inst (EL i h).po_state` by
     fs[ptr_observation_reachable_def] >>
   `raw_reachable vs C (EL i h).po_fn (EL i h).po_inst (EL i h).po_state` by
-    (drule_all lowerDloadPtrRawReachableTheory.frame_reachable_raw >> simp[]) >>
+    (drule_all o2ConcretizeSharedPilotScratchTheory.frame_reachable_raw_weak >> simp[]) >>
   drule_all frame_reachable_allocas_upto >> strip_tac >>
   simp[] >> conj_tac >- metis_tac[ptr_discipline_upto_at] >>
   rpt gen_tac >> strip_tac >>

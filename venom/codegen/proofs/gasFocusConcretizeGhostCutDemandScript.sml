@@ -1,5 +1,8 @@
 Theory gasFocusConcretizeGhostCutDemand
 Ancestors
+  o2ConcretizeSharedPilotScratch
+  o2UnitShapeDefs[qualified]
+  o2PassContract[qualified]
   concretizeAnalysisMetadataSchedule[qualified]
   gasFocusConcretizeOwnedWriterPath gasFocusConcretizeGhostCutEffect
   gasFocusConcretizeGhostCutPoints concretizePtrDallocaEarlierRead
@@ -38,7 +41,7 @@ QED
 Theorem cut_departed_writer_sample[local]:
   ptr_paired_prefix R lp positions lo vs C Ct
     h endpoint ht at done tokens registry births PT TG saved entries H calls ws /\
-  o1_ctx_shape C /\ ptr_observation_reachable vs C (EL w h) /\
+  o1_ctx_shape_at ShapeO2 C /\ ptr_observation_reachable vs C (EL w h) /\
   r < LENGTH done /\ EL r done = w /\
   EL w H = (ts,rw,bw,PTw,TGw,sw,ew) /\
   x IN range_bytes (step_writes (EL w h).po_inst
@@ -64,7 +67,7 @@ Proof
   `MEM (EL w h).po_fn C.ctx_functions` by
     (fs[ptr_observation_reachable_def] >> drule ptr_frame_context_membership >> simp[]) >>
   `fn_inst_ids_distinct (EL w h).po_fn` by
-    (fs[o1_ctx_shape_def, o1_fn_shape_def, fn_shape_ok_def,
+    (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, o2UnitShapeDefsTheory.fn_shape_ok_at_def,
         EVERY_MEM, wf_function_def] >> metis_tac[]) >>
   drule ptr_trace_departed_inst_ids >> disch_then (qspec_then `r` mp_tac) >>
   simp[] >> strip_tac >>
@@ -116,10 +119,10 @@ QED
 
 (* Recover the writer's own snapshot, not the endpoint's tags. *)
 Theorem cut_writer_point[local]:
-  ptr_observation_reachable vs C a /\ o1_ctx_shape C /\
+  ptr_observation_reachable vs C a /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (fn_ptr_ok P) C.ctx_functions ==>
   fn_ptr_ok P a.po_fn /\ opaque_use_ok a.po_fn /\
-  MEM a.po_inst (fn_insts a.po_fn) /\ label_positions_ok a.po_inst /\
+  MEM a.po_inst (fn_insts a.po_fn) /\ o2_label_positions_ok a.po_inst /\
   a.po_inst.inst_opcode <> DRET
 Proof
   simp[ptr_observation_reachable_def] >> strip_tac >>
@@ -129,8 +132,8 @@ Proof
   `a.po_inst.inst_opcode <> DRET` by
     (Cases_on `a.po_inst.inst_opcode = SETFMP` >> simp[] >>
      drule_all (cj 2 fn_ptr_ok_non_setfmp) >> simp[]) >>
-  fs[o1_ctx_shape_def, o1_fn_shape_def, fn_shape_ok_def, EVERY_MEM,
-     inst_shape_ok_def] >> metis_tac[]
+  fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, o2UnitShapeDefsTheory.fn_shape_ok_at_def, EVERY_MEM,
+     o2UnitShapeDefsTheory.inst_shape_ok_at_def] >> metis_tac[]
 QED
 
 (* Classify the actual destination by its source range. The fixed and
@@ -203,7 +206,7 @@ Theorem focus_cut_frontier_demanded_reflection_ptr_safe:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     view C C' /\
   concretize_view_mems_kept view C' /\
-  o1_ctx_shape C /\ EVERY all_reachable C.ctx_functions /\
+  o1_ctx_shape_at ShapeO2 C /\ EVERY all_reachable C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\
   o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
   code_layout_valid vs /\ EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
@@ -501,6 +504,7 @@ Proof
   assume_tac concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `o1_ptr_safe_upto D lo n C vs` by fs[o1_safe_upto_def] >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   mp_tac (Q.INST [`view` |-> `o1_walk_view rpolicy 2`]
     focus_cut_frontier_demanded_reflection_ptr_safe) >> impl_tac
   >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>

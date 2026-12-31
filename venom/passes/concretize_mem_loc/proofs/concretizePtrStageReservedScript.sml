@@ -1,5 +1,6 @@
 Theory concretizePtrStageReserved
 Ancestors
+  o2PassContract[qualified]
   concretizeAnalysisMetadataSchedule[qualified] concretizePtrStageBounds concretizePtrLayoutOutput
   concretizePtrImportOrigins staticLayoutCompletionProofs staticLayoutAllocatorProofs
   concretizeMemLocDefs staticLayoutDefs o1PassContract venomPassDispatcher
@@ -94,7 +95,7 @@ Theorem ptr_stage_mems_reserved:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     view C C' /\
   concretize_view_mems_kept view C' /\
-  EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\ o1_ctx_shape C /\
+  EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\ o1_ctx_shape_at ShapeO2 C /\
   callee_first names C.ctx_functions /\
   MEM g C'.ctx_functions /\ MEM (a,p,sz) g.fn_mems_used /\ 0 < sz ==>
   EVERY (reserved_intervals_disjoint (p,sz)) C.ctx_global_reserved
@@ -126,7 +127,7 @@ Theorem ptr_stage_placements_reserved_prefix:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     view C C' /\
   concretize_view_mems_kept view C' /\
-  EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\ o1_ctx_shape C /\
+  EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\ o1_ctx_shape_at ShapeO2 C /\
   callee_first names C.ctx_functions /\ fixed_region_reserved lo C /\
   ptr_stage_placements C' positions /\
   FLOOKUP positions (Allocation aid) = SOME (p,sz) /\ k < sz ==>

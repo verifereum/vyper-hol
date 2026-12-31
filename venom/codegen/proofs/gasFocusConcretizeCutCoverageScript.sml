@@ -1,5 +1,8 @@
 Theory gasFocusConcretizeCutCoverage
 Ancestors
+  o2UnitShapeDefs[qualified]
+  o2PassContract[qualified]
+  o2ConcretizeSharedPilotScratch
   concretizeAnalysisMetadataSchedule[qualified]
   concretizePtrStagePairedBridge concretizePtrStagePlacements
   concretizePtrImportOrigins concretizePtrPairedFields
@@ -119,7 +122,7 @@ Theorem concretize_cut_stage_pairing[local]:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     view C C' /\
   concretize_view_mems_kept view C' /\
-  o1_ctx_shape C /\ o1_ptr_safe_upto D lo n C vs /\
+  o1_ctx_shape_at ShapeO2 C /\ o1_ptr_safe_upto D lo n C vs /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions ==>
   ?R lp positions.
     ptr_stage_placements C' positions /\
@@ -143,7 +146,7 @@ Proof
        (mp_tac o AP_TERM (Term `EL i : string list -> string`)) >>
      simp[EL_MAP]) >>
   `ALL_DISTINCT C.ctx_functions` by
-    (fs[o1_ctx_shape_def, ctx_wf_def, ctx_distinct_fn_names_def,
+    (fs[o2PassContractTheory.o1_ctx_shape_at_def, ctx_wf_def, ctx_distinct_fn_names_def,
         ctx_fn_names_def] >> metis_tac[ALL_DISTINCT_MAP]) >>
   qabbrev_tac `R = \f g. ?i. i < LENGTH C.ctx_functions /\
     f = EL i C.ctx_functions /\ g = EL i C'.ctx_functions` >>
@@ -178,11 +181,11 @@ Proof
        (simp[Abbr `R`] >> metis_tac[]) >> metis_tac[EL_MEM]) >>
   qexistsl [`R`,`lp`,`positions`] >> simp[] >>
   conj_tac
-  >- (fs[o1_ctx_shape_def, o1_fn_shape_def, fn_shape_ok_def,
+  >- (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, o2UnitShapeDefsTheory.fn_shape_ok_at_def,
          wf_function_def, EVERY_MEM] >> metis_tac[]) >>
   conj_tac
   >- (fs[LIST_REL_EL_EQN, EVERY_EL, ptr_paired_code_def,
-         o1_ctx_shape_def, o1_fn_shape_def, wf_function_def, EVERY_MEM] >>
+         o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, wf_function_def, EVERY_MEM] >>
       rpt strip_tac >>
       qpat_x_assum `!i. _ ==> _ /\ _` (drule_then strip_assume_tac) >>
       fs[fn_labels_def] >> metis_tac[concretize_positions_labels, fn_labels_def, EL_MEM]) >>
@@ -197,7 +200,7 @@ Theorem ptr_paired_fixed_read_recovery_upto:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     view C C' /\
   concretize_view_mems_kept view C' /\
-  o1_ctx_shape C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
+  o1_ctx_shape_at ShapeO2 C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
   code_layout_valid vs /\ EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   alloca_frontier_upto n C vs /\ fixed_region_reserved lo C /\
   ptr_discipline_upto F lo n C vs /\ gas_cut n vs at.po_state /\
@@ -320,7 +323,7 @@ Theorem ptr_paired_owned_read_recovery_upto:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     view C C' /\
   concretize_view_mems_kept view C' /\
-  o1_ctx_shape C /\ EVERY all_reachable C.ctx_functions /\
+  o1_ctx_shape_at ShapeO2 C /\ EVERY all_reachable C.ctx_functions /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\ EVERY ssa_form C.ctx_functions /\
   o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
   code_layout_valid vs /\ EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
@@ -446,7 +449,7 @@ Theorem focus_cut_paired_read_bytes_ptr_safe:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     view C C' /\
   concretize_view_mems_kept view C' /\
-  o1_ctx_shape C /\ EVERY all_reachable C.ctx_functions /\
+  o1_ctx_shape_at ShapeO2 C /\ EVERY all_reachable C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ EVERY fn_defs_reach_uses C.ctx_functions /\
   o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
   o1_ptr_safe_upto D lo n C vs /\ alloca_frontier_upto n C vs /\
@@ -482,7 +485,7 @@ Proof
   drule ptr_structural_transcript_erasure >> strip_tac >>
   drule ptr_structural_trace_ownership >> strip_tac >>
   `EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions` by
-    (fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
+    (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, EVERY_MEM] >>
      metis_tac[ptr_fn_inst_wf_flat, EVERY_MEM]) >>
   drule_all ptr_source_ownership_erases_upto >> strip_tac >>
   `!aid pa sz. FLOOKUP positions (Allocation aid) = SOME (pa,sz) ==>
@@ -556,7 +559,7 @@ Theorem focus_cut_paired_access_ranges:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     view C C' /\
   concretize_view_mems_kept view C' /\
-  o1_ctx_shape C /\ o1_initial_state_ok vs /\
+  o1_ctx_shape_at ShapeO2 C /\ o1_initial_state_ok vs /\
   vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
   ptr_discipline_upto F lo n C vs /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
@@ -613,7 +616,7 @@ Proof
   drule ptr_structural_transcript_erasure >> strip_tac >>
   drule ptr_structural_trace_ownership >> strip_tac >>
   `EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions` by
-    (fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
+    (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, EVERY_MEM] >>
      metis_tac[ptr_fn_inst_wf_flat, EVERY_MEM]) >>
   drule ptr_discipline_upto_fn_ptr_ok >> strip_tac >>
   drule_all ptr_frame_current_static >> strip_tac >>
@@ -623,8 +626,8 @@ Proof
   `MEM a.po_inst (fn_insts a.po_fn)` by
     (drule concretizePtrChronologicalDemandTheory.ptr_frame_operand_instructions >> simp[]) >>
   `fn_ptr_ok P a.po_fn /\ inst_wf a.po_inst /\ opaque_use_ok a.po_fn /\
-   label_positions_ok a.po_inst` by
-    (fs[o1_ctx_shape_def, o1_fn_shape_def, fn_shape_ok_def, inst_shape_ok_def, EVERY_MEM] >>
+   o2_label_positions_ok a.po_inst` by
+    (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, o2UnitShapeDefsTheory.fn_shape_ok_at_def, o2UnitShapeDefsTheory.inst_shape_ok_at_def, EVERY_MEM] >>
      metis_tac[]) >>
   drule_all ptr_source_ownership_erases_upto >> strip_tac >>
   Q.SUBGOAL_THEN
@@ -742,7 +745,7 @@ Theorem focus_concretize_cut_coverage_ptr_safe:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     view C C' /\
   concretize_view_mems_kept view C' /\
-  o1_ctx_shape C /\ o1_initial_state_ok vs /\
+  o1_ctx_shape_at ShapeO2 C /\ o1_initial_state_ok vs /\
   vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
   o1_ptr_safe_upto D lo n C vs /\ alloca_frontier_upto n C vs /\
   EVERY ssa_form C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
@@ -1171,7 +1174,7 @@ Finalise focus_concretize_cut_coverage_ptr_safe
    their original region, and relocated ranges stay within their slot. *)
 Theorem ptr_cut_paired_range_bound[local]:
   fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\ inst_wf inst /\
-  opaque_use_ok fn /\ label_positions_ok inst /\
+  opaque_use_ok fn /\ o2_label_positions_ok inst /\
   ptr_ledger_erases (dyn_floor C vs) births TG G /\ FDOM G SUBSET fn_pv P fn /\
   ptr_mixed_vars births positions TG tn fn ft src tgt /\
   src.vs_labels = tgt.vs_labels /\ taint_ok fn tn inst src /\
@@ -1225,7 +1228,7 @@ Theorem ptr_cut_paired_static_mem_cut_headroom[local]:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     view C C' /\
   concretize_view_mems_kept view C' /\
-  o1_ctx_shape C /\ o1_initial_state_ok vs /\
+  o1_ctx_shape_at ShapeO2 C /\ o1_initial_state_ok vs /\
   vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
   o1_ptr_safe_upto D lo n C vs /\
   mem_inv (\ctx fn inst s. gas_cut n vs s ==> dload_headroom_ok ctx fn inst s) C vs /\
@@ -1248,7 +1251,7 @@ Proof
    EVERY (\f. f.fn_eom = NONE) C.ctx_functions` by fs[o1_ptr_safe_upto_def] >>
   drule_all ptr_paired_endpoint_cut_safety >> strip_tac >>
   `raw_reachable vs C a.po_fn a.po_inst a.po_state` by
-    (drule_all lowerDloadPtrRawReachableTheory.frame_reachable_raw >> simp[]) >>
+    (drule_all o2ConcretizeSharedPilotScratchTheory.frame_reachable_raw_weak >> simp[]) >>
   `raw_mem_ok C a.po_fn a.po_inst a.po_state` by metis_tac[] >>
   Q.SUBGOAL_THEN `?Q. EVERY (fn_ptr_ok Q) C.ctx_functions` assume_tac
   >- (qexists `P` >> simp[]) >>
@@ -1288,7 +1291,7 @@ Resume ptr_cut_paired_static_mem_cut_headroom[kept_range]:
      drule ptr_structural_transcript_erasure >> strip_tac >>
      drule ptr_structural_trace_ownership >> simp[]) >>
   `EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions` by
-    (fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >> metis_tac[ptr_fn_inst_wf_flat, EVERY_MEM]) >>
+    (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, EVERY_MEM] >> metis_tac[ptr_fn_inst_wf_flat, EVERY_MEM]) >>
   drule_all ptr_frame_current_static >> strip_tac >>
   `FDOM a.po_prov SUBSET fn_pv P a.po_fn` by
     (fs[ptr_static_support_def, SUBSET_DEF, FLOOKUP_DEF] >> metis_tac[optionTheory.NOT_NONE_SOME]) >>
@@ -1297,8 +1300,8 @@ Resume ptr_cut_paired_static_mem_cut_headroom[kept_range]:
     (fs[active_inst_def, unitLabelMapIdentityTheory.fn_insts_MEM] >>
      metis_tac[venomExecPropsTheory.lookup_block_MEM, MEM_EL]) >>
   `fn_ptr_ok P a.po_fn /\ inst_wf a.po_inst /\ opaque_use_ok a.po_fn /\
-   label_positions_ok a.po_inst` by
-    (fs[o1_ctx_shape_def, o1_fn_shape_def, fn_shape_ok_def, inst_shape_ok_def, EVERY_MEM] >>
+   o2_label_positions_ok a.po_inst` by
+    (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, o2UnitShapeDefsTheory.fn_shape_ok_at_def, o2UnitShapeDefsTheory.inst_shape_ok_at_def, EVERY_MEM] >>
      metis_tac[]) >>
   drule_all ptr_source_ownership_erases_upto >> strip_tac >>
   `lo <= eom` by (drule_all ptr_stage_fixed_region_bound >> simp[]) >>
@@ -1358,7 +1361,7 @@ Theorem focus_concretize_cut_fields_cut_headroom:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     view C C' /\
   concretize_view_mems_kept view C' /\
-  o1_ctx_shape C /\ o1_initial_state_ok vs /\
+  o1_ctx_shape_at ShapeO2 C /\ o1_initial_state_ok vs /\
   vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
   o1_ptr_safe_upto D lo n C vs /\
   mem_inv (\ctx fn inst s. gas_cut n vs s ==> dload_headroom_ok ctx fn inst s) C vs /\
@@ -1461,7 +1464,7 @@ QED
 Resume focus_concretize_cut_fields_cut_headroom[decode_mem]:
   drule_all ptr_paired_endpoint_cut_safety >> strip_tac >>
   `raw_reachable vs C a.po_fn a.po_inst a.po_state` by
-    (drule_all lowerDloadPtrRawReachableTheory.frame_reachable_raw >> simp[]) >>
+    (drule_all o2ConcretizeSharedPilotScratchTheory.frame_reachable_raw_weak >> simp[]) >>
   `raw_mem_ok C a.po_fn a.po_inst a.po_state` by metis_tac[] >>
   `active_inst a.po_fn a.po_inst a.po_state` by
     (drule ptr_owner_frame_active >> simp[]) >>
@@ -1572,5 +1575,6 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   fs[o1_safe_upto_def] >>
   `mem_inv (\ctx fn inst s. gas_cut n vs s ==> dload_headroom_ok ctx fn inst s) C vs` by fs[mem_inv_raw_reachable] >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   mp_tac focus_concretize_cut_fields_cut_headroom >> simp[]
 QED

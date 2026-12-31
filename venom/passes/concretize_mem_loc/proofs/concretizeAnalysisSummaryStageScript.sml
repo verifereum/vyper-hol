@@ -1,5 +1,6 @@
 Theory concretizeAnalysisSummaryStage
 Ancestors
+  o2ConcretizeSharedPilotScratch
   concretizeAnalysisSummaryCoverage concretizeAnalysisMetadataOwnership
   concretizeAnalysisMetadataSchedule concretizeAnalysisOwnership o1ScheduleDecompHelpers
   o1PassContract venomWf venomInst concretizeMemLocDefs list relation pair
@@ -110,6 +111,7 @@ Theorem concretize_stage_descendant_item_coverage:
   ?p. MEM (a,p,sz) out.fn_mems_used
 Proof
   strip_tac >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   `concretize_view_mems_kept (o1_walk_view rpolicy 2) C'` by
     simp[concretize_o1_walk_view_mems_kept] >>
   `lookup_function owner.fn_name C.ctx_functions = SOME owner /\

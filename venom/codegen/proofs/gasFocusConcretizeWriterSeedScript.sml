@@ -1,5 +1,7 @@
 Theory gasFocusConcretizeWriterSeed
 Ancestors
+  o2UnitShapeDefs[qualified]
+  o2PassContract[qualified]
   concretizeAnalysisMetadataSchedule[qualified]
   gasFocusConcretizeHistoricalCut gasFocusConcretizeOwnedSeed
   concretizePtrHistoricalWriteExclusion concretizePtrWriteClassification
@@ -16,7 +18,7 @@ Theorem ptr_cut_actual_writer_seed:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     view C C' /\
   concretize_view_mems_kept view C' /\
-  EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\ o1_ctx_shape C /\
+  EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY all_reachable C.ctx_functions /\ EVERY ssa_form C.ctx_functions /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
@@ -45,9 +47,9 @@ Proof
   fs[ptr_observation_reachable_def] >>
   drule ptr_frame_context_membership >> strip_tac >>
   drule ptr_frame_operand_instructions >> strip_tac >>
-  `(EL w h).po_inst.inst_opcode <> DRET /\ label_positions_ok (EL w h).po_inst` by
-    (fs[o1_ctx_shape_def, o1_fn_shape_def, fn_shape_ok_def,
-        no_dret_def, inst_shape_ok_def, EVERY_MEM] >> metis_tac[]) >>
+  `(EL w h).po_inst.inst_opcode <> DRET /\ o2_label_positions_ok (EL w h).po_inst` by
+    (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, o2UnitShapeDefsTheory.fn_shape_ok_at_def,
+        no_dret_def, o2UnitShapeDefsTheory.inst_shape_ok_at_def, EVERY_MEM] >> metis_tac[]) >>
   qabbrev_tac `aw = EL w h` >>
   `!op. IS_SOME (eval_operand op aw.po_state) = IS_SOME (eval_operand op aw.po_state)` by simp[] >>
   drule_all ptr_ordinary_write_descriptor >>
@@ -80,8 +82,8 @@ Proof
   disch_then (qspec_then `w` mp_tac) >> simp[ptr_snapshot_ownership_def] >> strip_tac >>
   drule ptr_discipline_upto_fn_ptr_ok >> strip_tac >>
   `EVERY wf_function C.ctx_functions /\ EVERY fn_inst_wf C.ctx_functions` by
-    (qpat_assum `o1_ctx_shape C` mp_tac >>
-     simp[NoAsms, o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
+    (qpat_assum `o1_ctx_shape_at ShapeO2 C` mp_tac >>
+     simp[NoAsms, o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, EVERY_MEM] >>
      disch_then (mp_tac o cj 3) >> metis_tac[]) >>
   `EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions` by
     (qpat_assum `EVERY fn_inst_wf C.ctx_functions` mp_tac >>

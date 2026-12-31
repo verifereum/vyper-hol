@@ -1,5 +1,6 @@
 Theory concretizePtrStageBounds
 Ancestors
+  o2PassContract[qualified]
   concretizeAnalysisMetadataSchedule[qualified] stackPlanGen concretizePtrPlacementBounds concretizePtrLayoutOutput
   staticLayoutDefs staticLayoutFoldProofs staticLayoutAllocatorProofs
   concretizeMemLocDefs concretizePtrImportOrigins o1ScheduleDecompHelpers
@@ -166,7 +167,7 @@ Theorem ptr_stage_mems_endpoint_bound:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     view C C' /\
   concretize_view_mems_kept view C' /\
-  EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\ o1_ctx_shape C /\
+  EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\ o1_ctx_shape_at ShapeO2 C /\
   callee_first names C.ctx_functions /\ max_live_eom C' = SOME eom /\
   MEM g C'.ctx_functions /\ MEM (a,p,sz) g.fn_mems_used ==>
   p + sz <= eom
@@ -174,7 +175,7 @@ Proof
   strip_tac >>
   `ALL_DISTINCT (MAP (\f. f.fn_name) C'.ctx_functions)` by
     (drule ptr_stage_names >>
-     gvs[o1_ctx_shape_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def] >>
+     gvs[o2PassContractTheory.o1_ctx_shape_at_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def] >>
      metis_tac[]) >>
   `lookup_function g.fn_name C'.ctx_functions = SOME g` by
     metis_tac[lookup_function_member_iff] >>
@@ -199,7 +200,7 @@ Theorem ptr_stage_placements_endpoint_bound:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     view C C' /\
   concretize_view_mems_kept view C' /\
-  EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\ o1_ctx_shape C /\
+  EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\ o1_ctx_shape_at ShapeO2 C /\
   callee_first names C.ctx_functions /\ max_live_eom C' = SOME eom /\
   ptr_stage_placements C' positions /\
   FLOOKUP positions (Allocation aid) = SOME (p,sz) ==>

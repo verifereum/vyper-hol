@@ -3,6 +3,7 @@
  *)
 Theory concretizePtrCreateFamily
 Ancestors
+  o2ConcretizeSharedPilotScratch
   decodeStopReach decodeAbortDefs
   lowerDloadExternalBackward lowerDloadPtrCreateInterfaces
   memoryReadRel
@@ -656,6 +657,7 @@ Theorem ptr_paired_prefix_create_successor_static[local]:
       (H ++ [(tokens,registry,births,PT,TG',saved,entries)]) calls ws
 Proof
   strip_tac >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   drule ptr_paired_prefix_endpoint >> strip_tac >>
   drule ptr_paired_prefix_transcript >> strip_tac >>
   drule ptr_structural_transcript_erasure >> strip_tac >>
@@ -806,6 +808,7 @@ Theorem ptr_create_family_delegate_structural_successor_static[local]:
     ptr_tagged_chrono_step C (HD tokens) a z PT TG saved PT TG' saved
 Proof
   strip_tac >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   drule ptr_paired_prefix_endpoint >> strip_tac >>
   drule ptr_paired_prefix_transcript >> strip_tac >>
   drule ptr_structural_transcript_erasure >> strip_tac >>
@@ -1022,6 +1025,7 @@ Theorem ptr_create_family_delegate_write_certificate_static[local]:
     (LENGTH h - 1,LENGTH ht - 1,rho)
 Proof
   strip_tac >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   drule ptr_paired_prefix_endpoint >> strip_tac >>
   drule ptr_paired_prefix_transcript >> strip_tac >>
   drule ptr_structural_transcript_erasure >> strip_tac >>

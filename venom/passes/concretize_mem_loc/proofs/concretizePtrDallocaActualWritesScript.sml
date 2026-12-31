@@ -1,5 +1,7 @@
 Theory concretizePtrDallocaActualWrites
 Ancestors
+  o2UnitShapeDefs
+  o2ConcretizeSharedPilotScratch
   concretizeAnalysisMetadataSchedule[qualified]
   concretizePtrDallocaWriterGeometry concretizePtrHistoricalWriteClassification
   concretizePtrExactWriteTransport concretizePtrStageReserved concretizePtrStageBounds
@@ -40,10 +42,11 @@ Proof
   `b+sz <= dyn_floor C vs` by
     (drule_all ptr_reachable_owner_below_dyn_floor >> simp[]) >>
   `lo <= pa+0` by
-    (irule ptr_stage_placements_reserved_prefix >>
+    (imp_res_tac o1_ctx_shape_implies_o2 >>
+      irule ptr_stage_placements_reserved_prefix >>
      rpt (goal_assum (drule_at Any)) >> simp[]) >>
   `pa+sz <= eom /\ pa+sz < dimword(:256)` by
-    metis_tac[ptr_stage_placements_endpoint_bound, ptr_stage_placements_strict_bound] >>
+    metis_tac[ptr_stage_placements_endpoint_bound, ptr_stage_placements_strict_bound, o1_ctx_shape_implies_o2] >>
   simp[] >> simp[dyn_floor_def] >> IF_CASES_TAC >> gvs[] >> decide_tac
 QED
 
@@ -153,7 +156,7 @@ Theorem ptr_dalloca_two_sided_write_operands:
   ptr_mixed_vars births positions TG tn fn ft src tgt /\
   src.vs_labels = tgt.vs_labels /\
   fn_ptr_ok P fn /\ opaque_use_ok fn /\ MEM inst (fn_insts fn) /\
-  taint_ok fn tn inst src /\ label_positions_ok inst /\ inst.inst_opcode <> DRET /\
+  taint_ok fn tn inst src /\ o2_label_positions_ok inst /\ inst.inst_opcode <> DRET /\
   (!u. u IN FDOM TG ==> u IN fn_pv P fn) /\
   (q IN range_bytes (step_writes inst src posts) \/
    q IN range_bytes (step_writes inst tgt postt)) ==>
@@ -202,7 +205,7 @@ Proof
      strip_tac >>
      qpat_x_assum `!v. ptr_owner_erases _ _ _ _` (qspec_then `v` mp_tac) >>
      simp[concretizePtrPrefixLedgerTheory.ptr_owner_erases_def]) >>
-  `pa+sz < dimword(:256)` by metis_tac[ptr_stage_placements_strict_bound] >>
+  `pa+sz < dimword(:256)` by metis_tac[ptr_stage_placements_strict_bound, o1_ctx_shape_implies_o2] >>
   `y = x - n2w b + n2w pa` by
     gvs[concretizePtrValueTransportTheory.ptr_lookup_transport_some,
         concretizePtrValueTransportTheory.ptr_value_transport_def] >>
@@ -258,6 +261,13 @@ Proof
      gvs[concretizePtrChronologicalHistoryTheory.ptr_observation_reachable_def,
          decodeAbortDefsTheory.pure_decode_opcode_def,
          decodeAbortDefsTheory.operand_only_opcode_def]) >>
+  `MEM a.po_fn C.ctx_functions` by
+    (fs[concretizePtrChronologicalHistoryTheory.ptr_observation_reachable_def] >>
+     metis_tac[ptrSafeRunTheory.frame_reachable_functions_member]) >>
+  `o2_label_positions_ok a.po_inst` by
+    (irule inst_shape_ok_o2_label_positions_ok >>
+     fs[o1_ctx_shape_def, o1_fn_shape_def, unitShapeDefsTheory.fn_shape_ok_def, listTheory.EVERY_MEM] >>
+     metis_tac[]) >>
   gns[] >> drule_all ptr_dalloca_two_sided_write_operands >> strip_tac >>
   drule_all ptr_paired_historical_event_static >> strip_tac >>
   `EL q done < LENGTH h /\ vs.vs_allocas = FEMPTY` by

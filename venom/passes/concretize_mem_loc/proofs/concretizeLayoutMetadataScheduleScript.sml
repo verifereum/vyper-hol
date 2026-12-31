@@ -1,5 +1,7 @@
 Theory concretizeLayoutMetadataSchedule
-Ancestors concretizeAnalysisSummaryCoverage concretizeAnalysisMetadata concretizeLayoutMetadata concretizeAnalysisMetadataOwnership
+Ancestors
+  o2ConcretizeSharedPilotScratch
+  concretizeAnalysisSummaryCoverage concretizeAnalysisMetadata concretizeLayoutMetadata concretizeAnalysisMetadataOwnership
   concretizeAnalysisMetadataSchedule concretizeAnalysisOwnership
   staticLayoutAllocatorProofs concretizeStageLookup o1PassContract
   o1ScheduleDecomp concretizeMemLocDefs venomWf venomInst list pair
@@ -73,6 +75,7 @@ Theorem concretize_stage_canonical_bounded[local]:
     EVERY (\(a,p,s). canonical_metadata C C' a p s) out.fn_mems_used
 Proof
   strip_tac >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   `concretize_view_mems_kept (o1_walk_view rpolicy 2) C'` by
     simp[concretize_o1_walk_view_mems_kept] >>
   completeInduct_on `n` >> rpt strip_tac >>
@@ -125,6 +128,7 @@ Theorem concretize_observed_canonical_metadata:
   EVERY (\(a,p,s). canonical_metadata C C' a p s) g.fn_mems_used
 Proof
   strip_tac >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   `concretize_view_mems_kept (o1_walk_view rpolicy 2) C'` by
     simp[concretize_o1_walk_view_mems_kept] >>
   drule_all source_invoke_lookup >> strip_tac >>

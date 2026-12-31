@@ -1,5 +1,7 @@
 Theory concretizePtrTaggedCallLiveness
 Ancestors
+  o2ConcretizeSharedPilotScratch
+  o2PassContract[qualified]
   concretizeAnalysisMetadataSchedule[qualified] concretizePtrTaggedCallOrigins concretizePtrTaggedOrigins
   concretizePtrSourceOwnership concretizePtrActivationBirths
   concretizePtrActivationChronology concretizePtrChronologicalHistory
@@ -89,7 +91,7 @@ Theorem ptr_output_tagged_ancestor_destination_separation_static:
     view C C' /\
   concretize_view_mems_kept view C' /\
   EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
-  o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
+  o1_ctx_shape_at ShapeO2 C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   ptr_chrono_history vs C h endpoint /\ t < LENGTH h /\
   stk = (EL t h).po_stack /\ n < LENGTH stk /\ k <= n /\
@@ -170,5 +172,6 @@ Proof
     (SPEC_ALL ptr_output_tagged_ancestor_destination_separation_static)) >>
   pure_rewrite_tac[concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept] >>
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
+  mp_tac o1_ctx_shape_implies_o2 >>
   tautLib.TAUT_TAC
 QED

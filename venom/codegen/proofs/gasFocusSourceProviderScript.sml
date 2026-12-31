@@ -1,5 +1,6 @@
 Theory gasFocusSourceProvider
 Ancestors
+  o2ConcretizeSharedPilotScratch
   concretizeAnalysisMetadataSchedule[qualified]
   fmpCodeEndOriginProps[qualified,ignore_grammar]
   ptrSafeRun[qualified] venomInstProps[qualified,ignore_grammar] lowerDloadSourceInterface[qualified,ignore_grammar] lowerDloadSafetyKernel[qualified,ignore_grammar]
@@ -2302,6 +2303,7 @@ Proof
   `cpl.cp_max_static_eom < 2 ** 254` by decide_tac >>
   `concretize_view_mems_kept (o1_walk_view rpolicy 2) (stage 3)` by
     simp[concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept] >>
+  `o1_ctx_shape_at ShapeO2 (stage 2)` by metis_tac[o1_ctx_shape_implies_o2] >>
   drule_all gasFocusConcretizeCutCoverageTheory.focus_concretize_cut_coverage_ptr_safe >> disch_tac >>
   simp[NoAsms, code_end_offset_ok_def] >> rpt gen_tac >> strip_tac >>
   drule_all focus_concretize_cut_read >> strip_tac >>
@@ -2695,6 +2697,8 @@ Proof
   `cpl.cp_max_static_eom < 2 ** 254` by decide_tac >>
   `concretize_view_mems_kept (o1_walk_view rpolicy 2) (stage 3)` by
     simp[concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept] >>
+  `o1_ctx_shape_at ShapeO2 (stage 2) /\ o1_ctx_shape_at ShapeO2 (stage 3)` by
+    metis_tac[o1_ctx_shape_implies_o2] >>
   mp_tac (Q.INST [`C` |-> `(stage:num -> venom_context) 2`,
     `C'` |-> `(stage:num -> venom_context) 3`, `vs` |-> `V`,
     `eom` |-> `cpl.cp_max_static_eom`, `names` |-> `fcg_postorder (fcg_analyze pre.cu_context) nm`,

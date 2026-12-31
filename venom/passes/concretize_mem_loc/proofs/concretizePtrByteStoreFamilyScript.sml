@@ -3,6 +3,7 @@
  *)
 Theory concretizePtrByteStoreFamily
 Ancestors
+  o2ConcretizeSharedPilotScratch
   concretizePtrStorageReadProducer ptrDiscipline concretizePtrRequestHistory
   concretizePtrTaintContent concretizePtrOpaqueRetpc concretizePtrSharedFields
   venomExecSemantics venomState finite_map concretizePtrStoreSteps
@@ -239,6 +240,7 @@ Theorem ptr_byte_store_transcript_successor_static:
     z.po_state.vs_allocas = a.po_state.vs_allocas /\ z.po_stack = a.po_stack
 Proof
   strip_tac >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   drule ptr_paired_prefix_endpoint >> strip_tac >>
   drule ptr_paired_prefix_transcript >> strip_tac >>
   drule ptr_structural_transcript_erasure >> strip_tac >>
@@ -401,6 +403,7 @@ Theorem ptr_byte_store_write_producer_static:
       (LENGTH h - 1,LENGTH done,reloc)
 Proof
   strip_tac >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   drule_all ptr_byte_store_transcript_successor_static >> strip_tac >>
   drule ptr_paired_prefix_endpoint >> strip_tac >>
   drule ptr_paired_prefix_transcript >> strip_tac >>
@@ -752,7 +755,9 @@ Theorem ptr_paired_prefix_byte_store_static:
     (H ++ [(tokens,registry,births,PT,TG,saved,entries)]) calls
     (ws ++ [(LENGTH h - 1,LENGTH done,reloc)])
 Proof
-  strip_tac >> drule_all ptr_byte_store_write_producer_static >> strip_tac >>
+  strip_tac >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
+  drule_all ptr_byte_store_write_producer_static >> strip_tac >>
   drule ptr_paired_prefix_endpoint >> strip_tac >>
   drule ptr_paired_prefix_transcript >> strip_tac >>
   drule ptr_structural_transcript_erasure >> strip_tac >>

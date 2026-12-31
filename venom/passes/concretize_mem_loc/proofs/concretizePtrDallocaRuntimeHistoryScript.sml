@@ -1,5 +1,7 @@
 Theory concretizePtrDallocaRuntimeHistory
 Ancestors
+  o2ConcretizeSharedPilotScratch
+  o2PassContract[qualified]
   concretizePtrDallocaHistoricalRead concretizePtrDallocaHistoricalPersistent
   concretizePtrDallocaEndpointDemands concretizePtrDallocaActualWrites
   concretizePtrPairedPrefix concretizePtrStructuralTranscript concretizePtrStructuralTrace
@@ -212,7 +214,7 @@ QED
 (* Assemble every local runtime premise at the actual matched departure. *)
 Theorem ptr_paired_stage_alloca_position:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc) view C C' /\
-  EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\ o1_ctx_shape C /\
+  EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\ o1_ctx_shape_at ShapeO2 C /\
   ptr_stage_placements C' positions /\ MEM a.po_fn C.ctx_functions /\
   MEM a.po_inst (fn_insts a.po_fn) /\ a.po_inst.inst_opcode = ALLOCA /\
   ptr_paired_code R lp positions a.po_fn at.po_fn /\ ptr_paired_cursor lp a at ==>
@@ -302,6 +304,7 @@ Theorem ptr_dalloca_historical_runtime_next_static:
   (EL (SUC q) ht).po_state.vs_params = t.po_state.vs_params
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   qpat_assum `ptr_dalloca_ghost_sample _ _ _ _ _ _ _`
     (strip_assume_tac o SIMP_RULE (srw_ss())
       [ptr_dalloca_ghost_sample_def, ptr_dalloca_ghost_compare_def]) >>

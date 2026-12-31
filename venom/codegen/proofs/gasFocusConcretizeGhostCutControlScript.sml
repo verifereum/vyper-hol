@@ -1,5 +1,6 @@
 Theory gasFocusConcretizeGhostCutControl
 Ancestors
+  o2PassContract[qualified]
   concretizePtrDallocaRuntimeControl concretizePtrDallocaRuntimeBlockHistory
   concretizePtrPairedPrefix concretizePtrPairedFields concretizePtrStructuralTranscript
   concretizePtrStructuralTrace concretizePtrChronologicalHistory
@@ -10,7 +11,7 @@ Ancestors
   venomExecSemantics venomInst finite_map list rich_list option
 
 Theorem cut_call_entry_shapes[local]:
-  o1_ctx_shape C /\
+  o1_ctx_shape_at ShapeO2 C /\
   LIST_REL (ptr_paired_code R lp positions) C.ctx_functions Ct.ctx_functions /\
   (!f g. ptr_paired_code R lp positions f g ==> g.fn_name = f.fn_name) ==>
   (!name fn. lookup_function name C.ctx_functions = SOME fn ==>
@@ -21,7 +22,7 @@ Proof
   strip_tac >>
   `!fn. MEM fn C.ctx_functions ==>
      wf_function fn /\ first_block_no_preds fn /\ first_block_no_phi fn` by
-    (fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >> metis_tac[]) >>
+    (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, EVERY_MEM] >> metis_tac[]) >>
   conj_tac >- metis_tac[lookup_function_MEM] >>
   drule_all list_rel_lookup_function >> disch_tac >> rpt strip_tac >>
   first_x_assum (qspec_then `name` mp_tac) >>
@@ -36,7 +37,7 @@ QED
 Theorem cut_departed_invoke_inst[local]:
   ptr_paired_prefix R lp positions lo vs C Ct
     h endpoint ht endpoint_t done tokens registry births PT TG saved entries H calls ws /\
-  o1_ctx_shape C /\ q < LENGTH done /\ n = EL q done /\
+  o1_ctx_shape_at ShapeO2 C /\ q < LENGTH done /\ n = EL q done /\
   a = EL n h /\ at = EL q ht /\ a.po_inst.inst_opcode = INVOKE ==>
   at.po_inst = a.po_inst
 Proof
@@ -54,7 +55,7 @@ Proof
     (fs[ptr_observation_reachable_def] >>
      drule ptr_frame_context_membership >> simp[]) >>
   `fn_inst_ids_distinct a.po_fn` by
-    (fs[o1_ctx_shape_def, o1_fn_shape_def, wf_function_def, EVERY_MEM] >> metis_tac[]) >>
+    (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, wf_function_def, EVERY_MEM] >> metis_tac[]) >>
   `ptr_paired_cursor lp a at` by
     (drule_all (Q.INST [`j` |-> `q`] ptr_paired_prefix_alignment) >>
      fs[EL_APPEND_EQN]) >>
@@ -83,7 +84,7 @@ QED
 Theorem focus_cut_ghost_runtime_control:
   ptr_paired_prefix R lp positions lo vs C Ct
     h endpoint ht endpoint_t done tokens registry births PT TG saved entries H calls ws /\
-  o1_ctx_shape C /\ q < LENGTH done /\ n = EL q done /\
+  o1_ctx_shape_at ShapeO2 C /\ q < LENGTH done /\ n = EL q done /\
   a = EL n h /\ at = EL q ht /\ b = EL (SUC n) h /\ bt = EL (SUC q) ht /\
   EL n H = (tsj,rj,bj,PTj,TGj,sj,ej) /\
   ptr_tagged_chrono_step C (HD tsj) a b PTj TGj sj PTj' TGj' sj' /\

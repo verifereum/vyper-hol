@@ -130,39 +130,3 @@ Proof
        mem_read_ops_def, mem_write_ops_def] >>
   qexists_tac `v` >> Cases_on `addr = Var v` >> gvs[]
 QED
-
-Theorem ptr_ordinary_write_descriptor_weak:
-  inst.inst_opcode <> DRET /\ o2_label_positions_ok inst /\
-  (!op. IS_SOME (eval_operand op src) = IS_SOME (eval_operand op tgt)) /\
-  q IN range_bytes (step_writes inst tgt postt) ==>
-  ?ops sizeop x z.
-    mem_write_ops inst = SOME ops /\ ops.iao_max_size = SOME sizeop /\
-    eval_operand ops.iao_ofst src = SOME x /\ eval_operand sizeop src = SOME z /\
-    MEM (w2n x,w2n z) (source_memory_write_ranges inst src) /\
-    ((?u. ops.iao_ofst = Var u) \/ (?y. ops.iao_ofst = Lit y)) /\
-    ((?u. sizeop = Var u) \/ (?y. sizeop = Lit y)) /\
-    MEM ops.iao_ofst inst.inst_operands /\
-    (MEM sizeop inst.inst_operands \/ (?n. sizeop = Lit n))
-Proof
-  strip_tac >>
-  `!op. IS_SOME (eval_operand op tgt) ==> ?x. eval_operand op src = SOME x` by
-    (gen_tac >> strip_tac >>
-     qpat_x_assum `!op. IS_SOME _ = _` (qspec_then `op` mp_tac) >>
-     Cases_on `eval_operand op src` >> simp[]) >>
-  `!op y. eval_operand op tgt = SOME y ==> ?x. eval_operand op src = SOME x` by
-    (rpt strip_tac >> first_x_assum irule >> simp[]) >>
-  qpat_x_assum `q IN range_bytes _` mp_tac >>
-  pure_rewrite_tac[ptr_step_write_range] >> strip_tac >>
-  drule (iffLR ptr_source_write_classification) >>
-  simp[ptr_classified_write_range_def] >> strip_tac >>
-  qpat_assum `!op y. eval_operand op tgt = SOME y ==> _` imp_res_tac >>
-  gvs[mem_write_ops_def] >>
-  qpat_x_assum `o2_label_positions_ok inst` mp_tac >>
-  simp[o2_label_positions_ok_def] >> strip_tac >>
-  gvs[label_positions_ok_def, eval_operand_def,
-      dimword_def, fcpLib.INDEX_CONV ``dimindex(:256)``] >>
-  simp[ptr_source_write_classification, ptr_classified_write_range_def] >>
-  rpt conj_tac >> qmatch_goalsub_rename_tac `dest = Var _` >>
-  Cases_on `dest` >> gvs[is_label_operand_def] >>
-  BasicProvers.FULL_CASE_TAC >> gvs[is_label_operand_def]
-QED

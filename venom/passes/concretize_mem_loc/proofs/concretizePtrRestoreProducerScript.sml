@@ -1,5 +1,8 @@
 Theory concretizePtrRestoreProducer
 Ancestors
+  o2ConcretizeSharedPilotScratch
+  o2UnitShapeDefs[qualified]
+  o2PassContract[qualified]
   concretizeAnalysisMetadataSchedule[qualified]
   decodeStopReach decodeAbortDefs
   concretizePtrRestoreOwnership concretizePtrDallocaProducer concretizePtrOrdinaryNext
@@ -18,7 +21,7 @@ Theorem ptr_paired_prefix_restore:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     view C C' /\
   concretize_view_mems_kept view C' /\
-  o1_ctx_shape C /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
+  o1_ctx_shape_at ShapeO2 C /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
   pre_fmp_syntax_ok a.po_fn /\ a.po_inst.inst_opcode = SETFMP /\
   taint_ok a.po_fn a.po_taint a.po_inst a.po_state /\
   at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
@@ -45,7 +48,7 @@ Proof
   drule_all pre_fmp_syntax_ok_restore >> strip_tac >>
   `FLOOKUP TG v = NONE` by (drule_all ptr_source_ownership_dalloca_untagged >> simp[]) >>
   `opaque_use_ok a.po_fn` by
-    (fs[o1_ctx_shape_def, o1_fn_shape_def, fn_shape_ok_def, EVERY_MEM] >> metis_tac[]) >>
+    (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, o2UnitShapeDefsTheory.fn_shape_ok_at_def, EVERY_MEM] >> metis_tac[]) >>
   `op_taint a.po_taint (Var v) = {}` by
     (qpat_assum `taint_ok _ _ _ _`
        (mp_tac o CONJUNCT1 o REWRITE_RULE [taint_ok_def]) >>
@@ -86,14 +89,14 @@ Resume ptr_paired_prefix_restore[advance]:
      qexists_tac `w` >> fs[]) >>
   `?i. active_inst a.po_fn i (post with vs_inst_idx := SUC a.po_state.vs_inst_idx)` by
     (`EVERY bb_well_formed a.po_fn.fn_blocks` by
-       (fs[o1_ctx_shape_def, o1_fn_shape_def, wf_function_def, EVERY_MEM] >> metis_tac[]) >>
+       (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, wf_function_def, EVERY_MEM] >> metis_tac[]) >>
      qpat_assum `active_inst a.po_fn a.po_inst a.po_state`
        (mp_then Any mp_tac ptr_ordinary_next_active) >>
      disch_then irule >> simp[Abbr `post`, is_terminator_def]) >>
   qabbrev_tac `z = ptr_ledger_next a i post` >>
   qexists_tac `z` >>
   `ALL_DISTINCT (fn_labels a.po_fn)` by
-    (fs[o1_ctx_shape_def, o1_fn_shape_def, wf_function_def, EVERY_MEM] >> metis_tac[]) >>
+    (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, wf_function_def, EVERY_MEM] >> metis_tac[]) >>
   `ALL_DISTINCT (fn_labels at.po_fn)` by
     (fs[ptr_paired_code_def] >> metis_tac[fn_labels_def, concretize_positions_labels]) >>
   drule ptr_paired_stage_local_allocas >>
@@ -150,5 +153,6 @@ Proof
      metis_tac[]) >>
   `taint_ok a.po_fn a.po_taint a.po_inst a.po_state` by
     metis_tac[ptr_discipline_def, ptr_state_ok_def] >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   drule_all ptr_paired_prefix_restore >> simp[]
 QED

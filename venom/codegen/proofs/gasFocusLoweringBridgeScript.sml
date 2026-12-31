@@ -1,5 +1,6 @@
 Theory gasFocusLoweringBridge
 Ancestors
+  o2ConcretizeSharedPilotScratch
   concretizeAnalysisMetadataSchedule[qualified]
   gasFocusConcretizeCutFrameAccess gasFocusConcretizeCutFrameSupport
   gasFocusConcretizeCutTaintWithin gasFocusLayoutStaticPrefixEvents
@@ -80,6 +81,7 @@ Proof
   `(ctx_has_dalloca C2 ==> eom <= w2n root3.vs_initial_fmp)` by simp[] >>
   `concretize_view_mems_kept (o1_walk_view rpolicy 2) C3` by
     simp[concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept] >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   drule_all_then (assume_tac o CONJUNCT1) focus_concretize_cut_fields_cut_headroom >>
   drule_all_then assume_tac focus_concretize_cut_taint_within >>
   mp_tac (Q.INST [`C` |-> `C2`, `C'` |-> `C3`, `vs` |-> `root3`,

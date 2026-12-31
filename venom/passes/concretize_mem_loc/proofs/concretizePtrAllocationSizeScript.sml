@@ -1,5 +1,8 @@
 Theory concretizePtrAllocationSize
-Ancestors venomWfProps
+Ancestors
+  o2PassContract[qualified]
+  o2ConcretizeSharedPilotScratch
+  venomWfProps
   concretizePtrActivationSupport concretizePtrAllocationOrigins
   concretizeMemLocDefs concretizeMemLocTransitionProofs concretizeAnalysisBoundary
   o1PassContract unitTransformDefs ptrDiscipline ptrDisciplineEmptyTaint
@@ -53,7 +56,7 @@ QED
 Theorem ptr_frame_sizes_static:
   !vs ctx stk PG G tn fn inst s.
   frame_reachable F vs ctx stk PG G tn fn inst s ==>
-  (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\ o1_ctx_shape ctx ==>
+  (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\ o1_ctx_shape_at ShapeO2 ctx ==>
   MEM fn ctx.ctx_functions /\ alloca_sizes_match fn s /\
   EVERY (\f. MEM f.cf_fn ctx.ctx_functions /\
              alloca_sizes_match f.cf_fn f.cf_state) stk
@@ -70,7 +73,7 @@ Proof
          metis_tac[MEM_EL]) >>
       `alloca_sizes_match fn s'` by
         (irule ptr_size_step >>
-         fs[o1_ctx_shape_def, o1_fn_shape_def,
+         fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def,
             EVERY_MEM, wf_function_def] >> metis_tac[]) >>
       fs[alloca_sizes_match_def])
   >- (rpt gen_tac >> strip_tac >> strip_tac >>
@@ -101,12 +104,13 @@ Theorem ptr_frame_sizes:
 Proof
   rpt gen_tac >> mp_tac (SPEC_ALL ptr_frame_sizes_static) >>
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
+  mp_tac (Q.INST [`C` |-> `ctx`] o1_ctx_shape_implies_o2) >>
   tautLib.TAUT_TAC
 QED
 
 Theorem ptr_frame_current_allocation_size_static:
   frame_reachable F vs ctx stk PG G tn fn inst s /\
-  (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\ o1_ctx_shape ctx /\
+  (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\ o1_ctx_shape_at ShapeO2 ctx /\
   FLOOKUP s.vs_allocas aid = SOME (b,sz) ==>
   get_alloca_size fn (Allocation aid) = sz
 Proof
@@ -122,12 +126,13 @@ Theorem ptr_frame_current_allocation_size:
 Proof
   rpt gen_tac >> mp_tac (SPEC_ALL ptr_frame_current_allocation_size_static) >>
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
+  mp_tac (Q.INST [`C` |-> `ctx`] o1_ctx_shape_implies_o2) >>
   tautLib.TAUT_TAC
 QED
 
 Theorem ptr_frame_saved_allocation_size_static:
   frame_reachable F vs ctx stk PG G tn fn inst s /\
-  (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\ o1_ctx_shape ctx /\
+  (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\ o1_ctx_shape_at ShapeO2 ctx /\
   MEM f stk /\ FLOOKUP f.cf_state.vs_allocas aid = SOME (b,sz) ==>
   get_alloca_size f.cf_fn (Allocation aid) = sz
 Proof
@@ -143,6 +148,7 @@ Theorem ptr_frame_saved_allocation_size:
 Proof
   rpt gen_tac >> mp_tac (SPEC_ALL ptr_frame_saved_allocation_size_static) >>
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
+  mp_tac (Q.INST [`C` |-> `ctx`] o1_ctx_shape_implies_o2) >>
   tautLib.TAUT_TAC
 QED
 
@@ -161,7 +167,7 @@ Theorem ptr_frame_context_allocation_size_static:
   ~MEM (Allocation aid) (MAP FST imports) ==>
   context_alloca_size fn imports (Allocation aid) = sz
 Proof
-  metis_tac[ptr_frame_current_allocation_size_static, ptr_context_size_without_import]
+  metis_tac[ptr_frame_current_allocation_size_static, ptr_context_size_without_import, o1_ctx_shape_implies_o2]
 QED
 
 Theorem ptr_frame_context_allocation_size:

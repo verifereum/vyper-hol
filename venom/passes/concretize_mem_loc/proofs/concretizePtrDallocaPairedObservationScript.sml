@@ -1,5 +1,6 @@
 Theory concretizePtrDallocaPairedObservation
 Ancestors
+  o2ConcretizeSharedPilotScratch
   concretizePtrDallocaFinalObservation concretizePtrDallocaHaltSteps
   concretizePtrDallocaGhostHistory concretizePtrDallocaGhostInterface
   concretizePtrCallFamily concretizePtrCallPointExecution
@@ -290,6 +291,7 @@ Theorem ptr_dalloca_paired_observation_taint_static:
     ret_taint at.po_taint at.po_inst at.po_state SUBSET D.d_ret th.vs_returndata)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   drule ptr_paired_prefix_endpoint >> strip_tac >>
   drule ptr_paired_prefix_transcript >> strip_tac >>
   drule ptr_paired_prefix_samples >> strip_tac >>

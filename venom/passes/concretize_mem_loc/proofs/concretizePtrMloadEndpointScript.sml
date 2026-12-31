@@ -1,5 +1,6 @@
 Theory concretizePtrMloadEndpoint
 Ancestors
+  o2ConcretizeSharedPilotScratch
   concretizeAnalysisMetadataSchedule[qualified] concretizePtrMstoreProducer concretizePtrMloadIntegrationAudit
   concretizePtrOpaqueRetpc stackPlanGen stackPlanTypes
   concretizePtrPairedPrefix concretizePtrStructuralTranscript
@@ -44,6 +45,7 @@ Theorem ptr_paired_mload_endpoint_inputs_memory_static:
     ~in_revert_forward a.po_fn a.po_state
 Proof
   strip_tac >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   drule ptr_paired_memory_endpoint >> strip_tac >>
   drule ptr_paired_memory_transcript >> strip_tac >>
   drule ptr_structural_transcript_erasure >> strip_tac >>
@@ -250,6 +252,7 @@ Proof
     y = x - n2w b + n2w pa` by
     gvs[ptr_lookup_transport_def, ptr_value_transport_def, op_prov_def] >>
   `ptr_stage_placements C' positions` by fs[ptr_paired_memory_prefix_def] >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   drule_all ptr_stage_placements_strict_bound >> strip_tac >>
   `w2n y = pa + (w2n x - b)` by
     (irule ptr_closed_relocation_value >> simp[] >>

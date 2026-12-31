@@ -1,5 +1,6 @@
 Theory concretizePtrHistoricalWriteClassification
 Ancestors
+  o2ConcretizeSharedPilotScratch
   concretizeAnalysisMetadataSchedule[qualified] concretizePtrHistoricalPlacement concretizePtrPlacementBounds
   concretizePtrWriteClassification concretizePtrSourceOwnership
   concretizePtrStructuralTranscript concretizePtrStructuralTrace
@@ -73,6 +74,7 @@ Proof
   `?pb. FLOOKUP positions (Allocation owner1) = SOME (pb,sb)` by
     (`j <= j` by simp[] >>
      drule_all ptr_transcript_historical_placement_static >> metis_tac[]) >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   drule_all ptr_stage_placements_strict_bound >> strip_tac >>
   qexistsl [`dv`,`owner0`,`owner1`,`db`,`sb`,`pb`] >> simp[]
 QED

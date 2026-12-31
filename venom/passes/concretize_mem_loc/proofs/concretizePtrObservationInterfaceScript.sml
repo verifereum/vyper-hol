@@ -1,5 +1,6 @@
 Theory concretizePtrObservationInterface
 Ancestors
+  o2ConcretizeSharedPilotScratch
   concretizeAnalysisMetadataSchedule[qualified]
   decodeStopReach decodeAbortDefs
   concretizePtrHistoryCoverage concretizePtrStageBounds
@@ -238,6 +239,7 @@ Proof
   disj2_tac >> disj1_tac >>
   `ptr_stage_placements C' positions` by
     fs[concretizePtrPairedPrefixTheory.ptr_paired_prefix_def] >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   drule_all ptr_stage_placements_endpoint_bound >> simp[] >> decide_tac
 QED
 

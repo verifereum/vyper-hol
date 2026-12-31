@@ -1,5 +1,7 @@
 Theory gasFocusConcretizeCutStore
 Ancestors
+  o2UnitShapeDefs[qualified]
+  o2PassContract[qualified]
   concretizeAnalysisMetadataSchedule[qualified]
   concretizePtrPrefixWriteAttach concretizePtrOrdinaryNext
   concretizePtrByteStoreFamily concretizePtrWriteFootprint
@@ -385,7 +387,7 @@ QED
 Theorem ptr_focus_store_setup[local]:
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
-  o1_ctx_shape C /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
+  o1_ctx_shape_at ShapeO2 C /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
   MEM a.po_inst.inst_opcode [MSTORE; MSTORE8; ISTORE] ==>
   ptr_source_ownership vs C h a tokens registry births PT TG saved /\
   dyn_floor C a.po_state = dyn_floor C vs /\
@@ -403,7 +405,7 @@ Proof
   drule ptr_structural_trace_source >> strip_tac >>
   drule ptr_structural_trace_ownership >> strip_tac >>
   `EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions` by
-    (fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM, fn_inst_wf_def, fn_insts_MEM] >>
+    (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, EVERY_MEM, fn_inst_wf_def, fn_insts_MEM] >>
      metis_tac[]) >>
   drule_all ptr_focus_source_tagged_support >> strip_tac >>
   drule ptr_chrono_history_reachable >> simp[ptr_observation_reachable_def] >> strip_tac >>
@@ -417,7 +419,7 @@ Proof
   `inst_wf a.po_inst /\ fn_ptr_ok P a.po_fn` by (fs[EVERY_MEM] >> metis_tac[]) >>
   `a.po_inst.inst_outputs = []` by gvs[listTheory.MEM, inst_wf_def] >>
   `wf_function a.po_fn /\ opaque_use_ok a.po_fn` by
-    (fs[o1_ctx_shape_def, o1_fn_shape_def, fn_shape_ok_def, EVERY_MEM] >> metis_tac[]) >>
+    (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, o2UnitShapeDefsTheory.fn_shape_ok_at_def, EVERY_MEM] >> metis_tac[]) >>
   `EVERY (ptr_nonopaque_operand a.po_fn) a.po_inst.inst_operands` by
     (irule ptr_nonopaque_instruction_operands >> fs[listTheory.MEM]) >>
   qpat_x_assum `MEM a.po_inst.inst_opcode _` kall_tac >>
@@ -481,7 +483,7 @@ Theorem ptr_focus_store_step:
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc) view C C' /\
   concretize_view_mems_kept view C' /\
-  EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\ o1_ctx_shape C /\
+  EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\ o1_ctx_shape_at ShapeO2 C /\
   callee_first names C.ctx_functions /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
   ptr_ledger_erases (dyn_floor C vs) births TG a.po_prov /\
   access_ok lo a.po_prov a.po_fn a.po_inst a.po_state /\

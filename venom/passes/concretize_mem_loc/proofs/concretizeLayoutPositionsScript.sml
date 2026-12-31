@@ -1,5 +1,6 @@
 Theory concretizeLayoutPositions
 Ancestors
+  o2ConcretizeSharedPilotScratch
   concretizeAnalysisRuntimeItems concretizeLayoutNumericSchedule
   concretizeLayoutMetadataSchedule concretizeAnalysisMetadataSchedule
   concretizeAnalysisMetadataOwnership concretizeLayoutMetadata
@@ -203,6 +204,7 @@ Proof
   qpat_x_assum `FIND _ _ = _` (assume_tac o MATCH_MP FIND_MEM) >>
   qpat_x_assum `lookup_function _ C'.ctx_functions = _`
     (assume_tac o MATCH_MP lookup_function_MEM) >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   drule_all ptr_stage_mems_endpoint_bound >> simp[]
 QED
 

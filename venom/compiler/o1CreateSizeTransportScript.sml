@@ -1,5 +1,6 @@
 Theory o1CreateSizeTransport
 Ancestors
+  o2ConcretizeSharedPilotScratch
   makeSsaCurrentPlacementDefs makeSsaCurrentInputOk
   o1ContractMakeSsaObs
   decodeStopReach[qualified] decodeAbortDefs[qualified]
@@ -423,6 +424,7 @@ Triviality concretize_reached_create_size:
     eval_operand sz s = eval_operand sz t
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   `i.inst_opcode <> SETFMP` by
     (qpat_assum `(i.inst_opcode = CREATE /\ _) \/ _` mp_tac >> strip_tac >> simp[]) >>
   drule create_size_operand_scalar >> strip_tac >>

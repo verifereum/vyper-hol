@@ -2,7 +2,9 @@
  * Paired-prefix extension for the N14 opcode family (SHA3; LOG).
  *)
 Theory concretizePtrHashLogFamily
-Ancestors venomInstProofs
+Ancestors
+  o2ConcretizeSharedPilotScratch
+  venomInstProofs
   memoryReadRel
   concretizePtrStorageReadProducer concretizePtrMloadRecovery
   frameViewFacts opcodeClass codegenRel concretizePtrOrdinaryNext concretizePtrParamProducer
@@ -277,6 +279,7 @@ Theorem ptr_paired_hash_log_endpoint_static[local]:
   ?P. fn_ptr_ok P a.po_fn /\ FDOM a.po_prov SUBSET fn_pv P a.po_fn
 Proof
   strip_tac >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   drule ptr_paired_prefix_endpoint >> strip_tac >>
   drule ptr_paired_prefix_transcript >> strip_tac >>
   drule ptr_structural_transcript_erasure >> strip_tac >>
@@ -641,6 +644,7 @@ Theorem ptr_paired_prefix_hash_log_static[local]:
       (H ++ [(tokens,registry,births,PT,TG',saved,entries)]) calls ws
 Proof
   strip_tac >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   drule_all ptr_paired_hash_log_endpoint_static >> strip_tac >>
   drule ptr_paired_prefix_endpoint >> strip_tac >>
   `a.po_inst.inst_opcode <> ALLOCA /\ a.po_inst.inst_opcode <> NOP /\

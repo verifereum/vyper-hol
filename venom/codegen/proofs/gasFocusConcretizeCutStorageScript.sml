@@ -1,5 +1,7 @@
 Theory gasFocusConcretizeCutStorage
 Ancestors
+  o2UnitShapeDefs[qualified]
+  o2PassContract[qualified]
   concretizeAnalysisMetadataSchedule[qualified]
   concretizePtrOrdinaryNext concretizePtrRequestHistory
   concretizePtrOpaqueRetpc concretizePtrValueTransport
@@ -203,7 +205,7 @@ Theorem ptr_focus_storage_step:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     view C C' /\
   concretize_view_mems_kept view C' /\
-  o1_ctx_shape C /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
+  o1_ctx_shape_at ShapeO2 C /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\
   ptr_use_ok P pv a.po_inst /\ FDOM TG SUBSET pv /\
   taint_ok a.po_fn a.po_taint a.po_inst a.po_state /\
@@ -229,7 +231,7 @@ Proof
   `MEM a.po_inst (fn_insts a.po_fn)` by
     (fs[active_inst_def, fn_insts_MEM] >> metis_tac[MEM_EL]) >>
   `wf_function a.po_fn /\ fn_inst_wf a.po_fn /\ opaque_use_ok a.po_fn /\ ssa_form a.po_fn` by
-    (fs[o1_ctx_shape_def, o1_fn_shape_def, fn_shape_ok_def, EVERY_MEM] >> metis_tac[]) >>
+    (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, o2UnitShapeDefsTheory.fn_shape_ok_at_def, EVERY_MEM] >> metis_tac[]) >>
   `inst_wf a.po_inst` by (fs[fn_inst_wf_def, fn_insts_MEM, EVERY_MEM] >> metis_tac[]) >>
   `EVERY (ptr_nonopaque_operand a.po_fn) a.po_inst.inst_operands` by
     (irule ptr_nonopaque_instruction_operands >> simp[] >> fs[MEM]) >>

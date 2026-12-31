@@ -1,5 +1,7 @@
 Theory concretizeAnalysisRuntimeSizes
 Ancestors
+  o2ConcretizeSharedPilotScratch
+  o2PassContract[qualified]
   concretizeAnalysisMetadataSchedule[qualified]
   concretizeAnalysisImportSizes concretizeAnalysisStageSizes
   concretizeAnalysisSizes concretizeAnalysisOwnership frameExecutionHistory frameHistoryCfg
@@ -9,7 +11,7 @@ Theorem concretize_runtime_context_size_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     view C C' /\
   concretize_view_mems_kept view C' /\
-  o1_ctx_shape C /\
+  o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   callee_first names C.ctx_functions /\ ctx_inst_ids_distinct C /\
   (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
@@ -21,10 +23,10 @@ Theorem concretize_runtime_context_size_static:
 Proof
   strip_tac >>
   `EVERY (\f. fn_inst_wf f /\ fn_inst_ids_distinct f) C.ctx_functions` by
-    (gvs[EVERY_MEM, o1_ctx_shape_def] >> rpt strip_tac >>
-     metis_tac[o1_fn_shape_def, source_member_ids_distinct]) >>
+    (gvs[EVERY_MEM, o2PassContractTheory.o1_ctx_shape_at_def] >> rpt strip_tac >>
+     metis_tac[o2PassContractTheory.o1_fn_shape_at_def, source_member_ids_distinct]) >>
   `EVERY wf_function C.ctx_functions` by
-    (gvs[EVERY_MEM, o1_ctx_shape_def] >> metis_tac[o1_fn_shape_def]) >>
+    (gvs[EVERY_MEM, o2PassContractTheory.o1_ctx_shape_at_def] >> metis_tac[o2PassContractTheory.o1_fn_shape_at_def]) >>
   `MEM fn C.ctx_functions` by
     (drule frame_reachable_has_history >> strip_tac >>
      drule_all frame_history_cfg_invariant >> simp[]) >>
@@ -51,6 +53,7 @@ Proof
     (SPEC_ALL concretize_runtime_context_size_static)) >>
   pure_rewrite_tac[concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept] >>
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
+  mp_tac o1_ctx_shape_implies_o2 >>
   tautLib.TAUT_TAC
 QED
 

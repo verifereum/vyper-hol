@@ -1,5 +1,7 @@
 Theory concretizePtrProtectedHistory
-Ancestors venomWfProps concretizePtrEndpointOrigin concretizePtrOwnerSeeds
+Ancestors
+  o2ConcretizeSharedPilotScratch
+  venomWfProps concretizePtrEndpointOrigin concretizePtrOwnerSeeds
   concretizePtrOwnedActualInitializer concretizePtrHistoryDemand
   concretizePtrRevertHistory concretizePtrOwnerPath
   concretizePtrActivationSupport contextCodegenRel removeUnusedSsaProofs
@@ -39,6 +41,7 @@ Theorem ptr_endpoint_actual_protected_history:
   dyn_floor C vs <= x
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   Cases_on `dyn_floor C vs <= x` >- simp[] >> disj1_tac >>
   drule_all ptr_endpoint_owned_actual_initializer >> strip_tac >>
   drule ptr_chrono_history_end >> strip_tac >>

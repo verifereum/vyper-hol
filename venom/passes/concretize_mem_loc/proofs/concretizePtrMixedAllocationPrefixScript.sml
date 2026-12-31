@@ -1,5 +1,7 @@
 Theory concretizePtrMixedAllocationPrefix
-Ancestors venomWfProps concretizePtrRequestHistory
+Ancestors
+  o2ConcretizeSharedPilotScratch
+  venomWfProps concretizePtrRequestHistory
   concretizePtrMixedAllocationTransport concretizePtrAllocationTransport concretizePtrPairedPrefix
   concretizePtrPairedFields concretizePtrSharedFields venomState
   unitLabelMapIdentity venomExecProofs concretizePtrLedgerAlignment concretizePtrDeletedGaps
@@ -41,6 +43,7 @@ Theorem ptr_paired_prefix_alloca_inputs_static:
       ==> size = w2n sz)
 Proof
   strip_tac >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   drule ptr_paired_prefix_endpoint >> strip_tac >>
   drule ptr_paired_prefix_placements >> strip_tac >>
   drule ptr_paired_prefix_transcript >> strip_tac >>
@@ -153,7 +156,9 @@ Theorem ptr_paired_prefix_alloca_success_static:
     ptr_mixed_vars B positions TG' b.po_taint b.po_fn zt.po_fn b.po_state zt.po_state /\
     ptr_history_content b.po_taint b.po_state zt.po_state /\ ptr_paired_cursor lp b zt
 Proof
-  strip_tac >> drule_all ptr_paired_prefix_alloca_inputs_static >> strip_tac >>
+  strip_tac >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
+  drule_all ptr_paired_prefix_alloca_inputs_static >> strip_tac >>
   drule ptr_paired_prefix_endpoint >> strip_tac >>
   drule ptr_paired_prefix_transcript >> strip_tac >>
   drule ptr_structural_transcript_erasure >> strip_tac >>

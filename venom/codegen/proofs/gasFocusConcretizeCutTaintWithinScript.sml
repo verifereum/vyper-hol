@@ -1,5 +1,8 @@
 Theory gasFocusConcretizeCutTaintWithin
 Ancestors
+  o2UnitShapeDefs[qualified]
+  o2PassContract[qualified]
+  o2ConcretizeSharedPilotScratch[qualified]
   concretizeAnalysisMetadataSchedule[qualified]
   ptrSafeRun[qualified]
   decodeStopReach[qualified]
@@ -33,7 +36,7 @@ Theorem focus_concretize_cut_taint_within:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     view C C' /\
   concretize_view_mems_kept view C' /\
-  o1_ctx_shape C /\ o1_ctx_shape C' /\ o1_initial_state_ok vs /\
+  o1_ctx_shape_at ShapeO2 C /\ o1_ctx_shape_at ShapeO2 C' /\ o1_initial_state_ok vs /\
   vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
   o1_ptr_safe_upto D lo n C vs /\
   mem_inv (\ctx fn inst s. gas_cut n vs s ==> dload_headroom_ok ctx fn inst s) C vs /\
@@ -57,7 +60,7 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `MEM fn C'.ctx_functions` by (drule ptrSafeRunTheory.frame_reachable_functions_member >> simp[]) >>
   `ALL_DISTINCT (fn_labels fn)` by
-    (drule lowerDloadReachabilityTheory.o1_ctx_shape_distinct_block_labels >>
+    (drule o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_distinct_block_labels_weak >>
      simp[listTheory.EVERY_MEM, fn_labels_def]) >>
   drule ptr_reachable_has_chrono_history >> strip_tac >>
   qmatch_asmsub_abbrev_tac `ptr_chrono_history vs C' ht at` >>
@@ -106,7 +109,7 @@ Proof
   drule ptr_structural_transcript_erasure >> strip_tac >>
   drule ptr_structural_trace_ownership >> strip_tac >>
   `EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions` by
-    (fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
+    (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, EVERY_MEM] >>
      metis_tac[ptr_fn_inst_wf_flat, EVERY_MEM]) >>
   drule_all ptr_source_ownership_erases_upto >> strip_tac >>
   drule ptr_discipline_upto_fn_ptr_ok >> strip_tac >>
@@ -116,11 +119,11 @@ Proof
     (drule concretizePtrChronologicalDemandTheory.ptr_frame_operand_instructions >> simp[]) >>
   rename1 `ptr_static_support P a.po_fn TG` >>
   `fn_ptr_ok P a.po_fn /\ inst_wf a.po_inst /\ opaque_use_ok a.po_fn` by
-    (fs[o1_ctx_shape_def, o1_fn_shape_def, fn_shape_ok_def, inst_shape_ok_def, EVERY_MEM] >>
+    (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, o2UnitShapeDefsTheory.fn_shape_ok_at_def, o2UnitShapeDefsTheory.inst_shape_ok_at_def, EVERY_MEM] >>
      metis_tac[]) >>
   `ALL_DISTINCT (fn_labels a.po_fn)` by
-    (qpat_assum `o1_ctx_shape C` (mp_tac o MATCH_MP
-       lowerDloadReachabilityTheory.o1_ctx_shape_distinct_block_labels) >>
+    (qpat_assum `o1_ctx_shape_at ShapeO2 C` (mp_tac o MATCH_MP
+       o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_distinct_block_labels_weak) >>
      simp[listTheory.EVERY_MEM, fn_labels_def]) >>
   `ptr_observation_reachable vs C a` by simp[ptr_observation_reachable_def] >>
   `active_inst a.po_fn a.po_inst a.po_state` by
@@ -148,7 +151,7 @@ Resume focus_concretize_cut_taint_within[request]:
        qpat_assum `MEM at.po_inst.inst_opcode _` (mp_tac o REWRITE_RULE [eq])) >>
      POP_ASSUM_LIST (K ALL_TAC) >> simp[MEM] >> strip_tac >> simp[]) >>
   `EVERY bb_well_formed at.po_fn.fn_blocks` by
-    (`wf_function fn` by (irule o1_ctx_shape_function_wf >> simp[] >> qexists `C'` >> simp[]) >>
+    (`wf_function fn` by (irule o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_function_wf_weak >> simp[] >> qexists `C'` >> simp[]) >>
      pop_assum mp_tac >>
      simp[Abbr `at`, ptr_observe_def, venomWfTheory.wf_function_def, EVERY_MEM]) >>
   `!v tag. FLOOKUP TG v = SOME tag ==> v IN fn_pv P a.po_fn` by

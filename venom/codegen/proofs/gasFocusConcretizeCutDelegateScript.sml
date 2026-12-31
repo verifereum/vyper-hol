@@ -1,5 +1,7 @@
 Theory gasFocusConcretizeCutDelegate
-Ancestors concretizePtrCreateFamily[qualified]
+Ancestors
+  o2PassContract[qualified] o2UnitShapeDefs[qualified]
+  concretizePtrCreateFamily[qualified]
   concretizePtrDallocaWriterGeometry lowerDloadSafetyDelegate
   concretizePtrRequestHistory concretizeLayoutDelegate
   concretizePtrOpaqueRetpc concretizePtrValueTransport
@@ -304,7 +306,7 @@ Theorem ptr_focus_delegate_step:
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
   frame_reachable F vs C a.po_stack a.po_params a.po_prov a.po_taint
     a.po_fn a.po_inst a.po_state /\
-  o1_ctx_shape C /\ EVERY ssa_form C.ctx_functions /\
+  o1_ctx_shape_at ShapeO2 C /\ EVERY ssa_form C.ctx_functions /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   (!ai. MEM ai (fn_insts a.po_fn) /\ ai.inst_opcode = ALLOCA ==>
         ?p. FLOOKUP (lp a.po_fn) (Allocation ai.inst_id) = SOME p) /\
@@ -337,7 +339,7 @@ Proof
   drule ptr_structural_transcript_erasure >> strip_tac >>
   drule ptr_structural_trace_ownership >> strip_tac >>
   `EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions` by
-    (fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM, fn_inst_wf_def, fn_insts_MEM] >>
+    (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, EVERY_MEM, fn_inst_wf_def, fn_insts_MEM] >>
      metis_tac[]) >>
   drule_all ptr_focus_source_tagged_support >> strip_tac >>
   `active_inst a.po_fn a.po_inst a.po_state` by
@@ -350,7 +352,7 @@ Proof
   `inst_wf a.po_inst /\ fn_ptr_ok P a.po_fn /\ opaque_use_ok a.po_fn /\
    ssa_form a.po_fn /\ EVERY bb_well_formed a.po_fn.fn_blocks /\
    ALL_DISTINCT (fn_labels a.po_fn)` by
-    (fs[o1_ctx_shape_def, o1_fn_shape_def, wf_function_def, fn_shape_ok_def, EVERY_MEM] >>
+    (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, wf_function_def, o2UnitShapeDefsTheory.fn_shape_ok_at_def, EVERY_MEM] >>
      metis_tac[]) >>
   `at.po_inst = a.po_inst` by simp[concretize_positions_unchanged] >>
   `EVERY (ptr_nonopaque_operand a.po_fn) a.po_inst.inst_operands /\

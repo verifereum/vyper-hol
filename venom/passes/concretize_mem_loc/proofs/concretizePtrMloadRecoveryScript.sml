@@ -1,5 +1,7 @@
 Theory concretizePtrMloadRecovery
-Ancestors concretizePtrMloadEndpoint concretizePtrFixedReadRecovery
+Ancestors
+  o2ConcretizeSharedPilotScratch
+  concretizePtrMloadEndpoint concretizePtrFixedReadRecovery
   concretizePtrOwnedReadAudit concretizePtrStagePlacements concretizePtrImportOrigins
   concretizePtrOwnerFloor concretizePtrOwnerPath concretizePtrAllocationSize
   concretizePtrPairedPrefix concretizePtrStructuralTranscript concretizePtrStructuralTrace
@@ -38,7 +40,9 @@ Theorem ptr_paired_read_range_masked_bytes_static:
     read_byte (w2n x + j) a.po_state.vs_memory =
       read_byte (w2n y + j) at.po_state.vs_memory
 Proof
-  strip_tac >> rpt gen_tac >> strip_tac >>
+  strip_tac >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
+  rpt gen_tac >> strip_tac >>
   `n <> 0` by decide_tac >>
   drule_all ptr_paired_read_range_classification_static >>
   disch_then (DISJ_CASES_THEN2 (MAP_EVERY assume_tac o CONJUNCTS) strip_assume_tac)

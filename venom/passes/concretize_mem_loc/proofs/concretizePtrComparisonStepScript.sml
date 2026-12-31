@@ -1,5 +1,6 @@
 Theory concretizePtrComparisonStep
 Ancestors
+  o2ConcretizeSharedPilotScratch
   concretizeAnalysisMetadataSchedule[qualified] concretizePtrComparisonTransport concretizePtrValueTransport pair concretizePtrStageZero
   concretizePtrOpaqueRetpc concretizePtrReturnTransport concretizePtrPlacementBounds
   pointerConfinedDefs memLocDefs
@@ -331,7 +332,8 @@ Proof
            (qspec_then `v` mp_tac) >> simp[ptr_lookup_transport_some]) >>
       `!aid p sz. FLOOKUP positions (Allocation aid) = SOME (p,sz) ==>
          p + sz < dimword(:256)` by
-        (rpt strip_tac >> drule_all ptr_stage_placements_strict_bound >> simp[]) >>
+        (rpt strip_tac >> imp_res_tac o1_ctx_shape_implies_o2 >>
+          drule_all ptr_stage_placements_strict_bound >> simp[]) >>
       irule ptr_comparison_lookup_values_static >>
       rpt (goal_assum (drule_at Any)) >> fs[MEM]) >>
   `EVERY (\op. op_prov TG op = NONE) a.po_inst.inst_operands` by

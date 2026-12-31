@@ -1,5 +1,7 @@
 Theory gasFocusConcretizeCutEnvironment
 Ancestors
+  o2UnitShapeDefs[qualified]
+  o2PassContract[qualified]
   concretizeAnalysisMetadataSchedule[qualified] concretizePtrUnaryEnvironmentReadProducer[qualified]
   marker[qualified,ignore_grammar]
   gasFocusConcretizeEndpointCut gasFocusConcretizeTaggedSupport
@@ -71,7 +73,7 @@ Theorem ptr_focus_environment_step:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     view C C' /\
   concretize_view_mems_kept view C' /\
-  o1_ctx_shape C /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
+  o1_ctx_shape_at ShapeO2 C /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ callee_first names C.ctx_functions /\
   ptr_discipline_upto F lo n C vs /\ gas_cut n vs at.po_state /\
   MEM a.po_inst.inst_opcode [CALLER; ADDRESS; CALLVALUE; ORIGIN; GASPRICE; CHAINID;
@@ -94,9 +96,9 @@ Proof
     (drule o1ContractSimplifyCfgSrcFrameTheory.scfg_frame_reachable_active >> simp[]) >>
   `MEM a.po_inst (fn_insts a.po_fn)` by
     (fs[active_inst_def, fn_insts_MEM] >> metis_tac[MEM_EL]) >>
-  `o1_fn_shape C a.po_fn` by fs[o1_ctx_shape_def, EVERY_MEM] >>
+  `o1_fn_shape_at ShapeO2 C a.po_fn` by fs[o2PassContractTheory.o1_ctx_shape_at_def, EVERY_MEM] >>
   `EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions` by
-    (fs[o1_ctx_shape_def, o1_fn_shape_def, wf_function_def,
+    (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, wf_function_def,
         EVERY_MEM, fn_inst_wf_def, fn_insts_MEM] >> metis_tac[]) >>
   `inst_wf a.po_inst` by
     (qpat_assum `EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions`
@@ -135,7 +137,7 @@ Resume ptr_focus_environment_step[execute]:
       drule ptr_structural_trace_ownership >> strip_tac >>
       `?P. fn_ptr_ok P a.po_fn /\ ptr_static_support P a.po_fn TG` by
         (drule_all ptr_focus_source_tagged_support >> fs[EVERY_MEM] >> metis_tac[]) >>
-      `opaque_use_ok a.po_fn` by fs[o1_fn_shape_def, fn_shape_ok_def] >>
+      `opaque_use_ok a.po_fn` by fs[o2PassContractTheory.o1_fn_shape_at_def, o2UnitShapeDefsTheory.fn_shape_ok_at_def] >>
       `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
          vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
        ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state` by
@@ -161,8 +163,8 @@ QED
 Resume ptr_focus_environment_step[attach]:
   markerLib.RESUME_TAC >>
   `EVERY bb_well_formed a.po_fn.fn_blocks /\ ALL_DISTINCT (fn_labels a.po_fn)` by
-    (qpat_assum `o1_fn_shape C a.po_fn`
-       (mp_tac o REWRITE_RULE [o1_fn_shape_def, wf_function_def, EVERY_MEM]) >>
+    (qpat_assum `o1_fn_shape_at ShapeO2 C a.po_fn`
+       (mp_tac o REWRITE_RULE [o2PassContractTheory.o1_fn_shape_at_def, wf_function_def, EVERY_MEM]) >>
      simp[EVERY_MEM]) >>
   `?i. active_inst a.po_fn i
      ((update_var out v a.po_state) with vs_inst_idx := SUC a.po_state.vs_inst_idx)` by

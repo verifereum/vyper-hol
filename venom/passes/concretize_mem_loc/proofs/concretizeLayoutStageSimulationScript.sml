@@ -1,5 +1,6 @@
 Theory concretizeLayoutStageSimulation
 Ancestors
+  o2ConcretizeSharedPilotScratch
   o1CtxShapeProps concretizeLayoutLocalReturn dfgDefs fmpRestoreCheck
   concretizeLayoutCutSafe frameGasEvents gasEvents concretizeLayoutCanonicalContract concretizeLayoutStageEntry
   frameSelectedSimulation frameDecorationComplete frameResolvedCoherent frameFiniteJointDecoration frameJointTrace
@@ -261,6 +262,7 @@ Theorem layout_stage_terminating_events:
       (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)
 Proof
   strip_tac >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   `?name fn lbl. C.ctx_entry = SOME name /\
      lookup_function name C.ctx_functions = SOME fn /\
      fn_entry_label fn = SOME lbl` by
@@ -741,7 +743,8 @@ Proof
   `EVERY wf_function B.ctx_functions` by
     fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
   `EVERY (\g. EVERY inst_wf (fn_insts g)) B.ctx_functions` by
-    (qpat_assum `o1_ctx_shape B` (mp_tac o MATCH_MP o1_ctx_shape_instructions_wf) >> simp[]) >>
+    (qpat_assum `o1_ctx_shape B`
+      (mp_tac o MATCH_MP o1_ctx_shape_instructions_wf o MATCH_MP o1_ctx_shape_implies_o2) >> simp[]) >>
   `?P. EVERY (fn_ptr_ok P) B.ctx_functions` by
     (qpat_assum `ptr_discipline F lo B vs` mp_tac >> pure_rewrite_tac[ptr_discipline_def] >>
      strip_tac >> qexists_tac `P` >> fs[EVERY_MEM]) >>
@@ -915,6 +918,7 @@ Theorem layout_stage_prefix_simulation[local]:
   finite_run_prefix C' fn' s es
 Proof
   strip_tac >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   qpat_assum `o1_ptr_safe_upto D lo n C vs`
     (strip_assume_tac o REWRITE_RULE [o1_ptr_safe_upto_def]) >>
   `EVERY pre_fmp_syntax_ok C.ctx_functions` by
@@ -1473,7 +1477,8 @@ Proof
   `activation_depth q0 = 0` by simp[Abbr `q0`, frameActivationCacheTheory.activation_depth_def] >>
   `layout_cut_safe D lo n vs B qe` by fs[layout_cut_safe_def] >>
   `EVERY (\g. EVERY inst_wf (fn_insts g)) B.ctx_functions` by
-    metis_tac[o1_ctx_shape_instructions_wf] >>
+    (qpat_assum `o1_ctx_shape B`
+      (mp_tac o MATCH_MP o1_ctx_shape_instructions_wf o MATCH_MP o1_ctx_shape_implies_o2) >> simp[]) >>
   `?P. EVERY (fn_ptr_ok P) B.ctx_functions` by
     (fs[ptr_discipline_upto_def, EVERY_MEM] >> metis_tac[]) >>
   `selected_simulation_contract_fuel B C' q0 w
@@ -2033,6 +2038,7 @@ Theorem layout_stage_terminating_context_rel_payload[local]:
     tpost.vs_returndata = post.vs_returndata)
 Proof
   strip_tac >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   `?name fn lbl. C.ctx_entry = SOME name /\
      lookup_function name C.ctx_functions = SOME fn /\
      fn_entry_label fn = SOME lbl` by
@@ -2507,7 +2513,8 @@ Proof
   `EVERY wf_function B.ctx_functions` by
     fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
   `EVERY (\g. EVERY inst_wf (fn_insts g)) B.ctx_functions` by
-    (qpat_assum `o1_ctx_shape B` (mp_tac o MATCH_MP o1_ctx_shape_instructions_wf) >> simp[]) >>
+    (qpat_assum `o1_ctx_shape B`
+      (mp_tac o MATCH_MP o1_ctx_shape_instructions_wf o MATCH_MP o1_ctx_shape_implies_o2) >> simp[]) >>
   `?P. EVERY (fn_ptr_ok P) B.ctx_functions` by
     (qpat_assum `ptr_discipline F lo B vs` mp_tac >> pure_rewrite_tac[ptr_discipline_def] >>
      strip_tac >> qexists_tac `P` >> fs[EVERY_MEM]) >>

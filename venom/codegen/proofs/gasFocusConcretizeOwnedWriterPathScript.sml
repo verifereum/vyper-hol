@@ -1,5 +1,6 @@
 Theory gasFocusConcretizeOwnedWriterPath
 Ancestors
+  o2PassContract[qualified]
   concretizeAnalysisMetadataSchedule[qualified]
   concretizePtrStagePlacements concretizePtrDemandWriteExclusion concretizePtrOwnerDemand[qualified]
   concretizePtrImportOrigins concretizePtrPairedFields
@@ -46,7 +47,7 @@ Theorem ptr_cut_active_owner_no_kill[local]:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     view C C' /\
   concretize_view_mems_kept view C' /\
-  o1_ctx_shape C /\
+  o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   callee_first names C.ctx_functions /\ ctx_inst_ids_distinct C /\
   o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
@@ -105,7 +106,7 @@ Theorem ptr_cut_owner_interval_no_kill[local]:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     view C C' /\
   concretize_view_mems_kept view C' /\
-  o1_ctx_shape C /\
+  o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   callee_first names C.ctx_functions /\ ctx_inst_ids_distinct C /\
   o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
@@ -182,7 +183,7 @@ Theorem focus_cut_owned_writer_path:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     view C C' /\
   concretize_view_mems_kept view C' /\
-  o1_ctx_shape C /\ EVERY all_reachable C.ctx_functions /\
+  o1_ctx_shape_at ShapeO2 C /\ EVERY all_reachable C.ctx_functions /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\
   o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
@@ -271,8 +272,8 @@ Proof
      (metis_tac[])) >>
   drule ptr_discipline_upto_fn_ptr_ok >> strip_tac >>
   `EVERY wf_function C.ctx_functions /\ EVERY fn_inst_wf C.ctx_functions` by
-    (qpat_assum `o1_ctx_shape C` mp_tac >>
-     simp[NoAsms, o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
+    (qpat_assum `o1_ctx_shape_at ShapeO2 C` mp_tac >>
+     simp[NoAsms, o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, EVERY_MEM] >>
      disch_then (mp_tac o cj 3) >> metis_tac[]) >>
   `EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions` by
     (qpat_assum `EVERY fn_inst_wf C.ctx_functions` mp_tac >>
@@ -451,8 +452,8 @@ Resume focus_cut_owned_writer_path[post_write]:
      `lookup_function fn.fn_name C.ctx_functions = SOME fn` by
        ((irule venomInstPropsTheory.lookup_function_self >>
         simp[] >>
-        qpat_assum `o1_ctx_shape C` mp_tac >>
-        simp[o1_ctx_shape_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def] >> (gvs[o1_ctx_shape_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def, venomInstPropsTheory.lookup_function_self]))) >>
+        qpat_assum `o1_ctx_shape_at ShapeO2 C` mp_tac >>
+        simp[o2PassContractTheory.o1_ctx_shape_at_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def] >> (gvs[o2PassContractTheory.o1_ctx_shape_at_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def, venomInstPropsTheory.lookup_function_self]))) >>
      drule_all ctx_pass_stage_lookup >> strip_tac >>
      rename1 `view C' fn observed` >>
      `wf_function fn /\ all_reachable fn` by fs[EVERY_MEM] >>
@@ -534,7 +535,7 @@ Resume focus_cut_owned_writer_path[post_write]:
         disch_then (qspec_then `LENGTH (EL t h).po_stack - (e+1)` mp_tac) >> simp[]) >>
      `lookup_function owner.fn_name C.ctx_functions = SOME owner` by
        (irule venomInstPropsTheory.lookup_function_self >>
-        metis_tac[o1_ctx_shape_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def]) >>
+        metis_tac[o2PassContractTheory.o1_ctx_shape_at_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def]) >>
      drule_all (Q.INST [`fn` |-> `owner`, `name` |-> `owner.fn_name`]
          (SPEC_ALL ctx_pass_stage_lookup)) >> strip_tac >>
      rename1 `view C' owner observedB` >>

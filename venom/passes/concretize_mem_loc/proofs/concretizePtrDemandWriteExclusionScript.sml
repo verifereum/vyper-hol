@@ -1,5 +1,7 @@
 Theory concretizePtrDemandWriteExclusion
 Ancestors
+  o2ConcretizeSharedPilotScratch
+  o2PassContract[qualified]
   concretizeAnalysisMetadataSchedule[qualified] concretizePtrProtectedLivesets concretizePtrTokenInterval
   concretizePtrHistoricalPlacement concretizePtrStructuralTranscript
   concretizePtrStructuralTrace concretizePtrExactWriteTransport
@@ -416,6 +418,7 @@ Proof
   assume_tac concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept >>
   pure_rewrite_tac[ptr_demand_interval_static_def] >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   irule ptr_stage_placements_reserved_prefix >>
   rpt (goal_assum (drule_at Any)) >> simp[]
 QED
@@ -517,7 +520,7 @@ Theorem ptr_owner_layout_row:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     view C C' /\
   concretize_view_mems_kept view C' /\
-  o1_ctx_shape C /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
+  o1_ctx_shape_at ShapeO2 C /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
   ptr_observation_reachable vs C A /\ d <= LENGTH A.po_stack /\
@@ -541,7 +544,7 @@ Proof
   strip_tac >>
   `MEM fn C.ctx_functions` by metis_tac[lookup_function_MEM] >>
   `fn.fn_eom = NONE /\ fn_inst_ids_distinct fn` by
-    (fs[EVERY_MEM, o1_ctx_shape_def, o1_fn_shape_def, ctx_wf_def, wf_function_def] >> metis_tac[]) >>
+    (fs[EVERY_MEM, o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, ctx_wf_def, wf_function_def] >> metis_tac[]) >>
   qpat_x_assum `ptr_observation_reachable _ _ _`
     (strip_assume_tac o REWRITE_RULE [ptr_observation_reachable_def]) >>
   drule_all ptr_frame_table_source_static >> strip_tac >>
@@ -635,6 +638,7 @@ Proof
   `ptr_observation_reachable vs C A` by
     (drule ptr_chrono_history_reachable >> simp[EVERY_EL] >>
      disch_then (qspec_then `j` mp_tac) >> asm_rewrite_tac[] >> simp[]) >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   mp_tac (Q.INST [`d` |-> `e`, `fn` |-> `owner`, `aid` |-> `xid`,
     `b` |-> `xb`, `sz` |-> `xsz`, `p` |-> `xp`, `observed` |-> `obs`,
     `s` |-> `st`, `out` |-> `result`, `view` |-> `o1_walk_view rpolicy 2`]
@@ -689,7 +693,7 @@ Theorem ptr_other_owner_separation_from_liveset:
     view C C' /\
   concretize_view_mems_kept view C' /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
-  EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\ o1_ctx_shape C /\
+  EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\ o1_ctx_shape_at ShapeO2 C /\
   o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
   ptr_chrono_history vs C h endpoint /\ j < LENGTH h /\ A = EL j h /\
   ptr_observation_reachable vs C A /\
@@ -976,7 +980,8 @@ Proof
     metis_tac[ptr_source_activations_sound, ptr_chrono_history_reachable,
       ptr_observation_reachable_def] >>
   `MEM owner C.ctx_functions` by
-    (drule_all ptr_frame_table_source_static >> strip_tac >>
+    (imp_res_tac o1_ctx_shape_implies_o2 >>
+      drule_all ptr_frame_table_source_static >> strip_tac >>
      Cases_on `e = LENGTH A.po_stack`
      >- (simp[ptr_owner_view_def] >> metis_tac[]) >>
      `MEM (ptr_owner_view e A) A.po_stack` by
@@ -1037,6 +1042,7 @@ Proof
      strip_tac >> drule ptr_structural_trace_source >> simp[]) >>
   `j < LENGTH h` by decide_tac >>
   `ptr_observation_reachable vs C A` by simp[ptr_observation_reachable_def] >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   mp_tac (Q.INST [`A` |-> `A`, `j` |-> `j`, `e` |-> `e`, `d` |-> `d`,
     `owner` |-> `owner`, `observed'` |-> `observed'`, `out'` |-> `out'`,
     `reservedA` |-> `reservedA`, `reservedB` |-> `reservedB`, `itemsA` |-> `itemsA`,
@@ -1094,6 +1100,7 @@ Proof
   >- (`pa + sz <= w2n x` by
         (`pa + sz <= eom` by
            (fs[ptr_demand_interval_static_def] >>
+            imp_res_tac o1_ctx_shape_implies_o2 >>
             drule_all concretizePtrStageBoundsTheory.ptr_stage_placements_endpoint_bound >>
             simp[]) >>
          `w2n x < dimword (:256)` by simp[wordsTheory.w2n_lt] >>

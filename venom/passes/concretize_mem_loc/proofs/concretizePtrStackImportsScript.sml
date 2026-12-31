@@ -1,5 +1,7 @@
 Theory concretizePtrStackImports
 Ancestors
+  o2ConcretizeSharedPilotScratch
+  o2PassContract[qualified]
   concretizeAnalysisMetadataSchedule[qualified] venomWfProps
   concretizePtrExecutedCoverage concretizePtrCallAncestry
   concretizePtrImportCoverage concretizePtrImportOrigins
@@ -109,7 +111,7 @@ Theorem ptr_stage_call_mems:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     view C C' /\
   concretize_view_mems_kept view C' /\
-  EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\ o1_ctx_shape C /\
+  EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\ o1_ctx_shape_at ShapeO2 C /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   MEM caller C.ctx_functions /\ MEM call (fn_insts caller) /\
   call.inst_opcode = INVOKE /\ call.inst_operands = Label nm :: ops /\
@@ -119,7 +121,7 @@ Theorem ptr_stage_call_mems:
 Proof
   strip_tac >>
   `lookup_function caller.fn_name C.ctx_functions = SOME caller` by
-    (fs[o1_ctx_shape_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def] >>
+    (fs[o2PassContractTheory.o1_ctx_shape_at_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def] >>
      metis_tac[lookup_function_member_iff]) >>
   `MEM caller.fn_name (ctx_fn_names C')` by
     (drule ptr_stage_names >> disch_then (SUBST1_TAC o SYM) >>
@@ -143,7 +145,7 @@ Theorem ptr_stack_tuple_transport[local]:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     view C C' /\
   concretize_view_mems_kept view C' /\
-  EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\ o1_ctx_shape C /\
+  EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\ o1_ctx_shape_at ShapeO2 C /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   ptr_stack_edges child stk /\ MEM child C.ctx_functions /\
   EVERY (\f. MEM f.cf_fn C.ctx_functions) stk /\
@@ -174,7 +176,7 @@ Theorem ptr_frame_descendant_mems_static:
     view C C' /\
   concretize_view_mems_kept view C' /\
   EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
-  o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
+  o1_ctx_shape_at ShapeO2 C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   frame_reachable F vs C stk PG G tn fn inst s /\
   n < LENGTH stk /\ k <= n /\
@@ -230,6 +232,7 @@ Proof
     (SPEC_ALL ptr_frame_descendant_mems_static)) >>
   pure_rewrite_tac[concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept] >>
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
+  mp_tac o1_ctx_shape_implies_o2 >>
   tautLib.TAUT_TAC
 QED
 
@@ -246,7 +249,7 @@ Theorem ptr_frame_descendant_demand_static:
     view C C' /\
   concretize_view_mems_kept view C' /\
   EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
-  o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
+  o1_ctx_shape_at ShapeO2 C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   frame_reachable F vs C stk PG G tn fn inst s /\
   n < LENGTH stk /\ k <= n /\
@@ -283,6 +286,7 @@ Proof
     (SPEC_ALL ptr_frame_descendant_demand_static)) >>
   pure_rewrite_tac[concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept] >>
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
+  mp_tac o1_ctx_shape_implies_o2 >>
   tautLib.TAUT_TAC
 QED
 
@@ -291,7 +295,7 @@ Theorem ptr_frame_descendant_import_static:
     view C C' /\
   concretize_view_mems_kept view C' /\
   EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
-  o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
+  o1_ctx_shape_at ShapeO2 C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   frame_reachable F vs C stk PG G tn fn inst s /\
   n < LENGTH stk /\ k <= n /\
@@ -328,5 +332,6 @@ Proof
     (SPEC_ALL ptr_frame_descendant_import_static)) >>
   pure_rewrite_tac[concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept] >>
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
+  mp_tac o1_ctx_shape_implies_o2 >>
   tautLib.TAUT_TAC
 QED

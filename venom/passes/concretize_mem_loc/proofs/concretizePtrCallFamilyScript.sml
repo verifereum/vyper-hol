@@ -3,6 +3,7 @@
  *)
 Theory concretizePtrCallFamily
 Ancestors
+  o2ConcretizeSharedPilotScratch
   concretizePtrStorageReadProducer concretizePtrMloadRecovery
   concretizePtrPairedPrefixProbe concretizePtrOperationalOpcodes
   concretizePtrRequestCompletionProbe copyFwdEquiv venomInstProofs1
@@ -250,6 +251,7 @@ Theorem ptr_paired_call_step_static:
         (tokens,registry,births,PT,TG',saved,entries))
 Proof
   strip_tac >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   drule ptr_paired_prefix_endpoint >> strip_tac >>
   drule ptr_paired_prefix_transcript >> strip_tac >>
   drule ptr_structural_transcript_erasure >> strip_tac >>
@@ -457,6 +459,7 @@ Theorem ptr_paired_call_prefix_step_static:
       (H ++ [(tokens,registry,births,PT,TG',saved,entries)]) calls ws'
 Proof
   strip_tac >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   drule_all ptr_paired_call_step_static >> strip_tac >>
   `~is_terminator a.po_inst.inst_opcode /\ a.po_inst.inst_opcode <> INVOKE` by
     (gvs[is_terminator_def]) >>
