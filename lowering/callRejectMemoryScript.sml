@@ -4526,7 +4526,13 @@ Proof
   mp_tac (Q.INST [`sa` |-> `checks`,`sb` |-> `init`,`m` |-> `mincd`,
     `pay` |-> `common.ec_payable`,`ctx` |-> `u.cu_context`,`fn` |-> `entry`,
     `s` |-> `v`] installed_entry_checks_continue) >>
-  impl_tac >- (asm_simp_tac bool_ss [EVERY_DEF, LENGTH] >> metis_tac[]) >>
+  impl_tac >-
+    (qpat_assum `v.vs_call_ctx = _` SUBST1_TAC >>
+     qpat_assum `t.vs_call_ctx = _` SUBST1_TAC >>
+     asm_simp_tac bool_ss [EVERY_DEF, LENGTH] >>
+     rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+     gen_tac >> strip_tac >>
+     qpat_assum `!label bb. lookup_block label entry.fn_blocks = SOME bb ==> _` drule >> simp[]) >>
   disch_then (qx_choosel_then [`v'`,`w`] strip_assume_tac) >>
   `RTC (reject_prefix_step u.cu_context entry) start w` by
     metis_tac[RTC_TRANSITIVE, transitive_def] >>

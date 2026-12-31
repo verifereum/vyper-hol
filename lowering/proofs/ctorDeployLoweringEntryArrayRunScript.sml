@@ -859,8 +859,9 @@ Proof
    (type_memory_bytes ce (ArrayT ty (Dynamic maxn))) loop_st.cs_next_var limit_st
    tv vs slot_id slot prepared 0 0 prepared` by
    (irule deploy_ctor_array_observation_self >> goal_assum (drule_at Any)) >>
- fs[abi_decoder_recursive_loop_data_def, abi_decoder_operand_live_def,
-    eval_operand_def, Excl "enc_def"]
+ PURE_REWRITE_TAC[abi_decoder_recursive_loop_data_def] >>
+ rpt conj_tac >>
+ FIRST [first_assum ACCEPT_TAC, fs[abi_decoder_operand_live_def, eval_operand_def, Excl "enc_def"]]
 QED
 
 Theorem deploy_ctor_array_scratch_enlarge:

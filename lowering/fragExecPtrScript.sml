@@ -291,8 +291,7 @@ Proof
   `step_inst fuel ctx (mk_inst id MCOPY [dst; src; Lit 0w] []) s =
      OK (mcopy (w2n a) (w2n b) 0 s)` by
     (simp[step_inst_non_invoke] >>
-     PURE_ONCE_REWRITE_TAC[step_inst_base_def] >>
-     simp[mk_inst_def, eval_operand_def]) >>
+     simp[mk_inst_def, step_inst_base_opcode_eqs, eval_operand_def]) >>
   simp[ptr_inst_ok_def, access_ok_def, taint_ok_def, allocas_from_def,
        mk_inst_def, source_memory_write_ranges_def,
        source_memory_read_ranges_def, fixed_source_write_range_def,

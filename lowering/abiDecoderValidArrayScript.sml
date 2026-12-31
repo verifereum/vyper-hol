@@ -167,12 +167,11 @@ Proof
   `frag_exec ctx st loop_st (\s. s = initial)
     (abi_decoder_array_init_post setup st.cs_next_var limit_st (loop_st.cs_next_id - 2)
       first last b cap d (LENGTH vs) initial) (K F)` by
-    (Cases_on `opc = MLOAD` >> FULL_SIMP_TAC bool_ss [] >>
-     FIRST
-       [qpat_assum `abi_decode_memory_array_loop_init _ _ _ _ _ _ _ = _` (K ALL_TAC) >>
-        irule abi_decode_memory_array_loop_init_reentry_from_state,
-        irule abi_decode_array_loop_init_reentry_from_state] >>
-     goal_assum (drule_at Any) >> asm_simp_tac bool_ss [] >> metis_tac[]) >>
+    (Cases_on `opc = MLOAD`
+     >- (qpat_assum `opc = MLOAD` (fn th => RULE_ASSUM_TAC (REWRITE_RULE [th])) >>
+         drule_all abi_decode_memory_array_loop_init_reentry_from_state >> simp[]) >>
+     qpat_assum `opc <> MLOAD` (fn th => RULE_ASSUM_TAC (REWRITE_RULE [th])) >>
+     drule_all abi_decode_array_loop_init_reentry_from_state >> simp[]) >>
   drule abi_decode_sim_from_fragment >> disch_then drule >> simp[] >> strip_tac >>
   rename1 `abi_decode_sim ctx func initial prepared` >>
   qpat_assum `abi_decoder_array_init_post _ _ _ _ _ _ _ _ _ _ _ _`

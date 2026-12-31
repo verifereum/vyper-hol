@@ -48,9 +48,7 @@ Proof
   drule ptr_environment_account_observations >> strip_tac >>
   fs[MEM] >>
   qpat_x_assum `step_inst _ _ _ _ = OK _` mp_tac >>
-  simp[step_inst_non_invoke] >>
-  PURE_REWRITE_TAC [step_inst_base_def] >>
-  ASM_REWRITE_TAC [] >>
+  simp[step_inst_non_invoke, step_inst_base_opcode_eqs] >>
   simp[exec_read0_def] >>
   strip_tac >> gvs[] >>
   qmatch_goalsub_abbrev_tac `update_var out value s` >>
