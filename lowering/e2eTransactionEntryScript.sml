@@ -92,8 +92,12 @@ Theorem transaction_accounts_well_typed:
   wf_accounts accs /\ total_balance accs < 2 ** 256 ==>
   accounts_well_typed accs
 Proof
-  rw[accounts_well_typed_def, account_well_typed_def]
-  >- metis_tac[lookup_balance_le_total_balance, LESS_EQ_LESS_TRANS] >>
+  strip_tac >>
+  PURE_REWRITE_TAC[accounts_well_typed_def, account_well_typed_def] >>
+  gen_tac >> conj_tac
+  >- (irule LESS_EQ_LESS_TRANS >>
+      goal_assum (drule_at Any) >>
+      REWRITE_TAC[lookup_balance_le_total_balance]) >>
   fs[wf_accounts_def, lookup_account_def, wf_account_state_def]
 QED
 
