@@ -8,7 +8,7 @@ val forwarding_pair = ``
   [CFP_Simple VP_InternalReturnCopyForwarding;
    CFP_Simple VP_ReadonlyInvokeArgCopyForwarding]``
 
-Triviality forwarding_pair_passes:
+Theorem forwarding_pair_passes:
   (!meta fns rma fn. wf_function fn /\ P fn ==>
      P (ircf_transform_function meta fns rma fn)) /\
   (!rule meta fns rma fn fn'. wf_function fn /\ P fn /\
