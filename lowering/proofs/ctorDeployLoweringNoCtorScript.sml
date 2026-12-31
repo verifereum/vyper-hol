@@ -2309,8 +2309,6 @@ Proof
   `MEM (VariableDecl vis Immutable name ty slot) tops` by simp[] >>
   drule_all no_ctor_checked_initial_lookup >> strip_tac >>
   drule_all no_ctor_checked_decl >> strip_tac >>
-  `assignable_type (type_env_all_modules [(NONE,tops)]) ty` by
-    simp[no_ctor_singleton_type_env] >>
   drule_all_then strip_assume_tac assignable_type_evaluate_no_inf >>
   `v = default_value tv` by
     metis_tac[no_ctor_initial_defaults] >>
