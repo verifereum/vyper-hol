@@ -23,38 +23,6 @@ Proof
   simp[src_inv_of_def] >> metis_tac[ptr_discipline_of_mono]
 QED
 
-(* ptr_discipline_upto over any row, as ptr_discipline_of is ptr_discipline
-   over any row. *)
-Definition ptr_discipline_upto_of_def:
-  ptr_discipline_upto_of retaint Q (lo:num) n ctx vs <=>
-    lo <= vs.vs_alloca_next /\
-    (?P. EVERY (\fn. Q P fn /\ Q P (reachable_fn fn)) ctx.ctx_functions) /\
-    !stk PG G tn fn inst s.
-      frame_reachable_while retaint (\G tn fn inst s. ~decode_stop G tn fn s)
-        vs ctx stk PG G tn fn inst s /\ gas_cut n vs s ==>
-      (ptr_state_ok lo G tn fn inst s \/ decode_stop G tn fn s) /\
-      allocas_from lo s /\
-      (ctx_has_dalloca ctx ==> allocas_below_fmp s)
-End
-
-Theorem ptr_discipline_upto_of_fn_ptr_ok:
-  ptr_discipline_upto_of retaint fn_ptr_ok lo n C vs <=>
-  ptr_discipline_upto retaint lo n C vs
-Proof
-  simp[ptr_discipline_upto_of_def, ptr_discipline_upto_def]
-QED
-
-(* The rows and the per-state part are apart, so two rows that both hold of
-   the code give the same discipline. *)
-Theorem ptr_discipline_upto_of_rows:
-  (?P. EVERY (\fn. Q P fn /\ Q P (reachable_fn fn)) C.ctx_functions) /\
-  (?P. EVERY (\fn. Q' P fn /\ Q' P (reachable_fn fn)) C.ctx_functions) ==>
-  (ptr_discipline_upto_of retaint Q lo n C vs <=>
-   ptr_discipline_upto_of retaint Q' lo n C vs)
-Proof
-  simp[ptr_discipline_upto_of_def]
-QED
-
 (* ===== LowerDload, input row 26: the run half ===== *)
 
 (* lower_dload_stage_ptr's per-state part over the shared clause.  Each
