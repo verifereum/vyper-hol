@@ -1672,47 +1672,6 @@ Proof
   fs[memLocDefsTheory.mem_write_ops_def]
 QED
 
-Triviality rma_readonly_name_in_context:
-  rma_is_readonly (readonly_mem_analyze C) nm k ==>
-  ?f. MEM f C.ctx_functions /\ f.fn_name = nm
-Proof
-  CCONTR_TAC >> fs[] >>
-  `!xs infos tab. EVERY (\f. f.fn_name <> nm) xs /\ FLOOKUP tab nm = NONE ==>
-    FLOOKUP (FOLDL (\fm fn.
-      case FLOOKUP infos fn.fn_name of
-        SOME info => fm |+ (fn.fn_name, GENLIST (\i. T) (LENGTH info.fpi_invoke_params))
-      | NONE => fm) tab xs) nm = NONE` by
-    (Induct >> simp[] >> rpt strip_tac >>
-     first_x_assum irule >> Cases_on `FLOOKUP infos h.fn_name` >> simp[FLOOKUP_UPDATE]) >>
-  `!infos defs tab. FLOOKUP tab nm = NONE ==>
-    FLOOKUP (SND (rma_fixpoint_step C.ctx_functions infos defs tab)) nm = NONE` by
-    (simp[rma_fixpoint_step_def, LET_THM] >>
-     qabbrev_tac `functions = C.ctx_functions` >>
-     rpt gen_tac >> strip_tac >>
-     qmatch_goalsub_abbrev_tac `FOLDL visit (F,tab) functions` >>
-     `!xs a. EVERY (\f. f.fn_name <> nm) xs /\ FLOOKUP (SND a) nm = NONE ==>
-       FLOOKUP (SND (FOLDL visit a xs)) nm = NONE` suffices_by
-       (disch_then irule >> fs[Abbr `functions`, EVERY_MEM] >> metis_tac[]) >>
-     Induct >> simp[] >> rpt strip_tac >> first_x_assum irule >>
-     PairCases_on `a` >> fs[Abbr `visit`, LET_THM] >>
-     Cases_on `FLOOKUP infos h.fn_name` >> Cases_on `FLOOKUP defs h.fn_name` >>
-     simp[FLOOKUP_UPDATE, COND_RAND, COND_RATOR]) >>
-  qpat_x_assum `rma_is_readonly _ _ _` mp_tac >>
-  simp[readonly_mem_analyze_def, rma_analyze_def, LET_THM, rma_is_readonly_iff] >>
-  qmatch_goalsub_abbrev_tac `OWHILE guard advance start` >>
-  Cases_on `OWHILE guard advance start` >> simp[FLOOKUP_EMPTY] >>
-  rename1 `OWHILE guard advance start = SOME result` >>
-  mp_tac (OWHILE_INV_IND
-    |> INST_TYPE [alpha |-> ``:(bool # (string, bool list) fmap)``]
-    |> Q.INST [`P` |-> `\a. FLOOKUP (SND a) nm = NONE`]
-    |> Q.SPECL [`guard`, `advance`, `start`]) >>
-  impl_tac
-  >- (simp[Abbr `start`, Abbr `advance`, FORALL_PROD, rma_init_state_def] >>
-      fs[EVERY_MEM] >> metis_tac[FLOOKUP_EMPTY]) >>
-  disch_then (qspec_then `result` mp_tac) >>
-  PairCases_on `result` >> simp[]
-QED
-
 Triviality rma_find_name_present:
   !functions. IS_SOME (FIND (\f. f.fn_name = name) functions) =
               MEM name (MAP (\f. f.fn_name) functions)
@@ -1792,7 +1751,8 @@ Proof
                  rma_analyze_fn C.ctx_functions (readonly_mem_analyze C) defs info g` by
     (rpt gen_tac >> irule rma_analyze_fn_same_names >> simp[]) >>
   simp[] >> rpt strip_tac >>
-  drule_then strip_assume_tac rma_readonly_name_in_context >>
+  drule_then strip_assume_tac
+    o2M2vReadonlyReachScratchTheory.rma_readonly_name_in_context >>
   rename1 `g.fn_name = nm` >>
   Cases_on `g.fn_name = f.fn_name`
   >- (qexists_tac `f'` >> simp[MEM_MAP] >>
