@@ -27,7 +27,7 @@ Ancestors
   dfgAnalysisProps sccpConvergence dfAnalyzeProofs sccpCorrectnessProofs sccpSound
   o2ScfgDjumpSelectorTransport stackPlanTypes worklistDefs worklistWfProofs
   cfgHelpers cfgAnalysisProps o2ScfgDjumpSccp o2ScfgDjumpSccpShape simplifyCfgLabelProps
-  o2PassContract o2WalkInputInvariant
+  o2PassContract o2WalkInputInvariant functionInlinerScopedGuard
   affineFoldingProofs affineFoldingBoundary ssaAvailablePred venomSsaAvailability
   typedCopyLoopLayoutPtr typedCopyArrayPtr aggregateTypedCopyRawShape entryInternalAppend
 
@@ -2872,7 +2872,7 @@ QED
 Theorem m2v_store_line_pre_walk_inline:
   !rpolicy th unit supply unit' supply' P W.
     inliner_shape_ok_at ShapeO2 unit.cu_context /\
-    inliner_input_guard unit.cu_context /\
+    inliner_scoped_input_guard unit.cu_context /\
     fmp_free_ctx unit.cu_context /\
     EVERY fn_inst_wf unit.cu_context.ctx_functions /\
     (!nm. W nm SUBSET P nm) /\
