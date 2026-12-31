@@ -16,6 +16,7 @@ Ancestors
   o2ConcretizeCutScratch o1SafeUpto
   concretizePtrChronologicalHistory concretizePtrStagePlacements
   concretizePtrPairedFields concretizePtrPairedPrefix
+  contextCodegenRel decodeAbortDefs decodeStopReach lowerDloadPtrForward
 
 (* ===== The reach relation from a general start ===== *)
 
@@ -637,9 +638,283 @@ Definition cp_psites_cover_def:
       FLOOKUP psites inst.inst_id = SOME site
 End
 
+(* ===== One step of the landed coverage text ===== *)
+
+(* The hypotheses are those of ptr_paired_history_coverage_safe, and the two
+   disjunctions are its conclusion at ht and at ht ++ [zt].  The first
+   outcome's pairing at ht is named outside, so the pairing at zt is known to
+   extend it. *)
+Theorem cp_paired_coverage_step:
+  C.ctx_entry = Ct.ctx_entry /\
+  LIST_REL (ptr_paired_code R lp positions) C.ctx_functions Ct.ctx_functions /\
+  ptr_stage_placements Ct positions /\ vs.vs_vars = FEMPTY /\
+  EVERY (\f. first_block_no_phi f /\ fn_inst_wf f /\
+    EVERY bb_well_formed f.fn_blocks /\
+    (!i. MEM i (fn_insts f) /\ i.inst_opcode = ALLOCA ==>
+      IS_SOME (FLOOKUP (lp f) (Allocation i.inst_id)))) C.ctx_functions /\
+  EVERY (\g. ALL_DISTINCT (fn_labels g)) Ct.ctx_functions /\
+  (!f g. ptr_paired_code R lp positions f g ==> g.fn_name = f.fn_name) /\
+  (!h a ht at done tokens registry births PT TG saved entries H calls ws.
+    ptr_paired_prefix R lp positions lo vs C Ct
+      h a ht at done tokens registry births PT TG saved entries H calls ws /\
+    EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                           (EL n h).po_fn (EL n h).po_state) done /\
+    decode_stop a.po_prov a.po_taint a.po_fn a.po_state ==>
+    decode_stop at.po_prov at.po_taint at.po_fn at.po_state) /\
+  (!h a ht at done tokens registry births PT TG saved entries H calls ws zt.
+    ptr_paired_prefix R lp positions lo vs C Ct
+      h a ht at done tokens registry births PT TG saved entries H calls ws /\
+    EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                           (EL n h).po_fn (EL n h).po_state) done /\
+    a.po_state.vs_inst_idx = at.po_state.vs_inst_idx /\
+    at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
+    ~in_revert_forward a.po_fn a.po_state /\
+    frame_reachable_while F (\G tn f inst s. ~decode_stop G tn f s)
+      vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
+    ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
+    ptr_chrono_step Ct at zt ==>
+    ?delta z tokens' registry' births' PT' TG' saved' entries' snapshots calls' ws'.
+      delta <> [] /\ LENGTH snapshots = LENGTH delta /\
+      ptr_paired_prefix R lp positions lo vs C Ct
+        (h ++ delta) z (ht ++ [zt]) zt (done ++ [LENGTH h - 1])
+        tokens' registry' births' PT' TG' saved' entries'
+        (H ++ snapshots) calls' ws' /\
+      z.po_state.vs_inst_idx = zt.po_state.vs_inst_idx /\
+      zt.po_inst = concretize_inst_with_positions (lp z.po_fn) z.po_inst) /\
+  ptr_chrono_history vs Ct ht at /\ ptr_chrono_step Ct at zt /\
+  ((ptr_paired_prefix R lp positions lo vs C Ct
+      h a ht at done tokens registry births PT TG saved entries H calls ws /\
+    EVERY (\n. ~in_revert_forward (EL n h).po_fn (EL n h).po_state) done /\
+    EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                           (EL n h).po_fn (EL n h).po_state) done /\
+    frame_reachable_while F (\G tn f inst s. ~decode_stop G tn f s)
+      vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
+    a.po_state.vs_inst_idx = at.po_state.vs_inst_idx /\
+    at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst) \/
+   (?bb i j. lookup_block at.po_state.vs_current_bb at.po_fn.fn_blocks = SOME bb /\
+     revert_forward_pair bb i j /\
+     i < at.po_state.vs_inst_idx /\ at.po_state.vs_inst_idx <= j) \/
+   (?bb. lookup_block at.po_state.vs_current_bb at.po_fn.fn_blocks = SOME bb /\
+     pure_decode_run (DROP at.po_state.vs_inst_idx bb.bb_instructions) at.po_state /\
+     EXISTS (\x. decode_stop x.po_prov x.po_taint x.po_fn x.po_state) (FRONT ht))) ==>
+  (?delta z tokens' registry' births' PT' TG' saved' entries' snapshots calls' ws'.
+    delta <> [] /\ LENGTH snapshots = LENGTH delta /\
+    ptr_paired_prefix R lp positions lo vs C Ct
+      (h ++ delta) z (ht ++ [zt]) zt (done ++ [LENGTH h - 1])
+      tokens' registry' births' PT' TG' saved' entries'
+      (H ++ snapshots) calls' ws' /\
+    EVERY (\n. ~in_revert_forward (EL n (h ++ delta)).po_fn (EL n (h ++ delta)).po_state) (done ++ [LENGTH h - 1]) /\
+    EVERY (\n. ~decode_stop (EL n (h ++ delta)).po_prov (EL n (h ++ delta)).po_taint
+                           (EL n (h ++ delta)).po_fn (EL n (h ++ delta)).po_state) (done ++ [LENGTH h - 1]) /\
+    frame_reachable_while F (\G tn f inst s. ~decode_stop G tn f s)
+      vs C z.po_stack z.po_params z.po_prov z.po_taint z.po_fn z.po_inst z.po_state /\
+    z.po_state.vs_inst_idx = zt.po_state.vs_inst_idx /\
+    zt.po_inst = concretize_inst_with_positions (lp z.po_fn) z.po_inst) \/
+  (?bb i j. lookup_block zt.po_state.vs_current_bb zt.po_fn.fn_blocks = SOME bb /\
+    revert_forward_pair bb i j /\
+    i < zt.po_state.vs_inst_idx /\ zt.po_state.vs_inst_idx <= j) \/
+  (?bb. lookup_block zt.po_state.vs_current_bb zt.po_fn.fn_blocks = SOME bb /\
+    pure_decode_run (DROP zt.po_state.vs_inst_idx bb.bb_instructions) zt.po_state /\
+    EXISTS (\x. decode_stop x.po_prov x.po_taint x.po_fn x.po_state) (FRONT (ht ++ [zt])))
+Proof
+  cheat
+QED
+
+(* ===== What the restarted run asks of a history and of its pairing ===== *)
+
+(* A point with index 0 and no previous block is the root, or was entered by a
+   call. *)
+Theorem cp_entry_sample_root_or_call:
+  !vs X h a.
+    ptr_chrono_history vs X h a /\
+    a.po_state.vs_inst_idx = 0 /\ a.po_state.vs_prev_bb = NONE ==>
+    a.po_prov = FEMPTY /\
+    (h = [a] \/
+     ?h' b. h = h' ++ [a] /\ ptr_chrono_history vs X h' b /\
+            LENGTH a.po_stack = SUC (LENGTH b.po_stack))
+Proof
+  cheat
+QED
+
+(* At the end of a pairing a parameter has no target record and source tag at
+   once, and a variable with either has a source record. *)
+Theorem cp_pairing_record_support:
+  !rpolicy view C form g D lo eom vs0 R lp positions
+   h a ht at done tokens registry births PT TG saved entries H calls ws.
+    cp_stage rpolicy view C form g eom /\
+    cp_root36 D lo C form vs0 /\
+    EVERY (\f. !i. MEM i (fn_insts f) /\ i.inst_opcode = ALLOCA ==>
+        IS_SOME (FLOOKUP (lp f) (Allocation i.inst_id)))
+      (all_at C form 36).ctx_functions /\
+    ptr_paired_prefix R lp positions lo vs0
+      (all_at C form 36) (all_at C form 37)
+      h a ht at done tokens registry births PT TG saved entries H calls ws ==>
+    (!k. k < LENGTH at.po_params /\ IS_SOME (EL k at.po_params) ==>
+         EL k PT = NONE) /\
+    !v. IS_SOME (FLOOKUP TG v) \/ IS_SOME (FLOOKUP at.po_prov v) ==>
+        IS_SOME (FLOOKUP a.po_prov v)
+Proof
+  cheat
+QED
+
+(* Placing leaves the PHI prefix of a block alone. *)
+Theorem cp_phis_prov_placed:
+  !lps prev G insts.
+    phis_prov prev G (MAP (concretize_inst_with_positions lps) insts) =
+    phis_prov prev G insts
+Proof
+  cheat
+QED
+
+(* The records of a restarted point against the target observation at of the
+   root history and the source tags of its snapshot: a record is a record of
+   at, or the placed site of a tag one of callers owns.  The three parts are
+   the current map and parameters, and each restarted frame's. *)
+Definition cp_record_relation_def:
+  cp_record_relation (positions : allocation |-> (num # num)) callers
+      stk1 PG1 G1 at (tokens : num list,registry : num |-> ir_function,
+        births : (num # num) |-> (num # num),PT,TG,saved,
+        entries : num |-> num) <=>
+    let rel = (\rec tgt tag. !r.
+          rec = SOME r <=>
+          tgt = SOME r \/
+          ?token aid. tag = SOME (token,aid) /\ MEM token callers /\
+                      FLOOKUP positions (Allocation aid) = SOME r);
+        rels = (\P1 M1 Pt Mt (PT',TG').
+          LENGTH P1 = LENGTH Pt /\ LENGTH PT' = LENGTH Pt /\
+          (!k. k < LENGTH P1 ==> rel (EL k P1) (EL k Pt) (EL k PT')) /\
+          !v. rel (FLOOKUP M1 v) (FLOOKUP Mt v) (FLOOKUP TG' v))
+    in
+      rels PG1 G1 at.po_params at.po_prov (PT,TG) /\
+      LENGTH stk1 <= LENGTH at.po_stack /\
+      LENGTH saved = LENGTH at.po_stack /\
+      !k. k < LENGTH stk1 ==>
+          rels (EL k stk1).cf_params (EL k stk1).cf_prov
+            (EL k at.po_stack).cf_params (EL k at.po_stack).cf_prov
+            (EL k saved)
+End
+
+(* ===== The restarted run on a chosen root history ===== *)
+
+(* ht0 ends at an entry of form 37 g and is paired; the pairing's last snapshot
+   is fixed with PG0 before the restarted point.  A point of the run restarted
+   at that entry is the end of an extension of ht0, and there one of the three
+   outcomes of ptr_paired_history_coverage_safe holds.  In the first the
+   pairing keeps the entry's snapshot, the point's records are related to it,
+   and the frame of the entry has parameters PG0 and only records of PG0 or
+   from eom on. *)
+Theorem cp_restart_paired_history:
+  !rpolicy view C form g D lo eom vs0 R lp positions stk PG G tn ei s
+   h0 a0 ht0 done0 tokens_e registry_e births_e PT_e TG_e saved_e entries_e
+   H0 calls0 ws0 PG0.
+    cp_stage rpolicy view C form g eom /\
+    cp_root36 D lo C form vs0 /\
+    fn_entry_state (form 37 g) s /\
+    ptr_paired_prefix R lp positions lo vs0
+      (all_at C form 36) (all_at C form 37)
+      h0 a0 ht0 (ptr_observe stk PG G tn (form 37 g) ei s) done0
+      tokens_e registry_e births_e PT_e TG_e saved_e entries_e
+      H0 calls0 ws0 /\
+    EVERY (\n. ~in_revert_forward (EL n h0).po_fn (EL n h0).po_state) done0 /\
+    EVERY (\n. ~decode_stop (EL n h0).po_prov (EL n h0).po_taint
+                           (EL n h0).po_fn (EL n h0).po_state) done0 /\
+    LENGTH PG0 = LENGTH PG /\
+    (!k. k < LENGTH PG0 ==>
+         EL k PG0 =
+         case EL k PG of
+           SOME r => SOME r
+         | NONE =>
+             (case EL k PT_e of
+                NONE => NONE
+              | SOME (token : num,aid) =>
+                  FLOOKUP positions (Allocation aid))) /\
+    (!h a ht at done tokens registry births PT TG saved entries H calls ws.
+      ptr_paired_prefix R lp positions lo vs0
+        (all_at C form 36) (all_at C form 37)
+        h a ht at done tokens registry births PT TG saved entries H calls ws /\
+      EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                             (EL n h).po_fn (EL n h).po_state) done /\
+      decode_stop a.po_prov a.po_taint a.po_fn a.po_state ==>
+      decode_stop at.po_prov at.po_taint at.po_fn at.po_state) /\
+    (!h a ht at done tokens registry births PT TG saved entries H calls ws zt.
+      ptr_paired_prefix R lp positions lo vs0
+        (all_at C form 36) (all_at C form 37)
+        h a ht at done tokens registry births PT TG saved entries H calls ws /\
+      EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                             (EL n h).po_fn (EL n h).po_state) done /\
+      a.po_state.vs_inst_idx = at.po_state.vs_inst_idx /\
+      at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
+      ~in_revert_forward a.po_fn a.po_state /\
+      frame_reachable_while F (\G tn f inst s. ~decode_stop G tn f s)
+        vs0 (all_at C form 36) a.po_stack a.po_params a.po_prov a.po_taint
+        a.po_fn a.po_inst a.po_state /\
+      ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
+      ptr_chrono_step (all_at C form 37) at zt ==>
+      ?delta z tokens' registry' births' PT' TG' saved' entries' snapshots
+       calls' ws'.
+        delta <> [] /\ LENGTH snapshots = LENGTH delta /\
+        ptr_paired_prefix R lp positions lo vs0
+          (all_at C form 36) (all_at C form 37)
+          (h ++ delta) z (ht ++ [zt]) zt (done ++ [LENGTH h - 1])
+          tokens' registry' births' PT' TG' saved' entries'
+          (H ++ snapshots) calls' ws' /\
+        z.po_state.vs_inst_idx = zt.po_state.vs_inst_idx /\
+        zt.po_inst = concretize_inst_with_positions (lp z.po_fn) z.po_inst) /\
+    LIST_REL (ptr_paired_code R lp positions)
+      (all_at C form 36).ctx_functions (all_at C form 37).ctx_functions /\
+    ptr_stage_placements (all_at C form 37) positions /\
+    EVERY (\f. !i. MEM i (fn_insts f) /\ i.inst_opcode = ALLOCA ==>
+        IS_SOME (FLOOKUP (lp f) (Allocation i.inst_id)))
+      (all_at C form 36).ctx_functions /\
+    (!f f'. ptr_paired_code R lp positions f f' ==> f'.fn_name = f.fn_name) ==>
+    !stk1 PG1 G1 tn1 fn inst u.
+      frame_reachable_from F (form 37 g) [] PG0 FEMPTY entry_taint s
+        (all_at C form 37) stk1 PG1 G1 tn1 fn inst u ==>
+      ?ext at stk1'.
+        ptr_chrono_history vs0 (all_at C form 37) (ht0 ++ ext) at /\
+        at.po_fn = fn /\ at.po_inst = inst /\ at.po_state = u /\
+        at.po_stack = stk1' ++ stk /\
+        LIST_REL (\f' f. f'.cf_fn = f.cf_fn /\ f'.cf_inst = f.cf_inst /\
+                         f'.cf_state = f.cf_state) stk1' stk1 /\
+        ((?h a done tokens registry births PT TG saved entries H calls ws
+           pre Gb.
+           ptr_paired_prefix R lp positions lo vs0
+             (all_at C form 36) (all_at C form 37)
+             h a (ht0 ++ ext) at done tokens registry births PT TG saved
+             entries H calls ws /\
+           EVERY (\n. ~in_revert_forward (EL n h).po_fn (EL n h).po_state) done /\
+           EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                                  (EL n h).po_fn (EL n h).po_state) done /\
+           frame_reachable_while F (\G tn f inst s. ~decode_stop G tn f s)
+             vs0 (all_at C form 36) a.po_stack a.po_params a.po_prov a.po_taint
+             a.po_fn a.po_inst a.po_state /\
+           a.po_state.vs_inst_idx = at.po_state.vs_inst_idx /\
+           at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
+           EL (LENGTH ht0 - 1) H =
+             (tokens_e,registry_e,births_e,PT_e,TG_e,saved_e,entries_e) /\
+           tokens = pre ++ tokens_e /\ LENGTH pre = LENGTH stk1 /\
+           cp_record_relation positions (TL tokens_e) stk1 PG1 G1 at
+             (tokens,registry,births,PT,TG,saved,entries) /\
+           LAST ((PG1,G1) :: MAP (\f. (f.cf_params,f.cf_prov)) stk1) =
+             (PG0,Gb) /\
+           !v b sz. FLOOKUP Gb v = SOME (b,sz) /\ b < eom ==>
+                    MEM (SOME (b,sz)) PG0) \/
+         (?bb i j. lookup_block at.po_state.vs_current_bb at.po_fn.fn_blocks = SOME bb /\
+           revert_forward_pair bb i j /\
+           i < at.po_state.vs_inst_idx /\ at.po_state.vs_inst_idx <= j) \/
+         (?bb. lookup_block at.po_state.vs_current_bb at.po_fn.fn_blocks = SOME bb /\
+           pure_decode_run (DROP at.po_state.vs_inst_idx bb.bb_instructions) at.po_state /\
+           EXISTS (\x. decode_stop x.po_prov x.po_taint x.po_fn x.po_state) (FRONT (ht0 ++ ext))))
+Proof
+  cheat
+QED
+
+(* ===== The placing header ===== *)
+
 (* The view is the O2 walk view of cml_cut_stage.  The paired prefix is the
-   one at the entry itself, so its last snapshot is the entry's, and PG0 is
-   read off it as in cp_restart_record_relation below.  After it come the
+   one at the entry itself, with the two guards of the first outcome of
+   ptr_paired_history_coverage_safe; its last snapshot is the entry's, and PG0
+   is read off it as in cp_restart_paired_history above.  After it come the
    premises of ptr_paired_history_coverage_safe with no giver at the O2
    rules. *)
 Theorem cp_placing_own_entry:
@@ -659,6 +934,9 @@ Theorem cp_placing_own_entry:
       h0 a0 ht0 (ptr_observe stk PG G tn (form 37 g) ei s) done0
       tokens_e registry_e births_e PT_e TG_e saved_e entries_e
       H0 calls0 ws0 /\
+    EVERY (\n. ~in_revert_forward (EL n h0).po_fn (EL n h0).po_state) done0 /\
+    EVERY (\n. ~decode_stop (EL n h0).po_prov (EL n h0).po_taint
+                           (EL n h0).po_fn (EL n h0).po_state) done0 /\
     LENGTH PG0 = LENGTH PG /\
     (!k. k < LENGTH PG0 ==>
          EL k PG0 =
@@ -713,109 +991,6 @@ Theorem cp_placing_own_entry:
     cr_src_recorded_write C form g PG0 eom s /\
     cr_unrecorded_write_placed psites eom (all_at C form 37) (form 37 g)
       PG0 s m jr se
-Proof
-  cheat
-QED
-
-(* ===== The restarted run on a chosen root history ===== *)
-
-(* ht0 is a history that ends at an entry of g, with stack stk.  A point
-   of the run restarted at that entry is the end of an extension of ht0 which
-   never leaves the entry's occurrence.  Nothing is said of record lists or
-   maps.  The entry block has no PHI, so the restart is at s itself; the
-   labels are distinct, so the restart is at the entry's instruction. *)
-Theorem cp_restart_history_extension:
-  !vs0 X g ht0 stk PG G tn ei s PG0 stk1 PG1 G1 tn1 fn inst u.
-    ptr_chrono_history vs0 X ht0 (ptr_observe stk PG G tn g ei s) /\
-    fn_entry_state g s /\ first_block_no_phi g /\
-    ALL_DISTINCT (fn_labels g) /\
-    frame_reachable_from F g [] PG0 FEMPTY entry_taint s X
-      stk1 PG1 G1 tn1 fn inst u ==>
-    ?ext at stk1'.
-      ptr_chrono_history vs0 X (ht0 ++ ext) at /\
-      at.po_fn = fn /\ at.po_inst = inst /\ at.po_state = u /\
-      at.po_stack = stk1' ++ stk /\
-      LIST_REL (\f' f. f'.cf_fn = f.cf_fn /\ f'.cf_inst = f.cf_inst /\
-                       f'.cf_state = f.cf_state) stk1' stk1 /\
-      EVERY (\x. ?pre. x.po_stack = pre ++ stk) ext
-Proof
-  cheat
-QED
-
-(* The records of a restarted point against the target observation at of the
-   root history and the source tags of its snapshot: a record is a record of
-   at, or the placed site of a tag one of callers owns.  The three parts are
-   the current map and parameters, and each restarted frame's. *)
-Definition cp_record_relation_def:
-  cp_record_relation (positions : allocation |-> (num # num)) callers
-      stk1 PG1 G1 at (tokens : num list,registry : num |-> ir_function,
-        births : (num # num) |-> (num # num),PT,TG,saved,
-        entries : num |-> num) <=>
-    let rel = (\rec tgt tag. !r.
-          rec = SOME r <=>
-          tgt = SOME r \/
-          ?token aid. tag = SOME (token,aid) /\ MEM token callers /\
-                      FLOOKUP positions (Allocation aid) = SOME r);
-        rels = (\P1 M1 Pt Mt (PT',TG').
-          LENGTH P1 = LENGTH Pt /\ LENGTH PT' = LENGTH Pt /\
-          (!k. k < LENGTH P1 ==> rel (EL k P1) (EL k Pt) (EL k PT')) /\
-          !v. rel (FLOOKUP M1 v) (FLOOKUP Mt v) (FLOOKUP TG' v))
-    in
-      rels PG1 G1 at.po_params at.po_prov (PT,TG) /\
-      LENGTH stk1 <= LENGTH at.po_stack /\
-      LENGTH saved = LENGTH at.po_stack /\
-      !k. k < LENGTH stk1 ==>
-          rels (EL k stk1).cf_params (EL k stk1).cf_prov
-            (EL k at.po_stack).cf_params (EL k at.po_stack).cf_prov
-            (EL k saved)
-End
-
-(* The entry snapshot, and with it PG0 and the callers' tokens, is fixed
-   before the writes.  ext and at are as cp_restart_history_extension gives
-   them, and the paired prefix is of exactly that history.  The run of the
-   function returns: only then do function, instruction and state name one
-   occurrence of a point, so that at and G1 speak of the same one.  The
-   ALLOCA line is ptr_paired_history_coverage_safe's. *)
-Theorem cp_restart_record_relation:
-  !rpolicy view C form g D lo eom vs0 R lp positions ht0 stk PG G tn ei s
-   tokens_e registry_e births_e PT_e TG_e saved_e entries_e PG0 m0 ir se.
-    cp_stage rpolicy view C form g eom /\
-    cp_root36 D lo C form vs0 /\
-    EVERY (\f. !i. MEM i (fn_insts f) /\ i.inst_opcode = ALLOCA ==>
-        IS_SOME (FLOOKUP (lp f) (Allocation i.inst_id)))
-      (all_at C form 36).ctx_functions /\
-    ptr_chrono_history vs0 (all_at C form 37) ht0
-      (ptr_observe stk PG G tn (form 37 g) ei s) /\
-    fn_entry_state (form 37 g) s /\
-    run_blocks m0 (all_at C form 37) (form 37 g) s = IntRet ir se /\
-    LENGTH PG0 = LENGTH PG /\
-    (!k. k < LENGTH PG0 ==>
-         EL k PG0 =
-         case EL k PG of
-           SOME r => SOME r
-         | NONE =>
-             (case EL k PT_e of
-                NONE => NONE
-              | SOME (token : num,aid) =>
-                  FLOOKUP positions (Allocation aid))) ==>
-    !PG1 G1 tn1 fn inst u op i ext at h a done tokens registry births PT TG
-     saved entries H calls ws.
-      frame_reachable_from F (form 37 g) [] PG0 FEMPTY entry_taint s
-        (all_at C form 37) [] PG1 G1 tn1 fn inst u /\
-      cl_writes inst u op i /\
-      ptr_chrono_history vs0 (all_at C form 37) (ht0 ++ ext) at /\
-      at.po_fn = fn /\ at.po_inst = inst /\ at.po_state = u /\
-      at.po_stack = stk /\ EVERY (\x. ?pre. x.po_stack = pre ++ stk) ext /\
-      ptr_paired_prefix R lp positions lo vs0
-        (all_at C form 36) (all_at C form 37)
-        h a (ht0 ++ ext) at done tokens registry births PT TG saved entries
-        H calls ws /\
-      EL (LENGTH ht0 - 1) H =
-        (tokens_e,registry_e,births_e,PT_e,TG_e,saved_e,entries_e) ==>
-      cp_record_relation positions (TL tokens_e) [] PG1 G1 at
-        (tokens,registry,births,PT,TG,saved,entries) /\
-      !v b sz. FLOOKUP G1 v = SOME (b,sz) /\ b < eom ==>
-               MEM (SOME (b,sz)) PG0
 Proof
   cheat
 QED
