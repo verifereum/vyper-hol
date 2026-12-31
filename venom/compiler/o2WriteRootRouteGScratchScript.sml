@@ -251,16 +251,6 @@ Proof
 QED
 
 (* Proposed restatements of the four Index carriers. *)
-Theorem internal_package_invoke_module_env:
-  set_internal_package_target target
-    (package_internal_fn_unit mods tr keys deploy cap src) =
-      (label,ce,params,has_buf,nr,key,use_trans,view,ctor,ilen,ss,rt) ==>
-  ^module_index_env mods deploy ce /\
-  !vars rb pc imm. ^module_index_env mods deploy (^internal_body_env ce vars rb pc imm)
-Proof
-  cheat
-QED
-
 Theorem packaged_group_module_env:
   ^classified_group_index_env mods
     (package_external_group_unit mods target tr keys

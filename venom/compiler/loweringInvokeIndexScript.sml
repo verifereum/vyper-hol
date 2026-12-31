@@ -11495,7 +11495,10 @@ Triviality internal_package_invoke_module_env:
   set_internal_package_target target
     (package_internal_fn_unit mods trans keys deploy cap src) =
       (label,ce,params,has_buf,nr,key,use_trans,view,ctor,ilen,ss,rt) ==>
-  ^invoke_module_env mods deploy ce
+  ^module_index_env mods deploy ce /\
+  !vars rb pc imm. ^module_index_env mods deploy
+    (ce with <| ce_vars := vars; ce_return_buf := rb; ce_return_pc := pc;
+               ce_imm_alloca := imm; ce_alloca_locals := T |>)
 Proof
   BETA_TAC >> PairCases_on `src` >>
   simp[package_internal_fn_unit_def, set_internal_package_target_def,
@@ -11545,7 +11548,8 @@ Proof
        simp_tac bool_ss [eq, MEM_MAP, combinTheory.o_DEF]) >>
      strip_tac >> BETA_TAC >>
      qpat_assum `(_,_,_,_,_,_,_,_,_,_,_,_) = set_internal_package_target _ _`
-       (ACCEPT_TAC o MATCH_MP (full_beta internal_package_invoke_module_env) o SYM)) >>
+       (mp_tac o CONJUNCT1 o MATCH_MP (full_beta internal_package_invoke_module_env) o SYM) >>
+     strip_tac >> asm_rewrite_tac []) >>
   pop_assum (assume_tac o full_beta) >>
   mp_tac (full_beta (Q.INST [`E` |-> `^invoke_module_env mods deploy`,
     `Q` |-> `^raw_module_invoke_cut mods deploy func`, `ce` |-> `ce`,
@@ -15732,7 +15736,8 @@ Proof
        simp_tac bool_ss [eq, MEM_MAP, combinTheory.o_DEF]) >>
      strip_tac >> BETA_TAC >>
      qpat_assum `(_,_,_,_,_,_,_,_,_,_,_,_) = set_internal_package_target _ _`
-       (ACCEPT_TAC o MATCH_MP (full_beta internal_package_invoke_module_env) o SYM)) >>
+       (mp_tac o CONJUNCT1 o MATCH_MP (full_beta internal_package_invoke_module_env) o SYM) >>
+     strip_tac >> asm_rewrite_tac []) >>
   pop_assum (assume_tac o full_beta) >>
   mp_tac (full_beta (Q.INST [`E` |-> `\inner. ^invoke_module_env mods deploy inner /\ IS_SOME inner.ce_return_pc`,
     `Q` |-> `^shaped_module_invoke_cut mods deploy func`, `ce` |-> `ce`,
