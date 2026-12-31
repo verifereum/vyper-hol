@@ -14,7 +14,7 @@ Ancestors
   o2FmpCallScalarScratch gasFocusConcretizeCutTaintWithin
   gasFocusConcretizeCutCoverage gasFocusConcretizeCutFrameAccess
   o2FnRowCheck o2PtrRow o2PassContract o1PassContract o1SafeUpto
-  ptrStaticDiscipline ptrDiscipline pointerConfinedDefs taintAgreeReadWindow
+  concretizePtrRow ptrStaticDiscipline ptrDiscipline pointerConfinedDefs taintAgreeReadWindow
   lowerDloadDefs unitMemInv unitTransformDefs contextRawReachable
   passSimulationDefs venomPassSchedule venomExecSemantics venomWf venomInst
   venomState gasEvents o1PassLift list o2PtrRunDriver decodeStopReach
@@ -228,53 +228,12 @@ End
 
 (* ===== The clause both levels imply ===== *)
 
-(* What the proofs over ConcretizeMemLoc read of fn_ptr_ok.  Against it: an
-   operand may be the only use at both addresses of one instruction, and
-   there is no clause on labels in ADD and SUB or on observed definitions. *)
-val clause = ``
-  \P (fn:ir_function).
-    fn.fn_forced_alloc_positions = FEMPTY /\
-    fn_static_o2_ptr_ok P fn /\ phi_ptr_ok P fn /\
-    (!inst u w.
-       MEM inst (fn_insts fn) /\ MEM inst.inst_opcode [LT; GT; EQ] /\
-       inst.inst_operands = [Var u; Var w] ==>
-       (u IN fn_pv P fn <=> w IN fn_pv P fn)) /\
-    (!inst ops v.
-       MEM inst (fn_insts fn) /\ mem_write_ops inst = SOME ops /\
-       ops.iao_ofst = Var v ==>
-       ~(v IN pointer_derived_vars fn (alloca_roots fn) /\
-         v IN pointer_derived_vars fn (ptr_roots P fn DIFF alloca_roots fn)))``;
-
-Theorem fn_ptr_ok_concretize_clause:
-  fn_ptr_ok P fn ==> ^clause P fn
-Proof
-  strip_tac >>
-  `fn_static_o2_ptr_ok P fn` by
-    metis_tac[fn_ptr_ok_static, fn_static_ptr_ok_o2] >>
-  fs[fn_ptr_ok_def] >>
-  `!inst u w. MEM inst (fn_insts fn) /\
-      MEM inst.inst_opcode [LT; GT; EQ] /\
-      inst.inst_operands = [Var u; Var w] ==>
-      (u IN fn_pv P fn <=> w IN fn_pv P fn)` by
-    (rpt gen_tac >> strip_tac >>
-     `ptr_use_ok P (fn_pv P fn) inst` by
-       (qpat_assum `!i. MEM i (fn_insts fn) ==> _`
-          (drule_then strip_assume_tac) >>
-        gvs[]) >>
-     `~is_pointer_preserving_op inst.inst_opcode` by
-       (fs[MEM, is_pointer_preserving_op_def]) >>
-     qpat_x_assum `ptr_use_ok P (fn_pv P fn) inst` mp_tac >>
-     fs[MEM] >>
-     simp[ptr_use_ok_def, memLocDefsTheory.mem_read_ops_def,
-          memLocDefsTheory.mem_write_ops_def] >>
-     metis_tac[]) >>
-  fs[MEM] >> conj_tac >> first_assum ACCEPT_TAC
-QED
+val clause = ``\P fn. fn_concretize_ptr_ok P fn``;
 
 Theorem o2_ptr_ok_concretize_clause:
   o2_ptr_ok P fn ==> ^clause P fn
 Proof
-  strip_tac >> fs[o2_ptr_ok_def] >>
+  strip_tac >> fs[o2_ptr_ok_def, fn_concretize_ptr_ok_def] >>
   `!inst. ptr_use_o2_ok P (fn_pv P fn) inst ==>
           ptr_use_static_o2_ok P (fn_pv P fn) inst` by
     (simp[ptr_use_o2_ok_def, ptr_use_static_o2_ok_def] >>
