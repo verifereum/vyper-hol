@@ -2411,51 +2411,23 @@ Theorem m2v_reachable_invoke_ret_buf:
        (reachable_ctx C).ctx_functions i <=>
      icf_invoke_has_ret_buf (icf_fn_meta_of C) C.ctx_functions i)
 Proof
-  rpt strip_tac >> qabbrev_tac `R = reachable_ctx C` >>
-  `!f. MEM f R.ctx_functions ==> MEM f C.ctx_functions /\
-        fcg_is_reachable (fcg_analyze C) f.fn_name` by
-    simp[Abbr `R`,reachable_ctx_def,MEM_FILTER] >>
-  `!xs : ir_function list. ALL_DISTINCT (MAP (\f. f.fn_name) xs) ==>
-    ALL_DISTINCT (MAP (\f. f.fn_name)
-      (FILTER (\f. fcg_is_reachable (fcg_analyze C) f.fn_name) xs))` by
-    (Induct >> rw[MEM_MAP,MEM_FILTER] >> metis_tac[]) >>
-  `ALL_DISTINCT (MAP (\f. f.fn_name) R.ctx_functions)` by
-    simp[Abbr `R`,reachable_ctx_def] >>
-  Cases_on `icf_get_callee_name i`
-  >- simp[icf_invoke_has_ret_buf_def,icf_invoke_layout_def] >>
-  rename1 `icf_get_callee_name i = SOME nm` >>
-  `?args. i.inst_operands = Label nm :: args` by
-    (Cases_on `i.inst_operands` >> fs[icf_get_callee_name_def] >>
-     rename1 `i.inst_operands = hd::args` >> Cases_on `hd` >> fs[]) >>
-  `fn_directly_calls C fn.fn_name nm` by
-    (simp[fn_directly_calls_def] >> qexists_tac `fn` >>
-     simp[o1ScheduleDecompHelpersTheory.lookup_function_member_iff] >> metis_tac[]) >>
-  `!g. MEM g C.ctx_functions /\ g.fn_name = nm ==> MEM g R.ctx_functions` by
-    (rpt strip_tac >> `MEM nm (ctx_fn_names C)` by metis_tac[ctx_fn_names_def,MEM_MAP] >>
-     `fcg_is_reachable (fcg_analyze C) fn.fn_name` by metis_tac[] >>
-     `fcg_is_reachable (fcg_analyze C) nm` by
-       (Cases_on `C.ctx_entry` >> fs[fcg_analyze_def,fcg_is_reachable_def,fcg_empty_def] >>
-        rename1 `C.ctx_entry = SOME entry` >>
-        mp_tac (Q.SPECL [`C`,`[entry]`,`[]`,`fcg_empty`] fcgDfsTheory.fcg_dfs_reachable_closed) >>
-        simp[fcg_empty_def] >> disch_then (qspecl_then [`fn.fn_name`,`nm`] mp_tac) >>
-        simp[]) >> simp[Abbr `R`,reachable_ctx_def,MEM_FILTER]) >>
-  `!g. lookup_function nm R.ctx_functions = SOME g <=> lookup_function nm C.ctx_functions = SOME g` by
-    (simp[o1ScheduleDecompHelpersTheory.lookup_function_member_iff] >> metis_tac[]) >>
-  `lookup_function nm R.ctx_functions = lookup_function nm C.ctx_functions` by
-    (Cases_on `lookup_function nm C.ctx_functions` >> Cases_on `lookup_function nm R.ctx_functions` >>
-     fs[] >> metis_tac[]) >>
-  Cases_on `lookup_function nm C.ctx_functions`
-  >- fs[icf_invoke_has_ret_buf_def,icf_invoke_layout_def,GSYM lookup_function_def] >>
-  rename1 `lookup_function nm C.ctx_functions = SOME g` >>
-  `MEM g C.ctx_functions /\ g.fn_name = nm` by
-    metis_tac[o1ScheduleDecompHelpersTheory.lookup_function_member_iff] >>
-  `MEM g R.ctx_functions` by metis_tac[] >>
-  `!A f. ALL_DISTINCT (MAP (\h. h.fn_name) A.ctx_functions) /\ MEM f A.ctx_functions ==>
-     FLOOKUP (icf_fn_meta_of A) f.fn_name = SOME (icf_fn_meta_of_fn f)` by
-    (rpt strip_tac >> rewrite_tac[icf_fn_meta_of_def,FOLDL_FUPDATE_LIST] >>
-     irule alistTheory.mem_to_flookup >> simp[MAP_MAP_o,combinTheory.o_DEF,MEM_MAP] >> metis_tac[]) >>
-  `FLOOKUP (icf_fn_meta_of R) nm = FLOOKUP (icf_fn_meta_of C) nm` by metis_tac[] >>
-  fs[icf_invoke_has_ret_buf_def,icf_invoke_layout_def,GSYM lookup_function_def]
+  rpt strip_tac >>
+  `icf_invoke_layout (reachable_ctx C).ctx_functions i =
+    icf_invoke_layout C.ctx_functions i` by
+    metis_tac[icf_invoke_layout_reachable] >>
+  Cases_on `icf_invoke_layout C.ctx_functions i`
+  >- fs[icf_invoke_has_ret_buf_def] >>
+  rename1 `icf_invoke_layout C.ctx_functions i = SOME layout` >>
+  PairCases_on `layout` >>
+  rename1 `icf_invoke_layout C.ctx_functions i = SOME (nm,hp)` >>
+  `MEM nm (MAP (\f. f.fn_name) (reachable_ctx C).ctx_functions)` by
+    metis_tac[icf_invoke_layout_name_mem] >>
+  `?g. MEM g (reachable_ctx C).ctx_functions /\ g.fn_name = nm` by
+    metis_tac[MEM_MAP] >>
+  `FLOOKUP (icf_fn_meta_of (reachable_ctx C)) nm =
+    FLOOKUP (icf_fn_meta_of C) nm` by
+    metis_tac[icf_fn_meta_of_reachable_lookup] >>
+  fs[icf_invoke_has_ret_buf_def]
 QED
 
 (* The line moves from a context to its reachable part.  For a reachable
