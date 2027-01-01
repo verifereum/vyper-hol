@@ -2659,17 +2659,25 @@ Proof
   rpt (pairarg_tac >> gvs[])
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0065
+Triviality checked_return_buffer_size_positive:
+  check_contract deploy layouts addr [(NONE,tops)] = SOME art /\
+  MEM (FunctionDecl vis mut nr raw name fargs defaults ret stmts) tops /\
+  ret <> NoneT ==>
+  0 < type_mem_bytes (get_struct_fields (make_struct_fields_map tops)) ret
 Proof
   strip_tac >>
   `check_toplevel_decl [(NONE,tops)] art NONE
        (FunctionDecl vis mut nr raw name fargs defaults ret stmts)` by
     (irule check_contract_toplevel_decl_MEM_checked >> simp[] >>
      qexistsl_tac [`addr`, `layouts`, `deploy`] >> first_assum ACCEPT_TAC) >>
+  Cases_on `is_inf_bytestring_type ret`
+  >- (Cases_on `ret` >> gvs[] >> Cases_on `b` >>
+      gvs[compileVyperTheory.type_mem_bytes_def]) >>
   `assignable_type (type_env tops) ret` by
     (qpat_x_assum `check_toplevel_decl _ _ _ _` mp_tac >>
      simp[check_toplevel_decl_def, vyperContextTheory.type_env_def,
-          vyperContextTheory.type_env_all_modules_def, FUNION_FEMPTY_2]) >>
+          vyperContextTheory.type_env_all_modules_def, FUNION_FEMPTY_2] >>
+     strip_tac >> gvs[]) >>
   drule assignable_type_well_formed >> simp[well_formed_type_def, IS_SOME_EXISTS] >>
   disch_then (qx_choose_then `tv` assume_tac) >>
   `type_memory_size tv = type_mem_bytes (get_struct_fields (make_struct_fields_map tops)) ret` by
@@ -2681,15 +2689,6 @@ Proof
   irule (CONJUNCT1 type_memory_size_pos) >>
   irule assignable_type_slot_size_pos >>
   metis_tac[]
-QED
-*)
-Triviality checked_return_buffer_size_positive:
-  check_contract deploy layouts addr [(NONE,tops)] = SOME art /\
-  MEM (FunctionDecl vis mut nr raw name fargs defaults ret stmts) tops /\
-  ret <> NoneT ==>
-  0 < type_mem_bytes (get_struct_fields (make_struct_fields_map tops)) ret
-Proof
-  cheat
 QED
 
 Triviality checked_internal_return_buffer_position:
@@ -7574,12 +7573,20 @@ Proof
   metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0021
+Triviality checked_module_return_bytes_positive:
+  check_contract deploy layouts addr mods = SOME art /\
+  ALOOKUP mods src = SOME tops /\
+  MEM (FunctionDecl vis mut nr raw name args defaults ret stmts) tops /\
+  ce.ce_struct_fields = make_struct_fields_map_mods mods /\ ret <> NoneT ==>
+  0 < type_memory_bytes ce ret
 Proof
   strip_tac >>
   `MEM (src,tops) mods` by metis_tac[ALOOKUP_MEM] >>
-  drule_all check_contract_function_return_type >> strip_tac >> fs[] >>
-  drule assignable_type_well_formed >> simp[well_formed_type_def, IS_SOME_EXISTS] >>
+  Cases_on `is_inf_bytestring_type ret`
+  >- (Cases_on `ret` >> gvs[] >> Cases_on `b` >> gvs[type_memory_bytes_def]) >>
+  drule_all check_contract_function_return_type >> simp[] >>
+  strip_tac >> drule assignable_type_well_formed >>
+  simp[well_formed_type_def, IS_SOME_EXISTS] >>
   disch_then (qx_choose_then `tv` assume_tac) >>
   `type_memory_bytes ce ret = type_memory_size tv` by
     (irule make_struct_fields_map_mods_memory_size >>
@@ -7589,16 +7596,6 @@ Proof
   irule (cj 1 type_memory_size_pos) >>
   irule assignable_type_slot_size_pos >>
   metis_tac[]
-QED
-*)
-Triviality checked_module_return_bytes_positive:
-  check_contract deploy layouts addr mods = SOME art /\
-  ALOOKUP mods src = SOME tops /\
-  MEM (FunctionDecl vis mut nr raw name args defaults ret stmts) tops /\
-  ce.ce_struct_fields = make_struct_fields_map_mods mods /\ ret <> NoneT ==>
-  0 < type_memory_bytes ce ret
-Proof
-  cheat
 QED
 
 val module_index_env = ``\mods deploy ce.
