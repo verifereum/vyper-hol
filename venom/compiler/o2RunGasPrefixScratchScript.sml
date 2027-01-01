@@ -81,6 +81,30 @@ Proof
   simp[context_fn_entry_state] >> strip_tac >> qexistsl_tac [`fuel`,`extra`] >> simp[]
 QED
 
+Theorem prefix_in_of_entry_events:
+  vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
+  (!name f f' lbl cs.
+     C.ctx_entry = SOME name /\
+     lookup_function name C.ctx_functions = SOME f /\
+     lookup_function name C'.ctx_functions = SOME f' /\
+     fn_entry_label f = SOME lbl /\
+     cs = vs with <| vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0 |> ==>
+     fn_entry_label f' = SOME lbl /\
+     !n. fn_entry_state f cs ==>
+       ?extra. gas_events_blocks n C' f' cs = gas_events_blocks n C f cs ++ extra) ==>
+  ^(prefix_in ``C:venom_context`` ``C':venom_context``)
+Proof
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  qabbrev_tac `cs = vs with <| vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0 |>` >>
+  qpat_x_assum `!name f f' lbl cs. _`
+    (qspecl_then [`name`, `fn`, `fn'`, `lbl`, `cs`] mp_tac) >>
+  impl_tac >- simp[Abbr `cs`] >> strip_tac >>
+  `lbl' = lbl` by fs[] >>
+  `fn_entry_state fn cs` by simp[Abbr `cs`, context_fn_entry_state] >>
+  first_x_assum (qspec_then `fuel` mp_tac) >> simp[] >> strip_tac >>
+  qexistsl_tac [`fuel`, `extra`] >> fs[Abbr `cs`]
+QED
+
 (* Block events from s in bb under c and t in bb' under c': prefix and
    ending as ev_ends, with an OK end related by re. *)
 fun blk_events_in c c' re bb bb' s t = ``

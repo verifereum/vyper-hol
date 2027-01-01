@@ -228,6 +228,49 @@ Proof
   metis_tac[]
 QED
 
+Theorem load_elim_supplied_dload_count_le:
+  LENGTH (FILTER (\i. i.inst_opcode = DLOAD)
+    (fn_insts (FST (load_elim_function_supplied su fn)))) <=
+  LENGTH (FILTER (\i. i.inst_opcode = DLOAD) (fn_insts fn))
+Proof
+  qabbrev_tac `tally = \xs. LENGTH (FILTER (\i. i.inst_opcode = DLOAD) xs)` >>
+  `!xs ys. LIST_REL (\i j. j.inst_opcode = DLOAD ==> j = i) xs ys ==>
+    tally ys <= tally xs` by
+    (ho_match_mp_tac LIST_REL_ind >> simp[Abbr `tally`] >> rpt strip_tac >>
+     rename1 `j.inst_opcode = DLOAD ==> j = i` >>
+     Cases_on `j.inst_opcode = DLOAD` >> Cases_on `i.inst_opcode = DLOAD` >>
+     gvs[] >> decide_tac) >>
+  `!xs ys. LIST_REL (\bb b. tally b.bb_instructions <= tally bb.bb_instructions) xs ys ==>
+    tally (fn_insts_blocks ys) <= tally (fn_insts_blocks xs)` by
+    (ho_match_mp_tac LIST_REL_ind >> simp[Abbr `tally`, fn_insts_blocks_def,
+                                        FILTER_APPEND_DISTRIB] >> rpt strip_tac >> decide_tac) >>
+  `!su ctx g result original cur.
+    tally (fn_insts (FST (load_elim_one su ctx g result original cur))) <=
+    tally (fn_insts cur)` by
+    (rpt gen_tac >> PURE_REWRITE_TAC [fn_insts_def] >> first_x_assum match_mp_tac >>
+     Cases_on `collect_phi_actions su (MAX (fn_max_inst_id cur) (PRE su.irs_next_inst))
+       ctx g result original cur` >> PairCases_on `r` >>
+     drule le_round_blocks >> strip_tac >>
+     irule LIST_REL_mono >> goal_assum (drule_at Any) >> rpt gen_tac >> BETA_TAC >> strip_tac >>
+     rename1 `b.bb_instructions = phis_for_block actions bb.bb_label ++ tail` >>
+     `FILTER (\i. i.inst_opcode = DLOAD) (phis_for_block actions bb.bb_label) = []` by
+       simp[FILTER_EQ_NIL, phis_for_block_def, EVERY_MAP] >>
+     `tally b.bb_instructions = tally tail` by simp[Abbr `tally`, FILTER_APPEND_DISTRIB] >>
+     asm_simp_tac bool_ss [] >> first_x_assum match_mp_tac >>
+     irule LIST_REL_mono >> goal_assum (drule_at Any) >> rpt gen_tac >> BETA_TAC >> strip_tac >> simp[] >>
+     rename1 `load_elim_inst (ctx with lctx_dfg := graph) selected ll i = i` >>
+     Cases_on `load_elim_inst (ctx with lctx_dfg := graph) selected ll i = i` >- simp[] >>
+     drule_at (Pat `transformed <> inst`) load_elim_inst_changed >>
+     disch_then (qspecl_then [`ll`, `ctx with lctx_dfg := graph`, `selected`] mp_tac) >>
+     simp[] >> strip_tac >> gvs[mk_assign_inst_def, mk_nop_inst_def]) >>
+  PURE_REWRITE_TAC [load_elim_function_supplied_def, LET_THM, pairTheory.UNCURRY] >>
+  BETA_TAC >> qunabbrev_tac `tally` >>
+  qpat_assum `!su ctx g result original cur. _ <= _` (fn th =>
+    let val round = BETA_RULE th in
+      ntac 4 (irule arithmeticTheory.LESS_EQ_TRANS >> irule_at Any round) >> irule round
+    end)
+QED
+
 Theorem le_round_no_memtop:
   le_configured_context ctx /\
   EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn) ==>

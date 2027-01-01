@@ -2,6 +2,7 @@ Theory loadElimOccurrence
 Ancestors
   loadElimExecutionAvailability loadElimOperationalHistory o1PassLift
   contextCodegenRel venomExecProps venomExecProofs venomWf venomInst list
+  simplifyCfgFramePrefixes simplifyCfgFragments venomExecSemantics
 
 Datatype:
   le_occurrence =
@@ -251,4 +252,21 @@ Theorem le_occ_prefix_active:
   le_occ_prefix C fn s0 es i s ==> active_inst fn i s
 Proof
   metis_tac[le_occ_prefix_forget, frame_reach_active]
+QED
+
+Theorem le_occ_prefix_abort_run_blocks:
+  wf_function g /\ le_occ_prefix C g s0 es i s /\ step_inst k C i s = Abort a u ==>
+  ?n. run_blocks n C g s0 = Abort a u
+Proof
+  strip_tac >>
+  `frame_reach C g s0 i s` by metis_tac[le_occ_prefix_forget] >>
+  drule_all scfg_frame_reach_decompose >> strip_tac >>
+  rename1 `scfg_bprefix C g s0 entry` >>
+  rename1 `scfg_iprefix C bb post_phi s` >>
+  `exec_block k C bb s = Abort a u` by simp[Once exec_block_def] >>
+  `?m. exec_block m C bb post_phi = Abort a u` by
+    metis_tac[scfg_iprefix_continue, exec_result_distinct] >>
+  `run_blocks (SUC m) C g entry = Abort a u` by
+    (gvs[] >> simp[run_blocks_unfold, run_block_def]) >>
+  metis_tac[scfg_bprefix_continue, exec_result_distinct]
 QED

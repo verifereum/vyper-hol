@@ -133,8 +133,8 @@ Proof
 QED
 
 Theorem le_occ_nonexempt_visits:
-  !es. EVERY (le_occ_nonexempt fn) es <=>
-       EVERY (\(inst,s). ~mem_check_exempt fn inst s) (le_occ_visits es)
+  !es. EVERY (le_occ_nonexempt ex fn) es <=>
+       EVERY (\(inst,s). ~ex fn inst s) (le_occ_visits es)
 Proof
   Induct >> simp[le_occ_visits_def] >>
   Cases_on `h` >> simp[le_occ_visits_def, le_occ_nonexempt_def]
@@ -152,11 +152,11 @@ Proof
 QED
 
 Theorem le_occ_prefix_first_exemption:
-  le_occ_prefix C fn s0 es i s /\ ~EVERY (le_occ_nonexempt fn) es ==>
+  le_occ_prefix C fn s0 es i s /\ ~EVERY (le_occ_nonexempt ex fn) es ==>
   ?pre bb n fuel u v tail.
-    es = pre ++ StepOcc bb n fuel u v :: tail /\ EVERY (le_occ_nonexempt fn) pre /\
+    es = pre ++ StepOcc bb n fuel u v :: tail /\ EVERY (le_occ_nonexempt ex fn) pre /\
     le_occ_prefix C fn s0 pre (EL n bb.bb_instructions) u /\
-    mem_check_exempt fn (EL n bb.bb_instructions) u
+    ex fn (EL n bb.bb_instructions) u
 Proof
   strip_tac >> drule first_failing_occurrence >> strip_tac >>
   namedCases_on `e` ["bb n fuel u v", "bb u v"] >> gvs[le_occ_nonexempt_def] >>
@@ -402,24 +402,78 @@ Definition le_sites_ok_def:
       EVERY (\(e,f,inst,t). le_static_access_ok fn inst t) vs
 End
 
+Definition le_static_access_at_def:
+  le_static_access_at ex fn inst t <=>
+    ~ex fn inst t ==>
+    !ops v aid off len.
+      (mem_write_ops inst = SOME ops /\ MEM (off,len) (source_memory_write_ranges inst t) \/
+       inst.inst_opcode <> ILOAD /\
+       mem_read_ops inst = SOME ops /\ MEM (off,len) (source_memory_read_ranges inst t)) /\
+      len <> 0 /\ ops.iao_ofst = Var v /\
+      (?delta. bp_get_ptrs (bp_analyze (cfg_analyze fn) fn) v =
+               [Ptr (Allocation aid) delta]) /\
+      ~bp_may_include_untracked_root (dfg_build_function fn)
+        (bp_analyze (cfg_analyze fn) fn) [] v /\
+      ~allocation_is_dynamic (dfg_build_function fn) (Allocation aid) ==>
+      ?b z. FLOOKUP t.vs_allocas aid = SOME (b,z) /\ b <= off /\ off + len <= b + z
+End
+
+Theorem le_static_access_at_landed:
+  le_static_access_at mem_check_exempt fn inst t <=> le_static_access_ok fn inst t
+Proof
+  simp[le_static_access_at_def, le_static_access_ok_def]
+QED
+
+Definition le_sites_at_def:
+  le_sites_at ex X fn s <=>
+    !fuel.
+      let vs = frame_visits [] (trace_function fuel X fn s) in
+      dyn_sep_at ex vs /\
+      (!k. k < LENGTH vs ==> le_static_sites_ok fn vs k) /\
+      EVERY (\(e,f,inst,t). le_static_access_at ex fn inst t) vs
+End
+
+Theorem le_sites_at_landed:
+  le_sites_at mem_check_exempt X fn s <=> le_sites_ok X fn s
+Proof
+  simp[le_sites_at_def, le_sites_ok_def, dyn_sep_at_landed,
+       le_static_access_at_landed]
+QED
+
+Theorem le_sites_at_mono:
+  (!f i t. ex f i t ==> ex' f i t) /\ le_sites_at ex X fn s ==>
+  le_sites_at ex' X fn s
+Proof
+  strip_tac >>
+  `!p : list_visit. (\(e,f,i,t). ex f i t) p ==> (\(e,f,i,t). ex' f i t) p` by
+    simp[pairTheory.FORALL_PROD] >>
+  `!vs k g. gen_demanded_at ex' vs k g ==> gen_demanded_at ex vs k g` by
+    (simp[gen_demanded_at_def] >> metis_tac[]) >>
+  `!vs. dyn_sep_at ex vs ==> dyn_sep_at ex' vs` by
+    (simp[dyn_sep_at_def] >> metis_tac[]) >>
+  `!fn i t. le_static_access_at ex fn i t ==> le_static_access_at ex' fn i t` by
+    (simp[le_static_access_at_def] >> metis_tac[]) >>
+  fs[le_sites_at_def, EVERY_MEM, pairTheory.FORALL_PROD] >> metis_tac[]
+QED
+
 Definition le_key_demanded_def:
-  le_key_demanded ctx vs k key <=>
+  le_key_demanded ex ctx vs k key <=>
     case (load_key_to_memloc ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space key).ml_alloca of
       NONE => T
     | SOME (Allocation aid) =>
         if allocation_is_dynamic ctx.lctx_dfg (Allocation aid) then
           ?n j r. FLOOKUP (roots_at vs k).re_counts aid = SOME n /\
-            k <= j /\ j < LENGTH vs /\ ~visit_exempt (EL j vs) /\
+            k <= j /\ j < LENGTH vs /\ ~((\(e,f,i,t). ex f i t) (EL j vs)) /\
             gen_access (roots_at vs j) (EL j vs) (aid,n) r
         else T
 End
 
 Theorem le_key_demanded_earlier_dynamic:
-  k <= j /\ le_key_demanded ctx vs j key /\
+  k <= j /\ le_key_demanded ex ctx vs j key /\
   (!aid. (load_key_to_memloc ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space key).ml_alloca =
          SOME (Allocation aid) /\ allocation_is_dynamic ctx.lctx_dfg (Allocation aid) ==>
     FLOOKUP (roots_at vs k).re_counts aid = FLOOKUP (roots_at vs j).re_counts aid) ==>
-  le_key_demanded ctx vs k key
+  le_key_demanded ex ctx vs k key
 Proof
   Cases_on `(load_key_to_memloc ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space key).ml_alloca`
   >- simp[le_key_demanded_def] >>
@@ -429,18 +483,18 @@ Proof
 QED
 
 Theorem le_key_demanded_earlier:
-  k <= j /\ le_key_demanded ctx vs j key /\
+  k <= j /\ le_key_demanded ex ctx vs j key /\
   (!aid. (load_key_to_memloc ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space key).ml_alloca =
          SOME (Allocation aid) ==>
     FLOOKUP (roots_at vs k).re_counts aid = FLOOKUP (roots_at vs j).re_counts aid) ==>
-  le_key_demanded ctx vs k key
+  le_key_demanded ex ctx vs k key
 Proof
   metis_tac[le_key_demanded_earlier_dynamic]
 QED
 
 Theorem le_key_demanded_append:
-  k < LENGTH vs /\ le_key_demanded ctx vs k key ==>
-  le_key_demanded ctx (vs ++ rest) k key
+  k < LENGTH vs /\ le_key_demanded ex ctx vs k key ==>
+  le_key_demanded ex ctx (vs ++ rest) k key
 Proof
   Cases_on `(load_key_to_memloc ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space key).ml_alloca`
   >- simp[le_key_demanded_def] >>
@@ -457,13 +511,13 @@ QED
 Theorem le_occ_prefix_demand_trace:
   wf_function fn /\ fn_entry_state fn s0 /\ le_occ_prefix C fn s0 h i s /\
   vs = frame_visits [] (trace_function fuel C fn s0) /\ k < LENGTH vs /\
-  le_key_demanded ctx vs k key /\ (!j. j < k ==> ~visit_exempt (EL j vs)) ==>
+  le_key_demanded ex ctx vs k key /\ (!j. j < k ==> ~((\(e,f,i,t). ex f i t) (EL j vs))) ==>
   ?m ws pre rest.
     ws = frame_visits [] (trace_function m C fn s0) /\ ws = pre ++ rest /\
     LIST_REL (\(j,x) (e,f,l,y). f = fn /\ j = l /\ x = y)
       (le_occ_visits h ++ [(i,s)]) pre /\
-    le_key_demanded ctx ws k key /\
-    (!j. j < k ==> ~visit_exempt (EL j ws))
+    le_key_demanded ex ctx ws k key /\
+    (!j. j < k ==> ~((\(e,f,i,t). ex f i t) (EL j ws)))
 Proof
   strip_tac >>
   drule_all le_occ_prefix_trace_visits >>
@@ -486,51 +540,51 @@ Theorem le_occ_nonexempt_from_trace:
   vs = pre ++ rest /\ LENGTH (le_occ_visits es) <= k /\
   LIST_REL (\(j,x) (e,f,l,y). f = fn /\ j = l /\ x = y)
     (le_occ_visits es ++ later) pre /\
-  (!j. j < k ==> ~visit_exempt (EL j vs)) ==>
-  EVERY (le_occ_nonexempt fn) es
+  (!j. j < k ==> ~((\(e,f,i,t). ex f i t) (EL j vs))) ==>
+  EVERY (le_occ_nonexempt ex fn) es
 Proof
   strip_tac >> simp[le_occ_nonexempt_visits, EVERY_EL] >> rpt strip_tac >>
   `n < k /\ n < LENGTH (le_occ_visits es ++ later)` by simp[] >>
   drule_all frame_history_trace_prefix_index >>
   disch_then (qspec_then `rest` strip_assume_tac) >>
   `EL n (le_occ_visits es ++ later) = EL n (le_occ_visits es)` by simp[EL_APPEND1] >>
-  qpat_x_assum `!j. _ ==> ~visit_exempt _` (qspec_then `n` mp_tac) >>
-  asm_rewrite_tac[visit_exempt_def] >>
-  Cases_on `EL n (le_occ_visits es)` >> simp[visit_exempt_def]
+  qpat_x_assum `!j. _ ==> ~((\(e,f,i,t). ex f i t) _)` (qspec_then `n` mp_tac) >>
+  asm_simp_tac (srw_ss()) [] >>
+  Cases_on `EL n (le_occ_visits es)` >> simp[]
 QED
 
 Theorem le_occ_trace_nonexempt:
   vs = pre ++ rest /\
   LIST_REL (\(j,x) (e,f,l,y). f = fn /\ j = l /\ x = y)
     (le_occ_visits es ++ later) pre /\
-  EVERY (le_occ_nonexempt fn) es ==>
-  !j. j < LENGTH (le_occ_visits es) ==> ~visit_exempt (EL j vs)
+  EVERY (le_occ_nonexempt ex fn) es ==>
+  !j. j < LENGTH (le_occ_visits es) ==> ~((\(e,f,i,t). ex f i t) (EL j vs))
 Proof
   strip_tac >> qx_gen_tac `j` >> disch_tac >>
   `j < LENGTH (le_occ_visits es ++ later)` by simp[] >>
   drule_all frame_history_trace_prefix_index >>
   disch_then (qspec_then `rest` strip_assume_tac) >>
   `EL j (le_occ_visits es ++ later) = EL j (le_occ_visits es)` by simp[EL_APPEND1] >>
-  qpat_x_assum `EVERY (le_occ_nonexempt fn) es` mp_tac >>
+  qpat_x_assum `EVERY (le_occ_nonexempt ex fn) es` mp_tac >>
   PURE_REWRITE_TAC[le_occ_nonexempt_visits, EVERY_EL] >>
   disch_then (qspec_then `j` mp_tac) >>
-  asm_rewrite_tac[visit_exempt_def] >>
-  Cases_on `EL j (le_occ_visits es)` >> simp[visit_exempt_def]
+  asm_simp_tac (srw_ss()) [] >>
+  Cases_on `EL j (le_occ_visits es)` >> simp[]
 QED
 
 Theorem le_dynamic_sites_disjoint:
-  dyn_sep vs /\ k < LENGTH vs /\
+  dyn_sep_at ex vs /\ k < LENGTH vs /\
   allocation_is_dynamic dfg (Allocation aid) /\
   allocation_is_dynamic dfg (Allocation bid) /\ aid <> bid /\
   FLOOKUP (roots_at vs k).re_counts aid = SOME n /\
   FLOOKUP (roots_at vs k).re_counts bid = SOME m /\
-  gen_demanded vs k (aid,n) /\ gen_demanded vs k (bid,m) /\
+  gen_demanded_at ex vs k (aid,n) /\ gen_demanded_at ex vs k (bid,m) /\
   le_site_at dfg vs k aid = SOME (a,z) /\ le_site_at dfg vs k bid = SOME (b,w) /\
   0 < z /\ 0 < w ==>
   regions_disjoint (a,z) (b,w)
 Proof
   strip_tac >> gvs[le_site_at_def] >>
-  qpat_x_assum `dyn_sep vs` (mp_tac o REWRITE_RULE [dyn_sep_def]) >>
+  qpat_x_assum `dyn_sep_at ex vs` (mp_tac o REWRITE_RULE [dyn_sep_at_def]) >>
   disch_then (qspec_then `k` mp_tac) >> simp[regions_disjoint_def] >>
   metis_tac[pairTheory.PAIR_EQ]
 QED
@@ -553,12 +607,12 @@ Proof
 QED
 
 Theorem le_demanded_sites_disjoint:
-  dyn_sep vs /\ k < LENGTH vs /\ le_static_sites_ok fn vs k /\
+  dyn_sep_at ex vs /\ k < LENGTH vs /\ le_static_sites_ok fn vs k /\
   aid <> bid /\ le_site_at dfg vs k aid = SOME (a,z) /\ le_site_at dfg vs k bid = SOME (b,w) /\
   0 < z /\ 0 < w /\
   (!id. id = aid \/ id = bid ==>
     if allocation_is_dynamic dfg (Allocation id) then
-      ?n. FLOOKUP (roots_at vs k).re_counts id = SOME n /\ gen_demanded vs k (id,n)
+      ?n. FLOOKUP (roots_at vs k).re_counts id = SOME n /\ gen_demanded_at ex vs k (id,n)
     else id IN le_static_ids fn) ==>
   regions_disjoint (a,z) (b,w)
 Proof
@@ -622,8 +676,8 @@ Proof
 QED
 
 Theorem le_dynamic_access_contained:
-  dyn_sep vs /\ k < LENGTH vs /\ EL k vs = (e,fn,inst,s) /\
-  ~visit_exempt (EL k vs) /\
+  dyn_sep_at ex vs /\ k < LENGTH vs /\ EL k vs = (e,fn,inst,s) /\
+  ~((\(e,f,i,t). ex f i t) (EL k vs)) /\
   (mem_write_ops inst = SOME ops /\ MEM (off,len) (source_memory_write_ranges inst s) \/
    mem_read_ops inst = SOME ops /\ MEM (off,len) (source_memory_read_ranges inst s)) /\
   len <> 0 /\ ops.iao_ofst = Var src /\
@@ -638,7 +692,7 @@ Proof
   `gen_access (roots_at vs k) (EL k vs) (aid,n) (off,len)` by
     (simp[gen_access_def] >> metis_tac[]) >>
   conj_tac >- first_assum ACCEPT_TAC >>
-  qpat_x_assum `dyn_sep vs` (mp_tac o REWRITE_RULE [dyn_sep_def]) >>
+  qpat_x_assum `dyn_sep_at ex vs` (mp_tac o REWRITE_RULE [dyn_sep_at_def]) >>
   disch_then (qspec_then `k` mp_tac) >>
   simp[] >> strip_tac >>
   simp[le_site_at_def] >> metis_tac[]

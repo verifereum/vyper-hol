@@ -56,11 +56,10 @@ Theorem o2_load_elim_wf_ssa_and_reachability:
   !k rp observed s fn out.
     MEM k [16; 25; 43] /\ o2_fn_row k fn /\
     fn_pass_step rp (CFP_Simple VP_LoadElimination) observed s fn out /\
-    o1_ctx_shape_at ShapeO2 observed.cu_context /\ ir_supply_inst_ok s ==>
+    o1_fn_shape_at ShapeO2 X fn ==>
     wf_ssa out.fpo_function /\ all_reachable out.fpo_function
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all walk_step_input_shape >> strip_tac >>
   `wf_function fn /\ fn_inst_wf fn` by fs[o1_fn_shape_at_def] >>
   `wf_ssa fn /\ all_reachable fn /\
     EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn)` by

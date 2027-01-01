@@ -8,14 +8,13 @@ Ancestors
   loadElimDefs fmpStepBridge fmpRestoreCheck fmpRestoreEraseProps unitLabelMapIdentity
   venomWfProps venomWf venomInst list pair
 
-Triviality o2_load_elim_pre_fmp:
+Theorem o2_load_elim_pre_fmp:
   MEM k [16; 25] /\ o2_fn_row k fn /\
   fn_pass_step rp (CFP_Simple VP_LoadElimination) observed s fn out /\
-  o1_ctx_shape_at ShapeO2 observed.cu_context /\ ir_supply_inst_ok s ==>
+  o1_fn_shape_at ShapeO2 X fn ==>
   pre_fmp_syntax_ok out.fpo_function
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all walk_step_input_shape >> strip_tac >>
   `wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\ first_block_no_phi fn /\
     opaque_use_ok fn /\ EVERY (inst_shape_ok_at ShapeO2) (fn_insts fn)` by
     fs[o1_fn_shape_at_def, fn_shape_ok_at_def] >>

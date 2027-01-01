@@ -61,6 +61,7 @@ Proof
   impl_tac >-
     (fs[listTheory.EVERY_MEM] >> rpt conj_tac >>
      FIRST [first_assum ACCEPT_TAC,metis_tac[loadElimRoundNamesTheory.le_round_name_bound_covers_fn]]) >>
+  disch_then (qspec_then `fuel` mp_tac) >>
   Cases_on `run_blocks fuel X fn s` >>
   Cases_on `run_blocks fuel X (FST (load_elim_function_supplied su fn)) s` >>
   fs[stateEquivTheory.lift_result_def,passSimulationDefsTheory.terminates_def]

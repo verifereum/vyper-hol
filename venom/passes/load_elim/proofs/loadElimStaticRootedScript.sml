@@ -333,8 +333,8 @@ Theorem le_static_address_access_geometry:
   fn_entry_state fn s /\ vs = frame_visits [] (trace_function fuel C fn s) /\
   k < LENGTH vs /\ EL k vs = (e,fn,inst,t) /\
   dfg = dfg_build_function fn /\ bp = bp_analyze (cfg_analyze fn) fn /\
-  le_static_sites_ok fn vs k /\ le_static_access_ok fn inst t /\
-  ~mem_check_exempt fn inst t /\
+  le_static_sites_ok fn vs k /\ le_static_access_at ex fn inst t /\
+  ~ex fn inst t /\
   (mem_write_ops inst = SOME ops /\ MEM (w2n w,len) (source_memory_write_ranges inst t) \/
    inst.inst_opcode <> ILOAD /\
    mem_read_ops inst = SOME ops /\ MEM (w2n w,len) (source_memory_read_ranges inst t)) /\
@@ -353,8 +353,8 @@ Proof
   `bp_get_ptrs bp src = [Ptr (Allocation aid) delta]` by
     fs[bp_ptr_from_op_def, AllCaseEqs()] >>
   `?b' z'. FLOOKUP t.vs_allocas aid = SOME (b',z') /\ b' <= w2n w /\ w2n w + len <= b' + z'` by
-    (qpat_x_assum `le_static_access_ok fn inst t` mp_tac >>
-     PURE_REWRITE_TAC[le_static_access_ok_def] >>
+    (qpat_x_assum `le_static_access_at ex fn inst t` mp_tac >>
+     PURE_REWRITE_TAC[le_static_access_at_def] >>
      disch_then (drule_then (qspecl_then [`ops`, `src`, `aid`, `w2n w`, `len`] mp_tac)) >>
      gvs[] >> metis_tac[]) >>
   `FLOOKUP t.vs_allocas aid = SOME (b,z)` by gvs[le_site_at_def] >>
@@ -375,8 +375,8 @@ Theorem le_static_access_geometry:
   fn_entry_state fn s /\ vs = frame_visits [] (trace_function fuel C fn s) /\
   k < LENGTH vs /\ EL k vs = (e,fn,inst,t) /\
   dfg = dfg_build_function fn /\ bp = bp_analyze (cfg_analyze fn) fn /\
-  le_static_sites_ok fn vs k /\ le_static_access_ok fn inst t /\
-  ~mem_check_exempt fn inst t /\
+  le_static_sites_ok fn vs k /\ le_static_access_at ex fn inst t /\
+  ~ex fn inst t /\
   (mem_write_ops inst = SOME ops /\ MEM (w2n w,len) (source_memory_write_ranges inst t) \/
    inst.inst_opcode <> ILOAD /\
    mem_read_ops inst = SOME ops /\ MEM (w2n w,len) (source_memory_read_ranges inst t)) /\
@@ -400,8 +400,8 @@ Theorem le_static_original_address_access_geometry:
   le_occ_prefix C fn s0 es inst s /\ lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   inst.inst_opcode <> PHI /\ MEM addr inst.inst_operands /\
   dfg = dfg_build_function fn /\ bp = bp_analyze (cfg_analyze fn) fn /\
-  le_static_sites_ok fn vs k /\ le_static_access_ok fn inst s /\
-  ~mem_check_exempt fn inst s /\
+  le_static_sites_ok fn vs k /\ le_static_access_at ex fn inst s /\
+  ~ex fn inst s /\
   (mem_write_ops inst = SOME ops /\ MEM (w2n w,len) (source_memory_write_ranges inst s) \/
    inst.inst_opcode <> ILOAD /\
    mem_read_ops inst = SOME ops /\ MEM (w2n w,len) (source_memory_read_ranges inst s)) /\
@@ -451,10 +451,10 @@ QED
 Theorem le_original_memory_access_geometry:
   wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ first_block_no_phi fn /\
   le_reachable_ssa fn /\ fn_entry_state fn s0 /\
-  vs = frame_visits [] (trace_function fuel C fn s0) /\ le_sites_ok C fn s0 /\
+  vs = frame_visits [] (trace_function fuel C fn s0) /\ le_sites_at ex C fn s0 /\
   k < LENGTH vs /\ EL k vs = (e,fn,inst,s) /\
   le_occ_prefix C fn s0 es inst s /\ roots_at vs k = FOLDL (le_occ_root_step fn) empty_roots es /\
-  le_dyn_rooted fn vs /\ ~mem_check_exempt fn inst s /\
+  le_dyn_rooted fn vs /\ ~ex fn inst s /\
   dfg = dfg_build_function fn /\ bp = bp_analyze (cfg_analyze fn) fn /\
   (mem_write_ops inst = SOME ops /\ MEM (w2n w,len) (source_memory_write_ranges inst s) \/
    inst.inst_opcode <> ILOAD /\
@@ -471,8 +471,8 @@ Theorem le_original_memory_access_geometry:
    else aid IN le_static_ids fn)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  `dyn_sep vs /\ le_static_sites_ok fn vs k /\ le_static_access_ok fn inst s` by
-    (qpat_x_assum `le_sites_ok _ _ _` (qspec_then `fuel` mp_tac o REWRITE_RULE [le_sites_ok_def]) >>
+  `dyn_sep_at ex vs /\ le_static_sites_ok fn vs k /\ le_static_access_at ex fn inst s` by
+    (qpat_x_assum `le_sites_at ex _ _ _` (qspec_then `fuel` mp_tac o REWRITE_RULE [le_sites_at_def]) >>
      SIMP_TAC bool_ss [LET_THM] >> BETA_TAC >>
      qpat_assum `vs = _` (fn eq => PURE_REWRITE_TAC [GSYM eq]) >>
      disch_then (map_every assume_tac o CONJUNCTS) >> rpt conj_tac
@@ -499,7 +499,7 @@ Resume le_original_memory_access_geometry[dynamic]:
   SIMP_TAC bool_ss [ASSUME ``allocation_is_dynamic dfg (Allocation aid)``] >>
   drule_all (Q.INST [`addr` |-> `ops.iao_ofst`] le_dynamic_original_address_site) >>
   disch_then (qx_choosel_then [`src`, `n`, `b`, `z`] (map_every assume_tac o CONJUNCTS)) >>
-  `~visit_exempt (EL k vs)` by fs[visit_exempt_def] >>
+  `~((\(e,f,i,t). ex f i t) (EL k vs))` by fs[] >>
   `len <> 0` by decide_tac >>
   mp_tac (Q.INST [`off` |-> `w2n (w : 256 word)`] le_dynamic_access_contained) >>
   impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[]]) >>

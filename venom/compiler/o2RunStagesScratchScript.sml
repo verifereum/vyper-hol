@@ -262,6 +262,89 @@ Proof
   simp[]
 QED
 
+Theorem le_run_sim_from_callee_lift:
+  (!n name f f' cs ds k.
+     k < n /\ lookup_function name C.ctx_functions = SOME f /\
+     lookup_function name C'.ctx_functions = SOME f' /\
+     fn_entry_state f cs /\ fn_entry_inv (raw_reachable vs) C f cs /\
+     le_padded_control {} cs ds /\
+     (cs.vs_call_ctx.cc_static ==>
+        !j u. run_blocks j C f cs <> Abort ExHalt_abort u) ==>
+     lift_result (padded_exec_equiv UNIV) (padded_exec_equiv UNIV)
+       (padded_exec_equiv UNIV)
+       (run_blocks k C f cs) (run_blocks k C' f' ds)) /\
+  C'.ctx_entry = C.ctx_entry /\
+  (!name f lbl.
+     C.ctx_entry = SOME name /\
+     lookup_function name C.ctx_functions = SOME f /\
+     fn_entry_label f = SOME lbl ==>
+     ?f'. lookup_function name C'.ctx_functions = SOME f' /\
+          fn_entry_label f' = SOME lbl) /\
+  (!name f lbl.
+     C.ctx_entry = SOME name /\
+     lookup_function name C.ctx_functions = SOME f /\
+     fn_entry_label f = SOME lbl ==>
+     fn_entry_inv (raw_reachable vs) C f
+       (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)) /\
+  o1_run_state_ok vs /\
+  (!fuel v t. run_context fuel C vs <> IntRet v t) ==>
+  ctx_sim_fuel I D C C' vs vs /\
+  ^(revert_in ``C:venom_context`` ``C':venom_context``)
+Proof
+  strip_tac >>
+  `!fuel. terminates (run_context fuel C vs) ==>
+     lift_result (padded_exec_equiv UNIV) (padded_exec_equiv UNIV)
+       (padded_exec_equiv UNIV) (run_context fuel C vs) (run_context fuel C' vs)` by
+    (gen_tac >> strip_tac >>
+     mp_tac (Q.INST [`r` |-> `run_context fuel C vs`]
+       o1LowerDloadRootEntryTheory.ld_run_context_entry) >>
+     impl_tac >- simp[] >>
+     strip_tac >>
+     rename1 `lookup_function name C.ctx_functions = SOME f` >>
+     rename1 `fn_entry_label f = SOME lbl` >>
+     rename1 `run_blocks fuel C f cs = run_context fuel C vs` >>
+     qpat_x_assum `!name f lbl. _ ==> ?f'. _`
+       (qspecl_then [`name`, `f`, `lbl`] mp_tac) >>
+     impl_tac >- asm_rewrite_tac[] >>
+     strip_tac >> rename1 `lookup_function name C'.ctx_functions = SOME g` >>
+     `fn_entry_state f cs` by
+       (qpat_x_assum `cs = _` SUBST1_TAC >> irule context_fn_entry_state >>
+        fs[o1_run_state_ok_def, o1_initial_state_ok_def]) >>
+     `fn_entry_inv (raw_reachable vs) C f cs` by
+       (qpat_x_assum `!name f lbl. _ ==> fn_entry_inv _ _ _ _`
+          (qspecl_then [`name`, `f`, `lbl`] mp_tac) >> asm_rewrite_tac[]) >>
+     `~cs.vs_call_ctx.cc_static` by fs[o1_run_state_ok_def] >>
+     `run_context fuel C' vs = run_blocks fuel C' g cs` by
+       (qspecl_then [`fuel`, `C'`, `vs`, `name`, `g`, `lbl`] mp_tac
+          fragExecTheory.run_context_run_blocks >> asm_rewrite_tac[]) >>
+     qpat_x_assum `run_blocks fuel C f cs = run_context fuel C vs`
+       (SUBST1_TAC o SYM) >>
+     qpat_x_assum `run_context fuel C' vs = run_blocks fuel C' g cs` SUBST1_TAC >>
+     qpat_x_assum `!n name f f' cs ds k. _ ==> lift_result _ _ _ _ _`
+       (qspecl_then [`SUC fuel`, `name`, `f`, `g`, `cs`, `cs`, `fuel`] mp_tac) >>
+     simp[le_padded_control_def, padded_exec_equiv_refl]) >>
+  conj_tac
+  >- (simp[ctx_sim_fuel_def] >> gen_tac >> strip_tac >>
+      qpat_x_assum `!fuel. terminates _ ==> lift_result _ _ _ _ _`
+        (qspec_then `fuel` mp_tac) >>
+      impl_tac >- asm_rewrite_tac[] >>
+      strip_tac >> irule unit_result_rel_dead_result_rel >>
+      Cases_on `run_context fuel C vs` >> Cases_on `run_context fuel C' vs` >>
+      fs[terminates_def, venomRetPropsTheory.run_context_not_ok, lift_result_def,
+         unit_result_rel_def, observable_equiv_def, padded_exec_equiv_def,
+         execution_frame_def, venom_state_component_equality] >>
+      rename1 `run_context fuel C vs = IntRet rv src` >>
+      qpat_x_assum `!fuel v t. run_context fuel C vs <> IntRet v t`
+        (qspecl_then [`fuel`, `rv`, `src`] mp_tac) >> simp[]) >>
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `!fuel. terminates _ ==> lift_result _ _ _ _ _`
+    (qspec_then `fuel` mp_tac) >>
+  Cases_on `run_context fuel C' vs` >>
+  fs[terminates_def, lift_result_def] >> strip_tac >> gvs[] >>
+  fs[padded_exec_equiv_def, execution_frame_def, venom_state_component_equality]
+QED
+
+
 (* The entry history as an instance of E: every frame the source run
    enters has its own singleton history.  Both coverage conjuncts of the
    lift hold at this E, so a stage whose per-function relation reads the
@@ -505,6 +588,38 @@ Proof
      rpt gen_tac >> strip_tac >> gvs[fn_pass_step_def, venomPassDispatcherTheory.execute_configured_fn_pass_def,
        venomPassDispatcherTheory.fn_pass_output_def, AllCaseEqs()]) >>
   drule sccp_ctx_counts >> simp[ctx_has_dalloca_def, lowerDloadDefsTheory.ctx_dload_count_def]
+QED
+
+Theorem le_no_new_dalloca:
+  ctx_pass_stage rpolicy (CFP_Simple VP_LoadElimination) view C C' ==>
+  (ctx_has_dalloca C' ==> ctx_has_dalloca C) /\
+  ctx_dload_count C' <= ctx_dload_count C
+Proof
+  strip_tac >>
+  `LIST_REL (\f g.
+      (EVERY (\i. i.inst_opcode <> DALLOCA) (fn_insts f) ==>
+       EVERY (\i. i.inst_opcode <> DALLOCA) (fn_insts g)) /\
+      LENGTH (FILTER (\i. i.inst_opcode = DLOAD) (fn_insts g)) <=
+      LENGTH (FILTER (\i. i.inst_opcode = DLOAD) (fn_insts f)))
+    C.ctx_functions C'.ctx_functions` by
+    (fs[ctx_pass_stage_def] >> irule LIST_REL_mono >> goal_assum (drule_at Any) >>
+     rpt gen_tac >> BETA_TAC >> strip_tac >>
+     rename1 `fn_pass_step _ _ _ s f out` >>
+     `out.fpo_function = FST (load_elim_function_supplied s f)` by
+       (Cases_on `load_elim_function_supplied s f` >>
+        gvs[fn_pass_step_def, venomPassDispatcherTheory.execute_configured_fn_pass_def,
+            venomPassDispatcherTheory.fn_pass_output_def]) >>
+     `y = FST (load_elim_function_supplied s f)` by fs[] >>
+     simp[loadElimRoundStructureTheory.load_elim_supplied_dload_count_le] >>
+     PURE_REWRITE_TAC [loadElimDefsTheory.load_elim_function_supplied_def, LET_THM, pairTheory.UNCURRY] >>
+     BETA_TAC >> strip_tac >>
+     ntac 5 (irule loadElimRoundStructureTheory.load_elim_round_opcode_absence >> simp[])) >>
+  pop_assum mp_tac >> simp[ctx_has_dalloca_def, lowerDloadDefsTheory.ctx_dload_count_def] >>
+  qspec_tac (`C'.ctx_functions`, `gs`) >> qspec_tac (`C.ctx_functions`, `fs`) >>
+  ho_match_mp_tac LIST_REL_ind >> BETA_TAC >> simp[] >> rpt gen_tac >> strip_tac
+  >- (qpat_assum `EVERY _ _ ==> EVERY _ _` (mp_tac o REWRITE_RULE [EVERY_NOT_EXISTS]) >>
+      metis_tac[]) >>
+  decide_tac
 QED
 
 Theorem sccp_pass_step_function:
@@ -15929,6 +16044,129 @@ Proof
      qpat_x_assum `out.fpo_function = g` (SUBST_ALL_TAC o GSYM) >>
      fs[]) >>
   metis_tac[]
+QED
+
+Theorem le_stage_fmp_free:
+  ^(mk_imp (fst (dest_imp
+      (stage ``CFP_Simple VP_LoadElimination`` ``[16; 25]`` ``o2_stale_run_ok C vs``)),
+      ``EVERY (\f. f.fn_eom = NONE) C'.ctx_functions /\ fmp_free_ctx C'``))
+Proof
+  rewrite_tac[src_inv_of_def, ctx_pass_stage_def, fmp_free_ctx_def, EVERY_MEM,
+              fnScheduleContextShapeTheory.o1_ctx_shape_at_components] >>
+  BETA_TAC >> strip_tac >>
+  `!g. MEM g C'.ctx_functions ==>
+       g.fn_eom = NONE /\ g.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok g`
+    suffices_by (strip_tac >> conj_tac >> gen_tac >> disch_tac >> first_x_assum drule >> simp[]) >>
+  gen_tac >> disch_tac >>
+  drule_all_then strip_assume_tac LIST_REL_MEM_IMP_R >>
+  pop_assum mp_tac >> BETA_TAC >> strip_tac >>
+  rename1 `fn_pass_step _ _ observed s f out` >>
+  `o1_fn_shape_at ShapeO2 C f` by fs[] >>
+  qpat_assum `!f. MEM f C.ctx_functions ==> o2_fn_row_djmp_inv j f`
+    (qspec_then `f` (drule_then
+       (assume_tac o CONJUNCT1 o REWRITE_RULE [o2_fn_row_djmp_inv_def]))) >>
+  mp_tac (Q.INST [`k` |-> `j`, `X` |-> `C`, `fn` |-> `f`, `rp` |-> `rpolicy`]
+    o2WalkLoadElimContractsTheory.o2_load_elim_pre_fmp) >>
+  asm_simp_tac bool_ss [] >> strip_tac >>
+  qpat_assum `!f. MEM f C.ctx_functions ==> f.fn_eom = NONE` (drule_then assume_tac) >>
+  qpat_assum `!f. MEM f C.ctx_functions ==> f.fn_fmp_signature = NONE /\ _`
+    (drule_then strip_assume_tac) >>
+  `?s'. loadElimDefs$load_elim_function_supplied s f = (g,s')` by
+    (Cases_on `loadElimDefs$load_elim_function_supplied s f` >>
+     gvs[fn_pass_step_def, execute_configured_fn_pass_def, fn_pass_output_def]) >>
+  drule_then (mp_tac o Q.AP_TERM `\f. (f.fn_eom,f.fn_fmp_signature)`)
+    venomPassDispatcherPropsTheory.load_elim_supplied_blocks_only >>
+  fs[]
+QED
+
+Theorem le_fmp_floor:
+  ^(fst (dest_imp
+      (stage ``CFP_Simple VP_LoadElimination`` ``[16; 25]`` ``o2_stale_run_ok C vs``))) /\
+  ^(``fixed_region_reserved lo C /\ ptr_discipline_of F o2_ptr_ok lo C vs``) /\
+  ctx_has_dalloca C /\ frame_reachable F vs C stk PG G tn fn inst s ==>
+  lo <= w2n s.vs_fmp
+Proof
+  strip_tac >>
+  `lo <= vs.vs_alloca_next` by fs[ptr_discipline_of_def] >>
+  `lo <= s.vs_alloca_next` by
+    (drule lowerDloadReachableFloorTheory.ld_frame_reachable_frontier_floor >>
+     disch_then (qspec_then `lo` mp_tac) >> simp[]) >>
+  `EVERY wf_function C.ctx_functions` by
+    metis_tac[dftContractGasTheory.o1_ctx_shape_wf_functions_at] >>
+  `EVERY (\g. ALL_DISTINCT (fn_labels g)) C.ctx_functions` by
+    (fs[EVERY_MEM] >> metis_tac[wf_function_compute]) >>
+  `mem_inv dload_headroom_ok C vs /\ mem_inv raw_mem_ok C vs` by
+    fs[src_inv_of_def] >>
+  `dload_headroom_ok C fn inst s` by
+    (drule_all (Q.INST [`M` |-> `dload_headroom_ok`]
+       frameRawEndpointsTheory.frame_reachable_mem_inv) >> simp[]) >>
+  `s.vs_alloca_next <= w2n s.vs_initial_fmp` by
+    (qpat_x_assum `dload_headroom_ok C fn inst s` mp_tac >>
+     simp[lowerDloadDefsTheory.dload_headroom_ok_def, GSYM ctx_has_dalloca_def] >>
+     decide_tac) >>
+  `s.vs_initial_fmp = vs.vs_initial_fmp` by
+    (drule ptrDisciplineEmptyTaintTheory.frame_reachable_initial_fmp >> simp[]) >>
+  drule_all lowerDloadPtrRestoreTheory.frame_raw_fmp_floor >> fs[] >> decide_tac
+QED
+
+Theorem le_supplied_fn_pv:
+  MEM j [16; 25] /\ o2_fn_row j fn /\ o1_fn_shape_at ShapeO2 X fn /\
+  o2_ptr_ok P fn /\ ir_supply_covers_fn s fn ==>
+  fn_pv P (FST (load_elim_function_supplied s fn)) = fn_pv P fn
+Proof
+  strip_tac >>
+  qabbrev_tac `dst = FST (load_elim_function_supplied s fn)` >>
+  `wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\ first_block_no_phi fn /\
+   opaque_use_ok fn /\ EVERY (inst_shape_ok_at ShapeO2) (fn_insts fn)` by
+    fs[o1_fn_shape_at_def, fn_shape_ok_at_def] >>
+  `ssa_form fn /\ all_reachable fn` by fs[o2_fn_row_def, wf_ssa_def, MEM] >>
+  mp_tac (Q.INST [`s` |-> `s`, `fn` |-> `fn`]
+    o2WalkLoadElimInstructionsTheory.walk_load_elim_instructions) >>
+  impl_tac >- asm_simp_tac bool_ss [] >>
+  disch_then (qspec_then `dst` mp_tac) >>
+  impl_tac >- simp[Abbr `dst`] >> strip_tac >>
+  `!i. MEM i (fn_insts fn) /\
+       (is_pointer_preserving_op i.inst_opcode \/ MEM i.inst_opcode [ALLOCA; DALLOCA; PARAM]) ==>
+       MEM i (fn_insts dst)` by
+    (rpt strip_tac >> first_x_assum irule >> simp[] >>
+     Cases_on `i.inst_opcode` >> fs[is_pointer_preserving_op_def]) >>
+  `!i. MEM i (fn_insts dst) /\ MEM i.inst_opcode [ALLOCA; DALLOCA; PARAM] ==>
+       MEM i (fn_insts fn)` by
+    (gen_tac >> strip_tac >> drule_then strip_assume_tac fn_insts_mem_block >>
+     qpat_assum `!b j. MEM b dst.fn_blocks /\ MEM j b.bb_instructions ==> _`
+       (drule_all_then strip_assume_tac)
+     >- (irule MEM_fn_insts >> goal_assum (drule_at Any) >> simp[]) >>
+     gvs[MEM]) >>
+  `dst.fn_name = fn.fn_name` by
+    (Cases_on `load_elim_function_supplied s fn` >>
+     drule_then (mp_tac o Q.AP_TERM `\f. f.fn_name`)
+       venomPassDispatcherPropsTheory.load_elim_supplied_blocks_only >>
+     fs[Abbr `dst`]) >>
+  `ptr_roots P dst = ptr_roots P fn` by
+    (simp[ptr_roots_def, alloca_roots_def, EXTENSION, PULL_EXISTS, EQ_IMP_THM] >>
+     metis_tac[MEM]) >>
+  `FINITE (ptr_roots P fn)` by simp[concretizeAnalysisRootsTheory.ptr_roots_finite] >>
+  `set (fn_ir_vars fn) SUBSET set s.irs_used_vars` by
+    fs[venomFnScheduleRunnerTheory.ir_supply_covers_fn_def,
+       venomFnScheduleRunnerTheory.list_subset_def, EVERY_MEM, SUBSET_DEF] >>
+  `pointer_derived_vars dst (ptr_roots P fn) SUBSET pointer_derived_vars fn (ptr_roots P fn)` by
+    (simp[SUBSET_DEF] >> rpt strip_tac >> drule_all ptr_derived_root_witness >> strip_tac >>
+     rename1 `r IN ptr_roots P fn` >>
+     `pointer_derived_vars dst {r} SUBSET pointer_derived_vars fn {r}` by
+       (mp_tac (Q.INST [`initial` |-> `s`, `fn` |-> `fn`, `P` |-> `P`, `r` |-> `r`]
+          loadElimPointerInclusionScratchTheory.load_elim_supplied_pointer_derived_subset) >>
+        fs[Abbr `dst`]) >>
+     `pointer_derived_vars fn {r} SUBSET pointer_derived_vars fn (ptr_roots P fn)` by
+       (irule ptr_derived_mono >> simp[SUBSET_DEF]) >>
+     metis_tac[SUBSET_DEF]) >>
+  qpat_x_assum `Abbrev (dst = _)` (SUBST1_TAC o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  simp[fn_pv_def, SET_EQ_SUBSET] >>
+  irule ptr_derived_least >> simp[pointer_derived_vars_roots] >>
+  rpt strip_tac >>
+  match_mp_tac (Q.INST [`inst` |-> `inst`, `u` |-> `v`, `v` |-> `out`]
+    pointer_derived_vars_closed) >>
+  qpat_assum `!i. MEM i (fn_insts fn) /\ _ ==> MEM i (fn_insts dst)`
+    (qspec_then `inst` mp_tac) >> simp[]
 QED
 
 Theorem af_stage_pulls_back_cut:

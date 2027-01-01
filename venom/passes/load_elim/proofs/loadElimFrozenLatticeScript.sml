@@ -937,17 +937,17 @@ QED
 
 Theorem le_occ_memory_key_access:
   wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ first_block_no_phi fn /\
-  le_reachable_ssa fn /\ fn_entry_state fn s0 /\ le_sites_ok C fn s0 /\
+  le_reachable_ssa fn /\ fn_entry_state fn s0 /\ le_sites_at ex C fn s0 /\
   le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function fn /\
   ctx.lctx_bp = bp_analyze (cfg_analyze fn) fn /\ ctx.lctx_addr_space = AddrSp_Memory /\
   vs = frame_visits [] (trace_function fuel C fn s0) /\ le_dyn_rooted fn vs /\
   le_occ_prefix C fn s0 es inst s /\ k = LENGTH (le_occ_visits es) /\ k < LENGTH vs /\
-  ~mem_check_exempt fn inst s /\ le_transfer_generates ctx inst key gen /\
+  ~ex fn inst s /\ le_transfer_generates ctx inst key gen /\
   ops.iao_ofst = HD inst.inst_operands /\ eval_operand ops.iao_ofst s = SOME w /\
   (mem_read_ops inst = SOME ops /\ MEM (w2n w,32) (source_memory_read_ranges inst s) \/
    mem_write_ops inst = SOME ops /\ MEM (w2n w,32) (source_memory_write_ranges inst s)) /\
   ml = load_key_to_memloc ctx.lctx_dfg ctx.lctx_bp AddrSp_Memory key ==>
-  le_key_demanded ctx vs k key /\
+  le_key_demanded ex ctx vs k key /\
   le_location_range (le_occ_site ctx.lctx_dfg fn es s) ml (w2n w) 32
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -1008,8 +1008,8 @@ Resume le_occ_memory_key_access[demand]:
   qpat_assum `!v aid delta. _ ==> _` (qspecl_then [`v`, `aid`, `delta`] mp_tac) >>
   impl_tac >- metis_tac[] >> strip_tac >>
   `EL k vs = (e,fn,inst,s)` by metis_tac[] >>
-  `~visit_exempt (EL k vs)` by
-    (qpat_assum `EL k vs = (_,fn,inst,s)` (fn th => PURE_REWRITE_TAC [th, visit_exempt_def]) >>
+  `~((\(e,f,i,t). ex f i t) (EL k vs))` by
+    (qpat_assum `EL k vs = (_,fn,inst,s)` (fn th => simp[th]) >>
      first_assum ACCEPT_TAC) >>
   metis_tac[LESS_EQ_REFL]
 QED
@@ -1017,22 +1017,22 @@ Finalise le_occ_memory_key_access
 
 Theorem le_occ_memory_key_demand:
   wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ first_block_no_phi fn /\
-  le_reachable_ssa fn /\ fn_entry_state fn s0 /\ le_sites_ok C fn s0 /\
+  le_reachable_ssa fn /\ fn_entry_state fn s0 /\ le_sites_at ex C fn s0 /\
   FINITE R /\ affine_pointer_ops fn R /\
   (!inst out rest.
     MEM inst (fn_insts fn) /\ (inst.inst_opcode = DALLOCA \/ inst.inst_opcode = BUMP) /\
     inst.inst_outputs = out::rest ==> out IN R) /\
   le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function fn /\
   ctx.lctx_bp = bp_analyze (cfg_analyze fn) fn /\ ctx.lctx_addr_space = AddrSp_Memory /\
-  le_occ_prefix C fn s0 es inst s /\ EVERY (le_occ_nonexempt fn) es /\
-  ~mem_check_exempt fn inst s /\ le_transfer_generates ctx inst key gen /\
+  le_occ_prefix C fn s0 es inst s /\ EVERY (le_occ_nonexempt ex fn) es /\
+  ~ex fn inst s /\ le_transfer_generates ctx inst key gen /\
   ops.iao_ofst = HD inst.inst_operands /\ eval_operand ops.iao_ofst s = SOME w /\
   (mem_read_ops inst = SOME ops /\ MEM (w2n w,32) (source_memory_read_ranges inst s) \/
    mem_write_ops inst = SOME ops /\ MEM (w2n w,32) (source_memory_write_ranges inst s)) ==>
   (?fuel vs. vs = frame_visits [] (trace_function fuel C fn s0) /\
     LENGTH (le_occ_visits es) < LENGTH vs /\
-    le_key_demanded ctx vs (LENGTH (le_occ_visits es)) key /\
-    (!j. j < LENGTH (le_occ_visits es) ==> ~visit_exempt (EL j vs))) /\
+    le_key_demanded ex ctx vs (LENGTH (le_occ_visits es)) key /\
+    (!j. j < LENGTH (le_occ_visits es) ==> ~((\(e,f,i,t). ex f i t) (EL j vs)))) /\
   le_location_range (le_occ_site ctx.lctx_dfg fn es s)
     (load_key_to_memloc ctx.lctx_dfg ctx.lctx_bp AddrSp_Memory key) (w2n w) 32
 Proof
@@ -1063,12 +1063,12 @@ QED
 
 Theorem le_occ_memory_generated_geometry:
   wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ first_block_no_phi fn /\
-  le_reachable_ssa fn /\ fn_entry_state fn s0 /\ le_sites_ok C fn s0 /\
+  le_reachable_ssa fn /\ fn_entry_state fn s0 /\ le_sites_at ex C fn s0 /\
   le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function fn /\
   ctx.lctx_bp = bp_analyze (cfg_analyze fn) fn /\ ctx.lctx_addr_space = AddrSp_Memory /\
   vs = frame_visits [] (trace_function fuel C fn s0) /\ le_dyn_rooted fn vs /\
   h = pre ++ StepOcc bb n k u t :: mid /\ le_occ_prefix C fn s0 h i s /\
-  LENGTH (le_occ_visits h) < LENGTH vs /\ EVERY (le_occ_nonexempt fn) h /\
+  LENGTH (le_occ_visits h) < LENGTH vs /\ EVERY (le_occ_nonexempt ex fn) h /\
   le_transfer_generates ctx (EL n bb.bb_instructions) key gen /\
   ml = load_key_to_memloc ctx.lctx_dfg ctx.lctx_bp AddrSp_Memory key ==>
   (!aid. ml.ml_alloca = SOME (Allocation aid) /\
@@ -1085,8 +1085,8 @@ Proof
   `MEM (StepOcc bb n k u t) h` by simp[] >>
   `le_occ_valid C fn (StepOcc bb n k u t)` by metis_tac[le_occ_prefix_member] >>
   `step_inst k C inst u = OK t` by fs[le_occ_valid_def, Abbr `inst`] >>
-  `~mem_check_exempt fn inst u` by
-    (qpat_assum `EVERY (le_occ_nonexempt fn) h`
+  `~ex fn inst u` by
+    (qpat_assum `EVERY (le_occ_nonexempt ex fn) h`
        (qspec_then `StepOcc bb n k u t` mp_tac o REWRITE_RULE [EVERY_MEM]) >>
      simp[le_occ_nonexempt_def, Abbr `inst`]) >>
   `le_occ_prefix C fn s0 pre inst u` by metis_tac[le_occ_prefix_step_split, markerTheory.Abbrev_def] >>
@@ -1148,15 +1148,15 @@ Finalise le_occ_memory_generated_geometry
 
 Theorem le_occ_memory_retained_geometry:
   wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ first_block_no_phi fn /\
-  le_reachable_ssa fn /\ fn_entry_state fn s0 /\ le_sites_ok C fn s0 /\
+  le_reachable_ssa fn /\ fn_entry_state fn s0 /\ le_sites_at ex C fn s0 /\
   le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function fn /\
   ctx.lctx_bp = bp_analyze (cfg_analyze fn) fn /\ ctx.lctx_addr_space = AddrSp_Memory /\
   wf_alias_sets ctx.lctx_aliases /\
   vs = frame_visits [] (trace_function fuel C fn s0) /\ le_dyn_rooted fn vs /\
   h = pre ++ StepOcc bb n k u t :: tail /\ le_occ_prefix C fn s0 h i s /\
-  LENGTH (le_occ_visits h) < LENGTH vs /\ EVERY (le_occ_nonexempt fn) h /\
+  LENGTH (le_occ_visits h) < LENGTH vs /\ EVERY (le_occ_nonexempt ex fn) h /\
   le_retained_key_occ ctx fn key accept (StepOcc bb n k u t) /\
-  le_key_demanded ctx vs (LENGTH (le_occ_visits pre)) key /\
+  le_key_demanded ex ctx vs (LENGTH (le_occ_visits pre)) key /\
   rd = load_key_to_memloc ctx.lctx_dfg ctx.lctx_bp AddrSp_Memory key /\
   (!aid. rd.ml_alloca = SOME (Allocation aid) /\
     ~allocation_is_dynamic ctx.lctx_dfg (Allocation aid) ==> aid IN le_static_ids fn) /\
@@ -1169,8 +1169,8 @@ Proof
   `MEM (StepOcc bb n k u t) h` by simp[] >>
   `le_occ_valid C fn (StepOcc bb n k u t)` by metis_tac[le_occ_prefix_member] >>
   `inst_wf inst` by (drule_all le_occ_step_wf >> simp[Abbr `inst`]) >>
-  `~mem_check_exempt fn inst u` by
-    (qpat_assum `EVERY (le_occ_nonexempt fn) h`
+  `~ex fn inst u` by
+    (qpat_assum `EVERY (le_occ_nonexempt ex fn) h`
        (qspec_then `StepOcc bb n k u t` mp_tac o REWRITE_RULE [EVERY_MEM]) >>
      simp[le_occ_nonexempt_def, Abbr `inst`]) >>
   `le_occ_prefix C fn s0 pre inst u` by metis_tac[le_occ_prefix_step_split, markerTheory.Abbrev_def] >>
@@ -1218,8 +1218,8 @@ Resume le_occ_memory_retained_geometry[separation]:
     le_original_memory_access_geometry) >>
   impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[]]) >>
   disch_then (CONJUNCTS_THEN2 (K ALL_TAC) assume_tac) >>
-  `dyn_sep vs /\ le_static_sites_ok fn vs idx` by
-    (qpat_x_assum `le_sites_ok _ _ _` (qspec_then `fuel` mp_tac o REWRITE_RULE [le_sites_ok_def]) >>
+  `dyn_sep_at ex vs /\ le_static_sites_ok fn vs idx` by
+    (qpat_x_assum `le_sites_at ex _ _ _` (qspec_then `fuel` mp_tac o REWRITE_RULE [le_sites_at_def]) >>
      SIMP_TAC bool_ss [LET_THM] >> BETA_TAC >>
      qpat_assum `vs = _` (fn eq => PURE_REWRITE_TAC [GSYM eq]) >> metis_tac[]) >>
   mp_tac (Q.INST [`dfg` |-> `ctx.lctx_dfg`, `k` |-> `idx`, `a` |-> `b`, `b` |-> `x`, `w` |-> `l`]
@@ -1232,21 +1232,32 @@ Resume le_occ_memory_retained_geometry[demand]:
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
   qx_gen_tac `id` >> disch_then (DISJ_CASES_THEN SUBST_ALL_TAC)
   >- (Cases_on `allocation_is_dynamic ctx.lctx_dfg (Allocation aid)`
-      >- (`le_key_demanded ctx vs idx key` by fs[Abbr `idx`] >>
-          qpat_x_assum `le_key_demanded ctx vs idx key` mp_tac >>
+      >- (`le_key_demanded ex ctx vs idx key` by fs[Abbr `idx`] >>
+          qpat_x_assum `le_key_demanded ex ctx vs idx key` mp_tac >>
           PURE_REWRITE_TAC [le_key_demanded_def] >>
           `(load_key_to_memloc ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space key).ml_alloca =
             SOME (Allocation aid)` by metis_tac[] >>
-          simp[] >> metis_tac[gen_demanded_def]) >>
+          simp[] >> metis_tac[gen_demanded_at_def]) >>
       metis_tac[]) >>
-  Cases_on `allocation_is_dynamic ctx.lctx_dfg (Allocation bid)` >>
-  gvs[] >> metis_tac[gen_demanded_def, visit_exempt_def, LESS_EQ_REFL]
+  Cases_on `allocation_is_dynamic ctx.lctx_dfg (Allocation bid)`
+  >- (`?n r. FLOOKUP (roots_at vs idx).re_counts bid = SOME n /\
+           gen_access (roots_at vs idx) (EL idx vs) (bid,n) r` by
+        (fs[] >> metis_tac[]) >>
+      `!m rr. gen_access (roots_at vs idx) (EL idx vs) (bid,m) rr ==>
+              gen_demanded_at ex vs idx (bid,m)` by
+        (rpt strip_tac >> PURE_REWRITE_TAC [gen_demanded_at_def] >>
+         qexistsl_tac [`idx`, `rr`] >> REWRITE_TAC [LESS_EQ_REFL] >>
+         rpt conj_tac >- first_assum ACCEPT_TAC >- first_assum ACCEPT_TAC >>
+         qpat_assum `EL idx vs = _` (fn eq => simp[eq]) >>
+         first_assum ACCEPT_TAC) >>
+      asm_rewrite_tac[] >> metis_tac[]) >>
+  fs[]
 QED
 Finalise le_occ_memory_retained_geometry
 
 Theorem le_occ_memory_generated_range_kept:
   wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ first_block_no_phi fn /\
-  le_reachable_ssa fn /\ fn_entry_state fn s0 /\ le_sites_ok C fn s0 /\
+  le_reachable_ssa fn /\ fn_entry_state fn s0 /\ le_sites_at ex C fn s0 /\
   le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function fn /\
   ctx.lctx_bp = bp_analyze (cfg_analyze fn) fn /\ ctx.lctx_addr_space = AddrSp_Memory /\
   wf_alias_sets ctx.lctx_aliases /\ le_dyn_rooted fn vs /\
@@ -1254,7 +1265,7 @@ Theorem le_occ_memory_generated_range_kept:
   LIST_REL (\(j,x) (e,f,l,y). f = fn /\ j = l /\ x = y)
     (le_occ_visits h ++ [(i,s)]) visits /\
   g = StepOcc bb n k u t /\ h = pre ++ g :: mid /\ le_occ_prefix C fn s0 h i s /\
-  EVERY (le_occ_nonexempt fn) h /\ le_key_demanded ctx vs (LENGTH (le_occ_visits h)) key /\
+  EVERY (le_occ_nonexempt ex fn) h /\ le_key_demanded ex ctx vs (LENGTH (le_occ_visits h)) key /\
   le_transfer_generates ctx (EL n bb.bb_instructions) key gen /\
   FLOOKUP (unwrap_load_lattice (df_at NONE (load_analyze ctx fn)
     s.vs_current_bb s.vs_inst_idx)) key = SOME ops /\
@@ -1344,7 +1355,7 @@ Resume le_occ_memory_generated_range_kept[write]:
    LENGTH (le_occ_visits earlier) <= LENGTH (le_occ_visits h) /\
    LENGTH (le_occ_visits pre) <= LENGTH (le_occ_visits h)` by
     simp[Abbr `earlier`, o2HistoryTraceBridgeTheory.le_occ_visits_append, o2HistoryTraceBridgeTheory.le_occ_visits_def] >>
-  `le_key_demanded ctx vs (LENGTH (le_occ_visits earlier)) key` by
+  `le_key_demanded ex ctx vs (LENGTH (le_occ_visits earlier)) key` by
     suspend "earlier_demand" >>
   mp_tac (Q.INST [`pre` |-> `earlier`, `bb` |-> `wb`, `n` |-> `wn`, `k` |-> `wk`,
     `u` |-> `wu`, `t` |-> `wt`, `rd` |-> `ml`, `a` |-> `w2n (w : 256 word)`]
@@ -1371,15 +1382,15 @@ Finalise le_occ_memory_generated_range_kept
 
 Theorem le_memory_singleton_witness:
   wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ first_block_no_phi fn /\
-  le_reachable_ssa fn /\ fn_entry_state fn s0 /\ le_sites_ok C fn s0 /\
+  le_reachable_ssa fn /\ fn_entry_state fn s0 /\ le_sites_at ex C fn s0 /\
   le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function fn /\
   ctx.lctx_bp = bp_analyze (cfg_analyze fn) fn /\ ctx.lctx_addr_space = AddrSp_Memory /\
   wf_alias_sets ctx.lctx_aliases /\ le_dyn_rooted fn vs /\
   vs = frame_visits [] (trace_function fuel C fn s0) /\ vs = visits ++ trace_rest /\
   LIST_REL (\(j,x) (e,f,l,y). f = fn /\ j = l /\ x = y)
     (le_occ_visits h ++ [(i,s)]) visits /\
-  le_occ_prefix C fn s0 h i s /\ EVERY (le_occ_nonexempt fn) h /\
-  le_key_demanded ctx vs (LENGTH (le_occ_visits h)) key /\
+  le_occ_prefix C fn s0 h i s /\ EVERY (le_occ_nonexempt ex fn) h /\
+  le_key_demanded ex ctx vs (LENGTH (le_occ_visits h)) key /\
   FLOOKUP (unwrap_load_lattice
     (df_at NONE (load_analyze ctx fn) s.vs_current_bb s.vs_inst_idx)) key = SOME [op] ==>
   ?a g mid. le_lattice_witness ctx (le_occ_site ctx.lctx_dfg fn)
@@ -1417,21 +1428,21 @@ QED
 
 Theorem le_memory_join_witness:
   wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ first_block_no_phi fn /\
-  le_reachable_ssa fn /\ fn_entry_state fn s0 /\ le_sites_ok C fn s0 /\
+  le_reachable_ssa fn /\ fn_entry_state fn s0 /\ le_sites_at ex C fn s0 /\
   le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function fn /\
   ctx.lctx_bp = bp_analyze (cfg_analyze fn) fn /\ ctx.lctx_addr_space = AddrSp_Memory /\
   wf_alias_sets ctx.lctx_aliases /\ le_dyn_rooted fn vs /\
   vs = frame_visits [] (trace_function fuel C fn s0) /\ vs = visits ++ trace_rest /\
   LIST_REL (\(j,x) (e,f,l,y). f = fn /\ j = l /\ x = y)
     (le_occ_visits h ++ [(i,s)]) visits /\
-  le_occ_prefix C fn s0 h i s /\ EVERY (le_occ_nonexempt fn) h /\
-  le_key_demanded ctx vs (LENGTH (le_occ_visits h)) key /\
+  le_occ_prefix C fn s0 h i s /\ EVERY (le_occ_nonexempt ex fn) h /\
+  le_key_demanded ex ctx vs (LENGTH (le_occ_visits h)) key /\
   FLOOKUP (unwrap_load_lattice
     (df_at NONE (load_analyze ctx fn) s.vs_current_bb s.vs_inst_idx)) key = SOME ops /\
   1 < LENGTH ops /\ h = pre ++ PhiOcc join u p :: suffix /\
   join.bb_label = find_join_block (cfg_analyze fn) {} s.vs_current_bb /\
   (!b x y. MEM (PhiOcc b x y) suffix ==> b.bb_label <> join.bb_label) ==>
-  le_key_demanded ctx vs (LENGTH (le_occ_visits pre)) key /\
+  le_key_demanded ex ctx vs (LENGTH (le_occ_visits pre)) key /\
   ?a. le_key_address_at (le_occ_site ctx.lctx_dfg fn h s) AddrSp_Memory key s = SOME a /\
       le_key_address_at (le_occ_site ctx.lctx_dfg fn pre u) AddrSp_Memory key u = SOME a /\
       a < dimword (:256) /\
@@ -1516,16 +1527,16 @@ Finalise le_memory_join_witness
 
 Theorem le_memory_predecessor_witness:
   wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ first_block_no_phi fn /\
-  le_reachable_ssa fn /\ fn_entry_state fn s0 /\ le_sites_ok C fn s0 /\
+  le_reachable_ssa fn /\ fn_entry_state fn s0 /\ le_sites_at ex C fn s0 /\
   le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function fn /\
   ctx.lctx_bp = bp_analyze (cfg_analyze fn) fn /\ ctx.lctx_addr_space = AddrSp_Memory /\
   wf_alias_sets ctx.lctx_aliases /\ le_dyn_rooted fn vs /\
   vs = frame_visits [] (trace_function fuel C fn s0) /\ vs = visits ++ trace_rest /\
   LIST_REL (\(j,x) (e,f,l,y). f = fn /\ j = l /\ x = y)
     (le_occ_visits h ++ [(i,s)]) visits /\
-  le_occ_prefix C fn s0 h i s /\ EVERY (le_occ_nonexempt fn) pre /\
+  le_occ_prefix C fn s0 h i s /\ EVERY (le_occ_nonexempt ex fn) pre /\
   h = pre ++ PhiOcc bb u p :: suffix /\ pre <> [] /\ u.vs_prev_bb = SOME pred /\
-  le_key_demanded ctx vs (LENGTH (le_occ_visits pre)) key /\
+  le_key_demanded ex ctx vs (LENGTH (le_occ_visits pre)) key /\
   FLOOKUP (unwrap_load_lattice (df_boundary NONE (load_analyze ctx fn) pred)) key = SOME [op] ==>
   ?a g mid. le_lattice_witness ctx (le_occ_site ctx.lctx_dfg fn)
     dfg_empty key op op a pre u g mid
@@ -1568,8 +1579,8 @@ Resume le_memory_predecessor_witness[predecessor]:
   `LENGTH before = SUC (LENGTH (le_occ_visits front))` by
     (qpat_assum `LIST_REL _ (le_occ_visits front ++ _) _` (mp_tac o MATCH_MP LIST_REL_LENGTH) >> simp[]) >>
   `LENGTH (le_occ_visits front) < LENGTH vs` by simp[] >>
-  `EVERY (le_occ_nonexempt fn) front` by fs[EVERY_APPEND] >>
-  `le_key_demanded ctx vs (LENGTH (le_occ_visits front)) key` by suspend "demand" >>
+  `EVERY (le_occ_nonexempt ex fn) front` by fs[EVERY_APPEND] >>
+  `le_key_demanded ex ctx vs (LENGTH (le_occ_visits front)) key` by suspend "demand" >>
   mp_tac (Q.INST [`fuel` |-> `fuel`, `vs` |-> `vs`, `visits` |-> `before`,
     `trace_rest` |-> `after`, `h` |-> `front`, `i` |-> `j`, `s` |-> `t`]
     le_memory_singleton_witness) >>
@@ -1888,12 +1899,12 @@ Finalise le_memory_allocated_access_key_original
 
 Triviality le_occ_unallocated_key_demand:
   wf_function fn /\ fn_entry_state fn s0 /\
-  le_occ_prefix C fn s0 es i s /\ EVERY (le_occ_nonexempt fn) es /\
+  le_occ_prefix C fn s0 es i s /\ EVERY (le_occ_nonexempt ex fn) es /\
   (load_key_to_memloc ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space key).ml_alloca = NONE ==>
   ?fuel vs. vs = frame_visits [] (trace_function fuel C fn s0) /\
     LENGTH (le_occ_visits es) < LENGTH vs /\
-    le_key_demanded ctx vs (LENGTH (le_occ_visits es)) key /\
-    (!j. j < LENGTH (le_occ_visits es) ==> ~visit_exempt (EL j vs))
+    le_key_demanded ex ctx vs (LENGTH (le_occ_visits es)) key /\
+    (!j. j < LENGTH (le_occ_visits es) ==> ~((\(e,f,i,t). ex f i t) (EL j vs)))
 Proof
   strip_tac >> drule_all o2HistoryTraceBridgeTheory.le_occ_prefix_trace_visits >>
   disch_then (qx_choosel_then [`fuel`, `visits`, `rest`] (map_every assume_tac o CONJUNCTS)) >>
@@ -1911,7 +1922,7 @@ QED
 
 Theorem le_frozen_visit_key_demand:
   wf_function original /\ fn_inst_wf original /\ wf_ssa original /\ first_block_no_phi original /\
-  le_reachable_ssa original /\ fn_entry_state original s0 /\ le_sites_ok C original s0 /\
+  le_reachable_ssa original /\ fn_entry_state original s0 /\ le_sites_at ex C original s0 /\
   FINITE R /\ affine_pointer_ops original R /\
   (!inst out rest.
     MEM inst (fn_insts original) /\
@@ -1920,8 +1931,8 @@ Theorem le_frozen_visit_key_demand:
   non_mem_addr_ok original R /\
   le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function original /\
   ctx.lctx_bp = bp_analyze (cfg_analyze original) original /\
-  le_occ_prefix C original s0 es i s /\ EVERY (le_occ_nonexempt original) es /\
-  ~mem_check_exempt original i s /\
+  le_occ_prefix C original s0 es i s /\ EVERY (le_occ_nonexempt ex original) es /\
+  ~ex original i s /\
   le_transfer_generates (ctx with lctx_dfg := live) i key gen /\
   FLOOKUP (unwrap_load_lattice (df_at NONE (load_analyze ctx original)
     s.vs_current_bb s.vs_inst_idx)) key = SOME operands /\ operands <> [] /\
@@ -1934,8 +1945,8 @@ Theorem le_frozen_visit_key_demand:
       (!v. bp_get_ptrs ctx.lctx_bp v <> [] ==> dfg_get_def live v = dfg_get_def ctx.lctx_dfg v)) ==>
   (?fuel vs. vs = frame_visits [] (trace_function fuel C original s0) /\
     LENGTH (le_occ_visits es) < LENGTH vs /\
-    le_key_demanded ctx vs (LENGTH (le_occ_visits es)) key /\
-    (!j. j < LENGTH (le_occ_visits es) ==> ~visit_exempt (EL j vs))) /\
+    le_key_demanded ex ctx vs (LENGTH (le_occ_visits es)) key /\
+    (!j. j < LENGTH (le_occ_visits es) ==> ~((\(e,f,i,t). ex f i t) (EL j vs)))) /\
   (!ml. key = LK_Loc ml ==> le_location_range (le_occ_site ctx.lctx_dfg original es s)
     ml (w2n w) (addr_space_word_scale ctx.lctx_addr_space))
 Proof
@@ -2008,14 +2019,14 @@ QED
 Finalise le_frozen_visit_key_demand
 
 Overload "le_trace_key_demand" = ``
-  \C original s0 ctx k key.
+  \ex C original s0 ctx k key.
     ?fuel vs. vs = frame_visits [] (trace_function fuel C original s0) /\
-      k < LENGTH vs /\ le_key_demanded ctx vs k key /\
-      (!j. j < k ==> ~visit_exempt (EL j vs))``
+      k < LENGTH vs /\ le_key_demanded ex ctx vs k key /\
+      (!j. j < k ==> ~((\(e,f,i,t). ex f i t) (EL j vs)))``
 
 Theorem le_occ_join_key_demand:
   wf_function original /\ fn_inst_wf original /\ wf_ssa original /\ first_block_no_phi original /\
-  le_reachable_ssa original /\ fn_entry_state original s0 /\ le_sites_ok C original s0 /\
+  le_reachable_ssa original /\ fn_entry_state original s0 /\ le_sites_at ex C original s0 /\
   FINITE R /\ affine_pointer_ops original R /\
   (!inst out rest.
     MEM inst (fn_insts original) /\
@@ -2024,14 +2035,14 @@ Theorem le_occ_join_key_demand:
   non_mem_addr_ok original R /\
   le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function original /\
   ctx.lctx_bp = bp_analyze (cfg_analyze original) original /\ wf_alias_sets ctx.lctx_aliases /\
-  le_occ_prefix C original s0 h i s /\ EVERY (le_occ_nonexempt original) h /\
+  le_occ_prefix C original s0 h i s /\ EVERY (le_occ_nonexempt ex original) h /\
   FLOOKUP (unwrap_load_lattice (df_at NONE (load_analyze ctx original)
     s.vs_current_bb s.vs_inst_idx)) key = SOME ops /\ 1 < LENGTH ops /\
-  le_trace_key_demand C original s0 ctx (LENGTH (le_occ_visits h)) key /\
+  le_trace_key_demand ex C original s0 ctx (LENGTH (le_occ_visits h)) key /\
   h = pre ++ PhiOcc join u p :: suffix /\
   join.bb_label = find_join_block (cfg_analyze original) {} s.vs_current_bb /\
   (!b x y. MEM (PhiOcc b x y) suffix ==> b.bb_label <> join.bb_label) ==>
-  le_trace_key_demand C original s0 ctx (LENGTH (le_occ_visits pre)) key
+  le_trace_key_demand ex C original s0 ctx (LENGTH (le_occ_visits pre)) key
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `LENGTH (le_occ_visits pre) <= LENGTH (le_occ_visits h)` by
@@ -2076,7 +2087,7 @@ Resume le_occ_join_key_demand[memory]:
   conj_tac >- decide_tac >>
   conj_tac >- first_assum ACCEPT_TAC >>
   rpt gen_tac >> disch_tac >>
-  qpat_assum `!j. j < LENGTH (le_occ_visits h) ==> ~visit_exempt (EL j ws)` match_mp_tac >>
+  qpat_assum `!j. j < LENGTH (le_occ_visits h) ==> ~((\(e,f,i,t). ex f i t) (EL j ws))` match_mp_tac >>
   decide_tac
 QED
 
@@ -2327,7 +2338,7 @@ QED
 
 Theorem le_frozen_lattice_witness:
   wf_function original /\ fn_inst_wf original /\ wf_ssa original /\ first_block_no_phi original /\
-  le_reachable_ssa original /\ fn_entry_state original s0 /\ le_sites_ok C original s0 /\
+  le_reachable_ssa original /\ fn_entry_state original s0 /\ le_sites_at ex C original s0 /\
   FINITE R /\ affine_pointer_ops original R /\
   (!inst out rest.
     MEM inst (fn_insts original) /\
@@ -2340,7 +2351,7 @@ Theorem le_frozen_lattice_witness:
   demanded = (\h _. demand_at (LENGTH (le_occ_visits h))) /\
   (!k key. demand_at k key ==> ?fuel vs.
     vs = frame_visits [] (trace_function fuel C original s0) /\ k < LENGTH vs /\
-    le_key_demanded ctx vs k key /\ (!j. j < k ==> ~visit_exempt (EL j vs))) ==>
+    le_key_demanded ex ctx vs k key /\ (!j. j < k ==> ~((\(e,f,i,t). ex f i t) (EL j vs)))) ==>
   (!h i s key op.
      le_occ_prefix C original s0 h i s /\
      FLOOKUP (unwrap_load_lattice
@@ -2386,7 +2397,7 @@ Proof
       vs = frame_visits [] (trace_function fuel C original s0) /\ vs = visits ++ trace_rest /\
       LIST_REL (\(j,x) (e,f,l,y). f = original /\ j = l /\ x = y)
         (le_occ_visits h ++ [(i,s)]) visits /\
-      le_key_demanded ctx vs k key /\ (!j. j < k ==> ~visit_exempt (EL j vs)) /\
+      le_key_demanded ex ctx vs k key /\ (!j. j < k ==> ~((\(e,f,i,t). ex f i t) (EL j vs))) /\
       le_dyn_rooted original vs` by suspend "cover" >>
   qpat_x_assum `sites = _` SUBST_ALL_TAC >>
   qpat_x_assum `demanded = _` SUBST_ALL_TAC >>
@@ -2442,7 +2453,7 @@ Resume le_frozen_lattice_witness[singleton]:
   qpat_assum `!h i s k key. _ ==> _`
     (qspecl_then [`h`, `i`, `s`, `LENGTH (le_occ_visits h)`, `key`] mp_tac) >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
-  `EVERY (le_occ_nonexempt original) h` by
+  `EVERY (le_occ_nonexempt ex original) h` by
     metis_tac[le_occ_nonexempt_from_trace, LESS_EQ_REFL] >>
   drule_all le_memory_singleton_witness >> simp[]
 QED
@@ -2451,7 +2462,7 @@ Resume le_frozen_lattice_witness[join]:
   qpat_assum `!h i s k key. _ ==> _`
     (qspecl_then [`h`, `i`, `s`, `LENGTH (le_occ_visits h)`, `key`] mp_tac) >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
-  `EVERY (le_occ_nonexempt original) h` by
+  `EVERY (le_occ_nonexempt ex original) h` by
     metis_tac[le_occ_nonexempt_from_trace, LESS_EQ_REFL] >>
   drule_all le_memory_join_witness >> simp[]
 QED
@@ -2467,10 +2478,12 @@ Resume le_frozen_lattice_witness[predecessor]:
        qpat_assum `LIST_REL _ (le_occ_visits h ++ _) _` (mp_tac o REWRITE_RULE [eq])) >>
      SIMP_TAC (srw_ss()) [o2HistoryTraceBridgeTheory.le_occ_visits_append,
        o2HistoryTraceBridgeTheory.le_occ_visits_def, APPEND_ASSOC]) >>
-  `EVERY (le_occ_nonexempt original) hist_pre` by
-    (mp_tac (Q.INST [`fn` |-> `original`, `es` |-> `hist_pre`, `later` |-> `le_occ_visits suffix ++ [(i,s)]`,
+  `EVERY (le_occ_nonexempt ex original) hist_pre` by
+    (mp_tac (Q.INST [`ex` |-> `ex`, `fn` |-> `original`, `es` |-> `hist_pre`,
+       `later` |-> `le_occ_visits suffix ++ [(i,s)]`, `vs` |-> `vs`,
        `pre` |-> `visits`, `rest` |-> `trace_rest`, `k` |-> `LENGTH (le_occ_visits hist_pre)`]
-       le_occ_nonexempt_from_trace) >>
+       (INST_TYPE [``:'a`` |-> ``:(num # num) list # num # num``,
+                   ``:'b`` |-> ``:ir_function``] le_occ_nonexempt_from_trace)) >>
      impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[]]) >> simp[]) >>
   drule_all le_memory_predecessor_witness >> simp[]
 QED
@@ -2478,7 +2491,7 @@ Finalise le_frozen_lattice_witness
 
 Theorem le_frozen_lattice_sound_initial:
   wf_function original /\ fn_inst_wf original /\ wf_ssa original /\ first_block_no_phi original /\
-  le_reachable_ssa original /\ fn_entry_state original s0 /\ le_sites_ok C original s0 /\
+  le_reachable_ssa original /\ fn_entry_state original s0 /\ le_sites_at ex C original s0 /\
   FINITE R /\ affine_pointer_ops original R /\
   (!inst out rest.
     MEM inst (fn_insts original) /\
@@ -2491,7 +2504,7 @@ Theorem le_frozen_lattice_sound_initial:
   demanded = (\h _. demand_at (LENGTH (le_occ_visits h))) /\
   (!k key. demand_at k key ==> ?fuel vs.
     vs = frame_visits [] (trace_function fuel C original s0) /\ k < LENGTH vs /\
-    le_key_demanded ctx vs k key /\ (!j. j < k ==> ~visit_exempt (EL j vs))) ==>
+    le_key_demanded ex ctx vs k key /\ (!j. j < k ==> ~((\(e,f,i,t). ex f i t) (EL j vs)))) ==>
   le_frozen_lattice_sound C original original sites demanded
     ctx.lctx_addr_space (load_analyze ctx original) s0
 Proof
@@ -2701,7 +2714,7 @@ QED
 
 Theorem le_occ_homogeneous_read_at:
   wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ first_block_no_phi fn /\
-  le_reachable_ssa fn /\ fn_entry_state fn s0 /\ le_sites_ok C fn s0 /\
+  le_reachable_ssa fn /\ fn_entry_state fn s0 /\ le_sites_at ex C fn s0 /\
   FINITE R /\ affine_pointer_ops fn R /\
   (!inst out rest.
     MEM inst (fn_insts fn) /\
@@ -2710,7 +2723,7 @@ Theorem le_occ_homogeneous_read_at:
   non_mem_addr_ok fn R /\
   le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function fn /\
   ctx.lctx_bp = bp_analyze (cfg_analyze fn) fn /\ wf_alias_sets ctx.lctx_aliases /\
-  le_occ_prefix C fn s0 h i s /\ EVERY (le_occ_nonexempt fn) h /\
+  le_occ_prefix C fn s0 h i s /\ EVERY (le_occ_nonexempt ex fn) h /\
   h = pre ++ StepOcc bb n k u t :: mid /\
   le_transfer_generates ctx (EL n bb.bb_instructions) key gen /\
   FLOOKUP (unwrap_load_lattice (df_at NONE (load_analyze ctx fn)
@@ -2719,8 +2732,8 @@ Theorem le_occ_homogeneous_read_at:
   (ctx.lctx_addr_space = AddrSp_Memory ==> ?fuel vs.
     vs = frame_visits [] (trace_function fuel C fn s0) /\
     LENGTH (le_occ_visits h) < LENGTH vs /\
-    le_key_demanded ctx vs (LENGTH (le_occ_visits h)) key /\
-    (!j. j < LENGTH (le_occ_visits h) ==> ~visit_exempt (EL j vs))) ==>
+    le_key_demanded ex ctx vs (LENGTH (le_occ_visits h)) key /\
+    (!j. j < LENGTH (le_occ_visits h) ==> ~((\(e,f,i,t). ex f i t) (EL j vs)))) ==>
   le_key_read_at (le_occ_site ctx.lctx_dfg fn h s)
     ctx.lctx_addr_space key s = eval_operand gen t
 Proof
@@ -3061,7 +3074,7 @@ QED
 
 Theorem le_frozen_aligned_store_test_value_at:
   wf_function original /\ fn_inst_wf original /\ wf_ssa original /\ first_block_no_phi original /\
-  le_reachable_ssa original /\ fn_entry_state original os0 /\ le_sites_ok C original os0 /\
+  le_reachable_ssa original /\ fn_entry_state original os0 /\ le_sites_at ex C original os0 /\
   FINITE R /\ affine_pointer_ops original R /\
   (!inst out rest.
     MEM inst (fn_insts original) /\
@@ -3085,7 +3098,7 @@ Theorem le_frozen_aligned_store_test_value_at:
             (SOME (EL (LENGTH bb.bb_instructions - LENGTH ob.bb_instructions + k)
               bb.bb_instructions)) u) /\
   le_occ_prefix C original os0 oes oi os /\ le_occ_prefix C fn s0 es i s /\
-  EVERY (le_occ_nonexempt original) oes /\
+  EVERY (le_occ_nonexempt ex original) oes /\
   LIST_REL (\oe e. le_frozen_occ_coordinates original fn oe e /\
     padded_exec_equiv G (le_occ_post oe) (le_occ_post e)) oes es /\
   padded_exec_equiv G os s /\ DISJOINT G (set (fn_all_vars original)) /\
@@ -3101,8 +3114,8 @@ Theorem le_frozen_aligned_store_test_value_at:
   (!w. ctx.lctx_addr_space = AddrSp_Memory /\ eval_operand value s = SOME w ==>
     ?fuel trace. trace = frame_visits [] (trace_function fuel C original os0) /\
       LENGTH (le_occ_visits oes) < LENGTH trace /\
-      le_key_demanded ctx trace (LENGTH (le_occ_visits oes)) key /\
-      (!j. j < LENGTH (le_occ_visits oes) ==> ~visit_exempt (EL j trace))) ==>
+      le_key_demanded ex ctx trace (LENGTH (le_occ_visits oes)) key /\
+      (!j. j < LENGTH (le_occ_visits oes) ==> ~((\(e,f,i,t). ex f i t) (EL j trace)))) ==>
   ?w. le_key_read_at (le_occ_site ctx.lctx_dfg original oes os)
         ctx.lctx_addr_space key s = SOME w /\ eval_operand value s = SOME w
 Proof
@@ -3151,7 +3164,7 @@ Finalise le_frozen_aligned_store_test_value_at
 
 Theorem le_frozen_aligned_load_access:
   wf_function original /\ fn_inst_wf original /\ wf_ssa original /\ first_block_no_phi original /\
-  le_reachable_ssa original /\ fn_entry_state original s0 /\ le_sites_ok C original s0 /\
+  le_reachable_ssa original /\ fn_entry_state original s0 /\ le_sites_at ex C original s0 /\
   FINITE R /\ affine_pointer_ops original R /\
   (!inst out rest.
     MEM inst (fn_insts original) /\
@@ -3162,7 +3175,7 @@ Theorem le_frozen_aligned_load_access:
   le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function original /\
   ctx.lctx_bp = bp_analyze (cfg_analyze original) original /\
   le_occ_prefix C original s0 oes i os /\ le_occ_prefix C fn s0 es i s /\
-  EVERY (le_occ_nonexempt original) oes /\ ~mem_check_exempt original i os /\
+  EVERY (le_occ_nonexempt ex original) oes /\ ~ex original i os /\
   padded_exec_equiv H os s /\ DISJOINT H (set (fn_all_vars original)) /\
   le_load_copy_graph ctx fn graph /\ le_copy_graph_sound graph es /\
   le_phi_sink_graph graph live names rename /\
@@ -3174,7 +3187,7 @@ Theorem le_frozen_aligned_load_access:
   key = load_get_read_key live ctx.lctx_bp ctx.lctx_addr_space (normalize_operand live []) i /\
   FLOOKUP (unwrap_load_lattice (df_at NONE (load_analyze ctx original)
     os.vs_current_bb os.vs_inst_idx)) key = SOME ops /\ ops <> [] ==>
-  le_trace_key_demand C original s0 ctx (LENGTH (le_occ_visits oes)) key /\
+  le_trace_key_demand ex C original s0 ctx (LENGTH (le_occ_visits oes)) key /\
   (!ml a. key = LK_Loc ml /\ eval_operand addr s = SOME a ==>
     le_location_range (le_occ_site ctx.lctx_dfg original oes os)
       ml (w2n a) (addr_space_word_scale ctx.lctx_addr_space))
@@ -3235,7 +3248,7 @@ Finalise le_frozen_aligned_load_access
 
 Theorem le_frozen_aligned_store_read_at:
   wf_function original /\ fn_inst_wf original /\ wf_ssa original /\ first_block_no_phi original /\
-  le_reachable_ssa original /\ fn_entry_state original os0 /\ le_sites_ok C original os0 /\
+  le_reachable_ssa original /\ fn_entry_state original os0 /\ le_sites_at ex C original os0 /\
   FINITE R /\ affine_pointer_ops original R /\
   (!inst out rest.
     MEM inst (fn_insts original) /\
@@ -3258,7 +3271,7 @@ Theorem le_frozen_aligned_store_read_at:
             (SOME (EL (LENGTH bb.bb_instructions - LENGTH ob.bb_instructions + k)
               bb.bb_instructions)) u) /\
   le_occ_prefix C original os0 oes oi os /\ le_occ_prefix C fn s0 es i s /\
-  oi = i /\ EVERY (le_occ_nonexempt original) oes /\ ~mem_check_exempt original oi os /\
+  oi = i /\ EVERY (le_occ_nonexempt ex original) oes /\ ~ex original oi os /\
   LIST_REL (\oe e. le_frozen_occ_coordinates original fn oe e /\
     padded_exec_equiv G (le_occ_post oe) (le_occ_post e)) oes es /\
   padded_exec_equiv G os s /\ DISJOINT G (set (fn_all_vars original)) /\
@@ -3316,8 +3329,8 @@ Proof
   `!w. eval_operand value s = SOME w ==>
     (?fuel trace. trace = frame_visits [] (trace_function fuel C original os0) /\
       LENGTH (le_occ_visits oes) < LENGTH trace /\
-      le_key_demanded ctx trace (LENGTH (le_occ_visits oes)) key /\
-      (!j. j < LENGTH (le_occ_visits oes) ==> ~visit_exempt (EL j trace))) /\
+      le_key_demanded ex ctx trace (LENGTH (le_occ_visits oes)) key /\
+      (!j. j < LENGTH (le_occ_visits oes) ==> ~((\(e,f,i,t). ex f i t) (EL j trace)))) /\
     (!ml. key = LK_Loc ml ==> le_location_range (le_occ_site ctx.lctx_dfg original oes os)
        ml (w2n a) (addr_space_word_scale ctx.lctx_addr_space))` by suspend "demand" >>
   `?w. le_key_read_at (le_occ_site ctx.lctx_dfg original oes os)
@@ -3371,7 +3384,7 @@ Finalise le_frozen_aligned_store_read_at
 
 Theorem le_frozen_aligned_source_store_at_result:
   wf_function original /\ fn_inst_wf original /\ wf_ssa original /\ first_block_no_phi original /\
-  le_reachable_ssa original /\ fn_entry_state original os0 /\ le_sites_ok C original os0 /\
+  le_reachable_ssa original /\ fn_entry_state original os0 /\ le_sites_at ex C original os0 /\
   FINITE R /\ affine_pointer_ops original R /\
   (!inst out rest.
     MEM inst (fn_insts original) /\
@@ -3394,7 +3407,7 @@ Theorem le_frozen_aligned_source_store_at_result:
             (SOME (EL (LENGTH bb.bb_instructions - LENGTH ob.bb_instructions + k)
               bb.bb_instructions)) u) /\
   le_occ_prefix C original os0 oes oi os /\ le_occ_prefix C fn s0 es i s /\
-  oi = i /\ EVERY (le_occ_nonexempt original) oes /\ ~mem_check_exempt original oi os /\
+  oi = i /\ EVERY (le_occ_nonexempt ex original) oes /\ ~ex original oi os /\
   LIST_REL (\oe e. le_frozen_occ_coordinates original fn oe e /\
     padded_exec_equiv G (le_occ_post oe) (le_occ_post e)) oes es /\
   padded_exec_equiv G os s /\ DISJOINT G (set (fn_all_vars original)) /\
@@ -3651,7 +3664,7 @@ Theorem le_frozen_collected_graphs_with:
     k = LENGTH bb.bb_instructions - LENGTH orig.bb_instructions + n /\
     inst = EL k bb.bb_instructions /\
     le_load_copy_graph ctx fn graph /\ P graph /\
-    le_phi_sink_graph graph live names rename /\
+    le_phi_sink_graph graph live names rename /\ INJ rename names UNIV /\
     (!x. bp_get_ptrs ctx.lctx_bp x <> [] ==>
       dfg_get_def live x = dfg_get_def (dfg_build_function fn) x) /\
     inst.inst_opcode = ctx.lctx_config.lc_load /\ inst.inst_operands = [addr] /\
