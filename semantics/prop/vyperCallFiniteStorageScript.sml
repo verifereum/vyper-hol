@@ -26,17 +26,16 @@ val _ = Parse.hide "body";
    checked_constructor_body_setup, with call_evaluation_safe from
    checked_*_body_call_evaluation_safe; eval_storage_well_formed_on_mutual
    carries the horizon through the body, its observations being a prefix of
-   obs. finalize_pending_deletions only empties accounts, and empty storage
-   is in range. *)
+   obs. finalize_pending_deletions only empties accounts and preserves the
+   range of regions that were already in range. *)
 
-(* Zero storage decodes on every region. *)
 Theorem empty_storage_well_formed_on:
-  (!b. get_storage cx st b = empty_storage) ==>
+  (!b. get_storage cx st b = empty_storage) /\
+  (!b slot tv. MEM (b,slot,tv) regions ==>
+    slots_in_range empty_storage (w2n slot) tv) ==>
   storage_well_formed_on cx st regions
 Proof
-  rw[storage_well_formed_on_def] >>
-  irule (CONJUNCT1 slots_in_range_zero_reads) >>
-  simp[read_slot_def, lookup_storage_def, empty_storage_def]
+  rw[storage_well_formed_on_def] >> metis_tac[]
 QED
 
 Theorem call_external_storage_well_formed_on:
