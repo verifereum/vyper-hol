@@ -391,6 +391,13 @@ fun mk_JAnnotatedAST (main_ast, imports) =
 fun check cd pred err d =
   andThen cd (fn x => if pred x then d else fail err)
 
+(* A restriction must not select another arm of a decoder choice. *)
+exception UnsupportedFrontend of string * JSON.value
+fun refuse msg = ofRaw (fn json => raise UnsupportedFrontend (msg, json))
+fun restrict cd pred msg d = andThen cd (fn x => if pred x then d else refuse msg)
+fun frontend_decoder d = ofRaw (fn json => decode d json
+  handle UnsupportedFrontend (msg, node) => decode (fail msg) node)
+
 fun check_field lab req =
   check (field lab string) (fn s => s = req) (lab ^ " not " ^ req)
 
@@ -593,7 +600,10 @@ fun finite_wildcard_operands (sig_ty, operand) =
      SOME ty => not (has_infinite_length ty)
    | NONE => true)
 
-fun d_json_expr () : term decoder = achoose "expr" [
+fun d_json_expr allow_code () : term decoder =
+let val (d_json_expr, slice_source) = (d_json_expr false, delay (d_json_expr true))
+in restrict raw (not o JSONUtil.testField "type" (JSONUtil.testField "type_t" has_infinite_length))
+     "unbounded type expression" $ achoose "expr" [
   (* Int literal - type may be absent for array indices/sizes *)
   check_ast_type "Int" $
     JSONDecode.map (fn (v, ty) => mk_JE_Int(v, ty)) $
@@ -675,6 +685,11 @@ fun d_json_expr () : term decoder = achoose "expr" [
   (* base_type_name comes from value.type.name - used to distinguish address.code from struct.code *)
   (* base_typeclass comes from value.type.typeclass - used to distinguish interface.address from struct.address *)
   check_ast_type "Attribute" $
+    (if allow_code then (fn d => d) else
+      restrict (tuple3 (try (field "attr" string), try (field "value" $ check_ast_type "Name" $ field "id" string),
+                     try (field "value" $ field "type" $ field "name" string)))
+        (fn (attr, name, base) => attr <> SOME "code" orelse (name <> SOME "self" andalso base <> SOME "address"))
+        "address.code requires slice") $
     JSONDecode.map (fn ((((((e, attr), tc_opt), base_ty_name_opt), base_tc_opt), src_id_opt), ty) => mk_JE_Attribute(e, attr, tc_opt, base_ty_name_opt, base_tc_opt, src_id_opt, ty)) $
     tuple2 (tuple2 (tuple2 (tuple2 (tuple2 (tuple2 (field "value" (delay d_json_expr), field "attr" string),
                     try (orElse (field "type" $ field "typeclass" string,
@@ -751,7 +766,12 @@ fun d_json_expr () : term decoder = achoose "expr" [
   check_ast_type "Call" $
     JSONDecode.map (fn ((func, args, kwargs), (ty, src_id_opt)) => mk_JE_Call(func, args, kwargs, ty, src_id_opt)) $
     tuple2 (tuple3 (field "func" (delay d_json_expr),
-                    field "args" (array (delay d_json_expr)),
+                    andThen (try (field "func" $ check_ast_type "Name" $
+                      check (try (field "type" $ field "typeclass" string)) (fn tc => tc <> SOME "interface") "interface call" $
+                      check_field "id" "slice" (succeed ()))) (fn slice => field "args" $
+                        (if isSome slice then JSONDecode.map (fn [] => [] | src :: rest =>
+                          decode slice_source src :: List.map (decode (delay d_json_expr)) rest) (array raw)
+                        else array (delay d_json_expr))),
                     fieldD "keywords" (array (delay d_json_keyword)) []),
             tuple2 ((* type field may be missing or null.  An internal call
                        returned as Bytes[INF] or String[INF] is typed at its
@@ -769,7 +789,7 @@ fun d_json_expr () : term decoder = achoose "expr" [
 
   check_ast_type "ExtCall" $ d_interface_call mk_JE_ExtCall,
   check_ast_type "StaticCall" $ d_interface_call mk_JE_StaticCall
-]
+] end
 (* Preserve the target separately from arguments, with the signature from func.type. *)
 and d_interface_call ctor : term decoder =
     andThen
@@ -782,8 +802,8 @@ and d_interface_call ctor : term decoder =
                   field "argument_types" (array json_type)),
         tuple3 (field "value" $ field "func" $ field "type" $
                   field "return_type" json_type,
-                field "value" $ field "func" $ field "value" (delay d_json_expr),
-                field "value" $ field "args" (array (delay d_json_expr))),
+                field "value" $ field "func" $ field "value" (delay (d_json_expr false)),
+                field "value" $ field "args" (array (delay (d_json_expr false)))),
         tuple2 (field "value" $
                   fieldD "keywords" (array (delay d_json_keyword)) [],
                 orElse (field "type" json_type, succeed JT_None_tm))))
@@ -805,9 +825,9 @@ and d_interface_call ctor : term decoder =
         | NONE => fail "legacy interface return type disagrees with callsite")
 and d_json_keyword () : term decoder =
   JSONDecode.map (fn (arg, v) => mk_JKeyword(arg, v)) $
-  tuple2 (field "arg" string, field "value" (delay d_json_expr))
+  tuple2 (field "arg" string, field "value" (delay (d_json_expr false)))
 
-val json_expr = delay d_json_expr
+val json_expr = delay (d_json_expr false)
 val json_keyword = delay d_json_keyword
 
 (* ===== Type Annotation Decoder ===== *)
@@ -953,7 +973,19 @@ fun d_ast_type () : term decoder = achoose "ast_type" [
   null JTA_None_tm
 ]
 
-val ast_type = delay d_ast_type
+fun is_unbounded_annotation ty = aconv ty JTA_StringInf_tm orelse aconv ty JTA_BytesInf_tm
+fun has_unbounded_annotation ty =
+  case strip_comb ty of
+    (head, [types]) => aconv head JTA_Tuple_tm andalso
+      List.exists has_unbounded_annotation (fst (dest_list types))
+  | (head, [elem, _]) => (aconv head JTA_StaticArray_tm orelse aconv head JTA_DynArray_tm)
+      andalso has_unbounded_annotation elem
+  | _ => is_unbounded_annotation ty
+
+fun ast_type_at_return allow_inf = andThen (delay d_ast_type) (fn ty =>
+  if not (has_unbounded_annotation ty) orelse (allow_inf andalso is_unbounded_annotation ty)
+  then succeed ty else refuse "unbounded type requires a function return")
+val ast_type = ast_type_at_return false
 
 (* ===== Target Decoders ===== *)
 
@@ -1442,7 +1474,7 @@ fun json_toplevel module_logs : term decoder =
                         tuple2 (field "args" (array json_arg),
                                 function_defaults stub),
                       field "func_type" json_func_type),
-              fieldD "returns" ast_type JTA_None_tm),
+              fieldD "returns" (ast_type_at_return (not stub)) JTA_None_tm),
       field "body" (array json_stmt)))
     (fn ((n, decorators), (((a, df), f), ret_ann), b) =>
       let
@@ -1465,6 +1497,7 @@ fun json_toplevel module_logs : term decoder =
   check_ast_type "VariableDecl" $
     check (field "target" $ field "type" $ field "typeclass" string)
           (fn s => s = "hashmap") "not hashmap" $
+    restrict (field "target" $ field "type" raw) (not o has_infinite_length) "unbounded hashmap type" $
     andThen (decode_getter_base false) (fn _ =>
     JSONDecode.map (fn (n, k, (v, p), (t, r)) =>
       mk_JTL_HashMapDecl(n, k, v, p, t, r)) $
@@ -1674,8 +1707,10 @@ val annotated_ast : term decoder =
 
 (* Parse an object containing an annotated_ast field, as used by Vyper's
    exported deployment traces. *)
-val wrapped_annotated_ast : term decoder =
-  field "annotated_ast" annotated_ast
+val annotated_ast = frontend_decoder annotated_ast
+val wrapped_annotated_ast : term decoder = field "annotated_ast" annotated_ast
+val json_expr = frontend_decoder json_expr
+val count_expr = frontend_decoder count_expr
 
 (* ===== Storage Layout ===== *)
 
