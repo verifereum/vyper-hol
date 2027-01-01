@@ -23,7 +23,7 @@ Proof
 QED
 
 Theorem layout_ret_front_clean:
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   taint_ok fn tn inst s /\ inst.inst_opcode = RET /\
   (!u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn) /\
   MEM (Var v) (FRONT inst.inst_operands) ==>
@@ -47,7 +47,7 @@ Proof
 QED
 
 Theorem layout_ret_front_operand_agreement:
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   taint_ok fn tn inst s /\ inst.inst_opcode = RET /\
   (!u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn) /\
   s.vs_labels = t.vs_labels /\
@@ -72,7 +72,7 @@ Proof
 QED
 
 Theorem layout_ret_front_agreement:
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   taint_ok fn tn inst s /\ inst.inst_opcode = RET /\
   (!u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn) /\
   s.vs_labels = t.vs_labels /\
@@ -97,7 +97,7 @@ Proof
 QED
 
 Theorem layout_ret_execution:
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   taint_ok fn tn inst s /\ inst.inst_opcode = RET /\
   (!u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn) /\
   s.vs_labels = t.vs_labels /\
@@ -148,7 +148,7 @@ Theorem layout_ret_endpoint_produce:
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   ~g.lop_pending /\ layout_ordinary_entry D lo vs0 C C' q0 es qs q g s t /\
   g.lop_config = JointConfig stk PG G tn fn inst s oms om hs h /\
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   inst.inst_opcode = RET /\ step_inst fuel C inst s = IntRet ret send ==>
   ?ret'. step_inst fuel' C' inst t = IntRet ret' t /\ send = s /\
     layout_ret_endpoint D lo vs0 C C' q0 es qs q g s t ret ret'

@@ -1,5 +1,7 @@
 Theory concretizeLayoutStoreProduction
-Ancestors concretizeLayoutCutSafe o1SafeUpto concretizeLayoutAccessGeometry concretizeLayoutLoadProduction concretizeLayoutPointerRanges frameActivationSeparation
+Ancestors
+  o2ConcretizeSharedPilotScratch[qualified]
+  concretizeLayoutCutSafe o1SafeUpto concretizeLayoutAccessGeometry concretizeLayoutLoadProduction concretizeLayoutPointerRanges frameActivationSeparation
   frameJointDemand frameDemandTaint venomState byte
   frameActivationCache frameRelocationBinding frameJointTrace frameJointTransition
   frameRelocationOpaque frameRelocationStoreValues frameRelocationStoreSteps frameRelocationWriteCoverage
@@ -28,7 +30,7 @@ Theorem joint_mstore_demand_address_coherence:
   c < LENGTH es /\
   EL c (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
   EL c es = SOME (OriginOrdinary fuel post) /\ post.vs_allocas = s.vs_allocas /\
-  (a < lo \/ (o1_ctx_shape C /\ layout_cut_safe D lo ncut vs0 C q)) /\
+  (a < lo \/ (o1_ctx_shape_at ShapeO2 C /\ layout_cut_safe D lo ncut vs0 C q)) /\
   joint_relocation_demand lo positions q0 es qs (SUC c) a z /\
   relocation_pair lo positions (EL c (q0::qs)) a w ==> z = w
 Proof
@@ -43,7 +45,7 @@ Proof
   disch_then (qx_choose_then `j` (map_every assume_tac o CONJUNCTS)) >>
   Cases_on `a < lo` >- fs[relocation_pair_static_eq] >>
   `lo <= a /\ c <= LENGTH es` by decide_tac >>
-  `o1_ctx_shape C /\ layout_cut_safe D lo ncut vs0 C q` by fs[] >>
+  `o1_ctx_shape_at ShapeO2 C /\ layout_cut_safe D lo ncut vs0 C q` by fs[] >>
   `ptr_discipline_upto F lo ncut C vs0 /\
    gas_cut ncut vs0 (joint_state q)` by fs[layout_cut_safe_def] >>
   `!d owner aid b sz.
@@ -77,7 +79,7 @@ Proof
          b + sz <= joint_initial_fmp (EL j (q0::qs)))` by
     (rpt strip_tac >> Cases_on `ctx_has_dalloca C`
      >- (`EVERY wf_function C.ctx_functions` by
-           fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
+           fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_components, EVERY_MEM] >>
          `b + sz <= w2n vs0.vs_initial_fmp` by
            (irule joint_cache_below_initial_fmp_upto >> metis_tac[]) >>
          `joint_initial_fmp (EL j (q0::qs)) = w2n vs0.vs_initial_fmp` by
@@ -104,7 +106,8 @@ QED
 
 Theorem concretize_mstore_execution_geometry_headroom_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   EVERY wf_function C.ctx_functions /\
@@ -123,7 +126,7 @@ Theorem concretize_mstore_execution_geometry_headroom_static:
   (~ctx_has_dalloca C ==> resolved_complete (EL c (q0::qs)) ((rp,rv)::anns)) /\
   lifetime_ok n (birth::ids) (JointConfig stk PG G tn fn inst s oms om hs h) /\
   ~joint_read_exempt (EL c (q0::qs)) /\
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   s.vs_labels = t.vs_labels /\
   local_rel (\u. F)
     (guarded_ptr (retpc_var fn)
@@ -193,7 +196,7 @@ Resume concretize_mstore_execution_geometry_headroom_static[support]:
     (fs[layout_cut_safe_def, ptr_discipline_upto_def, EVERY_MEM] >> metis_tac[]) >>
   pop_assum strip_assume_tac >>
   `EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions` by
-    (fs[o1_ctx_shape_def, o1_fn_shape_def, fn_inst_wf_def, fn_insts_def, fn_insts_blocks_MEM, EVERY_MEM] >> metis_tac[]) >>
+    (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_components, fn_inst_wf_def, fn_insts_def, fn_insts_blocks_MEM, EVERY_MEM] >> metis_tac[]) >>
   imp_res_tac (MATCH_MP listTheory.EVERY_MONOTONIC (Q.GEN `fn` fn_ptr_ok_concretize_ptr_ok)) >>
   drule_all ptr_frame_current_static >> strip_tac >>
   qexists_tac `Q` >> conj_tac >- (fs[EVERY_MEM] >> metis_tac[]) >>
@@ -312,14 +315,19 @@ Theorem concretize_mstore_execution_geometry:
       joint_relocation_demand lo (concretize_positions C') q0 es qs c a z /\
       ~(w2n dstT <= z /\ z < w2n dstT+32))
 Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL concretize_mstore_execution_geometry_headroom_static) >>
+  rpt gen_tac >> mp_tac (PURE_REWRITE_RULE
+    [concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept, AND_CLAUSES]
+    (Q.INST [`view` |-> `o1_walk_view rpolicy 2`] (SPEC_ALL concretize_mstore_execution_geometry_headroom_static))) >>
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
+  mp_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >>
+  mp_tac o2ConcretizeSharedPilotScratchTheory.o1_fn_shape_implies_o2 >>
   tautLib.TAUT_TAC
 QED
 
 Theorem concretize_mstore_demand_execution_headroom_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   EVERY wf_function C.ctx_functions /\
@@ -338,7 +346,7 @@ Theorem concretize_mstore_demand_execution_headroom_static:
   (~ctx_has_dalloca C ==> resolved_complete (EL c (q0::qs)) ((rp,rv)::anns)) /\
   lifetime_ok n (birth::ids) (JointConfig stk PG G tn fn inst s oms om hs h) /\
   ~joint_read_exempt (EL c (q0::qs)) /\
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   s.vs_labels = t.vs_labels /\
   local_rel (\u. F)
     (guarded_ptr (retpc_var fn)
@@ -414,7 +422,11 @@ Theorem concretize_mstore_demand_execution:
     demand_agree (joint_relocation_demand lo (concretize_positions C') q0 es qs (SUC c))
       (\a. read_byte a post.vs_memory) (\z. read_byte z tpost.vs_memory)
 Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL concretize_mstore_demand_execution_headroom_static) >>
+  rpt gen_tac >> mp_tac (PURE_REWRITE_RULE
+    [concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept, AND_CLAUSES]
+    (Q.INST [`view` |-> `o1_walk_view rpolicy 2`] (SPEC_ALL concretize_mstore_demand_execution_headroom_static))) >>
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
+  mp_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >>
+  mp_tac o2ConcretizeSharedPilotScratchTheory.o1_fn_shape_implies_o2 >>
   tautLib.TAUT_TAC
 QED

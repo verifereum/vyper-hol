@@ -1,5 +1,7 @@
 Theory concretizeLayoutRequestBase
-Ancestors concretizeLayoutCutSafe concretizeLayoutRequestRelations concretizeLayoutCanonicalBaseCertificate
+Ancestors
+  o2ConcretizeSharedPilotScratch[qualified]
+  concretizeLayoutCutSafe concretizeLayoutRequestRelations concretizeLayoutCanonicalBaseCertificate
   concretizeLayoutCanonicalBaseExternal concretizeLayoutCanonicalBase
   concretizeLayoutCanonicalDriver concretizeLayoutPhaseOrigin
   concretizeMemLocDefs concretizeStepStructure oracleExecProps
@@ -148,10 +150,13 @@ Theorem layout_request_base_certificate_fuel_headroom_static:
     (layout_request_OS D lo vs0 C C' q0 path es qs ass qend)
 Proof
   strip_tac >>
+  imp_res_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >>
   `layout_cut_safe D lo (SUC (LENGTH vs0.vs_gas_readings)) vs0 C qend` by
     simp[layout_cut_safe_whole_run] >>
   match_mp_tac layout_request_base_lift_fuel >> conj_tac
-  >- (drule_all layout_canonical_base_certificate_fuel_headroom_static >>
+  >- (drule_all (PURE_REWRITE_RULE
+    [concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept, AND_CLAUSES]
+    (Q.INST [`view` |-> `o1_walk_view rpolicy 2`] layout_canonical_base_certificate_fuel_headroom_static)) >>
       simp[selected_base_certificate_fuel_def, selected_step_match_fuel_def, events_OS_def] >>
       metis_tac[]) >>
   rpt gen_tac >> strip_tac >>
@@ -175,7 +180,9 @@ Resume layout_request_base_certificate_fuel_headroom_static[success]:
   Cases_on `MEM i.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2]`
   >- (Cases_on `a`
       >- (drule_at (Pat `layout_canonical_step_witness _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)
-            layout_canonical_external_success_requests_headroom_static >>
+            (PURE_REWRITE_RULE
+              [concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept, AND_CLAUSES]
+              (Q.INST [`view` |-> `o1_walk_view rpolicy 2`] layout_canonical_external_success_requests_headroom_static)) >>
           simp[] >> strip_tac >>
           metis_tac[layout_request_state_def]) >>
       rename1 `layout_canonical_step_witness _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ (INR g)` >>

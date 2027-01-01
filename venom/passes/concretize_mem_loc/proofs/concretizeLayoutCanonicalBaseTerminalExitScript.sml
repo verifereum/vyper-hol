@@ -1,5 +1,7 @@
 Theory concretizeLayoutCanonicalBaseTerminalExit
-Ancestors concretizeLayoutCutSafe concretizeLayoutCanonicalBase concretizeLayoutCanonicalDriver
+Ancestors
+  o2ConcretizeSharedPilotScratch[qualified]
+  concretizeLayoutCutSafe concretizeLayoutCanonicalBase concretizeLayoutCanonicalDriver
   concretizeLayoutSelectedBaseInterface concretizeLayoutCompletedJump
   concretizeStepStructure frameFiniteJointDecoration
   concretizeLayoutLocalTerminals concretizeLayoutPhaseOrigin
@@ -32,7 +34,8 @@ QED
 
 Theorem layout_canonical_terminal_exit_headroom_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   EVERY wf_function C.ctx_functions /\
@@ -149,7 +152,10 @@ Theorem layout_canonical_terminal_exit:
   ?r'. step_inst_base j t = r' /\
     layout_canonical_result D lo vs0 C C' q0 es qs ass qend q n r r'
 Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL layout_canonical_terminal_exit_headroom_static) >>
+  rpt gen_tac >> mp_tac (PURE_REWRITE_RULE
+    [concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept, AND_CLAUSES]
+    (Q.INST [`view` |-> `o1_walk_view rpolicy 2`] (SPEC_ALL layout_canonical_terminal_exit_headroom_static))) >>
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
+  mp_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >>
   tautLib.TAUT_TAC
 QED

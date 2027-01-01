@@ -2,6 +2,7 @@ Theory concretizeLayoutAccessGeometry
 Ancestors
   o1SafeUptoOf
   concretizePtrRow
+  o2ConcretizeSharedPilotScratch[qualified]
   concretizeLayoutCutSafe o1SafeUpto gasOracleReplay venomInst concretizeLayoutPointerRanges frameRelocationBinding frameRelocationStoreValues
   frameRelocationMemoryAccess frameRelocationMemoryOpaque frameRelocationCleanOperands
   frameJointTrace frameJointTransition frameOriginReachable frameOriginHistory
@@ -99,7 +100,8 @@ QED
 
 Theorem concretize_memory_access_geometry_headroom_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   EVERY wf_function C.ctx_functions /\
@@ -111,7 +113,7 @@ Theorem concretize_memory_access_geometry_headroom_static:
   (~ctx_has_dalloca C ==> resolved_complete (EL c (q0::qs)) ((rp,rv)::anns)) /\
   lifetime_ok n (birth::ids) (JointConfig stk PG G tn fn inst s oms om hs h) /\
   ~joint_read_exempt (EL c (q0::qs)) /\
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   s.vs_labels = t.vs_labels /\
   local_rel (\u. F)
     (guarded_ptr (retpc_var fn)
@@ -246,8 +248,12 @@ Theorem concretize_memory_access_geometry:
        w2n off+len <= b+sz /\
        w2n offT = concretize_positions C' owner aid + (w2n off-b)))
 Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL concretize_memory_access_geometry_headroom_static) >>
+  rpt gen_tac >> mp_tac (PURE_REWRITE_RULE
+    [concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept, AND_CLAUSES]
+    (Q.INST [`view` |-> `o1_walk_view rpolicy 2`] (SPEC_ALL concretize_memory_access_geometry_headroom_static))) >>
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
+  mp_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >>
+  mp_tac o2ConcretizeSharedPilotScratchTheory.o1_fn_shape_implies_o2 >>
   tautLib.TAUT_TAC
 QED
 

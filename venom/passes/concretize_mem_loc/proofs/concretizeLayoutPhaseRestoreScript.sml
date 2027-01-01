@@ -1,5 +1,6 @@
 Theory concretizeLayoutPhaseRestore
 Ancestors
+  o2PassContract[qualified]
   ptrSafeRun[qualified] concretizeLayoutPhaseSuccess concretizeLayoutPhaseOrigin
   concretizeLayoutCutSafe concretizeLayoutSupplement concretizeLayoutReaderContext
   concretizeLayoutPositions o1ScheduleDecomp o1SafeUpto
@@ -27,7 +28,8 @@ QED
 
 Theorem layout_restore_trace_step:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\ ctx_inst_ids_distinct C /\
   (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   EVERY wf_function C.ctx_functions /\ callee_first names C.ctx_functions /\
@@ -41,7 +43,7 @@ Theorem layout_restore_trace_step:
   g.lop_cursor < LENGTH es /\
   EL g.lop_cursor es = SOME (OriginOrdinary fuel post) /\
   inst.inst_opcode = SETFMP /\ pre_fmp_syntax_ok fn /\
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   get_instruction g.lop_origin.lbo_source s.vs_inst_idx = SOME inst /\
   step_inst_base inst s = OK post ==>
   ?k tpost. step_inst_base inst t = OK tpost /\ k.lop_pending /\

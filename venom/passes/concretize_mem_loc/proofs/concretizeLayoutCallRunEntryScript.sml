@@ -26,7 +26,7 @@ Theorem layout_selected_call_scoped_run:
   decode_invoke callinst = SOME (name,ops) /\
   lookup_function name C.ctx_functions = SOME callee /\
   eval_operands ops caller = SOME args /\ setup_callee callee args caller = SOME cs /\
-  o1_fn_shape C callerfn /\ fn_ptr_ok P callerfn /\
+  o1_fn_shape_at ShapeO2 C callerfn /\ fn_ptr_ok P callerfn /\
   MEM callinst (fn_insts callerfn) /\ taint_ok callerfn tn callinst caller /\
   EVERY bb_well_formed callee.fn_blocks /\
   target.fn_blocks = (concretize_function_with_positions positions callee).fn_blocks /\

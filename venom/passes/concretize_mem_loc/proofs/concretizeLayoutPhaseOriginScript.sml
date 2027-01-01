@@ -1,5 +1,7 @@
 Theory concretizeLayoutPhaseOrigin
-Ancestors concretizeLayoutCutSafe concretizeLayoutLocalReturnCopy frameTerminalCallOrigins
+Ancestors
+  o2ConcretizeSharedPilotScratch[qualified]
+  concretizeLayoutCutSafe concretizeLayoutLocalReturnCopy frameTerminalCallOrigins
   framePhaseCertificates frameRankedTerminalCorridor concretizeLayoutSupplement
   concretizeLayoutReaderContext frameJointTrace frameJointTransition
   frameResolvedTrace frameActivationLifetime frameRelocationLocal
@@ -340,7 +342,8 @@ QED
 
 Theorem layout_returncopy_pending_adapter_headroom_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   EVERY wf_function C.ctx_functions /\
@@ -356,7 +359,7 @@ Theorem layout_returncopy_pending_adapter_headroom_static:
   g.lop_ids = birth::ids /\ g.lop_anns = (rp,rv)::anns /\
   g.lop_cursor < LENGTH es /\ EL g.lop_cursor es = SOME (OriginOrdinary fuel post) /\
   ~joint_read_exempt (EL g.lop_cursor (q0::qs)) /\
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   inst.inst_opcode = RETURNDATACOPY /\ inst.inst_operands = [opd;ops;opn] /\
   eval_operand opd s = SOME dst /\ eval_operand ops s = SOME src /\
   eval_operand opn s = SOME sz /\
@@ -442,8 +445,12 @@ Theorem layout_returncopy_pending_adapter:
       (INL (k with lop_target_taint := step_taint inst t tpost g.lop_target_taint))
       (OK post) (OK tpost)
 Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL layout_returncopy_pending_adapter_headroom_static) >>
+  rpt gen_tac >> mp_tac (PURE_REWRITE_RULE
+    [concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept, AND_CLAUSES]
+    (Q.INST [`view` |-> `o1_walk_view rpolicy 2`] (SPEC_ALL layout_returncopy_pending_adapter_headroom_static))) >>
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
+  mp_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >>
+  mp_tac o2ConcretizeSharedPilotScratchTheory.o1_fn_shape_implies_o2 >>
   tautLib.TAUT_TAC
 QED
 

@@ -3,6 +3,7 @@
  * The last trace configuration supplies reads, not an extra event. *)
 Theory frameRelocationBinding
 Ancestors
+  o2PassContract[qualified]
   concretizeLayoutCutSafe o1SafeUpto
   frameRelocationDemand frameDemandTaint frameJointDemand frameJointTaint
   frameJointRevert o1PassContract
@@ -209,7 +210,7 @@ Proof
 QED
 
 Triviality joint_trace_decode_suffix:
-  !j. joint_trace vs0 C q0 es qs q /\ o1_ctx_shape C /\
+  !j. joint_trace vs0 C q0 es qs q /\ o1_ctx_shape_at ShapeO2 C /\
       k < j /\ j <= LENGTH es /\
       (case EL k (q0::qs) of JointConfig stk PG G tn fn inst s oms om hs h =>
          in_decode_abort_prefix fn s) ==>
@@ -241,7 +242,7 @@ Proof
 QED
 
 Triviality joint_observed_read_no_prior_decode:
-  joint_trace vs0 C q0 es qs q /\ o1_ctx_shape C /\ k <= j /\ j <= LENGTH es /\
+  joint_trace vs0 C q0 es qs q /\ o1_ctx_shape_at ShapeO2 C /\ k <= j /\ j <= LENGTH es /\
   joint_observed_read (EL j (q0::qs)) a /\
   EL k (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h ==>
   ~decode_stop G tn fn s
@@ -273,7 +274,7 @@ Proof
 QED
 
 Theorem joint_relocation_demand_nonrevert:
-  joint_trace vs0 C q0 es qs q /\ o1_ctx_shape C /\
+  joint_trace vs0 C q0 es qs q /\ o1_ctx_shape_at ShapeO2 C /\
   joint_relocation_demand lo positions q0 es qs n a z ==>
   ~joint_read_exempt (EL n (q0::qs))
 Proof

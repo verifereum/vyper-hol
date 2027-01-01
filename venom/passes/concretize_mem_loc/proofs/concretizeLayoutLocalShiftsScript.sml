@@ -10,7 +10,7 @@ Ancestors concretizeLayoutCutSafe concretizeLayoutLocalValues concretizeLayoutRe
   ptrDiscipline ptrDisciplineTaintProps venomExecSemantics venomState finite_map pred_set list
 
 Theorem shift_operand_nonpointer:
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   (!u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn) /\
   MEM inst.inst_opcode [SHL; SHR; SAR] /\
   MEM (Var w) inst.inst_operands ==>
@@ -187,7 +187,7 @@ Theorem concretize_shift_local_complete:
     vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   resolved_config_ok (JointConfig stk PG G tn fn inst s oms om hs h)
     (birth::ids) ((rp,rv)::anns) /\
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   MEM inst.inst_opcode [SHL; SHR; SAR] /\
   inst.inst_outputs = [v] /\ step_inst_base inst s = OK post /\
   relocation_env s t /\ relocation_reader_context s t /\

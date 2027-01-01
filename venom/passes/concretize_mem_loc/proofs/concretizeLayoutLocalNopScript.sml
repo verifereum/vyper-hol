@@ -35,7 +35,7 @@ Theorem concretize_nop_local_complete:
   EL c es = SOME (OriginOrdinary fuel post) /\
   resolved_config_ok (JointConfig stk PG G tn fn inst s oms om hs h)
     (birth::ids) ((rp,rv)::anns) /\
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\
   MEM inst (fn_insts fn) /\ inst.inst_opcode = NOP /\
   step_inst_base inst s = OK post /\
   relocation_env s t /\ relocation_reader_context s t /\
@@ -65,7 +65,7 @@ Theorem concretize_nop_local_complete:
 Proof
   strip_tac >>
   `inst_wf inst` by
-    (fs[o1PassContractTheory.o1_fn_shape_def, fn_inst_wf_def,
+    (fs[o2PassContractTheory.o1_fn_shape_at_components, fn_inst_wf_def,
         venomInstTheory.fn_insts_def, o1PassContractTheory.fn_insts_blocks_MEM] >> metis_tac[]) >>
   `inst.inst_outputs = []` by
     (qpat_x_assum `inst_wf inst` mp_tac >>

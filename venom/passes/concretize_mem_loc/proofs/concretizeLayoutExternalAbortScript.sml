@@ -8,7 +8,7 @@ Ancestors concretizeLayoutCutSafe concretizeLayoutPhaseAbort concretizeLayoutExt
   o1SafeUptoOf concretizePtrRow
 
 Theorem concretize_external_abort_complete:
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   taint_ok fn tn inst s /\
   (!u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn) /\
   variable_domains s t /\ s.vs_labels = t.vs_labels /\
@@ -75,7 +75,7 @@ Theorem layout_external_abort_step:
   ~g.lop_pending /\ layout_ordinary_entry D lo vs0 C C' q0 es qs q g s t /\
   g.lop_config = JointConfig stk PG G tn fn inst s oms om hs h /\
   g.lop_ids = birth::ids /\ g.lop_anns = (rp,rv)::anns /\
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   MEM inst.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2] /\
   step_inst_base inst s = Abort a post ==>
   ?tpost. step_inst_base inst t = Abort a tpost /\

@@ -12,7 +12,7 @@ Theorem layout_completed_conditional_jump:
   vs0.vs_allocas = FEMPTY /\ ~vs0.vs_halted /\ layout_cut_safe D lo ncut vs0 C q /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   get_instruction a.lop_origin.lbo_source s.vs_inst_idx = SOME inst /\
   get_instruction a.lop_origin.lbo_target t.vs_inst_idx = SOME inst /\
   MEM inst.inst_opcode [JNZ; DJMP] /\

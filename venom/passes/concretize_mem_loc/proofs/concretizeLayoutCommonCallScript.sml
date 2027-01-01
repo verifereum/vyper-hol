@@ -1,5 +1,6 @@
 Theory concretizeLayoutCommonCall
 Ancestors
+  o2PassContract[qualified]
   o2ConcretizeSharedPilotScratch
   concretizeAnalysisMetadataSchedule[qualified] concretizeLayoutCutSafe o1SafeUpto concretizeLayoutInterference concretizeLayoutNumeric
   concretizeLayoutMetadataSchedule concretizeLayoutDemand
@@ -44,7 +45,8 @@ QED
 
 Theorem concretize_common_call_activation_disjoint_headroom_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   callee_first names C.ctx_functions /\ ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
@@ -66,7 +68,6 @@ Theorem concretize_common_call_activation_disjoint_headroom_static:
   canonical_metadata C C' (Allocation aidB) pB szB ==>
   pA + szA <= pB \/ pB + szB <= pA
 Proof
-  assume_tac concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept >>
   strip_tac >>
   `n <= LENGTH es /\ 0 < j` by decide_tac >>
   `joint_config_reachable vs0 C (EL j (q0::qs))` by
@@ -88,11 +89,11 @@ Proof
      drule origin_frame_erasure >> strip_tac >>
      drule frame_reachable_has_history >> strip_tac >>
      `EVERY wf_function C.ctx_functions` by
-       (gvs[o1_ctx_shape_def, EVERY_MEM] >> metis_tac[o1_fn_shape_def]) >>
+       (gvs[o2PassContractTheory.o1_ctx_shape_at_def, EVERY_MEM] >> metis_tac[o2PassContractTheory.o1_fn_shape_at_components]) >>
      drule_all frame_history_cfg_invariant >> simp[]) >>
   `lookup_function caller.fn_name C.ctx_functions = SOME caller` by
     (irule (iffRL lookup_function_member_iff) >>
-     gvs[o1_ctx_shape_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def]) >>
+     gvs[o2PassContractTheory.o1_ctx_shape_at_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def]) >>
   drule_all ctx_pass_stage_lookup >> strip_tac >>
   drule_all concretize_common_call_activation_livesets_headroom_static >> strip_tac >>
   `joint_config_reachable vs0 C (EL n (q0::qs))` by
@@ -121,8 +122,7 @@ Proof
      simp[] >> metis_tac[]) >>
   `!inst p s. MEM inst (fn_insts caller) /\ is_alloca_op inst.inst_opcode ==>
       ~MEM (Allocation inst.inst_id,p,s) (imported_mems_used observed.cu_context caller)` by
-    (rpt strip_tac >> imp_res_tac o1_ctx_shape_implies_o2 >>
-      drule_all concretize_imports_exclude_local >>
+    (rpt strip_tac >> drule_all concretize_imports_exclude_local >>
      simp[EXISTS_MEM, EXISTS_PROD] >> metis_tac[]) >>
   `sinter inst_addr_to addrsA addrsB <> []` by
     (`MEM (s0.vs_current_bb,s0.vs_inst_idx) (sinter inst_addr_to addrsA addrsB)` by

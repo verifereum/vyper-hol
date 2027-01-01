@@ -185,7 +185,7 @@ Theorem concretize_state_write_local_complete:
   MEM inst.inst_opcode [SSTORE; TSTORE] /\
   resolved_config_ok (JointConfig stk PG G tn fn inst s oms om hs h)
     (birth::ids) ((rp,rv)::anns) /\
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   step_inst_base inst s = OK post /\
   relocation_env s t /\ relocation_reader_context s t /\
   local_rel (\u. F)
@@ -214,7 +214,7 @@ Theorem concretize_state_write_local_complete:
 Proof
   strip_tac >>
   `inst_wf inst` by
-    (fs[o1PassContractTheory.o1_fn_shape_def, fn_inst_wf_def,
+    (fs[o2PassContractTheory.o1_fn_shape_at_components, fn_inst_wf_def,
         venomInstTheory.fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[]) >>
   `?arg value. inst.inst_operands = [arg; value] /\ inst.inst_outputs = []` by
     (gvs[MEM, inst_wf_def] >>

@@ -49,7 +49,7 @@ Theorem layout_guard_abort_step:
   frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   g.lop_ids = birth::ids /\ g.lop_anns = (rp,rv)::anns /\
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   MEM inst.inst_opcode [ASSERT; ASSERT_UNREACHABLE; SELFDESTRUCT] /\
   step_inst_base inst s = Abort a post ==>
   ?tpost. step_inst_base inst t = Abort a tpost /\
@@ -88,7 +88,7 @@ Theorem layout_returncopy_abort_step:
   ~g.lop_pending /\ layout_ordinary_entry D lo vs0 C C' q0 es qs q g s t /\
   g.lop_config = JointConfig stk PG G tn fn inst s oms om hs h /\
   g.lop_ids = birth::ids /\ g.lop_anns = (rp,rv)::anns /\
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   inst.inst_opcode = RETURNDATACOPY /\ inst.inst_operands = [opd;ops;opn] /\
   eval_operand opd s = SOME dst /\ eval_operand ops s = SOME src /\
   eval_operand opn s = SOME sz /\ step_inst_base inst s = Abort a post ==>

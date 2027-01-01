@@ -14,7 +14,7 @@ Theorem selfdestruct_operands:
   frame_reachable F vs0 C stk PG G tn fn inst s /\
   resolved_config_ok (JointConfig stk PG G tn fn inst s oms om hs h)
     (birth::ids) ((rp,rv)::anns) /\
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   inst.inst_opcode = SELFDESTRUCT /\ relocation_env s t /\
   local_rel (\u. F)
     (guarded_ptr (retpc_var fn)
@@ -143,7 +143,7 @@ Theorem concretize_selfdestruct_abort_complete:
   frame_reachable F vs0 C stk PG G tn fn inst s /\
   resolved_config_ok (JointConfig stk PG G tn fn inst s oms om hs h)
     (birth::ids) ((rp,rv)::anns) /\
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   inst.inst_opcode = SELFDESTRUCT /\ relocation_env s t /\
   local_rel (\u. F)
     (guarded_ptr (retpc_var fn)
@@ -168,7 +168,7 @@ Theorem concretize_selfdestruct_complete:
   frame_reachable F vs0 C stk PG G tn fn inst s /\
   resolved_config_ok (JointConfig stk PG G tn fn inst s oms om hs h)
     (birth::ids) ((rp,rv)::anns) /\
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   inst.inst_opcode = SELFDESTRUCT /\ relocation_env s t /\
   local_rel (\u. F)
     (guarded_ptr (retpc_var fn)

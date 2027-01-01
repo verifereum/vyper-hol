@@ -37,7 +37,7 @@ Theorem layout_selfdestruct_halt:
   ~g.lop_pending /\ layout_ordinary_entry D lo vs0 C C' q0 es qs q g s t /\
   g.lop_config = JointConfig stk PG G tn fn inst s oms om hs h /\
   g.lop_ids = birth::ids /\ g.lop_anns = (rp,rv)::anns /\
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   inst.inst_opcode = SELFDESTRUCT /\ active_inst fn inst s /\
   step_inst_base inst s = Halt post ==>
   ?tpost. step_inst_base inst t = Halt tpost /\

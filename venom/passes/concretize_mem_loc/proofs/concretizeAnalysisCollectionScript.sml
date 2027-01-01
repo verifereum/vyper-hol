@@ -33,10 +33,10 @@ Proof
 QED
 
 Theorem source_static_alloca_items_total:
-  o1_ctx_shape C /\ ctx_inst_ids_distinct C /\ MEM fn C.ctx_functions ==>
+  o1_ctx_shape_at ShapeO2 C /\ ctx_inst_ids_distinct C /\ MEM fn C.ctx_functions ==>
   ?items. static_alloca_items fn = SOME items
 Proof
   strip_tac >> irule static_alloca_items_total >>
-  metis_tac[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM,
+  metis_tac[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_components, EVERY_MEM,
             source_member_ids_distinct]
 QED

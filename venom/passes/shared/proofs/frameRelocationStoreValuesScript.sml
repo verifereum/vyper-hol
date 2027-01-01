@@ -1,5 +1,5 @@
 Theory frameRelocationStoreValues
-Ancestors frameRelocationStoreDemand frameRelocationGuardedValues
+Ancestors o2PassContract[qualified] frameRelocationStoreDemand frameRelocationGuardedValues
   frameRelocationOpaque ptrDiscipline memLocDefs pointerConfinedDefs
   frameRelocationLocal frameRelocationValues frameRelocationGhostCopy
   venomState venomExecSemantics finite_map list pred_set words
@@ -52,7 +52,7 @@ Theorem joint_relocation_demand_mstore_value_byte:
   eval_operand opd s = SOME dst /\ eval_operand opv s = SOME value /\
   local_rel (\u. F) (guarded_ptr (retpc_var fn) L rv)
     (guarded_bytes (retpc_var fn) rv tn) R Obs s t /\
-  s.vs_labels = t.vs_labels /\ o1_fn_shape C fn /\ fn_ptr_ok P fn /\
+  s.vs_labels = t.vs_labels /\ o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\
   MEM inst (fn_insts fn) /\
   (!u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn) /\
   eval_operand opv t = SOME valueT /\ k < 32 /\

@@ -108,7 +108,7 @@ Theorem concretize_bump_local_complete:
   EL c es = SOME (OriginOrdinary fuel post) /\
   resolved_config_ok (JointConfig stk PG G tn fn inst s oms om hs h)
     (birth::ids) ((rp,rv)::anns) /\
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   inst.inst_opcode = BUMP /\
   inst.inst_outputs = [v;w] /\ step_inst_base inst s = OK post /\
   relocation_env s t /\ relocation_reader_context s t /\
@@ -254,7 +254,7 @@ Theorem concretize_dalloca_local_complete:
   EL c es = SOME (OriginOrdinary fuel post) /\
   resolved_config_ok (JointConfig stk PG G tn fn inst s oms om hs h)
     (birth::ids) ((rp,rv)::anns) /\
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   inst.inst_opcode = DALLOCA /\
   inst.inst_outputs = [v] /\ step_inst_base inst s = OK post /\
   w2n s.vs_initial_fmp <= w2n s.vs_fmp /\

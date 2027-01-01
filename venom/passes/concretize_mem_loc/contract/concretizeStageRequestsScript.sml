@@ -66,7 +66,9 @@ Proof
               ctxLookupAgreeHelpersTheory.lookup_function_selected_name] >>
   `fn.fn_eom = NONE` by fs[EVERY_MEM] >>
   `?out. lookup_function name C'.ctx_functions = SOME out` by
-    (drule_all layout_stage_row_produce >> metis_tac[]) >>
+    (drule_all (PURE_REWRITE_RULE
+      [concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept, AND_CLAUSES]
+      (Q.INST [`view` |-> `o1_walk_view rpolicy 2`] layout_stage_row_produce)) >> simp[o1PassContractTheory.o1_walk_view_def] >> metis_tac[]) >>
   qabbrev_tac `lift = \g:ir_function.
     if g.fn_name = name then g with fn_bb_eom := out.fn_bb_eom else g` >>
   qabbrev_tac `B = C with ctx_functions := MAP lift C.ctx_functions` >>
@@ -550,6 +552,10 @@ Proof
   `wf_function f /\ f.fn_eom = NONE` by fs[EVERY_MEM] >>
   `ALL_DISTINCT (fn_labels f) /\ EVERY (\g. ALL_DISTINCT (fn_labels g)) B.ctx_functions` by
     fs[wf_function_def, EVERY_MEM] >>
+  `ptr_discipline_upto F lo (SUC (LENGTH vs.vs_gas_readings)) B vs` by
+    metis_tac[o1SafeUptoTheory.ptr_discipline_upto_whole] >>
+  `ends_before (SUC (LENGTH vs.vs_gas_readings)) vs (Abort a post)` by
+    simp[concretizeLayoutCutSafeTheory.ends_before_def] >>
   drule_all layout_stage_source_decoration >> strip_tac >>
   `EVERY bb_well_formed f.fn_blocks` by fs[wf_function_def, EVERY_MEM] >>
   `s.vs_allocas = FEMPTY` by simp[] >>
@@ -558,7 +564,9 @@ Proof
      MEM f B.ctx_functions /\ enters_block g s p /\
      layout_canonical_ready vs B q0 (MAP FST path) (MAP SND path) ass qe q0 0 ph p /\
      layout_ordinary_state D lo C' q0 (MAP FST path) (MAP SND path) ph p p /\ control_agree p p` by
-    (irule layout_stage_entry_initial >> goal_assum (drule_at Any) >> simp[Abbr `q0`] >>
+    (irule (PURE_REWRITE_RULE
+      [concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept, AND_CLAUSES]
+      (Q.INST [`view` |-> `o1_walk_view rpolicy 2`] layout_stage_entry_initial)) >> goal_assum (drule_at Any) >> simp[Abbr `q0`] >>
      qexists `rpolicy` >> simp[]) >>
   `g = out` by metis_tac[optionTheory.SOME_11] >>
   qpat_x_assum `g = out` SUBST_ALL_TAC >>

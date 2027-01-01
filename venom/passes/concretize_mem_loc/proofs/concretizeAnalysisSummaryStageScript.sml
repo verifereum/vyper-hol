@@ -1,5 +1,6 @@
 Theory concretizeAnalysisSummaryStage
 Ancestors
+  o2PassContract[qualified]
   o2ConcretizeSharedPilotScratch
   concretizeAnalysisSummaryCoverage concretizeAnalysisMetadataOwnership
   concretizeAnalysisMetadataSchedule concretizeAnalysisOwnership o1ScheduleDecompHelpers
@@ -7,7 +8,8 @@ Ancestors
 
 Theorem concretize_stage_own_key_coverage:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
   lookup_function name C.ctx_functions = SOME fn /\
   lookup_function name C'.ctx_functions = SOME out /\
@@ -15,8 +17,6 @@ Theorem concretize_stage_own_key_coverage:
   ?p sz'. MEM (a,p,sz') out.fn_mems_used
 Proof
   strip_tac >>
-  `concretize_view_mems_kept (o1_walk_view rpolicy 2) C'` by
-    simp[concretize_o1_walk_view_mems_kept] >>
   `fn.fn_eom = NONE` by
     (qpat_assum `lookup_function name C.ctx_functions = SOME fn`
        (mp_tac o MATCH_MP venomInstTheory.lookup_function_MEM) >>
@@ -29,22 +29,25 @@ QED
 
 Theorem concretize_observed_key_coverage:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
-  MEM caller C.ctx_functions /\ o1_walk_view rpolicy 2 C' caller observed /\
+  MEM caller C.ctx_functions /\ view C' caller observed /\
   source_call C caller callee /\
   lookup_function callee.fn_name C'.ctx_functions = SOME callee_out /\
   MEM (a,p,sz) callee_out.fn_mems_used ==>
   ?g. lookup_function callee.fn_name observed.cu_context.ctx_functions = SOME g /\
       MEM (a,p,sz) g.fn_mems_used
 Proof
-  strip_tac >> gvs[o1_walk_view_def, source_call_def] >>
-  drule_all concretize_walk_view_mems_used >> strip_tac >> metis_tac[]
+  strip_tac >> gvs[source_call_def] >>
+  drule_then (drule_all_then strip_assume_tac)
+    (iffLR concretize_view_mems_kept_def) >> metis_tac[]
 QED
 
 Theorem concretize_stage_call_key_coverage:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
   source_call C caller callee /\
   lookup_function caller.fn_name C'.ctx_functions = SOME caller_out /\
@@ -53,16 +56,14 @@ Theorem concretize_stage_call_key_coverage:
   ?p' sz'. MEM (a,p',sz') caller_out.fn_mems_used
 Proof
   strip_tac >>
-  `concretize_view_mems_kept (o1_walk_view rpolicy 2) C'` by
-    simp[concretize_o1_walk_view_mems_kept] >>
   `lookup_function caller.fn_name C.ctx_functions = SOME caller` by
     (irule (iffRL lookup_function_member_iff) >>
-     gvs[source_call_def, o1_ctx_shape_def, ctx_wf_def,
+     gvs[source_call_def, o2PassContractTheory.o1_ctx_shape_at_def, ctx_wf_def,
          ctx_distinct_fn_names_def, ctx_fn_names_def]) >>
-  drule_all_then (strip_assume_tac o REWRITE_RULE[o1_walk_view_def])
-    concretize_stage_lookup >> gvs[] >>
+  drule_all_then strip_assume_tac concretize_stage_lookup >> gvs[] >>
   `MEM callee.fn_name (fn_invoke_targets caller)` by gvs[source_call_def] >>
-  drule_all concretize_walk_view_mems_used >> strip_tac >>
+  drule_then (drule_all_then strip_assume_tac)
+    (iffLR concretize_view_mems_kept_def) >>
   `MEM (a,p,sz) (callee_mems_used observed.cu_context callee.fn_name)` by
     simp[callee_mems_used_def] >>
   qpat_assum `MEM _ (fn_invoke_targets caller)`
@@ -78,7 +79,8 @@ Theorem concretize_stage_path_key_coverage:
   !root owner. RTC (source_call C) root owner ==>
   !out owner_out a p sz.
     ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-      (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+      view C C' /\
+      concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
     EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
     lookup_function root.fn_name C'.ctx_functions = SOME out /\
     lookup_function owner.fn_name C'.ctx_functions = SOME owner_out /\
@@ -88,11 +90,9 @@ Proof
   ho_match_mp_tac RTC_INDUCT >> rpt strip_tac
   >- (gvs[] >> metis_tac[]) >>
   rename1 `source_call C root mid` >>
-  `concretize_view_mems_kept (o1_walk_view rpolicy 2) C'` by
-    simp[concretize_o1_walk_view_mems_kept] >>
   `lookup_function mid.fn_name C.ctx_functions = SOME mid` by
     (irule (iffRL lookup_function_member_iff) >>
-     gvs[source_call_def, o1_ctx_shape_def, ctx_wf_def,
+     gvs[source_call_def, o2PassContractTheory.o1_ctx_shape_at_def, ctx_wf_def,
          ctx_distinct_fn_names_def, ctx_fn_names_def]) >>
   drule_all concretize_stage_lookup >> strip_tac >>
   first_x_assum drule_all >> strip_tac >>
@@ -101,7 +101,8 @@ QED
 
 Theorem concretize_stage_descendant_item_coverage:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
   callee_first names C.ctx_functions /\ ctx_inst_ids_distinct C /\
   MEM root C.ctx_functions /\ MEM owner C.ctx_functions /\
@@ -111,17 +112,14 @@ Theorem concretize_stage_descendant_item_coverage:
   ?p. MEM (a,p,sz) out.fn_mems_used
 Proof
   strip_tac >>
-  imp_res_tac o1_ctx_shape_implies_o2 >>
-  `concretize_view_mems_kept (o1_walk_view rpolicy 2) C'` by
-    simp[concretize_o1_walk_view_mems_kept] >>
   `lookup_function owner.fn_name C.ctx_functions = SOME owner /\
    lookup_function root.fn_name C.ctx_functions = SOME root` by
     (conj_tac >> irule (iffRL lookup_function_member_iff) >>
-     gvs[o1_ctx_shape_def, ctx_wf_def, ctx_distinct_fn_names_def,
+     gvs[o2PassContractTheory.o1_ctx_shape_at_def, ctx_wf_def, ctx_distinct_fn_names_def,
          ctx_fn_names_def]) >>
   qpat_assum `lookup_function owner.fn_name C.ctx_functions = SOME owner`
     (mp_then Any mp_tac concretize_stage_lookup) >>
-  disch_then (qspecl_then [`o1_walk_view rpolicy 2`, `rpolicy`, `C'`] mp_tac) >>
+  disch_then (qspecl_then [`view`, `rpolicy`, `C'`] mp_tac) >>
   simp[] >> strip_tac >>
   drule_all concretize_stage_own_key_coverage >> strip_tac >>
   drule_all concretize_stage_path_key_coverage >> strip_tac >>
@@ -136,24 +134,23 @@ QED
 
 Theorem concretize_observed_descendant_item_coverage:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
   callee_first names C.ctx_functions /\ ctx_inst_ids_distinct C /\
   source_call C caller root /\ MEM owner C.ctx_functions /\
   RTC (source_call C) root owner /\
   static_alloca_items owner = SOME items /\ MEM (a,sz) items /\
-  o1_walk_view rpolicy 2 C' caller observed ==>
+  view C' caller observed ==>
   ?g p. lookup_function root.fn_name observed.cu_context.ctx_functions = SOME g /\
         MEM (a,p,sz) g.fn_mems_used
 Proof
   strip_tac >>
-  `concretize_view_mems_kept (o1_walk_view rpolicy 2) C'` by
-    simp[concretize_o1_walk_view_mems_kept] >>
   `MEM root C.ctx_functions /\ MEM caller C.ctx_functions` by
     gvs[source_call_def] >>
   `lookup_function root.fn_name C.ctx_functions = SOME root` by
     (irule (iffRL lookup_function_member_iff) >>
-     gvs[o1_ctx_shape_def, ctx_wf_def, ctx_distinct_fn_names_def,
+     gvs[o2PassContractTheory.o1_ctx_shape_at_def, ctx_wf_def, ctx_distinct_fn_names_def,
          ctx_fn_names_def]) >>
   drule_all concretize_stage_lookup >> strip_tac >>
   drule_all concretize_stage_descendant_item_coverage >> strip_tac >>

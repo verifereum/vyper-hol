@@ -1,5 +1,7 @@
 Theory concretizeAnalysisReadOrigin
 Ancestors
+  concretizePtrParamShape[qualified]
+  o2PassContract[qualified]
   ptrSafeRun[qualified] concretizeLayoutCutSafe o1SafeUpto venomWfProps
   concretizeAnalysisScanCoverage concretizePtrIncomingOrigins frameOriginCacheReach frameIncomingArgument
   frameAllocationOwnership frameReadOwnership frameJointDemand frameJointTransition frameJointTrace
@@ -37,16 +39,8 @@ Proof
   drule_all origin_frame_dynamic_site_upto >> strip_tac >> gvs[]
 QED
 
-Theorem shape_context_inst_wf[local]:
-  o1_ctx_shape ctx ==>
-  EVERY (\f. EVERY inst_wf (fn_insts f)) ctx.ctx_functions
-Proof
-  simp[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM, fn_inst_wf_def,
-       fn_insts_def, fn_insts_blocks_flat, MEM_FLAT, MEM_MAP] >> metis_tac[]
-QED
-
 Theorem joint_read_production_origin:
-  joint_trace vs0 ctx q0 es qs q /\ o1_ctx_shape ctx /\
+  joint_trace vs0 ctx q0 es qs q /\ o1_ctx_shape_at ShapeO2 ctx /\
   layout_cut_safe D lo ncut vs0 ctx q /\ EVERY ssa_form ctx.ctx_functions /\
   EVERY all_reachable ctx.ctx_functions /\ EVERY pre_fmp_syntax_ok ctx.ctx_functions /\
   (ctx_has_dalloca ctx ==> byte < w2n vs0.vs_initial_fmp) /\
@@ -78,9 +72,9 @@ Proof
   drule origin_frame_erasure >> strip_tac >>
   `MEM fn ctx.ctx_functions` by metis_tac[ptrSafeRunTheory.frame_reachable_functions_member] >>
   `EVERY wf_function ctx.ctx_functions` by
-    gvs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
+    gvs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_components, EVERY_MEM] >>
   `EVERY (\f. EVERY inst_wf (fn_insts f)) ctx.ctx_functions` by
-    metis_tac[shape_context_inst_wf] >>
+    metis_tac[concretizePtrParamShapeTheory.o1_ctx_shape_instructions_wf] >>
   `pre_fmp_syntax_ok fn /\ wf_function fn /\ all_reachable fn /\ ssa_form fn` by
     metis_tac[EVERY_MEM] >>
   `gas_cut ncut vs0 s` by metis_tac[layout_cut_safe_frame] >>

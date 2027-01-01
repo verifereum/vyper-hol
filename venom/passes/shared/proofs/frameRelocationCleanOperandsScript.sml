@@ -1,5 +1,5 @@
 Theory frameRelocationCleanOperands
-Ancestors frameRelocationGuardedValues frameRelocationOpaque
+Ancestors o2PassContract[qualified] frameRelocationGuardedValues frameRelocationOpaque
   frameRelocationReachableSupport frameRelocationArithmeticClassification
   concretizePtrParamSupport ptrDiscipline finite_map list
 
@@ -12,7 +12,7 @@ Proof
 QED
 
 Theorem disciplined_clean_scalar:
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   taint_ok fn tn inst s /\
   ~MEM inst.inst_opcode [ASSIGN; PHI; RET; MUL; SHL; SHR; SAR; MSTORE; SSTORE; TSTORE; ISTORE] /\
   MEM (Var v) inst.inst_operands /\ FLOOKUP rv v = NONE ==>
@@ -26,7 +26,7 @@ Proof
 QED
 
 Theorem disciplined_scalar_operand:
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   taint_ok fn tn inst s /\
   ~MEM inst.inst_opcode [ASSIGN; PHI; RET; MUL; SHL; SHR; SAR; MSTORE; SSTORE; TSTORE; ISTORE] /\
   MEM op inst.inst_operands /\

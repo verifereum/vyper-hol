@@ -1,5 +1,6 @@
 Theory concretizeAnalysisIncomingDemand
 Ancestors
+  o2PassContract[qualified]
   ptrSafeRun[qualified]
   concretizeLayoutCutSafe o1SafeUpto
   concretizeAnalysisTemporalDemand frameDemandTaint frameJointRevert frameJointTaint
@@ -35,7 +36,7 @@ Theorem joint_incoming_production_argument:
   gas_cut ncut vs0 s /\ vs0.vs_allocas = FEMPTY /\
   EVERY pre_fmp_syntax_ok ctx.ctx_functions /\
   joint_origin_history vs0 ctx stk PG G tn fn inst s oms om hs h /\
-  o1_ctx_shape ctx /\ ptr_discipline_upto F lo ncut ctx vs0 /\
+  o1_ctx_shape_at ShapeO2 ctx /\ ptr_discipline_upto F lo ncut ctx vs0 /\
   EVERY ssa_form ctx.ctx_functions /\ EVERY all_reachable ctx.ctx_functions /\
   (ctx_has_dalloca ctx ==> FST site < w2n vs0.vs_initial_fmp) /\
   FLOOKUP om v = SOME (OriginParameter p,site) ==>
@@ -72,7 +73,7 @@ Proof
     (drule origin_frame_erasure >> strip_tac >>
      drule_all ptrSafeRunTheory.frame_reachable_functions_member >> simp[EVERY_EL] >> metis_tac[]) >>
   `EVERY wf_function ctx.ctx_functions` by
-    gvs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
+    gvs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_components, EVERY_MEM] >>
   `wf_function (EL k stk).cf_fn /\ all_reachable (EL k stk).cf_fn /\
    pre_fmp_syntax_ok (EL k stk).cf_fn /\ ssa_form (EL k stk).cf_fn` by metis_tac[EVERY_MEM] >>
   `Allocation aid IN bp_bases
@@ -101,7 +102,8 @@ QED
 
 Theorem concretize_untainted_incoming_read_liveat_headroom_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   callee_first names C.ctx_functions /\ ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
@@ -121,7 +123,7 @@ Theorem concretize_untainted_incoming_read_liveat_headroom_static:
     activation_cache (EL n (q0::qs)) d owner aid (b,sz) /\
     (!p observed bp sizes mems pallocas la us.
       activation_location (EL n (q0::qs)) d owner p /\
-      o1_walk_view rpolicy 2 C' owner observed /\
+      view C' owner observed /\
       bp = ml_static_ptrs (dfg_build_function owner)
         (bp_analyze_fuel (concretize_memloc_fuel owner) (cfg_analyze owner) owner) /\
       sizes = (\a. if context_alloca_size owner
@@ -160,7 +162,7 @@ Proof
   `!t. n <= t /\ t <= j ==> activation_nonrevert (EL t (q0::qs)) d` by
     (rpt strip_tac >>
      `joint_nonrevert (EL t (q0::qs))` by
-       (irule joint_trace_nonrevert_read_at >>
+       (irule (Q.INST [`shape` |-> `ShapeO2`] joint_trace_nonrevert_read_at) >>
         goal_assum (drule_at (Pat `joint_trace _ _ _ _ _ _`)) >>
         qexistsl_tac [`byte`,`j`] >> simp[joint_nonrevert_def]) >>
      Cases_on `EL t (q0::qs)` >>
@@ -170,7 +172,7 @@ Proof
      drule origin_frame_erasure >> strip_tac >>
      drule_all ptrSafeRunTheory.frame_reachable_functions_member >> simp[EVERY_EL, Abbr `owner`] >> metis_tac[]) >>
   `wf_function owner /\ all_reachable owner /\ pre_fmp_syntax_ok owner` by
-    gvs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
+    gvs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_components, EVERY_MEM] >>
   qexistsl_tac [`k`,`aid`,`owner`,`d`] >>
   (conj_tac >- simp[]) >>
   (conj_tac >- simp[Abbr `owner`]) >>
@@ -200,7 +202,7 @@ Proof
   goal_assum (drule_at (Pat `ml_read_gen _ _ _ _`)) >>
   goal_assum (drule_at (Pat `active_inst _ _ _`)) >>
   goal_assum (drule_at (Pat `activation_cache _ _ _ _ _`)) >>
-  goal_assum (drule_at (Pat `o1_walk_view _ _ _ _ _`)) >>
+  goal_assum (drule_at (Pat `view _ _ _`)) >>
   goal_assum (drule_at (Pat `callee_first _ _`)) >>
   goal_assum (drule_at (Pat `layout_cut_safe _ _ _ _ _ _`)) >>
   qexistsl_tac [`byte`,`j`] >> gvs[]
@@ -211,7 +213,7 @@ Theorem joint_incoming_used_generator:
   gas_cut ncut vs0 s /\ vs0.vs_allocas = FEMPTY /\
   EVERY pre_fmp_syntax_ok ctx.ctx_functions /\
   joint_origin_history vs0 ctx stk PG G tn fn inst s oms om hs h /\
-  o1_ctx_shape ctx /\ ptr_discipline_upto F lo ncut ctx vs0 /\
+  o1_ctx_shape_at ShapeO2 ctx /\ ptr_discipline_upto F lo ncut ctx vs0 /\
   EVERY ssa_form ctx.ctx_functions /\ EVERY all_reachable ctx.ctx_functions /\
   (ctx_has_dalloca ctx ==> FST site < w2n vs0.vs_initial_fmp) /\
   FLOOKUP om v = SOME (OriginParameter p,site) ==>

@@ -273,13 +273,19 @@ Proof
   metis_tac[]
 QED
 
-Theorem o1_ctx_shape_implies_o2:
-  o1_ctx_shape C ==> o1_ctx_shape_at ShapeO2 C
+Theorem o1_fn_shape_implies_o2:
+  o1_fn_shape C fn ==> o1_fn_shape_at ShapeO2 C fn
 Proof
   `!fn. fn_shape_ok fn ==> fn_shape_ok_at ShapeO2 fn` by
     (simp[fn_shape_ok_def, fn_shape_ok_at_def, EVERY_MEM] >>
      metis_tac[REWRITE_RULE [inst_shape_ok_at_o1] inst_shape_ok_at_o2_from_o1]) >>
-  simp[o1_ctx_shape_def, o1_ctx_shape_at_def, EVERY_MEM,
-       o1_fn_shape_def, o1_fn_shape_at_def, fn_label_refs_ok_def,
+  simp[o1_fn_shape_def, o1_fn_shape_at_components, fn_label_refs_ok_def,
        fn_label_refs_ok_at_def] >> metis_tac[]
+QED
+
+Theorem o1_ctx_shape_implies_o2:
+  o1_ctx_shape C ==> o1_ctx_shape_at ShapeO2 C
+Proof
+  simp[o1_ctx_shape_def, o1_ctx_shape_at_def, EVERY_MEM] >>
+  metis_tac[o1_fn_shape_implies_o2]
 QED

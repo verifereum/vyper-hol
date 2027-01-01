@@ -1,5 +1,7 @@
 Theory concretizeLayoutCanonicalBaseMemory
-Ancestors concretizeLayoutCutSafe concretizeLayoutCanonicalBase concretizeLayoutCanonicalDriver
+Ancestors
+  o2ConcretizeSharedPilotScratch[qualified]
+  concretizeLayoutCutSafe concretizeLayoutCanonicalBase concretizeLayoutCanonicalDriver
   concretizeLayoutSelectedBaseInterface concretizeLayoutCompletedJump
   ptrDiscipline venomExecSemantics venomInst list
   concretizeLayoutExceptionalEntry concretizeLayoutExceptionalCopy
@@ -36,7 +38,7 @@ Proof
 QED
 
 Theorem layout_canonical_exempt_returncopy_scalar_success:
-  o1_ctx_shape C /\ layout_cut_safe D lo ncut vs0 C qend /\
+  o1_ctx_shape_at ShapeO2 C /\ layout_cut_safe D lo ncut vs0 C qend /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   layout_canonical_step_witness D lo vs0 C C' q0 es qs ass qend
@@ -102,7 +104,7 @@ Proof
 QED
 
 Theorem layout_canonical_exempt_returncopy_success[local]:
-  o1_ctx_shape C /\ layout_cut_safe D lo ncut vs0 C qend /\
+  o1_ctx_shape_at ShapeO2 C /\ layout_cut_safe D lo ncut vs0 C qend /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   layout_canonical_step_witness D lo vs0 C C' q0 es qs ass qend
@@ -150,7 +152,8 @@ QED
 
 Theorem layout_canonical_ordinary_memory_pending:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ctx_inst_ids_distinct C /\
   (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\
@@ -197,7 +200,7 @@ Proof
   `~in_revert_forward fn s` by
     (Cases_on `i.inst_opcode = RETURNDATACOPY` >- gvs[] >>
      irule active_inst_not_revert_forward >>
-     conj_tac >- fs[o1_fn_shape_def, wf_function_def] >>
+     conj_tac >- fs[o2PassContractTheory.o1_fn_shape_at_components, wf_function_def] >>
      qexists `i` >> fs[decoration_at_def, MEM]) >>
   `~joint_read_exempt (EL g.lop_cursor (q0::MAP SND path))` by
     (fs[layout_ordinary_trace_def] >> metis_tac[joint_read_exempt_def]) >>
@@ -244,7 +247,8 @@ QED
 
 Theorem layout_canonical_ordinary_memory_success[local]:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   EVERY wf_function C.ctx_functions /\
@@ -290,7 +294,8 @@ QED
 
 Theorem layout_canonical_memory_success_headroom_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   EVERY wf_function C.ctx_functions /\
@@ -358,7 +363,10 @@ Theorem layout_canonical_memory_success:
   ?tpost. step_inst_base j t = OK tpost /\
     layout_canonical_success D lo vs0 C C' q0 es qs ass qend n F (INL g) post tpost
 Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL layout_canonical_memory_success_headroom_static) >>
+  rpt gen_tac >> mp_tac (PURE_REWRITE_RULE
+    [concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept, AND_CLAUSES]
+    (Q.INST [`view` |-> `o1_walk_view rpolicy 2`] (SPEC_ALL layout_canonical_memory_success_headroom_static))) >>
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
+  mp_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >>
   tautLib.TAUT_TAC
 QED

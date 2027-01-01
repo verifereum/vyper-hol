@@ -1,5 +1,7 @@
 Theory concretizeLayoutExceptionalCopy
-Ancestors concretizeLayoutCutSafe o1SafeUpto concretizeLayoutLocalReturnCopy concretizeLayoutRankedCorridor
+Ancestors
+  o2ConcretizeSharedPilotScratch[qualified]
+  concretizeLayoutCutSafe o1SafeUpto concretizeLayoutLocalReturnCopy concretizeLayoutRankedCorridor
   concretizeLayoutLocalCalldataCopy frameResolvedTrace concretizePtrParamSupport
   frameRelocationReachableSupport frameRelocationLocal frameRelocationValues
   frameRelocationGuardedValues frameRelocationEnvironment
@@ -12,7 +14,7 @@ Theorem concretize_returncopy_success_complete:
   frame_reachable F vs0 C stk PG G tn fn inst s /\
   resolved_config_ok (JointConfig stk PG G tn fn inst s oms om hs h)
     (birth::ids) ((rp,rv)::anns) /\
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   inst.inst_opcode = RETURNDATACOPY /\ inst.inst_operands = [opd;ops;opn] /\
   eval_operand opd s = SOME dst /\ eval_operand ops s = SOME src /\
   eval_operand opn s = SOME sz /\ relocation_env s t /\
@@ -70,6 +72,7 @@ Theorem concretize_returncopy_atomic_abort:
       Abort a final' /\ dead_result_rel D (Abort a final) (Abort a final')
 Proof
   strip_tac >>
+  imp_res_tac o2ConcretizeSharedPilotScratchTheory.o1_fn_shape_implies_o2 >>
   drule_all concretize_returncopy_success_complete >> strip_tac >>
   `variable_domains s t` by metis_tac[local_rel_domains] >>
   `s.vs_labels = t.vs_labels` by fs[relocation_env_def] >>

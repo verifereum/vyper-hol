@@ -11,7 +11,7 @@ Ancestors concretizeLayoutCutSafe concretizeLayoutLocalOffset frameRelocationAff
   frameOriginHistory codegenRel frameRelocationLocal frameRelocationDemand
 
 Theorem affine_classified_step[local]:
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   taint_ok fn tn inst s /\
   (!u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn) /\
   (inst.inst_opcode = ADD \/ inst.inst_opcode = SUB) /\
@@ -111,7 +111,7 @@ Theorem concretize_affine_local_complete:
     vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   resolved_config_ok (JointConfig stk PG G tn fn inst s oms om hs h)
     (birth::ids) ((rp,rv)::anns) /\
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   (inst.inst_opcode = ADD \/ inst.inst_opcode = SUB) /\
   inst.inst_outputs = [v] /\ step_inst_base inst s = OK post /\
   relocation_env s t /\ relocation_reader_context s t /\

@@ -26,7 +26,8 @@ QED
 
 Theorem layout_canonical_call_entry_certificate:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   callee_first names C.ctx_functions /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   layout_cut_safe D lo ncut vs0 C qend /\ vs0.vs_allocas = FEMPTY /\
@@ -81,7 +82,8 @@ QED
    premise at the root. *)
 Theorem layout_canonical_prefix_certificates_bounded:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ctx_inst_ids_distinct C /\
   o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0 /\

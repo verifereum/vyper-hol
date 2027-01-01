@@ -1,5 +1,7 @@
 Theory concretizeLayoutPhaseReaders
-Ancestors concretizeLayoutCutSafe concretizeLayoutPhaseBindings concretizeLayoutPhaseCompose
+Ancestors
+  o2ConcretizeSharedPilotScratch[qualified]
+  concretizeLayoutCutSafe concretizeLayoutPhaseBindings concretizeLayoutPhaseCompose
   concretizeLayoutPhaseOrigin concretizeLayoutPhaseSuccess
   concretizeLayoutLocalCalldataReaders concretizeLayoutSupplement
   frameRelocationEnvironment venomExecSemantics venomState
@@ -27,7 +29,7 @@ Theorem layout_calldata_reader_trace_step:
   g.lop_cursor < LENGTH es /\
   EL g.lop_cursor es = SOME (OriginOrdinary fuel post) /\
   calldata_reader_shape inst /\ inst.inst_outputs = [v] /\
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   get_instruction g.lop_origin.lbo_source s.vs_inst_idx = SOME inst /\
   step_inst_base inst s = OK post ==>
   ?k tpost. step_inst_base inst t = OK tpost /\ k.lop_pending /\
@@ -109,6 +111,7 @@ Theorem layout_pending_calldata_reader_trace_step:
       (layout_phase_ready (INL g)) (INL k) (OK post) (OK tpost)
 Proof
   strip_tac >>
+  imp_res_tac o2ConcretizeSharedPilotScratchTheory.o1_fn_shape_implies_o2 >>
   `layout_phase_entry D lo vs0 C C' q0 es qs q (INL g) s t` by
     simp[layout_phase_entry_def] >>
   drule layout_phase_ready_entry >>

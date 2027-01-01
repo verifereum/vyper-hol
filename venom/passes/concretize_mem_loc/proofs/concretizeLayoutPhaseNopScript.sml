@@ -12,7 +12,7 @@ Theorem layout_nop_trace_step:
   g.lop_ids = birth::ids /\ g.lop_anns = (rp,rv)::anns /\
   g.lop_cursor < LENGTH es /\
   EL g.lop_cursor es = SOME (OriginOrdinary fuel post) /\
-  inst.inst_opcode = NOP /\ o1_fn_shape C fn /\ fn_ptr_ok P fn /\
+  inst.inst_opcode = NOP /\ o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\
   MEM inst (fn_insts fn) /\
   get_instruction g.lop_origin.lbo_source s.vs_inst_idx = SOME inst /\
   step_inst_base inst s = OK post ==>
@@ -34,7 +34,7 @@ Proof
    resolved_config_ok g.lop_config g.lop_ids g.lop_anns` by
     fs[layout_ordinary_trace_def] >>
   `inst_wf inst` by
-    (fs[o1_fn_shape_def, fn_inst_wf_def, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[]) >>
+    (fs[o2PassContractTheory.o1_fn_shape_at_components, fn_inst_wf_def, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[]) >>
   `inst.inst_outputs = []` by
     (qpat_x_assum `inst_wf inst` mp_tac >> simp[inst_wf_def]) >>
   `post = s` by gvs[step_inst_base_def] >>

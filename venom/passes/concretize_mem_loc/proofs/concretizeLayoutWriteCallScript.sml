@@ -1,5 +1,6 @@
 Theory concretizeLayoutWriteCall
 Ancestors
+  o2PassContract[qualified]
   o2ConcretizeSharedPilotScratch
   concretizeAnalysisMetadataSchedule[qualified] concretizeLayoutCutSafe o1SafeUpto concretizeLayoutCommonCall concretizeAnalysisWriteLiveset
   o1ScheduleDecompHelpers concretizeAnalysisOwnership concretizeAnalysisTemporalDemand
@@ -13,7 +14,8 @@ Ancestors
 
 Theorem concretize_common_call_write_activation_disjoint_headroom_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   callee_first names C.ctx_functions /\ ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
@@ -35,7 +37,6 @@ Theorem concretize_common_call_write_activation_disjoint_headroom_static:
   pA+szA <= pB \/ pB+szB <= pA
 Proof
   strip_tac >>
-  imp_res_tac o1_ctx_shape_implies_o2 >>
   `n <= LENGTH es` by decide_tac >>
   `joint_config_reachable vs0 C (EL n (q0::qs)) /\
    joint_transition C (EL n (q0::qs)) (EL n es) (EL (SUC n) (q0::qs))` by
@@ -55,11 +56,11 @@ Proof
      drule origin_frame_erasure >> strip_tac >>
      drule frame_reachable_has_history >> strip_tac >>
      `EVERY wf_function C.ctx_functions` by
-       (gvs[o1_ctx_shape_def, EVERY_MEM] >> metis_tac[o1_fn_shape_def]) >>
+       (gvs[o2PassContractTheory.o1_ctx_shape_at_def, EVERY_MEM] >> metis_tac[o2PassContractTheory.o1_fn_shape_at_components]) >>
      drule_all frame_history_cfg_invariant >> simp[]) >>
   `lookup_function caller.fn_name C.ctx_functions = SOME caller` by
     (irule (iffRL lookup_function_member_iff) >>
-     gvs[o1_ctx_shape_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def]) >>
+     gvs[o2PassContractTheory.o1_ctx_shape_at_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def]) >>
   drule_all ctx_pass_stage_lookup >> strip_tac >>
   suspend "livesets"
 QED
@@ -102,7 +103,7 @@ Resume concretize_common_call_write_activation_disjoint_headroom_static[livesets
      goal_assum (drule_at (Pat `joint_trace _ _ _ _ _ _`)) >>
      goal_assum (drule_at (Pat `joint_transition _ _ NONE _`)) >>
      goal_assum (drule_at (Pat `activation_cache _ _ ownerA _ _`)) >>
-     goal_assum (drule_at (Pat `o1_walk_view _ _ _ _ _`)) >>
+     goal_assum (drule_at (Pat `view _ _ _`)) >>
      goal_assum (drule_at (Pat `EL c (_::_) = _`)) >>
      qexists_tac `byteA` >> simp[] >> metis_tac[]) >>
   `?itemsA. static_alloca_items ownerA = SOME itemsA /\
@@ -116,7 +117,6 @@ Resume concretize_common_call_write_activation_disjoint_headroom_static[livesets
 QED
 
 Resume concretize_common_call_write_activation_disjoint_headroom_static[numeric]:
-  assume_tac concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept >>
   qpat_x_assum `joint_trace _ _ _ _ _ _` kall_tac >>
   qpat_x_assum `!k. c < k /\ k <= n ==> _` kall_tac >>
   qpat_x_assum `joint_config_reachable _ _ _` kall_tac >>
@@ -184,7 +184,10 @@ Theorem concretize_common_call_write_activation_disjoint:
   canonical_metadata C C' (Allocation aidB) pB szB ==>
   pA+szA <= pB \/ pB+szB <= pA
 Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL concretize_common_call_write_activation_disjoint_headroom_static) >>
+  rpt gen_tac >> mp_tac (PURE_REWRITE_RULE
+    [concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept, AND_CLAUSES]
+    (Q.INST [`view` |-> `o1_walk_view rpolicy 2`] (SPEC_ALL concretize_common_call_write_activation_disjoint_headroom_static))) >>
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
+  mp_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >>
   tautLib.TAUT_TAC
 QED

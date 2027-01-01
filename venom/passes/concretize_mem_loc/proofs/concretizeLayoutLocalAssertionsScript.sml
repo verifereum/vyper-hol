@@ -19,7 +19,7 @@ Theorem assertion_operands[local]:
     vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   resolved_config_ok (JointConfig stk PG G tn fn inst s oms om hs h)
     (birth::ids) ((rp,rv)::anns) /\
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   MEM inst.inst_opcode [ASSERT; ASSERT_UNREACHABLE] /\
   relocation_env s t /\
   local_rel (\u. F)
@@ -107,7 +107,7 @@ Theorem concretize_assert_abort_complete:
     vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   resolved_config_ok (JointConfig stk PG G tn fn inst s oms om hs h)
     (birth::ids) ((rp,rv)::anns) /\
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   MEM inst.inst_opcode [ASSERT; ASSERT_UNREACHABLE] /\
   relocation_env s t /\
   local_rel (\u. F)
@@ -136,7 +136,7 @@ Theorem concretize_assert_local_complete:
     vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   resolved_config_ok (JointConfig stk PG G tn fn inst s oms om hs h)
     (birth::ids) ((rp,rv)::anns) /\
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\
   MEM inst (fn_insts fn) /\ MEM inst.inst_opcode [ASSERT; ASSERT_UNREACHABLE] /\
   step_inst_base inst s = OK post /\
   relocation_env s t /\ relocation_reader_context s t /\
@@ -172,7 +172,7 @@ Proof
     (rpt strip_tac >> drule_all assertion_operands >> simp[]) >>
   drule_all assertion_ok_execution >> strip_tac >> gvs[] >>
   `inst_wf inst` by
-    (fs[o1PassContractTheory.o1_fn_shape_def, fn_inst_wf_def,
+    (fs[o2PassContractTheory.o1_fn_shape_at_components, fn_inst_wf_def,
         venomInstTheory.fn_insts_def, o1PassContractTheory.fn_insts_blocks_MEM] >> metis_tac[]) >>
   `inst.inst_outputs = []` by
     (qpat_x_assum `inst_wf inst` mp_tac >> gvs[MEM] >>

@@ -1,5 +1,7 @@
 Theory concretizeLayoutRequestBlock
-Ancestors concretizeLayoutRequestRelations concretizeLayoutCanonicalBlock
+Ancestors
+  o2ConcretizeSharedPilotScratch[qualified]
+  concretizeLayoutRequestRelations concretizeLayoutCanonicalBlock
   concretizeLayoutCanonicalDriver concretizeLayoutCanonicalDeferred
   frameSelectedSimulation frameSelectedDecoration frameFiniteExecution frameFiniteJointDecoration
   concretizeLayoutCanonicalBaseCorridor concretizeLayoutSelectedBaseInterface venomExecSemantics venomInst list arithmetic
@@ -45,13 +47,16 @@ Theorem layout_request_block_exit_certificate_fuel:
     (layout_request_OS D lo vs0 C C' q0 path es qs ass qend)
     (layout_request_OB D lo vs0 C C' q0 es qs ass qend)
 Proof
-  strip_tac >> pure_rewrite_tac[selected_block_exit_certificate_fuel_def] >>
+  strip_tac >>
+  imp_res_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >> pure_rewrite_tac[selected_block_exit_certificate_fuel_def] >>
   rpt gen_tac >> strip_tac >>
   qhdtm_x_assum `layout_request_EB`
     (strip_assume_tac o PURE_REWRITE_RULE [layout_request_EB_def]) >>
   `layout_base_lookahead C q0 path q n i s` by
     (drule_all layout_base_lookahead_exit >> simp[]) >>
-  reverse (drule_all layout_canonical_EB_cases_decode >> strip_tac)
+  reverse (drule_all (PURE_REWRITE_RULE
+    [concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept, AND_CLAUSES]
+    (Q.INST [`view` |-> `o1_walk_view rpolicy 2`] layout_canonical_EB_cases_decode)) >> strip_tac)
   >- (qexists_tac `layout_decode_virtual_inst i s` >> conj_tac
       >- (fs[layout_canonical_decode_entry_def, layout_canonical_ES_def,
             layout_request_ES_def] >> metis_tac[]) >>
@@ -152,7 +157,8 @@ Theorem layout_request_next_certificate_fuel:
     (layout_request_OS D lo vs0 C C' q0 path es qs ass qend)
     (layout_request_OB D lo vs0 C C' q0 es qs ass qend)
 Proof
-  strip_tac >> pure_rewrite_tac[selected_next_certificate_fuel_def] >>
+  strip_tac >>
+  imp_res_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >> pure_rewrite_tac[selected_next_certificate_fuel_def] >>
   rpt gen_tac >> strip_tac >>
   qhdtm_x_assum `layout_request_EB`
     (strip_assume_tac o PURE_REWRITE_RULE [layout_request_EB_def]) >>
@@ -163,7 +169,9 @@ Proof
      simp[joint_segment_def] >> metis_tac[]) >>
   `selected_segment C q0 path n q (ws++[(ev,qn)]) qn` by
     (drule_all selected_segment_parts >> simp[]) >>
-  reverse (drule_all layout_canonical_EB_cases_decode >> strip_tac)
+  reverse (drule_all (PURE_REWRITE_RULE
+    [concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept, AND_CLAUSES]
+    (Q.INST [`view` |-> `o1_walk_view rpolicy 2`] layout_canonical_EB_cases_decode)) >> strip_tac)
   >- suspend "decode" >>
   suspend "retained"
 QED

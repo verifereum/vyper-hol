@@ -1,5 +1,7 @@
 Theory concretizeLayoutLocalReturn
-Ancestors concretizeLayoutCutSafe concretizeLayoutHaltExit concretizeLayoutSupplement frameRelocationLocal codegenRel
+Ancestors
+  o2ConcretizeSharedPilotScratch[qualified]
+  concretizeLayoutCutSafe concretizeLayoutHaltExit concretizeLayoutSupplement frameRelocationLocal codegenRel
   ptrDiscipline venomExecSemantics venomState list rich_list pred_set
   concretizeLayoutLocalSha3 concretizeLayoutAccessGeometry
   frameRelocationCleanOperands frameRelocationReachableSupport frameResolvedTrace
@@ -110,7 +112,8 @@ QED
 
 Theorem concretize_return_read_agreement_headroom_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   EVERY wf_function C.ctx_functions /\
@@ -124,7 +127,7 @@ Theorem concretize_return_read_agreement_headroom_static:
   (~ctx_has_dalloca C ==> resolved_complete (EL c (q0::qs)) ((rp,rv)::anns)) /\
   lifetime_ok n (birth::ids) (JointConfig stk PG G tn fn inst s oms om hs h) /\
   active_inst fn inst s /\
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   s.vs_labels = t.vs_labels /\
   local_rel (\u. F)
     (guarded_ptr (retpc_var fn)
@@ -150,7 +153,7 @@ Proof
      simp[joint_read_exempt_def] >>
      Cases_on `inst.inst_opcode = RETURN` >> fs[] >>
      irule active_inst_not_revert_forward >>
-     conj_tac >- fs[o1_fn_shape_def, wf_function_def] >>
+     conj_tac >- fs[o2PassContractTheory.o1_fn_shape_at_components, wf_function_def] >>
      qexists_tac `inst` >> simp[]) >>
   `LENGTH es = LENGTH qs` by metis_tac[joint_trace_def, joint_chain_length] >>
   `joint_config_reachable vs0 C (JointConfig stk PG G tn fn inst s oms om hs h)` by
@@ -234,8 +237,12 @@ Theorem concretize_return_read_agreement:
       codegenRel$read_byte (w2n off+i) s.vs_memory =
       codegenRel$read_byte (w2n offT+i) t.vs_memory)
 Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL concretize_return_read_agreement_headroom_static) >>
+  rpt gen_tac >> mp_tac (PURE_REWRITE_RULE
+    [concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept, AND_CLAUSES]
+    (Q.INST [`view` |-> `o1_walk_view rpolicy 2`] (SPEC_ALL concretize_return_read_agreement_headroom_static))) >>
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
+  mp_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >>
+  mp_tac o2ConcretizeSharedPilotScratchTheory.o1_fn_shape_implies_o2 >>
   tautLib.TAUT_TAC
 QED
 

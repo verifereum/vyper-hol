@@ -20,6 +20,8 @@ Ancestors
   frameJointTrace frameJointTransition frameOriginHistory frameOriginReachable
   o1SafeUpto ptrDiscipline ptrSafeRun contextCodegenRel gasOracleReplay gasCount
   stateEquiv venomExecSemantics venomState venomInst list arithmetic
+  passSimulationDefs frameDecoratedEndpoints frameFiniteJointDecoration
+  frameFiniteExecution
 
 (* ===== Gas readings only shrink ===== *)
 
@@ -105,6 +107,45 @@ Proof
   drule joint_chain_readings_le >> rewrite_tac[EVERY_EL] >>
   disch_then (qspec_then `k` mp_tac) >> impl_tac >- gvs[] >>
   metis_tac[gas_cut_readings_mono]
+QED
+
+(* The run ends, and has read fewer than n times. *)
+Definition ends_before_def:
+  ends_before n vs r <=>
+    case r of
+      OK u => gas_cut n vs u
+    | Halt u => gas_cut n vs u
+    | Abort a u => gas_cut n vs u
+    | IntRet v u => gas_cut n vs u
+    | Error e => F
+End
+
+Theorem ends_before_terminates:
+  ends_before n vs r ==> terminates r
+Proof
+  Cases_on `r` >> simp[ends_before_def, terminates_def]
+QED
+
+Theorem decorated_run_end_gas_cut:
+  decorated_run C fn s r q0 0 path qe d /\ ends_before ncut vs0 r ==>
+  gas_cut ncut vs0 (joint_state qe)
+Proof
+  strip_tac >> drule (cj 3 decorated_execution_finish) >>
+  Cases_on `qe` >>
+  simp[decoration_finish_def, local_pending_def, joint_state_def,
+       finite_step_iff] >> rpt strip_tac >>
+  qmatch_asmsub_rename_tac `step_inst fuel C inst st` >>
+  `step_inst fuel C inst st = step_inst_base inst st` by
+    metis_tac[step_inst_non_invoke] >>
+  qpat_x_assum `step_inst fuel C inst st = step_inst_base inst st`
+    (fn eq => rule_assum_tac (PURE_REWRITE_RULE [eq])) >>
+  mp_tac (Q.INST [`inst` |-> `inst`, `s` |-> `st`] gas_count_base) >>
+  simp[]
+  >- (Cases_on `r` >> fs[ends_before_def, gas_count_suffix_def] >>
+      rpt strip_tac >> irule gas_cut_readings_mono >>
+      goal_assum (drule_at Any) >> simp[LENGTH_DROP]) >>
+  fs[ends_before_def, gas_count_suffix_def] >> rpt strip_tac >>
+  irule gas_cut_readings_mono >> goal_assum (drule_at Any) >> simp[LENGTH_DROP]
 QED
 
 (* ===== The bundled premise ===== *)

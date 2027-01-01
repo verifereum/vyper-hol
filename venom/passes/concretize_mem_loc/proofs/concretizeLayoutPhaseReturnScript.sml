@@ -1,5 +1,7 @@
 Theory concretizeLayoutPhaseReturn
-Ancestors concretizeLayoutCutSafe concretizeLayoutLocalReturn concretizeLayoutPhaseOrigin
+Ancestors
+  o2ConcretizeSharedPilotScratch[qualified]
+  concretizeLayoutCutSafe concretizeLayoutLocalReturn concretizeLayoutPhaseOrigin
   concretizeLayoutScopedPhase frameJointTrace frameJointTransition
   frameOriginHistory frameOriginReachable frameRelocationLocal
   concretizeLayoutReaderContext frameRelocationEnvironment
@@ -7,7 +9,8 @@ Ancestors concretizeLayoutCutSafe concretizeLayoutLocalReturn concretizeLayoutPh
 
 Theorem layout_return_halt_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   EVERY wf_function C.ctx_functions /\
@@ -16,7 +19,7 @@ Theorem layout_return_halt_static:
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   ~g.lop_pending /\ layout_ordinary_entry D lo vs0 C C' q0 es qs q g s t /\
   g.lop_config = JointConfig stk PG G tn fn inst s oms om hs h /\
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   active_inst fn inst s /\ inst.inst_opcode = RETURN /\
   step_inst fuel C inst s = Halt post ==>
   ?post'. step_inst fuel' C' inst t = Halt post' /\
@@ -74,8 +77,12 @@ Theorem layout_return_halt:
   ?post'. step_inst fuel' C' inst t = Halt post' /\
     dead_result_rel D (Halt post) (Halt post')
 Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL layout_return_halt_static) >>
+  rpt gen_tac >> mp_tac (PURE_REWRITE_RULE
+    [concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept, AND_CLAUSES]
+    (Q.INST [`view` |-> `o1_walk_view rpolicy 2`] (SPEC_ALL layout_return_halt_static))) >>
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
+  mp_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >>
+  mp_tac o2ConcretizeSharedPilotScratchTheory.o1_fn_shape_implies_o2 >>
   tautLib.TAUT_TAC
 QED
 

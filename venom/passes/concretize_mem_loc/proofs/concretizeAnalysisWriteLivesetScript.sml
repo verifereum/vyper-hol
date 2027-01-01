@@ -1,5 +1,6 @@
 Theory concretizeAnalysisWriteLiveset
 Ancestors
+  o2PassContract[qualified]
   ptrSafeRun[qualified] concretizeLayoutCutSafe o1SafeUpto concretizeAnalysisStoreMark concretizeAnalysisPastUse
   concretizeAnalysisUsedDemand concretizeAnalysisIncomingDemand concretizeAnalysisTemporalDemand
   frameWriteOwnership frameActivationSeparation frameActivationCache frameIncomingArgument frameDemandOwnership
@@ -13,13 +14,14 @@ Ancestors
 
 Theorem concretize_write_owner_liveset_headroom_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   callee_first names C.ctx_functions /\ ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ EVERY fn_defs_reach_uses C.ctx_functions /\
   ptr_discipline_upto F lo ncut C vs0 /\ gas_cut ncut vs0 s /\ EVERY all_reachable C.ctx_functions /\
-  o1_walk_view rpolicy 2 C' owner observed /\
+  view C' owner observed /\
   joint_config_reachable vs0 C (JointConfig stk PG G tn fn inst s oms om hs h) /\
   joint_transition C (JointConfig stk PG G tn fn inst s oms om hs h) ev qnext /\
   ~in_revert_forward fn s /\
@@ -73,7 +75,7 @@ Resume concretize_write_owner_liveset_headroom_static[local]:
      goal_assum (drule_at (Pat `joint_config_reachable _ _ _`)) >> simp[]) >>
   gvs[] >>
   `EVERY wf_function C.ctx_functions` by
-    gvs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
+    gvs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_components, EVERY_MEM] >>
   `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
     (fs[layout_cut_safe_def, ptr_discipline_upto_def, EVERY_MEM] >> metis_tac[]) >>
   `MEM fn C.ctx_functions` by metis_tac[ptrSafeRunTheory.frame_reachable_functions_member] >>

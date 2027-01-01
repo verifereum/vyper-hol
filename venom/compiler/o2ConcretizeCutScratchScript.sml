@@ -20,6 +20,7 @@ Ancestors
   venomState gasEvents o1PassLift list o2PtrRunDriver decodeStopReach
   gasCount[qualified] concretizeLayoutCutSafe[qualified]
   concretizeAnalysisMetadataSchedule[qualified]
+  concretizeStageStatic concretizeStageShape o1LowerDloadClosure pred_set
 
 (* ===== The cut predicate ===== *)
 
@@ -189,17 +190,6 @@ End
 
 (* ===== What a stage says of its two runs ===== *)
 
-(* The run ends, and has read fewer than n times. *)
-Definition ends_before_def:
-  ends_before n vs r <=>
-    case r of
-      OK u => gas_cut n vs u
-    | Halt u => gas_cut n vs u
-    | Abort a u => gas_cut n vs u
-    | IntRet v u => gas_cut n vs u
-    | Error e => F
-End
-
 (* What a stage says of the two runs from one state.  A list of n or more
    readings decides the first n events only.  Past the end of the list every
    run is inside the cut, and all the events count. *)
@@ -339,7 +329,45 @@ Theorem concretize_stage_static_o2_ptr_ok:
   EVERY (fn_static_o2_ptr_ok P) C.ctx_functions ==>
   EVERY (fn_static_o2_ptr_ok P) C'.ctx_functions
 Proof
-  cheat
+  strip_tac >>
+  `!observed supply fn out.
+    fn_pass_step rpolicy (CFP_Simple VP_ConcretizeMemLoc) observed supply fn out /\
+    fn_static_o2_ptr_ok P fn ==> fn_static_o2_ptr_ok P out.fpo_function` by
+    (rpt strip_tac >>
+     `!inst. MEM inst (fn_insts out.fpo_function) ==>
+        MEM inst (fn_insts fn) \/
+        (inst.inst_opcode = NOP /\ inst.inst_operands = []) \/
+        (inst.inst_opcode = ASSIGN /\ ?w. inst.inst_operands = [Lit w])` by
+       metis_tac[concretize_fn_pass_inst_cases] >>
+     `fn_pv P out.fpo_function SUBSET fn_pv P fn` by
+       metis_tac[concretize_fn_pass_fn_pv] >>
+     `pre_fmp_syntax_ok fn ==> pre_fmp_syntax_ok out.fpo_function` by
+       (strip_tac >> irule concretize_step_pre_fmp_syntax_ok >>
+        fs[fn_static_o2_ptr_ok_def] >> metis_tac[affine_pointer_ops_empty_roots]) >>
+     fs[fn_static_o2_ptr_ok_def] >> conj_tac
+     >- (gen_tac >> strip_tac >>
+         qpat_x_assum `!i. MEM i (fn_insts out.fpo_function) ==> _`
+           (drule_then strip_assume_tac)
+         >- (qpat_x_assum `!i. MEM i (fn_insts fn) ==> _`
+               (drule_then strip_assume_tac)
+             >- simp[] >>
+             fs[ptr_use_static_o2_ok_def, SUBSET_DEF] >> metis_tac[]) >>
+         fs[ptr_use_static_o2_ok_def]) >>
+     fs[affine_pointer_ops_def, GSYM fn_pv_def, SUBSET_DEF] >>
+     rpt gen_tac >> strip_tac >>
+     `MEM inst (fn_insts out.fpo_function)` by
+       (simp[fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat, MEM_FLAT, MEM_MAP] >>
+        metis_tac[]) >>
+     first_x_assum drule >> strip_tac >> gvs[] >>
+     `?bb'. MEM bb' fn.fn_blocks /\ MEM inst bb'.bb_instructions` by
+       (gvs[fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat, MEM_FLAT, MEM_MAP] >>
+        metis_tac[]) >>
+     metis_tac[]) >>
+  fs[ctx_pass_stage_def, LIST_REL_EL_EQN, EVERY_EL] >> rpt strip_tac >>
+  `n < LENGTH C.ctx_functions` by simp[] >>
+  qpat_x_assum `!n. _ ==> ?observed s out. _`
+    (qspec_then `n` mp_tac) >> simp[] >> strip_tac >>
+  metis_tac[]
 QED
 
 (* The static half of cml_cut_stage below, over any root it is given. *)

@@ -1,5 +1,7 @@
 Theory concretizeLayoutRequestControl
-Ancestors concretizeLayoutRequestCall concretizeLayoutCanonicalContract concretizeLayoutRequestBlock
+Ancestors
+  o2ConcretizeSharedPilotScratch[qualified]
+  concretizeLayoutRequestCall concretizeLayoutCanonicalContract concretizeLayoutRequestBlock
   concretizeLayoutRequestRun concretizeLayoutRequestRelations
   concretizeLayoutCanonicalDriver frameSelectedSimulation
   list
@@ -126,7 +128,8 @@ Theorem layout_request_structural_certificates_fuel:
     (layout_request_OB D lo vs0 C C' q0 es qs ass qend)
     (layout_request_OutR D lo vs0 C C' q0 es qs ass qend)
 Proof
-  strip_tac >> drule_all layout_stage_eom_defined >> strip_tac >> rpt conj_tac
+  strip_tac >>
+  imp_res_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >> drule_all layout_stage_eom_defined >> strip_tac >> rpt conj_tac
   >- (irule layout_request_call_return_certificate_fuel >> metis_tac[])
   >- (irule layout_request_call_exit_certificate_fuel >> metis_tac[])
   >- simp[layout_request_term_certificate_fuel]

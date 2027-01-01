@@ -300,21 +300,19 @@ QED
 
 Theorem concretize_stage_block_end_le_max_live:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  o1_ctx_shape C /\ callee_first names C.ctx_functions /\
+  o1_ctx_shape_at ShapeO2 C /\ callee_first names C.ctx_functions /\
   max_live_eom C' = SOME eom /\
   C'.ctx_entry = SOME entry /\ lookup_function entry C'.ctx_functions = SOME output /\
   FLOOKUP output.fn_bb_eom lbl = SOME bound ==>
   bound <= eom
 Proof
   strip_tac >>
-  imp_res_tac o1_ctx_shape_implies_o2 >>
   `C.ctx_entry = SOME entry /\ C.ctx_global_reserved = C'.ctx_global_reserved` by
     fs[ctx_pass_stage_def] >>
   drule_all ptr_stage_lookup_origin >> strip_tac >>
-  `concretize_view_mems_kept (o1_walk_view rpolicy 2) C'` by
-    simp[concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept] >>
   drule_all concretize_entry_stage_layout >> strip_tac >>
   rename1 `output =
     (apply_context_concretize_layout layout_obs.cu_context layout fn) with fn_bb_eom := _` >>

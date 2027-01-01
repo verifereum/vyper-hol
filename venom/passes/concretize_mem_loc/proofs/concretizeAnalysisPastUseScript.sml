@@ -1,5 +1,6 @@
 Theory concretizeAnalysisPastUse
 Ancestors
+  o2PassContract[qualified]
   concretizeLayoutCutSafe o1SafeUpto
   concretizeAnalysisUsedDemand concretizeAnalysisIncomingDemand
   concretizeAnalysisTemporalDemand frameOriginHistory ptrDiscipline
@@ -11,7 +12,7 @@ Ancestors
   o1SafeUptoOf concretizePtrRow
 
 Theorem joint_write_past_owner_generator:
-  joint_trace vs0 C q0 es qs q /\ o1_ctx_shape C /\ layout_cut_safe D lo ncut vs0 C q /\
+  joint_trace vs0 C q0 es qs q /\ o1_ctx_shape_at ShapeO2 C /\ layout_cut_safe D lo ncut vs0 C q /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   vs0.vs_allocas = FEMPTY /\
@@ -142,7 +143,7 @@ Proof
 QED
 
 Theorem joint_untainted_cache_past_owner_generator:
-  joint_trace vs0 C q0 es qs q /\ o1_ctx_shape C /\ layout_cut_safe D lo ncut vs0 C q /\
+  joint_trace vs0 C q0 es qs q /\ o1_ctx_shape_at ShapeO2 C /\ layout_cut_safe D lo ncut vs0 C q /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   vs0.vs_allocas = FEMPTY /\ j <= LENGTH es /\
@@ -185,7 +186,7 @@ Proof
 QED
 
 Theorem joint_untainted_cache_used:
-  joint_trace vs0 C q0 es qs q /\ o1_ctx_shape C /\ layout_cut_safe D lo ncut vs0 C q /\
+  joint_trace vs0 C q0 es qs q /\ o1_ctx_shape_at ShapeO2 C /\ layout_cut_safe D lo ncut vs0 C q /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   vs0.vs_allocas = FEMPTY /\ n <= LENGTH es /\
@@ -225,7 +226,7 @@ Proof
 QED
 
 Theorem joint_untainted_demand_owner_used:
-  joint_trace vs0 C q0 es qs q /\ o1_ctx_shape C /\ layout_cut_safe D lo ncut vs0 C q /\
+  joint_trace vs0 C q0 es qs q /\ o1_ctx_shape_at ShapeO2 C /\ layout_cut_safe D lo ncut vs0 C q /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   vs0.vs_allocas = FEMPTY /\ n <= j /\ j <= LENGTH es /\

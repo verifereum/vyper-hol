@@ -3,7 +3,7 @@ Ancestors frameRelocationCleanOperands frameRelocationReachableSupport
   ptrDiscipline pointerConfinedDefs memLocDefs finite_map list
 
 Theorem nonpointer_operand_clean:
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   taint_ok fn tn inst s /\
   (!u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn) /\
   ~is_pointer_preserving_op inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\

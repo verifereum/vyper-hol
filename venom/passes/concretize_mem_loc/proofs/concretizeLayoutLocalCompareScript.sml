@@ -1,5 +1,6 @@
 Theory concretizeLayoutLocalCompare
 Ancestors
+  o2PassContract[qualified]
   o2ConcretizeSharedPilotScratch
   concretizeAnalysisMetadataSchedule[qualified] concretizeLayoutCutSafe concretizeLayoutPointerRanges frameRelocationCompareAccess
   frameRelocationCompareSteps frameActivationSeparation frameResolvedTrace
@@ -81,7 +82,8 @@ QED
 
 Triviality layout_decode_relocation_bound:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0 /\
@@ -94,7 +96,6 @@ Triviality layout_decode_relocation_bound:
   activation_lookup (0:num) (concretize_positions C') (birth::ids) (fn::MAP (\f. f.cf_fn) stk)
     (token,aid) + sz < 2 ** 254
 Proof
-  assume_tac concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept >>
   strip_tac >>
   drule_all (Q.ISPECL [`concretize_positions C'`, `0:num`]
     (Q.GENL [`positions`, `default`] resolved_activation_lookup)) >>
@@ -107,7 +108,6 @@ Proof
      MEM (Allocation aid,concretize_positions C' owner aid,sz) g.fn_mems_used` by
     (fs[concretizeLayoutMetadataScheduleTheory.canonical_metadata_def] >>
      metis_tac[venomInstTheory.lookup_function_MEM, venomInstTheory.FIND_MEM]) >>
-  imp_res_tac o1_ctx_shape_implies_o2 >>
   drule_all ptr_stage_mems_endpoint_bound >> strip_tac >>
   fs[] >> decide_tac
 QED
@@ -170,7 +170,8 @@ QED
 
 Theorem layout_decode_relocation:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0 /\
@@ -251,7 +252,8 @@ QED
 
 Theorem concretize_comparison_geometry_headroom_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   EVERY wf_function C.ctx_functions /\ s.vs_alloca_next < dimword (:256) /\
@@ -334,8 +336,11 @@ Theorem concretize_comparison_geometry:
     activation_lookup (0:num) (concretize_positions C') (birth::ids)
       (fn::MAP (\f. f.cf_fn) stk) (token,aid) + sz < dimword (:256)
 Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL concretize_comparison_geometry_headroom_static) >>
+  rpt gen_tac >> mp_tac (PURE_REWRITE_RULE
+    [concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept, AND_CLAUSES]
+    (Q.INST [`view` |-> `o1_walk_view rpolicy 2`] (SPEC_ALL concretize_comparison_geometry_headroom_static))) >>
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
+  mp_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >>
   tautLib.TAUT_TAC
 QED
 
@@ -357,7 +362,8 @@ QED
 
 Theorem concretize_compare_local_complete_headroom_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   EVERY wf_function C.ctx_functions /\
@@ -373,7 +379,7 @@ Theorem concretize_compare_local_complete_headroom_static:
     (birth::ids) ((rp,rv)::anns) /\
   lifetime_ok n (birth::ids) (JointConfig stk PG G tn fn inst s oms om hs h) /\
   (~ctx_has_dalloca C ==> SND o_f rv = G) /\
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   (inst.inst_opcode = EQ \/ inst.inst_opcode = LT \/ inst.inst_opcode = GT) /\
   inst.inst_outputs = [v] /\ step_inst_base inst s = OK post /\
   relocation_env s t /\ relocation_reader_context s t /\

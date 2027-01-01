@@ -1,5 +1,6 @@
 Theory concretizeLayoutCanonicalCallEntry
 Ancestors
+  o2PassContract[qualified]
   ptrSafeRun[qualified] concretizeLayoutCutSafe o1SafeUpto concretizeLayoutCanonicalDriver concretizeLayoutCallRunEntry
   concretizeLayoutPairedEntry concretizeLayoutAlignedControl
   concretizeLayoutPhaseCorridor concretizeLayoutPhaseOrigin
@@ -101,7 +102,8 @@ QED
 
 Theorem layout_canonical_call_entry:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   layout_cut_safe D lo ncut vs0 C qend /\ vs0.vs_allocas = FEMPTY /\
   joint_trace vs0 C q0 es qs qend /\
@@ -163,8 +165,8 @@ Proof
      metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
   `MEM caller C.ctx_functions` by metis_tac[ptrSafeRunTheory.frame_reachable_functions_member] >>
   `MEM fn C.ctx_functions` by metis_tac[lookup_function_MEM] >>
-  `o1_fn_shape C caller /\ o1_fn_shape C fn /\ fn.fn_eom = NONE` by
-    fs[o1_ctx_shape_def, EVERY_MEM] >>
+  `o1_fn_shape_at ShapeO2 C caller /\ o1_fn_shape_at ShapeO2 C fn /\ fn.fn_eom = NONE` by
+    fs[o2PassContractTheory.o1_ctx_shape_at_def, EVERY_MEM] >>
   `?P. fn_ptr_ok P caller` by
     (fs[layout_cut_safe_def, ptr_discipline_upto_def, EVERY_MEM] >> metis_tac[]) >>
   `gas_cut ncut vs0 s /\ ptr_discipline_upto F lo ncut C vs0` by
@@ -206,7 +208,7 @@ Proof
   `out.fn_blocks = (concretize_function_with_positions layout.cl_positions fn).fn_blocks` by
     fs[layout_stage_row_def, apply_context_concretize_layout_def, apply_concretize_layout_def] >>
   `EVERY bb_well_formed fn.fn_blocks /\ ~NULL out.fn_blocks` by
-    fs[o1_fn_shape_def, wf_function_def, EVERY_MEM,
+    fs[o2PassContractTheory.o1_fn_shape_at_components, wf_function_def, EVERY_MEM,
        fn_has_entry_def, concretize_positions_blocks, NULL_EQ] >>
   `s.vs_labels = t.vs_labels` by
     (qpat_x_assum `phase.lop_config = _` (fn th =>

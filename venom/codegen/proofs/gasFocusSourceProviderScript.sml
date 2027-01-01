@@ -2788,7 +2788,10 @@ Proof
   `!entry src. (stage 3).ctx_entry = SOME entry /\
        lookup_function entry (stage 3).ctx_functions = SOME src ==>
        !l ending. FLOOKUP src.fn_bb_eom l = SOME ending ==> ending <= cpl.cp_max_static_eom` by
-    (rpt strip_tac >> drule_all concretizeStageBlockEndTheory.concretize_stage_block_end_le_max_live >> simp[]) >>
+    (rpt strip_tac >> imp_res_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >>
+     drule_all (PURE_REWRITE_RULE
+      [concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept, AND_CLAUSES]
+      (Q.INST [`view` |-> `o1_walk_view rpolicy 2`] concretizeStageBlockEndTheory.concretize_stage_block_end_le_max_live)) >> simp[]) >>
   `!stk PG G tn fn inst s.
       frame_reachable F V (stage 3) stk PG G tn fn inst s /\ gas_cut n V s ==>
       !entry src bound.

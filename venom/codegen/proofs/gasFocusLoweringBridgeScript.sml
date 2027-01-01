@@ -135,7 +135,9 @@ Proof
   `!entry src. C3.ctx_entry = SOME entry /\
        lookup_function entry C3.ctx_functions = SOME src ==>
        !l ending. FLOOKUP src.fn_bb_eom l = SOME ending ==> ending <= eom` by
-    (rpt strip_tac >> drule_all concretize_stage_block_end_le_max_live >> simp[]) >>
+    (rpt strip_tac >> drule_all (PURE_REWRITE_RULE
+      [concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept, AND_CLAUSES]
+      (Q.INST [`view` |-> `o1_walk_view rpolicy 2`] concretize_stage_block_end_le_max_live)) >> simp[]) >>
   `!stk PG G tn fn inst s.
       frame_reachable F root3 C3 stk PG G tn fn inst s /\ gas_cut n root3 s ==>
       !entry src bound.

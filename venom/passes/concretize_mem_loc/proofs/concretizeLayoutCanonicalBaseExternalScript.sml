@@ -1,5 +1,7 @@
 Theory concretizeLayoutCanonicalBaseExternal
-Ancestors concretizeLayoutCutSafe concretizeLayoutCanonicalBase concretizeLayoutCanonicalDriver
+Ancestors
+  o2ConcretizeSharedPilotScratch[qualified]
+  concretizeLayoutCutSafe concretizeLayoutCanonicalBase concretizeLayoutCanonicalDriver
   concretizeLayoutSelectedBaseInterface concretizeLayoutCompletedJump
   ptrDiscipline venomExecSemantics venomInst list
   concretizeLayoutPhaseExternal concretizeStepStructure concretizeLayoutLocalReturn
@@ -8,7 +10,8 @@ Ancestors concretizeLayoutCutSafe concretizeLayoutCanonicalBase concretizeLayout
 
 Theorem layout_canonical_external_pending:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ctx_inst_ids_distinct C /\
   (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\
@@ -55,7 +58,7 @@ Proof
   drule layout_canonical_ordinary_edge >>
   disch_then (drule_at (Pat `layout_ordinary_trace _ _ _ _ _ _ _ _`)) >>
   disch_then (qspecl_then [`post`, `i`] mp_tac) >> simp[] >> strip_tac >>
-  `ALL_DISTINCT (fn_labels fn)` by fs[o1_fn_shape_def, wf_function_def] >>
+  `ALL_DISTINCT (fn_labels fn)` by fs[o2PassContractTheory.o1_fn_shape_at_components, wf_function_def] >>
   `active_inst fn i s` by fs[decoration_at_def] >>
   `~in_revert_forward fn s` by
     (irule active_inst_not_revert_forward >> simp[] >> qexists `i` >> fs[MEM]) >>
@@ -84,7 +87,8 @@ QED
 
 Theorem layout_canonical_external_success_requests_headroom_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   EVERY wf_function C.ctx_functions /\
@@ -166,8 +170,11 @@ Theorem layout_canonical_external_success_requests:
     layout_canonical_success D lo vs0 C C' q0 es qs ass qend n F (INL g) post tpost /\
     LIST_REL (request_agree_except D) post.vs_requests tpost.vs_requests
 Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL layout_canonical_external_success_requests_headroom_static) >>
+  rpt gen_tac >> mp_tac (PURE_REWRITE_RULE
+    [concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept, AND_CLAUSES]
+    (Q.INST [`view` |-> `o1_walk_view rpolicy 2`] (SPEC_ALL layout_canonical_external_success_requests_headroom_static))) >>
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
+  mp_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >>
   tautLib.TAUT_TAC
 QED
 
@@ -203,9 +210,12 @@ Theorem layout_canonical_external_success_headroom_static:
     layout_canonical_success D lo vs0 C C' q0 es qs ass qend n F (INL g) post tpost
 Proof
   strip_tac >>
+  imp_res_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >>
   `layout_cut_safe D lo (SUC (LENGTH vs0.vs_gas_readings)) vs0 C qend` by
     simp[layout_cut_safe_whole_run] >>
-  drule_all layout_canonical_external_success_requests_headroom_static >>
+  drule_all (PURE_REWRITE_RULE
+    [concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept, AND_CLAUSES]
+    (Q.INST [`view` |-> `o1_walk_view rpolicy 2`] layout_canonical_external_success_requests_headroom_static)) >>
   strip_tac >> qexists `tpost` >> simp[]
 QED
 

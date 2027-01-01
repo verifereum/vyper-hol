@@ -1,5 +1,6 @@
 Theory focusExitCorrect
 Ancestors
+  o2PassContract[qualified]
   jointRequestCut frameJointTrace frameJointTransition jointTraceMemory
   codegenSymRel dftContractGas o1PassLift
   contextPlanLayoutProps contextRawReachable ctxLookupAgree dretDesugarDefs
@@ -139,7 +140,8 @@ Proof
   disj2_tac >>
   `joint_config_reachable vs0 C (JointConfig stk PG G tn fn inst s oms om hs h)` by
     metis_tac[joint_trace_reachable_at, LESS_EQ_REFL] >>
-  drule_all_then (assume_tac o CONJUNCT1) joint_reachable_forwarding_control >>
+  drule_all_then (assume_tac o CONJUNCT1) (PURE_REWRITE_RULE [o2PassContractTheory.o1_ctx_shape_at_o1]
+      (Q.INST [`shape` |-> `ShapeO1`] joint_reachable_forwarding_control)) >>
   qpat_assum `decode_read_at fn inst s`
     (qx_choose_then `bb` (assume_tac o CONJUNCT1) o CONJUNCT2 o
      PURE_REWRITE_RULE [decode_read_at_def]) >>
@@ -198,7 +200,8 @@ Proof
   disj2_tac >>
   `joint_config_reachable vs0 C (JointConfig stk PG G tn fn inst s oms om hs h)` by
     metis_tac[joint_trace_reachable_at, LESS_EQ_REFL] >>
-  drule_all_then (assume_tac o CONJUNCT1) joint_reachable_forwarding_control >>
+  drule_all_then (assume_tac o CONJUNCT1) (PURE_REWRITE_RULE [o2PassContractTheory.o1_ctx_shape_at_o1]
+      (Q.INST [`shape` |-> `ShapeO1`] joint_reachable_forwarding_control)) >>
   qpat_assum `in_revert_forward fn s`
     (qx_choose_then `bb` (assume_tac o CONJUNCT1) o
      PURE_REWRITE_RULE [in_revert_forward_def]) >>
