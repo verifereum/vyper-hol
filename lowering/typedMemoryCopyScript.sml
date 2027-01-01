@@ -346,15 +346,6 @@ Proof
   disch_then (qspecl_then [`off`, `type_memory_size tv`] mp_tac) >> simp[]
 QED
 
-Theorem typed_copy_sparse_lookup_wf:
-  !kvs tv n i. kvs_val_wf kvs tv n ==>
-    val_wf tv (case ALOOKUP kvs i of NONE => default_value tv | SOME v => v)
-Proof
-  Induct >> simp[val_wf_def, cj 1 val_wf_default_value_proof] >>
-  Cases >> simp[val_wf_def] >> rpt strip_tac >>
-  Cases_on `q = i` >> gvs[] >> metis_tac[]
-QED
-
 Theorem typed_copy_sparse_prefix_frame:
   typed_copy_sparse_prefix kvs tv n off k mem /\ kvs_val_wf kvs tv n /\
   typed_copy_frame (off + k * type_memory_size tv) len mem mem' ==>
@@ -362,7 +353,7 @@ Theorem typed_copy_sparse_prefix_frame:
 Proof
   rw[typed_copy_sparse_prefix_def] >>
   irule typed_copy_frame_preserves_source >> conj_tac
-  >- metis_tac[typed_copy_sparse_lookup_wf] >>
+  >- metis_tac[represented_sparse_lookup_val_wf] >>
   qexistsl_tac [`len`, `off + k * type_memory_size tv`, `mem`] >>
   simp[] >> disj1_tac >> drule typed_copy_array_subinterval >>
   disch_then (qspecl_then [`off`, `type_memory_size tv`] mp_tac) >> simp[]
@@ -2069,11 +2060,15 @@ Theorem typed_copy_sarray_representation:
 Proof
   strip_tac >> drule_all typed_copy_default_widening >> strip_tac >>
   conj_tac
-  >- (rpt strip_tac
-      >- (irule typed_copy_sparse_lookup_wf >> qexists_tac `N` >> fs[val_wf_def])
-      >- (asm_rewrite_tac[] >> irule typed_copy_sparse_lookup_wf >>
-          qexists_tac `N` >> fs[val_wf_def])
-      >> metis_tac[typed_copy_sarray_element]) >>
+  >- (rpt gen_tac >> strip_tac >>
+      drule_all_then assume_tac typed_copy_sarray_element >>
+      `val_wf stv (case ALOOKUP kvs i of NONE => default_value stv | SOME v => v) /\
+       val_wf dtv (case ALOOKUP kvs i of NONE => default_value stv | SOME v => v)` by
+        (MATCH_MP_TAC (Q.INST [`n` |-> `N`, `sty` |-> `sty`, `dty` |-> `dty`,
+           `tenv` |-> `tenv`, `off` |-> `off`, `mem` |-> `mem`]
+           represented_sparse_copy_lookup_wf) >>
+         fs[val_wf_def]) >>
+      simp[]) >>
   rpt strip_tac >> irule typed_copy_sarray_indexed >> gvs[]
 QED
 

@@ -247,15 +247,6 @@ Proof
   rpt strip_tac >> first_x_assum (qspec_then `i` mp_tac) >> simp[]
 QED
 
-Theorem typed_memory_sparse_lookup_wf:
-  !kvs tv n i. kvs_val_wf kvs tv n ==>
-    val_wf tv (case ALOOKUP kvs i of NONE => default_value tv | SOME v => v)
-Proof
-  Induct >> simp[valueEncodingDefsTheory.val_wf_def, cj 1 val_wf_default_value_proof] >>
-  Cases >> simp[valueEncodingDefsTheory.val_wf_def] >> rpt strip_tac >>
-  Cases_on `q = i` >> gvs[] >> metis_tac[]
-QED
-
 Theorem typed_memory_sparse_lookup_type:
   value_has_type (ArrayTV tv (Fixed n)) (ArrayV (SArrayV kvs)) /\
   evaluate_type tenv et = SOME tv ==>

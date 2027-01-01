@@ -18,7 +18,7 @@
 Theory exprSimBufferEmpty
 Ancestors
   valueEncodingProofs valueEncodingProps valueEncoding valueEncodingDefs vyperValue vyperTyping vyperTypeSystem vyperTypeValues builtinSimple
-  list rich_list
+  list rich_list valueInfMemory vyperTypeDefaults
 Libs
   wordsLib
 
@@ -149,6 +149,34 @@ Proof
      irule default_memory_zero_bytes >> simp[mem_bytes_at_def]) >>
   Induct >> simp[val_wf_def] >> Cases >> simp[val_wf_def, alistTheory.ALOOKUP_def] >>
   rpt strip_tac >> Cases_on `q = i` >> gvs[] >> metis_tac[]
+QED
+
+Theorem represented_sparse_copy_lookup_wf:
+  type_widens_to tenv sty dty /\
+  evaluate_type tenv sty = SOME stv /\ evaluate_type tenv dty = SOME dtv /\
+  default_value stv = default_value dtv /\
+  kvs_val_wf kvs stv n /\ kvs_val_wf kvs dtv n /\ i < n /\
+  val_in_memory (ArrayTV stv (Fixed n)) (ArrayV (SArrayV kvs)) off mem ==>
+  val_wf stv (case ALOOKUP kvs i of NONE => default_value stv | SOME v => v) /\
+  val_wf dtv (case ALOOKUP kvs i of NONE => default_value stv | SOME v => v)
+Proof
+  strip_tac >> Cases_on `ALOOKUP kvs i` >> simp[]
+  >- (`val_in_memory stv (default_value stv) (off + i * type_memory_size stv) mem`
+         by fs[val_in_memory_def] >>
+      `value_has_type stv (default_value stv)` by
+        metis_tac[vyperTypeDefaultsTheory.default_value_has_type_thm] >>
+      `value_no_inf stv (default_value stv)` by
+        metis_tac[evaluated_typed_memory_no_inf] >>
+      `default_inf_leaves_ok (K F) stv` by metis_tac[typed_no_inf_default] >>
+      `default_inf_leaves_ok (K F) dtv` by
+        (irule type_widens_to_default_inf_leaves >>
+         goal_assum (drule_at (Pat `type_widens_to tenv sty dty`)) >>
+         qexists_tac `stv` >> simp[]) >>
+      conj_tac >- metis_tac[val_in_memory_default_val_wf] >>
+      irule val_in_memory_default_val_wf >>
+      qexistsl_tac [`[]:word8 list`, `0`] >>
+      irule default_memory_zero_bytes >> simp[mem_bytes_at_def]) >>
+  metis_tac[kvs_val_wf_mem, alistTheory.ALOOKUP_MEM]
 QED
 
 Theorem mem_bytes_at_zero_extend:
