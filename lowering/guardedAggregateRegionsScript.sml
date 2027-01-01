@@ -18,15 +18,12 @@ Proof
   Cases_on `n` >> simp[compile_copy_memory_def, guarded_emit_op_void]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0065
-Proof
-  simp[compile_store_bytestring_def, compile_bytestring_copy_len_def] >> compose
-QED
-*)
 Triviality guarded_copy_bytes[simp]:
   guarded_lowering_region_action (compile_store_bytestring src dst)
 Proof
-  cheat
+  simp[compile_store_bytestring_def,
+       SIMP_RULE (srw_ss()) [compile_bytestring_rounded_len_def, comp_bind_assoc,
+         fragFuelTheory.comp_bind_return] compile_bytestring_copy_len_def] >> compose
 QED
 
 Theorem guarded_store_memory[simp]:

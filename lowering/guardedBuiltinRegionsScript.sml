@@ -306,22 +306,18 @@ Proof
        LET_THM, pairTheory.UNCURRY] >> compose_with [guarded_scalar_builtins]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0068
+Triviality guarded_stage_intcall_args:
+  (!ty e. guarded_lowering_region_action (cfn ce ty e)) ==>
+  !es flags tys. guarded_lowering_region_action (compile_stage_intcall_args cfn ce es flags tys)
 Proof
   strip_tac >> Induct >> Cases_on `flags` >> Cases_on `tys` >>
   simp[compile_stage_intcall_args_def] >>
   rpt gen_tac >>
   all_tac >~ [`compile_stage_intcall_args cfn ce (_::_) (flag::_) (_::_)`] >-
     (Cases_on `flag` >> simp[compile_stage_intcall_args_def] >>
-     compose_with [compile_store_bytestring_def, compile_bytestring_copy_len_def]) >>
+     compose_with [compile_store_bytestring_def, compile_bytestring_copy_len_def,
+    compile_bytestring_rounded_len_def]) >>
   compose
-QED
-*)
-Triviality guarded_stage_intcall_args:
-  (!ty e. guarded_lowering_region_action (cfn ce ty e)) ==>
-  !es flags tys. guarded_lowering_region_action (compile_stage_intcall_args cfn ce es flags tys)
-Proof
-  cheat
 QED
 
 Triviality guarded_fresh_vars[simp]:

@@ -1444,10 +1444,15 @@ Proof
   match_mp_tac (full_beta write_step_store_or_copy) >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0063
+Triviality write_step_bytestring_copy_length:
+  ^(inst [alpha |-> ``:operand``] write_step) last
+    (\issued st. ^write_root_invariant P first last func ce issued reserved st)
+    (compile_bytestring_copy_len src)
+    (\u issued st. ^write_root_invariant P first last func ce issued reserved st)
 Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
-  PURE_REWRITE_TAC [compile_bytestring_copy_len_def] >>
+  PURE_REWRITE_TAC [SIMP_RULE (srw_ss()) [compile_bytestring_rounded_len_def, comp_bind_assoc,
+                         fragFuelTheory.comp_bind_return] compile_bytestring_copy_len_def] >>
   qabbrev_tac
     `frame_ok = \issued st. ^write_root_invariant P first last func ce issued reserved st` >>
   `!issued st. frame_ok issued st <=>
@@ -1460,15 +1465,6 @@ Proof
     (qunabbrev_tac `frame_ok` >> CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
      match_mp_tac (full_beta write_step_emit_op_nonwrite) >>
      simp[mk_inst_def, mem_write_ops_def])])
-QED
-*)
-Triviality write_step_bytestring_copy_length:
-  ^(inst [alpha |-> ``:operand``] write_step) last
-    (\issued st. ^write_root_invariant P first last func ce issued reserved st)
-    (compile_bytestring_copy_len src)
-    (\u issued st. ^write_root_invariant P first last func ce issued reserved st)
-Proof
-  cheat
 QED
 
 Triviality write_step_store_bytestring:

@@ -253,24 +253,6 @@ Proof
                 compile_revert_with_custom_error_def, guarded_reason_message, guarded_create_copy_actions]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0070
-Proof
-  rpt conj_tac
-  >- simp[Once compile_stmt_def]
-  >- stmt_regions [Once compile_stmt_def]
-  >- stmt_regions [Once compile_stmt_def, guarded_local_alloca, guarded_assign_value]
-  >- stmt_regions [Once compile_stmt_def, guarded_clear_slots,
-                   guarded_memory_actions, guarded_assign_value]
-  >- stmt_regions [Once compile_stmt_def, guarded_tuple_unpack]
-  >- stmt_regions [Once compile_stmt_def, guarded_ptr_store]
-  >- stmt_regions [Once compile_stmt_def, guarded_recheck_target, guarded_dynamic_array_append]
-  >- stmt_regions [Once compile_stmt_def, guarded_recheck_target, guarded_extend_array]
-  >- stmt_regions [Once compile_stmt_def, guarded_log_topics, guarded_create_copy_actions]
-  >- (Cases_on `reason` >> simp[compile_stmt_def, guarded_revert_forms, LET_THM])
-  >> stmt_regions [Once compile_stmt_def, guarded_internal_return_env, guarded_external_return,
-                   guarded_return_unlock, guarded_typed_store]
-QED
-*)
 Theorem guarded_statement_actions:
   guarded_lowering_region_action (compile_stmt ce lc ty Pass) /\
   guarded_lowering_region_action (compile_stmt ce lc ty (Expr e)) /\
@@ -284,5 +266,22 @@ Theorem guarded_statement_actions:
   guarded_lowering_region_action (compile_stmt ce lc ty (Raise reason)) /\
   guarded_lowering_region_action (compile_stmt ce lc ty (Return (SOME e)))
 Proof
-  cheat
+  rpt conj_tac
+  >- simp[Once compile_stmt_def]
+  >- stmt_regions [Once compile_stmt_def]
+  >- stmt_regions [Once compile_stmt_def, guarded_local_alloca, guarded_assign_value]
+  >- stmt_regions [Once compile_stmt_def, guarded_clear_slots,
+                   guarded_memory_actions, guarded_assign_value]
+  >- stmt_regions [Once compile_stmt_def, guarded_tuple_unpack]
+  >- stmt_regions [Once compile_stmt_def, guarded_ptr_store]
+  >- stmt_regions [Once compile_stmt_def, guarded_recheck_target, guarded_dynamic_array_append]
+  >- stmt_regions [Once compile_stmt_def, guarded_recheck_target, guarded_extend_array]
+  >- stmt_regions [Once compile_stmt_def, guarded_log_topics, guarded_create_copy_actions]
+  >- (Cases_on `reason` >> simp[compile_stmt_def, guarded_revert_forms, LET_THM])
+  >> stmt_regions
+       [Once compile_stmt_def, guarded_internal_return_env, guarded_external_return,
+        guarded_return_unlock, guarded_typed_store, guarded_encode_return,
+        SIMP_RULE (srw_ss()) [compile_bytestring_rounded_len_def, comp_bind_assoc,
+          fragFuelTheory.comp_bind_return] compile_external_inf_return_def,
+        compile_safe_add_def, type_bits_def, is_signed_type_def, compile_alloc_dynamic_def]
 QED
