@@ -23,12 +23,22 @@ Proof
   metis_tac[coherent_output_unique]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0063
+Theorem selected_argument_decoder_accepts_from_nonbulk:
+  (!ce env sf ty tv maxn ei asz msz dyn.
+    abi_decoder_coherent ce env sf ty tv /\
+    selected_decoder_accepts ce env sf ty tv /\
+    abi_decoder_header ce env (ArrayT ty (Dynamic maxn)) (ArrayTV tv (Dynamic maxn)) /\
+    type_to_abi_dec_info sf ce (ArrayT ty (Dynamic maxn)) =
+      DecDynArray ei asz msz dyn maxn /\ (dyn \/ dec_info_needs_clamp ei) ==>
+    selected_decoder_accepts ce env sf (ArrayT ty (Dynamic maxn))
+      (ArrayTV tv (Dynamic maxn))) ==>
+  !ce env sf ty tv. abi_decoder_coherent ce env sf ty tv ==>
+    selected_decoder_accepts ce env sf ty tv
 Proof
   strip_tac >> ho_match_mp_tac calldata_coherent_induction >>
   rpt conj_tac >> rpt gen_tac >> strip_tac
   >- (irule selected_atomic_accepts >> Cases_on `bt` >>
-      gvs[is_word_type_def, is_bytestring_type_def] >>
+      gvs[is_word_type_def, is_bytestring_type_def, abi_decoder_scalar_valid_def] >>
       rename1 `BytesT bound` >> Cases_on `bound` >>
       gvs[is_word_type_def, is_bytestring_type_def, abi_decoder_scalar_valid_def])
   >- (irule selected_atomic_accepts >> simp[is_word_type_def])
@@ -50,19 +60,4 @@ Proof
   >- (irule abiDecoderCoherenceTheory.struct_case >>
       gvs[LIST_REL_CONJ, SF ETA_ss] >> metis_tac[]) >>
   rpt strip_tac >> gvs[] >> metis_tac[coherent_children_accept]
-QED
-*)
-Theorem selected_argument_decoder_accepts_from_nonbulk:
-  (!ce env sf ty tv maxn ei asz msz dyn.
-    abi_decoder_coherent ce env sf ty tv /\
-    selected_decoder_accepts ce env sf ty tv /\
-    abi_decoder_header ce env (ArrayT ty (Dynamic maxn)) (ArrayTV tv (Dynamic maxn)) /\
-    type_to_abi_dec_info sf ce (ArrayT ty (Dynamic maxn)) =
-      DecDynArray ei asz msz dyn maxn /\ (dyn \/ dec_info_needs_clamp ei) ==>
-    selected_decoder_accepts ce env sf (ArrayT ty (Dynamic maxn))
-      (ArrayTV tv (Dynamic maxn))) ==>
-  !ce env sf ty tv. abi_decoder_coherent ce env sf ty tv ==>
-    selected_decoder_accepts ce env sf ty tv
-Proof
-  cheat
 QED

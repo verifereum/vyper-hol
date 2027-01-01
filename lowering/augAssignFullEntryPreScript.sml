@@ -33,7 +33,13 @@ Proof
   simp[main_module_def, ALOOKUP_def]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0055
+Theorem typed_nested_immutable_root_nonword:
+  !t vt env id root_ty.
+    type_place_target env t = SOME vt /\
+    target_root t = TopLevelNameTarget (NONE,id) /\
+    t <> TopLevelNameTarget (NONE,id) /\
+    FLOOKUP env.bare_global_assignable (NONE,id) = SOME root_ty ==>
+    ~is_word_type root_ty
 Proof
   ho_match_mp_tac base_assignment_target_induct >>
   simp[target_root_def,type_place_target_SubscriptTarget,type_place_target_AttributeTarget] >>
@@ -43,19 +49,9 @@ Proof
       Cases_on `root_ty` >> gvs[subscript_vtype_def,is_word_type_def])
   >- metis_tac[]
   >- (gvs[type_place_target_TopLevelNameTarget] >>
-      Cases_on `root_ty` >> gvs[attribute_type_def,is_word_type_def]) >>
+      Cases_on `root_ty` >> gvs[attribute_type_def,is_word_type_def] >>
+      rename1 `BaseT bt` >> Cases_on `bt` >> gvs[attribute_type_def,is_word_type_def]) >>
   metis_tac[]
-QED
-*)
-Theorem typed_nested_immutable_root_nonword:
-  !t vt env id root_ty.
-    type_place_target env t = SOME vt /\
-    target_root t = TopLevelNameTarget (NONE,id) /\
-    t <> TopLevelNameTarget (NONE,id) /\
-    FLOOKUP env.bare_global_assignable (NONE,id) = SOME root_ty ==>
-    ~is_word_type root_ty
-Proof
-  cheat
 QED
 
 Theorem augassign_entry_target_indices_pre:

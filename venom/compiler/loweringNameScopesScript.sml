@@ -711,18 +711,14 @@ Proof
   PURE_REWRITE_TAC [compile_with_byte_offset_def] >> decimal_actions_tac []
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0047
-Proof
-  REPEAT (CHANGED_TAC BETA_TAC) >> strip_tac >>
-  PURE_REWRITE_TAC [compile_store_bytestring_def, compile_bytestring_copy_len_def] >>
-  decimal_actions_tac []
-QED
-*)
 Theorem decimal_bytestring_copy:
   ^decimal_operand src /\ ^decimal_operand dst ==>
   ^decimal_unit_action (\_. T) (compile_store_bytestring src dst)
 Proof
-  cheat
+  REPEAT (CHANGED_TAC BETA_TAC) >> strip_tac >>
+  PURE_REWRITE_TAC [compile_store_bytestring_def, SIMP_RULE (srw_ss()) [compile_bytestring_rounded_len_def, comp_bind_assoc,
+                         fragFuelTheory.comp_bind_return] compile_bytestring_copy_len_def] >>
+  decimal_actions_tac []
 QED
 
 val decimal_memory_rules =
@@ -5035,7 +5031,9 @@ Proof
     (CONV_RULE (REDEPTH_CONV BETA_CONV) (cj 3 decimal_statement_primitives)))
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0049
+Triviality decimal_stmt_return_some:
+  ^decimal_statement_encode /\ ^decimal_env ce ==>
+  ^decimal_unit_action (\_. T) (compile_stmt ce lc ty (Return (SOME e)))
 Proof
   REPEAT (CHANGED_TAC BETA_TAC) >>
   disch_then (CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC) >>
@@ -5053,6 +5051,20 @@ Proof
      ASM_REWRITE_TAC [] >> decimal_env_tac >>
      rename1 `ce.ce_return_pc = SOME (PtrVar opnd bytes)` >>
      Cases_on `opnd` >> fs[]) >>
+  (Cases_on `is_inf_bytestring_type ty` >> PURE_ASM_REWRITE_TAC [COND_CLAUSES]
+   >- (Cases_on `ce.ce_raw_return` >> ASM_REWRITE_TAC []
+       >- (qabbrev_tac `guard = ce.ce_nonreentrant` >> PairCases_on `guard` >>
+           simp[LET_THM] >> decimal_rule_tac [decimal_external_return] >>
+           conj_tac >- first_assum ACCEPT_TAC >> simp[]) >>
+       PURE_REWRITE_TAC
+         [SIMP_RULE (srw_ss()) [compile_bytestring_rounded_len_def, comp_bind_assoc,
+           fragFuelTheory.comp_bind_return] compile_external_inf_return_def,
+          compile_alloc_dynamic_def, comp_ignore_bind_def] >>
+       decimal_bind_tac
+       >- (SIMP_TAC bool_ss [AND_CLAUSES] >>
+           MATCH_ACCEPT_TAC (SIMP_RULE bool_ss [AND_CLAUSES]
+             (CONV_RULE (REDEPTH_CONV BETA_CONV) decimal_return_unlock))) >>
+       decimal_actions_tac (cj 2 decimal_abi_encode_rec :: CONJUNCTS decimal_safe_arithmetic))) >>
   PURE_REWRITE_TAC [LET_THM] >> REPEAT (CHANGED_TAC BETA_TAC) >>
   decimal_bind_tac >>
   TRY (W (fn (_,g) =>
@@ -5077,13 +5089,6 @@ Proof
   decimal_step decimal_external_return >>
   simp_tac (srw_ss()) [] >>
   REPEAT (FIRST [first_assum ACCEPT_TAC, first_assum (ACCEPT_TAC o SIMP_RULE bool_ss []), conj_tac])
-QED
-*)
-Triviality decimal_stmt_return_some:
-  ^decimal_statement_encode /\ ^decimal_env ce ==>
-  ^decimal_unit_action (\_. T) (compile_stmt ce lc ty (Return (SOME e)))
-Proof
-  cheat
 QED
 
 val decimal_stmt_value_rows = ``EVERY (\(row:vyper_value # type). ^decimal_value (FST row))``;
