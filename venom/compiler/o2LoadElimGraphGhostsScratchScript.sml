@@ -11,9 +11,7 @@ Ancestors
 
 Libs o2RunStageTermsLib
 
-val le_in = fst (dest_imp
-  (o2RunStageTermsLib.stage ``CFP_Simple VP_LoadElimination`` ``[16; 25]``
-    ``o2_stale_run_ok C vs``));
+val le_in = subst [``j:num`` |-> ``pos:num``] (fst (dest_imp (o2RunStageTermsLib.stage ``CFP_Simple VP_LoadElimination`` ``[16; 25]`` ``o2_stale_run_ok C vs``)));
 val le_lo = ``fixed_region_reserved lo C /\ ptr_discipline_of F o2_ptr_ok lo C vs``;
 val le_S = ``wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ first_block_no_phi fn /\
   le_reachable_ssa fn``;
