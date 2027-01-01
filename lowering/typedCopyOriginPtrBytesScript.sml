@@ -54,6 +54,7 @@ Proof
           venomStateTheory.update_var_def] >>
      rpt strip_tac >> gvs[]) >>
   gvs[compile_store_bytestring_def, compile_bytestring_copy_len_def,
+      compile_bytestring_rounded_len_def,
       emit_op_def, emit_void_def, comp_bind_def, comp_ignore_bind_def,
       fresh_id_def, fresh_var_def, emit_def, comp_return_def, LET_THM] >>
   simp[exprLoweringPropsTheory.emitted_insts_def, DROP_APPEND1] >>
@@ -79,7 +80,6 @@ Proof
 QED
 
 (* Each arithmetic instruction checks its operands, then normalizes its ghosts. *)
-(* TEMPORARILY CHEATED - unbounded return break count, round build-0049
 Resume compile_store_bytestring_inst_seq_ptr[rounding_not]:
   simp[Once inst_seq_ptr_def,
        venomExecSemanticsTheory.step_inst_base_opcode_eqs,
@@ -114,10 +114,6 @@ Resume compile_store_bytestring_inst_seq_ptr[rounding_not]:
        venomStateTheory.eval_operand_def, venomStateTheory.lookup_var_def,
        finite_mapTheory.FLOOKUP_UPDATE] >>
   suspend "rounding_add_length"
-QED
-*)
-Resume compile_store_bytestring_inst_seq_ptr[rounding_not]:
-  cheat
 QED
 
 Resume compile_store_bytestring_inst_seq_ptr[rounding_add_length]:
@@ -356,7 +352,21 @@ Proof
   simp[]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0050
+Theorem typed_copy_origin_ptr_bytestring_entry:
+  !cenv tenv ctx dty sty dtv stv v.
+    acyclic_struct_metadata cenv.ce_struct_fields /\
+    sfields_tenv_consistent cenv.ce_struct_fields tenv /\
+    (!name fields. FLOOKUP cenv.ce_struct_fields name = SOME fields ==>
+      ALL_DISTINCT (MAP FST fields) /\
+      EVERY (\(fname, fty, sz). !tv.
+        evaluate_type tenv fty = SOME tv ==> sz = type_memory_size tv) fields) /\
+    is_bytestring_type dty /\
+    type_widens_to tenv sty dty /\
+    evaluate_type tenv sty = SOME stv /\
+    evaluate_type tenv dty = SOME dtv /\
+    value_has_type stv v /\ value_has_type dtv v /\
+    val_wf stv v /\ val_wf dtv v ==>
+    typed_copy_origin_ptr_entry retaint cenv ctx dty sty dtv stv v
 Proof
   rpt gen_tac >> strip_tac >>
   drule_all typed_copy_bytestring_source >> strip_tac >>
@@ -447,6 +457,7 @@ Proof
     (qpat_x_assum `compile_store_bytestring _ _ _ = _` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >>
      simp[compile_store_bytestring_def, compile_bytestring_copy_len_def,
+          compile_bytestring_rounded_len_def, LET_THM,
           emit_op_def, emit_void_def, comp_bind_def, comp_ignore_bind_def,
           fresh_var_def, fresh_id_def, emit_def, comp_return_def] >>
      strip_tac >> gvs[exprLoweringPropsTheory.emitted_insts_def, DROP_APPEND1,
@@ -508,23 +519,4 @@ Proof
    asm_rewrite_tac[] >>
    pure_rewrite_tac[valueEncodingDefsTheory.mem_bytes_at_def,
                     venomMemPropsTheory.mcopy_padded_read] >> REFL_TAC)
-QED
-*)
-Theorem typed_copy_origin_ptr_bytestring_entry:
-  !cenv tenv ctx dty sty dtv stv v.
-    acyclic_struct_metadata cenv.ce_struct_fields /\
-    sfields_tenv_consistent cenv.ce_struct_fields tenv /\
-    (!name fields. FLOOKUP cenv.ce_struct_fields name = SOME fields ==>
-      ALL_DISTINCT (MAP FST fields) /\
-      EVERY (\(fname, fty, sz). !tv.
-        evaluate_type tenv fty = SOME tv ==> sz = type_memory_size tv) fields) /\
-    is_bytestring_type dty /\
-    type_widens_to tenv sty dty /\
-    evaluate_type tenv sty = SOME stv /\
-    evaluate_type tenv dty = SOME dtv /\
-    value_has_type stv v /\ value_has_type dtv v /\
-    val_wf stv v /\ val_wf dtv v ==>
-    typed_copy_origin_ptr_entry retaint cenv ctx dty sty dtv stv v
-Proof
-  cheat
 QED

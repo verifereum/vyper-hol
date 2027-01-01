@@ -107,15 +107,6 @@ Proof
       rich_listTheory.DROP_APPEND1]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0040
-Proof
-  rpt strip_tac >>
-  gvs[compile_bytestring_copy_len_def, emitHelperTheory.emit_op_def,
-      comp_bind_def, comp_ignore_bind_def, comp_return_def,
-      fresh_id_def, fresh_var_def, emit_def] >>
-  simp[same_blocks_def, emitted_insts_def, rich_listTheory.DROP_APPEND1]
-QED
-*)
 Theorem buffer_copy_len_shape:
   !src out sa sb.
     compile_bytestring_copy_len src sa = (out,sb) ==>
@@ -124,14 +115,28 @@ Theorem buffer_copy_len_shape:
     sb.cs_next_var = sa.cs_next_var + 5 /\
     sb.cs_next_id = sa.cs_next_id + 5
 Proof
-  cheat
+  rpt strip_tac >>
+  gvs[compile_bytestring_copy_len_def,
+      compile_bytestring_rounded_len_def, LET_THM, emitHelperTheory.emit_op_def,
+      comp_bind_def, comp_ignore_bind_def, comp_return_def,
+      fresh_id_def, fresh_var_def, emit_def] >>
+  simp[same_blocks_def, emitted_insts_def, rich_listTheory.DROP_APPEND1]
 QED
 
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0041
+Theorem buffer_copy_len_run:
+  !src out sa sb s w len.
+    compile_bytestring_copy_len src sa = (out,sb) /\
+    eval_operand src s = SOME w /\ mload (w2n w) s = n2w len /\
+    32 + 32 * word_size len < dimword (:256) ==>
+    ?q. run_inst_seq (emitted_insts sa sb) s = OK q /\
+      eval_operand out q = SOME (n2w (32 + 32 * word_size len)) /\
+      (q with vs_vars := s.vs_vars) = s /\
+      (!x. not_fresh_at sa x ==> lookup_var x q = lookup_var x s)
 Proof
   rpt strip_tac >>
-  gvs[compile_bytestring_copy_len_def, emitHelperTheory.emit_op_def,
+  gvs[compile_bytestring_copy_len_def,
+      compile_bytestring_rounded_len_def, LET_THM, emitHelperTheory.emit_op_def,
       comp_bind_def, comp_ignore_bind_def, comp_return_def,
       fresh_id_def, fresh_var_def, emit_def] >>
   drule_then assume_tac step_MLOAD >>
@@ -169,19 +174,6 @@ Proof
   gvs[not_fresh_at_def, Abbr `v0`, Abbr `v1`, Abbr `v2`, Abbr `v3`,
       ASCIInumbersTheory.toString_11, lookup_var_def,
       finite_mapTheory.FLOOKUP_UPDATE]
-QED
-*)
-Theorem buffer_copy_len_run:
-  !src out sa sb s w len.
-    compile_bytestring_copy_len src sa = (out,sb) /\
-    eval_operand src s = SOME w /\ mload (w2n w) s = n2w len /\
-    32 + 32 * word_size len < dimword (:256) ==>
-    ?q. run_inst_seq (emitted_insts sa sb) s = OK q /\
-      eval_operand out q = SOME (n2w (32 + 32 * word_size len)) /\
-      (q with vs_vars := s.vs_vars) = s /\
-      (!x. not_fresh_at sa x ==> lookup_var x q = lookup_var x s)
-Proof
-  cheat
 QED
 
 (* TEMPORARILY CHEATED - unbounded datatype break count, round build-0042
