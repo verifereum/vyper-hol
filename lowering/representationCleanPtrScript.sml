@@ -247,7 +247,21 @@ Proof
   Cases_on `b'` >> gvs[] >> Cases_on `b` >> gvs[]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0030
+Theorem expr_val_at_raw_return_resources:
+  !ctx func cenv cx ty sa sb es v op s tv w G tn n.
+    stmt_state_rel H ctx func cenv cx es s /\
+    expr_val_at cenv cx ty sa sb es v op s /\
+    ptr_val_ok cx ty v op G tn s /\
+    evaluate_type (get_tenv cx) ty = SOME tv /\ ~is_word_type ty /\
+    eval_operand op s = SOME w /\
+    ((?bs. v = BytesV bs /\ n = LENGTH bs /\
+           tv <> BaseTV AddressT /\ (!k. tv <> BaseTV (BytesT (Fixed k)))) \/
+     (?str. v = StringV str /\ n = LENGTH str)) ==>
+    ?src. op = Var src /\ lookup_var src s = SOME w /\
+      ptr_covers G tn src s (32+n) /\ n < dimword (:256) /\
+      w2n w + 32 + n <= dimword (:256) /\
+      mem_word_at (w2n w) s.vs_memory = n2w n /\
+      (!i. w2n w <= i /\ i < w2n w+32+n ==> i NOTIN tn.t_mem)
 Proof
   rpt gen_tac >> strip_tac >>
   `val_wf tv v` by (fs[loweringPostsTheory.expr_val_at_def] >> metis_tac[]) >>
@@ -270,7 +284,9 @@ Proof
       >- (drule val_in_memory_bytes_word >> simp[]) >>
       drule robust_val_in_memory_bytes_clean >> simp[] >>
       rpt strip_tac >> Cases_on `i < w2n w + 32` >> metis_tac[NOT_LESS]) >>
-  conj_tac >- fs[val_in_memory_def] >>
+  conj_tac
+  >- (Cases_on `tv` >> gvs[val_in_memory_def] >>
+      rename1 `BaseTV bt` >> Cases_on `bt` >> gvs[val_in_memory_def]) >>
   drule robust_val_in_memory_string_clean >>
   rpt strip_tac >>
   Cases_on `i < w2n w + 32`
@@ -279,23 +295,4 @@ Proof
   `w2n w + 32 <= i /\ i < w2n w + 32 + LENGTH str` by decide_tac >>
   qpat_x_assum `!i. w2n w + 32 <= i /\ _ ==> _`
     (qspec_then `i` mp_tac) >> simp[]
-QED
-*)
-Theorem expr_val_at_raw_return_resources:
-  !ctx func cenv cx ty sa sb es v op s tv w G tn n.
-    stmt_state_rel H ctx func cenv cx es s /\
-    expr_val_at cenv cx ty sa sb es v op s /\
-    ptr_val_ok cx ty v op G tn s /\
-    evaluate_type (get_tenv cx) ty = SOME tv /\ ~is_word_type ty /\
-    eval_operand op s = SOME w /\
-    ((?bs. v = BytesV bs /\ n = LENGTH bs /\
-           tv <> BaseTV AddressT /\ (!k. tv <> BaseTV (BytesT (Fixed k)))) \/
-     (?str. v = StringV str /\ n = LENGTH str)) ==>
-    ?src. op = Var src /\ lookup_var src s = SOME w /\
-      ptr_covers G tn src s (32+n) /\ n < dimword (:256) /\
-      w2n w + 32 + n <= dimword (:256) /\
-      mem_word_at (w2n w) s.vs_memory = n2w n /\
-      (!i. w2n w <= i /\ i < w2n w+32+n ==> i NOTIN tn.t_mem)
-Proof
-  cheat
 QED

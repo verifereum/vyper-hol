@@ -428,7 +428,18 @@ QED
    NoneT inside: the compiler gives NoneT AbiComplex [], for which there is
    no plan). sf is the struct map the recursion has narrowed to tenv's
    structs; the sizes and flags come from the whole map. *)
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0026
+Theorem type_to_abi_enc_info_plan:
+  !tenv ty.
+    assignable_type tenv ty ==>
+    !sf cenv tenv0.
+      tenv SUBMAP tenv0 /\
+      sfields_tenv_consistent sf tenv /\
+      (!k a. FLOOKUP tenv k = SOME (StructArgs a) ==> FST k = NONE) /\
+      sfields_tenv_consistent cenv.ce_struct_fields tenv0 /\
+      (!k a. FLOOKUP tenv0 k = SOME (StructArgs a) ==> FST k = NONE) /\
+      (!t tv. evaluate_type tenv0 t = SOME tv ==>
+              type_memory_bytes cenv t = type_memory_size tv) ==>
+      abi_enc_plan tenv ty (type_to_abi_enc_info sf cenv ty)
 Proof
   ho_match_mp_tac assignable_type_ind >> rpt conj_tac >> rpt gen_tac
   >~ [`StructT nsid`]
@@ -470,7 +481,7 @@ Proof
   >~ [`BaseT bt`]
   >- (rpt strip_tac >>
       gvs[assignable_type_def, well_formed_type_def, IS_SOME_EXISTS] >>
-      Cases_on `bt` >> TRY (rename1 `BytesT bd` >> Cases_on `bd`) >>
+      Cases_on `bt` >> gvs[] >> TRY (rename1 `BytesT bd` >> Cases_on `bd`) >>
       simp[type_to_abi_enc_info_def, abi_enc_plan_bytes,
            abi_enc_plan_string] >>
       irule abi_enc_plan_static_copy >> simp[is_abi_dynamic_def] >>
@@ -482,22 +493,6 @@ Proof
       irule abi_enc_plan_static_copy >> simp[is_abi_dynamic_def] >>
       first_assum (irule_at Any) >> simp[]) >>
   simp[assignable_type_def]
-QED
-*)
-Theorem type_to_abi_enc_info_plan:
-  !tenv ty.
-    assignable_type tenv ty ==>
-    !sf cenv tenv0.
-      tenv SUBMAP tenv0 /\
-      sfields_tenv_consistent sf tenv /\
-      (!k a. FLOOKUP tenv k = SOME (StructArgs a) ==> FST k = NONE) /\
-      sfields_tenv_consistent cenv.ce_struct_fields tenv0 /\
-      (!k a. FLOOKUP tenv0 k = SOME (StructArgs a) ==> FST k = NONE) /\
-      (!t tv. evaluate_type tenv0 t = SOME tv ==>
-              type_memory_bytes cenv t = type_memory_size tv) ==>
-      abi_enc_plan tenv ty (type_to_abi_enc_info sf cenv ty)
-Proof
-  cheat
 QED
 
 (* ===== The return plan ===== *)
@@ -517,7 +512,21 @@ QED
    (not NoneT, and none inside it), the plan update_cenv_ret_abi builds is a
    plan for the type the ABI encodes, and the buffer is exactly its ABI size
    bound. *)
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0030
+Theorem update_cenv_ret_abi_plan:
+  !tops cenv ret.
+    ALL_DISTINCT (FLAT (MAP (type_def_keys_toplevel (NONE:num option)) tops)) /\
+    cenv.ce_struct_fields = make_struct_fields_map tops /\
+    assignable_type (type_env tops) ret ==>
+    abi_enc_plan (type_env tops)
+      (if needs_external_call_wrap ret /\
+          is_dynamic (vyper_to_abi_type (type_env tops) ret)
+       then TupleT [ret] else ret)
+      (update_cenv_ret_abi cenv ret).ce_ret_enc_info /\
+    vyper_abi_size_bound (type_env tops)
+      (if needs_external_call_wrap ret /\
+          is_dynamic (vyper_to_abi_type (type_env tops) ret)
+       then TupleT [ret] else ret) =
+      (update_cenv_ret_abi cenv ret).ce_max_return_size
 Proof
   rpt gen_tac >> strip_tac >>
   `sfields_tenv_consistent cenv.ce_struct_fields (type_env tops)`
@@ -543,31 +552,15 @@ Proof
   `type_env tops SUBMAP type_env tops` by simp[] >>
   drule_all abi_elem_props >> strip_tac >>
   drule (cj 1 vyper_to_abi_type_dynamic) >> strip_tac >>
+  `~is_inf_bytestring_type ret` by
+    (CCONTR_TAC >> fs[] >> Cases_on `ret` >> gvs[] >>
+     rename1 `BaseT bt` >> Cases_on `bt` >> gvs[assignable_type_def]) >>
   simp[update_cenv_ret_abi_def, external_return_needs_wrap_eq] >>
   IF_CASES_TAC >> gvs[] >>
   conj_tac >- (irule abi_enc_plan_tuple >> gvs[] >>
                drule_all abi_enc_plans_replicate >>
                disch_then (qspec_then `SUC 0` mp_tac) >> gvs[REPLICATE]) >>
   simp[vyper_abi_size_bound_def]
-QED
-*)
-Theorem update_cenv_ret_abi_plan:
-  !tops cenv ret.
-    ALL_DISTINCT (FLAT (MAP (type_def_keys_toplevel (NONE:num option)) tops)) /\
-    cenv.ce_struct_fields = make_struct_fields_map tops /\
-    assignable_type (type_env tops) ret ==>
-    abi_enc_plan (type_env tops)
-      (if needs_external_call_wrap ret /\
-          is_dynamic (vyper_to_abi_type (type_env tops) ret)
-       then TupleT [ret] else ret)
-      (update_cenv_ret_abi cenv ret).ce_ret_enc_info /\
-    vyper_abi_size_bound (type_env tops)
-      (if needs_external_call_wrap ret /\
-          is_dynamic (vyper_to_abi_type (type_env tops) ret)
-       then TupleT [ret] else ret) =
-      (update_cenv_ret_abi cenv ret).ce_max_return_size
-Proof
-  cheat
 QED
 
 (* The same at the env package_external_fn builds. *)
