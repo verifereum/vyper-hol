@@ -2594,6 +2594,15 @@ Definition preserves_dalloca_windows_def:
       compiler_dalloca_windows window st'
 End
 
+Theorem dalloca_windows_all_accepted:
+  (!chunk k. window chunk k) ==> preserves_dalloca_windows window m
+Proof
+  strip_tac >>
+  `!insts. dalloca_windows window insts` by
+    (rw[dalloca_windows_def] >> qexistsl_tac [`[]`, `insts`, `[]`, `j`] >> simp[]) >>
+  simp[preserves_dalloca_windows_def, compiler_dalloca_windows_def, EVERY_MEM]
+QED
+
 Theorem dalloca_windows_return:
   preserves_dalloca_windows window (comp_return x)
 Proof
@@ -3318,6 +3327,140 @@ Definition inf_return_dalloca_window_def:
       inf_return_dalloca_chunk chunk k
 End
 
+(* Evaluate one primitive before substituting its state into the continuation. *)
+val inf_return_emit_conv = SIMP_CONV (srw_ss())
+  [emit_op_def, emit_void_def, emit_inst_def, comp_bind_def, comp_ignore_bind_def,
+   comp_return_def, fresh_id_def, fresh_var_def, emit_def, LET_THM];
+
+val inf_return_advance = CONV_TAC (LAND_CONV (LAND_CONV
+  (REWR_CONV comp_bind_def THENC TRY_CONV (REWR_CONV LET_THM) THENC
+   RAND_CONV inf_return_emit_conv THENC pairLib.PAIRED_BETA_CONV THENC
+   TRY_CONV (RATOR_CONV BETA_CONV))));
+
+Theorem compile_external_inf_return_chunk[local]:
+  (?n. bt = BaseT (BytesT (Dynamic n)) \/ bt = BaseT (StringT n)) /\
+  compile_external_inf_return val_op
+    (type_to_abi_enc_info ce.ce_struct_fields ce (TupleT [bt])) sa = (x,sr) ==>
+  sr.cs_blocks = sa.cs_blocks /\ sr.cs_current_bb = sa.cs_current_bb /\
+  sr.cs_next_label = sa.cs_next_label /\
+  ?chunk. sr.cs_current_insts = sa.cs_current_insts ++ chunk /\
+    MAP (\i. i.inst_opcode) chunk =
+      [MLOAD; NOT; ADD; AND; LT; ISZERO; ASSERT;
+       ADD; LT; ISZERO; ASSERT; ADD; LT; ISZERO; ASSERT; DALLOCA;
+       ALLOCA; MSTORE; ADD; ADD; MLOAD; ADD; MLOAD; ADD; AND; ADD;
+       MSTORE; ADD; MCOPY; NOT; ADD; AND; ADD; MSTORE; ADD; MSTORE; MLOAD; RETURN]
+Proof
+  strip_tac >>
+  qpat_x_assum `compile_external_inf_return _ _ _ = _` mp_tac >>
+  gvs[] >>
+  simp[compile_external_inf_return_def, compile_bytestring_rounded_len_def,
+       exprLoweringTheory.compile_safe_add_def, compile_alloc_dynamic_def,
+       exprLoweringTheory.type_to_abi_enc_info_def, is_abi_dynamic_def,
+       abi_embedded_static_size_def, compile_abi_encode_child_def, compile_alloc_buffer_def,
+       type_bits_def, is_signed_type_def, LET_THM,
+       comp_ignore_bind_def, comp_bind_assoc, fragFuelTheory.comp_bind_return] >>
+  ntac 6 inf_return_advance >>
+  ntac 6 inf_return_advance >>
+  ntac 6 inf_return_advance >>
+  ntac 6 inf_return_advance >>
+  ntac 6 inf_return_advance >>
+  rpt (CHANGED_TAC inf_return_advance) >>
+  CONV_TAC (LAND_CONV (LAND_CONV inf_return_emit_conv)) >>
+  REWRITE_TAC [pairTheory.PAIR_EQ] >> strip_tac >>
+  qpat_x_assum `_ = sr` (SUBST1_TAC o SYM) >>
+  simp[] >> PURE_REWRITE_TAC [GSYM APPEND_ASSOC, APPEND] >>
+  simp[mk_inst_def]
+QED
+
+Theorem inf_return_chunk_tail:
+  inf_return_dalloca_chunk chunk k ==>
+  ?steps ret. DROP k chunk = steps ++ [ret] /\ ret.inst_opcode = RETURN /\
+    EVERY (\i. ~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE) steps /\
+    (!j. 0 < j /\ j < LENGTH steps ==> (EL j steps).inst_opcode <> DALLOCA)
+Proof
+  strip_tac >> fs[inf_return_dalloca_chunk_def] >>
+  drule_at (Pat `compile_external_inf_return _ _ _ = _`)
+    compile_external_inf_return_chunk >>
+  (impl_tac >- metis_tac[]) >> strip_tac >>
+  gvs[DROP_LENGTH_APPEND] >>
+  rename1 `MAP (\i. i.inst_opcode) suffix = _` >>
+  `LENGTH suffix = 38` by
+    (qpat_assum `MAP _ suffix = _` (mp_tac o AP_TERM ``LENGTH:opcode list -> num``) >> simp[]) >>
+  `suffix <> []` by (CCONTR_TAC >> fs[]) >>
+  `(EL 15 suffix).inst_opcode = DALLOCA` by
+    (qpat_assum `MAP _ suffix = _` (mp_tac o AP_TERM ``EL 15:opcode list -> opcode``) >>
+     simp[EL_MAP]) >>
+  `k = 15` by (qpat_x_assum `!j. _ ==> _` (qspec_then `15` mp_tac) >> simp[]) >> gvs[] >>
+  (qexistsl_tac [`TAKE 22 (DROP 15 suffix)`, `EL 37 suffix`] >>
+   conj_tac
+   >- (`DROP 37 suffix = [EL 37 suffix]` by
+         (mp_tac (Q.ISPECL [`suffix:instruction list`, `38`] DROP_PREn_LAST_CONS) >>
+          simp[LAST_EL, TAKE_LENGTH_ID_rwt, DROP_LENGTH_TOO_LONG]) >>
+       mp_tac (Q.ISPECL [`22`, `DROP 15 (suffix:instruction list)`] TAKE_DROP) >>
+       PURE_REWRITE_TAC [DROP_DROP_T] >> simp[]) >>
+   conj_tac
+   >- (qpat_assum `MAP _ suffix = _` (mp_tac o AP_TERM ``EL 37:opcode list -> opcode``) >>
+       simp[EL_MAP]) >>
+   conj_tac
+   >- (mp_tac (Q.ISPECL [`\op. ~is_terminator op /\ op <> INVOKE`,
+          `\i:instruction. i.inst_opcode`, `TAKE 22 (DROP 15 (suffix:instruction list))`] EVERY_MAP) >>
+       simp[MAP_DROP, MAP_TAKE, is_terminator_def, TAKE_def, DROP_def]) >>
+   simp[LENGTH_TAKE, LENGTH_DROP, EL_TAKE, EL_DROP] >>
+   rpt strip_tac >> first_x_assum irule >> decide_tac)
+QED
+
+Theorem inf_return_chunk_index[local]:
+  MAP (\i. i.inst_opcode) chunk =
+      [MLOAD; NOT; ADD; AND; LT; ISZERO; ASSERT;
+       ADD; LT; ISZERO; ASSERT; ADD; LT; ISZERO; ASSERT; DALLOCA;
+       ALLOCA; MSTORE; ADD; ADD; MLOAD; ADD; MLOAD; ADD; AND; ADD;
+       MSTORE; ADD; MCOPY; NOT; ADD; AND; ADD; MSTORE; ADD; MSTORE; MLOAD; RETURN] /\
+  j < LENGTH chunk ==>
+  ((EL j chunk).inst_opcode = DALLOCA <=> j = 15)
+Proof
+  strip_tac >>
+  qabbrev_tac `ops = MAP (\i. i.inst_opcode) chunk` >>
+  `LENGTH ops = LENGTH chunk /\ (EL j chunk).inst_opcode = EL j ops` by
+    simp[Abbr `ops`, EL_MAP] >>
+  `EL 15 ops = DALLOCA /\ EVERY (\op. op <> DALLOCA) (TAKE 15 ops) /\
+    EVERY (\op. op <> DALLOCA) (DROP 16 ops)` by simp[] >>
+  qpat_x_assum `ops = _` kall_tac >>
+  asm_rewrite_tac [] >> reverse eq_tac
+  >- (disch_then SUBST1_TAC >> first_assum ACCEPT_TAC) >>
+  strip_tac >> CCONTR_TAC >>
+  Cases_on `j < 15`
+  >- (qpat_x_assum `EVERY _ (TAKE 15 ops)`
+        (mp_tac o Q.SPEC `j` o REWRITE_RULE [EVERY_EL]) >>
+      simp[EL_TAKE, LENGTH_TAKE_EQ] >> decide_tac) >>
+  qpat_x_assum `EVERY _ (DROP 16 ops)`
+    (mp_tac o Q.SPEC `j - 16` o REWRITE_RULE [EVERY_EL]) >>
+  `j - 16 + 16 = j /\ j - 16 < LENGTH ops - 16` by decide_tac >>
+  simp[LENGTH_DROP, EL_DROP]
+QED
+
+Theorem dalloca_windows_external_inf_return:
+  (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k) /\
+  is_bytestring_type bt ==>
+  preserves_dalloca_windows window
+    (compile_external_inf_return val_op
+      (type_to_abi_enc_info ce.ce_struct_fields ce (TupleT [bt])))
+Proof
+  rw[preserves_dalloca_windows_def] >>
+  `?n. bt = BaseT (BytesT (Dynamic n)) \/ bt = BaseT (StringT n)` by
+    (Cases_on `bt` >> fs[oneline is_bytestring_type_def] >>
+     Cases_on `b` >> fs[oneline is_bytestring_type_def] >>
+     rename1 `?n. bd = Dynamic n` >> Cases_on `bd` >> fs[oneline is_bytestring_type_def]) >>
+  drule_at (Pat `compile_external_inf_return _ _ _ = _`) compile_external_inf_return_chunk >>
+  (impl_tac >- metis_tac[]) >> strip_tac >>
+  fs[compiler_dalloca_windows_def] >> irule dalloca_windows_append >> simp[] >>
+  rewrite_tac[dalloca_windows_def] >> gen_tac >> strip_tac >>
+  qexistsl_tac [`[]`, `chunk`, `[]`, `j`] >> simp[] >>
+  first_x_assum irule >> rewrite_tac[inf_return_dalloca_chunk_def] >>
+  map_every qexists_tac [`val_op`, `bt`, `n`, `ce`, `st`, `st'`, `()`] >>
+  simp[DROP_LENGTH_APPEND] >>
+  metis_tac[inf_return_chunk_index]
+QED
+
 (* Statement-facing steps track only branch destinations.  The stronger
    copy-side certificates are still sufficient, but not necessary here. *)
 Definition peak_target_emit_step_def:
@@ -3378,6 +3521,49 @@ Theorem peak_target_emit_from_strong[local]:
 Proof
   rw[peak_emit_step_def, peak_target_emit_step_def] >>
   irule peak_window_targets_every >> simp[]
+QED
+
+Theorem peak_target_region_external_inf_return:
+  (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k) /\
+  (?n. bt = BaseT (BytesT (Dynamic n)) \/ bt = BaseT (StringT n)) /\
+  compile_state_ok sa /\
+  compile_external_inf_return val_op
+    (type_to_abi_enc_info ce.ce_struct_fields ce (TupleT [bt])) sa = (x,sr) ==>
+  peak_target_region_step window allowed {} sa sr
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all compile_external_inf_return_chunk >> strip_tac >>
+  `EVERY (\i. extend_window_targets i = [] /\ i.inst_opcode <> SETFMP) chunk` by
+    (`EVERY (\opc. ~MEM opc [JMP; JNZ; DJMP; SETFMP]) (MAP (\i. i.inst_opcode) chunk)` by simp[] >>
+     fs[EVERY_MAP, EVERY_MEM] >> rpt strip_tac >>
+     first_x_assum drule >> strip_tac >> Cases_on `i.inst_opcode` >>
+     fs[loweringCallBudgetHistoryTheory.extend_window_targets_def, get_successors_def]) >>
+  `added_labels sa sr = [] /\ added_insts sa sr = chunk` by
+    (simp[added_labels_def, added_insts_def, state_insts_def, all_blocks_def] >>
+     simp[DROP_APPEND]) >>
+  `peak_target_emit_step allowed sa sr` by
+    (simp[peak_target_emit_step_def, compile_state_ok_def, bound_labels_def,
+          cs_extends_same_block, rich_listTheory.IS_PREFIX_APPEND, EVERY_MEM] >>
+     fs[EVERY_MEM, compile_state_ok_def, bound_labels_def]) >>
+  `!k. k < LENGTH chunk /\ (EL k chunk).inst_opcode = DALLOCA ==> window chunk k` by
+    (rpt strip_tac >> first_x_assum irule >> rewrite_tac[inf_return_dalloca_chunk_def] >>
+     qpat_x_assum `?n. _` strip_assume_tac >>
+     map_every qexists_tac [`val_op`, `bt`, `n`, `ce`, `sa`, `sr`, `x`] >>
+     fs[DROP_LENGTH_APPEND] >> metis_tac[inf_return_chunk_index]) >>
+  simp[peak_target_region_step_def] >> strip_tac >> conj_tac
+  >- (rpt gen_tac >> strip_tac >> disj1_tac >>
+      qpat_x_assum `peak_new_position _ _ _ _` mp_tac >>
+      simp[peak_new_position_def, all_blocks_def] >> strip_tac >>
+      qpat_x_assum `bb = _` SUBST_ALL_TAC >>
+      fs[peak_local_window_def, EL_APPEND_EQN] >>
+      `~(j < LENGTH sa.cs_current_insts)` by decide_tac >> fs[] >>
+      `j - LENGTH sa.cs_current_insts < LENGTH chunk` by decide_tac >>
+      `window chunk (j - LENGTH sa.cs_current_insts)` by (first_x_assum irule >> simp[]) >>
+      qexistsl_tac [`sa.cs_current_insts`, `chunk`, `[]`, `j - LENGTH sa.cs_current_insts`] >>
+      simp[] >> decide_tac) >>
+  rpt gen_tac >> strip_tac >>
+  `cs_extends sa sr /\ compile_state_ok sr` by fs[peak_target_emit_step_def] >>
+  drule_all peak_new_position_added >> simp[] >> fs[EVERY_MEM] >> metis_tac[]
 QED
 
 Theorem peak_target_region_step_from_open:
