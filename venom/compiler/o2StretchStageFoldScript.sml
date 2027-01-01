@@ -38,6 +38,10 @@ Ancestors
   simplifyCfgAvailability o2RunStagesScratch algebraicOptDefs algebraicOptEntryScratch
   o2WalkStepWrappers o2WholeContextSimScratch
   makeSsaCurrentFnSameContext[qualified,ignore_grammar]
+  o1ContractSimplifyCfg[qualified,ignore_grammar]
+  o2ScfgDjumpSccpShape[qualified,ignore_grammar]
+  o2ScfgDjumpStickyShape[qualified,ignore_grammar]
+  o2ScfgGasEventsScratch[qualified,ignore_grammar]
 
 val pass_at = LIST_CONJ (map (fn n => EVAL ``EL ^(numSyntax.term_of_int n) o2_fn_passes``)
   [37, 44, 47, 48, 49, 54, 55]);
@@ -1470,14 +1474,6 @@ Proof
   cheat
 QED
 
-(* SimplifyCFG at 42: simplify_cfg_djmp_bisim_o2, with the row's
-   scfg_djmp_inv F at 41. *)
-Theorem mid_scfg42_fixed_filling:
-  ^(mid_keep 42 ``VP_SimplifyCFG`` [])
-Proof
-  cheat
-QED
-
 Triviality stretch_bo_pass:
   fn_pass_step rpolicy (CFP_Simple VP_BranchOptimization) observed sp f out ==>
   ?live. branch_opt_function_supply live sp f = (out.fpo_function,out.fpo_supply)
@@ -2204,6 +2200,121 @@ Proof
      mp_tac (Q.SPECL [`fuel`,`X`,`f`,`s`] (cj 3 gas_count_suffix)) >>
      gvs[gas_count_suffix_def, gas_events_length] >> metis_tac[]) >>
   simp[runs_rel_def] >> metis_tac[]
+QED
+
+Triviality stretch_replay_bisim_fuel:
+  fn_bisim_fuel I f h /\ fn_bisim f h /\ fn_entry_state f s /\
+  (!fuel. gas_event_pad (\e. F) (gas_events_blocks fuel X f s)
+    s.vs_gas_readings rs) /\
+  (!fuel. ((?ir u. run_blocks fuel X f s = IntRet ir u) \/
+           (?u. run_blocks fuel X f s = Halt u)) ==>
+    DROP (gas_count_blocks fuel X f s) s.vs_gas_readings =
+    DROP (gas_count_blocks fuel X f s) rs) ==>
+  runs_rel mid_res (\fuel. run_blocks fuel X f s)
+    (\fuel. run_blocks fuel X h (s with vs_gas_readings := rs))
+Proof
+  strip_tac >> qabbrev_tac `t = s with vs_gas_readings := rs` >>
+  `fn_entry_state f t` by fs[Abbr `t`,fn_entry_state_def] >>
+  `!fuel. gas_prefix (LENGTH (gas_events_blocks fuel X f s)) rs =
+    gas_prefix (LENGTH (gas_events_blocks fuel X f s)) s.vs_gas_readings` by
+    fs[gas_event_pad_no_deletions] >>
+  `!fuel fuel'. frame_result_rel (run_blocks fuel X f t) (run_blocks fuel' X h t) ==>
+     (terminates (run_blocks fuel X f s) <=> terminates (run_blocks fuel' X h t)) /\
+     (terminates (run_blocks fuel X f s) ==>
+       mid_res (run_blocks fuel X f s) (run_blocks fuel' X h t))` by
+    (rpt gen_tac >> strip_tac >>
+     `result_equiv UNIV (run_blocks fuel X f t) (run_blocks fuel' X h t)` by
+       metis_tac[makeSsaCurrentFnSameContextTheory.frame_result_rel_or_eq_result_equiv_univ] >>
+     qpat_x_assum `!fuel. gas_prefix _ _ = _` (qspec_then `fuel` assume_tac) >>
+     drule gas_blocks_prefix_result >> simp[GSYM markerTheory.Abbrev_def] >> strip_tac >>
+     irule ae_replay_result >> simp[run_blocks_not_OK] >>
+     qexistsl_tac [`run_blocks fuel X f t`,`DROP (LENGTH (gas_events_blocks fuel X f s)) rs`,`UNIV`] >>
+     simp[] >> rpt strip_tac >>
+     mp_tac (Q.SPECL [`fuel`,`X`,`f`,`s`] (cj 3 gas_count_suffix)) >>
+     gvs[gas_count_suffix_def,gas_events_length] >> metis_tac[]) >>
+  `!fuel. terminates (run_blocks fuel X f s) <=> terminates (run_blocks fuel X f t)` by
+    (gen_tac >> qpat_x_assum `!fuel. gas_prefix _ _ = _` (qspec_then `fuel` assume_tac) >>
+     drule gas_blocks_prefix_result >> simp[GSYM markerTheory.Abbrev_def] >> strip_tac >>
+     Cases_on `run_blocks fuel X f s` >> Cases_on `run_blocks fuel X f t` >>
+     gvs[lift_result_def,terminates_def]) >>
+  fs[fn_bisim_fuel_def,fn_bisim_def] >>
+  simp_tac bool_ss [runs_rel_def,GSYM markerTheory.Abbrev_def] >>
+  conj_tac
+  >- (rpt strip_tac >>
+      `frame_result_rel (run_blocks fuel X f t) (run_blocks fuel X h t)` by metis_tac[] >>
+      metis_tac[]) >>
+  rpt strip_tac >>
+  rename1 `terminates (run_blocks target_fuel X h t)` >>
+  `?fuel. frame_result_rel (run_blocks fuel X f t) (run_blocks target_fuel X h t)` by metis_tac[] >>
+  metis_tac[]
+QED
+
+(* SimplifyCFG at 42: the O2 DJMP invariant gives forward same-fuel
+   and backward variable-fuel simulation. *)
+Theorem mid_scfg42_fixed_filling:
+  ^(mid_keep 42 ``VP_SimplifyCFG`` [])
+Proof
+  strip_tac >>
+  qabbrev_tac `X = stretch_ctx C form 41 g` >>
+  qabbrev_tac `Y = stretch_ctx C form 42 g` >>
+  qabbrev_tac `f = form 41 g` >>
+  qabbrev_tac `h = form 42 g` >>
+  qabbrev_tac `R = \nm. list_precedes nm g names` >>
+  `h = simplify_cfg_fn f` by metis_tac[o1ContractSimplifyCfgTheory.simplify_cfg_pass_step_function] >>
+  `wf_function f /\ fn_inst_wf f /\ first_block_no_preds f /\
+    first_block_no_phi f /\ EVERY o2_label_positions_ok (fn_insts f)` by
+    fs[o1_fn_shape_at_def,fn_shape_ok_at_def,inst_shape_ok_at_def,EVERY_MEM] >>
+  `o2_fn_row 41 f` by fs[o2_fn_row_djmp_inv_def] >>
+  `ssa_weak f /\ scfg_djmp_inv F f` by fs[o2_fn_row_djmp_inv_def,o2_fn_row_def] >>
+  `simplify_cfg_fn_ok f` by metis_tac[o2ScfgDjumpSccpShapeTheory.scfg_fn_ok_weak_ssa] >>
+  `fn_bisim_fuel I f h /\ fn_bisim f h` by metis_tac[o2ScfgDjumpStickyShapeTheory.simplify_cfg_djmp_bisim_o2] >>
+  `ctx_agree R X Y` by
+    (simp[Abbr `R`,Abbr `X`,Abbr `Y`] >> metis_tac[stretch_scope_agree]) >>
+  `EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts h)` by
+    metis_tac[o2_walk_step_memtop_absent,EVAL ``MEM (CFP_Simple VP_SimplifyCFG) o2_fn_passes``] >>
+  `!nm. MEM nm (fn_invoke_targets h) ==> MEM nm (fn_invoke_targets f)` by
+    gvs[fn_pass_step_def,introduces_no_invoke_edges_def,fn_invoke_targets_def,EVERY_MEM] >>
+  `fn_calls_within R h` by
+    (fs[fn_calls_within_def,inst_calls_within_def,EVERY_MEM] >>
+     rpt strip_tac >> rename1 `decode_invoke j = SOME (nm,ops)` >>
+     `MEM nm (fn_invoke_targets h)` by
+       (simp[fn_invoke_targets_def,fcg_scan_function_def] >> metis_tac[ld_invoke_target_member]) >>
+     `?i rest. MEM i (fn_insts f) /\ i.inst_opcode = INVOKE /\
+        i.inst_operands = Label nm :: rest` by
+       metis_tac[fn_invoke_targets_def,fcg_scan_function_def,fcgBridgeTheory.mem_get_invoke_targets] >>
+     `decode_invoke i = SOME (nm,rest)` by simp[decode_invoke_def] >> metis_tac[]) >>
+  `fn_entry_label h = fn_entry_label f` by metis_tac[fn_bisim_def] >>
+  irule mid_fn_rel_padded_bridge >> simp[] >>
+  reverse conj_tac >- (qexists_tac `R` >> metis_tac[]) >>
+  rpt gen_tac >> strip_tac >>
+  `s.vs_current_bb = l` by metis_tac[fn_entry_state_def,optionTheory.SOME_11] >>
+  `s with <|vs_current_bb := l; vs_gas_readings := rs |> = s with vs_gas_readings := rs` by
+    simp[venom_state_component_equality] >>
+  `fn_entry_state f (s with vs_gas_readings := rs)` by fs[fn_entry_state_def] >>
+  simp[] >> conj_tac
+  >- (irule stretch_replay_bisim_fuel >> rpt conj_tac >> metis_tac[]) >>
+  `!fuel. gas_prefix (LENGTH (gas_events_blocks fuel X f s)) rs =
+          gas_prefix (LENGTH (gas_events_blocks fuel X f s)) s.vs_gas_readings` by
+    fs[gas_event_pad_no_deletions] >>
+  `!fuel. ?extra. gas_events_blocks fuel X h (s with vs_gas_readings := rs) =
+          gas_events_blocks fuel X f s ++ extra /\
+     ((?ir u. run_blocks fuel X f (s with vs_gas_readings := rs) = IntRet ir u) \/
+      (?u. run_blocks fuel X f (s with vs_gas_readings := rs) = Halt u) ==> extra = [])` by
+    (gen_tac >>
+     mp_tac (Q.INST [`ctx` |-> `X`,`n` |-> `fuel`,`local` |-> `F`,
+                     `s` |-> `s with vs_gas_readings := rs`] o2ScfgGasEventsScratchTheory.scfg_fn_gas_events_same_fuel) >>
+     impl_tac >- metis_tac[] >>
+     `gas_events_blocks fuel X f (s with vs_gas_readings := rs) = gas_events_blocks fuel X f s` by
+       metis_tac[gas_events_blocks_prefix_equal] >>
+     strip_tac >> qexists_tac `extra` >>
+     Cases_on `run_blocks fuel X f (s with vs_gas_readings := rs)` >> gvs[]) >>
+  conj_tac
+  >- (gen_tac >> disch_tac >>
+      first_x_assum (qspec_then `fuel` strip_assume_tac) >>
+      mp_tac (Q.INST [`C` |-> `X`,`fn` |-> `f`,`gs` |-> `rs`] gas_blocks_prefix_result) >>
+      impl_tac >- first_assum MATCH_ACCEPT_TAC >> strip_tac >>
+      Cases_on `run_blocks fuel X f (s with vs_gas_readings := rs)` >> gvs[lift_result_def]) >>
+  metis_tac[]
 QED
 
 Triviality stretch_fixed_same_fuel:
