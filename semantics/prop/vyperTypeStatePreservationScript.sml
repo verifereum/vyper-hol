@@ -14,6 +14,13 @@ Ancestors
 Libs
   wordsLib markerLib
 
+Theorem assignable_type_slots_in_range_empty_storage:
+  assignable_type tenv ty /\ evaluate_type tenv ty = SOME tv ==>
+    !off. slots_in_range empty_storage off tv
+Proof
+  metis_tac[assignable_type_evaluate_no_inf, CONJUNCT1 slots_in_range_empty_storage]
+QED
+
 (* ===== Scope operations ===== *)
 
 Theorem push_scope_preserves_state_well_typed:

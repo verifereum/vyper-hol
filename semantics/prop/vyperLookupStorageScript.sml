@@ -810,6 +810,48 @@ Proof
   metis_tac[])
 QED
 
+Theorem slots_in_range_empty_storage:
+  (!tv. (!v. value_no_inf tv v) ==> !off. slots_in_range empty_storage off tv) /\
+  (!tvs. EVERY (\tv. !v. value_no_inf tv v) tvs ==>
+    !off. tuple_slots_in_range empty_storage off tvs) /\
+  (!tv n. (!v. value_no_inf tv v) ==>
+    !off. static_slots_in_range empty_storage off tv n) /\
+  (!tv n. (!v. value_no_inf tv v) ==>
+    !off. dyn_slots_in_range empty_storage off tv n) /\
+  (!fields. EVERY (\p. !v. value_no_inf (SND p) v) fields ==>
+    !off. struct_slots_in_range empty_storage off fields)
+Proof
+  let
+    val ind = Q.SPECL [`\s off tv. s = empty_storage /\ (!v. value_no_inf tv v) ==> slots_in_range s off tv`,
+       `\s off tvs. s = empty_storage /\ EVERY (\tv. !v. value_no_inf tv v) tvs ==> tuple_slots_in_range s off tvs`,
+       `\s off tv n. s = empty_storage /\ (!v. value_no_inf tv v) ==> static_slots_in_range s off tv n`,
+       `\s off tv n. s = empty_storage /\ (!v. value_no_inf tv v) ==> dyn_slots_in_range s off tv n`,
+       `\s off fs. s = empty_storage /\ EVERY (\p. !v. value_no_inf (SND p) v) fs ==> struct_slots_in_range s off fs`]
+       slots_in_range_ind |> BETA_RULE
+  in
+    SUBGOAL_THEN (lhand (concl ind)) (fn th => mp_tac (MP ind th) >> metis_tac[])
+  end >>
+  rw[slots_in_range_def, word_slot_canonical_zero, read_slot_def,
+     vfmStateTheory.lookup_storage_def, vfmStateTheory.empty_storage_def, LET_THM] >> gvs[]
+  >- (qexists_tac `BytesV []` >> simp[inf_leaves_ok_def])
+  >- (qexists_tac `StringV ""` >> simp[inf_leaves_ok_def])
+  >- (first_x_assum irule >>
+      `!vs. values_inf_leaves_ok (K F) tvs vs` by metis_tac[cj 3 inf_leaves_ok_def] >>
+      pop_assum mp_tac >> POP_ASSUM_LIST (K ALL_TAC) >>
+      Induct_on `tvs` >> simp[] >> gen_tac >>
+      simp[Once listTheory.FORALL_LIST, inf_leaves_ok_def, FORALL_AND_THM] >> metis_tac[])
+  >- (first_x_assum irule >> gen_tac >>
+      first_x_assum (qspec_then `ArrayV (SArrayV [(0,v)])` mp_tac) >> simp[inf_leaves_ok_def])
+  >- (first_x_assum irule >> gen_tac >>
+      first_x_assum (qspec_then `ArrayV (DynArrayV [v])` mp_tac) >> simp[inf_leaves_ok_def])
+  >> first_x_assum irule >>
+  `!vs. fields_inf_leaves_ok (K F) ftypes vs` by metis_tac[cj 6 inf_leaves_ok_def] >>
+  pop_assum mp_tac >> POP_ASSUM_LIST (K ALL_TAC) >>
+  Induct_on `ftypes` >> simp[] >> Cases >>
+  simp[Once listTheory.FORALL_LIST, pairTheory.FORALL_PROD, inf_leaves_ok_def,
+       FORALL_AND_THM] >> metis_tac[]
+QED
+
 Theorem encode_tuple_slots_in_range:
   !tvs offset vs writes base storage.
     tuple_slots_in_range storage (base+offset) tvs /\
