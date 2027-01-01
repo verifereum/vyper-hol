@@ -1309,6 +1309,35 @@ Definition le_word_kept_def:
       j NOTIN new_site_bytes u v
 End
 
+Theorem o2_frame_mstore_value_no_provenance:
+  frame_reachable F vs C stk PG G tn fn inst s /\
+  EVERY (o2_ptr_ok P) C.ctx_functions /\
+  inst.inst_opcode = MSTORE /\ inst.inst_operands = [a; v] ==>
+  op_prov G v = NONE
+Proof
+  strip_tac >>
+  drule o2PtrProvenanceTheory.o2_frame_reachable_prov_support >>
+  disch_then (qspec_then `P` mp_tac) >> simp[] >> strip_tac >>
+  irule lowerDloadPtrSupportTheory.op_prov_outside_support >>
+  qexists_tac `fn_pv P fn` >> simp[] >>
+  qx_gen_tac `x` >> strip_tac >>
+  `MEM inst (fn_insts fn)` by
+    metis_tac[o1LowerDloadGhostTheory.frame_reachable_active_inst,
+              contextActiveInstPropsTheory.active_inst_mem_fn_insts] >>
+  `o2_ptr_ok P fn` by fs[EVERY_MEM] >>
+  `ptr_use_o2_ok P (fn_pv P fn) inst` by
+    (fs[o2PtrRowTheory.o2_ptr_ok_def] >>
+     qpat_x_assum `!j. MEM j (fn_insts fn) ==> j.inst_opcode <> BUMP /\ _`
+       (qspec_then `inst` mp_tac) >> simp[]) >>
+  `x IN fn_pv P fn ==> ptr_addr_only x inst` by
+    fs[o2PtrRowTheory.ptr_use_o2_ok_def,
+       pointerConfinedDefsTheory.is_pointer_preserving_op_def] >>
+  pop_assum mp_tac >>
+  simp[ptrStaticDisciplineTheory.ptr_addr_only_def,
+       memLocDefsTheory.mem_write_ops_def, memLocDefsTheory.mem_read_ops_def] >>
+  Cases_on `a = Var x` >> simp[]
+QED
+
 Theorem mem_word_taint_full_overwrite:
   (!k. k < 32 ==> off + k IN range_bytes (step_writes inst s s')) ==>
   mem_word_taint (mem_taint tn inst s s') off =
