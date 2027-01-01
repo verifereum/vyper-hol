@@ -1309,6 +1309,16 @@ Definition le_word_kept_def:
       j NOTIN new_site_bytes u v
 End
 
+Theorem mem_word_taint_full_overwrite:
+  (!k. k < 32 ==> off + k IN range_bytes (step_writes inst s s')) ==>
+  mem_word_taint (mem_taint tn inst s s') off =
+    {k | k < 32 /\ off + k IN written_taint tn inst s}
+Proof
+  strip_tac >>
+  simp[mem_word_taint_def, mem_taint_def, EXTENSION] >>
+  metis_tac[]
+QED
+
 Theorem le_ghost_history_word_kept:
   es = (pre ++ mid) ++ tail /\ pre <> [] /\
   le_occ_prefix C fn s0 (pre ++ mid) i s /\
