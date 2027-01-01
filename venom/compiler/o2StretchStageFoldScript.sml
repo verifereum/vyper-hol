@@ -36,7 +36,7 @@ Ancestors
   passSimulationProps passTransform phiElimCorrectness phiTransform phiOrigins phiSsa
   phiPrefixExecution phiOriginValues gasEventsBlockLockstep dftIndexedExec
   simplifyCfgAvailability o2RunStagesScratch algebraicOptDefs algebraicOptEntryScratch
-  o2WalkStepWrappers o2WholeContextSimScratch
+  o2WalkStepWrappers o2WholeContextSimScratch mmBlockSimProofs o2PassLabelRefs
   makeSsaCurrentFnSameContext[qualified,ignore_grammar]
   o1ContractSimplifyCfg[qualified,ignore_grammar]
   o2ScfgDjumpSccpShape[qualified,ignore_grammar]
@@ -1321,32 +1321,6 @@ Proof
     (SIMP_RULE std_ss [LET_THM] mid_ru45_fixed_filling)) >> simp[]
 QED
 
-(* PLACEHOLDER: MemMerge at 43, under the calldata bound, with what
-   stretch_mid_position has at input 42.  The landed function text is
-   mm_pass_correct, for a terminating source: its fn_inst_wf and wf_function
-   are the shape's, wf_ssa (R8) and all_reachable (R7) the row's,
-   ir_supply_covers_fn the step's, the calldata bound the guard's. *)
-Theorem mid_mm43_fixed_filling:
-  MEM g (ctx_fn_names C) /\
-  lookup_function g (stretch_ctx C form 42 g).ctx_functions = SOME (form 42 g) /\
-  lookup_function g (stretch_ctx C form 43 g).ctx_functions = SOME (form 43 g) /\
-  fn_pass_step rpolicy (CFP_MemMerge F) observed sp (form 42 g) out /\
-  out.fpo_function = form 43 g /\
-  o1_fn_shape_at ShapeO2 (stretch_ctx C form 42 g) (form 42 g) /\
-  o2_fn_row_djmp_inv 42 (form 42 g) /\
-  fn_calls_within (\h. list_precedes h g names) (form 42 g) /\
-  callee_first names (MAP (form 56) (ctx_fn_names C)) /\
-  EVERY (\fn. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn))
-    (stretch_ctx C form 42 g).ctx_functions /\
-  (!s. Guard (stretch_ctx C form 42 g) (form 42 g) s ==>
-       ctx_labels_bound (stretch_ctx C form 42 g) s.vs_labels /\
-       LENGTH s.vs_call_ctx.cc_calldata < dimword (:256)) ==>
-  mid_fn_rel Guard (\e. F) (stretch_ctx C form 42 g) (stretch_ctx C form 43 g)
-    (form 42 g) (form 43 g)
-Proof
-  cheat
-QED
-
 (* PLACEHOLDER: LoadElimination at 44, non-static and with its sites.
    Supplier of the late pointer row: o2_stretch_stage, from its row at 38 by
    o2_late_ptr_row_step at 38 to 42.  It gives the pointer clauses of
@@ -2463,6 +2437,108 @@ Proof
   qexists_tac `R` >> metis_tac[]
 QED
 
+Triviality mm43_run_blocks_events:
+  fn_inst_wf f /\ wf_function f /\ wf_ssa f /\ all_reachable f /\
+  ir_supply_covers_fn sp f /\
+  mmTransformSupply$transform_function_supply sp f = (h,sp') /\
+  EVERY (\i. i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES)
+    (fn_insts f) /\
+  fn_entry_label h = fn_entry_label f /\
+  fn_entry_state f t /\
+  LENGTH t.vs_call_ctx.cc_calldata < dimword (:256) ==>
+  lift_result (state_equiv UNIV) (execution_equiv UNIV)
+    (\u v. u.vs_returndata = v.vs_returndata /\
+           u.vs_requests = v.vs_requests)
+    (run_blocks fuel X f t) (run_blocks fuel X h t) /\
+  gas_events_blocks fuel X h t = gas_events_blocks fuel X f t
+Proof
+  strip_tac >>
+  mp_tac (Q.INST [`fn` |-> `f`, `fn'` |-> `h`, `supply` |-> `sp`,
+    `supply'` |-> `sp'`, `s` |-> `t`, `ctx` |-> `X`]
+    mmBlockSimProofsTheory.mm_function_correct) >>
+  impl_tac >- asm_rewrite_tac[] >>
+  simp[] >> strip_tac >>
+  `t with <|vs_current_bb := t.vs_current_bb; vs_inst_idx := 0|> = t` by
+    fs[fn_entry_state_def, venom_state_component_equality] >>
+  fs[fn_entry_state_def] >> gvs[run_function_def]
+QED
+
+(* MemMerge at 43: same-context result and events without DLOAD. *)
+Theorem mid_mm43_fixed_filling:
+  MEM g (ctx_fn_names C) /\
+  lookup_function g (stretch_ctx C form 42 g).ctx_functions = SOME (form 42 g) /\
+  lookup_function g (stretch_ctx C form 43 g).ctx_functions = SOME (form 43 g) /\
+  fn_pass_step rpolicy (CFP_MemMerge F) observed sp (form 42 g) out /\
+  out.fpo_function = form 43 g /\
+  o1_fn_shape_at ShapeO2 (stretch_ctx C form 42 g) (form 42 g) /\
+  o2_fn_row_djmp_inv 42 (form 42 g) /\
+  EVERY (\i. i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES)
+    (fn_insts (form 42 g)) /\
+  fn_calls_within (\h. list_precedes h g names) (form 42 g) /\
+  callee_first names (MAP (form 56) (ctx_fn_names C)) /\
+  EVERY (\fn. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn))
+    (stretch_ctx C form 42 g).ctx_functions /\
+  (!s. Guard (stretch_ctx C form 42 g) (form 42 g) s ==>
+       ctx_labels_bound (stretch_ctx C form 42 g) s.vs_labels /\
+       LENGTH s.vs_call_ctx.cc_calldata < dimword (:256)) ==>
+  mid_fn_rel Guard (\e. F) (stretch_ctx C form 42 g) (stretch_ctx C form 43 g)
+    (form 42 g) (form 43 g)
+Proof
+  strip_tac >>
+  qabbrev_tac `X = stretch_ctx C form 42 g` >>
+  qabbrev_tac `Y = stretch_ctx C form 43 g` >>
+  qabbrev_tac `f = form 42 g` >>
+  qabbrev_tac `h = form 43 g` >>
+  qabbrev_tac `R = \nm. list_precedes nm g names` >>
+  `wf_function f /\ fn_inst_wf f` by fs[o1_fn_shape_at_def] >>
+  `o2_fn_row 42 f /\ wf_ssa f /\ all_reachable f` by
+    fs[o2_fn_row_djmp_inv_def,o2_fn_row_def] >>
+  `ir_supply_covers_fn sp f` by metis_tac[fn_pass_step_input_covers_fn] >>
+  `mmTransformSupply$transform_function_supply sp f = (h,out.fpo_supply)` by
+    (qpat_x_assum `fn_pass_step _ _ _ _ _ _` mp_tac >>
+     Cases_on `mmTransformSupply$transform_function_supply sp f` >>
+     simp[fn_pass_step_def,execute_configured_fn_pass_def,fn_pass_output_def] >>
+     strip_tac >> gvs[]) >>
+  `fn_entry_label h = fn_entry_label f` by metis_tac[o2PassLabelRefsTheory.mm_supply_entry_label] >>
+  `ctx_agree R X Y` by
+    (simp[Abbr `R`,Abbr `X`,Abbr `Y`] >> metis_tac[stretch_scope_agree]) >>
+  `EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts h)` by
+    metis_tac[o2_walk_step_memtop_absent,EVAL ``MEM (CFP_MemMerge F) o2_fn_passes``] >>
+  `!nm. MEM nm (fn_invoke_targets h) ==> MEM nm (fn_invoke_targets f)` by
+    gvs[fn_pass_step_def,introduces_no_invoke_edges_def,fn_invoke_targets_def,EVERY_MEM] >>
+  `fn_calls_within R h` by
+    (fs[fn_calls_within_def,inst_calls_within_def,EVERY_MEM] >>
+     rpt strip_tac >> rename1 `decode_invoke j = SOME (nm,ops)` >>
+     `MEM nm (fn_invoke_targets h)` by
+       (simp[fn_invoke_targets_def,fcg_scan_function_def] >> metis_tac[ld_invoke_target_member]) >>
+     `?i rest. MEM i (fn_insts f) /\ i.inst_opcode = INVOKE /\
+        i.inst_operands = Label nm :: rest` by
+       metis_tac[fn_invoke_targets_def,fcg_scan_function_def,fcgBridgeTheory.mem_get_invoke_targets] >>
+     `decode_invoke i = SOME (nm,rest)` by simp[decode_invoke_def] >> metis_tac[]) >>
+  `!s rs fuel. fn_entry_state f s /\ Guard X f s ==>
+      lift_result (state_equiv UNIV) (execution_equiv UNIV)
+        (\u v. u.vs_returndata = v.vs_returndata /\ u.vs_requests = v.vs_requests)
+        (run_blocks fuel X f (s with vs_gas_readings := rs))
+        (run_blocks fuel X h (s with vs_gas_readings := rs)) /\
+      gas_events_blocks fuel X h (s with vs_gas_readings := rs) =
+      gas_events_blocks fuel X f (s with vs_gas_readings := rs)` by
+    (rpt gen_tac >> strip_tac >>
+     qabbrev_tac `t = s with vs_gas_readings := rs` >>
+     `fn_entry_state f t` by fs[Abbr `t`,fn_entry_state_def] >>
+     `LENGTH t.vs_call_ctx.cc_calldata < dimword (:256)` by
+       (simp[Abbr `t`] >> metis_tac[]) >>
+     metis_tac[mm43_run_blocks_events]) >>
+  irule stretch_fixed_same_fuel >> simp[] >> rpt conj_tac
+  >- (qexists_tac `UNIV` >> metis_tac[])
+  >- (rpt gen_tac >> strip_tac >>
+      `!fuel. gas_events_blocks fuel X f (s with vs_gas_readings := rs) =
+              gas_events_blocks fuel X f s` by
+        (fs[gas_event_pad_no_deletions] >> metis_tac[gas_events_blocks_prefix_equal]) >>
+      conj_tac >- metis_tac[] >>
+      gen_tac >> qexistsl_tac [`fuel`,`[]`] >> simp[] >> metis_tac[]) >>
+  qexists_tac `R` >> metis_tac[]
+QED
+
 Triviality stretch_kept_fixed_filling:
   gas_kept X f h Rb Rs /\
   (!s. fn_entry_state f s ==> Rb s s) /\
@@ -3041,6 +3117,9 @@ Theorem stretch_mid_position[local]:
      (MEM (SUC p) [39; 48] ==> ir_supply_inst_ok sp)) /\
   o1_fn_shape_at ShapeO2 (stretch_ctx C form p g) (form p g) /\
   o2_fn_row_djmp_inv p (form p g) /\
+  (p = 42 ==>
+   EVERY (\i. i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES)
+     (fn_insts (form 42 g))) /\
   (MEM p [44; 49; 54] ==>
    EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts (form p g))) /\
   fn_calls_within (\h. list_precedes h g names) (form p g) /\
