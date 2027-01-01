@@ -12355,7 +12355,7 @@ val write_expr_step = ``\P first last func ce reserved E R e expected.
     (compile_expr ce expected e)
     (\v. ^write_base_invariant P first last func ce reserved)``;
 
-Triviality write_step_expressions:
+Theorem write_step_expressions:
   ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\ fn_ptr_ok P func /\
   ^writer_guards E R ret_buf_label ==>
   !ce e expected. ^write_expr_step P first last func ce reserved E R e expected

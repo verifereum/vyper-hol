@@ -7778,6 +7778,26 @@ Proof
   qpat_x_assum `MEM e (omitted_defaults _ _ _)` mp_tac >> simp[omitted_defaults_def]
 QED
 
+Triviality checked_writer_default_child:
+  check_contract deploy layouts addr mods = SOME art ==>
+  ^checked_writer_default_right
+Proof
+  BETA_TAC >> strip_tac >> qx_gen_tac `call_env` >> strip_tac >>
+  qx_genl_tac [`call_ty`,`abstract`,`id`,`supplied`,`default_ret`,`default_expr`,
+    `P`,`first`,`last`,`func`,`reserved`] >> PairCases_on `id` >> strip_tac >>
+  `?env. env.fn_sigs = art.cta_fn_sigs /\
+    well_typed_expr env (Call call_ty (IntCall abstract (id0,id1)) supplied default_ret)` by
+    (qpat_x_assum `~(expr_short_builtin_root _ \/ _)` mp_tac >> simp[] >> metis_tac[]) >>
+  drule_all (full_beta checked_module_default_avoids_calls) >> strip_tac >>
+  mp_tac (full_beta (Q.INST [`E` |-> `K T:compile_env -> bool`,
+    `R` |-> `^default_excluded_root`] write_step_expressions)) >>
+  impl_tac >- simp[expr_call_root_def] >>
+  disch_then (qspecl_then [`cenv_without_defaults call_env (nsid_to_string (id0,id1))`,
+    `default_expr`,`expr_type default_expr`] mp_tac) >>
+  asm_simp_tac bool_ss [combinTheory.K_THM] >>
+  disch_then (CONJUNCTS_THEN ASSUME_TAC) >> first_assum ACCEPT_TAC
+QED
+
 Triviality declared_local_keeps_module_index_env:
   ^module_index_env mods deploy ce ==>
   ^module_index_env mods deploy (FST (declare_local ce name ty st))
@@ -8435,6 +8455,39 @@ Proof
   simp_tac bool_ss []
 QED
 
+Triviality checked_writer_constructor_package:
+  check_contract T layouts addr mods = SOME art /\
+  classify_functions_unit mods exps = (exts,ints,fb,SOME source,imp_ctors) /\
+  set_constructor_package_target rp.rpol_target
+    (package_constructor_unit mods T (K global_nonreentrant_slot) source) =
+      (ce,args,pay,nr,key,tr,ss,rt) ==>
+  (!imm st exit.
+    ^module_index_env mods T ((FST (compile_register_constructor_args
+      (ce with ce_imm_alloca := imm) args 0 0 st)) with ce_ctor_exit_label := SOME exit)) /\
+  ~supported_stmts_expr_exists (^index_excluded_root art) ss
+Proof
+  BETA_TAC >> strip_tac >>
+  drule_all (full_beta constructor_package_module_index_env) >> strip_tac >>
+  conj_tac
+  >- (rpt gen_tac >> first_x_assum (qspecl_then [`imm`,`0`,`0`,`st`,`exit`] ACCEPT_TAC)) >>
+  `?tops. ALOOKUP mods NONE = SOME tops` by
+    (drule check_contract_namespaces_ok >> simp[contract_namespaces_ok_def, IS_SOME_EXISTS]) >>
+  drule_all linked_deploy_constructor_source >>
+  disch_then (qx_choosel_then [`decl_mut`,`decl_args`,`decl_stmts`] strip_assume_tac) >>
+  `module_allocated layouts addr NONE tops` by
+    drule_all_then ACCEPT_TAC check_contract_main_module_allocated >>
+  `function_live layouts addr mods (live_functions layouts addr mods) (NONE,"__init__")` by
+    (irule module_allocated_function_live >> qexists_tac `tops` >> simp[]) >>
+  mp_tac (Q.INST [`deploy` |-> `T`, `src` |-> `NONE:num option`, `vis` |-> `Deploy`,
+    `mut` |-> `decl_mut`, `nr` |-> `F`, `raw` |-> `F`, `name` |-> `"__init__"`,
+    `formals` |-> `decl_args`, `defaults` |-> `[]:expr list`, `ret` |-> `NoneT`,
+    `stmts` |-> `decl_stmts`] checked_module_source_body_typing) >>
+  simp[check_function_body_in_mode_def] >> strip_tac >>
+  `ss = subst_consts_stmts_mods (consts_env_mods mods) decl_stmts` by fs[] >>
+  qpat_x_assum `ss = _` SUBST1_TAC >>
+  drule_all (full_beta typed_stmts_avoid_bad_index_roots) >> simp[]
+QED
+
 val raw_invoke_properties = ``\deploy mods layouts addr ctx.
   !func inst. MEM func ctx.ctx_functions /\ MEM inst (fn_insts func) /\
     inst.inst_opcode = INVOKE ==>
@@ -8852,6 +8905,28 @@ Proof
   qpat_assum `!ce lc rt. _` (qspecl_then [`x0`,`NoLoop`,`body_ret`] mp_tac) >>
   impl_tac >- asm_rewrite_tac [] >>
   simp_tac bool_ss [CONJ_ASSOC]
+QED
+
+Triviality checked_writer_fallback_package:
+  check_contract F layouts addr mods = SOME art /\
+  exports_ok layouts addr mods exps /\
+  classify_functions_unit mods exps = (exts,ints,fb,ctor,imp_ctors) /\
+  set_fallback_package_target target
+    (package_fallback_fn_unit mods T (K global_nonreentrant_slot) fb) =
+      SOME (ce,pay,nr,key,tr,view,ss,rt) ==>
+  ^module_index_env mods F ce /\
+  ~supported_stmts_expr_exists (^index_excluded_root art) ss
+Proof
+  BETA_TAC >> strip_tac >>
+  drule (full_beta fallback_package_module_index_env) >> simp[] >> strip_tac >>
+  qpat_x_assum `fb = SOME _` SUBST_ALL_TAC >>
+  drule_all classified_fallback_live_source >> strip_tac >>
+  `function_live layouts addr mods (live_functions layouts addr mods) (src,name)` by
+    (irule module_allocated_function_live >> qexists_tac `tops` >> simp[]) >>
+  mp_tac (Q.INST [`deploy` |-> `F`, `vis` |-> `External`] checked_module_source_body_typing) >>
+  simp[check_function_body_in_mode_def] >> strip_tac >>
+  qpat_x_assum `ss = _` SUBST1_TAC >>
+  drule_all (full_beta typed_stmts_avoid_bad_index_roots) >> simp[]
 QED
 
 Triviality exported_decl_for_arity:
