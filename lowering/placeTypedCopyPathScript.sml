@@ -127,31 +127,6 @@ Proof
   simp[eval_operand_def]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0031
-Proof
-  strip_tac >> drule_all store_bytestring_run_exact >> strip_tac >>
-  `EVERY (\i. i.inst_opcode <> GAS) (emitted_insts sa sb)` by
-    (qpat_x_assum `compile_store_bytestring _ _ _ = _` mp_tac >>
-     simp[compile_store_bytestring_def, compile_bytestring_copy_len_def,
-          emit_op_def, emit_void_def, comp_bind_def, comp_ignore_bind_def,
-          fresh_var_def, fresh_id_def, emit_def, comp_return_def] >>
-     strip_tac >> gvs[emitted_insts_def, DROP_APPEND1, mk_inst_def]) >>
-  drule_all place_copy_seq_path >> strip_tac >>
-  qexists_tac `t with vs_inst_idx := LENGTH sb.cs_current_insts` >>
-  simp[] >> conj_tac
-  >- (irule mcopy_val_in_memory >> simp[]) >>
-  conj_tac
-  >- (simp[typed_copy_state_frame_def] >> conj_tac
-      >- gvs[venom_state_component_equality] >>
-      conj_tac >- gvs[lookup_var_def] >>
-      simp[typed_copy_frame_def] >> conj_tac
-      >- (rpt gen_tac >> strip_tac >> irule mem_bytes_at_mcopy_disjoint >>
-          decide_tac) >>
-      simp[mcopy_def, immutableMemoryFrameTheory.immutable_write_memory_capacity,
-           MAX_DEF]) >>
-  gvs[venom_state_component_equality, same_blocks_def]
-QED
-*)
 Theorem place_typed_copy_bytestring_path:
   compile_store_bytestring src dst sa = ((),sb) /\
   (!x. src = Var x ==> not_fresh_at sa x) /\
@@ -171,7 +146,28 @@ Theorem place_typed_copy_bytestring_path:
       ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
       t.vs_inst_idx = LENGTH sb.cs_current_insts
 Proof
-  cheat
+  strip_tac >> drule_all store_bytestring_run_exact >> strip_tac >>
+  `EVERY (\i. i.inst_opcode <> GAS) (emitted_insts sa sb)` by
+    (qpat_x_assum `compile_store_bytestring _ _ _ = _` mp_tac >>
+     simp[compile_store_bytestring_def, compile_bytestring_copy_len_def,
+      contextTheory.compile_bytestring_rounded_len_def,
+          emit_op_def, emit_void_def, comp_bind_def, comp_ignore_bind_def,
+          fresh_var_def, fresh_id_def, emit_def, comp_return_def] >>
+     strip_tac >> gvs[emitted_insts_def, DROP_APPEND1, mk_inst_def]) >>
+  drule_all place_copy_seq_path >> strip_tac >>
+  qexists_tac `t with vs_inst_idx := LENGTH sb.cs_current_insts` >>
+  simp[] >> conj_tac
+  >- (irule mcopy_val_in_memory >> simp[]) >>
+  conj_tac
+  >- (simp[typed_copy_state_frame_def] >> conj_tac
+      >- gvs[venom_state_component_equality] >>
+      conj_tac >- gvs[lookup_var_def] >>
+      simp[typed_copy_frame_def] >> conj_tac
+      >- (rpt gen_tac >> strip_tac >> irule mem_bytes_at_mcopy_disjoint >>
+          decide_tac) >>
+      simp[mcopy_def, immutableMemoryFrameTheory.immutable_write_memory_capacity,
+           MAX_DEF]) >>
+  gvs[venom_state_component_equality, same_blocks_def]
 QED
 
 Theorem place_typed_copy_offset_path:

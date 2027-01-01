@@ -5,18 +5,6 @@ Ancestors
   exprLoweringProps emitHelperProps fragExec words arithmetic list rich_list vfmConstants
   venomExecSemantics venomExecProofs venomInst venomState fragExecMem instMemFrontier
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0054
-Proof
-  simp[Once compile_store_memory_typed_def, type_memory_bytes_def,
-       is_abi_dynamic_def, word_size_def] >>
-  simp[Once compile_store_memory_typed_def, is_word_type_def, is_bytestring_type_def,
-       compile_store_bytestring_def, compile_bytestring_copy_len_def,
-       comp_bind_def, comp_ignore_bind_def, comp_return_def,
-       fresh_label_def, fresh_var_def, fresh_id_def,
-       emit_op_def, emit_void_def, emit_inst_def, emit_def, new_block_def] >>
-  strip_tac >> gvs[]
-QED
-*)
 Theorem typed_bytes_array_loop_counters:
   compile_copy_sarray_typed ce dst (BaseT (BytesT (Dynamic 33)))
     src (BaseT (BytesT (Dynamic 1))) ncount sa = ((),sb) ==>
@@ -27,21 +15,17 @@ Theorem typed_bytes_array_loop_counters:
   sb.cs_current_bb = fresh_label_output "typed_sa_exit" (sa.cs_next_label + 2) /\
   sb.cs_current_insts = []
 Proof
-  cheat
-QED
-
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0055
-Proof
   simp[Once compile_store_memory_typed_def, type_memory_bytes_def,
        is_abi_dynamic_def, word_size_def] >>
   simp[Once compile_store_memory_typed_def, is_word_type_def, is_bytestring_type_def,
        compile_store_bytestring_def, compile_bytestring_copy_len_def,
+      contextTheory.compile_bytestring_rounded_len_def,
        comp_bind_def, comp_ignore_bind_def, comp_return_def,
        fresh_label_def, fresh_var_def, fresh_id_def,
        emit_op_def, emit_void_def, emit_inst_def, emit_def, new_block_def] >>
-  strip_tac >> gvs[typed_sa_header_insts_def, typed_sa_backedge_insts_def]
+  strip_tac >> gvs[]
 QED
-*)
+
 Theorem typed_bytes_array_loop_blocks:
   compile_copy_sarray_typed ce dst (BaseT (BytesT (Dynamic 33)))
     src (BaseT (BytesT (Dynamic 1))) ncount sa = ((),sb) ==>
@@ -72,7 +56,15 @@ Theorem typed_bytes_array_loop_blocks:
     DROP 10 body_code = typed_sa_backedge_insts (sa.cs_next_id + 15) ctr nv hdr /\
     LENGTH body_code = 13
 Proof
-  cheat
+  simp[Once compile_store_memory_typed_def, type_memory_bytes_def,
+       is_abi_dynamic_def, word_size_def] >>
+  simp[Once compile_store_memory_typed_def, is_word_type_def, is_bytestring_type_def,
+       compile_store_bytestring_def, compile_bytestring_copy_len_def,
+      contextTheory.compile_bytestring_rounded_len_def,
+       comp_bind_def, comp_ignore_bind_def, comp_return_def,
+       fresh_label_def, fresh_var_def, fresh_id_def,
+       emit_op_def, emit_void_def, emit_inst_def, emit_def, new_block_def] >>
+  strip_tac >> gvs[typed_sa_header_insts_def, typed_sa_backedge_insts_def]
 QED
 
 Theorem typed_bytes_array_loop_code:
@@ -158,7 +150,24 @@ Proof
   qexists_tac `sa.cs_next_id` >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0056
+Theorem typed_bytes_array_child_states:
+  compile_copy_sarray_typed ce dst (BaseT (BytesT (Dynamic 33)))
+    src (BaseT (BytesT (Dynamic 1))) ncount sa = ((),sb) ==>
+  ?sc ec.
+    compile_store_memory_typed ce
+      (Var ("%" ++ toString (sa.cs_next_var+6))) (BaseT (BytesT (Dynamic 33)))
+      (Var ("%" ++ toString (sa.cs_next_var+5))) (BaseT (BytesT (Dynamic 1)))
+      sc = ((),ec) /\
+    sc.cs_current_bb = fresh_label_output "typed_sa_body" (sa.cs_next_label+1) /\
+    ec.cs_current_bb = sc.cs_current_bb /\
+    sc.cs_current_insts = TAKE 4 (HD sb.cs_blocks).bb_instructions /\
+    ec.cs_current_insts = TAKE 10 (HD sb.cs_blocks).bb_instructions /\
+    LENGTH sc.cs_current_insts = 4 /\ LENGTH ec.cs_current_insts = 10 /\
+    sc.cs_next_var = sa.cs_next_var+7 /\ ec.cs_next_var = sa.cs_next_var+12 /\
+    sc.cs_blocks = ec.cs_blocks /\
+    (!x. not_fresh_at sa x ==> not_fresh_at sc x) /\
+    not_fresh_at sc ("%" ++ toString (sa.cs_next_var+5)) /\
+    not_fresh_at sc ("%" ++ toString (sa.cs_next_var+6))
 Proof
   strip_tac >>
   qexists_tac `sa with <|
@@ -181,39 +190,19 @@ Proof
        is_abi_dynamic_def, word_size_def] >>
   simp[Once compile_store_memory_typed_def, is_word_type_def, is_bytestring_type_def,
        compile_store_bytestring_def, compile_bytestring_copy_len_def,
+      contextTheory.compile_bytestring_rounded_len_def,
        comp_bind_def, comp_ignore_bind_def, comp_return_def,
        fresh_label_def, fresh_var_def, fresh_id_def,
        emit_op_def, emit_void_def, emit_inst_def, emit_def, new_block_def] >>
   disch_tac >>
   simp[NoAsms, compile_store_memory_typed_def, is_word_type_def, is_bytestring_type_def] >>
-  simp[NoAsms, compile_store_bytestring_def, compile_bytestring_copy_len_def] >>
+  simp[NoAsms, compile_store_bytestring_def, compile_bytestring_copy_len_def,
+      contextTheory.compile_bytestring_rounded_len_def] >>
   simp[NoAsms, comp_bind_def, comp_ignore_bind_def, comp_return_def,
        fresh_var_def, fresh_id_def, emit_op_def, emit_void_def,
        emit_inst_def, emit_def, not_fresh_at_def] >>
   pop_assum (SUBST1_TAC o SYM) >>
   simp[NoAsms]
-QED
-*)
-Theorem typed_bytes_array_child_states:
-  compile_copy_sarray_typed ce dst (BaseT (BytesT (Dynamic 33)))
-    src (BaseT (BytesT (Dynamic 1))) ncount sa = ((),sb) ==>
-  ?sc ec.
-    compile_store_memory_typed ce
-      (Var ("%" ++ toString (sa.cs_next_var+6))) (BaseT (BytesT (Dynamic 33)))
-      (Var ("%" ++ toString (sa.cs_next_var+5))) (BaseT (BytesT (Dynamic 1)))
-      sc = ((),ec) /\
-    sc.cs_current_bb = fresh_label_output "typed_sa_body" (sa.cs_next_label+1) /\
-    ec.cs_current_bb = sc.cs_current_bb /\
-    sc.cs_current_insts = TAKE 4 (HD sb.cs_blocks).bb_instructions /\
-    ec.cs_current_insts = TAKE 10 (HD sb.cs_blocks).bb_instructions /\
-    LENGTH sc.cs_current_insts = 4 /\ LENGTH ec.cs_current_insts = 10 /\
-    sc.cs_next_var = sa.cs_next_var+7 /\ ec.cs_next_var = sa.cs_next_var+12 /\
-    sc.cs_blocks = ec.cs_blocks /\
-    (!x. not_fresh_at sa x ==> not_fresh_at sc x) /\
-    not_fresh_at sc ("%" ++ toString (sa.cs_next_var+5)) /\
-    not_fresh_at sc ("%" ++ toString (sa.cs_next_var+6))
-Proof
-  cheat
 QED
 
 Theorem typed_bytes_array_body_lookup[local]:

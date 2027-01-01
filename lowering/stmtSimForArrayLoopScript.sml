@@ -648,13 +648,16 @@ Proof
     ce_var_type := _|> = _` (SUBST1_TAC o SYM) >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0032
+Theorem iter_memory_copy_no_gas:
+  compile_iter_elem_copy cenv src dst stride LocMemory F et et sa = ((),sb) ==>
+  EVERY (\i. i.inst_opcode <> GAS) (emitted_insts sa sb)
 Proof
   strip_tac >> Cases_on `is_word_type et` >>
   Cases_on `is_bytestring_type et` >>
   gvs[compile_iter_elem_copy_def, compile_store_memory_def,
       same_memory_layout_def, punnable_reflexive,
       compile_store_bytestring_def, compile_bytestring_copy_len_def,
+      contextTheory.compile_bytestring_rounded_len_def,
       compile_copy_memory_def, comp_bind_def, comp_ignore_bind_def,
       comp_return_def, emit_op_def, emit_void_def, fresh_id_def,
       fresh_var_def, emit_def] >>
@@ -663,13 +666,6 @@ Proof
   gvs[compile_copy_memory_def, comp_return_def, emit_void_def,
       comp_bind_def, comp_ignore_bind_def, fresh_id_def, emit_def,
       emitted_insts_def, rich_listTheory.DROP_APPEND1, mk_inst_def]
-QED
-*)
-Theorem iter_memory_copy_no_gas:
-  compile_iter_elem_copy cenv src dst stride LocMemory F et et sa = ((),sb) ==>
-  EVERY (\i. i.inst_opcode <> GAS) (emitted_insts sa sb)
-Proof
-  cheat
 QED
 
 Theorem array_for_body_entry_run:

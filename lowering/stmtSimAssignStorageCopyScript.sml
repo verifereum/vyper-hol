@@ -242,27 +242,6 @@ Proof
       arithmeticTheory.ADD1, wordsTheory.word_add_n2w]
 QED
 
-(* A typed source value always has a successful storage write. *)
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0020
-Proof
-  rpt gen_tac >> strip_tac >>
-  `IS_SOME (encode_value tvt v)` by
-    metis_tac[value_has_type_equiv] >>
-  Cases_on `encode_value tvt v` >> gvs[write_storage_slot_eq]
-QED
-*)
-Theorem typed_storage_copy_write:
-  !cx tr slot tvt v es.
-    value_has_type tvt v /\ ~cx.txn.is_static ==>
-    ?writes.
-      encode_value tvt v = SOME writes /\
-      write_storage_slot cx tr slot tvt v es =
-        (INL (), set_storage cx es tr
-          (apply_writes slot writes (get_storage cx es tr)))
-Proof
-  cheat
-QED
-
 (* The empty shortcut does not evaluate the RHS in generated code. *)
 (* Expose the RHS prefix independently of the later assignment dispatch.
    In particular this interface remains valid when RHS evaluation fails. *)

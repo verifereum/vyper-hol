@@ -176,16 +176,6 @@ Proof
       finite_mapTheory.FLOOKUP_UPDATE]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0042
-Proof
-  rpt strip_tac >>
-  gvs[compile_store_bytestring_def, compile_bytestring_copy_len_def,
-      emitHelperTheory.emit_op_def, emitHelperTheory.emit_void_def,
-      comp_bind_def, comp_ignore_bind_def, comp_return_def,
-      fresh_id_def, fresh_var_def, emit_def] >>
-  simp[same_blocks_def, emitted_insts_def, rich_listTheory.DROP_APPEND1]
-QED
-*)
 Theorem buffer_store_bytestring_shape:
   !src dst sa sb.
     compile_store_bytestring src dst sa = ((),sb) ==>
@@ -194,7 +184,13 @@ Theorem buffer_store_bytestring_shape:
     sb.cs_next_var = sa.cs_next_var + 5 /\
     sb.cs_next_id = sa.cs_next_id + 6
 Proof
-  cheat
+  rpt strip_tac >>
+  gvs[compile_store_bytestring_def, compile_bytestring_copy_len_def,
+      contextTheory.compile_bytestring_rounded_len_def,
+      emitHelperTheory.emit_op_def, emitHelperTheory.emit_void_def,
+      comp_bind_def, comp_ignore_bind_def, comp_return_def,
+      fresh_id_def, fresh_var_def, emit_def] >>
+  simp[same_blocks_def, emitted_insts_def, rich_listTheory.DROP_APPEND1]
 QED
 
 Theorem buffer_store_bytestring_run:

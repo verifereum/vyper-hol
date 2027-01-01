@@ -52,7 +52,10 @@ Proof
   simp[abi_footprint_disjoint_def] >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0047
+Theorem log_store_scalar_safe[local]:
+  supported_scalar_type ty /\ compile_store_memory ce src dst ty ty st = ((),final) ==>
+  inst_extends st final /\ same_blocks st final /\
+  EVERY (\i. log_encode_safe_opcode i.inst_opcode) (emitted_insts st final)
 Proof
   rpt strip_tac >>
   `is_word_type ty \/ is_bytestring_type ty` by
@@ -61,20 +64,13 @@ Proof
   Cases_on `is_word_type ty` >>
   qpat_x_assum `compile_store_memory _ _ _ _ _ _ = _` mp_tac >>
   simp[compile_store_memory_def, compile_store_bytestring_def,
-    compile_bytestring_copy_len_def, comp_bind_def, comp_ignore_bind_def,
+    compile_bytestring_copy_len_def,
+      contextTheory.compile_bytestring_rounded_len_def, comp_bind_def, comp_ignore_bind_def,
     comp_return_def, emit_op_def, emit_void_def, fresh_var_def, fresh_id_def, emit_def] >>
   rpt strip_tac >> gvs[] >>
   simp[same_blocks_def, inst_extends_def, emitted_insts_def] >>
   pure_rewrite_tac [GSYM APPEND_ASSOC] >>
   simp[DROP_LENGTH_APPEND, IS_PREFIX_APPEND, log_encode_safe_opcode_def, mk_inst_def]
-QED
-*)
-Theorem log_store_scalar_safe[local]:
-  supported_scalar_type ty /\ compile_store_memory ce src dst ty ty st = ((),final) ==>
-  inst_extends st final /\ same_blocks st final /\
-  EVERY (\i. log_encode_safe_opcode i.inst_opcode) (emitted_insts st final)
-Proof
-  cheat
 QED
 
 Theorem log_store_data_safe:
