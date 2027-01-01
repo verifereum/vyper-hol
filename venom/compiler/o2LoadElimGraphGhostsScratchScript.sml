@@ -2638,3 +2638,401 @@ Proof
     `pre` |-> `pre ++ g :: past`, `mid` |-> `tail`] le_lk_op_dynamic_dalloca_no_new_byte) >>
   PURE_REWRITE_TAC[GSYM APPEND_ASSOC, APPEND] >> simp[] >> metis_tac[]
 QED
+
+Triviality le_used_word_reader:
+  wf_function fn /\ le_configured_context ctx /\ ctx.lctx_addr_space = AddrSp_Memory /\
+  h = pre ++ StepOcc bb n k u v :: mid /\
+  le_occ_prefix C fn s0 h i s /\
+  le_transfer_generates ctx (EL n bb.bb_instructions) key gen /\
+  EVERY (le_retained_key_occ ctx fn key (\_. T)) mid /\
+  eval_operand (HD (EL n bb.bb_instructions).inst_operands) u = SOME w /\
+  le_ghost_history fn PG es gs /\ le_history_only_visits vs C stk fn PG es gs /\
+  (^le_ghost_load_demand ex C fn fn s0 ctx es gs) h s key ==>
+  le_ghost_history fn PG h (TAKE (LENGTH h) gs) /\
+  le_ghost_visits vs C stk fn PG h (TAKE (LENGTH h) gs) /\
+  ~in_revert_forward fn s /\
+  i.inst_opcode = MLOAD /\
+  ?addr ops cs.
+    i.inst_operands = [addr] /\ eval_operand addr s = SOME w /\
+    mem_read_ops i = SOME ops /\ ops.iao_ofst = addr /\
+    MEM (w2n w,addr_space_word_scale AddrSp_Memory) (source_memory_read_ranges i s) /\
+    frame_history vs C stk PG (FST (LAST (TAKE (LENGTH h) gs)))
+      (SND (LAST (TAKE (LENGTH h) gs))) fn i s cs (le_occ_visits h ++ [(i,s)]) /\
+    frame_reachable_while F (\G tn fn j t. ~decode_stop G tn fn t) vs C stk PG
+      (FST (LAST (TAKE (LENGTH h) gs))) (SND (LAST (TAKE (LENGTH h) gs))) fn i s /\
+    ~decode_stop (FST (LAST (TAKE (LENGTH h) gs))) (SND (LAST (TAKE (LENGTH h) gs))) fn s
+Proof
+  BETA_TAC >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_assum `ctx.lctx_addr_space = AddrSp_Memory ==> _` mp_tac >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  disch_then (qx_choosel_then [`rb`,`rn`,`rk`,`post`,`tail`,`rd`,`addr`,`out`,
+    `live`,`graph`,`rename`,`ops`] strip_assume_tac) >>
+  `rd = i` by metis_tac[le_occ_prefix_active,le_active_inst_lookup,optionTheory.SOME_11] >>
+  qpat_x_assum `rd = i` SUBST_ALL_TAC >>
+  `i.inst_opcode = MLOAD` by
+    (drule_all le_configured_load_opcode >> simp[]) >>
+  `eval_operand addr s = SOME w` by
+    (first_x_assum match_mp_tac >> metis_tac[]) >>
+  `~in_decode_abort_prefix fn s` by
+    (drule_then assume_tac le_occ_prefix_active >>
+     drule_all_then (qx_choose_then `blk` strip_assume_tac) le_active_inst_lookup >>
+     `get_instruction blk s.vs_inst_idx = SOME i` by simp[venomInstTheory.get_instruction_def] >>
+     drule_all decodeAbortDefsTheory.decode_read_at_lookup >>
+     simp[decodeAbortDefsTheory.in_decode_abort_prefix_def] >> metis_tac[optionTheory.SOME_11]) >>
+  qabbrev_tac `gh = TAKE (LENGTH h) gs` >>
+  `LENGTH gs = LENGTH es` by fs[le_ghost_history_def] >>
+  `LENGTH h < LENGTH es` by (qpat_assum `es = h ++ _` SUBST1_TAC >> simp[]) >>
+  `h <> []` by metis_tac[le_occ_prefix_starts_with_phi,NOT_CONS_NIL] >>
+  `le_ghost_history fn PG h gh /\ le_history_only_visits vs C stk fn PG h gh` by
+    (unabbrev_all_tac >> conj_tac
+     >- (drule_all_then ACCEPT_TAC le_ghost_history_prefix) >>
+     drule_all_then ACCEPT_TAC le_history_only_visits_prefix) >>
+  pop_assum strip_assume_tac >>
+  drule_all_then assume_tac le_history_only_visits_guarded >>
+  `SUC (PRE (LENGTH h)) = LENGTH h /\ LENGTH h < LENGTH es` by
+    (Cases_on `h` >> fs[]) >>
+  `EL (LENGTH h) es = StepOcc rb rn rk s post` by
+    (qpat_assum `es = h ++ _` SUBST1_TAC >> simp[EL_APPEND_EQN]) >>
+  `LAST gh = EL (PRE (LENGTH h)) gs` by
+    (`gh <> [] /\ PRE (LENGTH h) < LENGTH h` by
+       (fs[le_ghost_history_def] >> Cases_on `gh` >> fs[] >> decide_tac) >>
+     asm_simp_tac (srw_ss()) [LAST_EL] >> simp[Abbr `gh`,LENGTH_TAKE,EL_TAKE]) >>
+  qpat_assum `le_history_only_visits vs C stk fn PG es gs`
+    (mp_tac o REWRITE_RULE[le_history_only_visits_def]) >>
+  disch_then (qspecl_then [`PRE (LENGTH h)`,`rb`,`rn`,`rk`,`s`,`post`] mp_tac) >>
+  impl_tac >-
+    (qpat_assum `SUC (PRE (LENGTH h)) = LENGTH h` (fn th => PURE_REWRITE_TAC [th]) >>
+     conj_tac >> first_assum ACCEPT_TAC) >>
+  `TAKE (LENGTH h) es = h` by (qpat_assum `es = h ++ _` SUBST1_TAC >> simp[TAKE_APPEND1]) >>
+  qpat_assum `SUC (PRE (LENGTH h)) = LENGTH h` (fn th => PURE_REWRITE_TAC [th]) >>
+  qpat_assum `TAKE (LENGTH h) es = h` (fn th => PURE_REWRITE_TAC [th]) >>
+  qpat_assum `LAST gh = _` (fn th => PURE_REWRITE_TAC [GSYM th]) >> strip_tac >>
+  drule_then assume_tac frame_history_erasure >>
+  drule_all_then strip_assume_tac le_reached_off_decode_prefix >>
+  unabbrev_all_tac >> qpat_x_assum `i = EL rn rb.bb_instructions` SUBST_ALL_TAC >>
+  rpt (FIRST [first_assum ACCEPT_TAC, conj_tac]) >>
+  qexistsl [`addr`, `<|iao_ofst := addr; iao_size := SOME (Lit 32w); iao_max_size := SOME (Lit 32w)|>`, `cs`] >>
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  fs[memLocDefsTheory.mem_read_ops_def,contextCodegenRelTheory.source_memory_read_ranges_def,
+       venomEffectsTheory.addr_space_word_scale_def]
+QED
+
+Triviality le_used_word_below_frontier:
+  ^le_in /\ ^le_lo /\ o2_setfmp_run_ok C vs /\
+  le_occ_prefix C fn s0 (pre ++ g :: mid) i s /\
+  le_ghost_visits vs C stk fn PG (pre ++ g :: mid) gs /\
+  EVERY (le_occ_keeps AddrSp_Memory a) mid /\
+  a + addr_space_word_scale AddrSp_Memory <= lo ==>
+  le_word_kept AddrSp_Memory a mid
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  PURE_REWRITE_TAC [le_word_kept_def] >> simp[] >> rpt strip_tac >>
+  `?past tail. mid = past ++ StepOcc bb n k u v :: tail` by metis_tac[MEM_SPLIT] >>
+  `pre ++ g :: mid = (pre ++ g :: past) ++ StepOcc bb n k u v :: tail` by simp[] >>
+  `?ix. LENGTH (pre ++ g :: past) = SUC ix` by
+    (qexists_tac `LENGTH pre + LENGTH past` >> simp[ADD_CLAUSES]) >>
+  `SUC ix < LENGTH (pre ++ g :: mid) /\
+   EL (SUC ix) (pre ++ g :: mid) = StepOcc bb n k u v` by
+    (qpat_assum `pre ++ g :: mid = _` SUBST1_TAC >>
+     qpat_assum `LENGTH (pre ++ g :: past) = SUC ix` (fn th => REWRITE_TAC [GSYM th]) >>
+     simp[EL_APPEND_EQN]) >>
+  qpat_assum `le_ghost_visits _ _ _ _ _ _ _`
+    (qspecl_then [`ix`,`bb`,`n`,`k`,`u`,`v`] mp_tac o REWRITE_RULE [le_ghost_visits_def]) >>
+  impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+  `le_occ_valid C fn (StepOcc bb n k u v) /\ le_occ_keeps AddrSp_Memory a (StepOcc bb n k u v)` by
+    metis_tac[le_occ_prefix_member, EVERY_MEM, MEM_APPEND, MEM] >>
+  `taint_var_bounded (SND (EL ix gs)).t_var` by
+    metis_tac[decodeStopReachTheory.frame_reachable_while_unrestricted, frame_reachable_taint_var_bounded] >>
+  `step_inst k C (EL n bb.bb_instructions) u = OK v` by fs[le_occ_valid_def] >>
+  `(EL n bb.bb_instructions).inst_opcode <> INVOKE` by metis_tac[le_occ_keeps_memory_byte] >>
+  `lo <= j` by metis_tac[le_lk_op_new_bytes_from_lo] >>
+  metis_tac[LESS_LESS_EQ_TRANS,NOT_LESS]
+QED
+
+Triviality le_used_word_operand_record:
+  ^le_in /\ ^le_lo /\ ^le_S /\ o2_setfmp_run_ok C vs /\
+  fn_entry_state fn s0 /\ le_occ_prefix C fn s0 (pre ++ g :: mid) i s /\
+  le_ghost_history fn PG (pre ++ g :: mid) gs /\
+  le_ghost_visits vs C stk fn PG (pre ++ g :: mid) gs /\
+  frame_history vs C stk PG (FST (LAST gs)) (SND (LAST gs)) fn i s cs
+    (le_occ_visits (pre ++ g :: mid) ++ [(i,s)]) /\
+  frame_reachable_while F (\G tn fn j t. ~decode_stop G tn fn t)
+    vs C stk PG (FST (LAST gs)) (SND (LAST gs)) fn i s /\
+  ~decode_stop (FST (LAST gs)) (SND (LAST gs)) fn s /\
+  i.inst_opcode = MLOAD /\ i.inst_operands = [Var x] /\
+  mem_read_ops i = SOME ops /\ ops.iao_ofst = Var x /\
+  le_configured_context ctx /\ le_load_copy_graph ctx fn graph /\
+  le_copy_graph_sound graph (pre ++ g :: mid) /\
+  le_copy_graph_ghosts graph (pre ++ g :: mid) gs /\
+  normalize_operand graph [] (Var x) = Var v /\ MEM v (fn_all_vars fn) /\
+  EVERY (\e. v NOTIN le_occ_writes e) mid /\
+  EVERY (le_occ_keeps AddrSp_Memory a) mid /\
+  FLOOKUP (FST (LAST gs)) x = SOME (b,z) /\
+  b <= a /\ a + addr_space_word_scale AddrSp_Memory <= b + z ==>
+  le_word_kept AddrSp_Memory a mid
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `fn_entry_label fn = SOME s0.vs_current_bb` by fs[fn_entry_state_def] >>
+  drule_then assume_tac le_occ_prefix_active >>
+  drule_all_then (qx_choose_then `reader` strip_assume_tac) le_active_inst_lookup >>
+  `MEM reader fn.fn_blocks /\ MEM i reader.bb_instructions /\ MEM x (fn_all_vars fn)` by
+    metis_tac[lookup_block_MEM,EL_MEM,inst_operand_var_in_fn_all_vars,MEM] >>
+  `def_available_at fn reader (SOME i) x` by
+    (irule loadElimReachableSSATheory.le_reachable_ssa_ordinary_available >> simp[] >>
+     metis_tac[le_occ_prefix_reachable]) >>
+  `FLOOKUP (FST (LAST gs)) v = SOME (b,z)` by
+    (mp_tac (Q.INST [`bb` |-> `reader`,`x` |-> `x`,
+       `es` |-> `pre ++ g :: mid`] le_occ_available_copy_normalize_prov) >>
+     simp[op_prov_def]) >>
+  PURE_REWRITE_TAC [le_word_kept_def] >> simp[] >> rpt strip_tac >>
+  rename1 `MEM (StepOcc bb n k q r) mid` >>
+  `?past tail. mid = past ++ StepOcc bb n k q r :: tail` by metis_tac[MEM_SPLIT] >>
+  qabbrev_tac `front = pre ++ g :: past` >>
+  `pre ++ g :: mid = front ++ StepOcc bb n k q r :: tail` by simp[Abbr `front`] >>
+  `?ix. LENGTH front = SUC ix` by (qexists_tac `LENGTH pre + LENGTH past` >> simp[Abbr `front`,ADD_CLAUSES]) >>
+  `SUC ix < LENGTH (pre ++ g :: mid) /\
+   EL (SUC ix) (pre ++ g :: mid) = StepOcc bb n k q r` by
+    (qpat_assum `pre ++ g :: mid = _` SUBST1_TAC >>
+     qpat_assum `LENGTH front = SUC ix` (fn th => REWRITE_TAC [GSYM th]) >>
+     simp[EL_APPEND_EQN]) >>
+  qpat_assum `le_ghost_visits _ _ _ _ _ _ _`
+    (qspecl_then [`ix`,`bb`,`n`,`k`,`q`,`r`] mp_tac o REWRITE_RULE [le_ghost_visits_def]) >>
+  impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+  `le_occ_valid C fn (StepOcc bb n k q r) /\ le_occ_keeps AddrSp_Memory a (StepOcc bb n k q r)` by
+    metis_tac[le_occ_prefix_member,EVERY_MEM,MEM_APPEND,MEM] >>
+  qabbrev_tac `inst = EL n bb.bb_instructions` >>
+  `step_inst k C inst q = OK r` by fs[le_occ_valid_def,Abbr `inst`] >>
+  `frame_reachable F vs C stk PG (FST (EL ix gs)) (SND (EL ix gs)) fn inst q` by
+    metis_tac[decodeStopReachTheory.frame_reachable_while_unrestricted,Abbr `inst`] >>
+  `taint_var_bounded (SND (EL ix gs)).t_var` by metis_tac[frame_reachable_taint_var_bounded] >>
+  `inst.inst_opcode <> INVOKE` by metis_tac[le_occ_keeps_memory_byte,Abbr `inst`] >>
+  `EVERY (\e. v NOTIN le_occ_writes e) (StepOcc bb n k q r :: tail)` by fs[] >>
+  Cases_on `~ctx_has_dalloca C \/ b < w2n q.vs_initial_fmp`
+  >- (`FLOOKUP (FST (EL ix gs)) v = SOME (b,z)` by
+       (mp_tac (Q.INST [`h` |-> `pre ++ g :: mid`, `pre` |-> `front`,
+          `x` |-> `v`, `inst` |-> `i`, `suffix` |-> `tail`] le_lk_op_unwritten_record_before_step) >>
+        simp[Abbr `front`]) >>
+      `ghost_sites_placed C (FST (EL ix gs)) q` by metis_tac[ghost_sites_placed_run,Abbr `inst`] >>
+      metis_tac[le_lk_op_static_new_bytes]) >>
+  qpat_x_assum `~(~ctx_has_dalloca C \/ b < _)` (strip_assume_tac o SIMP_RULE bool_ss [DE_MORGAN_THM,NOT_LESS]) >>
+  Cases_on `inst.inst_opcode = DALLOCA`
+  >- (`z <> 0` by (fs[venomEffectsTheory.addr_space_word_scale_def] >> decide_tac) >>
+      `w2n q.vs_fmp < b + z ==> x IN dse_stale_vars fn PG (le_occ_visits (pre ++ g :: mid) ++ [(i,s)])` by
+        (mp_tac (Q.INST [`es` |-> `pre ++ g :: mid`, `pre` |-> `front`,
+           `mid` |-> `tail`, `inst` |-> `i`, `v` |-> `v`] le_operand_stale) >>
+         simp[Abbr `inst`,Abbr `front`]) >>
+      mp_tac (Q.INST [`es` |-> `pre ++ g :: mid`, `pre` |-> `front`, `mid` |-> `tail`,
+        `inst` |-> `i`, `j` |-> `j`, `a` |-> `a`,
+        `G` |-> `FST (LAST (gs:((string |-> num # num) # taint) list))`,
+        `tn` |-> `SND (LAST (gs:((string |-> num # num) # taint) list))`] le_lk_op_dynamic_dalloca_no_new_byte) >>
+      impl_tac >- (rpt (FIRST [first_assum ACCEPT_TAC, conj_tac]) >> fs[Abbr `inst`]) >> simp[]) >>
+  Cases_on `inst.inst_opcode = SETFMP`
+  >- (`new_site_bytes q r = {}` by metis_tac[le_lk_op_setfmp_no_new_bytes,Abbr `inst`] >> gvs[]) >>
+  Cases_on `inst.inst_opcode = ALLOCA`
+  >- (`active_inst fn inst q` by metis_tac[o1LowerDloadGhostTheory.frame_reachable_active_inst] >>
+      drule_all_then strip_assume_tac o1LowerDloadReadinessTheory.ld_alloca_successor_active >>
+      drule_all_then assume_tac le_lk_op_alloca_new_bytes_below_initial >>
+      metis_tac[LESS_LESS_EQ_TRANS,LESS_EQ_TRANS,NOT_LESS]) >>
+  `inst.inst_opcode <> DRET /\ inst.inst_opcode <> RETFMP` by
+    (drule_all_then assume_tac venomExecSemanticsTheory.step_inst_non_invoke >> conj_tac >> strip_tac >>
+     FIRST [drule venomExecSemanticsTheory.step_inst_base_DRET, drule venomExecSemanticsTheory.step_inst_base_RETFMP] >>
+     disch_then (qspec_then `q` mp_tac) >> fs[AllCaseEqs(),pairTheory.EXISTS_PROD] >> rpt strip_tac >>
+     rename1 `pair_dret_words _ = SOME pairs` >>
+     qabbrev_tac `packed = pack_dret_dynamic q.vs_call_entry_fmp pairs q` >>
+     PairCases_on `packed` >> fs[]) >>
+  `new_site_bytes q r = {}` suffices_by (strip_tac >> fs[]) >>
+  irule ptrDisciplineEmptyTaintTheory.allocation_free_step_new_site_bytes >>
+  simp[ptrDisciplineEmptyTaintTheory.allocation_free_opcode_def] >> metis_tac[]
+QED
+
+Triviality le_used_word_location:
+  ^le_in /\ ^le_lo /\ ^le_S /\ o2_setfmp_run_ok C vs /\
+  EVERY (o2_ptr_ok P) C.ctx_functions /\
+  le_occ_prefix C fn s0 (pre ++ g :: mid) i s /\
+  le_ghost_visits vs C stk fn PG (pre ++ g :: mid) gs /\
+  frame_history vs C stk PG G tn fn i s cs (le_occ_visits (pre ++ g :: mid) ++ [(i,s)]) /\
+  frame_reachable_while F (\H t fn j u. ~decode_stop H t fn u) vs C stk PG G tn fn i s /\
+  ~decode_stop G tn fn s /\ ~in_revert_forward fn s /\
+  i.inst_opcode = MLOAD /\ i.inst_operands = [addr] /\
+  mem_read_ops i = SOME ops /\ ops.iao_ofst = addr /\ eval_operand addr s = SOME w /\
+  MEM (w2n w,addr_space_word_scale AddrSp_Memory) (source_memory_read_ranges i s) /\
+  load_get_read_key live (bp_analyze (cfg_analyze fn) fn) AddrSp_Memory
+    (normalize_operand live []) i = LK_Loc ml /\
+  (!v. bp_get_ptrs (bp_analyze (cfg_analyze fn) fn) v <> [] ==>
+    dfg_get_def live v = dfg_get_def (dfg_build_function fn) v) /\
+  V = visits ++ rest /\
+  LIST_REL (\(j,u) (e,f,k,t). f = fn /\ j = k /\ u = t)
+    (le_occ_visits (pre ++ g :: mid) ++ [(i,s)]) visits /\
+  g = StepOcc gb gn gk gu gr /\
+  le_location_range
+    (le_occ_site (dfg_build_function fn) fn (pre ++ [g]) (le_occ_after g))
+    ml (w2n w) (addr_space_word_scale AddrSp_Memory) /\
+  (!aid. ml.ml_alloca = SOME (Allocation aid) /\
+    allocation_is_dynamic (dfg_build_function fn) (Allocation aid) ==>
+    FLOOKUP (roots_at V (LENGTH (le_occ_visits pre))).re_counts aid =
+      FLOOKUP (roots_at V (LENGTH (le_occ_visits (pre ++ g :: mid)))).re_counts aid) /\
+  EVERY (le_occ_keeps AddrSp_Memory (w2n w)) mid ==>
+  le_word_kept AddrSp_Memory (w2n w) mid
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  Cases_on `ml.ml_alloca`
+  >- (`ml_is_fixed ml /\
+       ml = operand_to_memloc (dfg_build_function fn) (bp_analyze (cfg_analyze fn) fn)
+         AddrSp_Memory addr` by
+        (`ml = bp_get_read_location live (bp_analyze (cfg_analyze fn) fn) i AddrSp_Memory /\
+          ml_is_fixed ml` by gvs[load_get_read_key_def, AllCaseEqs()] >>
+         mp_tac (Q.INST [`inst` |-> `i`, `space` |-> `AddrSp_Memory`,
+           `bp` |-> `bp_analyze (cfg_analyze fn) fn`] le_configured_read_location) >>
+         disch_then (qspec_then `live` mp_tac) >> simp[] >>
+         disch_then SUBST1_TAC >> simp[GSYM le_word_segment_location] >>
+         irule le_segment_tracked_defs_congruent >> simp[]) >>
+      `op_prov G addr = NONE` by metis_tac[le_fixed_unattributed_operand_no_provenance] >>
+      `w2n w + addr_space_word_scale AddrSp_Memory <= lo` by
+        (drule_all (Q.INST [`a` |-> `w2n w`, `inst` |-> `i`] le_lk_op_load_record_bounds) >>
+         strip_tac >> gvs[op_prov_def]) >>
+      drule_all_then ACCEPT_TAC (Q.INST [`a` |-> `w2n w`] le_used_word_below_frontier)) >>
+  rename1 `ml.ml_alloca = SOME allocation` >> Cases_on `allocation` >>
+  rename1 `ml.ml_alloca = SOME (Allocation aid)` >>
+  Cases_on `allocation_is_dynamic (dfg_build_function fn) (Allocation aid)` >| [ALL_TAC,
+    fs[le_location_range_def, le_occ_site_def] >> PURE_REWRITE_TAC [le_word_kept_def] >>
+    mp_tac (Q.INST [`a` |-> `w2n (w:256 word)`, `inst` |-> `i`] le_lk_loc_static_new_bytes) >> fs[]] >>
+  PURE_REWRITE_TAC [le_word_kept_def] >> simp[] >> rpt strip_tac >>
+  `?past tail. mid = past ++ StepOcc bb n k u v :: tail` by metis_tac[MEM_SPLIT] >>
+  `pre ++ g :: mid = (pre ++ g :: past) ++ StepOcc bb n k u v :: tail` by simp[] >>
+  qabbrev_tac `ix = LENGTH pre + LENGTH past` >>
+  `SUC ix = LENGTH (pre ++ g :: past)` by simp[Abbr `ix`, ADD_CLAUSES] >>
+  `SUC ix < LENGTH (pre ++ g :: mid) /\
+   EL (SUC ix) (pre ++ g :: mid) = StepOcc bb n k u v` by
+    (qpat_assum `pre ++ g :: mid = _` SUBST1_TAC >> simp[EL_APPEND_EQN]) >>
+  qpat_assum `le_ghost_visits _ _ _ _ _ _ _`
+    (qspecl_then [`ix`,`bb`,`n`,`k`,`u`,`v`] mp_tac o REWRITE_RULE [le_ghost_visits_def]) >>
+  impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+  `le_occ_valid C fn (StepOcc bb n k u v) /\ le_occ_keeps AddrSp_Memory (w2n w) (StepOcc bb n k u v)` by
+    metis_tac[le_occ_prefix_member, EVERY_MEM, MEM_APPEND, MEM] >>
+  qabbrev_tac `inst = EL n bb.bb_instructions` >>
+  `step_inst k C inst u = OK v` by fs[le_occ_valid_def, Abbr `inst`] >>
+  `frame_reachable F vs C stk PG (FST (EL ix gs)) (SND (EL ix gs)) fn inst u` by
+    metis_tac[decodeStopReachTheory.frame_reachable_while_unrestricted, Abbr `inst`] >>
+  `taint_var_bounded (SND (EL ix gs)).t_var` by metis_tac[frame_reachable_taint_var_bounded] >>
+  `inst.inst_opcode <> INVOKE` by metis_tac[le_occ_keeps_memory_byte, ADD_COMM, Abbr `inst`] >>
+  Cases_on `inst.inst_opcode = DALLOCA`
+  >- (mp_tac (Q.INST [`inst` |-> `i`, `es` |-> `pre ++ g :: mid`, `q` |-> `u`, `r` |-> `v`,
+        `h` |-> `le_occ_visits (pre ++ g :: mid) ++ [(i,s)]`] le_lk_loc_dynamic_dalloca_no_new_byte) >>
+      fs[Abbr `inst`]) >>
+  Cases_on `inst.inst_opcode = SETFMP`
+  >- (`new_site_bytes u v = {}` by metis_tac[le_lk_op_setfmp_no_new_bytes, Abbr `inst`] >> gvs[]) >>
+  `inst.inst_opcode <> DRET /\ inst.inst_opcode <> RETFMP` by
+    (drule_all_then assume_tac venomExecSemanticsTheory.step_inst_non_invoke >> conj_tac >> strip_tac >>
+     FIRST [drule venomExecSemanticsTheory.step_inst_base_DRET, drule venomExecSemanticsTheory.step_inst_base_RETFMP] >>
+     disch_then (qspec_then `u` mp_tac) >> fs[AllCaseEqs(),pairTheory.EXISTS_PROD] >> rpt strip_tac >>
+     rename1 `pair_dret_words _ = SOME pairs` >>
+     qabbrev_tac `packed = pack_dret_dynamic u.vs_call_entry_fmp pairs u` >> PairCases_on `packed` >> fs[]) >>
+  Cases_on `inst.inst_opcode = ALLOCA`
+  >| [ALL_TAC,
+      `new_site_bytes u v = {}` by
+        (irule ptrDisciplineEmptyTaintTheory.allocation_free_step_new_site_bytes >>
+         simp[ptrDisciplineEmptyTaintTheory.allocation_free_opcode_def] >> metis_tac[]) >> gvs[]] >>
+  `mem_inv raw_mem_ok C vs` by metis_tac[le_input_raw_mem_inv] >>
+  drule_all_then strip_assume_tac (Q.INST [`inst` |-> `i`] le_lk_loc_dynamic_reader_site) >>
+  `ctx_has_dalloca C` by
+    (`p < LENGTH (le_occ_visits (pre ++ g :: mid) ++ [(i,s)])` by decide_tac >>
+     drule_all_then strip_assume_tac o2PtrProvenanceTheory.frame_history_observation_reachable >>
+     metis_tac[o1LowerDloadGhostTheory.frame_reachable_active_inst,frameAllocationOwnershipTheory.frame_reachable_dalloca]) >>
+  `u.vs_initial_fmp = vs.vs_initial_fmp` by metis_tac[ptrDisciplineEmptyTaintTheory.frame_reachable_initial_fmp] >>
+  `b <= w2n w` by
+    (drule_all (Q.INST [`a` |-> `w2n w`, `inst` |-> `i`] le_lk_op_load_record_bounds) >>
+     strip_tac >> gvs[op_prov_def]) >>
+  `active_inst fn inst u` by metis_tac[o1LowerDloadGhostTheory.frame_reachable_active_inst] >>
+  drule_all_then strip_assume_tac o1LowerDloadReadinessTheory.ld_alloca_successor_active >>
+  `j < w2n u.vs_initial_fmp` by metis_tac[le_lk_op_alloca_new_bytes_below_initial, Abbr `inst`] >>
+  metis_tac[LESS_LESS_EQ_TRANS, LESS_EQ_TRANS, NOT_LESS]
+QED
+
+Theorem le_used_word_kept:
+  ^le_in /\ ^le_lo /\ ^le_S /\ o2_setfmp_run_ok C vs /\
+  fn_entry_state fn s0 /\ le_sites_at ex C fn s0 /\
+  FINITE R /\ affine_pointer_ops fn R /\
+  (!inst out rest.
+    MEM inst (fn_insts fn) /\
+    (inst.inst_opcode = ALLOCA \/ inst.inst_opcode = DALLOCA \/ inst.inst_opcode = BUMP) /\
+    inst.inst_outputs = out::rest ==> out IN R) /\
+  non_mem_addr_ok fn R /\
+  le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function fn /\
+  ctx.lctx_bp = bp_analyze (cfg_analyze fn) fn /\ wf_alias_sets ctx.lctx_aliases /\
+  ctx.lctx_addr_space = AddrSp_Memory /\
+  le_ghost_history fn PG es gs /\ le_history_only_visits vs C stk fn PG es gs ==>
+  !pre bb n k u v mid tail i s key gen w.
+    es = pre ++ StepOcc bb n k u v :: (mid ++ tail) /\
+    le_occ_prefix C fn s0 (pre ++ StepOcc bb n k u v :: mid) i s /\
+    le_transfer_generates ctx (EL n bb.bb_instructions) key gen /\
+    EVERY (le_retained_key_occ ctx fn key (\_. T)) mid /\
+    (^le_ghost_load_demand ex C fn fn s0 ctx es gs)
+      (pre ++ StepOcc bb n k u v :: mid) s key /\
+    eval_operand (HD (EL n bb.bb_instructions).inst_operands) u = SOME w ==>
+    le_word_kept AddrSp_Memory (w2n w) mid
+Proof
+  BETA_TAC >> disch_then (map_every assume_tac o CONJUNCTS) >> rpt gen_tac >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qabbrev_tac `g = StepOcc bb n k u v` >> qabbrev_tac `h = pre ++ g :: mid` >>
+  `es = h ++ tail /\ h = pre ++ StepOcc bb n k u v :: mid` by simp[Abbr `h`,Abbr `g`] >> pop_assum strip_assume_tac >>
+  drule_all_then strip_assume_tac (Q.INST [`h` |-> `h`,`s` |-> `s`] (BETA_RULE le_used_word_reader)) >>
+  drule_all_then strip_assume_tac (Q.INST [`h` |-> `h`,`s` |-> `s`] (BETA_RULE le_memory_demanded_interval)) >>
+  qpat_assum `ctx.lctx_addr_space = AddrSp_Memory ==> _` (drule_then strip_assume_tac) >>
+  `inst = i` by metis_tac[le_occ_prefix_active,le_active_inst_lookup,optionTheory.SOME_11] >>
+  qpat_x_assum `inst = i` SUBST_ALL_TAC >> qpat_x_assum `i.inst_opcode = ctx.lctx_config.lc_load` kall_tac >>
+  qpat_x_assum `i.inst_operands = [addr']` kall_tac >>
+  mp_tac (Q.INST [`vs` |-> `V`,`fuel` |-> `m`,`accept` |-> `\_. T`,`trace_rest` |-> `rest`,
+     `h` |-> `h`,`g` |-> `g`,`t` |-> `v`,`ops` |-> `ops':operand list`,
+     `ml` |-> `load_key_to_memloc ctx.lctx_dfg ctx.lctx_bp AddrSp_Memory key`] le_occ_memory_generated_range_kept) >>
+  impl_tac >- (rpt (FIRST [first_assum ACCEPT_TAC,conj_tac]) >> fs[Abbr `h`,Abbr `g`]) >>
+  disch_then (qx_choose_then `generated` strip_assume_tac) >>
+  `generated = w` by metis_tac[optionTheory.SOME_11] >> qpat_x_assum `generated = w` SUBST_ALL_TAC >>
+  qabbrev_tac `gh = TAKE (LENGTH h) gs` >> REVERSE (namedCases_on `key` ["src","ml"])
+  >- (`?P. EVERY (o2_ptr_ok P) C.ctx_functions` by
+     (qpat_x_assum `ptr_discipline_of F o2_ptr_ok lo C vs` mp_tac >>
+      simp[o2PtrRowTheory.ptr_discipline_of_run_ok,EVERY_MEM] >> metis_tac[]) >>
+   pop_assum strip_assume_tac >>
+   `LENGTH (le_occ_visits pre) <= LENGTH (le_occ_visits h)` by simp[Abbr `h`,le_occ_visits_append] >>
+   mp_tac (Q.INST [`w` |-> `w:256 word`,`gs` |-> `gh:((string |-> num # num) # taint) list`,
+     `G` |-> `FST (LAST (gh:((string |-> num # num) # taint) list))`,
+     `tn` |-> `SND (LAST (gh:((string |-> num # num) # taint) list))`,
+     `gb` |-> `bb`,`gn` |-> `n`,`gk` |-> `k`,`gu` |-> `u`,`gr` |-> `v`] le_used_word_location) >>
+   fs[Abbr `h`,Abbr `g`,load_key_to_memloc_def,venomEffectsTheory.addr_space_word_scale_def] >> metis_tac[]) >>
+  drule_all (Q.INST [`a` |-> `w2n (w:256 word)`,`inst` |-> `i`] le_lk_op_load_record_bounds) >>
+  disch_then (DISJ_CASES_THEN2 strip_assume_tac (qx_choosel_then [`x`,`base_addr`,`z`] strip_assume_tac))
+  >- (mp_tac (Q.INST [`a` |-> `w2n (w:256 word)`,`gs` |-> `gh:((string |-> num # num) # taint) list`]
+        le_used_word_below_frontier) >> unabbrev_all_tac >> asm_rewrite_tac[]) >>
+  `fn_entry_label fn = SOME s0.vs_current_bb` by fs[fn_entry_state_def] >>
+  drule_then assume_tac (Q.INST [`es` |-> `h`] le_occ_prefix_active) >>
+  drule_all_then (qx_choose_then `reader` strip_assume_tac) le_active_inst_lookup >>
+  `MEM reader fn.fn_blocks /\ MEM i reader.bb_instructions /\ MEM x (fn_all_vars fn)` by
+    metis_tac[lookup_block_MEM,EL_MEM,inst_operand_var_in_fn_all_vars,MEM] >>
+  `fn_reachable fn reader.bb_label` by metis_tac[le_occ_prefix_reachable] >>
+  `src = normalize_operand live [] (Var x)` by metis_tac[le_read_key_shape] >>
+  `!y. src = Var y ==> MEM y (fn_all_vars fn)` by
+    metis_tac[le_frozen_point_key_var_source,lookup_block_label,LESS_IMP_LESS_OR_EQ] >>
+  `normalize_operand graph [] (Var x) = src` by
+    (qpat_assum `le_phi_sink_graph graph live _ rename` (assume_tac o REWRITE_RULE [UNION_IDEMPOT]) >>
+     mp_tac (Q.INST [`addr` |-> `Var x`,`names` |-> `set (fn_all_vars fn)`]
+       le_phi_sink_normalize_present) >> simp[]) >>
+  `def_available_at fn reader (SOME i) x` by (irule loadElimReachableSSATheory.le_reachable_ssa_ordinary_available >> simp[]) >>
+  `le_copy_graph_sound graph h` by metis_tac[le_copy_graph_sound_subset,MEM_APPEND] >>
+  `le_copy_graph_ghosts graph h gh` by
+    (qpat_x_assum `es = h ++ tail` SUBST_ALL_TAC >> PURE_REWRITE_TAC [le_copy_graph_ghosts_def] >>
+     map_every qx_gen_tac [`at`,`cb`,`cn`,`ck`,`cu`,`cv`,`cx`,`op`] >> strip_tac >> `at < LENGTH h` by decide_tac >>
+     qpat_assum `le_copy_graph_ghosts graph _ gs`
+       (qspecl_then [`at`,`cb`,`cn`,`ck`,`cu`,`cv`,`cx`,`op`] mp_tac o REWRITE_RULE [le_copy_graph_ghosts_def]) >>
+     qpat_assum `SUC at < LENGTH h` (fn lt => pop_assum (fn lt' =>
+       SIMP_TAC bool_ss [lt,lt',Abbr `gh`,EL_TAKE,EL_APPEND1,LENGTH_APPEND])) >>
+     asm_rewrite_tac[] >> disch_then match_mp_tac >> qpat_assum `h = _` (SUBST1_TAC o GSYM) >> decide_tac) >>
+  `op_prov (FST (LAST gh)) src = SOME (base_addr,z)` by
+    (mp_tac (Q.INST [`es` |-> `h`,`gs` |-> `gh:((string |-> num # num) # taint) list`,
+       `bb` |-> `reader`] le_occ_available_copy_normalize_prov) >> simp[op_prov_def]) >>
+  namedCases_on `src` ["literal","y","label"] >> fs[op_prov_def] >>
+  drule_then (qspec_then `ctx` assume_tac) loadElimBoundaryProvenanceTheory.le_analyze_accumulating_fixpoint >>
+  `EVERY (\e. y NOTIN le_occ_writes e) mid` by
+    (mp_tac (Q.INST [`g` |-> `g`,`accept` |-> `\_. T`,`key` |-> `LK_Op (Var y)`]
+       loadElimHomogeneousCurrentnessTheory.le_retained_key_suffix_no_write) >> simp[Abbr `h`] >> metis_tac[]) >>
+  mp_tac (Q.INST [`a` |-> `w2n (w:256 word)`,`v:string` |-> `y:string`,`b:num` |-> `base_addr:num`,
+     `gs` |-> `gh:((string |-> num # num) # taint) list`] le_used_word_operand_record) >> unabbrev_all_tac >> fs[ADD_COMM]
+QED
