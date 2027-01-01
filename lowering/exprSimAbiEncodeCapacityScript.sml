@@ -66,7 +66,7 @@ Proof
   drule_all abi_encode_nonword_length_bound >> strip_tac >>
   drule abi_encode_payload_capacity >>
   disch_then (qspec_then `(case mid of NONE => 0 | SOME _ => 4)` assume_tac) >>
-  simp[] >> Cases_on `mid` >> simp[] >>
+  Cases_on `mid` >> gvs[dimword_def] >> TRY decide_tac >>
   qspec_then `abi_size_bound ce.ce_struct_fields (lowered_value_type ce e)` mp_tac
     (GEN_ALL abi_builtin_rounded_selector_store) >> simp[] >> decide_tac
 QED

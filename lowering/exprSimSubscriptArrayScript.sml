@@ -1503,14 +1503,9 @@ Resume compile_subscript_array_copied_base_case[copied_index_suffix]:
        etv child` by
        (irule (SRULE [] (Q.INST [`k` |-> `0`] sub_layout_array_element)) >>
         simp[loweringPostsTheory.sub_layout_def] >> goal_assum (drule_at Any) >> simp[]) >>
-     `val_in_memory etv child
-       (w2n w + ((case bd of Fixed _ => 0 | Dynamic _ => 32) +
-         Num (if is_signed_type (expr_type idx) then w2i iw else &w2n iw) * type_memory_size etv))
-       u.vs_memory` by
-       (qpat_x_assum `sub_layout _ _ _ _ _` mp_tac >>
-        simp[loweringPostsTheory.sub_layout_def] >> metis_tac[]) >>
      `val_wf etv child` by
-       (drule_all (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf) >> simp[]) >>
+       (irule (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf) >> simp[] >>
+        fs[loweringPostsTheory.sub_layout_def] >> metis_tac[]) >>
      `w2n w + type_memory_size (ArrayTV etv bd) < dimword (:256)` by
        (`stmt_state_rel H ctx func cenv cx raw u` by simp[] >>
         drule exprSimPropsTheory.stmt_state_rel_region_lt >> metis_tac[]) >>

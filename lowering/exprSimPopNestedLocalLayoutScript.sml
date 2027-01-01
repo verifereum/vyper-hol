@@ -1,5 +1,6 @@
 Theory exprSimPopNestedLocalLayout
 Ancestors
+  valueInfMemory
   compileEnv exprSimAggregateEncoding exprSimPop valueEncodingProps valueEncodingProofs
   loweringPosts vyperArray vyperTyping vyperTypeInvariants venomState arithmetic vyperValueOperation vyperState valueEncoding valueEncodingDefs valueEncodingTyping abiStaticSparseProps alist vyperAssignPreservesType
 
@@ -74,10 +75,9 @@ Proof
       disch_then (qspec_then `Num i` mp_tac) >>
       simp[AC ADD_ASSOC ADD_COMM])
   >~ [`val_wf _ (default_value _)`]
-  >- simp[cj 1 val_wf_default_value_proof] >>
+  >- metis_tac[val_in_memory_default_val_wf] >>
   conj_tac
-  >- (irule (cj 1 value_has_type_val_wf) >>
-      drule_all sparse_has_type_lookup >> simp[]) >>
+  >- metis_tac[cj 1 typed_value_in_memory_wf, sparse_has_type_lookup, kvs_in_memory_lookup] >>
   irule kvs_in_memory_lookup >> goal_assum drule >> simp[]
 QED
 
@@ -179,9 +179,11 @@ Proof
     (Cases_on `ALOOKUP al j` >> Cases_on `ALOOKUP al' j` >> gvs[]) >>
   pop_assum SUBST1_TAC >>
   `val_wf tv (case ALOOKUP al j of NONE => default_value tv | SOME v => v)` by
-    (Cases_on `ALOOKUP al j` >> simp[cj 1 val_wf_default_value_proof] >>
-     irule (cj 1 value_has_type_val_wf) >>
-     gvs[value_has_type_def] >> drule_all sparse_has_type_lookup >> simp[]) >>
+    (drule_all (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf) >>
+     simp[val_wf_def] >> strip_tac >>
+     irule represented_sparse_lookup_val_wf >> simp[] >>
+     conj_tac >- metis_tac[] >> Cases_on `ALOOKUP al j` >> gvs[val_in_memory_def] >>
+     metis_tac[kvs_in_memory_lookup]) >>
   irule val_in_memory_mstore_other_index >> simp[] >> conj_tac
   >- (qexists_tac `i` >> simp[]) >>
   Cases_on `ALOOKUP al j` >> gvs[val_in_memory_def] >>
