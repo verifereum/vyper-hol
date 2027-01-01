@@ -37,7 +37,9 @@ Proof
   `i.inst_opcode = RET` by
     (drule step_inst_base_intret_opcodes >> strip_tac >>
      fs[fmpRestoreCheckTheory.pre_fmp_opcode_def]) >>
-  `i.inst_operands <> []` by (strip_tac >> fs[step_inst_base_opcode_eqs,eval_operands_def]) >>
+  `i.inst_operands <> []` by
+    (strip_tac >> qpat_x_assum `step_inst_base i s = _` mp_tac >>
+     simp[step_inst_base_opcode_eqs, eval_operands_def]) >>
   `?ops pc. i.inst_operands = ops ++ [pc]` by
     (qexistsl_tac [`FRONT i.inst_operands`,`LAST i.inst_operands`] >> simp[APPEND_FRONT_LAST]) >>
   `send = s /\ ret.iret_adopt_fmp = NONE` by

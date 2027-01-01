@@ -9253,13 +9253,12 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_legacy_valu
      `checks` |-> `opened`, `m` |-> `mc`, `reg` |-> `checked`,
      `ctx` |-> `unit.cu_context`, `site` |-> `ARB`, `s` |-> `start`,
      `Ghit` |-> `Gh`, `tnhit` |-> `tnh`] grouped_legacy_check_seam) >>
-  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  impl_tac >- ((rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
     >~ [`unit_alloca_budget unit.cu_context < 2 ** 254`]
-    >- (drule allocaFrontierRoomTheory.lowering_context_ok_alloca_headroom >> simp[])
-    >~ [`ctx_has_dalloca unit.cu_context ==> unit_alloca_budget _ <= _ /\ _`]
-    >- (qpat_assum `ctx_has_dalloca unit.cu_context ==>
+    >- (drule allocaFrontierRoomTheory.lowering_context_ok_alloca_headroom >> simp[])) >>
+    strip_tac >> qpat_assum `ctx_has_dalloca unit.cu_context ==>
           unit_alloca_budget unit.cu_context <= w2n vs.vs_initial_fmp /\ _`
-          (fn bounds => simp[NoAsms, bounds]))) >>
+          (drule_then (fn bounds => simp[NoAsms, bounds]))) >>
   disch_then (CONJUNCTS_THEN2 assume_tac assume_tac) >>
   linked_grouped_value_frame_tac >>
   Cases_on `mut <> Payable /\ tx.value <> 0`
@@ -9839,7 +9838,32 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_legacy_gett
   linked_getter_guard_owned_tac >>
   linked_getter_guard_const_keys_tac >>
   linked_positional_getter_unsubstituted_root_tac >>
-  linked_getter_allocation_guards_tac >>
+  linked_getter_guard_path_tac >>
+  linked_getter_spine_subst_tac >>
+  `~supported_stmts_expr_exists (unallocated_bare_global_root registered_env entry_types) body_code /\
+   (!key. MEM (WriteAcc (StateRef key)) (accesses_stmts body_code) /\
+          IS_SOME (FLOOKUP entry_types.bare_global_assignable key) ==>
+          IS_SOME (FLOOKUP registered_env.ce_module_vars key))` by
+    (reverse conj_tac
+     >- (qpat_assum `entry_types.bare_global_assignable = FEMPTY`
+           (fn empty => simp[NoAsms, empty])) >>
+     qpat_assum `body_code = [Return (SOME _)]` SUBST1_TAC >>
+     simp[NoAsms, supportedStmtTraverseTheory.supported_stmt_expr_exists_def,
+          supportedExprTraverseTheory.supported_expr_exists_def] >>
+     qpat_assum `fbody = [Return (SOME getter_value)]` mp_tac >>
+     qpat_assum `is_public_getter_decl tx.function_name top` mp_tac >>
+     qpat_assum `external_getter_tuple src top = SOME _` mp_tac >>
+     qpat_assum `~(?vis init g id ty slot. top = VariableDecl vis (Constant init (SOME g)) id ty slot)` mp_tac >>
+     qpat_assum `!ty. ~supportedExprTraverse$supported_expr_exists _ _` mp_tac >>
+     qpat_assum `!e kt vt n. _ ==> ~supportedExprTraverse$supported_expr_exists _ _` mp_tac >>
+     qpat_assum `!e k v. subst_consts_expr_mods (consts_env_mods mods) _ = _` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> ntac 3 strip_tac >>
+     Cases_on `top` >> simp[external_getter_tuple_def, is_public_getter_decl_def] >>
+     FIRST [qmatch_goalsub_rename_tac `external_getter_tuple _ (VariableDecl vis _ _ _ _)`,
+            qmatch_goalsub_rename_tac `external_getter_tuple _ (HashMapDecl vis _ _ _ _ _)`] >>
+     Cases_on `vis` >> simp[external_getter_tuple_def, is_public_getter_decl_def] >>
+     simp[variable_getter_def, getter_def, pairTheory.UNCURRY, AllCaseEqs()] >>
+     rpt strip_tac >> gvs[]) >>
   linked_positional_getter_type_tac >>
   linked_positional_getter_lock_tac >>
   linked_positional_getter_return_tac >>

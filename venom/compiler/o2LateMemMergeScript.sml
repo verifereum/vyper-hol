@@ -259,9 +259,11 @@ Proof
     target SUBSET set st.irs_used_vars /\ f.fn_name = fn.fn_name` >>
   `!acc n. invariant acc ==> invariant (supply_step acc n)` by
     (Cases >> rpt gen_tac >> Cases_on `supply_step (q,r) n` >>
-     fs[Abbr `invariant`] >> rpt strip_tac >>
+     fs[Abbr `invariant`] >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
      drule_at (Pat `supply_step _ _ = _`) mm_late_supply_step >>
-     disch_then (qspecl_then [`target`,`Q`] mp_tac) >> simp[] >> metis_tac[]) >>
+     disch_then (qspecl_then [`target`,`Q`] mp_tac) >> simp[] >>
+     impl_tac >- first_assum ACCEPT_TAC >>
+     simp[]) >>
   `invariant (fn',s')` by
     (fs[transform_function_supply_fold] >>
      qpat_x_assum `FOLDL _ _ _ = _` (SUBST1_TAC o SYM) >>

@@ -900,16 +900,17 @@ Resume vyper_call_correct_guarded_mods[linked_runtime_result_normal]:
     (SPEC_ALL linked_call_at_horizon_composition)) >>
   qpat_assum `obs = _` (fn trace => PURE_REWRITE_TAC [GSYM trace]) >>
   impl_tac
-  >- (rpt conj_tac
-      >~ [`external_return_type_mods _ _ _ = _`] >- REFL_TAC
-      >~ [`!n p q. run_context raw_fuel _ _ = Abort Revert_abort p /\
-                    run_context n _ _ = Abort Revert_abort q ==>
-                    q.vs_returndata = p.vs_returndata`]
-      >- (qpat_assum `!m n p q. run_context m _ _ = Abort Revert_abort p /\
-                               run_context n _ _ = Abort Revert_abort q ==>
-                               q.vs_returndata = p.vs_returndata`
-            (qspec_then `raw_fuel` ACCEPT_TAC)) >>
-      first_assum ACCEPT_TAC) >>
+  >- (rpt conj_tac >|
+      [first_assum ACCEPT_TAC,
+       first_assum ACCEPT_TAC,
+       REFL_TAC,
+       first_assum ACCEPT_TAC,
+       first_assum ACCEPT_TAC,
+       qpat_assum `!m n p q. run_context m _ _ = Abort Revert_abort p /\
+                            run_context n _ _ = Abort Revert_abort q ==>
+                            q.vs_returndata = p.vs_returndata`
+         (qspec_then `raw_fuel` ACCEPT_TAC),
+       first_assum ACCEPT_TAC]) >>
   disch_then ACCEPT_TAC
 QED
 val linked_runtime_exception_tac =

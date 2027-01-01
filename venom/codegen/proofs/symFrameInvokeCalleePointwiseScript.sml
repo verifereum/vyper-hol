@@ -330,9 +330,10 @@ Proof
   `LENGTH (compute_operands inst) <= LENGTH prepared.ps_stack` by
     (qpat_x_assum `LENGTH (compute_operands inst) <= LENGTH (SND _).ps_stack` mp_tac >>
      qpat_x_assum `emit_input_plan _ _ _ _ = _` mp_tac >> simp[]) >>
-  drule_at (Pat `generate_inst_plan _ _ _ _ _ _ _ _ _ _ = _`)
-    (Q.SPECL [`sh`, `cplan`, `allow_own`, `lo`, `prog`, `env`, `own`,
-        `o2pc`, `Inv`, `ctx`, `fn`, `inst`] sym_invoke_return_pointwise_compose_at) >>
+  qpat_assum `generate_inst_plan _ _ _ _ _ _ _ _ _ _ = _`
+    (mp_then (Pat `generate_inst_plan _ _ _ _ _ _ _ _ _ _ = _`) mp_tac
+      (Q.SPECL [`sh`, `cplan`, `allow_own`, `lo`, `prog`, `env`, `own`,
+          `o2pc`, `Inv`, `ctx`, `fn`, `inst`] sym_invoke_return_pointwise_compose_at)) >>
   disch_then (drule_at (Pat `sym_frame_inv_own_at _ _ _ _ _ _ _ _ _ _ _ arranged _ _`)) >>
   disch_then (drule_at (Pat `sym_steps_mode_at _ _ _ _ _ _ _ = SymOK _`)) >>
   disch_then (drule_at (Pat `fn_frame_inv _ _ _ _ _ _ _ arranged _ _`)) >>

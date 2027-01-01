@@ -30,7 +30,8 @@ Proof
   >- (simp[] >> rpt strip_tac >> fs[EVERY_MEM] >>
       `o2_label_positions_ok i` by metis_tac[] >>
       qpat_x_assum `!e. MEM e (fn_insts fn) ==> _` kall_tac >>
-      gvs[o2_label_positions_ok_def, label_positions_ok_def, EVERY_MEM]) >>
+      qpat_x_assum `o2_label_positions_ok i` mp_tac >>
+      simp[o2_label_positions_ok_def] >> simp[label_positions_ok_def, EVERY_MEM]) >>
   DISCH_THEN ACCEPT_TAC
 QED
 

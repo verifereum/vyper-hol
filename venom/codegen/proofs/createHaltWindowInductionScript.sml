@@ -1346,7 +1346,8 @@ Proof
   Cases_on `mid.as_call_ctx.cc_static \/ w2n SZ > 2 * max_code_size` >>
   PURE_REWRITE_TAC [numLib.num_CONV ``1:num``] >>
   simp[sym_steps_own_def, asmOwnReadTraceClosureTheory.own_create_step] >>
-  simp[sym_step_concrete_def, asm_op_arity_def, asm_op_arity_table_def,
+  simp[sym_step_concrete_def, EVAL ``asm_op_arity "CREATE"``,
+       EVAL ``asm_op_arity "CREATE2"``,
        OPT_MMAP_def, sval_val_def] >>
   simp[asm_op_mem_reads_def, asmSemTheory.log_table_def] >>
   simp[asm_step_op_def, asm_step_arith_def, asm_step_compare_def, asm_step_bitwise_def] >>
@@ -2315,7 +2316,9 @@ Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   rw[inst_create_size_ok_def] >> gvs[] >>
   drule_all halt_step_ok >> strip_tac >>
-  gvs[step_inst_base_opcode_eqs, exec_create_def, AllCaseEqs()]
+  qpat_x_assum `step_inst_base _ _ = OK _` mp_tac >>
+  simp[step_inst_base_opcode_eqs, exec_create_def, AllCaseEqs()] >>
+  rw[] >> gvs[]
 QED
 
 Theorem create_window_general_proof:

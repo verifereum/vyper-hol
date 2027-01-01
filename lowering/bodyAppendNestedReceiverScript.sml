@@ -4386,7 +4386,7 @@ Proof
       place_type_value_def, read_place_def, get_immutables_def, get_address_immutables_def,
       array_length_def, evaluate_subscripts_def, array_index_sarray, array_index_dyn, oEL_THM,
       bind_def, ignore_bind_def, lift_option_type_def, lift_sum_def, return_def, raise_def] >>
-  rpt (CASE_TAC >> gvs[bind_def, ignore_bind_def, lift_sum_def, return_def, raise_def])
+  rpt CASE_TAC >> gvs[bind_def, ignore_bind_def, lift_sum_def, return_def, raise_def]
 QED
 
 Theorem extend_immutable_recheck_path:
@@ -6065,7 +6065,8 @@ Resume body_append_nested_frag_full[immutable_rhs_success]:
   BETA_TAC >> disch_then (map_every assume_tac o CONJUNCTS) >>
   `valid_horizon cx st0 (storage_trace_horizon rhs_state.storage_trace)
      rhs_state.storage_trace` by
-    fs[vyperStorageFootprintTheory.storage_trace_domain_def] >>
+    (PURE_REWRITE_TAC [GSYM vyperStorageFootprintTheory.storage_trace_domain_def] >>
+    first_assum ACCEPT_TAC) >>
   qpat_assum `!H. valid_horizon _ _ H rhs_state.storage_trace ==> (?v. _) /\ _`
     (qspec_then `storage_trace_horizon rhs_state.storage_trace` (drule_then mp_tac)) >>
   disch_then (CONJUNCTS_THEN2

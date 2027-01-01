@@ -617,7 +617,8 @@ Proof
       simp[Abbr `addr`, mk_inst_def, is_pointer_preserving_op_def] >>
       qpat_x_assum `(?w. offset = Lit w) \/ _` strip_assume_tac >>
       fs[] >> gen_tac >>
-      disch_then (CONJUNCTS_THEN2 DISJ_CASES_TAC ASSUME_TAC) >> gvs[]) >>
+      disch_then (CONJUNCTS_THEN2 DISJ_CASES_TAC ASSUME_TAC) >> simp[] >>
+      qpat_x_assum `u = _` SUBST_ALL_TAC >> fs[]) >>
   conj_tac >- (qunabbrev_tac `addr` >> first_assum ACCEPT_TAC) >>
   match_mp_tac (BETA_RULE (Q.INST [`inst` |-> `addr`] write_root_invariant_issue_unique)) >>
   conj_tac >- first_assum ACCEPT_TAC >>

@@ -80,7 +80,8 @@ Proof
           qpat_assum `MEM i (fn_insts g)` (strip_assume_tac o MATCH_MP rule))) >>
       gvs[mk_nop_inst_def] >>
       metis_tac[]) >>
-  res_tac >> fs[]
+  qpat_assum `!j v. MEM j (fn_insts g) /\ MEM v j.inst_outputs /\ retpc_var g v ==> _`
+    (qspecl_then [`i`, `x`] mp_tac) >> simp[]
 QED
 
 Triviality forwarding_fn_shape_from_projection:

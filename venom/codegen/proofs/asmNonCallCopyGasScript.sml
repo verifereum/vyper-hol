@@ -80,7 +80,8 @@ Proof
   gvs[expand_memory_def, read_memory_def, write_memory_def, bind_def,
       get_current_context_def, set_current_context_def, return_def, fail_def] >>
   gvs[frame_gas_left_def] >>
-  gvs[AllCaseEqs(), fail_def, return_def, frame_gas_left_def] >> decide_tac
+  fs[AllCaseEqs()] >>
+  gvs[fail_def, return_def, frame_gas_left_def] >> decide_tac
 QED
 
 Theorem step_copy_to_memory_gas_budget:

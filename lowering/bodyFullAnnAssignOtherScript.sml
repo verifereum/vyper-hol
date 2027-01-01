@@ -224,9 +224,13 @@ Resume annassign_other_typed_full_execution[compose]:
       >- (qpat_assum `expr_exit (INR _) _` mp_tac >>
           simp[stmt_exit_ptr_def, GSYM (Q.INST_TYPE [`:'a` |-> `:value`]
             stmtSimPropsTheory.expr_exit_INR_type)]) >>
-      fs[exprSimDefsTheory.halt_exit_def] >> rpt strip_tac >> gvs[] >>
+      qpat_assum `ctx_has_dalloca _ ==> _` mp_tac >>
+      qpat_assum `halt_exit _ _ _ _ _` mp_tac >>
+      qpat_assum `expr_exit (INR _) _` mp_tac >> POP_ASSUM_LIST (K ALL_TAC) >>
+      simp[exprSimDefsTheory.halt_exit_def] >> rpt strip_tac >> gvs[] >>
       qpat_assum `expr_exit (INR exc) (IntRet _ _)` mp_tac >>
-      POP_ASSUM_LIST (K ALL_TAC) >> Cases_on `exc` >> simp[exprSimDefsTheory.expr_exit_def] >>
+      POP_ASSUM_LIST (K ALL_TAC) >>
+      Cases_on `exc` >> simp[exprSimDefsTheory.expr_exit_def] >>
       rename1 `expr_exit (INR (Error err)) (IntRet _ _)` >>
       Cases_on `err` >> simp[exprSimDefsTheory.expr_exit_def]) >>
   suspend "continuation"
