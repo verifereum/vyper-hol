@@ -4299,19 +4299,34 @@ val return_some_tail =
   rand (rhs (concl (REWRITE_CONV [Once compile_stmt_def]
     ``compile_stmt ce lc ty (Return (SOME e))``)));
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0068-recheck-loweringInvokeIndexTheory-1
+Triviality contained_return_some_tail_invokes_guarded:
+  !op. ^contained_unit_invokes_guarded func Q (^return_some_tail op)
 Proof
   BETA_TAC >> gen_tac >>
   Cases_on `ce.ce_return_pc` >> simp[LET_THM] >>
   TRY (rename1 `ce.ce_return_pc = SOME place` >> Cases_on `place` >> simp[]) >>
+  qabbrev_tac `guard = ce.ce_nonreentrant` >> PairCases_on `guard` >>
+  `!dst src ei st.
+      ci_mono st (SND (compile_abi_encode_to_buf dst src ei st)) /\
+      EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+        (added_insts st (SND (compile_abi_encode_to_buf dst src ei st)))` by
+    (simp[cj 2 ci_mono_compile_abi_encode] >> rpt gen_tac >>
+     irule opcode_preservation_invoke_suffix >>
+     simp[compile_state_component_equality, code_prefix_frame_abi_steps,
+          cj 2 (no_invoke_opcode_rule opcode_every_abi_encode)]) >>
+  strip_assume_tac (BETA_RULE statement_fixed_steps_invokes_guarded) >>
+  TRY (qpat_assum `ce.ce_return_pc = SOME (MemLoc _ _)` (K ALL_TAC) >>
+       stmt_contained_steps_tac [return_emit_steps_invokes] >> NO_TAC) >>
+  TRY (qpat_assum `ce.ce_return_pc = SOME (PtrVar _ _)` (K ALL_TAC) >>
+       stmt_contained_steps_tac [return_emit_steps_invokes] >> NO_TAC) >>
+  Cases_on `is_inf_bytestring_type ty` >> PURE_ASM_REWRITE_TAC [COND_CLAUSES] >>
   rpt (FIRST [CHANGED_TAC (stmt_contained_steps_tac [return_emit_steps_invokes]),
-    IF_CASES_TAC])
-QED
-*)
-Triviality contained_return_some_tail_invokes_guarded:
-  !op. ^contained_unit_invokes_guarded func Q (^return_some_tail op)
-Proof
-  cheat
+    IF_CASES_TAC]) >>
+  simp[SIMP_RULE (srw_ss()) [contextTheory.compile_bytestring_rounded_len_def,
+    compile_safe_add_def, type_bits_def, is_signed_type_def,
+    comp_bind_assoc, fragFuelTheory.comp_bind_return] compile_external_inf_return_def,
+    contextTheory.compile_alloc_dynamic_def] >>
+  invoke_contained_steps_tac_guarded [return_emit_steps_invokes]
 QED
 
 Triviality contained_return_stmt_invokes_guarded:
