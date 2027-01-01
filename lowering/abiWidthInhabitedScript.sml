@@ -48,13 +48,12 @@ Proof
   >> suspend "struct"
 QED
 
-(* TEMPORARILY CHEATED - unbounded return break count, round build-0054
 Resume abi_width_coherent_inhabited[base]:
   rpt gen_tac >> strip_tac >> rpt strip_tac >>
   Cases_on `is_word_type (BaseT bt)`
   >- (simp[vyper_to_abi_type_def] >> irule abi_decoder_base_width_inhabited >>
       simp[] >> qexistsl_tac [`env`, `BaseTV bt`] >> fs[abi_decoder_header_def]) >>
-  Cases_on `bt` >> gvs[is_word_type_def]
+  Cases_on `bt` >> gvs[is_word_type_def, abi_decoder_scalar_valid_def]
   >- (qexists_tac `contractABI$BytesV []` >>
       simp[has_type_def, valid_length_def, dimword_def]) >>
   Cases_on `b` >>
@@ -62,10 +61,6 @@ Resume abi_width_coherent_inhabited[base]:
   qexists_tac `contractABI$BytesV []` >>
   simp[vyper_to_abi_type_def, vyper_base_to_abi_type_def,
        has_type_def, valid_bytes_bound_def, valid_length_def, dimword_def]
-QED
-*)
-Resume abi_width_coherent_inhabited[base]:
-  cheat
 QED
 Resume abi_width_coherent_inhabited[array]:
   rpt gen_tac >> strip_tac >> rpt strip_tac >>
