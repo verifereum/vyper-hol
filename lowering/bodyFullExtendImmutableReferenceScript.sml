@@ -173,47 +173,6 @@ Proof
   first_x_assum irule >> (conj_tac >- (qexists_tac `marks` >> simp[])) >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0065
-Proof
-  strip_tac >>
-  fs[type_place_target_AttributeTarget] >>
-  rename1 `type_place_target env bt = SOME (Type bty)` >>
-  `env.type_defs = get_tenv cx` by
-    (drule exprBodyPrePropsTheory.expr_sim_inv_mods_env >>
-     simp[env_consistent_def,env_context_consistent_def]) >>
-  `?sid. bty = StructT sid` by (Cases_on `bty` >> fs[attribute_type_def]) >> gvs[] >>
-  Cases_on `compile_target_reference compile_expr cenv bt sa` >>
-  rename1 `compile_target_reference _ _ _ _ = (res,sm)` >> Cases_on `res` >>
-  rename1 `compile_target_reference _ _ bt sa = ((rb,anc),sm)` >>
-  drule_all_then assume_tac immutable_reference_field_tags >>
-  qpat_assum `compile_target_reference _ _ (AttributeTarget _ _) _ = _`
-    (mp_tac o MATCH_MP immutable_reference_compile_project) >>
-  disch_then (strip_assume_tac o MATCH_MP compile_get_target_ptr_attr) >>
-  drule_all_then assume_tac immutable_reference_compile_project >> gvs[] >>
-  qpat_x_assum `compile_get_target_ptr _ _ (gas_shadow_target (AttributeTarget _ _)) _ = _`
-    (strip_assume_tac o MATCH_MP compile_get_target_ptr_attr o
-     SIMP_RULE std_ss [gas_shadow_expr_def]) >>
-  rename1 `compile_get_target_ptr _ _ (gas_shadow_target bt) shadow_sa = (srb,shadow_sm)` >>
-  `gas_shadow_compiles (compile_get_target_ptr compile_expr cenv bt)
-     (compile_get_target_ptr compile_expr (gas_shadow_env T cenv)
-       (gas_shadow_target bt))` by irule gas_shadow_stmt_get_target_ptr_env >>
-  drule_all_then strip_assume_tac gas_shadow_step >> gvs[] >>
-  rename1 `compile_get_target_ptr _ cenv bt sa = (rb,sm)` >>
-  `ci_mono sa sm /\ ci_mono shadow_sa shadow_sm` by
-    metis_tac[ci_mono_compile_get_target_ptr,SND] >>
-  `ci_mono sm sb /\ ci_mono shadow_sm shadow_sb` by metis_tac[ci_mono_emit_op,SND] >>
-  `cs_extends sa sm /\ cs_extends sm sb /\ sa.cs_next_var <= sm.cs_next_var /\
-   cs_extends shadow_sa shadow_sm /\ cs_extends shadow_sm shadow_sb` by fs[ci_mono_def] >>
-  `fn_has_code sa sm func /\ fn_has_code sm sb func /\
-   fn_has_code shadow_sa shadow_sm shadow_func` by metis_tac[fn_has_code_split] >>
-  `gas_admissible (eval_target_place cx bt) target_place_res_ok es` by
-    (qpat_x_assum `gas_admissible (eval_target_place _ (AttributeTarget _ _)) _ _` mp_tac >>
-     simp[immutable_target_attribute_source,gas_admissible_def,bind_def] >>
-     rpt strip_tac >> Cases_on `res` >> simp[target_place_res_ok_def] >>
-     first_x_assum (qspec_then `gs` mp_tac) >> simp[target_place_res_ok_def]) >>
-  suspend "child"
-QED
-*)
 Triviality immutable_reference_attribute_step[local]:
   (!a b G tn t J tj u site tag.
      ci_mono a b /\ C a G tn t site tag /\
@@ -290,10 +249,47 @@ Triviality immutable_reference_attribute_step[local]:
     (\H res ee gt q. expr_exit res q /\ halt_exit H cx ee res q /\
       (ctx_has_dalloca ctx ==> !s. q = Halt s ==> allocas_below_fmp s))
 Proof
-  cheat
+  strip_tac >>
+  fs[type_place_target_AttributeTarget] >>
+  rename1 `type_place_target env bt = SOME (Type bty)` >>
+  `env.type_defs = get_tenv cx` by
+    (drule exprBodyPrePropsTheory.expr_sim_inv_mods_env >>
+     simp[env_consistent_def,env_context_consistent_def]) >>
+  `?sid. bty = StructT sid` by (Cases_on `bty` >> fs[attribute_type_def] >>
+     rename1 `attribute_type _ (BaseT basety) _ = SOME _` >>
+     Cases_on `basety` >> gvs[attribute_type_def]) >> gvs[] >>
+  Cases_on `compile_target_reference compile_expr cenv bt sa` >>
+  rename1 `compile_target_reference _ _ _ _ = (res,sm)` >> Cases_on `res` >>
+  rename1 `compile_target_reference _ _ bt sa = ((rb,anc),sm)` >>
+  drule_all_then assume_tac immutable_reference_field_tags >>
+  qpat_assum `compile_target_reference _ _ (AttributeTarget _ _) _ = _`
+    (mp_tac o MATCH_MP immutable_reference_compile_project) >>
+  disch_then (strip_assume_tac o MATCH_MP compile_get_target_ptr_attr) >>
+  drule_all_then assume_tac immutable_reference_compile_project >> gvs[] >>
+  qpat_x_assum `compile_get_target_ptr _ _ (gas_shadow_target (AttributeTarget _ _)) _ = _`
+    (strip_assume_tac o MATCH_MP compile_get_target_ptr_attr o
+     SIMP_RULE std_ss [gas_shadow_expr_def]) >>
+  rename1 `compile_get_target_ptr _ _ (gas_shadow_target bt) shadow_sa = (srb,shadow_sm)` >>
+  `gas_shadow_compiles (compile_get_target_ptr compile_expr cenv bt)
+     (compile_get_target_ptr compile_expr (gas_shadow_env T cenv)
+       (gas_shadow_target bt))` by irule gas_shadow_stmt_get_target_ptr_env >>
+  drule_all_then strip_assume_tac gas_shadow_step >> gvs[] >>
+  rename1 `compile_get_target_ptr _ cenv bt sa = (rb,sm)` >>
+  `ci_mono sa sm /\ ci_mono shadow_sa shadow_sm` by
+    metis_tac[ci_mono_compile_get_target_ptr,SND] >>
+  `ci_mono sm sb /\ ci_mono shadow_sm shadow_sb` by metis_tac[ci_mono_emit_op,SND] >>
+  `cs_extends sa sm /\ cs_extends sm sb /\ sa.cs_next_var <= sm.cs_next_var /\
+   cs_extends shadow_sa shadow_sm /\ cs_extends shadow_sm shadow_sb` by fs[ci_mono_def] >>
+  `fn_has_code sa sm func /\ fn_has_code sm sb func /\
+   fn_has_code shadow_sa shadow_sm shadow_func` by metis_tac[fn_has_code_split] >>
+  `gas_admissible (eval_target_place cx bt) target_place_res_ok es` by
+    (qpat_x_assum `gas_admissible (eval_target_place _ (AttributeTarget _ _)) _ _` mp_tac >>
+     simp[immutable_target_attribute_source,gas_admissible_def,bind_def] >>
+     rpt strip_tac >> Cases_on `res` >> simp[target_place_res_ok_def] >>
+     first_x_assum (qspec_then `gs` mp_tac) >> simp[target_place_res_ok_def]) >>
+  suspend "child"
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0065
 Resume immutable_reference_attribute_step[child]:
   qpat_x_assum `_ ==> gas_outcome_full_mods F _ _ _ _ (eval_target_reference cx bt) _ _ _`
     mp_tac >> simp[] >> strip_tac >>
@@ -324,9 +320,7 @@ Resume immutable_reference_attribute_step[child]:
      simp[immutable_reference_place_project]) >>
   suspend "selected"
 QED
-*)
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0065
 Resume immutable_reference_attribute_step[selected]:
   qpat_assum `imm_target_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [imm_target_post_def]) >>
@@ -359,9 +353,7 @@ Resume immutable_reference_attribute_step[selected]:
       (drule_then strip_assume_tac) >> simp[])) >>
   strip_tac >> suspend "add"
 QED
-*)
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0065
 Resume immutable_reference_attribute_step[add]:
   irule gas_outcome_full_mods_pure >> reverse conj_tac >- simp[] >>
   qexistsl_tac [`G'`,`mid`,`INL (PlaceR (ImmutablePlace src id (path ++ [AttrSubscript fld])),sites)`,
@@ -390,11 +382,8 @@ Resume immutable_reference_attribute_step[add]:
   >- (qexistsl [`k+field_off`,`ftv`] >> simp[]) >>
   fs[allocLimitsTheory.target_through_dynarray_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0065
 Finalise immutable_reference_attribute_step[local]
-*)
 
 Triviality immutable_reference_horizon_gas_obs:
   storage_trace_frame f /\ f (es with gas_obs := gs) = (res,ee) /\
