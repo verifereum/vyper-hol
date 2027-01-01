@@ -42,6 +42,7 @@ Ancestors
   o2ScfgDjumpSccpShape[qualified,ignore_grammar]
   o2ScfgDjumpStickyShape[qualified,ignore_grammar]
   o2ScfgGasEventsScratch[qualified,ignore_grammar]
+  sccpCorrectnessProofs[qualified,ignore_grammar]
 
 val pass_at = LIST_CONJ (map (fn n => EVAL ``EL ^(numSyntax.term_of_int n) o2_fn_passes``)
   [37, 44, 47, 48, 49, 54, 55]);
@@ -1465,15 +1466,6 @@ Proof
   fs[] >> decide_tac
 QED
 
-(* SCCP at 41: none: sccp_pass_correct_fn runs its target in
-   sccp_context ctx.  sccp_run_blocks_entry, admitted, is the text over one
-   context. *)
-Theorem mid_sccp41_fixed_filling:
-  ^(mid_keep 41 ``VP_SCCP`` [])
-Proof
-  cheat
-QED
-
 Triviality stretch_bo_pass:
   fn_pass_step rpolicy (CFP_Simple VP_BranchOptimization) observed sp f out ==>
   ?live. branch_opt_function_supply live sp f = (out.fpo_function,out.fpo_supply)
@@ -2396,6 +2388,61 @@ Proof
   >- (rpt gen_tac >> strip_tac >> irule makeSsaCurrentFnSameContextTheory.make_ssa_current_fn_padded_events >>
       metis_tac[]) >>
   qexists_tac `R` >> simp[]
+QED
+
+(* SCCP at 41: both executions and events in the one context. *)
+Theorem mid_sccp41_fixed_filling:
+  ^(mid_keep 41 ``VP_SCCP`` [])
+Proof
+  strip_tac >>
+  qabbrev_tac `X = stretch_ctx C form 40 g` >>
+  qabbrev_tac `Y = stretch_ctx C form 41 g` >>
+  qabbrev_tac `f = form 40 g` >>
+  qabbrev_tac `h = form 41 g` >>
+  qabbrev_tac `R = \nm. list_precedes nm g names` >>
+  `h = sccp_fn f` by metis_tac[o2RunStagesScratchTheory.sccp_pass_step_function] >>
+  `sccpDefs$sccp_function f = SOME h` by
+    (fs[fn_pass_step_def,execute_configured_fn_pass_def] >>
+     Cases_on `sccpDefs$sccp_function f` >> gvs[fn_pass_output_def]) >>
+  `wf_function f /\ fn_inst_wf f` by fs[o1_fn_shape_at_def] >>
+  `o2_fn_row 40 f /\ wf_ssa f` by fs[o2_fn_row_djmp_inv_def,o2_fn_row_def] >>
+  `ctx_agree R X Y` by
+    (simp[Abbr `R`,Abbr `X`,Abbr `Y`] >> metis_tac[stretch_scope_agree]) >>
+  `EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts h)` by
+    metis_tac[o2_walk_step_memtop_absent,EVAL ``MEM (CFP_Simple VP_SCCP) o2_fn_passes``] >>
+  `!nm. MEM nm (fn_invoke_targets h) ==> MEM nm (fn_invoke_targets f)` by
+    gvs[fn_pass_step_def,introduces_no_invoke_edges_def,fn_invoke_targets_def,EVERY_MEM] >>
+  `fn_calls_within R h` by
+    (fs[fn_calls_within_def,inst_calls_within_def,EVERY_MEM] >>
+     rpt strip_tac >> rename1 `decode_invoke j = SOME (nm,ops)` >>
+     `MEM nm (fn_invoke_targets h)` by
+       (simp[fn_invoke_targets_def,fcg_scan_function_def] >> metis_tac[ld_invoke_target_member]) >>
+     `?i rest. MEM i (fn_insts f) /\ i.inst_opcode = INVOKE /\
+        i.inst_operands = Label nm :: rest` by
+       metis_tac[fn_invoke_targets_def,fcg_scan_function_def,fcgBridgeTheory.mem_get_invoke_targets] >>
+     `decode_invoke i = SOME (nm,rest)` by simp[decode_invoke_def] >> metis_tac[]) >>
+  `fn_entry_label h = fn_entry_label f` by metis_tac[sccpCorrectnessProofsTheory.sccp_fn_entry_label] >>
+  irule stretch_fixed_same_fuel >> simp[] >> rpt conj_tac
+  >- (qexists_tac `{}` >> rpt strip_tac >>
+      qabbrev_tac `t = s with vs_gas_readings := rs` >>
+      `fn_entry_state f t` by fs[Abbr `t`,fn_entry_state_def] >>
+      fs[fn_entry_state_def] >>
+      `strict_dom_vars_defined f t /\ fn_reachable f t.vs_current_bb` by
+        metis_tac[sccpCorrectnessProofsTheory.callee_entry_preconditions,finite_mapTheory.FDOM_FEMPTY] >>
+      mp_tac (Q.SPECL [`fuel`,`X`,`f`,`t`,`t`]
+        sccpCorrectnessProofsTheory.sccp_run_blocks_equiv_same_context) >>
+      simp[relationTheory.RTC_REFL] >> metis_tac[])
+  >- (rpt gen_tac >> strip_tac >>
+      `fn_entry_state f (s with vs_gas_readings := rs)` by fs[fn_entry_state_def] >>
+      `!fuel. gas_events_blocks fuel X h (s with vs_gas_readings := rs) =
+              gas_events_blocks fuel X f (s with vs_gas_readings := rs)` by
+        (gen_tac >> irule sccpCorrectnessProofsTheory.sccp_function_events >> fs[fn_entry_state_def]) >>
+      `!fuel. gas_events_blocks fuel X f (s with vs_gas_readings := rs) =
+              gas_events_blocks fuel X f s` by
+        (fs[gas_event_pad_no_deletions] >> metis_tac[gas_events_blocks_prefix_equal]) >>
+      conj_tac >- metis_tac[] >>
+      gen_tac >> qexistsl_tac [`fuel`,`[]`] >> simp[] >> metis_tac[]) >>
+  qexists_tac `R` >> metis_tac[]
 QED
 
 Triviality stretch_kept_fixed_filling:
