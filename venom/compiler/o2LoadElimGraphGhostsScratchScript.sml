@@ -1613,6 +1613,117 @@ Proof
   asm_rewrite_tac[] >> qexists_tac `cs` >> asm_rewrite_tac[]
 QED
 
+Theorem le_first_memory_round_ghost_history:
+  ^le_in /\ ^le_S /\ fn_entry_state fn s0 /\
+  enters_block fn s0 entry /\
+  frame_reachable F vs C stk PG G0 tn0 fn i0 entry /\
+  le_occ_prefix C fn s0 es i s ==>
+  ?gs. le_ghost_history fn PG es gs /\ le_history_only_visits vs C stk fn PG es gs
+Proof
+  strip_tac >>
+  `!t. enters_block fn s0 t ==> t = s0` by
+    (fs[fn_entry_state_def] >>
+     `s0 with <|vs_prev_bb := NONE; vs_current_bb := s0.vs_current_bb;
+                vs_inst_idx := 0|> = s0` by simp[venom_state_component_equality] >>
+     metis_tac[o1LowerDloadSourceEntryTheory.dload_no_phi_entry]) >>
+  `entry = s0` by metis_tac[] >>
+  qpat_x_assum `entry = s0` SUBST_ALL_TAC >>
+  `?cs. frame_history vs C stk PG G0 tn0 fn i0 s0 cs [(i0,s0)]` by
+    (`s0.vs_inst_idx = 0 /\ s0.vs_prev_bb = NONE` by fs[fn_entry_state_def] >>
+     drule_then (qx_choosel_then [`cs`,`h`] assume_tac) frame_reachable_has_history >>
+     qpat_x_assum `frame_history _ _ _ _ _ _ _ _ _ _ _`
+       (strip_assume_tac o PURE_ONCE_REWRITE_RULE [frame_history_cases])
+     >- (qexists_tac `cs` >> metis_tac[cj 1 frame_history_rules])
+     >- fs[]
+     >- metis_tac[frameCfgBoundaryTheory.enters_block_control_labels,
+                  loadElimOccurrencePredecessorTheory.le_terminator_prev_bb,
+                  optionTheory.NOT_NONE_SOME]
+     >- (qexists_tac `cs` >> metis_tac[cj 4 frame_history_rules]) >>
+     fs[]) >>
+  qsuff_tac `!C fn s0 es i s. le_occ_prefix C fn s0 es i s ==>
+    !vs stk PG G0 tn0 i0 cs. wf_function fn /\
+      (!t. enters_block fn s0 t ==> t = s0) /\
+      frame_history vs C stk PG G0 tn0 fn i0 s0 cs [(i0,s0)] ==>
+      ?gs. le_ghost_history fn PG es gs /\ le_history_only_visits vs C stk fn PG es gs /\
+           frame_history vs C stk PG (FST (LAST gs)) (SND (LAST gs)) fn i s cs
+             (le_occ_visits es ++ [(i,s)])`
+  >- metis_tac[] >>
+  POP_ASSUM_LIST (K ALL_TAC) >>
+  `!vs C stk fn PG h gh e g.
+    le_ghost_history fn PG h gh /\ le_history_only_visits vs C stk fn PG h gh /\
+    taint_var_bounded (SND g).t_var /\
+    (!b j f u v. e = StepOcc b j f u v ==>
+      (?cs. frame_history vs C stk PG (FST (LAST gh)) (SND (LAST gh)) fn
+          (EL j b.bb_instructions) u cs (le_occ_visits h ++ [(EL j b.bb_instructions,u)])) /\
+      ((EL j b.bb_instructions).inst_opcode = INVOKE ==>
+        FST g = DRESTRICT (FST (LAST gh)) (COMPL (set (EL j b.bb_instructions).inst_outputs)) /\
+        (SND g).t_var = DRESTRICT (SND (LAST gh)).t_var
+          (COMPL (set (EL j b.bb_instructions).inst_outputs)))) /\
+    ((!b j f u v. e = StepOcc b j f u v ==> (EL j b.bb_instructions).inst_opcode <> INVOKE) ==>
+      g = le_ghost_step fn PG (LAST gh) e) ==>
+    le_ghost_history fn PG (h ++ [e]) (gh ++ [g]) /\
+    le_history_only_visits vs C stk fn PG (h ++ [e]) (gh ++ [g])` by
+    (rpt gen_tac >> strip_tac >> fs[le_ghost_history_def, le_history_only_visits_def] >>
+     `!n. SUC n = LENGTH h ==> EL n gh = LAST gh` by
+       (`gh <> []` by (Cases_on `gh` >> fs[]) >> rpt strip_tac >>
+        `n = PRE (LENGTH gh)` by decide_tac >> asm_simp_tac (srw_ss()) [LAST_EL]) >>
+     simp[le_ghost_history_def, le_history_only_visits_def, EVERY_APPEND] >>
+     rpt conj_tac >> rpt gen_tac >> strip_tac >>
+     (Cases_on `SUC n < LENGTH h`
+      >- (`n < LENGTH gh` by decide_tac >> fs[EL_APPEND_EQN, TAKE_APPEND1] >> metis_tac[]) >>
+      `SUC n = LENGTH h /\ n < LENGTH gh` by decide_tac >>
+      fs[EL_APPEND_EQN, TAKE_APPEND1] >> metis_tac[])) >>
+  ho_match_mp_tac le_occ_prefix_ind >> rpt conj_tac >> rpt strip_tac
+  >- (`enters_block fn s0 (p with vs_inst_idx := phi_prefix_length bb.bb_instructions)`
+        by (PURE_REWRITE_TAC [contextCodegenRelTheory.enters_block_def] >>
+            qexistsl [`bb`,`p`] >> asm_rewrite_tac[]) >>
+      `s0 = p with vs_inst_idx := phi_prefix_length bb.bb_instructions` by metis_tac[] >>
+      `active_inst fn i0 s0` by
+        metis_tac[frame_history_erasure, o1LowerDloadGhostTheory.frame_reachable_active_inst] >>
+      `i = i0` by metis_tac[le_active_inst_lookup, optionTheory.SOME_11] >>
+      `taint_var_bounded tn0.t_var` by
+        metis_tac[frame_history_erasure, frame_reachable_taint_var_bounded] >>
+      qpat_x_assum `!t. enters_block fn s0 t ==> t = s0` (K ALL_TAC) >>
+      qpat_x_assum `s0 = p with vs_inst_idx := _` (SUBST_ALL_TAC o SYM) >>
+      qpat_x_assum `i = i0` SUBST_ALL_TAC >>
+      qexists_tac `[(G0,tn0)]` >>
+      simp[le_ghost_history_def, le_history_only_visits_def, le_occ_visits_def]) >>
+  qpat_x_assum `!vs stk PG G0 tn0 i0 cs. _`
+    (qspecl_then [`vs`,`stk`,`PG`,`G0`,`tn0`,`i0`,`cs`] mp_tac) >>
+  (impl_tac >- asm_rewrite_tac[] >> strip_tac) >>
+  `active_inst fn i s` by metis_tac[frame_history_erasure, o1LowerDloadGhostTheory.frame_reachable_active_inst] >>
+  `!G tn j t hist. frame_history vs C stk PG G tn fn j t cs hist ==> taint_var_bounded tn.t_var`
+    by metis_tac[frame_history_erasure, frame_reachable_taint_var_bounded]
+  >- (drule_all_then strip_assume_tac (cj 1 frameHistoryWalkTheory.history_walk_mutual) >>
+      `taint_var_bounded tn'.t_var` by metis_tac[] >>
+      qexists_tac `gs ++ [(G',tn')]` >>
+      qpat_x_assum `!vs C stk fn PG h gh e g. _`
+        (qspecl_then [`vs`,`C`,`stk`,`fn`,`PG`,`es`,`gs`,
+                      `StepOcc bb s.vs_inst_idx k s u`,`(G',tn')`] mp_tac) >>
+      impl_tac >- (Cases_on `LAST gs` >> Cases_on `i.inst_opcode = INVOKE` >>
+                   gvs[le_ghost_step_def] >> metis_tac[]) >>
+      simp[le_occ_visits_append, le_occ_visits_def, APPEND_ASSOC] >>
+      metis_tac[]) >>
+  `enters_block fn u (p with vs_inst_idx := phi_prefix_length next.bb_instructions)` by
+    (PURE_REWRITE_TAC [contextCodegenRelTheory.enters_block_def] >>
+     qexistsl [`next`,`p`] >> asm_rewrite_tac[]) >>
+  drule_all_then assume_tac (cj 3 frame_history_rules) >>
+  qpat_assum `!vs C stk fn PG h gh e g. _`
+    (qspecl_then [`vs`,`C`,`stk`,`fn`,`PG`,`es`,`gs`,
+                  `StepOcc bb s.vs_inst_idx k s u`,`LAST gs`] mp_tac) >>
+  impl_tac >- (Cases_on `LAST gs` >> fs[le_ghost_step_def] >>
+               metis_tac[venomExecProofsTheory.is_terminator_not_invoke]) >> strip_tac >>
+  qabbrev_tac `gt = (entry_prov fn u (FST (LAST gs)),entry_taint_vars fn u (SND (LAST gs)))` >>
+  qexists_tac `(gs ++ [LAST gs]) ++ [gt]` >> PURE_REWRITE_TAC[GSYM APPEND_ASSOC, APPEND] >>
+  qpat_assum `!vs C stk fn PG h gh e g. _`
+    (qspecl_then [`vs`,`C`,`stk`,`fn`,`PG`,`es ++ [StepOcc bb s.vs_inst_idx k s u]`,
+                  `gs ++ [LAST gs]`,`PhiOcc next u p`,`gt`] mp_tac) >>
+  impl_tac
+  >- (simp[LAST_APPEND, le_ghost_step_def, Abbr `gt`] >>
+      Cases_on `LAST gs` >> fs[le_ghost_step_def] >> metis_tac[]) >>
+  fs[le_occ_visits_append, le_occ_visits_def, Abbr `gt`, APPEND_ASSOC] >> PURE_REWRITE_TAC[GSYM APPEND_ASSOC, APPEND] >> simp[]
+QED
+
 Theorem le_round_singleton_copy_ghosts_add:
   wf_function original /\ fn_inst_wf original /\ le_reachable_ssa original /\
   fn_entry_label fn = fn_entry_label original /\ fn_cfg_edge fn = fn_cfg_edge original /\
