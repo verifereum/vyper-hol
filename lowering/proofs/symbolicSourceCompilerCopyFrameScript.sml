@@ -210,18 +210,15 @@ Proof
        reverse conj_tac >- simp[] >> gen_tac >> BETA_TAC) >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0005
-Proof
-  strip_tac >> simp[compile_bytestring_copy_len_def, comp_ignore_bind_def] >>
-  rpt (irule symbolic_frame_bind >>
-       reverse conj_tac >- simp[] >> gen_tac >> BETA_TAC) >> simp[]
-QED
-*)
 Theorem symbolic_frame_bytestring_len[simp]:
   (!opc args. symbolic_frame R (emit_op opc args)) ==>
   symbolic_frame R (compile_bytestring_copy_len p)
 Proof
-  cheat
+  strip_tac >> simp[compile_bytestring_copy_len_def,
+      contextTheory.compile_bytestring_rounded_len_def, comp_ignore_bind_def] >>
+  rpt (irule symbolic_frame_bind >>
+       reverse conj_tac >- simp[] >>
+       simp[pairTheory.FORALL_PROD] >> gen_tac >> BETA_TAC) >> simp[]
 QED
 
 Theorem symbolic_frame_storage_copy:

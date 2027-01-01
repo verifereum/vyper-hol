@@ -83,20 +83,16 @@ Proof
   >> fs[assignable_type_def]
 QED
 
-(* TEMPORARILY CHEATED - unbounded return break count, round build-0040
 Resume abi_encode_plan_upto[base]:
   Cases_on `b` >>
-  simp[type_to_abi_enc_info_def, abi_enc_plan_bytes, abi_enc_plan_string]
+  gvs[type_to_abi_enc_info_def, abi_enc_plan_bytes, abi_enc_plan_string,
+      assignable_type_def]
   >~ [`BytesT bd`] >- (Cases_on `bd` >>
     simp[type_to_abi_enc_info_def, abi_enc_plan_bytes] >>
     irule abi_encode_plan_static_copy >> simp[is_abi_dynamic_def] >>
-    first_assum (irule_at Any) >> simp[]) >>
+    qexists_tac `E0` >> simp[]) >>
   irule abi_encode_plan_static_copy >> simp[is_abi_dynamic_def] >>
-  first_assum (irule_at Any) >> simp[]
-QED
-*)
-Resume abi_encode_plan_upto[base]:
-  cheat
+  qexists_tac `E0` >> simp[]
 QED
 Resume abi_encode_plan_upto[array]:
   drule evaluate_type_array_child_size >> strip_tac >>

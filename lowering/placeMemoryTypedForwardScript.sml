@@ -5,28 +5,6 @@ Ancestors
   placeMemoryChildForward placeMemoryCopyEffect placeMemoryTypedBase context
   vyperTypeValues placeMemoryDynarrayForward
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0040
-Proof
-  completeInduct_on `n` >> rpt gen_tac >> strip_tac >>
-  simp[typed_memory_child_forward_def] >> rpt gen_tac >> strip_tac >>
-  (Cases_on `is_word_type dt`
-  >- suspend "word" >>
-  Cases_on `is_bytestring_type dt`
-  >- suspend "bytes" >>
-  Cases_on `dt`
-  >~ [`BaseT bt`]
-  >- (Cases_on `bt` >> gvs[is_word_type_def, is_bytestring_type_def] >>
-      rename1 `BytesT bd` >> Cases_on `bd` >>
-      gvs[is_word_type_def, is_bytestring_type_def, evaluate_type_def, AllCaseEqs()])
-  >~ [`ArrayT et bd`]
-  >- (Cases_on `bd` >- suspend "fixed" >> suspend "dynamic")
-  >~ [`TupleT tys`]
-  >- suspend "tuple"
-  >~ [`StructT name`]
-  >- suspend "struct" >>
-  gvs[is_word_type_def, evaluate_type_def] >> suspend "empty")
-QED
-*)
 Theorem typed_memory_rank_forward:
   !n cenv tenv ctx func dt.
     type_rank cenv.ce_struct_fields dt = n /\
@@ -41,10 +19,31 @@ Theorem typed_memory_rank_forward:
     fn_inst_ids_distinct func ==>
     typed_memory_child_forward cenv tenv ctx func dt
 Proof
-  cheat
+  completeInduct_on `n` >> rpt gen_tac >> strip_tac >>
+  simp[typed_memory_child_forward_def] >> rpt gen_tac >> strip_tac >>
+  (Cases_on `is_word_type dt`
+  >- suspend "word" >>
+  Cases_on `is_bytestring_type dt`
+  >- suspend "bytes" >>
+  Cases_on `dt`
+  >~ [`BaseT bt`]
+  >- (Cases_on `bt` >> gvs[is_word_type_def, is_bytestring_type_def]
+      >- (rename1 `BytesT bd` >> Cases_on `bd` >>
+          gvs[is_word_type_def, is_bytestring_type_def, evaluate_type_def, AllCaseEqs()]) >>
+      qpat_x_assum `type_widens_to tenv st _` mp_tac >>
+      Cases_on `st` >> simp[type_widens_to_def, arg_type_fits_def] >>
+      strip_tac >> gvs[evaluate_type_def] >>
+      Cases_on `v` >> gvs[vyperTypingTheory.value_has_type_def,
+                          valueEncodingDefsTheory.val_in_memory_def, LET_THM])
+  >~ [`ArrayT et bd`]
+  >- (Cases_on `bd` >- suspend "fixed" >> suspend "dynamic")
+  >~ [`TupleT tys`]
+  >- suspend "tuple"
+  >~ [`StructT name`]
+  >- suspend "struct" >>
+  gvs[is_word_type_def, evaluate_type_def] >> suspend "empty")
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0040
 Resume typed_memory_rank_forward[word]:
   markerLib.RESUME_TAC >> (
   `st = dt` by metis_tac[type_widens_to_word] >> gvs[] >>
@@ -66,9 +65,7 @@ Resume typed_memory_rank_forward[word]:
     `\z. z with <|vs_prev_bb := u.vs_prev_bb; vs_current_bb := u.vs_current_bb|>`) >>
   simp[] >> metis_tac[])
 QED
-*)
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0040
 Resume typed_memory_rank_forward[bytes]:
   markerLib.RESUME_TAC >> (
   `is_bytestring_type st` by
@@ -79,9 +76,7 @@ Resume typed_memory_rank_forward[bytes]:
   qexists_tac `t` >> simp[typed_copy_effect_def] >>
   metis_tac[arithmeticTheory.ADD_COMM])
 QED
-*)
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0040
 Resume typed_memory_rank_forward[fixed]:
   markerLib.RESUME_TAC >> (
   `?se. st = ArrayT se (Fixed n') /\ type_widens_to tenv se et` by
@@ -124,8 +119,6 @@ Resume typed_memory_rank_forward[fixed]:
   qexistsl_tac [`sv`, `sw`, `tenv`] >>
   simp[value_has_type_def] >> metis_tac[])
 QED
-*)
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0040
 Resume typed_memory_rank_forward[dynamic]:
   markerLib.RESUME_TAC >> (
   `?se cap. st = ArrayT se (Dynamic cap) /\ type_widens_to tenv se et` by
@@ -152,8 +145,6 @@ Resume typed_memory_rank_forward[dynamic]:
   goal_assum (drule_at (Pat `compile_copy_dynarray_typed _ _ _ _ _ _ _ = _`)) >>
   qexistsl_tac [`cap`, `sv`, `sw`, `tenv`] >> simp[value_has_type_def] >> metis_tac[])
 QED
-*)
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0040
 Resume typed_memory_rank_forward[tuple]:
   markerLib.RESUME_TAC >> (
   `?sts. st = TupleT sts` by
@@ -197,8 +188,6 @@ Resume typed_memory_rank_forward[tuple]:
   disch_then (irule o SRULE []) >> simp[] >>
   qexistsl_tac [`stvs`, `tenv`] >> simp[] >> decide_tac)
 QED
-*)
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0040
 Resume typed_memory_rank_forward[struct]:
   markerLib.RESUME_TAC >> (
   drule typed_memory_struct_widening >> strip_tac >> gvs[] >>
@@ -248,8 +237,6 @@ Resume typed_memory_rank_forward[struct]:
     typed_memory_struct_forward >> disch_then (irule o SRULE []) >> simp[] >>
   qexists_tac `tenv` >> simp[])
 QED
-*)
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0040
 Resume typed_memory_rank_forward[empty]:
   markerLib.RESUME_TAC >> (
   rpt strip_tac >>
@@ -265,8 +252,6 @@ Resume typed_memory_rank_forward[empty]:
   disch_then (qspec_then `ctx` strip_assume_tac) >>
   qexists_tac `t` >> simp[typed_copy_effect_def] >> metis_tac[])
 QED
-*)
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0040
 Resume typed_memory_rank_forward[fixed_fast]:
   markerLib.RESUME_TAC >> (
   `w2n dw + type_memory_size (ArrayTV tv (Fixed n')) + 64 < dimword (:256)` by decide_tac >>
@@ -276,8 +261,6 @@ Resume typed_memory_rank_forward[fixed_fast]:
   qexists_tac `t` >> simp[typed_copy_effect_def] >> rpt strip_tac >>
   qpat_x_assum `!a len. _ ==> mem_bytes_at a len _ = _` irule >> decide_tac)
 QED
-*)
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0040
 Resume typed_memory_rank_forward[dynamic_fast]:
   markerLib.RESUME_TAC >> (
   gvs[] >> qpat_x_assum `!m. m < _ ==> _` kall_tac >>
@@ -302,7 +285,4 @@ Resume typed_memory_rank_forward[dynamic_fast]:
   qexists_tac `t` >> simp[typed_copy_effect_def] >> rpt strip_tac >>
   qpat_x_assum `!a len. _ ==> mem_bytes_at a len _ = _` irule >> decide_tac)
 QED
-*)
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0040
 Finalise typed_memory_rank_forward
-*)

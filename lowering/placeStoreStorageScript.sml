@@ -1242,19 +1242,15 @@ Proof
   qexists_tac `t with vs_inst_idx := LENGTH sb.cs_current_insts` >>
   suspend "post"
 QED
-(* TEMPORARILY CHEATED - unbounded return break count, round build-0031
 Resume place_store_bytestring_path[no_gas]:
   qpat_x_assum `compile_store_bytestring _ _ _ = _` mp_tac >>
   simp[contextTheory.compile_store_bytestring_def,
        contextTheory.compile_bytestring_copy_len_def,
+      contextTheory.compile_bytestring_rounded_len_def,
        emitHelperTheory.emit_op_def, emitHelperTheory.emit_void_def,
        comp_bind_def, comp_ignore_bind_def, fresh_var_def, fresh_id_def,
        emit_def, comp_return_def] >> strip_tac >> gvs[] >>
   simp[emitted_insts_def, rich_listTheory.DROP_LENGTH_APPEND, mk_inst_def]
-QED
-*)
-Resume place_store_bytestring_path[no_gas]:
-  cheat
 QED
 Resume place_store_bytestring_path[post]:
   `val_in_memory tv v (w2n d) t.vs_memory` by
@@ -3189,7 +3185,19 @@ Proof
 QED
 
 (* compile_assign_value into (transient) storage, not a DynArray. *)
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0032
+Theorem place_store_typed_rank_path:
+  !n cenv tenv ctx dty sty dtv stv v.
+    type_rank cenv.ce_struct_fields dty = n /\
+    acyclic_struct_metadata cenv.ce_struct_fields /\
+    sfields_tenv_consistent cenv.ce_struct_fields tenv /\
+    (!name fields. FLOOKUP cenv.ce_struct_fields name = SOME fields ==>
+      ALL_DISTINCT (MAP FST fields) /\
+      EVERY (\(fname,fty,sz). !tv.
+        evaluate_type tenv fty = SOME tv ==> sz = type_memory_size tv) fields) /\
+    type_widens_to tenv sty dty /\
+    evaluate_type tenv sty = SOME stv /\ evaluate_type tenv dty = SOME dtv /\
+    value_has_type stv v /\ value_has_type dtv v /\ val_wf stv v /\ val_wf dtv v ==>
+    place_store_counted_entry cenv ctx dty sty dtv stv v
 Proof
   completeInduct_on `n` >> rpt gen_tac >> strip_tac >>
   Cases_on `is_word_type dty`
@@ -3197,9 +3205,14 @@ Proof
   Cases_on `is_bytestring_type dty` >- suspend "bytes" >>
   Cases_on `dty`
   >~ [`BaseT bt`]
-  >- (Cases_on `bt` >> gvs[is_word_type_def, is_bytestring_type_def] >>
-      rename1 `BytesT bd` >> Cases_on `bd` >>
-      gvs[is_word_type_def, is_bytestring_type_def, evaluate_type_def, AllCaseEqs()])
+  >- (Cases_on `bt` >> gvs[is_word_type_def, is_bytestring_type_def]
+      >- (rename1 `BytesT bd` >> Cases_on `bd` >>
+          gvs[is_word_type_def, is_bytestring_type_def, evaluate_type_def, AllCaseEqs()]) >>
+      qpat_x_assum `type_widens_to tenv sty _` mp_tac >>
+      Cases_on `sty` >> simp[type_widens_to_def, arg_type_fits_def] >>
+      strip_tac >> gvs[evaluate_type_def] >>
+      Cases_on `v` >> gvs[value_has_type_def] >>
+      simp[place_store_counted_entry_def, valueEncodingDefsTheory.val_in_memory_def, LET_THM])
   >~ [`ArrayT de db`]
   >- (Cases_on `db`
       >- (irule place_store_counted_sarray_entry >> simp[] >> qexists_tac `tenv` >> simp[] >>
@@ -3237,25 +3250,7 @@ Proof
        typedMemoryCopyTheory.typed_copy_state_frame_def,
        typedMemoryCopyTheory.typed_copy_frame_def, venom_state_component_equality]
 QED
-*)
-Theorem place_store_typed_rank_path:
-  !n cenv tenv ctx dty sty dtv stv v.
-    type_rank cenv.ce_struct_fields dty = n /\
-    acyclic_struct_metadata cenv.ce_struct_fields /\
-    sfields_tenv_consistent cenv.ce_struct_fields tenv /\
-    (!name fields. FLOOKUP cenv.ce_struct_fields name = SOME fields ==>
-      ALL_DISTINCT (MAP FST fields) /\
-      EVERY (\(fname,fty,sz). !tv.
-        evaluate_type tenv fty = SOME tv ==> sz = type_memory_size tv) fields) /\
-    type_widens_to tenv sty dty /\
-    evaluate_type tenv sty = SOME stv /\ evaluate_type tenv dty = SOME dtv /\
-    value_has_type stv v /\ value_has_type dtv v /\ val_wf stv v /\ val_wf dtv v ==>
-    place_store_counted_entry cenv ctx dty sty dtv stv v
-Proof
-  cheat
-QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0032
 Resume place_store_typed_rank_path[bytes]:
   drule_all typedMemoryCopyTheory.typed_copy_bytestring_source >> strip_tac >>
   qpat_x_assum `!m. m < _ ==> _` kall_tac >>
@@ -3286,10 +3281,7 @@ Resume place_store_typed_rank_path[bytes]:
      (irule exprSimPropsTheory.word_size_monotone >> simp[Abbr `len`]) >>
    qspec_then `len` assume_tac exprSimPropsTheory.le_word_size_mul >> decide_tac)
 QED
-*)
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0032
 Finalise place_store_typed_rank_path
-*)
 
 Theorem place_store_memory_typed_path:
   !cenv tenv dst dty src sty dtv stv v sa sb ctx func s dw sw.

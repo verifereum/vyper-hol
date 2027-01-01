@@ -285,18 +285,15 @@ Proof
   irule alloca_suffix_bind_floor >> simp[alloca_suffix_unwrap_value]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0030
-Proof
-  strip_tac >> simp[compile_bytestring_copy_len_def] >>
-  rpt (rpt strip_tac >> irule alloca_suffix_bind_floor >>
-       simp[alloca_suffix_emit_op])
-QED
-*)
 Theorem alloca_suffix_bytestring_len[local]:
   k <= a.cs_next_var ==>
   alloca_suffix k a (SND (compile_bytestring_copy_len op a))
 Proof
-  cheat
+  strip_tac >> simp[compile_bytestring_copy_len_def,
+      contextTheory.compile_bytestring_rounded_len_def] >>
+  rpt (rpt strip_tac >> irule alloca_suffix_bind_floor >>
+       simp[alloca_suffix_emit_op, pairTheory.FORALL_PROD] >>
+       rpt conj_tac)
 QED
 
 Theorem alloca_suffix_store_bytestring[local]:

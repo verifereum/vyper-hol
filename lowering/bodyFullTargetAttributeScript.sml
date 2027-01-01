@@ -303,7 +303,6 @@ Proof
   Cases_on `res` >> fs[exprSimDefsTheory.expr_exit_def]
 QED
 
-(* TEMPORARILY CHEATED - unbounded return break count, round build-0063
 Resume target_attribute_sim_full[selected]:
   qx_genl_tac [`marks`, `res`, `mid`, `G1`, `tn1`, `t`] >>
   BETA_TAC >> strip_tac >> disj1_tac >>
@@ -331,7 +330,9 @@ Resume target_attribute_sim_full[selected]:
   `env.type_defs = get_tenv cx` by
     fs[expr_sim_inv_mods_def, env_consistent_def, env_context_consistent_def] >>
   `?sid. bty = StructT sid` by
-    (Cases_on `bty` >> gvs[attribute_type_def]) >> gvs[] >>
+    (Cases_on `bty` >> gvs[attribute_type_def] >>
+     rename1 `attribute_type _ (BaseT basety) _ = SOME _` >>
+     Cases_on `basety` >> gvs[attribute_type_def]) >> gvs[] >>
   Cases_on `extend_place cx pv (AttrSubscript fld) mid` >>
   rename1 `extend_place _ _ _ _ = (res1, es2)` >>
   `!m. res1 <> INR (Error (TypeError m))` by
@@ -360,10 +361,6 @@ Resume target_attribute_sim_full[selected]:
        (drule_then (ACCEPT_TAC o CONJUNCT2))) >>
   drule_all target_field_source_ptr >> strip_tac >> gvs[] >>
   suspend "tail"
-QED
-*)
-Resume target_attribute_sim_full[selected]:
-  cheat
 QED
 
 Resume target_attribute_sim_full[tail]:
@@ -591,7 +588,13 @@ Proof
   qexistsl [`u`,`G'`,`tn'`] >> asm_rewrite_tac []
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0064
+Theorem immutable_target_attribute_sim_full:
+  expr_sim_inv_mods mods cenv cx env es /\ target_indices_pre_mods mods cenv cx env bt /\
+  immutable_root cx bt /\
+  imm_target_place_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    cenv cx env bt es ==>
+  imm_target_place_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    cenv cx env (AttributeTarget bt fld) es
 Proof
   strip_tac >> simp[imm_target_place_sim_full_def] >> rpt gen_tac >> strip_tac >>
   fs[type_place_target_AttributeTarget] >>
@@ -599,7 +602,9 @@ Proof
   `env.type_defs = get_tenv cx` by
     (drule exprBodyPrePropsTheory.expr_sim_inv_mods_env >>
      simp[env_consistent_def,env_context_consistent_def]) >>
-  `?sid. bty = StructT sid` by (Cases_on `bty` >> fs[attribute_type_def]) >>
+  `?sid. bty = StructT sid` by (Cases_on `bty` >> fs[attribute_type_def] >>
+     rename1 `attribute_type _ (BaseT basety) _ = SOME _` >>
+     Cases_on `basety` >> gvs[attribute_type_def]) >>
   gvs[] >>
   drule_then strip_assume_tac compile_get_target_ptr_attr >> gvs[] >>
   qpat_x_assum `compile_get_target_ptr _ _ (gas_shadow_target _) _ = _`
@@ -655,19 +660,7 @@ Proof
   conj_tac >- simp[] >>
   simp[Abbr `childR`] >> rpt strip_tac >> Cases_on `res` >> fs[expr_exit_def]
 QED
-*)
-Theorem immutable_target_attribute_sim_full:
-  expr_sim_inv_mods mods cenv cx env es /\ target_indices_pre_mods mods cenv cx env bt /\
-  immutable_root cx bt /\
-  imm_target_place_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-    cenv cx env bt es ==>
-  imm_target_place_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-    cenv cx env (AttributeTarget bt fld) es
-Proof
-  cheat
-QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0064
 Resume immutable_target_attribute_sim_full[selected]:
   qx_genl_tac [`marks`,`res`,`mid`,`G1`,`tn1`,`t`] >>
   BETA_TAC >> strip_tac >> disj1_tac >>
@@ -721,8 +714,5 @@ Resume immutable_target_attribute_sim_full[selected]:
   >- (qexistsl [`field_off+k`,`ftv`] >> simp[]) >>
   fs[target_through_dynarray_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0064
 Finalise immutable_target_attribute_sim_full
-*)

@@ -537,20 +537,17 @@ QED
 
 (* Row 92: .field is checked against the struct the checker resolved, which
    is the one the whitelist resolves. *)
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0030
-Proof
-  Cases_on `ty` >>
-  simp[attribute_type_ok_def, attribute_type_def, supported_field_place_def,
-       AllCaseEqs()] >>
-  rw[] >> drule type_env_struct_fields >> rw[] >>
-  drule ALOOKUP_MEM >> simp[MEM_MAP, EXISTS_PROD] >> metis_tac[]
-QED
-*)
 Theorem well_typed_attribute_field_place:
   attribute_type_ok (type_env tops) ty fid rty ==>
   supported_field_place tops ty fid
 Proof
-  cheat
+  Cases_on `ty` >>
+  simp[attribute_type_ok_def, attribute_type_def, supported_field_place_def,
+       AllCaseEqs()] >>
+  rw[]
+  >~ [`attribute_type _ (BaseT bt) _`]
+  >- (Cases_on `bt` >> simp[attribute_type_def]) >>
+  drule type_env_struct_fields >> rw[] >> drule ALOOKUP_MEM >> simp[MEM_MAP, EXISTS_PROD] >> metis_tac[]
 QED
 
 (* Pure arguments and scalar event headers retain their existing gates. *)

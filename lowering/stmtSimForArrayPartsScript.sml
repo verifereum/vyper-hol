@@ -295,13 +295,20 @@ Proof
 QED
 
 (* Memory element copies are straight-line, including composite elements. *)
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0031
+Theorem array_iter_copy_static:
+  ~block_is_terminated sa /\
+  compile_iter_elem_copy cenv src dst stride LocMemory F et et sa = ((),sb) ==>
+  same_blocks sa sb /\ cs_extends sa sb /\
+  sa.cs_next_var <= sb.cs_next_var /\ sa.cs_next_id <= sb.cs_next_id /\
+  sb.cs_current_insts = sa.cs_current_insts ++ emitted_insts sa sb /\
+  ~block_is_terminated sb
 Proof
   strip_tac >> Cases_on `is_word_type et` >>
   Cases_on `is_bytestring_type et` >>
   gvs[compile_iter_elem_copy_def, compile_store_memory_def,
       same_memory_layout_def, punnable_reflexive,
       compile_store_bytestring_def, compile_bytestring_copy_len_def,
+      contextTheory.compile_bytestring_rounded_len_def,
       compile_copy_memory_def, comp_bind_def, comp_ignore_bind_def,
       comp_return_def, emit_op_def, emit_void_def, fresh_id_def,
       fresh_var_def, emit_def] >>
@@ -317,17 +324,6 @@ Proof
   Cases_on `sa.cs_current_insts` >>
   gvs[LAST_CONS_cond, LAST_APPEND, is_terminator_def, cs_extends_def,
       rich_listTheory.IS_PREFIX_APPEND]
-QED
-*)
-Theorem array_iter_copy_static:
-  ~block_is_terminated sa /\
-  compile_iter_elem_copy cenv src dst stride LocMemory F et et sa = ((),sb) ==>
-  same_blocks sa sb /\ cs_extends sa sb /\
-  sa.cs_next_var <= sb.cs_next_var /\ sa.cs_next_id <= sb.cs_next_id /\
-  sb.cs_current_insts = sa.cs_current_insts ++ emitted_insts sa sb /\
-  ~block_is_terminated sb
-Proof
-  cheat
 QED
 
 (* Recover block lookups without exposing the final function's block list. *)

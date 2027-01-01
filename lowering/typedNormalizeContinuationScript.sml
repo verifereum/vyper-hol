@@ -130,21 +130,17 @@ Proof
   IF_CASES_TAC >> simp[abi_decoder_phi_return, abi_decoder_phi_emit_op]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0026
-Proof
-  simp[compile_store_bytestring_def, compile_bytestring_copy_len_def, LET_THM] >>
-  rpt gen_tac >> ho_match_mp_tac abi_decoder_phi_bind >> conj_tac
-  >- (rpt gen_tac >>
-      ntac 4 (ho_match_mp_tac abi_decoder_phi_bind >> conj_tac
-        >- simp[abi_decoder_phi_emit_op] >> rpt gen_tac) >>
-      simp[abi_decoder_phi_emit_op]) >>
-  simp[abi_decoder_phi_emit_void]
-QED
-*)
 Theorem normalize_phi_bytes[local]:
   !src dst sa. abi_decoder_phi sa (SND (compile_store_bytestring src dst sa))
 Proof
-  cheat
+  simp[compile_store_bytestring_def, compile_bytestring_copy_len_def,
+      contextTheory.compile_bytestring_rounded_len_def, LET_THM] >>
+  rpt gen_tac >> ho_match_mp_tac abi_decoder_phi_bind >> conj_tac
+  >- (rpt gen_tac >> simp[comp_bind_assoc] >>
+      ntac 4 (ho_match_mp_tac abi_decoder_phi_bind >> conj_tac
+        >- simp[abi_decoder_phi_emit_op] >> rpt gen_tac) >>
+      simp[comp_bind_def, comp_return_def, abi_decoder_phi_emit_op]) >>
+  simp[abi_decoder_phi_emit_void]
 QED
 
 Theorem normalize_phi_typed_family:

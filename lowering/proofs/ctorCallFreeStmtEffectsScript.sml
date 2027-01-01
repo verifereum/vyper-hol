@@ -355,31 +355,6 @@ Proof
   rpt strip_tac >> first_x_assum irule >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0030
-Proof
-  strip_tac >>
-  strip_tac >> rpt gen_tac >>
-  simp[supported_stmt_expr_exists_def, supported_expr_exists_def] >> strip_tac >>
-  simp[Once compile_stmt_def] >>
-  ho_match_mp_tac every_state_insts_bind_suffix >> conj_tac
-  >- (ho_match_mp_tac every_state_insts_lower_value >>
-      simp[(b7 outcomes_free_unwrap_value)] >> metis_tac[]) >>
-  gen_tac >> Cases_on `ce.ce_return_pc` >> simp[]
-  >- (rpt (FIRST [ho_match_mp_tac every_state_insts_bind_suffix >> conj_tac,
-        ho_match_mp_tac every_state_insts_ignore_bind_suffix >> conj_tac,
-        gen_tac, IF_CASES_TAC >> qid_spec_tac `st`,
-        CHANGED_TAC (simp[every_state_insts_return_suffix, (c7 [outcomes_free_nonreentrant, outcomes_free_alloc_buffer_suffix, outcomes_free_abi_encode] outcomes_free_compile_external_return),
-          (b7 outcomes_free_nonreentrant), (b7 outcomes_free_alloc_buffer_suffix),
-          cj 1 (b7 outcomes_free_typed_copy)])])) >>
-  rename1 `SOME loc` >> Cases_on `loc` >> simp[] >>
-  rpt (FIRST [ho_match_mp_tac every_state_insts_bind_suffix >> conj_tac,
-    ho_match_mp_tac every_state_insts_ignore_bind_suffix >> conj_tac,
-    gen_tac, IF_CASES_TAC >> qid_spec_tac `st`,
-    CHANGED_TAC (simp[every_state_insts_return_suffix, (c7 [outcomes_free_nonreentrant, outcomes_free_alloc_buffer_suffix, outcomes_free_abi_encode] outcomes_free_compile_external_return),
-      (b7 outcomes_free_nonreentrant), (b7 outcomes_free_alloc_buffer_suffix), opcode_every_emit_op_suffix,
-      (c7 [(c7 [outcomes_free_nonreentrant] (INST [``P:instruction -> bool`` |-> ``\i:instruction. (P:opcode -> bool) i.inst_opcode``] outcomes_free_return_unlock)), (c7 [outcomes_free_store_memory] outcomes_free_compile_internal_return)] outcomes_free_internal_return_from_env), cj 1 (b7 outcomes_free_typed_copy)])])
-QED
-*)
 Theorem outcomes_free_stmt_return_some:
   (!opc. opc <> CALL /\ opc <> STATICCALL /\ opc <> DELEGATECALL /\
          opc <> CREATE /\ opc <> CREATE2 /\ opc <> INVOKE /\
@@ -406,7 +381,28 @@ Theorem outcomes_free_stmt_return_some:
     (state_inst_suffix prefix_len (SND (compile_stmt ce lc ty (Return (SOME e)) st)))
   )
 Proof
-  cheat
+  strip_tac >>
+  strip_tac >> rpt gen_tac >>
+  simp[supported_stmt_expr_exists_def, supported_expr_exists_def] >> strip_tac >>
+  simp[Once compile_stmt_def] >>
+  ho_match_mp_tac every_state_insts_bind_suffix >> conj_tac
+  >- (ho_match_mp_tac every_state_insts_lower_value >>
+      simp[(b7 outcomes_free_unwrap_value)] >> metis_tac[]) >>
+  gen_tac >> Cases_on `ce.ce_return_pc` >> simp[] >>
+  TRY (rename1 `ce.ce_return_pc = SOME loc` >> Cases_on `loc` >> simp[]) >>
+  simp[pairTheory.ELIM_UNCURRY, compile_external_inf_return_def,
+       compile_bytestring_rounded_len_def, compile_alloc_dynamic_def,
+       compile_return_unlock_def, compileEnvTheory.comp_bind_assoc] >>
+  rpt (FIRST [ho_match_mp_tac every_state_insts_bind_suffix >> conj_tac,
+    ho_match_mp_tac every_state_insts_ignore_bind_suffix >> conj_tac,
+    gen_tac, IF_CASES_TAC >> qid_spec_tac `st`,
+    CHANGED_TAC (simp[pairTheory.ELIM_UNCURRY, every_state_insts_return_suffix,
+      (c7 [outcomes_free_nonreentrant, outcomes_free_alloc_buffer_suffix, outcomes_free_abi_encode] outcomes_free_compile_external_return),
+      (b7 outcomes_free_nonreentrant), (b7 outcomes_free_alloc_buffer_suffix),
+      opcode_every_emit_op_suffix, opcode_every_emit_void_suffix, opcode_every_emit_inst_suffix,
+      b7 outcomes_free_safe_add_sub_suffix, c7 [] outcomes_free_abi_encode,
+      (c7 [(c7 [outcomes_free_nonreentrant] (INST [``P:instruction -> bool`` |-> ``\i:instruction. (P:opcode -> bool) i.inst_opcode``] outcomes_free_return_unlock)), (c7 [outcomes_free_store_memory] outcomes_free_compile_internal_return)] outcomes_free_internal_return_from_env),
+      cj 1 (b7 outcomes_free_typed_copy)])])
 QED
 
 Theorem opcode_every_stmt_return_some:

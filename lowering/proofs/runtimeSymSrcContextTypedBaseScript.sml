@@ -25,9 +25,14 @@ Proof
     (mp_then Any mp_tac runtime_sym_emit_void) >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0024
+Theorem runtime_sym_bytestring_copy_len:
+  ~is_label_operand src /\ EVERY runtime_sym_inst (state_insts s) /\
+  compile_bytestring_copy_len src s = (v,s') ==>
+  EVERY runtime_sym_inst (state_insts s') /\ ~is_label_operand v
 Proof
-  simp[compile_bytestring_copy_len_def, comp_bind_def] >>
+  simp_tac bool_ss [compile_bytestring_copy_len_def,
+    compile_bytestring_rounded_len_def, comp_bind_assoc] >>
+  simp[comp_bind_def, comp_return_def] >>
   ntac 4 (pairarg_tac >> simp[]) >> strip_tac >>
   qpat_assum `emit_op MLOAD _ _ = _`
     (mp_then Any mp_tac runtime_sym_emit_op) >> simp[] >> strip_tac >>
@@ -39,14 +44,6 @@ Proof
     (mp_then Any mp_tac runtime_sym_emit_op) >> simp[] >> strip_tac >>
   qpat_assum `emit_op ADD [_; Lit 32w] _ = _`
     (mp_then Any mp_tac runtime_sym_emit_op) >> simp[is_label_operand_def]
-QED
-*)
-Theorem runtime_sym_bytestring_copy_len:
-  ~is_label_operand src /\ EVERY runtime_sym_inst (state_insts s) /\
-  compile_bytestring_copy_len src s = (v,s') ==>
-  EVERY runtime_sym_inst (state_insts s') /\ ~is_label_operand v
-Proof
-  cheat
 QED
 
 Theorem runtime_sym_store_bytestring:

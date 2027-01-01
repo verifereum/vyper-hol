@@ -64,36 +64,6 @@ Proof
   rpt strip_tac >> irule mstore_mem_bytes_at_disjoint >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0055
-Proof
-  strip_tac >>
-  `compile_store_bytestring src dst sa = ((),sb)` by
-    gvs[compile_store_memory_typed_bytes] >>
-  drule_all normalize_bytestring_window_run >> strip_tac >>
-  qexists_tac `q` >> simp[] >>
-  reverse conj_tac >- (rpt strip_tac >> first_x_assum irule >> decide_tac) >>
-  drule buffer_store_bytestring_shape >> strip_tac >>
-  `EVERY (\i. i.inst_opcode <> GAS /\ i.inst_opcode <> INVOKE /\
-              ~is_terminator i.inst_opcode) (emitted_insts sa sb) /\
-   EVERY (\i. i.inst_opcode <> DALLOCA) (emitted_insts sa sb)` by
-    (qpat_x_assum `compile_store_bytestring _ _ _ = _` mp_tac >>
-     rpt (pop_assum kall_tac) >>
-     simp[compile_store_bytestring_def, compile_bytestring_copy_len_def,
-          emit_op_def, emit_void_def, emit_inst_def, fresh_id_def,
-          fresh_var_def, emit_def, comp_bind_def, comp_ignore_bind_def,
-          comp_return_def] >> strip_tac >>
-     gvs[emitted_insts_def, DROP_APPEND1, mk_inst_def, is_terminator_def]) >>
-  irule body_decl_zero_gas_path >> simp[] >> qexists_tac `sa` >> simp[] >>
-  rpt strip_tac >>
-  `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
-  `MEM i (emitted_insts sa sb)` by
-    (qpat_assum `emitted_insts sa sb = _`
-       (fn th => pure_once_rewrite_tac[th]) >> simp[]) >>
-  qpat_assum `EVERY (\i. i.inst_opcode <> DALLOCA) _`
-    (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
-  disch_then drule >> simp[]
-QED
-*)
 Theorem normalize_bytestring_window_path_mem:
   is_bytestring_type dst_ty /\ is_bytestring_type src_ty /\
   compile_store_memory_typed ce dst dst_ty src src_ty sa = ((),sb) /\
@@ -116,7 +86,33 @@ Theorem normalize_bytestring_window_path_mem:
       (q with <|vs_vars := s.vs_vars; vs_memory := s.vs_memory|>) = s /\
       (!x. not_fresh_at sa x ==> lookup_var x q = lookup_var x s)
 Proof
-  cheat
+  strip_tac >>
+  `compile_store_bytestring src dst sa = ((),sb)` by
+    gvs[compile_store_memory_typed_bytes] >>
+  drule_all normalize_bytestring_window_run >> strip_tac >>
+  qexists_tac `q` >> simp[] >>
+  reverse conj_tac >- (rpt strip_tac >> first_x_assum irule >> decide_tac) >>
+  drule buffer_store_bytestring_shape >> strip_tac >>
+  `EVERY (\i. i.inst_opcode <> GAS /\ i.inst_opcode <> INVOKE /\
+              ~is_terminator i.inst_opcode) (emitted_insts sa sb) /\
+   EVERY (\i. i.inst_opcode <> DALLOCA) (emitted_insts sa sb)` by
+    (qpat_x_assum `compile_store_bytestring _ _ _ = _` mp_tac >>
+     rpt (pop_assum kall_tac) >>
+     simp[compile_store_bytestring_def, compile_bytestring_copy_len_def,
+      contextTheory.compile_bytestring_rounded_len_def,
+          emit_op_def, emit_void_def, emit_inst_def, fresh_id_def,
+          fresh_var_def, emit_def, comp_bind_def, comp_ignore_bind_def,
+          comp_return_def] >> strip_tac >>
+     gvs[emitted_insts_def, DROP_APPEND1, mk_inst_def, is_terminator_def]) >>
+  irule body_decl_zero_gas_path >> simp[] >> qexists_tac `sa` >> simp[] >>
+  rpt strip_tac >>
+  `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
+  `MEM i (emitted_insts sa sb)` by
+    (qpat_assum `emitted_insts sa sb = _`
+       (fn th => pure_once_rewrite_tac[th]) >> simp[]) >>
+  qpat_assum `EVERY (\i. i.inst_opcode <> DALLOCA) _`
+    (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
+  disch_then drule >> simp[]
 QED
 
 (* This includes a zero-byte MCOPY: neither source nor destination is read. *)

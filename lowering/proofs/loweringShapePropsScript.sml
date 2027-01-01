@@ -1679,9 +1679,13 @@ val stmt_plain_emit =
   simp[plain_operand_def, stackPlanTypesTheory.is_label_operand_def,
        operand_case_not_label];
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0024
+Theorem compile_bytestring_copy_len_shape_mode[local]:
+  !internal val_op.
+    shape_mode_step static internal compiler_label (\st. plain_operand st val_op)
+      (compile_bytestring_copy_len val_op) (\op st. plain_operand st op)
 Proof
-  rpt gen_tac >> simp[compile_bytestring_copy_len_def] >>
+  rpt gen_tac >> simp[compile_bytestring_copy_len_def,
+    compile_bytestring_rounded_len_def, comp_bind_assoc] >>
   irule shape_step_bind_mode >> qexists_tac `\op st. plain_operand st op` >>
   conj_tac
   >- (qx_gen_tac `len` >> BETA_TAC >> irule shape_step_bind_mode >>
@@ -1692,19 +1696,20 @@ Proof
           conj_tac
           >- (gen_tac >> BETA_TAC >> irule shape_step_bind_mode >>
               qexists_tac `\op st. plain_operand st op` >> conj_tac
-              >- (gen_tac >> BETA_TAC >> stmt_plain_emit) >>
+              >- (qx_gen_tac `rounded` >> BETA_TAC >>
+                  irule shape_step_bind_mode >>
+                  qexists_tac `\p st. p = (len,rounded) /\ plain_operand st rounded` >>
+                  conj_tac >-
+                    (simp[pairTheory.FORALL_PROD] >> qx_genl_tac [`first`, `padded`] >>
+                     irule shape_step_conseq_mode >>
+                     qexistsl_tac [`compiler_label`, `\st. plain_operand st padded`,
+                                    `\op st. plain_operand st op`] >>
+                     simp[] >> stmt_plain_emit) >>
+                  irule shape_step_return_mode >> simp[]) >>
               stmt_plain_emit) >>
           stmt_plain_emit) >>
       stmt_plain_emit) >>
   stmt_plain_emit
-QED
-*)
-Theorem compile_bytestring_copy_len_shape_mode[local]:
-  !internal val_op.
-    shape_mode_step static internal compiler_label (\st. plain_operand st val_op)
-      (compile_bytestring_copy_len val_op) (\op st. plain_operand st op)
-Proof
-  cheat
 QED
 
 

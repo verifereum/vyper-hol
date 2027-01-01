@@ -32,12 +32,35 @@ Proof
 QED
 
 (* The constructor's appended arguments are below 2 ** 128 bytes. *)
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0021
+Theorem constructor_args_size_bounded:
+  !policy tops deploy_bc runtime_bc arts am tx bs.
+    deploy_phases policy tops (deploy_bc, runtime_bc) arts /\
+    deploy_source_ok tops am tx /\
+    constructor_args_encode tops tx bs
+    ==>
+    LENGTH bs < 2 ** 128
 Proof
   rpt gen_tac >> PairCases_on `arts` >>
   rw[deploy_phases_def, deploy_source_ok_def, constructor_args_encode_def] >>
   gvs[IS_SOME_EXISTS] >>
   drule bind_arguments_values_typed >> strip_tac >>
+  `EVERY (assignable_type (type_env tops)) (MAP SND args)` by
+    (drule lookup_function_Deploy_SOME_cases >> strip_tac >> gvs[] >>
+     fs[deploy_typing_ok_constants_ready] >>
+     `ALOOKUP [(NONE:num option,tops)] NONE = SOME tops` by simp[] >>
+     drule_all check_contract_toplevel_decl_MEM_checked >>
+     simp[check_toplevel_decl_def, params_ok_def, listTheory.EVERY_MAP,
+          pairTheory.ELIM_UNCURRY, vyperContextTheory.type_env_all_modules_def,
+          vyperContextTheory.type_env_def]) >>
+  `!tys ts vs.
+     EVERY (assignable_type (type_env tops)) tys /\
+     LIST_REL (\ty tv. evaluate_type (type_env tops) ty = SOME tv) tys ts ==>
+     values_inf_leaves_ok abi_inf_leaf_fits ts vs` by
+    (Induct >> Cases_on `ts` >> Cases_on `vs` >>
+     simp[inf_leaves_ok_def] >> rpt strip_tac >>
+     metis_tac[vyperTypeValuesTheory.assignable_type_evaluate_no_inf,
+               value_no_inf_imp_inf_leaves_ok]) >>
+  `values_inf_leaves_ok abi_inf_leaf_fits tvs tx.args` by metis_tac[] >>
   drule_all (cj 2 vyper_to_abi_enc_length_bound) >> strip_tac >>
   `sfields_tenv_consistent (make_struct_fields_map tops) (type_env tops)` by (
     irule make_struct_fields_map_consistent >>
@@ -65,17 +88,6 @@ Proof
     irule lower_vyper_deploy_unit_allocs_ok >> simp[] >>
     metis_tac[]) >>
   gvs[fn_allocs_ok_def, build_compile_env_ce_struct_fields]
-QED
-*)
-Theorem constructor_args_size_bounded:
-  !policy tops deploy_bc runtime_bc arts am tx bs.
-    deploy_phases policy tops (deploy_bc, runtime_bc) arts /\
-    deploy_source_ok tops am tx /\
-    constructor_args_encode tops tx bs
-    ==>
-    LENGTH bs < 2 ** 128
-Proof
-  cheat
 QED
 
 Theorem deploy_initcode_half_bounded:

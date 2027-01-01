@@ -258,7 +258,9 @@ Proof
   simp[exprLoweringPropsTheory.ci_mono_def]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0050
+Theorem materialize_stack_gas_free:
+  compile_materialize_vv ce ty (StackValue vty op) sa = (dst,sb) /\
+  (!l. op <> Label l) ==> frag_gas_free sa sb
 Proof
   Cases_on `is_word_type ty` >> Cases_on `is_bytestring_type ty` >>
   Cases_on `type_memory_bytes ce ty` >>
@@ -268,6 +270,7 @@ Proof
        contextTheory.compile_alloc_buffer_def,
        contextTheory.compile_store_bytestring_def,
        contextTheory.compile_bytestring_copy_len_def,
+      contextTheory.compile_bytestring_rounded_len_def,
        contextTheory.compile_copy_memory_def,
        emitHelperTheory.emit_op_def, emitHelperTheory.emit_void_def,
        compileEnvTheory.fresh_var_def, compileEnvTheory.fresh_id_def,
@@ -276,13 +279,6 @@ Proof
   simp[frag_gas_free_def, frag_code_def, fragExecTheory.emitted_blocks_def,
        exprLoweringPropsTheory.emitted_insts_def, rich_listTheory.DROP_APPEND, arithmeticTheory.SUB_PLUS,
        arithmeticTheory.SUB_EQ_0, venomInstTheory.mk_inst_def]
-QED
-*)
-Theorem materialize_stack_gas_free:
-  compile_materialize_vv ce ty (StackValue vty op) sa = (dst,sb) /\
-  (!l. op <> Label l) ==> frag_gas_free sa sb
-Proof
-  cheat
 QED
 
 Theorem materialize_memory_gas_free:
@@ -1414,13 +1410,18 @@ Proof
   qexists_tac `z` >> gvs[not_fresh_at_def] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0054
+Theorem materialize_store_straight_free[local]:
+  compile_store_memory ce src dst ty ty su = ((),sb) /\
+  ~is_word_type ty ==>
+  dec_straight su sb /\
+  EVERY (\i. i.inst_opcode <> GAS) (emitted_insts su sb)
 Proof
   simp[contextTheory.compile_store_memory_def, contextTheory.same_memory_layout_def,
        contextTheory.punnable_reflexive] >> strip_tac >>
   Cases_on `is_bytestring_type ty`
   >- (gvs[contextTheory.compile_store_bytestring_def,
           contextTheory.compile_bytestring_copy_len_def,
+      contextTheory.compile_bytestring_rounded_len_def,
           emitHelperTheory.emit_op_def, emitHelperTheory.emit_void_def,
           comp_bind_def, comp_ignore_bind_def, comp_return_def,
           fresh_id_def, fresh_var_def, emit_def] >>
@@ -1438,15 +1439,6 @@ Proof
        rich_listTheory.DROP_APPEND, arithmeticTheory.SUB_EQ_0,
        arithmeticTheory.SUB_PLUS, venomInstTheory.mk_inst_def,
        venomInstTheory.is_terminator_def]
-QED
-*)
-Theorem materialize_store_straight_free[local]:
-  compile_store_memory ce src dst ty ty su = ((),sb) /\
-  ~is_word_type ty ==>
-  dec_straight su sb /\
-  EVERY (\i. i.inst_opcode <> GAS) (emitted_insts su sb)
-Proof
-  cheat
 QED
 
 Theorem materialize_unwrap_owned_path:

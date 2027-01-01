@@ -18,7 +18,10 @@ Proof
   rpt strip_tac >> gvs[]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0054
+Theorem compile_bytestring_field_shape:
+  !src dst sa sb.
+    compile_store_bytestring src dst sa = ((),sb) ==>
+    cs_extends sa sb /\ sa.cs_next_var <= sb.cs_next_var
 Proof
   rpt gen_tac >> strip_tac >>
   `sa.cs_next_var <= sb.cs_next_var` by
@@ -27,20 +30,13 @@ Proof
   qpat_x_assum `compile_store_bytestring _ _ _ = _` mp_tac >>
   simp[contextTheory.compile_store_bytestring_def,
        contextTheory.compile_bytestring_copy_len_def,
+      contextTheory.compile_bytestring_rounded_len_def,
        emitHelperTheory.emit_op_def, emitHelperTheory.emit_void_def,
        comp_bind_def, comp_ignore_bind_def, comp_return_def,
        fresh_var_def, fresh_id_def, emit_def] >>
   strip_tac >> gvs[cs_extends_def] >>
   pure_rewrite_tac[GSYM listTheory.APPEND_ASSOC] >>
   simp[rich_listTheory.IS_PREFIX_APPEND]
-QED
-*)
-Theorem compile_bytestring_field_shape:
-  !src dst sa sb.
-    compile_store_bytestring src dst sa = ((),sb) ==>
-    cs_extends sa sb /\ sa.cs_next_var <= sb.cs_next_var
-Proof
-  cheat
 QED
 
 Theorem compile_bytestring_field_frag_ptr:

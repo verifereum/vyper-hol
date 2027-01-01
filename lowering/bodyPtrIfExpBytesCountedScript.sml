@@ -5,14 +5,6 @@ Ancestors fragExecPtr
   venomState venomExecSemantics ptrSafeRun ptrDiscipline fragExec
   finite_map instIdxIndep ghostPcTransportPtr
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0055
-Proof
-  rpt gen_tac >>
-  simp[compile_store_bytestring_def, compile_bytestring_copy_len_def,
-       comp_bind_def, comp_return_def] >>
-  rpt (pairarg_tac >> gvs[]) >> metis_tac[]
-QED
-*)
 Theorem compile_store_bytestring_stages:
   !src dst sa sb.
     compile_store_bytestring src dst sa = ((),sb) ==>
@@ -24,19 +16,13 @@ Theorem compile_store_bytestring_stages:
       emit_op ADD [r3; Lit 32w] s3 = (r4,s4) /\
       emit_void MCOPY [dst;src;r4] s4 = ((),sb)
 Proof
-  cheat
+  rpt gen_tac >>
+  simp[compile_store_bytestring_def, compile_bytestring_copy_len_def,
+      contextTheory.compile_bytestring_rounded_len_def,
+       comp_bind_def, comp_return_def] >>
+  rpt (pairarg_tac >> gvs[]) >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0056
-Proof
-  rpt strip_tac >>
-  gvs[compile_store_bytestring_def, compile_bytestring_copy_len_def,
-      emit_op_def, emit_void_def, comp_bind_def, comp_ignore_bind_def,
-      comp_return_def, fresh_id_def, fresh_var_def, emit_def,
-      emitted_insts_def, DROP_APPEND1] >>
-  simp[mk_inst_def, is_terminator_def]
-QED
-*)
 Theorem compile_store_bytestring_code:
   !src dst sa sb.
     compile_store_bytestring src dst sa = ((),sb) ==>
@@ -44,7 +30,13 @@ Theorem compile_store_bytestring_code:
                ~is_terminator i.inst_opcode /\ i.inst_opcode <> GAS)
       (emitted_insts sa sb)
 Proof
-  cheat
+  rpt strip_tac >>
+  gvs[compile_store_bytestring_def, compile_bytestring_copy_len_def,
+      contextTheory.compile_bytestring_rounded_len_def,
+      emit_op_def, emit_void_def, comp_bind_def, comp_ignore_bind_def,
+      comp_return_def, fresh_id_def, fresh_var_def, emit_def,
+      emitted_insts_def, DROP_APPEND1] >>
+  simp[mk_inst_def, is_terminator_def]
 QED
 
 Theorem copy_len_binop_step:
@@ -226,15 +218,6 @@ Proof
   metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0057
-Proof
-  rpt gen_tac >>
-  simp[compile_bytestring_copy_len_def, comp_bind_def] >>
-  rpt (pairarg_tac >> gvs[]) >> strip_tac >>
-  gvs[emit_op_def, comp_bind_def, comp_ignore_bind_def, fresh_var_def,
-      fresh_id_def, emit_def, comp_return_def] >> metis_tac[]
-QED
-*)
 Theorem compile_bytestring_copy_len_stages:
   !src sa sb count.
     compile_bytestring_copy_len src sa = (count,sb) ==>
@@ -246,7 +229,12 @@ Theorem compile_bytestring_copy_len_stages:
       emit_op ADD [Var v3; Lit 32w] s3 = (Var v4,sb) /\
       count = Var v4
 Proof
-  cheat
+  rpt gen_tac >>
+  simp[compile_bytestring_copy_len_def,
+      contextTheory.compile_bytestring_rounded_len_def, comp_bind_def] >>
+  rpt (pairarg_tac >> gvs[]) >> strip_tac >>
+  gvs[emit_op_def, comp_bind_def, comp_ignore_bind_def, fresh_var_def,
+      fresh_id_def, emit_def, comp_return_def] >> metis_tac[]
 QED
 
 
@@ -663,17 +651,6 @@ Proof
   simp[run_inst_seq_def, mcopy_operand_ghost_frame, eval_operand_def]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0058
-Proof
-  rpt gen_tac >>
-  simp[compile_store_bytestring_def, comp_bind_def] >>
-  pairarg_tac >> gvs[] >> strip_tac >>
-  gvs[compile_bytestring_copy_len_def, emit_op_def, emit_void_def,
-      comp_bind_def, comp_ignore_bind_def, fresh_var_def, fresh_id_def,
-      emit_def, comp_return_def] >>
-  gvs[emitted_insts_def, DROP_APPEND1, DROP_APPEND]
-QED
-*)
 Theorem compile_store_bytestring_split:
   !src dst sa sb.
     compile_store_bytestring src dst sa = ((),sb) ==>
@@ -682,7 +659,14 @@ Theorem compile_store_bytestring_split:
       emit_void MCOPY [dst;src;count_op] sm = ((),sb) /\
       emitted_insts sa sb = emitted_insts sa sm ++ emitted_insts sm sb
 Proof
-  cheat
+  rpt gen_tac >>
+  simp[compile_store_bytestring_def, comp_bind_def] >>
+  pairarg_tac >> gvs[] >> strip_tac >>
+  gvs[compile_bytestring_copy_len_def,
+      contextTheory.compile_bytestring_rounded_len_def, emit_op_def, emit_void_def,
+      comp_bind_def, comp_ignore_bind_def, fresh_var_def, fresh_id_def,
+      emit_def, comp_return_def] >>
+  gvs[emitted_insts_def, DROP_APPEND1, DROP_APPEND]
 QED
 
 Theorem clean_emitted_prefix_mcopy:

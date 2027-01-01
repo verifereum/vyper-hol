@@ -81,7 +81,9 @@ QED
    *all* permitted work, but its recursive lemmas cannot be used as-is.
 *)
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0030
+Theorem compile_store_memory_same_type_no_gas:
+  compile_store_memory cenv src dst ty ty sa = ((),sb) ==>
+  EVERY (\i. i.inst_opcode <> GAS) (emitted_insts sa sb)
 Proof
   simp[compile_store_memory_def, same_memory_layout_def, punnable_reflexive] >>
   Cases_on `is_word_type ty`
@@ -90,6 +92,7 @@ Proof
                                       mk_inst_def]) >>
   Cases_on `is_bytestring_type ty`
   >- (simp[compile_store_bytestring_def, compile_bytestring_copy_len_def,
+      contextTheory.compile_bytestring_rounded_len_def,
            emit_op_def, emit_void_def, comp_bind_def, comp_ignore_bind_def, comp_return_def,
            fresh_id_def, fresh_var_def, emit_def] >>
       strip_tac >> gvs[emitted_insts_def] >>
@@ -98,13 +101,6 @@ Proof
   simp[compile_copy_memory_def, emit_void_def, comp_bind_def, comp_return_def,
        fresh_id_def, emit_def] >>
   strip_tac >> gvs[emitted_insts_def, DROP_APPEND, mk_inst_def]
-QED
-*)
-Theorem compile_store_memory_same_type_no_gas:
-  compile_store_memory cenv src dst ty ty sa = ((),sb) ==>
-  EVERY (\i. i.inst_opcode <> GAS) (emitted_insts sa sb)
-Proof
-  cheat
 QED
 
 Theorem compile_store_memory_same_type_forward:

@@ -4,22 +4,6 @@ Ancestors
   exprSimAbiEncodeObliviousCode exprSimAbiGasBridge context compileEnv
   fragExec exprLoweringProps emitHelper list
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0024
-Proof
-  rpt strip_tac
-  >- (Cases_on `n` >> simp[compile_copy_memory_def, code_action_return,
-                         code_action_emit_void])
-  >- simp[compile_copy_memory_dynamic_def, code_action_emit_void]
-  >- (simp[compile_with_byte_offset_def] >> IF_CASES_TAC >>
-      simp[code_action_return, code_action_emit_op]) >>
-  rewrite_tac[compile_store_bytestring_def, compile_bytestring_copy_len_def] >>
-  irule code_action_bind >> simp[code_action_emit_void] >>
-  irule code_action_bind >> simp[code_action_emit_op] >> gen_tac >>
-  irule code_action_bind >> simp[code_action_emit_op] >> gen_tac >>
-  simp[] >> irule code_action_bind >> simp[code_action_emit_op] >> gen_tac >>
-  irule code_action_bind >> simp[code_action_emit_op]
-QED
-*)
 Theorem typed_copy_primitive_code[local]:
   !P. P ADD /\ P MLOAD /\ P AND /\ P MCOPY /\ P NOT ==>
     (!dst src n. code_action P (compile_copy_memory dst src n)) /\
@@ -27,7 +11,21 @@ Theorem typed_copy_primitive_code[local]:
     (!base off. code_action P (compile_with_byte_offset base off)) /\
     (!src dst. code_action P (compile_store_bytestring src dst))
 Proof
-  cheat
+  rpt strip_tac
+  >- (Cases_on `n` >> simp[compile_copy_memory_def, code_action_return,
+                         code_action_emit_void])
+  >- simp[compile_copy_memory_dynamic_def, code_action_emit_void]
+  >- (simp[compile_with_byte_offset_def] >> IF_CASES_TAC >>
+      simp[code_action_return, code_action_emit_op]) >>
+  rewrite_tac[compile_store_bytestring_def, compile_bytestring_copy_len_def,
+      contextTheory.compile_bytestring_rounded_len_def] >>
+  irule code_action_bind >> simp[code_action_emit_void] >>
+  irule code_action_bind >>
+  simp[code_action_emit_op, pairTheory.FORALL_PROD] >>
+  irule code_action_bind >> simp[code_action_emit_op] >> gen_tac >>
+  irule code_action_bind >> simp[code_action_emit_op] >> gen_tac >>
+  simp[] >> irule code_action_bind >> simp[code_action_emit_op] >> gen_tac >>
+  irule code_action_bind >> simp[code_action_emit_op, code_action_return]
 QED
 
 Theorem typed_copy_code_family:

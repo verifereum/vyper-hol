@@ -347,19 +347,6 @@ Proof
   mp_tac (cj 2 first_emission_emit_helpers |> Q.SPEC `MCOPY`) >> simp[] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0036
-Proof
-  ntac 2 gen_tac >> simp_tac bool_ss [compile_store_bytestring_def] >>
-  ho_match_mp_tac first_emission_bind >> conj_tac
-  >- (simp_tac bool_ss [compile_bytestring_copy_len_def, LET_THM] >>
-      ho_match_mp_tac first_emission_strong >>
-      ho_match_mp_tac first_emission_strong_bind >> conj_tac
-      >- (mp_tac (cj 3 first_emission_emit_helpers |> Q.SPEC `MLOAD`) >> simp[] >> metis_tac[]) >>
-      gen_tac >> rewrite_tac[GSYM cs_appends_def] >>
-      rpt (ho_match_mp_tac cs_appends_bind >> rw[cs_appends_emit_helpers])) >>
-  mp_tac (cj 2 first_emission_emit_helpers |> Q.SPEC `MCOPY`) >> simp[] >> metis_tac[]
-QED
-*)
 Theorem ctor_store_bytestring_first_emission:
   !src dst a x b. compile_store_bytestring src dst a = (x,b) ==>
     cs_extends a b /\
@@ -367,7 +354,18 @@ Theorem ctor_store_bytestring_first_emission:
      (!fn. fn_has_code a b fn ==> ?bb i. lookup_block a.cs_current_bb fn.fn_blocks = SOME bb /\
        isPREFIX (a.cs_current_insts ++ [i]) bb.bb_instructions /\ i.inst_opcode <> PHI))
 Proof
-  cheat
+  ntac 2 gen_tac >> simp_tac bool_ss [compile_store_bytestring_def] >>
+  ho_match_mp_tac first_emission_bind >> conj_tac
+  >- (simp_tac bool_ss [compile_bytestring_copy_len_def,
+      contextTheory.compile_bytestring_rounded_len_def, comp_bind_assoc, LET_THM] >>
+      ho_match_mp_tac first_emission_strong >>
+      ho_match_mp_tac first_emission_strong_bind >> conj_tac
+      >- (mp_tac (cj 3 first_emission_emit_helpers |> Q.SPEC `MLOAD`) >> simp[] >> metis_tac[]) >>
+      gen_tac >> rewrite_tac[GSYM cs_appends_def] >>
+      rpt (ho_match_mp_tac cs_appends_bind >>
+        rw[cs_appends_emit_helpers, cs_appends_return, pairTheory.FORALL_PROD,
+           pairTheory.ELIM_UNCURRY])) >>
+  mp_tac (cj 2 first_emission_emit_helpers |> Q.SPEC `MCOPY`) >> simp[] >> metis_tac[]
 QED
 
 Theorem ctor_tuple_load_all_first_emission:

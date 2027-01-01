@@ -5,22 +5,6 @@ Ancestors
   freshWrites exprLoweringProps emitHelper emitHelperProps exprSimBufferStore context stmtLowering compileEnv loweringStateRelDefs
   venomExecSemantics venomInst venomState words list rich_list arithmetic finite_map ASCIInumbers
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0049
-Proof
-  strip_tac >>
-  `is_word_type ty \/ is_bytestring_type ty` by
-    (drule supported_scalar_word_or_bytestring >> Cases_on `is_bytestring_type ty` >> simp[]) >>
-  Cases_on `is_word_type ty` >>
-  qpat_x_assum `compile_store_memory _ _ _ _ _ _ = _` mp_tac >>
-  simp[compile_store_memory_def, compile_store_bytestring_def,
-    compile_bytestring_copy_len_def, comp_bind_def, comp_ignore_bind_def,
-    comp_return_def, emit_op_def, emit_void_def, fresh_var_def, fresh_id_def, emit_def] >>
-  rpt strip_tac >> gvs[] >> simp[emitted_insts_def] >>
-  pure_rewrite_tac [GSYM APPEND_ASSOC] >>
-  simp[DROP_LENGTH_APPEND, mk_inst_def] >> rpt conj_tac >>
-  goal_assum (drule_at Any) >> simp[]
-QED
-*)
 Theorem log_store_scalar_outputs[local]:
   supported_scalar_type ty /\ compile_store_memory ce src dst ty ty sa = ((),sb) /\
   sb.cs_next_var <= nv ==>
@@ -28,7 +12,19 @@ Theorem log_store_scalar_outputs[local]:
     EVERY (\x. ?n. x = STRING #"%" (toString n) /\ n < nv)
     i.inst_outputs) (emitted_insts sa sb)
 Proof
-  cheat
+  strip_tac >>
+  `is_word_type ty \/ is_bytestring_type ty` by
+    (drule supported_scalar_word_or_bytestring >> Cases_on `is_bytestring_type ty` >> simp[]) >>
+  Cases_on `is_word_type ty` >>
+  qpat_x_assum `compile_store_memory _ _ _ _ _ _ = _` mp_tac >>
+  simp[compile_store_memory_def, compile_store_bytestring_def,
+    compile_bytestring_copy_len_def,
+      contextTheory.compile_bytestring_rounded_len_def, comp_bind_def, comp_ignore_bind_def,
+    comp_return_def, emit_op_def, emit_void_def, fresh_var_def, fresh_id_def, emit_def] >>
+  rpt strip_tac >> gvs[] >> simp[emitted_insts_def] >>
+  pure_rewrite_tac [GSYM APPEND_ASSOC] >>
+  simp[DROP_LENGTH_APPEND, mk_inst_def] >> rpt conj_tac >>
+  goal_assum (drule_at Any) >> simp[]
 QED
 
 Theorem log_store_step_var[local]:

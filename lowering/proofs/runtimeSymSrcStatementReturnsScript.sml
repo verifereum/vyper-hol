@@ -212,22 +212,56 @@ QED
 (* The two return-dispatch contracts below are local family boundaries proved
    above. The final exit join discharges them from the literal primitive
    contracts. unwrap_value is C1.1.3.2; the pointwise expression is C1.1.4. *)
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0024
+Theorem runtime_sym_return_some_step:
+  (!s v s'. runtime_sym_env tops ce /\ EVERY runtime_sym_inst (state_insts s) /\
+    compile_expr ce ty e s = (v,s') ==>
+    EVERY runtime_sym_inst (state_insts s') /\ runtime_sym_value v) /\
+  (!v s op s'. runtime_sym_env tops ce /\ runtime_sym_value v /\
+    EVERY runtime_sym_inst (state_insts s) /\ unwrap_value ce v s = (op,s') ==>
+    EVERY runtime_sym_inst (state_insts s') /\ ~is_label_operand op) /\
+  (!dt st v pc s u s'. runtime_sym_env tops ce /\
+    ~is_label_operand v /\ ~is_label_operand pc /\
+    EVERY runtime_sym_inst (state_insts s) /\
+    compile_internal_return_from_env ce dt st v pc s = (u,s') ==>
+    EVERY runtime_sym_inst (state_insts s')) /\
+  (!rv prim raw info sz nr key trans view s u s'.
+    (!v. rv = SOME v ==> ~is_label_operand v) /\
+    EVERY runtime_sym_inst (state_insts s) /\
+    compile_external_return rv prim raw info sz nr key trans view s = (u,s') ==>
+    EVERY runtime_sym_inst (state_insts s')) /\
+  (!b v info s op s'. ~is_label_operand b /\ ~is_label_operand v /\
+    EVERY runtime_sym_inst (state_insts s) /\
+    compile_abi_encode_to_buf b v info s = (op,s') ==>
+    EVERY runtime_sym_inst (state_insts s') /\ ~is_label_operand op) /\
+  (!n s b s'. EVERY runtime_sym_inst (state_insts s) /\
+    compile_alloc_buffer n s = (b,s') ==>
+    EVERY runtime_sym_inst (state_insts s') /\ ~is_label_operand b.buf_operand) /\
+  (!b dt v st s u s'. ~is_label_operand b /\ ~is_label_operand v /\
+    EVERY runtime_sym_inst (state_insts s) /\
+    compile_store_memory_typed ce b dt v st s = (u,s') ==>
+    EVERY runtime_sym_inst (state_insts s')) /\
+  (!k t v s u s'. EVERY runtime_sym_inst (state_insts s) /\
+    compile_nonreentrant_unlock k t v s = (u,s') ==>
+    EVERY runtime_sym_inst (state_insts s')) ==>
+  !s u s'. runtime_sym_env tops ce /\ EVERY runtime_sym_inst (state_insts s) /\
+    compile_stmt ce lc ty (Return (SOME e)) s = (u,s') ==>
+    EVERY runtime_sym_inst (state_insts s')
 Proof
   disch_then (CONJUNCTS_THEN2 (mk_asm "expr") (CONJUNCTS_THEN2 (mk_asm "unwrap")
     (CONJUNCTS_THEN2 (mk_asm "internal") (CONJUNCTS_THEN2 (mk_asm "external_return")
-    (CONJUNCTS_THEN2 (mk_asm "alloc")
-    (CONJUNCTS_THEN2 (mk_asm "typed") (mk_asm "unlock"))))))) >>
+    (CONJUNCTS_THEN2 (mk_asm "encode") (CONJUNCTS_THEN2 (mk_asm "alloc")
+    (CONJUNCTS_THEN2 (mk_asm "typed") (mk_asm "unlock")))))))) >>
   rpt strip_tac >>
-  qpat_x_assum `compile_stmt _ _ _ _ _ = _` mp_tac >>
-  simp[Once compile_stmt_def, lower_value_def, comp_bind_def] >>
-  pairarg_tac >> simp[] >> pairarg_tac >> simp[] >>
+  Cases_on `compile_expr ce ty e s` >>
   rename1 `compile_expr ce ty e s = (vv,sa)` >>
   `EVERY runtime_sym_inst (state_insts sa) /\ runtime_sym_value vv` by
     (asm "expr" drule_all >> simp[]) >>
-  gvs[] >> rename1 `unwrap_value ce vv sa = (v,sb)` >>
+  Cases_on `unwrap_value ce vv sa` >>
+  rename1 `unwrap_value ce vv sa = (v,sb)` >>
   `EVERY runtime_sym_inst (state_insts sb) /\ ~is_label_operand v` by
     (asm "unwrap" drule_all >> simp[]) >>
+  qpat_x_assum `compile_stmt _ _ _ _ _ = _` mp_tac >>
+  simp[Once compile_stmt_def, lower_value_def, comp_bind_def] >>
   Cases_on `ce.ce_return_pc` >>
   TRY (rename1 `ce.ce_return_pc = SOME loc` >> Cases_on `loc`) >> simp[]
   >>~- ([`ce.ce_return_pc = SOME (PtrVar _ _)`],
@@ -241,6 +275,29 @@ Proof
           qpat_assum `emit_op MLOAD _ _ = _` (mp_then Any mp_tac runtime_sym_emit_op) >>
           simp[is_label_operand_def] >> strip_tac >>
           asm "internal" drule_all >> simp[])
+  >> (Cases_on `is_inf_bytestring_type ty` >> simp[]
+      >- (Cases_on `ce.ce_raw_return` >> simp[]
+          >- (TRY pairarg_tac >> simp[] >> strip_tac >>
+              asm "external_return"
+                (drule_at (Pat `compile_external_return _ _ _ _ _ _ _ _ _ _ = _`)) >>
+              simp[]) >>
+          simp[compile_external_inf_return_def, compile_bytestring_rounded_len_def,
+               compile_safe_add_def, compileEnvTheory.type_bits_def,
+               compileEnvTheory.is_signed_type_def, compile_alloc_dynamic_def,
+               comp_ignore_bind_def, comp_bind_assoc] >>
+          simp[comp_bind_def, comp_return_def] >>
+          NTAC 4 (pairarg_tac >> simp[]) >> NTAC 4 (pairarg_tac >> simp[]) >>
+          NTAC 4 (pairarg_tac >> simp[]) >> rpt (pairarg_tac >> simp[]) >>
+          rpt strip_tac >> gvs[] >>
+          asm "unlock" (mp_then Any mp_tac runtime_sym_return_unlock) >>
+          disch_then drule_all >> strip_tac >>
+          rpt (first_x_assum (fn eq =>
+            (FIRST [mp_then (Pat `emit_op _ _ _ = _`) mp_tac runtime_sym_emit_op eq,
+                    mp_then (Pat `emit_void _ _ _ = _`) mp_tac runtime_sym_emit_void eq]) >>
+            (impl_tac >- simp[is_label_operand_def]) >> strip_tac)) >>
+          asm "encode" drule_all >> strip_tac >>
+          irule runtime_sym_return_emit >>
+          goal_assum (drule_at (Pat `emit_inst _ _ _ _ = _`)) >> simp[]))
   >> simp[comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
   pairarg_tac >> simp[] >>
   qmatch_asmsub_abbrev_tac `if norm then _ else _` >>
@@ -260,40 +317,6 @@ Proof
        simp[] >> strip_tac >> asm "typed" drule_all >> strip_tac) >>
   asm "external_return" (drule_at (Pat `compile_external_return _ _ _ _ _ _ _ _ _ _ = _`)) >> simp[]
 QED
-*)
-Theorem runtime_sym_return_some_step:
-  (!s v s'. runtime_sym_env tops ce /\ EVERY runtime_sym_inst (state_insts s) /\
-    compile_expr ce ty e s = (v,s') ==>
-    EVERY runtime_sym_inst (state_insts s') /\ runtime_sym_value v) /\
-  (!v s op s'. runtime_sym_env tops ce /\ runtime_sym_value v /\
-    EVERY runtime_sym_inst (state_insts s) /\ unwrap_value ce v s = (op,s') ==>
-    EVERY runtime_sym_inst (state_insts s') /\ ~is_label_operand op) /\
-  (!dt st v pc s u s'. runtime_sym_env tops ce /\
-    ~is_label_operand v /\ ~is_label_operand pc /\
-    EVERY runtime_sym_inst (state_insts s) /\
-    compile_internal_return_from_env ce dt st v pc s = (u,s') ==>
-    EVERY runtime_sym_inst (state_insts s')) /\
-  (!rv prim raw info sz nr key trans view s u s'.
-    (!v. rv = SOME v ==> ~is_label_operand v) /\
-    EVERY runtime_sym_inst (state_insts s) /\
-    compile_external_return rv prim raw info sz nr key trans view s = (u,s') ==>
-    EVERY runtime_sym_inst (state_insts s')) /\
-  (!n s b s'. EVERY runtime_sym_inst (state_insts s) /\
-    compile_alloc_buffer n s = (b,s') ==>
-    EVERY runtime_sym_inst (state_insts s') /\ ~is_label_operand b.buf_operand) /\
-  (!b dt v st s u s'. ~is_label_operand b /\ ~is_label_operand v /\
-    EVERY runtime_sym_inst (state_insts s) /\
-    compile_store_memory_typed ce b dt v st s = (u,s') ==>
-    EVERY runtime_sym_inst (state_insts s')) /\
-  (!k t v s u s'. EVERY runtime_sym_inst (state_insts s) /\
-    compile_nonreentrant_unlock k t v s = (u,s') ==>
-    EVERY runtime_sym_inst (state_insts s')) ==>
-  !s u s'. runtime_sym_env tops ce /\ EVERY runtime_sym_inst (state_insts s) /\
-    compile_stmt ce lc ty (Return (SOME e)) s = (u,s') ==>
-    EVERY runtime_sym_inst (state_insts s')
-Proof
-  cheat
-QED
 
 Theorem runtime_sym_return_some:
   runtime_sym_expr_contract tops compile_expr ce ty e /\
@@ -310,6 +333,10 @@ Theorem runtime_sym_return_some:
     EVERY runtime_sym_inst (state_insts s) /\
     compile_external_return rv prim raw info sz nr key trans view s = (u,s') ==>
     EVERY runtime_sym_inst (state_insts s')) /\
+  (!b v info s op s'. ~is_label_operand b /\ ~is_label_operand v /\
+    EVERY runtime_sym_inst (state_insts s) /\
+    compile_abi_encode_to_buf b v info s = (op,s') ==>
+    EVERY runtime_sym_inst (state_insts s') /\ ~is_label_operand op) /\
   (!n s b s'. EVERY runtime_sym_inst (state_insts s) /\
     compile_alloc_buffer n s = (b,s') ==>
     EVERY runtime_sym_inst (state_insts s') /\ ~is_label_operand b.buf_operand) /\
