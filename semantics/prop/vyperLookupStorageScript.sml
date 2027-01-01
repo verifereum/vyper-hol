@@ -756,51 +756,67 @@ Proof
 QED
 
 Theorem slots_in_range_zero_reads:
-  (!s b tv.
+  (!s0 b0 s b tv.
+    slots_in_range s0 b0 tv /\
     (!i. i < type_slot_size tv ==> read_slot s (b+i) = 0w) ==>
     slots_in_range s b tv) /\
-  (!s b tvs.
+  (!s0 b0 s b tvs.
+    tuple_slots_in_range s0 b0 tvs /\
     (!i. i < type_slot_size_list tvs ==> read_slot s (b+i) = 0w) ==>
     tuple_slots_in_range s b tvs) /\
-  (!s b tv n.
+  (!s0 b0 s b tv n.
+    static_slots_in_range s0 b0 tv n /\
     (!i. i < n * type_slot_size tv ==> read_slot s (b+i) = 0w) ==>
     static_slots_in_range s b tv n) /\
-  (!s b tv n.
+  (!s0 b0 s b tv n.
+    dyn_slots_in_range s0 b0 tv n /\
     (!i. i < n * type_slot_size tv ==> read_slot s (b+i) = 0w) ==>
     dyn_slots_in_range s b tv n) /\
-  (!s b fields.
+  (!s0 b0 s b fields.
+    struct_slots_in_range s0 b0 fields /\
     (!i. i < type_slot_size_fields fields ==> read_slot s (b+i) = 0w) ==>
     struct_slots_in_range s b fields)
 Proof
+  CONV_TAC (patternMatchesSyntax.ALL_CONJ_CONV (fn tm =>
+    let
+      fun move 0 = ALL_CONV
+        | move n = SWAP_FORALL_CONV THENC BINDER_CONV (move (n - 1))
+      val shift = move (length (fst (strip_forall tm)) - 2)
+    in (BINDER_CONV shift THENC shift) tm end)) >>
   ho_match_mp_tac slots_in_range_ind >> rpt conj_tac >> rpt gen_tac >>
   rpt strip_tac >>
-  PURE_ONCE_REWRITE_TAC [slots_in_range_def] >>
-  simp_tac std_ss [type_slot_size_def, LET_THM] >>
-  TRY (first_x_assum (qspec_then `0` mp_tac) >>
-       simp[type_slot_size_def, word_slot_canonical_zero, slots_in_range_def] >> NO_TAC) >>
-  TRY (first_x_assum irule >> gvs[type_slot_size_def] >> NO_TAC) >>
+  gvs[slots_in_range_def, LET_THM, AllCaseEqs()] >>
+  TRY (qpat_x_assum `!i. i < _ ==> read_slot _ _ = 0w`
+         (qspec_then `0` mp_tac) >>
+       simp[type_slot_size_def, word_slot_canonical_zero] >> NO_TAC) >>
+  TRY (first_x_assum (qspecl_then [`s0`, `b0`] mp_tac) >>
+       gvs[type_slot_size_def] >> NO_TAC) >>
   (all_tac >>~- ([`w2n _ <= _ /\ dyn_slots_in_range _ _ _ _`],
     `read_slot s b = 0w` by
       (qpat_x_assum `!i. i < type_slot_size _ ==> _`
         (qspec_then `0` mp_tac) >> simp[type_slot_size_def]) >>
+    `!i. i < n * type_slot_size tv ==> read_slot s (b + (i+1)) = 0w` by
+      (rpt strip_tac >>
+       `i+1 < type_slot_size (ArrayTV tv (Dynamic n))` by
+         (simp[type_slot_size_def] >> decide_tac) >>
+       first_x_assum (drule_then ACCEPT_TAC)) >>
     simp[] >>
-    qpat_x_assum `!len. len = _ /\ _ ==> _` (qspec_then `0` mp_tac) >>
-    simp[] >>
-    disch_then irule >> rpt strip_tac >>
-    qpat_x_assum `!i. i < type_slot_size _ ==> _`
-      (qspec_then `1+i` mp_tac) >>
-    pure_rewrite_tac[type_slot_size_def, GSYM arithmeticTheory.ADD_ASSOC] >>
-    (impl_tac >- decide_tac) >> simp[])) >>
+    qpat_x_assum `w2n (read_slot s b) <= _ ==> _` mp_tac >>
+    simp[] >> disch_then (qspecl_then [`s0`, `b0+1`] mp_tac) >> simp[])) >>
   (conj_tac
-  >- (first_x_assum irule >> rpt strip_tac >>
-      qpat_x_assum `!i. _` (qspec_then `i` mp_tac) >>
-      pure_rewrite_tac[type_slot_size_def, arithmeticTheory.MULT_CLAUSES] >>
-      (impl_tac >- decide_tac) >> simp[]) >>
-  first_x_assum irule >> rpt strip_tac >>
-  qpat_x_assum `!i. _` (qspec_then `type_slot_size tv + i` mp_tac) >>
-  pure_rewrite_tac[type_slot_size_def, arithmeticTheory.MULT_CLAUSES,
-                   GSYM arithmeticTheory.ADD_ASSOC] >>
-  (impl_tac >- decide_tac) >> simp[])
+  >- (first_x_assum irule >> conj_tac
+      >- (rpt strip_tac >>
+          qpat_x_assum `!i. _` (qspec_then `i` mp_tac) >>
+          pure_rewrite_tac[type_slot_size_def, arithmeticTheory.MULT_CLAUSES] >>
+          (impl_tac >- decide_tac) >> simp[]) >>
+      metis_tac[]) >>
+  first_x_assum irule >> conj_tac
+  >- (rpt strip_tac >>
+      qpat_x_assum `!i. _` (qspec_then `type_slot_size tv + i` mp_tac) >>
+      pure_rewrite_tac[type_slot_size_def, arithmeticTheory.MULT_CLAUSES,
+                       GSYM arithmeticTheory.ADD_ASSOC] >>
+      (impl_tac >- decide_tac) >> simp[arithmeticTheory.ADD_COMM]) >>
+  metis_tac[])
 QED
 
 Theorem encode_tuple_slots_in_range:
