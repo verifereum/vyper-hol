@@ -261,6 +261,46 @@ Definition dyn_sep_def:
          b1 + z1 <= b2 \/ b2 + z2 <= b1)
 End
 
+Definition gen_demanded_at_def:
+  gen_demanded_at ex vs k g <=>
+    ?j r. k <= j /\ j < LENGTH vs /\ gen_access (roots_at vs j) (EL j vs) g r /\
+          ~((\(e,f,i,t). ex f i t) (EL j vs))
+End
+
+Theorem gen_demanded_at_landed:
+  gen_demanded_at mem_check_exempt vs k g <=> gen_demanded vs k g
+Proof
+  `(\(e,f,i,t). mem_check_exempt f i t) = visit_exempt` by
+    simp[FUN_EQ_THM, pairTheory.FORALL_PROD, visit_exempt_def] >>
+
+  simp[gen_demanded_at_def, gen_demanded_def]
+QED
+
+Definition dyn_sep_at_def:
+  dyn_sep_at ex (vs : list_visit list) <=>
+    !k. k < LENGTH vs ==>
+      (!g off len.
+         gen_access (roots_at vs k) (EL k vs) g (off,len) /\
+         ~((\(e,f,i,t). ex f i t) (EL k vs)) ==>
+         ?b z. FLOOKUP (roots_at vs k).re_sites g = SOME (b,z) /\
+               b <= off /\ off + len <= b + z /\ b + z <= dimword (:256)) /\
+      (!g1 g2 b1 z1 b2 z2.
+         g1 <> g2 /\ gen_demanded_at ex vs k g1 /\ gen_demanded_at ex vs k g2 /\
+         FLOOKUP (roots_at vs k).re_sites g1 = SOME (b1,z1) /\
+         FLOOKUP (roots_at vs k).re_sites g2 = SOME (b2,z2) /\
+         0 < z1 /\ 0 < z2 ==>
+         b1 + z1 <= b2 \/ b2 + z2 <= b1)
+End
+
+Theorem dyn_sep_at_landed:
+  dyn_sep_at mem_check_exempt vs <=> dyn_sep vs
+Proof
+  `(\(e,f,i,t). mem_check_exempt f i t) = visit_exempt` by
+    simp[FUN_EQ_THM, pairTheory.FORALL_PROD, visit_exempt_def] >>
+
+  simp[dyn_sep_at_def, dyn_sep_def, gen_demanded_at_landed]
+QED
+
 Definition dyn_sep_guard_def:
   dyn_sep_guard X fn s <=>
     !fuel. dyn_sep (frame_visits [] (trace_function fuel X fn s))

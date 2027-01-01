@@ -5,9 +5,9 @@ Ancestors
   venomExecSemantics venomInst venomWf list
 
 Definition le_occ_nonexempt_def:
-  (le_occ_nonexempt fn (StepOcc bb n k s t) <=>
-    ~mem_check_exempt fn (EL n bb.bb_instructions) s) /\
-  (le_occ_nonexempt fn (PhiOcc bb s t) <=> T)
+  (le_occ_nonexempt ex fn (StepOcc bb n k s t) <=>
+    ~ex fn (EL n bb.bb_instructions) s) /\
+  (le_occ_nonexempt ex fn (PhiOcc bb s t) <=> T)
 End
 
 Definition le_occ_route_def:

@@ -157,7 +157,7 @@ Proof
     `padded_exec_equiv UNIV`, `padded_exec_equiv UNIV`, `padded_exec_equiv UNIV`]
     lift_result_mono) >> rpt conj_tac
   >- simp[le_padded_control_def, padded_exec_equiv_def] >- simp[] >>
-  match_mp_tac (Q.INST [`original` |-> `f`, `H` |-> `H`] le_round_context_replay) >>
+  match_mp_tac (Q.INST [`ex` |-> `mem_check_exempt`, `original` |-> `f`, `H` |-> `H`] le_round_context_replay) >>
   qpat_x_assum `le_round_closure f f' _` strip_assume_tac >>
   `!ob bb. MEM ob f.fn_blocks /\ MEM bb f'.fn_blocks /\ ob.bb_label = bb.bb_label ==>
     LENGTH ob.bb_instructions <= LENGTH bb.bb_instructions` by

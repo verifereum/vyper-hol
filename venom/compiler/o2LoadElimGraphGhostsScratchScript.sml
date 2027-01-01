@@ -9,6 +9,27 @@ Ancestors
   venomWf venomWfProps venomFnInstsProofs venomInst venomExecProps passSharedDefs
   dfgAnalysisProps dfgDefs list rich_list arithmetic finite_map pred_set words
 
+Definition unstopped_at_def:
+  unstopped_at vs C fn i t <=>
+    ?stk PG G tn.
+      frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
+        vs C stk PG G tn fn i t /\
+      ~decode_stop G tn fn t
+End
+
+(* What the site obligations still leave out. *)
+Definition le_excused_def:
+  le_excused vs C fn i t <=>
+    in_revert_forward fn t \/
+    decode_read_at fn i t /\ ~unstopped_at vs C fn i t
+End
+
+Theorem le_excused_mem_check_exempt:
+  le_excused vs C fn i t ==> mem_check_exempt fn i t
+Proof
+  simp[le_excused_def, contextCodegenRelTheory.mem_check_exempt_def] >> metis_tac[]
+QED
+
 Definition le_space_taint_def:
   le_space_taint space tn a =
     case space of
@@ -220,7 +241,7 @@ Theorem le_round_singleton_copy_ghosts_add:
   result = load_analyze ctx original /\
   le_ghost_history fn PG es gs /\
   le_frozen_lattice_ghost_sound C original fn (le_occ_site ctx.lctx_dfg fn)
-    (\h _. le_trace_key_demand C original s0 ctx (LENGTH (le_occ_visits h)))
+    (\h _. le_trace_key_demand ex C original s0 ctx (LENGTH (le_occ_visits h)))
     ctx.lctx_addr_space result s0 es gs /\
   names = set (fn_all_vars original) UNION set (fn_all_vars fn) /\
   MEM b fn.fn_blocks /\ lookup_block b.bb_label original.fn_blocks = SOME ob /\
@@ -238,7 +259,7 @@ Theorem le_round_singleton_copy_ghosts_add:
   (!pre visit_fuel u t' suffix.
     es = pre ++ StepOcc b k visit_fuel u t' :: suffix /\
     le_occ_prefix C fn s0 pre inst u /\ step_inst visit_fuel C inst u = OK t' ==>
-    le_trace_key_demand C original s0 ctx (LENGTH (le_occ_visits pre)) key /\
+    le_trace_key_demand ex C original s0 ctx (LENGTH (le_occ_visits pre)) key /\
     (!ml w. key = LK_Loc ml /\ eval_operand addr u = SOME w ==>
       le_location_range (le_occ_site ctx.lctx_dfg fn pre u)
         ml (w2n w) (addr_space_word_scale ctx.lctx_addr_space))) ==>
@@ -343,7 +364,7 @@ QED
 
 Theorem le_frozen_round_active_step_ghosts_at:
   wf_function original /\ fn_inst_wf original /\ wf_ssa original /\ first_block_no_phi original /\
-  le_reachable_ssa original /\ fn_entry_state original s0 /\ le_sites_ok C original s0 /\
+  le_reachable_ssa original /\ fn_entry_state original s0 /\ le_sites_at ex C original s0 /\
   FINITE R /\ affine_pointer_ops original R /\
   (!inst out rest.
     MEM inst (fn_insts original) /\
@@ -355,7 +376,7 @@ Theorem le_frozen_round_active_step_ghosts_at:
   cfg_analyze fn = cfg_analyze original /\ fn_entry_label fn = fn_entry_label original /\
   fn_entry_state fn s0 /\
   le_round_body_rewrites original fn /\ le_round_preserves_allocations original fn /\
-  le_round_alignment C original fn s0 H /\
+  le_round_alignment ex C original fn s0 H /\
   (!ob bb. MEM ob original.fn_blocks /\ MEM bb fn.fn_blocks /\ ob.bb_label = bb.bb_label ==>
     LENGTH ob.bb_instructions <= LENGTH bb.bb_instructions /\
     !k. k < LENGTH ob.bb_instructions ==>
@@ -366,7 +387,7 @@ Theorem le_frozen_round_active_step_ghosts_at:
             (SOME (EL (LENGTH bb.bb_instructions - LENGTH ob.bb_instructions + k)
               bb.bb_instructions)) u) /\
   le_occ_prefix C original s0 oes oi os /\ le_occ_prefix C fn s0 es i s /\
-  EVERY (le_occ_nonexempt original) oes /\ ~mem_check_exempt original oi os /\
+  EVERY (le_occ_nonexempt ex original) oes /\ ~ex original oi os /\
   LIST_REL (le_round_history_pair original fn H) oes es /\
   le_round_position original fn H os s /\ DISJOINT H (set (fn_all_vars original)) /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -384,15 +405,15 @@ Theorem le_frozen_round_active_step_ghosts_at:
   collect_phi_actions su m visit (cfg_analyze original) result original fn = (actions,su',blocks) /\
   out = FST (load_elim_one su visit (cfg_analyze original) result original fn) /\
   le_frozen_lattice_sound C original fn (le_occ_site ctx.lctx_dfg fn)
-    (\h _. le_trace_key_demand C original s0 ctx (LENGTH (le_occ_visits h)))
+    (\h _. le_trace_key_demand ex C original s0 ctx (LENGTH (le_occ_visits h)))
     ctx.lctx_addr_space result s0 /\
   le_latest_captures m ctx (cfg_analyze original) result actions
     (le_occ_site ctx.lctx_dfg fn)
-    (\h _. le_trace_key_demand C original s0 ctx (LENGTH (le_occ_visits h))) es t /\
+    (\h _. le_trace_key_demand ex C original s0 ctx (LENGTH (le_occ_visits h))) es t /\
   le_round_name_bound original fn su /\
   le_ghost_history fn PG es gs /\ le_ghost_visits vs C stk fn PG es gs /\
   le_frozen_lattice_ghost_sound C original fn (le_occ_site ctx.lctx_dfg fn)
-    (\h _. le_trace_key_demand C original s0 ctx (LENGTH (le_occ_visits h)))
+    (\h _. le_trace_key_demand ex C original s0 ctx (LENGTH (le_occ_visits h)))
     ctx.lctx_addr_space result s0 es gs /\
   DISJOINT G (set (fn_all_vars original) UNION set (fn_all_vars fn)) /\
   le_padded_control G (s with vs_inst_idx := 0) (t with vs_inst_idx := 0) /\

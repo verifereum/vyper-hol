@@ -120,12 +120,12 @@ QED
 Theorem le_round_history_first_exemption:
   le_occ_prefix C original os0 oes oi os /\ le_occ_prefix C fn s0 es i s /\
   LIST_REL (le_round_history_pair original fn G) oes es /\
-  ~EVERY (le_occ_nonexempt original) oes /\
+  ~EVERY (le_occ_nonexempt ex original) oes /\
   (!ob bb. MEM ob original.fn_blocks /\ MEM bb fn.fn_blocks /\ ob.bb_label = bb.bb_label ==>
     LENGTH ob.bb_instructions <= LENGTH bb.bb_instructions) ==>
   ?opre pre rest oi' u j r.
-    es = pre ++ rest /\ rest <> [] /\ EVERY (le_occ_nonexempt original) opre /\
-    le_occ_prefix C original os0 opre oi' u /\ mem_check_exempt original oi' u /\
+    es = pre ++ rest /\ rest <> [] /\ EVERY (le_occ_nonexempt ex original) opre /\
+    le_occ_prefix C original os0 opre oi' u /\ ex original oi' u /\
     le_occ_prefix C fn s0 pre j r /\
     LIST_REL (le_round_history_pair original fn G) opre pre /\
     le_round_position original fn G u r
@@ -273,7 +273,7 @@ QED
 
 Theorem le_round_history_exempt_before_point:
   le_occ_prefix C original s0 oes oi os /\ wf_function original /\
-  fn_entry_state original s0 /\ mem_check_exempt original oi os /\
+  fn_entry_state original s0 /\
   LIST_REL (le_round_history_pair original fn G) oes pre /\
   es = pre ++ StepOcc bb n k r u :: tail /\
   vs = frame_visits [] (trace_function fuel C original s0) /\
@@ -627,29 +627,29 @@ QED
 Finalise le_round_run
 
 Overload "le_round_alignment" = ``
-  \C original fn s0 G.
+  \ex C original fn s0 G.
     !es i s. le_occ_prefix C fn s0 es i s ==>
       ?oes oi os pre j r.
         le_occ_prefix C original s0 oes oi os /\
-        EVERY (le_occ_nonexempt original) oes /\
+        EVERY (le_occ_nonexempt ex original) oes /\
         le_occ_prefix C fn s0 pre j r /\
         LIST_REL (le_round_history_pair original fn G) oes pre /\
         le_round_position original fn G os r /\
         (pre = es /\ j = i /\ r = s \/
-         mem_check_exempt original oi os /\
+         ex original oi os /\
          ?bb n k t tail. es = pre ++ StepOcc bb n k r t :: tail)``
 
 Overload "le_original_visits_nonexempt"[local] = ``
-  \C original s0 n. ?fuel vs.
+  \ex C original s0 n. ?fuel vs.
     vs = frame_visits [] (trace_function fuel C original s0) /\ n <= LENGTH vs /\
-    !k e i u. k < n /\ EL k vs = (e,original,i,u) ==> ~mem_check_exempt original i u``
+    !k e i u. k < n /\ EL k vs = (e,original,i,u) ==> ~ex original i u``
 
 Triviality le_original_trace_nonexempt:
   le_occ_prefix C original s0 h i s /\ wf_function original /\ fn_entry_state original s0 /\
   n <= SUC (LENGTH (le_occ_visits h)) /\
-  (!k. k < n ==> (\(inst,u). ~mem_check_exempt original inst u)
+  (!k. k < n ==> (\(inst,u). ~ex original inst u)
     (EL k (le_occ_visits h ++ [(i,s)]))) ==>
-  le_original_visits_nonexempt C original s0 n
+  le_original_visits_nonexempt ex C original s0 n
 Proof
   strip_tac >> drule_all le_occ_prefix_trace_visits >>
   disch_then (qx_choosel_then [`fuel`, `pre`, `suffix`] strip_assume_tac) >>
@@ -660,15 +660,15 @@ Proof
   `k < LENGTH (le_occ_visits h ++ [(i,s)])` by simp[] >>
   drule_all frame_history_trace_prefix_index >>
   disch_then (qspec_then `suffix` strip_assume_tac) >>
-  rename1 `mem_check_exempt original target_inst target_state` >>
+  rename1 `ex original target_inst target_state` >>
   `EL k (le_occ_visits h ++ [(i,s)]) = (target_inst,target_state)` by metis_tac[pairTheory.PAIR, pairTheory.PAIR_EQ] >>
   qpat_x_assum `!k. k < n ==> _` (qspec_then `k` mp_tac) >> fs[]
 QED
 
 Theorem le_original_prefix_visits_nonexempt:
   le_occ_prefix C original s0 h i s /\ wf_function original /\ fn_entry_state original s0 /\
-  EVERY (le_occ_nonexempt original) h ==>
-  le_original_visits_nonexempt C original s0 (LENGTH (le_occ_visits h))
+  EVERY (le_occ_nonexempt ex original) h ==>
+  le_original_visits_nonexempt ex C original s0 (LENGTH (le_occ_visits h))
 Proof
   strip_tac >> match_mp_tac le_original_trace_nonexempt >>
   simp[EL_APPEND_EQN] >>
@@ -677,8 +677,8 @@ QED
 
 Theorem le_original_prefix_next_visit_nonexempt:
   le_occ_prefix C original s0 h i s /\ wf_function original /\ fn_entry_state original s0 /\
-  EVERY (le_occ_nonexempt original) h /\ ~mem_check_exempt original i s ==>
-  le_original_visits_nonexempt C original s0 (SUC (LENGTH (le_occ_visits h)))
+  EVERY (le_occ_nonexempt ex original) h /\ ~ex original i s ==>
+  le_original_visits_nonexempt ex C original s0 (SUC (LENGTH (le_occ_visits h)))
 Proof
   strip_tac >> match_mp_tac le_original_trace_nonexempt >>
   simp[] >> rpt strip_tac >>
@@ -688,31 +688,17 @@ Proof
   simp[rich_listTheory.EL_LENGTH_APPEND_0]
 QED
 
-Theorem le_original_visits_nonexempt_at:
-  le_original_visits_nonexempt C original s0 n /\
-  vs = frame_visits [] (trace_function fuel C original s0) /\
-  k < n /\ k < LENGTH vs /\ EL k vs = (e,original,i,u) ==>
-  ~mem_check_exempt original i u
-Proof
-  disch_then (CONJUNCTS_THEN2
-    (qx_choosel_then [`other`, `vs'`] (map_every assume_tac o CONJUNCTS))
-    (map_every assume_tac o CONJUNCTS)) >>
-  `k < LENGTH vs'` by decide_tac >>
-  `EL k vs = EL k vs'` by metis_tac[le_frame_visits_index_agree] >>
-  metis_tac[]
-QED
-
 Theorem le_round_alignment_at_count:
   wf_function original /\ fn_entry_state original s0 /\
-  le_round_alignment C original fn s0 G /\ le_occ_prefix C fn s0 es i s /\
-  le_original_visits_nonexempt C original s0 (LENGTH (le_occ_visits es)) ==>
+  le_round_alignment ex C original fn s0 G /\ le_occ_prefix C fn s0 es i s /\
+  le_original_visits_nonexempt ex C original s0 (LENGTH (le_occ_visits es)) ==>
   ?oes oi os. le_occ_prefix C original s0 oes oi os /\
-    EVERY (le_occ_nonexempt original) oes /\
+    EVERY (le_occ_nonexempt ex original) oes /\
     LIST_REL (le_round_history_pair original fn G) oes es /\
     le_round_position original fn G os s
 Proof
   strip_tac >>
-  qpat_assum `le_round_alignment C original fn s0 G`
+  qpat_assum `le_round_alignment ex C original fn s0 G`
     (qspecl_then [`es`, `i`, `s`] mp_tac) >>
   impl_tac >- first_assum ACCEPT_TAC >> strip_tac
   >- (gvs[] >> qexistsl [`oes`, `oi`, `os`] >> simp[] >> qexists `tb` >> simp[]) >>
@@ -721,11 +707,11 @@ QED
 
 Theorem le_round_prior_step_original:
   wf_function original /\ fn_entry_state original s0 /\
-  le_round_alignment C original fn s0 G /\ le_occ_prefix C fn s0 es i s /\
-  le_original_visits_nonexempt C original s0 (LENGTH (le_occ_visits es)) /\
+  le_round_alignment ex C original fn s0 G /\ le_occ_prefix C fn s0 es i s /\
+  le_original_visits_nonexempt ex C original s0 (LENGTH (le_occ_visits es)) /\
   es = pre ++ StepOcc bb n fuel u t :: suffix ==>
   ?oes oi os. le_occ_prefix C original s0 oes oi os /\
-    EVERY (le_occ_nonexempt original) oes /\ ~mem_check_exempt original oi os /\
+    EVERY (le_occ_nonexempt ex original) oes /\ ~ex original oi os /\
     LIST_REL (le_round_history_pair original fn G) oes pre /\
     le_round_position original fn G os u
 Proof
@@ -733,7 +719,7 @@ Proof
   `LENGTH (le_occ_visits pre) < LENGTH (le_occ_visits es)` by
     (qpat_assum `es = _` (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
      simp[le_occ_visits_append, le_occ_visits_def]) >>
-  qpat_assum `le_original_visits_nonexempt C original s0 (LENGTH (le_occ_visits es))`
+  qpat_assum `le_original_visits_nonexempt ex C original s0 (LENGTH (le_occ_visits es))`
     strip_assume_tac >>
   `le_occ_prefix C fn s0 pre (EL n bb.bb_instructions) u` by
     metis_tac[le_occ_prefix_step_split] >>
@@ -746,7 +732,7 @@ Proof
       conj_tac >- decide_tac >>
       qx_genl_tac [`k`, `e`, `j`, `r`] >>
       disch_then (CONJUNCTS_THEN2 assume_tac assume_tac) >>
-      qpat_assum `!k e j r. _ ==> ~mem_check_exempt original j r`
+      qpat_assum `!k e j r. _ ==> ~ex original j r`
         (qspecl_then [`k`, `e`, `j`, `r`] match_mp_tac) >>
       conj_tac >- decide_tac >> first_assum ACCEPT_TAC) >>
   strip_tac >>
@@ -786,7 +772,7 @@ QED
 
 Triviality le_round_load_access:
   wf_function original /\ fn_inst_wf original /\ wf_ssa original /\ first_block_no_phi original /\
-  le_reachable_ssa original /\ fn_entry_state original s0 /\ le_sites_ok C original s0 /\
+  le_reachable_ssa original /\ fn_entry_state original s0 /\ le_sites_at ex C original s0 /\
   FINITE R /\ affine_pointer_ops original R /\
   (!inst out rest.
     MEM inst (fn_insts original) /\
@@ -800,7 +786,7 @@ Triviality le_round_load_access:
   (!ob bb. MEM ob original.fn_blocks /\ MEM bb fn.fn_blocks /\ ob.bb_label = bb.bb_label ==>
     LENGTH ob.bb_instructions <= LENGTH bb.bb_instructions) /\
   le_occ_prefix C original s0 oes oi os /\ le_occ_prefix C fn s0 es i s /\
-  EVERY (le_occ_nonexempt original) oes /\ ~mem_check_exempt original oi os /\
+  EVERY (le_occ_nonexempt ex original) oes /\ ~ex original oi os /\
   le_round_position original fn H os s /\ DISJOINT H (set (fn_all_vars original)) /\
   LIST_REL (le_round_history_pair original fn H) oes es /\
   le_load_copy_graph ctx fn graph /\ le_copy_graph_sound graph es /\
@@ -813,7 +799,7 @@ Triviality le_round_load_access:
   key = load_get_read_key live ctx.lctx_bp ctx.lctx_addr_space (normalize_operand live []) i /\
   FLOOKUP (unwrap_load_lattice (df_at NONE (load_analyze ctx original)
     os.vs_current_bb os.vs_inst_idx)) key = SOME ops /\ ops <> [] ==>
-  le_trace_key_demand C original s0 ctx (LENGTH (le_occ_visits es)) key /\
+  le_trace_key_demand ex C original s0 ctx (LENGTH (le_occ_visits es)) key /\
   (!ml a. key = LK_Loc ml /\ eval_operand addr s = SOME a ==>
     le_location_range (le_occ_site ctx.lctx_dfg fn es s)
       ml (w2n a) (addr_space_word_scale ctx.lctx_addr_space))
@@ -831,7 +817,7 @@ QED
 
 Triviality le_round_join_key_demand:
   wf_function original /\ fn_inst_wf original /\ wf_ssa original /\ first_block_no_phi original /\
-  le_reachable_ssa original /\ fn_entry_state original s0 /\ le_sites_ok C original s0 /\
+  le_reachable_ssa original /\ fn_entry_state original s0 /\ le_sites_at ex C original s0 /\
   FINITE R /\ affine_pointer_ops original R /\
   (!inst out rest.
     MEM inst (fn_insts original) /\
@@ -840,16 +826,16 @@ Triviality le_round_join_key_demand:
   non_mem_addr_ok original R /\
   le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function original /\
   ctx.lctx_bp = bp_analyze (cfg_analyze original) original /\ wf_alias_sets ctx.lctx_aliases /\
-  le_occ_prefix C original s0 oes oi os /\ EVERY (le_occ_nonexempt original) oes /\
+  le_occ_prefix C original s0 oes oi os /\ EVERY (le_occ_nonexempt ex original) oes /\
   le_round_position original fn H os s /\
   LIST_REL (le_round_history_pair original fn H) oes es /\
   FLOOKUP (unwrap_load_lattice (df_at NONE (load_analyze ctx original)
     os.vs_current_bb os.vs_inst_idx)) key = SOME ops /\ 1 < LENGTH ops /\
-  le_trace_key_demand C original s0 ctx (LENGTH (le_occ_visits es)) key /\
+  le_trace_key_demand ex C original s0 ctx (LENGTH (le_occ_visits es)) key /\
   es = pre ++ PhiOcc join u p :: suffix /\
   join.bb_label = find_join_block (cfg_analyze original) {} s.vs_current_bb /\
   (!b x y. MEM (PhiOcc b x y) suffix ==> b.bb_label <> join.bb_label) ==>
-  le_trace_key_demand C original s0 ctx (LENGTH (le_occ_visits pre)) key
+  le_trace_key_demand ex C original s0 ctx (LENGTH (le_occ_visits pre)) key
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `s.vs_current_bb = os.vs_current_bb` by metis_tac[le_padded_control_normalized] >>
@@ -878,7 +864,7 @@ QED
 
 Triviality le_round_singleton_copy_sound:
   wf_function original /\ fn_inst_wf original /\ wf_ssa original /\ first_block_no_phi original /\
-  le_reachable_ssa original /\ fn_entry_state original s0 /\ le_sites_ok C original s0 /\
+  le_reachable_ssa original /\ fn_entry_state original s0 /\ le_sites_at ex C original s0 /\
   FINITE R /\ affine_pointer_ops original R /\
   (!inst out rest.
     MEM inst (fn_insts original) /\
@@ -891,13 +877,13 @@ Triviality le_round_singleton_copy_sound:
   le_round_body_rewrites original fn /\ le_round_preserves_allocations original fn /\
   (!ob bb. MEM ob original.fn_blocks /\ MEM bb fn.fn_blocks /\ ob.bb_label = bb.bb_label ==>
     LENGTH ob.bb_instructions <= LENGTH bb.bb_instructions) /\
-  le_round_alignment C original fn s0 H /\
-  le_original_visits_nonexempt C original s0 (LENGTH (le_occ_visits es)) /\
+  le_round_alignment ex C original fn s0 H /\
+  le_original_visits_nonexempt ex C original s0 (LENGTH (le_occ_visits es)) /\
   DISJOINT H (set (fn_all_vars original)) /\
   le_occ_prefix C fn s0 es j s /\
   fn_entry_label original = fn_entry_label fn /\ fn_cfg_edge original = fn_cfg_edge fn /\
   le_frozen_lattice_sound C original fn (le_occ_site ctx.lctx_dfg fn)
-    (\h _. le_trace_key_demand C original s0 ctx (LENGTH (le_occ_visits h)))
+    (\h _. le_trace_key_demand ex C original s0 ctx (LENGTH (le_occ_visits h)))
     ctx.lctx_addr_space (load_analyze ctx original) s0 /\
   MEM bb fn.fn_blocks /\ lookup_block bb.bb_label original.fn_blocks = SOME orig /\
   n < LENGTH orig.bb_instructions /\ k < LENGTH bb.bb_instructions /\
@@ -917,7 +903,7 @@ Triviality le_round_singleton_copy_sound:
   (!pre fuel u t suffix.
       es = pre ++ StepOcc bb k fuel u t :: suffix /\
       le_occ_prefix C fn s0 pre i u /\ step_inst fuel C i u = OK t ==>
-      le_trace_key_demand C original s0 ctx (LENGTH (le_occ_visits pre)) key /\
+      le_trace_key_demand ex C original s0 ctx (LENGTH (le_occ_visits pre)) key /\
       (!ml w. key = LK_Loc ml /\ eval_operand addr u = SOME w ==>
         le_location_range (le_occ_site ctx.lctx_dfg fn pre u)
           ml (w2n w) (addr_space_word_scale ctx.lctx_addr_space)))
@@ -927,14 +913,14 @@ Proof
   `!pre fuel u t suffix.
       es = pre ++ StepOcc bb k fuel u t :: suffix /\
       le_occ_prefix C fn s0 pre i u /\ step_inst fuel C i u = OK t ==>
-      le_trace_key_demand C original s0 ctx (LENGTH (le_occ_visits pre)) key /\
+      le_trace_key_demand ex C original s0 ctx (LENGTH (le_occ_visits pre)) key /\
       (!ml w. key = LK_Loc ml /\ eval_operand addr u = SOME w ==>
         le_location_range (le_occ_site ctx.lctx_dfg fn pre u)
           ml (w2n w) (addr_space_word_scale ctx.lctx_addr_space))` by suspend "access" >>
   conj_tac >- (
     match_mp_tac (BETA_RULE (Q.INST [`C` |-> `C`, `original` |-> `original`, `fn` |-> `fn`,
       `ctx` |-> `ctx`, `sites` |-> `le_occ_site ctx.lctx_dfg fn`, `demanded` |->
-        `\h _ key. le_trace_key_demand C original s0 ctx (LENGTH (le_occ_visits h)) key`,
+        `\h _ key. le_trace_key_demand ex C original s0 ctx (LENGTH (le_occ_visits h)) key`,
       `s0` |-> `s0`, `es` |-> `es`, `s` |-> `s`, `j` |-> `j`,
       `bb` |-> `bb`, `orig` |-> `orig`, `n` |-> `n`, `k` |-> `k`, `i` |-> `i`,
       `addr` |-> `addr`, `out` |-> `out`, `key` |-> `key`, `op` |-> `op`,
@@ -977,7 +963,7 @@ Finalise le_round_singleton_copy_sound
 
 Theorem le_frozen_round_active_step_at:
   wf_function original /\ fn_inst_wf original /\ wf_ssa original /\ first_block_no_phi original /\
-  le_reachable_ssa original /\ fn_entry_state original s0 /\ le_sites_ok C original s0 /\
+  le_reachable_ssa original /\ fn_entry_state original s0 /\ le_sites_at ex C original s0 /\
   FINITE R /\ affine_pointer_ops original R /\
   (!inst out rest.
     MEM inst (fn_insts original) /\
@@ -989,7 +975,7 @@ Theorem le_frozen_round_active_step_at:
   cfg_analyze fn = cfg_analyze original /\ fn_entry_label fn = fn_entry_label original /\
   fn_entry_state fn s0 /\
   le_round_body_rewrites original fn /\ le_round_preserves_allocations original fn /\
-  le_round_alignment C original fn s0 H /\
+  le_round_alignment ex C original fn s0 H /\
   (!ob bb. MEM ob original.fn_blocks /\ MEM bb fn.fn_blocks /\ ob.bb_label = bb.bb_label ==>
     LENGTH ob.bb_instructions <= LENGTH bb.bb_instructions /\
     !k. k < LENGTH ob.bb_instructions ==>
@@ -1000,7 +986,7 @@ Theorem le_frozen_round_active_step_at:
             (SOME (EL (LENGTH bb.bb_instructions - LENGTH ob.bb_instructions + k)
               bb.bb_instructions)) u) /\
   le_occ_prefix C original s0 oes oi os /\ le_occ_prefix C fn s0 es i s /\
-  EVERY (le_occ_nonexempt original) oes /\ ~mem_check_exempt original oi os /\
+  EVERY (le_occ_nonexempt ex original) oes /\ ~ex original oi os /\
   LIST_REL (le_round_history_pair original fn H) oes es /\
   le_round_position original fn H os s /\ DISJOINT H (set (fn_all_vars original)) /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -1018,11 +1004,11 @@ Theorem le_frozen_round_active_step_at:
   collect_phi_actions su m visit (cfg_analyze original) result original fn = (actions,su',blocks) /\
   out = FST (load_elim_one su visit (cfg_analyze original) result original fn) /\
   le_frozen_lattice_sound C original fn (le_occ_site ctx.lctx_dfg fn)
-    (\h _. le_trace_key_demand C original s0 ctx (LENGTH (le_occ_visits h)))
+    (\h _. le_trace_key_demand ex C original s0 ctx (LENGTH (le_occ_visits h)))
     ctx.lctx_addr_space result s0 /\
   le_latest_captures m ctx (cfg_analyze original) result actions
     (le_occ_site ctx.lctx_dfg fn)
-    (\h _. le_trace_key_demand C original s0 ctx (LENGTH (le_occ_visits h))) es t /\
+    (\h _. le_trace_key_demand ex C original s0 ctx (LENGTH (le_occ_visits h))) es t /\
   le_round_name_bound original fn su /\
   Ginv (dfg_build_function fn) /\
   (!b ob n k inst v addr op live graph rename names key.
@@ -1045,7 +1031,7 @@ Theorem le_frozen_round_active_step_at:
     (!pre visit_fuel u t' suffix.
       es = pre ++ StepOcc b k visit_fuel u t' :: suffix /\
       le_occ_prefix C fn s0 pre inst u /\ step_inst visit_fuel C inst u = OK t' ==>
-      le_trace_key_demand C original s0 ctx (LENGTH (le_occ_visits pre)) key /\
+      le_trace_key_demand ex C original s0 ctx (LENGTH (le_occ_visits pre)) key /\
       (!ml w. key = LK_Loc ml /\ eval_operand addr u = SOME w ==>
         le_location_range (le_occ_site ctx.lctx_dfg fn pre u)
           ml (w2n w) (addr_space_word_scale ctx.lctx_addr_space))) ==>
@@ -1130,7 +1116,7 @@ Resume le_frozen_round_active_step_at[graph]:
   `!i v. MEM i (fn_insts fn) /\ i.inst_opcode = ctx.lctx_config.lc_load /\
     i.inst_outputs = [v] ==> bp_get_ptrs ctx.lctx_bp v = []` by suspend "load_untracked" >>
   `LENGTH (le_occ_visits oes) = LENGTH (le_occ_visits es)` by metis_tac[le_round_occ_visits_length] >>
-  `le_original_visits_nonexempt C original s0 (LENGTH (le_occ_visits es))` by
+  `le_original_visits_nonexempt ex C original s0 (LENGTH (le_occ_visits es))` by
     metis_tac[le_original_prefix_visits_nonexempt] >>
   `set (fn_all_vars original) SUBSET names /\ set (fn_all_vars fn) SUBSET names` by simp[Abbr `names`] >>
   qabbrev_tac `graph_ok = \graph. le_copy_graph_sound graph es /\ Ginv graph /\
@@ -1304,7 +1290,7 @@ Resume le_frozen_round_active_step_at[load]:
        let val eq = SIMP_RULE bool_ss [] th in
        qpat_assum `1 < LENGTH values` (mp_tac o PURE_ONCE_REWRITE_RULE [eq]) end) >>
      EVAL_TAC) >>
-  Q.SUBGOAL_THEN `le_trace_key_demand C original s0 ctx (LENGTH (le_occ_visits es)) key /\
+  Q.SUBGOAL_THEN `le_trace_key_demand ex C original s0 ctx (LENGTH (le_occ_visits es)) key /\
     (!ml a. key = LK_Loc ml /\ eval_operand addr s = SOME a ==>
       le_location_range (le_occ_site ctx.lctx_dfg fn es s)
         ml (w2n a) (addr_space_word_scale ctx.lctx_addr_space))`
@@ -1322,7 +1308,7 @@ Resume le_frozen_round_active_step_at[load]:
     1 < LENGTH vs /\ es = before ++ PhiOcc join u p :: after /\
     join.bb_label = find_join_block (cfg_analyze original) {} s.vs_current_bb /\
     (!b x y. MEM (PhiOcc b x y) after ==> b.bb_label <> join.bb_label) ==>
-    le_trace_key_demand C original s0 ctx (LENGTH (le_occ_visits before)) key` by
+    le_trace_key_demand ex C original s0 ctx (LENGTH (le_occ_visits before)) key` by
     suspend "join" >>
   `actions = FST (collect_phi_actions su m visit (cfg_analyze original) result original fn)` by simp[] >>
   `DISJOINT G (set (fn_all_vars original))` by metis_tac[DISJOINT_SUBSET] >>
@@ -1333,7 +1319,7 @@ Resume le_frozen_round_active_step_at[load]:
     `rename` |-> `rename`, `bb` |-> `bb`, `orig` |-> `orig`, `n` |-> `os.vs_inst_idx`,
     `su` |-> `su`, `m` |-> `m`, `visit` |-> `visit`, `result` |-> `result`, `actions` |-> `actions`,
     `selected` |-> `selected`, `fuel` |-> `fuel`, `sites` |-> `le_occ_site ctx.lctx_dfg fn`,
-    `demanded` |-> `\h _ key. le_trace_key_demand C original s0 ctx (LENGTH (le_occ_visits h)) key`]
+    `demanded` |-> `\h _ key. le_trace_key_demand ex C original s0 ctx (LENGTH (le_occ_visits h)) key`]
     le_frozen_load_assign_at)) >>
   impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[]]) >>
   disch_then (qx_choosel_then [`u`, `v`] (map_every assume_tac o CONJUNCTS)) >>
@@ -1402,19 +1388,19 @@ Finalise le_frozen_round_active_step_at
 
 Theorem le_round_alignment_demanded:
   wf_function original /\ fn_entry_state original s0 /\
-  le_round_alignment C original fn s0 G /\
+  le_round_alignment ex C original fn s0 G /\
   (!h r key. demanded h r key ==>
-    le_original_visits_nonexempt C original s0 (LENGTH (le_occ_visits h))) /\
+    le_original_visits_nonexempt ex C original s0 (LENGTH (le_occ_visits h))) /\
   le_occ_prefix C fn s0 es i s /\
   ((?key. demanded es s key) \/
    ?pre bb u p key. es = pre ++ [PhiOcc bb u p] /\ pre <> [] /\ demanded pre u key) ==>
   ?oes oi os. le_occ_prefix C original s0 oes oi os /\
-    EVERY (le_occ_nonexempt original) oes /\
+    EVERY (le_occ_nonexempt ex original) oes /\
     LIST_REL (le_round_history_pair original fn G) oes es /\
     le_round_position original fn G os s
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  `le_original_visits_nonexempt C original s0 (LENGTH (le_occ_visits es))` by
+  `le_original_visits_nonexempt ex C original s0 (LENGTH (le_occ_visits es))` by
     (pop_assum strip_assume_tac >> fs[le_occ_visits_append, le_occ_visits_def] >> metis_tac[]) >>
   match_mp_tac (Q.INST [`i` |-> `i`] le_round_alignment_at_count) >>
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> qexistsl [`fuel`, `vs`] >>
@@ -1470,7 +1456,7 @@ QED
 
 Theorem le_round_alignment_self:
   wf_function fn /\ fn_inst_wf fn /\ fn_entry_label fn = SOME s0.vs_current_bb ==>
-  le_round_alignment C fn fn s0 {}
+  le_round_alignment ex C fn fn s0 {}
 Proof
   strip_tac >>
   `!es i s. le_occ_prefix C fn s0 es i s ==>
@@ -1481,7 +1467,7 @@ Proof
        metis_tac[le_occ_prefix_active, le_active_inst_lookup] >>
      simp[le_padded_control_def, padded_exec_equiv_refl] >> metis_tac[]) >>
   rpt gen_tac >> strip_tac >>
-  Cases_on `EVERY (le_occ_nonexempt fn) es`
+  Cases_on `EVERY (le_occ_nonexempt ex fn) es`
   >- (qpat_assum `!es i s. le_occ_prefix C fn s0 es i s ==> _`
         (qspecl_then [`es`, `i`, `s`] mp_tac) >> simp[] >> strip_tac >>
       qexistsl [`es`, `i`, `s`, `es`, `i`, `s`] >> simp[] >>
@@ -1597,19 +1583,19 @@ Theorem le_round_alignment_at_pair:
     LENGTH ob.bb_instructions <= LENGTH bb.bb_instructions) /\
   (!bb tb. MEM bb fn.fn_blocks /\ MEM tb out.fn_blocks /\ bb.bb_label = tb.bb_label ==>
     LENGTH bb.bb_instructions <= LENGTH tb.bb_instructions) /\
-  le_round_alignment C original fn s0 H /\
+  le_round_alignment ex C original fn s0 H /\
   le_occ_prefix C fn s0 es i s /\ le_occ_prefix C out t0 tes j t /\
   LIST_REL (le_round_history_pair fn out G) es tes /\ le_round_position fn out G s t ==>
   ?oes oi os cut jr rt.
-    le_occ_prefix C original s0 oes oi os /\ EVERY (le_occ_nonexempt original) oes /\
+    le_occ_prefix C original s0 oes oi os /\ EVERY (le_occ_nonexempt ex original) oes /\
     le_occ_prefix C out t0 cut jr rt /\
     LIST_REL (le_round_history_pair original out (H UNION G)) oes cut /\
     le_round_position original out (H UNION G) os rt /\
-    (cut = tes /\ jr = j /\ rt = t \/ mem_check_exempt original oi os /\
+    (cut = tes /\ jr = j /\ rt = t \/ ex original oi os /\
       ?bb n k u tail. tes = cut ++ StepOcc bb n k rt u :: tail)
 Proof
   strip_tac >>
-  qpat_assum `le_round_alignment C original fn s0 H`
+  qpat_assum `le_round_alignment ex C original fn s0 H`
     (qspecl_then [`es`, `i`, `s`] mp_tac) >>
   impl_tac >- first_assum ACCEPT_TAC >>
   disch_then (qx_choosel_then [`oes`, `oi`, `os`, `pre`, `ir`, `r`] strip_assume_tac)
@@ -1642,17 +1628,17 @@ Proof
 QED
 
 Overload "le_round_executed_cut"[local] = ``
-  \C original out s0 t0 G tes.
+  \ex C original out s0 t0 G tes.
     ?oes oi os cut j r bb n k u tail.
-      le_occ_prefix C original s0 oes oi os /\ EVERY (le_occ_nonexempt original) oes /\
+      le_occ_prefix C original s0 oes oi os /\ EVERY (le_occ_nonexempt ex original) oes /\
       le_occ_prefix C out t0 cut j r /\
       LIST_REL (le_round_history_pair original out G) oes cut /\
-      le_round_position original out G os r /\ mem_check_exempt original oi os /\
+      le_round_position original out G os r /\ ex original oi os /\
       tes = cut ++ StepOcc bb n k r u :: tail``
 
 Triviality le_round_executed_cut_append:
-  le_round_executed_cut C original out s0 t0 G tes ==>
-  le_round_executed_cut C original out s0 t0 G (tes ++ more)
+  le_round_executed_cut ex C original out s0 t0 G tes ==>
+  le_round_executed_cut ex C original out s0 t0 G (tes ++ more)
 Proof
   strip_tac >>
   qexistsl [`oes`, `oi`, `os`, `cut`, `j`, `r`, `bb`, `n`, `k`, `u`, `tail ++ more`] >>
@@ -1664,25 +1650,25 @@ Theorem le_round_alignment_before_step:
     LENGTH ob.bb_instructions <= LENGTH bb.bb_instructions) /\
   (!bb tb. MEM bb fn.fn_blocks /\ MEM tb out.fn_blocks /\ bb.bb_label = tb.bb_label ==>
     LENGTH bb.bb_instructions <= LENGTH tb.bb_instructions) /\
-  le_round_alignment C original fn s0 H /\
+  le_round_alignment ex C original fn s0 H /\
   le_occ_prefix C fn s0 es i s /\ le_occ_prefix C out t0 tes j t /\
   LIST_REL (le_round_history_pair fn out G) es tes /\ le_round_position fn out G s t ==>
   (?oes oi os. le_occ_prefix C original s0 oes oi os /\
-     EVERY (le_occ_nonexempt original) oes /\
+     EVERY (le_occ_nonexempt ex original) oes /\
      LIST_REL (le_round_history_pair original fn H) oes es /\
-     le_round_position original fn H os s /\ ~mem_check_exempt original oi os) \/
-  le_round_executed_cut C original out s0 t0 (H UNION G)
+     le_round_position original fn H os s /\ ~ex original oi os) \/
+  le_round_executed_cut ex C original out s0 t0 (H UNION G)
     (tes ++ StepOcc tb n k t v :: tail)
 Proof
   strip_tac >>
-  qpat_assum `le_round_alignment C original fn s0 H`
+  qpat_assum `le_round_alignment ex C original fn s0 H`
     (qspecl_then [`es`, `i`, `s`] mp_tac) >>
   impl_tac >- first_assum ACCEPT_TAC >>
   disch_then (qx_choosel_then [`oes`, `oi`, `os`, `pre`, `ir`, `r`] strip_assume_tac)
   >- (qpat_x_assum `pre = es` SUBST_ALL_TAC >>
       qpat_x_assum `ir = i` SUBST_ALL_TAC >>
       qpat_x_assum `r = s` SUBST_ALL_TAC >>
-      Cases_on `mem_check_exempt original oi os`
+      Cases_on `ex original oi os`
       >- (disj2_tac >>
           `le_round_position original out (H UNION G) os t` by
             (match_mp_tac (Q.INST [`fn` |-> `fn`, `s` |-> `s`] le_round_position_trans) >>
@@ -1696,7 +1682,7 @@ Proof
       disj1_tac >> qexistsl [`oes`, `oi`, `os`] >>
       rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[] >> metis_tac[]]) >>
   disj2_tac >>
-  `le_round_executed_cut C original out s0 t0 (H UNION G) tes` suffices_by
+  `le_round_executed_cut ex C original out s0 t0 (H UNION G) tes` suffices_by
     (disch_tac >> match_mp_tac le_round_executed_cut_append >> first_assum ACCEPT_TAC) >>
   qpat_x_assum `es = _` SUBST_ALL_TAC >>
   rename1 `lookup_block os.vs_current_bb original.fn_blocks = SOME source` >>
@@ -1726,14 +1712,14 @@ Theorem le_round_history_on_original_prefix:
   captures [] t0 /\
   (!h t v. captures h t /\ (!x. lookup_var x v = lookup_var x t) ==> captures h v) /\
   le_round_entry_relation C fn out s0 G captures /\
-  le_round_alignment C original fn s0 H /\
+  le_round_alignment ex C original fn s0 H /\
   (!ob bb. MEM ob original.fn_blocks /\ MEM bb fn.fn_blocks /\ ob.bb_label = bb.bb_label ==>
     LENGTH ob.bb_instructions <= LENGTH bb.bb_instructions) /\
   (!bb tb. MEM bb fn.fn_blocks /\ MEM tb out.fn_blocks /\ bb.bb_label = tb.bb_label ==>
     LENGTH bb.bb_instructions <= LENGTH tb.bb_instructions) /\
   (!oes oi os es i s j t k bb tb v.
     le_occ_prefix C original s0 oes oi os /\
-    EVERY (le_occ_nonexempt original) oes /\ ~mem_check_exempt original oi os /\
+    EVERY (le_occ_nonexempt ex original) oes /\ ~ex original oi os /\
     LIST_REL (le_round_history_pair original fn H) oes es /\
     le_round_position original fn H os s /\ le_occ_prefix C fn s0 es i s /\
     le_round_position fn out G s t /\
@@ -1748,14 +1734,14 @@ Theorem le_round_history_on_original_prefix:
     (?es i s. le_occ_prefix C fn s0 es i s /\
       LIST_REL (le_round_history_pair fn out G) es tes /\
       le_round_position fn out G s t /\ captures es t) \/
-    le_round_executed_cut C original out s0 t0 (H UNION G) tes
+    le_round_executed_cut ex C original out s0 t0 (H UNION G) tes
 Proof
   strip_tac >>
   qabbrev_tac `aligned = \tes (t : venom_state).
     (?es i s. le_occ_prefix C fn s0 es i s /\
       LIST_REL (le_round_history_pair fn out G) es tes /\
       le_round_position fn out G s t /\ captures es t) \/
-    le_round_executed_cut C original out s0 t0 (H UNION G) tes` >>
+    le_round_executed_cut ex C original out s0 t0 (H UNION G) tes` >>
   `!c pass begin tes j t. le_occ_prefix c pass begin tes j t ==>
       c = C /\ pass = out /\ begin = t0 ==> aligned tes t` suffices_by
     (fs[Abbr `aligned`] >> metis_tac[]) >>
@@ -1784,7 +1770,7 @@ Proof
       le_round_history_pair fn out G
         (StepOcc bb s.vs_inst_idx k s u) (StepOcc tb t.vs_inst_idx k t v) /\
       captures (es ++ [StepOcc bb s.vs_inst_idx k s u]) v) \/
-    le_round_executed_cut C original out s0 t0 (H UNION G)
+    le_round_executed_cut ex C original out s0 t0 (H UNION G)
       (tes ++ StepOcc tb t.vs_inst_idx k t v :: tail)` by suspend "matching_step" >>
   ho_match_mp_tac le_occ_prefix_strongind >> rpt conj_tac
   >- suspend "start" >- suspend "next" >> suspend "block"
@@ -2003,13 +1989,13 @@ Theorem le_round_alignment_from_history:
     LENGTH ob.bb_instructions <= LENGTH bb.bb_instructions) /\
   (!bb tb. MEM bb fn.fn_blocks /\ MEM tb out.fn_blocks /\ bb.bb_label = tb.bb_label ==>
     LENGTH bb.bb_instructions <= LENGTH tb.bb_instructions) /\
-  le_round_alignment C original fn s0 H /\
+  le_round_alignment ex C original fn s0 H /\
   (!tes j t. le_occ_prefix C out s0 tes j t ==>
     (?es i s. le_occ_prefix C fn s0 es i s /\
       LIST_REL (le_round_history_pair fn out G) es tes /\
       le_round_position fn out G s t) \/
-    le_round_executed_cut C original out s0 s0 (H UNION G) tes) ==>
-  le_round_alignment C original out s0 (H UNION G)
+    le_round_executed_cut ex C original out s0 s0 (H UNION G) tes) ==>
+  le_round_alignment ex C original out s0 (H UNION G)
 Proof
   strip_tac >> rpt gen_tac >> strip_tac >>
   qpat_assum `!tes j t. le_occ_prefix C out s0 tes j t ==> _` drule >>
@@ -2026,11 +2012,11 @@ Theorem le_frozen_rooted_lattice_from_alignment:
   wf_function original /\ fn_inst_wf original /\ le_reachable_ssa original /\
   le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function original /\
   fn_entry_state original s0 /\
-  le_round_alignment C original fn s0 H /\ le_round_preserves_allocations original fn /\
+  le_round_alignment ex C original fn s0 H /\ le_round_preserves_allocations original fn /\
   DISJOINT H (set (fn_all_vars original)) /\
   (!ob bb. MEM ob original.fn_blocks /\ MEM bb fn.fn_blocks /\ ob.bb_label = bb.bb_label ==>
     LENGTH ob.bb_instructions <= LENGTH bb.bb_instructions) /\
-  (!k key. demand_at k key ==> le_original_visits_nonexempt C original s0 k) /\
+  (!k key. demand_at k key ==> le_original_visits_nonexempt ex C original s0 k) /\
   le_frozen_lattice_sound C original original (le_occ_site ctx.lctx_dfg original)
     (\h _. demand_at (LENGTH (le_occ_visits h)))
     ctx.lctx_addr_space (load_analyze ctx original) s0 ==>
@@ -2068,7 +2054,7 @@ QED
 
 Theorem le_round_run_on_original_prefix:
   wf_function original /\ wf_function fn /\ wf_function out /\ fn_entry_state original s0 /\
-  le_round_alignment C original fn s0 H /\
+  le_round_alignment ex C original fn s0 H /\
   (!h t v. captures h t /\ (!x. lookup_var x v = lookup_var x t) ==> captures h v) /\
   le_round_entry_relation C fn out s0 G captures /\ captures [] t0 /\
   (!u v tb q j.
@@ -2085,10 +2071,10 @@ Theorem le_round_run_on_original_prefix:
     captures es t /\ active_inst out j t /\
     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
     lookup_block t.vs_current_bb out.fn_blocks = SOME tb /\
-    le_occ_prefix C original s0 oes oi os /\ EVERY (le_occ_nonexempt original) oes /\
+    le_occ_prefix C original s0 oes oi os /\ EVERY (le_occ_nonexempt ex original) oes /\
     LIST_REL (le_round_history_pair original fn H) oes es /\
     le_round_position original fn H os s ==>
-    if mem_check_exempt original oi os then
+    if ex original oi os then
       (?e e'. exec_block k C bb s = Error e /\ exec_block k C' tb t = Error e') \/
       (?reason u v. exec_block k C bb s = Abort reason u /\
         exec_block k C' tb t = Abort reason v /\ padded_exec_equiv UNIV u v)
@@ -2105,7 +2091,7 @@ Theorem le_round_run_on_original_prefix:
 Proof
   strip_tac >>
   qabbrev_tac `kept = \h t. captures h t /\
-    le_original_visits_nonexempt C original s0 (LENGTH (le_occ_visits h))` >>
+    le_original_visits_nonexempt ex C original s0 (LENGTH (le_occ_visits h))` >>
   mp_tac (Q.INST [`C` |-> `C`, `C'` |-> `C'`, `fn` |-> `fn`, `out` |-> `out`, `s0` |-> `s0`,
     `G` |-> `G`, `term_vars` |-> `term_vars`, `abort_rel` |-> `padded_exec_equiv UNIV`,
     `captures` |-> `kept`, `limit` |-> `fuel`] le_round_run) >>
@@ -2142,7 +2128,7 @@ Resume le_round_run_on_original_prefix[step]:
   qpat_assum `!es i s j t k bb tb oes oi os. _`
     (qspecl_then [`es`, `i`, `s`, `j`, `t`, `k`, `bb`, `tb`, `oes`, `oi`, `os`] mp_tac) >>
   impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[]]) >>
-  Cases_on `mem_check_exempt original oi os`
+  Cases_on `ex original oi os`
   >- (simp[] >> disch_then (DISJ_CASES_THEN assume_tac)
       >- (disj1_tac >> first_assum ACCEPT_TAC) >>
       disj2_tac >> disj1_tac >> first_assum ACCEPT_TAC) >>
@@ -2394,8 +2380,9 @@ Proof
 QED
 
 Theorem le_frozen_round_position_step:
+  (!f i t. ex f i t ==> mem_check_exempt f i t) /\
   wf_function original /\ fn_inst_wf original /\ wf_ssa original /\ first_block_no_phi original /\
-  le_reachable_ssa original /\ fn_entry_state original s0 /\ le_sites_ok C original s0 /\
+  le_reachable_ssa original /\ fn_entry_state original s0 /\ le_sites_at ex C original s0 /\
   FINITE R /\ affine_pointer_ops original R /\
   (!inst out rest.
     MEM inst (fn_insts original) /\
@@ -2407,7 +2394,7 @@ Theorem le_frozen_round_position_step:
   cfg_analyze fn = cfg_analyze original /\ fn_entry_label fn = fn_entry_label original /\
   fn_entry_state fn s0 /\
   le_round_body_rewrites original fn /\ le_round_preserves_allocations original fn /\
-  le_round_alignment C original fn s0 H /\
+  le_round_alignment ex C original fn s0 H /\
   (!ob bb. MEM ob original.fn_blocks /\ MEM bb fn.fn_blocks /\ ob.bb_label = bb.bb_label ==>
     LENGTH ob.bb_instructions <= LENGTH bb.bb_instructions /\
     !k. k < LENGTH ob.bb_instructions ==>
@@ -2418,7 +2405,7 @@ Theorem le_frozen_round_position_step:
             (SOME (EL (LENGTH bb.bb_instructions - LENGTH ob.bb_instructions + k)
               bb.bb_instructions)) u) /\
   le_occ_prefix C original s0 oes oi os /\ le_occ_prefix C fn s0 es i s /\
-  EVERY (le_occ_nonexempt original) oes /\ ~mem_check_exempt original oi os /\
+  EVERY (le_occ_nonexempt ex original) oes /\ ~ex original oi os /\
   LIST_REL (le_round_history_pair original fn H) oes es /\
   le_round_position original fn H os s /\ DISJOINT H (set (fn_all_vars original)) /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -2434,11 +2421,11 @@ Theorem le_frozen_round_position_step:
   collect_phi_actions su m visit (cfg_analyze original) result original fn = (actions,su',blocks) /\
   out = FST (load_elim_one su visit (cfg_analyze original) result original fn) /\
   le_frozen_lattice_sound C original fn (le_occ_site ctx.lctx_dfg fn)
-    (\h _. le_trace_key_demand C original s0 ctx (LENGTH (le_occ_visits h)))
+    (\h _. le_trace_key_demand ex C original s0 ctx (LENGTH (le_occ_visits h)))
     ctx.lctx_addr_space result s0 /\
   le_latest_captures m ctx (cfg_analyze original) result actions
     (le_occ_site ctx.lctx_dfg fn)
-    (\h _. le_trace_key_demand C original s0 ctx (LENGTH (le_occ_visits h))) es t /\
+    (\h _. le_trace_key_demand ex C original s0 ctx (LENGTH (le_occ_visits h))) es t /\
   le_round_name_bound original fn su /\
   DISJOINT G (set (fn_all_vars original) UNION set (fn_all_vars fn)) /\
   (s0.vs_call_ctx.cc_static ==>
@@ -2622,8 +2609,9 @@ Proof
 QED
 
 Theorem le_frozen_rooted_round:
+  (!f i t. ex f i t ==> mem_check_exempt f i t) /\
   wf_function original /\ fn_inst_wf original /\ wf_ssa original /\ first_block_no_phi original /\
-  le_reachable_ssa original /\ fn_entry_state original s0 /\ le_sites_ok C original s0 /\
+  le_reachable_ssa original /\ fn_entry_state original s0 /\ le_sites_at ex C original s0 /\
   FINITE R /\ affine_pointer_ops original R /\
   (!inst out rest.
     MEM inst (fn_insts original) /\
@@ -2635,7 +2623,7 @@ Theorem le_frozen_rooted_round:
   cfg_analyze fn = cfg_analyze original /\ fn_entry_label fn = fn_entry_label original /\
   fn_entry_state fn s0 /\
   le_round_body_rewrites original fn /\ le_round_preserves_allocations original fn /\
-  le_round_alignment C original fn s0 H /\
+  le_round_alignment ex C original fn s0 H /\
   (!ob bb. MEM ob original.fn_blocks /\ MEM bb fn.fn_blocks /\ ob.bb_label = bb.bb_label ==>
     LENGTH ob.bb_instructions <= LENGTH bb.bb_instructions /\
     !k. k < LENGTH ob.bb_instructions ==>
@@ -2659,7 +2647,7 @@ Theorem le_frozen_rooted_round:
   collect_phi_actions su m visit (cfg_analyze original) result original fn = (actions,su',blocks) /\
   out = FST (load_elim_one su visit (cfg_analyze original) result original fn) /\
   le_frozen_lattice_sound C original fn (le_occ_site ctx.lctx_dfg fn)
-    (\h _. le_trace_key_demand C original s0 ctx (LENGTH (le_occ_visits h)))
+    (\h _. le_trace_key_demand ex C original s0 ctx (LENGTH (le_occ_visits h)))
     ctx.lctx_addr_space result s0 /\
   le_round_name_bound original fn su /\
   DISJOINT G (set (fn_all_vars original) UNION set (fn_all_vars fn)) /\
@@ -2668,7 +2656,7 @@ Theorem le_frozen_rooted_round:
     !k u. run_blocks k C fn s0 <> Abort ExHalt_abort u) /\
   (!inst. MEM inst (fn_insts fn) ==> inst.inst_opcode <> MEMTOP) /\
   EVERY (\f. EVERY (\j. j.inst_opcode <> MEMTOP) (fn_insts f)) C.ctx_functions ==>
-  le_round_alignment C original out s0 (H UNION G) /\
+  le_round_alignment ex C original out s0 (H UNION G) /\
   (!fuel. lift_result (le_padded_control G) (padded_exec_equiv G) (padded_exec_equiv UNIV)
       (run_blocks fuel C fn s0) (run_blocks fuel C out s0))
 Proof
@@ -2687,7 +2675,7 @@ Proof
     metis_tac[wf_lookup_block, le_round_block_length] >>
   qabbrev_tac `captures = le_latest_captures m ctx (cfg_analyze original) result actions
     (le_occ_site ctx.lctx_dfg fn)
-    (\h _. le_trace_key_demand C original s0 ctx (LENGTH (le_occ_visits h)))` >>
+    (\h _. le_trace_key_demand ex C original s0 ctx (LENGTH (le_occ_visits h)))` >>
   `captures [] s0` by simp[Abbr `captures`, le_latest_captures_empty] >>
   `!h t v. captures h t /\ (!x. lookup_var x v = lookup_var x t) ==> captures h v` by
     (SIMP_TAC bool_ss [Abbr `captures`] >> metis_tac[le_latest_captures_lookup_transport]) >>
@@ -2699,10 +2687,10 @@ Proof
     captures es t /\ active_inst out j t /\
     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
     lookup_block t.vs_current_bb out.fn_blocks = SOME tb /\
-    le_occ_prefix C original s0 oes oi os /\ EVERY (le_occ_nonexempt original) oes /\
+    le_occ_prefix C original s0 oes oi os /\ EVERY (le_occ_nonexempt ex original) oes /\
     LIST_REL (le_round_history_pair original fn H) oes es /\
     le_round_position original fn H os s ==>
-    if mem_check_exempt original oi os then
+    if ex original oi os then
       (?e e'. exec_block fuel C bb s = Error e /\ exec_block fuel C tb t = Error e') \/
       (?reason u v. exec_block fuel C bb s = Abort reason u /\
         exec_block fuel C tb t = Abort reason v /\ padded_exec_equiv UNIV u v)
@@ -2743,7 +2731,7 @@ Resume le_frozen_rooted_round[entry]:
   mp_tac (Q.INST [`h` |-> `es`, `r` |-> `v`, `u` |-> `u`, `p` |-> `p`,
     `bb` |-> `bb`, `tb` |-> `tb`, `ctx` |-> `ctx`, `visit` |-> `visit`, `i` |-> `i`,
     `sites` |-> `le_occ_site ctx.lctx_dfg fn`,
-    `demanded` |-> `\h _. le_trace_key_demand C original s0 ctx (LENGTH (le_occ_visits h))`]
+    `demanded` |-> `\h _. le_trace_key_demand ex C original s0 ctx (LENGTH (le_occ_visits h))`]
     (INST_TYPE [``:'a`` |-> ``:num``] le_round_enter)) >>
   impl_tac >- suspend "entry_premises" >>
   disch_then (qx_choose_then `q` (map_every assume_tac o CONJUNCTS)) >>
@@ -2783,10 +2771,10 @@ QED
 
 Resume le_frozen_rooted_round[step]:
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  Cases_on `mem_check_exempt original oi os` >>
+  Cases_on `ex original oi os` >>
   ASM_REWRITE_TAC []
   >- suspend "exempt" >>
-  mp_tac (Q.INST [`C` |-> `C`, `fn` |-> `fn`, `original` |-> `original`, `out` |-> `out`,
+  mp_tac (Q.INST [`ex` |-> `ex`, `C` |-> `C`, `fn` |-> `fn`, `original` |-> `original`, `out` |-> `out`,
     `s0` |-> `s0`, `oes` |-> `oes`, `oi` |-> `oi`, `os` |-> `os`, `es` |-> `es`,
     `i` |-> `i`, `s` |-> `s`, `j` |-> `j`, `t` |-> `t`, `bb` |-> `bb`, `tb` |-> `tb`,
     `H` |-> `H`, `G` |-> `G`, `fuel` |-> `fuel`]
@@ -2806,15 +2794,16 @@ Resume le_frozen_rooted_round[step]:
     `n` |-> `s.vs_inst_idx`, `source_fuel` |-> `fuel`, `u` |-> `s`, `h` |-> `es`,
     `p` |-> `u`, `t'` |-> `v`, `cfg` |-> `cfg_analyze original`,
     `sites` |-> `le_occ_site ctx.lctx_dfg fn`,
-    `demanded` |-> `\h _. le_trace_key_demand C original s0 ctx (LENGTH (le_occ_visits h))`]
+    `demanded` |-> `\h _. le_trace_key_demand ex C original s0 ctx (LENGTH (le_occ_visits h))`]
     (INST_TYPE [``:'a`` |-> ``:num``] le_latest_captures_transformed_step)) >>
   impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[markerTheory.Abbrev_def]]) >>
   SIMP_TAC bool_ss []
 QED
 
 Resume le_frozen_rooted_round[exempt]:
+  `mem_check_exempt original oi os` by metis_tac[] >>
   mp_tac (Q.INST [`sites` |-> `le_occ_site ctx.lctx_dfg fn`,
-    `demanded` |-> `\h _. le_trace_key_demand C original s0 ctx (LENGTH (le_occ_visits h))`,
+    `demanded` |-> `\h _. le_trace_key_demand ex C original s0 ctx (LENGTH (le_occ_visits h))`,
     `C` |-> `C`, `fn` |-> `fn`, `original` |-> `original`, `out` |-> `out`,
     `s0` |-> `s0`, `oes` |-> `oes`, `oi` |-> `oi`, `os` |-> `os`, `es` |-> `es`,
     `i` |-> `i`, `s` |-> `s`, `j` |-> `j`, `t` |-> `t`, `bb` |-> `bb`, `tb` |-> `tb`,
@@ -2848,7 +2837,7 @@ Finalise le_frozen_rooted_round
 
 Theorem le_frozen_trace_lattice:
   wf_function original /\ fn_inst_wf original /\ wf_ssa original /\ first_block_no_phi original /\
-  le_reachable_ssa original /\ fn_entry_state original s0 /\ le_sites_ok C original s0 /\
+  le_reachable_ssa original /\ fn_entry_state original s0 /\ le_sites_at ex C original s0 /\
   FINITE R /\ affine_pointer_ops original R /\
   (!inst out rest.
     MEM inst (fn_insts original) /\
@@ -2857,16 +2846,16 @@ Theorem le_frozen_trace_lattice:
   non_mem_addr_ok original R /\
   le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function original /\
   ctx.lctx_bp = bp_analyze (cfg_analyze original) original /\ wf_alias_sets ctx.lctx_aliases /\
-  le_round_alignment C original fn s0 H /\ le_round_preserves_allocations original fn /\
+  le_round_alignment ex C original fn s0 H /\ le_round_preserves_allocations original fn /\
   DISJOINT H (set (fn_all_vars original)) /\
   (!ob bb. MEM ob original.fn_blocks /\ MEM bb fn.fn_blocks /\ ob.bb_label = bb.bb_label ==>
     LENGTH ob.bb_instructions <= LENGTH bb.bb_instructions) ==>
   le_frozen_lattice_sound C original fn (le_occ_site ctx.lctx_dfg fn)
-    (\h _. le_trace_key_demand C original s0 ctx (LENGTH (le_occ_visits h)))
+    (\h _. le_trace_key_demand ex C original s0 ctx (LENGTH (le_occ_visits h)))
     ctx.lctx_addr_space (load_analyze ctx original) s0
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  mp_tac (BETA_RULE (Q.INST [`demand_at` |-> `le_trace_key_demand C original s0 ctx`]
+  mp_tac (BETA_RULE (Q.INST [`demand_at` |-> `le_trace_key_demand ex C original s0 ctx`]
     le_frozen_rooted_lattice_from_alignment)) >>
   impl_tac >-
     (rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
@@ -2876,13 +2865,12 @@ Proof
          conj_tac >- decide_tac >>
          rpt strip_tac >>
          rename1 `j < k` >>
-         qpat_assum `!j. j < k ==> ~visit_exempt (EL j vs)` (qspec_then `j` mp_tac) >>
+         qpat_assum `!j. j < k ==> ~((\(e,f,i,t). ex f i t) (EL j vs))` (qspec_then `j` mp_tac) >>
          qpat_assum `EL j vs = _` (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
-         PURE_REWRITE_TAC [o2FmpLoweringHandoffDefsTheory.visit_exempt_def] >>
-         metis_tac[]) >>
-     mp_tac (BETA_RULE (Q.INST [`demand_at` |-> `le_trace_key_demand C original s0 ctx`,
+         asm_simp_tac (srw_ss()) []) >>
+     mp_tac (BETA_RULE (Q.INST [`demand_at` |-> `le_trace_key_demand ex C original s0 ctx`,
        `demanded` |->
-         `\h _. le_trace_key_demand C original s0 ctx (LENGTH (le_occ_visits h))`,
+         `\h _. le_trace_key_demand ex C original s0 ctx (LENGTH (le_occ_visits h))`,
        `sites` |-> `le_occ_site ctx.lctx_dfg original`] le_frozen_lattice_sound_initial)) >>
      impl_tac >- (rpt conj_tac >> FIRST [REFL_TAC, first_assum ACCEPT_TAC, simp[]]) >>
      disch_then ACCEPT_TAC) >>
@@ -2926,7 +2914,7 @@ QED
    window. The window itself is handled by the supplied block comparison. *)
 Theorem le_round_context_replay:
   wf_function original /\ wf_function fn /\ fn_entry_state original s0 /\
-  le_round_alignment C original fn s0 H /\
+  le_round_alignment ex C original fn s0 H /\
   le_round_body_rewrites original fn /\
   (!ob bb. MEM ob original.fn_blocks /\ MEM bb fn.fn_blocks /\
     ob.bb_label = bb.bb_label ==> LENGTH ob.bb_instructions <= LENGTH bb.bb_instructions) /\
@@ -2943,7 +2931,7 @@ Theorem le_round_context_replay:
       (padded_exec_equiv UNIV) (padded_exec_equiv UNIV)
       (step_inst k C i s) (step_inst k C' i t)) /\
   (!oi os s t k bb. k < fuel /\
-    le_round_position original fn H os s /\ mem_check_exempt original oi os /\
+    le_round_position original fn H os s /\ ex original oi os /\
     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
     le_padded_control {} (s with vs_inst_idx := 0) (t with vs_inst_idx := 0) /\
     s.vs_inst_idx = t.vs_inst_idx ==>
@@ -2998,7 +2986,7 @@ Resume le_round_context_replay[step]:
   `i = j` by (imp_res_tac le_round_active_fetch >> metis_tac[optionTheory.SOME_11]) >>
   qpat_x_assum `bb = tb` (SUBST_ALL_TAC o GSYM) >>
   qpat_x_assum `i = j` (SUBST_ALL_TAC o GSYM) >>
-  Cases_on `mem_check_exempt original oi os`
+  Cases_on `ex original oi os`
   >- (asm_rewrite_tac[] >>
       qpat_assum `!oi os s t k bb. _ ==> _ \/ _`
         (qspecl_then [`oi`, `os`, `s`, `t`, `k`, `bb`] mp_tac) >>

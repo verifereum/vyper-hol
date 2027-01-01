@@ -269,11 +269,11 @@ Overload "le_round_result"[local] = “\C fuel original fn s H.
   lift_result (le_padded_control H) (padded_exec_equiv H) (padded_exec_equiv UNIV)
     (run_blocks fuel C original s) (run_blocks fuel C fn s)”
 
-Overload "le_round_stage" = “\C original fn su s.
+Overload "le_round_stage" = “\ex C original fn su s.
   le_round_closure original fn su /\
   ?H. DISJOINT H (set (fn_all_vars original)) /\
     H SUBSET set (fn_all_assignments fn) /\
-    le_round_alignment C original fn s H /\
+    le_round_alignment ex C original fn s H /\
     (!fuel. le_round_result C fuel original fn s H)”
 
 Triviality le_round_stage_initial:
@@ -281,7 +281,7 @@ Triviality le_round_stage_initial:
   EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn) /\
   fn_entry_label fn = SOME s.vs_current_bb /\
   le_round_name_bound fn fn su ==>
-  le_round_stage C fn fn su s
+  le_round_stage ex C fn fn su s
 Proof
   strip_tac >> conj_tac >- metis_tac[le_round_closure_initial] >>
   qexists `{}` >> simp[] >>
@@ -291,8 +291,9 @@ Proof
 QED
 
 Triviality le_round_stage_step:
+  (!f i t. ex f i t ==> mem_check_exempt f i t) /\
   wf_function original /\ fn_inst_wf original /\ wf_ssa original /\ first_block_no_phi original /\
-  le_reachable_ssa original /\ fn_entry_state original s /\ le_sites_ok C original s /\
+  le_reachable_ssa original /\ fn_entry_state original s /\ le_sites_at ex C original s /\
   FINITE R /\ affine_pointer_ops original R /\
   (!inst out rest.
     MEM inst (fn_insts original) /\
@@ -308,8 +309,8 @@ Triviality le_round_stage_step:
   visit = (ctx with lctx_dfg := dfg_build_function fn) /\
   out = FST (load_elim_one su visit (cfg_analyze original) (load_analyze ctx original) original fn) /\
   next = SND (load_elim_one su visit (cfg_analyze original) (load_analyze ctx original) original fn) ==>
-  le_round_stage C original fn su s ==>
-  le_round_stage C original out next s
+  le_round_stage ex C original fn su s ==>
+  le_round_stage ex C original out next s
 Proof
   strip_tac >>
   disch_then (CONJUNCTS_THEN2 ((fn th => MAP_EVERY ASSUME_TAC (CONJUNCTS th)))
@@ -339,7 +340,7 @@ Proof
     (match_mp_tac (Q.INST [`fn` |-> `original`, `out` |-> `fn`] le_round_body_rewrites_preserve_allocations) >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `le_frozen_lattice_sound C original fn (le_occ_site ctx.lctx_dfg fn)
-     (\h _. le_trace_key_demand C original s ctx (LENGTH (le_occ_visits h))) ctx.lctx_addr_space result s` by
+     (\h _. le_trace_key_demand ex C original s ctx (LENGTH (le_occ_visits h))) ctx.lctx_addr_space result s` by
     (qpat_assum `Abbrev (result = _)` (fn th =>
        PURE_ONCE_REWRITE_TAC [REWRITE_RULE [markerTheory.Abbrev_def] th]) >>
      mp_tac (Q.INST [`C` |-> `C`, `s0` |-> `s`, `R` |-> `R`, `H` |-> `H`]
@@ -395,8 +396,9 @@ Overload "le_snapshot_context"[local] = “\original ctx.
   ctx.lctx_bp = bp_analyze (cfg_analyze original) original /\ wf_alias_sets ctx.lctx_aliases”
 
 Triviality le_round_stage_fold:
+  (!f i t. ex f i t ==> mem_check_exempt f i t) /\
   wf_function original /\ fn_inst_wf original /\ wf_ssa original /\ first_block_no_phi original /\
-  le_reachable_ssa original /\ fn_entry_state original s /\ le_sites_ok C original s /\
+  le_reachable_ssa original /\ fn_entry_state original s /\ le_sites_at ex C original s /\
   FINITE R /\ affine_pointer_ops original R /\
   (!inst out rest.
     MEM inst (fn_insts original) /\
@@ -408,8 +410,8 @@ Triviality le_round_stage_fold:
   EVERY (\f. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts f)) C.ctx_functions ==>
   !contexts acc. EVERY (\ctx. le_snapshot_context original ctx /\
     ctx.lctx_addr_space <> AddrSp_Memory) contexts /\
-    le_round_stage C original (FST acc) (SND acc) s ==>
-    le_round_stage C original
+    le_round_stage ex C original (FST acc) (SND acc) s ==>
+    le_round_stage ex C original
       (FST (FOLDL (le_frozen_visit original) acc contexts))
       (SND (FOLDL (le_frozen_visit original) acc contexts)) s
 Proof
@@ -434,7 +436,7 @@ Proof
 QED
 
 Triviality le_round_stage_new_vars:
-  le_round_stage C original out next s ==>
+  le_round_stage ex C original out next s ==>
   !fuel. le_round_result C fuel original out s
     (set (fn_ir_vars out) DIFF set (fn_ir_vars original))
 Proof
@@ -450,7 +452,8 @@ Proof
   metis_tac[le_padded_result_abort_widen]
 QED
 
-Theorem le_load_elim_supplied_stage:
+Theorem le_load_elim_supplied_stage_at:
+  (!f i t. ex f i t ==> mem_check_exempt f i t) /\
   wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ first_block_no_phi fn /\
   EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn) /\
   EVERY (\f. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts f)) C.ctx_functions /\
@@ -462,14 +465,14 @@ Theorem le_load_elim_supplied_stage:
   non_mem_addr_ok fn R /\ non_ptr_store_ok fn R /\
   fn_entry_state fn s /\
   (s.vs_call_ctx.cc_static ==> !k u. run_blocks k C fn s <> Abort ExHalt_abort u) /\
-  le_sites_ok C fn s ==>
-  le_round_stage C fn (FST (load_elim_function_supplied su fn))
+  le_sites_at ex C fn s ==>
+  le_round_stage ex C fn (FST (load_elim_function_supplied su fn))
     (SND (load_elim_function_supplied su fn)) s
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `le_reachable_ssa fn` by metis_tac[le_wf_ssa_reachable] >>
   `fn_entry_label fn = SOME s.vs_current_bb` by fs[fn_entry_state_def] >>
-  Q.SUBGOAL_THEN `le_round_stage C fn fn su s` ASSUME_TAC >-
+  Q.SUBGOAL_THEN `le_round_stage ex C fn fn su s` ASSUME_TAC >-
     (match_mp_tac le_round_stage_initial >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   qabbrev_tac `bp = bp_analyze (cfg_analyze fn) fn` >>
   qabbrev_tac `mem_ctx = HD (le_function_contexts fn bp)` >>
@@ -506,6 +509,49 @@ Proof
   disch_then ACCEPT_TAC
 QED
 
+Theorem le_load_elim_supplied_stage:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ first_block_no_phi fn /\
+  EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn) /\
+  EVERY (\f. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts f)) C.ctx_functions /\
+  le_round_name_bound fn fn su /\ FINITE R /\ affine_pointer_ops fn R /\
+  (!inst out rest.
+    MEM inst (fn_insts fn) /\
+    (inst.inst_opcode = ALLOCA \/ inst.inst_opcode = DALLOCA \/ inst.inst_opcode = BUMP) /\
+    inst.inst_outputs = out::rest ==> out IN R) /\
+  non_mem_addr_ok fn R /\ non_ptr_store_ok fn R /\
+  fn_entry_state fn s /\
+  (s.vs_call_ctx.cc_static ==> !k u. run_blocks k C fn s <> Abort ExHalt_abort u) /\
+  le_sites_ok C fn s ==>
+  le_round_stage mem_check_exempt C fn (FST (load_elim_function_supplied su fn))
+    (SND (load_elim_function_supplied su fn)) s
+Proof
+  mp_tac (Q.INST [`ex` |-> `mem_check_exempt`] le_load_elim_supplied_stage_at) >>
+  simp[le_sites_at_landed]
+QED
+
+Theorem le_load_elim_supplied_run_at:
+  (!f i t. ex f i t ==> mem_check_exempt f i t) /\
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ first_block_no_phi fn /\
+  EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn) /\
+  EVERY (\f. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts f)) C.ctx_functions /\
+  le_round_name_bound fn fn su /\ FINITE R /\ affine_pointer_ops fn R /\
+  (!inst out rest.
+    MEM inst (fn_insts fn) /\
+    (inst.inst_opcode = ALLOCA \/ inst.inst_opcode = DALLOCA \/ inst.inst_opcode = BUMP) /\
+    inst.inst_outputs = out::rest ==> out IN R) /\
+  non_mem_addr_ok fn R /\ non_ptr_store_ok fn R /\
+  fn_entry_state fn s /\
+  (s.vs_call_ctx.cc_static ==> !k u. run_blocks k C fn s <> Abort ExHalt_abort u) /\
+  le_sites_at ex C fn s ==>
+  !fuel. le_round_result C fuel fn (FST (load_elim_function_supplied su fn)) s
+    (set (fn_ir_vars (FST (load_elim_function_supplied su fn))) DIFF set (fn_ir_vars fn))
+Proof
+  strip_tac >>
+  match_mp_tac (Q.INST [`ex` |-> `ex`, `next` |-> `SND (load_elim_function_supplied su fn)`]
+    le_round_stage_new_vars) >>
+  irule le_load_elim_supplied_stage_at >> simp[] >> qexists_tac `R` >> simp[] >> first_assum ACCEPT_TAC
+QED
+
 Theorem le_load_elim_supplied_run:
   wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ first_block_no_phi fn /\
   EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn) /\
@@ -522,10 +568,8 @@ Theorem le_load_elim_supplied_run:
   !fuel. le_round_result C fuel fn (FST (load_elim_function_supplied su fn)) s
     (set (fn_ir_vars (FST (load_elim_function_supplied su fn))) DIFF set (fn_ir_vars fn))
 Proof
-  strip_tac >>
-  match_mp_tac (Q.INST [`next` |-> `SND (load_elim_function_supplied su fn)`]
-    le_round_stage_new_vars) >>
-  irule le_load_elim_supplied_stage >> simp[] >> qexists_tac `R` >> simp[] >> first_assum ACCEPT_TAC
+  mp_tac (Q.INST [`ex` |-> `mem_check_exempt`] le_load_elim_supplied_run_at) >>
+  simp[le_sites_at_landed]
 QED
 
 Theorem le_supplied_entry_label:
