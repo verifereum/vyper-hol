@@ -35,20 +35,17 @@ Proof
   fs[regions_disjoint_def] >> decide_tac
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0047
-Proof
-  simp_tac bool_ss [compile_bytestring_copy_len_def, comp_bind_def, LET_THM] >>
-  ntac 4 (pairarg_tac >> gvs[]) >>
-  strip_tac >>
-  imp_res_tac emitted_insts_emit_op >>
-  gvs[emitted_insts_def, DROP_APPEND1, mk_inst_def]
-QED
-*)
 Theorem bytestring_copy_len_no_gas[local]:
   compile_bytestring_copy_len src sa = (out,sb) ==>
   FILTER (\i. i.inst_opcode = GAS) (emitted_insts sa sb) = []
 Proof
-  cheat
+  simp_tac bool_ss [compile_bytestring_copy_len_def,
+    compile_bytestring_rounded_len_def, comp_bind_assoc] >>
+  simp_tac bool_ss [comp_bind_def, comp_return_def, LET_THM] >>
+  ntac 4 (pairarg_tac >> gvs[]) >>
+  strip_tac >>
+  imp_res_tac emitted_insts_emit_op >>
+  gvs[emitted_insts_def, DROP_APPEND1, mk_inst_def]
 QED
 
 Theorem compile_store_memory_no_gas:
