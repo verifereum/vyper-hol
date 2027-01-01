@@ -1621,6 +1621,8 @@ Proof
           `EVERY (well_typed_expr env) args` by simp[EVERY_MEM] >>
           drule_all physical_runtime_typed_list_layouts_at_inv >> strip_tac >>
           gvs[well_typed_type_builtin_args_def] >>
+          drule alloc_limits_abi_encode_output >> strip_tac >>
+          drule abi_args_buffer_bound >> strip_tac >>
           Cases_on `LENGTH args = 1 /\ ~ensure`
           >- (gvs[LENGTH_EQ_NUM_compute] >>
               gvs[vyperABITheory.needs_external_call_wrap_def, lowered_value_type_def,
@@ -1630,7 +1632,7 @@ Proof
               gvs[return_def, raise_def, read_result_def,
                   vyperTypingTheory.value_has_type_def] >> strip_tac >> gvs[] >>
               gvs[arg_type_fits_def] >>
-              drule_all abi_args_physical_singleton_capacity >>
+              drule_all (SIMP_RULE (srw_ss()) [] abi_args_physical_singleton_capacity) >>
               disch_then (qspec_then `method_id` mp_tac) >>
               simp[vyperTypingTheory.value_has_type_def,
                    abi_encode_method_id_size_def] >>
@@ -1644,7 +1646,7 @@ Proof
           Cases_on `evaluate_abi_encode_bytes (get_tenv cx)
             (TupleT (MAP expr_type args)) (ArrayV (TupleV x))` >>
           gvs[return_def, raise_def, read_result_def] >> strip_tac >> gvs[] >>
-          drule_all abi_args_physical_tuple_capacity >>
+          drule_all (SIMP_RULE (srw_ss()) [] abi_args_physical_tuple_capacity) >>
           disch_then (qspec_then `method_id` mp_tac) >>
           gvs[lowered_value_type_def, value_runtime_typed_def,
               evaluate_type_def, SF ETA_ss] >>

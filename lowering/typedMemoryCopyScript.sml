@@ -3448,7 +3448,22 @@ Proof
       typed_copy_struct_size_zip, typed_copy_fields_tuple_zip] >> decide_tac)) >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0030
+Theorem typed_copy_rank_entry:
+  !n cenv tenv ctx dty sty dtv stv v.
+    type_rank cenv.ce_struct_fields dty = n /\
+    acyclic_struct_metadata cenv.ce_struct_fields /\
+    sfields_tenv_consistent cenv.ce_struct_fields tenv /\
+    (!name fields.
+       FLOOKUP cenv.ce_struct_fields name = SOME fields ==>
+       ALL_DISTINCT (MAP FST fields) /\
+       EVERY (\(fname, fty, sz). !tv.
+         evaluate_type tenv fty = SOME tv ==> sz = type_memory_size tv) fields) /\
+    type_widens_to tenv sty dty /\
+    evaluate_type tenv sty = SOME stv /\
+    evaluate_type tenv dty = SOME dtv /\
+    value_has_type stv v /\ value_has_type dtv v /\
+    val_wf stv v /\ val_wf dtv v ==>
+    typed_copy_entry cenv ctx dty sty dtv stv v
 Proof
   completeInduct_on `n` >> rpt gen_tac >> strip_tac >>
   Cases_on `is_word_type dty`
@@ -3507,7 +3522,9 @@ Proof
        decide_tac)) >>
   Cases_on `dty`
   >~ [`BaseT bt`]
-  >- (Cases_on `bt` >> gvs[is_word_type_def, is_bytestring_type_def] >>
+  >- (Cases_on `bt` >> gvs[is_word_type_def, is_bytestring_type_def]
+      >~ [`BytesInfT`] >- (Cases_on `v` >> gvs[evaluate_type_def, value_has_type_def, val_wf_def])
+      >~ [`StringInfT`] >- (Cases_on `v` >> gvs[evaluate_type_def, value_has_type_def, val_wf_def]) >>
       rename1 `BytesT bd` >> Cases_on `bd` >>
       gvs[is_word_type_def, is_bytestring_type_def, evaluate_type_def,
           AllCaseEqs()])
@@ -3547,26 +3564,6 @@ Proof
       is_bytestring_type_def, type_memory_bytes_def, compile_copy_memory_def,
       comp_return_def] >>
   irule typed_copy_empty_frag >> simp[val_in_memory_def]
-QED
-*)
-Theorem typed_copy_rank_entry:
-  !n cenv tenv ctx dty sty dtv stv v.
-    type_rank cenv.ce_struct_fields dty = n /\
-    acyclic_struct_metadata cenv.ce_struct_fields /\
-    sfields_tenv_consistent cenv.ce_struct_fields tenv /\
-    (!name fields.
-       FLOOKUP cenv.ce_struct_fields name = SOME fields ==>
-       ALL_DISTINCT (MAP FST fields) /\
-       EVERY (\(fname, fty, sz). !tv.
-         evaluate_type tenv fty = SOME tv ==> sz = type_memory_size tv) fields) /\
-    type_widens_to tenv sty dty /\
-    evaluate_type tenv sty = SOME stv /\
-    evaluate_type tenv dty = SOME dtv /\
-    value_has_type stv v /\ value_has_type dtv v /\
-    val_wf stv v /\ val_wf dtv v ==>
-    typed_copy_entry cenv ctx dty sty dtv stv v
-Proof
-  cheat
 QED
 
 Theorem compile_store_memory_typed_run:

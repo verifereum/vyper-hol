@@ -3,6 +3,7 @@
    compatibility and close the leaf cases without source restrictions. *)
 Theory typedCopyCompleteDefs
 Ancestors
+  typedCopyContract memoryValueDefs valueEncodingDefs vyperTyping
   vyperEventArgCompat
   typedCopyTypeContract typedTupleLeafContract typedCopyBulkContract typedCopyContract
   context compileEnv valueEncoding vyperTypeSystem vyperValue
@@ -51,18 +52,14 @@ Proof
   rpt gen_tac >> Cases_on `aty` >> simp[event_arg_compatible_def]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0034
-Proof
-  rpt gen_tac >> Cases_on `bt` >> simp[is_word_type_def, is_bytestring_type_def] >>
-  rename1 `BaseT (BytesT bd)` >> Cases_on `bd` >>
-  simp[is_word_type_def, is_bytestring_type_def, evaluate_type_def, AllCaseEqs()]
-QED
-*)
 Theorem evaluated_base_copy_kind:
-  !tenv bt tv. evaluate_type tenv (BaseT bt) = SOME tv ==>
+  !tenv bt tv. evaluate_type tenv (BaseT bt) = SOME tv /\
+               ~is_inf_bytestring_type (BaseT bt) ==>
     is_word_type (BaseT bt) \/ is_bytestring_type (BaseT bt)
 Proof
-  cheat
+  rpt gen_tac >> Cases_on `bt` >> simp[is_word_type_def, is_bytestring_type_def, is_inf_bytestring_type_def] >>
+  rename1 `BaseT (BytesT bd)` >> Cases_on `bd` >>
+  simp[is_word_type_def, is_bytestring_type_def, evaluate_type_def, AllCaseEqs()]
 QED
 
 Theorem typed_copy_complete_base:
@@ -70,8 +67,14 @@ Theorem typed_copy_complete_base:
 Proof
   rpt gen_tac >> simp_tac bool_ss [typed_copy_complete_def] >>
   MAP_EVERY qx_gen_tac [`aty`, `ftv`, `atv`] >> strip_tac >>
-  mp_tac (Q.SPECL [`tenv`, `bt`, `ftv`] evaluated_base_copy_kind) >>
-  impl_tac >- first_assum MATCH_ACCEPT_TAC >> DISCH_TAC >>
+  Cases_on `is_inf_bytestring_type (BaseT bt)`
+  >- (Cases_on `bt` >> gvs[is_inf_bytestring_type_def] >>
+      Cases_on `aty` >>
+      gvs[event_arg_compatible_def, evaluate_type_def,
+          typed_copy_type_contract_def, typed_copy_contract_def,
+          memory_value_rel_def] >>
+      rpt strip_tac >> Cases_on `v` >> gvs[value_has_type_def, val_in_memory_def]) >>
+  drule_all evaluated_base_copy_kind >> DISCH_TAC >>
   mp_tac (Q.SPECL [`tenv`, `ctx`, `func`, `cenv`, `BaseT bt`, `aty`, `ftv`, `atv`]
     typed_copy_type_contract_leaf) >> simp[]
 QED

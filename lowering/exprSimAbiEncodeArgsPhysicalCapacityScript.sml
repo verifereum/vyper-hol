@@ -1,5 +1,7 @@
 Theory exprSimAbiEncodeArgsPhysicalCapacity
 Ancestors
+  exprSimProps[qualified] vfmConstants
+  vyperTypeBuiltins[qualified] vyperMisc vyperABI[qualified] arithmetic option
   abiTypeBoundProps vyperTypeArgFits vyperABIValid vyperABIRoundtrip compileEnv
   vyperTypeSystem vyperABI vyperValue vyperTyping vyperTypeValues vyperAST list
 
@@ -90,7 +92,15 @@ QED
 
 (* The encoder runs at the annotation, but capacity belongs to the physical
    type.  Compatibility is used for representation, never to reverse a bound. *)
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0013
+Theorem abi_args_physical_encoding_bound:
+  arg_type_fits physical source /\
+  evaluate_type tenv physical = SOME ptv /\
+  evaluate_type tenv source = SOME stv /\
+  value_has_type ptv v /\ abi_size_bound sf physical < 2 ** 256 /\
+  vyper_to_abi tenv source v = SOME av /\
+  sfields_tenv_consistent sf tenv ==>
+  LENGTH (enc (vyper_to_abi_type tenv source) av) <=
+    abi_size_bound sf physical
 Proof
   strip_tac >>
   `vyper_to_abi tenv physical v = SOME av` by
@@ -99,23 +109,21 @@ Proof
     metis_tac[abi_args_fits_abi_type] >>
   `abi_size_bound sf physical = vyper_abi_size_bound tenv physical` by
     metis_tac[abi_props_vyper_typed] >>
-  metis_tac[vyper_to_abi_enc_le_size_bound]
-QED
-*)
-Theorem abi_args_physical_encoding_bound:
-  arg_type_fits physical source /\
-  evaluate_type tenv physical = SOME ptv /\
-  evaluate_type tenv source = SOME stv /\
-  value_has_type ptv v /\
-  vyper_to_abi tenv source v = SOME av /\
-  sfields_tenv_consistent sf tenv ==>
-  LENGTH (enc (vyper_to_abi_type tenv source) av) <=
-    abi_size_bound sf physical
-Proof
-  cheat
+  `vyper_abi_size_bound tenv physical < 2 ** 256` by gvs[] >>
+  drule_all (cj 1 vyperTypeBuiltinsTheory.abi_bounded_inf_leaves) >>
+  strip_tac >> res_tac >>
+  drule_all (cj 1 vyper_to_abi_enc_le_size_bound) >> gvs[]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0016
+Theorem abi_args_physical_tuple_encoding_bound:
+  arg_types_fit physical source /\
+  LIST_REL (\ty tv. evaluate_type tenv ty = SOME tv) physical ptvs /\
+  LIST_REL (\ty tv. evaluate_type tenv ty = SOME tv) source stvs /\
+  values_have_types ptvs vs /\ abi_size_bound sf (TupleT physical) < 2 ** 256 /\
+  vyper_to_abi_list tenv source vs = SOME avs /\
+  sfields_tenv_consistent sf tenv ==>
+  LENGTH (enc (Tuple (vyper_to_abi_types tenv source)) (ListV avs)) <=
+    abi_size_bound sf (TupleT physical)
 Proof
   strip_tac >>
   `vyper_to_abi_list tenv physical vs = SOME avs` by
@@ -125,34 +133,35 @@ Proof
   `EVERY (\t. IS_SOME (evaluate_type tenv t)) physical` by
     (gvs[LIST_REL_EL_EQN, EVERY_EL] >> metis_tac[optionTheory.IS_SOME_DEF]) >>
   drule_all abi_size_bound_tuple_typed >> strip_tac >>
-  metis_tac[vyper_to_abi_enc_le_size_bound]
+  `evaluate_types tenv physical [] = SOME ptvs` by
+    (gvs[vyperValueTheory.evaluate_types_OPT_MMAP, OPT_MMAP_SOME_IFF, LIST_REL_EL_EQN,
+         EVERY_EL, EL_MAP, IS_SOME_EXISTS] >> rw[LIST_EQ_REWRITE, EL_MAP] >> res_tac >> simp[]) >>
+  `vyper_abi_size_bound_list tenv physical < 2 ** 256` by
+    gvs[vyper_abi_size_bound_def] >>
+  drule (cj 2 vyperTypeBuiltinsTheory.abi_bounded_inf_leaves) >> simp[] >> strip_tac >>
+  drule vyperTypeBuiltinsTheory.abi_bounded_list_leaves >> strip_tac >> res_tac >>
+  drule_all (cj 2 vyper_to_abi_enc_le_size_bound) >> gvs[]
 QED
-*)
-Theorem abi_args_physical_tuple_encoding_bound:
-  arg_types_fit physical source /\
-  LIST_REL (\ty tv. evaluate_type tenv ty = SOME tv) physical ptvs /\
-  LIST_REL (\ty tv. evaluate_type tenv ty = SOME tv) source stvs /\
-  values_have_types ptvs vs /\
-  vyper_to_abi_list tenv source vs = SOME avs /\
-  sfields_tenv_consistent sf tenv ==>
-  LENGTH (enc (Tuple (vyper_to_abi_types tenv source)) (ListV avs)) <=
-    abi_size_bound sf (TupleT physical)
+
+Theorem abi_args_buffer_bound:
+  !n m. 32 + 32 * word_size (n+m) < 2 ** 64 ==> n < 2 ** 256
 Proof
-  cheat
+  rpt gen_tac >> qspec_then `n+m` mp_tac exprSimPropsTheory.le_word_size_mul >>
+  simp[] >> decide_tac
 QED
 
 Theorem abi_args_physical_singleton_capacity:
   arg_type_fits physical source /\
   evaluate_type tenv physical = SOME ptv /\
   evaluate_type tenv source = SOME stv /\
-  value_has_type ptv v /\
+  value_has_type ptv v /\ abi_size_bound sf physical < 2 ** 256 /\
   evaluate_abi_encode_bytes tenv source v = INL bs /\
   sfields_tenv_consistent sf tenv ==>
   LENGTH (abi_encode_method_id_bytes mid ++ bs) <=
     abi_size_bound sf physical + abi_encode_method_id_size mid
 Proof
   simp[evaluate_abi_encode_bytes_def, AllCaseEqs()] >> strip_tac >>
-  drule_all abi_args_physical_encoding_bound >> strip_tac >>
+  drule_all (SIMP_RULE (srw_ss()) [] abi_args_physical_encoding_bound) >> strip_tac >>
   Cases_on `mid` >>
   gvs[abi_encode_method_id_bytes_def, abi_encode_method_id_size_def]
 QED
@@ -161,14 +170,14 @@ Theorem abi_args_physical_tuple_capacity:
   arg_types_fit physical source /\
   LIST_REL (\ty tv. evaluate_type tenv ty = SOME tv) physical ptvs /\
   LIST_REL (\ty tv. evaluate_type tenv ty = SOME tv) source stvs /\
-  values_have_types ptvs vs /\
+  values_have_types ptvs vs /\ abi_size_bound sf (TupleT physical) < 2 ** 256 /\
   evaluate_abi_encode_bytes tenv (TupleT source) (ArrayV (TupleV vs)) = INL bs /\
   sfields_tenv_consistent sf tenv ==>
   LENGTH (abi_encode_method_id_bytes mid ++ bs) <=
     abi_size_bound sf (TupleT physical) + abi_encode_method_id_size mid
 Proof
   simp[evaluate_abi_encode_bytes_def, AllCaseEqs()] >> strip_tac >>
-  drule_all abi_args_physical_tuple_encoding_bound >> strip_tac >>
+  drule_all (SIMP_RULE (srw_ss()) [] abi_args_physical_tuple_encoding_bound) >> strip_tac >>
   Cases_on `mid` >>
   gvs[abi_encode_method_id_bytes_def, abi_encode_method_id_size_def]
 QED
