@@ -5,22 +5,10 @@ Ancestors
   vyperTypeExprSoundness vyperTypeABI vyperValue compileEnv
   vyperStorageRegionWrite exprSimProps placeStoreStorage loweringStateRelDefs list rich_list
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0027
-Proof
-  Induct
-  >- (simp[] >> rpt strip_tac >> Cases_on `vs` >> gvs[value_has_type_def]) >>
-  rpt gen_tac >> PairCases_on `h` >>
-  simp[AllCaseEqs()] >> rpt strip_tac >>
-  Cases_on `vs` >> gvs[value_has_type_def] >>
-  simp[] >> conj_tac
-  >- metis_tac[value_has_type_equiv, val_store_size_le, cj 1 value_has_type_val_wf] >>
-  first_x_assum irule >> simp[] >> metis_tac[]
-QED
-*)
 Theorem store_slots_fields_align_full[local]:
   !fields tvs vs.
   OPT_MMAP (evaluate_type tenv) (MAP (FST o SND) fields) = SOME tvs /\
-  values_have_types tvs vs /\
+  values_have_types tvs vs /\ values_inf_leaves_ok (K F) tvs vs /\
   EVERY (\(fname,fty,sz). !tv.
     evaluate_type tenv fty = SOME tv ==> sz = type_memory_size tv) fields /\
   (!fname ty sz tv v. MEM (fname,ty,sz) fields /\
@@ -29,7 +17,14 @@ Theorem store_slots_fields_align_full[local]:
     IS_SOME (encode_value tv v) /\ val_store_size tv v <= type_memory_size tv)
     (MAP SND fields) (ZIP (tvs,vs))
 Proof
-  cheat
+  Induct
+  >- (simp[] >> rpt strip_tac >> Cases_on `vs` >> gvs[value_has_type_def]) >>
+  rpt gen_tac >> PairCases_on `h` >>
+  simp[AllCaseEqs()] >> rpt strip_tac >>
+  Cases_on `vs` >> gvs[value_has_type_def, inf_leaves_ok_def] >>
+  simp[] >> conj_tac
+  >- metis_tac[value_has_type_equiv, val_store_size_le, cj 1 value_has_type_val_wf] >>
+  first_x_assum irule >> simp[] >> metis_tac[]
 QED
 
 Theorem store_slots_struct_align_full:
@@ -40,6 +35,7 @@ Theorem store_slots_struct_align_full:
     EVERY (\(fname,fty,sz). !tv.
       evaluate_type tenv fty = SOME tv ==> sz = type_memory_size tv) fields) /\
   evaluate_type tenv (StructT nsid) = SOME tv /\ value_has_type tv v /\
+  value_no_inf tv v /\
   (!cty ctv cv. type_rank cenv.ce_struct_fields cty <
      type_rank cenv.ce_struct_fields (StructT nsid) /\
      evaluate_type tenv cty = SOME ctv /\ value_has_type ctv cv ==> R cty ctv cv) ==>
@@ -63,10 +59,16 @@ Proof
     (gvs[evaluate_types_OPT_MMAP] >> drule OPT_MMAP_LENGTH >> simp[]) >>
   Cases_on `v` >> gvs[value_has_type_def] >>
   rename1 `struct_has_type _ vals` >>
-  `fields_val_wf vals (ZIP (MAP FST args,tvs))` by
-    metis_tac[cj 5 value_has_type_val_wf] >>
-  `values_have_types tvs (MAP SND vals) /\ LENGTH vals = LENGTH tvs` by
-    metis_tac[place_store_struct_tuple_values, LENGTH_MAP] >>
+  `values_have_types tvs (MAP SND vals)` by
+    (drule struct_has_type_values_have_types >> simp[MAP_ZIP]) >>
+  `LENGTH vals = LENGTH tvs` by metis_tac[values_have_types_length, LENGTH_MAP] >>
+  `values_inf_leaves_ok (K F) tvs (MAP SND vals)` by
+    (`!ts vs. fields_inf_leaves_ok (K F) ts vs ==>
+          values_inf_leaves_ok (K F) (MAP SND ts) (MAP SND vs)` by
+       (POP_ASSUM_LIST (K ALL_TAC) >>
+        Induct >> Cases_on `vs` >> simp[inf_leaves_ok_def, pairTheory.FORALL_PROD] >>
+        PairCases_on `h` >> simp[inf_leaves_ok_def]) >>
+     fs[inf_leaves_ok_def] >> first_x_assum drule >> simp[MAP_ZIP]) >>
   qexists_tac `tvs` >> simp[] >>
   conj_tac >- metis_tac[LENGTH_MAP] >>
   irule store_slots_fields_align_full >> simp[] >> qexists_tac `tenv` >>

@@ -1,5 +1,6 @@
 Theory bodyFullStoreSlotsStruct
 Ancestors
+  valueInfMemory[qualified] bodyPtrDefs[qualified]
   bodyFullStoreSlotsMembers bodyFullStoreSlotsTaintFold fullStoreSlotsStructAlign
   typedCopyLayoutPtr placeStoreSlots valueEncodingDefs valueEncodingTyping
   valueEncodingProofs vyperStorageRegionWrite compileEnv context
@@ -107,6 +108,8 @@ Theorem compile_store_slots_struct_origin_ptr_path:
     t.vs_inst_idx = LENGTH sb.cs_current_insts
 Proof
   rpt gen_tac >> disch_then (mk_asm "child") >> rpt gen_tac >> strip_tac >>
+  `val_in_memory tv v (w2n sw) s.vs_memory` by simp[bodyPtrDefsTheory.mem_agree_outside_def] >>
+  drule_all valueInfMemoryTheory.evaluated_typed_memory_no_inf >> strip_tac >>
   mp_tac (Q.INST [`R` |-> `\ty tv v.
     type_rank cenv.ce_struct_fields ty < type_rank cenv.ce_struct_fields (StructT nsid) /\
     evaluate_type tenv ty = SOME tv /\ value_has_type tv v`]
