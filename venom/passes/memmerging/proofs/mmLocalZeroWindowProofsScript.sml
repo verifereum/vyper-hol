@@ -7,7 +7,7 @@ Ancestors
   venomInst venomState venomExecSemantics venomEffects venomWf stateEquiv execEquivProofs
   list rich_list pair words arithmetic sorting
 Libs
-  wordsLib
+  wordsLib stepInstBaseLib
 
 Overload static_mem_ok[local] = ``mmTraceProofs$mm_static_mem_ok``
 
@@ -1123,7 +1123,8 @@ QED
 
 Triviality mm_zero_window_stop_retains:
   (is_terminator i.inst_opcode \/ ~(?u. step_inst fuel ctx i s = OK u)) /\
-  ~(?err. dft_exec_suffix fuel ctx [i] s = Error err) ==>
+  (~(?err. dft_exec_suffix fuel ctx [i] s = Error err) \/
+   (inst_wf i /\ EVERY (\op. IS_SOME (eval_operand op s)) i.inst_operands)) ==>
   ~mm_zero_candidate dfg i
 Proof
   disch_then (EVERY o map ASSUME_TAC o CONJUNCTS) >>
@@ -1134,46 +1135,116 @@ Proof
   drule mm_zero_window_copy_operands >> strip_tac >>
   gvs[is_terminator_def, step_inst_non_invoke, step_inst_base_opcode_eqs,
       eval_operand_def, dft_exec_suffix_def] >>
-  Cases_on `lookup_var v s` >> gvs[]
+  Cases_on `lookup_var v s` >> gvs[venomStateTheory.eval_operand_def]
 QED
 
 Triviality mm_zero_window_stop:
   mm_zero_masked excluded s t /\
   (is_terminator i.inst_opcode \/ i.inst_opcode = INVOKE ==> s.vs_memory = t.vs_memory) /\
   (!v. MEM (Var v) i.inst_operands ==> v NOTIN excluded) /\
-  (is_terminator i.inst_opcode \/ ~(?u. step_inst fuel ctx i s = OK u)) /\
-  ~(?err. dft_exec_suffix fuel ctx [i] s = Error err) ==>
+  (is_terminator i.inst_opcode \/ ~(?u. step_inst fuel ctx i s = OK u)) ==>
   (is_terminator i.inst_opcode \/ ~(?u. step_inst fuel ctx i t = OK u)) /\
   lift_result
     (\u v. state_equiv excluded (u with vs_inst_idx := 0) (v with vs_inst_idx := 0))
-    (execution_equiv excluded) revert_equiv
+    (execution_equiv excluded) (\u v. u.vs_returndata = v.vs_returndata /\ u.vs_requests = v.vs_requests)
     (dft_exec_suffix fuel ctx [i] s) (dft_exec_suffix fuel ctx [i] t)
 Proof
   disch_then (EVERY o map ASSUME_TAC o CONJUNCTS) >>
   Cases_on `is_terminator i.inst_opcode`
   >- (`s.vs_memory = t.vs_memory` by fs[] >>
-      simp[] >>
-      irule (BETA_RULE (Q.INST [`H` |-> `\_. s`,`pc` |-> `t.vs_inst_idx`]
-        state_terminator_result)) >>
-      fs[state_equiv_def, execution_equiv_def, lookup_var_def]) >>
-  `~(?err. step_inst fuel ctx i s = Error err)` by
-    (Cases_on `step_inst fuel ctx i s` >> fs[dft_exec_suffix_def]) >>
+      `i.inst_opcode <> INVOKE` by metis_tac[is_terminator_def] >>
+      `state_equiv excluded (s with vs_inst_idx := t.vs_inst_idx) t` by
+        fs[state_equiv_def, execution_equiv_def, lookup_var_def] >>
+      drule_all (BETA_RULE (Q.INST [`H` |-> `\_. s`,`pc` |-> `t.vs_inst_idx`]
+        state_terminator_result)) >> strip_tac >>
+      Cases_on `step_inst fuel ctx i s` >>
+      Cases_on `step_inst fuel ctx i t` >>
+      gvs[lift_result_def,dft_exec_suffix_def,revert_equiv_def] >>
+      rpt (IF_CASES_TAC >> gvs[lift_result_def]) >>
+      gvs[step_inst_non_invoke, lift_result_def, revert_equiv_def, state_equiv_def, execution_equiv_def,
+        stateFrameTheory.execution_frame_def] >>
+      metis_tac[passSharedFrameTheory.step_inst_base_abort_requests]) >>
   `~(?u. step_inst fuel ctx i s = OK u)` by fs[] >>
   Cases_on `i.inst_opcode = INVOKE`
   >- (`s.vs_memory = t.vs_memory` by fs[] >>
       `state_equiv excluded (s with vs_inst_idx := t.vs_inst_idx) t` by
         fs[state_equiv_def, execution_equiv_def, lookup_var_def] >>
-      drule_all (BETA_RULE (Q.INST [`H` |-> `\_. s`] state_non_ok)) >> strip_tac >>
+      `result_equiv excluded (step_inst fuel ctx i (s with vs_inst_idx := t.vs_inst_idx))
+        (step_inst fuel ctx i t)` by
+        (irule execEquivProofsTheory.step_inst_result_equiv_full >> simp[]) >>
       Cases_on `step_inst fuel ctx i s` >>
-      Cases_on `step_inst fuel ctx i t` >> gvs[lift_result_def, dft_exec_suffix_def]) >>
+      Cases_on `step_inst fuel ctx i t` >>
+      gvs[analysisSimProofsBaseTheory.invoke_step_inst_idx_OK_only,
+        result_equiv_def, lift_result_def, dft_exec_suffix_def, execution_equiv_def,
+        stateFrameTheory.execution_frame_def]) >>
   Cases_on `step_inst fuel ctx i s` >> gvs[]
   >- (drule opcodeClassTheory.step_inst_halt_opcodes >> strip_tac >>
       gvs[is_terminator_def])
   >- (drule_all (BETA_RULE (Q.INST [`H` |-> `\_. s`] state_noninvoke_abort)) >> strip_tac >>
-      simp[dft_exec_suffix_def, lift_result_def])
+      gvs[step_inst_non_invoke,dft_exec_suffix_def,lift_result_def,revert_equiv_def] >>
+      fs[state_equiv_def,execution_equiv_def,stateFrameTheory.execution_frame_def] >>
+      metis_tac[passSharedFrameTheory.step_inst_base_abort_requests])
   >- (gvs[step_inst_non_invoke] >>
       drule opcodeClassTheory.step_inst_base_intret_opcodes >> strip_tac >>
-      gvs[is_terminator_def])
+      gvs[is_terminator_def]) >>
+  `?err. step_inst fuel ctx i (s with vs_memory := t.vs_memory) = Error err` by
+    (Cases_on `~is_alloca_op i.inst_opcode /\ ~is_ext_call_op i.inst_opcode /\
+                Eff_MEMORY NOTIN read_effects i.inst_opcode /\
+                Eff_MEMORY NOTIN write_effects i.inst_opcode`
+     >- metis_tac[passSharedFieldTheory.step_inst_mem_error_frame] >>
+     gvs[step_inst_non_invoke] >>
+     rename1 `step_inst_base i s = Error err` >> qexists_tac `err` >>
+     `!ops. eval_operands ops (s with vs_memory := t.vs_memory) = eval_operands ops s` by
+       (Induct >> simp[venomStateTheory.eval_operands_def,venomMemPropsTheory.eval_operand_with_memory]) >>
+     Cases_on `i.inst_opcode` >>
+     gvs[is_terminator_def,is_alloca_op_def,is_ext_call_op_def,
+         read_effects_def,write_effects_def,all_effects_def,empty_effects_def] >>
+     stepInstBaseLib.with_opcode_clause gvs >>
+     gvs[exec_pure1_def,exec_pure2_def,exec_pure3_def,exec_read0_def,exec_gas_def,
+       exec_read1_def,exec_write2_def,exec_alloca_def,exec_ext_call_def,exec_delegatecall_def,
+       exec_create_def,venomMemPropsTheory.eval_operand_with_memory] >>
+     qpat_x_assum `_ = Error _` mp_tac
+     >- simp[AllCaseEqs()]
+     >- simp[AllCaseEqs()]
+     >- simp[AllCaseEqs()]
+     >- simp[AllCaseEqs()]
+     >- simp[AllCaseEqs()]
+     >- simp[AllCaseEqs()]
+     >- simp[AllCaseEqs()]
+     >- simp[AllCaseEqs()]
+     >- simp[AllCaseEqs()]
+     >- simp[AllCaseEqs()]
+     >- simp[AllCaseEqs()]
+     >- simp[AllCaseEqs()]
+     >- simp[AllCaseEqs()]
+     >- simp[AllCaseEqs()]
+     >- simp[AllCaseEqs()]
+     >- simp[AllCaseEqs()]
+     >- simp[AllCaseEqs()]
+     >- simp[AllCaseEqs()]
+     >- simp[AllCaseEqs()]
+     >- simp[AllCaseEqs()]
+     >- simp[AllCaseEqs()]
+     >- simp[AllCaseEqs()]
+     >- simp[AllCaseEqs()]
+     >- simp[AllCaseEqs()]
+     >- simp[AllCaseEqs()]
+     >- simp[AllCaseEqs()]
+     >- simp[AllCaseEqs()]
+     >- simp[AllCaseEqs()]
+     >- simp[AllCaseEqs()]
+     >- simp[AllCaseEqs()]) >>
+  `result_equiv excluded
+    (step_inst fuel ctx i (s with <|vs_memory := t.vs_memory; vs_inst_idx := t.vs_inst_idx|>))
+    (step_inst fuel ctx i t)` by
+    (irule execEquivProofsTheory.step_inst_result_equiv_full >> simp[]) >>
+  `step_inst fuel ctx i (s with <|vs_memory := t.vs_memory; vs_inst_idx := t.vs_inst_idx|>) = Error err` by
+    (`s with <|vs_memory := t.vs_memory; vs_inst_idx := t.vs_inst_idx|> =
+      (s with vs_memory := t.vs_memory) with vs_inst_idx := t.vs_inst_idx` by
+       simp[venomStateTheory.venom_state_component_equality] >>
+     pop_assum (fn th => pure_rewrite_tac[th]) >>
+     simp[analysisSimProofsBaseTheory.step_inst_idx_indep,instIdxIndepTheory.exec_result_map_def]) >>
+  Cases_on `step_inst fuel ctx i t` >> gvs[result_equiv_def,lift_result_def,dft_exec_suffix_def]
 QED
 
 Overload mm_zero_left_cut[local] =
@@ -1658,6 +1729,14 @@ Proof
      rpt conj_tac >> metis_tac[arithmeticTheory.LESS_EQ_REFL]) >>
   drule_all mm_zero_window_stop >>
   disch_then (EVERY o map ASSUME_TAC o CONJUNCTS) >>
+  `lift_result
+    (\u v. state_equiv excluded (u with vs_inst_idx := 0) (v with vs_inst_idx := 0))
+    (execution_equiv excluded) revert_equiv
+    (dft_exec_suffix fuel ctx [EL n is] (H n)) (dft_exec_suffix fuel ctx [EL n is] t)` by
+    (irule passSimulationProofsTheory.lift_result_mono_proof >>
+     qexistsl_tac [`\u v. u.vs_returndata = v.vs_returndata /\ u.vs_requests = v.vs_requests`,
+       `\u v. state_equiv excluded (u with vs_inst_idx := 0) (v with vs_inst_idx := 0)`,
+       `execution_equiv excluded`] >> simp[revert_equiv_def]) >>
   conj_tac
   >- (qpat_assum `exec_block fuel ctx bb s = _` SUBST1_TAC >>
       MATCH_MP_TAC (BETA_RULE (Q.INST [`bb'` |-> `bb'`,`ctx` |-> `ctx`,`esn` |-> `es`,

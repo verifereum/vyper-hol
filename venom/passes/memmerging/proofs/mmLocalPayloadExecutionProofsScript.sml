@@ -31,7 +31,14 @@ Theorem mm_local_memzero_history_producer[local]:
     is_calldatasize_copy dfg (EL j is) /\
     (EL j is).inst_operands = [Lit dst; Var v; Lit len] ==>
     lookup_var v (H j) = SOME (n2w (LENGTH (H j).vs_call_ctx.cc_calldata)) /\
-    LENGTH (H j).vs_call_ctx.cc_calldata < dimword (:256))
+    LENGTH (H j).vs_call_ctx.cc_calldata < dimword (:256)) /\
+  ((wf_function fn /\ wf_ssa fn /\
+    lookup_block (H n).vs_current_bb fn.fn_blocks = SOME bb /\
+    (?entry es. fn_entry_state fn entry /\
+      le_occ_prefix ctx fn entry es (EL n is) (H n))) ==>
+    !dst v len. is_calldatasize_copy dfg (EL n is) /\
+      (EL n is).inst_operands = [Lit dst; Var v; Lit len] ==>
+      lookup_var v (H n) = SOME (n2w (LENGTH (H n).vs_call_ctx.cc_calldata)))
 Proof
   strip_tac >>
   `!j. h <= j /\ j <= n ==>
@@ -42,7 +49,8 @@ Proof
       w = n2w (LENGTH (H j).vs_call_ctx.cc_calldata))` by
     (rpt gen_tac >> strip_tac >>
      irule venomExecutionReplayPropsTheory.cds_history_value >> metis_tac[]) >>
-  conj_tac >- metis_tac[] >> rpt gen_tac >> strip_tac >>
+  conj_tac >- metis_tac[] >> conj_tac
+  >- (rpt gen_tac >> strip_tac >>
   `j <= n` by decide_tac >>
   `LENGTH (H j).vs_call_ctx.cc_calldata < dimword (:256)` by metis_tac[] >>
   simp[] >>
@@ -60,7 +68,25 @@ Proof
        [venomExecSemanticsTheory.step_inst_def,
         venomExecSemanticsTheory.step_inst_base_opcode_eqs,
         venomStateTheory.eval_operand_def, AllCaseEqs()]) >>
-  metis_tac[]
+  metis_tac[]) >>
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  `(EL n is).inst_opcode = CALLDATACOPY /\
+   ?producer. dfg_get_def dfg v = SOME producer /\
+              producer.inst_opcode = CALLDATASIZE` by
+    (gvs[is_calldatasize_copy_def, operand_var_def,
+         operand_lit_val_def, AllCaseEqs()] >>
+     Cases_on `dfg_get_def (dfg_build_function fn) v` >> gvs[]) >>
+  `def_available_at fn bb (SOME (EL n is)) v` by
+    (fs[wf_ssa_def, def_dominates_uses_def] >>
+     `MEM (EL n is) bb.bb_instructions` by metis_tac[EL_MEM] >>
+     qpat_assum `!bb inst. MEM bb _ /\ MEM inst _ ==> _`
+       (qspecl_then [`bb`,`EL n is`] mp_tac) >>
+     impl_tac >- asm_rewrite_tac[] >>
+     asm_rewrite_tac[] >> simp[] >>
+     disch_then (qspec_then `v` mp_tac) >> simp[]) >>
+  `?w. lookup_var v (H n) = SOME w` by
+    (irule loadElimSitesTheory.le_occ_available_value >> metis_tac[]) >>
+  metis_tac[arithmeticTheory.LESS_EQ_REFL]
 QED
 
 Theorem mm_local_zero_trace_history_producer[local]:
@@ -90,6 +116,13 @@ Theorem mm_local_zero_trace_history_producer[local]:
       dft_exec_suffix fuel ctx [EL n is] (H n) ==>
     (!j. h <= j /\ j <= n ==>
       LENGTH (H j).vs_call_ctx.cc_calldata < dimword (:256)) /\
+    ((wf_function fn0 /\ wf_ssa fn0 /\
+      lookup_block (H n).vs_current_bb fn0.fn_blocks = SOME bb /\
+      (?entry es. fn_entry_state fn0 entry /\
+      le_occ_prefix ctx fn0 entry es (EL n is) (H n))) ==>
+      !dst v len. is_calldatasize_copy dfg (EL n is) /\
+        (EL n is).inst_operands = [Lit dst; Var v; Lit len] ==>
+        lookup_var v (H n) = SOME (n2w (LENGTH (H n).vs_call_ctx.cc_calldata))) /\
     (!j dst v len. h <= j /\ j < n /\
       is_calldatasize_copy dfg (EL j is) /\
       (EL j is).inst_operands = [Lit dst; Var v; Lit len] ==>
@@ -356,7 +389,13 @@ Proof
            `L` |-> `L`, `h` |-> `phi_prefix_length bb.bb_instructions`]
            mm_local_zero_run_block_pair) >>
          (impl_tac >- (asm_rewrite_tac[] >>
-           fs[Abbr `R`, Abbr `excluded`] >> metis_tac[])) >>
+           fs[Abbr `R`, Abbr `excluded`] >>
+           rpt gen_tac >> strip_tac >>
+           qpat_x_assum `bb = EL index fn0.fn_blocks` SUBST_ALL_TAC >>
+           qpat_x_assum `!sp n H. eval_phis a _ = OK sp /\ _ ==> _`
+             (qspecl_then [`sp`,`n`,`H`] mp_tac) >>
+           impl_tac >- asm_rewrite_tac[] >>
+           strip_tac >> asm_rewrite_tac[])) >>
          simp[Abbr `R`, Abbr `P`]) >>
      `b.vs_current_bb <> bb'.bb_label` by metis_tac[] >>
      `lookup_block b.vs_current_bb fn'.fn_blocks = SOME bb` by
