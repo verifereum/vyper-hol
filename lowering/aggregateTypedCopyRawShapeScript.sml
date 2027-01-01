@@ -324,21 +324,19 @@ Proof
   simp[code_trace_certified_return, code_trace_certified_emit_op]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0026
+Theorem code_trace_certified_store_bytestring:
+  code_trace_certified (compile_store_bytestring src dst)
 Proof
-  simp[compile_store_bytestring_def, compile_bytestring_copy_len_def, comp_bind_assoc] >>
+  simp[compile_store_bytestring_def, compile_bytestring_copy_len_def,
+    compile_bytestring_rounded_len_def, comp_bind_assoc] >>
   irule code_trace_certified_bind >> simp[code_trace_certified_emit_op] >> gen_tac >>
   irule code_trace_certified_bind >> simp[code_trace_certified_emit_op] >> gen_tac >>
   irule code_trace_certified_bind >> simp[code_trace_certified_emit_op] >> gen_tac >>
   irule code_trace_certified_bind >> simp[code_trace_certified_emit_op] >> gen_tac >>
   irule code_trace_certified_bind >>
+  simp[code_trace_certified_return, pairTheory.FORALL_PROD] >>
+  rpt gen_tac >> irule code_trace_certified_bind >>
   simp[code_trace_certified_emit_op, code_trace_certified_emit_void]
-QED
-*)
-Theorem code_trace_certified_store_bytestring:
-  code_trace_certified (compile_store_bytestring src dst)
-Proof
-  cheat
 QED
 
 Theorem trace_certificate_weaken:

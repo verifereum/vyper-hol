@@ -32,23 +32,18 @@ Proof
   gvs[is_bytestring_type_def, is_word_type_def]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0026
-Proof
-  rpt gen_tac >> strip_tac >> Cases_on `ty` >>
-  gvs[event_indexable_type_def, is_word_type_def, is_bytestring_type_def] >>
-  rename1 `evaluate_type tenv (BaseT bt) = SOME tv` >> Cases_on `bt` >>
-  gvs[is_word_type_def, is_bytestring_type_def] >>
-  rename1 `evaluate_type tenv (BaseT (BytesT bound)) = SOME tv` >>
-  Cases_on `bound` >>
-  gvs[is_word_type_def, is_bytestring_type_def, Once evaluate_type_def, AllCaseEqs()]
-QED
-*)
 Theorem indexable_non_bytestring_word:
   !tenv ty tv.
     event_indexable_type ty /\ evaluate_type tenv ty = SOME tv /\
     ~is_bytestring_type ty ==> is_word_type ty
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >> Cases_on `ty` >>
+  gvs[event_indexable_type_def, is_word_type_def, is_bytestring_type_def] >>
+  rename1 `evaluate_type tenv (BaseT bt) = SOME tv` >> Cases_on `bt` >>
+  gvs[is_word_type_def, is_bytestring_type_def, event_indexable_type_def] >>
+  rename1 `evaluate_type tenv (BaseT (BytesT bound)) = SOME tv` >>
+  Cases_on `bound` >>
+  gvs[is_word_type_def, is_bytestring_type_def, Once evaluate_type_def, AllCaseEqs()]
 QED
 
 Theorem lowered_value_rel_topic_value_rel:
@@ -240,19 +235,6 @@ Proof
   irule word_size_monotone >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0030
-Proof
-  rpt gen_tac >> strip_tac >> drule_all local_ptrs_rel_value >> strip_tac >>
-  rename1 `eval_operand (Var p) ss = SOME addr` >>
-  `event_indexable_type ty` by
-    (Cases_on `ty` >> gvs[is_bytestring_type_def, event_indexable_type_def]) >>
-  `val_memory_size entry.value <= type_memory_size entry.type` by
-    (drule_all bytestring_value_size_bound >> simp[]) >>
-  drule_all memory_value_rel_bytestring >> DISCH_TAC >>
-  rewrite_tac[topic_value_rel_def] >> conj_tac >- simp[] >>
-  qexistsl_tac [`entry.type`, `addr`] >> fs[] >> decide_tac
-QED
-*)
 Theorem local_ptrs_rel_bytestring_topic:
   !tenv func cenv scopes ss id entry p region_size ty.
     local_ptrs_rel func cenv scopes ss /\ lookup_scopes id scopes = SOME entry /\
@@ -261,7 +243,17 @@ Theorem local_ptrs_rel_bytestring_topic:
     value_has_type entry.type entry.value /\ ss.vs_alloca_next <= dimword(:256) ==>
     topic_value_rel tenv (Var p,ty) entry.value ss
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >> drule_all local_ptrs_rel_value >> strip_tac >>
+  rename1 `eval_operand (Var p) ss = SOME addr` >>
+  `event_indexable_type ty` by
+    (Cases_on `ty` >> gvs[is_bytestring_type_def, event_indexable_type_def] >>
+     rename1 `BaseT bt` >> Cases_on `bt` >>
+     gvs[is_bytestring_type_def, event_indexable_type_def]) >>
+  `val_memory_size entry.value <= type_memory_size entry.type` by
+    (drule_all bytestring_value_size_bound >> simp[]) >>
+  drule_all memory_value_rel_bytestring >> DISCH_TAC >>
+  rewrite_tac[topic_value_rel_def] >> conj_tac >- simp[] >>
+  qexistsl_tac [`entry.type`, `addr`] >> fs[] >> decide_tac
 QED
 
 Theorem lower_value_name_ptrvar_topic_correct:
