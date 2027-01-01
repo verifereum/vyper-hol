@@ -8,7 +8,7 @@ Ancestors
   frameExecutionHistory frameRelocationTaintBounds ptrDiscipline o1FrameLockstep o2Keep2Step
   venomWf venomWfProps venomFnInstsProofs venomInst venomExecProps passSharedDefs
   dfgAnalysisProps dfgDefs list rich_list arithmetic finite_map pred_set words o2DseStale o2HistoryTraceBridge o2FnRowCheck taintAgree
-  lowerDloadReachableFloor
+  lowerDloadReachableFloor readonlyInvokeCopyFwdStepsDret
 
 Libs o2RunStageTermsLib
 
@@ -1667,4 +1667,87 @@ Proof
       `names` |-> `names`, `rename` |-> `rename`] le_round_singleton_copy_ghosts_add) >>
     rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then ACCEPT_TAC
+QED
+
+Theorem le_lk_loc_dynamic_reader_site:
+  frame_history vs C stk PG G tn fn inst s cs h /\
+  o1_ctx_shape_at ShapeO2 C /\ mem_inv raw_mem_ok C vs /\
+  EVERY (o2_ptr_ok P) C.ctx_functions /\ wf_ssa fn /\
+  inst.inst_opcode = MLOAD /\ inst.inst_operands = [addr] /\
+  load_get_read_key live (bp_analyze (cfg_analyze fn) fn) AddrSp_Memory
+    (normalize_operand live []) inst = LK_Loc ml /\
+  (!v. bp_get_ptrs (bp_analyze (cfg_analyze fn) fn) v <> [] ==>
+    dfg_get_def live v = dfg_get_def (dfg_build_function fn) v) /\
+  ml.ml_alloca = SOME (Allocation aid) /\
+  allocation_is_dynamic (dfg_build_function fn) (Allocation aid) /\
+  eval_operand addr s = SOME w ==>
+  ?v off p root u b z.
+    addr = Var v /\
+    bp_get_ptrs (bp_analyze (cfg_analyze fn) fn) v = [Ptr (Allocation aid) off] /\
+    ~bp_may_include_untracked_root (dfg_build_function fn)
+      (bp_analyze (cfg_analyze fn) fn) [] v /\
+    bp_latest_dynamic_root_event h aid = SOME p /\ SUC p < LENGTH h /\
+    EL p h = (root,u) /\ root.inst_id = aid /\ root.inst_opcode = DALLOCA /\
+    dyn_alloc_site root u = SOME (b,z) /\ FLOOKUP G v = SOME (b,z) /\
+    w2n vs.vs_initial_fmp <= b
+Proof
+  strip_tac >>
+  `ml = bp_get_read_location live (bp_analyze (cfg_analyze fn) fn) inst AddrSp_Memory` by
+    gvs[load_get_read_key_def, AllCaseEqs()] >>
+  `bp_get_read_location live (bp_analyze (cfg_analyze fn) fn) inst AddrSp_Memory =
+    operand_to_memloc (dfg_build_function fn) (bp_analyze (cfg_analyze fn) fn)
+      AddrSp_Memory addr` by
+    (mp_tac (Q.INST [`space` |-> `AddrSp_Memory`,
+       `bp` |-> `bp_analyze (cfg_analyze fn) fn`] le_configured_read_location) >>
+     disch_then (qspec_then `live` mp_tac) >> simp[] >>
+     disch_then SUBST1_TAC >>
+     simp[GSYM le_word_segment_location] >>
+     match_mp_tac le_segment_tracked_defs_congruent >> simp[]) >>
+  `(operand_to_memloc (dfg_build_function fn) (bp_analyze (cfg_analyze fn) fn)
+     AddrSp_Memory addr).ml_alloca = SOME (Allocation aid)` by metis_tac[] >>
+  drule_then strip_assume_tac le_operand_memloc_allocation >>
+  rename1 `addr = Var v` >>
+  `bp_get_ptrs (bp_analyze (cfg_analyze fn) fn) v = [Ptr (Allocation aid) off]` by
+    fs[basePtrDefsTheory.bp_ptr_from_op_def, AllCaseEqs()] >>
+  `lookup_var v s = SOME w` by fs[venomStateTheory.eval_operand_def] >>
+  mp_tac (Q.INST [`hs` |-> `cs`, `bp` |-> `bp_analyze (cfg_analyze fn) fn`,
+    `dfg` |-> `dfg_build_function fn`] o2PtrProvenanceTheory.bp_latest_dalloca_provenance_at_tracked_use) >>
+  impl_tac >- simp[] >>
+  disch_then (qspecl_then [`v`, `w`, `aid`, `off`] mp_tac) >>
+  impl_tac >- simp[] >> strip_tac >>
+  rename1 `bp_latest_dynamic_root_event h aid = SOME p` >>
+  rename1 `EL p h = (root,u)` >>
+  qpat_x_assum `!k. off = SOME k ==> w = n2w (b + k)` (K ALL_TAC) >>
+  `SUC p < LENGTH h` by
+    (drule o2PtrProvenanceTheory.bp_latest_dynamic_root_event_spec >> simp[]) >>
+  `IS_SOME (dyn_alloc_site root u)` by metis_tac[le_completed_dalloca_site] >>
+  `p < LENGTH h` by decide_tac >>
+  drule_all_then strip_assume_tac o2PtrProvenanceTheory.frame_history_observation_reachable >>
+  `u.vs_initial_fmp = vs.vs_initial_fmp` by
+    metis_tac[ptrDisciplineEmptyTaintTheory.frame_reachable_initial_fmp] >>
+  `EVERY wf_function C.ctx_functions` by
+    metis_tac[dftContractGasTheory.o1_ctx_shape_wf_functions_at] >>
+  `raw_mem_ok C fn root u` by metis_tac[frameRawEndpointsTheory.frame_reachable_mem_inv] >>
+  `w2n vs.vs_initial_fmp <= w2n u.vs_fmp` by
+    (qpat_assum `raw_mem_ok C fn root u`
+      (mp_tac o REWRITE_RULE [unitMemInvTheory.raw_mem_ok_def]) >> simp[]) >>
+  mp_tac (Q.INST [`hs` |-> `cs`, `i` |-> `p`, `b` |-> `b`]
+    o2PtrProvenanceTheory.bp_dalloca_event_provenance_seed) >> simp[] >> strip_tac >>
+  qpat_assum `bp_dynamic_root_event h p aid b`
+    (mp_tac o REWRITE_RULE [basePtrProofsTheory.bp_dynamic_root_event_def]) >>
+  simp[Excl "bp_inst_output_non_bump"] >> strip_tac >>
+  rename1 `bp_inst_output root = SOME ev_out` >>
+  `MEM ev_out root.inst_outputs` by metis_tac[basePtrProofsTheory.bp_inst_output_member] >>
+  `(n2w b : 256 word) = u.vs_fmp` by gvs[] >>
+  `b = w2n u.vs_fmp` by
+    (qpat_assum `(n2w b : 256 word) = u.vs_fmp`
+       (mp_tac o AP_TERM ``w2n : 256 word -> num``) >>
+     PURE_REWRITE_TAC[wordsTheory.w2n_n2w] >>
+     `b MOD dimword (:256) = b` by
+       (match_mp_tac arithmeticTheory.LESS_MOD >> first_assum ACCEPT_TAC) >>
+     asm_rewrite_tac[]) >>
+  Cases_on `dyn_alloc_site root u` >- fs[] >>
+  qpat_assum `dyn_alloc_site root u = SOME _`
+    (mp_tac o REWRITE_RULE [o2DynRootsDefsTheory.dyn_alloc_site_def]) >>
+  simp[] >> strip_tac >> gvs[readonlyInvokeCopyFwdStepsDretTheory.contractABI_ceil32_eq_venomLayout]
 QED
