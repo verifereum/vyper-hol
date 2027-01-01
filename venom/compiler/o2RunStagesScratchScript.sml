@@ -262,6 +262,89 @@ Proof
   simp[]
 QED
 
+Theorem le_run_sim_from_callee_lift:
+  (!n name f f' cs ds k.
+     k < n /\ lookup_function name C.ctx_functions = SOME f /\
+     lookup_function name C'.ctx_functions = SOME f' /\
+     fn_entry_state f cs /\ fn_entry_inv (raw_reachable vs) C f cs /\
+     le_padded_control {} cs ds /\
+     (cs.vs_call_ctx.cc_static ==>
+        !j u. run_blocks j C f cs <> Abort ExHalt_abort u) ==>
+     lift_result (padded_exec_equiv UNIV) (padded_exec_equiv UNIV)
+       (padded_exec_equiv UNIV)
+       (run_blocks k C f cs) (run_blocks k C' f' ds)) /\
+  C'.ctx_entry = C.ctx_entry /\
+  (!name f lbl.
+     C.ctx_entry = SOME name /\
+     lookup_function name C.ctx_functions = SOME f /\
+     fn_entry_label f = SOME lbl ==>
+     ?f'. lookup_function name C'.ctx_functions = SOME f' /\
+          fn_entry_label f' = SOME lbl) /\
+  (!name f lbl.
+     C.ctx_entry = SOME name /\
+     lookup_function name C.ctx_functions = SOME f /\
+     fn_entry_label f = SOME lbl ==>
+     fn_entry_inv (raw_reachable vs) C f
+       (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)) /\
+  o1_run_state_ok vs /\
+  (!fuel v t. run_context fuel C vs <> IntRet v t) ==>
+  ctx_sim_fuel I D C C' vs vs /\
+  ^(revert_in ``C:venom_context`` ``C':venom_context``)
+Proof
+  strip_tac >>
+  `!fuel. terminates (run_context fuel C vs) ==>
+     lift_result (padded_exec_equiv UNIV) (padded_exec_equiv UNIV)
+       (padded_exec_equiv UNIV) (run_context fuel C vs) (run_context fuel C' vs)` by
+    (gen_tac >> strip_tac >>
+     mp_tac (Q.INST [`r` |-> `run_context fuel C vs`]
+       o1LowerDloadRootEntryTheory.ld_run_context_entry) >>
+     impl_tac >- simp[] >>
+     strip_tac >>
+     rename1 `lookup_function name C.ctx_functions = SOME f` >>
+     rename1 `fn_entry_label f = SOME lbl` >>
+     rename1 `run_blocks fuel C f cs = run_context fuel C vs` >>
+     qpat_x_assum `!name f lbl. _ ==> ?f'. _`
+       (qspecl_then [`name`, `f`, `lbl`] mp_tac) >>
+     impl_tac >- asm_rewrite_tac[] >>
+     strip_tac >> rename1 `lookup_function name C'.ctx_functions = SOME g` >>
+     `fn_entry_state f cs` by
+       (qpat_x_assum `cs = _` SUBST1_TAC >> irule context_fn_entry_state >>
+        fs[o1_run_state_ok_def, o1_initial_state_ok_def]) >>
+     `fn_entry_inv (raw_reachable vs) C f cs` by
+       (qpat_x_assum `!name f lbl. _ ==> fn_entry_inv _ _ _ _`
+          (qspecl_then [`name`, `f`, `lbl`] mp_tac) >> asm_rewrite_tac[]) >>
+     `~cs.vs_call_ctx.cc_static` by fs[o1_run_state_ok_def] >>
+     `run_context fuel C' vs = run_blocks fuel C' g cs` by
+       (qspecl_then [`fuel`, `C'`, `vs`, `name`, `g`, `lbl`] mp_tac
+          fragExecTheory.run_context_run_blocks >> asm_rewrite_tac[]) >>
+     qpat_x_assum `run_blocks fuel C f cs = run_context fuel C vs`
+       (SUBST1_TAC o SYM) >>
+     qpat_x_assum `run_context fuel C' vs = run_blocks fuel C' g cs` SUBST1_TAC >>
+     qpat_x_assum `!n name f f' cs ds k. _ ==> lift_result _ _ _ _ _`
+       (qspecl_then [`SUC fuel`, `name`, `f`, `g`, `cs`, `cs`, `fuel`] mp_tac) >>
+     simp[le_padded_control_def, padded_exec_equiv_refl]) >>
+  conj_tac
+  >- (simp[ctx_sim_fuel_def] >> gen_tac >> strip_tac >>
+      qpat_x_assum `!fuel. terminates _ ==> lift_result _ _ _ _ _`
+        (qspec_then `fuel` mp_tac) >>
+      impl_tac >- asm_rewrite_tac[] >>
+      strip_tac >> irule unit_result_rel_dead_result_rel >>
+      Cases_on `run_context fuel C vs` >> Cases_on `run_context fuel C' vs` >>
+      fs[terminates_def, venomRetPropsTheory.run_context_not_ok, lift_result_def,
+         unit_result_rel_def, observable_equiv_def, padded_exec_equiv_def,
+         execution_frame_def, venom_state_component_equality] >>
+      rename1 `run_context fuel C vs = IntRet rv src` >>
+      qpat_x_assum `!fuel v t. run_context fuel C vs <> IntRet v t`
+        (qspecl_then [`fuel`, `rv`, `src`] mp_tac) >> simp[]) >>
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `!fuel. terminates _ ==> lift_result _ _ _ _ _`
+    (qspec_then `fuel` mp_tac) >>
+  Cases_on `run_context fuel C' vs` >>
+  fs[terminates_def, lift_result_def] >> strip_tac >> gvs[] >>
+  fs[padded_exec_equiv_def, execution_frame_def, venom_state_component_equality]
+QED
+
+
 (* The entry history as an instance of E: every frame the source run
    enters has its own singleton history.  Both coverage conjuncts of the
    lift hold at this E, so a stage whose per-function relation reads the
