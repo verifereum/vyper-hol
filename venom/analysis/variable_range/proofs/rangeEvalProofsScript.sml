@@ -359,8 +359,10 @@ Proof
   qabbrev_tac `u1 = (&w2n w1 : int)` >>
   qabbrev_tac `u2 = (&w2n w2 : int)` >>
   rpt (qpat_x_assum `Abbrev _` kall_tac) >>
-  res_tac >>
   mp_tac int256_max_pos >>
+  strip_tac >> gvs[] >>
+  res_tac >>
+  rpt (qpat_x_assum `0 <= _ ==> _` kall_tac) >>
   intLib.ARITH_TAC
 QED
 

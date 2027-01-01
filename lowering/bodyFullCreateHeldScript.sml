@@ -5720,7 +5720,7 @@ Resume create_copy_written_path[results]:
      fs[allocas_from_def,allocas_below_fmp_def] >> metis_tac[]) >>
   `eval_operand sz su = SOME (n2w n) /\ op_taint tu sz = {}` by
     (Cases_on `sz`
-     >- fs[eval_operand_def,op_taint_def]
+     >- (qpat_assum `eval_operand (Lit _) s = _` mp_tac >> simp[NoAsms,eval_operand_def,op_taint_def])
      >- (rename1 `eval_operand (Var k) s = SOME (n2w n)` >>
          `not_fresh_at a6 k` by
            (qpat_assum `!x. MEM (Var x) [Var p;target;Var k] ==> not_fresh_at a6 x`

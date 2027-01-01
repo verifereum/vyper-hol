@@ -1187,9 +1187,9 @@ Resume annassign_memory_full_execution[ordinary]:
   qexists_tac `rhs_post` >> reverse conj_tac
   >- (irule gas_outcome_full_mods_post_mono >>
       qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ rhs_post _` (irule_at Any) >>
-      simp[] >> rpt gen_tac >> Cases_on `res` >>
+      simp[] >> qunabbrev_tac `rhs_post` >> POP_ASSUM_LIST (K ALL_TAC) >> rpt gen_tac >> Cases_on `res` >>
       simp[exprSimDefsTheory.expr_exit_def,stmt_exit_ptr_def] >>
-      Cases_on `y` >> Cases_on `r'` >>
+      Cases_on `y` >> Cases_on `r` >>
       simp[exprSimDefsTheory.expr_exit_def,exprSimDefsTheory.halt_exit_def] >>
       ONCE_REWRITE_TAC [INST_TYPE [beta |-> ``:unit``] stmtSimPropsTheory.expr_exit_INR_type] >>
       simp[]) >>
