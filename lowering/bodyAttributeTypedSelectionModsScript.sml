@@ -52,31 +52,6 @@ Proof
        supported_expr_exists_def]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0054
-Proof
-  strip_tac >>
-  drule_then assume_tac attribute_body_pre_child_mods >>
-  `bind (eval_expr cx obj) (read_result cx) es0 = (INL v,ee)` by simp[bind_def] >>
-  drule_all_then strip_assume_tac (REWRITE_RULE [ETA_THM] expr_body_pre_eval_mods) >>
-  drule_then assume_tac expr_sim_inv_mods_env >>
-  drule_then assume_tac env_consistent_type_defs_get_tenv >>
-  `well_typed_expr env (Attribute ann obj fld)` by
-    (irule expr_body_pre_mods_well_typed >> goal_assum (drule_at Any)) >>
-  `?sid. expr_type obj = StructT sid /\
-         attribute_type (get_tenv cx) (StructT sid) fld = SOME ann` by
-    (fs[Once well_typed_expr_def, attribute_type_ok_def] >>
-     Cases_on `expr_type obj` >> gvs[attribute_type_def]) >>
-  `expr_sim_inv_mods mods cenv cx env es0 /\ well_typed_expr env obj` by
-    fs[expr_body_pre_mods_def] >>
-  drule_all_then assume_tac attribute_struct_post_type_mods >>
-  `?tv. evaluate_type (get_tenv cx) (StructT sid) = SOME tv /\ value_has_type tv v` by
-    (first_x_assum (qspec_then `v` mp_tac) >> simp[value_runtime_typed_def]) >>
-  drule_all_then strip_assume_tac attribute_fields_layout_mods >> gvs[] >>
-  drule_all_then strip_assume_tac attribute_type_evaluates >>
-  drule_then strip_assume_tac struct_value_shape >> gvs[] >>
-  (metis_tac [select_attr_read, sumTheory.INR_INL_11, sumTheory.INR_neq_INL])
-QED
-*)
 Theorem attribute_typed_selection_mods:
   expr_body_pre_mods mods cenv cx env (Attribute ann obj fld) es0 /\
   eval_expr cx obj es0 = (INL raw,ee) /\
@@ -90,5 +65,27 @@ Theorem attribute_typed_selection_mods:
     v = StructV vals /\ struct_has_type fs vals /\ ALOOKUP fs fld = SOME ftv /\
     ALOOKUP vals fld = SOME fv /\ read_result cx raw' ee = (INL fv,ee)
 Proof
-  cheat
+  strip_tac >>
+  drule_then assume_tac attribute_body_pre_child_mods >>
+  `bind (eval_expr cx obj) (read_result cx) es0 = (INL v,ee)` by simp[bind_def] >>
+  drule_all_then strip_assume_tac (REWRITE_RULE [ETA_THM] expr_body_pre_eval_mods) >>
+  drule_then assume_tac expr_sim_inv_mods_env >>
+  drule_then assume_tac env_consistent_type_defs_get_tenv >>
+  `well_typed_expr env (Attribute ann obj fld)` by
+    (irule expr_body_pre_mods_well_typed >> goal_assum (drule_at Any)) >>
+  `?sid. expr_type obj = StructT sid /\
+         attribute_type (get_tenv cx) (StructT sid) fld = SOME ann` by
+    (fs[Once well_typed_expr_def, attribute_type_ok_def] >>
+     Cases_on `expr_type obj` >> gvs[attribute_type_def] >>
+     rename1 `attribute_type _ (BaseT bt) _ = SOME _` >>
+     Cases_on `bt` >> gvs[attribute_type_def]) >>
+  `expr_sim_inv_mods mods cenv cx env es0 /\ well_typed_expr env obj` by
+    fs[expr_body_pre_mods_def] >>
+  drule_all_then assume_tac attribute_struct_post_type_mods >>
+  `?tv. evaluate_type (get_tenv cx) (StructT sid) = SOME tv /\ value_has_type tv v` by
+    (first_x_assum (qspec_then `v` mp_tac) >> simp[value_runtime_typed_def]) >>
+  drule_all_then strip_assume_tac attribute_fields_layout_mods >> gvs[] >>
+  drule_all_then strip_assume_tac attribute_type_evaluates >>
+  drule_then strip_assume_tac struct_value_shape >> gvs[] >>
+  (metis_tac [select_attr_read, sumTheory.INR_INL_11, sumTheory.INR_neq_INL])
 QED
