@@ -3523,6 +3523,22 @@ Proof
   irule peak_window_targets_every >> simp[]
 QED
 
+Theorem peak_target_region_alloc_all_accepted:
+  (!chunk k. window chunk k) /\ compile_state_ok a ==>
+  peak_target_region_step window {} {} a (SND (compile_alloc_dynamic sz a))
+Proof
+  strip_tac >> Cases_on `compile_alloc_dynamic sz a` >> simp[] >>
+  drule_all peak_alloc_append >> strip_tac >>
+  `added_labels a r = []` by fs[peak_single_append_def, added_labels_def, all_blocks_def] >>
+  simp[peak_target_region_step_def, peak_target_emit_from_strong] >> strip_tac >>
+  conj_tac >> rpt gen_tac >> strip_tac >>
+  drule_all peak_single_append_position >> strip_tac
+  >- (disj1_tac >> rw[peak_local_window_def] >>
+      qexistsl_tac [`[]`, `bb.bb_instructions`, `[]`, `LENGTH a.cs_current_insts`] >>
+      fs[peak_new_position_def]) >>
+  fs[mk_inst_def]
+QED
+
 Theorem peak_target_region_external_inf_return:
   (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k) /\
   (?n. bt = BaseT (BytesT (Dynamic n)) \/ bt = BaseT (StringT n)) /\
