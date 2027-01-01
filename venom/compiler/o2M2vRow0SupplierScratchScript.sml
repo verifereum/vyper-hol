@@ -477,6 +477,21 @@ Proof
      metis_tac[]
 QED
 
+Triviality m2v_addr_member_guard_use:
+  ricfWordKindTrial$comparison_guard_uses (fn_insts fn) G /\
+  b IN G /\ m2v_addr_member 0 fn b v /\
+  MEM j (fn_insts fn) /\ MEM (Var v) j.inst_operands ==>
+  j.inst_opcode = ISZERO \/ j.inst_opcode = OR \/
+  j.inst_opcode = AND \/ j.inst_opcode = ASSERT
+Proof
+  rpt strip_tac >>
+  `!x. m2v_addr_member 0 fn b x ==> x IN G` by
+    (ho_match_mp_tac o2M2vStoreLineScratchTheory.m2v_addr_member_ind >>
+     fs[ricfWordKindTrialTheory.comparison_guard_uses_def] >>
+     metis_tac[listTheory.MEM]) >>
+  metis_tac[ricfWordKindTrialTheory.comparison_guard_uses_def]
+QED
+
 Theorem m2v_lowered_mcopy_destination_derived:
   !deploy mods exps rp runtime_bc unit layouts (addr:address) art fn a ao i d rest.
     (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
@@ -535,14 +550,15 @@ Proof
            v IN pointer_derived_vars fn {ao}` by
     (rpt strip_tac >> irule pointerClosureTheory.pointer_derived_vars_closed >>
      simp[] >> metis_tac[listTheory.MEM]) >>
-  `!op. (op = ISZERO \/ op = OR \/ op = ASSERT) ==>
+  `!op. (op = ISZERO \/ op = OR \/ op = AND \/ op = ASSERT) ==>
          op <> ASSIGN /\ op <> MCOPY` by (rpt strip_tac >> gvs[]) >>
   `!v. m2v_addr_member 0 fn ao v ==>
        v IN pointer_derived_vars fn {ao} \/
        ?b. m2v_addr_member 0 fn b v /\
            !x j. m2v_addr_member 0 fn b x /\ MEM j (fn_insts fn) /\
                  MEM (Var x) j.inst_operands ==>
-                 j.inst_opcode = ISZERO \/ j.inst_opcode = OR \/ j.inst_opcode = ASSERT` by
+                 j.inst_opcode = ISZERO \/ j.inst_opcode = OR \/
+                 j.inst_opcode = AND \/ j.inst_opcode = ASSERT` by
     (ho_match_mp_tac o2M2vStoreLineScratchTheory.m2v_addr_member_ind >>
      rpt conj_tac
      >- (disj1_tac >>

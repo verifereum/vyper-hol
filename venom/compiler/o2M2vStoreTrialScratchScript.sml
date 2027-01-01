@@ -2320,8 +2320,8 @@ QED
 
 (* The comparison fact (new definition): every variable the output of an
    LT or GT over two tracked variables flows to, through the opcodes
-   m2v_addr_member follows at row 0, is used only by ISZERO, OR or ASSERT.
-   That flow is the ISZERO/OR tree under the output, so it reaches no
+   m2v_addr_member follows at row 0, is used only by ISZERO, OR, AND or ASSERT.
+   Those uses reach no
    write address, INVOKE argument or return operand. *)
 Definition m2v_ptr_compare_confined_def:
   m2v_ptr_compare_confined P fn <=>
@@ -2331,13 +2331,14 @@ Definition m2v_ptr_compare_confined_def:
       u IN fn_pv P fn /\ w IN fn_pv P fn /\ i.inst_outputs = [b] /\
       m2v_addr_member 0 fn b v /\ MEM j (fn_insts fn) /\
       MEM (Var v) j.inst_operands ==>
-      j.inst_opcode = ISZERO \/ j.inst_opcode = OR \/ j.inst_opcode = ASSERT
+      j.inst_opcode = ISZERO \/ j.inst_opcode = OR \/
+      j.inst_opcode = AND \/ j.inst_opcode = ASSERT
 End
 
 (* Supplier at the lowering output, at the lowering's pointer list, under
    the checker's typing.  Proof route: the three LT/GT the decode emitters
    put on two pointers (abiEncoder:430, :440, :441) feed ISZERO or OR,
-   which feed only ISZERO, OR or ASSERT (:430-432, :440-444); the other
+   with guard uses only (:430-432, :440-444); the other
    emitted LT/GT (range checks, loop tests, compile_compare, Min/Max) never
    have two tracked operands (lower_value_word_kind for value operands). *)
 Theorem m2v_ptr_compare_confined_lowering:
