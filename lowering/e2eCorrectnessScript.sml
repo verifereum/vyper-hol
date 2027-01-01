@@ -2593,7 +2593,9 @@ QED
 
 Definition horizon_ok_def:
   horizon_ok H <=>
-    regions_consistent (FST H) /\ storage_locks_separated (FST H) (SND H)
+    regions_consistent (FST H) /\ storage_locks_separated (FST H) (SND H) /\
+    (!b slot tv. MEM (b,slot,tv) (FST H) ==>
+      slots_in_range empty_storage (w2n slot) tv)
 End
 
 (* The fixed persistent and transient regions decode in the source state,
@@ -2684,7 +2686,21 @@ Proof
    storage_well_formed_on (initial_evaluation_context am.sources am.layouts tx NONE)
      (initial_state am' []) (FST H)` by
     (irule storage_well_formed_on_target >> simp[initial_evaluation_context_def]) >>
-  fs[storage_ok_def, horizon_ok_def, valid_horizon_def]
+  `!b slot tv. MEM (b,slot,tv) (FST H) ==>
+      slots_in_range empty_storage (w2n slot) tv` by
+    (rpt strip_tac >>
+     irule (CONJUNCT1 vyperLookupStorageTheory.slots_in_range_zero_reads) >>
+     simp[vyperStorageTheory.read_slot_def, vfmStateTheory.lookup_storage_def,
+          vfmStateTheory.empty_storage_def] >>
+     qexistsl_tac [`w2n slot`,
+       `get_storage (initial_evaluation_context am.sources am.layouts tx NONE)
+          (initial_state am' []) b`] >>
+     qpat_assum `storage_well_formed_on _ (initial_state am' []) (FST H)`
+       (mp_tac o Q.SPECL [`b`, `slot`, `tv`] o
+        REWRITE_RULE [storage_well_formed_on_def]) >>
+     simp[]) >>
+  fs[storage_ok_def, horizon_ok_def, valid_horizon_def] >>
+  first_assum ACCEPT_TAC
 QED
 
 (* TOP-LEVEL: single-call compiler correctness with fixed storage regions. *)
