@@ -32,16 +32,14 @@ Proof
   copy_append_tac copy_append_rules
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0024
-Proof
-  gen_tac >> simp_tac bool_ss [compile_bytestring_copy_len_def, LET_THM] >>
-  copy_append_tac copy_append_rules
-QED
-*)
 Theorem cs_appends_compile_bytestring_copy_len:
   !src. cs_appends (compile_bytestring_copy_len src)
 Proof
-  cheat
+  gen_tac >> simp_tac bool_ss [compile_bytestring_copy_len_def,
+      contextTheory.compile_bytestring_rounded_len_def, LET_THM] >>
+  copy_append_tac copy_append_rules >>
+  rename1 `cs_appends (_ parts)` >> Cases_on `parts` >>
+  simp[cs_appends_emit_helpers]
 QED
 
 Theorem cs_appends_compile_store_bytestring:
