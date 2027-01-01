@@ -501,7 +501,47 @@ Proof
   gvs[wordsTheory.n2w_11]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0005
+Theorem slots_in_range_disjoint_apply_writes_mutual[local]:
+  (∀storage off2 tv2.
+    slots_in_range storage off2 tv2 ⇒
+    ∀off1 sz1 writes.
+      (∀wr_off. MEM wr_off (MAP FST writes) ⇒ wr_off < sz1) ∧
+      off1 + sz1 ≤ dimword(:256) ∧
+      off2 + type_slot_size tv2 ≤ dimword(:256) ∧
+      (off1 + sz1 ≤ off2 ∨ off2 + type_slot_size tv2 ≤ off1) ⇒
+      slots_in_range (apply_writes (n2w off1) writes storage) off2 tv2) ∧
+  (∀storage off2 tvs.
+    tuple_slots_in_range storage off2 tvs ⇒
+    ∀off1 sz1 writes.
+      (∀wr_off. MEM wr_off (MAP FST writes) ⇒ wr_off < sz1) ∧
+      off1 + sz1 ≤ dimword(:256) ∧
+      off2 + type_slot_size_list tvs ≤ dimword(:256) ∧
+      (off1 + sz1 ≤ off2 ∨ off2 + type_slot_size_list tvs ≤ off1) ⇒
+      tuple_slots_in_range (apply_writes (n2w off1) writes storage) off2 tvs) ∧
+  (∀storage off2 tv n.
+    static_slots_in_range storage off2 tv n ⇒
+    ∀off1 sz1 writes.
+      (∀wr_off. MEM wr_off (MAP FST writes) ⇒ wr_off < sz1) ∧
+      off1 + sz1 ≤ dimword(:256) ∧
+      off2 + n * type_slot_size tv ≤ dimword(:256) ∧
+      (off1 + sz1 ≤ off2 ∨ off2 + n * type_slot_size tv ≤ off1) ⇒
+      static_slots_in_range (apply_writes (n2w off1) writes storage) off2 tv n) ∧
+  (∀storage off2 tv n.
+    dyn_slots_in_range storage off2 tv n ⇒
+    ∀off1 sz1 writes.
+      (∀wr_off. MEM wr_off (MAP FST writes) ⇒ wr_off < sz1) ∧
+      off1 + sz1 ≤ dimword(:256) ∧
+      off2 + n * type_slot_size tv ≤ dimword(:256) ∧
+      (off1 + sz1 ≤ off2 ∨ off2 + n * type_slot_size tv ≤ off1) ⇒
+      dyn_slots_in_range (apply_writes (n2w off1) writes storage) off2 tv n) ∧
+  (∀storage off2 ftypes.
+    struct_slots_in_range storage off2 ftypes ⇒
+    ∀off1 sz1 writes.
+      (∀wr_off. MEM wr_off (MAP FST writes) ⇒ wr_off < sz1) ∧
+      off1 + sz1 ≤ dimword(:256) ∧
+      off2 + type_slot_size_fields ftypes ≤ dimword(:256) ∧
+      (off1 + sz1 ≤ off2 ∨ off2 + type_slot_size_fields ftypes ≤ off1) ⇒
+      struct_slots_in_range (apply_writes (n2w off1) writes storage) off2 ftypes)
 Proof
   ho_match_mp_tac slots_in_range_ind >>
   rpt conj_tac >> rpt gen_tac >>
@@ -538,6 +578,7 @@ Proof
          conj_tac >- gvs[type_slot_size_def] >>
          qexists_tac `sz1` >> gvs[type_slot_size_def]) >>
       gvs[slots_in_range_def])
+  >>~- ([`F`], gvs[slots_in_range_def])
   >- (rpt strip_tac >>
       qpat_x_assum `slots_in_range _ _ (TupleTV _)`
         (assume_tac o PURE_ONCE_REWRITE_RULE [slots_in_range_def]) >>
@@ -594,51 +635,6 @@ Proof
       POP_ASSUM_LIST (MAP_EVERY assume_tac o filter (numSyntax.is_leq o concl)) >>
       decide_tac)
 QED
-*)
-Theorem slots_in_range_disjoint_apply_writes_mutual[local]:
-  (∀storage off2 tv2.
-    slots_in_range storage off2 tv2 ⇒
-    ∀off1 sz1 writes.
-      (∀wr_off. MEM wr_off (MAP FST writes) ⇒ wr_off < sz1) ∧
-      off1 + sz1 ≤ dimword(:256) ∧
-      off2 + type_slot_size tv2 ≤ dimword(:256) ∧
-      (off1 + sz1 ≤ off2 ∨ off2 + type_slot_size tv2 ≤ off1) ⇒
-      slots_in_range (apply_writes (n2w off1) writes storage) off2 tv2) ∧
-  (∀storage off2 tvs.
-    tuple_slots_in_range storage off2 tvs ⇒
-    ∀off1 sz1 writes.
-      (∀wr_off. MEM wr_off (MAP FST writes) ⇒ wr_off < sz1) ∧
-      off1 + sz1 ≤ dimword(:256) ∧
-      off2 + type_slot_size_list tvs ≤ dimword(:256) ∧
-      (off1 + sz1 ≤ off2 ∨ off2 + type_slot_size_list tvs ≤ off1) ⇒
-      tuple_slots_in_range (apply_writes (n2w off1) writes storage) off2 tvs) ∧
-  (∀storage off2 tv n.
-    static_slots_in_range storage off2 tv n ⇒
-    ∀off1 sz1 writes.
-      (∀wr_off. MEM wr_off (MAP FST writes) ⇒ wr_off < sz1) ∧
-      off1 + sz1 ≤ dimword(:256) ∧
-      off2 + n * type_slot_size tv ≤ dimword(:256) ∧
-      (off1 + sz1 ≤ off2 ∨ off2 + n * type_slot_size tv ≤ off1) ⇒
-      static_slots_in_range (apply_writes (n2w off1) writes storage) off2 tv n) ∧
-  (∀storage off2 tv n.
-    dyn_slots_in_range storage off2 tv n ⇒
-    ∀off1 sz1 writes.
-      (∀wr_off. MEM wr_off (MAP FST writes) ⇒ wr_off < sz1) ∧
-      off1 + sz1 ≤ dimword(:256) ∧
-      off2 + n * type_slot_size tv ≤ dimword(:256) ∧
-      (off1 + sz1 ≤ off2 ∨ off2 + n * type_slot_size tv ≤ off1) ⇒
-      dyn_slots_in_range (apply_writes (n2w off1) writes storage) off2 tv n) ∧
-  (∀storage off2 ftypes.
-    struct_slots_in_range storage off2 ftypes ⇒
-    ∀off1 sz1 writes.
-      (∀wr_off. MEM wr_off (MAP FST writes) ⇒ wr_off < sz1) ∧
-      off1 + sz1 ≤ dimword(:256) ∧
-      off2 + type_slot_size_fields ftypes ≤ dimword(:256) ∧
-      (off1 + sz1 ≤ off2 ∨ off2 + type_slot_size_fields ftypes ≤ off1) ⇒
-      struct_slots_in_range (apply_writes (n2w off1) writes storage) off2 ftypes)
-Proof
-  cheat
-QED
 
 Theorem slots_in_range_disjoint_apply_writes:
   slots_in_range storage off2 tv2 ∧
@@ -653,7 +649,22 @@ Proof
   simp[] >> qexists_tac `sz1` >> gvs[]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0006
+Theorem slots_in_range_read_agree:
+  (!s b tv t c.
+    (!i. i < type_slot_size tv ==> read_slot s (b+i) = read_slot t (c+i)) ==>
+    (slots_in_range s b tv <=> slots_in_range t c tv)) /\
+  (!s b tvs t c.
+    (!i. i < type_slot_size_list tvs ==> read_slot s (b+i) = read_slot t (c+i)) ==>
+    (tuple_slots_in_range s b tvs <=> tuple_slots_in_range t c tvs)) /\
+  (!s b tv n t c.
+    (!i. i < n * type_slot_size tv ==> read_slot s (b+i) = read_slot t (c+i)) ==>
+    (static_slots_in_range s b tv n <=> static_slots_in_range t c tv n)) /\
+  (!s b tv n t c.
+    (!i. i < n * type_slot_size tv ==> read_slot s (b+i) = read_slot t (c+i)) ==>
+    (dyn_slots_in_range s b tv n <=> dyn_slots_in_range t c tv n)) /\
+  (!s b fields t c.
+    (!i. i < type_slot_size_fields fields ==> read_slot s (b+i) = read_slot t (c+i)) ==>
+    (struct_slots_in_range s b fields <=> struct_slots_in_range t c fields))
 Proof
   ho_match_mp_tac slots_in_range_ind >> rpt conj_tac >> rpt gen_tac >>
   rpt strip_tac >>
@@ -693,26 +704,6 @@ Proof
   pure_rewrite_tac[type_slot_size_def, arithmeticTheory.MULT_CLAUSES,
                    GSYM arithmeticTheory.ADD_ASSOC] >>
   (impl_tac >- decide_tac) >> simp[])
-QED
-*)
-Theorem slots_in_range_read_agree:
-  (!s b tv t c.
-    (!i. i < type_slot_size tv ==> read_slot s (b+i) = read_slot t (c+i)) ==>
-    (slots_in_range s b tv <=> slots_in_range t c tv)) /\
-  (!s b tvs t c.
-    (!i. i < type_slot_size_list tvs ==> read_slot s (b+i) = read_slot t (c+i)) ==>
-    (tuple_slots_in_range s b tvs <=> tuple_slots_in_range t c tvs)) /\
-  (!s b tv n t c.
-    (!i. i < n * type_slot_size tv ==> read_slot s (b+i) = read_slot t (c+i)) ==>
-    (static_slots_in_range s b tv n <=> static_slots_in_range t c tv n)) /\
-  (!s b tv n t c.
-    (!i. i < n * type_slot_size tv ==> read_slot s (b+i) = read_slot t (c+i)) ==>
-    (dyn_slots_in_range s b tv n <=> dyn_slots_in_range t c tv n)) /\
-  (!s b fields t c.
-    (!i. i < type_slot_size_fields fields ==> read_slot s (b+i) = read_slot t (c+i)) ==>
-    (struct_slots_in_range s b fields <=> struct_slots_in_range t c fields))
-Proof
-  cheat
 QED
 
 Theorem slots_in_range_relative_frame:
@@ -1265,7 +1256,11 @@ Proof
       decode_base_from_slot_def]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0007
+Theorem encode_base_slots_in_range:
+  !bt v writes (addr:num) storage.
+  value_has_type (BaseTV bt) v /\ well_formed_type_value (BaseTV bt) /\
+  encode_value (BaseTV bt) v = SOME writes ==>
+  slots_in_range (apply_writes (n2w addr) writes storage) addr (BaseTV bt)
 Proof
   rpt strip_tac >>
   drule_all encode_decode_roundtrip_all >>
@@ -1278,22 +1273,15 @@ Proof
                        read_slot_after_apply_writes_single] >>
     irule encode_base_to_slot_canonical >> metis_tac[])) >>
   (all_tac >>~- ([`w2n _ <= _`],
-    simp[decode_dyn_bytes_def, AllCaseEqs(), read_slot_def] >> rpt strip_tac >> gvs[])) >>
+    simp[decode_dyn_bytes_def, AllCaseEqs(), read_slot_def] >> rpt strip_tac >> gvs[]))
+  >~ [`v <> StringV ""`] >- gvs[encode_value_def]
+  >~ [`v <> BytesV []`] >- gvs[encode_value_def] >>
   rename1 `BytesT bnd` >> Cases_on `bnd` >>
   gvs[slots_in_range_def, decode_value_def]
   >- (strip_tac >> gvs[encode_value_def, AllCaseEqs(),
                        read_slot_after_apply_writes_single] >>
       irule encode_base_to_slot_canonical >> metis_tac[]) >>
   simp[decode_dyn_bytes_def, AllCaseEqs(), read_slot_def] >> rpt strip_tac >> gvs[]
-QED
-*)
-Theorem encode_base_slots_in_range:
-  !bt v writes (addr:num) storage.
-  value_has_type (BaseTV bt) v /\ well_formed_type_value (BaseTV bt) /\
-  encode_value (BaseTV bt) v = SOME writes ==>
-  slots_in_range (apply_writes (n2w addr) writes storage) addr (BaseTV bt)
-Proof
-  cheat
 QED
 
 Theorem encode_flag_slots_in_range:
