@@ -41,7 +41,14 @@ Proof
 QED
 
 Resume nonbytes_expr_val_at_memory_window_separation[shared]:
-  gvs[] >> drule_all nonbytes_nonword_local_val_path >> strip_tac >>
+  gvs[] >>
+  `~is_inf_bytestring_type sty` by
+    (CCONTR_TAC >> fs[] >> Cases_on `sty` >> gvs[] >>
+     rename1 `BaseT bt` >> Cases_on `bt` >> gvs[] >>
+     Cases_on `dty` >> gvs[vyperTypeSystemTheory.type_widens_to_def, vyperTypeSystemTheory.arg_type_fits_def] >>
+     rename1 `BaseT bt` >> Cases_on `bt` >>
+     gvs[vyperTypeSystemTheory.type_widens_to_def, vyperTypeSystemTheory.arg_type_fits_def]) >>
+  drule_all nonbytes_nonword_local_val_path >> strip_tac >>
   Cases_on `p` >> gvs[place_ptr_rel_def, slot_loc_def, AllCaseEqs()] >>
   rename1 `write_place cx (MemoryPlace dest path) v ee = (INL (),ff)` >>
   drule write_memory_place_entry_update >> strip_tac >>
