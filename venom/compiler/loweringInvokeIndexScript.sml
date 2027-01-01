@@ -17201,6 +17201,89 @@ Proof
         simp[EVERY_EL, LIST_REL_EL_EQN])
 QED
 
+Theorem checked_writer_return_buffer_operand:
+  (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
+   else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit /\
+  check_contract deploy layouts (addr:address) mods = SOME art /\
+  exports_ok layouts addr mods exps /\
+  classify_functions_unit mods exps = (exts,ints,fb,ctor,imp_ctors) /\
+  MEM func unit.cu_context.ctx_functions /\ MEM call (fn_insts func) /\
+  call.inst_opcode = INVOKE /\ decode_invoke call = SOME (label,Var r::args) /\
+  ^index_return_buffer_label mods deploy label ==>
+  r IN alloca_roots func /\
+  !i ops d. MEM i (fn_insts func) /\ mem_write_ops i = SOME ops /\
+    ops.iao_ofst = Var d ==> d NOTIN pointer_derived_vars func {r}
+Proof
+  BETA_TAC >> disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  `lowering_context_ok unit.cu_context` by
+    (Cases_on `deploy` >> fs[] >|
+      [drule_then (ACCEPT_TAC o CONJUNCT1)
+         linkedRawUnitShapeTheory.lower_vyper_deploy_unit_raw_shape_mods,
+       drule_then (ACCEPT_TAC o CONJUNCT1)
+         linkedRawUnitShapeTheory.lower_vyper_runtime_unit_raw_shape_mods]) >>
+  mp_tac (full_beta (Q.INST [
+    `E` |-> `^module_index_env mods deploy`,
+    `R` |-> `^index_excluded_root art`,
+    `ret_buf_label` |-> `^index_return_buffer_label mods deploy`]
+    loweringWriteRootTheory.lowered_unit_mods_write_roots_with_return_buffers)) >>
+  impl_tac
+  >- (conj_tac >- first_assum ACCEPT_TAC >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      conj_tac
+      >- (rpt gen_tac >> disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+          drule_all_then ACCEPT_TAC (full_beta checked_writer_return_buffer_point)) >>
+      conj_tac
+      >- (gen_tac >> disch_tac >> disj2_tac >>
+          mp_tac (full_beta (Q.INST [
+            `ret_buf_label` |-> `^index_return_buffer_label mods deploy`]
+            (INST_TYPE [alpha |-> ``:address``] checked_writer_default_child))) >>
+          impl_tac >- first_assum ACCEPT_TAC >>
+          disch_then (qspec_then `ce` match_mp_tac) >> first_assum ACCEPT_TAC) >>
+      conj_tac >- (disj2_tac >> simp[]) >>
+      conj_tac
+      >- (rpt gen_tac >> disch_tac >>
+          match_mp_tac (full_beta declared_local_keeps_module_index_env) >>
+          first_assum ACCEPT_TAC) >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      conj_tac
+      >- (rpt gen_tac >> strip_tac >>
+          drule_all (full_beta checked_writer_internal_package) >> simp[]) >>
+      conj_tac
+      >- (rpt gen_tac >> strip_tac >>
+          `deploy = F` by simp[] >>
+          `EVERY (no_neg_exp_expr o SND) (consts_env_mods mods)` by
+            (fs[] >> drule_then ACCEPT_TAC runtime_lowering_no_neg_const_rows) >>
+          PairCases_on `source` >> PairCases_on `pack` >>
+          fs[pair_case_thm] >>
+          drule_all (full_beta checked_writer_external_package) >> simp[]) >>
+      conj_tac
+      >- (gen_tac >> strip_tac >>
+          `deploy = F` by simp[] >>
+          `EVERY (no_neg_exp_expr o SND) (consts_env_mods mods)` by
+            (fs[] >> drule_then ACCEPT_TAC runtime_lowering_no_neg_const_rows) >>
+          `EVERY ^index_group_write_guard groups` by
+            (qpat_assum `groups = _` SUBST1_TAC >>
+             ONCE_REWRITE_TAC [EVERY_MAP] >> ONCE_REWRITE_TAC [EVERY_MEM] >>
+             simp_tac bool_ss [combinTheory.o_DEF] >> gen_tac >> strip_tac >> fs[] >>
+             drule_all (full_beta (Q.INST [`target` |-> `rp.rpol_target`]
+               checked_writer_group_package)) >>
+             disch_then (qspec_then `rp` assume_tac) >> fs[]) >>
+          pop_assum (assume_tac o full_beta) >>
+          qpat_assum `deploy = F` (fn eq => PURE_REWRITE_TAC [eq]) >>
+          conj_tac >- first_assum ACCEPT_TAC >>
+          drule_then ACCEPT_TAC (full_beta group_dispatch_jobs_keep_guard)) >>
+      conj_tac
+      >- (rpt gen_tac >> strip_tac >> fs[] >>
+          drule_all (full_beta checked_writer_fallback_package) >> simp[]) >>
+      rpt gen_tac >> strip_tac >> fs[] >>
+      drule_all (full_beta checked_writer_constructor_package) >> simp[]) >>
+  disch_then (qspec_then `func` (mp_tac o full_beta) o ONCE_REWRITE_RULE [EVERY_MEM]) >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  disch_then (qspecl_then [`call`,`label`,`Var r::args`] mp_tac o CONJUNCT2) >>
+  asm_simp_tac bool_ss [] >> strip_tac >>
+  fs[] >> first_assum ACCEPT_TAC
+QED
+
 Triviality group_dispatch_job_environments:
   EVERY (^grouped_package_env mods) groups ==>
   !st. EVERY (^grouped_job_env mods) (FST (compile_group_dispatch_linear groups lbl st))
