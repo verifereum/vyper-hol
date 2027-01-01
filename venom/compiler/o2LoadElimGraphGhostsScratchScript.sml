@@ -1147,6 +1147,21 @@ Proof
   disch_then (qspec_then `lo` mp_tac) >> simp[]
 QED
 
+Triviality le_reached_alloca_next_valid:
+  o1_run_state_ok vs /\
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst q ==>
+  !aid b sz. FLOOKUP q.vs_allocas aid = SOME (b,sz) ==> b + sz <= q.vs_alloca_next
+Proof
+  strip_tac >>
+  `vs.vs_allocas = FEMPTY` by fs[o1PassContractTheory.o1_run_state_ok_def,
+                                 unitTransformDefsTheory.o1_initial_state_ok_def] >>
+  `frame_reachable F vs C stk PG G tn fn inst q` by
+    metis_tac[decodeStopReachTheory.frame_reachable_while_unrestricted] >>
+  drule_all o1LowerDloadStackFrontierTheory.ld_frame_reachable_current_alloca_inv >>
+  simp[venomMemDefsTheory.alloca_inv_def, venomMemDefsTheory.alloca_next_valid_def] >>
+  metis_tac[]
+QED
+
 Theorem le_lk_op_new_bytes_from_lo:
   ^le_in /\ ^le_lo /\ o2_setfmp_run_ok C vs /\
   frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
@@ -1353,6 +1368,76 @@ Proof
     (Induct >> simp[] >> strip_tac >> metis_tac[ADD_SUC, DECIDE ``SUC d <= m ==> d <= m /\ d < m:num``]) >>
   qpat_x_assum `!d. d <= LENGTH mid ==> _` (qspec_then `LENGTH mid` mp_tac) >>
   simp[ADD_CLAUSES] >> metis_tac[ADD_COMM]
+QED
+
+Theorem le_lk_loc_static_new_bytes:
+  ^le_in /\ ^le_lo /\ o2_setfmp_run_ok C vs /\
+  le_occ_prefix C fn s0 (pre ++ g :: mid) inst s /\
+  le_ghost_visits vs C stk fn PG (pre ++ g :: mid) gs /\
+  FLOOKUP (le_occ_after g).vs_allocas aid = SOME (b,z) /\
+  b <= a /\ a + addr_space_word_scale AddrSp_Memory <= b + z /\
+  EVERY (le_occ_keeps AddrSp_Memory a) mid ==>
+  !bb n k q r j.
+    MEM (StepOcc bb n k q r) mid /\
+    a <= j /\ j < a + addr_space_word_scale AddrSp_Memory ==>
+    j NOTIN new_site_bytes q r
+Proof
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  `?past tail. mid = past ++ StepOcc bb n k q r :: tail` by metis_tac[MEM_SPLIT] >>
+  `pre ++ g :: mid = (pre ++ g :: past) ++ StepOcc bb n k q r :: tail` by simp[] >>
+  `le_occ_prefix C fn s0 (pre ++ g :: past) (EL n bb.bb_instructions) q` by
+    metis_tac[le_occ_prefix_step_split] >>
+  `le_occ_chain (le_occ_after g) past q` by
+    (drule le_occ_prefix_chain >> simp[le_occ_chain_append, le_occ_chain_def] >> metis_tac[]) >>
+  `EVERY (le_occ_valid C fn) past` by
+    (qpat_assum `le_occ_prefix C fn s0 (pre ++ g :: past) _ q`
+       (mp_tac o MATCH_MP (SPEC_ALL le_occ_prefix_valid)) >> simp[]) >>
+  `FLOOKUP q.vs_allocas aid = SOME (b,z)` by
+    metis_tac[loadElimStaticRootedTheory.le_occ_chain_static_site_preserved] >>
+  `?ix. LENGTH (pre ++ g :: past) = SUC ix` by
+    (qexists_tac `LENGTH pre + LENGTH past` >> simp[ADD_CLAUSES]) >>
+  `SUC ix < LENGTH (pre ++ g :: mid) /\
+   EL (SUC ix) (pre ++ g :: mid) = StepOcc bb n k q r` by
+    (qpat_assum `pre ++ g :: mid = _` SUBST1_TAC >>
+     qpat_assum `LENGTH (pre ++ g :: past) = SUC ix` (fn th => REWRITE_TAC [GSYM th]) >>
+     simp[EL_APPEND_EQN]) >>
+  `?G tn. frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
+       vs C stk PG G tn fn (EL n bb.bb_instructions) q /\ ~decode_stop G tn fn q` by
+    (qpat_assum `le_ghost_visits _ _ _ _ _ _ _` (mp_tac o REWRITE_RULE [le_ghost_visits_def]) >>
+     disch_then (qspecl_then [`ix`, `bb`, `n`, `k`, `q`, `r`] mp_tac) >>
+     simp[] >> metis_tac[]) >>
+  qabbrev_tac `i = EL n bb.bb_instructions` >>
+  `frame_reachable F vs C stk PG G tn fn i q` by
+    metis_tac[decodeStopReachTheory.frame_reachable_while_unrestricted] >>
+  `taint_var_bounded tn.t_var` by metis_tac[frame_reachable_taint_var_bounded] >>
+  `le_occ_valid C fn (StepOcc bb n k q r) /\ le_occ_keeps AddrSp_Memory a (StepOcc bb n k q r)` by
+    metis_tac[le_occ_prefix_member, EVERY_MEM, MEM_APPEND] >>
+  `step_inst k C i q = OK r` by fs[le_occ_valid_def, Abbr `i`] >>
+  `i.inst_opcode <> INVOKE` by metis_tac[le_occ_keeps_memory_byte, Abbr `i`] >>
+  `j < b + z` by decide_tac >>
+  Cases_on `i.inst_opcode = SETFMP`
+  >- (`new_site_bytes q r = {}` by metis_tac[le_lk_op_setfmp_no_new_bytes] >> simp[]) >>
+  Cases_on `i.inst_opcode = DALLOCA`
+  >- (`r.vs_allocas = q.vs_allocas` by
+        (mp_tac (Q.INST [`i` |-> `i`, `fuel` |-> `k`, `s` |-> `q`, `s'` |-> `r`]
+          lowerDloadOwnershipTheory.ld_step_nonallocation_fields) >> simp[]) >>
+      `ctx_has_dalloca C` by
+        metis_tac[frameAllocationOwnershipTheory.frame_reachable_dalloca,
+                  o1LowerDloadGhostTheory.frame_reachable_active_inst] >>
+      drule_all le_reached_allocas_below_fmp >> strip_tac >>
+      `b + z <= w2n q.vs_initial_fmp` by metis_tac[] >>
+      `j < w2n q.vs_fmp` by decide_tac >>
+      simp[new_site_bytes_def, FLOOKUP_DEF] >> metis_tac[NOT_LESS]) >>
+  `step_inst_base i q = OK r` by metis_tac[venomExecSemanticsTheory.step_inst_non_invoke] >>
+  `i.inst_opcode <> DRET` by
+    (strip_tac >> qpat_x_assum `step_inst_base i q = OK r` mp_tac >>
+     simp[venomExecSemanticsTheory.step_inst_base_DRET, AllCaseEqs()] >> rpt strip_tac >>
+     rename1 `pair_dret_words _ = SOME pairs` >>
+     qabbrev_tac `packed = pack_dret_dynamic q.vs_call_entry_fmp pairs q` >>
+     PairCases_on `packed` >> gvs[]) >>
+  `b + z <= q.vs_alloca_next` by metis_tac[le_reached_alloca_next_valid] >>
+  `j < q.vs_alloca_next` by decide_tac >>
+  metis_tac[step_inst_base_new_site_bytes_frontier]
 QED
 
 Theorem le_round_singleton_copy_ghosts_add:
