@@ -154,7 +154,10 @@ Proof
   strip_tac >>
   `abi_embedded_static_size sf (EL i tys) = 32` by
     (drule_all abi_decoder_primitive_cases >> strip_tac >>
-     gvs[] >> metis_tac[abi_decoder_primitive_base_stride,
-                       abi_decoder_primitive_flag_stride]) >>
+     gvs[]
+     >- (`~is_inf_bytestring_type (BaseT bt)` by
+           (Cases_on `bt` >> fs[is_word_type_def]) >>
+         metis_tac[abi_decoder_primitive_base_stride]) >>
+     metis_tac[abi_decoder_primitive_flag_stride]) >>
   drule_all abi_decoder_tuple_primitive_head_bound >> strip_tac >> decide_tac
 QED

@@ -154,11 +154,14 @@ QED
 (* Primitive callers establish coherence from the existing typed precondition. *)
 (* Base-type coherence follows from the source evaluator itself. This includes
    dynamic Bytes/String and unused zero-length fixed-byte array children. *)
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0024
+Theorem abi_decoder_base_caller_coherent:
+  ~is_inf_bytestring_type (BaseT bt) /\ evaluate_type env (BaseT bt) = SOME tv ==>
+  abi_decoder_coherent ce env sf (BaseT bt) tv
 Proof
   Cases_on `bt` >>
   FIRST [rename1 `BytesT bnd` >> Cases_on `bnd`, all_tac] >>
-  simp_tac bool_ss [Once evaluate_type_def, AllCaseEqs(), LET_THM] >>
+  simp_tac bool_ss [vyperTypeSystemTheory.is_inf_bytestring_type_def, Once evaluate_type_def,
+                    AllCaseEqs(), LET_THM] >>
   rpt strip_tac >> gvs[] >>
   asm_simp_tac bool_ss
     [abi_decoder_coherent_base_iff, abi_decoder_scalar_valid_def,
@@ -168,13 +171,6 @@ Proof
      is_dynamic_def, is_abi_dynamic_def, abi_embedded_static_size_def,
      abi_static_size_def, abi_member_head_size_def, static_length_def] >>
   gvs[] >> decide_tac
-QED
-*)
-Theorem abi_decoder_base_caller_coherent:
-  evaluate_type env (BaseT bt) = SOME tv ==>
-  abi_decoder_coherent ce env sf (BaseT bt) tv
-Proof
-  cheat
 QED
 
 Theorem abi_decoder_base_word_scalar_valid:

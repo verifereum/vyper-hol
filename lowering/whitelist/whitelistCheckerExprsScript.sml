@@ -58,7 +58,9 @@ Theorem checker_hashmap_key_supported:
 Proof
   Cases_on `ty` >> simp[hashmap_key_type_def, supported_hashmap_key_type_def]
   >- (rename1 `BaseT bt` >> strip_tac >>
-      drule well_formed_base_scalar >> strip_tac >>
+      `~is_inf_bytestring_type (BaseT bt)` by
+        (Cases_on `bt` >> fs[hashmap_key_type_def]) >>
+      drule_all well_formed_base_scalar >> strip_tac >>
       Cases_on `bt` >> gvs[hashmap_key_type_def, supported_scalar_type_def,
                              supported_word_type_def]) >>
   simp[supported_scalar_type_def]

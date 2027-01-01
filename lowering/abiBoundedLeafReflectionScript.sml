@@ -44,7 +44,9 @@ Proof
   drule_all abi_decoder_clamp_entry_ok >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0040
+Theorem abi_base_typed_admissible:
+  ~is_inf_bytestring_type (BaseT bt) /\ value_has_type (BaseTV bt) v /\ vyper_to_abi_base bt v = SOME av ==>
+  abi_vyper_admissible env (BaseT bt) av
 Proof
   Cases_on `bt` >> Cases_on `v` >>
   simp[vyper_to_abi_base_def, value_has_type_def] >> rpt strip_tac >>
@@ -55,13 +57,6 @@ Proof
   qspec_then `word_of_bytes_be l : address` mp_tac w2n_lt >>
   simp[within_int_bound_def, dimword_def] >>
   CONV_TAC (DEPTH_CONV fcpLib.INDEX_CONV) >> simp[]
-QED
-*)
-Theorem abi_base_typed_admissible:
-  value_has_type (BaseTV bt) v /\ vyper_to_abi_base bt v = SOME av ==>
-  abi_vyper_admissible env (BaseT bt) av
-Proof
-  cheat
 QED
 
 Theorem abi_base_typed_conversion_has_type:
@@ -114,6 +109,8 @@ Proof
      simp[LENGTH_TAKE_EQ, dividesTheory.divides_def]) >>
   `bs = enc (vyper_base_to_abi_type bt) av ++ DROP 32 bs` by
     metis_tac[TAKE_DROP] >>
+  `~is_inf_bytestring_type (BaseT bt)` by
+    (Cases_on `bt` >> fs[is_word_type_def]) >>
   drule_all abi_base_typed_admissible >> strip_tac >>
   qpat_assum `bs = _ ++ _` (fn th => once_rewrite_tac[th]) >>
   conj_tac
