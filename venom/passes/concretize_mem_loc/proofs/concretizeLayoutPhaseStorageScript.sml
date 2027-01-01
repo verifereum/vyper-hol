@@ -6,8 +6,8 @@ Ancestors concretizeLayoutCutSafe concretizeLayoutPhaseBindings concretizeLayout
   o1PassContract ptrDiscipline frameRelocationLocal list memSafeRun venomWf
 
 Theorem layout_state_read_trace_step:
-  vs0.vs_allocas = FEMPTY /\ layout_cut_safe D lo ncut vs0 C q /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\
+  vs0.vs_allocas = FEMPTY /\ layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C q /\
+  EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   ~g.lop_pending /\ layout_ordinary_entry D lo vs0 C C' q0 es qs q g s t /\
   g.lop_config = JointConfig stk PG G tn fn inst s oms om hs h /\
@@ -16,7 +16,7 @@ Theorem layout_state_read_trace_step:
   EL g.lop_cursor es = SOME (OriginOrdinary fuel post) /\
   MEM inst.inst_opcode [SLOAD; TLOAD] /\ inst.inst_operands = [arg] /\
   inst.inst_outputs = [v] /\
-  o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   get_instruction g.lop_origin.lbo_source s.vs_inst_idx = SOME inst /\
   step_inst_base inst s = OK post ==>
   ?k tpost. step_inst_base inst t = OK tpost /\ k.lop_pending /\
@@ -40,12 +40,12 @@ Proof
   simp[layout_ordinary_state_def] >> strip_tac >> gvs[] >> fs[ETA_AX] >>
   drule_at (Pat `local_rel _ _ _ _ _ _ _`)
     (REWRITE_RULE[ETA_AX] concretize_state_read_local_complete) >>
-  disch_then (drule_at (Pat `layout_cut_safe _ _ _ _ _ _`)) >>
+  disch_then (drule_at (Pat `layout_cut_safe_of fn_concretize_ptr_ok _ _ _ _ _ _`)) >>
   disch_then (drule_at (Pat `step_inst_base _ _ = OK _`)) >>
   disch_then (drule_at (Pat `relocation_taint_le _ _ _`)) >>
   disch_then (drule_at (Pat `joint_trace _ _ _ _ _ _`)) >>
   disch_then (drule_at (Pat `resolved_config_ok _ _ _`)) >>
-  disch_then (drule_at (Pat `fn_ptr_ok _ _`)) >>
+  disch_then (drule_at (Pat `fn_concretize_ptr_ok _ _`)) >>
   disch_then (drule_at (Pat `concretize_supplement _ _ _ _`)) >>
   simp[] >> strip_tac >>
   `inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> DALLOCA /\
@@ -62,8 +62,8 @@ Proof
 QED
 
 Theorem layout_state_write_trace_step:
-  vs0.vs_allocas = FEMPTY /\ layout_cut_safe D lo ncut vs0 C q /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\
+  vs0.vs_allocas = FEMPTY /\ layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C q /\
+  EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   ~g.lop_pending /\ layout_ordinary_entry D lo vs0 C C' q0 es qs q g s t /\
   g.lop_config = JointConfig stk PG G tn fn inst s oms om hs h /\
@@ -71,7 +71,7 @@ Theorem layout_state_write_trace_step:
   g.lop_cursor < LENGTH es /\
   EL g.lop_cursor es = SOME (OriginOrdinary fuel post) /\
   MEM inst.inst_opcode [SSTORE; TSTORE] /\
-  o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   get_instruction g.lop_origin.lbo_source s.vs_inst_idx = SOME inst /\
   step_inst_base inst s = OK post ==>
   ?k tpost. step_inst_base inst t = OK tpost /\ k.lop_pending /\
@@ -100,12 +100,12 @@ Proof
   simp[layout_ordinary_state_def] >> strip_tac >> gvs[] >> fs[ETA_AX] >>
   drule_at (Pat `local_rel _ _ _ _ _ _ _`)
     (REWRITE_RULE[ETA_AX] concretize_state_write_local_complete) >>
-  disch_then (drule_at (Pat `layout_cut_safe _ _ _ _ _ _`)) >>
+  disch_then (drule_at (Pat `layout_cut_safe_of fn_concretize_ptr_ok _ _ _ _ _ _`)) >>
   disch_then (drule_at (Pat `step_inst_base _ _ = OK _`)) >>
   disch_then (drule_at (Pat `relocation_taint_le _ _ _`)) >>
   disch_then (drule_at (Pat `joint_trace _ _ _ _ _ _`)) >>
   disch_then (drule_at (Pat `resolved_config_ok _ _ _`)) >>
-  disch_then (drule_at (Pat `fn_ptr_ok _ _`)) >>
+  disch_then (drule_at (Pat `fn_concretize_ptr_ok _ _`)) >>
   disch_then (drule_at (Pat `concretize_supplement _ _ _ _`)) >>
   simp[] >> strip_tac >>
   `post.vs_inst_idx = s.vs_inst_idx` by metis_tac[step_inst_base_preserves_inst_idx] >>

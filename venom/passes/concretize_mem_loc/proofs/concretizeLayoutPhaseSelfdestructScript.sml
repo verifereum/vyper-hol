@@ -32,19 +32,19 @@ QED
 
 
 Theorem layout_selfdestruct_halt:
-  layout_cut_safe D lo ncut vs0 C q /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
+  layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C q /\ EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   ~g.lop_pending /\ layout_ordinary_entry D lo vs0 C C' q0 es qs q g s t /\
   g.lop_config = JointConfig stk PG G tn fn inst s oms om hs h /\
   g.lop_ids = birth::ids /\ g.lop_anns = (rp,rv)::anns /\
-  o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   inst.inst_opcode = SELFDESTRUCT /\ active_inst fn inst s /\
   step_inst_base inst s = Halt post ==>
   ?tpost. step_inst_base inst t = Halt tpost /\
     dead_result_rel D (Halt post) (Halt tpost)
 Proof
   strip_tac >>
-  `gas_cut ncut vs0 s /\ ptr_discipline_upto F lo ncut C vs0` by
+  `gas_cut ncut vs0 s /\ ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut C vs0` by
     (drule_all layout_ordinary_entry_cut >> simp[]) >>
   `layout_ordinary_trace vs0 C q0 es qs q g s /\
    layout_ordinary_state D lo C' q0 es qs g s t` by
@@ -68,7 +68,7 @@ Proof
       (Q.INST [`D` |-> `<| d_stor := K (K UNIV); d_trans := K (K UNIV);
         d_imm := K UNIV; d_ret := K {} |>`]
         (SPEC_ALL concretize_selfdestruct_complete)))] >>
-  `taint_within_upto F D ncut C vs0` by fs[layout_cut_safe_def] >>
+  `taint_within_upto F D ncut C vs0` by fs[layout_cut_safe_of_def] >>
   `step_inst 0 C inst s = Halt post` by simp[step_inst_non_invoke] >>
   `inst.inst_opcode <> INVOKE` by simp[] >>
   drule_all taint_within_upto_halt >> strip_tac >>

@@ -1,21 +1,22 @@
 Theory frameRelocationStoreValues
 Ancestors o2PassContract[qualified] frameRelocationStoreDemand frameRelocationGuardedValues
   frameRelocationOpaque ptrDiscipline memLocDefs pointerConfinedDefs
+  concretizePtrRow ptrStaticDiscipline
   frameRelocationLocal frameRelocationValues frameRelocationGhostCopy
   venomState venomExecSemantics finite_map list pred_set words
 
 Theorem mstore_value_origin_free:
-  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   inst.inst_opcode = MSTORE /\ inst.inst_operands = [opd;opv] /\
   (!u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn) ==>
   !v. opv = Var v ==> FLOOKUP rv v = NONE
 Proof
   rpt strip_tac >> spose_not_then assume_tac >>
   `v IN fn_pv P fn` by metis_tac[] >>
-  `ptr_use_ok P (fn_pv P fn) inst` by
+  `ptr_use_static_o2_ok P (fn_pv P fn) inst` by
     (`inst.inst_opcode <> SETFMP` by simp[] >>
-     drule_all ptrDisciplineTheory.fn_ptr_ok_non_setfmp >> simp[]) >>
-  gvs[ptr_use_ok_def, is_pointer_preserving_op_def,
+     drule_all fn_concretize_ptr_ok_non_setfmp >> simp[]) >>
+  gvs[ptr_use_static_o2_ok_def, ptr_addr_only_def, is_pointer_preserving_op_def,
       mem_write_ops_def, mem_read_ops_def] >>
   first_x_assum (qspec_then `v` mp_tac) >> simp[] >>
   Cases_on `opd = Var v` >> gvs[]
@@ -52,7 +53,7 @@ Theorem joint_relocation_demand_mstore_value_byte:
   eval_operand opd s = SOME dst /\ eval_operand opv s = SOME value /\
   local_rel (\u. F) (guarded_ptr (retpc_var fn) L rv)
     (guarded_bytes (retpc_var fn) rv tn) R Obs s t /\
-  s.vs_labels = t.vs_labels /\ o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\
+  s.vs_labels = t.vs_labels /\ o1_fn_shape_at ShapeO2 C fn /\ fn_concretize_ptr_ok P fn /\
   MEM inst (fn_insts fn) /\
   (!u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn) /\
   eval_operand opv t = SOME valueT /\ k < 32 /\

@@ -356,7 +356,7 @@ Proof
       Cases_on `d = LENGTH obs.po_stack`
       >- (`allocas_below_fmp obs.po_state` by metis_tac[frame_reachable_allocas_upto] >>
           fs[ptr_owner_view_def, allocas_below_fmp_def] >> metis_tac[]) >>
-      drule_all o2ConcretizeSharedPilotScratchTheory.frame_reachable_saved_below_fmp_upto_weak >> strip_tac >>
+      drule_all frameAllocationOwnershipTheory.frame_reachable_saved_below_fmp_upto >> strip_tac >>
       qabbrev_tac `j = LENGTH obs.po_stack - d - 1` >>
       `j < LENGTH obs.po_stack` by (simp[Abbr `j`] >> decide_tac) >>
       `allocas_below_fmp (EL j obs.po_stack).cf_state /\

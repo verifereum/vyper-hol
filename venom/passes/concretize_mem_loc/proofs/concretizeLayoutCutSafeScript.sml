@@ -156,6 +156,22 @@ Definition layout_cut_safe_def:
     gas_cut n vs0 (joint_state q) /\ alloca_frontier_upto n C vs0
 End
 
+Definition layout_cut_safe_of_def:
+  layout_cut_safe_of Q D lo n vs0 C q <=>
+    ptr_discipline_upto_of F Q lo n C vs0 /\ taint_within_upto F D n C vs0 /\
+    gas_cut n vs0 (joint_state q) /\ alloca_frontier_upto n C vs0
+End
+
+Theorem layout_cut_safe_implies_of:
+  layout_cut_safe D lo n vs0 C q ==>
+  layout_cut_safe_of fn_concretize_ptr_ok D lo n vs0 C q
+Proof
+  simp[layout_cut_safe_def, layout_cut_safe_of_def] >>
+  metis_tac[ptr_discipline_upto_implies_of,
+    MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ptr_discipline_upto_of_mono)
+      (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)]
+QED
+
 Theorem layout_cut_safe_whole_run:
   EVERY wf_function C.ctx_functions /\ mem_inv raw_mem_ok C vs0 /\
   ptr_discipline F lo C vs0 /\ taint_within F D C vs0 ==>
@@ -167,7 +183,7 @@ QED
 
 (* A configuration on the trace is frame-reachable and inside the cut. *)
 Theorem layout_cut_safe_frame:
-  layout_cut_safe D lo n vs0 C qend /\ joint_trace vs0 C q0 es qs qend /\
+  layout_cut_safe_of fn_concretize_ptr_ok D lo n vs0 C qend /\ joint_trace vs0 C q0 es qs qend /\
   k <= LENGTH es /\ EL k (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h ==>
   frame_reachable F vs0 C stk PG G tn fn inst s /\ gas_cut n vs0 s
 Proof
@@ -180,22 +196,22 @@ Proof
       metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
   `gas_cut n vs0 (joint_state (EL k (q0::qs)))` by
     (irule trace_config_gas_cut >> qexistsl_tac [`C`, `es`, `qend`] >>
-     fs[layout_cut_safe_def]) >>
+     fs[layout_cut_safe_of_def]) >>
   gvs[joint_state_def]
 QED
 
 (* The alloca frontier at a configuration on the trace fits a word. *)
 Theorem layout_cut_safe_frontier:
-  layout_cut_safe D lo n vs0 C qend /\ joint_trace vs0 C q0 es qs qend /\
+  layout_cut_safe_of fn_concretize_ptr_ok D lo n vs0 C qend /\ joint_trace vs0 C q0 es qs qend /\
   k <= LENGTH es /\ EL k (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h ==>
   s.vs_alloca_next < dimword (:256)
 Proof
   strip_tac >> drule_all layout_cut_safe_frame >>
-  fs[layout_cut_safe_def, alloca_frontier_upto_def] >> metis_tac[]
+  fs[layout_cut_safe_of_def, alloca_frontier_upto_def] >> metis_tac[]
 QED
 
 Theorem layout_cut_safe_edge_frame:
-  layout_cut_safe D lo n vs0 C qend /\ joint_trace vs0 C q0 es qs qend /\
+  layout_cut_safe_of fn_concretize_ptr_ok D lo n vs0 C qend /\ joint_trace vs0 C q0 es qs qend /\
   k < LENGTH es /\ EL k (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h ==>
   frame_reachable F vs0 C stk PG G tn fn inst s /\ gas_cut n vs0 s
 Proof
@@ -458,7 +474,7 @@ Proof
 QED
 
 Theorem layout_cut_safe_ptr_at:
-  layout_cut_safe D lo n vs0 C qend /\ joint_trace vs0 C q0 es qs qend /\
+  layout_cut_safe_of fn_concretize_ptr_ok D lo n vs0 C qend /\ joint_trace vs0 C q0 es qs qend /\
   k <= LENGTH es /\ EL k (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h ==>
   ((frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s) ==>
@@ -466,17 +482,14 @@ Theorem layout_cut_safe_ptr_at:
   (ctx_has_dalloca C ==> allocas_below_fmp s)
 Proof
   strip_tac >> drule_all layout_cut_safe_frame >> strip_tac >>
-  fs[layout_cut_safe_def] >>
-  imp_res_tac ptr_discipline_upto_implies_of >>
-  imp_res_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ptr_discipline_upto_of_mono)
-    (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)) >>
+  fs[layout_cut_safe_of_def] >>
   drule_all_then strip_assume_tac frame_reachable_allocas_upto >>
   simp[] >> strip_tac >>
   drule_all_then strip_assume_tac ptr_discipline_upto_at >> simp[]
 QED
 
 Theorem layout_cut_safe_ptr_edge:
-  layout_cut_safe D lo n vs0 C qend /\ joint_trace vs0 C q0 es qs qend /\
+  layout_cut_safe_of fn_concretize_ptr_ok D lo n vs0 C qend /\ joint_trace vs0 C q0 es qs qend /\
   k < LENGTH es /\ EL k (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h ==>
   ((frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s) ==>
@@ -488,7 +501,7 @@ Proof
 QED
 
 Theorem layout_cut_safe_ptr_cfg:
-  layout_cut_safe D lo n vs0 C qend /\ joint_trace vs0 C q0 es qs qend /\
+  layout_cut_safe_of fn_concretize_ptr_ok D lo n vs0 C qend /\ joint_trace vs0 C q0 es qs qend /\
   k < LENGTH (q0::qs) /\
   EL k (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h ==>
   ((frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
@@ -503,7 +516,7 @@ Proof
 QED
 
 Theorem layout_cut_safe_frame_cfg:
-  layout_cut_safe D lo n vs0 C qend /\ joint_trace vs0 C q0 es qs qend /\
+  layout_cut_safe_of fn_concretize_ptr_ok D lo n vs0 C qend /\ joint_trace vs0 C q0 es qs qend /\
   k < LENGTH (q0::qs) /\
   EL k (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h ==>
   frame_reachable F vs0 C stk PG G tn fn inst s /\ gas_cut n vs0 s

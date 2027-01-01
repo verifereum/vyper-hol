@@ -4,7 +4,7 @@
 Theory frameRelocationBinding
 Ancestors
   o2PassContract[qualified]
-  concretizeLayoutCutSafe o1SafeUpto
+  concretizeLayoutCutSafe o1SafeUpto o1SafeUptoOf concretizePtrRow
   frameRelocationDemand frameDemandTaint frameJointDemand frameJointTaint
   frameJointRevert o1PassContract
   frameActivationCache frameJointTrace frameJointTransition ptrDiscipline
@@ -322,7 +322,7 @@ QED
 (* Observed bytes below the dynamic region lie in a live cache. *)
 Theorem joint_observed_read_cached_upto:
   joint_trace vs0 C q0 es qs q /\ vs0.vs_allocas = FEMPTY /\
-  ptr_discipline_upto F lo ncut C vs0 /\ gas_cut ncut vs0 (joint_state q) /\ (ctx_has_dalloca C ==> a < w2n vs0.vs_initial_fmp) /\ j <= LENGTH es /\
+  ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut C vs0 /\ gas_cut ncut vs0 (joint_state q) /\ (ctx_has_dalloca C ==> a < w2n vs0.vs_initial_fmp) /\ j <= LENGTH es /\
   joint_observed_read (EL j (q0::qs)) a /\ lo <= a ==>
   ?d owner aid b sz. activation_cache (EL j (q0::qs)) d owner aid (b,sz) /\
     b <= a /\ a < b + sz
@@ -349,7 +349,10 @@ Proof
   strip_tac >>
   mp_tac (Q.INST [`ncut` |-> `SUC (LENGTH vs0.vs_gas_readings)`]
     joint_observed_read_cached_upto) >>
-  simp[ptr_discipline_upto_whole]
+  simp[ptr_discipline_upto_whole] >>
+  metis_tac[ptr_discipline_upto_whole, ptr_discipline_upto_implies_of,
+    MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ptr_discipline_upto_of_mono)
+      (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)]
 QED
 
 Theorem joint_initial_fmp_trace:
@@ -369,7 +372,7 @@ QED
    initial free memory pointer. *)
 Theorem joint_cache_below_initial_fmp_upto:
   joint_trace vs0 C q0 es qs q /\ EVERY wf_function C.ctx_functions /\
-  ptr_discipline_upto F lo ncut C vs0 /\ gas_cut ncut vs0 (joint_state q) /\ ctx_has_dalloca C /\ k <= LENGTH es /\
+  ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut C vs0 /\ gas_cut ncut vs0 (joint_state q) /\ ctx_has_dalloca C /\ k <= LENGTH es /\
   activation_cache (EL k (q0::qs)) d owner aid (b,sz) ==>
   b + sz <= w2n vs0.vs_initial_fmp
 Proof
@@ -385,5 +388,8 @@ Theorem joint_cache_below_initial_fmp:
   activation_cache (EL k (q0::qs)) d owner aid (b,sz) ==>
   b + sz <= w2n vs0.vs_initial_fmp
 Proof
-  metis_tac[joint_cache_below_initial_fmp_upto, ptr_discipline_upto_whole, gas_cut_whole]
+  metis_tac[joint_cache_below_initial_fmp_upto, ptr_discipline_upto_whole, gas_cut_whole,
+    ptr_discipline_upto_implies_of,
+    MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ptr_discipline_upto_of_mono)
+      (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)]
 QED

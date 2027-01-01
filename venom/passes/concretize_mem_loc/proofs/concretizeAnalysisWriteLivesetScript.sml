@@ -20,7 +20,7 @@ Theorem concretize_write_owner_liveset_headroom_static:
   callee_first names C.ctx_functions /\ ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ EVERY fn_defs_reach_uses C.ctx_functions /\
-  ptr_discipline_upto F lo ncut C vs0 /\ gas_cut ncut vs0 s /\ EVERY all_reachable C.ctx_functions /\
+  ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut C vs0 /\ gas_cut ncut vs0 s /\ EVERY all_reachable C.ctx_functions /\
   view C' owner observed /\
   joint_config_reachable vs0 C (JointConfig stk PG G tn fn inst s oms om hs h) /\
   joint_transition C (JointConfig stk PG G tn fn inst s oms om hs h) ev qnext /\
@@ -47,12 +47,9 @@ Proof
      simp[pred_setTheory.SUBSET_DEF, range_bytes_def] >>
      qexists_tac `byte` >> simp[]) >>
   drule_all_then strip_assume_tac frame_reachable_write_while >>
-  imp_res_tac ptr_discipline_upto_implies_of >>
-  imp_res_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ptr_discipline_upto_of_mono)
-    (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)) >>
   `access_ok lo G fn inst s` by metis_tac[ptr_discipline_upto_at] >>
   `ctx_has_dalloca C ==>
-     ptr_discipline_upto F lo ncut C vs0 /\ gas_cut ncut vs0 s` by simp[] >>
+     ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut C vs0 /\ gas_cut ncut vs0 s` by simp[] >>
   `ctx_has_dalloca C ==> b + sz <= w2n vs0.vs_initial_fmp` by
     (strip_tac >> drule_all joint_config_cache_below_upto >> simp[]) >>
   drule_all joint_write_owner_identity_upto >> strip_tac >>
@@ -76,11 +73,10 @@ Resume concretize_write_owner_liveset_headroom_static[local]:
   gvs[] >>
   `EVERY wf_function C.ctx_functions` by
     gvs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_components, EVERY_MEM] >>
-  `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
-    (fs[layout_cut_safe_def, ptr_discipline_upto_def, EVERY_MEM] >> metis_tac[]) >>
+  `?P. EVERY (fn_concretize_ptr_ok P) C.ctx_functions` by
+    (fs[layout_cut_safe_of_def, ptr_discipline_upto_of_def, EVERY_MEM] >> metis_tac[]) >>
   `MEM fn C.ctx_functions` by metis_tac[ptrSafeRunTheory.frame_reachable_functions_member] >>
   `wf_function fn /\ all_reachable fn /\ pre_fmp_syntax_ok fn /\ ssa_form fn` by metis_tac[EVERY_MEM] >>
-  imp_res_tac (MATCH_MP listTheory.EVERY_MONOTONIC (Q.GEN `fn` fn_ptr_ok_concretize_ptr_ok)) >>
   `Allocation aid IN bp_bases
     (bp_analyze_fuel (concretize_memloc_fuel fn) (cfg_analyze fn) fn) v` by
     (drule_all origin_frame_current_production_coverage >> simp[]) >>

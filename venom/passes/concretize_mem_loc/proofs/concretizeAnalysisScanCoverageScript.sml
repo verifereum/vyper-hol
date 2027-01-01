@@ -47,7 +47,7 @@ QED
 
 Theorem origin_frame_saved_production_coverage:
   origin_frame_reachable vs0 ctx stk PG G tn fn inst s oms om /\
-  EVERY (fn_ptr_ok P) ctx.ctx_functions /\ EVERY wf_function ctx.ctx_functions /\
+  EVERY (fn_concretize_ptr_ok P) ctx.ctx_functions /\ EVERY wf_function ctx.ctx_functions /\
   n < LENGTH stk /\ wf_function (EL n stk).cf_fn /\
   pre_fmp_syntax_ok (EL n stk).cf_fn /\
   all_reachable (EL n stk).cf_fn /\ ssa_form (EL n stk).cf_fn /\

@@ -1,5 +1,5 @@
 Theory concretizeLayoutLoadProduction
-Ancestors
+Ancestors concretizePtrRow
   o2ConcretizeSharedPilotScratch[qualified]
   concretizeLayoutCutSafe concretizeLayoutAccessGeometry frameRelocationWriteCoverage
   concretizeLayoutPointerRanges frameRelocationBinding
@@ -18,7 +18,7 @@ Theorem concretize_word_load_execution_clean_lanes_headroom_static:
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   EVERY wf_function C.ctx_functions /\
-  vs0.vs_allocas = FEMPTY /\ layout_cut_safe D lo ncut vs0 C q /\
+  vs0.vs_allocas = FEMPTY /\ layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C q /\
   joint_trace vs0 C q0 es qs q /\ c < LENGTH es /\
   EL c (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
   EL c es = SOME (OriginOrdinary fuel post) /\
@@ -27,7 +27,7 @@ Theorem concretize_word_load_execution_clean_lanes_headroom_static:
   (~ctx_has_dalloca C ==> resolved_complete (EL c (q0::qs)) ((rp,rv)::anns)) /\
   lifetime_ok n (birth::ids) (JointConfig stk PG G tn fn inst s oms om hs h) /\
   ~joint_read_exempt (EL c (q0::qs)) /\
-  o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   s.vs_labels = t.vs_labels /\
   local_rel (\u. F)
     (guarded_ptr (retpc_var fn)
@@ -45,7 +45,7 @@ Theorem concretize_word_load_execution_clean_lanes_headroom_static:
       joint_relocation_demand lo (concretize_positions C') q0 es qs c
         (w2n dst+i) (w2n dstT+i))
 Proof
-  strip_tac >>
+  strip_tac >> imp_res_tac layout_cut_safe_implies_of >>
   drule_all joint_trace_edge_at >> strip_tac >> gvs[] >>
   `frame_reachable F vs0 C stk PG G tn fn inst s` by
     (fs[joint_config_reachable_def] >>
@@ -132,6 +132,8 @@ Proof
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
   mp_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >>
   mp_tac o2ConcretizeSharedPilotScratchTheory.o1_fn_shape_implies_o2 >>
+  mp_tac (Q.INST [`n` |-> `ncut`] layout_cut_safe_implies_of) >>
+  mp_tac fn_ptr_ok_concretize_ptr_ok >>
   tautLib.TAUT_TAC
 QED
 
@@ -142,7 +144,7 @@ Theorem concretize_word_load_demand_execution_headroom_static:
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   EVERY wf_function C.ctx_functions /\
-  vs0.vs_allocas = FEMPTY /\ layout_cut_safe D lo ncut vs0 C q /\
+  vs0.vs_allocas = FEMPTY /\ layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C q /\
   joint_trace vs0 C q0 es qs q /\ c < LENGTH es /\
   EL c (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
   EL c es = SOME (OriginOrdinary fuel post) /\
@@ -151,7 +153,7 @@ Theorem concretize_word_load_demand_execution_headroom_static:
   (~ctx_has_dalloca C ==> resolved_complete (EL c (q0::qs)) ((rp,rv)::anns)) /\
   lifetime_ok n (birth::ids) (JointConfig stk PG G tn fn inst s oms om hs h) /\
   ~joint_read_exempt (EL c (q0::qs)) /\
-  o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   s.vs_labels = t.vs_labels /\
   local_rel (\u. F)
     (guarded_ptr (retpc_var fn)
@@ -214,6 +216,8 @@ Proof
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
   mp_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >>
   mp_tac o2ConcretizeSharedPilotScratchTheory.o1_fn_shape_implies_o2 >>
+  mp_tac (Q.INST [`n` |-> `ncut`] layout_cut_safe_implies_of) >>
+  mp_tac fn_ptr_ok_concretize_ptr_ok >>
   tautLib.TAUT_TAC
 QED
 

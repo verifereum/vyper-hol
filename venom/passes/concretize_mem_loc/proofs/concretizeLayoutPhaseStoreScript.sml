@@ -1,6 +1,5 @@
 Theory concretizeLayoutPhaseStore
-Ancestors
-  o2ConcretizeSharedPilotScratch[qualified]
+Ancestors concretizePtrRow o2ConcretizeSharedPilotScratch[qualified]
   concretizeLayoutCutSafe concretizeLayoutPhaseOrigin concretizeLayoutPhaseSuccess
   concretizeLayoutLocalStore concretizeLayoutLocalStore8 concretizeLayoutSupplement concretizeLayoutReaderContext
   frameRelocationEnvironment frameOriginUpdates frameResolvedTrace
@@ -13,7 +12,7 @@ Theorem layout_memory_store_trace_step_headroom_static:
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   EVERY wf_function C.ctx_functions /\
-  vs0.vs_allocas = FEMPTY /\ layout_cut_safe D lo ncut vs0 C q /\
+  vs0.vs_allocas = FEMPTY /\ layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C q /\
   callee_first names C.ctx_functions /\ EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
@@ -27,7 +26,7 @@ Theorem layout_memory_store_trace_step_headroom_static:
   EL g.lop_cursor es = SOME (OriginOrdinary fuel post) /\
   ~joint_read_exempt (EL g.lop_cursor (q0::qs)) /\
   MEM inst.inst_opcode [MSTORE; MSTORE8] /\ inst.inst_operands = [opd;opv] /\
-  inst.inst_outputs = [] /\ o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  inst.inst_outputs = [] /\ o1_fn_shape_at ShapeO2 C fn /\ fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   get_instruction g.lop_origin.lbo_source s.vs_inst_idx = SOME inst /\
   step_inst_base inst s = OK post ==>
   ?k tpost. step_inst_base inst t = OK tpost /\ k.lop_pending /\
@@ -62,13 +61,13 @@ Proof
       (Q.INST [`D` |-> `<| d_stor := K (K UNIV); d_trans := K (K UNIV);
         d_imm := K UNIV; d_ret := K {} |>`] (SPEC_ALL th))))
     [concretize_mstore_local_complete_headroom_static, concretize_mstore8_local_complete_headroom_static] >>
-  disch_then (drule_at (Pat `layout_cut_safe _ _ _ _ _ _`)) >>
+  disch_then (drule_at (Pat `layout_cut_safe_of fn_concretize_ptr_ok _ _ _ _ _ _`)) >>
   disch_then (drule_at (Pat `local_rel _ _ _ _ _ _ _`)) >>
   disch_then (drule_at (Pat `joint_trace _ _ _ _ _ _`)) >>
   disch_then (drule_at (Pat `resolved_config_ok _ _ _`)) >>
   disch_then (drule_at (Pat `relocation_taint_le _ _ _`)) >>
   disch_then (drule_at (Pat `ctx_pass_stage _ _ _ _ _`)) >>
-  disch_then (drule_at (Pat `fn_ptr_ok _ _`)) >> simp[] >> disch_then drule_all >> strip_tac >>
+  disch_then (drule_at (Pat `fn_concretize_ptr_ok _ _`)) >> simp[] >> disch_then drule_all >> strip_tac >>
   `concretize_supplement D (step_taint inst s post tn) post tpost /\
    relocation_reader_context post tpost /\ relocation_env post tpost /\
    post.vs_code = tpost.vs_code /\ post.vs_data_section = tpost.vs_data_section /\
@@ -126,5 +125,7 @@ Proof
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
   mp_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >>
   mp_tac o2ConcretizeSharedPilotScratchTheory.o1_fn_shape_implies_o2 >>
+  mp_tac (Q.INST [`n` |-> `ncut`] layout_cut_safe_implies_of) >>
+  mp_tac fn_ptr_ok_concretize_ptr_ok >>
   tautLib.TAUT_TAC
 QED

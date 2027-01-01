@@ -1,5 +1,6 @@
 Theory concretizeLayoutLocalCompare
 Ancestors
+  concretizePtrRow ptrStaticDiscipline o1SafeUptoOf
   o2PassContract[qualified]
   o2ConcretizeSharedPilotScratch
   concretizeAnalysisMetadataSchedule[qualified] concretizeLayoutCutSafe concretizeLayoutPointerRanges frameRelocationCompareAccess
@@ -345,16 +346,16 @@ Proof
 QED
 
 Theorem disciplined_compare_vars[local]:
-  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   (inst.inst_opcode = EQ \/ inst.inst_opcode = LT \/ inst.inst_opcode = GT) /\
   MEM (Var w) inst.inst_operands /\ w IN fn_pv P fn ==>
   ?u v. inst.inst_operands = [Var u; Var v]
 Proof
   strip_tac >> (
-  `ptr_use_ok P (fn_pv P fn) inst` by
-    (irule (cj 8 ptrDisciplineTheory.fn_ptr_ok_non_setfmp) >> simp[] >> CCONTR_TAC >> fs[MEM]) >>
-  qpat_x_assum `ptr_use_ok _ _ _` mp_tac >>
-  simp[ptr_use_ok_def] >> strip_tac >>
+  `ptr_use_static_o2_ok P (fn_pv P fn) inst` by
+    (irule (cj 7 concretizePtrRowTheory.fn_concretize_ptr_ok_non_setfmp) >> simp[] >> CCONTR_TAC >> fs[MEM]) >>
+  qpat_x_assum `ptr_use_static_o2_ok _ _ _` mp_tac >>
+  simp[ptr_use_static_o2_ok_def, ptr_addr_only_def] >> strip_tac >>
   first_x_assum (qspec_then `w` mp_tac) >>
   gvs[is_pointer_preserving_op_def, mem_write_ops_def, mem_read_ops_def] >>
   metis_tac[])
@@ -367,8 +368,8 @@ Theorem concretize_compare_local_complete_headroom_static:
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   EVERY wf_function C.ctx_functions /\
-  vs0.vs_allocas = FEMPTY /\ layout_cut_safe Dc lo ncut vs0 C q /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\
+  vs0.vs_allocas = FEMPTY /\ layout_cut_safe_of fn_concretize_ptr_ok Dc lo ncut vs0 C q /\
+  EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   joint_trace vs0 C q0 es qs q /\ c < LENGTH es /\
   EL c (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
@@ -379,7 +380,7 @@ Theorem concretize_compare_local_complete_headroom_static:
     (birth::ids) ((rp,rv)::anns) /\
   lifetime_ok n (birth::ids) (JointConfig stk PG G tn fn inst s oms om hs h) /\
   (~ctx_has_dalloca C ==> SND o_f rv = G) /\
-  o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   (inst.inst_opcode = EQ \/ inst.inst_opcode = LT \/ inst.inst_opcode = GT) /\
   inst.inst_outputs = [v] /\ step_inst_base inst s = OK post /\
   relocation_env s t /\ relocation_reader_context s t /\
@@ -407,7 +408,8 @@ Theorem concretize_compare_local_complete_headroom_static:
       (step_taint inst s post tn) (step_taint inst t tpost un) /\
     relocation_env post tpost /\ relocation_reader_context post tpost
 Proof
-  strip_tac >> (
+  strip_tac >> imp_res_tac layout_cut_safe_implies_of >>
+  (
   `scalar_binary_opcode inst.inst_opcode` by simp[scalar_binary_opcode_def] >>
   `joint_config_reachable vs0 C
     (JointConfig stk PG G tn fn inst s oms om hs h)` by
@@ -419,7 +421,7 @@ Proof
     (drule_all_then strip_assume_tac layout_cut_safe_ptr_edge >> simp[]) >>
   `c <= LENGTH es` by decide_tac >>
   `gas_cut ncut vs0 s` by metis_tac[layout_cut_safe_frame] >>
-  `ptr_discipline_upto F lo ncut C vs0` by fs[layout_cut_safe_def] >>
+  `ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut C vs0` by fs[layout_cut_safe_of_def] >>
   Q.SUBGOAL_THEN `(!k aid b sz.
       k < LENGTH ((fn,s.vs_allocas)::MAP (\f. (f.cf_fn,f.cf_state.vs_allocas)) stk) /\
       FLOOKUP (SND (EL k ((fn,s.vs_allocas)::

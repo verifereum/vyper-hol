@@ -110,7 +110,7 @@ Proof
   >- (drule_all frame_reachable_allocas_upto >> strip_tac >>
       fs[ptr_owner_view_def, allocas_from_def, allocas_below_fmp_def] >> metis_tac[]) >>
   drule_all frame_reachable_saved_allocas_from >> strip_tac >>
-  drule_all o2ConcretizeSharedPilotScratchTheory.frame_reachable_saved_below_fmp_upto_weak >> strip_tac >>
+  drule_all frameAllocationOwnershipTheory.frame_reachable_saved_below_fmp_upto >> strip_tac >>
   qabbrev_tac `j = LENGTH a.po_stack - d - 1` >>
   `j < LENGTH a.po_stack` by (simp[Abbr `j`] >> decide_tac) >>
   `allocas_from lo (EL j a.po_stack).cf_state /\

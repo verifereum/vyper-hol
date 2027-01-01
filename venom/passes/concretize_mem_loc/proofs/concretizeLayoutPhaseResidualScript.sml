@@ -12,8 +12,8 @@ Ancestors
   o1SafeUptoOf concretizePtrRow
 
 Theorem layout_assert_trace_step:
-  vs0.vs_allocas = FEMPTY /\ layout_cut_safe D lo ncut vs0 C q /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\
+  vs0.vs_allocas = FEMPTY /\ layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C q /\
+  EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   ~g.lop_pending /\ layout_ordinary_entry D lo vs0 C C' q0 es qs q g s t /\
   g.lop_config = JointConfig stk PG G tn fn inst s oms om hs h /\
@@ -23,7 +23,7 @@ Theorem layout_assert_trace_step:
   g.lop_cursor < LENGTH es /\
   EL g.lop_cursor es = SOME (OriginOrdinary fuel post) /\
   MEM inst.inst_opcode [ASSERT; ASSERT_UNREACHABLE] /\ inst.inst_outputs = [] /\
-  o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   get_instruction g.lop_origin.lbo_source s.vs_inst_idx = SOME inst /\
   step_inst_base inst s = OK post ==>
   ?k. step_inst_base inst t = OK t /\ k.lop_pending /\
@@ -52,9 +52,9 @@ Proof
         (SPEC_ALL concretize_assert_local_complete))) >>
   disch_then (drule_at (Pat `joint_trace _ _ _ _ _ _`)) >>
   disch_then (drule_at (Pat `resolved_config_ok _ _ _`)) >>
-  disch_then (drule_at (Pat `layout_cut_safe _ _ _ _ _ _`)) >>
+  disch_then (drule_at (Pat `layout_cut_safe_of fn_concretize_ptr_ok _ _ _ _ _ _`)) >>
   disch_then (drule_at (Pat `relocation_taint_le _ _ _`)) >>
-  disch_then (drule_at (Pat `fn_ptr_ok _ _`)) >> simp[] >> strip_tac >>
+  disch_then (drule_at (Pat `fn_concretize_ptr_ok _ _`)) >> simp[] >> strip_tac >>
   `post = s` by
     (qpat_x_assum `step_inst_base inst s = OK post` mp_tac >>
      pure_once_rewrite_tac[step_inst_base_def] >>
@@ -71,8 +71,8 @@ Proof
 QED
 
 Theorem layout_extcodehash_trace_step:
-  vs0.vs_allocas = FEMPTY /\ layout_cut_safe D lo ncut vs0 C q /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\
+  vs0.vs_allocas = FEMPTY /\ layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C q /\
+  EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   ~g.lop_pending /\ layout_ordinary_entry D lo vs0 C C' q0 es qs q g s t /\
   g.lop_config = JointConfig stk PG G tn fn inst s oms om hs h /\
@@ -81,7 +81,7 @@ Theorem layout_extcodehash_trace_step:
   EL g.lop_cursor es = SOME (OriginOrdinary fuel post) /\
   inst.inst_opcode = EXTCODEHASH /\ inst.inst_operands = [arg] /\
   inst.inst_outputs = [v] /\
-  o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   get_instruction g.lop_origin.lbo_source s.vs_inst_idx = SOME inst /\
   step_inst_base inst s = OK post ==>
   ?k tpost. step_inst_base inst t = OK tpost /\ k.lop_pending /\
@@ -110,9 +110,9 @@ Proof
         (SPEC_ALL concretize_extcodehash_local_complete))) >>
   disch_then (drule_at (Pat `joint_trace _ _ _ _ _ _`)) >>
   disch_then (drule_at (Pat `resolved_config_ok _ _ _`)) >>
-  disch_then (drule_at (Pat `layout_cut_safe _ _ _ _ _ _`)) >>
+  disch_then (drule_at (Pat `layout_cut_safe_of fn_concretize_ptr_ok _ _ _ _ _ _`)) >>
   disch_then (drule_at (Pat `relocation_taint_le _ _ _`)) >>
-  disch_then (drule_at (Pat `fn_ptr_ok _ _`)) >>
+  disch_then (drule_at (Pat `fn_concretize_ptr_ok _ _`)) >>
   simp[] >> strip_tac >>
   `?x y. post = update_var v x s /\ tpost = update_var v y t` by
     (map_every (fn pat => qpat_x_assum pat mp_tac)
@@ -137,8 +137,8 @@ Proof
 QED
 
 Theorem layout_bump_trace_step:
-  vs0.vs_allocas = FEMPTY /\ layout_cut_safe D lo ncut vs0 C q /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\
+  vs0.vs_allocas = FEMPTY /\ layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C q /\
+  EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   ~g.lop_pending /\ layout_ordinary_entry D lo vs0 C C' q0 es qs q g s t /\
   g.lop_config = JointConfig stk PG G tn fn inst s oms om hs h /\
@@ -146,7 +146,7 @@ Theorem layout_bump_trace_step:
   g.lop_cursor < LENGTH es /\
   EL g.lop_cursor es = SOME (OriginOrdinary fuel post) /\
   inst.inst_opcode = BUMP /\ inst.inst_outputs = [v;w] /\
-  o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   get_instruction g.lop_origin.lbo_source s.vs_inst_idx = SOME inst /\
   step_inst_base inst s = OK post ==>
   ?k tpost. step_inst_base inst t = OK tpost /\ k.lop_pending /\
@@ -175,9 +175,9 @@ Proof
         (SPEC_ALL concretize_bump_local_complete))) >>
   disch_then (drule_at (Pat `joint_trace _ _ _ _ _ _`)) >>
   disch_then (drule_at (Pat `resolved_config_ok _ _ _`)) >>
-  disch_then (drule_at (Pat `layout_cut_safe _ _ _ _ _ _`)) >>
+  disch_then (drule_at (Pat `layout_cut_safe_of fn_concretize_ptr_ok _ _ _ _ _ _`)) >>
   disch_then (drule_at (Pat `relocation_taint_le _ _ _`)) >>
-  disch_then (drule_at (Pat `fn_ptr_ok _ _`)) >> simp[] >> strip_tac >>
+  disch_then (drule_at (Pat `fn_concretize_ptr_ok _ _`)) >> simp[] >> strip_tac >>
   `?x y a b. post = update_var w y (update_var v x s) /\
     tpost = update_var w b (update_var v a t)` by
     (map_every (fn pat => qpat_x_assum pat mp_tac)
@@ -213,11 +213,11 @@ Theorem layout_dalloca_trace_step_headroom_static:
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   EVERY wf_function C.ctx_functions /\
-  vs0.vs_allocas = FEMPTY /\ layout_cut_safe D lo ncut vs0 C q /\
+  vs0.vs_allocas = FEMPTY /\ layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C q /\
   callee_first names C.ctx_functions /\ fixed_region_reserved lo C /\
   (ctx_has_dalloca C ==>
      ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs0.vs_initial_fmp) /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\
+  EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   ~g.lop_pending /\ layout_ordinary_entry D lo vs0 C C' q0 es qs q g s t /\
   g.lop_config = JointConfig stk PG G tn fn inst s oms om hs h /\
@@ -225,7 +225,7 @@ Theorem layout_dalloca_trace_step_headroom_static:
   g.lop_cursor < LENGTH es /\
   EL g.lop_cursor es = SOME (OriginOrdinary fuel post) /\
   inst.inst_opcode = DALLOCA /\ inst.inst_outputs = [v] /\
-  o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   get_instruction g.lop_origin.lbo_source s.vs_inst_idx = SOME inst /\
   step_inst_base inst s = OK post ==>
   ?k tpost. step_inst_base inst t = OK tpost /\ k.lop_pending /\
@@ -255,10 +255,7 @@ Proof
     (`g.lop_cursor <= LENGTH es` by decide_tac >>
      `frame_reachable F vs0 C stk PG G tn fn inst s /\ gas_cut ncut vs0 s` by
        metis_tac[layout_cut_safe_frame] >>
-     `ptr_discipline_upto F lo ncut C vs0` by fs[layout_cut_safe_def] >>
-     imp_res_tac ptr_discipline_upto_implies_of >>
-     imp_res_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ptr_discipline_upto_of_mono)
-       (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)) >>
+     `ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut C vs0` by fs[layout_cut_safe_of_def] >>
      drule_all_then strip_assume_tac frame_reachable_allocas_upto >>
      fs[allocas_below_fmp_def]) >>
   `w2n s.vs_initial_fmp = w2n vs0.vs_initial_fmp` by
@@ -284,9 +281,9 @@ Proof
         (SPEC_ALL concretize_dalloca_local_complete))) >>
   disch_then (drule_at (Pat `joint_trace _ _ _ _ _ _`)) >>
   disch_then (drule_at (Pat `resolved_config_ok _ _ _`)) >>
-  disch_then (drule_at (Pat `layout_cut_safe _ _ _ _ _ _`)) >>
+  disch_then (drule_at (Pat `layout_cut_safe_of fn_concretize_ptr_ok _ _ _ _ _ _`)) >>
   disch_then (drule_at (Pat `relocation_taint_le _ _ _`)) >>
-  disch_then (drule_at (Pat `fn_ptr_ok _ _`)) >> simp[] >>
+  disch_then (drule_at (Pat `fn_concretize_ptr_ok _ _`)) >> simp[] >>
   impl_tac >- first_assum ACCEPT_TAC >> strip_tac >>
   `?x f a f'. post = update_var v x (s with vs_fmp := f) /\
     tpost = update_var v a (t with vs_fmp := f')` by
@@ -353,6 +350,9 @@ Proof
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
   mp_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >>
   mp_tac o2ConcretizeSharedPilotScratchTheory.o1_fn_shape_implies_o2 >>
+  mp_tac (Q.INST [`n` |-> `ncut`] layout_cut_safe_implies_of) >>
+  mp_tac fn_ptr_ok_concretize_ptr_ok >>
+  mp_tac (Q.INST [`l` |-> `C.ctx_functions`] (MATCH_MP listTheory.EVERY_MONOTONIC (Q.GEN `fn` fn_ptr_ok_concretize_ptr_ok))) >>
   tautLib.TAUT_TAC
 QED
 
@@ -363,7 +363,7 @@ Theorem layout_extcodecopy_trace_step_headroom_static:
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   EVERY wf_function C.ctx_functions /\
-  vs0.vs_allocas = FEMPTY /\ layout_cut_safe D lo ncut vs0 C q /\
+  vs0.vs_allocas = FEMPTY /\ layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C q /\
   callee_first names C.ctx_functions /\ EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
@@ -380,7 +380,7 @@ Theorem layout_extcodecopy_trace_step_headroom_static:
   inst.inst_outputs = [] /\
   eval_operand opa s = SOME addr /\ eval_operand opd s = SOME dst /\
   eval_operand ops s = SOME src /\ eval_operand opn s = SOME sz /\
-  o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   get_instruction g.lop_origin.lbo_source s.vs_inst_idx = SOME inst /\
   step_inst_base inst s = OK post ==>
   ?k tpost. step_inst_base inst t = OK tpost /\ k.lop_pending /\
@@ -411,10 +411,10 @@ Proof
         (SPEC_ALL concretize_extcodecopy_local_complete_headroom_static))) >>
   disch_then (drule_at (Pat `joint_trace _ _ _ _ _ _`)) >>
   disch_then (drule_at (Pat `resolved_config_ok _ _ _`)) >>
-  disch_then (drule_at (Pat `layout_cut_safe _ _ _ _ _ _`)) >>
+  disch_then (drule_at (Pat `layout_cut_safe_of fn_concretize_ptr_ok _ _ _ _ _ _`)) >>
   disch_then (drule_at (Pat `relocation_taint_le _ _ _`)) >>
   disch_then (drule_at (Pat `ctx_pass_stage _ _ _ _ _`)) >>
-  disch_then (drule_at (Pat `fn_ptr_ok _ _`)) >>
+  disch_then (drule_at (Pat `fn_concretize_ptr_ok _ _`)) >>
   disch_then (drule_at (Pat `lifetime_ok _ _ _`)) >>
   disch_then (drule_at (Pat `callee_first _ _`)) >> simp[] >> strip_tac >>
   `?a xs b ys. post = write_memory_with_expansion a xs s /\

@@ -1,6 +1,7 @@
 Theory frameReadOwnership
 Ancestors
   concretizeLayoutCutSafe o1SafeUpto decodeStopReach
+  o1SafeUptoOf concretizePtrRow
   frameDemandOwnership frameJointDemand frameJointTrace frameOriginHistory
   frameOriginReachable frameJointTransition ptrDiscipline memLocDefs finite_map list pred_set
 
@@ -31,7 +32,7 @@ QED
 
 Triviality reachable_read_discipline:
   frame_reachable F vs0 ctx stk PG G tn fn inst s /\
-  ptr_discipline_upto F lo ncut ctx vs0 /\ gas_cut ncut vs0 s /\
+  ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut ctx vs0 /\ gas_cut ncut vs0 s /\
   byte IN range_bytes (source_memory_read_ranges inst s) ==>
   (decode_stop G tn fn s /\ decode_read_at fn inst s) \/ access_ok lo G fn inst s
 Proof
@@ -56,14 +57,14 @@ Proof
       metis_tac[decodeStopReachTheory.active_inst_selected_block]) >>
   disj2_tac >>
   drule_then strip_assume_tac frame_reachable_until_decode
-  >- (fs[ptr_discipline_upto_def, ptr_state_ok_def] >> metis_tac[]) >>
+  >- (fs[ptr_discipline_upto_of_def, ptr_state_ok_def] >> metis_tac[]) >>
   drule_all_then assume_tac decodeStopReachTheory.active_inst_selected_block >>
   metis_tac[pure_decode_run_reads_nothing]
 QED
 
 Theorem joint_read_owner_birth_upto:
   joint_trace vs0 ctx q0 es qs q /\ vs0.vs_allocas = FEMPTY /\
-  ptr_discipline_upto F lo ncut ctx vs0 /\ gas_cut ncut vs0 (joint_state q) /\ (ctx_has_dalloca ctx ==> byte < w2n vs0.vs_initial_fmp) /\ j <= LENGTH es /\
+  ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut ctx vs0 /\ gas_cut ncut vs0 (joint_state q) /\ (ctx_has_dalloca ctx ==> byte < w2n vs0.vs_initial_fmp) /\ j <= LENGTH es /\
   EL j (q0::qs) = JointConfig stk PG G tn current inst s oms om hs h /\
   byte IN joint_reads (EL j (q0::qs)) ==>
   byte < lo \/ in_revert_forward current s \/ (decode_stop G tn current s /\ decode_read_at current inst s) \/
@@ -97,7 +98,7 @@ Proof
   `(ctx_has_dalloca ctx ==> FST (b,sz) < w2n vs0.vs_initial_fmp)` by
     (simp[] >> strip_tac >> res_tac >> decide_tac) >>
   `(ctx_has_dalloca ctx ==>
-     ptr_discipline_upto F lo ncut ctx vs0 /\ gas_cut ncut vs0 s)` by simp[] >>
+     ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut ctx vs0 /\ gas_cut ncut vs0 s)` by simp[] >>
   drule_all joint_provenance_birth_upto >> strip_tac >>
   qexistsl_tac [`ops`,`v`,`b`,`sz`,`d`,`owner`,`aid`,`t`] >> simp[]
 QED
@@ -119,12 +120,15 @@ Proof
   strip_tac >>
   mp_tac (Q.INST [`ncut` |-> `SUC (LENGTH vs0.vs_gas_readings)`]
     joint_read_owner_birth_upto) >>
-  simp[ptr_discipline_upto_whole]
+  simp[ptr_discipline_upto_whole] >>
+  metis_tac[ptr_discipline_upto_whole, ptr_discipline_upto_implies_of,
+    MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ptr_discipline_upto_of_mono)
+      (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)]
 QED
 
 Theorem joint_read_owner_birth_above_upto:
   joint_trace vs0 ctx q0 es qs q /\ vs0.vs_allocas = FEMPTY /\
-  ptr_discipline_upto F lo ncut ctx vs0 /\ gas_cut ncut vs0 (joint_state q) /\ (ctx_has_dalloca ctx ==> byte < w2n vs0.vs_initial_fmp) /\ j <= LENGTH es /\
+  ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut ctx vs0 /\ gas_cut ncut vs0 (joint_state q) /\ (ctx_has_dalloca ctx ==> byte < w2n vs0.vs_initial_fmp) /\ j <= LENGTH es /\
   EL j (q0::qs) = JointConfig stk PG G tn current inst s oms om hs h /\
   byte IN joint_reads (EL j (q0::qs)) /\ lo <= byte /\
   ~in_revert_forward current s /\ ~(decode_stop G tn current s /\ decode_read_at current inst s) ==>
@@ -157,5 +161,8 @@ Proof
   strip_tac >>
   mp_tac (Q.INST [`ncut` |-> `SUC (LENGTH vs0.vs_gas_readings)`]
     joint_read_owner_birth_above_upto) >>
-  fs[ptr_discipline_upto_whole]
+  fs[ptr_discipline_upto_whole] >>
+  metis_tac[ptr_discipline_upto_whole, ptr_discipline_upto_implies_of,
+    MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ptr_discipline_upto_of_mono)
+      (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)]
 QED

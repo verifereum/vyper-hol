@@ -1,6 +1,5 @@
 Theory concretizeLayoutStageSimulation
-Ancestors
-  o2UnitShapeProps[qualified]
+Ancestors ptrStaticDiscipline concretizePtrRow o1SafeUptoOf o2UnitShapeProps[qualified]
   o2PassContract[qualified]
   o2ConcretizeSharedPilotScratch o2ConcretizeLiftedViewScratch
   o1CtxShapeProps concretizeLayoutLocalReturn dfgDefs fmpRestoreCheck
@@ -93,11 +92,11 @@ Theorem layout_stage_selected_run_fuel_headroom_static:
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   EVERY wf_function C.ctx_functions /\
-  layout_cut_safe D lo ncut vs0 C qend /\
+  layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C qend /\
   (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
   (ctx_has_dalloca C ==>
      ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs0.vs_initial_fmp) /\
-  vs0.vs_allocas = FEMPTY /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
+  vs0.vs_allocas = FEMPTY /\ EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   dead_wf D /\ es = MAP FST path /\ qs = MAP SND path /\
   (!k. k < LENGTH path ==>
@@ -138,11 +137,11 @@ Theorem layout_stage_selected_run_fuel:
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ctx_inst_ids_distinct C /\ o1_run_state_ok vs0 /\
   EVERY wf_function C.ctx_functions /\
-  layout_cut_safe D lo ncut vs0 C qend /\
+  layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C qend /\
   (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
   (ctx_has_dalloca C ==>
      ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs0.vs_initial_fmp) /\
-  vs0.vs_allocas = FEMPTY /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
+  vs0.vs_allocas = FEMPTY /\ EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   dead_wf D /\ es = MAP FST path /\ qs = MAP SND path /\
   (!k. k < LENGTH path ==>
@@ -182,7 +181,7 @@ QED
    coherent annotation sequence. *)
 Theorem layout_stage_segment_annotations[local]:
   joint_segment C q0 w qe /\ joint_initial vs0 C q0 /\
-  (ctx_has_dalloca C ==> ptr_discipline_upto F lo ncut C vs0 /\
+  (ctx_has_dalloca C ==> ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut C vs0 /\
     gas_cut ncut vs0 (joint_state qe)) ==>
   ?ass.
     selected_segment C q0 w 0 q0 w qe /\
@@ -211,7 +210,7 @@ Theorem layout_stage_source_decoration:
   joint_initial vs0 C q0 /\ decoration_entry fn p q0 /\
   ALL_DISTINCT (fn_labels fn) /\
   EVERY (\f. ALL_DISTINCT (fn_labels f)) C.ctx_functions /\
-  ptr_discipline_upto F lo ncut C vs0 /\
+  ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut C vs0 /\
   ends_before ncut vs0 r ==>
   ?path qe d ass.
     decorated_run C fn s r q0 0 path qe d /\
@@ -230,7 +229,7 @@ Proof
   simp[] >> strip_tac >>
   `joint_segment C q0 w qe` by metis_tac[cj 3 decorated_execution_segment] >>
   `ctx_has_dalloca C ==>
-     ptr_discipline_upto F lo ncut C vs0 /\
+     ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut C vs0 /\
      gas_cut ncut vs0 (joint_state qe)` by
     metis_tac[decorated_run_end_gas_cut] >>
   drule_all layout_stage_segment_annotations >> strip_tac >>
@@ -608,6 +607,9 @@ Proof
     metis_tac[ptr_discipline_upto_whole] >>
   `ends_before (SUC (LENGTH vs.vs_gas_readings)) vs r` by
     (Cases_on `r` >> fs[ends_before_def]) >>
+  imp_res_tac ptr_discipline_upto_implies_of >>
+  imp_res_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ptr_discipline_upto_of_mono)
+    (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)) >>
   drule_all layout_stage_source_decoration >> strip_tac >>
   `EVERY bb_well_formed f.fn_blocks` by fs[wf_function_def, EVERY_MEM] >>
   `s.vs_allocas = FEMPTY` by simp[Abbr `s`] >>
@@ -632,6 +634,8 @@ Proof
   `activation_depth q0 = 0` by simp[Abbr `q0`, frameActivationCacheTheory.activation_depth_def] >>
   `layout_cut_safe D lo (SUC (LENGTH vs.vs_gas_readings)) vs B qe` by
     (irule layout_cut_safe_whole_run >> simp[]) >>
+  imp_res_tac layout_cut_safe_implies_of >>
+  imp_res_tac (MATCH_MP listTheory.EVERY_MONOTONIC (Q.GEN `fn` fn_ptr_ok_concretize_ptr_ok)) >>
   `?r'. run_blocks fuel C' out s = r' /\ finite_run C' out s r' /\
      layout_canonical_OutR D lo vs B C' q0 (MAP FST path) (MAP SND path)
        ass qe q0 0 qe (0 + LENGTH path) f s out s r r' /\
@@ -773,10 +777,10 @@ Triviality layout_metadata_cut_facts:
   (!xs nm. lookup_function nm (MAP lift xs) = OPTION_MAP lift (lookup_function nm xs)) /\
   (!k i u. step_inst k B i u = step_inst k C i u) /\ B.ctx_entry = C.ctx_entry /\
   fixed_region_reserved lo C /\ alloca_frontier_upto n C vs /\
-  taint_within_upto F D n C vs /\ ptr_discipline_upto F lo n C vs ==>
+  taint_within_upto F D n C vs /\ ptr_discipline_upto_of F fn_concretize_ptr_ok lo n C vs ==>
   ctx_has_dalloca B = ctx_has_dalloca C /\ fixed_region_reserved lo B /\
   alloca_frontier_upto n B vs /\ taint_within_upto F D n B vs /\
-  ptr_discipline_upto F lo n B vs
+  ptr_discipline_upto_of F fn_concretize_ptr_ok lo n B vs
 Proof
   strip_tac >>
   qpat_x_assum `lift = _` (assume_tac o ONCE_REWRITE_RULE [GSYM markerTheory.Abbrev_def]) >>
@@ -872,30 +876,30 @@ Proof
          pointerConfinedDefsTheory.alloca_roots_def, venomInstTheory.fn_insts_def] >>
   `!P g h. g.fn_blocks = h.fn_blocks /\ g.fn_name = h.fn_name /\
            g.fn_forced_alloc_positions = h.fn_forced_alloc_positions ==>
-           (fn_ptr_ok P g = fn_ptr_ok P h)` by
-    (rpt strip_tac >>
+           (fn_concretize_ptr_ok P g = fn_concretize_ptr_ok P h)` by
+    (rpt gen_tac >> strip_tac >>
      `fn_insts g = fn_insts h /\ pointer_derived_vars g = pointer_derived_vars h /\
-      alloca_roots g = alloca_roots h` by (first_x_assum (K ALL_TAC) >> metis_tac[]) >>
+      alloca_roots g = alloca_roots h` by metis_tac[] >>
      `ptr_roots P g = ptr_roots P h` by simp[ptr_roots_def] >>
      `fn_obs g = fn_obs h` by metis_tac[fn_obs_insts_cong] >>
-     simp[fn_ptr_ok_def, fn_pv_def, fmpRestoreCheckTheory.pre_fmp_syntax_ok_def,
+     simp[fn_concretize_ptr_ok_def, fn_static_o2_ptr_ok_def, fn_pv_def, fmpRestoreCheckTheory.pre_fmp_syntax_ok_def,
           pointerConfinedDefsTheory.affine_pointer_ops_def,
           phi_ptr_ok_def]) >>
   `!g. (lift g).fn_forced_alloc_positions = g.fn_forced_alloc_positions` by
     (gen_tac >> Cases_on `g.fn_name = name` >> simp[Abbr `lift`]) >>
-  `!P g. fn_ptr_ok P (lift g) = fn_ptr_ok P g /\
-         fn_ptr_ok P (reachable_fn (lift g)) = fn_ptr_ok P (reachable_fn g)` by
+  `!P g. fn_concretize_ptr_ok P (lift g) = fn_concretize_ptr_ok P g /\
+         fn_concretize_ptr_ok P (reachable_fn (lift g)) = fn_concretize_ptr_ok P (reachable_fn g)` by
     (rpt gen_tac >> conj_tac >- (first_x_assum irule >> simp[]) >>
      first_x_assum irule >>
      `!g. (reachable_fn g).fn_name = g.fn_name /\
           (reachable_fn g).fn_forced_alloc_positions = g.fn_forced_alloc_positions` by
        simp[unitShapeDefsTheory.reachable_fn_def] >>
      simp[] >> first_x_assum irule >> simp[]) >>
-  `ptr_discipline_upto F lo n B vs` by
-    (qpat_x_assum `ptr_discipline_upto F lo n C vs` mp_tac >>
-     pure_rewrite_tac[ptr_discipline_upto_def] >> strip_tac >> simp[] >> conj_tac
+  `ptr_discipline_upto_of F fn_concretize_ptr_ok lo n B vs` by
+    (qpat_x_assum `ptr_discipline_upto_of F fn_concretize_ptr_ok lo n C vs` mp_tac >>
+     pure_rewrite_tac[ptr_discipline_upto_of_def] >> strip_tac >> simp[] >> conj_tac
      >- (qexists_tac `P` >>
-         qpat_assum `EVERY (\g. fn_ptr_ok P g /\ _) C.ctx_functions` mp_tac >>
+         qpat_assum `EVERY (\fn. fn_concretize_ptr_ok P fn) C.ctx_functions` mp_tac >>
          simp[Abbr `B`, EVERY_MAP, combinTheory.o_DEF]) >>
      rpt gen_tac >> strip_tac >>
      `!g. (unlift g).fn_blocks = g.fn_blocks` by simp[] >>
@@ -920,13 +924,13 @@ Theorem layout_stage_prefix_simulation[local]:
   (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
   (ctx_has_dalloca C ==>
      ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs.vs_initial_fmp) /\
-  o1_ptr_safe_upto D lo n C vs /\ alloca_frontier_upto n C vs /\
+  o1_ptr_safe_upto_of fn_concretize_ptr_ok D lo n C vs /\ alloca_frontier_upto n C vs /\
   finite_run_prefix C fn s es /\ LENGTH es = n ==>
   finite_run_prefix C' fn' s es
 Proof
   strip_tac >>
-  qpat_assum `o1_ptr_safe_upto D lo n C vs`
-    (strip_assume_tac o REWRITE_RULE [o1_ptr_safe_upto_def]) >>
+  qpat_assum `o1_ptr_safe_upto_of fn_concretize_ptr_ok D lo n C vs`
+    (strip_assume_tac o REWRITE_RULE [o1_ptr_safe_upto_of_def]) >>
   `EVERY pre_fmp_syntax_ok C.ctx_functions` by
     (fs[fmp_free_ctx_def, EVERY_MEM] >> metis_tac[]) >>
   `?B f viewB. ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
@@ -938,7 +942,7 @@ Proof
          EVERY pre_fmp_syntax_ok B.ctx_functions /\
          EVERY fn_defs_reach_uses B.ctx_functions /\ EVERY all_reachable B.ctx_functions /\
          callee_first names B.ctx_functions /\ ctx_has_dalloca B = ctx_has_dalloca C /\
-         fixed_region_reserved lo B /\ ptr_discipline_upto F lo n B vs /\
+         fixed_region_reserved lo B /\ ptr_discipline_upto_of F fn_concretize_ptr_ok lo n B vs /\
          taint_within_upto F D n B vs /\ alloca_frontier_upto n B vs /\
          finite_run_prefix B f s es` by
     (drule_all concretizeAnalysisMetadataOwnershipTheory.concretize_stage_lookup >>
@@ -1155,7 +1159,7 @@ Proof
     (Cases_on `qe` >> fs[decoration_at_def, joint_state_def]) >>
   `gas_cut n vs (joint_state qe)` by fs[gas_cut_def, LENGTH_DROP] >>
   `ctx_has_dalloca B ==>
-     ptr_discipline_upto F lo n B vs /\ gas_cut n vs (joint_state qe)` by simp[] >>
+     ptr_discipline_upto_of F fn_concretize_ptr_ok lo n B vs /\ gas_cut n vs (joint_state qe)` by simp[] >>
   drule_all layout_stage_segment_annotations >> strip_tac >>
   `EVERY bb_well_formed f.fn_blocks` by fs[wf_function_def, EVERY_MEM] >>
   `vs.vs_allocas = FEMPTY /\ s.vs_allocas = FEMPTY` by
@@ -1179,12 +1183,12 @@ Proof
      >- (qexists_tac `positions` >> simp[]) >>
      map_every qexists_tac [`a`, `p`, `p`] >> gvs[]) >>
   `activation_depth q0 = 0` by simp[Abbr `q0`, frameActivationCacheTheory.activation_depth_def] >>
-  `layout_cut_safe D lo n vs B qe` by fs[layout_cut_safe_def] >>
+  `layout_cut_safe_of fn_concretize_ptr_ok D lo n vs B qe` by fs[layout_cut_safe_of_def] >>
   `EVERY (\g. EVERY inst_wf (fn_insts g)) B.ctx_functions` by
     (qpat_assum `o1_ctx_shape_at ShapeO2 B`
       (mp_tac o MATCH_MP o1_ctx_shape_instructions_wf) >> simp[]) >>
-  `?P. EVERY (fn_ptr_ok P) B.ctx_functions` by
-    (fs[ptr_discipline_upto_def, EVERY_MEM] >> metis_tac[]) >>
+  `?P. EVERY (fn_concretize_ptr_ok P) B.ctx_functions` by
+    (fs[ptr_discipline_upto_of_def, EVERY_MEM] >> metis_tac[]) >>
   `selected_simulation_contract_fuel B C' q0 w
     (layout_canonical_ES D lo vs B C' q0 w (MAP FST w) (MAP SND w) ass qe)
     (layout_canonical_EB D lo vs B C' q0 (MAP FST w) (MAP SND w) ass qe)
@@ -1226,7 +1230,7 @@ Theorem layout_stage_prefix_events_eventually:
   (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
   (ctx_has_dalloca C ==>
      ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs.vs_initial_fmp) /\
-  o1_ptr_safe_upto D lo n C vs /\ alloca_frontier_upto n C vs /\
+  o1_ptr_safe_upto_of fn_concretize_ptr_ok D lo n C vs /\ alloca_frontier_upto n C vs /\
   n <= LENGTH (gas_events_blocks fuel C fn s) ==>
   ?fuel0 fn'. C'.ctx_entry = SOME name /\ lookup_function name C'.ctx_functions = SOME fn' /\
     fn_entry_label fn' = SOME lbl /\
@@ -1238,7 +1242,7 @@ Proof
   `MEM fn C.ctx_functions` by metis_tac[venomInstTheory.lookup_function_MEM] >>
   `EVERY wf_function C.ctx_functions` by
     fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_components, EVERY_MEM] >>
-  `wf_function fn /\ fn.fn_eom = NONE` by fs[EVERY_MEM, o1_ptr_safe_upto_def] >>
+  `wf_function fn /\ fn.fn_eom = NONE` by fs[EVERY_MEM, o1_ptr_safe_upto_of_def] >>
   `?fn'. lookup_function name C'.ctx_functions = SOME fn' /\
      fn_entry_label fn' = SOME lbl` by metis_tac[layout_stage_target_entry] >>
   `C'.ctx_entry = SOME name` by fs[ctx_pass_stage_def] >>
@@ -1265,7 +1269,7 @@ Theorem layout_ordinary_revert_bytes[local]:
   (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\
    code_layout_valid vs0) /\
   EVERY wf_function C.ctx_functions /\ vs0.vs_allocas = FEMPTY /\
-  layout_cut_safe D lo ncut vs0 C qend /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
+  layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C qend /\ EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   layout_canonical_step_witness D lo vs0 C C' q0 es qs ass qend
     q n i s j t (INL g) /\ decoration_at fn i s q /\
@@ -1357,11 +1361,11 @@ Theorem layout_selected_payload_induction[local]:
   ctx_inst_ids_distinct C /\
   (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\
    code_layout_valid vs0) /\
-  EVERY wf_function C.ctx_functions /\ layout_cut_safe D lo ncut vs0 C qend /\
+  EVERY wf_function C.ctx_functions /\ layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C qend /\
   (ctx_has_dalloca C ==>
      ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs0.vs_initial_fmp) /\
   (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
-  vs0.vs_allocas = FEMPTY /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
+  vs0.vs_allocas = FEMPTY /\ EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   dead_wf D /\
   es = MAP FST path /\ qs = MAP SND path /\
@@ -1729,7 +1733,7 @@ Theorem layout_stage_terminating_context_rel_payload[local]:
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   alloca_frontier_upto n C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline_upto F lo n C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline_upto_of F fn_concretize_ptr_ok lo n C vs /\
   dead_wf D /\ taint_within_upto F D n C vs /\ EVERY ssa_form C.ctx_functions /\
   (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
   (ctx_has_dalloca C ==>
@@ -1907,8 +1911,8 @@ Proof
   `EVERY (\g. EVERY inst_wf (fn_insts g)) B.ctx_functions` by
     (qpat_assum `o1_ctx_shape_at ShapeO2 B`
       (mp_tac o MATCH_MP o1_ctx_shape_instructions_wf) >> simp[]) >>
-  `?P. EVERY (fn_ptr_ok P) B.ctx_functions` by
-    (qpat_assum `ptr_discipline_upto F lo n B vs` mp_tac >> pure_rewrite_tac[ptr_discipline_upto_def] >>
+  `?P. EVERY (fn_concretize_ptr_ok P) B.ctx_functions` by
+    (qpat_assum `ptr_discipline_upto_of F fn_concretize_ptr_ok lo n B vs` mp_tac >> pure_rewrite_tac[ptr_discipline_upto_of_def] >>
      strip_tac >> qexists_tac `P` >> fs[EVERY_MEM]) >>
   `vs.vs_allocas = FEMPTY` by fs[unitTransformDefsTheory.o1_initial_state_ok_def] >>
   qabbrev_tac `s = vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>` >>
@@ -1958,7 +1962,7 @@ Proof
      map_every qexists_tac [`a`, `p`, `p`] >> gvs[]) >>
   `activation_depth q0 = 0` by simp[Abbr `q0`, frameActivationCacheTheory.activation_depth_def] >>
   `gas_cut n vs (joint_state qe)` by metis_tac[decorated_run_end_gas_cut] >>
-  `layout_cut_safe D lo n vs B qe` by fs[layout_cut_safe_def] >>
+  `layout_cut_safe_of fn_concretize_ptr_ok D lo n vs B qe` by fs[layout_cut_safe_of_def] >>
   `?r'. run_blocks fuel C' out s = r' /\ finite_run C' out s r' /\
      layout_canonical_OutR D lo vs B C' q0 (MAP FST path) (MAP SND path)
        ass qe q0 0 qe (0 + LENGTH path) f s out s r r' /\
@@ -2016,7 +2020,7 @@ Theorem layout_stage_terminating_context_fuel_headroom_static:
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   alloca_frontier_upto n C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline_upto F lo n C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline_upto_of F fn_concretize_ptr_ok lo n C vs /\
   dead_wf D /\ taint_within_upto F D n C vs /\ EVERY ssa_form C.ctx_functions /\
   (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
   (ctx_has_dalloca C ==>
@@ -2041,7 +2045,7 @@ Theorem layout_stage_context_revert_payload:
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   alloca_frontier_upto n C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline_upto F lo n C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline_upto_of F fn_concretize_ptr_ok lo n C vs /\
   dead_wf D /\ taint_within_upto F D n C vs /\ EVERY ssa_form C.ctx_functions /\
   (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
   (ctx_has_dalloca C ==>

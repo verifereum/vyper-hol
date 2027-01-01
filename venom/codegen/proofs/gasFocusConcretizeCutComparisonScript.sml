@@ -80,7 +80,7 @@ Proof
   `(ptr_owner_view d a).cf_state.vs_initial_fmp = vs.vs_initial_fmp` by
     metis_tac[ptrDisciplineEmptyTaintTheory.frame_reachable_initial_fmp] >>
   qpat_assum `frame_reachable F _ _ _ _ _ _ _ _ (ptr_owner_view d a).cf_state`
-    (mp_then Any mp_tac o2ConcretizeSharedPilotScratchTheory.frame_reachable_caches_below_upto_weak) >>
+    (mp_then Any mp_tac frameAllocationOwnershipTheory.frame_reachable_caches_below_upto) >>
   disch_then (qspecl_then [`n`,`lo`] mp_tac) >>
   simp[] >>
   disch_then (qspecl_then [`0`,`aid`,`b`,`sz`] mp_tac) >> simp[dyn_floor_def]

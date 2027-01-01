@@ -1,6 +1,6 @@
 Theory frameIncomingArgument
 Ancestors
-  concretizeLayoutCutSafe o1SafeUpto gasOracleReplay
+  concretizeLayoutCutSafe o1SafeUpto gasOracleReplay o1SafeUptoOf concretizePtrRow
   frameAllocationOwnership frameOriginCacheReach frameOriginHistory
   frameOriginReachable frameOriginUpdates ptrDiscipline venomExecSemantics
   venomState venomInst venomWf contextCodegenRel removeUnusedSsaProofs finite_map list
@@ -130,7 +130,7 @@ Theorem origin_frame_argument_invariant_upto:
   !vs0 ctx stk PG G tn fn inst s oms om.
   origin_frame_reachable vs0 ctx stk PG G tn fn inst s oms om ==>
   (ctx_has_dalloca ctx ==>
-     ptr_discipline_upto F lo ncut ctx vs0 /\ gas_cut ncut vs0 s) ==>
+     ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut ctx vs0 /\ gas_cut ncut vs0 s) ==>
   origin_erase om = G /\
   LIST_REL (\f m. origin_erase m = f.cf_prov) stk oms /\
   MEM fn ctx.ctx_functions /\
@@ -209,13 +209,16 @@ Theorem origin_frame_argument_invariant:
   argument_frame (dyn_site ctx vs0) stk oms PG om /\
   argument_stack (dyn_site ctx vs0) stk oms
 Proof
-  metis_tac[origin_frame_argument_invariant_upto, ptr_discipline_upto_whole, gas_cut_whole]
+  metis_tac[origin_frame_argument_invariant_upto, ptr_discipline_upto_whole, gas_cut_whole,
+    ptr_discipline_upto_implies_of,
+    MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ptr_discipline_upto_of_mono)
+      (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)]
 QED
 
 Theorem origin_frame_dynamic_site_upto:
   origin_frame_reachable vs0 ctx stk PG G tn fn inst s oms om /\
   (ctx_has_dalloca ctx ==>
-     ptr_discipline_upto F lo ncut ctx vs0 /\ gas_cut ncut vs0 s) /\
+     ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut ctx vs0 /\ gas_cut ncut vs0 s) /\
   FLOOKUP om v = SOME (OriginDynamic,site) ==>
   ctx_has_dalloca ctx /\ w2n vs0.vs_initial_fmp <= FST site
 Proof
@@ -230,13 +233,16 @@ Theorem origin_frame_dynamic_site:
   FLOOKUP om v = SOME (OriginDynamic,site) ==>
   ctx_has_dalloca ctx /\ w2n vs0.vs_initial_fmp <= FST site
 Proof
-  metis_tac[origin_frame_dynamic_site_upto, ptr_discipline_upto_whole, gas_cut_whole]
+  metis_tac[origin_frame_dynamic_site_upto, ptr_discipline_upto_whole, gas_cut_whole,
+    ptr_discipline_upto_implies_of,
+    MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ptr_discipline_upto_of_mono)
+      (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)]
 QED
 
 Theorem joint_incoming_argument_upto:
   joint_origin_history vs0 ctx stk PG G tn fn inst s oms om hs h /\
   (ctx_has_dalloca ctx ==>
-     ptr_discipline_upto F lo ncut ctx vs0 /\ gas_cut ncut vs0 s) /\
+     ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut ctx vs0 /\ gas_cut ncut vs0 s) /\
   (ctx_has_dalloca ctx ==> FST site < w2n vs0.vs_initial_fmp) /\
   FLOOKUP om v = SOME (OriginParameter p,site) ==>
   ?k aid u nm ops. k < LENGTH stk /\ k < LENGTH oms /\
@@ -266,5 +272,8 @@ Theorem joint_incoming_argument:
     MEM (Var u) ops /\ FLOOKUP (EL k oms) u = SOME (OriginLocal aid,site) /\
     FLOOKUP (EL k stk).cf_state.vs_allocas aid = SOME site
 Proof
-  metis_tac[joint_incoming_argument_upto, ptr_discipline_upto_whole, gas_cut_whole]
+  metis_tac[joint_incoming_argument_upto, ptr_discipline_upto_whole, gas_cut_whole,
+    ptr_discipline_upto_implies_of,
+    MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ptr_discipline_upto_of_mono)
+      (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)]
 QED

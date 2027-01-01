@@ -1,5 +1,8 @@
 Theory concretizeLayoutPhaseCompose
-Ancestors concretizeLayoutCutSafe concretizeLayoutPhaseExceptional concretizeLayoutPhaseOrigin
+Ancestors concretizeLayoutCutSafe concretizeLayoutPhaseOrigin concretizeLayoutExceptionalCopy
+  concretizeLayoutExceptionalEntry concretizeLayoutBlockPairing concretizeStepStructure
+  frameJointTrace frameJointTransition frameOriginHistory frameOriginReachable
+  frameResolvedTrace venomExecSemantics venomInst list arithmetic concretizeLayoutRankedCorridor
   ptrDiscipline frameRelocationEnvironment
   frameRelocationValues frameRelocationLocal concretizeLayoutSupplement
   concretizeLayoutReaderContext venomState
@@ -72,37 +75,6 @@ Theorem layout_phase_ok_abort_splice:
 Proof
   Cases_on `r` >> Cases_on `r'` >>
   simp[layout_phase_ok_abort_def] >> metis_tac[]
-QED
-
-Theorem layout_pending_returncopy_block_abort:
-  layout_cut_safe D lo ncut vs0 C q /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
-  EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
-  g.lop_pending /\ layout_ordinary_entry D lo vs0 C C' q0 es qs q g s t /\
-  sn = layout_phase_normalize T s /\ tnxt = layout_phase_normalize T t /\
-  g.lop_config = JointConfig stk PG G tn fn inst sn oms om hs h /\
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
-  inst.inst_opcode = RETURNDATACOPY /\ inst.inst_operands = [opd;ops;opn] /\
-  eval_operand opd sn = SOME dst /\ eval_operand ops sn = SOME src /\
-  eval_operand opn sn = SOME sz /\
-  get_instruction g.lop_origin.lbo_source sn.vs_inst_idx = SOME inst /\
-  layout_block_pair positions g.lop_origin.lbo_source g.lop_origin.lbo_target
-    sn.vs_inst_idx tnxt.vs_inst_idx /\
-  revert_forward_pair g.lop_origin.lbo_source sn.vs_inst_idx j /\
-  step_inst_base inst sn = OK post /\
-  exec_block (SUC fuel) C g.lop_origin.lbo_source sn = Abort a final ==>
-  ?final'. exec_block (SUC fuel) C' g.lop_origin.lbo_target tnxt = Abort a final' /\
-    layout_phase_ok_abort D lo vs0 C C' q0 es qs q (INL g) (INL g)
-      (Abort a final) (Abort a final')
-Proof
-  strip_tac >>
-  `layout_ordinary_entry D lo vs0 C C' q0 es qs q
-    (g with lop_pending := F) sn tnxt` by
-    (drule layout_ordinary_administrative >> simp[]) >>
-  drule_at (Pat `layout_ordinary_entry _ _ _ _ _ _ _ _ _ _ _ _`)
-    layout_returncopy_phase_block_abort >>
-  simp[layout_phase_ok_abort_def] >>
-  disch_then (drule_at (Pat `layout_cut_safe _ _ _ _ _ _`)) >>
-  disch_then irule >> gvs[] >> metis_tac[]
 QED
 
 val _ = export_theory();

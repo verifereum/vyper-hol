@@ -1,6 +1,5 @@
 Theory concretizeLayoutCanonicalBaseTerminalExit
-Ancestors
-  o2ConcretizeSharedPilotScratch[qualified]
+Ancestors concretizePtrRow o2ConcretizeSharedPilotScratch[qualified]
   concretizeLayoutCutSafe concretizeLayoutCanonicalBase concretizeLayoutCanonicalDriver
   concretizeLayoutSelectedBaseInterface concretizeLayoutCompletedJump
   concretizeStepStructure frameFiniteJointDecoration
@@ -39,8 +38,8 @@ Theorem layout_canonical_terminal_exit_headroom_static:
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   EVERY wf_function C.ctx_functions /\
-  layout_cut_safe D lo ncut vs0 C qend /\
-  vs0.vs_allocas = FEMPTY /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
+  layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C qend /\
+  vs0.vs_allocas = FEMPTY /\ EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   dead_wf D /\ es = MAP FST path /\ qs = MAP SND path /\
   (!k. k < LENGTH path ==>
@@ -61,7 +60,7 @@ Theorem layout_canonical_terminal_exit_headroom_static:
     layout_canonical_result D lo vs0 C C' q0 es qs ass qend q n r r'
 Proof
   strip_tac >> drule_all layout_canonical_ordinary_environment >> strip_tac >>
-  `gas_cut ncut vs0 s /\ ptr_discipline_upto F lo ncut C vs0` by
+  `gas_cut ncut vs0 s /\ ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut C vs0` by
     (drule_all layout_ordinary_entry_cut >> simp[]) >>
   `i.inst_opcode <> ALLOCA` by
     (strip_tac >> fs[is_terminator_def]) >>
@@ -69,7 +68,7 @@ Proof
   gvs[is_terminator_def] >>
   `i.inst_opcode <> DRET /\ i.inst_opcode <> RETFMP` by
     (`i.inst_opcode <> SETFMP` by (strip_tac >> fs[is_terminator_def]) >>
-     drule_all fn_ptr_ok_non_setfmp >> simp[]) >>
+     drule_all fn_concretize_ptr_ok_non_setfmp >> simp[]) >>
   `active_inst fn i s` by fs[decoration_at_def] >>
   mp_tac (Q.INST [`r` |-> `step_inst_base i s`] terminal_exit_cases) >>
   (impl_tac >- simp[]) >> strip_tac
@@ -157,5 +156,7 @@ Proof
     (Q.INST [`view` |-> `o1_walk_view rpolicy 2`] (SPEC_ALL layout_canonical_terminal_exit_headroom_static))) >>
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
   mp_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >>
+  mp_tac (Q.INST [`n` |-> `ncut`, `q` |-> `qend`] layout_cut_safe_implies_of) >>
+  mp_tac (Q.INST [`l` |-> `C.ctx_functions`] (MATCH_MP listTheory.EVERY_MONOTONIC (Q.GEN `fn` fn_ptr_ok_concretize_ptr_ok))) >>
   tautLib.TAUT_TAC
 QED

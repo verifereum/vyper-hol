@@ -88,6 +88,9 @@ Proof
     metis_tac[o1SafeUptoTheory.mem_inv_raw_alloca_frontier_upto] >>
   `ptr_discipline_upto F lo (SUC (LENGTH vs.vs_gas_readings)) C vs` by
     metis_tac[o1SafeUptoTheory.ptr_discipline_upto_whole] >>
+  imp_res_tac o1SafeUptoOfTheory.ptr_discipline_upto_implies_of >>
+  imp_res_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] o1SafeUptoOfTheory.ptr_discipline_upto_of_mono)
+    (Q.GENL [`P`,`fn`] concretizePtrRowTheory.fn_ptr_ok_concretize_ptr_ok)) >>
   `taint_within_upto F D (SUC (LENGTH vs.vs_gas_readings)) C vs` by
     metis_tac[o1SafeUptoTheory.taint_within_upto_whole] >>
   `concretize_view_mems_kept (o1_walk_view rpolicy 2) C'` by
@@ -129,6 +132,9 @@ Proof
     metis_tac[o1SafeUptoTheory.mem_inv_raw_alloca_frontier_upto] >>
   `ptr_discipline_upto F lo (SUC (LENGTH vs.vs_gas_readings)) C vs` by
     metis_tac[o1SafeUptoTheory.ptr_discipline_upto_whole] >>
+  imp_res_tac o1SafeUptoOfTheory.ptr_discipline_upto_implies_of >>
+  imp_res_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] o1SafeUptoOfTheory.ptr_discipline_upto_of_mono)
+    (Q.GENL [`P`,`fn`] concretizePtrRowTheory.fn_ptr_ok_concretize_ptr_ok)) >>
   `taint_within_upto F D (SUC (LENGTH vs.vs_gas_readings)) C vs` by
     metis_tac[o1SafeUptoTheory.taint_within_upto_whole] >>
   `concretize_view_mems_kept (o1_walk_view rpolicy 2) C'` by

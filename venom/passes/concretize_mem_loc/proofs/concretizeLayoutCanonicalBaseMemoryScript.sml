@@ -38,8 +38,8 @@ Proof
 QED
 
 Theorem layout_canonical_exempt_returncopy_scalar_success:
-  o1_ctx_shape_at ShapeO2 C /\ layout_cut_safe D lo ncut vs0 C qend /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\
+  o1_ctx_shape_at ShapeO2 C /\ layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C qend /\
+  EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   layout_canonical_step_witness D lo vs0 C C' q0 es qs ass qend
     q n i s j t (INL g) /\ decoration_at fn i s q /\
@@ -51,7 +51,7 @@ Theorem layout_canonical_exempt_returncopy_scalar_success:
     eval_operand opn s = eval_operand opn t
 Proof
   strip_tac >> drule_all layout_canonical_ordinary_environment >> strip_tac >>
-  `gas_cut ncut vs0 s /\ ptr_discipline_upto F lo ncut C vs0` by
+  `gas_cut ncut vs0 s /\ ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut C vs0` by
     (drule_all layout_ordinary_entry_cut >> simp[]) >>
   `j = i` by gvs[concretize_positions_unchanged] >> gvs[] >>
   `revert_forward_at g.lop_origin.lbo_source s.vs_inst_idx` by
@@ -84,9 +84,6 @@ Proof
     (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
      simp[decodeAbortDefsTheory.pure_decode_opcode_def,
           decodeAbortDefsTheory.operand_only_opcode_def]) >>
-  imp_res_tac ptr_discipline_upto_implies_of >>
-  imp_res_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ptr_discipline_upto_of_mono)
-    (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)) >>
   `taint_ok fn tn i s` by (drule_all ptr_discipline_upto_at >> simp[]) >>
   `eval_operand opn s = eval_operand opn t` by
     (drule_at (Pat `local_rel _ _ _ _ _ _ _`)
@@ -104,8 +101,8 @@ Proof
 QED
 
 Theorem layout_canonical_exempt_returncopy_success[local]:
-  o1_ctx_shape_at ShapeO2 C /\ layout_cut_safe D lo ncut vs0 C qend /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\
+  o1_ctx_shape_at ShapeO2 C /\ layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C qend /\
+  EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   layout_canonical_step_witness D lo vs0 C C' q0 es qs ass qend
     q n i s j t (INL g) /\ decoration_at fn i s q /\
@@ -115,7 +112,7 @@ Theorem layout_canonical_exempt_returncopy_success[local]:
     layout_canonical_success D lo vs0 C C' q0 es qs ass qend n F (INL g) post tpost
 Proof
   strip_tac >> drule_all layout_canonical_ordinary_environment >> strip_tac >>
-  `gas_cut ncut vs0 s /\ ptr_discipline_upto F lo ncut C vs0` by
+  `gas_cut ncut vs0 s /\ ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut C vs0` by
     (drule_all layout_ordinary_entry_cut >> simp[]) >>
   `j = i` by gvs[concretize_positions_unchanged] >> gvs[] >>
   `revert_forward_at g.lop_origin.lbo_source s.vs_inst_idx` by
@@ -159,9 +156,9 @@ Theorem layout_canonical_ordinary_memory_pending:
   (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\
    code_layout_valid vs0) /\
   EVERY wf_function C.ctx_functions /\
-  layout_cut_safe D lo ncut vs0 C qend /\ (ctx_has_dalloca C ==>
+  layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C qend /\ (ctx_has_dalloca C ==>
      ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs0.vs_initial_fmp) /\
-  vs0.vs_allocas = FEMPTY /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
+  vs0.vs_allocas = FEMPTY /\ EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   es = MAP FST path /\ qs = MAP SND path /\
   (!k. k < LENGTH path ==>
@@ -252,10 +249,10 @@ Theorem layout_canonical_ordinary_memory_success[local]:
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   EVERY wf_function C.ctx_functions /\
-  layout_cut_safe D lo ncut vs0 C qend /\
+  layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C qend /\
   (ctx_has_dalloca C ==>
      ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs0.vs_initial_fmp) /\
-  vs0.vs_allocas = FEMPTY /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
+  vs0.vs_allocas = FEMPTY /\ EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   es = MAP FST path /\ qs = MAP SND path /\
   (!k. k < LENGTH path ==>
@@ -299,10 +296,10 @@ Theorem layout_canonical_memory_success_headroom_static:
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   EVERY wf_function C.ctx_functions /\
-  layout_cut_safe D lo ncut vs0 C qend /\
+  layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C qend /\
   (ctx_has_dalloca C ==>
      ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs0.vs_initial_fmp) /\
-  vs0.vs_allocas = FEMPTY /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
+  vs0.vs_allocas = FEMPTY /\ EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   dead_wf D /\ es = MAP FST path /\ qs = MAP SND path /\
   (!k. k < LENGTH path ==>
@@ -368,5 +365,7 @@ Proof
     (Q.INST [`view` |-> `o1_walk_view rpolicy 2`] (SPEC_ALL layout_canonical_memory_success_headroom_static))) >>
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
   mp_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >>
+  mp_tac (Q.INST [`n` |-> `ncut`, `q` |-> `qend`] layout_cut_safe_implies_of) >>
+  mp_tac (Q.INST [`l` |-> `C.ctx_functions`] (MATCH_MP listTheory.EVERY_MONOTONIC (Q.GEN `fn` fn_ptr_ok_concretize_ptr_ok))) >>
   tautLib.TAUT_TAC
 QED

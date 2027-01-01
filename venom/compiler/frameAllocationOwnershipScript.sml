@@ -200,7 +200,7 @@ QED
 Theorem frame_reachable_saved_below_fmp_upto:
   !vs0 ctx stk PG G tn fn inst s.
     frame_reachable F vs0 ctx stk PG G tn fn inst s ==>
-    ptr_discipline_upto F lo ncut ctx vs0 /\ gas_cut ncut vs0 s /\
+    ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut ctx vs0 /\ gas_cut ncut vs0 s /\
     ctx_has_dalloca ctx ==>
     EVERY (\f. allocas_below_fmp f.cf_state) stk
 Proof
@@ -223,7 +223,7 @@ Proof
         (drule frame_reachable_while_not_decode_stop >>
      simp[decodeAbortDefsTheory.pure_decode_opcode_def,
           decodeAbortDefsTheory.operand_only_opcode_def]) >>
-      conj_tac >- (fs[ptr_discipline_upto_def] >> metis_tac[]) >>
+      conj_tac >- (fs[ptr_discipline_upto_of_def] >> metis_tac[]) >>
       qpat_x_assum `_ ==> EVERY _ _` irule >> simp[]) >>
   `LENGTH s'.vs_gas_readings <= LENGTH s.vs_gas_readings` by
     (drule_all return_readings_le >> simp[]) >>
@@ -234,7 +234,7 @@ Proof
 QED
 
 Theorem frame_reachable_caches_below_upto:
-  frame_reachable F vs0 ctx stk PG G tn fn inst s /\ ptr_discipline_upto F lo ncut ctx vs0 /\ gas_cut ncut vs0 s /\
+  frame_reachable F vs0 ctx stk PG G tn fn inst s /\ ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut ctx vs0 /\ gas_cut ncut vs0 s /\
   ctx_has_dalloca ctx ==>
   !k aid b sz.
     k < LENGTH ((fn,s.vs_allocas)::MAP (\f. (f.cf_fn,f.cf_state.vs_allocas)) stk) /\
@@ -243,9 +243,6 @@ Theorem frame_reachable_caches_below_upto:
     b + sz <= w2n s.vs_initial_fmp
 Proof
   strip_tac >>
-  imp_res_tac ptr_discipline_upto_implies_of >>
-  imp_res_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ptr_discipline_upto_of_mono)
-    (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)) >>
   drule_all_then strip_assume_tac frame_reachable_allocas_upto >>
   drule_all frame_reachable_saved_below_fmp_upto >> strip_tac >>
   drule ptrDisciplineEmptyTaintTheory.frame_reachable_initial_fmp >> strip_tac >>
@@ -268,7 +265,10 @@ Theorem frame_reachable_caches_below:
       MAP (\f. (f.cf_fn,f.cf_state.vs_allocas)) stk))) aid = SOME (b,sz) ==>
     b + sz <= w2n s.vs_initial_fmp
 Proof
-  metis_tac[frame_reachable_caches_below_upto, ptr_discipline_upto_whole, gas_cut_whole]
+  metis_tac[frame_reachable_caches_below_upto, ptr_discipline_upto_whole, gas_cut_whole,
+    ptr_discipline_upto_implies_of,
+    MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ptr_discipline_upto_of_mono)
+      (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)]
 QED
 
 Theorem resolved_dalloca_output:
@@ -294,7 +294,7 @@ QED
 (* DALLOCA allocates at the free memory pointer, which a disciplined run
    keeps at or above the initial one. *)
 Theorem frame_dalloca_floor_upto:
-  frame_reachable F vs0 ctx stk PG G tn fn inst s /\ ptr_discipline_upto F lo ncut ctx vs0 /\ gas_cut ncut vs0 s /\
+  frame_reachable F vs0 ctx stk PG G tn fn inst s /\ ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut ctx vs0 /\ gas_cut ncut vs0 s /\
   ctx_has_dalloca ctx /\ inst.inst_opcode = DALLOCA /\
   step_inst fuel ctx inst s = OK s' /\ inst.inst_outputs = [out] /\
   lookup_var out s' = SOME b ==>
@@ -307,7 +307,7 @@ Proof
     (drule frame_reachable_while_not_decode_stop >>
      simp[decodeAbortDefsTheory.pure_decode_opcode_def,
           decodeAbortDefsTheory.operand_only_opcode_def]) >>
-  `allocas_below_fmp s` by (fs[ptr_discipline_upto_def] >> metis_tac[]) >>
+  `allocas_below_fmp s` by (fs[ptr_discipline_upto_of_def] >> metis_tac[]) >>
   `s.vs_initial_fmp = vs0.vs_initial_fmp` by metis_tac[ptrDisciplineEmptyTaintTheory.frame_reachable_initial_fmp] >>
   gvs[allocas_below_fmp_def]
 QED
@@ -319,14 +319,17 @@ Theorem frame_dalloca_floor:
   lookup_var out s' = SOME b ==>
   w2n vs0.vs_initial_fmp <= w2n b
 Proof
-  metis_tac[frame_dalloca_floor_upto, ptr_discipline_upto_whole, gas_cut_whole]
+  metis_tac[frame_dalloca_floor_upto, ptr_discipline_upto_whole, gas_cut_whole,
+    ptr_discipline_upto_implies_of,
+    MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ptr_discipline_upto_of_mono)
+      (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)]
 QED
 
 Theorem frame_allocation_ownership_upto:
   !vs0 ctx stk PG G tn fn inst s.
     frame_reachable F vs0 ctx stk PG G tn fn inst s ==>
     (ctx_has_dalloca ctx ==>
-     ptr_discipline_upto F lo ncut ctx vs0 /\ gas_cut ncut vs0 s) ==>
+     ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut ctx vs0 /\ gas_cut ncut vs0 s) ==>
     frame_sites (dyn_site ctx vs0) stk PG G s /\ saved_sites (dyn_site ctx vs0) stk
 Proof
   ho_match_mp_tac frame_reachable_strongind >> rpt conj_tac
@@ -397,13 +400,16 @@ Theorem frame_allocation_ownership:
     (ctx_has_dalloca ctx ==> ptr_discipline F lo ctx vs0) ==>
     frame_sites (dyn_site ctx vs0) stk PG G s /\ saved_sites (dyn_site ctx vs0) stk
 Proof
-  metis_tac[frame_allocation_ownership_upto, ptr_discipline_upto_whole, gas_cut_whole]
+  metis_tac[frame_allocation_ownership_upto, ptr_discipline_upto_whole, gas_cut_whole,
+    ptr_discipline_upto_implies_of,
+    MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ptr_discipline_upto_of_mono)
+      (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)]
 QED
 
 Theorem frame_parameter_owner_upto:
   frame_reachable F vs0 ctx stk PG G tn fn inst s /\
   (ctx_has_dalloca ctx ==>
-     ptr_discipline_upto F lo ncut ctx vs0 /\ gas_cut ncut vs0 s) /\
+     ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut ctx vs0 /\ gas_cut ncut vs0 s) /\
   (ctx_has_dalloca ctx ==> FST site < w2n vs0.vs_initial_fmp) /\
   MEM (SOME site) PG ==> saved_has_site stk site
 Proof
@@ -418,13 +424,16 @@ Theorem frame_parameter_owner:
   (ctx_has_dalloca ctx ==> FST site < w2n vs0.vs_initial_fmp) /\
   MEM (SOME site) PG ==> saved_has_site stk site
 Proof
-  metis_tac[frame_parameter_owner_upto, ptr_discipline_upto_whole, gas_cut_whole]
+  metis_tac[frame_parameter_owner_upto, ptr_discipline_upto_whole, gas_cut_whole,
+    ptr_discipline_upto_implies_of,
+    MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ptr_discipline_upto_of_mono)
+      (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)]
 QED
 
 Theorem frame_provenance_owner_upto:
   frame_reachable F vs0 ctx stk PG G tn fn inst s /\
   (ctx_has_dalloca ctx ==>
-     ptr_discipline_upto F lo ncut ctx vs0 /\ gas_cut ncut vs0 s) /\
+     ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut ctx vs0 /\ gas_cut ncut vs0 s) /\
   (ctx_has_dalloca ctx ==> FST site < w2n vs0.vs_initial_fmp) /\
   FLOOKUP G v = SOME site ==>
   cache_has_site s site \/ saved_has_site stk site
@@ -441,7 +450,10 @@ Theorem frame_provenance_owner:
   FLOOKUP G v = SOME site ==>
   cache_has_site s site \/ saved_has_site stk site
 Proof
-  metis_tac[frame_provenance_owner_upto, ptr_discipline_upto_whole, gas_cut_whole]
+  metis_tac[frame_provenance_owner_upto, ptr_discipline_upto_whole, gas_cut_whole,
+    ptr_discipline_upto_implies_of,
+    MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ptr_discipline_upto_of_mono)
+      (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)]
 QED
 
 Theorem saved_sites_suffix:
@@ -459,7 +471,10 @@ Theorem frame_saved_owners_upto:
   frame_sites (dyn_site ctx vs0) (DROP (SUC n) stk) (EL n stk).cf_params
     (EL n stk).cf_prov (EL n stk).cf_state
 Proof
-  metis_tac[frame_allocation_ownership_upto, saved_sites_suffix]
+  metis_tac[frame_allocation_ownership_upto, saved_sites_suffix,
+    ptr_discipline_upto_implies_of,
+    MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ptr_discipline_upto_of_mono)
+      (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)]
 QED
 
 Theorem frame_saved_owners:
@@ -540,7 +555,7 @@ QED
 Theorem joint_incoming_allocation_owner_upto:
   joint_origin_history vs0 ctx stk PG G tn fn inst s oms om hs h /\
   (ctx_has_dalloca ctx ==>
-     ptr_discipline_upto F lo ncut ctx vs0 /\ gas_cut ncut vs0 s) /\
+     ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut ctx vs0 /\ gas_cut ncut vs0 s) /\
   (ctx_has_dalloca ctx ==> FST site < w2n vs0.vs_initial_fmp) /\
   FLOOKUP om v = SOME (OriginParameter p,site) ==>
   ?k aid. k < LENGTH stk /\
@@ -560,5 +575,8 @@ Theorem joint_incoming_allocation_owner:
   ?k aid. k < LENGTH stk /\
     FLOOKUP (EL k stk).cf_state.vs_allocas aid = SOME site
 Proof
-  metis_tac[joint_incoming_allocation_owner_upto, ptr_discipline_upto_whole, gas_cut_whole]
+  metis_tac[joint_incoming_allocation_owner_upto, ptr_discipline_upto_whole, gas_cut_whole,
+    ptr_discipline_upto_implies_of,
+    MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ptr_discipline_upto_of_mono)
+      (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)]
 QED

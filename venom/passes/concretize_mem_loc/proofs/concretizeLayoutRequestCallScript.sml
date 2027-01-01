@@ -28,6 +28,7 @@ Theorem layout_request_call_return_certificate_fuel:
     (layout_request_OutR D lo vs0 C C' q0 es qs ass qend)
 Proof
   strip_tac >>
+  imp_res_tac concretizeLayoutCutSafeTheory.layout_cut_safe_implies_of >>
   imp_res_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >> rewrite_tac[selected_call_return_certificate_fuel_def] >>
   rpt gen_tac >> strip_tac >>
   (* An IntRet ends at a return instruction in this callee, not in a
@@ -133,6 +134,7 @@ Theorem layout_request_call_exit_certificate_fuel:
     (layout_request_OutR D lo vs0 C C' q0 es qs ass qend)
 Proof
   strip_tac >>
+  imp_res_tac concretizeLayoutCutSafeTheory.layout_cut_safe_implies_of >>
   imp_res_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >> rewrite_tac[selected_call_exit_certificate_fuel_def] >>
   rpt gen_tac >> strip_tac >>
   drule layout_request_ES_forget >> strip_tac >>

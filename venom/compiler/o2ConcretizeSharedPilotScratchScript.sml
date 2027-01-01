@@ -11,65 +11,6 @@ Ancestors
   venomWf venomInst venomState venomExecSemantics
   finite_map pred_set list
 
-Theorem frame_reachable_saved_below_fmp_upto_weak:
-  !vs0 ctx stk PG G tn fn inst s.
-    frame_reachable F vs0 ctx stk PG G tn fn inst s ==>
-    ptr_discipline_upto_of F Q lo ncut ctx vs0 /\ gas_cut ncut vs0 s /\
-    ctx_has_dalloca ctx ==>
-    EVERY (\f. allocas_below_fmp f.cf_state) stk
-Proof
-  ho_match_mp_tac frame_reachable_strongind >> rpt conj_tac >>
-  rpt gen_tac >> strip_tac >> strip_tac >> gvs[]
-  >- (qpat_x_assum `_ ==> EVERY _ _` irule >> simp[] >>
-      irule gas_cut_readings_mono >> first_assum (irule_at Any) >> simp[] >>
-      irule step_inst_noninvoke_readings_le >> metis_tac[])
-  >- (qpat_x_assum `_ ==> EVERY _ _` irule >> simp[] >>
-      irule gas_cut_readings_mono >> first_assum (irule_at Any) >>
-      drule enters_block_readings >> simp[] >> strip_tac >>
-      irule step_inst_noninvoke_readings_le >>
-      `inst.inst_opcode <> INVOKE` by (strip_tac >> gvs[is_terminator_def]) >>
-      metis_tac[])
-  >- (`gas_cut ncut vs0 s` by
-        (drule enters_block_readings >> drule gas_setup_callee_readings >>
-         rpt strip_tac >> gvs[gas_cut_def]) >>
-      `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
-            vs0 ctx stk PG G tn fn inst s` by
-        (drule frame_reachable_while_not_decode_stop >>
-     simp[decodeAbortDefsTheory.pure_decode_opcode_def,
-          decodeAbortDefsTheory.operand_only_opcode_def]) >>
-      conj_tac >- (fs[ptr_discipline_upto_of_def] >> metis_tac[]) >>
-      qpat_x_assum `_ ==> EVERY _ _` irule >> simp[]) >>
-  `LENGTH s'.vs_gas_readings <= LENGTH s.vs_gas_readings` by
-    (drule_all return_readings_le >> simp[]) >>
-  `gas_cut ncut vs0 s` by
-    (irule gas_cut_readings_mono >>
-     qexists_tac `s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx` >> simp[]) >>
-  qpat_x_assum `_ ==> _ /\ _` mp_tac >> simp[]
-QED
-
-Theorem frame_reachable_caches_below_upto_weak:
-  frame_reachable F vs0 ctx stk PG G tn fn inst s /\ ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut ctx vs0 /\ gas_cut ncut vs0 s /\
-  ctx_has_dalloca ctx ==>
-  !k aid b sz.
-    k < LENGTH ((fn,s.vs_allocas)::MAP (\f. (f.cf_fn,f.cf_state.vs_allocas)) stk) /\
-    FLOOKUP (SND (EL k ((fn,s.vs_allocas)::
-      MAP (\f. (f.cf_fn,f.cf_state.vs_allocas)) stk))) aid = SOME (b,sz) ==>
-    b + sz <= w2n s.vs_initial_fmp
-Proof
-  strip_tac >>
-  drule_all_then strip_assume_tac frame_reachable_allocas_upto >>
-  drule_all frame_reachable_saved_below_fmp_upto_weak >> strip_tac >>
-  drule ptrDisciplineEmptyTaintTheory.frame_reachable_initial_fmp >> strip_tac >>
-  rpt gen_tac >> Cases_on `k` >> simp[]
-  >- (fs[allocas_below_fmp_def] >> metis_tac[]) >>
-  strip_tac >>
-  `allocas_below_fmp (EL n stk).cf_state /\
-   (EL n stk).cf_state.vs_initial_fmp = vs0.vs_initial_fmp` by fs[EVERY_EL] >>
-  fs[allocas_below_fmp_def] >>
-  `FLOOKUP (EL n stk).cf_state.vs_allocas aid = SOME (b,sz)` by gvs[EL_MAP] >>
-  metis_tac[]
-QED
-
 Theorem dload_create_operand_safety_weak:
   ((i.inst_opcode = CREATE /\ i.inst_operands = [value;a;sz] /\
     MEM op [value;sz]) \/

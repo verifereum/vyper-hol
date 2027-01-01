@@ -1,5 +1,5 @@
 Theory concretizeLayoutCalleeRoots
-Ancestors concretizeLayoutArgumentRoots concretizeLayoutParameterRoots
+Ancestors concretizePtrRow concretizeLayoutArgumentRoots concretizeLayoutParameterRoots
   frameRelocationCleanOperands frameRelocationGuardedValues
   frameRelocationGhostCopy frameResolvedOrigins frameRelocationOpaque
   venomExecSemantics venomState ptrDiscipline finite_map list
@@ -51,7 +51,7 @@ Proof
 QED
 
 Theorem decoded_invoke_argument_clean:
-  o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   taint_ok fn tn inst s /\ inst.inst_opcode = INVOKE /\
   decode_invoke inst = SOME (name,ops) /\ MEM op ops ==>
   op_taint tn op = {} /\ (!v. op = Var v ==> ~retpc_var fn v)
@@ -81,7 +81,7 @@ Proof
 QED
 
 Theorem disciplined_invoke_roots:
-  o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   taint_ok fn tn inst s /\ inst.inst_opcode = INVOKE /\
   decode_invoke inst = SOME (name,ops) /\
   local_rel (\u. F) (guarded_ptr (retpc_var fn) L rv)
@@ -102,7 +102,7 @@ Proof
 QED
 
 Theorem disciplined_invoke_setup_roots:
-  o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   taint_ok fn tn inst s /\ inst.inst_opcode = INVOKE /\
   decode_invoke inst = SOME (name,ops) /\
   local_rel (\u. F) (guarded_ptr (retpc_var fn) L rv)

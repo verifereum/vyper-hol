@@ -77,7 +77,7 @@ QED
 
 Theorem origin_frame_saved_base_coverage:
   origin_frame_reachable vs0 ctx stk PG G tn fn inst s oms om /\
-  EVERY (fn_ptr_ok P) ctx.ctx_functions /\ EVERY wf_function ctx.ctx_functions /\
+  EVERY (fn_concretize_ptr_ok P) ctx.ctx_functions /\ EVERY wf_function ctx.ctx_functions /\
   n < LENGTH stk /\ pre_fmp_syntax_ok (EL n stk).cf_fn /\
   ssa_form (EL n stk).cf_fn /\
   (!i. MEM i (fn_insts (EL n stk).cf_fn) ==>
@@ -88,9 +88,8 @@ Theorem origin_frame_saved_base_coverage:
 Proof
   rpt strip_tac >>
   `bp_flow (EL n stk).cf_fn aid v` by metis_tac[origin_frame_saved_local_path] >>
-  imp_res_tac (MATCH_MP listTheory.EVERY_MONOTONIC (Q.GEN `fn` fn_ptr_ok_concretize_ptr_ok)) >>
   drule origin_frame_flow_invariant >> disch_then (qspec_then `P` mp_tac) >>
   simp[] >> simp[EVERY_MEM, LIST_REL_EL_EQN] >>
   rpt strip_tac >> irule bp_flow_production_coverage >> fs[EVERY_MEM] >>
-  metis_tac[fn_ptr_ok_concretize_ptr_ok]
+  metis_tac[]
 QED

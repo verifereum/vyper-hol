@@ -1,6 +1,5 @@
 Theory concretizeLayoutCommonCall
-Ancestors
-  o2PassContract[qualified]
+Ancestors concretizePtrRow o1SafeUptoOf o2PassContract[qualified]
   o2ConcretizeSharedPilotScratch
   concretizeAnalysisMetadataSchedule[qualified] concretizeLayoutCutSafe o1SafeUpto concretizeLayoutInterference concretizeLayoutNumeric
   concretizeLayoutMetadataSchedule concretizeLayoutDemand
@@ -51,7 +50,7 @@ Theorem concretize_common_call_activation_disjoint_headroom_static:
   callee_first names C.ctx_functions /\ ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ EVERY fn_defs_reach_uses C.ctx_functions /\
-  layout_cut_safe D lo ncut vs0 C q /\ EVERY all_reachable C.ctx_functions /\
+  layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C q /\ EVERY all_reachable C.ctx_functions /\
   joint_trace vs0 C q0 es qs q /\ c < n /\ n <= j /\ j <= LENGTH es /\
   EL c (q0::qs) = JointConfig stk0 PG0 G0 tn0 caller invoke s0 oms0 om0 hs0 h0 /\
   joint_transition C (EL c (q0::qs)) NONE (EL (SUC c) (q0::qs)) /\
@@ -130,7 +129,7 @@ Proof
         goal_assum (drule_at Any) >> simp[] >> metis_tac[]) >>
      metis_tac[MEM]) >>
   `caller.fn_forced_alloc_positions = FEMPTY` by
-    (gvs[layout_cut_safe_def, ptr_discipline_upto_def, EVERY_MEM] >> metis_tac[fn_ptr_ok_def]) >>
+    (gvs[layout_cut_safe_of_def, ptr_discipline_upto_of_def, EVERY_MEM] >> `fn_concretize_ptr_ok P caller` by metis_tac[] >> fs[fn_concretize_ptr_ok_def]) >>
   `fn_inst_ids_distinct caller` by metis_tac[source_member_ids_distinct] >>
   `concretize_function_fuel_in_context (concretize_memloc_fuel caller)
     observed.cu_context observed.cu_context.ctx_global_reserved caller = SOME fn'` by

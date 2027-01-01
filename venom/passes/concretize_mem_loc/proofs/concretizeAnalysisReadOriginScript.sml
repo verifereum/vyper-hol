@@ -12,10 +12,10 @@ Ancestors
 Theorem joint_current_production_origin:
   gas_cut ncut vs0 s /\
   joint_origin_history vs0 ctx stk PG G tn fn inst s oms om hs h /\
-  EVERY (fn_ptr_ok P) ctx.ctx_functions /\ EVERY wf_function ctx.ctx_functions /\
+  EVERY (fn_concretize_ptr_ok P) ctx.ctx_functions /\ EVERY wf_function ctx.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) ctx.ctx_functions /\
   EVERY ssa_form ctx.ctx_functions /\
-  (ctx_has_dalloca ctx ==> ptr_discipline_upto F lo ncut ctx vs0) /\
+  (ctx_has_dalloca ctx ==> ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut ctx vs0) /\
   (ctx_has_dalloca ctx ==> FST site < w2n vs0.vs_initial_fmp) /\
   pre_fmp_syntax_ok fn /\ wf_function fn /\ all_reachable fn /\ ssa_form fn /\
   FLOOKUP G v = SOME site ==>
@@ -29,9 +29,8 @@ Theorem joint_current_production_origin:
 Proof
   strip_tac >>
   `ctx_has_dalloca ctx ==>
-     ptr_discipline_upto F lo ncut ctx vs0 /\ gas_cut ncut vs0 s` by simp[] >>
+     ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut ctx vs0 /\ gas_cut ncut vs0 s` by simp[] >>
   drule joint_origin_history_erasure >> strip_tac >>
-  imp_res_tac (MATCH_MP listTheory.EVERY_MONOTONIC (Q.GEN `fn` fn_ptr_ok_concretize_ptr_ok)) >>
   drule_all origin_frame_current_lookup >> strip_tac >> Cases_on `tag`
   >- (disj1_tac >> metis_tac[origin_frame_current_cache, origin_frame_current_production_coverage])
   >- (disj2_tac >> metis_tac[origin_frame_current_incoming,
@@ -41,7 +40,7 @@ QED
 
 Theorem joint_read_production_origin:
   joint_trace vs0 ctx q0 es qs q /\ o1_ctx_shape_at ShapeO2 ctx /\
-  layout_cut_safe D lo ncut vs0 ctx q /\ EVERY ssa_form ctx.ctx_functions /\
+  layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 ctx q /\ EVERY ssa_form ctx.ctx_functions /\
   EVERY all_reachable ctx.ctx_functions /\ EVERY pre_fmp_syntax_ok ctx.ctx_functions /\
   (ctx_has_dalloca ctx ==> byte < w2n vs0.vs_initial_fmp) /\
   j <= LENGTH es /\
@@ -49,7 +48,7 @@ Theorem joint_read_production_origin:
   byte IN joint_reads (EL j (q0::qs)) /\ lo <= byte /\
   ~frameRelocationBinding$joint_read_exempt (EL j (q0::qs)) ==>
   ?P ops v b sz.
-    EVERY (fn_ptr_ok P) ctx.ctx_functions /\
+    EVERY (fn_concretize_ptr_ok P) ctx.ctx_functions /\
     mem_read_ops inst = SOME ops /\ ops.iao_ofst = Var v /\
     FLOOKUP G v = SOME (b,sz) /\ b <= byte /\ byte < b + sz /\
     ((?aid. FLOOKUP om v = SOME (OriginLocal aid,(b,sz)) /\
@@ -78,10 +77,10 @@ Proof
   `pre_fmp_syntax_ok fn /\ wf_function fn /\ all_reachable fn /\ ssa_form fn` by
     metis_tac[EVERY_MEM] >>
   `gas_cut ncut vs0 s` by metis_tac[layout_cut_safe_frame] >>
-  fs[layout_cut_safe_def] >>
-  qpat_assum `ptr_discipline_upto F _ _ _ _`
-    (strip_assume_tac o REWRITE_RULE [ptr_discipline_upto_def]) >>
-  `EVERY (fn_ptr_ok P) ctx.ctx_functions` by
+  fs[layout_cut_safe_of_def] >>
+  qpat_assum `ptr_discipline_upto_of F fn_concretize_ptr_ok _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [ptr_discipline_upto_of_def]) >>
+  `EVERY (fn_concretize_ptr_ok P) ctx.ctx_functions` by
     (fs[EVERY_MEM] >> metis_tac[]) >>
   `byte IN range_bytes (source_memory_read_ranges inst s)` by gvs[joint_reads_def] >>
   `source_memory_read_ranges inst s <> []` by
@@ -91,9 +90,6 @@ Proof
   `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs0 ctx stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
     (irule frame_reachable_access_while >> simp[]) >>
-  imp_res_tac ptr_discipline_upto_implies_of >>
-  imp_res_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ptr_discipline_upto_of_mono)
-    (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)) >>
   `access_ok lo G fn inst s` by (drule_all ptr_discipline_upto_at >> simp[]) >>
   drule_all access_ok_read_site >> strip_tac >>
   `ctx_has_dalloca ctx ==> FST (b,sz) < w2n vs0.vs_initial_fmp` by

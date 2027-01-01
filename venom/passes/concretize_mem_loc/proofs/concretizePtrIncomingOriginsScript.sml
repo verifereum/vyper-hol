@@ -223,7 +223,7 @@ Finalise origin_incoming_invariant
 Theorem origin_parameter_invariant:
   !vs0 ctx stk PG G tn fn inst s oms om.
   origin_frame_reachable vs0 ctx stk PG G tn fn inst s oms om ==>
-  !P. EVERY (fn_ptr_ok P) ctx.ctx_functions /\
+  !P. EVERY (fn_concretize_ptr_ok P) ctx.ctx_functions /\
     EVERY (\f. EVERY inst_wf (fn_insts f)) ctx.ctx_functions /\
     EVERY ssa_form ctx.ctx_functions ==>
   (!k. origin_tag_supported (OriginParameter k)
@@ -248,7 +248,6 @@ Resume origin_parameter_invariant[next]:
   first_x_assum (qspec_then `P` mp_tac) >> simp[] >> strip_tac >>
   gen_tac >> irule origin_parameter_step >> simp[] >>
   `frame_reachable F vs0 ctx stk PG G tn fn inst s` by metis_tac[origin_frame_erasure] >>
-  imp_res_tac (MATCH_MP listTheory.EVERY_MONOTONIC (Q.GEN `fn` fn_ptr_ok_concretize_ptr_ok)) >>
   `MEM fn ctx.ctx_functions /\ ptr_params_ok P fn PG` by
     metis_tac[ptr_frame_current_static] >>
   `MEM inst (fn_insts fn)` by
@@ -268,7 +267,7 @@ Finalise origin_parameter_invariant
 
 Theorem origin_frame_current_incoming:
   origin_frame_reachable vs0 ctx stk PG G tn fn inst s oms om /\
-  EVERY (fn_ptr_ok P) ctx.ctx_functions /\
+  EVERY (fn_concretize_ptr_ok P) ctx.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) ctx.ctx_functions /\
   EVERY ssa_form ctx.ctx_functions /\
   FLOOKUP om v = SOME (OriginParameter k,site) ==>
@@ -288,7 +287,9 @@ Theorem origin_frame_saved_incoming:
   v IN pointer_derived_vars (EL n stk).cf_fn
     (ptr_roots P (EL n stk).cf_fn DIFF alloca_roots (EL n stk).cf_fn)
 Proof
-  strip_tac >> drule origin_parameter_invariant >>
+  strip_tac >>
+  imp_res_tac (MATCH_MP listTheory.EVERY_MONOTONIC (Q.GEN `fn` fn_ptr_ok_concretize_ptr_ok)) >>
+  drule origin_parameter_invariant >>
   disch_then (qspec_then `P` mp_tac) >>
   simp[LIST_REL_EL_EQN, origin_tag_supported_def] >> metis_tac[]
 QED

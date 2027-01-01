@@ -1,5 +1,5 @@
 Theory concretizeAnalysisUsedDemand
-Ancestors
+Ancestors o1SafeUptoOf
   o2PassContract[qualified]
   ptrSafeRun[qualified] concretizeLayoutCutSafe o1SafeUpto concretizeAnalysisTemporalDemand concretizeAnalysisIncomingDemand
   concretizeAnalysisImportedDemand concretizeAnalysisLivenessPaths
@@ -53,7 +53,7 @@ QED
 Theorem joint_local_write_used_generator:
   joint_config_reachable vs0 ctx
     (JointConfig stk PG G tn fn inst s oms om hs h) /\
-  o1_ctx_shape_at ShapeO2 ctx /\ ptr_discipline_upto F lo ncut ctx vs0 /\
+  o1_ctx_shape_at ShapeO2 ctx /\ ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut ctx vs0 /\
   EVERY pre_fmp_syntax_ok ctx.ctx_functions /\
   EVERY ssa_form ctx.ctx_functions /\ EVERY all_reachable ctx.ctx_functions /\
   mem_write_ops inst = SOME ops /\ ops.iao_ofst = Var u /\
@@ -74,7 +74,7 @@ Proof
   `Allocation aid IN bp_bases
     (bp_analyze_fuel (concretize_memloc_fuel fn) (cfg_analyze fn) fn) u` by
     (irule origin_frame_current_production_coverage >>
-     fs[layout_cut_safe_def, ptr_discipline_upto_def] >>
+     fs[layout_cut_safe_of_def, ptr_discipline_upto_of_def] >>
      `EVERY (fn_concretize_ptr_ok P) ctx.ctx_functions` by
        (fs[EVERY_MEM] >> metis_tac[fn_ptr_ok_concretize_ptr_ok]) >>
      goal_assum (drule_at Any) >> metis_tac[]) >>

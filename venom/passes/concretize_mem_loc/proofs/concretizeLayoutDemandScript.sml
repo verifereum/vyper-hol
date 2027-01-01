@@ -11,7 +11,7 @@ Theorem concretize_common_call_activation_livesets_headroom_static:
   callee_first names C.ctx_functions /\ ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ EVERY fn_defs_reach_uses C.ctx_functions /\
-  layout_cut_safe D lo ncut vs0 C q /\ EVERY all_reachable C.ctx_functions /\
+  layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C q /\ EVERY all_reachable C.ctx_functions /\
   joint_trace vs0 C q0 es qs q /\ c < n /\ n <= j /\ j <= LENGTH es /\
   EL c (q0::qs) = JointConfig stk0 PG0 G0 tn0 caller invoke s0 oms0 om0 hs0 h0 /\
   joint_transition C (EL c (q0::qs)) NONE (EL (SUC c) (q0::qs)) /\
@@ -70,7 +70,7 @@ Proof
      goal_assum (drule_at (Pat `activation_cache _ _ _ _ _`)) >>
      goal_assum (drule_at (Pat `EL j (_::_) = _`)) >>
      goal_assum (drule_at (Pat `view _ _ _`)) >>
-     goal_assum (drule_at (Pat `layout_cut_safe _ _ _ _ _ _`)) >>
+     goal_assum (drule_at (Pat `layout_cut_safe_of fn_concretize_ptr_ok _ _ _ _ _ _`)) >>
      qexists_tac `byteA` >> simp[] >> metis_tac[]) >>
   `activation_cache (EL n (q0::qs)) dB ownerB aidB (bB,szB)` by metis_tac[] >>
   `?addrsB. FLOOKUP (context_mem_livesets (concretize_memloc_fuel caller)

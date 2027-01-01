@@ -304,7 +304,7 @@ Theorem layout_canonical_block_exit_certificate_fuel:
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0 /\
   vs0.vs_allocas = FEMPTY /\ max_live_eom C' = SOME eom /\ eom < 2 ** 254 /\
-  layout_cut_safe D lo ncut vs0 C qend ==>
+  layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C qend ==>
   selected_block_exit_certificate_fuel C C' q0 path
     (layout_canonical_ES D lo vs0 C C' q0 path es qs ass qend)
     (layout_canonical_EB D lo vs0 C C' q0 es qs ass qend)
@@ -889,8 +889,8 @@ Theorem layout_canonical_next_entry_certificate:
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0 /\
-  max_live_eom C' = SOME eom /\ eom < 2 ** 254 /\ layout_cut_safe D lo ncut vs0 C qend /\
-  vs0.vs_allocas = FEMPTY /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
+  max_live_eom C' = SOME eom /\ eom < 2 ** 254 /\ layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C qend /\
+  vs0.vs_allocas = FEMPTY /\ EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   es = MAP FST path /\ qs = MAP SND path /\
   (!k. k < LENGTH path ==>
@@ -928,8 +928,8 @@ Theorem layout_canonical_next_certificate_fuel:
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0 /\
-  max_live_eom C' = SOME eom /\ eom < 2 ** 254 /\ layout_cut_safe D lo ncut vs0 C qend /\
-  vs0.vs_allocas = FEMPTY /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
+  max_live_eom C' = SOME eom /\ eom < 2 ** 254 /\ layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C qend /\
+  vs0.vs_allocas = FEMPTY /\ EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   es = MAP FST path /\ qs = MAP SND path /\
   (!k. k < LENGTH path ==>
@@ -1065,10 +1065,10 @@ Theorem layout_canonical_prefix_base_successor[local]:
   ctx_inst_ids_distinct C /\
   (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\
    code_layout_valid vs0) /\
-  EVERY wf_function C.ctx_functions /\ layout_cut_safe D lo ncut vs0 C qend /\
+  EVERY wf_function C.ctx_functions /\ layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C qend /\
   (ctx_has_dalloca C ==>
      ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs0.vs_initial_fmp) /\
-  vs0.vs_allocas = FEMPTY /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
+  vs0.vs_allocas = FEMPTY /\ EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   dead_wf D /\
   es = MAP FST path /\ qs = MAP SND path /\
@@ -1136,10 +1136,10 @@ Theorem layout_canonical_prefix_next_ordinary:
   ctx_inst_ids_distinct C /\
   (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\
    code_layout_valid vs0) /\
-  EVERY wf_function C.ctx_functions /\ layout_cut_safe D lo ncut vs0 C qend /\
+  EVERY wf_function C.ctx_functions /\ layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C qend /\
   (ctx_has_dalloca C ==>
      ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs0.vs_initial_fmp) /\
-  vs0.vs_allocas = FEMPTY /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
+  vs0.vs_allocas = FEMPTY /\ EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   dead_wf D /\
   es = MAP FST path /\ qs = MAP SND path /\
@@ -1271,8 +1271,8 @@ QED
 (* The two relocated copy destinations can differ; each REVERT reads back
    its own copy, and both copies consume the same slice of returndata. *)
 Theorem layout_forward_block_revert_payload:
-  o1_ctx_shape_at ShapeO2 C /\ layout_cut_safe D lo ncut vs0 C qend /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\
+  o1_ctx_shape_at ShapeO2 C /\ layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C qend /\
+  EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   layout_canonical_step_witness D lo vs0 C C' q0 es qs ass qend
     q n i s j t (INL g) /\ decoration_at fn i s q /\

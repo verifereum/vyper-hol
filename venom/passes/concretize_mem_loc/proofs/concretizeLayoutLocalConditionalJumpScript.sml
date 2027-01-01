@@ -11,13 +11,13 @@ Ancestors concretizeLayoutCutSafe o1SafeUpto concretizeLayoutLocalOffset
   o1SafeUptoOf concretizePtrRow
 
 Theorem conditional_jump_operands:
-  vs0.vs_allocas = FEMPTY /\ ptr_discipline_upto F lo ncut C vs0 /\ gas_cut ncut vs0 s /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\
+  vs0.vs_allocas = FEMPTY /\ ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut C vs0 /\ gas_cut ncut vs0 s /\
+  EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   frame_reachable F vs0 C stk PG G tn fn inst s /\
   resolved_config_ok (JointConfig stk PG G tn fn inst s oms om hs h)
     (birth::ids) ((rp,rv)::anns) /\
-  o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_concretize_ptr_ok P fn /\
   MEM inst (fn_insts fn) /\ MEM inst.inst_opcode [JNZ; DJMP] /\
   relocation_env s t /\
   local_rel (\u. F)
@@ -33,9 +33,6 @@ Proof
     (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
      gvs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
          decodeAbortDefsTheory.operand_only_opcode_def] >> metis_tac[]) >>
-  imp_res_tac ptr_discipline_upto_implies_of >>
-  imp_res_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ptr_discipline_upto_of_mono)
-    (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)) >>
   `taint_ok fn tn inst s` by (drule_all ptr_discipline_upto_at >> simp[]) >>
   `!u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn` by
     (drule resolved_config_current >> simp[] >> strip_tac >>

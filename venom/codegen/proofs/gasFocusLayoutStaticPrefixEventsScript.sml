@@ -25,6 +25,9 @@ Theorem focus_layout_stage_prefix_events_static:
     TAKE n (gas_events_blocks fuel' C' fn' s) = TAKE n (gas_events_blocks fuel C fn s)
 Proof
   strip_tac >>
+  imp_res_tac o1SafeUptoOfTheory.o1_ptr_safe_upto_implies_of >>
+  imp_res_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] o1SafeUptoOfTheory.o1_ptr_safe_upto_of_mono)
+    (Q.GENL [`P`,`fn`] concretizePtrRowTheory.fn_ptr_ok_concretize_ptr_ok)) >>
   imp_res_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >> drule_all (PURE_REWRITE_RULE
     [concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept, AND_CLAUSES]
     (Q.INST [`view` |-> `o1_walk_view rpolicy 2`] layout_stage_prefix_events_eventually)) >>

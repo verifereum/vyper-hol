@@ -48,7 +48,7 @@ Proof
 QED
 
 Theorem disciplined_invoke_setup_pushed_roots:
-  o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   taint_ok fn tn inst s /\ inst.inst_opcode = INVOKE /\
   decode_invoke inst = SOME (name,ops) /\
   local_rel (\u. F)

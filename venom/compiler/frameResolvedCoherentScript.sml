@@ -1,6 +1,6 @@
 Theory frameResolvedCoherent
 Ancestors venomWfProps frameResolvedReturn frameResolvedTrace frameJointTrace frameActivationLifetime
-  concretizeLayoutCutSafe o1SafeUpto
+  concretizeLayoutCutSafe o1SafeUpto o1SafeUptoOf concretizePtrRow
   frameJointTransition frameOriginCache venomExecSemantics venomInst
   ptrDisciplineEmptyTaint venomMemProps frameOriginHistory frameOriginReachable
   frameAllocationOwnership frameHistoryDefinitions ptrDiscipline
@@ -283,7 +283,7 @@ Proof
 QED
 
 Theorem resolved_annotation_reachable_transition_upto:
-  joint_config_reachable vs0 C q /\ (ctx_has_dalloca C ==> ptr_discipline_upto F lo ncut C vs0 /\ gas_cut ncut vs0 (joint_state q)) /\
+  joint_config_reachable vs0 C q /\ (ctx_has_dalloca C ==> ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut C vs0 /\ gas_cut ncut vs0 (joint_state q)) /\
   joint_transition C q ev q' /\ resolved_config_ok q ids anns ==>
   ?anns'. resolved_config_ok q' (lifetime_step n ev ids) anns' /\
     resolved_annotation_edge C n q ev q' ids anns
@@ -301,7 +301,7 @@ Proof
        (drule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
      simp[decodeAbortDefsTheory.pure_decode_opcode_def,
           decodeAbortDefsTheory.operand_only_opcode_def]) >>
-     fs[joint_state_def, ptr_discipline_upto_def, allocas_below_fmp_def] >>
+     fs[joint_state_def, ptr_discipline_upto_of_def, allocas_below_fmp_def] >>
      metis_tac[]) >>
   irule resolved_annotation_transition >>
   goal_assum (drule_at Any) >> simp[] >> goal_assum (drule_at Any)
@@ -314,13 +314,16 @@ Theorem resolved_annotation_reachable_transition:
     resolved_annotation_edge C n q ev q' ids anns
       (lifetime_step n ev ids) anns'
 Proof
-  metis_tac[resolved_annotation_reachable_transition_upto, ptr_discipline_upto_whole, gas_cut_whole]
+  metis_tac[resolved_annotation_reachable_transition_upto, ptr_discipline_upto_whole, gas_cut_whole,
+    ptr_discipline_upto_implies_of,
+    MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ptr_discipline_upto_of_mono)
+      (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)]
 QED
 
 Theorem resolved_chain_coherent_annotations_upto:
   !es n ids anns q qs r.
   joint_chain C q es qs r /\ joint_config_reachable vs0 C q /\
-  (ctx_has_dalloca C ==> ptr_discipline_upto F lo ncut C vs0 /\ gas_cut ncut vs0 (joint_state r)) /\ resolved_config_ok q ids anns /\
+  (ctx_has_dalloca C ==> ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut C vs0 /\ gas_cut ncut vs0 (joint_state r)) /\ resolved_config_ok q ids anns /\
   (~ctx_has_dalloca C ==> resolved_complete q anns) ==>
   ?ass. HD ass = anns /\ LENGTH ass = SUC (LENGTH es) /\
     (!k. k <= LENGTH es ==>
@@ -384,11 +387,14 @@ Theorem resolved_chain_coherent_annotations:
     (~ctx_has_dalloca C ==>
       !k. k <= LENGTH es ==> resolved_complete (EL k (q::qs)) (EL k ass))
 Proof
-  metis_tac[resolved_chain_coherent_annotations_upto, ptr_discipline_upto_whole, gas_cut_whole]
+  metis_tac[resolved_chain_coherent_annotations_upto, ptr_discipline_upto_whole, gas_cut_whole,
+    ptr_discipline_upto_implies_of,
+    MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ptr_discipline_upto_of_mono)
+      (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)]
 QED
 
 Theorem joint_trace_coherent_annotations_upto:
-  joint_trace vs0 C q0 es qs q /\ (ctx_has_dalloca C ==> ptr_discipline_upto F lo ncut C vs0 /\ gas_cut ncut vs0 (joint_state q)) ==>
+  joint_trace vs0 C q0 es qs q /\ (ctx_has_dalloca C ==> ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut C vs0 /\ gas_cut ncut vs0 (joint_state q)) ==>
   ?ass. HD ass = [([],FEMPTY)] /\ LENGTH ass = SUC (LENGTH es) /\
     (!k. k <= LENGTH es ==>
       resolved_config_ok (EL k (q0::qs))
@@ -424,5 +430,8 @@ Theorem joint_trace_coherent_annotations:
     (~ctx_has_dalloca C ==>
       !k. k <= LENGTH es ==> resolved_complete (EL k (q0::qs)) (EL k ass))
 Proof
-  metis_tac[joint_trace_coherent_annotations_upto, ptr_discipline_upto_whole, gas_cut_whole]
+  metis_tac[joint_trace_coherent_annotations_upto, ptr_discipline_upto_whole, gas_cut_whole,
+    ptr_discipline_upto_implies_of,
+    MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ptr_discipline_upto_of_mono)
+      (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)]
 QED

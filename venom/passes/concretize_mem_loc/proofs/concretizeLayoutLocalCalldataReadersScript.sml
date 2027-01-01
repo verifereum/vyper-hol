@@ -1,5 +1,5 @@
 Theory concretizeLayoutLocalCalldataReaders
-Ancestors concretizeLayoutCutSafe concretizeLayoutLocalBalanceReaders
+Ancestors concretizePtrRow concretizeLayoutCutSafe concretizeLayoutLocalBalanceReaders
   ptrDiscipline venomExecSemantics venomState frameRelocationEnvironment
   concretizeLayoutReaderContext frameRelocationGuardedValues codegenRel finite_map
   frameRelocationBinding frameJointDemand concretizeLayoutLocalValues
@@ -111,8 +111,8 @@ Proof
 QED
 
 Theorem concretize_calldata_reader_local_complete:
-  vs0.vs_allocas = FEMPTY /\ layout_cut_safe Dc lo ncut vs0 C q /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\
+  vs0.vs_allocas = FEMPTY /\ layout_cut_safe_of fn_concretize_ptr_ok Dc lo ncut vs0 C q /\
+  EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   joint_trace vs0 C q0 es qs q /\ c < LENGTH es /\
   EL c (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
@@ -120,7 +120,7 @@ Theorem concretize_calldata_reader_local_complete:
   calldata_reader_shape inst /\ inst.inst_outputs = [v] /\
   resolved_config_ok (JointConfig stk PG G tn fn inst s oms om hs h)
     (birth::ids) ((rp,rv)::anns) /\
-  o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   step_inst_base inst s = OK post /\
   relocation_env s t /\ relocation_reader_context s t /\
   local_rel (\u. F)
@@ -147,7 +147,7 @@ Theorem concretize_calldata_reader_local_complete:
       (step_taint inst s post tn) (step_taint inst t tpost un) /\
     relocation_env post tpost /\ relocation_reader_context post tpost
 Proof
-  strip_tac >>
+  strip_tac >> imp_res_tac layout_cut_safe_implies_of >>
   `frame_reachable F vs0 C stk PG G tn fn inst s` by
     (drule_all joint_trace_edge_at >> strip_tac >> gvs[] >>
      fs[joint_config_reachable_def] >>

@@ -153,6 +153,8 @@ Proof
   imp_res_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >>
   `layout_cut_safe D lo (SUC (LENGTH vs0.vs_gas_readings)) vs0 C qend` by
     simp[layout_cut_safe_whole_run] >>
+  imp_res_tac concretizeLayoutCutSafeTheory.layout_cut_safe_implies_of >>
+  imp_res_tac (MATCH_MP listTheory.EVERY_MONOTONIC (Q.GEN `fn` concretizePtrRowTheory.fn_ptr_ok_concretize_ptr_ok)) >>
   match_mp_tac layout_request_base_lift_fuel >> conj_tac
   >- (drule_all (PURE_REWRITE_RULE
     [concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept, AND_CLAUSES]

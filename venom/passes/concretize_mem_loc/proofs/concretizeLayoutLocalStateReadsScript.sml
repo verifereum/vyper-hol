@@ -1,5 +1,5 @@
 Theory concretizeLayoutLocalStateReads
-Ancestors concretizeLayoutCutSafe concretizeLayoutStateTransport concretizeLayoutSupplement
+Ancestors concretizePtrRow concretizeLayoutCutSafe concretizeLayoutStateTransport concretizeLayoutSupplement
   frameRelocationCleanValueSteps
   concretizeLayoutLocalShifts concretizeLayoutLocalExtcodeSize
   ptrDiscipline venomExecSemantics venomState frameRelocationEnvironment
@@ -133,8 +133,8 @@ Proof
 QED
 
 Theorem concretize_state_read_local_complete:
-  vs0.vs_allocas = FEMPTY /\ layout_cut_safe D lo ncut vs0 C q /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\
+  vs0.vs_allocas = FEMPTY /\ layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C q /\
+  EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   joint_trace vs0 C q0 es qs q /\ c < LENGTH es /\
   EL c (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
@@ -143,7 +143,7 @@ Theorem concretize_state_read_local_complete:
   inst.inst_outputs = [v] /\
   resolved_config_ok (JointConfig stk PG G tn fn inst s oms om hs h)
     (birth::ids) ((rp,rv)::anns) /\
-  o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   step_inst_base inst s = OK post /\
   relocation_env s t /\ relocation_reader_context s t /\
   local_rel (\u. F)

@@ -1,6 +1,6 @@
 Theory frameRelocationOpaque
 Ancestors o2PassContract[qualified] o2UnitShapeProps[qualified] frameRelocationValues o1PassContract unitShapeDefs ptrDiscipline
-  venomExecSemantics venomState venomInst list rich_list finite_map
+  venomExecSemantics venomState venomInst list rich_list finite_map concretizePtrRow
 
 Theorem o1_retpc_operand_use:
   o1_fn_shape_at ShapeO2 C fn /\ MEM inst (fn_insts fn) /\
@@ -11,7 +11,7 @@ Proof
 QED
 
 Theorem disciplined_retpc_operand_use:
-  o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   retpc_var fn v /\ MEM (Var v) inst.inst_operands ==>
   inst.inst_opcode = ASSIGN \/ inst.inst_opcode = PHI \/
   (inst.inst_opcode = RET /\
@@ -20,7 +20,7 @@ Proof
   strip_tac >> drule_all o1_retpc_operand_use >>
   simp[retpc_use_ok_def] >> strip_tac >> gvs[] >>
   `inst.inst_opcode <> SETFMP` by fs[] >>
-  drule_all fn_ptr_ok_non_setfmp >> simp[]
+  drule_all fn_concretize_ptr_ok_non_setfmp >> simp[]
 QED
 
 Theorem retpc_excluded_from_return_front:

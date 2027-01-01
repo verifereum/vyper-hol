@@ -2,7 +2,7 @@ Theory concretizeAnalysisOwnerDemand
 Ancestors
   o2PassContract[qualified]
   ptrSafeRun[qualified]
-  concretizeLayoutCutSafe
+  concretizeLayoutCutSafe o1SafeUptoOf concretizePtrRow
   concretizeAnalysisTemporalDemand concretizeAnalysisIncomingDemand
   concretizeAnalysisReadOrigin frameActivationSeparation frameJointTrace
   frameJointTransition frameOriginHistory frameActivationCache o1PassContract
@@ -18,7 +18,7 @@ Theorem concretize_untainted_owner_read_liveat_headroom_static:
   callee_first names C.ctx_functions /\ ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ EVERY fn_defs_reach_uses C.ctx_functions /\
-  layout_cut_safe D lo ncut vs0 C q /\ EVERY all_reachable C.ctx_functions /\
+  layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C q /\ EVERY all_reachable C.ctx_functions /\
   joint_trace vs0 C q0 es qs q /\ n <= j /\ j <= LENGTH es /\
   EL j (q0::qs) = JointConfig stk PG G tn current inst s oms om hs h /\
   byte IN joint_reads (EL j (q0::qs)) /\ lo <= byte /\
@@ -43,7 +43,7 @@ Proof
     metis_tac[frameJointTraceTheory.joint_trace_reachable_at] >>
   `vs0.vs_allocas = FEMPTY` by gvs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
   `gas_cut ncut vs0 s` by metis_tac[layout_cut_safe_frame] >>
-  `ptr_discipline_upto F lo ncut C vs0` by fs[layout_cut_safe_def] >>
+  `ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut C vs0` by fs[layout_cut_safe_of_def] >>
   `ctx_has_dalloca C ==> byte < w2n vs0.vs_initial_fmp` by
     (strip_tac >> Cases_on `EL j (q0::qs)` >> gvs[] >>
      drule_all joint_config_cache_below_upto >> decide_tac) >>
@@ -72,7 +72,7 @@ Resume concretize_untainted_owner_read_liveat_headroom_static[local]:
   goal_assum (drule_at (Pat `EL j (_::_) = _`)) >>
   goal_assum (drule_at (Pat `ctx_pass_stage _ _ _ _ _`)) >>
   goal_assum (drule_at (Pat `view _ _ _`)) >>
-  goal_assum (drule_at (Pat `layout_cut_safe _ _ _ _ _ _`)) >>
+  goal_assum (drule_at (Pat `layout_cut_safe_of fn_concretize_ptr_ok _ _ _ _ _ _`)) >>
   qexists_tac `byte` >> simp[] >> metis_tac[]
 QED
 
@@ -104,7 +104,7 @@ Theorem concretize_untainted_owner_read_liveset_headroom_static:
   callee_first names C.ctx_functions /\ ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ EVERY fn_defs_reach_uses C.ctx_functions /\
-  layout_cut_safe D lo ncut vs0 C q /\ EVERY all_reachable C.ctx_functions /\
+  layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C q /\ EVERY all_reachable C.ctx_functions /\
   joint_trace vs0 C q0 es qs q /\ n <= j /\ j <= LENGTH es /\
   EL j (q0::qs) = JointConfig stk PG G tn current inst s oms om hs h /\
   byte IN joint_reads (EL j (q0::qs)) /\ lo <= byte /\
@@ -155,7 +155,7 @@ Proof
      goal_assum (drule_at (Pat `EL j (_::_) = _`)) >>
      goal_assum (drule_at (Pat `activation_cache _ _ _ _ _`)) >>
      goal_assum (drule_at (Pat `view _ _ _`)) >>
-     goal_assum (drule_at (Pat `layout_cut_safe _ _ _ _ _ _`)) >>
+     goal_assum (drule_at (Pat `layout_cut_safe_of fn_concretize_ptr_ok _ _ _ _ _ _`)) >>
      qexists_tac `byte` >> simp[] >> metis_tac[]) >>
   `joint_nonrevert (EL j (q0::qs))` by
     gvs[joint_nonrevert_def, frameRelocationBindingTheory.joint_read_exempt_def] >>
@@ -175,7 +175,7 @@ Proof
      goal_assum (drule_at (Pat `activation_location _ _ _ _`)) >>
      goal_assum (drule_at (Pat `activation_cache (EL n _) _ _ _ _`)) >>
      goal_assum (drule_at (Pat `joint_trace _ _ _ _ _ _`)) >>
-     goal_assum (drule_at (Pat `layout_cut_safe _ _ _ _ _ _`)) >>
+     goal_assum (drule_at (Pat `layout_cut_safe_of fn_concretize_ptr_ok _ _ _ _ _ _`)) >>
      qexistsl_tac [`byte`,`j`] >> simp[] >> metis_tac[]) >>
   irule activation_context_liveset_intersection >> conj_tac
   >- (goal_assum (drule_at (Pat `ml_iterate_fuel _ _ _ _ _ _ _ _ _ = _`)) >> simp[]) >>

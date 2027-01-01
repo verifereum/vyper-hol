@@ -16,13 +16,12 @@ QED
 
 Theorem reachable_resolved_support:
   frame_reachable F vs0 ctx stk PG G tn fn inst s /\
-  EVERY (fn_ptr_ok P) ctx.ctx_functions /\
+  EVERY (fn_concretize_ptr_ok P) ctx.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) ctx.ctx_functions /\
   resolved_frame_ok dyn birth cache PG G om rp rv ids frames ==>
   !u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn
 Proof
   rpt strip_tac >>
-  imp_res_tac (MATCH_MP listTheory.EVERY_MONOTONIC (Q.GEN `fn` fn_ptr_ok_concretize_ptr_ok)) >>
   drule_all ptr_frame_current_static >> strip_tac >>
   drule resolved_frame_erasure >> strip_tac >>
   drule_all resolved_static_support >> simp[]

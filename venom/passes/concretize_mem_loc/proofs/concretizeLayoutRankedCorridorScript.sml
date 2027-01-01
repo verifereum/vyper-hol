@@ -63,17 +63,4 @@ Proof
     write_memory_with_expansion_def, write_memory_def, lookup_var_def]
 QED
 
-Theorem layout_returncopy_ranked_abort:
-  ranked_terminal_corridor bb bb' (SUC s.vs_inst_idx) (SUC t.vs_inst_idx) n /\
-  variable_domains s t /\ s.vs_labels = t.vs_labels /\
-  i.inst_opcode = RETURNDATACOPY /\
-  step_inst_base i s = OK p /\ step_inst_base i t = OK q /\
-  exec_block fuel C bb (p with vs_inst_idx := SUC p.vs_inst_idx) = Abort a post ==>
-  ?post'. exec_block fuel C' bb' (q with vs_inst_idx := SUC q.vs_inst_idx) =
-    Abort a post' /\ dead_result_rel D (Abort a post) (Abort a post')
-Proof
-  strip_tac >> drule_all layout_returncopy_ranked_entry >> strip_tac >>
-  drule_all ranked_terminal_corridor_abort >> simp[]
-QED
-
 val _ = export_theory();

@@ -556,6 +556,9 @@ Proof
     metis_tac[o1SafeUptoTheory.ptr_discipline_upto_whole] >>
   `ends_before (SUC (LENGTH vs.vs_gas_readings)) vs (Abort a post)` by
     simp[concretizeLayoutCutSafeTheory.ends_before_def] >>
+  imp_res_tac o1SafeUptoOfTheory.ptr_discipline_upto_implies_of >>
+  imp_res_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] o1SafeUptoOfTheory.ptr_discipline_upto_of_mono)
+    (Q.GENL [`P`,`fn`] concretizePtrRowTheory.fn_ptr_ok_concretize_ptr_ok)) >>
   drule_all layout_stage_source_decoration >> strip_tac >>
   `EVERY bb_well_formed f.fn_blocks` by fs[wf_function_def, EVERY_MEM] >>
   `s.vs_allocas = FEMPTY` by simp[] >>

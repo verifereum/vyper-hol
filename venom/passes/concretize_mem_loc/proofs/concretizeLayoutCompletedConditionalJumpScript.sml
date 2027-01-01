@@ -9,10 +9,10 @@ Theorem layout_completed_conditional_jump:
   ~a.lop_pending /\
   layout_ordinary_entry D lo vs0 C C' q0 es qs q a s t /\
   a.lop_config = JointConfig stk PG G tn fn inst s oms om hs h /\
-  vs0.vs_allocas = FEMPTY /\ ~vs0.vs_halted /\ layout_cut_safe D lo ncut vs0 C q /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\
+  vs0.vs_allocas = FEMPTY /\ ~vs0.vs_halted /\ layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C q /\
+  EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
-  o1_fn_shape_at ShapeO2 C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   get_instruction a.lop_origin.lbo_source s.vs_inst_idx = SOME inst /\
   get_instruction a.lop_origin.lbo_target t.vs_inst_idx = SOME inst /\
   MEM inst.inst_opcode [JNZ; DJMP] /\
@@ -20,7 +20,7 @@ Theorem layout_completed_conditional_jump:
   ?tpost. layout_completed_jump D lo vs0 C C' q0 es qs q a inst inst s t post tpost
 Proof
   strip_tac >>
-  `gas_cut ncut vs0 s /\ ptr_discipline_upto F lo ncut C vs0` by
+  `gas_cut ncut vs0 s /\ ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut C vs0` by
     (drule_all layout_ordinary_entry_cut >> simp[]) >>
   drule_all layout_ordinary_entry_nonhalting >> strip_tac >>
   `layout_ordinary_trace vs0 C q0 es qs q a s /\

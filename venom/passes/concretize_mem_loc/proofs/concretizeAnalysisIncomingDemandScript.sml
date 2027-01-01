@@ -2,7 +2,7 @@ Theory concretizeAnalysisIncomingDemand
 Ancestors
   o2PassContract[qualified]
   ptrSafeRun[qualified]
-  concretizeLayoutCutSafe o1SafeUpto
+  concretizeLayoutCutSafe o1SafeUpto o1SafeUptoOf concretizePtrRow
   concretizeAnalysisTemporalDemand frameDemandTaint frameJointRevert frameJointTaint
   frameJointTrace frameJointDemand frameJointTransition frameActivationCache unitTransformDefs
   frameIncomingArgument frameOpenCall concretizeAnalysisScanCoverage concretizeAnalysisWriteSafety
@@ -36,7 +36,7 @@ Theorem joint_incoming_production_argument:
   gas_cut ncut vs0 s /\ vs0.vs_allocas = FEMPTY /\
   EVERY pre_fmp_syntax_ok ctx.ctx_functions /\
   joint_origin_history vs0 ctx stk PG G tn fn inst s oms om hs h /\
-  o1_ctx_shape_at ShapeO2 ctx /\ ptr_discipline_upto F lo ncut ctx vs0 /\
+  o1_ctx_shape_at ShapeO2 ctx /\ ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut ctx vs0 /\
   EVERY ssa_form ctx.ctx_functions /\ EVERY all_reachable ctx.ctx_functions /\
   (ctx_has_dalloca ctx ==> FST site < w2n vs0.vs_initial_fmp) /\
   FLOOKUP om v = SOME (OriginParameter p,site) ==>
@@ -66,7 +66,7 @@ Theorem joint_incoming_production_argument:
 Proof
   strip_tac >>
   `ctx_has_dalloca ctx ==>
-     ptr_discipline_upto F lo ncut ctx vs0 /\ gas_cut ncut vs0 s` by simp[] >>
+     ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut ctx vs0 /\ gas_cut ncut vs0 s` by simp[] >>
   drule_all joint_incoming_argument_upto >> strip_tac >>
   drule joint_origin_history_erasure >> strip_tac >>
   `MEM (EL k stk).cf_fn ctx.ctx_functions` by
@@ -79,8 +79,8 @@ Proof
   `Allocation aid IN bp_bases
       (bp_analyze_fuel (concretize_memloc_fuel (EL k stk).cf_fn)
         (cfg_analyze (EL k stk).cf_fn) (EL k stk).cf_fn) u` by
-    (fs[layout_cut_safe_def, ptr_discipline_upto_def] >>
-     `EVERY (fn_ptr_ok P) ctx.ctx_functions` by
+    (fs[layout_cut_safe_of_def, ptr_discipline_upto_of_def] >>
+     `EVERY (fn_concretize_ptr_ok P) ctx.ctx_functions` by
        (fs[EVERY_MEM] >> metis_tac[]) >>
      metis_tac[origin_frame_saved_production_coverage]) >>
   `~allocation_is_dynamic (dfg_build_function (EL k stk).cf_fn) (Allocation aid)` by
@@ -108,7 +108,7 @@ Theorem concretize_untainted_incoming_read_liveat_headroom_static:
   callee_first names C.ctx_functions /\ ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ EVERY fn_defs_reach_uses C.ctx_functions /\
-  layout_cut_safe D lo ncut vs0 C q /\ EVERY all_reachable C.ctx_functions /\
+  layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C q /\ EVERY all_reachable C.ctx_functions /\
   (ctx_has_dalloca C ==> byte < w2n vs0.vs_initial_fmp) /\
   joint_trace vs0 C q0 es qs q /\ n <= j /\ j <= LENGTH es /\
   EL j (q0::qs) = JointConfig stk PG G tn current inst s oms om hs h /\
@@ -139,7 +139,7 @@ Proof
     metis_tac[frameJointTraceTheory.joint_trace_reachable_at] >>
   `joint_origin_history vs0 C stk PG G tn current inst s oms om hs h` by
     gvs[joint_config_reachable_def] >>
-  `ptr_discipline_upto F lo ncut C vs0` by fs[layout_cut_safe_def] >>
+  `ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut C vs0` by fs[layout_cut_safe_of_def] >>
   `gas_cut ncut vs0 s` by metis_tac[layout_cut_safe_frame] >>
   `ctx_has_dalloca C ==> FST (b,sz) < w2n vs0.vs_initial_fmp` by
     (strip_tac >> `byte < w2n vs0.vs_initial_fmp` by metis_tac[] >>
@@ -204,7 +204,7 @@ Proof
   goal_assum (drule_at (Pat `activation_cache _ _ _ _ _`)) >>
   goal_assum (drule_at (Pat `view _ _ _`)) >>
   goal_assum (drule_at (Pat `callee_first _ _`)) >>
-  goal_assum (drule_at (Pat `layout_cut_safe _ _ _ _ _ _`)) >>
+  goal_assum (drule_at (Pat `layout_cut_safe_of fn_concretize_ptr_ok _ _ _ _ _ _`)) >>
   qexistsl_tac [`byte`,`j`] >> gvs[]
 QED
 
@@ -213,7 +213,7 @@ Theorem joint_incoming_used_generator:
   gas_cut ncut vs0 s /\ vs0.vs_allocas = FEMPTY /\
   EVERY pre_fmp_syntax_ok ctx.ctx_functions /\
   joint_origin_history vs0 ctx stk PG G tn fn inst s oms om hs h /\
-  o1_ctx_shape_at ShapeO2 ctx /\ ptr_discipline_upto F lo ncut ctx vs0 /\
+  o1_ctx_shape_at ShapeO2 ctx /\ ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut ctx vs0 /\
   EVERY ssa_form ctx.ctx_functions /\ EVERY all_reachable ctx.ctx_functions /\
   (ctx_has_dalloca ctx ==> FST site < w2n vs0.vs_initial_fmp) /\
   FLOOKUP om v = SOME (OriginParameter p,site) ==>

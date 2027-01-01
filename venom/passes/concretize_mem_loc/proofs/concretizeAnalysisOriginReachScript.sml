@@ -37,12 +37,11 @@ QED
 
 Theorem origin_frame_saved_flow:
   origin_frame_reachable vs0 ctx stk PG G tn fn inst s oms om /\
-  EVERY (fn_ptr_ok P) ctx.ctx_functions /\ EVERY wf_function ctx.ctx_functions /\
+  EVERY (fn_concretize_ptr_ok P) ctx.ctx_functions /\ EVERY wf_function ctx.ctx_functions /\
   n < LENGTH stk ==>
   origin_local_flow (EL n stk).cf_fn (EL n oms)
 Proof
   rpt strip_tac >>
-  imp_res_tac (MATCH_MP EVERY_MONOTONIC (Q.GEN `fn` fn_ptr_ok_concretize_ptr_ok)) >>
   drule origin_frame_flow_invariant >> simp[] >>
   simp[LIST_REL_EL_EQN] >> metis_tac[]
 QED
@@ -57,7 +56,7 @@ QED
 
 Theorem origin_frame_saved_local_path:
   origin_frame_reachable vs0 ctx stk PG G tn fn inst s oms om /\
-  EVERY (fn_ptr_ok P) ctx.ctx_functions /\ EVERY wf_function ctx.ctx_functions /\
+  EVERY (fn_concretize_ptr_ok P) ctx.ctx_functions /\ EVERY wf_function ctx.ctx_functions /\
   n < LENGTH stk /\ FLOOKUP (EL n oms) v = SOME (OriginLocal aid,site) ==>
   bp_flow (EL n stk).cf_fn aid v
 Proof
