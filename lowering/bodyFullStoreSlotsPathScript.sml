@@ -53,7 +53,9 @@ val slots_path = ``
     ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts``;
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0063
+Theorem compile_store_slots_rank_origin_ptr_path:
+ !rank cenv tenv ty.
+  type_rank cenv.ce_struct_fields ty = rank ==> ^slots_path
 Proof
   completeInduct_on `rank` >> pop_assum (mk_asm "ih") >>
   rpt gen_tac >> disch_tac >>
@@ -70,9 +72,11 @@ Proof
   qpat_x_assum `~(_ \/ _)` (strip_assume_tac o REWRITE_RULE [boolTheory.DE_MORGAN_THM]) >>
   Cases_on `ty`
   >- (Cases_on `b` >>
-      fs[compileEnvTheory.is_abi_dynamic_def, compileEnvTheory.is_bytestring_type_def] >>
-      rename1 `BytesT len` >> Cases_on `len` >>
-      fs[compileEnvTheory.is_abi_dynamic_def, compileEnvTheory.is_bytestring_type_def]) >>
+      gvs[compileEnvTheory.is_abi_dynamic_def, compileEnvTheory.is_bytestring_type_def,
+          vyperValueTheory.evaluate_type_def, vyperStorageTheory.encode_value_def] >>
+      rename1 `~is_bytestring_type (BaseT (BytesT len))` >>
+      Cases_on `len` >>
+      gvs[compileEnvTheory.is_abi_dynamic_def, compileEnvTheory.is_bytestring_type_def]) >>
   all_tac
   >~ [`ArrayT elem len`] >- suspend "array"
   >~ [`TupleT tys`] >- suspend "tuple"
@@ -80,22 +84,12 @@ Proof
   qpat_x_assum `is_abi_dynamic _ _` mp_tac >>
   simp[Once compileEnvTheory.is_abi_dynamic_def]
 QED
-*)
-Theorem compile_store_slots_rank_origin_ptr_path:
- !rank cenv tenv ty.
-  type_rank cenv.ce_struct_fields ty = rank ==> ^slots_path
-Proof
-  cheat
-QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0063
 Resume compile_store_slots_rank_origin_ptr_path[array]:
   markerLib.RESUME_TAC >> Cases_on `len`
   >- suspend "sarray" >> suspend "darray"
 QED
-*)
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0063
 Resume compile_store_slots_rank_origin_ptr_path[sarray]:
   markerLib.RESUME_TAC >>
   mp_tac (Q.SPECL [`cenv`,`tenv`,`elem`,`n`] compile_store_slots_sarray_origin_ptr_path) >>
@@ -110,9 +104,7 @@ Resume compile_store_slots_rank_origin_ptr_path[sarray]:
   disch_then irule >> asm_rewrite_tac[] >>
   qexistsl [`dst`,`src`,`tv`,`v`] >> asm_rewrite_tac[]
 QED
-*)
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0063
 Resume compile_store_slots_rank_origin_ptr_path[darray]:
   markerLib.RESUME_TAC >>
   mp_tac (Q.SPECL [`cenv`,`tenv`,`elem`,`n`] compile_store_slots_dynarray_origin_ptr_path) >>
@@ -127,8 +119,6 @@ Resume compile_store_slots_rank_origin_ptr_path[darray]:
   disch_then irule >> asm_rewrite_tac[] >>
   qexistsl [`dst`,`src`,`tv`,`v`] >> asm_rewrite_tac[]
 QED
-*)
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0063
 Resume compile_store_slots_rank_origin_ptr_path[tuple]:
   markerLib.RESUME_TAC >>
   mp_tac (Q.SPECL [`cenv`,`tenv`,`tys`] compile_store_slots_tuple_origin_ptr_path) >>
@@ -143,8 +133,6 @@ Resume compile_store_slots_rank_origin_ptr_path[tuple]:
   disch_then irule >> asm_rewrite_tac[] >>
   qexistsl [`dst`,`src`,`tv`,`v`] >> asm_rewrite_tac[]
 QED
-*)
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0063
 Resume compile_store_slots_rank_origin_ptr_path[struct]:
   markerLib.RESUME_TAC >>
   mp_tac (Q.SPECL [`cenv`,`tenv`,`nsid`] compile_store_slots_struct_origin_ptr_path) >>
@@ -159,10 +147,7 @@ Resume compile_store_slots_rank_origin_ptr_path[struct]:
   disch_then irule >> asm_rewrite_tac[] >>
   qexistsl [`dst`,`src`,`tv`,`v`] >> asm_rewrite_tac[]
 QED
-*)
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0063
 Finalise compile_store_slots_rank_origin_ptr_path
-*)
 
 Theorem compile_store_slots_origin_ptr_path:
  !cenv tenv ty. ^slots_path

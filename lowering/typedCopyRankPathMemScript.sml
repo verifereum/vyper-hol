@@ -13,27 +13,6 @@ Ancestors bodyDeclZeroGasPath
   typedCopyAgreement emitHelper stmtSimReturn valueCopyBytes
   exprSimBufferStore exprSimAggregateChildren venomInst bodyDeclMemoryCounted
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0063
-Proof
-  completeInduct_on `n` >> rpt gen_tac >>
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  Cases_on `is_word_type dty`
-  >- suspend "word" >>
-  Cases_on `is_bytestring_type dty`
-  >- suspend "bytes" >>
-  Cases_on `dty`
-  >~ [`ArrayT elem bound`] >- suspend "array"
-  >~ [`TupleT tys`] >- suspend "tuple"
-  >~ [`StructT name`] >- suspend "struct"
-  >~ [`NoneT`] >- suspend "empty" >>
-  qpat_x_assum `!m. m < n ==> _` kall_tac >>
-  gvs[is_word_type_def, is_bytestring_type_def] >>
-  rename1 `BaseT b` >> Cases_on `b` >>
-  gvs[is_word_type_def, is_bytestring_type_def] >>
-  rename1 `BytesT bd` >> Cases_on `bd` >>
-  gvs[is_word_type_def, is_bytestring_type_def, evaluate_type_def, AllCaseEqs()]
-QED
-*)
 Theorem typed_store_rank_path_mem:
   !n ce tenv dty sty dtv stv v dst src sa sb ctx fn s dw sw.
   type_rank ce.ce_struct_fields dty = n /\
@@ -68,9 +47,32 @@ Theorem typed_store_rank_path_mem:
       vs_prev_bb := s.vs_prev_bb|>) = s /\
     (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s)
 Proof
-  cheat
+  completeInduct_on `n` >> rpt gen_tac >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  Cases_on `is_word_type dty`
+  >- suspend "word" >>
+  Cases_on `is_bytestring_type dty`
+  >- suspend "bytes" >>
+  Cases_on `dty`
+  >~ [`ArrayT elem bound`] >- suspend "array"
+  >~ [`TupleT tys`] >- suspend "tuple"
+  >~ [`StructT name`] >- suspend "struct"
+  >~ [`NoneT`] >- suspend "empty" >>
+  qpat_x_assum `!m. m < n ==> _` kall_tac >>
+  gvs[is_word_type_def, is_bytestring_type_def] >>
+  rename1 `type_widens_to tenv sty (BaseT dst_base)` >> Cases_on `dst_base` >>
+  gvs[is_word_type_def, is_bytestring_type_def]
+  >- (rename1 `~is_bytestring_type (BaseT (BytesT bound))` >> Cases_on `bound` >>
+      gvs[is_word_type_def, is_bytestring_type_def, evaluate_type_def, AllCaseEqs()]) >>
+  qpat_x_assum `type_widens_to tenv sty _` mp_tac >>
+  Cases_on `sty` >> simp[type_widens_to_def, arg_type_fits_def] >>
+  strip_tac >> gvs[evaluate_type_def] >>
+  Cases_on `v` >> gvs[vyperTypingTheory.value_has_type_def,
+                      valueEncodingDefsTheory.val_in_memory_def, LET_THM] >>
+  rename1 `~is_bytestring_type (BaseT (BytesT dst_bound))` >>
+  Cases_on `dst_bound` >>
+  gvs[is_word_type_def, is_bytestring_type_def, evaluate_type_def, AllCaseEqs()]
 QED
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0063
 Resume typed_store_rank_path_mem[word]:
   qpat_x_assum `!m. m < n ==> _` kall_tac >>
   `sty = dty` by metis_tac[typed_copy_word_widening] >> gvs[] >>
@@ -90,8 +92,6 @@ Resume typed_store_rank_path_mem[word]:
   gvs[venom_state_component_equality,lookup_var_def,ADD_COMM] >>
   rpt strip_tac >> first_x_assum irule >> decide_tac
 QED
-*)
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0063
 Resume typed_store_rank_path_mem[bytes]:
   qpat_x_assum `!m. m < n ==> _` kall_tac >>
   `is_bytestring_type sty` by metis_tac[typed_copy_bytestring_source] >>
@@ -119,8 +119,6 @@ Resume typed_store_rank_path_mem[bytes]:
   gvs[venom_state_component_equality,lookup_var_def] >>
   rpt strip_tac >> first_x_assum irule >> decide_tac
 QED
-*)
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0063
 Resume typed_store_rank_path_mem[empty]:
   qpat_x_assum `!m. m < n ==> _` kall_tac >>
   `sty = NoneT` by
@@ -131,8 +129,6 @@ Resume typed_store_rank_path_mem[empty]:
   qexists_tac `s` >> simp[valueEncodingDefsTheory.val_in_memory_def, venom_state_component_equality] >>
   irule (cj 1 gas_path_mem_rules) >> simp[]
 QED
-*)
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0063
 Resume typed_store_rank_path_mem[array]:
   drule typed_copy_array_source >> strip_tac >>
   qpat_x_assum `sty = _` SUBST_ALL_TAC >>
@@ -141,8 +137,6 @@ Resume typed_store_rank_path_mem[array]:
   >~ [`Fixed cap`] >- suspend "fixed_array" >>
   suspend "dynamic_array"
 QED
-*)
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0063
 Resume typed_store_rank_path_mem[fixed_array]:
   qpat_x_assum `(?n m. _) \/ _` mp_tac >> simp[] >> strip_tac >>
   qpat_x_assum `sb' = _` SUBST_ALL_TAC >>
@@ -176,8 +170,6 @@ Resume typed_store_rank_path_mem[fixed_array]:
   >- suspend "fixed_bulk" >>
   suspend "fixed_slow"
 QED
-*)
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0063
 Resume typed_store_rank_path_mem[fixed_slow]:
   `emitted_blocks sa sb <> []` by
     (irule typedNormalizeLoopTheory.typed_sarray_emits_blocks >>
@@ -199,8 +191,6 @@ Resume typed_store_rank_path_mem[fixed_slow]:
   qpat_x_assum `!m. m < n ==> _` kall_tac >>
   fs[] >> metis_tac[]
 QED
-*)
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0063
 Resume typed_store_rank_path_mem[fixed_slow_premises]:
   simp[] >>
   conj_tac >- (qpat_x_assum `~(_ /\ ~is_abi_dynamic _ _)` mp_tac >> simp[]) >>
@@ -228,8 +218,6 @@ Resume typed_store_rank_path_mem[fixed_slow_premises]:
   disch_then (qspecl_then [`ctx`, `fn`] mp_tac) >>
   (impl_tac >- (simp[] >> metis_tac[])) >> simp[]
 QED
-*)
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0063
 Resume typed_store_rank_path_mem[fixed_bulk]:
   qpat_x_assum `!m. m < n ==> _` kall_tac >>
   `tv = tv'` by
@@ -263,8 +251,6 @@ Resume typed_store_rank_path_mem[fixed_bulk]:
   (impl_tac >- (simp[] >> metis_tac[val_footprint_le])) >> strip_tac >>
   suspend "fixed_bulk_finish"
 QED
-*)
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0063
 Resume typed_store_rank_path_mem[fixed_bulk_finish]:
   `sb.cs_current_bb = sa.cs_current_bb` by
     (qpat_x_assum `emit_void _ _ _ = _` mp_tac >>
@@ -278,8 +264,6 @@ Resume typed_store_rank_path_mem[fixed_bulk_finish]:
       rpt (pop_assum kall_tac) >> metis_tac[ADD_COMM]) >>
   simp[lookup_var_def] >> metis_tac[lookup_var_def]
 QED
-*)
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0063
 Resume typed_store_rank_path_mem[dynamic_array]:
   qpat_x_assum `(?n m. _) \/ _` mp_tac >> simp[] >> strip_tac >>
   qpat_x_assum `sb' = _` SUBST_ALL_TAC >>
@@ -315,8 +299,6 @@ Resume typed_store_rank_path_mem[dynamic_array]:
   rename1 `ArrayV av` >> Cases_on `av` >> simp[value_has_type_def] >> strip_tac >>
   suspend "dynamic_slow"
 QED
-*)
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0063
 Resume typed_store_rank_path_mem[dynamic_slow]:
   `emitted_blocks sa sb <> []` by
     (irule typedNormalizeDynarrayLoopTheory.typed_dynarray_emits_blocks >>
@@ -336,8 +318,6 @@ Resume typed_store_rank_path_mem[dynamic_slow]:
   qpat_x_assum `!m. m < n ==> _` kall_tac >>
   fs[] >> metis_tac[]
 QED
-*)
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0063
 Resume typed_store_rank_path_mem[dynamic_slow_premises]:
   simp[] >>
   conj_tac >- metis_tac[] >>
@@ -366,8 +346,6 @@ Resume typed_store_rank_path_mem[dynamic_slow_premises]:
   disch_then (qspecl_then [`ctx`, `fn`] mp_tac) >>
   (impl_tac >- (simp[] >> metis_tac[])) >> simp[]
 QED
-*)
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0063
 Resume typed_store_rank_path_mem[dynamic_equal]:
   qpat_x_assum `!m. m < n ==> _` kall_tac >>
   `elem = se` by metis_tac[] >> gnvs[] >>
@@ -391,14 +369,10 @@ Resume typed_store_rank_path_mem[dynamic_equal]:
   drule_all typed_dynarray_equal_compiler_run >> strip_tac >>
   suspend "equal_finish"
 QED
-*)
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0063
 Resume typed_store_rank_path_mem[equal_numeric]:
   gns[type_memory_size_def, Excl "LE_MULT_RCANCEL"] >>
   simp[w2n_add_2] >> decide_tac
 QED
-*)
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0063
 Resume typed_store_rank_path_mem[equal_finish]:
   `EVERY (\i. i.inst_opcode <> DALLOCA) (emitted_insts sa sb)` by
     (drule typed_dynarray_equal_shape >>
@@ -430,8 +404,6 @@ Resume typed_store_rank_path_mem[equal_finish]:
      simp[val_footprint_def, type_memory_size_def] >> metis_tac[ADD_COMM]) >>
   suspend "equal_endpoint"
 QED
-*)
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0063
 Resume typed_store_rank_path_mem[equal_endpoint]:
   `u.vs_halted = s.vs_halted /\ u.vs_current_bb = s.vs_current_bb` by
     (qpat_x_assum `u with <|vs_vars := _; vs_memory := _|> = s` mp_tac >>
@@ -450,8 +422,6 @@ Resume typed_store_rank_path_mem[equal_endpoint]:
       simp[venom_state_component_equality] >> metis_tac[]) >>
   fs[lookup_var_def]
 QED
-*)
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0063
 Resume typed_store_rank_path_mem[tuple]:
   `?stys. sty = TupleT stys` by metis_tac[typed_copy_tuple_widening] >>
   qpat_x_assum `sty = TupleT stys` SUBST_ALL_TAC >>
@@ -469,8 +439,6 @@ Resume typed_store_rank_path_mem[tuple]:
      drule typed_copy_tuple_widening >> simp[] >> strip_tac >> simp[]) >>
   suspend "tuple_metadata"
 QED
-*)
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0063
 Resume typed_store_rank_path_mem[tuple_metadata]:
   `LIST_REL (\ty tv. evaluate_type tenv ty = SOME tv) stys tvs /\
    LIST_REL (\ty tv. evaluate_type tenv ty = SOME tv) tys tvs'` by
@@ -492,8 +460,6 @@ Resume typed_store_rank_path_mem[tuple_metadata]:
     is_bytestring_type_def] >> strip_tac >>
   suspend "tuple_adapter"
 QED
-*)
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0063
 Resume typed_store_rank_path_mem[tuple_adapter]:
   pure_rewrite_tac[valueEncodingDefsTheory.val_in_memory_def, type_value_case_def, type_memory_size_def] >>
   BETA_TAC >>
@@ -510,8 +476,6 @@ Resume typed_store_rank_path_mem[tuple_adapter]:
   qpat_x_assum `!m. m < n ==> _` kall_tac >>
   fs[] >> metis_tac[]
 QED
-*)
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0063
 Resume typed_store_rank_path_mem[tuple_premises]:
   `SUM (MAP (type_memory_bytes ce) tys) = type_memory_size_list tvs' /\
    SUM (MAP (type_memory_bytes ce) stys) = type_memory_size_list tvs` by
@@ -527,8 +491,6 @@ Resume typed_store_rank_path_mem[tuple_premises]:
     fs[type_memory_size_def] >> metis_tac[])) >>
   conj_tac >- suspend "tuple_children" >> metis_tac[]
 QED
-*)
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0063
 Resume typed_store_rank_path_mem[tuple_children]:
   qpat_x_assum `!m. m < n ==> _` mp_tac >>
   qpat_x_assum `acyclic_struct_metadata _` mp_tac >>
@@ -555,8 +517,6 @@ Resume typed_store_rank_path_mem[tuple_children]:
     (irule typedCopyDomainTheory.member_rank_lt_tuple >> simp[EL_MEM] >> metis_tac[]) >>
   suspend "tuple_child_apply"
 QED
-*)
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0063
 Resume typed_store_rank_path_mem[tuple_child_apply]:
   `SUM (MAP (type_memory_bytes ce) (TAKE (SUC i) tys)) =
      SUM (MAP (type_memory_bytes ce) (TAKE i tys)) + type_memory_size (EL i tvs') /\
@@ -585,8 +545,6 @@ Resume typed_store_rank_path_mem[tuple_child_apply]:
   `w2n (n2w a : 256 word) = a /\ w2n (n2w b : 256 word) = b` by simp[] >>
   suspend "tuple_rank_call"
 QED
-*)
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0063
 Resume typed_store_rank_path_mem[tuple_rank_call]:
   qpat_x_assum `!m. m < n ==> _`
     (drule_then (drule_at (Pat `compile_store_memory_typed _ _ _ _ _ _ = _`))) >>
@@ -606,8 +564,6 @@ Resume typed_store_rank_path_mem[tuple_rank_call]:
   qpat_x_assum `!p k. _ ==> mem_bytes_at _ _ t.vs_memory = _` mp_tac >>
   simp[ADD_COMM]
 QED
-*)
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0063
 Resume typed_store_rank_path_mem[struct]:
   drule_all typedNormalizeStructMetadataTheory.normalize_struct_metadata >> strip_tac >>
   qpat_x_assum `sty = _` SUBST_ALL_TAC >>
@@ -647,8 +603,6 @@ Resume typed_store_rank_path_mem[struct]:
   strip_tac >> qexists_tac `t` >>
   qpat_x_assum `!m. m < n ==> _` kall_tac >> fs[] >> metis_tac[]
 QED
-*)
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0063
 Resume typed_store_rank_path_mem[struct_children]:
   qpat_x_assum `!m. m < n ==> _` mp_tac >>
   qpat_x_assum `acyclic_struct_metadata _` mp_tac >>
@@ -693,8 +647,6 @@ Resume typed_store_rank_path_mem[struct_children]:
   qpat_x_assum `values_have_types _ _` kall_tac >>
   suspend "struct_rank_call"
 QED
-*)
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0063
 Resume typed_store_rank_path_mem[struct_rank_call]:
   qmatch_goalsub_abbrev_tac `off + w2n dw` >>
   qabbrev_tac `d = off + w2n dw` >> qabbrev_tac `a = off + w2n sw` >>
@@ -733,10 +685,7 @@ Resume typed_store_rank_path_mem[struct_rank_call]:
      rpt (pop_assum kall_tac) >> simp[venom_state_component_equality]) >>
   simp[] >> metis_tac[]
 QED
-*)
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0063
 Finalise typed_store_rank_path_mem
-*)
 
 
 Theorem compile_store_memory_typed_path_mem:

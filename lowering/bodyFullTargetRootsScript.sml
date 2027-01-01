@@ -287,7 +287,12 @@ Proof
        mem_path_offset_def, evaluate_subscripts_def, fixed_shape_path_def]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0055
+Theorem immutable_target_place_type:
+  !bt tops ctx cenv cx env es vt.
+    (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\ expr_sim_inv_mods mods cenv cx env es /\
+    immutable_root cx bt /\ type_place_target env bt = SOME vt ==>
+    ?ty. vt = Type ty /\ target_place_type cenv bt = SOME (ValPT ty)
 Proof
   recInduct base_assignment_target_induct >> rpt conj_tac
   >- simp[immutable_root_def, target_root_def]
@@ -316,23 +321,15 @@ Proof
       gvs[value_type_place_def, subscript_vtype_def, AllCaseEqs()]) >>
   `env.type_defs = get_tenv cx` by
     fs[expr_sim_inv_mods_def,env_consistent_def,env_context_consistent_def] >>
-  Cases_on `tgt_ty` >> gvs[attribute_type_def] >>
+  Cases_on `tgt_ty` >> gvs[attribute_type_def]
+  >- (rename1 `attribute_type _ (BaseT basety) _ = SOME _` >>
+      Cases_on `basety` >> gvs[attribute_type_def]) >>
   `attribute_type (get_tenv cx) (StructT p) s = SOME ty` by
     simp[attribute_type_def] >>
   `sfields_tenv_consistent cenv.ce_struct_fields (get_tenv cx)` by
     fs[expr_sim_inv_mods_def] >>
   drule_all_then strip_assume_tac attribute_type_struct_field_consistent >>
   simp[target_place_type_def]
-QED
-*)
-Theorem immutable_target_place_type:
-  !bt tops ctx cenv cx env es vt.
-    (contract_inv mods exps ctx cenv cx /\
-     module_body_inv mods cenv.ce_module tops cenv cx) /\ expr_sim_inv_mods mods cenv cx env es /\
-    immutable_root cx bt /\ type_place_target env bt = SOME vt ==>
-    ?ty. vt = Type ty /\ target_place_type cenv bt = SOME (ValPT ty)
-Proof
-  cheat
 QED
 
 Theorem immutable_target_base_place_result:
