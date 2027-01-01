@@ -23,7 +23,8 @@ Proof
   >~ [`BaseT bt`]
   >- (rw[assignable_type_def, Once supported_nested_type_def] >>
       first_x_assum irule >>
-      drule well_formed_base_scalar >>
+      `~is_inf_bytestring_type (BaseT bt)` by (Cases_on `bt` >> fs[]) >>
+      drule_all well_formed_base_scalar >>
       rw[supported_scalar_type_def, supported_word_type_def] >>
       gvs[supported_word_type_def])
   >~ [`TupleT tys`]
