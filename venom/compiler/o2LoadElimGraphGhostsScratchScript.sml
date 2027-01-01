@@ -1207,6 +1207,38 @@ Proof
   fs[]
 QED
 
+Theorem le_lk_op_alloca_new_bytes_below_initial:
+  ^le_in /\ ^le_lo /\ ctx_has_dalloca C /\
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst q /\
+  ~decode_stop G tn fn q /\ active_inst fn inst q /\
+  inst.inst_opcode = ALLOCA /\ step_inst k C inst q = OK r /\
+  active_inst fn nxt (r with vs_inst_idx := SUC q.vs_inst_idx) /\
+  j IN new_site_bytes q r ==>
+  j < w2n q.vs_initial_fmp
+Proof
+  strip_tac >>
+  `~is_terminator inst.inst_opcode` by
+    (strip_tac >> drule venomInstTheory.terminator_opcode_cases >> fs[]) >>
+  `inst.inst_opcode <> INVOKE` by fs[] >>
+  `step_inst_base inst q = OK r` by metis_tac[venomExecSemanticsTheory.step_inst_non_invoke] >>
+  `r.vs_fmp = q.vs_fmp` by
+    (drule taintAgreeTheory.step_inst_base_OK_fmp_frame >> fs[]) >>
+  `r.vs_initial_fmp = q.vs_initial_fmp` by
+    metis_tac[ctxLookupAgreeHelpersTheory.step_inst_base_initial_fmp] >>
+  `frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s) vs C stk PG
+      (step_prov PG G inst r) (mode_step_taint F inst q r tn) fn nxt
+      (r with vs_inst_idx := SUC q.vs_inst_idx)` by
+    (irule frame_reachable_while_next >> simp[] >> metis_tac[]) >>
+  `!aid b sz. FLOOKUP r.vs_allocas aid = SOME (b,sz) ==> b + sz <= w2n r.vs_initial_fmp` by
+    (mp_tac (Q.INST [`q` |-> `r with vs_inst_idx := SUC q.vs_inst_idx`,
+       `inst` |-> `nxt`, `G` |-> `step_prov PG G inst r`,
+       `tn` |-> `mode_step_taint F inst q r tn`] le_reached_allocas_below_fmp) >>
+     simp[] >> metis_tac[]) >>
+  qpat_x_assum `j IN new_site_bytes q r` mp_tac >>
+  simp[new_site_bytes_def] >> metis_tac[LESS_LESS_EQ_TRANS]
+QED
+
 Theorem le_round_singleton_copy_ghosts_add:
   wf_function original /\ fn_inst_wf original /\ le_reachable_ssa original /\
   fn_entry_label fn = fn_entry_label original /\ fn_cfg_edge fn = fn_cfg_edge original /\
