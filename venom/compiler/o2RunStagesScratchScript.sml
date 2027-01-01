@@ -16079,6 +16079,36 @@ Proof
   fs[]
 QED
 
+Theorem le_fmp_floor:
+  ^(fst (dest_imp
+      (stage ``CFP_Simple VP_LoadElimination`` ``[16; 25]`` ``o2_stale_run_ok C vs``))) /\
+  ^(``fixed_region_reserved lo C /\ ptr_discipline_of F o2_ptr_ok lo C vs``) /\
+  ctx_has_dalloca C /\ frame_reachable F vs C stk PG G tn fn inst s ==>
+  lo <= w2n s.vs_fmp
+Proof
+  strip_tac >>
+  `lo <= vs.vs_alloca_next` by fs[ptr_discipline_of_def] >>
+  `lo <= s.vs_alloca_next` by
+    (drule lowerDloadReachableFloorTheory.ld_frame_reachable_frontier_floor >>
+     disch_then (qspec_then `lo` mp_tac) >> simp[]) >>
+  `EVERY wf_function C.ctx_functions` by
+    metis_tac[dftContractGasTheory.o1_ctx_shape_wf_functions_at] >>
+  `EVERY (\g. ALL_DISTINCT (fn_labels g)) C.ctx_functions` by
+    (fs[EVERY_MEM] >> metis_tac[wf_function_compute]) >>
+  `mem_inv dload_headroom_ok C vs /\ mem_inv raw_mem_ok C vs` by
+    fs[src_inv_of_def] >>
+  `dload_headroom_ok C fn inst s` by
+    (drule_all (Q.INST [`M` |-> `dload_headroom_ok`]
+       frameRawEndpointsTheory.frame_reachable_mem_inv) >> simp[]) >>
+  `s.vs_alloca_next <= w2n s.vs_initial_fmp` by
+    (qpat_x_assum `dload_headroom_ok C fn inst s` mp_tac >>
+     simp[lowerDloadDefsTheory.dload_headroom_ok_def, GSYM ctx_has_dalloca_def] >>
+     decide_tac) >>
+  `s.vs_initial_fmp = vs.vs_initial_fmp` by
+    (drule ptrDisciplineEmptyTaintTheory.frame_reachable_initial_fmp >> simp[]) >>
+  drule_all lowerDloadPtrRestoreTheory.frame_raw_fmp_floor >> fs[] >> decide_tac
+QED
+
 Theorem le_supplied_fn_pv:
   MEM j [16; 25] /\ o2_fn_row j fn /\ o1_fn_shape_at ShapeO2 X fn /\
   o2_ptr_ok P fn /\ ir_supply_covers_fn s fn ==>
