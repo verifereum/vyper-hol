@@ -305,8 +305,8 @@ Proof
     lift_result R (execution_equiv excluded) revert_equiv
       (run_blocks n ctx fn0 a) (run_blocks n ctx fn' b) /\
     EVERY P (trace_blocks [] d n ctx fn' b)` by
-    (mp_tac (Q.INST [`fn` |-> `fn0`, `Rt` |-> `execution_equiv excluded`,
-       `Ra` |-> `revert_equiv`] venomExecutionReplayPropsTheory.blocks_pair) >>
+    (mp_tac (PURE_REWRITE_RULE [boolTheory.NOT_CLAUSES, boolTheory.IMP_CLAUSES, boolTheory.AND_CLAUSES] (Q.INST [`G` |-> `T`, `fn` |-> `fn0`, `Rt` |-> `execution_equiv excluded`,
+       `Ra` |-> `revert_equiv`] venomExecutionReplayPropsTheory.blocks_pair)) >>
      (impl_tac >- (conj_tac
      >- (simp[Abbr `R`, state_equiv_def, execution_equiv_def,
            stateFrameTheory.execution_frame_def, venomStateTheory.lookup_var_def]) >>
@@ -374,8 +374,8 @@ Proof
        venomExecutionReplayPropsTheory.same_run_block_correct) >>
      (impl_tac >- (asm_rewrite_tac[] >> fs[Abbr `R`, Abbr `P`] >> metis_tac[])) >>
      simp[Abbr `R`, Abbr `P`])) >> simp[]) >>
-  mp_tac (Q.INST [`fn` |-> `fn0`, `Rt` |-> `execution_equiv excluded`,
-    `Ra` |-> `revert_equiv`] venomExecutionReplayPropsTheory.function_pair) >>
+  mp_tac (PURE_REWRITE_RULE [boolTheory.NOT_CLAUSES, boolTheory.IMP_CLAUSES, boolTheory.AND_CLAUSES] (Q.INST [`G` |-> `T`, `R0` |-> `R`, `fn` |-> `fn0`, `Rt` |-> `execution_equiv excluded`,
+    `Ra` |-> `revert_equiv`] venomExecutionReplayPropsTheory.function_pair)) >>
   (impl_tac >- (asm_rewrite_tac[] >>
     simp[Abbr `R`, state_equiv_def, execution_equiv_def,
       stateFrameTheory.execution_frame_def, venomStateTheory.lookup_var_def])) >>
@@ -542,8 +542,8 @@ Proof
     lift_result R (execution_equiv excluded) revert_equiv
       (run_blocks n ctx fn a) (run_blocks n ctx fn' b) /\
     EVERY P (trace_blocks [] d n ctx fn' b)` suffices_by
-  (strip_tac >> mp_tac (Q.INST [`Q` |-> `P`,`Rt` |-> `execution_equiv excluded`,
-    `Ra` |-> `revert_equiv`] venomExecutionReplayPropsTheory.function_pair) >>
+  (strip_tac >> mp_tac (PURE_REWRITE_RULE [boolTheory.NOT_CLAUSES, boolTheory.IMP_CLAUSES, boolTheory.AND_CLAUSES] (Q.INST [`G` |-> `T`, `R0` |-> `R`, `Q` |-> `P`,`Rt` |-> `execution_equiv excluded`,
+    `Ra` |-> `revert_equiv`] venomExecutionReplayPropsTheory.function_pair)) >>
   (impl_tac >- (asm_rewrite_tac[] >>
     simp[Abbr `R`,state_equiv_def,execution_equiv_def,
       stateFrameTheory.execution_frame_def,venomStateTheory.lookup_var_def])) >>
@@ -551,8 +551,8 @@ Proof
   (impl_tac >- (asm_rewrite_tac[] >>
     simp[Abbr `R`,state_equiv_def,execution_equiv_def])) >>
   simp[Abbr `P`] >> metis_tac[venomExecutionReplayPropsTheory.function_forget_vars]) >>
-    (mp_tac (Q.INST [`Q` |-> `P`, `Rt` |-> `execution_equiv excluded`,
-       `Ra` |-> `revert_equiv`] venomExecutionReplayPropsTheory.blocks_pair) >>
+    (mp_tac (PURE_REWRITE_RULE [boolTheory.NOT_CLAUSES, boolTheory.IMP_CLAUSES, boolTheory.AND_CLAUSES] (Q.INST [`G` |-> `T`, `Q` |-> `P`, `Rt` |-> `execution_equiv excluded`,
+       `Ra` |-> `revert_equiv`] venomExecutionReplayPropsTheory.blocks_pair)) >>
      (impl_tac >- (conj_tac
      >- simp[Abbr `R`,state_equiv_def,execution_equiv_def,
           stateFrameTheory.execution_frame_def,venomStateTheory.lookup_var_def] >>

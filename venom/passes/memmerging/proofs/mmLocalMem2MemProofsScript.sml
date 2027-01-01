@@ -1839,6 +1839,54 @@ Proof
   simp[]
 QED
 
+Theorem mm_source_history_occ_prefix:
+  wf_function fn /\
+  is = bb.bb_instructions /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  h <= n /\ n < LENGTH is /\ H h = s /\
+  (!q. h <= q /\ q <= n ==>
+    (H q).vs_inst_idx = q /\ (H q).vs_current_bb = bb.bb_label) /\
+  (!q. h <= q /\ q < n ==>
+    ~is_terminator (EL q is).inst_opcode /\
+    ?u. step_inst fuel ctx (EL q is) (H q) = OK u /\
+        H (SUC q) = u with vs_inst_idx := SUC q) /\
+  le_occ_prefix ctx fn root es (EL h is) s ==>
+  ?es'. le_occ_prefix ctx fn root es' (EL n is) (H n)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `s.vs_current_bb = bb.bb_label` by
+    metis_tac[arithmeticTheory.LESS_EQ_REFL] >>
+  `!q. h <= q /\ q <= n ==>
+    ?es. le_occ_prefix ctx fn root es (EL q is) (H q)` by
+    (Induct >- (strip_tac >> `h = 0` by decide_tac >> metis_tac[]) >>
+     strip_tac >> Cases_on `SUC q = h` >- metis_tac[] >>
+     `h <= q /\ q <= n /\ q < n` by decide_tac >>
+     `?es. le_occ_prefix ctx fn root es (EL q is) (H q)` by metis_tac[] >>
+     pop_assum strip_assume_tac >>
+     `?u. step_inst fuel ctx (EL q is) (H q) = OK u /\
+          H (SUC q) = u with vs_inst_idx := SUC q /\
+          ~is_terminator (EL q is).inst_opcode` by metis_tac[] >>
+     pop_assum strip_assume_tac >>
+     rename1 `le_occ_prefix ctx fn root pre (EL q is) (H q)` >>
+     qexists_tac `pre ++ [StepOcc bb q fuel (H q) u]` >>
+     `(H q).vs_inst_idx = q /\ (H q).vs_current_bb = bb.bb_label /\
+      (H (SUC q)).vs_current_bb = bb.bb_label` by metis_tac[arithmeticTheory.LESS_EQ_SUC_REFL, arithmeticTheory.LESS_EQ_TRANS] >>
+     `MEM bb fn.fn_blocks /\ lookup_block bb.bb_label fn.fn_blocks = SOME bb` by
+       metis_tac[venomExecProofsTheory.lookup_block_MEM] >>
+     `q < LENGTH is /\ SUC q < LENGTH is` by decide_tac >>
+     `u.vs_current_bb = bb.bb_label` by
+       (qpat_assum `H (SUC q) = _` (fn th =>
+          qpat_x_assum `(H (SUC q)).vs_current_bb = _` (mp_tac o REWRITE_RULE [th])) >> simp[]) >>
+     `active_inst fn (EL (SUC q) is) (u with vs_inst_idx := SUC q)` by
+       (pure_rewrite_tac[contextCodegenRelTheory.active_inst_def] >>
+        qexists_tac `bb` >> gvs[]) >>
+     mp_tac (Q.SPECL [`ctx`,`fn`,`root`,`pre`,`EL q is`,`(H:num -> venom_state) q`,`bb`,`fuel`,`u`,`EL (SUC q) is`]
+       (cj 2 loadElimOccurrenceTheory.le_occ_prefix_rules)) >>
+     qpat_assum `H (SUC q) = _` (fn th => rewrite_tac [GSYM th]) >>
+     gvs[]) >>
+  metis_tac[arithmeticTheory.LESS_EQ_REFL]
+QED
+
 Theorem mm_local_mem2mem_stopping_cut:
   wf_ssa fn0 /\ fn_inst_wf fn0 /\ wf_function fn0 /\
   ir_supply_covers_fn supply fn0 /\ index < LENGTH fn0.fn_blocks /\
@@ -1919,38 +1967,7 @@ Proof
     (strip_tac >>
      qpat_x_assum `~(?err. exec_block _ _ _ _ = Error err) \/ _` strip_assume_tac
      >- metis_tac[] >>
-     `!q. h <= q /\ q <= n ==>
-       ?es. le_occ_prefix ctx fn entry es (EL q is) (H q)` by
-       (Induct >- (strip_tac >> `h = 0` by decide_tac >> metis_tac[]) >>
-        strip_tac >> Cases_on `SUC q = h` >- metis_tac[] >>
-        `h <= q /\ q <= n /\ q < n` by decide_tac >>
-        `?es. le_occ_prefix ctx fn entry es (EL q is) (H q)` by metis_tac[] >>
-        pop_assum strip_assume_tac >>
-        `?u. step_inst fuel ctx (EL q is) (H q) = OK u /\
-             H (SUC q) = u with vs_inst_idx := SUC q /\
-             ~is_terminator (EL q is).inst_opcode` by metis_tac[] >>
-        pop_assum strip_assume_tac >>
-        rename1 `le_occ_prefix ctx fn entry pre (EL q is) (H q)` >>
-        qexists_tac `pre ++ [StepOcc bb q fuel (H q) u]` >>
-        `(H q).vs_inst_idx = q /\ (H q).vs_current_bb = bb.bb_label /\
-         (H (SUC q)).vs_current_bb = bb.bb_label` by metis_tac[arithmeticTheory.LESS_EQ_SUC_REFL, arithmeticTheory.LESS_EQ_TRANS] >>
-        `MEM bb fn.fn_blocks /\ lookup_block bb.bb_label fn.fn_blocks = SOME bb` by
-          metis_tac[venomExecProofsTheory.lookup_block_MEM] >>
-        `q < LENGTH is /\ SUC q < LENGTH is` by decide_tac >>
-        `u.vs_current_bb = bb.bb_label` by
-          (qpat_assum `H (SUC q) = _` (fn th =>
-             qpat_x_assum `(H (SUC q)).vs_current_bb = _` (mp_tac o REWRITE_RULE [th])) >> simp[]) >>
-        `active_inst fn (EL (SUC q) is) (u with vs_inst_idx := SUC q)` by
-          (pure_rewrite_tac[contextCodegenRelTheory.active_inst_def] >>
-           qexists_tac `bb` >> gvs[]) >>
-        mp_tac (Q.SPECL [`ctx`,`fn`,`entry`,`pre`,`EL q is`,`(H:num -> venom_state) q`,`bb`,`fuel`,`u`,`EL (SUC q) is`]
-          (cj 2 loadElimOccurrenceTheory.le_occ_prefix_rules)) >>
-        qpat_assum `H (SUC q) = _` (fn th => rewrite_tac [GSYM th]) >>
-        gvs[]) >>
-     qpat_x_assum `!q. h <= q /\ q <= n ==> ?es. le_occ_prefix _ _ _ _ _ _`
-       (qspec_then `n` mp_tac) >> impl_tac >- simp[] >> strip_tac >>
-     rename1 `le_occ_prefix ctx fn entry hist (EL n is) (H n)` >>
-     qexistsl [`entry`,`hist`] >> asm_rewrite_tac[]) >>
+     metis_tac[mm_source_history_occ_prefix]) >>
   `(?err. exec_block fuel ctx bb s = Error err) ==>
       !v. (EL n is).inst_opcode <> PHI /\
         MEM (Var v) (EL n is).inst_operands ==> ?w. lookup_var v (H n) = SOME w` by

@@ -359,10 +359,13 @@ QED
 
 Theorem blocks_pair:
   (!s t. R s t ==> s.vs_halted = t.vs_halted /\ Rt s t) /\
+  (~G ==> !s t. R s t ==>
+    lookup_block s.vs_current_bb fn.fn_blocks = NONE ==>
+    lookup_block t.vs_current_bb fn'.fn_blocks = NONE) /\
   (!fuel d s t bb.
     R s t /\ lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
     EVERY Q (trace_blocks [] d (SUC fuel) ctx fn s) /\
-    ~(?err. run_block fuel ctx bb s = Error err) ==>
+    (G ==> ~(?err. run_block fuel ctx bb s = Error err)) ==>
     ?bb'. lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
       lift_result R Rt Ra (run_block fuel ctx bb s) (run_block fuel ctx bb' t) /\
       EVERY P (case eval_phis t bb'.bb_instructions of
@@ -371,18 +374,20 @@ Theorem blocks_pair:
       | _ => [])) ==>
   !fuel d s t.
     R s t /\ EVERY Q (trace_blocks [] d fuel ctx fn s) /\
-    ~(?err. run_blocks fuel ctx fn s = Error err) ==>
+    (G ==> ~(?err. run_blocks fuel ctx fn s = Error err)) ==>
     lift_result R Rt Ra (run_blocks fuel ctx fn s) (run_blocks fuel ctx fn' t) /\
     EVERY P (trace_blocks [] d fuel ctx fn' t)
 Proof
   strip_tac >> Induct_on `fuel`
-  >- simp[venomExecSemanticsTheory.run_blocks_def] >>
+  >- simp[venomExecSemanticsTheory.run_blocks_def, lift_result_def] >>
   rpt gen_tac >> strip_tac >>
   Cases_on `lookup_block s.vs_current_bb fn.fn_blocks`
-  >- gvs[venomExecSemanticsTheory.run_blocks_unfold] >>
+  >- (Cases_on `G` >> gvs[venomExecSemanticsTheory.run_blocks_unfold] >>
+      `lookup_block t.vs_current_bb fn'.fn_blocks = NONE` by metis_tac[] >>
+      simp[venomExecSemanticsTheory.run_blocks_unfold, lift_result_def, Once trace_defs]) >>
   rename1 `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` >>
-  `~(?err. run_block fuel ctx bb s = Error err)` by
-    (Cases_on `run_block fuel ctx bb s` >>
+  `G ==> ~(?err. run_block fuel ctx bb s = Error err)` by
+    (strip_tac >> Cases_on `run_block fuel ctx bb s` >>
      gvs[venomExecSemanticsTheory.run_blocks_unfold]) >>
   qpat_x_assum `!fuel d s t bb. _`
     (qspecl_then [`fuel`,`d`,`s`,`t`,`bb`] mp_tac) >>
@@ -423,20 +428,20 @@ Theorem function_pair:
   fn_entry_label fn' = fn_entry_label fn /\
   (!fuel d s t. R s t /\
     EVERY Q (trace_blocks [] d fuel ctx fn s) /\
-    ~(?err. run_blocks fuel ctx fn s = Error err) ==>
+    (G ==> ~(?err. run_blocks fuel ctx fn s = Error err)) ==>
     lift_result R Rt Ra (run_blocks fuel ctx fn s) (run_blocks fuel ctx fn' t) /\
     EVERY P (trace_blocks [] d fuel ctx fn' t)) /\
-  (!s t lbl. R s t ==> R
+  (!s t lbl. R0 s t /\ fn_entry_label fn = SOME lbl ==> R
     (s with <|vs_current_bb := lbl; vs_inst_idx := 0|>)
     (t with <|vs_current_bb := lbl; vs_inst_idx := 0|>)) ==>
-  !fuel s t. R s t /\ EVERY Q (trace_function fuel ctx fn s) /\
-    ~(?err. run_function fuel ctx fn s = Error err) ==>
+  !fuel s t. R0 s t /\ EVERY Q (trace_function fuel ctx fn s) /\
+    (G ==> ~(?err. run_function fuel ctx fn s = Error err)) ==>
     lift_result R Rt Ra (run_function fuel ctx fn s) (run_function fuel ctx fn' t) /\
     EVERY P (trace_function fuel ctx fn' t)
 Proof
   strip_tac >> rpt gen_tac >> strip_tac >>
   Cases_on `fn_entry_label fn` >>
-  gvs[venomExecSemanticsTheory.run_function_def, trace_function_def] >>
+  gvs[venomExecSemanticsTheory.run_function_def, trace_function_def, lift_result_def] >>
   qpat_x_assum `!fuel d s t. _`
     (qspecl_then [`fuel`,`0`,
       `s with <|vs_current_bb := x; vs_inst_idx := 0|>`,
