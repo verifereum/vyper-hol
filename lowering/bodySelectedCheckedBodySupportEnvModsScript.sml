@@ -92,18 +92,16 @@ Proof
   metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0054
-Proof
-  PairCases_on `k` >> strip_tac >> drule_all_then strip_assume_tac selected_signature_decl >>
-  drule_all check_contract_toplevel_decl_MEM_checked >> simp[check_toplevel_decl_def]
-QED
-*)
 Theorem selected_signature_return[local]:
   check_contract mode layouts addr mods = SOME art /\
   FLOOKUP art.cta_fn_sigs k = SOME sg ==>
   sg.ret_ty = NoneT \/ assignable_type (type_env_all_modules mods) sg.ret_ty
 Proof
-  cheat
+  PairCases_on `k` >> strip_tac >> drule check_contract_artifact_fields >> strip_tac >>
+  fs[FLOOKUP_DRESTRICT_SOME] >>
+  drule_all_then strip_assume_tac build_contract_type_artifact_fn_sigs_declared_sound >>
+  Cases_on `vis` >> gvs[include_fn_sig_def] >>
+  drule_all check_contract_toplevel_decl_MEM_checked >> simp[check_toplevel_decl_def]
 QED
 
 Theorem selected_main_signature_return[local]:
