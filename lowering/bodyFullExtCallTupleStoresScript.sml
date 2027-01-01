@@ -993,7 +993,11 @@ Theorem extcall_tuple_robust_cons[local]:
     val_in_memory (TupleTV (tv::tvs)) (ArrayV (TupleV (v::vs))) (b + off) mem
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
-  `val_wf tv v` by metis_tac[valueEncodingTypingTheory.value_has_type_val_wf] >>
+  `val_wf tv v` by
+    (mp_tac (Q.SPECL [`tv`, `v`, `b + off`]
+       (Q.INST [`mem` |-> `old`]
+         (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf))) >>
+     simp[bodyPtrDefsTheory.mem_agree_outside_def]) >>
   `val_footprint tv v <= type_memory_size tv` by simp[exprSimPropsTheory.val_footprint_le] >>
   `!mem. mem_agree_outside dirty' new mem ==> val_in_memory tv v (b + off) mem` by
     (gen_tac >> disch_tac >>

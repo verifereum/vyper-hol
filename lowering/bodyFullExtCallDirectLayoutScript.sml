@@ -8,7 +8,26 @@ Ancestors
 
 (* Physical members supply the operands to the encoder. ABI widening
    agrees with the declared signature on both their types and values. *)
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0027
+Theorem extcall_direct_args_layout:
+  LENGTH tys = LENGTH arg_types /\ LENGTH tys = LENGTH vs /\
+  LENGTH tys = LENGTH saved /\
+  sfields_tenv_consistent sf env /\
+  abi_size_bound sf (TupleT tys) < 2 ** 256 /\
+  (!i. i < LENGTH tys ==>
+    ?tv ftv. evaluate_type env (EL i tys) = SOME tv /\
+      evaluate_type env (EL i arg_types) = SOME ftv /\
+      arg_type_fits (EL i tys) (EL i arg_types) /\
+      value_has_type tv (EL i vs) /\ value_has_type ftv (EL i vs)) ==>
+  ?avs ats bytes.
+    vyper_to_abi_list env tys vs = SOME avs /\
+    ats = vyper_to_abi_types env tys /\
+    bytes = enc (Tuple ats) (ListV avs) /\
+    build_ext_calldata env fname arg_types vs =
+      SOME (function_selector fname (vyper_to_abi_types env arg_types) ++ bytes) /\
+    LENGTH bytes <= abi_size_bound sf (TupleT tys) /\
+    LIST_REL abi_encoder_layout_valid ats avs /\
+    LIST_REL (\row at. abi_embedded_static_size sf (SND row) = abi_member_head_size at)
+      (ZIP (saved,tys)) ats
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   qabbrev_tac `tvs = MAP (THE o evaluate_type env) tys` >>
@@ -38,15 +57,12 @@ Proof
     (strip_assume_tac o MATCH_MP vyper_to_abi_list_EL) >>
   qabbrev_tac `ats = vyper_to_abi_types env tys` >>
   qabbrev_tac `bytes = enc (Tuple ats) (ListV avs)` >>
-  `abi_size_bound sf (TupleT tys) = vyper_abi_size_bound env (TupleT tys)` by
-    (irule abi_size_bound_tuple_typed >> asm_rewrite_tac[] >>
-     simp[EVERY_EL] >> metis_tac[optionTheory.IS_SOME_EXISTS]) >>
   qexistsl_tac [`avs`,`ats`,`bytes`] >>
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> TRY (simp_tac bool_ss [Abbr `bytes`])
   >- (`TAKE (LENGTH vs) arg_types = arg_types` by simp[TAKE_LENGTH_ID_rwt] >>
       asm_simp_tac (srw_ss()) [build_ext_calldata_def, LET_THM])
   >- (simp_tac bool_ss [Abbr `ats`] >>
-      metis_tac[cj 2 vyper_to_abi_enc_le_size_bound])
+      metis_tac[abi_args_physical_tuple_encoding_bound])
   >- (simp_tac bool_ss [Abbr `ats`, vyper_to_abi_types_MAP, LIST_REL_EL_EQN, LENGTH_MAP] >>
       conj_tac >- decide_tac >>
       qx_gen_tac `i` >> disch_tac >>
@@ -61,27 +77,4 @@ Proof
   `i < LENGTH saved` by decide_tac >>
   asm_simp_tac (srw_ss()) [EL_MAP, EL_ZIP] >>
   metis_tac[abi_encode_translated_head]
-QED
-*)
-Theorem extcall_direct_args_layout:
-  LENGTH tys = LENGTH arg_types /\ LENGTH tys = LENGTH vs /\
-  LENGTH tys = LENGTH saved /\
-  sfields_tenv_consistent sf env /\
-  (!i. i < LENGTH tys ==>
-    ?tv ftv. evaluate_type env (EL i tys) = SOME tv /\
-      evaluate_type env (EL i arg_types) = SOME ftv /\
-      arg_type_fits (EL i tys) (EL i arg_types) /\
-      value_has_type tv (EL i vs) /\ value_has_type ftv (EL i vs)) ==>
-  ?avs ats bytes.
-    vyper_to_abi_list env tys vs = SOME avs /\
-    ats = vyper_to_abi_types env tys /\
-    bytes = enc (Tuple ats) (ListV avs) /\
-    build_ext_calldata env fname arg_types vs =
-      SOME (function_selector fname (vyper_to_abi_types env arg_types) ++ bytes) /\
-    LENGTH bytes <= abi_size_bound sf (TupleT tys) /\
-    LIST_REL abi_encoder_layout_valid ats avs /\
-    LIST_REL (\row at. abi_embedded_static_size sf (SND row) = abi_member_head_size at)
-      (ZIP (saved,tys)) ats
-Proof
-  cheat
 QED
