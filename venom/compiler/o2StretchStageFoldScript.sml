@@ -2059,17 +2059,31 @@ Proof
        fmp_prune_normalize_def,venom_state_component_equality]
 QED
 
+Triviality result_equiv_abort_fields:
+  result_equiv vars r r' ==>
+  lift_result (state_equiv vars) (execution_equiv vars)
+    (\u v. u.vs_returndata = v.vs_returndata /\ u.vs_requests = v.vs_requests)
+    r r'
+Proof
+  rewrite_tac[stateEquivProofsTheory.result_equiv_is_lift_result] >>
+  mp_tac (Q.SPECL [`state_equiv vars`, `execution_equiv vars`, `execution_equiv vars`,
+                   `state_equiv vars`, `execution_equiv vars`,
+                   `\u v. u.vs_returndata = v.vs_returndata /\ u.vs_requests = v.vs_requests`]
+    passSimulationProofsTheory.lift_result_weaken_proof) >>
+  simp[execution_equiv_def,stateFrameTheory.execution_frame_def]
+QED
+
 Triviality ae_replay_result:
   lift_result
     (\u v. v = u with vs_gas_readings := readings)
     (\u v. v = u with vs_gas_readings := readings)
     (\u v. v = u with vs_gas_readings := readings) r r0 /\
-  result_equiv vs r0 r' /\ (!u. r <> OK u) /\
+  lift_result (state_equiv vs) (execution_equiv vs) (\u v. u.vs_returndata = v.vs_returndata /\ u.vs_requests = v.vs_requests) r0 r' /\ (!u. r <> OK u) /\
   (!u. ((?ir. r = IntRet ir u) \/ r = Halt u) ==> u.vs_gas_readings = readings) ==>
   (terminates r <=> terminates r') /\ (terminates r ==> mid_res r r')
 Proof
   Cases_on `r` >> Cases_on `r0` >> Cases_on `r'` >>
-  simp[lift_result_def,result_equiv_def,terminates_def,mid_res_def] >>
+  simp[lift_result_def,terminates_def,mid_res_def] >>
   rpt strip_tac >> gvs[] >>
   imp_res_tac ae_mid_frame >> fs[] >>
   fs[execution_equiv_def,execution_frame_def,venom_state_component_equality]
@@ -2105,7 +2119,7 @@ Proof
      irule ae_replay_result >> simp[run_blocks_not_OK] >>
      qexistsl_tac [`run_blocks fuel X f r`,`DROP (LENGTH (gas_events_blocks fuel X f s)) rs`,
                    `FDOM (assign_elim_copy f)`] >>
-     simp[] >> rpt strip_tac >>
+     simp[result_equiv_abort_fields] >> rpt strip_tac >>
      mp_tac (Q.SPECL [`fuel`,`X`,`f`,`s`] (cj 3 gas_count_suffix)) >>
      gvs[gas_count_suffix_def,gas_events_length] >> metis_tac[]) >>
   simp_tac bool_ss [runs_rel_def,GSYM markerTheory.Abbrev_def] >>
@@ -2165,7 +2179,9 @@ Proof
 QED
 
 Triviality stretch_replay_same_fuel:
-  (!fuel. result_equiv vars (run_blocks fuel X f (s with vs_gas_readings := rs))
+  (!fuel. lift_result (state_equiv vars) (execution_equiv vars)
+      (\u v. u.vs_returndata = v.vs_returndata /\ u.vs_requests = v.vs_requests)
+      (run_blocks fuel X f (s with vs_gas_readings := rs))
                            (run_blocks fuel X h (s with vs_gas_readings := rs))) /\
   (!fuel. gas_event_pad (\e. F) (gas_events_blocks fuel X f s) s.vs_gas_readings rs) /\
   (!fuel. ((?ir u. run_blocks fuel X f s = IntRet ir u) \/
@@ -2221,7 +2237,7 @@ Proof
      drule gas_blocks_prefix_result >> simp[GSYM markerTheory.Abbrev_def] >> strip_tac >>
      irule ae_replay_result >> simp[run_blocks_not_OK] >>
      qexistsl_tac [`run_blocks fuel X f t`,`DROP (LENGTH (gas_events_blocks fuel X f s)) rs`,`UNIV`] >>
-     simp[] >> rpt strip_tac >>
+     simp[result_equiv_abort_fields] >> rpt strip_tac >>
      mp_tac (Q.SPECL [`fuel`,`X`,`f`,`s`] (cj 3 gas_count_suffix)) >>
      gvs[gas_count_suffix_def,gas_events_length] >> metis_tac[]) >>
   `!fuel. terminates (run_blocks fuel X f s) <=> terminates (run_blocks fuel X f t)` by
@@ -2318,7 +2334,9 @@ Triviality stretch_fixed_same_fuel:
      (!fuel. ?fuel' extra. gas_events_blocks fuel' X h (s with vs_gas_readings := rs) =
                         gas_events_blocks fuel X f s ++ extra)) /\
   (!s rs fuel. fn_entry_state f s /\ Guard X f s ==>
-    result_equiv vars (run_blocks fuel X f (s with vs_gas_readings := rs))
+    lift_result (state_equiv vars) (execution_equiv vars)
+      (\u v. u.vs_returndata = v.vs_returndata /\ u.vs_requests = v.vs_requests)
+      (run_blocks fuel X f (s with vs_gas_readings := rs))
                       (run_blocks fuel X h (s with vs_gas_readings := rs))) /\
   fn_entry_label h = fn_entry_label f /\
   EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts h) /\
@@ -2337,8 +2355,8 @@ Proof
   simp[] >> conj_tac
   >- (irule stretch_replay_same_fuel >> rpt conj_tac
       >- first_assum ACCEPT_TAC
-      >- (qexists_tac `vars` >> simp[]) >>
-      first_assum ACCEPT_TAC) >>
+      >- first_assum ACCEPT_TAC >>
+      qexists_tac `vars` >> simp[]) >>
   last_x_assum (qspecl_then [`s`, `rs`] mp_tac) >> simp[] >>
   strip_tac >> first_assum ACCEPT_TAC
 QED
@@ -2384,7 +2402,7 @@ Proof
       `fn_entry_state f (s with vs_gas_readings := rs) /\
        make_ssa_params_in_range f (s with vs_gas_readings := rs)` by
         (fs[fn_entry_state_def, make_ssa_params_in_range_def] >> metis_tac[]) >>
-      metis_tac[makeSsaCurrentFnSameContextTheory.make_ssa_current_fn_result_equiv])
+      metis_tac[makeSsaCurrentFnSameContextTheory.make_ssa_current_fn_result_equiv, result_equiv_abort_fields])
   >- (rpt gen_tac >> strip_tac >> irule makeSsaCurrentFnSameContextTheory.make_ssa_current_fn_padded_events >>
       metis_tac[]) >>
   qexists_tac `R` >> simp[]
@@ -2431,7 +2449,7 @@ Proof
         metis_tac[sccpCorrectnessProofsTheory.callee_entry_preconditions,finite_mapTheory.FDOM_FEMPTY] >>
       mp_tac (Q.SPECL [`fuel`,`X`,`f`,`t`,`t`]
         sccpCorrectnessProofsTheory.sccp_run_blocks_equiv_same_context) >>
-      simp[relationTheory.RTC_REFL] >> metis_tac[])
+      simp[relationTheory.RTC_REFL] >> metis_tac[result_equiv_abort_fields])
   >- (rpt gen_tac >> strip_tac >>
       `fn_entry_state f (s with vs_gas_readings := rs)` by fs[fn_entry_state_def] >>
       `!fuel. gas_events_blocks fuel X h (s with vs_gas_readings := rs) =
@@ -2458,7 +2476,7 @@ Triviality stretch_kept_fixed_filling:
 Proof
   strip_tac >> irule stretch_fixed_same_fuel >> simp[] >> rpt conj_tac
   >- (qexists_tac `vars` >> simp[] >> rpt strip_tac >>
-      first_x_assum irule >> fs[fn_entry_state_def])
+      irule result_equiv_abort_fields >> first_x_assum irule >> fs[fn_entry_state_def])
   >- (rpt gen_tac >> strip_tac >>
       drule gas_kept_events >>
       disch_then (qspecl_then [`s`, `rs`, `s.vs_current_bb`] mp_tac) >>
@@ -2752,8 +2770,8 @@ Proof
   qpat_x_assum `form p g = phiTransform$transform_function f` SUBST_ALL_TAC >>
   irule stretch_fixed_same_fuel >> simp[phi_transform_entry_label] >>
   rpt conj_tac
-  >- (qexists_tac `{}` >> simp[result_equiv_is_lift_result] >> rpt strip_tac >>
-      irule phi_elim_pass_correct >> fs[fn_entry_state_def])
+  >- (qexists_tac `{}` >> rpt strip_tac >> irule result_equiv_abort_fields >>
+      simp[stateEquivProofsTheory.result_equiv_is_lift_result] >> irule phi_elim_pass_correct >> fs[fn_entry_state_def])
   >- (rpt gen_tac >> strip_tac >>
       `fn_entry_state f (s with vs_gas_readings := rs)` by fs[fn_entry_state_def] >>
       `!fuel. gas_events_blocks fuel X (phiTransform$transform_function f) (s with vs_gas_readings := rs) =
@@ -2831,7 +2849,7 @@ Proof
   irule stretch_fixed_same_fuel >> simp[] >> rpt conj_tac
   >- (qexists_tac `UNIV` >> rpt strip_tac >>
       `fn_entry_state f (s with vs_gas_readings := rs)` by fs[fn_entry_state_def] >>
-      metis_tac[ao_entry_result_equiv])
+      metis_tac[ao_entry_result_equiv, result_equiv_abort_fields])
   >- (rpt gen_tac >> strip_tac >>
       `fn_entry_state f (s with vs_gas_readings := rs)` by fs[fn_entry_state_def] >>
       `!fuel. gas_prefix (LENGTH (gas_events_blocks fuel X f s)) rs =
