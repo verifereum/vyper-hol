@@ -1322,24 +1322,23 @@ Proof
   metis_tac[fn_has_code_split, cs_extends_trans]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0032
-Proof
-  strip_tac >>
-  `expr_type e = ty` by
-    (gvs[type_stmt_def, AllCaseEqs()] >>
-     metis_tac[compileEnvTheory.type_widens_to_word]) >>
-  `post_value_type cenv e = expr_type e` by
-    metis_tac[post_value_type_word] >>
-  gvs[expr_post_def, expr_val_rel_def] >> metis_tac[]
-QED
-*)
 Theorem return_word_operand:
   IS_SOME (type_stmt env ty (Return (SOME e))) /\ is_word_type ty /\
   evaluate_type (get_tenv cx) ty = SOME tv /\
   expr_post H ctx func cenv cx e es sa sb s0 ee v op s ==>
   eval_operand op s = SOME (typed_val_to_w256 tv v)
 Proof
-  cheat
+  strip_tac >>
+  `expr_type e = ty` by
+    (gvs[type_stmt_def, AllCaseEqs()] >>
+     Cases_on `ty` >> fs[return_type_widens_to_def, is_word_type_def]
+     >~ [`BaseT bt`]
+     >- (Cases_on `bt` >> fs[return_type_widens_to_def, is_word_type_def] >>
+         metis_tac[compileEnvTheory.type_widens_to_word, is_word_type_def]) >>
+     metis_tac[compileEnvTheory.type_widens_to_word, is_word_type_def]) >>
+  `post_value_type cenv e = expr_type e` by
+    metis_tac[post_value_type_word] >>
+  gvs[expr_post_def, expr_val_rel_def] >> metis_tac[]
 QED
 
 (* The release and RET after a word operand; one ghost endpoint for every

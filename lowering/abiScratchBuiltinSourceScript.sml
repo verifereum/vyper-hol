@@ -226,14 +226,6 @@ Proof
   Cases_on `method_id_opt` >> simp[abi_builtin_encode_prefix_def]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0031
-Proof
-  strip_tac >>
-  `mem_bytes_at (p+32) (LENGTH (prefix++bytes)) s.vs_memory = prefix++bytes` by
-    (simp_tac bool_ss [LENGTH_APPEND] >> ONCE_REWRITE_TAC [abi_encoder_mem_split] >> simp[]) >>
-  asm_simp_tac (srw_ss()) [val_in_memory_def, mem_word_at_eq_mload, ADD_COMM]
-QED
-*)
 Theorem abi_scratch_builtin_value:
   mload p s = n2w (LENGTH bytes+LENGTH prefix) /\
   mem_bytes_at (p+32) (LENGTH prefix) s.vs_memory = prefix /\
@@ -242,7 +234,10 @@ Theorem abi_scratch_builtin_value:
   val_in_memory (BaseTV (BytesT (Dynamic (maxlen+LENGTH prefix))))
     (vyperValue$BytesV (prefix++bytes)) p s.vs_memory
 Proof
-  cheat
+  strip_tac >>
+  `mem_bytes_at (p+32) (LENGTH (prefix++bytes)) s.vs_memory = prefix++bytes` by
+    (simp_tac bool_ss [LENGTH_APPEND] >> ONCE_REWRITE_TAC [abi_encoder_mem_split] >> simp[]) >>
+  asm_simp_tac (srw_ss()) [val_in_memory_def, mem_word_at_eq_mload, LET_THM, ADD_COMM]
 QED
 
 (* The enclosing effect now covers the actual word-rounded allocation.
