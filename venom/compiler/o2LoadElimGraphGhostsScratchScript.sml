@@ -1286,6 +1286,75 @@ Proof
   metis_tac[taintAgreeTheory.written_taint_source_subset, SUBSET_DEF]
 QED
 
+Definition le_word_kept_def:
+  le_word_kept space a occs <=>
+    space = AddrSp_Memory ==>
+    !bb n k u v j.
+      MEM (StepOcc bb n k u v) occs /\ a <= j /\ j < a + addr_space_word_scale space ==>
+      j NOTIN new_site_bytes u v
+End
+
+Theorem le_ghost_history_word_kept:
+  es = (pre ++ mid) ++ tail /\ pre <> [] /\
+  le_occ_prefix C fn s0 (pre ++ mid) i s /\
+  le_ghost_history fn PG es gs /\
+  EVERY (le_occ_keeps AddrSp_Memory a) mid /\
+  le_word_kept AddrSp_Memory a mid ==>
+  mem_word_taint (SND (EL (PRE (LENGTH pre)) gs)).t_mem a =
+  mem_word_taint (SND (EL (PRE (LENGTH (pre ++ mid))) gs)).t_mem a
+Proof
+  strip_tac >> qpat_x_assum `es = _` SUBST_ALL_TAC >>
+  `?ix. LENGTH pre = SUC ix` by (Cases_on `LENGTH pre` >> fs[LENGTH_NIL]) >>
+  `LENGTH gs = LENGTH ((pre ++ mid) ++ tail)` by fs[le_ghost_history_def] >>
+  `!d. d < LENGTH mid ==>
+    mem_word_taint (SND (EL (SUC (ix + d)) gs)).t_mem a =
+    mem_word_taint (SND (EL (ix + d) gs)).t_mem a` by
+    (rpt strip_tac >>
+     `SUC (ix + d) < LENGTH ((pre ++ mid) ++ tail)` by (simp[] >> decide_tac) >>
+     `EL (SUC (ix + d)) ((pre ++ mid) ++ tail) = EL d mid` by
+       (`SUC (ix + d) = LENGTH pre + d` by decide_tac >> simp[EL_APPEND_EQN]) >>
+     `MEM (EL d mid) mid` by simp[EL_MEM] >>
+     `le_occ_valid C fn (EL d mid) /\ le_occ_keeps AddrSp_Memory a (EL d mid)` by
+       metis_tac[le_occ_prefix_member, MEM_APPEND, EVERY_MEM] >>
+     `taint_var_bounded (SND (EL (ix + d) gs)).t_var` by
+       (qpat_assum `le_ghost_history _ _ _ _`
+          (mp_tac o cj 3 o REWRITE_RULE [le_ghost_history_def]) >>
+        simp[EVERY_EL] >> metis_tac[DECIDE ``SUC k < m ==> k < m:num``]) >>
+     namedCases_on `EL d mid` ["bb n k q r", "bb q r"]
+     >- (`!byte. a <= byte /\ byte < a + addr_space_word_scale AddrSp_Memory ==>
+            (EL n bb.bb_instructions).inst_opcode <> INVOKE /\
+            byte NOTIN range_bytes (step_writes (EL n bb.bb_instructions) q r) /\
+            byte NOTIN written_taint (SND (EL (ix + d) gs)) (EL n bb.bb_instructions) q` by
+           metis_tac[le_occ_keeps_memory_byte] >>
+         `(EL n bb.bb_instructions).inst_opcode <> INVOKE` by
+           (first_x_assum (qspec_then `a` mp_tac) >> simp[venomEffectsTheory.addr_space_word_scale_def]) >>
+         `EL (SUC (ix + d)) gs = le_ghost_step fn PG (EL (ix + d) gs) (StepOcc bb n k q r)` by
+           metis_tac[le_ghost_history_ordinary_step] >>
+         Cases_on `EL (ix + d) gs` >>
+         Cases_on `is_terminator (EL n bb.bb_instructions).inst_opcode` >>
+         simp[le_ghost_step_def, step_taint_def, mem_word_taint_def, EXTENSION] >>
+         qx_gen_tac `off` >> Cases_on `off < 32` >> simp[] >>
+         `a <= a + off /\ a + off < a + addr_space_word_scale AddrSp_Memory` by
+           simp[venomEffectsTheory.addr_space_word_scale_def] >>
+         `a + off NOTIN new_site_bytes q r` by
+           (qpat_assum `le_word_kept _ _ _` (mp_tac o REWRITE_RULE [le_word_kept_def]) >>
+            disch_then (qspecl_then [`bb`, `n`, `k`, `q`, `r`, `a + off`] mp_tac) >> simp[]) >>
+         qpat_x_assum `!byte. a <= byte /\ _ ==> _` (qspec_then `a + off` mp_tac) >>
+         simp[] >> strip_tac >>
+         metis_tac[taintAgreeTheory.mem_taint_frame_exact]) >>
+     qpat_assum `le_ghost_history _ _ _ _`
+       (mp_tac o cj 5 o REWRITE_RULE [le_ghost_history_def]) >>
+     disch_then (qspec_then `ix + d` mp_tac) >>
+     simp[] >> disch_then SUBST1_TAC >>
+     Cases_on `EL (d + ix) gs` >> simp[le_ghost_step_def, entry_taint_vars_def] >>
+     BasicProvers.TOP_CASE_TAC >> simp[]) >>
+  `!d. d <= LENGTH mid ==>
+     mem_word_taint (SND (EL (ix + d) gs)).t_mem a = mem_word_taint (SND (EL ix gs)).t_mem a` by
+    (Induct >> simp[] >> strip_tac >> metis_tac[ADD_SUC, DECIDE ``SUC d <= m ==> d <= m /\ d < m:num``]) >>
+  qpat_x_assum `!d. d <= LENGTH mid ==> _` (qspec_then `LENGTH mid` mp_tac) >>
+  simp[ADD_CLAUSES] >> metis_tac[ADD_COMM]
+QED
+
 Theorem le_round_singleton_copy_ghosts_add:
   wf_function original /\ fn_inst_wf original /\ le_reachable_ssa original /\
   fn_entry_label fn = fn_entry_label original /\ fn_cfg_edge fn = fn_cfg_edge original /\
