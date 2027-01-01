@@ -228,7 +228,13 @@ QED
 
 (* Helper: for non-dynamic, non-string base types, the roundtrip works
    when encode_base_to_slot succeeds and decode_base_from_slot inverts it *)
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0004
+Theorem decode_value_single_slot[local]:
+  ∀bt v slot.
+    (∀nn. bt ≠ BytesT (Dynamic nn)) ∧
+    (∀nn. bt ≠ StringT nn) ∧
+    encode_base_to_slot v (BaseTV bt) = SOME slot ∧
+    decode_base_from_slot slot (BaseTV bt) = v ⇒
+    encode_decode_roundtrip_ok (BaseTV bt) v
 Proof
   rw[encode_decode_roundtrip_ok_def] >>
   (* encode_value for non-dynamic base types: extract writes = [(0, slot)] *)
@@ -238,20 +244,10 @@ Proof
     >> fs[decode_base_from_slot_def]
     >> gvs[encode_value_def, AllCaseEqs()]
   ) >> gvs[] >>
-  Cases_on `bt` >> gvs[decode_value_def, read_slot_after_apply_writes_single]
+  Cases_on `bt` >> gvs[decode_value_def, read_slot_after_apply_writes_single,
+                        decode_base_from_slot_def, encode_base_to_slot_def]
   >> rename1 `BytesT bnd` >> Cases_on `bnd`
   >> gvs[decode_value_def, read_slot_after_apply_writes_single]
-QED
-*)
-Theorem decode_value_single_slot[local]:
-  ∀bt v slot.
-    (∀nn. bt ≠ BytesT (Dynamic nn)) ∧
-    (∀nn. bt ≠ StringT nn) ∧
-    encode_base_to_slot v (BaseTV bt) = SOME slot ∧
-    decode_base_from_slot slot (BaseTV bt) = v ⇒
-    encode_decode_roundtrip_ok (BaseTV bt) v
-Proof
-  cheat
 QED
 
 (* ===== encode_decode_roundtrip_ok: BoolT ===== *)

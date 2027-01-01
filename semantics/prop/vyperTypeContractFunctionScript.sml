@@ -632,7 +632,11 @@ Proof
   metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0016
+Theorem check_contract_functions_well_typed_initial:
+  check_contract F layouts addr mods = SOME art /\
+  ALOOKUP sources addr = SOME mods /\
+  tx.target = addr ==>
+  functions_well_typed (initial_evaluation_context sources layouts tx src)
 Proof
   simp[functions_well_typed_def] >>
   strip_tac >>
@@ -671,19 +675,11 @@ Proof
    assignable_type (get_tenv (initial_evaluation_context sources layouts tx src)) ret` by
     (gvs[get_tenv_def, initial_evaluation_context_def] >>
      drule lookup_callable_function_F_SOME_MEM >> strip_tac >>
-     metis_tac[check_contract_function_return_type, alistTheory.ALOOKUP_MEM]) >>
+     metis_tac[check_contract_function_return_type, alistTheory.ALOOKUP_MEM,
+                  TypeBase.distinct_of ``:function_visibility``]) >>
   `T <=> Internal = Internal` by simp[] >>
   drule_all check_function_body_static_maps_transfer_initial >>
   simp[]
-QED
-*)
-Theorem check_contract_functions_well_typed_initial:
-  check_contract F layouts addr mods = SOME art /\
-  ALOOKUP sources addr = SOME mods /\
-  tx.target = addr ==>
-  functions_well_typed (initial_evaluation_context sources layouts tx src)
-Proof
-  cheat
 QED
 
 Theorem fn_sigs_declared_complete_deploy_implies_nondeploy[local]:
@@ -724,7 +720,13 @@ Proof
   simp[get_module_code_def]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0018
+Theorem check_contract_functions_well_typed_deploy:
+  check_contract T layouts addr mods = SOME deploy_art /\
+  check_contract F layouts addr mods = SOME runtime_art /\
+  ALOOKUP sources addr = SOME mods /\
+  tx.target = addr ==>
+  functions_well_typed
+    ((initial_evaluation_context sources layouts tx src) with in_deploy := T)
 Proof
   simp[functions_well_typed_def] >> strip_tac >>
   `deploy_art.cta_event_fields = runtime_art.cta_event_fields` by
@@ -735,7 +737,8 @@ Proof
     gvs[get_module_code_def, initial_evaluation_context_def] >>
   drule lookup_callable_function_T_SOME_cases >> strip_tac >> gvs[]
   >- (`ret <> NoneT ==> assignable_type (type_env_all_modules mods) ret` by
-        metis_tac[check_contract_function_return_type, alistTheory.ALOOKUP_MEM] >>
+        metis_tac[check_contract_function_return_type, alistTheory.ALOOKUP_MEM,
+                  TypeBase.distinct_of ``:function_visibility``] >>
       `check_function_body layouts tx.target mods deploy_art src_id_opt Internal fm nr
          args dflts ret body` by
         (irule check_contract_live_deploy_function_body_MEM >>
@@ -811,7 +814,8 @@ Proof
       simp[get_tenv_def, Once type_stmt_def,
            Once well_typed_expr_def, Once stmt_no_control_escape_def]) >>
   `ret <> NoneT ==> assignable_type (type_env_all_modules mods) ret` by
-    metis_tac[check_contract_function_return_type, alistTheory.ALOOKUP_MEM] >>
+    metis_tac[check_contract_function_return_type, alistTheory.ALOOKUP_MEM,
+                  TypeBase.distinct_of ``:function_visibility``] >>
   `check_function_body layouts tx.target mods deploy_art src_id_opt Deploy fm nr
      args dflts ret body` by
     (irule check_contract_live_deploy_function_body_MEM >>
@@ -870,17 +874,6 @@ Proof
        drule_all >> simp[],
      qpat_x_assum `!n b. FLOOKUP env_body.var_assignable n = SOME b ==> _`
        drule_all >> simp[]]
-QED
-*)
-Theorem check_contract_functions_well_typed_deploy:
-  check_contract T layouts addr mods = SOME deploy_art /\
-  check_contract F layouts addr mods = SOME runtime_art /\
-  ALOOKUP sources addr = SOME mods /\
-  tx.target = addr ==>
-  functions_well_typed
-    ((initial_evaluation_context sources layouts tx src) with in_deploy := T)
-Proof
-  cheat
 QED
 
 (* ===== Explicit external entry no-TypeError bridge for checked contracts ===== *)

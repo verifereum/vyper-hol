@@ -254,22 +254,6 @@ Finalise write_storage_preserves_read
 (* All-num version: write at num offset preserves read at num offset.
    Composes write_storage_slot_succeeds + write_storage_preserves_read +
    ranges_disjoint_n2w_w2n. *)
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0006
-Proof
-  rpt gen_tac >>
-  Cases_on `cx.txn.is_static` >- simp[write_storage_slot_eq] >>
-  strip_tac >>
-  irule write_storage_preserves_read >>
-  qexistsl [`b1`, `n2w off1`, `tv1`, `v`] >>
-  simp[Excl "w2n_n2w", write_storage_slot_succeeds] >>
-  strip_tac >>
-  ONCE_REWRITE_TAC [GSYM ranges_disjoint_sym] >>
-  irule ranges_disjoint_n2w_w2n >>
-  ONCE_REWRITE_TAC [GSYM ranges_disjoint_sym] >>
-  irule ranges_disjoint_n2w_w2n >>
-  first_assum ACCEPT_TAC
-QED
-*)
 Theorem write_preserves_read_num:
   ∀cx b1 off1 tv1 v b2 off2 tv2 st.
     value_has_type tv1 v ∧
@@ -279,7 +263,19 @@ Theorem write_preserves_read_num:
            (SND (write_storage_slot cx b1 (n2w off1) tv1 v st))) =
     FST (read_storage_slot cx b2 (n2w off2) tv2 st)
 Proof
-  cheat
+  rpt gen_tac >>
+  Cases_on `cx.txn.is_static` >- simp[write_storage_slot_eq] >>
+  strip_tac >>
+  Cases_on `encode_value tv1 v` >> simp[write_storage_slot_eq] >>
+  irule write_storage_preserves_read >>
+  qexistsl [`b1`, `n2w off1`, `tv1`, `v`] >>
+  simp[Excl "w2n_n2w", write_storage_slot_eq] >>
+  strip_tac >>
+  ONCE_REWRITE_TAC [GSYM ranges_disjoint_sym] >>
+  irule ranges_disjoint_n2w_w2n >>
+  ONCE_REWRITE_TAC [GSYM ranges_disjoint_sym] >>
+  irule ranges_disjoint_n2w_w2n >>
+  first_assum ACCEPT_TAC
 QED
 
 (* ============================================================
@@ -407,16 +403,6 @@ QED
    when slots are disjoint. Composes write_storage_slot_eq and
    lookup_toplevel_name_after_apply_writes into a single reusable step.
    Used by static_write_preserves_static_read, etc. *)
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0008
-Proof
-  rpt gen_tac >> strip_tac >>
-  drule (CONJUNCT1 vyperTypingTheory.value_has_type_equiv) >>
-  simp[optionTheory.IS_SOME_EXISTS] >> strip_tac >>
-  Cases_on `cx.txn.is_static` >> simp[write_storage_slot_eq] >>
-  drule_then irule lookup_toplevel_name_after_apply_writes >>
-  rpt conj_tac >> first_assum ACCEPT_TAC
-QED
-*)
 Theorem lookup_toplevel_name_after_write:
   ∀cx b slot tv v st mid m.
     value_has_type tv v ∧
@@ -428,7 +414,11 @@ Theorem lookup_toplevel_name_after_write:
       (SND (write_storage_slot cx b slot tv v st)) mid m =
     lookup_toplevel_name cx st mid m
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  Cases_on `encode_value tv v` >>
+  Cases_on `cx.txn.is_static` >> simp[write_storage_slot_eq] >>
+  drule_then irule lookup_toplevel_name_after_apply_writes >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 (* Key helper: update_toplevel_name reduces to write_storage_slot
@@ -468,16 +458,6 @@ QED
 
 (* Key helper: write_hashmap to a leaf HashMapRef preserves
    lookup_toplevel_name when slots are disjoint. *)
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0009
-Proof
-  rpt gen_tac >> strip_tac >>
-  drule (CONJUNCT1 vyperTypingTheory.value_has_type_equiv) >>
-  simp[optionTheory.IS_SOME_EXISTS] >> strip_tac >>
-  simp[write_hashmap_def, hashmap_write_def] >>
-  drule_then irule lookup_toplevel_name_after_apply_writes >>
-  rpt conj_tac >> first_assum ACCEPT_TAC
-QED
-*)
 Theorem lookup_toplevel_name_after_write_hashmap:
   ∀cx st b bslot kt t kv v tv mid m.
     evaluate_type (get_tenv cx) t = SOME tv ∧
@@ -491,7 +471,11 @@ Theorem lookup_toplevel_name_after_write_hashmap:
       (write_hashmap cx st (HashMapRef b bslot kt (Type t)) kv v) mid m =
     lookup_toplevel_name cx st mid m
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  Cases_on `encode_value tv v` >>
+  simp[write_hashmap_def, hashmap_write_def] >>
+  drule_then irule lookup_toplevel_name_after_apply_writes >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 (* ============================================================
@@ -500,23 +484,6 @@ QED
 
 (* ----- Static var write preserves static var read ----- *)
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0018
-Proof
-  rpt gen_tac >> strip_tac >>
-  `value_has_type tv1 v` by (
-    gvs[storable_value_def] >>
-    first_x_assum irule >> simp[storage_type_of_def]) >>
-  qpat_x_assum `storage_var_info cx mid1 n1 = _`
-    (fn th => simp[MATCH_MP update_toplevel_name_eq_write th]) >>
-  qmatch_goalsub_abbrev_tac `write_storage_slot cx b1 (n2w off1) tv1 v s0` >>
-  `lookup_toplevel_name cx s0 mid2 n2 = lookup_toplevel_name cx st mid2 n2`
-    by simp[Abbr `s0`] >>
-  pop_assum (fn th => rewrite_tac[GSYM th]) >>
-  irule lookup_toplevel_name_after_write >> simp[Excl "w2n_n2w"] >>
-  strip_tac >> irule ranges_disjoint_n2w_w2n_l >>
-  first_assum ACCEPT_TAC
-QED
-*)
 Theorem static_write_preserves_static_read:
   ∀cx st mid1 n1 mid2 n2 v b1 off1 tv1 b2 off2 tv2.
     storage_var_info cx mid1 n1 = SOME (b1, off1, tv1) ∧
@@ -528,7 +495,19 @@ Theorem static_write_preserves_static_read:
     lookup_toplevel_name cx (update_toplevel_name cx st mid1 n1 v) mid2 n2 =
     lookup_toplevel_name cx st mid2 n2
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  `value_has_type tv1 v ∧ value_no_inf tv1 v` by (
+    gvs[storable_value_def] >>
+    first_x_assum irule >> simp[storage_type_of_def]) >>
+  qpat_x_assum `storage_var_info cx mid1 n1 = _`
+    (fn th => simp[MATCH_MP update_toplevel_name_eq_write th]) >>
+  qmatch_goalsub_abbrev_tac `write_storage_slot cx b1 (n2w off1) tv1 v s0` >>
+  `lookup_toplevel_name cx s0 mid2 n2 = lookup_toplevel_name cx st mid2 n2`
+    by simp[Abbr `s0`] >>
+  pop_assum (fn th => rewrite_tac[GSYM th]) >>
+  irule lookup_toplevel_name_after_write >> simp[Excl "w2n_n2w"] >>
+  strip_tac >> irule ranges_disjoint_n2w_w2n_l >>
+  first_assum ACCEPT_TAC
 QED
 
 (* ----- Hashmap write preserves static var read (per-key) ----- *)
@@ -639,23 +618,6 @@ QED
 
 (* read_hashmap preserved after write_storage_slot to disjoint range.
    Symmetric counterpart of lookup_toplevel_name_after_write. *)
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0010
-Proof
-  rpt gen_tac >> disch_tac >>
-  simp[read_hashmap_def, hashmap_read_def] >>
-  `IS_SOME (encode_value tv_w v)` by
-    metis_tac[CONJUNCT1 vyperTypingTheory.value_has_type_equiv] >>
-  Cases_on `encode_value tv_w v` >> gvs[] >>
-  rename1 `encode_value tv_w v = SOME writes` >>
-  Cases_on `cx.txn.is_static` >> simp[write_storage_slot_eq] >>
-  Cases_on `b_w ⇔ b_r`
-  >- (gvs[get_storage_after_set] >>
-      irule decode_value_disjoint_writes_words >>
-      qexists `type_slot_size tv_w` >> simp[] >>
-      metis_tac[CONJUNCT1 encode_writes_bounded])
-  >> gvs[get_storage_after_set_other]
-QED
-*)
 Theorem read_hashmap_after_write_storage:
   ∀cx b_w slot tv_w v b_r bslot kt t tv_r st kv.
     value_has_type tv_w v ∧
@@ -667,7 +629,17 @@ Theorem read_hashmap_after_write_storage:
                     (HashMapRef b_r bslot kt (Type t)) kv =
     read_hashmap cx st (HashMapRef b_r bslot kt (Type t)) kv
 Proof
-  cheat
+  rpt gen_tac >> disch_tac >>
+  simp[read_hashmap_def, hashmap_read_def] >>
+  Cases_on `cx.txn.is_static` >- simp[write_storage_slot_eq] >>
+  Cases_on `encode_value tv_w v` >> simp[write_storage_slot_eq] >>
+  rename1 `encode_value tv_w v = SOME writes` >>
+  Cases_on `b_w ⇔ b_r`
+  >- (gvs[get_storage_after_set] >>
+      irule decode_value_disjoint_writes_words >>
+      qexists `type_slot_size tv_w` >> simp[] >>
+      metis_tac[CONJUNCT1 encode_writes_bounded])
+  >> gvs[get_storage_after_set_other]
 QED
 
 (* Name-level convenience: update_hashmap preserves lookup_toplevel_name *)
@@ -711,7 +683,19 @@ QED
 (* NEW: This is the "reverse direction" that didn't exist before.
    Writing a static variable preserves reading from a hashmap entry. *)
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0019
+Theorem static_write_preserves_hashmap_read:
+  ∀cx st mid_v n_v v b_h bslot kt t kv tv.
+    var_in_storage cx mid_v n_v ∧
+    storable_value cx mid_v n_v v ∧
+    evaluate_type (get_tenv cx) t = SOME tv ∧
+    (∀b_v off_v tv_v.
+       storage_var_info cx mid_v n_v = SOME (b_v, off_v, tv_v) ⇒
+       b_h ≠ b_v ∨
+       ranges_disjoint off_v (type_slot_size tv_v)
+                       (w2n (hashmap_slot_for bslot kt kv)) (type_slot_size tv)) ⇒
+    read_hashmap cx (update_toplevel_name cx st mid_v n_v v)
+                    (HashMapRef b_h bslot kt (Type t)) kv =
+    read_hashmap cx st (HashMapRef b_h bslot kt (Type t)) kv
 Proof
   rpt gen_tac >> strip_tac >>
   (* Extract storage_var_info from var_in_storage *)
@@ -719,7 +703,7 @@ Proof
     (gvs[var_in_storage_def, storage_var_info_def, AllCaseEqs()] >>
      metis_tac[]) >>
   (* Get value_has_type from storable_value *)
-  `value_has_type tv_v v` by (
+  `value_has_type tv_v v ∧ value_no_inf tv_v v` by (
     gvs[storable_value_def] >>
     first_x_assum irule >> simp[storage_type_of_def]) >>
   (* Reduce update_toplevel_name to write_storage_slot *)
@@ -736,23 +720,6 @@ Proof
   irule ranges_disjoint_n2w_w2n_l >>
   first_x_assum (qspecl_then [`b_v`, `off_v`, `tv_v`] mp_tac) >>
   gvs[]
-QED
-*)
-Theorem static_write_preserves_hashmap_read:
-  ∀cx st mid_v n_v v b_h bslot kt t kv tv.
-    var_in_storage cx mid_v n_v ∧
-    storable_value cx mid_v n_v v ∧
-    evaluate_type (get_tenv cx) t = SOME tv ∧
-    (∀b_v off_v tv_v.
-       storage_var_info cx mid_v n_v = SOME (b_v, off_v, tv_v) ⇒
-       b_h ≠ b_v ∨
-       ranges_disjoint off_v (type_slot_size tv_v)
-                       (w2n (hashmap_slot_for bslot kt kv)) (type_slot_size tv)) ⇒
-    read_hashmap cx (update_toplevel_name cx st mid_v n_v v)
-                    (HashMapRef b_h bslot kt (Type t)) kv =
-    read_hashmap cx st (HashMapRef b_h bslot kt (Type t)) kv
-Proof
-  cheat
 QED
 
 (* Name-level convenience *)
@@ -952,19 +919,6 @@ QED
    ref-level API entirely. It applies to a write of a resolved hashmap leaf
    independently of how its key path was captured. *)
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0011
-Proof
-  rpt gen_tac >>
-  Cases_on `cx.txn.is_static` >- simp[write_storage_slot_eq] >>
-  strip_tac >> gvs[] >>
-  irule write_storage_preserves_read >>
-  qexistsl [`b`, `final_slot`, `tv`, `new_val`] >>
-  simp[Excl "w2n_n2w", write_storage_slot_succeeds] >>
-  strip_tac >>
-  irule ranges_disjoint_n2w_w2n >>
-  first_assum ACCEPT_TAC
-QED
-*)
 Theorem nested_hashmap_write_preserves_static_read_chain:
   ∀cx st b base_slot all_kts all_subs final_slot t tv
    new_val mid_v n_v var_b var_off var_tv.
@@ -979,7 +933,16 @@ Theorem nested_hashmap_write_preserves_static_read_chain:
            (SND (write_storage_slot cx b final_slot tv new_val st))) =
     FST (read_storage_slot cx var_b (n2w var_off) var_tv st)
 Proof
-  cheat
+  rpt gen_tac >>
+  Cases_on `cx.txn.is_static` >- simp[write_storage_slot_eq] >>
+  strip_tac >> gvs[] >>
+  Cases_on `encode_value tv new_val` >> simp[write_storage_slot_eq] >>
+  irule write_storage_preserves_read >>
+  qexistsl [`b`, `final_slot`, `tv`, `new_val`] >>
+  simp[Excl "w2n_n2w", write_storage_slot_eq] >>
+  strip_tac >>
+  irule ranges_disjoint_n2w_w2n >>
+  first_assum ACCEPT_TAC
 QED
 
 (* ============================================================

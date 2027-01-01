@@ -39,7 +39,19 @@ Proof
   metis_tac[read_result_no_control, lift_sum_no_control, write_place_no_control]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0005
+Theorem update_place_tail_sound:
+  runtime_consistent env cx st /\
+  runtime_place_typed cx st p ptv /\ runtime_place_writable cx st p /\
+  evaluate_type env.type_defs ty = SOME ptv /\ value_has_type ptv cur /\
+  well_typed_binop ty bop ty (expr_type e) /\ bop <> In /\ bop <> NotIn /\
+  expr_result_typed env e rhs /\
+  (do
+    v <- read_result cx rhs;
+    result <- lift_sum (evaluate_binop
+      (case type_to_int_bound ty of SOME u => u | NONE => Unsigned 0) ptv bop cur v);
+    write_place cx p result
+  od) st = (res,st') ==>
+  runtime_consistent env cx st' /\ no_type_error_result res
 Proof
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `do _ od _ = _` mp_tac >>
@@ -69,22 +81,11 @@ Proof
          qexistsl_tac [`bop`,`ty`,`expr_type e`,`env.type_defs`,`ptv`,`ptv`,`rhs_tv`,`ty`,
            `case type_to_int_bound ty of SOME u => u | NONE => Unsigned 0`,
            `cur`,`right`] >> simp[]) >>
-      drule_all write_place_sound >> simp[no_type_error_result_def])
-QED
-*)
-Theorem update_place_tail_sound:
-  runtime_consistent env cx st /\
-  runtime_place_typed cx st p ptv /\ runtime_place_writable cx st p /\
-  evaluate_type env.type_defs ty = SOME ptv /\ value_has_type ptv cur /\
-  well_typed_binop ty bop ty (expr_type e) /\ bop <> In /\ bop <> NotIn /\
-  expr_result_typed env e rhs /\
-  (do
-    v <- read_result cx rhs;
-    result <- lift_sum (evaluate_binop
-      (case type_to_int_bound ty of SOME u => u | NONE => Unsigned 0) ptv bop cur v);
-    write_place cx p result
-  od) st = (res,st') ==>
-  runtime_consistent env cx st' /\ no_type_error_result res
-Proof
-  cheat
+      `value_no_inf ptv result` by
+        (Cases_on `ty` >>
+         gvs[vyperValueTheory.evaluate_type_def, inf_leaves_ok_def, AllCaseEqs()] >>
+         Cases_on `result` >> gvs[inf_leaves_ok_def] >>
+         Cases_on `bop` >> gvs[well_typed_binop_def]) >>
+      drule_at (Pat `write_place`) write_place_sound >>
+      disch_then (qspecl_then [`ptv`, `env`] mp_tac) >> simp[no_type_error_result_def])
 QED

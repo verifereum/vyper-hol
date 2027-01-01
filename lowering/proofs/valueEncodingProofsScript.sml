@@ -691,21 +691,17 @@ Proof
 QED
 
 (* The default value of a type fits the type's memory footprint. *)
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0006
+Theorem val_wf_default_value_proof:
+  (∀tv. default_inf_leaves_ok (K F) tv ⇒ val_wf tv (default_value tv)) ∧
+  (∀tvs. defaults_inf_leaves_ok (K F) tvs ⇒
+    tuple_val_wf (MAP default_value tvs) tvs) ∧
+  (∀fields. default_fields_inf_leaves_ok (K F) fields ⇒
+    fields_val_wf (MAP (λ(id,t). (id, default_value t)) fields) fields)
 Proof
   ho_match_mp_tac type_memory_size_ind >>
-  rw[default_value_def, val_wf_def, type_memory_size_def,
+  rw[default_inf_leaves_ok_def, default_value_def, val_wf_def, type_memory_size_def,
      default_value_tuple_MAP,
      default_value_struct_MAP]
-QED
-*)
-Theorem val_wf_default_value_proof:
-  (∀tv. val_wf tv (default_value tv)) ∧
-  (∀tvs. tuple_val_wf (MAP default_value tvs) tvs) ∧
-  (∀fields.
-     fields_val_wf (MAP (λ(id,t). (id, default_value t)) fields) fields)
-Proof
-  cheat
 QED
 
 Theorem val_in_memory_default_val_wf_mutual[local]:

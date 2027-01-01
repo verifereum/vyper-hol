@@ -118,7 +118,11 @@ End
 
 (* ===== Ref-level: theorems ===== *)
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0005
+Theorem read_hashmap_after_write_same:
+  ∀cx st href kv v.
+    is_leaf_hashmap_ref cx href ∧
+    hashmap_ref_storable cx href v ⇒
+    read_hashmap cx (write_hashmap cx st href kv v) href kv = SOME v
 Proof
   rpt gen_tac \\ Cases_on `href` \\ simp[is_leaf_hashmap_ref_def]
   \\ rename1 `HashMapRef _ _ _ vt` \\ Cases_on `vt`
@@ -127,18 +131,9 @@ Proof
           AllCaseEqs()]
   \\ CASE_TAC \\ simp[] \\ rpt strip_tac
   \\ `∃s'. hashmap_write (get_storage cx st b) c t x kv v = SOME s'` by
-       (irule hashmap_write_some \\ simp[])
+       (irule hashmap_write_some \\ metis_tac[CONJUNCT1 vyperTypingTheory.value_has_type_equiv])
   \\ gvs[get_storage_after_set]
   \\ drule_all hashmap_read_write_same \\ simp[]
-QED
-*)
-Theorem read_hashmap_after_write_same:
-  ∀cx st href kv v.
-    is_leaf_hashmap_ref cx href ∧
-    hashmap_ref_storable cx href v ⇒
-    read_hashmap cx (write_hashmap cx st href kv v) href kv = SOME v
-Proof
-  cheat
 QED
 
 Theorem read_hashmap_after_write_other:

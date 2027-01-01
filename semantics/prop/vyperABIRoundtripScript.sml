@@ -315,7 +315,9 @@ QED
 val w2n_lt_256 = REWRITE_RULE [EVAL ``dimword (:8)``]
   (INST_TYPE [``:'a`` |-> ``:8``] w2n_lt);
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0005
+Theorem abi_to_vyper_vyper_to_abi:
+  (∀env ty av v. abi_to_vyper env ty av = SOME v ⇒ vyper_to_abi env ty v = SOME av) ∧
+  (∀env tys avs vs. abi_to_vyper_list env tys avs = SOME vs ⇒ vyper_to_abi_list env tys vs = SOME avs)
 Proof
   ho_match_mp_tac abi_to_vyper_ind \\ rw[]
   \\ gvs[abi_to_vyper_def, vyper_to_abi_def, vyper_to_abi_base_def,
@@ -327,6 +329,7 @@ Proof
       \\ DEP_REWRITE_TAC[word_of_bytes_word_to_bytes]
       \\ gvs[dimword_def, divides_def])
   (* StringT: need MAP for CHR/ORD roundtrip on word8 list *)
+  >- (gvs[n2w_o_ORD_def, MAP_MAP_o, o_DEF, ORD_CHR_RWT, w2n_lt_256, n2w_w2n])
   >- (gvs[n2w_o_ORD_def, MAP_MAP_o, o_DEF, ORD_CHR_RWT, w2n_lt_256, n2w_w2n])
   (* ArrayT: Fixed and Dynamic cases - case split on the bound *)
   >- (gvs[AllCaseEqs(), vyper_to_abi_def]
@@ -350,11 +353,4 @@ Proof
   (* StructT: need MAP SND (ZIP ...) = vs' *)
   >- (drule abi_to_vyper_list_EL \\ rw[]
       \\ gvs[MAP_ZIP])
-QED
-*)
-Theorem abi_to_vyper_vyper_to_abi:
-  (∀env ty av v. abi_to_vyper env ty av = SOME v ⇒ vyper_to_abi env ty v = SOME av) ∧
-  (∀env tys avs vs. abi_to_vyper_list env tys avs = SOME vs ⇒ vyper_to_abi_list env tys vs = SOME avs)
-Proof
-  cheat
 QED

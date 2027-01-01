@@ -1664,7 +1664,14 @@ Proof
   drule_all (CONJUNCT1 encode_writes_bounded) >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0012
+Theorem lookup_toplevel_name_preserved_after_update:
+  ∀cx st mid1 mid2 n1 n2 v.
+    well_formed_layout cx ∧
+    storable_value cx mid1 n1 v ∧
+    (mid1,n1) ≠ (mid2,n2) ∧
+    var_in_storage cx mid1 n1 ∧ var_in_storage cx mid2 n2 ⇒
+    lookup_toplevel_name cx (update_toplevel_name cx st mid1 n1 v) mid2 n2 =
+    lookup_toplevel_name cx st mid2 n2
 Proof
   rpt gen_tac \\ strip_tac
   \\ Cases_on `cx.txn.is_static`
@@ -1683,7 +1690,7 @@ Proof
     off1 + type_slot_size tv1 ≤ off2 ∨ off2 + type_slot_size tv2 ≤ off1` by (
     strip_tac >> gvs[well_formed_layout_def] >>
     first_x_assum drule_all >> simp[])
-  \\ `value_has_type tv1 v` by (
+  \\ `value_has_type tv1 v ∧ value_no_inf tv1 v` by (
     fs[storable_value_def] >>
     first_x_assum irule >>
     simp[storage_type_of_def])
@@ -1701,20 +1708,13 @@ Proof
   \\ simp[lookup_toplevel_name_def, lookup_global_def, ignore_bind_def, record_storage_event_def, bind_def,
        lift_option_type_def, lift_option_def, return_def, LET_THM, raise_def]
 QED
-*)
-Theorem lookup_toplevel_name_preserved_after_update:
-  ∀cx st mid1 mid2 n1 n2 v.
-    well_formed_layout cx ∧
-    storable_value cx mid1 n1 v ∧
-    (mid1,n1) ≠ (mid2,n2) ∧
-    var_in_storage cx mid1 n1 ∧ var_in_storage cx mid2 n2 ⇒
-    lookup_toplevel_name cx (update_toplevel_name cx st mid1 n1 v) mid2 n2 =
-    lookup_toplevel_name cx st mid2 n2
-Proof
-  cheat
-QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0013
+Theorem update_toplevel_name_preserves_well_formed_storage:
+  well_formed_storage cx st ∧
+  well_formed_layout cx ∧
+  storable_value cx mid n v ∧
+  var_in_storage cx mid n ⇒
+  well_formed_storage cx (update_toplevel_name cx st mid n v)
 Proof
   strip_tac >>
   Cases_on `cx.txn.is_static`
@@ -1727,7 +1727,7 @@ Proof
     by metis_tac[var_in_storage_storage_var_info] >>
   `off1 + type_slot_size tv1 ≤ dimword(:256)` by
     (fs[well_formed_layout_def] >> res_tac) >>
-  `value_has_type tv1 v` by
+  `value_has_type tv1 v ∧ value_no_inf tv1 v` by
     (fs[storable_value_def] >> first_x_assum irule >>
      simp[storage_type_of_def]) >>
   `IS_SOME (encode_value tv1 v)` by gvs[value_has_type_equiv] >>
@@ -1793,16 +1793,6 @@ Proof
   simp[well_formed_storage_def, storage_var_in_range_def] >>
   metis_tac[]
 QED
-*)
-Theorem update_toplevel_name_preserves_well_formed_storage:
-  well_formed_storage cx st ∧
-  well_formed_layout cx ∧
-  storable_value cx mid n v ∧
-  var_in_storage cx mid n ⇒
-  well_formed_storage cx (update_toplevel_name cx st mid n v)
-Proof
-  cheat
-QED
 
 (* ============================================================
    storable_value transfer: prove storable_value for a new value
@@ -1820,38 +1810,28 @@ Proof
   simp[storable_value_def]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round u1-signoff-types-3141102
-Proof
-  rpt strip_tac >>
-  irule storable_value_transfer >>
-  qexists_tac `BaseTV (UintT b)` >>
-  gvs[value_has_type_inv, within_int_bound_def]
-QED
-*)
 Theorem storable_value_transfer_uint:
   ∀cx mid n b new_val.
     storage_type_of cx mid n = SOME (BaseTV (UintT b)) ∧
     within_int_bound (Unsigned b) new_val ∧ b ≤ 256 ⇒
     storable_value cx mid n (IntV new_val)
 Proof
-  cheat
-QED
-
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0001
-Proof
   rpt strip_tac >>
   irule storable_value_transfer >>
-  qexists_tac `BaseTV (IntT b)` >>
-  gvs[value_has_type_inv]
+  qexists_tac `BaseTV (UintT b)` >>
+  gvs[inf_leaves_ok_def, value_has_type_inv, within_int_bound_def]
 QED
-*)
+
 Theorem storable_value_transfer_int:
   ∀cx mid n b new_val.
     storage_type_of cx mid n = SOME (BaseTV (IntT b)) ∧
     within_int_bound (Signed b) new_val ∧ b ≤ 256 ⇒
     storable_value cx mid n (IntV new_val)
 Proof
-  cheat
+  rpt strip_tac >>
+  irule storable_value_transfer >>
+  qexists_tac `BaseTV (IntT b)` >>
+  gvs[inf_leaves_ok_def, value_has_type_inv]
 QED
 
 (* Specialized lookup_toplevel_name_after_update for integer types.
