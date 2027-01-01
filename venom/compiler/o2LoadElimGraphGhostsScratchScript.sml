@@ -1239,6 +1239,19 @@ Proof
   simp[new_site_bytes_def] >> metis_tac[LESS_LESS_EQ_TRANS]
 QED
 
+Theorem le_fixed_unattributed_operand_no_provenance:
+  ml_is_fixed (operand_to_memloc dfg bp space addr) /\
+  (operand_to_memloc dfg bp space addr).ml_alloca = NONE ==>
+  op_prov G addr = NONE
+Proof
+  Cases_on `addr` >> simp[op_prov_def, operand_to_memloc_def] >>
+  rename1 `FLOOKUP G v = NONE` >>
+  namedCases_on `bp_ptr_from_op bp (Var v)` ["", "segment_ptr"] >>
+  simp[basePtrDefsTheory.bp_segment_from_ops_def, memLocDefsTheory.ml_is_fixed_def] >>
+  Cases_on `segment_ptr` >> Cases_on `bp_may_include_untracked_root dfg bp [] v` >>
+  simp[basePtrDefsTheory.bp_segment_from_ops_def, memLocDefsTheory.ml_is_fixed_def]
+QED
+
 Theorem le_round_singleton_copy_ghosts_add:
   wf_function original /\ fn_inst_wf original /\ le_reachable_ssa original /\
   fn_entry_label fn = fn_entry_label original /\ fn_cfg_edge fn = fn_cfg_edge original /\
