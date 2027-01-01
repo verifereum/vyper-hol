@@ -246,33 +246,6 @@ Proof
   simp[stepInstBaseLib.simp_opcode_clause ``MCOPY``, venomInstTheory.mk_inst_def]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0026
-Proof
-  rpt gen_tac >> strip_tac >>
-  drule_then assume_tac bytestring_copy_len_word_exact >>
-  `!n w s'. sa.cs_next_var <= n ==>
-     eval_operand dst_op (update_var (STRING #"%" (toString n)) w s') =
-       eval_operand dst_op s' /\
-     eval_operand val_op (update_var (STRING #"%" (toString n)) w s') =
-       eval_operand val_op s'` by
-    (rpt gen_tac >> strip_tac >> conj_tac >>
-     irule eval_operand_update_not_fresh >> qexists_tac `sa` >> simp[]) >>
-  gvs[compile_store_bytestring_def, compile_bytestring_copy_len_def,
-      emit_op_def, emit_void_def, comp_bind_def, comp_ignore_bind_def,
-      fresh_id_def, fresh_var_def, emit_def, comp_return_def, LET_THM] >>
-  simp[emitted_insts_def, same_blocks_def, DROP_APPEND1,
-       venomInstTheory.is_terminator_def] >>
-  simp[run_inst_seq_def, step_MLOAD_some, step_NOT_some, step_ADD_some, step_AND_some,
-       step_MCOPY_some, eval_operand_def, lookup_var_update_var,
-       GSYM mem_word_at_eq_mload] >>
-  qmatch_goalsub_abbrev_tac
-    `update_var _ w4 (update_var _ w3 (update_var _ w2 (update_var _ w1 _)))` >>
-  (simp[update_var_def] >> simp[mcopy_def, write_memory_with_expansion_def, LET_THM]) >>
-  rpt strip_tac >> gvs[not_fresh_at_def, lookup_var_def, update_var_def,
-                       finite_mapTheory.FLOOKUP_UPDATE] >>
-  rw[] >> gvs[]
-QED
-*)
 Theorem store_bytestring_run_exact:
   !val_op dst_op sa sb s src dst L.
     compile_store_bytestring val_op dst_op sa = ((),sb) /\
@@ -292,7 +265,30 @@ Theorem store_bytestring_run_exact:
       (t with <|vs_vars := s.vs_vars; vs_memory := s.vs_memory|>) = s /\
       (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s)
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  drule_then assume_tac bytestring_copy_len_word_exact >>
+  `!n w s'. sa.cs_next_var <= n ==>
+     eval_operand dst_op (update_var (STRING #"%" (toString n)) w s') =
+       eval_operand dst_op s' /\
+     eval_operand val_op (update_var (STRING #"%" (toString n)) w s') =
+       eval_operand val_op s'` by
+    (rpt gen_tac >> strip_tac >> conj_tac >>
+     irule eval_operand_update_not_fresh >> qexists_tac `sa` >> simp[]) >>
+  gvs[compile_store_bytestring_def, compile_bytestring_copy_len_def,
+      compile_bytestring_rounded_len_def,
+      emit_op_def, emit_void_def, comp_bind_def, comp_ignore_bind_def,
+      fresh_id_def, fresh_var_def, emit_def, comp_return_def, LET_THM] >>
+  simp[emitted_insts_def, same_blocks_def, DROP_APPEND1,
+       venomInstTheory.is_terminator_def] >>
+  simp[run_inst_seq_def, step_MLOAD_some, step_NOT_some, step_ADD_some, step_AND_some,
+       step_MCOPY_some, eval_operand_def, lookup_var_update_var,
+       GSYM mem_word_at_eq_mload] >>
+  qmatch_goalsub_abbrev_tac
+    `update_var _ w4 (update_var _ w3 (update_var _ w2 (update_var _ w1 _)))` >>
+  (simp[update_var_def] >> simp[mcopy_def, write_memory_with_expansion_def, LET_THM]) >>
+  rpt strip_tac >> gvs[not_fresh_at_def, lookup_var_def, update_var_def,
+                       finite_mapTheory.FLOOKUP_UPDATE] >>
+  rw[] >> gvs[]
 QED
 
 Theorem store_bytestring_run:
