@@ -200,8 +200,8 @@ Theorem sym_mstore_val_effect:
           mem_labels_clear ss.sym_mem_labels (in_mem_range (w2n addr) 32)
 Proof
   strip_tac >>
-  simp[sym_mstore_def, sym_step_concrete_def, asm_op_arity_def,
-       asm_op_arity_table_def, sval_val_def, asm_op_mem_reads_def,
+  simp[sym_mstore_def, sym_step_concrete_def, EVAL ``asm_op_arity "MSTORE"``,
+       sval_val_def, asm_op_mem_reads_def,
        log_table_def, mem_labels_hit_def, asm_op_mem_writes_def,
        asmSemTheory.asm_step_op_def, asmSemTheory.asm_step_arith_def,
        asmSemTheory.asm_step_compare_def, asmSemTheory.asm_step_bitwise_def,

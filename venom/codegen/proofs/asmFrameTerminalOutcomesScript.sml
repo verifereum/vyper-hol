@@ -48,7 +48,7 @@ Proof
                      asm_exec_create_def, asm_exec_create2_def, asm_call_request_def,
                      asm_create_request_def, asm_consume_call_outcome_def,
                      asm_consume_create_outcome_def]) >>
-  gvs[AllCaseEqs()] >>
+  fs[AllCaseEqs()] >> gvs[] >>
   rpt (pairarg_tac >> gvs[])
 QED
 

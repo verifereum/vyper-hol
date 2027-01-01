@@ -693,7 +693,7 @@ Resume conditional_jump_port_table[root]:
       strip_tac >> conj_tac
       >- (rpt gen_tac >> Cases_on `k=0` >> simp[] >> strip_tac >>
           `(k-1)+1=k` by (qpat_assum `k<>0` mp_tac >> decide_tac) >>
-          gvs[Abbr `U`, CaseEq "option"] >> metis_tac[]) >>
+          fs[Abbr `U`] >> gvs[CaseEq "option"] >> metis_tac[]) >>
       rpt strip_tac >> `(k-1)+1=k` by (qpat_assum `k<>0` mp_tac >> decide_tac) >> metis_tac[])
 QED
 

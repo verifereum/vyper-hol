@@ -1516,7 +1516,8 @@ Theorem taint_agree_call_not_terminal:
   (!s'. step_inst_base inst s <> Halt s')
 Proof
   rpt strip_tac >> fs[MEM] >>
-  gvs[step_inst_base_opcode_eqs, exec_ext_call_def, AllCaseEqs(),
+  gvs[step_inst_base_opcode_eqs] >>
+  gvs[exec_ext_call_def, AllCaseEqs(),
     Excl "consume_call_outcome_eq"] >>
   pairarg_tac >> gvs[AllCaseEqs(), Excl "consume_call_outcome_eq"]
 QED
