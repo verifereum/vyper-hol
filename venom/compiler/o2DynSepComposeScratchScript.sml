@@ -267,6 +267,15 @@ fun removed q q' = ``
 (* FmpLowering's output to LoadElimination's input, one state.  Rows cited:
    39 make_ssa, 40 phi_elim, 41 sccp, 42 scfg, 43 mm.
    Giver of no DLOAD at 42: as at o2MemMergeVisitScratchTheory.mm_dyn_sep_guard. *)
+Triviality stretch_guard_same_entry:
+  o1_fn_shape_at ShapeO2 X f /\ o1_fn_shape_at ShapeO2 Y h /\
+  f.fn_name = h.fn_name /\ fn_entry_state f s ==>
+  fn_entry_state h s
+Proof
+  simp[o2PassContractTheory.o1_fn_shape_at_def,o2UnitShapeDefsTheory.fn_shape_ok_at_def,o1PassLiftTheory.fn_entry_state_def] >>
+  strip_tac >> gvs[]
+QED
+
 Theorem o2_dyn_sep_guard_38_43:
   ^(walked ``38n`` ``43n``) /\
   EVERY (\i. i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES)
@@ -277,7 +286,57 @@ Theorem o2_dyn_sep_guard_38_43:
   !p. 38 <= p /\ p <= 43 ==>
       dyn_sep_guard (stretch_ctx C form p g) (form p g) s
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >> rpt strip_tac >>
+  qpat_assum `MEM g (ctx_fn_names C)` (fn memth =>
+    qpat_assum `!q h. 38 <= q /\ q <= 56 /\ MEM h _ ==> _`
+      (fn th => map_every (fn n => assume_tac (SIMP_RULE (srw_ss()) [memth]
+        (Q.SPECL [n,`g`] th)))
+        [`38:num`,`39:num`,`40:num`,`41:num`,`42:num`,`43:num`])) >>
+  qpat_assum `!q. 38 <= q /\ q <= 56 ==> _`
+    (fn th => map_every (fn n => assume_tac (SIMP_RULE (srw_ss()) [] (Q.SPEC n th)))
+      [`38:num`,`39:num`,`40:num`,`41:num`,`42:num`,`43:num`,`56:num`]) >>
+  qpat_assum `!q. 38 <= q /\ q <= 43 ==> _`
+    (fn th => map_every (fn n => strip_assume_tac
+      (SIMP_RULE (srw_ss()) [o2FnRowCheckTheory.o2_fn_row_djmp_inv_def] (Q.SPEC n th)))
+      [`38:num`,`39:num`,`40:num`,`41:num`,`42:num`,`43:num`]) >>
+  qpat_assum `!q. 38 < q /\ q <= 43 ==> _`
+    (fn th => map_every (fn n => strip_assume_tac
+      (SIMP_RULE (srw_ss()) [venomPassScheduleTheory.o2_fn_passes_def] (Q.SPEC n th)))
+      [`39:num`,`40:num`,`41:num`,`42:num`,`43:num`]) >>
+  qabbrev_tac `R = \h. list_precedes h g names` >>
+  `!q. 38 <= q /\ q <= 43 ==> fn_calls_within R (form q g)` by
+    (simp[Abbr `R`] >> rpt strip_tac >>
+     `q <= 56` by decide_tac >>
+     metis_tac[o2MiddleStretchTheory.stretch_function_callee_scope]) >>
+  `!q. 38 <= q /\ q < 43 ==>
+      ctx_agree R (stretch_ctx C form q g) (stretch_ctx C form (SUC q) g)` by
+    (simp[Abbr `R`] >> rpt strip_tac >>
+     `q <= 56 /\ 38 <= SUC q /\ SUC q <= 56` by decide_tac >>
+     metis_tac[o2MiddleStretchTheory.stretch_contexts_agree_on_callees]) >>
+  qpat_x_assum `!q. 38 <= q /\ q <= 43 ==> fn_calls_within R _`
+    (fn th => map_every (fn n => assume_tac (SIMP_RULE (srw_ss()) [] (Q.SPEC n th)))
+      [`38:num`,`39:num`,`40:num`,`41:num`,`42:num`,`43:num`]) >>
+  qpat_x_assum `!q. 38 <= q /\ q < 43 ==> ctx_agree R _ _`
+    (fn th => map_every (fn n => assume_tac (SIMP_RULE (srw_ss()) [] (Q.SPEC n th)))
+      [`38:num`,`39:num`,`40:num`,`41:num`,`42:num`]) >>
+  `wf_ssa (form 39 g) /\ wf_ssa (form 40 g) /\ ssa_weak (form 41 g) /\
+    wf_ssa (form 42 g) /\ all_reachable (form 42 g)` by fs[o2FnRowCheckTheory.o2_fn_row_def] >>
+  `fn_entry_state (form 39 g) s` by metis_tac[stretch_guard_same_entry] >>
+  `fn_entry_state (form 40 g) s` by metis_tac[stretch_guard_same_entry] >>
+  `fn_entry_state (form 41 g) s` by metis_tac[stretch_guard_same_entry] >>
+  `fn_entry_state (form 42 g) s` by metis_tac[stretch_guard_same_entry] >>
+  `dyn_sep_guard (stretch_ctx C form 39 g) (form 39 g) s` by
+    metis_tac[make_ssa_dyn_sep_guard] >>
+  `dyn_sep_guard (stretch_ctx C form 40 g) (form 40 g) s` by
+    metis_tac[phi_elim_dyn_sep_guard] >>
+  `dyn_sep_guard (stretch_ctx C form 41 g) (form 41 g) s` by
+    metis_tac[sccp_dyn_sep_guard] >>
+  `dyn_sep_guard (stretch_ctx C form 42 g) (form 42 g) s` by
+    metis_tac[scfg_dyn_sep_guard] >>
+  `dyn_sep_guard (stretch_ctx C form 43 g) (form 43 g) s` by
+    metis_tac[o2MemMergeVisitScratchTheory.mm_dyn_sep_guard] >>
+  `p = 38 \/ p = 39 \/ p = 40 \/ p = 41 \/ p = 42 \/ p = 43` by decide_tac >>
+  gvs[]
 QED
 
 (* LoadElimination's output to AlgebraicOptimization's input.  Rows cited:
