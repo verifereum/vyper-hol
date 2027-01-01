@@ -8,7 +8,7 @@ Ancestors
   frameExecutionHistory frameRelocationTaintBounds ptrDiscipline o1FrameLockstep o2Keep2Step
   venomWf venomWfProps venomFnInstsProofs venomInst venomExecProps passSharedDefs
   dfgAnalysisProps dfgDefs list rich_list arithmetic finite_map pred_set words o2DseStale o2HistoryTraceBridge o2FnRowCheck taintAgree
-  lowerDloadReachableFloor readonlyInvokeCopyFwdStepsDret ghostSitePlacement
+  lowerDloadReachableFloor readonlyInvokeCopyFwdStepsDret ghostSitePlacement frameHistoryWalk
 
 Libs o2RunStageTermsLib
 
