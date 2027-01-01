@@ -1931,6 +1931,51 @@ Proof
   first_x_assum (qspec_then `i` mp_tac) >> Cases_on `i.inst_opcode` >> simp[]
 QED
 
+Theorem lowered_return_buffer_operand_excludes_write_destinations:
+  (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
+   else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit /\
+  check_contract deploy layouts (addr:address) mods = SOME art /\
+  exports_ok layouts addr mods exps /\ unit_wf unit ==>
+  !func call r.
+    MEM func unit.cu_context.ctx_functions /\ MEM call (fn_insts func) /\
+    call.inst_opcode = INVOKE /\ 1 < LENGTH call.inst_operands /\
+    EL 1 call.inst_operands = Var r /\
+    icf_invoke_has_ret_buf (icf_fn_meta_of unit.cu_context)
+      unit.cu_context.ctx_functions call ==>
+    r IN alloca_roots func /\
+    !i ops d. MEM i (fn_insts func) /\ mem_write_ops i = SOME ops /\
+      ops.iao_ofst = Var d ==> d NOTIN pointer_derived_vars func {r}
+Proof
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  drule_all_then (assume_tac o CONJUNCT1) o2_lowered_walk_input >>
+  `EVERY (\f. EVERY (\i. i.inst_opcode <> FMP_PARAM) (fn_insts f))
+    unit.cu_context.ctx_functions` by
+    (qpat_assum `o1_source_unit_ok_at ShapeO2 unit` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     simp[o1_source_unit_ok_at_def, raw_opcode_ok_def, EVERY_MEM] >>
+     rpt strip_tac >> res_tac >> gvs[]) >>
+  `EVERY (\f. fn_hidden_fmp_param f = NONE) unit.cu_context.ctx_functions` by
+    (fs[EVERY_MEM, fn_hidden_fmp_param_def, fn_entry_insts_def,
+        mem2varBlockSimHelpersTheory.FIND_NONE_EVERY] >>
+     qx_gen_tac `f` >> strip_tac >>
+     qpat_assum `!f. MEM f unit.cu_context.ctx_functions ==> _` drule >>
+     Cases_on `f.fn_blocks` >>
+     simp[entry_block_def, fn_insts_def, fn_insts_blocks_def, EVERY_MEM]) >>
+  drule_all icf_invoke_has_ret_buf_decoded_callee >>
+  disch_then (qx_choosel_then [`label`,`ops`,`callee`] strip_assume_tac) >>
+  `?args. ops = Var r::args` by
+    (qpat_assum `decode_invoke call = _` mp_tac >>
+     Cases_on `call.inst_operands` >> fs[venomExecSemanticsTheory.decode_invoke_def] >>
+     rename1 `call.inst_operands = head::tail` >>
+     Cases_on `head` >> fs[] >> Cases_on `tail` >> gvs[]) >>
+  qpat_x_assum `ops = _` SUBST_ALL_TAC >>
+  drule_all m2v_lowered_return_buffer_package >> strip_tac >>
+  qpat_x_assum `callee.fn_name = label` SUBST_ALL_TAC >>
+  drule_all (BETA_RULE loweringInvokeIndexTheory.checked_writer_label_from_return_buffer_package) >>
+  disch_tac >>
+  drule_all_then ACCEPT_TAC (BETA_RULE loweringInvokeIndexTheory.checked_writer_return_buffer_operand)
+QED
+
 Triviality forwarding_user_params:
   FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts g) =
   FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts f) ==>
