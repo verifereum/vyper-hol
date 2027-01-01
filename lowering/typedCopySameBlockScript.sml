@@ -5,24 +5,6 @@ Ancestors
   exprSimAbiEncodeObliviousLabels exprSimAbiGasBridge
   context compileEnv fragExec exprLoweringProps emitHelper list rich_list
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0030
-Proof
-  rpt conj_tac >> rpt gen_tac >> strip_tac
-  >- (Cases_on `n` >> simp[compile_copy_memory_def,
-        enc_operand_action_return, enc_operand_emit_void])
-  >- simp[compile_copy_memory_dynamic_def, enc_operand_emit_void]
-  >- (simp[compile_with_byte_offset_def] >> IF_CASES_TAC >>
-      simp[enc_operand_action_return, enc_operand_emit_op]) >>
-  rewrite_tac[compile_store_bytestring_def, compile_bytestring_copy_len_def] >>
-  irule enc_operand_bind_nonlabel >> conj_tac
-  >- (rpt strip_tac >> simp[enc_operand_emit_void]) >>
-  irule enc_operand_bind_nonlabel >> simp[enc_operand_emit_op] >>
-  rpt strip_tac >> irule enc_operand_bind_nonlabel >> simp[enc_operand_emit_op] >>
-  rpt strip_tac >> simp[] >>
-  irule enc_operand_bind_nonlabel >> simp[enc_operand_emit_op] >>
-  rpt strip_tac >> irule enc_operand_bind_nonlabel >> simp[enc_operand_emit_op]
-QED
-*)
 Theorem typed_copy_operand_primitives[local]:
   (!dst src n. enc_nonlabel dst /\ enc_nonlabel src ==>
     enc_operand_action (\x. T) (compile_copy_memory dst src n)) /\
@@ -33,7 +15,24 @@ Theorem typed_copy_operand_primitives[local]:
   (!src dst. enc_nonlabel src /\ enc_nonlabel dst ==>
     enc_operand_action (\x. T) (compile_store_bytestring src dst))
 Proof
-  cheat
+  rpt conj_tac >> rpt gen_tac >> strip_tac
+  >- (Cases_on `n` >> simp[compile_copy_memory_def,
+        enc_operand_action_return, enc_operand_emit_void])
+  >- simp[compile_copy_memory_dynamic_def, enc_operand_emit_void]
+  >- (simp[compile_with_byte_offset_def] >> IF_CASES_TAC >>
+      simp[enc_operand_action_return, enc_operand_emit_op]) >>
+  rewrite_tac[compile_store_bytestring_def, compile_bytestring_copy_len_def,
+    compile_bytestring_rounded_len_def] >>
+  irule enc_operand_bind_nonlabel >> conj_tac
+  >- (rpt strip_tac >> simp[enc_operand_emit_void]) >>
+  irule enc_operand_action_bind >> qexists_tac `enc_nonlabel o SND` >>
+  simp[pairTheory.FORALL_PROD, enc_operand_emit_op] >>
+  irule enc_operand_bind_nonlabel >> simp[enc_operand_emit_op] >>
+  rpt strip_tac >> irule enc_operand_bind_nonlabel >> simp[enc_operand_emit_op] >>
+  rpt strip_tac >> simp[] >>
+  irule enc_operand_bind_nonlabel >> simp[enc_operand_emit_op] >>
+  rpt strip_tac >> irule enc_operand_bind_nonlabel >>
+  simp[enc_operand_emit_op, enc_operand_action_return]
 QED
 
 Theorem typed_copy_operand_family[local]:
