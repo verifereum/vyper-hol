@@ -4,10 +4,8 @@ Ancestors
   vyperTypeContractStaticMaps
   vyperGetter vyperInterpreter vyperTypeSystem vyperContext list
 
-Theorem return_checked_getter_type[local]:
-  check_contract F
-    (layouts:(address # (storage_layout # storage_layout)) list)
-    (addr:160 word) mods = SOME art /\
+Theorem return_checked_getter_type:
+  check_contract F layouts addr mods = SOME art /\
   ALOOKUP mods src = SOME ts /\ module_allocated layouts addr src ts /\
   MEM decl ts /\ is_public_getter_decl fn decl /\
   external_getter_tuple src decl = SOME (mut,nr,args,dflts,ret,stmts) ==>
