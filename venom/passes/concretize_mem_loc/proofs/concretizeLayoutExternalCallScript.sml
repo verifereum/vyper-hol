@@ -466,19 +466,17 @@ Theorem ext_call_scalar_agreement:
   !op. MEM op ([opg;opa;opn;opm] ++ vals) ==>
     eval_operand op s = eval_operand op t
 Proof
-  strip_tac >> Cases_on `vals` >> gvs[] >> rpt strip_tac >>
+  strip_tac >> Cases_on `vals` >> gvs[] >> gen_tac >> disch_tac >>
   `!v. op = Var v ==> FLOOKUP rv v = NONE` by
     (rpt strip_tac >> spose_not_then assume_tac >>
      `v IN fn_pv P fn` by metis_tac[] >>
      `ptr_use_ok P (fn_pv P fn) inst` by
        (irule (cj 8 fn_ptr_ok_non_setfmp) >> fs[MEM]) >>
      gvs[ptr_use_ok_def, is_pointer_preserving_op_def,
-         mem_write_ops_def, mem_read_ops_def] >>
+         mem_write_ops_def, mem_read_ops_def, Excl "FILTER"] >>
      qpat_x_assum `!v. _ ==> _` (qspec_then `v` mp_tac) >>
-     Cases_on `opd = Var v` >> Cases_on `opr = Var v` >>
-     Cases_on `opg = Var v` >> Cases_on `opa = Var v` >>
-     Cases_on `opn = Var v` >> Cases_on `opm = Var v` >>
-     gvs[] >> Cases_on `h = Var v` >> gvs[] >> rpt strip_tac >> gvs[]) >>
+     (impl_tac >- (simp[] >> metis_tac[])) >> strip_tac >>
+     gvs[AllCaseEqs()] >> fs[MEM] >> gvs[]) >>
   drule_at (Pat `local_rel _ _ _ _ _ _ _`) disciplined_scalar_operand >>
   disch_then irule >> simp[] >>
   (conj_tac >- metis_tac[]) >> (conj_tac >- metis_tac[]) >>

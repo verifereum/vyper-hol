@@ -5864,7 +5864,7 @@ Proof
      qpat_x_assum `bb' = bs` SUBST_ALL_TAC >>
      qpat_x_assum `_ < LENGTH bs.bb_instructions` mp_tac >>
      simp[]) >>
-  Cases_on `post'` >- fs[] >>
+  Cases_on `post'` >- (qpat_x_assum `[] <> []` mp_tac >> REWRITE_TAC []) >>
   rename1 `bs.bb_instructions = pre' ++ [sf.lf_inst] ++ ni::rest` >>
   Cases_on `lower_dload_inst_supply d ni` >>
   rename1 `lower_dload_inst_supply d ni = (nextcode,nd)` >>
@@ -6362,7 +6362,8 @@ Proof
     (BETA_TAC >> strip_tac >>
      drule_all decodeStopReachTheory.decode_abort_prefix_step >> strip_tac >>
      qpat_x_assum `!fuel ctx t'. step_inst _ _ _ _ = OK _ ==> _` drule_all >>
-     strip_tac >> gvs[]) >>
+     strip_tac >>
+     qpat_x_assum `LENGTH t.vs_requests < LENGTH t'.vs_requests` mp_tac >> simp[]) >>
   drule_all ld_recursive_combined_saved_forget >>
   disch_then (mp_tac o MATCH_MP ld_recursive_saved_forget) >>
   qpat_x_assum `(^ld_recursive_combined_candidate) _ _ _ _ _ _ _` kall_tac >>
