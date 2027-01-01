@@ -58,6 +58,43 @@ Proof
   simp[] >> Cases_on `name = nm` >> gvs[]
 QED
 
+Theorem icf_invoke_has_ret_buf_decoded_callee:
+  EVERY (\fn. fn_hidden_fmp_param fn = NONE) ctx.ctx_functions /\
+  icf_invoke_has_ret_buf (icf_fn_meta_of ctx) ctx.ctx_functions inst ==>
+  ?nm ops callee.
+    decode_invoke inst = SOME (nm,ops) /\
+    MEM callee ctx.ctx_functions /\ callee.fn_name = nm /\
+    callee.fn_call_abi.ica_has_memory_return_buffer = SOME T
+Proof
+  strip_tac >>
+  Cases_on `icf_invoke_layout ctx.ctx_functions inst`
+  >- fs[icf_invoke_has_ret_buf_def] >>
+  PairCases_on `x` >>
+  `?ops. decode_invoke inst = SOME (x0,ops)` by
+    metis_tac[icf_invoke_layout_decode_no_hidden] >>
+  Cases_on `FLOOKUP (icf_fn_meta_of ctx) x0`
+  >- fs[icf_invoke_has_ret_buf_def] >>
+  rename1 `FLOOKUP (icf_fn_meta_of ctx) x0 = SOME meta` >>
+  `meta.ifm_has_memory_return_buffer` by
+    fs[icf_invoke_has_ret_buf_def] >>
+  `!fs fm key value.
+     FLOOKUP (FOLDL (\m f. m |+ (f.fn_name,icf_fn_meta_of_fn f)) fm fs) key =
+       SOME value ==>
+     FLOOKUP fm key = SOME value \/
+     ?f. MEM f fs /\ f.fn_name = key /\ icf_fn_meta_of_fn f = value` by
+    (Induct >- simp[] >>
+     simp_tac bool_ss [FOLDL,MEM] >> rpt gen_tac >> strip_tac >>
+     first_x_assum drule >>
+     Cases_on `h.fn_name = key` >> simp[FLOOKUP_UPDATE] >> metis_tac[]) >>
+  `?callee. MEM callee ctx.ctx_functions /\ callee.fn_name = x0 /\
+            icf_fn_meta_of_fn callee = meta` by
+    (qpat_x_assum `!fs fm key value. _`
+       (mp_tac o Q.SPECL [`ctx.ctx_functions`,`FEMPTY`,`x0`,`meta`]) >>
+     simp[GSYM icf_fn_meta_of_def]) >>
+  qpat_x_assum `icf_fn_meta_of_fn callee = meta` (assume_tac o SYM) >>
+  gvs[icf_fn_meta_of_fn_def] >> metis_tac[]
+QED
+
 Theorem m2v_pin_walk_input_row:
   !deploy mods exps rp runtime_bc unit layouts addr art threshold pre supply entry.
     (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
