@@ -3065,7 +3065,7 @@ Proof
   PairCases_on `entry` >> gvs[value_has_type_def, inf_leaves_ok_def]
 QED
 
-Theorem abi_bounded_inf_leaves[local]:
+Theorem abi_bounded_inf_leaves:
   (!tenv ty tv. evaluate_type tenv ty = SOME tv /\
      vyper_abi_size_bound tenv ty < 2 ** 256 ==>
      default_inf_leaves_ok abi_inf_leaf_fits tv /\
