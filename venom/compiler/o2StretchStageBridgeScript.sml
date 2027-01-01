@@ -9,17 +9,44 @@ Ancestors
   gasCount o1PassLift venomExecSemantics venomInst venomState relation list
   ptrSafeRun frameFinitePrefix midAc49EventPrefix opcodeClass
   arithmetic rich_list stateEquiv gasOracleReplay
+  o2MiddleStretch midRu45Close midAc49Complete gasEventsFuel fmpPruneSim
+  stateFrame passSimulationDefs venomWf venomExecProofs
 
 (* ===== The bridge ===== *)
+
+Triviality bridge_mid_frame_trans:
+  mid_frame_eq a b /\ mid_frame_eq b c ==> mid_frame_eq a c
+Proof
+  rw[mid_frame_eq_def] >>
+  gvs[execution_frame_def,fmp_prune_normalize_def,venom_state_component_equality] >>
+  metis_tac[]
+QED
+
+Triviality bridge_mid_res_trans:
+  mid_res r u /\ mid_res u t ==> mid_res r t
+Proof
+  Cases_on `r` >> Cases_on `u` >> Cases_on `t` >>
+  simp[mid_res_def] >> metis_tac[bridge_mid_frame_trans]
+QED
+
+Triviality bridge_run_events_stable:
+  terminates (run_blocks k X f s) /\ terminates (run_blocks j X f s) ==>
+  gas_events_blocks k X f s = gas_events_blocks j X f s
+Proof
+  strip_tac >>
+  `(!e. run_blocks k X f s <> Error e) /\ (!e. run_blocks j X f s <> Error e)` by
+    (Cases_on `run_blocks k X f s` >> Cases_on `run_blocks j X f s` >> fs[terminates_def]) >>
+  `gas_events_blocks (MAX k j) X f s = gas_events_blocks k X f s` by
+    (mp_tac (Q.SPECL [`k`,`X`,`f`,`s`,`MAX k j`] (cj 3 gas_events_fuel_extension)) >> simp[]) >>
+  mp_tac (Q.SPECL [`j`,`X`,`f`,`s`,`MAX k j`] (cj 3 gas_events_fuel_extension)) >> simp[]
+QED
 
 (* Same-context runs from one entry state, restarted at the new function's
    entry label, against every replacement reading list that pads its events
    and agrees on the tail give the middle contract with nothing deleted
    between two contexts that agree on everything the new function can call.
    Event equality is asked at one fuel only: runs_rel and gas_events_fuel_extension
-   carry it to any two fuels at which both runs exit normally.
-   PLACEHOLDER here: this statement is proved at 353c0ed933b8, over lemmas that
-   are not in this base; at the join take that proof. *)
+   carry it to any two fuels at which both runs exit normally. *)
 Theorem mid_fn_rel_padded_bridge:
   (!s l rs.
      fn_entry_state f s /\ fn_entry_label f' = SOME l /\ Guard X f s /\
@@ -46,7 +73,49 @@ Theorem mid_fn_rel_padded_bridge:
   ctx_agree R X X' /\ fn_calls_within R f' ==>
   mid_fn_rel Guard (\e. F) X X' f f'
 Proof
-  cheat
+  strip_tac >> simp_tac (srw_ss()) [mid_fn_rel_def,LET_THM,(cj 3 gas_events_length)] >>
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `fn_entry_label f' = SOME t.vs_current_bb` by fs[fn_entry_state_def] >>
+  qpat_x_assum `!s l rs. _ ==> _` (qspecl_then [`s`,`t.vs_current_bb`,`t.vs_gas_readings`] mp_tac) >>
+  impl_tac >- (simp[gas_events_length] >> metis_tac[]) >>
+  qabbrev_tac `u = s with <| vs_current_bb := t.vs_current_bb; vs_gas_readings := t.vs_gas_readings |>` >>
+  strip_tac >>
+  `fn_entry_state f' u /\ u.vs_gas_readings = t.vs_gas_readings /\
+   u.vs_params = t.vs_params /\ u.vs_return_pc_token = t.vs_return_pc_token` by
+    fs[Abbr `u`,fn_entry_state_def] >>
+  `mid_frame_eq (u with vs_gas_readings := t.vs_gas_readings) t` by
+    fs[Abbr `u`,mid_frame_eq_def,fmp_prune_normalize_def,execution_frame_def] >>
+  `le_padded_control {} u t` by
+    (drule_all mid_ac49_entry_control >> simp[Abbr `u`]) >>
+  `!fuel. run_blocks fuel X' f' t = run_blocks fuel X f' t /\
+    gas_events_blocks fuel X' f' t = gas_events_blocks fuel X f' t` by
+    metis_tac[run_defs_ctx_agree,gas_events_defs_ctx_agree] >>
+  `!fuel. lift_result (le_padded_control {}) (padded_exec_equiv {}) (padded_exec_equiv {})
+    (run_blocks fuel X f' u) (run_blocks fuel X f' t) /\
+    ((!e. run_blocks fuel X f' u <> Error e) ==>
+      gas_events_blocks fuel X f' t = gas_events_blocks fuel X f' u) /\
+    (?k extra. gas_events_blocks k X f' t = gas_events_blocks fuel X f' u ++ extra)` by
+    metis_tac[ru45_padded_run] >>
+  `!fuel. (terminates (run_blocks fuel X f' u) <=> terminates (run_blocks fuel X f' t)) /\
+     (terminates (run_blocks fuel X f' u) ==> mid_res (run_blocks fuel X f' u) (run_blocks fuel X f' t))` by
+    (gen_tac >> irule mid_same_fuel_result >> simp[run_blocks_not_OK] >>
+     metis_tac[]) >>
+  simp[] >> rpt conj_tac
+  >- (fs[runs_rel_def] >> metis_tac[bridge_mid_res_trans])
+  >- (rpt gen_tac >> strip_tac >>
+      `terminates (run_blocks fuel X f s) /\ terminates (run_blocks fuel' X f' t)` by
+        fs[terminates_def] >>
+      `terminates (run_blocks fuel X f' u)` by fs[runs_rel_def] >>
+      `!e. run_blocks fuel X f' u <> Error e` by
+        (Cases_on `run_blocks fuel X f' u` >> fs[terminates_def]) >>
+      `gas_events_blocks fuel X f' t = gas_events_blocks fuel X f' u` by metis_tac[] >>
+      `gas_events_blocks fuel X f' u = gas_events_blocks fuel X f s` by metis_tac[] >>
+      `terminates (run_blocks fuel X f' t)` by metis_tac[] >>
+      metis_tac[bridge_run_events_stable]) >>
+  gen_tac >> qpat_x_assum `!fuel. ?fuel' extra. _` (qspec_then `fuel` strip_assume_tac) >>
+  qpat_x_assum `!fuel. lift_result _ _ _ _ _ /\ _`
+    (qspec_then `fuel'` (strip_assume_tac o CONJUNCT2 o CONJUNCT2)) >>
+  qexistsl_tac [`k`,`extra ++ extra'`] >> simp[APPEND_ASSOC]
 QED
 
 (* ===== Events from a per-pass certificate ===== *)

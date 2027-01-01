@@ -125,7 +125,7 @@ Proof
   drule_all le_unchanged_run_matches_error >> strip_tac >> simp[lift_result_def]
 QED
 
-Theorem mid_same_fuel_result[local]:
+Theorem mid_same_fuel_result:
   lift_result R (padded_exec_equiv G) (padded_exec_equiv G) r r' /\
   (!s. r <> OK s) ==>
   (terminates r <=> terminates r') /\
