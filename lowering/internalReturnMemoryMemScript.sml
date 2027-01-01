@@ -615,6 +615,10 @@ Proof
   `alloc_limits_expr cenv e` by
     fs[stmt_exprs_ok_def, allocLimitsTheory.alloc_limits_stmt_def,
        Once allocLimitsTheory.alloc_limits_expr_def] >>
+  `~is_inf_bytestring_type ty` by
+    (Cases_on `ty` >> TRY (rename1 `BaseT bt` >> Cases_on `bt`) >>
+     gvs[vyperTypeSystemTheory.is_inf_bytestring_type_def, vyperTypeSystemTheory.type_stmt_def,
+         AllCaseEqs(), vyperTypeSystemTheory.return_type_widens_to_def]) >>
   mp_tac (Q.INST [`ret` |-> `ty`, `g` |-> `gas_explicit marks s0.vs_gas_readings`,
     `ee` |-> `mid with gas_obs := []`] internal_return_buffer_value_layout_typed) >>
   (impl_tac >- asm_rewrite_tac[]) >>
