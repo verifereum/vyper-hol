@@ -697,6 +697,11 @@ Proof
      qpat_x_assum `fn' = _` SUBST_ALL_TAC >>
      drule_all mm_local_copy_zero_write >> simp[]) >>
   `s.vs_inst_idx = h` by simp[Abbr `h`] >>
+  Q.SUBGOAL_THEN `~(?err. exec_block fuel ctx bb s = Error err) \/
+   (wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
+     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+     (?entry es. fn_entry_state fn entry /\ le_occ_prefix ctx fn entry es (EL h is) s))`
+    ASSUME_TAC >- metis_tac[] >>
   drule_all mm_local_mem2mem_stopping_cut >>
   disch_then (REPEAT_TCL CHOOSE_THEN (map_every assume_tac o CONJUNCTS)) >>
   `!q. h <= q /\ q < n ==>
@@ -728,13 +733,15 @@ Proof
     (`mm_local_exec_prefix fuel ctx out t0 u` by metis_tac[mm_local_safe_exec_prefix_erase] >>
      `u = t` by metis_tac[mm_local_exec_prefix_deterministic] >> metis_tac[]) >>
   `~(?err. dft_exec_suffix fuel ctx [EL n is] (H n) = Error err)` by metis_tac[] >>
+  Q.SUBGOAL_THEN `~(?err. dft_exec_suffix fuel ctx [EL n is] (H n) = Error err) \/
+    chunk (EL n is) = [EL n is]` ASSUME_TAC >- metis_tac[] >>
   drule_all mm_local_mem2mem_stopping_result >>
-  disch_then (map_every assume_tac o CONJUNCTS) >>
+  disch_then (qspec_then `fn.fn_name` (map_every assume_tac o CONJUNCTS)) >>
   `is_terminator (EL n is).inst_opcode \/ ~(?u. step_inst fuel ctx (EL n is) t = OK u)` by
     (mp_tac (Q.INST [`s` |-> `H (n:num):venom_state`,
        `i` |-> `EL n (is:instruction list)`,
        `rok` |-> `\u v. state_equiv excluded (u with vs_inst_idx := 0) (v with vs_inst_idx := 0)`,
-       `rhalt` |-> `execution_equiv excluded`, `rabort` |-> `revert_equiv`]
+       `rhalt` |-> `execution_equiv excluded`, `rabort` |-> `\u v. u.vs_returndata = v.vs_returndata /\ u.vs_requests = v.vs_requests`]
        mm_local_related_suffix_stops) >> asm_rewrite_tac[]) >>
   `(H n).vs_current_bb = bb.bb_label /\ (H n).vs_inst_idx = n /\
     mm_mem_ok L eom ctx fn (EL n is) (H n)` by
