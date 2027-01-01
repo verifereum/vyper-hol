@@ -300,20 +300,35 @@ fun landed th = #2 (dest_imp (concl (SPEC_ALL th)));
 Theorem concretize_cut_taint_within:
   ^prems /\ o1_ctx_shape_at shape C' /\ dead_wf D ==> ^(landed focus_concretize_cut_taint_within)
 Proof
-  cheat
+  CONV_TAC (DEPTH_CONV ETA_CONV) >> strip_tac >>
+  `o1_ctx_shape_at ShapeO2 C /\ o1_ctx_shape_at ShapeO2 C'` by
+    (Cases_on `shape` >> fs[o2PassContractTheory.o1_ctx_shape_at_o1] >>
+     metis_tac[o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2]) >>
+  `ctx_inst_ids_distinct C` by fs[fnScheduleContextShapeTheory.o1_ctx_shape_at_components] >>
+  drule_all focus_concretize_cut_taint_within >> simp[]
 QED
 
 Theorem concretize_cut_fields_cut_headroom:
   ^prems ==> ^(landed focus_concretize_cut_fields_cut_headroom)
 Proof
-  cheat
+  CONV_TAC (DEPTH_CONV ETA_CONV) >> strip_tac >>
+  `o1_ctx_shape_at ShapeO2 C` by
+    (Cases_on `shape` >> fs[o2PassContractTheory.o1_ctx_shape_at_o1] >>
+     metis_tac[o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2]) >>
+  `ctx_inst_ids_distinct C` by fs[fnScheduleContextShapeTheory.o1_ctx_shape_at_components] >>
+  drule_all focus_concretize_cut_fields_cut_headroom >> simp[]
 QED
 
 Theorem concretize_cut_frame_access_block:
   ^prems /\ o1_ctx_shape_at shape C' ==>
   ^(landed focus_concretize_cut_frame_access_block)
 Proof
-  cheat
+  CONV_TAC (DEPTH_CONV ETA_CONV) >> strip_tac >>
+  `o1_ctx_shape_at ShapeO2 C /\ o1_ctx_shape_at ShapeO2 C'` by
+    (Cases_on `shape` >> fs[o2PassContractTheory.o1_ctx_shape_at_o1] >>
+     metis_tac[o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2]) >>
+  `ctx_inst_ids_distinct C` by fs[fnScheduleContextShapeTheory.o1_ctx_shape_at_components] >>
+  mp_tac (SPEC_ALL focus_concretize_cut_frame_access_block) >> fs[]
 QED
 
 (* ===== The row ===== *)

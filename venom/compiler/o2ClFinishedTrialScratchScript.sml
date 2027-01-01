@@ -725,7 +725,44 @@ Theorem cp_pairing_record_support:
     (!v site. FLOOKUP TG v = NONE /\ FLOOKUP a.po_prov v = SOME site ==>
          FLOOKUP at.po_prov v = SOME site)
 Proof
-  cheat
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_x_assum `cp_stage _ _ _ _ _ _` (strip_assume_tac o REWRITE_RULE [cp_stage_def]) >>
+  qpat_x_assum `cp_root36 _ _ _ _ _` (strip_assume_tac o REWRITE_RULE
+    [cp_root36_def, o2_safe_cut_def, o1PassContractTheory.o1_run_state_ok_def]) >>
+  qabbrev_tac `Xs = all_at C form 36` >> qabbrev_tac `Xt = all_at C form 37` >>
+  `ptr_discipline_upto_of F fn_concretize_ptr_ok lo
+      (SUC (LENGTH vs0.vs_gas_readings)) Xs vs0` by
+    (fs[ptr_run_where_def, o1SafeUptoOfTheory.ptr_discipline_upto_of_def] >>
+     conj_tac >-
+       (qexists_tac `P` >> fs[listTheory.EVERY_MEM] >> metis_tac[o2_ptr_ok_concretize_clause]) >>
+     first_assum ACCEPT_TAC) >>
+  `o1_ptr_safe_upto_of fn_concretize_ptr_ok D lo
+      (SUC (LENGTH vs0.vs_gas_readings)) Xs vs0` by simp[o1SafeUptoOfTheory.o1_ptr_safe_upto_of_def] >>
+  `EVERY wf_function Xs.ctx_functions` by
+    fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def,
+       listTheory.EVERY_MEM] >>
+  `EVERY wf_ssa Xs.ctx_functions /\ EVERY all_reachable Xs.ctx_functions` by
+    (qpat_assum `EVERY (o2_fn_row_djmp_inv 36) _` mp_tac >> POP_ASSUM_LIST (K ALL_TAC) >>
+     simp[o2FnRowCheckTheory.o2_fn_row_djmp_inv_def, o2FnRowCheckTheory.o2_fn_row_def,
+          listTheory.EVERY_MEM] >> metis_tac[]) >>
+  `EVERY ssa_form Xs.ctx_functions` by fs[venomWfTheory.wf_ssa_def, listTheory.EVERY_MEM] >>
+  `EVERY fn_defs_reach_uses Xs.ctx_functions` by
+    (qpat_assum `EVERY wf_ssa _` mp_tac >> qpat_assum `EVERY wf_function _` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     simp[listTheory.EVERY_MEM] >> metis_tac[venomWfPropsTheory.wf_ssa_defs_reach_uses]) >>
+  `mem_inv raw_mem_ok Xs vs0` by
+    (qpat_assum `mem_inv _ Xs vs0` mp_tac >> POP_ASSUM_LIST (K ALL_TAC) >>
+     simp[unitMemInvTheory.mem_inv_raw_reachable] >> metis_tac[]) >>
+  `alloca_frontier_upto (SUC (LENGTH vs0.vs_gas_readings)) Xs vs0` by
+    (qpat_assum `EVERY wf_function _` mp_tac >> qpat_assum `mem_inv raw_mem_ok _ _` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[o1SafeUptoTheory.mem_inv_raw_alloca_frontier_upto]) >>
+  `eom <= w2n vs0.vs_initial_fmp` by fs[o1PassContractTheory.fmp_variant_room_def] >>
+  mp_tac (Q.INST [`C` |-> `Xs`, `C'` |-> `Xt`, `vs` |-> `vs0`, `endpoint` |-> `a`,
+    `n` |-> `SUC (LENGTH vs0.vs_gas_readings)`]
+    (SPEC_ALL gasFocusConcretizeGhostCutHistoryTheory.focus_concretize_cut_ghost_endpoint_ptr_safe)) >>
+  (impl_tac >- fs[fnScheduleContextShapeTheory.o1_ctx_shape_at_components]) >>
+  strip_tac >> drule concretizePtrDallocaGhostInterfaceTheory.ptr_dalloca_ghost_sample_active_fields >>
+  strip_tac >> rpt conj_tac >> rpt strip_tac >> metis_tac[]
 QED
 
 (* Placing leaves the PHI prefix of a block alone. *)
@@ -1784,7 +1821,20 @@ Theorem cp_paired_access_ranges[local]:
           b <= w2n x /\ w2n x + len <= b + sz /\
           w2n y = pa + (w2n x - b) /\ pa + sz <= eom /\ w2n y + len <= eom))))
 Proof
-  cheat
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  fs[cp_stage_def, cp_root36_def, o2_safe_cut_def, o1PassContractTheory.o1_run_state_ok_def] >>
+  qabbrev_tac `Xs = all_at C form 36` >> qabbrev_tac `Xt = all_at C form 37` >>
+  `ptr_discipline_upto_of F fn_concretize_ptr_ok lo
+      (SUC (LENGTH vs0.vs_gas_readings)) Xs vs0` by
+    (fs[ptr_run_where_def, o1SafeUptoOfTheory.ptr_discipline_upto_of_def] >>
+     conj_tac >-
+       (qexists_tac `P` >> fs[listTheory.EVERY_MEM] >>
+        metis_tac[o2_ptr_ok_concretize_clause]) >>
+     first_assum ACCEPT_TAC) >>
+  mp_tac (Q.INST [`C` |-> `Xs`, `C'` |-> `Xt`, `vs` |-> `vs0`,
+    `n` |-> `SUC (LENGTH vs0.vs_gas_readings)`]
+    (SPEC_ALL gasFocusConcretizeCutCoverageTheory.focus_cut_paired_access_ranges)) >>
+  fs[fnScheduleContextShapeTheory.o1_ctx_shape_at_components]
 QED
 
 Theorem cp_own_restart_function[local]:
