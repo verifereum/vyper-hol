@@ -20,6 +20,7 @@
 
 Theory exprSimIfExp
 Ancestors
+  valueInfMemory[qualified]
   exprBopSimProps
   exprSimUnwrapProps exprSimMemorySource
   exprSimProps
@@ -288,7 +289,7 @@ Proof
      gvs[is_bytestring_type_def, is_word_type_def]) >>
   gvs[expr_val_rel_def] >>
   drule_all ifexp_typed_bytestring_header >> strip_tac >>
-  drule value_has_type_memory_wf >> strip_tac >>
+  drule_all (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf) >> strip_tac >>
   drule val_store_size_le >> strip_tac >>
   qexists_tac `len` >> simp[] >> decide_tac
 QED
@@ -644,7 +645,8 @@ Proof
   `expr_val_rel cx (expr_type e) v src s /\
    stmt_state_rel H ctx func ce cx es' s` by gvs[expr_post_def] >>
   drule_all ifexp_copy_source_bounds >> strip_tac >>
-  `val_wf tv v` by metis_tac[value_has_type_memory_wf] >>
+  `val_wf tv v` by
+    (fs[expr_val_rel_def] >> metis_tac[cj 1 valueInfMemoryTheory.typed_value_in_memory_wf]) >>
   `FLOOKUP s.vs_allocas inst.inst_id = SOME (w2n d,type_memory_size tv)` by
     (fs[expr_post_def] >> metis_tac[]) >>
   drule_all ifexp_bytestring_store_state >> strip_tac >>
@@ -750,7 +752,8 @@ Proof
      qpat_x_assum `!aid off sz. _` irule >> simp[] >>
      conj_tac >- metis_tac[] >> conj_tac >- metis_tac[] >>
      qexists_tac `aid` >> simp[]) >>
-  `val_wf tv v` by metis_tac[value_has_type_memory_wf] >>
+  `val_wf tv v` by
+    (fs[expr_val_rel_def] >> metis_tac[cj 1 valueInfMemoryTheory.typed_value_in_memory_wf]) >>
   `!n b k. local_region ce es'.scopes q n b k ==>
     b + k <= w2n d \/ w2n d + type_memory_size tv <= b` by
     (rpt strip_tac >>
@@ -4420,7 +4423,8 @@ Resume ifexp_typed_store_path[frame]:
      qexistsl_tac [`sn`, `ee.scopes`, `t`] >>
      fs[typed_copy_state_frame_def]) >>
   `val_wf dtv v /\ val_footprint dtv v <= type_memory_size dtv` by
-    metis_tac[value_has_type_memory_wf, val_footprint_le] >>
+    (fs[expr_post_def,expr_val_rel_def] >>
+     metis_tac[cj 1 valueInfMemoryTheory.typed_value_in_memory_wf, val_footprint_le]) >>
   conj_tac
   >- (rpt strip_tac >> HZX_TAC `H` >>
       drule exprSimIfExpWidenedPostsTheory.allocated_result_expr_post_frame >>

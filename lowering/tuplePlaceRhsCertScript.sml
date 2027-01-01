@@ -1,6 +1,7 @@
 (* The expression post exposes the lowered tuple layout. *)
 Theory tuplePlaceRhsCert
 Ancestors
+  valueInfMemory[qualified]
   tuplePlacePrefixCert tuplePlaceBorrow exprLowering loweringPosts
   valueEncodingProofs compileEnv vyperAST
 
@@ -43,8 +44,8 @@ Proof
        tuple_in_memory vs ltvs (w2n w) sv.vs_memory` by
     gvs[expr_val_rel_def, is_word_type_def, valueEncodingDefsTheory.val_in_memory_def] >>
   qexists `w` >> simp[] >> conj_tac
-  >- (drule (cj 1 valueEncodingTypingTheory.value_has_type_val_wf) >>
-      simp[valueEncodingDefsTheory.val_wf_def]) >>
+  >- (gvs[vyperTypingTheory.value_has_type_def] >>
+      metis_tac[cj 2 valueInfMemoryTheory.typed_value_in_memory_wf]) >>
   Cases_on `ltys = tys`
   >- (drule_all tuplePlaceSnapshotTheory.tuple_place_expr_snapshot_cases >>
       strip_tac
