@@ -475,13 +475,38 @@ Proof
   metis_tac[copy_dyn_bytes_contents, arithmeticTheory.ADD_COMM]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0023
+Theorem decode_live_memory_mutual[local]:
+  (!st bs tv. !v dst mem.
+    well_formed_type_value tv /\ slots_in_range st bs tv /\
+    decode_value st bs tv = SOME v /\ storage_live_memory st bs tv dst mem ==>
+    val_in_memory tv v dst mem) /\
+  (!st bs tvs. !vs dst mem.
+    EVERY well_formed_type_value tvs /\ tuple_slots_in_range st bs tvs /\
+    decode_tuple st bs tvs = SOME vs /\ storage_live_list st bs tvs dst mem ==>
+    tuple_in_memory vs tvs dst mem) /\
+  (!st bs tv n. !vs dst mem.
+    well_formed_type_value tv /\ static_slots_in_range st bs tv n /\
+    decode_static_array st bs tv n = SOME vs /\
+    storage_live_elements st bs tv n dst mem ==>
+    LENGTH vs = n /\ elems_in_memory vs dst tv mem) /\
+  (!st bs tv n. !vs dst mem.
+    well_formed_type_value tv /\ dyn_slots_in_range st bs tv n /\
+    decode_dyn_array st bs tv n = SOME vs /\
+    storage_live_elements st bs tv n dst mem ==>
+    LENGTH vs = n /\ elems_in_memory vs dst tv mem) /\
+  (!st bs fs. !vs dst mem.
+    EVERY (\p. well_formed_type_value (SND p)) fs /\
+    struct_slots_in_range st bs fs /\ decode_struct st bs fs = SOME vs /\
+    storage_live_fields st bs fs dst mem ==>
+    fields_in_memory vs fs dst mem)
 Proof
   ho_match_mp_tac decode_value_ind >> rpt conj_tac
   >- (rpt strip_tac >> gvs[Once decode_value_def, AllCaseEqs()] >>
       irule dynamic_bytes_decode_in_memory >> metis_tac[])
   >- (rpt strip_tac >> gvs[Once decode_value_def, AllCaseEqs()] >>
       irule string_decode_in_memory >> metis_tac[])
+  >- simp[slots_in_range_def]
+  >- simp[slots_in_range_def]
   >- (rpt strip_tac >> gvs[Once decode_value_def, slots_in_range_def] >>
       irule canonical_primitive_in_memory >> simp[] >>
       irule storage_live_memory_head >> goal_assum (drule_at Any) >> simp[type_slot_size_def])
@@ -556,34 +581,6 @@ Proof
   gvs[Once decode_value_def, AllCaseEqs(), slots_in_range_def] >>
   drule storage_live_fields_cons >> strip_tac >>
   simp[val_in_memory_def, type_memory_size_slots]
-QED
-*)
-Theorem decode_live_memory_mutual[local]:
-  (!st bs tv. !v dst mem.
-    well_formed_type_value tv /\ slots_in_range st bs tv /\
-    decode_value st bs tv = SOME v /\ storage_live_memory st bs tv dst mem ==>
-    val_in_memory tv v dst mem) /\
-  (!st bs tvs. !vs dst mem.
-    EVERY well_formed_type_value tvs /\ tuple_slots_in_range st bs tvs /\
-    decode_tuple st bs tvs = SOME vs /\ storage_live_list st bs tvs dst mem ==>
-    tuple_in_memory vs tvs dst mem) /\
-  (!st bs tv n. !vs dst mem.
-    well_formed_type_value tv /\ static_slots_in_range st bs tv n /\
-    decode_static_array st bs tv n = SOME vs /\
-    storage_live_elements st bs tv n dst mem ==>
-    LENGTH vs = n /\ elems_in_memory vs dst tv mem) /\
-  (!st bs tv n. !vs dst mem.
-    well_formed_type_value tv /\ dyn_slots_in_range st bs tv n /\
-    decode_dyn_array st bs tv n = SOME vs /\
-    storage_live_elements st bs tv n dst mem ==>
-    LENGTH vs = n /\ elems_in_memory vs dst tv mem) /\
-  (!st bs fs. !vs dst mem.
-    EVERY (\p. well_formed_type_value (SND p)) fs /\
-    struct_slots_in_range st bs fs /\ decode_struct st bs fs = SOME vs /\
-    storage_live_fields st bs fs dst mem ==>
-    fields_in_memory vs fs dst mem)
-Proof
-  cheat
 QED
 
 Theorem decode_value_live_memory:

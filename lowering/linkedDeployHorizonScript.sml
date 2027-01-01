@@ -25,6 +25,7 @@ Proof
       (initial_state am []) H obs` by
     (fs[valid_horizon_def, horizon_ok_def] >>
      irule empty_storage_well_formed_on >>
+     conj_tac >- first_assum ACCEPT_TAC >>
      Cases >> gvs[get_storage_def, deploy_evaluation_context_mods_def,
                   initial_evaluation_context_def, initial_state_def, lookup_account_def]) >>
   fs[deploy_typing_ok_mods_def] >>

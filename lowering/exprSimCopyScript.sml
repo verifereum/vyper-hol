@@ -422,16 +422,17 @@ Proof
   simp[raise_def, return_def] >> strip_tac >> gvs[] >>
   `well_formed_type_value tv` by
     metis_tac[evaluate_type_well_formed_type_value] >>
+  `val_in_memory tv v b z.vs_memory` by
+    (irule decode_value_live_memory >> conj_tac >- simp[] >>
+     qexistsl_tac [`w2n a`, `get_storage cx es tr`] >> simp[] >>
+     irule copied_storage_range_memory >>
+     qexists_tac `if tr then contract_transient u else contract_storage u` >>
+     simp[] >>
+     rpt strip_tac >> drule_all copy_prefix_word >>
+     Cases_on `tr` >> gvs[copy_runtime_word_def, sload_def, tload_def]) >>
   `val_wf tv v` by
-    metis_tac[cj 1 decode_value_well_typed, value_has_type_val_wf] >>
-  simp[val_footprint_le] >>
-  irule decode_value_live_memory >> conj_tac >- simp[] >>
-  qexistsl_tac [`w2n a`, `get_storage cx es tr`] >> simp[] >>
-  irule copied_storage_range_memory >>
-  qexists_tac `if tr then contract_transient u else contract_storage u` >>
-  simp[] >>
-  rpt strip_tac >> drule_all copy_prefix_word >>
-  Cases_on `tr` >> gvs[copy_runtime_word_def, sload_def, tload_def]
+    metis_tac[cj 1 decode_value_well_typed, cj 1 typed_value_in_memory_wf] >>
+  simp[val_footprint_le]
 QED
 
 (* An aggregate in storage or transient storage: SLOAD or TLOAD and an

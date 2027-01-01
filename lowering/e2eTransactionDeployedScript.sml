@@ -57,7 +57,8 @@ Proof
       get_storage_def, lookup_account_def] >>
   strip_tac >>
   irule (CONJUNCT1 slots_in_range_zero_reads) >>
-  simp[read_slot_def, lookup_storage_def, empty_storage_def]
+  simp[read_slot_def, lookup_storage_def, empty_storage_def] >>
+  qexistsl_tac [`w2n slot`, `am.tStorage tx.target`] >> first_assum ACCEPT_TAC
 QED
 
 Theorem deployed_mods_source_world:

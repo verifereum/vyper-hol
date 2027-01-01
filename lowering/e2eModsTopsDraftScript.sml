@@ -10725,6 +10725,7 @@ Proof
   >- (gvs[storage_locks_separated_def] >> metis_tac[]) >>
   conj_tac
   >- (irule empty_storage_well_formed_on >>
+      conj_tac >- (rpt strip_tac >> metis_tac[]) >>
       Cases >> gvs[Abbr `cx`, get_storage_def, deploy_evaluation_context_mods_def,
                    initial_evaluation_context_def,
                    vyperInterpreterTheory.initial_state_def, lookup_account_def]) >>

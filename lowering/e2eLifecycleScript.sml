@@ -8,7 +8,7 @@
  * call_preserves_call_ready: readiness of next_source_machine at the
  *   call-to-call handoff. It is the next transaction's machine after a
  *   successful call. A failed call continues from the pre-call machine.
- * deploy_empty_storage_well_formed_on: zero storage decodes on every region.
+ * deploy_empty_storage_well_formed_on: initializes regions valid at zero storage.
  *)
 Theory e2eLifecycle
 Ancestors
@@ -305,11 +305,14 @@ QED
 (* deploy_storage_ok's storage_well_formed_on conjunct at a fresh target. *)
 Theorem deploy_empty_storage_well_formed_on:
   (lookup_account tx.target am.accounts).storage = empty_storage /\
-  am.tStorage tx.target = empty_storage ==>
+  am.tStorage tx.target = empty_storage /\
+  (!b slot tv. MEM (b,slot,tv) regions ==>
+    slots_in_range empty_storage (w2n slot) tv) ==>
   storage_well_formed_on (deploy_evaluation_context tops am tx)
     (initial_state am []) regions
 Proof
   strip_tac >> irule empty_storage_well_formed_on >>
+  conj_tac >- first_assum ACCEPT_TAC >>
   Cases >> gvs[get_storage_def, deploy_evaluation_context_def,
                initial_evaluation_context_def, vyperInterpreterTheory.initial_state_def,
                lookup_account_def]
@@ -321,7 +324,8 @@ QED
    persistent regions it shares with the previous transaction's regions R1
    carry over when the committed storage agrees with the source's off a mask
    D that is dead within every R1 region it touches; the regions new in R2
-   are the caller's to supply; transient storage starts empty. *)
+   are the caller's to supply. Transient storage starts empty, so new
+   transient regions must be in range there. *)
 Theorem storage_well_formed_on_horizon_extension:
   storage_well_formed_on cx (initial_state am' []) R1 /\
   regions_consistent R1 /\
@@ -337,15 +341,22 @@ Theorem storage_well_formed_on_horizon_extension:
   (!slot tv. MEM (F, slot, tv) R2 /\ ~MEM (F, slot, tv) R1 ==>
      slots_in_range
        (lookup_account cx.txn.target es'.rollback.accounts).storage
-       (w2n slot) tv) ==>
+       (w2n slot) tv) /\
+  (!slot tv. MEM (T,slot,tv) R2 /\ ~MEM (T,slot,tv) R1 ==>
+     slots_in_range empty_storage (w2n slot) tv) ==>
   storage_well_formed_on cx2 (initial_state (next_source_machine am' es') [])
     R2
 Proof
   rw[storage_well_formed_on_def] >>
   rename1 `MEM (tr, slot, tv) R2` >> Cases_on `tr`
   >- (simp[get_storage_def, vyperInterpreterTheory.initial_state_def, empty_transient_storage_def] >>
-      irule (CONJUNCT1 slots_in_range_zero_reads) >>
-      simp[read_slot_def, lookup_storage_def, empty_storage_def]) >>
+      Cases_on `MEM (T,slot,tv) R1`
+      >- (irule (CONJUNCT1 slots_in_range_zero_reads) >>
+          simp[read_slot_def, lookup_storage_def, empty_storage_def] >>
+          qexistsl_tac [`w2n slot`, `get_storage cx (initial_state am' []) T`] >>
+          qpat_x_assum `!b off ty. MEM (b,off,ty) R1 ==> _`
+            (qspecl_then [`T`, `slot`, `tv`] mp_tac) >> simp[]) >>
+      metis_tac[]) >>
   simp[get_storage_def, vyperInterpreterTheory.initial_state_def] >>
   `(process_deletions es'.rollback.toDelete es'.rollback.accounts
       cx.txn.target).storage =

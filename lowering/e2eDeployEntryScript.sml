@@ -146,7 +146,11 @@ Proof
            storage_trace_regions_def, storage_trace_locks_def, listTheory.EVERY_MEM] >>
       metis_tac[storage_locks_separated_def]) >>
   conj_tac
-  >- (irule deploy_empty_storage_well_formed_on >> simp[]) >>
+  >- (irule deploy_empty_storage_well_formed_on >> simp[] >>
+      qpat_x_assum `deploy_within _ _ _ _ _` mp_tac >>
+      simp[deploy_within_deploy_context, storage_observations_ok_def,
+           listTheory.EVERY_MEM] >>
+      metis_tac[]) >>
   qpat_x_assum `deploy_within _ _ _ _ _` mp_tac >>
   simp[deploy_within_deploy_context, storage_observations_ok_def,
        storage_trace_backends_well_formed_def, storage_well_formed_on_def,
