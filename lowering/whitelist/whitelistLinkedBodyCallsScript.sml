@@ -19,19 +19,20 @@ Proof
   drule_all build_contract_type_artifact_fn_sigs_declared_sound >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0032
-Proof
-  PairCases_on `k` >> strip_tac >>
-  drule_all checked_signature_decl >> strip_tac >>
-  drule_all check_contract_toplevel_decl_MEM_checked >> simp[check_toplevel_decl_def]
-QED
-*)
 Theorem checked_signature_return[local]:
   check_contract mode layouts addr mods = SOME art /\
   FLOOKUP art.cta_fn_sigs k = SOME sg ==>
   sg.ret_ty = NoneT \/ assignable_type (type_env_all_modules mods) sg.ret_ty
 Proof
-  cheat
+  PairCases_on `k` >> strip_tac >>
+  drule_all checked_signature_decl >> strip_tac >>
+  qpat_x_assum `MEM (FunctionDecl _ _ _ _ _ _ _ _ _) _` kall_tac >>
+  Cases_on `mode` >> gvs[]
+  >- (drule vyperTypeContractStaticMapsTheory.lookup_callable_function_T_SOME_cases >>
+      strip_tac >> gvs[] >>
+      drule_all check_contract_toplevel_decl_MEM_checked >> simp[check_toplevel_decl_def]) >>
+  drule vyperTypeContractStaticMapsTheory.lookup_callable_function_F_SOME_MEM >> strip_tac >>
+  drule_all check_contract_toplevel_decl_MEM_checked >> simp[check_toplevel_decl_def]
 QED
 
 Theorem checked_main_call_return[local]:

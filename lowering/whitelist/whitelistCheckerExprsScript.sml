@@ -472,19 +472,16 @@ Proof
   metis_tac[subscript_place_vtype, vyperTypeContractGetterTheory.check_value_type_subscript]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0032
-Proof
-  Cases_on `t` >> simp[attribute_type_def, AllCaseEqs()] >> rpt strip_tac >>
-  gvs[] >> drule type_env_struct_MEM >> strip_tac >> gvs[checker_env_ok_def] >>
-  first_x_assum drule >> rw[EVERY_MEM] >>
-  imp_res_tac ALOOKUP_MEM >> res_tac >> fs[]
-QED
-*)
 Theorem checker_attribute_assignable[local]:
   checker_env_ok tops env /\ attribute_type (type_env tops) t fid = SOME ty ==>
   assignable_type (type_env tops) ty
 Proof
-  cheat
+  Cases_on `t` >> simp[attribute_type_def, AllCaseEqs()] >> rpt strip_tac
+  >~ [`attribute_type _ (BaseT bt) _`]
+  >- (Cases_on `bt` >> gvs[attribute_type_def]) >>
+  gvs[] >> drule type_env_struct_MEM >> strip_tac >> gvs[checker_env_ok_def] >>
+  first_x_assum drule >> rw[EVERY_MEM] >>
+  imp_res_tac ALOOKUP_MEM >> res_tac >> fs[]
 QED
 
 Theorem checker_attribute_pure[local]:

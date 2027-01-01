@@ -34,32 +34,6 @@ Proof
       vyperTypingTheory.value_has_type_def, AllCaseEqs()]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0020
-Proof
-  strip_tac >> Cases_on `val_footprint tv v = type_memory_size tv`
-  >- (gvs[] >> irule return_plan_nominal_source_window >> metis_tac[]) >>
-  drule_all (cj 1 vyperABIValidTheory.vyper_to_abi_enc_le_size_bound) >>
-  strip_tac >>
-  drule_all abi_source_non_nominal_forms >> strip_tac >>
-  gvs[]
-  >~ [`abi_enc_plan env (BaseT (BytesT (Dynamic n))) ei`]
-  >- (drule abi_plan_bytes_inversion >> strip_tac >> gvs[] >>
-      qexistsl_tac [`Bytes NONE`, `contractABI$BytesV bs`] >>
-      simp[val_footprint_def, enc_def] >>
-      irule (SIMP_RULE (srw_ss()) [arithmeticTheory.ADD_COMM]
-               abi_encoder_window_bytes_source) >>
-      qexistsl_tac [`env`, `BaseTV (BytesT (Dynamic n))`,
-                    `vyperValue$BytesV bs`] >>
-      simp[vyper_to_abi_def]) >>
-  drule abi_plan_string_inversion >> strip_tac >> gvs[] >>
-  qexistsl_tac [`String`, `contractABI$BytesV (MAP n2w_o_ORD str)`] >>
-  simp[val_footprint_def, enc_def] >>
-  `vyper_to_abi env (BaseT (StringT n)) (StringV str) =
-     SOME (contractABI$BytesV (MAP n2w_o_ORD str))` by
-    simp[vyper_to_abi_def] >>
-  drule_all abi_encoder_window_string_source >> simp[]
-QED
-*)
 Theorem abi_encoder_live_source_window:
   abi_enc_plan env ty ei /\ evaluate_type env ty = SOME tv /\
   value_has_type tv v /\ vyper_to_abi env ty v = SOME av /\
@@ -68,7 +42,33 @@ Theorem abi_encoder_live_source_window:
     enc at rv = enc (vyper_to_abi_type env ty) av /\
     LENGTH (enc at rv) <= vyper_abi_size_bound env ty
 Proof
-  cheat
+  strip_tac >> Cases_on `val_footprint tv v = type_memory_size tv`
+  >- (gvs[] >> irule return_plan_nominal_source_window >> metis_tac[]) >>
+  drule_all abi_source_non_nominal_forms >> strip_tac >> gvs[]
+  >~ [`abi_enc_plan env (BaseT (BytesT (Dynamic n))) ei`]
+  >- (mp_tac (Q.SPECL [`env`, `BaseT (BytesT (Dynamic n))`,
+        `vyperValue$BytesV bs`, `contractABI$BytesV bs`, `BaseTV (BytesT (Dynamic n))`]
+        (cj 1 vyperABIValidTheory.vyper_to_abi_enc_le_size_bound)) >>
+      simp[vyper_to_abi_def, vyperTypingTheory.inf_leaves_ok_def] >>
+      strip_tac >> drule abi_plan_bytes_inversion >> strip_tac >> gvs[] >>
+      qexistsl_tac [`Bytes NONE`, `contractABI$BytesV bs`] >>
+      simp[val_footprint_def, enc_def] >>
+      irule (SIMP_RULE (srw_ss()) [arithmeticTheory.ADD_COMM]
+               abi_encoder_window_bytes_source) >>
+      qexistsl_tac [`env`, `BaseTV (BytesT (Dynamic n))`,
+                    `vyperValue$BytesV bs`] >>
+      simp[vyper_to_abi_def]) >>
+  mp_tac (Q.SPECL [`env`, `BaseT (StringT n)`, `StringV str`,
+      `contractABI$BytesV (MAP n2w_o_ORD str)`, `BaseTV (StringT n)`]
+      (cj 1 vyperABIValidTheory.vyper_to_abi_enc_le_size_bound)) >>
+  simp[vyper_to_abi_def, vyperTypingTheory.inf_leaves_ok_def] >>
+  strip_tac >> drule abi_plan_string_inversion >> strip_tac >> gvs[] >>
+  qexistsl_tac [`String`, `contractABI$BytesV (MAP n2w_o_ORD str)`] >>
+  simp[val_footprint_def, enc_def] >>
+  `vyper_to_abi env (BaseT (StringT n)) (StringV str) =
+     SOME (contractABI$BytesV (MAP n2w_o_ORD str))` by
+    simp[vyper_to_abi_def] >>
+  drule_all abi_encoder_window_string_source >> simp[]
 QED
 
 Theorem abi_encoder_window_singleton:
