@@ -7861,6 +7861,22 @@ Proof
   drule_all check_contract_supported_declaration_names_mods >> simp[]
 QED
 
+Triviality checked_module_source_body_typing:
+  check_contract deploy layouts addr mods = SOME art /\
+  ALOOKUP mods src = SOME tops /\
+  MEM (FunctionDecl vis mut nr raw name formals defaults ret stmts) tops /\
+  function_live layouts addr mods (live_functions layouts addr mods) (src,name) /\
+  check_function_body_in_mode deploy vis ==>
+  (function_entry_env art mods src vis formals).fn_sigs = art.cta_fn_sigs /\
+  ?next. type_stmts (function_entry_env art mods src vis formals) ret
+    (subst_consts_stmts_mods (consts_env_mods mods) stmts) = SOME next
+Proof
+  strip_tac >>
+  simp[whitelistCheckerDeclsTheory.function_entry_env_fn_sigs] >>
+  drule_all check_contract_function_body_MEM >>
+  simp[check_function_body_def, LET_THM, IS_SOME_EXISTS]
+QED
+
 Triviality checked_module_body_invoke_sizes:
   check_contract deploy layouts addr mods = SOME art /\
   ALOOKUP mods src = SOME tops /\
@@ -7872,8 +7888,7 @@ Triviality checked_module_body_invoke_sizes:
       (compile_stmts ce lc rt (subst_consts_stmts_mods (consts_env_mods mods) stmts))
 Proof
   BETA_TAC >> strip_tac >>
-  drule_all check_contract_function_body_MEM >>
-  simp_tac (srw_ss()) [check_function_body_def, LET_THM, IS_SOME_EXISTS] >> strip_tac >>
+  drule_all checked_module_source_body_typing >> strip_tac >>
   rename1 `type_stmts _ ret (subst_consts_stmts_mods _ stmts) = SOME next` >>
   rpt gen_tac >> strip_tac >>
   mp_tac (full_beta (Q.INST [`art` |-> `art`,
@@ -7881,7 +7896,7 @@ Proof
     `src_ret` |-> `ret`, `next` |-> `next`,
     `ss` |-> `subst_consts_stmts_mods (consts_env_mods mods) stmts`]
       checked_module_stmts_invoke_sizes)) >>
-  simp[whitelistCheckerDeclsTheory.function_entry_env_fn_sigs]
+  simp[]
 QED
 
 Triviality module_callee_resolved_cut:
@@ -7958,6 +7973,26 @@ Proof
   gvs[]
 QED
 
+Triviality source_internal_package_body_fields:
+  (label,ce,params,has_buf,is_nr,key,trans,view,ctor_mode,ilen,ss,rt) =
+    set_internal_package_target target
+      (package_internal_fn_unit mods T (K global_nonreentrant_slot) deploy extent
+        (src,subst_consts_fn_mods (consts_env_mods mods)
+          (mut,nr,raw,name,formals,defaults,ret,stmts))) ==>
+  ss = subst_consts_stmts_mods (consts_env_mods mods) stmts /\
+  rt = (if ret = NoneT then NONE else SOME ret) /\
+  ce.ce_struct_fields = make_struct_fields_map_mods mods /\
+  ce.ce_returns_count = returns_stack_count
+    (\s. MAP (FST o SND) (get_struct_fields (make_struct_fields_map_mods mods) s)) ret
+Proof
+  disch_then ((REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) o SIMP_RULE (srw_ss())
+    [package_internal_fn_unit_def, set_internal_package_target_def,
+     subst_consts_fn_mods_def, LET_THM]) >>
+  qpat_assum `ce = _` SUBST1_TAC >>
+  simp[update_cenv_nonreentrant_def, build_compile_env_unit_def, LET_THM] >>
+  rpt (pairarg_tac >> simp[])
+QED
+
 Triviality typed_source_internal_package_return_arity:
   packages = prefix ++ [(callee.fn_name,ce,params,has_buf,is_nr,key,trans,
                           view,ctor_mode,ilen,ss,rt)] ++ rest /\
@@ -7986,18 +8021,7 @@ Triviality typed_source_internal_package_return_arity:
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
   conj_tac >- drule_all_then ACCEPT_TAC compile_internal_function_retpc >>
-  `ss = subst_consts_stmts_mods (consts_env_mods mods) stmts /\
-   rt = (if ret = NoneT then NONE else SOME ret) /\
-   ce.ce_struct_fields = make_struct_fields_map_mods mods /\
-   ce.ce_returns_count = returns_stack_count
-     (\s. MAP (FST o SND) (get_struct_fields (make_struct_fields_map_mods mods) s)) ret` by
-    (qpat_assum `(_,_,_,_,_,_,_,_,_,_,_,_) = set_internal_package_target _ _`
-       ((REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) o SIMP_RULE (srw_ss())
-         [package_internal_fn_unit_def, set_internal_package_target_def,
-          subst_consts_fn_mods_def, LET_THM]) >>
-     qpat_assum `ce = _` SUBST1_TAC >>
-     simp[update_cenv_nonreentrant_def, build_compile_env_unit_def, LET_THM] >>
-     rpt (pairarg_tac >> simp[])) >>
+  drule source_internal_package_body_fields >> strip_tac >>
   qpat_assum `ce.ce_returns_count = _` (SUBST1_TAC o SYM) >>
   match_mp_tac (full_beta (Q.INST [`ty` |-> `ret`, `typing` |-> `typing`,
     `label` |-> `callee.fn_name`, `nr` |-> `is_nr`, `ctor` |-> `ctor_mode`,
@@ -8054,11 +8078,9 @@ Proof
   >- (strip_tac >> conj_tac
       >- suspend "nested_invokes" >>
       strip_tac >>
-      `?typed. type_stmts (function_entry_env art mods src vis formals) ret
-        (subst_consts_stmts_mods (consts_env_mods mods) stmts) = SOME typed` by
-        (drule_all check_contract_function_body_MEM >>
-         simp[check_function_body_def, LET_THM, IS_SOME_EXISTS]) >>
-      match_mp_tac (Q.INST [`typing` |-> `function_entry_env art mods src vis formals`]
+      drule_all checked_module_source_body_typing >> strip_tac >>
+      match_mp_tac (Q.INST [`typing` |-> `function_entry_env art mods src vis formals`,
+        `typed` |-> `next`]
         typed_source_internal_package_return_arity) >>
       asm_simp_tac bool_ss []) >>
   drule_then assume_tac lookup_function_MEM >>
@@ -11585,6 +11607,59 @@ Proof
   simp[package_internal_fn_unit_def, set_internal_package_target_def,
        update_cenv_nonreentrant_def, build_compile_env_unit_def, LET_THM] >>
   rpt (pairarg_tac >> simp[]) >> strip_tac >> gvs[]
+QED
+
+Triviality checked_writer_internal_package:
+  check_contract deploy layouts addr mods = SOME art /\
+  exports_ok layouts addr mods exps /\
+  classify_functions_unit mods exps = (exts,ints,fb,ctor,imp_ctors) /\
+  MEM source
+    (if deploy then
+       if IS_SOME ctor then
+         order_internals_unit (deploy_internal_order_unit ctor (ints ++ imp_ctors))
+           (ints ++ imp_ctors)
+       else []
+     else
+       order_internals_unit
+         (runtime_internal_order_unit (exported_runtime_fns mods exps)
+           (main_module mods) ints) ints) /\
+  set_internal_package_target rp.rpol_target
+    (package_internal_fn_unit mods T (K global_nonreentrant_slot) deploy
+      (if deploy then compute_immutables_len_unit
+        (get_struct_fields (make_struct_fields_map_mods mods)) mods else 0)
+      source) = (label,ce,params,has_buf,nr,key,tr,view,mode,ilen,ss,rt) ==>
+  (!vars rb pc imm. ^module_index_env mods deploy
+    (ce with <| ce_vars := vars; ce_return_buf := rb; ce_return_pc := pc;
+      ce_imm_alloca := imm; ce_alloca_locals := T |>)) /\
+  ~supported_stmts_expr_exists (^index_excluded_root art) ss
+Proof
+  BETA_TAC >> strip_tac >> conj_tac
+  >- (drule (full_beta internal_package_invoke_module_env) >> simp[]) >>
+  Cases_on `source` >> rename1 `MEM (src,decl) _` >>
+  `MEM (src,fn_decl_name decl) (linked_live_functions mods exps) /\
+    (MEM (src,decl) ints \/ deploy /\ MEM (src,decl) imp_ctors)` by
+    (Cases_on `deploy` >> fs[]
+     >- (Cases_on `IS_SOME ctor` >> fs[] >> conj_tac
+         >- drule_all_then ACCEPT_TAC packaged_deploy_internal_live >>
+         fs[order_internals_unit_mem, MEM_APPEND]) >>
+     conj_tac >- drule_all_then ACCEPT_TAC packaged_runtime_internal_live >>
+     fs[order_internals_unit_mem]) >>
+  mp_tac (Q.INST [`mode` |-> `deploy`, `src` |-> `src`, `f` |-> `decl`,
+    `cf` |-> `ctor`, `ctors` |-> `imp_ctors`] classified_pool_origin) >>
+  asm_simp_tac bool_ss [] >>
+  disch_then (qx_choosel_then [`tops`,`vis`,`mut`,`dnr`,`raw`,`name`,
+    `formals`,`defaults`,`ret`,`stmts`] strip_assume_tac) >>
+  qpat_x_assum `decl = _` SUBST_ALL_TAC >>
+  `MEM (src,name) (linked_live_functions mods exps)` by
+    fs[subst_consts_fn_mods_def, fn_decl_name_def] >>
+  drule_all vyperTypeCallGraphSoundnessTheory.linked_live_functions_function_live >>
+  strip_tac >>
+  mp_tac (Q.INST [`nr` |-> `dnr`] checked_module_source_body_typing) >>
+  asm_simp_tac bool_ss [] >> strip_tac >>
+  qpat_assum `set_internal_package_target _ _ = _`
+    (assume_tac o CONJUNCT1 o MATCH_MP source_internal_package_body_fields o SYM) >>
+  qpat_x_assum `ss = _` SUBST1_TAC >>
+  drule_all (full_beta typed_stmts_avoid_bad_index_roots) >> simp[]
 QED
 
 Triviality packaged_context_raw_invokes:
