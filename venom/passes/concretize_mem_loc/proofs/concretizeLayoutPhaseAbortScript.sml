@@ -41,15 +41,15 @@ Proof
 QED
 
 Theorem layout_guard_abort_step:
-  layout_cut_safe D lo ncut vs0 C q /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\
+  layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C q /\
+  EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   ~g.lop_pending /\ layout_ordinary_entry D lo vs0 C C' q0 es qs q g s t /\
   g.lop_config = JointConfig stk PG G tn fn inst s oms om hs h /\
   frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   g.lop_ids = birth::ids /\ g.lop_anns = (rp,rv)::anns /\
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   MEM inst.inst_opcode [ASSERT; ASSERT_UNREACHABLE; SELFDESTRUCT] /\
   step_inst_base inst s = Abort a post ==>
   ?tpost. step_inst_base inst t = Abort a tpost /\
@@ -58,7 +58,7 @@ Theorem layout_guard_abort_step:
       (Abort a post) (Abort a tpost)
 Proof
   strip_tac >>
-  `gas_cut ncut vs0 s /\ ptr_discipline_upto F lo ncut C vs0` by
+  `gas_cut ncut vs0 s /\ ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut C vs0` by
     (drule_all layout_ordinary_entry_cut >> simp[]) >>
   `layout_ordinary_trace vs0 C q0 es qs q g s /\
    layout_ordinary_state D lo C' q0 es qs g s t` by
@@ -82,13 +82,13 @@ Proof
 QED
 
 Theorem layout_returncopy_abort_step:
-  layout_cut_safe D lo ncut vs0 C q /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\
+  layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C q /\
+  EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   ~g.lop_pending /\ layout_ordinary_entry D lo vs0 C C' q0 es qs q g s t /\
   g.lop_config = JointConfig stk PG G tn fn inst s oms om hs h /\
   g.lop_ids = birth::ids /\ g.lop_anns = (rp,rv)::anns /\
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   inst.inst_opcode = RETURNDATACOPY /\ inst.inst_operands = [opd;ops;opn] /\
   eval_operand opd s = SOME dst /\ eval_operand ops s = SOME src /\
   eval_operand opn s = SOME sz /\ step_inst_base inst s = Abort a post ==>
@@ -98,7 +98,7 @@ Theorem layout_returncopy_abort_step:
       (Abort a post) (Abort a tpost)
 Proof
   strip_tac >>
-  `gas_cut ncut vs0 s /\ ptr_discipline_upto F lo ncut C vs0` by
+  `gas_cut ncut vs0 s /\ ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut C vs0` by
     (drule_all layout_ordinary_entry_cut >> simp[]) >>
   `layout_ordinary_trace vs0 C q0 es qs q g s /\
    layout_ordinary_state D lo C' q0 es qs g s t` by
@@ -118,7 +118,7 @@ Proof
     concretize_returncopy_bounds_abort_complete >>
   disch_then (drule_at (Pat `frame_reachable F _ _ _ _ _ _ _ _ _`)) >>
   disch_then (drule_at (Pat `resolved_config_ok _ _ _`)) >>
-  disch_then (drule_at (Pat `fn_ptr_ok _ _`)) >> simp[] >> strip_tac >>
+  disch_then (drule_at (Pat `fn_concretize_ptr_ok _ _`)) >> simp[] >> strip_tac >>
   metis_tac[layout_scoped_abort_embedding]
 QED
 

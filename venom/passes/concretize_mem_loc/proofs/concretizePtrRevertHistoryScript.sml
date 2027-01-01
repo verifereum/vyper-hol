@@ -1,5 +1,7 @@
 Theory concretizePtrRevertHistory
-Ancestors lowerDloadPtrRawReachable[qualified] concretizePtrLifetime concretizePtrChronologicalHistory
+Ancestors
+  o2PassContract[qualified]
+  lowerDloadPtrRawReachable[qualified] concretizePtrLifetime concretizePtrChronologicalHistory
   contextCodegenRel venomExecSemantics venomState venomInst venomWf
   venomInstProps venomExecProofs ptrDiscipline o1PassContract list arithmetic
 
@@ -153,17 +155,17 @@ Proof
 QED
 
 Theorem ptr_revert_lookup_labels[local]:
-  o1_ctx_shape ctx /\ lookup_function nm ctx.ctx_functions = SOME fn ==>
+  o1_ctx_shape_at ShapeO2 ctx /\ lookup_function nm ctx.ctx_functions = SOME fn ==>
   ALL_DISTINCT (fn_labels fn)
 Proof
-  rw[o1_ctx_shape_def, EVERY_MEM, o1_fn_shape_def, wf_function_def] >>
+  rw[o2PassContractTheory.o1_ctx_shape_at_def, EVERY_MEM, o2PassContractTheory.o1_fn_shape_at_def, wf_function_def] >>
   metis_tac[lookup_function_MEM]
 QED
 
 Theorem ptr_revert_frame_labels[local]:
   !vs0 ctx stk PG G tn fn inst s.
   frame_reachable F vs0 ctx stk PG G tn fn inst s ==>
-  o1_ctx_shape ctx ==>
+  o1_ctx_shape_at ShapeO2 ctx ==>
   ALL_DISTINCT (fn_labels fn) /\
   EVERY (\f. ALL_DISTINCT (fn_labels f.cf_fn)) stk
 Proof
@@ -172,7 +174,7 @@ Proof
 QED
 
 Theorem ptr_chrono_history_labels:
-  o1_ctx_shape ctx /\ ptr_chrono_history vs0 ctx h endpoint ==>
+  o1_ctx_shape_at ShapeO2 ctx /\ ptr_chrono_history vs0 ctx h endpoint ==>
   EVERY (\obs. ALL_DISTINCT (fn_labels obs.po_fn)) h
 Proof
   strip_tac >> drule ptr_chrono_history_reachable >>
@@ -181,7 +183,7 @@ Proof
 QED
 
 Theorem ptr_chrono_ordinary_non_revert:
-  o1_ctx_shape ctx /\ ptr_chrono_history vs0 ctx h endpoint /\
+  o1_ctx_shape_at ShapeO2 ctx /\ ptr_chrono_history vs0 ctx h endpoint /\
   ~in_revert_forward endpoint.po_fn endpoint.po_state /\
   endpoint.po_inst.inst_opcode <> ASSIGN ==>
   EVERY (\obs. ~in_revert_forward obs.po_fn obs.po_state) h

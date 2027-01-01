@@ -8,6 +8,7 @@ Ancestors
   concretizePtrRequestHistory concretizePtrOpaqueRetpc
   concretizeMemLocDefs passSharedDefs o1PassContract unitShapeDefs
   ptrDiscipline venomExecSemantics opcodeClass venomWf venomInst venomState list finite_map pred_set
+  concretizePtrRow
 
 Theorem ptr_dalloca_historical_sample:
   ptr_paired_prefix R lp positions lo vs C C'
@@ -128,7 +129,7 @@ Proof
   `!key data. MEM a.po_inst.inst_opcode [SSTORE;TSTORE;ISTORE] /\
     a.po_inst.inst_operands = [key;data] ==>
     eval_operand key t.po_state = eval_operand key a.po_state` by
-    (rpt strip_tac >> drule_all ptr_dalloca_store_selector_equal >> simp[]) >>
+    (rpt strip_tac >> imp_res_tac fn_ptr_ok_concretize_ptr_ok >> drule_all ptr_dalloca_store_selector_equal >> simp[]) >>
   Cases_on `a.po_inst.inst_opcode = ALLOCA`
   >- (`t.po_inst = a.po_inst \/ t.po_inst.inst_opcode = ASSIGN \/
        t.po_inst.inst_opcode = NOP` by
@@ -145,7 +146,7 @@ Proof
   `step_inst fuelT C' a.po_inst t.po_state = OK postT` by metis_tac[] >>
   irule ptr_dalloca_persistent_next >> simp[] >> strip_tac >>
   `MEM a.po_inst.inst_opcode [CALL;DELEGATECALL;CREATE;CREATE2]` by simp[] >>
-  drule_all ptr_dalloca_oracle_adoption >> simp[]
+  imp_res_tac fn_ptr_ok_concretize_ptr_ok >> drule_all ptr_dalloca_oracle_adoption >> simp[]
 QED
 
 (* Use the actual ordinary chronology witnesses; no equality between a

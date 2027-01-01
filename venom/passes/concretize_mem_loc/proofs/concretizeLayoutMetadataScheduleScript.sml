@@ -1,5 +1,8 @@
 Theory concretizeLayoutMetadataSchedule
-Ancestors concretizeAnalysisSummaryCoverage concretizeAnalysisMetadata concretizeLayoutMetadata concretizeAnalysisMetadataOwnership
+Ancestors
+  o2PassContract[qualified]
+  o2ConcretizeSharedPilotScratch
+  concretizeAnalysisSummaryCoverage concretizeAnalysisMetadata concretizeLayoutMetadata concretizeAnalysisMetadataOwnership
   concretizeAnalysisMetadataSchedule concretizeAnalysisOwnership
   staticLayoutAllocatorProofs concretizeStageLookup o1PassContract
   o1ScheduleDecomp concretizeMemLocDefs venomWf venomInst list pair
@@ -63,7 +66,8 @@ QED
 
 Theorem concretize_stage_canonical_bounded[local]:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   callee_first names C.ctx_functions ==>
   !n name fn out.
@@ -72,8 +76,9 @@ Theorem concretize_stage_canonical_bounded[local]:
     lookup_function name C'.ctx_functions = SOME out ==>
     EVERY (\(a,p,s). canonical_metadata C C' a p s) out.fn_mems_used
 Proof
-  strip_tac >> completeInduct_on `n` >> rpt strip_tac >>
-  drule_all concretize_stage_lookup >> strip_tac >> gvs[] >>
+  strip_tac >>
+  completeInduct_on `n` >> rpt strip_tac >>
+  drule_all_then strip_assume_tac concretize_stage_lookup >> gvs[] >>
   irule concretize_context_canonical_metadata >>
   `MEM fn C.ctx_functions` by metis_tac[lookup_function_MEM] >>
   `fn.fn_name = name` by metis_tac[lookup_function_selected_name] >>
@@ -90,12 +95,14 @@ Proof
     (qpat_x_assum `!m. m < n ==> _` (qspec_then `j` mp_tac) >>
      simp[] >> disch_then irule >>
      qexistsl_tac [`callee`, `name'`] >> simp[]) >>
-  drule_all concretize_walk_view_mems_used >> strip_tac >> gvs[]
+  drule_then (drule_all_then strip_assume_tac)
+    (iffLR concretize_view_mems_kept_def) >> gvs[]
 QED
 
 Theorem concretize_stage_canonical_metadata:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   callee_first names C.ctx_functions /\
   lookup_function name C.ctx_functions = SOME fn /\
@@ -112,28 +119,32 @@ QED
 
 Theorem concretize_observed_canonical_metadata:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   callee_first names C.ctx_functions /\
-  MEM caller C.ctx_functions /\ o1_walk_view rpolicy 2 C' caller observed /\
+  MEM caller C.ctx_functions /\ view C' caller observed /\
   MEM name (fn_invoke_targets caller) /\
   lookup_function name observed.cu_context.ctx_functions = SOME g ==>
   EVERY (\(a,p,s). canonical_metadata C C' a p s) g.fn_mems_used
 Proof
-  strip_tac >> drule_all source_invoke_lookup >> strip_tac >>
+  strip_tac >>
+  drule_all source_invoke_lookup >> strip_tac >>
   drule_all concretize_stage_lookup >> strip_tac >>
   `EVERY (\(a,p,s). canonical_metadata C C' a p s) out.fn_mems_used` by
     metis_tac[concretize_stage_canonical_metadata] >>
-  gvs[o1_walk_view_def] >>
-  drule_all concretize_walk_view_mems_used >> strip_tac >> gvs[]
+  gvs[] >>
+  drule_then (drule_all_then strip_assume_tac)
+    (iffLR concretize_view_mems_kept_def) >> gvs[]
 QED
 
 Theorem concretize_import_canonical_metadata:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   callee_first names C.ctx_functions /\
-  MEM caller C.ctx_functions /\ o1_walk_view rpolicy 2 C' caller observed ==>
+  MEM caller C.ctx_functions /\ view C' caller observed ==>
   EVERY (\(a,p,s). canonical_metadata C C' a p s)
     (imported_mems_used observed.cu_context caller)
 Proof
@@ -151,6 +162,7 @@ Theorem concretize_stage_member_canonical:
   EVERY (\(a,p,s). canonical_metadata C C' a p s) out.fn_mems_used
 Proof
   strip_tac >>
+  imp_res_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >>
   `MAP (\f. f.fn_name) C'.ctx_functions = MAP (\f. f.fn_name) C.ctx_functions` by
     (qpat_x_assum `ctx_pass_stage _ _ _ _ _` mp_tac >>
      simp[ctx_pass_stage_def] >> strip_tac >>
@@ -168,7 +180,9 @@ Proof
   `?fn. lookup_function out.fn_name C.ctx_functions = SOME fn` by
     (Cases_on `lookup_function out.fn_name C.ctx_functions` >> simp[] >>
      metis_tac[lookup_function_not_mem]) >>
-  metis_tac[concretize_stage_canonical_metadata]
+  metis_tac[(PURE_REWRITE_RULE
+    [concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept, AND_CLAUSES]
+    (Q.INST [`view` |-> `o1_walk_view rpolicy 2`] concretize_stage_canonical_metadata))]
 QED
 
 Theorem concretize_stage_metadata_coherent:
@@ -190,10 +204,11 @@ QED
 
 Theorem concretize_observed_import_coherent:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
-  MEM caller C.ctx_functions /\ o1_walk_view rpolicy 2 C' caller observed /\
+  MEM caller C.ctx_functions /\ view C' caller observed /\
   MEM name (fn_invoke_targets caller) /\
   lookup_function name observed.cu_context.ctx_functions = SOME g /\
   MEM (a,p,s) g.fn_mems_used /\
@@ -208,10 +223,11 @@ QED
 
 Theorem concretize_observed_exact_import:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
-  MEM caller C.ctx_functions /\ o1_walk_view rpolicy 2 C' caller observed /\
+  MEM caller C.ctx_functions /\ view C' caller observed /\
   MEM inst (fn_insts caller) /\ inst.inst_opcode = INVOKE /\
   inst.inst_operands = Label name :: args /\
   lookup_function name observed.cu_context.ctx_functions = SOME g /\
@@ -240,9 +256,12 @@ Theorem concretize_observed_metadata_coherent:
   p = q /\ s = t
 Proof
   strip_tac >>
+  imp_res_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >>
   `EVERY (\(a,p,s). canonical_metadata C C' a p s) f.fn_mems_used /\
    EVERY (\(a,p,s). canonical_metadata C C' a p s) g.fn_mems_used` by
-    (conj_tac >> irule concretize_observed_canonical_metadata >>
+    (conj_tac >> irule (PURE_REWRITE_RULE
+      [concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept, AND_CLAUSES]
+      (Q.INST [`view` |-> `o1_walk_view rpolicy 2`] concretize_observed_canonical_metadata)) >>
      goal_assum (drule_at Any) >> metis_tac[]) >>
   gvs[EVERY_MEM, FORALL_PROD] >> metis_tac[canonical_metadata_unique]
 QED

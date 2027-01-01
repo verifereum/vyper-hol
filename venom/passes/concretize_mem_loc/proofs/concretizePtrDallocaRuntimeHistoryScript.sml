@@ -1,5 +1,8 @@
 Theory concretizePtrDallocaRuntimeHistory
 Ancestors
+  concretizePtrRow
+  o2ConcretizeSharedPilotScratch
+  o2PassContract[qualified]
   concretizePtrDallocaHistoricalRead concretizePtrDallocaHistoricalPersistent
   concretizePtrDallocaEndpointDemands concretizePtrDallocaActualWrites
   concretizePtrPairedPrefix concretizePtrStructuralTranscript concretizePtrStructuralTrace
@@ -100,7 +103,7 @@ Proof
     `s` |-> `(EL n0 h).po_state`, `t` |-> `(EL q ht).po_state`,
     `inst` |-> `(EL n0 h).po_inst`]
     (INST_TYPE [alpha |-> ``:num``] ptr_dalloca_runtime_mask_demands)) >>
-  (impl_tac >- (fs[MEM] >> metis_tac[])) >> simp[]
+  (impl_tac >- (fs[MEM] >> metis_tac[fn_ptr_ok_concretize_ptr_ok])) >> simp[]
 QED
 
 (* The two raw executions below are obtained from the actual adjacent
@@ -114,7 +117,7 @@ Theorem ptr_dalloca_runtime_chrono_next:
       (?pos. at.po_inst.inst_operands = [Lit pos]) /\
       at.po_inst.inst_outputs = a.po_inst.inst_outputs) \/
    (a.po_inst.inst_opcode <> ALLOCA /\ at.po_inst = a.po_inst)) /\
-  fn_ptr_ok P a.po_fn /\ MEM a.po_inst (fn_insts a.po_fn) /\
+  fn_concretize_ptr_ok P a.po_fn /\ MEM a.po_inst (fn_insts a.po_fn) /\
   FDOM a.po_prov SUBSET fn_pv P a.po_fn /\
   ((a.po_inst.inst_opcode = ADD \/ a.po_inst.inst_opcode = SUB) ==>
      ?x y. a.po_inst.inst_operands = [x;y]) /\
@@ -212,7 +215,7 @@ QED
 (* Assemble every local runtime premise at the actual matched departure. *)
 Theorem ptr_paired_stage_alloca_position:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc) view C C' /\
-  EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\ o1_ctx_shape C /\
+  EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\ o1_ctx_shape_at ShapeO2 C /\
   ptr_stage_placements C' positions /\ MEM a.po_fn C.ctx_functions /\
   MEM a.po_inst (fn_insts a.po_fn) /\ a.po_inst.inst_opcode = ALLOCA /\
   ptr_paired_code R lp positions a.po_fn at.po_fn /\ ptr_paired_cursor lp a at ==>
@@ -302,6 +305,7 @@ Theorem ptr_dalloca_historical_runtime_next_static:
   (EL (SUC q) ht).po_state.vs_params = t.po_state.vs_params
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   qpat_assum `ptr_dalloca_ghost_sample _ _ _ _ _ _ _`
     (strip_assume_tac o SIMP_RULE (srw_ss())
       [ptr_dalloca_ghost_sample_def, ptr_dalloca_ghost_compare_def]) >>
@@ -353,6 +357,7 @@ Proof
   drule o1_ctx_shape_instructions_wf >> strip_tac >>
   `frame_reachable F vs C a.po_stack a.po_params a.po_prov a.po_taint
      a.po_fn a.po_inst a.po_state` by fs[ptr_observation_reachable_def] >>
+  imp_res_tac (MATCH_MP listTheory.EVERY_MONOTONIC (Q.GEN `fn` fn_ptr_ok_concretize_ptr_ok)) >>
   mp_tac (Q.INST [`P` |-> `P0`, `fn` |-> `a.po_fn`,
     `G` |-> `a.po_prov`, `PG` |-> `a.po_params`, `tn` |-> `a.po_taint`,
     `s` |-> `a.po_state`, `inst` |-> `a.po_inst`, `stk` |-> `a.po_stack`,
@@ -434,6 +439,7 @@ Proof
   `ptr_chrono_step C' t (EL (SUC q) ht)` by
     (drule ptr_structural_trace_target >> strip_tac >>
      metis_tac[ptr_chrono_history_adjacent]) >>
+  imp_res_tac fn_ptr_ok_concretize_ptr_ok >>
   mp_tac (Q.INST [
     `C` |-> `C`, `Ct` |-> `C'`, `token` |-> `token`,
     `a` |-> `a`, `b` |-> `EL (SUC n0) h`,

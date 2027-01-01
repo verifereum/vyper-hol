@@ -1,5 +1,6 @@
 Theory concretizeAnalysisOriginCoverage
 Ancestors
+  concretizePtrRow
   concretizeAnalysisOriginReach concretizeAnalysisOriginFlow
   concretizeAnalysisCoverage concretizeAnalysisBaseModel singleWriterScan
   concretizeAnalysisBoundary basePtrDefs concretizeMemLocDefs
@@ -50,7 +51,7 @@ Proof
 QED
 
 Theorem bp_flow_production_coverage:
-  fn_ptr_ok P fn /\ pre_fmp_syntax_ok fn /\ ssa_form fn /\
+  fn_concretize_ptr_ok P fn /\ pre_fmp_syntax_ok fn /\ ssa_form fn /\
   (!i. MEM i (fn_insts fn) ==> MEM i (bp_scan_insts fn cfg.cfg_dfs_pre)) /\
   bp_flow fn aid v ==>
   Allocation aid IN bp_bases (bp_analyze_fuel (concretize_memloc_fuel fn) cfg fn) v
@@ -61,7 +62,7 @@ QED
 
 Theorem origin_frame_current_base_coverage:
   origin_frame_reachable vs0 ctx stk PG G tn fn inst s oms om /\
-  EVERY (fn_ptr_ok P) ctx.ctx_functions /\ EVERY wf_function ctx.ctx_functions /\
+  EVERY (fn_concretize_ptr_ok P) ctx.ctx_functions /\ EVERY wf_function ctx.ctx_functions /\
   pre_fmp_syntax_ok fn /\ ssa_form fn /\
   (!i. MEM i (fn_insts fn) ==> MEM i (bp_scan_insts fn cfg.cfg_dfs_pre)) /\
   FLOOKUP om v = SOME (OriginLocal aid,site) ==>
@@ -76,7 +77,7 @@ QED
 
 Theorem origin_frame_saved_base_coverage:
   origin_frame_reachable vs0 ctx stk PG G tn fn inst s oms om /\
-  EVERY (fn_ptr_ok P) ctx.ctx_functions /\ EVERY wf_function ctx.ctx_functions /\
+  EVERY (fn_concretize_ptr_ok P) ctx.ctx_functions /\ EVERY wf_function ctx.ctx_functions /\
   n < LENGTH stk /\ pre_fmp_syntax_ok (EL n stk).cf_fn /\
   ssa_form (EL n stk).cf_fn /\
   (!i. MEM i (fn_insts (EL n stk).cf_fn) ==>
@@ -89,5 +90,6 @@ Proof
   `bp_flow (EL n stk).cf_fn aid v` by metis_tac[origin_frame_saved_local_path] >>
   drule origin_frame_flow_invariant >> disch_then (qspec_then `P` mp_tac) >>
   simp[] >> simp[EVERY_MEM, LIST_REL_EL_EQN] >>
-  rpt strip_tac >> irule bp_flow_production_coverage >> fs[EVERY_MEM] >> metis_tac[]
+  rpt strip_tac >> irule bp_flow_production_coverage >> fs[EVERY_MEM] >>
+  metis_tac[]
 QED

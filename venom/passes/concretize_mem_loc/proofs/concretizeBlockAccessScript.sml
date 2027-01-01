@@ -1,5 +1,8 @@
 Theory concretizeBlockAccess
 Ancestors
+  o2UnitShapeDefs
+  o2ConcretizeSharedPilotScratch
+  concretizeAnalysisMetadataSchedule[qualified]
   concretizeStageBlockEnd concretizePtrStagePlacements concretizePtrPlacementBounds
   concretizePtrDallocaEndpointDemands concretizePtrDallocaDisciplineTransport
   concretizePtrDallocaGhostInterface concretizePtrPrefixLedger concretizePtrOwnerPath
@@ -40,9 +43,11 @@ Theorem concretize_block_access:
     FLOOKUP at.po_prov v = SOME site) ==>
   access_ok bound at.po_prov at.po_fn a.po_inst at.po_state
 Proof
+  assume_tac concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `lo <= bound` by
-    (drule_all concretize_stage_entry_reserved_block_end >> strip_tac >> gvs[]) >>
+    (imp_res_tac o1_ctx_shape_implies_o2 >>
+      drule_all concretize_stage_entry_reserved_block_end >> strip_tac >> gvs[]) >>
   `!ops tok aid b sz p.
      (mem_read_ops a.po_inst = SOME ops \/ mem_write_ops a.po_inst = SOME ops) /\
      op_prov TG ops.iao_ofst = SOME (tok,aid) /\
@@ -57,7 +62,15 @@ Proof
           (mp_tac o Q.SPEC `v` o CONJUNCT1 o REWRITE_RULE[ptr_ledger_erases_def]) >>
         simp[ptr_owner_erases_def]) >>
      conj_tac >- (drule_all concretize_stage_tagged_block_end >> strip_tac >> gvs[]) >>
+     imp_res_tac o1_ctx_shape_implies_o2 >>
      drule_all ptr_stage_placements_strict_bound >> simp[]) >>
+  `MEM a.po_fn C.ctx_functions` by
+    (fs[concretizePtrChronologicalHistoryTheory.ptr_observation_reachable_def] >>
+     metis_tac[ptrSafeRunTheory.frame_reachable_functions_member]) >>
+  `o2_label_positions_ok a.po_inst` by
+    (irule inst_shape_ok_o2_label_positions_ok >>
+     fs[o1_ctx_shape_def, o1_fn_shape_def, unitShapeDefsTheory.fn_shape_ok_def, listTheory.EVERY_MEM] >>
+     metis_tac[]) >>
   mp_tac (Q.INST [`fn` |-> `a.po_fn`, `ft` |-> `at.po_fn`,
     `inst` |-> `a.po_inst`, `G` |-> `a.po_prov`, `Gout` |-> `at.po_prov`,
     `tn` |-> `a.po_taint`, `tnt` |-> `at.po_taint`, `s` |-> `a.po_state`,

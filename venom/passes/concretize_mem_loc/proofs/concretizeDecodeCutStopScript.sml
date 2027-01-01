@@ -1,5 +1,6 @@
 Theory concretizeDecodeCutStop
 Ancestors
+  o2ConcretizeSharedPilotScratch
   concretizeDecodeRelocation concretizeDecodeCutGhosts concretizeDecodeTargetStop concretizePtrDecodeCut
   concretizePtrPairedPrefix concretizePtrStructuralTrace concretizePtrStructuralTranscript
   concretizePtrChronologicalHistory ptrDiscipline
@@ -27,6 +28,7 @@ Theorem ptr_paired_prefix_decode_stop_relocated:
   decode_stop at.po_prov at.po_taint at.po_fn at.po_state
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   drule_all ptr_paired_decode_prefix_ghosts >> strip_tac >>
   drule ptr_paired_prefix_memory >> strip_tac >>
   drule_all ptr_paired_decode_layout_witness >>

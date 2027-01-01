@@ -1,5 +1,6 @@
 Theory concretizeLayoutDelegate
-Ancestors concretizeLayoutCutSafe concretizeLayoutDelegateBoundary
+Ancestors concretizePtrRow ptrStaticDiscipline o2ConcretizeSharedPilotScratch[qualified]
+  concretizeLayoutCutSafe concretizeLayoutDelegateBoundary
   concretizeLayoutExternalCall concretizeLayoutExternalRequests
   venomCallOracleDefs extCallOracle lowerDloadExternalEffects
   concretizeLayoutCleanRead concretizeLayoutSupplement concretizeLayoutReaderContext
@@ -316,17 +317,18 @@ QED
 
 Theorem concretize_delegate_local_complete_headroom_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   EVERY wf_function C.ctx_functions /\
-  vs0.vs_allocas = FEMPTY /\ layout_cut_safe D lo ncut vs0 C q /\ callee_first names C.ctx_functions /\ EVERY pre_fmp_syntax_ok C.ctx_functions /\
+  vs0.vs_allocas = FEMPTY /\ layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C q /\ callee_first names C.ctx_functions /\ EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   (ctx_has_dalloca C ==>
      ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs0.vs_initial_fmp) /\
   fixed_region_reserved lo C /\ activation_depth q0 = 0 /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\
+  EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   joint_trace vs0 C q0 es qs q /\ c < LENGTH es /\
   EL c (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
@@ -336,7 +338,7 @@ Theorem concretize_delegate_local_complete_headroom_static:
   (~ctx_has_dalloca C ==> resolved_complete (EL c (q0::qs)) ((rp,rv)::anns)) /\
   lifetime_ok n (birth::ids) (JointConfig stk PG G tn fn inst s oms om hs h) /\
   ~joint_read_exempt (EL c (q0::qs)) /\
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   relocation_env s t /\ relocation_reader_context s t /\
   local_rel (\u. F)
     (guarded_ptr (retpc_var fn)
@@ -415,7 +417,7 @@ Proof
      `gas_cut ncut vs0 s` by
        metis_tac[layout_cut_safe_edge_frame, layout_cut_safe_frame,
                  layout_cut_safe_frame_cfg] >>
-     `taint_within_upto F D ncut C vs0` by fs[layout_cut_safe_def] >>
+     `taint_within_upto F D ncut C vs0` by fs[layout_cut_safe_of_def] >>
      `inst.inst_opcode <> INVOKE` by simp[] >>
      `step_inst 0 C inst s = OK post` by
        gvs[venomExecSemanticsTheory.step_inst_non_invoke] >>
@@ -470,9 +472,9 @@ Resume concretize_delegate_local_complete_headroom_static[scalar]:
   `!v. op = Var v ==> FLOOKUP rv v = NONE` by
     (rpt strip_tac >> spose_not_then assume_tac >>
      `v IN fn_pv P fn` by metis_tac[] >>
-     `ptr_use_ok P (fn_pv P fn) inst` by
-       (irule (cj 8 fn_ptr_ok_non_setfmp) >> fs[MEM]) >>
-     gvs[ptr_use_ok_def, is_pointer_preserving_op_def,
+     `ptr_use_static_o2_ok P (fn_pv P fn) inst` by
+       (irule (cj 7 fn_concretize_ptr_ok_non_setfmp) >> fs[MEM]) >>
+     gvs[ptr_use_static_o2_ok_def, ptr_addr_only_def, is_pointer_preserving_op_def,
          mem_write_ops_def, mem_read_ops_def] >>
      qpat_x_assum `!v. _ ==> _` (qspec_then `v` mp_tac) >>
      Cases_on `opd = Var v` >> gvs[] >>
@@ -497,10 +499,10 @@ Resume concretize_delegate_local_complete_headroom_static[output]:
       joint_relocation_demand lo (concretize_positions C') q0 es qs c a b /\
       ~(w2n roT <= b /\ b < w2n roT+LENGTH (TAKE (w2n rs) post.vs_returndata)))` by
     (irule concretize_clean_write_geometry_headroom_static >> simp[] >>
-     goal_assum (drule_at (Pat `layout_cut_safe _ _ _ _ _ _`)) >>
+     goal_assum (drule_at (Pat `layout_cut_safe_of fn_concretize_ptr_ok _ _ _ _ _ _`)) >>
      goal_assum (drule_at (Pat `local_rel _ _ _ _ _ _ _`)) >>
      goal_assum (drule_at (Pat `joint_trace _ _ _ _ _ _`)) >> simp[] >>
-     goal_assum (drule_at (Pat `fn_ptr_ok _ _`)) >>
+     goal_assum (drule_at (Pat `fn_concretize_ptr_ok _ _`)) >>
      goal_assum (drule_at (Pat `lifetime_ok _ _ _`)) >>
      goal_assum (drule_at (Pat `resolved_config_ok _ _ _`)) >>
      goal_assum (drule_at (Pat `callee_first _ _`)) >>
@@ -577,7 +579,14 @@ Theorem concretize_delegate_local_complete:
       (step_taint inst s post tn) (step_taint inst t tpost un) /\
     relocation_env post tpost /\ relocation_reader_context post tpost
 Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL concretize_delegate_local_complete_headroom_static) >>
+  rpt gen_tac >> mp_tac (PURE_REWRITE_RULE
+    [concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept, AND_CLAUSES]
+    (Q.INST [`view` |-> `o1_walk_view rpolicy 2`] (SPEC_ALL concretize_delegate_local_complete_headroom_static))) >>
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
+  mp_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >>
+  mp_tac o2ConcretizeSharedPilotScratchTheory.o1_fn_shape_implies_o2 >>
+  mp_tac (Q.INST [`n` |-> `ncut`] layout_cut_safe_implies_of) >>
+  mp_tac fn_ptr_ok_concretize_ptr_ok >>
+  mp_tac (Q.INST [`l` |-> `C.ctx_functions`] (MATCH_MP listTheory.EVERY_MONOTONIC (Q.GEN `fn` fn_ptr_ok_concretize_ptr_ok))) >>
   tautLib.TAUT_TAC
 QED

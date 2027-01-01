@@ -1,5 +1,11 @@
 Theory gasFocusConcretizeGhostCutHistory
 Ancestors
+  o2ConcretizeSharedPilotScratch
+  o1SafeUptoOf
+  concretizePtrRow
+  o2UnitShapeDefs[qualified]
+  o2PassContract[qualified]
+  concretizeAnalysisMetadataSchedule[qualified]
   ptrSafeRun[qualified]
   gasFocusConcretizeGhostCutDemand gasFocusConcretizeGhostCutPoints contextActiveInstProps
   gasFocusConcretizeGhostCutEffect gasFocusConcretizeGhostCutNext
@@ -20,13 +26,14 @@ Theorem focus_concretize_cut_ghost_history_ptr_safe:
   ptr_paired_prefix R lp positions lo vs C C'
     h endpoint ht at done tokens registry births PT TG saved entries H calls ws /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
-  o1_ctx_shape C /\ EVERY all_reachable C.ctx_functions /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
+  o1_ctx_shape_at ShapeO2 C /\ EVERY all_reachable C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\
   o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
   code_layout_valid vs /\ EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   alloca_frontier_upto n C vs /\ fixed_region_reserved lo C /\
-  o1_ptr_safe_upto D lo n C vs /\ gas_cut n vs at.po_state /\
+  o1_ptr_safe_upto_of fn_concretize_ptr_ok D lo n C vs /\ gas_cut n vs at.po_state /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\
   max_live_eom C' = SOME eom /\ (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) /\
@@ -220,7 +227,7 @@ Proof
      qpat_assum `EL (SUC i) H = _` (irule_at Any) >>
      qpat_assum `FLOOKUP TGw u = SOME (tok,id)` (irule_at Any) >>
      qpat_assum `p + ix IN (EL r ht).po_taint.t_mem` (irule_at Any) >>
-     qpat_assum `o1_ptr_safe_upto D lo n C vs` (irule_at Any) >>
+     qpat_assum `o1_ptr_safe_upto_of fn_concretize_ptr_ok D lo n C vs` (irule_at Any) >>
      qpat_assum `max_live_eom C' = SOME eom` (irule_at Any) >>
      qpat_assum `callee_first names C.ctx_functions` (irule_at Any) >>
      qpat_assum `ctx_pass_stage rpolicy _ _ C C'` (irule_at Any) >>
@@ -299,7 +306,7 @@ Proof
        (mp_tac o REWRITE_RULE [ptr_observation_reachable_def]) >>
      strip_tac >> drule ptrSafeRunTheory.frame_reachable_functions_member >> simp[]) >>
   `fn_inst_ids_distinct (EL i h).po_fn` by
-    (fs[o1_ctx_shape_def, o1_fn_shape_def, wf_function_def, EVERY_MEM] >> metis_tac[]) >>
+    (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, wf_function_def, EVERY_MEM] >> metis_tac[]) >>
   `q < LENGTH ht` by decide_tac >>
   `ptr_paired_cursor lp (EL i h) (EL q ht)` by
     (drule (cj 2 ptr_paired_prefix_alignment) >>
@@ -337,13 +344,13 @@ Proof
      before_row0 before_row1 before_row2 before_row3 before_row4 before_row5` by
     (drule ptr_structural_transcript_ownership >> disch_then (qspec_then `i` mp_tac) >>
      simp[ptr_snapshot_ownership_def] >> decide_tac) >>
-  `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
-    (fs[o1SafeUptoTheory.o1_ptr_safe_upto_def,
-        o1SafeUptoTheory.ptr_discipline_upto_def, EVERY_MEM] >> metis_tac[]) >>
+  `?P. EVERY (fn_concretize_ptr_ok P) C.ctx_functions` by
+    (fs[o1_ptr_safe_upto_of_def,
+        ptr_discipline_upto_of_def, EVERY_MEM] >> metis_tac[]) >>
   drule_all gasFocusConcretizeTaggedSupportTheory.ptr_focus_source_tagged_support >> strip_tac >>
-  `fn_ptr_ok P (EL i h).po_fn` by fs[EVERY_MEM] >>
+  `fn_concretize_ptr_ok P (EL i h).po_fn` by fs[EVERY_MEM] >>
   `opaque_use_ok (EL i h).po_fn` by
-    (fs[o1_ctx_shape_def, o1_fn_shape_def, unitShapeDefsTheory.fn_shape_ok_def, EVERY_MEM] >> metis_tac[]) >>
+    (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, o2UnitShapeDefsTheory.fn_shape_ok_at_def, EVERY_MEM] >> metis_tac[]) >>
   `MEM (EL i h).po_inst (fn_insts (EL i h).po_fn)` by
     (qpat_assum `ptr_chrono_step C (EL i h) _` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >>
@@ -374,8 +381,8 @@ Proof
      >- (irule ptr_dalloca_actual_fresh_bytes >>
          qhdtm_assum `ptr_paired_prefix` (irule_at Any) >> qexists `q` >> simp[]) >>
      conj_tac >- (
-       `ptr_discipline_upto F lo n C vs` by
-         fs[o1SafeUptoTheory.o1_ptr_safe_upto_def] >>
+       `ptr_discipline_upto_of F fn_concretize_ptr_ok lo n C vs` by
+         fs[o1_ptr_safe_upto_of_def] >>
        `~in_revert_forward (EL (EL q done) h).po_fn (EL (EL q done) h).po_state` by
          (qpat_assum `EVERY _ done` (qspec_then `q` mp_tac o REWRITE_RULE [EVERY_EL]) >> simp[]) >>
        qpat_assum `EL q done = i` (SUBST_ALL_TAC o SYM) >>
@@ -528,7 +535,7 @@ Proof
     `FDOM (EL i h).po_prov SUBSET fn_pv P (EL i h).po_fn` by
       (qpat_assum `ptr_observation_reachable vs C (EL i h)`
          (assume_tac o REWRITE_RULE [ptr_observation_reachable_def]) >>
-       drule lowerDloadPtrSupportTheory.frame_reachable_prov_supported >>
+       drule o2ConcretizeSharedPilotScratchTheory.frame_reachable_prov_supported_weak >>
        disch_then (qspec_then `P` (mp_tac o cj 2)) >>
        simp[GSYM EVERY_MEM] >> metis_tac[]) >>
     drule_all focus_cut_ghost_runtime_next_with_positions >>
@@ -554,12 +561,12 @@ Proof
   >- (
     `!name fn. lookup_function name C.ctx_functions = SOME fn ==>
        first_block_no_phi fn` by
-      (fs[o1_ctx_shape_def, EVERY_MEM, o1_fn_shape_def] >>
+      (fs[o2PassContractTheory.o1_ctx_shape_at_def, EVERY_MEM, o2PassContractTheory.o1_fn_shape_at_def] >>
        metis_tac[lookup_function_MEM]) >>
     `!name fn. lookup_function name C'.ctx_functions = SOME fn ==>
        first_block_no_phi fn` by
       (qpat_assum `ctx_pass_stage _ _ _ C C'` mp_tac >>
-       qpat_assum `o1_ctx_shape C` mp_tac >>
+       qpat_assum `o1_ctx_shape_at ShapeO2 C` mp_tac >>
        qpat_assum `EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions` mp_tac >>
        POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >>
        `MEM fn C'.ctx_functions` by metis_tac[lookup_function_MEM] >>
@@ -574,7 +581,7 @@ Proof
         wf_function (EL j C.ctx_functions) /\
         first_block_no_preds (EL j C.ctx_functions) /\
         first_block_no_phi (EL j C.ctx_functions)` by
-         fs[o1_ctx_shape_def, EVERY_MEM, o1_fn_shape_def] >>
+         fs[o2PassContractTheory.o1_ctx_shape_at_def, EVERY_MEM, o2PassContractTheory.o1_fn_shape_at_def] >>
        gvs[fn_pass_step_def, execute_configured_fn_pass_concretize, AllCaseEqs()] >>
        drule_all concretize_function_fresh_positions >> strip_tac >>
        `first_block_no_phi (concretize_function_with_positions layout.cl_positions
@@ -681,13 +688,14 @@ Theorem focus_concretize_cut_ghost_endpoint_ptr_safe:
   ptr_paired_prefix R lp positions lo vs C C'
     h endpoint ht at done tokens registry births PT TG saved entries H calls ws /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
-  o1_ctx_shape C /\ EVERY all_reachable C.ctx_functions /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
+  o1_ctx_shape_at ShapeO2 C /\ EVERY all_reachable C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\
   o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
   code_layout_valid vs /\ EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   alloca_frontier_upto n C vs /\ fixed_region_reserved lo C /\
-  o1_ptr_safe_upto D lo n C vs /\ gas_cut n vs at.po_state /\
+  o1_ptr_safe_upto_of fn_concretize_ptr_ok D lo n C vs /\ gas_cut n vs at.po_state /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\
   max_live_eom C' = SOME eom /\ (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) /\

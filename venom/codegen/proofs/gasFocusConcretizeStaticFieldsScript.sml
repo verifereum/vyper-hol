@@ -1,5 +1,9 @@
 Theory gasFocusConcretizeStaticFields
 Ancestors
+  ptrStaticDiscipline
+  concretizePtrRow
+  o2UnitShapeDefs[qualified]
+  o2PassContract[qualified]
   gasFocusConcretizeTaggedSupport
   concretizePtrPairedPrefix concretizePtrStructuralTranscript
   concretizePtrStructuralTrace concretizePtrSharedFields
@@ -16,8 +20,8 @@ Ancestors
 Theorem ptr_focus_paired_static_fields:
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
-  o1_ctx_shape C /\ raw_mem_ok C a.po_fn a.po_inst a.po_state /\
-  (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
+  o1_ctx_shape_at ShapeO2 C /\ raw_mem_ok C a.po_fn a.po_inst a.po_state /\
+  (?P. EVERY (fn_concretize_ptr_ok P) C.ctx_functions) /\
   (a.po_inst.inst_opcode = DALLOCA ==> taint_ok a.po_fn a.po_taint a.po_inst a.po_state) /\
   at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst ==>
   w2n at.po_state.vs_initial_fmp <= w2n at.po_state.vs_fmp /\
@@ -57,16 +61,16 @@ Resume ptr_focus_paired_static_fields[dalloca]:
   `MEM a.po_inst (fn_insts a.po_fn)` by
     (fs[active_inst_def, fn_insts_MEM] >> metis_tac[lookup_block_MEM, MEM_EL]) >>
   `EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions` by
-    (fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM, fn_inst_wf_def, fn_insts_MEM] >>
+    (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, EVERY_MEM, fn_inst_wf_def, fn_insts_MEM] >>
      metis_tac[]) >>
   drule ptr_structural_trace_ownership >> strip_tac >>
   drule_all ptr_focus_source_tagged_support >> strip_tac >>
-  `ptr_use_ok P (fn_pv P a.po_fn) a.po_inst` by
+  `ptr_use_static_o2_ok P (fn_pv P a.po_fn) a.po_inst` by
     (`a.po_inst.inst_opcode <> SETFMP` by (CCONTR_TAC >> fs[MEM]) >>
-     irule (cj 8 ptrDisciplineTheory.fn_ptr_ok_non_setfmp) >>
+     irule (cj 7 fn_concretize_ptr_ok_non_setfmp) >>
      fs[EVERY_MEM] >> metis_tac[]) >>
   `opaque_use_ok a.po_fn` by
-    (fs[o1_ctx_shape_def, o1_fn_shape_def, fn_shape_ok_def, EVERY_MEM] >>
+    (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, o2UnitShapeDefsTheory.fn_shape_ok_at_def, EVERY_MEM] >>
      metis_tac[]) >>
   `EVERY (ptr_nonopaque_operand a.po_fn) a.po_inst.inst_operands` by
     (irule ptr_nonopaque_instruction_operands >> simp[]) >>
@@ -81,8 +85,8 @@ Resume ptr_focus_paired_static_fields[dalloca]:
      `s IN fn_pv P a.po_fn` by
        (Cases_on `FLOOKUP TG s` >> gvs[ptr_static_support_def] >>
         first_x_assum irule >> goal_assum (drule_at Any)) >>
-     qpat_x_assum `ptr_use_ok _ _ _` mp_tac >>
-     simp[ptr_use_ok_def, is_pointer_preserving_op_def,
+     qpat_x_assum `ptr_use_static_o2_ok _ _ _` mp_tac >>
+     simp[ptr_use_static_o2_ok_def, ptr_addr_only_def, is_pointer_preserving_op_def,
           mem_read_ops_def, mem_write_ops_def]) >>
   `eval_operand sz_op a.po_state = eval_operand sz_op at.po_state` by
     (fs[EVERY_MEM] >> drule_all ptr_mixed_vars_eval >>

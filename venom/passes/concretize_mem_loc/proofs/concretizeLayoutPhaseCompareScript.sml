@@ -1,17 +1,19 @@
 Theory concretizeLayoutPhaseCompare
-Ancestors concretizeLayoutCutSafe concretizeLayoutPhaseOrigin concretizeLayoutPhaseSuccess
+Ancestors concretizePtrRow o2ConcretizeSharedPilotScratch[qualified]
+  concretizeLayoutCutSafe concretizeLayoutPhaseOrigin concretizeLayoutPhaseSuccess
   concretizeLayoutLocalCompare concretizeLayoutSupplement concretizeLayoutReaderContext
   frameRelocationEnvironment frameRelocationScalarSteps frameOriginUpdates frameResolvedTrace
   venomExecSemantics venomState venomInst memSafeRun o1PassContract ptrDiscipline list
 
 Theorem layout_compare_trace_step_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   EVERY wf_function C.ctx_functions /\
-  vs0.vs_allocas = FEMPTY /\ layout_cut_safe D lo ncut vs0 C q /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\
+  vs0.vs_allocas = FEMPTY /\ layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C q /\
+  EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   ~g.lop_pending /\ layout_ordinary_entry D lo vs0 C C' q0 es qs q g s t /\
   g.lop_config = JointConfig stk PG G tn fn inst s oms om hs h /\
@@ -21,7 +23,7 @@ Theorem layout_compare_trace_step_static:
   g.lop_cursor < LENGTH es /\
   EL g.lop_cursor es = SOME (OriginOrdinary fuel post) /\
   (inst.inst_opcode = EQ \/ inst.inst_opcode = LT \/ inst.inst_opcode = GT) /\
-  inst.inst_outputs = [v] /\ o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  inst.inst_outputs = [v] /\ o1_fn_shape_at ShapeO2 C fn /\ fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   get_instruction g.lop_origin.lbo_source s.vs_inst_idx = SOME inst /\
   step_inst_base inst s = OK post ==>
   ?k tpost. step_inst_base inst t = OK tpost /\ k.lop_pending /\
@@ -54,10 +56,10 @@ Proof
         (SPEC_ALL concretize_compare_local_complete_headroom_static))) >>
   disch_then (drule_at (Pat `joint_trace _ _ _ _ _ _`)) >>
   disch_then (drule_at (Pat `resolved_config_ok _ _ _`)) >>
-  disch_then (drule_at (Pat `layout_cut_safe _ _ _ _ _ _`)) >>
+  disch_then (drule_at (Pat `layout_cut_safe_of fn_concretize_ptr_ok _ _ _ _ _ _`)) >>
   disch_then (drule_at (Pat `relocation_taint_le _ _ _`)) >>
   disch_then (drule_at (Pat `ctx_pass_stage _ _ _ _ _`)) >>
-  disch_then (drule_at (Pat `fn_ptr_ok _ _`)) >> simp[] >> disch_then drule_all >> strip_tac >>
+  disch_then (drule_at (Pat `fn_concretize_ptr_ok _ _`)) >> simp[] >> disch_then drule_all >> strip_tac >>
   `scalar_binary_opcode inst.inst_opcode` by simp[scalar_binary_opcode_def] >>
   `?z. post = update_var v z s` by
     (drule_all scalar_binary_dispatch >> strip_tac >>
@@ -112,7 +114,14 @@ Theorem layout_compare_trace_step:
     layout_phase_ok_abort D lo vs0 C C' q0 es qs q
       (INL g) (INL k) (OK post) (OK tpost)
 Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL layout_compare_trace_step_static) >>
+  rpt gen_tac >> mp_tac (PURE_REWRITE_RULE
+    [concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept, AND_CLAUSES]
+    (Q.INST [`view` |-> `o1_walk_view rpolicy 2`] (SPEC_ALL layout_compare_trace_step_static))) >>
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
+  mp_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >>
+  mp_tac o2ConcretizeSharedPilotScratchTheory.o1_fn_shape_implies_o2 >>
+  mp_tac (Q.INST [`n` |-> `ncut`] layout_cut_safe_implies_of) >>
+  mp_tac fn_ptr_ok_concretize_ptr_ok >>
+  mp_tac (Q.INST [`l` |-> `C.ctx_functions`] (MATCH_MP listTheory.EVERY_MONOTONIC (Q.GEN `fn` fn_ptr_ok_concretize_ptr_ok))) >>
   tautLib.TAUT_TAC
 QED

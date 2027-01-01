@@ -1,5 +1,7 @@
 Theory concretizePtrForwardingTransport
 Ancestors
+  o2ConcretizeSharedPilotScratch
+  o2PassContract[qualified]
   concretizePtrForwardingBoundary concretizePtrPairedFields
   concretizePtrLedgerAlignment contextCodegenRel venomInst
   concretizePtrPairedPrefix concretizePtrStructuralTranscript concretizePtrStructuralTrace
@@ -24,7 +26,7 @@ Proof
 QED
 
 Theorem ptr_paired_prefix_forwarding_static:
-  o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
+  o1_ctx_shape_at ShapeO2 C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   ptr_paired_prefix R lp positions lo vs C Ct
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
   a.po_inst.inst_opcode <> NOP /\ in_revert_forward a.po_fn a.po_state ==>
@@ -44,7 +46,7 @@ Proof
   qexistsl_tac [`a`, `lp`] >> simp[EVERY_MEM] >>
   rpt strip_tac >>
   `inst_wf inst` by
-    (fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM, fn_inst_wf_def,
+    (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, EVERY_MEM, fn_inst_wf_def,
         fn_insts_MEM] >> metis_tac[]) >>
   gvs[inst_wf_def]
 QED
@@ -58,5 +60,6 @@ Theorem ptr_paired_prefix_forwarding:
 Proof
   rpt gen_tac >> mp_tac (SPEC_ALL ptr_paired_prefix_forwarding_static) >>
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
+  mp_tac o1_ctx_shape_implies_o2 >>
   tautLib.TAUT_TAC
 QED

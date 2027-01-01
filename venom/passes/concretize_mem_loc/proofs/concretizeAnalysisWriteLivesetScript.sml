@@ -1,5 +1,6 @@
 Theory concretizeAnalysisWriteLiveset
 Ancestors
+  o2PassContract[qualified]
   ptrSafeRun[qualified] concretizeLayoutCutSafe o1SafeUpto concretizeAnalysisStoreMark concretizeAnalysisPastUse
   concretizeAnalysisUsedDemand concretizeAnalysisIncomingDemand concretizeAnalysisTemporalDemand
   frameWriteOwnership frameActivationSeparation frameActivationCache frameIncomingArgument frameDemandOwnership
@@ -9,16 +10,18 @@ Ancestors
   frameOriginHistory frameOriginReachable ptrDiscipline o1PassContract
   concretizeMemLocDefs venomWf finite_map list arithmetic
   contextCodegenRel frameJointTrace unitTransformDefs frameJointTransition frameAllocationOwnership
+  o1SafeUptoOf concretizePtrRow
 
 Theorem concretize_write_owner_liveset_headroom_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   callee_first names C.ctx_functions /\ ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ EVERY fn_defs_reach_uses C.ctx_functions /\
-  ptr_discipline_upto F lo ncut C vs0 /\ gas_cut ncut vs0 s /\ EVERY all_reachable C.ctx_functions /\
-  o1_walk_view rpolicy 2 C' owner observed /\
+  ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut C vs0 /\ gas_cut ncut vs0 s /\ EVERY all_reachable C.ctx_functions /\
+  view C' owner observed /\
   joint_config_reachable vs0 C (JointConfig stk PG G tn fn inst s oms om hs h) /\
   joint_transition C (JointConfig stk PG G tn fn inst s oms om hs h) ev qnext /\
   ~in_revert_forward fn s /\
@@ -46,7 +49,7 @@ Proof
   drule_all_then strip_assume_tac frame_reachable_write_while >>
   `access_ok lo G fn inst s` by metis_tac[ptr_discipline_upto_at] >>
   `ctx_has_dalloca C ==>
-     ptr_discipline_upto F lo ncut C vs0 /\ gas_cut ncut vs0 s` by simp[] >>
+     ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut C vs0 /\ gas_cut ncut vs0 s` by simp[] >>
   `ctx_has_dalloca C ==> b + sz <= w2n vs0.vs_initial_fmp` by
     (strip_tac >> drule_all joint_config_cache_below_upto >> simp[]) >>
   drule_all joint_write_owner_identity_upto >> strip_tac >>
@@ -69,9 +72,9 @@ Resume concretize_write_owner_liveset_headroom_static[local]:
      goal_assum (drule_at (Pat `joint_config_reachable _ _ _`)) >> simp[]) >>
   gvs[] >>
   `EVERY wf_function C.ctx_functions` by
-    gvs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
-  `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
-    (fs[layout_cut_safe_def, ptr_discipline_upto_def, EVERY_MEM] >> metis_tac[]) >>
+    gvs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_components, EVERY_MEM] >>
+  `?P. EVERY (fn_concretize_ptr_ok P) C.ctx_functions` by
+    (fs[layout_cut_safe_of_def, ptr_discipline_upto_of_def, EVERY_MEM] >> metis_tac[]) >>
   `MEM fn C.ctx_functions` by metis_tac[ptrSafeRunTheory.frame_reachable_functions_member] >>
   `wf_function fn /\ all_reachable fn /\ pre_fmp_syntax_ok fn /\ ssa_form fn` by metis_tac[EVERY_MEM] >>
   `Allocation aid IN bp_bases

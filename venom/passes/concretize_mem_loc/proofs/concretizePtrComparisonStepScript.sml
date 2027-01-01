@@ -1,5 +1,7 @@
 Theory concretizePtrComparisonStep
-Ancestors concretizePtrComparisonTransport concretizePtrValueTransport pair concretizePtrStageZero
+Ancestors
+  o2ConcretizeSharedPilotScratch
+  concretizeAnalysisMetadataSchedule[qualified] concretizePtrComparisonTransport concretizePtrValueTransport pair concretizePtrStageZero
   concretizePtrOpaqueRetpc concretizePtrReturnTransport concretizePtrPlacementBounds
   pointerConfinedDefs memLocDefs
   concretizePtrAffineTransport concretizePtrSourceOwnership
@@ -315,6 +317,7 @@ Theorem ptr_mixed_comparison_values_static[local]:
   (w2n x' < w2n y' <=> w2n x < w2n y) /\
   (w2n x' > w2n y' <=> w2n x > w2n y)
 Proof
+  assume_tac concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept >>
   strip_tac >>
   Cases_on `?u v. a.po_inst.inst_operands = [Var u; Var v]`
   >- (gvs[] >>
@@ -329,7 +332,8 @@ Proof
            (qspec_then `v` mp_tac) >> simp[ptr_lookup_transport_some]) >>
       `!aid p sz. FLOOKUP positions (Allocation aid) = SOME (p,sz) ==>
          p + sz < dimword(:256)` by
-        (rpt strip_tac >> drule_all ptr_stage_placements_strict_bound >> simp[]) >>
+        (rpt strip_tac >> imp_res_tac o1_ctx_shape_implies_o2 >>
+          drule_all ptr_stage_placements_strict_bound >> simp[]) >>
       irule ptr_comparison_lookup_values_static >>
       rpt (goal_assum (drule_at Any)) >> fs[MEM]) >>
   `EVERY (\op. op_prov TG op = NONE) a.po_inst.inst_operands` by

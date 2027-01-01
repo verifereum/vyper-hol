@@ -1,5 +1,6 @@
 Theory o1CreateSizeTransport
 Ancestors
+  o2ConcretizeSharedPilotScratch
   makeSsaCurrentPlacementDefs makeSsaCurrentInputOk
   o1ContractMakeSsaObs
   decodeStopReach[qualified] decodeAbortDefs[qualified]
@@ -40,6 +41,7 @@ Ancestors
   unitShapeDefs lowerDloadPtrStatic venomInst venomState venomWf venomWfProps
   irSupply list pair
   ptrStaticDiscipline
+  concretizePtrRow
 
 (* Match the visited instructions before executing the final instruction. *)
 Triviality cfg_norm_joint_chain_back:
@@ -423,6 +425,7 @@ Triviality concretize_reached_create_size:
     eval_operand sz s = eval_operand sz t
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   `i.inst_opcode <> SETFMP` by
     (qpat_assum `(i.inst_opcode = CREATE /\ _) \/ _` mp_tac >> strip_tac >> simp[]) >>
   drule create_size_operand_scalar >> strip_tac >>
@@ -453,6 +456,7 @@ Proof
   `EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions` by
     simp[o1_ctx_shape_instructions_wf] >>
   drule_all ptr_source_ownership_prov_erases >> strip_tac >>
+  imp_res_tac (MATCH_MP listTheory.EVERY_MONOTONIC (Q.GEN `fn` fn_ptr_ok_concretize_ptr_ok)) >>
   drule_all ptr_frame_current_static >> strip_tac >>
   `FDOM a.po_prov SUBSET fn_pv P a.po_fn` by
     (fs[ptr_static_support_def, SUBSET_DEF, FLOOKUP_DEF] >>

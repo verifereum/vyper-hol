@@ -1,5 +1,8 @@
 Theory gasFocusConcretizeCutExtcodecopy
-Ancestors concretizePtrExtcodecopyFamily[qualified]
+Ancestors
+  ptrStaticDiscipline
+  concretizePtrRow
+  concretizePtrExtcodecopyFamily[qualified]
   gasFocusConcretizeTaggedSupport concretizePtrPrefixWriteAttach
   concretizePtrRequestHistory concretizePtrReturnTransport
   concretizePtrValueTransport concretizePtrOrdinaryNext concretizePtrOpaqueRetpc
@@ -59,7 +62,7 @@ Proof
 QED
 
 Theorem ptr_focus_extcodecopy_operands[local]:
-  fn_ptr_ok P f /\ ptr_static_support P f TG /\ opaque_use_ok f /\
+  fn_concretize_ptr_ok P f /\ ptr_static_support P f TG /\ opaque_use_ok f /\
   MEM inst (fn_insts f) /\ taint_ok f tn inst s /\
   inst.inst_opcode = EXTCODECOPY /\ inst.inst_operands = [a;d;r;n] ==>
   EVERY (ptr_nonopaque_operand f) [a;d;r;n] /\
@@ -71,10 +74,10 @@ Proof
   `EVERY (\op. op_taint tn op = {}) inst.inst_operands` by
     (fs[taint_ok_def, EVERY_MEM] >> metis_tac[]) >>
   `!v. MEM (Var v) [a;r;n] ==> v NOTIN fn_pv P f` by
-    (`ptr_use_ok P (fn_pv P f) inst` by
-      (irule (cj 8 ptrDisciplineTheory.fn_ptr_ok_non_setfmp) >> simp[]) >>
-     qpat_x_assum `ptr_use_ok _ _ _` mp_tac >>
-     simp[ptr_use_ok_def, is_pointer_preserving_op_def, mem_write_ops_def, mem_read_ops_def] >>
+    (`ptr_use_static_o2_ok P (fn_pv P f) inst` by
+      (irule (cj 7 fn_concretize_ptr_ok_non_setfmp) >> simp[]) >>
+     qpat_x_assum `ptr_use_static_o2_ok _ _ _` mp_tac >>
+     simp[ptr_use_static_o2_ok_def, ptr_addr_only_def, is_pointer_preserving_op_def, mem_write_ops_def, mem_read_ops_def] >>
      strip_tac >> gen_tac >> disch_tac >> disch_tac >>
      first_x_assum (qspec_then `v` mp_tac) >>
      Cases_on `a = Var v` >> Cases_on `d = Var v` >>
@@ -191,7 +194,7 @@ QED
 Theorem ptr_focus_extcodecopy_step:
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
-  (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
+  (?P. EVERY (fn_concretize_ptr_ok P) C.ctx_functions) /\
   EVERY (\f. fn_inst_wf f /\ opaque_use_ok f /\
     EVERY bb_well_formed f.fn_blocks /\ ALL_DISTINCT (fn_labels f) /\
     (!i. MEM i (fn_insts f) /\ i.inst_opcode = ALLOCA ==>
@@ -231,7 +234,7 @@ Proof
   `EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions` by
     (fs[EVERY_MEM, fn_inst_wf_def, fn_insts_MEM] >> metis_tac[]) >>
   drule_all ptr_focus_source_tagged_support >> strip_tac >>
-  `inst_wf a.po_inst /\ fn_ptr_ok P a.po_fn /\ opaque_use_ok a.po_fn /\
+  `inst_wf a.po_inst /\ fn_concretize_ptr_ok P a.po_fn /\ opaque_use_ok a.po_fn /\
    EVERY bb_well_formed a.po_fn.fn_blocks /\ ALL_DISTINCT (fn_labels a.po_fn) /\
    (!i. MEM i (fn_insts a.po_fn) /\ i.inst_opcode = ALLOCA ==>
      ?p. FLOOKUP (lp a.po_fn) (Allocation i.inst_id) = SOME p)` by

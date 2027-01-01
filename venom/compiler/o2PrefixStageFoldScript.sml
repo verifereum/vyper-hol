@@ -12,7 +12,7 @@
  *)
 Theory o2PrefixStageFold
 Ancestors
-  o1SafeUpto[qualified] passSimulationDefs
+  o1SafeUpto[qualified] concretizeLayoutCutSafe[qualified] passSimulationDefs
   o2ConcretizeCutScratch o2RunStagesScratch o2RunRemoveUnusedDrop
   o2FnRowCheck o2MiddleStretchDefs o2FmpLoweringHandoffDefs o2PtrRow
   o2PtrRunDriver o2DseStale o2RunKeepBoundary o2TransportDrop
@@ -635,7 +635,7 @@ Theorem runs_agree_upto_whole:
   runs_agree_upto D (SUC (LENGTH vs.vs_gas_readings)) C C' vs <=> ^uncut_runs
 Proof
   `!r. ends_before (SUC (LENGTH vs.vs_gas_readings)) vs r <=> terminates r` by
-    (Cases >> simp[ends_before_def, terminates_def]) >>
+    (Cases >> simp[concretizeLayoutCutSafeTheory.ends_before_def, terminates_def]) >>
   simp[runs_agree_upto_def, ctx_sim_fuel_def]
 QED
 

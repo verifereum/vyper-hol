@@ -5,12 +5,13 @@ Ancestors concretizeLayoutCutSafe concretizeLayoutPhaseOrigin concretizeLayoutPh
 
 Theorem layout_sha3_trace_step_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   EVERY wf_function C.ctx_functions /\
-  vs0.vs_allocas = FEMPTY /\ layout_cut_safe D lo ncut vs0 C q /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\
+  vs0.vs_allocas = FEMPTY /\ layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C q /\
+  EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   ~g.lop_pending /\ layout_ordinary_entry D lo vs0 C C' q0 es qs q g s t /\
   g.lop_config = JointConfig stk PG G tn fn inst s oms om hs h /\
@@ -18,7 +19,7 @@ Theorem layout_sha3_trace_step_static:
   g.lop_cursor < LENGTH es /\
   EL g.lop_cursor es = SOME (OriginOrdinary fuel post) /\
   ~joint_read_exempt (EL g.lop_cursor (q0::qs)) /\
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   inst.inst_opcode = SHA3 /\
   get_instruction g.lop_origin.lbo_source s.vs_inst_idx = SOME inst /\
   step_inst_base inst s = OK post ==>
@@ -50,10 +51,10 @@ Proof
         (SPEC_ALL concretize_sha3_local_complete_headroom_static))) >>
   disch_then (drule_at (Pat `joint_trace _ _ _ _ _ _`)) >>
   disch_then (drule_at (Pat `resolved_config_ok _ _ _`)) >>
-  disch_then (drule_at (Pat `layout_cut_safe _ _ _ _ _ _`)) >>
+  disch_then (drule_at (Pat `layout_cut_safe_of fn_concretize_ptr_ok _ _ _ _ _ _`)) >>
   disch_then (drule_at (Pat `relocation_taint_le _ _ _`)) >>
   disch_then (drule_at (Pat `ctx_pass_stage _ _ _ _ _`)) >>
-  disch_then (drule_at (Pat `fn_ptr_ok _ _`)) >>
+  disch_then (drule_at (Pat `fn_concretize_ptr_ok _ _`)) >>
   simp[] >> disch_then drule_all >> strip_tac >>
   `?x y. post = update_var v x s /\ tpost = update_var v y t` by
     (map_every (fn pat => qpat_x_assum pat mp_tac)

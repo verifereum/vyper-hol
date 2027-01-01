@@ -1,5 +1,7 @@
 Theory concretizeAnalysisCallProjection
-Ancestors venomWfProps frameOpenCall concretizeAnalysisOwnership concretizeAnalysisMetadataOwnership
+Ancestors
+  o2ConcretizeSharedPilotScratch[qualified]
+  venomWfProps frameOpenCall concretizeAnalysisOwnership concretizeAnalysisMetadataOwnership
   frameHistoryCfg o1PassContract removeUnusedSsaProofs relation list arithmetic
   venomExecSemantics ptrDiscipline venomInst venomWf frameJointTransition frameActivationCache
   contextCodegenRel venomExecProps frameJointTrace frameOriginHistory
@@ -82,16 +84,16 @@ QED
 
 Theorem joint_reachable_function_member[local]:
   joint_config_reachable vs0 C (JointConfig stk PG G tn fn inst s oms om hs h) /\
-  o1_ctx_shape C ==> MEM fn C.ctx_functions
+  o1_ctx_shape_at ShapeO2 C ==> MEM fn C.ctx_functions
 Proof
   simp[joint_config_reachable_def] >> strip_tac >>
   drule joint_origin_history_projection >> strip_tac >>
   drule frame_history_cfg_invariant >>
-  gvs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >> metis_tac[]
+  gvs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_components, EVERY_MEM] >> metis_tac[]
 QED
 
 Theorem joint_open_call_path_at:
-  joint_trace vs0 C q0 es qs q /\ o1_ctx_shape C /\ c < j /\ j <= LENGTH es /\
+  joint_trace vs0 C q0 es qs q /\ o1_ctx_shape_at ShapeO2 C /\ c < j /\ j <= LENGTH es /\
   EL c (q0::qs) = JointConfig stk0 PG0 G0 tn0 caller invoke s0 oms0 om0 hs0 h0 /\
   joint_transition C (EL c (q0::qs)) NONE (EL (SUC c) (q0::qs)) /\
   EL j (q0::qs) = JointConfig stk PG G tn owner inst s oms om hs h /\
@@ -141,7 +143,8 @@ Theorem joint_open_call_path:
     lookup_function name C.ctx_functions = SOME root /\
     source_call C caller root /\ RTC (source_call C) root current
 Proof
-  strip_tac >> drule_all joint_open_call_saved >> strip_tac >>
+  strip_tac >>
+  imp_res_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >> drule_all joint_open_call_saved >> strip_tac >>
   `?root name ops.
     invoke.inst_opcode = INVOKE /\ invoke.inst_operands = Label name :: ops /\
     lookup_function name C.ctx_functions = SOME root /\

@@ -2,6 +2,7 @@ Theory concretizeLayoutStagePairing
 Ancestors concretizeLayoutPositions concretizeLayoutNumeric
   concretizeLayoutBlockPairing concretizeStepStructure
   concretizeAnalysisMetadataOwnership concretizeMemLocDefs
+  concretizeAnalysisMetadataSchedule[qualified]
   staticLayoutAllocatorProofs staticLayoutDefs venomExecSemantics
   list finite_map
 
@@ -15,11 +16,12 @@ End
 
 Theorem layout_stage_row_produce:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\
   lookup_function name C.ctx_functions = SOME fn /\ fn.fn_eom = NONE ==>
   ?out observed layout laid_out.
     lookup_function name C'.ctx_functions = SOME out /\
-    walk_view o1_fn_row rpolicy 3 (DROP 3 o1_fn_passes) C' fn observed /\
+    view C' fn observed /\
     layout_stage_row observed.cu_context observed.cu_context.ctx_global_reserved
       fn laid_out layout /\
     out =
@@ -29,7 +31,8 @@ Theorem layout_stage_row_produce:
              observed.cu_context observed.cu_context.ctx_global_reserved layout fn
        else laid_out)
 Proof
-  strip_tac >> drule_all concretize_stage_lookup >> strip_tac >>
+  strip_tac >>
+  drule_all_then strip_assume_tac concretize_stage_lookup >>
   qexistsl [`out`, `observed`] >> simp[] >>
   qpat_x_assum `concretize_function_fuel_in_context _ _ _ _ = _` mp_tac >>
   simp[concretize_function_fuel_in_context_def, fn_has_static_layout_def] >>

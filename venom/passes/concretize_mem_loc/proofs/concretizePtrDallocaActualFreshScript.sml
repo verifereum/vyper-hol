@@ -1,5 +1,8 @@
 Theory concretizePtrDallocaActualFresh
 Ancestors
+  o2UnitShapeDefs[qualified]
+  o2PassContract[qualified]
+  o2ConcretizeSharedPilotScratch[qualified]
   concretizePtrHistoricalWriteExclusion concretizePtrPairedFields contextActiveInstProps
   concretizePtrDallocaActualWrites concretizePtrPairedPrefix
   concretizeStepStructure codegenRel o1ContractSimplifyCfgSrcFrame unitShapeDefs
@@ -58,7 +61,7 @@ QED
 Theorem ptr_dalloca_departed_no_alloca:
   ptr_paired_prefix R lp positions lo vs C C'
     h endpoint ht at done tokens registry births PT TG saved entries H calls ws /\
-  o1_ctx_shape C /\ q < LENGTH done /\
+  o1_ctx_shape_at ShapeO2 C /\ q < LENGTH done /\
   a = EL (EL q done) h /\ t = EL q ht ==>
   t.po_inst.inst_opcode <> ALLOCA
 Proof
@@ -75,14 +78,14 @@ Proof
      simp[MEM_EL] >> qexists `EL q done` >> simp[]) >>
   `MEM a.po_fn C.ctx_functions` by
     (fs[ptr_observation_reachable_def] >>
-     drule_all frame_reachable_raw_certificate >> simp[]) >>
+     drule_all o2ConcretizeSharedPilotScratchTheory.frame_reachable_raw_certificate_weak >> simp[]) >>
   `MEM a.po_inst (fn_insts a.po_fn)` by
     (fs[ptr_observation_reachable_def] >>
      drule scfg_frame_reachable_active >>
      metis_tac[active_inst_mem_fn_insts]) >>
   `inst_wf a.po_inst /\ fn_inst_ids_distinct a.po_fn` by
-    (fs[o1_ctx_shape_def, o1_fn_shape_def, fn_inst_wf_def,
-        fn_shape_ok_def, wf_function_def,
+    (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, fn_inst_wf_def,
+        o2UnitShapeDefsTheory.fn_shape_ok_at_def, wf_function_def,
         fn_insts_def, fn_insts_blocks_MEM, EVERY_MEM] >> metis_tac[]) >>
   `a.po_inst.inst_id = t.po_inst.inst_id` by
     (drule ptr_trace_departed_inst_ids >>
@@ -95,7 +98,7 @@ QED
 Theorem ptr_dalloca_actual_fresh_bytes:
   ptr_paired_prefix R lp positions lo vs C C'
     h endpoint ht at done tokens registry births PT TG saved entries H calls ws /\
-  o1_ctx_shape C /\ q < LENGTH done /\
+  o1_ctx_shape_at ShapeO2 C /\ q < LENGTH done /\
   a = EL (EL q done) h /\ t = EL q ht /\
   posts = (EL (SUC (EL q done)) h).po_state /\
   postt = (EL (SUC q) ht).po_state /\

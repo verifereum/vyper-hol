@@ -1,5 +1,9 @@
 Theory concretizeLayoutAccessGeometry
-Ancestors concretizeLayoutCutSafe o1SafeUpto gasOracleReplay venomInst concretizeLayoutPointerRanges frameRelocationBinding frameRelocationStoreValues
+Ancestors
+  o1SafeUptoOf
+  concretizePtrRow
+  o2ConcretizeSharedPilotScratch[qualified]
+  concretizeLayoutCutSafe o1SafeUpto gasOracleReplay venomInst concretizeLayoutPointerRanges frameRelocationBinding frameRelocationStoreValues
   frameRelocationMemoryAccess frameRelocationMemoryOpaque frameRelocationCleanOperands
   frameJointTrace frameJointTransition frameOriginReachable frameOriginHistory
   frameResolvedTrace frameActivationLookup frameActivationLifetime
@@ -8,7 +12,7 @@ Ancestors concretizeLayoutCutSafe o1SafeUpto gasOracleReplay venomInst concretiz
 Theorem frame_reachable_saved_allocas_from:
   !vs0 C stk PG G tn fn inst s.
   frame_reachable F vs0 C stk PG G tn fn inst s ==>
-  ptr_discipline_upto F lo ncut C vs0 /\ gas_cut ncut vs0 s ==>
+  ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut C vs0 /\ gas_cut ncut vs0 s ==>
   EVERY (\f. allocas_from lo f.cf_state) stk
 Proof
   ho_match_mp_tac frame_reachable_strongind >> rpt conj_tac >>
@@ -36,7 +40,7 @@ Proof
 QED
 
 Theorem joint_activation_cache_lower_bound:
-  ptr_discipline_upto F lo ncut C vs0 /\ gas_cut ncut vs0 s /\
+  ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut C vs0 /\ gas_cut ncut vs0 s /\
   joint_config_reachable vs0 C (JointConfig stk PG G tn fn inst s oms om hs h) /\
   activation_cache (JointConfig stk PG G tn fn inst s oms om hs h)
     d owner aid (b,sz) ==> lo <= b
@@ -93,11 +97,12 @@ QED
 
 Theorem concretize_memory_access_geometry_headroom_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   EVERY wf_function C.ctx_functions /\
-  vs0.vs_allocas = FEMPTY /\ layout_cut_safe D lo ncut vs0 C q /\
+  vs0.vs_allocas = FEMPTY /\ layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C q /\
   joint_trace vs0 C q0 es qs q /\ c <= LENGTH es /\
   EL c (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
   resolved_config_ok (JointConfig stk PG G tn fn inst s oms om hs h)
@@ -105,7 +110,7 @@ Theorem concretize_memory_access_geometry_headroom_static:
   (~ctx_has_dalloca C ==> resolved_complete (EL c (q0::qs)) ((rp,rv)::anns)) /\
   lifetime_ok n (birth::ids) (JointConfig stk PG G tn fn inst s oms om hs h) /\
   ~joint_read_exempt (EL c (q0::qs)) /\
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   s.vs_labels = t.vs_labels /\
   local_rel (\u. F)
     (guarded_ptr (retpc_var fn)
@@ -198,7 +203,7 @@ Proof
     metis_tac[resolved_activation_lookup] >>
   `c <= LENGTH es` by simp[] >>
   `gas_cut ncut vs0 s` by (drule_all layout_cut_safe_frame >> simp[]) >>
-  `ptr_discipline_upto F lo ncut C vs0` by fs[layout_cut_safe_def] >>
+  `ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut C vs0` by fs[layout_cut_safe_of_def] >>
   `lo <= b` by metis_tac[joint_activation_cache_lower_bound] >>
   qexists_tac `y` >> simp[] >> disj2_tac >>
   qexistsl_tac [`d`, `owner`, `tok1`, `b`, `sz`] >> simp[]
@@ -240,8 +245,14 @@ Theorem concretize_memory_access_geometry:
        w2n off+len <= b+sz /\
        w2n offT = concretize_positions C' owner aid + (w2n off-b)))
 Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL concretize_memory_access_geometry_headroom_static) >>
+  rpt gen_tac >> mp_tac (PURE_REWRITE_RULE
+    [concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept, AND_CLAUSES]
+    (Q.INST [`view` |-> `o1_walk_view rpolicy 2`] (SPEC_ALL concretize_memory_access_geometry_headroom_static))) >>
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
+  mp_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >>
+  mp_tac o2ConcretizeSharedPilotScratchTheory.o1_fn_shape_implies_o2 >>
+  mp_tac (Q.INST [`n` |-> `ncut`] layout_cut_safe_implies_of) >>
+  mp_tac fn_ptr_ok_concretize_ptr_ok >>
   tautLib.TAUT_TAC
 QED
 
@@ -249,7 +260,7 @@ QED
    and dynamic-region bytes to themselves, cached bytes by displacement. *)
 Theorem access_geometry_relocation_pairs:
   joint_trace vs0 C q0 es qs q /\ EVERY wf_function C.ctx_functions /\
-  layout_cut_safe D lo ncut vs0 C q /\ c <= LENGTH es /\
+  layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C q /\ c <= LENGTH es /\
   EL c (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
   ((((w2n (off:bytes32) + len <= lo \/ dyn_floor C s <= w2n off) /\
      offT = w2n off) \/
@@ -261,8 +272,8 @@ Theorem access_geometry_relocation_pairs:
     relocation_pair lo positions (EL c (q0::qs)) (w2n off + i) (offT + i)
 Proof
   strip_tac >>
-  `ptr_discipline_upto F lo ncut C vs0 /\
-   gas_cut ncut vs0 (joint_state q)` by fs[layout_cut_safe_def] >>
+  `ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut C vs0 /\
+   gas_cut ncut vs0 (joint_state q)` by fs[layout_cut_safe_of_def] >>
   rpt strip_tac
   >- (gvs[] >> irule relocation_pair_static >> decide_tac)
   >- (`ctx_has_dalloca C` by

@@ -1221,6 +1221,13 @@ Definition dead_result_rel_def:
     | _ => F
 End
 
+Theorem dead_result_rel_revert_arm:
+  dead_result_rel D (Abort Revert_abort u) r' ==>
+  ?u'. r' = Abort Revert_abort u'
+Proof
+  Cases_on `r'` >> simp[dead_result_rel_def]
+QED
+
 (* The dead bytes are fixed by the bytes that aren't: two states that agree
    outside the first's dead bytes have the same dead bytes.  It makes
    dead_result_rel transitive (dead_result_rel_trans). *)

@@ -1,5 +1,7 @@
 Theory concretizeAnalysisImportedDemand
-Ancestors concretizeAnalysisRuntimeItems concretizeAnalysisLivenessPaths
+Ancestors
+  o2ConcretizeSharedPilotScratch[qualified]
+  concretizeAnalysisRuntimeItems concretizeAnalysisLivenessPaths
   concretizeAnalysisCollection concretizePtrOrdering frameJointTransition
   concretizeMemLocDefs o1PassContract venomExecProps venomWf venomInst
   enumeral finite_map list pred_set pair contextCodegenRel
@@ -33,18 +35,19 @@ Proof
 QED
 
 Theorem concretize_open_call_runtime_liveset_static[local]:
-  joint_trace vs0 C q0 es qs q /\ o1_ctx_shape C /\ c < j /\ j <= LENGTH es /\
+  joint_trace vs0 C q0 es qs q /\ o1_ctx_shape_at ShapeO2 C /\ c < j /\ j <= LENGTH es /\
   EL c (q0::qs) = JointConfig stk0 PG0 G0 tn0 caller invoke s0 oms0 om0 hs0 h0 /\
   joint_transition C (EL c (q0::qs)) NONE (EL (SUC c) (q0::qs)) /\
   EL j (q0::qs) = JointConfig stk PG G tn owner inst s oms om hs h /\
   (!k. c < k /\ k <= j ==> LENGTH stk0 < activation_depth (EL k (q0::qs))) /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\
   EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
   callee_first names C.ctx_functions /\ ctx_inst_ids_distinct C /\
   (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\ all_reachable caller /\
   FLOOKUP s.vs_allocas aid = SOME (b,sz) /\ b <= byte /\ byte < b + sz /\
-  o1_walk_view rpolicy 2 C' caller observed ==>
+  view C' caller observed ==>
   ?addrs. FLOOKUP (context_mem_livesets (concretize_memloc_fuel caller)
     observed.cu_context caller
     (bp_analyze_fuel (concretize_memloc_fuel caller) (cfg_analyze caller) caller)
@@ -69,7 +72,7 @@ Proof
     (qpat_x_assum `joint_transition _ _ _ _` mp_tac >>
      simp[joint_transition_call_iff] >> metis_tac[]) >>
   `wf_function caller` by
-    (gvs[o1_ctx_shape_def, EVERY_MEM] >> metis_tac[o1_fn_shape_def]) >>
+    (gvs[o2PassContractTheory.o1_ctx_shape_at_def, EVERY_MEM] >> metis_tac[o2PassContractTheory.o1_fn_shape_at_components]) >>
   irule active_invoke_context_liveset >> simp[] >>
   goal_assum (drule_at (Pat `active_inst _ _ _`)) >> simp[] >>
   gvs[callee_mems_used_def] >> metis_tac[]
@@ -94,24 +97,28 @@ Theorem concretize_open_call_runtime_liveset:
     (cfg_analyze caller)) (Allocation aid) = SOME addrs /\
     MEM (s0.vs_current_bb,s0.vs_inst_idx) addrs
 Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL concretize_open_call_runtime_liveset_static) >>
+  rpt gen_tac >> mp_tac (PURE_REWRITE_RULE
+    [concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept, AND_CLAUSES]
+    (Q.INST [`view` |-> `o1_walk_view rpolicy 2`] (SPEC_ALL concretize_open_call_runtime_liveset_static))) >>
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
+  mp_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >>
   tautLib.TAUT_TAC
 QED
 
 Theorem concretize_open_call_runtime_liveset_context_static[local]:
-  joint_trace vs0 C q0 es qs q /\ o1_ctx_shape C /\ c < j /\ j <= LENGTH es /\
+  joint_trace vs0 C q0 es qs q /\ o1_ctx_shape_at ShapeO2 C /\ c < j /\ j <= LENGTH es /\
   EL c (q0::qs) = JointConfig stk0 PG0 G0 tn0 caller invoke s0 oms0 om0 hs0 h0 /\
   joint_transition C (EL c (q0::qs)) NONE (EL (SUC c) (q0::qs)) /\
   EL j (q0::qs) = JointConfig stk PG G tn owner inst s oms om hs h /\
   (!k. c < k /\ k <= j ==> LENGTH stk0 < activation_depth (EL k (q0::qs))) /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\
   EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
   callee_first names C.ctx_functions /\ ctx_inst_ids_distinct C /\
   (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\ EVERY all_reachable C.ctx_functions /\
   FLOOKUP s.vs_allocas aid = SOME (b,sz) /\ b <= byte /\ byte < b + sz /\
-  o1_walk_view rpolicy 2 C' caller observed ==>
+  view C' caller observed ==>
   ?addrs. FLOOKUP (context_mem_livesets (concretize_memloc_fuel caller)
     observed.cu_context caller
     (bp_analyze_fuel (concretize_memloc_fuel caller) (cfg_analyze caller) caller)
@@ -124,12 +131,12 @@ Proof
      gvs[source_call_def, EVERY_MEM]) >>
   fs[] >> irule concretize_open_call_runtime_liveset_static >> simp[] >>
   goal_assum (drule_at (Pat `joint_trace _ _ _ _ _ _`)) >>
-  goal_assum (drule_at (Pat `o1_walk_view _ _ _ _ _`)) >>
+  goal_assum (drule_at (Pat `view _ _ _`)) >>
   goal_assum (drule_at (Pat `callee_first _ _`)) >>
   goal_assum (drule_at (Pat `FLOOKUP _ _ = _`)) >>
   goal_assum (drule_at (Pat `joint_transition _ _ _ _`)) >>
   goal_assum (drule_at (Pat `EL _ _ = JointConfig _ _ _ _ _ _ _ _ _ _ _`)) >>
-  simp[] >> qexists_tac `byte` >> simp[]
+  simp[] >> qexists_tac `byte` >> simp[] >> metis_tac[]
 QED
 
 Theorem concretize_open_call_runtime_liveset_context:
@@ -151,23 +158,27 @@ Theorem concretize_open_call_runtime_liveset_context:
     (cfg_analyze caller)) (Allocation aid) = SOME addrs /\
     MEM (s0.vs_current_bb,s0.vs_inst_idx) addrs
 Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL concretize_open_call_runtime_liveset_context_static) >>
+  rpt gen_tac >> mp_tac (PURE_REWRITE_RULE
+    [concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept, AND_CLAUSES]
+    (Q.INST [`view` |-> `o1_walk_view rpolicy 2`] (SPEC_ALL concretize_open_call_runtime_liveset_context_static))) >>
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
+  mp_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >>
   tautLib.TAUT_TAC
 QED
 
 Theorem concretize_open_call_activation_liveset_context_static:
-  joint_trace vs0 C q0 es qs q /\ o1_ctx_shape C /\ c < n /\ n <= LENGTH es /\
+  joint_trace vs0 C q0 es qs q /\ o1_ctx_shape_at ShapeO2 C /\ c < n /\ n <= LENGTH es /\
   EL c (q0::qs) = JointConfig stk0 PG0 G0 tn0 caller invoke s0 oms0 om0 hs0 h0 /\
   joint_transition C (EL c (q0::qs)) NONE (EL (SUC c) (q0::qs)) /\
   (!k. c < k /\ k <= n ==> LENGTH stk0 < activation_depth (EL k (q0::qs))) /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\
   EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
   callee_first names C.ctx_functions /\ ctx_inst_ids_distinct C /\
   (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\ EVERY all_reachable C.ctx_functions /\
   activation_cache (EL n (q0::qs)) d owner aid (b,sz) /\ LENGTH stk0 < d /\
-  b <= byte /\ byte < b + sz /\ o1_walk_view rpolicy 2 C' caller observed ==>
+  b <= byte /\ byte < b + sz /\ view C' caller observed ==>
   ?addrs. FLOOKUP (context_mem_livesets (concretize_memloc_fuel caller)
     observed.cu_context caller
     (bp_analyze_fuel (concretize_memloc_fuel caller) (cfg_analyze caller) caller)
@@ -187,7 +198,7 @@ Proof
   goal_assum (drule_at (Pat `EL t _ = _`)) >>
   goal_assum (drule_at (Pat `EL _ _ = JointConfig _ _ _ _ caller invoke _ _ _ _ _`)) >>
   goal_assum (drule_at (Pat `FLOOKUP _ _ = _`)) >>
-  goal_assum (drule_at (Pat `o1_walk_view _ _ _ _ _`)) >>
+  goal_assum (drule_at (Pat `view _ _ _`)) >>
   goal_assum (drule_at (Pat `callee_first _ _`)) >>
   simp[] >> metis_tac[arithmeticTheory.LESS_EQ_TRANS]
 QED
@@ -210,7 +221,10 @@ Theorem concretize_open_call_activation_liveset_context:
     (cfg_analyze caller)) (Allocation aid) = SOME addrs /\
     MEM (s0.vs_current_bb,s0.vs_inst_idx) addrs
 Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL concretize_open_call_activation_liveset_context_static) >>
+  rpt gen_tac >> mp_tac (PURE_REWRITE_RULE
+    [concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept, AND_CLAUSES]
+    (Q.INST [`view` |-> `o1_walk_view rpolicy 2`] (SPEC_ALL concretize_open_call_activation_liveset_context_static))) >>
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
+  mp_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >>
   tautLib.TAUT_TAC
 QED

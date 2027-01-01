@@ -5,9 +5,10 @@ Ancestors concretizeLayoutCutSafe concretizeLayoutPhaseAbort concretizeLayoutExt
   concretizeLayoutPhaseOrigin frameJointTrace frameJointTransition frameOriginReachable
   frameOriginHistory frameResolvedTrace frameRelocationReachableSupport
   frameRelocationLocal frameRelocationEnvironment
+  o1SafeUptoOf concretizePtrRow
 
 Theorem concretize_external_abort_complete:
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   taint_ok fn tn inst s /\
   (!u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn) /\
   variable_domains s t /\ s.vs_labels = t.vs_labels /\
@@ -68,13 +69,13 @@ Proof
 QED
 
 Theorem layout_external_abort_step:
-  layout_cut_safe D lo ncut vs0 C q /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\
+  layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C q /\
+  EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   ~g.lop_pending /\ layout_ordinary_entry D lo vs0 C C' q0 es qs q g s t /\
   g.lop_config = JointConfig stk PG G tn fn inst s oms om hs h /\
   g.lop_ids = birth::ids /\ g.lop_anns = (rp,rv)::anns /\
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   MEM inst.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2] /\
   step_inst_base inst s = Abort a post ==>
   ?tpost. step_inst_base inst t = Abort a tpost /\
@@ -95,7 +96,7 @@ Proof
      metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
   `resolved_config_ok g.lop_config g.lop_ids g.lop_anns` by
     fs[layout_ordinary_trace_def] >>
-  `gas_cut ncut vs0 s /\ ptr_discipline_upto F lo ncut C vs0` by
+  `gas_cut ncut vs0 s /\ ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut C vs0` by
     (drule_all layout_ordinary_entry_cut >> simp[]) >>
   `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by

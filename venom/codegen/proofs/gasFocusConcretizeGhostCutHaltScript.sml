@@ -1,5 +1,6 @@
 Theory gasFocusConcretizeGhostCutHalt
 Ancestors
+  ptrStaticDiscipline
   concretizePtrDallocaHaltSteps concretizePtrDallocaObservationTransport
   concretizePtrRequestHistory concretizePtrTaintContent
   concretizePtrObservationInterface concretizePtrOwnershipErasure
@@ -86,14 +87,14 @@ QED
 Theorem focus_cut_selfdestruct_eval[local]:
   ptr_ledger_erases dyn births TG G /\
   ptr_mixed_vars births positions TG tn f g s t /\
-  s.vs_labels = t.vs_labels /\ ptr_use_ok P pv i /\ FDOM G SUBSET pv /\
+  s.vs_labels = t.vs_labels /\ ptr_use_static_o2_ok P pv i /\ FDOM G SUBSET pv /\
   taint_ok f tn i s /\ EVERY (ptr_nonopaque_operand f) i.inst_operands /\
   i.inst_opcode = SELFDESTRUCT ==>
   eval_operands i.inst_operands s = eval_operands i.inst_operands t
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `!v. MEM (Var v) i.inst_operands ==> v NOTIN pv` by
-    (fs[ptr_use_ok_def, is_pointer_preserving_op_def, mem_write_ops_def,
+    (fs[ptr_use_static_o2_ok_def, ptr_addr_only_def, is_pointer_preserving_op_def, mem_write_ops_def,
         mem_read_ops_def] >> metis_tac[]) >>
   irule (INST_TYPE [alpha |-> ``:num``] ptr_mixed_scalar_operands_equal) >> simp[] >>
   qpat_assum `ptr_mixed_vars _ _ _ _ _ _ _ _` (irule_at Any) >>
@@ -112,7 +113,7 @@ QED
 Theorem focus_cut_return_operands[local]:
   ptr_ledger_erases dyn births TG G /\
   ptr_mixed_vars births positions TG tn f g s t /\
-  s.vs_labels = t.vs_labels /\ ptr_use_ok P pv i /\ FDOM G SUBSET pv /\
+  s.vs_labels = t.vs_labels /\ ptr_use_static_o2_ok P pv i /\ FDOM G SUBSET pv /\
   taint_ok f tn i s /\ EVERY (ptr_nonopaque_operand f) i.inst_operands /\
   inst_wf i /\ i.inst_opcode = RETURN /\ step_inst fuelt Ct i t = Halt th ==>
   ?addr lenop x y sz.
@@ -143,7 +144,7 @@ Theorem focus_cut_paired_halt_observation:
   at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
   ptr_paired_sample positions a at (tokens,registry,births,PT,TG,saved,entries) /\
   ptr_ledger_erases dyn births TG a.po_prov /\
-  ptr_use_ok P pv a.po_inst /\ FDOM a.po_prov SUBSET pv /\
+  ptr_use_static_o2_ok P pv a.po_inst /\ FDOM a.po_prov SUBSET pv /\
   taint_ok a.po_fn a.po_taint a.po_inst a.po_state /\
   EVERY (ptr_nonopaque_operand a.po_fn) a.po_inst.inst_operands /\
   inst_wf a.po_inst /\ ~in_revert_forward a.po_fn a.po_state /\

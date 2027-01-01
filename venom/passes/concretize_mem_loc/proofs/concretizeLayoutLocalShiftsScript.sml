@@ -1,5 +1,5 @@
 Theory concretizeLayoutLocalShifts
-Ancestors concretizeLayoutCutSafe concretizeLayoutLocalValues concretizeLayoutReaderContext
+Ancestors ptrStaticDiscipline concretizePtrRow concretizeLayoutCutSafe concretizeLayoutLocalValues concretizeLayoutReaderContext
   frameRelocationCleanValueSteps
   frameRelocationLocal frameRelocationGuardedValues frameRelocationTaintOrder
   frameRelocationOpaque frameRelocationGhostCopy frameOriginUpdates
@@ -10,18 +10,19 @@ Ancestors concretizeLayoutCutSafe concretizeLayoutLocalValues concretizeLayoutRe
   ptrDiscipline ptrDisciplineTaintProps venomExecSemantics venomState finite_map pred_set list
 
 Theorem shift_operand_nonpointer:
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   (!u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn) /\
   MEM inst.inst_opcode [SHL; SHR; SAR] /\
   MEM (Var w) inst.inst_operands ==>
   FLOOKUP rv w = NONE /\ ~retpc_var fn w
 Proof
-  strip_tac >> conj_tac
+  strip_tac >>
+  conj_tac
   >- (spose_not_then assume_tac >>
       `w IN fn_pv P fn` by metis_tac[] >>
-      `ptr_use_ok P (fn_pv P fn) inst` by
-        (irule (cj 8 ptrDisciplineTheory.fn_ptr_ok_non_setfmp) >> simp[] >> CCONTR_TAC >> fs[MEM]) >>
-      fs[ptr_use_ok_def] >>
+      `ptr_use_static_o2_ok P (fn_pv P fn) inst` by
+        (irule (cj 7 concretizePtrRowTheory.fn_concretize_ptr_ok_non_setfmp) >> simp[] >> CCONTR_TAC >> fs[MEM]) >>
+      fs[ptr_use_static_o2_ok_def, ptr_addr_only_def] >>
       qpat_x_assum `!v. MEM (Var v) _ /\ _ ==> _`
         (qspec_then `w` mp_tac) >>
       gvs[MEM] >>
@@ -177,8 +178,8 @@ Proof
 QED
 
 Theorem concretize_shift_local_complete:
-  vs0.vs_allocas = FEMPTY /\ layout_cut_safe Dc lo ncut vs0 C q /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\
+  vs0.vs_allocas = FEMPTY /\ layout_cut_safe_of fn_concretize_ptr_ok Dc lo ncut vs0 C q /\
+  EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   joint_trace vs0 C q0 es qs q /\ c < LENGTH es /\
   EL c (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
@@ -187,7 +188,7 @@ Theorem concretize_shift_local_complete:
     vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   resolved_config_ok (JointConfig stk PG G tn fn inst s oms om hs h)
     (birth::ids) ((rp,rv)::anns) /\
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   MEM inst.inst_opcode [SHL; SHR; SAR] /\
   inst.inst_outputs = [v] /\ step_inst_base inst s = OK post /\
   relocation_env s t /\ relocation_reader_context s t /\

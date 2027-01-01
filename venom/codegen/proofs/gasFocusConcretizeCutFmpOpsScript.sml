@@ -1,5 +1,10 @@
 Theory gasFocusConcretizeCutFmpOps
 Ancestors
+  ptrStaticDiscipline
+  concretizePtrRow
+  o2UnitShapeDefs[qualified]
+  o2PassContract[qualified]
+  concretizeAnalysisMetadataSchedule[qualified]
   gasFocusConcretizeTaggedSupport concretizePtrDallocaProducer
   concretizePtrOpaqueRetpc concretizePtrValueTransport concretizePtrOrdinaryNext
   concretizePtrPairedPrefix concretizePtrPairedFields concretizePtrStructuralTranscript
@@ -16,7 +21,7 @@ Ancestors
 
 (* These instructions do not accept a displaced fixed-allocation pointer. *)
 Theorem cut_fmp_scalar_operands[local]:
-  fn_ptr_ok P f /\ opaque_use_ok f /\ MEM inst (fn_insts f) /\
+  fn_concretize_ptr_ok P f /\ opaque_use_ok f /\ MEM inst (fn_insts f) /\
   taint_ok f tn inst s /\ ptr_static_support P f TG /\
   MEM inst.inst_opcode [INITIAL_FMP; BUMP; DALLOCA] ==>
   EVERY (\op. ptr_nonopaque_operand f op /\ op_prov TG op = NONE /\
@@ -26,10 +31,10 @@ Proof
   `EVERY (ptr_nonopaque_operand f) inst.inst_operands` by
     (irule ptr_nonopaque_instruction_operands >> fs[MEM]) >>
   `!v. MEM (Var v) inst.inst_operands ==> v NOTIN fn_pv P f` by
-    (qpat_x_assum `fn_ptr_ok P f` mp_tac >> simp[fn_ptr_ok_def] >> strip_tac >>
+    (qpat_x_assum `fn_concretize_ptr_ok P f` mp_tac >> simp[fn_concretize_ptr_ok_def, fn_static_o2_ptr_ok_def] >> strip_tac >>
      qpat_x_assum `!i. MEM i (fn_insts f) ==> _` (qspec_then `inst` mp_tac) >>
      simp[] >> fs[MEM] >>
-     simp[ptr_use_ok_def, is_pointer_preserving_op_def,
+     simp[ptr_use_static_o2_ok_def, ptr_addr_only_def, is_pointer_preserving_op_def,
           mem_write_ops_def, mem_read_ops_def] >> metis_tac[]) >>
   simp[EVERY_MEM] >> gen_tac >> strip_tac >>
   `ptr_nonopaque_operand f op` by fs[EVERY_MEM] >> simp[] >> conj_tac
@@ -128,10 +133,11 @@ Theorem ptr_focus_fmp_op_step:
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
-  o1_ctx_shape C /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
+  o1_ctx_shape_at ShapeO2 C /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\
-  (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
+  (?P. EVERY (fn_concretize_ptr_ok P) C.ctx_functions) /\
   taint_ok a.po_fn a.po_taint a.po_inst a.po_state /\
   at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
   MEM a.po_inst.inst_opcode [INITIAL_FMP; BUMP; DALLOCA] /\
@@ -153,7 +159,7 @@ Proof
      drule ptr_chrono_history_reachable >> simp[ptr_observation_reachable_def] >>
      simp[Once frame_reachable_cases] >> metis_tac[]) >>
   `EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions` by
-    (fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM, fn_inst_wf_def, fn_insts_MEM] >>
+    (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, EVERY_MEM, fn_inst_wf_def, fn_insts_MEM] >>
      metis_tac[]) >>
   drule_all ptr_focus_source_tagged_support >> strip_tac >>
   `MEM a.po_inst (fn_insts a.po_fn)` by
@@ -167,8 +173,8 @@ Proof
      conj_tac >- fs[EVERY_MEM] >> qexists_tac `a.po_inst` >> simp[]) >>
   `EVERY (\op. ptr_nonopaque_operand a.po_fn op /\ op_prov TG op = NONE /\
               op_taint a.po_taint op = {}) a.po_inst.inst_operands` by
-    (`opaque_use_ok a.po_fn /\ fn_ptr_ok P a.po_fn` by
-       (fs[o1_ctx_shape_def, o1_fn_shape_def, fn_shape_ok_def, EVERY_MEM] >> metis_tac[]) >>
+    (`opaque_use_ok a.po_fn /\ fn_concretize_ptr_ok P a.po_fn` by
+       (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, o2UnitShapeDefsTheory.fn_shape_ok_at_def, EVERY_MEM] >> metis_tac[]) >>
      drule_all cut_fmp_scalar_operands >> simp[]) >>
   `at.po_inst = a.po_inst` by gvs[concretize_positions_unchanged] >>
   qpat_assum `ptr_chrono_step C' at zt` mp_tac >>
@@ -200,18 +206,18 @@ Resume ptr_focus_fmp_op_step[execute]:
   every_drule_then strip_assume_tac cut_fmp_bind_fields >>
   `?i. active_inst a.po_fn i (post with vs_inst_idx := SUC a.po_state.vs_inst_idx)` by
     (`EVERY bb_well_formed a.po_fn.fn_blocks` by
-       (fs[o1_ctx_shape_def, o1_fn_shape_def, wf_function_def, EVERY_MEM] >> metis_tac[]) >>
+       (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, wf_function_def, EVERY_MEM] >> metis_tac[]) >>
      qpat_assum `active_inst a.po_fn a.po_inst a.po_state`
        (mp_then Any mp_tac ptr_ordinary_next_active) >>
      disch_then irule >> simp[]) >>
   qabbrev_tac `z = ptr_ledger_next a i post` >>
   qexists_tac `z` >> simp[] >>
   `ALL_DISTINCT (fn_labels a.po_fn)` by
-    (fs[o1_ctx_shape_def, o1_fn_shape_def, wf_function_def, EVERY_MEM] >> metis_tac[]) >>
+    (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, wf_function_def, EVERY_MEM] >> metis_tac[]) >>
   `ALL_DISTINCT (fn_labels at.po_fn)` by
     (fs[ptr_paired_code_def] >> metis_tac[fn_labels_def, concretize_positions_labels]) >>
   drule ptr_paired_stage_local_allocas >>
-  disch_then (qspecl_then [`o1_walk_view rpolicy 2`,`rpolicy`] mp_tac) >>
+  disch_then (qspecl_then [`view`,`rpolicy`] mp_tac) >>
   simp[] >> strip_tac >>
   suspend "attach"
 QED

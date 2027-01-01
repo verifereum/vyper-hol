@@ -1,5 +1,7 @@
 Theory concretizeLayoutPositions
 Ancestors
+  o2PassContract[qualified]
+  o2ConcretizeSharedPilotScratch
   concretizeAnalysisRuntimeItems concretizeLayoutNumericSchedule
   concretizeLayoutMetadataSchedule concretizeAnalysisMetadataSchedule
   concretizeAnalysisMetadataOwnership concretizeLayoutMetadata
@@ -29,7 +31,8 @@ QED
 
 Theorem concretize_positions_static_item:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ctx_inst_ids_distinct C /\ MEM owner C.ctx_functions /\
   static_alloca_items owner = SOME items /\ MEM (Allocation aid,sz) items ==>
@@ -37,7 +40,7 @@ Theorem concretize_positions_static_item:
 Proof
   strip_tac >>
   `lookup_function owner.fn_name C.ctx_functions = SOME owner` by
-    (gvs[o1_ctx_shape_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def,
+    (gvs[o2PassContractTheory.o1_ctx_shape_at_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def,
          lookup_function_member_iff]) >>
   drule_all concretize_stage_lookup >> strip_tac >>
   `owner.fn_eom = NONE` by gvs[EVERY_MEM] >>
@@ -57,7 +60,8 @@ QED
 
 Theorem concretize_positions_activation_cache_static[local]:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   joint_config_reachable vs0 C q /\ activation_cache q d owner aid (b,sz) ==>
@@ -77,14 +81,18 @@ Theorem concretize_positions_activation_cache:
   joint_config_reachable vs0 C q /\ activation_cache q d owner aid (b,sz) ==>
   canonical_metadata C C' (Allocation aid) (concretize_positions C' owner aid) sz
 Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL concretize_positions_activation_cache_static) >>
+  rpt gen_tac >> mp_tac (PURE_REWRITE_RULE
+    [concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept, AND_CLAUSES]
+    (Q.INST [`view` |-> `o1_walk_view rpolicy 2`] (SPEC_ALL concretize_positions_activation_cache_static))) >>
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
+  mp_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >>
   tautLib.TAUT_TAC
 QED
 
 Theorem concretize_positions_activation_numeric_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   joint_config_reachable vs0 C q /\ activation_cache q d owner aid (b,sz) ==>
@@ -106,8 +114,11 @@ Theorem concretize_positions_activation_numeric:
   (0 < sz ==> EVERY (reserved_intervals_disjoint
     (concretize_positions C' owner aid,sz)) C.ctx_global_reserved)
 Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL concretize_positions_activation_numeric_static) >>
+  rpt gen_tac >> mp_tac (PURE_REWRITE_RULE
+    [concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept, AND_CLAUSES]
+    (Q.INST [`view` |-> `o1_walk_view rpolicy 2`] (SPEC_ALL concretize_positions_activation_numeric_static))) >>
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
+  mp_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >>
   tautLib.TAUT_TAC
 QED
 
@@ -125,7 +136,8 @@ QED
 
 Theorem concretize_positions_activation_lower_bound_static[local]:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\ fixed_region_reserved lo C /\
   joint_config_reachable vs0 C q /\ activation_cache q d owner aid (b,sz) /\
@@ -143,14 +155,18 @@ Theorem concretize_positions_activation_lower_bound:
   joint_config_reachable vs0 C q /\ activation_cache q d owner aid (b,sz) /\
   0 < sz ==> lo <= concretize_positions C' owner aid
 Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL concretize_positions_activation_lower_bound_static) >>
+  rpt gen_tac >> mp_tac (PURE_REWRITE_RULE
+    [concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept, AND_CLAUSES]
+    (Q.INST [`view` |-> `o1_walk_view rpolicy 2`] (SPEC_ALL concretize_positions_activation_lower_bound_static))) >>
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
+  mp_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >>
   tautLib.TAUT_TAC
 QED
 
 Theorem concretize_positions_trace_cache_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\ fixed_region_reserved lo C /\
   joint_trace vs0 C q0 es qs q /\ k <= LENGTH es /\
@@ -178,15 +194,19 @@ Theorem concretize_positions_trace_cache:
   canonical_metadata C C' (Allocation aid) (concretize_positions C' owner aid) sz /\
   (0 < sz ==> lo <= concretize_positions C' owner aid)
 Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL concretize_positions_trace_cache_static) >>
+  rpt gen_tac >> mp_tac (PURE_REWRITE_RULE
+    [concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept, AND_CLAUSES]
+    (Q.INST [`view` |-> `o1_walk_view rpolicy 2`] (SPEC_ALL concretize_positions_trace_cache_static))) >>
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
+  mp_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >>
   tautLib.TAUT_TAC
 QED
 
 (* A live cache's relocated slot ends below the stage's live memory end. *)
 Theorem concretize_positions_cache_room_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\ fixed_region_reserved lo C /\
   callee_first names C.ctx_functions /\ max_live_eom C' = SOME eom /\
@@ -213,7 +233,10 @@ Theorem concretize_positions_cache_room:
   activation_cache (EL k (q0::qs)) d owner aid (b,sz) ==>
   concretize_positions C' owner aid + sz <= eom
 Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL concretize_positions_cache_room_static) >>
+  rpt gen_tac >> mp_tac (PURE_REWRITE_RULE
+    [concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept, AND_CLAUSES]
+    (Q.INST [`view` |-> `o1_walk_view rpolicy 2`] (SPEC_ALL concretize_positions_cache_room_static))) >>
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
+  mp_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >>
   tautLib.TAUT_TAC
 QED

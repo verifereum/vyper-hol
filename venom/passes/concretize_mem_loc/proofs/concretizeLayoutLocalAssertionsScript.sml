@@ -8,17 +8,18 @@ Ancestors concretizeLayoutCutSafe o1SafeUpto concretizeLayoutLocalOffset
   concretizeLayoutOperandCleanliness concretizeLayoutLoadProduction
   pointerConfinedDefs memLocDefs frameOriginReachable frameOriginHistory
   ptrDiscipline venomExecSemantics venomState venomWf codegenRel finite_map pred_set list
+  o1SafeUptoOf concretizePtrRow
 
 Theorem assertion_operands[local]:
-  ptr_discipline_upto F lo ncut C vs0 /\ gas_cut ncut vs0 s /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\
+  ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut C vs0 /\ gas_cut ncut vs0 s /\
+  EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   frame_reachable F vs0 C stk PG G tn fn inst s /\
   frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   resolved_config_ok (JointConfig stk PG G tn fn inst s oms om hs h)
     (birth::ids) ((rp,rv)::anns) /\
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   MEM inst.inst_opcode [ASSERT; ASSERT_UNREACHABLE] /\
   relocation_env s t /\
   local_rel (\u. F)
@@ -95,15 +96,15 @@ Proof
 QED
 
 Theorem concretize_assert_abort_complete:
-  ptr_discipline_upto F lo ncut C vs0 /\ gas_cut ncut vs0 s /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\
+  ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut C vs0 /\ gas_cut ncut vs0 s /\
+  EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   frame_reachable F vs0 C stk PG G tn fn inst s /\
   frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   resolved_config_ok (JointConfig stk PG G tn fn inst s oms om hs h)
     (birth::ids) ((rp,rv)::anns) /\
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   MEM inst.inst_opcode [ASSERT; ASSERT_UNREACHABLE] /\
   relocation_env s t /\
   local_rel (\u. F)
@@ -122,8 +123,8 @@ Proof
 QED
 
 Theorem concretize_assert_local_complete:
-  vs0.vs_allocas = FEMPTY /\ layout_cut_safe Dc lo ncut vs0 C q /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\
+  vs0.vs_allocas = FEMPTY /\ layout_cut_safe_of fn_concretize_ptr_ok Dc lo ncut vs0 C q /\
+  EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   joint_trace vs0 C q0 es qs q /\ c < LENGTH es /\
   EL c (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
@@ -132,7 +133,7 @@ Theorem concretize_assert_local_complete:
     vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   resolved_config_ok (JointConfig stk PG G tn fn inst s oms om hs h)
     (birth::ids) ((rp,rv)::anns) /\
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_concretize_ptr_ok P fn /\
   MEM inst (fn_insts fn) /\ MEM inst.inst_opcode [ASSERT; ASSERT_UNREACHABLE] /\
   step_inst_base inst s = OK post /\
   relocation_env s t /\ relocation_reader_context s t /\
@@ -163,12 +164,12 @@ Proof
   strip_tac >>
   `frame_reachable F vs0 C stk PG G tn fn inst s /\ gas_cut ncut vs0 s` by
     (drule_all layout_cut_safe_edge_frame >> simp[]) >>
-  `ptr_discipline_upto F lo ncut C vs0` by fs[layout_cut_safe_def] >>
+  `ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut C vs0` by fs[layout_cut_safe_of_def] >>
   `!op. MEM op inst.inst_operands ==> eval_operand op s = eval_operand op t` by
     (rpt strip_tac >> drule_all assertion_operands >> simp[]) >>
   drule_all assertion_ok_execution >> strip_tac >> gvs[] >>
   `inst_wf inst` by
-    (fs[o1PassContractTheory.o1_fn_shape_def, fn_inst_wf_def,
+    (fs[o2PassContractTheory.o1_fn_shape_at_components, fn_inst_wf_def,
         venomInstTheory.fn_insts_def, o1PassContractTheory.fn_insts_blocks_MEM] >> metis_tac[]) >>
   `inst.inst_outputs = []` by
     (qpat_x_assum `inst_wf inst` mp_tac >> gvs[MEM] >>

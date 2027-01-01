@@ -1,5 +1,7 @@
 Theory concretizeLayoutLocalDemand
-Ancestors concretizeLayoutCutSafe o1SafeUpto concretizeLayoutCommonCall concretizeLayoutInterference
+Ancestors concretizePtrRow o1SafeUptoOf o2PassContract[qualified]
+  o2ConcretizeSharedPilotScratch
+  concretizeAnalysisMetadataSchedule[qualified] concretizeLayoutCutSafe o1SafeUpto concretizeLayoutCommonCall concretizeLayoutInterference
   concretizeLayoutNumeric concretizeMemLocDefs staticLayoutAllocatorProofs
   concretizeAnalysisWriteLiveset concretizeAnalysisOwnerDemand
   concretizeAnalysisImportSizes concretizePtrOrdering
@@ -69,12 +71,13 @@ QED
 
 Theorem concretize_same_activation_write_demand_disjoint_headroom_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   callee_first names C.ctx_functions /\ ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ EVERY fn_defs_reach_uses C.ctx_functions /\
-  layout_cut_safe D lo ncut vs0 C q /\ EVERY all_reachable C.ctx_functions /\
+  layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C q /\ EVERY all_reachable C.ctx_functions /\
   joint_trace vs0 C q0 es qs q /\ n < LENGTH es /\ n <= j /\ j <= LENGTH es /\
   EL n (q0::qs) = JointConfig stkN PGN GN tnN writer instN sN omsN omN hsN hN /\
   ~in_revert_forward writer sN /\
@@ -101,12 +104,12 @@ Proof
    joint_transition C (EL n (q0::qs)) (EL n es) (EL (SUC n) (q0::qs))` by
     metis_tac[joint_trace_edge_at] >>
   `EVERY wf_function C.ctx_functions` by
-    (gvs[o1_ctx_shape_def, EVERY_MEM] >> metis_tac[o1_fn_shape_def]) >>
+    (gvs[o2PassContractTheory.o1_ctx_shape_at_def, EVERY_MEM] >> metis_tac[o2PassContractTheory.o1_fn_shape_at_components]) >>
   `MEM owner C.ctx_functions /\ ?loc. activation_location (EL n (q0::qs)) d owner loc` by
     suspend "location" >>
   `lookup_function owner.fn_name C.ctx_functions = SOME owner` by
     (irule (iffRL lookup_function_member_iff) >>
-     gvs[o1_ctx_shape_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def]) >>
+     gvs[o2PassContractTheory.o1_ctx_shape_at_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def]) >>
   drule_all ctx_pass_stage_lookup >> strip_tac >>
   suspend "livesets"
 QED
@@ -136,8 +139,9 @@ Resume concretize_same_activation_write_demand_disjoint_headroom_static[livesets
       observed.cu_context owner
       (bp_analyze_fuel (concretize_memloc_fuel owner) (cfg_analyze owner) owner)
       (cfg_analyze owner)) (Allocation aidB) = SOME addrsB /\ MEM loc addrsB` by
-    (`gas_cut ncut vs0 sN` by (drule_all layout_cut_safe_edge_frame >> simp[]) >>
-     `ptr_discipline_upto F lo ncut C vs0` by fs[layout_cut_safe_def] >>
+    (imp_res_tac layout_cut_safe_implies_of >>
+     `gas_cut ncut vs0 sN` by (drule_all layout_cut_safe_edge_frame >> simp[]) >>
+     `ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut C vs0` by fs[layout_cut_safe_of_def] >>
      qpat_assum `EL n (_::_) = _`
        (fn th => rule_assum_tac (PURE_REWRITE_RULE [th])) >>
      drule_all concretize_write_owner_liveset_headroom_static >> simp[]) >>
@@ -152,8 +156,8 @@ Resume concretize_same_activation_write_demand_disjoint_headroom_static[livesets
      goal_assum (drule_at (Pat `activation_location _ _ _ _`)) >>
      goal_assum (drule_at (Pat `activation_cache (EL j _) _ _ aidA _`)) >>
      goal_assum (drule_at (Pat `EL j (_::_) = _`)) >>
-     goal_assum (drule_at (Pat `o1_walk_view _ _ _ _ _`)) >>
-     goal_assum (drule_at (Pat `layout_cut_safe _ _ _ _ _ _`)) >>
+     goal_assum (drule_at (Pat `view _ _ _`)) >>
+     goal_assum (drule_at (Pat `layout_cut_safe_of fn_concretize_ptr_ok _ _ _ _ _ _`)) >>
      simp[] >> metis_tac[]) >>
   `?itemsA. static_alloca_items owner = SOME itemsA /\
      MEM (Allocation aidA,szA) itemsA` by
@@ -182,7 +186,9 @@ Resume concretize_same_activation_write_demand_disjoint_headroom_static[numeric]
         goal_assum (drule_at Any) >> simp[] >> metis_tac[]) >>
      metis_tac[MEM]) >>
   `owner.fn_forced_alloc_positions = FEMPTY` by
-    (gvs[layout_cut_safe_def, ptr_discipline_upto_def, EVERY_MEM] >> metis_tac[fn_ptr_ok_def]) >>
+    (fs[layout_cut_safe_of_def, ptr_discipline_upto_of_def, EVERY_MEM] >>
+     qpat_x_assum `!f. MEM f C.ctx_functions ==> fn_concretize_ptr_ok P f`
+       (qspec_then `owner` mp_tac) >> simp[fn_concretize_ptr_ok_def]) >>
   `fn_inst_ids_distinct owner` by metis_tac[source_member_ids_distinct] >>
   `concretize_function_fuel_in_context (concretize_memloc_fuel owner)
     observed.cu_context observed.cu_context.ctx_global_reserved owner = SOME fn'` by

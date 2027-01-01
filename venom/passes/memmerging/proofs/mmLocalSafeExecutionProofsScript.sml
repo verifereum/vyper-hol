@@ -419,7 +419,7 @@ Proof
   gvs[mm_mem_ok_def, mm_static_mem_ok_def] >> metis_tac[]
 QED
 
-Theorem mm_local_exec_prefix_deterministic[local]:
+Theorem mm_local_exec_prefix_deterministic:
   !xs s t u. mm_local_exec_prefix fuel ctx xs s t /\
     mm_local_exec_prefix fuel ctx xs s u ==> t = u
 Proof
@@ -634,18 +634,6 @@ Proof
   conj_tac >- (qexists_tac `t` >> asm_rewrite_tac[]) >> qpat_assum `mm_local_cut is gs H (SUC r) _ _ u` mp_tac >> simp[NoAsms, LENGTH_APPEND]
 QED
 
-Theorem mm_local_related_suffix_stops[local]:
-  (is_terminator i.inst_opcode \/ ~(?u. step_inst fuel ctx i s = OK u)) /\
-  ~(?err. dft_exec_suffix fuel ctx [i] s = Error err) /\
-  lift_result rok rhalt rabort (dft_exec_suffix fuel ctx [i] s)
-    (dft_exec_suffix fuel ctx [i] t) ==>
-  is_terminator i.inst_opcode \/ ~(?u. step_inst fuel ctx i t = OK u)
-Proof
-  Cases_on `is_terminator i.inst_opcode` >> simp[dft_exec_suffix_def] >>
-  Cases_on `step_inst fuel ctx i s` >> Cases_on `step_inst fuel ctx i t` >>
-  simp[lift_result_def]
-QED
-
 Theorem mm_local_mem2mem_post_phi_trace:
   wf_ssa fn0 /\ fn_inst_wf fn0 /\ wf_function fn0 /\
   ir_supply_covers_fn supply fn0 /\ index < LENGTH fn0.fn_blocks /\
@@ -663,7 +651,12 @@ Theorem mm_local_mem2mem_post_phi_trace:
   fn' = fn0 with fn_blocks := LUPDATE bb' index fn0.fn_blocks /\
   EVERY (\((p,d',id),f,i,t). p = [] ==> mm_mem_ok L eom ctx f i t)
     (trace_block [] d fuel ctx fn bb s) /\
-  ~(?err. exec_block fuel ctx bb s = Error err) ==>
+  (~(?err. exec_block fuel ctx bb s = Error err) \/
+   (fn = fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks /\
+    wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
+    lookup_block (s).vs_current_bb fn.fn_blocks = SOME bb /\
+    (?entry es. fn_entry_state fn entry /\
+      le_occ_prefix ctx fn entry es (EL s.vs_inst_idx is) s))) ==>
   EVERY (\((p,d',id),f,i,t). p = [] ==> mm_mem_ok L eom ctx f i t)
     (trace_block [] d fuel ctx fn' bb' t0)
 Proof
@@ -697,6 +690,11 @@ Proof
      qpat_x_assum `fn' = _` SUBST_ALL_TAC >>
      drule_all mm_local_copy_zero_write >> simp[]) >>
   `s.vs_inst_idx = h` by simp[Abbr `h`] >>
+  Q.SUBGOAL_THEN `~(?err. exec_block fuel ctx bb s = Error err) \/
+   (wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
+     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+     (?entry es. fn_entry_state fn entry /\ le_occ_prefix ctx fn entry es (EL h is) s))`
+    ASSUME_TAC >- metis_tac[] >>
   drule_all mm_local_mem2mem_stopping_cut >>
   disch_then (REPEAT_TCL CHOOSE_THEN (map_every assume_tac o CONJUNCTS)) >>
   `!q. h <= q /\ q < n ==>
@@ -727,15 +725,10 @@ Proof
   `mm_local_safe_exec_prefix (mm_mem_ok L eom ctx fn') fuel ctx out t0 t` by
     (`mm_local_exec_prefix fuel ctx out t0 u` by metis_tac[mm_local_safe_exec_prefix_erase] >>
      `u = t` by metis_tac[mm_local_exec_prefix_deterministic] >> metis_tac[]) >>
-  `~(?err. dft_exec_suffix fuel ctx [EL n is] (H n) = Error err)` by metis_tac[] >>
+  Q.SUBGOAL_THEN `~(?err. dft_exec_suffix fuel ctx [EL n is] (H n) = Error err) \/
+    chunk (EL n is) = [EL n is]` ASSUME_TAC >- metis_tac[] >>
   drule_all mm_local_mem2mem_stopping_result >>
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `is_terminator (EL n is).inst_opcode \/ ~(?u. step_inst fuel ctx (EL n is) t = OK u)` by
-    (mp_tac (Q.INST [`s` |-> `H (n:num):venom_state`,
-       `i` |-> `EL n (is:instruction list)`,
-       `rok` |-> `\u v. state_equiv excluded (u with vs_inst_idx := 0) (v with vs_inst_idx := 0)`,
-       `rhalt` |-> `execution_equiv excluded`, `rabort` |-> `revert_equiv`]
-       mm_local_related_suffix_stops) >> asm_rewrite_tac[]) >>
+  disch_then (qspec_then `fn.fn_name` (map_every assume_tac o CONJUNCTS)) >>
   `(H n).vs_current_bb = bb.bb_label /\ (H n).vs_inst_idx = n /\
     mm_mem_ok L eom ctx fn (EL n is) (H n)` by
     (qpat_assum `!q. h <= q /\ q <= n ==> _` (qspec_then `n` mp_tac) >> simp[]) >>

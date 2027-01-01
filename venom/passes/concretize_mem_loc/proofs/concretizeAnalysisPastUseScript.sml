@@ -1,5 +1,6 @@
 Theory concretizeAnalysisPastUse
 Ancestors
+  o2PassContract[qualified]
   concretizeLayoutCutSafe o1SafeUpto
   concretizeAnalysisUsedDemand concretizeAnalysisIncomingDemand
   concretizeAnalysisTemporalDemand frameOriginHistory ptrDiscipline
@@ -8,9 +9,10 @@ Ancestors
   concretizeAnalysisRuntimeItems concretizeAnalysisLivenessTransfer
   staticLayoutAllocatorProofs concretizeMemLocDefs dfgDefs
   frameActivationSeparation frameActivationCache frameIncomingArgument venomInst o1PassContract cfgWf venomWf finite_map list arithmetic
+  o1SafeUptoOf concretizePtrRow
 
 Theorem joint_write_past_owner_generator:
-  joint_trace vs0 C q0 es qs q /\ o1_ctx_shape C /\ layout_cut_safe D lo ncut vs0 C q /\
+  joint_trace vs0 C q0 es qs q /\ o1_ctx_shape_at ShapeO2 C /\ layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C q /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   vs0.vs_allocas = FEMPTY /\
@@ -49,7 +51,7 @@ Proof
     by metis_tac[] >>
   `m <= LENGTH es` by decide_tac >>
   `gas_cut ncut vs0 s` by metis_tac[layout_cut_safe_frame] >>
-  `ptr_discipline_upto F lo ncut C vs0` by fs[layout_cut_safe_def] >>
+  `ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut C vs0` by fs[layout_cut_safe_of_def] >>
   `source_memory_write_ranges inst s <> []` by
     (strip_tac >> drule frameWriteOwnershipTheory.joint_writes_source_subset >>
      simp[pred_setTheory.SUBSET_DEF, range_bytes_def] >>
@@ -57,7 +59,7 @@ Proof
   drule_all_then strip_assume_tac frame_reachable_write_while >>
   `access_ok lo G fn inst s` by metis_tac[ptr_discipline_upto_at] >>
   `ctx_has_dalloca C ==>
-     ptr_discipline_upto F lo ncut C vs0 /\ gas_cut ncut vs0 s` by simp[] >>
+     ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut C vs0 /\ gas_cut ncut vs0 s` by simp[] >>
   `ctx_has_dalloca C ==> b + sz <= w2n vs0.vs_initial_fmp` by
     (strip_tac >> drule_all joint_config_cache_below_upto >> simp[]) >>
   drule_all joint_write_owner_identity_upto >> strip_tac >>
@@ -88,14 +90,14 @@ Resume joint_write_past_owner_generator[local]:
      goal_assum (drule_at (Pat `joint_config_reachable _ _ _`)) >>
      goal_assum (drule_at (Pat `FLOOKUP om _ = _`)) >>
      goal_assum (drule_at (Pat `mem_write_ops _ = _`)) >>
-     fs[layout_cut_safe_def] >>
-     goal_assum (drule_at (Pat `ptr_discipline_upto F _ _ _ _`)) >> simp[]) >>
+     fs[layout_cut_safe_of_def] >>
+     goal_assum (drule_at (Pat `ptr_discipline_upto_of F fn_concretize_ptr_ok _ _ _ _`)) >> simp[]) >>
   qexists_tac `m` >>
   goal_assum (drule_at (Pat `EL _ _ = JointConfig _ _ _ _ _ _ _ _ _ _ _`)) >> simp[]
 QED
 
 Resume joint_write_past_owner_generator[incoming]:
-  `ptr_discipline_upto F lo ncut C vs0` by fs[layout_cut_safe_def] >>
+  `ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut C vs0` by fs[layout_cut_safe_of_def] >>
   `ctx_has_dalloca C ==> FST (b,sz) < w2n vs0.vs_initial_fmp` by
     (strip_tac >> `b + sz <= w2n vs0.vs_initial_fmp` by metis_tac[] >>
      simp[] >> decide_tac) >>
@@ -138,7 +140,7 @@ Proof
 QED
 
 Theorem joint_untainted_cache_past_owner_generator:
-  joint_trace vs0 C q0 es qs q /\ o1_ctx_shape C /\ layout_cut_safe D lo ncut vs0 C q /\
+  joint_trace vs0 C q0 es qs q /\ o1_ctx_shape_at ShapeO2 C /\ layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C q /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   vs0.vs_allocas = FEMPTY /\ j <= LENGTH es /\
@@ -181,7 +183,7 @@ Proof
 QED
 
 Theorem joint_untainted_cache_used:
-  joint_trace vs0 C q0 es qs q /\ o1_ctx_shape C /\ layout_cut_safe D lo ncut vs0 C q /\
+  joint_trace vs0 C q0 es qs q /\ o1_ctx_shape_at ShapeO2 C /\ layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C q /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   vs0.vs_allocas = FEMPTY /\ n <= LENGTH es /\
@@ -221,7 +223,7 @@ Proof
 QED
 
 Theorem joint_untainted_demand_owner_used:
-  joint_trace vs0 C q0 es qs q /\ o1_ctx_shape C /\ layout_cut_safe D lo ncut vs0 C q /\
+  joint_trace vs0 C q0 es qs q /\ o1_ctx_shape_at ShapeO2 C /\ layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C q /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   vs0.vs_allocas = FEMPTY /\ n <= j /\ j <= LENGTH es /\
@@ -250,7 +252,7 @@ Proof
   goal_assum (drule_at (Pat `ml_iterate_fuel _ _ _ _ _ _ _ _ _ = _`)) >>
   goal_assum (drule_at (Pat `activation_cache _ _ _ _ _`)) >>
   goal_assum (drule_at (Pat `joint_trace _ _ _ _ _ _`)) >>
-  goal_assum (drule_at (Pat `layout_cut_safe _ _ _ _ _ _`)) >>
+  goal_assum (drule_at (Pat `layout_cut_safe_of fn_concretize_ptr_ok _ _ _ _ _ _`)) >>
   goal_assum (drule_at (Pat `byte NOTIN joint_mem_taint _`)) >> simp[] >>
   metis_tac[]
 QED

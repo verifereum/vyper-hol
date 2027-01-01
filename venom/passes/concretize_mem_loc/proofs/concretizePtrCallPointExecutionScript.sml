@@ -1,5 +1,6 @@
 Theory concretizePtrCallPointExecution
 Ancestors
+  concretizePtrRow
   concretizePtrCallFamily concretizePtrChronologicalHistory
   concretizePtrRequestHistory concretizePtrValueTransport concretizePtrOpaqueRetpc
   concretizePtrBytes copyFwdEquiv list venomState allocaRemapDefs ptrDiscipline
@@ -53,7 +54,7 @@ Theorem ptr_focus_call_execute:
   MEM a.po_inst.inst_opcode [CALL; STATICCALL] /\
   at.po_inst = a.po_inst /\ ptr_chrono_step C' at zt /\
   inst_wf a.po_inst /\ MEM a.po_inst (fn_insts a.po_fn) /\
-  fn_ptr_ok P a.po_fn /\ opaque_use_ok a.po_fn /\
+  fn_concretize_ptr_ok P a.po_fn /\ opaque_use_ok a.po_fn /\
   taint_ok a.po_fn a.po_taint a.po_inst a.po_state /\
   (!v tag. FLOOKUP TG v = SOME tag ==> v IN fn_pv P a.po_fn) /\
   ptr_history_content a.po_taint a.po_state at.po_state /\

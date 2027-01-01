@@ -1,5 +1,7 @@
 Theory concretizeLayoutCanonicalBase
-Ancestors
+Ancestors concretizeAnalysisMetadataSchedule[qualified]
+  o2ConcretizeSharedPilotScratch[qualified]
+  o2PassContract[qualified]
   ptrSafeRun[qualified] concretizeLayoutCutSafe concretizeLayoutCanonicalDriver concretizeLayoutCanonicalIndex frameResolvedCoherent
   concretizeLayoutPhaseSuccess concretizeLayoutEntryFlags
   concretizeLayoutPhaseOrigin concretizeLayoutAlignedControl venomExecSemantics
@@ -22,6 +24,7 @@ Ancestors
   concretizeLayoutPhaseStore concretizeLayoutLocalReturn
   frameRelocationCleanValueSteps frameRelocationScalarSteps concretizeLayoutPhaseAffine concretizeLayoutPhaseCompare
   frameRelocationBinding
+  o1SafeUptoOf concretizePtrRow
 
 Theorem layout_annotation_update_ordinary_unique:
   ev = SOME (OriginOrdinary fuel post) /\
@@ -150,12 +153,12 @@ Proof
 QED
 
 Theorem layout_ordinary_source_facts:
-  o1_ctx_shape C /\ layout_cut_safe D lo ncut vs0 C qend /\
+  o1_ctx_shape_at ShapeO2 C /\ layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C qend /\
   ~g.lop_pending /\ layout_ordinary_entry D lo vs0 C C' q0 es qs qend g s t /\
   g.lop_config = JointConfig stk PG G tn fn inst s oms om hs h /\
   decoration_at fn inst s g.lop_config ==>
   frame_reachable F vs0 C stk PG G tn fn inst s /\
-  MEM fn C.ctx_functions /\ o1_fn_shape C fn /\ MEM inst (fn_insts fn) /\
+  MEM fn C.ctx_functions /\ o1_fn_shape_at ShapeO2 C fn /\ MEM inst (fn_insts fn) /\
   (frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s ==>
     access_ok lo G fn inst s /\ taint_ok fn tn inst s)
@@ -169,19 +172,19 @@ Proof
     (gvs[joint_config_reachable_def] >>
      metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
   `MEM fn C.ctx_functions` by metis_tac[ptrSafeRunTheory.frame_reachable_functions_member] >>
-  `o1_fn_shape C fn` by (fs[o1_ctx_shape_def, EVERY_MEM] >> metis_tac[]) >>
+  `o1_fn_shape_at ShapeO2 C fn` by (fs[o2PassContractTheory.o1_ctx_shape_at_def, EVERY_MEM] >> metis_tac[]) >>
   `MEM inst (fn_insts fn)` by
     (qpat_x_assum `decoration_at _ _ _ _` mp_tac >>
      simp[decoration_at_def, active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >>
      metis_tac[MEM_EL]) >>
-  `gas_cut ncut vs0 s /\ ptr_discipline_upto F lo ncut C vs0` by
+  `gas_cut ncut vs0 s /\ ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut C vs0` by
     (drule_all layout_ordinary_entry_cut >> simp[]) >>
   simp[] >> strip_tac >> drule_all ptr_discipline_upto_at >> simp[]
 QED
 
 Theorem layout_canonical_ordinary_environment:
-  o1_ctx_shape C /\ layout_cut_safe D lo ncut vs0 C qend /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\
+  o1_ctx_shape_at ShapeO2 C /\ layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C qend /\
+  EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\
   layout_canonical_step_witness D lo vs0 C C' q0 es qs ass qend
     q n i s j t (INL g) /\ decoration_at fn i s q ==>
   ~g.lop_pending /\ g.lop_config = q /\ g.lop_cursor = n /\
@@ -190,8 +193,8 @@ Theorem layout_canonical_ordinary_environment:
   layout_ordinary_entry D lo vs0 C C' q0 es qs qend g s t /\
   layout_ordinary_trace vs0 C q0 es qs qend g s /\
   get_instruction g.lop_origin.lbo_source s.vs_inst_idx = SOME i /\
-  MEM fn C.ctx_functions /\ o1_fn_shape C fn /\ MEM i (fn_insts fn) /\
-  fn_ptr_ok P fn /\
+  MEM fn C.ctx_functions /\ o1_fn_shape_at ShapeO2 C fn /\ MEM i (fn_insts fn) /\
+  fn_concretize_ptr_ok P fn /\
   ?stk PG G tn oms om hs h birth ids rp rv anns f f' positions.
     q = JointConfig stk PG G tn fn i s oms om hs h /\
     g.lop_ids = birth::ids /\ g.lop_anns = (rp,rv)::anns /\
@@ -222,7 +225,7 @@ Proof
       vs0 C stk PG G tn fn i s /\ ~decode_stop G tn fn s` by
     (fs[layout_ordinary_trace_def, layout_decode_stop_config_def] >>
      drule_all (PURE_REWRITE_RULE [LENGTH] layout_joint_before_decode) >> gvs[]) >>
-  `fn_ptr_ok P fn` by (fs[EVERY_MEM] >> metis_tac[]) >>
+  `fn_concretize_ptr_ok P fn` by (fs[EVERY_MEM] >> metis_tac[]) >>
   `?birth ids rp rv anns. g.lop_ids = birth::ids /\ g.lop_anns = (rp,rv)::anns` by
     (qpat_x_assum `layout_ordinary_entry _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[layout_ordinary_entry_def, layout_ordinary_state_def] >>
@@ -279,7 +282,10 @@ Theorem layout_canonical_nop_success:
     k.lop_origin = g.lop_origin /\ layout_driver_indexed es ass k /\
     layout_aligned_entry D lo vs0 C C' q0 es qs qend k post t
 Proof
-  strip_tac >> drule_all layout_canonical_ordinary_environment >> strip_tac >>
+  strip_tac >>
+  imp_res_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >> imp_res_tac layout_cut_safe_implies_of >>
+  imp_res_tac (MATCH_MP listTheory.EVERY_MONOTONIC (Q.GEN `fn` fn_ptr_ok_concretize_ptr_ok)) >>
+  drule_all layout_canonical_ordinary_environment >> strip_tac >>
   `j = i` by gvs[concretize_positions_unchanged] >> gnvs[] >>
   `i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode` by
     simp[is_terminator_def] >>
@@ -323,7 +329,10 @@ Theorem layout_canonical_assign_success:
   ?tpost. step_inst_base j t = OK tpost /\
     layout_canonical_success D lo vs0 C C' q0 es qs ass qend n F (INL g) post tpost
 Proof
-  strip_tac >> drule_all layout_canonical_ordinary_environment >> strip_tac >>
+  strip_tac >>
+  imp_res_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >> imp_res_tac layout_cut_safe_implies_of >>
+  imp_res_tac (MATCH_MP listTheory.EVERY_MONOTONIC (Q.GEN `fn` fn_ptr_ok_concretize_ptr_ok)) >>
+  drule_all layout_canonical_ordinary_environment >> strip_tac >>
   `j = i` by gvs[concretize_positions_unchanged] >> gnvs[] >>
   `i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode` by
     simp[is_terminator_def] >>
@@ -361,11 +370,14 @@ Theorem layout_canonical_clean_value_success:
     layout_canonical_success D lo vs0 C C' q0 es qs ass qend n F (INL g) post tpost
 Proof
   strip_tac >>
+  imp_res_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >>
   `i.inst_opcode <> ALLOCA /\ i.inst_opcode <> INVOKE /\
    i.inst_opcode <> NOP /\ ~is_terminator i.inst_opcode` by
     (qpat_x_assum `clean_value_shape i` mp_tac >>
      simp[clean_value_shape_def, scalar_binary_opcode_def, MEM] >>
      rpt strip_tac >> gvs[is_terminator_def]) >>
+  imp_res_tac layout_cut_safe_implies_of >>
+  imp_res_tac (MATCH_MP listTheory.EVERY_MONOTONIC (Q.GEN `fn` fn_ptr_ok_concretize_ptr_ok)) >>
   drule_all layout_canonical_ordinary_environment >> strip_tac >>
   `j = i` by gvs[concretize_positions_unchanged] >> gvs[] >>
   drule layout_canonical_ordinary_edge >>
@@ -407,9 +419,12 @@ Theorem layout_canonical_affine_success:
     layout_canonical_success D lo vs0 C C' q0 es qs ass qend n F (INL g) post tpost
 Proof
   strip_tac >>
+  imp_res_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >>
   `i.inst_opcode <> ALLOCA /\ i.inst_opcode <> INVOKE /\
    i.inst_opcode <> NOP /\ ~is_terminator i.inst_opcode` by
     (gvs[is_terminator_def]) >>
+  imp_res_tac layout_cut_safe_implies_of >>
+  imp_res_tac (MATCH_MP listTheory.EVERY_MONOTONIC (Q.GEN `fn` fn_ptr_ok_concretize_ptr_ok)) >>
   drule_all layout_canonical_ordinary_environment >> strip_tac >>
   `j = i` by gvs[concretize_positions_unchanged] >> gvs[] >>
   drule layout_canonical_ordinary_edge >>
@@ -424,7 +439,7 @@ Proof
      simp[inst_wf_def, LENGTH_EQ_NUM_compute]) >>
   drule_at (Pat `layout_ordinary_entry _ _ _ _ _ _ _ _ _ _ _ _`)
     layout_affine_trace_step >>
-  disch_then (drule_at (Pat `layout_cut_safe _ _ _ _ _ _`)) >>
+  disch_then (drule_at (Pat `layout_cut_safe_of fn_concretize_ptr_ok _ _ _ _ _ _`)) >>
   disch_then (drule_at (Pat `g.lop_config = _`)) >>
   disch_then (drule_at (Pat `step_inst_base _ _ = _`)) >>
   simp[] >>
@@ -459,10 +474,13 @@ Theorem layout_canonical_compare_success:
     layout_canonical_success D lo vs0 C C' q0 es qs ass qend n F (INL g) post tpost
 Proof
   strip_tac >>
+  imp_res_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >>
   `i.inst_opcode <> ALLOCA /\ i.inst_opcode <> INVOKE /\
    i.inst_opcode <> NOP /\ ~is_terminator i.inst_opcode` by
     (fs[MEM, context_read0_opcode_def, clean_value_shape_def, scalar_binary_opcode_def] >>
      gvs[is_terminator_def]) >>
+  imp_res_tac layout_cut_safe_implies_of >>
+  imp_res_tac (MATCH_MP listTheory.EVERY_MONOTONIC (Q.GEN `fn` fn_ptr_ok_concretize_ptr_ok)) >>
   drule_all layout_canonical_ordinary_environment >> strip_tac >>
   `j = i` by gvs[concretize_positions_unchanged] >> gvs[] >>
   drule layout_canonical_ordinary_edge >>
@@ -475,13 +493,15 @@ Proof
     (qpat_x_assum `inst_wf i` mp_tac >>
      simp[inst_wf_def, LENGTH_EQ_NUM_compute]) >>
   drule_at (Pat `layout_ordinary_entry _ _ _ _ _ _ _ _ _ _ _ _`)
-    layout_compare_trace_step >>
-  disch_then (drule_at (Pat `layout_cut_safe _ _ _ _ _ _`)) >>
+    (PURE_REWRITE_RULE
+      [concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept, AND_CLAUSES]
+      (Q.INST [`view` |-> `o1_walk_view rpolicy 2`] (SPEC_ALL layout_compare_trace_step_static))) >>
+  disch_then (drule_at (Pat `layout_cut_safe_of fn_concretize_ptr_ok _ _ _ _ _ _`)) >>
   disch_then (drule_at (Pat `g.lop_config = _`)) >>
   disch_then (drule_at (Pat `step_inst_base _ _ = _`)) >>
   simp[] >>
   disch_then (qspecl_then [`rv`, `rpolicy`, `rp`, `anns`, `P`] mp_tac) >>
-  simp[MEM] >> strip_tac >>
+  simp[MEM] >> fs[o1PassContractTheory.o1_run_state_ok_def] >> strip_tac >>
   qexists `tpost` >> conj_tac >- simp[] >>
   drule layout_canonical_ordinary_success >>
   disch_then (qspecl_then [`tpost`, `EL g.lop_cursor (MAP SND path)`, `post`, `k`, `i`] mp_tac) >>
@@ -517,13 +537,14 @@ QED
 
 Theorem layout_canonical_ordinary_nonterm_pending:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   EVERY wf_function C.ctx_functions /\
-  layout_cut_safe D lo ncut vs0 C qend /\ (ctx_has_dalloca C ==>
+  layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C qend /\ (ctx_has_dalloca C ==>
      ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs0.vs_initial_fmp) /\
-  vs0.vs_allocas = FEMPTY /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
+  vs0.vs_allocas = FEMPTY /\ EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   es = MAP FST path /\ qs = MAP SND path /\
   (!k. k < LENGTH path ==>
@@ -599,7 +620,7 @@ Proof
          `g.lop_anns = (rp,rv)::anns` by metis_tac[] >>
          drule_at (Pat `layout_ordinary_entry _ _ _ _ _ _ _ _ _ _ _ _`)
            layout_state_write_trace_step >>
-         disch_then (drule_at (Pat `layout_cut_safe _ _ _ _ _ _`)) >>
+         disch_then (drule_at (Pat `layout_cut_safe_of fn_concretize_ptr_ok _ _ _ _ _ _`)) >>
          disch_then (drule_at (Pat `g.lop_config = _`)) >>
          disch_then (drule_at (Pat `step_inst_base _ _ = _`)) >>
          simp[] >> disch_then (qspecl_then [`rv`, `rp`, `anns`, `P`] mp_tac) >>
@@ -613,7 +634,7 @@ Proof
             fs[MEM] >> gvs[inst_wf_def, LENGTH_EQ_NUM_compute]) >>
          drule_at (Pat `layout_ordinary_entry _ _ _ _ _ _ _ _ _ _ _ _`)
            layout_assert_trace_step >>
-         disch_then (drule_at (Pat `layout_cut_safe _ _ _ _ _ _`)) >>
+         disch_then (drule_at (Pat `layout_cut_safe_of fn_concretize_ptr_ok _ _ _ _ _ _`)) >>
          disch_then (drule_at (Pat `g.lop_config = _`)) >>
          disch_then (drule_at (Pat `step_inst_base _ _ = _`)) >>
          simp[] >> disch_then (qspecl_then [`rv`, `rp`, `anns`, `P`] mp_tac) >>
@@ -623,7 +644,7 @@ Proof
            (qpat_x_assum `inst_wf i` mp_tac >>
             fs[MEM] >> gvs[inst_wf_def, LENGTH_EQ_NUM_compute] >> metis_tac[]) >>
          `ALL_DISTINCT (fn_labels fn)` by
-           fs[o1_fn_shape_def, wf_function_def] >>
+           fs[o2PassContractTheory.o1_fn_shape_at_components, wf_function_def] >>
          `active_inst fn i s` by fs[decoration_at_def] >>
          `~in_revert_forward fn s` by
            (irule active_inst_not_revert_forward >> simp[] >> qexists `i` >> fs[MEM]) >>
@@ -631,10 +652,10 @@ Proof
            (fs[layout_ordinary_trace_def, joint_read_exempt_def]) >>
          drule_at (Pat `layout_ordinary_entry _ _ _ _ _ _ _ _ _ _ _ _`)
            layout_memory_store_trace_step_headroom_static >>
-         disch_then (drule_at (Pat `layout_cut_safe _ _ _ _ _ _`)) >>
+         disch_then (drule_at (Pat `layout_cut_safe_of fn_concretize_ptr_ok _ _ _ _ _ _`)) >>
          disch_then (drule_at (Pat `g.lop_config = _`)) >>
          disch_then (drule_at (Pat `step_inst_base _ _ = _`)) >>
-         simp[] >> disch_then (qspecl_then [`rv`, `rpolicy`, `rp`, `names`, `anns`, `P`] mp_tac) >>
+         simp[] >> disch_then (qspecl_then [`view`, `rv`, `rpolicy`, `rp`, `names`, `anns`, `P`] mp_tac) >>
          simp[] >> metis_tac[]) >>
      Cases_on `i.inst_opcode = BUMP`
      >- (gvs[] >>
@@ -666,7 +687,7 @@ Proof
      >- (`i.inst_opcode = ADD \/ i.inst_opcode = SUB` by metis_tac[MEM] >>
          drule_at (Pat `layout_ordinary_entry _ _ _ _ _ _ _ _ _ _ _ _`)
            layout_affine_trace_step >>
-         disch_then (drule_at (Pat `layout_cut_safe _ _ _ _ _ _`)) >>
+         disch_then (drule_at (Pat `layout_cut_safe_of fn_concretize_ptr_ok _ _ _ _ _ _`)) >>
          disch_then (drule_at (Pat `g.lop_config = _`)) >>
          disch_then (drule_at (Pat `step_inst_base _ _ = _`)) >>
          simp[] >> disch_then (qspecl_then [`rv`, `rp`, `anns`, `P`] mp_tac) >>
@@ -674,7 +695,7 @@ Proof
      Cases_on `MEM i.inst_opcode [SHL; SHR; SAR]`
      >- (drule_at (Pat `layout_ordinary_entry _ _ _ _ _ _ _ _ _ _ _ _`)
            layout_shift_trace_step >>
-     disch_then (drule_at (Pat `layout_cut_safe _ _ _ _ _ _`)) >>
+     disch_then (drule_at (Pat `layout_cut_safe_of fn_concretize_ptr_ok _ _ _ _ _ _`)) >>
          disch_then (drule_at (Pat `g.lop_config = _`)) >>
          disch_then (drule_at (Pat `step_inst_base _ _ = _`)) >>
          simp[] >> disch_then (qspecl_then [`rv`, `rp`, `anns`, `P`] mp_tac) >>
@@ -685,7 +706,7 @@ Proof
             rpt strip_tac >> gvs[]) >>
          drule_at (Pat `layout_ordinary_entry _ _ _ _ _ _ _ _ _ _ _ _`)
            layout_offset_trace_step >>
-         disch_then (drule_at (Pat `layout_cut_safe _ _ _ _ _ _`)) >>
+         disch_then (drule_at (Pat `layout_cut_safe_of fn_concretize_ptr_ok _ _ _ _ _ _`)) >>
          disch_then (drule_at (Pat `g.lop_config = _`)) >>
          disch_then (drule_at (Pat `step_inst_base _ _ = _`)) >>
          simp[] >> disch_then (qspecl_then [`rv`, `rp`, `anns`, `P`] mp_tac) >>
@@ -715,7 +736,7 @@ Proof
             fs[MEM] >> gvs[inst_wf_def, LENGTH_EQ_NUM_compute]) >>
          drule_at (Pat `layout_ordinary_entry _ _ _ _ _ _ _ _ _ _ _ _`)
            layout_state_read_trace_step >>
-         disch_then (drule_at (Pat `layout_cut_safe _ _ _ _ _ _`)) >>
+         disch_then (drule_at (Pat `layout_cut_safe_of fn_concretize_ptr_ok _ _ _ _ _ _`)) >>
          disch_then (drule_at (Pat `g.lop_config = _`)) >>
          disch_then (drule_at (Pat `step_inst_base _ _ = _`)) >>
          simp[] >> disch_then (qspecl_then [`rv`, `rp`, `anns`, `P`] mp_tac) >>
@@ -730,7 +751,7 @@ Proof
             gvs[inst_wf_def, LENGTH_EQ_NUM_compute]) >>
          qpat_assum `layout_ordinary_entry _ _ _ _ _ _ _ _ _ _ _ _`
            (mp_then Any mp_tac layout_indexed_context_trace_step) >>
-         disch_then (qpat_assum `layout_cut_safe _ _ _ _ _ _` o mp_then Any mp_tac) >>
+         disch_then (qpat_assum `layout_cut_safe_of fn_concretize_ptr_ok _ _ _ _ _ _` o mp_then Any mp_tac) >>
          disch_then (drule_at (Pat `g.lop_config = _`)) >>
          disch_then (drule_at (Pat `step_inst_base _ _ = _`)) >>
          simp[] >> disch_then (qspecl_then [`rv`, `rp`, `anns`, `P`] mp_tac) >>
@@ -741,11 +762,11 @@ Proof
          `g.lop_anns = (rp,rv)::anns` by metis_tac[] >>
          drule_at (Pat `layout_ordinary_entry _ _ _ _ _ _ _ _ _ _ _ _`)
            layout_compare_trace_step_static >>
-         disch_then (drule_at (Pat `layout_cut_safe _ _ _ _ _ _`)) >>
+         disch_then (drule_at (Pat `layout_cut_safe_of fn_concretize_ptr_ok _ _ _ _ _ _`)) >>
          disch_then (drule_at (Pat `g.lop_config = _`)) >>
          disch_then (drule_at (Pat `step_inst_base _ _ = _`)) >>
          simp[] >>
-         disch_then (qspecl_then [`rv`, `rpolicy`, `rp`, `anns`, `P`] mp_tac) >>
+         disch_then (qspecl_then [`view`, `rv`, `rpolicy`, `rp`, `anns`, `P`] mp_tac) >>
          simp[] >> metis_tac[MEM]) >>
      Cases_on `MEM i.inst_opcode [CODESIZE; DLOAD]`
      >- (`code_data_reader_shape i` by
@@ -754,7 +775,7 @@ Proof
             simp[inst_wf_def, LENGTH_EQ_NUM_compute]) >>
          drule_at (Pat `layout_ordinary_entry _ _ _ _ _ _ _ _ _ _ _ _`)
            layout_code_data_trace_step >>
-         disch_then (drule_at (Pat `layout_cut_safe _ _ _ _ _ _`)) >>
+         disch_then (drule_at (Pat `layout_cut_safe_of fn_concretize_ptr_ok _ _ _ _ _ _`)) >>
          disch_then (drule_at (Pat `g.lop_config = _`)) >>
          disch_then (drule_at (Pat `step_inst_base _ _ = _`)) >>
          simp[] >> disch_then (qspecl_then [`rv`, `rp`, `anns`, `P`] mp_tac) >>
@@ -781,7 +802,7 @@ Proof
             simp[inst_wf_def, LENGTH_EQ_NUM_compute]) >>
          drule_at (Pat `layout_ordinary_entry _ _ _ _ _ _ _ _ _ _ _ _`)
            layout_balance_reader_trace_step >>
-         disch_then (drule_at (Pat `layout_cut_safe _ _ _ _ _ _`)) >>
+         disch_then (drule_at (Pat `layout_cut_safe_of fn_concretize_ptr_ok _ _ _ _ _ _`)) >>
          disch_then (drule_at (Pat `g.lop_config = _`)) >>
          disch_then (drule_at (Pat `step_inst_base _ _ = _`)) >>
          simp[] >> disch_then (qspecl_then [`rv`, `rp`, `anns`, `P`] mp_tac) >>
@@ -808,7 +829,7 @@ Proof
          `g.lop_anns = (rp,rv)::anns` by metis_tac[] >>
          drule_at (Pat `layout_ordinary_entry _ _ _ _ _ _ _ _ _ _ _ _`)
            layout_returndatasize_trace_step >>
-         disch_then (drule_at (Pat `layout_cut_safe _ _ _ _ _ _`)) >>
+         disch_then (drule_at (Pat `layout_cut_safe_of fn_concretize_ptr_ok _ _ _ _ _ _`)) >>
          disch_then (drule_at (Pat `g.lop_config = _`)) >>
          disch_then (drule_at (Pat `step_inst_base _ _ = _`)) >>
          simp[] >> disch_then (qspecl_then [`rv`, `rp`, `anns`, `P`] mp_tac) >>
@@ -817,7 +838,7 @@ Proof
        (fs[MEM, indexed_context_read_opcode_def] >> metis_tac[]) >>
      drule_at (Pat `layout_ordinary_entry _ _ _ _ _ _ _ _ _ _ _ _`)
        layout_clean_value_trace_step >>
-     disch_then (drule_at (Pat `layout_cut_safe _ _ _ _ _ _`)) >>
+     disch_then (drule_at (Pat `layout_cut_safe_of fn_concretize_ptr_ok _ _ _ _ _ _`)) >>
      disch_then (drule_at (Pat `g.lop_config = _`)) >>
      disch_then (drule_at (Pat `step_inst_base _ _ = _`)) >>
      simp[] >> disch_then (qspecl_then [`rv`, `rp`, `anns`, `P`] mp_tac) >>
@@ -827,14 +848,15 @@ QED
 
 Theorem layout_canonical_ordinary_nonterm_success_headroom_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   EVERY wf_function C.ctx_functions /\
-  layout_cut_safe D lo ncut vs0 C qend /\
+  layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C qend /\
   (ctx_has_dalloca C ==>
      ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs0.vs_initial_fmp) /\
-  vs0.vs_allocas = FEMPTY /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
+  vs0.vs_allocas = FEMPTY /\ EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   es = MAP FST path /\ qs = MAP SND path /\
   (!k. k < LENGTH path ==>
@@ -923,8 +945,13 @@ Theorem layout_canonical_ordinary_nonterm_success:
   ?tpost. step_inst_base j t = OK tpost /\
     layout_canonical_success D lo vs0 C C' q0 es qs ass qend n F (INL g) post tpost
 Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL layout_canonical_ordinary_nonterm_success_headroom_static) >>
+  rpt gen_tac >> mp_tac (PURE_REWRITE_RULE
+    [concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept, AND_CLAUSES]
+    (Q.INST [`view` |-> `o1_walk_view rpolicy 2`] (SPEC_ALL layout_canonical_ordinary_nonterm_success_headroom_static))) >>
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
+  mp_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >>
+  mp_tac (Q.INST [`n` |-> `ncut`, `q` |-> `qend`] layout_cut_safe_implies_of) >>
+  mp_tac (Q.INST [`l` |-> `C.ctx_functions`] (MATCH_MP listTheory.EVERY_MONOTONIC (Q.GEN `fn` fn_ptr_ok_concretize_ptr_ok))) >>
   tautLib.TAUT_TAC
 QED
 

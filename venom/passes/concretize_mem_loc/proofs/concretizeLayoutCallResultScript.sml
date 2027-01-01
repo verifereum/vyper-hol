@@ -1,5 +1,5 @@
 Theory concretizeLayoutCallResult
-Ancestors concretizeLayoutCutSafe concretizeLayoutCallControl frameRelocationCleanOperands
+Ancestors concretizePtrRow ptrStaticDiscipline concretizeLayoutCutSafe concretizeLayoutCallControl frameRelocationCleanOperands
   memLocDefs pointerConfinedDefs ptrDiscipline o1PassContract
   frameRelocationGuardedValues frameRelocationOpaque frameRelocationLocal
   frameRelocationGhostCopy
@@ -15,15 +15,15 @@ Ancestors concretizeLayoutCutSafe concretizeLayoutCallControl frameRelocationCle
 (* RET cannot export allocation pointers: the syntactic discipline only permits
    them as addresses, pointer-preserving inputs or selected comparisons. *)
 Theorem layout_ret_pointer_absent:
-  ptr_use_ok P pv inst /\ inst.inst_opcode = RET /\
+  ptr_use_static_o2_ok P pv inst /\ inst.inst_opcode = RET /\
   MEM (Var v) inst.inst_operands ==> v NOTIN pv
 Proof
-  strip_tac >> gvs[ptr_use_ok_def, is_pointer_preserving_op_def,
+  strip_tac >> gvs[ptr_use_static_o2_ok_def, ptr_addr_only_def, is_pointer_preserving_op_def,
        mem_read_ops_def, mem_write_ops_def] >> metis_tac[]
 QED
 
 Theorem layout_ret_front_clean:
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   taint_ok fn tn inst s /\ inst.inst_opcode = RET /\
   (!u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn) /\
   MEM (Var v) (FRONT inst.inst_operands) ==>
@@ -33,21 +33,22 @@ Proof
   `MEM (Var v) inst.inst_operands` by
     (Cases_on `inst.inst_operands = []` >> gvs[] >>
      metis_tac[APPEND_FRONT_LAST, MEM_APPEND]) >>
-  `ptr_use_ok P (fn_pv P fn) inst` by
-    (irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]) >>
-  `v NOTIN fn_pv P fn` by metis_tac[layout_ret_pointer_absent] >>
+  `ptr_use_static_o2_ok P (fn_pv P fn) inst` by
+    (irule (cj 7 fn_concretize_ptr_ok_non_setfmp) >> simp[]) >>
+  `v NOTIN fn_pv P fn` by metis_tac[layout_ret_pointer_absent, ptr_use_ok_static, ptr_use_static_ok_o2] >>
   `~MEM inst.inst_opcode [ASSIGN; MUL; SHL; SHR; SAR; MSTORE; SSTORE; TSTORE; ISTORE]`
     by simp[] >>
   `op_taint tn (Var v) = {}` by
     (drule_all taint_ok_operand_exclusion >> simp[]) >>
   simp[clean_scalar_def] >> conj_tac
-  >- (strip_tac >> drule_all disciplined_retpc_operand_use >>
+  >- (strip_tac >> imp_res_tac fn_ptr_ok_concretize_ptr_ok >>
+      drule_all disciplined_retpc_operand_use >>
       strip_tac >> gvs[FRONT_APPEND]) >>
   metis_tac[]
 QED
 
 Theorem layout_ret_front_operand_agreement:
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   taint_ok fn tn inst s /\ inst.inst_opcode = RET /\
   (!u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn) /\
   s.vs_labels = t.vs_labels /\
@@ -72,7 +73,7 @@ Proof
 QED
 
 Theorem layout_ret_front_agreement:
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   taint_ok fn tn inst s /\ inst.inst_opcode = RET /\
   (!u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn) /\
   s.vs_labels = t.vs_labels /\
@@ -97,7 +98,7 @@ Proof
 QED
 
 Theorem layout_ret_execution:
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   taint_ok fn tn inst s /\ inst.inst_opcode = RET /\
   (!u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn) /\
   s.vs_labels = t.vs_labels /\
@@ -143,17 +144,17 @@ Definition layout_ret_endpoint_def:
 End
 
 Theorem layout_ret_endpoint_produce:
-  layout_cut_safe D lo ncut vs0 C q /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\
+  layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C q /\
+  EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   ~g.lop_pending /\ layout_ordinary_entry D lo vs0 C C' q0 es qs q g s t /\
   g.lop_config = JointConfig stk PG G tn fn inst s oms om hs h /\
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   inst.inst_opcode = RET /\ step_inst fuel C inst s = IntRet ret send ==>
   ?ret'. step_inst fuel' C' inst t = IntRet ret' t /\ send = s /\
     layout_ret_endpoint D lo vs0 C C' q0 es qs q g s t ret ret'
 Proof
-  strip_tac >>
+  strip_tac >> imp_res_tac layout_cut_safe_implies_of >>
   `layout_ordinary_trace vs0 C q0 es qs q g s /\
    layout_ordinary_state D lo C' q0 es qs g s t` by
     metis_tac[layout_ordinary_ready] >>

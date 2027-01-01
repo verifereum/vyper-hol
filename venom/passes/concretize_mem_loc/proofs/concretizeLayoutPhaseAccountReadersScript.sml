@@ -7,8 +7,8 @@ Ancestors concretizeLayoutCutSafe concretizeLayoutPhaseBindings concretizeLayout
   ptrDiscipline list
 
 Theorem layout_balance_reader_trace_step:
-  vs0.vs_allocas = FEMPTY /\ layout_cut_safe D lo ncut vs0 C q /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\
+  vs0.vs_allocas = FEMPTY /\ layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C q /\
+  EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   ~g.lop_pending /\ layout_ordinary_entry D lo vs0 C C' q0 es qs q g s t /\
   g.lop_config = JointConfig stk PG G tn fn inst s oms om hs h /\
@@ -16,7 +16,7 @@ Theorem layout_balance_reader_trace_step:
   g.lop_cursor < LENGTH es /\
   EL g.lop_cursor es = SOME (OriginOrdinary fuel post) /\
   balance_reader_shape inst /\ inst.inst_outputs = [v] /\
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   get_instruction g.lop_origin.lbo_source s.vs_inst_idx = SOME inst /\
   step_inst_base inst s = OK post ==>
   ?k tpost. step_inst_base inst t = OK tpost /\ k.lop_pending /\
@@ -47,8 +47,8 @@ Proof
   disch_then (drule_at (Pat `relocation_taint_le _ _ _`)) >>
   disch_then (drule_at (Pat `joint_trace _ _ _ _ _ _`)) >>
   disch_then (drule_at (Pat `resolved_config_ok _ _ _`)) >>
-  disch_then (drule_at (Pat `layout_cut_safe _ _ _ _ _ _`)) >>
-  disch_then (drule_at (Pat `fn_ptr_ok _ _`)) >>
+  disch_then (drule_at (Pat `layout_cut_safe_of fn_concretize_ptr_ok _ _ _ _ _ _`)) >>
+  disch_then (drule_at (Pat `fn_concretize_ptr_ok _ _`)) >>
   simp[] >> strip_tac >>
   `!u. dead_result_rel D (Halt u) (Halt u)` by
     (simp[dead_result_rel_def, accounts_agree_except_def,
@@ -85,8 +85,8 @@ Proof
 QED
 
 Theorem layout_extcodesize_trace_step:
-  vs0.vs_allocas = FEMPTY /\ layout_cut_safe D lo ncut vs0 C q /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\
+  vs0.vs_allocas = FEMPTY /\ layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C q /\
+  EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   ~g.lop_pending /\ layout_ordinary_entry D lo vs0 C C' q0 es qs q g s t /\
   g.lop_config = JointConfig stk PG G tn fn inst s oms om hs h /\
@@ -95,7 +95,7 @@ Theorem layout_extcodesize_trace_step:
   EL g.lop_cursor es = SOME (OriginOrdinary fuel post) /\
   inst.inst_opcode = EXTCODESIZE /\ inst.inst_operands = [arg] /\
   inst.inst_outputs = [v] /\
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   get_instruction g.lop_origin.lbo_source s.vs_inst_idx = SOME inst /\
   step_inst_base inst s = OK post ==>
   ?k tpost. step_inst_base inst t = OK tpost /\ k.lop_pending /\
@@ -126,8 +126,8 @@ Proof
   disch_then (drule_at (Pat `relocation_taint_le _ _ _`)) >>
   disch_then (drule_at (Pat `joint_trace _ _ _ _ _ _`)) >>
   disch_then (drule_at (Pat `resolved_config_ok _ _ _`)) >>
-  disch_then (drule_at (Pat `layout_cut_safe _ _ _ _ _ _`)) >>
-  disch_then (drule_at (Pat `fn_ptr_ok _ _`)) >>
+  disch_then (drule_at (Pat `layout_cut_safe_of fn_concretize_ptr_ok _ _ _ _ _ _`)) >>
+  disch_then (drule_at (Pat `fn_concretize_ptr_ok _ _`)) >>
   simp[] >> strip_tac >>
   `!u. dead_result_rel D (Halt u) (Halt u)` by
     (simp[dead_result_rel_def, accounts_agree_except_def,

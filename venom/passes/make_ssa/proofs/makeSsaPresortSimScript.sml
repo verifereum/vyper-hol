@@ -581,3 +581,22 @@ Resume make_ssa_presort_fn_bisim[assemble]:
   metis_tac[current_entry_run_forward]
 QED
 Finalise make_ssa_presort_fn_bisim
+
+Theorem make_ssa_presort_result_equiv:
+  make_ssa_precondition f /\ fn_inst_wf f /\ wf_function f /\
+  first_block_no_preds f /\ first_block_no_phi f /\
+  ir_supply_covers_fn sp f /\ ir_supply_inst_ok sp /\
+  current_structural_certificate sp f f0 sp' A H events /\
+  wf_function f0 /\ fn_inst_wf f0 /\ wf_ssa f0 /\
+  fn_entry_label f0 = fn_entry_label f /\ first_block_no_phi f0 /\
+  fn_entry_state f s ==>
+  !fuel. result_equiv UNIV (run_blocks fuel X f s) (run_blocks fuel X f0 s)
+Proof
+  strip_tac >> gen_tac >>
+  `terminates (run_blocks fuel X f s) \/ terminates (run_blocks fuel X f0 s) ==>
+   frame_result_rel (run_blocks fuel X f s) (run_blocks fuel X f0 s)` by
+    metis_tac[current_entry_run_forward, current_entry_run_reverse] >>
+  Cases_on `run_blocks fuel X f s` >> Cases_on `run_blocks fuel X f0 s` >>
+  gvs[terminates_def, frame_result_rel_def, stateEquivTheory.result_equiv_def,
+      stateEquivTheory.execution_equiv_def]
+QED

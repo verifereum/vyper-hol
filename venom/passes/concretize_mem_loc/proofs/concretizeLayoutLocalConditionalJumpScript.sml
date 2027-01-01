@@ -8,15 +8,16 @@ Ancestors concretizeLayoutCutSafe o1SafeUpto concretizeLayoutLocalOffset
   concretizeLayoutOperandCleanliness concretizeLayoutLoadProduction
   pointerConfinedDefs memLocDefs frameOriginReachable frameOriginHistory
   ptrDiscipline venomExecSemantics venomState venomWf codegenRel finite_map pred_set list
+  o1SafeUptoOf concretizePtrRow
 
 Theorem conditional_jump_operands:
-  vs0.vs_allocas = FEMPTY /\ ptr_discipline_upto F lo ncut C vs0 /\ gas_cut ncut vs0 s /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\
+  vs0.vs_allocas = FEMPTY /\ ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut C vs0 /\ gas_cut ncut vs0 s /\
+  EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   frame_reachable F vs0 C stk PG G tn fn inst s /\
   resolved_config_ok (JointConfig stk PG G tn fn inst s oms om hs h)
     (birth::ids) ((rp,rv)::anns) /\
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_concretize_ptr_ok P fn /\
   MEM inst (fn_insts fn) /\ MEM inst.inst_opcode [JNZ; DJMP] /\
   relocation_env s t /\
   local_rel (\u. F)

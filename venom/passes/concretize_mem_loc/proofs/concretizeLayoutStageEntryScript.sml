@@ -6,7 +6,8 @@ Ancestors concretizeLayoutCanonicalDriver concretizeLayoutStagePairing
    retaining the successful layout instead of replacing the function record. *)
 Theorem layout_stage_entry_initial:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\
   lookup_function name C.ctx_functions = SOME fn /\
   fn.fn_eom = NONE /\ EVERY bb_well_formed fn.fn_blocks /\
   enters_block fn s p /\ s.vs_allocas = FEMPTY /\

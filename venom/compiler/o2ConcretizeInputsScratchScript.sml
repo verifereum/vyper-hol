@@ -8,35 +8,7 @@ Ancestors
   o2ConcretizeCutScratch o2GasChain o2FnRowCheck o2PassContract o1PassContract
   o2MiddleStretchDefs o1SafeUpto contextCodegenRel venomPassSchedule venomExecSemantics venomWf
   cfgWf venomInst venomState list o2ScfgDjumpAbsence venomFnInstsProofs rich_list
-
-(* view_mems_kept of o2ConcretizeCutScratch for the walk view at 37: no pass
-   after ConcretizeMemLoc writes fn_mems_used. *)
-Theorem o2_walk_view_mems_kept:
-  walk_view_at ShapeO2 o2_fn_row_djmp_inv rpolicy 37 (DROP 37 o2_fn_passes)
-    C' fn observed /\
-  MEM name (fn_invoke_targets fn) /\
-  lookup_function name C'.ctx_functions = SOME g' ==>
-  ?g. lookup_function name observed.cu_context.ctx_functions = SOME g /\
-      g.fn_name = g'.fn_name /\ g.fn_mems_used = g'.fn_mems_used
-Proof
-  cheat
-QED
-
-(* o1_safe_upto_alloca_frontier with the O2 cut. *)
-Theorem o2_safe_cut_alloca_frontier:
-  EVERY wf_function C.ctx_functions /\ o2_safe_cut D lo n C vs ==>
-  alloca_frontier_upto n C vs
-Proof
-  cheat
-QED
-
-(* What the O1 stage read from its row before the pass. *)
-Theorem o2_fn_row_36_ssa_facts:
-  wf_function fn /\ o2_fn_row_djmp_inv 36 fn ==>
-  ssa_form fn /\ all_reachable fn /\ fn_defs_reach_uses fn
-Proof
-  cheat
-QED
+  o2ConcretizeSuffixMetadataScratch unitMemInv frameRawProjection[qualified]
 
 (* The walk's row to the row the stage texts ask. *)
 Theorem o2_fn_row_no_djmp_inv:
@@ -53,7 +25,13 @@ Theorem o2_no_djmp_stage_view:
   ctx_pass_stage rpolicy pass
     (walk_view_at shape o2_fn_row_djmp_inv rpolicy k later) C C'
 Proof
-  cheat
+  rw[ctx_pass_stage_def] >>
+  irule LIST_REL_mono >> goal_assum (drule_at Any) >>
+  simp[] >> rpt strip_tac >> map_every qexists_tac [`observed`, `s`, `out`] >>
+  fs[walk_view_at_def] >> rpt strip_tac >> first_x_assum drule_all >>
+  strip_tac >> qexists_tac `g` >> simp[] >>
+  irule fn_steps_from_mono >> goal_assum (drule_at Any) >>
+  metis_tac[o2_fn_row_no_djmp_inv]
 QED
 
 (* The room cml_cut_stage asks at 37, from the room the chain has at 56.  The
@@ -68,5 +46,14 @@ Theorem o2_room_37:
   fmp_variant (SOME fmp) vs w ==>
   fmp_variant_room NONE (all_at C form 37) vs
 Proof
-  cheat
+  strip_tac >>
+  `max_live_eom (all_at C form 56) = max_live_eom (all_at C form 37)` by
+    metis_tac[o2_max_live_eom_37_56] >>
+  `vs.vs_initial_fmp = fmp` by
+    (qpat_x_assum `fmp_variant (SOME fmp) vs w` mp_tac >>
+     simp[fmp_variant_def, raw_variant_def, gas_variant_def,
+          venomStateTheory.venom_state_component_equality] >> metis_tac[]) >>
+  mp_tac (Q.INST [`C` |-> `all_at C form 56`, `C'` |-> `all_at C form 37`,
+    `target` |-> `w`, `target'` |-> `w`, `raw` |-> `vs`, `fmp` |-> `fmp`]
+    fmp_variant_room_transport) >> simp[]
 QED

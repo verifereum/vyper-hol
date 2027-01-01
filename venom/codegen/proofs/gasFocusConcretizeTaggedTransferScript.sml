@@ -1,5 +1,6 @@
 Theory gasFocusConcretizeTaggedTransfer
 Ancestors
+  concretizePtrRow
   concretizePtrSourceOwnership concretizePtrParamSupport concretizePtrChronologicalHistory
   runtimeProvenanceSources pointerClosure concretizeAnalysisRoots pointerConfinedDefs
   ptrDiscipline contextCodegenRel venomWfProps venomInst allocaFrontierBound contextActiveInstProps
@@ -8,7 +9,7 @@ Ancestors
 (* Tagged support concerns domains only; no numerical erasure or safety. *)
 Theorem ptr_focus_tagged_step_support:
   ptr_params_ok P fn PT /\ ptr_static_support P fn TG /\
-  MEM inst (fn_insts fn) /\ fn_ptr_ok P fn /\ EVERY inst_wf (fn_insts fn) ==>
+  MEM inst (fn_insts fn) /\ fn_concretize_ptr_ok P fn /\ EVERY inst_wf (fn_insts fn) ==>
   ptr_static_support P fn (ptr_tagged_step token PT TG inst s)
 Proof
   strip_tac >> simp[ptr_tagged_step_def] >>
@@ -30,7 +31,7 @@ QED
 
 Theorem ptr_focus_tagged_chrono_support:
   ptr_tagged_chrono_step C token a b PT TG saved PT' TG' saved' /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\
+  EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   MEM a.po_fn C.ctx_functions /\ ptr_params_ok P a.po_fn PT /\
   ptr_static_support P a.po_fn TG /\

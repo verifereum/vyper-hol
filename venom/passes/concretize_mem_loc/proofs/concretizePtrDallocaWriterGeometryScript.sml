@@ -1,5 +1,9 @@
 Theory concretizePtrDallocaWriterGeometry
 Ancestors
+  concretizePtrRow
+  o2ConcretizeSharedPilotScratch
+  o2UnitShapeDefs
+  concretizeAnalysisMetadataSchedule[qualified]
   concretizePtrDallocaWriterProbe concretizePtrHistoricalWriteExclusion
   concretizePtrExactWriteTransport concretizePtrWriteOwnership
   concretizePtrDemandWriteExclusion concretizePtrStructuralTranscript
@@ -19,8 +23,8 @@ Ancestors
 Theorem ptr_dalloca_forward_write_operands:
   ptr_mixed_vars births positions TG tn fn ft src tgt /\
   src.vs_labels = tgt.vs_labels /\
-  fn_ptr_ok P fn /\ opaque_use_ok fn /\ MEM inst (fn_insts fn) /\
-  taint_ok fn tn inst src /\ label_positions_ok inst /\ inst.inst_opcode <> DRET /\
+  fn_concretize_ptr_ok P fn /\ opaque_use_ok fn /\ MEM inst (fn_insts fn) /\
+  taint_ok fn tn inst src /\ o2_label_positions_ok inst /\ inst.inst_opcode <> DRET /\
   (!u. u IN FDOM TG ==> u IN fn_pv P fn) /\
   q IN range_bytes (step_writes inst src post) ==>
   ?ops sizeop x z xt.
@@ -201,7 +205,7 @@ Theorem ptr_dalloca_owned_write_forward:
   ptr_mixed_vars births positions TG tn fn ft src tgt /\
   src.vs_labels = tgt.vs_labels /\
   fn_ptr_ok P fn /\ opaque_use_ok fn /\ MEM inst (fn_insts fn) /\
-  taint_ok fn tn inst src /\ label_positions_ok inst /\ inst.inst_opcode <> DRET /\
+  taint_ok fn tn inst src /\ o2_label_positions_ok inst /\ inst.inst_opcode <> DRET /\
   (!u. u IN FDOM TG ==> u IN fn_pv P fn) /\
   access_ok lo G fn inst src /\ ~in_revert_forward fn src /\
   mem_write_ops inst = SOME ops /\ ops.iao_ofst = Var u /\
@@ -218,7 +222,7 @@ Theorem ptr_dalloca_owned_write_forward:
     eval_operand ops.iao_ofst tgt = SOME xt /\ eval_operand sizeop tgt = SOME z /\
     b+k = w2n x+off /\ pa+k = w2n xt+off /\ off < w2n z
 Proof
-  strip_tac >> drule_all ptr_dalloca_forward_write_operands >> strip_tac >>
+  strip_tac >> imp_res_tac fn_ptr_ok_concretize_ptr_ok >> drule_all ptr_dalloca_forward_write_operands >> strip_tac >>
   gvs[] >>
   `op_prov TG (Var u) = SOME (token,aid)` by simp[op_prov_def] >>
   `b <= w2n x /\ w2n x + w2n z <= b+sz` by
@@ -304,6 +308,7 @@ Theorem ptr_dalloca_writer_forward_memory_static:
     eval_operand sizeop (EL q ht).po_state = SOME z /\
     b+k = w2n x+off /\ pa+k = w2n xt+off /\ off < w2n z
 Proof
+  assume_tac concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `~in_revert_forward (EL (EL q done) h).po_fn
       (EL (EL q done) h).po_state` by
@@ -334,7 +339,8 @@ Proof
   `(EL (EL q done) h).po_state.vs_labels = (EL q ht).po_state.vs_labels` by
     metis_tac[ptr_history_content_labels] >>
   `pa+sz < dimword(:256)` by
-    (drule_all ptr_stage_placements_strict_bound >> simp[]) >>
+    (imp_res_tac o1_ctx_shape_implies_o2 >>
+      drule_all ptr_stage_placements_strict_bound >> simp[]) >>
   `(EL (SUC (EL q done)) h).po_state.vs_returndata =
     (EL (SUC q) ht).po_state.vs_returndata` by
     (drule ptr_paired_memory_samples >> strip_tac >>
@@ -346,6 +352,13 @@ Proof
   `(MEM (EL (EL q done) h).po_inst.inst_opcode [CALL;STATICCALL;DELEGATECALL] ==>
      LENGTH (EL (SUC (EL q done)) h).po_state.vs_returndata =
      LENGTH (EL (SUC q) ht).po_state.vs_returndata)` by simp[] >>
+  `MEM (EL (EL q done) h).po_fn C.ctx_functions` by
+    (fs[concretizePtrChronologicalHistoryTheory.ptr_observation_reachable_def] >>
+     metis_tac[ptrSafeRunTheory.frame_reachable_functions_member]) >>
+  `o2_label_positions_ok (EL (EL q done) h).po_inst` by
+    (irule inst_shape_ok_o2_label_positions_ok >>
+     fs[o1_ctx_shape_def, o1_fn_shape_def, fn_shape_ok_def, EVERY_MEM] >>
+     metis_tac[]) >>
   drule_all ptr_dalloca_owned_write_forward >>
   strip_tac >> gvs[] >> rpt (goal_assum (drule_at Any)) >> simp[] >> metis_tac[]
 QED

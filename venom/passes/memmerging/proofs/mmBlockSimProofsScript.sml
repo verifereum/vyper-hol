@@ -39,6 +39,25 @@ Proof
   simp[o1PassLiftTheory.fn_entry_state_def]
 QED
 
+Triviality mm_fields_result_refl:
+  lift_result (state_equiv UNIV) (execution_equiv UNIV)
+    (\u v. u.vs_returndata = v.vs_returndata /\ u.vs_requests = v.vs_requests) r r
+Proof
+  irule lift_result_refl_proof >> simp[state_equiv_refl, execution_equiv_refl]
+QED
+
+Triviality mm_fields_result_trans:
+  lift_result (state_equiv UNIV) (execution_equiv UNIV)
+    (\u v. u.vs_returndata = v.vs_returndata /\ u.vs_requests = v.vs_requests) r1 r2 /\
+  lift_result (state_equiv UNIV) (execution_equiv UNIV)
+    (\u v. u.vs_returndata = v.vs_returndata /\ u.vs_requests = v.vs_requests) r2 r3 ==>
+  lift_result (state_equiv UNIV) (execution_equiv UNIV)
+    (\u v. u.vs_returndata = v.vs_returndata /\ u.vs_requests = v.vs_requests) r1 r3
+Proof
+  rpt strip_tac >> irule lift_result_trans_proof >>
+  metis_tac[state_equiv_trans, execution_equiv_trans]
+QED
+
 Theorem mm_local_prefix_correct[local]:
   !k fn0 supply index bb sk.
   k <= 4 /\ fn_inst_wf fn0 /\ wf_function fn0 /\ wf_ssa fn0 /\ all_reachable fn0 /\
@@ -50,21 +69,35 @@ Theorem mm_local_prefix_correct[local]:
   all_reachable (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks) /\
   ir_supply_covers_fn sk (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks) /\
   fn_entry_label (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks) = fn_entry_label fn0 /\
+  (EVERY (\i. i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES)
+      (fn_insts fn0) ==> EVERY (\i. i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES)
+      (fn_insts (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks))) /\
   (!fuel ctx eom s L.
     fn_entry_state fn0 s /\ LENGTH s.vs_call_ctx.cc_calldata < dimword (:256) /\
     (EL index fn0.fn_blocks).bb_label NOTIN L /\
     EVERY (\((p,d,id),f,i,t). p = [] ==> mm_mem_ok L eom ctx f i t)
-      (trace_function fuel ctx fn0 s) /\
-    ~(?err. run_function fuel ctx fn0 s = Error err) ==>
-    lift_result (state_equiv UNIV) (execution_equiv UNIV) revert_equiv
-      (run_function fuel ctx fn0 s)
-      (run_function fuel ctx (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks) s) /\
-    EVERY (\((p,d,id),f,i,t). p = [] ==>
-      mm_mem_ok ((EL index fn0.fn_blocks).bb_label INSERT L) eom ctx f i t)
-      (trace_function fuel ctx (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks) s))
+      (trace_function fuel ctx fn0 s) ==>
+    (~(?err. run_function fuel ctx fn0 s = Error err) ==>
+      lift_result (state_equiv UNIV) (execution_equiv UNIV) revert_equiv
+            (run_function fuel ctx fn0 s)
+            (run_function fuel ctx (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks) s) /\
+          EVERY (\((p,d,id),f,i,t). p = [] ==>
+            mm_mem_ok ((EL index fn0.fn_blocks).bb_label INSERT L) eom ctx f i t)
+            (trace_function fuel ctx (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks) s)) /\
+    ((EVERY (\i. i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES)
+      (fn_insts fn0)) ==>
+      lift_result (state_equiv UNIV) (execution_equiv UNIV) (\u v. u.vs_returndata = v.vs_returndata /\ u.vs_requests = v.vs_requests)
+            (run_function fuel ctx fn0 s)
+            (run_function fuel ctx (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks) s) /\
+          EVERY (\((p,d,id),f,i,t). p = [] ==>
+            mm_mem_ok ((EL index fn0.fn_blocks).bb_label INSERT L) eom ctx f i t)
+            (trace_function fuel ctx (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks) s) /\
+        gas_events_blocks fuel ctx (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks) s =
+          gas_events_blocks fuel ctx fn0 s))
 Proof
   Induct_on `k`
-  >- (simp[mm_local_prefix_zero] >> rpt strip_tac >> gvs[LUPDATE_SAME, mm_result_refl] >>
+  >- (simp[mm_local_prefix_zero] >> rpt strip_tac >>
+      gvs[LUPDATE_SAME, mm_result_refl, mm_fields_result_refl] >>
       irule mm_root_trace_mem_ok_mono >> qexists_tac `L` >> simp[pred_setTheory.SUBSET_DEF]) >>
   rpt gen_tac >> strip_tac >>
   `k < 4` by decide_tac >>
@@ -76,27 +109,36 @@ Proof
      (EL k [NONE; SOME CalldataMerge; SOME DloadMerge; SOME Mem2Mem])
      (b,t) = (bb,sk)` by metis_tac[mm_local_prefix_suc] >>
   qspecl_then [`fn0`,`supply`,`index`,`k`] mp_tac mm_local_stage_correct >>
-  simp[] >> strip_tac >> rpt gen_tac >> strip_tac >>
+  simp[] >> strip_tac >> asm_rewrite_tac[] >>
+  rpt gen_tac >> strip_tac >>
   Cases_on `k = 0`
   >- (gvs[mm_local_prefix_zero, LUPDATE_SAME] >>
-      qpat_assum `!fuel ctx eom s L. _ /\ _ /\ _ /\ _ /\ _ ==> _`
+      qpat_assum `!fuel ctx eom s L. _ /\ _ /\ _ /\ _ ==> _`
         (qspecl_then [`fuel`, `ctx`, `eom`, `s`, `L`] mp_tac) >> simp[]) >>
   qpat_assum `!fuel ctx eom s L. fn_entry_state fn0 s /\ _ ==> _`
     (qspecl_then [`fuel`, `ctx`, `eom`, `s`, `L`] mp_tac) >>
   impl_tac >- asm_rewrite_tac[] >> strip_tac >>
   `fn_entry_state (fn0 with fn_blocks := LUPDATE b index fn0.fn_blocks) s`
     by metis_tac[mm_entry_state_transport] >>
-  `!err. run_function fuel ctx
-      (fn0 with fn_blocks := LUPDATE b index fn0.fn_blocks) s <> Error err`
-    by metis_tac[mm_result_no_error] >>
+  conj_tac >> strip_tac
+  >- (`~(?err. run_function fuel ctx (fn0 with fn_blocks := LUPDATE b index fn0.fn_blocks) s = Error err)`
+        by metis_tac[mm_result_no_error] >>
+      qpat_assum `!fuel ctx eom s L. fn_entry_state (fn0 with fn_blocks := LUPDATE b index fn0.fn_blocks) s /\ _ ==> _`
+        (qspecl_then [`fuel`, `ctx`, `eom`, `s`, `(EL index fn0.fn_blocks).bb_label INSERT L`] mp_tac) >>
+      impl_tac >- metis_tac[] >>
+      disch_then (map_every assume_tac o CONJUNCTS o REWRITE_RULE [pred_setTheory.INSERT_INSERT]) >>
+      fs[] >> irule mm_result_trans >>
+      qexists_tac `run_function fuel ctx (fn0 with fn_blocks := LUPDATE b index fn0.fn_blocks) s` >>
+      asm_rewrite_tac[] >> metis_tac[]) >>
+  `EVERY (\i. i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES)
+    (fn_insts (fn0 with fn_blocks := LUPDATE b index fn0.fn_blocks))` by metis_tac[] >>
   qpat_assum `!fuel ctx eom s L. fn_entry_state (fn0 with fn_blocks := LUPDATE b index fn0.fn_blocks) s /\ _ ==> _`
     (qspecl_then [`fuel`, `ctx`, `eom`, `s`, `(EL index fn0.fn_blocks).bb_label INSERT L`] mp_tac) >>
-  (impl_tac >- asm_rewrite_tac[]) >>
+  impl_tac >- metis_tac[] >>
   disch_then (map_every assume_tac o CONJUNCTS o REWRITE_RULE [pred_setTheory.INSERT_INSERT]) >>
-  asm_rewrite_tac[] >>
-  irule mm_result_trans >>
+  fs[] >> irule mm_fields_result_trans >>
   qexists_tac `run_function fuel ctx (fn0 with fn_blocks := LUPDATE b index fn0.fn_blocks) s` >>
-  asm_rewrite_tac[]
+  asm_rewrite_tac[] >> metis_tac[]
 QED
 
 Theorem mm_local_supply_correct[local]:
@@ -110,18 +152,31 @@ Theorem mm_local_supply_correct[local]:
   all_reachable (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks) /\
   ir_supply_covers_fn sk (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks) /\
   fn_entry_label (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks) = fn_entry_label fn0 /\
+  (EVERY (\i. i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES)
+      (fn_insts fn0) ==> EVERY (\i. i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES)
+      (fn_insts (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks))) /\
   (!fuel ctx eom s L.
     fn_entry_state fn0 s /\ LENGTH s.vs_call_ctx.cc_calldata < dimword (:256) /\
     (EL index fn0.fn_blocks).bb_label NOTIN L /\
     EVERY (\((p,d,id),f,i,t). p = [] ==> mm_mem_ok L eom ctx f i t)
-      (trace_function fuel ctx fn0 s) /\
-    ~(?err. run_function fuel ctx fn0 s = Error err) ==>
-    lift_result (state_equiv UNIV) (execution_equiv UNIV) revert_equiv
-      (run_function fuel ctx fn0 s)
-      (run_function fuel ctx (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks) s) /\
-    EVERY (\((p,d,id),f,i,t). p = [] ==>
-      mm_mem_ok ((EL index fn0.fn_blocks).bb_label INSERT L) eom ctx f i t)
-      (trace_function fuel ctx (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks) s))
+      (trace_function fuel ctx fn0 s) ==>
+    (~(?err. run_function fuel ctx fn0 s = Error err) ==>
+      lift_result (state_equiv UNIV) (execution_equiv UNIV) revert_equiv
+            (run_function fuel ctx fn0 s)
+            (run_function fuel ctx (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks) s) /\
+          EVERY (\((p,d,id),f,i,t). p = [] ==>
+            mm_mem_ok ((EL index fn0.fn_blocks).bb_label INSERT L) eom ctx f i t)
+            (trace_function fuel ctx (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks) s)) /\
+    ((EVERY (\i. i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES)
+      (fn_insts fn0)) ==>
+      lift_result (state_equiv UNIV) (execution_equiv UNIV) (\u v. u.vs_returndata = v.vs_returndata /\ u.vs_requests = v.vs_requests)
+            (run_function fuel ctx fn0 s)
+            (run_function fuel ctx (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks) s) /\
+          EVERY (\((p,d,id),f,i,t). p = [] ==>
+            mm_mem_ok ((EL index fn0.fn_blocks).bb_label INSERT L) eom ctx f i t)
+            (trace_function fuel ctx (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks) s) /\
+        gas_events_blocks fuel ctx (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks) s =
+          gas_events_blocks fuel ctx fn0 s))
 Proof
   rpt gen_tac >> strip_tac >>
   fs[mm_local_supply_prefix] >>
@@ -220,17 +275,31 @@ Theorem mm_visit_correct[local]:
   (EL index fn.fn_blocks).bb_label NOTIN L /\
   fn_entry_state fn s /\ LENGTH s.vs_call_ctx.cc_calldata < dimword (:256) /\
   EVERY (\((p,d,id),f,i,t). p = [] ==> mm_mem_ok L eom ctx f i t)
-    (trace_function fuel ctx fn s) /\
-  ~(?err. run_function fuel ctx fn s = Error err) ==>
-  fn_inst_wf fn' /\ wf_function fn' /\ wf_ssa fn' /\ all_reachable fn' /\
-  ir_supply_covers_fn sk fn' /\ fn_entry_state fn' s /\
-  MAP (\b. b.bb_label) fn'.fn_blocks = MAP (\b. b.bb_label) fn.fn_blocks /\
-  EVERY (\((p,d,id),f,i,t). p = [] ==>
-      mm_mem_ok ((EL index fn.fn_blocks).bb_label INSERT L) eom ctx f i t)
-    (trace_function fuel ctx fn' s) /\
-  ~(?err. run_function fuel ctx fn' s = Error err) /\
-  lift_result (state_equiv UNIV) (execution_equiv UNIV) revert_equiv
-    (run_function fuel ctx fn s) (run_function fuel ctx fn' s)
+    (trace_function fuel ctx fn s) ==>
+  (~(?err. run_function fuel ctx fn s = Error err) ==>
+    fn_inst_wf fn' /\ wf_function fn' /\ wf_ssa fn' /\ all_reachable fn' /\
+      ir_supply_covers_fn sk fn' /\ fn_entry_state fn' s /\
+      MAP (\b. b.bb_label) fn'.fn_blocks = MAP (\b. b.bb_label) fn.fn_blocks /\
+      EVERY (\((p,d,id),f,i,t). p = [] ==>
+          mm_mem_ok ((EL index fn.fn_blocks).bb_label INSERT L) eom ctx f i t)
+        (trace_function fuel ctx fn' s) /\
+      ~(?err. run_function fuel ctx fn' s = Error err) /\
+      lift_result (state_equiv UNIV) (execution_equiv UNIV) revert_equiv
+        (run_function fuel ctx fn s) (run_function fuel ctx fn' s)) /\
+  (EVERY (\i. i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES)
+      (fn_insts fn) ==>
+    fn_inst_wf fn' /\ wf_function fn' /\ wf_ssa fn' /\ all_reachable fn' /\
+      ir_supply_covers_fn sk fn' /\ fn_entry_state fn' s /\
+      MAP (\b. b.bb_label) fn'.fn_blocks = MAP (\b. b.bb_label) fn.fn_blocks /\
+      EVERY (\((p,d,id),f,i,t). p = [] ==>
+          mm_mem_ok ((EL index fn.fn_blocks).bb_label INSERT L) eom ctx f i t)
+        (trace_function fuel ctx fn' s) /\
+      lift_result (state_equiv UNIV) (execution_equiv UNIV) (\u v. u.vs_returndata = v.vs_returndata /\ u.vs_requests = v.vs_requests)
+        (run_function fuel ctx fn s) (run_function fuel ctx fn' s) /\
+      gas_events_blocks fuel ctx fn' s =
+        gas_events_blocks fuel ctx fn s /\
+      EVERY (\i. i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES)
+          (fn_insts fn'))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qabbrev_tac `ids = MAP (\i. i.inst_id)
@@ -241,6 +310,32 @@ Proof
   Cases_on `transform_block_supply (dfg_build_function updated) s1 (EL index updated.fn_blocks)` >>
   rename1 `transform_block_supply _ _ _ = (cc,t)` >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  Cases_on `EVERY (\i. i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES) (fn_insts fn)`
+  >- (`ids = []` by
+        (fs[Abbr `ids`,FILTER_EQ_NIL,EVERY_MEM] >>
+         metis_tac[venomFnInstsProofsTheory.MEM_fn_insts,EL_MEM]) >>
+      `updated = fn /\ s1 = supply` by fs[Abbr `ids`] >> gvs[] >>
+      qspecl_then [`fn`,`s1`,`index`,`cc`,`sk`] mp_tac mm_local_supply_correct >>
+      impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+      qpat_assum `!fuel ctx eom s L. fn_entry_state fn s /\ _ ==> _`
+        (qspecl_then [`fuel`,`ctx`,`eom`,`s`,`L`] mp_tac) >>
+      impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+      `cc.bb_label = (EL index fn.fn_blocks).bb_label` by
+        metis_tac[transform_block_supply_label] >>
+      `MAP (\b. b.bb_label) (LUPDATE cc index fn.fn_blocks) = MAP (\b. b.bb_label) fn.fn_blocks` by
+        (`EL index (MAP (\b. b.bb_label) fn.fn_blocks) = cc.bb_label` by simp[EL_MAP] >>
+         simp[NoAsms,LUPDATE_MAP] >>
+         qpat_assum `EL index (MAP _ _) = cc.bb_label` (fn eq => pure_rewrite_tac[GSYM eq]) >>
+         simp[LUPDATE_SAME]) >>
+      `fn_entry_state (fn with fn_blocks := LUPDATE cc index fn.fn_blocks) s`
+        by metis_tac[mm_entry_state_transport] >>
+      `lift_result (state_equiv UNIV) (execution_equiv UNIV) revert_equiv
+        (run_function fuel ctx fn s) (run_function fuel ctx (fn with fn_blocks := LUPDATE cc index fn.fn_blocks) s)` by
+        (irule lift_result_mono_proof >>
+         qexistsl [`\u v. u.vs_returndata = v.vs_returndata /\ u.vs_requests = v.vs_requests`,
+           `state_equiv UNIV`,`execution_equiv UNIV`] >> fs[revert_equiv_def]) >>
+      fs[] >> metis_tac[mm_result_no_error]) >>
+  simp[] >> strip_tac >>
   `ALL_DISTINCT ids /\
    (!id. MEM id ids ==> ?li. MEM li (EL index fn.fn_blocks).bb_instructions /\
       li.inst_id = id /\ li.inst_opcode = DLOAD)` by
@@ -258,7 +353,7 @@ Proof
   (impl_tac >- asm_rewrite_tac[]) >> strip_tac >>
   qpat_assum `!fuel ctx eom s L. fn_entry_state updated s /\ _ ==> _`
     (qspecl_then [`fuel`, `ctx`, `eom`, `s`, `L`] mp_tac) >>
-  (impl_tac >- asm_rewrite_tac[]) >> strip_tac >>
+  (impl_tac >- asm_rewrite_tac[]) >> strip_tac >> fs[] >>
   `cc.bb_label = (EL index updated.fn_blocks).bb_label` by
     metis_tac[transform_block_supply_label] >>
   `fn_labels (updated with fn_blocks := LUPDATE cc index updated.fn_blocks) = fn_labels fn` by
@@ -283,14 +378,22 @@ Theorem mm_visit_fold_correct[local]:
     LENGTH s.vs_call_ctx.cc_calldata < dimword (:256) /\
     EVERY (\((p,d,id),f,i,t). p = [] ==> mm_mem_ok L eom ctx f i t)
       (trace_function fuel ctx fn s) /\
-    ~(?err. run_function fuel ctx fn s = Error err) /\
     ALL_DISTINCT indices /\
     EVERY (\i. i < LENGTH fn.fn_blocks /\ (EL i fn.fn_blocks).bb_label NOTIN L) indices /\
     FOLDL supply_step (fn,supply) indices = (fn',supply') ==>
-    lift_result (state_equiv UNIV) (execution_equiv UNIV) revert_equiv
-      (run_function fuel ctx fn s) (run_function fuel ctx fn' s)
+    (~(?err. run_function fuel ctx fn s = Error err) ==>
+      lift_result (state_equiv UNIV) (execution_equiv UNIV) revert_equiv
+            (run_function fuel ctx fn s) (run_function fuel ctx fn' s)) /\
+    (EVERY (\i. i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES)
+      (fn_insts fn) ==>
+      lift_result (state_equiv UNIV) (execution_equiv UNIV) (\u v. u.vs_returndata = v.vs_returndata /\ u.vs_requests = v.vs_requests)
+            (run_function fuel ctx fn s) (run_function fuel ctx fn' s) /\
+        gas_events_blocks fuel ctx fn' s =
+          gas_events_blocks fuel ctx fn s /\
+        EVERY (\i. i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES)
+            (fn_insts fn'))
 Proof
-  Induct >- simp[mm_result_refl] >>
+  Induct >- simp[mm_result_refl,mm_fields_result_refl] >>
   pure_rewrite_tac[FOLDL, ALL_DISTINCT, EVERY_DEF] >> rpt gen_tac >>
   BETA_TAC >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -301,6 +404,14 @@ Proof
   mp_tac (Q.INST [`index` |-> `h`, `fn'` |-> `mid`, `sk` |-> `st`]
     mm_visit_correct) >>
   (impl_tac >- asm_rewrite_tac[]) >> strip_tac >>
+  reverse (Cases_on `~(?err. run_function fuel ctx fn s = Error err) \/
+    EVERY (\i. i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES) (fn_insts fn)`)
+  >- metis_tac[] >>
+  `fn_inst_wf mid /\ wf_function mid /\ wf_ssa mid /\ all_reachable mid /\
+    ir_supply_covers_fn st mid /\ fn_entry_state mid s /\
+    MAP (\b. b.bb_label) mid.fn_blocks = MAP (\b. b.bb_label) fn.fn_blocks /\
+    EVERY (\((p,d,id),f,i,t). p = [] ==> mm_mem_ok ((EL h fn.fn_blocks).bb_label INSERT L) eom ctx f i t)
+      (trace_function fuel ctx mid s)` by metis_tac[] >>
   `fn_labels mid = fn_labels fn` by simp[fn_labels_def] >>
   `EVERY (\i. i < LENGTH mid.fn_blocks /\
       (EL i mid.fn_blocks).bb_label NOTIN ((EL h fn.fn_blocks).bb_label INSERT L)) indices` by
@@ -327,7 +438,10 @@ Proof
     (qspecl_then [`mid`, `st`, `fn'`, `supply'`,
       `(EL h fn.fn_blocks).bb_label INSERT L`] mp_tac) >>
   (impl_tac >- asm_rewrite_tac[]) >> strip_tac >>
-  irule mm_result_trans >> qexists_tac `run_function fuel ctx mid s` >> asm_rewrite_tac[]
+  conj_tac >> strip_tac
+  >- (irule mm_result_trans >> qexists_tac `run_function fuel ctx mid s` >> metis_tac[]) >>
+  conj_tac >- (irule mm_fields_result_trans >> qexists_tac `run_function fuel ctx mid s` >> metis_tac[]) >>
+  metis_tac[]
 QED
 
 Theorem mm_function_correct:
@@ -335,13 +449,19 @@ Theorem mm_function_correct:
   ir_supply_covers_fn supply fn /\ fn_entry_state fn s /\
   LENGTH s.vs_call_ctx.cc_calldata < dimword (:256) /\
   transform_function_supply supply fn = (fn', supply') ==>
-  (?e. run_function fuel ctx fn s = Error e) \/
+  ((?e. run_function fuel ctx fn s = Error e) \/
   lift_result (state_equiv UNIV) (execution_equiv UNIV) revert_equiv
-    (run_function fuel ctx fn s) (run_function fuel ctx fn' s)
+    (run_function fuel ctx fn s) (run_function fuel ctx fn' s)) /\
+  (EVERY (\i. i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES)
+      (fn_insts fn) ==>
+    lift_result (state_equiv UNIV) (execution_equiv UNIV) (\u v. u.vs_returndata = v.vs_returndata /\ u.vs_requests = v.vs_requests)
+        (run_function fuel ctx fn s) (run_function fuel ctx fn' s) /\
+      gas_events_blocks fuel ctx fn' s =
+        gas_events_blocks fuel ctx fn s /\
+      EVERY (\i. i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES)
+          (fn_insts fn'))
 Proof
   strip_tac >>
-  Cases_on `?e. run_function fuel ctx fn s = Error e` >- simp[] >>
-  disj2_tac >>
   `EVERY (\((p,d,id),f,i,t). p = [] ==> mm_mem_ok {} (2 * dimword (:256)) ctx f i t)
      (trace_function fuel ctx fn s)` by
     (simp[mm_mem_ok_empty, mm_static_mem_ok_def, EVERY_MEM, pairTheory.FORALL_PROD] >>
@@ -351,7 +471,7 @@ Proof
   impl_tac >- (asm_rewrite_tac[] >>
     simp[all_distinct_count_list, EVERY_MEM, MEM_COUNT_LIST,
       GSYM transform_function_supply_fold]) >>
-  simp[]
+  strip_tac >> metis_tac[]
 QED
 
 Theorem eol_function_pass_correct[local]:

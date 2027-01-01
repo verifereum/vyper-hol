@@ -1,5 +1,7 @@
 Theory concretizePtrHistoricalWriteExclusion
 Ancestors
+  concretizePtrRow
+  o2UnitShapeDefs
   concretizePtrPairedPrefix concretizePtrHistoricalWriteClassification
   concretizePtrDemandWriteExclusion concretizePtrWritePurity
   concretizePtrOpaqueRetpc concretizePtrChronologicalHistory concretizePtrRequestHistory
@@ -263,7 +265,7 @@ Proof
 QED
 
 Theorem ptr_ordinary_write_descriptor:
-  inst.inst_opcode <> DRET /\ label_positions_ok inst /\
+  inst.inst_opcode <> DRET /\ o2_label_positions_ok inst /\
   (!op. IS_SOME (eval_operand op src) = IS_SOME (eval_operand op tgt)) /\
   q IN range_bytes (step_writes inst tgt postt) ==>
   ?ops sizeop x z.
@@ -288,6 +290,8 @@ Proof
   simp[ptr_classified_write_range_def] >> strip_tac >>
   qpat_assum `!op y. eval_operand op tgt = SOME y ==> _` imp_res_tac >>
   gvs[mem_write_ops_def] >>
+  qpat_x_assum `o2_label_positions_ok inst` mp_tac >>
+  simp[o2UnitShapeDefsTheory.o2_label_positions_ok_def] >> strip_tac >>
   gvs[label_positions_ok_def, eval_operand_def,
       dimword_def, fcpLib.INDEX_CONV ``dimindex(:256)``] >>
   simp[ptr_source_write_classification, ptr_classified_write_range_def] >>
@@ -299,8 +303,8 @@ QED
 Theorem ptr_ordinary_write_operand_transport:
   ptr_mixed_vars births positions TG tn fn ft src tgt /\
   src.vs_labels = tgt.vs_labels /\
-  fn_ptr_ok P fn /\ opaque_use_ok fn /\ MEM inst (fn_insts fn) /\
-  taint_ok fn tn inst src /\ label_positions_ok inst /\ inst.inst_opcode <> DRET /\
+  fn_concretize_ptr_ok P fn /\ opaque_use_ok fn /\ MEM inst (fn_insts fn) /\
+  taint_ok fn tn inst src /\ o2_label_positions_ok inst /\ inst.inst_opcode <> DRET /\
   (!u. u IN FDOM TG ==> u IN fn_pv P fn) /\
   q IN range_bytes (step_writes inst tgt postt) ==>
   ?ops sizeop x z xt.
@@ -365,7 +369,7 @@ Theorem ptr_historical_ordinary_assembly[local]:
   taint_ok (EL j h).po_fn (EL j h).po_taint (EL j h).po_inst (EL j h).po_state /\
   fn_ptr_ok P (EL j h).po_fn /\ opaque_use_ok (EL j h).po_fn /\
   MEM (EL j h).po_inst (fn_insts (EL j h).po_fn) /\
-  label_positions_ok (EL j h).po_inst /\
+  o2_label_positions_ok (EL j h).po_inst /\
   (EL j h).po_inst.inst_opcode <> DRET /\
   ~is_terminator (EL j h).po_inst.inst_opcode /\
   (EL j h).po_inst.inst_opcode <> INVOKE /\
@@ -386,7 +390,7 @@ Proof
   `!u. u IN FDOM TGj ==> u IN fn_pv P (EL j h).po_fn` by
     (rpt strip_tac >> irule ptr_transcript_tagged_domain_support >> simp[] >>
      rpt (goal_assum (drule_at Any)) >> simp[]) >>
-  drule_all ptr_ordinary_write_operand_transport >>
+  imp_res_tac fn_ptr_ok_concretize_ptr_ok >> drule_all ptr_ordinary_write_operand_transport >>
   disch_then (qx_choose_then `ops` (qx_choose_then `sizeop`
     (qx_choose_then `x` (qx_choose_then `z` (qx_choose_then `xt`
       (map_every assume_tac o CONJUNCTS)))))) >>
@@ -501,9 +505,10 @@ Proof
      disch_then (qspec_then `EL q done` mp_tac) >> simp[Abbr `aa`]) >>
   `?fuel post. step_inst fuel C aa.po_inst aa.po_state = OK post` by
     (drule_all ptr_chrono_ordinary_step_success >> simp[]) >>
-  `label_positions_ok aa.po_inst` by
-    (fs[o1_ctx_shape_def, o1_fn_shape_def, fn_shape_ok_def, EVERY_MEM,
-        inst_shape_ok_def] >> metis_tac[]) >>
+  `o2_label_positions_ok aa.po_inst` by
+    (irule inst_shape_ok_o2_label_positions_ok >>
+     fs[o1_ctx_shape_def, o1_fn_shape_def, fn_shape_ok_def, EVERY_MEM] >>
+     metis_tac[]) >>
   `EL q done + 1 < LENGTH h` by decide_tac >>
   `LENGTH (EL (SUC (EL q done)) h).po_state.vs_returndata =
     LENGTH (EL (SUC q) ht).po_state.vs_returndata` by simp[] >>

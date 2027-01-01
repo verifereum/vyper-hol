@@ -23,6 +23,7 @@ Ancestors
   gasCount venomEffects lowerDloadFrontier ctxLookupAgree lowerDloadDefs codegenRel
   fmpStageBlockSimCode contextRawReachable o1SafeUpto o1PassContract
   o1ContractLowerDload venomExecSemantics venomInst venomState finite_map list
+  o1SafeUptoOf concretizePtrRow
 Libs lowerDloadReturnPackageLib lowerDloadForwardingPackageLib
   lowerDloadOwnedTransitionPackageLib
 
@@ -685,6 +686,9 @@ Resume ld_focus_raw_cut_coverage[singleton_residual]:
   qpat_assum `o1_ptr_safe_upto _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE[o1_ptr_safe_upto_def]) >>
   `lo <= vs.vs_alloca_next` by fs[ptr_discipline_upto_def] >>
+  imp_res_tac ptr_discipline_upto_implies_of >>
+  imp_res_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ptr_discipline_upto_of_mono)
+    (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)) >>
   drule_all concretizeLayoutCutSafeTheory.ptr_discipline_upto_at >> strip_tac >>
   qpat_assum `~decode_stop G tn source s ==> _` (drule_then strip_assume_tac) >>
   `lo <= dyn_floor C vs /\ t.vs_alloca_next <= dyn_floor C vs /\

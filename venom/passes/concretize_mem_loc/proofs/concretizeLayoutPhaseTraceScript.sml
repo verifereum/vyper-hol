@@ -110,11 +110,12 @@ QED
 
 Theorem layout_returncopy_trace_step_headroom_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   EVERY wf_function C.ctx_functions /\
-  vs0.vs_allocas = FEMPTY /\ layout_cut_safe D lo ncut vs0 C q /\
+  vs0.vs_allocas = FEMPTY /\ layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C q /\
   callee_first names C.ctx_functions /\ EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
@@ -126,7 +127,7 @@ Theorem layout_returncopy_trace_step_headroom_static:
   g.lop_ids = birth::ids /\ g.lop_anns = (rp,rv)::anns /\
   g.lop_cursor < LENGTH es /\ EL g.lop_cursor es = SOME (OriginOrdinary fuel post) /\
   ~joint_read_exempt (EL g.lop_cursor (q0::qs)) /\
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   inst.inst_opcode = RETURNDATACOPY /\ inst.inst_operands = [opd;ops;opn] /\
   eval_operand opd s = SOME dst /\ eval_operand ops s = SOME src /\
   eval_operand opn s = SOME sz /\
@@ -143,7 +144,7 @@ Theorem layout_returncopy_trace_step_headroom_static:
 Proof
   strip_tac >>
   `inst_wf inst` by
-    (gvs[o1PassContractTheory.o1_fn_shape_def, venomWfTheory.fn_inst_wf_def,
+    (gvs[o2PassContractTheory.o1_fn_shape_at_components, venomWfTheory.fn_inst_wf_def,
       venomInstTheory.fn_insts_def, o1PassContractTheory.fn_insts_blocks_MEM] >> metis_tac[]) >>
   `inst.inst_outputs = []` by gvs[venomWfTheory.inst_wf_def] >>
   `layout_ordinary_trace vs0 C q0 es qs q g s` by

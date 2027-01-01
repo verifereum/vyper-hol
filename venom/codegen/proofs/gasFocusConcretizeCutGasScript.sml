@@ -1,5 +1,8 @@
 Theory gasFocusConcretizeCutGas
-Ancestors concretizePtrEnvironmentReadProducer[qualified]
+Ancestors
+  o2UnitShapeDefs[qualified]
+  o2PassContract[qualified]
+  concretizeAnalysisMetadataSchedule[qualified] concretizePtrEnvironmentReadProducer[qualified]
   gasFocusConcretizeEndpointCut dftBlockSim
   concretizePtrOpaqueRetpc concretizePtrValueTransport concretizePtrOrdinaryNext
   concretizeStepStructure concretizePtrOperationalOpcodes concretizePtrPairedPrefix
@@ -35,8 +38,9 @@ Theorem ptr_focus_gas_step:
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
-  o1_ctx_shape C /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
+  o1_ctx_shape_at ShapeO2 C /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\
   at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
   a.po_inst.inst_opcode = GAS /\ ptr_chrono_step C' at zt ==>
@@ -65,7 +69,7 @@ Proof
     (fs[active_inst_def, fn_insts_MEM] >> metis_tac[MEM_EL]) >>
   `inst_wf a.po_inst /\ ssa_form a.po_fn /\
    EVERY bb_well_formed a.po_fn.fn_blocks /\ ALL_DISTINCT (fn_labels a.po_fn)` by
-    (fs[o1_ctx_shape_def, o1_fn_shape_def, fn_shape_ok_def, wf_function_def,
+    (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, o2UnitShapeDefsTheory.fn_shape_ok_at_def, wf_function_def,
         fn_inst_wf_def, EVERY_MEM, fn_insts_MEM] >> metis_tac[]) >>
   `?out. a.po_inst.inst_outputs = [out]` by
     (qpat_x_assum `inst_wf _` mp_tac >> simp[inst_wf_def, listTheory.LENGTH_EQ_NUM_compute]) >>
@@ -106,7 +110,7 @@ Resume ptr_focus_gas_step[attach]:
   `ALL_DISTINCT (fn_labels at.po_fn)` by
     (fs[ptr_paired_code_def] >> metis_tac[fn_labels_def, concretize_positions_labels]) >>
   drule ptr_paired_stage_local_allocas >>
-  disch_then (qspecl_then [`o1_walk_view rpolicy 2`, `rpolicy`] mp_tac) >>
+  disch_then (qspecl_then [`view`, `rpolicy`] mp_tac) >>
   simp[] >> strip_tac >>
   `ptr_mixed_vars births positions (step_prov PT TG a.po_inst post)
      (step_taint a.po_inst a.po_state post a.po_taint) a.po_fn at.po_fn post s'` by

@@ -29,10 +29,11 @@ Theorem layout_deferred_call_exit_certificate_fuel:
 *)
 Theorem layout_deferred_call_exit_certificate_fuel:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   callee_first names C.ctx_functions /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  layout_cut_safe D lo ncut vs0 C qend /\ vs0.vs_allocas = FEMPTY /\
+  layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C qend /\ vs0.vs_allocas = FEMPTY /\
   joint_trace vs0 C q0 es qs qend /\
   es = MAP FST path /\ qs = MAP SND path /\
   (!k. k < LENGTH path ==>

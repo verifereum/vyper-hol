@@ -3,6 +3,7 @@
  *)
 Theory concretizePtrAffineFamily
 Ancestors
+  o2ConcretizeSharedPilotScratch
   concretizePtrStorageReadProducer concretizePtrAffineTransport
   concretizePtrOpaqueRetpc concretizePtrValueTransport ptrDiscipline
   venomExecSemantics finite_map list words
@@ -88,6 +89,7 @@ Theorem ptr_paired_prefix_affine_static:
       (H ++ [(tokens,registry,births,PT,TG',saved,entries)]) calls ws
 Proof
   strip_tac >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   drule ptr_paired_prefix_endpoint >> strip_tac >>
   drule ptr_paired_prefix_transcript >> strip_tac >>
   drule ptr_structural_transcript_erasure >> strip_tac >>

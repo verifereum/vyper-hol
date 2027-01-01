@@ -9,6 +9,7 @@ Ancestors concretizePtrReturnTransport
   venomInst venomWf venomInstProofs1 venomExecProofs
   concretizePtrOperationalOpcodes pointerConfinedDefs finite_map list pred_set
   ptrDisciplineCallCtx
+  concretizePtrRow
 
 Theorem ptr_paired_ret_scalar_operands_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
@@ -60,6 +61,7 @@ Proof
           decodeAbortDefsTheory.operand_only_opcode_def]) >>
   `taint_ok a.po_fn a.po_taint a.po_inst a.po_state` by
     metis_tac[ptr_discipline_def, ptr_state_ok_def] >>
+  imp_res_tac (MATCH_MP listTheory.EVERY_MONOTONIC (Q.GEN `fn` fn_ptr_ok_concretize_ptr_ok)) >>
   drule_all ptr_frame_current_static >> strip_tac >>
   `fn_ptr_ok P a.po_fn /\ opaque_use_ok a.po_fn` by
     (fs[EVERY_MEM] >> metis_tac[]) >>
@@ -347,6 +349,7 @@ Proof
     (fs[ptr_discipline_def, EVERY_MEM] >> metis_tac[]) >>
   `EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions` by
     (fs[EVERY_MEM, fn_inst_wf_def, fn_insts_MEM] >> metis_tac[]) >>
+  imp_res_tac (MATCH_MP listTheory.EVERY_MONOTONIC (Q.GEN `fn` fn_ptr_ok_concretize_ptr_ok)) >>
   drule_all ptr_frame_current_static >> strip_tac >>
   `retpc_shape_ok (EL q h).po_fn` by (fs[EVERY_MEM] >> metis_tac[]) >>
   `MEM (EL q h).po_inst (fn_insts (EL q h).po_fn)` by

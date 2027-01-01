@@ -12,6 +12,7 @@ Ancestors
   lowerDloadCurrentSafety lowerDloadSafetyLocations lowerDloadOracleCallAssembly
   frameAllocationOwnership
   venomWf venomExecSemantics venomInst venomState words list
+  o1SafeUptoOf concretizePtrRow
 Libs
   lowerDloadReturnPackageLib lowerDloadForwardingPackageLib
   lowerDloadOwnedTransitionPackageLib
@@ -224,6 +225,9 @@ Proof
             metis_tac[decodeAbortDefsTheory.decode_read_at_lookup] >>
           simp[raw_mem_ok_def, inst_mem_ok_in_fn_def, dalloca_no_wrap_def]) >>
       irule ld_focus_pure_decode_raw >> simp[] >> metis_tac[]) >>
+  imp_res_tac ptr_discipline_upto_implies_of >>
+  imp_res_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ptr_discipline_upto_of_mono)
+    (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)) >>
   drule_all concretizeLayoutCutSafeTheory.ptr_discipline_upto_at >> strip_tac >>
   `lo <= t0.vs_alloca_next` by
     (`lo <= vs.vs_alloca_next` by fs[ptr_discipline_upto_def] >>

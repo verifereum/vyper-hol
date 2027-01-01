@@ -1,5 +1,5 @@
 Theory concretizeLayoutLocalBump
-Ancestors concretizeLayoutCutSafe o1SafeUpto concretizeLayoutCutSafe concretizeLayoutLocalOffset concretizeLayoutLocalValues concretizeLayoutReaderContext
+Ancestors concretizePtrRow concretizeLayoutCutSafe o1SafeUpto concretizeLayoutCutSafe concretizeLayoutLocalOffset concretizeLayoutLocalValues concretizeLayoutReaderContext
   frameRelocationEnvironment frameRelocationCleanValueSteps frameRelocationMemory
   frameRelocationCleanOperands frameRelocationReachableSupport frameRelocationGuardedValues
   concretizeLayoutOperandCleanliness concretizeLayoutLoadProduction
@@ -100,15 +100,15 @@ Proof
 QED
 
 Theorem concretize_bump_local_complete:
-  vs0.vs_allocas = FEMPTY /\ layout_cut_safe Dc lo ncut vs0 C q /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\
+  vs0.vs_allocas = FEMPTY /\ layout_cut_safe_of fn_concretize_ptr_ok Dc lo ncut vs0 C q /\
+  EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   joint_trace vs0 C q0 es qs q /\ c < LENGTH es /\
   EL c (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
   EL c es = SOME (OriginOrdinary fuel post) /\
   resolved_config_ok (JointConfig stk PG G tn fn inst s oms om hs h)
     (birth::ids) ((rp,rv)::anns) /\
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   inst.inst_opcode = BUMP /\
   inst.inst_outputs = [v;w] /\ step_inst_base inst s = OK post /\
   relocation_env s t /\ relocation_reader_context s t /\
@@ -246,15 +246,15 @@ QED
    the fresh region lies above every relocated cache, so its taint only
    pairs with itself. *)
 Theorem concretize_dalloca_local_complete:
-  vs0.vs_allocas = FEMPTY /\ layout_cut_safe Dc lo ncut vs0 C q /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\
+  vs0.vs_allocas = FEMPTY /\ layout_cut_safe_of fn_concretize_ptr_ok Dc lo ncut vs0 C q /\
+  EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   joint_trace vs0 C q0 es qs q /\ c < LENGTH es /\
   EL c (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
   EL c es = SOME (OriginOrdinary fuel post) /\
   resolved_config_ok (JointConfig stk PG G tn fn inst s oms om hs h)
     (birth::ids) ((rp,rv)::anns) /\
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   inst.inst_opcode = DALLOCA /\
   inst.inst_outputs = [v] /\ step_inst_base inst s = OK post /\
   w2n s.vs_initial_fmp <= w2n s.vs_fmp /\

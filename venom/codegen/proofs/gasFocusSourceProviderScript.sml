@@ -1,5 +1,7 @@
 Theory gasFocusSourceProvider
 Ancestors
+  o2ConcretizeSharedPilotScratch
+  concretizeAnalysisMetadataSchedule[qualified]
   fmpCodeEndOriginProps[qualified,ignore_grammar]
   ptrSafeRun[qualified] venomInstProps[qualified,ignore_grammar] lowerDloadSourceInterface[qualified,ignore_grammar] lowerDloadSafetyKernel[qualified,ignore_grammar]
   gasFocusFmpCutFieldMemory[qualified,ignore_grammar] contextActiveInstProps
@@ -99,6 +101,7 @@ Ancestors
   dftGasInvPairedPrefix[qualified,ignore_grammar]
   dftPacketReturnRootOccurrence[qualified,ignore_grammar]
   decodeStopReach[qualified]
+  o1SafeUptoOf concretizePtrRow
 
 Overload static_mem_ok[local] = ``unitMemInv$static_mem_ok``
 
@@ -982,6 +985,9 @@ QED
 Resume focus_concretize_cut_read[paired]:
   drule ptr_paired_prefix_endpoint >> strip_tac >>
   `gas_cut n V (ptr_observe stk PG G tn ft j t).po_state` by simp[ptr_observe_def] >>
+  imp_res_tac ptr_discipline_upto_implies_of >>
+  imp_res_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ptr_discipline_upto_of_mono)
+    (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)) >>
   drule_all ptr_paired_endpoint_cut_safety >> strip_tac >>
   drule ptr_paired_prefix_transcript >> strip_tac >>
   drule ptr_structural_transcript_erasure >> strip_tac >>
@@ -1011,6 +1017,7 @@ Resume focus_concretize_cut_read[paired]:
      metis_tac[]) >>
   drule_all ptr_source_ownership_erases_upto >> strip_tac >>
   drule ptr_discipline_upto_fn_ptr_ok >> strip_tac >>
+  imp_res_tac (MATCH_MP listTheory.EVERY_MONOTONIC (Q.GEN `fn` fn_ptr_ok_concretize_ptr_ok)) >>
   drule_all ptr_frame_current_static >> strip_tac >>
   `FDOM a.po_prov SUBSET fn_pv P a.po_fn` by
     (fs[ptr_static_support_def, SUBSET_DEF, FLOOKUP_DEF] >>
@@ -2299,6 +2306,12 @@ Proof
   `ctx_has_dalloca (stage 2) ==> cpl.cp_max_static_eom <= w2n V.vs_initial_fmp` by
     (drule_all fmp_variant_room_raw_eom >> simp[]) >>
   `cpl.cp_max_static_eom < 2 ** 254` by decide_tac >>
+  `concretize_view_mems_kept (o1_walk_view rpolicy 2) (stage 3)` by
+    simp[concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept] >>
+  `o1_ctx_shape_at ShapeO2 (stage 2)` by metis_tac[o1_ctx_shape_implies_o2] >>
+  imp_res_tac o1_ptr_safe_upto_implies_of >>
+  imp_res_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] o1_ptr_safe_upto_of_mono)
+    (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)) >>
   drule_all gasFocusConcretizeCutCoverageTheory.focus_concretize_cut_coverage_ptr_safe >> disch_tac >>
   simp[NoAsms, code_end_offset_ok_def] >> rpt gen_tac >> strip_tac >>
   drule_all focus_concretize_cut_read >> strip_tac >>
@@ -2690,16 +2703,23 @@ Proof
     (drule_all fmp_variant_room_raw_eom >> simp[]) >>
   `ctx_has_dalloca (stage 2) ==> cpl.cp_max_static_eom <= w2n V.vs_initial_fmp` by simp[] >>
   `cpl.cp_max_static_eom < 2 ** 254` by decide_tac >>
+  `concretize_view_mems_kept (o1_walk_view rpolicy 2) (stage 3)` by
+    simp[concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept] >>
+  `o1_ctx_shape_at ShapeO2 (stage 2) /\ o1_ctx_shape_at ShapeO2 (stage 3)` by
+    metis_tac[o1_ctx_shape_implies_o2] >>
+  imp_res_tac o1_ptr_safe_upto_implies_of >>
+  imp_res_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] o1_ptr_safe_upto_of_mono)
+    (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)) >>
   mp_tac (Q.INST [`C` |-> `(stage:num -> venom_context) 2`,
     `C'` |-> `(stage:num -> venom_context) 3`, `vs` |-> `V`,
-    `eom` |-> `cpl.cp_max_static_eom`, `names` |-> `fcg_postorder (fcg_analyze pre.cu_context) nm`]
-    focus_concretize_cut_frame_access_block) >>
+    `eom` |-> `cpl.cp_max_static_eom`, `names` |-> `fcg_postorder (fcg_analyze pre.cu_context) nm`,
+    `view` |-> `o1_walk_view rpolicy 2`] focus_concretize_cut_frame_access_block) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then assume_tac >>
   `taint_within_upto F D n (stage 3) V` by
     (irule focus_concretize_cut_taint_within >>
      qpat_assum `ctx_pass_stage _ (CFP_Simple VP_ConcretizeMemLoc) _ _ _` (irule_at Any) >>
-     qpat_assum `o1_ptr_safe_upto _ _ _ _ _` (irule_at Any) >>
+     qpat_assum `o1_ptr_safe_upto_of _ _ _ _ _ _` (irule_at Any) >>
      qpat_assum `callee_first _ (stage 2).ctx_functions` (irule_at Any) >>
      qpat_assum `max_live_eom (stage 3) = _` (irule_at Any) >> asm_rewrite_tac[]) >>
   `max_live_eom (stage 4) = SOME cpl.cp_max_static_eom` by
@@ -2768,7 +2788,10 @@ Proof
   `!entry src. (stage 3).ctx_entry = SOME entry /\
        lookup_function entry (stage 3).ctx_functions = SOME src ==>
        !l ending. FLOOKUP src.fn_bb_eom l = SOME ending ==> ending <= cpl.cp_max_static_eom` by
-    (rpt strip_tac >> drule_all concretizeStageBlockEndTheory.concretize_stage_block_end_le_max_live >> simp[]) >>
+    (rpt strip_tac >> imp_res_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >>
+     drule_all (PURE_REWRITE_RULE
+      [concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept, AND_CLAUSES]
+      (Q.INST [`view` |-> `o1_walk_view rpolicy 2`] concretizeStageBlockEndTheory.concretize_stage_block_end_le_max_live)) >> simp[]) >>
   `!stk PG G tn fn inst s.
       frame_reachable F V (stage 3) stk PG G tn fn inst s /\ gas_cut n V s ==>
       !entry src bound.

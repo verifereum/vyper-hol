@@ -1,5 +1,8 @@
 Theory concretizePtrDallocaFrameEndpoint
 Ancestors
+  o2ConcretizeSharedPilotScratch
+  o2UnitShapeDefs
+  concretizeAnalysisMetadataSchedule[qualified]
   ptrSafeRun[qualified]
   concretizePtrDallocaGhostHistory concretizePtrDallocaEndpointDemands
   concretizePtrDallocaDisciplineTransport concretizePtrCurrentRangeTransport
@@ -18,6 +21,7 @@ Ancestors
   passSharedDefs
   memSafeRun venomWf venomInst venomState contextCodegenRel codegenRel
   list rich_list arithmetic words finite_map pred_set
+  concretizePtrRow
 
 Theorem ptr_dalloca_paired_frame_block_static:
   ptr_paired_prefix R lp positions lo vs C C'
@@ -47,6 +51,7 @@ Theorem ptr_dalloca_paired_frame_block_static:
      FLOOKUP output.fn_bb_eom (ptr_owner_view 0 at).cf_state.vs_current_bb = SOME bound ==>
      access_ok bound at.po_prov at.po_fn at.po_inst at.po_state)
 Proof
+  assume_tac concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `(ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp)` by simp[] >>
   `lo <= eom` by (drule_all ptr_stage_fixed_region_bound >> simp[]) >>
@@ -55,6 +60,7 @@ Proof
   drule ptr_paired_prefix_samples >>
   disch_then (strip_assume_tac o
     REWRITE_RULE[ptr_paired_samples_def, ptr_sample_list_def]) >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   drule ptr_paired_prefix_transcript >> strip_tac >>
   drule ptr_structural_transcript_endpoint >> strip_tac >>
   drule ptr_structural_transcript_erasure >> strip_tac >>
@@ -83,6 +89,8 @@ Proof
     (fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >> metis_tac[]) >>
   `opaque_use_ok a.po_fn /\ label_positions_ok a.po_inst` by
     (fs[fn_shape_ok_def, EVERY_MEM, inst_shape_ok_def] >> metis_tac[]) >>
+  `o2_label_positions_ok a.po_inst` by
+    metis_tac[fn_shape_ok_def, EVERY_MEM, inst_shape_ok_o2_label_positions_ok] >>
   Cases_on `a.po_inst.inst_opcode = ALLOCA`
   >- (qpat_assum `at.po_inst = concretize_inst_with_positions _ _` mp_tac >>
       `LENGTH a.po_inst.inst_outputs = 1` by fs[inst_wf_def] >>
@@ -99,10 +107,12 @@ Proof
   pure_rewrite_tac[ptr_discipline_def] >> strip_tac >>
   `EVERY (fn_ptr_ok P) C.ctx_functions` by fs[EVERY_MEM] >>
   `fn_ptr_ok P a.po_fn` by fs[EVERY_MEM] >>
+  imp_res_tac fn_ptr_ok_concretize_ptr_ok >>
   `access_ok lo a.po_prov a.po_fn a.po_inst a.po_state /\
    taint_ok a.po_fn a.po_taint a.po_inst a.po_state` by
     (qpat_assum `!stk PG G tn fn inst s. frame_reachable_while F _ _ _ _ _ _ _ _ _ _ ==> _`
        (drule_then strip_assume_tac) >> fs[ptr_state_ok_def]) >>
+  imp_res_tac (MATCH_MP listTheory.EVERY_MONOTONIC (Q.GEN `fn` fn_ptr_ok_concretize_ptr_ok)) >>
   drule_all ptr_frame_current_static >> strip_tac >>
   `FDOM a.po_prov SUBSET fn_pv P a.po_fn` by
     (fs[ptr_static_support_def, SUBSET_DEF, FLOOKUP_DEF] >>
@@ -151,6 +161,7 @@ QED
 
 Resume ptr_dalloca_paired_frame_block_static[ordinary]:
   markerLib.RESUME_TAC >> rpt disch_tac >>
+  assume_tac concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept >>
   `ptr_stage_placements C' positions` by fs[ptr_paired_memory_prefix_def] >>
   `vs.vs_allocas = FEMPTY` by
     fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
@@ -332,7 +343,7 @@ Resume ptr_dalloca_paired_frame_block_static[read_transport]:
   >- (rpt strip_tac >> first_assum irule) >>
   asm_rewrite_tac[] >>
   strip_tac >> qx_gen_tac `op` >> strip_tac >> sym_tac >>
-  drule_all ptr_dalloca_mul_clean_demands >>
+  imp_res_tac fn_ptr_ok_concretize_ptr_ok >> drule_all ptr_dalloca_mul_clean_demands >>
   disch_then irule >> first_assum ACCEPT_TAC
 QED
 

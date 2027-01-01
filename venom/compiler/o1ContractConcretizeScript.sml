@@ -4,6 +4,7 @@
  *)
 Theory o1ContractConcretize
 Ancestors
+  o2ConcretizeSharedPilotScratch[qualified]
   o1PassContract venomPassSchedule venomCompilerTypes ptrDiscipline
   ptrStaticDiscipline concretizeStepContract concretizeStageSim
   concretizeStageStatic concretizeStageFramePtr concretizeStageTaint
@@ -25,6 +26,7 @@ Theorem o1_static_stage_concretize_mem_loc_headroom:
 Proof
   `EL 2 o1_fn_passes = CFP_Simple VP_ConcretizeMemLoc` by EVAL_TAC >>
   rpt strip_tac >>
+  imp_res_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >>
   gvs[o1_inv_def, o1_src_inv_def, o1_static_inv_def,
       fmp_variant_room_def] >>
   `ctx_inst_ids_distinct C` by fs[o1_ctx_shape_def] >>
@@ -80,7 +82,9 @@ Proof
           SOME bound ==>
         decode_stop G tn fn s \/ access_ok bound G fn inst s)` by
     (rpt strip_tac
-     >- (irule concretize_stage_block_end_le_max_live >> goal_assum (drule_at Any) >>
+     >- (irule (PURE_REWRITE_RULE
+       [concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept, AND_CLAUSES]
+       (Q.INST [`view` |-> `o1_walk_view rpolicy 2`] concretize_stage_block_end_le_max_live)) >> goal_assum (drule_at Any) >>
          simp[] >> metis_tac[])
      >> irule concretize_stage_frame_block_access >> goal_assum (drule_at Any) >>
      simp[] >> metis_tac[]) >>

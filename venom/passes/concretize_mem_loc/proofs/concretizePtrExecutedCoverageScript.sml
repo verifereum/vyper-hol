@@ -1,5 +1,8 @@
 Theory concretizePtrExecutedCoverage
-Ancestors venomWfProps
+Ancestors
+  o2ConcretizeSharedPilotScratch
+  o2PassContract[qualified]
+  concretizeAnalysisMetadataSchedule[qualified] venomWfProps
   concretizePtrImportCoverage concretizePtrImportOrigins concretizePtrAllocationSize
   o1ScheduleDecompHelpers
   staticLayoutAllocatorProofs staticLayoutCompletionProofs
@@ -88,7 +91,7 @@ QED
 
 Theorem ptr_stage_alloca_mems:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc) view C C' /\
-  EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\ o1_ctx_shape C /\
+  EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\ o1_ctx_shape_at ShapeO2 C /\
   MEM fn C.ctx_functions /\ MEM i (fn_insts fn) /\ i.inst_opcode = ALLOCA ==>
   ?g p. lookup_function fn.fn_name C'.ctx_functions = SOME g /\
     MEM (Allocation i.inst_id,p,get_alloca_size fn (Allocation i.inst_id))
@@ -96,7 +99,7 @@ Theorem ptr_stage_alloca_mems:
 Proof
   strip_tac >>
   `lookup_function fn.fn_name C.ctx_functions = SOME fn` by
-    (fs[o1_ctx_shape_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def] >>
+    (fs[o2PassContractTheory.o1_ctx_shape_at_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def] >>
      metis_tac[lookup_function_member_iff]) >>
   `MEM fn.fn_name (ctx_fn_names C')` by
     (drule ptr_stage_names >> disch_then (SUBST1_TAC o SYM) >>
@@ -106,7 +109,7 @@ Proof
      fs[ctx_fn_names_def] >> metis_tac[lookup_function_not_mem]) >>
   drule_all ptr_stage_lookup_origin >> strip_tac >> gvs[] >>
   `fn.fn_eom = NONE /\ fn_inst_ids_distinct fn` by
-    (fs[EVERY_MEM, o1_ctx_shape_def, o1_fn_shape_def, wf_function_def] >>
+    (fs[EVERY_MEM, o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, wf_function_def] >>
      metis_tac[]) >>
   drule_all ptr_step_alloca_mems >> metis_tac[]
 QED
@@ -138,7 +141,7 @@ QED
 Theorem ptr_frame_table_source_static:
   !vs ctx stk PG G tn fn inst s.
   frame_reachable F vs ctx stk PG G tn fn inst s ==>
-  (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\ o1_ctx_shape ctx ==>
+  (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\ o1_ctx_shape_at ShapeO2 ctx ==>
   MEM fn ctx.ctx_functions /\ ptr_table_source fn s /\
   EVERY (\f. MEM f.cf_fn ctx.ctx_functions /\ ptr_table_source f.cf_fn f.cf_state) stk
 Proof
@@ -180,14 +183,16 @@ Theorem ptr_frame_table_source:
 Proof
   rpt gen_tac >> mp_tac (SPEC_ALL ptr_frame_table_source_static) >>
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
+  mp_tac (Q.INST [`C` |-> `ctx`] o1_ctx_shape_implies_o2) >>
   tautLib.TAUT_TAC
 QED
 
 Theorem ptr_frame_current_mems_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
-  o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
+  o1_ctx_shape_at ShapeO2 C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   frame_reachable F vs C stk PG G tn fn inst s /\
   FLOOKUP s.vs_allocas aid = SOME (b,sz) ==>
   ?g p. lookup_function fn.fn_name C'.ctx_functions = SOME g /\
@@ -210,16 +215,21 @@ Theorem ptr_frame_current_mems:
   ?g p. lookup_function fn.fn_name C'.ctx_functions = SOME g /\
     MEM (Allocation aid,p,sz) g.fn_mems_used
 Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL ptr_frame_current_mems_static) >>
+  rpt gen_tac >>
+  mp_tac (Q.INST [`view` |-> `o1_walk_view rpolicy 2`]
+    (SPEC_ALL ptr_frame_current_mems_static)) >>
+  pure_rewrite_tac[concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept] >>
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
+  mp_tac o1_ctx_shape_implies_o2 >>
   tautLib.TAUT_TAC
 QED
 
 Theorem ptr_frame_saved_mems_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
-  o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
+  o1_ctx_shape_at ShapeO2 C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   frame_reachable F vs C stk PG G tn fn inst s /\
   MEM f stk /\ FLOOKUP f.cf_state.vs_allocas aid = SOME (b,sz) ==>
   ?g p. lookup_function f.cf_fn.fn_name C'.ctx_functions = SOME g /\
@@ -244,8 +254,12 @@ Theorem ptr_frame_saved_mems:
   ?g p. lookup_function f.cf_fn.fn_name C'.ctx_functions = SOME g /\
     MEM (Allocation aid,p,sz) g.fn_mems_used
 Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL ptr_frame_saved_mems_static) >>
+  rpt gen_tac >>
+  mp_tac (Q.INST [`view` |-> `o1_walk_view rpolicy 2`]
+    (SPEC_ALL ptr_frame_saved_mems_static)) >>
+  pure_rewrite_tac[concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept] >>
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
+  mp_tac o1_ctx_shape_implies_o2 >>
   tautLib.TAUT_TAC
 QED
 
@@ -262,6 +276,7 @@ Theorem ptr_frame_owning_callee_demand:
   ml_callee_gen (Allocation aid)
     (\name. incr_ssort alloc_to (MAP FST (callee_mems_used observed.cu_context name))) call
 Proof
+  assume_tac concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept >>
   strip_tac >> drule_all ptr_frame_current_mems >> strip_tac >>
   drule_all ptr_o1_walk_invoke_demand >> simp[]
 QED

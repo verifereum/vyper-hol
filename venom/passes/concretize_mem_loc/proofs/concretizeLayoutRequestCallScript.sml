@@ -1,5 +1,7 @@
 Theory concretizeLayoutRequestCall
-Ancestors concretizeLayoutRequestRelations concretizeLayoutCanonicalCallReturn
+Ancestors
+  o2ConcretizeSharedPilotScratch[qualified]
+  concretizeLayoutRequestRelations concretizeLayoutCanonicalCallReturn
   concretizeLayoutCanonicalCallExit concretizeLayoutCanonicalCallEntry
   concretizeLayoutCanonicalDriver concretizeLayoutCanonicalDeferred
   concretizeLayoutCallResult concretizeLayoutPhaseOrigin
@@ -25,7 +27,9 @@ Theorem layout_request_call_return_certificate_fuel:
     (layout_request_OS D lo vs0 C C' q0 path es qs ass qend)
     (layout_request_OutR D lo vs0 C C' q0 es qs ass qend)
 Proof
-  strip_tac >> rewrite_tac[selected_call_return_certificate_fuel_def] >>
+  strip_tac >>
+  imp_res_tac concretizeLayoutCutSafeTheory.layout_cut_safe_implies_of >>
+  imp_res_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >> rewrite_tac[selected_call_return_certificate_fuel_def] >>
   rpt gen_tac >> strip_tac >>
   (* An IntRet ends at a return instruction in this callee, not in a
      nested call. The context entry has no such instruction. *)
@@ -59,7 +63,9 @@ Proof
      fs[o1PassContractTheory.entry_fn_no_return_def, EVERY_MEM] >> metis_tac[]) >>
   drule layout_request_ES_forget >> strip_tac >>
   `joint_segment C qc wc qe` by metis_tac[cj 3 decorated_execution_segment] >>
-  drule_all layout_canonical_call_entry >> strip_tac >> gvs[] >>
+  drule_all (PURE_REWRITE_RULE
+    [concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept, AND_CLAUSES]
+    (Q.INST [`view` |-> `o1_walk_view rpolicy 2`] layout_canonical_call_entry)) >> strip_tac >> gvs[] >>
   qexistsl [`out`, `ct`] >> conj_tac >- simp[] >>
   rpt strip_tac >> Cases_on `run_blocks k C' out ct` >>
   gvs[layout_request_OutR_def, layout_canonical_OutR_def, layout_canonical_result_def] >>
@@ -127,12 +133,16 @@ Theorem layout_request_call_exit_certificate_fuel:
     (layout_request_OS D lo vs0 C C' q0 path es qs ass qend)
     (layout_request_OutR D lo vs0 C C' q0 es qs ass qend)
 Proof
-  strip_tac >> rewrite_tac[selected_call_exit_certificate_fuel_def] >>
+  strip_tac >>
+  imp_res_tac concretizeLayoutCutSafeTheory.layout_cut_safe_implies_of >>
+  imp_res_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >> rewrite_tac[selected_call_exit_certificate_fuel_def] >>
   rpt gen_tac >> strip_tac >>
   drule layout_request_ES_forget >> strip_tac >>
   drule_all_then assume_tac layout_selected_invoke_not_entry >>
   `joint_segment C qc wc qe` by metis_tac[cj 3 decorated_execution_segment] >>
-  drule_all layout_canonical_call_entry >> strip_tac >> gvs[] >>
+  drule_all (PURE_REWRITE_RULE
+    [concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept, AND_CLAUSES]
+    (Q.INST [`view` |-> `o1_walk_view rpolicy 2`] layout_canonical_call_entry)) >> strip_tac >> gvs[] >>
   qexistsl [`out`, `ct`] >> conj_tac >- simp[] >>
   rpt strip_tac >> Cases_on `run_blocks k C' out ct` >>
   gvs[layout_request_OutR_def, layout_canonical_OutR_def, layout_canonical_result_def] >>

@@ -1,12 +1,12 @@
 Theory concretizeLayoutLocalValues
-Ancestors concretizeLayoutCutSafe concretizeLayoutOperandCleanliness
+Ancestors ptrStaticDiscipline concretizeLayoutCutSafe concretizeLayoutOperandCleanliness
   frameRelocationCleanValueSteps frameRelocationEnvironment
   frameRelocationCleanOperands frameRelocationReachableSupport
   frameRelocationOpaque frameOriginUpdates
   concretizeLayoutLoadProduction pointerConfinedDefs memLocDefs
   frameRelocationBinding frameJointDemand frameJointTrace frameJointTransition
   frameResolvedTrace frameJointTaint frameOriginReachable frameOriginHistory
-  ptrDiscipline codegenRel finite_map pred_set list
+  concretizePtrRow ptrDiscipline codegenRel finite_map pred_set list
 
 Theorem nonpointer_clean_classification[local]:
   clean_value_shape inst /\ ~MEM inst.inst_opcode [ADD; SUB; EQ; LT; GT; MUL] ==>
@@ -30,8 +30,8 @@ Proof
 QED
 
 Theorem concretize_clean_value_local_complete:
-  vs0.vs_allocas = FEMPTY /\ layout_cut_safe Dc lo ncut vs0 C q /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\
+  vs0.vs_allocas = FEMPTY /\ layout_cut_safe_of fn_concretize_ptr_ok Dc lo ncut vs0 C q /\
+  EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   joint_trace vs0 C q0 es qs q /\ c < LENGTH es /\
   EL c (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
@@ -40,7 +40,7 @@ Theorem concretize_clean_value_local_complete:
     vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   resolved_config_ok (JointConfig stk PG G tn fn inst s oms om hs h)
     (birth::ids) ((rp,rv)::anns) /\
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   clean_value_shape inst /\ ~MEM inst.inst_opcode [ADD; SUB; EQ; LT; GT] /\
   inst.inst_outputs = [v] /\ step_inst_base inst s = OK post /\
   relocation_env s t /\
@@ -68,7 +68,7 @@ Theorem concretize_clean_value_local_complete:
       (step_taint inst s post tn) (step_taint inst t tpost un) /\
     relocation_env post tpost
 Proof
-  strip_tac >>
+  strip_tac >> imp_res_tac layout_cut_safe_implies_of >>
   `frame_reachable F vs0 C stk PG G tn fn inst s` by
     (drule_all joint_trace_edge_at >> strip_tac >> gvs[] >>
      fs[joint_config_reachable_def] >>
@@ -108,9 +108,9 @@ Resume concretize_clean_value_local_complete[mul]:
     (gen_tac >> strip_tac >> conj_tac
      >- (spose_not_then assume_tac >>
          `w IN fn_pv P fn` by metis_tac[] >>
-         `ptr_use_ok P (fn_pv P fn) inst` by
-           (irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]) >>
-         fs[ptr_use_ok_def] >>
+         `ptr_use_static_o2_ok P (fn_pv P fn) inst` by
+           (irule (cj 7 fn_concretize_ptr_ok_non_setfmp) >> simp[]) >>
+         fs[ptr_use_static_o2_ok_def, ptr_addr_only_def] >>
          qpat_x_assum `!v. MEM (Var v) _ /\ _ ==> _`
            (qspec_then `w` mp_tac) >>
          simp[is_pointer_preserving_op_def, mem_write_ops_def, mem_read_ops_def]) >>

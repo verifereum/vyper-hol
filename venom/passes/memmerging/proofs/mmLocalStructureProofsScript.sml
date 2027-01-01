@@ -1489,7 +1489,7 @@ Proof
   simp[mm_local_group_roles_def]
 QED
 
-Theorem mm_local_mode_old_output_var[local]:
+Theorem mm_local_mode_old_output_var:
   apply_groups_inst_supply mode ns rm s i = (out,t) ==>
   (!v. MEM v s.irs_used_vars ==> MEM v t.irs_used_vars) /\
   (!j v. MEM j out /\ MEM v j.inst_outputs /\
@@ -1501,7 +1501,7 @@ Proof
   drule irSupplyTheory.fresh_ir_var_contract >> strip_tac >> gvs[]
 QED
 
-Theorem mm_local_memzero_old_output_var[local]:
+Theorem mm_local_memzero_old_output_var:
   apply_memzero_inst_supply ns rm s i = (out,t) ==>
   (!v. MEM v s.irs_used_vars ==> MEM v t.irs_used_vars) /\
   (!j v. MEM j out /\ MEM v j.inst_outputs /\

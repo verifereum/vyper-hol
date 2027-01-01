@@ -6,12 +6,12 @@ Ancestors concretizeLayoutCutSafe frameGasEvents concretizeLayoutCanonicalBaseCe
 
 Theorem layout_stage_eom_defined:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc) view C C' /\
-  o1_ctx_shape C /\ EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions ==>
+  o1_ctx_shape_at ShapeO2 C /\ EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions ==>
   ?eom. max_live_eom C' = SOME eom
 Proof
   strip_tac >> Cases_on `max_live_eom C'` >> simp[] >>
   drule_all ptr_dalloca_stage_no_eom_empty >> strip_tac >>
-  gvs[o1PassContractTheory.ctx_pass_stage_def, o1PassContractTheory.o1_ctx_shape_def,
+  gvs[o1PassContractTheory.ctx_pass_stage_def, o2PassContractTheory.o1_ctx_shape_at_def,
      venomWfTheory.ctx_wf_def, venomWfTheory.ctx_has_entry_def,
      venomInstTheory.ctx_fn_names_def]
 QED
@@ -20,15 +20,16 @@ QED
    canonical layout relations, with the deferred step outcome. *)
 Theorem layout_canonical_simulation_contract_fuel_headroom_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   EVERY wf_function C.ctx_functions /\
-  layout_cut_safe D lo ncut vs0 C qend /\
+  layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C qend /\
   (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
   (ctx_has_dalloca C ==>
      ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs0.vs_initial_fmp) /\
-  vs0.vs_allocas = FEMPTY /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
+  vs0.vs_allocas = FEMPTY /\ EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   dead_wf D /\ es = MAP FST path /\ qs = MAP SND path /\
   (!k. k < LENGTH path ==>

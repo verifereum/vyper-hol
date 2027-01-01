@@ -1,5 +1,7 @@
 Theory concretizePtrSourceOwnership
 Ancestors
+  ptrStaticDiscipline
+  concretizePtrRow
   concretizePtrActivationBirths concretizePtrOwnershipErasure
   concretizePtrActivationChronology concretizePtrChronologicalHistory
   ptrDiscipline venomExecSemantics venomInst finite_map list pred_set arithmetic
@@ -293,7 +295,7 @@ QED
    lies above the dynamic floor. *)
 Theorem ptr_reachable_step_premises[local]:
   frame_reachable F vs0 C stk PG G tn fn inst s /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\ EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
+  EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\ EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   (ctx_has_dalloca C ==> allocas_below_fmp s) /\
   ptr_ledger_erases dyn births TG G ==>
   (inst.inst_opcode = ADD \/ inst.inst_opcode = SUB \/ inst.inst_opcode = ASSIGN ==>
@@ -323,7 +325,7 @@ Proof
         metis_tac[concretizePtrParamSupportTheory.ptr_static_support_def,
           optionTheory.option_CASES] >>
       `inst_wf inst` by (fs[EVERY_MEM] >> metis_tac[]) >>
-      `affine_pointer_ops fn (ptr_roots P fn)` by fs[EVERY_MEM, fn_ptr_ok_def] >>
+      `affine_pointer_ops fn (ptr_roots P fn)` by fs[EVERY_MEM, fn_concretize_ptr_ok_def, fn_static_o2_ptr_ok_def] >>
       Cases_on `inst.inst_opcode = ASSIGN`
       >- (`?x. inst.inst_operands = [x]` by gvs[venomWfTheory.inst_wf_def, LENGTH_EQ_NUM_compute] >>
           gvs[]) >>
@@ -343,7 +345,7 @@ Theorem ptr_source_ownership_erasure_invariant[local]:
   !vs0 C h a tokens registry births PT TG saved.
   ptr_source_ownership vs0 C h a tokens registry births PT TG saved ==>
   ptr_source_ownership vs0 C h a tokens registry births PT TG saved /\
-  (EVERY (fn_ptr_ok P) C.ctx_functions /\
+  (EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\
     EVERY (\fn. EVERY inst_wf (fn_insts fn)) C.ctx_functions /\
     EVERY (\obs. ctx_has_dalloca C ==> allocas_below_fmp obs.po_state) h ==>
     ptr_params_erases (dyn_floor C vs0) births PT a.po_params /\
@@ -380,7 +382,7 @@ Proof
      drule_all ptr_source_birth_caches_active_lookup >>
      simp[ptr_activation_tokens_def]) >>
   simp[EVERY_APPEND] >> strip_tac >>
-  qpat_x_assum `EVERY (fn_ptr_ok _) _ /\ _ ==> _` mp_tac >>
+  qpat_x_assum `EVERY (fn_concretize_ptr_ok _) _ /\ _ ==> _` mp_tac >>
   (impl_tac >- simp[]) >> strip_tac >>
   `MEM a h` by
     metis_tac[ptr_source_birth_caches_activations, ptr_source_activations_sound,
@@ -403,7 +405,7 @@ QED
    recorded history, not a safety invariant for the whole execution. *)
 Theorem ptr_source_ownership_history_erases:
   ptr_source_ownership vs C h a tokens registry births PT TG saved /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\
+  EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   EVERY (\obs. ctx_has_dalloca C ==> allocas_below_fmp obs.po_state) h ==>
   ptr_params_erases (dyn_floor C vs) births PT a.po_params /\
@@ -432,6 +434,7 @@ Proof
      metis_tac[concretizeLayoutCutSafeTheory.frame_reachable_allocas]) >>
   fs[ptr_discipline_def] >>
   `EVERY (fn_ptr_ok P) C.ctx_functions` by (fs[EVERY_MEM] >> metis_tac[]) >>
+  imp_res_tac (MATCH_MP listTheory.EVERY_MONOTONIC (Q.GEN `fn` fn_ptr_ok_concretize_ptr_ok)) >>
   metis_tac[ptr_source_ownership_history_erases]
 QED
 

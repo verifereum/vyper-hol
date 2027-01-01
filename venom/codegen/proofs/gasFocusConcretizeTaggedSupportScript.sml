@@ -1,5 +1,6 @@
 Theory gasFocusConcretizeTaggedSupport
 Ancestors
+  concretizePtrRow
   ptrSafeRun[qualified]
   gasFocusConcretizeTaggedTransfer concretizePtrSourceOwnership
   concretizePtrParamSupport concretizePtrChronologicalHistory
@@ -10,7 +11,7 @@ Ancestors
 Theorem ptr_focus_source_tagged_support:
   !vs0 C h a tokens registry births PT TG saved.
   ptr_source_ownership vs0 C h a tokens registry births PT TG saved /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\
+  EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions ==>
   MEM a.po_fn C.ctx_functions /\
   ptr_params_ok P a.po_fn PT /\ ptr_static_support P a.po_fn TG /\

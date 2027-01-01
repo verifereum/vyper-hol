@@ -1,5 +1,9 @@
 Theory concretizePtrDemandWriteExclusion
-Ancestors concretizePtrProtectedLivesets concretizePtrTokenInterval
+Ancestors
+  concretizePtrRow
+  o2ConcretizeSharedPilotScratch
+  o2PassContract[qualified]
+  concretizeAnalysisMetadataSchedule[qualified] concretizePtrProtectedLivesets concretizePtrTokenInterval
   concretizePtrHistoricalPlacement concretizePtrStructuralTranscript
   concretizePtrStructuralTrace concretizePtrExactWriteTransport
   concretizePtrTaggedCallLiveness concretizePtrRetrospectiveLocal
@@ -412,8 +416,10 @@ Theorem ptr_demand_interval_reserved_prefix[local]:
   FLOOKUP positions (Allocation aid) = SOME (pa,sz) /\ fixed_region_reserved lo C ==>
   lo <= pa+k
 Proof
+  assume_tac concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept >>
   pure_rewrite_tac[ptr_demand_interval_static_def] >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   irule ptr_stage_placements_reserved_prefix >>
   rpt (goal_assum (drule_at Any)) >> simp[]
 QED
@@ -513,8 +519,9 @@ QED
    This needs only reachability of the sampled observation, not global safety. *)
 Theorem ptr_owner_layout_row:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
-  o1_ctx_shape C /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
+  o1_ctx_shape_at ShapeO2 C /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
   ptr_observation_reachable vs C A /\ d <= LENGTH A.po_stack /\
@@ -525,7 +532,7 @@ Theorem ptr_owner_layout_row:
   lookup_function fn.fn_name C.ctx_functions = SOME fn /\
   lookup_function fn.fn_name C'.ctx_functions = SOME out.fpo_function /\
   fn_pass_step rpolicy (CFP_Simple VP_ConcretizeMemLoc) observed s fn out /\
-  ctx_fn_names observed.cu_context = ctx_fn_names C /\ o1_walk_view rpolicy 2 C' fn observed ==>
+  ctx_fn_names observed.cu_context = ctx_fn_names C /\ view C' fn observed ==>
   fn.fn_eom = NONE /\ MEM (Allocation aid,p,sz) out.fpo_function.fn_mems_used /\
   ?reserved items.
     concretize_function_fuel_in_context (concretize_memloc_fuel fn)
@@ -538,7 +545,7 @@ Proof
   strip_tac >>
   `MEM fn C.ctx_functions` by metis_tac[lookup_function_MEM] >>
   `fn.fn_eom = NONE /\ fn_inst_ids_distinct fn` by
-    (fs[EVERY_MEM, o1_ctx_shape_def, o1_fn_shape_def, ctx_wf_def, wf_function_def] >> metis_tac[]) >>
+    (fs[EVERY_MEM, o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, ctx_wf_def, wf_function_def] >> metis_tac[]) >>
   qpat_x_assum `ptr_observation_reachable _ _ _`
     (strip_assume_tac o REWRITE_RULE [ptr_observation_reachable_def]) >>
   drule_all ptr_frame_table_source_static >> strip_tac >>
@@ -614,6 +621,7 @@ Theorem ptr_demand_owner_layout_static:
       ~MEM c (MAP (\i. Allocation i.inst_id)
         (FILTER (\i. is_alloca_op i.inst_opcode) (fn_insts owner))))
 Proof
+  assume_tac concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qhdtm_x_assum `ptr_demand_interval_static` mp_tac >>
   pure_rewrite_tac[ptr_demand_interval_static_def] >>
@@ -631,9 +639,11 @@ Proof
   `ptr_observation_reachable vs C A` by
     (drule ptr_chrono_history_reachable >> simp[EVERY_EL] >>
      disch_then (qspec_then `j` mp_tac) >> asm_rewrite_tac[] >> simp[]) >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   mp_tac (Q.INST [`d` |-> `e`, `fn` |-> `owner`, `aid` |-> `xid`,
     `b` |-> `xb`, `sz` |-> `xsz`, `p` |-> `xp`, `observed` |-> `obs`,
-    `s` |-> `st`, `out` |-> `result`] ptr_owner_layout_row) >>
+    `s` |-> `st`, `out` |-> `result`, `view` |-> `o1_walk_view rpolicy 2`]
+    ptr_owner_layout_row) >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   simp[]
 QED
@@ -681,9 +691,10 @@ QED
 
 Theorem ptr_other_owner_separation_from_liveset:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
-  EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\ o1_ctx_shape C /\
+  EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\ o1_ctx_shape_at ShapeO2 C /\
   o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
   ptr_chrono_history vs C h endpoint /\ j < LENGTH h /\ A = EL j h /\
   ptr_observation_reachable vs C A /\
@@ -700,7 +711,7 @@ Theorem ptr_other_owner_separation_from_liveset:
   FLOOKUP positions (Allocation aid) = SOME (pa,sz) /\
   FLOOKUP positions (Allocation bid) = SOME (pb,sb) /\
   0 < sz /\ 0 < sb /\ (tokB <> token \/ bid <> aid) /\
-  o1_walk_view rpolicy 2 C' fn observed /\ o1_walk_view rpolicy 2 C' owner observed' /\
+  view C' fn observed /\ view C' owner observed' /\
   fn_pass_step rpolicy (CFP_Simple VP_ConcretizeMemLoc) observed s fn out /\
   fn_pass_step rpolicy (CFP_Simple VP_ConcretizeMemLoc) observed' s' owner out' /\
   lookup_function fn.fn_name C.ctx_functions = SOME fn /\
@@ -709,9 +720,9 @@ Theorem ptr_other_owner_separation_from_liveset:
   lookup_function owner.fn_name C'.ctx_functions = SOME out'.fpo_function /\
   ctx_fn_names observed.cu_context = ctx_fn_names C /\
   ctx_fn_names observed'.cu_context = ctx_fn_names C /\
-  fn.fn_eom = NONE /\ fn_ptr_ok P fn /\ pre_fmp_syntax_ok fn /\ wf_function fn /\ ssa_form fn /\ all_reachable fn /\
+  fn.fn_eom = NONE /\ fn_concretize_ptr_ok P fn /\ pre_fmp_syntax_ok fn /\ wf_function fn /\ ssa_form fn /\ all_reachable fn /\
   fn_inst_wf fn /\ EVERY inst_wf (fn_insts fn) /\ ptr_history_cfg_ok fn (cfg_analyze fn) /\
-  owner.fn_eom = NONE /\ fn_ptr_ok P owner /\ pre_fmp_syntax_ok owner /\ wf_function owner /\ ssa_form owner /\ all_reachable owner /\
+  owner.fn_eom = NONE /\ fn_concretize_ptr_ok P owner /\ pre_fmp_syntax_ok owner /\ wf_function owner /\ ssa_form owner /\ all_reachable owner /\
   fn_inst_wf owner /\ EVERY inst_wf (fn_insts owner) /\ ptr_history_cfg_ok owner (cfg_analyze owner) /\
   MEM (Allocation aid,pa,sz) out.fpo_function.fn_mems_used /\
   MEM (Allocation bid,pb,sb) out'.fpo_function.fn_mems_used /\
@@ -940,6 +951,7 @@ Theorem ptr_demand_other_owner_separation_static:
   0 < sb /\ (tokB <> token \/ bid <> aid) ==>
   reserved_intervals_disjoint (pa,sz) (pb,sb)
 Proof
+  assume_tac concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all ptr_demand_interval_owner_at >> strip_tac >>
   drule_all ptr_demand_interval_snapshot >> strip_tac >>
@@ -969,7 +981,8 @@ Proof
     metis_tac[ptr_source_activations_sound, ptr_chrono_history_reachable,
       ptr_observation_reachable_def] >>
   `MEM owner C.ctx_functions` by
-    (drule_all ptr_frame_table_source_static >> strip_tac >>
+    (imp_res_tac o1_ctx_shape_implies_o2 >>
+      drule_all ptr_frame_table_source_static >> strip_tac >>
      Cases_on `e = LENGTH A.po_stack`
      >- (simp[ptr_owner_view_def] >> metis_tac[]) >>
      `MEM (ptr_owner_view e A) A.po_stack` by
@@ -1030,10 +1043,13 @@ Proof
      strip_tac >> drule ptr_structural_trace_source >> simp[]) >>
   `j < LENGTH h` by decide_tac >>
   `ptr_observation_reachable vs C A` by simp[ptr_observation_reachable_def] >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
+  imp_res_tac fn_ptr_ok_concretize_ptr_ok >>
   mp_tac (Q.INST [`A` |-> `A`, `j` |-> `j`, `e` |-> `e`, `d` |-> `d`,
     `owner` |-> `owner`, `observed'` |-> `observed'`, `out'` |-> `out'`,
     `reservedA` |-> `reservedA`, `reservedB` |-> `reservedB`, `itemsA` |-> `itemsA`,
-    `itemsB` |-> `itemsB`, `xs` |-> `xs`] ptr_other_owner_separation_from_liveset) >>
+    `itemsB` |-> `itemsB`, `xs` |-> `xs`, `view` |-> `o1_walk_view rpolicy 2`]
+    ptr_other_owner_separation_from_liveset) >>
   asm "observation" assume_tac >>
   impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> metis_tac[]) >>
   disch_then ACCEPT_TAC
@@ -1078,6 +1094,7 @@ Theorem ptr_demand_ordinary_write_exclusion_static:
      db <= w2n x /\ w2n x + w2n z <= db+sb /\ pb+sb < dimword(:256))) ==>
   pa+k NOTIN range_bytes (step_writes (EL j h).po_inst tgt postt)
 Proof
+  assume_tac concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qpat_x_assum `_ \/ _` strip_assume_tac
   >- (`~(lo < w2n x + w2n z /\ w2n x < pa + sz)` by decide_tac >>
@@ -1085,6 +1102,7 @@ Proof
   >- (`pa + sz <= w2n x` by
         (`pa + sz <= eom` by
            (fs[ptr_demand_interval_static_def] >>
+            imp_res_tac o1_ctx_shape_implies_o2 >>
             drule_all concretizePtrStageBoundsTheory.ptr_stage_placements_endpoint_bound >>
             simp[]) >>
          `w2n x < dimword (:256)` by simp[wordsTheory.w2n_lt] >>

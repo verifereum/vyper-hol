@@ -9,6 +9,7 @@
  *)
 Theory concretizeStageSim
 Ancestors
+  o2ConcretizeSharedPilotScratch[qualified]
   o1PassContract ptrDiscipline unitMemInv concretizeMemLocDefs
   venomPassDispatcher cfgWf concretizeLayoutStageSimulation
 
@@ -79,6 +80,23 @@ Theorem concretize_stage_sim_fuel_headroom_static:
   ctx_sim_fuel I D C C' vs vs
 Proof
   simp[ctx_sim_fuel_def] >> rpt strip_tac >>
+  imp_res_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >>
+  `EVERY wf_function C.ctx_functions` by
+    (simp[listTheory.EVERY_MEM] >> metis_tac[dftPacketShapeFactsTheory.dft_packet_shape_member_wf,
+                                o2PassContractTheory.o1_ctx_shape_at_o1]) >>
+  `alloca_frontier_upto (SUC (LENGTH vs.vs_gas_readings)) C vs` by
+    metis_tac[o1SafeUptoTheory.mem_inv_raw_alloca_frontier_upto] >>
+  `ptr_discipline_upto F lo (SUC (LENGTH vs.vs_gas_readings)) C vs` by
+    metis_tac[o1SafeUptoTheory.ptr_discipline_upto_whole] >>
+  imp_res_tac o1SafeUptoOfTheory.ptr_discipline_upto_implies_of >>
+  imp_res_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] o1SafeUptoOfTheory.ptr_discipline_upto_of_mono)
+    (Q.GENL [`P`,`fn`] concretizePtrRowTheory.fn_ptr_ok_concretize_ptr_ok)) >>
+  `taint_within_upto F D (SUC (LENGTH vs.vs_gas_readings)) C vs` by
+    metis_tac[o1SafeUptoTheory.taint_within_upto_whole] >>
+  `concretize_view_mems_kept (o1_walk_view rpolicy 2) C'` by
+    simp[concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept] >>
+  `ends_before (SUC (LENGTH vs.vs_gas_readings)) vs (run_context fuel C vs)` by
+    (Cases_on `run_context fuel C vs` >> fs[concretizeLayoutCutSafeTheory.ends_before_def, passSimulationDefsTheory.terminates_def]) >>
   irule layout_stage_terminating_context_fuel_headroom_static >> simp[] >> metis_tac[]
 QED
 
@@ -106,11 +124,30 @@ Theorem concretize_stage_revert_payload:
     tpost.vs_returndata = post.vs_returndata
 Proof
   strip_tac >>
+  imp_res_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >>
+  `EVERY wf_function C.ctx_functions` by
+    (simp[listTheory.EVERY_MEM] >> metis_tac[dftPacketShapeFactsTheory.dft_packet_shape_member_wf,
+                                o2PassContractTheory.o1_ctx_shape_at_o1]) >>
+  `alloca_frontier_upto (SUC (LENGTH vs.vs_gas_readings)) C vs` by
+    metis_tac[o1SafeUptoTheory.mem_inv_raw_alloca_frontier_upto] >>
+  `ptr_discipline_upto F lo (SUC (LENGTH vs.vs_gas_readings)) C vs` by
+    metis_tac[o1SafeUptoTheory.ptr_discipline_upto_whole] >>
+  imp_res_tac o1SafeUptoOfTheory.ptr_discipline_upto_implies_of >>
+  imp_res_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] o1SafeUptoOfTheory.ptr_discipline_upto_of_mono)
+    (Q.GENL [`P`,`fn`] concretizePtrRowTheory.fn_ptr_ok_concretize_ptr_ok)) >>
+  `taint_within_upto F D (SUC (LENGTH vs.vs_gas_readings)) C vs` by
+    metis_tac[o1SafeUptoTheory.taint_within_upto_whole] >>
+  `concretize_view_mems_kept (o1_walk_view rpolicy 2) C'` by
+    simp[concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept] >>
+  `ends_before (SUC (LENGTH vs.vs_gas_readings)) vs (run_context fuel C vs)` by
+    simp[concretizeLayoutCutSafeTheory.ends_before_def] >>
   `dead_result_rel D (run_context fuel C vs) (run_context fuel C' vs)` by
     (irule layout_stage_terminating_context_fuel_headroom_static >>
      simp[passSimulationDefsTheory.terminates_def] >> metis_tac[]) >>
   `?tpost. run_context fuel C' vs = Abort Revert_abort tpost` by
     (Cases_on `run_context fuel C' vs` >> gvs[dead_result_rel_def]) >>
   qexists `tpost` >> simp[] >>
-  mp_tac layout_stage_context_revert_payload >> simp[] >> metis_tac[]
+  mp_tac (Q.INST [`n` |-> `SUC (LENGTH vs.vs_gas_readings)`,
+    `view` |-> `o1_walk_view rpolicy 2`]
+    layout_stage_context_revert_payload) >> simp[] >> metis_tac[]
 QED

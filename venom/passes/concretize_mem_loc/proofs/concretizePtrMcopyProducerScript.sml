@@ -1,5 +1,7 @@
 Theory concretizePtrMcopyProducer
-Ancestors concretizePtrMcopyContent concretizePtrMcopyEndpoint concretizePtrOrdinaryNext
+Ancestors
+  o2ConcretizeSharedPilotScratch
+  concretizePtrMcopyContent concretizePtrMcopyEndpoint concretizePtrOrdinaryNext
   concretizePtrMstoreProducer concretizePtrHistoricalWriteClassification
   concretizePtrPairedPrefix concretizePtrPairedFields concretizePtrStructuralTranscript
   concretizePtrStructuralTrace concretizePtrSourceOwnership concretizePtrChronologicalHistory
@@ -40,7 +42,9 @@ Theorem ptr_mcopy_transcript_successor_static:
     ptr_tagged_chrono_step C (HD tokens) a z PT TG saved PT TG saved /\
     z.po_state.vs_allocas = a.po_state.vs_allocas /\ z.po_stack = a.po_stack
 Proof
-  strip_tac >> drule_all ptr_paired_mcopy_postwrite_bytes_static >> strip_tac >>
+  strip_tac >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
+  drule_all ptr_paired_mcopy_postwrite_bytes_static >> strip_tac >>
   drule ptr_paired_prefix_endpoint >> strip_tac >>
   drule ptr_paired_prefix_transcript >> strip_tac >>
   drule ptr_structural_transcript_erasure >> strip_tac >>
@@ -138,7 +142,9 @@ Theorem ptr_mcopy_write_producer_static:
         (H ++ [(tokens,registry,births,PT,TG,saved,entries)])
         (LENGTH h - 1,LENGTH ht - 1,rho))
 Proof
-  strip_tac >> drule_all ptr_mcopy_transcript_successor_static >> strip_tac >>
+  strip_tac >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
+  drule_all ptr_mcopy_transcript_successor_static >> strip_tac >>
   drule_all ptr_paired_mcopy_postwrite_bytes_static >> strip_tac >>
   qexistsl_tac [`z`,`dop`,`sop`,`nop`,`d`,`r`,`dt`,`rt`,`n`] >> simp[] >>
   conj_tac
@@ -371,7 +377,9 @@ Theorem ptr_paired_prefix_mcopy_static:
     (range_bytes (step_writes a.po_inst a.po_state z.po_state) <> {} ==>
       ?rho. extra = [(LENGTH h - 1,LENGTH done,rho)])
 Proof
-  strip_tac >> drule_all ptr_mcopy_write_producer_static >> strip_tac >>
+  strip_tac >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
+  drule_all ptr_mcopy_write_producer_static >> strip_tac >>
   drule ptr_paired_prefix_endpoint >> strip_tac >>
   `ptr_chrono_step C a z` by
     (drule ptr_tagged_chrono_step_projection >> simp[]) >>

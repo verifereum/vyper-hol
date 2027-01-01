@@ -1,5 +1,9 @@
 Theory gasFocusConcretizeCutStorage
 Ancestors
+  ptrStaticDiscipline
+  o2UnitShapeDefs[qualified]
+  o2PassContract[qualified]
+  concretizeAnalysisMetadataSchedule[qualified]
   concretizePtrOrdinaryNext concretizePtrRequestHistory
   concretizePtrOpaqueRetpc concretizePtrValueTransport
   concretizePtrTaintStorageProbe concretizePtrTaintContent
@@ -15,15 +19,15 @@ Ancestors
   list finite_map pred_set
 
 Theorem focus_storage_scalar[local]:
-  ptr_use_ok P pv i /\ FDOM TG SUBSET pv /\ MEM op i.inst_operands /\
+  ptr_use_static_o2_ok P pv i /\ FDOM TG SUBSET pv /\ MEM op i.inst_operands /\
   MEM i.inst_opcode [SLOAD; TLOAD; SSTORE; TSTORE] ==>
   op_prov TG op = NONE
 Proof
   Cases_on `op` >> simp[op_prov_def] >> strip_tac >>
   rename1 `FLOOKUP TG v = NONE` >>
   `v NOTIN pv` by
-    (qpat_x_assum `ptr_use_ok _ _ _` mp_tac >>
-     fs[MEM] >> simp[ptr_use_ok_def, is_pointer_preserving_op_def,
+    (qpat_x_assum `ptr_use_static_o2_ok _ _ _` mp_tac >>
+     fs[MEM] >> simp[ptr_use_static_o2_ok_def, ptr_addr_only_def, is_pointer_preserving_op_def,
                      mem_read_ops_def, mem_write_ops_def] >> metis_tac[]) >>
   fs[SUBSET_DEF, FLOOKUP_DEF] >> metis_tac[]
 QED
@@ -40,7 +44,7 @@ QED
 Theorem focus_storage_operand[local]:
   ptr_mixed_vars births positions (TG : (string,num # num) fmap) tn f g s t /\
   ptr_history_content tn s t /\ EVERY (ptr_nonopaque_operand f) i.inst_operands /\
-  ptr_use_ok P pv i /\ FDOM TG SUBSET pv /\ MEM op i.inst_operands /\
+  ptr_use_static_o2_ok P pv i /\ FDOM TG SUBSET pv /\ MEM op i.inst_operands /\
   MEM i.inst_opcode [SLOAD; TLOAD; SSTORE; TSTORE] ==>
   ptr_lookup_transport births positions NONE (op_taint tn op)
     (eval_operand op s) (eval_operand op t)
@@ -134,7 +138,7 @@ QED
 Theorem focus_storage_reflect[local]:
   ptr_mixed_vars births positions TG tn f g s t /\ ptr_history_content tn s t /\
   EVERY (ptr_nonopaque_operand f) i.inst_operands /\
-  ptr_use_ok P pv i /\ FDOM TG SUBSET pv /\ taint_ok f tn i s /\
+  ptr_use_static_o2_ok P pv i /\ FDOM TG SUBSET pv /\ taint_ok f tn i s /\
   MEM i.inst_opcode [SLOAD; TLOAD; SSTORE; TSTORE] /\
   inst_wf i /\ ssa_form f /\ MEM i (fn_insts f) /\ step_inst_base i t = OK postt ==>
   ?post. step_inst_base i s = OK post /\
@@ -200,10 +204,11 @@ Theorem ptr_focus_storage_step:
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
-  o1_ctx_shape C /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
+  o1_ctx_shape_at ShapeO2 C /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\
-  ptr_use_ok P pv a.po_inst /\ FDOM TG SUBSET pv /\
+  ptr_use_static_o2_ok P pv a.po_inst /\ FDOM TG SUBSET pv /\
   taint_ok a.po_fn a.po_taint a.po_inst a.po_state /\
   MEM a.po_inst.inst_opcode [SLOAD; TLOAD; SSTORE; TSTORE] /\
   at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
@@ -227,7 +232,7 @@ Proof
   `MEM a.po_inst (fn_insts a.po_fn)` by
     (fs[active_inst_def, fn_insts_MEM] >> metis_tac[MEM_EL]) >>
   `wf_function a.po_fn /\ fn_inst_wf a.po_fn /\ opaque_use_ok a.po_fn /\ ssa_form a.po_fn` by
-    (fs[o1_ctx_shape_def, o1_fn_shape_def, fn_shape_ok_def, EVERY_MEM] >> metis_tac[]) >>
+    (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, o2UnitShapeDefsTheory.fn_shape_ok_at_def, EVERY_MEM] >> metis_tac[]) >>
   `inst_wf a.po_inst` by (fs[fn_inst_wf_def, fn_insts_MEM, EVERY_MEM] >> metis_tac[]) >>
   `EVERY (ptr_nonopaque_operand a.po_fn) a.po_inst.inst_operands` by
     (irule ptr_nonopaque_instruction_operands >> simp[] >> fs[MEM]) >>
@@ -262,7 +267,7 @@ Resume ptr_focus_storage_step[attach]:
     (conj_asm1_tac >- fs[wf_function_def] >>
      fs[ptr_paired_code_def] >> metis_tac[fn_labels_def, concretize_positions_labels]) >>
   drule ptr_paired_stage_local_allocas >>
-  disch_then (qspecl_then [`o1_walk_view rpolicy 2`,`rpolicy`] mp_tac) >>
+  disch_then (qspecl_then [`view`,`rpolicy`] mp_tac) >>
   simp[] >> strip_tac >>
   qabbrev_tac `z = ptr_ledger_next a i post` >>
   qabbrev_tac `TG' = step_prov PT TG a.po_inst z.po_state` >>

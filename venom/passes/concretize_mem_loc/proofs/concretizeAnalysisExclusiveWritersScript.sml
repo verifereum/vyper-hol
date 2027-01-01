@@ -1,5 +1,7 @@
 Theory concretizeAnalysisExclusiveWriters
-Ancestors venomWfProps
+Ancestors
+  concretizePtrRow
+  venomWfProps
   concretizeAnalysisExclusiveSources concretizeAnalysisRoots pointerClosure
   allocaRemapSSA removeUnusedSsaProofs execEquivParamBase venomWf ptrDiscipline pointerConfinedDefs venomInst pred_set list
 
@@ -32,7 +34,7 @@ Proof
 QED
 
 Theorem allocation_exclusive_writer:
-  ssa_form fn /\ fn_inst_wf fn /\ fn_ptr_ok P fn /\
+  ssa_form fn /\ fn_inst_wf fn /\ fn_concretize_ptr_ok P fn /\
   MEM inst (fn_insts fn) /\ MEM v inst.inst_outputs /\
   allocation_exclusive P fn v ==>
   inst.inst_outputs = [v] /\
@@ -61,7 +63,7 @@ Proof
 QED
 
 Theorem allocation_exclusive_phi_source:
-  ssa_form fn /\ fn_inst_wf fn /\ fn_ptr_ok P fn /\
+  ssa_form fn /\ fn_inst_wf fn /\ fn_concretize_ptr_ok P fn /\
   MEM inst (fn_insts fn) /\ MEM v inst.inst_outputs /\
   allocation_exclusive P fn v /\ inst.inst_opcode = PHI /\
   resolve_phi lbl inst.inst_operands = SOME op ==>
@@ -84,7 +86,7 @@ Proof
 QED
 
 Theorem allocation_exclusive_opcode:
-  ssa_form fn /\ fn_inst_wf fn /\ fn_ptr_ok P fn /\
+  ssa_form fn /\ fn_inst_wf fn /\ fn_concretize_ptr_ok P fn /\
   MEM inst (fn_insts fn) /\ MEM v inst.inst_outputs /\ allocation_exclusive P fn v ==>
   MEM inst.inst_opcode [ALLOCA; ADD; SUB; ASSIGN; PHI]
 Proof

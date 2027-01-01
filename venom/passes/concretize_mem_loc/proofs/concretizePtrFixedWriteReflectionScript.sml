@@ -1,5 +1,8 @@
 Theory concretizePtrFixedWriteReflection
-Ancestors concretizePtrHistoricalWriteExclusion concretizePtrStageReserved
+Ancestors
+  o2ConcretizeSharedPilotScratch
+  o2UnitShapeDefs
+  concretizeAnalysisMetadataSchedule[qualified] concretizePtrHistoricalWriteExclusion concretizePtrStageReserved
   concretizePtrExactWriteTransport concretizePtrHistoricalWriteClassification
   concretizePtrWritePurity concretizePtrValueTransport
   concretizePtrSourceOwnership concretizePtrOwnershipErasure concretizePtrComparisonTransport
@@ -14,6 +17,7 @@ Ancestors concretizePtrHistoricalWriteExclusion concretizePtrStageReserved
   venomExecSemantics venomInst concretizeMemLocDefs memLocDefs words
   passSharedDefs codegenRel concretizePtrWriteClassification
   ptrDiscipline list pred_set arithmetic finite_map
+  concretizePtrRow
 
 Theorem ptr_paired_fixed_actual_write_reflection_static:
   ptr_paired_prefix R lp positions lo vs C C'
@@ -37,7 +41,9 @@ Theorem ptr_paired_fixed_actual_write_reflection_static:
   in_revert_forward (EL (EL q done) h).po_fn
     (EL (EL q done) h).po_state
 Proof
+  assume_tac concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   qpat_x_assum `x < lo \/ _` (assume_tac o REWRITE_RULE [DISJ_EQ_IMP]) >>
   Cases_on `in_revert_forward (EL (EL q done) h).po_fn
     (EL (EL q done) h).po_state` >- simp[] >>
@@ -83,9 +89,10 @@ Proof
      strip_tac >> gvs[ptr_observation_reachable_def,
        decodeAbortDefsTheory.pure_decode_opcode_def,
        decodeAbortDefsTheory.operand_only_opcode_def]) >>
-  `label_positions_ok aa.po_inst` by
-    (fs[o1_ctx_shape_def, o1_fn_shape_def, fn_shape_ok_def, EVERY_MEM,
-        inst_shape_ok_def] >> metis_tac[]) >>
+  `o2_label_positions_ok aa.po_inst` by
+    (irule inst_shape_ok_o2_label_positions_ok >>
+     fs[o1_ctx_shape_def, o1_fn_shape_def, fn_shape_ok_def, EVERY_MEM] >>
+     metis_tac[]) >>
   qpat_assum `ptr_discipline F _ _ _` mp_tac >>
   pure_rewrite_tac[ptr_discipline_def] >> strip_tac >>
   `EVERY (fn_ptr_ok P) C.ctx_functions` by (fs[EVERY_MEM] >> metis_tac[]) >>
@@ -100,7 +107,7 @@ Proof
     (rpt strip_tac >> simp[Abbr `aa`] >>
      irule ptr_transcript_tagged_domain_support >>
      rpt (goal_assum (drule_at Any)) >> simp[]) >>
-  drule_all ptr_ordinary_write_operand_transport >>
+  imp_res_tac fn_ptr_ok_concretize_ptr_ok >> drule_all ptr_ordinary_write_operand_transport >>
   disch_then (qx_choose_then `ops` (qx_choose_then `sizeop`
     (qx_choose_then `dest` (qx_choose_then `z` (qx_choose_then `destt`
       (map_every assume_tac o CONJUNCTS)))))) >>

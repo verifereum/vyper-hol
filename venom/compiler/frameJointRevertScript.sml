@@ -1,5 +1,6 @@
 Theory frameJointRevert
 Ancestors
+  o2PassContract[qualified] fnScheduleContextShape[qualified]
   frameJointDemand frameJointTransition frameJointTrace contextCodegenRel memSafeRun opcodeClass venomExecProps
   venomExecSemantics venomState venomInst ptrDiscipline list arithmetic
   frameOriginHistory frameHistoryCfg o1PassContract venomWf
@@ -111,13 +112,13 @@ QED
 
 Theorem joint_reachable_forwarding_control:
   joint_config_reachable vs0 C (JointConfig stk PG G tn fn inst s oms om hs h) /\
-  o1_ctx_shape C ==>
+  o1_ctx_shape_at shape C ==>
   ALL_DISTINCT (fn_labels fn) /\ active_inst fn inst s
 Proof
   simp[joint_config_reachable_def] >> strip_tac >>
   drule joint_origin_history_projection >> strip_tac >>
   drule frame_history_cfg_invariant >>
-  gvs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >> strip_tac >>
+  gvs[fnScheduleContextShapeTheory.o1_ctx_shape_at_components, o2PassContractTheory.o1_fn_shape_at_components, EVERY_MEM] >> strip_tac >>
   `wf_function fn` by metis_tac[] >>
   conj_tac >- gvs[wf_function_def] >>
   qpat_x_assum `joint_origin_history _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
@@ -125,7 +126,7 @@ Proof
 QED
 
 Theorem joint_trace_nonrevert_read:
-  joint_trace vs0 C q0 es qs q /\ o1_ctx_shape C /\ k <= j /\ j <= LENGTH es /\
+  joint_trace vs0 C q0 es qs q /\ o1_ctx_shape_at shape C /\ k <= j /\ j <= LENGTH es /\
   EL k (q0::qs) = JointConfig stk0 PG0 G0 tn0 fn0 inst0 s0 oms0 om0 hs0 h0 /\
   EL j (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
   byte IN joint_reads (EL j (q0::qs)) /\ ~in_revert_forward fn s ==>
@@ -159,7 +160,7 @@ Definition joint_nonrevert_def:
 End
 
 Theorem joint_trace_nonrevert_read_at:
-  joint_trace vs0 C q0 es qs q /\ o1_ctx_shape C /\ k <= j /\ j <= LENGTH es /\
+  joint_trace vs0 C q0 es qs q /\ o1_ctx_shape_at shape C /\ k <= j /\ j <= LENGTH es /\
   byte IN joint_reads (EL j (q0::qs)) /\ joint_nonrevert (EL j (q0::qs)) ==>
   joint_nonrevert (EL k (q0::qs))
 Proof
@@ -168,7 +169,7 @@ Proof
 QED
 
 Theorem joint_trace_nonrevert_interval:
-  joint_trace vs0 C q0 es qs q /\ o1_ctx_shape C /\ n <= j /\ j <= LENGTH es /\
+  joint_trace vs0 C q0 es qs q /\ o1_ctx_shape_at shape C /\ n <= j /\ j <= LENGTH es /\
   byte IN joint_reads (EL j (q0::qs)) /\ joint_nonrevert (EL j (q0::qs)) ==>
   !k. n <= k /\ k <= j ==> joint_nonrevert (EL k (q0::qs))
 Proof

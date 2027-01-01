@@ -57,6 +57,7 @@ Ancestors
   lowerDloadRevertSuffix[qualified]
   genBlockSim[qualified] fmpStageBlockSimCode[qualified]
   contextCodegenRel venomExecSemantics venomInst venomState list finite_map pred_set
+  o1SafeUptoOf concretizePtrRow
 Libs
   lowerDloadReturnPackageLib
 
@@ -911,6 +912,9 @@ Proof
   `access_ok lo G f (EL k mid) s /\ taint_ok f tn (EL k mid) s` by
     (qpat_assum `o1_safe_upto D lo n C vs`
        (strip_assume_tac o REWRITE_RULE[o1_safe_upto_def,o1_ptr_safe_upto_def]) >>
+     imp_res_tac ptr_discipline_upto_implies_of >>
+     imp_res_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ptr_discipline_upto_of_mono)
+       (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)) >>
      drule_all concretizeLayoutCutSafeTheory.ptr_discipline_upto_at >> simp[]) >>
   drule_all ld_focus_indexed_terminal_safety >> strip_tac >> simp[] >>
   irule dload_live_layout_allocas_from >>
@@ -1462,6 +1466,9 @@ Theorem ld_frame_boundary_below_fmp[local]:
   allocas_below_fmp t
 Proof
   strip_tac >>
+  imp_res_tac ptr_discipline_upto_implies_of >>
+  imp_res_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ptr_discipline_upto_of_mono)
+    (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)) >>
   `allocas_below_fmp s` by
     (drule_all concretizeLayoutCutSafeTheory.frame_reachable_allocas_upto >> simp[]) >>
   `s.vs_initial_fmp = vs.vs_initial_fmp` by
@@ -1797,6 +1804,9 @@ Theorem ld_frame_copied_ptr_rows[local]:
   access_ok lo H g i t /\ taint_ok g un i t
 Proof
   strip_tac >>
+  imp_res_tac ptr_discipline_upto_implies_of >>
+  imp_res_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ptr_discipline_upto_of_mono)
+    (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)) >>
   `access_ok lo G f i s /\ taint_ok f tn i s` by
     (drule_all concretizeLayoutCutSafeTheory.ptr_discipline_upto_at >>
      simp[]) >>
@@ -2586,6 +2596,9 @@ QED
 Resume ld_frame_normal_ptr_rows[below_fmp]:
   strip_tac >>
   `ctx_has_dalloca C` by metis_tac[lower_dload_stage_no_dalloca] >>
+  imp_res_tac ptr_discipline_upto_implies_of >>
+  imp_res_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ptr_discipline_upto_of_mono)
+    (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)) >>
   `allocas_below_fmp s` by
     (drule_all concretizeLayoutCutSafeTheory.frame_reachable_allocas_upto >> simp[]) >>
   `s.vs_initial_fmp = vs.vs_initial_fmp` by
@@ -3751,6 +3764,9 @@ Resume ld_frame_actual_occurrence[singleton_frame]:
   drule_then assume_tac ld_sync_labels >>
   qpat_assum `o1_safe_upto D lo n C vs`
     (strip_assume_tac o REWRITE_RULE[o1_safe_upto_def,o1_ptr_safe_upto_def]) >>
+  imp_res_tac ptr_discipline_upto_implies_of >>
+  imp_res_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ptr_discipline_upto_of_mono)
+    (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)) >>
   drule_all_then strip_assume_tac concretizeLayoutCutSafeTheory.ptr_discipline_upto_at >>
   qpat_assum `~decode_stop G tn f.lf_fn f.lf_src ==> _`
     (drule_then strip_assume_tac) >>

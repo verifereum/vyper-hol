@@ -1,5 +1,11 @@
 Theory gasFocusConcretizeWriterSeed
 Ancestors
+  o2ConcretizeSharedPilotScratch
+  o1SafeUptoOf
+  concretizePtrRow
+  o2UnitShapeDefs[qualified]
+  o2PassContract[qualified]
+  concretizeAnalysisMetadataSchedule[qualified]
   gasFocusConcretizeHistoricalCut gasFocusConcretizeOwnedSeed
   concretizePtrHistoricalWriteExclusion concretizePtrWriteClassification
   concretizePtrStructuralTranscript concretizePtrStructuralTrace
@@ -13,13 +19,14 @@ Ancestors
    even if the writing instruction executes in a descendant frame. *)
 Theorem ptr_cut_actual_writer_seed:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
-  EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\ o1_ctx_shape C /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
+  EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY all_reachable C.ctx_functions /\ EVERY ssa_form C.ctx_functions /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
-  ptr_discipline_upto F lo n C vs /\ gas_cut n vs a.po_state /\
+  ptr_discipline_upto_of F fn_concretize_ptr_ok lo n C vs /\ gas_cut n vs a.po_state /\
   ptr_stage_placements C' positions /\
   ptr_structural_transcript R vs C Ct h a ht at done tokens registry births PT TG saved entries H /\
   w < LENGTH h /\ EL w H = (tsw,rw,bw,PTw,TGw,sw,ew) /\
@@ -43,9 +50,9 @@ Proof
   fs[ptr_observation_reachable_def] >>
   drule ptr_frame_context_membership >> strip_tac >>
   drule ptr_frame_operand_instructions >> strip_tac >>
-  `(EL w h).po_inst.inst_opcode <> DRET /\ label_positions_ok (EL w h).po_inst` by
-    (fs[o1_ctx_shape_def, o1_fn_shape_def, fn_shape_ok_def,
-        no_dret_def, inst_shape_ok_def, EVERY_MEM] >> metis_tac[]) >>
+  `(EL w h).po_inst.inst_opcode <> DRET /\ o2_label_positions_ok (EL w h).po_inst` by
+    (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, o2UnitShapeDefsTheory.fn_shape_ok_at_def,
+        no_dret_def, o2UnitShapeDefsTheory.inst_shape_ok_at_def, EVERY_MEM] >> metis_tac[]) >>
   qabbrev_tac `aw = EL w h` >>
   `!op. IS_SOME (eval_operand op aw.po_state) = IS_SOME (eval_operand op aw.po_state)` by simp[] >>
   drule_all ptr_ordinary_write_descriptor >>
@@ -76,10 +83,10 @@ Proof
   gvs[] >>
   drule ptr_structural_transcript_ownership >>
   disch_then (qspec_then `w` mp_tac) >> simp[ptr_snapshot_ownership_def] >> strip_tac >>
-  drule ptr_discipline_upto_fn_ptr_ok >> strip_tac >>
+  drule o2ConcretizeSharedPilotScratchTheory.ptr_discipline_upto_fn_ptr_ok_weak >> strip_tac >>
   `EVERY wf_function C.ctx_functions /\ EVERY fn_inst_wf C.ctx_functions` by
-    (qpat_assum `o1_ctx_shape C` mp_tac >>
-     simp[NoAsms, o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
+    (qpat_assum `o1_ctx_shape_at ShapeO2 C` mp_tac >>
+     simp[NoAsms, o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, EVERY_MEM] >>
      disch_then (mp_tac o cj 3) >> metis_tac[]) >>
   `EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions` by
     (qpat_assum `EVERY fn_inst_wf C.ctx_functions` mp_tac >>

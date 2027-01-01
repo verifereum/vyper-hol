@@ -1,5 +1,6 @@
 Theory concretizeAnalysisUsedDemand
-Ancestors
+Ancestors o1SafeUptoOf
+  o2PassContract[qualified]
   ptrSafeRun[qualified] concretizeLayoutCutSafe o1SafeUpto concretizeAnalysisTemporalDemand concretizeAnalysisIncomingDemand
   concretizeAnalysisImportedDemand concretizeAnalysisLivenessPaths
   concretizePtrOrdering concretizeMemLocDefs frameJointTrace frameActivationCache
@@ -7,6 +8,7 @@ Ancestors
   frameOriginHistory frameOriginReachable frameAllocationOwnership frameJointTransition
   concretizeAnalysisScanCoverage ptrDiscipline concretizeAnalysisLivenessTransfer
   concretizeAnalysisWriteSafety frameHistoryCfg
+  concretizePtrRow
 
 (* The only conversion from analysis facts to the executable allocator input. *)
 Theorem context_liveset_intersection:
@@ -51,7 +53,7 @@ QED
 Theorem joint_local_write_used_generator:
   joint_config_reachable vs0 ctx
     (JointConfig stk PG G tn fn inst s oms om hs h) /\
-  o1_ctx_shape ctx /\ ptr_discipline_upto F lo ncut ctx vs0 /\
+  o1_ctx_shape_at ShapeO2 ctx /\ ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut ctx vs0 /\
   EVERY pre_fmp_syntax_ok ctx.ctx_functions /\
   EVERY ssa_form ctx.ctx_functions /\ EVERY all_reachable ctx.ctx_functions /\
   mem_write_ops inst = SOME ops /\ ops.iao_ofst = Var u /\
@@ -62,19 +64,19 @@ Proof
   strip_tac >> gvs[joint_config_reachable_def] >>
   drule joint_origin_history_erasure >> strip_tac >>
   `EVERY wf_function ctx.ctx_functions` by
-    gvs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
+    gvs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_components, EVERY_MEM] >>
   `MEM fn ctx.ctx_functions` by
     (drule joint_origin_history_projection >> strip_tac >>
      metis_tac[frame_history_cfg_invariant]) >>
   `wf_function fn /\ all_reachable fn /\ pre_fmp_syntax_ok fn /\ ssa_form fn /\
    EVERY wf_function ctx.ctx_functions` by
-    gvs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
+    gvs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_components, EVERY_MEM] >>
   `Allocation aid IN bp_bases
     (bp_analyze_fuel (concretize_memloc_fuel fn) (cfg_analyze fn) fn) u` by
     (irule origin_frame_current_production_coverage >>
-     fs[layout_cut_safe_def, ptr_discipline_upto_def] >>
-     `EVERY (fn_ptr_ok P) ctx.ctx_functions` by
-       (fs[EVERY_MEM] >> metis_tac[]) >>
+     fs[layout_cut_safe_of_def, ptr_discipline_upto_of_def] >>
+     `EVERY (fn_concretize_ptr_ok P) ctx.ctx_functions` by
+       (fs[EVERY_MEM] >> metis_tac[fn_ptr_ok_concretize_ptr_ok]) >>
      goal_assum (drule_at Any) >> metis_tac[]) >>
   `MEM (Var u) inst.inst_operands` by metis_tac[write_ops_operand] >>
   simp[ml_used_gen_def, ml_operand_gen_def] >>

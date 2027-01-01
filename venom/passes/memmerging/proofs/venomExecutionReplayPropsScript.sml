@@ -1,7 +1,7 @@
 (* Execution histories, trace transport and paired-run facts. *)
 Theory venomExecutionReplayProps
 Ancestors
-  dftGasFromListTraceDefs unitMemInv o1PassLift allocaRemapSSA
+  dftGasFromListTraceDefs unitMemInv o1PassLift allocaRemapSSA gasEvents
   venomWf stateEquiv mmTraceProofs dftIndexedExec
   removeUnusedProofs analysisSimProofsBase venomFnInstsProofs venomInst
   venomExecSemantics venomExecProofs venomInstProofs venomInstProps
@@ -141,7 +141,9 @@ Theorem source_stopping_history:
   !xs bb s h r.
   xs = DROP h bb.bb_instructions /\ h = s.vs_inst_idx /\
   h <= LENGTH bb.bb_instructions /\
-  r = exec_block fuel ctx bb s /\ ~(?err. r = Error err) /\
+  r = exec_block fuel ctx bb s /\ (~(?err. r = Error err) \/
+   (?j. h <= j /\ j < LENGTH bb.bb_instructions /\
+        is_terminator (EL j bb.bb_instructions).inst_opcode)) /\
   EVERY (\((p,d',id),f,i,t). p = [] ==> mm_mem_ok L eom ctx f i t)
     (trace_block [] d fuel ctx fn bb s) ==>
   ?n H. h <= n /\ n < LENGTH bb.bb_instructions /\ H h = s /\
@@ -160,8 +162,9 @@ Proof
   >- (rpt strip_tac >>
       `exec_block fuel ctx bb s = dft_exec_suffix fuel ctx [] s` by
         (irule dft_exec_suffix_boundary >> gvs[]) >>
-      gvs[dft_exec_suffix_def]) >>
-  map_every qx_gen_tac [`i`,`bb`,`s`,`j`,`r`] >> strip_tac >>
+      gvs[dft_exec_suffix_def, DROP_EQ_NIL] >> decide_tac) >>
+  map_every qx_gen_tac [`i`,`bb`,`s`,`j`,`r`] >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
   `j < LENGTH bb.bb_instructions` by
     (qpat_x_assum `_::_ = DROP _ _` (mp_tac o AP_TERM ``LENGTH:instruction list -> num``) >>
      simp[LENGTH_DROP] >> decide_tac) >>
@@ -196,7 +199,9 @@ Proof
     (qpat_x_assum `_::_ = DROP _ _` (assume_tac o SYM) >>
      asm_rewrite_tac[dft_exec_suffix_def] >> simp[]) >>
   first_x_assum (qspecl_then [`bb`,`u with vs_inst_idx := SUC s.vs_inst_idx`] mp_tac) >>
-  simp[] >> (impl_tac >- gvs[]) >>
+  simp[] >> (impl_tac >-
+    (gvs[venomInstTheory.get_instruction_def] >>
+     metis_tac[DECIDE ``a:num <= b /\ a <> b ==> SUC a <= b``])) >>
   strip_tac >>
   qexistsl [`n`,`\q. if q = s.vs_inst_idx then s else H q`] >>
   simp[] >> rpt conj_tac >> rpt gen_tac >> strip_tac >>
@@ -354,10 +359,13 @@ QED
 
 Theorem blocks_pair:
   (!s t. R s t ==> s.vs_halted = t.vs_halted /\ Rt s t) /\
+  (~G ==> !s t. R s t ==>
+    lookup_block s.vs_current_bb fn.fn_blocks = NONE ==>
+    lookup_block t.vs_current_bb fn'.fn_blocks = NONE) /\
   (!fuel d s t bb.
     R s t /\ lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
     EVERY Q (trace_blocks [] d (SUC fuel) ctx fn s) /\
-    ~(?err. run_block fuel ctx bb s = Error err) ==>
+    (G ==> ~(?err. run_block fuel ctx bb s = Error err)) ==>
     ?bb'. lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
       lift_result R Rt Ra (run_block fuel ctx bb s) (run_block fuel ctx bb' t) /\
       EVERY P (case eval_phis t bb'.bb_instructions of
@@ -366,18 +374,20 @@ Theorem blocks_pair:
       | _ => [])) ==>
   !fuel d s t.
     R s t /\ EVERY Q (trace_blocks [] d fuel ctx fn s) /\
-    ~(?err. run_blocks fuel ctx fn s = Error err) ==>
+    (G ==> ~(?err. run_blocks fuel ctx fn s = Error err)) ==>
     lift_result R Rt Ra (run_blocks fuel ctx fn s) (run_blocks fuel ctx fn' t) /\
     EVERY P (trace_blocks [] d fuel ctx fn' t)
 Proof
   strip_tac >> Induct_on `fuel`
-  >- simp[venomExecSemanticsTheory.run_blocks_def] >>
+  >- simp[venomExecSemanticsTheory.run_blocks_def, lift_result_def] >>
   rpt gen_tac >> strip_tac >>
   Cases_on `lookup_block s.vs_current_bb fn.fn_blocks`
-  >- gvs[venomExecSemanticsTheory.run_blocks_unfold] >>
+  >- (Cases_on `G` >> gvs[venomExecSemanticsTheory.run_blocks_unfold] >>
+      `lookup_block t.vs_current_bb fn'.fn_blocks = NONE` by metis_tac[] >>
+      simp[venomExecSemanticsTheory.run_blocks_unfold, lift_result_def, Once trace_defs]) >>
   rename1 `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` >>
-  `~(?err. run_block fuel ctx bb s = Error err)` by
-    (Cases_on `run_block fuel ctx bb s` >>
+  `G ==> ~(?err. run_block fuel ctx bb s = Error err)` by
+    (strip_tac >> Cases_on `run_block fuel ctx bb s` >>
      gvs[venomExecSemanticsTheory.run_blocks_unfold]) >>
   qpat_x_assum `!fuel d s t bb. _`
     (qspecl_then [`fuel`,`d`,`s`,`t`,`bb`] mp_tac) >>
@@ -418,20 +428,20 @@ Theorem function_pair:
   fn_entry_label fn' = fn_entry_label fn /\
   (!fuel d s t. R s t /\
     EVERY Q (trace_blocks [] d fuel ctx fn s) /\
-    ~(?err. run_blocks fuel ctx fn s = Error err) ==>
+    (G ==> ~(?err. run_blocks fuel ctx fn s = Error err)) ==>
     lift_result R Rt Ra (run_blocks fuel ctx fn s) (run_blocks fuel ctx fn' t) /\
     EVERY P (trace_blocks [] d fuel ctx fn' t)) /\
-  (!s t lbl. R s t ==> R
+  (!s t lbl. R0 s t /\ fn_entry_label fn = SOME lbl ==> R
     (s with <|vs_current_bb := lbl; vs_inst_idx := 0|>)
     (t with <|vs_current_bb := lbl; vs_inst_idx := 0|>)) ==>
-  !fuel s t. R s t /\ EVERY Q (trace_function fuel ctx fn s) /\
-    ~(?err. run_function fuel ctx fn s = Error err) ==>
+  !fuel s t. R0 s t /\ EVERY Q (trace_function fuel ctx fn s) /\
+    (G ==> ~(?err. run_function fuel ctx fn s = Error err)) ==>
     lift_result R Rt Ra (run_function fuel ctx fn s) (run_function fuel ctx fn' t) /\
     EVERY P (trace_function fuel ctx fn' t)
 Proof
   strip_tac >> rpt gen_tac >> strip_tac >>
   Cases_on `fn_entry_label fn` >>
-  gvs[venomExecSemanticsTheory.run_function_def, trace_function_def] >>
+  gvs[venomExecSemanticsTheory.run_function_def, trace_function_def, lift_result_def] >>
   qpat_x_assum `!fuel d s t. _`
     (qspecl_then [`fuel`,`0`,
       `s with <|vs_current_bb := x; vs_inst_idx := 0|>`,
@@ -952,6 +962,121 @@ Theorem mm_local_exec_prefix_suffix:
 Proof
   Induct_on `xs` >> simp[mm_local_exec_prefix_def] >> rpt strip_tac >>
   simp[Once dft_exec_suffix_def] >> metis_tac[]
+QED
+
+Theorem gas_events_step_state_equiv:
+  (i.inst_opcode = INVOKE ==>
+    state_equiv excluded (u with vs_inst_idx := pc) v /\
+    (!name ops x. decode_invoke i = SOME (name,ops) /\
+      MEM (Var x) ops ==> x NOTIN excluded)) ==>
+  gas_events_step fuel ctx owner i u =
+    gas_events_step fuel ctx owner i v
+Proof
+  Cases_on `i.inst_opcode = INVOKE` >> simp[gasEventsTheory.gas_events_step_def] >>
+  strip_tac >> Cases_on `decode_invoke i` >> simp[] >> PairCases_on `x` >>
+  `eval_operands x1 (u with vs_inst_idx := pc) = eval_operands x1 v` by
+    (irule stateEquivProofsTheory.eval_operands_state_equiv >> qexists_tac `excluded` >>
+     metis_tac[]) >>
+  `!f args. setup_callee f args u = setup_callee f args v` by
+    (rpt gen_tac >> irule setup_callee_execution_frame >>
+     fs[state_equiv_def,execution_equiv_def]) >>
+  fs[instIdxIndepTheory.eval_ops_inst_idx]
+QED
+
+Theorem mm_local_chunk_prefix_events:
+  !xs H bb cc t v.
+    DROP (H 0).vs_inst_idx bb.bb_instructions = xs ++ rest /\
+    DROP t.vs_inst_idx cc.bb_instructions = FLAT (MAP chunk xs) ++ rest' /\
+    (!j. j < LENGTH xs ==>
+      ~is_terminator (EL j xs).inst_opcode /\
+      ?u. step_inst fuel ctx (EL j xs) (H j) = OK u /\
+          H (SUC j) = u with vs_inst_idx := SUC (H j).vs_inst_idx) /\
+    mm_local_exec_prefix fuel ctx (FLAT (MAP chunk xs)) t v /\
+    (!j. j < LENGTH xs ==>
+      ?w. mm_local_exec_prefix fuel ctx (FLAT (MAP chunk (TAKE j xs))) t w /\
+        (((EL j xs).inst_opcode <> GAS /\ (EL j xs).inst_opcode <> INVOKE /\
+          EVERY (\i. i.inst_opcode <> GAS /\ i.inst_opcode <> INVOKE)
+            (chunk (EL j xs))) \/
+         (chunk (EL j xs) = [EL j xs] /\
+          gas_events_step fuel ctx owner (EL j xs) (H j) =
+          gas_events_step fuel ctx owner (EL j xs) w))) /\
+    gas_events_block fuel ctx owner bb (H (LENGTH xs)) =
+    gas_events_block fuel ctx owner cc v ==>
+    gas_events_block fuel ctx owner bb (H 0) =
+    gas_events_block fuel ctx owner cc t
+Proof
+  `!l:instruction list. !j i r. DROP j l = i::r ==>
+    j < LENGTH l /\ EL j l = i /\ DROP (SUC j) l = r` by
+    (rpt strip_tac >>
+     `j < LENGTH l` by
+       (qpat_assum `DROP _ _ = _` (mp_tac o AP_TERM ``LENGTH:instruction list -> num``) >>
+        simp[LENGTH_DROP]) >>
+     metis_tac[rich_listTheory.DROP_CONS_EL, CONS_11]) >>
+  `!ys s t u. mm_local_exec_prefix fuel ctx ys s t /\
+    mm_local_exec_prefix fuel ctx ys s u ==> t = u` by
+    (Induct >> simp[mm_local_exec_prefix_def] >>
+     rpt strip_tac >> gvs[] >> metis_tac[]) >>
+  `!ys s t b r. mm_local_exec_prefix fuel ctx ys s t /\
+    EVERY (\i. i.inst_opcode <> GAS /\ i.inst_opcode <> INVOKE) ys /\
+    DROP s.vs_inst_idx b.bb_instructions = ys ++ r ==>
+    gas_events_block fuel ctx owner b s = gas_events_block fuel ctx owner b t` by
+    (Induct >- simp[mm_local_exec_prefix_def] >>
+     rpt gen_tac >> simp[mm_local_exec_prefix_def, rich_listTheory.DROP_CONS_EL] >>
+     strip_tac >> res_tac >>
+     `get_instruction b s.vs_inst_idx = SOME h` by
+       simp[venomInstTheory.get_instruction_def] >>
+     drule_all gasEventsTheory.gas_events_block_nonterminator >>
+     simp[gasEventsTheory.gas_events_step_def] >> metis_tac[]) >>
+  Induct >- simp[mm_local_exec_prefix_def] >>
+  rpt gen_tac >> strip_tac >>
+  qpat_assum `!j. j < LENGTH _ ==> ~is_terminator _ /\ _`
+    (qspec_then `0` (strip_assume_tac o SIMP_RULE (srw_ss()) [])) >>
+  qpat_assum `mm_local_exec_prefix _ _ _ t v`
+    (strip_assume_tac o REWRITE_RULE [MAP, FLAT, mm_local_exec_prefix_append]) >>
+  rename1 `mm_local_exec_prefix fuel ctx (chunk h) t m` >>
+  `(H 0).vs_inst_idx < LENGTH bb.bb_instructions /\
+    EL (H 0).vs_inst_idx bb.bb_instructions = h /\
+    DROP (H 1).vs_inst_idx bb.bb_instructions = xs ++ rest` by
+    (res_tac >> fs[]) >>
+  `DROP m.vs_inst_idx cc.bb_instructions = FLAT (MAP chunk xs) ++ rest'` by
+    (qpat_assum `mm_local_exec_prefix _ _ (chunk h) t m`
+       (mp_tac o MATCH_MP mm_local_exec_prefix_cursor) >>
+     disch_then (fn th => simp[ONCE_REWRITE_RULE [arithmeticTheory.ADD_COMM] th, GSYM rich_listTheory.DROP_DROP_T]) >>
+     qpat_assum `DROP t.vs_inst_idx cc.bb_instructions = _`
+       (fn th => pure_rewrite_tac[th, MAP, FLAT, GSYM APPEND_ASSOC]) >>
+     simp[DROP_APPEND1]) >>
+  `gas_events_block fuel ctx owner bb (H 0) =
+    gas_events_step fuel ctx owner h (H 0) ++ gas_events_block fuel ctx owner bb (H 1)` by
+    (qpat_assum `H 1 = _` (fn th => pure_rewrite_tac[th]) >>
+     irule gasEventsTheory.gas_events_block_nonterminator >>
+     simp[venomInstTheory.get_instruction_def]) >>
+  `gas_events_block fuel ctx owner bb (H 1) = gas_events_block fuel ctx owner cc m` by
+    (first_x_assum (qspecl_then [`\j. H (SUC j)`, `bb`, `cc`, `m`, `v`] mp_tac) >>
+     simp[] >> disch_then irule >> rpt conj_tac
+     >- (rpt strip_tac >> qpat_assum `!j. j < LENGTH _ ==> ?w. _`
+            (qspec_then `SUC j` mp_tac) >>
+         impl_tac >- simp[] >>
+         disch_then (strip_assume_tac o REWRITE_RULE [mm_local_exec_prefix_append] o
+           SIMP_RULE (srw_ss()) [TAKE_def, MAP, FLAT, EL]) >>
+         rename1 `mm_local_exec_prefix fuel ctx (FLAT (MAP chunk (TAKE j xs))) m' w` >>
+         `m' = m` by
+           (qpat_assum `!ys s t u. mm_local_exec_prefix _ _ _ _ _ /\ _ ==> _`
+              (qspecl_then [`chunk h`,`t`,`m'`,`m`] mp_tac) >> simp[]) >>
+         qexists_tac `w` >> gvs[])
+     >- (gen_tac >> strip_tac >> qpat_assum `!j. j < LENGTH _ ==> ~is_terminator _ /\ _`
+            (qspec_then `SUC j` mp_tac) >> impl_tac >- simp[] >>
+         disch_then (ACCEPT_TAC o SIMP_RULE (srw_ss()) [EL])) >> fs[]) >>
+  qpat_assum `!j. j < LENGTH _ ==> ?w. _` (qspec_then `0` mp_tac) >>
+  impl_tac >- simp[] >>
+  disch_then (strip_assume_tac o SIMP_RULE (srw_ss()) [mm_local_exec_prefix_def])
+  >- (simp[gasEventsTheory.gas_events_step_def] >>
+      qpat_assum `!ys s t b r. mm_local_exec_prefix _ _ _ _ _ /\ _ ==> _`
+        (qspecl_then [`chunk h`,`t`,`m`,`cc`,`FLAT (MAP chunk xs) ++ rest'`] mp_tac) >>
+      simp[MAP, FLAT, APPEND_ASSOC]) >>
+  `get_instruction cc t.vs_inst_idx = SOME h` by
+    (fs[] >> res_tac >> simp[venomInstTheory.get_instruction_def]) >>
+  fs[mm_local_exec_prefix_single] >>
+  drule_all gasEventsTheory.gas_events_block_nonterminator >> simp[]
 QED
 
 Theorem mm_local_flat_map_supply_append:

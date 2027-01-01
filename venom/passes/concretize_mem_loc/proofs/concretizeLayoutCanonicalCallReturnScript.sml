@@ -107,9 +107,10 @@ QED
 
 Theorem layout_canonical_call_return_certificate_fuel:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  layout_cut_safe D lo ncut vs0 C qend /\ vs0.vs_allocas = FEMPTY /\
+  layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C qend /\ vs0.vs_allocas = FEMPTY /\
   joint_trace vs0 C q0 es qs qend /\
   es = MAP FST path /\ qs = MAP SND path /\
   (!k. k < LENGTH path ==>
@@ -130,9 +131,9 @@ Proof
   `C.ctx_entry <> SOME name` by
     (`fn.fn_name = name` by metis_tac[fmpAnalysisPropsTheory.lookup_function_name] >>
      `MEM fn C.ctx_functions` by metis_tac[venomInstTheory.lookup_function_MEM] >>
-     `o1_fn_shape C fn` by fs[o1PassContractTheory.o1_ctx_shape_def, EVERY_MEM] >>
+     `o1_fn_shape_at ShapeO2 C fn` by fs[o2PassContractTheory.o1_ctx_shape_at_def, EVERY_MEM] >>
      strip_tac >>
-     `entry_fn_no_return fn` by fs[o1PassContractTheory.o1_fn_shape_def] >>
+     `entry_fn_no_return fn` by fs[o2PassContractTheory.o1_fn_shape_at_components] >>
      drule (cj 3 decorated_execution_intret_endpoint) >> simp[] >> rpt strip_tac >>
      Cases_on `q` >> Cases_on `qc` >> Cases_on `qe` >>
      gvs[decoration_at_def, joint_transition_call_iff, decoration_frame_def,

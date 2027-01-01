@@ -1,5 +1,11 @@
 Theory gasFocusConcretizeCutAssertion
-Ancestors concretizePtrAssertionProducer[qualified]
+Ancestors
+  ptrStaticDiscipline
+  o1SafeUptoOf
+  concretizePtrRow
+  o2UnitShapeDefs[qualified]
+  o2PassContract[qualified]
+  concretizeAnalysisMetadataSchedule[qualified] concretizePtrAssertionProducer[qualified]
   gasFocusConcretizeEndpointCut gasFocusConcretizeTaggedSupport
   concretizePtrParamSupport concretizePtrRequestHistory concretizePtrReturnTransport
   concretizePtrValueTransport concretizePtrOpaqueRetpc concretizePtrOrdinaryNext
@@ -14,7 +20,7 @@ Ancestors concretizePtrAssertionProducer[qualified]
   finite_map list pred_set
 
 Theorem focus_assertion_operand_discipline[local]:
-  fn_ptr_ok P fn /\ opaque_use_ok fn /\ MEM inst (fn_insts fn) /\
+  fn_concretize_ptr_ok P fn /\ opaque_use_ok fn /\ MEM inst (fn_insts fn) /\
   taint_ok fn tn inst s /\ ptr_static_support P fn TG /\
   MEM inst.inst_opcode [ASSERT; ASSERT_UNREACHABLE] ==>
   EVERY (\op. ptr_nonopaque_operand fn op /\ op_prov TG op = NONE /\
@@ -24,11 +30,11 @@ Proof
   `EVERY (ptr_nonopaque_operand fn) inst.inst_operands` by
     (irule ptr_nonopaque_instruction_operands >> simp[] >> fs[MEM]) >>
   `!v. MEM (Var v) inst.inst_operands ==> v NOTIN fn_pv P fn` by
-    (qpat_x_assum `fn_ptr_ok P fn` mp_tac >>
-     simp[fn_ptr_ok_def] >> strip_tac >>
+    (qpat_x_assum `fn_concretize_ptr_ok P fn` mp_tac >>
+     simp[fn_concretize_ptr_ok_def, fn_static_o2_ptr_ok_def] >> strip_tac >>
      qpat_x_assum `!inst. MEM inst (fn_insts fn) ==> _`
        (qspec_then `inst` mp_tac) >> fs[MEM] >>
-     simp[ptr_use_ok_def, is_pointer_preserving_op_def,
+     simp[ptr_use_static_o2_ok_def, ptr_addr_only_def, is_pointer_preserving_op_def,
           mem_write_ops_def, mem_read_ops_def] >> metis_tac[]) >>
   simp[EVERY_MEM] >> gen_tac >> strip_tac >>
   `ptr_nonopaque_operand fn op` by fs[EVERY_MEM] >> simp[] >> conj_tac
@@ -42,9 +48,10 @@ Theorem ptr_focus_assertion_step:
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
-  o1_ctx_shape C /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
-  ptr_discipline_upto F lo n C vs /\ gas_cut n vs at.po_state /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
+  o1_ctx_shape_at ShapeO2 C /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
+  ptr_discipline_upto_of F fn_concretize_ptr_ok lo n C vs /\ gas_cut n vs at.po_state /\
   frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
   ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
@@ -71,25 +78,25 @@ Proof
   `MEM a.po_inst (fn_insts a.po_fn)` by
     (fs[active_inst_def, fn_insts_MEM] >> metis_tac[MEM_EL]) >>
   `EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions` by
-    (fs[o1_ctx_shape_def, o1_fn_shape_def, wf_function_def,
+    (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, wf_function_def,
         EVERY_MEM, fn_inst_wf_def, fn_insts_MEM] >> metis_tac[]) >>
   `inst_wf a.po_inst` by
     (qpat_assum `EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions`
        (mp_tac o REWRITE_RULE [EVERY_MEM]) >> metis_tac[]) >>
   `opaque_use_ok a.po_fn /\ EVERY bb_well_formed a.po_fn.fn_blocks /\
    ALL_DISTINCT (fn_labels a.po_fn)` by
-    (fs[o1_ctx_shape_def, o1_fn_shape_def, fn_shape_ok_def, wf_function_def,
+    (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, o2UnitShapeDefsTheory.fn_shape_ok_at_def, wf_function_def,
         EVERY_MEM] >> metis_tac[]) >>
   `a.po_inst.inst_outputs = []` by (fs[MEM] >> gvs[inst_wf_def, LENGTH_NIL]) >>
   `a.po_inst.inst_opcode <> ALLOCA /\ a.po_inst.inst_opcode <> NOP /\
    a.po_inst.inst_opcode <> INVOKE /\ ~is_terminator a.po_inst.inst_opcode` by
     (fs[MEM] >> simp[is_terminator_def]) >>
   `at.po_inst = a.po_inst` by gvs[concretize_positions_unchanged] >>
-  `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
-    (fs[ptr_discipline_upto_def, EVERY_MEM] >> metis_tac[]) >>
+  `?P. EVERY (fn_concretize_ptr_ok P) C.ctx_functions` by
+    (fs[ptr_discipline_upto_of_def, EVERY_MEM] >> metis_tac[]) >>
   `ptr_static_support P a.po_fn TG` by
     (drule_all ptr_focus_source_tagged_support >> simp[]) >>
-  `fn_ptr_ok P a.po_fn` by fs[EVERY_MEM] >>
+  `fn_concretize_ptr_ok P a.po_fn` by fs[EVERY_MEM] >>
   drule_all focus_assertion_operand_discipline >> strip_tac >>
   `eval_operands a.po_inst.inst_operands a.po_state =
    eval_operands a.po_inst.inst_operands at.po_state` by
@@ -123,7 +130,7 @@ Resume ptr_focus_assertion_step[attach]:
   `ALL_DISTINCT (fn_labels at.po_fn)` by
     (fs[ptr_paired_code_def] >> metis_tac[fn_labels_def, concretize_positions_labels]) >>
   drule ptr_paired_stage_local_allocas >>
-  disch_then (qspecl_then [`o1_walk_view rpolicy 2`, `rpolicy`] mp_tac) >>
+  disch_then (qspecl_then [`view`, `rpolicy`] mp_tac) >>
   simp[] >> strip_tac >>
   asm_x "assertion" assume_tac >> fs[MEM] >>
   `ptr_paired_sample positions z zt

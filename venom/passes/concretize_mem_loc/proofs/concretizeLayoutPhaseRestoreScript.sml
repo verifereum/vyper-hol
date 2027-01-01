@@ -1,5 +1,5 @@
 Theory concretizeLayoutPhaseRestore
-Ancestors
+Ancestors concretizePtrRow o2PassContract[qualified]
   ptrSafeRun[qualified] concretizeLayoutPhaseSuccess concretizeLayoutPhaseOrigin
   concretizeLayoutCutSafe concretizeLayoutSupplement concretizeLayoutReaderContext
   concretizeLayoutPositions o1ScheduleDecomp o1SafeUpto
@@ -27,21 +27,22 @@ QED
 
 Theorem layout_restore_trace_step:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\ ctx_inst_ids_distinct C /\
   (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   EVERY wf_function C.ctx_functions /\ callee_first names C.ctx_functions /\
   fixed_region_reserved lo C /\
   (ctx_has_dalloca C ==>
      ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs0.vs_initial_fmp) /\
-  vs0.vs_allocas = FEMPTY /\ layout_cut_safe D lo ncut vs0 C q /\
+  vs0.vs_allocas = FEMPTY /\ layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C q /\
   ~g.lop_pending /\ layout_ordinary_entry D lo vs0 C C' q0 es qs q g s t /\
   g.lop_config = JointConfig stk PG G tn fn inst s oms om hs h /\
   g.lop_ids = birth::ids /\ g.lop_anns = (rp,rv)::anns /\
   g.lop_cursor < LENGTH es /\
   EL g.lop_cursor es = SOME (OriginOrdinary fuel post) /\
   inst.inst_opcode = SETFMP /\ pre_fmp_syntax_ok fn /\
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   get_instruction g.lop_origin.lbo_source s.vs_inst_idx = SOME inst /\
   step_inst_base inst s = OK post ==>
   ?k tpost. step_inst_base inst t = OK tpost /\ k.lop_pending /\
@@ -105,7 +106,7 @@ Proof
   simp[layout_ordinary_state_def] >> strip_tac >> gvs[] >> fs[ETA_AX] >>
   `lookup_var v s = lookup_var v t` by
     (drule_at (Pat `local_rel _ _ _ _ _ _ _`) disciplined_scalar_operand >>
-     disch_then (drule_at (Pat `fn_ptr_ok _ _`)) >>
+     disch_then (drule_at (Pat `fn_concretize_ptr_ok _ _`)) >>
      disch_then (qspecl_then [`Var v`, `inst`, `C`] mp_tac) >>
      fs[relocation_env_def, eval_operand_def]) >>
   `?w. lookup_var v s = SOME w /\ post = s with vs_fmp := w` by

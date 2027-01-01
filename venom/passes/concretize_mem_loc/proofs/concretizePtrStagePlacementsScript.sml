@@ -1,5 +1,8 @@
 Theory concretizePtrStagePlacements
-Ancestors concretizePtrSourceOwnership concretizePtrExecutedCoverage
+Ancestors
+  o2ConcretizeSharedPilotScratch
+  o2PassContract[qualified]
+  concretizeAnalysisMetadataSchedule[qualified] concretizePtrSourceOwnership concretizePtrExecutedCoverage
   concretizePtrImportCoverage concretizePtrImportOrigins
   concretizePtrActivationBirths concretizePtrActivationChronology
   concretizePtrChronologicalHistory concretizePtrOwnerPath ptrDiscipline
@@ -27,15 +30,16 @@ QED
 
 Theorem ptr_stage_placements_exists:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
-  EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\ o1_ctx_shape C /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
+  EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\ o1_ctx_shape_at ShapeO2 C /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions ==>
   ?positions. ptr_stage_placements C' positions
 Proof
   strip_tac >>
   `ALL_DISTINCT (MAP (\f. f.fn_name) C'.ctx_functions)` by
     (drule ptr_stage_names >>
-     gvs[o1_ctx_shape_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def] >>
+     gvs[o2PassContractTheory.o1_ctx_shape_at_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def] >>
      metis_tac[]) >>
   qmatch_goalsub_abbrev_tac `ptr_stage_placements Ct` >>
   `!k x y.
@@ -76,6 +80,7 @@ Theorem ptr_stage_placements_live_owner_static:
     MEM (Allocation aid,p,sz) output.fn_mems_used /\
     FLOOKUP positions (Allocation aid) = SOME (p,sz)
 Proof
+  assume_tac concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept >>
   strip_tac >>
   `EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions` by
     (fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM, fn_inst_wf_def, fn_insts_def,
@@ -94,9 +99,11 @@ Proof
     lookup_function (ptr_owner_view d a).cf_fn.fn_name C'.ctx_functions = SOME output /\
     MEM (Allocation aid,p,sz) output.fn_mems_used` by
     (Cases_on `d = LENGTH a.po_stack`
-     >- (gvs[ptr_owner_view_def] >> drule_all ptr_frame_current_mems_static >> simp[]) >>
+     >- (gvs[ptr_owner_view_def] >> imp_res_tac o1_ctx_shape_implies_o2 >>
+       drule_all ptr_frame_current_mems_static >> simp[]) >>
      `MEM (ptr_owner_view d a) a.po_stack` by
        (simp[ptr_owner_view_def] >> irule EL_MEM >> decide_tac) >>
+     imp_res_tac o1_ctx_shape_implies_o2 >>
      drule_all ptr_frame_saved_mems_static >> simp[]) >>
   qexistsl [`d`,`(ptr_owner_view d a).cf_fn`,`output`,`p`] >> simp[] >>
   gvs[ptr_stage_placements_def] >>

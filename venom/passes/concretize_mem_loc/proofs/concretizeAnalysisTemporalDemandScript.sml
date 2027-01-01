@@ -1,5 +1,8 @@
 Theory concretizeAnalysisTemporalDemand
 Ancestors
+  o2PassContract[qualified]
+  o2ConcretizeSharedPilotScratch
+  concretizeAnalysisMetadataSchedule[qualified]
   ptrSafeRun[qualified]
   concretizeLayoutCutSafe o1SafeUpto
   cfgCorrectnessProof
@@ -11,6 +14,7 @@ Ancestors
   frameDemandTaint frameJointTaint frameJointRevert frameOriginCacheReach unitTransformDefs
   concretizeAnalysisLivenessPaths frameJointTrace frameJointTransition frameActivationCache frameCfgBoundary
   venomInstProps frameHistoryCfg cfgAnalysisProps frameHistoryInstructions contextCodegenRel ptrDiscipline venomExecSemantics venomExecProofs venomWf relation list
+  o1SafeUptoOf concretizePtrRow
 
 (* The indexed analysis includes the PHIs evaluated by block entry. *)
 Theorem indexed_block_prefix[local]:
@@ -301,13 +305,14 @@ QED
 
 Theorem concretize_joint_cached_no_kill[local]:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   callee_first names C.ctx_functions /\ ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   joint_config_reachable vs0 C (JointConfig stk PG G tn fn inst s oms om hs h) /\
   EVERY ssa_form C.ctx_functions /\ EVERY fn_defs_reach_uses C.ctx_functions /\
-  ptr_discipline_upto F lo ncut C vs0 /\ gas_cut ncut vs0 s /\ all_reachable fn /\
-  o1_walk_view rpolicy 2 C' fn observed /\ pre_fmp_syntax_ok fn /\
+  ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut C vs0 /\ gas_cut ncut vs0 s /\ all_reachable fn /\
+  view C' fn observed /\ pre_fmp_syntax_ok fn /\
   bp = ml_static_ptrs (dfg_build_function fn)
     (bp_analyze_fuel (concretize_memloc_fuel fn) (cfg_analyze fn) fn) /\
   sizes = (\a. if context_alloca_size fn
@@ -330,9 +335,9 @@ Proof
      Cases_on `inst.inst_opcode` >>
      gvs[mem_write_ops_def, listTheory.MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
          decodeAbortDefsTheory.operand_only_opcode_def] >> metis_tac[]) >>
-  qpat_assum `ptr_discipline_upto F _ _ _ _`
-    (strip_assume_tac o REWRITE_RULE [ptr_discipline_upto_def]) >>
-  `EVERY (fn_ptr_ok P) C.ctx_functions` by
+  qpat_assum `ptr_discipline_upto_of F fn_concretize_ptr_ok _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [ptr_discipline_upto_of_def]) >>
+  `EVERY (fn_concretize_ptr_ok P) C.ctx_functions` by
     (fs[EVERY_MEM] >> metis_tac[]) >>
   `access_ok lo G fn inst s` by (drule_all ptr_discipline_upto_at >> simp[]) >>
   drule_all concretize_protected_cached_byte_no_kill_static >> simp[]
@@ -345,12 +350,13 @@ End
 
 Theorem concretize_cached_interval_guard[local]:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   callee_first names C.ctx_functions /\ ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   EVERY ssa_form C.ctx_functions /\ EVERY fn_defs_reach_uses C.ctx_functions /\
-  layout_cut_safe D lo ncut vs0 C q /\ all_reachable fn /\
-  o1_walk_view rpolicy 2 C' fn observed /\ pre_fmp_syntax_ok fn /\
+  layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C q /\ all_reachable fn /\
+  view C' fn observed /\ pre_fmp_syntax_ok fn /\
   bp = ml_static_ptrs (dfg_build_function fn)
     (bp_analyze_fuel (concretize_memloc_fuel fn) (cfg_analyze fn) fn) /\
   sizes = (\a. if context_alloca_size fn
@@ -379,7 +385,7 @@ Proof
    byte NOTIN joint_writes (EL k (q0::qs)) (EL k es)` by metis_tac[] >>
   `gas_cut ncut vs0 (joint_state (EL k (q0::qs)))` by
     (irule trace_config_gas_cut >> qexistsl_tac [`C`, `es`, `q`] >>
-     fs[layout_cut_safe_def]) >>
+     fs[layout_cut_safe_of_def]) >>
   Cases_on `EL k (q0::qs)` >>
   gvs[activation_guard_def, joint_state_def] >> strip_tac >>
   gvs[activation_cache_def, activation_nonrevert_def] >>
@@ -390,12 +396,12 @@ Proof
   irule concretize_joint_cached_no_kill >>
   goal_assum (drule_at (Pat `joint_config_reachable _ _ _`)) >> simp[] >>
   goal_assum (drule_at (Pat `joint_transition _ _ _ _`)) >> simp[] >>
-  fs[layout_cut_safe_def] >> metis_tac[]
+  fs[layout_cut_safe_of_def] >> metis_tac[]
 QED
 
 Theorem joint_local_read_base[local]:
   joint_config_reachable vs0 C (JointConfig stk PG G tn fn inst s oms om hs h) /\
-  o1_ctx_shape C /\ ptr_discipline_upto F lo ncut C vs0 /\ EVERY ssa_form C.ctx_functions /\
+  o1_ctx_shape_at ShapeO2 C /\ ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut C vs0 /\ EVERY ssa_form C.ctx_functions /\
   vs0.vs_allocas = FEMPTY /\ pre_fmp_syntax_ok fn /\ all_reachable fn /\ FLOOKUP om v = SOME (OriginLocal aid,site) /\
   mem_read_ops inst = SOME ops /\ ops.iao_ofst = Var v ==>
   MEM (Allocation aid) (find_base_allocas_opt
@@ -408,9 +414,9 @@ Proof
   drule origin_frame_erasure >> strip_tac >>
   `MEM fn C.ctx_functions` by metis_tac[ptrSafeRunTheory.frame_reachable_functions_member] >>
   `EVERY wf_function C.ctx_functions /\ wf_function fn /\ ssa_form fn` by
-    gvs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
-  fs[layout_cut_safe_def, ptr_discipline_upto_def] >>
-  `EVERY (fn_ptr_ok P) C.ctx_functions` by
+    gvs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_components, EVERY_MEM] >>
+  fs[layout_cut_safe_of_def, ptr_discipline_upto_of_def] >>
+  `EVERY (fn_concretize_ptr_ok P) C.ctx_functions` by
     (fs[EVERY_MEM] >> metis_tac[]) >>
   `Allocation aid IN bp_bases
     (bp_analyze_fuel (concretize_memloc_fuel fn) (cfg_analyze fn) fn) v` by
@@ -436,12 +442,13 @@ QED
 
 Theorem concretize_cached_generator_liveat_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   callee_first names C.ctx_functions /\ ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   EVERY ssa_form C.ctx_functions /\ EVERY fn_defs_reach_uses C.ctx_functions /\
-  layout_cut_safe D lo ncut vs0 C q /\ wf_function fn /\ all_reachable fn /\
-  o1_walk_view rpolicy 2 C' fn observed /\ pre_fmp_syntax_ok fn /\
+  layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C q /\ wf_function fn /\ all_reachable fn /\
+  view C' fn observed /\ pre_fmp_syntax_ok fn /\
   bp = ml_static_ptrs (dfg_build_function fn)
     (bp_analyze_fuel (concretize_memloc_fuel fn) (cfg_analyze fn) fn) /\
   sizes = (\a. if context_alloca_size fn
@@ -486,12 +493,13 @@ QED
 
 Theorem concretize_cached_read_liveat_headroom_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   callee_first names C.ctx_functions /\ ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   EVERY ssa_form C.ctx_functions /\ EVERY fn_defs_reach_uses C.ctx_functions /\
-  layout_cut_safe D lo ncut vs0 C q /\ EVERY all_reachable C.ctx_functions /\
-  o1_walk_view rpolicy 2 C' fn observed /\ pre_fmp_syntax_ok fn /\
+  layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C q /\ EVERY all_reachable C.ctx_functions /\
+  view C' fn observed /\ pre_fmp_syntax_ok fn /\
   bp = ml_static_ptrs (dfg_build_function fn)
     (bp_analyze_fuel (concretize_memloc_fuel fn) (cfg_analyze fn) fn) /\
   sizes = (\a. if context_alloca_size fn
@@ -521,10 +529,10 @@ Proof
     metis_tac[joint_origin_history_erasure, origin_frame_erasure] >>
   `MEM fn C.ctx_functions` by metis_tac[ptrSafeRunTheory.frame_reachable_functions_member] >>
   `wf_function fn /\ all_reachable fn` by
-    gvs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
+    gvs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_components, EVERY_MEM] >>
   `vs0.vs_allocas = FEMPTY` by fs[o1_initial_state_ok_def] >>
   `MEM (Allocation aid) (find_base_allocas_opt bp (inst_read_op inst))` by
-    (gvs[] >> irule joint_local_read_base >> fs[layout_cut_safe_def] >> metis_tac[]) >>
+    (gvs[] >> irule joint_local_read_base >> fs[layout_cut_safe_of_def] >> metis_tac[]) >>
   `~ptr_ml_can_kill (Allocation aid) bp sizes inst` by
     simp[ptr_ml_can_kill_def] >>
   `activation_guard (EL j (q0::qs)) d
@@ -547,12 +555,13 @@ QED
 
 Theorem concretize_untainted_local_read_liveat_at_location_headroom_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   callee_first names C.ctx_functions /\ ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   EVERY ssa_form C.ctx_functions /\ EVERY fn_defs_reach_uses C.ctx_functions /\
-  layout_cut_safe D lo ncut vs0 C q /\ EVERY all_reachable C.ctx_functions /\
-  o1_walk_view rpolicy 2 C' fn observed /\ pre_fmp_syntax_ok fn /\
+  layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C q /\ EVERY all_reachable C.ctx_functions /\
+  view C' fn observed /\ pre_fmp_syntax_ok fn /\
   bp = ml_static_ptrs (dfg_build_function fn)
     (bp_analyze_fuel (concretize_memloc_fuel fn) (cfg_analyze fn) fn) /\
   sizes = (\a. if context_alloca_size fn
@@ -593,21 +602,21 @@ Proof
   `!k. n <= k /\ k <= j ==> activation_nonrevert (EL k (q0::qs)) d` by
     (rpt strip_tac >>
      `joint_nonrevert (EL k (q0::qs))` by
-       (irule joint_trace_nonrevert_read_at >>
+       (irule (Q.INST [`shape` |-> `ShapeO2`] joint_trace_nonrevert_read_at) >>
         goal_assum (drule_at (Pat `joint_trace _ _ _ _ _ _`)) >>
         qexistsl_tac [`byte`,`j`] >> simp[joint_nonrevert_def]) >>
      Cases_on `EL k (q0::qs)` >>
      gvs[joint_nonrevert_def, activation_nonrevert_def]) >>
   irule concretize_cached_read_liveat_headroom_static >>
   goal_assum (drule_at (Pat `ctx_pass_stage _ _ _ _ _`)) >>
-  goal_assum (drule_at (Pat `o1_walk_view _ _ _ _ _`)) >>
+  goal_assum (drule_at (Pat `view _ _ _`)) >>
   goal_assum (drule_at (Pat `ml_iterate_fuel _ _ _ _ _ _ _ _ _ = _`)) >>
   goal_assum (drule_at (Pat `joint_trace _ _ _ _ _ _`)) >>
   goal_assum (drule_at (Pat `activation_location _ _ _ _`)) >>
   goal_assum (drule_at (Pat `EL j (_::_) = _`)) >>
   goal_assum (drule_at (Pat `FLOOKUP om _ = _`)) >>
   goal_assum (drule_at (Pat `mem_read_ops _ = _`)) >>
-  goal_assum (drule_at (Pat `layout_cut_safe _ _ _ _ _ _`)) >>
+  goal_assum (drule_at (Pat `layout_cut_safe_of fn_concretize_ptr_ok _ _ _ _ _ _`)) >>
   qexists_tac `byte` >> simp[] >> metis_tac[]
 QED
 
@@ -637,8 +646,12 @@ Theorem concretize_untainted_local_read_liveat_at_location:
   (!k. n <= k /\ k < j ==> byte NOTIN joint_writes (EL k (q0::qs)) (EL k es)) ==>
   MEM (Allocation aid) (ml_lookup la p)
 Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL concretize_untainted_local_read_liveat_at_location_headroom_static) >>
+  rpt gen_tac >> mp_tac (PURE_REWRITE_RULE
+    [concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept, AND_CLAUSES]
+    (Q.INST [`view` |-> `o1_walk_view rpolicy 2`] (SPEC_ALL concretize_untainted_local_read_liveat_at_location_headroom_static))) >>
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
+  mp_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >>
+  mp_tac (Q.INST [`n` |-> `ncut`] layout_cut_safe_implies_of) >>
   tautLib.TAUT_TAC
 QED
 

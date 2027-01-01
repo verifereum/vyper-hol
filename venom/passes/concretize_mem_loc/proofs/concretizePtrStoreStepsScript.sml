@@ -3,6 +3,7 @@ Ancestors
   concretizePtrBytes concretizePtrOperationalBytes venomExecSemantics venomState
   codegenRel mem2varBlockSimHelpers mem2varDefs spillSim list arithmetic
   concretizePtrWritePurity concretizePtrValueTransport ptrDiscipline finite_map
+  concretizePtrRow
 
 Theorem ptr_mstore_written_bytes:
   k < 32 /\ EL k (word_to_bytes v T) = EL k (word_to_bytes vt T) ==>
@@ -85,7 +86,7 @@ Theorem ptr_mstore_backward_masked:
 Proof
   strip_tac >>
   `op_prov TG sv = NONE` by
-    (irule ptr_mstore_value_no_provenance >> metis_tac[]) >>
+    (imp_res_tac fn_ptr_ok_concretize_ptr_ok >> irule ptr_mstore_value_no_provenance >> metis_tac[]) >>
   gvs[ptr_value_transport_def] >>
   `?s'. step_inst fuel Cs si s = OK s' /\
     (!k. k < 32 /\ EL k (word_to_bytes value T) = EL k (word_to_bytes valuet T) ==>

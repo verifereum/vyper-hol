@@ -1,5 +1,5 @@
 Theory concretizeLayoutLocalStateWrites
-Ancestors concretizeLayoutCutSafe concretizeLayoutStateTransport concretizeLayoutLocalStateReads
+Ancestors concretizePtrRow ptrStaticDiscipline concretizeLayoutCutSafe concretizeLayoutStateTransport concretizeLayoutLocalStateReads
   venomExecSemantics venomState ptrDiscipline frameRelocationStoreValues
   frameRelocationEnvironment frameRelocationTaintOrder concretizeLayoutReaderContext
   frameRelocationCleanOperands
@@ -176,8 +176,8 @@ Proof
 QED
 
 Theorem concretize_state_write_local_complete:
-  vs0.vs_allocas = FEMPTY /\ layout_cut_safe D lo ncut vs0 C q /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\
+  vs0.vs_allocas = FEMPTY /\ layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C q /\
+  EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   joint_trace vs0 C q0 es qs q /\ c < LENGTH es /\
   EL c (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
@@ -185,7 +185,7 @@ Theorem concretize_state_write_local_complete:
   MEM inst.inst_opcode [SSTORE; TSTORE] /\
   resolved_config_ok (JointConfig stk PG G tn fn inst s oms om hs h)
     (birth::ids) ((rp,rv)::anns) /\
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  o1_fn_shape_at ShapeO2 C fn /\ fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   step_inst_base inst s = OK post /\
   relocation_env s t /\ relocation_reader_context s t /\
   local_rel (\u. F)
@@ -214,7 +214,7 @@ Theorem concretize_state_write_local_complete:
 Proof
   strip_tac >>
   `inst_wf inst` by
-    (fs[o1PassContractTheory.o1_fn_shape_def, fn_inst_wf_def,
+    (fs[o2PassContractTheory.o1_fn_shape_at_components, fn_inst_wf_def,
         venomInstTheory.fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[]) >>
   `?arg value. inst.inst_operands = [arg; value] /\ inst.inst_outputs = []` by
     (gvs[MEM, inst_wf_def] >>
@@ -241,9 +241,9 @@ Proof
   `!w. MEM (Var w) inst.inst_operands ==> FLOOKUP rv w = NONE` by
     (rpt strip_tac >> spose_not_then assume_tac >>
      `w IN fn_pv P fn` by metis_tac[] >>
-     `ptr_use_ok P (fn_pv P fn) inst` by
-       (irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[] >> CCONTR_TAC >> fs[MEM]) >>
-     gvs[MEM, ptr_use_ok_def, is_pointer_preserving_op_def,
+     `ptr_use_static_o2_ok P (fn_pv P fn) inst` by
+       (irule (cj 7 fn_concretize_ptr_ok_non_setfmp) >> simp[] >> CCONTR_TAC >> fs[MEM]) >>
+     gvs[MEM, ptr_use_static_o2_ok_def, ptr_addr_only_def, is_pointer_preserving_op_def,
          mem_write_ops_def, mem_read_ops_def] >> metis_tac[]) >>
   `!w. arg = Var w ==> clean_scalar (retpc_var fn) rv tn w` by
     (rpt strip_tac >> simp[clean_scalar_def] >>

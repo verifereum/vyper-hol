@@ -1,5 +1,8 @@
 Theory concretizePtrDallocaEndpointDemands
 Ancestors
+  o2ConcretizeSharedPilotScratch
+  concretizePtrRow
+  o2UnitShapeDefs
   concretizePtrDallocaRuntimeSteps concretizePtrDallocaDisciplineTransport
   concretizePtrValueTransport concretizePtrDallocaGhostInterface
   concretizePtrScalarCoreProducer concretizePtrShiftProducer
@@ -77,7 +80,7 @@ Theorem ptr_dalloca_runtime_next_mask:
       (?pos. instt.inst_operands = [Lit pos]) /\
       instt.inst_outputs = inst.inst_outputs) \/
    (inst.inst_opcode <> ALLOCA /\ instt = inst)) /\
-  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\ FDOM G SUBSET fn_pv P fn /\
+  fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\ FDOM G SUBSET fn_pv P fn /\
   ((inst.inst_opcode = ADD \/ inst.inst_opcode = SUB) ==>
      ?a b. inst.inst_operands = [a;b]) /\
   (inst.inst_opcode = ASSIGN ==> ?op. inst.inst_operands = [op]) /\
@@ -133,7 +136,7 @@ Proof
 QED
 
 Theorem ptr_dalloca_mul_clean_demands:
-  fn_ptr_ok P fn /\ opaque_use_ok fn /\ MEM inst (fn_insts fn) /\
+  fn_concretize_ptr_ok P fn /\ opaque_use_ok fn /\ MEM inst (fn_insts fn) /\
   taint_ok fn tn inst s /\
   (!v tag. FLOOKUP (TG:(string,num # num) fmap) v = SOME tag ==> v IN fn_pv P fn) /\
   ptr_mixed_vars births positions TG tn fn ft s t /\
@@ -153,7 +156,7 @@ Proof
 QED
 
 Theorem ptr_dalloca_shift_count_demands:
-  fn_ptr_ok P fn /\ opaque_use_ok fn /\ MEM inst (fn_insts fn) /\
+  fn_concretize_ptr_ok P fn /\ opaque_use_ok fn /\ MEM inst (fn_insts fn) /\
   taint_ok fn tn inst s /\
   (!v tag. FLOOKUP (TG:(string,num # num) fmap) v = SOME tag ==> v IN fn_pv P fn) /\
   ptr_mixed_vars births positions TG tn fn ft s t /\
@@ -172,7 +175,7 @@ QED
 (* Scalar equality is demanded only where the mask inspects a scalar value.
    Clean ADD/SUB pointers may relocate and need not have equal values. *)
 Theorem ptr_dalloca_runtime_mask_demands:
-  fn_ptr_ok P fn /\ opaque_use_ok fn /\ MEM inst (fn_insts fn) /\
+  fn_concretize_ptr_ok P fn /\ opaque_use_ok fn /\ MEM inst (fn_insts fn) /\
   taint_ok fn tn inst s /\
   (!v tag. FLOOKUP (TG:(string,num # num) fmap) v = SOME tag ==> v IN fn_pv P fn) /\
   ptr_mixed_vars births positions TG tn fn ft s t /\ s.vs_labels = t.vs_labels /\
@@ -232,7 +235,7 @@ Proof
 QED
 
 Theorem ptr_dalloca_runtime_demands:
-  fn_ptr_ok P fn /\ opaque_use_ok fn /\ MEM inst (fn_insts fn) /\
+  fn_concretize_ptr_ok P fn /\ opaque_use_ok fn /\ MEM inst (fn_insts fn) /\
   taint_ok fn tn inst s /\
   (!v tag. FLOOKUP (TG:(string,num # num) fmap) v = SOME tag ==> v IN fn_pv P fn) /\
   ptr_mixed_vars births positions TG tn fn ft s t /\ s.vs_labels = t.vs_labels /\
@@ -270,7 +273,7 @@ Proof
     (irule ptr_nonopaque_instruction_operands >> fs[] >> metis_tac[]) >>
   fs[EVERY_MEM] >> rpt strip_tac >>
   `op_prov TG op = NONE /\ op_taint tn op = {}` by
-    (irule dalloca_operand_clean >> metis_tac[]) >> simp[]
+    (irule o2ConcretizeSharedPilotScratchTheory.dalloca_operand_clean_weak >> metis_tac[]) >> simp[]
 QED
 
 Theorem ptr_dalloca_untagged_op_prov[local]:
@@ -326,7 +329,7 @@ QED
 
 Theorem ptr_dalloca_range_cases[local]:
   fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\ inst_wf inst /\
-  opaque_use_ok fn /\ label_positions_ok inst /\
+  opaque_use_ok fn /\ o2_label_positions_ok inst /\
   ptr_ledger_erases dyn births TG G /\ FDOM G SUBSET fn_pv P fn /\
   ptr_mixed_vars births positions TG tn fn ft s t /\
   s.vs_labels = t.vs_labels /\ taint_ok fn tn inst s /\
@@ -361,7 +364,7 @@ Proof
        eval_operand ops.iao_ofst t = SOME y /\ off_s = w2n x /\ off = w2n y /\
        ptr_lookup_transport births positions (op_prov TG ops.iao_ofst) {}
          (SOME x) (SOME y)))` by
-    (irule ptr_current_range_transport >> metis_tac[]) >>
+    (imp_res_tac fn_ptr_ok_concretize_ptr_ok >> irule ptr_current_range_transport >> metis_tac[]) >>
   qexists_tac `off_s` >> simp[] >>
   (Cases_on `?ops. mops = SOME ops /\ op_prov TG ops.iao_ofst <> NONE`
   >- (gvs[] >>
@@ -393,7 +396,7 @@ QED
    the current instruction's memory offsets, not target access ranges. *)
 Theorem ptr_dalloca_access_cases:
   fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\ inst_wf inst /\
-  opaque_use_ok fn /\ label_positions_ok inst /\
+  opaque_use_ok fn /\ o2_label_positions_ok inst /\
   ptr_ledger_erases dyn births TG G /\ FDOM G SUBSET fn_pv P fn /\
   ptr_mixed_vars births positions TG tn fn ft s t /\
   s.vs_labels = t.vs_labels /\ taint_ok fn tn inst s /\

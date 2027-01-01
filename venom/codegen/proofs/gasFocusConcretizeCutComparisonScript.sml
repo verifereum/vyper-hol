@@ -1,5 +1,12 @@
 Theory gasFocusConcretizeCutComparison
-Ancestors concretizePtrComparisonStep[qualified] marker[qualified,ignore_grammar]
+Ancestors
+  ptrStaticDiscipline
+  o2ConcretizeSharedPilotScratch
+  o1SafeUptoOf
+  concretizePtrRow
+  o2UnitShapeDefs[qualified]
+  o2PassContract[qualified]
+  concretizeAnalysisMetadataSchedule[qualified] concretizePtrComparisonStep[qualified] marker[qualified,ignore_grammar]
   concretizePtrComparisonTransport concretizePtrValueTransport
   concretizePtrOrdinaryNext concretizePtrPairedPrefix concretizePtrPairedFields
   concretizePtrStructuralTranscript concretizePtrStructuralTrace
@@ -56,7 +63,7 @@ QED
 
 Theorem ptr_comparison_owner_cut_floor[local]:
   ptr_chrono_history vs C h a /\ gas_cut n vs a.po_state /\
-  ptr_discipline_upto F lo n C vs /\ ctx_has_dalloca C /\
+  ptr_discipline_upto_of F fn_concretize_ptr_ok lo n C vs /\ ctx_has_dalloca C /\
   d <= LENGTH a.po_stack /\
   FLOOKUP (ptr_owner_view d a).cf_state.vs_allocas aid = SOME (b,sz) ==>
   b + sz <= dyn_floor C vs
@@ -73,7 +80,7 @@ Proof
   `(ptr_owner_view d a).cf_state.vs_initial_fmp = vs.vs_initial_fmp` by
     metis_tac[ptrDisciplineEmptyTaintTheory.frame_reachable_initial_fmp] >>
   qpat_assum `frame_reachable F _ _ _ _ _ _ _ _ (ptr_owner_view d a).cf_state`
-    (mp_then Any mp_tac frame_reachable_caches_below_upto) >>
+    (mp_then Any mp_tac frameAllocationOwnershipTheory.frame_reachable_caches_below_upto) >>
   disch_then (qspecl_then [`n`,`lo`] mp_tac) >>
   simp[] >>
   disch_then (qspecl_then [`0`,`aid`,`b`,`sz`] mp_tac) >> simp[dyn_floor_def]
@@ -105,7 +112,7 @@ QED
 
 Theorem ptr_comparison_lookup_values_upto[local]:
   ptr_chrono_history vs C h a /\ gas_cut n vs a.po_state /\
-  ptr_discipline_upto F lo n C vs /\
+  ptr_discipline_upto_of F fn_concretize_ptr_ok lo n C vs /\
   ptr_source_ownership vs C h a tokens registry births PT TG saved /\
   ptr_ledger_erases (dyn_floor C vs) births TG a.po_prov /\
   ptr_active_alloc_geometry (a.po_state :: MAP (\f. f.cf_state) a.po_stack) /\
@@ -175,18 +182,18 @@ Proof
 QED
 
 Theorem ptr_comparison_nonvar_untagged[local]:
-  fn_ptr_ok P f /\ MEM inst (fn_insts f) /\ ptr_static_support P f TG /\
+  fn_concretize_ptr_ok P f /\ MEM inst (fn_insts f) /\ ptr_static_support P f TG /\
   MEM inst.inst_opcode [EQ; LT; GT] /\
   ~(?u v. inst.inst_operands = [Var u; Var v]) ==>
   EVERY (\op. op_prov TG op = NONE) inst.inst_operands
 Proof
   strip_tac >>
   `!v. MEM (Var v) inst.inst_operands ==> v NOTIN fn_pv P f` by
-    (qpat_x_assum `fn_ptr_ok P f` mp_tac >>
-     simp[fn_ptr_ok_def] >> strip_tac >>
+    (qpat_x_assum `fn_concretize_ptr_ok P f` mp_tac >>
+     simp[fn_concretize_ptr_ok_def, fn_static_o2_ptr_ok_def] >> strip_tac >>
      qpat_x_assum `!inst. MEM inst (fn_insts f) ==> _`
        (qspec_then `inst` mp_tac) >> fs[MEM] >>
-     simp[ptr_use_ok_def, is_pointer_preserving_op_def,
+     simp[ptr_use_static_o2_ok_def, ptr_addr_only_def, is_pointer_preserving_op_def,
           mem_write_ops_def, mem_read_ops_def] >> metis_tac[]) >>
   simp[EVERY_MEM] >> rpt strip_tac >> Cases_on `op` >> simp[op_prov_def] >>
   Cases_on `FLOOKUP TG s` >> simp[] >> fs[ptr_static_support_def] >> metis_tac[]
@@ -194,13 +201,13 @@ QED
 
 Theorem ptr_comparison_mixed_values_upto[local]:
   ptr_chrono_history vs C h a /\ gas_cut n vs a.po_state /\
-  ptr_discipline_upto F lo n C vs /\
+  ptr_discipline_upto_of F fn_concretize_ptr_ok lo n C vs /\
   ptr_source_ownership vs C h a tokens registry births PT TG saved /\
   ptr_ledger_erases (dyn_floor C vs) births TG a.po_prov /\
   ptr_active_alloc_geometry (a.po_state :: MAP (\f. f.cf_state) a.po_stack) /\
   ptr_mixed_vars births positions TG a.po_taint a.po_fn g a.po_state t /\
   a.po_state.vs_labels = t.vs_labels /\
-  fn_ptr_ok P a.po_fn /\ MEM a.po_inst (fn_insts a.po_fn) /\
+  fn_concretize_ptr_ok P a.po_fn /\ MEM a.po_inst (fn_insts a.po_fn) /\
   ptr_static_support P a.po_fn TG /\
   EVERY (\op. ptr_nonopaque_operand a.po_fn op /\ op_taint a.po_taint op = {})
     a.po_inst.inst_operands /\
@@ -241,13 +248,13 @@ QED
 
 Theorem ptr_comparison_execution_upto[local]:
   ptr_chrono_history vs C h a /\ gas_cut n vs a.po_state /\
-  ptr_discipline_upto F lo n C vs /\
+  ptr_discipline_upto_of F fn_concretize_ptr_ok lo n C vs /\
   ptr_source_ownership vs C h a tokens registry births PT TG saved /\
   ptr_ledger_erases (dyn_floor C vs) births TG a.po_prov /\
   ptr_active_alloc_geometry (a.po_state :: MAP (\f. f.cf_state) a.po_stack) /\
   ptr_mixed_vars births positions TG a.po_taint a.po_fn g a.po_state t /\
   a.po_state.vs_labels = t.vs_labels /\
-  fn_ptr_ok P a.po_fn /\ MEM a.po_inst (fn_insts a.po_fn) /\
+  fn_concretize_ptr_ok P a.po_fn /\ MEM a.po_inst (fn_insts a.po_fn) /\
   ptr_static_support P a.po_fn TG /\
   EVERY (\op. ptr_nonopaque_operand a.po_fn op /\ op_taint a.po_taint op = {})
     a.po_inst.inst_operands /\
@@ -293,10 +300,11 @@ Theorem ptr_focus_comparison_step:
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
-  o1_ctx_shape C /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
+  o1_ctx_shape_at ShapeO2 C /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ callee_first names C.ctx_functions /\
-  o1_initial_state_ok vs /\ ptr_discipline_upto F lo n C vs /\
+  o1_initial_state_ok vs /\ ptr_discipline_upto_of F fn_concretize_ptr_ok lo n C vs /\
   gas_cut n vs at.po_state /\
   frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
@@ -323,7 +331,7 @@ Proof
   `MEM a.po_inst (fn_insts a.po_fn)` by
     (fs[active_inst_def, fn_insts_MEM] >> metis_tac[MEM_EL]) >>
   `EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions` by
-    (fs[o1_ctx_shape_def, o1_fn_shape_def, wf_function_def,
+    (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, wf_function_def,
         EVERY_MEM, fn_inst_wf_def, fn_insts_MEM] >> metis_tac[]) >>
   `inst_wf a.po_inst` by
     (qpat_assum `EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions`
@@ -338,9 +346,9 @@ Proof
   `~is_terminator a.po_inst.inst_opcode /\ a.po_inst.inst_opcode <> INVOKE /\
    a.po_inst.inst_opcode <> NOP /\ a.po_inst.inst_opcode <> ALLOCA` by
     (fs[MEM] >> simp[is_terminator_def]) >>
-  `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
-    (fs[ptr_discipline_upto_def, EVERY_MEM] >> metis_tac[]) >>
-  `?P. fn_ptr_ok P a.po_fn /\ ptr_static_support P a.po_fn TG` by
+  `?P. EVERY (fn_concretize_ptr_ok P) C.ctx_functions` by
+    (fs[ptr_discipline_upto_of_def, EVERY_MEM] >> metis_tac[]) >>
+  `?P. fn_concretize_ptr_ok P a.po_fn /\ ptr_static_support P a.po_fn TG` by
     (drule_all ptr_focus_source_tagged_support >> fs[EVERY_MEM] >> metis_tac[]) >>
   suspend "execution"
 QED
@@ -399,7 +407,7 @@ Resume ptr_focus_comparison_step[operands]:
   `EVERY (ptr_nonopaque_operand a.po_fn) a.po_inst.inst_operands` by
     (irule ptr_nonopaque_instruction_operands >>
      `opaque_use_ok a.po_fn` by
-       (fs[o1_ctx_shape_def, o1_fn_shape_def, fn_shape_ok_def, EVERY_MEM] >> metis_tac[]) >>
+       (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, o2UnitShapeDefsTheory.fn_shape_ok_at_def, EVERY_MEM] >> metis_tac[]) >>
      fs[MEM]) >>
   fs[MEM, taint_ok_def, EVERY_MEM] >> rpt strip_tac >>
   qpat_x_assum `!op. MEM op _ /\ _ ==> _` (qspec_then `op` mp_tac) >>
@@ -408,12 +416,12 @@ QED
 
 Resume ptr_focus_comparison_step[attach]:
   markerLib.RESUME_TAC >>
-  `o1_fn_shape C a.po_fn` by
-    (qpat_assum `o1_ctx_shape C` (mp_tac o REWRITE_RULE [o1_ctx_shape_def, EVERY_MEM]) >>
+  `o1_fn_shape_at ShapeO2 C a.po_fn` by
+    (qpat_assum `o1_ctx_shape_at ShapeO2 C` (mp_tac o REWRITE_RULE [o2PassContractTheory.o1_ctx_shape_at_def, EVERY_MEM]) >>
      simp[]) >>
   `EVERY bb_well_formed a.po_fn.fn_blocks /\ ALL_DISTINCT (fn_labels a.po_fn)` by
-    (qpat_assum `o1_fn_shape C a.po_fn`
-       (mp_tac o REWRITE_RULE [o1_fn_shape_def, wf_function_def, EVERY_MEM]) >>
+    (qpat_assum `o1_fn_shape_at ShapeO2 C a.po_fn`
+       (mp_tac o REWRITE_RULE [o2PassContractTheory.o1_fn_shape_at_def, wf_function_def, EVERY_MEM]) >>
      simp[EVERY_MEM]) >>
   `?i. active_inst a.po_fn i
      ((update_var out v a.po_state) with vs_inst_idx := SUC a.po_state.vs_inst_idx)` by
@@ -424,7 +432,7 @@ Resume ptr_focus_comparison_step[attach]:
   `ALL_DISTINCT (fn_labels at.po_fn)` by
     (fs[ptr_paired_code_def] >> metis_tac[fn_labels_def, concretize_positions_labels]) >>
   drule ptr_paired_stage_local_allocas >>
-  disch_then (qspecl_then [`o1_walk_view rpolicy 2`,`rpolicy`] mp_tac) >>
+  disch_then (qspecl_then [`view`,`rpolicy`] mp_tac) >>
   simp[] >> strip_tac >>
   `ptr_paired_sample positions z zt
      (tokens,registry,births,PT,step_prov PT TG a.po_inst z.po_state,saved,entries)` by

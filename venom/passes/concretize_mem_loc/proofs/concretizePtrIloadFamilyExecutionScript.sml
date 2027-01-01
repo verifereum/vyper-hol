@@ -1,5 +1,7 @@
 Theory concretizePtrIloadFamilyExecution
-Ancestors concretizeMemLocDefs concretizePtrLoadTransport
+Ancestors
+  o2ConcretizeSharedPilotScratch
+  concretizeMemLocDefs concretizePtrLoadTransport
   concretizePtrMloadExecution concretizePtrMloadEndpoint
   concretizePtrMloadRecovery concretizePtrMixedLoadTransport
   concretizePtrOpaqueRetpc stackPlanGen stackPlanTypes
@@ -45,6 +47,7 @@ Theorem ptr_paired_iload_execution_back_static:
         a.po_fn at.po_fn s' t'
 Proof
   strip_tac >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   drule ptr_paired_prefix_endpoint >> strip_tac >>
   drule ptr_paired_prefix_transcript >> strip_tac >>
   drule ptr_structural_transcript_erasure >> strip_tac >>

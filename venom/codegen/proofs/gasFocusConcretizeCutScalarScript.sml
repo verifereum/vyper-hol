@@ -1,5 +1,9 @@
 Theory gasFocusConcretizeCutScalar
 Ancestors
+  concretizePtrRow
+  o2UnitShapeDefs[qualified]
+  o2PassContract[qualified]
+  concretizeAnalysisMetadataSchedule[qualified]
   gasFocusConcretizeTaggedSupport concretizePtrScalarCoreProducer
   concretizePtrShiftProducer concretizePtrReturnTransport concretizePtrOpaqueRetpc
   concretizePtrPairedPrefix concretizePtrPairedFields concretizePtrOrdinaryNext
@@ -90,7 +94,7 @@ Proof
 QED
 
 Theorem focus_scalar_core_transport[local]:
-  fn_ptr_ok P f /\ opaque_use_ok f /\ MEM i (fn_insts f) /\
+  fn_concretize_ptr_ok P f /\ opaque_use_ok f /\ MEM i (fn_insts f) /\
   taint_ok f tn i s /\ ptr_static_support P f (TG : string |-> num # num) /\
   ptr_mixed_vars births positions TG tn f g s t /\ s.vs_labels = t.vs_labels /\
   MEM i.inst_opcode
@@ -122,7 +126,7 @@ Proof
 QED
 
 Theorem focus_scalar_transport[local]:
-  fn_ptr_ok P f /\ opaque_use_ok f /\ MEM i (fn_insts f) /\ inst_wf i /\
+  fn_concretize_ptr_ok P f /\ opaque_use_ok f /\ MEM i (fn_insts f) /\ inst_wf i /\
   taint_ok f tn i s /\ ptr_static_support P f (TG : string |-> num # num) /\
   ptr_mixed_vars births positions TG tn f g s t /\ s.vs_labels = t.vs_labels /\
   MEM i.inst_opcode
@@ -151,10 +155,11 @@ Theorem ptr_focus_scalar_step:
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
-  o1_ctx_shape C /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
+  o1_ctx_shape_at ShapeO2 C /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\
-  (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
+  (?P. EVERY (fn_concretize_ptr_ok P) C.ctx_functions) /\
   taint_ok a.po_fn a.po_taint a.po_inst a.po_state /\
   at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
   MEM a.po_inst.inst_opcode
@@ -179,7 +184,7 @@ Proof
      drule ptr_chrono_history_reachable >> simp[ptr_observation_reachable_def] >>
      simp[Once frame_reachable_cases] >> metis_tac[]) >>
   `EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions` by
-    (fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM, fn_inst_wf_def, fn_insts_MEM] >>
+    (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, EVERY_MEM, fn_inst_wf_def, fn_insts_MEM] >>
      metis_tac[]) >>
   drule_all ptr_focus_source_tagged_support >> strip_tac >>
   `MEM a.po_inst (fn_insts a.po_fn)` by
@@ -199,9 +204,9 @@ Proof
   `~retpc_var a.po_fn out` by
     (irule noncopy_output_not_retpc >>
      conj_tac >- fs[EVERY_MEM] >> qexists_tac `a.po_inst` >> simp[]) >>
-  `fn_ptr_ok P a.po_fn /\ opaque_use_ok a.po_fn /\
+  `fn_concretize_ptr_ok P a.po_fn /\ opaque_use_ok a.po_fn /\
    EVERY bb_well_formed a.po_fn.fn_blocks /\ ALL_DISTINCT (fn_labels a.po_fn)` by
-    (fs[o1_ctx_shape_def, o1_fn_shape_def, fn_shape_ok_def, wf_function_def,
+    (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, o2UnitShapeDefsTheory.fn_shape_ok_at_def, wf_function_def,
         EVERY_MEM] >> metis_tac[]) >>
   `at.po_inst = a.po_inst` by gvs[concretize_positions_unchanged] >>
   qpat_assum `ptr_chrono_step C' at zt` mp_tac >>
@@ -241,7 +246,7 @@ Resume ptr_focus_scalar_step[attach]:
   `ALL_DISTINCT (fn_labels at.po_fn)` by
     (fs[ptr_paired_code_def] >> metis_tac[fn_labels_def, concretize_positions_labels]) >>
   drule ptr_paired_stage_local_allocas >>
-  disch_then (qspecl_then [`o1_walk_view rpolicy 2`, `rpolicy`] mp_tac) >>
+  disch_then (qspecl_then [`view`, `rpolicy`] mp_tac) >>
   simp[] >> strip_tac >>
   `ptr_paired_sample positions z zt
      (tokens,registry,births,PT,step_prov PT TG a.po_inst z.po_state,saved,entries)` by

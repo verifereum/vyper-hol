@@ -2483,6 +2483,23 @@ Proof
   simp[] >> irule mm_label_origin_trans >> qexists_tac `mid` >> simp[]
 QED
 
+Theorem mm_supply_entry_label:
+  wf_function f /\ ir_supply_covers_fn sp f /\
+  mmTransformSupply$transform_function_supply sp f = (h,sp') ==>
+  fn_entry_label h = fn_entry_label f
+Proof
+  strip_tac >>
+  `mm_ids_ok sp (fn_insts f)` by
+    (simp[] >> conj_tac
+     >- fs[wf_function_def, venomInstIdsPropsTheory.fn_inst_ids_distinct_all_distinct] >>
+     metis_tac[algebraicOptSupplyProofsTheory.ao_initial_inst_id_bound]) >>
+  fs[mmSupplyWalkWfProofsTheory.transform_function_supply_fold] >>
+  drule_all (SIMP_RULE (srw_ss()) [] mm_supply_label_fold) >>
+  strip_tac >>
+  Cases_on `f.fn_blocks` >> Cases_on `h.fn_blocks` >>
+  gvs[fn_labels_def, fn_entry_label_def, entry_block_def]
+QED
+
 (* Track the pending DLOAD IDs through the load fold. Local block edits
    retain their source instruction or emit label-free memory operations. *)
 Theorem mm_data_refs_ok:

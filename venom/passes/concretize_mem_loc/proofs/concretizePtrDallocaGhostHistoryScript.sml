@@ -1,5 +1,6 @@
 Theory concretizePtrDallocaGhostHistory
 Ancestors
+  o2ConcretizeSharedPilotScratch
   ptrSafeRun[qualified]
   concretizePtrDallocaRuntimeHistory concretizePtrDallocaMemorySteps
   concretizePtrDallocaActualWrites concretizeStepStructure
@@ -83,6 +84,7 @@ Theorem ptr_dalloca_ghost_history_static:
         base+ix IN (EL n h).po_taint.t_mem)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   drule ptr_paired_prefix_transcript >> strip_tac >>
   drule ptr_paired_prefix_samples >> strip_tac >>
   drule ptr_paired_prefix_memory >> strip_tac >>

@@ -1,5 +1,7 @@
 Theory concretizePtrMcopyEndpoint
-Ancestors concretizePtrMloadEndpoint concretizePtrWritePurity concretizePtrTaggedSupport
+Ancestors
+  o2ConcretizeSharedPilotScratch
+  concretizePtrMloadEndpoint concretizePtrWritePurity concretizePtrTaggedSupport
   concretizePtrMstoreProducer concretizePtrMloadIntegrationAudit
   concretizePtrOpaqueRetpc stackPlanGen stackPlanTypes
   concretizePtrPairedPrefix concretizePtrStructuralTranscript
@@ -13,6 +15,7 @@ Ancestors concretizePtrMloadEndpoint concretizePtrWritePurity concretizePtrTagge
   arithmetic concretizePtrPairedFields finite_map words memLocDefs
   concretizePtrHistoricalPlacement concretizePtrPlacementBounds
   concretizePtrStagePlacements concretizePtrComparisonTransport
+  concretizePtrRow
 
 Theorem ptr_paired_mcopy_endpoint_inputs_memory_static:
   ptr_paired_memory_prefix R lp positions lo vs C C'
@@ -50,6 +53,7 @@ Theorem ptr_paired_mcopy_endpoint_inputs_memory_static:
       OK (mcopy (w2n d) (w2n r) (w2n n) a.po_state))
 Proof
   strip_tac >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   drule ptr_paired_memory_endpoint >> strip_tac >>
   drule ptr_paired_memory_transcript >> strip_tac >>
   drule ptr_structural_transcript_erasure >> strip_tac >>
@@ -129,7 +133,7 @@ Resume ptr_paired_mcopy_endpoint_inputs_memory_static[purity]:
      <|iao_ofst := dop; iao_size := SOME nop; iao_max_size := SOME nop|>` by
     simp[mem_write_ops_def] >>
   `op_prov TG nop = NONE` by
-    (drule ptr_write_max_size_no_provenance >> simp[] >>
+    (imp_res_tac fn_ptr_ok_concretize_ptr_ok >> drule ptr_write_max_size_no_provenance >> simp[] >>
      disch_then drule >> simp[]) >>
   suspend "evaluations"
 QED

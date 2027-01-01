@@ -8,13 +8,13 @@ Ancestors concretizeLayoutCutSafe concretizeLayoutPhaseOrigin concretizeLayoutHa
 Theorem layout_stop_sink_halt:
   ~g.lop_pending /\ layout_ordinary_entry D lo vs0 C C' q0 es qs q g s t /\
   g.lop_config = JointConfig stk PG G tn fn inst s oms om hs h /\
-  MEM inst.inst_opcode [STOP; SINK] /\ layout_cut_safe D lo ncut vs0 C q /\
+  MEM inst.inst_opcode [STOP; SINK] /\ layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C q /\
   active_inst fn inst s /\ step_inst fuel C inst s = Halt post ==>
   ?tpost. step_inst fuel' C' inst t = Halt tpost /\
     dead_result_rel D (Halt post) (Halt tpost)
 Proof
   strip_tac >>
-  `gas_cut ncut vs0 s /\ ptr_discipline_upto F lo ncut C vs0` by
+  `gas_cut ncut vs0 s /\ ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut C vs0` by
     (drule_all layout_ordinary_entry_cut >> simp[]) >>
   `layout_ordinary_trace vs0 C q0 es qs q g s /\
    layout_ordinary_state D lo C' q0 es qs g s t` by
@@ -37,7 +37,7 @@ Proof
     (Q.INST [`D` |-> `<| d_stor := K (K UNIV); d_trans := K (K UNIV);
       d_imm := K UNIV; d_ret := K {} |>`]
       (SPEC_ALL concretize_stop_sink_complete))) >> strip_tac >>
-  `taint_within_upto F D ncut C vs0` by fs[layout_cut_safe_def] >>
+  `taint_within_upto F D ncut C vs0` by fs[layout_cut_safe_of_def] >>
   drule_all taint_within_upto_halt >> strip_tac >>
   qexists_tac `post'` >> conj_tac
   >- simp[step_inst_non_invoke] >>

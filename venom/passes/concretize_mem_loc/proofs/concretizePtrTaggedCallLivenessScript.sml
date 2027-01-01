@@ -1,5 +1,9 @@
 Theory concretizePtrTaggedCallLiveness
-Ancestors concretizePtrTaggedCallOrigins concretizePtrTaggedOrigins
+Ancestors
+  concretizePtrRow
+  o2ConcretizeSharedPilotScratch
+  o2PassContract[qualified]
+  concretizeAnalysisMetadataSchedule[qualified] concretizePtrTaggedCallOrigins concretizePtrTaggedOrigins
   concretizePtrSourceOwnership concretizePtrActivationBirths
   concretizePtrActivationChronology concretizePtrChronologicalHistory
   concretizePtrRuntimeGeneration concretizePtrOwnerConflict
@@ -44,7 +48,7 @@ Theorem ptr_source_tagged_owner_call_liveset:
   ptr_source_ownership vs C h a tokens registry births PT TG saved /\
   n < LENGTH a.po_stack /\ EL (SUC n) tokens = owner /\
   FLOOKUP TG v = SOME (owner,aid) /\ fn = (EL n a.po_stack).cf_fn /\
-  fn_ptr_ok P fn /\ ssa_form fn /\ wf_function fn /\ all_reachable fn /\
+  fn_concretize_ptr_ok P fn /\ ssa_form fn /\ wf_function fn /\ all_reachable fn /\
   pre_fmp_syntax_ok fn /\ ~allocation_is_dynamic (dfg_build_function fn) (Allocation aid) /\
   fn_inst_wf fn /\ EVERY inst_wf (fn_insts fn) /\
   ptr_history_cfg_ok fn (cfg_analyze fn) ==>
@@ -85,9 +89,10 @@ QED
 
 Theorem ptr_output_tagged_ancestor_destination_separation_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
   EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
-  o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
+  o1_ctx_shape_at ShapeO2 C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   ptr_chrono_history vs C h endpoint /\ t < LENGTH h /\
   stk = (EL t h).po_stack /\ n < LENGTH stk /\ k <= n /\
@@ -96,9 +101,9 @@ Theorem ptr_output_tagged_ancestor_destination_separation_static:
   FLOOKUP ds.vs_allocas bid = SOME (db,sb) /\
   fn = (EL n stk).cf_fn /\
   addr = ((EL n stk).cf_state.vs_current_bb,(EL n stk).cf_state.vs_inst_idx) /\
-  o1_walk_view rpolicy 2 C' fn observed /\
+  view C' fn observed /\
   ctx_fn_names observed.cu_context = ctx_fn_names C /\
-  fn.fn_eom = NONE /\ fn_ptr_ok P fn /\ pre_fmp_syntax_ok fn /\
+  fn.fn_eom = NONE /\ fn_concretize_ptr_ok P fn /\ pre_fmp_syntax_ok fn /\
   wf_function fn /\ ptr_history_cfg_ok fn (cfg_analyze fn) /\
   concretize_function_fuel_in_context (concretize_memloc_fuel fn)
     observed.cu_context reserved fn = SOME fn' /\
@@ -127,7 +132,7 @@ Proof
   TRY (qexists_tac `P` >> first_assum ACCEPT_TAC >> NO_TAC) >>
   qexistsl_tac [`C`, `C'`, `Allocation aid`, `addr`, `db`, `desc`, `ds`,
     `endpoint`, `fn'`, `h`, `items`, `k`, `xs`, `n`, `names`, `out`,
-    `reserved`, `rpolicy`, `s`, `stk`, `t`, `vs`] >>
+    `reserved`, `rpolicy`, `s`, `stk`, `t`, `view`, `vs`] >>
   simp[] >> metis_tac[]
 QED
 
@@ -163,7 +168,12 @@ Theorem ptr_output_tagged_ancestor_destination_separation:
   ?pb. MEM (Allocation bid,pb,sb) (imported_mems_used observed.cu_context fn) /\
     reserved_intervals_disjoint (pa,sa) (pb,sb)
 Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL ptr_output_tagged_ancestor_destination_separation_static) >>
+  rpt gen_tac >>
+  mp_tac (Q.INST [`view` |-> `o1_walk_view rpolicy 2`]
+    (SPEC_ALL ptr_output_tagged_ancestor_destination_separation_static)) >>
+  pure_rewrite_tac[concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept] >>
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
+  mp_tac o1_ctx_shape_implies_o2 >>
+  mp_tac fn_ptr_ok_concretize_ptr_ok >>
   tautLib.TAUT_TAC
 QED

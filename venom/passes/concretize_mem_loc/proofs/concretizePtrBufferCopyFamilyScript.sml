@@ -3,6 +3,8 @@
  *)
 Theory concretizePtrBufferCopyFamily
 Ancestors
+  o2ConcretizeSharedPilotScratch
+  concretizeAnalysisMetadataSchedule[qualified]
   concretizePtrStorageReadProducer concretizePtrBufferCopyContent
   concretizePtrPairedPrefixProbe
   concretizePtrOpaqueRetpc ptrDiscipline memLocDefs list pointerConfinedDefs
@@ -304,6 +306,7 @@ Theorem ptr_paired_prefix_buffer_copy_static[local]:
       tokens registry births PT TG' saved entries
       (H ++ [(tokens,registry,births,PT,TG',saved,entries)]) calls (ws ++ extra)
 Proof
+  assume_tac concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept >>
   strip_tac >>
   drule ptr_paired_prefix_endpoint >> strip_tac >>
   drule ptr_paired_prefix_transcript >> strip_tac >>
@@ -316,7 +319,8 @@ Proof
   `dyn_floor C a.po_state = dyn_floor C vs` by
     (drule ptrDisciplineEmptyTaintTheory.frame_reachable_initial_fmp >>
      simp[dyn_floor_def]) >>
-  `MEM a.po_fn C.ctx_functions` by (drule_all ptr_frame_sizes_static >> simp[]) >>
+  `MEM a.po_fn C.ctx_functions` by (imp_res_tac o1_ctx_shape_implies_o2 >>
+    drule_all ptr_frame_sizes_static >> simp[]) >>
   `active_inst a.po_fn a.po_inst a.po_state` by
     (qpat_x_assum `frame_reachable F _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[Once frame_reachable_cases] >> metis_tac[]) >>
@@ -413,6 +417,7 @@ Proof
     (fs[o1_ctx_shape_def, o1_fn_shape_def, wf_function_def, EVERY_MEM] >> metis_tac[]) >>
   `ALL_DISTINCT (fn_labels at.po_fn)` by
     (fs[ptr_paired_code_def] >> metis_tac[fn_labels_def, concretize_positions_labels]) >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   drule ptr_paired_stage_local_allocas >>
   disch_then (qspecl_then [`o1_walk_view rpolicy 2`,`rpolicy`] mp_tac) >>
   simp[] >> strip_tac >>
@@ -484,7 +489,8 @@ Proof
   `!aid pos sz. FLOOKUP positions (Allocation aid) = SOME (pos,sz) ==>
     pos + sz < dimword(:256)` by
     (drule ptr_paired_prefix_placements >> strip_tac >>
-     rpt strip_tac >> irule ptr_stage_placements_strict_bound >>
+     rpt strip_tac >> imp_res_tac o1_ctx_shape_implies_o2 >>
+       irule ptr_stage_placements_strict_bound >>
      rpt (goal_assum (drule_at Any))) >>
   `LENGTH H = LENGTH h /\ 0 < LENGTH h /\ LAST h = a /\ LAST ht = at /\
    LENGTH ht = SUC (LENGTH done)` by

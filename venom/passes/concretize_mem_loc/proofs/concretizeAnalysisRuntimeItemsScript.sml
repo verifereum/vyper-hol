@@ -1,5 +1,7 @@
 Theory concretizeAnalysisRuntimeItems
-Ancestors venomWfProps concretizeAnalysisOpenCallSummary concretizeAnalysisStageSizes
+Ancestors
+  o2ConcretizeSharedPilotScratch[qualified]
+  venomWfProps concretizeAnalysisOpenCallSummary concretizeAnalysisStageSizes
   concretizeAnalysisOwnership concretizeAnalysisCollection frameHistoryCfg
   concretizeAnalysisSizes staticLayoutAllocatorProofs concretizeMemLocDefs
   frameDemandOwnership frameOpenCall frameActivationCache frameJointTransition frameJointTrace frameOriginHistory
@@ -33,13 +35,13 @@ Proof
 QED
 
 Theorem activation_cache_source_owner:
-  joint_config_reachable vs0 C q /\ o1_ctx_shape C /\
+  joint_config_reachable vs0 C q /\ o1_ctx_shape_at ShapeO2 C /\
   activation_cache q d owner aid (b,sz) ==>
   MEM owner C.ctx_functions
 Proof
   strip_tac >>
   `EVERY wf_function C.ctx_functions` by
-    (gvs[EVERY_MEM, o1_ctx_shape_def] >> metis_tac[o1_fn_shape_def]) >>
+    (gvs[EVERY_MEM, o2PassContractTheory.o1_ctx_shape_at_def] >> metis_tac[o2PassContractTheory.o1_fn_shape_at_components]) >>
   Cases_on `q` >> gvs[joint_config_reachable_def] >>
   drule joint_origin_history_erasure >> strip_tac >>
   drule origin_frame_erasure >> strip_tac >>
@@ -163,7 +165,7 @@ QED
 
 Theorem activation_cache_source_allocation_static[local]:
   joint_config_reachable vs0 C q /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
-  o1_ctx_shape C /\ ctx_inst_ids_distinct C /\
+  o1_ctx_shape_at ShapeO2 C /\ ctx_inst_ids_distinct C /\
   activation_cache q d owner aid (b,sz) ==>
   MEM owner C.ctx_functions /\
   ?inst n. MEM inst (fn_insts owner) /\ inst.inst_opcode = ALLOCA /\
@@ -173,8 +175,8 @@ Proof
   `MEM owner C.ctx_functions` by metis_tac[activation_cache_source_owner] >>
   simp[] >>
   `EVERY (\f. fn_inst_wf f /\ fn_inst_ids_distinct f) C.ctx_functions` by
-    (gvs[EVERY_MEM, o1_ctx_shape_def] >> rpt strip_tac >>
-     metis_tac[o1_fn_shape_def, source_member_ids_distinct]) >>
+    (gvs[EVERY_MEM, o2PassContractTheory.o1_ctx_shape_at_def] >> rpt strip_tac >>
+     metis_tac[o2PassContractTheory.o1_fn_shape_at_components, source_member_ids_distinct]) >>
   `?inst. MEM inst (fn_insts owner) /\
     inst.inst_opcode = ALLOCA /\ inst.inst_id = aid` by
     metis_tac[activation_cache_source_instruction_static] >>
@@ -199,12 +201,13 @@ Theorem activation_cache_source_allocation:
 Proof
   rpt gen_tac >> mp_tac (SPEC_ALL activation_cache_source_allocation_static) >>
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
+  mp_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >>
   tautLib.TAUT_TAC
 QED
 
 Theorem activation_cache_source_static_item_static:
   joint_config_reachable vs0 C q /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
-  o1_ctx_shape C /\ ctx_inst_ids_distinct C /\
+  o1_ctx_shape_at ShapeO2 C /\ ctx_inst_ids_distinct C /\
   activation_cache q d owner aid (b,sz) ==>
   ?items. static_alloca_items owner = SOME items /\
     MEM (Allocation aid,sz) items
@@ -226,22 +229,24 @@ Theorem activation_cache_source_static_item:
 Proof
   rpt gen_tac >> mp_tac (SPEC_ALL activation_cache_source_static_item_static) >>
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
+  mp_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >>
   tautLib.TAUT_TAC
 QED
 
 Theorem joint_open_call_runtime_summary_static:
-  joint_trace vs0 C q0 es qs q /\ o1_ctx_shape C /\ c < j /\ j <= LENGTH es /\
+  joint_trace vs0 C q0 es qs q /\ o1_ctx_shape_at ShapeO2 C /\ c < j /\ j <= LENGTH es /\
   EL c (q0::qs) = JointConfig stk0 PG0 G0 tn0 caller invoke s0 oms0 om0 hs0 h0 /\
   joint_transition C (EL c (q0::qs)) NONE (EL (SUC c) (q0::qs)) /\
   EL j (q0::qs) = JointConfig stk PG G tn owner inst s oms om hs h /\
   (!k. c < k /\ k <= j ==> LENGTH stk0 < activation_depth (EL k (q0::qs))) /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\
   EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
   callee_first names C.ctx_functions /\ ctx_inst_ids_distinct C /\
   (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\ static_alloca_items owner = SOME items /\
   FLOOKUP s.vs_allocas aid = SOME (b,sz) /\ b <= byte /\ byte < b + sz /\
-  o1_walk_view rpolicy 2 C' caller observed ==>
+  view C' caller observed ==>
   ?root name ops g p.
     invoke.inst_opcode = INVOKE /\ invoke.inst_operands = Label name :: ops /\
     lookup_function name C.ctx_functions = SOME root /\
@@ -251,8 +256,8 @@ Theorem joint_open_call_runtime_summary_static:
 Proof
   strip_tac >>
   `EVERY (\f. fn_inst_wf f /\ fn_inst_ids_distinct f) C.ctx_functions` by
-    (gvs[EVERY_MEM, o1_ctx_shape_def] >> rpt strip_tac >>
-     metis_tac[o1_fn_shape_def, source_member_ids_distinct]) >>
+    (gvs[EVERY_MEM, o2PassContractTheory.o1_ctx_shape_at_def] >> rpt strip_tac >>
+     metis_tac[o2PassContractTheory.o1_fn_shape_at_components, source_member_ids_distinct]) >>
   `SUC (j-1) = j /\ j-1 < LENGTH es` by decide_tac >>
   `joint_config_reachable vs0 C (EL j (q0::qs))` by
     (drule joint_trace_edge_at >> disch_then (qspec_then `j-1` mp_tac) >>
@@ -288,23 +293,27 @@ Theorem joint_open_call_runtime_summary:
     lookup_function root.fn_name observed.cu_context.ctx_functions = SOME g /\
     MEM (Allocation aid,p,sz) g.fn_mems_used
 Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL joint_open_call_runtime_summary_static) >>
+  rpt gen_tac >> mp_tac (PURE_REWRITE_RULE
+    [concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept, AND_CLAUSES]
+    (Q.INST [`view` |-> `o1_walk_view rpolicy 2`] (SPEC_ALL joint_open_call_runtime_summary_static))) >>
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
+  mp_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >>
   tautLib.TAUT_TAC
 QED
 
 Theorem joint_open_call_activation_summary_static:
-  joint_trace vs0 C q0 es qs q /\ o1_ctx_shape C /\ c < n /\ n <= LENGTH es /\
+  joint_trace vs0 C q0 es qs q /\ o1_ctx_shape_at ShapeO2 C /\ c < n /\ n <= LENGTH es /\
   EL c (q0::qs) = JointConfig stk0 PG0 G0 tn0 caller invoke s0 oms0 om0 hs0 h0 /\
   joint_transition C (EL c (q0::qs)) NONE (EL (SUC c) (q0::qs)) /\
   (!k. c < k /\ k <= n ==> LENGTH stk0 < activation_depth (EL k (q0::qs))) /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\
   EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
   callee_first names C.ctx_functions /\ ctx_inst_ids_distinct C /\
   (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\ static_alloca_items owner = SOME items /\
   activation_cache (EL n (q0::qs)) d owner aid (b,sz) /\ LENGTH stk0 < d /\
-  b <= byte /\ byte < b + sz /\ o1_walk_view rpolicy 2 C' caller observed ==>
+  b <= byte /\ byte < b + sz /\ view C' caller observed ==>
   ?root name ops g p.
     invoke.inst_opcode = INVOKE /\ invoke.inst_operands = Label name :: ops /\
     lookup_function name C.ctx_functions = SOME root /\
@@ -349,8 +358,11 @@ Theorem joint_open_call_activation_summary:
     lookup_function root.fn_name observed.cu_context.ctx_functions = SOME g /\
     MEM (Allocation aid,p,sz) g.fn_mems_used
 Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL joint_open_call_activation_summary_static) >>
+  rpt gen_tac >> mp_tac (PURE_REWRITE_RULE
+    [concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept, AND_CLAUSES]
+    (Q.INST [`view` |-> `o1_walk_view rpolicy 2`] (SPEC_ALL joint_open_call_activation_summary_static))) >>
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
+  mp_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >>
   tautLib.TAUT_TAC
 QED
 

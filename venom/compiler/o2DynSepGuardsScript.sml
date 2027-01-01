@@ -58,7 +58,7 @@ Proof
   metis_tac[MEM, MEM_REVERSE]
 QED
 
-Theorem dyn_kept_visit_pair[local]:
+Theorem dyn_kept_visit_pair:
   dyn_alloc_site i t = dyn_alloc_site i s /\
   set i.inst_outputs SUBSET kept /\
   (!x. MEM (Var x) i.inst_operands ==> x IN kept) /\
@@ -1347,7 +1347,7 @@ Proof
   simp[EL_APPEND_EQN,DROP_APPEND2] >> metis_tac[]
 QED
 
-Theorem dyn_visit_map_V_append[local]:
+Theorem dyn_visit_map_V_append:
   dyn_visit_map_V V R0' R0 us xs St1 m /\
   dyn_visit_map_V V (FOLDL visit_step R0' xs) (FOLDL visit_step R0 us) vs ys St2 n /\
   xs <> [] /\ ~St1 (LENGTH xs - 1) /\
@@ -1410,6 +1410,64 @@ Proof
   `?h. h < LENGTH ys /\ ~St2 h /\ n h = k - LENGTH us` by metis_tac[] >>
   qexists_tac `LENGTH xs + h` >> simp[]
 QED
+
+Triviality dyn_visit_map_V_source_append:
+  dyn_visit_map_V V R0' R0 us xs St m ==> dyn_visit_map_V V R0' R0 (us ++ vs) xs St m
+Proof
+  BETA_TAC >> simp[dyn_visit_sim_roots_def] >> strip_tac >> simp[EL_APPEND_EQN] >>
+  rpt conj_tac >> rpt strip_tac >> `m j < LENGTH us` by metis_tac[] >> simp[]
+  >- (`m j <= LENGTH us` by decide_tac >> simp[TAKE_APPEND1] >> metis_tac[])
+  >- (`m j <= LENGTH us` by decide_tac >> simp[TAKE_APPEND1] >> metis_tac[])
+  >- (`m i < m j` by metis_tac[] >>
+      `SUC (m i) <= LENGTH us /\ m j - SUC (m i) <= LENGTH us - SUC (m i)` by decide_tac >>
+      simp[DROP_APPEND1,TAKE_APPEND1,LENGTH_DROP] >> metis_tac[])
+  >- metis_tac[] >>
+  `k < LENGTH us` by decide_tac >> fs[] >> metis_tac[]
+QED
+
+Theorem dyn_visit_run_fold_V:
+  (!n k d d' s t R0' R0. 2 * SUC n <= k /\ A R0' R0 s t ==>
+    ?us xs vs St m.
+      frame_visits p (trace_blocks p d k C f s) = us ++ vs /\
+      dyn_visit_map_V V R0' R0 us xs St m /\
+      (frame_visits p (trace_blocks p d' (SUC n) C g t) = xs \/
+       ?k' ds u v.
+         2 * n <= k' /\
+         A (FOLDL visit_step R0' xs) (FOLDL visit_step R0 us) u v /\
+         vs = frame_visits p (trace_blocks p ds k' C f u) /\
+         frame_visits p (trace_blocks p d' (SUC n) C g t) =
+           xs ++ frame_visits p (trace_blocks p (SUC d') n C g v) /\
+         xs <> [] /\ ~St (LENGTH xs - 1) /\
+         EVERY (\w. (!R. (visit_step R w).re_vars = R.re_vars) /\
+           (case w of (e,fn,i,z) => dyn_alloc_site i z = NONE))
+           (DROP (SUC (m (LENGTH xs - 1))) us))) ==>
+  !n k d d' s t R0' R0. 2 * n <= k /\ A R0' R0 s t ==>
+    ?St m. dyn_visit_map_V V R0' R0 (frame_visits p (trace_blocks p d k C f s))
+      (frame_visits p (trace_blocks p d' n C g t)) St m
+Proof
+  strip_tac >> Induct
+  >- (rpt strip_tac >> qexistsl_tac [`K F`,`I`] >>
+      simp[dftGasFromListTraceDefsTheory.trace_blocks_zero,frame_visits_def,dyn_visit_sim_roots_def]) >>
+  rpt strip_tac >>
+  qpat_assum `!n k d d' s t R0' R0. _ ==> _`
+    (qspecl_then [`n`,`k`,`d`,`d'`,`s`,`t`,`R0'`,`R0`] mp_tac) >>
+  impl_tac >- simp[] >> strip_tac >>
+  qpat_assum `frame_visits p (trace_blocks p d k C f s) = _` SUBST1_TAC
+  >- (qexistsl_tac [`St`,`m`] >> asm_rewrite_tac[] >>
+      irule dyn_visit_map_V_source_append >> BETA_TAC >> rpt conj_tac >>
+      first_assum ACCEPT_TAC) >>
+  qpat_x_assum `!k d d' s t R0' R0. _ ==> _`
+    (qspecl_then [`k'`,`ds`,`SUC d'`,`u`,`v`,
+      `FOLDL visit_step R0' xs`,`FOLDL visit_step R0 us`] mp_tac) >>
+  impl_tac >- simp[] >> strip_tac >>
+  qpat_assum `vs = _` (fn th => RULE_ASSUM_TAC (REWRITE_RULE [GSYM th])) >>
+  qpat_assum `frame_visits p (trace_blocks p d' (SUC n) C g t) = _` SUBST1_TAC >>
+  rename1 `dyn_visit_sim_roots V _ _ St2 m2 vs _` >>
+  qexistsl_tac [`\j. if j < LENGTH xs then St j else St2 (j - LENGTH xs)`,
+    `\j. if j < LENGTH xs then m j else LENGTH us + m2 (j - LENGTH xs)`] >>
+  irule dyn_visit_map_V_append >> BETA_TAC >> rpt conj_tac >> first_assum ACCEPT_TAC
+QED
+
 
 Triviality ae_deleted_gen_corr:
   wf_function f /\ wf_ssa f /\ fn_inst_wf f /\ MEM i (fn_insts f) /\ ae_deleted f i /\

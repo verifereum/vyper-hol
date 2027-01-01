@@ -1,5 +1,7 @@
 Theory concretizeAnalysisReverseTransfer
-Ancestors venomWfProps
+Ancestors
+  concretizePtrRow
+  venomWfProps
   concretizeAnalysisExclusiveWriters concretizeAnalysisExclusiveSources concretizeAnalysisAffine
   frameOriginHistoryPreservation frameOriginUpdates ptrDiscipline
   pointerConfinedDefs pointerClosure removeUnusedSsaProofs venomWf venomExecSemantics venomState venomInst finite_map pred_set list rich_list
@@ -52,7 +54,7 @@ Proof simp[origin_reverse_covered_def, origin_exclusive_ready_def] >> metis_tac[
 QED
 
 Theorem origin_reverse_resume:
-  ssa_form fn /\ fn_inst_wf fn /\ fn_ptr_ok P fn /\
+  ssa_form fn /\ fn_inst_wf fn /\ fn_concretize_ptr_ok P fn /\
   MEM inst (fn_insts fn) /\ inst.inst_opcode = INVOKE /\
   origin_reverse_covered P fn written om ==>
   origin_reverse_covered P fn (written UNION set inst.inst_outputs)
@@ -103,7 +105,7 @@ Proof
 QED
 
 Theorem origin_affine_local[local]:
-  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\ inst_wf inst /\
+  fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\ inst_wf inst /\
   MEM inst.inst_opcode [ADD; SUB; ASSIGN] /\
   MEM (Var u) inst.inst_operands /\ allocation_exclusive P fn u /\
   origin_exclusive_ready P fn inst om /\
@@ -137,7 +139,7 @@ Proof
 QED
 
 Theorem origin_reverse_step:
-  ssa_form fn /\ fn_inst_wf fn /\ fn_ptr_ok P fn /\
+  ssa_form fn /\ fn_inst_wf fn /\ fn_concretize_ptr_ok P fn /\
   MEM inst (fn_insts fn) /\ ~is_terminator inst.inst_opcode /\
   inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> PHI /\
   step_inst fuel ctx inst s = OK post /\
@@ -191,7 +193,7 @@ Proof
 QED
 
 Theorem origin_reverse_phi_batch:
-  ssa_form fn /\ fn_inst_wf fn /\ fn_ptr_ok P fn /\ MEM bb fn.fn_blocks /\
+  ssa_form fn /\ fn_inst_wf fn /\ fn_concretize_ptr_ok P fn /\ MEM bb fn.fn_blocks /\
   origin_reverse_covered P fn written om /\
   origin_phi_ready P fn lbl om bb.bb_instructions ==>
   origin_reverse_covered P fn (written UNION origin_phi_writes bb.bb_instructions)

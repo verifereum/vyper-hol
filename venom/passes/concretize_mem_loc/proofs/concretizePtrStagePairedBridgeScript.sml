@@ -1,5 +1,7 @@
 Theory concretizePtrStagePairedBridge
 Ancestors
+  o2ConcretizeSharedPilotScratch
+  concretizeAnalysisMetadataSchedule[qualified]
   concretizePtrStagePlacements concretizePtrExecutedCoverage
   staticLayoutAllocatorProofs concretizeStageShape concretizePtrPairedFields
   concretizeStepStructure venomInst list finite_map
@@ -79,9 +81,11 @@ Theorem ptr_stage_paired_bridge_static:
     EVERY (\g. ALL_DISTINCT (fn_labels g)) C'.ctx_functions /\
     (!f g. ptr_paired_code R lp positions f g ==> g.fn_name = f.fn_name)
 Proof
+  assume_tac concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept >>
   strip_tac >>
   `?positions. ptr_stage_placements C' positions` by
-    (drule_all ptr_stage_placements_exists >> simp[]) >>
+    (imp_res_tac o1_ctx_shape_implies_o2 >>
+      drule_all ptr_stage_placements_exists >> simp[]) >>
   qabbrev_tac `R = \(f:ir_function) (g:ir_function). g.fn_name = f.fn_name` >>
   `ALL_DISTINCT C.ctx_functions` by
     (fs[o1_ctx_shape_def, ctx_wf_def, ctx_distinct_fn_names_def,

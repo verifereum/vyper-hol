@@ -1,5 +1,7 @@
 Theory concretizeLayoutWriteCall
-Ancestors concretizeLayoutCutSafe o1SafeUpto concretizeLayoutCommonCall concretizeAnalysisWriteLiveset
+Ancestors concretizePtrRow o1SafeUptoOf o2PassContract[qualified]
+  o2ConcretizeSharedPilotScratch
+  concretizeAnalysisMetadataSchedule[qualified] concretizeLayoutCutSafe o1SafeUpto concretizeLayoutCommonCall concretizeAnalysisWriteLiveset
   o1ScheduleDecompHelpers concretizeAnalysisOwnership concretizeAnalysisTemporalDemand
   concretizeAnalysisImportedDemand concretizeAnalysisImportSizes
   concretizeAnalysisRuntimeItems concretizeAnalysisMetadataOwnership
@@ -11,12 +13,13 @@ Ancestors concretizeLayoutCutSafe o1SafeUpto concretizeLayoutCommonCall concreti
 
 Theorem concretize_common_call_write_activation_disjoint_headroom_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   callee_first names C.ctx_functions /\ ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ EVERY fn_defs_reach_uses C.ctx_functions /\
-  layout_cut_safe D lo ncut vs0 C q /\ EVERY all_reachable C.ctx_functions /\
+  layout_cut_safe_of fn_concretize_ptr_ok D lo ncut vs0 C q /\ EVERY all_reachable C.ctx_functions /\
   joint_trace vs0 C q0 es qs q /\ c < n /\ n < LENGTH es /\
   EL c (q0::qs) = JointConfig stk0 PG0 G0 tn0 caller invoke s0 oms0 om0 hs0 h0 /\
   joint_transition C (EL c (q0::qs)) NONE (EL (SUC c) (q0::qs)) /\
@@ -52,11 +55,11 @@ Proof
      drule origin_frame_erasure >> strip_tac >>
      drule frame_reachable_has_history >> strip_tac >>
      `EVERY wf_function C.ctx_functions` by
-       (gvs[o1_ctx_shape_def, EVERY_MEM] >> metis_tac[o1_fn_shape_def]) >>
+       (gvs[o2PassContractTheory.o1_ctx_shape_at_def, EVERY_MEM] >> metis_tac[o2PassContractTheory.o1_fn_shape_at_components]) >>
      drule_all frame_history_cfg_invariant >> simp[]) >>
   `lookup_function caller.fn_name C.ctx_functions = SOME caller` by
     (irule (iffRL lookup_function_member_iff) >>
-     gvs[o1_ctx_shape_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def]) >>
+     gvs[o2PassContractTheory.o1_ctx_shape_at_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def]) >>
   drule_all ctx_pass_stage_lookup >> strip_tac >>
   suspend "livesets"
 QED
@@ -84,8 +87,9 @@ Resume concretize_common_call_write_activation_disjoint_headroom_static[livesets
       (bp_analyze_fuel (concretize_memloc_fuel caller) (cfg_analyze caller) caller)
       (cfg_analyze caller)) (Allocation aidB) = SOME addrsB /\
       MEM (s0.vs_current_bb,s0.vs_inst_idx) addrsB` by
-    (`gas_cut ncut vs0 sN` by (drule_all layout_cut_safe_edge_frame >> simp[]) >>
-     `ptr_discipline_upto F lo ncut C vs0` by fs[layout_cut_safe_def] >>
+    (imp_res_tac layout_cut_safe_implies_of >>
+     `gas_cut ncut vs0 sN` by (drule_all layout_cut_safe_edge_frame >> simp[]) >>
+     `ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut C vs0` by fs[layout_cut_safe_of_def] >>
      qpat_assum `EL n (_::_) = _`
        (fn th => rule_assum_tac (PURE_REWRITE_RULE [th])) >>
      drule_all concretize_write_owner_liveset_headroom_static >> simp[]) >>
@@ -99,7 +103,7 @@ Resume concretize_common_call_write_activation_disjoint_headroom_static[livesets
      goal_assum (drule_at (Pat `joint_trace _ _ _ _ _ _`)) >>
      goal_assum (drule_at (Pat `joint_transition _ _ NONE _`)) >>
      goal_assum (drule_at (Pat `activation_cache _ _ ownerA _ _`)) >>
-     goal_assum (drule_at (Pat `o1_walk_view _ _ _ _ _`)) >>
+     goal_assum (drule_at (Pat `view _ _ _`)) >>
      goal_assum (drule_at (Pat `EL c (_::_) = _`)) >>
      qexists_tac `byteA` >> simp[] >> metis_tac[]) >>
   `?itemsA. static_alloca_items ownerA = SOME itemsA /\
@@ -139,7 +143,9 @@ Resume concretize_common_call_write_activation_disjoint_headroom_static[numeric]
         goal_assum (drule_at Any) >> simp[] >> metis_tac[]) >>
      metis_tac[MEM]) >>
   `caller.fn_forced_alloc_positions = FEMPTY` by
-    (gvs[layout_cut_safe_def, ptr_discipline_upto_def, EVERY_MEM] >> metis_tac[fn_ptr_ok_def]) >>
+    (fs[layout_cut_safe_of_def, ptr_discipline_upto_of_def, EVERY_MEM] >>
+     qpat_x_assum `!f. MEM f C.ctx_functions ==> fn_concretize_ptr_ok P f`
+       (qspec_then `caller` mp_tac) >> simp[fn_concretize_ptr_ok_def]) >>
   `fn_inst_ids_distinct caller` by metis_tac[source_member_ids_distinct] >>
   `concretize_function_fuel_in_context (concretize_memloc_fuel caller)
     observed.cu_context observed.cu_context.ctx_global_reserved caller = SOME fn'` by
@@ -180,7 +186,11 @@ Theorem concretize_common_call_write_activation_disjoint:
   canonical_metadata C C' (Allocation aidB) pB szB ==>
   pA+szA <= pB \/ pB+szB <= pA
 Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL concretize_common_call_write_activation_disjoint_headroom_static) >>
+  rpt gen_tac >> mp_tac (PURE_REWRITE_RULE
+    [concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept, AND_CLAUSES]
+    (Q.INST [`view` |-> `o1_walk_view rpolicy 2`] (SPEC_ALL concretize_common_call_write_activation_disjoint_headroom_static))) >>
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
+  mp_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >>
+  mp_tac (Q.INST [`n` |-> `ncut`] layout_cut_safe_implies_of) >>
   tautLib.TAUT_TAC
 QED

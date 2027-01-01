@@ -1,5 +1,6 @@
 Theory concretizePtrDallocaMemorySteps
 Ancestors
+  o2ConcretizeSharedPilotScratch
   concretizePtrChronologicalHistory concretizePtrLifetime concretizePtrDallocaStaticFresh
   concretizePtrDallocaActualWrites concretizePtrDallocaActualFresh
   concretizePtrDallocaHistoricalRead concretizePtrDallocaHistoricalPersistent
@@ -150,6 +151,7 @@ Theorem ptr_dalloca_actual_memory_next_static:
   i IN (EL (SUC (EL q done)) h).po_taint.t_mem
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   drule ptr_paired_prefix_samples >> strip_tac >>
   `SUC q < LENGTH ht` by
     fs[ptr_paired_samples_def, ptr_sample_list_def, EVERY_EL] >>

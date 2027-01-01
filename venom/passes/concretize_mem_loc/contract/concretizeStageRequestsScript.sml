@@ -6,6 +6,7 @@
  *)
 Theory concretizeStageRequests
 Ancestors
+  o2ConcretizeSharedPilotScratch
   concretizeStageSim dfgDefs fmpRestoreCheck o1RequestContract o1PassContract ptrDiscipline
   unitMemInv concretizeMemLocDefs venomPassDispatcher cfgWf
   concretizeLayoutStageSimulation concretizeLayoutCorridorRequests
@@ -59,12 +60,15 @@ Theorem layout_stage_request_finite_abort_headroom_static[local]:
     LIST_REL (request_agree_except D) post.vs_requests post'.vs_requests
 Proof
   strip_tac >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   `MEM fn C.ctx_functions /\ fn.fn_name = name` by
     metis_tac[venomInstTheory.lookup_function_MEM,
               ctxLookupAgreeHelpersTheory.lookup_function_selected_name] >>
   `fn.fn_eom = NONE` by fs[EVERY_MEM] >>
   `?out. lookup_function name C'.ctx_functions = SOME out` by
-    (drule_all layout_stage_row_produce >> metis_tac[]) >>
+    (drule_all (PURE_REWRITE_RULE
+      [concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept, AND_CLAUSES]
+      (Q.INST [`view` |-> `o1_walk_view rpolicy 2`] layout_stage_row_produce)) >> simp[o1PassContractTheory.o1_walk_view_def] >> metis_tac[]) >>
   qabbrev_tac `lift = \g:ir_function.
     if g.fn_name = name then g with fn_bb_eom := out.fn_bb_eom else g` >>
   qabbrev_tac `B = C with ctx_functions := MAP lift C.ctx_functions` >>
@@ -524,7 +528,8 @@ Proof
      canonical driver at the actual scheduled function. *)
   `vs.vs_allocas = FEMPTY` by fs[o1_initial_state_ok_def] >>
   `EVERY (\g. EVERY inst_wf (fn_insts g)) B.ctx_functions` by
-    metis_tac[o1_ctx_shape_instructions_wf] >>
+    (qpat_assum `o1_ctx_shape B`
+      (mp_tac o MATCH_MP o1_ctx_shape_instructions_wf o MATCH_MP o1_ctx_shape_implies_o2) >> simp[]) >>
   `EVERY wf_function B.ctx_functions` by
     (qpat_assum `o1_ctx_shape B`
        (fn th => rpt (pop_assum kall_tac) >> mp_tac th) >>
@@ -547,6 +552,13 @@ Proof
   `wf_function f /\ f.fn_eom = NONE` by fs[EVERY_MEM] >>
   `ALL_DISTINCT (fn_labels f) /\ EVERY (\g. ALL_DISTINCT (fn_labels g)) B.ctx_functions` by
     fs[wf_function_def, EVERY_MEM] >>
+  `ptr_discipline_upto F lo (SUC (LENGTH vs.vs_gas_readings)) B vs` by
+    metis_tac[o1SafeUptoTheory.ptr_discipline_upto_whole] >>
+  `ends_before (SUC (LENGTH vs.vs_gas_readings)) vs (Abort a post)` by
+    simp[concretizeLayoutCutSafeTheory.ends_before_def] >>
+  imp_res_tac o1SafeUptoOfTheory.ptr_discipline_upto_implies_of >>
+  imp_res_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] o1SafeUptoOfTheory.ptr_discipline_upto_of_mono)
+    (Q.GENL [`P`,`fn`] concretizePtrRowTheory.fn_ptr_ok_concretize_ptr_ok)) >>
   drule_all layout_stage_source_decoration >> strip_tac >>
   `EVERY bb_well_formed f.fn_blocks` by fs[wf_function_def, EVERY_MEM] >>
   `s.vs_allocas = FEMPTY` by simp[] >>
@@ -555,7 +567,9 @@ Proof
      MEM f B.ctx_functions /\ enters_block g s p /\
      layout_canonical_ready vs B q0 (MAP FST path) (MAP SND path) ass qe q0 0 ph p /\
      layout_ordinary_state D lo C' q0 (MAP FST path) (MAP SND path) ph p p /\ control_agree p p` by
-    (irule layout_stage_entry_initial >> goal_assum (drule_at Any) >> simp[Abbr `q0`] >>
+    (irule (PURE_REWRITE_RULE
+      [concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept, AND_CLAUSES]
+      (Q.INST [`view` |-> `o1_walk_view rpolicy 2`] layout_stage_entry_initial)) >> goal_assum (drule_at Any) >> simp[Abbr `q0`] >>
      qexists `rpolicy` >> simp[]) >>
   `g = out` by metis_tac[optionTheory.SOME_11] >>
   qpat_x_assum `g = out` SUBST_ALL_TAC >>

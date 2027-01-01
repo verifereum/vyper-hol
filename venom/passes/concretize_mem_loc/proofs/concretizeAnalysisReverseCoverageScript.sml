@@ -1,5 +1,7 @@
 Theory concretizeAnalysisReverseCoverage
-Ancestors venomWfProps
+Ancestors
+  concretizePtrRow
+  venomWfProps
   concretizeAnalysisChronologicalReady concretizeAnalysisReverseTransfer
   frameOriginHistoryCompletedWrites frameOriginHistory
   concretizePtrParamSupport frameOriginReachable
@@ -38,7 +40,7 @@ Theorem joint_origin_history_phi_ready:
   joint_origin_history vs0 ctx stk PG G tn fn inst s oms om hs h /\
   EVERY wf_function ctx.ctx_functions /\ EVERY fn_inst_wf ctx.ctx_functions /\
   EVERY fn_defs_reach_uses ctx.ctx_functions /\ ctx_inst_ids_distinct ctx /\
-  ssa_form fn /\ fn_inst_wf fn /\ fn_ptr_ok P fn /\
+  ssa_form fn /\ fn_inst_wf fn /\ fn_concretize_ptr_ok P fn /\
   is_terminator inst.inst_opcode /\ step_inst fuel ctx inst s = OK post /\
   ~post.vs_halted /\ enters_block fn post t /\
   lookup_block post.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -79,7 +81,7 @@ QED
 
 Theorem joint_origin_history_static_support:
   joint_origin_history vs0 ctx stk PG G tn fn inst s oms om hs h /\
-  EVERY (fn_ptr_ok P) ctx.ctx_functions /\ EVERY fn_inst_wf ctx.ctx_functions ==>
+  EVERY (fn_concretize_ptr_ok P) ctx.ctx_functions /\ EVERY fn_inst_wf ctx.ctx_functions ==>
   MEM fn ctx.ctx_functions /\
   (!v p. FLOOKUP om v = SOME p ==> v IN fn_pv P fn)
 Proof
@@ -100,7 +102,7 @@ QED
 Theorem joint_origin_history_reverse_coverage:
   !vs0 ctx stk PG G tn fn inst s oms om hs h.
   joint_origin_history vs0 ctx stk PG G tn fn inst s oms om hs h ==>
-  !P. EVERY (fn_ptr_ok P) ctx.ctx_functions /\
+  !P. EVERY (fn_concretize_ptr_ok P) ctx.ctx_functions /\
   EVERY wf_function ctx.ctx_functions /\ EVERY fn_inst_wf ctx.ctx_functions /\
   EVERY ssa_form ctx.ctx_functions /\
   EVERY fn_defs_reach_uses ctx.ctx_functions /\ ctx_inst_ids_distinct ctx ==>
@@ -148,7 +150,7 @@ Resume joint_origin_history_reverse_coverage[block]:
   simp[frameOriginHistoryPreservationTheory.origin_edge_writes_def] >>
   disch_then (fn th => rewrite_tac[th]) >>
   drule_all joint_origin_history_static_support >> strip_tac >>
-  `wf_function fn /\ ssa_form fn /\ fn_inst_wf fn /\ fn_ptr_ok P fn` by
+  `wf_function fn /\ ssa_form fn /\ fn_inst_wf fn /\ fn_concretize_ptr_ok P fn` by
     metis_tac[EVERY_MEM] >>
   drule_all active_terminator_cfg_transition >> strip_tac >>
   drule enters_block_control_labels >> strip_tac >>
@@ -191,7 +193,7 @@ Finalise joint_origin_history_reverse_coverage
 
 Theorem joint_origin_history_current_reverse_coverage:
   joint_origin_history vs0 ctx stk PG G tn fn inst s oms om hs h /\
-  EVERY (fn_ptr_ok P) ctx.ctx_functions /\
+  EVERY (fn_concretize_ptr_ok P) ctx.ctx_functions /\
   EVERY wf_function ctx.ctx_functions /\ EVERY fn_inst_wf ctx.ctx_functions /\
   EVERY ssa_form ctx.ctx_functions /\
   EVERY fn_defs_reach_uses ctx.ctx_functions /\ ctx_inst_ids_distinct ctx ==>
@@ -211,12 +213,13 @@ Theorem joint_origin_history_saved_reverse_coverage:
     (origin_completed_writes (SND p)) (FST p)) stk (ZIP (oms,hs))
 Proof
   strip_tac >> drule joint_origin_history_reverse_coverage >>
+  imp_res_tac (MATCH_MP listTheory.EVERY_MONOTONIC (Q.GEN `fn` fn_ptr_ok_concretize_ptr_ok)) >>
   disch_then (qspec_then `P` mp_tac) >> simp[]
 QED
 
 Theorem joint_origin_history_ordinary_local_origin:
   joint_origin_history vs0 ctx stk PG G tn fn inst s oms om hs h /\
-  EVERY (fn_ptr_ok P) ctx.ctx_functions /\
+  EVERY (fn_concretize_ptr_ok P) ctx.ctx_functions /\
   EVERY wf_function ctx.ctx_functions /\ EVERY fn_inst_wf ctx.ctx_functions /\
   EVERY ssa_form ctx.ctx_functions /\
   EVERY fn_defs_reach_uses ctx.ctx_functions /\ ctx_inst_ids_distinct ctx /\

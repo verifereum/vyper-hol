@@ -1,5 +1,7 @@
 Theory gasFocusLayoutStaticPrefixEvents
-Ancestors concretizeLayoutStageSimulation
+Ancestors
+  o2ConcretizeSharedPilotScratch[qualified]
+  concretizeLayoutStageSimulation
 
 (* The bounded C2-to-C3 GAS prefix is available for static as well as
    nonstatic roots, with no assumption that either run terminates. *)
@@ -22,7 +24,13 @@ Theorem focus_layout_stage_prefix_events_static:
     n <= LENGTH (gas_events_blocks fuel' C' fn' s) /\
     TAKE n (gas_events_blocks fuel' C' fn' s) = TAKE n (gas_events_blocks fuel C fn s)
 Proof
-  strip_tac >> drule_all layout_stage_prefix_events_eventually >>
+  strip_tac >>
+  imp_res_tac o1SafeUptoOfTheory.o1_ptr_safe_upto_implies_of >>
+  imp_res_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] o1SafeUptoOfTheory.o1_ptr_safe_upto_of_mono)
+    (Q.GENL [`P`,`fn`] concretizePtrRowTheory.fn_ptr_ok_concretize_ptr_ok)) >>
+  imp_res_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >> drule_all (PURE_REWRITE_RULE
+    [concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept, AND_CLAUSES]
+    (Q.INST [`view` |-> `o1_walk_view rpolicy 2`] layout_stage_prefix_events_eventually)) >>
   disch_then (qx_choosel_then [`k`, `out`] strip_assume_tac) >>
   qexistsl [`k`, `out`] >>
   first_x_assum (qspec_then `k` mp_tac) >> simp[]

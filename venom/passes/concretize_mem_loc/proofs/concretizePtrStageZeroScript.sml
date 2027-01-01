@@ -1,5 +1,7 @@
 Theory concretizePtrStageZero
-Ancestors concretizePtrProductionZero concretizePtrStagePlacements
+Ancestors
+  o2ConcretizeSharedPilotScratch
+  concretizePtrProductionZero concretizePtrStagePlacements
   concretizePtrAllocationSize concretizePtrExecutedCoverage concretizePtrProductionSeparation
   concretizePtrSourceOwnership staticLayoutAllocatorProofs
   o1PassContract ptrDiscipline list finite_map venomWf mem2varProofs
@@ -59,7 +61,9 @@ Theorem ptr_stage_live_zero_position_static:
   FLOOKUP a.po_prov v = SOME (b,0) ==>
   FLOOKUP positions (Allocation aid) = SOME (0,0)
 Proof
-  strip_tac >> drule_all ptr_stage_placements_live_owner_static >> strip_tac >>
+  strip_tac >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
+  drule_all ptr_stage_placements_live_owner_static >> strip_tac >>
   `ptr_ledger_source_activations vs C h a tokens registry` by
     metis_tac[ptr_source_ownership_caches, ptr_source_birth_caches_activations] >>
   `frame_reachable F vs C a.po_stack a.po_params a.po_prov a.po_taint

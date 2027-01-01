@@ -2,6 +2,7 @@ Theory frameRelocationReachableSupport
 Ancestors concretizePtrParamSupport frameResolvedTrace
   frameRelocationArithmeticClassification ptrDiscipline pointerConfinedDefs
   venomInst venomWf finite_map
+  concretizePtrRow
 
 Theorem resolved_static_support:
   ptr_static_support P fn G /\
@@ -15,7 +16,7 @@ QED
 
 Theorem reachable_resolved_support:
   frame_reachable F vs0 ctx stk PG G tn fn inst s /\
-  EVERY (fn_ptr_ok P) ctx.ctx_functions /\
+  EVERY (fn_concretize_ptr_ok P) ctx.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) ctx.ctx_functions /\
   resolved_frame_ok dyn birth cache PG G om rp rv ids frames ==>
   !u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn

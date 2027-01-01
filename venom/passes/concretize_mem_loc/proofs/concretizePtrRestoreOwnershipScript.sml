@@ -1,5 +1,7 @@
 Theory concretizePtrRestoreOwnership
 Ancestors
+  ptrStaticDiscipline
+  concretizePtrRow
   concretizePtrSourceOwnership concretizePtrChronologicalHistory
   runtimeProvenanceSources contextActiveInstProps
   livenessTransferProofs unitLabelMapIdentity frameOriginReachable frameOriginUpdates
@@ -157,9 +159,9 @@ Proof
   asm_rewrite_tac[] >> simp[] >> strip_tac >> gvs[]
 QED
 Theorem concretize_restore_syntax:
-  fn_ptr_ok P fn /\ MEM i (fn_insts fn) /\ i.inst_opcode = SETFMP ==>
+  fn_concretize_ptr_ok P fn /\ MEM i (fn_insts fn) /\ i.inst_opcode = SETFMP ==>
   pre_fmp_syntax_ok fn
 Proof
-  simp[fn_ptr_ok_def] >> strip_tac >>
+  simp[fn_concretize_ptr_ok_def, fn_static_o2_ptr_ok_def] >> strip_tac >>
   qpat_x_assum `!j. MEM j (fn_insts fn) ==> _` (qspec_then `i` mp_tac) >> simp[]
 QED

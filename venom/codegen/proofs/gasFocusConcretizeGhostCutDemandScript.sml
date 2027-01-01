@@ -1,5 +1,11 @@
 Theory gasFocusConcretizeGhostCutDemand
 Ancestors
+  o1SafeUptoOf
+  concretizePtrRow
+  o2ConcretizeSharedPilotScratch
+  o2UnitShapeDefs[qualified]
+  o2PassContract[qualified]
+  concretizeAnalysisMetadataSchedule[qualified]
   gasFocusConcretizeOwnedWriterPath gasFocusConcretizeGhostCutEffect
   gasFocusConcretizeGhostCutPoints concretizePtrDallocaEarlierRead
   concretizePtrDallocaActualFresh concretizePtrDallocaStaticFresh
@@ -25,7 +31,7 @@ Ancestors
 
 Theorem cut_target_allocation_free[local]:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc) view C C' /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\ ~ctx_has_dalloca C ==>
+  EVERY (fn_concretize_ptr_ok P) C.ctx_functions /\ ~ctx_has_dalloca C ==>
   EVERY (\fn. EVERY (\inst. allocation_free_opcode inst.inst_opcode)
     (fn_insts fn)) C'.ctx_functions
 Proof
@@ -37,7 +43,7 @@ QED
 Theorem cut_departed_writer_sample[local]:
   ptr_paired_prefix R lp positions lo vs C Ct
     h endpoint ht at done tokens registry births PT TG saved entries H calls ws /\
-  o1_ctx_shape C /\ ptr_observation_reachable vs C (EL w h) /\
+  o1_ctx_shape_at ShapeO2 C /\ ptr_observation_reachable vs C (EL w h) /\
   r < LENGTH done /\ EL r done = w /\
   EL w H = (ts,rw,bw,PTw,TGw,sw,ew) /\
   x IN range_bytes (step_writes (EL w h).po_inst
@@ -63,7 +69,7 @@ Proof
   `MEM (EL w h).po_fn C.ctx_functions` by
     (fs[ptr_observation_reachable_def] >> drule ptr_frame_context_membership >> simp[]) >>
   `fn_inst_ids_distinct (EL w h).po_fn` by
-    (fs[o1_ctx_shape_def, o1_fn_shape_def, fn_shape_ok_def,
+    (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, o2UnitShapeDefsTheory.fn_shape_ok_at_def,
         EVERY_MEM, wf_function_def] >> metis_tac[]) >>
   drule ptr_trace_departed_inst_ids >> disch_then (qspec_then `r` mp_tac) >>
   simp[] >> strip_tac >>
@@ -93,7 +99,7 @@ Proof
 QED
 
 Theorem cut_live_owner_bounds[local]:
-  ptr_observation_reachable vs C a /\ ptr_discipline_upto F lo n C vs /\
+  ptr_observation_reachable vs C a /\ ptr_discipline_upto_of F fn_concretize_ptr_ok lo n C vs /\
   gas_cut n vs a.po_state /\ ctx_has_dalloca C /\ d <= LENGTH a.po_stack /\
   FLOOKUP (ptr_owner_view d a).cf_state.vs_allocas aid = SOME (b,sz) ==>
   lo <= b /\ b + sz <= w2n vs.vs_initial_fmp
@@ -104,7 +110,7 @@ Proof
   >- (drule_all frame_reachable_allocas_upto >> strip_tac >>
       fs[ptr_owner_view_def, allocas_from_def, allocas_below_fmp_def] >> metis_tac[]) >>
   drule_all frame_reachable_saved_allocas_from >> strip_tac >>
-  drule_all frame_reachable_saved_below_fmp_upto >> strip_tac >>
+  drule_all frameAllocationOwnershipTheory.frame_reachable_saved_below_fmp_upto >> strip_tac >>
   qabbrev_tac `j = LENGTH a.po_stack - d - 1` >>
   `j < LENGTH a.po_stack` by (simp[Abbr `j`] >> decide_tac) >>
   `allocas_from lo (EL j a.po_stack).cf_state /\
@@ -115,21 +121,21 @@ QED
 
 (* Recover the writer's own snapshot, not the endpoint's tags. *)
 Theorem cut_writer_point[local]:
-  ptr_observation_reachable vs C a /\ o1_ctx_shape C /\
-  EVERY (fn_ptr_ok P) C.ctx_functions ==>
-  fn_ptr_ok P a.po_fn /\ opaque_use_ok a.po_fn /\
-  MEM a.po_inst (fn_insts a.po_fn) /\ label_positions_ok a.po_inst /\
+  ptr_observation_reachable vs C a /\ o1_ctx_shape_at ShapeO2 C /\
+  EVERY (fn_concretize_ptr_ok P) C.ctx_functions ==>
+  fn_concretize_ptr_ok P a.po_fn /\ opaque_use_ok a.po_fn /\
+  MEM a.po_inst (fn_insts a.po_fn) /\ o2_label_positions_ok a.po_inst /\
   a.po_inst.inst_opcode <> DRET
 Proof
   simp[ptr_observation_reachable_def] >> strip_tac >>
   drule ptr_frame_operand_instructions >> strip_tac >>
   drule ptr_frame_context_membership >> strip_tac >>
-  `fn_ptr_ok P a.po_fn` by fs[EVERY_MEM] >>
+  `fn_concretize_ptr_ok P a.po_fn` by fs[EVERY_MEM] >>
   `a.po_inst.inst_opcode <> DRET` by
     (Cases_on `a.po_inst.inst_opcode = SETFMP` >> simp[] >>
-     drule_all (cj 2 fn_ptr_ok_non_setfmp) >> simp[]) >>
-  fs[o1_ctx_shape_def, o1_fn_shape_def, fn_shape_ok_def, EVERY_MEM,
-     inst_shape_ok_def] >> metis_tac[]
+     drule_all (cj 2 fn_concretize_ptr_ok_non_setfmp) >> simp[]) >>
+  fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, o2UnitShapeDefsTheory.fn_shape_ok_at_def, EVERY_MEM,
+     o2UnitShapeDefsTheory.inst_shape_ok_at_def] >> metis_tac[]
 QED
 
 (* Classify the actual destination by its source range. The fixed and
@@ -200,13 +206,14 @@ Theorem focus_cut_frontier_demanded_reflection_ptr_safe:
   (q = 0 \/ EL (q-1) done < i) /\ i <= EL q (done ++ [LENGTH h-1]) /\
   EL i H = (tsi,ri,bi,PTi,TGi,si,ei) /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
-  o1_ctx_shape C /\ EVERY all_reachable C.ctx_functions /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
+  o1_ctx_shape_at ShapeO2 C /\ EVERY all_reachable C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\
   o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
   code_layout_valid vs /\ EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   alloca_frontier_upto n C vs /\ fixed_region_reserved lo C /\
-  o1_ptr_safe_upto D lo n C vs /\ gas_cut n vs at.po_state /\
+  o1_ptr_safe_upto_of fn_concretize_ptr_ok D lo n C vs /\ gas_cut n vs at.po_state /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\
   max_live_eom C' = SOME eom /\ (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) /\
@@ -239,16 +246,16 @@ Theorem focus_cut_frontier_demanded_reflection_ptr_safe:
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >> disch_tac >>
   spose_not_then assume_tac >>
-  `ptr_discipline_upto F lo n C vs` by fs[o1_ptr_safe_upto_def] >>
+  `ptr_discipline_upto_of F fn_concretize_ptr_ok lo n C vs` by fs[o1_ptr_safe_upto_of_def] >>
   `EVERY pre_fmp_syntax_ok C.ctx_functions` by
-    (fs[o1_ptr_safe_upto_def, fmp_free_ctx_def, EVERY_MEM] >> metis_tac[]) >>
+    (fs[o1_ptr_safe_upto_of_def, fmp_free_ctx_def, EVERY_MEM] >> metis_tac[]) >>
   drule ptr_paired_prefix_transcript >> strip_tac >>
   drule ptr_structural_transcript_erasure >> strip_tac >>
   drule ptr_structural_trace_target >> strip_tac >>
   drule ptr_structural_trace_embedding >> strip_tac >>
   `q < LENGTH ht` by fs[ptr_event_embedding_def] >>
   reverse (Cases_on `ctx_has_dalloca C`)
-  >- (drule ptr_discipline_upto_fn_ptr_ok >> strip_tac >>
+  >- (drule o2ConcretizeSharedPilotScratchTheory.ptr_discipline_upto_fn_ptr_ok_weak >> strip_tac >>
       drule_all cut_target_allocation_free >> strip_tac >>
       `ptr_observation_reachable vs C' (EL q ht)` by
         (qpat_assum `ptr_chrono_history vs C' ht at`
@@ -311,7 +318,7 @@ Proof
   `ptr_active_alloc_geometry ((EL w h).po_state :: MAP (\f. f.cf_state) (EL w h).po_stack)` by
     (fs[ptr_observation_reachable_def, o1_initial_state_ok_def] >>
      drule_all ptr_frame_alloc_geometry >> simp[]) >>
-  drule ptr_discipline_upto_fn_ptr_ok >> strip_tac >>
+  drule o2ConcretizeSharedPilotScratchTheory.ptr_discipline_upto_fn_ptr_ok_weak >> strip_tac >>
   drule o1_ctx_shape_instructions_wf >> strip_tac >>
   drule_all (Q.INST [`a` |-> `EL w h`] (SPEC_ALL cut_writer_point)) >> strip_tac >>
   `!u. u IN FDOM snap4 ==> u IN fn_pv P (EL w h).po_fn` by
@@ -496,9 +503,15 @@ Theorem focus_cut_frontier_demanded_reflection:
     pos+ix IN (EL r ht).po_taint.t_mem ==> base+ix IN (EL j h).po_taint.t_mem) ==>
   pa+k IN (EL q ht).po_taint.t_mem ==> b+k IN (EL i h).po_taint.t_mem
 Proof
+  assume_tac concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `o1_ptr_safe_upto D lo n C vs` by fs[o1_safe_upto_def] >>
-  mp_tac focus_cut_frontier_demanded_reflection_ptr_safe >> impl_tac
+  imp_res_tac o1_ctx_shape_implies_o2 >>
+  imp_res_tac o1_ptr_safe_upto_implies_of >>
+  imp_res_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] o1_ptr_safe_upto_of_mono)
+    (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)) >>
+  mp_tac (Q.INST [`view` |-> `o1_walk_view rpolicy 2`]
+    focus_cut_frontier_demanded_reflection_ptr_safe) >> impl_tac
   >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then ACCEPT_TAC
 QED

@@ -6,6 +6,7 @@ Ancestors
   frameOriginReachable ptrDisciplineEmptyTaint ptrDiscipline
   venomExecSemantics venomState venomInst venomMemProps
   frameJointDemand concretizeAnalysisBoundary finite_map list
+  o1SafeUptoOf concretizePtrRow
 
 (* Birth records cache installation, not a physical memory write. *)
 Definition allocation_birth_def:
@@ -142,7 +143,7 @@ QED
 Theorem joint_config_cache_below_upto:
   joint_config_reachable vs0 ctx
     (JointConfig stk PG G tn current inst s oms om hs h) /\
-  ptr_discipline_upto F lo ncut ctx vs0 /\ gas_cut ncut vs0 s /\ ctx_has_dalloca ctx /\
+  ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut ctx vs0 /\ gas_cut ncut vs0 s /\ ctx_has_dalloca ctx /\
   activation_cache (JointConfig stk PG G tn current inst s oms om hs h)
     d owner aid (b,sz) ==>
   b + sz <= w2n vs0.vs_initial_fmp
@@ -167,14 +168,17 @@ Theorem joint_config_cache_below:
     d owner aid (b,sz) ==>
   b + sz <= w2n vs0.vs_initial_fmp
 Proof
-  metis_tac[joint_config_cache_below_upto, ptr_discipline_upto_whole, gas_cut_whole]
+  metis_tac[joint_config_cache_below_upto, ptr_discipline_upto_whole, gas_cut_whole,
+    ptr_discipline_upto_implies_of,
+    MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ptr_discipline_upto_of_mono)
+      (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)]
 QED
 
 Theorem joint_provenance_activation_owner_upto:
   joint_config_reachable vs0 ctx
     (JointConfig stk PG G tn current inst s oms om hs h) /\
   (ctx_has_dalloca ctx ==>
-     ptr_discipline_upto F lo ncut ctx vs0 /\ gas_cut ncut vs0 s) /\
+     ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut ctx vs0 /\ gas_cut ncut vs0 s) /\
   (ctx_has_dalloca ctx ==> FST site < w2n vs0.vs_initial_fmp) /\
   FLOOKUP G v = SOME site ==>
   ?d owner aid. activation_cache
@@ -200,14 +204,17 @@ Theorem joint_provenance_activation_owner:
   ?d owner aid. activation_cache
     (JointConfig stk PG G tn current inst s oms om hs h) d owner aid site
 Proof
-  metis_tac[joint_provenance_activation_owner_upto, ptr_discipline_upto_whole, gas_cut_whole]
+  metis_tac[joint_provenance_activation_owner_upto, ptr_discipline_upto_whole, gas_cut_whole,
+    ptr_discipline_upto_implies_of,
+    MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ptr_discipline_upto_of_mono)
+      (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)]
 QED
 
 Theorem joint_provenance_birth_upto:
   joint_trace vs0 ctx q0 es qs q /\ vs0.vs_allocas = FEMPTY /\
   j <= LENGTH es /\
   EL j (q0::qs) = JointConfig stk PG G tn current inst s oms om hs h /\
-  (ctx_has_dalloca ctx ==> ptr_discipline_upto F lo ncut ctx vs0 /\ gas_cut ncut vs0 s) /\
+  (ctx_has_dalloca ctx ==> ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut ctx vs0 /\ gas_cut ncut vs0 s) /\
   (ctx_has_dalloca ctx ==> FST site < w2n vs0.vs_initial_fmp) /\ FLOOKUP G v = SOME site ==>
   ?d owner aid t.
     t < j /\ allocation_birth ctx (EL t (q0::qs)) (EL t es) d owner aid site /\
@@ -243,7 +250,9 @@ Proof
   strip_tac >>
   mp_tac (Q.INST [`ncut` |-> `SUC (LENGTH vs0.vs_gas_readings)`]
     joint_provenance_birth_upto) >>
-  simp[ptr_discipline_upto_whole]
+  simp[ptr_discipline_upto_whole] >>
+  metis_tac[ptr_discipline_upto_whole, ptr_discipline_upto_implies_of, MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ptr_discipline_upto_of_mono)
+      (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)]
 QED
 
 Theorem joint_demand_owner_birth_upto:
@@ -264,7 +273,12 @@ Theorem joint_demand_owner_birth_upto:
     (!k. MAX n (SUC t) <= k /\ k < j ==>
       byte NOTIN joint_writes (EL k (q0::qs)) (EL k es))
 Proof
-  strip_tac >> drule_all joint_provenance_birth_upto >> strip_tac >>
+  strip_tac >>
+  `(ctx_has_dalloca ctx ==>
+    ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut ctx vs0 /\ gas_cut ncut vs0 s)` by
+    metis_tac[ptr_discipline_upto_implies_of, MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ptr_discipline_upto_of_mono)
+      (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)] >>
+  drule_all joint_provenance_birth_upto >> strip_tac >>
   qexistsl_tac [`d`,`owner`,`aid`,`t`] >> simp[] >>
   rpt strip_tac >> first_x_assum irule >> simp[]
 QED

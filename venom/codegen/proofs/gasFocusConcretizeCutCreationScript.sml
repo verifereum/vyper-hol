@@ -1,5 +1,10 @@
 Theory gasFocusConcretizeCutCreation
-Ancestors concretizePtrCreateFamily[qualified]
+Ancestors
+  ptrStaticDiscipline
+  o2ConcretizeSharedPilotScratch
+  o2UnitShapeDefs[qualified]
+  o2PassContract[qualified]
+  concretizeAnalysisMetadataSchedule[qualified] concretizePtrCreateFamily[qualified]
   concretizePtrOrdinaryNext concretizePtrRequestHistory
   concretizePtrOpaqueRetpc concretizePtrSharedFields concretizePtrValueTransport
   lowerDloadPtrCreate lowerDloadSafetyCreate o1LowerDloadRangeTransport
@@ -17,7 +22,7 @@ Ancestors concretizePtrCreateFamily[qualified]
 Theorem focus_create_operand_transport[local]:
   ptr_mixed_vars births positions TG tn f g s t /\ s.vs_labels = t.vs_labels /\
   EVERY (ptr_nonopaque_operand f) i.inst_operands /\
-  ptr_use_ok P pv i /\ FDOM TG SUBSET pv /\ taint_ok f tn i s /\
+  ptr_use_static_o2_ok P pv i /\ FDOM TG SUBSET pv /\ taint_ok f tn i s /\
   ((i.inst_opcode = CREATE /\ i.inst_operands = [vop;off;sz] /\ args = [vop;sz]) \/
    (i.inst_opcode = CREATE2 /\ i.inst_operands = [vop;off;sz;salt] /\ args = [vop;sz;salt])) ==>
   (!op. MEM op args ==> eval_operand op s = eval_operand op t) /\
@@ -32,7 +37,7 @@ Proof
         MEM op [vop;sz]) \/
        (i.inst_opcode = CREATE2 /\ i.inst_operands = [vop;off;sz;salt] /\
         MEM op [vop;sz;salt]))` by metis_tac[] >>
-     metis_tac[dload_create_operand_safety]) >>
+     metis_tac[o2ConcretizeSharedPilotScratchTheory.dload_create_operand_safety_weak]) >>
   `!arg. MEM arg i.inst_operands ==> op_taint tn arg = {}` by
     (qpat_assum `!op. MEM op args ==> _` (qspec_then `vop` mp_tac) >> gvs[]) >>
   `!op. MEM op i.inst_operands ==>
@@ -55,7 +60,7 @@ Theorem focus_create_reflect[local]:
   ptr_mixed_vars births positions TG tn f g s t /\
   ptr_history_content tn s t /\
   EVERY (ptr_nonopaque_operand f) i.inst_operands /\
-  ptr_use_ok P pv i /\ FDOM TG SUBSET pv /\ taint_ok f tn i s /\
+  ptr_use_static_o2_ok P pv i /\ FDOM TG SUBSET pv /\ taint_ok f tn i s /\
   MEM i.inst_opcode [CREATE; CREATE2] /\
   i.inst_outputs = [out] /\ ~retpc_var f out /\ ~in_revert_forward f s /\
   (!ops x y sz j. mem_read_ops i = SOME ops /\
@@ -136,10 +141,11 @@ Theorem ptr_focus_creation_step:
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
-  o1_ctx_shape C /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
+    view C C' /\
+  concretize_view_mems_kept view C' /\
+  o1_ctx_shape_at ShapeO2 C /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\
-  ptr_use_ok P pv a.po_inst /\ FDOM TG SUBSET pv /\
+  ptr_use_static_o2_ok P pv a.po_inst /\ FDOM TG SUBSET pv /\
   taint_ok a.po_fn a.po_taint a.po_inst a.po_state /\
   MEM a.po_inst.inst_opcode [CREATE; CREATE2] /\
   at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
@@ -169,7 +175,7 @@ Proof
   `MEM a.po_inst (fn_insts a.po_fn)` by
     (fs[active_inst_def, fn_insts_MEM] >> metis_tac[MEM_EL]) >>
   `wf_function a.po_fn /\ fn_inst_wf a.po_fn /\ opaque_use_ok a.po_fn /\ ssa_form a.po_fn` by
-    (fs[o1_ctx_shape_def, o1_fn_shape_def, fn_shape_ok_def, EVERY_MEM] >> metis_tac[]) >>
+    (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, o2UnitShapeDefsTheory.fn_shape_ok_at_def, EVERY_MEM] >> metis_tac[]) >>
   `inst_wf a.po_inst` by (fs[fn_inst_wf_def, fn_insts_MEM, EVERY_MEM] >> metis_tac[]) >>
   `?out. a.po_inst.inst_outputs = [out] /\ ~retpc_var a.po_fn out` by
     (`?out. a.po_inst.inst_outputs = [out]` by (fs[MEM] >> gvs[inst_wf_def, LENGTH_EQ_NUM_compute]) >>
@@ -209,7 +215,7 @@ Resume ptr_focus_creation_step[attach]:
      simp[ptr_paired_code_def] >> strip_tac >>
      simp[fn_labels_def] >> metis_tac[fn_labels_def, concretize_positions_labels]) >>
   drule ptr_paired_stage_local_allocas >>
-  disch_then (qspecl_then [`o1_walk_view rpolicy 2`,`rpolicy`] mp_tac) >>
+  disch_then (qspecl_then [`view`,`rpolicy`] mp_tac) >>
   simp[] >> strip_tac >>
   qabbrev_tac `z = ptr_ledger_next a i post` >>
   qabbrev_tac `TG' = step_prov PT TG a.po_inst z.po_state` >>

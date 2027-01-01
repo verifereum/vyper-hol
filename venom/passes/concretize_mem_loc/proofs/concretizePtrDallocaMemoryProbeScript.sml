@@ -1,5 +1,7 @@
 Theory concretizePtrDallocaMemoryProbe
 Ancestors
+  o2ConcretizeSharedPilotScratch
+  concretizeAnalysisMetadataSchedule[qualified]
   concretizePtrDallocaGhostInterface concretizePtrChronologicalHistory
   concretizePtrPrefixLedger concretizePtrDallocaWriterGeometry
   concretizePtrDallocaEarlierRead concretizePtrDallocaWriterTaint
@@ -288,6 +290,7 @@ Theorem ptr_dalloca_suffix_fresh_exclusion_memory_static:
   step_inst fuel C' (EL r ht).po_inst (EL r ht).po_state = OK post ==>
   pa+k NOTIN new_site_bytes (EL r ht).po_state post
 Proof
+  assume_tac concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept >>
   strip_tac >>
   `k < sz /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
    EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions` by
@@ -303,7 +306,8 @@ Proof
   drule_all ptr_paired_historical_event_memory_static >> strip_tac >>
   `w2n vs.vs_initial_fmp <= w2n (EL r ht).po_state.vs_fmp` by
     (drule_all ptr_dalloca_history_content_fmp_floor >> simp[]) >>
-  `pa+sz <= eom` by (drule_all ptr_stage_placements_endpoint_bound >> simp[]) >>
+  `pa+sz <= eom` by (imp_res_tac o1_ctx_shape_implies_o2 >>
+    drule_all ptr_stage_placements_endpoint_bound >> simp[]) >>
   `MEM (EL (EL r done) h).po_inst (fn_insts (EL (EL r done) h).po_fn)` by
     (drule_all ptr_dalloca_writer_instruction_facts >> simp[]) >>
   `MEM (EL (EL r done) h).po_fn C.ctx_functions` by

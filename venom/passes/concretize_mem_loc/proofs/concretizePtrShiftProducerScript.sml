@@ -1,5 +1,9 @@
 Theory concretizePtrShiftProducer
-Ancestors concretizePtrRequestHistory concretizePtrScalarCoreProducer concretizePtrReturnTransport
+Ancestors
+  ptrStaticDiscipline
+  concretizePtrRow
+  o2ConcretizeSharedPilotScratch
+  concretizePtrRequestHistory concretizePtrScalarCoreProducer concretizePtrReturnTransport
   concretizePtrTaggedSupport concretizePtrPairedNextAttach concretizePtrPairedPrefixProbe
 
   concretizeStepStructure concretizeStepShape  concretizeStageShape
@@ -16,7 +20,7 @@ Ancestors concretizePtrRequestHistory concretizePtrScalarCoreProducer concretize
   concretizeStepRetpc unitShapeDefs venomInst venomState words finite_map list pred_set
 
 Theorem ptr_shift_operand_discipline:
-  fn_ptr_ok P fn /\ opaque_use_ok fn /\ MEM inst (fn_insts fn) /\
+  fn_concretize_ptr_ok P fn /\ opaque_use_ok fn /\ MEM inst (fn_insts fn) /\
   taint_ok fn tn inst s /\
   (!v tag. FLOOKUP TG v = SOME tag ==> v IN fn_pv P fn) /\
   MEM inst.inst_opcode [SHL; SHR; SAR] /\ inst.inst_operands = [n; a] ==>
@@ -25,11 +29,11 @@ Theorem ptr_shift_operand_discipline:
 Proof
   strip_tac >>
   `!v. MEM (Var v) inst.inst_operands ==> v NOTIN fn_pv P fn` by
-    (qpat_x_assum `fn_ptr_ok P fn` mp_tac >>
-     simp[fn_ptr_ok_def] >> strip_tac >>
+    (qpat_x_assum `fn_concretize_ptr_ok P fn` mp_tac >>
+     simp[fn_concretize_ptr_ok_def, fn_static_o2_ptr_ok_def] >> strip_tac >>
      qpat_x_assum `!inst. MEM inst (fn_insts fn) ==> _`
        (qspec_then `inst` mp_tac) >> fs[MEM] >>
-     simp[ptr_use_ok_def, is_pointer_preserving_op_def,
+     simp[ptr_use_static_o2_ok_def, ptr_addr_only_def, is_pointer_preserving_op_def,
           mem_write_ops_def, mem_read_ops_def] >> metis_tac[]) >>
   reverse conj_tac
   >- (qpat_x_assum `taint_ok _ _ _ _` mp_tac >>
@@ -134,6 +138,7 @@ Theorem ptr_paired_prefix_shift_static:
       (H ++ [(tokens,registry,births,PT,TG',saved,entries)]) calls ws
 Proof
   strip_tac >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   drule ptr_paired_prefix_endpoint >> strip_tac >>
   drule ptr_paired_prefix_transcript >> strip_tac >>
   drule ptr_structural_transcript_erasure >> strip_tac >>
@@ -250,7 +255,7 @@ Resume ptr_paired_prefix_shift_static[operands]:
     (fs[ptr_discipline_def, ptr_state_ok_def] >> metis_tac[]) >>
   `fn_ptr_ok P a.po_fn /\ opaque_use_ok a.po_fn` by
     (fs[o1_ctx_shape_def, o1_fn_shape_def, fn_shape_ok_def, EVERY_MEM] >> metis_tac[]) >>
-  drule_all ptr_shift_operand_discipline >> simp[]
+  imp_res_tac fn_ptr_ok_concretize_ptr_ok >> drule_all ptr_shift_operand_discipline >> simp[]
 QED
 Finalise ptr_paired_prefix_shift_static
 

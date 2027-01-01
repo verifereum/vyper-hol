@@ -362,3 +362,41 @@ Proof
   drule_all (Q.INST [`C` |-> `ordered_ctx C`] make_ssa_order_run_block) >>
   metis_tac[frame_result_rel_trans]
 QED
+
+Theorem make_ssa_order_gas_events:
+  wf_function f0 /\ wf_ssa f0 /\ fn_inst_wf f0 /\
+  make_ssa_params_in_range f0 s ==>
+  !fuel. gas_events_blocks fuel X f0 s =
+    gas_events_blocks fuel X
+      (f0 with fn_blocks := MAP make_ssa_order_block f0.fn_blocks) s
+Proof
+  strip_tac >> gen_tac >>
+  qpat_x_assum `make_ssa_params_in_range f0 s` mp_tac >>
+  qid_spec_tac `s` >> qid_spec_tac `fuel` >>
+  Induct >- simp[Once gas_events_blocks_def, Ntimes gas_events_blocks_def 1] >>
+  rpt strip_tac >>
+  simp[gas_events_blocks_run_block, lookup_block_map, make_ssa_order_block_label] >>
+  Cases_on `lookup_block s.vs_current_bb f0.fn_blocks` >> simp[] >>
+  rename1 `lookup_block _ _ = SOME bb` >>
+  `MEM bb f0.fn_blocks` by metis_tac[lookup_block_MEM] >>
+  `(!p idx. MEM p bb.bb_instructions /\ is_param_opcode p.inst_opcode /\
+     p.inst_opcode <> RETPC_PARAM /\ p.inst_operands = [Lit idx] ==>
+     w2n idx < LENGTH s.vs_params)` by
+    (fs[make_ssa_params_in_range_def, is_param_opcode_iff] >> metis_tac[MEM_fn_insts]) >>
+  `(case eval_phis s bb.bb_instructions of
+      OK u => gas_events_block fuel X f0.fn_name bb
+                (u with vs_inst_idx := phi_prefix_length bb.bb_instructions)
+    | _ => []) =
+   (case eval_phis s (make_ssa_order_block bb).bb_instructions of
+      OK u => gas_events_block fuel X f0.fn_name (make_ssa_order_block bb)
+        (u with vs_inst_idx := phi_prefix_length (make_ssa_order_block bb).bb_instructions)
+    | _ => [])` by (irule gas_events_order_run_block >> metis_tac[]) >>
+  asm_rewrite_tac[] >> AP_TERM_TAC >>
+  irule gas_events_continue >> conj_tac
+  >- (rpt strip_tac >>
+      `t.vs_params = s.vs_params` by metis_tac[make_ssa_run_block_ok_params] >>
+      `make_ssa_params_in_range f0 t` by
+        (fs[make_ssa_params_in_range_def] >> first_assum ACCEPT_TAC) >>
+      simp[]) >>
+  irule make_ssa_order_run_block >> metis_tac[]
+QED

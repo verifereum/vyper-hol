@@ -1,6 +1,6 @@
 Theory frameWriteOwnership
 Ancestors
-  concretizeLayoutCutSafe o1SafeUpto
+  concretizeLayoutCutSafe o1SafeUpto o1SafeUptoOf concretizePtrRow
   frameReadOwnership frameActivationSeparation frameDemandOwnership
   frameJointDemand frameJointTransition ptrDiscipline memLocDefs
   finite_map list pred_set arithmetic
@@ -34,7 +34,7 @@ QED
 Theorem joint_write_owner_identity_upto:
   joint_config_reachable vs0 C
     (JointConfig stk PG G tn fn inst s oms om hs h) /\
-  vs0.vs_allocas = FEMPTY /\ (ctx_has_dalloca C ==> ptr_discipline_upto F lo ncut C vs0 /\ gas_cut ncut vs0 s) /\
+  vs0.vs_allocas = FEMPTY /\ (ctx_has_dalloca C ==> ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut C vs0 /\ gas_cut ncut vs0 s) /\
   joint_transition C
     (JointConfig stk PG G tn fn inst s oms om hs h) ev q' /\
   access_ok lo G fn inst s /\ ~in_revert_forward fn s /\
@@ -51,7 +51,7 @@ Proof
   drule_all access_ok_write_site >> strip_tac >>
   rename1 `FLOOKUP G v = SOME (b0,sz0)` >>
   `ctx_has_dalloca C ==> FST (b0,sz0) < w2n vs0.vs_initial_fmp` by
-    (strip_tac >> `ptr_discipline_upto F lo ncut C vs0 /\ gas_cut ncut vs0 s` by metis_tac[] >>
+    (strip_tac >> `ptr_discipline_upto_of F fn_concretize_ptr_ok lo ncut C vs0 /\ gas_cut ncut vs0 s` by metis_tac[] >>
      drule_all joint_config_cache_below_upto >> simp[] >> decide_tac) >>
   drule_all joint_provenance_activation_owner_upto >> strip_tac >>
   `d = d' /\ owner = owner' /\ aid = aid' /\ b = b0 /\ sz = sz0` by
@@ -76,5 +76,8 @@ Theorem joint_write_owner_identity:
   ?ops v. mem_write_ops inst = SOME ops /\ ops.iao_ofst = Var v /\
     FLOOKUP G v = SOME (b,sz)
 Proof
-  metis_tac[joint_write_owner_identity_upto, ptr_discipline_upto_whole, gas_cut_whole]
+  metis_tac[joint_write_owner_identity_upto, ptr_discipline_upto_whole, gas_cut_whole,
+    ptr_discipline_upto_implies_of,
+    MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ptr_discipline_upto_of_mono)
+      (Q.GENL [`P`,`fn`] fn_ptr_ok_concretize_ptr_ok)]
 QED

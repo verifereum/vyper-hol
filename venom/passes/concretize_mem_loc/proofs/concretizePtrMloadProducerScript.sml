@@ -1,5 +1,7 @@
 Theory concretizePtrMloadProducer
-Ancestors concretizePtrOrdinaryNext concretizePtrMloadExecution concretizePtrMstoreProducer
+Ancestors
+  o2ConcretizeSharedPilotScratch
+  concretizePtrOrdinaryNext concretizePtrMloadExecution concretizePtrMstoreProducer
   concretizePtrPairedNextAttach
   concretizePtrMloadEndpoint concretizePtrPairedPrefix concretizePtrPairedFields
   concretizePtrStructuralTranscript concretizePtrStructuralTrace
@@ -46,6 +48,7 @@ Theorem ptr_paired_prefix_mload_static:
       (H ++ [(tokens,registry,births,PT,TG',saved,entries)]) calls ws
 Proof
   strip_tac >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   drule ptr_paired_prefix_endpoint >> strip_tac >>
   drule ptr_paired_prefix_transcript >> strip_tac >>
   drule ptr_structural_transcript_erasure >> strip_tac >>

@@ -894,11 +894,14 @@ Proof
          `!rl rp. fmp_stage_root_at infos ctx fn lbl = SOME (rl,rp) ==> rp <= lo` by
            (rpt strip_tac >> `rp <= d` by metis_tac[fmp_decode_after_root] >> decide_tac) >>
          drule_all fmp_decode_interval_writes >> simp[IgnAsm `pos = _`]) >>
+      `ready k` by
+        (qpat_assum `read_window_anchored _ _ _` mp_tac >>
+         simp[NoAsms,Abbr `ready`,decodeAbortDefsTheory.read_window_anchored_def] >> rpt strip_tac >> simp[] >> decide_tac) >>
       irule readWindowTransportTheory.read_window_kept_intervals >>
       qexistsl_tac [`fn_ir_vars fn`, `ready`, `bb.bb_instructions`] >>
-      qpat_assum `Abbrev (ready = _)`
-        (fn th => FULL_SIMP_TAC bool_ss [REWRITE_RULE [markerTheory.Abbrev_def] th]) >>
-      rpt conj_tac >> metis_tac[]) >>
+      qpat_assum `pos = _` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
+      rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+      fs[Abbr `ready`,MEM] >> rpt strip_tac >> simp[]) >>
   `!i. k <= i /\ i <= m ==> pos i = pos k + (i - k)` by
     (mp_tac readWindowTransportTheory.read_window_kept_offsets >> impl_tac
      >- (rpt strip_tac >>

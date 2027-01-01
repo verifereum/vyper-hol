@@ -1,5 +1,7 @@
 Theory concretizeLayoutPointerRanges
-Ancestors concretizeLayoutPositions frameActivationLookup
+Ancestors
+  o2ConcretizeSharedPilotScratch[qualified]
+  concretizeLayoutPositions frameActivationLookup
   frameRelocationRangeGeometry frameRawEndpoints frameRelocationGuardedValues
   frameRelocationLocal frameResolvedTrace frameActivationLifetime
   frameJointTransition o1PassContract unitMemInv venomExecSemantics
@@ -7,7 +9,8 @@ Ancestors concretizeLayoutPositions frameActivationLookup
 
 Theorem concretize_guarded_pointer_range_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+    view C C' /\
+    concretize_view_mems_kept view C' /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   EVERY wf_function C.ctx_functions /\ s.vs_alloca_next < dimword (:256) /\
@@ -71,7 +74,10 @@ Theorem concretize_guarded_pointer_range:
     w2n y + len <= activation_lookup (0:num) (concretize_positions C') (birth::ids)
       (fn::MAP (\f. f.cf_fn) stk) (token,aid) + sz
 Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL concretize_guarded_pointer_range_static) >>
+  rpt gen_tac >> mp_tac (PURE_REWRITE_RULE
+    [concretizeAnalysisMetadataScheduleTheory.concretize_o1_walk_view_mems_kept, AND_CLAUSES]
+    (Q.INST [`view` |-> `o1_walk_view rpolicy 2`] (SPEC_ALL concretize_guarded_pointer_range_static))) >>
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
+  mp_tac o2ConcretizeSharedPilotScratchTheory.o1_ctx_shape_implies_o2 >>
   tautLib.TAUT_TAC
 QED

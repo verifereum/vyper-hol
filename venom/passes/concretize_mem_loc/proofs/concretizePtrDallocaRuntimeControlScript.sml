@@ -1,5 +1,7 @@
 Theory concretizePtrDallocaRuntimeControl
 Ancestors
+  o2ConcretizeSharedPilotScratch
+  o2PassContract[qualified]
   concretizePtrDallocaRuntimeCall concretizePtrDallocaRuntimeRet
   concretizePtrDallocaGhostInterface callLayoutDefs
   concretizePtrSourceOwnership concretizePtrChronologicalHistory
@@ -147,7 +149,7 @@ QED
 Theorem ptr_dalloca_historical_control_inst[local]:
   ptr_paired_prefix R lp positions lo vs C C'
     h endpoint ht endpoint_t done tokens registry births PT TG saved entries H calls ws /\
-  o1_ctx_shape C /\ q < LENGTH done /\ n = EL q done /\
+  o1_ctx_shape_at ShapeO2 C /\ q < LENGTH done /\ n = EL q done /\
   a = EL n h /\ at = EL q ht /\
   a.po_inst.inst_opcode <> ALLOCA ==> at.po_inst = a.po_inst
 Proof
@@ -166,7 +168,7 @@ Proof
     (fs[ptr_observation_reachable_def] >>
      drule ptr_frame_context_membership >> simp[]) >>
   `fn_inst_ids_distinct a.po_fn` by
-    (fs[o1_ctx_shape_def, o1_fn_shape_def, wf_function_def, EVERY_MEM] >> metis_tac[]) >>
+    (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, wf_function_def, EVERY_MEM] >> metis_tac[]) >>
   `ptr_paired_cursor lp a at` by
     (drule_all (Q.INST [`j` |-> `q`] ptr_paired_prefix_alignment) >>
      fs[EL_APPEND_EQN]) >>
@@ -224,6 +226,7 @@ Theorem ptr_dalloca_historical_runtime_call_static:
        cf_tvar := at.po_taint.t_var |> :: at.po_stack
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   `a.po_inst.inst_opcode <> ALLOCA` by simp[] >>
   drule_all ptr_dalloca_historical_control_inst >> strip_tac >>
   mp_tac ptr_stage_paired_bridge_static >>
@@ -315,7 +318,7 @@ QED
 Theorem ptr_dalloca_historical_runtime_ret:
   ptr_paired_prefix R lp positions lo vs C C'
     h endpoint ht endpoint_t done tokens registry births PT TG saved entries H calls ws /\
-  o1_ctx_shape C /\ q < LENGTH done /\ n = EL q done /\
+  o1_ctx_shape_at ShapeO2 C /\ q < LENGTH done /\ n = EL q done /\
   a = EL n h /\ at = EL q ht /\
   EL n H = (tsj,rj,bj,PTj,TGj,sj,ej) /\
   b = EL (SUC n) h /\ bt = EL (SUC q) ht /\

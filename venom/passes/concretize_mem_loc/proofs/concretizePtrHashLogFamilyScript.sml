@@ -2,7 +2,11 @@
  * Paired-prefix extension for the N14 opcode family (SHA3; LOG).
  *)
 Theory concretizePtrHashLogFamily
-Ancestors venomInstProofs
+Ancestors
+  ptrStaticDiscipline
+  concretizePtrRow
+  o2ConcretizeSharedPilotScratch
+  venomInstProofs
   memoryReadRel
   concretizePtrStorageReadProducer concretizePtrMloadRecovery
   frameViewFacts opcodeClass codegenRel concretizePtrOrdinaryNext concretizePtrParamProducer
@@ -64,7 +68,7 @@ Proof
 QED
 
 Theorem ptr_log_scalar_vars:
-  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  fn_concretize_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   inst.inst_opcode = LOG /\ inst.inst_operands = Lit tc::rest /\
   REVERSE rest = addr::szop::topics ==>
   !v. MEM (Var v) (szop::topics) ==> v NOTIN fn_pv P fn
@@ -72,13 +76,13 @@ Proof
   strip_tac >>
   drule_all ptr_log_read_descriptor >> strip_tac >>
   gen_tac >> strip_tac >> spose_not_then assume_tac >>
-  `ptr_use_ok P (fn_pv P fn) inst` by
-    (irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]) >>
+  `ptr_use_static_o2_ok P (fn_pv P fn) inst` by
+    (irule (cj 7 fn_concretize_ptr_ok_non_setfmp) >> simp[]) >>
   `MEM (Var v) inst.inst_operands` by
     (simp[] >> metis_tac[MEM_REVERSE, MEM]) >>
   `FILTER ($= (Var v)) inst.inst_operands = [Var v] /\ addr = Var v` by
-    (qpat_x_assum `ptr_use_ok P _ inst` mp_tac >>
-     simp[ptr_use_ok_def, is_pointer_preserving_op_def] >>
+    (qpat_x_assum `ptr_use_static_o2_ok P _ inst` mp_tac >>
+     simp[ptr_use_static_o2_ok_def, ptr_addr_only_def, is_pointer_preserving_op_def] >>
      disch_then (qspec_then `v` mp_tac) >>
      `MEM (Var v) rest` by (qpat_x_assum `MEM (Var v) inst.inst_operands` mp_tac >> simp[]) >> simp[]) >>
   `REVERSE inst.inst_operands = Var v::szop::topics ++ [Lit tc]` by
@@ -112,7 +116,7 @@ Proof
      conj_tac
      >- (fs[EVERY_MEM] >> metis_tac[]) >> conj_tac
      >- (`!v. op = Var v ==> v NOTIN fn_pv P fn` by
-           (fs[MEM] >> metis_tac[ptr_log_scalar_vars, MEM]) >>
+           (fs[MEM] >> metis_tac[fn_ptr_ok_concretize_ptr_ok, ptr_log_scalar_vars, MEM]) >>
          Cases_on `op` >> gvs[op_prov_def] >>
          metis_tac[flookup_thm, SUBSET_DEF]) >>
      gvs[taint_ok_def] >> metis_tac[]) >>
@@ -172,8 +176,9 @@ Resume ptr_hash_log_read_transport[ranges]:
         <|iao_ofst := addr; iao_size := SOME szop; iao_max_size := SOME szop|>` by
         simp[mem_read_ops_def] >>
       `!v. szop = Var v ==> v NOTIN fn_pv P fn` by
-        (qpat_assum `mem_read_ops inst = SOME _`
-           (mp_then Any mp_tac ptr_read_max_size_not_pointer) >> simp[]) >>
+        (imp_res_tac fn_ptr_ok_concretize_ptr_ok >>
+           qpat_assum `mem_read_ops inst = SOME _`
+             (mp_then Any mp_tac ptr_read_max_size_not_pointer) >> simp[]) >>
       `op_prov G szop = NONE` by
         (Cases_on `szop` >> gvs[op_prov_def] >>
          metis_tac[flookup_thm, SUBSET_DEF]) >>
@@ -277,6 +282,7 @@ Theorem ptr_paired_hash_log_endpoint_static[local]:
   ?P. fn_ptr_ok P a.po_fn /\ FDOM a.po_prov SUBSET fn_pv P a.po_fn
 Proof
   strip_tac >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   drule ptr_paired_prefix_endpoint >> strip_tac >>
   drule ptr_paired_prefix_transcript >> strip_tac >>
   drule ptr_structural_transcript_erasure >> strip_tac >>
@@ -312,6 +318,7 @@ Proof
      metis_tac[]) >>
   drule_all ptr_source_ownership_prov_erases >> strip_tac >>
   asm_rewrite_tac[] >>
+  imp_res_tac (MATCH_MP listTheory.EVERY_MONOTONIC (Q.GEN `fn` fn_ptr_ok_concretize_ptr_ok)) >>
   drule_all ptr_frame_current_static >> strip_tac >>
   qexists_tac `P` >> conj_tac >- fs[EVERY_MEM] >>
   fs[ptr_static_support_def, pred_setTheory.SUBSET_DEF, FLOOKUP_DEF] >>
@@ -376,8 +383,9 @@ Proof
     <|iao_ofst := addr; iao_size := SOME szop; iao_max_size := SOME szop|>` by
     simp[mem_read_ops_def] >>
   `!v. szop = Var v ==> v NOTIN fn_pv P fn` by
-    (qpat_assum `mem_read_ops inst = SOME _`
-       (mp_then Any mp_tac ptr_read_max_size_not_pointer) >> simp[]) >>
+    (imp_res_tac fn_ptr_ok_concretize_ptr_ok >>
+       qpat_assum `mem_read_ops inst = SOME _`
+         (mp_then Any mp_tac ptr_read_max_size_not_pointer) >> simp[]) >>
   `op_prov G szop = NONE` by
     (Cases_on `szop` >> gvs[op_prov_def] >>
      metis_tac[flookup_thm, SUBSET_DEF]) >>
@@ -641,6 +649,7 @@ Theorem ptr_paired_prefix_hash_log_static[local]:
       (H ++ [(tokens,registry,births,PT,TG',saved,entries)]) calls ws
 Proof
   strip_tac >>
+  imp_res_tac o1_ctx_shape_implies_o2 >>
   drule_all ptr_paired_hash_log_endpoint_static >> strip_tac >>
   drule ptr_paired_prefix_endpoint >> strip_tac >>
   `a.po_inst.inst_opcode <> ALLOCA /\ a.po_inst.inst_opcode <> NOP /\

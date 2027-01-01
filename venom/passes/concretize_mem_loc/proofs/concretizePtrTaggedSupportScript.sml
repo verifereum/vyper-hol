@@ -3,6 +3,7 @@ Ancestors concretizePtrSourceOwnership concretizePtrParamSupport
   concretizePtrDeletedGapHistory concretizePtrChronologicalHistory
   concretizePtrOwnershipErasure concretizePtrPrefixLedger ptrDiscipline
   finite_map list
+  concretizePtrRow
 
 Theorem ptr_owned_current_static[local]:
   ptr_source_ownership vs0 C h a tokens registry births PT TG saved /\
@@ -15,6 +16,7 @@ Proof
   drule ptr_gap_ownership_history >> strip_tac >>
   drule ptr_chrono_history_reachable >> strip_tac >>
   gvs[ptr_observation_reachable_def] >>
+  imp_res_tac (MATCH_MP listTheory.EVERY_MONOTONIC (Q.GEN `fn` fn_ptr_ok_concretize_ptr_ok)) >>
   drule_all ptr_frame_current_static >> simp[]
 QED
 

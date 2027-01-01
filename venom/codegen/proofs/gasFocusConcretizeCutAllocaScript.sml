@@ -1,5 +1,7 @@
 Theory gasFocusConcretizeCutAlloca
-Ancestors concretizePtrOrdinaryNext concretizePtrMixedAllocationTransport
+Ancestors
+  o2PassContract[qualified] o2UnitShapeDefs[qualified]
+  concretizePtrOrdinaryNext concretizePtrMixedAllocationTransport
   concretizePtrAllocationSize concretizePtrActivationBirths
   concretizePtrExecutedCoverage concretizeStepRetpc venomWfProps
   passSharedDefs concretizePtrPairedPrefix concretizePtrPairedFields
@@ -17,7 +19,7 @@ Ancestors concretizePtrOrdinaryNext concretizePtrMixedAllocationTransport
    from a whole-run pointer discipline for the initial state. *)
 Theorem ptr_focus_alloca_inputs[local]:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc) view C C' /\
-  o1_ctx_shape C /\ o1_initial_state_ok vs /\
+  o1_ctx_shape_at ShapeO2 C /\ o1_initial_state_ok vs /\
   vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ptr_paired_prefix R lp positions lo vs C C'
@@ -51,7 +53,7 @@ Proof
      pure_rewrite_tac[retpc_shape_ok_def] >> disch_then (mp_tac o cj 3) >>
      disch_then (qspecl_then [`a.po_inst`,`out`] mp_tac) >> simp[]) >>
   `fn_inst_ids_distinct a.po_fn` by
-    (fs[o1_ctx_shape_def, o1_fn_shape_def, wf_function_def, EVERY_MEM] >> metis_tac[]) >>
+    (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, wf_function_def, EVERY_MEM] >> metis_tac[]) >>
   `get_alloca_size a.po_fn (Allocation a.po_inst.inst_id) = w2n sz` by
     (irule ptr_alloca_inst_size >> simp[]) >>
   drule_all ptr_stage_alloca_mems >> strip_tac >>
@@ -164,7 +166,7 @@ QED
 
 Theorem ptr_focus_alloca_step:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc) view C C' /\
-  o1_ctx_shape C /\ o1_initial_state_ok vs /\
+  o1_ctx_shape_at ShapeO2 C /\ o1_initial_state_ok vs /\
   vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ptr_paired_prefix R lp positions lo vs C C'
@@ -193,7 +195,7 @@ Proof
   `MEM a.po_fn C.ctx_functions` by (drule_all ptr_frame_sizes_static >> simp[]) >>
   `fn_inst_wf a.po_fn /\ retpc_shape_ok a.po_fn /\
    EVERY bb_well_formed a.po_fn.fn_blocks /\ ALL_DISTINCT (fn_labels a.po_fn)` by
-    (fs[o1_ctx_shape_def, o1_fn_shape_def, fn_shape_ok_def, wf_function_def,
+    (fs[o2PassContractTheory.o1_ctx_shape_at_def, o2PassContractTheory.o1_fn_shape_at_def, o2UnitShapeDefsTheory.fn_shape_ok_at_def, wf_function_def,
         EVERY_MEM] >> metis_tac[]) >>
   drule_all ptr_focus_alloca_inputs >> strip_tac >>
   drule_all ptr_focus_alloca_target >> strip_tac >>
