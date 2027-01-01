@@ -7669,6 +7669,52 @@ Proof
   Cases_on `ret` >> fs[compute_func_info_def, arithmeticTheory.GREATER_DEF]
 QED
 
+val index_return_buffer_label = ``\mods deploy label.
+  ?src tops vis mut nr raw name formals defaults ret body rbs flags.
+    ALOOKUP mods src = SOME tops /\ vis <> External /\
+    MEM (FunctionDecl vis mut nr raw name formals defaults ret body) tops /\
+    label = internal_fn_label
+      (build_func_ids_mods 0 mods (nsid_to_string (src,name)))
+      (nsid_to_string (src,name))
+      (build_func_param_types_mods mods (nsid_to_string (src,name))) deploy /\
+    build_func_info_mods (get_struct_fields (make_struct_fields_map_mods mods))
+      mods (nsid_to_string (src,name)) = (0,rbs,flags) /\ 0 < rbs``;
+
+Triviality checked_writer_return_buffer_point:
+  check_contract deploy layouts addr mods = SOME art /\
+  ^module_index_env mods deploy ce /\
+  ~(^index_excluded_root art (Call ty (IntCall ann id) es dflt)) /\
+  ^index_return_buffer_label mods deploy
+    (internal_fn_label (ce.ce_func_ids (nsid_to_string id))
+      (nsid_to_string id) (ce.ce_func_param_types (nsid_to_string id))
+      ce.ce_is_ctor) ==>
+  ?rbs flags. ce.ce_func_info (nsid_to_string id) = (0,rbs,flags) /\ 0 < rbs
+Proof
+  Cases_on `id` >> rename1 `nsid_to_string (call_src,call_name)` >>
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (funpow 3 (CONJUNCTS_THEN2 STRIP_ASSUME_TAC)
+    (qx_choosel_then [`label_src`,`label_tops`,`label_vis`,`label_mut`,`label_nr`,
+      `label_raw`,`label_name`,`label_args`,`label_defaults`,`label_ret`,`label_stmts`,
+      `rbs`,`flags`] strip_assume_tac)) >>
+  `?env. env.fn_sigs = art.cta_fn_sigs /\
+     well_typed_expr env (Call ty (IntCall ann (call_src,call_name)) es dflt)` by
+    (qpat_x_assum `~(expr_short_builtin_root _ \/ _)` mp_tac >> simp[] >> metis_tac[]) >>
+  drule_all checked_call_source_arity_mods >>
+  disch_then (qx_choosel_then [`call_tops`,`call_vis`,`call_mut`,`call_nr`,`call_raw`,
+    `call_args`,`call_defaults`,`call_ret`,`call_stmts`] strip_assume_tac) >>
+  `call_vis <> External` by (Cases_on `call_vis` >> fs[include_fn_sig_def]) >>
+  qpat_x_assum `internal_fn_label _ _ _ _ = internal_fn_label _ _ _ _`
+    (fn label_eq => qpat_assum `ce.ce_func_ids = _` (fn ids =>
+      assume_tac (PURE_REWRITE_RULE [ids] (MATCH_MP internal_fn_label_id_11 label_eq)))) >>
+  `nsid_to_string (call_src,call_name) = nsid_to_string (label_src,label_name)` by
+    (mp_tac (Q.SPECL [`mods`,`0`,`call_src`,`call_tops`,`call_vis`,`call_mut`,`call_nr`,
+       `call_raw`,`call_name`,`call_args`,`call_defaults`,`call_ret`,`call_stmts`,
+       `label_src`,`label_tops`,`label_vis`,`label_mut`,`label_nr`,`label_raw`,
+       `label_name`,`label_args`,`label_defaults`,`label_ret`,`label_stmts`]
+       build_func_ids_mods_11) >> imp_res_tac ALOOKUP_MEM >> asm_simp_tac bool_ss []) >>
+  qexistsl_tac [`rbs`,`flags`] >> asm_rewrite_tac []
+QED
+
 Triviality checked_module_default_avoids_calls:
   check_contract deploy layouts addr mods = SOME art /\ env.fn_sigs = art.cta_fn_sigs /\
   well_typed_expr env (Call ty (IntCall ann (src,name)) supplied default_ret) /\
@@ -16822,6 +16868,38 @@ Proof
     GSYM type_mem_bytes_type_memory_bytes, arithmeticTheory.GREATER_DEF] >>
   qexistsl_tac [`call_vis`,`call_mut`,`call_nr`,`call_raw`,`call_formals`,
     `call_defaults`,`call_ret`,`call_body`] >> asm_rewrite_tac []
+QED
+
+Theorem checked_writer_label_from_return_buffer_package:
+  (if deploy then lower_vyper_deploy_unit_mods mods exps rp bc
+   else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit /\
+  check_contract deploy layouts (addr:address) mods = SOME art /\
+  exports_ok layouts addr mods exps /\
+  classify_functions_unit mods exps = (exts,ints,fb,cf,ctors) /\
+  MEM (src,(mut,nr,rr,fname,fargs,dflts,ret,fbody))
+    (if deploy then ints ++ ctors else ints) /\
+  package_internal_fn_unit mods use_trans nkey_map deploy imm
+    (src,(mut,nr,rr,fname,fargs,dflts,ret,fbody)) =
+    (label,pcenv,params,T,pnr,pnkey,put,pview,pctor,pimm,pbody,pret) /\
+  MEM caller unit.cu_context.ctx_functions /\ MEM inst (fn_insts caller) /\
+  inst.inst_opcode = INVOKE /\ decode_invoke inst = SOME (label,args) ==>
+  ^index_return_buffer_label mods deploy label
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  drule_all (full_beta module_callee_invoke_staging_metadata) >> strip_tac >>
+  qpat_x_assum `T <=> _` (strip_assume_tac o EQT_ELIM o SYM) >>
+  rename1 `ce.ce_func_info _ = (nret,rbs,MAP SND params)` >>
+  rename1 `ALOOKUP mods decl_src = SOME tops` >>
+  rename1 `MEM (FunctionDecl vis dmut dnr raw decl_name formals defaults dret decl_stmts) tops` >>
+  qexistsl_tac [`decl_src`,`tops`,`vis`,`dmut`,`dnr`,`raw`,`decl_name`,
+                `formals`,`defaults`,`dret`,`decl_stmts`,`rbs`,`MAP SND params`] >>
+  qpat_x_assum `id = (decl_src,decl_name)` SUBST_ALL_TAC >>
+  qpat_x_assum `nret = 0` SUBST_ALL_TAC >>
+  qpat_x_assum `ce.ce_func_info _ = (0,rbs,MAP SND params)` (fn row =>
+    qpat_assum `ce.ce_func_info = _` (fn eq => assume_tac (PURE_REWRITE_RULE [eq] row))) >>
+  qpat_x_assum `decode_invoke inst = SOME (internal_fn_label _ _ _ _,_)` mp_tac >>
+  asm_simp_tac bool_ss [optionTheory.SOME_11,pairTheory.PAIR_EQ] >> strip_tac >>
+  asm_rewrite_tac []
 QED
 
 Triviality group_dispatch_job_environments:
