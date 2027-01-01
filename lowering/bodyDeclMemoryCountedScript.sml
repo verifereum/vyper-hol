@@ -138,22 +138,18 @@ Proof
   drule emitted_insts_emit_void >> simp[mk_inst_def]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0054
+Theorem compile_store_memory_same_no_gas:
+  compile_store_memory cenv src dst ty ty sa = ((),sb) /\ ~is_word_type ty ==>
+  EVERY (\i. i.inst_opcode <> GAS) (emitted_insts sa sb)
 Proof
   rw[compile_store_memory_def, same_memory_layout_def, punnable_reflexive]
   >- (gvs[compile_store_bytestring_def, compile_bytestring_copy_len_def,
+      contextTheory.compile_bytestring_rounded_len_def,
           emit_op_def, emit_void_def, comp_bind_def, comp_ignore_bind_def,
           comp_return_def, fresh_id_def, fresh_var_def, emit_def, LET_THM] >>
       simp[emitted_insts_def, mk_inst_def] >>
       rewrite_tac[GSYM APPEND_ASSOC, DROP_LENGTH_APPEND] >> simp[]) >>
   metis_tac[compile_copy_memory_no_gas]
-QED
-*)
-Theorem compile_store_memory_same_no_gas:
-  compile_store_memory cenv src dst ty ty sa = ((),sb) /\ ~is_word_type ty ==>
-  EVERY (\i. i.inst_opcode <> GAS) (emitted_insts sa sb)
-Proof
-  cheat
 QED
 
 Theorem body_scratch_prefix_no_gas:

@@ -34,34 +34,6 @@ Proof
   metis_tac[val_in_memory_static_abi]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0041
-Proof
-  strip_tac
-  >~ [`BaseT b`] >- (
-    Cases_on `b` >> simp[type_to_abi_enc_info_def]
-    >~ [`BytesT bd`] >- (
-      Cases_on `bd` >> simp[type_to_abi_enc_info_def]
-      >- (`~is_abi_dynamic ce.ce_struct_fields ty` by gvs[is_abi_dynamic_def] >>
-          drule_all abi_encode_uniform_static_copy >> simp[]) >>
-      qexists `Bytes NONE` >> simp[vyper_to_abi_type_def] >>
-      rpt strip_tac >> qexists `av` >> simp[] >> rpt strip_tac >>
-      irule abi_encoder_open_bytes_source >> gvs[vyper_to_abi_def] >>
-      qexistsl [`E`, `v`] >> simp[])
-    >~ [`StringT n`] >- (
-      qexists `String` >> simp[vyper_to_abi_type_def] >>
-      rpt strip_tac >> qexists `av` >> simp[] >> rpt strip_tac >>
-      irule abi_encoder_open_string_source >> gvs[vyper_to_abi_def] >>
-      qexistsl [`E`, `v`] >> simp[]) >>
-    `~is_abi_dynamic ce.ce_struct_fields ty` by gvs[is_abi_dynamic_def] >>
-    drule_all abi_encode_uniform_static_copy >> simp[])
-  >~ [`FlagT k`] >- (
-    `~is_abi_dynamic ce.ce_struct_fields ty` by gvs[is_abi_dynamic_def] >>
-    drule_all abi_encode_uniform_static_copy >> simp[type_to_abi_enc_info_def]) >>
-  qexists `Tuple []` >> simp[vyper_to_abi_type_def] >> rpt strip_tac >>
-  gvs[vyper_to_abi_def, AllCaseEqs()] >> qexists `ListV []` >>
-  simp[abi_encode_none_open_input]
-QED
-*)
 Theorem abi_encode_uniform_primitive:
   E SUBMAP E0 /\ sfields_tenv_consistent ce.ce_struct_fields E0 /\
   (!t v. evaluate_type E0 t = SOME v ==> type_memory_bytes ce t = type_memory_size v) /\
@@ -78,5 +50,38 @@ Theorem abi_encode_uniform_primitive:
           abi_encoder_open_input (type_to_abi_enc_info sf ce ty) ct rv a
             (type_memory_size tv) mem)
 Proof
-  cheat
+  strip_tac
+  >~ [`BaseT b`] >- (
+    Cases_on `b` >> simp[type_to_abi_enc_info_def]
+    >~ [`BytesT bd`] >- (
+      Cases_on `bd` >> simp[type_to_abi_enc_info_def]
+      >- (`~is_abi_dynamic ce.ce_struct_fields ty` by gvs[is_abi_dynamic_def] >>
+          drule_all abi_encode_uniform_static_copy >> simp[]) >>
+      qexists `Bytes NONE` >> simp[vyper_to_abi_type_def] >>
+      rpt strip_tac >> qexists `av` >> simp[] >> rpt strip_tac >>
+      irule abi_encoder_open_bytes_source >> gvs[vyper_to_abi_def] >>
+      qexistsl [`E`, `v`] >> simp[])
+    >~ [`StringT n`] >- (
+      qexists `String` >> simp[vyper_to_abi_type_def] >>
+      rpt strip_tac >> qexists `av` >> simp[] >> rpt strip_tac >>
+      irule abi_encoder_open_string_source >> gvs[vyper_to_abi_def] >>
+      qexistsl [`E`, `v`] >> simp[])
+    >~ [`BaseT BytesInfT`]
+    >- (qexists `Bytes NONE` >> simp[vyper_to_abi_type_def] >>
+        rpt strip_tac >> qexists `av` >> simp[] >> rpt strip_tac >>
+        Cases_on `v` >> gvs[vyperValueTheory.evaluate_type_def, vyperTypingTheory.value_has_type_def,
+            valueEncodingDefsTheory.val_in_memory_def, LET_THM])
+    >~ [`BaseT StringInfT`]
+    >- (qexists `String` >> simp[vyper_to_abi_type_def] >>
+        rpt strip_tac >> qexists `av` >> simp[] >> rpt strip_tac >>
+        Cases_on `v` >> gvs[vyperValueTheory.evaluate_type_def, vyperTypingTheory.value_has_type_def,
+            valueEncodingDefsTheory.val_in_memory_def, LET_THM]) >>
+    `~is_abi_dynamic ce.ce_struct_fields ty` by gvs[is_abi_dynamic_def] >>
+    drule_all abi_encode_uniform_static_copy >> simp[])
+  >~ [`FlagT k`] >- (
+    `~is_abi_dynamic ce.ce_struct_fields ty` by gvs[is_abi_dynamic_def] >>
+    drule_all abi_encode_uniform_static_copy >> simp[type_to_abi_enc_info_def]) >>
+  qexists `Tuple []` >> simp[vyper_to_abi_type_def] >> rpt strip_tac >>
+  gvs[vyper_to_abi_def, AllCaseEqs()] >> qexists `ListV []` >>
+  simp[abi_encode_none_open_input]
 QED
