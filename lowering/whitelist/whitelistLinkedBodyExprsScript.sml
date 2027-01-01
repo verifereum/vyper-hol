@@ -68,28 +68,25 @@ Proof
   simp[supported_place_type_def, Once supported_nested_type_def]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0034
-Proof
-  Cases_on `be` >>
-  simp[attribute_type_ok_def, attribute_type_def, supported_field_place_def,
-       imported_type_refs_ok_def, linked_body_type_facts_def, AllCaseEqs()] >>
-  rpt strip_tac >> imp_res_tac ALOOKUP_MEM >>
-  gvs[EVERY_MEM, MEM_MAP, EXISTS_PROD] >>
-  rename1 `FLOOKUP tenv k = SOME (StructArgs fields)` >>
-  Cases_on `FST k = NONE`
-  >- (gvs[] >>
-      qpat_assum `!k fs. _ ==> supported_struct_fields _ _ = _` drule_all >>
-      disch_then (fn th => simp[th]) >> qexists `ty` >> simp[]) >>
-  metis_tac[SND]
-QED
-*)
 Theorem linked_attribute_field[local]:
   linked_body_type_facts tops src tenv /\
   (src = NONE \/ imported_type_refs_ok be) /\
   attribute_type_ok tenv be fld ty ==>
   supported_field_place tops be fld /\ assignable_type tenv ty
 Proof
-  cheat
+  Cases_on `be` >>
+  simp[attribute_type_ok_def, attribute_type_def, supported_field_place_def,
+       imported_type_refs_ok_def, linked_body_type_facts_def, AllCaseEqs()] >>
+  rpt strip_tac
+  >~ [`attribute_type _ (BaseT bt) _`]
+  >- (Cases_on `bt` >> gvs[attribute_type_def]) >>
+  imp_res_tac ALOOKUP_MEM >> gvs[EVERY_MEM, MEM_MAP, EXISTS_PROD] >>
+  rename1 `FLOOKUP tenv k = SOME (StructArgs fields)` >>
+  Cases_on `FST k = NONE`
+  >- (gvs[] >>
+      qpat_assum `!k fs. _ ==> supported_struct_fields _ _ = _` drule_all >>
+      disch_then (fn th => simp[th]) >> qexists `ty` >> simp[]) >>
+  metis_tac[SND]
 QED
 
 Theorem linked_place_root_info[local]:
