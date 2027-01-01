@@ -16047,6 +16047,66 @@ Proof
   fs[]
 QED
 
+Theorem le_supplied_fn_pv:
+  MEM j [16; 25] /\ o2_fn_row j fn /\ o1_fn_shape_at ShapeO2 X fn /\
+  o2_ptr_ok P fn /\ ir_supply_covers_fn s fn ==>
+  fn_pv P (FST (load_elim_function_supplied s fn)) = fn_pv P fn
+Proof
+  strip_tac >>
+  qabbrev_tac `dst = FST (load_elim_function_supplied s fn)` >>
+  `wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\ first_block_no_phi fn /\
+   opaque_use_ok fn /\ EVERY (inst_shape_ok_at ShapeO2) (fn_insts fn)` by
+    fs[o1_fn_shape_at_def, fn_shape_ok_at_def] >>
+  `ssa_form fn /\ all_reachable fn` by fs[o2_fn_row_def, wf_ssa_def, MEM] >>
+  mp_tac (Q.INST [`s` |-> `s`, `fn` |-> `fn`]
+    o2WalkLoadElimInstructionsTheory.walk_load_elim_instructions) >>
+  impl_tac >- asm_simp_tac bool_ss [] >>
+  disch_then (qspec_then `dst` mp_tac) >>
+  impl_tac >- simp[Abbr `dst`] >> strip_tac >>
+  `!i. MEM i (fn_insts fn) /\
+       (is_pointer_preserving_op i.inst_opcode \/ MEM i.inst_opcode [ALLOCA; DALLOCA; PARAM]) ==>
+       MEM i (fn_insts dst)` by
+    (rpt strip_tac >> first_x_assum irule >> simp[] >>
+     Cases_on `i.inst_opcode` >> fs[is_pointer_preserving_op_def]) >>
+  `!i. MEM i (fn_insts dst) /\ MEM i.inst_opcode [ALLOCA; DALLOCA; PARAM] ==>
+       MEM i (fn_insts fn)` by
+    (gen_tac >> strip_tac >> drule_then strip_assume_tac fn_insts_mem_block >>
+     qpat_assum `!b j. MEM b dst.fn_blocks /\ MEM j b.bb_instructions ==> _`
+       (drule_all_then strip_assume_tac)
+     >- (irule MEM_fn_insts >> goal_assum (drule_at Any) >> simp[]) >>
+     gvs[MEM]) >>
+  `dst.fn_name = fn.fn_name` by
+    (Cases_on `load_elim_function_supplied s fn` >>
+     drule_then (mp_tac o Q.AP_TERM `\f. f.fn_name`)
+       venomPassDispatcherPropsTheory.load_elim_supplied_blocks_only >>
+     fs[Abbr `dst`]) >>
+  `ptr_roots P dst = ptr_roots P fn` by
+    (simp[ptr_roots_def, alloca_roots_def, EXTENSION, PULL_EXISTS, EQ_IMP_THM] >>
+     metis_tac[MEM]) >>
+  `FINITE (ptr_roots P fn)` by simp[concretizeAnalysisRootsTheory.ptr_roots_finite] >>
+  `set (fn_ir_vars fn) SUBSET set s.irs_used_vars` by
+    fs[venomFnScheduleRunnerTheory.ir_supply_covers_fn_def,
+       venomFnScheduleRunnerTheory.list_subset_def, EVERY_MEM, SUBSET_DEF] >>
+  `pointer_derived_vars dst (ptr_roots P fn) SUBSET pointer_derived_vars fn (ptr_roots P fn)` by
+    (simp[SUBSET_DEF] >> rpt strip_tac >> drule_all ptr_derived_root_witness >> strip_tac >>
+     rename1 `r IN ptr_roots P fn` >>
+     `pointer_derived_vars dst {r} SUBSET pointer_derived_vars fn {r}` by
+       (mp_tac (Q.INST [`initial` |-> `s`, `fn` |-> `fn`, `P` |-> `P`, `r` |-> `r`]
+          loadElimPointerInclusionScratchTheory.load_elim_supplied_pointer_derived_subset) >>
+        fs[Abbr `dst`]) >>
+     `pointer_derived_vars fn {r} SUBSET pointer_derived_vars fn (ptr_roots P fn)` by
+       (irule ptr_derived_mono >> simp[SUBSET_DEF]) >>
+     metis_tac[SUBSET_DEF]) >>
+  qpat_x_assum `Abbrev (dst = _)` (SUBST1_TAC o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  simp[fn_pv_def, SET_EQ_SUBSET] >>
+  irule ptr_derived_least >> simp[pointer_derived_vars_roots] >>
+  rpt strip_tac >>
+  match_mp_tac (Q.INST [`inst` |-> `inst`, `u` |-> `v`, `v` |-> `out`]
+    pointer_derived_vars_closed) >>
+  qpat_assum `!i. MEM i (fn_insts fn) /\ _ ==> MEM i (fn_insts dst)`
+    (qspec_then `inst` mp_tac) >> simp[]
+QED
+
 Theorem af_stage_pulls_back_cut:
   ^af_cut_in ==>
   pulls_back_where (gas_cut n vs) ^same_readings F vs vs C C' (ip_pair C')
