@@ -142,7 +142,6 @@ Proof
   disch_then (mk_asm "elements") >> suspend "payload"
 QED
 
-(* TEMPORARILY CHEATED - unbounded return break count, round build-0027
 Resume compile_store_slots_sarray_origin_ptr_path[payload]:
   markerLib.RESUME_TAC >>
   `!i. i < n ==> value_has_type etv
@@ -158,10 +157,17 @@ Resume compile_store_slots_sarray_origin_ptr_path[payload]:
        val_in_memory etv
          (case ALOOKUP sparse i of NONE => default_value etv | SOME v => v)
          (w2n sw+i*type_memory_size etv) mem` by
-    (rpt gen_tac >> strip_tac >> conj_tac >- metis_tac[] >>
-     conj_tac >- metis_tac[vyperTypingTheory.value_has_type_equiv] >>
-     rpt strip_tac >> irule sarray_in_memory_robust_element >>
-     qexistsl_tac [`n`,`sparse`,`s.vs_memory`,`tn`] >> simp[]) >>
+    (rpt gen_tac >> strip_tac >>
+     `!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
+       val_in_memory etv (case ALOOKUP sparse i of NONE => default_value etv | SOME v => v)
+         (w2n sw+i*type_memory_size etv) mem` by
+       (rpt strip_tac >> irule sarray_in_memory_robust_element >>
+        qexistsl_tac [`n`,`sparse`,`s.vs_memory`,`tn`] >> simp[]) >>
+     `val_in_memory etv (case ALOOKUP sparse i of NONE => default_value etv | SOME v => v)
+        (w2n sw+i*type_memory_size etv) s.vs_memory` by
+       (first_x_assum irule >> simp[bodyPtrDefsTheory.mem_agree_outside_def]) >>
+     metis_tac[valueInfMemoryTheory.evaluated_typed_memory_no_inf,
+               cj 1 vyperTypingTheory.value_has_type_equiv]) >>
   asm_x "elements" (qspecl_then
     [`\i. case ALOOKUP sparse i of NONE => default_value etv | SOME v => v`,
      `n`,`src`,`dst`,`Lit (n2w n)`,`tr`,`sa`,`sb`,`func`,`s`,`sw`,`dw`,
@@ -176,10 +182,6 @@ Resume compile_store_slots_sarray_origin_ptr_path[payload]:
   `value_has_type (ArrayTV etv (Fixed n)) (ArrayV (SArrayV sparse))` by
     simp[vyperTypingTheory.value_has_type_def] >>
   drule_all store_slots_sarray_support >> simp[]
-QED
-*)
-Resume compile_store_slots_sarray_origin_ptr_path[payload]:
-  cheat
 QED
 
 Finalise compile_store_slots_sarray_origin_ptr_path

@@ -38,21 +38,17 @@ Proof
       vyper_to_abi_type_def, is_dynamic_def]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0024
+Theorem abi_decoder_base_dynamic[local]:
+  ~is_inf_bytestring_type (BaseT bt) ==>
+  abi_decoder_dynamic (type_to_abi_dec_info sf ce (BaseT bt)) =
+    is_dynamic (vyper_base_to_abi_type bt)
 Proof
   Cases_on `bt` >>
-  gvs[type_to_abi_dec_info_def, abi_decoder_dynamic_def,
+  gvs[vyperTypeSystemTheory.is_inf_bytestring_type_def, type_to_abi_dec_info_def, abi_decoder_dynamic_def,
       vyper_base_to_abi_type_def, is_dynamic_def] >>
   rename1 `vyper_base_to_abi_type (BytesT bound)` >> Cases_on `bound` >>
   gvs[type_to_abi_dec_info_def, abi_decoder_dynamic_def,
       vyper_base_to_abi_type_def, is_dynamic_def]
-QED
-*)
-Theorem abi_decoder_base_dynamic[local]:
-  abi_decoder_dynamic (type_to_abi_dec_info sf ce (BaseT bt)) =
-    is_dynamic (vyper_base_to_abi_type bt)
-Proof
-  cheat
 QED
 
 Theorem abi_decoder_coherent_dynamic:
@@ -61,8 +57,12 @@ Theorem abi_decoder_coherent_dynamic:
     is_dynamic (vyper_to_abi_type env ty)
 Proof
   strip_tac >> drule abi_decoder_coherent_header >> strip_tac >>
-  Cases_on `ty` >> TRY (drule_all abi_decoder_struct_dynamic >> simp[]) >>
-  gvs[abi_decoder_base_dynamic, type_to_abi_dec_info_def, abi_decoder_dynamic_def,
+  Cases_on `ty` >> TRY (drule_all abi_decoder_struct_dynamic >> simp[])
+  >~ [`abi_decoder_coherent _ _ _ (BaseT bt) _`]
+  >- (simp[vyper_to_abi_type_def] >> irule abi_decoder_base_dynamic >>
+      Cases_on `bt` >> gvs[abi_decoder_coherent_base_iff, abi_decoder_scalar_valid_def,
+                            vyperTypeSystemTheory.is_inf_bytestring_type_def]) >>
+  gvs[type_to_abi_dec_info_def, abi_decoder_dynamic_def,
       vyper_to_abi_type_def, is_dynamic_def, is_abi_dynamic_def,
       abi_decoder_header_def] >>
   CONV_TAC (DEPTH_CONV ETA_CONV) >> simp[] >>
