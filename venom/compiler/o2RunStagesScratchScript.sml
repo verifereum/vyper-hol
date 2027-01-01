@@ -16014,6 +16014,39 @@ Proof
   metis_tac[]
 QED
 
+Theorem le_stage_fmp_free:
+  ^(mk_imp (fst (dest_imp
+      (stage ``CFP_Simple VP_LoadElimination`` ``[16; 25]`` ``o2_stale_run_ok C vs``)),
+      ``EVERY (\f. f.fn_eom = NONE) C'.ctx_functions /\ fmp_free_ctx C'``))
+Proof
+  rewrite_tac[src_inv_of_def, ctx_pass_stage_def, fmp_free_ctx_def, EVERY_MEM,
+              fnScheduleContextShapeTheory.o1_ctx_shape_at_components] >>
+  BETA_TAC >> strip_tac >>
+  `!g. MEM g C'.ctx_functions ==>
+       g.fn_eom = NONE /\ g.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok g`
+    suffices_by (strip_tac >> conj_tac >> gen_tac >> disch_tac >> first_x_assum drule >> simp[]) >>
+  gen_tac >> disch_tac >>
+  drule_all_then strip_assume_tac LIST_REL_MEM_IMP_R >>
+  pop_assum mp_tac >> BETA_TAC >> strip_tac >>
+  rename1 `fn_pass_step _ _ observed s f out` >>
+  `o1_fn_shape_at ShapeO2 C f` by fs[] >>
+  qpat_assum `!f. MEM f C.ctx_functions ==> o2_fn_row_djmp_inv j f`
+    (qspec_then `f` (drule_then
+       (assume_tac o CONJUNCT1 o REWRITE_RULE [o2_fn_row_djmp_inv_def]))) >>
+  mp_tac (Q.INST [`k` |-> `j`, `X` |-> `C`, `fn` |-> `f`, `rp` |-> `rpolicy`]
+    o2WalkLoadElimContractsTheory.o2_load_elim_pre_fmp) >>
+  asm_simp_tac bool_ss [] >> strip_tac >>
+  qpat_assum `!f. MEM f C.ctx_functions ==> f.fn_eom = NONE` (drule_then assume_tac) >>
+  qpat_assum `!f. MEM f C.ctx_functions ==> f.fn_fmp_signature = NONE /\ _`
+    (drule_then strip_assume_tac) >>
+  `?s'. loadElimDefs$load_elim_function_supplied s f = (g,s')` by
+    (Cases_on `loadElimDefs$load_elim_function_supplied s f` >>
+     gvs[fn_pass_step_def, execute_configured_fn_pass_def, fn_pass_output_def]) >>
+  drule_then (mp_tac o Q.AP_TERM `\f. (f.fn_eom,f.fn_fmp_signature)`)
+    venomPassDispatcherPropsTheory.load_elim_supplied_blocks_only >>
+  fs[]
+QED
+
 Theorem af_stage_pulls_back_cut:
   ^af_cut_in ==>
   pulls_back_where (gas_cut n vs) ^same_readings F vs vs C C' (ip_pair C')
