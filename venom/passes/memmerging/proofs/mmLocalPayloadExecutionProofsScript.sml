@@ -396,7 +396,12 @@ Proof
              (qspecl_then [`sp`,`n`,`H`] mp_tac) >>
            impl_tac >- asm_rewrite_tac[] >>
            strip_tac >> asm_rewrite_tac[])) >>
-         simp[Abbr `R`, Abbr `P`]) >>
+         simp[Abbr `R`, Abbr `P`] >> strip_tac >>
+         irule passSimulationProofsTheory.lift_result_mono_proof >>
+         qexistsl [`\u v. u.vs_returndata = v.vs_returndata /\ u.vs_requests = v.vs_requests`,
+           `\u v. state_equiv excluded (u with vs_inst_idx := 0) (v with vs_inst_idx := 0)`,
+           `execution_equiv excluded`] >>
+         simp[revert_equiv_def]) >>
      `b.vs_current_bb <> bb'.bb_label` by metis_tac[] >>
      `lookup_block b.vs_current_bb fn'.fn_blocks = SOME bb` by
        (qpat_assum `!lbl. lookup_block lbl fn'.fn_blocks = _`
