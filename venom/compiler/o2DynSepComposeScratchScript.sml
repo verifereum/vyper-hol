@@ -16,6 +16,7 @@ Ancestors
   o2UnitShapeDefs o2FnRowCheck venomWeakSsaDefs ctxLookupAgree fcgDefs dftRunRel gasEventPadding gasEvents
   loadElimSites invokeCopyFwdCommonDefs
   venomPassSchedule venomWf venomInst venomState list
+  o2ScfgDjumpSccpShape[qualified,ignore_grammar]
 
 (* ===== One carry per pass, in ae_dyn_sep_guard's form ===== *)
 
@@ -45,7 +46,18 @@ Theorem scfg_dyn_sep_guard:
   dyn_sep_guard X f s ==>
   dyn_sep_guard X' f' s
 Proof
-  cheat
+  strip_tac >>
+  `simplify_cfg_fn_ok f` by
+    (irule o2ScfgDjumpSccpShapeTheory.scfg_fn_ok_weak_ssa >>
+     fs[o2PassContractTheory.o1_fn_shape_at_def]) >>
+  fs[ssa_weak_def] >>
+  match_mp_tac (Q.INST [`V` |-> `$=`, `X` |-> `X`,
+    `f` |-> `f`, `s` |-> `s`] dyn_sep_guard_transport) >>
+  conj_tac >- (gen_tac >> drule_all scfg_dyn_visit_sim >>
+                disch_then (qspec_then `fuel'` strip_assume_tac) >>
+                qexistsl_tac [`fuel`,`St`,`m`] >>
+                irule dyn_visit_sim_roots_of >> simp[]) >>
+  first_assum ACCEPT_TAC
 QED
 
 (* Positions 40 and 51. *)
