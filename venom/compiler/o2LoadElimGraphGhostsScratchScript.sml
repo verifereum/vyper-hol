@@ -1033,6 +1033,26 @@ Proof
   simp[new_site_bytes_def, FLOOKUP_DEF] >> metis_tac[NOT_LESS]
 QED
 
+Theorem le_lk_op_setfmp_no_new_bytes:
+  o2_setfmp_run_ok C vs /\
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst q /\
+  ~decode_stop G tn fn q /\ inst.inst_opcode = SETFMP /\
+  step_inst k C inst q = OK r ==>
+  new_site_bytes q r = {}
+Proof
+  strip_tac >>
+  `r.vs_allocas = q.vs_allocas` by
+    (mp_tac (Q.INST [`i` |-> `inst`, `fuel` |-> `k`, `s` |-> `q`,
+       `s'` |-> `r`] lowerDloadOwnershipTheory.ld_step_nonallocation_fields) >> simp[]) >>
+  `w2n r.vs_fmp <= w2n q.vs_fmp` by
+    (qpat_assum `o2_setfmp_run_ok C vs` (mp_tac o REWRITE_RULE [o2_setfmp_run_ok_def]) >>
+     disch_then (qspecl_then [`stk`, `PG`, `G`, `tn`, `fn`, `inst`, `q`, `k`, `r`] mp_tac) >>
+     simp[]) >>
+  simp[new_site_bytes_def, FLOOKUP_DEF, EXTENSION] >>
+  rpt strip_tac >> gvs[] >> decide_tac
+QED
+
 Theorem le_round_singleton_copy_ghosts_add:
   wf_function original /\ fn_inst_wf original /\ le_reachable_ssa original /\
   fn_entry_label fn = fn_entry_label original /\ fn_cfg_edge fn = fn_cfg_edge original /\
