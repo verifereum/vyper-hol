@@ -1990,7 +1990,22 @@ QED
 
 Finalise typed_copy_forward_struct_entry
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0032
+Theorem typed_copy_forward_rank_entry:
+  !n cenv tenv ctx dty sty dtv stv v.
+    type_rank cenv.ce_struct_fields dty = n /\
+    acyclic_struct_metadata cenv.ce_struct_fields /\
+    sfields_tenv_consistent cenv.ce_struct_fields tenv /\
+    (!name fields.
+       FLOOKUP cenv.ce_struct_fields name = SOME fields ==>
+       ALL_DISTINCT (MAP FST fields) /\
+       EVERY (\(fname, fty, sz). !tv.
+         evaluate_type tenv fty = SOME tv ==> sz = type_memory_size tv) fields) /\
+    type_widens_to tenv sty dty /\
+    evaluate_type tenv sty = SOME stv /\
+    evaluate_type tenv dty = SOME dtv /\
+    value_has_type stv v /\ value_has_type dtv v /\
+    val_wf stv v /\ val_wf dtv v ==>
+    typed_copy_forward_entry cenv ctx dty sty dtv stv v
 Proof
   completeInduct_on `n` >> rpt gen_tac >> strip_tac >>
   Cases_on `is_word_type dty`
@@ -1999,10 +2014,14 @@ Proof
   >- suspend "bytestring" >>
   Cases_on `dty`
   >~ [`BaseT bt`]
-  >- (Cases_on `bt` >> gvs[is_word_type_def, is_bytestring_type_def] >>
-      rename1 `BytesT bd` >> Cases_on `bd` >>
-      gvs[is_word_type_def, is_bytestring_type_def, evaluate_type_def,
-          AllCaseEqs()])
+  >- (Cases_on `bt` >> gvs[is_word_type_def, is_bytestring_type_def]
+      >- (rename1 `BytesT bd` >> Cases_on `bd` >>
+          gvs[is_word_type_def, is_bytestring_type_def, evaluate_type_def, AllCaseEqs()]) >>
+      qpat_x_assum `type_widens_to tenv sty _` mp_tac >>
+      Cases_on `sty` >> simp[type_widens_to_def, arg_type_fits_def] >>
+      strip_tac >> gvs[evaluate_type_def] >>
+      Cases_on `v` >> gvs[value_has_type_def] >>
+      simp[typed_copy_forward_entry_def, valueEncodingDefsTheory.val_in_memory_def, LET_THM])
   >~ [`ArrayT de db`]
   >- (Cases_on `db`
       >- (irule typed_copy_forward_sarray_entry >> simp[] >> qexists_tac `tenv` >> simp[] >>
@@ -2037,28 +2056,7 @@ Proof
   qexists_tac `s` >> simp[val_in_memory_def, type_memory_size_def,
     typed_copy_state_frame_refl, gas_marked_path_def, fragGasPathTheory.gas_path_rules]
 QED
-*)
-Theorem typed_copy_forward_rank_entry:
-  !n cenv tenv ctx dty sty dtv stv v.
-    type_rank cenv.ce_struct_fields dty = n /\
-    acyclic_struct_metadata cenv.ce_struct_fields /\
-    sfields_tenv_consistent cenv.ce_struct_fields tenv /\
-    (!name fields.
-       FLOOKUP cenv.ce_struct_fields name = SOME fields ==>
-       ALL_DISTINCT (MAP FST fields) /\
-       EVERY (\(fname, fty, sz). !tv.
-         evaluate_type tenv fty = SOME tv ==> sz = type_memory_size tv) fields) /\
-    type_widens_to tenv sty dty /\
-    evaluate_type tenv sty = SOME stv /\
-    evaluate_type tenv dty = SOME dtv /\
-    value_has_type stv v /\ value_has_type dtv v /\
-    val_wf stv v /\ val_wf dtv v ==>
-    typed_copy_forward_entry cenv ctx dty sty dtv stv v
-Proof
-  cheat
-QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0032
 Resume typed_copy_forward_rank_entry[word]:
   drule_all typed_copy_word_widening >> strip_tac >> gvs[] >>
   simp[typed_copy_forward_entry_def] >> rpt strip_tac >>
@@ -2081,9 +2079,7 @@ Resume typed_copy_forward_rank_entry[word]:
   goal_assum (drule_at (Pat `compile_store_memory_typed _ _ _ _ _ _ = _`)) >>
   qexistsl_tac [`sw`, `tenv`] >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0032
 Resume typed_copy_forward_rank_entry[bytestring]:
   drule_all typed_copy_bytestring_source >> strip_tac >>
   simp[typed_copy_forward_entry_def] >> rpt strip_tac >>
@@ -2117,11 +2113,8 @@ Resume typed_copy_forward_rank_entry[bytestring]:
     (irule exprSimPropsTheory.word_size_monotone >> simp[Abbr `len`]) >>
   qspec_then `len` assume_tac exprSimPropsTheory.le_word_size_mul >> decide_tac
 QED
-*)
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0032
 Finalise typed_copy_forward_rank_entry
-*)
 
 Theorem compile_store_memory_typed_forward_run:
   !cenv tenv dst dty src sty dtv stv v sa sb ctx func s dw sw.

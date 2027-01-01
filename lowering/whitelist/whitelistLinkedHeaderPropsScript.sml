@@ -6,7 +6,11 @@ Ancestors
   whitelistCheckerExprs whitelistLinkedTypeSupport whitelistAllocatedHeaderProps
   whitelistEventTypeProps
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0034
+Triviality linked_module_header:
+  ALL_DISTINCT (MAP FST mods) /\ ALOOKUP mods src = SOME tops /\
+  check_toplevel_decl mods art src tl /\
+  (src <> NONE ==> imported_toplevel_refs_ok tl) ==>
+  supported_module_declaration_header tops tl
 Proof
   Cases_on `tl` >>
   simp[check_toplevel_decl_def, imported_toplevel_refs_ok_def,
@@ -14,7 +18,11 @@ Proof
   >~ [`supported_function_return tops vis ret`]
   >- (Cases_on `vis` >>
       simp[function_header_ok_def, supported_function_return_def,
-           supported_return_type_def] >>
+           supported_return_type_def] >> strip_tac >>
+      `!r. is_inf_bytestring_type r ==> r = BaseT BytesInfT \/ r = BaseT StringInfT` by
+        (Cases >> simp[vyperTypeSystemTheory.is_inf_bytestring_type_def] >>
+         rename1 `BaseT bt` >> Cases_on `bt` >>
+         simp[vyperTypeSystemTheory.is_inf_bytestring_type_def]) >>
       metis_tac[linked_assignable_type_supported_place])
   >- (rename1 `case mut of Storage => _ | Transient => _ | Immutable => _ | Constant e gb => _` >>
       Cases_on `mut` >>
@@ -38,15 +46,6 @@ Proof
        (irule linked_assignable_type_supported_nested >>
         simp[supported_event_leaf_type_def] >> metis_tac[])
   >> Cases_on `indexed` >> gvs[] >> metis_tac[checker_indexed_event_type_supported]
-QED
-*)
-Triviality linked_module_header:
-  ALL_DISTINCT (MAP FST mods) /\ ALOOKUP mods src = SOME tops /\
-  check_toplevel_decl mods art src tl /\
-  (src <> NONE ==> imported_toplevel_refs_ok tl) ==>
-  supported_module_declaration_header tops tl
-Proof
-  cheat
 QED
 
 Triviality main_allocated_headers:
