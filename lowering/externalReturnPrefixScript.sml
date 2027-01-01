@@ -64,7 +64,28 @@ Theorem return_value_code_prefix:
   stmt_env cenv lctx ty (Return (SOME e)) sa = (cenv', sb) /\
   lower_value compile_expr cenv ty e sa = (op, s1) ==> cs_extends s1 sb
 Proof
-  cheat
+  strip_tac >>
+  `ci_mono s1 sb` suffices_by simp[ci_mono_def] >>
+  `sb = SND (compile_stmt cenv lctx ty (Return (SOME e)) sa)` by
+    (qpat_x_assum `stmt_env _ _ _ _ _ = _` mp_tac >>
+     simp[stmt_env_def, declare_stmt_local_def, comp_bind_def,
+          comp_ignore_bind_def, comp_return_def, pairTheory.UNCURRY]) >>
+  pop_assum SUBST1_TAC >> simp[Once compile_stmt_def] >>
+  irule ci_mono_bind_after >> simp[] >>
+  Cases_on `cenv.ce_nonreentrant` >> rename1 `(nr,rest)` >>
+  PairCases_on `rest` >>
+  Cases_on `cenv.ce_raw_return` >> Cases_on `cenv.ce_return_pc` >>
+  TRY (rename1 `cenv.ce_return_pc = SOME loc` >> Cases_on `loc`) >>
+  simp[] >>
+  return_prefix_chain_tac >>
+  simp_tac (srw_ss())
+    [SIMP_RULE (srw_ss()) [contextTheory.compile_bytestring_rounded_len_def,
+                          comp_bind_assoc, fragFuelTheory.comp_bind_return]
+       compile_external_inf_return_def,
+     contextTheory.compile_alloc_dynamic_def, exprLoweringTheory.compile_safe_add_def,
+     type_bits_def, is_signed_type_def] >>
+  ci_mono_chain_tac [ci_mono_compile_return_unlock, ci_mono_emit_op, ci_mono_emit_void,
+                     ci_mono_emit_inst, cj 2 ci_mono_compile_abi_encode] >> fs[]
 QED
 
 Theorem update_cenv_ret_abi_frame[local]:

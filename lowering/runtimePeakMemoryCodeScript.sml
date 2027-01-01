@@ -1219,23 +1219,20 @@ Proof
        get_successors_def, is_terminator_def]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0054
-Proof
-  conj_tac >- (Cases_on `n` >> simp[compile_copy_memory_def]) >>
-  simp[compile_copy_memory_dynamic_def, compile_with_byte_offset_def] >>
-  conj_tac >- (IF_CASES_TAC >> simp[]) >>
-  rewrite_tac[compile_store_bytestring_def, compile_bytestring_copy_len_def] >>
-  rpt (FIRST [irule peak_copy_action_bind, irule peak_copy_action_ignore_bind] >>
-       simp[] >> rpt gen_tac)
-QED
-*)
 Theorem peak_copy_basic_actions[local,simp]:
   peak_copy_action (compile_copy_memory dst src n) /\
   peak_copy_action (compile_copy_memory_dynamic dst src sz) /\
   peak_copy_action (compile_with_byte_offset addr off) /\
   peak_copy_action (compile_store_bytestring src dst)
 Proof
-  cheat
+  conj_tac >- (Cases_on `n` >> simp[compile_copy_memory_def]) >>
+  simp[compile_copy_memory_dynamic_def, compile_with_byte_offset_def] >>
+  conj_tac >- (IF_CASES_TAC >> simp[]) >>
+  simp[compile_store_bytestring_def, compile_bytestring_copy_len_def,
+       compile_bytestring_rounded_len_def, comp_bind_assoc,
+       fragFuelTheory.comp_bind_return] >>
+  rpt (FIRST [irule peak_copy_action_bind, irule peak_copy_action_ignore_bind] >>
+       simp[] >> rpt gen_tac)
 QED
 
 Theorem peak_bound_labels_append:

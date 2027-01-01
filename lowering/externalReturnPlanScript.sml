@@ -180,7 +180,22 @@ Proof
   Cases_on `bd` >> gvs[vyper_is_dynamic_def]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0040
+Theorem return_update_plan_supported_evaluated:
+  !tops cenv ret fuel tv.
+    ALL_DISTINCT (FLAT (MAP (type_def_keys_toplevel (NONE:num option)) tops)) /\
+    cenv.ce_struct_fields = make_struct_fields_map tops /\
+    supported_nested_type supported_scalar_type fuel tops ret /\
+    evaluate_type (type_env tops) ret = SOME tv ==>
+    abi_enc_plan (type_env tops)
+      (if needs_external_call_wrap ret /\
+          is_dynamic (vyper_to_abi_type (type_env tops) ret)
+       then TupleT [ret] else ret)
+      (update_cenv_ret_abi cenv ret).ce_ret_enc_info /\
+    vyper_abi_size_bound (type_env tops)
+      (if needs_external_call_wrap ret /\
+          is_dynamic (vyper_to_abi_type (type_env tops) ret)
+       then TupleT [ret] else ret) =
+      (update_cenv_ret_abi cenv ret).ce_max_return_size
 Proof
   rpt gen_tac >> strip_tac >>
   `sfields_tenv_consistent cenv.ce_struct_fields (type_env tops)`
@@ -199,32 +214,17 @@ Proof
   `type_env tops SUBMAP type_env tops` by simp[] >>
   drule_all abi_elem_props >> strip_tac >>
   drule (cj 1 return_abi_dynamic) >> strip_tac >>
+  `~is_inf_bytestring_type ret` by
+    (Cases_on `ret` >> gvs[is_inf_bytestring_type_def] >>
+     rename1 `BaseT bt` >> Cases_on `bt` >>
+     gvs[is_inf_bytestring_type_def, Once supported_nested_type_def,
+         supported_scalar_type_def, supported_word_type_def, supported_string_type_def]) >>
   simp[update_cenv_ret_abi_def, external_return_needs_wrap_eq] >>
   IF_CASES_TAC >> gvs[] >>
   conj_tac >- (irule abi_enc_plan_tuple >> gvs[] >>
                drule_all abi_enc_plans_replicate >>
                disch_then (qspec_then `SUC 0` mp_tac) >> gvs[REPLICATE]) >>
   simp[vyper_abi_size_bound_def]
-QED
-*)
-Theorem return_update_plan_supported_evaluated:
-  !tops cenv ret fuel tv.
-    ALL_DISTINCT (FLAT (MAP (type_def_keys_toplevel (NONE:num option)) tops)) /\
-    cenv.ce_struct_fields = make_struct_fields_map tops /\
-    supported_nested_type supported_scalar_type fuel tops ret /\
-    evaluate_type (type_env tops) ret = SOME tv ==>
-    abi_enc_plan (type_env tops)
-      (if needs_external_call_wrap ret /\
-          is_dynamic (vyper_to_abi_type (type_env tops) ret)
-       then TupleT [ret] else ret)
-      (update_cenv_ret_abi cenv ret).ce_ret_enc_info /\
-    vyper_abi_size_bound (type_env tops)
-      (if needs_external_call_wrap ret /\
-          is_dynamic (vyper_to_abi_type (type_env tops) ret)
-       then TupleT [ret] else ret) =
-      (update_cenv_ret_abi cenv ret).ce_max_return_size
-Proof
-  cheat
 QED
 
 Theorem return_update_plan_supported_place:

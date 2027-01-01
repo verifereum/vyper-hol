@@ -341,19 +341,16 @@ Proof
   simp[compile_with_byte_offset_def, comp_return_def, bound_labels_emit_op]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0024
-Proof
-  strip_tac >> simp[compile_bytestring_copy_len_def] >>
-  rpt (FIRST [CHANGED_TAC (simp[bound_labels_emit_op]),
-    gen_tac, strip_tac, irule bound_labels_bind, conj_tac])
-QED
-*)
 Theorem bound_labels_bytestring_copy_len:
   EVERY P (MAP (\bb. bb.bb_label) (all_blocks s)) ==>
   EVERY P (MAP (\bb. bb.bb_label)
     (all_blocks (SND (compile_bytestring_copy_len op s))))
 Proof
-  cheat
+  strip_tac >> simp[compile_bytestring_copy_len_def,
+                    compile_bytestring_rounded_len_def] >>
+  rpt (FIRST [CHANGED_TAC (simp[bound_labels_emit_op, comp_return_def]),
+    gen_tac, strip_tac, irule bound_labels_bind, conj_tac]) >>
+  Cases_on `x` >> fs[bound_labels_emit_op]
 QED
 
 Theorem bound_labels_store_bytestring:

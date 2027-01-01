@@ -31,13 +31,30 @@ QED
 
 (* An internal call's allocated layout is its declared result type.
    Its post uses the annotation only when the two layouts read alike. *)
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0055
+Theorem internal_return_buffer_value_layout:
+  expr_sim_inv cenv cx env es /\ ~is_inf_bytestring_type ret /\
+  IS_SOME (type_stmt env ret (Return (SOME e))) /\
+  call_evaluation_safe cx (int_calls_stmt (Return (SOME e))) /\
+  bind (eval_expr cx e) (read_result cx) (es with gas_obs := g) =
+    (INL v,ee) /\
+  (lowered_value_type cenv e = expr_type e \/
+   ?ann fid args drv abstract. e = Call ann (IntCall abstract fid) args drv) ==>
+  ?stv ptv.
+    evaluate_type (get_tenv cx) (lowered_value_type cenv e) = SOME stv /\
+    evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME ptv /\
+    value_has_type stv v /\ value_has_type ptv v /\
+    type_widens_to (get_tenv cx) (lowered_value_type cenv e) ret /\
+    (post_value_type cenv e = lowered_value_type cenv e \/
+     (is_bytestring_type (post_value_type cenv e) /\
+      is_bytestring_type (lowered_value_type cenv e)) \/
+     is_word_type (expr_type e))
 Proof
   strip_tac >>
   `env.type_defs = get_tenv cx` by
     gvs[expr_sim_inv_def,env_consistent_def,env_context_consistent_def] >>
   `well_typed_expr env e /\ type_widens_to (get_tenv cx) (expr_type e) ret` by
-    gvs[type_stmt_def,AllCaseEqs()] >>
+    (Cases_on `ret` >> TRY (rename1 `BaseT bt` >> Cases_on `bt`) >>
+     gvs[type_stmt_def, AllCaseEqs(), is_inf_bytestring_type_def, return_type_widens_to_def]) >>
   drule_all return_value_typed >> strip_tac
   >- (`post_value_type cenv e = expr_type e` by metis_tac[post_value_type_lowered] >>
       qexistsl_tac [`tv`,`tv`] >> asm_rewrite_tac[]) >>
@@ -61,15 +78,14 @@ Proof
       metis_tac[typedMemoryCopyTheory.typed_copy_bytestring_source]) >>
   qexistsl_tac [`stv`,`stv`] >> simp[]
 QED
-*)
-Theorem internal_return_buffer_value_layout:
-  expr_sim_inv cenv cx env es /\
+
+Theorem internal_return_buffer_value_layout_typed:
+  expr_sim_inv cenv cx env es /\ ~is_inf_bytestring_type ret /\
   IS_SOME (type_stmt env ret (Return (SOME e))) /\
+  alloc_limits_expr cenv e /\
   call_evaluation_safe cx (int_calls_stmt (Return (SOME e))) /\
   bind (eval_expr cx e) (read_result cx) (es with gas_obs := g) =
-    (INL v,ee) /\
-  (lowered_value_type cenv e = expr_type e \/
-   ?ann fid args drv abstract. e = Call ann (IntCall abstract fid) args drv) ==>
+    (INL v,ee) ==>
   ?stv ptv.
     evaluate_type (get_tenv cx) (lowered_value_type cenv e) = SOME stv /\
     evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME ptv /\
@@ -79,11 +95,6 @@ Theorem internal_return_buffer_value_layout:
      (is_bytestring_type (post_value_type cenv e) /\
       is_bytestring_type (lowered_value_type cenv e)) \/
      is_word_type (expr_type e))
-Proof
-  cheat
-QED
-
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0056
 Proof
   strip_tac >>
   Cases_on `lowered_value_type cenv e = expr_type e \/
@@ -100,7 +111,8 @@ Proof
   `env.type_defs = get_tenv cx` by
     fs[env_consistent_def,env_context_consistent_def] >>
   `well_typed_expr env e /\ type_widens_to (get_tenv cx) (expr_type e) ret` by
-    fs[type_stmt_def,AllCaseEqs()] >>
+    (Cases_on `ret` >> TRY (rename1 `BaseT bt` >> Cases_on `bt`) >>
+     gvs[type_stmt_def, AllCaseEqs(), is_inf_bytestring_type_def, return_type_widens_to_def]) >>
   `!id t. FLOOKUP env.var_types id = SOME t ==>
           well_formed_type env.type_defs t` by
     metis_tac[well_formed_type_def, exprSimSourceTheory.env_consistent_var_type_evaluates] >>
@@ -126,26 +138,6 @@ Proof
   qexists_tac `stv` >> fs[] >>
   qpat_assum `env.type_defs = get_tenv cx` (rewrite_tac o single o SYM) >>
   first_assum ACCEPT_TAC
-QED
-*)
-Theorem internal_return_buffer_value_layout_typed:
-  expr_sim_inv cenv cx env es /\
-  IS_SOME (type_stmt env ret (Return (SOME e))) /\
-  alloc_limits_expr cenv e /\
-  call_evaluation_safe cx (int_calls_stmt (Return (SOME e))) /\
-  bind (eval_expr cx e) (read_result cx) (es with gas_obs := g) =
-    (INL v,ee) ==>
-  ?stv ptv.
-    evaluate_type (get_tenv cx) (lowered_value_type cenv e) = SOME stv /\
-    evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME ptv /\
-    value_has_type stv v /\ value_has_type ptv v /\
-    type_widens_to (get_tenv cx) (lowered_value_type cenv e) ret /\
-    (post_value_type cenv e = lowered_value_type cenv e \/
-     (is_bytestring_type (post_value_type cenv e) /\
-      is_bytestring_type (lowered_value_type cenv e)) \/
-     is_word_type (expr_type e))
-Proof
-  cheat
 QED
 
 (* Capacity coverage and the actual source-read bound are distinct facts.
