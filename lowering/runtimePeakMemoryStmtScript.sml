@@ -657,16 +657,6 @@ fun peak_stage_through defs rws =
     rpt (expand ORELSE peak_stage_step rws)
   end;
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0063
-Proof
-  rpt conj_tac >>
-  peak_stage_through [compile_alloc_buffer_def, compile_imm_load_word_def,
-    oneline compile_ptr_load_def, compile_lit_byte_offset_def,
-    oneline compile_copy_memory_def, compile_store_memory_def,
-    compile_copy_memory_dynamic_def, compile_store_bytestring_def,
-    compile_bytestring_copy_len_def] []
-QED
-*)
 Theorem peak_stage_context_base[local,simp]:
   peak_expr_stage t p (compile_alloc_buffer n) /\
   peak_expr_stage t p (compile_imm_load_word ctor imm src) /\
@@ -677,7 +667,13 @@ Theorem peak_stage_context_base[local,simp]:
   peak_expr_stage t p (compile_store_bytestring src dst) /\
   peak_expr_stage t p (compile_store_memory ce src dst dt st)
 Proof
-  cheat
+  rpt conj_tac >>
+  peak_stage_through [compile_alloc_buffer_def, compile_imm_load_word_def,
+    oneline compile_ptr_load_def, compile_lit_byte_offset_def,
+    oneline compile_copy_memory_def, compile_store_memory_def,
+    compile_copy_memory_dynamic_def, compile_store_bytestring_def,
+    SIMP_RULE (srw_ss()) [compile_bytestring_rounded_len_def, comp_bind_assoc,
+                         fragFuelTheory.comp_bind_return] compile_bytestring_copy_len_def] []
 QED
 
 Theorem peak_stage_imm_copy[local,simp]:
@@ -1885,17 +1881,6 @@ Proof
   simp[] >> metis_tac[peak_extend_word_copy_step]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0065
-Proof
-  rpt conj_tac >>
-  simp[compile_range_bound_checks_def, emit_local_alloca_def,
-       compile_empty_revert_def, compile_alloc_buffer_def,
-       compile_imm_load_word_def, compile_lit_byte_offset_def,
-       oneline compile_ptr_load_def, oneline compile_copy_memory_def, compile_store_memory_def,
-       compile_store_bytestring_def, compile_bytestring_copy_len_def, compile_copy_memory_dynamic_def] >>
-  peak_stmt_stage_tac []
-QED
-*)
 Theorem peak_stmt_stage_control_ops[local,simp]:
   peak_stmt_stage w t p (compile_range_bound_checks x y r bound signed) /\
   peak_stmt_stage w t p (emit_local_alloca ce id) /\
@@ -1907,7 +1892,14 @@ Theorem peak_stmt_stage_control_ops[local,simp]:
   peak_stmt_stage w t p (compile_copy_memory dst src n) /\
   peak_stmt_stage w t p (compile_store_memory ce src dst dt st)
 Proof
-  cheat
+  rpt conj_tac >>
+  simp[compile_range_bound_checks_def, emit_local_alloca_def,
+       compile_empty_revert_def, compile_alloc_buffer_def,
+       compile_imm_load_word_def, compile_lit_byte_offset_def,
+       oneline compile_ptr_load_def, oneline compile_copy_memory_def, compile_store_memory_def,
+       compile_store_bytestring_def, SIMP_RULE (srw_ss()) [compile_bytestring_rounded_len_def, comp_bind_assoc,
+                         fragFuelTheory.comp_bind_return] compile_bytestring_copy_len_def, compile_copy_memory_dynamic_def] >>
+  peak_stmt_stage_tac []
 QED
 
 Theorem peak_stmt_stage_imm_copy[local,simp]:

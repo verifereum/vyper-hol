@@ -650,7 +650,19 @@ Proof
   simp[valueEncodingTheory.type_memory_size_def]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0020
+Theorem return_abi_value_package:
+  !env ret tv v0 v wrap.
+    evaluate_type env ret = SOME tv /\ safe_cast tv v0 = SOME v /\
+    inf_leaves_ok abi_inf_leaf_fits tv v ==>
+    ?tv' v' av.
+      v' = (if wrap then ArrayV (TupleV [v]) else v) /\
+      evaluate_type env (if wrap then TupleT [ret] else ret) = SOME tv' /\
+      value_has_type tv' v' /\
+      vyper_to_abi env (if wrap then TupleT [ret] else ret) v' = SOME av /\
+      type_memory_size tv' = type_memory_size tv /\
+      (!p mem. val_in_memory tv v0 p mem ==> val_in_memory tv' v' p mem) /\
+      LENGTH (enc (vyper_to_abi_type env (if wrap then TupleT [ret] else ret)) av)
+        <= vyper_abi_size_bound env (if wrap then TupleT [ret] else ret)
 Proof
   rpt strip_tac >>
   `v = v0` by metis_tac[safe_cast_some_eq] >>
@@ -667,27 +679,13 @@ Proof
         simp[vyperTypingTheory.value_has_type_def] >>
       `vyper_to_abi env (TupleT [ret]) (ArrayV (TupleV [v])) = SOME (ListV [av])` by
         simp[vyperABITheory.vyper_to_abi_def] >>
+      `inf_leaves_ok abi_inf_leaf_fits (TupleTV [tv]) (ArrayV (TupleV [v]))` by
+        simp[vyperTypingTheory.inf_leaves_ok_def] >>
       qexistsl_tac [`TupleTV [tv]`, `ArrayV (TupleV [v])`, `ListV [av]`] >>
       asm_rewrite_tac[singleton_tuple_memory_size, singleton_tuple_memory] >>
       metis_tac[vyperTypeABITheory.vyper_to_abi_enc_length_bound]) >>
   qexistsl_tac [`tv`, `v`, `av`] >> simp[] >>
   metis_tac[vyperTypeABITheory.vyper_to_abi_enc_length_bound]
-QED
-*)
-Theorem return_abi_value_package:
-  !env ret tv v0 v wrap.
-    evaluate_type env ret = SOME tv /\ safe_cast tv v0 = SOME v ==>
-    ?tv' v' av.
-      v' = (if wrap then ArrayV (TupleV [v]) else v) /\
-      evaluate_type env (if wrap then TupleT [ret] else ret) = SOME tv' /\
-      value_has_type tv' v' /\
-      vyper_to_abi env (if wrap then TupleT [ret] else ret) v' = SOME av /\
-      type_memory_size tv' = type_memory_size tv /\
-      (!p mem. val_in_memory tv v0 p mem ==> val_in_memory tv' v' p mem) /\
-      LENGTH (enc (vyper_to_abi_type env (if wrap then TupleT [ret] else ret)) av)
-        <= vyper_abi_size_bound env (if wrap then TupleT [ret] else ret)
-Proof
-  cheat
 QED
 
 Theorem chosen_return_abi_bytes:
@@ -771,6 +769,17 @@ Theorem external_return_abi_unlock_result_rel:
           es'.requests))
 Proof
   rpt strip_tac >>
+  Cases_on `2 ** 256 <= msz`
+  >- (rw[fragExecTheory.frag_exec_def] >>
+      fs[wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac) >>
+  `vyper_abi_size_bound (type_env tops) ret < 2 ** 256` by
+    (qabbrev_tac `limit = 2 ** 256 : num` >>
+     qpat_x_assum `vyper_abi_size_bound _ _ <= msz` mp_tac >>
+     IF_CASES_TAC >> simp[vyperABITheory.vyper_abi_size_bound_def] >>
+     rpt IF_CASES_TAC >> simp[] >> decide_tac) >>
+  `inf_leaves_ok abi_inf_leaf_fits tv v` by
+    (drule_all (cj 1 vyperTypeBuiltinsTheory.abi_bounded_inf_leaves) >>
+     metis_tac[vyperTypingTheory.safe_cast_result_well_typed]) >>
   `(nr /\ ~iv ==> !s. state_rel H func cenv cx es s ==> ~s.vs_call_ctx.cc_static)` by
     gvs[state_rel_def, call_ctx_rel_def] >>
   drule_all return_abi_value_package >>

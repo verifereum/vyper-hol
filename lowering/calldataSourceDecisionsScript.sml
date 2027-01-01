@@ -49,14 +49,17 @@ Proof
   >> qx_gen_tac `fld` >> PairCases_on `fld` >> simp[] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0040
+Theorem calldata_coherent_offset:
+  !ce env sf ty tv. abi_decoder_coherent ce env sf ty tv ==>
+  dec_info_needs_offset (type_to_abi_dec_info sf ce ty) = tv_abi_dynamic tv
 Proof
   rpt gen_tac >> strip_tac >>
   drule calldata_coherent_dynamic >> disch_then (rewrite_tac o single o SYM) >>
   qpat_x_assum `abi_decoder_coherent _ _ _ _ _` mp_tac >>
   rewrite_tac[Once abi_decoder_coherent_cases] >> strip_tac >> fs[]
   >- (Cases_on `bt` >>
-      simp[type_to_abi_dec_info_def, dec_info_needs_offset_def, is_abi_dynamic_def] >>
+      fs[type_to_abi_dec_info_def, dec_info_needs_offset_def, is_abi_dynamic_def,
+         abi_decoder_scalar_valid_def] >>
       rename1 `BytesT b` >> Cases_on `b` >>
       simp[type_to_abi_dec_info_def, dec_info_needs_offset_def, is_abi_dynamic_def])
   >- simp[type_to_abi_dec_info_def, dec_info_needs_offset_def, is_abi_dynamic_def]
@@ -87,11 +90,4 @@ Proof
      simp[vyper_to_abi_type_def] >> strip_tac >>
      first_x_assum (qspec_then `t` mp_tac) >>
      Cases_on `fields` >> gvs[EXISTS_MAP, vyper_to_abi_type_def]
-QED
-*)
-Theorem calldata_coherent_offset:
-  !ce env sf ty tv. abi_decoder_coherent ce env sf ty tv ==>
-  dec_info_needs_offset (type_to_abi_dec_info sf ce ty) = tv_abi_dynamic tv
-Proof
-  cheat
 QED

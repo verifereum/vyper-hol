@@ -6,7 +6,10 @@ Ancestors
   placeMemoryCopyEffect venomState loweringPosts placeRelayoutState
   placeMemoryLiveRegion stmtSimDefs vyperScopePreservation
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0054
+Theorem assign_place_direct_copy_straight:
+  compile_store_memory cenv src dst ty ty sa = ((),sb) ==>
+  EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)
+    (emitted_insts sa sb)
 Proof
   simp[compile_store_memory_def, same_memory_layout_def, punnable_reflexive] >>
   Cases_on `is_word_type ty`
@@ -14,6 +17,7 @@ Proof
       strip_tac >> gvs[emitted_insts_def, DROP_APPEND, mk_inst_def, is_terminator_def]) >>
   Cases_on `is_bytestring_type ty`
   >- (simp[compile_store_bytestring_def, compile_bytestring_copy_len_def,
+    compile_bytestring_rounded_len_def,
            emit_op_def, emit_void_def, comp_ignore_bind_def, comp_bind_def, comp_return_def,
            fresh_var_def, fresh_id_def, emit_def] >>
       strip_tac >> gvs[comp_ignore_bind_def, comp_bind_def, comp_return_def, emit_def,
@@ -23,14 +27,6 @@ Proof
   simp[compile_copy_memory_def, emit_void_def, comp_ignore_bind_def, comp_bind_def, comp_return_def,
        fresh_id_def, emit_def] >>
   strip_tac >> gvs[emitted_insts_def, DROP_APPEND, mk_inst_def, is_terminator_def]
-QED
-*)
-Theorem assign_place_direct_copy_straight:
-  compile_store_memory cenv src dst ty ty sa = ((),sb) ==>
-  EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)
-    (emitted_insts sa sb)
-Proof
-  cheat
 QED
 
 Theorem assign_place_direct_copy_effect:

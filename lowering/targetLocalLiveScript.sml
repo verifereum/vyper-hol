@@ -55,7 +55,13 @@ Proof
   PairCases_on `h` >> PairCases_on `h'` >> rw[] >> gvs[] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0054
+Theorem local_target_place_type_layout[local]:
+  !bt cenv env id bvt.
+    (!name ty. FLOOKUP env.var_types name = SOME ty ==>
+               cenv.ce_var_type name = SOME ty) /\
+    sfields_tenv_consistent cenv.ce_struct_fields env.type_defs /\
+    target_root bt = NameTarget id /\ type_place_target env bt = SOME bvt ==>
+    ?ty. bvt = Type ty /\ target_place_type cenv bt = SOME (ValPT ty)
 Proof
   recInduct base_assignment_target_induct >> rpt conj_tac
   >- (rpt gen_tac >>
@@ -71,23 +77,14 @@ Proof
       drule_all_then assume_tac allocLimitsPropsTheory.subscript_target_place_type >>
       Cases_on `ty` >>
       gvs[exprLoweringTheory.value_type_place_def, subscript_vtype_def, AllCaseEqs()]) >>
-  Cases_on `tgt_ty` >> gvs[attribute_type_def, AllCaseEqs()] >>
+  Cases_on `tgt_ty` >> gvs[attribute_type_def, AllCaseEqs()]
+  >~ [`attribute_type _ (BaseT bt) _ = SOME _`]
+  >- (Cases_on `bt` >> gvs[attribute_type_def]) >>
   qpat_x_assum `sfields_tenv_consistent _ _` mp_tac >>
   simp[sfields_tenv_consistent_def] >> strip_tac >>
   first_x_assum drule >> strip_tac >>
   qspecl_then [`fields'`, `fields`, `s`, `ty`] mp_tac alookup_field_layout >>
   rw[target_place_type_def, get_struct_fields_def] >> simp[]
-QED
-*)
-Theorem local_target_place_type_layout[local]:
-  !bt cenv env id bvt.
-    (!name ty. FLOOKUP env.var_types name = SOME ty ==>
-               cenv.ce_var_type name = SOME ty) /\
-    sfields_tenv_consistent cenv.ce_struct_fields env.type_defs /\
-    target_root bt = NameTarget id /\ type_place_target env bt = SOME bvt ==>
-    ?ty. bvt = Type ty /\ target_place_type cenv bt = SOME (ValPT ty)
-Proof
-  cheat
 QED
 
 Theorem local_target_place_type:

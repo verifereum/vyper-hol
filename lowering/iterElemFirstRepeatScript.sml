@@ -46,18 +46,17 @@ Proof
   simp[compile_slot_to_memory_def, compile_word_copy_loop_def, compile_word_copy_loop_op_def]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0064
-Proof
-  simp[compile_store_memory_def] >>
-  rpt IF_CASES_TAC >> simp[cj 1 typed_store_loop_region_actions]
-  >- (simp[compile_store_bytestring_def, compile_bytestring_copy_len_def] >> compose) >>
-  Cases_on `type_memory_bytes ce dt` >> simp[compile_copy_memory_def]
-QED
-*)
 Theorem store_memory_loop_region_action[simp]:
   lowering_copy_region_action (compile_store_memory ce src dst dt st)
 Proof
-  cheat
+  simp[compile_store_memory_def] >>
+  rpt IF_CASES_TAC >> simp[cj 1 typed_store_loop_region_actions]
+  >- (simp[compile_store_bytestring_def,
+           SIMP_RULE (srw_ss()) [compile_bytestring_rounded_len_def, comp_bind_assoc,
+                                fragFuelTheory.comp_bind_return] compile_bytestring_copy_len_def] >>
+      rpt (FIRST [irule lowering_copy_region_action_bind >> conj_tac,
+                  gen_tac, CHANGED_TAC (simp[])])) >>
+  Cases_on `type_memory_bytes ce dt` >> simp[compile_copy_memory_def]
 QED
 
 Theorem iter_elem_loop_region_action[simp]:

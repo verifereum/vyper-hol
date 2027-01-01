@@ -466,16 +466,6 @@ Proof
   preserve_outputs_tac [output_state_word_copy_loop]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0040
-Proof
-  BETA_TAC >> rpt conj_tac
-  >- (ntac 2 gen_tac >> Cases_on `p` >> simp[compile_lit_byte_offset_def] >>
-      preserve_outputs_tac []) >>
-  PURE_REWRITE_TAC [compile_with_byte_offset_def, compile_bytes_data_ptr_def,
-    compile_bytestring_copy_len_def, compile_copy_memory_dynamic_def] >>
-  preserve_outputs_tac []
-QED
-*)
 Triviality output_state_context_offsets:
   (!p n. ^(inst [alpha |-> ``:operand``] preserves_outputs) reserved (compile_lit_byte_offset p n)) /\
   (!p n. ^(inst [alpha |-> ``:operand``] preserves_outputs) reserved (compile_with_byte_offset p n)) /\
@@ -483,7 +473,13 @@ Triviality output_state_context_offsets:
   (!p. ^(inst [alpha |-> ``:operand``] preserves_outputs) reserved (compile_bytestring_copy_len p)) /\
   (!p q n. ^(inst [alpha |-> ``:unit``] preserves_outputs) reserved (compile_copy_memory_dynamic p q n))
 Proof
-  cheat
+  BETA_TAC >> rpt conj_tac
+  >- (ntac 2 gen_tac >> Cases_on `p` >> simp[compile_lit_byte_offset_def] >>
+      preserve_outputs_tac []) >>
+  PURE_REWRITE_TAC [compile_with_byte_offset_def, compile_bytes_data_ptr_def,
+    SIMP_RULE (srw_ss()) [compile_bytestring_rounded_len_def, comp_bind_assoc,
+                         fragFuelTheory.comp_bind_return] compile_bytestring_copy_len_def, compile_copy_memory_dynamic_def] >>
+  preserve_outputs_tac []
 QED
 
 Triviality output_state_immutable_copies:
@@ -2328,7 +2324,12 @@ val stmt_declaration_step =
       else NO_TAC goal
     end handle HOL_ERR _ => NO_TAC goal;
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0041
+Triviality output_state_statements:
+  (!ce lc ty stmt reserved. ce.ce_alloca_locals ==> !st.
+    ^output_state_ok reserved st /\ ^stmt_local_ready ce stmt reserved st ==>
+    ^output_state_ok reserved (SND (compile_stmt ce lc ty stmt st))) /\
+  (!ce lc ty stmts reserved. ce.ce_alloca_locals ==>
+    ^preserves_unit_outputs reserved (compile_stmts ce lc ty stmts))
 Proof
   REPEAT (CHANGED_TAC BETA_TAC) >> ho_match_mp_tac compile_stmt_ind >> rpt conj_tac >>
   REPEAT strip_compiler_args_tac
@@ -2343,6 +2344,15 @@ Proof
     (PURE_ONCE_REWRITE_TAC [compile_stmt_def] >>
      qabbrev_tac `guard = ce.ce_nonreentrant` >> PairCases_on `guard` >>
      body_outputs_tac statement_outputs) >>
+  ALL_TAC >~ [`compile_stmt _ _ _ (Return (SOME _)) _`] >-
+    (PURE_ONCE_REWRITE_TAC [compile_stmt_def] >>
+     qabbrev_tac `guard = ce.ce_nonreentrant` >> PairCases_on `guard` >>
+     PURE_REWRITE_TAC
+       [SIMP_RULE (srw_ss()) [compile_bytestring_rounded_len_def, comp_bind_assoc,
+           fragFuelTheory.comp_bind_return] compile_external_inf_return_def,
+        compile_alloc_dynamic_def] >>
+     body_outputs_tac (CONJUNCTS output_state_safe_arithmetic @
+       CONJUNCTS output_state_abi_encode @ statement_outputs)) >>
   ALL_TAC >~ [`compile_stmt _ _ _ (Assign (BaseTarget _) _) _`] >-
     (PURE_ONCE_REWRITE_TAC [compile_stmt_def] >> body_outputs_tac statement_outputs) >>
   ALL_TAC >~ [`compile_stmts _ _ _ (_::_) _`] >-
@@ -2383,16 +2393,6 @@ Proof
   PURE_ONCE_REWRITE_TAC [compile_stmt_def] >>
   body_outputs_tac statement_outputs >>
   FIRST_ASSUM (fn th => match_mp_tac (SIMP_RULE (srw_ss()) [] th) >> first_assum ACCEPT_TAC)
-QED
-*)
-Triviality output_state_statements:
-  (!ce lc ty stmt reserved. ce.ce_alloca_locals ==> !st.
-    ^output_state_ok reserved st /\ ^stmt_local_ready ce stmt reserved st ==>
-    ^output_state_ok reserved (SND (compile_stmt ce lc ty stmt st))) /\
-  (!ce lc ty stmts reserved. ce.ce_alloca_locals ==>
-    ^preserves_unit_outputs reserved (compile_stmts ce lc ty stmts))
-Proof
-  cheat
 QED
 
 Triviality output_state_data_edits:

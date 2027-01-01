@@ -85,23 +85,6 @@ Proof
   simp[is_terminator_def]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0055
-Proof
-  rpt conj_tac >> rpt gen_tac >>
-  simp_tac std_ss [compile_load_storage_def,
-    compile_load_transient_def, compile_load_immutable_def,
-    compile_load_calldata_def, compile_nonreentrant_lock_def,
-    compile_nonreentrant_unlock_def, compile_copy_memory_dynamic_def,
-    compile_with_byte_offset_def, compile_bytes_data_ptr_def,
-    compile_bytestring_length_def, compile_bytestring_copy_len_def,
-    compile_store_bytestring_def] >>
-  fuel_auto [fuel_ok_emit_op, fuel_ok_emit_void_any, fuel_ok_compile_alloc_buffer,
-             fuel_ok_compile_ptr_load, fuel_ok_context_copies,
-             fuel_ok_compile_store_immutable_bytestring,
-             CONJUNCT2 fuel_ok_compile_word_copy_loop] >>
-  simp[is_terminator_def]
-QED
-*)
 Theorem fuel_ok_context_storage:
   (!slot p n sz. fuel_ok Wv {} E (compile_load_storage slot p n sz)) /\
   (!slot p n sz. fuel_ok Wv {} E (compile_load_transient slot p n sz)) /\
@@ -116,7 +99,21 @@ Theorem fuel_ok_context_storage:
   (!v. fuel_ok Wv {} E (compile_bytestring_copy_len v)) /\
   (!v d. fuel_ok Wv {} E (compile_store_bytestring v d))
 Proof
-  cheat
+  rpt conj_tac >> rpt gen_tac >>
+  simp_tac std_ss [compile_load_storage_def,
+    compile_load_transient_def, compile_load_immutable_def,
+    compile_load_calldata_def, compile_nonreentrant_lock_def,
+    compile_nonreentrant_unlock_def, compile_copy_memory_dynamic_def,
+    compile_with_byte_offset_def, compile_bytes_data_ptr_def,
+    compile_bytestring_length_def,
+    SIMP_RULE (srw_ss()) [compile_bytestring_rounded_len_def,
+      comp_bind_assoc, comp_bind_return] compile_bytestring_copy_len_def,
+    compile_store_bytestring_def] >>
+  fuel_auto [fuel_ok_emit_op, fuel_ok_emit_void_any, fuel_ok_compile_alloc_buffer,
+             fuel_ok_compile_ptr_load, fuel_ok_context_copies,
+             fuel_ok_compile_store_immutable_bytestring,
+             CONJUNCT2 fuel_ok_compile_word_copy_loop] >>
+  simp[is_terminator_def]
 QED
 
 Theorem fuel_ok_compile_lit_byte_offset:

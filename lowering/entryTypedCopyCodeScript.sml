@@ -2,19 +2,17 @@ Theory entryTypedCopyCode
 Ancestors
   entryCodePredicate entryContextCodePredicate context
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0024
-Proof
-  simp[compile_bytestring_copy_len_def] >>
-  ntac 4 (irule entry_code_bind >> reverse conj_tac
-    >- simp[entry_code_emit_op] >> rpt gen_tac >> BETA_TAC) >>
-  simp[entry_code_emit_op]
-QED
-*)
 Theorem entry_code_bytestring_copy_len:
   entry_preserves_code (\i. i.inst_opcode <> DALLOCA)
     (compile_bytestring_copy_len src)
 Proof
-  cheat
+  simp[compile_bytestring_copy_len_def,
+       compile_bytestring_rounded_len_def] >>
+  irule entry_code_bind >> conj_tac
+  >- (simp[pairTheory.FORALL_PROD, entry_code_emit_op]) >>
+  ntac 4 (irule entry_code_bind >> reverse conj_tac
+    >- simp[entry_code_emit_op] >> rpt gen_tac >> BETA_TAC) >>
+  simp[entry_code_return]
 QED
 
 Theorem entry_code_store_bytestring:
