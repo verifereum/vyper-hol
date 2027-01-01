@@ -1,6 +1,7 @@
 (* Counted aggregate loops using the physical-layout child-store boundary. *)
 Theory exprSimAggregateBodyLoops
 Ancestors
+  valueInfMemory[qualified]
   exprSimAggregateBodyHeader stmtSimDeclCompose stmtSimDeclPath emitHelper venomInst venomState
   exprSimAggregateBodyHead exprSimAggregateBodySource exprSimAggregateBodyFrames
   exprSimAggregateBodyCounted exprSimAggregateLoops exprSimAggregateSource
@@ -353,7 +354,7 @@ QED
 Resume aggregate_body_make_tuple_member_full_exit_sim[tuple_memory]:
   pure_once_rewrite_tac [val_in_memory_def] >> simp[] >>
   `val_wf ht v` by
-    metis_tac[cj 1 valueEncodingTypingTheory.value_has_type_val_wf] >>
+    metis_tac[cj 1 valueInfMemoryTheory.typed_value_in_memory_wf] >>
   irule val_in_memory_mem_agree >> simp[] >>
   qexistsl_tac [`type_memory_size ht`, `q.vs_memory`] >> simp[] >>
   qpat_x_assum `!p n. _ ==> mem_bytes_at p n r.vs_memory = mem_bytes_at p n q.vs_memory` mp_tac >>

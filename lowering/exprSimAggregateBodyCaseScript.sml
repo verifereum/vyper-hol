@@ -1,6 +1,7 @@
 (* Body-aware MakeArray integration over the counted widened-child loops. *)
 Theory exprSimAggregateBodyCase
 Ancestors
+  valueInfMemory[qualified] vyperTyping[qualified]
   exprSimAggregateBodyLoops exprSimAggregatesAllocCounted exprSimAggregateLoops exprSimAlloc
   exprSimAggregateBodySource exprSimAggregateBodyAlloc stmtSimDeclCompose
   exprSimAggregateLayout exprSimAggregateSource exprSimAggregateChildren
@@ -149,29 +150,53 @@ Resume compile_make_array_body_value_owned_full_exit[array_post]:
     disch_then (drule_at (Pat `stmt_state_rel H _ _ _ _ _ _`)) >> simp[]) >>
   conj_tac >- metis_tac[] >>
   conj_tac >- (rpt strip_tac >> first_x_assum irule >> simp[] >> metis_tac[arithmeticTheory.ADD_COMM]) >>
+  `val_in_memory (ArrayTV tv bnd) (ArrayV (make_array_value tv bnd vs)) b t'.vs_memory` by
+    (`LENGTH vs = LENGTH args` by (drule eval_exprs_length >> simp[]) >>
+     Cases_on `bnd` >> gvs[vyperValueTheory.compatible_bound_def]
+     >- (irule exprSimAggregateEncodingTheory.fixed_array_from_dense >> simp[]) >>
+     simp[vyperValueTheory.make_array_value_def, valueEncodingDefsTheory.val_in_memory_def]) >>
   `val_wf (ArrayTV tv bnd) (ArrayV (make_array_value tv bnd vs))` by
     (`eval_expr cx (Builtin (ArrayT et bnd) (MakeArray (SOME et) bnd) args)
       (es with gas_obs := gs) = (INL (Value (ArrayV (make_array_value tv bnd vs))),ee)` by
        simp[bind_def, return_def] >>
-     irule aggregate_materialised_child_wf >> goal_assum (drule_at Any) >>
+     irule aggregate_materialised_child_wf >>
+     conj_tac >-
+       (irule valueInfMemoryTheory.evaluated_typed_memory_no_inf >>
+        rpt conj_tac >- metis_tac[]
+        >- (irule aggregate_materialised_child_typed >>
+            goal_assum (drule_at Any) >>
+            simp[expr_body_pre_gas_obs, vyperASTTheory.expr_type_def, read_result_def, return_def] >>
+            goal_assum (drule_at Any)) >>
+        metis_tac[]) >>
+     goal_assum (drule_at Any) >>
      simp[expr_body_pre_gas_obs, vyperASTTheory.expr_type_def, read_result_def, return_def] >>
      goal_assum (drule_at Any)) >>
   conj_tac >- (drule val_footprint_le >>
     `type_memory_bytes cenv (ArrayT et bnd) = type_memory_size (ArrayTV tv bnd)` by
        metis_tac[expr_sim_inv_memory_size] >> simp[]) >>
-  simp[] >>
-  `LENGTH vs = LENGTH args` by (drule eval_exprs_length >> simp[]) >>
-  Cases_on `bnd` >> gvs[vyperValueTheory.compatible_bound_def]
-  >- (irule exprSimAggregateEncodingTheory.fixed_array_from_dense >> simp[]) >>
-  simp[vyperValueTheory.make_array_value_def, val_in_memory_def]
+  simp[]
 QED
 
 Resume compile_make_array_body_value_owned_full_exit[array_owned]:
+  `val_in_memory (ArrayTV tv bnd) (ArrayV (make_array_value tv bnd vs)) b t'.vs_memory` by
+    (`LENGTH vs = LENGTH args` by (drule eval_exprs_length >> simp[]) >>
+     Cases_on `bnd` >> gvs[vyperValueTheory.compatible_bound_def]
+     >- (irule exprSimAggregateEncodingTheory.fixed_array_from_dense >> simp[]) >>
+     simp[vyperValueTheory.make_array_value_def, valueEncodingDefsTheory.val_in_memory_def]) >>
   `val_wf (ArrayTV tv bnd) (ArrayV (make_array_value tv bnd vs))` by
     (`eval_expr cx (Builtin (ArrayT et bnd) (MakeArray (SOME et) bnd) args)
       (es with gas_obs := gs) = (INL (Value (ArrayV (make_array_value tv bnd vs))),ee)` by
        simp[bind_def, return_def] >>
-     irule aggregate_materialised_child_wf >> goal_assum (drule_at Any) >>
+     irule aggregate_materialised_child_wf >>
+     conj_tac >-
+       (irule valueInfMemoryTheory.evaluated_typed_memory_no_inf >>
+        rpt conj_tac >- metis_tac[]
+        >- (irule aggregate_materialised_child_typed >>
+            goal_assum (drule_at Any) >>
+            simp[expr_body_pre_gas_obs, vyperASTTheory.expr_type_def, read_result_def, return_def] >>
+            goal_assum (drule_at Any)) >>
+        metis_tac[]) >>
+     goal_assum (drule_at Any) >>
      simp[expr_body_pre_gas_obs, vyperASTTheory.expr_type_def, read_result_def, return_def] >>
      goal_assum (drule_at Any)) >>
   `val_footprint (ArrayTV tv bnd) (ArrayV (make_array_value tv bnd vs)) <=
@@ -356,6 +381,8 @@ Resume compile_make_array_body_vv_case[tuple_post]:
     disch_then (drule_at (Pat `stmt_state_rel H _ _ _ _ _ _`)) >> simp[]) >>
   conj_tac >- metis_tac[] >>
   conj_tac >- (rpt strip_tac >> first_x_assum irule >> simp[] >> metis_tac[arithmeticTheory.ADD_COMM]) >>
+  `val_in_memory (TupleTV tvs) (ArrayV (TupleV vs)) b t'.vs_memory` by
+    simp[valueEncodingDefsTheory.val_in_memory_def] >>
   `val_wf (TupleTV tvs) (ArrayV (TupleV vs))` suffices_by
     (strip_tac >> simp[] >> drule val_footprint_le >>
      simp[valueEncodingTheory.type_memory_size_def]) >>
@@ -363,7 +390,15 @@ Resume compile_make_array_body_vv_case[tuple_post]:
     (es with gas_obs := gs) = (INL (Value (ArrayV (TupleV vs))),ee)` by
     simp[bind_def, return_def] >>
   irule aggregate_materialised_child_wf >>
-  goal_assum (drule_at Any) >>
+     conj_tac >-
+       (irule valueInfMemoryTheory.evaluated_typed_memory_no_inf >>
+        rpt conj_tac >- metis_tac[]
+        >- (irule aggregate_materialised_child_typed >>
+            goal_assum (drule_at Any) >>
+  simp[expr_body_pre_gas_obs, vyperASTTheory.expr_type_def, read_result_def, return_def] >>
+  goal_assum (drule_at Any)) >>
+        metis_tac[]) >>
+     goal_assum (drule_at Any) >>
   simp[expr_body_pre_gas_obs, vyperASTTheory.expr_type_def, read_result_def, return_def] >>
   goal_assum (drule_at Any)
 QED

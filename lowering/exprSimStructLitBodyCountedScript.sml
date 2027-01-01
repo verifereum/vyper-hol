@@ -1,5 +1,6 @@
 Theory exprSimStructLitBodyCounted
 Ancestors
+  valueInfMemory[qualified]
   exprSimAggregateBodyAlloc exprSimAggregateBodyCountedLoops exprSimAggregatesAllocCounted
   exprSimAggregateLayout exprSimAggregateSource exprSimAggregateChildren
   exprSimHyps exprSimHypsDefs exprSimDefs loweringPosts
@@ -176,10 +177,14 @@ Resume compile_struct_lit_body_value_owned[at]:
   `env.type_defs = get_tenv cx` by
     fs[expr_sim_inv_def, vyperTypeInvariantsTheory.env_consistent_def,
        vyperTypeInvariantsTheory.env_context_consistent_def] >>
+  `ann = StructT nsid` by
+    (`well_typed_expr env (StructLit ann nsid fields)` by fs[expr_body_pre_def] >>
+     drule structFieldsPropsTheory.struct_literal_decl_types >> simp[]) >>
   `!tv0. evaluate_type (get_tenv cx) ann = SOME tv0 ==>
      val_wf tv0 (StructV (ZIP (MAP FST fields,vs)))` by
-    (imp_res_tac valueEncodingTypingTheory.value_has_type_val_wf >>
-     rpt strip_tac >> gvs[expr_type_def]) >>
+    (rpt strip_tac >> gvs[expr_type_def, vyperTypeInvariantsTheory.eval_result_typed_def] >>
+     irule (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf) >> simp[] >>
+     qexistsl_tac [`t'.vs_memory`, `b`] >> simp[val_in_memory_def]) >>
   qpat_x_assum `!ce0 cx0 a st0 st1 ee0 v p0 s. _`
     (qspecl_then [`ce`, `cx`, `ann`, `sa`, `sb`, `ee`,
        `StructV (ZIP (MAP FST fields,vs))`, `base_ptr ba`, `t'`] mp_tac) >>

@@ -958,7 +958,8 @@ Resume aggregate_make_tuple_member_full_exit_sim[child_success]:
      simp[] >> first_assum (drule_then ACCEPT_TAC)) >>
   `?v. read_result cx tv es1 = (INL v,es1)` by metis_tac[vv_post_materialises] >>
   `value_has_type stv v /\ val_wf stv v` by
-    metis_tac[aggregate_materialised_child_typed, aggregate_materialised_child_wf] >>
+    (conj_tac >- metis_tac[aggregate_materialised_child_typed] >>
+     drule_all vv_post_materialised_wf >> simp[]) >>
   qpat_x_assum `?dtv. evaluate_type (get_tenv cx) mty = SOME dtv /\ _`
     (qx_choose_then `dtv` strip_assume_tac) >>
   qpat_x_assum `_ :: _ = tvs` (SUBST_ALL_TAC o SYM) >>
