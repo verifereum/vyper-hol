@@ -126,13 +126,19 @@ Proof
   simp[] >> strip_tac >> first_x_assum drule >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0026
+Theorem bytes_writer_ambient_effects:
+  compile_store_bytestring src dst sa = ((),sb) /\
+  inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s Gf tnf /\
+  run_inst_seq (emitted_insts sa sb) s = OK sf ==>
+  tnf.t_imm = tn.t_imm /\ sf.vs_call_ctx = s.vs_call_ctx /\
+  sf.vs_accounts = s.vs_accounts /\ sf.vs_transient = s.vs_transient
 Proof
   strip_tac >>
   `EVERY (\i. i.inst_opcode = MLOAD \/ i.inst_opcode = ADD \/
      i.inst_opcode = AND \/ i.inst_opcode = NOT \/ i.inst_opcode = MCOPY) (emitted_insts sa sb)` by
     (qpat_x_assum `compile_store_bytestring _ _ _ = _` mp_tac >>
      simp[compile_store_bytestring_def, compile_bytestring_copy_len_def,
+      contextTheory.compile_bytestring_rounded_len_def,
           comp_bind_def] >> rpt (pairarg_tac >> gvs[]) >> strip_tac >>
      gvs[emit_op_def, emit_void_def, comp_bind_def, comp_ignore_bind_def,
          comp_return_def, fresh_id_def, fresh_var_def, emit_def,
@@ -142,14 +148,4 @@ Proof
      first_x_assum drule >> strip_tac >> gvs[]) >>
   conj_tac >- (drule_all inst_seq_ptr_immutable_frame >> simp[]) >>
   drule_all bytes_writer_seq_ambient >> simp[]
-QED
-*)
-Theorem bytes_writer_ambient_effects:
-  compile_store_bytestring src dst sa = ((),sb) /\
-  inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s Gf tnf /\
-  run_inst_seq (emitted_insts sa sb) s = OK sf ==>
-  tnf.t_imm = tn.t_imm /\ sf.vs_call_ctx = s.vs_call_ctx /\
-  sf.vs_accounts = s.vs_accounts /\ sf.vs_transient = s.vs_transient
-Proof
-  cheat
 QED
