@@ -2,6 +2,8 @@
    to expression consumers.  No expression syntax occurs in this boundary. *)
 Theory exprSimIfExpWidenedAdapter
 Ancestors
+  memoryValueTyping[qualified]
+  valueInfMemory[qualified]
   exprSimIfExp exprSimHyps exprSimTypedAlloc valueEncodingTyping loweringPosts
   vyperTypeSystem valueEncodingProps vyperValue valueEncoding vyperMisc
   exprSimVVFrame exprSimAggregateChildren exprSimUnwrap context venomState
@@ -60,8 +62,14 @@ Proof
      qpat_x_assum `!tv. evaluate_type _ sty = SOME tv ==> _`
        (qspec_then `stv` mp_tac) >>
      simp[] >> strip_tac >> gvs[] >> metis_tac[]) >>
-  `val_wf stv v /\ val_wf dtv v` by
-    metis_tac[cj 1 value_has_type_val_wf] >>
+  `val_wf stv v` by
+    (drule_all (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf) >> simp[]) >>
+  `val_wf dtv v` by
+    (irule (cj 1 memoryValueTypingTheory.arg_type_fits_val_wf) >>
+     goal_assum (drule_at (Pat `val_wf _ _`)) >>
+     goal_assum (drule_at (Pat `evaluate_type _ sty = _`)) >>
+     goal_assum (drule_at (Pat `evaluate_type _ dty = _`)) >>
+     fs[vyperTypeSystemTheory.type_widens_to_def]) >>
   drule compile_return_normalize_framed_frag >>
   disch_then irule >> simp[] >>
   conj_tac >- first_assum ACCEPT_TAC >>

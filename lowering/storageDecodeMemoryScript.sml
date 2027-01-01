@@ -592,6 +592,24 @@ Proof
   metis_tac[decode_live_memory_mutual]
 QED
 
+Theorem decode_value_in_memory:
+  well_formed_type_value tv /\ slots_in_range st bs tv /\
+  decode_value st bs tv = SOME v ==> ?off mem. val_in_memory tv v off mem
+Proof
+  strip_tac >>
+  `storage_live_memory st bs tv 0
+     (FLAT (MAP (\w. word_to_bytes w T) (read_slots st bs (type_slot_size tv))))` by
+    (simp[storage_live_memory_def, copy_bytes_def] >> rpt strip_tac >>
+     `32 * i + b < 32 * type_slot_size tv` by decide_tac >>
+     `(32 * i + b) DIV 32 = i /\ (32 * i + b) MOD 32 = b` by
+       (ONCE_REWRITE_TAC[arithmeticTheory.ADD_COMM] >>
+        simp[arithmeticTheory.ADD_DIV_ADD_DIV, arithmeticTheory.ADD_MOD,
+             arithmeticTheory.LESS_DIV_EQ_ZERO, arithmeticTheory.LESS_MOD]) >>
+     simp[valueEncodingProofsTheory.EL_mem_bytes_at, flat_word_bytes_length,
+          read_slots_length, flat_word_bytes_index, read_slots_index]) >>
+  metis_tac[decode_value_live_memory]
+QED
+
 Theorem copied_storage_live_memory:
   !H tr st rt w tv dst mem.
     storage_read_live H tr st w tv /\

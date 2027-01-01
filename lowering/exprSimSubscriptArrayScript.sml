@@ -14,7 +14,7 @@ Theory exprSimSubscriptArray
 Ancestors words[qualified,ignore_grammar]
   exprSimSource exprSimHypsDefs list exprSimHyps exprSimPop exprSimAttribute exprSimTuple exprSimPopStorage
   exprSimArrayIndex exprSimSubscriptArrayFramed exprSimSubscriptArrayCompose
-  abiEncodeArgsSim abiEncodeArgsCase exprSimAbiEncodeArgsMaterializePath targetSubscriptMemory
+  abiEncodeArgsSim abiEncodeArgsCase exprSimAbiEncodeArgsMaterializePath exprSimCopy[qualified] targetSubscriptMemory
   exprSimSliceOrdinaryContinue
   exprLowering placeTypingProps vyperAST vyperTypeSystem vyperTypeCallGraph
   exprReasonOperand
@@ -1205,9 +1205,17 @@ Resume compile_subscript_array_copied_base_case[base_normal]:
     simp[vyperStateTheory.bind_def] >>
   qpat_assum `vyperState$bind _ _ _ = _`
     (mp_then Any mp_tac (REWRITE_RULE [ETA_THM] abiEncodeArgsCaseTheory.abi_args_success_ready)) >>
+  disch_then (qspecl_then [`env`,`cenv`] mp_tac) >>
+  impl_tac
+  >- (simp[compileEnvTheory.is_word_type_def] >> rpt strip_tac >>
+      qpat_assum `!H. valid_horizon _ _ H _ ==> vv_post _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+        (qspec_then `H0` (drule_then assume_tac)) >>
+      `evaluate_type (get_tenv cx) (post_value_type cenv obj) = SOME tv'` by simp[] >>
+      `~is_word_type (post_value_type cenv obj)` by
+        simp[compileEnvTheory.is_word_type_def] >>
+      drule_all exprSimCopyTheory.vv_post_nonword_memory >>
+      rewrite_tac[ETA_THM]) >>
   simp[compileEnvTheory.is_word_type_def] >> strip_tac >>
-  qpat_x_assum `!env' ce. _` (qspecl_then [`env`,`cenv`] mp_tac) >>
-  simp[] >> strip_tac >>
   `!H. valid_horizon cx st0 H es_end.storage_trace ==>
        valid_horizon cx st0 H es.storage_trace` by
     (rpt strip_tac >>
@@ -1478,8 +1486,6 @@ Resume compile_subscript_array_copied_base_case[copied_index_suffix]:
        metis_tac[vyperTypingTheory.evaluate_type_well_formed] >>
      `value_has_type etv child` by
        metis_tac[vyperAssignPreservesTypeTheory.array_index_has_type] >>
-     `val_wf etv child` by
-       metis_tac[valueTypingMemoryPropsTheory.value_has_type_memory_wf] >>
      `type_memory_bytes cenv ann = type_memory_size etv` by
        (irule exprSimHypsTheory.expr_sim_inv_memory_size >>
         goal_assum (drule_at Any) >>
@@ -1497,6 +1503,14 @@ Resume compile_subscript_array_copied_base_case[copied_index_suffix]:
        etv child` by
        (irule (SRULE [] (Q.INST [`k` |-> `0`] sub_layout_array_element)) >>
         simp[loweringPostsTheory.sub_layout_def] >> goal_assum (drule_at Any) >> simp[]) >>
+     `val_in_memory etv child
+       (w2n w + ((case bd of Fixed _ => 0 | Dynamic _ => 32) +
+         Num (if is_signed_type (expr_type idx) then w2i iw else &w2n iw) * type_memory_size etv))
+       u.vs_memory` by
+       (qpat_x_assum `sub_layout _ _ _ _ _` mp_tac >>
+        simp[loweringPostsTheory.sub_layout_def] >> metis_tac[]) >>
+     `val_wf etv child` by
+       (drule_all (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf) >> simp[]) >>
      `w2n w + type_memory_size (ArrayTV etv bd) < dimword (:256)` by
        (`stmt_state_rel H ctx func cenv cx raw u` by simp[] >>
         drule exprSimPropsTheory.stmt_state_rel_region_lt >> metis_tac[]) >>

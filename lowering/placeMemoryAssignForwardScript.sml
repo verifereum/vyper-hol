@@ -1,5 +1,6 @@
 Theory placeMemoryAssignForward
 Ancestors
+  valueInfMemory memoryValueTyping[qualified]
   valueEncodingDefs placeMemoryStaging placeMemoryLiveRegion placeMemoryTypedForward
   placeMemoryTypeInterfaces exprSimHyps valueEncodingTyping vyperTypeArgFits
   stmtLowering loweringPosts stmtSimDefs fragGasMode exprLoweringProps
@@ -86,8 +87,6 @@ Proof
   rpt gen_tac >> strip_tac >> gvs[] >>
   drule_all type_widens_to_value_has_type >> strip_tac >>
   rename1 `evaluate_type (get_tenv cx) dty = SOME dtv` >>
-  `val_wf stv v /\ val_wf dtv v` by
-    metis_tac[cj 1 value_has_type_val_wf] >>
   `type_memory_bytes cenv sty = type_memory_size stv /\
    type_memory_bytes cenv dty = type_memory_size dtv` by
     metis_tac[expr_sim_inv_memory_size] >>
@@ -95,6 +94,16 @@ Proof
      (if is_word_type sty then sw = typed_val_to_w256 stv v
       else val_in_memory stv v (w2n sw) s.vs_memory)` by
     gvs[expr_val_rel_def] >>
+  `val_wf stv v` by
+    (Cases_on `is_word_type sty`
+     >- (drule_all val_in_memory_word >>
+         disch_then (qspecl_then [`0`, `(mstore 0 (typed_val_to_w256 stv v) s).vs_memory`] mp_tac) >>
+         simp[valueEncodingPropsTheory.mstore_mem_word_at_same] >>
+         metis_tac[cj 1 typed_value_in_memory_wf]) >>
+     gvs[] >> metis_tac[cj 1 typed_value_in_memory_wf]) >>
+  `val_wf dtv v` by
+    (gvs[type_widens_to_def] >>
+     metis_tac[cj 1 memoryValueTypingTheory.arg_type_fits_val_wf]) >>
   drule_all memory_place_live_region >> strip_tac >>
   `cenv.ce_is_ctor ==> !src nm tv iv off.
     (src = cenv.ce_module \/ IS_SOME (ALOOKUP cenv.ce_modules src)) /\

@@ -1,6 +1,7 @@
 (* Empty-safe logical source separation for tuple staging. *)
 Theory exprSimAbiEncodeRegionInput
 Ancestors
+  valueInfMemory
   valueEncodingDefs
   abiTupleEncodeOpenInput abiEncoderOpenInput abiEncoderOpenInputFrame
   abiEncoderInputFrame abiDecoderReentry abiDecoderContract
@@ -120,7 +121,7 @@ Proof
   simp[expr_val_rel_def] >> strip_tac >>
   `val_in_memory tv v (w2n w) s.vs_memory` by metis_tac[] >>
   drule_all abi_encoder_source_footprint_rep >> strip_tac >>
-  `val_wf tv v` by metis_tac[cj 1 value_has_type_val_wf] >>
+  `val_wf tv v` by metis_tac[cj 1 typed_value_in_memory_wf] >>
   drule val_footprint_le >> strip_tac >>
   drule_all source_rep_compiler_layout >> strip_tac >>
   qexistsl [`ct`, `rv`] >> simp[] >> conj_tac

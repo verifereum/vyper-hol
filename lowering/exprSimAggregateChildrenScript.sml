@@ -24,6 +24,7 @@
  *)
 Theory exprSimAggregateChildren
 Ancestors
+  valueInfMemory[qualified]
   exprSimVVFrame memoryLayoutDefs memoryLayoutSource memoryLayoutRel
   memoryValueEncoding valueEncodingDefs exprSimLayoutTransport
   exprSimProps
@@ -520,13 +521,16 @@ Proof
   drule_all aggregate_store_val_rel_slice_run >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0049
+Theorem aggregate_store_memory_straight:
+  compile_store_memory ce src dst ty ty sa = ((),sb) ==>
+  EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)
+    (emitted_insts sa sb)
 Proof
   strip_tac >> Cases_on `is_word_type ty` >>
   Cases_on `is_bytestring_type ty` >>
   gvs[compile_store_memory_def, same_memory_layout_def, punnable_reflexive,
       compile_store_bytestring_def,
-      compile_bytestring_copy_len_def, compile_copy_memory_def,
+      compile_bytestring_copy_len_def, contextTheory.compile_bytestring_rounded_len_def, compile_copy_memory_def,
       comp_bind_def, comp_ignore_bind_def, comp_return_def,
       emitHelperTheory.emit_op_def, emitHelperTheory.emit_void_def,
       fresh_id_def, fresh_var_def, emit_def] >>
@@ -537,14 +541,6 @@ Proof
       emitHelperTheory.emit_void_def, comp_bind_def, comp_ignore_bind_def,
       fresh_id_def, emit_def, emitted_insts_def,
       rich_listTheory.DROP_APPEND1, mk_inst_def, is_terminator_def]
-QED
-*)
-Theorem aggregate_store_memory_straight:
-  compile_store_memory ce src dst ty ty sa = ((),sb) ==>
-  EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)
-    (emitted_insts sa sb)
-Proof
-  cheat
 QED
 
 Theorem aggregate_store_val_rel_slice_sim:
@@ -1185,11 +1181,11 @@ Proof
         vyperTypeInvariantsTheory.env_context_consistent_def] >>
   drule_all memory_rhs_read_post_typed >>
   simp[vyperTypeExprSoundnessTheory.value_runtime_typed_def] >> strip_tac >>
-  `val_wf tv v` by metis_tac[cj 1 typed_value_wf] >>
   `type_widens_to (get_tenv cx) (post_value_type ce e) (expr_type e)` by
     (fs[expr_body_pre_def] >>
      drule_all post_value_type_widens >> simp[]) >>
   gvs[expr_post_def, expr_val_rel_def] >>
+  `val_wf tv v` by metis_tac[cj 1 valueInfMemoryTheory.typed_value_in_memory_wf] >>
   goal_assum (drule_at Any) >> simp[]
 QED
 

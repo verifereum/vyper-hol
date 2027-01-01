@@ -29,7 +29,7 @@ Ancestors
    exprLowering compileEnv loweringStateRelDefs context vyperAST vyperInterpreter
   vyperState valueEncoding valueEncodingDefs valueInfMemory
   fragExec localPtrsProps loweringSlice exprLoweringProps emitHelperProps
-  exprSimStorageCopy immutableCopyExecution storageDecodeMemory
+  exprSimStorageCopy immutableCopyExecution storageDecodeMemory exprSimUnwrapProps[qualified]
   vyperTypeStatePreservation vyperTypeValues valueEncodingTyping vyperStorageBackend
   venomInst venomExecSemantics venomState
 
@@ -694,6 +694,41 @@ Proof
   pop_assum SUBST1_TAC >>
   qpat_assum `!b mem. val_in_memory itv iv b mem ==> _`
     (qspecl_then [`off`, `uu.vs_memory`] mp_tac) >> simp[]
+QED
+
+Theorem storage_holds_in_memory:
+  storage_holds cx tr t raw w es s /\ evaluate_type (get_tenv cx) t = SOME tv /\
+  read_result cx raw es = (INL v,es) ==> ?off mem. val_in_memory tv v off mem
+Proof
+  strip_tac >> gvs[storage_holds_def] >>
+  qpat_x_assum `read_storage_slot _ _ _ _ _ = _` mp_tac >>
+  simp[read_storage_slot_def, get_storage_backend_eq, bind_def,
+       lift_option_def, return_def] >>
+  Cases_on `decode_value (get_storage cx es tr) (w2n w) tv` >>
+  simp[return_def, raise_def] >> strip_tac >> gvs[] >>
+  metis_tac[decode_value_in_memory, evaluate_type_well_formed_type_value]
+QED
+
+Theorem vv_post_nonword_memory:
+  vv_post H ctx func cenv cx e es sa sb s0 es' raw vv s /\
+  read_result cx raw es' = (INL v,es') /\
+  evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME tv /\
+  ~is_word_type (post_value_type cenv e) ==>
+  ?off mem. val_in_memory tv v off mem
+Proof
+  strip_tac >> drule_all exprSimUnwrapPropsTheory.vv_post_read_result >>
+  simp[vv_post_def] >> strip_tac >>
+  Cases_on `vv` >> fs[vv_holds_def, expr_val_rel_def, read_result_def, return_def]
+  >- metis_tac[] >>
+  Cases_on `p.ptr_location` >> gvs[]
+  >~ [`immutable_holds _ _ _ _ _ _ _`] >-
+    (Cases_on `cenv.ce_is_ctor`
+     >- metis_tac[immutable_holds_memory] >>
+     drule_all immutable_holds_data >> simp[read_result_def, return_def] >>
+     metis_tac[])
+  >~ [`storage_holds _ _ _ _ _ _ _`] >>
+    metis_tac[storage_holds_in_memory, read_result_def, return_def]
+  >> gvs[read_result_def, return_def] >> metis_tac[]
 QED
 
 Theorem immutable_holds_alloca_disjoint:

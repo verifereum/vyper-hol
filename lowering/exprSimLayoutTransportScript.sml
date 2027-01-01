@@ -1,5 +1,6 @@
 Theory exprSimLayoutTransport
 Ancestors
+  valueInfMemory[qualified]
   loweringPosts valueEncodingDefs
   exprSimProps vyperTypeSystem vyperValue valueEncoding vyperTypeArgFits
   vyperTypeValues context compileEnv valueTypingMemoryProps valueEncodingProps
@@ -192,7 +193,8 @@ Theorem expr_val_at_layout_transport:
   same_memory_layout cenv src dst /\ arg_type_fits src dst /\
   evaluate_type (get_tenv cx) src = SOME sv /\
   evaluate_type (get_tenv cx) dst = SOME dv /\ ~is_word_type dst /\
-  value_has_type dv v /\ expr_val_own cenv cx src sa sb es v op s ==>
+  value_has_type dv v /\ (?off mem. val_in_memory dv v off mem) /\
+  expr_val_own cenv cx src sa sb es v op s ==>
   expr_val_at cenv cx dst sa sb es v op s
 Proof
   strip_tac >> irule expr_val_at_nonword_transport >>
@@ -203,7 +205,7 @@ Proof
   rpt conj_tac
   >- metis_tac[compatible_word_type]
   >- metis_tac[compatible_footprint]
-  >> metis_tac[value_has_type_memory_wf]
+  >> metis_tac[cj 1 valueInfMemoryTheory.typed_value_in_memory_wf]
 QED
 
 Theorem expr_val_at_same_layout:
@@ -212,7 +214,8 @@ Theorem expr_val_at_same_layout:
   same_memory_layout cenv src dst /\ arg_type_fits src dst /\
   evaluate_type (get_tenv cx) src = SOME sv /\
   evaluate_type (get_tenv cx) dst = SOME dv /\ ~is_word_type dst /\
-  value_has_type dv v /\ expr_val_at cenv cx src sa sb es v op s ==>
+  value_has_type dv v /\ (?off mem. val_in_memory dv v off mem) /\
+  expr_val_at cenv cx src sa sb es v op s ==>
   expr_val_at cenv cx dst sa sb es v op s
 Proof
   strip_tac >>
@@ -224,7 +227,7 @@ Proof
     metis_tac[evaluated_memory_layout_size] >>
   `val_footprint sv v = val_footprint dv v` by metis_tac[compatible_footprint] >>
   `~is_word_type src /\ val_wf dv v` by
-    metis_tac[compatible_word_type, value_has_type_memory_wf] >>
+    metis_tac[compatible_word_type, cj 1 valueInfMemoryTheory.typed_value_in_memory_wf] >>
   fs[expr_val_at_def] >>
   first_x_assum (qspec_then `sv` mp_tac) >> simp[] >> strip_tac >>
   qexists_tac `w` >> simp[] >> metis_tac[local_val_at_retag]
@@ -246,6 +249,8 @@ Proof
   strip_tac >> fs[expr_post_def] >>
   `expr_val_rel cx (expr_type out) v op s` by
     (irule expr_val_rel_layout_transport >> goal_assum (drule_at Any) >> metis_tac[]) >>
+  `?off mem. val_in_memory dv v off mem` by
+    (fs[expr_val_rel_def] >> metis_tac[]) >>
   `expr_val_at ce cx (expr_type out) sa sb ee v op s` by
     (irule expr_val_at_same_layout >> goal_assum (drule_at Any) >> metis_tac[]) >>
   simp[] >> metis_tac[]

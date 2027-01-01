@@ -129,7 +129,7 @@ Proof
   simp[LENGTH_LUPDATE] >> rpt strip_tac >>
   Cases_on `j = i` >- simp[EL_LUPDATE] >>
   simp[EL_LUPDATE] >> irule val_in_memory_mem_agree >>
-  conj_tac >- metis_tac[cj 1 value_has_type_val_wf] >>
+  conj_tac >- metis_tac[cj 1 typed_value_in_memory_wf, tuple_in_memory_iff_EL] >>
   qexistsl_tac [`type_memory_size (EL j tvs)`, `mem`] >> simp[] >>
   metis_tac[tuple_in_memory_iff_EL]
 QED

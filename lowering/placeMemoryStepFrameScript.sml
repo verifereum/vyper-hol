@@ -150,7 +150,7 @@ QED
 Resume typed_memory_step_restore[dynamic]:
   gvs[evaluate_subscripts_def, array_index_def, AllCaseEqs(), oEL_THM] >>
   `elems_val_wf l etv` by
-    (drule (cj 4 value_has_type_val_wf) >> simp[]) >>
+    (fs[val_in_memory_dynarray] >> metis_tac[cj 4 typed_value_in_memory_wf]) >>
   `val_in_memory (ArrayTV etv (Dynamic n))
      (ArrayV (DynArrayV (LUPDATE (EL (Num i) l) (Num i) l))) off mem'` by
     (irule dynamic_array_update_frame >> simp[] >>
@@ -221,7 +221,7 @@ Resume typed_memory_step_unread_frame[array]:
   >- (irule dynamic_array_dead_suffix_frame >>
       conj_tac >- decide_tac >>
       conj_tac
-      >- (irule (cj 4 value_has_type_val_wf) >> simp[]) >>
+      >- (fs[val_in_memory_dynarray] >> metis_tac[cj 4 typed_value_in_memory_wf]) >>
       qexistsl_tac [`off + 32 + Num i * type_memory_size etv`, `mem`] >>
       simp[AC ADD_ASSOC ADD_COMM, LE_MULT_RCANCEL]) >>
   Cases_on `ALOOKUP l (Num i)` >> gvs[]

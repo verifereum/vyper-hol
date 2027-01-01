@@ -1,6 +1,7 @@
 (* Consumer boundary: runtime immutable aggregates use the typed allocation size. *)
 Theory exprPtrUnwrapCodeCopyMarked
 Ancestors
+  exprSimCopy[qualified]
   exprPtrUnwrapCodeCopyRead exprPtrUnwrapCode exprPtrUnwrapCodeEdges
   exprPtrUnwrapTypedSize exprSimUnwrapProps valueEncodingTyping valueEncodingProps
   bodyPtrDefs loweringPosts compileEnv context words arithmetic vyperState
@@ -45,8 +46,9 @@ Proof
     metis_tac[] >>
   drule_all vv_post_code_source >> strip_tac >>
   `?ty. evaluate_type (get_tenv cx) t = SOME ty /\ val_wf ty v` by
-    (fs[immutable_holds_def, read_result_def, return_def] >>
-     metis_tac[value_has_type_val_wf]) >>
+    (`stmt_state_rel H0 ctx func cenv cx ee s` by fs[vv_post_def] >>
+     imp_res_tac exprSimCopyTheory.immutable_holds_typed_bound >>
+     fs[immutable_holds_def, read_result_def, return_def] >> metis_tac[]) >>
   `type_memory_bytes cenv t = type_memory_size ty /\ type_memory_size ty < 2**64` by
     metis_tac[] >>
   `!H. P H ==>

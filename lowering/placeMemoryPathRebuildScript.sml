@@ -1,5 +1,6 @@
 Theory placeMemoryPathRebuild
 Ancestors
+  valueInfMemory
   valueEncodingDefs compileEnv placeMemoryStepFrame placeMemoryFieldRebuild placeMemoryIndexRebuild
   vyperState vyperTyping vyperPlaceStatePreservation vyperTypeDefaults
   loweringPosts valueEncoding valueEncodingProps valueEncodingTyping
@@ -64,7 +65,7 @@ Resume typed_memory_step_replace[dynamic]:
   gvs[assign_subscripts_def, array_index_def, array_set_index_def,
       AllCaseEqs(), oEL_THM] >>
   `elems_val_wf l etv` by
-    (drule (cj 4 value_has_type_val_wf) >> simp[]) >>
+    (fs[val_in_memory_dynarray] >> metis_tac[cj 4 typed_value_in_memory_wf]) >>
   `TAKE (Num i) l ++ [child'] ++ DROP (SUC (Num i)) l =
      LUPDATE child' (Num i) l` by
     (qpat_x_assum `Num i < LENGTH l` mp_tac >>

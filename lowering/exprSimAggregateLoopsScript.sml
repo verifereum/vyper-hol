@@ -18,6 +18,7 @@
  *)
 Theory exprSimAggregateLoops
 Ancestors
+  memoryValueTyping[qualified]
   exprSimAggregateBodyFrames
   exprSimAggregateBodyHeader
   exprSimHashBoundary fragGasPathMem
@@ -159,7 +160,9 @@ Proof
   metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0050
+Theorem aggregate_tuple_store_no_gas[local]:
+  compile_store_memory ce src dst ty ty sa = ((),sb) ==>
+  FILTER (\i. i.inst_opcode = GAS) (emitted_insts sa sb) = []
 Proof
   Cases_on `is_word_type ty` >>
   Cases_on `is_bytestring_type ty` >>
@@ -167,20 +170,13 @@ Proof
   simp[contextTheory.compile_store_memory_def,
        contextTheory.same_memory_layout_def, contextTheory.punnable_reflexive,
        contextTheory.compile_store_bytestring_def,
-       contextTheory.compile_bytestring_copy_len_def,
+       contextTheory.compile_bytestring_copy_len_def, contextTheory.compile_bytestring_rounded_len_def,
        contextTheory.compile_copy_memory_def,
        emitHelperTheory.emit_op_def, emitHelperTheory.emit_void_def,
        comp_bind_def, comp_ignore_bind_def,
        comp_return_def, fresh_var_def, fresh_id_def, emit_def,
        emitted_insts_def, venomInstTheory.mk_inst_def] >>
   strip_tac >> gvs[rich_listTheory.DROP_LENGTH_APPEND]
-QED
-*)
-Theorem aggregate_tuple_store_no_gas[local]:
-  compile_store_memory ce src dst ty ty sa = ((),sb) ==>
-  FILTER (\i. i.inst_opcode = GAS) (emitted_insts sa sb) = []
-Proof
-  cheat
 QED
 
 Theorem aggregate_tuple_add_marked[local]:
@@ -969,7 +965,7 @@ Resume aggregate_make_tuple_member_full_exit_sim[child_success]:
   `value_has_type dtv v` by
     metis_tac[cj 1 vyperTypeArgFitsTheory.arg_type_fits_value_has_type] >>
   `val_wf dtv v` by
-    metis_tac[cj 1 valueEncodingTypingTheory.value_has_type_val_wf] >>
+    metis_tac[cj 1 memoryValueTypingTheory.arg_type_fits_val_wf] >>
   `type_memory_bytes ce mty = type_memory_size dtv` by
     metis_tac[exprSimHypsTheory.expr_sim_inv_memory_size] >>
   suspend "child_steps"
