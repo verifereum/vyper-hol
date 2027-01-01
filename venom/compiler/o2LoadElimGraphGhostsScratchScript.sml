@@ -660,6 +660,34 @@ Proof
   simp[] >> disch_then (qspec_then `final_site` mp_tac) >> simp[]
 QED
 
+Theorem le_lk_op_load_record_bounds:
+  ptr_discipline_of F o2_ptr_ok lo C vs /\
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\
+  ~decode_stop G tn fn s /\ ~in_revert_forward fn s /\
+  mem_read_ops inst = SOME ops /\ ops.iao_ofst = addr /\
+  MEM (a,addr_space_word_scale AddrSp_Memory) (source_memory_read_ranges inst s) ==>
+  (op_prov G addr = NONE /\ a + addr_space_word_scale AddrSp_Memory <= lo) \/
+  (?x b z. addr = Var x /\ FLOOKUP G x = SOME (b,z) /\
+     b <= a /\ a + addr_space_word_scale AddrSp_Memory <= b + z)
+Proof
+  strip_tac >>
+  `access_ok lo G fn inst s` by
+    (fs[taintAgreeReadWindowTheory.ptr_discipline_of_def] >>
+     qpat_x_assum `!stk PG G tn fn inst s. _`
+       (qspecl_then [`stk`, `PG`, `G`, `tn`, `fn`, `inst`, `s`] mp_tac) >>
+     simp[ptr_state_ok_def]) >>
+  `addr_space_word_scale AddrSp_Memory <> 0` by
+    simp[venomEffectsTheory.addr_space_word_scale_def] >>
+  qpat_x_assum `access_ok _ _ _ _ _` (mp_tac o REWRITE_RULE [access_ok_def]) >>
+  simp[] >> strip_tac >>
+  Cases_on `op_prov G addr = NONE /\ a + addr_space_word_scale AddrSp_Memory <= lo` >>
+  simp[] >>
+  qpat_x_assum `!off len. MEM (off,len) (source_memory_read_ranges inst s) /\ _ ==> _`
+    (qspecl_then [`a`, `addr_space_word_scale AddrSp_Memory`] mp_tac) >>
+  simp[] >> impl_tac >- metis_tac[NOT_LESS_EQUAL] >> simp[]
+QED
+
 Theorem le_copy_graph_ghosts_build:
   wf_function fn /\ le_occ_prefix C fn s0 es i s /\
   le_ghost_history fn PG es gs ==>
