@@ -17,11 +17,29 @@ Proof
   metis_tac[post_value_type_not_int_call]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0050
+Theorem selected_return_weak_layout_mods:
+  expr_sim_inv_mods mods cenv cx env es /\
+  stmt_exprs_ok cenv (Return (SOME e)) /\
+  IS_SOME (type_stmt env ret (Return (SOME e))) /\
+  call_evaluation_safe cx (int_calls_stmt (Return (SOME e))) /\
+  ~is_inf_bytestring_type ret /\
+  ~is_word_type ret /\ evaluate_type (get_tenv cx) ret = SOME tv /\
+  bind (eval_expr cx e) (read_result cx) (es with gas_obs := prefix) =
+    (INL v,ee) ==>
+  ?stv ptv.
+    evaluate_type (get_tenv cx) (lowered_value_type cenv e) = SOME stv /\
+    evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME ptv /\
+    value_has_type stv v /\ value_has_type ptv v /\ value_has_type tv v /\
+    type_widens_to (get_tenv cx) (lowered_value_type cenv e) ret /\
+    (post_value_type cenv e = lowered_value_type cenv e \/
+     is_bytestring_type (post_value_type cenv e) /\
+     is_bytestring_type (lowered_value_type cenv e)) /\
+    arg_type_fits (lowered_value_type cenv e) (expr_type e) /\
+    alloc_limits_expr cenv e
 Proof
   strip_tac >>
   `well_typed_expr env e /\ type_widens_to env.type_defs (expr_type e) ret` by
-    fs[type_stmt_def, AllCaseEqs()] >>
+    fs[type_stmt_def, AllCaseEqs(), typedCopyPtrTheory.bounded_return_type_widens_to] >>
   `alloc_limits_expr cenv e` by
     fs[stmt_exprs_ok_def, alloc_limits_stmt_def, alloc_limits_expr_def] >>
   `call_evaluation_safe cx (int_calls_expr e)` by
@@ -55,26 +73,4 @@ Proof
      disch_then (qspecl_then [`v`,`stv`] mp_tac) >> simp[]) >>
   qexistsl_tac [`stv`,`ptv`] >> simp[] >>
   irule materialize_post_lowered_classify >> simp[]
-QED
-*)
-Theorem selected_return_weak_layout_mods:
-  expr_sim_inv_mods mods cenv cx env es /\
-  stmt_exprs_ok cenv (Return (SOME e)) /\
-  IS_SOME (type_stmt env ret (Return (SOME e))) /\
-  call_evaluation_safe cx (int_calls_stmt (Return (SOME e))) /\
-  ~is_word_type ret /\ evaluate_type (get_tenv cx) ret = SOME tv /\
-  bind (eval_expr cx e) (read_result cx) (es with gas_obs := prefix) =
-    (INL v,ee) ==>
-  ?stv ptv.
-    evaluate_type (get_tenv cx) (lowered_value_type cenv e) = SOME stv /\
-    evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME ptv /\
-    value_has_type stv v /\ value_has_type ptv v /\ value_has_type tv v /\
-    type_widens_to (get_tenv cx) (lowered_value_type cenv e) ret /\
-    (post_value_type cenv e = lowered_value_type cenv e \/
-     is_bytestring_type (post_value_type cenv e) /\
-     is_bytestring_type (lowered_value_type cenv e)) /\
-    arg_type_fits (lowered_value_type cenv e) (expr_type e) /\
-    alloc_limits_expr cenv e
-Proof
-  cheat
 QED
