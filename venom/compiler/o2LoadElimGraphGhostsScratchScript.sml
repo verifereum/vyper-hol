@@ -8,6 +8,7 @@ Ancestors
   frameExecutionHistory frameRelocationTaintBounds ptrDiscipline o1FrameLockstep o2Keep2Step
   venomWf venomWfProps venomFnInstsProofs venomInst venomExecProps passSharedDefs
   dfgAnalysisProps dfgDefs list rich_list arithmetic finite_map pred_set words o2DseStale o2HistoryTraceBridge o2FnRowCheck taintAgree
+  lowerDloadReachableFloor
 
 Libs o2RunStageTermsLib
 
@@ -1131,6 +1132,79 @@ Proof
     metis_tac[le_reached_dload_headroom] >>
   `w2n q.vs_initial_fmp <= w2n q.vs_fmp` by metis_tac[le_reached_allocas_below_fmp] >>
   decide_tac
+QED
+
+Triviality le_reached_frontier_floor:
+  ^le_lo /\
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst q ==>
+  lo <= q.vs_alloca_next
+Proof
+  strip_tac >>
+  `lo <= vs.vs_alloca_next` by fs[taintAgreeReadWindowTheory.ptr_discipline_of_def] >>
+  `frame_reachable F vs C stk PG G tn fn inst q` by
+    metis_tac[decodeStopReachTheory.frame_reachable_while_unrestricted] >>
+  drule lowerDloadReachableFloorTheory.ld_frame_reachable_frontier_floor >>
+  disch_then (qspec_then `lo` mp_tac) >> simp[]
+QED
+
+Theorem le_lk_op_new_bytes_from_lo:
+  ^le_in /\ ^le_lo /\ o2_setfmp_run_ok C vs /\
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst q /\
+  ~decode_stop G tn fn q /\ inst.inst_opcode <> INVOKE /\
+  step_inst k C inst q = OK r /\ j IN new_site_bytes q r ==>
+  lo <= j
+Proof
+  strip_tac >>
+  `frame_reachable F vs C stk PG G tn fn inst q` by
+    metis_tac[decodeStopReachTheory.frame_reachable_while_unrestricted] >>
+  `lo <= q.vs_alloca_next` suffices_by
+    (strip_tac >>
+     Cases_on `inst.inst_opcode = SETFMP`
+     >- (`new_site_bytes q r = {}` by metis_tac[le_lk_op_setfmp_no_new_bytes] >>
+         gvs[]) >>
+     Cases_on `inst.inst_opcode = DALLOCA`
+     >- (`ctx_has_dalloca C` by
+           metis_tac[frameAllocationOwnershipTheory.frame_reachable_dalloca,
+                     o1LowerDloadGhostTheory.frame_reachable_active_inst] >>
+         `r.vs_allocas = q.vs_allocas` by
+           (mp_tac (Q.INST [`i` |-> `inst`, `fuel` |-> `k`, `s` |-> `q`,
+              `s'` |-> `r`] lowerDloadOwnershipTheory.ld_step_nonallocation_fields) >> simp[]) >>
+         `q.vs_alloca_next + 32 * ctx_dload_count C <= w2n q.vs_initial_fmp` by
+           metis_tac[le_reached_dload_headroom] >>
+         `w2n q.vs_initial_fmp <= w2n q.vs_fmp` by metis_tac[le_reached_allocas_below_fmp] >>
+         qpat_x_assum `j IN new_site_bytes q r` mp_tac >>
+         simp[new_site_bytes_def, FLOOKUP_DEF] >>
+         strip_tac >> gvs[] >> decide_tac) >>
+     `step_inst_base inst q = OK r` by
+       metis_tac[venomExecSemanticsTheory.step_inst_non_invoke] >>
+     `inst.inst_opcode <> DRET` by
+       (strip_tac >> qpat_x_assum `step_inst_base inst q = OK r` mp_tac >>
+        simp[venomExecSemanticsTheory.step_inst_base_DRET, AllCaseEqs()] >> rpt strip_tac >>
+        rename1 `pair_dret_words _ = SOME pairs` >>
+        qabbrev_tac `packed = pack_dret_dynamic q.vs_call_entry_fmp pairs q` >>
+        PairCases_on `packed` >> gvs[]) >>
+     metis_tac[step_inst_base_new_site_bytes_frontier, LESS_LESS_EQ_TRANS, NOT_LESS]) >>
+  metis_tac[le_reached_frontier_floor]
+QED
+
+Theorem le_lk_op_unwritten_record_before_step:
+  h = pre ++ StepOcc bb n k q r :: suffix /\ pre <> [] /\
+  le_occ_prefix C fn s0 h inst s /\ le_ghost_history fn PG h gs /\
+  EVERY (\e. x NOTIN le_occ_writes e) (StepOcc bb n k q r :: suffix) ==>
+  FLOOKUP (FST (EL (PRE (LENGTH pre)) gs)) x =
+  FLOOKUP (FST (LAST gs)) x
+Proof
+  strip_tac >>
+  `?ix. LENGTH pre = SUC ix` by (Cases_on `LENGTH pre` >> fs[LENGTH_NIL]) >>
+  `EL (SUC ix) h = StepOcc bb n k q r /\ SUC ix < LENGTH h` by simp[EL_APPEND_EQN] >>
+  `x NOTIN le_occ_writes (EL (SUC ix) h) /\
+   EVERY (\e. x NOTIN le_occ_writes e) suffix` by fs[] >>
+  `FLOOKUP (FST (EL (SUC ix) gs)) x = FLOOKUP (FST (EL ix gs)) x` by
+    metis_tac[le_ghost_history_lookup_next] >>
+  `FLOOKUP (FST (LAST gs)) x = FLOOKUP (FST (EL (LENGTH pre) gs)) x` by
+    metis_tac[le_ghost_history_lookup_suffix] >>
+  fs[]
 QED
 
 Theorem le_round_singleton_copy_ghosts_add:
