@@ -1252,6 +1252,40 @@ Proof
   simp[basePtrDefsTheory.bp_segment_from_ops_def, memLocDefsTheory.ml_is_fixed_def]
 QED
 
+Theorem le_occ_keeps_memory_byte:
+  le_occ_valid C fn (StepOcc bb n k q r) /\
+  le_occ_keeps AddrSp_Memory a (StepOcc bb n k q r) /\
+  taint_var_bounded tn.t_var /\
+  a <= j /\ j < a + addr_space_word_scale AddrSp_Memory ==>
+  (EL n bb.bb_instructions).inst_opcode <> INVOKE /\
+  j NOTIN range_bytes (step_writes (EL n bb.bb_instructions) q r) /\
+  j NOTIN written_taint tn (EL n bb.bb_instructions) q
+Proof
+  strip_tac >> qabbrev_tac `inst = EL n bb.bb_instructions` >>
+  `step_inst k C inst q = OK r` by fs[le_occ_valid_def, Abbr `inst`] >>
+  qpat_x_assum `le_occ_keeps _ _ _` mp_tac >>
+  simp[loadElimOccurrenceReadTheory.le_occ_keeps_def,
+       venomEffectsTheory.effect_of_addr_space_def, GSYM (ASSUME ``inst = EL n bb.bb_instructions``)] >>
+  strip_tac >>
+  `inst.inst_opcode <> INVOKE` by
+    (strip_tac >> fs[venomEffectsTheory.write_effects_def, venomEffectsTheory.all_effects_def]) >>
+  simp[] >>
+  `j NOTIN range_bytes (source_memory_write_ranges inst q)` by
+    (CCONTR_TAC >> gvs[range_bytes_def] >>
+     `source_memory_write_ranges inst q <> []` by (strip_tac >> fs[]) >>
+     drule contextCodegenRelPropsTheory.source_memory_write_ranges_opcode_coverage >> strip_tac >>
+     `Eff_MEMORY IN write_effects inst.inst_opcode` by
+       fs[venomEffectsTheory.write_effects_def, venomEffectsTheory.all_effects_def] >>
+     `regions_disjoint (off,len) (a,addr_space_word_scale AddrSp_Memory)` by
+       fs[loadElimOccurrenceReadTheory.le_space_write_ranges_def] >>
+     fs[venomMemDefsTheory.regions_disjoint_def] >> decide_tac) >>
+  conj_tac >- metis_tac[step_writes_source_subset, SUBSET_DEF] >>
+  `step_inst_base inst q = OK r` by metis_tac[venomExecSemanticsTheory.step_inst_non_invoke] >>
+  `!op b. MEM op inst.inst_operands /\ b IN op_taint tn op ==> b < 32` by
+    (rpt strip_tac >> drule taint_var_bounded_operand >> simp[SUBSET_DEF] >> metis_tac[]) >>
+  metis_tac[taintAgreeTheory.written_taint_source_subset, SUBSET_DEF]
+QED
+
 Theorem le_round_singleton_copy_ghosts_add:
   wf_function original /\ fn_inst_wf original /\ le_reachable_ssa original /\
   fn_entry_label fn = fn_entry_label original /\ fn_cfg_edge fn = fn_cfg_edge original /\
