@@ -401,7 +401,10 @@ Resume extend_execute_slots_tail[assemble]:
        extend_slots_bank_finish)) >>
      disch_then (PURE_REWRITE_TAC o single o REWRITE_RULE [COND_RATOR]) >>
      simp_tac bool_ss [Abbr `off`] >> irule extend_slots_fold_decode >>
-     asm_rewrite_tac[] >> qexists_tac `source_cap` >>
+     asm_rewrite_tac[] >> conj_tac
+     >~ [`?elem tenv. evaluate_type tenv elem = SOME tv`]
+     >- (qexistsl_tac [`elem`, `tenv`] >> first_assum ACCEPT_TAC) >>
+     qexists_tac `source_cap` >>
      first_x_assum irule >> simp[bodyPtrDefsTheory.mem_agree_outside_def]) >>
   qexistsl [`t`,`Ge`,`tf`,`ks`] >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
