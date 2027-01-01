@@ -7,7 +7,7 @@ Ancestors
   mem2varBlockSimHelpers loadElimKeyRead
   frameExecutionHistory frameRelocationTaintBounds ptrDiscipline o1FrameLockstep o2Keep2Step
   venomWf venomWfProps venomFnInstsProofs venomInst venomExecProps passSharedDefs
-  dfgAnalysisProps dfgDefs list rich_list arithmetic finite_map pred_set words o2DseStale o2HistoryTraceBridge o2FnRowCheck
+  dfgAnalysisProps dfgDefs list rich_list arithmetic finite_map pred_set words o2DseStale o2HistoryTraceBridge o2FnRowCheck taintAgree
 
 Libs o2RunStageTermsLib
 
@@ -1049,6 +1049,88 @@ Proof
      simp[]) >>
   simp[new_site_bytes_def, FLOOKUP_DEF, EXTENSION] >>
   rpt strip_tac >> gvs[] >> decide_tac
+QED
+
+Triviality le_reached_dload_headroom:
+  ^le_in /\ ctx_has_dalloca C /\
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst q ==>
+  q.vs_alloca_next + 32 * ctx_dload_count C <= w2n q.vs_initial_fmp
+Proof
+  strip_tac >>
+  `EVERY wf_function C.ctx_functions` by
+    metis_tac[dftContractGasTheory.o1_ctx_shape_wf_functions_at] >>
+  `frame_reachable F vs C stk PG G tn fn inst q` by
+    metis_tac[decodeStopReachTheory.frame_reachable_while_unrestricted] >>
+  `mem_inv dload_headroom_ok C vs` by
+    fs[o2PtrRowTheory.src_inv_of_def] >>
+  drule_all (Q.INST [`M` |-> `dload_headroom_ok`]
+    frameRawEndpointsTheory.frame_reachable_mem_inv) >>
+  simp[lowerDloadDefsTheory.dload_headroom_ok_def, GSYM ctx_has_dalloca_def]
+QED
+
+Triviality le_reached_allocas_below_fmp:
+  ^le_lo /\ ctx_has_dalloca C /\
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst q ==>
+  w2n q.vs_initial_fmp <= w2n q.vs_fmp /\
+  (!aid b sz. FLOOKUP q.vs_allocas aid = SOME (b,sz) ==> b + sz <= w2n q.vs_initial_fmp)
+Proof
+  strip_tac >>
+  `allocas_below_fmp q` by
+    (qpat_assum `ptr_discipline_of F o2_ptr_ok lo C vs`
+       (mp_tac o REWRITE_RULE [taintAgreeReadWindowTheory.ptr_discipline_of_def]) >>
+     strip_tac >>
+     qpat_assum `!stk PG G tn fn inst s. _`
+       (qspecl_then [`stk`, `PG`, `G`, `tn`, `fn`, `inst`, `q`] mp_tac) >> simp[]) >>
+  qpat_x_assum `allocas_below_fmp q` (ACCEPT_TAC o REWRITE_RULE [allocas_below_fmp_def])
+QED
+
+Theorem le_lk_op_static_new_bytes:
+  ^le_in /\ ^le_lo /\ o2_setfmp_run_ok C vs /\
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst q /\
+  ~decode_stop G tn fn q /\ inst.inst_opcode <> INVOKE /\
+  step_inst k C inst q = OK r /\ ghost_sites_placed C G q /\
+  FLOOKUP G x = SOME (b,z) /\
+  (~ctx_has_dalloca C \/ b < w2n q.vs_initial_fmp) /\
+  b <= a /\ a + addr_space_word_scale AddrSp_Memory <= b + z /\
+  a <= j /\ j < a + addr_space_word_scale AddrSp_Memory ==>
+  j NOTIN new_site_bytes q r
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `b + z <= q.vs_alloca_next` by
+    (qpat_assum `ghost_sites_placed C G q` (mp_tac o REWRITE_RULE [ghost_sites_placed_def]) >>
+     disch_then (qspecl_then [`x`, `b`, `z`] mp_tac) >>
+     simp[] >> metis_tac[NOT_LESS_EQUAL]) >>
+  `j < q.vs_alloca_next` by decide_tac >>
+  Cases_on `inst.inst_opcode = SETFMP`
+  >- (`new_site_bytes q r = {}` by metis_tac[le_lk_op_setfmp_no_new_bytes] >>
+      simp[]) >>
+  Cases_on `inst.inst_opcode <> DALLOCA`
+  >- (`step_inst_base inst q = OK r` by
+        metis_tac[venomExecSemanticsTheory.step_inst_non_invoke] >>
+      `inst.inst_opcode <> DRET` by
+        (strip_tac >> qpat_x_assum `step_inst_base inst q = OK r` mp_tac >>
+         simp[venomExecSemanticsTheory.step_inst_base_DRET, AllCaseEqs()] >> rpt strip_tac >>
+         rename1 `pair_dret_words _ = SOME pairs` >>
+         qabbrev_tac `packed = pack_dret_dynamic q.vs_call_entry_fmp pairs q` >>
+         PairCases_on `packed` >> gvs[]) >>
+      metis_tac[step_inst_base_new_site_bytes_frontier]) >>
+  `inst.inst_opcode = DALLOCA` by metis_tac[] >>
+  `r.vs_allocas = q.vs_allocas` by
+    (mp_tac (Q.INST [`i` |-> `inst`, `fuel` |-> `k`, `s` |-> `q`,
+       `s'` |-> `r`] lowerDloadOwnershipTheory.ld_step_nonallocation_fields) >> simp[]) >>
+  `frame_reachable F vs C stk PG G tn fn inst q` by
+    metis_tac[decodeStopReachTheory.frame_reachable_while_unrestricted] >>
+  `ctx_has_dalloca C` by
+    metis_tac[frameAllocationOwnershipTheory.frame_reachable_dalloca,
+              o1LowerDloadGhostTheory.frame_reachable_active_inst] >>
+  `j < w2n q.vs_fmp` suffices_by
+    (strip_tac >> simp[new_site_bytes_def, FLOOKUP_DEF] >> metis_tac[NOT_LESS]) >>
+  `q.vs_alloca_next + 32 * ctx_dload_count C <= w2n q.vs_initial_fmp` by
+    metis_tac[le_reached_dload_headroom] >>
+  `w2n q.vs_initial_fmp <= w2n q.vs_fmp` by metis_tac[le_reached_allocas_below_fmp] >>
+  decide_tac
 QED
 
 Theorem le_round_singleton_copy_ghosts_add:
