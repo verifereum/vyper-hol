@@ -2219,15 +2219,16 @@ Proof
 QED
 
 Triviality stretch_fixed_same_fuel:
-  (!s rs. fn_entry_state f s /\
+  (!s rs. fn_entry_state f s /\ Guard X f s /\
      (!fuel. gas_event_pad (\e. F) (gas_events_blocks fuel X f s) s.vs_gas_readings rs) ==>
      (!fuel. ((?ir u. run_blocks fuel X f s = IntRet ir u) \/
               (?u. run_blocks fuel X f s = Halt u)) ==>
        gas_events_blocks fuel X h (s with vs_gas_readings := rs) = gas_events_blocks fuel X f s) /\
      (!fuel. ?fuel' extra. gas_events_blocks fuel' X h (s with vs_gas_readings := rs) =
                         gas_events_blocks fuel X f s ++ extra)) /\
-  (!s fuel. fn_entry_state f s ==>
-    result_equiv vars (run_blocks fuel X f s) (run_blocks fuel X h s)) /\
+  (!s rs fuel. fn_entry_state f s /\ Guard X f s ==>
+    result_equiv vars (run_blocks fuel X f (s with vs_gas_readings := rs))
+                      (run_blocks fuel X h (s with vs_gas_readings := rs))) /\
   fn_entry_label h = fn_entry_label f /\
   EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts h) /\
   EVERY (\g. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts g)) X.ctx_functions /\
@@ -2263,6 +2264,8 @@ Triviality stretch_kept_fixed_filling:
   mid_fn_rel Guard (\e. F) X Y f h
 Proof
   strip_tac >> irule stretch_fixed_same_fuel >> simp[] >> rpt conj_tac
+  >- (qexists_tac `vars` >> simp[] >> rpt strip_tac >>
+      first_x_assum irule >> fs[fn_entry_state_def])
   >- (rpt gen_tac >> strip_tac >>
       drule gas_kept_events >>
       disch_then (qspecl_then [`s`, `rs`, `s.vs_current_bb`] mp_tac) >>
@@ -2270,7 +2273,7 @@ Proof
       `s with <|vs_current_bb := s.vs_current_bb; vs_gas_readings := rs |> =
          s with vs_gas_readings := rs` by simp[venom_state_component_equality] >>
       simp[] >> strip_tac >> first_assum ACCEPT_TAC) >>
-  metis_tac[]
+  qexists_tac `R` >> simp[]
 QED
 
 Triviality stretch_bo_entry_scope:
@@ -2556,6 +2559,8 @@ Proof
   qpat_x_assum `form p g = phiTransform$transform_function f` SUBST_ALL_TAC >>
   irule stretch_fixed_same_fuel >> simp[phi_transform_entry_label] >>
   rpt conj_tac
+  >- (qexists_tac `{}` >> simp[result_equiv_is_lift_result] >> rpt strip_tac >>
+      irule phi_elim_pass_correct >> fs[fn_entry_state_def])
   >- (rpt gen_tac >> strip_tac >>
       `fn_entry_state f (s with vs_gas_readings := rs)` by fs[fn_entry_state_def] >>
       `!fuel. gas_events_blocks fuel X (phiTransform$transform_function f) (s with vs_gas_readings := rs) =
@@ -2565,9 +2570,7 @@ Proof
           gas_events_blocks fuel X f (s with vs_gas_readings := rs)` by
             (irule phi_elim_pass_events >> fs[fn_entry_state_def]) >>
          simp[] >> irule gas_events_blocks_prefix_equal >> fs[gas_event_pad_no_deletions]) >>
-      simp[] >> gen_tac >> qexistsl_tac [`fuel`, `[]`] >> simp[])
-  >- (qexists_tac `{}` >> simp[result_equiv_is_lift_result, fn_entry_state_def] >>
-      metis_tac[phi_elim_pass_correct]) >>
+      simp[] >> gen_tac >> qexistsl_tac [`fuel`, `[]`] >> simp[]) >>
   qexists_tac `R` >> simp[]
 QED
 
@@ -2633,6 +2636,9 @@ Proof
      metis_tac[]) >>
   `fn_entry_label h = fn_entry_label f` by metis_tac[ao_supply_entry] >>
   irule stretch_fixed_same_fuel >> simp[] >> rpt conj_tac
+  >- (qexists_tac `UNIV` >> rpt strip_tac >>
+      `fn_entry_state f (s with vs_gas_readings := rs)` by fs[fn_entry_state_def] >>
+      metis_tac[ao_entry_result_equiv])
   >- (rpt gen_tac >> strip_tac >>
       `fn_entry_state f (s with vs_gas_readings := rs)` by fs[fn_entry_state_def] >>
       `!fuel. gas_prefix (LENGTH (gas_events_blocks fuel X f s)) rs =
@@ -2652,8 +2658,7 @@ Proof
         impl_tac >- first_assum MATCH_ACCEPT_TAC >> strip_tac >>
         Cases_on `run_blocks fuel X f (s with vs_gas_readings := rs)` >>
         gvs[lift_result_def]) >>
-      metis_tac[])
-  >- (qexists_tac `UNIV` >> metis_tac[ao_entry_result_equiv]) >>
+      metis_tac[]) >>
   qexists_tac `R` >> simp[]
 QED
 
