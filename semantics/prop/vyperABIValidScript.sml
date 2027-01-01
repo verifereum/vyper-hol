@@ -324,13 +324,6 @@ QED
 
 (* Encodings produced by the semantics stay inside Vyper's declared size
    window; structural validity is established independently. *)
-(* TEMPORARILY CHEATED - unbounded datatype break count, round sign-off text elaboration
-Proof
-  rpt conj_tac >> gvs[vyper_abi_size_bound_def] >> rpt strip_tac
-  >- (drule_all (cj 1 vyper_to_abi_enc_length_bound) >> gvs[])
-  >> drule_all (cj 2 vyper_to_abi_enc_length_bound) >> gvs[]
-QED
-*)
 Theorem vyper_to_abi_enc_le_size_bound:
   (!tenv typ v av tv.
     vyper_to_abi tenv typ v = SOME av ∧
@@ -345,5 +338,7 @@ Theorem vyper_to_abi_enc_le_size_bound:
     LENGTH (enc (Tuple (vyper_to_abi_types tenv ts)) (ListV avs)) <=
     vyper_abi_size_bound tenv (TupleT ts))
 Proof
-  cheat
+  rpt conj_tac >> gvs[vyper_abi_size_bound_def] >> rpt strip_tac
+  >- (drule_all (cj 1 vyper_to_abi_enc_length_bound) >> gvs[])
+  >> drule_all (cj 2 vyper_to_abi_enc_length_bound) >> gvs[]
 QED

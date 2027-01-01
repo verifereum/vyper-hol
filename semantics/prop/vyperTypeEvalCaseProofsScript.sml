@@ -1980,14 +1980,6 @@ Proof
   gvs[bound_at_most_def]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round sign-off text elaboration
-Proof
-  rpt gen_tac >> strip_tac >>
-  `runtime_consistent env cx st` by simp[runtime_consistent_def] >>
-  gvs[value_runtime_typed_def, eval_result_typed_def, writable_place_result_def] >>
-  drule_all write_place_sound >> simp[runtime_consistent_def]
-QED
-*)
 Theorem typed_target_place_write_sound:
   env_consistent env cx st /\ state_well_typed st /\ context_well_typed cx /\
   accounts_well_typed st.accounts /\
@@ -1998,7 +1990,12 @@ Theorem typed_target_place_write_sound:
   state_well_typed st' /\ env_consistent env cx st' /\
   accounts_well_typed st'.accounts /\ no_type_error_result res
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  `runtime_consistent env cx st` by simp[runtime_consistent_def] >>
+  gvs[value_runtime_typed_def, eval_result_typed_def, writable_place_result_def] >>
+  `!tr slot ptv. p = StoragePlace tr slot ptv ==> value_no_inf tv v` by
+    (rpt strip_tac >> gvs[runtime_place_typed_storage]) >>
+  drule_all write_place_sound >> simp[runtime_consistent_def]
 QED
 
 Theorem value_runtime_typed_tuple_components:

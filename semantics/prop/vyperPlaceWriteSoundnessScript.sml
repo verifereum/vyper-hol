@@ -151,18 +151,13 @@ Proof
   drule write_immutable_place_frame >> strip_tac >> gvs[]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round sign-off text elaboration
-Proof
-  simp[write_place_def, no_type_error_result_def] >>
-  metis_tac[write_storage_slot_no_type_error_from_value_has_type]
-QED
-*)
 Theorem write_storage_place_no_type_error:
   value_has_type tv v /\ value_no_inf tv v /\
   write_place cx (StoragePlace tr slot tv) v st = (res,st') ==>
   no_type_error_result res
 Proof
-  cheat
+  simp[write_place_def, no_type_error_result_def] >>
+  metis_tac[write_storage_slot_no_type_error_from_value_has_type]
 QED
 
 (* A successful replacement preserves the root metadata. *)
@@ -353,15 +348,6 @@ Proof
   drule_all write_immutable_place_preserves_env_consistent >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round sign-off text elaboration
-Proof
-  Cases_on `p` >> rpt strip_tac
-  >- (gvs[runtime_place_typed_storage] >>
-      drule_all write_storage_place_no_type_error >> simp[])
-  >- (drule_all write_memory_place_no_type_error >> simp[]) >>
-  drule_all write_immutable_place_no_type_error >> simp[]
-QED
-*)
 Theorem write_place_no_type_error:
   state_well_typed st /\ runtime_place_typed cx st p tv /\
   runtime_place_writable cx st p /\ value_has_type tv v /\
@@ -369,18 +355,13 @@ Theorem write_place_no_type_error:
   write_place cx p v st = (res,st') ==>
   no_type_error_result res
 Proof
-  cheat
+  Cases_on `p` >> rpt strip_tac
+  >- (gvs[runtime_place_typed_storage] >>
+      drule_all write_storage_place_no_type_error >> simp[])
+  >- (drule_all write_memory_place_no_type_error >> simp[]) >>
+  drule_all write_immutable_place_no_type_error >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round sign-off text elaboration
-Proof
-  pure_rewrite_tac[runtime_consistent_def] >> strip_tac >>
-  drule_all write_place_preserves_state_well_typed >> strip_tac >>
-  drule_all write_place_preserves_env_consistent >> strip_tac >>
-  drule_all write_place_preserves_accounts_well_typed >> strip_tac >>
-  drule_all write_place_no_type_error >> simp[]
-QED
-*)
 Theorem write_place_sound:
   runtime_consistent env cx st /\ runtime_place_typed cx st p tv /\
   runtime_place_writable cx st p /\ value_has_type tv v /\
@@ -388,5 +369,9 @@ Theorem write_place_sound:
   write_place cx p v st = (res,st') ==>
   runtime_consistent env cx st' /\ no_type_error_result res
 Proof
-  cheat
+  pure_rewrite_tac[runtime_consistent_def] >> strip_tac >>
+  drule_all write_place_preserves_state_well_typed >> strip_tac >>
+  drule_all write_place_preserves_env_consistent >> strip_tac >>
+  drule_all write_place_preserves_accounts_well_typed >> strip_tac >>
+  drule_all write_place_no_type_error >> simp[]
 QED

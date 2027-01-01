@@ -320,28 +320,6 @@ Proof
   Cases_on `bd` >> simp[well_formed_type_value_def, type_slot_size_def]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round low-001
-Proof
-  ho_match_mp_tac
-    (legacyInduction.mutual_ind_from_ops
-       (TypeBase.set_induction_of ``:type_value``)) >>
-  simp[default_value_def, default_value_tuple_MAP,
-       default_value_struct_MAP, encode_value_def, encode_base_to_slot_def,
-       IS_SOME_option_CASE] >>
-  rpt conj_tac >> rpt gen_tac >> rpt strip_tac
-  >~ [`BaseTV bt`]
-  >- (Cases_on `bt` >>
-      simp[default_value_def, encode_value_def, encode_base_to_slot_def,
-           encode_dyn_bytes_slots_def] >>
-      rename1 `BytesT bd` >> Cases_on `bd` >>
-      simp[default_value_def, encode_value_def, encode_base_to_slot_def,
-           encode_dyn_bytes_slots_def])
-  >~ [`ArrayTV tv bd`]
-  >- (Cases_on `bd` >>
-      simp[default_value_def, encode_value_def, IS_SOME_option_CASE]) >>
-  Cases_on `p` >> gvs[encode_value_def, IS_SOME_option_CASE]
-QED
-*)
 Theorem encode_default_value:
   (∀tv. default_inf_leaves_ok (K F) tv ⇒
     IS_SOME (encode_value tv (default_value tv))) ∧
@@ -353,22 +331,26 @@ Theorem encode_default_value:
   (∀p : string # type_value. default_inf_leaves_ok (K F) (SND p) ⇒
     IS_SOME (encode_value (SND p) (default_value (SND p))))
 Proof
-  cheat
+  ho_match_mp_tac
+    (legacyInduction.mutual_ind_from_ops
+       (TypeBase.set_induction_of ``:type_value``)) >>
+  simp[default_inf_leaves_ok_def, default_value_def, default_value_tuple_MAP,
+       default_value_struct_MAP, encode_value_def, encode_base_to_slot_def,
+       IS_SOME_option_CASE] >>
+  rpt conj_tac >> rpt gen_tac >> rpt strip_tac
+  >~ [`BaseTV bt`]
+  >- (Cases_on `bt` >>
+      gvs[default_inf_leaves_ok_def, default_value_def, encode_value_def, encode_base_to_slot_def,
+           encode_dyn_bytes_slots_def] >>
+      rename1 `BytesT bd` >> Cases_on `bd` >>
+      gvs[default_inf_leaves_ok_def, default_value_def, encode_value_def, encode_base_to_slot_def,
+           encode_dyn_bytes_slots_def])
+  >~ [`ArrayTV tv bd`]
+  >- (Cases_on `bd` >>
+      gvs[default_inf_leaves_ok_def, default_value_def, encode_value_def, IS_SOME_option_CASE]) >>
+  Cases_on `p` >> gvs[default_inf_leaves_ok_def, encode_value_def, IS_SOME_option_CASE]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0001
-Proof
-  ho_match_mp_tac value_has_type_ind >> rpt conj_tac >> rpt gen_tac >>
-  (* Unfold one layer only; the narrow simpset keeps word operations opaque
-     and avoids ambient guarded rewrites on the induction hypotheses. *)
-  PURE_ONCE_REWRITE_TAC [value_has_type_def] >>
-  simp_tac (bool_ss ++ optionSimps.OPTION_ss ++ listSimps.LIST_ss)
-    [Once encode_value_def, encode_base_to_slot_def,
-     encode_dyn_bytes_slots_def, IS_SOME_option_CASE,
-     encode_IS_SOME_at_0, COND_RAND, COND_RATOR, LET_THM,
-     encode_default_value]
-QED
-*)
 Theorem value_has_type_equiv:
   (∀tv v. value_has_type tv v ∧ value_no_inf tv v ⇒
      IS_SOME (encode_value tv v)) ∧
@@ -383,7 +365,16 @@ Theorem value_has_type_equiv:
      fields_inf_leaves_ok (K F) ftypes fields ⇒
      IS_SOME (encode_struct 0 ftypes fields))
 Proof
-  cheat
+  ho_match_mp_tac value_has_type_ind >> rpt conj_tac >> rpt gen_tac >>
+  (* Unfold one layer only; the narrow simpset keeps word operations opaque
+     and avoids ambient guarded rewrites on the induction hypotheses. *)
+  PURE_ONCE_REWRITE_TAC [value_has_type_def] >>
+  simp_tac (bool_ss ++ optionSimps.OPTION_ss ++ listSimps.LIST_ss)
+    [inf_leaves_ok_def, Once encode_value_def, encode_base_to_slot_def,
+     encode_dyn_bytes_slots_def, IS_SOME_option_CASE,
+     encode_IS_SOME_at_0, COND_RAND, COND_RATOR, LET_THM,
+     encode_default_value] >>
+  gvs[inf_leaves_ok_def, encode_default_value, IS_SOME_option_CASE, encode_IS_SOME_at_0]
 QED
 
 (* ===== Derived typing properties ===== *)
@@ -435,16 +426,6 @@ Proof
   metis_tac[default_value_has_type]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0002
-Proof
-  rpt conj_tac >>
-  Cases_on `tv` >> simp[value_has_type_def] >>
-  TRY (Cases_on `b` >> simp[value_has_type_def] >>
-       TRY (Cases_on `b'` >> simp[value_has_type_def]) >> NO_TAC) >>
-  TRY (Cases_on `b'` >> simp[value_has_type_def] >> NO_TAC) >>
-  Cases_on `b` >> simp[value_has_type_def, EQ_IMP_THM] >> rpt strip_tac >> gvs[]
-QED
-*)
 Theorem value_has_type_inv:
   (value_has_type tv NoneV ⇔ tv = NoneTV) ∧
   (value_has_type tv (BoolV b) ⇔ tv = BaseTV BoolT) ∧
@@ -471,7 +452,13 @@ Theorem value_has_type_inv:
   (value_has_type tv (StructV fields) ⇔
     ∃ftypes. tv = StructTV ftypes ∧ struct_has_type ftypes fields)
 Proof
-  cheat
+  rpt conj_tac >>
+  Cases_on `tv` >> simp[value_has_type_def] >>
+  TRY (Cases_on `b` >> simp[value_has_type_def] >>
+       TRY (Cases_on `b'` >> simp[value_has_type_def]) >> NO_TAC) >>
+  TRY (Cases_on `b'` >> simp[value_has_type_def] >> NO_TAC) >>
+  Cases_on `b` >> simp[value_has_type_def, EQ_IMP_THM] >> rpt strip_tac >> gvs[] >>
+  Cases_on `b'` >> gvs[value_has_type_def]
 QED
 
 (* Helper: values_have_types transfer, assuming element-wise transfer *)
@@ -885,8 +872,27 @@ Proof
   metis_tac [safe_cast_result_well_typed_mutual]
 QED
 
+Theorem default_no_inf_leaves_imp_ok[local]:
+  (!Q tv. default_inf_leaves_ok (K F) tv ==> default_inf_leaves_ok Q tv) /\
+  (!Q tvs. defaults_inf_leaves_ok (K F) tvs ==> defaults_inf_leaves_ok Q tvs) /\
+  (!Q fs. default_fields_inf_leaves_ok (K F) fs ==> default_fields_inf_leaves_ok Q fs)
+Proof
+  ho_match_mp_tac default_inf_leaves_ok_ind >> rw[default_inf_leaves_ok_def]
+QED
+
+Theorem no_inf_leaves_imp_ok[local]:
+  (!Q tv v. value_no_inf tv v ==> inf_leaves_ok Q tv v) /\
+  (!Q tvs vs. values_inf_leaves_ok (K F) tvs vs ==> values_inf_leaves_ok Q tvs vs) /\
+  (!Q tv sp. sparse_inf_leaves_ok (K F) tv sp ==> sparse_inf_leaves_ok Q tv sp) /\
+  (!Q tv vs. all_inf_leaves_ok (K F) tv vs ==> all_inf_leaves_ok Q tv vs) /\
+  (!Q ts fs. fields_inf_leaves_ok (K F) ts fs ==> fields_inf_leaves_ok Q ts fs)
+Proof
+  ho_match_mp_tac inf_leaves_ok_ind >> rw[inf_leaves_ok_def] >>
+  irule (cj 1 default_no_inf_leaves_imp_ok) >> simp[]
+QED
+
 Theorem value_no_inf_imp_inf_leaves_ok:
   value_no_inf tv v ==> inf_leaves_ok P tv v
 Proof
-  cheat
+  metis_tac[no_inf_leaves_imp_ok]
 QED

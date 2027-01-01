@@ -72,17 +72,6 @@ QED
 
 (* ===== Leaf helpers needed by assignment/materialisation preservation ===== *)
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0018
-Proof
-  ho_match_mp_tac decode_base_from_slot_ind >>
-  simp[decode_base_from_slot_def, value_has_type_inv,
-       well_formed_type_value_def,
-       truncate_unsigned_range,
-       word_to_bytes_be_def, LENGTH_word_to_bytes,
-       LENGTH_TAKE_EQ, MIN_DEF] >>
-  rw[] >> irule truncate_signed_range >> simp[]
-QED
-*)
 Theorem decode_base_from_slot_well_typed:
   !slot tv. well_formed_type_value tv /\
     tv <> BaseTV BytesInfT /\ tv <> BaseTV StringInfT /\
@@ -93,7 +82,13 @@ Theorem decode_base_from_slot_well_typed:
     (!fs. tv <> StructTV fs) ==>
     value_has_type tv (decode_base_from_slot slot tv)
 Proof
-  cheat
+  ho_match_mp_tac decode_base_from_slot_ind >>
+  simp[decode_base_from_slot_def, value_has_type_inv,
+       well_formed_type_value_def,
+       truncate_unsigned_range,
+       word_to_bytes_be_def, LENGTH_word_to_bytes,
+       LENGTH_TAKE_EQ, MIN_DEF] >>
+  rw[] >> irule truncate_signed_range >> simp[]
 QED
 
 Theorem slots_to_bytes_length:
@@ -488,7 +483,10 @@ QED
 
 
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round sign-off text elaboration
+Theorem write_storage_slot_no_type_error_from_value_has_type:
+  value_has_type tv v /\ value_no_inf tv v ==>
+  write_storage_slot cx is_transient slot tv v st <>
+    (INR (Error (TypeError msg)), st')
 Proof
   rw[] >>
   `IS_SOME (encode_value tv v)` by metis_tac[value_has_type_equiv] >>
@@ -500,14 +498,6 @@ Proof
       get_storage_backend_def, get_transient_storage_def, get_accounts_def,
       return_def, raise_def, set_storage_backend_def, update_transient_def,
       update_accounts_def]
-QED
-*)
-Theorem write_storage_slot_no_type_error_from_value_has_type:
-  value_has_type tv v /\ value_no_inf tv v ==>
-  write_storage_slot cx is_transient slot tv v st <>
-    (INR (Error (TypeError msg)), st')
-Proof
-  cheat
 QED
 
 
