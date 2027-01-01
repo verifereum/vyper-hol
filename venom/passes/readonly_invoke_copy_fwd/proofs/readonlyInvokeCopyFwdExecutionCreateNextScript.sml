@@ -100,8 +100,8 @@ Proof
     consume_create_outcome (venom_create_request s value off size_word salt) s = (w,r) /\
     u = update_var out w r` by metis_tac[dload_exec_create_success_iff] >>
   `s.vs_outcomes = t.vs_outcomes` by
-    (fs[ricf_opaque_frame_agree_def, ricf_frame_agree_def,
-        Excl "consume_create_outcome_eq"] >>
+    (qpat_assum `ricf_opaque_frame_agree _ _ _ _ _ _ _ _ _ _`
+       (strip_assume_tac o PURE_REWRITE_RULE [ricf_opaque_frame_agree_def, ricf_frame_agree_def]) >>
      drule taint_agree_frame >>
      disch_then (mp_tac o AP_TERM ``\v:venom_state. v.vs_outcomes``) >>
      simp[ricf_opaque_view_def]) >>

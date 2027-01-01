@@ -16,8 +16,9 @@ Theorem dload_storage_write_step_fields:
   s'.vs_inst_idx = s.vs_inst_idx
 Proof
   simp[] >> strip_tac >>
-  gvs[step_inst_non_invoke, step_inst_base_def, exec_write2_def,
-    AllCaseEqs(), sstore_def, tstore_def]
+  qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >>
+  simp[step_inst_non_invoke, step_inst_base_opcode_eqs, exec_write2_def,
+    AllCaseEqs(), sstore_def, tstore_def] >> strip_tac >> gvs[]
 QED
 
 val dload_joint_tracked_storage_read_next_header = ``

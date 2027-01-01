@@ -14,7 +14,7 @@ Theorem ld_revert_suffix_step:
 Proof
   strip_tac >> simp[step_inst_non_invoke] >>
   pure_rewrite_tac[step_inst_base_def] >> asm_rewrite_tac[] >>
-  simp[AllCaseEqs()] >> rpt strip_tac >>
+  CASE_TAC >> simp[] >> rpt (CASE_TAC >> simp[]) >> rpt strip_tac >>
   gvs[update_var_def, revert_state_def]
 QED
 

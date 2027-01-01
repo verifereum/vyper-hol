@@ -307,7 +307,7 @@ Proof
       qpat_assum `f q = r` (fn position =>
       qpat_assum `!i. i < LENGTH src ==> _ /\ _ /\ _ /\ (pure_decode_opcode _ <=> _) /\ _`
         (strip_assume_tac o PURE_ONCE_REWRITE_RULE [position] o C MATCH_MP bound o Q.SPEC `q`))) >>
-    fs[] >> disj1_tac >> qexists_tac `q` >> simp[]) >>
+    simp[] >> disj1_tac >> qexists_tac `q` >> simp[]) >>
   fs[read_window_anchored_def] >>
   qpat_assum `!r. f k < r /\ r <= f m ==> _` (fn th =>
     POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[th])

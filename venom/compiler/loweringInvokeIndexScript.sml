@@ -3310,7 +3310,7 @@ Proof
     IF_CASES_TAC, pairarg_tac, gen_tac,
     (fn g => if can (find_term (same_const ``as_stack_val``) o snd) g
              then (Cases_on `rt` >> simp[expression_result_states]) g else NO_TAC g)]) >>
-  Cases_on `raw_code` >> fs[FORALL_AND_THM] >>
+  Cases_on `raw_code` >> simp[FORALL_AND_THM] >>
   metis_tac[BETA_RULE empty_complex_no_invoke]
 QED
 
@@ -3615,8 +3615,9 @@ Proof
     (rpt gen_tac >> BETA_TAC >> match_mp_tac (BETA_RULE contained_make_array_invokes_guarded) >> rule_assum_tac BETA_RULE >> first_assum ACCEPT_TAC) >>
   rule_assum_tac BETA_RULE >>
   strip_assume_tac (BETA_RULE contained_scalar_builtin_steps_guarded) >>
-  Cases_on `all_operands` >> Cases_on `raw_code` >> Cases_on `bi` >>
-  fs[loweringShapePropsTheory.builtin_arity_def] >>
+  Cases_on `all_operands` >> Cases_on `raw_code` >> fs[] >> Cases_on `bi` >>
+  TRY (qpat_x_assum `builtin_arity _ <= LENGTH args`
+    (assume_tac o SIMP_RULE (srw_ss()) [loweringShapePropsTheory.builtin_arity_def])) >>
   TRY (`MEM (HD args) args` by (Cases_on `args` >> fs[] >> NO_TAC)) >>
   TRY (`MEM (EL 1 args) args` by (irule EL_MEM >> decide_tac)) >>
   TRY (`MEM (EL 2 args) args` by (irule EL_MEM >> decide_tac)) >>
@@ -3632,10 +3633,13 @@ Proof
   TRY (builtin_contained_step builtin_dispatch_steps) >>
   builtin_contained_tac builtin_dispatch_steps >>
   TRY split_compiler_result_case >>
+  TRY (builtin_contained_step builtin_dispatch_steps) >>
   builtin_contained_tac builtin_dispatch_steps >>
   TRY split_compiler_result_case >>
+  TRY (builtin_contained_step builtin_dispatch_steps) >>
   builtin_contained_tac builtin_dispatch_steps >>
   TRY split_compiler_result_case >>
+  TRY (builtin_contained_step builtin_dispatch_steps) >>
   builtin_contained_tac builtin_dispatch_steps >>
   TRY (qmatch_goalsub_abbrev_tac `bytestring_literal_hash (HD args)` >>
     Cases_on `bytestring_literal_hash (HD args)` >>
@@ -3644,6 +3648,7 @@ Proof
     builtin_contained_tac (compile_bytestring_hash_def :: builtin_dispatch_steps) >>
     invoke_contained_steps_tac [compile_bytestring_hash_def] >>
     invoke_free_steps_tac [compile_bytestring_hash_def]) >>
+  simp[BETA_RULE type_builtin_buffer_steps] >>
   rpt (FIRST [
     CHANGED_TAC (simp[BETA_RULE type_builtin_buffer_steps]),
     CHANGED_TAC (builtin_contained_tac builtin_dispatch_steps),
@@ -13722,12 +13727,16 @@ Proof
       (ho_match_mp_tac (unrestricted_shape loweringShapePropsTheory.stmt_shape_jnz_mode) >>
        simp[Abbr `CondFrame`]) (simp[fixed_emit_no_invoke])) >>
   invoke_shape_bind `\x st. CondFrame st` `short_block` (shaped_block_tac ()) >>
-  invoke_shape_bind `\u st. CondFrame st` `short_assign`
+  ho_match_mp_tac (GEN_ALL (BETA_RULE shaped_invoke_step_bind)) >>
+  qexists_tac `\u st. CondFrame st` >> BETA_TAC >> (conj_tac >-
     (FIRST [
        bool_emit_tac `CondFrame` `ASSIGN` `[Lit 0w]` `[result]` [Abbr `CondFrame`, Abbr `Live`] >> NO_TAC,
-       bool_emit_tac `CondFrame` `ASSIGN` `[Lit 1w]` `[result]` [Abbr `CondFrame`, Abbr `Live`]]) >>
-  invoke_shape_bind `\u st. CondFrame st` `short_jump`
-    (bool_emit_tac `CondFrame` `JMP` `[Label exit]` `[] : string list` []) >>
+       bool_emit_tac `CondFrame` `ASSIGN` `[Lit 1w]` `[result]` [Abbr `CondFrame`, Abbr `Live`]])) >>
+  qx_gen_tac `short_assign` >> BETA_TAC >>
+  ho_match_mp_tac (GEN_ALL (BETA_RULE shaped_invoke_step_bind)) >>
+  qexists_tac `\u st. CondFrame st` >> BETA_TAC >> (conj_tac >-
+    (bool_emit_tac `CondFrame` `JMP` `[Label exit]` `[] : string list` [])) >>
+  qx_gen_tac `short_jump` >> BETA_TAC >>
   invoke_shape_bind `\x st. Live st` `next_block`
     (CONV_TAC (DEPTH_CONV ETA_CONV) >>
      match_mp_tac (CONV_RULE (DEPTH_CONV ETA_CONV) (full_beta (Q.INST

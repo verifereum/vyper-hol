@@ -857,7 +857,7 @@ Proof
   rpt strip_tac >>
   Cases_on `cs.as_stack` >> gvs[] >> Cases_on `t` >> gvs[] >>
   gvs[MEM] >>
-  simp[asm_step_op_def, asm_step_arith_def] >>
+  simp[NoAsms, asm_step_op_def, asm_step_arith_def] >>
   simp[asm_step_compare_def] >> simp[asm_step_bitwise_def] >>
   simp[asm_binop_def] >> simp[asm_op_mem_writes_def] >>
   simp[mem_labels_clear_def, GSYM pred_setTheory.UNIV_DEF,

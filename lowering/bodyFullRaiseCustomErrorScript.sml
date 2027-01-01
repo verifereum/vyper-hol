@@ -133,7 +133,7 @@ Proof
       qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
       conj_tac >- simp[] >>
       rpt gen_tac >> strip_tac >> Cases_on `res`
-      >- fs[expr_exit_def] >>
+      >- (pop_assum mp_tac >> simp[NoAsms,expr_exit_def]) >>
       pop_assum (strip_assume_tac o BETA_RULE) >>
       simp[] >> drule_all augassign_expr_exit_to_stmt_exit >>
       disch_then (qspecl_then [`gt`,`RetQ`] strip_assume_tac) >>
