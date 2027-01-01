@@ -9007,16 +9007,26 @@ Proof
   qpat_assum `!ty src name. _` (qspecl_then [`NoneT`,`src`,`name`] assume_tac) >> fs[]
 QED
 
-Triviality checked_runtime_external_source:
+Triviality runtime_lowering_no_neg_const_rows:
+  lower_vyper_runtime_unit_mods mods exps rp = SOME unit ==>
+  EVERY (no_neg_exp_expr o SND) (consts_env_mods mods)
+Proof
+  Cases_on `classify_functions_unit mods exps` >>
+  rename1 `classify_functions_unit _ _ = classified` >> PairCases_on `classified` >>
+  simp[lower_vyper_runtime_unit_mods_def, LET_THM, AllCaseEqs()]
+QED
+
+Triviality checked_writer_runtime_source:
   check_contract F layouts addr mods = SOME art /\
   exports_ok layouts addr mods exps /\
   EVERY (no_neg_exp_expr o SND) (consts_env_mods mods) /\
   classify_functions_unit mods exps = (exts,ints,fb,ctor,imp_ctors) /\
   MEM (src,(mut,nr,raw,name,args,ds,ret,ss)) exts ==>
-  (LENGTH ds <= LENGTH args /\ EVERY (\e. ~supported_expr_exists ^default_excluded_root e) ds) /\
-  (!ce lc rt. ^module_index_env mods F ce ==>
-    ^contained_unit_invokes func (^module_arity_at F mods layouts addr func)
-      (compile_stmts ce lc rt ss))
+  (LENGTH ds <= LENGTH args /\
+    EVERY (\e. ~supported_expr_exists ^default_excluded_root e) ds) /\
+  ((?env next. env.fn_sigs = art.cta_fn_sigs /\
+       type_stmts env ret ss = SOME next) \/
+    ~supported_stmts_expr_exists ^default_excluded_root ss)
 Proof
   BETA_TAC >> strip_tac >>
   `IS_SOME (ALOOKUP mods NONE)` by
@@ -9032,23 +9042,34 @@ Proof
       drule_all grouped_checked_default_syntax_mods >> strip_tac >> conj_tac
       >- (conj_tac >- first_assum ACCEPT_TAC >>
           drule_all (full_beta checked_runtime_default_roots) >> simp[]) >>
-      qpat_assum `check_contract F layouts addr mods = SOME art` (fn checked =>
-        mp_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] (full_beta
-          (Q.INST [`vis` |-> `External`, `deploy` |-> `F`, `src` |-> `src`,
-            `raw` |-> `raw`, `name` |-> `name`, `formals` |-> `args`, `func` |-> `func`]
-            checked_module_body_invoke_sizes))) checked)) >>
-      disch_then (mp_tac o SIMP_RULE bool_ss [AND_IMP_INTRO]) >>
-      impl_tac >- simp[check_function_body_in_mode_def] >>
-      simp_tac bool_ss [CONJ_ASSOC] >>
-      qpat_assum `ss = _` SUBST1_TAC >> simp_tac bool_ss []) >>
+      disj1_tac >>
+      mp_tac (Q.INST [`deploy` |-> `F`, `vis` |-> `External`, `formals` |-> `args`]
+        checked_module_source_body_typing) >>
+      simp[check_function_body_in_mode_def] >> strip_tac >>
+      qexistsl_tac [`function_entry_env art mods src External args`,`next`] >> simp[]) >>
   drule_all (full_beta checked_runtime_getter_roots) >> strip_tac >>
-  gvs[subst_consts_expr_mods_def] >>
-  rpt gen_tac >> strip_tac >>
+  gvs[subst_consts_expr_mods_def]
+QED
+
+Triviality checked_runtime_external_source:
+  check_contract F layouts addr mods = SOME art /\
+  exports_ok layouts addr mods exps /\
+  EVERY (no_neg_exp_expr o SND) (consts_env_mods mods) /\
+  classify_functions_unit mods exps = (exts,ints,fb,ctor,imp_ctors) /\
+  MEM (src,(mut,nr,raw,name,args,ds,ret,ss)) exts ==>
+  (LENGTH ds <= LENGTH args /\ EVERY (\e. ~supported_expr_exists ^default_excluded_root e) ds) /\
+  (!ce lc rt. ^module_index_env mods F ce ==>
+    ^contained_unit_invokes func (^module_arity_at F mods layouts addr func)
+      (compile_stmts ce lc rt ss))
+Proof
+  BETA_TAC >> strip_tac >>
+  drule_all (full_beta checked_writer_runtime_source) >> strip_tac >>
+  asm_simp_tac bool_ss [] >> rpt gen_tac >> strip_tac
+  >- (mp_tac (full_beta (Q.INST [`deploy` |-> `F`, `src_ret` |-> `ret`]
+        checked_module_stmts_invoke_sizes)) >> asm_simp_tac bool_ss []) >>
   mp_tac (full_beta (Q.INST [`Q` |-> `^module_arity_at F mods layouts addr func`,
-    `func` |-> `func`, `ce` |-> `ce`, `lc` |-> `lc`, `ty` |-> `rt`,
-    `ss` |-> `subst_consts_stmts_mods (consts_env_mods mods) stmts`]
-    call_free_statement_index)) >>
-  simp[]
+    `func` |-> `func`, `ce` |-> `ce`, `lc` |-> `lc`, `ty` |-> `rt`]
+    call_free_statement_index)) >> simp[]
 QED
 
 Triviality external_module_package_fields:
@@ -9119,6 +9140,30 @@ Proof
   impl_tac
   >- (gen_tac >> qpat_assum `!ce lc rt. _` (match_mp_tac o SPEC_ALL) >> simp[]) >>
   simp[]
+QED
+
+Triviality checked_writer_external_package:
+  check_contract F layouts addr mods = SOME art /\
+  exports_ok layouts addr mods exps /\
+  EVERY (no_neg_exp_expr o SND) (consts_env_mods mods) /\
+  classify_functions_unit mods exps = (exts,ints,fb,ctor,imp_ctors) /\
+  MEM (src,(mut,nr,raw,name,formals,ds,ret,ss)) exts /\
+  set_external_package_target target
+    (package_external_fn_unit mods tr keys (src,(mut,nr,raw,name,formals,ds,ret,ss))) =
+    (lbl,ce,args,mincd,pay,lock,key,trans,view,stmts,rt) ==>
+  (!vars. ^module_index_env mods F (ce with ce_vars := vars)) /\
+  ~supported_stmts_expr_exists (^index_excluded_root art) stmts
+Proof
+  BETA_TAC >> strip_tac >>
+  drule (full_beta external_module_package_fields) >> strip_tac >>
+  conj_tac >- simp[compile_env_accfupds] >>
+  qpat_x_assum `stmts = ss` SUBST1_TAC >>
+  drule_all (full_beta checked_writer_runtime_source) >> strip_tac
+  >- (drule_all (full_beta typed_stmts_avoid_bad_index_roots) >> simp[]) >>
+  strip_tac >> mp_tac (full_beta (Q.SPECL [`^index_excluded_root art`,`ss`,
+    `^default_excluded_root`] (cj 2 supported_stmt_expr_exists_mono))) >>
+  impl_tac >- (conj_tac >- (simp[expr_call_root_def] >> metis_tac[]) >>
+    first_assum ACCEPT_TAC) >> simp[]
 QED
 
 Triviality module_runtime_entry_actions:
@@ -9199,10 +9244,9 @@ Proof
     T (K global_nonreentrant_slot)) exts` >>
   qabbrev_tac `sels = build_selectors (type_env_all_modules mods) (MAP SND exts)` >>
   qabbrev_tac `info = build_dense_entry_info sels externals` >>
-  Q.SUBGOAL_THEN `EVERY (no_neg_exp_expr o SND) (consts_env_mods mods) /\
-    (run_grouped_lowering groups packages fallback rp "__entry" = SOME unit \/
-     run_lowering sels externals packages fallback rp 0 0 [] info "__entry" = SOME unit)`
-    (CONJUNCTS_THEN ASSUME_TAC)
+  drule_then assume_tac runtime_lowering_no_neg_const_rows >>
+  Q.SUBGOAL_THEN `run_grouped_lowering groups packages fallback rp "__entry" = SOME unit \/
+    run_lowering sels externals packages fallback rp 0 0 [] info "__entry" = SOME unit` ASSUME_TAC
   >- (qpat_x_assum `lower_vyper_runtime_unit_mods _ _ _ = _` mp_tac >>
      simp[lower_vyper_runtime_unit_mods_def, LET_THM, AllCaseEqs(),
        Abbr `info`, Abbr `sels`, Abbr `groups`, Abbr `externals`, Abbr `fallback`,
