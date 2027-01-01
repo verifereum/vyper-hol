@@ -179,6 +179,224 @@ Proof
   disch_then (qspec_then `ix` mp_tac) >> simp[]
 QED
 
+Triviality le_ghost_phis_lookup_unwritten:
+  !insts. x NOTIN le_phi_outputs insts ==>
+    FLOOKUP (phis_prov prev G insts) x = FLOOKUP G x
+Proof
+  Induct >> simp[phis_prov_def, loadElimTargetWritesTheory.le_phi_outputs_cons] >>
+  qx_gen_tac `inst` >> Cases_on `inst.inst_opcode = PHI` >>
+  simp[FLOOKUP_set_prov]
+QED
+
+Triviality le_ghost_history_lookup_next:
+  le_occ_prefix C fn s0 es i s /\ le_ghost_history fn PG es gs /\
+  SUC n < LENGTH es /\ x NOTIN le_occ_writes (EL (SUC n) es) ==>
+  FLOOKUP (FST (EL (SUC n) gs)) x = FLOOKUP (FST (EL n gs)) x
+Proof
+  strip_tac >>
+  `le_occ_valid C fn (EL (SUC n) es)` by
+    metis_tac[le_occ_prefix_member, EL_MEM] >>
+  Cases_on `EL n gs` >>
+  namedCases_on `EL (SUC n) es` ["bb m fuel u t", "bb u t"]
+  >- (Cases_on `(EL m bb.bb_instructions).inst_opcode = INVOKE`
+      >- (qpat_assum `le_ghost_history _ _ _ _`
+            (mp_tac o cj 4 o REWRITE_RULE [le_ghost_history_def]) >>
+          disch_then (qspecl_then [`n`, `bb`, `m`, `fuel`, `u`, `t`] mp_tac) >>
+          gvs[le_occ_writes_def, FLOOKUP_DRESTRICT]) >>
+      drule_all le_ghost_history_ordinary_step >>
+      gvs[le_ghost_step_def, le_occ_writes_def, step_prov_def, FLOOKUP_set_prov] >>
+      IF_CASES_TAC >> gvs[FLOOKUP_set_prov]) >>
+  qpat_assum `le_ghost_history _ _ _ _`
+    (mp_tac o cj 5 o REWRITE_RULE [le_ghost_history_def]) >>
+  disch_then (qspec_then `n` mp_tac) >>
+  gvs[le_ghost_step_def, le_occ_valid_def, le_occ_writes_def, entry_prov_def] >>
+  metis_tac[le_ghost_phis_lookup_unwritten]
+QED
+
+Triviality le_ghost_history_lookup_interval:
+  !k n. le_occ_prefix C fn s0 es i s /\ le_ghost_history fn PG es gs /\
+    n + k < LENGTH es /\
+    (!j. n < j /\ j <= n + k ==> x NOTIN le_occ_writes (EL j es)) ==>
+    FLOOKUP (FST (EL (n + k) gs)) x = FLOOKUP (FST (EL n gs)) x
+Proof
+  Induct >> simp[ADD_CLAUSES] >> rpt gen_tac >> strip_tac >>
+  `n + k < LENGTH es` by decide_tac >>
+  `!j. n < j /\ j <= n + k ==> x NOTIN le_occ_writes (EL j es)` by
+    (gen_tac >> strip_tac >> `j <= SUC (k + n)` by decide_tac >> metis_tac[]) >>
+  `FLOOKUP (FST (EL (n + k) gs)) x = FLOOKUP (FST (EL n gs)) x` by metis_tac[] >>
+  `x NOTIN le_occ_writes (EL (SUC (n + k)) es)` by
+    (`n < SUC (n + k) /\ SUC (n + k) <= SUC (k + n)` by decide_tac >>
+     metis_tac[]) >>
+  `SUC (n + k) < LENGTH es` by decide_tac >>
+  metis_tac[le_ghost_history_lookup_next, ADD_COMM]
+QED
+
+Triviality le_occ_prefix_starts_with_phi:
+  !C fn s0 es i s. le_occ_prefix C fn s0 es i s ==>
+    ?bb p rest. es = PhiOcc bb s0 p :: rest
+Proof
+  ho_match_mp_tac le_occ_prefix_ind >> simp[] >> metis_tac[APPEND]
+QED
+
+Triviality le_ghost_history_lookup_suffix:
+  le_occ_prefix C fn s0 (pre ++ e::suffix) i s /\
+  le_ghost_history fn PG (pre ++ e::suffix) gs /\
+  EVERY (\q. x NOTIN le_occ_writes q) suffix ==>
+  FLOOKUP (FST (LAST gs)) x = FLOOKUP (FST (EL (LENGTH pre) gs)) x
+Proof
+  strip_tac >>
+  `LENGTH gs = LENGTH pre + SUC (LENGTH suffix)` by fs[le_ghost_history_def] >>
+  `gs <> []` by (strip_tac >> fs[]) >>
+  `PRE (LENGTH gs) = LENGTH pre + LENGTH suffix` by decide_tac >>
+  `LAST gs = EL (LENGTH pre + LENGTH suffix) gs` by metis_tac[LAST_EL] >>
+  mp_tac (Q.SPECL [`LENGTH (suffix : le_occurrence list)`,
+                   `LENGTH (pre : le_occurrence list)`]
+    (Q.INST [`es` |-> `pre ++ e::suffix`, `C` |-> `C`, `fn` |-> `fn`,
+             `s0` |-> `s0`, `s` |-> `s`, `i` |-> `i`, `PG` |-> `PG`]
+      le_ghost_history_lookup_interval)) >>
+  simp[ADD_CLAUSES] >> impl_tac
+  >- (gen_tac >> strip_tac >>
+      `j - LENGTH pre = SUC (j - SUC (LENGTH pre))` by decide_tac >>
+      `j - SUC (LENGTH pre) < LENGTH suffix` by decide_tac >>
+      `EL j (pre ++ e::suffix) = EL (j - SUC (LENGTH pre)) suffix` by
+        (`~(j < LENGTH pre)` by decide_tac >> simp[EL_APPEND_EQN]) >>
+      fs[EVERY_EL]) >>
+  simp[]
+QED
+
+Triviality le_ghost_copy_definition:
+  wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
+  le_configured_context ctx /\ le_load_copy_graph ctx fn graph /\
+  def_available_at fn bb (SOME i) x /\
+  FLOOKUP graph.dfg_defs x = SOME copied /\ copied.inst_opcode = ASSIGN /\
+  copied.inst_operands = [op] ==>
+  ?db di. MEM db fn.fn_blocks /\ MEM di db.bb_instructions /\
+    di.inst_outputs = [x] /\ di.inst_opcode <> PHI /\
+    copied = mk_assign_inst di op /\
+    (!w. op = Var w ==> def_available_at fn db (SOME di) w)
+Proof
+  strip_tac >>
+  `ssa_form fn` by metis_tac[loadElimReachableSSATheory.le_reachable_ssa_unique] >>
+  qpat_assum `le_load_copy_graph _ _ _`
+    (mp_tac o REWRITE_RULE [le_load_copy_graph_def]) >>
+  disch_then (qspecl_then [`x`, `copied`] mp_tac) >> simp[] >> strip_tac
+  >- (`dfg_get_def (dfg_build_function fn) x = SOME copied` by simp[dfg_get_def_def] >>
+      drule dfg_build_function_correct >> strip_tac >>
+      `?db. MEM db fn.fn_blocks /\ MEM copied db.bb_instructions` by
+        metis_tac[fn_insts_mem_block] >>
+      `inst_wf copied` by metis_tac[fn_inst_wf_def] >>
+      `copied.inst_outputs = [x]` by
+        (fs[inst_wf_def] >> Cases_on `copied.inst_outputs` >> gvs[] >>
+         Cases_on `t` >> gvs[]) >>
+      qexistsl_tac [`db`, `copied`] >> simp[mk_assign_inst_def, instruction_component_equality] >>
+      `fn_reachable fn db.bb_label` by metis_tac[loadElimReachableNormalizeTheory.le_available_definition_reachable, MEM] >>
+      rpt strip_tac >> irule loadElimReachableSSATheory.le_reachable_ssa_ordinary_available >>
+      simp[]) >>
+  rename1 `copied = mk_assign_inst (EL m db.bb_instructions) src` >>
+  `src = op` by
+    (qpat_x_assum `copied = mk_assign_inst _ _` SUBST_ALL_TAC >>
+     gvs[mk_assign_inst_def]) >>
+  qpat_x_assum `src = op` SUBST_ALL_TAC >>
+  `(EL m db.bb_instructions).inst_opcode <> PHI` by
+    (drule_all le_configured_load_opcode >> simp[] >> strip_tac >> gvs[]) >>
+  `MEM (EL m db.bb_instructions) db.bb_instructions` by simp[EL_MEM] >>
+  `fn_reachable fn db.bb_label` by metis_tac[loadElimReachableNormalizeTheory.le_available_definition_reachable, MEM] >>
+  qexistsl_tac [`db`, `EL m db.bb_instructions`] >> simp[]
+QED
+
+Theorem le_occ_available_copy_normalize_prov:
+  wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
+  fn_entry_label fn = SOME s0.vs_current_bb /\
+  le_occ_prefix C fn s0 es i s /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\ i.inst_opcode <> PHI /\
+  le_configured_context ctx /\ le_load_copy_graph ctx fn graph /\
+  le_copy_graph_sound graph es /\ le_copy_graph_ghosts graph es gs /\
+  le_ghost_history fn PG es gs /\ le_ghost_visits vs C stk fn PG es gs /\
+  frame_history vs C stk PG (FST (LAST gs)) (SND (LAST gs)) fn i s cs
+    (le_occ_visits es ++ [(i,s)]) /\
+  MEM x (fn_all_vars fn) /\ def_available_at fn bb (SOME i) x /\
+  (!v. normalize_operand graph [] (Var x) = Var v ==> MEM v (fn_all_vars fn)) ==>
+  op_prov (FST (LAST gs)) (normalize_operand graph [] (Var x)) =
+    op_prov (FST (LAST gs)) (Var x)
+Proof
+  strip_tac >>
+  `!g0 x0 d0 a0.
+      le_load_copy_graph ctx fn g0 /\ le_copy_graph_ghosts g0 es gs /\
+      def_available_at fn bb (SOME i) x0 /\
+      FLOOKUP g0.dfg_defs x0 = SOME d0 /\ d0.inst_opcode = ASSIGN /\
+      d0.inst_operands = [a0] ==>
+      op_prov (FST (LAST gs)) (Var x0) = op_prov (FST (LAST gs)) a0` by
+    (qx_genl_tac [`g0`, `x0`, `d0`, `a0`] >> strip_tac >>
+      `ssa_form fn` by metis_tac[loadElimReachableSSATheory.le_reachable_ssa_unique] >>
+      drule_all (Q.INST [`x` |-> `x0`, `graph` |-> `g0`] le_ghost_copy_definition) >>
+      strip_tac >>
+      drule_all (Q.INST [`v` |-> `x0`] le_occ_available_last_writer) >> strip_tac >>
+      `MEM x0 di.inst_outputs` by simp[] >>
+      drule_all le_occ_writer_static_unique >>
+      namedCases_on `e` ["wb m fuel u t", "wb u t"] >> simp[] >> strip_tac
+      >- (`wb = db` by
+            (drule_all le_occ_writer_instruction >> simp[] >>
+             metis_tac[wf_function_instruction_block]) >>
+          qpat_x_assum `wb = db` SUBST_ALL_TAC >>
+          `pre <> []` by
+            (drule le_occ_prefix_starts_with_phi >> Cases_on `pre` >> gvs[]) >>
+          `?n. LENGTH pre = SUC n` by (Cases_on `LENGTH pre` >> fs[LENGTH_NIL]) >>
+          `EL (SUC n) es = StepOcc db m fuel u t /\ SUC n < LENGTH es` by simp[EL_APPEND_EQN] >>
+          `FLOOKUP (FST (EL (SUC n) gs)) x0 = op_prov (FST (EL n gs)) a0` by
+            (qpat_assum `le_copy_graph_ghosts _ _ _`
+               (mp_tac o REWRITE_RULE [le_copy_graph_ghosts_def]) >>
+             disch_then (qspecl_then [`n`, `db`, `m`, `fuel`, `u`, `t`, `x0`, `a0`] mp_tac) >>
+             simp[]) >>
+          `FLOOKUP (FST (LAST gs)) x0 = FLOOKUP (FST (EL (SUC n) gs)) x0` by
+            metis_tac[le_ghost_history_lookup_suffix] >>
+          namedCases_on `a0` ["lit", "y", "lbl"]
+          >- gvs[op_prov_def]
+          >- (simp[op_prov_def] >>
+              `def_available_at fn db (SOME (EL m db.bb_instructions)) y` by metis_tac[] >>
+              `x0 <> y` by metis_tac[venomSsaAvailabilityTheory.ssa_output_unavailable_at_definition, MEM] >>
+              `EVERY (\q. y NOTIN le_occ_writes q) suffix` by
+                (simp[EVERY_MEM] >> qx_gen_tac `q` >> strip_tac >>
+                 spose_not_then assume_tac >>
+                 drule (iffLR MEM_SPLIT) >> strip_tac >>
+                 `le_occ_prefix C fn s0 ((pre ++ StepOcc db m fuel u t::l1) ++ q::l2) i s` by
+                   (PURE_REWRITE_TAC[GSYM APPEND_ASSOC, APPEND] >>
+                    qpat_x_assum `suffix = _` SUBST_ALL_TAC >>
+                    qpat_x_assum `es = _` SUBST_ALL_TAC >> first_assum ACCEPT_TAC) >>
+                 `le_occ_wrote l2 x0` by metis_tac[loadElimTemporalStabilityTheory.le_occ_available_source_crossing, MEM] >>
+                 fs[loadElimOccurrenceCoverageTheory.le_occ_wrote_def, EVERY_MEM] >> metis_tac[]) >>
+              `y NOTIN le_occ_writes (EL (SUC n) es)` by simp[le_occ_writes_def] >>
+              `FLOOKUP (FST (EL (SUC n) gs)) y = FLOOKUP (FST (EL n gs)) y` by
+                metis_tac[le_ghost_history_lookup_next] >>
+              metis_tac[le_ghost_history_lookup_suffix, op_prov_def]) >>
+          gvs[op_prov_def]) >>
+      mp_tac (Q.SPEC `wb.bb_instructions` analysisSimProofsBaseTheory.phi_prefix_all_phi) >>
+      simp[EVERY_MEM] >> metis_tac[]) >>
+  `!graph visited op.
+      le_load_copy_graph ctx fn graph /\ le_copy_graph_ghosts graph es gs /\
+      (!v. op = Var v ==> def_available_at fn bb (SOME i) v) ==>
+      op_prov (FST (LAST gs)) (normalize_operand graph visited op) =
+      op_prov (FST (LAST gs)) op` by
+    (recInduct normalize_operand_ind >> rpt conj_tac
+     >- (rpt gen_tac >> strip_tac >> strip_tac >>
+         Cases_on `MEM v visited` >- (ONCE_REWRITE_TAC[normalize_operand_def] >> fs[]) >>
+         Cases_on `FLOOKUP dfg.dfg_defs v` >- (ONCE_REWRITE_TAC[normalize_operand_def] >> fs[]) >>
+         rename1 `FLOOKUP dfg.dfg_defs v = SOME copied` >>
+         reverse (Cases_on `copied.inst_opcode = ASSIGN`)
+         >- (ONCE_REWRITE_TAC[normalize_operand_def] >> fs[]) >>
+         Cases_on `copied.inst_operands` >- (ONCE_REWRITE_TAC[normalize_operand_def] >> fs[]) >>
+         Cases_on `t` >> ONCE_REWRITE_TAC[normalize_operand_def] >> fs[] >> rename1 `copied.inst_operands = [src]` >>
+         `op_prov (FST (LAST gs)) (Var v) = op_prov (FST (LAST gs)) src` by
+           metis_tac[] >>
+         `op_prov (FST (LAST gs)) (normalize_operand dfg (v::visited) src) =
+          op_prov (FST (LAST gs)) src` suffices_by metis_tac[] >>
+         first_x_assum irule >> rpt strip_tac >> gvs[] >>
+         irule le_copy_graph_source_available >> metis_tac[])
+     >- (ONCE_REWRITE_TAC[normalize_operand_def] >> fs[])
+     >- (ONCE_REWRITE_TAC[normalize_operand_def] >> fs[])) >>
+  first_x_assum (qspecl_then [`graph`, `[]:string list`, `Var x`] mp_tac) >>
+  simp[]
+QED
+
 Theorem le_copy_graph_ghosts_build:
   wf_function fn /\ le_occ_prefix C fn s0 es i s /\
   le_ghost_history fn PG es gs ==>
