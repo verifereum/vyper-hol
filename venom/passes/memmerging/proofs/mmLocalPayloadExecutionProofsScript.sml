@@ -662,7 +662,11 @@ Proof
                    (impl_tac >- (simp[Abbr `is`, Abbr `deleted`, Abbr `excluded`, Abbr `h`] >>
                     qpat_assum `~(?err. exec_block fuel1 ctx bb _ = Error err)`
                       mp_tac >> simp[])) >>
-                   simp[Abbr `R`]) >>
+                   simp[Abbr `R`] >> strip_tac >>
+                   irule passSimulationProofsTheory.lift_result_mono_proof >>
+                   qexistsl_tac [`\u v. u.vs_returndata = v.vs_returndata /\ u.vs_requests = v.vs_requests`,
+                     `\u v. state_equiv excluded (u with vs_inst_idx := 0) (v with vs_inst_idx := 0)`,
+                     `execution_equiv excluded`] >> simp[revert_equiv_def]) >>
                mp_tac (Q.INST [`s` |-> `sp with vs_inst_idx := h`,
                  `t0` |-> `tp with vs_inst_idx := h`, `fuel` |-> `fuel1`,
                  `d` |-> `SUC d`, `L` |-> `L`] mm_local_mem2mem_post_phi_trace) >>
