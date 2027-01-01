@@ -93,7 +93,7 @@ Resume deploy_constructor_tail_shape_mode[body]:
   rename1 `~supported_stmts_expr_exists (expr_shape_root_mode static) ss` >>
   qspecl_then [`cenv with ce_ctor_exit_label := SOME lbl`,
     `NoLoop`, `NoneT`, `ss`] mp_tac (CONJUNCT2 compile_stmt_shape_mode) >>
-  impl_tac >- asm_rewrite_tac[] >>
+  impl_tac >- asm_rewrite_tac[vyperTypeSystemTheory.is_inf_bytestring_type_def] >>
   simp[shape_mode_step_def, loop_ctx_shape_ok_def] >>
   rpt strip_tac >>
   `cenv_shape_mode_ok VP static st (cenv with ce_ctor_exit_label := SOME lbl)` by
