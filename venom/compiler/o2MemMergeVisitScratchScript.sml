@@ -518,7 +518,7 @@ Proof
   fs[venomFnScheduleRunnerTheory.ir_supply_extends_def,venomFnScheduleRunnerTheory.list_subset_def,EVERY_MEM] >> metis_tac[]
 QED
 
-(* Kept instruction: dyn_kept_visit_pair (o2DynSepSharedScratch) with these
+(* Kept instruction: dyn_kept_visit_pair (o2DynSepGuards) with these
    two at the shifted position. *)
 Theorem mm_decode_read_shift:
   fn_inst_wf f /\ wf_function f /\ wf_ssa f /\
@@ -2638,7 +2638,8 @@ Proof
         mm_local_cut is gs H q excluded (h + LENGTH (FLAT (MAP chunk (TAKE (q-h) (DROP h is))))) t` by
         (rpt strip_tac >> mp_tac (Q.INST [`phase_dfg` |-> `phase_dfg`] mmLocalMem2MemProofsTheory.mm_local_mem2mem_prefix_execution) >>
          disch_then (qspecl_then [`q`,`fn0`,`supply`,`index`,`k`,`bb`,`sk`,`is`,`gs`,`ns`,`rs`,`chunk`,`excluded`,`h`,`H`,`fuel`,`ctx`,`2 * dimword (:256)`,`{}`,`t0`] mp_tac) >>
-         impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> TRY decide_tac
+         impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+           >- decide_tac
            >- (rpt strip_tac >> `q' < n` by decide_tac >> `q' <= n` by decide_tac >>
                qpat_assum `!q. _ ==> (H q).vs_inst_idx = q /\ _` (qspec_then `q'` mp_tac) >>
                qpat_assum `!q. _ ==> ~is_terminator _ /\ _` (qspec_then `q'` mp_tac) >> simp[])
@@ -2690,7 +2691,7 @@ Proof
   `h <= LENGTH is` by simp[venomExecProofsTheory.phi_prefix_length_le] >>
   conj_tac
   >- (mp_tac (Q.INST [`p` |-> `[]`,`f` |-> `fn`,`g` |-> `fn'`,`cc` |-> `bb'`,`L` |-> `{}`,`eom` |-> `2 * dimword (:256)`] mm_payload_stopping_chunk_visits) >>
-      impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> TRY decide_tac
+      impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
         >- (rpt strip_tac >> qpat_assum `!q. _ ==> (H q).vs_inst_idx = q /\ _` (qspec_then `q` mp_tac) >> simp[]) >>
         rpt strip_tac >> qpat_assum `!t. mm_local_payload_cut _ _ _ _ _ _ _ t ==> _` (qspec_then `t` mp_tac) >> simp[]) >> strip_tac >>
       qexistsl_tac [`n`,`H`,`fragments`] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
@@ -2922,7 +2923,8 @@ Proof
   mp_tac (Q.INST [`f` |-> `fn`,`g` |-> `fn'`,`s` |-> `z`,`k` |-> `kfuel`,
     `A` |-> `\u' v'. mm_phase_rel (mm_kept fn fn') (FOLDL visit_step R0' xs) (FOLDL visit_step R0 us) u' v' /\
       fn_entry_inv (\C f i t. frame_reach C f s0 i t) ctx fn u' /\ xs <> []`] mm_entered_block_fuel_split) >> BETA_TAC >>
-  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> TRY decide_tac
+  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+    >- decide_tac
     >- simp[NoAsms,Abbr`us`]
     >- simp[NoAsms,Abbr`xs`] >>
     rpt strip_tac >> qpat_assum `!v'. exec_block n ctx c t = OK v' ==> _` (qspec_then `v'` mp_tac) >>
@@ -2949,7 +2951,8 @@ Proof
   `~St (LENGTH xs - 1) /\ m (LENGTH xs - 1) = LENGTH us - 1 /\ us <> []` by metis_tac[] >>
   `0 < LENGTH us` by (Cases_on `us` >> fs[]) >>
   `SUC (m (LENGTH xs - 1)) = LENGTH us` by decide_tac >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> TRY decide_tac
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  >- decide_tac
   >- (qpat_assum `env_corr _ I (FOLDL visit_step R0' xs).re_vars _` mp_tac >> simp[NoAsms]) >>
   qpat_assum `SUC (m (LENGTH xs - 1)) = LENGTH us` SUBST1_TAC >> simp[DROP_LENGTH_NIL]
 QED
@@ -3227,7 +3230,8 @@ Proof
      metis_tac[]) >>
   mp_tac (Q.INST [`f` |-> `fn0`,`g` |-> `fn'`,`s` |-> `z`,
     `A` |-> `\u' v'. zero_phase_rel ctx fn0 s (mm_kept fn0 fn') (FOLDL visit_step R0' xs) (FOLDL visit_step R0 us) u' v' /\ xs <> []`] mm_entered_block_fuel_split) >> BETA_TAC >>
-  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> TRY decide_tac
+  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+    >- decide_tac
     >- simp[NoAsms,Abbr`us`]
     >- simp[NoAsms,Abbr`xs`] >>
     rpt strip_tac >> qpat_assum `!v'. exec_block n ctx c t = OK v' ==> _` (qspec_then `v'` mp_tac) >>
@@ -3255,7 +3259,8 @@ Proof
   `~St (LENGTH xs - 1) /\ m (LENGTH xs - 1) = LENGTH us - 1 /\ us <> []` by metis_tac[] >>
   `0 < LENGTH us` by (Cases_on `us` >> fs[]) >>
   `SUC (m (LENGTH xs - 1)) = LENGTH us` by decide_tac >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> TRY decide_tac
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  >- decide_tac
   >- (qpat_assum `env_corr _ I (FOLDL visit_step R0' xs).re_vars _` mp_tac >> simp[NoAsms]) >>
   qpat_assum `SUC (m (LENGTH xs - 1)) = LENGTH us` SUBST1_TAC >> simp[DROP_LENGTH_NIL]
 QED

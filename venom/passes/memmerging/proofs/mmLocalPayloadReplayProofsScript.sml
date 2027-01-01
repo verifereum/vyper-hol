@@ -2673,8 +2673,9 @@ Proof
        (SPEC_ALL (INST_TYPE [alpha |-> ``:instruction``] mm_local_safe_chunk_interval))) >>
      `h + (j-h) = j` by decide_tac >>
      qpat_assum `h + (j-h) = j` (fn th => pure_rewrite_tac[th]) >>
-     impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> rpt strip_tac >>
-       TRY decide_tac >> qpat_assum `!j tj. h <= j /\ j < n /\ Inv j tj ==> _` match_mp_tac >> simp[] >> decide_tac) >>
+     impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> rpt strip_tac
+       >- decide_tac >>
+       qpat_assum `!j tj. h <= j /\ j < n /\ Inv j tj ==> _` match_mp_tac >> simp[] >> decide_tac) >>
      disch_then ACCEPT_TAC) >>
   `MEM (EL n is) is /\ MEM (EL n is) bb.bb_instructions` by metis_tac[EL_MEM] >>
   `!g. MEM g gs ==> ~MEM (EL n is).inst_id g.cg_inst_ids` by

@@ -1768,7 +1768,9 @@ Proof
      qpat_assum `bb_well_formed bb` mp_tac >>
      qpat_assum `is = bb.bb_instructions` (fn th =>
         pure_rewrite_tac[bb_well_formed_def, GSYM th]) >>
-     strip_tac >> rpt conj_tac >> TRY decide_tac >>
+     strip_tac >> rpt conj_tac
+     >- decide_tac
+     >- decide_tac >>
      qpat_assum `is_terminator (LAST is).inst_opcode` mp_tac >>
      qpat_assum `is <> []` (fn th => simp[NoAsms, LAST_EL, th, arithmeticTheory.PRE_SUB1])) >>
   mp_tac (Q.SPECL [`DROP h is`,`bb`,`s`,`h`,`exec_block fuel ctx bb s`]
