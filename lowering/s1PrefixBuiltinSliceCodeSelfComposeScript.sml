@@ -63,9 +63,10 @@ Proof
     (asm "child_prefix" (irule o cj 1) >> simp[] >>
      qexistsl_tac [`a`,`addr`,`code_ty`,`env`,`es`,`len`,`n`,`start`,`tops`] >> simp[]) >>
   `?self_ty. addr = Builtin self_ty (Env SelfAddr) []` by
-    (qpat_x_assum `is_self_code _` mp_tac >> POP_ASSUM_LIST (K ALL_TAC) >>
-     rewrite_tac[Once (oneline is_self_code_def)] >>
-     rpt (CASE_TAC >> fs[]) >> metis_tac[]) >>
+    (`!src. is_self_code src ==>
+       ?ct st. src = Builtin ct (Acc Code) [Builtin st (Env SelfAddr) []]` by
+       (recInduct is_self_code_ind >> simp[is_self_code_def]) >>
+     qpat_x_assum `!src. is_self_code src ==> _` drule >> simp[] >> strip_tac >> goal_assum (drule_at Any)) >>
   gvs[] >>
   `well_typed_expr env (Builtin code_ty (Acc Code) [Builtin self_ty (Env SelfAddr) []])` by
     (qpat_assum `well_typed_expr env (Builtin _ (Slice _) _)`

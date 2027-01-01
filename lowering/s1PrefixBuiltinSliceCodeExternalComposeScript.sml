@@ -396,7 +396,7 @@ Resume slice_builtin_external_vv_prefix_from_tail[address_bind]:
   conj_tac
   >- (POP_ASSUM_LIST (K ALL_TAC) >> rpt gen_tac >> BETA_TAC >>
       simp[bind_def,get_accounts_def,return_def,lift_sum_def] >>
-      rpt (CASE_TAC >> simp[return_def,raise_def]) >> strip_tac >> gvs[]) >>
+      rpt (BasicProvers.PURE_CASE_TAC >> simp[return_def,raise_def]) >> strip_tac >> gvs[]) >>
   rpt gen_tac >> BETA_TAC >>
   rpt (irule storage_trace_frame_bind_all >>
        simp[storage_trace_frame_state_reads,storage_trace_frame_lifts,

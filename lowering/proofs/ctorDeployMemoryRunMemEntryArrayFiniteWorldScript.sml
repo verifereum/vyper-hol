@@ -125,7 +125,7 @@ Proof
   qpat_x_assum `?bb. lookup_block end_st.cs_current_bb _ = _ /\ _` strip_assume_tac >>
   `~h.vs_halted /\ h.vs_inst_idx = LENGTH st.cs_current_insts` by simp[] >>
   asm "child" assume_tac >>
-  drule_all ctor_checked_array_iteration_world_from >>
+  drule_all (Q.INST [`s` |-> `h`] ctor_checked_array_iteration_world_from) >>
   disch_then (qx_choose_then `t` (MAP_EVERY assume_tac o CONJUNCTS)) >>
   qexists `t` >> asm_simp_tac bool_ss [] >> conj_tac
   >- metis_tac[abi_decode_sim_trans] >>
