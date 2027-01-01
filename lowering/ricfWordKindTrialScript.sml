@@ -15,6 +15,14 @@ Definition word_kind_closed_def:
          !u. MEM (Var u) inst.inst_operands ==> u IN WK)
 End
 
+Definition comparison_guard_uses_def:
+  comparison_guard_uses (code:instruction list) (names:string set) <=>
+    !i v. MEM i code /\ v IN names /\ MEM (Var v) i.inst_operands ==>
+      (i.inst_opcode = ISZERO \/ i.inst_opcode = OR \/
+       i.inst_opcode = AND \/ i.inst_opcode = ASSERT) /\
+      (!w. MEM w i.inst_outputs ==> w IN names)
+End
+
 Definition word_kind_extension_def:
   word_kind_extension Q cs WK cs' WK' <=>
     WK SUBSET WK' /\ word_kind_closed Q (state_insts cs') WK' /\

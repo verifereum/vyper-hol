@@ -58,6 +58,43 @@ Proof
   simp[] >> Cases_on `name = nm` >> gvs[]
 QED
 
+Theorem icf_invoke_has_ret_buf_decoded_callee:
+  EVERY (\fn. fn_hidden_fmp_param fn = NONE) ctx.ctx_functions /\
+  icf_invoke_has_ret_buf (icf_fn_meta_of ctx) ctx.ctx_functions inst ==>
+  ?nm ops callee.
+    decode_invoke inst = SOME (nm,ops) /\
+    MEM callee ctx.ctx_functions /\ callee.fn_name = nm /\
+    callee.fn_call_abi.ica_has_memory_return_buffer = SOME T
+Proof
+  strip_tac >>
+  Cases_on `icf_invoke_layout ctx.ctx_functions inst`
+  >- fs[icf_invoke_has_ret_buf_def] >>
+  PairCases_on `x` >>
+  `?ops. decode_invoke inst = SOME (x0,ops)` by
+    metis_tac[icf_invoke_layout_decode_no_hidden] >>
+  Cases_on `FLOOKUP (icf_fn_meta_of ctx) x0`
+  >- fs[icf_invoke_has_ret_buf_def] >>
+  rename1 `FLOOKUP (icf_fn_meta_of ctx) x0 = SOME meta` >>
+  `meta.ifm_has_memory_return_buffer` by
+    fs[icf_invoke_has_ret_buf_def] >>
+  `!fs fm key value.
+     FLOOKUP (FOLDL (\m f. m |+ (f.fn_name,icf_fn_meta_of_fn f)) fm fs) key =
+       SOME value ==>
+     FLOOKUP fm key = SOME value \/
+     ?f. MEM f fs /\ f.fn_name = key /\ icf_fn_meta_of_fn f = value` by
+    (Induct >- simp[] >>
+     simp_tac bool_ss [FOLDL,MEM] >> rpt gen_tac >> strip_tac >>
+     first_x_assum drule >>
+     Cases_on `h.fn_name = key` >> simp[FLOOKUP_UPDATE] >> metis_tac[]) >>
+  `?callee. MEM callee ctx.ctx_functions /\ callee.fn_name = x0 /\
+            icf_fn_meta_of_fn callee = meta` by
+    (qpat_x_assum `!fs fm key value. _`
+       (mp_tac o Q.SPECL [`ctx.ctx_functions`,`FEMPTY`,`x0`,`meta`]) >>
+     simp[GSYM icf_fn_meta_of_def]) >>
+  qpat_x_assum `icf_fn_meta_of_fn callee = meta` (assume_tac o SYM) >>
+  gvs[icf_fn_meta_of_fn_def] >> metis_tac[]
+QED
+
 Theorem m2v_pin_walk_input_row:
   !deploy mods exps rp runtime_bc unit layouts addr art threshold pre supply entry.
     (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
@@ -440,6 +477,21 @@ Proof
      metis_tac[]
 QED
 
+Triviality m2v_addr_member_guard_use:
+  ricfWordKindTrial$comparison_guard_uses (fn_insts fn) G /\
+  b IN G /\ m2v_addr_member 0 fn b v /\
+  MEM j (fn_insts fn) /\ MEM (Var v) j.inst_operands ==>
+  j.inst_opcode = ISZERO \/ j.inst_opcode = OR \/
+  j.inst_opcode = AND \/ j.inst_opcode = ASSERT
+Proof
+  rpt strip_tac >>
+  `!x. m2v_addr_member 0 fn b x ==> x IN G` by
+    (ho_match_mp_tac o2M2vStoreLineScratchTheory.m2v_addr_member_ind >>
+     fs[ricfWordKindTrialTheory.comparison_guard_uses_def] >>
+     metis_tac[listTheory.MEM]) >>
+  metis_tac[ricfWordKindTrialTheory.comparison_guard_uses_def]
+QED
+
 Theorem m2v_lowered_mcopy_destination_derived:
   !deploy mods exps rp runtime_bc unit layouts (addr:address) art fn a ao i d rest.
     (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
@@ -498,14 +550,15 @@ Proof
            v IN pointer_derived_vars fn {ao}` by
     (rpt strip_tac >> irule pointerClosureTheory.pointer_derived_vars_closed >>
      simp[] >> metis_tac[listTheory.MEM]) >>
-  `!op. (op = ISZERO \/ op = OR \/ op = ASSERT) ==>
+  `!op. (op = ISZERO \/ op = OR \/ op = AND \/ op = ASSERT) ==>
          op <> ASSIGN /\ op <> MCOPY` by (rpt strip_tac >> gvs[]) >>
   `!v. m2v_addr_member 0 fn ao v ==>
        v IN pointer_derived_vars fn {ao} \/
        ?b. m2v_addr_member 0 fn b v /\
            !x j. m2v_addr_member 0 fn b x /\ MEM j (fn_insts fn) /\
                  MEM (Var x) j.inst_operands ==>
-                 j.inst_opcode = ISZERO \/ j.inst_opcode = OR \/ j.inst_opcode = ASSERT` by
+                 j.inst_opcode = ISZERO \/ j.inst_opcode = OR \/
+                 j.inst_opcode = AND \/ j.inst_opcode = ASSERT` by
     (ho_match_mp_tac o2M2vStoreLineScratchTheory.m2v_addr_member_ind >>
      rpt conj_tac
      >- (disj1_tac >>
@@ -674,18 +727,6 @@ Proof
   drule_all entryRawFunctionTheory.extracted_entry_raw_function >>
   disch_then SUBST_ALL_TAC >>
   gvs[venomInstTheory.mk_raw_function_metadata, venomInstTheory.default_internal_call_abi_def]
-QED
-
-(* m2v_no_ret_buf_copy at the lowered unit. *)
-Theorem m2v_no_ret_buf_copy_lowering:
-  !deploy mods exps rp runtime_bc unit layouts (addr:address) art.
-    (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
-     else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit /\
-    check_contract deploy layouts addr mods = SOME art /\
-    exports_ok layouts addr mods exps /\ unit_wf unit ==>
-    EVERY (m2v_no_ret_buf_copy unit.cu_context) unit.cu_context.ctx_functions
-Proof
-  cheat
 QED
 
 (* m2v_no_ret_buf_copy across SimplifyCFG. *)
@@ -1852,6 +1893,112 @@ Proof
        EVERY_MEM, fmpRestoreCheckTheory.pre_fmp_opcode_def] >>
   strip_tac >> qx_gen_tac `i` >> strip_tac >>
   first_x_assum (qspec_then `i` mp_tac) >> Cases_on `i.inst_opcode` >> simp[]
+QED
+
+Theorem lowered_return_buffer_operand_excludes_write_destinations:
+  (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
+   else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit /\
+  check_contract deploy layouts (addr:address) mods = SOME art /\
+  exports_ok layouts addr mods exps /\ unit_wf unit ==>
+  !func call r.
+    MEM func unit.cu_context.ctx_functions /\ MEM call (fn_insts func) /\
+    call.inst_opcode = INVOKE /\ 1 < LENGTH call.inst_operands /\
+    EL 1 call.inst_operands = Var r /\
+    icf_invoke_has_ret_buf (icf_fn_meta_of unit.cu_context)
+      unit.cu_context.ctx_functions call ==>
+    r IN alloca_roots func /\
+    !i ops d. MEM i (fn_insts func) /\ mem_write_ops i = SOME ops /\
+      ops.iao_ofst = Var d ==> d NOTIN pointer_derived_vars func {r}
+Proof
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  drule_all_then (assume_tac o CONJUNCT1) o2_lowered_walk_input >>
+  `EVERY (\f. EVERY (\i. i.inst_opcode <> FMP_PARAM) (fn_insts f))
+    unit.cu_context.ctx_functions` by
+    (qpat_assum `o1_source_unit_ok_at ShapeO2 unit` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     simp[o1_source_unit_ok_at_def, raw_opcode_ok_def, EVERY_MEM] >>
+     rpt strip_tac >> res_tac >> gvs[]) >>
+  `EVERY (\f. fn_hidden_fmp_param f = NONE) unit.cu_context.ctx_functions` by
+    (fs[EVERY_MEM, fn_hidden_fmp_param_def, fn_entry_insts_def,
+        mem2varBlockSimHelpersTheory.FIND_NONE_EVERY] >>
+     qx_gen_tac `f` >> strip_tac >>
+     qpat_assum `!f. MEM f unit.cu_context.ctx_functions ==> _` drule >>
+     Cases_on `f.fn_blocks` >>
+     simp[entry_block_def, fn_insts_def, fn_insts_blocks_def, EVERY_MEM]) >>
+  drule_all icf_invoke_has_ret_buf_decoded_callee >>
+  disch_then (qx_choosel_then [`label`,`ops`,`callee`] strip_assume_tac) >>
+  `?args. ops = Var r::args` by
+    (qpat_assum `decode_invoke call = _` mp_tac >>
+     Cases_on `call.inst_operands` >> fs[venomExecSemanticsTheory.decode_invoke_def] >>
+     rename1 `call.inst_operands = head::tail` >>
+     Cases_on `head` >> fs[] >> Cases_on `tail` >> gvs[]) >>
+  qpat_x_assum `ops = _` SUBST_ALL_TAC >>
+  drule_all m2v_lowered_return_buffer_package >> strip_tac >>
+  qpat_x_assum `callee.fn_name = label` SUBST_ALL_TAC >>
+  drule_all (BETA_RULE loweringInvokeIndexTheory.checked_writer_label_from_return_buffer_package) >>
+  disch_tac >>
+  drule_all_then ACCEPT_TAC (BETA_RULE loweringInvokeIndexTheory.checked_writer_return_buffer_operand)
+QED
+
+Triviality m2v_addr_member_alloca_root:
+  fn_nonassign_outputs_single_def fn /\
+  (!i. MEM i (fn_insts fn) ==> i.inst_opcode <> PHI) /\
+  v IN alloca_roots fn /\ m2v_addr_member 0 fn ao v ==>
+  v = ao
+Proof
+  simp[pointerConfinedDefsTheory.alloca_roots_def] >> strip_tac >>
+  rename1 `inst_output root = SOME v` >>
+  `root.inst_outputs = [v]` by fs[inst_output_def, AllCaseEqs()] >>
+  `FILTER (\i. MEM v i.inst_outputs) (fn_insts fn) = [root]` by
+    (qpat_assum `fn_nonassign_outputs_single_def fn`
+       (qspecl_then [`root`,`v`] mp_tac o REWRITE_RULE
+          [firstRepeatNonassignOutputsTheory.fn_nonassign_outputs_single_def_filter]) >>
+     simp[]) >>
+  `!i. MEM i (fn_insts fn) /\ MEM v i.inst_outputs ==> i = root` by
+    (gen_tac >> strip_tac >>
+     qpat_assum `FILTER _ _ = [root]` (mp_tac o AP_TERM ``MEM (i:instruction)``) >>
+     simp[MEM_FILTER]) >>
+  `~is_sccp_foldable ALLOCA` by simp[sccpDefsTheory.is_sccp_foldable_def] >>
+  qpat_x_assum `m2v_addr_member 0 fn ao v` mp_tac >>
+  simp[Once m2v_addr_member_cases] >> strip_tac >> gvs[] >>
+  res_tac >> gvs[]
+QED
+
+(* m2v_no_ret_buf_copy at the lowered unit. *)
+Theorem m2v_no_ret_buf_copy_lowering:
+  !deploy mods exps rp runtime_bc unit layouts (addr:address) art.
+    (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
+     else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit /\
+    check_contract deploy layouts addr mods = SOME art /\
+    exports_ok layouts addr mods exps /\ unit_wf unit ==>
+    EVERY (m2v_no_ret_buf_copy unit.cu_context) unit.cu_context.ctx_functions
+Proof
+  rpt gen_tac >> strip_tac >>
+  simp_tac bool_ss [EVERY_MEM, m2v_no_ret_buf_copy_def] >>
+  qx_gen_tac `fn` >> strip_tac >>
+  rpt gen_tac >> strip_tac >>
+  drule_all_then strip_assume_tac lowered_return_buffer_operand_excludes_write_destinations >>
+  `fn_nonassign_outputs_single_def fn` by
+    (rewrite_tac [firstRepeatNonassignOutputsTheory.fn_nonassign_outputs_single_def_filter] >>
+     Cases_on `deploy` >> gvs[]
+     >- (drule (BETA_RULE loweringOutputFreshnessTheory.lowering_deploy_unique_nonassign_outputs) >>
+         metis_tac[]) >>
+     drule (BETA_RULE loweringOutputFreshnessTheory.lowering_runtime_unique_nonassign_outputs) >>
+     metis_tac[]) >>
+  `!j. MEM j (fn_insts fn) ==> j.inst_opcode <> PHI` by
+    metis_tac[REWRITE_RULE [EVERY_MEM] o2WalkFirstPathScratchTheory.o2_lowered_src_code] >>
+  `v = ao` by drule_all_then ACCEPT_TAC m2v_addr_member_alloca_root >>
+  `inst_wf c` by
+    metis_tac[unit_wf_def, venom_wf_def, fn_inst_wf_def,
+              venomFnInstsProofsTheory.fn_insts_mem_block] >>
+  `LENGTH rest = 2` by
+    (qpat_x_assum `inst_wf c` mp_tac >> simp[inst_wf_def]) >>
+  `?ops. mem_write_ops c = SOME ops /\ ops.iao_ofst = Var d` by
+    (qpat_x_assum `LENGTH rest = 2` mp_tac >>
+     simp[LENGTH_EQ_NUM_compute] >> strip_tac >>
+     simp[memLocDefsTheory.mem_write_ops_def]) >>
+  disch_tac >> drule_all m2v_lowered_mcopy_destination_derived >> strip_tac >>
+  metis_tac[]
 QED
 
 Triviality forwarding_user_params:
