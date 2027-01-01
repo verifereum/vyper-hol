@@ -37,6 +37,7 @@ Ancestors
   phiPrefixExecution phiOriginValues gasEventsBlockLockstep dftIndexedExec
   simplifyCfgAvailability o2RunStagesScratch algebraicOptDefs algebraicOptEntryScratch
   o2WalkStepWrappers o2WholeContextSimScratch
+  makeSsaCurrentFnSameContext[qualified,ignore_grammar]
 
 val pass_at = LIST_CONJ (map (fn n => EVAL ``EL ^(numSyntax.term_of_int n) o2_fn_passes``)
   [37, 44, 47, 48, 49, 54, 55]);
@@ -1460,19 +1461,6 @@ Proof
   fs[] >> decide_tac
 QED
 
-(* MakeSSA at 39: make_ssa_presort_fn_bisim for the renaming, then
-   make_ssa_order_run_blocks for the sort; the precondition by
-   o2_make_ssa_input_precondition at 38.  Supplier of the supply fact: the
-   stage's step clause, as at 48.  The parameter range is asked of the entry
-   state, through the guard. *)
-Theorem mid_ssa39_fixed_filling:
-  ^(mid_keep 39 ``VP_MakeSSA`` [``ir_supply_inst_ok sp``,
-     ``!s. Guard (stretch_ctx C form 38 g) (form 38 g) s ==>
-           make_ssa_params_in_range (form 38 g) s``])
-Proof
-  cheat
-QED
-
 (* SCCP at 41: none: sccp_pass_correct_fn runs its target in
    sccp_context ctx.  sccp_run_blocks_entry, admitted, is the text over one
    context. *)
@@ -2250,6 +2238,53 @@ Proof
       first_assum ACCEPT_TAC) >>
   last_x_assum (qspecl_then [`s`, `rs`] mp_tac) >> simp[] >>
   strip_tac >> first_assum ACCEPT_TAC
+QED
+
+(* MakeSSA at 39: make_ssa_presort_fn_bisim for the renaming, then
+   make_ssa_order_run_blocks for the sort; the precondition by
+   o2_make_ssa_input_precondition at 38.  Supplier of the supply fact: the
+   stage's step clause, as at 48.  The parameter range is asked of the entry
+   state, through the guard. *)
+Theorem mid_ssa39_fixed_filling:
+  ^(mid_keep 39 ``VP_MakeSSA`` [``ir_supply_inst_ok sp``,
+     ``!s. Guard (stretch_ctx C form 38 g) (form 38 g) s ==>
+           make_ssa_params_in_range (form 38 g) s``])
+Proof
+  strip_tac >>
+  qabbrev_tac `X = stretch_ctx C form 38 g` >>
+  qabbrev_tac `Y = stretch_ctx C form 39 g` >>
+  qabbrev_tac `f = form 38 g` >>
+  qabbrev_tac `h = form 39 g` >>
+  qabbrev_tac `R = \nm. list_precedes nm g names` >>
+  drule o1ContractMakeSsaReplayTheory.make_ssa_pass_step_replay >> strip_tac >>
+  `o2_fn_row 38 f` by fs[o2_fn_row_djmp_inv_def] >>
+  `make_ssa_precondition f` by
+    (irule firstRepeatMakeSsaRetainedTheory.o2_make_ssa_input_precondition >> simp[] >> metis_tac[]) >>
+  `ctx_agree R X Y` by
+    (simp[Abbr `R`, Abbr `X`, Abbr `Y`] >> metis_tac[stretch_scope_agree]) >>
+  `EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts h)` by
+    metis_tac[o2_walk_step_memtop_absent, EVAL ``MEM (CFP_Simple VP_MakeSSA) o2_fn_passes``] >>
+  `!nm. MEM nm (fn_invoke_targets h) ==> MEM nm (fn_invoke_targets f)` by
+    gvs[fn_pass_step_def, introduces_no_invoke_edges_def, fn_invoke_targets_def, EVERY_MEM] >>
+  `fn_calls_within R h` by
+    (fs[fn_calls_within_def, inst_calls_within_def, EVERY_MEM] >>
+     rpt strip_tac >> rename1 `decode_invoke j = SOME (nm,ops)` >>
+     `MEM nm (fn_invoke_targets h)` by
+       (simp[fn_invoke_targets_def, fcg_scan_function_def] >> metis_tac[ld_invoke_target_member]) >>
+     `?i rest. MEM i (fn_insts f) /\ i.inst_opcode = INVOKE /\
+        i.inst_operands = Label nm :: rest` by
+       metis_tac[fn_invoke_targets_def, fcg_scan_function_def, fcgBridgeTheory.mem_get_invoke_targets] >>
+     `decode_invoke i = SOME (nm,rest)` by simp[decode_invoke_def] >> metis_tac[]) >>
+  `fn_entry_label h = fn_entry_label f` by metis_tac[o1MakeSsaCfgTheory.make_ssa_current_fn_entry_label] >>
+  irule stretch_fixed_same_fuel >> simp[] >> rpt conj_tac
+  >- (qexists_tac `UNIV` >> rpt strip_tac >>
+      `fn_entry_state f (s with vs_gas_readings := rs) /\
+       make_ssa_params_in_range f (s with vs_gas_readings := rs)` by
+        (fs[fn_entry_state_def, make_ssa_params_in_range_def] >> metis_tac[]) >>
+      metis_tac[makeSsaCurrentFnSameContextTheory.make_ssa_current_fn_result_equiv])
+  >- (rpt gen_tac >> strip_tac >> irule makeSsaCurrentFnSameContextTheory.make_ssa_current_fn_padded_events >>
+      metis_tac[]) >>
+  qexists_tac `R` >> simp[]
 QED
 
 Triviality stretch_kept_fixed_filling:
