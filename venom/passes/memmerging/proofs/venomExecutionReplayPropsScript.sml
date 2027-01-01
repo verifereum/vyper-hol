@@ -964,6 +964,25 @@ Proof
   simp[Once dft_exec_suffix_def] >> metis_tac[]
 QED
 
+Theorem gas_events_step_state_equiv:
+  (i.inst_opcode = INVOKE ==>
+    state_equiv excluded (u with vs_inst_idx := pc) v /\
+    (!name ops x. decode_invoke i = SOME (name,ops) /\
+      MEM (Var x) ops ==> x NOTIN excluded)) ==>
+  gas_events_step fuel ctx owner i u =
+    gas_events_step fuel ctx owner i v
+Proof
+  Cases_on `i.inst_opcode = INVOKE` >> simp[gasEventsTheory.gas_events_step_def] >>
+  strip_tac >> Cases_on `decode_invoke i` >> simp[] >> PairCases_on `x` >>
+  `eval_operands x1 (u with vs_inst_idx := pc) = eval_operands x1 v` by
+    (irule stateEquivProofsTheory.eval_operands_state_equiv >> qexists_tac `excluded` >>
+     metis_tac[]) >>
+  `!f args. setup_callee f args u = setup_callee f args v` by
+    (rpt gen_tac >> irule setup_callee_execution_frame >>
+     fs[state_equiv_def,execution_equiv_def]) >>
+  fs[instIdxIndepTheory.eval_ops_inst_idx]
+QED
+
 Theorem mm_local_chunk_prefix_events:
   !xs H bb cc t v.
     DROP (H 0).vs_inst_idx bb.bb_instructions = xs ++ rest /\

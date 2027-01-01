@@ -702,5 +702,5 @@ Proof
                (sp with vs_inst_idx := h).vs_current_bb = bb.bb_label` by
                 (simp[NoAsms] >> first_assum ACCEPT_TAC) >>
               asm_rewrite_tac[])) >>
-           simp[Abbr `R`, Abbr `P`])) >> simp[])) >> simp[])
+           disch_then (mp_tac o CONJUNCT1) >> simp[Abbr `R`, Abbr `P`] >> metis_tac[])) >> simp[])) >> simp[])
 QED

@@ -1580,19 +1580,10 @@ Triviality mm_local_cut_retained_events:
   gas_events_step fuel ctx owner i (H n) =
   gas_events_step fuel ctx owner i t
 Proof
-  strip_tac >>
-  Cases_on `i.inst_opcode = INVOKE` >> simp[gasEventsTheory.gas_events_step_def] >>
-  `state_equiv excluded ((H n) with vs_inst_idx := pc) t` by
-    metis_tac[mm_local_cut_empty_state_equiv] >>
-  Cases_on `decode_invoke i` >> simp[] >> PairCases_on `x` >>
-  `eval_operands x1 ((H n) with vs_inst_idx := pc) = eval_operands x1 t` by
-    (irule stateEquivProofsTheory.eval_operands_state_equiv >>
-     qexists_tac `excluded` >> gvs[venomExecSemanticsTheory.decode_invoke_def, AllCaseEqs()]) >>
-  `!f args. setup_callee f args ((H n) with vs_inst_idx := pc) =
-            setup_callee f args t` by
-    metis_tac[stateEquivProofsTheory.setup_callee_state_equiv] >>
-  fs[instIdxIndepTheory.eval_ops_inst_idx, venomExecSemanticsTheory.setup_callee_def] >>
-  simp[venomExecSemanticsTheory.setup_callee_def, AllCaseEqs()]
+  strip_tac >> irule venomExecutionReplayPropsTheory.gas_events_step_state_equiv >>
+  qexistsl [`excluded`,`pc`] >> strip_tac >> conj_tac
+  >- metis_tac[mm_local_cut_empty_state_equiv] >>
+  metis_tac[lowerDloadPtrStaticTheory.decode_invoke_arg_var_mem,MEM_EL]
 QED
 
 Theorem mm_local_cut_nonterminator_stop[local]:
