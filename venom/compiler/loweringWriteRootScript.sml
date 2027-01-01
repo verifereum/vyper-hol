@@ -1046,14 +1046,16 @@ val value_only_write_append_current =
     (full_beta (Q.INST [`issued'` |-> `FST (roots:string set # string set)`]
       value_only_write_append));
 
-Triviality write_step_nonwriting:
-  ^instruction_suffix_step (^no_write_or_invoke) m ==>
+Triviality write_step_nonwriting_classified:
+  ^no_write_step m /\
+  (!roots st. frame roots ==>
+    EVERY (^classified_invoke_root (SND roots)) (added_insts st (SND (m st)))) ==>
   ^write_step last
     (\roots st. ^value_only_write_invariant P first last func ce reserved roots st /\ frame roots)
     m (\v roots st. ^value_only_write_invariant P first last func ce reserved roots st /\ frame roots)
 Proof
-  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> disch_tac >>
-  conj_tac >- (gen_tac >> first_x_assum (qspec_then `st` (ACCEPT_TAC o CONJUNCT1))) >>
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  conj_tac >- (gen_tac >> first_assum (qspec_then `st` (ACCEPT_TAC o CONJUNCT1))) >>
   map_every qx_gen_tac [`roots`, `st`, `v`, `next`] >>
   disch_then (CONJUNCTS_THEN2 (CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC) STRIP_ASSUME_TAC) >>
   qpat_assum `m st = (v,next)` (fn eq =>
@@ -1066,19 +1068,29 @@ Proof
        write_root_invariant_append_nonwrites)) >>
      conj_tac >- qpat_assum `_ /\ SND roots SUBSET FST roots /\ _`
        (ACCEPT_TAC o CONJUNCT1) >>
-     asm_rewrite_tac[EVERY_MEM] >> qx_gen_tac `i` >> disch_tac >> BETA_TAC >>
-     qpat_assum `!i. MEM i (added_insts st next) ==> _`
-       (qspec_then `i` (drule_then (ACCEPT_TAC o CONJUNCT1) o BETA_RULE))) >>
+     asm_rewrite_tac[EVERY_MEM]) >>
   qexists_tac `roots` >> conj_tac >- simp[INTER_SUBSET] >>
   conj_tac
   >- (match_mp_tac (Q.INST [`before_emit` |-> `st`, `after_emit` |-> `next`]
         value_only_write_append_current) >>
       rule_assum_tac full_beta >>
-      asm_rewrite_tac[] >> REWRITE_TAC [EVERY_MEM] >>
-      conj_tac >> qx_gen_tac `i` >> disch_tac >> BETA_TAC >>
-      qpat_assum `!i. MEM i (added_insts st next) ==> _`
-        (qspec_then `i` (drule_then strip_assume_tac o BETA_RULE)) >> asm_simp_tac (srw_ss()) []) >>
+      asm_rewrite_tac[] >> conj_tac >- simp[EVERY_MEM] >>
+      qpat_assum `m st = (v,next)` (fn eq =>
+        qpat_assum `!rs sa. _ ==> EVERY _ (added_insts sa (SND (m sa)))`
+          (qspecl_then [`roots`, `st`] (fn th =>
+            qpat_assum `frame roots` (ACCEPT_TAC o PURE_REWRITE_RULE [eq, pairTheory.SND] o MP th))))) >>
   first_assum ACCEPT_TAC
+QED
+
+Triviality write_step_nonwriting:
+  ^instruction_suffix_step (^no_write_or_invoke) m ==>
+  ^write_step last
+    (\roots st. ^value_only_write_invariant P first last func ce reserved roots st /\ frame roots)
+    m (\v roots st. ^value_only_write_invariant P first last func ce reserved roots st /\ frame roots)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> disch_tac >>
+  match_mp_tac (full_beta write_step_nonwriting_classified) >>
+  fs[EVERY_MEM] >> metis_tac[]
 QED
 
 Triviality no_write_primitives:
@@ -4366,15 +4378,15 @@ QED
 Triviality write_step_immutable_word_store:
   fn_ptr_ok P func ==>
   ^(inst [alpha |-> ``:unit``] write_step) last
-    (\issued st. ^write_root_invariant P first last func ce issued reserved st /\ frame issued)
+    (\roots st. ^value_only_write_invariant P first last func ce reserved roots st /\ frame roots)
     (compile_imm_store_word imm off value)
-    (\u issued st. ^write_root_invariant P first last func ce issued reserved st /\ frame issued)
+    (\u roots st. ^value_only_write_invariant P first last func ce reserved roots st /\ frame roots)
 Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
   conj_tac >- simp[ci_mono_compile_imm_store_word] >>
-  rpt gen_tac >> disch_then (CONJUNCTS_THEN2
+  map_every qx_gen_tac [`roots`, `st`, `v`, `next`] >> disch_then (CONJUNCTS_THEN2
     (CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC) STRIP_ASSUME_TAC) >>
-  qexists_tac `issued` >> conj_tac >- simp[] >>
+  qexists_tac `roots` >> conj_tac >- simp[INTER_SUBSET] >>
   conj_tac >| [ALL_TAC, first_assum ACCEPT_TAC] >>
   match_mp_tac (full_beta (Q.INST [`before_emit` |-> `st`, `off` |-> `off`,
     `imm` |-> `imm`, `value` |-> `value`] write_root_invariant_immutable_word_store)) >>
@@ -4385,49 +4397,53 @@ QED
 Triviality write_step_immutable_store_words:
   fn_ptr_ok P func ==>
   !n off. ^(inst [alpha |-> ``:unit``] write_step) last
-    (\issued st. ^write_root_invariant P first last func ce issued reserved st /\ frame issued)
+    (\roots st. ^value_only_write_invariant P first last func ce reserved roots st /\ frame roots)
     (compile_imm_store_words imm src dst n off)
-    (\u issued st. ^write_root_invariant P first last func ce issued reserved st /\ frame issued)
+    (\u roots st. ^value_only_write_invariant P first last func ce reserved roots st /\ frame roots)
 Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >> Induct
   >- (PURE_REWRITE_TAC [compile_imm_store_words_def] >> gen_tac >>
       MATCH_ACCEPT_TAC (full_beta (Q.INST
-        [`pre` |-> `\issued st. ^write_root_invariant P first last func ce issued reserved st /\ frame issued`]
+        [`pre` |-> `\roots st. ^value_only_write_invariant P first last func ce reserved roots st /\ frame roots`]
         (INST_TYPE [alpha |-> ``:unit``] write_step_return_frame)))) >>
   qx_gen_tac `off` >>
-  PURE_REWRITE_TAC [compile_imm_store_words_def] >>
+  PURE_REWRITE_TAC [compile_imm_store_words_def] >> BETA_TAC >>
   ntac 3 (ho_match_mp_tac (full_beta write_step_nonwriting_bind) >> conj_tac
-    >- simp[full_beta no_write_lit_byte_offset, no_write_emit_rule `MLOAD`] >> gen_tac) >>
+    >- simp[full_beta no_write_or_invoke_lit_byte_offset, no_write_or_invoke_emit_rule `MLOAD`] >> gen_tac) >>
   ho_match_mp_tac (full_beta (Q.INST [
-    `midpost` |-> `\issued st. ^write_root_invariant P first last func ce issued reserved st /\ frame issued`]
+    `midpost` |-> `\roots st. ^value_only_write_invariant P first last func ce reserved roots st /\ frame roots`]
     (INST_TYPE [alpha |-> ``:unit``, beta |-> ``:unit``] write_step_ignore_bind))) >>
   conj_tac >- (match_mp_tac (full_beta write_step_immutable_word_store) >> simp[]) >>
   first_assum (qspec_then `off + 32` ACCEPT_TAC)
 QED
 
 Triviality no_write_scaled_source_offset:
-  ^(inst [alpha |-> ``:operand``] no_write_step)
+  ^(inst [alpha |-> ``:operand``] instruction_suffix_step) (^no_write_or_invoke)
     (do scaled <- emit_op MUL [index; Lit width]; emit_op ADD [src; scaled] od)
 Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
   ho_match_mp_tac (full_beta (INST_TYPE
-    [alpha |-> ``:operand``, beta |-> ``:operand``] no_write_bind)) >>
-  simp (map no_write_emit_rule [`MUL`, `ADD`])
+    [alpha |-> ``:operand``, beta |-> ``:operand``] instruction_suffix_bind)) >>
+  simp (map no_write_or_invoke_emit_rule [`MUL`, `ADD`])
 QED
 
 val no_writes_step_tac = FIRST
-  [close_write_tac (simp (map full_beta [no_write_primitives, no_write_emit_void,
-       no_write_ptr_load, no_write_lit_byte_offset, no_write_scaled_source_offset] @
-       [mk_inst_def, mem_write_ops_def])),
+  [close_write_tac (simp (map full_beta [
+       no_write_or_invoke_loop_primitives, no_write_or_invoke_emit_void,
+       no_write_or_invoke_ptr_load, no_write_or_invoke_lit_byte_offset,
+       no_write_scaled_source_offset] @ [added_insts_return_every, mk_inst_def, mem_write_ops_def])),
+   close_write_tac (match_mp_tac (full_beta (Q.INST
+     [`ok` |-> `^no_write_or_invoke`] instruction_suffix_emit_op)) >>
+     simp[mk_inst_def, mem_write_ops_def]),
    first_assum ACCEPT_TAC,
-   ho_match_mp_tac (full_beta no_write_bind) >> conj_tac];
+   ho_match_mp_tac (full_beta instruction_suffix_bind) >> conj_tac];
 
 val no_writes_tac = FIRST [no_writes_step_tac, gen_tac];
 
 Triviality no_write_word_copy_to_slots:
-  ^(inst [alpha |-> ``:string``] no_write_step)
+  ^(inst [alpha |-> ``:string``] instruction_suffix_step) (^no_write_or_invoke)
     (compile_word_copy_loop_base src dst cnt load_loc LocStorage ctor imm) /\
-  ^(inst [alpha |-> ``:string``] no_write_step)
+  ^(inst [alpha |-> ``:string``] instruction_suffix_step) (^no_write_or_invoke)
     (compile_word_copy_loop_base src dst cnt load_loc LocTransient ctor imm)
 Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
@@ -4438,7 +4454,8 @@ Proof
 QED
 
 Triviality no_write_bytestring_word_count:
-  ^(inst [alpha |-> ``:operand``] no_write_step) (compile_bytestring_word_count src)
+  ^(inst [alpha |-> ``:operand``] instruction_suffix_step) (^no_write_or_invoke)
+    (compile_bytestring_word_count src)
 Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
   PURE_REWRITE_TAC [compile_bytestring_word_count_def] >>
@@ -4446,7 +4463,8 @@ Proof
 QED
 
 Triviality no_write_end_slot_loop:
-  ^(inst [alpha |-> ``:unit``] no_write_step) (end_slot_loop loop_state)
+  ^(inst [alpha |-> ``:unit``] instruction_suffix_step) (^no_write_or_invoke)
+    (end_slot_loop loop_state)
 Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> PairCases_on `loop_state` >>
   PURE_REWRITE_TAC [end_slot_loop_def, comp_ignore_bind_def] >> BETA_TAC >>
@@ -4468,12 +4486,13 @@ val no_write_slots_tac =
 
 Triviality no_write_store_slots:
   (!cenv src slot ty transient.
-    ^(inst [alpha |-> ``:unit``] no_write_step) (compile_store_slots cenv src slot ty transient)) /\
+    ^(inst [alpha |-> ``:unit``] instruction_suffix_step) (^no_write_or_invoke)
+      (compile_store_slots cenv src slot ty transient)) /\
   (!cenv src slot members mem_off slot_off transient.
-    ^(inst [alpha |-> ``:unit``] no_write_step)
+    ^(inst [alpha |-> ``:unit``] instruction_suffix_step) (^no_write_or_invoke)
       (compile_store_slots_members cenv src slot members mem_off slot_off transient)) /\
   (!cenv src slot elem count_op transient.
-    ^(inst [alpha |-> ``:unit``] no_write_step)
+    ^(inst [alpha |-> ``:unit``] instruction_suffix_step) (^no_write_or_invoke)
       (compile_copy_elements_to_slots cenv src slot elem count_op transient))
 Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
@@ -4518,12 +4537,12 @@ Proof
   IF_CASES_TAC
   >- (mp_tac (full_beta (Q.INST [
           `imm` |-> `cenv.ce_imm_alloca`, `src` |-> `value`, `dst` |-> `elem_addr`,
-          `frame` |-> `\issued. ^usable_write_operand P func issued elem_addr`]
+          `frame` |-> `\roots. ^separated_write_operand P func roots elem_addr`]
           write_step_immutable_store_words)) >>
        impl_tac >- first_assum ACCEPT_TAC >>
        disch_then (qspecl_then [`elem_size DIV ws`, `0`] ACCEPT_TAC)) >>
   match_mp_tac (full_beta (Q.INST [
-    `frame` |-> `\issued. ^usable_write_operand P func issued elem_addr`]
+    `frame` |-> `\roots. ^separated_write_operand P func roots elem_addr`]
     (INST_TYPE [alpha |-> ``:unit``] write_step_nonwriting))) >>
   MATCH_ACCEPT_TAC (full_beta (CONJUNCT1 no_write_store_slots))
 QED
@@ -4562,20 +4581,20 @@ Proof
      ntac 2 (PURE_REWRITE_TAC [comp_bind_assoc] >> BETA_TAC) >> REFL_TAC) >>
   pop_assum SUBST1_TAC >>
   ho_match_mp_tac (full_beta write_step_nonwriting_bind) >> conj_tac
-  >- MATCH_ACCEPT_TAC (full_beta no_write_ptr_load) >>
+  >- MATCH_ACCEPT_TAC (full_beta no_write_or_invoke_ptr_load) >>
   qx_gen_tac `len` >>
   ho_match_mp_tac (full_beta write_step_nonwriting_bind) >> conj_tac
-  >- MATCH_ACCEPT_TAC (no_write_emit_rule `LT`) >>
+  >- MATCH_ACCEPT_TAC (no_write_or_invoke_emit_rule `LT`) >>
   gen_tac >>
   write_ignore_tac `^write_at P first last func ce reserved arr` >> conj_tac
   >- (match_mp_tac (full_beta (Q.INST [
-        `frame` |-> `\issued. ^usable_write_operand P func issued arr`]
+        `frame` |-> `\roots. ^separated_write_operand P func roots arr`]
         (INST_TYPE [alpha |-> ``:unit``] write_step_nonwriting))) >>
-      simp[full_beta no_write_emit_void, mk_inst_def, mem_write_ops_def]) >>
+      simp[full_beta no_write_or_invoke_emit_void, mk_inst_def, mem_write_ops_def]) >>
   write_ignore_tac `^write_at P first last func ce reserved arr` >> conj_tac
   >- (ho_match_mp_tac (full_beta (Q.INST [
-        `provides` |-> `\elem_addr issued. ^usable_write_operand P func issued elem_addr`,
-        `frame` |-> `\issued. ^usable_write_operand P func issued arr`,
+        `provides` |-> `\elem_addr roots. ^separated_write_operand P func roots elem_addr`,
+        `frame` |-> `\roots. ^separated_write_operand P func roots arr`,
         `invariant` |-> `^write_base_invariant P first last func ce reserved`]
         (INST_TYPE [alpha |-> ``:operand``, beta |-> ``:unit``] write_step_bind_restore_frame))) >>
       conj_tac
@@ -4583,23 +4602,23 @@ Proof
           write_bind_tac ``:operand`` `\d. ^write_at P first last func ce reserved d` >>
           conj_tac >- (match_mp_tac (full_beta write_step_add_literal) >> simp[]) >>
           gen_tac >> match_mp_tac (full_beta write_step_scaled_address) >> simp[]) >>
-      conj_tac >| [ALL_TAC, MATCH_ACCEPT_TAC (GEN_ALL (full_beta usable_write_operand_mono))] >>
+      conj_tac >| [ALL_TAC, write_destination_mono_tac CONJUNCT1] >>
       qx_gen_tac `v` >> qunabbrev_tac `store_element` >> BETA_TAC >>
       ho_match_mp_tac (full_beta (Q.INST [
-        `pre'` |-> `\issued st. ^write_base_invariant P first last func ce reserved issued st /\
-                            ^usable_write_operand P func issued v`,
+        `pre'` |-> `^write_at P first last func ce reserved v`,
         `post'` |-> `\u. ^write_at P first last func ce reserved v`]
         (INST_TYPE [alpha |-> ``:unit``] write_step_consequence))) >>
-      conj_tac >- simp[] >> conj_tac >| [ALL_TAC, simp[]] >>
-      match_mp_tac (full_beta write_step_dynarray_element_store) >> simp[]) >>
+      conj_tac >- (rpt gen_tac >> DISCH_THEN ACCEPT_TAC) >>
+      conj_tac >- (match_mp_tac (full_beta write_step_dynarray_element_store) >> asm_rewrite_tac[]) >>
+      rpt gen_tac >> DISCH_THEN (ACCEPT_TAC o CONJUNCT1)) >>
   ho_match_mp_tac (full_beta write_step_nonwriting_bind) >> conj_tac
-  >- MATCH_ACCEPT_TAC (no_write_emit_rule `ADD`) >>
+  >- MATCH_ACCEPT_TAC (no_write_or_invoke_emit_rule `ADD`) >>
   gen_tac >> match_mp_tac (full_beta write_step_ptr_store) >> simp[]
 QED
 
 
 Triviality no_write_tuple_load:
-  !tys off. ^(inst [alpha |-> ``:operand list``] no_write_step)
+  !tys off. ^(inst [alpha |-> ``:operand list``] instruction_suffix_step) (^no_write_or_invoke)
     (compile_load_tuple_elements cenv src tys off)
 Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> Induct >> gen_tac >>
@@ -4609,7 +4628,8 @@ Proof
 QED
 
 Triviality no_write_return_unlock:
-  ^(inst [alpha |-> ``:unit``] no_write_step) (compile_return_unlock cenv)
+  ^(inst [alpha |-> ``:unit``] instruction_suffix_step) (^no_write_or_invoke)
+    (compile_return_unlock cenv)
 Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
   PURE_REWRITE_TAC [stmtLoweringTheory.compile_return_unlock_def, LET_THM] >>
@@ -4637,7 +4657,8 @@ Proof
         `pre'` |-> `^write_base_invariant P first last func ce reserved`,
         `post'` |-> `\u. ^write_base_invariant P first last func ce reserved`]
         (INST_TYPE [alpha |-> ``:unit``] write_step_consequence))) >>
-      conj_tac >- simp[] >> conj_tac >| [ALL_TAC, simp[]] >>
+      conj_tac >- (rpt gen_tac >> DISCH_THEN (ACCEPT_TAC o CONJUNCT1)) >>
+      conj_tac >| [ALL_TAC, rpt gen_tac >> DISCH_THEN ACCEPT_TAC] >>
       match_mp_tac (full_beta write_base_nonwriting) >>
       Cases_on `ret_val` >> PURE_REWRITE_TAC [optionTheory.option_case_def] >> BETA_TAC >>
       rpt (FIRST [no_writes_step_tac, IF_CASES_TAC,
@@ -4646,7 +4667,7 @@ Proof
       PURE_REWRITE_TAC [optionTheory.option_case_def] >> BETA_TAC >>
       FIRST
         [close_write_tac (match_mp_tac (full_beta write_base_nonwriting) >>
-                          simp[full_beta no_write_primitives, mk_inst_def, mem_write_ops_def]),
+                          no_writes_tac),
          (rename1 `compile_store_memory cenv value dst ty src_ty` >>
           write_ignore_tac `^write_at P first last func ce reserved dst` >>
           conj_tac >- (match_mp_tac (full_beta write_step_store_memory) >> simp[]) >>
@@ -4654,16 +4675,18 @@ Proof
             `pre'` |-> `^write_base_invariant P first last func ce reserved`,
             `post'` |-> `\u. ^write_base_invariant P first last func ce reserved`]
             (INST_TYPE [alpha |-> ``:unit``] write_step_consequence))) >>
-          conj_tac >- simp[] >> conj_tac >| [ALL_TAC, simp[]] >>
+          conj_tac >- (rpt gen_tac >> DISCH_THEN (ACCEPT_TAC o CONJUNCT1)) >>
+          conj_tac >| [ALL_TAC, rpt gen_tac >> DISCH_THEN ACCEPT_TAC] >>
           match_mp_tac (full_beta write_base_nonwriting) >>
-          simp[full_beta no_write_primitives, mk_inst_def, mem_write_ops_def]),
+          no_writes_tac),
          (ho_match_mp_tac (full_beta (Q.INST [
             `pre'` |-> `^write_base_invariant P first last func ce reserved`,
             `post'` |-> `\u. ^write_base_invariant P first last func ce reserved`]
             (INST_TYPE [alpha |-> ``:unit``] write_step_consequence))) >>
-          conj_tac >- simp[] >> conj_tac >| [ALL_TAC, simp[]] >>
+          conj_tac >- (rpt gen_tac >> DISCH_THEN (ACCEPT_TAC o CONJUNCT1)) >>
+          conj_tac >| [ALL_TAC, rpt gen_tac >> DISCH_THEN ACCEPT_TAC] >>
           match_mp_tac (full_beta write_base_nonwriting) >>
-          simp[full_beta no_write_primitives, mk_inst_def, mem_write_ops_def])])
+          no_writes_tac)])
 QED
 
 
@@ -4684,23 +4707,38 @@ Proof
   qpat_assum `ce.ce_return_buf = _`
     (fn eq => ntac 2 (PURE_REWRITE_TAC [eq, optionTheory.option_case_def,
         TypeBase.case_def_of ``:var_location``] >> BETA_TAC)) >>
-  FIRST
-    [(ho_match_mp_tac (full_beta (INST_TYPE [alpha |-> ``:operand option``] write_step_return_post)) >>
-      SIMP_TAC bool_ss [optionTheory.option_case_def] >>
-      rpt strip_tac >>
-      rename1 `ce.ce_return_buf = SOME (PtrVar dst sz)` >>
-      qpat_assum `!loc. SOME (PtrVar dst sz) = SOME loc ==> _`
-        (qspec_then `PtrVar dst sz` mp_tac) >>
-      SIMP_TAC (srw_ss()) [no_origin_iff_absent] >> rpt strip_tac >>
-      gvs[no_origin_iff_absent] >>
-      match_mp_tac (full_beta scalar_one_origin) >> first_assum ACCEPT_TAC),
-     (conj_tac
+  all_tac >~ [`comp_bind (emit_op MLOAD _) _`]
+  >- (conj_tac
       >- (gen_tac >> ho_match_mp_tac ci_mono_bind >>
           simp[ci_mono_emit_op, ci_mono_comp_return]) >>
-      rpt strip_tac >>
+      map_every qx_gen_tac [`roots`, `st`, `v`, `next`] >>
+      disch_then (STRIP_ASSUME_TAC o CONJUNCT1 o CONJUNCT1) >>
       rename1 `ce.ce_return_buf = SOME (MemLoc off sz)` >>
       qpat_assum `!loc. SOME (MemLoc off sz) = SOME loc ==> _`
-        (qspec_then `MemLoc off sz` mp_tac) >> SIMP_TAC (srw_ss()) [])]
+        (qspec_then `MemLoc off sz`
+          (CONTR_TAC o SIMP_RULE (srw_ss()) [var_location_distinct]))) >>
+  all_tac >~ [`comp_return (SOME _)`]
+  >- (ho_match_mp_tac (full_beta (INST_TYPE [alpha |-> ``:operand option``] write_step_return_post)) >>
+      PURE_REWRITE_TAC [optionTheory.option_case_def] >> BETA_TAC >>
+      map_every qx_gen_tac [`roots`, `st`] >>
+      disch_then (fn th => ASSUME_TAC th >>
+        STRIP_ASSUME_TAC (CONJUNCT1 th) >>
+        ASSUME_TAC (CONJUNCT1 (funpow 4 CONJUNCT2 th))) >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      rename1 `ce.ce_return_buf = SOME (PtrVar dst sz)` >>
+      conj_tac
+      >- (qx_gen_tac `name` >> disch_then SUBST_ALL_TAC >>
+          qpat_assum `!loc. SOME (PtrVar (Var name) sz) = SOME loc ==> _`
+            (qspec_then `PtrVar (Var name) sz` mp_tac) >>
+          simp_tac (srw_ss()) [no_origin_iff_absent] >>
+          disch_then STRIP_ASSUME_TAC >> asm_rewrite_tac[] >>
+          match_mp_tac (full_beta scalar_one_origin) >> first_assum ACCEPT_TAC) >>
+      qx_gen_tac `name` >> disch_then SUBST_ALL_TAC >>
+      qpat_assum `!v n. SOME (PtrVar (Var name) sz) = SOME (PtrVar (Var v) n) ==> _`
+        (qspecl_then [`name`, `sz`] mp_tac) >> simp[]) >>
+  ho_match_mp_tac (full_beta (INST_TYPE [alpha |-> ``:operand option``] write_step_return_post)) >>
+  PURE_REWRITE_TAC [optionTheory.option_case_def, AND_CLAUSES] >>
+  rpt gen_tac >> DISCH_THEN ACCEPT_TAC
 QED
 
 Triviality write_step_internal_return_from_env:
@@ -4835,12 +4873,17 @@ Proof
                     TypeBase.case_def_of ``:base_type``, TypeBase.case_def_of ``:bound``])) >>
   FIRST
     [(ho_match_mp_tac (full_beta (INST_TYPE [alpha |-> ``:vyper_value``] write_step_return_post)) >>
-      SIMP_TAC bool_ss [TypeBase.case_def_of ``:vyper_value``, TypeBase.distinct_of ``:operand``]),
+      PURE_REWRITE_TAC [TypeBase.case_def_of ``:vyper_value``] >> BETA_TAC >>
+      PURE_REWRITE_TAC [TypeBase.distinct_of ``:operand``, IMP_CLAUSES,
+                        FORALL_SIMP, AND_CLAUSES] >>
+      rpt gen_tac >> DISCH_THEN ACCEPT_TAC),
      (write_bind_tac ``:buffer`` `\buf. ^write_at P first last func ce reserved buf.buf_operand` >>
       conj_tac >- (match_mp_tac (full_beta write_step_bytelike_literal) >> simp[]) >>
       gen_tac >>
       ho_match_mp_tac (full_beta (INST_TYPE [alpha |-> ``:vyper_value``] write_step_return_post)) >>
-      simp[TypeBase.case_def_of ``:vyper_value``, base_ptr_def])]
+      PURE_REWRITE_TAC [TypeBase.case_def_of ``:vyper_value``] >> BETA_TAC >>
+      PURE_REWRITE_TAC [SIMP_CONV (srw_ss()) [base_ptr_def] ``(base_ptr buf).ptr_operand``] >>
+      rpt gen_tac >> DISCH_THEN ACCEPT_TAC)]
 QED
 
 Triviality write_step_store_multi_results:
@@ -4873,38 +4916,7 @@ Proof
   PURE_REWRITE_TAC [comp_ignore_bind_def, comp_bind_assoc] >> BETA_TAC >> DISCH_THEN ACCEPT_TAC
 QED
 
-Triviality write_step_store_multi_results_roots:
-  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
-  !operands offset. ^(inst [alpha |-> ``:unit``] value_only_write_step) last
-    (^value_only_write_at P first last func ce reserved dst)
-    (store_multi_results dst operands offset)
-    (\u. ^value_only_write_at P first last func ce reserved dst)
-Proof
-  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >> Induct
-  >- (PURE_REWRITE_TAC [exprLoweringTheory.store_multi_results_def] >>
-      gen_tac >> write_roots_at_return_tac) >>
-  rpt gen_tac >> PURE_REWRITE_TAC [exprLoweringTheory.store_multi_results_def] >>
-  qabbrev_tac `store_current =
-    do at <- emit_op ADD [dst; Lit (n2w offset)]; emit_void MSTORE [at; h] od` >>
-  `^(inst [alpha |-> ``:unit``] value_only_write_step) last
-    (^value_only_write_at P first last func ce reserved dst)
-    store_current (\u. ^value_only_write_at P first last func ce reserved dst)` by
-    (qunabbrev_tac `store_current` >> CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
-     ho_match_mp_tac (full_beta write_step_copy_at_offset_roots) >> conj_tac
-     >- (match_mp_tac (full_beta write_step_add_literal) >> asm_rewrite_tac[]) >>
-     gen_tac >> write_roots_store_tac) >>
-  mp_tac (full_beta (Q.INST [
-    `pre` |-> `^value_only_write_at P first last func ce reserved dst`,
-    `midpost` |-> `^value_only_write_at P first last func ce reserved dst`,
-    `final` |-> `\u. ^value_only_write_at P first last func ce reserved dst`,
-    `m` |-> `store_current`, `tail` |-> `store_multi_results dst operands (offset + 32)`]
-    (INST_TYPE [alpha |-> ``:unit``, beta |-> ``:unit``] write_step_ignore_bind_roots))) >>
-  impl_tac
-  >- (conj_tac >- first_assum (ACCEPT_TAC o full_beta) >>
-      first_assum (qspec_then `offset + 32` ACCEPT_TAC)) >>
-  qunabbrev_tac `store_current` >>
-  PURE_REWRITE_TAC [comp_ignore_bind_def, comp_bind_assoc] >> BETA_TAC >> DISCH_THEN ACCEPT_TAC
-QED
+val write_step_store_multi_results_roots = write_step_store_multi_results;
 
 Triviality write_step_zero_words:
   ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
@@ -4962,11 +4974,7 @@ Proof
   disch_then (funpow 2 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
   write_bind_tac ``:vyper_value`` `\vv. ^write_at P first last func ce reserved buf` >>
   conj_tac
-  >- (ho_match_mp_tac (full_beta (Q.INST [
-        `frame` |-> `\issued. ^usable_write_operand P func issued buf`]
-        (INST_TYPE [alpha |-> ``:vyper_value``] write_step_keep_issued))) >>
-      conj_tac >- first_assum ACCEPT_TAC >>
-      MATCH_ACCEPT_TAC (GEN_ALL (full_beta usable_write_operand_mono))) >>
+  >- (match_mp_tac (full_beta write_step_keep_destination) >> first_assum ACCEPT_TAC) >>
   qx_gen_tac `vv` >>
   ho_match_mp_tac (full_beta write_step_add_literal_bind) >>
   conj_tac >- first_assum ACCEPT_TAC >>
@@ -5124,30 +5132,42 @@ QED
 
 Triviality write_step_emit_op_frame:
   opc <> INVOKE /\
-  (!id out ops v issued. mem_write_ops (mk_inst id opc operands [out]) = SOME ops /\
-                         ops.iao_ofst = Var v /\ frame issued ==>
-    ^usable_write_address P func issued v) ==>
+  (!id out ops v roots. mem_write_ops (mk_inst id opc operands [out]) = SOME ops /\
+                        ops.iao_ofst = Var v /\ frame roots ==>
+    ^separated_write_operand P func roots (Var v)) ==>
   ^(inst [alpha |-> ``:operand``] write_step) last
-    (\issued st. ^write_base_invariant P first last func ce reserved issued st /\ frame issued)
+    (\roots st. ^value_only_write_invariant P first last func ce reserved roots st /\ frame roots)
     (emit_op opc operands)
-    (\value issued st. ^write_base_invariant P first last func ce reserved issued st /\ frame issued)
+    (\value roots st. ^value_only_write_invariant P first last func ce reserved roots st /\ frame roots)
 Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
   conj_tac >- simp[ci_mono_emit_op] >>
-  rpt gen_tac >> disch_then
+  map_every qx_gen_tac [`roots`, `st`, `value`, `next`] >> disch_then
     (CONJUNCTS_THEN2 (CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC) STRIP_ASSUME_TAC) >>
-  rename1 `emit_op opc operands st = (value,next)` >>
   drule added_insts_emit_op >> strip_tac >>
-  qexists_tac `issued` >> conj_tac >- simp[] >>
+  `!ops addr. mem_write_ops (mk_inst st.cs_next_id opc operands [q]) = SOME ops /\
+               ops.iao_ofst = Var addr ==>
+      ^separated_write_operand P func roots (Var addr)` by
+    (BETA_TAC >> rpt gen_tac >> strip_tac >>
+     qpat_assum `!id out ops v rs. mem_write_ops _ = SOME ops /\ _ ==> _`
+       (qspecl_then [`st.cs_next_id`, `q`, `ops`, `addr`, `roots`] match_mp_tac) >>
+     asm_rewrite_tac[AND_CLAUSES]) >>
+  qexists_tac `roots` >> conj_tac >- simp[INTER_SUBSET] >>
   conj_tac >| [ALL_TAC, first_assum ACCEPT_TAC] >>
-  match_mp_tac (full_beta (Q.INST [`before_emit` |-> `st`]
-    write_root_invariant_append)) >>
+  match_mp_tac (full_beta (Q.INST [`before_emit` |-> `st`] value_only_write_append_current)) >>
   conj_tac >- first_assum ACCEPT_TAC >>
-  simp[] >> rpt gen_tac >> strip_tac >>
-  rename1 `ops.iao_ofst = Var addr` >>
-  qpat_assum `!id out ops v issued. mem_write_ops _ = SOME ops /\ _ ==> _`
-    (qspecl_then [`st.cs_next_id`, `q`, `ops`, `addr`, `issued`] mp_tac) >>
-  fs[mk_inst_def]
+  conj_tac
+  >- (match_mp_tac (full_beta (Q.INST [`before_emit` |-> `st`]
+        write_root_invariant_append)) >>
+      conj_tac >- qpat_assum `_ /\ SND roots SUBSET FST roots /\ _`
+        (ACCEPT_TAC o CONJUNCT1) >>
+      asm_simp_tac (srw_ss()) [] >> map_every qx_gen_tac [`ops`, `addr`] >> strip_tac >>
+      qpat_assum `!ops addr. mem_write_ops _ = SOME ops /\ _ ==> _`
+        (qspecl_then [`ops`, `addr`] (mp_tac o full_beta)) >> asm_simp_tac (srw_ss()) []) >>
+  asm_simp_tac (srw_ss()) [mk_inst_def] >>
+  map_every qx_gen_tac [`ops`, `addr`, `r`] >> strip_tac >>
+  qpat_assum `!ops addr. mem_write_ops _ = SOME ops /\ _ ==> _`
+    (qspecl_then [`ops`, `addr`] (mp_tac o full_beta)) >> asm_simp_tac (srw_ss()) [mk_inst_def]
 QED
 
 Triviality write_step_staticcall:
@@ -5158,7 +5178,7 @@ Triviality write_step_staticcall:
 Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
   match_mp_tac (full_beta (Q.INST [
-    `frame` |-> `\issued. ^usable_write_operand P func issued dst`]
+    `frame` |-> `\roots. ^separated_write_operand P func roots dst`]
     write_step_emit_op_frame)) >>
   simp[mk_inst_def, mem_write_ops_def]
 QED
@@ -5182,7 +5202,8 @@ fun forget_write_address_tac result_ty =
     `pre'` |-> `^write_base_invariant P first last func ce reserved`,
     `post'` |-> `\v. ^write_base_invariant P first last func ce reserved`]
     (INST_TYPE [alpha |-> result_ty] write_step_consequence))) >>
-  conj_tac >- SIMP_TAC bool_ss [] >> conj_tac >| [ALL_TAC, SIMP_TAC bool_ss []];
+  conj_tac >- (rpt gen_tac >> DISCH_THEN (ACCEPT_TAC o CONJUNCT1)) >>
+  conj_tac >| [ALL_TAC, rpt gen_tac >> DISCH_THEN ACCEPT_TAC];
 
 Triviality write_step_keccak_buffer:
   ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
@@ -5197,7 +5218,7 @@ Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
   allocate_write_buffer_tac `buf` >> write_allocated_word_tac `buf.buf_operand` >>
   forget_write_address_tac ``:operand`` >>
-  match_mp_tac (full_beta write_base_nonwriting) >> simp[no_write_emit_rule `SHA3`]
+  match_mp_tac (full_beta write_base_nonwriting) >> MATCH_ACCEPT_TAC (no_write_or_invoke_emit_rule `SHA3`)
 QED
 
 Triviality write_step_keccak_words:
@@ -5218,14 +5239,16 @@ Proof
 QED
 
 val finish_staticcall_load_tac =
-  write_no_write_bind_tac >>
+  ho_match_mp_tac (full_beta write_step_nonwriting_bind) >>
+  conj_tac >- MATCH_ACCEPT_TAC (no_write_or_invoke_emit_rule `GAS`) >>
+  gen_tac >>
   write_staticcall_tac `out.buf_operand` >>
   PURE_REWRITE_TAC [comp_ignore_bind_def] >>
   ho_match_mp_tac (full_beta write_step_nonwriting_bind) >>
-  conj_tac >- simp[full_beta no_write_emit_void, mk_inst_def, mem_write_ops_def] >>
+  conj_tac >- simp[full_beta no_write_or_invoke_emit_void, mk_inst_def, mem_write_ops_def] >>
   gen_tac >>
   forget_write_address_tac ``:operand`` >>
-  match_mp_tac (full_beta write_base_nonwriting) >> simp[no_write_emit_rule `MLOAD`];
+  match_mp_tac (full_beta write_base_nonwriting) >> MATCH_ACCEPT_TAC (no_write_or_invoke_emit_rule `MLOAD`);
 
 Triviality write_step_sha_word_buffer:
   ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
@@ -5276,7 +5299,7 @@ Proof
   PURE_REWRITE_TAC [builtinHashingTheory.compile_sha256_bytes_def] >>
   ntac 2 (write_bind_tac ``:operand`` `\v. ^write_base_invariant P first last func ce reserved` >>
     conj_tac >- (match_mp_tac (full_beta write_base_nonwriting) >>
-                 simp (map no_write_emit_rule [`ADD`, `MLOAD`])) >> gen_tac) >>
+                 simp (map no_write_or_invoke_emit_rule [`ADD`, `MLOAD`])) >> gen_tac) >>
   allocate_write_buffer_tac `out` >> finish_staticcall_load_tac
 QED
 
@@ -5356,16 +5379,66 @@ Triviality write_step_named_alloca:
 Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
   conj_tac >- simp[ci_mono_emit_inst] >>
-  rpt gen_tac >> disch_then (CONJUNCTS_THEN2 ASSUME_TAC STRIP_ASSUME_TAC) >>
+  map_every qx_gen_tac [`roots`, `st`, `u`, `next`] >>
+  disch_then (CONJUNCTS_THEN2 ASSUME_TAC STRIP_ASSUME_TAC) >>
+  qpat_assum `_ /\ SND roots SUBSET FST roots /\ _`
+    (assume_tac o CONJUNCT1) >>
   drule added_insts_emit_inst >> strip_tac >>
+  qabbrev_tac `alloc = mk_inst st.cs_next_id ALLOCA [Lit (n2w sz)] [v]` >>
   mp_tac (full_beta (Q.INST [
     `before_emit` |-> `st`, `after_emit` |-> `next`,
+    `issued` |-> `FST (roots:string set # string set)`,
     `opc` |-> `ALLOCA`, `operands` |-> `[Lit (n2w sz)]`, `v` |-> `v:string`]
     write_root_invariant_added_alloca)) >>
-  impl_tac >- (conj_tac >- first_assum ACCEPT_TAC >> simp[]) >>
+  impl_tac >- (conj_tac >- first_assum ACCEPT_TAC >> simp[Abbr `alloc`]) >>
   disch_then (funpow 2 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
-  qexists_tac `v INSERT issued` >> conj_tac >- simp[SUBSET_DEF] >>
-  conj_tac >- first_assum ACCEPT_TAC >> simp[]
+  qexists_tac `(v INSERT FST roots,SND roots)` >>
+  conj_tac >- simp[SUBSET_DEF, IN_INTER] >>
+  conj_tac
+  >- (match_mp_tac (full_beta (Q.INST [`before_emit` |-> `st`] value_only_write_append)) >>
+      ntac 2 (conj_tac >- first_assum ACCEPT_TAC) >>
+      asm_simp_tac (srw_ss()) [Abbr `alloc`, mk_inst_def, mem_write_ops_def, SUBSET_DEF]) >>
+  PURE_REWRITE_TAC [pairTheory.FST, pairTheory.SND] >>
+  conj_tac >- simp[] >>
+  `ci_mono first st /\ ci_mono next last /\ fn_has_code first last func` by
+    (qpat_assum `ci_mono first st /\ _` (strip_assume_tac o BETA_RULE) >> simp[]) >>
+  `MEM alloc (fn_insts func)` by
+    (irule added_insts_function_member >> qexistsl_tac [`st`, `next`] >>
+     fs[ci_mono_def] >> metis_tac[fn_has_code_split, cs_extends_trans]) >>
+  `MEM alloc (added_insts st last)` by
+    (mp_tac (Q.INST [`a` |-> `st`, `b` |-> `next`, `c` |-> `last`]
+       added_insts_append) >> fs[ci_mono_def]) >>
+  `v NOTIN FST roots` by
+    (spose_not_then assume_tac >>
+     qpat_assum `ci_mono first st /\ _` (strip_assume_tac o BETA_RULE) >>
+     `reserved v alloc` by
+       (first_assum irule >> simp[Abbr `alloc`, mk_inst_def]) >>
+     qpat_assum `!w inst. reserved w inst ==> _`
+       (qspecl_then [`v`, `alloc`] mp_tac) >>
+     asm_simp_tac (srw_ss()) [Abbr `alloc`, mk_inst_def]) >>
+  `v IN ptr_roots P func` by
+    (simp[ptr_roots_def, alloca_roots_def] >> disj1_tac >> disj1_tac >>
+     qexists_tac `alloc` >> simp[Abbr `alloc`, mk_inst_def, inst_output_def]) >>
+  `v IN pointer_derived_vars func {v}` by
+    (mp_tac (Q.INST [`roots` |-> `{v}`, `fn` |-> `func`] pointer_derived_vars_roots) >>
+     simp[SUBSET_DEF]) >>
+  qpat_assum `_ /\ SND roots SUBSET FST roots /\ _` (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  qx_gen_tac `w` >> PURE_REWRITE_TAC [venomStateTheory.operand_11] >>
+  disch_then (SUBST1_TAC o SYM) >>
+  qx_gen_tac `r` >> disch_tac >> spose_not_then assume_tac >>
+  `r IN alloca_roots func` by
+    (qpat_assum `SND roots SUBSET alloca_roots func`
+       (match_mp_tac o REWRITE_RULE [SUBSET_DEF]) >>
+     first_assum ACCEPT_TAC) >>
+  `r IN ptr_roots P func` by simp[ptr_roots_def] >>
+  `r = v` by
+    (qpat_assum `inline_ptr_single_root P func (Var v)`
+       (qspecl_then [`r`, `v`] mp_tac o SIMP_RULE (srw_ss()) [inline_ptr_single_root_def]) >>
+     asm_rewrite_tac[]) >>
+  qpat_x_assum `r = v` SUBST_ALL_TAC >>
+  qpat_assum `SND roots SUBSET FST roots`
+    (qspec_then `v` mp_tac o REWRITE_RULE [SUBSET_DEF]) >>
+  asm_rewrite_tac[]
 QED
 
 Triviality write_step_declared_local_alloca:
@@ -5388,8 +5461,20 @@ Proof
   conj_tac >- SIMP_TAC bool_ss [] >> conj_tac
   >- (match_mp_tac (full_beta write_step_named_alloca) >> simp[]) >>
   rpt gen_tac >> disch_then (CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC) >>
-  match_mp_tac (full_beta write_root_invariant_rebind_usable) >>
-  conj_tac >> first_assum ACCEPT_TAC
+  qpat_assum `_ /\ SND _ SUBSET FST _ /\ _`
+    (CONJUNCTS_THEN2 ASSUME_TAC (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC)) >>
+  qpat_assum `_ /\ (!v'. Var v = Var v' ==> _)`
+    (CONJUNCTS_THEN ASSUME_TAC) >>
+  conj_tac
+  >- (match_mp_tac (full_beta (Q.INST [`ce` |-> `ce`, `opnd` |-> `Var v`]
+        write_root_invariant_rebind_usable)) >>
+      conj_tac >> first_assum ACCEPT_TAC) >>
+  simp_tac bool_ss [compile_env_accfupds] >>
+  ntac 2 (conj_tac >- first_assum ACCEPT_TAC) >>
+  conj_tac
+  >- (map_every qx_gen_tac [`key`, `w`, `n`] >>
+      Cases_on `key = name` >> simp[FLOOKUP_UPDATE] >> metis_tac[]) >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Triviality write_step_snapshot_value:
@@ -5423,9 +5508,12 @@ Proof
   PURE_REWRITE_TAC [compile_word_copy_loop_base_def, LET_THM, comp_ignore_bind_def,
                     word_scale_def, REFL_CLAUSE, COND_CLAUSES] >> BETA_TAC >>
   PURE_REWRITE_TAC [REFL_CLAUSE, COND_CLAUSES] >>
-  ntac 10 write_no_write_bind_tac >>
+  ntac 7 write_no_write_bind_tac >>
+  ho_match_mp_tac (full_beta write_step_nonwriting_bind) >>
+  conj_tac >- simp[no_write_or_invoke_emit_rule `EQ`] >>
+  gen_tac >> ntac 2 write_no_write_bind_tac >>
   ntac 3 (ho_match_mp_tac (full_beta write_step_nonwriting_bind) >> conj_tac
-    >- simp[full_beta no_write_ptr_load, full_beta no_write_scaled_source_offset] >> gen_tac) >>
+    >- simp[full_beta no_write_or_invoke_ptr_load, full_beta no_write_scaled_source_offset] >> gen_tac) >>
   ho_match_mp_tac (full_beta (Q.INST [
     `post` |-> `\u. ^write_at P first last func ce reserved dst`]
     (INST_TYPE [alpha |-> ``:unit``, beta |-> ``:string``] write_step_bind))) >>
@@ -5434,9 +5522,10 @@ Proof
      PURE_REWRITE_TAC [COND_CLAUSES]
      >- (ho_match_mp_tac (full_beta write_step_immutable_word_store) >> simp[]) >>
      ho_match_mp_tac (full_beta write_step_nonwriting) >>
-     simp[full_beta no_write_emit_void, mk_inst_def, mem_write_ops_def]) >>
+     simp[full_beta no_write_or_invoke_emit_void, mk_inst_def, mem_write_ops_def]) >>
   gen_tac >> ntac 3 write_no_write_bind_tac >>
-  ho_match_mp_tac (full_beta write_step_nonwriting) >> simp[full_beta no_write_primitives]
+  ho_match_mp_tac (full_beta write_step_nonwriting) >>
+  simp[full_beta no_write_or_invoke_loop_primitives]
 QED
 
 Triviality write_step_store_immutable_bytestring:
@@ -5488,30 +5577,29 @@ Triviality write_step_memory_assignment_copy:
     (\u. ^write_at P first last func ce reserved dst)
 Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
-  write_bind_tac ``:buffer`` `\buf issued st.
-    ^write_at P first last func ce reserved buf.buf_operand issued st /\
-    ^usable_write_operand P func issued dst` >>
+  write_bind_tac ``:buffer`` `\buf roots st.
+    ^write_at P first last func ce reserved buf.buf_operand roots st /\
+    ^separated_write_operand P func roots dst` >>
   conj_tac
-  >- (ho_match_mp_tac (full_beta (Q.INST [
-        `frame` |-> `\issued. ^usable_write_operand P func issued dst`]
-        (INST_TYPE [alpha |-> ``:buffer``] write_step_keep_issued))) >>
-      conj_tac >- (match_mp_tac (full_beta write_step_alloc_buffer) >> simp[]) >>
-      MATCH_ACCEPT_TAC (GEN_ALL (full_beta usable_write_operand_mono))) >>
+  >- (match_mp_tac (full_beta (Q.INST [
+        `pre` |-> `^write_base_invariant P first last func ce reserved`,
+        `post` |-> `\buf. ^write_at P first last func ce reserved buf.buf_operand`]
+        (INST_TYPE [alpha |-> ``:buffer``] write_step_keep_destination_frame))) >>
+      conj_tac >- (rpt gen_tac >> DISCH_THEN ACCEPT_TAC) >>
+      conj_tac >- (rpt gen_tac >> DISCH_THEN (ACCEPT_TAC o CONJUNCT1)) >>
+      match_mp_tac (full_beta write_step_alloc_buffer) >> simp[]) >>
   qx_gen_tac `buf` >>
-  write_ignore_tac `\issued st.
-    ^write_at P first last func ce reserved buf.buf_operand issued st /\
-    ^usable_write_operand P func issued dst` >>
+  write_ignore_tac `\roots st.
+    ^write_at P first last func ce reserved buf.buf_operand roots st /\
+    ^separated_write_operand P func roots dst` >>
   conj_tac
-  >- (ho_match_mp_tac (full_beta (Q.INST [
-        `frame` |-> `\issued. ^usable_write_operand P func issued dst`]
-        (INST_TYPE [alpha |-> ``:unit``] write_step_keep_issued))) >>
-      conj_tac >- MATCH_ACCEPT_TAC (full_beta write_step_copy_memory) >>
-      MATCH_ACCEPT_TAC (GEN_ALL (full_beta usable_write_operand_mono))) >>
+  >- (write_roots_keep_at_tac ``:unit`` ``buf.buf_operand`` ``buf.buf_operand`` >>
+      MATCH_ACCEPT_TAC (full_beta write_step_copy_memory)) >>
   ho_match_mp_tac (full_beta (Q.INST [
     `pre'` |-> `^write_at P first last func ce reserved dst`,
     `post'` |-> `\u. ^write_at P first last func ce reserved dst`]
     (INST_TYPE [alpha |-> ``:unit``] write_step_consequence))) >>
-  conj_tac >- SIMP_TAC bool_ss [] >>
+  conj_tac >- (rpt gen_tac >> disch_then (fn th => ACCEPT_TAC (CONJ (CONJUNCT1 (CONJUNCT1 th)) (CONJUNCT2 th)))) >>
   conj_tac >- (match_mp_tac (full_beta write_step_store_memory) >> simp[]) >>
   SIMP_TAC bool_ss []
 QED
@@ -5542,18 +5630,20 @@ Proof
        match_mp_tac (full_beta write_step_typed_assignment_source) >> simp[]) >>
    qx_gen_tac `value` >> IF_CASES_TAC) >>
   (FIRST [close_write_tac (ho_match_mp_tac (full_beta write_step_nonwriting) >>
-      simp[full_beta no_write_emit_void, mk_inst_def, mem_write_ops_def,
+      simp[full_beta no_write_or_invoke_emit_void, mk_inst_def, mem_write_ops_def,
            full_beta (cj 1 no_write_store_slots)]),
     close_write_tac (ho_match_mp_tac (full_beta write_step_immutable_word_store) >>
       first_assum ACCEPT_TAC),
     ALL_TAC]) >>
   IF_CASES_TAC >- (match_mp_tac (full_beta write_step_store_immutable_bytestring) >> simp[]) >>
   IF_CASES_TAC
-  >- (write_no_write_bind_tac >> ho_match_mp_tac (full_beta write_step_immutable_word_store) >>
+  >- (ho_match_mp_tac (full_beta write_step_nonwriting_bind) >>
+      conj_tac >- prove_readonly_suffix_tac >>
+      gen_tac >> ho_match_mp_tac (full_beta write_step_immutable_word_store) >>
       first_assum ACCEPT_TAC) >>
   mp_tac (full_beta (Q.INST [
     `imm` |-> `cenv.ce_imm_alloca`, `src` |-> `value:operand`,
-    `frame` |-> `\issued. ^usable_write_operand P func issued dst`]
+    `frame` |-> `\roots. ^separated_write_operand P func roots dst`]
     write_step_immutable_store_words)) >>
   impl_tac >- first_assum ACCEPT_TAC >>
   disch_then (qspecl_then [`(sz + 31) DIV 32`, `0`] ACCEPT_TAC)
@@ -5601,19 +5691,27 @@ Proof
     `post'` |-> `\u. ^write_at P first last func local_env reserved (Var v)`]
     (INST_TYPE [alpha |-> ``:unit``] write_step_consequence))) >>
   conj_tac
-  >- (BETA_TAC >> rpt gen_tac >> disch_tac >> conj_tac >- first_assum ACCEPT_TAC >>
-      match_mp_tac (full_beta (Q.INST [`name` |-> `name`,
-        `opnd` |-> `Var v`, `sz` |-> `sz`, `ce` |-> `local_env`]
-        write_root_invariant_lookup_memory)) >>
-      conj_tac >> first_assum ACCEPT_TAC) >>
-  conj_tac >| [ALL_TAC, SIMP_TAC bool_ss []] >>
+  >- (map_every qx_gen_tac [`roots`, `st`] >> disch_tac >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      qpat_assum `_ /\ SND roots SUBSET FST roots /\ _`
+        (CONJUNCTS_THEN2 ASSUME_TAC (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC)) >>
+      conj_tac
+      >- (match_mp_tac (full_beta (Q.INST [`name` |-> `name`,
+           `opnd` |-> `Var v`, `sz` |-> `sz`, `ce` |-> `local_env`]
+           write_root_invariant_lookup_memory)) >>
+          conj_tac >> first_assum ACCEPT_TAC) >>
+      qx_gen_tac `w` >> PURE_REWRITE_TAC [venomStateTheory.operand_11] >>
+      disch_then (SUBST1_TAC o SYM) >>
+      qpat_assum `!nm w size. FLOOKUP local_env.ce_vars nm = SOME (PtrVar (Var w) size) ==> _`
+        (qspecl_then [`name`, `v`, `sz`] (drule_then ACCEPT_TAC))) >>
+  conj_tac >| [ALL_TAC, rpt gen_tac >> disch_then (ACCEPT_TAC o CONJUNCT1)] >>
   IF_CASES_TAC
   >- (match_mp_tac (full_beta write_step_store_or_copy) >> simp[]) >>
   match_mp_tac (full_beta write_step_assign_value) >> simp[]
 QED
 
 Triviality no_write_begin_slot_loop:
-  ^(inst [alpha |-> ``:string # string # string``] no_write_step)
+  ^(inst [alpha |-> ``:string # string # string``] instruction_suffix_step) (^no_write_or_invoke)
     (begin_slot_loop tag cnt)
 Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
@@ -5623,21 +5721,25 @@ QED
 
 Triviality no_write_clear_slot_words:
   (opc = SSTORE \/ opc = TSTORE) ==>
-  !n off. ^(inst [alpha |-> ``:unit``] no_write_step) (clear_slot_words opc dst off n)
+  !n off. ^(inst [alpha |-> ``:unit``] instruction_suffix_step) (^no_write_or_invoke)
+    (clear_slot_words opc dst off n)
 Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >> Induct
   >- simp[clear_slot_words_def, added_insts_return_every] >>
   gen_tac >> PURE_REWRITE_TAC [clear_slot_words_def, comp_ignore_bind_def] >>
   rpt (FIRST [no_writes_step_tac,
-     close_write_tac (Cases_on `opc` >> gvs[full_beta no_write_emit_void, mk_inst_def, mem_write_ops_def]),
+     close_write_tac (Cases_on `opc` >>
+       gvs[full_beta no_write_or_invoke_emit_void, mk_inst_def, mem_write_ops_def]),
      IF_CASES_TAC, gen_tac])
 QED
 
 Triviality no_write_clear_slots:
   (!cenv dst ty opc. (opc = SSTORE \/ opc = TSTORE) ==>
-    ^(inst [alpha |-> ``:unit``] no_write_step) (compile_store_empty_slots cenv dst ty opc)) /\
+    ^(inst [alpha |-> ``:unit``] instruction_suffix_step) (^no_write_or_invoke)
+      (compile_store_empty_slots cenv dst ty opc)) /\
   (!cenv dst tys off opc. (opc = SSTORE \/ opc = TSTORE) ==>
-    ^(inst [alpha |-> ``:unit``] no_write_step) (compile_clear_slot_members cenv dst tys off opc))
+    ^(inst [alpha |-> ``:unit``] instruction_suffix_step) (^no_write_or_invoke)
+      (compile_clear_slot_members cenv dst tys off opc))
 Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
   ho_match_mp_tac compile_store_empty_slots_ind >>
@@ -5666,7 +5768,7 @@ Proof
   FIRST [
     close_write_tac (match_mp_tac (full_beta write_step_store_or_copy) >> simp[]),
     close_write_tac (ho_match_mp_tac (full_beta write_step_nonwriting) >>
-      simp[full_beta no_write_emit_void, mk_inst_def, mem_write_ops_def]),
+      simp[full_beta no_write_or_invoke_emit_void, mk_inst_def, mem_write_ops_def]),
     ho_match_mp_tac (full_beta write_step_immutable_word_store) >> first_assum ACCEPT_TAC]
 QED
 
@@ -5710,7 +5812,7 @@ Proof
             (INST_TYPE [alpha |-> ``:unit``] write_step_consequence))) >>
           conj_tac >- SIMP_TAC bool_ss [] >>
           conj_tac >- (match_mp_tac (full_beta write_step_store_at_loc) >> first_assum ACCEPT_TAC) >>
-          SIMP_TAC bool_ss []) >>
+          rpt gen_tac >> disch_then (ACCEPT_TAC o CONJUNCT1)) >>
       forget_write_address_tac ``:unit`` >>
       match_mp_tac (full_beta write_base_nonwriting) >>
       Cases_on `loc = SOME LocTransient` >> PURE_ASM_REWRITE_TAC [COND_CLAUSES] >>
@@ -5742,14 +5844,14 @@ Proof
   PURE_ASM_REWRITE_TAC [optionTheory.option_case_def] >> BETA_TAC
   >- (forget_write_address_tac ``:unit`` >>
       match_mp_tac (full_beta write_base_nonwriting) >>
-      simp[full_beta no_write_emit_void, mk_inst_def, mem_write_ops_def]) >>
+      simp[full_beta no_write_or_invoke_emit_void, mk_inst_def, mem_write_ops_def]) >>
   ho_match_mp_tac (full_beta (Q.INST [
     `pre'` |-> `^write_at P first last func ce reserved (FST (desc:operand # data_location option # place_ty option))`,
     `post'` |-> `\u. ^write_at P first last func ce reserved (FST (desc:operand # data_location option # place_ty option))`]
     (INST_TYPE [alpha |-> ``:unit``] write_step_consequence))) >>
   conj_tac >- SIMP_TAC bool_ss [] >>
   conj_tac >- (match_mp_tac (full_beta write_step_assign_value) >> simp[]) >>
-  SIMP_TAC bool_ss []
+  rpt gen_tac >> disch_then (ACCEPT_TAC o CONJUNCT1)
 QED
 
 val no_write_ordinary_tac =
@@ -5757,8 +5859,8 @@ val no_write_ordinary_tac =
     pairarg_tac >> BETA_TAC, gen_tac]);
 
 Triviality no_write_clamp:
-  ^(inst [alpha |-> ``:unit``] no_write_step) (compile_clamp value ty) /\
-  ^(inst [alpha |-> ``:operand``] no_write_step) (clamp_and_return value ty)
+  ^(inst [alpha |-> ``:unit``] instruction_suffix_step) (^no_write_or_invoke) (compile_clamp value ty) /\
+  ^(inst [alpha |-> ``:operand``] instruction_suffix_step) (^no_write_or_invoke) (clamp_and_return value ty)
 Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> conj_tac >>
   PURE_REWRITE_TAC [exprLoweringTheory.clamp_and_return_def,
@@ -5769,12 +5871,12 @@ Proof
 QED
 
 val no_write_arithmetic_bind_tac =
-  ho_match_mp_tac (full_beta no_write_bind) >> conj_tac;
+  ho_match_mp_tac (full_beta instruction_suffix_bind) >> conj_tac;
 
 val no_write_arithmetic_atom_tac =
-  close_write_tac (SIMP_TAC (srw_ss()) (map full_beta
-    [no_write_clamp, no_write_primitives, no_write_emit_void] @
-    [mk_inst_def, mem_write_ops_def]));
+  close_write_tac (simp (map full_beta
+    [no_write_clamp, no_write_or_invoke_loop_primitives, no_write_or_invoke_emit_void] @
+    [added_insts_return_every, mk_inst_def, mem_write_ops_def]));
 
 fun no_write_arithmetic_step_tac (goal as (_, tm)) =
   let
@@ -5784,6 +5886,9 @@ fun no_write_arithmetic_step_tac (goal as (_, tm)) =
   in
     (if same_const head ``comp_bind`` then
        no_write_arithmetic_bind_tac
+     else if same_const head ``emit_op`` then
+       match_mp_tac (full_beta (Q.INST [`ok` |-> `^no_write_or_invoke`] instruction_suffix_emit_op)) >>
+       REPEAT IF_CASES_TAC >> simp[mk_inst_def, mem_write_ops_def]
      else if is_cond action then IF_CASES_TAC
      else if can TypeBase.dest_case action then CASE_TAC
      else (no_write_arithmetic_atom_tac ORELSE IF_CASES_TAC)) goal
@@ -5791,7 +5896,8 @@ fun no_write_arithmetic_step_tac (goal as (_, tm)) =
     (FIRST [gen_tac, pairarg_tac >> BETA_TAC] goal);
 
 Triviality no_write_binop:
-  ^(inst [alpha |-> ``:operand``] no_write_step) (compile_binop bop x y ty bas exp)
+  ^(inst [alpha |-> ``:operand``] instruction_suffix_step) (^no_write_or_invoke)
+    (compile_binop bop x y ty bas exp)
 Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> Cases_on `bop` >>
   PURE_REWRITE_TAC [exprLoweringTheory.compile_binop_def,
@@ -5812,12 +5918,12 @@ Proof
 QED
 
 Triviality no_write_augassign_load:
-  ^(inst [alpha |-> ``:operand``] no_write_step)
+  ^(inst [alpha |-> ``:operand``] instruction_suffix_step) (^no_write_or_invoke)
     (if loc = LocCode then compile_ptr_load ctor imm loc dst
      else emit_op (case loc of LocStorage => SLOAD | LocTransient => TLOAD | _ => MLOAD) [dst])
 Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> Cases_on `loc` >>
-  simp (full_beta no_write_ptr_load :: map no_write_emit_rule [`MLOAD`, `SLOAD`, `TLOAD`])
+  simp (full_beta no_write_or_invoke_ptr_load :: map no_write_or_invoke_emit_rule [`MLOAD`, `SLOAD`, `TLOAD`])
 QED
 
 Triviality write_step_augassign_store:
@@ -5866,7 +5972,7 @@ Proof
   Cases_on `desc1` >> PURE_REWRITE_TAC [optionTheory.option_case_def] >> BETA_TAC
   >- (forget_write_address_tac ``:unit`` >>
       match_mp_tac (full_beta write_base_nonwriting) >>
-      simp[full_beta no_write_emit_void, mk_inst_def, mem_write_ops_def]) >>
+      simp[full_beta no_write_or_invoke_emit_void, mk_inst_def, mem_write_ops_def]) >>
   REPEAT (CHANGED_TAC (PURE_REWRITE_TAC [fragFuelTheory.comp_bind_return] >> BETA_TAC)) >>
   ho_match_mp_tac (full_beta write_step_nonwriting_bind) >>
   conj_tac >- MATCH_ACCEPT_TAC (full_beta no_write_augassign_load) >>
@@ -5887,7 +5993,7 @@ Proof
     (INST_TYPE [alpha |-> ``:unit``] write_step_consequence))) >>
   conj_tac >- SIMP_TAC bool_ss [] >>
   conj_tac >- (match_mp_tac (full_beta write_step_augassign_store) >> simp[]) >>
-  SIMP_TAC bool_ss []
+  rpt gen_tac >> disch_then (ACCEPT_TAC o CONJUNCT1)
 QED
 
 Triviality write_step_copy_to_buffer:
@@ -5899,9 +6005,7 @@ Triviality write_step_copy_to_buffer:
 Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
   disch_then (STRIP_ASSUME_TAC o SIMP_RULE (srw_ss()) [MEM]) >>
-  ho_match_mp_tac (full_beta (Q.INST [
-    `frame` |-> `\issued. ^usable_write_operand P func issued dst`]
-    write_step_emit_void)) >>
+  match_mp_tac (full_beta write_step_emit_void_at_roots) >>
   simp[mk_inst_def, mem_write_ops_def]
 QED
 
@@ -5941,7 +6045,7 @@ Proof
           conj_tac >- (match_mp_tac (full_beta write_step_copy_to_buffer) >> simp[]) >>
           forget_write_address_tac ``:unit`` >>
           match_mp_tac (full_beta write_base_nonwriting) >>
-          simp[full_beta no_write_primitives, mk_inst_def, mem_write_ops_def]) >>
+          prove_readonly_suffix_tac) >>
       qunabbrev_tac `copy_imm` >>
       REPEAT (CHANGED_TAC (PURE_REWRITE_TAC [comp_ignore_bind_def, comp_bind_assoc] >> BETA_TAC)) >>
       DISCH_THEN ACCEPT_TAC) >>
@@ -5950,7 +6054,7 @@ Proof
   conj_tac >- (match_mp_tac (full_beta write_step_copy_to_buffer) >> simp[]) >>
   forget_write_address_tac ``:unit`` >>
   match_mp_tac (full_beta write_base_nonwriting) >>
-  simp[full_beta no_write_primitives, mk_inst_def, mem_write_ops_def]
+  prove_readonly_suffix_tac
 QED
 
 Triviality write_step_simple_deploy:
@@ -5967,7 +6071,7 @@ Proof
   conj_tac >- (match_mp_tac (full_beta write_step_copy_to_buffer) >> simp[]) >>
   forget_write_address_tac ``:unit`` >>
   match_mp_tac (full_beta write_base_nonwriting) >>
-  simp[full_beta no_write_primitives, mk_inst_def, mem_write_ops_def]
+  prove_readonly_suffix_tac
 QED
 
 Triviality no_write_fresh_vars:
@@ -6001,16 +6105,21 @@ Triviality write_step_invoke_void_roots:
     (\u. ^value_only_write_invariant P first last func ce reserved)
 Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
-  mp_tac (full_beta (Q.INST [
-    `pre` |-> `\issued st. T`, `post` |-> `\u issued st. T`,
-    `frame` |-> `\tags. ret_buf_label label ==> ?v rest. ops = Var v :: rest /\ v IN tags`,
-    `final_frame` |-> `\u tags. T`, `m` |-> `emit_void INVOKE (Label label :: ops)`]
-    (INST_TYPE [alpha |-> ``:unit``] write_step_keep_tags))) >>
-  PURE_REWRITE_TAC [AND_CLAUSES] >> disch_then match_mp_tac >> conj_tac
-  >- (match_mp_tac (full_beta write_base_nonwriting) >>
-      match_mp_tac (full_beta no_write_emit_void) >> simp[mk_inst_def, mem_write_ops_def]) >>
-  rpt gen_tac >> strip_tac >> drule added_insts_emit_void >> strip_tac >>
-  asm_simp_tac (srw_ss()) [mk_inst_def, mem_write_ops_def, decode_invoke_def]
+  ho_match_mp_tac (full_beta (Q.INST [
+    `pre'` |-> `\roots st. ^value_only_write_invariant P first last func ce reserved roots st /\
+      (ret_buf_label label ==> ?v rest. ops = Var v :: rest /\ v IN SND roots)`,
+    `post'` |-> `\u roots st. ^value_only_write_invariant P first last func ce reserved roots st /\
+      (ret_buf_label label ==> ?v rest. ops = Var v :: rest /\ v IN SND roots)`]
+    (INST_TYPE [alpha |-> ``:unit``] write_step_consequence))) >>
+  conj_tac >- (rpt gen_tac >> disch_then ACCEPT_TAC) >>
+  conj_tac >| [ALL_TAC, rpt gen_tac >> disch_then (ACCEPT_TAC o CONJUNCT1)] >>
+  match_mp_tac (full_beta (Q.INST [
+    `frame` |-> `\roots. ret_buf_label label ==> ?v rest. ops = Var v :: rest /\ v IN SND roots`]
+    (INST_TYPE [alpha |-> ``:unit``] write_step_nonwriting_classified))) >>
+  conj_tac >- (match_mp_tac (full_beta no_write_emit_void) >> simp[mk_inst_def, mem_write_ops_def]) >>
+  rpt gen_tac >> strip_tac >> Cases_on `emit_void INVOKE (Label label :: ops) st` >>
+  drule_then strip_assume_tac added_insts_emit_void >>
+  asm_simp_tac (srw_ss()) [mk_inst_def, decode_invoke_def]
 QED
 
 fun write_staging_tac env es flags tys =
@@ -6160,21 +6269,18 @@ Proof
            (drule_then mp_tac) >> asm_simp_tac (srw_ss()) []) >>
       match_mp_tac (full_beta write_step_keep_destination) >>
       mp_tac (full_beta (Q.INST [
-        `pre` |-> `\issued st. T`, `post` |-> `\v issued st. T`,
-        `frame` |-> `\tags. T`, `final_frame` |-> `\v tags. T`,
-        `m` |-> `emit_multi_op INVOKE (Label label :: ops) returned`]
-        (INST_TYPE [alpha |-> ``:operand list``] write_step_keep_tags))) >>
-      PURE_REWRITE_TAC [AND_CLAUSES] >> disch_then match_mp_tac >> conj_tac
-      >- (match_mp_tac (full_beta write_base_nonwriting) >>
-          MATCH_ACCEPT_TAC (full_beta no_write_invoke_multi)) >>
-      rpt gen_tac >> strip_tac >>
+        `frame` |-> `K T`, `m` |-> `emit_multi_op INVOKE (Label label :: ops) returned`]
+        (INST_TYPE [alpha |-> ``:operand list``] write_step_nonwriting_classified))) >>
+      PURE_REWRITE_TAC [combinTheory.K_THM, AND_CLAUSES, IMP_CLAUSES] >>
+      disch_then match_mp_tac >> conj_tac
+      >- MATCH_ACCEPT_TAC (full_beta no_write_invoke_multi) >>
+      rpt gen_tac >>
       mp_tac (full_beta (Q.INST [
-        `P` |-> `\i. ^excludes_write_origins func (SND (roots:string set # string set)) i /\
-                    ^classified_invoke_root (SND roots) i`,
+        `P` |-> `^classified_invoke_root (SND (roots:string set # string set))`,
         `prefix_len` |-> `LENGTH (state_insts st)`, `opc` |-> `INVOKE`,
         `ops` |-> `Label label :: ops`, `n` |-> `returned`]
         ctorCallFreeRulesTheory.every_state_insts_emit_multi_op_suffix)) >>
-      impl_tac >- asm_simp_tac (srw_ss()) [mk_inst_def, mem_write_ops_def, decode_invoke_def] >>
+      impl_tac >- asm_simp_tac (srw_ss()) [mk_inst_def, decode_invoke_def] >>
       disch_then (qspec_then `st` mp_tac) >>
       simp[ctorCallFreeRulesTheory.state_inst_suffix_def, added_insts_def,
            rich_listTheory.DROP_LENGTH_NIL, EVERY_CONJ]) >>
