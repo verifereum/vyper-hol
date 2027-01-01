@@ -1501,7 +1501,12 @@ Proof
   simp[check_toplevel_decl_def]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0004
+Theorem check_contract_function_return_type:
+  check_contract in_deploy layouts addr mods = SOME art /\
+  MEM (src,tls) mods /\
+  MEM (FunctionDecl vis mut nr rr name args dflts ret body) tls ==>
+  ret = NoneT \/ assignable_type (type_env_all_modules mods) ret \/
+  (vis = External /\ is_inf_bytestring_type ret)
 Proof
   strip_tac >>
   qpat_x_assum `check_contract _ _ _ _ = _` mp_tac >>
@@ -1510,16 +1515,6 @@ Proof
   simp[check_module_def, EVERY_MEM] >> strip_tac >>
   qpat_x_assum `!x. MEM x tls ==> check_toplevel_decl _ _ _ x` drule >>
   simp[check_toplevel_decl_def]
-QED
-*)
-Theorem check_contract_function_return_type:
-  check_contract in_deploy layouts addr mods = SOME art /\
-  MEM (src,tls) mods /\
-  MEM (FunctionDecl vis mut nr rr name args dflts ret body) tls ==>
-  ret = NoneT \/ assignable_type (type_env_all_modules mods) ret \/
-  (vis = External /\ is_inf_bytestring_type ret)
-Proof
-  cheat
 QED
 
 Theorem check_contract_deploy_nonreentrant:

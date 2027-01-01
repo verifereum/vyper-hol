@@ -1669,5 +1669,5 @@ Theorem type_stmt_inf_return_bounded:
   (type_stmt env (BaseT StringInfT) (Return (SOME e)) = SOME env' ⇒
   ∃n. expr_type e = BaseT (StringT n))
 Proof
-  cheat
+  simp[type_stmt_def, return_type_widens_to_def, AllCaseEqs()] >> metis_tac[]
 QED

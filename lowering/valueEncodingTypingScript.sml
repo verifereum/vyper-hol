@@ -11,21 +11,20 @@ Proof
   irule (PURE_REWRITE_RULE [ceil32_def] le_ceil32)
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0005
+Theorem value_has_type_val_wf:
+  (!tv v. value_has_type tv v /\ value_no_inf tv v ==> val_wf tv v) /\
+  (!tvs vs. values_have_types tvs vs /\ values_inf_leaves_ok (K F) tvs vs ==>
+            tuple_val_wf vs tvs) /\
+  (!tv n sparse. sparse_has_type tv n sparse /\ sparse_inf_leaves_ok (K F) tv sparse ==>
+                 kvs_val_wf sparse tv n) /\
+  (!tv vs. all_have_type tv vs /\ all_inf_leaves_ok (K F) tv vs ==>
+           elems_val_wf vs tv) /\
+  (!ftypes fields. struct_has_type ftypes fields /\ fields_inf_leaves_ok (K F) ftypes fields ==>
+                   fields_val_wf fields ftypes)
 Proof
   ho_match_mp_tac value_has_type_ind >>
-  rw[value_has_type_def, val_wf_def, type_memory_size_def] >>
+  rw[inf_leaves_ok_def, value_has_type_def, val_wf_def, type_memory_size_def] >>
   FIRST [drule_all typed_payload_fits_memory >> simp[], gvs[]]
-QED
-*)
-Theorem value_has_type_val_wf:
-  (!tv v. value_has_type tv v ==> val_wf tv v) /\
-  (!tvs vs. values_have_types tvs vs ==> tuple_val_wf vs tvs) /\
-  (!tv n sparse. sparse_has_type tv n sparse ==> kvs_val_wf sparse tv n) /\
-  (!tv vs. all_have_type tv vs ==> elems_val_wf vs tv) /\
-  (!ftypes fields. struct_has_type ftypes fields ==> fields_val_wf fields ftypes)
-Proof
-  cheat
 QED
 
 Theorem type_memory_size_fields_zip:
