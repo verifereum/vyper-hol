@@ -18,6 +18,7 @@ Ancestors
   venomPassSchedule venomWf venomInst venomState list
   o2ScfgDjumpSccpShape[qualified,ignore_grammar]
   o2LateSccp[qualified,ignore_grammar] o2RunStagesScratch[qualified,ignore_grammar]
+  o2MemMergeVisitScratch[qualified,ignore_grammar]
 
 (* ===== One carry per pass, in ae_dyn_sep_guard's form ===== *)
 
@@ -103,19 +104,7 @@ QED
 (* Position 43.  MemMerge is read by name and premises only.  Giver of the
    opcode premise: o2_no_dload_form_42 (o2GasChain), from the row
    at 30 and the steps to 42 by o2_no_dload_memmerge_input. *)
-Theorem mm_dyn_sep_guard:
-  fn_pass_step rpolicy (CFP_MemMerge F) observed sp f out /\
-  out.fpo_function = f' /\
-  o1_fn_shape_at ShapeO2 X f /\ wf_ssa f /\ all_reachable f /\
-  fn_entry_state f s /\ LENGTH s.vs_call_ctx.cc_calldata < dimword (:256) /\
-  EVERY (\i. i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES)
-    (fn_insts f) /\
-  ctx_agree R X X' /\ fn_calls_within R f /\ fn_calls_within R f' /\
-  dyn_sep_guard X f s ==>
-  dyn_sep_guard X' f' s
-Proof
-  cheat
-QED
+
 
 (* Position 49.  A run that fails the first of two merged asserts goes on in
    the output up to the merged one; what it visits there has no memory
@@ -277,7 +266,7 @@ fun removed q q' = ``
 
 (* FmpLowering's output to LoadElimination's input, one state.  Rows cited:
    39 make_ssa, 40 phi_elim, 41 sccp, 42 scfg, 43 mm.
-   Giver of no DLOAD at 42: as at mm_dyn_sep_guard. *)
+   Giver of no DLOAD at 42: as at o2MemMergeVisitScratchTheory.mm_dyn_sep_guard. *)
 Theorem o2_dyn_sep_guard_38_43:
   ^(walked ``38n`` ``43n``) /\
   EVERY (\i. i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES)

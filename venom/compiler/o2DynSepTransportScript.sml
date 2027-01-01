@@ -315,7 +315,7 @@ Proof
   irule scfg_phi_roots_env_corr >> simp[]
 QED
 
-Triviality visit_pair_roots_of:
+Theorem visit_pair_roots_of:
   visit_pair_ok V w' w ==> visit_pair_roots_ok V R' R w' w
 Proof
   PairCases_on `w'` >> PairCases_on `w` >>

@@ -89,7 +89,7 @@ Proof
   metis_tac[arithmeticTheory.LESS_EQ_REFL]
 QED
 
-Theorem mm_local_zero_trace_history_producer[local]:
+Theorem mm_local_zero_trace_history_producer:
   fn_inst_wf fn0 /\ ssa_form fn0 /\
   lookup_block s.vs_current_bb fn0.fn_blocks = SOME bb /\
   is = bb.bb_instructions /\ dfg = dfg_build_function fn0 /\
@@ -567,7 +567,7 @@ Proof
   simp[mmTransformTheory.mk_nop_from_def,mmTransformTheory.mk_zero_store_inst_def,mmTransformTheory.mk_calldatasize_inst_def,mmTransformTheory.mk_memzero_calldatacopy_def] >> strip_tac >> gvs[] >> CCONTR_TAC >> gvs[]
 QED
 
-Triviality mm_dload_mode_identity:
+Theorem mm_dload_mode_identity:
   EVERY (\i. i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES) bb.bb_instructions ==>
   transform_block_mode_supply dfg DloadMerge u bb = (bb,u)
 Proof
@@ -1061,6 +1061,11 @@ Proof
               `(sp with vs_inst_idx := h).vs_inst_idx = h /\
                (sp with vs_inst_idx := h).vs_current_bb = bb.bb_label` by
                 (simp[NoAsms] >> first_assum ACCEPT_TAC) >>
+              `!v. v NOTIN excluded ==> MEM v sk.irs_used_vars` by
+                (gen_tac >> qpat_assum
+                  `!v. ~MEM v sk.irs_used_vars ==> v IN excluded`
+                  (qspec_then `v` mp_tac) >> tautLib.TAUT_TAC) >>
+              qpat_x_assum `excluded = _` kall_tac >>
               asm_rewrite_tac[])) >>
       Cases_on `mode = DloadMerge` >> fs[] >> metis_tac[]) >>
   qspecl_then [`b`,`bb.bb_instructions`] strip_assume_tac venomExecSemanticsTheory.eval_phis_ok_or_error_defs

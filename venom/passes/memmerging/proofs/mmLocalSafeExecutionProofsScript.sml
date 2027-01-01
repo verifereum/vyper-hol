@@ -419,7 +419,7 @@ Proof
   gvs[mm_mem_ok_def, mm_static_mem_ok_def] >> metis_tac[]
 QED
 
-Theorem mm_local_exec_prefix_deterministic[local]:
+Theorem mm_local_exec_prefix_deterministic:
   !xs s t u. mm_local_exec_prefix fuel ctx xs s t /\
     mm_local_exec_prefix fuel ctx xs s u ==> t = u
 Proof
