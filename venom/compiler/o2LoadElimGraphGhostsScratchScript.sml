@@ -1751,3 +1751,82 @@ Proof
     (mp_tac o REWRITE_RULE [o2DynRootsDefsTheory.dyn_alloc_site_def]) >>
   simp[] >> strip_tac >> gvs[readonlyInvokeCopyFwdStepsDretTheory.contractABI_ceil32_eq_venomLayout]
 QED
+
+Triviality le_input_raw_mem_inv:
+  src_inv_of F o2_ptr_ok D C vs ==>
+  mem_inv raw_mem_ok C vs
+Proof
+  simp[o2PtrRowTheory.src_inv_of_def]
+QED
+
+Theorem le_lk_loc_dynamic_dalloca_no_new_byte:
+  ^le_in /\ ^le_lo /\ ^le_S /\
+  wf_function fn /\ wf_ssa fn /\
+  h = le_occ_visits es ++ [(inst,s)] /\
+  frame_history vs C stk PG G tn fn inst s cs h /\
+  frame_reachable_while F (\G tn fn i t. ~decode_stop G tn fn t)
+    vs C stk PG G tn fn inst s /\
+  ~decode_stop G tn fn s /\ ~in_revert_forward fn s /\
+  inst.inst_opcode = MLOAD /\ inst.inst_operands = [addr] /\
+  mem_read_ops inst = SOME ops /\ ops.iao_ofst = addr /\
+  eval_operand addr s = SOME w /\
+  MEM (w2n w,addr_space_word_scale AddrSp_Memory) (source_memory_read_ranges inst s) /\
+  load_get_read_key live (bp_analyze (cfg_analyze fn) fn) AddrSp_Memory
+    (normalize_operand live []) inst = LK_Loc ml /\
+  (!v. bp_get_ptrs (bp_analyze (cfg_analyze fn) fn) v <> [] ==>
+    dfg_get_def live v = dfg_get_def (dfg_build_function fn) v) /\
+  ml.ml_alloca = SOME (Allocation aid) /\
+  allocation_is_dynamic (dfg_build_function fn) (Allocation aid) /\
+  V = visits ++ rest /\
+  LIST_REL (\(i,u) (e,f,j,t). f = fn /\ i = j /\ u = t) h visits /\
+  es = pre ++ g :: (past ++ StepOcc bb n k q r :: tail) /\
+  g = StepOcc gb gn gk gu gr /\
+  FLOOKUP (roots_at V (LENGTH (le_occ_visits pre))).re_counts aid =
+    FLOOKUP (roots_at V (LENGTH (le_occ_visits es))).re_counts aid /\
+  (EL n bb.bb_instructions).inst_opcode = DALLOCA /\
+  step_inst k C (EL n bb.bb_instructions) q = OK r /\
+  w2n w <= j /\ j < w2n w + addr_space_word_scale AddrSp_Memory ==>
+  j NOTIN new_site_bytes q r
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qabbrev_tac `cut = LENGTH (le_occ_visits pre)` >>
+  qabbrev_tac `at = cut + SUC (LENGTH (le_occ_visits past))` >>
+  `SUC at < LENGTH h /\ EL at h = (EL n bb.bb_instructions,q) /\
+   cut <= at /\ PRE (LENGTH h) = LENGTH (le_occ_visits es)` by
+    (fs[Abbr `at`, Abbr `cut`, le_occ_visits_append, le_occ_visits_def, EL_APPEND_EQN] >>
+     simp[arithmeticTheory.ADD1]) >>
+  `?qstk qPG qG qtn. frame_reachable F vs C qstk qPG qG qtn fn (EL n bb.bb_instructions) q` by
+    (`at < LENGTH h` by decide_tac >>
+     metis_tac[o2PtrProvenanceTheory.frame_history_observation_reachable]) >>
+  `q.vs_initial_fmp = vs.vs_initial_fmp` by
+    metis_tac[ptrDisciplineEmptyTaintTheory.frame_reachable_initial_fmp] >>
+  `?ptrs. EVERY (o2_ptr_ok ptrs) C.ctx_functions` by
+    (qpat_assum `ptr_discipline_of F o2_ptr_ok lo C vs`
+       (mp_tac o REWRITE_RULE [o2PtrRowTheory.ptr_discipline_of_run_ok]) >>
+     simp[EVERY_MEM] >> metis_tac[]) >>
+  `mem_inv raw_mem_ok C vs` by metis_tac[le_input_raw_mem_inv] >>
+  mp_tac (Q.INST [`P` |-> `ptrs`] le_lk_loc_dynamic_reader_site) >>
+  impl_tac >- simp[] >> strip_tac >>
+  rename1 `addr = Var v` >>
+  rename1 `FLOOKUP G v = SOME (b,z)` >>
+  `b <= w2n w /\ w2n w + addr_space_word_scale AddrSp_Memory <= b + z` by
+    (mp_tac (Q.INST [`a` |-> `w2n (w : 256 word)`] le_lk_op_load_record_bounds) >>
+     simp[] >> strip_tac >> gvs[op_prov_def]) >>
+  `0 < addr_space_word_scale AddrSp_Memory` by
+    simp[venomEffectsTheory.addr_space_word_scale_def] >>
+  `z <> 0` by decide_tac >>
+  `!i. at <= i /\ SUC i < LENGTH h ==> (FST (EL i h)).inst_id <> aid` by
+    (mp_tac (Q.INST [`cut` |-> `cut`] le_lk_loc_dynamic_retained_no_reissue) >>
+     simp[Abbr `cut`] >> metis_tac[LESS_EQ_TRANS]) >>
+  `w2n q.vs_fmp < b + z ==> v IN dse_stale_vars fn PG h` by
+    (qpat_assum `frame_history vs C stk PG G tn fn inst s cs h`
+      (mp_tac o MATCH_MP (Q.INST [`P` |-> `ptrs`] o2DseStaleTheory.dse_stale_tracked_history)) >>
+     impl_tac >- simp[] >>
+     disch_then (mp_tac o CONJUNCT1) >>
+     impl_tac >- first_assum ACCEPT_TAC >>
+     disch_then (qspecl_then [`at`, `b`, `z`, `aid`, `v`, `off`, `[]`] mp_tac) >>
+     simp[]) >>
+  mp_tac (Q.INST [`x` |-> `v`, `a` |-> `w2n (w : 256 word)`, `b` |-> `b`, `z` |-> `z`,
+    `pre` |-> `pre ++ g :: past`, `mid` |-> `tail`] le_lk_op_dynamic_dalloca_no_new_byte) >>
+  PURE_REWRITE_TAC[GSYM APPEND_ASSOC, APPEND] >> simp[] >> metis_tac[]
+QED
