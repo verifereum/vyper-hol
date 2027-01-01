@@ -805,6 +805,96 @@ Proof
       step_taint_def, FLOOKUP_set_var_taint]
 QED
 
+Triviality le_completed_dalloca_site:
+  frame_history vs C stk PG G tn fn inst s hs h /\ SUC i < LENGTH h /\
+  EL i h = (root,pre) /\ root.inst_opcode = DALLOCA ==>
+  IS_SOME (dyn_alloc_site root pre)
+Proof
+  strip_tac >>
+  drule_all o2PtrProvenanceTheory.frame_history_completed_dalloca_event >>
+  simp[basePtrProofsTheory.bp_dynamic_root_event_def] >>
+  strip_tac >>
+  `step_inst 0 C root pre = OK t` by
+    simp[venomExecSemanticsTheory.step_inst_non_invoke] >>
+  mp_tac (Q.INST [`i` |-> `root`, `s` |-> `pre`, `s'` |-> `t`,
+     `fuel` |-> `0`, `C` |-> `C`] lowerDloadPtrDallocaTheory.dalloca_step_success) >>
+  simp[] >> strip_tac >>
+  simp[o2DynRootsDefsTheory.dyn_alloc_site_def]
+QED
+
+Theorem le_lk_loc_dynamic_retained_no_reissue:
+  wf_function fn /\
+  frame_history vs C stk PG G tn fn inst s cs h /\
+  V = visits ++ rest /\
+  LIST_REL (\(i,u) (e,f,j,t). f = fn /\ i = j /\ u = t) h visits /\
+  cut <= PRE (LENGTH h) /\
+  FLOOKUP (roots_at V cut).re_counts aid =
+    FLOOKUP (roots_at V (PRE (LENGTH h))).re_counts aid /\
+  SUC p < LENGTH h /\ EL p h = (root,u) /\
+  root.inst_id = aid /\ root.inst_opcode = DALLOCA /\
+  IS_SOME (dyn_alloc_site root u) ==>
+  p < cut /\
+  (!r. cut <= r /\ SUC r < LENGTH h ==> (FST (EL r h)).inst_id <> aid)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qabbrev_tac `hit = \((e,f,i,s) : list_visit). i.inst_id = aid /\ IS_SOME (dyn_alloc_site i s)` >>
+  `LENGTH (FILTER hit (TAKE cut V)) =
+     LENGTH (FILTER hit (TAKE (PRE (LENGTH h)) V))` by
+    (qpat_x_assum `FLOOKUP _ aid = FLOOKUP _ aid`
+       (mp_tac o BETA_RULE o AP_TERM ``\n : num option. option_CASE n 0 I``) >>
+     simp[o2DynRootsDefsTheory.roots_at_def, o2FmpHandoffDynRootsTheory.fmp_dyn_visit_roots_site_fields,
+          loadElimDynRootedTheory.dyn_root_fold_count, Abbr `hit`]) >>
+  `LENGTH (FILTER hit (DROP cut (TAKE (PRE (LENGTH h)) V))) = 0` by
+    (qpat_x_assum `LENGTH (FILTER hit (TAKE cut V)) = _` mp_tac >>
+     mp_tac (Q.ISPECL [`cut:num`, `TAKE (PRE (LENGTH (h:(instruction # venom_state) list)))
+                                (V:list_visit list)`] TAKE_DROP) >>
+     disch_then (mp_tac o BETA_RULE o AP_TERM ``\xs. LENGTH (FILTER (hit:list_visit -> bool) xs)``) >>
+     simp[Excl "TAKE_DROP", Excl "LENGTH_NIL", Excl "LENGTH_NIL_SYM", TAKE_TAKE_T, FILTER_APPEND_DISTRIB] >>
+     decide_tac) >>
+  `LENGTH h <= LENGTH (visits ++ rest)` by
+    metis_tac[LIST_REL_LENGTH, LENGTH_APPEND, LESS_EQ_ADD] >>
+  `LENGTH (TAKE (PRE (LENGTH h)) (visits ++ rest)) = PRE (LENGTH h)` by
+    (irule LENGTH_TAKE >> decide_tac) >>
+  `!i. cut <= i /\ SUC i < LENGTH h ==> ~hit (EL i V)` by
+    (rpt strip_tac >>
+     `i - cut < LENGTH (DROP cut (TAKE (PRE (LENGTH h)) V)) /\ i - cut + cut = i` by
+       (simp[LENGTH_TAKE] >> decide_tac) >>
+     `MEM (EL i V) (DROP cut (TAKE (PRE (LENGTH h)) V))` by
+       (simp[MEM_EL] >> qexists_tac `i - cut` >> simp[EL_DROP, EL_TAKE, LENGTH_TAKE]) >>
+     fs[FILTER_EQ_NIL, EVERY_MEM] >> metis_tac[]) >>
+  `!i. i < LENGTH h ==> ?e. EL i V = (e,fn,FST (EL i h),SND (EL i h))` by
+    (rpt strip_tac >> drule_all frame_history_trace_prefix_index >> simp[]) >>
+  `p < cut` by
+    (CCONTR_TAC >> `cut <= p /\ p < LENGTH h` by decide_tac >>
+     qpat_assum `!i. i < LENGTH h ==> _` (qspec_then `p` mp_tac) >>
+     impl_tac >- (first_assum ACCEPT_TAC) >>
+     disch_then (qx_choose_then `e` assume_tac) >>
+     `hit (EL p V)` by
+       (qpat_assum `EL p V = _` (fn th => PURE_REWRITE_TAC [th]) >>
+        simp[Abbr `hit`]) >>
+     metis_tac[]) >>
+  simp[] >>
+  qx_gen_tac `i` >> strip_tac >> strip_tac >>
+  `i < LENGTH h /\ p < LENGTH h` by decide_tac >>
+  `MEM root (fn_insts fn) /\ MEM (FST (EL i h)) (fn_insts fn)` by
+    (Cases_on `EL i h` >>
+     metis_tac[o2PtrProvenanceTheory.frame_history_observation_reachable,
+       o1LowerDloadGhostTheory.frame_reachable_active_inst,
+       contextActiveInstPropsTheory.active_inst_mem_fn_insts, pairTheory.FST]) >>
+  `FST (EL i h) = root` by
+    metis_tac[venomInstIdsPropsTheory.fn_inst_ids_distinct_inj, wf_function_def] >>
+  Cases_on `EL i h` >> rename1 `EL i h = (observed,pre)` >> fs[] >>
+  qpat_x_assum `observed = root` SUBST_ALL_TAC >>
+  drule_all le_completed_dalloca_site >> strip_tac >>
+  qpat_assum `!r. r < LENGTH h ==> _` (qspec_then `i` mp_tac) >>
+  impl_tac >- (first_assum ACCEPT_TAC) >>
+  disch_then (qx_choose_then `e` assume_tac) >>
+  `hit (EL i V)` by
+    (qpat_assum `EL i V = _` (fn th => PURE_REWRITE_TAC [th]) >>
+     simp[Abbr `hit`]) >>
+  metis_tac[]
+QED
+
 Theorem le_round_singleton_copy_ghosts_add:
   wf_function original /\ fn_inst_wf original /\ le_reachable_ssa original /\
   fn_entry_label fn = fn_entry_label original /\ fn_cfg_edge fn = fn_cfg_edge original /\
