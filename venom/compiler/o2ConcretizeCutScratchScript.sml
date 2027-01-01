@@ -437,7 +437,51 @@ Theorem concretize_cut_static_row:
           vs C' stk PG G tn fn inst s /\ gas_cut n vs s ==>
         ptr_state_ok eom G tn fn inst s \/ decode_stop G tn fn s
 Proof
-  cheat
+  strip_tac >>
+  `EVERY wf_function C.ctx_functions /\ ctx_inst_ids_distinct C` by
+    (fs[o1_ctx_shape_at_def, o1_fn_shape_at_def, EVERY_MEM] >> metis_tac[]) >>
+  `EVERY ssa_form C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
+   EVERY fn_defs_reach_uses C.ctx_functions` by
+    (fs[EVERY_MEM] >> metis_tac[o2_fn_row_36_ssa_facts]) >>
+  `concretize_view_mems_kept
+     (walk_view_at ShapeO2 o2_fn_row_djmp_inv rpolicy 37 (DROP 37 o2_fn_passes)) C'` by
+    (simp[concretizeAnalysisMetadataScheduleTheory.concretize_view_mems_kept_def] >>
+     metis_tac[o2_walk_view_mems_kept]) >>
+  `alloca_frontier_upto n C vs` by
+    (rw[alloca_frontier_upto_def] >>
+     drule_all frameRawProjectionTheory.frame_reachable_raw >> strip_tac >>
+     first_x_assum drule >> simp[raw_mem_ok_def]) >>
+  `eom < 2 ** 254 /\ (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp)` by
+    fs[fmp_variant_room_def] >>
+  `o1_ptr_safe_upto_of fn_concretize_ptr_ok D lo n C vs` by
+    (irule o1_ptr_safe_upto_of_mono >> qexists_tac `o2_ptr_ok` >>
+     metis_tac[o2_ptr_ok_concretize_clause]) >>
+  `EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\ fmp_free_ctx C` by
+    fs[o1_ptr_safe_upto_of_def] >>
+  `?P. EVERY (fn_static_o2_ptr_ok P) C.ctx_functions` by
+    (qpat_assum `o1_ptr_safe_upto_of fn_concretize_ptr_ok D lo n C vs`
+       (strip_assume_tac o REWRITE_RULE [o1_ptr_safe_upto_of_def, ptr_discipline_upto_of_def]) >>
+     qexists_tac `P` >> fs[EVERY_MEM, fn_concretize_ptr_ok_def]) >>
+  `EVERY (\fn. EXISTS (\i. i.inst_opcode = SETFMP /\ pre_fmp_syntax_ok fn)
+       (fn_insts fn) ==> affine_pointer_ops fn (ptr_roots (K {}) fn)) C.ctx_functions` by
+    (fs[EVERY_MEM, fn_static_o2_ptr_ok_def] >> metis_tac[affine_pointer_ops_empty_roots]) >>
+  `fmp_free_ctx C'` by (drule_all concretize_stage_fmp_free >> simp[]) >>
+  `taint_within_upto F D n C' vs` by
+    (drule_all focus_concretize_cut_taint_within >> simp[]) >>
+  `mem_inv (\ctx fn inst s. gas_cut n vs s ==> static_mem_ok eom ctx fn inst s) C' vs` by
+    (drule_all focus_concretize_cut_fields_cut_headroom >> simp[]) >>
+  `EVERY (fn_static_o2_ptr_ok P) C'.ctx_functions` by
+    (drule_all concretize_stage_static_o2_ptr_ok >> simp[]) >>
+  mp_tac (Q.INST [`view` |-> `walk_view_at ShapeO2 o2_fn_row_djmp_inv rpolicy 37 (DROP 37 o2_fn_passes)`]
+    (SPEC_ALL focus_concretize_cut_frame_access_block)) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
+  asm_rewrite_tac[] >> conj_tac
+  >- (rpt strip_tac
+      >- (irule concretizeStageBlockEndTheory.concretize_stage_block_end_le_max_live >>
+          metis_tac[]) >>
+      metis_tac[]) >>
+  qexists_tac `P` >> simp[] >> rpt strip_tac >>
+  simp[ptr_state_ok_def] >> metis_tac[]
 QED
 
 (* The half of cml_cut_stage beside concretize_cut_static_row, under the
