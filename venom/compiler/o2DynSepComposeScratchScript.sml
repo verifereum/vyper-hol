@@ -66,7 +66,7 @@ QED
 Theorem phi_elim_dyn_sep_guard:
   fn_pass_step rpolicy (CFP_Simple VP_PhiElimination) observed sp f out /\
   out.fpo_function = f' /\
-  o1_fn_shape_at ShapeO2 X f /\ wf_ssa f /\ fn_entry_state f s /\
+  o1_fn_shape_at ShapeO2 X f /\ o2_fn_row 39 f /\ wf_ssa f /\ fn_entry_state f s /\
   ctx_agree R X X' /\ fn_calls_within R f /\ fn_calls_within R f' /\
   dyn_sep_guard X f s ==>
   dyn_sep_guard X' f' s
