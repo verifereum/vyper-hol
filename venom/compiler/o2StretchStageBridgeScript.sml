@@ -9,7 +9,7 @@ Ancestors
   gasCount o1PassLift venomExecSemantics venomInst venomState relation list
   ptrSafeRun frameFinitePrefix midAc49EventPrefix opcodeClass
   arithmetic rich_list stateEquiv gasOracleReplay
-  o2MiddleStretch midRu45Close midAc49Complete gasEventsFuel fmpPruneSim
+  o2MiddleStretch midRu45Close gasEventsFuel fmpPruneSim
   stateFrame passSimulationDefs venomWf venomExecProofs
 
 (* ===== The bridge ===== *)
@@ -86,7 +86,7 @@ Proof
   `mid_frame_eq (u with vs_gas_readings := t.vs_gas_readings) t` by
     fs[Abbr `u`,mid_frame_eq_def,fmp_prune_normalize_def,execution_frame_def] >>
   `le_padded_control {} u t` by
-    (drule_all mid_ac49_entry_control >> simp[Abbr `u`]) >>
+    (drule_all mid_frame_same_function_control >> simp[Abbr `u`]) >>
   `!fuel. run_blocks fuel X' f' t = run_blocks fuel X f' t /\
     gas_events_blocks fuel X' f' t = gas_events_blocks fuel X f' t` by
     metis_tac[run_defs_ctx_agree,gas_events_defs_ctx_agree] >>

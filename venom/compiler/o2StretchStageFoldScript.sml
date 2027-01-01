@@ -2537,7 +2537,7 @@ Proof
   qabbrev_tac `Y = stretch_ctx C form p g` >>
   qabbrev_tac `f = form q g` >>
   qabbrev_tac `R = \nm. list_precedes nm g names` >>
-  `form p g = transform_function f` by
+  `form p g = phiTransform$transform_function f` by
     gvs[fn_pass_step_def, execute_configured_fn_pass_def, fn_pass_output_def] >>
   `ctx_agree R X Y` by
     (simp[Abbr `R`, Abbr `X`, Abbr `Y`] >> metis_tac[stretch_scope_agree]) >>
@@ -2546,22 +2546,22 @@ Proof
   `EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts f)` by
     (qpat_assum `lookup_function g X.ctx_functions = SOME f`
        (assume_tac o MATCH_MP lookup_function_MEM) >> fs[EVERY_MEM] >> metis_tac[]) >>
-  `!j. MEM j (fn_insts (transform_function f)) /\ MEM j.inst_opcode [INVOKE; MEMTOP] ==>
+  `!j. MEM j (fn_insts (phiTransform$transform_function f)) /\ MEM j.inst_opcode [INVOKE; MEMTOP] ==>
        MEM j (fn_insts f)` by
     (rpt strip_tac >> drule phi_transform_function_inst_mem >> strip_tac >>
-     gvs[transform_inst_def, AllCaseEqs()]) >>
-  `fn_calls_within R (transform_function f) /\
-   EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts (transform_function f))` by
+     gvs[phiTransformTheory.transform_inst_def, AllCaseEqs()]) >>
+  `fn_calls_within R (phiTransform$transform_function f) /\
+   EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts (phiTransform$transform_function f))` by
     (fs[fn_calls_within_def, EVERY_MEM, inst_calls_within_def] >> metis_tac[]) >>
-  qpat_x_assum `form p g = transform_function f` SUBST_ALL_TAC >>
+  qpat_x_assum `form p g = phiTransform$transform_function f` SUBST_ALL_TAC >>
   irule stretch_fixed_same_fuel >> simp[phi_transform_entry_label] >>
   rpt conj_tac
   >- (rpt gen_tac >> strip_tac >>
       `fn_entry_state f (s with vs_gas_readings := rs)` by fs[fn_entry_state_def] >>
-      `!fuel. gas_events_blocks fuel X (transform_function f) (s with vs_gas_readings := rs) =
+      `!fuel. gas_events_blocks fuel X (phiTransform$transform_function f) (s with vs_gas_readings := rs) =
          gas_events_blocks fuel X f s` by
         (gen_tac >>
-         `gas_events_blocks fuel X (transform_function f) (s with vs_gas_readings := rs) =
+         `gas_events_blocks fuel X (phiTransform$transform_function f) (s with vs_gas_readings := rs) =
           gas_events_blocks fuel X f (s with vs_gas_readings := rs)` by
             (irule phi_elim_pass_events >> fs[fn_entry_state_def]) >>
          simp[] >> irule gas_events_blocks_prefix_equal >> fs[gas_event_pad_no_deletions]) >>
