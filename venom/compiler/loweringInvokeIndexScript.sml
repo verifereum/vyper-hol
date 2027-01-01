@@ -7715,6 +7715,28 @@ Proof
   qexistsl_tac [`rbs`,`flags`] >> asm_rewrite_tac []
 QED
 
+local
+val writer_premises = strip_conj (fst (dest_imp (concl
+  (SPEC_ALL loweringWriteRootTheory.lowered_unit_mods_write_roots_with_return_buffers))));
+val writer_default_clause = List.nth (writer_premises, 3);
+val (default_ce, default_imp) = dest_forall writer_default_clause;
+val (default_env, default_alternatives) = dest_imp default_imp;
+val writer_group_results = snd (dest_imp (snd (dest_forall (List.nth (writer_premises, 9)))));
+val (writer_group_every, writer_job_results) = dest_conj writer_group_results;
+val (_, writer_job_every) = strip_forall (fst (dest_conj writer_job_results));
+fun index_writer_guard every =
+  subst [``E:compile_env -> bool`` |-> ``^module_index_env mods F``,
+         ``R:expr -> bool`` |-> ``^index_excluded_root art``]
+    (rand (rator every));
+in
+val checked_writer_default_right =
+  subst [``E:compile_env -> bool`` |-> ``^module_index_env mods deploy``,
+         ``R:expr -> bool`` |-> ``^index_excluded_root art``]
+    (mk_forall (default_ce, mk_imp (default_env, snd (dest_disj default_alternatives))));
+val index_group_write_guard = index_writer_guard writer_group_every;
+val index_job_write_guard = index_writer_guard writer_job_every;
+end;
+
 Triviality checked_module_default_avoids_calls:
   check_contract deploy layouts addr mods = SOME art /\ env.fn_sigs = art.cta_fn_sigs /\
   well_typed_expr env (Call ty (IntCall ann (src,name)) supplied default_ret) /\
@@ -9084,6 +9106,19 @@ Proof
   rpt (pairarg_tac >> gvs[])
 QED
 
+Triviality every_group_default_specs:
+  LENGTH ds <= LENGTH (formals:(string # type) list) /\
+  EVERY (P:expr -> bool) ds ==>
+  EVERY (\(name,ty,e). P e)
+    (MAP (\((name,ty),e). (name,ty,e))
+      (ZIP (DROP (LENGTH formals - LENGTH ds) formals,ds)))
+Proof
+  strip_tac >>
+  simp[EVERY_MAP, EVERY_MEM, FORALL_PROD, LENGTH_DROP, MEM_ZIP] >>
+  rpt strip_tac >> qpat_assum `EVERY _ ds`
+    (mp_tac o BETA_RULE o Q.SPEC `EL n ds` o REWRITE_RULE [EVERY_MEM]) >> gvs[EL_MEM]
+QED
+
 Triviality checked_runtime_external_packages:
   check_contract F layouts addr mods = SOME art /\
   exports_ok layouts addr mods exps /\
@@ -9125,9 +9160,8 @@ Proof
   simp_tac bool_ss [external_group_case_def, external_common_accessors,
     external_job_case_def] >>
   conj_tac
-  >- (simp[EVERY_MAP, EVERY_MEM, FORALL_PROD, LENGTH_DROP, MEM_ZIP] >>
-      rpt strip_tac >> qpat_assum `EVERY _ ds`
-        (mp_tac o BETA_RULE o Q.SPEC `EL n ds` o REWRITE_RULE [EVERY_MEM]) >> gvs[EL_MEM]) >>
+  >- (mp_tac (full_beta (Q.INST [`P` |-> `\e. ~supported_expr_exists ^default_excluded_root e`]
+        every_group_default_specs)) >> asm_simp_tac bool_ss []) >>
   qx_gen_tac `vars` >>
   mp_tac (full_beta (Q.INST [
     `Q` |-> `^module_arity_at F mods layouts addr func`, `func` |-> `func`,
@@ -16678,6 +16712,48 @@ Proof
   asm_simp_tac (srw_ss ()) [external_group_case_def, FST, SND]
 QED
 
+Triviality checked_writer_group_package:
+  check_contract F layouts addr mods = SOME art /\
+  exports_ok layouts addr mods exps /\
+  EVERY (no_neg_exp_expr o SND) (consts_env_mods mods) /\
+  classify_functions_unit mods exps = (exts,ints,fb,ctor,imp_ctors) /\
+  MEM source exts ==>
+  ^index_group_write_guard
+    (package_external_group_unit mods target T (K global_nonreentrant_slot) source)
+Proof
+  BETA_TAC >> strip_tac >> PairCases_on `source` >>
+  rename1 `MEM (src,mut,nr,raw,name,formals,ds,ret,ss) exts` >>
+  qabbrev_tac `pack = set_external_package_target target
+    (package_external_fn_unit mods T (K global_nonreentrant_slot)
+      (src,(mut,nr,raw,name,formals,ds,ret,ss)))` >>
+  PairCases_on `pack` >> qpat_x_assum `Abbrev _`
+    (assume_tac o SYM o PURE_REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  drule_all (full_beta checked_writer_external_package) >> strip_tac >>
+  qpat_x_assum `!vars. (pack1 with ce_vars := vars).ce_func_ids = _ /\ _`
+    (strip_assume_tac o SIMP_RULE bool_ss [compile_env_accfupds]) >>
+  mp_tac (full_beta (Q.INST [`args` |-> `formals`] checked_writer_runtime_source)) >>
+  asm_simp_tac bool_ss [] >> disch_then (strip_assume_tac o CONJUNCT1) >>
+  qpat_assum `set_external_package_target _ _ = _` (fn eq =>
+    simp_tac bool_ss [package_external_group_unit_def, LET_THM, eq, pair_case_thm,
+      UNCURRY, FST, SND]) >>
+  Cases_on `NULL ds` >>
+  asm_simp_tac bool_ss [external_group_case_def, external_common_accessors,
+    pair_case_thm, UNCURRY, FST, SND] >>
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  qpat_x_assum `~supported_stmts_expr_exists _ pack9`
+    (assume_tac o SIMP_RULE bool_ss [NOT_EXISTS_THM, DE_MORGAN_THM, GSYM IMP_DISJ_THM]) >>
+  asm_simp_tac (srw_ss()) [compile_env_accfupds] >>
+  mp_tac (full_beta (Q.INST [`P` |-> `\e. ~supported_expr_exists (^index_excluded_root art) e`]
+    every_group_default_specs)) >>
+  impl_tac
+  >- (asm_simp_tac bool_ss [EVERY_MEM] >> qx_gen_tac `e` >> strip_tac >>
+      qpat_assum `EVERY _ ds` (mp_tac o Q.SPEC `e` o REWRITE_RULE [EVERY_MEM]) >>
+      mp_tac (full_beta (Q.SPECL [`^index_excluded_root art`,`e`,
+        `^default_excluded_root`] (cj 1 supported_expr_exists_mono))) >>
+      simp[expr_call_root_def] >> metis_tac[]) >>
+  simp_tac bool_ss [NOT_EXISTS_THM, DE_MORGAN_THM, GSYM IMP_DISJ_THM]
+QED
+
 Triviality compile_external_groups_shaped_invokes:
   ^shaped_module_body_coverage mods F /\ ^shaped_module_value_coverage mods F ==>
   !groups. EVERY (external_group_shape_mode_ok F) groups /\
@@ -17019,6 +17095,35 @@ Proof
   qpat_x_assum `decode_invoke inst = SOME (internal_fn_label _ _ _ _,_)` mp_tac >>
   asm_simp_tac bool_ss [optionTheory.SOME_11,pairTheory.PAIR_EQ] >> strip_tac >>
   asm_rewrite_tac []
+QED
+
+Theorem group_dispatch_jobs_keep_guard:
+  EVERY ^index_group_write_guard groups ==>
+  (!method st. EVERY ^index_job_write_guard (FST (compile_external_groups method groups st))) /\
+  (!fall st. EVERY ^index_job_write_guard (FST (compile_group_dispatch_linear groups fall st)))
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  qabbrev_tac `rows = MAP (\g. ((),case g of
+    ExternalSingle sel pack => []
+  | ExternalDefaults common entries specs off => [common.ec_common_label])) groups` >>
+  `LIST_REL (\g row. case g of
+    ExternalSingle sel pack => SND row = []
+  | ExternalDefaults common entries specs off =>
+      SND row = [common.ec_common_label] /\ !vars. ^index_job_write_guard (ExternalCommonJob common vars))
+    groups rows` by
+    (simp[Abbr `rows`, LIST_REL_EL_EQN, EL_MAP] >> qx_gen_tac `i` >> strip_tac >>
+     qpat_assum `EVERY _ groups` (mp_tac o Q.SPEC `i` o REWRITE_RULE [EVERY_EL]) >>
+     Cases_on `EL i groups` >> simp[]) >>
+  pop_assum (assume_tac o BETA_RULE) >>
+  conj_tac >> rpt gen_tac >| [
+    mp_tac (Q.SPECL [`groups`,`rows`,`method`,`st`] (BETA_RULE
+      (Q.INST [`P` |-> `\job lbl. ^index_job_write_guard job`] (INST_TYPE [alpha |-> ``:unit``]
+        runtimePeakMemoryPackageTheory.runtime_region_group_jobs_result)))),
+    mp_tac (BETA_RULE (Q.INST [`P` |-> `\job lbl. ^index_job_write_guard job`, `fb` |-> `fall`, `s` |-> `st`]
+      (INST_TYPE [alpha |-> ``:unit``]
+        runtimePeakMemoryPackageTheory.runtime_region_dispatch_jobs_result)))
+  ] >> (impl_tac >- first_assum ACCEPT_TAC >>
+        simp[EVERY_EL, LIST_REL_EL_EQN])
 QED
 
 Triviality group_dispatch_job_environments:
