@@ -725,6 +725,70 @@ Proof
   IF_CASES_TAC >> simp[] >> IF_CASES_TAC >> simp[]
 QED
 
+Theorem le_lk_op_cut_address:
+  wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
+  fn_entry_label fn = SOME s0.vs_current_bb /\
+  le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function fn /\
+  ctx.lctx_addr_space = AddrSp_Memory /\
+  le_occ_prefix C fn s0 (pre ++ StepOcc bb n k q r :: mid) inst s /\
+  le_transfer_generates ctx (EL n bb.bb_instructions) (LK_Op src) gen /\
+  EVERY (le_retained_key_occ ctx fn (LK_Op src) (\_. T)) mid /\
+  eval_operand (HD (EL n bb.bb_instructions).inst_operands) q = SOME w /\
+  inst.inst_opcode = ctx.lctx_config.lc_load /\ inst.inst_operands = [addr] /\
+  le_load_copy_graph ctx fn graph /\
+  le_copy_graph_sound graph (pre ++ StepOcc bb n k q r :: mid) /\
+  le_phi_sink_graph graph live (set (fn_all_vars fn)) rename /\
+  (!x. src = Var x ==> MEM x (fn_all_vars fn)) /\
+  load_get_read_key live ctx.lctx_bp AddrSp_Memory
+    (normalize_operand live []) inst = LK_Op src ==>
+  eval_operand addr s = SOME w /\ eval_operand src s = SOME w
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qabbrev_tac `g = StepOcc bb n k q r` >>
+  `MEM g (pre ++ g :: mid)` by simp[] >>
+  `le_occ_valid C fn g` by metis_tac[le_occ_prefix_member] >>
+  `step_inst k C (EL n bb.bb_instructions) q = OK r` by
+    fs[Abbr `g`, le_occ_valid_def] >>
+  `le_inst_operands_valid ctx.lctx_dfg (EL n bb.bb_instructions) q` by
+    (fs[Abbr `g`] >> irule loadElimStructuralCurrentnessTheory.le_occ_step_operands_valid >>
+     simp[] >> qexistsl [`C`, `pre ++ StepOcc bb n k q r :: mid`, `inst`, `k`, `s`, `s0`, `r`] >> simp[]) >>
+  `MEM bb fn.fn_blocks /\ fn_reachable fn bb.bb_label /\ n < LENGTH bb.bb_instructions` by
+    (mp_tac (Q.INST [`es` |-> `pre ++ StepOcc bb n k q r :: mid`, `i` |-> `inst`,
+       `fuel` |-> `k`, `u` |-> `q`, `t` |-> `r`] loadElimSingletonSuffixTheory.le_occ_step_static) >>
+     fs[Abbr `g`]) >>
+  `!v. LK_Op src = LK_Op (Var v) ==> ~MEM v (EL n bb.bb_instructions).inst_outputs` by
+    metis_tac[loadElimSingletonSuffixTheory.le_generator_key_output_separate] >>
+  mp_tac (Q.INST [`sites` |-> `\_ : num. NONE : (num # num) option`,
+    `inst` |-> `EL n bb.bb_instructions`, `s` |-> `q`, `key` |-> `LK_Op src`,
+    `op` |-> `gen`, `fuel` |-> `k`, `t` |-> `r`] le_configured_generation_address_at) >>
+  impl_tac >- (simp[] >> metis_tac[]) >> strip_tac >>
+  `!v. LK_Op src = LK_Op (Var v) ==> EVERY (\e. v NOTIN le_occ_writes e) mid` by
+    (mp_tac (Q.INST [`key` |-> `LK_Op src`, `accept` |-> `\_. T`, `i` |-> `inst`]
+       loadElimHomogeneousCurrentnessTheory.le_retained_key_suffix_no_write) >>
+     simp[loadElimBoundaryProvenanceTheory.le_analyze_accumulating_fixpoint]) >>
+  `le_key_address_at (\_ : num. NONE : (num # num) option) ctx.lctx_addr_space
+      (LK_Op src) s = SOME a` by
+    (irule EQ_TRANS >> irule_at Any loadElimOccurrenceReadTheory.le_occ_prefix_kept_key_address >>
+     simp[] >> qexistsl [`\_ : num. NONE : (num # num) option`, `s0`, `pre`, `mid`,
+       `inst`, `g`, `fn`, `C`] >>
+     fs[loadElimOccurrenceReadTheory.le_key_address_at_occ_after, Abbr `g`, le_occ_post_def] >>
+     metis_tac[]) >>
+  `eval_operand src s = SOME w` by
+    (Cases_on `eval_operand src s` >> gvs[le_key_address_at_def] >>
+     metis_tac[w2n_n2w, w2n_11]) >>
+  `normalize_operand live [] addr = src` by metis_tac[le_read_key_shape] >>
+  `inst.inst_opcode = MLOAD` by (drule_all le_configured_load_opcode >> simp[]) >>
+  `active_inst fn inst s` by metis_tac[le_occ_prefix_active] >>
+  drule_all le_active_inst_lookup >> strip_tac >>
+  `normalize_operand live [] addr = normalize_operand graph [] addr` by
+    (irule le_phi_sink_normalize_present >> simp[] >>
+     metis_tac[inst_operand_var_in_fn_all_vars, lookup_block_MEM, EL_MEM, MEM]) >>
+  `eval_operand (normalize_operand graph [] addr) s = eval_operand addr s` by
+    (irule le_occ_operand_copy_normalize >>
+     qexistsl [`C`, `ctx`, `pre ++ g :: mid`, `fn`, `inst`, `s0`] >> simp[]) >>
+  metis_tac[]
+QED
+
 Triviality le_configured_load_record:
   MEM ((EL m bb.bb_instructions).inst_opcode, space)
     [(MLOAD,AddrSp_Memory); (SLOAD,AddrSp_Storage);
