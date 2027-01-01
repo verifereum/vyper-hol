@@ -686,9 +686,9 @@ in restrict raw (not o JSONUtil.testField "type" (JSONUtil.testField "type_t" ha
   (* base_typeclass comes from value.type.typeclass - used to distinguish interface.address from struct.address *)
   check_ast_type "Attribute" $
     (if allow_code then (fn d => d) else
-      restrict (tuple3 (field "attr" string, try (field "value" $ check_ast_type "Name" $ field "id" string),
+      restrict (tuple3 (try (field "attr" string), try (field "value" $ check_ast_type "Name" $ field "id" string),
                      try (field "value" $ field "type" $ field "name" string)))
-        (fn (attr, name, base) => attr <> "code" orelse (name <> SOME "self" andalso base <> SOME "address"))
+        (fn (attr, name, base) => attr <> SOME "code" orelse (name <> SOME "self" andalso base <> SOME "address"))
         "address.code requires slice") $
     JSONDecode.map (fn ((((((e, attr), tc_opt), base_ty_name_opt), base_tc_opt), src_id_opt), ty) => mk_JE_Attribute(e, attr, tc_opt, base_ty_name_opt, base_tc_opt, src_id_opt, ty)) $
     tuple2 (tuple2 (tuple2 (tuple2 (tuple2 (tuple2 (field "value" (delay d_json_expr), field "attr" string),
