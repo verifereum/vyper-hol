@@ -272,6 +272,62 @@ Proof
   simp[]
 QED
 
+Triviality le_ghost_history_taint_suffix:
+  le_occ_prefix C fn s0 (pre ++ e::suffix) i s /\
+  le_ghost_history fn PG (pre ++ e::suffix) gs /\
+  EVERY (\q. x NOTIN le_occ_writes q) suffix ==>
+  op_taint (SND (LAST gs)) (Var x) =
+  op_taint (SND (EL (LENGTH pre) gs)) (Var x)
+Proof
+  strip_tac >> qabbrev_tac `es = pre ++ e::suffix` >>
+  `!insts prev tn. x NOTIN le_phi_outputs insts ==>
+     FLOOKUP (phis_taint prev tn insts) x = FLOOKUP tn.t_var x` by
+    (Induct >> simp[phis_taint_def,loadElimTargetWritesTheory.le_phi_outputs_cons] >>
+     qx_gen_tac `inst` >> Cases_on `inst.inst_opcode = PHI` >>
+     simp[ptrTaintCleanTheory.set_var_taint_lookup]) >>
+  `!n. SUC n < LENGTH es /\ x NOTIN le_occ_writes (EL (SUC n) es) ==>
+     op_taint (SND (EL (SUC n) gs)) (Var x) = op_taint (SND (EL n gs)) (Var x)` by
+    (rpt strip_tac >> Cases_on `EL n gs` >>
+     namedCases_on `EL (SUC n) es` ["bb m fuel u t", "bb u t"]
+     >- (Cases_on `(EL m bb.bb_instructions).inst_opcode = INVOKE`
+         >- (qpat_assum `le_ghost_history _ _ _ _`
+               (mp_tac o cj 4 o REWRITE_RULE [le_ghost_history_def]) >>
+             disch_then (qspecl_then [`n`, `bb`, `m`, `fuel`, `u`, `t`] mp_tac) >>
+             gvs[le_occ_writes_def,op_taint_def,FLOOKUP_DRESTRICT]) >>
+         drule_all le_ghost_history_ordinary_step >>
+         gvs[le_ghost_step_def,le_occ_writes_def] >>
+         IF_CASES_TAC >> simp[step_taint_def,op_taint_def,ptrTaintCleanTheory.set_var_taint_lookup]) >>
+     `?front rest. es = front ++ PhiOcc bb u t :: rest` by metis_tac[EL_MEM,MEM_SPLIT] >>
+     `lookup_block u.vs_current_bb fn.fn_blocks = SOME bb` by
+       metis_tac[loadElimOccurrenceInversionTheory.le_occ_prefix_phi_semantics] >>
+     qpat_assum `le_ghost_history _ _ _ _`
+       (mp_tac o cj 5 o REWRITE_RULE [le_ghost_history_def]) >>
+     disch_then (qspec_then `n` mp_tac) >>
+     impl_tac >- (asm_rewrite_tac[] >> simp[]) >>
+     disch_then SUBST1_TAC >> asm_rewrite_tac[] >>
+     simp[le_ghost_step_def,entry_taint_vars_def,op_taint_def,
+          ASSUME ``lookup_block u.vs_current_bb fn.fn_blocks = SOME bb``] >>
+     fs[le_occ_writes_def]) >>
+  `!d. d <= LENGTH suffix ==>
+     op_taint (SND (EL (LENGTH pre + d) gs)) (Var x) =
+     op_taint (SND (EL (LENGTH pre) gs)) (Var x)` by
+    (Induct >> simp[] >> strip_tac >>
+     `LENGTH pre + SUC d = SUC (LENGTH pre + d) /\ d < LENGTH suffix` by decide_tac >>
+     `SUC (LENGTH pre + d) < LENGTH es` by
+       (simp[Abbr`es`] >> decide_tac) >>
+     `~(SUC (LENGTH pre + d) < LENGTH pre) /\
+       SUC (LENGTH pre + d) - LENGTH pre = SUC d` by decide_tac >>
+     `EL (SUC (LENGTH pre + d)) es = EL d suffix` by
+       asm_simp_tac (srw_ss()) [Abbr`es`,EL_APPEND_EQN] >>
+     `x NOTIN le_occ_writes (EL d suffix)` by fs[EVERY_EL] >>
+     `d <= LENGTH suffix` by decide_tac >>
+     metis_tac[]) >>
+  `LENGTH gs = LENGTH pre + SUC (LENGTH suffix)` by fs[le_ghost_history_def,Abbr`es`] >>
+  `gs <> [] /\ LENGTH suffix <= LENGTH suffix` by (Cases_on `gs` >> fs[]) >>
+  `PRE (LENGTH gs) = LENGTH pre + LENGTH suffix` by decide_tac >>
+  metis_tac[LAST_EL]
+QED
+
 Triviality le_ghost_copy_definition:
   wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
   le_configured_context ctx /\ le_load_copy_graph ctx fn graph /\
