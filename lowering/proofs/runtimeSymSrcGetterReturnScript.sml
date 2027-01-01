@@ -31,6 +31,7 @@ Proof
           metis_tac[runtime_sym_store_memory, runtime_sym_nonreentrant_unlock])
       >- (match_mp_tac runtime_sym_external_return >>
           metis_tac[runtime_sym_nonreentrant_unlock, runtime_sym_alloc_buffer])
+      >- FIRST_ASSUM ACCEPT_TAC
       >- metis_tac[runtime_sym_alloc_buffer]
       >- metis_tac[runtime_sym_store_memory_typed]
       >> metis_tac[runtime_sym_nonreentrant_unlock]) >>
