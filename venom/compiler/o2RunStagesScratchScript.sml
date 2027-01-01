@@ -590,6 +590,38 @@ Proof
   drule sccp_ctx_counts >> simp[ctx_has_dalloca_def, lowerDloadDefsTheory.ctx_dload_count_def]
 QED
 
+Theorem le_no_new_dalloca:
+  ctx_pass_stage rpolicy (CFP_Simple VP_LoadElimination) view C C' ==>
+  (ctx_has_dalloca C' ==> ctx_has_dalloca C) /\
+  ctx_dload_count C' <= ctx_dload_count C
+Proof
+  strip_tac >>
+  `LIST_REL (\f g.
+      (EVERY (\i. i.inst_opcode <> DALLOCA) (fn_insts f) ==>
+       EVERY (\i. i.inst_opcode <> DALLOCA) (fn_insts g)) /\
+      LENGTH (FILTER (\i. i.inst_opcode = DLOAD) (fn_insts g)) <=
+      LENGTH (FILTER (\i. i.inst_opcode = DLOAD) (fn_insts f)))
+    C.ctx_functions C'.ctx_functions` by
+    (fs[ctx_pass_stage_def] >> irule LIST_REL_mono >> goal_assum (drule_at Any) >>
+     rpt gen_tac >> BETA_TAC >> strip_tac >>
+     rename1 `fn_pass_step _ _ _ s f out` >>
+     `out.fpo_function = FST (load_elim_function_supplied s f)` by
+       (Cases_on `load_elim_function_supplied s f` >>
+        gvs[fn_pass_step_def, venomPassDispatcherTheory.execute_configured_fn_pass_def,
+            venomPassDispatcherTheory.fn_pass_output_def]) >>
+     `y = FST (load_elim_function_supplied s f)` by fs[] >>
+     simp[loadElimRoundStructureTheory.load_elim_supplied_dload_count_le] >>
+     PURE_REWRITE_TAC [loadElimDefsTheory.load_elim_function_supplied_def, LET_THM, pairTheory.UNCURRY] >>
+     BETA_TAC >> strip_tac >>
+     ntac 5 (irule loadElimRoundStructureTheory.load_elim_round_opcode_absence >> simp[])) >>
+  pop_assum mp_tac >> simp[ctx_has_dalloca_def, lowerDloadDefsTheory.ctx_dload_count_def] >>
+  qspec_tac (`C'.ctx_functions`, `gs`) >> qspec_tac (`C.ctx_functions`, `fs`) >>
+  ho_match_mp_tac LIST_REL_ind >> BETA_TAC >> simp[] >> rpt gen_tac >> strip_tac
+  >- (qpat_assum `EVERY _ _ ==> EVERY _ _` (mp_tac o REWRITE_RULE [EVERY_NOT_EXISTS]) >>
+      metis_tac[]) >>
+  decide_tac
+QED
+
 Theorem sccp_pass_step_function:
   fn_pass_step rpolicy (CFP_Simple VP_SCCP) observed s fn out ==>
   out.fpo_function = sccp_fn fn
