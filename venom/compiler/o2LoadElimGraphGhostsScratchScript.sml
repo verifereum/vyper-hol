@@ -17,27 +17,6 @@ val le_lo = ``fixed_region_reserved lo C /\ ptr_discipline_of F o2_ptr_ok lo C v
 val le_S = ``wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ first_block_no_phi fn /\
   le_reachable_ssa fn``;
 
-Definition unstopped_at_def:
-  unstopped_at vs C fn i t <=>
-    ?stk PG G tn.
-      frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
-        vs C stk PG G tn fn i t /\
-      ~decode_stop G tn fn t
-End
-
-(* What the site obligations still leave out. *)
-Definition le_excused_def:
-  le_excused vs C fn i t <=>
-    in_revert_forward fn t \/
-    decode_read_at fn i t /\ ~unstopped_at vs C fn i t
-End
-
-Theorem le_excused_mem_check_exempt:
-  le_excused vs C fn i t ==> mem_check_exempt fn i t
-Proof
-  simp[le_excused_def, contextCodegenRelTheory.mem_check_exempt_def] >> metis_tac[]
-QED
-
 Definition le_space_taint_def:
   le_space_taint space tn a =
     case space of
@@ -86,6 +65,15 @@ Definition le_ghost_visits_def:
       frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
         vs C stk PG (FST (EL n gs)) (SND (EL n gs)) fn (EL m bb.bb_instructions) u /\
       ~decode_stop (FST (EL n gs)) (SND (EL n gs)) fn u /\
+      ?cs. frame_history vs C stk PG (FST (EL n gs)) (SND (EL n gs)) fn
+             (EL m bb.bb_instructions) u cs
+             (le_occ_visits (TAKE (SUC n) es) ++ [(EL m bb.bb_instructions,u)])
+End
+
+Definition le_history_only_visits_def:
+  le_history_only_visits vs C stk fn PG es gs <=>
+    !n bb m k u v.
+      SUC n < LENGTH es /\ EL (SUC n) es = StepOcc bb m k u v ==>
       ?cs. frame_history vs C stk PG (FST (EL n gs)) (SND (EL n gs)) fn
              (EL m bb.bb_instructions) u cs
              (le_occ_visits (TAKE (SUC n) es) ++ [(EL m bb.bb_instructions,u)])
@@ -1533,6 +1521,96 @@ Proof
   `b + z <= q.vs_alloca_next` by metis_tac[le_reached_alloca_next_valid] >>
   `j < q.vs_alloca_next` by decide_tac >>
   metis_tac[step_inst_base_new_site_bytes_frontier]
+QED
+
+val le_tab = ``\ctx fn s key. FLOOKUP (unwrap_load_lattice
+  (df_at NONE (load_analyze ctx fn) s.vs_current_bb s.vs_inst_idx)) key``;
+
+val le_ghost_load_demand = ``
+  \ex C original fn s0 ctx es gs h u key.
+    le_trace_key_demand ex C original s0 ctx (LENGTH (le_occ_visits h)) key /\
+    (ctx.lctx_addr_space = AddrSp_Memory ==>
+      ?b k visit_fuel t' suffix inst addr v live graph rename ops.
+        es = h ++ StepOcc b k visit_fuel u t' :: suffix /\
+        inst = EL k b.bb_instructions /\ le_occ_prefix C fn s0 h inst u /\
+        ~in_revert_forward fn u /\
+        ~decode_read_at fn inst u /\
+        inst.inst_opcode = ctx.lctx_config.lc_load /\ inst.inst_operands = [addr] /\
+        inst.inst_outputs = [v] /\ step_inst visit_fuel C inst u = OK t' /\
+        le_load_copy_graph ctx fn graph /\ le_copy_graph_sound graph es /\
+        le_copy_graph_ghosts graph es gs /\
+        le_phi_sink_graph graph live
+          (set (fn_all_vars original) UNION set (fn_all_vars fn)) rename /\
+        INJ rename (set (fn_all_vars original) UNION set (fn_all_vars fn)) UNIV /\
+        (!x. bp_get_ptrs ctx.lctx_bp x <> [] ==>
+          dfg_get_def live x = dfg_get_def (dfg_build_function fn) x) /\
+        le_memory_copy_sources fn ctx.lctx_bp graph /\
+        (^le_tab ctx fn u key) = SOME ops /\
+        key = load_get_read_key live ctx.lctx_bp ctx.lctx_addr_space
+          (normalize_operand live []) inst /\
+        (!pre gb gn gk gu gv mid gen w.
+          h = pre ++ StepOcc gb gn gk gu gv :: mid /\
+          le_transfer_generates ctx (EL gn gb.bb_instructions) key gen /\
+          EVERY (le_retained_key_occ ctx fn key (\_. T)) mid /\
+          eval_operand (HD (EL gn gb.bb_instructions).inst_operands) gu = SOME w ==>
+          eval_operand addr u = SOME w))``;
+
+Theorem le_reached_off_decode_prefix:
+  frame_reachable F vs C stk PG G tn fn i s /\
+  ~in_decode_abort_prefix fn s ==>
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn i s /\ ~decode_stop G tn fn s
+Proof
+  strip_tac >> conj_tac
+  >- (drule decodeStopReachTheory.frame_reachable_until_decode >> strip_tac >> simp[] >>
+      `decode_abort_prefix_at bb s` by
+        metis_tac[decodeAbortDefsTheory.pure_decode_take_prefix,
+                  decodeAbortDefsTheory.pure_decode_run_abort_prefix_at] >>
+      metis_tac[decodeAbortDefsTheory.in_decode_abort_prefix_def]) >>
+  simp[decode_stop_def]
+QED
+
+Theorem le_occ_decode_abort_prefix_persists:
+  le_occ_prefix C fn s0 es i s /\
+  MEM (StepOcc bb m k u v) es /\ in_decode_abort_prefix fn u ==>
+  in_decode_abort_prefix fn s
+Proof
+  qsuff_tac `!C fn s0 es i s. le_occ_prefix C fn s0 es i s ==>
+    !bb m k u v. MEM (StepOcc bb m k u v) es /\ in_decode_abort_prefix fn u ==>
+      in_decode_abort_prefix fn s`
+  >- metis_tac[] >>
+  ho_match_mp_tac le_occ_prefix_ind >> simp[MEM_APPEND] >>
+  rpt strip_tac >> gvs[] >>
+  rename1 `step_inst fuel C (EL pre_state.vs_inst_idx step_bb.bb_instructions)
+            pre_state = OK post_state` >>
+  qabbrev_tac `step_i = EL pre_state.vs_inst_idx step_bb.bb_instructions` >>
+  `in_decode_abort_prefix fn pre_state` by metis_tac[] >>
+  qpat_x_assum `in_decode_abort_prefix fn pre_state`
+    (strip_assume_tac o REWRITE_RULE [decodeAbortDefsTheory.in_decode_abort_prefix_def]) >>
+  `decode_abort_prefix_at step_bb pre_state` by metis_tac[optionTheory.SOME_11] >>
+  `get_instruction step_bb pre_state.vs_inst_idx = SOME step_i` by
+    simp[get_instruction_def, Abbr `step_i`] >>
+  drule_all_then strip_assume_tac decodeStopReachTheory.decode_abort_prefix_step >>
+  qpat_x_assum `!fuel ctx t. step_inst fuel ctx step_i pre_state = OK t ==> _`
+    (qspecl_then [`fuel`,`C`,`post_state`] mp_tac) >>
+  simp[decodeAbortDefsTheory.in_decode_abort_prefix_def] >> metis_tac[optionTheory.SOME_11]
+QED
+
+Theorem le_history_only_visits_guarded:
+  le_occ_prefix C fn s0 es i s /\
+  le_history_only_visits vs C stk fn PG es gs /\
+  ~in_decode_abort_prefix fn s ==>
+  le_ghost_visits vs C stk fn PG es gs
+Proof
+  strip_tac >> PURE_REWRITE_TAC [le_ghost_visits_def] >> rpt gen_tac >> strip_tac >>
+  qpat_assum `le_history_only_visits _ _ _ _ _ _ _`
+    (qspecl_then [`n`,`bb`,`m`,`k`,`u`,`v`] mp_tac o
+     REWRITE_RULE [le_history_only_visits_def]) >>
+  impl_tac >- simp[] >> strip_tac >>
+  `~in_decode_abort_prefix fn u` by metis_tac[EL_MEM, le_occ_decode_abort_prefix_persists] >>
+  drule_then assume_tac frame_history_erasure >>
+  drule_all_then strip_assume_tac le_reached_off_decode_prefix >>
+  asm_rewrite_tac[] >> qexists_tac `cs` >> asm_rewrite_tac[]
 QED
 
 Theorem le_round_singleton_copy_ghosts_add:
