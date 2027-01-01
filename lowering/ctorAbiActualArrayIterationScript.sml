@@ -1,6 +1,7 @@
 (* Completed array prefixes are protected from both output and actual scratch writes. *)
 Theory ctorAbiActualArrayIteration
 Ancestors
+  valueInfMemory
   ctorAbiActualChildFrame ctorAbiActualMemory ctorAbiActualSites
   abiDecoderArrayPrefix valueEncodingProofs valueEncodingTyping valueEncoding valueEncodingDefs
   abiEncoderRegisteredEffect venomMemDefs venomState list arithmetic pred_set
@@ -18,7 +19,7 @@ Theorem ctor_actual_child_preserves_elements:
   elems_in_memory vs p tv t.vs_memory
 Proof
   strip_tac >>
-  `elems_val_wf vs tv` by (drule_all (cj 4 value_has_type_val_wf) >> simp[]) >>
+  `elems_val_wf vs tv` by (drule_all (cj 4 typed_value_in_memory_wf) >> simp[]) >>
   `mem_bytes_at p (LENGTH vs * type_memory_size tv) t.vs_memory =
    mem_bytes_at p (LENGTH vs * type_memory_size tv) s.vs_memory` by
     (irule ctor_actual_registered_window >>
