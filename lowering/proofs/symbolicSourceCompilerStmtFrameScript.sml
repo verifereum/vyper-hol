@@ -353,14 +353,18 @@ Resume symbolic_frame_stmt_cond[return_some]:
   suspend "external_return"
 QED
 
-(* TEMPORARILY CHEATED - unbounded return break count, round build-0040
 Resume symbolic_frame_stmt_cond[external_return]:
+  markerLib.RESUME_TAC >> (
+  Cases_on `is_inf_bytestring_type ty`
+  >- (Cases_on `cenv.ce_raw_return` >>
+      simp[pairTheory.ELIM_UNCURRY, compile_external_inf_return_def,
+           compile_bytestring_rounded_len_def, comp_bind_assoc, comp_ignore_bind_def,
+           compile_alloc_dynamic_def] >>
+      frame_tac >>
+      rpt (BasicProvers.TOP_CASE_TAC >> frame_tac)) >>
+  simp[] >>
   rpt (BETA_TAC >> match_mp_tac symbolic_frame_bind >> conj_tac >- simp[] >> gen_tac) >> simp[] >>
-  BasicProvers.TOP_CASE_TAC >> simp[]
-QED
-*)
-Resume symbolic_frame_stmt_cond[external_return]:
-  cheat
+  BasicProvers.TOP_CASE_TAC >> simp[])
 QED
 
 Resume symbolic_frame_stmt_cond[if]:
