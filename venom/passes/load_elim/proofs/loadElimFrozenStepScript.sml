@@ -94,19 +94,21 @@ Triviality le_padded_exec_through_terminator:
     (!k. k <= n ==> ?i.
       get_instruction bb (s.vs_inst_idx + k) = SOME i /\
       get_instruction tb (t.vs_inst_idx + k) = SOME i /\
-      i.inst_opcode <> MEMTOP /\
+      i.inst_opcode <> MEMTOP /\ i.inst_opcode <> INVOKE /\
       (!v. MEM (Var v) i.inst_operands ==> v NOTIN G) /\
       (k = n ==> is_terminator i.inst_opcode)) ==>
     lift_result
       (\u v. le_padded_control G (u with vs_inst_idx := 0) (v with vs_inst_idx := 0))
       (padded_exec_equiv G) (padded_exec_equiv G)
-      (exec_block fuel C bb s) (exec_block fuel C tb t)
+      (exec_block fuel C bb s) (exec_block fuel C' tb t)
 Proof
   completeInduct_on `n` >> rpt gen_tac >> strip_tac >>
   qpat_assum `!k. k <= n ==> _` (qspec_then `0` mp_tac) >>
   SIMP_TAC bool_ss [ZERO_LESS_EQ, ADD_CLAUSES] >> strip_tac >>
   `!v. MEM (Var v) i.inst_operands ==> lookup_var v s = lookup_var v t` by
     (fs[le_padded_control_normalized, padded_exec_equiv_def] >> metis_tac[]) >>
+  `step_inst fuel C' i t = step_inst fuel C i t` by
+    metis_tac[step_inst_ctx_irrel] >>
   drule_all le_padded_same_step_normalized >>
   disch_then (qspec_then `fuel` mp_tac) >>
   Cases_on `step_inst fuel C i s` >> Cases_on `step_inst fuel C i t` >>
@@ -138,7 +140,7 @@ Triviality le_padded_revert_forward_replay:
   lift_result
     (\u v. le_padded_control G (u with vs_inst_idx := 0) (v with vs_inst_idx := 0))
     (padded_exec_equiv G) (padded_exec_equiv G)
-    (exec_block fuel C bb s) (exec_block fuel C tb t)
+    (exec_block fuel C bb s) (exec_block fuel C' tb t)
 Proof
   strip_tac >>
   irule le_padded_exec_through_terminator >> simp[] >>
@@ -177,7 +179,7 @@ Theorem le_round_revert_forward_block:
     (exec_block fuel C bb s) (exec_block fuel C tb t)
 Proof
   strip_tac >>
-  match_mp_tac (Q.INST [`k` |-> `k`, `j` |-> `j`] le_padded_revert_forward_replay) >>
+  match_mp_tac (Q.INST [`C'` |-> `C`, `k` |-> `k`, `j` |-> `j`] le_padded_revert_forward_replay) >>
   asm_rewrite_tac[] >> rpt strip_tac >>
   `t.vs_inst_idx + n =
     LENGTH tb.bb_instructions - LENGTH bb.bb_instructions + (s.vs_inst_idx + n)` by decide_tac >>
@@ -192,9 +194,9 @@ Theorem le_padded_revert_forward_abort:
   (!i v. MEM i bb.bb_instructions /\ MEM (Var v) i.inst_operands ==> v NOTIN G) /\
   (!n i. s.vs_inst_idx + n <= j /\ get_instruction bb (s.vs_inst_idx + n) = SOME i ==>
     get_instruction tb (t.vs_inst_idx + n) = SOME i) ==>
-  (?e e'. exec_block fuel C bb s = Error e /\ exec_block fuel C tb t = Error e') \/
+  (?e e'. exec_block fuel C bb s = Error e /\ exec_block fuel C' tb t = Error e') \/
   ?reason u v. exec_block fuel C bb s = Abort reason u /\
-               exec_block fuel C tb t = Abort reason v /\ padded_exec_equiv UNIV u v
+               exec_block fuel C' tb t = Abort reason v /\ padded_exec_equiv UNIV u v
 Proof
   disch_then (MAP_EVERY ASSUME_TAC o CONJUNCTS) >>
   `k < j` by fs[revert_forward_pair_def] >>
@@ -207,10 +209,13 @@ Proof
        (Cases_on `exec_block fuel C bb s` >> fs[terminates_def]) >>
      metis_tac[revert_forward_at_terminates_abort]) >>
   pop_assum strip_assume_tac >>
-  drule_all le_padded_revert_forward_replay >>
-  disch_then (qspec_then `fuel` mp_tac) >>
-  Cases_on `exec_block fuel C tb t` >>
-  simp[lift_result_def] >> rpt strip_tac >>
+  `lift_result
+    (\u v. le_padded_control G (u with vs_inst_idx := 0) (v with vs_inst_idx := 0))
+    (padded_exec_equiv G) (padded_exec_equiv G)
+    (exec_block fuel C bb s) (exec_block fuel C' tb t)` by
+      (match_mp_tac (Q.INST [`k` |-> `k`, `j` |-> `j`] le_padded_revert_forward_replay) >>
+       rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  Cases_on `exec_block fuel C' tb t` >> gvs[lift_result_def] >>
   irule le_padded_exec_widen >> qexists_tac `G` >> simp[]
 QED
 
@@ -282,7 +287,7 @@ Triviality le_padded_decode_read_replay:
   decode_read_at fn i s /\
   get_instruction tb t.vs_inst_idx = SOME target /\
   ~is_terminator target.inst_opcode /\
-  i.inst_outputs = [out] /\ step_inst fuel C target t = OK (update_var out w t) /\
+  i.inst_outputs = [out] /\ step_inst fuel C' target t = OK (update_var out w t) /\
   le_padded_control G (s with vs_inst_idx := 0) (t with vs_inst_idx := 0) /\
   (!inst v. MEM inst bb.bb_instructions /\ MEM (Var v) inst.inst_operands ==>
     v NOTIN G) /\
@@ -291,7 +296,7 @@ Triviality le_padded_decode_read_replay:
      (inst.inst_opcode = NOP /\ inst.inst_operands = [] /\ inst.inst_outputs = [])) ==>
     get_instruction tb (SUC t.vs_inst_idx + n) = SOME inst) ==>
   ?u v. exec_block fuel C bb s = Abort Revert_abort u /\
-        exec_block fuel C tb t = Abort Revert_abort v /\
+        exec_block fuel C' tb t = Abort Revert_abort v /\
         padded_exec_equiv UNIV u v
 Proof
   strip_tac >>
@@ -310,7 +315,7 @@ Proof
     metis_tac[le_padded_control_update_var] >>
   mp_tac (Q.INST [`suffix` |-> `suffix`, `G` |-> `G`,
     `s` |-> `update_var out w s with vs_inst_idx := SUC s.vs_inst_idx`, `t` |-> `next`,
-    `tb` |-> `tb`, `C` |-> `C`, `fuel` |-> `fuel`]
+    `tb` |-> `tb`, `C` |-> `C'`, `fuel` |-> `fuel`]
     le_padded_decode_suffix_block) >>
   impl_tac
   >- (conj_tac >- metis_tac[] >>
@@ -324,10 +329,10 @@ Proof
          metis_tac[ADD_COMM]) >>
       fs[Abbr `next`] >> metis_tac[]) >>
   disch_then (qx_choose_then `v` strip_assume_tac) >>
-  `exec_block fuel C tb
+  `exec_block fuel C' tb
       (update_var out w t with vs_inst_idx := SUC t.vs_inst_idx) =
     Abort Revert_abort v` by fs[Abbr `next`] >>
-  `exec_block fuel C tb t = Abort Revert_abort v` by
+  `exec_block fuel C' tb t = Abort Revert_abort v` by
     (once_rewrite_tac[exec_block_def] >> simp[]) >>
   qexistsl [`u`, `v`] >> simp[] >>
   qpat_x_assum `u = revert_state _` (mp_tac o
@@ -353,17 +358,20 @@ Theorem le_padded_decode_assign_block:
      (inst.inst_opcode = NOP /\ inst.inst_operands = [] /\ inst.inst_outputs = [])) ==>
     get_instruction tb (SUC t.vs_inst_idx + n) = SOME inst) ==>
   ?u v. exec_block fuel C bb s = Abort Revert_abort u /\
-        exec_block fuel C tb t = Abort Revert_abort v /\
+        exec_block fuel C' tb t = Abort Revert_abort v /\
         padded_exec_equiv UNIV u v
 Proof
   strip_tac >>
   drule_all decode_read_suffix >>
   disch_then (qspecl_then [`fuel`, `C`] strip_assume_tac) >>
-  `step_inst fuel C (mk_assign_inst i src) t = OK (update_var out w t)` by
+  `step_inst fuel C' (mk_assign_inst i src) t = OK (update_var out w t)` by
     metis_tac[mk_assign_inst_correct] >>
   `~is_terminator (mk_assign_inst i src).inst_opcode` by
     simp[mk_assign_inst_def, is_terminator_def] >>
-  drule_all le_padded_decode_read_replay >> simp[]
+  match_mp_tac (Q.INST [`fn` |-> `fn`, `i` |-> `i`, `G` |-> `G`,
+    `target` |-> `mk_assign_inst i src`, `out` |-> `out`, `w` |-> `w`]
+    le_padded_decode_read_replay) >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Theorem le_padded_decode_unchanged_block:
@@ -379,7 +387,7 @@ Theorem le_padded_decode_unchanged_block:
      (inst.inst_opcode = NOP /\ inst.inst_operands = [] /\ inst.inst_outputs = [])) ==>
     get_instruction tb (SUC t.vs_inst_idx + n) = SOME inst) ==>
   ?u v. exec_block fuel C bb s = Abort Revert_abort u /\
-        exec_block fuel C tb t = Abort Revert_abort v /\
+        exec_block fuel C' tb t = Abort Revert_abort v /\
         padded_exec_equiv UNIV u v
 Proof
   strip_tac >>
@@ -395,6 +403,8 @@ Proof
     (fs[le_padded_control_normalized, padded_exec_equiv_def] >> metis_tac[]) >>
   drule_all decode_read_suffix >>
   disch_then (qspecl_then [`fuel`, `C`] strip_assume_tac) >>
+  `step_inst fuel C' i t = step_inst fuel C i t` by
+    metis_tac[step_inst_ctx_irrel] >>
   drule_all le_padded_same_step_normalized >>
   disch_then (qspec_then `fuel` mp_tac) >>
   Cases_on `step_inst fuel C i t` >> simp[lift_result_def] >> strip_tac >>
@@ -407,8 +417,10 @@ Proof
   mp_tac (Q.INST [`inst` |-> `i`, `s` |-> `t`, `t` |-> `q`] decode_read_step_result) >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then (qx_choose_then `word` assume_tac) >>
-  `step_inst fuel C i t = OK (update_var out word t)` by metis_tac[] >>
-  drule_all le_padded_decode_read_replay >> simp[]
+  `step_inst fuel C' i t = OK (update_var out word t)` by metis_tac[] >>
+  match_mp_tac (Q.INST [`fn` |-> `fn`, `i` |-> `i`, `G` |-> `G`,
+    `target` |-> `i`, `out` |-> `out`, `w` |-> `word`] le_padded_decode_read_replay) >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Theorem le_round_body_rewrites_exempt_abort:
@@ -423,9 +435,9 @@ Theorem le_round_body_rewrites_exempt_abort:
   (!j v. MEM j bb.bb_instructions /\ MEM (Var v) j.inst_operands ==> v NOTIN G) /\
   (!op. get_instruction tb t.vs_inst_idx = SOME (mk_assign_inst i op) ==>
     ?w. eval_operand op t = SOME w) ==>
-  (?e e'. exec_block fuel C bb s = Error e /\ exec_block fuel C tb t = Error e') \/
+  (?e e'. exec_block fuel C bb s = Error e /\ exec_block fuel C' tb t = Error e') \/
   ?reason u v. exec_block fuel C bb s = Abort reason u /\
-               exec_block fuel C tb t = Abort reason v /\ padded_exec_equiv UNIV u v
+               exec_block fuel C' tb t = Abort reason v /\ padded_exec_equiv UNIV u v
 Proof
   strip_tac >>
   `!n j. get_instruction bb (s.vs_inst_idx + n) = SOME j ==>

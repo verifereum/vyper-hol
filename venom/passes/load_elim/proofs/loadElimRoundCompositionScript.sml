@@ -89,7 +89,7 @@ Proof
   metis_tac[]
 QED
 
-Overload "le_round_points"[local] = “\original fn.
+Overload "le_round_points" = “\original fn.
   !ob bb. MEM ob original.fn_blocks /\ MEM bb fn.fn_blocks /\ ob.bb_label = bb.bb_label ==>
     LENGTH ob.bb_instructions <= LENGTH bb.bb_instructions /\
     !n. n < LENGTH ob.bb_instructions ==>
@@ -269,24 +269,24 @@ Overload "le_round_result"[local] = “\C fuel original fn s H.
   lift_result (le_padded_control H) (padded_exec_equiv H) (padded_exec_equiv UNIV)
     (run_blocks fuel C original s) (run_blocks fuel C fn s)”
 
-Overload "le_round_stage"[local] = “\C fuel original fn su s.
+Overload "le_round_stage" = “\C original fn su s.
   le_round_closure original fn su /\
   ?H. DISJOINT H (set (fn_all_vars original)) /\
     H SUBSET set (fn_all_assignments fn) /\
     le_round_alignment C original fn s H /\
-    le_round_result C fuel original fn s H”
+    (!fuel. le_round_result C fuel original fn s H)”
 
 Triviality le_round_stage_initial:
   wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
   EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn) /\
   fn_entry_label fn = SOME s.vs_current_bb /\
   le_round_name_bound fn fn su ==>
-  le_round_stage C fuel fn fn su s
+  le_round_stage C fn fn su s
 Proof
   strip_tac >> conj_tac >- metis_tac[le_round_closure_initial] >>
   qexists `{}` >> simp[] >>
   conj_tac >- (mp_tac (Q.INST [`s0` |-> `s`] le_round_alignment_self) >> simp[]) >>
-  Cases_on `run_blocks fuel C fn s` >>
+  gen_tac >> Cases_on `run_blocks fuel C fn s` >>
   simp[lift_result_def, le_padded_control_def, padded_exec_equiv_refl]
 QED
 
@@ -299,7 +299,8 @@ Triviality le_round_stage_step:
     (inst.inst_opcode = ALLOCA \/ inst.inst_opcode = DALLOCA \/ inst.inst_opcode = BUMP) /\
     inst.inst_outputs = out::rest ==> out IN R) /\
   non_mem_addr_ok original R /\ non_ptr_store_ok original R /\
-  ~s.vs_call_ctx.cc_static /\
+  (s.vs_call_ctx.cc_static ==>
+    !k u. run_blocks k C original s <> Abort ExHalt_abort u) /\
   EVERY (\f. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts f)) C.ctx_functions /\
   le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function original /\
   ctx.lctx_bp = bp_analyze (cfg_analyze original) original /\ wf_alias_sets ctx.lctx_aliases /\
@@ -307,8 +308,8 @@ Triviality le_round_stage_step:
   visit = (ctx with lctx_dfg := dfg_build_function fn) /\
   out = FST (load_elim_one su visit (cfg_analyze original) (load_analyze ctx original) original fn) /\
   next = SND (load_elim_one su visit (cfg_analyze original) (load_analyze ctx original) original fn) ==>
-  le_round_stage C fuel original fn su s ==>
-  le_round_stage C fuel original out next s
+  le_round_stage C original fn su s ==>
+  le_round_stage C original out next s
 Proof
   strip_tac >>
   disch_then (CONJUNCTS_THEN2 ((fn th => MAP_EVERY ASSUME_TAC (CONJUNCTS th)))
@@ -356,6 +357,17 @@ Proof
          load_elim_fresh_vars_def, MEM_MAP, PULL_EXISTS]) >> metis_tac[]) >>
   `le_padded_control G (s with vs_inst_idx := 0) (s with vs_inst_idx := 0)` by
     simp[le_padded_control_def, padded_exec_equiv_refl] >>
+  `s.vs_call_ctx.cc_static ==> !k u. run_blocks k C fn s <> Abort ExHalt_abort u` by
+    (strip_tac >> rpt gen_tac >> strip_tac >>
+     qpat_assum `!k. lift_result _ _ _ (run_blocks k C original s) _`
+       (qspec_then `k` mp_tac) >>
+     Cases_on `run_blocks k C original s` >> fs[lift_result_def] >>
+     rpt strip_tac >> fs[] >>
+     rename1 `run_blocks k C original s = Abort ExHalt_abort v` >>
+     qpat_assum `!j w. run_blocks j C original s <> Abort ExHalt_abort w`
+       (qspecl_then [`k`, `v`] (fn safe =>
+         qpat_assum `run_blocks k C original s = Abort ExHalt_abort v`
+           (ACCEPT_TAC o MP (NOT_ELIM safe))))) >>
   mp_tac (Q.INST [`s0` |-> `s`, `R` |-> `R`, `su'` |-> `supply`, `blocks` |-> `blocks`]
     le_frozen_rooted_round) >>
   impl_tac >-
@@ -365,6 +377,11 @@ Proof
      qpat_assum `EVERY _ (fn_insts fn)` (ACCEPT_TAC o SIMP_RULE bool_ss [EVERY_MEM])) >>
   disch_then (CONJUNCTS_THEN2 assume_tac assume_tac) >>
   conj_tac >- first_assum ACCEPT_TAC >>
+  gen_tac >>
+  qpat_assum `!k. lift_result _ _ _ (run_blocks k C original s) _`
+    (qspec_then `fuel` assume_tac) >>
+  qpat_assum `!k. lift_result _ _ _ (run_blocks k C fn s) _`
+    (qspec_then `fuel` assume_tac) >>
   `lift_result (le_padded_control (H UNION G)) (padded_exec_equiv (H UNION G))
      (padded_exec_equiv UNIV) (run_blocks fuel C original s) (run_blocks fuel C fn s) /\
     lift_result (le_padded_control (H UNION G)) (padded_exec_equiv (H UNION G))
@@ -386,12 +403,13 @@ Triviality le_round_stage_fold:
     (inst.inst_opcode = ALLOCA \/ inst.inst_opcode = DALLOCA \/ inst.inst_opcode = BUMP) /\
     inst.inst_outputs = out::rest ==> out IN R) /\
   non_mem_addr_ok original R /\ non_ptr_store_ok original R /\
-  ~s.vs_call_ctx.cc_static /\
+  (s.vs_call_ctx.cc_static ==>
+    !k u. run_blocks k C original s <> Abort ExHalt_abort u) /\
   EVERY (\f. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts f)) C.ctx_functions ==>
   !contexts acc. EVERY (\ctx. le_snapshot_context original ctx /\
     ctx.lctx_addr_space <> AddrSp_Memory) contexts /\
-    le_round_stage C fuel original (FST acc) (SND acc) s ==>
-    le_round_stage C fuel original
+    le_round_stage C original (FST acc) (SND acc) s ==>
+    le_round_stage C original
       (FST (FOLDL (le_frozen_visit original) acc contexts))
       (SND (FOLDL (le_frozen_visit original) acc contexts)) s
 Proof
@@ -416,8 +434,8 @@ Proof
 QED
 
 Triviality le_round_stage_new_vars:
-  le_round_stage C fuel original out next s ==>
-  le_round_result C fuel original out s
+  le_round_stage C original out next s ==>
+  !fuel. le_round_result C fuel original out s
     (set (fn_ir_vars out) DIFF set (fn_ir_vars original))
 Proof
   disch_then (CONJUNCTS_THEN2 (K ALL_TAC)
@@ -427,10 +445,12 @@ Proof
      qpat_x_assum `DISJOINT H _` mp_tac >>
      mp_tac (Q.INST [`fn` |-> `out`] le_round_outputs_in_vars) >>
      simp[SUBSET_DEF, IN_DISJOINT, le_fn_ir_vars_eq] >> metis_tac[]) >>
+  gen_tac >>
+  qpat_assum `!k. lift_result _ _ _ _ _` (qspec_then `fuel` assume_tac) >>
   metis_tac[le_padded_result_abort_widen]
 QED
 
-Theorem le_load_elim_supplied_run:
+Theorem le_load_elim_supplied_stage:
   wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ first_block_no_phi fn /\
   EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn) /\
   EVERY (\f. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts f)) C.ctx_functions /\
@@ -440,17 +460,17 @@ Theorem le_load_elim_supplied_run:
     (inst.inst_opcode = ALLOCA \/ inst.inst_opcode = DALLOCA \/ inst.inst_opcode = BUMP) /\
     inst.inst_outputs = out::rest ==> out IN R) /\
   non_mem_addr_ok fn R /\ non_ptr_store_ok fn R /\
-  fn_entry_state fn s /\ ~s.vs_call_ctx.cc_static /\ le_sites_ok C fn s ==>
-  le_round_result C fuel fn (FST (load_elim_function_supplied su fn)) s
-    (set (fn_ir_vars (FST (load_elim_function_supplied su fn))) DIFF set (fn_ir_vars fn))
+  fn_entry_state fn s /\
+  (s.vs_call_ctx.cc_static ==> !k u. run_blocks k C fn s <> Abort ExHalt_abort u) /\
+  le_sites_ok C fn s ==>
+  le_round_stage C fn (FST (load_elim_function_supplied su fn))
+    (SND (load_elim_function_supplied su fn)) s
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `le_reachable_ssa fn` by metis_tac[le_wf_ssa_reachable] >>
   `fn_entry_label fn = SOME s.vs_current_bb` by fs[fn_entry_state_def] >>
-  Q.SUBGOAL_THEN `le_round_stage C fuel fn fn su s` ASSUME_TAC >-
+  Q.SUBGOAL_THEN `le_round_stage C fn fn su s` ASSUME_TAC >-
     (match_mp_tac le_round_stage_initial >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  match_mp_tac (Q.INST [`next` |-> `SND (load_elim_function_supplied su fn)`]
-    le_round_stage_new_vars) >>
   qabbrev_tac `bp = bp_analyze (cfg_analyze fn) fn` >>
   qabbrev_tac `mem_ctx = HD (le_function_contexts fn bp)` >>
   qabbrev_tac `other_ctxs = TL (le_function_contexts fn bp)` >>
@@ -484,4 +504,37 @@ Proof
      impl_tac >- (rpt conj_tac >> FIRST [REFL_TAC, first_assum ACCEPT_TAC, metis_tac[]]) >>
      disch_then (fn th => first_assum (ACCEPT_TAC o MATCH_MP th))) >>
   disch_then ACCEPT_TAC
+QED
+
+Theorem le_load_elim_supplied_run:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ first_block_no_phi fn /\
+  EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn) /\
+  EVERY (\f. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts f)) C.ctx_functions /\
+  le_round_name_bound fn fn su /\ FINITE R /\ affine_pointer_ops fn R /\
+  (!inst out rest.
+    MEM inst (fn_insts fn) /\
+    (inst.inst_opcode = ALLOCA \/ inst.inst_opcode = DALLOCA \/ inst.inst_opcode = BUMP) /\
+    inst.inst_outputs = out::rest ==> out IN R) /\
+  non_mem_addr_ok fn R /\ non_ptr_store_ok fn R /\
+  fn_entry_state fn s /\
+  (s.vs_call_ctx.cc_static ==> !k u. run_blocks k C fn s <> Abort ExHalt_abort u) /\
+  le_sites_ok C fn s ==>
+  !fuel. le_round_result C fuel fn (FST (load_elim_function_supplied su fn)) s
+    (set (fn_ir_vars (FST (load_elim_function_supplied su fn))) DIFF set (fn_ir_vars fn))
+Proof
+  strip_tac >>
+  match_mp_tac (Q.INST [`next` |-> `SND (load_elim_function_supplied su fn)`]
+    le_round_stage_new_vars) >>
+  irule le_load_elim_supplied_stage >> simp[] >> qexists_tac `R` >> simp[] >> first_assum ACCEPT_TAC
+QED
+
+Theorem le_supplied_entry_label:
+  fn_entry_label (FST (load_elim_function_supplied su fn)) = fn_entry_label fn
+Proof
+  `!contexts acc.
+    fn_entry_label (FST (FOLDL (le_frozen_visit fn) acc contexts)) =
+      fn_entry_label (FST acc)` by
+    (Induct >> simp[] >> rpt gen_tac >> PairCases_on `acc` >> simp[le_round_entry]) >>
+  mp_tac (Q.INST [`bp` |-> `bp_analyze (cfg_analyze fn) fn`] le_function_supplied_fold) >>
+  impl_tac >- REFL_TAC >> disch_then SUBST1_TAC >> simp[]
 QED

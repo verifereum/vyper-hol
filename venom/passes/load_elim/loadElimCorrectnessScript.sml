@@ -27,7 +27,8 @@ Theorem load_elim_function_correct:
     non_mem_addr_ok fn R /\
     (* No tracked memory pointer is stored as the value of an MSTORE. *)
     non_ptr_store_ok fn R /\
-    fn_entry_state fn s /\ ~s.vs_call_ctx.cc_static /\
+    fn_entry_state fn s /\
+    (s.vs_call_ctx.cc_static ==> !k u. run_blocks k X fn s <> Abort ExHalt_abort u) /\
     le_sites_ok X fn s ==>
     lift_result (le_state_equiv (le_new_vars su fn)) (le_exec_equiv (le_new_vars su fn))
       (le_exec_equiv UNIV)
