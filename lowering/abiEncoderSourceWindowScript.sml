@@ -1,6 +1,7 @@
 (* Source-window representatives with a type uniform across array elements. *)
 Theory abiEncoderSourceWindow
 Ancestors
+  valueInfMemory
   abiEncoderStaticRepresentative abiEncoderOpenInput abiCallerTupleLayout
   valueEncodingProps valueEncoding valueEncodingDefs valueEncodingTyping vyperTyping vyperTypeValues
   vyperABI vyperMisc vyperValue contractABI words list arithmetic
@@ -73,7 +74,7 @@ Theorem abi_encoder_open_bytes_source:
     (type_memory_size tv) mem
 Proof
   rpt strip_tac >> drule evaluate_type_well_formed_type_value >> strip_tac >>
-  drule (cj 1 value_has_type_val_wf) >> strip_tac >>
+  drule_all (cj 1 typed_value_in_memory_wf) >> strip_tac >>
   Cases_on `v` >>
   gvs[evaluate_type_def, value_has_type_def, vyper_to_abi_def,
       val_wf_def, val_in_memory_def, type_memory_size_def,
@@ -93,7 +94,7 @@ Proof
   `n2w_o_ORD = (n2w o ORD):char -> word8` by
     simp[FUN_EQ_THM, n2w_o_ORD_def] >>
   rpt strip_tac >> drule evaluate_type_well_formed_type_value >> strip_tac >>
-  drule (cj 1 value_has_type_val_wf) >> strip_tac >>
+  drule_all (cj 1 typed_value_in_memory_wf) >> strip_tac >>
   Cases_on `v` >>
   gvs[evaluate_type_def, value_has_type_def, vyper_to_abi_def,
       val_wf_def, val_in_memory_def, type_memory_size_def,

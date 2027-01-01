@@ -3,6 +3,7 @@
    byte-capacity rounding and the mutual tuple/array/field predicates. *)
 Theory memoryValueTyping
 Ancestors
+  memoryValueDefs valueInfMemory abiStaticSparseProps valueEncodingProofs alist rich_list
   valueEncoding valueEncodingDefs vyperTyping vyperValue contractABI list pair arithmetic vfmConstants
 
 Theorem memory_capacity_covers_bound:
@@ -16,6 +17,39 @@ Theorem memory_length_fits_capacity:
 Proof
   rpt gen_tac >> DISCH_TAC >> mp_tac (Q.SPEC `bound` memory_capacity_covers_bound) >>
   decide_tac
+QED
+
+Triviality sparse_slots_wf:
+  !xs. sparse_has_type tv n xs /\
+       (!k v. MEM (k,v) xs ==> val_wf tv v) ==> kvs_val_wf xs tv n
+Proof
+  Induct >> simp[val_wf_def] >> Cases >>
+  simp[value_has_type_def, val_wf_def] >> metis_tac[]
+QED
+
+Theorem typed_memory_value_rel_wf:
+  (!tv v off mem. memory_value_rel tv v off mem ==>
+     value_has_type tv v ==> val_wf tv v) /\
+  (!ts fs off mem. memory_fields_rel ts fs off mem ==>
+     struct_has_type ts fs ==> fields_val_wf fs ts) /\
+  (!ts vs off mem. memory_tuple_rel ts vs off mem ==>
+     values_have_types ts vs ==> tuple_val_wf vs ts)
+Proof
+  ho_match_mp_tac memory_value_rel_ind >>
+  simp[memory_value_rel_def, value_has_type_def, val_wf_def] >>
+  rpt strip_tac >> gvs[] >>
+  TRY (drule_all (CONJUNCT1 typed_value_in_memory_wf) >> simp[] >> NO_TAC)
+  >- (irule sparse_slots_wf >> simp[] >> rpt strip_tac >>
+    rename1 `MEM (k,_) _` >>
+    drule_all sorted_sparse_ALOOKUP >> strip_tac >>
+    drule_all sparse_has_type_lookup >> strip_tac >>
+    drule_all typed_sparse_key_bound >> strip_tac >>
+    qpat_x_assum `!i. i < _ ==> value_has_type _ _ ==> _`
+      (qspec_then `k` mp_tac) >> simp[]) >>
+  rename1 `elems_val_wf vs tv` >>
+    `!xs. elems_val_wf xs tv <=> EVERY (val_wf tv) xs` by
+      (Induct >> simp[val_wf_def]) >>
+    fs[all_have_type_EVERY, EVERY_EL] >> metis_tac[]
 QED
 
 (* TEMPORARILY CHEATED - unbounded datatype break count, round build-0005

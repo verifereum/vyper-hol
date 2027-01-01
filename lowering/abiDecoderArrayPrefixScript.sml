@@ -1,6 +1,7 @@
 (* Extend the initialized array prefix using a child's typed result and frame. *)
 Theory abiDecoderArrayPrefix
 Ancestors
+  valueInfMemory
   abiDecoderContract valueEncodingProps valueEncodingProofs valueEncodingTyping
   valueEncoding valueEncodingDefs vyperTyping venomState list arithmetic
 
@@ -21,7 +22,7 @@ Theorem abi_decode_frame_preserves_elements:
   elems_in_memory vs off tv after.vs_memory
 Proof
   strip_tac >>
-  `elems_val_wf vs tv` by (drule_all (cj 4 value_has_type_val_wf) >> simp[]) >>
+  `elems_val_wf vs tv` by (drule_all (cj 4 typed_value_in_memory_wf) >> simp[]) >>
   `mem_bytes_at off (LENGTH vs * type_memory_size tv) after.vs_memory =
    mem_bytes_at off (LENGTH vs * type_memory_size tv) before.vs_memory` by
     (fs[abi_decode_frame_def] >> first_x_assum irule >> simp[]) >>

@@ -120,7 +120,7 @@ Proof
         `cs`, `op`, `cs'`, `ss`, `src_addr`] compile_materialize_bytes_path) >>
       impl_tac >- simp[] >> strip_tac >>
       gvs[materialized_state_def, abi_state_frame_inst_idx]) >>
-  `val_wf tv v` by (drule value_has_type_val_wf >> simp[]) >>
+  `val_wf tv v` by (drule_all (CONJUNCT1 typed_memory_value_rel_wf) >> simp[]) >>
   fs[compiler_var_names_def, GENLIST_1] >>
   mp_tac (Q.SPECL [`ctx`, `func`, `cenv`, `ty`, `tv`, `v`, `src`, `cs`, `op`, `cs'`,
     `ss`, `src_addr`] compile_materialize_aggregate_path) >> impl_tac >- simp[] >> strip_tac >>
