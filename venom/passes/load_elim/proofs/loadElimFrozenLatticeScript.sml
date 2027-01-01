@@ -3651,7 +3651,7 @@ Theorem le_frozen_collected_graphs_with:
     k = LENGTH bb.bb_instructions - LENGTH orig.bb_instructions + n /\
     inst = EL k bb.bb_instructions /\
     le_load_copy_graph ctx fn graph /\ P graph /\
-    le_phi_sink_graph graph live names rename /\
+    le_phi_sink_graph graph live names rename /\ INJ rename names UNIV /\
     (!x. bp_get_ptrs ctx.lctx_bp x <> [] ==>
       dfg_get_def live x = dfg_get_def (dfg_build_function fn) x) /\
     inst.inst_opcode = ctx.lctx_config.lc_load /\ inst.inst_operands = [addr] /\

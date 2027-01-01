@@ -913,20 +913,38 @@ Triviality le_round_singleton_copy_sound:
   key = load_get_read_key live ctx.lctx_bp ctx.lctx_addr_space (normalize_operand live []) i /\
   FLOOKUP (unwrap_load_lattice (df_at NONE (load_analyze ctx original) bb.bb_label n)) key =
     SOME [op] ==>
-  le_copy_graph_sound (dfg_add_defs graph [out] (mk_assign_inst i op)) es
+  le_copy_graph_sound (dfg_add_defs graph [out] (mk_assign_inst i op)) es /\
+  (!pre fuel u t suffix.
+      es = pre ++ StepOcc bb k fuel u t :: suffix /\
+      le_occ_prefix C fn s0 pre i u /\ step_inst fuel C i u = OK t ==>
+      le_trace_key_demand C original s0 ctx (LENGTH (le_occ_visits pre)) key /\
+      (!ml w. key = LK_Loc ml /\ eval_operand addr u = SOME w ==>
+        le_location_range (le_occ_site ctx.lctx_dfg fn pre u)
+          ml (w2n w) (addr_space_word_scale ctx.lctx_addr_space)))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `fn_entry_label fn = SOME s0.vs_current_bb` by fs[o1PassLiftTheory.fn_entry_state_def] >>
-  mp_tac (BETA_RULE (Q.INST [`C` |-> `C`, `original` |-> `original`, `fn` |-> `fn`,
-    `ctx` |-> `ctx`, `sites` |-> `le_occ_site ctx.lctx_dfg fn`, `demanded` |->
-      `\h _ key. le_trace_key_demand C original s0 ctx (LENGTH (le_occ_visits h)) key`,
-    `s0` |-> `s0`, `es` |-> `es`, `s` |-> `s`, `j` |-> `j`,
-    `bb` |-> `bb`, `orig` |-> `orig`, `n` |-> `n`, `k` |-> `k`, `i` |-> `i`,
-    `addr` |-> `addr`, `out` |-> `out`, `key` |-> `key`, `op` |-> `op`,
-    `graph` |-> `graph`, `live` |-> `live`, `names` |-> `names`, `rename` |-> `rename`]
-    le_frozen_singleton_visit_sound_at)) >>
-  disch_then match_mp_tac >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  `!pre fuel u t suffix.
+      es = pre ++ StepOcc bb k fuel u t :: suffix /\
+      le_occ_prefix C fn s0 pre i u /\ step_inst fuel C i u = OK t ==>
+      le_trace_key_demand C original s0 ctx (LENGTH (le_occ_visits pre)) key /\
+      (!ml w. key = LK_Loc ml /\ eval_operand addr u = SOME w ==>
+        le_location_range (le_occ_site ctx.lctx_dfg fn pre u)
+          ml (w2n w) (addr_space_word_scale ctx.lctx_addr_space))` by suspend "access" >>
+  conj_tac >- (
+    match_mp_tac (BETA_RULE (Q.INST [`C` |-> `C`, `original` |-> `original`, `fn` |-> `fn`,
+      `ctx` |-> `ctx`, `sites` |-> `le_occ_site ctx.lctx_dfg fn`, `demanded` |->
+        `\h _ key. le_trace_key_demand C original s0 ctx (LENGTH (le_occ_visits h)) key`,
+      `s0` |-> `s0`, `es` |-> `es`, `s` |-> `s`, `j` |-> `j`,
+      `bb` |-> `bb`, `orig` |-> `orig`, `n` |-> `n`, `k` |-> `k`, `i` |-> `i`,
+      `addr` |-> `addr`, `out` |-> `out`, `key` |-> `key`, `op` |-> `op`,
+      `graph` |-> `graph`, `live` |-> `live`, `names` |-> `names`, `rename` |-> `rename`]
+      le_frozen_singleton_visit_sound_at)) >>
+    rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  first_assum ACCEPT_TAC
+QED
+
+Resume le_round_singleton_copy_sound[access]:
   qx_genl_tac [`pre`, `fuel`, `u`, `t`, `suffix`] >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all le_round_prior_step_original >>
@@ -955,6 +973,7 @@ Proof
   impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[] >> NO_TAC, metis_tac[]]) >>
   simp[]
 QED
+Finalise le_round_singleton_copy_sound
 
 Theorem le_frozen_round_active_step_at:
   wf_function original /\ fn_inst_wf original /\ wf_ssa original /\ first_block_no_phi original /\
@@ -1005,6 +1024,32 @@ Theorem le_frozen_round_active_step_at:
     (le_occ_site ctx.lctx_dfg fn)
     (\h _. le_trace_key_demand C original s0 ctx (LENGTH (le_occ_visits h))) es t /\
   le_round_name_bound original fn su /\
+  Ginv (dfg_build_function fn) /\
+  (!b ob n k inst v addr op live graph rename names key.
+    names = set (fn_all_vars original) UNION set (fn_all_vars fn) /\
+    MEM b fn.fn_blocks /\ lookup_block b.bb_label original.fn_blocks = SOME ob /\
+    n < LENGTH ob.bb_instructions /\ k < LENGTH b.bb_instructions /\
+    k = LENGTH b.bb_instructions - LENGTH ob.bb_instructions + n /\
+    inst = EL k b.bb_instructions /\
+    le_load_copy_graph ctx fn graph /\ le_copy_graph_sound graph es /\ Ginv graph /\
+    le_phi_sink_graph graph live names rename /\ INJ rename names UNIV /\
+    (!x. bp_get_ptrs ctx.lctx_bp x <> [] ==>
+      dfg_get_def live x = dfg_get_def (dfg_build_function fn) x) /\
+    (ctx.lctx_addr_space = AddrSp_Memory ==>
+      fn = original /\ le_memory_copy_sources original ctx.lctx_bp graph) /\
+    inst.inst_opcode = ctx.lctx_config.lc_load /\ inst.inst_operands = [addr] /\
+    inst.inst_outputs = [v] /\
+    key = load_get_read_key live ctx.lctx_bp ctx.lctx_addr_space
+      (normalize_operand live []) inst /\
+    FLOOKUP (unwrap_load_lattice (df_at NONE result b.bb_label n)) key = SOME [op] /\
+    (!pre visit_fuel u t' suffix.
+      es = pre ++ StepOcc b k visit_fuel u t' :: suffix /\
+      le_occ_prefix C fn s0 pre inst u /\ step_inst visit_fuel C inst u = OK t' ==>
+      le_trace_key_demand C original s0 ctx (LENGTH (le_occ_visits pre)) key /\
+      (!ml w. key = LK_Loc ml /\ eval_operand addr u = SOME w ==>
+        le_location_range (le_occ_site ctx.lctx_dfg fn pre u)
+          ml (w2n w) (addr_space_word_scale ctx.lctx_addr_space))) ==>
+    Ginv (dfg_add_defs graph [v] (mk_assign_inst inst op))) /\
   DISJOINT G (set (fn_all_vars original) UNION set (fn_all_vars fn)) /\
   le_padded_control G (s with vs_inst_idx := 0) (t with vs_inst_idx := 0) /\
   (s0.vs_call_ctx.cc_static ==>
@@ -1016,7 +1061,22 @@ Theorem le_frozen_round_active_step_at:
   lift_result
     (\u v. le_padded_control G (u with vs_inst_idx := 0) (v with vs_inst_idx := 0))
     (padded_exec_equiv G) (padded_exec_equiv G)
-    (step_inst fuel C i s) (step_inst fuel C j t)
+    (step_inst fuel C i s) (step_inst fuel C j t) /\
+  (?live selected graph rename.
+    le_load_copy_graph ctx fn graph /\ le_copy_graph_sound graph es /\ Ginv graph /\
+    le_phi_sink_graph graph live
+      (set (fn_all_vars original) UNION set (fn_all_vars fn)) rename /\
+    INJ rename (set (fn_all_vars original) UNION set (fn_all_vars fn)) UNIV /\
+    (!v. bp_get_ptrs ctx.lctx_bp v <> [] ==>
+      dfg_get_def live v = dfg_get_def (dfg_build_function fn) v) /\
+    (ctx.lctx_addr_space = AddrSp_Memory ==> le_memory_copy_sources original ctx.lctx_bp graph) /\
+    set selected SUBSET set actions /\
+    (!pa. MEM pa selected ==>
+      ?recv recv'. compute_phi_action recv m (cfg_analyze original) result
+        (load_get_read_key live ctx.lctx_bp ctx.lctx_addr_space
+          (normalize_operand live []) i) s.vs_current_bb i = SOME (pa,recv')) /\
+    j = load_elim_inst (ctx with lctx_dfg := live) selected
+      (df_at NONE result s.vs_current_bb os.vs_inst_idx) i)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `fn_entry_label fn = SOME s0.vs_current_bb` by fs[o1PassLiftTheory.fn_entry_state_def] >>
@@ -1073,14 +1133,14 @@ Resume le_frozen_round_active_step_at[graph]:
   `le_original_visits_nonexempt C original s0 (LENGTH (le_occ_visits es))` by
     metis_tac[le_original_prefix_visits_nonexempt] >>
   `set (fn_all_vars original) SUBSET names /\ set (fn_all_vars fn) SUBSET names` by simp[Abbr `names`] >>
-  qabbrev_tac `graph_ok = \graph. le_copy_graph_sound graph es /\
+  qabbrev_tac `graph_ok = \graph. le_copy_graph_sound graph es /\ Ginv graph /\
     (ctx.lctx_addr_space = AddrSp_Memory ==> le_memory_copy_sources original ctx.lctx_bp graph)` >>
   `le_copy_graph_sound (dfg_build_function fn) es` by metis_tac[le_copy_graph_sound_build] >>
   `graph_ok (dfg_build_function fn)` by
     (qpat_assum `Abbrev (graph_ok = _)`
         (fn th => SUBST1_TAC (REWRITE_RULE [markerTheory.Abbrev_def] th)) >>
      BETA_TAC >>
-     conj_tac >- first_assum ACCEPT_TAC >>
+     rpt conj_tac >- first_assum ACCEPT_TAC >- first_assum ACCEPT_TAC >>
      disch_tac >> `fn = original` by metis_tac[] >> simp[dfgDefsTheory.dfg_get_def_def] >> metis_tac[]) >>
   `fn_entry_label original = fn_entry_label fn /\ fn_cfg_edge original = fn_cfg_edge fn` by
     metis_tac[] >>
@@ -1122,7 +1182,15 @@ Resume le_frozen_round_active_step_at[graph]:
     rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[]]) >>
   disch_then (qx_choosel_then [`live`, `selected`, `graph`, `rename`]
     (map_every assume_tac o CONJUNCTS)) >>
-  suspend "step"
+  CONV_TAC (RAND_CONV (REWR_CONV CONJ_ASSOC) THENC REWR_CONV CONJ_ASSOC) >>
+  conj_tac >- suspend "step" >>
+  qexistsl [`live`, `selected`, `graph`, `rename`] >>
+  qpat_assum `Abbrev (graph_ok = _)`
+    (fn eq => qpat_assum `graph_ok graph`
+      (map_every assume_tac o CONJUNCTS o BETA_RULE o
+        PURE_ONCE_REWRITE_RULE [REWRITE_RULE [markerTheory.Abbrev_def] eq])) >>
+  qpat_assum `names = _` (fn eq => PURE_ONCE_REWRITE_TAC [GSYM eq]) >>
+  rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[]]
 QED
 
 Resume le_frozen_round_active_step_at[load_untracked]:
@@ -1150,15 +1218,20 @@ Resume le_frozen_round_active_step_at[extend_graph]:
     metis_tac[] >>
   qpat_assum `Abbrev (graph_ok = _)`
     (fn th => SUBST1_TAC (REWRITE_RULE [markerTheory.Abbrev_def] th)) >>
-  BETA_TAC >> conj_tac
-  >- (mp_tac (Q.INST [`C` |-> `C`, `R` |-> `R`, `H` |-> `H`, `ctx` |-> `ctx`,
-        `fn` |-> `fn`, `original` |-> `original`, `s0` |-> `s0`, `es` |-> `es`, `j` |-> `i`,
-        `s` |-> `s`, `bb` |-> `b`, `orig` |-> `ob`, `n` |-> `n`, `k` |-> `k`,
-        `i` |-> `inst`, `addr` |-> `addr`, `out` |-> `v`, `op` |-> `op`, `key` |-> `key`,
-        `graph` |-> `graph`, `live` |-> `live`, `names` |-> `names`, `rename` |-> `rename`]
-        le_round_singleton_copy_sound) >>
-      impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[]]) >>
-      disch_then ACCEPT_TAC) >>
+  mp_tac (Q.INST [`C` |-> `C`, `R` |-> `R`, `H` |-> `H`, `ctx` |-> `ctx`,
+    `fn` |-> `fn`, `original` |-> `original`, `s0` |-> `s0`, `es` |-> `es`, `j` |-> `i`,
+    `s` |-> `s`, `bb` |-> `b`, `orig` |-> `ob`, `n` |-> `n`, `k` |-> `k`,
+    `i` |-> `inst`, `addr` |-> `addr`, `out` |-> `v`, `op` |-> `op`, `key` |-> `key`,
+    `graph` |-> `graph`, `live` |-> `live`, `names` |-> `names`, `rename` |-> `rename`]
+    le_round_singleton_copy_sound) >>
+  impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[]]) >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  BETA_TAC >> rpt conj_tac
+  >- first_assum ACCEPT_TAC
+  >- (qpat_assum `!b ob n k inst v addr op live graph rename names key. _`
+        (qspecl_then [`b`, `ob`, `n`, `k`, `inst`, `v`, `addr`, `op`, `live`, `graph`,
+          `rename`, `names`, `key`] match_mp_tac) >>
+      rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[]]) >>
   strip_tac >>
   `fn = original` by metis_tac[] >>
   `b = ob` by metis_tac[wf_lookup_block, optionTheory.SOME_11] >>
@@ -2383,9 +2456,11 @@ Proof
   `!ob b. MEM ob original.fn_blocks /\ MEM b fn.fn_blocks /\ ob.bb_label = b.bb_label ==>
     LENGTH ob.bb_instructions <= LENGTH b.bb_instructions` by metis_tac[] >>
   drule_all le_round_position_indices >> strip_tac >>
-  mp_tac (BETA_RULE (Q.INST [`orig` |-> `ob`] le_frozen_round_active_step_at)) >>
-  impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[]]) >>
-  disch_then ACCEPT_TAC
+  mp_tac (BETA_RULE (Q.INST [`orig` |-> `ob`, `Ginv` |-> `\graph:dfg_analysis. T`]
+    le_frozen_round_active_step_at)) >>
+  impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[] >> NO_TAC, metis_tac[]]) >>
+  disch_then (ACCEPT_TAC o CONJUNCT1 o CONV_RULE
+    (RAND_CONV (REWR_CONV CONJ_ASSOC) THENC REWR_CONV CONJ_ASSOC))
 QED
 
 Triviality le_round_exempt_step_at:
