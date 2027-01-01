@@ -3247,27 +3247,6 @@ Proof
   simp[]
 QED
 
-Theorem active_inst_dalloca_regions:
-  ALL_DISTINCT (fn_labels fn) /\ active_inst fn i s /\ i.inst_opcode = DALLOCA /\
-  function_dalloca_windows (\chunk k. raw_call_dalloca_chunk chunk k \/
-    create_copy_dalloca_chunk chunk k \/ create_blueprint_dalloca_chunk chunk k) fn ==>
-  raw_call_dalloca_window fn i s \/ create_copy_dalloca_window fn i s \/
-  create_blueprint_dalloca_window fn i s \/ extend_dalloca_window fn i s
-Proof
-  strip_tac >> drule_all active_inst_block_lookup >> strip_tac >>
-  `MEM bb fn.fn_blocks` by metis_tac[lookup_block_MEM] >>
-  `s.vs_inst_idx < LENGTH bb.bb_instructions /\
-   i = EL s.vs_inst_idx bb.bb_instructions` by fs[get_instruction_def, AllCaseEqs()] >>
-  qpat_x_assum `function_dalloca_windows _ _`
-    (assume_tac o CONJUNCT1 o REWRITE_RULE [function_dalloca_windows_def]) >>
-  first_x_assum (qspecl_then [`bb`, `s.vs_inst_idx`] mp_tac) >>
-  (impl_tac >- fs[]) >>
-  simp[dalloca_region_at_def] >> strip_tac >>
-  metis_tac[raw_call_dalloca_chunk_to_window, create_copy_dalloca_chunk_to_window,
-            create_blueprint_dalloca_chunk_to_window, ADD_COMM,
-            loweringCallBudgetHistoryTheory.extend_dalloca_window_def]
-QED
-
 Theorem active_inst_dalloca_windows_with_blueprint:
   ALL_DISTINCT (fn_labels fn) /\ active_inst fn i s /\ i.inst_opcode = DALLOCA /\
   (!bb. MEM bb fn.fn_blocks ==>
@@ -3326,6 +3305,32 @@ Definition inf_return_dalloca_window_def:
       i = EL k chunk /\
       inf_return_dalloca_chunk chunk k
 End
+
+Theorem active_inst_dalloca_regions:
+  ALL_DISTINCT (fn_labels fn) /\ active_inst fn i s /\ i.inst_opcode = DALLOCA /\
+  function_dalloca_windows (\chunk k. raw_call_dalloca_chunk chunk k \/
+    create_copy_dalloca_chunk chunk k \/ create_blueprint_dalloca_chunk chunk k \/ inf_return_dalloca_chunk chunk k) fn ==>
+  raw_call_dalloca_window fn i s \/ create_copy_dalloca_window fn i s \/
+  create_blueprint_dalloca_window fn i s \/ inf_return_dalloca_window fn i s \/ extend_dalloca_window fn i s
+Proof
+  strip_tac >> drule_all active_inst_block_lookup >> strip_tac >>
+  `MEM bb fn.fn_blocks` by metis_tac[lookup_block_MEM] >>
+  `s.vs_inst_idx < LENGTH bb.bb_instructions /\
+   i = EL s.vs_inst_idx bb.bb_instructions` by fs[get_instruction_def, AllCaseEqs()] >>
+  qpat_x_assum `function_dalloca_windows _ _`
+    (assume_tac o CONJUNCT1 o REWRITE_RULE [function_dalloca_windows_def]) >>
+  first_x_assum (qspecl_then [`bb`, `s.vs_inst_idx`] mp_tac) >>
+  (impl_tac >- fs[]) >>
+  simp[dalloca_region_at_def] >> strip_tac
+  >- metis_tac[raw_call_dalloca_chunk_to_window, ADD_COMM]
+  >- metis_tac[create_copy_dalloca_chunk_to_window, ADD_COMM]
+  >- metis_tac[create_blueprint_dalloca_chunk_to_window, ADD_COMM]
+  >- (DISJ2_TAC >> DISJ2_TAC >> DISJ2_TAC >> DISJ1_TAC >>
+      simp[inf_return_dalloca_window_def] >>
+      qexistsl_tac [`prefix`,`chunk`,`suffix`,`k`] >>
+      simp[EL_APPEND_EQN, ADD_COMM] >> decide_tac) >>
+  metis_tac[loweringCallBudgetHistoryTheory.extend_dalloca_window_def]
+QED
 
 (* Evaluate one primitive before substituting its state into the continuation. *)
 val inf_return_emit_conv = SIMP_CONV (srw_ss())
