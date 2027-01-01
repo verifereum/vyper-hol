@@ -713,18 +713,6 @@ Proof
   gvs[venomInstTheory.mk_raw_function_metadata, venomInstTheory.default_internal_call_abi_def]
 QED
 
-(* m2v_no_ret_buf_copy at the lowered unit. *)
-Theorem m2v_no_ret_buf_copy_lowering:
-  !deploy mods exps rp runtime_bc unit layouts (addr:address) art.
-    (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
-     else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit /\
-    check_contract deploy layouts addr mods = SOME art /\
-    exports_ok layouts addr mods exps /\ unit_wf unit ==>
-    EVERY (m2v_no_ret_buf_copy unit.cu_context) unit.cu_context.ctx_functions
-Proof
-  cheat
-QED
-
 (* m2v_no_ret_buf_copy across SimplifyCFG. *)
 Theorem m2v_no_ret_buf_copy_simplify_cfg:
   !rp unit supply unit' supply'.
@@ -1974,6 +1962,67 @@ Proof
   drule_all (BETA_RULE loweringInvokeIndexTheory.checked_writer_label_from_return_buffer_package) >>
   disch_tac >>
   drule_all_then ACCEPT_TAC (BETA_RULE loweringInvokeIndexTheory.checked_writer_return_buffer_operand)
+QED
+
+Triviality m2v_addr_member_alloca_root:
+  fn_nonassign_outputs_single_def fn /\
+  (!i. MEM i (fn_insts fn) ==> i.inst_opcode <> PHI) /\
+  v IN alloca_roots fn /\ m2v_addr_member 0 fn ao v ==>
+  v = ao
+Proof
+  simp[pointerConfinedDefsTheory.alloca_roots_def] >> strip_tac >>
+  rename1 `inst_output root = SOME v` >>
+  `root.inst_outputs = [v]` by fs[inst_output_def, AllCaseEqs()] >>
+  `FILTER (\i. MEM v i.inst_outputs) (fn_insts fn) = [root]` by
+    (qpat_assum `fn_nonassign_outputs_single_def fn`
+       (qspecl_then [`root`,`v`] mp_tac o REWRITE_RULE
+          [firstRepeatNonassignOutputsTheory.fn_nonassign_outputs_single_def_filter]) >>
+     simp[]) >>
+  `!i. MEM i (fn_insts fn) /\ MEM v i.inst_outputs ==> i = root` by
+    (gen_tac >> strip_tac >>
+     qpat_assum `FILTER _ _ = [root]` (mp_tac o AP_TERM ``MEM (i:instruction)``) >>
+     simp[MEM_FILTER]) >>
+  `~is_sccp_foldable ALLOCA` by simp[sccpDefsTheory.is_sccp_foldable_def] >>
+  qpat_x_assum `m2v_addr_member 0 fn ao v` mp_tac >>
+  simp[Once m2v_addr_member_cases] >> strip_tac >> gvs[] >>
+  res_tac >> gvs[]
+QED
+
+(* m2v_no_ret_buf_copy at the lowered unit. *)
+Theorem m2v_no_ret_buf_copy_lowering:
+  !deploy mods exps rp runtime_bc unit layouts (addr:address) art.
+    (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
+     else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit /\
+    check_contract deploy layouts addr mods = SOME art /\
+    exports_ok layouts addr mods exps /\ unit_wf unit ==>
+    EVERY (m2v_no_ret_buf_copy unit.cu_context) unit.cu_context.ctx_functions
+Proof
+  rpt gen_tac >> strip_tac >>
+  simp_tac bool_ss [EVERY_MEM, m2v_no_ret_buf_copy_def] >>
+  qx_gen_tac `fn` >> strip_tac >>
+  rpt gen_tac >> strip_tac >>
+  drule_all_then strip_assume_tac lowered_return_buffer_operand_excludes_write_destinations >>
+  `fn_nonassign_outputs_single_def fn` by
+    (rewrite_tac [firstRepeatNonassignOutputsTheory.fn_nonassign_outputs_single_def_filter] >>
+     Cases_on `deploy` >> gvs[]
+     >- (drule (BETA_RULE loweringOutputFreshnessTheory.lowering_deploy_unique_nonassign_outputs) >>
+         metis_tac[]) >>
+     drule (BETA_RULE loweringOutputFreshnessTheory.lowering_runtime_unique_nonassign_outputs) >>
+     metis_tac[]) >>
+  `!j. MEM j (fn_insts fn) ==> j.inst_opcode <> PHI` by
+    metis_tac[REWRITE_RULE [EVERY_MEM] o2WalkFirstPathScratchTheory.o2_lowered_src_code] >>
+  `v = ao` by drule_all_then ACCEPT_TAC m2v_addr_member_alloca_root >>
+  `inst_wf c` by
+    metis_tac[unit_wf_def, venom_wf_def, fn_inst_wf_def,
+              venomFnInstsProofsTheory.fn_insts_mem_block] >>
+  `LENGTH rest = 2` by
+    (qpat_x_assum `inst_wf c` mp_tac >> simp[inst_wf_def]) >>
+  `?ops. mem_write_ops c = SOME ops /\ ops.iao_ofst = Var d` by
+    (qpat_x_assum `LENGTH rest = 2` mp_tac >>
+     simp[LENGTH_EQ_NUM_compute] >> strip_tac >>
+     simp[memLocDefsTheory.mem_write_ops_def]) >>
+  disch_tac >> drule_all m2v_lowered_mcopy_destination_derived >> strip_tac >>
+  metis_tac[]
 QED
 
 Triviality forwarding_user_params:
