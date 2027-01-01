@@ -67,21 +67,6 @@ Proof
   drule_all unsigned_loader_counted_ghost_frame >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0055
-Proof
-  strip_tac >> conj_tac
-  >- (irule ptr_buf_ok_covers >> simp[] >> qexistsl_tac [`cenv`,`e`] >> simp[]) >>
-  `!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
-    val_in_memory tv (StringV str) (w2n a) mem` by
-    gvs[ptr_mem_ok_def, eval_operand_def] >>
-  `val_in_memory tv (StringV str) (w2n a) s.vs_memory` by
-    metis_tac[mem_agree_outside_def] >>
-  conj_tac >- fs[val_in_memory_def, mem_word_at_eq_mload] >>
-  drule_all robust_val_in_memory_string_clean >> strip_tac >>
-  gen_tac >> disch_then strip_assume_tac >>
-  Cases_on `x < w2n a+32` >> metis_tac[arithmeticTheory.NOT_LESS]
-QED
-*)
 Theorem unsigned_string_value_source_facts:
   ptr_mem_ok cx (expr_type e) (StringV str) (Var src) G tn s /\
   ptr_buf_ok cenv e (Var src) G s /\ op_taint tn (Var src) = {} /\
@@ -92,7 +77,20 @@ Theorem unsigned_string_value_source_facts:
   mload (w2n a) s = n2w (LENGTH str) /\
   (!x. w2n a <= x /\ x < w2n a+32+LENGTH str ==> x NOTIN tn.t_mem)
 Proof
-  cheat
+  strip_tac >> conj_tac
+  >- (irule ptr_buf_ok_covers >> simp[] >> qexistsl_tac [`cenv`,`e`] >> simp[]) >>
+  `!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
+    val_in_memory tv (StringV str) (w2n a) mem` by
+    gvs[ptr_mem_ok_def, eval_operand_def] >>
+  `val_in_memory tv (StringV str) (w2n a) s.vs_memory` by
+    metis_tac[mem_agree_outside_def] >>
+  conj_tac
+  >- (Cases_on `tv` >> fs[val_in_memory_def, mem_word_at_eq_mload] >>
+      rename1 `BaseTV bt` >> Cases_on `bt` >>
+      fs[val_in_memory_def, mem_word_at_eq_mload]) >>
+  drule_all robust_val_in_memory_string_clean >> strip_tac >>
+  gen_tac >> disch_then strip_assume_tac >>
+  Cases_on `x < w2n a+32` >> metis_tac[arithmeticTheory.NOT_LESS]
 QED
 
 Theorem unsigned_loader_from_string_value:

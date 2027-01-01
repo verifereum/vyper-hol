@@ -7,23 +7,19 @@ Ancestors
   exprLowering compileEnv vyperValue valueEncoding words list arithmetic
   abiDecoderSourceFacts abiDecoderClampOutcome
 
-(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0049
-Proof
-  strip_tac >> Cases_on `ty` >>
-  gvs[type_to_abi_dec_info_def, is_word_type_def]
-  >- (Cases_on `b` >> gvs[type_to_abi_dec_info_def, is_word_type_def] >>
-      Cases_on `b'` >> gvs[type_to_abi_dec_info_def, is_word_type_def,
-        assignable_type_def, well_formed_type_def, evaluate_type_def, AllCaseEqs()])
-  >- (Cases_on `b` >> gvs[type_to_abi_dec_info_def]) >>
-  gvs[abi_decoder_coherent_struct_iff, assignable_type_def, AllCaseEqs()]
-QED
-*)
 Theorem abi_decoder_primitive_is_word:
   assignable_type env ty /\ abi_decoder_coherent ce env sf ty tv /\
   type_to_abi_dec_info sf ce ty = DecPrimWord clamp ==>
   is_word_type ty
 Proof
-  cheat
+  strip_tac >> Cases_on `ty` >>
+  gvs[type_to_abi_dec_info_def, is_word_type_def]
+  >- (Cases_on `b` >> gvs[type_to_abi_dec_info_def, is_word_type_def,
+                          abi_decoder_coherent_base_iff, abi_decoder_scalar_valid_def] >>
+      Cases_on `b'` >> gvs[type_to_abi_dec_info_def, is_word_type_def,
+        assignable_type_def, well_formed_type_def, evaluate_type_def, AllCaseEqs()])
+  >- (Cases_on `b` >> gvs[type_to_abi_dec_info_def]) >>
+  gvs[abi_decoder_coherent_struct_iff, assignable_type_def, AllCaseEqs()]
 QED
 
 Theorem abi_decoder_primitive_memory_intro:
