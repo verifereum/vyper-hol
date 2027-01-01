@@ -3047,7 +3047,7 @@ Proof
   Cases_on `av` >> simp[value_has_type_def, inf_leaves_ok_def] >> metis_tac[]
 QED
 
-Theorem abi_bounded_list_leaves[local]:
+Theorem abi_bounded_list_leaves:
   !tvs. EVERY (\tv. default_inf_leaves_ok P tv /\
                     !v. value_has_type tv v ==> inf_leaves_ok P tv v) tvs ==>
     (defaults_inf_leaves_ok P tvs /\
