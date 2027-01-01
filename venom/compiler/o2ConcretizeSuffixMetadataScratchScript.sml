@@ -162,3 +162,22 @@ Proof
   first_x_assum (qspecl_then [`SUC k`,`out.fpo_function`,`fn'`] mp_tac) >>
   simp[]
 QED
+
+(* view_mems_kept of o2ConcretizeCutScratch for the walk view at 37: no pass
+   after ConcretizeMemLoc writes fn_mems_used. *)
+Theorem o2_walk_view_mems_kept:
+  walk_view_at ShapeO2 o2_fn_row_djmp_inv rpolicy 37 (DROP 37 o2_fn_passes)
+    C' fn observed /\
+  MEM name (fn_invoke_targets fn) /\
+  lookup_function name C'.ctx_functions = SOME g' ==>
+  ?g. lookup_function name observed.cu_context.ctx_functions = SOME g /\
+      g.fn_name = g'.fn_name /\ g.fn_mems_used = g'.fn_mems_used
+Proof
+  rw[walk_view_at_def] >> first_x_assum drule_all >> strip_tac >>
+  qexists_tac `g` >> simp[] >>
+  conj_tac
+  >- (drule fn_steps_from_fn_steps >>
+      metis_tac[concretizeAnalysisMetadataScheduleTheory.fn_steps_name]) >>
+  mp_tac (Q.SPECL [`DROP 37 o2_fn_passes`,`37`,`g'`,`g`]
+    (Q.INST [`C` |-> `C'`] o2_suffix_mems_used)) >> simp[]
+QED

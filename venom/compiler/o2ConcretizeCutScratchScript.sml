@@ -21,6 +21,8 @@ Ancestors
   gasCount[qualified] concretizeLayoutCutSafe[qualified]
   concretizeAnalysisMetadataSchedule[qualified]
   concretizeStageStatic concretizeStageShape o1LowerDloadClosure pred_set
+  frameRawProjection[qualified] venomWfProps[qualified]
+  o2ConcretizeSuffixMetadataScratch concretizeLayoutStageSimulation[qualified]
 
 (* ===== The cut predicate ===== *)
 
@@ -54,6 +56,40 @@ Definition o2_safe_cut_def:
       raw_mem_ok ctx fn inst s /\ dload_offset_ok ctx fn inst s /\
       dload_headroom_ok ctx fn inst s) C vs
 End
+
+(* o1_safe_upto_alloca_frontier with the O2 cut. *)
+Theorem o2_safe_cut_alloca_frontier:
+  EVERY wf_function C.ctx_functions /\ o2_safe_cut D lo n C vs ==>
+  alloca_frontier_upto n C vs
+Proof
+  rw[alloca_frontier_upto_def, o2_safe_cut_def, mem_inv_raw_reachable] >>
+  drule_all frameRawProjectionTheory.frame_reachable_raw >> strip_tac >>
+  first_x_assum drule >> simp[raw_mem_ok_def]
+QED
+
+(* What the O1 stage read from its row before the pass. *)
+Theorem o2_fn_row_36_ssa_facts:
+  wf_function fn /\ o2_fn_row_djmp_inv 36 fn ==>
+  ssa_form fn /\ all_reachable fn /\ fn_defs_reach_uses fn
+Proof
+  simp[o2_fn_row_djmp_inv_def, o2_fn_row_def] >> strip_tac >>
+  metis_tac[wf_ssa_def, venomWfPropsTheory.wf_ssa_defs_reach_uses]
+QED
+
+Theorem o2_run_half_cut_transfer[local]:
+  (m <= n \/ LENGTH vs.vs_gas_readings < n) /\
+  o1_ptr_safe_upto_of fn_concretize_ptr_ok D lo n C vs /\
+  alloca_frontier_upto n C vs ==>
+  o1_ptr_safe_upto_of fn_concretize_ptr_ok D lo m C vs /\
+  alloca_frontier_upto m C vs
+Proof
+  strip_tac >>
+  `!s. gas_cut m vs s ==> gas_cut n vs s` by
+    (simp[gas_cut_def] >> decide_tac) >>
+  fs[o1_ptr_safe_upto_of_def, ptr_discipline_upto_of_def,
+     taint_within_upto_def, alloca_frontier_upto_def] >>
+  rpt conj_tac >> rpt strip_tac >> metis_tac[]
+QED
 
 (* Whole-run safety is the cut one past the end of the readings, so a stage
    needs one text and not two. *)
@@ -404,6 +440,97 @@ Proof
   cheat
 QED
 
+(* The half of cml_cut_stage beside concretize_cut_static_row, under the
+   hypotheses of cml_cut_stage. *)
+Theorem concretize_cut_runs_agree:
+  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
+    (walk_view_at ShapeO2 o2_fn_row_djmp_inv rpolicy 37 (DROP 37 o2_fn_passes))
+    C C' /\
+  o1_ctx_shape_at ShapeO2 C /\ o1_ctx_shape_at ShapeO2 C' /\
+  EVERY (o2_fn_row_djmp_inv 36) C.ctx_functions /\
+  (?names. callee_first names C.ctx_functions) /\
+  dead_wf D /\ o1_run_state_ok vs /\ o2_safe_cut D lo n C vs /\
+  fmp_variant_room NONE C' vs ==>
+  runs_agree_upto D n C C' vs
+Proof
+  strip_tac >>
+  `EVERY wf_function C.ctx_functions /\ ctx_inst_ids_distinct C` by
+    (fs[o1_ctx_shape_at_def, o1_fn_shape_at_def, EVERY_MEM] >> metis_tac[]) >>
+  `alloca_frontier_upto n C vs` by metis_tac[o2_safe_cut_alloca_frontier] >>
+  `EVERY ssa_form C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
+   EVERY fn_defs_reach_uses C.ctx_functions` by
+    (fs[EVERY_MEM] >> metis_tac[o2_fn_row_36_ssa_facts]) >>
+  `EVERY pre_fmp_syntax_ok C.ctx_functions` by
+    (fs[EVERY_MEM, o2_fn_row_djmp_inv_def, o2_fn_row_def] >> metis_tac[]) >>
+  `concretize_view_mems_kept
+     (walk_view_at ShapeO2 o2_fn_row_djmp_inv rpolicy 37 (DROP 37 o2_fn_passes)) C'` by
+    (simp[concretizeAnalysisMetadataScheduleTheory.concretize_view_mems_kept_def] >>
+     metis_tac[o2_walk_view_mems_kept]) >>
+  `o1_ptr_safe_upto_of fn_concretize_ptr_ok D lo n C vs` by
+    (fs[o2_safe_cut_def, ptr_run_where_def, o1_ptr_safe_upto_of_def,
+        ptr_discipline_upto_of_def, EVERY_MEM] >>
+     metis_tac[o2_ptr_ok_concretize_clause]) >>
+  `reserved_intervals_wf C.ctx_global_reserved` by fs[o2_safe_cut_def] >>
+  `?eom. max_live_eom C' = SOME eom` by
+    metis_tac[concretize_stage_max_live_eom] >>
+  `(!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
+   (ctx_has_dalloca C ==> ?eom. max_live_eom C' = SOME eom /\
+                               eom <= w2n vs.vs_initial_fmp)` by
+    (fs[fmp_variant_room_def] >> metis_tac[]) >>
+  `o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
+   code_layout_valid vs` by fs[o1_run_state_ok_def] >>
+  `EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\ fixed_region_reserved lo C /\
+   ptr_discipline_upto_of F fn_concretize_ptr_ok lo n C vs /\
+   taint_within_upto F D n C vs` by fs[o1_ptr_safe_upto_of_def] >>
+  `!fuel. ends_before n vs (run_context fuel C vs) ==>
+     dead_result_rel D (run_context fuel C vs) (run_context fuel C' vs) /\
+     (!post tpost. run_context fuel C vs = Abort Revert_abort post /\
+       run_context fuel C' vs = Abort Revert_abort tpost ==>
+       tpost.vs_returndata = post.vs_returndata)` by
+    (gen_tac >> mp_tac (Q.INST [
+       `view` |-> `walk_view_at ShapeO2 o2_fn_row_djmp_inv rpolicy 37 (DROP 37 o2_fn_passes)`]
+       (SPEC_ALL concretizeLayoutStageSimulationTheory.layout_stage_terminating_context_rel_payload)) >> simp[] >> metis_tac[]) >>
+  PURE_REWRITE_TAC [runs_agree_upto_def] >> rpt conj_tac
+  >- (rpt strip_tac >> first_x_assum (qspec_then `fuel` mp_tac) >> simp[])
+  >- (rpt strip_tac >>
+      `ends_before n vs (run_context fuel C vs)` by simp[concretizeLayoutCutSafeTheory.ends_before_def] >>
+      qpat_assum `!fuel. ends_before n vs (run_context fuel C vs) ==> _`
+        (qspec_then `fuel` (fn th => strip_assume_tac
+          (MATCH_MP th (ASSUME ``ends_before n vs (run_context fuel C vs)``)))) >>
+      qpat_assum `run_context fuel C vs = Abort Revert_abort u` (fn eq =>
+        qpat_assum `dead_result_rel D (run_context fuel C vs) _`
+          (mp_tac o MATCH_MP dead_result_rel_revert_arm o REWRITE_RULE [eq])) >>
+      strip_tac >> goal_assum (drule_at Any) >> metis_tac[]) >>
+  rpt gen_tac >> strip_tac >>
+  qabbrev_tac `prefix = if n <= LENGTH vs.vs_gas_readings then TAKE n evs else evs` >>
+  qabbrev_tac `m = if n <= LENGTH vs.vs_gas_readings then MIN n (LENGTH evs)
+                       else LENGTH evs` >>
+  `prefix = TAKE m evs` by
+    (rw[Abbr `prefix`, Abbr `m`, arithmeticTheory.MIN_DEF] >>
+     simp[TAKE_LENGTH_TOO_LONG]) >>
+  `m <= LENGTH evs /\ (m <= n \/ LENGTH vs.vs_gas_readings < n)` by
+    (simp[Abbr `m`, arithmeticTheory.MIN_DEF] >> decide_tac) >>
+  `o1_ptr_safe_upto_of fn_concretize_ptr_ok D lo m C vs /\
+   alloca_frontier_upto m C vs` by metis_tac[o2_run_half_cut_transfer] >>
+  mp_tac (Q.INST [
+    `view` |-> `walk_view_at ShapeO2 o2_fn_row_djmp_inv rpolicy 37 (DROP 37 o2_fn_passes)`,
+    `n` |-> `m`,
+    `s` |-> `vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>`]
+    (SPEC_ALL concretizeLayoutStageSimulationTheory.layout_stage_prefix_events_eventually)) >>
+  simp[] >> strip_tac >>
+  qpat_x_assum `lbl' = lbl` SUBST_ALL_TAC >>
+  qpat_x_assum `!fuel'. fuel0 <= fuel' ==> _`
+    (qspec_then `fuel0` mp_tac) >> simp[] >> strip_tac >>
+  qexistsl_tac [`fuel0`,
+    `DROP m (gas_events_blocks fuel0 C' fn'
+      (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>))`] >>
+  qmatch_goalsub_abbrev_tac `DROP m actual` >>
+  `TAKE m actual = TAKE m evs` by simp[Abbr `actual`] >>
+  qpat_assum `TAKE m actual = TAKE m evs`
+    (fn eq => ONCE_REWRITE_TAC [GSYM eq]) >>
+  simp[]
+QED
+
 (* ConcretizeMemLoc, one text for the run before the n-th reading and for the
    whole run, at n = SUC (LENGTH vs.vs_gas_readings).  It concludes what
    input_cut in o2FmpCutFormScratch asks of the run, over
@@ -423,15 +550,6 @@ Theorem cml_cut_stage:
   dead_wf D /\ o1_run_state_ok vs /\ o2_safe_cut D lo n C vs /\
   fmp_variant_room NONE C' vs ==>
   (?eom. max_live_eom C' = SOME eom /\ ^cml_static) /\
-  runs_agree_upto D n C C' vs
-Proof
-  cheat
-QED
-
-(* The half of cml_cut_stage beside concretize_cut_static_row, under the
-   hypotheses of cml_cut_stage. *)
-Theorem concretize_cut_runs_agree:
-  ^(fst (dest_imp (concl (SPEC_ALL cml_cut_stage)))) ==>
   runs_agree_upto D n C C' vs
 Proof
   cheat

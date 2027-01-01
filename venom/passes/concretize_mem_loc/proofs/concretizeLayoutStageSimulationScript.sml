@@ -1725,7 +1725,7 @@ Resume layout_selected_payload_induction[run_exit]:
 QED
 Finalise layout_selected_payload_induction[local]
 
-Theorem layout_stage_terminating_context_rel_payload[local]:
+Theorem layout_stage_terminating_context_rel_payload:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     view C C' /\
   concretize_view_mems_kept view C' /\
