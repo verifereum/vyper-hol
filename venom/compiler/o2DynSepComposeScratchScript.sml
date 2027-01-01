@@ -17,6 +17,7 @@ Ancestors
   loadElimSites invokeCopyFwdCommonDefs
   venomPassSchedule venomWf venomInst venomState list
   o2ScfgDjumpSccpShape[qualified,ignore_grammar]
+  o2LateSccp[qualified,ignore_grammar] o2RunStagesScratch[qualified,ignore_grammar]
 
 (* ===== One carry per pass, in ae_dyn_sep_guard's form ===== *)
 
@@ -81,7 +82,22 @@ Theorem sccp_dyn_sep_guard:
   dyn_sep_guard X f s ==>
   dyn_sep_guard X' f' s
 Proof
-  cheat
+  strip_tac >>
+  `f' = sccpCorrectnessProofs$sccp_fn f` by metis_tac[o2RunStagesScratchTheory.sccp_pass_step_function] >>
+  `sccpDefs$sccp_function f = SOME f'` by
+    (fs[o1PassContractTheory.fn_pass_step_def,venomPassDispatcherTheory.execute_configured_fn_pass_def] >>
+     Cases_on `sccpDefs$sccp_function f` >> gvs[venomPassDispatcherTheory.fn_pass_output_def]) >>
+  gvs[o2PassContractTheory.o1_fn_shape_at_def] >>
+  match_mp_tac (Q.INST [`V` |-> `\v u. v = u /\ u IN set (fn_ir_vars f)`,
+    `X` |-> `X`, `f` |-> `f`, `s` |-> `s`] dyn_sep_guard_transport) >>
+  conj_tac >- (gen_tac >>
+    `frame_visits [] (trace_function fuel' X (sccpCorrectnessProofs$sccp_fn f) s) =
+     frame_visits [] (trace_function fuel' X' (sccpCorrectnessProofs$sccp_fn f) s)` by
+      metis_tac[scfg_frame_trace_ctx_agree] >>
+    pop_assum (fn th => PURE_REWRITE_TAC [GSYM th]) >>
+    qexistsl_tac [`fuel'`,`K F`,`I`] >>
+    irule o2LateSccpTheory.sccp_function_visits_sim >> simp[]) >>
+  first_assum ACCEPT_TAC
 QED
 
 (* Position 43.  MemMerge is read by name and premises only.  Giver of the
