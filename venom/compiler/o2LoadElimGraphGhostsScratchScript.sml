@@ -8,7 +8,7 @@ Ancestors
   frameExecutionHistory frameRelocationTaintBounds ptrDiscipline o1FrameLockstep o2Keep2Step
   venomWf venomWfProps venomFnInstsProofs venomInst venomExecProps passSharedDefs
   dfgAnalysisProps dfgDefs list rich_list arithmetic finite_map pred_set words o2DseStale o2HistoryTraceBridge o2FnRowCheck taintAgree
-  lowerDloadReachableFloor readonlyInvokeCopyFwdStepsDret
+  lowerDloadReachableFloor readonlyInvokeCopyFwdStepsDret ghostSitePlacement
 
 Libs o2RunStageTermsLib
 
@@ -1757,6 +1757,74 @@ Triviality le_input_raw_mem_inv:
   mem_inv raw_mem_ok C vs
 Proof
   simp[o2PtrRowTheory.src_inv_of_def]
+QED
+
+Theorem ghost_sites_placed_run:
+  ^le_in /\ ^le_lo /\
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s ==>
+  ghost_sites_placed C G s /\
+  (!b z. MEM (SOME (b,z)) PG ==>
+     b + z <= s.vs_alloca_next \/ ctx_has_dalloca C /\ w2n s.vs_initial_fmp <= b) /\
+  EVERY (\f.
+    ghost_sites_placed C f.cf_prov f.cf_state /\
+    !b z. MEM (SOME (b,z)) f.cf_params ==>
+      b + z <= f.cf_state.vs_alloca_next \/
+      ctx_has_dalloca C /\ w2n f.cf_state.vs_initial_fmp <= b) stk
+Proof
+  strip_tac >>
+  `vs.vs_allocas = FEMPTY` by
+    fs[o1_run_state_ok_def, unitTransformDefsTheory.o1_initial_state_ok_def] >>
+  `!Q root K stk PG G tn fn inst s.
+    frame_reachable_while F Q root K stk PG G tn fn inst s ==>
+    Q = (\G tn fn i s. ~decode_stop G tn fn s) /\ root = vs /\ K = C ==>
+    ghost_sites_placed C G s /\
+    (!b z. MEM (SOME (b,z)) PG ==>
+      b + z <= s.vs_alloca_next \/ ctx_has_dalloca C /\ w2n s.vs_initial_fmp <= b) /\
+    EVERY (\f.
+      ghost_sites_placed C f.cf_prov f.cf_state /\
+      !b z. MEM (SOME (b,z)) f.cf_params ==>
+        b + z <= f.cf_state.vs_alloca_next \/
+        ctx_has_dalloca C /\ w2n f.cf_state.vs_initial_fmp <= b) stk` suffices_by
+    (disch_then (qspecl_then [`\G tn fn i s. ~decode_stop G tn fn s`, `vs`, `C`] mp_tac) >>
+     simp[] >> disch_then (qspecl_then [`stk`,`PG`,`G`,`tn`,`fn`,`inst`,`s`] mp_tac) >> simp[]) >>
+  qpat_x_assum `frame_reachable_while F _ vs C _ _ _ _ _ _ _` kall_tac >>
+  ho_match_mp_tac frame_reachable_while_strongind >> rpt conj_tac >>
+  rpt gen_tac >> strip_tac >>
+  disch_then (map_every SUBST_ALL_TAC o CONJUNCTS) >>
+  RULE_ASSUM_TAC (CONV_RULE (DEPTH_CONV BETA_CONV))
+  >- simp[]
+  >- (fs[] >>
+      rename1 `step_inst fuel C inst s = OK post` >>
+      rename1 `frame_reachable_while F _ vs C stk PG G tn fn inst s` >>
+      drule_then assume_tac decodeStopReachTheory.frame_reachable_while_unrestricted >>
+      `alloca_inv s` by metis_tac[o1LowerDloadStackFrontierTheory.ld_frame_reachable_current_alloca_inv] >>
+      `inst.inst_opcode = DALLOCA ==> ctx_has_dalloca C /\ allocas_below_fmp s` by
+        (strip_tac >>
+         `ctx_has_dalloca C` by metis_tac[frameAllocationOwnershipTheory.frame_reachable_dalloca] >>
+         simp[allocas_below_fmp_def] >>
+         metis_tac[le_reached_allocas_below_fmp]) >>
+      `ghost_sites_placed C (step_prov PG G inst post) post` by
+        metis_tac[ghost_sites_placed_step_prov] >>
+      drule lowerDloadFrontierTheory.ld_step_frontier_mono >>
+      drule ctxLookupAgreeHelpersTheory.step_inst_initial_fmp >> simp[] >>
+      metis_tac[LESS_EQ_TRANS])
+  >- (fs[] >>
+      rename1 `step_inst fuel C inst s = OK post` >>
+      rename1 `frame_reachable_while F _ vs C stk PG G tn fn inst s` >>
+      drule_then assume_tac ctxLookupAgreeHelpersTheory.step_inst_initial_fmp >>
+      drule_then assume_tac ctxLookupAgreeHelpersTheory.enters_block_initial_fmp >>
+      drule_then assume_tac lowerDloadFrontierTheory.ld_step_frontier_mono >>
+      drule_then assume_tac lowerDloadFrontierTheory.ld_enters_block_frontier >>
+      `ghost_sites_placed C G post` by metis_tac[ghost_sites_placed_mono] >>
+      `ghost_sites_placed C (entry_prov fn post G) post` by metis_tac[ghost_sites_placed_entry_prov] >>
+      metis_tac[ghost_sites_placed_mono, LESS_EQ_REFL, LESS_EQ_TRANS])
+  >- (fs[] >> drule lowerDloadFrontierTheory.ld_enters_block_frontier >>
+      drule ctxLookupAgreeHelpersTheory.enters_block_initial_fmp >>
+      simp[] >> metis_tac[ghost_sites_placed_params])
+  >> fs[] >> drule o1LowerDloadStackFrontierTheory.ld_return_frontier >>
+  drule ctxLookupAgreeHelpersTheory.bind_outputs_initial_fmp >> simp[] >>
+  metis_tac[ghost_sites_placed_restrict, ghost_sites_placed_mono, LESS_EQ_REFL]
 QED
 
 Theorem le_lk_loc_dynamic_dalloca_no_new_byte:
