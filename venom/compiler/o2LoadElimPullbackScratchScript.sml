@@ -871,6 +871,96 @@ Proof
     ONCE_REWRITE_TAC [ASSUME “s.vs_current_bb = t.vs_current_bb”] >> first_assum ACCEPT_TAC]
 QED
 
+Triviality le_stopped_kept_read_window:
+  LENGTH ys = d + LENGTH xs /\
+  (!n. n < LENGTH xs ==> le_round_inst_rewrite (EL n xs) (EL (d + n) ys)) /\
+  EL (d + k) ys = EL k xs /\ read_window_anchored xs k m ==>
+  read_window_anchored ys (d + k) (d + m)
+Proof
+  BETA_TAC >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qpat_x_assum `read_window_anchored xs k m`
+    (strip_assume_tac o PURE_REWRITE_RULE [decodeAbortDefsTheory.read_window_anchored_def]) >>
+  `!i. i < LENGTH xs /\
+       (pure_decode_opcode (EL i xs).inst_opcode \/ MEM (EL i xs).inst_opcode [ASSERT; NOP]) ==>
+       EL (d + i) ys = EL i xs` by
+    (rpt strip_tac >>
+     qpat_assum `!n. n < LENGTH xs ==> le_round_inst_rewrite _ _` (qspec_then `i` mp_tac) >>
+     fs[decodeAbortDefsTheory.pure_decode_opcode_def, decodeAbortDefsTheory.operand_only_opcode_def]) >>
+  `!i v. i < LENGTH xs /\ MEM v (EL (d+i) ys).inst_outputs ==>
+       MEM v (EL i xs).inst_outputs` by
+    (rpt strip_tac >>
+     qpat_assum `!n. n < LENGTH xs ==> le_round_inst_rewrite _ _` (qspec_then `i` mp_tac) >>
+     impl_tac >- first_assum ACCEPT_TAC >>
+     strip_tac >>
+     fs[passSharedDefsTheory.mk_assign_inst_def, passSharedDefsTheory.mk_nop_inst_def]) >>
+  `!v l h. ~writes_between xs v l h ==> ~writes_between ys v (d+l) (d+h)` by
+    (PURE_REWRITE_TAC [decodeAbortDefsTheory.writes_between_def] >>
+     rpt gen_tac >> disch_tac >> disch_then (qx_choose_then `i` strip_assume_tac) >>
+     `l <= i-d /\ i-d < h /\ i-d < LENGTH xs /\ d + (i-d) = i` by decide_tac >>
+     `MEM v (EL (i-d) xs).inst_outputs` by metis_tac[] >>
+     qpat_assum `~(?i. l <= i /\ _)` (mp_tac o CONV_RULE NOT_EXISTS_CONV) >>
+     disch_then (qspec_then `i-d` mp_tac) >> asm_rewrite_tac[]) >>
+  `!j u. RTC (pure_dda_step xs) j u ==>
+       j < LENGTH xs /\ EL (d+j) ys = EL j xs ==>
+       u < LENGTH xs /\ EL (d+u) ys = EL u xs /\ RTC (pure_dda_step ys) (d+j) (d+u)` by
+    (ho_match_mp_tac relationTheory.RTC_INDUCT >> simp[] >>
+     qx_genl_tac [`j`,`p`,`u`] >> rpt strip_tac >>
+     qpat_x_assum `pure_dda_step xs j p`
+       (strip_assume_tac o PURE_REWRITE_RULE [decodeAbortDefsTheory.pure_dda_step_def]) >>
+     `p < LENGTH xs /\ EL (d+p) ys = EL p xs` by metis_tac[arithmeticTheory.LESS_TRANS] >>
+     `RTC (pure_dda_step ys) (d+p) (d+u)` by metis_tac[] >>
+     `pure_dda_step ys (d+j) (d+p)` by
+       (simp[decodeAbortDefsTheory.pure_dda_step_def] >>
+        qexists_tac `v` >> simp[] >>
+        `SUC (d+p) = d + SUC p` by decide_tac >> metis_tac[]) >>
+     metis_tac[relationTheory.RTC_RULES]) >>
+  `!a b. MIN (d+a) (d+b) = d + MIN a b /\ MAX (d+a) (d+b) = d + MAX a b` by
+    (simp[arithmeticTheory.MIN_DEF, arithmeticTheory.MAX_DEF, arithmeticTheory.LT_ADD_LCANCEL] >> rw[]) >>
+  `!zs at p v. anchored_before zs at p v ==> zs = xs /\ at = k ==>
+       anchored_before ys (d+at) (d+p) v` by
+    (ho_match_mp_tac decodeAbortDefsTheory.anchored_before_ind >> conj_tac
+     >- (qx_genl_tac [`zs`,`at`,`p`,`v`,`u`,`j`] >>
+         disch_then (MAP_EVERY assume_tac o CONJUNCTS) >> strip_tac >>
+         `j < LENGTH xs /\ EL (d+j) ys = EL j xs` by
+           (conj_tac >- decide_tac >> fs[] >> metis_tac[arithmeticTheory.LESS_LESS_EQ_TRANS]) >>
+         `EL (d+u) ys = EL u xs /\ RTC (pure_dda_step ys) (d+j) (d+u)` by metis_tac[] >>
+         match_mp_tac (Q.SPECL [`ys`,`d+k`,`d+p`,`v`,`d+u`,`d+j`]
+           (cj 1 decodeAbortDefsTheory.anchored_before_rules)) >>
+         asm_simp_tac (srw_ss()) [] >> metis_tac[]) >>
+     qx_genl_tac [`zs`,`at`,`p`,`v`,`i`] >>
+     disch_then (MAP_EVERY assume_tac o CONJUNCTS) >> strip_tac >>
+     FULL_SIMP_TAC bool_ss [arithmeticTheory.MIN_LT] >>
+     `i < LENGTH xs` by decide_tac >>
+     `EL (d+i) ys = EL i xs` by
+       (qpat_assum `!i. i < LENGTH xs /\ _ ==> EL _ ys = _` match_mp_tac >> simp[]) >>
+     match_mp_tac (Q.SPECL [`ys`,`d+k`,`d+p`,`v`,`d+i`]
+       (cj 2 decodeAbortDefsTheory.anchored_before_rules)) >>
+     `SUC (d+i) = d + SUC i` by decide_tac >>
+     asm_simp_tac (srw_ss()) [] >> metis_tac[]) >>
+  PURE_REWRITE_TAC [decodeAbortDefsTheory.read_window_anchored_def] >>
+  `EL (d+m) ys = EL m xs` by
+    (qpat_assum `!i. i < LENGTH xs /\ _ ==> EL _ ys = _` match_mp_tac >> simp[]) >>
+  asm_rewrite_tac[] >> rpt conj_tac >- decide_tac >- decide_tac >>
+  qx_gen_tac `p'` >> strip_tac >>
+  qabbrev_tac `p = p' - d` >>
+  `p' = d+p /\ k < p /\ p <= m /\ p < LENGTH xs` by (qunabbrev_tac `p` >> decide_tac) >>
+  qpat_x_assum `p' = d+p` SUBST_ALL_TAC >>
+  qpat_assum `!p. k < p /\ p <= m ==> _` (qspec_then `p` mp_tac) >>
+  impl_tac >- asm_rewrite_tac[] >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `EL (d+p) ys = EL p xs` by
+    (qpat_assum `!i. i < LENGTH xs /\ _ ==> EL _ ys = _` match_mp_tac >> fs[]) >>
+  asm_rewrite_tac[] >> gen_tac >> disch_tac >>
+  qpat_assum `!v. MEM (Var v) (EL p xs).inst_operands ==> _` (qspec_then `v` mp_tac) >>
+  impl_tac >- first_assum ACCEPT_TAC >> strip_tac
+  >- (rename1 `i < p` >> DISJ1_TAC >> qexists_tac `d+i` >>
+      `EL (d+i) ys = EL i xs` by
+        (Cases_on `i = k` >> simp[] >>
+         qpat_assum `!p. k < p /\ p <= m ==> _` (qspec_then `i` mp_tac) >>
+         impl_tac >- decide_tac >> strip_tac >> metis_tac[listTheory.MEM, arithmeticTheory.LESS_TRANS]) >>
+      simp[]) >>
+  DISJ2_TAC >> metis_tac[]
+QED
+
 Triviality le_stopped_position_alloc_bound:
   le_round_position fn target H s t ==> alloc_bound_ok s t
 Proof
