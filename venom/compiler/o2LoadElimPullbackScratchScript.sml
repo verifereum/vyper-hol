@@ -1,0 +1,543 @@
+Theory o2LoadElimPullbackScratch
+Ancestors
+  o2LoadElimGraphGhostsScratch o2PtrRunDriver
+  loadElimRoundComposition o2DseKeyRound o2Mem2VarPtrKeepScratch dftGasInvOracleFrame
+Libs o2RunStageTermsLib
+
+(* Statement-only checkpoint for the whole-stage pull-back. *)
+
+Definition le_round_at_def:
+  le_round_at su fn k =
+    FOLDL (le_frozen_visit fn) (fn, su)
+      (TAKE k (le_function_contexts fn (bp_analyze (cfg_analyze fn) fn)))
+End
+
+Overload "le_stage_fn" = “\su fn k. FST (le_round_at su fn k)”
+Overload "le_stage_supply" = “\su fn k. SND (le_round_at su fn k)”
+Overload "le_stage_snapshot" = “\fn k.
+  EL k (le_function_contexts fn (bp_analyze (cfg_analyze fn) fn))”
+Overload "le_stage_visit" = “\su fn k.
+  le_stage_snapshot fn k with lctx_dfg := dfg_build_function (le_stage_fn su fn k)”
+Overload "le_stage_result" = “\fn k. load_analyze (le_stage_snapshot fn k) fn”
+Overload "le_stage_max_id" = “\su fn k.
+  MAX (fn_max_inst_id (le_stage_fn su fn k)) (PRE (le_stage_supply su fn k).irs_next_inst)”
+Overload "le_stage_collected" = “\su fn k.
+  collect_phi_actions (le_stage_supply su fn k) (le_stage_max_id su fn k)
+    (le_stage_visit su fn k) (cfg_analyze fn) (le_stage_result fn k)
+    fn (le_stage_fn su fn k)”
+Overload "le_stage_actions" = “\su fn k. FST (le_stage_collected su fn k)”
+Overload "le_stage_G" = “\su fn k.
+  load_elim_one_fresh (le_stage_supply su fn k) (le_stage_visit su fn k)
+    (cfg_analyze fn) (le_stage_result fn k) fn (le_stage_fn su fn k)”
+Overload "le_stage_H" = “\su fn k. BIGUNION {le_stage_G su fn r | r < k}”
+
+val le_shape = “\fn. wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
+  first_block_no_phi fn /\ le_reachable_ssa fn”;
+
+val le_roots = “\fn R. FINITE R /\ affine_pointer_ops fn R /\
+  (!inst out rest.
+    MEM inst (fn_insts fn) /\
+    (inst.inst_opcode = ALLOCA \/ inst.inst_opcode = DALLOCA \/ inst.inst_opcode = BUMP) /\
+    inst.inst_outputs = out::rest ==> out IN R) /\
+  non_mem_addr_ok fn R”;
+
+val le_static_in = “\C original s0 su R.
+  (^le_shape original) /\ (^le_roots original R) /\
+  fn_entry_state original s0 /\ le_sites_at mem_check_exempt C original s0 /\
+  non_ptr_store_ok original R /\ le_round_name_bound original original su /\
+  EVERY (\f. EVERY (\inst. inst.inst_opcode <> MEMTOP) (fn_insts f)) C.ctx_functions /\
+  EVERY (\inst. inst.inst_opcode <> MEMTOP) (fn_insts original) /\
+  (s0.vs_call_ctx.cc_static ==>
+     !fuel u. run_blocks fuel C original s0 <> Abort ExHalt_abort u)”;
+
+val le_stage_demand = “\C original s0 k h (u:venom_state).
+  le_trace_key_demand mem_check_exempt C original s0 (le_stage_snapshot original k)
+    (LENGTH (le_occ_visits h))”;
+
+val le_stage_lattice = “\C original s0 su k.
+  le_frozen_lattice_sound C original (le_stage_fn su original k)
+    (le_occ_site (le_stage_snapshot original k).lctx_dfg (le_stage_fn su original k))
+    (^le_stage_demand C original s0 k)
+    (le_stage_snapshot original k).lctx_addr_space (le_stage_result original k) s0”;
+
+val le_round_static = “\C original s0 su k.
+  le_round_closure original (le_stage_fn su original k) (le_stage_supply su original k) /\
+  DISJOINT (le_stage_H su original k) (set (fn_all_vars original)) /\
+  (!r1 r2. r1 < r2 /\ r2 < k ==>
+    DISJOINT (le_stage_G su original r1) (le_stage_G su original r2)) /\
+  le_round_alignment mem_check_exempt C original (le_stage_fn su original k) s0
+    (le_stage_H su original k) /\
+  le_round_preserves_allocations original (le_stage_fn su original k) /\
+  (!fuel. lift_result (le_padded_control (le_stage_H su original k))
+    (padded_exec_equiv (le_stage_H su original k)) (padded_exec_equiv UNIV)
+    (run_blocks fuel C original s0) (run_blocks fuel C (le_stage_fn su original k) s0)) /\
+  (k < 5 ==> ^le_stage_lattice C original s0 su k)”;
+
+Theorem le_whole_stage_round_static:
+  ^le_static_in C original s0 su R /\ k <= 5 ==>
+  ^le_round_static C original s0 su k
+Proof
+  cheat
+QED
+
+Definition le_stage_link_def:
+  le_stage_link C original s0 su oes os k es i s t <=>
+    le_occ_prefix C (le_stage_fn su original k) s0 es i s /\
+    LIST_REL (le_round_history_pair original (le_stage_fn su original k)
+      (le_stage_H su original k)) oes es /\
+    le_round_position original (le_stage_fn su original k) (le_stage_H su original k) os s /\
+    le_round_position (le_stage_fn su original k) (le_stage_fn su original (SUC k))
+      (le_stage_G su original k) s t /\
+    le_latest_captures (le_stage_max_id su original k) (le_stage_snapshot original k)
+      (cfg_analyze original) (le_stage_result original k) (le_stage_actions su original k)
+      (le_occ_site (le_stage_snapshot original k).lctx_dfg (le_stage_fn su original k))
+      (^le_stage_demand C original s0 k) es t
+End
+
+Definition le_frame_ghosts_def:
+  le_frame_ghosts fresh G tn G' tn' <=>
+    (!v. v NOTIN fresh ==>
+      FLOOKUP G v = FLOOKUP G' v /\
+      FLOOKUP tn.t_var v = FLOOKUP tn'.t_var v) /\
+    tn.t_mem = tn'.t_mem /\ tn.t_stor = tn'.t_stor /\
+    tn.t_trans = tn'.t_trans /\ tn.t_imm = tn'.t_imm
+End
+
+Definition le_ghost_captures_def:
+  le_ghost_captures actions es gs G' tv' <=>
+    !pa pre bb u p suffix y.
+      MEM pa actions /\ es = pre ++ PhiOcc bb u p :: suffix /\ pre <> [] /\
+      bb.bb_label = pa.pa_join_lbl /\
+      (!b x z. MEM (PhiOcc b x z) suffix ==> b.bb_label <> pa.pa_join_lbl) /\
+      OPTION_BIND u.vs_prev_bb (\l. resolve_phi l pa.pa_phi_ops) = SOME y ==>
+      FLOOKUP G' pa.pa_phi_out = op_prov (FST (EL (PRE (LENGTH pre)) gs)) y /\
+      (case FLOOKUP tv' pa.pa_phi_out of SOME m => m | NONE => {}) =
+        op_taint (SND (EL (PRE (LENGTH pre)) gs)) y
+End
+
+Definition le_stage_frame_core_def:
+  le_stage_frame_core C' su fn i s target j t <=>
+    target = le_stage_fn su fn 5 /\
+    lookup_function fn.fn_name C'.ctx_functions = SOME target /\
+    active_inst fn i s /\ active_inst target j t
+End
+
+Definition le_stage_frame_def:
+  le_stage_frame vs C stk hs h su PG G tn fn i s t G' tv' <=>
+    ?s0 i0 G0 tn0 es gs histories insts states.
+      fn_entry_state fn s0 /\ enters_block fn s0 s0 /\
+      frame_reachable F vs C stk PG G0 tn0 fn i0 s0 /\
+      le_occ_prefix C fn s0 es i s /\
+      EVERY (le_occ_nonexempt mem_check_exempt fn) es /\
+      le_ghost_history fn PG es gs /\ LAST gs = (G,tn) /\
+      le_history_only_visits vs C stk fn PG es gs /\
+      h = le_occ_visits es ++ [(i,s)] /\
+      frame_history vs C stk PG G tn fn i s hs h /\
+      histories 0 = es /\ insts 0 = i /\ states 0 = s /\ states 5 = t /\
+      (!k. k < 5 ==>
+        le_stage_link C fn s0 su es s k (histories k) (insts k)
+          (states k) (states (SUC k)) /\
+        le_ghost_captures (le_stage_actions su fn k) es gs G' tv')
+End
+
+Definition le_saved_pair_def:
+  le_saved_pair vs C C' supplies stk hs h f f' <=>
+    f'.cf_inst = f.cf_inst /\ f'.cf_params = f.cf_params /\
+    ~mem_check_exempt f.cf_fn f.cf_inst f.cf_state /\
+    ?su tn.
+      MEM (su,f.cf_fn) (ZIP (supplies,C.ctx_functions)) /\
+      le_stage_frame_core C' su f.cf_fn f.cf_inst f.cf_state
+        f'.cf_fn f'.cf_inst f'.cf_state /\
+      tn.t_var = f.cf_tvar /\
+      le_stage_frame vs C stk hs h su f.cf_params f.cf_prov tn
+        f.cf_fn f.cf_inst f.cf_state f'.cf_state f'.cf_prov f'.cf_tvar /\
+      !v. v NOTIN le_stage_H su f.cf_fn 5 ==>
+        FLOOKUP f.cf_prov v = FLOOKUP f'.cf_prov v /\
+        FLOOKUP f.cf_tvar v = FLOOKUP f'.cf_tvar v
+End
+
+Definition le_run_pair_def:
+  le_run_pair vs C C' supplies stk PG G tn fn i s stk' PG' G' tn' target j t <=>
+    PG' = PG /\
+    ?su hs h.
+      MEM (su,fn) (ZIP (supplies,C.ctx_functions)) /\
+      le_stage_frame_core C' su fn i s target j t /\
+      le_frame_ghosts (le_stage_H su fn 5) G tn G' tn' /\
+      le_stage_frame vs C stk hs h su PG G tn fn i s t G' tn'.t_var /\
+      LENGTH stk' = LENGTH stk /\ LENGTH hs = LENGTH stk /\
+      !k. k < LENGTH stk ==>
+        le_saved_pair vs C C' supplies (DROP (SUC k) stk)
+          (DROP (SUC k) hs) (EL k hs) (EL k stk) (EL k stk')
+End
+
+val le_link_back = “\C original s0 su k es i s fuel t_next.
+  ?bb s_next.
+    lookup_block s.vs_current_bb (le_stage_fn su original k).fn_blocks = SOME bb /\
+    s.vs_inst_idx < LENGTH bb.bb_instructions /\
+    EL s.vs_inst_idx bb.bb_instructions = i /\
+    ~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE /\
+    step_inst fuel C i s = OK s_next /\
+    le_padded_control (le_stage_G su original k)
+      (s_next with vs_inst_idx := 0) (t_next with vs_inst_idx := 0) /\
+    le_latest_captures (le_stage_max_id su original k) (le_stage_snapshot original k)
+      (cfg_analyze original) (le_stage_result original k) (le_stage_actions su original k)
+      (le_occ_site (le_stage_snapshot original k).lctx_dfg (le_stage_fn su original k))
+      (^le_stage_demand C original s0 k)
+      (es ++ [StepOcc bb s.vs_inst_idx fuel s s_next]) t_next”;
+
+val le_selected_at = “\original su k es i s os j graph_ok.
+  ?live selected graph rename.
+    le_load_copy_graph (le_stage_snapshot original k) (le_stage_fn su original k) graph /\
+    le_copy_graph_sound graph es /\ graph_ok graph /\
+    le_phi_sink_graph graph live
+      (set (fn_all_vars original) UNION set (fn_all_vars (le_stage_fn su original k))) rename /\
+    INJ rename (set (fn_all_vars original) UNION set (fn_all_vars (le_stage_fn su original k))) UNIV /\
+    (!v. bp_get_ptrs (le_stage_snapshot original k).lctx_bp v <> [] ==>
+      dfg_get_def live v = dfg_get_def (dfg_build_function (le_stage_fn su original k)) v) /\
+    ((le_stage_snapshot original k).lctx_addr_space = AddrSp_Memory ==>
+      le_memory_copy_sources original (le_stage_snapshot original k).lctx_bp graph) /\
+    set selected SUBSET set (le_stage_actions su original k) /\
+    (!pa. MEM pa selected ==>
+      ?recv recv'. compute_phi_action recv (le_stage_max_id su original k)
+        (cfg_analyze original) (le_stage_result original k)
+        (load_get_read_key live (le_stage_snapshot original k).lctx_bp
+          (le_stage_snapshot original k).lctx_addr_space
+          (normalize_operand live []) i) s.vs_current_bb i = SOME (pa,recv')) /\
+    j = load_elim_inst ((le_stage_snapshot original k) with lctx_dfg := live) selected
+      (df_at NONE (le_stage_result original k) s.vs_current_bb os.vs_inst_idx) i”;
+
+val le_tab = ``\ctx fn s key. FLOOKUP (unwrap_load_lattice
+  (df_at NONE (load_analyze ctx fn) s.vs_current_bb s.vs_inst_idx)) key``;
+
+val le_ghost_load_demand = ``
+  \ex C original fn s0 ctx es gs h u key.
+    le_trace_key_demand ex C original s0 ctx (LENGTH (le_occ_visits h)) key /\
+    (ctx.lctx_addr_space = AddrSp_Memory ==>
+      ?b k visit_fuel t' suffix inst addr v live graph rename ops.
+        es = h ++ StepOcc b k visit_fuel u t' :: suffix /\
+        inst = EL k b.bb_instructions /\ le_occ_prefix C fn s0 h inst u /\
+        ~in_revert_forward fn u /\
+        ~decode_read_at fn inst u /\
+        inst.inst_opcode = ctx.lctx_config.lc_load /\ inst.inst_operands = [addr] /\
+        inst.inst_outputs = [v] /\ step_inst visit_fuel C inst u = OK t' /\
+        le_load_copy_graph ctx fn graph /\ le_copy_graph_sound graph h /\
+        le_copy_graph_ghosts graph h (TAKE (LENGTH h) gs) /\
+        le_phi_sink_graph graph live
+          (set (fn_all_vars original) UNION set (fn_all_vars fn)) rename /\
+        INJ rename (set (fn_all_vars original) UNION set (fn_all_vars fn)) UNIV /\
+        (!x. bp_get_ptrs ctx.lctx_bp x <> [] ==>
+          dfg_get_def live x = dfg_get_def (dfg_build_function fn) x) /\
+        le_memory_copy_sources fn ctx.lctx_bp graph /\
+        (^le_tab ctx fn u key) = SOME ops /\
+        key = load_get_read_key live ctx.lctx_bp ctx.lctx_addr_space
+          (normalize_operand live []) inst /\
+        (!pre gb gn gk gu gv mid gen w.
+          h = pre ++ StepOcc gb gn gk gu gv :: mid /\
+          le_transfer_generates ctx (EL gn gb.bb_instructions) key gen /\
+          EVERY (le_retained_key_occ ctx fn key (\_. T)) mid /\
+          eval_operand (HD (EL gn gb.bb_instructions).inst_operands) gu = SOME w ==>
+          eval_operand addr u = SOME w))``;
+
+Theorem le_memory_link_next:
+  ^le_static_in C original s0 su R /\
+  ^le_round_static C original s0 su 0 /\ ^le_round_static C original s0 su 1 /\
+  le_stage_link C original s0 su es s 0 es i s t /\
+  EVERY (le_occ_nonexempt mem_check_exempt original) es /\
+  ~mem_check_exempt original i s /\
+  le_ghost_history original PG es gs /\
+  le_frozen_lattice_ghost_sound C original original
+    (le_occ_site (le_stage_snapshot original 0).lctx_dfg original)
+    (^le_ghost_load_demand mem_check_exempt C original original s0
+      (le_stage_snapshot original 0) es gs)
+    AddrSp_Memory (le_stage_result original 0) s0 es gs /\
+  active_inst (le_stage_fn su original 1) j t /\
+  ~is_terminator j.inst_opcode /\ j.inst_opcode <> INVOKE /\
+  step_inst fuel C j t = OK t_next ==>
+  ^le_link_back C original s0 su 0 es i s fuel t_next /\
+  ^le_selected_at original su 0 es i s s j (\graph. le_copy_graph_ghosts graph es gs)
+Proof
+  cheat
+QED
+
+Theorem le_later_link_next:
+  0 < k /\ k < 5 /\
+  ^le_static_in C original s0 su R /\
+  ^le_round_static C original s0 su k /\ ^le_round_static C original s0 su (SUC k) /\
+  le_occ_prefix C original s0 oes oi os /\
+  EVERY (le_occ_nonexempt mem_check_exempt original) oes /\
+  ~mem_check_exempt original oi os /\
+  le_stage_link C original s0 su oes os k es i s t /\
+  active_inst (le_stage_fn su original (SUC k)) j t /\
+  ~is_terminator j.inst_opcode /\ j.inst_opcode <> INVOKE /\
+  step_inst fuel C j t = OK t_next ==>
+  ^le_link_back C original s0 su k es i s fuel t_next /\
+  ^le_selected_at original su k es i s os j (\_. T)
+Proof
+  cheat
+QED
+
+val le_in = subst [``j:num`` |-> ``pos:num``]
+  (fst (dest_imp (o2RunStageTermsLib.stage ``CFP_Simple VP_LoadElimination``
+       ``[16; 25]`` ``o2_stale_run_ok C vs``)));
+
+val le_pullback_in = “
+  ^le_in /\ o2_setfmp_run_ok C vs /\
+  (!f cs. MEM f C.ctx_functions /\ fn_entry_state f cs /\
+          fn_entry_inv (raw_reachable vs) C f cs ==>
+     le_sites_ok C f cs)”;
+
+val le_supply_match = “
+  LENGTH supplies = LENGTH C.ctx_functions /\
+  LIST_REL
+    (\(su,fn) fn'.
+      ?observed out.
+        fn_pass_step rpolicy (CFP_Simple VP_LoadElimination) observed su fn out /\
+        out.fpo_function = fn')
+    (ZIP (supplies,C.ctx_functions)) C'.ctx_functions”;
+
+val le_stage_in = “^le_pullback_in /\ ^le_supply_match”;
+val le_q = “\G tn (fn:ir_function) (i:instruction) s. ~decode_stop G tn fn s”;
+val le_back = “pullback_or_stopped F ^le_q vs C (le_run_pair vs C C' supplies)”;
+
+Theorem le_whole_stage_entry_case:
+  ^le_stage_in ==>
+  (!name fn lbl inst s1.
+     C'.ctx_entry = SOME name /\
+     lookup_function name C'.ctx_functions = SOME fn /\
+     fn_entry_label fn = SOME lbl /\
+     enters_block fn
+       (vs with <| vs_prev_bb := NONE; vs_current_bb := lbl;
+                    vs_inst_idx := 0 |>) s1 /\
+     active_inst fn inst s1 ==>
+     ^le_back [] [] FEMPTY entry_taint fn inst s1)
+Proof
+  cheat
+QED
+
+Theorem le_whole_stage_next_case:
+  ^le_stage_in ==>
+  (!stk PG G tn fn inst inst' s s' fuel.
+     ^le_back stk PG G tn fn inst s /\
+     active_inst fn inst s /\ ^le_q G tn fn inst s /\
+     ~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\
+     step_inst fuel C' inst s = OK s' /\
+     active_inst fn inst' (s' with vs_inst_idx := SUC s.vs_inst_idx) ==>
+     ^le_back stk PG (step_prov PG G inst s')
+       (mode_step_taint F inst s s' tn) fn inst'
+       (s' with vs_inst_idx := SUC s.vs_inst_idx))
+Proof
+  cheat
+QED
+
+Theorem le_whole_stage_block_case:
+  ^le_stage_in ==>
+  (!stk PG G tn fn inst inst' s s' s1 fuel.
+     ^le_back stk PG G tn fn inst s /\
+     active_inst fn inst s /\ ^le_q G tn fn inst s /\
+     is_terminator inst.inst_opcode /\ step_inst fuel C' inst s = OK s' /\
+     ~s'.vs_halted /\ enters_block fn s' s1 /\ active_inst fn inst' s1 ==>
+     ^le_back stk PG (entry_prov fn s' G)
+       (entry_taint_vars fn s' tn) fn inst' s1)
+Proof
+  cheat
+QED
+
+Theorem le_whole_stage_call_case:
+  ^le_stage_in ==>
+  (!stk PG G tn caller inv s nm ops callee args cs s1 inst.
+     ^le_back stk PG G tn caller inv s /\
+     active_inst caller inv s /\ ^le_q G tn caller inv s /\
+     inv.inst_opcode = INVOKE /\ decode_invoke inv = SOME (nm, ops) /\
+     lookup_function nm C'.ctx_functions = SOME callee /\
+     eval_operands ops s = SOME args /\ setup_callee callee args s = SOME cs /\
+     enters_block callee cs s1 /\ active_inst callee inst s1 ==>
+     ^le_back
+       (<| cf_fn := caller; cf_inst := inv; cf_state := s;
+           cf_params := PG; cf_prov := G; cf_tvar := tn.t_var |> :: stk)
+       (MAP (op_prov G) ops) FEMPTY
+       (callee_entry_taint F G tn callee inv) callee inst s1)
+Proof
+  cheat
+QED
+
+Theorem le_whole_stage_return_case:
+  ^le_stage_in ==>
+  (!f stk PG G tn fn rinst s ret s_end s' inst' fuel.
+     ^le_back (f::stk) PG G tn fn rinst s /\
+     active_inst fn rinst s /\ ^le_q G tn fn rinst s /\
+     step_inst fuel C' rinst s = IntRet ret s_end /\
+     bind_outputs f.cf_inst.inst_outputs ret.iret_values
+       (adopt_return_fmp ret (merge_callee_state f.cf_state s_end)) =
+       SOME s' /\
+     active_inst f.cf_fn inst'
+       (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx) ==>
+     ^le_back stk f.cf_params
+       (DRESTRICT f.cf_prov (COMPL (set f.cf_inst.inst_outputs)))
+       (tn with t_var := DRESTRICT f.cf_tvar (COMPL (set f.cf_inst.inst_outputs)))
+       f.cf_fn inst' (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx))
+Proof
+  cheat
+QED
+
+val le_return_inputs = “\C caller inv child ret child_end fuel post.
+  inv.inst_opcode = INVOKE /\
+  (?nm ops args entry.
+    decode_invoke inv = SOME (nm,ops) /\
+    lookup_function nm C.ctx_functions = SOME child /\
+    eval_operands ops caller = SOME args /\
+    setup_callee child args caller = SOME entry /\
+    run_blocks fuel C child entry = IntRet ret child_end) /\
+  bind_outputs inv.inst_outputs ret.iret_values
+    (adopt_return_fmp ret (merge_callee_state caller child_end)) = SOME post /\
+  step_inst fuel C inv caller = OK post”;
+
+Theorem le_whole_stage_return_source:
+  EVERY wf_function C.ctx_functions /\
+  EVERY (\f. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts f)) C.ctx_functions /\
+  MEM child C.ctx_functions /\
+  DISJOINT (le_stage_H su_child child 5) (set (fn_all_vars child)) /\
+  frame_reachable F vs C (f::stk) PG G tn child ri s /\
+  active_inst child ri s /\ active_inst (le_stage_fn su_child child 5) j t /\
+  ri = j /\ le_round_position child (le_stage_fn su_child child 5)
+    (le_stage_H su_child child 5) s t /\
+  le_padded_control Hcaller (f.cf_state with vs_inst_idx := 0)
+    (tcaller with vs_inst_idx := 0) /\
+  step_inst return_fuel C' j t = IntRet ret target_end /\
+  bind_outputs f.cf_inst.inst_outputs ret.iret_values
+    (adopt_return_fmp ret (merge_callee_state tcaller target_end)) = SOME target_post ==>
+  ?invoke_fuel child_end source_post.
+    step_inst return_fuel C ri s = IntRet ret child_end /\
+    padded_exec_equiv (le_stage_H su_child child 5) child_end target_end /\
+    ^le_return_inputs C f.cf_state f.cf_inst child ret child_end invoke_fuel source_post
+Proof
+  cheat
+QED
+
+Theorem le_whole_stage_return_links:
+  ^le_return_inputs C os invoke_inst child ret child_end invoke_fuel source_post /\
+  EVERY (\f. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts f)) C.ctx_functions /\
+  EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts child) /\
+  (!k. k <= 5 ==> ^le_round_static C caller s0 su k) /\
+  states 0 = os /\ histories 0 = oes /\ states 5 = t /\
+  insts 0 = invoke_inst /\
+  (!k. k < 5 ==>
+    le_stage_link C caller s0 su oes os k (histories k) (insts k)
+      (states k) (states (SUC k))) /\
+  active_inst (le_stage_fn su caller 5) invoke_inst t /\
+  padded_exec_equiv Hchild child_end target_end /\
+  bind_outputs invoke_inst.inst_outputs ret.iret_values
+    (adopt_return_fmp ret (merge_callee_state t target_end)) = SOME target_post /\
+  active_inst (le_stage_fn su caller 5) target_next
+    (target_post with vs_inst_idx := SUC t.vs_inst_idx) ==>
+  ?bb posts histories' insts' states'.
+    lookup_block os.vs_current_bb caller.fn_blocks = SOME bb /\
+    histories' 0 = oes ++ [StepOcc bb os.vs_inst_idx invoke_fuel os source_post] /\
+    states' 0 = (source_post with vs_inst_idx := SUC os.vs_inst_idx) /\
+    states' 5 = (target_post with vs_inst_idx := SUC t.vs_inst_idx) /\
+    (!k. k < 5 ==>
+      step_inst invoke_fuel C invoke_inst (states k) = OK (posts k) /\
+      active_inst (le_stage_fn su caller k) (insts' k) (states' k) /\
+      le_stage_link C caller s0 su (histories' 0) (states' 0) k
+        (histories' k) (insts' k) (states' k) (states' (SUC k)))
+Proof
+  cheat
+QED
+
+val le_return_ghosts = “\f tn.
+  (DRESTRICT f.cf_prov (COMPL (set f.cf_inst.inst_outputs)),
+   tn with t_var := DRESTRICT f.cf_tvar (COMPL (set f.cf_inst.inst_outputs)))”;
+
+Theorem le_whole_stage_return_restore:
+  le_saved_pair vs C C' supplies stk hs h f f' /\
+  wf_function f.cf_fn /\
+  (!v. v NOTIN le_stage_H su f.cf_fn 5 ==>
+    FLOOKUP f.cf_prov v = FLOOKUP f'.cf_prov v /\
+    FLOOKUP f.cf_tvar v = FLOOKUP f'.cf_tvar v) /\
+  frame_history vs C (f::stk) PG G tn child ri s (h::hs) child_h /\
+  frame_reachable_while F ^le_q vs C (f::stk) PG G tn child ri s /\
+  active_inst child ri s /\ ^le_q G tn child ri s /\
+  step_inst return_fuel C ri s = IntRet ret child_end /\
+  ^le_return_inputs C f.cf_state f.cf_inst child ret child_end invoke_fuel source_post /\
+  le_occ_prefix C f.cf_fn s0 oes f.cf_inst f.cf_state /\
+  EVERY (le_occ_nonexempt mem_check_exempt f.cf_fn) oes /\
+  lookup_block f.cf_state.vs_current_bb f.cf_fn.fn_blocks = SOME bb /\
+  h = le_occ_visits oes ++ [(f.cf_inst,f.cf_state)] /\
+  le_ghost_history f.cf_fn f.cf_params oes gs /\
+  LAST gs = (f.cf_prov,caller_tn) /\ caller_tn.t_var = f.cf_tvar /\
+  frame_history vs C stk f.cf_params f.cf_prov caller_tn f.cf_fn f.cf_inst f.cf_state hs h /\
+  le_history_only_visits vs C stk f.cf_fn f.cf_params oes gs /\
+  active_inst f.cf_fn next (source_post with vs_inst_idx := SUC f.cf_state.vs_inst_idx) /\
+  DISJOINT (le_stage_H su f.cf_fn 5) (set (fn_all_vars f.cf_fn)) /\
+  (!k. k < 5 ==> le_stage_G su f.cf_fn k SUBSET le_stage_H su f.cf_fn 5 /\
+    (!pa. MEM pa (le_stage_actions su f.cf_fn k) ==> pa.pa_phi_out IN le_stage_G su f.cf_fn k) /\
+    le_ghost_captures (le_stage_actions su f.cf_fn k) oes gs f'.cf_prov f'.cf_tvar) /\
+  le_frame_ghosts Hchild G tn G' tn' ==>
+  ?oes' gs' u.
+    oes' = oes ++ [StepOcc bb f.cf_state.vs_inst_idx invoke_fuel f.cf_state source_post] /\
+    gs' = gs ++ [^le_return_ghosts f tn] /\
+    u = (source_post with vs_inst_idx := SUC f.cf_state.vs_inst_idx) /\
+    le_occ_prefix C f.cf_fn s0 oes' next u /\
+    EVERY (le_occ_nonexempt mem_check_exempt f.cf_fn) oes' /\
+    le_ghost_history f.cf_fn f.cf_params oes' gs' /\
+    le_history_only_visits vs C stk f.cf_fn f.cf_params oes' gs' /\
+    frame_history vs C stk f.cf_params (FST (^le_return_ghosts f tn))
+      (SND (^le_return_ghosts f tn)) f.cf_fn next u hs
+      (le_occ_visits oes' ++ [(next,u)]) /\
+    frame_reachable_while F ^le_q vs C stk f.cf_params
+      (FST (^le_return_ghosts f tn)) (SND (^le_return_ghosts f tn)) f.cf_fn next u /\
+    le_frame_ghosts (le_stage_H su f.cf_fn 5)
+      (FST (^le_return_ghosts f tn)) (SND (^le_return_ghosts f tn))
+      (FST (^le_return_ghosts f' tn')) (SND (^le_return_ghosts f' tn')) /\
+    (!k. k < 5 ==>
+      le_ghost_captures (le_stage_actions su f.cf_fn k) oes' gs'
+        (FST (^le_return_ghosts f' tn')) (SND (^le_return_ghosts f' tn')).t_var)
+Proof
+  cheat
+QED
+
+Theorem le_round_revert_forward_pair:
+  wf_function fn /\ fn_inst_wf fn /\ le_configured_context ctx /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\
+  lookup_block lbl (FST (load_elim_one su ctx g result original fn)).fn_blocks = SOME tb /\
+  d = LENGTH tb.bb_instructions - LENGTH bb.bb_instructions /\
+  revert_forward_pair bb k j ==>
+  revert_forward_pair tb (d + k) (d + j)
+Proof
+  cheat
+QED
+
+Theorem le_whole_stage_revert_forward:
+  (!k. k < 5 ==>
+    wf_function (le_stage_fn su original k) /\
+    fn_inst_wf (le_stage_fn su original k) /\
+    le_configured_context (le_stage_visit su original k) /\
+    le_round_position (le_stage_fn su original k) (le_stage_fn su original (SUC k))
+      (le_stage_G su original k) (states k) (states (SUC k))) /\
+  states 0 = s /\ states 5 = t /\ in_revert_forward original s ==>
+  in_revert_forward (le_stage_fn su original 5) t
+Proof
+  cheat
+QED
+
+Theorem le_whole_stage_boundary:
+  ^le_pullback_in /\ ^le_supply_match /\ ptr_discipline_of F o2_ptr_ok lo C vs ==>
+  boundary_run_ok F lo vs C (le_run_pair vs C C' supplies)
+Proof
+  cheat
+QED
+
+Theorem le_whole_stage_pulls_back:
+  ^le_pullback_in ==>
+  ?supplies. ^le_supply_match /\
+    pulls_back F vs vs C C' (le_run_pair vs C C' supplies)
+Proof
+  cheat
+QED
+
+Theorem le_whole_stage_ptr_run_carry:
+  ^le_pullback_in /\
+  ptr_discipline_of F o2_ptr_ok lo C vs ==>
+  ptr_run_ok F lo C' vs
+Proof
+  cheat
+QED
