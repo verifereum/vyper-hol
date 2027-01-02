@@ -20,7 +20,7 @@ Ancestors
   ctorDeployMemoryFrontier[qualified] allocaFrontierRoom[qualified] ctxLookupAgree[qualified]
   fcgPruning[qualified] functionInlinerOrigin[qualified] contextCodegenRel[qualified]
   unitShapeDefs[qualified] firstRepeatPhi[qualified] functionInlinerPtrCheck[qualified]
-  functionInlinerWriteParams[qualified]
+  functionInlinerWriteParams[qualified] firstRepeatNonassignOutputs[qualified]
   allocaBudgetProps[qualified] o1PassLift[qualified,ignore_grammar] o1CodeEndCfgRounds
   o1CodeEndCfgCollapse simplifyCfgControl simplifyCfgSimTools
   simplifyCfgShapeCore simplifyCfgStaticInterface simplifyCfgDefs[qualified,ignore_grammar]
@@ -611,7 +611,28 @@ Theorem o2_lowered_nonassign_outputs_single_def:
     MEM fn (^(reach_fns ``unit.cu_context``)).ctx_functions ==>
     fn_nonassign_outputs_single_def fn
 Proof
-  cheat
+  rpt gen_tac >> simp[functionInlinerContractTheory.reachable_ctx_def,MEM_MAP,MEM_FILTER,PULL_EXISTS] >>
+  rpt strip_tac >> gvs[] >> rename1 `MEM f unit.cu_context.ctx_functions` >>
+  `fn_nonassign_outputs_single_def f` by
+    (rewrite_tac[firstRepeatNonassignOutputsTheory.fn_nonassign_outputs_single_def_filter] >>
+     Cases_on `deploy` >> gvs[]
+     >- (drule (BETA_RULE loweringOutputFreshnessTheory.lowering_deploy_unique_nonassign_outputs) >>
+         metis_tac[]) >>
+     drule (BETA_RULE loweringOutputFreshnessTheory.lowering_runtime_unique_nonassign_outputs) >>
+     metis_tac[]) >>
+  rewrite_tac[firstRepeatPhiTheory.fn_nonassign_outputs_single_def_def] >> rpt strip_tac >>
+  `MEM inst (fn_insts (reachable_fn f))` by metis_tac[MEM_fn_insts] >>
+  drule_then strip_assume_tac unitShapeDefsTheory.reachable_fn_insts_mem >>
+  `LENGTH (FILTER (\i. MEM v i.inst_outputs) (fn_insts f)) <= 1` by
+    (fs[firstRepeatNonassignOutputsTheory.fn_nonassign_outputs_single_def_filter,
+        unitShapeDefsTheory.reachable_inst_fields] >> res_tac >> simp[]) >>
+  irule arithmeticTheory.LESS_EQ_TRANS >> qexists_tac `LENGTH (FILTER (\i. MEM v i.inst_outputs) (fn_insts f))` >>
+  reverse conj_tac >- first_assum ACCEPT_TAC >>
+  simp[unitShapeDefsTheory.reachable_fn_def,fn_insts_def] >>
+  qspec_tac (`f.fn_blocks`,`bbs`) >> Induct >> simp[fn_insts_blocks_def] >>
+  Cases_on `fn_reachable f h.bb_label` >>
+  simp[fn_insts_blocks_def,FILTER_APPEND_DISTRIB,rich_listTheory.FILTER_MAP,
+    combinTheory.o_DEF,unitShapeDefsTheory.reachable_inst_fields] >> decide_tac
 QED
 
 (* lowered_w before its meet with lowered_pmap. *)
