@@ -1467,9 +1467,11 @@ Resume abi_valid_allocated_finite_loop_joint[iterate]:
   disch_then (qx_choosel_then [`Gstep`,`tnT`] (map_every assume_tac o CONJUNCTS)) >>
   `eval_operand (Var (STRING #"%" (toString setup.cs_next_var))) u = SOME (n2w j) /\
    eval_operand (Var ip) u = SOME (n2w slot)` by
-    (qpat_assum `abi_malformed_resource_post _ _ _ _ _ child.cs_next_var _ _ b u`
-       (strip_assume_tac o PURE_REWRITE_RULE [abi_malformed_resource_post_def]) >>
-     metis_tac[]) >>
+    (conj_tac >>
+     qpat_assum `abi_malformed_resource_post _ _ _ _ _ child.cs_next_var _ _ b u`
+       (match_mp_tac o List.last o CONJUNCTS o
+        PURE_REWRITE_RULE [abi_malformed_resource_post_def]) >>
+     conj_tac >> first_assum ACCEPT_TAC) >>
   `abi_decode_sim ctx func u t` by
     (`Var ip <> Var (STRING #"%" (toString child_end.cs_next_var))` by simp[] >>
      qpat_assum `eval_operand (Var (STRING #"%" _)) u = SOME (n2w j)`

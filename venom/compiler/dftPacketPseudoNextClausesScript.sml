@@ -2471,18 +2471,21 @@ Resume dft_packet_pseudo_next_clauses_at[semantic_clauses]:
          `!i rows. i < LENGTH p /\ FLOOKUP ks_tab _ = SOME rows ==> _`)
   end >>
   asm "activations" (fn th => assume_tac (cj 9 th)) >>
-  let
-    fun frame eqname update i abbrev result =
-      asm eqname assume_tac >>
-      asm "history_call_cells" (fn th => assume_tac (cj i th)) >>
-      qpat_assum abbrev (assume_tac o REWRITE_RULE [markerTheory.Abbrev_def]) >>
-      asm update (mp_then (Pos (el 11)) (drule_all_then (mk_asm result))
-        dft_packet_pseudo_history_frame)
-  in
-    frame "AMeq" "history_mask_update" 1 `Abbrev (AM1 = _)` "mask_history" >>
-    frame "AEeq" "history_site_update" 2 `Abbrev (AE1 = _)` "site_history" >>
-    frame "AKeq" "history_key_update" 3 `Abbrev (AK1 = _)` "key_history"
-  end >>
+  asm "AMeq" assume_tac >>
+  asm "history_call_cells" (assume_tac o cj 1) >>
+  qpat_assum `Abbrev (AM1 = _)` (assume_tac o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  asm "history_mask_update" (mp_then (Pos (el 11)) (drule_all_then (mk_asm "mask_history"))
+    dft_packet_pseudo_history_frame) >>
+  asm "AEeq" assume_tac >>
+  asm "history_call_cells" (assume_tac o cj 2) >>
+  qpat_assum `Abbrev (AE1 = _)` (assume_tac o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  asm "history_site_update" (mp_then (Pos (el 11)) (drule_all_then (mk_asm "site_history"))
+    dft_packet_pseudo_history_frame) >>
+  asm "AKeq" assume_tac >>
+  asm "history_call_cells" (assume_tac o cj 3) >>
+  qpat_assum `Abbrev (AK1 = _)` (assume_tac o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  asm "history_key_update" (mp_then (Pos (el 11)) (drule_all_then (mk_asm "key_history"))
+    dft_packet_pseudo_history_frame) >>
   `!i. i <= LENGTH p ==>
      LENGTH (AM1 (DROP i p)) = LENGTH (AE1 (DROP i p)) /\
      LENGTH (AM1 (DROP i p)) = LENGTH (AK1 (DROP i p)) /\
