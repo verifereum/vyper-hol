@@ -1466,6 +1466,150 @@ Proof
       simp[Abbr `image`])
 QED
 
+Triviality le_reached_round_static_input:
+  ^le_stage_in /\
+  MEM (su,fn) (ZIP (supplies,C.ctx_functions)) /\
+  fn_entry_state fn s0 /\ enters_block fn s0 s0 /\
+  frame_reachable F vs C stk PG G tn fn i0 s0 ==>
+  ?R. ^le_static_in C fn s0 su R
+Proof
+  BETA_TAC >> strip_tac >>
+  qpat_assum `o1_ctx_shape_at ShapeO2 C`
+    (assume_tac o cj 3 o REWRITE_RULE [fnScheduleContextShapeTheory.o1_ctx_shape_at_components]) >>
+  `EVERY wf_function C.ctx_functions` by
+    (fs[listTheory.EVERY_MEM, o2PassContractTheory.o1_fn_shape_at_components] >> metis_tac[]) >>
+  `MEM fn C.ctx_functions` by
+    (`MAP SND (ZIP (supplies,C.ctx_functions)) = C.ctx_functions` by simp[listTheory.MAP_ZIP] >>
+     pop_assum (ONCE_REWRITE_TAC o single o SYM) >>
+     simp[listTheory.MEM_MAP] >> qexists_tac `(su,fn)` >> simp[]) >>
+  `wf_function fn /\ fn_inst_wf fn /\ first_block_no_phi fn` by
+    (fs[listTheory.EVERY_MEM, o2PassContractTheory.o1_fn_shape_at_components] >> metis_tac[]) >>
+  `EVERY (\f. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts f)) C.ctx_functions /\
+    wf_ssa fn /\ EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn)` by
+    (fs[o2FnRowCheckTheory.o2_fn_row_djmp_inv_def, o2FnRowCheckTheory.o2_fn_row_def,
+        listTheory.EVERY_MEM] >> metis_tac[]) >>
+  `raw_reachable vs C fn i0 s0` by
+    (irule frameRawProjectionTheory.frame_reachable_raw >> metis_tac[]) >>
+  `fn_entry_inv (raw_reachable vs) C fn s0` by
+    (simp[contextCodegenRelTheory.fn_entry_inv_def] >> rpt strip_tac >>
+     `s1 = s0` by (gvs[contextCodegenRelTheory.enters_block_def]) >>
+     `active_inst fn i0 s0` by drule_then ACCEPT_TAC contextRawReachableTheory.raw_reachable_active >>
+     `inst = i0` by metis_tac[loadElimOccurrenceTheory.le_active_inst_lookup, optionTheory.SOME_11] >>
+     asm_rewrite_tac[]) >>
+  `le_round_name_bound fn fn su` by
+    (irule loadElimRoundNamesTheory.le_round_name_bound_covers_fn >>
+     qpat_assum `MEM (su,fn) (ZIP _)` (strip_assume_tac o REWRITE_RULE [listTheory.MEM_EL]) >>
+     qpat_assum `LIST_REL _ (ZIP _) _` (strip_assume_tac o REWRITE_RULE [listTheory.LIST_REL_EL_EQN]) >>
+     qpat_assum `!m. m < LENGTH (ZIP _) ==> _` (qspec_then `n` mp_tac) >>
+     qpat_assum `(su,fn) = EL n (ZIP _)` (ONCE_REWRITE_TAC o single o SYM) >>
+     simp[] >> metis_tac[lowerDloadPtrStaticTheory.fn_pass_step_input_covers_fn]) >>
+  qpat_assum `src_inv_of F o2_ptr_ok D C vs`
+    (strip_assume_tac o cj 4 o REWRITE_RULE [o2PtrRowTheory.src_inv_of_def]) >>
+  qpat_assum `ptr_discipline_of F o2_ptr_ok _ C vs`
+    (strip_assume_tac o cj 2 o REWRITE_RULE [o2PtrRowTheory.ptr_discipline_of_run_ok]) >>
+  rename1 `EVERY (\f. o2_ptr_ok P f /\ o2_ptr_ok P (reachable_fn f)) C.ctx_functions` >>
+  `o2_ptr_ok P fn` by
+    (qpat_assum `EVERY (\f. o2_ptr_ok P f /\ o2_ptr_ok P (reachable_fn f)) C.ctx_functions`
+       (ACCEPT_TAC o CONJUNCT1 o BETA_RULE o C MATCH_MP (ASSUME “MEM fn C.ctx_functions”) o
+        Q.SPEC `fn` o CONV_RULE (REWR_CONV listTheory.EVERY_MEM))) >>
+  qexists_tac `ptr_roots P fn` >> BETA_TAC >>
+  mp_tac (Q.INST [`P` |-> `P`, `fn` |-> `fn`]
+    o2DseKeyRoundTheory.o2_ptr_ok_fn_key_untracked) >>
+  impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  >- metis_tac[loadElimReachableSSATheory.le_wf_ssa_reachable]
+  >- (qpat_assum `o2_ptr_ok P fn` (ACCEPT_TAC o cj 3 o REWRITE_RULE [o2PtrRowTheory.o2_ptr_ok_def]))
+  >- (PURE_REWRITE_TAC [o2DynRootsDefsTheory.non_mem_addr_ok_def, LET_THM,
+        o2DynRootsDefsTheory.le_nonmemory_opcodes_def] >> BETA_TAC >> first_assum ACCEPT_TAC)
+  >- metis_tac[loadElimSitesTheory.le_sites_at_landed]
+  >- (simp[o2DynRootsDefsTheory.non_ptr_store_ok_def, GSYM ptrDisciplineTheory.fn_pv_def] >>
+      rpt gen_tac >> disch_then strip_assume_tac >> irule o2Mem2VarPtrKeepScratchTheory.o2_ptr_ok_mstore_value_untracked >> metis_tac[])
+  >- (drule dftGasInvOracleFrameTheory.raw_reachable_call_ctx >>
+      fs[o1PassContractTheory.o1_run_state_ok_def])
+QED
+
+Triviality le_whole_stage_return_rebundle:
+  ^le_stage_in /\
+  MEM (su,f.cf_fn) (ZIP (supplies,C.ctx_functions)) /\
+  f'.cf_params = f.cf_params /\ f'.cf_fn = le_stage_fn su f.cf_fn 5 /\
+  lookup_function f.cf_fn.fn_name C'.ctx_functions = SOME f'.cf_fn /\
+  active_inst f'.cf_fn inst' (target_post with vs_inst_idx := SUC f'.cf_state.vs_inst_idx) /\
+  fn_entry_state f.cf_fn s0 /\ enters_block f.cf_fn s0 s0 /\
+  frame_reachable F vs C stk f.cf_params G0 tn0 f.cf_fn i0 s0 /\
+  LENGTH stk' = LENGTH stk /\ LENGTH hs = LENGTH stk /\
+  (!k. k < LENGTH stk ==>
+    le_saved_pair vs C C' supplies (DROP (SUC k) stk) (DROP (SUC k) hs)
+      (EL k hs) (EL k stk) (EL k stk')) /\
+  next_histories 0 = oes ++ [StepOcc bb f.cf_state.vs_inst_idx invoke_fuel f.cf_state source_post] /\
+  next_states 0 = (source_post with vs_inst_idx := SUC f.cf_state.vs_inst_idx) /\
+  next_states 5 = (target_post with vs_inst_idx := SUC f'.cf_state.vs_inst_idx) /\
+  (!k. k < 5 ==>
+    active_inst (le_stage_fn su f.cf_fn k) (next_insts k) (next_states k) /\
+    le_stage_link C f.cf_fn s0 su (next_histories 0) (next_states 0) k
+      (next_histories k) (next_insts k) (next_states k) (next_states (SUC k))) /\
+  oes' = oes ++ [StepOcc bb f.cf_state.vs_inst_idx invoke_fuel f.cf_state source_post] /\
+  gs' = gs ++ [^le_return_ghosts f tn] /\
+  u = (source_post with vs_inst_idx := SUC f.cf_state.vs_inst_idx) /\
+  le_occ_prefix C f.cf_fn s0 oes' (next_insts 0) u /\
+  EVERY (le_occ_nonexempt mem_check_exempt f.cf_fn) oes' /\
+  le_ghost_history f.cf_fn f.cf_params oes' gs' /\
+  le_history_only_visits vs C stk f.cf_fn f.cf_params oes' gs' /\
+  frame_history vs C stk f.cf_params (FST (^le_return_ghosts f tn))
+    (SND (^le_return_ghosts f tn)) f.cf_fn (next_insts 0) u hs
+    (le_occ_visits oes' ++ [(next_insts 0,u)]) /\
+  frame_reachable_while F ^le_q vs C stk f.cf_params
+    (FST (^le_return_ghosts f tn)) (SND (^le_return_ghosts f tn)) f.cf_fn (next_insts 0) u /\
+  le_frame_ghosts (le_stage_H su f.cf_fn 5)
+    (FST (^le_return_ghosts f tn)) (SND (^le_return_ghosts f tn))
+    (FST (^le_return_ghosts f' tn')) (SND (^le_return_ghosts f' tn')) /\
+  (!k. k < 5 ==>
+    le_ghost_captures (le_stage_actions su f.cf_fn k) oes' gs'
+      (FST (^le_return_ghosts f' tn')) (SND (^le_return_ghosts f' tn')).t_var) ==>
+  ^le_back stk' f'.cf_params
+    (DRESTRICT f'.cf_prov (COMPL (set f'.cf_inst.inst_outputs)))
+    (tn' with t_var := DRESTRICT f'.cf_tvar (COMPL (set f'.cf_inst.inst_outputs)))
+    f'.cf_fn inst' (target_post with vs_inst_idx := SUC f'.cf_state.vs_inst_idx)
+Proof
+  BETA_TAC >> strip_tac >>
+  `next_histories 0 = oes' /\ next_states 0 = u` by metis_tac[] >>
+  `active_inst f.cf_fn (next_insts 0) u` by
+    (qpat_assum `!k. k < 5 ==> active_inst _ _ _ /\ le_stage_link _ _ _ _ _ _ _ _ _ _ _`
+      (mp_tac o CONJUNCT1 o C MATCH_MP (DECIDE “0 < 5:num”) o SPEC “0:num”) >>
+     asm_rewrite_tac[le_return_round_zero]) >>
+  `LAST gs' = ^le_return_ghosts f tn` by (BETA_TAC >> simp[listTheory.LAST_APPEND_CONS]) >>
+  `!k. k < 5 ==> le_stage_link C f.cf_fn s0 su oes' u k
+    (next_histories k) (next_insts k) (next_states k) (next_states (SUC k))` by
+    (gen_tac >> disch_tac >> qpat_assum `!k. k < 5 ==> active_inst _ _ _ /\ le_stage_link _ _ _ _ _ _ _ _ _ _ _`
+      (mp_tac o CONJUNCT2 o C MATCH_MP (ASSUME “k < 5”) o SPEC “k:num”) >>
+     qpat_assum `next_histories 0 = oes'` (PURE_REWRITE_TAC o single) >>
+     qpat_assum `next_states 0 = u` (PURE_REWRITE_TAC o single) >> DISCH_THEN ACCEPT_TAC) >>
+  Cases_on `decode_stop (FST (^le_return_ghosts f tn))
+    (SND (^le_return_ghosts f tn)) f.cf_fn u` >> rule_assum_tac (SIMP_RULE bool_ss [pairTheory.FST, pairTheory.SND] o BETA_RULE)
+  >- (mp_tac (SIMP_RULE bool_ss [pairTheory.FST, pairTheory.SND] (BETA_RULE (Q.INST [`fn` |-> `f.cf_fn`, `i` |-> `next_insts 0`, `s` |-> `u`,
+        `G` |-> `FST (^le_return_ghosts f tn)`, `tn` |-> `SND (^le_return_ghosts f tn)`,
+        `G'` |-> `FST (^le_return_ghosts f' tn')`, `tn'` |-> `SND (^le_return_ghosts f' tn')`,
+        `PG` |-> `f.cf_params`, `es` |-> `oes'`, `gs` |-> `gs'`,
+        `histories` |-> `next_histories`, `insts` |-> `next_insts`, `states` |-> `next_states`,
+        `j` |-> `inst'`, `t` |-> `target_post with vs_inst_idx := SUC f'.cf_state.vs_inst_idx`]
+        le_whole_stage_stopped_point))) >>
+      impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, REFL_TAC,
+        qpat_assum `f'.cf_fn = le_stage_fn su f.cf_fn 5` (fn eq =>
+          first_assum (ACCEPT_TAC o PURE_REWRITE_RULE [eq]))]) >>
+      simp[pullback_or_stopped_def] >> metis_tac[]) >>
+  PURE_REWRITE_TAC [pullback_or_stopped_def, pullback_at_def] >> DISJ1_TAC >>
+  qexistsl [`stk`, `f.cf_params`, `FST (^le_return_ghosts f tn)`, `SND (^le_return_ghosts f tn)`,
+    `f.cf_fn`, `next_insts 0`, `u`] >>
+  BETA_TAC >> SIMP_TAC bool_ss [le_run_pair_def, pairTheory.FST, pairTheory.SND] >>
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  qexistsl [`su`, `hs`, `le_occ_visits oes' ++ [(next_insts 0,u)]`] >>
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  >- simp[le_stage_frame_core_def] >>
+  PURE_REWRITE_TAC [le_stage_frame_def] >>
+  qexistsl [`s0`, `i0`, `G0`, `tn0`, `oes'`, `gs'`,
+    `next_histories`, `next_insts`, `next_states`] >>
+  simp[] >> metis_tac[]
+QED
+
 Theorem le_whole_stage_revert_forward:
   (!k. k < 5 ==>
     wf_function (le_stage_fn su original k) /\
