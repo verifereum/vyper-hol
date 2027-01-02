@@ -510,7 +510,110 @@ Theorem le_memory_link_next:
   ^le_link_back C original s0 su 0 es i s fuel t_next /\
   ^le_selected_at original su 0 es i s s j (\graph. le_copy_graph_ghosts graph es gs)
 Proof
-  cheat
+  BETA_TAC >> strip_tac >>
+  `le_round_at su original 0 = (original,su)` by simp[le_round_at_def] >>
+  `le_round_at su original 1 =
+    load_elim_one su (le_stage_visit su original 0) (cfg_analyze original)
+      (le_stage_result original 0) original original` by
+    (mp_tac (MATCH_MP (Q.INST [`su` |-> `su`, `fn` |-> `original`, `k` |-> `0`]
+       le_round_at_suc) (DECIDE “0 < 5”)) >> simp[]) >>
+  strip_assume_tac (MATCH_MP
+    (Q.INST [`su` |-> `su`, `fn` |-> `original`, `k` |-> `0`] le_stage_snapshot_ok)
+    (DECIDE “0 < 5”)) >>
+  qpat_assum `le_stage_link _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o SIMP_RULE bool_ss [le_stage_link_def, GSYM arithmeticTheory.ONE]) >>
+  rename1 `lookup_block s.vs_current_bb original.fn_blocks = SOME source_block` >>
+  rename1 `lookup_block t.vs_current_bb (le_stage_fn su original 1).fn_blocks = SOME target_block` >>
+  `s.vs_current_bb = t.vs_current_bb` by
+    metis_tac[loadElimPaddedCallsTheory.le_padded_control_normalized] >>
+  `DISJOINT (le_stage_G su original 0) (set (fn_all_vars original) UNION set (fn_all_vars original))` by
+    (mp_tac (Q.INST [`original` |-> `original`, `fn` |-> `original`, `su` |-> `su`,
+        `visit` |-> `le_stage_visit su original 0`, `g` |-> `cfg_analyze original`,
+        `result` |-> `le_stage_result original 0`] loadElimRoundCompositionTheory.le_round_disjoint) >>
+     simp[]) >>
+  `!f i t. in_revert_forward f t ==> mem_check_exempt f i t` by
+    simp[contextCodegenRelTheory.mem_check_exempt_def] >>
+  `!f i t. decode_read_at f i t ==> mem_check_exempt f i t` by
+    simp[contextCodegenRelTheory.mem_check_exempt_def] >>
+  Cases_on `le_stage_collected su original 0` >> PairCases_on `r` >>
+  rename1 `le_stage_collected su original 0 = (actions,out_supply,blocks)` >>
+  `!pa. MEM pa actions ==> pa.pa_phi_out IN le_stage_G su original 0` by
+    (ACCEPT_TAC (SIMP_RULE bool_ss [ASSUME “le_stage_collected su original 0 = (actions,out_supply,blocks)”, pairTheory.FST]
+       (GEN “pa:phi_action” (BETA_RULE (Q.INST [`su` |-> `su`, `fn` |-> `original`, `k` |-> `0`] le_stage_action_in_fresh))))) >>
+  mp_tac (BETA_RULE (Q.INST [`original` |-> `original`, `fn` |-> `original`,
+    `out` |-> `le_stage_fn su original 1`, `oes` |-> `es`, `oi` |-> `i`, `os` |-> `s`,
+    `ex` |-> `mem_check_exempt`, `PG` |-> `PG`, `gs` |-> `gs`,
+    `orig` |-> `source_block`, `bb` |-> `source_block`, `tb` |-> `target_block`, `ctx` |-> `le_stage_snapshot original 0`,
+    `visit` |-> `le_stage_visit su original 0`, `result` |-> `le_stage_result original 0`,
+    `m` |-> `le_stage_max_id su original 0`, `H` |-> `le_stage_H su original 0`,
+    `G` |-> `le_stage_G su original 0`, `actions` |-> `actions`, `su'` |-> `out_supply`,
+    `blocks` |-> `blocks`] o2LoadElimGraphGhostsScratchTheory.le_frozen_round_active_step_ghosts_at)) >>
+  impl_tac >-
+    (let
+       val zero = ASSUME “le_round_at su original 0 = (original,su)”
+       val normalize = [zero, pairTheory.FST, pairTheory.SND, GSYM arithmeticTheory.ONE,
+         DECIDE “0 < 5”, arithmeticTheory.SUB_EQUAL_0, arithmeticTheory.ADD_CLAUSES]
+     in
+       rule_assum_tac (SIMP_RULE bool_ss normalize) >> SIMP_TAC bool_ss normalize
+     end >>
+     rpt conj_tac >> TRY (first_assum (ACCEPT_TAC o BETA_RULE))
+     >- (qexistsl [`source_block`, `source_block`] >>
+         qpat_assum `lookup_block s.vs_current_bb original.fn_blocks = SOME source_block`
+           (fn th => SIMP_TAC bool_ss [th]))
+     >- metis_tac[]
+     >- metis_tac[optionTheory.SOME_11]
+     >- ASM_SIMP_TAC bool_ss[]
+     >- (`(le_stage_snapshot original 0).lctx_addr_space = AddrSp_Memory` by metis_tac[] >>
+         qpat_x_assum `le_frozen_lattice_ghost_sound _ _ _ _ _ _ _ _ _ _` mp_tac >>
+         SIMP_TAC bool_ss [ASSUME “(le_stage_snapshot original 0).lctx_addr_space = AddrSp_Memory”])
+     >> qpat_assum `EVERY _ (fn_insts original)`
+          (ACCEPT_TAC o SIMP_RULE bool_ss [listTheory.EVERY_MEM])) >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_x_assum `lift_result _ _ _ (step_inst fuel C i s) _`
+    (mp_tac o REWRITE_RULE [ASSUME “step_inst fuel C j t = OK t_next”]) >>
+  Cases_on `step_inst fuel C i s` >>
+  SIMP_TAC bool_ss [stateEquivTheory.lift_result_def] >> strip_tac >>
+  rename1 `step_inst fuel C i s = OK source_post` >>
+  `i.inst_opcode <> INVOKE` by metis_tac[loadElimOriginHelpersTheory.load_elim_inst_invoke] >>
+  `active_inst original i s` by
+    (qpat_assum `le_occ_prefix C (le_stage_fn su original 0) s0 es i s`
+       (ACCEPT_TAC o MATCH_MP loadElimOccurrenceTheory.le_occ_prefix_active o
+        SIMP_RULE bool_ss [ASSUME “le_round_at su original 0 = (original,su)”, pairTheory.FST])) >>
+  `s.vs_inst_idx < LENGTH source_block.bb_instructions /\ EL s.vs_inst_idx source_block.bb_instructions = i` by
+    (mp_tac (MATCH_MP loadElimOccurrenceTheory.le_active_inst_lookup
+       (CONJ (ASSUME “wf_function original”) (ASSUME “active_inst original i s”))) >>
+     simp[ASSUME “lookup_block s.vs_current_bb original.fn_blocks = SOME source_block”]) >>
+  `~is_terminator i.inst_opcode` by metis_tac[] >>
+  conj_tac >-
+    (qexistsl [`source_block`,`source_post`] >>
+     let
+       val zero = ASSUME “le_round_at su original 0 = (original,su)”
+       val collect = ASSUME “le_stage_collected su original 0 = (actions,out_supply,blocks)”
+       val dfg = ASSUME “(le_stage_snapshot original 0).lctx_dfg = dfg_build_function original”
+       val normalize = [collect, zero, dfg, pairTheory.FST, pairTheory.SND, UNWIND_THM2]
+       val capture = INST_TYPE [alpha |-> numSyntax.num]
+         loadElimCaptureStepsTheory.le_latest_captures_transformed_step
+       val step = Q.INST [`t` |-> `t`, `inst` |-> `i`, `target` |-> `j`,
+         `run_ctx` |-> `C`, `fuel` |-> `fuel`, `G` |-> `le_stage_G su original 0`,
+         `fn` |-> `original`] capture
+     in
+       rule_assum_tac (SIMP_RULE bool_ss normalize) >> SIMP_TAC bool_ss normalize >>
+       rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+       match_mp_tac (SIMP_RULE bool_ss normalize (BETA_RULE step))
+     end >>
+     rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+     >- (qpat_assum `DISJOINT _ (set (fn_all_vars original) UNION set (fn_all_vars original))`
+           (ACCEPT_TAC o SIMP_RULE bool_ss [pred_setTheory.DISJOINT_UNION']))
+     >- metis_tac[venomExecPropsTheory.lookup_block_MEM] >>
+     metis_tac[listTheory.EL_MEM]) >>
+  qpat_x_assum `?live selected graph rename. le_load_copy_graph _ _ graph /\ _` strip_assume_tac >>
+  qexistsl [`live`,`selected`,`graph`,`rename`] >>
+  SIMP_TAC bool_ss [ASSUME “le_stage_collected su original 0 = (actions,out_supply,blocks)”,
+    ASSUME “le_round_at su original 0 = (original,su)”, pairTheory.FST, pairTheory.SND] >>
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  qpat_assum `!pa. MEM pa selected ==> ?recv recv'. compute_phi_action _ _ _ _ _ _ _ = _`
+    (ACCEPT_TAC o SIMP_RULE bool_ss [ASSUME “le_round_at su original 0 = (original,su)”,
+      pairTheory.FST, pairTheory.SND])
 QED
 
 Theorem le_later_link_next:
