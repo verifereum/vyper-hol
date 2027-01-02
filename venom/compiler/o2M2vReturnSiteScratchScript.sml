@@ -16,7 +16,8 @@ Definition m2v_return_site_fact_def:
            (d.inst_opcode = ADD /\
             ?b c e. d.inst_operands = [Var b; Lit c] /\ c <> 0w /\
               MEM e (fn_insts fn) /\ e.inst_opcode = ALLOCA /\ MEM b e.inst_outputs /\
-              (!i. MEM i (fn_insts fn) /\ MEM b i.inst_outputs ==> i = e)))
+              (!i. MEM i (fn_insts fn) /\ MEM b i.inst_outputs ==> i = e)) \/
+           (d.inst_opcode = DALLOCA))
 End
 
 Theorem m2v_return_site_size_line:

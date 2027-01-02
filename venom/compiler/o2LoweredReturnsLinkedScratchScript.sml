@@ -21,7 +21,8 @@ Definition lowered_returns_linked_def:
            (d.inst_opcode = ADD /\
             ?b e. d.inst_operands = [Var b; Lit 32w] /\
               MEM e insts /\ e.inst_opcode = ALLOCA /\
-              e.inst_outputs = [b]))
+              e.inst_outputs = [b]) \/
+           (d.inst_opcode = DALLOCA))
 End
 
 Theorem lowered_returns_linked_append:
