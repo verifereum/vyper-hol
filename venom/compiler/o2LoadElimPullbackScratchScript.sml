@@ -996,25 +996,6 @@ Proof
   cheat
 QED
 
-Theorem le_whole_stage_return_case:
-  ^le_stage_in ==>
-  (!f stk PG G tn fn rinst s ret s_end s' inst' fuel.
-     ^le_back (f::stk) PG G tn fn rinst s /\
-     active_inst fn rinst s /\ ^le_q G tn fn rinst s /\
-     step_inst fuel C' rinst s = IntRet ret s_end /\
-     bind_outputs f.cf_inst.inst_outputs ret.iret_values
-       (adopt_return_fmp ret (merge_callee_state f.cf_state s_end)) =
-       SOME s' /\
-     active_inst f.cf_fn inst'
-       (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx) ==>
-     ^le_back stk f.cf_params
-       (DRESTRICT f.cf_prov (COMPL (set f.cf_inst.inst_outputs)))
-       (tn with t_var := DRESTRICT f.cf_tvar (COMPL (set f.cf_inst.inst_outputs)))
-       f.cf_fn inst' (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx))
-Proof
-  cheat
-QED
-
 val le_return_inputs = “\C caller inv child ret child_end fuel post.
   inv.inst_opcode = INVOKE /\
   (?nm ops args entry.
@@ -1831,6 +1812,222 @@ Proof
   qexistsl [`s0`, `i0`, `G0`, `tn0`, `oes'`, `gs'`,
     `next_histories`, `next_insts`, `next_states`] >>
   simp[] >> metis_tac[]
+QED
+
+Triviality le_whole_stage_return_finish:
+  ^le_stage_in /\
+  MEM (su,f.cf_fn) (ZIP (supplies,C.ctx_functions)) /\
+  (!k. k <= 5 ==> ^le_round_static C f.cf_fn s0 su k) /\
+  f'.cf_params = f.cf_params /\ f'.cf_fn = le_stage_fn su f.cf_fn 5 /\
+  lookup_function f.cf_fn.fn_name C'.ctx_functions = SOME f'.cf_fn /\
+  active_inst f'.cf_fn inst' (target_post with vs_inst_idx := SUC f'.cf_state.vs_inst_idx) /\
+  fn_entry_state f.cf_fn s0 /\ enters_block f.cf_fn s0 s0 /\
+  frame_reachable F vs C stk f.cf_params G0 tn0 f.cf_fn i0 s0 /\
+  LENGTH stk' = LENGTH stk /\ LENGTH hs = LENGTH stk /\
+  (!k. k < LENGTH (f::stk) ==>
+    le_saved_pair vs C C' supplies (DROP (SUC k) (f::stk)) (DROP (SUC k) (h::hs))
+      (EL k (h::hs)) (EL k (f::stk)) (EL k (f'::stk'))) /\
+  le_saved_pair vs C C' supplies stk hs h f f' /\
+  (!v. v NOTIN le_stage_H su f.cf_fn 5 ==>
+    FLOOKUP f.cf_prov v = FLOOKUP f'.cf_prov v /\
+    FLOOKUP f.cf_tvar v = FLOOKUP f'.cf_tvar v) /\
+  frame_history vs C (f::stk) PG G tn child ri s (h::hs) child_h /\
+  frame_reachable_while F ^le_q vs C (f::stk) PG G tn child ri s /\
+  active_inst child ri s /\ ^le_q G tn child ri s /\
+  step_inst return_fuel C ri s = IntRet ret child_end /\
+  ^le_return_inputs C f.cf_state f.cf_inst child ret child_end invoke_fuel source_post /\
+  le_occ_prefix C f.cf_fn s0 oes f.cf_inst f.cf_state /\
+  EVERY (le_occ_nonexempt mem_check_exempt f.cf_fn) oes /\
+  lookup_block f.cf_state.vs_current_bb f.cf_fn.fn_blocks = SOME bb /\
+  h = le_occ_visits oes ++ [(f.cf_inst,f.cf_state)] /\
+  le_ghost_history f.cf_fn f.cf_params oes gs /\
+  LAST gs = (f.cf_prov,caller_tn) /\ caller_tn.t_var = f.cf_tvar /\
+  frame_history vs C stk f.cf_params f.cf_prov caller_tn f.cf_fn f.cf_inst f.cf_state hs h /\
+  le_history_only_visits vs C stk f.cf_fn f.cf_params oes gs /\
+  (!k. k < 5 ==>
+    le_ghost_captures (le_stage_actions su f.cf_fn k) oes gs f'.cf_prov f'.cf_tvar) /\
+  le_frame_ghosts Hchild G tn G' tn' /\
+  next_histories 0 = oes ++ [StepOcc bb f.cf_state.vs_inst_idx invoke_fuel f.cf_state source_post] /\
+  next_states 0 = (source_post with vs_inst_idx := SUC f.cf_state.vs_inst_idx) /\
+  next_states 5 = (target_post with vs_inst_idx := SUC f'.cf_state.vs_inst_idx) /\
+  (!k. k < 5 ==>
+    active_inst (le_stage_fn su f.cf_fn k) (next_insts k) (next_states k) /\
+    le_stage_link C f.cf_fn s0 su (next_histories 0) (next_states 0) k
+      (next_histories k) (next_insts k) (next_states k) (next_states (SUC k))) ==>
+  ^le_back stk' f'.cf_params
+    (DRESTRICT f'.cf_prov (COMPL (set f'.cf_inst.inst_outputs)))
+    (tn' with t_var := DRESTRICT f'.cf_tvar (COMPL (set f'.cf_inst.inst_outputs)))
+    f'.cf_fn inst' (target_post with vs_inst_idx := SUC f'.cf_state.vs_inst_idx)
+Proof
+  BETA_TAC >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qpat_assum `!k. k <= 5 ==> le_round_closure _ _ _ /\ _`
+    (assume_tac o CONJUNCT1 o CONJUNCT1 o
+      SIMP_RULE (srw_ss()) [le_return_round_zero] o SPEC “0:num”) >>
+  qpat_assum `!k. k <= 5 ==> le_round_closure _ _ _ /\ _`
+    (assume_tac o CONJUNCT1 o CONJUNCT2 o C MATCH_MP (DECIDE “5 <= 5:num”) o SPEC “5:num”) >>
+  `active_inst f.cf_fn (next_insts 0)
+     (source_post with vs_inst_idx := SUC f.cf_state.vs_inst_idx)` by
+    (qpat_assum `!k. k < 5 ==> active_inst _ _ _ /\ _`
+      (mp_tac o CONJUNCT1 o C MATCH_MP (DECIDE “0 < 5:num”) o SPEC “0:num”) >>
+     asm_rewrite_tac[le_return_round_zero]) >>
+  `!k. k < LENGTH stk ==>
+     le_saved_pair vs C C' supplies (DROP (SUC k) stk) (DROP (SUC k) hs)
+       (EL k hs) (EL k stk) (EL k stk')` by
+    (gen_tac >> disch_tac >>
+     qpat_assum `!k. k < LENGTH (f::stk) ==> le_saved_pair _ _ _ _ _ _ _ _ _`
+       (mp_tac o SPEC “SUC k”) >>
+     simp_tac bool_ss [listTheory.LENGTH, listTheory.EL_restricted, listTheory.DROP_cons,
+       DECIDE “0 < SUC (SUC k)”, DECIDE “SUC (SUC k) - 1 = SUC k”,
+       prim_recTheory.LESS_MONO_EQ] >>
+     asm_rewrite_tac[]) >>
+  mp_tac (BETA_RULE (Q.INST [`next` |-> `next_insts 0`] le_whole_stage_return_restore)) >>
+  impl_tac >-
+    (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+     gen_tac >> disch_tac >> rpt conj_tac
+     >- (simp[pred_setTheory.SUBSET_DEF, pred_setTheory.IN_BIGUNION, PULL_EXISTS] >>
+         gen_tac >> disch_tac >> qexists_tac `k` >> asm_rewrite_tac[]) >>
+     simp[le_stage_action_in_fresh] >>
+     qpat_assum `!k. k < 5 ==> le_ghost_captures _ oes gs _ _` (drule_then ACCEPT_TAC)) >>
+  disch_then (qx_choosel_then [`oes'`, `gs'`, `u`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
+  mp_tac (BETA_RULE le_whole_stage_return_rebundle) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  DISCH_THEN ACCEPT_TAC
+QED
+
+Theorem le_whole_stage_return_case:
+  ^le_stage_in ==>
+  (!f stk PG G tn fn rinst s ret s_end s' inst' fuel.
+     ^le_back (f::stk) PG G tn fn rinst s /\
+     active_inst fn rinst s /\ ^le_q G tn fn rinst s /\
+     step_inst fuel C' rinst s = IntRet ret s_end /\
+     bind_outputs f.cf_inst.inst_outputs ret.iret_values
+       (adopt_return_fmp ret (merge_callee_state f.cf_state s_end)) =
+       SOME s' /\
+     active_inst f.cf_fn inst'
+       (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx) ==>
+     ^le_back stk f.cf_params
+       (DRESTRICT f.cf_prov (COMPL (set f.cf_inst.inst_outputs)))
+       (tn with t_var := DRESTRICT f.cf_tvar (COMPL (set f.cf_inst.inst_outputs)))
+       f.cf_fn inst' (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx))
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qx_genl_tac [`f'`, `target_stack`, `target_pg`, `G'`, `tn'`, `target`, `j`,
+    `t`, `ret`, `target_end`, `target_post`, `target_next`, `return_fuel`] >>
+  BETA_TAC >> strip_tac >>
+  qpat_x_assum `pullback_or_stopped _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o BETA_RULE o REWRITE_RULE [pullback_or_stopped_def, pullback_at_def]) >>
+  TRY (qpat_x_assum `decode_stop G' tn' target t` (fn th => fs[th])) >>
+  rename1 `frame_reachable_while F _ vs C source_stack PG G tn child ri s` >>
+  qpat_x_assum `le_run_pair _ _ _ _ source_stack PG G tn child ri s _ _ G' tn' target j t`
+    (strip_assume_tac o REWRITE_RULE [le_run_pair_def]) >>
+  rename1 `le_stage_frame_core C' su_child child ri s target j t` >>
+  qpat_x_assum `le_stage_frame_core C' su_child _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [le_stage_frame_core_def]) >>
+  rename1 `le_stage_frame vs C source_stack child_hs child_h su_child PG G tn child ri s t G' tn'.t_var` >>
+  qpat_x_assum `le_stage_frame vs C source_stack child_hs child_h su_child _ _ _ _ _ _ _ _ _`
+    (qx_choosel_then [`child_s0`, `child_i0`, `child_G0`, `child_tn0`, `child_es`, `child_gs`,
+       `child_histories`, `child_insts`, `child_states`] strip_assume_tac o
+     REWRITE_RULE [le_stage_frame_def]) >>
+  Cases_on `source_stack` >> Cases_on `child_hs` >> fs[] >>
+  rename1 `frame_history vs C (src_frame::stk) PG G tn child ri s (saved_h::hs) child_h` >>
+  `le_saved_pair vs C C' supplies stk hs saved_h src_frame f'` by
+    (qpat_assum `!k. k < SUC (LENGTH stk) ==> le_saved_pair _ _ _ _ _ _ _ _ _` (ACCEPT_TAC o SIMP_RULE (srw_ss()) [] o SPEC “0:num”)) >>
+  qpat_assum `le_saved_pair vs C C' supplies stk hs saved_h src_frame f'`
+    (strip_assume_tac o REWRITE_RULE [le_saved_pair_def]) >>
+  rename1 `le_stage_frame_core C' su src_frame.cf_fn src_frame.cf_inst src_frame.cf_state f'.cf_fn _ f'.cf_state` >>
+  qpat_x_assum `le_stage_frame_core C' su src_frame.cf_fn _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [le_stage_frame_core_def]) >>
+  qpat_x_assum `le_stage_frame vs C stk hs saved_h su _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [le_stage_frame_def]) >>
+  let
+    fun final_position pattern =
+      qpat_assum pattern (mp_tac o REWRITE_RULE [le_stage_link_def] o CONJUNCT1 o
+        C MATCH_MP (DECIDE “4 < 5:num”) o SPEC “4:num”) >>
+      disch_then (fn link => mp_tac (MATCH_MP loadElimRoundHistoryTheory.le_round_position_trans
+        (CONJ (CONJ (cj 3 link) (cj 4 link)) (CONJ (cj 5 link) (cj 6 link))))) >>
+      PURE_ASM_REWRITE_TAC [GSYM le_stage_H_suc, DECIDE “SUC 4 = 5:num”] >> simp[]
+  in
+    `le_round_position child (le_stage_fn su_child child 5) (le_stage_H su_child child 5) s t` by
+      final_position `!k. k < 5 ==> le_stage_link C child _ _ _ _ _ _ _ _ _ /\ _` >>
+    `le_round_position src_frame.cf_fn (le_stage_fn su src_frame.cf_fn 5)
+       (le_stage_H su src_frame.cf_fn 5) src_frame.cf_state f'.cf_state` by
+      final_position `!k. k < 5 ==> le_stage_link C src_frame.cf_fn _ _ _ _ _ _ _ _ _ /\ _`
+  end >>
+  let
+    fun entry_static f su entry subs root =
+      mp_tac (BETA_RULE (Q.INST ([`fn` |-> f, `su` |-> su, `s0` |-> entry] @ subs)
+        le_reached_round_static_input)) >>
+      impl_tac >- (asm_rewrite_tac[listTheory.MEM] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      disch_then (qx_choose_then root (fn th =>
+        assume_tac (GEN “k:num” (DISCH “k <= 5:num” (MATCH_MP
+          (BETA_RULE (Q.INST [`original` |-> f, `su` |-> su, `s0` |-> entry, `R` |-> root]
+           le_whole_stage_round_static)) (CONJ th (ASSUME “k <= 5:num”))))) >>
+        MAP_EVERY assume_tac (CONJUNCTS th)))
+  in
+    entry_static `child` `su_child` `child_s0`
+      [`stk` |-> `src_frame::stk`, `G` |-> `child_G0`, `tn` |-> `child_tn0`, `i0` |-> `child_i0`] `child_roots` >>
+    entry_static `src_frame.cf_fn` `su` `s0`
+      [`PG` |-> `src_frame.cf_params`, `G` |-> `G0`, `tn` |-> `tn0`] `caller_roots`
+  end >>
+  `EVERY wf_function C.ctx_functions` by
+    (fs[fnScheduleContextShapeTheory.o1_ctx_shape_at_components, listTheory.EVERY_MEM,
+        o2PassContractTheory.o1_fn_shape_at_components] >> metis_tac[]) >>
+  `MAP SND (ZIP (supplies,C.ctx_functions)) = C.ctx_functions` by simp[listTheory.MAP_ZIP] >>
+  `MEM child C.ctx_functions /\ MEM src_frame.cf_fn C.ctx_functions` by
+    (qpat_assum `MAP SND (ZIP _) = _` (ONCE_REWRITE_TAC o single o SYM) >>
+     simp[listTheory.MEM_MAP] >> conj_tac
+     >- (qexists_tac `(su_child,child)` >> simp[]) >>
+     qexists_tac `(su,src_frame.cf_fn)` >> simp[]) >>
+  `~MEM j.inst_opcode [PHI; ASSIGN; NOP]` by
+    (`j.inst_opcode <> INVOKE` by metis_tac[ptrSafeRunTheory.step_inst_intret_not_invoke] >>
+     `step_inst_base j t = IntRet ret target_end` by fs[step_inst_non_invoke] >>
+     drule opcodeClassTheory.step_inst_base_intret_opcodes >> strip_tac >> simp[]) >>
+  qpat_assum `!k. k <= 5 ==> le_round_closure child _ _ /\ _`
+    (strip_assume_tac o BETA_RULE o C MATCH_MP (DECIDE “5 <= 5:num”) o SPEC “5:num”) >>
+  `ri = j` by
+    (match_mp_tac (Q.INST [`original` |-> `child`, `fn` |-> `le_stage_fn su_child child 5`,
+       `os` |-> `s`, `s` |-> `t`, `oi` |-> `ri`, `i` |-> `j`, `G` |-> `le_stage_H su_child child 5`]
+       loadElimRoundHistoryTheory.le_round_unchanged_access_at_position) >>
+     rpt conj_tac >>
+     FIRST [first_assum ACCEPT_TAC, fs[listTheory.EVERY_MEM], metis_tac[]]) >>
+  `frame_reachable F vs C (src_frame::stk) PG G tn child ri s` by
+    metis_tac[decodeStopReachTheory.frame_reachable_while_unrestricted] >>
+  (mp_tac (Q.INST [`f` |-> `src_frame`, `tcaller` |-> `f'.cf_state`,
+    `Hcaller` |-> `le_stage_H su src_frame.cf_fn 5`]
+    le_whole_stage_return_source) >>
+  impl_tac >- (rpt conj_tac >> FIRST [first_assum MATCH_ACCEPT_TAC,
+    qpat_assum `f'.cf_inst = src_frame.cf_inst` (ONCE_REWRITE_TAC o single o SYM) >>
+      first_assum ACCEPT_TAC,
+    rename1 `t.vs_inst_idx + LENGTH child_bb.bb_instructions =
+      s.vs_inst_idx + LENGTH target_bb.bb_instructions` >>
+    qexistsl_tac [`child_bb`, `target_bb`] >> asm_rewrite_tac[]]) >>
+  DISCH_THEN (qx_choosel_then [`invoke_fuel`, `child_end`, `source_post`]
+    (MAP_EVERY assume_tac o CONJUNCTS o BETA_RULE))) >>
+  (mp_tac (BETA_RULE (Q.INST [`caller` |-> `src_frame.cf_fn`, `os` |-> `src_frame.cf_state`,
+    `invoke_inst` |-> `src_frame.cf_inst`, `t` |-> `f'.cf_state`, `oes` |-> `es`,
+    `Hchild` |-> `le_stage_H su_child child 5`] le_whole_stage_return_links)) >>
+  impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC,
+    qpat_assum `f'.cf_fn = le_stage_fn su src_frame.cf_fn 5`
+      (ONCE_REWRITE_TAC o single o SYM) >>
+    qpat_assum `f'.cf_inst = src_frame.cf_inst`
+      (ONCE_REWRITE_TAC o single o SYM) >> first_assum ACCEPT_TAC,
+    qpat_assum `EVERY (\f. EVERY _ (fn_insts f)) C.ctx_functions`
+      (ACCEPT_TAC o BETA_RULE o C MATCH_MP (ASSUME “MEM child C.ctx_functions”) o
+       Q.SPEC `child` o CONV_RULE (REWR_CONV listTheory.EVERY_MEM)),
+    gen_tac >> strip_tac >>
+    qpat_assum `!k. k < 5 ==> le_stage_link C src_frame.cf_fn _ _ _ _ _ _ _ _ _ /\ _`
+      (ACCEPT_TAC o CONJUNCT1 o C MATCH_MP (ASSUME “k < 5”) o SPEC “k:num”)]) >>
+  disch_then (qx_choosel_then [`return_bb`, `posts`, `next_histories`, `next_insts`, `next_states`] strip_assume_tac)) >>
+  rename1 `LAST gs = (src_frame.cf_prov,caller_tn)` >>
+  MAP_EVERY (fn pat => qpat_assum pat (assume_tac o GEN “k:num” o DISCH “k < 5:num” o
+    CONJUNCT2 o C MATCH_MP (ASSUME “k < 5:num”) o SPEC “k:num”))
+    [`!k. k < 5 ==> step_inst invoke_fuel C src_frame.cf_inst _ = OK (posts k) /\ _`,
+     `!k. k < 5 ==> le_stage_link C src_frame.cf_fn _ _ _ _ _ _ _ _ _ /\ _`] >>
+  match_mp_tac (BETA_RULE (Q.INST [`f` |-> `src_frame`, `stk'` |-> `target_stack`, `h` |-> `saved_h`,
+    `inst'` |-> `target_next`, `oes` |-> `es`, `bb` |-> `return_bb`, `Hchild` |-> `le_stage_H su_child child 5`]
+    le_whole_stage_return_finish)) >>
+  BETA_TAC >> rpt conj_tac >> FIRST [first_assum (ACCEPT_TAC o BETA_RULE), first_assum (ACCEPT_TAC o SYM),
+    simp_tac (srw_ss()) [] >> FIRST [first_assum ACCEPT_TAC, DISJ1_TAC >> first_assum ACCEPT_TAC, DISJ2_TAC >> first_assum ACCEPT_TAC]]
 QED
 
 Theorem le_whole_stage_revert_forward:
