@@ -1,6 +1,7 @@
 (* Memory checks for the exact straight-line bytes encoder trace. *)
 Theory abiEncoderWindowBytesMem
 Ancestors
+  fragGasSeqPtr memSafeRun ptrDiscipline unitTransformDefs abiBytestringCode
   abiEncoderWindowBytes abiEncoderWindowLeaves windowSequenceMem allocaFootprint
   abiEncoderBytesCode abiEncoderWindowSequence fragExecMem instMemFrontier
   abiEncoderRounding abiEncoderMemory emitHelperProps exprLoweringProps
@@ -61,13 +62,19 @@ Theorem window_bytes_copy_mem_checks[local]:
   eval_operand lastptr s = SOME (n2w (db+rounded)) /\
   db+rounded < dimword (:256) /\ sb < dimword (:256) /\
   32+cnt < dimword (:256) /\ cnt <= rounded /\
-  sb+32+cnt <= s.vs_alloca_next /\ db+32+rounded <= s.vs_alloca_next /\
+  db+32+rounded < dimword (:256) /\
+  sb+32+cnt <= s.vs_alloca_next /\ (db+32+rounded <= s.vs_alloca_next \/
+    (ctx_has_dalloca ctx /\ w2n s.vs_initial_fmp <= db)) /\
   (!x. dst = Var x \/ src = Var x ==> not_fresh_at st x) ==>
-  run_inst_seq_mem_ok (emitted_insts st fin) s
+  (db+32+rounded <= s.vs_alloca_next ==>
+     run_inst_seq_mem_ok (emitted_insts st fin) s) /\
+  (!pre i post u. emitted_insts st fin = pre ++ i::post /\
+     run_inst_seq pre s = OK u ==> mem_safe_step 0 ctx i u)
 Proof
   simp_tac bool_ss [abi_encode_bytes_copy_def, comp_bind_def,
     comp_ignore_bind_def, LET_THM] >>
-  pairarg_tac >> strip_tac >> gvs[] >> rpt (pairarg_tac >> gvs[]) >>
+  pairarg_tac >> disch_then (map_every assume_tac o CONJUNCTS) >> gvs[] >>
+  rpt (pairarg_tac >> gvs[]) >>
   rename1 `emit_void MSTORE [lastptr;Lit 0w] st = ((),c1)` >>
   rename1 `emit_op ADD [Lit 32w;len] c1 = (copylen,c2)` >>
   rename1 `emit_void MCOPY [dst;src;copylen] c2 = ((),fin)` >>
@@ -87,24 +94,60 @@ Proof
      fs[not_fresh_at_def]) >>
   `t.vs_alloca_next = s.vs_alloca_next` by
     fs[window_pure_seq_def, mstore_def, write_memory_with_expansion_def] >>
-  `run_inst_seq_mem_ok (emitted_insts c2 fin) t` by
-    (drule emit_mcopy_mem_ok >> disch_then irule >>
-     simp[] >> decide_tac) >>
-  `run_inst_seq_mem_ok (emitted_insts st c1) s` by
-    (drule emit_mstore_mem_ok >> disch_then irule >> simp[]) >>
   drule inst_extends_emit_op >> strip_tac >>
   drule inst_extends_emit_void >> strip_tac >>
   `emitted_insts st fin = emitted_insts st c1 ++
     (emitted_insts c1 c2 ++ emitted_insts c2 fin)` by
     metis_tac[emitted_insts_append, inst_extends_def, inst_extends_trans] >>
-  simp[] >> irule run_inst_seq_mem_ok_append >> conj_tac
-  >- (qpat_assum `run_inst_seq (emitted_insts st c1) s = _`
-        (mp_then Any mp_tac run_inst_seq_append) >>
-      disch_then (qspec_then `emitted_insts c1 c2` assume_tac) >>
-      fs[window_pure_seq_def, window_seq_def]) >>
-  irule run_inst_seq_mem_ok_append >> simp[] >> rpt strip_tac >> gvs[] >>
-  drule emit_op_mem_ok >> disch_then irule >>
-  simp[] >> irule below_frontier_no_ranges >> simp[mk_inst_def]
+  `run_inst_seq_mem_ok (emitted_insts c1 c2) (mstore (db+rounded) 0w s)` by
+    (drule emit_op_mem_ok >> disch_then irule >>
+     simp[] >> irule below_frontier_no_ranges >> simp[mk_inst_def]) >>
+  `run_inst_seq (emitted_insts st c1 ++ emitted_insts c1 c2) s = OK t` by
+    (qpat_assum `run_inst_seq (emitted_insts st c1) s = _`
+       (mp_then Any mp_tac run_inst_seq_append) >>
+     disch_then (qspec_then `emitted_insts c1 c2` assume_tac) >>
+     fs[window_pure_seq_def, window_seq_def]) >>
+  (conj_tac
+  >- (rpt disch_tac >>
+      `run_inst_seq_mem_ok (emitted_insts c2 fin) t` by
+        (drule emit_mcopy_mem_ok >> disch_then irule >>
+         simp[] >> decide_tac) >>
+      `run_inst_seq_mem_ok (emitted_insts st c1) s` by
+        (drule emit_mstore_mem_ok >> disch_then irule >> simp[]) >>
+      asm_rewrite_tac[APPEND_ASSOC] >>
+      irule run_inst_seq_mem_ok_append >> simp[] >>
+      irule run_inst_seq_mem_ok_append >> simp[]) >>
+  drule emitted_insts_emit_op >> disch_then (assume_tac o CONJUNCT1) >>
+  qpat_assum `emit_void MSTORE _ st = _`
+    (mp_then Any strip_assume_tac emitted_insts_emit_void) >>
+  qpat_assum `emit_void MCOPY _ c2 = _`
+    (mp_then Any strip_assume_tac emitted_insts_emit_void) >>
+  `db < dimword (:256)` by decide_tac >>
+  `t.vs_initial_fmp = s.vs_initial_fmp` by
+    (drule run_inst_seq_initial_fmp >> metis_tac[]) >>
+  `!id. mem_safe_step 0 ctx (mk_inst id MSTORE [lastptr;Lit 0w] []) s` by
+    (simp[mem_safe_step_non_invoke, mk_inst_def, inst_dload_in_section_def,
+       dalloca_no_wrap_def, inst_mem_below_frontier_def, inst_mem_below_frontiers_def,
+       contextCodegenRelTheory.source_memory_read_ranges_def,
+       codegenRelTheory.source_memory_write_ranges_def,
+       codegenRelTheory.fixed_source_write_range_def, eval_operand_def,
+       w2n_n2w, LESS_MOD] >> decide_tac) >>
+  `!id. mem_safe_step 0 ctx (mk_inst id MCOPY [dst;src;copylen] []) t` by
+    (simp[mem_safe_step_non_invoke, mk_inst_def, inst_dload_in_section_def,
+       dalloca_no_wrap_def, inst_mem_below_frontier_def, inst_mem_below_frontiers_def,
+       contextCodegenRelTheory.source_memory_read_ranges_def,
+       codegenRelTheory.source_memory_write_ranges_def,
+       codegenRelTheory.sized_source_write_range_def, w2n_n2w, LESS_MOD] >>
+     decide_tac) >>
+  mp_tac (Q.INST [`xs` |-> `emitted_insts st c1 ++ emitted_insts c1 c2`,
+    `ys` |-> `emitted_insts c2 fin`, `s` |-> `s:venom_state`, `t` |-> `t:venom_state`,
+    `ctx` |-> `ctx:venom_context`] run_inst_seq_mem_safe_append) >>
+  impl_tac
+  >- (asm_rewrite_tac[] >> simp[APPEND_EQ_CONS, run_inst_seq_def] >>
+      rpt strip_tac >> gvs[run_inst_seq_def] >>
+      simp[mem_safe_step_non_invoke, inst_dload_in_section_def, dalloca_no_wrap_def,
+           below_frontier_no_ranges, mk_inst_def]) >>
+  simp[APPEND_ASSOC])
 QED
 
 Theorem window_bytes_body_mem_checks[local]:
@@ -115,11 +158,16 @@ Theorem window_bytes_body_mem_checks[local]:
   (!x. dst = Var x \/ src = Var x ==> not_fresh_at st x) /\
   sb < dimword (:256) /\ cnt+31 < dimword (:256) /\
   db+contractABI$ceil32 cnt < dimword (:256) /\ 32+cnt < dimword (:256) /\
+  db+32+contractABI$ceil32 cnt < dimword (:256) /\
   sb+32+cnt <= s.vs_alloca_next /\
-  db+32+contractABI$ceil32 cnt <= s.vs_alloca_next ==>
-  run_inst_seq_mem_ok (emitted_insts st copied) s
+  (db+32+contractABI$ceil32 cnt <= s.vs_alloca_next \/
+    (ctx_has_dalloca ctx /\ w2n s.vs_initial_fmp <= db)) ==>
+  (db+32+contractABI$ceil32 cnt <= s.vs_alloca_next ==>
+     run_inst_seq_mem_ok (emitted_insts st copied) s) /\
+  (!pre i post u. emitted_insts st copied = pre ++ i::post /\
+     run_inst_seq pre s = OK u ==> mem_safe_step 0 ctx i u)
 Proof
-  strip_tac >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
   `!x. dst = Var x ==> not_fresh_at st x` by metis_tac[] >>
   drule_all window_bytes_prefix_sequence >> strip_tac >>
   rename1 `window_pure_seq st ready s prepared` >>
@@ -132,16 +180,41 @@ Proof
   `run_inst_seq_mem_ok (emitted_insts st ready) s` by
     (drule window_bytes_prefix_mem_checks >> disch_then irule >>
      qexists_tac `sb` >> simp[] >> decide_tac) >>
-  `run_inst_seq_mem_ok (emitted_insts ready copied) prepared` by
-    (drule window_bytes_copy_mem_checks >> disch_then irule >>
-     simp[] >> (conj_tac >- first_assum ACCEPT_TAC) >>
-     qexistsl_tac [`cnt`, `db`, `contractABI$ceil32 cnt`, `sb`] >>
-     fs[window_pure_seq_def] >>
-     mp_tac (Q.INST [`cnt` |-> `cnt`] abi_encoder_ceil32_bounds) >>
-     simp[] >> decide_tac) >>
-  irule window_seq_mem_checks_chain >>
-  fs[window_pure_seq_def] >> goal_assum (drule_at Any) >> simp[] >>
-  goal_assum (drule_at Any) >> simp[]
+  `prepared.vs_initial_fmp = s.vs_initial_fmp` by
+    metis_tac[run_inst_seq_initial_fmp, window_pure_seq_def, window_seq_def] >>
+  `cnt <= contractABI$ceil32 cnt` by metis_tac[abi_encoder_ceil32_bounds] >>
+  `prepared.vs_alloca_next = s.vs_alloca_next` by fs[window_pure_seq_def] >>
+  drule window_bytes_copy_mem_checks >>
+  disch_then (qspecl_then [`sb`, `prepared`, `contractABI$ceil32 cnt`, `db`, `ctx`, `cnt`] mp_tac) >>
+  (impl_tac >- (asm_rewrite_tac[] >> decide_tac)) >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  conj_tac
+  >- (disch_tac >> irule window_seq_mem_checks_chain >>
+      fs[window_pure_seq_def] >> goal_assum (drule_at Any) >> simp[] >>
+      goal_assum (drule_at Any) >> simp[]) >>
+  `EVERY (\i. i.inst_opcode <> INVOKE /\ i.inst_opcode <> DALLOCA)
+    (emitted_insts st ready)` by
+    (qpat_x_assum `abi_encode_bytes_prefix _ _ _ = _` mp_tac >>
+     simp[abi_encode_bytes_prefix_def, abi_encode_round_def, comp_bind_def,
+       emit_op_def, fresh_var_def, fresh_id_def, emit_def, comp_return_def,
+       comp_ignore_bind_def] >>
+     rpt (pairarg_tac >> gvs[]) >> strip_tac >> gvs[] >>
+     simp[emitted_insts_def] >> pure_rewrite_tac[GSYM APPEND_ASSOC] >>
+     simp[DROP_LENGTH_APPEND, mk_inst_def]) >>
+  qpat_assum `window_pure_seq st ready _ _`
+    (strip_assume_tac o REWRITE_RULE [window_pure_seq_def, window_seq_def]) >>
+  qpat_assum `window_seq ready copied _ _`
+    (strip_assume_tac o REWRITE_RULE [window_seq_def]) >>
+  `emitted_insts st copied = emitted_insts st ready ++ emitted_insts ready copied` by
+    metis_tac[emitted_insts_append, inst_extends_def] >>
+  mp_tac (Q.INST [`code` |-> `emitted_insts st ready`, `ctx` |-> `ctx:venom_context`,
+    `s` |-> `s:venom_state`] run_inst_seq_mem_ok_mem_safe) >>
+  impl_tac >- simp[] >> disch_tac >>
+  mp_tac (Q.INST [`xs` |-> `emitted_insts st ready`, `ys` |-> `emitted_insts ready copied`,
+    `s` |-> `s:venom_state`, `t` |-> `prepared:venom_state`,
+    `ctx` |-> `ctx:venom_context`] run_inst_seq_mem_safe_append) >>
+  impl_tac >- (simp[] >> rpt strip_tac >> metis_tac[APPEND, APPEND_ASSOC]) >>
+  simp[]
 QED
 
 Theorem window_bytes_mem_checks:
@@ -152,21 +225,49 @@ Theorem window_bytes_mem_checks:
   sb < dimword (:256) /\ cnt+31 < dimword (:256) /\
   db+contractABI$ceil32 cnt < dimword (:256) /\ 32+cnt < dimword (:256) /\
   sb+32+cnt <= s.vs_alloca_next /\
-  db+32+contractABI$ceil32 cnt <= s.vs_alloca_next /\
+  (db+32+contractABI$ceil32 cnt <= s.vs_alloca_next \/
+    (ctx_has_dalloca ctx /\ w2n s.vs_initial_fmp <= db)) /\
   sb+32+cnt < dimword (:256) /\
   db+32+contractABI$ceil32 cnt < dimword (:256) ==>
-  run_inst_seq_mem_ok (emitted_insts st final) s
+  (db+32+contractABI$ceil32 cnt <= s.vs_alloca_next ==>
+     run_inst_seq_mem_ok (emitted_insts st final) s) /\
+  (!pre i post u. emitted_insts st final = pre ++ i::post /\
+     run_inst_seq pre s = OK u ==> mem_safe_step 0 ctx i u)
 Proof
-  strip_tac >> drule abi_encode_bytes_trace >> strip_tac >>
+  disch_then (map_every assume_tac o CONJUNCTS) >> drule abi_encode_bytes_trace >> strip_tac >>
   drule_all window_bytes_body_sequence >> strip_tac >>
   rename1 `window_seq st copied s prepared` >>
   drule_all window_bytes_suffix_sequence >> strip_tac >>
-  drule_all window_bytes_body_mem_checks >> strip_tac >>
+  drule_all window_bytes_body_mem_checks >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
   drule window_bytes_suffix_mem_checks >>
   disch_then (qspec_then `prepared` assume_tac) >>
-  irule window_seq_mem_checks_chain >>
-  fs[window_pure_seq_def] >> goal_assum (drule_at Any) >> simp[] >>
-  goal_assum (drule_at Any) >> simp[]
+  conj_tac
+  >- (disch_tac >> irule window_seq_mem_checks_chain >>
+      fs[window_pure_seq_def] >> goal_assum (drule_at Any) >> simp[] >>
+      goal_assum (drule_at Any) >> simp[]) >>
+  `EVERY (\i. i.inst_opcode <> INVOKE /\ i.inst_opcode <> DALLOCA)
+    (emitted_insts copied final)` by
+    (qpat_x_assum `abi_encode_bytes_suffix _ _ = _` mp_tac >>
+     simp[abi_encode_bytes_suffix_def, abi_encode_ceil32_def, comp_bind_def,
+       emit_op_def, fresh_var_def, fresh_id_def, emit_def, comp_return_def, comp_ignore_bind_def] >>
+     rpt (pairarg_tac >> gvs[]) >> strip_tac >> gvs[] >>
+     simp[emitted_insts_def] >> pure_rewrite_tac[GSYM APPEND_ASSOC] >>
+     simp[DROP_LENGTH_APPEND, mk_inst_def]) >>
+  qpat_assum `window_pure_seq copied final _ _`
+    (strip_assume_tac o REWRITE_RULE [window_pure_seq_def, window_seq_def]) >>
+  qpat_assum `window_seq st copied _ _`
+    (strip_assume_tac o REWRITE_RULE [window_seq_def]) >>
+  `emitted_insts st final = emitted_insts st copied ++ emitted_insts copied final` by
+    metis_tac[emitted_insts_append, inst_extends_def] >>
+  mp_tac (Q.INST [`code` |-> `emitted_insts copied final`, `ctx` |-> `ctx:venom_context`,
+    `s` |-> `prepared:venom_state`] run_inst_seq_mem_ok_mem_safe) >>
+  impl_tac >- simp[] >> disch_tac >>
+  mp_tac (Q.INST [`xs` |-> `emitted_insts st copied`, `ys` |-> `emitted_insts copied final`,
+    `s` |-> `s:venom_state`, `t` |-> `prepared:venom_state`,
+    `ctx` |-> `ctx:venom_context`] run_inst_seq_mem_safe_append) >>
+  impl_tac >- (simp[] >> rpt strip_tac >> metis_tac[APPEND, APPEND_ASSOC]) >>
+  simp[]
 QED
 
 Theorem window_bytes_sequence_mem:
@@ -196,7 +297,10 @@ Theorem window_bytes_sequence_mem:
     t.vs_logs = s.vs_logs /\ t.vs_requests = s.vs_requests /\
     t.vs_pending_deletions = s.vs_pending_deletions
 Proof
-  strip_tac >> drule_all window_bytes_mem_checks >> strip_tac >>
+  strip_tac >>
+  mp_tac (Q.INST [`ctx` |-> `ctx:venom_context`] (SPEC_ALL window_bytes_mem_checks)) >>
+  (impl_tac >- asm_rewrite_tac[]) >> disch_then (mp_tac o CONJUNCT1) >>
+  asm_rewrite_tac[] >> disch_tac >>
   drule_all window_bytes_sequence >> strip_tac >>
   `EVERY (\i. i.inst_opcode <> DALLOCA) (emitted_insts st final)` by
     (drule abiBytestringCodeTheory.compile_abi_bytestring_code >>
@@ -216,7 +320,8 @@ Theorem window_bytes_empty_mem_checks:
   sb+32 < dimword (:256) /\ db+32 < dimword (:256) ==>
   run_inst_seq_mem_ok (emitted_insts st final) s
 Proof
-  strip_tac >> drule window_bytes_mem_checks >> disch_then irule >>
-  (conj_tac >- first_assum ACCEPT_TAC) >> qexistsl_tac [`0`, `db`, `sb`] >>
-  simp[contractABITheory.ceil32_def] >> decide_tac
+  strip_tac >>
+  mp_tac (Q.INST [`ctx` |-> `ctx:venom_context`, `cnt` |-> `0`]
+    (SPEC_ALL window_bytes_mem_checks)) >>
+  simp[contractABITheory.ceil32_def] >> metis_tac[]
 QED

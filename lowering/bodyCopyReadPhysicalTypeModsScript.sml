@@ -1,5 +1,6 @@
 Theory bodyCopyReadPhysicalTypeMods
 Ancestors
+  valueEncodingTyping[qualified] valueEncodingDefs[qualified]
   bodyCopyEqualRhsTypeMods bodyCopyAtomicRhsTypeMods bodyCopyAggregateRhsTypeMods
   bodyCopyArgReadTypesMods exprBodyPreCallSafetyProps exprSimSource exprSimConcatSource
   exprSimAbiEncodeArgsPhysicalCapacity exprSimLayoutTransport abiEncodeMaterialize

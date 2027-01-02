@@ -2,6 +2,7 @@
    result is a memory address here, just like a located memory result. *)
 Theory bodyFullSubscriptOwnedIndexView
 Ancestors
+  valueInfMemory[qualified]
   bodyFullSubscriptCapturedEndpoint bodyFullSubscriptCapturedPlace loweringPosts exprSimMemDefs exprSimProps
   bodyPtrDefs bodyPtrBopHashFootprint logValueFramePtr
   context exprLoweringProps compileEnv vyperState vyperValue words
@@ -129,8 +130,14 @@ Proof
      `env.type_defs = get_tenv cx` by
        metis_tac[runtime_consistent_def,vyperTypeEvalCaseProofsTheory.env_consistent_type_defs_get_tenv] >>
      gvs[eval_result_typed_def]) >>
+  `val_wf (ArrayTV etv bd) av` by
+    (qpat_assum `vv_post _ _ _ _ _ _ _ _ _ _ _ _ (LocatedValue _ _) s`
+       (mp_tac o cj 4 o PURE_REWRITE_RULE [vv_post_def]) >>
+     simp[vv_at_def, mk_ptr_def, read_result_def, return_def] >>
+     strip_tac >>
+     qpat_assum `!v tvt. _ ==> val_wf _ _ /\ _`
+       (qspecl_then [`av`,`ArrayTV etv bd`] mp_tac) >> simp[]) >>
   qabbrev_tac `p = mk_ptr (vv_operand vv) LocMemory` >>
-  `val_wf (ArrayTV etv bd) av` by metis_tac[valueEncodingTypingTheory.value_has_type_val_wf] >>
   `p.ptr_location = LocMemory /\ p.ptr_operand = vv_operand vv` by
     simp[Abbr `p`, mk_ptr_def] >>
   `ptr_vv_ok cx (post_value_type ce obj) (Value av)

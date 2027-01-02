@@ -315,47 +315,55 @@ QED
 (* All tested bytes lie within the type-sized allocation. For a sparse
    array the capacity bounds each stored index, not the number of pairs. *)
 Theorem layout_range_mutual[local]:
-  (!tv v a i. value_has_type tv v /\ subscript_layout_byte tv v a i ==>
+  (!tv v a i. value_has_type tv v /\ value_no_inf tv v /\ subscript_layout_byte tv v a i ==>
      a <= i /\ i < a + type_memory_size tv) /\
-  (!fs ts a i. struct_has_type ts fs /\ subscript_layout_fields_byte fs ts a i ==>
+  (!fs ts a i. struct_has_type ts fs /\ fields_inf_leaves_ok (K F) ts fs /\ subscript_layout_fields_byte fs ts a i ==>
      a <= i /\ i < a + type_memory_size_fields ts) /\
-  (!vs a tv i. all_have_type tv vs /\ subscript_layout_elems_byte vs a tv i ==>
+  (!vs a tv i. all_have_type tv vs /\ all_inf_leaves_ok (K F) tv vs /\ subscript_layout_elems_byte vs a tv i ==>
      a <= i /\ i < a + LENGTH vs * type_memory_size tv) /\
-  (!kvs a tv i n. sparse_has_type tv n kvs /\ subscript_layout_kvs_byte kvs a tv i ==>
+  (!kvs a tv i n. sparse_has_type tv n kvs /\ sparse_inf_leaves_ok (K F) tv kvs /\ subscript_layout_kvs_byte kvs a tv i ==>
      a <= i /\ i < a + n * type_memory_size tv) /\
-  (!vs ts a i. values_have_types ts vs /\ subscript_layout_tuple_byte vs ts a i ==>
+  (!vs ts a i. values_have_types ts vs /\ values_inf_leaves_ok (K F) ts vs /\ subscript_layout_tuple_byte vs ts a i ==>
      a <= i /\ i < a + type_memory_size_list ts)
 Proof
+  `(!tv. default_inf_leaves_ok (K F) tv ==> value_no_inf tv (default_value tv)) /\
+   (!tvs. defaults_inf_leaves_ok (K F) tvs ==>
+          values_inf_leaves_ok (K F) tvs (MAP default_value tvs)) /\
+   (!fs. default_fields_inf_leaves_ok (K F) fs ==>
+         fields_inf_leaves_ok (K F) fs (MAP (\(id,tv). (id,default_value tv)) fs))` by
+    (ho_match_mp_tac type_memory_size_ind >>
+     simp[default_inf_leaves_ok_def,default_value_def,default_value_tuple_MAP,
+          default_value_struct_MAP,inf_leaves_ok_def]) >>
   ho_match_mp_tac subscript_layout_byte_cases_ind >>
   rpt conj_tac >> rpt gen_tac >>
   simp[subscript_layout_byte_cases]
   >- (Cases_on `tv` >> TRY (rename1 `value_has_type (BaseTV bt) _ /\ _ ==> _` >> Cases_on `bt`) >>
-      simp[value_has_type_def, type_memory_size_def])
+      simp[value_has_type_def, inf_leaves_ok_def, type_memory_size_def])
   >- (Cases_on `tv` >> TRY (rename1 `value_has_type (BaseTV bt) _ /\ _ ==> _` >> Cases_on `bt`) >>
-      simp[value_has_type_def, type_memory_size_def])
-  >- (Cases_on `tv` >> simp[value_has_type_def, type_memory_size_def])
+      simp[value_has_type_def, inf_leaves_ok_def, type_memory_size_def])
+  >- (Cases_on `tv` >> simp[value_has_type_def, inf_leaves_ok_def, type_memory_size_def])
   >- (Cases_on `tv` >> TRY (rename1 `value_has_type (BaseTV bt) _ /\ _ ==> _` >> Cases_on `bt`) >>
-      simp[value_has_type_def, type_memory_size_def])
-  >- (Cases_on `tv` >> simp[value_has_type_def, type_memory_size_def] >>
+      simp[value_has_type_def, inf_leaves_ok_def, type_memory_size_def])
+  >- (Cases_on `tv` >> simp[value_has_type_def, inf_leaves_ok_def, type_memory_size_def] >>
       rename1 `value_has_type (BaseTV bt) _ /\ _ ==> _` >> Cases_on `bt` >>
-      simp[value_has_type_def, type_memory_size_def] >>
+      simp[value_has_type_def, inf_leaves_ok_def, type_memory_size_def] >>
       rename1 `value_has_type (BaseTV (BytesT bd)) _ /\ _ ==> _` >> Cases_on `bd` >>
-      simp[value_has_type_def, type_memory_size_def] >> rpt strip_tac >>
+      simp[value_has_type_def, inf_leaves_ok_def, type_memory_size_def] >> rpt strip_tac >>
       assume_tac (Q.SPEC `n` le_word_size_mul) >> decide_tac)
-  >- (Cases_on `tv` >> simp[value_has_type_def, type_memory_size_def] >>
+  >- (Cases_on `tv` >> simp[value_has_type_def, inf_leaves_ok_def, type_memory_size_def] >>
       rename1 `value_has_type (BaseTV bt) _ /\ _ ==> _` >> Cases_on `bt` >>
-      simp[value_has_type_def, type_memory_size_def] >> rpt strip_tac >>
+      simp[value_has_type_def, inf_leaves_ok_def, type_memory_size_def] >> rpt strip_tac >>
       assume_tac (Q.SPEC `n` le_word_size_mul) >> decide_tac)
-  >- (Cases_on `tv` >> simp[value_has_type_def, type_memory_size_def])
-  >- (Cases_on `tv` >> simp[value_has_type_def, type_memory_size_def] >>
+  >- (Cases_on `tv` >> simp[value_has_type_def, inf_leaves_ok_def, type_memory_size_def])
+  >- (Cases_on `tv` >> simp[value_has_type_def, inf_leaves_ok_def, type_memory_size_def] >>
       rename1 `ArrayTV etv bd` >> Cases_on `bd` >>
-      simp[value_has_type_def, type_memory_size_def] >> rpt strip_tac >> gvs[] >>
+      simp[value_has_type_def, inf_leaves_ok_def, type_memory_size_def] >> rpt strip_tac >> gvs[] >>
       rename1 `LENGTH vs <= cap` >>
       `LENGTH vs * type_memory_size etv <= cap * type_memory_size etv` by simp[LE_MULT_RCANCEL] >>
       decide_tac)
-  >- (Cases_on `tv` >> simp[value_has_type_def, type_memory_size_def] >>
+  >- (Cases_on `tv` >> simp[value_has_type_def, inf_leaves_ok_def, type_memory_size_def] >>
       rename1 `ArrayTV etv bd` >> Cases_on `bd` >>
-      simp[value_has_type_def, default_value_well_typed, type_memory_size_def] >>
+      simp[value_has_type_def, inf_leaves_ok_def, default_value_well_typed, type_memory_size_def] >>
       rpt strip_tac >> gvs[]
       >- metis_tac[] >>
       `type_memory_size etv + k * type_memory_size etv <= n * type_memory_size etv`
@@ -363,16 +371,16 @@ Proof
             irule dynCopyMemoryTheory.array_copy_slot_bound >> first_assum ACCEPT_TAC) >>
       qpat_x_assum `!j. subscript_layout_byte _ (default_value _) _ _ ==> _`
         (qspec_then `k` mp_tac) >> simp[] >> decide_tac)
-  >- (Cases_on `tv` >> simp[value_has_type_def, type_memory_size_def])
-  >- (Cases_on `ts` >> simp[value_has_type_def] >> PairCases_on `h` >>
-      simp[value_has_type_def, type_memory_size_def] >> rpt strip_tac >> gvs[] >> decide_tac)
-  >- (simp[value_has_type_def, MULT] >> rpt strip_tac >> gvs[] >> decide_tac)
-  >- (simp[value_has_type_def] >> rpt strip_tac >> gvs[]
+  >- (Cases_on `tv` >> simp[value_has_type_def, inf_leaves_ok_def, type_memory_size_def])
+  >- (Cases_on `ts` >> simp[value_has_type_def,inf_leaves_ok_def] >> PairCases_on `h` >>
+      simp[value_has_type_def, inf_leaves_ok_def, type_memory_size_def] >> rpt strip_tac >> gvs[] >> decide_tac)
+  >- (simp[value_has_type_def, inf_leaves_ok_def, MULT] >> rpt strip_tac >> gvs[] >> decide_tac)
+  >- (simp[value_has_type_def,inf_leaves_ok_def] >> rpt strip_tac >> gvs[]
       >~ [`_ <= _ (* g *)`] >- metis_tac[] >>
       `type_memory_size tv + k * type_memory_size tv <= n * type_memory_size tv`
         by (ONCE_REWRITE_TAC [ADD_COMM] >>
             irule dynCopyMemoryTheory.array_copy_slot_bound >> first_assum ACCEPT_TAC) >> decide_tac)
-  >> Cases_on `ts` >> simp[value_has_type_def, type_memory_size_def] >>
+  >> Cases_on `ts` >> simp[value_has_type_def, inf_leaves_ok_def, type_memory_size_def] >>
      rpt strip_tac >> gvs[] >> decide_tac
 QED
 
@@ -390,7 +398,7 @@ Theorem subscript_pop_layout_observation_laws:
     assign_subscripts tv a path (Replace (ArrayV (DynArrayV (FRONT vs)))) = INL updated /\
     subscript_layout_byte tv updated b i ==>
     subscript_layout_byte tv a b i) /\
-  (!tv v a i. value_has_type tv v /\ subscript_layout_byte tv v a i ==>
+  (!tv v a i. value_has_type tv v /\ value_no_inf tv v /\ subscript_layout_byte tv v a i ==>
     a <= i /\ i < a + type_memory_size tv)
 Proof
   rpt conj_tac

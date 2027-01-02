@@ -76,7 +76,9 @@ Proof
   `?sid. expr_type obj = StructT sid /\
          attribute_type (get_tenv cx) (StructT sid) fld = SOME ann` by
     (fs[Once well_typed_expr_def, attribute_type_ok_def] >>
-     Cases_on `expr_type obj` >> gvs[attribute_type_def]) >>
+     Cases_on `expr_type obj` >> gvs[attribute_type_def] >>
+     rename1 `attribute_type _ (BaseT bt) _ = SOME _` >>
+     Cases_on `bt` >> gvs[attribute_type_def]) >>
   `expr_sim_inv_mods mods cenv cx env es0 /\ well_typed_expr env obj` by
     fs[expr_body_pre_mods_def] >>
   drule_all_then assume_tac attribute_struct_post_type_mods >>

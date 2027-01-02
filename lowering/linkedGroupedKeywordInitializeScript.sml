@@ -1,6 +1,7 @@
 (* Run the omitted suffix of a selected grouped entry initializer. *)
 Theory linkedGroupedKeywordInitialize
 Ancestors
+  valueInfMemory[qualified]
   gasOutcomeFullBindMods groupedDefaultCode groupedDefaultEvaluation groupedKeywordOmitted
   bodyFullIfExpReach bodyFullPreds exprBodyPreProps
   exprSimSource exprSimDefs exprSimFullBundleProps exprSimWordArgs
@@ -283,7 +284,7 @@ Resume grouped_omitted_initializers_mods[store]:
         qpat_assum `MEM row0 (MAP FST kept)` mp_tac >>
         qpat_assum `~MEM aid (MAP FST kept)` (fn neg =>
           qpat_assum `row0 = aid` (fn eq => simp_tac bool_ss [eq,neg]))) >>
-     `val_wf row3 row4` by (irule (cj 1 value_has_type_val_wf) >> first_assum ACCEPT_TAC) >>
+     `val_wf row3 row4` by (fs[bodyPtrDefsTheory.mem_agree_outside_def] >> metis_tac[cj 1 valueInfMemoryTheory.typed_value_in_memory_wf]) >>
      `val_footprint row3 row4 <= type_memory_size row3` by simp[val_footprint_le] >>
      conj_tac >-
        (grouped_initializer_slot_tac `(row0,row1,row2,row3)` >> simp[]) >>

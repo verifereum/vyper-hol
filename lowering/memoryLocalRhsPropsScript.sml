@@ -426,12 +426,12 @@ Proof
     gvs[value_runtime_typed_def] >>
   simp[] >>
   Cases_on `lowered_value_type cenv e = ty`
-  >- (gvs[] >> irule val_footprint_le >> simp[value_has_type_memory_wf]) >>
+  >- (gvs[] >> metis_tac[typed_value_layout_bounds]) >>
   `is_bytestring_type ty /\ is_bytestring_type (lowered_value_type cenv e)` by
     metis_tac[type_widens_to_def, arg_type_fits_bytestring_source] >>
   `val_footprint tyv v = val_footprint ltv v` by
     metis_tac[bytestring_val_footprint_eq] >>
-  simp[] >> irule val_footprint_le >> simp[value_has_type_memory_wf]
+  simp[] >> metis_tac[typed_value_layout_bounds]
 QED
 
 Theorem padded_bytes_bound_256[local]:

@@ -212,7 +212,7 @@ Proof
   `not_fresh_at mid root` by (drule_all allocated_copy_operands_old >> simp[]) >>
   `lookup_var root z = SOME dst` by (fs[copy_runtime_frame_def, lookup_var_def] >> metis_tac[]) >>
   `val_wf rt v /\ w2n a + type_memory_size rt < dimword(:256)` by
-    metis_tac[immutable_holds_bounds] >>
+    metis_tac[immutable_holds_bounds, immutable_holds_typed_bound] >>
   `regions_disjoint (w2n a) (type_memory_size rt) (w2n dst) (type_memory_size rt)` by
     (gvs[regions_disjoint_def] >> decide_tac) >>
   `z.vs_memory = (immutable_transfers F T a dst (type_slot_size rt) 0 allocst).vs_memory` by

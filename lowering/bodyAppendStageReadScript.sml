@@ -1,5 +1,6 @@
 Theory bodyAppendStageRead
 Ancestors
+  memoryValueTyping[qualified]
   bodyCopyReadPhysicalTypeMods[qualified] exprBodyPreProps[qualified,ignore_grammar]
   exprValAtBytestringRetag[qualified] placeMemoryTypeInterfaces[qualified]
   vyperTypeEvalCaseProofs[qualified] exprSafeOperand[qualified]
@@ -98,7 +99,14 @@ Proof
     (drule_then assume_tac stateRelProjTheory.stmt_state_rel_alloca_room >>
      drule exprLoweringPropsTheory.alloca_room_next_lt >> simp[]) >>
   `w2n w + val_store_size stv v < dimword (:256)` by decide_tac >>
-  qexistsl_tac [`stv`,`src`,`w`] >> simp[valueTypingMemoryPropsTheory.value_has_type_memory_wf] >>
+  `val_in_memory ptv v (w2n w) s.vs_memory` by
+    fs[ptr_mem_ok_def,mem_agree_outside_def] >>
+  `val_in_memory stv v (w2n w) s.vs_memory` by
+    (Cases_on `post_value_type cenv e = lowered_value_type cenv e` >- gvs[] >>
+     irule valueCopyBytesTheory.bytestring_val_in_memory_transfer >> fs[] >>
+     qexistsl_tac [`post_value_type cenv e`,`lowered_value_type cenv e`,`get_tenv cx`,`ptv`] >> fs[]) >>
+  drule_all memoryValueTypingTheory.widened_memory_value_wf >> strip_tac >>
+  qexistsl_tac [`stv`,`src`,`w`] >> simp[] >>
   conj_tac
   >- (Cases_on `post_value_type cenv e = lowered_value_type cenv e`
       >- fs[] >>

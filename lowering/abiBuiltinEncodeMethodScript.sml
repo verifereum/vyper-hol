@@ -369,7 +369,7 @@ Proof
   `mem_bytes_at (p+32) (4+LENGTH bytes) s.vs_memory = abi_builtin_encode_method_bytes mid ++ bytes` by
     (ONCE_REWRITE_TAC [abi_encoder_mem_split] >> asm_simp_tac (srw_ss()) [GSYM ADD_ASSOC]) >>
   asm_simp_tac (srw_ss()) [val_in_memory_def, mem_word_at_eq_mload,
-    abi_builtin_encode_method_bytes_length, ADD_COMM] >>
+    abi_builtin_encode_method_bytes_length, LET_THM, ADD_COMM] >>
   first_assum (ACCEPT_TAC o SIMP_RULE (srw_ss()) [ADD_COMM])
 QED
 

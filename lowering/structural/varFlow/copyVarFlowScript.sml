@@ -34,7 +34,9 @@ QED
 Theorem compiler_vars_mono_bytestring_copy_len:
   !src. compiler_vars_mono (compile_bytestring_copy_len src)
 Proof
-  gen_tac >> simp_tac bool_ss [compile_bytestring_copy_len_def, LET_THM] >> copy_var_tac copy_var_rules
+  gen_tac >> simp_tac bool_ss [compile_bytestring_copy_len_def,
+    compile_bytestring_rounded_len_def, LET_THM] >> copy_var_tac copy_var_rules >>
+  PairCases_on `value` >> simp[compiler_vars_mono_emit_helpers]
 QED
 
 Theorem compiler_vars_mono_store_bytestring:

@@ -133,12 +133,13 @@ QED
 Theorem normalize_phi_bytes[local]:
   !src dst sa. abi_decoder_phi sa (SND (compile_store_bytestring src dst sa))
 Proof
-  simp[compile_store_bytestring_def, compile_bytestring_copy_len_def, LET_THM] >>
+  simp[compile_store_bytestring_def, compile_bytestring_copy_len_def,
+      contextTheory.compile_bytestring_rounded_len_def, LET_THM] >>
   rpt gen_tac >> ho_match_mp_tac abi_decoder_phi_bind >> conj_tac
-  >- (rpt gen_tac >>
+  >- (rpt gen_tac >> simp[comp_bind_assoc] >>
       ntac 4 (ho_match_mp_tac abi_decoder_phi_bind >> conj_tac
         >- simp[abi_decoder_phi_emit_op] >> rpt gen_tac) >>
-      simp[abi_decoder_phi_emit_op]) >>
+      simp[comp_bind_def, comp_return_def, abi_decoder_phi_emit_op]) >>
   simp[abi_decoder_phi_emit_void]
 QED
 

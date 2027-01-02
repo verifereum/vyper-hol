@@ -30,7 +30,8 @@ Proof
   strip_tac >>
   drule abi_decoder_coherent_header >> simp[abi_decoder_header_def] >> strip_tac >>
   `value_has_type tv v` by gvs[abi_decoder_metadata_def] >>
-  drule (cj 1 value_has_type_val_wf) >> strip_tac >>
+  `val_wf tv v` by
+    metis_tac[cj 1 valueEncodingTypingTheory.value_has_type_val_wf, abiDecoderCoherenceTheory.coherent_decoder_value_no_inf] >>
   irule prefix_copy_capacity_support >> simp[] >>
   qexistsl [`m`,`type_memory_bytes ce ty`] >> simp[]
 QED
@@ -126,7 +127,7 @@ Proof
   `value_has_type (ArrayTV tv (Dynamic maxn)) (ArrayV (DynArrayV vs))` by
     gvs[abi_decoder_metadata_def] >>
   `val_wf (ArrayTV tv (Dynamic maxn)) (ArrayV (DynArrayV vs))` by
-    metis_tac[cj 1 value_has_type_val_wf] >>
+    metis_tac[cj 1 valueEncodingTypingTheory.value_has_type_val_wf, abiDecoderCoherenceTheory.coherent_decoder_value_no_inf] >>
   `elems_val_wf vs tv /\ LENGTH vs <= maxn` by gvs[val_wf_def] >>
   drule_all prefix_copy_dynarray_live_package >>
   simp[arithmeticTheory.ADD_COMM]

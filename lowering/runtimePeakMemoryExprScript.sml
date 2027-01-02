@@ -88,7 +88,8 @@ Theorem dalloca_windows_store_same_type[local]:
 Proof
   simp[compile_store_memory_def, same_memory_layout_def, punnable_reflexive,
        compile_store_bytestring_def,
-       compile_bytestring_copy_len_def] >> windows_pure_tac >>
+       SIMP_RULE (srw_ss()) [compile_bytestring_rounded_len_def, comp_bind_assoc,
+                            fragFuelTheory.comp_bind_return] compile_bytestring_copy_len_def] >> windows_pure_tac >>
   Cases_on `type_memory_bytes cenv ty` >>
   simp[compile_copy_memory_def, dalloca_windows_emit_helpers, dalloca_windows_return]
 QED
@@ -215,7 +216,8 @@ QED
 Theorem dalloca_windows_store_bytestring:
   preserves_dalloca_windows window (compile_store_bytestring src dst)
 Proof
-  rewrite_tac[compile_store_bytestring_def, compile_bytestring_copy_len_def] >>
+  rewrite_tac[compile_store_bytestring_def, SIMP_RULE (srw_ss()) [compile_bytestring_rounded_len_def, comp_bind_assoc,
+                            fragFuelTheory.comp_bind_return] compile_bytestring_copy_len_def] >>
   windows_pure_tac
 QED
 

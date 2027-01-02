@@ -1048,6 +1048,14 @@ Proof
       simp[artifact_env_def] >> metis_tac[])
 QED
 
+Triviality assignable_return_refl:
+  assignable_type tenv ty ==> return_type_widens_to tenv ty ty
+Proof
+  Cases_on `ty` >> simp[return_type_widens_to_def, type_widens_to_def] >>
+  rename1 `BaseT bt` >> Cases_on `bt` >>
+  simp[assignable_type_def, return_type_widens_to_def, type_widens_to_def]
+QED
+
 Theorem build_getter_function_entry_typing_package[local]:
   build_getter e kt vt n = (args,ret,exp) ==>
   type_place_expr (function_entry_env art mods src External args) e = SOME container_vt ==>
@@ -1092,8 +1100,12 @@ Proof
     (drule_all build_getter_ret_checked >>
      simp[check_value_type_def] >>
      metis_tac[assignable_type_not_NoneT]) >>
-  simp[type_stmt_def] >>
-  metis_tac[]
+  `return_type_widens_to (function_entry_env art mods src External args).type_defs ret ret` by
+    (irule assignable_return_refl >>
+     drule_all build_getter_ret_checked >>
+     simp[check_value_type_def, function_entry_env_def, artifact_env_def,
+          FOLDL_extend_local_args_static]) >>
+  simp[type_stmt_def] >> metis_tac[]
 QED
 
 Theorem checked_public_getter_body_typing_package:
@@ -1170,11 +1182,12 @@ Proof
       `FLOOKUP art.cta_toplevel_vtypes (src,fn) =
          SOME (Type ret)` by
         metis_tac[allocated_toplevel_vtype_VariableDecl] >>
-      `well_formed_type (type_env_all_modules mods) ret /\ ret <> NoneT` by
+      `well_formed_type (type_env_all_modules mods) ret /\ ret <> NoneT /\
+       return_type_widens_to (type_env_all_modules mods) ret ret` by
         (Cases_on `v0` >>
          gvs[check_toplevel_decl_def] >>
          metis_tac[assignable_type_well_formed,
-                   assignable_type_not_NoneT]) >>
+                   assignable_type_not_NoneT, assignable_return_refl]) >>
       simp[function_entry_env_def, artifact_env_def, type_stmt_def,
            well_typed_expr_def, vtype_annotation_ok_def, expr_type_def]) >>
   `external_getter_tuple src (HashMapDecl (Public b') b s t v0 o') =

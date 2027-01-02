@@ -1,6 +1,7 @@
 (* Length and element-layout boundaries for framed array subscripts. *)
 Theory exprSimSubscriptArrayFramed
 Ancestors
+  valueInfMemory[qualified]
   exprSimSubscriptArrayFrame exprSimSubscriptArrayOrigin exprSimArrayIndex exprSimLen exprSimCopy
   exprSimSubscriptArraySource vyperState vyperMisc
   exprSimAggregateEncoding exprSimProps loweringPosts vyperTypeSystem arithmetic
@@ -128,7 +129,7 @@ Theorem vv_at_fixed_array_element:
   read_result cx r es = (INL (ArrayV av),es) /\
   evaluate_type (get_tenv cx) (ArrayT et (Fixed n)) = SOME (ArrayTV etv (Fixed n)) /\
   evaluate_type (get_tenv cx) et = SOME etv /\
-  read_result cx child es = (INL v,es) /\ val_wf etv v /\
+  read_result cx child es = (INL v,es) /\ value_has_type etv v /\ val_wf etv v /\
   mem_step_offset (ArrayTV etv (Fixed n)) (ValueSubscript (IntV i)) = SOME (j,etv) /\
   (!id path'. child = PlaceR (MemoryPlace id path') <=>
      ?path. path' = path ++ [ValueSubscript (IntV i)] /\ r = PlaceR (MemoryPlace id path)) /\
@@ -137,7 +138,7 @@ Theorem vv_at_fixed_array_element:
 Proof
   strip_tac >>
   `val_footprint etv v <= type_memory_size etv` by
-    (irule val_footprint_le >> simp[]) >>
+    drule_then (ACCEPT_TAC o cj 1) typed_value_layout_bounds >>
   `j + val_footprint etv v <= n * type_memory_size etv` by
     (gvs[mem_step_offset_def, AllCaseEqs()] >>
      `(Num i + 1) * type_memory_size etv <= n * type_memory_size etv` by
@@ -757,7 +758,7 @@ Theorem vv_post_array_element:
   evaluate_type (get_tenv cx) et = SOME etv /\
   val_wf (ArrayTV etv bd) (ArrayV av) /\
   array_index (ArrayTV etv bd) av i = SOME v /\
-  val_wf etv v /\ value_has_type etv v /\
+  value_has_type etv v /\
   read_result cx child es' = (INL v,es') /\
   j = (case bd of Fixed _ => 0 | Dynamic _ => 32) + Num i * type_memory_size etv /\
   eval_operand dst s = SOME (w + n2w j) /\
@@ -809,6 +810,11 @@ Proof
             gvs[mem_step_offset_def, vyperValueOperationTheory.array_index_def,
                 valueEncodingDefsTheory.val_wf_def, listTheory.oEL_THM,
                 AllCaseEqs()]) >>
+         `val_wf etv v` by
+           (qpat_assum `vv_holds _ _ et child _ _ _`
+              (strip_assume_tac o REWRITE_RULE [vv_holds_def, contextTheory.mk_ptr_def]) >>
+            gvs[] >>
+            drule_all_then ACCEPT_TAC (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf)) >>
          drule_all vv_at_fixed_array_element >> simp[]) >>
      `vv_at cenv cx (ArrayT et bd) sa sb es' r (LocatedValue ann p) s`
        by gvs[vv_post_def, vyperASTTheory.expr_type_def] >>

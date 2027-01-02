@@ -30,7 +30,8 @@ Proof
             metis_tac[append_element_preserves_type] >>
           `write_place cx p updated st = (res,st')` by
             (Cases_on `p` >> gvs[append_place_def, bind_def, lift_sum_def, return_def]) >>
-          drule_all write_place_sound >> simp[]) >>
+          drule_at (Pat `write_place`) write_place_sound >>
+          disch_then (qspecl_then [`ArrayTV etv (Dynamic n)`, `env`] mp_tac) >> simp[]) >>
       rename1 `append_element _ _ _ = INR err` >>
       `res = INR (Error err) /\ st' = st` by
         (Cases_on `p` >> gvs[append_place_def, bind_def, lift_sum_def, raise_def]) >>
@@ -43,7 +44,8 @@ QED
 
 Theorem write_storage_slot_runtime_sound:
   runtime_consistent env cx st /\ well_formed_type_value tv /\
-  value_has_type tv v /\ write_storage_slot cx tr slot tv v st = (res,st') ==>
+  value_has_type tv v /\ value_no_inf tv v /\
+  write_storage_slot cx tr slot tv v st = (res,st') ==>
   runtime_consistent env cx st' /\ no_type_error_result res
 Proof
   strip_tac >> irule write_place_sound >>
@@ -54,6 +56,7 @@ QED
 Theorem append_storage_place_sound:
   runtime_consistent env cx st /\
   well_formed_type_value (ArrayTV etv (Dynamic n)) /\ value_has_type etv v /\
+  value_no_inf etv v /\
   append_place cx (StoragePlace tr slot (ArrayTV etv (Dynamic n))) v st = (res,st') ==>
   runtime_consistent env cx st' /\ no_type_error_result res
 Proof
@@ -74,7 +77,7 @@ Proof
       Cases_on `wr` >> simp[] >> disch_tac
       >- (drule_at (Pat `write_storage_slot _ _ _ _ _ mid = _`)
             write_storage_slot_runtime_sound >>
-          simp[well_formed_type_value_def] >>
+          simp[well_formed_type_value_def, inf_leaves_ok_def] >>
           disch_then (qspec_then `env` mp_tac) >> simp[]) >>
       gvs[no_type_error_result_def]) >>
   simp[no_type_error_result_def] >> strip_tac >> gvs[no_type_error_result_def]
@@ -84,6 +87,9 @@ Theorem append_place_sound:
   runtime_consistent env cx st /\
   runtime_place_typed cx st p (ArrayTV etv (Dynamic n)) /\
   runtime_place_writable cx st p /\
+  (case p of
+   | StoragePlace _ _ _ => value_no_inf etv v
+   | _ => T) /\
   value_has_type etv v /\ append_place cx p v st = (res,st') ==>
   runtime_consistent env cx st' /\ no_type_error_result res
 Proof
@@ -144,7 +150,7 @@ Proof
       rename1 `write_storage_slot _ _ _ _ _ _ = (wr,mid)` >>
       `runtime_consistent env cx mid /\ no_type_error_result wr` by
         (irule write_storage_slot_runtime_sound >>
-         goal_assum (drule_at Any) >> simp[well_formed_type_value_def]) >>
+         goal_assum (drule_at Any) >> simp[well_formed_type_value_def, inf_leaves_ok_def]) >>
       Cases_on `wr` >> simp[] >> strip_tac >>
       gvs[no_type_error_result_def, runtime_place_typed_storage]) >>
   simp[] >> strip_tac >> gvs[no_type_error_result_def]

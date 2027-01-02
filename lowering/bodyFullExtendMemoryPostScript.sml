@@ -1,5 +1,6 @@
 Theory bodyFullExtendMemoryPost
 Ancestors
+  valueInfMemory[qualified]
   memoryPlaceStorePost placeMemoryLiveRegion placeMemoryProtectedFrame
   placeMemoryStateRebuild stmtSimDefs stateRelProj robustCopyTransportPtr
   bodyPtrDefs exprSimConvertFromBytes valueEncodingProofs valueEncodingTyping
@@ -36,7 +37,9 @@ Proof
     (qspecl_then [`entry.type`, `entry.value`, `off`, `off`,
        `type_memory_size entry.type`, `tm`, `tm UNION {q | frontier <= q}`,
        `mem`, `baseline`] MATCH_MP_TAC robust_val_in_memory_decreasing_taint_transport >>
-     `val_wf entry.type entry.value` by drule_then ACCEPT_TAC (cj 1 value_has_type_val_wf) >>
+     `val_wf entry.type entry.value` by (qpat_assum `!m. mem_agree_outside tm mem m ==> _` (qspec_then `mem` mp_tac) >>
+        (impl_tac >- simp[mem_agree_outside_def]) >> strip_tac >>
+        drule_all_then ACCEPT_TAC (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf)) >>
      simp[val_footprint_le] >> rpt conj_tac
      >- (irule mem_bytes_at_pointwise >> rpt strip_tac >>
          `addr < frontier` by decide_tac >>

@@ -1,5 +1,6 @@
 Theory placeMemoryArrayForward
 Ancestors
+  exprSimBufferEmpty
   placeMemoryArrayControl placeMemoryChildForward placeMemoryTypedBase
   placeMemoryCodeLayout placeMemoryCopyEffect placeMemoryCopyFrames
   placeMemoryDynarrayForward
@@ -397,16 +398,20 @@ Proof
     suspend "initial" >>
   `default_value stv = default_value dtv` by metis_tac[typed_memory_widening_defaults] >>
   qabbrev_tac `elem = \i. case ALOOKUP kvs i of NONE => default_value stv | SOME v => v` >>
-  `!i. value_has_type stv (elem i) /\ val_wf stv (elem i) /\
+  `!i. i < N ==> value_has_type stv (elem i) /\ val_wf stv (elem i) /\
        value_has_type dtv (elem i) /\ val_wf dtv (elem i)` by
-    (map_every (fn q => qpat_assum q mp_tac)
-       [`value_has_type (ArrayTV dtv _) _`, `value_has_type (ArrayTV stv _) _`,
-        `val_wf (ArrayTV dtv _) _`, `val_wf (ArrayTV stv _) _`,
-        `evaluate_type tenv dt = _`, `evaluate_type tenv st = _`,
-        `default_value stv = _`] >>
-     simp[Abbr `elem`, NoAsms] >> rpt (first_x_assum kall_tac) >>
-     simp[valueEncodingDefsTheory.val_wf_def] >> rpt strip_tac >>
-     metis_tac[typed_memory_sparse_lookup_type, typed_memory_sparse_lookup_wf]) >>
+    (rpt gen_tac >> strip_tac >> simp[Abbr `elem`, NoAsms] >>
+     `val_wf stv (case ALOOKUP kvs i of NONE => default_value stv | SOME v => v) /\
+      val_wf dtv (case ALOOKUP kvs i of NONE => default_value stv | SOME v => v)` by
+       (MATCH_MP_TAC (Q.INST [`n` |-> `N`, `sty` |-> `st`, `dty` |-> `dt`,
+          `tenv` |-> `tenv`, `off` |-> `w2n (sw:bytes32)`, `mem` |-> `s.vs_memory`]
+          represented_sparse_copy_lookup_wf) >>
+        fs[valueEncodingDefsTheory.val_wf_def]) >>
+     `value_has_type stv (case ALOOKUP kvs i of NONE => default_value stv | SOME v => v)` by
+       (irule typed_memory_sparse_lookup_type >> metis_tac[]) >>
+     `value_has_type dtv (case ALOOKUP kvs i of NONE => default_value dtv | SOME v => v)` by
+       (irule typed_memory_sparse_lookup_type >> metis_tac[]) >>
+     fs[]) >>
   `?z. val_in_memory (ArrayTV stv (Fixed N)) (ArrayV (SArrayV kvs))
           (w2n sw) z.vs_memory /\
        (!j. j < N ==> val_in_memory dtv (elem j)

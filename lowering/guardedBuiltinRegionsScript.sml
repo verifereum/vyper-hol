@@ -315,7 +315,8 @@ Proof
   rpt gen_tac >>
   all_tac >~ [`compile_stage_intcall_args cfn ce (_::_) (flag::_) (_::_)`] >-
     (Cases_on `flag` >> simp[compile_stage_intcall_args_def] >>
-     compose_with [compile_store_bytestring_def, compile_bytestring_copy_len_def]) >>
+     compose_with [compile_store_bytestring_def, compile_bytestring_copy_len_def,
+    compile_bytestring_rounded_len_def]) >>
   compose
 QED
 

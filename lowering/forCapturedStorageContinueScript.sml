@@ -390,7 +390,7 @@ Resume for_captured_storage_continue_rounds_cut_kept[initial]:
      simp[NoAsms,vyperTypeSystemTheory.type_widens_to_def] >>
      metis_tac[vyperTypeSystemTheory.arg_type_fits_refl]) >>
   `assignable_type (get_tenv cx) sty` by
-    (irule (cj 1 placeRelayoutSemanticTheory.arg_type_fits_source_assignable) >>
+    (irule (cj 1 annassignRelayoutSourceTheory.arg_type_fits_source_assignable) >>
      conj_tac >-
        (qexists_tac `typ` >> conj_tac >- first_assum ACCEPT_TAC >>
         qpat_assum `env.type_defs = get_tenv cx` (pure_rewrite_tac o single o SYM) >>

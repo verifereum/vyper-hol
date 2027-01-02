@@ -143,7 +143,7 @@ QED
 
 Theorem type_sound_extend_storage_elements[local]:
   runtime_consistent env cx st /\ well_formed_type_value tv /\
-  EVERY (value_has_type tv) vs /\
+  EVERY (value_has_type tv) vs /\ EVERY (value_no_inf tv) vs /\
   extend_storage_array cx tr slot tv vs st = (r,st') ==>
   runtime_consistent env cx st' /\ no_type_error_result r /\
   (case r of INL _ => T | INR ex => no_control_exc ex)
@@ -158,7 +158,7 @@ QED
 Theorem type_sound_extend_storage_place[local]:
   runtime_consistent env cx st /\
   well_formed_type_value (ArrayTV tv (Dynamic n)) /\
-  EVERY (value_has_type tv) vs /\
+  EVERY (value_has_type tv) vs /\ EVERY (value_no_inf tv) vs /\
   extend_array_place cx (StoragePlace tr slot (ArrayTV tv (Dynamic n)))
     (ArrayV (DynArrayV vs)) st = (r,st') ==>
   runtime_consistent env cx st' /\ no_type_error_result r /\
@@ -185,7 +185,7 @@ Proof
       >- (`runtime_consistent env cx st' /\ no_type_error_result r` by
             (drule_at (Pat `write_storage_slot _ _ _ _ _ mid = _`)
                 write_storage_slot_runtime_sound >>
-             simp[well_formed_type_value_def] >>
+             simp[well_formed_type_value_def, inf_leaves_ok_def] >>
              disch_then (qspec_then `env` mp_tac) >> simp[]) >>
           Cases_on `r` >> gvs[] >> metis_tac[write_storage_slot_no_control]) >>
       gvs[]) >>
@@ -257,7 +257,8 @@ Proof
       gvs[] >>
       `value_has_type (ArrayTV tv (Dynamic n)) (ArrayV (DynArrayV (xs ++ vs)))` by
         simp[value_has_type_def, all_have_type_EVERY, EVERY_APPEND] >>
-      drule_all write_place_sound >> strip_tac >>
+      drule_at (Pat `write_place`) write_place_sound >>
+      disch_then (qspecl_then [`ArrayTV tv (Dynamic n)`, `env`] mp_tac) >> simp[] >> strip_tac >>
       Cases_on `r` >> gvs[] >> drule write_place_no_control >> simp[]) >>
   conj_tac >- gvs[no_type_error_result_def] >>
   drule read_place_no_control >> simp[]
@@ -374,6 +375,13 @@ fun suspend_live_root g =
               then raise Fail ("Duplicate live-result root: " ^ label) else ()
       val _ = live_root_inventory := !live_root_inventory @ [(label,tm)]
   in suspend label g end;
+
+Theorem tuple_value_no_inf_components[local]:
+  LENGTH tvs = LENGTH vs ==>
+  (values_inf_leaves_ok (K F) tvs vs <=> LIST_REL value_no_inf tvs vs)
+Proof
+  qid_spec_tac `vs` >> Induct_on `tvs` >> rpt gen_tac >> Cases_on `vs` >> simp[inf_leaves_ok_def]
+QED
 
 Theorem eval_scc_type_sound_results_mutual:
   (!cx s. !env ret_ty env' st res st'.
@@ -518,7 +526,7 @@ Theorem eval_scc_type_sound_results_mutual:
     context_well_typed cx /\ accounts_well_typed st.accounts /\ functions_well_typed cx /\
     call_evaluation_safe cx (int_calls_atarget g) /\ assign_tuple_targets cx g v st = (res,st') ==>
     state_well_typed st' /\ env_consistent env cx st' /\ accounts_well_typed st'.accounts /\
-    no_type_error_result res) /\
+    ((!tv. evaluate_type env.type_defs ty = SOME tv ==> value_no_inf tv v) ==> no_type_error_result res)) /\
   (!cx gs vs. !env tys st res st'.
     LIST_REL (\g ty. well_typed_atarget env g ty) gs tys /\
     LIST_REL (value_runtime_typed env) tys vs /\
@@ -526,7 +534,7 @@ Theorem eval_scc_type_sound_results_mutual:
     context_well_typed cx /\ accounts_well_typed st.accounts /\ functions_well_typed cx /\
     call_evaluation_safe cx (int_calls_atargets gs) /\ assign_tuple_target_list cx gs vs st = (res,st') ==>
     state_well_typed st' /\ env_consistent env cx st' /\ accounts_well_typed st'.accounts /\
-    no_type_error_result res)
+    (LIST_REL (\ty v. !tv. evaluate_type env.type_defs ty = SOME tv ==> value_no_inf tv v) tys vs ==> no_type_error_result res))
 Proof
   ho_match_mp_tac type_sound_reference_induction_strengthen >>
   ho_match_mp_tac evaluate_ind >> rpt conj_tac >>
@@ -663,7 +671,13 @@ Resume eval_scc_type_sound_results_mutual[Return_SOME]:
       strip_tac >> gvs[] >>
       drule_all live_result_read_typed >> strip_tac >>
       gvs[return_exception_typed_def, value_runtime_typed_def] >>
-      metis_tac[type_widens_to_value_has_type]) >>
+      Cases_on `ret_ty` >> gvs[return_type_widens_to_def]
+      >~ [`BaseT b`]
+      >- (Cases_on `b` >> gvs[return_type_widens_to_def] >>
+          TRY (drule_all type_widens_to_value_has_type >> simp[] >> NO_TAC) >>
+          gvs[evaluate_type_def, AllCaseEqs()] >>
+          Cases_on `x` >> gvs[value_has_type_def]) >>
+      drule_all type_widens_to_value_has_type >> simp[]) >>
     drule read_result_state >> strip_tac >> gvs[] >>
     strip_tac >> gvs[] >>
     conj_tac >- (drule_all live_result_read_typed >>
@@ -930,7 +944,8 @@ Theorem type_sound_append_inversion[local]:
   type_stmt env ret_ty (Append bt e) = SOME env' ==>
   env' = env /\ ?elem_ty n.
   type_place_target env bt = SOME (Type (ArrayT elem_ty (Dynamic n))) /\
-  well_typed_expr env e /\ type_widens_to env.type_defs (expr_type e) elem_ty
+  well_typed_expr env e /\ type_widens_to env.type_defs (expr_type e) elem_ty /\
+  assignable_type env.type_defs elem_ty
 Proof
   simp[Once type_stmt_def, AllCaseEqs()] >> metis_tac[]
 QED
@@ -940,7 +955,7 @@ Theorem type_sound_extend_inversion[local]:
   env' = env /\ ?elem_ty n src_ty m.
   type_place_target env bt = SOME (Type (ArrayT elem_ty (Dynamic n))) /\
   expr_type e = ArrayT src_ty (Dynamic m) /\ well_typed_expr env e /\
-  type_widens_to env.type_defs src_ty elem_ty
+  type_widens_to env.type_defs src_ty elem_ty /\ assignable_type env.type_defs elem_ty
 Proof
   simp[Once type_stmt_def, AllCaseEqs()] >> metis_tac[]
 QED
@@ -1058,9 +1073,10 @@ Resume eval_scc_type_sound_results_mutual[Append]:
   `value_runtime_typed env elem_ty right` by
     (drule_all read_live_result_widens_type >> simp[]) >>
   `value_has_type elem_tv right` by gvs[value_runtime_typed_def] >>
+  `value_no_inf elem_tv right` by metis_tac[assignable_type_evaluate_no_inf] >>
   drule_at (Pat `append_place`) append_place_sound >>
   disch_then (qspecl_then [`n`, `elem_tv`, `env`] mp_tac) >> simp[] >>
-  strip_tac >> gvs[runtime_consistent_def] >>
+  impl_tac >- (Cases_on `p` >> simp[]) >> strip_tac >> gvs[runtime_consistent_def] >>
   Cases_on `res` >> simp[] >>
   drule append_place_no_control >> simp[no_control_exc_return_exception_typed]
 QED
@@ -1069,7 +1085,7 @@ Theorem type_sound_extend_mutation[local]:
   runtime_consistent env cx st /\
   runtime_place_typed cx st p (ArrayTV tv (Dynamic n)) /\
   runtime_place_writable cx st p /\
-  EVERY (value_has_type tv) vs /\
+  EVERY (value_has_type tv) vs /\ EVERY (value_no_inf tv) vs /\
   extend_array_place cx p (ArrayV (DynArrayV vs)) st = (r,st') ==>
   runtime_consistent env cx st' /\ no_type_error_result r /\
   (case r of INL _ => T | INR ex => no_control_exc ex)
@@ -1090,6 +1106,8 @@ Resume eval_scc_type_sound_results_mutual[Extend]:
   type_sound_array_load_tac >>
   type_sound_array_replay_tac >>
   drule_all type_sound_extend_rhs_values >> strip_tac >> gvs[] >>
+  `EVERY (value_no_inf elem_tv) vs` by
+    (drule_all assignable_type_evaluate_no_inf >> simp[EVERY_MEM]) >>
   drule_all type_sound_extend_mutation >>
   strip_tac >> gvs[runtime_consistent_def] >>
   Cases_on `res` >> gvs[no_control_exc_return_exception_typed]
@@ -1133,6 +1151,9 @@ Resume eval_scc_type_sound_results_mutual[Assign_Tuple]:
   strip_tac >> gvs[] >>
   drule (iffLR atarget_accepts_iff) >> strip_tac >>
   drule_all value_runtime_typed_widens >> strip_tac >>
+  drule_all_then assume_tac type_widens_to_assignable_type >>
+  `!vt. evaluate_type env.type_defs ty = SOME vt ==> value_no_inf vt x` by
+    metis_tac[assignable_type_evaluate_no_inf] >>
   asm_x "tuple_ih" strip_assume_tac >>
   qpat_x_assum `!s tv t s' v t'. _` (drule_all_then strip_assume_tac) >>
   gvs[] >> Cases_on `res` >> gvs[no_type_error_result_def] >>
@@ -4601,6 +4622,9 @@ Resume eval_scc_type_sound_results_mutual[Assign_Base_write]:
      drule_all type_widens_to_value_has_type >> strip_tac >> gvs[]) >>
   `eval_result_typed (env,cx,target_st) (PlaceR p) (Type tty)` by
     simp[eval_result_typed_def] >>
+  `!tr slot ptv. p = StoragePlace tr slot ptv ==> value_no_inf ptv v` by
+    (rpt strip_tac >> gvs[eval_result_typed_def, runtime_place_typed_storage] >>
+     metis_tac[assignable_type_evaluate_no_inf]) >>
   drule_all typed_target_place_write_sound >> strip_tac >>
   simp[no_type_error_result_def] >>
   Cases_on `res` >> fs[no_type_error_result_def] >>
@@ -4714,8 +4738,10 @@ Resume eval_scc_type_sound_results_mutual[AugAssign_value_write]:
          qexistsl_tac [`bop`,`ty`,`expr_type e`,`env.type_defs`,`ptv`,`ptv`,`rhs_tv`,`ty`,
            `case type_to_int_bound ty of SOME u => u | NONE => Unsigned 0`,
            `cur`,`right`] >> simp[]) >>
-      drule_all write_place_sound >> strip_tac >> gvs[runtime_consistent_def] >>
-      Cases_on `res` >> gvs[no_type_error_result_def] >>
+      `value_no_inf ptv result` by metis_tac[assignable_type_evaluate_no_inf] >>
+      drule_at (Pat `write_place`) write_place_sound >>
+      disch_then (qspecl_then [`ptv`, `env`] mp_tac) >> simp[] >> strip_tac >>
+      gvs[runtime_consistent_def] >> Cases_on `res` >> gvs[no_type_error_result_def] >>
       drule write_place_no_control >> simp[no_control_exc_return_exception_typed]) >>
   simp[return_exception_typed_def]
 QED
@@ -4742,6 +4768,13 @@ Resume eval_scc_type_sound_results_mutual[TupleStore_BaseTarget]:
   qmatch_assum_rename_tac `eval_target_place cx bt st = (INL p,middle)` >>
   `eval_result_typed (env,cx,middle) (PlaceR p) (Type ty)` by
     simp[eval_result_typed_def] >>
+  `value_has_type tv v` by gvs[value_runtime_typed_def] >>
+  conj_tac >- metis_tac[write_place_preserves_state_well_typed] >>
+  conj_tac >- metis_tac[write_place_preserves_env_consistent] >>
+  conj_tac >- metis_tac[write_place_preserves_accounts_well_typed] >>
+  strip_tac >>
+  `!tr slot ptv. p = StoragePlace tr slot ptv ==> value_no_inf ptv v` by
+    (rpt strip_tac >> gvs[runtime_place_typed_storage]) >>
   drule_all typed_target_place_write_sound >> simp[]
 QED
 
@@ -4751,7 +4784,15 @@ Resume eval_scc_type_sound_results_mutual[TupleStore_TupleTarget]:
   drule value_runtime_typed_tuple_components >> strip_tac >> gvs[] >>
   qpat_x_assum `assign_tuple_targets _ _ _ _ = _` mp_tac >>
   simp[Once evaluate_def] >> strip_tac >>
-  first_x_assum drule_all >> simp[]
+  first_x_assum drule_all >> simp[] >> rpt strip_tac >>
+  qpat_x_assum `value_runtime_typed env (TupleT tys) _` mp_tac >>
+  simp[value_runtime_typed_def] >> strip_tac >>
+  drule_then strip_assume_tac evaluate_type_TupleT_cases >> gvs[] >>
+  fs[inf_leaves_ok_def] >>
+  `LENGTH tvs = LENGTH vs` by metis_tac[LIST_REL_LENGTH] >>
+  `LIST_REL value_no_inf tvs vs` by metis_tac[tuple_value_no_inf_components] >>
+  qpat_x_assum `LIST_REL _ _ _ ==> no_type_error_result _` irule >>
+  fs[LIST_REL_EL_EQN] >> metis_tac[]
 QED
 
 Resume eval_scc_type_sound_results_mutual[TupleStores_nil_nil]:
@@ -4831,7 +4872,8 @@ Resume eval_scc_type_sound_results_mutual[WritableRootBase_AttributeTarget]:
   goal_assum (drule_at Any) >>
   POP_ASSUM_LIST (map_every assume_tac o List.filter (not o is_forall o concl)) >>
   qexists_tac `Type ty` >> Cases_on `tgt_ty` >>
-  gvs[target_path_step_type_def, attribute_type_def]
+  gvs[target_path_step_type_def, attribute_type_def] >>
+  Cases_on `b` >> gvs[attribute_type_def]
 QED
 
 Resume eval_scc_type_sound_results_mutual[WritableRootBase_SubscriptTarget]:

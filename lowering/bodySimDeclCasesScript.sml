@@ -1475,6 +1475,12 @@ Proof
   rename1 `evaluate_type (get_tenv cx) typ = SOME tv` >>
   rename1 `body_stmts_ok cx stmts` >>
   drule for_body_abi_targets >> strip_tac >>
+  `assignable_type env.type_defs typ` by gvs[type_stmt_def, AllCaseEqs()] >>
+  `!v. value_no_inf tv v` by
+    (`env.type_defs = get_tenv cx` by
+       fs[expr_sim_inv_def, vyperTypeInvariantsTheory.env_consistent_def,
+          vyperTypeInvariantsTheory.env_context_consistent_def] >>
+     metis_tac[assignable_type_evaluate_no_inf]) >>
   drule_all array_for_layout_ready >> strip_tac >>
   `name <> id` by metis_tac[optionTheory.NOT_NONE_SOME] >>
   `FLOOKUP env.var_types name = SOME (ArrayT typ (Fixed n))` by

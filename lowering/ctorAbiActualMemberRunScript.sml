@@ -1,5 +1,6 @@
 Theory ctorAbiActualMemberRun
 Ancestors
+  valueEncodingTyping[qualified]
   ctorAbiActualMemberInputs ctorAbiActualChildFrame
   ctorAbiActualNarrowWord ctorAbiActualNarrow ctorAbiActualFrame
   ctorAbiActualObservations ctorAbiActualLabelMember ctorAbiActualLabelEmpty
@@ -303,7 +304,8 @@ Proof
      strip_tac >>
      qpat_x_assum `abi_decoder_metadata _ _ ty tv _ av v`
        (mp_tac o PURE_REWRITE_RULE [abi_decoder_metadata_def]) >>
-     strip_tac >> metis_tac[value_has_type_memory_wf]) >>
+     strip_tac >> metis_tac[cj 1 valueEncodingTypingTheory.value_has_type_val_wf,
+       abiDecoderCoherenceTheory.coherent_decoder_value_no_inf]) >>
   `val_in_memory tv v (d + SUM (MAP (type_memory_bytes ce) pretys)) actual.vs_memory` by
     (irule ctor_actual_child_preserves_value >>
      conj_tac >- first_assum ACCEPT_TAC >>

@@ -293,7 +293,9 @@ Proof
     (strip_assume_tac o PURE_REWRITE_RULE [abi_decoder_recursive_pre_def, cj 1 arithmeticTheory.ADD_CLAUSES, abi_decoder_pre_def, abi_decoder_metadata_def]) >>
   `type_to_abi_dec_info sf ce ty = DecPrimWord clamp` by metis_tac[] >>
   drule_all (cj 2 abi_decoder_primitive_cases) >> strip_tac >>
-  `val_wf tv v` by metis_tac[value_has_type_val_wf] >>
+  `val_wf tv v` by
+    (fs[abi_decoder_post_def] >> drule_all (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf) >>
+     simp[]) >>
   `val_footprint tv v <= 32` by metis_tac[val_footprint_le] >>
   `d = w2n dw` by
     (qpat_x_assum `abi_decoder_ranges _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>

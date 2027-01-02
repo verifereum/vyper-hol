@@ -84,7 +84,10 @@ Proof
     gvs[ptr_mem_ok_def, eval_operand_def] >>
   `val_in_memory tv (StringV str) (w2n a) s.vs_memory` by
     metis_tac[mem_agree_outside_def] >>
-  conj_tac >- fs[val_in_memory_def, mem_word_at_eq_mload] >>
+  conj_tac
+  >- (Cases_on `tv` >> fs[val_in_memory_def, mem_word_at_eq_mload] >>
+      rename1 `BaseTV bt` >> Cases_on `bt` >>
+      fs[val_in_memory_def, mem_word_at_eq_mload]) >>
   drule_all robust_val_in_memory_string_clean >> strip_tac >>
   gen_tac >> disch_then strip_assume_tac >>
   Cases_on `x < w2n a+32` >> metis_tac[arithmeticTheory.NOT_LESS]

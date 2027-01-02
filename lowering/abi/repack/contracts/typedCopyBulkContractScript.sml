@@ -15,7 +15,7 @@ Proof
   MAP_EVERY qx_gen_tac [`ss`, `v`, `dst_addr`, `src_addr`] >>
   disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
   `type_memory_size tv < dimword(:256)` by decide_tac >>
-  `val_wf tv v` by (irule value_has_type_val_wf >> first_assum MATCH_ACCEPT_TAC) >>
+  `val_wf tv v` by (drule_all (CONJUNCT1 typed_memory_value_rel_wf) >> simp[]) >>
   drule_all_then (qspec_then `ctx` strip_assume_tac) compile_copy_memory_path >>
   `memory_value_rel tv v (w2n dst_addr)
     (memory_copy_result (type_memory_size tv) dst_addr src_addr ss).vs_memory` by

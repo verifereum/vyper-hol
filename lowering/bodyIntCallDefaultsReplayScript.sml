@@ -110,6 +110,30 @@ Proof
   `cx with stk updated_by CONS (src,name) = cx with stk := (src,name)::cx.stk` by
     simp[evaluation_context_component_equality] >> pop_assum SUBST1_TAC >>
   drule_then (qspec_then `k` strip_assume_tac) checked_defaults_suffix >>
+  `EVERY (\e. ~is_inf_bytestring_type (expr_type e)) (DROP k dflts)` by
+    (irule EVERY_DROP >>
+     qpat_assum `check_function_body _ _ _ _ _ _ _ _ _ _ _ _`
+       (map_every assume_tac o CONJUNCTS o
+        SIMP_RULE (srw_ss()) [check_function_body_def,LET_THM]) >>
+     `EVERY (assignable_type (type_env_all_modules mods)) (MAP SND args)` by
+       (gvs[params_ok_def, EVERY_MAP, EVERY_MEM, FORALL_PROD] >> metis_tac[]) >>
+     `EVERY (assignable_type (type_env_all_modules mods))
+       (MAP SND (DROP (LENGTH args - LENGTH dflts) args))` by
+       (simp[MAP_DROP] >> irule EVERY_DROP >> simp[]) >>
+     qpat_assum `LIST_REL _ (MAP expr_type dflts) _`
+       (strip_assume_tac o REWRITE_RULE [LIST_REL_EL_EQN]) >>
+     simp[EVERY_EL] >> qx_gen_tac `i` >> strip_tac >>
+     qpat_assum `!j. j < LENGTH (MAP expr_type dflts) ==> _` (qspec_then `i` mp_tac) >>
+     qpat_assum `EVERY _ (MAP SND (DROP _ args))`
+       (qspec_then `i` mp_tac o REWRITE_RULE [EVERY_EL]) >>
+     fs[EL_MAP,type_widens_to_def] >>
+     Cases_on `expr_type (EL i dflts)` >> simp[] >>
+     rename1 `BaseT bt` >> Cases_on `bt` >> simp[] >>
+     Cases_on `SND (EL i (DROP (LENGTH args - LENGTH dflts) args))` >>
+     simp[assignable_type_def,arg_type_fits_def] >>
+     rename1 `arg_type_fits _ (BaseT dest)` >> Cases_on `dest` >> simp[arg_type_fits_def]) >>
+  `EVERY (\e. expr_type e <> NoneT /\ ~is_inf_bytestring_type (expr_type e))
+     (DROP k dflts)` by fs[EVERY_CONJ] >>
   irule const_subst_eval_exprs_mods >> simp[] >>
   qexistsl_tac [`art`,`defaults_env (function_entry_env art mods src vis args)`,
                 `cx.in_deploy`,`roots`] >>

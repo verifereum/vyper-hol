@@ -512,7 +512,11 @@ Proof
   conj_tac >- first_assum ACCEPT_TAC >>
   qspecl_then [`tv`,`v`,`w2n (w:bytes32)`,`tn.t_mem`,`tu.t_mem`,`s.vs_memory`,`u.vs_memory`]
     MATCH_MP_TAC bop_robust_representation_frame >>
-  `val_wf tv v` by metis_tac[valueEncodingTypingTheory.value_has_type_val_wf] >>
+  `val_wf tv v` by
+    (mp_tac (Q.SPECL [`tv`, `v`, `w2n (w:bytes32)`]
+       (Q.INST [`mem` |-> `s.vs_memory`]
+         (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf))) >>
+     simp[bodyPtrDefsTheory.mem_agree_outside_def]) >>
   `val_footprint tv v <= type_memory_size tv` by
     (irule exprSimPropsTheory.val_footprint_le >> first_assum ACCEPT_TAC) >>
   rpt conj_tac >> asm_rewrite_tac []

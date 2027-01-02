@@ -615,6 +615,10 @@ Proof
   `alloc_limits_expr cenv e` by
     fs[stmt_exprs_ok_def, allocLimitsTheory.alloc_limits_stmt_def,
        Once allocLimitsTheory.alloc_limits_expr_def] >>
+  `~is_inf_bytestring_type ty` by
+    (Cases_on `ty` >> TRY (rename1 `BaseT bt` >> Cases_on `bt`) >>
+     gvs[vyperTypeSystemTheory.is_inf_bytestring_type_def, vyperTypeSystemTheory.type_stmt_def,
+         AllCaseEqs(), vyperTypeSystemTheory.return_type_widens_to_def]) >>
   mp_tac (Q.INST [`ret` |-> `ty`, `g` |-> `gas_explicit marks s0.vs_gas_readings`,
     `ee` |-> `mid with gas_obs := []`] internal_return_buffer_value_layout_typed) >>
   (impl_tac >- asm_rewrite_tac[]) >>
@@ -638,14 +642,7 @@ Proof
     `ce` |-> `cenv`, `ret` |-> `ty`, `ee` |-> `mid with gas_obs := []`]
     (CONV_RULE (DEPTH_CONV ETA_CONV) return_site_value_semantics)) >>
   (impl_tac >- simp[]) >> strip_tac >>
-  `value_has_type tv v /\ val_wf tv v /\ val_wf stv v` by
-    (qpat_assum `evaluate_type (get_tenv cx) ty = SOME tv` (fn eq =>
-       qpat_assum `evaluate_type (get_tenv cx) ty = SOME _` (fn dst =>
-         assume_tac (REWRITE_RULE [eq, optionTheory.SOME_11] dst))) >>
-     rpt conj_tac >>
-     FIRST [first_assum ACCEPT_TAC,
-            first_assum (ACCEPT_TAC o MATCH_MP value_has_type_memory_wf),
-            asm_simp_tac bool_ss []]) >>
+  `value_has_type tv v` by metis_tac[optionTheory.SOME_11] >>
   `type_memory_bytes cenv (lowered_value_type cenv e) = type_memory_size stv` by
     metis_tac[expr_sim_inv_memory_size] >>
   `~is_word_type (expr_type e) /\ ~is_word_type (lowered_value_type cenv e)` by
@@ -679,6 +676,11 @@ Proof
        (INST_TYPE [alpha |-> ``:256``] internal_return_memory_value_inputs_lowered)) >>
      (impl_tac >- (rpt conj_tac >> asm_rewrite_tac[] >> simp[])) >>
      simp[]) >>
+  `val_wf stv v` by
+    (irule (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf) >> simp[] >>
+     qexistsl_tac [`t.vs_memory`, `w2n a`] >> simp[mem_agree_outside_def]) >>
+  `stv = tv` by metis_tac[optionTheory.SOME_11] >>
+  `val_wf tv v` by metis_tac[] >>
   qpat_x_assum `op = Var src` SUBST_ALL_TAC >>
   `ptr_covers G1 tn1 bp t (type_memory_size tv) /\
    op_taint tn1 (Var rpc) = {} /\
@@ -937,7 +939,7 @@ Theorem internal_return_memory_relayout_robust_taint:
     ~cx.txn.is_static) /\
   cenv.ce_return_pc = SOME (PtrVar (Var rpc) rsz) /\
   cenv.ce_returns_count = 0 /\
-  ~is_word_type ty /\
+  ~is_word_type ty /\ ~is_inf_bytestring_type ty /\
   evaluate_type (get_tenv cx) ty = SOME tv /\ 0 < type_memory_size tv /\
   stmt_exprs_ok cenv (Return (SOME e)) /\
   IS_SOME (type_stmt env ty (Return (SOME e))) /\
@@ -1088,13 +1090,12 @@ Proof
      qpat_assum `arg_type_fits (lowered_value_type cenv e) ty`
        (mp_tac o MATCH_MP (cj 1 aggregateEvaluatedLayoutTheory.arg_fits_evaluated_memory_size)) >>
      disch_then (qspecl_then [`get_tenv cx`,`stv`,`tv`] mp_tac) >> simp[]) >>
-  `val_wf tv v /\ val_wf stv v` by metis_tac[value_has_type_memory_wf] >>
   `type_memory_bytes cenv (lowered_value_type cenv e) = type_memory_size stv` by
     metis_tac[expr_sim_inv_mods_memory_layout] >>
   `type_widens_to env.type_defs (expr_type e) ty` by
     (qpat_assum `IS_SOME (type_stmt env ty (Return (SOME e)))`
        (mp_tac o REWRITE_RULE [typedCopyPtrTheory.type_stmt_return_some_iff]) >>
-     simp[]) >>
+     simp[typedCopyPtrTheory.bounded_return_type_widens_to]) >>
   `env.type_defs = get_tenv cx` by
     (drule_then assume_tac expr_sim_inv_mods_env >>
      drule_then ACCEPT_TAC env_consistent_type_defs_get_tenv) >>
@@ -1126,6 +1127,17 @@ Proof
      (impl_tac >- (rpt conj_tac >> asm_rewrite_tac [] >>
                     simp[])) >>
      simp[]) >>
+  `val_wf stv v` by
+    (irule (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf) >> simp[] >>
+     qexistsl_tac [`t.vs_memory`, `w2n a`] >> simp[mem_agree_outside_def]) >>
+  `val_wf tv v` by
+    (qpat_assum `type_widens_to (get_tenv cx) (lowered_value_type cenv e) ty`
+       (mp_tac o REWRITE_RULE [vyperTypeSystemTheory.type_widens_to_def]) >>
+     disch_then (DISJ_CASES_THEN2 assume_tac strip_assume_tac)
+     >- metis_tac[optionTheory.SOME_11] >>
+     mp_tac (Q.SPECL [`lowered_value_type cenv e`, `ty`, `stv`, `tv`, `v`]
+       (Q.INST [`tenv` |-> `get_tenv cx`]
+         (cj 1 memoryValueTypingTheory.arg_type_fits_val_wf))) >> simp[]) >>
   qpat_x_assum `op = Var src` SUBST_ALL_TAC >>
   `ptr_covers G1 tn1 bp t (type_memory_size tv) /\
    op_taint tn1 (Var rpc) = {} /\

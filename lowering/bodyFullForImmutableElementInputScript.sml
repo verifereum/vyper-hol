@@ -56,7 +56,7 @@ Proof
        fs[sub_layout_def] >>
      `root + delta < dimword (:256)` by decide_tac >>
      simp[w2n_n2w] >> decide_tac) >>
-  `val_wf (ArrayTV tv bd) (ArrayV av)` by simp[value_has_type_val_wf] >>
+  `val_wf (ArrayTV tv bd) (ArrayV av)` by (drule_all immutable_holds_typed_bound >> simp[]) >>
   `well_formed_type_value (ArrayTV tv bd)` by metis_tac[evaluate_type_well_formed_type_value] >>
   qpat_x_assum `vs = MAP _ _` SUBST_ALL_TAC >>
   qpat_x_assum `k < LENGTH (MAP _ _)`
@@ -148,7 +148,8 @@ Resume for_immutable_element_copy_input[copy_domain]:
      decide_tac) >>
   simp[] >>
   qexistsl_tac [`EL k (array_elements (ArrayTV tv bd) av)`, `a`] >>
-  fs[EL_MAP, eval_operand_def, copy_old_operand_def, value_has_type_val_wf]
+  fs[EL_MAP, eval_operand_def, copy_old_operand_def] >>
+  drule_all immutable_holds_typed_bound >> simp[]
 QED
 
 Finalise for_immutable_element_copy_input

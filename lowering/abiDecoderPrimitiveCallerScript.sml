@@ -155,12 +155,13 @@ QED
 (* Base-type coherence follows from the source evaluator itself. This includes
    dynamic Bytes/String and unused zero-length fixed-byte array children. *)
 Theorem abi_decoder_base_caller_coherent:
-  evaluate_type env (BaseT bt) = SOME tv ==>
+  ~is_inf_bytestring_type (BaseT bt) /\ evaluate_type env (BaseT bt) = SOME tv ==>
   abi_decoder_coherent ce env sf (BaseT bt) tv
 Proof
   Cases_on `bt` >>
   FIRST [rename1 `BytesT bnd` >> Cases_on `bnd`, all_tac] >>
-  simp_tac bool_ss [Once evaluate_type_def, AllCaseEqs(), LET_THM] >>
+  simp_tac bool_ss [vyperTypeSystemTheory.is_inf_bytestring_type_def, Once evaluate_type_def,
+                    AllCaseEqs(), LET_THM] >>
   rpt strip_tac >> gvs[] >>
   asm_simp_tac bool_ss
     [abi_decoder_coherent_base_iff, abi_decoder_scalar_valid_def,

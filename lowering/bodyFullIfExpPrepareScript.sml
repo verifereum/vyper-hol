@@ -1,6 +1,8 @@
 (* Uniform IfExp VV preparation, independent of the VV-to-expression conversion. *)
 Theory bodyFullIfExpPrepare
 Ancestors
+  valueInfMemory[qualified]
+  vyperTyping[qualified] valueEncodingDefs[qualified]
   bodyFullIfExpWiden bodyFullIfExpWidenCall
   bodyFullIfExpFinish bodyFullIfExpShadow bodyFullAllocGeneric typedCopyOriginPtr
   bodyFullUnwrap bodyFullPreds bodyFullIfExpReach bodyFullHashKeccakFixed
@@ -54,6 +56,8 @@ Proof
   `expr_val_rel cx (expr_type e) v op s` by
     (irule exprSimLayoutTransportTheory.expr_val_rel_layout_transport >>
      goal_assum (drule_at Any) >> metis_tac[]) >>
+  `?off mem. val_in_memory dv v off mem` by
+    (fs[expr_val_rel_def] >> metis_tac[]) >>
   `expr_val_at ce cx (expr_type e) sa sb ee v op s` by
     (irule exprSimLayoutTransportTheory.expr_val_at_layout_transport >>
      goal_assum (drule_at Any) >> metis_tac[]) >>
@@ -82,7 +86,10 @@ Proof
   >- metis_tac[exprSimLayoutTransportTheory.compatible_word_type]
   >- (fs[same_memory_layout_def] >>
       metis_tac[exprSimLayoutTransportTheory.compatible_footprint])
-  >- metis_tac[valueTypingMemoryPropsTheory.value_has_type_memory_wf]
+  >- (`expr_val_rel cx (expr_type e) v op s` by
+        (irule exprSimLayoutTransportTheory.expr_val_rel_layout_transport >>
+         fs[expr_post_def] >> goal_assum (drule_at Any) >> metis_tac[]) >>
+      fs[expr_val_rel_def] >> metis_tac[cj 1 valueInfMemoryTheory.typed_value_in_memory_wf])
   >> fs[expr_post_def]
 QED
 
@@ -359,6 +366,7 @@ QED
 Theorem typed_aggregate_memory_conditional[local]:
   evaluate_type tenv ty = SOME tv /\
   ~is_word_type ty /\ ~is_bytestring_type ty /\ ty <> NoneT /\
+  ~is_inf_bytestring_type ty /\
   runtime_place_typed cx st (MemoryPlace id path) tv ==>
   conditional_result cx (PlaceR (MemoryPlace id path)) st =
     (INL (PlaceR (MemoryPlace id path)),st)
@@ -598,6 +606,19 @@ Resume ifexp_selected_arm_step_full_kept[nocopy]:
                       vyperValueTheory.evaluate_type_def,
                       valueEncodingTheory.type_memory_size_def, val_footprint_def] >>
                  rpt strip_tac >> metis_tac[]) >>
+             `?off. val_in_memory rty v off z'.vs_memory` by
+               (qpat_assum `!H. valid_horizon _ _ H _ ==> expr_post H _ _ _ _ _ _ _ _ _ _ _ _ _`
+                 (qspec_then `storage_trace_horizon ee.storage_trace` mp_tac) >>
+                (impl_tac >- fs[vyperStorageFootprintTheory.storage_trace_domain_def]) >>
+                simp[expr_post_def, post_value_type_def, expr_type_def, expr_val_rel_def] >>
+                metis_tac[]) >>
+             `~is_inf_bytestring_type t` by
+               (qpat_assum `evaluate_type (get_tenv cx) t = SOME rty` mp_tac >>
+                qpat_assum `value_has_type rty v` mp_tac >>
+                qpat_assum `val_in_memory rty v _ _` mp_tac >> POP_ASSUM_LIST (K all_tac) >>
+                Cases_on `t` >> simp[] >> rename1 `BaseT bt` >> Cases_on `bt` >> simp[] >>
+                Cases_on `v` >> simp[vyperValueTheory.evaluate_type_def] >>
+                rpt strip_tac >> gvs[vyperTypingTheory.value_has_type_def, valueEncodingDefsTheory.val_in_memory_def]) >>
              gvs[] >> drule_all typed_aggregate_memory_conditional >> simp[]) >>
          suspend "nocopyown"))
   >>~- ([`ptr_buf_ok _ _ _ _ _ (* g *)`],

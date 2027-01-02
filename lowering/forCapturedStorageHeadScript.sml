@@ -1,5 +1,6 @@
 Theory forCapturedStorageHead
 Ancestors
+  valueInfMemory memoryValueTyping[qualified]
   forCapturedStorageHeadPrefix forIterCondition bodyFullForStorage bodyFullShared bodySimFull
   forCapturedStorageLive slotCopyExecution freshWrites bodyFullPreds
   bodyFullForMemoryElementDispatch bodyFullForArrayScopeInstall[qualified]
@@ -87,7 +88,10 @@ Proof
      simp[]) >>
   qexistsl [`t`,`Gf`,`tnf`] >>
   conj_tac >- first_assum ACCEPT_TAC >>
-  conj_tac >- simp[valueEncodingTypingTheory.value_has_type_val_wf] >>
+  conj_tac >-
+    (`val_in_memory stv v (w2n dw) t.vs_memory` by
+       (first_assum irule >> simp[mem_agree_outside_def]) >>
+     drule_all memoryValueTypingTheory.widened_memory_value_wf >> simp[]) >>
   conj_tac >-
     (gen_tac >> qpat_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) [] (OK t,Gf,tnf)`
       (qspecl_then [`D`,`explicit`] ACCEPT_TAC)) >>
@@ -259,7 +263,10 @@ Proof
   `value_has_type tyv v` by
     (drule_all vyperTypeArgFitsTheory.type_widens_to_value_has_type >> simp[]) >>
   qexists_tac `v` >>
-  simp[valueEncodingTypingTheory.value_has_type_val_wf,
+  `val_wf tyv v` by
+    (gvs[vyperTypeSystemTheory.type_widens_to_def] >>
+     drule_all (cj 1 memoryValueTypingTheory.arg_type_fits_val_wf) >> simp[]) >>
+  simp[
        push_scope_with_var_def,bind_def,return_def,evaluation_state_component_equality]
 QED
 

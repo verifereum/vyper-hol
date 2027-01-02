@@ -455,7 +455,8 @@ Proof
   rpt strip_tac >>
   Cases_on `type_memory_bytes cenv ty` >>
   gvs[compile_copy_memory_def, compile_store_bytestring_def,
-      compile_bytestring_copy_len_def, emitHelperTheory.emit_op_def,
+      compile_bytestring_copy_len_def, contextTheory.compile_bytestring_rounded_len_def,
+      emitHelperTheory.emit_op_def,
       emitHelperTheory.emit_void_def, comp_bind_def, comp_ignore_bind_def,
       comp_return_def, fresh_id_def, fresh_var_def, emit_def] >>
   simp[same_blocks_def, emitted_insts_def, DROP_APPEND1,

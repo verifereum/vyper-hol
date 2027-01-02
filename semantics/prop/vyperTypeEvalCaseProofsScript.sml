@@ -1985,6 +1985,7 @@ Theorem typed_target_place_write_sound:
   accounts_well_typed st.accounts /\
   eval_result_typed (env,cx,st) (PlaceR p) (Type ty) /\
   writable_place_result cx st (PlaceR p) /\ value_runtime_typed env ty v /\
+  (!tr slot ptv. p = StoragePlace tr slot ptv ==> value_no_inf ptv v) /\
   write_place cx p v st = (res,st') ==>
   state_well_typed st' /\ env_consistent env cx st' /\
   accounts_well_typed st'.accounts /\ no_type_error_result res
@@ -1992,6 +1993,8 @@ Proof
   rpt gen_tac >> strip_tac >>
   `runtime_consistent env cx st` by simp[runtime_consistent_def] >>
   gvs[value_runtime_typed_def, eval_result_typed_def, writable_place_result_def] >>
+  `!tr slot ptv. p = StoragePlace tr slot ptv ==> value_no_inf tv v` by
+    (rpt strip_tac >> gvs[runtime_place_typed_storage]) >>
   drule_all write_place_sound >> simp[runtime_consistent_def]
 QED
 

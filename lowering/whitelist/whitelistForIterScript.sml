@@ -175,6 +175,12 @@ Proof
       (expr_abi_decode_target_root target) stmts ==>
       occurs_abi_decode_target target tops` by
     fs[supported_stmt_expr_exists_def] >>
+  `assignable_type env.type_defs typ` by gvs[type_stmt_def, AllCaseEqs()] >>
+  `!v. value_no_inf tv v` by
+    (`env.type_defs = get_tenv cx` by
+       fs[expr_sim_inv_def, vyperTypeInvariantsTheory.env_consistent_def,
+          vyperTypeInvariantsTheory.env_context_consistent_def] >>
+     metis_tac[assignable_type_evaluate_no_inf]) >>
   drule_all array_for_layout_ready >> strip_tac >>
   `name <> id` by metis_tac[optionTheory.NOT_NONE_SOME] >>
   `cenv.ce_alloca_locals /\ supported_program tops /\
@@ -196,8 +202,7 @@ Proof
   >- (rpt gen_tac >> strip_tac >>
       drule (SIMP_RULE std_ss [cs_mono_def] (cj 2 compile_stmt_cs_mono)) >>
       simp[])
-  >- (gen_tac >> strip_tac >> irule dynarray_elements_typed >>
-      simp[] >> qexists_tac `c` >> gvs[])
+  >- (gen_tac >> strip_tac >> drule_all dynarray_elements_typed >> simp[])
   >- (rpt strip_tac >>
       `value_has_type entry.type entry.value` by simp[] >>
       drule_all dynarray_snapshot_memory >> disch_then ACCEPT_TAC)

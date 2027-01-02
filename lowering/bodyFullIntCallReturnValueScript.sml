@@ -217,7 +217,8 @@ Proof
  `eval_operand rbuf.buf_operand stored = SOME (n2w off)` by suspend "root_operand" >>
  `off < dimword (:256)` by decide_tac >>
  `val_store_size rtv v <= 32 * nret` by
-   (drule valueTypingMemoryPropsTheory.value_has_type_memory_wf >>
+   (`val_in_memory rtv v off stored.vs_memory` by fs[bodyPtrDefsTheory.mem_agree_outside_def] >>
+    drule_all (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf) >>
     disch_then (mp_tac o MATCH_MP exprSimPropsTheory.val_store_size_le) >> simp[]) >>
  conj_tac >- suspend "holds" >>
  conj_tac >- suspend "bound" >> suspend "pointer"

@@ -173,7 +173,7 @@ Proof
   first_x_assum irule >> (conj_tac >- (qexists_tac `marks` >> simp[])) >> metis_tac[]
 QED
 
-Triviality immutable_reference_attribute_step:
+Triviality immutable_reference_attribute_step[local]:
   (!a b G tn t J tj u site tag.
      ci_mono a b /\ C a G tn t site tag /\
      (!x w. not_fresh_at a x /\ lookup_var x t = SOME w ==> lookup_var x u = SOME w) /\
@@ -255,7 +255,9 @@ Proof
   `env.type_defs = get_tenv cx` by
     (drule exprBodyPrePropsTheory.expr_sim_inv_mods_env >>
      simp[env_consistent_def,env_context_consistent_def]) >>
-  `?sid. bty = StructT sid` by (Cases_on `bty` >> fs[attribute_type_def]) >> gvs[] >>
+  `?sid. bty = StructT sid` by (Cases_on `bty` >> fs[attribute_type_def] >>
+     rename1 `attribute_type _ (BaseT basety) _ = SOME _` >>
+     Cases_on `basety` >> gvs[attribute_type_def]) >> gvs[] >>
   Cases_on `compile_target_reference compile_expr cenv bt sa` >>
   rename1 `compile_target_reference _ _ _ _ = (res,sm)` >> Cases_on `res` >>
   rename1 `compile_target_reference _ _ bt sa = ((rb,anc),sm)` >>

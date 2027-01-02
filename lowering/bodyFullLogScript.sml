@@ -276,11 +276,15 @@ Proof
        (qspec_then `addr` (drule_then (mp_tac o Q.AP_TERM `EL 0` o cj 1))) >>
      simp[valueEncodingProofsTheory.EL_mem_bytes_at]) >>
   simp[] >> gen_tac >> disch_tac >>
+  `val_wf tv v` by
+    (`val_in_memory tv v (w2n w) s.vs_memory` by
+       (first_assum irule >> simp[bodyPtrDefsTheory.mem_agree_outside_def]) >>
+     drule_all_then ACCEPT_TAC (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf)) >>
   irule robust_val_in_memory_window_transport >>
-  conj_tac >- simp[valueTypingMemoryPropsTheory.value_has_type_memory_wf] >>
+  conj_tac >- simp[] >>
   qexistsl_tac [`tn.t_mem`,`tu.t_mem`,`type_memory_size tv`,`s.vs_memory`,`u.vs_memory`] >>
   `val_footprint tv v <= type_memory_size tv` by
-    simp[val_footprint_le,valueTypingMemoryPropsTheory.value_has_type_memory_wf] >>
+    simp[val_footprint_le] >>
   simp[] >> rpt strip_tac >>
   `i < lo` by decide_tac >>
   qpat_assum `!j. j < lo ==> _` (drule_then (drule_then ACCEPT_TAC o cj 2))
@@ -521,7 +525,8 @@ Theorem log_saved_data_layout[local]:
   vyper_to_abi_list (get_tenv cx) (MAP SND rows) vs = SOME avs /\
   ats = vyper_to_abi_types (get_tenv cx) (MAP SND rows) /\
   bytes = enc (Tuple ats) (ListV avs) /\
-  sfields_tenv_consistent cenv.ce_struct_fields (get_tenv cx) ==>
+  sfields_tenv_consistent cenv.ce_struct_fields (get_tenv cx) /\
+  abi_size_bound cenv.ce_struct_fields (TupleT (MAP SND rows)) < 2 ** 256 ==>
   LENGTH bytes <= abi_size_bound cenv.ce_struct_fields (TupleT (MAP SND rows)) /\
   LIST_REL abi_encoder_layout_valid ats avs /\
   LIST_REL (\row at. abi_embedded_static_size cenv.ce_struct_fields (SND row) =
@@ -1017,19 +1022,19 @@ Proof
           combinTheory.o_DEF, Abbr `decl`] >> simp[EVERY_MEM] >>
      qpat_assum `EVERY (well_formed_type (get_tenv cx)) _`
        (ACCEPT_TAC o REWRITE_RULE [EVERY_MEM, well_formed_type_def])) >>
-  `LIST_REL (\ty v. ?tv. evaluate_type (get_tenv cx) ty = SOME tv /\ value_has_type tv v)
-     decl vs` by
-    (imp_res_tac vyperTypeABITheory.OPT_MMAP_LIST_REL >>
-     fs[LIST_REL_EL_EQN] >> metis_tac[log_compatible_declared_value]) >>
-  `EVERY (well_formed_type (get_tenv cx)) src` by
-    (imp_res_tac vyperTypeABITheory.OPT_MMAP_LIST_REL >>
-     fs[LIST_REL_EL_EQN, EVERY_EL, well_formed_type_def] >> metis_tac[IS_SOME_EXISTS]) >>
   `EVERY (assignable_type (get_tenv cx)) decl` by
     (fs[EVERY_MEM] >> rpt strip_tac >>
      irule supported_nested_linked_assignable >>
      metis_tac[linked_log_struct_headers]) >>
+  `LIST_REL (\ty v. ?tv. evaluate_type (get_tenv cx) ty = SOME tv /\ value_has_type tv v)
+     decl vs` by
+    (imp_res_tac vyperTypeABITheory.OPT_MMAP_LIST_REL >>
+     fs[LIST_REL_EL_EQN, EVERY_EL] >> metis_tac[log_compatible_declared_value]) >>
+  `EVERY (well_formed_type (get_tenv cx)) src` by
+    (imp_res_tac vyperTypeABITheory.OPT_MMAP_LIST_REL >>
+     fs[LIST_REL_EL_EQN, EVERY_EL, well_formed_type_def] >> metis_tac[IS_SOME_EXISTS]) >>
   `EVERY (assignable_type (get_tenv cx)) src` by
-    metis_tac[cj 2 arg_type_fits_source_assignable] >>
+    metis_tac[cj 2 annassignRelayoutSourceTheory.arg_type_fits_source_assignable] >>
   drule_then strip_assume_tac internalReturnMemoryMemTheory.expr_sim_inv_mods_memory_layout >>
   `!ty. MEM ty src ==>
     abi_enc_plan (get_tenv cx) ty (type_to_abi_enc_info cenv.ce_struct_fields cenv ty)` by
@@ -1718,7 +1723,8 @@ Resume compile_log_frag_full_from_arguments[direct_data]:
   mp_tac (Q.INST [`rows` |-> `data_rows`,`vs` |-> `dvs`,`es` |-> `mid`,
     `s` |-> `t`,`G` |-> `G1`,`tn` |-> `tn1`,`front` |-> `sm`]
     (SPEC_ALL log_saved_data_layout)) >>
-  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+    fs[Abbr `capacity`,wordsTheory.dimword_def]) >>
   qpat_assum `Abbrev (capacity = _)`
     (rewrite_tac o single o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
   strip_tac >>

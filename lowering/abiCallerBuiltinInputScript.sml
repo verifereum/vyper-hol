@@ -145,7 +145,9 @@ Theorem abi_caller_coherent_from_metadata:
     LIST_REL (abi_decoder_coherent ce env sf) tys tvs)
 Proof
   strip_tac >> ho_match_mp_tac vyper_to_abi_type_ind >>
-  conj_tac >- simp[abi_decoder_base_caller_coherent] >>
+  conj_tac
+  >- (simp[assignable_type_def] >> rpt strip_tac >>
+      irule abi_decoder_base_caller_coherent >> Cases_on `bt` >> fs[]) >>
   conj_tac
   >- (rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
       gvs[Once assignable_type_def] >>

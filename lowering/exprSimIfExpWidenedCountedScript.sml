@@ -1,5 +1,6 @@
 Theory exprSimIfExpWidenedCounted
 Ancestors
+  memoryValueTyping[qualified] valueInfMemory[qualified]
   placeTypedCopyRecursivePath exprSimCopy exprSimStorageCopy typedMemoryCopy
   valueEncoding valueEncodingTyping vyperTypeSystem venomState
   exprSimAlloc fragGasSeq fragGasMode context emitHelperProps venomExecSemantics
@@ -59,7 +60,13 @@ Theorem typed_store_counted_semantic_frame:
     t.vs_inst_idx = LENGTH sb.cs_current_insts
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
-  `val_wf stv v /\ val_wf dtv v` by metis_tac[value_has_type_val_wf] >>
+  `val_wf stv v` by
+    (drule_all (CONJUNCT1 valueInfMemoryTheory.typed_value_in_memory_wf) >> simp[]) >>
+  `val_wf dtv v` by
+    (irule (CONJUNCT1 memoryValueTypingTheory.arg_type_fits_val_wf) >>
+     goal_assum (drule_at (Pat `val_wf _ _`)) >>
+     goal_assum (drule_at (Pat `evaluate_type _ sty = _`)) >>
+     goal_assum (drule_at (Pat `evaluate_type _ dty = _`)) >> fs[type_widens_to_def]) >>
   drule_all compile_store_memory_typed_forward_run >>
   disch_then (qspec_then `ctx` strip_assume_tac) >>
   qexists_tac `t` >> simp[] >>

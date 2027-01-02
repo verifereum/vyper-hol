@@ -51,14 +51,15 @@ QED
 
 Theorem tuple_place_linked_write_outcome:
   state_well_typed ee /\ runtime_place_typed cx ee p tv /\
-  runtime_place_writable cx ee p /\ value_has_type tv v /\ storage_place_region cx p /\
+  runtime_place_writable cx ee p /\ value_has_type tv v /\ value_no_inf tv v /\ storage_place_region cx p /\
   ~immutable_root cx bt /\ eval_target_place cx bt es = (INL p,ee) /\
   write_place cx p v ee = (res,ff) ==>
   res = INL () \/
   (?tr slot tv. p = StoragePlace tr slot tv /\ cx.txn.is_static /\
     res = INR (Error (RuntimeError "write in static context")) /\ ff = ee)
 Proof
-  strip_tac >> drule_all_then assume_tac write_place_no_type_error >>
+  strip_tac >> `no_type_error_result res` by
+    metis_tac[write_place_no_type_error] >>
   Cases_on `p`
   >- (Cases_on `cx.txn.is_static` >>
       gvs[write_place_def, write_storage_slot_eq, AllCaseEqs(), no_type_error_result_def])

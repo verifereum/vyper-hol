@@ -77,7 +77,7 @@ Theorem code_array_selected_post_tail[local]:
   evaluate_type (get_tenv cx) et = SOME etv /\
   val_wf (ArrayTV etv bd) (ArrayV av) /\
   array_index (ArrayTV etv bd) av i = SOME v /\
-  val_wf etv v /\ value_has_type etv v /\
+  value_has_type etv v /\
   read_result cx child fin = (INL v,fin) /\
   j = (case bd of Fixed _ => 0 | Dynamic _ => 32) + Num i * type_memory_size etv /\
   eval_operand dst sf = SOME (w + n2w j) /\
@@ -628,8 +628,6 @@ Resume subscript_array_framed_code_full[valid_selection]:
     metis_tac[vyperTypeValuesTheory.evaluate_type_well_formed_type_value] >>
   `value_has_type etv x` by
     metis_tac[vyperAssignPreservesTypeTheory.array_index_has_type] >>
-  `val_wf etv x` by
-    metis_tac[valueTypingMemoryPropsTheory.value_has_type_memory_wf] >>
   `!id path'. child = PlaceR (MemoryPlace id path') <=>
      ?path. path' = path ++ [ValueSubscript (IntV
        (if is_signed_type (expr_type e2) then w2i iw else &w2n iw))] /\

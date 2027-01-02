@@ -1,5 +1,6 @@
 Theory exprSimIfExpWidenedArmCounted
 Ancestors
+  valueInfMemory[qualified]
   exprSimIfExpWidenedCounted exprSimIfExpWidenedBytesCounted exprSimIfExpWidenedReattach
   exprSimIfExpWidenedNoCopy exprSimIfExpWidenedAdapter exprSimIfExpWidenedProvenance
   exprSimIfExpWidenedPhysicalType exprSimIfExpWidenedOwnedProvenance
@@ -165,7 +166,10 @@ Resume compile_nocopy_ifexp_post_refs[layout]:
   reverse conj_tac >- (rpt strip_tac >> gvs[]) >>
   irule vv_own_memory_transport >>
   goal_assum (drule_at (Pat `vv_own _ _ _ _ _ _ _ _ _`)) >>
-  metis_tac[expr_type_def, value_has_type_val_wf]
+  qpat_assum `expr_post H _ _ _ _ (IfExp _ _ _ _) _ _ _ _ _ _ _ _`
+    (strip_assume_tac o PURE_REWRITE_RULE[expr_post_def]) >>
+  fs[expr_type_def, expr_val_rel_def] >>
+  metis_tac[CONJUNCT1 valueInfMemoryTheory.typed_value_in_memory_wf]
 QED
 
 Finalise compile_nocopy_ifexp_post_refs
@@ -329,7 +333,7 @@ Proof
     fs[typed_copy_state_frame_def, venom_state_component_equality] >>
   qexists_tac `t` >> simp[] >> (conj_tac >- suspend "post" >>
   `val_wf dtv v /\ val_footprint dtv v <= type_memory_size dtv` by
-    metis_tac[cj 1 value_has_type_val_wf, val_footprint_le] >>
+    metis_tac[cj 1 valueInfMemoryTheory.typed_value_in_memory_wf, val_footprint_le] >>
   `sa.cs_next_id < sb.cs_next_id` by
     (drule typed_return_store_mono >> simp[ci_mono_def] >> decide_tac) >>
   `t.vs_allocas = u.vs_allocas /\ eval_operand (Var p) t = SOME w` by
@@ -348,7 +352,7 @@ QED
 
 Resume changed_aggregate_post_path_fields[post]:
   markerLib.RESUME_TAC >> (
-  `val_wf dtv v` by metis_tac[cj 1 value_has_type_val_wf] >>
+  `val_wf dtv v` by metis_tac[cj 1 valueInfMemoryTheory.typed_value_in_memory_wf] >>
   `val_footprint dtv v <= type_memory_size dtv` by metis_tac[val_footprint_le] >>
   `sa.cs_next_id < sb.cs_next_id` by
     (drule typed_return_store_mono >> simp[ci_mono_def] >> decide_tac) >>
@@ -603,7 +607,7 @@ Proof
      simp[venom_state_component_equality]) >>
   qexists_tac `t` >> simp[] >> (conj_tac >- suspend "post" >>
   `val_wf tvt v /\ val_footprint tvt v <= type_memory_size tvt` by
-    metis_tac[cj 1 value_has_type_val_wf, val_footprint_le] >>
+    metis_tac[cj 1 valueInfMemoryTheory.typed_value_in_memory_wf, val_footprint_le] >>
   `sa.cs_next_id < sb.cs_next_id` by decide_tac >>
   `t.vs_allocas = u'.vs_allocas` by
     (qpat_x_assum `t with <|vs_memory := _; vs_vars := _; vs_inst_idx := _|> = u'` mp_tac >>
@@ -625,7 +629,7 @@ QED
 
 Resume compile_bytes_ifexp_post_path_fields[post]:
   markerLib.RESUME_TAC >> (
-  `val_wf tvt v` by metis_tac[cj 1 value_has_type_val_wf] >>
+  `val_wf tvt v` by metis_tac[cj 1 valueInfMemoryTheory.typed_value_in_memory_wf] >>
   `val_footprint tvt v <= type_memory_size tvt` by metis_tac[val_footprint_le] >>
   `t.vs_allocas = u'.vs_allocas` by
     (qpat_x_assum `t with <|vs_memory := _; vs_vars := _; vs_inst_idx := _|> = u'` mp_tac >>

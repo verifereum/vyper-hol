@@ -14,7 +14,7 @@ Theorem array_copy_frame_source:
     memory_value_rel atv v src_off after_mem
 Proof
   rpt gen_tac >> disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
-  drule value_has_type_val_wf >> DISCH_TAC >>
+  drule_all (CONJUNCT1 typed_memory_value_rel_wf) >> DISCH_TAC >>
   qpat_x_assum `array_copy_frame _ _ _ _ _` (mp_tac o REWRITE_RULE [array_copy_frame_def]) >>
   disch_then (qspecl_then [`atv`, `v`, `src_off`] mp_tac) >>
   impl_tac >- (rpt conj_tac >> first_assum MATCH_ACCEPT_TAC) >> simp[]

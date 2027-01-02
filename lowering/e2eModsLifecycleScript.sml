@@ -319,7 +319,9 @@ Theorem transaction_world_storage_handoff_mods:
   (!slot tv. MEM (F, slot, tv) R2 /\ ~MEM (F, slot, tv) (FST H) ==>
     slots_in_range
       (lookup_account tx.target (transaction_world am r es').accounts).storage
-      (w2n slot) tv) ==>
+      (w2n slot) tv) /\
+  (!slot tv. MEM (T,slot,tv) R2 /\ ~MEM (T,slot,tv) (FST H) ==>
+    slots_in_range empty_storage (w2n slot) tv) ==>
   storage_well_formed_on cx2 (initial_state (transaction_world am r es') []) R2 /\
   (transaction_world am r es').tStorage tx.target = empty_storage
 Proof
@@ -352,8 +354,16 @@ Resume transaction_world_storage_handoff_mods[unchanged_world]:
   rw[transaction_world_def, vyperStorageFootprintTheory.storage_well_formed_on_def] >>
   rename1 `MEM (tr, slot, tv) R2` >> Cases_on `tr`
   >- (simp[vyperStorageBackendTheory.get_storage_def, vyperInterpreterTheory.initial_state_def] >>
-      irule (CONJUNCT1 vyperLookupStorageTheory.slots_in_range_zero_reads) >>
-      simp[vyperStorageTheory.read_slot_def, lookup_storage_def, empty_storage_def]) >>
+      Cases_on `MEM (T,slot,tv) (FST (storage_trace_horizon obs))`
+      >- (qpat_assum `valid_horizon _ _ _ obs`
+            (mp_tac o REWRITE_RULE [vyperStorageFootprintTheory.valid_horizon_def,
+                                   vyperStorageFootprintTheory.storage_well_formed_on_def]) >>
+          strip_tac >>
+          qpat_x_assum `!b n ty. MEM (b,n,ty) (FST (storage_trace_horizon obs)) ==> _`
+            (qspecl_then [`T`, `slot`, `tv`] mp_tac) >>
+          simp[vyperStorageBackendTheory.get_storage_def,
+               vyperInterpreterTheory.initial_state_def, initial_evaluation_context_def]) >>
+      metis_tac[]) >>
   Cases_on `MEM (F, slot, tv) (FST (storage_trace_horizon obs))` >>
   gvs[transaction_world_def, lookup_account_def, vyperStorageBackendTheory.get_storage_def,
       vyperInterpreterTheory.initial_state_def] >>

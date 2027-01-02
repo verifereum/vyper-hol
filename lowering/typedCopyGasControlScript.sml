@@ -17,12 +17,15 @@ Proof
   >- simp[compile_copy_memory_dynamic_def, entry_action_emit_void]
   >- (simp[compile_with_byte_offset_def] >> IF_CASES_TAC >>
       simp[entry_action_return, entry_action_emit_op]) >>
-  rewrite_tac[compile_store_bytestring_def, compile_bytestring_copy_len_def] >>
+  rewrite_tac[compile_store_bytestring_def, compile_bytestring_copy_len_def,
+      contextTheory.compile_bytestring_rounded_len_def] >>
   irule entry_action_bind >> simp[entry_action_emit_void] >>
+  irule entry_action_bind >>
+  simp[entry_action_emit_op, pairTheory.FORALL_PROD] >>
   irule entry_action_bind >> simp[entry_action_emit_op] >> gen_tac >>
   irule entry_action_bind >> simp[entry_action_emit_op] >> gen_tac >>
   simp[] >> irule entry_action_bind >> simp[entry_action_emit_op] >> gen_tac >>
-  irule entry_action_bind >> simp[entry_action_emit_op]
+  irule entry_action_bind >> simp[entry_action_emit_op, entry_action_return]
 QED
 
 Theorem typed_copy_entry_family:
@@ -145,6 +148,7 @@ Proof
        emit_def, comp_ignore_bind_def, comp_bind_def, comp_return_def] >>
       metis_tac[APPEND_ASSOC]) >>
   simp[compile_store_bytestring_def, compile_bytestring_copy_len_def,
+      contextTheory.compile_bytestring_rounded_len_def,
        fresh_label_action_def, fresh_label_step_def, opened_labels_open,
        entry_shape_def, emit_op_def, emit_void_def, emit_inst_def,
        fresh_id_def, fresh_var_def, emit_def, comp_ignore_bind_def,

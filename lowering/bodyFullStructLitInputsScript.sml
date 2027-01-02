@@ -1,6 +1,7 @@
 (* Store-input projection at the same endpoint returned by joint unwrap. *)
 Theory bodyFullStructLitInputs
 Ancestors
+  valueInfMemory[qualified]
   bodyFullStructLitPhysical bodyFullStructLitAdd bodyFullUnwrap
   assignBasePtrBoundary exprSimMemDefs bodyPtrDefs
   loweringStateRelDefs loweringPosts
@@ -50,7 +51,11 @@ Proof
   disch_then (qx_choose_then `sw` strip_assume_tac) >>
   `op_taint tn op = {}` by fs[ptr_val_ok_def] >>
   qexistsl_tac [`stv`, `sw`] >>
-  simp[valueTypingMemoryPropsTheory.value_has_type_memory_wf] >>
+  `val_wf stv v` by
+    (irule (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf) >> simp[] >>
+     qexistsl_tac [`s.vs_memory`, `w2n sw`] >>
+     first_assum irule >> simp[bodyPtrDefsTheory.mem_agree_outside_def]) >>
+  simp[] >>
   strip_tac >>
   irule assignBasePtrBoundaryTheory.ptr_buf_ok_read_covers >>
   simp[] >> qexistsl_tac [`ce`, `e`] >> simp[]

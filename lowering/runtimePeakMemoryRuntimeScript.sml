@@ -21,8 +21,8 @@ fun windows_tac thms =
     COND_CASES_TAC, BasicProvers.TOP_CASE_TAC]);
 
 Theorem dalloca_windows_guarded_body:
-  (!env lc rt. env.ce_func_defaults = ce.ce_func_defaults ==>
-     preserves_dalloca_windows window (compile_stmts env lc rt fbody)) ==>
+  preserves_dalloca_windows window
+    (compile_stmts ce NoLoop (case ret of SOME t => t | NONE => BaseT BoolT) fbody) ==>
   preserves_dalloca_windows window
     (compile_guarded_body ce nr key tr view fbody ret)
 Proof
@@ -30,8 +30,9 @@ Proof
 QED
 
 Theorem dalloca_windows_external_function_body:
-  (!env lc rt. env.ce_func_defaults = ce.ce_func_defaults ==>
-     preserves_dalloca_windows window (compile_stmts env lc rt fbody)) ==>
+  (!env. env.ce_func_defaults = ce.ce_func_defaults ==>
+     preserves_dalloca_windows window
+       (compile_stmts env NoLoop (case ret of SOME t => t | NONE => BaseT BoolT) fbody)) ==>
   preserves_dalloca_windows window
     (compile_external_function_body ce args nr key tr view fbody ret)
 Proof
@@ -43,8 +44,8 @@ Proof
 QED
 
 Theorem dalloca_windows_fallback_body:
-  (!env lc rt. env.ce_func_defaults = ce.ce_func_defaults ==>
-     preserves_dalloca_windows window (compile_stmts env lc rt fbody)) ==>
+  preserves_dalloca_windows window
+    (compile_stmts ce NoLoop (case ret of SOME t => t | NONE => BaseT BoolT) fbody) ==>
   preserves_dalloca_windows window
     (compile_fallback_body ce pay nr key tr view fbody ret)
 Proof
@@ -64,8 +65,10 @@ Proof
 QED
 
 Theorem dalloca_windows_internal_function:
-  (!env lc rt. env.ce_func_defaults = ce.ce_func_defaults ==>
-     preserves_dalloca_windows window (compile_stmts env lc rt fbody)) ==>
+  (!env return_pc. env.ce_func_defaults = ce.ce_func_defaults /\
+     env.ce_return_pc = SOME (PtrVar return_pc 0) ==>
+     preserves_dalloca_windows window
+       (compile_stmts env NoLoop (case ret of SOME t => t | NONE => BaseT BoolT) fbody)) ==>
   preserves_dalloca_windows window
     (compile_internal_function ce params buf nr key tr view ctor imm_size fbody ret)
 Proof
@@ -150,8 +153,9 @@ Proof
 QED
 
 Theorem dalloca_windows_common_function_body:
-  (!env lc rt. env.ce_func_defaults = ce.ce_func_defaults ==>
-     preserves_dalloca_windows window (compile_stmts env lc rt fbody)) ==>
+  (!env. env.ce_func_defaults = ce.ce_func_defaults ==>
+     preserves_dalloca_windows window
+       (compile_stmts env NoLoop (case ret of SOME t => t | NONE => BaseT BoolT) fbody)) ==>
   preserves_dalloca_windows window
     (compile_common_function_body ce args kwvars nr key tr view fbody ret)
 Proof
@@ -185,16 +189,22 @@ Definition runtime_external_job_windows_def:
   runtime_external_job_windows window (ExternalLegacyJob pkg) =
     runtime_external_package_windows window pkg /\
   runtime_external_job_windows window (ExternalCommonJob common kwvars) =
-    (!env lc rt. env.ce_func_defaults = common.ec_env.ce_func_defaults ==>
-      preserves_dalloca_windows window (compile_stmts env lc rt common.ec_body))
+    (~is_inf_bytestring_type (case common.ec_return of SOME t => t | NONE => BaseT BoolT) /\
+     (!env. env.ce_func_defaults = common.ec_env.ce_func_defaults ==>
+      preserves_dalloca_windows window
+        (compile_stmts env NoLoop
+           (case common.ec_return of SOME t => t | NONE => BaseT BoolT) common.ec_body)))
 End
 
 Definition runtime_external_group_windows_def:
   runtime_external_group_windows window (ExternalSingle sel pkg) =
     runtime_external_package_windows window pkg /\
   runtime_external_group_windows window (ExternalDefaults common entries specs offset) =
-    ((!env lc rt. env.ce_func_defaults = common.ec_env.ce_func_defaults ==>
-        preserves_dalloca_windows window (compile_stmts env lc rt common.ec_body)) /\
+    (~is_inf_bytestring_type (case common.ec_return of SOME t => t | NONE => BaseT BoolT) /\
+     (!env. env.ce_func_defaults = common.ec_env.ce_func_defaults ==>
+      preserves_dalloca_windows window
+        (compile_stmts env NoLoop
+           (case common.ec_return of SOME t => t | NONE => BaseT BoolT) common.ec_body)) /\
      (!e ct. MEM e (MAP (\(_,_,d). d) specs) ==>
         preserves_dalloca_windows window (compile_expr common.ec_env ct e)))
 End

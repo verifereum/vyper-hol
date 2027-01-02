@@ -21,12 +21,12 @@ Theorem abi_encoder_source_window_robust:
       abi_encoder_window_input ei ct rv sb (val_footprint tv v) mem
 Proof
   strip_tac >>
-  drule_all (cj 1 vyperABIValidTheory.vyper_to_abi_enc_le_size_bound) >>
-  strip_tac >>
+  `val_in_memory tv v sb initial_mem` by
+    (first_x_assum irule >> simp[mem_agree_outside_def]) >>
+  `LENGTH (enc (vyper_to_abi_type env ty) av) <= vyper_abi_size_bound env ty` by
+    (drule_all abi_encoder_live_source_window >> metis_tac[]) >>
   Cases_on `val_footprint tv v = type_memory_size tv`
-  >- (`val_in_memory tv v sb initial_mem` by
-        (first_x_assum irule >> simp[mem_agree_outside_def]) >>
-      drule (cj 1 abi_encoder_uniform_value_source) >>
+  >- (drule (cj 1 abi_encoder_uniform_value_source) >>
       disch_then (qx_choose_then `ct` strip_assume_tac) >>
       qpat_x_assum `!tv v av sb mem0. _` drule_all >>
       disch_then (qx_choose_then `rv` strip_assume_tac) >>
@@ -55,5 +55,7 @@ Proof
     simp[vyper_to_abi_def] >>
   `val_in_memory (BaseTV (StringT n)) (StringV str) sb mem` by
     metis_tac[] >>
-  drule_all abi_encoder_window_string_source >> simp[ADD_COMM]
+  drule_all abi_encoder_window_string_source >>
+  disch_then (mp_tac o PURE_REWRITE_RULE [listTheory.LENGTH_MAP, Q.SPEC `32:num` ADD_COMM]) >>
+  simp[]
 QED

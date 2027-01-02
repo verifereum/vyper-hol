@@ -59,7 +59,11 @@ Proof
   >- (rename1 `supported_function_return tops vis ret` >>
       Cases_on `vis` >>
       simp[function_header_ok_def, supported_function_return_def,
-           supported_return_type_def] >>
+           supported_return_type_def] >> strip_tac >>
+      `!r. is_inf_bytestring_type r ==> r = BaseT BytesInfT \/ r = BaseT StringInfT` by
+        (Cases >> simp[vyperTypeSystemTheory.is_inf_bytestring_type_def] >>
+         rename1 `BaseT bt` >> Cases_on `bt` >>
+         simp[vyperTypeSystemTheory.is_inf_bytestring_type_def]) >>
       metis_tac[assignable_type_supported_place])
   >- (Cases_on `v0` >> Cases_on `o'` >>
       simp[check_toplevel_decl_def, supported_declaration_header_def,
@@ -196,6 +200,7 @@ Proof
   gvs[FLOOKUP_DRESTRICT_SOME] >> PairCases_on `k` >>
   drule_all build_contract_type_artifact_fn_sigs_declared_sound >>
   strip_tac >> gvs[AllCaseEqs()] >>
+  Cases_on `vis` >> gvs[include_fn_sig_def] >>
   drule_all checked_single_decl_any >>
   simp[check_toplevel_decl_def, type_env_all_modules_def, FUNION_FEMPTY_2,
        GSYM type_env_def]

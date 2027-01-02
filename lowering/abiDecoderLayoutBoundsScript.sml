@@ -62,6 +62,7 @@ Proof
 QED
 
 Theorem abi_decoder_primitive_base_stride:
+  ~is_inf_bytestring_type (BaseT bt) /\
   type_to_abi_dec_info sf ce (BaseT bt) = DecPrimWord clamp ==>
   ~is_abi_dynamic sf (BaseT bt) /\
   abi_embedded_static_size sf (BaseT bt) = 32

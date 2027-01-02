@@ -6,6 +6,7 @@
    selection reads no gas, so it runs alike under every gas tail. *)
 Theory bodyAttributeMemory
 Ancestors
+  vyperAssignPreservesType[qualified]
   bodyFieldMemoryProps exprSimAttribute exprSimAttributeFields
   exprSimAttributeProps exprSimFieldLayout stmtSimForced
   exprSimMemDefs exprSimHyps exprSimHypsDefs exprSimSource exprSimUnwrap
@@ -162,7 +163,7 @@ QED
    and then the field is empty too. *)
 Theorem attr_field_bound_arith[local]:
   !fields fs fld ftv fv (w:bytes32) next.
-  fields_layout fields fs /\ ALOOKUP fs fld = SOME ftv /\ val_wf ftv fv /\
+  fields_layout fields fs /\ ALOOKUP fs fld = SOME ftv /\ value_has_type ftv fv /\
   (type_memory_size_fields fs = 0 \/
    w2n w + type_memory_size_fields fs <= next) /\
   next < dimword (:256) ==>
@@ -174,7 +175,7 @@ Theorem attr_field_bound_arith[local]:
      <= next)
 Proof
   rpt gen_tac >> strip_tac >> drule_all struct_field_offset_le >> strip_tac >>
-  drule val_store_size_le >> strip_tac
+  drule typed_value_layout_bounds >> strip_tac
   >- (`type_memory_size ftv = 0` by decide_tac >> simp[]) >>
   `w2n (w + n2w (struct_field_offset fields fld)) =
    w2n w + struct_field_offset fields fld` by
@@ -217,10 +218,9 @@ Proof
              val_store_size_def, type_memory_size_def] >>
          metis_tac[]) >>
       `value_has_type (StructTV fs) (StructV vals)` by metis_tac[] >>
-      drule value_has_type_memory_wf >> strip_tac >>
-      `val_wf ftv fv` by
-        (irule fields_val_wf_field >> gvs[val_wf_def, value_has_type_def] >>
-         metis_tac[]) >>
+      `value_has_type ftv fv` by
+        (fs[value_has_type_def] >> drule_all vyperAssignPreservesTypeTheory.struct_field_has_type >>
+         gvs[]) >>
       `u.vs_alloca_next < dimword (:256)` by
         metis_tac[vv_post_def, stmt_state_rel_def, alloca_room_next_lt] >>
       qspecl_then

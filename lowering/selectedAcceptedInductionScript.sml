@@ -38,7 +38,7 @@ Proof
   strip_tac >> ho_match_mp_tac calldata_coherent_induction >>
   rpt conj_tac >> rpt gen_tac >> strip_tac
   >- (irule selected_atomic_accepts >> Cases_on `bt` >>
-      gvs[is_word_type_def, is_bytestring_type_def] >>
+      gvs[is_word_type_def, is_bytestring_type_def, abi_decoder_scalar_valid_def] >>
       rename1 `BytesT bound` >> Cases_on `bound` >>
       gvs[is_word_type_def, is_bytestring_type_def, abi_decoder_scalar_valid_def])
   >- (irule selected_atomic_accepts >> simp[is_word_type_def])

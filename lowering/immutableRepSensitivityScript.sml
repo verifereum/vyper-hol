@@ -2,7 +2,7 @@
 Theory immutableRepSensitivity
 Ancestors
   immSectionDead representationCleanPtr bodyPtrDefs valueEncoding
-  valueEncodingDefs valueEncodingProofs valueEncodingTyping
+  valueEncodingDefs valueEncodingProofs memoryValueFrame
   exprSimAggregateEncoding vyperValue vyperTyping vyperAST
   arithmetic words list alist pair pred_set
 
@@ -60,7 +60,7 @@ Proof
   >- (simp[] >>
       `value_has_type tv (EL k vs)` by
         fs[value_has_type_def, all_have_type_EVERY, EVERY_EL] >>
-      `val_wf tv (EL k vs)` by metis_tac[value_has_type_val_wf] >>
+      `val_wf tv (EL k vs)` by fs[val_wf_def, elems_val_wf_every, EVERY_EL] >>
       `!m. mem_agree_outside dirty mem m ==>
         val_in_memory tv (EL k vs) (a+32+k*type_memory_size tv) m` by
         (rpt strip_tac >> irule elems_in_memory_EL >> simp[] >>
@@ -118,7 +118,8 @@ Proof
           simp[mem_dead_bytes_def] >>
           rpt (first_x_assum (qspec_then `a+j` mp_tac)) >>
           simp[] >> decide_tac) >>
-      Cases_on `v` >> simp[value_has_type_def, default_value_def]
+      Cases_on `v` >> simp[value_has_type_def, default_value_def,
+        val_wf_def]
       >~ [`BaseTV (StringT n)`]
       >- (rpt strip_tac >>
           drule robust_val_in_memory_string_clean >> strip_tac >>
@@ -300,6 +301,7 @@ Proof
   `!m. mem_agree_outside dirty mem m ==>
        val_in_memory (ArrayTV tv (Fixed n)) (ArrayV (SArrayV kvs)) a m`
     by metis_tac[] >>
+  `kvs_val_wf kvs tv n` by gvs[val_wf_def] >>
   qpat_x_assum `well_formed_type_value (ArrayTV _ _) /\ _` kall_tac >>
   gvs[type_memory_size_def] >> rpt strip_tac >>
   `0 < type_memory_size tv` by
@@ -315,11 +317,13 @@ Proof
          val_in_memory tv w (a + (j DIV type_memory_size tv) * type_memory_size tv) m)` by
     (Cases_on `ALOOKUP kvs (j DIV type_memory_size tv)`
      >- (qexists_tac `default_value tv` >>
-         simp[val_wf_default_value_proof] >> metis_tac[]) >>
+         simp[] >>
+         metis_tac[val_in_memory_default_val_wf, mem_agree_outside_def]) >>
      rename1 `ALOOKUP kvs _ = SOME w` >>
      `value_has_type tv w` by metis_tac[sparse_has_type_lookup] >>
      qexists_tac `w` >>
-     simp[value_has_type_val_wf] >> metis_tac[kvs_in_memory_lookup, MULT_COMM]) >>
+     simp[] >>
+     metis_tac[kvs_val_wf_mem, ALOOKUP_MEM, kvs_in_memory_lookup, MULT_COMM]) >>
   `a + (j DIV type_memory_size tv) * type_memory_size tv +
      j MOD type_memory_size tv = a+j` by decide_tac >>
   `mem_dead_bytes mem (a + (j DIV type_memory_size tv) * type_memory_size tv)

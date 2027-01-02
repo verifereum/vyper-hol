@@ -1,5 +1,6 @@
 Theory bodyFullExtendImmutablePost
 Ancestors
+  valueInfMemory[qualified]
   immutableLinkedPathFrame immutableRootLinkedPost
   immutableRegionTypingProps bodyInvCodeProps exprSimHypsDefs exprLoweringProps
   exprSimConvertFromBytes stateRelProj loweringStateRelDefs stmtSimDefs
@@ -162,11 +163,15 @@ Proof
          mem_bytes_at b n q.vs_memory = mem_bytes_at b n s.vs_memory` by simp[Abbr `q`] >>
   `!i. ~(off+k <= i /\ i < off+k+type_memory_size ptv) /\ i IN tm.t_mem ==>
        i IN tn.t_mem` by (simp[Abbr `tm`] >> metis_tac[]) >>
+  `val_wf ptv v` by
+    (irule (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf) >> simp[] >>
+     qexistsl_tac [`t.vs_memory`, `off+k`] >>
+     first_assum irule >> simp[bodyPtrDefsTheory.mem_agree_outside_def]) >>
   `!m. mem_agree_outside tm.t_mem q.vs_memory m ==> val_in_memory ptv v (off+k) m` by
     (rpt strip_tac >> irule robust_val_in_memory_window_transport >>
      qpat_assum `mem_agree_outside _ _ m` (irule_at Any) >>
      qexistsl [`t.vs_memory`,`type_memory_size ptv`,`tf.t_mem`] >>
-     simp[Abbr `q`,Abbr `tm`,value_has_type_memory_wf,val_footprint_le]) >>
+     simp[Abbr `q`,Abbr `tm`,val_footprint_le]) >>
   conj_tac
   >- (`val_in_memory ptv v (off+k) q.vs_memory` by
         (first_x_assum irule >> simp[mem_agree_outside_def]) >>

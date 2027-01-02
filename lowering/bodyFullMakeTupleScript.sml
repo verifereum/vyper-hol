@@ -1,6 +1,7 @@
 (* Tuple MakeArray: one allocation and the joint full-H element loop. *)
 Theory bodyFullMakeTuple
-Ancestors exprSimDefs[qualified,ignore_grammar]
+Ancestors
+  vyperTypeEvalCaseProofs[qualified] exprSimDefs[qualified,ignore_grammar]
   bodyFullMakeArrayResultDefs bodyFullMakeArrayInit bodyFullMakeArrayLoop
   bodyFullPreds bodySimFull bodyMemTupleLayout exprBodyPreProps
   bodyMemTupleLayoutMods bodyLiteralWordOperandPre internalReturnMemoryMem
@@ -36,6 +37,13 @@ Proof
     make_array_packaging_ok_def)] >>
   rpt gen_tac >> strip_tac >>
   drule expr_body_pre_mods_inv >> strip_tac >>
+  `!tys. ann = TupleT tys ==> EVERY (assignable_type (get_tenv cx)) tys` by
+    (rpt strip_tac >> drule expr_body_pre_mods_well_typed >>
+     `env.type_defs = get_tenv cx` by
+       (irule vyperTypeEvalCaseProofsTheory.env_consistent_type_defs_get_tenv >>
+        qexists `es` >> fs[exprSimHypsDefsTheory.expr_sim_inv_mods_def]) >>
+     simp[Once vyperTypeSystemTheory.well_typed_expr_def,
+          vyperTypeSystemTheory.assignable_type_def]) >>
   `compatible_bound n (LENGTH args)` by
     (drule expr_body_pre_mods_well_typed >>
      simp[cj 9 vyperTypeSystemTheory.well_typed_expr_def,

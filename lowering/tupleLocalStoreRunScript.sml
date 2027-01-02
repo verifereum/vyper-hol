@@ -8,6 +8,7 @@
  *)
 Theory tupleLocalStoreRun
 Ancestors
+  valueCopyBytes[qualified]
   stmtSimDefs tupleLocalStoreProps stmtSimAssignStore stmtSimAssignMem tupleMemoryFrame
   localMemoryStorePath stmtSimDeclPath fragGasMode fragGasPath
   tupleMemoryLayout  exprLoweringProps localPtrsProps compileEnv loweringStateRelDefs
@@ -485,8 +486,9 @@ Resume tuple_store_mixed_locals_path[head_premises]:
   qpat_x_assum `!i. i < LENGTH (ty::tys1) ==> _`
     (qspec_then `0` mp_tac) >> simp_tac (srw_ss()) [] >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  gns[value_has_type_def, val_in_memory_def] >>
-  metis_tac[value_has_type_memory_wf]
+  gns[value_has_type_def, val_in_memory_def, val_wf_def] >>
+  Cases_on `vt = ty` >- gvs[] >>
+  fs[] >> drule_all_then ACCEPT_TAC valueCopyBytesTheory.bytestring_val_wf
 QED
 
 Resume tuple_store_mixed_locals_path[tail_execution]:

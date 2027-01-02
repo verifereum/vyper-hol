@@ -116,7 +116,9 @@ Proof
      `src <> NONE ==> imported_type_refs_ok (expr_type b)` by
        metis_tac[imported_expr_refs_type] >>
      Cases_on `expr_type b` >>
-     gvs[attribute_type_ok_def, attribute_type_def, AllCaseEqs()] >>
+     gvs[attribute_type_ok_def, attribute_type_def, AllCaseEqs()]
+     >~ [`attribute_type _ (BaseT bt) _`]
+     >- (Cases_on `bt` >> gvs[attribute_type_def]) >>
      rename1 `FLOOKUP _ k = SOME (StructArgs fs)` >>
      qpat_assum `!k fs. FLOOKUP _ k = SOME (StructArgs fs) ==> EVERY _ fs /\ _`
        (drule_then strip_assume_tac) >>

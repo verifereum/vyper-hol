@@ -1,6 +1,7 @@
 (* Sequential positional operands at a common physical endpoint. *)
 Theory bodyFullExtCallPosList
 Ancestors
+  valueCopyBytes[qualified]
   bodyFullShadowBodyInv
   bodyFullExtCallPosWord bodyFullExtCallPosAggregate bodyFullExtCallPosTransport
   bodyFullExtCallSavedOperand[qualified] exprSimCapturedIndexRefs[qualified]
@@ -408,14 +409,15 @@ Proof
                (drule_then ACCEPT_TAC)) >>
          qexists_tac `v` >> simp[] >>
          `~is_word_type (post_value_type cenv e) /\
-          !tv. evaluate_type (get_tenv cx) (lowered_value_type cenv e) = SOME tv ==>
-            val_wf tv v` by
+          (post_value_type cenv e = lowered_value_type cenv e \/
+           !tv. evaluate_type (get_tenv cx) (lowered_value_type cenv e) = SOME tv ==>
+            val_wf tv v)` by
            (qpat_assum `res = INL v` (fn result =>
               qpat_assum `!tail. bind (eval_expr cx e) _ _ = _`
                 (qspec_then `[]` (assume_tac o REWRITE_RULE [APPEND_NIL, result]))) >>
             drule_all copy_read_physical_type_gas_obs_mods >>
-            strip_tac >> asm_rewrite_tac[] >> rpt strip_tac >>
-            irule (cj 1 valueEncodingTypingTheory.value_has_type_val_wf) >> fs[]) >>
+            strip_tac >> asm_rewrite_tac[] >> disj2_tac >> rpt strip_tac >>
+            metis_tac[valueCopyBytesTheory.bytestring_val_wf,optionTheory.SOME_11]) >>
          qexists_tac `raw` >> simp[] >>
          qpat_assum `vv_store_bound cx (post_value_type cenv e) _ _ raw _ _`
            (mp_then (Pos last) mp_tac extcall_saved_physical_store_bound) >>

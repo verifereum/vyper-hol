@@ -14,7 +14,8 @@
  * entryPtrSeamPrefix's external_entry_reaches_registration_ptr_nr provides.
  *)
 Theory entryPtrSeamRegister
-Ancestors dispatchEntryResources dispatchEntryRelations
+Ancestors
+  abiDecoderCoherence[qualified] dispatchEntryResources dispatchEntryRelations
   dispatchEntryCheckResources dispatchFrameDefs entryRegistrationParameters allocaFrontierRoom allocaSiteResource compileAllocaProvenance
   decoderOriginAllocationFrame fragGasPathFrameMem
   memSafeRun unitTransformDefs codegenRel venomInstProofs
@@ -3172,7 +3173,8 @@ Proof
   disch_then (qspecl_then [`tn`, `PG`, `G`] strip_assume_tac) >>
   rename1 `ptr_covers H1 u1 q a (type_memory_size (EL i tvs))` >>
   `val_wf (EL i tvs) (EL i vals)` by
-    metis_tac[valueEncodingTypingTheory.value_has_type_val_wf] >>
+    (irule (cj 1 valueEncodingTypingTheory.value_has_type_val_wf) >>
+     drule abiDecoderCoherenceTheory.coherent_decoder_value_no_inf >> simp[]) >>
   `val_footprint (EL i tvs) (EL i vals) <= type_memory_size (EL i tvs)` by
     metis_tac[exprSimPropsTheory.val_footprint_le] >>
   `(st.cs_next_id + (if dyn then 6 else 1)) < mid.cs_next_id` by

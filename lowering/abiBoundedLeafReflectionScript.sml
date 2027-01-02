@@ -45,7 +45,7 @@ Proof
 QED
 
 Theorem abi_base_typed_admissible:
-  value_has_type (BaseTV bt) v /\ vyper_to_abi_base bt v = SOME av ==>
+  ~is_inf_bytestring_type (BaseT bt) /\ value_has_type (BaseTV bt) v /\ vyper_to_abi_base bt v = SOME av ==>
   abi_vyper_admissible env (BaseT bt) av
 Proof
   Cases_on `bt` >> Cases_on `v` >>
@@ -109,6 +109,8 @@ Proof
      simp[LENGTH_TAKE_EQ, dividesTheory.divides_def]) >>
   `bs = enc (vyper_base_to_abi_type bt) av ++ DROP 32 bs` by
     metis_tac[TAKE_DROP] >>
+  `~is_inf_bytestring_type (BaseT bt)` by
+    (Cases_on `bt` >> fs[is_word_type_def]) >>
   drule_all abi_base_typed_admissible >> strip_tac >>
   qpat_assum `bs = _ ++ _` (fn th => once_rewrite_tac[th]) >>
   conj_tac

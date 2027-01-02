@@ -1,6 +1,7 @@
 (* Request-prefix companion to bodyFullMakeTuple. *)
 Theory s1PrefixMakeTuple
 Ancestors
+  exprBodyPreProps[qualified]
   s1PrefixPreds bodyFullMakeTuple s1PrefixDefs bodyMakeTupleLoopEntry
   s1PrefixMakeTupleLoop s1PrefixInvalidTraceDomain s1PrefixCompose s1PrefixOfVV
   exprSimAggregateSource vyperStorageTrace exprSimHypsDefs exprSimSource
@@ -38,6 +39,10 @@ Proof
   drule_all make_tuple_allocation_loop_entry >>
   disch_then (qspecl_then [`shadow_ctx`,`PG`]
     (qx_choosel_then [`tys`,`tvs`,`sm`,`ssm`,`q`,`w`,`si`,`Gi`,`tni`] strip_assume_tac)) >> gvs[] >>
+  `EVERY (vyperTypeSystem$assignable_type (get_tenv cx)) tys` by
+    (`env.type_defs = get_tenv cx` by drule_then ACCEPT_TAC exprBodyPrePropsTheory.expr_body_pre_env_type_defs >>
+     fs[expr_body_pre_def,Once vyperTypeSystemTheory.well_typed_expr_def,
+        vyperTypeSystemTheory.assignable_type_def]) >>
   irule gas_prefix_full_zero_prefix_guarded >> simp[evaluate_storage_trace_frame] >>
   qexistsl_tac [`Gi`,`si`,`tni`] >> conj_tac >- metis_tac[] >>
   `!ee. SND (eval_expr cx (Builtin (TupleT tys) (MakeArray NONE n) args) ee) =

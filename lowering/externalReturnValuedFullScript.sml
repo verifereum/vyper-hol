@@ -1,6 +1,11 @@
 Theory externalReturnValuedFull
 Ancestors
-  externalReturnPrefix externalReturnPackage externalReturnRawJoint
+  valueInfMemory[qualified]
+  typedCopyPtr[qualified]
+  valueEncodingTyping[qualified]
+  vyperTypeValues[qualified]
+  annassignRelayoutSource
+  externalReturnPrefix externalReturnPackage externalReturnRawJoint externalReturnInfJoint[qualified]
   externalReturnWordJoint loweringHalt allocationPtr
   externalEntryJoint nonreentrantExit nonreentrantEquiv
   contextCodegenRel venomInst valueEncodingDefs e2eDefs gasSummary exprSimHyps
@@ -91,6 +96,77 @@ Proof
   impl_tac >- (fs[] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   simp[external_call_result_rel_def]
 QED
+
+fun selected_raw_post_tac post =
+  rewrite_tac[gas_outcome_full_mods_def] >>
+  qexists_tac `[]` >> disj2_tac >> disj1_tac >>
+  qexistsl_tac [`INR (ReturnException v)`,`mid`,`Halt raw_ss`,
+    `raw_final_G`,`raw_final_tn`] >>
+  conj_tac >- simp[vyperStateTheory.raise_def,gas_explicit_def] >>
+  conj_tac
+  >- (qpat_assum `cx = initial_evaluation_context am.sources am.layouts tx NONE`
+        (fn th => PURE_ONCE_REWRITE_TAC [GSYM th]) >> first_assum ACCEPT_TAC) >>
+  gen_tac >> strip_tac >>
+  `valid_horizon cx st0 H mid.storage_trace` by
+    (qpat_assum `cx = initial_evaluation_context am.sources am.layouts tx NONE`
+       (fn th => PURE_ONCE_REWRITE_TAC [th]) >> first_assum ACCEPT_TAC) >>
+  qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> (\H res mid G1 tn1 t. _) _ _ _ _ _ _`
+    (fn th => qpat_assum `valid_horizon cx st0 H mid.storage_trace`
+      (strip_assume_tac o BETA_RULE o MATCH_MP th)) >>
+  `gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    (t,G1,tn1) [] (Halt raw_ss,raw_final_G,raw_final_tn)` by
+    (first_assum (qspec_then `H` MATCH_MP_TAC) >>
+     metis_tac[ghost_inv_at_def]) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  simp[NoAsms,fragExecTheory.exit_result_def,stmt_exit_ptr_def,expr_exit_def,halt_exit_def] >>
+  reverse conj_tac >-
+    (qpat_assum `gas_origin_ptr_path F _ _ _ (Halt _,_,_)`
+       (ACCEPT_TAC o MATCH_MP bodyFullIntCallReturnHaltTheory.gas_origin_ptr_path_halt_fmp)) >>
+  qx_gen_tac `tail` >> post;
+
+fun selected_post_tac_result raw typed =
+  `state_rel H func ce cx mid t` by
+    (qpat_assum `expr_post H ctx func ce cx e es sa sm s0 mid _ op t`
+      (ACCEPT_TAC o MATCH_MP stateRelProjTheory.stmt_state_rel_state_rel o
+       MATCH_MP exprSimWordArgsTheory.expr_post_state)) >>
+  (if raw then
+   (`lookup_raw_return_or_F (NONE:num option) tx.function_name External tops` by
+    (qpat_assum `ce.ce_raw_return = lookup_raw_return_or_F
+       (NONE:num option) tx.function_name External tops`
+       (fn th => qpat_assum `ce.ce_raw_return` (ACCEPT_TAC o PURE_REWRITE_RULE [th]))) >>
+  `raw_return_bytes v = SOME raw_ss.vs_returndata` by
+    (qpat_assum `raw_ss.vs_returndata = _` (fn h => rewrite_tac[h]) >>
+     first_assum ACCEPT_TAC))
+   else
+   `~lookup_raw_return_or_F (NONE:num option) tx.function_name External tops` by
+     (qpat_assum `ce.ce_raw_return = lookup_raw_return_or_F _ _ _ _`
+        (fn th => qpat_assum `~ce.ce_raw_return` (ACCEPT_TAC o PURE_REWRITE_RULE [th]))) >>
+   `return_bytes tops ret v raw_ss.vs_returndata` by
+     (qpat_assum `raw_ss.vs_returndata = _` SUBST1_TAC >>
+      qpat_assum `ret <> NoneT` (fn h => simp[NoAsms,return_bytes_def,h]) >>
+      qexists_tac `av` >> simp[])) >>
+  `?us. unlock_if_nr cx nr (is_view_mut mut)
+    (mid with <|scopes := []; gas_obs := tail|>) = (INL (),us) /\
+    external_call_result_rel H tops ret tx
+      (INL v, finalize_pending_deletions
+        (abstract_machine_from_state am.sources am.exports am.layouts us),
+       us.requests) (Halt raw_ss)` by
+    (match_mp_tac (Q.INST
+       [`func` |-> `func`, `ce` |-> `ce`, `nkey` |-> `nkey`,
+        `t` |-> `t`] valued_return_result_unlock) >> simp[]) >>
+  pop_assum strip_assume_tac >>
+  typed >>
+  reverse conj_tac
+  >- (first_assum ACCEPT_TAC ORELSE
+      (qpat_assum `ret = BaseT (BytesT (Dynamic n))` (SUBST1_TAC o SYM) >>
+       first_assum ACCEPT_TAC)) >>
+  map_every (fn pat => qpat_assum pat mp_tac)
+    [`unlock_if_nr cx nr (is_view_mut mut) _ = (INL (),us)`,
+     `nr /\ mut <> View ==> ut /\ ~cx.txn.is_static /\ _`, `cx.txn.target = tx.target`,
+     `nkey = nkey_map tx.function_name`] >>
+  POP_ASSUM_LIST (K ALL_TAC) >> rpt disch_tac >>
+  Cases_on `nr` >> Cases_on `mut` >>
+  gvs[unlock_if_nr_def,vyperInterpreterTheory.is_view_mut_def];
 
 Theorem return_selected_valued_frag_full_core[local]:
   lower_vyper_runtime_unit tops rpolicy = SOME unit /\ supported_program tops /\
@@ -184,7 +260,7 @@ Proof
     (simp[FUN_EQ_THM, eval_return_forced] >>
      CONV_TAC (DEPTH_CONV ETA_CONV) >> simp[]) >>
   pop_assum SUBST1_TAC >>
-  irule gas_outcome_full_mods_bind_all >>
+  irule gas_outcome_full_mods_bind_all_path >>
   rpt conj_tac
   >~ [`storage_trace_frame (bind (eval_expr _ _) _)`]
   >- (irule storage_trace_frame_bind_all >>
@@ -223,7 +299,8 @@ Proof
   rpt strip_tac >>
   `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace)
      mid.storage_trace` by fs[storage_trace_domain_def] >>
-  first_assum (drule_then strip_assume_tac) >>
+  qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> (\H res mid G1 tn1 t. _) _ _ _ _ _ _`
+    (drule_then strip_assume_tac) >>
   pop_assum (strip_assume_tac o BETA_RULE) >>
   qpat_x_assum `res = INL _` SUBST_ALL_TAC >>
   disj1_tac >> qexists_tac `v` >> simp[] >>
@@ -248,6 +325,20 @@ Resume return_selected_valued_frag_full_core[joint_return_suffix]:
        vyperTypeInvariantsTheory.env_context_consistent_def] >>
   `type_widens_to (get_tenv cx) (post_value_type ce e) (expr_type e)` by
     metis_tac[post_value_type_widens] >>
+  Cases_on `is_inf_bytestring_type ret`
+  >- suspend "unbounded_return" >>
+  `type_widens_to (type_env tops) (expr_type e) ret` by
+    (qpat_assum `IS_SOME (type_stmt env ret (Return (SOME e)))` mp_tac >>
+     qpat_assum `~is_inf_bytestring_type ret` mp_tac >>
+     qpat_assum `env.type_defs = get_tenv cx` mp_tac >>
+     qpat_assum `get_tenv cx = type_env tops` (fn eq => PURE_ONCE_REWRITE_TAC [GSYM eq]) >>
+     POP_ASSUM_LIST (K ALL_TAC) >> strip_tac >> strip_tac >>
+     simp[type_stmt_def, AllCaseEqs(), typedCopyPtrTheory.bounded_return_type_widens_to]) >>
+  `ret <> NoneT` by
+    (qpat_assum `IS_SOME (type_stmt env ret (Return (SOME e)))` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> simp[type_stmt_def, AllCaseEqs()]) >>
+  `assignable_type (type_env tops) ret` by
+    (drule_all return_selected_type_assignable >> simp[]) >>
   `type_widens_to (get_tenv cx) (post_value_type ce e) ret` by
     metis_tac[assignRelayoutCallerTheory.type_widens_to_trans] >>
   `?ptv. evaluate_type (type_env tops) (post_value_type ce e) = SOME ptv /\
@@ -270,11 +361,161 @@ Resume return_selected_valued_frag_full_core[joint_return_suffix]:
   Cases_on `ce.ce_raw_return`
   >- (`lookup_raw_return_or_F (NONE:num option) tx.function_name External tops`
         by fs[] >>
-      drule_all source_typing_raw_return_type >> strip_tac >>
+      drule_all source_typing_raw_return_type >>
+      disch_then (DISJ_CASES_THEN2 strip_assume_tac assume_tac)
+      >~ [`ret = BaseT BytesInfT`] >- gvs[is_inf_bytestring_type_def] >>
       suspend "raw_typed_copy") >>
   Cases_on `is_word_type ret`
   >- suspend "word_terminal" >>
   suspend "buffered_return"
+QED
+
+Resume return_selected_valued_frag_full_core[unbounded_return]:
+  Cases_on `ce.ce_raw_return`
+  >- suspend "raw_in_place" >>
+  suspend "dynamic_buffer"
+QED
+
+Resume return_selected_valued_frag_full_core[dynamic_buffer]:
+  Cases_on `(if nr then compile_nonreentrant_unlock nkey ut (mut = View)
+             else comp_return ()) sm` >>
+  rename1 `(if nr then compile_nonreentrant_unlock nkey ut (mut = View)
+            else comp_return ()) sm = (ur,su)` >>
+  Cases_on `ur` >>
+  `compile_external_inf_return op
+     (type_to_abi_enc_info ce.ce_struct_fields ce (TupleT [lowered_value_type ce e]))
+     su = ((),sb)` by
+    (map_every (fn pat => qpat_assum pat mp_tac)
+       [`stmt_env ce lctx ret (Return (SOME e)) sa = _`,
+        `lower_value compile_expr ce ret e sa = _`, `~ce.ce_raw_return`,
+        `is_inf_bytestring_type ret`, `ce.ce_return_pc = NONE`, `ce.ce_nonreentrant = _`,
+        `(if nr then compile_nonreentrant_unlock _ _ _ else _) sm = _`] >>
+     POP_ASSUM_LIST (K ALL_TAC) >> rpt disch_tac >>
+     gvs[stmt_env_def,declare_stmt_local_def,Once compile_stmt_def,
+         compile_return_unlock_def,comp_bind_def,comp_ignore_bind_def,comp_return_def,LET_THM] >>
+     Cases_on `compile_external_inf_return op
+       (type_to_abi_enc_info ce.ce_struct_fields ce (TupleT [lowered_value_type ce e])) su` >>
+     gvs[pairTheory.UNCURRY]) >>
+  `fn_has_code sm sb func` by metis_tac[fn_has_code_split] >>
+  `!x. op = Var x ==> not_fresh_at sm x` by metis_tac[compile_lower_value_var] >>
+  `sa.cs_next_var <= sm.cs_next_var` by
+    (qspecl_then [`ce`,`ret`,`e`,`sa`] mp_tac (cj 2 ci_mono_compile_expr_sa) >> simp[ci_mono_def]) >>
+  `local_ptrs_reserved ce sm` by metis_tac[local_ptrs_reserved_next_var] >>
+  `alloc_limits_expr ce e` by
+    (qpat_assum `stmt_exprs_ok ce (Return (SOME e))`
+       (ACCEPT_TAC o cj 2 o REWRITE_RULE [stmt_exprs_ok_def,
+          allocLimitsTheory.alloc_limits_stmt_def, allocLimitsTheory.alloc_limits_expr_def])) >>
+  `arg_type_fits (lowered_value_type ce e) (expr_type e)` by metis_tac[expr_sim_inv_physical_type] >>
+  `value_runtime_typed env (lowered_value_type ce e) v` by (qspecl_then [`ce`,`e`,`env`,`cx`,
+       `es with gas_obs := gas_explicit marks s0.vs_gas_readings`,`v`,
+       `mid with gas_obs := []`] mp_tac
+       expr_sim_inv_read_lowered_typed >>
+     CONV_TAC (DEPTH_CONV ETA_CONV) >> simp[]) >>
+  qpat_x_assum `value_runtime_typed env _ v` mp_tac >>
+  PURE_REWRITE_TAC [vyperTypeExprSoundnessTheory.value_runtime_typed_def] >>
+  disch_then (qx_choose_then `ptv` strip_assume_tac) >>
+  `evaluate_type (get_tenv cx) (lowered_value_type ce e) = SOME ptv` by
+    (qpat_assum `env.type_defs = get_tenv cx` (fn h => PURE_ONCE_REWRITE_TAC [GSYM h]) >>
+     first_assum ACCEPT_TAC) >>
+  qpat_assum `expr_post _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [expr_post_def]) >>
+  qpat_assum `ghost_inv_at _ lo d ce cx mid G1 tn1 t`
+    (strip_assume_tac o REWRITE_RULE [ghost_inv_at_def]) >>
+  `nr /\ ~(mut = View) ==> ut /\ ~t.vs_call_ctx.cc_static` by
+    fs[stmt_state_rel_def,loweringStateRelDefsTheory.state_rel_def,
+       loweringStateRelDefsTheory.call_ctx_rel_def] >>
+  qpat_x_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> gas_origin_ptr_path F _ _ _ _`
+    (fn th => qpat_assum `valid_horizon cx st0 _ mid.storage_trace` (assume_tac o MATCH_MP th)) >>
+  qpat_assum `get_tenv cx = type_env tops` (fn h =>
+    RULE_ASSUM_TAC (PURE_REWRITE_RULE [GSYM h]) >> assume_tac h) >>
+  drule_all (INST_TYPE [beta |-> ``:256``]
+    externalReturnInfJointTheory.compile_external_inf_return_unlock_joint) >>
+  disch_then (qspec_then `DF` mp_tac) >>
+  disch_then (qx_choosel_then [`raw_ss`,`raw_final_G`,`raw_final_tn`,`av`] strip_assume_tac) >>
+  `ret <> NoneT /\ needs_external_call_wrap ret` by
+    (qpat_assum `is_inf_bytestring_type ret` mp_tac >> POP_ASSUM_LIST (K ALL_TAC) >>
+     Cases_on `ret` >> simp[vyperABITheory.needs_external_call_wrap_def]) >>
+  qpat_assum `get_tenv cx = type_env tops` (fn h => RULE_ASSUM_TAC (PURE_REWRITE_RULE [h])) >>
+  selected_raw_post_tac (suspend "dynamic_post")
+QED
+
+Resume return_selected_valued_frag_full_core[dynamic_post]:
+  selected_post_tac_result false
+    (qexistsl_tac [`dtv`,`v`,`us`] >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     conj_tac >- (irule vyperTypingTheory.safe_cast_well_typed >> first_assum ACCEPT_TAC))
+QED
+
+Resume return_selected_valued_frag_full_core[raw_in_place]:
+  `ret = BaseT BytesInfT` by
+    (`lookup_raw_return_or_F (NONE:num option) tx.function_name External tops` by fs[] >>
+     drule_all source_typing_raw_return_type >> strip_tac >> gvs[is_inf_bytestring_type_def]) >>
+  `is_bytestring_type (expr_type e)` by
+    (qpat_assum `ret = BaseT BytesInfT` (fn h =>
+       qpat_assum `return_type_widens_to _ _ ret`
+         (mp_tac o PURE_REWRITE_RULE [h,return_type_widens_to_def])) >>
+     disch_then (qx_choose_then `n` SUBST1_TAC) >> simp[is_bytestring_type_def]) >>
+  `?bs. v = BytesV bs` by
+    (qpat_assum `ret = BaseT BytesInfT` mp_tac >>
+     qpat_assum `evaluate_type _ ret = SOME dtv` mp_tac >>
+     qpat_assum `value_has_type dtv v` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >>
+     gvs[vyperValueTheory.evaluate_type_def] >> Cases_on `v` >>
+     gvs[vyperTypingTheory.value_has_type_def]) >>
+  `compile_external_return (SOME op) F T ce.ce_ret_enc_info ce.ce_max_return_size
+     nr nkey T (mut = View) sm = ((),sb)` by
+    (map_every (fn pat => qpat_assum pat mp_tac)
+       [`stmt_env ce lctx ret (Return (SOME e)) sa = _`,
+        `lower_value compile_expr ce ret e sa = _`, `ce.ce_raw_return`,
+        `is_inf_bytestring_type ret`, `ce.ce_return_pc = NONE`,
+        `ce.ce_nonreentrant = _`, `nr /\ mut <> View ==> ut /\ _`] >>
+     POP_ASSUM_LIST (K ALL_TAC) >> rpt disch_tac >>
+     Cases_on `compile_external_return (SOME op) F T ce.ce_ret_enc_info
+       ce.ce_max_return_size nr nkey ut (mut = View) sm` >>
+     gvs[stmt_env_def, declare_stmt_local_def, Once compile_stmt_def,
+         comp_bind_def,comp_ignore_bind_def,comp_return_def,LET_THM,oneTheory.one] >>
+     Cases_on `nr` >> Cases_on `mut = View` >>
+     gvs[compile_external_return_def,contextTheory.compile_nonreentrant_unlock_def]) >>
+  suspend "raw_in_place_read"
+QED
+
+Resume return_selected_valued_frag_full_core[raw_in_place_read]:
+  qpat_assum `expr_post _ ctx func ce cx e es sa sm s0 mid v op t`
+    (strip_assume_tac o REWRITE_RULE [expr_post_def]) >>
+  `is_bytestring_type (post_value_type ce e) /\
+   evaluate_type (get_tenv cx) (post_value_type ce e) = SOME atv` by simp[] >>
+  `fn_has_code sm sb func` by metis_tac[fn_has_code_split] >>
+  `!x. op = Var x ==> not_fresh_at sm x` by metis_tac[compile_lower_value_var] >>
+  drule_all externalReturnRawJointTheory.raw_return_in_place_source >>
+  disch_then (qx_choosel_then [`raw_src`,`raw_w`] strip_assume_tac) >>
+  `raw_return_bytes v = SOME bs` by simp[] >>
+  `not_fresh_at sm raw_src` by metis_tac[] >>
+  qpat_assum `ghost_inv_at _ lo d ce cx mid G1 tn1 t`
+    (strip_assume_tac o REWRITE_RULE [ghost_inv_at_def]) >>
+  `nr /\ mut <> View ==> ~t.vs_call_ctx.cc_static` by
+    fs[stmt_state_rel_def,loweringStateRelDefsTheory.state_rel_def,
+       loweringStateRelDefsTheory.call_ctx_rel_def] >>
+  `ctx_has_dalloca ctx ==> allocas_below_fmp t` by
+    (qpat_assum `stmt_state_rel _ ctx func ce cx _ t`
+       (ACCEPT_TAC o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp)) >>
+  `compile_external_return (SOME (Var raw_src)) F T ce.ce_ret_enc_info
+     ce.ce_max_return_size nr nkey T (mut = View) sm = ((),sb)` by metis_tac[] >>
+  mp_tac (Q.INST [`explicit` |-> `gas_explicit_sites ctx shadow_ctx`, `cenv` |-> `ce`,
+    `src` |-> `raw_src`, `p` |-> `raw_w`, `bs` |-> `bs:word8 list`, `s` |-> `t`,
+    `st` |-> `sm`, `st'` |-> `sb`, `prim` |-> `F`, `ei` |-> `ce.ce_ret_enc_info`,
+    `msz` |-> `ce.ce_max_return_size`, `iv` |-> `mut = View`, `x` |-> `()`,
+    `G` |-> `G1`, `tn` |-> `tn1`] (INST_TYPE [alpha |-> ``:256``] (SPEC_ALL
+    externalReturnRawJointTheory.compile_external_return_raw_unlock_joint))) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (qx_choosel_then [`raw_ss`,`raw_final_G`,`raw_final_tn`] strip_assume_tac) >>
+  selected_raw_post_tac (suspend "in_place_post")
+QED
+
+Resume return_selected_valued_frag_full_core[in_place_post]:
+  selected_post_tac_result true
+    (qexistsl_tac [`dtv`,`v`,`us`] >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     conj_tac >- (irule vyperTypingTheory.safe_cast_well_typed >> first_assum ACCEPT_TAC))
 QED
 
 Resume return_selected_valued_frag_full_core[buffered_return]:
@@ -322,7 +563,11 @@ Resume return_selected_valued_frag_full_core[buffered_physical_type]:
   `evaluate_type (get_tenv cx) physical_ty = SOME physical_tv /\
    evaluate_type (type_env tops) physical_ty = SOME physical_tv /\
    val_wf physical_tv v /\ safe_cast physical_tv v = SOME v` by
-    (imp_res_tac valueTypingMemoryPropsTheory.value_has_type_memory_wf >>
+    (`val_wf physical_tv v` by
+       (qpat_assum `get_tenv cx = type_env tops` (fn eq =>
+          qpat_assum `env.type_defs = get_tenv cx` (fn env =>
+            RULE_ASSUM_TAC (PURE_REWRITE_RULE [GSYM eq,GSYM env]))) >>
+        drule_all_then ACCEPT_TAC annassignRelayoutSourceTheory.assignable_arg_val_wf) >>
      imp_res_tac vyperTypingTheory.safe_cast_well_typed >>
      qpat_assum `get_tenv cx = type_env tops`
        (fn th => PURE_ONCE_REWRITE_TAC [GSYM th]) >>
@@ -439,6 +684,13 @@ Resume return_selected_valued_frag_full_core[buffered_encode]:
   `(!x. op = Var x ==> not_fresh_at sm x)` by
     metis_tac[compile_lower_value_var] >>
   `fn_has_code sm sb func` by metis_tac[fn_has_code_split] >>
+  `~is_inf_bytestring_type physical_ty` by
+    (qpat_assum `arg_type_fits physical_ty ret` mp_tac >>
+     qpat_assum `~is_inf_bytestring_type ret` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> Cases_on `physical_ty` >> simp[] >>
+     rename1 `BaseT bt` >> Cases_on `bt` >>
+     Cases_on `ret` >> simp[arg_type_fits_def] >>
+     rename1 `BaseT bt` >> Cases_on `bt` >> simp[arg_type_fits_def]) >>
   `compile_external_return (SOME op) F F abi_ce.ce_ret_enc_info
     abi_ce.ce_max_return_size nr nkey ut (mut = View) sm = ((),sb)` by
     (map_every (fn pat => qpat_assum pat mp_tac)
@@ -446,7 +698,8 @@ Resume return_selected_valued_frag_full_core[buffered_encode]:
         `lower_value compile_expr ce ret e sa = (op,sm)`,
         `Abbrev (physical_ty = _)`, `Abbrev (abi_ce = _)`,
         `arg_type_fits physical_ty ret`, `~ce.ce_raw_return`,
-        `~is_word_type ret`, `ce.ce_nonreentrant = _`,
+        `~is_inf_bytestring_type physical_ty`,
+        `~is_inf_bytestring_type ret`, `~is_word_type ret`, `ce.ce_nonreentrant = _`,
         `ce.ce_return_pc = NONE`] >>
      POP_ASSUM_LIST (K ALL_TAC) >> rpt disch_tac >>
      Cases_on `compile_external_return (SOME op) F F abi_ce.ce_ret_enc_info
@@ -514,8 +767,7 @@ Resume return_selected_valued_frag_full_core[buffered_direct_widened_source]:
        `ptv`,`physical_tv`,`v`,`addr`,`mem`] mp_tac
        valueCopyBytesTheory.bytestring_val_in_memory_transfer >> simp[]) >>
   `val_wf ptv v` by
-    (qpat_assum `value_has_type ptv v`
-       (ACCEPT_TAC o MATCH_MP valueTypingMemoryPropsTheory.value_has_type_memory_wf)) >>
+    drule_all_then ACCEPT_TAC valueCopyBytesTheory.bytestring_val_wf >>
   `?sbt. ptv = BaseTV sbt` by
     (map_every (fn pat => qpat_assum pat mp_tac)
        [`is_bytestring_type (post_value_type ce e)`,
@@ -588,7 +840,7 @@ Resume return_selected_valued_frag_full_core[buffered_finish]:
   `valid_horizon cx st0 H mid.storage_trace` by
     (qpat_assum `cx = initial_evaluation_context am.sources am.layouts tx NONE`
        (fn th => PURE_ONCE_REWRITE_TAC [th]) >> first_assum ACCEPT_TAC) >>
-  qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> _`
+  qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> (\H res mid G1 tn1 t. _) _ _ _ _ _ _`
     (fn th => qpat_assum `valid_horizon cx st0 H mid.storage_trace`
       (strip_assume_tac o BETA_RULE o MATCH_MP th)) >>
   `gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
@@ -953,8 +1205,6 @@ Resume return_selected_valued_frag_full_core[buffered_source_plan]:
              rpt conj_tac >> first_assum ACCEPT_TAC) >>
          irule return_same_frame_capacity >> qexists_tac `cenv` >>
          rpt conj_tac >> first_assum ACCEPT_TAC) >>
-     `assignable_type (type_env tops) ret` by
-       (drule_all return_selected_type_assignable >> simp[]) >>
      `assignable_type (type_env tops) physical_ty` by
        (qspecl_then [`physical_ty`,`ret`] mp_tac (cj 1 arg_type_fits_source_assignable) >>
         simp[] >> disch_then (qspec_then `type_env tops` mp_tac) >>
@@ -1617,7 +1867,11 @@ Resume return_selected_valued_frag_full_core[buffered_shared_wrapped]:
   qspecl_then [`type_env tops`,`physical_ty`,`physical_tv`,`v`,`v`,`T`]
     (mp_tac o PURE_REWRITE_RULE [boolTheory.COND_CLAUSES])
     vyperLoweringCorrectTheory.return_abi_value_package >>
-  impl_tac >- asm_rewrite_tac[] >>
+  impl_tac
+  >- (asm_rewrite_tac[] >> irule vyperTypingTheory.value_no_inf_imp_inf_leaves_ok >>
+      `val_in_memory physical_tv v (w2n source_w) unlocked.vs_memory` by
+        (first_assum irule >> simp[mem_agree_outside_def]) >>
+      drule_all_then ACCEPT_TAC valueInfMemoryTheory.evaluated_typed_memory_no_inf) >>
   disch_then (qx_choose_then `wrapped_tv` (qx_choose_then `wrapped_value`
     (qx_choose_then `wrapped_av` strip_assume_tac))) >>
   `wrapped_value=ArrayV (TupleV [v])` by fs[] >>
@@ -1781,9 +2035,9 @@ Resume return_selected_valued_frag_full_core[word_terminal]:
        comp_return_def, LET_THM] >>
      map_every (fn pat => qpat_assum pat mp_tac)
        [`lower_value compile_expr ce ret e sa = (op,sm)`,
-        `is_word_type ret`, `~ce.ce_raw_return`, `ce.ce_return_pc = NONE`,
+        `~is_inf_bytestring_type ret`, `is_word_type ret`, `~ce.ce_raw_return`, `ce.ce_return_pc = NONE`,
         `ce.ce_nonreentrant = (nr,nkey,ut,mut = View)`] >>
-     POP_ASSUM_LIST (K ALL_TAC) >> ntac 5 disch_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> ntac 6 disch_tac >>
      asm_simp_tac (srw_ss()) [comp_bind_def, comp_return_def, LET_THM] >>
      Cases_on `compile_external_return (SOME op) T F ce.ce_ret_enc_info
        ce.ce_max_return_size nr nkey ut (mut = View) sm` >> simp[]) >>
@@ -1880,7 +2134,7 @@ Resume return_selected_valued_frag_full_core[word_finish]:
   `valid_horizon cx st0 H mid.storage_trace` by
     (qpat_assum `cx = initial_evaluation_context am.sources am.layouts tx NONE`
       (fn th => PURE_ONCE_REWRITE_TAC [th]) >> first_assum ACCEPT_TAC) >>
-  qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> _`
+  qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> (\H res mid G1 tn1 t. _) _ _ _ _ _ _`
     (fn th => qpat_assum `valid_horizon cx st0 H mid.storage_trace`
       (strip_assume_tac o BETA_RULE o MATCH_MP th)) >>
   `gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
@@ -1938,8 +2192,10 @@ QED
 Resume return_selected_valued_frag_full_core[raw_typed_copy]:
   `well_typed_expr env e /\ type_widens_to env.type_defs (expr_type e) ret` by
     (qpat_assum `IS_SOME (type_stmt env ret (Return (SOME e)))` mp_tac >>
-     POP_ASSUM_LIST (K ALL_TAC) >>
-     simp[vyperTypeSystemTheory.type_stmt_def, AllCaseEqs()]) >>
+     qpat_assum `~is_inf_bytestring_type ret` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> strip_tac >>
+     simp[vyperTypeSystemTheory.type_stmt_def, AllCaseEqs(),
+          typedCopyPtrTheory.bounded_return_type_widens_to]) >>
   `is_bytestring_type ret /\ ~is_word_type ret` by
     simp[is_bytestring_type_def, is_word_type_def] >>
   `is_bytestring_type (expr_type e)` by
@@ -2187,7 +2443,9 @@ Resume return_selected_valued_frag_full_core[raw_padded_cover]:
   `val_store_size ptv v <= type_memory_bytes ce ret` by
     metis_tac[exprSimPropsTheory.val_store_size_le] >>
   `val_wf ptv v` by
-    metis_tac[cj 1 valueEncodingTypingTheory.value_has_type_val_wf] >>
+    (qpat_assum `expr_val_at ce cx (post_value_type ce e) _ _ _ v op t`
+       (mp_tac o Q.SPEC `ptv` o REWRITE_RULE [loweringPostsTheory.expr_val_at_def]) >>
+     simp[]) >>
   `32 + LENGTH bs <= val_footprint ptv v` by
     metis_tac[raw_val_footprint_covers] >>
   `val_footprint ptv v <> 0` by decide_tac >>
@@ -2222,6 +2480,7 @@ Resume return_selected_valued_frag_full_core[raw_padded_cover]:
 QED
 
 Resume return_selected_valued_frag_full_core[raw_copy_prepare]:
+  `raw_return_bytes v = SOME bs` by simp[] >>
   `not_fresh_at sm raw_src` by metis_tac[] >>
   `not_fresh_at sr raw_src` by
     metis_tac[stmtFragPtrTheory.not_fresh_at_mono,ci_mono_def] >>
@@ -2593,65 +2852,11 @@ Resume return_selected_valued_frag_full_core[raw_path_compose]:
 QED
 
 Resume return_selected_valued_frag_full_core[raw_finish]:
-  rewrite_tac[gas_outcome_full_mods_def] >>
-  qexists_tac `[]` >> disj2_tac >> disj1_tac >>
-  qexistsl_tac [`INR (ReturnException v)`,`mid`,`Halt raw_ss`,
-    `raw_final_G`,`raw_final_tn`] >>
-  conj_tac >- simp[vyperStateTheory.raise_def,gas_explicit_def] >>
-  conj_tac
-  >- (qpat_assum `cx = initial_evaluation_context am.sources am.layouts tx NONE`
-        (fn th => PURE_ONCE_REWRITE_TAC [GSYM th]) >> first_assum ACCEPT_TAC) >>
-  gen_tac >> strip_tac >>
-  `valid_horizon cx st0 H mid.storage_trace` by
-    (qpat_assum `cx = initial_evaluation_context am.sources am.layouts tx NONE`
-       (fn th => PURE_ONCE_REWRITE_TAC [th]) >> first_assum ACCEPT_TAC) >>
-  qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> _`
-    (fn th => qpat_assum `valid_horizon cx st0 H mid.storage_trace`
-      (strip_assume_tac o BETA_RULE o MATCH_MP th)) >>
-  `gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-    (t,G1,tn1) [] (Halt raw_ss,raw_final_G,raw_final_tn)` by
-    (first_assum (qspec_then `H` MATCH_MP_TAC) >>
-     metis_tac[ghost_inv_at_def]) >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  simp[NoAsms,fragExecTheory.exit_result_def,stmt_exit_ptr_def,expr_exit_def,halt_exit_def] >>
-  reverse conj_tac >-
-    (qpat_assum `gas_origin_ptr_path F _ _ _ (Halt _,_,_)`
-       (ACCEPT_TAC o MATCH_MP bodyFullIntCallReturnHaltTheory.gas_origin_ptr_path_halt_fmp)) >>
-  qx_gen_tac `tail` >> suspend "raw_post"
+  selected_raw_post_tac (suspend "raw_post")
 QED
 
 Resume return_selected_valued_frag_full_core[raw_post]:
-  `state_rel H func ce cx mid t` by
-    (qpat_assum `expr_post H ctx func ce cx e es sa sm s0 mid _ op t`
-      (ACCEPT_TAC o MATCH_MP stateRelProjTheory.stmt_state_rel_state_rel o
-       MATCH_MP exprSimWordArgsTheory.expr_post_state)) >>
-  `lookup_raw_return_or_F (NONE:num option) tx.function_name External tops` by
-    (qpat_assum `ce.ce_raw_return = lookup_raw_return_or_F
-       (NONE:num option) tx.function_name External tops`
-       (fn th => qpat_assum `ce.ce_raw_return` (ACCEPT_TAC o PURE_REWRITE_RULE [th]))) >>
-  `raw_return_bytes v = SOME raw_ss.vs_returndata` by
-    metis_tac[] >>
-  `?us. unlock_if_nr cx nr (is_view_mut mut)
-    (mid with <|scopes := []; gas_obs := tail|>) = (INL (),us) /\
-    external_call_result_rel H tops ret tx
-      (INL v, finalize_pending_deletions
-        (abstract_machine_from_state am.sources am.exports am.layouts us),
-       us.requests) (Halt raw_ss)` by
-    (match_mp_tac (Q.INST
-       [`func` |-> `func`, `ce` |-> `ce`, `nkey` |-> `nkey`,
-        `t` |-> `t`] valued_return_result_unlock) >> simp[]) >>
-  pop_assum strip_assume_tac >>
-  qexistsl_tac [`v`,`us`] >> conj_tac >- first_assum ACCEPT_TAC >>
-  reverse conj_tac
-  >- (qpat_assum `ret = BaseT (BytesT (Dynamic n))` (SUBST1_TAC o SYM) >>
-      first_assum ACCEPT_TAC) >>
-  map_every (fn pat => qpat_assum pat mp_tac)
-    [`unlock_if_nr cx nr (is_view_mut mut) _ = (INL (),us)`,
-     `nr /\ mut <> View ==> ut /\ _`, `cx.txn.target = tx.target`,
-     `nkey = nkey_map tx.function_name`] >>
-  POP_ASSUM_LIST (K ALL_TAC) >> rpt disch_tac >>
-  Cases_on `nr` >> Cases_on `mut` >>
-  gvs[unlock_if_nr_def,vyperInterpreterTheory.is_view_mut_def]
+  selected_post_tac_result true (qexistsl_tac [`v`,`us`] >> conj_tac >- first_assum ACCEPT_TAC)
 QED
 
 Finalise return_selected_valued_frag_full_core[local]

@@ -225,7 +225,9 @@ Theorem first_emission_store_bytestring[local]:
     isPREFIX (a.cs_current_insts ++ [i]) bb.bb_instructions /\ i.inst_opcode <> PHI)
 Proof
   rpt gen_tac >> pure_rewrite_tac[contextTheory.compile_store_bytestring_def,
-    contextTheory.compile_bytestring_copy_len_def, LET_THM] >> BETA_TAC >>
+    SIMP_RULE (srw_ss()) [contextTheory.compile_bytestring_rounded_len_def,
+      comp_bind_assoc, fragFuelTheory.comp_bind_return]
+      contextTheory.compile_bytestring_copy_len_def, LET_THM] >> BETA_TAC >>
   map_every qid_spec_tac [`b`, `x`, `a`] >>
   ho_match_mp_tac first_emission_strong_bind >> conj_tac
   >- (ho_match_mp_tac first_emission_strong_bind >> conj_tac
@@ -1270,20 +1272,44 @@ Resume first_emission_compile_stmt[augassign]:
 QED
 
 Resume first_emission_compile_stmt[return_value]:
-  ntac 4 gen_tac >> pure_rewrite_tac[compile_stmt_def] >>
-  ho_match_mp_tac first_emission_bind >> conj_tac
-  >- (match_mp_tac first_emission_lower_value >> metis_tac[first_emission_compile_expr]) >>
-  gen_tac >> BETA_TAC >>
-  Cases_on `ce.ce_return_pc` >> pure_rewrite_tac[optionTheory.option_case_def] >> BETA_TAC
-  >- fe_external_return >>
-  Cases_on `x` >> pure_rewrite_tac[compileEnvTheory.var_location_case_def] >> BETA_TAC
-  >- (ho_match_mp_tac first_emission_bind >> conj_tac
-      >- (rpt strip_tac >> drule_at Any (cj 3 first_emission_emit_helpers) >> simp[] >> metis_tac[]) >>
-      gen_tac >> BETA_TAC >> fe_internal_return_env)
-  >- fe_external_return
-  >- fe_external_return
-  >- fe_external_return >>
-  fe_internal_return_env
+  let
+    val fe_return =
+      Cases_on `is_inf_bytestring_type ty` >> PURE_ASM_REWRITE_TAC [COND_CLAUSES]
+      >- (Cases_on `ce.ce_raw_return` >> PURE_ASM_REWRITE_TAC [COND_CLAUSES]
+          >- (qabbrev_tac `guard = ce.ce_nonreentrant` >> PairCases_on `guard` >>
+              simp_tac bool_ss [LET_THM, pairTheory.ELIM_UNCURRY] >>
+              MATCH_ACCEPT_TAC first_emission_external_return) >>
+          ho_match_mp_tac first_emission_ignore_bind >> conj_tac
+          >- MATCH_ACCEPT_TAC first_emission_return_unlock >>
+          pure_rewrite_tac[SIMP_RULE (srw_ss()) [contextTheory.compile_bytestring_rounded_len_def,
+                comp_bind_assoc, fragFuelTheory.comp_bind_return] compile_external_inf_return_def] >>
+          ho_match_mp_tac first_emission_strong >> ho_match_mp_tac first_emission_strong_bind >> conj_tac
+          >- (rpt strip_tac >> drule_at Any (cj 3 first_emission_emit_helpers) >> simp[]) >>
+          gen_tac >> BETA_TAC >> rewrite_tac[GSYM cs_appends_def] >>
+          simp[compile_safe_add_def, contextTheory.compile_alloc_dynamic_def,
+               compileEnvTheory.type_bits_def, compileEnvTheory.is_signed_type_def,
+               comp_bind_assoc, fragFuelTheory.comp_bind_return] >>
+          rpt (FIRST [irule cs_appends_bind >> conj_tac,
+                      irule cs_appends_ignore_bind >> conj_tac, gen_tac] >>
+               BETA_TAC >> simp[cs_appends_emit_helpers, cs_appends_return]) >>
+          rw[cs_appends_def] >> metis_tac[cj 2 compile_abi_encode_labels, pairTheory.SND]) >>
+      fe_external_return
+  in
+      ntac 4 gen_tac >> pure_rewrite_tac[compile_stmt_def] >>
+      ho_match_mp_tac first_emission_bind >> conj_tac
+      >- (match_mp_tac first_emission_lower_value >> metis_tac[first_emission_compile_expr]) >>
+      gen_tac >> BETA_TAC >>
+      Cases_on `ce.ce_return_pc` >> pure_rewrite_tac[optionTheory.option_case_def] >> BETA_TAC
+      >- fe_return >>
+      Cases_on `x` >> pure_rewrite_tac[compileEnvTheory.var_location_case_def] >> BETA_TAC
+      >- (ho_match_mp_tac first_emission_bind >> conj_tac
+          >- (rpt strip_tac >> drule_at Any (cj 3 first_emission_emit_helpers) >> simp[] >> metis_tac[]) >>
+          gen_tac >> BETA_TAC >> fe_internal_return_env)
+      >- fe_return
+      >- fe_return
+      >- fe_return >>
+      fe_internal_return_env
+  end
 QED
 
 Resume first_emission_compile_stmt[tuple_assign]:

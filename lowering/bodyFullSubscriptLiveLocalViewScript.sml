@@ -1,5 +1,6 @@
 Theory bodyFullSubscriptLiveLocalView
 Ancestors
+  valueInfMemory[qualified]
   bodyFullSubscriptCoveredRow
   abiEncodeArgsSim stateRelProj nameLoweringProps exprBopSimProps
   exprSimSubscriptArraySource exprSimProps exprSimSource exprSimHypsDefs
@@ -111,7 +112,8 @@ Proof
      (Type (expr_type obj))` by
     (simp[place_ptr_rel_def, Abbr `a`] >> metis_tac[]) >>
   `w2n a + type_memory_size tv < dimword (:256)` by decide_tac >>
-  `val_wf tv v` by metis_tac[value_has_type_val_wf] >>
+  `val_wf tv v` by
+    (fs[bodyPtrDefsTheory.mem_agree_outside_def] >> metis_tac[cj 1 valueInfMemoryTheory.typed_value_in_memory_wf]) >>
   `op_taint tnm p.ptr_operand = {} /\
    ?vm. ptr_mem_ok cx (expr_type obj) vm p.ptr_operand Gm tnm s` by
     (qpat_assum `ptr_vv_ok _ _ _ _ mid _ _ _` (mp_tac o REWRITE_RULE [ptr_vv_ok_def]) >>

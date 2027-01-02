@@ -69,7 +69,7 @@ Theorem array_child_footprint_contained:
 Proof
   rpt strip_tac >>
   `val_footprint tv v <= type_memory_size tv` by
-    metis_tac[exprSimPropsTheory.val_footprint_le, value_has_type_memory_wf] >>
+    metis_tac[exprSimPropsTheory.typed_value_layout_bounds] >>
   `SUC i * type_memory_size tv <= cap * type_memory_size tv` by
     (irule LESS_MONO_MULT >> decide_tac) >>
   qpat_x_assum `SUC i * _ <= _` mp_tac >>
@@ -145,8 +145,7 @@ Theorem tuple_child_store_size_contained:
 Proof
   Induct >> Cases_on `vs` >> simp[vyperTypingTheory.value_has_type_def] >>
   rpt gen_tac >> strip_tac >> Cases_on `i` >> gvs[]
-  >- (drule value_has_type_memory_wf >> strip_tac >>
-      drule exprSimPropsTheory.val_store_size_le >> decide_tac) >>
+  >- (drule exprSimPropsTheory.typed_value_layout_bounds >> decide_tac) >>
   first_x_assum drule_all >> decide_tac
 QED
 
@@ -156,8 +155,8 @@ Theorem array_child_store_size_contained:
     prefix + i * type_memory_size tv + val_store_size tv v <=
       prefix + cap * type_memory_size tv
 Proof
-  rpt strip_tac >> irule store_size_in_slot >>
-  reverse conj_tac >- metis_tac[value_has_type_memory_wf] >>
+  rpt strip_tac >>
+  drule exprSimPropsTheory.typed_value_layout_bounds >> strip_tac >>
   `SUC i * type_memory_size tv <= cap * type_memory_size tv` by
     (irule LESS_MONO_MULT >> decide_tac) >>
   qpat_x_assum `SUC i * _ <= _` mp_tac >>

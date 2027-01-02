@@ -80,7 +80,9 @@ Proof
      Cases_on `vv` >> gvs[reason_result_shape_def,vv_type_def]) >>
   `val_wf (BaseTV (BytesT (Dynamic cap))) v /\
    val_wf (BaseTV (BytesT (Dynamic lk))) v` by
-    metis_tac[cj 1 value_has_type_val_wf] >>
+    (Cases_on `v` >> gvs[vyperTypingTheory.value_has_type_def,
+      valueEncodingDefsTheory.val_wf_def, valueEncodingTheory.type_memory_size_def] >>
+     metis_tac[valueTypingMemoryPropsTheory.word_size_capacity, arithmeticTheory.LESS_EQ_TRANS]) >>
   Cases_on `vv_type vv = expr_type e` >>
   gvs[is_word_type_def,value_has_type_def,type_memory_size_def,val_store_size_def]
 QED

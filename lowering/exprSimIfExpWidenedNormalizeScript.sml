@@ -1,5 +1,6 @@
 Theory exprSimIfExpWidenedNormalize
 Ancestors
+  valueInfMemory[qualified]
   exprBopSimProps exprSimIfExpWidenedAggregate exprSimIfExpWidenedAdapter
   exprSimIfExpWidenedPosts exprSimAggregateChildren exprSimProps
   exprSimIfExpWidenedBytesFrag exprSimIfExpWidenedReattach
@@ -113,7 +114,6 @@ Resume compile_bytes_ifexp_post_frag[allocation]:
      asm_rewrite_tac[] >> Cases_on `vv_operand vv` >> simp[eval_operand_def] >>
      qpat_x_assum `!x. not_fresh_at sa x ==> _` irule >>
      qpat_x_assum `!z. vv_operand vv = Var z ==> _` irule >> simp[]) >>
-  `val_wf tvt v` by metis_tac[cj 1 value_has_type_val_wf] >>
   irule frag_exec_seq >>
   qexistsl [`\r. expr_post H ctx func ce cx e ee
     (origin with cs_next_var := sm.cs_next_var) sn u ee v src r`, `sn`] >> simp[] >>
@@ -136,6 +136,7 @@ Resume compile_bytes_ifexp_post_frag[allocation]:
      metis_tac[expr_post_rebased_lookup]) >>
   `?sw. eval_operand src r = SOME sw /\ val_in_memory tvt v (w2n sw) r.vs_memory` by
     (fs[expr_post_def, expr_val_rel_def] >> gvs[]) >>
+  `val_wf tvt v` by metis_tac[cj 1 valueInfMemoryTheory.typed_value_in_memory_wf] >>
   `compile_store_bytestring src buf.buf_operand sn = ((),sb)` by
     gvs[compile_store_memory_def] >>
   gvs[] >>

@@ -477,7 +477,8 @@ Proof
   >- (ntac 2 gen_tac >> Cases_on `p` >> simp[compile_lit_byte_offset_def] >>
       preserve_outputs_tac []) >>
   PURE_REWRITE_TAC [compile_with_byte_offset_def, compile_bytes_data_ptr_def,
-    compile_bytestring_copy_len_def, compile_copy_memory_dynamic_def] >>
+    SIMP_RULE (srw_ss()) [compile_bytestring_rounded_len_def, comp_bind_assoc,
+                         fragFuelTheory.comp_bind_return] compile_bytestring_copy_len_def, compile_copy_memory_dynamic_def] >>
   preserve_outputs_tac []
 QED
 
@@ -2343,6 +2344,15 @@ Proof
     (PURE_ONCE_REWRITE_TAC [compile_stmt_def] >>
      qabbrev_tac `guard = ce.ce_nonreentrant` >> PairCases_on `guard` >>
      body_outputs_tac statement_outputs) >>
+  ALL_TAC >~ [`compile_stmt _ _ _ (Return (SOME _)) _`] >-
+    (PURE_ONCE_REWRITE_TAC [compile_stmt_def] >>
+     qabbrev_tac `guard = ce.ce_nonreentrant` >> PairCases_on `guard` >>
+     PURE_REWRITE_TAC
+       [SIMP_RULE (srw_ss()) [compile_bytestring_rounded_len_def, comp_bind_assoc,
+           fragFuelTheory.comp_bind_return] compile_external_inf_return_def,
+        compile_alloc_dynamic_def] >>
+     body_outputs_tac (CONJUNCTS output_state_safe_arithmetic @
+       CONJUNCTS output_state_abi_encode @ statement_outputs)) >>
   ALL_TAC >~ [`compile_stmt _ _ _ (Assign (BaseTarget _) _) _`] >-
     (PURE_ONCE_REWRITE_TAC [compile_stmt_def] >> body_outputs_tac statement_outputs) >>
   ALL_TAC >~ [`compile_stmts _ _ _ (_::_) _`] >-

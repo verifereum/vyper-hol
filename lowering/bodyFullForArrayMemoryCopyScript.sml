@@ -2,6 +2,8 @@
    address cursor. Capture ownership and live place readback are distinct. *)
 Theory bodyFullForArrayMemoryCopy
 Ancestors
+  valueInfMemory[qualified]
+  memoryValueTyping[qualified]
   bodyFullForMemoryElementDispatch bodyFullForArray bodyInvCodeProps
   bodyFullForArrayItemReserved[qualified] forArrayIteratorSource
   exprSimHypsDefs[qualified] exprLoweringProps exprSimProps stateRelProj
@@ -331,7 +333,8 @@ Theorem nonslot_array_element_typed[local]:
   well_formed_type_value (ArrayTV tv bd) /\
   k < LENGTH (array_elements (ArrayTV tv bd) av) ==>
   value_has_type tv (EL k (array_elements (ArrayTV tv bd) av)) /\
-  val_wf tv (EL k (array_elements (ArrayTV tv bd) av))
+  (value_no_inf tv (EL k (array_elements (ArrayTV tv bd) av)) ==>
+   val_wf tv (EL k (array_elements (ArrayTV tv bd) av)))
 Proof
   Cases_on `bd` >> Cases_on `av` >>
   simp[value_has_type_inv] >> strip_tac
@@ -415,24 +418,33 @@ Proof
      conj_tac >-
        (qpat_assum `vs = MAP Value xs` (fn th => simp[NoAsms, th]) >>
         simp[EL_MAP]) >>
-     `value_has_type tv (EL k xs) /\ val_wf tv (EL k xs)` by
+     `value_has_type tv (EL k xs) /\ (value_no_inf tv (EL k xs) ==> val_wf tv (EL k xs))` by
        (qunabbrev_tac `xs` >> irule nonslot_array_element_typed >>
         simp[] >> metis_tac[evaluate_type_well_formed_type_value]) >>
-     simp[] >> rpt strip_tac >>
-     irule val_in_memory_same_evaluated_layout >>
-     conj_tac >-
-       (qpat_assum `value_has_type tv (EL k xs)` mp_tac >> simp[NoAsms] >>
-        qpat_assum `xs = array_elements (ArrayTV src bd) av` SUBST_ALL_TAC >>
-        simp[]) >>
-     qexists_tac `src` >> rpt conj_tac
-     >- first_assum ACCEPT_TAC
-     >- (qpat_assum `xs = array_elements (ArrayTV src bd) av` (SUBST1_TAC o SYM) >>
-         first_assum ACCEPT_TAC) >>
-     qpat_assum `xs = array_elements (ArrayTV src bd) av` (SUBST1_TAC o SYM) >>
-     qpat_assum `type_memory_size src = type_memory_size tv` (SUBST1_TAC o SYM) >>
-     qpat_assum `!mem. mem_agree_outside _ _ mem ==> val_in_memory src _ _ mem`
-       (drule_then mp_tac) >>
-     simp[NoAsms, AC ADD_ASSOC ADD_COMM]) >>
+     `!m. mem_agree_outside tn.t_mem s.vs_memory m ==>
+       val_in_memory tv (EL k xs)
+         (w2n bw + (case bd of Fixed _ => 0 | Dynamic _ => 32) + k * type_memory_size tv) m` by
+       (rpt strip_tac >>
+         irule val_in_memory_same_evaluated_layout >>
+         conj_tac >-
+           (qpat_assum `value_has_type tv (EL k xs)` mp_tac >> simp[NoAsms] >>
+            qpat_assum `xs = array_elements (ArrayTV src bd) av` SUBST_ALL_TAC >>
+            simp[]) >>
+         qexists_tac `src` >> rpt conj_tac
+         >- first_assum ACCEPT_TAC
+         >- (qpat_assum `xs = array_elements (ArrayTV src bd) av` (SUBST1_TAC o SYM) >>
+             first_assum ACCEPT_TAC) >>
+         qpat_assum `xs = array_elements (ArrayTV src bd) av` (SUBST1_TAC o SYM) >>
+         qpat_assum `type_memory_size src = type_memory_size tv` (SUBST1_TAC o SYM) >>
+         qpat_assum `!mem. mem_agree_outside _ _ mem ==> val_in_memory src _ _ mem`
+           (drule_then mp_tac) >>
+         qpat_assum `w2n bw = _` SUBST1_TAC >>
+         simp[NoAsms, AC ADD_ASSOC ADD_COMM]) >>
+     conj_tac >- first_assum ACCEPT_TAC >> reverse conj_tac >- first_assum ACCEPT_TAC >>
+     qpat_assum `!m. mem_agree_outside _ _ m ==> val_in_memory tv (EL k xs) _ m`
+       (qspec_then `s.vs_memory` mp_tac) >>
+     (impl_tac >- simp[mem_agree_outside_def]) >> strip_tac >>
+     drule_all_then ACCEPT_TAC (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf)) >>
   (qpat_assum `compatible_bound bd (LENGTH vs)` (fn th => REWRITE_TAC[th])) >>
   (qpat_assum `w2n bw + type_memory_size (ArrayTV tv bd) <= s.vs_alloca_next`
     (fn th => REWRITE_TAC[th])) >>
@@ -637,7 +649,10 @@ QED
 
 Resume for_nonslot_array_memory_copy_reached[copy]:
   `value_has_type dtv v` by (drule_all type_widens_to_value_has_type >> simp[]) >>
-  `val_wf dtv v` by metis_tac[cj 1 valueEncodingTypingTheory.value_has_type_val_wf] >>
+  `val_wf dtv v` by (qpat_assum `type_widens_to _ sty fty` (DISJ_CASES_THEN strip_assume_tac o
+       REWRITE_RULE [vyperTypeSystemTheory.type_widens_to_def])
+     >- gvs[] >>
+     drule_all_then ACCEPT_TAC (cj 1 memoryValueTypingTheory.arg_type_fits_val_wf)) >>
   `acyclic_struct_metadata c.ce_struct_fields` by
     (drule contract_inv_acyclic_struct_metadata >> simp[]) >>
   `sfields_tenv_consistent c.ce_struct_fields (get_tenv cx) /\

@@ -1866,6 +1866,7 @@ Proof
 QED
 
 Theorem intcall_callee_buffered_return_relayout[local]:
+  ~vyperTypeSystem$is_inf_bytestring_type ty /\
   (contract_inv mods exps ctx ce cx /\
      module_body_inv mods ce.ce_module tops ce cx) /\ same_frame ce cenv /\
   expr_sim_inv_mods mods cenv cx env es /\
@@ -2032,6 +2033,7 @@ Proof
 QED
 
 Theorem intcall_callee_buffered_frame_ret[local]:
+  ~vyperTypeSystem$is_inf_bytestring_type ty /\
   (contract_inv mods exps ctx ce cx /\
      module_body_inv mods ce.ce_module tops ce cx) /\
   (!H. dead_lo_ok H (DF H) lo ce cx) /\ lo <= w2n bw /\
@@ -2156,6 +2158,7 @@ fun intcall_plain_retq c =
 val intcall_frame_plain_retq = intcall_plain_retq ``ce:compile_env``;
 val intcall_site_plain_retq = intcall_plain_retq ``site:compile_env``;
 Theorem intcall_callee_frame_return[local]:
+  ~vyperTypeSystem$is_inf_bytestring_type ty /\
   (contract_inv mods exps ctx ce cx /\
      module_body_inv mods ce.ce_module tops ce cx) /\
   (!H. dead_lo_ok H (DF H) lo ce cx) /\
@@ -5194,7 +5197,14 @@ Proof
      qpat_assum `contract_inv mods exps ctx cenv cx`
        (fn inv => simp[NoAsms, check_toplevel_decl_def,
                         MATCH_MP contract_inv_type_env inv]) >>
-     POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]) >>
+     qpat_assum `vis = Internal \/ _` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> Cases_on `vis` >> simp[] >> metis_tac[]) >>
+  `~vyperTypeSystem$is_inf_bytestring_type ret` by
+    (qpat_assum `ret <> NoneT ==> assignable_type (get_tenv cx) ret` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     Cases_on `ret` >> simp[vyperTypeSystemTheory.is_inf_bytestring_type_def] >>
+     rename1 `BaseT bt` >> Cases_on `bt` >>
+     simp[vyperTypeSystemTheory.assignable_type_def]) >>
   `ret <> NoneT ==> 0 < type_memory_size rtv` by
     (disch_tac >>
      irule (cj 1 valueEncodingPropsTheory.type_memory_size_pos) >>

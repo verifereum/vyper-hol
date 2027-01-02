@@ -305,7 +305,7 @@ Resume tuple_subscript_selected_post_mods[code]:
        (`immutable_holds_mods cenv cx (TupleT tys) raw w ee t` by
           (Cases_on `bvv` >> gvs[vv_loc_def, vv_location_def, vv_operand_def, vv_holds_mods_def]) >>
         gvs[immutable_holds_mods_def] >>
-        drule_all_then (mp_tac o cj 2) immutable_holds_bounds >> simp[]) >>
+        drule_all_then mp_tac immutable_holds_bounds >> simp[]) >>
      `w2n (w + n2w (SUM (MAP type_memory_size (TAKE k tvs)))) =
        w2n w + SUM (MAP type_memory_size (TAKE k tvs))` by
        (irule field_ptr_w2n >>

@@ -403,6 +403,7 @@ Proof
        (drule_then mp_tac) >> simp[FLOOKUP_DEF]) >>
   `type_memory_bytes cenv typ < 2 ** 64` by
     fs[stmt_exprs_ok_def, alloc_limits_stmt_def, type_alloc_ok_def] >>
+  `assignable_type (get_tenv cx) typ` by metis_tac[] >>
   irule annassign_widened_full_execution >> simp[] >>
   qexistsl_tac [`env`, `exps`, `mods`, `tops`] >> simp[] >>
   rpt gen_tac >> strip_tac >>
@@ -485,6 +486,7 @@ Proof
          Cases_on `lookup_scopes id es.scopes` >> simp[] >>
          qpat_x_assum `!id entry. lookup_scopes _ _ = _ ==> _`
            (drule_then mp_tac) >> simp[FLOOKUP_DEF]) >>
+      `assignable_type (get_tenv cx) typ` by metis_tac[] >>
       irule annassign_other_typed_full_execution >>
       simp[] >>
       `expr_type e <> typ /\ ~is_bytestring_type typ /\

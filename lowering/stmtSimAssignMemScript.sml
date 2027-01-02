@@ -24,6 +24,7 @@
 
 Theory stmtSimAssignMem
 Ancestors
+  valueInfMemory[qualified]
   stmtSimProps
   exprSimProps
   stmtSimDefs
@@ -721,7 +722,7 @@ Proof
        (fn th => qpat_x_assum `expr_val_rel _ _ _ _ _`
           (mp_tac o REWRITE_RULE [th])) >>
      simp[expr_val_rel_def] >> metis_tac[]) >>
-  `val_wf tyv v` by metis_tac[value_has_type_memory_wf] >>
+  `val_wf tyv v` by drule_all_then ACCEPT_TAC (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf) >>
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
        stmt_state_rel H ctx func cenv cx ee s` by
     (rpt strip_tac >>
@@ -1061,7 +1062,6 @@ Proof
     (strip_assume_tac o REWRITE_RULE [expr_post_def]) >>
   qpat_x_assum `post_value_type _ _ = _`
     (fn th => RULE_ASSUM_TAC (REWRITE_RULE [th])) >>
-  `val_wf tyv v` by simp[valueTypingMemoryPropsTheory.value_has_type_memory_wf] >>
   `~is_word_type (expr_type e)` by
     (qpat_x_assum `expr_type e = _ \/ _` strip_assume_tac
      >- (qpat_x_assum `expr_type e = vtyp` SUBST1_TAC >> first_assum ACCEPT_TAC) >>
@@ -1072,6 +1072,7 @@ Proof
   `val_in_memory tyv v (w2n sw) s.vs_memory` by
     (qpat_x_assum `expr_type e = _ \/ _` strip_assume_tac >> gvs[] >>
      irule bytestring_val_in_memory_transfer >> metis_tac[]) >>
+  `val_wf tyv v` by drule_all_then ACCEPT_TAC (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf) >>
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
        stmt_state_rel H ctx func cenv cx ee s` by
     (rpt strip_tac >>

@@ -1,6 +1,7 @@
 (* Append extends the initialized memory prefix at the element stride. *)
 Theory appendMemoryRel
 Ancestors
+  valueInfMemory[qualified]
   entryDecodeStaticProps
   abiDecoderArrayPrefix abiDecodeStaticProps valueEncodingProps valueEncodingProofs valueEncodingDefs
   placeStore valueEncodingTyping venomState words list arithmetic
@@ -91,7 +92,11 @@ Proof
     fs[vyperTypingTheory.value_has_type_def,
        vyperTypingTheory.all_have_type_EVERY, EVERY_APPEND] >>
   `elems_val_wf vs tv /\ val_wf tv v` by
-    metis_tac[value_has_type_val_wf] >>
+    (conj_tac >-
+       (qpat_assum `val_in_memory (ArrayTV _ _) _ _ _`
+          (strip_assume_tac o SIMP_RULE (srw_ss()) [val_in_memory_def]) >>
+        drule_all_then ACCEPT_TAC (cj 4 valueInfMemoryTheory.typed_value_in_memory_wf)) >>
+     drule_all_then ACCEPT_TAC (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf)) >>
   drule_all append_memory_representation_general >> strip_tac >>
   qmatch_goalsub_abbrev_tac `stmt_state_rel H ctx func cenv cx ff out` >>
   `out = s with vs_memory := out.vs_memory` by
@@ -143,7 +148,11 @@ Proof
     fs[vyperTypingTheory.value_has_type_def,
        vyperTypingTheory.all_have_type_EVERY, EVERY_APPEND] >>
   `elems_val_wf vs tv /\ val_wf tv v` by
-    metis_tac[value_has_type_val_wf] >>
+    (conj_tac >-
+       (qpat_assum `val_in_memory (ArrayTV _ _) _ _ _`
+          (strip_assume_tac o SIMP_RULE (srw_ss()) [val_in_memory_def]) >>
+        drule_all_then ACCEPT_TAC (cj 4 valueInfMemoryTheory.typed_value_in_memory_wf)) >>
+     drule_all_then ACCEPT_TAC (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf)) >>
   drule_all append_memory_word_representation >> strip_tac >>
   qmatch_goalsub_abbrev_tac `stmt_state_rel H ctx func cenv cx ff out` >>
   `out = s with vs_memory := out.vs_memory` by

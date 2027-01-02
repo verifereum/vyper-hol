@@ -26,6 +26,12 @@ Theorem checked_signature_return[local]:
 Proof
   PairCases_on `k` >> strip_tac >>
   drule_all checked_signature_decl >> strip_tac >>
+  qpat_x_assum `MEM (FunctionDecl _ _ _ _ _ _ _ _ _) _` kall_tac >>
+  Cases_on `mode` >> gvs[]
+  >- (drule vyperTypeContractStaticMapsTheory.lookup_callable_function_T_SOME_cases >>
+      strip_tac >> gvs[] >>
+      drule_all check_contract_toplevel_decl_MEM_checked >> simp[check_toplevel_decl_def]) >>
+  drule vyperTypeContractStaticMapsTheory.lookup_callable_function_F_SOME_MEM >> strip_tac >>
   drule_all check_contract_toplevel_decl_MEM_checked >> simp[check_toplevel_decl_def]
 QED
 

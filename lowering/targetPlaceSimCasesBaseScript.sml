@@ -570,7 +570,8 @@ Resume target_attr_case[summary]:
   `env.type_defs = get_tenv cx` by
     fs[expr_sim_inv_def, env_consistent_def, env_context_consistent_def] >>
   `?sid. bty = StructT sid` by
-    (Cases_on `bty` >> gvs[attribute_type_def]) >>
+    (Cases_on `bty` >> gvs[attribute_type_def] >>
+     rename1 `BaseT base_ty` >> Cases_on `base_ty` >> gvs[attribute_type_def]) >>
   gvs[] >>
   Cases_on `extend_place cx pv (AttrSubscript fld) es1` >>
   rename1 `extend_place _ _ _ _ = (res1, es2)` >>

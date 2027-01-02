@@ -1,5 +1,8 @@
 Theory bodyFullAbiEncodeArgs
 Ancestors
+  vyperMisc[qualified] option[qualified]
+  vyperTypeBuiltins[qualified]
+  valueInfMemory[qualified]
   bodyFullShadowBodyInv bodyFullExtCallPosList
   bodyFullPreds bodySimFull bodyGhostSiteFragment ctorCallFreeExpr[qualified]
   bodyFullHashKeccakFixed[qualified,ignore_grammar]
@@ -98,7 +101,10 @@ Proof
   >- (qpat_assum `w2n w + type_memory_size tv <= lo` mp_tac >> decide_tac) >>
   qpat_x_assum `v = EL i vs` SUBST_ALL_TAC >>
   `val_wf tv (EL i vs)` by
-    metis_tac[valueEncodingTypingTheory.value_has_type_val_wf] >>
+    (qpat_assum `!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==> _`
+       (qspec_then `s.vs_memory` mp_tac) >>
+     (impl_tac >- simp[mem_agree_outside_def]) >> strip_tac >>
+     drule_all_then ACCEPT_TAC (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf)) >>
   `val_footprint tv (EL i vs) <= type_memory_size tv` by
     (irule LESS_EQ_TRANS >> qexists_tac `val_store_size tv (EL i vs)` >>
      simp[exprSimPropsTheory.val_footprint_le_store_size,
@@ -710,7 +716,24 @@ Resume abi_encode_vv_full_from_packaging[wrapped_payload]:
         qpat_assum `vyper_to_abi_types (get_tenv cx) declared = ats`
           (SUBST1_TAC o SYM) >>
         irule (cj 2 vyper_to_abi_enc_le_size_bound) >>
-        qexistsl_tac [`dtvs`,`vs`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+        qexistsl_tac [`dtvs`,`vs`] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+        `type_alloc_ok ce (BaseT (BytesT (Dynamic n)))` by
+          (qpat_assum `expr_body_pre_mods mods ce cx env (TypeBuiltin ann _ _ _) es`
+             (strip_assume_tac o REWRITE_RULE [expr_body_pre_mods_def]) >>
+           drule alloc_limits_expr_type_alloc_ok >> simp[expr_type_def]) >>
+        `vyper_abi_size_bound_list (get_tenv cx) declared < 2 ** 256` by
+          (fs[type_alloc_ok_def,is_word_type_def,type_memory_bytes_def,
+              Once vyper_abi_size_bound_def] >>
+           mp_tac (Q.SPEC `n` le_word_size_mul) >> simp[vfmConstantsTheory.word_size_def] >>
+           decide_tac) >>
+        `evaluate_types (get_tenv cx) declared [] = SOME dtvs` by
+          (qpat_assum `LIST_REL _ declared dtvs` mp_tac >>
+           POP_ASSUM_LIST (K ALL_TAC) >>
+           simp[vyperValueTheory.evaluate_types_OPT_MMAP, vyperMiscTheory.OPT_MMAP_SOME_IFF,
+                LIST_REL_EL_EQN, EVERY_EL, EL_MAP, optionTheory.IS_SOME_EXISTS] >>
+           strip_tac >> rw[LIST_EQ_REWRITE, EL_MAP] >> res_tac >> simp[]) >>
+        drule (cj 2 vyperTypeBuiltinsTheory.abi_bounded_inf_leaves) >> simp[] >> strip_tac >>
+        drule vyperTypeBuiltinsTheory.abi_bounded_list_leaves >> simp[]) >>
      `abi_encode_method_id_size mid = LENGTH prefix` by
        (simp[NoAsms, abi_encode_method_id_size_def] >> AP_TERM_TAC >>
         sym_tac >> first_assum ACCEPT_TAC) >>
@@ -918,6 +941,7 @@ Resume abi_encode_vv_full_from_packaging[wrapped_layout]:
   `LENGTH tys = LENGTH declared /\ LENGTH tys = LENGTH vs /\
    LENGTH tys = LENGTH svs /\
    sfields_tenv_consistent ce.ce_struct_fields (get_tenv cx) /\
+   abi_size_bound ce.ce_struct_fields (TupleT tys) < 2 ** 256 /\
    (!i. i < LENGTH tys ==>
      ?tv ftv. evaluate_type (get_tenv cx) (EL i tys) = SOME tv /\
        evaluate_type (get_tenv cx) (EL i declared) = SOME ftv /\
@@ -928,7 +952,10 @@ Resume abi_encode_vv_full_from_packaging[wrapped_layout]:
      simp_tac bool_ss [Abbr `rows`] >>
      disch_then (qx_choose_then `avs` strip_assume_tac) >>
      qexists_tac `avs` >> asm_rewrite_tac[]) >>
-  rpt conj_tac >> TRY decide_tac >> TRY (first_assum ACCEPT_TAC) >>
+  rpt conj_tac >> TRY decide_tac >> TRY (first_assum ACCEPT_TAC)
+  >- (qpat_assum `expr_body_pre_mods mods ce cx env (TypeBuiltin ann _ _ _) es`
+       (mp_tac o MATCH_MP abi_args_buffer_bound o MATCH_MP abi_encode_endpoint_output_size_mods) >>
+      simp[Abbr `tys`]) >>
   qx_gen_tac `i` >> disch_tac >>
   `i < LENGTH args` by decide_tac >>
   `arg_type_fits (EL i tys) (EL i declared)` by
@@ -1067,7 +1094,11 @@ Resume abi_encode_vv_full_from_packaging[standalone_payload]:
      qpat_assum `expr_body_pre_mods mods ce cx env e es`
        (ACCEPT_TAC o MATCH_MP abi_encode_operand_fits_mods)) >>
   `LENGTH bytes <= maxlen` by
-    (drule_all abi_args_physical_encoding_bound >> simp[Abbr `bytes`]) >>
+    (`abi_size_bound ce.ce_struct_fields ty < 2 ** 256` by
+       (qpat_assum `expr_body_pre_mods mods ce cx env (TypeBuiltin ann _ _ _) es`
+          (mp_tac o MATCH_MP abi_args_buffer_bound o MATCH_MP abi_encode_endpoint_output_size_mods) >>
+        simp[Abbr `ty`]) >>
+     drule_all abi_args_physical_encoding_bound >> simp[Abbr `bytes`]) >>
   `?limit. ann = BaseT (BytesT (Dynamic limit)) /\ LENGTH (prefix ++ bytes) <= limit` by
     suspend "standalone_limit" >>
   `evaluate_type_builtin cx (AbiEncode ensure mid) target declared vs =
@@ -1599,7 +1630,7 @@ Resume abi_encode_vv_full_from_packaging[finish_bytes]:
      reverse conj_tac >- simp[] >>
      irule (GSYM (SPEC_ALL logStoreDataOriginPtrTheory.mem_agree_outside_window)) >>
      qexists_tac `tf.t_mem` >> simp[IN_DIFF]) >>
-  simp_tac (srw_ss()) [val_in_memory_def, LENGTH_APPEND] >>
+  simp_tac (srw_ss()) [val_in_memory_def, LET_THM, LENGTH_APPEND] >>
   conj_tac >-
     (qpat_assum `LENGTH prefix = k` (pure_once_rewrite_tac o single) >>
      qpat_assum `!m. mem_agree_outside tf.t_mem actual.vs_memory m ==> mem_word_at p m = _`

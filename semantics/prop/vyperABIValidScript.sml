@@ -328,13 +328,13 @@ Theorem vyper_to_abi_enc_le_size_bound:
   (!tenv typ v av tv.
     vyper_to_abi tenv typ v = SOME av ∧
     evaluate_type tenv typ = SOME tv ∧
-    value_has_type tv v ==>
+    value_has_type tv v ∧ inf_leaves_ok abi_inf_leaf_fits tv v ==>
     LENGTH (enc (vyper_to_abi_type tenv typ) av) <=
     vyper_abi_size_bound tenv typ) ∧
   (!tenv ts vs avs tvs.
     vyper_to_abi_list tenv ts vs = SOME avs ∧
     LIST_REL (\ty tv. evaluate_type tenv ty = SOME tv) ts tvs ∧
-    values_have_types tvs vs ==>
+    values_have_types tvs vs ∧ values_inf_leaves_ok abi_inf_leaf_fits tvs vs ==>
     LENGTH (enc (Tuple (vyper_to_abi_types tenv ts)) (ListV avs)) <=
     vyper_abi_size_bound tenv (TupleT ts))
 Proof

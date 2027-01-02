@@ -19,6 +19,7 @@ Theorem abi_encode_nonword_length_bound:
   expr_body_pre ce cx env e es /\
   evaluate_type (get_tenv cx) (lowered_value_type ce e) = SOME tv /\
   value_has_type tv v /\
+  abi_size_bound ce.ce_struct_fields (lowered_value_type ce e) < 2 ** 256 /\
   vyper_to_abi (get_tenv cx) (expr_type e) v = SOME av ==>
   LENGTH (enc (vyper_to_abi_type (get_tenv cx) (expr_type e)) av) <=
     abi_size_bound ce.ce_struct_fields (lowered_value_type ce e)
@@ -57,13 +58,17 @@ Theorem abi_encode_nonword_numerical_capacity:
   32+(case mid of NONE => 0 | SOME _ => 32) <= outsz
 Proof
   simp_tac bool_ss [LET_THM] >> strip_tac >>
-  drule_all abi_encode_nonword_length_bound >> strip_tac >>
   drule abi_encode_nonword_output_representable >> strip_tac >>
+  `abi_size_bound ce.ce_struct_fields (lowered_value_type ce e) < 2 ** 256` by
+    (irule abi_args_buffer_bound >>
+     qexists_tac `case mid of NONE => 0 | SOME _ => 4` >>
+     drule abi_encode_endpoint_output_size >> simp[]) >>
+  drule_all abi_encode_nonword_length_bound >> strip_tac >>
   drule abi_encode_payload_capacity >>
   disch_then (qspec_then `(case mid of NONE => 0 | SOME _ => 4)` assume_tac) >>
-  simp[] >> Cases_on `mid` >> simp[] >>
+  Cases_on `mid` >> gvs[dimword_def] >> TRY decide_tac >>
   qspec_then `abi_size_bound ce.ce_struct_fields (lowered_value_type ce e)` mp_tac
-    (GEN_ALL abi_builtin_rounded_selector_store) >> simp[]
+    (GEN_ALL abi_builtin_rounded_selector_store) >> simp[] >> decide_tac
 QED
 
 (* The remaining address checks depend only on the registered output extent,
@@ -110,7 +115,12 @@ Theorem abi_encode_nonword_result_bound:
       LENGTH (abi_encode_method_id_bytes mid ++
         enc (vyper_to_abi_type (get_tenv cx) (expr_type e)) av) <= N
 Proof
-  strip_tac >> drule_all abi_encode_nonword_length_bound >> strip_tac >>
+  strip_tac >> drule abi_encode_nonword_output_representable >> strip_tac >>
+  `abi_size_bound ce.ce_struct_fields (lowered_value_type ce e) < 2 ** 256` by
+    (irule abi_args_buffer_bound >>
+     qexists_tac `case mid of NONE => 0 | SOME _ => 4` >>
+     drule abi_encode_endpoint_output_size >> simp[]) >>
+  drule_all abi_encode_nonword_length_bound >> strip_tac >>
   drule abi_encode_nonword_result_type >> strip_tac >>
   `arg_type_fits (lowered_value_type ce e) (expr_type e)` by
     metis_tac[exprSimHypsTheory.expr_body_pre_lowered_fits] >>

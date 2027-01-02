@@ -1,6 +1,7 @@
 (* Request-prefix companion to bodyFullSubscriptUnframedArray. *)
 Theory s1PrefixSubscriptUnframedArray
 Ancestors
+  valueInfMemory[qualified] bodyPtrDefs[qualified]
   s1PrefixPreds bodyFullSubscriptUnframedArray s1PrefixDefs
   s1PrefixSubscriptCopiedChildren s1PrefixSubscriptNoCopyCore
   bodyFullSubscriptCopySnapshot exprSimSubscriptArraySource
@@ -71,6 +72,9 @@ Proof
             strip_assume_tac) >>
           `contract_inv [(NONE,tops)] [] ctx cenv cx` by
             (drule_then ACCEPT_TAC bodySimTheory.body_inv_contract) >>
+          `val_in_memory atv saved (w2n w) u.vs_memory` by
+            (first_x_assum irule >> simp[bodyPtrDefsTheory.mem_agree_outside_def]) >>
+          drule_all_then assume_tac (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf) >>
           qexistsl [`u`,`Gc`,`tnc`,`q`,`w`,`atv`] >> simp[]) >>
       first_assum ACCEPT_TAC) >>
   `~copies_subscript_base cenv e1 e2` by fs[] >>

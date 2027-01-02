@@ -236,7 +236,7 @@ Proof
   gvs[type_to_abi_dec_info_def, abi_decoder_coherent_base_iff,
       abi_decoder_coherent_flag_iff]
   >- (Cases_on `b` >>
-      gvs[abi_decode_scalar_descriptors, TAKE_LENGTH_TOO_LONG]
+      gvs[abi_decode_scalar_descriptors, abi_decoder_scalar_valid_def, TAKE_LENGTH_TOO_LONG]
       >- (irule (cj 1 abi_decoder_numeric_converted_word) >> simp[])
       >- (irule (cj 2 abi_decoder_numeric_converted_word) >> simp[])
       >- (irule abi_decoder_bool_converted_word >> simp[])
@@ -264,7 +264,7 @@ Proof
   strip_tac >> Cases_on `ty` >>
   gvs[type_to_abi_dec_info_def, abi_decoder_coherent_base_iff,
       abi_decoder_coherent_flag_iff]
-  >- (Cases_on `b` >> gvs[abi_decode_scalar_descriptors]
+  >- (Cases_on `b` >> gvs[abi_decode_scalar_descriptors, abi_decoder_scalar_valid_def]
       >- (`valid_int_bound n` by
             fs[assignable_type_def, well_formed_type_def, evaluate_type_def,
                valid_int_bound_def, AllCaseEqs()] >>

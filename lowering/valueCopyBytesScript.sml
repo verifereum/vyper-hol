@@ -12,6 +12,7 @@
  *)
 Theory valueCopyBytes
 Ancestors
+  valueEncodingTyping[qualified]
   exprSimProps
   loweringPosts
    context compileEnv valueTypingMemoryProps vyperTyping vyperValue valueEncoding valueEncodingDefs
@@ -103,6 +104,15 @@ Proof
   Cases_on `v` >> gvs[value_has_type_def, val_store_size_def]
 QED
 
+Theorem bytestring_val_wf:
+  is_bytestring_type ty /\ evaluate_type tenv ty = SOME tv /\
+  value_has_type tv v ==> val_wf tv v
+Proof
+  strip_tac >> irule (cj 1 valueEncodingTypingTheory.value_has_type_val_wf) >>
+  simp[] >> drule_all bytestring_type_value >> rpt strip_tac >>
+  Cases_on `v` >> gvs[inf_leaves_ok_def]
+QED
+
 (* A payload typed at two dynamic bounds fits either buffer. *)
 Theorem bytestring_val_footprint_le:
   !tenv t1 t2 tv1 tv2 v.
@@ -114,7 +124,7 @@ Proof
   rpt strip_tac >>
   `val_footprint tv1 v = val_footprint tv2 v` by
     metis_tac[bytestring_val_footprint_eq] >>
-  simp[] >> irule val_footprint_le >> simp[value_has_type_memory_wf]
+  simp[] >> irule val_footprint_le >> drule_all_then ACCEPT_TAC bytestring_val_wf
 QED
 
 Theorem bytestring_memory_bytes_positive:
@@ -124,4 +134,19 @@ Proof
   rename1 `BaseT bt` >> Cases_on `bt` >> simp[is_bytestring_type_def] >>
   FIRST [rename1 `BytesT bd` >> Cases_on `bd`, all_tac] >>
   simp[is_bytestring_type_def, type_memory_bytes_def]
+QED
+
+Theorem word_type_value_wf:
+  is_word_type ty /\ evaluate_type env ty = SOME rt /\ value_has_type rt v ==>
+  val_wf rt v
+Proof
+  strip_tac >> irule (cj 1 valueEncodingTypingTheory.value_has_type_val_wf) >>
+   conj_tac >- first_assum ACCEPT_TAC >>
+   Cases_on `ty` >> fs[compileEnvTheory.is_word_type_def]
+   >- (rename1 `BaseT bt` >> Cases_on `bt` >> fs[compileEnvTheory.is_word_type_def] >>
+       TRY (rename1 `BytesT bd` >> Cases_on `bd` >> fs[compileEnvTheory.is_word_type_def]) >>
+       gvs[vyperValueTheory.evaluate_type_def, AllCaseEqs()] >>
+       Cases_on `v` >> simp[vyperTypingTheory.inf_leaves_ok_def]) >>
+   gvs[vyperValueTheory.evaluate_type_def, AllCaseEqs()] >>
+   Cases_on `v` >> simp[vyperTypingTheory.inf_leaves_ok_def]
 QED

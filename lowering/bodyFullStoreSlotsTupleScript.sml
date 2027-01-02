@@ -132,7 +132,13 @@ Resume compile_store_slots_tuple_origin_ptr_path[alignment]:
      rpt conj_tac
      >- (irule typedMemoryCopyTheory.typed_copy_memory_size >> qexists_tac `tenv` >> simp[] >> metis_tac[])
      >- (irule member_rank_lt_tuple >> simp[listTheory.EL_MEM])
-     >> metis_tac[vyperTypingTheory.value_has_type_equiv]) >>
+     >> `tuple_in_memory vs tvs (w2n sw) s.vs_memory` by
+          (qpat_x_assum `!mem. mem_agree_outside _ _ _ ==> val_in_memory _ _ _ _`
+             (qspec_then `s.vs_memory` mp_tac) >>
+           simp[bodyPtrDefsTheory.mem_agree_outside_def, valueEncodingDefsTheory.val_in_memory_def]) >>
+     drule_all tupleMemoryLayoutTheory.tuple_in_memory_element >> strip_tac >>
+     metis_tac[valueInfMemoryTheory.evaluated_typed_memory_no_inf,
+               cj 1 vyperTypingTheory.value_has_type_equiv]) >>
   suspend "members"
 QED
 

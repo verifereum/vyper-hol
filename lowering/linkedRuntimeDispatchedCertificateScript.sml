@@ -1,6 +1,7 @@
 (* Fix the compiled GAS shadow before taking the raw runtime state. *)
 Theory linkedRuntimeDispatchedCertificate
-Ancestors dispatchEntryRelationsMods
+Ancestors
+  fallbackClassification dispatchEntryRelationsMods
   e2eModsSourceBoundary staticWriteExit
   sourceUnitExecutionMods gasShadowRunLowering gasShadowUnit
   gasShadowModuleDefs compileUnit compileVyper vyperCompiler list pair option
@@ -1170,11 +1171,11 @@ Theorem linked_runtime_dispatched_readings_certificate_linked_linear_getter_subs
        IS_SOME (type_stmts entry_types ret fbody) ∧ ret ≠ NoneT ∧
        stmts_no_control_escape fbody ∧
        qualified_stmts_decls_ok mods body_code ∧
-       (raw ⇒ ∃n. ret = BaseT (BytesT (Dynamic n))) ∧
+       (raw ⇒ (∃n. ret = BaseT (BytesT (Dynamic n))) ∨ ret = BaseT BytesInfT) ∧
        (nr ⇒
         cx.nonreentrant_slot = SOME global_nonreentrant_slot ∧
         (is_view_mut mut ⇔ mut = View)) ∧
-       (ret ≠ NoneT ⇒ assignable_type (get_tenv cx) ret) ∧
+       (ret ≠ NoneT ⇒ assignable_type (get_tenv cx) ret ∨ is_inf_bytestring_type ret) ∧
        ¬supported_stmts_expr_exists
          (unallocated_bare_global_root registered_env entry_types) body_code ∧
        (∀key.
@@ -2148,11 +2149,11 @@ Theorem linked_runtime_dispatched_readings_certificate_linked_grouped_legacy_get
        IS_SOME (type_stmts entry_types ret fbody) ∧ ret ≠ NoneT ∧
        stmts_no_control_escape fbody ∧
        qualified_stmts_decls_ok mods body_code ∧
-       (raw ⇒ ∃n. ret = BaseT (BytesT (Dynamic n))) ∧
+       (raw ⇒ (∃n. ret = BaseT (BytesT (Dynamic n))) ∨ ret = BaseT BytesInfT) ∧
        (nr ⇒
         cx.nonreentrant_slot = SOME global_nonreentrant_slot ∧
         (is_view_mut mut ⇔ mut = View)) ∧
-       (ret ≠ NoneT ⇒ assignable_type (get_tenv cx) ret) ∧
+       (ret ≠ NoneT ⇒ assignable_type (get_tenv cx) ret ∨ is_inf_bytestring_type ret) ∧
        ¬supported_stmts_expr_exists
          (unallocated_bare_global_root registered_env entry_types) body_code ∧
        (∀key.
@@ -3716,10 +3717,10 @@ val linked_declared_lock_metadata_tac =
      simp[NoAsms, is_view_mut_def]);
 
 val linked_declared_return_metadata_tac =
-  `raw ==> ?n. ret = BaseT (BytesT (Dynamic n))` by
+  `raw ==> (?n. ret = BaseT (BytesT (Dynamic n))) \/ ret = BaseT BytesInfT` by
     (qpat_assum `function_header_ok External mut nr raw tx.function_name args [] ret` mp_tac >>
      simp[NoAsms, function_header_ok_def]) >>
-  `ret <> NoneT ==> assignable_type (get_tenv cx) ret` by
+  `ret <> NoneT ==> assignable_type (get_tenv cx) ret \/ is_inf_bytestring_type ret` by
     (strip_tac >>
      drule_all_then mp_tac check_contract_function_return_type >>
      qpat_assum `get_tenv cx = type_env_all_modules mods` (fn tenv =>
@@ -4077,8 +4078,8 @@ val linked_registered_return_layout_tac =
   `ret <> NoneT ==>
     registered_env.ce_ret_enc_info = (update_cenv_ret_abi registered_env ret).ce_ret_enc_info /\
     registered_env.ce_max_return_size = (update_cenv_ret_abi registered_env ret).ce_max_return_size /\
-    assignable_type (get_tenv cx) ret /\
-    (registered_env.ce_raw_return ==> ?n. ret = BaseT (BytesT (Dynamic n))) /\
+    (assignable_type (get_tenv cx) ret \/ is_inf_bytestring_type ret) /\
+    (registered_env.ce_raw_return ==> (?n. ret = BaseT (BytesT (Dynamic n))) \/ ret = BaseT BytesInfT) /\
     type_memory_bytes registered_env ret < 2 ** 64` by
     (strip_tac >>
      `type_memory_bytes registered_env = type_memory_bytes (base_env with ce_raw_return := raw)` by
@@ -4125,7 +4126,7 @@ val linked_registered_return_layout_tac =
   `ret = NoneT ==> tx_return_bytes_mods mods exps cx.txn NoneV []` by
     (strip_tac >>
      `~raw` by
-       (qpat_assum `raw ==> ?n. ret = BaseT (BytesT (Dynamic n))` mp_tac >>
+       (qpat_assum `raw ==> (?n. ret = BaseT (BytesT (Dynamic n))) \/ ret = BaseT BytesInfT` mp_tac >>
         qpat_assum `ret = NoneT` (fn none => simp[NoAsms, none])) >>
      qpat_assum `cx.txn = tx` SUBST1_TAC >>
      qpat_assum `ALOOKUP mods (ALOOKUP exps tx.function_name) = SOME tops` (fn selected =>
@@ -5503,10 +5504,10 @@ fun linked_positional_getter_properties_tac continue_tac =
    ret <> NoneT /\
    stmts_no_control_escape fbody /\
    qualified_stmts_decls_ok mods body_code /\
-   (raw ==> ?n. ret = BaseT (BytesT (Dynamic n))) /\
+   (raw ==> (?n. ret = BaseT (BytesT (Dynamic n))) \/ ret = BaseT BytesInfT) /\
    (nr ==> cx.nonreentrant_slot = SOME global_nonreentrant_slot /\
            is_view_mut mut = (mut = View)) /\
-   (ret <> NoneT ==> assignable_type (get_tenv cx) ret) /\
+   (ret <> NoneT ==> assignable_type (get_tenv cx) ret \/ is_inf_bytestring_type ret) /\
    ~supported_stmts_expr_exists (unallocated_bare_global_root registered_env entry_types) body_code /\
    (!key. MEM (WriteAcc (StateRef key)) (accesses_stmts body_code) /\
           IS_SOME (FLOOKUP entry_types.bare_global_assignable key) ==>
@@ -5676,7 +5677,7 @@ val linked_positional_getter_lock_tac =
        qpat_assum `lookup_raw_return_or_F src tx.function_name External tops = raw`
          (mp_tac o REWRITE_RULE [lookup_raw_return_or_F_def, no_raw])) >>
      simp[NoAsms]) >>
-  `raw ==> ?n. ret = BaseT (BytesT (Dynamic n))` by
+  `raw ==> (?n. ret = BaseT (BytesT (Dynamic n))) \/ ret = BaseT BytesInfT` by
     (qpat_assum `~raw` (fn r => simp[NoAsms, r])) >>
   `nr ==> cx.nonreentrant_slot = SOME global_nonreentrant_slot /\
           is_view_mut mut = (mut = View)` by
@@ -5714,8 +5715,8 @@ val linked_positional_getter_return_tac =
      qpat_assum `get_tenv cx = type_env_all_modules mods` (fn tenv =>
        qpat_assum `check_value_type (type_env_all_modules mods) (Type ret)`
          (ACCEPT_TAC o REWRITE_RULE [GSYM tenv, check_value_type_def]))) >>
-  `ret <> NoneT ==> assignable_type (get_tenv cx) ret` by
-    (strip_tac >> first_assum ACCEPT_TAC);
+  `ret <> NoneT ==> assignable_type (get_tenv cx) ret \/ is_inf_bytestring_type ret` by
+    (strip_tac >> disj1_tac >> first_assum ACCEPT_TAC);
 
 val linked_positional_getter_env_tac =
   `linked_body_type_facts tops src (type_env_all_modules mods)` by
@@ -7438,10 +7439,10 @@ val linked_empty_body_lock_tac =
        qpat_assum `function_header_ok External mut nr raw tx.function_name args [] ret`
          (mp_tac o MATCH_MP function_header_nonreentrant_view o PURE_REWRITE_RULE [enabled])) >>
      simp[NoAsms, is_view_mut_def]) >>
-  `raw ==> ?n. ret = BaseT (BytesT (Dynamic n))` by
+  `raw ==> (?n. ret = BaseT (BytesT (Dynamic n))) \/ ret = BaseT BytesInfT` by
     (qpat_assum `function_header_ok External mut nr raw tx.function_name args [] ret`
        mp_tac >> simp[NoAsms, function_header_ok_def]) >>
-  `ret <> NoneT ==> assignable_type (get_tenv cx) ret` by
+  `ret <> NoneT ==> assignable_type (get_tenv cx) ret \/ is_inf_bytestring_type ret` by
     (strip_tac >> drule_all_then mp_tac check_contract_function_return_type >>
      qpat_assum `get_tenv cx = type_env_all_modules mods` (fn tenv =>
        qpat_assum `ret <> NoneT` (fn nonempty => simp[NoAsms, tenv, nonempty]))) >>
@@ -7638,8 +7639,8 @@ val linked_empty_return_plan_tac =
   `ret <> NoneT ==>
     ce.ce_ret_enc_info = (update_cenv_ret_abi ce ret).ce_ret_enc_info /\
     ce.ce_max_return_size = (update_cenv_ret_abi ce ret).ce_max_return_size /\
-    assignable_type (get_tenv cx) ret /\
-    (ce.ce_raw_return ==> ?n. ret = BaseT (BytesT (Dynamic n))) /\
+    (assignable_type (get_tenv cx) ret \/ is_inf_bytestring_type ret) /\
+    (ce.ce_raw_return ==> (?n. ret = BaseT (BytesT (Dynamic n))) \/ ret = BaseT BytesInfT) /\
     type_memory_bytes ce ret < 2 ** 64` by
     (strip_tac >>
      `ce.ce_struct_fields = (fallback_base with ce_raw_return := raw).ce_struct_fields` by
@@ -7677,7 +7678,7 @@ val linked_empty_return_none_tac =
   `ret = NoneT ==> tx_return_bytes_mods mods exps cx.txn NoneV []` by
     (strip_tac >>
      `~raw` by
-       (qpat_assum `raw ==> ?n. ret = BaseT (BytesT (Dynamic n))` mp_tac >>
+       (qpat_assum `raw ==> (?n. ret = BaseT (BytesT (Dynamic n))) \/ ret = BaseT BytesInfT` mp_tac >>
         qpat_assum `ret = NoneT` (fn none => simp[NoAsms, none])) >>
      qpat_assum `cx.txn = tx` SUBST1_TAC >>
      qpat_assum `src = ALOOKUP exps tx.function_name` (fn src_eq =>
@@ -13456,19 +13457,19 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_loc
      qpat_assum `fn_allocs_ok_unit mods (src,(mut,nr,selected_raw,tx.function_name,args,ds,ret,body_code))`
        (mp_tac o REWRITE_RULE [fn_allocs_ok_unit_def, LET_THM]) >>
      simp[NoAsms, Abbr `allocation_env`]) >>
-  `selected_raw ==> ?n. ret = BaseT (BytesT (Dynamic n))` by
+  `selected_raw ==> (?n. ret = BaseT (BytesT (Dynamic n))) \/ ret = BaseT BytesInfT` by
     (`function_header_ok External mut nr selected_raw tx.function_name args dflts ret` by
        drule_all_then ACCEPT_TAC check_contract_function_header >>
      pop_assum mp_tac >> simp[NoAsms, function_header_ok_def]) >>
-  `ret <> NoneT ==> assignable_type (get_tenv cx) ret` by
+  `ret <> NoneT ==> assignable_type (get_tenv cx) ret \/ is_inf_bytestring_type ret` by
     (strip_tac >> drule_all_then mp_tac check_contract_function_return_type >>
      qpat_assum `get_tenv cx = type_env_all_modules mods` (fn tenv =>
        qpat_assum `ret <> NoneT` (fn nonempty => simp[NoAsms, tenv, nonempty]))) >>
   `ret <> NoneT ==>
     registered_env.ce_ret_enc_info = (update_cenv_ret_abi registered_env ret).ce_ret_enc_info /\
     registered_env.ce_max_return_size = (update_cenv_ret_abi registered_env ret).ce_max_return_size /\
-    assignable_type (get_tenv cx) ret /\
-    (registered_env.ce_raw_return ==> ?n. ret = BaseT (BytesT (Dynamic n))) /\
+    (assignable_type (get_tenv cx) ret \/ is_inf_bytestring_type ret) /\
+    (registered_env.ce_raw_return ==> (?n. ret = BaseT (BytesT (Dynamic n))) \/ ret = BaseT BytesInfT) /\
     type_memory_bytes registered_env ret < 2 ** 64` by
     (strip_tac >>
      `registered_env.ce_ret_enc_info =
@@ -13500,7 +13501,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_loc
      >- (qpat_assum `registered_env.ce_max_return_size = _` SUBST1_TAC >>
          qpat_assum `registered_env.ce_struct_fields = grouped_base.ce_struct_fields`
            (fn fields => simp[NoAsms, fields, update_cenv_ret_abi_def, LET_THM])) >>
-     conj_tac >- (qpat_assum `ret <> NoneT ==> assignable_type (get_tenv cx) ret` irule >>
+     conj_tac >- (qpat_assum `ret <> NoneT ==> assignable_type (get_tenv cx) ret \/ is_inf_bytestring_type ret` irule >>
                    first_assum ACCEPT_TAC) >>
      conj_tac
      >- (qpat_assum `registered_env.ce_raw_return = selected_raw` SUBST1_TAC >>
@@ -13530,7 +13531,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_loc
   `ret = NoneT ==> tx_return_bytes_mods mods exps cx.txn NoneV []` by
     (strip_tac >>
      `~selected_raw` by
-       (qpat_assum `selected_raw ==> ?n. ret = BaseT (BytesT (Dynamic n))` mp_tac >>
+       (qpat_assum `selected_raw ==> (?n. ret = BaseT (BytesT (Dynamic n))) \/ ret = BaseT BytesInfT` mp_tac >>
         qpat_assum `ret = NoneT` (fn none => simp[NoAsms, none])) >>
      qpat_assum `cx.txn = tx` SUBST1_TAC >>
      map_every (fn pat => qpat_assum pat mp_tac)
