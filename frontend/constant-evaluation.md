@@ -86,7 +86,8 @@ cannot recover, such as the spelling of Hex values.
    translates to its value as a literal of the type the compiler gives the reference,
    which is the type its position expects (`top_level_ref`): with
    `B: constant(Bytes[5]) = b"abc"`, the reference `B` in
-   `A: constant(Bytes[10]) = B` is a `Bytes[10]`. Array and tuple
+   `A: constant(Bytes[10]) = B` is a `Bytes[10]`. At an unbounded bytestring
+   type, a matching literal is typed at its payload length. Array and tuple
    literal trees are retyped at their use type by `fold_origin_at_use`,
    including empty arrays of declared structs and flags.
 3. Each compile-time position evaluates its translated expression: annotation

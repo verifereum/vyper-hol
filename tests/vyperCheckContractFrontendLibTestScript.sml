@@ -953,6 +953,16 @@ val _ = check_fixture true "raw_call_folded_eq.json";
 (* A constant may refer to one declared after it: constants are emitted in
    dependency order. *)
 val _ = check_fixture false "constant_forward_reference.json";
+val _ = check_fixture false "unbounded_constant_return/main.json";
+val _ = check_fixture_rejected "unbounded_constant_return/constant_subscript.json";
+val _ = vyperCheckContractLib.check_contract (prepare_ast
+  ``JAnnotatedAST (JModule 0 F
+      [JTL_VariableDecl "DATA" (JT_Bytes 8) (JTA_Bytes (JE_Int 8 JT_None))
+         F F F F (SOME (JE_HexBytes 8 "0x616263")) NONE;
+       JTL_FunctionDef "read" ["external"; "pure"] [] [] []
+         (JFuncType [] JT_BytesInf) JTA_BytesInf
+         [JS_Return (SOME (JE_Name "DATA" NONE JMissingSource JT_BytesInf))]])
+    []``);
 
 (* initializes: lib1.lib2 keys its layout "lib2", beside the main module's
    own alias lib2 for lib3. *)

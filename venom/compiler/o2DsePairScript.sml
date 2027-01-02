@@ -3306,7 +3306,24 @@ Proof
              is_raw_fmp_opcode_def, venomEffectsTheory.read_effects_def,
              venomEffectsTheory.all_effects_def, mem_read_ops_def,
              memory_range_of_operands_def, AllCaseEqs()]] >>
-  rpt (BasicProvers.TOP_CASE_TAC >> gvs[mem_read_ops_def, AllCaseEqs()]) >>
+  (* Keep each layer of case splitting and simplification a separate step;
+     the longest read path has seven operands and their individual evaluations. *)
+  TRY BasicProvers.TOP_CASE_TAC >> gvs[mem_read_ops_def, AllCaseEqs()] >>
+  TRY BasicProvers.TOP_CASE_TAC >> gvs[mem_read_ops_def, AllCaseEqs()] >>
+  TRY BasicProvers.TOP_CASE_TAC >> gvs[mem_read_ops_def, AllCaseEqs()] >>
+  TRY BasicProvers.TOP_CASE_TAC >> gvs[mem_read_ops_def, AllCaseEqs()] >>
+  TRY BasicProvers.TOP_CASE_TAC >> gvs[mem_read_ops_def, AllCaseEqs()] >>
+  TRY BasicProvers.TOP_CASE_TAC >> gvs[mem_read_ops_def, AllCaseEqs()] >>
+  TRY BasicProvers.TOP_CASE_TAC >> gvs[mem_read_ops_def, AllCaseEqs()] >>
+  TRY BasicProvers.TOP_CASE_TAC >> gvs[mem_read_ops_def, AllCaseEqs()] >>
+  TRY BasicProvers.TOP_CASE_TAC >> gvs[mem_read_ops_def, AllCaseEqs()] >>
+  TRY BasicProvers.TOP_CASE_TAC >> gvs[mem_read_ops_def, AllCaseEqs()] >>
+  TRY BasicProvers.TOP_CASE_TAC >> gvs[mem_read_ops_def, AllCaseEqs()] >>
+  TRY BasicProvers.TOP_CASE_TAC >> gvs[mem_read_ops_def, AllCaseEqs()] >>
+  TRY BasicProvers.TOP_CASE_TAC >> gvs[mem_read_ops_def, AllCaseEqs()] >>
+  TRY BasicProvers.TOP_CASE_TAC >> gvs[mem_read_ops_def, AllCaseEqs()] >>
+  TRY BasicProvers.TOP_CASE_TAC >> gvs[mem_read_ops_def, AllCaseEqs()] >>
+  TRY BasicProvers.TOP_CASE_TAC >> gvs[mem_read_ops_def, AllCaseEqs()] >>
   simp[eval_operand_def, dimword_def]
 QED
 

@@ -116,8 +116,11 @@ structure compilerNativeJson = struct
       case RunTestML.translate_annotated_ast (JsonImportCV.encode annotated_ast) of
         RunTestML.Pair (RunTestML.Num 1, result) => result
       | _ => raise Reject "frontend rejected the annotated AST"
+    val translated_sources = cv_fst translated
+    val () = if RunTestML.has_rejected_expr translated_sources
+             then raise Reject "frontend rejected an expression" else ()
     val sources = normalize_sources
-      (remove_interface_sources annotated_ast (cv_list (cv_fst translated)))
+      (remove_interface_sources annotated_ast (cv_list translated_sources))
   in case sources of
        [_] => (case compilerNativeML.annotate_sources_slots
                       (to_compiler (JsonImportCV.encode layout))
