@@ -2160,8 +2160,12 @@ Proof
      simp[] >> metis_tac[rich_listTheory.MEM_DROP_IMP,MEM_APPEND]) >>
   `MEM opening sc.cs_blocks` by
     (fs[MEM_FLAT,MEM_MAP,fn_has_code_def,emitted_blocks_def,rich_listTheory.TAKE_APPEND] >>
-     metis_tac[simplifyCfgDefsTheory.lookup_block_member_label,
-       venomFnInstsProofsTheory.inst_in_unique_block,venomWfTheory.wf_function_def,MEM_EL]) >>
+     disj1_tac >> rename1 `l = other.bb_instructions` >>
+     `MEM other fn.fn_blocks` by metis_tac[simplifyCfgDefsTheory.lookup_block_member_label] >>
+     `opening = other` by
+       (match_mp_tac (Q.SPECL [`fn`,`opening`,`other`,`EL a opening.bb_instructions`] venomFnInstsProofsTheory.inst_in_unique_block) >>
+        gvs[venomWfTheory.wf_function_def,EL_MEM]) >>
+     gvs[]) >>
   qpat_assum `cs_extends sc sc'` (strip_assume_tac o REWRITE_RULE [cs_extends_def]) >>
   qpat_assum `compile_state_ok sc'` mp_tac >>
   qpat_assum `MEM opening sc.cs_blocks` mp_tac >>
@@ -2742,7 +2746,7 @@ Proof
   metis_tac[]
 QED
 
-Triviality restore_extend_interior_cut:
+Triviality restore_extend_alignment:
   compile_alloc_dynamic bytes_op before_alloc = (scratch,after_alloc) /\
   peak_copy_step st before_alloc /\ peak_copy_step after_alloc before_restore /\
   emit_void SETFMP [scratch] before_restore = ((),st') /\
@@ -2753,10 +2757,10 @@ Triviality restore_extend_interior_cut:
     [mk_inst before_restore.cs_next_id SETFMP [scratch] []] /\
   ^restore_extend_window_cut fn opening a mids closing r st st' /\
   wf_function fn /\ extend_restore_ok fn.fn_blocks opening a mids closing r /\
-  (EL a opening.bb_instructions).inst_outputs = [root] /\
-  inl_restore_confined fn opening a mids closing r /\
-  v IN pointer_derived_vars fn {root} DELETE root ==>
-  scratch = Var root /\ ^restore_copy_cut fn closing r v after_alloc before_restore
+  (EL a opening.bb_instructions).inst_outputs = [root] ==>
+  scratch = Var root /\
+  inl_restore_interior opening a mids closing r = added_insts after_alloc before_restore /\
+  EL r closing.bb_instructions = mk_inst before_restore.cs_next_id SETFMP [scratch] []
 Proof
   BETA_TAC >> strip_tac >>
   `(EL a opening.bb_instructions).inst_opcode = DALLOCA /\
@@ -2784,6 +2788,26 @@ Proof
     (qpat_assum `compile_alloc_dynamic _ _ = _`
       (mp_tac o MATCH_MP placeMemoryCodeLayoutTheory.emit_op_next_var o REWRITE_RULE [compile_alloc_dynamic_def]) >>
      fs[stringTheory.STRCAT]) >>
+  asm_rewrite_tac[]
+QED
+
+Triviality restore_extend_interior_cut:
+  compile_alloc_dynamic bytes_op before_alloc = (scratch,after_alloc) /\
+  peak_copy_step st before_alloc /\ peak_copy_step after_alloc before_restore /\
+  emit_void SETFMP [scratch] before_restore = ((),st') /\
+  added_insts st st' = added_insts st before_alloc ++
+    [mk_inst before_alloc.cs_next_id DALLOCA [bytes_op]
+      [STRING #"%" (toString before_alloc.cs_next_var)]] ++
+    added_insts after_alloc before_restore ++
+    [mk_inst before_restore.cs_next_id SETFMP [scratch] []] /\
+  ^restore_extend_window_cut fn opening a mids closing r st st' /\
+  wf_function fn /\ extend_restore_ok fn.fn_blocks opening a mids closing r /\
+  (EL a opening.bb_instructions).inst_outputs = [root] /\
+  inl_restore_confined fn opening a mids closing r /\
+  v IN pointer_derived_vars fn {root} DELETE root ==>
+  scratch = Var root /\ ^restore_copy_cut fn closing r v after_alloc before_restore
+Proof
+  strip_tac >> drule_all_then strip_assume_tac restore_extend_alignment >> RULE_ASSUM_TAC BETA_RULE >> BETA_TAC >>
   conj_tac >- first_assum ACCEPT_TAC >>
   `cs_extends st after_alloc /\ cs_extends after_alloc before_restore /\
     cs_extends before_restore st'` by
