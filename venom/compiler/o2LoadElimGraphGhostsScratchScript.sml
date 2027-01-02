@@ -1482,6 +1482,74 @@ Proof
   simp[ADD_CLAUSES] >> metis_tac[ADD_COMM]
 QED
 
+Theorem le_ghost_history_key_taint_kept:
+  MEM space [AddrSp_Storage; AddrSp_Transient] /\ a < dimword (:256) /\
+  es = (pre ++ mid) ++ tail /\ pre <> [] /\
+  le_occ_prefix C fn s0 es i s /\
+  le_ghost_history fn PG es gs /\ EVERY (le_occ_keeps space a) mid ==>
+  le_space_taint space (SND (EL (PRE (LENGTH pre)) gs)) a =
+  le_space_taint space (SND (EL (PRE (LENGTH (pre ++ mid))) gs)) a
+Proof
+  strip_tac >> qpat_x_assum `es = _` SUBST_ALL_TAC >>
+  `?ix. LENGTH pre = SUC ix` by (Cases_on `LENGTH pre` >> fs[LENGTH_NIL]) >>
+  `!d. d < LENGTH mid ==>
+    le_space_taint space (SND (EL (SUC (ix + d)) gs)) a =
+    le_space_taint space (SND (EL (ix + d) gs)) a` by
+    (rpt strip_tac >>
+     `SUC (ix + d) < LENGTH ((pre ++ mid) ++ tail)` by (simp[] >> decide_tac) >>
+     `EL (SUC (ix + d)) ((pre ++ mid) ++ tail) = EL d mid` by
+       (`SUC (ix + d) = LENGTH pre + d` by decide_tac >> simp[EL_APPEND_EQN]) >>
+     `le_occ_keeps space a (EL d mid)` by fs[EVERY_EL] >>
+     namedCases_on `EL d mid` ["bb n k q r", "bb q r"]
+     >- (qabbrev_tac `inst = EL n bb.bb_instructions` >>
+         qabbrev_tac `sto = if space = AddrSp_Storage then SSTORE else TSTORE` >>
+         qabbrev_tac `eff = if space = AddrSp_Storage then Eff_STORAGE else Eff_TRANSIENT` >>
+         `effect_of_addr_space space = SOME eff /\ addr_space_word_scale space = 1` by
+           fs[Abbr `eff`, venomEffectsTheory.effect_of_addr_space_def, venomEffectsTheory.addr_space_word_scale_def] >>
+         `eff IN write_effects inst.inst_opcode ==>
+            inst.inst_opcode <> INVOKE /\
+            !off len. MEM (off,len) (le_space_write_ranges space inst q) ==>
+              regions_disjoint (off,len) (a,1)` by fs[loadElimOccurrenceReadTheory.le_occ_keeps_def, Abbr `inst`] >>
+         `inst.inst_opcode <> INVOKE` by
+           (strip_tac >> gvs[Abbr `eff`, venomEffectsTheory.write_effects_def, venomEffectsTheory.all_effects_def]) >>
+         `~MEM inst.inst_opcode [CALL; DELEGATECALL; CREATE; CREATE2]` by
+           (strip_tac >> gvs[Abbr `eff`, venomEffectsTheory.write_effects_def, venomEffectsTheory.all_effects_def] >>
+            qpat_x_assum `!off len. MEM _ _ ==> _`
+              (qspecl_then [`0`, `dimword (:256)`] mp_tac) >>
+             gvs[Abbr `sto`, loadElimOccurrenceReadTheory.le_space_write_ranges_def,
+                 venomMemDefsTheory.regions_disjoint_def] >> decide_tac) >>
+         `EL (SUC (ix + d)) gs = le_ghost_step fn PG (EL (ix + d) gs) (StepOcc bb n k q r)` by
+           metis_tac[le_ghost_history_ordinary_step, markerTheory.Abbrev_def] >>
+         `inst.inst_opcode = sto ==>
+            !w. eval_operand (HD inst.inst_operands) q = SOME w ==> n2w a <> w` by
+           (rpt strip_tac >>
+            `regions_disjoint (w2n w,1) (a,1)` by
+              (gvs[Abbr `sto`, Abbr `eff`, venomEffectsTheory.write_effects_def,
+                   loadElimOccurrenceReadTheory.le_space_write_ranges_def] >> metis_tac[]) >>
+            gvs[venomMemDefsTheory.regions_disjoint_def, wordsTheory.w2n_n2w, LESS_MOD] >> decide_tac) >>
+         Cases_on `EL (ix + d) gs` >>
+         simp[le_ghost_step_def, GSYM (REWRITE_RULE [markerTheory.Abbrev_def]
+           (ASSUME ``Abbrev (inst = EL n bb.bb_instructions)``))] >>
+         Cases_on `is_terminator inst.inst_opcode` >> simp[] >>
+         Cases_on `inst.inst_opcode = sto` >>
+         gvs[le_space_taint_def, step_taint_def, adopt_reset_def, Excl "adopt_guard_def", Abbr `sto`] >>
+         simp[store_taint_def] >>
+         namedCases_on `inst.inst_operands` ["", "addr operands"] >> simp[] >>
+         namedCases_on `operands` ["", "value rest"] >> simp[] >> Cases_on `rest` >> simp[] >>
+         Cases_on `eval_operand addr q` >> gvs[maskedStateAlgebraTheory.key_taint_update]) >>
+     qpat_assum `le_ghost_history _ _ _ _`
+       (mp_tac o cj 5 o REWRITE_RULE [le_ghost_history_def]) >>
+     disch_then (qspec_then `ix + d` mp_tac) >>
+     simp[] >> disch_then SUBST1_TAC >>
+     Cases_on `EL (d + ix) gs` >> simp[le_ghost_step_def, entry_taint_vars_def] >>
+     BasicProvers.TOP_CASE_TAC >> simp[le_space_taint_def]) >>
+  `!d. d <= LENGTH mid ==>
+     le_space_taint space (SND (EL (ix + d) gs)) a = le_space_taint space (SND (EL ix gs)) a` by
+    (Induct >> simp[] >> strip_tac >> metis_tac[ADD_SUC, DECIDE ``SUC d <= m ==> d <= m /\ d < m:num``]) >>
+  qpat_x_assum `!d. d <= LENGTH mid ==> _` (qspec_then `LENGTH mid` mp_tac) >>
+  simp[ADD_CLAUSES] >> metis_tac[ADD_COMM]
+QED
+
 Theorem le_lk_loc_static_new_bytes:
   ^le_in /\ ^le_lo /\ o2_setfmp_run_ok C vs /\
   le_occ_prefix C fn s0 (pre ++ g :: mid) inst s /\
