@@ -61,7 +61,7 @@ Theorem o2_dynamic_return_buffer_bound:
     evaluate_type tenv ty = SOME tv /\
     is_abi_dynamic ce.ce_struct_fields ty ==>
     32 <= vyper_abi_size_bound tenv ty /\
-    64 <= (update_cenv_ret_abi ce ty).ce_max_return_size
+    (~is_inf_bytestring_type ty ==> 64 <= (update_cenv_ret_abi ce ty).ce_max_return_size)
 Proof
   rpt strip_tac >>
   drule_all abi_props_vyper_typed >> strip_tac >>
@@ -298,6 +298,7 @@ Proof
   >- (`?tv. evaluate_type tenv ty = SOME tv` by
         metis_tac[assignable_type_well_formed, well_formed_type_def, optionTheory.IS_SOME_EXISTS] >>
       drule_all o2_dynamic_return_buffer_bound >> strip_tac >>
+      Cases_on `is_inf_bytestring_type ty` >- gvs[update_cenv_ret_abi_def] >>
       qabbrev_tac `ret_max_bound = (update_cenv_ret_abi ce ty).ce_max_return_size` >>
       `ret_max_bound < dimword (:256)` by
         (irule arithmeticTheory.LESS_TRANS >> qexists_tac `2 ** 64` >>
