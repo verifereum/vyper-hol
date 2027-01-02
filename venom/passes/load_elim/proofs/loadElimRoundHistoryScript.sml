@@ -2218,7 +2218,7 @@ Proof
   qexists `q` >> simp[lookup_var_def]
 QED
 
-Triviality le_round_replacement_origin:
+Theorem le_round_replacement_origin:
   collect_phi_actions su (MAX (fn_max_inst_id fn) (PRE su.irs_next_inst))
     ctx g result original fn = (actions,su',blocks) /\
   out = FST (load_elim_one su ctx g result original fn) /\
