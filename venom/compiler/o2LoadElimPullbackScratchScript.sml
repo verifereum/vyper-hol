@@ -1758,6 +1758,151 @@ Proof
   REWRITE_TAC[loadElimDefsTheory.load_context_accfupds,loadElimDefsTheory.load_context_fupdfupds,combinTheory.K_o_THM]
 QED
 
+Triviality le_stopped_stage_assign_bound:
+  ^le_stage_in /\ MEM (su,fn) (ZIP (supplies,C.ctx_functions)) /\
+  ^le_static_in C fn s0 su R /\
+  (!r. r <= 5 ==> ^le_round_static C fn s0 su r) /\
+  (!r. r < 5 ==>
+    le_stage_link C fn s0 su es s r (histories r) (insts r)
+      (states r) (states (SUC r))) /\
+  histories 0 = es /\ insts 0 = i /\ states 0 = s /\
+  states 5 = t /\
+  (!r. r <= 5 ==> active_inst (le_stage_fn su fn r) (insts r) (states r)) /\
+  (!a. MEM a (fn_insts (le_stage_fn su fn 5)) ==>
+    MEM a (fn_insts fn) \/
+    (MEM a.inst_opcode [PHI; ASSIGN; NOP] /\
+     !v. retpc_var fn v ==> ~MEM v a.inst_outputs /\ ~MEM (Var v) a.inst_operands)) /\
+  k < 5 /\ insts k = i /\ (!r. SUC k <= r /\ r <= 5 ==> insts r = j) /\
+  active_inst fn i s /\ MEM i.inst_opcode [MLOAD; ILOAD; SHA3] /\
+  i <> j /\ j = mk_assign_inst i op /\
+  set selected SUBSET set (le_stage_actions su fn k) /\
+  (!pa. MEM pa selected ==>
+    ?recv recv'. compute_phi_action recv (le_stage_max_id su fn k)
+      (cfg_analyze fn) (le_stage_result fn k)
+      (load_get_read_key live (le_stage_snapshot fn k).lctx_bp
+        (le_stage_snapshot fn k).lctx_addr_space (normalize_operand live []) i)
+      (states k).vs_current_bb i = SOME (pa,recv')) /\
+  j = load_elim_inst ((le_stage_snapshot fn k) with lctx_dfg := live) selected
+    (df_at NONE (le_stage_result fn k) (states k).vs_current_bb s.vs_inst_idx) i ==>
+  !rt.
+    (!v. ~retpc_var (le_stage_fn su fn 5) v /\ IS_SOME (lookup_var v t) ==>
+      IS_SOME (lookup_var v rt)) ==>
+    !out. i.inst_outputs = [out] ==> ?w. step_inst_base j rt = OK (update_var out w rt)
+Proof
+  BETA_TAC >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >> rpt strip_tac >>
+  `j.inst_opcode = ASSIGN /\ j.inst_operands = [op] /\ j.inst_outputs = [out]` by
+    (qpat_assum `j = mk_assign_inst i op` (ONCE_REWRITE_TAC o single) >> simp[passSharedDefsTheory.mk_assign_inst_def]) >>
+  `le_occ_prefix C fn s0 es i s` by
+    (qpat_assum `!r. r < 5 ==> le_stage_link _ _ _ _ _ _ _ _ _ _ _`
+      (mp_tac o SIMP_RULE (srw_ss()) [le_stage_link_def, le_return_round_zero] o SPEC “0:num”) >> simp[]) >>
+  `^le_round_static C fn s0 su k /\ ^le_round_static C fn s0 su (SUC k)` by
+    (BETA_TAC >> `k <= 5 /\ SUC k <= 5` by decide_tac >>
+     qpat_assum `!r. r <= 5 ==> le_round_closure _ _ _ /\ _`
+       (fn rows => ACCEPT_TAC (CONJ
+         (MATCH_MP (SPEC “k:num” rows) (ASSUME “k <= 5:num”))
+         (MATCH_MP (SPEC “SUC k” rows) (ASSUME “SUC k <= 5:num”))))) >>
+  qpat_assum `!r. r < 5 ==> le_stage_link _ _ _ _ _ _ _ _ _ _ _`
+    (assume_tac o REWRITE_RULE [ASSUME “insts (k:num) = (i:instruction)”] o C MATCH_MP (ASSUME “k < 5:num”) o SPEC “k:num”) >>
+  `?w. eval_operand op rt = SOME w` suffices_by
+    (disch_then (qx_choose_then `w` assume_tac) >> qexists_tac `w` >>
+     qspecl_then [`0`,`C`,`i`,`op`,`rt`,`w`,`out`] mp_tac
+       passSharedPropsTheory.mk_assign_inst_correct >>
+     impl_tac >- asm_rewrite_tac[] >>
+     qpat_assum `j = mk_assign_inst i op` (PURE_REWRITE_TAC o single o SYM) >>
+     qspecl_then [`0`,`C`,`j`,`rt`] mp_tac venomExecSemanticsTheory.step_inst_non_invoke >>
+     simp[]) >>
+  mp_tac (BETA_RULE (Q.INST [`original` |-> `fn`, `oes` |-> `es`, `oi` |-> `i`, `os` |-> `s`,
+    `es` |-> `histories k`, `s` |-> `states k`, `t` |-> `states (SUC k)`]
+    le_stopped_replacement_operand_binding)) >>
+  impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[]]) >>
+  `!v. op = Var v /\ IS_SOME (lookup_var v (states (SUC k))) ==> IS_SOME (lookup_var v rt)` by
+    (rpt strip_tac >>
+     `!r. SUC k <= r /\ r <= 5 ==> MEM j (fn_insts (le_stage_fn su fn r))` by
+       (rpt strip_tac >>
+        qpat_assum `!r. r <= 5 ==> active_inst _ _ _`
+          (mp_tac o MATCH_MP contextActiveInstPropsTheory.active_inst_mem_fn_insts o
+            C MATCH_MP (ASSUME “r <= 5:num”) o SPEC “r:num”) >> simp[]) >>
+     `SUC k <= 5` by decide_tac >>
+     `MEM i (fn_insts fn) /\ MEM j (fn_insts (le_stage_fn su fn 5))` by
+       (qpat_assum `active_inst fn i s` (assume_tac o MATCH_MP contextActiveInstPropsTheory.active_inst_mem_fn_insts) >>
+        qpat_assum `!r. SUC k <= r /\ r <= 5 ==> MEM _ _` (mp_tac o SPEC “5:num”) >> simp[]) >>
+     `j NOTIN set (fn_insts fn)` by
+       (simp[] >> disch_tac >>
+        `j = i` suffices_by (strip_tac >> fs[]) >>
+        qspecl_then [`fn`,`j`,`i`,`out`] match_mp_tac allocaRemapSSATheory.ssa_unique_output >>
+        simp[loadElimReachableSSATheory.le_reachable_ssa_unique]) >>
+     `~retpc_var (le_stage_fn su fn 5) v` by
+       (strip_tac >>
+        qpat_assum `!a. MEM a (fn_insts (le_stage_fn su fn 5)) ==> _`
+          (assume_tac o C MATCH_MP (ASSUME “retpc_var (le_stage_fn su fn 5) v”) o SPEC “v:string” o
+            MATCH_MP o2WalkLoadElimInstructionsTheory.le_retpc_var_reflect) >>
+        qpat_assum `!a. MEM a (fn_insts (le_stage_fn su fn 5)) ==> _`
+          (strip_assume_tac o C MATCH_MP (ASSUME “MEM (j:instruction) (fn_insts (le_stage_fn su fn 5))”) o
+            SPEC “j:instruction”) >>
+        qpat_assum `!v. retpc_var fn v ==> _`
+          (mp_tac o CONJUNCT2 o C MATCH_MP (ASSUME “retpc_var (fn:ir_function) v”) o SPEC “v:string”) >>
+        asm_rewrite_tac[listTheory.MEM]) >>
+     `!r. SUC k <= r /\ r <= 5 ==> IS_SOME (lookup_var v (states r))` by
+       (Induct >> simp[] >> strip_tac >> rename1 `SUC r <= 5` >>
+        Cases_on `r = k` >- fs[] >>
+        `SUC k <= r /\ r < 5 /\ r <= 5` by decide_tac >>
+        `MEM v (fn_all_vars (le_stage_fn su fn r))` by
+          (qpat_assum `!r. SUC k <= r /\ r <= 5 ==> MEM _ _`
+             (qx_choose_then `current_bb` strip_assume_tac o MATCH_MP
+               (Q.SPECL [`le_stage_fn su fn r`,`j`] venomFnInstsProofsTheory.fn_insts_mem_block) o
+              C MATCH_MP (CONJ (ASSUME “SUC k <= r:num”) (ASSUME “r <= 5:num”)) o SPEC “r:num”) >>
+           qspecl_then [`le_stage_fn su fn r`,`current_bb`,`j`,`v`] mp_tac
+             cfgTransformProofsTheory.inst_operand_var_in_fn_all_vars >> simp[]) >>
+        `v NOTIN le_stage_G su fn r` by
+          (qpat_assum `!r. r <= 5 ==> le_round_closure _ _ _ /\ _`
+             (mp_tac o cj 9 o CONJUNCT1 o BETA_RULE o C MATCH_MP (ASSUME “r <= 5:num”) o SPEC “r:num”) >>
+           disch_then (mp_tac o Q.INST [`visit` |-> `le_stage_visit su fn r`,
+             `g` |-> `cfg_analyze fn`, `result` |-> `le_stage_result fn r`] o
+             MATCH_MP loadElimRoundCompositionTheory.le_round_disjoint) >>
+           BETA_TAC >> simp[pred_setTheory.IN_DISJOINT] >> disch_then (mp_tac o SPEC “v:string” o CONJUNCT2) >> simp[]) >>
+        qpat_assum `!r. r < 5 ==> le_stage_link _ _ _ _ _ _ _ _ _ _ _`
+          (strip_assume_tac o PURE_REWRITE_RULE [le_stage_link_def] o C MATCH_MP (ASSUME “r < 5:num”) o SPEC “r:num”) >>
+        fs[loadElimPaddedCallsTheory.le_padded_control_normalized] >> metis_tac[le_padded_lookup_agree]) >>
+     qpat_assum `!v. ~retpc_var _ v /\ IS_SOME (lookup_var v t) ==> _` (match_mp_tac o SPEC “v:string”) >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     qpat_assum `states 5 = t` (ONCE_REWRITE_TAC o single o SYM) >>
+     qpat_assum `!r. SUC k <= r /\ r <= 5 ==> IS_SOME (lookup_var v (states r))` (match_mp_tac o SPEC “5:num”) >> simp[]) >>
+  disch_then (DISJ_CASES_THEN2 (qx_choose_then `literal` assume_tac)
+    (DISJ_CASES_THEN2 (qx_choosel_then [`source_var`,`bound_word`] (MAP_EVERY assume_tac o CONJUNCTS))
+      (qx_choosel_then [`pa`,`capture_bb`,`capture_pre`,`capture_post`] (MAP_EVERY assume_tac o CONJUNCTS))))
+  >- simp[venomStateTheory.eval_operand_def]
+  >- (simp_tac bool_ss [ASSUME “op = Var source_var”, venomStateTheory.eval_operand_def, GSYM optionTheory.IS_SOME_EXISTS] >>
+      qpat_assum `!v. op = Var v /\ IS_SOME (lookup_var v (states (SUC k))) ==> _`
+        (match_mp_tac o Q.SPEC `source_var`) >> simp[]) >>
+  qpat_assum `op = Var pa.pa_phi_out` (PURE_ONCE_REWRITE_TAC o single) >> PURE_REWRITE_TAC [venomStateTheory.eval_operand_def] >>
+  mp_tac (Q.ISPECL [`\e. ?bb u p. e = PhiOcc bb u p /\ bb.bb_label = pa.pa_join_lbl`,
+    `(histories:num -> le_occurrence list) (k:num)`] loadElimLastWriterTheory.le_last_selected_split) >>
+  BETA_TAC >> impl_tac >- (qexists_tac `PhiOcc capture_bb capture_pre capture_post` >> simp[]) >>
+  disch_then (qx_choosel_then [`capture_prefix`,`capture_event`,`capture_suffix`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
+  qpat_x_assum `?bb u p. capture_event = PhiOcc bb u p /\ _`
+    (qx_choosel_then [`capture_join`,`capture_at`,`capture_after`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
+  qpat_x_assum `capture_event = PhiOcc capture_join capture_at capture_after` SUBST_ALL_TAC >>
+  `?lbl inst key supply supply'. compute_phi_action supply (le_stage_max_id su fn k)
+    (cfg_analyze fn) (le_stage_result fn k) key lbl inst = SOME (pa,supply')` by
+    (qpat_assum `MEM pa (le_stage_actions su fn k)`
+       (mp_tac o MATCH_MP loadElimOriginHelpersTheory.collect_phi_actions_member o BETA_RULE) >>
+     strip_tac >> metis_tac[]) >>
+  rename1 `compute_phi_action capture_supply _ _ _ capture_key capture_lbl capture_inst = SOME (pa,capture_supply_next)` >>
+  `?w. lookup_var pa.pa_phi_out (states (SUC k)) = SOME w` by
+    (qpat_assum `le_stage_link _ _ _ _ _ _ _ _ _ _ _`
+       (mp_tac o cj 7 o PURE_REWRITE_RULE [le_stage_link_def]) >>
+     PURE_REWRITE_TAC [loadElimCaptureInvariantTheory.le_latest_captures_def] >>
+     disch_then (qspecl_then [`pa`,`capture_key`,`capture_lbl`,`capture_inst`,`capture_supply`,`capture_supply_next`,`capture_prefix`,`capture_join`,`capture_at`,`capture_after`,`capture_suffix`] mp_tac) >>
+     impl_tac >-
+       (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> rpt strip_tac >>
+        qpat_assum `EVERY _ capture_suffix` (mp_tac o Q.SPEC `PhiOcc b x y` o REWRITE_RULE [listTheory.EVERY_MEM]) >>
+        simp[]) >>
+     strip_tac >> qexists_tac `w` >> first_assum ACCEPT_TAC) >>
+  PURE_REWRITE_TAC [GSYM optionTheory.IS_SOME_EXISTS] >>
+  qpat_assum `!v. op = Var v /\ IS_SOME (lookup_var v (states (SUC k))) ==> _`
+    (match_mp_tac o Q.SPEC `pa.pa_phi_out`) >> simp[optionTheory.IS_SOME_EXISTS]
+QED
+
 Triviality le_return_stage_positions:
   (!k. k <= 5 ==> ^le_round_static C caller s0 su k) /\
   states 0 = os /\ histories 0 = oes /\ insts 0 = invoke_inst /\
