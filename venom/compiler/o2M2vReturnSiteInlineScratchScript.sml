@@ -37,7 +37,7 @@ Triviality inline_site_unique_writer:
   (!i x s. MEM i (fn_insts caller) /\ MEM x i.inst_outputs ==>
            x <> STRCAT (inline_prefix ist.is_inline_count) s) /\
   MEM d (fn_insts caller) /\ MEM x d.inst_outputs /\
-  (d.inst_opcode = ALLOCA \/ d.inst_opcode = ADD) /\
+  (d.inst_opcode = ALLOCA \/ d.inst_opcode = ADD \/ d.inst_opcode = DALLOCA) /\
   (!i. MEM i (fn_insts caller) /\ MEM x i.inst_outputs ==> i = d) ==>
   MEM d (fn_insts out) /\
   (!i. MEM i (fn_insts out) /\ MEM x i.inst_outputs ==> i = d)

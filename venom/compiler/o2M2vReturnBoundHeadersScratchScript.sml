@@ -296,18 +296,19 @@ Theorem return_layout_copy_at_32[local]:
   (update_cenv_ret_abi ce ty).ce_ret_enc_info =
     AbiCopy (update_cenv_ret_abi ce ty).ce_max_return_size
 Proof
-  strip_tac >> Cases_on `is_abi_dynamic ce.ce_struct_fields ty`
+  strip_tac >> Cases_on `is_inf_bytestring_type ty`
+  >- gvs[update_cenv_ret_abi_def, wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >>
+  Cases_on `is_abi_dynamic ce.ce_struct_fields ty`
   >- (`?tv. evaluate_type tenv ty = SOME tv` by
         metis_tac[assignable_type_well_formed, well_formed_type_def, optionTheory.IS_SOME_EXISTS] >>
       drule_all o2_dynamic_return_buffer_bound >> strip_tac >>
-      Cases_on `is_inf_bytestring_type ty` >- gvs[update_cenv_ret_abi_def] >>
       qabbrev_tac `ret_max_bound = (update_cenv_ret_abi ce ty).ce_max_return_size` >>
       `ret_max_bound < dimword (:256)` by
         (irule arithmeticTheory.LESS_TRANS >> qexists_tac `2 ** 64` >>
          simp[wordsTheory.dimword_def]) >>
       `32 < dimword (:256)` by simp[wordsTheory.dimword_def] >>
       qpat_x_assum `n2w ret_max_bound = (32w:bytes32)` mp_tac >>
-      simp[wordsTheory.n2w_11, arithmeticTheory.LESS_MOD] >> decide_tac) >>
+      simp[wordsTheory.n2w_11, arithmeticTheory.LESS_MOD] >> strip_tac >> fs[]) >>
   drule_all o2_static_encoder_copy_length >> strip_tac >>
   simp[return_source_abi_fields]
 QED
@@ -385,9 +386,12 @@ Proof
   Cases_on `is_inf_bytestring_type ty`
   >- (gvs[] >> strip_tac >>
       `(update_cenv_ret_abi ce ty).ce_max_return_size = 0` by simp[update_cenv_ret_abi_def] >>
-      simp[cenv_return_bound_ok_def] >> rpt strip_tac >> gvs[] >>
-      Cases_on `ty` >> gvs[vyperTypeSystemTheory.is_inf_bytestring_type_def] >>
-      Cases_on `src` >> gvs[arg_type_fits_def]) >>
+      simp[cenv_return_bound_ok_def] >> rpt strip_tac >>
+      gvs[wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >>
+      Cases_on `ty` >> gvs[] >> rename1 `is_inf_bytestring_type (BaseT bt)` >>
+      Cases_on `bt` >> gvs[] >> Cases_on `src` >> gvs[arg_type_fits_def] >>
+      rename1 `arg_type_fits (BaseT sbt) _` >> Cases_on `sbt` >> gvs[arg_type_fits_def] >>
+      rename1 `BytesT bd` >> Cases_on `bd` >> gvs[arg_type_fits_def]) >>
   gvs[] >> strip_tac >>
   match_mp_tac (Q.INST [`mods` |-> `mods`] runtime_cenv_return_bound) >> simp[]
 QED
@@ -552,6 +556,8 @@ Proof
   `!t. type_to_abi_enc_info c.ce_struct_fields c' t =
        type_to_abi_enc_info c.ce_struct_fields c t` by
     (gen_tac >> irule type_to_abi_enc_info_struct_fields >> simp[]) >>
+  `!t. (update_cenv_ret_abi c' t).ce_max_return_size =
+       (update_cenv_ret_abi c t).ce_max_return_size` by simp[update_cenv_ret_abi_def] >>
   asm_simp_tac (srw_ss()) [cenv_return_bound_ok_def, DISJ_IMP_THM,
     FORALL_AND_THM, PULL_EXISTS, return_source_abi_fields]
 QED

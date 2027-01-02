@@ -47,13 +47,15 @@ Proof
      (gen_tac >> strip_tac >>
       qpat_assum `!writer name i. _ ==> i = writer`
         (qspecl_then [`d`,`v`,`i`] match_mp_tac) >> simp[]))
-  >- (DISJ1_TAC >> simp[]) >>
-  DISJ2_TAC >> conj_tac >- simp[] >>
+  >- (DISJ1_TAC >> simp[])
+  >~ [`d.inst_operands = [Var _; Lit _]`]
+  >- (DISJ2_TAC >> DISJ1_TAC >> conj_tac >- simp[] >>
   rename1 `d.inst_operands = [Var alloc_name; Lit _]` >>
   rename1 `backing.inst_outputs = [alloc_name]` >>
   qexistsl_tac [`alloc_name`,`32w`,`backing`] >>
   simp[wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >>
   gen_tac >> strip_tac >>
   qpat_assum `!writer name i. _ ==> i = writer`
-    (qspecl_then [`backing`,`alloc_name`,`i`] match_mp_tac) >> simp[]
+    (qspecl_then [`backing`,`alloc_name`,`i`] match_mp_tac) >> simp[]) >>
+  simp[]
 QED
