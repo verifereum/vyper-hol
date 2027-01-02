@@ -1526,6 +1526,17 @@ QED
 val le_tab = ``\ctx fn s key. FLOOKUP (unwrap_load_lattice
   (df_at NONE (load_analyze ctx fn) s.vs_current_bb s.vs_inst_idx)) key``;
 
+Theorem le_copy_graph_ghosts_prefix:
+  le_copy_graph_ghosts graph es hs /\ es = h ++ rest ==>
+  le_copy_graph_ghosts graph h (TAKE (LENGTH h) hs)
+Proof
+  rw[le_copy_graph_ghosts_def] >>
+  qpat_x_assum `!n bb m k u v x op. _`
+    (qspecl_then [`n`,`bb`,`m`,`k`,`u`,`v`,`x`,`op`] mp_tac) >>
+  `n < LENGTH h /\ SUC n < LENGTH (h ++ rest)` by (simp[] >> decide_tac) >>
+  simp[EL_TAKE,EL_APPEND1]
+QED
+
 val le_ghost_load_demand = ``
   \ex C original fn s0 ctx es gs h u key.
     le_trace_key_demand ex C original s0 ctx (LENGTH (le_occ_visits h)) key /\
@@ -1537,8 +1548,8 @@ val le_ghost_load_demand = ``
         ~decode_read_at fn inst u /\
         inst.inst_opcode = ctx.lctx_config.lc_load /\ inst.inst_operands = [addr] /\
         inst.inst_outputs = [v] /\ step_inst visit_fuel C inst u = OK t' /\
-        le_load_copy_graph ctx fn graph /\ le_copy_graph_sound graph es /\
-        le_copy_graph_ghosts graph es gs /\
+        le_load_copy_graph ctx fn graph /\ le_copy_graph_sound graph h /\
+        le_copy_graph_ghosts graph h (TAKE (LENGTH h) gs) /\
         le_phi_sink_graph graph live
           (set (fn_all_vars original) UNION set (fn_all_vars fn)) rename /\
         INJ rename (set (fn_all_vars original) UNION set (fn_all_vars fn)) UNIV /\
@@ -2268,6 +2279,8 @@ Proof
         mp_tac (Q.INST [`s` |-> `s0`, `fn` |-> `original`] loadElimDynArithTheory.le_dyn_arith_ok_from_affine) >> metis_tac[]) >>
      qexistsl [`b`,`k`,`fuel`,`t`,`suffix`,`inst`,`addr`,`v`,`live`,`graph`,`rename`,`[op]`] >>
      `~in_revert_forward original u /\ ~decode_read_at original inst u` by metis_tac[] >>
+     `le_copy_graph_ghosts graph pre (TAKE (LENGTH pre) gs)` by
+       metis_tac[le_copy_graph_ghosts_prefix] >>
      rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
      >- (qpat_x_assum `FLOOKUP _ key = SOME [op]` mp_tac >> simp[]) >> rpt strip_tac >>
      mp_tac (BETA_RULE (Q.INST [`fn` |-> `original`, `h` |-> `pre`, `i` |-> `inst`,
@@ -3016,15 +3029,7 @@ Proof
      mp_tac (Q.INST [`addr` |-> `Var x`,`names` |-> `set (fn_all_vars fn)`]
        le_phi_sink_normalize_present) >> simp[]) >>
   `def_available_at fn reader (SOME i) x` by (irule loadElimReachableSSATheory.le_reachable_ssa_ordinary_available >> simp[]) >>
-  `le_copy_graph_sound graph h` by metis_tac[le_copy_graph_sound_subset,MEM_APPEND] >>
-  `le_copy_graph_ghosts graph h gh` by
-    (qpat_x_assum `es = h ++ tail` SUBST_ALL_TAC >> PURE_REWRITE_TAC [le_copy_graph_ghosts_def] >>
-     map_every qx_gen_tac [`at`,`cb`,`cn`,`ck`,`cu`,`cv`,`cx`,`op`] >> strip_tac >> `at < LENGTH h` by decide_tac >>
-     qpat_assum `le_copy_graph_ghosts graph _ gs`
-       (qspecl_then [`at`,`cb`,`cn`,`ck`,`cu`,`cv`,`cx`,`op`] mp_tac o REWRITE_RULE [le_copy_graph_ghosts_def]) >>
-     qpat_assum `SUC at < LENGTH h` (fn lt => pop_assum (fn lt' =>
-       SIMP_TAC bool_ss [lt,lt',Abbr `gh`,EL_TAKE,EL_APPEND1,LENGTH_APPEND])) >>
-     asm_rewrite_tac[] >> disch_then match_mp_tac >> qpat_assum `h = _` (SUBST1_TAC o GSYM) >> decide_tac) >>
+  `le_copy_graph_ghosts graph h gh` by simp[Abbr `gh`] >>
   `op_prov (FST (LAST gh)) src = SOME (base_addr,z)` by
     (mp_tac (Q.INST [`es` |-> `h`,`gs` |-> `gh:((string |-> num # num) # taint) list`,
        `bb` |-> `reader`] le_occ_available_copy_normalize_prov) >> simp[op_prov_def]) >>
