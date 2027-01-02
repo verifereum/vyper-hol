@@ -11,7 +11,7 @@ Ancestors
   o1FnScheduleDecomp o1FnScheduleDecompHelpers o1ContractSimplifyCfgStep
   fnScheduleContextShape fnScheduleReplaceProps o1ContractSimplifyCfgSrcFrame
   venomFnScheduleRunner venomFnScheduleRunnerProps venomPipelineRunnerProps
-  passSharedDefs pointerClosure decodeAbortDefs rich_list
+  passSharedDefs pointerClosure decodeAbortDefs rich_list compilerInstructionSuffix
   unitLabelMapIdentity
   functionInlinerContract firstRepeatPhi
 
@@ -581,4 +581,26 @@ Proof
     `xs` |-> `inl_restore_interior opening a mids closing r`] fwd_safe_interior)) >>
   conj_tac >- first_assum (ACCEPT_TAC o BETA_RULE) >> conj_tac >> TRY (first_assum (ACCEPT_TAC o BETA_RULE)) >>
   match_mp_tac (BETA_RULE (Q.INST [`blocks` |-> `fn.fn_blocks`] fwd_geometry)) >> asm_simp_tac bool_ss []
+QED
+
+Triviality restore_extend_forward_safe:
+  (!inst v. MEM inst (fn_insts fn) /\ inst.inst_opcode <> ASSIGN /\ MEM v inst.inst_outputs ==>
+     FILTER (\i. MEM v i.inst_outputs) (fn_insts fn) = [inst]) /\
+  compile_state_ok st /\ acyclic_struct_metadata cenv.ce_struct_fields /\
+  compile_extend_array cenv dst loc elem cap src_ty src_vv st = ((),st') /\
+  (?prefix suffix. added_insts st st' =
+    prefix ++ [EL a opening.bb_instructions] ++ inl_restore_interior opening a mids closing r ++
+    [EL r closing.bb_instructions] ++ suffix) /\
+  (!i. MEM i (added_insts st st') ==> MEM i (fn_insts fn)) ==>
+  ^forward_safe_window fn opening a mids closing r
+Proof
+  strip_tac >> drule_all restore_extend_emitted_mcopy_writers >> PURE_REWRITE_TAC[EVERY_MEM] >> BETA_TAC >>
+  strip_tac >> qx_gen_tac `i` >> strip_tac >>
+  qpat_x_assum `!i. MEM i (added_insts _ _) ==> _ /\ _` (qspec_then `i` mp_tac) >>
+  impl_tac >- simp[] >> strip_tac >> conj_tac >- simp[] >> strip_tac >> qx_genl_tac [`dest`,`src`,`sz`] >> strip_tac >>
+  qpat_x_assum `_ = MCOPY ==> _` mp_tac >> impl_tac >- simp[] >> disch_then (qspecl_then [`dest`,`src`,`sz`] mp_tac) >> asm_rewrite_tac[] >> strip_tac >> qx_gen_tac `writer` >> strip_tac >>
+  `MEM w (fn_insts fn)` by metis_tac[] >>
+  qpat_x_assum `!i v. _ ==> FILTER _ _ = _` (qspecl_then [`w`,`dest`] mp_tac) >>
+  (impl_tac >- simp[]) >>
+  disch_then (mp_tac o Q.AP_TERM `MEM (writer:instruction)`) >> simp[MEM_FILTER] >> strip_tac >> gvs[]
 QED
