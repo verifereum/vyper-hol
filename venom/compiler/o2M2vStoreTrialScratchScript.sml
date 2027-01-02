@@ -3382,6 +3382,8 @@ End
 Theorem m2v_callee_ret_line_lowering:
   !deploy layouts target mods art exps rp rbc unit g.
     check_contract deploy layouts target mods = SOME art /\
+    exports_ok layouts target mods exps /\
+    unit_wf unit /\
     (if deploy then lower_vyper_deploy_unit_mods mods exps rp rbc
      else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit /\
     MEM g unit.cu_context.ctx_functions /\
@@ -3400,6 +3402,8 @@ QED
 Theorem m2v_ret_buf_size_lowering:
   !deploy layouts target mods art exps rp rbc unit fn a ao n i v g.
     check_contract deploy layouts target mods = SOME art /\
+    exports_ok layouts target mods exps /\
+    unit_wf unit /\
     (if deploy then lower_vyper_deploy_unit_mods mods exps rp rbc
      else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit /\
     MEM fn unit.cu_context.ctx_functions /\ MEM a (fn_insts fn) /\
@@ -3422,6 +3426,8 @@ QED
 Theorem m2v_store_line_ctx_lowering:
   !deploy layouts target mods art exps rp rbc unit.
     check_contract deploy layouts target mods = SOME art /\
+    exports_ok layouts target mods exps /\
+    unit_wf unit /\
     (if deploy then lower_vyper_deploy_unit_mods mods exps rp rbc
      else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit ==>
     EVERY (m2v_store_line_ctx ^(mutable_w ``unit.cu_context``) unit.cu_context) unit.cu_context.ctx_functions
@@ -3436,6 +3442,7 @@ Theorem m2v_store_line_pre_walk_lowering:
   !deploy layouts target mods art exps rp rbc unit.
     check_contract deploy layouts target mods = SOME art /\
     exports_ok layouts target mods exps /\
+    unit_wf unit /\
     (if deploy then lower_vyper_deploy_unit_mods mods exps rp rbc
      else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit ==>
     m2v_store_line_pre_walk unit.cu_context

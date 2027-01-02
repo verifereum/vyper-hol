@@ -23,7 +23,7 @@ val decode_copy_scope = ``
       is_pointer_preserving_op i.inst_opcode /\ MEM (Var x) i.inst_operands /\
       x IN A /\ MEM y i.inst_outputs ==> y IN A) /\
     (!i x. MEM i (added_insts first last) /\
-      MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT] /\
+      MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; GT; ISZERO] /\
       MEM (Var x) i.inst_operands ==> x NOTIN A)
 ``;
 
@@ -89,7 +89,7 @@ Proof
 QED
 
 val decode_reads = ``\ops R. ?v. MEM (Var v) ops /\ v IN R``;
-val decode_sensitive = ``\opc. MEM opc [MLOAD; ILOAD; SHA3; ASSERT]``;
+val decode_sensitive = ``\opc. MEM opc [MLOAD; ILOAD; SHA3; ASSERT; GT; ISZERO]``;
 val decode_allocated = ``\st ops. !v. MEM (Var v) ops ==> not_fresh_at st v``;
 
 Triviality decode_copy_emit_op:
@@ -2140,6 +2140,149 @@ Proof
   POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[not_fresh_at_mono]
 QED
 
+Triviality stage_child_labels_disjoint:
+  cs_extends sa sc /\ fn_has_code sa sc fn /\ cs_extends sc sc' /\ compile_state_ok sc' /\
+  wf_function fn /\ MEM opening fn.fn_blocks /\ a < LENGTH opening.bb_instructions /\
+  MEM (EL a opening.bb_instructions) (added_insts sa sc) /\
+  ~MEM (EL a opening.bb_instructions) sc.cs_current_insts ==>
+  !bb. MEM bb (emitted_blocks sc sc') \/ bb.bb_label = sc'.cs_current_bb ==>
+    bb.bb_label <> opening.bb_label
+Proof
+  strip_tac >>
+  `?blocks. sc.cs_blocks = blocks ++ sa.cs_blocks` by fs[cs_extends_def] >>
+  `MEM (EL a opening.bb_instructions)
+     (FLAT (MAP (\bb. bb.bb_instructions) (REVERSE blocks)))` by
+    (qpat_x_assum `MEM _ (added_insts sa sc)` mp_tac >>
+     simp[added_insts_def,state_insts_def,all_blocks_def,REVERSE_APPEND,
+       MAP_APPEND,FLAT_APPEND, DROP_APPEND] >>
+     qmatch_goalsub_abbrev_tac `DROP (LENGTH xs + n) xs` >>
+     `DROP (LENGTH xs + n) xs = []` by simp[DROP_EQ_NIL] >>
+     simp[] >> metis_tac[rich_listTheory.MEM_DROP_IMP,MEM_APPEND]) >>
+  `MEM opening sc.cs_blocks` by
+    (fs[MEM_FLAT,MEM_MAP,fn_has_code_def,emitted_blocks_def,rich_listTheory.TAKE_APPEND] >>
+     disj1_tac >> rename1 `l = other.bb_instructions` >>
+     `MEM other fn.fn_blocks` by metis_tac[simplifyCfgDefsTheory.lookup_block_member_label] >>
+     `opening = other` by
+       (match_mp_tac (Q.SPECL [`fn`,`opening`,`other`,`EL a opening.bb_instructions`] venomFnInstsProofsTheory.inst_in_unique_block) >>
+        gvs[venomWfTheory.wf_function_def,EL_MEM]) >>
+     gvs[]) >>
+  qpat_assum `cs_extends sc sc'` (strip_assume_tac o REWRITE_RULE [cs_extends_def]) >>
+  qpat_assum `compile_state_ok sc'` mp_tac >>
+  qpat_assum `MEM opening sc.cs_blocks` mp_tac >>
+  qpat_assum `sc'.cs_blocks = _` assume_tac >>
+  `emitted_blocks sc sc' = new` by metis_tac[emitted_blocks_append] >>
+  POP_ASSUM_LIST (map_every assume_tac o List.take o (fn l => (l,2))) >>
+  simp[compile_state_ok_def,ALL_DISTINCT_APPEND,MEM_MAP] >> metis_tac[]
+QED
+
+Triviality typed_child_decode_closure:
+  not_fresh_at sc root /\
+  ^decode_copy_scope sc sc' {v | v IN pointer_derived_vars fn {root} /\ not_fresh_at sc v} A /\
+  (!i. MEM i (fn_insts fn) /\ ~MEM i (added_insts sc sc') ==>
+    (!x. MEM (Var x) i.inst_operands ==> x NOTIN ^child_outputs sc sc') /\
+    (!y. MEM y i.inst_outputs ==> y NOTIN ^child_outputs sc sc')) /\
+  (!i x. MEM i (added_insts sc sc') /\ MEM (Var x) i.inst_operands ==>
+    not_fresh_at sc x \/ x IN ^child_outputs sc sc') ==>
+  !i. MEM i (added_insts sc sc') /\ ^decode_sensitive i.inst_opcode ==>
+    ~^decode_reads i.inst_operands (pointer_derived_vars fn {root})
+Proof
+  qabbrev_tac `D = pointer_derived_vars fn {root}` >>
+  qabbrev_tac `R = {v | v IN D /\ not_fresh_at sc v}` >>
+  BETA_TAC >> strip_tac >>
+  `R SUBSET D /\ A DIFF R SUBSET ^child_outputs sc sc'` by
+    (fs[Abbr `R`,SUBSET_DEF,IN_DIFF] >> metis_tac[]) >>
+  `root IN R` by
+    (mp_tac (Q.INST [`roots` |-> `{root}`,`fn` |-> `fn`] pointer_derived_vars_roots) >>
+     simp[Abbr `R`,Abbr `D`,SUBSET_DEF] >> metis_tac[]) >>
+  qabbrev_tac `keep = A UNION (D DIFF ^child_outputs sc sc')` >>
+  `!i v. MEM i (added_insts sc sc') /\ MEM (Var v) i.inst_operands /\ v IN keep ==>
+    v IN A` by
+    (fs[Abbr `keep`,SUBSET_DEF,Abbr `R`] >>
+     metis_tac[]) >>
+  `D SUBSET keep` by
+    (qunabbrev_tac `D` >> MATCH_MP_TAC ptr_derived_least >> conj_tac >- simp[] >> conj_tac
+     >- (simp[Abbr `keep`] >> disj1_tac >> metis_tac[SUBSET_DEF]) >>
+     rpt gen_tac >> strip_tac >> Cases_on `MEM inst (added_insts sc sc')`
+     >- (qunabbrev_tac `keep` >> metis_tac[IN_UNION]) >>
+     qunabbrev_tac `keep` >>
+     mp_tac (Q.INST [`R` |-> `R`,`A` |-> `A`,`fn` |-> `fn`,`root` |-> `root`,
+       `sc` |-> `sc`,`sc'` |-> `sc'`] typed_child_surrounding_writer_closure) >>
+     asm_rewrite_tac[] >> BETA_TAC >> impl_tac >- first_assum ACCEPT_TAC >>
+     disch_then (qspecl_then [`inst`,`v`,`out`] mp_tac) >> fs[]) >>
+  fs[SUBSET_DEF] >> metis_tac[]
+QED
+
+Theorem typed_child_decode_reads_excluded:
+  ^typed_child_in_extend ce dst loc elem cap sty vv st st' fn opening a mids closing r root
+    src_base off src_elem dst_elem sc sc' /\
+  inl_restore_confined fn opening a mids closing r ==>
+  (!i. MEM i (added_insts sc sc') /\
+       MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; GT; ISZERO] ==>
+    ~^decode_reads i.inst_operands (pointer_derived_vars fn {root})) /\
+  (!bb. MEM bb (emitted_blocks sc sc') \/ bb.bb_label = sc'.cs_current_bb ==>
+    bb.bb_label <> opening.bb_label)
+Proof
+  disch_then (fn th =>
+    assume_tac (MATCH_MP typed_child_source_add_and_offset_excluded th) >>
+    strip_assume_tac (MATCH_MP typed_child_full_window_fence th) >>
+    strip_assume_tac (BETA_RULE th)) >>
+  `compile_state_ok sa` by
+    (drule_all_then assume_tac peak_unwrap_copy_step >> fs[peak_copy_step_def,peak_emit_step_def]) >>
+  `^typed_stage_site ce src sty elem sa (Var root) sf fn opening a mids closing r
+    src_base off src_elem dst_elem sc sc'` by
+    (BETA_TAC >> asm_rewrite_tac[] >>
+     qexistsl_tac [`len`,`payload`,`bytes`,`count'`,`dst_base`,`dst_off`,`after_load`,`after_mul`,
+       `before_alloc`,`after_alloc`,`after_read`,`after_store`,`after_src_base`,`before_loop`,
+       `loop'`,`loop_body`,`after_off`,`after_dst_off`,`after_src_elem`] >> asm_rewrite_tac[]) >>
+  drule_all_then strip_assume_tac typed_stage_state_cuts >>
+  qpat_assum `^stage_range sa sc` (strip_assume_tac o BETA_RULE) >>
+  `cs_extends sc sc' /\ cs_extends sc' sf /\ cs_extends sc sf /\ compile_state_ok sc'` by
+    (fs[peak_copy_step_def,peak_emit_step_def,ci_mono_def] >> metis_tac[cs_extends_trans]) >>
+  `MEM (EL a opening.bb_instructions) (added_insts sa sc)` by
+    (stage_suffix_split `sa` `sc` `sf` >> stage_suffix_split `sc` `sc'` `sf` >>
+     `!i. MEM i (added_insts sc' sf) ==> i.inst_opcode <> DALLOCA` by
+       (PairCases_on `loop'` >>
+        qpat_assum `end_slot_loop _ _ = _` mp_tac >>
+        POP_ASSUM_LIST (K ALL_TAC) >>
+        simp[NoAsms, end_slot_loop_def, comp_bind_def, comp_ignore_bind_def,
+             comp_return_def, emit_op_def, emit_inst_def, fresh_var_def, fresh_id_def, emit_def,
+             new_block_def] >> strip_tac >> gvs[added_insts_def, state_insts_def,
+             all_blocks_def, rich_listTheory.DROP_LENGTH_APPEND] >>
+        simp[rich_listTheory.DROP_APPEND, DROP_LENGTH_TOO_LONG, mk_inst_def,
+             DECIDE ``!m n k:num. m + n - (m + (n + k)) = 0``] >>
+        rpt strip_tac >> gvs[mk_inst_def]) >>
+     fs[MEM_APPEND,peak_copy_step_def,EVERY_MEM,extend_restore_ok_def,LET_THM] >> metis_tac[]) >>
+  conj_tac
+  >- (`not_fresh_at sc root` by metis_tac[MEM] >>
+      drule_all_then strip_assume_tac typed_stage_source_prefix_writers >>
+      qpat_assum `emit_op ADD _ _ = (dst_elem,sc)` (strip_assume_tac o MATCH_MP stage_range_op) >>
+      qspecl_then [`ce`,`dst_elem`,`elem`,`src_elem`,`sty`] mp_tac (CONJUNCT1 decode_typed_copy_scope) >>
+      impl_tac >- asm_rewrite_tac[] >>
+      disch_then (qspecl_then [`sc`,`{v | v IN pointer_derived_vars fn {root} /\ not_fresh_at sc v}`,
+        `()`,`sc'`] mp_tac o BETA_RULE) >>
+      impl_tac >-
+        (map_every (fn q => qpat_assum q mp_tac)
+          [`compile_store_memory_typed _ _ _ _ _ sc = _`,`dst_elem = Var _`,`src_elem = Var _`,
+           `!v. src_elem = Var v \/ _ ==> _`,`not_fresh_at sc n`,`not_fresh_at sc elem_name`] >>
+         POP_ASSUM_LIST (K ALL_TAC) >> simp[] >> metis_tac[]) >>
+      disch_then (qx_choose_then `A` strip_assume_tac) >>
+      mp_tac (Q.INST [`sc` |-> `sc`,`sc'` |-> `sc'`,`root` |-> `root`,`fn` |-> `fn`,
+        `A` |-> `A`] typed_child_decode_closure) >>
+      impl_tac >- (asm_rewrite_tac[] >> BETA_TAC >> rpt conj_tac >> first_assum ACCEPT_TAC) >> BETA_TAC >> simp_tac bool_ss []) >>
+  `!i. MEM i sc.cs_current_insts ==> i.inst_opcode <> DALLOCA` by
+    (map_every (fn q => qpat_assum q mp_tac)
+       [`emit_op ADD _ after_src_elem = _`,`emit_op ADD _ after_dst_off = _`,
+        `emit_op MUL _ after_off = _`,`emit_op MUL _ loop_body = _`,
+        `begin_slot_loop _ _ before_loop = _`] >> POP_ASSUM_LIST (K ALL_TAC) >>
+     simp[begin_slot_loop_def,comp_bind_def,comp_ignore_bind_def,comp_return_def,
+       emit_inst_def,emit_op_def,emit_def,new_block_def,fresh_label_def,fresh_var_def,fresh_id_def] >>
+     rpt strip_tac >> gvs[mk_inst_def]) >>
+  mp_tac (Q.INST [`sa` |-> `sa`,`fn` |-> `fn`,`a` |-> `a`,`sc` |-> `sc`,`sc'` |-> `sc'`,
+    `opening` |-> `opening`] stage_child_labels_disjoint) >>
+  impl_tac >- (fs[extend_restore_ok_def,LET_THM] >> metis_tac[fn_has_code_split,cs_extends_trans]) >>
+  disch_then ACCEPT_TAC
+QED
+
 val restore_copy_cut = ``
   \fn closing r v st st'.
     wf_function fn /\ fn_has_code st st' fn /\
@@ -2603,7 +2746,7 @@ Proof
   metis_tac[]
 QED
 
-Triviality restore_extend_interior_cut:
+Triviality restore_extend_alignment:
   compile_alloc_dynamic bytes_op before_alloc = (scratch,after_alloc) /\
   peak_copy_step st before_alloc /\ peak_copy_step after_alloc before_restore /\
   emit_void SETFMP [scratch] before_restore = ((),st') /\
@@ -2614,10 +2757,10 @@ Triviality restore_extend_interior_cut:
     [mk_inst before_restore.cs_next_id SETFMP [scratch] []] /\
   ^restore_extend_window_cut fn opening a mids closing r st st' /\
   wf_function fn /\ extend_restore_ok fn.fn_blocks opening a mids closing r /\
-  (EL a opening.bb_instructions).inst_outputs = [root] /\
-  inl_restore_confined fn opening a mids closing r /\
-  v IN pointer_derived_vars fn {root} DELETE root ==>
-  scratch = Var root /\ ^restore_copy_cut fn closing r v after_alloc before_restore
+  (EL a opening.bb_instructions).inst_outputs = [root] ==>
+  scratch = Var root /\
+  inl_restore_interior opening a mids closing r = added_insts after_alloc before_restore /\
+  EL r closing.bb_instructions = mk_inst before_restore.cs_next_id SETFMP [scratch] []
 Proof
   BETA_TAC >> strip_tac >>
   `(EL a opening.bb_instructions).inst_opcode = DALLOCA /\
@@ -2645,6 +2788,26 @@ Proof
     (qpat_assum `compile_alloc_dynamic _ _ = _`
       (mp_tac o MATCH_MP placeMemoryCodeLayoutTheory.emit_op_next_var o REWRITE_RULE [compile_alloc_dynamic_def]) >>
      fs[stringTheory.STRCAT]) >>
+  asm_rewrite_tac[]
+QED
+
+Triviality restore_extend_interior_cut:
+  compile_alloc_dynamic bytes_op before_alloc = (scratch,after_alloc) /\
+  peak_copy_step st before_alloc /\ peak_copy_step after_alloc before_restore /\
+  emit_void SETFMP [scratch] before_restore = ((),st') /\
+  added_insts st st' = added_insts st before_alloc ++
+    [mk_inst before_alloc.cs_next_id DALLOCA [bytes_op]
+      [STRING #"%" (toString before_alloc.cs_next_var)]] ++
+    added_insts after_alloc before_restore ++
+    [mk_inst before_restore.cs_next_id SETFMP [scratch] []] /\
+  ^restore_extend_window_cut fn opening a mids closing r st st' /\
+  wf_function fn /\ extend_restore_ok fn.fn_blocks opening a mids closing r /\
+  (EL a opening.bb_instructions).inst_outputs = [root] /\
+  inl_restore_confined fn opening a mids closing r /\
+  v IN pointer_derived_vars fn {root} DELETE root ==>
+  scratch = Var root /\ ^restore_copy_cut fn closing r v after_alloc before_restore
+Proof
+  strip_tac >> drule_all_then strip_assume_tac restore_extend_alignment >> RULE_ASSUM_TAC BETA_RULE >> BETA_TAC >>
   conj_tac >- first_assum ACCEPT_TAC >>
   `cs_extends st after_alloc /\ cs_extends after_alloc before_restore /\
     cs_extends before_restore st'` by
