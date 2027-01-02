@@ -977,29 +977,6 @@ Proof
     ptrDisciplineTheory.allocas_below_fmp_def] >> metis_tac[]
 QED
 
-Theorem le_whole_stage_stopped_point:
-  ^le_stage_in /\
-  MEM (su,fn) (ZIP (supplies,C.ctx_functions)) /\
-  ^le_static_in C fn s0 su R /\
-  fn_entry_state fn s0 /\
-  active_inst fn i s /\ active_inst (le_stage_fn su fn 5) j t /\
-  histories 0 = es /\ insts 0 = i /\ states 0 = s /\ states 5 = t /\
-  (!k. k < 5 ==>
-    le_stage_link C fn s0 su es s k (histories k) (insts k)
-      (states k) (states (SUC k))) /\
-  le_ghost_history fn PG es gs /\ LAST gs = (G,tn) /\
-  le_frame_ghosts (le_stage_H su fn 5) G tn G' tn' /\
-  (!k. k < 5 ==> le_ghost_captures (le_stage_actions su fn k) es gs G' tn'.t_var) /\
-  frame_reachable_while F ^le_q vs C stk PG G tn fn i s /\
-  decode_stop G tn fn s ==>
-  decode_stop G' tn' (le_stage_fn su fn 5) t /\
-  (?s_stk s_PG s_G s_tn s_fn s_inst u.
-    frame_reachable_while F ^le_q vs C s_stk s_PG s_G s_tn s_fn s_inst u /\
-    alloc_bound_ok u t)
-Proof
-  cheat
-QED
-
 val le_return_inputs = “\C caller inv child ret child_end fuel post.
   inv.inst_opcode = INVOKE /\
   (?nm ops args entry.
@@ -1901,6 +1878,63 @@ Proof
   PURE_REWRITE_TAC [GSYM optionTheory.IS_SOME_EXISTS] >>
   qpat_assum `!v. op = Var v /\ IS_SOME (lookup_var v (states (SUC k))) ==> _`
     (match_mp_tac o Q.SPEC `pa.pa_phi_out`) >> simp[optionTheory.IS_SOME_EXISTS]
+QED
+
+Theorem le_whole_stage_stopped_point:
+  ^le_stage_in /\
+  MEM (su,fn) (ZIP (supplies,C.ctx_functions)) /\
+  ^le_static_in C fn s0 su R /\
+  fn_entry_state fn s0 /\
+  active_inst fn i s /\ active_inst (le_stage_fn su fn 5) j t /\
+  histories 0 = es /\ insts 0 = i /\ states 0 = s /\ states 5 = t /\
+  (!k. k < 5 ==>
+    le_stage_link C fn s0 su es s k (histories k) (insts k)
+      (states k) (states (SUC k))) /\
+  le_ghost_history fn PG es gs /\ LAST gs = (G,tn) /\
+  le_frame_ghosts (le_stage_H su fn 5) G tn G' tn' /\
+  (!k. k < 5 ==> le_ghost_captures (le_stage_actions su fn k) es gs G' tn'.t_var) /\
+  frame_reachable_while F ^le_q vs C stk PG G tn fn i s /\
+  decode_stop G tn fn s ==>
+  decode_stop G' tn' (le_stage_fn su fn 5) t /\
+  (?s_stk s_PG s_G s_tn s_fn s_inst u.
+    frame_reachable_while F ^le_q vs C s_stk s_PG s_G s_tn s_fn s_inst u /\
+    alloc_bound_ok u t)
+Proof
+  BETA_TAC >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  Q_TAC (C SUBGOAL_THEN (assume_tac o BETA_RULE)) `!k. k <= 5 ==> ^le_round_static C fn s0 su k`
+  >- (BETA_TAC >> gen_tac >> disch_tac >>
+      match_mp_tac (BETA_RULE (Q.INST [`original` |-> `fn`, `R` |-> `R:string -> bool`] le_whole_stage_round_static)) >>
+      asm_rewrite_tac[]) >>
+  qabbrev_tac `points = \k. if k = 5 then j else insts k` >>
+  `!k. k < 5 ==> le_stage_link C fn s0 su es s k (histories k)
+     (points k) (states k) (states (SUC k))` by
+    (rpt strip_tac >> `k <> 5` by decide_tac >> simp[Abbr `points`]) >>
+  mp_tac (Q.INST [`insts` |-> `points`] le_stopped_stage_position) >>
+  impl_tac >- (BETA_TAC >> asm_rewrite_tac[] >> simp[Abbr `points`]) >>
+  disch_then (fn position => assume_tac (BETA_RULE (CONJUNCT1 position)) >>
+    assume_tac (CONJUNCT1 (CONJUNCT2 position)) >>
+    Q.X_CHOOSE_THEN `source_bb` (qx_choosel_then [`target_bb`,`d`] strip_assume_tac)
+      (CONJUNCT2 (CONJUNCT2 position))) >>
+  mp_tac (BETA_RULE (Q.INST [`bb` |-> `source_bb`] le_stopped_stage_relocation_support)) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+  `MEM i.inst_opcode [MLOAD; ILOAD; SHA3] /\ i <> j ==>
+     j.inst_opcode = ASSIGN /\ !rt.
+       (!v. ~retpc_var (le_stage_fn su fn 5) v /\ IS_SOME (lookup_var v t) ==>
+        IS_SOME (lookup_var v rt)) ==>
+       !out. i.inst_outputs = [out] ==> ?w. step_inst_base j rt = OK (update_var out w rt)` by
+    (strip_tac >> first_x_assum drule_all >> strip_tac >>
+     conj_tac
+     >- (qpat_assum `j = mk_assign_inst i op` (PURE_ONCE_REWRITE_TAC o single) >>
+         simp[passSharedDefsTheory.mk_assign_inst_def]) >>
+     mp_tac (BETA_RULE (Q.INST [`insts` |-> `points`] le_stopped_stage_assign_bound)) >>
+     impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[Abbr `points`]]) >>
+     DISCH_THEN ACCEPT_TAC) >>
+  qpat_assum `!k. k <= 5 ==> le_round_closure _ _ _ /\ _`
+    (assume_tac o CONJUNCT1 o CONJUNCT1 o C MATCH_MP (DECIDE “5 <= 5:num”) o SPEC “5:num”) >>
+  mp_tac (BETA_RULE (Q.INST [`target` |-> `le_stage_fn su fn 5`, `H` |-> `le_stage_H su fn 5`,
+    `bb` |-> `source_bb`, `tb` |-> `target_bb`] le_stopped_stage_target)) >>
+  impl_tac >- rpt (FIRST [first_assum ACCEPT_TAC, conj_tac]) >>
+  DISCH_THEN ACCEPT_TAC
 QED
 
 Triviality le_return_stage_positions:
