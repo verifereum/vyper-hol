@@ -531,7 +531,24 @@ Theorem le_whole_stage_pulls_back:
   ?supplies. ^le_supply_match /\
     pulls_back F vs vs C C' (le_run_pair vs C C' supplies)
 Proof
-  cheat
+  strip_tac >>
+  `?supplies. ^le_supply_match` by
+    (qpat_assum `ctx_pass_stage _ _ _ C C'`
+       (mp_tac o List.last o CONJUNCTS o REWRITE_RULE [ctx_pass_stage_def]) >>
+     qspec_tac (`C'.ctx_functions`, `ys`) >>
+     qspec_tac (`C.ctx_functions`, `xs`) >>
+     ho_match_mp_tac listTheory.LIST_REL_ind >> simp[] >> rpt strip_tac >>
+     qexists_tac `s::supplies` >> simp[] >> metis_tac[]) >>
+  qexists_tac `supplies` >> asm_rewrite_tac[pulls_back_def] >>
+  match_mp_tac (BETA_RULE (Q.INST [`retaint` |-> `F`, `Q'` |-> `^le_q`,
+    `vs'` |-> `vs`, `R` |-> `^le_back`] frame_pullback_rel)) >>
+  SIMP_TAC bool_ss [pullback_cases_def, pullback_return_case_def] >>
+  rpt conj_tac
+  >- (mp_tac le_whole_stage_entry_case >> simp[])
+  >- (mp_tac le_whole_stage_next_case >> simp[])
+  >- (mp_tac le_whole_stage_block_case >> simp[])
+  >- (mp_tac le_whole_stage_call_case >> simp[])
+  >- (mp_tac le_whole_stage_return_case >> simp[])
 QED
 
 Theorem le_whole_stage_ptr_run_carry:
@@ -539,5 +556,40 @@ Theorem le_whole_stage_ptr_run_carry:
   ptr_discipline_of F o2_ptr_ok lo C vs ==>
   ptr_run_ok F lo C' vs
 Proof
-  cheat
+  strip_tac >>
+  mp_tac le_whole_stage_pulls_back >> impl_tac >- asm_rewrite_tac[] >>
+  strip_tac >>
+  `ctx_has_dalloca C' ==> ctx_has_dalloca C` by
+    (simp[ctx_has_dalloca_def, listTheory.EXISTS_MEM] >> strip_tac >>
+     qpat_x_assum `MEM _ C'.ctx_functions` (strip_assume_tac o REWRITE_RULE [listTheory.MEM_EL]) >>
+     qpat_assum `LIST_REL _ (ZIP _) _` (mp_tac o REWRITE_RULE [listTheory.LIST_REL_EL_EQN]) >>
+     simp[listTheory.LENGTH_ZIP] >> strip_tac >>
+     qpat_x_assum `!m. m < LENGTH C.ctx_functions ==> _` (qspec_then `n` mp_tac) >>
+     impl_tac >- metis_tac[] >>
+     simp[listTheory.EL_ZIP] >> strip_tac >>
+     qabbrev_tac `source = EL n C.ctx_functions` >>
+     qabbrev_tac `su = EL n supplies` >>
+     rename1 `i.inst_opcode = DALLOCA` >>
+     `out.fpo_function = FST (load_elim_function_supplied su source)` by
+       (Cases_on `load_elim_function_supplied su source` >>
+        gvs[fn_pass_step_def, execute_configured_fn_pass_def, fn_pass_output_def]) >>
+     `MEM i (fn_insts (FST (load_elim_function_supplied su source)))` by metis_tac[] >>
+     `MEM i (fn_insts source)` by
+       (pop_assum mp_tac >>
+        PURE_REWRITE_TAC [loadElimDefsTheory.load_elim_function_supplied_def,
+          LET_THM, pairTheory.UNCURRY] >> BETA_TAC >> strip_tac >>
+        `~MEM i.inst_opcode [PHI; ASSIGN; NOP]` by simp[] >>
+        ntac 5 (drule_all loadElimRoundStructureTheory.le_round_unchanged_opcode_origin >> strip_tac) >>
+        first_assum ACCEPT_TAC) >>
+     qexists_tac `source` >> conj_tac
+     >- fs[Abbr `source`, listTheory.EL_MEM] >>
+     qexists_tac `i` >> asm_rewrite_tac[]) >>
+  irule driver_ptr_run_carry >>
+  `ptr_run_ok F lo C vs` by fs[ptr_discipline_of_run_ok] >>
+  conj_tac >- fs[ptr_run_ok_def] >>
+  qexistsl_tac [`le_run_pair vs C C' supplies`, `C`, `vs`] >>
+  asm_rewrite_tac[] >>
+  match_mp_tac (Q.INST [`pos` |-> `pos`, `rpolicy` |-> `rpolicy`,
+    `view` |-> `view`, `D` |-> `D`] le_whole_stage_boundary) >>
+  asm_rewrite_tac[]
 QED
