@@ -1,5 +1,6 @@
 Theory exprSimPopNestedLocalMemory
 Ancestors
+  valueInfMemory[qualified]
   exprSimPop exprSimProps exprSimAggregateEncoding placeMemoryStepFrame placeMemoryPathRebuild
   valueEncoding valueEncodingDefs valueEncodingProps valueEncodingTyping
   loweringPosts vyperState vyperTyping vyperPlaceWriteSoundness
@@ -32,7 +33,7 @@ Proof
   Cases_on `evaluate_subscripts tv a [h]` >> simp[] >> strip_tac >>
   rename1 `evaluate_subscripts tv a [h] = INL v` >>
   drule_all typed_memory_step_read >> strip_tac >>
-  `val_wf etv v` by metis_tac[cj 1 value_has_type_val_wf] >>
+  `val_wf etv v` by metis_tac[cj 1 valueInfMemoryTheory.typed_value_in_memory_wf] >>
   `mutable_place_path etv path` by
     (drule mem_step_offset_shape >> strip_tac >>
      gvs[mutable_place_path_def, subscript_type_def, AllCaseEqs()]) >>
@@ -160,7 +161,7 @@ Proof
     (strip_assume_tac o MATCH_MP mem_step_offset_shape) >>
   gvs[evaluated_type_fits_def] >>
   drule_all typed_memory_step_read >>
-  metis_tac[cj 1 value_has_type_val_wf]
+  metis_tac[cj 1 valueInfMemoryTheory.typed_value_in_memory_wf]
 QED
 
 Theorem vv_widened_local_project:

@@ -37,12 +37,12 @@ QED
 Theorem dynarray_elements_typed:
   value_has_type (ArrayTV tv (Dynamic c)) (ArrayV (DynArrayV vs)) /\
   well_formed_type_value (ArrayTV tv (Dynamic c)) /\ k < LENGTH vs ==>
-  value_has_type tv (EL k vs) /\ val_wf tv (EL k vs)
+  value_has_type tv (EL k vs) /\ (value_no_inf tv (EL k vs) ==> val_wf tv (EL k vs))
 Proof
   strip_tac >>
   `value_has_type tv (EL k vs)` by
     fs[value_has_type_def, all_have_type_EVERY, EVERY_EL] >>
-  metis_tac[value_has_type_val_wf]
+  metis_tac[cj 1 valueEncodingTypingTheory.value_has_type_val_wf]
 QED
 
 (* The local's alloca holds the length word, then the elements. *)

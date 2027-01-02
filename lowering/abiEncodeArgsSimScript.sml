@@ -82,7 +82,7 @@ QED
    - evaluated type and value_has_type: expr_body_pre_eval's
      expr_result_typed, unfolded through value_runtime_typed, and the
      environment/get_tenv agreement in expr_sim_inv.
-   - val_wf: valueEncodingTyping.value_has_type_val_wf.
+   - val_wf: the non-word memory fact in expr_val_at.
    - layout equality and size < 2**64: expr_body_pre_copy_ok.
    - size + 64 < dimword(:256): arithmetic consequence of size < 2**64.
    None of these items permits literal ABI has_type or declared capacity

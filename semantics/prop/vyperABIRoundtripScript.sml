@@ -330,6 +330,7 @@ Proof
       \\ gvs[dimword_def, divides_def])
   (* StringT: need MAP for CHR/ORD roundtrip on word8 list *)
   >- (gvs[n2w_o_ORD_def, MAP_MAP_o, o_DEF, ORD_CHR_RWT, w2n_lt_256, n2w_w2n])
+  >- (gvs[n2w_o_ORD_def, MAP_MAP_o, o_DEF, ORD_CHR_RWT, w2n_lt_256, n2w_w2n])
   (* ArrayT: Fixed and Dynamic cases - case split on the bound *)
   >- (gvs[AllCaseEqs(), vyper_to_abi_def]
       \\ Cases_on `b`

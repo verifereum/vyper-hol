@@ -214,7 +214,7 @@ Resume abi_decoder_static_source_acceptance[base]:
   rpt gen_tac >> strip_tac >> gen_tac >> strip_tac >> Cases_on `bt` >>
       gvs[type_to_abi_dec_info_def, type_to_abi_clamp_def,
         dec_info_needs_clamp_def, COND_RAND, COND_RATOR,
-        needs_clamp_def, AllCaseEqs()] >>
+        needs_clamp_def, is_abi_dynamic_def, AllCaseEqs()] >>
       fs[type_memory_bytes_def] >>
       simp[vyper_decode_valid_enc_def, check_IntV_def,
         within_int_bound_ineq, dec_number_def, has_type_def,

@@ -1,5 +1,6 @@
 Theory externalReturnWindowResources
 Ancestors
+  valueInfMemory[qualified] vyperTyping vyperTypeValues vyperABI
   abiEncoderSourceProducer abiEncoderWindow abiEncoderAdmissible
   retAbiPlanProps vyperABIValid
 
@@ -15,6 +16,9 @@ Theorem return_plan_nominal_source_window:
 Proof
   strip_tac >> drule_all abi_encoder_source_window >> strip_tac >>
   drule_all abi_encoder_open_input_window >> strip_tac >>
+  `inf_leaves_ok abi_inf_leaf_fits tv v` by
+    metis_tac[vyperTypingTheory.value_no_inf_imp_inf_leaves_ok,
+              valueInfMemoryTheory.evaluated_typed_memory_no_inf] >>
   drule_all (cj 1 vyper_to_abi_enc_le_size_bound) >> strip_tac >>
   qexistsl_tac [`ct`, `rv`] >> simp[]
 QED

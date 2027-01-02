@@ -1,6 +1,7 @@
 (* Typed widening at a memory-backed declaration. *)
 Theory stmtSimDeclTyped
 Ancestors
+  memoryValueTyping[qualified]
   stmtSimDeclTypedAssign stmtSimDeclSourceSeparation stmtSimDeclTypedCode
   stmtSimDeclMem stmtSimDeclSource stmtSimDeclCompose stmtSimDeclPath stmtSimDecl
   emitHelperProps exprOpenTerminals
@@ -77,10 +78,11 @@ Proof
      conj_tac >> first_assum ACCEPT_TAC) >>
   `~is_word_type (expr_type e) /\ ~is_bytestring_type (expr_type e)` by
     metis_tac[normalize_return_source_kinds] >>
-  `val_wf stv v /\ val_wf dtv v` by simp[value_has_type_memory_wf] >>
   `?sw. eval_operand op s = SOME sw /\
         val_in_memory stv v (w2n sw) s.vs_memory` by
     (gvs[expr_val_rel_def] >> metis_tac[]) >>
+  `val_wf stv v /\ val_wf dtv v` by
+    drule_all_then ACCEPT_TAC memoryValueTypingTheory.widened_memory_value_wf >>
   `lookup_var p s = SOME w /\
    FLOOKUP s.vs_allocas inst.inst_id = SOME (w2n w,sz)` by metis_tac[] >>
   `sa.cs_next_var <= sb.cs_next_var` by metis_tac[cj 2 compile_expr_grows] >>

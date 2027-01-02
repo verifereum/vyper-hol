@@ -7,7 +7,7 @@ Ancestors
   exprSimProps loweringPosts exprSimStorageCopy
   context typedCopyDomain compileEnv loweringStateRelDefs emitHelper emitHelperProps structFieldsProps valueEncoding valueEncodingDefs valueEncodingProps
   valueEncodingProofs valueCopy fragExec exprLoweringProps
-  vyperTypeSystem vyperTypeArgFits vyperValue vyperTyping
+  vyperTypeSystem vyperTypeArgFits vyperValue vyperTyping exprSimBufferEmpty valueInfMemory
   venomExecSemantics venomState venomInst words list pair finite_map arithmetic vfmConstants
 
 Theorem typed_copy_struct_size_list[local]:
@@ -346,15 +346,6 @@ Proof
   disch_then (qspecl_then [`off`, `type_memory_size tv`] mp_tac) >> simp[]
 QED
 
-Theorem typed_copy_sparse_lookup_wf:
-  !kvs tv n i. kvs_val_wf kvs tv n ==>
-    val_wf tv (case ALOOKUP kvs i of NONE => default_value tv | SOME v => v)
-Proof
-  Induct >> simp[val_wf_def, cj 1 val_wf_default_value_proof] >>
-  Cases >> simp[val_wf_def] >> rpt strip_tac >>
-  Cases_on `q = i` >> gvs[] >> metis_tac[]
-QED
-
 Theorem typed_copy_sparse_prefix_frame:
   typed_copy_sparse_prefix kvs tv n off k mem /\ kvs_val_wf kvs tv n /\
   typed_copy_frame (off + k * type_memory_size tv) len mem mem' ==>
@@ -362,7 +353,7 @@ Theorem typed_copy_sparse_prefix_frame:
 Proof
   rw[typed_copy_sparse_prefix_def] >>
   irule typed_copy_frame_preserves_source >> conj_tac
-  >- metis_tac[typed_copy_sparse_lookup_wf] >>
+  >- metis_tac[represented_sparse_lookup_val_wf] >>
   qexistsl_tac [`len`, `off + k * type_memory_size tv`, `mem`] >>
   simp[] >> disj1_tac >> drule typed_copy_array_subinterval >>
   disch_then (qspecl_then [`off`, `type_memory_size tv`] mp_tac) >> simp[]
@@ -2069,11 +2060,15 @@ Theorem typed_copy_sarray_representation:
 Proof
   strip_tac >> drule_all typed_copy_default_widening >> strip_tac >>
   conj_tac
-  >- (rpt strip_tac
-      >- (irule typed_copy_sparse_lookup_wf >> qexists_tac `N` >> fs[val_wf_def])
-      >- (asm_rewrite_tac[] >> irule typed_copy_sparse_lookup_wf >>
-          qexists_tac `N` >> fs[val_wf_def])
-      >> metis_tac[typed_copy_sarray_element]) >>
+  >- (rpt gen_tac >> strip_tac >>
+      drule_all_then assume_tac typed_copy_sarray_element >>
+      `val_wf stv (case ALOOKUP kvs i of NONE => default_value stv | SOME v => v) /\
+       val_wf dtv (case ALOOKUP kvs i of NONE => default_value stv | SOME v => v)` by
+        (MATCH_MP_TAC (Q.INST [`n` |-> `N`, `sty` |-> `sty`, `dty` |-> `dty`,
+           `tenv` |-> `tenv`, `off` |-> `off`, `mem` |-> `mem`]
+           represented_sparse_copy_lookup_wf) >>
+         fs[val_wf_def]) >>
+      simp[]) >>
   rpt strip_tac >> irule typed_copy_sarray_indexed >> gvs[]
 QED
 
@@ -3218,20 +3213,29 @@ Proof
      qexists_tac `tenv` >> simp[] >> metis_tac[]) >>
   `default_value tv = default_value tv'` by
     metis_tac[typed_copy_default_widening] >>
+  rewrite_tac[typed_copy_entry_def] >> rpt gen_tac >> strip_tac >>
+  `evaluate_type tenv (ArrayT se (Fixed cap)) = SOME (ArrayTV tv (Fixed cap))` by
+    simp[evaluate_type_def] >>
+  `value_has_type (ArrayTV tv (Fixed cap)) (ArrayV (SArrayV l))` by
+    simp[value_has_type_def] >>
+  drule_all evaluated_typed_memory_no_inf >> simp[inf_leaves_ok_def] >> strip_tac >>
+  `default_inf_leaves_ok (K F) tv'` by
+    (irule type_widens_to_default_inf_leaves >>
+     goal_assum (drule_at (Pat `type_widens_to tenv se de`)) >>
+     qexists_tac `tv` >> simp[]) >>
   `!i. i < cap ==> typed_copy_entry cenv ctx de se tv' tv
       (case ALOOKUP l i of NONE => default_value tv | SOME v => v)` by
-    (rpt strip_tac >> first_x_assum irule >>
+    (rpt strip_tac >> qpat_assum `!cd cs cdt cst cv. _` irule >>
      simp[Once type_rank_def] >>
      `val_wf tv (case ALOOKUP l i of NONE => default_value tv | SOME v => v)` by
-       (irule typed_copy_sparse_lookup_wf >> qexists_tac `cap` >> fs[val_wf_def]) >>
+       (irule sparse_lookup_wf_with_default >> simp[] >> qexists_tac `cap` >> fs[val_wf_def]) >>
      `val_wf tv' (case ALOOKUP l i of NONE => default_value tv | SOME v => v)` by
-       (asm_rewrite_tac[] >> irule typed_copy_sparse_lookup_wf >>
+       (asm_rewrite_tac[] >> irule sparse_lookup_wf_with_default >> simp[] >>
         qexists_tac `cap` >> fs[val_wf_def]) >>
      Cases_on `ALOOKUP l i` >> gvs[]
      >- metis_tac[vyperTypingTheory.default_value_well_typed,
                  cj 1 vyperTypingTheory.evaluate_type_well_formed] >>
      metis_tac[valueEncodingProofsTheory.sparse_has_type_lookup]) >>
-  simp[typed_copy_entry_def] >> rpt strip_tac >>
   qpat_x_assum `compile_store_memory_typed _ _ _ _ _ _ = _` mp_tac >>
   simp[Once compile_store_memory_typed_def, is_word_type_def,
        is_bytestring_type_def] >> strip_tac >>
@@ -3518,7 +3522,9 @@ Proof
        decide_tac)) >>
   Cases_on `dty`
   >~ [`BaseT bt`]
-  >- (Cases_on `bt` >> gvs[is_word_type_def, is_bytestring_type_def] >>
+  >- (Cases_on `bt` >> gvs[is_word_type_def, is_bytestring_type_def]
+      >~ [`BytesInfT`] >- (Cases_on `v` >> gvs[evaluate_type_def, value_has_type_def, val_wf_def])
+      >~ [`StringInfT`] >- (Cases_on `v` >> gvs[evaluate_type_def, value_has_type_def, val_wf_def]) >>
       rename1 `BytesT bd` >> Cases_on `bd` >>
       gvs[is_word_type_def, is_bytestring_type_def, evaluate_type_def,
           AllCaseEqs()])

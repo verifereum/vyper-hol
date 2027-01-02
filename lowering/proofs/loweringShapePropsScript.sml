@@ -395,7 +395,8 @@ Definition external_fn_shape_ok_def:
     isPREFIX "fn_" entry_lbl /\ cenv_static_ok cenv /\
     cenv.ce_return_pc = NONE /\
     ~supported_stmts_expr_exists expr_shape_root body /\
-    ~EXISTS stmt_has_extend body
+    ~EXISTS stmt_has_extend body /\
+    ~is_inf_bytestring_type (case ret_type of NONE => BaseT BoolT | SOME ty => ty)
 End
 
 Definition external_fn_shape_mode_ok_def:
@@ -405,7 +406,8 @@ Definition external_fn_shape_mode_ok_def:
     isPREFIX "fn_" entry_lbl /\ (cenv_static_mode_ok static) cenv /\
     cenv.ce_return_pc = NONE /\
     ~supported_stmts_expr_exists (expr_shape_root_mode static) body /\
-    (static ==> ~EXISTS stmt_has_extend body)
+    (static ==> ~EXISTS stmt_has_extend body) /\
+    (static ==> ~is_inf_bytestring_type (case ret_type of NONE => BaseT BoolT | SOME ty => ty))
 End
 
 Theorem external_fn_shape_mode_ok_static:
@@ -421,7 +423,8 @@ Definition fallback_shape_ok_def:
            ret_type)) =
     (cenv_static_ok cenv /\ cenv.ce_return_pc = NONE /\
      ~supported_stmts_expr_exists expr_shape_root body /\
-     ~EXISTS stmt_has_extend body)
+     ~EXISTS stmt_has_extend body /\
+    ~is_inf_bytestring_type (case ret_type of NONE => BaseT BoolT | SOME ty => ty))
 End
 
 Definition fallback_shape_mode_ok_def:
@@ -431,7 +434,8 @@ Definition fallback_shape_mode_ok_def:
            ret_type)) =
     ((cenv_static_mode_ok static) cenv /\ cenv.ce_return_pc = NONE /\
      ~supported_stmts_expr_exists (expr_shape_root_mode static) body /\
-     (static ==> ~EXISTS stmt_has_extend body))
+     (static ==> ~EXISTS stmt_has_extend body) /\
+    (static ==> ~is_inf_bytestring_type (case ret_type of NONE => BaseT BoolT | SOME ty => ty)))
 End
 
 Theorem fallback_shape_mode_ok_static:
@@ -1684,7 +1688,8 @@ Theorem compile_bytestring_copy_len_shape_mode[local]:
     shape_mode_step static internal compiler_label (\st. plain_operand st val_op)
       (compile_bytestring_copy_len val_op) (\op st. plain_operand st op)
 Proof
-  rpt gen_tac >> simp[compile_bytestring_copy_len_def] >>
+  rpt gen_tac >> simp[compile_bytestring_copy_len_def,
+    compile_bytestring_rounded_len_def, comp_bind_assoc] >>
   irule shape_step_bind_mode >> qexists_tac `\op st. plain_operand st op` >>
   conj_tac
   >- (qx_gen_tac `len` >> BETA_TAC >> irule shape_step_bind_mode >>
@@ -1695,7 +1700,16 @@ Proof
           conj_tac
           >- (gen_tac >> BETA_TAC >> irule shape_step_bind_mode >>
               qexists_tac `\op st. plain_operand st op` >> conj_tac
-              >- (gen_tac >> BETA_TAC >> stmt_plain_emit) >>
+              >- (qx_gen_tac `rounded` >> BETA_TAC >>
+                  irule shape_step_bind_mode >>
+                  qexists_tac `\p st. p = (len,rounded) /\ plain_operand st rounded` >>
+                  conj_tac >-
+                    (simp[pairTheory.FORALL_PROD] >> qx_genl_tac [`first`, `padded`] >>
+                     irule shape_step_conseq_mode >>
+                     qexistsl_tac [`compiler_label`, `\st. plain_operand st padded`,
+                                    `\op st. plain_operand st op`] >>
+                     simp[] >> stmt_plain_emit) >>
+                  irule shape_step_return_mode >> simp[]) >>
               stmt_plain_emit) >>
           stmt_plain_emit) >>
       stmt_plain_emit) >>
@@ -13268,9 +13282,44 @@ Resume compile_return_none_shape_mode[internal]:
 QED
 Finalise compile_return_none_shape_mode
 
-Theorem compile_return_some_shape_mode:
+Theorem compile_external_inf_return_dynamic_shape[local]:
+  shape_mode_step F F compiler_label (\st. plain_operand st value_op)
+    (compile_external_inf_return value_op info) (\u st. T)
+Proof
+  simp[compile_external_inf_return_def, compile_bytestring_rounded_len_def,
+       comp_bind_assoc, stmt_return_bind] >>
+  stmt_bind `\x st. plain_operand st x /\ plain_operand st value_op` `len` stmt_plain_emit >>
+  stmt_bind `\x st. plain_operand st x /\ plain_operand st len /\ plain_operand st value_op`
+    `mask` stmt_plain_emit >>
+  stmt_bind `\x st. plain_operand st x /\ plain_operand st mask /\ plain_operand st len /\
+    plain_operand st value_op` `sum` stmt_plain_emit >>
+  stmt_bind `\x st. plain_operand st x /\ plain_operand st len /\ plain_operand st value_op`
+    `padded` stmt_plain_emit >>
+  stmt_bind `\x st. plain_operand st x /\ plain_operand st padded /\ plain_operand st value_op`
+    `wrapped` stmt_plain_emit >>
+  stmt_bind `\x st. plain_operand st x /\ plain_operand st padded /\ plain_operand st value_op`
+    `ok` stmt_plain_emit >>
+  stmt_sequence `\u st. plain_operand st ok /\ plain_operand st padded /\ plain_operand st value_op`
+    stmt_plain_void >>
+  stmt_bind `\x st. plain_operand st x /\ plain_operand st value_op` `payload`
+    (ho_match_mp_tac stmt_shape_frame_mode >> irule_at Any (cj 1 compile_safe_add_sub_shape_mode) >>
+     simp[stmt_shape_stable_plain_mode, plain_operand_def, stackPlanTypesTheory.is_label_operand_def]) >>
+  stmt_bind `\x st. plain_operand st x /\ plain_operand st value_op` `size_op`
+    (ho_match_mp_tac stmt_shape_frame_mode >> irule_at Any (cj 1 compile_safe_add_sub_shape_mode) >>
+     simp[stmt_shape_stable_plain_mode, plain_operand_def, stackPlanTypesTheory.is_label_operand_def]) >>
+  stmt_bind `\x st. plain_operand st value_op /\ plain_operand st x` `buf`
+    (irule shape_step_conseq_mode >> irule_at Any compile_alloc_dynamic_shape >>
+     qexists_tac `\st. plain_operand st value_op` >> simp[stmt_shape_stable_plain_mode]) >>
+  stmt_bind `\x st. plain_operand st x /\ plain_operand st buf` `encoded_len`
+    (ho_match_mp_tac stmt_shape_frame_mode >> irule_at Any (cj 2 compile_abi_encode_shape_mode) >>
+     simp[stmt_shape_stable_plain_mode]) >>
+  stmt_plain_inst_drop
+QED
+
+Theorem compile_return_some_shape_mode[local]:
   !cenv lctx ty e.
-    ~supported_expr_exists (expr_shape_root_mode static) e ==>
+    ~supported_expr_exists (expr_shape_root_mode static) e /\
+    (static /\ cenv.ce_return_pc = NONE ==> ~is_inf_bytestring_type ty) ==>
     shape_mode_step static (IS_SOME cenv.ce_return_pc) compiler_label
       (\st. cenv_shape_mode_ok static st cenv /\ loop_ctx_shape_ok lctx)
       (compile_stmt cenv lctx ty (Return (SOME e))) (\u st. T)
@@ -13281,8 +13330,8 @@ Proof
      simp[cenv_shape_ok_stable_mode] >> irule lower_value_shape_mode >> simp[]) >>
   Cases_on `cenv.ce_return_pc` >> simp[]
   >- suspend "external" >>
-  rename1 `SOME loc` >>
-  namedCases_on `loc` ["off sz", "slot", "slot", "imm", "ret_op sz"] >>
+  rename1 `cenv.ce_return_pc = SOME rpc_loc` >>
+  namedCases_on `rpc_loc` ["off sz", "slot", "slot", "imm", "ret_op sz"] >>
   simp[] >>
   TRY (simp[shape_mode_step_def, cenv_shape_mode_ok_def] >> NO_TAC) >>
   suspend "internal"
@@ -13296,6 +13345,16 @@ Resume compile_return_some_shape_mode[internal]:
   gvs[cenv_shape_mode_ok_def]
 QED
 Resume compile_return_some_shape_mode[external]:
+  Cases_on `is_inf_bytestring_type ty` >> simp[]
+  >- (irule shape_step_conseq_mode >>
+      qexistsl_tac [`compiler_label`, `\st. plain_operand st value_op`, `\u st. T`] >>
+      simp[] >> Cases_on `cenv.ce_raw_return` >> simp[]
+      >- (pairarg_tac >> simp[] >> irule (SRULE []
+            (Q.INST [`ret_val` |-> `SOME value_op`] (SPEC_ALL compile_external_return_shape_mode)))) >>
+      `static = F` by metis_tac[] >> gvs[] >>
+      stmt_sequence `\u st. plain_operand st value_op`
+        (ho_match_mp_tac compile_return_unlock_shape_mode >> simp[stmt_shape_stable_plain_mode]) >>
+      irule compile_external_inf_return_dynamic_shape) >>
   stmt_bind `\v st. plain_operand st v` `ret_op`
     (IF_CASES_TAC
      >- (stmt_bind `\buf st. plain_operand st buf.buf_operand /\ plain_operand st value_op` `buf`
@@ -14042,6 +14101,7 @@ QED
 
 val loop_body_property = ``\static (cenv : compile_env) ty loop_body (P : instruction -> bool).
   !env exit_lbl incr_lbl.
+    ((static /\ env.ce_return_pc = NONE ==> ~is_inf_bytestring_type ty)) ==>
     shape_mode_step static (IS_SOME env.ce_return_pc) compiler_label
       (\st. cenv_shape_mode_ok static st env /\ loop_ctx_shape_ok (InLoop exit_lbl incr_lbl))
       (compile_stmts env (InLoop exit_lbl incr_lbl) ty loop_body) (\u st. T) /\
@@ -14070,6 +14130,7 @@ Triviality loop_shape_mode_split_every:
   (!internal. shape_mode_step static internal compiler_label
     (\st. cenv_shape_mode_ok static st cenv) prefix (^loop_ready static cenv)) /\
   ^loop_side_property static P /\ ^loop_body_property static cenv ty loop_body P /\
+  (static /\ cenv.ce_return_pc = NONE ==> ~is_inf_bytestring_type ty) /\
   cenv_shape_mode_ok static st cenv /\ shape_state st /\ shape_fresh_names VP st /\
   comp_bind prefix (\(env, exit_lbl, incr_lbl, cond_lbl, counter).
     comp_ignore_bind (compile_stmts env (InLoop exit_lbl incr_lbl) ty loop_body)
@@ -14089,7 +14150,8 @@ Proof
   `shape_fresh_names VP mid_st` by metis_tac[shape_fresh_names_mono] >>
   `loop_ctx_shape_ok (InLoop exit_lbl incr_lbl)` by fs[loop_ctx_shape_ok_def, jump_label_ok_def] >>
   qpat_assum `!env exit_lbl incr_lbl. _`
-    (qspecl_then [`env`, `exit_lbl`, `incr_lbl`] strip_assume_tac) >>
+    (qspecl_then [`env`, `exit_lbl`, `incr_lbl`] mp_tac) >>
+  (impl_tac >- asm_rewrite_tac[]) >> strip_tac >>
   Cases_on `compile_stmts env (InLoop exit_lbl incr_lbl) ty loop_body mid_st` >>
   rename1 `compile_stmts env (InLoop exit_lbl incr_lbl) ty loop_body mid_st = (u,after_body)` >>
   qpat_assum `shape_mode_step _ _ _ _ (compile_stmts _ _ _ _) _`
@@ -14137,6 +14199,7 @@ Theorem compile_for_shape_mode_every:
    | Array arr_e => ~supported_expr_exists (expr_shape_root_mode static) arr_e) /\
   (!bbs i. lowered_inst_mode_ok static F i \/ ~static /\ lowered_restore_ok bbs i ==> P i) /\
   (!env exit_lbl incr_lbl.
+    ((static /\ env.ce_return_pc = NONE ==> ~is_inf_bytestring_type ty)) ==>
     shape_mode_step static (IS_SOME env.ce_return_pc) compiler_label
       (\st. cenv_shape_mode_ok static st env /\ loop_ctx_shape_ok (InLoop exit_lbl incr_lbl))
       (compile_stmts env (InLoop exit_lbl incr_lbl) ty loop_body) (\u st. T) /\
@@ -14147,6 +14210,7 @@ Theorem compile_for_shape_mode_every:
       env.ce_struct_fields = cenv.ce_struct_fields ==>
       EVERY P (added_insts st
         (SND (compile_stmts env (InLoop exit_lbl incr_lbl) ty loop_body st))))) /\
+  (static /\ cenv.ce_return_pc = NONE ==> ~is_inf_bytestring_type ty) /\
   cenv_shape_mode_ok static st cenv /\ loop_ctx_shape_ok lctx /\ shape_state st /\
   shape_fresh_names VP st /\
   compile_stmt cenv lctx ty (For id fty iter bound loop_body) st = (result, out_st) ==>
@@ -14169,7 +14233,9 @@ Theorem compile_for_range_shape_mode[local]:
   !cenv lctx ty id fty start_e end_e bound body.
     ~supported_expr_exists (expr_shape_root_mode static) start_e /\
     ~supported_expr_exists (expr_shape_root_mode static) end_e /\
-    (!env exit_lbl incr_lbl. shape_mode_step static (IS_SOME env.ce_return_pc) compiler_label
+    (static /\ cenv.ce_return_pc = NONE ==> ~is_inf_bytestring_type ty) /\
+    (!env exit_lbl incr_lbl. (static /\ env.ce_return_pc = NONE ==> ~is_inf_bytestring_type ty) ==>
+      shape_mode_step static (IS_SOME env.ce_return_pc) compiler_label
       (\st. cenv_shape_mode_ok static st env /\ loop_ctx_shape_ok (InLoop exit_lbl incr_lbl))
       (compile_stmts env (InLoop exit_lbl incr_lbl) ty body) (\u st. T)) ==>
     shape_mode_step static (IS_SOME cenv.ce_return_pc) compiler_label
@@ -14187,7 +14253,9 @@ QED
 Theorem compile_for_array_shape_mode[local]:
   !cenv lctx ty id fty arr_e bound body.
     ~supported_expr_exists (expr_shape_root_mode static) arr_e /\
-    (!env exit_lbl incr_lbl. shape_mode_step static (IS_SOME env.ce_return_pc) compiler_label
+    (static /\ cenv.ce_return_pc = NONE ==> ~is_inf_bytestring_type ty) /\
+    (!env exit_lbl incr_lbl. (static /\ env.ce_return_pc = NONE ==> ~is_inf_bytestring_type ty) ==>
+      shape_mode_step static (IS_SOME env.ce_return_pc) compiler_label
       (\st. cenv_shape_mode_ok static st env /\ loop_ctx_shape_ok (InLoop exit_lbl incr_lbl))
       (compile_stmts env (InLoop exit_lbl incr_lbl) ty body) (\u st. T)) ==>
     shape_mode_step static (IS_SOME cenv.ce_return_pc) compiler_label
@@ -14573,13 +14641,15 @@ Finalise compile_leaf_stmt_shape_mode
 Theorem compile_stmt_shape_mode:
   (!cenv lctx ty s.
      ~supported_stmt_expr_exists (expr_shape_root_mode static) s /\
-     (static ==> ~stmt_has_extend s) ==>
+     (static ==> ~stmt_has_extend s) /\
+     (static /\ cenv.ce_return_pc = NONE ==> ~is_inf_bytestring_type ty) ==>
      shape_mode_step static (IS_SOME cenv.ce_return_pc) compiler_label
        (\st. cenv_shape_mode_ok static st cenv /\ loop_ctx_shape_ok lctx)
        (compile_stmt cenv lctx ty s) (\x st. T)) /\
   (!cenv lctx ty ss.
      ~supported_stmts_expr_exists (expr_shape_root_mode static) ss /\
-     (static ==> ~EXISTS stmt_has_extend ss) ==>
+     (static ==> ~EXISTS stmt_has_extend ss) /\
+     (static /\ cenv.ce_return_pc = NONE ==> ~is_inf_bytestring_type ty) ==>
      shape_mode_step static (IS_SOME cenv.ce_return_pc) compiler_label
        (\st. cenv_shape_mode_ok static st cenv /\ loop_ctx_shape_ok lctx)
        (compile_stmts cenv lctx ty ss) (\x st. T))
@@ -14630,10 +14700,12 @@ Resume compile_stmt_shape_mode[cons]:
   >- suspend "cons_body" >> simp[shape_mode_step_def]
 QED
 Resume compile_stmt_shape_mode[cons_body]:
-  qpat_x_assum `!env. shape_mode_step static _ _ _ (compile_stmt _ _ _ _) _`
-    (qspec_then `body_cenv` mp_tac) >> simp[] >> strip_tac >>
-  qpat_x_assum `!env. shape_mode_step static _ _ _ (compile_stmts _ _ _ _) _`
-    (qspec_then `body_cenv` mp_tac) >> simp[] >> strip_tac >>
+  qpat_x_assum `!env. _ ==> shape_mode_step static _ _ _ (compile_stmt _ _ _ _) _`
+    (qspec_then `body_cenv` mp_tac) >>
+  (impl_tac >- asm_rewrite_tac[]) >> simp[] >> strip_tac >>
+  qpat_x_assum `!env. _ ==> shape_mode_step static _ _ _ (compile_stmts _ _ _ _) _`
+    (qspec_then `body_cenv` mp_tac) >>
+  (impl_tac >- asm_rewrite_tac[]) >> simp[] >> strip_tac >>
   simp[] >>
   stmt_sequence `\u st. cenv_shape_mode_ok static st body_cenv /\ loop_ctx_shape_ok lctx`
     (irule shape_step_conseq_mode >>
@@ -15437,7 +15509,8 @@ Theorem compile_guarded_body_env_shape_mode:
   !cenv nr nkey transient view body ret_type.
     cenv.ce_return_pc = NONE /\
     ~supported_stmts_expr_exists (expr_shape_root_mode static) body /\
-    (static ==> ~EXISTS stmt_has_extend body) ==>
+    (static ==> ~EXISTS stmt_has_extend body) /\
+    (static ==> ~is_inf_bytestring_type (case ret_type of NONE => BaseT BoolT | SOME ty => ty)) ==>
     shape_mode_step static F compiler_label (\st. cenv_shape_mode_ok static st cenv)
       (compile_guarded_body cenv nr nkey transient view body ret_type) (\x st. T)
 Proof
@@ -15495,7 +15568,8 @@ Theorem compile_external_function_body_shape_mode:
   !cenv args nr nkey transient view body ret_type.
     (cenv_static_mode_ok static) cenv /\ cenv.ce_return_pc = NONE /\
     ~supported_stmts_expr_exists (expr_shape_root_mode static) body /\
-    (static ==> ~EXISTS stmt_has_extend body) ==>
+    (static ==> ~EXISTS stmt_has_extend body) /\
+    (static ==> ~is_inf_bytestring_type (case ret_type of NONE => BaseT BoolT | SOME ty => ty)) ==>
     shape_mode_step static F compiler_label (\st. T)
       (compile_external_function_body cenv args nr nkey transient view body ret_type)
       (\x st. T)
@@ -15593,7 +15667,8 @@ Theorem compile_guarded_body_shape_mode:
   !cenv is_nr nkey use_trans is_view body ret_type.
     (cenv_static_mode_ok static) cenv /\ cenv.ce_return_pc = NONE /\
     ~supported_stmts_expr_exists (expr_shape_root_mode static) body /\
-    (static ==> ~EXISTS stmt_has_extend body) ==>
+    (static ==> ~EXISTS stmt_has_extend body) /\
+    (static ==> ~is_inf_bytestring_type (case ret_type of NONE => BaseT BoolT | SOME ty => ty)) ==>
     shape_mode_step static F compiler_label (\st. T)
       (compile_guarded_body cenv is_nr nkey use_trans is_view body ret_type)
       (\x st. T)
@@ -15893,7 +15968,7 @@ Proof
   >- (qspecl_then [`cenv`, `NoLoop`,
         `case ret_type of SOME t => t | NONE => BaseT BoolT`, `ss`]
         mp_tac (cj 2 compile_stmt_shape_mode) >>
-      impl_tac >- asm_rewrite_tac[] >>
+      impl_tac >- (Cases_on `cenv.ce_return_pc` >> gvs[]) >>
       simp[loop_ctx_shape_ok_def] >> strip_tac >>
       drule shape_step_frame_mode >>
       disch_then (qspec_then `\st. retpc_operand st pc` mp_tac) >>
@@ -16904,7 +16979,8 @@ Theorem compile_common_function_body_shape_mode:
   !cenv args vars nr nkey trans view body ret.
     cenv.ce_return_pc = NONE /\
     ~supported_stmts_expr_exists (expr_shape_root_mode static) body /\
-    (static ==> ~EXISTS stmt_has_extend body) ==>
+    (static ==> ~EXISTS stmt_has_extend body) /\
+    (static ==> ~is_inf_bytestring_type (case ret of NONE => BaseT BoolT | SOME ty => ty)) ==>
     shape_mode_step static F compiler_label
       (\st. cenv_shape_mode_ok static st cenv /\ kwarg_vars_shape_mode static st vars)
       (compile_common_function_body cenv args vars nr nkey trans view body ret)
@@ -16926,6 +17002,7 @@ Definition external_common_shape_ok_def:
     cenv_static_ok common.ec_env /\ common.ec_env.ce_return_pc = NONE /\
     ~supported_stmts_expr_exists expr_shape_root common.ec_body /\
     ~EXISTS stmt_has_extend common.ec_body /\
+    ~is_inf_bytestring_type (case common.ec_return of NONE => BaseT BoolT | SOME ty => ty) /\
     jump_label_ok common.ec_common_label
 End
 
@@ -16934,6 +17011,7 @@ Definition external_common_shape_mode_ok_def:
     (cenv_static_mode_ok static) common.ec_env /\ common.ec_env.ce_return_pc = NONE /\
     ~supported_stmts_expr_exists (expr_shape_root_mode static) common.ec_body /\
     (static ==> ~EXISTS stmt_has_extend common.ec_body) /\
+    (static ==> ~is_inf_bytestring_type (case common.ec_return of NONE => BaseT BoolT | SOME ty => ty)) /\
     jump_label_ok common.ec_common_label
 End
 
@@ -17331,6 +17409,8 @@ Definition runtime_bodies_shape_ok_def:
          SOME (mut,nr,rr,name,args,dflts,ret,body)) ==>
       ~supported_stmts_expr_exists expr_shape_root body /\
       ~EXISTS stmt_has_extend body /\
+      ((MEM (mut,nr,rr,name,args,dflts,ret,body) (FST (classify_functions tops)) \/
+       FST (SND (SND (classify_functions tops))) = SOME (mut,nr,rr,name,args,dflts,ret,body)) ==> ~is_inf_bytestring_type ret) /\
       EVERY (\e. ~supported_expr_exists expr_shape_root e) dflts
 End
 
@@ -17343,6 +17423,9 @@ Definition runtime_bodies_shape_mode_ok_def:
          SOME (mut,nr,rr,name,args,dflts,ret,body)) ==>
       ~supported_stmts_expr_exists (expr_shape_root_mode static) body /\
       (static ==> ~EXISTS stmt_has_extend body) /\
+      (static /\
+         (MEM (mut,nr,rr,name,args,dflts,ret,body) (FST (classify_functions tops)) \/
+       FST (SND (SND (classify_functions tops))) = SOME (mut,nr,rr,name,args,dflts,ret,body)) ==> ~is_inf_bytestring_type ret) /\
       EVERY (\e. ~supported_expr_exists (expr_shape_root_mode static) e) dflts
 End
 
@@ -17600,7 +17683,8 @@ Theorem package_external_fn_shape_ok_mode:
 Proof
   rpt gen_tac >> strip_tac >> PairCases_on `src` >>
   `~supported_stmts_expr_exists (expr_shape_root_mode static) src7 /\
-    (static ==> ~EXISTS stmt_has_extend src7)`
+    (static ==> ~EXISTS stmt_has_extend src7) /\
+    (static ==> ~is_inf_bytestring_type src6)`
     by (fs[runtime_bodies_shape_mode_ok_def] >> metis_tac[]) >>
   `(cenv_static_mode_ok static)
      (build_compile_env tops External src0 (src3:string) src4 src6 src7 use_trans)` by
@@ -17652,7 +17736,8 @@ Proof
           fallback_shape_mode_ok_def] >>
   rename1 `_ = SOME src` >> PairCases_on `src` >>
   `~supported_stmts_expr_exists (expr_shape_root_mode static) src7 /\
-    (static ==> ~EXISTS stmt_has_extend src7)`
+    (static ==> ~EXISTS stmt_has_extend src7) /\
+    (static ==> ~is_inf_bytestring_type src6)`
     by (fs[runtime_bodies_shape_mode_ok_def] >> metis_tac[]) >>
   simp[package_fallback_fn_def, set_fallback_package_target_def,
        fallback_shape_mode_ok_def, build_compile_env_external_no_return_pc] >>
@@ -19708,20 +19793,20 @@ QED
 Theorem compile_stmt_shape:
   (!cenv lctx ty s.
      ~supported_stmt_expr_exists expr_shape_root s /\
-     ~stmt_has_extend s ==>
+     ~stmt_has_extend s /\ ~is_inf_bytestring_type ty ==>
      shape_step (IS_SOME cenv.ce_return_pc) compiler_label
        (\st. cenv_shape_ok st cenv /\ loop_ctx_shape_ok lctx)
        (compile_stmt cenv lctx ty s) (\x st. T)) /\
   (!cenv lctx ty ss.
      ~supported_stmts_expr_exists expr_shape_root ss /\
-     ~EXISTS stmt_has_extend ss ==>
+     ~EXISTS stmt_has_extend ss /\ ~is_inf_bytestring_type ty ==>
      shape_step (IS_SOME cenv.ce_return_pc) compiler_label
        (\st. cenv_shape_ok st cenv /\ loop_ctx_shape_ok lctx)
        (compile_stmts cenv lctx ty ss) (\x st. T))
 Proof
-  ACCEPT_TAC (SIMP_RULE bool_ss
+  mp_tac (SIMP_RULE bool_ss
     [shape_mode_step_static, expr_shape_root_mode_static, cenv_shape_mode_ok_static]
-    (Q.INST [`static` |-> `T`] compile_stmt_shape_mode))
+    (Q.INST [`static` |-> `T`] compile_stmt_shape_mode)) >> metis_tac[]
 QED
 
 Theorem shape_step_emit_op_under:
@@ -19949,24 +20034,12 @@ Proof
     (Q.INST [`static` |-> `T`] compile_entry_checks_shape_mode))
 QED
 
-Theorem compile_guarded_body_env_shape:
-  !cenv nr nkey transient view body ret_type.
-    cenv.ce_return_pc = NONE /\
-    ~supported_stmts_expr_exists expr_shape_root body /\
-    ~EXISTS stmt_has_extend body ==>
-    shape_step F compiler_label (\st. cenv_shape_ok st cenv)
-      (compile_guarded_body cenv nr nkey transient view body ret_type) (\x st. T)
-Proof
-  ACCEPT_TAC (SIMP_RULE bool_ss
-    [shape_mode_step_static, expr_shape_root_mode_static, cenv_shape_mode_ok_static]
-    (Q.INST [`static` |-> `T`] compile_guarded_body_env_shape_mode))
-QED
-
 Theorem compile_external_function_body_shape:
   !cenv args nr nkey transient view body ret_type.
     cenv_static_ok cenv /\ cenv.ce_return_pc = NONE /\
     ~supported_stmts_expr_exists expr_shape_root body /\
-    ~EXISTS stmt_has_extend body ==>
+    ~EXISTS stmt_has_extend body /\
+    ~is_inf_bytestring_type (case ret_type of NONE => BaseT BoolT | SOME ty => ty) ==>
     shape_step F compiler_label (\st. T)
       (compile_external_function_body cenv args nr nkey transient view body ret_type)
       (\x st. T)
@@ -19985,20 +20058,6 @@ Proof
   ACCEPT_TAC (PURE_REWRITE_RULE
     [shape_mode_step_static, external_fn_shape_mode_ok_static]
     (Q.INST [`static` |-> `T`] compile_external_fn_bodies_shape_mode))
-QED
-
-Theorem compile_guarded_body_shape:
-  !cenv is_nr nkey use_trans is_view body ret_type.
-    cenv_static_ok cenv /\ cenv.ce_return_pc = NONE /\
-    ~supported_stmts_expr_exists expr_shape_root body /\
-    ~EXISTS stmt_has_extend body ==>
-    shape_step F compiler_label (\st. T)
-      (compile_guarded_body cenv is_nr nkey use_trans is_view body ret_type)
-      (\x st. T)
-Proof
-  ACCEPT_TAC (SIMP_RULE bool_ss
-    [shape_mode_step_static, expr_shape_root_mode_static, cenv_static_mode_ok_static]
-    (Q.INST [`static` |-> `T`] compile_guarded_body_shape_mode))
 QED
 
 Theorem compile_fallback_body_shape:
@@ -20200,21 +20259,6 @@ Proof
   ACCEPT_TAC (PURE_REWRITE_RULE
     [shape_mode_step_static, cenv_shape_mode_ok_static, kwarg_vars_shape_mode_static]
     (Q.INST [`static` |-> `T`] compile_init_kwargs_shape_mode))
-QED
-
-Theorem compile_common_function_body_shape:
-  !cenv args vars nr nkey trans view body ret.
-    cenv.ce_return_pc = NONE /\
-    ~supported_stmts_expr_exists expr_shape_root body /\
-    ~EXISTS stmt_has_extend body ==>
-    shape_step F compiler_label
-      (\st. cenv_shape_ok st cenv /\ kwarg_vars_shape st vars)
-      (compile_common_function_body cenv args vars nr nkey trans view body ret)
-      (\u st. T)
-Proof
-  ACCEPT_TAC (SIMP_RULE bool_ss
-    [shape_mode_step_static, expr_shape_root_mode_static, cenv_shape_mode_ok_static, kwarg_vars_shape_mode_static]
-    (Q.INST [`static` |-> `T`] compile_common_function_body_shape_mode))
 QED
 
 Theorem compile_entry_point_kwargs_shape:

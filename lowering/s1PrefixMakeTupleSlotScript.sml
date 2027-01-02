@@ -103,6 +103,7 @@ Theorem make_tuple_slot_cons_prefix:
             expr_body_pre cenv cx env e' ee) /\
   expr_sim_inv cenv cx env es /\
   LIST_REL (\ty e. arg_type_fits (expr_type e) ty) (dty::tys) (e::xs) /\
+  EVERY (assignable_type (get_tenv cx)) (dty::tys) /\
   OPT_MMAP (evaluate_type (get_tenv cx)) (dty::tys) = SOME (dtv::dtvs) /\
   LIST_REL (\ty tv. type_memory_bytes cenv ty = type_memory_size tv) (dty::tys) (dtv::dtvs) /\
   off + type_memory_size_list (dtv::dtvs) <= cap /\
@@ -253,7 +254,7 @@ Resume make_tuple_slot_cons_prefix[compose]:
   mp_tac (Q.INST [`mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`,
                  `sb` |-> `st`, `shadow_sb` |-> `st'`] make_array_slot_full) >>
   (impl_tac >-
-    (simp[make_tuple_buffer_def,make_tuple_saved_slots_def,comp_bind_def] >>
+    (fs[EVERY_DEF] >> simp[make_tuple_buffer_def,make_tuple_saved_slots_def,comp_bind_def] >>
      gvs[make_tuple_buffer_def,make_tuple_saved_slots_def,typeLayoutPropsTheory.type_memory_size_list_sum] >>
      conj_tac >> first_assum ACCEPT_TAC)) >>
   simp[GSYM gas_outcome_full_singleton_def] >> disch_then assume_tac >>

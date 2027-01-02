@@ -72,9 +72,11 @@ Proof
   qpat_x_assum `~(_ \/ _)` (strip_assume_tac o REWRITE_RULE [boolTheory.DE_MORGAN_THM]) >>
   Cases_on `ty`
   >- (Cases_on `b` >>
-      fs[compileEnvTheory.is_abi_dynamic_def, compileEnvTheory.is_bytestring_type_def] >>
-      rename1 `BytesT len` >> Cases_on `len` >>
-      fs[compileEnvTheory.is_abi_dynamic_def, compileEnvTheory.is_bytestring_type_def]) >>
+      gvs[compileEnvTheory.is_abi_dynamic_def, compileEnvTheory.is_bytestring_type_def,
+          vyperValueTheory.evaluate_type_def, vyperStorageTheory.encode_value_def] >>
+      rename1 `~is_bytestring_type (BaseT (BytesT len))` >>
+      Cases_on `len` >>
+      gvs[compileEnvTheory.is_abi_dynamic_def, compileEnvTheory.is_bytestring_type_def]) >>
   all_tac
   >~ [`ArrayT elem len`] >- suspend "array"
   >~ [`TupleT tys`] >- suspend "tuple"

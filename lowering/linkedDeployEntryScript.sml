@@ -168,7 +168,6 @@ Proof
   qpat_x_assum `constructor_args_encode_mods _ _ _` mp_tac >>
   simp[constructor_args_encode_mods_def, IS_SOME_EXISTS] >> strip_tac >> gvs[] >>
   drule bind_arguments_values_typed >> strip_tac >>
-  drule_all (cj 2 vyper_to_abi_enc_length_bound) >> strip_tac >>
   `EVERY (\t. IS_SOME (evaluate_type (type_env_all_modules mods) t))
      (MAP SND args)` by
     (fs[EVERY_MEM, LIST_REL_EL_EQN, MEM_EL, PULL_EXISTS] >>
@@ -178,7 +177,27 @@ Proof
    vyper_abi_size_bound_list (type_env_all_modules mods) (MAP SND args)` by
     simp[Once vyper_abi_size_bound_def] >>
   `abi_size_bound (make_struct_fields_map_mods mods) (TupleT (MAP SND args)) <
-     2 ** 128` suffices_by (strip_tac >> fs[] >> decide_tac) >>
+     2 ** 128` suffices_by
+    (strip_tac >>
+     `!ts results. LIST_REL (\ty tv. evaluate_type (type_env_all_modules mods) ty = SOME tv) ts results ==>
+        OPT_MMAP (evaluate_type (type_env_all_modules mods)) ts = SOME results` by
+       (Induct >> simp[OPT_MMAP_def] >> rpt gen_tac >> Cases_on `results` >>
+        simp[OPT_MMAP_def] >> metis_tac[]) >>
+     `evaluate_types (type_env_all_modules mods) (MAP SND args) [] = SOME tvs` by
+       simp[vyperValueTheory.evaluate_types_OPT_MMAP] >>
+     `vyper_abi_size_bound_list (type_env_all_modules mods) (MAP SND args) <
+        2 ** 256` by (fs[] >> decide_tac) >>
+     mp_tac (Q.SPECL [`type_env_all_modules mods`, `MAP SND (args:(string # type) list)`, `[]`, `tvs`]
+       (cj 2 vyperTypeBuiltinsTheory.abi_bounded_inf_leaves)) >>
+     impl_tac >- simp[] >> strip_tac >>
+     `!ts vs. EVERY (\tv. default_inf_leaves_ok abi_inf_leaf_fits tv /\
+         !v. value_has_type tv v ==> inf_leaves_ok abi_inf_leaf_fits tv v) ts /\
+        values_have_types ts vs ==> values_inf_leaves_ok abi_inf_leaf_fits ts vs` by
+       (Induct >> rpt gen_tac >> Cases_on `vs` >>
+        simp[value_has_type_def, inf_leaves_ok_def] >> metis_tac[]) >>
+     `values_inf_leaves_ok abi_inf_leaf_fits tvs tx.args` by
+       metis_tac[] >>
+     drule_all (cj 2 vyper_to_abi_enc_length_bound) >> strip_tac >> fs[] >> decide_tac) >>
   qpat_x_assum `lower_vyper_deploy_unit_mods _ _ _ _ = _` mp_tac >>
   simp[lower_vyper_deploy_unit_mods_def] >>
   pairarg_tac >> simp[] >> pairarg_tac >> simp[bool_case_eq] >> strip_tac >>

@@ -2,7 +2,7 @@ Theory bodyPtrMakeArrayExternalCaller
 Ancestors
   bodyPtrMakeArrayExternalSize exprReasonOperand exprLoweringProps exprLowering
   context compileEnv loweringStateRelDefs vyperAST list bodyPtrMakeArrayConsumerPost exprCallBounds
-  vyperTypeStatePreservation valueEncodingTyping exprSimProps exprPtrUnwrapStorageShape
+  storageDecodeMemory[qualified] valueInfMemory[qualified] vyperTypeStatePreservation exprSimProps exprPtrUnwrapStorageShape
 
 Theorem external_located_lowered_type:
   compile_expr cenv ty e sa = (LocatedValue t p,sb) /\
@@ -43,8 +43,9 @@ Theorem external_storage_value_bounds:
 Proof
   strip_tac >> drule_all make_array_storage_consumer_read >> strip_tac >>
   gvs[] >>
-  `value_has_type tv v` by metis_tac[cj 1 decode_value_well_typed] >>
-  `val_wf tv v` by metis_tac[cj 1 value_has_type_val_wf] >>
+  drule_all storageDecodeMemoryTheory.decode_value_in_memory >> strip_tac >>
+  `val_wf tv v` by metis_tac[cj 1 decode_value_well_typed,
+    cj 1 valueInfMemoryTheory.typed_value_in_memory_wf] >>
   simp[val_footprint_le]
 QED
 

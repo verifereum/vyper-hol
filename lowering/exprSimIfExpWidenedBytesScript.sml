@@ -2,6 +2,7 @@
    destination, even when its capacity exceeds the encoded value's size. *)
 Theory exprSimIfExpWidenedBytes
 Ancestors
+  valueInfMemory[qualified]
   exprSimBufferStore stmtSimLogEncodeFrame stmtSimLogExecFields
   context compileEnv emitHelper exprSimDefs stmtSimDefs valueEncodingTyping
   freshWrites venomInst list exprLoweringProps
@@ -14,7 +15,7 @@ Proof
   strip_tac >> irule log_encode_run_memory_mono >>
   qexists_tac `emitted_insts sa sb` >> simp[] >>
   qpat_x_assum `compile_store_bytestring _ _ _ = _` mp_tac >>
-  simp[compile_store_bytestring_def, compile_bytestring_copy_len_def,
+  simp[compile_store_bytestring_def, compile_bytestring_copy_len_def, compile_bytestring_rounded_len_def,
        comp_bind_def, comp_ignore_bind_def, comp_return_def,
        emit_op_def, emit_void_def, fresh_var_def, fresh_id_def, emit_def] >>
   strip_tac >> gvs[] >> simp[emitted_insts_def] >>
@@ -50,7 +51,7 @@ Theorem bytestring_store_allocated_frame:
 Proof
   strip_tac >>
   drule_all buffer_typed_bytestring_header >> strip_tac >>
-  `val_wf tv v` by metis_tac[value_has_type_val_wf] >>
+  `val_wf tv v` by metis_tac[cj 1 valueInfMemoryTheory.typed_value_in_memory_wf] >>
   drule_all buffer_store_bytestring_encoding >> strip_tac >>
   drule_all bytestring_store_memory_mono >> strip_tac >>
   `!a k. a+k <= w2n d \/ w2n d+N <= a ==>

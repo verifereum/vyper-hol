@@ -108,12 +108,12 @@ QED
    the right type *)
 Theorem write_storage_slot_succeeds:
   ∀cx b slot tv v st.
-    ¬cx.txn.is_static ∧ value_has_type tv v ⇒
+    ¬cx.txn.is_static ∧ value_has_type tv v ∧ value_no_inf tv v ⇒
     write_storage_slot cx b slot tv v st =
     (INL (), SND (write_storage_slot cx b slot tv v st))
 Proof
   rpt strip_tac >>
-  drule (CONJUNCT1 vyperTypingTheory.value_has_type_equiv) >>
+  drule_all (CONJUNCT1 vyperTypingTheory.value_has_type_equiv) >>
   simp[optionTheory.IS_SOME_EXISTS] >> strip_tac >>
   simp[write_storage_slot_eq]
 QED
@@ -266,9 +266,10 @@ Proof
   rpt gen_tac >>
   Cases_on `cx.txn.is_static` >- simp[write_storage_slot_eq] >>
   strip_tac >>
+  Cases_on `encode_value tv1 v` >> simp[write_storage_slot_eq] >>
   irule write_storage_preserves_read >>
   qexistsl [`b1`, `n2w off1`, `tv1`, `v`] >>
-  simp[Excl "w2n_n2w", write_storage_slot_succeeds] >>
+  simp[Excl "w2n_n2w", write_storage_slot_eq] >>
   strip_tac >>
   ONCE_REWRITE_TAC [GSYM ranges_disjoint_sym] >>
   irule ranges_disjoint_n2w_w2n >>
@@ -414,8 +415,7 @@ Theorem lookup_toplevel_name_after_write:
     lookup_toplevel_name cx st mid m
 Proof
   rpt gen_tac >> strip_tac >>
-  drule (CONJUNCT1 vyperTypingTheory.value_has_type_equiv) >>
-  simp[optionTheory.IS_SOME_EXISTS] >> strip_tac >>
+  Cases_on `encode_value tv v` >>
   Cases_on `cx.txn.is_static` >> simp[write_storage_slot_eq] >>
   drule_then irule lookup_toplevel_name_after_apply_writes >>
   rpt conj_tac >> first_assum ACCEPT_TAC
@@ -472,8 +472,7 @@ Theorem lookup_toplevel_name_after_write_hashmap:
     lookup_toplevel_name cx st mid m
 Proof
   rpt gen_tac >> strip_tac >>
-  drule (CONJUNCT1 vyperTypingTheory.value_has_type_equiv) >>
-  simp[optionTheory.IS_SOME_EXISTS] >> strip_tac >>
+  Cases_on `encode_value tv v` >>
   simp[write_hashmap_def, hashmap_write_def] >>
   drule_then irule lookup_toplevel_name_after_apply_writes >>
   rpt conj_tac >> first_assum ACCEPT_TAC
@@ -497,7 +496,7 @@ Theorem static_write_preserves_static_read:
     lookup_toplevel_name cx st mid2 n2
 Proof
   rpt gen_tac >> strip_tac >>
-  `value_has_type tv1 v` by (
+  `value_has_type tv1 v ∧ value_no_inf tv1 v` by (
     gvs[storable_value_def] >>
     first_x_assum irule >> simp[storage_type_of_def]) >>
   qpat_x_assum `storage_var_info cx mid1 n1 = _`
@@ -632,11 +631,9 @@ Theorem read_hashmap_after_write_storage:
 Proof
   rpt gen_tac >> disch_tac >>
   simp[read_hashmap_def, hashmap_read_def] >>
-  `IS_SOME (encode_value tv_w v)` by
-    metis_tac[CONJUNCT1 vyperTypingTheory.value_has_type_equiv] >>
-  Cases_on `encode_value tv_w v` >> gvs[] >>
+  Cases_on `cx.txn.is_static` >- simp[write_storage_slot_eq] >>
+  Cases_on `encode_value tv_w v` >> simp[write_storage_slot_eq] >>
   rename1 `encode_value tv_w v = SOME writes` >>
-  Cases_on `cx.txn.is_static` >> simp[write_storage_slot_eq] >>
   Cases_on `b_w ⇔ b_r`
   >- (gvs[get_storage_after_set] >>
       irule decode_value_disjoint_writes_words >>
@@ -706,7 +703,7 @@ Proof
     (gvs[var_in_storage_def, storage_var_info_def, AllCaseEqs()] >>
      metis_tac[]) >>
   (* Get value_has_type from storable_value *)
-  `value_has_type tv_v v` by (
+  `value_has_type tv_v v ∧ value_no_inf tv_v v` by (
     gvs[storable_value_def] >>
     first_x_assum irule >> simp[storage_type_of_def]) >>
   (* Reduce update_toplevel_name to write_storage_slot *)
@@ -939,9 +936,10 @@ Proof
   rpt gen_tac >>
   Cases_on `cx.txn.is_static` >- simp[write_storage_slot_eq] >>
   strip_tac >> gvs[] >>
+  Cases_on `encode_value tv new_val` >> simp[write_storage_slot_eq] >>
   irule write_storage_preserves_read >>
   qexistsl [`b`, `final_slot`, `tv`, `new_val`] >>
-  simp[Excl "w2n_n2w", write_storage_slot_succeeds] >>
+  simp[Excl "w2n_n2w", write_storage_slot_eq] >>
   strip_tac >>
   irule ranges_disjoint_n2w_w2n >>
   first_assum ACCEPT_TAC

@@ -214,6 +214,11 @@ Proof
   `type_env tops SUBMAP type_env tops` by simp[] >>
   drule_all abi_elem_props >> strip_tac >>
   drule (cj 1 return_abi_dynamic) >> strip_tac >>
+  `~is_inf_bytestring_type ret` by
+    (Cases_on `ret` >> gvs[is_inf_bytestring_type_def] >>
+     rename1 `BaseT bt` >> Cases_on `bt` >>
+     gvs[is_inf_bytestring_type_def, Once supported_nested_type_def,
+         supported_scalar_type_def, supported_word_type_def, supported_string_type_def]) >>
   simp[update_cenv_ret_abi_def, external_return_needs_wrap_eq] >>
   IF_CASES_TAC >> gvs[] >>
   conj_tac >- (irule abi_enc_plan_tuple >> gvs[] >>
@@ -292,7 +297,7 @@ QED
 Theorem return_supported_selected_plan:
   supported_program tops /\ source_typing_ok tops am tx /\
   lookup_function NONE fname External tops = SOME (mut,F,args,[],ret,fbody) /\
-  ret <> NoneT /\ evaluate_type (type_env tops) ret = SOME tv /\
+  ret <> NoneT /\ ~is_inf_bytestring_type ret /\ evaluate_type (type_env tops) ret = SOME tv /\
   set_external_package_target target
     (package_external_fn tops ut nkey_map
       (mut,F,rr,fname,args,[],ret,fbody)) =
@@ -308,7 +313,7 @@ Theorem return_supported_selected_plan:
      then TupleT [ret] else ret) <= cenv.ce_max_return_size
 Proof
   strip_tac >> drule return_source_type_keys >> strip_tac >>
-  drule_all return_selected_type_assignable >> strip_tac >>
+  drule_all return_selected_type_assignable >> simp[] >> strip_tac >>
   drule_all return_selected_frame_encoding >> strip_tac >> gvs[] >>
   qmatch_goalsub_abbrev_tac `update_cenv_ret_abi bcenv ret` >>
   `bcenv.ce_struct_fields = make_struct_fields_map tops` by
@@ -322,8 +327,9 @@ Theorem return_selected_type_evaluates_nr[local]:
   ?tv. evaluate_type (type_env tops) ret = SOME tv
 Proof
   strip_tac >> Cases_on `ret = NoneT` >- simp[evaluate_type_def] >>
-  `assignable_type (type_env tops) ret` by
-    metis_tac[return_selected_type_assignable] >>
+  drule_all return_selected_type_assignable >> strip_tac
+  >~ [`is_inf_bytestring_type ret`] >-
+    (Cases_on `ret` >> gvs[] >> Cases_on `b` >> gvs[evaluate_type_def]) >>
   drule assignable_type_well_formed >>
   simp[well_formed_type_def, IS_SOME_EXISTS]
 QED
@@ -339,7 +345,7 @@ QED
 Theorem return_selected_plan:
   supported_program tops /\ source_typing_ok tops am tx /\
   lookup_function NONE fname External tops = SOME (mut,F,args,[],ret,fbody) /\
-  ret <> NoneT /\
+  ret <> NoneT /\ ~is_inf_bytestring_type ret /\
   set_external_package_target target
     (package_external_fn tops ut nkey_map
       (mut,F,rr,fname,args,[],ret,fbody)) =
@@ -361,7 +367,7 @@ QED
 Theorem return_selected_plan_nr:
   supported_program tops /\ source_typing_ok tops am tx /\
   lookup_function NONE fname External tops = SOME (mut,nr,args,dflts,ret,fbody) /\
-  ret <> NoneT /\
+  ret <> NoneT /\ ~is_inf_bytestring_type ret /\
   set_external_package_target target
     (package_external_fn tops ut nkey_map
       (mut,nr,rr,fname,args,dflts,ret,fbody)) =
@@ -377,7 +383,7 @@ Theorem return_selected_plan_nr:
      then TupleT [ret] else ret) <= cenv.ce_max_return_size
 Proof
   strip_tac >>
-  drule_all return_selected_type_assignable >> strip_tac >>
+  drule_all return_selected_type_assignable >> simp[] >> strip_tac >>
   drule return_source_type_keys >> strip_tac >>
   drule return_package_target_inversion >> strip_tac >>
   drule return_package_metadata >> strip_tac >>

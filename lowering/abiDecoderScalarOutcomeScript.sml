@@ -14,7 +14,8 @@ Theorem abi_decoder_primitive_is_word:
 Proof
   strip_tac >> Cases_on `ty` >>
   gvs[type_to_abi_dec_info_def, is_word_type_def]
-  >- (Cases_on `b` >> gvs[type_to_abi_dec_info_def, is_word_type_def] >>
+  >- (Cases_on `b` >> gvs[type_to_abi_dec_info_def, is_word_type_def,
+                          abi_decoder_coherent_base_iff, abi_decoder_scalar_valid_def] >>
       Cases_on `b'` >> gvs[type_to_abi_dec_info_def, is_word_type_def,
         assignable_type_def, well_formed_type_def, evaluate_type_def, AllCaseEqs()])
   >- (Cases_on `b` >> gvs[type_to_abi_dec_info_def]) >>

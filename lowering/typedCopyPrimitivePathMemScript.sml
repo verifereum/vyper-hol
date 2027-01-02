@@ -99,6 +99,7 @@ Proof
     (qpat_x_assum `compile_store_bytestring _ _ _ = _` mp_tac >>
      rpt (pop_assum kall_tac) >>
      simp[compile_store_bytestring_def, compile_bytestring_copy_len_def,
+      contextTheory.compile_bytestring_rounded_len_def,
           emit_op_def, emit_void_def, emit_inst_def, fresh_id_def,
           fresh_var_def, emit_def, comp_bind_def, comp_ignore_bind_def,
           comp_return_def] >> strip_tac >>

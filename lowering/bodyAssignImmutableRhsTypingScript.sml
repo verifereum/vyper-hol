@@ -1,6 +1,7 @@
 (* Physical typing at the successful RHS cut of a linked immutable write. *)
 Theory bodyAssignImmutableRhsTyping
 Ancestors
+  annassignRelayoutSource[qualified]
   bodyCopyReadPhysicalTypeMods bodyFullWordNotSource exprBodyPreProps
   vyperTypeEvalCaseProofs valueTypingMemoryProps vyperTypeArgFits
   typedMemoryCopy loweringPosts vyperTypeSystem exprSimLayoutTransport
@@ -57,7 +58,7 @@ Proof
   Cases_on `is_word_type (expr_type e)`
   >- (`lowered_value_type ce e = expr_type e` by metis_tac[type_widens_to_word] >>
       drule_all_then strip_assume_tac expr_body_pre_mods_word_value >>
-      simp[value_has_type_memory_wf] >> metis_tac[]) >>
+      simp[] >> metis_tac[annassignRelayoutSourceTheory.assignable_arg_val_wf]) >>
   drule_all_then strip_assume_tac copy_read_physical_type_gas_obs_mods >>
-  simp[value_has_type_memory_wf] >> metis_tac[]
+  simp[] >> metis_tac[annassignRelayoutSourceTheory.assignable_arg_val_wf]
 QED

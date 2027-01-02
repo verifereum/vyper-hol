@@ -3,7 +3,7 @@ Theory exprPtrUnwrapStorageSource
 Ancestors
   exprPtrUnwrapStorage loweringPosts exprSimUnwrap vyperStorageBackend
   vyperState vyperStorage vyperTypeValues accountsRelProps exprSimProps
-  vyperTypeStatePreservation valueEncodingTyping
+  vyperTypeStatePreservation valueEncodingTyping storageDecodeMemory[qualified] valueInfMemory[qualified]
 
 Theorem storage_holds_decode:
   storage_holds cx tr t tv w es s /\
@@ -46,7 +46,8 @@ Theorem storage_holds_value_bounds:
   val_wf ty v /\ val_footprint ty v <= type_memory_size ty
 Proof
   strip_tac >> drule_all storage_holds_decode >> strip_tac >> gvs[] >>
-  drule_all (cj 1 decode_value_well_typed) >> strip_tac >>
-  drule (cj 1 value_has_type_val_wf) >> strip_tac >>
+  drule_all storageDecodeMemoryTheory.decode_value_in_memory >> strip_tac >>
+  `val_wf ty v` by metis_tac[cj 1 decode_value_well_typed,
+    cj 1 valueInfMemoryTheory.typed_value_in_memory_wf] >>
   simp[val_footprint_le]
 QED

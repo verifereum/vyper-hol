@@ -1,6 +1,7 @@
 (* Actual-run setup for allocated decoder member traversal. *)
 Theory abiDecodeValidMemberTraversal
 Ancestors
+  valueInfMemory
   abiDecoderComplexGuard abiDecoderComplexHead abiEncoder
   bodyPtrBopScalarSeq bodyPtrBopScalarOutcome entryDecoderHistoryFrame
   fragGasCopyLoop fragGasSeqPtr fragExecMem instMemFrontier memSafeRun ptrDiscipline allocasBelowFmpUpdatesProps
@@ -692,7 +693,10 @@ Proof
        (strip_assume_tac o PURE_REWRITE_RULE [abi_valid_allocated_entry_def]) >>
      drule abi_decoder_coherent_header >> strip_tac >>
      fs[abi_decoder_header_def] >>
-     irule (cj 1 value_has_type_val_wf) >>
+     qhdtm_assum `abi_valid_allocated_post`
+       (strip_assume_tac o PURE_REWRITE_RULE [abi_valid_allocated_post_def]) >>
+     drule_at (Pat `val_in_memory tv v _ _`) (cj 1 typed_value_in_memory_wf) >>
+     disch_then MATCH_MP_TAC >>
      irule (cj 1 abi_to_vyper_well_typed) >>
      goal_assum (drule_at Any) >> goal_assum (drule_at Any)) >>
   qhdtm_assum `abi_valid_allocated_post`

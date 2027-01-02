@@ -1,6 +1,7 @@
 (* Compose the guard, count store and packed copy on one decoder execution. *)
 Theory abiDecodeValidBulk
 Ancestors
+  vyperTyping valueInfMemory
   abiDecodeValidBulkRun abiDecodeValidArrayHeader abiDecodeValidBulkPayload
   abiDecodeValidBytesPruned abiDecoderRange
   abiDecoderArrayLoopInit abiDecoderDynarrayMemoryPrefix abiDecoderPrimitiveArrayMemoryInit abiDecoderBulk
@@ -392,7 +393,9 @@ Proof
     (`val_in_memory (ArrayTV tv (Dynamic (LENGTH vs))) (ArrayV (DynArrayV vs)) d u.vs_memory` by
        fs[abi_valid_allocated_post_def, val_in_memory_dynarray] >>
      `val_wf (ArrayTV tv (Dynamic (LENGTH vs))) (ArrayV (DynArrayV vs))` by
-       simp[val_wf_def, cj 4 value_has_type_val_wf] >>
+       (qpat_assum `val_in_memory _ _ _ _`
+          (mp_then (Pos (el 2)) mp_tac (cj 1 typed_value_in_memory_wf)) >>
+        simp[value_has_type_def]) >>
      rpt strip_tac >>
      `val_in_memory (ArrayTV tv (Dynamic (LENGTH vs))) (ArrayV (DynArrayV vs)) d mem` by
        (irule clean_window_value_robust >> conj_tac >- first_assum ACCEPT_TAC >>

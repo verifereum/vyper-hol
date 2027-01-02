@@ -1,6 +1,7 @@
 (* Robustness depends on the count and live element strides, not unused capacity. *)
 Theory dynarrayLiveRobustPtr
-Ancestors normalizationPrefixPtr calldataTypedRobustPtr exprSimAggregateEncoding
+Ancestors
+  valueInfMemory[qualified] normalizationPrefixPtr calldataTypedRobustPtr exprSimAggregateEncoding
   exprSimProps valueEncoding valueEncodingDefs valueEncodingTyping vyperValue vyperTyping bodyPtrDefs
   list arithmetic pred_set
 
@@ -19,12 +20,12 @@ Proof
      first_x_assum irule >> simp[] >> decide_tac) >>
   qx_gen_tac `j` >> strip_tac >>
   `value_has_type tv (EL j vs)` by fs[EVERY_EL] >>
-  match_mp_tac clean_footprint_val_in_memory_robust >>
-  conj_tac >- metis_tac[value_has_type_val_wf] >>
-  conj_tac >-
+  `val_in_memory tv (EL j vs) (d+32+j*type_memory_size tv) mem` by
     (irule elems_in_memory_EL >> fs[val_in_memory_def] >> metis_tac[]) >>
-  `val_footprint tv (EL j vs) <= type_memory_size tv` by
-    metis_tac[val_footprint_le, value_has_type_val_wf] >>
+  `val_wf tv (EL j vs)` by drule_all_then ACCEPT_TAC (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf) >>
+  match_mp_tac clean_footprint_val_in_memory_robust >>
+  conj_tac >- first_assum ACCEPT_TAC >> conj_tac >- first_assum ACCEPT_TAC >>
+  `val_footprint tv (EL j vs) <= type_memory_size tv` by simp[val_footprint_le] >>
   `j*type_memory_size tv + type_memory_size tv <= LENGTH vs*type_memory_size tv` by
     (`j+1 <= LENGTH vs` by decide_tac >>
      ` (j+1)*type_memory_size tv <= LENGTH vs*type_memory_size tv` by simp[] >>

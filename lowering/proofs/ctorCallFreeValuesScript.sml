@@ -224,10 +224,12 @@ Theorem outcomes_free_bytestring_copy_suffix:
    EVERY (\i. P i.inst_opcode)
      (state_inst_suffix prefix_len (SND (compile_store_bytestring src dst s))))
 Proof
-  strip_tac >> simp[compile_bytestring_copy_len_def, compile_store_bytestring_def] >>
+  strip_tac >> simp[compile_bytestring_copy_len_def,
+      contextTheory.compile_bytestring_rounded_len_def, compile_store_bytestring_def] >>
   rpt (FIRST [CHANGED_TAC (simp[every_state_insts_return_suffix, opcode_every_emit_op_suffix,
       opcode_every_emit_void_suffix, opcode_every_emit_inst_suffix,
-    compile_bytestring_copy_len_def]),
+    compile_bytestring_copy_len_def,
+      contextTheory.compile_bytestring_rounded_len_def, pairTheory.FORALL_PROD]),
     gen_tac, strip_tac, irule ctorCallFreeRulesTheory.every_state_insts_bind_suffix,
         irule ctorCallFreeRulesTheory.every_state_insts_ignore_bind_suffix,
     conj_tac])

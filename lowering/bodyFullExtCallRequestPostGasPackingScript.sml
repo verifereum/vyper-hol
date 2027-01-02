@@ -1,5 +1,6 @@
 Theory bodyFullExtCallRequestPostGasPacking
-Ancestors loweringPosts[qualified,ignore_grammar] exprSimHypsDefs[qualified,ignore_grammar] vyperTypeExtCallCore[qualified,ignore_grammar]
+Ancestors
+  valueCopyBytes[qualified] memoryValueTyping[qualified] loweringPosts[qualified,ignore_grammar] exprSimHypsDefs[qualified,ignore_grammar] vyperTypeExtCallCore[qualified,ignore_grammar]
   bodyCopyReadPhysicalTypeMods
   exprBodyPreProps logArgumentTypeEval[qualified,ignore_grammar]
   typedMemoryCopy[qualified,ignore_grammar] vyperTypeSystem[qualified,ignore_grammar]
@@ -262,7 +263,7 @@ Proof
     (irule (cj 1 typedCopyCompatibilityTheory.arg_type_fits_trans) >>
      qexists `expr_type (EL n xs)` >> simp[]) >>
   qpat_assum `arg_type_fits (lowered_value_type _ _) _`
-    (mp_tac o MATCH_MP (cj 1 placeRelayoutSemanticTheory.arg_type_fits_source_assignable)) >>
+    (mp_tac o MATCH_MP (cj 1 annassignRelayoutSourceTheory.arg_type_fits_source_assignable)) >>
   disch_then (qspec_then `get_tenv cx` irule) >> conj_tac
   >- (qpat_assum `EVERY _ ats` (mp_tac o REWRITE_RULE [listTheory.EVERY_EL]) >> simp[]) >>
   qpat_x_assum `value_runtime_typed _ _ _`
@@ -314,8 +315,11 @@ Theorem post_gas_memory_default_ready[local]:
   extcall_default_ready cx rt T op dt (SOME v) t
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  `val_in_memory tv v (w2n w) t.vs_memory` by
+    (gvs[bodyPtrDefsTheory.ptr_mem_ok_def] >>
+     metis_tac[bodyPtrDefsTheory.mem_agree_outside_def]) >>
   `val_wf tv v /\ val_wf rtv v` by
-    metis_tac[cj 1 valueEncodingTypingTheory.value_has_type_val_wf] >>
+    drule_all_then ACCEPT_TAC memoryValueTypingTheory.widened_memory_value_wf >>
   `w2n w + val_footprint tv v <= t.vs_alloca_next` by
     (fs[venomMemDefsTheory.alloca_next_valid_def] >>
      `val_footprint tv v <= type_memory_size tv` by simp[exprSimPropsTheory.val_footprint_le] >>
@@ -437,7 +441,7 @@ Proof
   >- (gvs[exprSimExtCallCaseTheory.extcall_default_ready_def,
           vyperTypeExprSoundnessTheory.value_runtime_typed_def] >>
       gvs[loweringPostsTheory.expr_val_rel_def] >>
-      metis_tac[cj 1 valueEncodingTypingTheory.value_has_type_val_wf,
+      metis_tac[valueCopyBytesTheory.word_type_value_wf,
                 vyperTypeArgFitsTheory.type_widens_to_refl]) >>
   gvs[] >>
   `expr_body_pre_mods mods cenv cx env e kw_in` by

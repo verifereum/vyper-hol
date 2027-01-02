@@ -1,6 +1,8 @@
 (* Store the value of an omitted keyword in its entry allocation. *)
 Theory groupedKeywordOmitted
 Ancestors
+  memoryValueTyping[qualified]
+  valueInfMemory[qualified]
   groupedKeywordStore groupedKeywordOwners runtimeDefaultExpression exprSimFullBundleProps
   exprOperandVar exprLoweringProps emitHelperProps typedMemoryCopy
   loweringPosts bodyPtrDefs loweringStateRelDefs typedCopyOriginPtrBase
@@ -144,7 +146,14 @@ Proof
     (fn ty_eq => RULE_ASSUM_TAC (PURE_REWRITE_RULE [ty_eq])) >>
   `value_has_type tv v` by
     metis_tac[type_widens_to_value_has_type, optionTheory.SOME_11] >>
-  `val_wf tv v` by metis_tac[cj 1 value_has_type_val_wf] >>
+  `val_wf tv v` by
+    (Cases_on `is_word_type ty` >- drule_all_then ACCEPT_TAC word_type_value_wf >>
+     `~is_word_type (expr_type e)` by metis_tac[type_widens_to_def, compatible_word_type] >>
+     `?w:bytes32. val_in_memory av v (w2n w) t.vs_memory` by
+       (qpat_assum `expr_val_rel _ _ _ _ _` (qx_choose_then `addr` strip_assume_tac o
+          REWRITE_RULE [expr_val_rel_def]) >>
+        qexists_tac `addr` >> first_x_assum drule >> simp[]) >>
+     drule_all memoryValueTypingTheory.widened_memory_value_wf >> simp[]) >>
   `ci_mono sa mid` by
     metis_tac[ci_mono_lower_value_compile_expr, pairTheory.SND] >>
   `not_fresh_at mid dst` by
@@ -256,7 +265,8 @@ Proof
      `val_wf av v /\ lookup_var x t = SOME a /\
       w2n a + type_memory_size av < dimword (:256) /\
       w2n b + type_memory_size tv < dimword (:256)` by
-       (fs[eval_operand_def] >> metis_tac[cj 1 value_has_type_val_wf,
+       (fs[eval_operand_def,bodyPtrDefsTheory.mem_agree_outside_def] >>
+        metis_tac[cj 1 valueInfMemoryTheory.typed_value_in_memory_wf,
                                       arithmeticTheory.LESS_EQ_LESS_TRANS]) >>
      mp_tac (Q.INST [`cenv` |-> `ce`, `tenv` |-> `get_tenv cx`,
        `dty` |-> `ty`, `sty` |-> `expr_type e`, `stv` |-> `av`, `dtv` |-> `tv`,

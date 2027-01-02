@@ -2314,7 +2314,7 @@ Resume compile_abi_encode_to_buf_complex_window_joint[member_dynamic_prefix]:
       qpat_x_assum `!k current end_st result u Gu tu dp site slot. _` kall_tac >>
       qpat_assum `dst=Var dst_var` (fn th => pure_rewrite_tac[GSYM th]) >>
       qpat_assum `dp=Var cursor_var` (fn th => pure_rewrite_tac[GSYM th]) >>
-      rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+      rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE (disj1_tac >> first_assum ACCEPT_TAC)))) >>
   disch_tac >> pop_assum (qx_choose_then `dyn_actual` (qx_choose_then `Gp`
     (qx_choose_then `tp` (qx_choose_then `hp`
       (qx_choose_then `child_ptr` strip_assume_tac))))) >>
@@ -2969,7 +2969,7 @@ Resume compile_abi_encode_to_buf_complex_window_joint[member_dynamic_suffix_pre]
   qpat_x_assum `!k current end_st result u Gu tu dp site slot. _` kall_tac >>
   qpat_assum `FST ops=Var hp` (fn th => pure_rewrite_tac[GSYM th]) >>
   qpat_assum `dp=Var cursor_var` (fn th => pure_rewrite_tac[GSYM th]) >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> first_assum ACCEPT_TAC
+  rpt conj_tac >> TRY ((first_assum ACCEPT_TAC ORELSE (disj1_tac >> first_assum ACCEPT_TAC))) >> first_assum ACCEPT_TAC
 QED
 
 Resume compile_abi_encode_to_buf_complex_window_joint[member_dynamic_suffix_post]:

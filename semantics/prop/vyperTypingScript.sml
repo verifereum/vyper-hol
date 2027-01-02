@@ -99,6 +99,9 @@ Definition value_has_type_def:
   (* String *)
   value_has_type (BaseTV (StringT max)) (StringV s) =
     (LENGTH s ≤ max) ∧
+  (* Bytes[INF], String[INF]: any length *)
+  value_has_type (BaseTV BytesInfT) (BytesV bs) = T ∧
+  value_has_type (BaseTV StringInfT) (StringV s) = T ∧
   (* Flag *)
   value_has_type (FlagTV m') (FlagV k) = (k < 2 ** m') ∧
   (* None *)
@@ -150,6 +153,69 @@ Termination
   Induct_on `sparse` >> simp[basicSizeTheory.pair_size_def] >>
   Cases >> simp[basicSizeTheory.pair_size_def]
 End
+
+Definition default_inf_leaves_ok_def:
+  default_inf_leaves_ok (P : num -> bool) (BaseTV BytesInfT) = P 0 ∧
+  default_inf_leaves_ok P (BaseTV StringInfT) = P 0 ∧
+  default_inf_leaves_ok P (TupleTV tvs) = defaults_inf_leaves_ok P tvs ∧
+  default_inf_leaves_ok P (ArrayTV tv (Fixed n)) = default_inf_leaves_ok P tv ∧
+  default_inf_leaves_ok P (StructTV ftypes) =
+    default_fields_inf_leaves_ok P ftypes ∧
+  default_inf_leaves_ok P _ = T ∧
+  defaults_inf_leaves_ok P [] = T ∧
+  defaults_inf_leaves_ok P (tv::tvs) =
+    (default_inf_leaves_ok P tv ∧ defaults_inf_leaves_ok P tvs) ∧
+  default_fields_inf_leaves_ok P [] = T ∧
+  default_fields_inf_leaves_ok P ((_,tv)::ftypes) =
+    (default_inf_leaves_ok P tv ∧ default_fields_inf_leaves_ok P ftypes)
+End
+
+Definition inf_leaves_ok_def:
+  inf_leaves_ok (P : num -> bool) (BaseTV BytesInfT) (BytesV bs) =
+    P (LENGTH bs) ∧
+  inf_leaves_ok P (BaseTV StringInfT) (StringV s) = P (LENGTH s) ∧
+  inf_leaves_ok P (TupleTV tvs) (ArrayV (TupleV vs)) =
+    values_inf_leaves_ok P tvs vs ∧
+  inf_leaves_ok P (ArrayTV tv (Fixed n)) (ArrayV (SArrayV sparse)) =
+    (default_inf_leaves_ok P tv ∧ sparse_inf_leaves_ok P tv sparse) ∧
+  inf_leaves_ok P (ArrayTV tv (Dynamic max)) (ArrayV (DynArrayV vs)) =
+    all_inf_leaves_ok P tv vs ∧
+  inf_leaves_ok P (StructTV ftypes) (StructV fields) =
+    fields_inf_leaves_ok P ftypes fields ∧
+  inf_leaves_ok P _ _ = T ∧
+
+  values_inf_leaves_ok P (tv::tvs) (v::vs) =
+    (inf_leaves_ok P tv v ∧ values_inf_leaves_ok P tvs vs) ∧
+  values_inf_leaves_ok P _ _ = T ∧
+
+  sparse_inf_leaves_ok P tv [] = T ∧
+  sparse_inf_leaves_ok P tv ((k:num,v)::rest) =
+    (inf_leaves_ok P tv v ∧ sparse_inf_leaves_ok P tv rest) ∧
+
+  all_inf_leaves_ok P tv [] = T ∧
+  all_inf_leaves_ok P tv (v::vs) =
+    (inf_leaves_ok P tv v ∧ all_inf_leaves_ok P tv vs) ∧
+
+  fields_inf_leaves_ok P ((_,tv)::ftypes) ((_,v)::fields) =
+    (inf_leaves_ok P tv v ∧ fields_inf_leaves_ok P ftypes fields) ∧
+  fields_inf_leaves_ok P _ _ = T
+Termination
+  WF_REL_TAC `measure (λx. case x of
+    | INL (_, _, v) => value_size v
+    | INR (INL (_, _, vs)) => list_size value_size vs
+    | INR (INR (INL (_, _, sparse))) =>
+        list_size (pair_size (λx. 0) value_size) sparse
+    | INR (INR (INR (INL (_, _, vs)))) => list_size value_size vs
+    | INR (INR (INR (INR (_, _, fields)))) =>
+        list_size (pair_size (λx. 0) value_size) fields)` >>
+  rpt conj_tac >>
+  TRY (Induct >> simp[basicSizeTheory.pair_size_def] >>
+       Cases >> simp[basicSizeTheory.pair_size_def] >> NO_TAC) >>
+  Induct_on `sparse` >> simp[basicSizeTheory.pair_size_def] >>
+  Cases >> simp[basicSizeTheory.pair_size_def]
+End
+
+Overload value_no_inf = ``inf_leaves_ok (K F)``
 
 (* ===== Helper lemmas  ===== *)
 
@@ -255,42 +321,48 @@ Proof
 QED
 
 Theorem encode_default_value:
-  (∀tv. IS_SOME (encode_value tv (default_value tv))) ∧
-  (∀tvs offset.
+  (∀tv. default_inf_leaves_ok (K F) tv ⇒
+    IS_SOME (encode_value tv (default_value tv))) ∧
+  (∀tvs offset. defaults_inf_leaves_ok (K F) tvs ⇒
     IS_SOME (encode_tuple offset tvs (MAP default_value tvs))) ∧
-  (∀ftypes offset.
+  (∀ftypes offset. default_fields_inf_leaves_ok (K F) ftypes ⇒
     IS_SOME (encode_struct offset ftypes
       (MAP (λ(id,t). (id,default_value t)) ftypes))) ∧
-  (∀p : string # type_value.
+  (∀p : string # type_value. default_inf_leaves_ok (K F) (SND p) ⇒
     IS_SOME (encode_value (SND p) (default_value (SND p))))
 Proof
   ho_match_mp_tac
     (legacyInduction.mutual_ind_from_ops
        (TypeBase.set_induction_of ``:type_value``)) >>
-  simp[default_value_def, default_value_tuple_MAP,
+  simp[default_inf_leaves_ok_def, default_value_def, default_value_tuple_MAP,
        default_value_struct_MAP, encode_value_def, encode_base_to_slot_def,
        IS_SOME_option_CASE] >>
   rpt conj_tac >> rpt gen_tac >> rpt strip_tac
   >~ [`BaseTV bt`]
   >- (Cases_on `bt` >>
-      simp[default_value_def, encode_value_def, encode_base_to_slot_def,
+      gvs[default_inf_leaves_ok_def, default_value_def, encode_value_def, encode_base_to_slot_def,
            encode_dyn_bytes_slots_def] >>
       rename1 `BytesT bd` >> Cases_on `bd` >>
-      simp[default_value_def, encode_value_def, encode_base_to_slot_def,
+      gvs[default_inf_leaves_ok_def, default_value_def, encode_value_def, encode_base_to_slot_def,
            encode_dyn_bytes_slots_def])
   >~ [`ArrayTV tv bd`]
   >- (Cases_on `bd` >>
-      simp[default_value_def, encode_value_def, IS_SOME_option_CASE]) >>
-  Cases_on `p` >> gvs[encode_value_def, IS_SOME_option_CASE]
+      gvs[default_inf_leaves_ok_def, default_value_def, encode_value_def, IS_SOME_option_CASE]) >>
+  Cases_on `p` >> gvs[default_inf_leaves_ok_def, encode_value_def, IS_SOME_option_CASE]
 QED
 
 Theorem value_has_type_equiv:
-  (∀tv v. value_has_type tv v ⇒ IS_SOME (encode_value tv v)) ∧
-  (∀tvs vs. values_have_types tvs vs ⇒ IS_SOME (encode_tuple 0 tvs vs)) ∧
-  (∀tv n sparse. sparse_has_type tv n sparse ⇒
+  (∀tv v. value_has_type tv v ∧ value_no_inf tv v ⇒
+     IS_SOME (encode_value tv v)) ∧
+  (∀tvs vs. values_have_types tvs vs ∧ values_inf_leaves_ok (K F) tvs vs ⇒
+     IS_SOME (encode_tuple 0 tvs vs)) ∧
+  (∀tv n sparse. sparse_has_type tv n sparse ∧
+     sparse_inf_leaves_ok (K F) tv sparse ⇒
      IS_SOME (encode_static_array tv 0 sparse)) ∧
-  (∀tv vs. all_have_type tv vs ⇒ IS_SOME (encode_dyn_array tv 0 vs)) ∧
-  (∀ftypes fields. struct_has_type ftypes fields ⇒
+  (∀tv vs. all_have_type tv vs ∧ all_inf_leaves_ok (K F) tv vs ⇒
+     IS_SOME (encode_dyn_array tv 0 vs)) ∧
+  (∀ftypes fields. struct_has_type ftypes fields ∧
+     fields_inf_leaves_ok (K F) ftypes fields ⇒
      IS_SOME (encode_struct 0 ftypes fields))
 Proof
   ho_match_mp_tac value_has_type_ind >> rpt conj_tac >> rpt gen_tac >>
@@ -298,10 +370,11 @@ Proof
      and avoids ambient guarded rewrites on the induction hypotheses. *)
   PURE_ONCE_REWRITE_TAC [value_has_type_def] >>
   simp_tac (bool_ss ++ optionSimps.OPTION_ss ++ listSimps.LIST_ss)
-    [Once encode_value_def, encode_base_to_slot_def,
+    [inf_leaves_ok_def, Once encode_value_def, encode_base_to_slot_def,
      encode_dyn_bytes_slots_def, IS_SOME_option_CASE,
      encode_IS_SOME_at_0, COND_RAND, COND_RATOR, LET_THM,
-     encode_default_value]
+     encode_default_value] >>
+  gvs[inf_leaves_ok_def, encode_default_value, IS_SOME_option_CASE, encode_IS_SOME_at_0]
 QED
 
 (* ===== Derived typing properties ===== *)
@@ -363,11 +436,12 @@ Theorem value_has_type_inv:
     tv = BaseTV DecimalT ∧ within_int_bound (Signed 168) d) ∧
   (value_has_type tv (FlagV k) ⇔ ∃m. tv = FlagTV m ∧ k < 2 ** m) ∧
   (value_has_type tv (StringV s) ⇔
-    ∃m. tv = BaseTV (StringT m) ∧ LENGTH s ≤ m) ∧
+    (∃m. tv = BaseTV (StringT m) ∧ LENGTH s ≤ m) ∨ tv = BaseTV StringInfT) ∧
   (value_has_type tv (BytesV bs) ⇔
     (tv = BaseTV AddressT ∧ LENGTH bs = 20) ∨
     (∃n. tv = BaseTV (BytesT (Fixed n)) ∧ LENGTH bs = n) ∨
-    (∃m. tv = BaseTV (BytesT (Dynamic m)) ∧ LENGTH bs ≤ m)) ∧
+    (∃m. tv = BaseTV (BytesT (Dynamic m)) ∧ LENGTH bs ≤ m) ∨
+    tv = BaseTV BytesInfT) ∧
   (value_has_type tv (ArrayV (TupleV vs)) ⇔
     ∃tvs. tv = TupleTV tvs ∧ values_have_types tvs vs) ∧
   (value_has_type tv (ArrayV (SArrayV sp)) ⇔
@@ -383,7 +457,8 @@ Proof
   TRY (Cases_on `b` >> simp[value_has_type_def] >>
        TRY (Cases_on `b'` >> simp[value_has_type_def]) >> NO_TAC) >>
   TRY (Cases_on `b'` >> simp[value_has_type_def] >> NO_TAC) >>
-  Cases_on `b` >> simp[value_has_type_def, EQ_IMP_THM] >> rpt strip_tac >> gvs[]
+  Cases_on `b` >> simp[value_has_type_def, EQ_IMP_THM] >> rpt strip_tac >> gvs[] >>
+  Cases_on `b'` >> gvs[value_has_type_def]
 QED
 
 (* Helper: values_have_types transfer, assuming element-wise transfer *)
@@ -795,4 +870,29 @@ Theorem safe_cast_result_well_typed:
   !tv v v'. safe_cast tv v = SOME v' ==> value_has_type tv v'
 Proof
   metis_tac [safe_cast_result_well_typed_mutual]
+QED
+
+Theorem default_no_inf_leaves_imp_ok[local]:
+  (!Q tv. default_inf_leaves_ok (K F) tv ==> default_inf_leaves_ok Q tv) /\
+  (!Q tvs. defaults_inf_leaves_ok (K F) tvs ==> defaults_inf_leaves_ok Q tvs) /\
+  (!Q fs. default_fields_inf_leaves_ok (K F) fs ==> default_fields_inf_leaves_ok Q fs)
+Proof
+  ho_match_mp_tac default_inf_leaves_ok_ind >> rw[default_inf_leaves_ok_def]
+QED
+
+Theorem no_inf_leaves_imp_ok[local]:
+  (!Q tv v. value_no_inf tv v ==> inf_leaves_ok Q tv v) /\
+  (!Q tvs vs. values_inf_leaves_ok (K F) tvs vs ==> values_inf_leaves_ok Q tvs vs) /\
+  (!Q tv sp. sparse_inf_leaves_ok (K F) tv sp ==> sparse_inf_leaves_ok Q tv sp) /\
+  (!Q tv vs. all_inf_leaves_ok (K F) tv vs ==> all_inf_leaves_ok Q tv vs) /\
+  (!Q ts fs. fields_inf_leaves_ok (K F) ts fs ==> fields_inf_leaves_ok Q ts fs)
+Proof
+  ho_match_mp_tac inf_leaves_ok_ind >> rw[inf_leaves_ok_def] >>
+  irule (cj 1 default_no_inf_leaves_imp_ok) >> simp[]
+QED
+
+Theorem value_no_inf_imp_inf_leaves_ok:
+  value_no_inf tv v ==> inf_leaves_ok P tv v
+Proof
+  metis_tac[no_inf_leaves_imp_ok]
 QED

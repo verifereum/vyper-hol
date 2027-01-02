@@ -21,14 +21,18 @@ Proof
   >- simp[compile_copy_memory_dynamic_def, enc_operand_emit_void]
   >- (simp[compile_with_byte_offset_def] >> IF_CASES_TAC >>
       simp[enc_operand_action_return, enc_operand_emit_op]) >>
-  rewrite_tac[compile_store_bytestring_def, compile_bytestring_copy_len_def] >>
+  rewrite_tac[compile_store_bytestring_def, compile_bytestring_copy_len_def,
+    compile_bytestring_rounded_len_def] >>
   irule enc_operand_bind_nonlabel >> conj_tac
   >- (rpt strip_tac >> simp[enc_operand_emit_void]) >>
+  irule enc_operand_action_bind >> qexists_tac `enc_nonlabel o SND` >>
+  simp[pairTheory.FORALL_PROD, enc_operand_emit_op] >>
   irule enc_operand_bind_nonlabel >> simp[enc_operand_emit_op] >>
   rpt strip_tac >> irule enc_operand_bind_nonlabel >> simp[enc_operand_emit_op] >>
   rpt strip_tac >> simp[] >>
   irule enc_operand_bind_nonlabel >> simp[enc_operand_emit_op] >>
-  rpt strip_tac >> irule enc_operand_bind_nonlabel >> simp[enc_operand_emit_op]
+  rpt strip_tac >> irule enc_operand_bind_nonlabel >>
+  simp[enc_operand_emit_op, enc_operand_action_return]
 QED
 
 Theorem typed_copy_operand_family[local]:

@@ -17,12 +17,15 @@ Proof
   >- simp[compile_copy_memory_dynamic_def, code_action_emit_void]
   >- (simp[compile_with_byte_offset_def] >> IF_CASES_TAC >>
       simp[code_action_return, code_action_emit_op]) >>
-  rewrite_tac[compile_store_bytestring_def, compile_bytestring_copy_len_def] >>
+  rewrite_tac[compile_store_bytestring_def, compile_bytestring_copy_len_def,
+      contextTheory.compile_bytestring_rounded_len_def] >>
   irule code_action_bind >> simp[code_action_emit_void] >>
+  irule code_action_bind >>
+  simp[code_action_emit_op, pairTheory.FORALL_PROD] >>
   irule code_action_bind >> simp[code_action_emit_op] >> gen_tac >>
   irule code_action_bind >> simp[code_action_emit_op] >> gen_tac >>
   simp[] >> irule code_action_bind >> simp[code_action_emit_op] >> gen_tac >>
-  irule code_action_bind >> simp[code_action_emit_op]
+  irule code_action_bind >> simp[code_action_emit_op, code_action_return]
 QED
 
 Theorem typed_copy_code_family:

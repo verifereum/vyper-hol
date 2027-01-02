@@ -78,18 +78,24 @@ QED
 
 (* All primitive source types close the actual-source recursive API. *)
 Theorem abi_decoder_valid_base_cases:
-  !bt. ~is_dynamic (vyper_to_abi_type env (BaseT bt)) \/
+  !bt. ~is_inf_bytestring_type (BaseT bt) ==>
+    ~is_dynamic (vyper_to_abi_type env (BaseT bt)) \/
     ?n. bt = BytesT (Dynamic n) \/ bt = StringT n
 Proof
-  Cases >> simp[vyper_to_abi_type_def] >>
+  Cases >> simp[vyper_to_abi_type_def, vyperTypeSystemTheory.is_inf_bytestring_type_def] >>
   rename1 `BytesT bound` >> Cases_on `bound` >> simp[]
 QED
 
 Theorem abi_decoder_valid_correct_base:
   abi_decoder_valid_correct ce env sf (BaseT bt) (BaseTV bt)
 Proof
-  mp_tac (Q.SPEC `bt` abi_decoder_valid_base_cases) >>
-  disch_then (DISJ_CASES_THEN2 assume_tac (qx_choose_then `n` assume_tac))
+  Cases_on `is_inf_bytestring_type (BaseT bt)`
+  >- (Cases_on `bt` >> gvs[vyperTypeSystemTheory.is_inf_bytestring_type_def,
+        abi_decoder_valid_correct_def, abi_decoder_valid_pre_def,
+        abi_decoder_coherent_base_iff, abi_decoder_scalar_valid_def]) >>
+  drule abi_decoder_valid_base_cases >>
+  disch_then (qspec_then `env`
+    (DISJ_CASES_THEN2 assume_tac (qx_choose_then `n` assume_tac)))
   >- (irule abi_decoder_valid_correct_static >> first_assum ACCEPT_TAC) >>
   irule abi_decoder_valid_correct_bytestring >> qexists_tac `n` >> asm_simp_tac (srw_ss()) []
 QED

@@ -595,6 +595,7 @@ Resume attribute_vv_sim_full[pointer_posts]:
         (qpat_assum `eval_operand p t = SOME _` mp_tac >> simp[attr_offset_def]) >>
       `t.vs_memory = s.vs_memory` by simp[venomStateTheory.update_var_def] >>
       qpat_assum `vv_loc bvv = LocMemory` (fn th => REWRITE_TAC [th]) >>
+      `val_wf ftv fv` by simp[] >>
       simp[NoAsms] >> drule_all attribute_memory_field_ptr >> simp[]) >>
   reverse conj_tac >- simp[] >>
   `t.vs_accounts = s.vs_accounts /\ t.vs_call_ctx = s.vs_call_ctx /\

@@ -1,6 +1,7 @@
 (* Head evaluation and zero-mark physical-layout store for tuple loops. *)
 Theory exprSimAggregateBodyHead
 Ancestors
+  memoryValueTyping[qualified]
   exprSimAggregateBodyCounted exprSimAggregateBodySource stmtSimAssignAttr
   exprSimAggregateBodyFrames
   exprSimAggregateChildren exprSimSource exprSimHyps exprSimHypsDefs
@@ -403,7 +404,10 @@ Proof
      `arg_type_fits (expr_type e) mty` by metis_tac[] >>
      metis_tac[cj 1 vyperTypeArgFitsTheory.arg_type_fits_value_has_type]) >>
   `val_wf tv v` by
-    metis_tac[cj 1 valueEncodingTypingTheory.value_has_type_val_wf] >>
+    (drule_all aggregate_body_marked_replay >> strip_tac >>
+     drule_all vv_post_materialised_wf >> strip_tac >>
+     Cases_on `mty = expr_type e` >- gvs[] >>
+     metis_tac[cj 1 memoryValueTypingTheory.arg_type_fits_val_wf]) >>
   suspend "store"
 QED
 Resume aggregate_body_tuple_head_path_widened[store]:

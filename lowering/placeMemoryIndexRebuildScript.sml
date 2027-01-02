@@ -2,7 +2,8 @@ Theory placeMemoryIndexRebuild
 Ancestors
   exprSimAggregateEncoding exprSimPop valueEncodingProps valueEncoding valueEncodingDefs vyperTyping
   vyperValueOperation loweringPosts list rich_list arithmetic
-  valueEncodingTyping vyperTypeDefaults placeMemoryTypedBase vyperArray
+  valueEncodingTyping valueEncodingProofs valueInfMemory
+  vyperTypeDefaults placeMemoryTypedBase vyperArray
   vyperAssignPreservesType
 
 (* Pointwise reconstruction of a homogeneous list after one live update. *)
@@ -128,7 +129,7 @@ Proof
   simp[LENGTH_LUPDATE] >> rpt strip_tac >>
   Cases_on `j = i` >- simp[EL_LUPDATE] >>
   simp[EL_LUPDATE] >> irule val_in_memory_mem_agree >>
-  conj_tac >- metis_tac[cj 1 value_has_type_val_wf] >>
+  conj_tac >- metis_tac[cj 1 typed_value_in_memory_wf, tuple_in_memory_iff_EL] >>
   qexistsl_tac [`type_memory_size (EL j tvs)`, `mem`] >> simp[] >>
   metis_tac[tuple_in_memory_iff_EL]
 QED
@@ -202,9 +203,11 @@ Proof
      Cases_on `ALOOKUP kvs i'` >> gvs[]) >>
   asm_rewrite_tac[] >> irule val_in_memory_mem_agree >>
   conj_tac
-  >- (irule typed_memory_sparse_lookup_wf >> qexists_tac `n` >>
-      qpat_assum `value_has_type _ (ArrayV (SArrayV kvs))`
-        (mp_then Any mp_tac (cj 1 value_has_type_val_wf)) >> simp[val_wf_def]) >>
+  >- (drule_all_then assume_tac typed_memory_sarray_element >>
+      Cases_on `ALOOKUP kvs i'` >> fs[]
+      >- metis_tac[val_in_memory_default_val_wf] >>
+      fs[value_has_type_def] >>
+      metis_tac[cj 1 typed_value_in_memory_wf, sparse_has_type_lookup]) >>
   qexistsl_tac [`type_memory_size tv`, `mem`] >> simp[] >>
   metis_tac[typed_memory_sarray_element]
 QED

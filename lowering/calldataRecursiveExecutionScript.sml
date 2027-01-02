@@ -257,6 +257,10 @@ Resume calldata_coherent_owned_run[base]:
   >- (drule_all calldata_coherent_word_owned_run >>
       disch_then ACCEPT_TAC) >>
   Cases_on `bt` >>
+  TRY (qpat_x_assum `abi_decoder_scalar_valid BytesInfT`
+    (strip_assume_tac o REWRITE_RULE [abi_decoder_scalar_valid_def])) >>
+  TRY (qpat_x_assum `abi_decoder_scalar_valid StringInfT`
+    (strip_assume_tac o REWRITE_RULE [abi_decoder_scalar_valid_def])) >>
   qpat_x_assum `~is_word_type _`
     (strip_assume_tac o SIMP_RULE (srw_ss()) [is_word_type_def]) >>
   FIRST [
@@ -264,10 +268,11 @@ Resume calldata_coherent_owned_run[base]:
      `BaseT (StringT maxn) = BaseT (StringT maxn)` by simp[] >>
      drule_all calldata_coherent_string_owned_run >> disch_then ACCEPT_TAC),
     (rename1 `BytesT bound` >> Cases_on `bound`
-     >- (qpat_x_assum `abi_decoder_scalar_valid _` mp_tac >>
-         simp_tac (srw_ss()) [abi_decoder_scalar_valid_def] >>
-         disch_tac >> qpat_x_assum `~is_word_type _` mp_tac >>
-         simp[is_word_type_def]) >>
+     >- (qpat_x_assum `abi_decoder_scalar_valid _`
+           (mp_tac o REWRITE_RULE [abi_decoder_scalar_valid_def]) >>
+         qpat_x_assum `~is_word_type _`
+           (mp_tac o REWRITE_RULE [is_word_type_def]) >>
+         tautLib.TAUT_TAC) >>
      qpat_x_assum `~is_word_type _`
        (strip_assume_tac o SIMP_RULE (srw_ss()) [is_word_type_def]) >>
      rename1 `Dynamic maxn` >>

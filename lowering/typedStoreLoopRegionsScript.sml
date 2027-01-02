@@ -18,7 +18,11 @@ Proof
   conj_tac >- (Cases_on `n` >> simp[compile_copy_memory_def]) >>
   conj_tac >- simp[compile_copy_memory_dynamic_def] >>
   conj_tac >- (Cases_on `off = 0` >> simp[compile_with_byte_offset_def]) >>
-  simp[compile_store_bytestring_def, compile_bytestring_copy_len_def] >> compose
+  simp[compile_store_bytestring_def, compile_bytestring_copy_len_def,
+      contextTheory.compile_bytestring_rounded_len_def] >>
+  rpt (FIRST [irule lowering_copy_region_action_bind,
+              irule lowering_copy_region_action_ignore_bind,
+              conj_tac, gen_tac, CHANGED_TAC (simp[pairTheory.ELIM_UNCURRY])])
 QED
 
 Triviality typed_sarray_slow_region_action:

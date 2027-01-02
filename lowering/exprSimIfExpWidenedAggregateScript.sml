@@ -1,5 +1,6 @@
 Theory exprSimIfExpWidenedAggregate
 Ancestors
+  valueInfMemory[qualified]
   exprSimIfExpWidenedPosts exprSimIfExpWidenedEndpoints exprSimTypedAlloc exprSimAlloc
   exprSimIfExpWidenedAdapter exprSimProps exprBopSimProps freshWrites
   exprSimHypsDefs exprLoweringProps compileEnv loweringStateRelDefs valueEncodingTyping
@@ -51,7 +52,7 @@ QED
 
 Resume changed_aggregate_post_frag[post]:
   markerLib.RESUME_TAC >>
-  `val_wf dtv v` by metis_tac[cj 1 value_has_type_val_wf] >>
+  `val_wf dtv v` by metis_tac[cj 1 valueInfMemoryTheory.typed_value_in_memory_wf] >>
   `val_footprint dtv v <= type_memory_size dtv` by
     metis_tac[val_footprint_le] >>
   `sm.cs_next_id <= sb.cs_next_id` by

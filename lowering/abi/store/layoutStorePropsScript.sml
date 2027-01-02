@@ -52,11 +52,11 @@ Proof
     (qpat_x_assum `lowered_value_rel aty atv v src ss` mp_tac >> simp[lowered_value_rel_def]) >>
   `value_has_type ftv v` by
     (drule_all (cj 1 event_arg_compatible_value_has_type) >> simp[]) >>
-  `val_wf ftv v` by (irule value_has_type_val_wf >> simp[]) >>
   `memory_layout_rel ftv atv` by
     (drule_all memory_layout_key_evaluated >> simp[]) >>
   `memory_value_rel ftv v (w2n src_addr) ss.vs_memory` by
     (drule_all memory_layout_rel_value >> simp[]) >>
+  `val_wf ftv v` by (drule_all (CONJUNCT1 typed_memory_value_rel_wf) >> simp[]) >>
   `type_memory_bytes cenv fty = type_memory_size ftv` by
     (mp_tac (Q.SPECL [`tops`, `cenv`, `fty`, `ftv`] type_memory_bytes_evaluated) >> simp[]) >>
   mp_tac (Q.SPECL [`ctx`, `func`, `cenv`, `fty`, `aty`, `ftv`, `v`, `dst`, `src`,

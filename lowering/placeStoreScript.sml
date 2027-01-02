@@ -19,6 +19,7 @@
 
 Theory placeStore
 Ancestors
+  valueInfMemory[qualified]
   placeStoreMemory placeStoreSlots stmtSimAssignStore
   stmtSimDefs exprSimHypsDefs typedCopyDomain vyperStoragePlaceProvenance
   loweringPosts fragGasMode exprSimProps localPtrsProps stmtSimDeclPath
@@ -180,7 +181,7 @@ Theorem place_store_value_frame[local]:
 Proof
   rpt gen_tac >> strip_tac >>
   (irule val_in_memory_mem_agree >> conj_tac
-   >- metis_tac[valueEncodingTypingTheory.value_has_type_val_wf]) >>
+   >- metis_tac[cj 1 valueInfMemoryTheory.typed_value_in_memory_wf]) >>
   qexistsl_tac [`type_memory_size tv`, `mem`] >>
   asm_rewrite_tac [LESS_EQ_REFL] >>
   irule place_store_bytes_agree >> rpt strip_tac >>
@@ -666,7 +667,7 @@ Proof
       conj_tac
       >- (`value_has_type (ArrayTV ctv (Dynamic n))
              (ArrayV (DynArrayV l))` by simp[value_has_type_def] >>
-          metis_tac[valueEncodingTypingTheory.value_has_type_val_wf]) >>
+          metis_tac[cj 1 valueInfMemoryTheory.typed_value_in_memory_wf]) >>
       qexists_tac `mem` >> asm_rewrite_tac [] >>
       irule place_store_bytes_agree >> rpt strip_tac >>
       qpat_x_assum `!q. _` irule >> decide_tac) >>
@@ -1205,9 +1206,20 @@ Proof
   drule mem_path_offset_sound >> strip_tac >>
   `value_has_type entry'.type entry'.value` by
     metis_tac[replace_memory_entry_value_type] >>
-  `val_wf entry'.type entry'.value` by metis_tac[value_has_type_val_wf] >>
   `local_ptrs_rel func cenv ee.scopes s` by
     fs[stmt_state_rel_def, state_rel_def] >>
+  `val_wf entry'.type entry'.value` by
+    (`val_in_memory entry.type entry.value (w2n bw) s.vs_memory` by
+       (qpat_assum `local_ptrs_rel _ _ _ _`
+          (mp_tac o Q.SPECL [`id`,`entry`,`p`,`sz`] o cj 1 o REWRITE_RULE [local_ptrs_rel_def]) >>
+        (impl_tac >- simp[]) >> strip_tac >> gvs[] >>
+        drule_all_then ACCEPT_TAC memory_value_rel_val_in_memory) >>
+     drule_at (Pat `replace_memory_entry _ _ _ = _`) place_store_replace_memory_entry >>
+     disch_then (drule_at (Pat `mem_path_offset _ _ = _`)) >>
+     disch_then (drule_at (Pat `val_in_memory entry.type _ _ _`)) >>
+     disch_then (qspec_then `mem'` mp_tac) >> simp[AC ADD_ASSOC ADD_COMM] >>
+     (impl_tac >- first_assum ACCEPT_TAC) >>
+     strip_tac >> drule_all_then ACCEPT_TAC (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf)) >>
   `local_ptrs_rel func cenv sc' (s with vs_memory := mem')` by
     (irule place_store_local_ptrs_replace >>
      goal_assum (drule_at Any) >> simp[] >> metis_tac[]) >>

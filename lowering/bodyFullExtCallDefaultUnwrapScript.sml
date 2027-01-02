@@ -2,6 +2,7 @@
    unwrap on the same joint endpoint used by the default store. *)
 Theory bodyFullExtCallDefaultUnwrap
 Ancestors
+  valueInfMemory[qualified]
   bodyFullUnwrap bodyPtrIfExpAllocSource revertReasonPrefixPtr
   robustCopyTransportPtr stateRelProj
   valueTypingMemoryProps bodyFullHashKeccakFixed fragGasOriginPtrExec
@@ -224,14 +225,15 @@ Proof
      `w2n w + type_memory_size rt <= lo` by metis_tac[] >>
      conj_tac >- first_assum ACCEPT_TAC >>
      `rt = ptv` by metis_tac[optionTheory.SOME_11] >>
-     `val_wf rt val` by metis_tac[value_has_type_memory_wf] >>
-     `val_footprint rt val <= type_memory_size rt` by metis_tac[exprSimPropsTheory.val_footprint_le] >>
-     `!i. w2n w <= i /\ i < w2n w + val_footprint rt val ==> i < s.vs_alloca_next` by
-       (rpt strip_tac >> decide_tac) >>
      `!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
          val_in_memory rt val (w2n w) mem` by
        (qpat_assum `!rt w. evaluate_type _ _ = _ /\ eval_operand _ s = _ ==> _`
           (qspecl_then [`rt`,`w`] mp_tac) >> simp[]) >>
+     `val_wf rt val` by
+       (fs[bodyPtrDefsTheory.mem_agree_outside_def] >> metis_tac[cj 1 valueInfMemoryTheory.typed_value_in_memory_wf]) >>
+     `val_footprint rt val <= type_memory_size rt` by simp[exprSimPropsTheory.val_footprint_le] >>
+     `!i. w2n w <= i /\ i < w2n w + val_footprint rt val ==> i < s.vs_alloca_next` by
+       (rpt strip_tac >> decide_tac) >>
      match_mp_tac default_alloc_robust_frame >>
      simp[]) >>
   `!rt. evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME rt /\
@@ -291,11 +293,14 @@ Resume extcall_default_unwrap_store_entry[store_entry]:
   `ptr_mem_ok cx (post_value_type cenv e) v op G' tn' z /\
    op_taint tn' op = {}` by fs[ptr_val_ok_def] >>
   `value_has_type ltv v` by metis_tac[] >>
-  `val_wf ltv v` by metis_tac[value_has_type_memory_wf] >>
   `!mem. mem_agree_outside tn'.t_mem z.vs_memory mem ==>
        val_in_memory ptv v (w2n sw) mem` by
     (qpat_assum `ptr_mem_ok _ _ _ _ _ _ _` (mp_tac o REWRITE_RULE [ptr_mem_ok_def]) >>
      disch_then (qspecl_then [`ptv`,`sw`] mp_tac) >> simp[]) >>
+  `val_wf ltv v` by
+    (Cases_on `post_value_type cenv e = lowered_value_type cenv e`
+     >- (gvs[] >> fs[bodyPtrDefsTheory.mem_agree_outside_def] >> metis_tac[cj 1 valueInfMemoryTheory.typed_value_in_memory_wf]) >>
+     metis_tac[valueCopyBytesTheory.bytestring_val_wf]) >>
   qexistsl [`v`,`z`,`G'`,`tn'`,`sw`] >> asm_rewrite_tac[] >>
   conj_tac >- suspend "layout" >>
   conj_tac >- suspend "capacity" >>

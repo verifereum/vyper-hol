@@ -1,6 +1,7 @@
 (* Physical source resources at the entry to a nonword immutable store. *)
 Theory bodyFullAssignNonwordSource
 Ancestors
+  valueInfMemory[qualified]
   bodyCopyReadPhysicalTypeMods exprValAtBytestringRetag exprBodyPreProps
   bodyFullBopRestWordSource immutableAssignRepresentation placeMemoryTypeInterfaces
   assignBasePtrBoundary valueTypingMemoryProps typedMemoryCopy exprSimLayoutTransport
@@ -85,5 +86,6 @@ Proof
   `?p. op = Var p /\ ptr_covers G tn p z (type_memory_size rt)` by
     (irule ptr_buf_ok_read_covers >> simp[] >> qexistsl [`ce`,`e`] >> simp[]) >>
   `lookup_var p z = SOME w` by fs[eval_operand_def] >>
-  qexistsl [`itv`,`rt`,`p`,`w`] >> simp[value_has_type_memory_wf]
+  qexistsl [`itv`,`rt`,`p`,`w`] >> simp[] >>
+  irule (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf) >> simp[] >> qexistsl_tac [`z.vs_memory`,`w2n w`] >> simp[mem_agree_outside_def]
 QED

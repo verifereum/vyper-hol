@@ -116,7 +116,7 @@ Resume uint2str_suffix_joint_full[run]:
     `b` |-> `w2n (w:256 word)`, `sz` |-> `type_memory_bytes cenv (BaseT (StringT n)) + n`,
     `inst` |-> `mk_inst sm.cs_next_id ALLOCA
       [Lit (n2w (type_memory_bytes cenv (BaseT (StringT n)) + n))] [p]`,
-    `q` |-> `p`, `ty` |-> `BaseTV (StringT n)`, `pre` |-> `a.cs_current_insts`,
+    `q` |-> `p`, `cap` |-> `n`, `pre` |-> `a.cs_current_insts`,
     `bb` |-> `<|bb_label := a.cs_current_bb;
       bb_instructions := a.cs_current_insts ++ u2s_setup a op (Var p)|>`]
     (INST_TYPE [``:'a`` |-> ``:256``] (SPEC_ALL u2s_setup_exit_joint))) >>

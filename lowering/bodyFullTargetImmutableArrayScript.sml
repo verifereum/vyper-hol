@@ -123,7 +123,7 @@ Proof
     (simp[immutable_holds_def] >>
      qexistsl_tac [`src`,`id`,`off`,`itv`,`iv`,`k`] >> simp[]) >>
   `val_wf (ArrayTV etv bd) (ArrayV av)` by
-    metis_tac[valueTypingMemoryPropsTheory.value_has_type_memory_wf] >>
+    drule_all_then ACCEPT_TAC exprSimCopyTheory.immutable_holds_read_wf >>
   qabbrev_tac `cnt = array_length (ArrayTV etv bd) av` >>
   qabbrev_tac `dyn = case bd of Fixed _ => F | Dynamic _ => T` >>
   `cnt < dimword (:256)` by

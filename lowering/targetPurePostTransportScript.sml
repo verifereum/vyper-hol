@@ -1,5 +1,6 @@
 Theory targetPurePostTransport
 Ancestors
+  valueInfMemory[qualified]
   valueEncodingDefs
   loweringStateRelDefs
   loweringPosts exprSimSubscriptArrayFrame exprBopSimProps compileEnv
@@ -305,7 +306,7 @@ Proof
       conj_tac
       >- (Cases_on `cenv.ce_imm_alloca` >> gvs[vv_location_def]) >>
       irule valueEncodingPropsTheory.val_in_memory_mem_agree >>
-      conj_tac >- simp[value_has_type_memory_wf] >>
+      conj_tac >- drule_all_then ACCEPT_TAC (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf) >>
       qexistsl_tac [`type_memory_size tv`, `s.vs_memory`] >> simp[]) >>
   rpt gen_tac >> disch_tac >>
   irule target_saved_memory_value_frame >> metis_tac[]

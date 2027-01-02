@@ -1,6 +1,7 @@
 (* Joint ordinary-memory and empty AnnAssign execution. *)
 Theory bodyFullAnnAssignMemory
 Ancestors
+  vyperTypeValues[qualified] valueEncodingTyping[qualified]
   bodyFullPreds bodySimFull bodySim gasShadow
   bodySimDeclCases bodyExprPreFacts exprSimHyps exprSimHypsDefs exprSimSource
   memoryLocalRhsProps supportedStmts supportedStmtTraverse
@@ -1304,7 +1305,9 @@ Resume annassign_memory_full_execution[ordinary]:
        (mp_then Any mp_tac compile_lower_value_var) >> simp[]) >>
   `value_has_type tyv v /\ val_wf tyv v` by
     (drule_all type_widens_to_value_has_type >>
-     simp[value_has_type_memory_wf]) >>
+     simp[] >> strip_tac >>
+     irule (cj 1 valueEncodingTypingTheory.value_has_type_val_wf) >> simp[] >>
+     fs[] >> drule_all vyperTypeValuesTheory.assignable_type_evaluate_no_inf >> simp[]) >>
   `acyclic_struct_metadata cenv'.ce_struct_fields` by
     (irule bodyInvCodePropsTheory.contract_inv_acyclic_struct_metadata >>
      qexistsl_tac [`ctx`,`cx`,`exps`,`mods`] >> first_assum ACCEPT_TAC) >>

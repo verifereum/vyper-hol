@@ -716,7 +716,8 @@ Theorem decimal_bytestring_copy:
   ^decimal_unit_action (\_. T) (compile_store_bytestring src dst)
 Proof
   REPEAT (CHANGED_TAC BETA_TAC) >> strip_tac >>
-  PURE_REWRITE_TAC [compile_store_bytestring_def, compile_bytestring_copy_len_def] >>
+  PURE_REWRITE_TAC [compile_store_bytestring_def, SIMP_RULE (srw_ss()) [compile_bytestring_rounded_len_def, comp_bind_assoc,
+                         fragFuelTheory.comp_bind_return] compile_bytestring_copy_len_def] >>
   decimal_actions_tac []
 QED
 
@@ -5050,6 +5051,20 @@ Proof
      ASM_REWRITE_TAC [] >> decimal_env_tac >>
      rename1 `ce.ce_return_pc = SOME (PtrVar opnd bytes)` >>
      Cases_on `opnd` >> fs[]) >>
+  (Cases_on `is_inf_bytestring_type ty` >> PURE_ASM_REWRITE_TAC [COND_CLAUSES]
+   >- (Cases_on `ce.ce_raw_return` >> ASM_REWRITE_TAC []
+       >- (qabbrev_tac `guard = ce.ce_nonreentrant` >> PairCases_on `guard` >>
+           simp[LET_THM] >> decimal_rule_tac [decimal_external_return] >>
+           conj_tac >- first_assum ACCEPT_TAC >> simp[]) >>
+       PURE_REWRITE_TAC
+         [SIMP_RULE (srw_ss()) [compile_bytestring_rounded_len_def, comp_bind_assoc,
+           fragFuelTheory.comp_bind_return] compile_external_inf_return_def,
+          compile_alloc_dynamic_def, comp_ignore_bind_def] >>
+       decimal_bind_tac
+       >- (SIMP_TAC bool_ss [AND_CLAUSES] >>
+           MATCH_ACCEPT_TAC (SIMP_RULE bool_ss [AND_CLAUSES]
+             (CONV_RULE (REDEPTH_CONV BETA_CONV) decimal_return_unlock))) >>
+       decimal_actions_tac (cj 2 decimal_abi_encode_rec :: CONJUNCTS decimal_safe_arithmetic))) >>
   PURE_REWRITE_TAC [LET_THM] >> REPEAT (CHANGED_TAC BETA_TAC) >>
   decimal_bind_tac >>
   TRY (W (fn (_,g) =>

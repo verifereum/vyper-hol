@@ -163,7 +163,7 @@ Theorem ifexp_widen_copy_endpoint_posts:
 Proof
   strip_tac >>
   `stmt_state_rel H ctx func ce cx ee s` by fs[expr_post_def] >>
-  `val_wf tv v` by metis_tac[valueEncodingTypingTheory.value_has_type_val_wf] >>
+  `val_wf tv v` by metis_tac[cj 1 valueInfMemoryTheory.typed_value_in_memory_wf] >>
   `32 + 32 * word_size len <= type_memory_size tv` by metis_tac[val_store_size_le] >>
   `32 + 32 * word_size len < dimword (:256)` by decide_tac >>
   drule store_bytestring_run_exact >>
@@ -440,8 +440,6 @@ Theorem ifexp_widen_alloc_resources_frame:
           val_in_memory rt val (w2n w) mem))
 Proof
   strip_tac >>
-  `!v. read_result cx tv ee = (INL v,ee) ==> val_wf rty v` by
-    metis_tac[valueEncodingTypingTheory.value_has_type_val_wf] >>
   `!v p. val_wf rty v /\
       (val_store_size rty v = 0 \/ p + val_store_size rty v <= s.vs_alloca_next) /\
       (!m. mem_agree_outside tn.t_mem s.vs_memory m ==> val_in_memory rty v p m) ==>
@@ -466,6 +464,11 @@ Resume ifexp_widen_alloc_resources_frame[pointer]:
        gvs[] >> NO_TAC) >>
   gvs[ptr_mem_ok_def] >> rpt strip_tac >>
   first_x_assum drule >> simp[] >> strip_tac >>
+  `!v off. value_has_type rty v /\
+      (!m. mem_agree_outside tn.t_mem s.vs_memory m ==> val_in_memory rty v off m) ==>
+     val_wf rty v` by
+    (rpt strip_tac >> irule (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf) >>
+     simp[] >> qexistsl_tac [`s.vs_memory`,`off`] >> simp[mem_agree_outside_def]) >>
   gvs[vv_store_bound_def] >> metis_tac[]
 QED
 Resume ifexp_widen_alloc_resources_frame[bound]:
@@ -482,7 +485,9 @@ Resume ifexp_widen_alloc_resources_frame[ctor]:
   simp[] >> strip_tac >> qexists_tac `val` >> simp[] >>
   rpt gen_tac >> strip_tac >>
   first_x_assum drule >> simp[] >> strip_tac >>
-  `val_wf rty val` by metis_tac[] >>
+  `val_wf rty val` by
+    (irule (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf) >> simp[] >>
+     qexistsl_tac [`s.vs_memory`,`w2n (w:256 word)`] >> simp[mem_agree_outside_def]) >>
   `val_footprint rty val <= type_memory_size rty` by
     simp[val_footprint_le] >>
   rpt strip_tac >> irule robust_val_in_memory_exterior_frame >>
@@ -892,7 +897,7 @@ Proof
     gvs[compile_store_memory_def] >>
   `cs_extends sn sb` by
     (qpat_x_assum `compile_store_bytestring _ _ _ = _` mp_tac >>
-     simp[compile_store_bytestring_def, compile_bytestring_copy_len_def,
+     simp[compile_store_bytestring_def, compile_bytestring_copy_len_def, compile_bytestring_rounded_len_def,
        emit_op_def, emit_void_def, comp_bind_def, comp_ignore_bind_def,
        comp_return_def, fresh_id_def, fresh_var_def, emit_def] >>
      strip_tac >> gvs[cs_extends_def, same_blocks_def,
@@ -1108,10 +1113,6 @@ Proof
   `val_store_size ptv v = val_store_size rty v` by
     (mp_tac (Q.SPECL [`get_tenv cx`,`post_value_type cenv e`,`t`,`ptv`,`rty`,`v`]
        bytestring_val_store_size_eq) >> simp[]) >>
-  `val_wf rty v` by simp[valueEncodingTypingTheory.value_has_type_val_wf] >>
-  `n = val_store_size rty v` by simp[] >>
-  `n <= type_memory_size rty` by
-    (qpat_assum `n = val_store_size rty v` SUBST1_TAC >> simp[val_store_size_le]) >>
   `!mem. mem_agree_outside tu.t_mem su.vs_memory mem ==>
      val_in_memory rty v (w2n sw) mem` by
     (rpt strip_tac >>
@@ -1122,6 +1123,11 @@ Proof
      disch_then (qspecl_then [`ptv`,`sw`] mp_tac) >> simp[]) >>
   `val_in_memory rty v (w2n sw) su.vs_memory` by
     simp[mem_agree_outside_def] >>
+  `val_wf rty v` by
+    (drule_all_then ACCEPT_TAC (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf)) >>
+  `n = val_store_size rty v` by simp[] >>
+  `n <= type_memory_size rty` by
+    (qpat_assum `n = val_store_size rty v` SUBST1_TAC >> simp[val_store_size_le]) >>
   `salloc.cs_next_var <= sn.cs_next_var /\ salloc.cs_next_id <= sn.cs_next_id` by
     (qspecl_then [`cenv`, `vv`, `salloc`] mp_tac ci_mono_unwrap_value >>
      simp[ci_mono_def]) >>
@@ -1198,7 +1204,7 @@ Proof
        eval_operand src s = SOME w /\ w2n w + 32 <= s.vs_alloca_next ==>
        run_inst_seq_mem_ok (emitted_insts sa sb) s` by
        (POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >>
-        gvs[compile_bytestring_copy_len_def, emit_op_def, comp_bind_def,
+        gvs[compile_bytestring_copy_len_def, compile_bytestring_rounded_len_def, emit_op_def, comp_bind_def,
           comp_ignore_bind_def, comp_return_def, fresh_id_def, fresh_var_def,
           emit_def, emitted_insts_def, listTheory.DROP_APPEND1] >>
         pure_once_rewrite_tac[fragExecMemTheory.run_inst_seq_mem_ok_cons] >>
@@ -1221,7 +1227,7 @@ Proof
           (q with vs_vars := s.vs_vars) = s /\
           (!x. not_fresh_at sa x ==> lookup_var x q = lookup_var x s)` by
        (POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >>
-        gvs[compile_bytestring_copy_len_def, emit_op_def,
+        gvs[compile_bytestring_copy_len_def, compile_bytestring_rounded_len_def, emit_op_def,
           comp_bind_def, comp_ignore_bind_def, comp_return_def,
           fresh_id_def, fresh_var_def, emit_def] >>
         drule_then assume_tac step_MLOAD >>
@@ -1271,7 +1277,7 @@ Proof
      `same_blocks sn mid /\ mid.cs_current_insts = sn.cs_current_insts ++ emitted_insts sn mid /\
        mid.cs_next_var = sn.cs_next_var + 5 /\ mid.cs_next_id = sn.cs_next_id + 5` by
        (qpat_x_assum `compile_bytestring_copy_len _ _ = _` mp_tac >>
-        simp[compile_bytestring_copy_len_def, emit_op_def,
+        simp[compile_bytestring_copy_len_def, compile_bytestring_rounded_len_def, emit_op_def,
           comp_bind_def, comp_ignore_bind_def, comp_return_def,
           fresh_id_def, fresh_var_def, emit_def] >>
         POP_ASSUM_LIST (K all_tac) >> strip_tac >>
@@ -1307,7 +1313,7 @@ Proof
    sb.cs_current_insts = sn.cs_current_insts ++ emitted_insts sn sb` by
     (qpat_x_assum `compile_store_bytestring _ _ _ = _` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >>
-     simp[compile_store_bytestring_def, compile_bytestring_copy_len_def,
+     simp[compile_store_bytestring_def, compile_bytestring_copy_len_def, compile_bytestring_rounded_len_def,
        emit_op_def, emit_void_def, comp_bind_def, comp_ignore_bind_def,
        comp_return_def, fresh_id_def, fresh_var_def, emit_def] >>
      strip_tac >> gvs[emitted_insts_def, listTheory.DROP_APPEND1,
@@ -1579,7 +1585,7 @@ Proof
   `EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts sn sb)` by
     (qpat_x_assum `compile_store_bytestring (Var x) (Var p) sn = _` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >> strip_tac >>
-     gvs[compile_store_bytestring_def, compile_bytestring_copy_len_def,
+     gvs[compile_store_bytestring_def, compile_bytestring_copy_len_def, compile_bytestring_rounded_len_def,
        emit_op_def, emit_void_def, comp_bind_def, comp_ignore_bind_def,
        comp_return_def, fresh_id_def, fresh_var_def, emit_def,
        emitted_insts_def, listTheory.DROP_APPEND1] >>

@@ -56,7 +56,7 @@ QED
 
 (* A well-formed base type is a supported scalar or bytes0. *)
 Theorem well_formed_base_scalar:
-  well_formed_type tenv (BaseT bt) ==>
+  ~is_inf_bytestring_type (BaseT bt) /\ well_formed_type tenv (BaseT bt) ==>
   supported_scalar_type (BaseT bt) \/
   bt = BytesT (Fixed 0) \/ bt = BytesT (Fixed 20)
 Proof
@@ -539,8 +539,10 @@ Proof
   Cases_on `ty` >>
   simp[attribute_type_ok_def, attribute_type_def, supported_field_place_def,
        AllCaseEqs()] >>
-  rw[] >> drule type_env_struct_fields >> rw[] >>
-  drule ALOOKUP_MEM >> simp[MEM_MAP, EXISTS_PROD] >> metis_tac[]
+  rw[]
+  >~ [`attribute_type _ (BaseT bt) _`]
+  >- (Cases_on `bt` >> simp[attribute_type_def]) >>
+  drule type_env_struct_fields >> rw[] >> drule ALOOKUP_MEM >> simp[MEM_MAP, EXISTS_PROD] >> metis_tac[]
 QED
 
 (* Pure arguments and scalar event headers retain their existing gates. *)

@@ -1,6 +1,7 @@
 (* Value resources at the endpoint of the concrete RaiseReason head. *)
 Theory bodyFullRaiseReasonHeadValue
 Ancestors
+  valueInfMemory[qualified]
   reasonSourceProps
   bodyFullRaiseReasonHeadGhost bodyFullRaiseReasonHead
   stmtReasonMemory revertReasonLayout revertReasonPrefixFramePtr
@@ -285,7 +286,7 @@ Proof
         fs[loweringStateRelDefsTheory.regions_disjoint_def] >> decide_tac) >>
      mp_tac (Q.SPECL [`tvt`,`v`,`off+k`,`s.vs_memory`,`t.vs_memory`]
        (cj 1 val_in_memory_mem_agree_proof)) >>
-     simp[EQ_SYM_EQ] >> metis_tac[cj 1 value_has_type_val_wf]) >>
+     simp[EQ_SYM_EQ] >> metis_tac[cj 1 valueInfMemoryTheory.typed_value_in_memory_wf]) >>
   Cases_on `vv` >> fs[vv_operand_def, vv_holds_def, expr_val_rel_def]
   >- (Cases_on `is_word_type ty` >> simp[] >> metis_tac[]) >>
   Cases_on `p.ptr_location` >>
@@ -563,11 +564,13 @@ Proof
   `w2n w + type_memory_size rt <= lo /\
    (!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
      val_in_memory rt val (w2n w) mem)` by metis_tac[] >>
+  `val_wf rt val` by
+    (fs[bodyPtrDefsTheory.mem_agree_outside_def] >> metis_tac[cj 1 valueInfMemoryTheory.typed_value_in_memory_wf]) >>
   simp[] >> rpt strip_tac >> irule reason_head_code_value >>
-  conj_tac >- metis_tac[valueTypingMemoryPropsTheory.value_has_type_memory_wf] >>
+  conj_tac >- first_assum ACCEPT_TAC >>
   goal_assum (drule_at (Pat `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`)) >>
   goal_assum (drule_at (Pat `stmt_state_rel _ _ _ _ _ _ _`)) >>
-  simp[] >> metis_tac[valueTypingMemoryPropsTheory.value_has_type_memory_wf, DECIDE ``k < 2 ==> k < 3``]
+  simp[] >> metis_tac[exprSimPropsTheory.typed_value_layout_bounds, DECIDE ``k < 2 ==> k < 3``]
 QED
 
 Resume reason_head_unwrap_value_resources[stack_buffer]:

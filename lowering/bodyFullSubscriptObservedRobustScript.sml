@@ -59,38 +59,43 @@ Theorem observed_representation[local]:
 Proof
   ho_match_mp_tac val_in_memory_ind >>
   rpt conj_tac >> rpt gen_tac >>
-  TRY (simp observed_simps >> NO_TAC)
+  TRY (simp (LET_THM :: observed_simps) >> NO_TAC)
   >~ [`val_in_memory tv (BytesV _) _ _`]
   >- (rename1 `val_in_memory tv (BytesV _) _ _` >>
-      Cases_on `tv` >> TRY (simp observed_simps >> NO_TAC) >>
+      Cases_on `tv` >> TRY (simp (LET_THM :: observed_simps) >> NO_TAC) >>
       rename1 `val_in_memory (BaseTV bt) _ _ _` >>
-      Cases_on `bt` >> TRY (simp observed_simps >> NO_TAC) >>
-      rename1 `val_in_memory (BaseTV (BytesT bd)) _ _ _` >>
-      Cases_on `bd` >> simp observed_simps)
+      Cases_on `bt` >> TRY (simp (LET_THM :: observed_simps) >> NO_TAC)
+      >~ [`val_in_memory (BaseTV (BytesT bd)) _ _ _`]
+      >- (Cases_on `bd` >> simp (LET_THM :: observed_simps)) >>
+      simp (LET_THM :: observed_simps) >> qexists `m` >> simp[mem_agree_outside_def])
+  >~ [`val_in_memory tv (StringV _) _ _`]
+  >- (Cases_on `tv` >> TRY (simp (LET_THM :: observed_simps) >> NO_TAC) >>
+      rename1 `val_in_memory (BaseTV bt) _ _ _` >> Cases_on `bt` >>
+      simp (LET_THM :: observed_simps) >> qexists `m` >> simp[mem_agree_outside_def])
   >~ [`val_in_memory tv (StructV _) _ _`]
   >- (rename1 `val_in_memory tv (StructV _) _ _` >>
-      Cases_on `tv` >> simp observed_simps >>
+      Cases_on `tv` >> simp (LET_THM :: observed_simps) >>
       qexists `m` >> simp[mem_agree_outside_def])
   >~ [`val_in_memory tv (ArrayV (DynArrayV _)) _ _`]
   >- (rename1 `val_in_memory tv (ArrayV (DynArrayV _)) _ _` >>
-      Cases_on `tv` >> simp observed_simps >>
+      Cases_on `tv` >> simp (LET_THM :: observed_simps) >>
       qexists `m` >> simp[mem_agree_outside_def])
   >~ [`val_in_memory tv (ArrayV (TupleV _)) _ _`]
   >- (rename1 `val_in_memory tv (ArrayV (TupleV _)) _ _` >>
-      Cases_on `tv` >> simp observed_simps >>
+      Cases_on `tv` >> simp (LET_THM :: observed_simps) >>
       qexists `m` >> simp[mem_agree_outside_def])
   >~ [`val_in_memory tv (ArrayV (SArrayV _)) _ _`]
   >- (rename1 `val_in_memory tv (ArrayV (SArrayV _)) _ _` >>
-      Cases_on `tv` >> simp observed_simps >>
+      Cases_on `tv` >> simp (LET_THM :: observed_simps) >>
       TRY (qexists `m` >> simp[mem_agree_outside_def] >> NO_TAC) >>
       metis_tac[])
   >~ [`fields_in_memory (_::_) tvs _ _`]
   >- (rename1 `fields_in_memory (_::_) tvs _ _` >>
-      Cases_on `tvs` >- simp observed_simps >>
+      Cases_on `tvs` >- simp (LET_THM :: observed_simps) >>
       rename1 `fields_in_memory _ (h::_) _ _` >>
-      PairCases_on `h` >> simp observed_simps)
+      PairCases_on `h` >> simp (LET_THM :: observed_simps))
   >> (rename1 `tuple_in_memory (_::_) tvs _ _` >>
-      Cases_on `tvs` >> simp observed_simps)
+      Cases_on `tvs` >> simp (LET_THM :: observed_simps))
 QED
 
 Theorem subscript_observed_robust_iff:

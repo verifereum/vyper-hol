@@ -386,6 +386,64 @@ Proof
   metis_tac[lower_event_allocates_def, lower_event_consumes_def, MEM]
 QED
 
+Theorem lower_budget_no_past_inf_return_dalloca:
+  lower_budget_path F (D,lo,explicit,ctx) root h marks q /\
+  n < LENGTH h /\ EL n h = BudgetStep n p i fuel (OK t) r /\
+  ALL_DISTINCT (fn_labels p.bp_fn) /\
+  inf_return_dalloca_window p.bp_fn i p.bp_state /\
+  active_inst q.bp_fn current q.bp_state /\ current.inst_opcode = DALLOCA ==> F
+Proof
+  strip_tac >> drule_all lower_budget_path_at_base_step >> strip_tac >>
+  fs[inf_return_dalloca_window_def] >>
+  drule inf_return_chunk_tail >> strip_tac >>
+  `k < LENGTH chunk` by (fs[inf_return_dalloca_chunk_def] >> metis_tac[]) >>
+  `DROP p.bp_state.vs_inst_idx bb.bb_instructions = steps ++ ret :: suffix` by
+    (simp[GSYM DROP_DROP_T, DROP_LENGTH_APPEND, DROP_APPEND] >>
+     `k - LENGTH chunk = 0 /\
+      LENGTH prefix - (LENGTH chunk + LENGTH prefix) = 0` by decide_tac >>
+     simp[]) >>
+  Cases_on `LENGTH h <= n + LENGTH steps`
+  >- (drule_all lower_budget_pending_before_effect >> strip_tac >>
+      `current = EL (LENGTH h - n) (steps ++ [ret])` by metis_tac[] >>
+      Cases_on `LENGTH h - n = LENGTH steps`
+      >- fs[EL_APPEND_EQN] >>
+      `0 < LENGTH h - n /\ LENGTH h - n < LENGTH steps` by decide_tac >>
+      fs[EL_APPEND_EQN]) >>
+  `n + LENGTH steps <= LENGTH h` by decide_tac >>
+  `isPREFIX steps (DROP p.bp_state.vs_inst_idx bb.bb_instructions)` by
+    simp[IS_PREFIX_APPEND] >>
+  mp_tac (Q.SPECL [`steps`, `n`, `m`, `p`]
+    (Q.INST [`last` |-> `q`] lower_budget_run_window)) >>
+  impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  rename1 `lower_budget_path F _ _ (TAKE (n + LENGTH steps) h) _ ready` >>
+  `DROP ready.bp_state.vs_inst_idx bb.bb_instructions = ret :: suffix` by
+    (`ready.bp_state.vs_inst_idx = LENGTH steps + p.bp_state.vs_inst_idx`
+       by simp[ADD_COMM] >>
+     pop_assum (fn th => rewrite_tac[th]) >>
+     once_rewrite_tac[GSYM DROP_DROP_T] >>
+     qpat_assum `DROP p.bp_state.vs_inst_idx bb.bb_instructions = _`
+       (fn th => rewrite_tac[th]) >>
+     REWRITE_TAC[DROP_LENGTH_APPEND]) >>
+  `active_inst ready.bp_fn ret ready.bp_state` by
+    (drule DROP_EQ_CONS >> strip_tac >> irule lookup_instruction_active >>
+     qexists_tac `bb` >> simp[get_instruction_def]) >>
+  `?rm after. lower_budget_path F (D,lo,explicit,ctx) root
+      (TAKE (n + LENGTH steps) h ++ [EL (n + LENGTH steps) h]) rm after` by
+    metis_tac[lower_budget_path_index_step, NOT_LESS_EQUAL] >>
+  `LENGTH (TAKE (n + LENGTH steps) h) = n + LENGTH steps` by simp[] >>
+  qpat_x_assum `lower_budget_path _ _ _ (_ ++ [_]) rm after` mp_tac >>
+  CONV_TAC (LAND_CONV (ONCE_REWRITE_CONV [lower_budget_path_cases])) >>
+  strip_tac >>
+  full_simp_tac pure_ss [pairTheory.PAIR_EQ, GSYM SNOC_APPEND, SNOC_11, NOT_SNOC_NIL] >>
+  gvs[] >>
+  (* The predecessor is the point reached just before RETURN. *)
+  rename1 `active_inst prior.bp_fn instr prior.bp_state` >>
+  `prior = ready` by metis_tac[lower_budget_path_history_unique] >>
+  `instr = ret` by metis_tac[active_inst_block_lookup, optionTheory.SOME_11] >>
+  gvs[is_terminator_def, step_inst_non_invoke, step_inst_base_opcode_eqs,
+      AllCaseEqs()]
+QED
+
 Theorem lower_budget_headroom_history_certificate:
   root.bp_stack = [] /\ MEM root.bp_fn ctx.ctx_functions /\
   fn_entry_label root.bp_fn = SOME start.vs_current_bb /\
@@ -398,7 +456,7 @@ Theorem lower_budget_headroom_history_certificate:
   (!fn i s. MEM fn ctx.ctx_functions /\ active_inst fn i s /\
     i.inst_opcode = DALLOCA ==>
       raw_call_dalloca_window fn i s \/ create_copy_dalloca_window fn i s \/
-      create_blueprint_dalloca_window fn i s \/ extend_dalloca_window fn i s) /\
+      create_blueprint_dalloca_window fn i s \/ inf_return_dalloca_window fn i s \/ extend_dalloca_window fn i s) /\
   (!fn bk r. MEM fn ctx.ctx_functions /\ MEM bk fn.fn_blocks /\
       r < LENGTH bk.bb_instructions /\ (EL r bk.bb_instructions).inst_opcode = SETFMP ==>
     ?b0 a mids. extend_restore_ok fn.fn_blocks b0 a mids bk r) /\
@@ -420,10 +478,12 @@ Proof
      `raw_call_dalloca_window p.bp_fn i p.bp_state \/
       create_copy_dalloca_window p.bp_fn i p.bp_state \/
       create_blueprint_dalloca_window p.bp_fn i p.bp_state \/
+      inf_return_dalloca_window p.bp_fn i p.bp_state \/
       extend_dalloca_window p.bp_fn i p.bp_state` by metis_tac[]
      >- metis_tac[lower_budget_raw_call_recorded_window]
      >- metis_tac[lower_budget_create_copy_recorded_window]
-     >- metis_tac[lower_budget_blueprint_recorded_window] >>
+     >- metis_tac[lower_budget_blueprint_recorded_window]
+     >- metis_tac[lower_budget_no_past_inf_return_dalloca] >>
      metis_tac[lower_budget_extend_recorded_window]) >>
   `!r. r < LENGTH h /\ lower_event_sets_fmp (EL r h) ==>
        ?a. lower_history_restored h a r` by

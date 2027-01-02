@@ -1,5 +1,6 @@
 Theory abiBytesEncoderJointGhost
 Ancestors
+  exprSimAbiEncodeFramedLeaves[qualified]
   abiBytestringCode abiEncoderRounding abiEncoderWindowBytes
   abiBytesEncoderPrefixGhost abiBytesEncoderCopyGhost abiBytesEncoderSuffixGhost
   instSeqComposePtr ghostPcTransportPtr exprLoweringProps loweringStateRelDefs
@@ -20,7 +21,9 @@ Theorem bytes_encoder_joint_ghosts:
   read_memory (w2n p + 32) (LENGTH bs) s = bs /\
   w2n p + 32 + LENGTH bs <= s.vs_alloca_next /\
   w2n p + 32 + LENGTH bs < dimword (:256) /\
-  w2n q + 32 + contractABI$ceil32 (LENGTH bs) <= s.vs_alloca_next /\
+  (w2n q + 32 + contractABI$ceil32 (LENGTH bs) <= s.vs_alloca_next \/
+    (ctx_has_dalloca ctx /\ w2n s.vs_initial_fmp <= w2n q /\
+     w2n q + 32 + contractABI$ceil32 (LENGTH bs) <= w2n s.vs_fmp)) /\
   w2n q + 32 + contractABI$ceil32 (LENGTH bs) < dimword (:256) /\
   venomMemDefs$regions_disjoint (w2n p,32 + LENGTH bs)
     (w2n q,32 + contractABI$ceil32 (LENGTH bs)) /\
@@ -42,7 +45,7 @@ Theorem bytes_encoder_joint_ghosts:
     tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
     !D. inst_seq_ptr F D lo ctx func PG G tn (emitted_insts st en) s G' tn'
 Proof
-  rpt strip_tac >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
   drule compile_abi_bytestring_code >> strip_tac >>
   qabbrev_tac `N = compiler_var_names st.cs_next_var 9` >>
   qabbrev_tac `ins = bytestring_encoder_insts st.cs_next_id N (Var dst) (Var src)` >>
@@ -87,8 +90,17 @@ Proof
     (unabbrev_all_tac >> irule bytes_encoder_prefix_ghosts >>
      goal_assum (drule_at Any) >> simp[]) >>
   `allocas_from lo a` by metis_tac[allocas_from_def] >>
-  `w2n p + 32 + LENGTH bs <= a.vs_alloca_next /\
-   w2n q + 32 + contractABI$ceil32 (LENGTH bs) <= a.vs_alloca_next` by simp[] >>
+  SUBGOAL_THEN ``w2n (p:256 word) + 32 + LENGTH (bs:word8 list) <= a.vs_alloca_next /\
+   (w2n (q:256 word) + 32 + contractABI$ceil32 (LENGTH bs) <= a.vs_alloca_next \/
+    (ctx_has_dalloca ctx /\ w2n a.vs_initial_fmp <= w2n q /\
+     w2n q + 32 + contractABI$ceil32 (LENGTH bs) <= w2n a.vs_fmp))`` (map_every assume_tac o CONJUNCTS)
+  >-
+    (`a.vs_initial_fmp = s.vs_initial_fmp` by metis_tac[run_inst_seq_initial_fmp] >>
+     `a.vs_fmp = s.vs_fmp` by
+       (irule exprSimAbiEncodeFramedLeavesTheory.abi_encode_leaf_sequence_fmp >>
+        goal_assum (drule_at Any) >>
+        simp[Abbr `ins`, bytestring_encoder_insts_def, mk_inst_def]) >>
+     asm_rewrite_tac[]) >>
   `!i. w2n p <= i /\ i < w2n p + 32 + LENGTH bs ==> i NOTIN tm.t_mem` by simp[] >>
   qunabbrev_tac `ins` >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp a` by

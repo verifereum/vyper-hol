@@ -625,7 +625,18 @@ Resume compile_stmts_label_checks[return_some]:
   simp[rb_compile_internal_return_from_env_for]
 QED
 Resume compile_stmts_label_checks[return_external]:
-  markerLib.RESUME_TAC >> (simp[] >>
+  markerLib.RESUME_TAC >> (Cases_on `is_inf_bytestring_type ty` >> simp[]
+   >>~- ([`rb_step_for _ _ (if env.ce_raw_return then _ else _)`],
+          IF_CASES_TAC >> simp[pairTheory.ELIM_UNCURRY, rb_compile_external_return_for] >>
+              irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac
+              >- simp[rb_compile_return_unlock_for] >>
+              simp[compile_external_inf_return_def, compile_bytestring_rounded_len_def,
+                   compile_alloc_dynamic_def, compile_safe_add_def, type_bits_def,
+                   is_signed_type_def, comp_ignore_bind_def, comp_bind_assoc] >>
+              PURE_REWRITE_TAC [GSYM comp_ignore_bind_def] >>
+              rb_steps [] >>
+              irule rb_step_bind_for >> qexists_tac `rb_operand_ok_for source_checks` >>
+              simp[cj 2 rb_abi_encode_for, rb_emit_inst_for]) >>
    irule rb_step_bind_for >> qexists_tac `(rb_operand_ok_for source_checks)` >> BETA_TAC >>
    reverse conj_tac
    >- (IF_CASES_TAC >> simp[rb_step_return_for] >>

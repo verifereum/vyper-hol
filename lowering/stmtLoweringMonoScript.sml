@@ -504,14 +504,15 @@ Resume compile_stmt_ci_mono[range]:
 QED
 
 Resume compile_stmt_ci_mono[return_some]:
-  rpt gen_tac >> simp[Once compile_stmt_def] >>
-  range_ci_step >> range_ci_step >> range_ci_step >> range_ci_step >>
-  range_ci_step >> range_ci_step >> range_ci_step >> range_ci_step >>
-  range_ci_step >> range_ci_step >> range_ci_step >> range_ci_step >>
-  range_ci_step >> range_ci_step >> range_ci_step >> range_ci_step >>
+  rpt gen_tac >> simp[Once compile_stmt_def, pairTheory.ELIM_UNCURRY] >>
+  range_ci_step >> range_ci_step >>
+  simp[compile_external_inf_return_def, compile_bytestring_rounded_len_def,
+       compile_alloc_dynamic_def, compile_safe_add_def, type_bits_def,
+       is_signed_type_def, comp_bind_assoc] >>
+  ci_mono_chain_tac (ci_mono_compile_return_unlock :: ci_mono_return_helpers ::
+    ci_mono_context_helpers :: ci_mono_stmt_rws) >>
   simp[pairTheory.ELIM_UNCURRY] >>
-  range_ci_step >> range_ci_step >> range_ci_step >> range_ci_step >>
-  range_ci_step >> range_ci_step >> range_ci_step >> range_ci_step
+  ci_mono_chain_tac (ci_mono_context_helpers :: ci_mono_stmt_rws)
 QED
 
 Finalise compile_stmt_ci_mono

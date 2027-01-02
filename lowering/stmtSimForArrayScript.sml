@@ -1,6 +1,7 @@
 (* Array iteration boundaries shared by loop simulation and body adapters. *)
 Theory stmtSimForArray
 Ancestors
+  valueEncodingTyping[qualified] vyperTyping[qualified]
   placeMemoryProtectedFrame
   supportedStmts vyperTypeSystem vyperTypeValues vyperValue
   arithmetic words vyperAST vyperInterpreter vyperState vyperValueOperation
@@ -335,7 +336,8 @@ Theorem fixed_array_elements_typed:
   value_has_type (ArrayTV tv (Fixed n)) (ArrayV (SArrayV al)) /\
   well_formed_type_value (ArrayTV tv (Fixed n)) /\ k < n ==>
   value_has_type tv (EL k (array_elements (ArrayTV tv (Fixed n)) (SArrayV al))) /\
-  val_wf tv (EL k (array_elements (ArrayTV tv (Fixed n)) (SArrayV al)))
+  (value_no_inf tv (EL k (array_elements (ArrayTV tv (Fixed n)) (SArrayV al))) ==>
+   val_wf tv (EL k (array_elements (ArrayTV tv (Fixed n)) (SArrayV al))))
 Proof
   strip_tac >>
   `well_formed_type_value tv` by fs[well_formed_type_value_def] >>
@@ -345,7 +347,7 @@ Proof
      fs[value_has_type_def] >> drule sparse_has_type_all_have_type >>
      simp[all_have_type_EVERY, EVERY_MEM, MEM_MAP] >>
      metis_tac[ALOOKUP_MEM, SND]) >>
-  metis_tac[value_has_type_val_wf]
+  metis_tac[cj 1 valueEncodingTypingTheory.value_has_type_val_wf]
 QED
 
 Theorem array_snapshot_memory:

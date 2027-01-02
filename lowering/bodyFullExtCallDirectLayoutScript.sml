@@ -12,6 +12,7 @@ Theorem extcall_direct_args_layout:
   LENGTH tys = LENGTH arg_types /\ LENGTH tys = LENGTH vs /\
   LENGTH tys = LENGTH saved /\
   sfields_tenv_consistent sf env /\
+  abi_size_bound sf (TupleT tys) < 2 ** 256 /\
   (!i. i < LENGTH tys ==>
     ?tv ftv. evaluate_type env (EL i tys) = SOME tv /\
       evaluate_type env (EL i arg_types) = SOME ftv /\
@@ -56,15 +57,12 @@ Proof
     (strip_assume_tac o MATCH_MP vyper_to_abi_list_EL) >>
   qabbrev_tac `ats = vyper_to_abi_types env tys` >>
   qabbrev_tac `bytes = enc (Tuple ats) (ListV avs)` >>
-  `abi_size_bound sf (TupleT tys) = vyper_abi_size_bound env (TupleT tys)` by
-    (irule abi_size_bound_tuple_typed >> asm_rewrite_tac[] >>
-     simp[EVERY_EL] >> metis_tac[optionTheory.IS_SOME_EXISTS]) >>
   qexistsl_tac [`avs`,`ats`,`bytes`] >>
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> TRY (simp_tac bool_ss [Abbr `bytes`])
   >- (`TAKE (LENGTH vs) arg_types = arg_types` by simp[TAKE_LENGTH_ID_rwt] >>
       asm_simp_tac (srw_ss()) [build_ext_calldata_def, LET_THM])
   >- (simp_tac bool_ss [Abbr `ats`] >>
-      metis_tac[cj 2 vyper_to_abi_enc_le_size_bound])
+      metis_tac[abi_args_physical_tuple_encoding_bound])
   >- (simp_tac bool_ss [Abbr `ats`, vyper_to_abi_types_MAP, LIST_REL_EL_EQN, LENGTH_MAP] >>
       conj_tac >- decide_tac >>
       qx_gen_tac `i` >> disch_tac >>

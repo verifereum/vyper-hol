@@ -1,6 +1,7 @@
 (* Same-witness observations for heterogeneous member setup. *)
 Theory ctorDeployLoweringEntryMember
 Ancestors
+  abiDecoderCoherence[qualified]
   loweringStateRelDefs valueEncodingDefs
   ctorDeployLoweringEntryArrayFrame ctorDeployLoweringEntryRegistration
   ctorAbiActualLabelMember ctorAbiActualObservations ctorAbiActualWorld
@@ -784,7 +785,7 @@ Proof
        (mp_tac o PURE_REWRITE_RULE [abi_decoder_members_def]) >> strip_tac >>
      qpat_x_assum `abi_decoder_metadata _ _ ty tv _ av v`
        (mp_tac o PURE_REWRITE_RULE [abiDecoderTypedContractTheory.abi_decoder_metadata_def]) >> strip_tac >>
-     metis_tac[valueTypingMemoryPropsTheory.value_has_type_memory_wf]) >>
+     metis_tac[cj 1 valueEncodingTypingTheory.value_has_type_val_wf, abiDecoderCoherenceTheory.coherent_decoder_value_no_inf]) >>
   `frag_ids middle end_st SUBSET frag_ids st final /\
    frag_ids end_st final SUBSET frag_ids st final` by
     (qpat_x_assum `st.cs_next_id < middle.cs_next_id` mp_tac >>

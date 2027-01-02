@@ -1,5 +1,6 @@
 Theory placeMemoryStateRebuild
 Ancestors
+  valueInfMemory
   placeMemoryPathRebuild placeMemoryLiveRegion placeMemoryAssignForward
   localPtrsProps exprLoweringProps loweringSlice vyperLookup vyperPlaceFrames
   vyperPlaceWriteSoundness vyperState compileEnv loweringStateRelDefs stmtSimDefs
@@ -104,7 +105,7 @@ Resume memory_place_write_local_ptrs[lift]:
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- metis_tac[] >>
   conj_tac >- (rpt strip_tac >> gvs[]) >>
-  irule (cj 1 value_has_type_val_wf) >> gvs[]
+  metis_tac[cj 1 typed_value_in_memory_wf]
 QED
 Finalise memory_place_write_local_ptrs
 

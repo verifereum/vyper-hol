@@ -50,7 +50,7 @@ QED
 Theorem tuple_place_source_write_outcome:
   target_pre cenv cx env bt es /\ well_typed_target env bt ty /\
   call_evaluation_safe cx (int_calls_target bt) /\
-  evaluate_type (get_tenv cx) ty = SOME tv /\ value_has_type tv v /\
+  evaluate_type (get_tenv cx) ty = SOME tv /\ value_has_type tv v /\ value_no_inf tv v /\
   ~immutable_root cx bt /\ eval_target_place cx bt es = (INL p,ee) /\
   stmt_state_rel H ctx func cenv cx ee s /\
   write_place cx p v ee = (res,ff) ==>
@@ -60,7 +60,8 @@ Theorem tuple_place_source_write_outcome:
 Proof
   strip_tac >> drule_all tuple_place_source_target_endpoint >> strip_tac >>
   `state_well_typed ee` by fs[exprSimHypsDefsTheory.expr_sim_inv_def] >>
-  drule_all write_place_no_type_error >> strip_tac >>
+  `no_type_error_result res` by
+    metis_tac[write_place_no_type_error] >>
   Cases_on `p`
   >- (Cases_on `cx.txn.is_static` >>
       gvs[write_place_def, write_storage_slot_eq, AllCaseEqs(),

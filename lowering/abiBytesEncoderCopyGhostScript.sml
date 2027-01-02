@@ -15,7 +15,9 @@ Theorem bytes_encoder_copy_ghosts:
   ptr_covers G tn (EL 3 N) a 32 /\
   w2n p + 32 + n <= a.vs_alloca_next /\
   w2n p + 32 + n < dimword (:256) /\
-  w2n q + 32 + contractABI$ceil32 n <= a.vs_alloca_next /\
+  (w2n q + 32 + contractABI$ceil32 n <= a.vs_alloca_next \/
+    (ctx_has_dalloca ctx /\ w2n a.vs_initial_fmp <= w2n q /\
+     w2n q + 32 + contractABI$ceil32 n <= w2n a.vs_fmp)) /\
   w2n q + 32 + contractABI$ceil32 n < dimword (:256) /\
   regions_disjoint (w2n p,32+n) (w2n q,32+contractABI$ceil32 n) /\
   ptr_covers G tn src a (32+n) /\
@@ -40,7 +42,8 @@ Theorem bytes_encoder_copy_ghosts:
       lookup_var x b = lookup_var x a /\ FLOOKUP H x = FLOOKUP G x /\
       op_taint tm (Var x) = op_taint tn (Var x))
 Proof
-  rpt strip_tac >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_x_assum `_ \/ _` kall_tac >>
   `?v0 v1 v2 v3 v4 v5 v6 v7 v8. N = [v0;v1;v2;v3;v4;v5;v6;v7;v8]` by
     (gvs[LENGTH_EQ_NUM_compute] >> metis_tac[]) >>
   gvs[bytestring_encoder_insts_def] >>

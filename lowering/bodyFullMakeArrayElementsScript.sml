@@ -33,6 +33,7 @@ Theorem make_array_elements_full:
     (!e ee. MEM e args /\ expr_sim_inv_mods mods cenv cx env ee ==>
             expr_body_pre_mods mods cenv cx env e ee) /\
     expr_sim_inv_mods mods cenv cx env es /\
+    assignable_type (get_tenv cx) et /\
     EVERY (\e. arg_type_fits (expr_type e) et) args /\
     evaluate_type (get_tenv cx) et = SOME tv /\
     type_memory_bytes cenv et = type_memory_size tv /\
@@ -151,7 +152,7 @@ Proof
   first_assum (irule_at (Pat `module_body_inv _ _ _ _ _`)) >>
   first_assum (irule_at (Pat `gas_shadow_function _ _`)) >>
   first_assum (irule_at (Pat `return_buf_frame _ _ _ _`)) >>
-  simp[type_memory_size_list_replicate, arithmeticTheory.ADD_SYM] >>
+  simp[type_memory_size_list_replicate, arithmeticTheory.ADD_SYM, EVERY_REPLICATE] >>
   qexistsl_tac [`ps`,`exps`,`env`] >>
   gvs[arithmeticTheory.ADD_SYM] >>
   conj_tac >- first_assum ACCEPT_TAC >>

@@ -1,6 +1,8 @@
 (* Static exit after the actual memory preparation and first slot write. *)
 Theory placeStoreStaticExit
 Ancestors
+  valueInfMemory[qualified]
+  memoryValueTyping[qualified]
   placeStoreSlots placeStaticStoreExit storageStoreFrame
   vyperStoragePlaceObserved vyperStorageFootprint
   placeStaticCopyExit bytestringCopyExecution
@@ -85,10 +87,10 @@ Resume place_store_value_static_exit[equal]:
       EVERY (\(fname,fty,sz). !tv.
         evaluate_type (get_tenv cx) fty = SOME tv ==> sz = type_memory_size tv) fields)` by
     (fs[expr_sim_inv_def] >> metis_tac[]) >>
-  `val_wf dtv v` by metis_tac[valueTypingMemoryPropsTheory.value_has_type_memory_wf] >>
   fs[expr_val_rel_def] >>
   `?sw. eval_operand op s = SOME sw /\ val_in_memory dtv v (w2n sw) s.vs_memory` by
     metis_tac[] >>
+  `val_wf dtv v` by drule_all_then ACCEPT_TAC (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf) >>
   `w2n sw + type_memory_size dtv < dimword (:256)` by
     metis_tac[arithmeticTheory.ADD_COMM] >>
   `!x. op = Var x \/ dst = Var x ==> not_fresh_at sa x` by metis_tac[] >>
@@ -112,7 +114,7 @@ Resume place_store_value_static_exit[normalize]:
   `?sw. eval_operand op s = SOME sw /\ val_in_memory stv v (w2n sw) s.vs_memory` by
     metis_tac[] >>
   `val_wf stv v /\ val_wf dtv v` by
-    metis_tac[valueTypingMemoryPropsTheory.value_has_type_memory_wf] >>
+    (gvs[] >> drule_all memoryValueTypingTheory.widened_memory_value_wf >> simp[]) >>
   `s.vs_alloca_next < dimword (:256)` by
     (fs[stmt_state_rel_def, alloca_room_def,
          wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac) >>

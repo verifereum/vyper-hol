@@ -1,7 +1,7 @@
 Theory exprSimPopNestedLocalPtrs
 Ancestors
   exprSimPopNestedLocalMemory exprSimPopNestedLocalProps
-  localPtrsProps compileEnv loweringStateRelDefs vyperLookup vyperPlaceStatePreservation
+  valueInfMemory localPtrsProps compileEnv loweringStateRelDefs vyperLookup vyperPlaceStatePreservation
   vyperAssignPreservesType vyperTypeInvariants valueEncodingTyping
   exprSimProps vyperState vyperTyping valueEncoding valueEncodingProps
   venomState finite_map arithmetic memoryValueEncoding
@@ -63,10 +63,10 @@ Proof
     (gvs[local_ptrs_rel_def] >> metis_tac[]) >>
   `value_has_type entry.type updated` by
     (drule_all pop_path_updated_typed >> simp[]) >>
-  `val_wf entry.type updated` by
-    (drule_all (cj 1 value_has_type_val_wf) >> simp[]) >>
   `val_in_memory entry.type updated (w2n w) u.vs_memory` by
     (drule_all val_in_memory_pop_path >> simp[]) >>
+  `val_wf entry.type updated` by
+    metis_tac[cj 1 typed_value_in_memory_wf] >>
   `k + 32 <= sz` by
     (drule mem_path_offset_sound >> simp[type_memory_size_def]) >>
   irule local_ptrs_rel_write_local >>

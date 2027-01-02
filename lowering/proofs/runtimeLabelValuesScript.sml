@@ -182,10 +182,11 @@ QED
 Theorem rb_compile_bytestring_copy_len_for[local]:
   (rb_operand_ok_for source_checks) src ==> (rb_step_for source_checks) (rb_operand_ok_for source_checks) (compile_bytestring_copy_len src)
 Proof
-  strip_tac >> rewrite_tac[compile_bytestring_copy_len_def] >>
+  strip_tac >> simp_tac bool_ss [compile_bytestring_copy_len_def,
+    compile_bytestring_rounded_len_def, comp_bind_assoc] >>
   ntac 4 (irule rb_bind_emit_op_for >> BETA_TAC >>
     (reverse conj_tac >- simp[]) >> gen_tac >> disch_tac) >>
-  simp[rb_emit_op_for]
+  irule rb_bind_return_for >> simp[rb_emit_op_for]
 QED
 
 Theorem rb_compile_store_bytestring_for:

@@ -144,6 +144,7 @@ Theorem compile_store_memory_same_no_gas:
 Proof
   rw[compile_store_memory_def, same_memory_layout_def, punnable_reflexive]
   >- (gvs[compile_store_bytestring_def, compile_bytestring_copy_len_def,
+      contextTheory.compile_bytestring_rounded_len_def,
           emit_op_def, emit_void_def, comp_bind_def, comp_ignore_bind_def,
           comp_return_def, fresh_id_def, fresh_var_def, emit_def, LET_THM] >>
       simp[emitted_insts_def, mk_inst_def] >>

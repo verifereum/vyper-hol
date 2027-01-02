@@ -1,6 +1,7 @@
 (* Source selection and counted suffix summaries for framed arrays. *)
 Theory exprSimSubscriptArraySuffix
 Ancestors
+  valueInfMemory[qualified]
   exprSimHashBoundary exprSimSubscriptArrayEndpoint exprSimSubscriptArrayFramed
   exprSimSubscriptArraySource gasSummary exprSimDefs vyperState
   vyperPlaceTyping vyperValueOperation vyperArray integer_word words integer
@@ -164,7 +165,7 @@ Theorem framed_array_element_summary_family:
    (?n. bd = Fixed n)) /\
   read_result cx r ee = (INL (ArrayV av),ee) /\
   array_index (ArrayTV etv bd) av i = SOME v /\
-  val_wf (ArrayTV etv bd) (ArrayV av) /\ val_wf etv v /\ value_has_type etv v /\
+  val_wf (ArrayTV etv bd) (ArrayV av) /\ value_has_type etv v /\
   (!H. P H ==>
      vv_post H ctx func cenv cx (Subscript (ArrayT et bd) obj idx) es sa sd s0 ee r
        (LocatedValue ann p) q) /\
@@ -236,7 +237,7 @@ Theorem framed_array_element_summary:
    (?n. bd = Fixed n)) /\
   read_result cx r ee = (INL (ArrayV av),ee) /\
   array_index (ArrayTV etv bd) av i = SOME v /\
-  val_wf (ArrayTV etv bd) (ArrayV av) /\ val_wf etv v /\ value_has_type etv v /\
+  val_wf (ArrayTV etv bd) (ArrayV av) /\ value_has_type etv v /\
   vv_post H ctx func cenv cx (Subscript (ArrayT et bd) obj idx) es sa sd s0 ee r
     (LocatedValue ann p) q /\
   (p.ptr_location = LocMemory \/ p.ptr_location = LocCode) /\
@@ -297,7 +298,10 @@ Proof
     (Cases_on `read_result cx r t` >> imp_res_tac read_result_state >> gvs[]) >>
   `value_has_type (ArrayTV tv bd) v` by metis_tac[] >>
   `val_wf (ArrayTV tv bd) v` by
-    metis_tac[valueTypingMemoryPropsTheory.value_has_type_memory_wf] >>
+    (drule exprSimCopyTheory.vv_post_nonword_memory >>
+     simp[loweringPostsTheory.post_value_type_def,vyperASTTheory.expr_type_def,
+          vyperValueTheory.evaluate_type_def,compileEnvTheory.is_word_type_def] >>
+     strip_tac >> drule_all_then ACCEPT_TAC (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf)) >>
   Cases_on `v` >> gvs[vyperTypingTheory.value_has_type_def] >>
   rename1 `read_result cx r ee = (INL (ArrayV av),ee)` >>
   Cases_on `bd` >> Cases_on `av` >>
@@ -522,8 +526,6 @@ Resume framed_array_represented_suffix_summary_family[valid]:
     metis_tac[vyperTypingTheory.evaluate_type_well_formed] >>
   `value_has_type etv v` by
     metis_tac[vyperAssignPreservesTypeTheory.array_index_has_type] >>
-  `val_wf etv v` by
-    metis_tac[valueTypingMemoryPropsTheory.value_has_type_memory_wf] >>
   `type_memory_bytes cenv et = type_memory_size etv` by
     (irule exprSimHypsTheory.expr_sim_inv_memory_size >>
      goal_assum (drule_at Any) >>

@@ -1,6 +1,7 @@
 (* Scratch-aware observation boundaries for recursive calldata decoders. *)
 Theory sourceRecursiveComplexPtr
-Ancestors robustCopyTransportPtr abiDecoderFrame bodyPtrDefs
+Ancestors
+  valueInfMemory[qualified] robustCopyTransportPtr abiDecoderFrame bodyPtrDefs
   list rich_list arithmetic valueTypingMemoryProps abiEncoderInput valueEncodingProps exprSimProps exprLowering vyperABI contractABI abiEncoder
   canonicalMemberTraversalPtr abiDecoderMemberCons abiDecoderMemberSetup
   abiDecoderDynamic abiDecoderOffset abiDecoderOffsetHead abiDecoderCoherence abiDecoderHeadAdequacy
@@ -42,7 +43,8 @@ Proof
   rpt gen_tac >> strip_tac >> gen_tac >> disch_tac >>
   `i < LENGTH tvs /\ value_has_type (EL i tvs) (EL i vs)` by
     (gvs[LIST_REL_EL_EQN] >> metis_tac[LESS_LESS_EQ_TRANS]) >>
-  `val_wf (EL i tvs) (EL i vs)` by metis_tac[value_has_type_memory_wf] >>
+  `val_wf (EL i tvs) (EL i vs)` by
+    metis_tac[mem_agree_outside_def, cj 1 valueInfMemoryTheory.typed_value_in_memory_wf] >>
   `val_footprint (EL i tvs) (EL i vs) <= type_memory_size (EL i tvs)` by
     metis_tac[val_footprint_le] >>
   `SUM (MAP type_memory_size (TAKE i tvs)) + type_memory_size (EL i tvs) <=

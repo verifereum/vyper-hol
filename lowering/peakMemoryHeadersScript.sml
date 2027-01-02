@@ -3,7 +3,8 @@
  *   - H1..H4 are byte-for-byte unchanged.
  *   - H5 (lower_vyper_runtime_unit_dynamic_peak_memory_bound) drops the
  *     circular memory-erased gas_origin_path F / marks / tail premise and
- *     uses the Extend-free and blueprint-free gates covering the two
+ *     uses the Extend-free, blueprint-free and bounded external return
+ *     gates covering the two
  *     Venom-bounded DALLOCA forms (raw_call forwarding msg.data and
  *     create_copy_of).
  *   - H6 uses the shared raw-memory invariant.
@@ -259,6 +260,9 @@ val lower_vyper_runtime_unit_dynamic_peak_memory_bound_quote : term = “
    (fmp:bytes32) vs vs0.
     lower_vyper_runtime_unit tops rpolicy = SOME unit /\
     runtime_extend_free tops /\
+    (!mut nr rr name args dflts ret body.
+       MEM (FunctionDecl External mut nr rr name args dflts ret body) tops ==>
+       ~is_inf_bytestring_type ret) /\
     source_typing_ok tops am tx /\
     source_deployment_rel tops am tx /\
     (!vis mut nr rr name args dflts ret body.
@@ -384,7 +388,8 @@ val expected_constant_owners =
    ("context", ["compile_alloc_dynamic", "compile_copy_memory_dynamic"]),
    ("builtinCreate", ["compile_create_blueprint_check"]),
    ("compileVyper", ["lower_vyper_runtime_unit"]),
-   ("vyperAST", ["FunctionDecl", "Deploy", "Call", "CreateTarget",
+   ("vyperTypeSystem", ["is_inf_bytestring_type"]),
+   ("vyperAST", ["FunctionDecl", "Deploy", "External", "Call", "CreateTarget",
                  "CreateFromBlueprint"]),
    ("supportedStmtTraverse", ["supported_stmts_expr_exists"]),
    ("supportedExprTraverse", ["supported_expr_exists"]),

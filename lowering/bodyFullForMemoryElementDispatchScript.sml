@@ -1,5 +1,6 @@
 Theory bodyFullForMemoryElementDispatch
 Ancestors
+  memoryValueTyping[qualified]
   bodyFullForArray stmtLowering compileEnv memLocDefs venomInst venomState
   typedMemoryCopy typedCopyDomain localValueStoreProps valueCopyBytes
   eventTopicValueProps valueTypingMemoryProps valueEncoding valueEncodingDefs
@@ -200,7 +201,8 @@ Proof
   `value_has_type dtv v` by
     (drule_all vyperTypeArgFitsTheory.type_widens_to_value_has_type >> simp[]) >>
   `val_wf stv v /\ val_wf dtv v` by
-    simp[valueEncodingTypingTheory.value_has_type_val_wf] >>
+    (`val_in_memory stv v (w2n sw) s.vs_memory` by simp[mem_agree_outside_def] >>
+     drule_all memoryValueTypingTheory.widened_memory_value_wf >> simp[]) >>
   `w2n sw + type_memory_size stv <= s.vs_alloca_next /\
    w2n dw + capacity <= s.vs_alloca_next` by
     (conj_tac >> irule allocaSiteResourceTheory.alloca_site_registered_below >> simp[]

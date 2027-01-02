@@ -30,6 +30,7 @@ Proof
   qpat_x_assum `compile_store_bytestring _ _ _ = _` mp_tac >>
   simp[contextTheory.compile_store_bytestring_def,
        contextTheory.compile_bytestring_copy_len_def,
+      contextTheory.compile_bytestring_rounded_len_def,
        emitHelperTheory.emit_op_def, emitHelperTheory.emit_void_def,
        comp_bind_def, comp_ignore_bind_def, comp_return_def,
        fresh_var_def, fresh_id_def, emit_def] >>

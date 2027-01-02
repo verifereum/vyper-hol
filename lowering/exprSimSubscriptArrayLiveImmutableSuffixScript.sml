@@ -1,6 +1,7 @@
 (* Immutable array selection on current contents, independent of the base evaluation. *)
 Theory exprSimSubscriptArrayLiveImmutableSuffix
 Ancestors
+  valueInfMemory[qualified]
   exprSimSubscriptArraySuffix exprSimSubscriptArraySource exprSimSubscriptArrayFramed
   exprSimProps exprSimCopy exprSimHypsDefs loweringPosts context vyperState
   vyperPlaceStatePreservation vyperPlaceResultTyping vyperPlaceTyping vyperValueOperation vyperValue
@@ -73,7 +74,7 @@ Theorem live_immutable_element_summary_family:
   evaluate_type (get_tenv cx) et = SOME etv /\
   read_result cx (PlaceR (ImmutablePlace src id path)) ee = (INL (ArrayV av),ee) /\
   array_index (ArrayTV etv bd) av i = SOME v /\
-  val_wf (ArrayTV etv bd) (ArrayV av) /\ val_wf etv v /\ value_has_type etv v /\
+  val_wf (ArrayTV etv bd) (ArrayV av) /\ value_has_type etv v /\
   (!H. P H ==> vv_post H ctx func cenv cx (Subscript (ArrayT et bd) obj idx) es sa sd s0 ee
     (PlaceR (ImmutablePlace src id path)) (LocatedValue ann p) q) /\
   p.ptr_location = LocCode /\ w = n2w (off+k) /\
@@ -456,8 +457,6 @@ Resume live_immutable_represented_suffix_summary_family[valid]:
   `value_has_type etv v` by
     metis_tac[vyperAssignPreservesTypeTheory.array_index_has_type,
               vyperTypingTheory.evaluate_type_well_formed] >>
-  `val_wf etv v` by
-    metis_tac[valueTypingMemoryPropsTheory.value_has_type_memory_wf] >>
   `iw = n2w (Num i)` by
     (qpat_x_assum `valid_index _ _ _` mp_tac >>
      qpat_x_assum `i = _` mp_tac >> rpt (pop_assum kall_tac) >>
@@ -510,7 +509,7 @@ Theorem live_immutable_element_summary:
   evaluate_type (get_tenv cx) et = SOME etv /\
   read_result cx (PlaceR (ImmutablePlace src id path)) ee = (INL (ArrayV av),ee) /\
   array_index (ArrayTV etv bd) av i = SOME v /\
-  val_wf (ArrayTV etv bd) (ArrayV av) /\ val_wf etv v /\ value_has_type etv v /\
+  val_wf (ArrayTV etv bd) (ArrayV av) /\ value_has_type etv v /\
   vv_post H ctx func cenv cx (Subscript (ArrayT et bd) obj idx) es sa sd s0 ee
     (PlaceR (ImmutablePlace src id path)) (LocatedValue ann p) q /\
   p.ptr_location = LocCode /\ w = n2w (off+k) /\

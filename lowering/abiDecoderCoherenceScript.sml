@@ -2,6 +2,8 @@
    the full map used by layout computations. No execution facts occur here. *)
 Theory abiDecoderCoherence
 Ancestors
+  list
+  vyperTypeBuiltins[qualified]
   abiDecoderTypedContract abiDecodeRanges abiStaticLayoutProps exprLowering vyperTyping
   compileEnv valueEncoding vyperABI contractABI
 
@@ -23,6 +25,8 @@ Definition abi_decoder_scalar_valid_def:
   abi_decoder_scalar_valid (UintT n) = (0 < n /\ n <= 256) /\
   abi_decoder_scalar_valid (IntT n) = (0 < n /\ n <= 256) /\
   abi_decoder_scalar_valid (BytesT (Fixed n)) = (n <= 32) /\
+  abi_decoder_scalar_valid BytesInfT = F /\
+  abi_decoder_scalar_valid StringInfT = F /\
   abi_decoder_scalar_valid _ = T
 End
 
@@ -311,4 +315,28 @@ Theorem abi_decoder_coherent_layout_cong:
    abi_decoder_coherent ce env sf ty tv)
 Proof
   metis_tac[abi_decoder_coherent_layout_transport]
+QED
+
+Theorem coherent_decoder_value_no_inf:
+  !ce env sf ty tv. abi_decoder_coherent ce env sf ty tv ==>
+    default_inf_leaves_ok (K F) tv /\ !v. value_has_type tv v ==> value_no_inf tv v
+Proof
+  ho_match_mp_tac abi_decoder_coherent_ind >> rpt conj_tac >> rpt gen_tac >> strip_tac
+  >- (Cases_on `bt` >> gvs[abi_decoder_scalar_valid_def, default_inf_leaves_ok_def] >>
+      Cases >> simp[inf_leaves_ok_def])
+  >- (simp[default_inf_leaves_ok_def] >> Cases >> simp[inf_leaves_ok_def])
+  >- (`(!vs. all_have_type tv vs ==> all_inf_leaves_ok (K F) tv vs) /\
+       (!n kvs. sparse_has_type tv n kvs ==> sparse_inf_leaves_ok (K F) tv kvs)` by
+        (conj_tac >- (Induct >> simp[value_has_type_def, inf_leaves_ok_def]) >>
+         gen_tac >> Induct >> simp[pairTheory.FORALL_PROD, value_has_type_def, inf_leaves_ok_def]) >>
+      Cases_on `bound` >> simp[default_inf_leaves_ok_def] >>
+      Cases >> simp[value_has_type_def] >> rename1 `ArrayV av` >>
+      Cases_on `av` >> simp[value_has_type_def, inf_leaves_ok_def] >> metis_tac[]) >>
+  `EVERY (\tv. default_inf_leaves_ok (K F) tv /\
+              !v. value_has_type tv v ==> value_no_inf tv v) tvs` by
+    (fs[LIST_REL_EL_EQN,EVERY_EL] >> metis_tac[]) >>
+  drule vyperTypeBuiltinsTheory.abi_bounded_list_leaves >> strip_tac >>
+  fs[LIST_REL_EL_EQN] >> res_tac >> simp[default_inf_leaves_ok_def] >>
+  Cases >> simp[value_has_type_def, inf_leaves_ok_def] >>
+  TRY (rename1 `ArrayV av` >> Cases_on `av` >> simp[value_has_type_def, inf_leaves_ok_def])
 QED

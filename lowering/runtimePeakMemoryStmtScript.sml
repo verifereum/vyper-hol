@@ -12,6 +12,49 @@ Ancestors
   symbolicSourceCompilerCreateFrame symbolicSourceBoolChainFrame
   loweringShapeDefs loweringStateRelDefs rich_list arithmetic abiEncoder
 
+Definition return_stmts_satisfy_def:
+  return_stmts_satisfy P [] = T /\
+  return_stmts_satisfy P (s::ss) =
+    ((case s of
+        Return r => (case r of NONE => T | SOME e => P e)
+      | If _ yes no => return_stmts_satisfy P yes /\ return_stmts_satisfy P no
+      | For _ _ _ _ loop_stmts => return_stmts_satisfy P loop_stmts
+      | _ => T) /\ return_stmts_satisfy P ss)
+Termination
+  WF_REL_TAC `measure (list_size stmt_size o SND)`
+End
+
+Theorem return_stmts_satisfy_lowered_type_frame:
+  ce'.ce_struct_fields = ce.ce_struct_fields /\
+  ce'.ce_func_return_type = ce.ce_func_return_type ==>
+  (return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type ce' e)) ss <=>
+   return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type ce e)) ss)
+Proof
+  strip_tac >>
+  `(\e. is_bytestring_type (lowered_value_type ce' e)) =
+    (\e. is_bytestring_type (lowered_value_type ce e))` suffices_by simp[] >>
+  simp[FUN_EQ_THM] >> metis_tac[allocLimitsPropsTheory.lowered_value_type_frame]
+QED
+
+Theorem declare_local_return_fields:
+  declare_local ce id ty st = (ce',st') ==>
+  ce'.ce_struct_fields = ce.ce_struct_fields /\
+  ce'.ce_func_return_type = ce.ce_func_return_type /\
+  ce'.ce_return_pc = ce.ce_return_pc /\ ce'.ce_raw_return = ce.ce_raw_return
+Proof
+  rw[declare_local_def, comp_bind_def, comp_return_def, fresh_var_def] >> gvs[]
+QED
+
+Theorem declare_stmt_local_return_fields:
+  declare_stmt_local ce s st = (ce',st') ==>
+  ce'.ce_struct_fields = ce.ce_struct_fields /\
+  ce'.ce_func_return_type = ce.ce_func_return_type /\
+  ce'.ce_return_pc = ce.ce_return_pc /\ ce'.ce_raw_return = ce.ce_raw_return
+Proof
+  Cases_on `s` >> simp[declare_stmt_local_def, comp_return_def] >>
+  metis_tac[declare_local_return_fields]
+QED
+
 (* Relate the clean run (left) to one with a prefix. The head of the
    clean stream is the only replay block modified by the old prefix. *)
 Definition peak_replay_def[local]:
@@ -672,7 +715,8 @@ Proof
     oneline compile_ptr_load_def, compile_lit_byte_offset_def,
     oneline compile_copy_memory_def, compile_store_memory_def,
     compile_copy_memory_dynamic_def, compile_store_bytestring_def,
-    compile_bytestring_copy_len_def] []
+    SIMP_RULE (srw_ss()) [compile_bytestring_rounded_len_def, comp_bind_assoc,
+                         fragFuelTheory.comp_bind_return] compile_bytestring_copy_len_def] []
 QED
 
 Theorem peak_stage_imm_copy[local,simp]:
@@ -1455,6 +1499,20 @@ Proof
   simp[dalloca_windows_declare_stmt_local, declare_stmt_local_defaults]
 QED
 
+val windows_declare_local_tac =
+  qmatch_goalsub_rename_tac `declare_local ce id typ` >>
+  irule dalloca_windows_bind_result >> simp[dalloca_windows_declare_local] >>
+  qexists_tac `\local_ce. local_ce.ce_func_defaults = ce.ce_func_defaults /\
+      local_ce.ce_struct_fields = ce.ce_struct_fields /\
+      local_ce.ce_func_return_type = ce.ce_func_return_type /\
+      local_ce.ce_return_pc = ce.ce_return_pc /\ local_ce.ce_raw_return = ce.ce_raw_return` >>
+  reverse conj_tac
+  >- (qx_gen_tac `st0` >> Cases_on `declare_local ce id typ st0` >>
+      mp_tac (Q.SPEC `st0`
+        (Q.INST [`ce` |-> `ce`, `id` |-> `id`, `ty` |-> `typ`] declare_local_defaults)) >>
+      drule declare_local_return_fields >> simp[]) >>
+  rpt strip_tac >> fs[];
+
 fun windows_tac thms =
   rpt (FIRST [
     CHANGED_TAC (simp(thms @ [LET_THM, pairTheory.FORALL_PROD, pairTheory.UNCURRY_DEF,
@@ -1464,7 +1522,7 @@ fun windows_tac thms =
       dalloca_windows_lower_value, dalloca_windows_get, dalloca_windows_jmp_if_live,
       comp_bind_return])),
     gen_tac,
-    irule dalloca_windows_bind_declare_local >> rpt strip_tac,
+    windows_declare_local_tac,
     irule dalloca_windows_bind_declare_stmt_local >> rpt strip_tac,
     irule dalloca_windows_bind >> conj_tac,
     irule dalloca_windows_ignore_bind >> conj_tac,
@@ -1553,25 +1611,7 @@ Proof
   gvs[] >> first_assum irule >> simp[]
 QED
 
-Theorem dalloca_windows_compile_stmt_no_extend_mutual[local]:
-  (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
-  (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) ==>
-  ((!ce lc ty s.
-    (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
-        compile_env_blueprint_free ce) /\ compile_env_builtin_arity ce /\
-    (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
-        ~supported_stmt_expr_exists blueprint_create_root s) /\
-    ~supported_stmt_expr_exists short_builtin_args s /\
-    ~stmt_has_extend s ==>
-    preserves_dalloca_windows window (compile_stmt ce lc ty s)) /\
-   (!ce lc ty ss.
-    (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
-        compile_env_blueprint_free ce) /\ compile_env_builtin_arity ce /\
-    (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
-        ~supported_stmts_expr_exists blueprint_create_root ss) /\
-    ~supported_stmts_expr_exists short_builtin_args ss /\
-    ~EXISTS stmt_has_extend ss ==>
-    preserves_dalloca_windows window (compile_stmts ce lc ty ss)))
+(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0064
 Proof
   strip_tac >> ho_match_mp_tac compile_stmt_ind >>
   rpt conj_tac >> rpt gen_tac >> rpt strip_tac >>
@@ -1598,6 +1638,95 @@ Proof
      fs[compile_env_blueprint_free_def])) >>
   fs[EVERY_MEM] >> metis_tac[dalloca_windows_supported_tuple_member]
 QED
+*)
+Theorem dalloca_windows_compile_stmt_no_extend_mutual[local]:
+  (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
+  (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) ==>
+  ((!ce lc ty s.
+    (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
+        compile_env_blueprint_free ce) /\ compile_env_builtin_arity ce /\
+    (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
+        ~supported_stmt_expr_exists blueprint_create_root s) /\
+    ~supported_stmt_expr_exists short_builtin_args s /\
+    ~stmt_has_extend s /\
+    ((!chunk k. window chunk k) \/
+     ((is_inf_bytestring_type ty /\ ~ce.ce_raw_return /\
+       (case ce.ce_return_pc of
+          SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+      return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type ce e)) [s] /\
+      (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) ==>
+    preserves_dalloca_windows window (compile_stmt ce lc ty s)) /\
+   (!ce lc ty ss.
+    (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
+        compile_env_blueprint_free ce) /\ compile_env_builtin_arity ce /\
+    (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
+        ~supported_stmts_expr_exists blueprint_create_root ss) /\
+    ~supported_stmts_expr_exists short_builtin_args ss /\
+    ~EXISTS stmt_has_extend ss /\
+    ((!chunk k. window chunk k) \/
+     ((is_inf_bytestring_type ty /\ ~ce.ce_raw_return /\
+       (case ce.ce_return_pc of
+          SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+      return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type ce e)) ss /\
+      (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) ==>
+    preserves_dalloca_windows window (compile_stmts ce lc ty ss)))
+Proof
+  Cases_on `!chunk k. window chunk k` >- simp[dalloca_windows_all_accepted] >>
+  strip_tac >> ho_match_mp_tac compile_stmt_ind >>
+  rpt conj_tac >> rpt gen_tac >> rpt strip_tac >>
+  gvs[stmt_has_extend_def, supported_stmt_expr_exists_def,
+      supported_assignment_exists_def, supported_assert_exists_def,
+      supported_raise_exists_def, supported_iterator_exists_def,
+      supported_expr_exists_def, supported_exprs_exists_every, return_stmts_satisfy_def] >>
+  simp[Once compile_stmt_def]
+  >~ [`preserves_dalloca_windows _ (comp_bind comp_get
+      (\a. if block_is_terminated a then comp_return () else comp_bind (declare_stmt_local _ _) _))`] >-
+    (irule dalloca_windows_bind >> simp[dalloca_windows_get] >>
+     gen_tac >> IF_CASES_TAC >> simp[dalloca_windows_return] >>
+     irule dalloca_windows_bind_result >> simp[dalloca_windows_declare_stmt_local] >>
+     qexists_tac `\ce'. ce'.ce_func_defaults = ce.ce_func_defaults /\
+                       ce'.ce_struct_fields = ce.ce_struct_fields /\
+                       ce'.ce_func_return_type = ce.ce_func_return_type /\
+                       ce'.ce_return_pc = ce.ce_return_pc /\ ce'.ce_raw_return = ce.ce_raw_return` >>
+     reverse conj_tac >- (qx_gen_tac `st0` >> Cases_on `declare_stmt_local ce s st0` >>
+                  mp_tac (Q.SPEC `st0` (Q.INST [`ce` |-> `ce`, `s` |-> `s`] declare_stmt_local_defaults)) >>
+                  drule declare_stmt_local_return_fields >> simp[]) >>
+     qx_gen_tac `ce'` >> simp[] >> strip_tac >>
+     irule dalloca_windows_ignore_bind >> conj_tac >>
+     first_assum irule >> simp[] >>
+     `(\e. is_bytestring_type (lowered_value_type ce' e)) =
+       (\e. is_bytestring_type (lowered_value_type ce e))` by
+        (simp[FUN_EQ_THM] >> metis_tac[allocLimitsPropsTheory.lowered_value_type_frame]) >>
+     fs[compile_env_blueprint_free_def, compile_env_builtin_arity_def] >>
+     metis_tac[])
+  (* Work back from the last cases so earlier goal positions stay fixed. *)
+  >>> SPLIT_LT 25 (ALL_LT, SPLIT_LT 1 (ALLGOALS compile_stmt_windows_tac, ALL_LT))
+  >>> SPLIT_LT 24 (ALL_LT, SPLIT_LT 1 (ALLGOALS compile_stmt_windows_tac, ALL_LT))
+  >>> SPLIT_LT 23 (ALL_LT, SPLIT_LT 1 (ALLGOALS compile_stmt_windows_tac, ALL_LT))
+  >>> SPLIT_LT 22 (ALL_LT, SPLIT_LT 1 (ALLGOALS compile_stmt_windows_tac, ALL_LT))
+  >>> SPLIT_LT 21 (ALL_LT, SPLIT_LT 1 (ALLGOALS compile_stmt_windows_tac, ALL_LT))
+  >>> SPLIT_LT 20 (ALL_LT, SPLIT_LT 1 (ALLGOALS compile_stmt_windows_tac, ALL_LT))
+  >>> SPLIT_LT 19 (ALL_LT, SPLIT_LT 1 (ALLGOALS compile_stmt_windows_tac, ALL_LT))
+  >>> SPLIT_LT 18 (ALL_LT, SPLIT_LT 1 (ALLGOALS compile_stmt_windows_tac, ALL_LT))
+  >>> SPLIT_LT 13 (ALL_LT, SPLIT_LT 5 (ALLGOALS compile_stmt_windows_tac, ALL_LT))
+  >>> SPLIT_LT 8 (ALL_LT, SPLIT_LT 5 (ALLGOALS compile_stmt_windows_tac, ALL_LT))
+  >>> SPLIT_LT 4 (ALL_LT, SPLIT_LT 4 (ALLGOALS compile_stmt_windows_tac, ALL_LT))
+  >>> SPLIT_LT 4 (ALLGOALS compile_stmt_windows_tac, ALL_LT) >>
+  simp[dalloca_windows_stmt_store_empty_slots,
+       dalloca_windows_stmt_recheck_target]
+  >~ [`preserves_dalloca_windows _ (compile_target_reference _ _ _) (* g *)`] >-
+    (irule dalloca_windows_target_reference_from_ptr >>
+     irule dalloca_windows_compile_place >> simp[])
+  >>~- ([`?cs. ~block_is_terminated cs (* g *)`], metis_tac[])
+  >>~- ([`compile_env_blueprint_free _ (* g *)`],
+    (`compile_env_blueprint_free ce` by metis_tac[] >>
+     fs[compile_env_blueprint_free_def]))
+  >>~- ([`preserves_dalloca_windows _ (compile_external_inf_return _ _) (* g *)`],
+    irule dalloca_windows_external_inf_return >> fs[return_stmts_satisfy_def]) >>
+  fs[EVERY_MEM] >>
+  imp_res_tac return_stmts_satisfy_lowered_type_frame >>
+  fs[] >> metis_tac[dalloca_windows_supported_tuple_member]
+QED
 
 Theorem dalloca_windows_compile_stmts_no_extend:
   (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
@@ -1607,7 +1736,13 @@ Theorem dalloca_windows_compile_stmts_no_extend:
   (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
         ~supported_stmts_expr_exists blueprint_create_root ss) /\
   ~supported_stmts_expr_exists short_builtin_args ss /\
-  ~EXISTS stmt_has_extend ss ==>
+  ~EXISTS stmt_has_extend ss /\
+    ((!chunk k. window chunk k) \/
+     ((is_inf_bytestring_type ty /\ ~ce.ce_raw_return /\
+       (case ce.ce_return_pc of
+          SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+      return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type ce e)) ss /\
+      (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) ==>
   preserves_dalloca_windows window (compile_stmts ce lc ty ss)
 Proof
   metis_tac[dalloca_windows_compile_stmt_no_extend_mutual]
@@ -1786,9 +1921,17 @@ QED
 
 Theorem peak_stmt_declaration_fields[local]:
   (!a. (FST (declare_local ce id ty a)).ce_func_defaults = ce.ce_func_defaults /\
-       (FST (declare_local ce id ty a)).ce_ctor_exit_label = ce.ce_ctor_exit_label) /\
+       (FST (declare_local ce id ty a)).ce_ctor_exit_label = ce.ce_ctor_exit_label /\
+       (FST (declare_local ce id ty a)).ce_struct_fields = ce.ce_struct_fields /\
+       (FST (declare_local ce id ty a)).ce_func_return_type = ce.ce_func_return_type /\
+       (FST (declare_local ce id ty a)).ce_return_pc = ce.ce_return_pc /\
+       (FST (declare_local ce id ty a)).ce_raw_return = ce.ce_raw_return) /\
   (!a. (FST (declare_stmt_local ce s a)).ce_func_defaults = ce.ce_func_defaults /\
-       (FST (declare_stmt_local ce s a)).ce_ctor_exit_label = ce.ce_ctor_exit_label)
+       (FST (declare_stmt_local ce s a)).ce_ctor_exit_label = ce.ce_ctor_exit_label /\
+       (FST (declare_stmt_local ce s a)).ce_struct_fields = ce.ce_struct_fields /\
+       (FST (declare_stmt_local ce s a)).ce_func_return_type = ce.ce_func_return_type /\
+       (FST (declare_stmt_local ce s a)).ce_return_pc = ce.ce_return_pc /\
+       (FST (declare_stmt_local ce s a)).ce_raw_return = ce.ce_raw_return)
 Proof
   simp[declare_local_defaults, declare_stmt_local_defaults] >> conj_tac
   >- (Cases_on `ce.ce_alloca_locals` >>
@@ -1803,11 +1946,19 @@ Theorem peak_stmt_list_cases[local]:
     peak_target_region_step window (peak_stmt_targets ce lc) {} a
       (SND (compile_stmts ce lc ty [] a))) /\
   (((!cs ce' a. ~block_is_terminated cs /\ ce'.ce_func_defaults = ce.ce_func_defaults /\
-      ce'.ce_ctor_exit_label = ce.ce_ctor_exit_label /\ compile_state_ok a ==>
+      ce'.ce_ctor_exit_label = ce.ce_ctor_exit_label /\
+    ce'.ce_struct_fields = ce.ce_struct_fields /\
+    ce'.ce_func_return_type = ce.ce_func_return_type /\
+    ce'.ce_return_pc = ce.ce_return_pc /\
+    ce'.ce_raw_return = ce.ce_raw_return /\ compile_state_ok a ==>
       peak_target_region_step window (peak_stmt_targets ce' lc) {} a
         (SND (compile_stmt ce' lc ty s a))) /\
     (!cs ce' a. ~block_is_terminated cs /\ ce'.ce_func_defaults = ce.ce_func_defaults /\
-      ce'.ce_ctor_exit_label = ce.ce_ctor_exit_label /\ compile_state_ok a ==>
+      ce'.ce_ctor_exit_label = ce.ce_ctor_exit_label /\
+    ce'.ce_struct_fields = ce.ce_struct_fields /\
+    ce'.ce_func_return_type = ce.ce_func_return_type /\
+    ce'.ce_return_pc = ce.ce_return_pc /\
+    ce'.ce_raw_return = ce.ce_raw_return /\ compile_state_ok a ==>
       peak_target_region_step window (peak_stmt_targets ce' lc) {} a
         (SND (compile_stmts ce' lc ty ss a)))) ==>
    !a. compile_state_ok a ==>
@@ -1822,7 +1973,11 @@ Proof
   IF_CASES_TAC >> simp[] >> irule peak_stmt_stage_bind_result >>
   simp[peak_stmt_stage_declare_stmt_local] >>
   qexists_tac `\ce'. ce'.ce_func_defaults = ce.ce_func_defaults /\
-                      ce'.ce_ctor_exit_label = ce.ce_ctor_exit_label` >>
+                      ce'.ce_ctor_exit_label = ce.ce_ctor_exit_label /\
+    ce'.ce_struct_fields = ce.ce_struct_fields /\
+    ce'.ce_func_return_type = ce.ce_func_return_type /\
+    ce'.ce_return_pc = ce.ce_return_pc /\
+    ce'.ce_raw_return = ce.ce_raw_return` >>
   simp[peak_stmt_declaration_fields] >> rpt strip_tac >>
   irule peak_stmt_ignore >> simp[peak_stmt_stage_def] >>
   fs[peak_stmt_targets_def] >> metis_tac[]
@@ -1891,7 +2046,8 @@ Proof
        compile_empty_revert_def, compile_alloc_buffer_def,
        compile_imm_load_word_def, compile_lit_byte_offset_def,
        oneline compile_ptr_load_def, oneline compile_copy_memory_def, compile_store_memory_def,
-       compile_store_bytestring_def, compile_bytestring_copy_len_def, compile_copy_memory_dynamic_def] >>
+       compile_store_bytestring_def, SIMP_RULE (srw_ss()) [compile_bytestring_rounded_len_def, comp_bind_assoc,
+                         fragFuelTheory.comp_bind_return] compile_bytestring_copy_len_def, compile_copy_memory_dynamic_def] >>
   peak_stmt_stage_tac []
 QED
 
@@ -1930,24 +2086,40 @@ QED
 
 Theorem peak_stmt_stage_decl_bind[local]:
   (!ce'. ce'.ce_func_defaults = ce.ce_func_defaults /\
-         ce'.ce_ctor_exit_label = ce.ce_ctor_exit_label ==>
+         ce'.ce_ctor_exit_label = ce.ce_ctor_exit_label /\
+    ce'.ce_struct_fields = ce.ce_struct_fields /\
+    ce'.ce_func_return_type = ce.ce_func_return_type /\
+    ce'.ce_return_pc = ce.ce_return_pc /\
+    ce'.ce_raw_return = ce.ce_raw_return ==>
          peak_stmt_stage window t p (f ce')) ==>
   peak_stmt_stage window t p (comp_bind (declare_local ce id ty) f)
 Proof
   strip_tac >> irule peak_stmt_stage_bind_result >>
   simp[peak_stmt_stage_declare_local] >>
   qexists_tac `\ce'. ce'.ce_func_defaults = ce.ce_func_defaults /\
-                      ce'.ce_ctor_exit_label = ce.ce_ctor_exit_label` >>
+                      ce'.ce_ctor_exit_label = ce.ce_ctor_exit_label /\
+    ce'.ce_struct_fields = ce.ce_struct_fields /\
+    ce'.ce_func_return_type = ce.ce_func_return_type /\
+    ce'.ce_return_pc = ce.ce_return_pc /\
+    ce'.ce_raw_return = ce.ce_raw_return` >>
   simp[peak_stmt_declaration_fields]
 QED
 
 Theorem peak_stmt_loop_body[local]:
   (!ce' brk cont a. ce'.ce_func_defaults = ce.ce_func_defaults /\
-    ce'.ce_ctor_exit_label = ce.ce_ctor_exit_label /\ compile_state_ok a ==>
+    ce'.ce_ctor_exit_label = ce.ce_ctor_exit_label /\
+    ce'.ce_struct_fields = ce.ce_struct_fields /\
+    ce'.ce_func_return_type = ce.ce_func_return_type /\
+    ce'.ce_return_pc = ce.ce_return_pc /\
+    ce'.ce_raw_return = ce.ce_raw_return /\ compile_state_ok a ==>
     peak_target_region_step window (peak_stmt_targets ce' (InLoop brk cont)) {} a
       (SND (compile_stmts ce' (InLoop brk cont) ty stmts a))) ==>
   !ce' brk cont t. ce'.ce_func_defaults = ce.ce_func_defaults /\
     ce'.ce_ctor_exit_label = ce.ce_ctor_exit_label /\
+    ce'.ce_struct_fields = ce.ce_struct_fields /\
+    ce'.ce_func_return_type = ce.ce_func_return_type /\
+    ce'.ce_return_pc = ce.ce_return_pc /\
+    ce'.ce_raw_return = ce.ce_raw_return /\
     brk IN t /\ cont IN t /\ (!l. ce.ce_ctor_exit_label = SOME l ==> l IN t) ==>
     peak_stmt_stage window t {} (compile_stmts ce' (InLoop brk cont) ty stmts)
 Proof
@@ -1971,7 +2143,11 @@ Theorem peak_stmt_range[local]:
     peak_target_region_step window {} {} a
       (SND (lower_value compile_expr ce fty hi a))) /\
   (!ce' brk cont a. ce'.ce_func_defaults = ce.ce_func_defaults /\
-    ce'.ce_ctor_exit_label = ce.ce_ctor_exit_label /\ compile_state_ok a ==>
+    ce'.ce_ctor_exit_label = ce.ce_ctor_exit_label /\
+    ce'.ce_struct_fields = ce.ce_struct_fields /\
+    ce'.ce_func_return_type = ce.ce_func_return_type /\
+    ce'.ce_return_pc = ce.ce_return_pc /\
+    ce'.ce_raw_return = ce.ce_raw_return /\ compile_state_ok a ==>
     peak_target_region_step window (peak_stmt_targets ce' (InLoop brk cont)) {} a
       (SND (compile_stmts ce' (InLoop brk cont) ty stmts a))) ==>
   !a. compile_state_ok a ==>
@@ -1988,7 +2164,11 @@ Theorem peak_stmt_array[local]:
     peak_target_region_step window {} {} a
       (SND (compile_expr ce (expr_type arr) arr a))) /\
   (!ce' brk cont a. ce'.ce_func_defaults = ce.ce_func_defaults /\
-    ce'.ce_ctor_exit_label = ce.ce_ctor_exit_label /\ compile_state_ok a ==>
+    ce'.ce_ctor_exit_label = ce.ce_ctor_exit_label /\
+    ce'.ce_struct_fields = ce.ce_struct_fields /\
+    ce'.ce_func_return_type = ce.ce_func_return_type /\
+    ce'.ce_return_pc = ce.ce_return_pc /\
+    ce'.ce_raw_return = ce.ce_raw_return /\ compile_state_ok a ==>
     peak_target_region_step window (peak_stmt_targets ce' (InLoop brk cont)) {} a
       (SND (compile_stmts ce' (InLoop brk cont) ty stmts a))) ==>
   !a. compile_state_ok a ==>
@@ -2432,10 +2612,40 @@ Proof
   simp[peak_stmt_stage_emit, peak_extend_window_targets_mk_inst, peak_stmt_targets_def]
 QED
 
+Theorem peak_stmt_stage_inf_return[local]:
+  ((!chunk k. w chunk k) \/
+   (is_bytestring_type bt /\ (!chunk k. inf_return_dalloca_chunk chunk k ==> w chunk k))) ==>
+  peak_stmt_stage w t {} (compile_external_inf_return v
+    (type_to_abi_enc_info ce.ce_struct_fields ce (TupleT [bt])))
+Proof
+  strip_tac
+  >- (simp[compile_external_inf_return_def, compile_bytestring_rounded_len_def,
+           compile_safe_add_def, type_bits_def, is_signed_type_def, comp_bind_assoc,
+           fragFuelTheory.comp_bind_return, comp_ignore_bind_def, LET_THM] >>
+      peak_stmt_stage_tac [] >>
+      irule peak_stmt_stage_lift >> qexists_tac `{}` >>
+      simp[peak_stmt_stage_def, peak_target_region_alloc_all_accepted]) >>
+  irule peak_stmt_stage_lift >> qexists_tac `{}` >>
+  simp[peak_stmt_stage_def] >> rpt strip_tac >>
+  Cases_on `compile_external_inf_return v
+      (type_to_abi_enc_info ce.ce_struct_fields ce (TupleT [bt])) a` >> simp[] >>
+  Cases_on `q` >> irule peak_target_region_external_inf_return >> simp[] >>
+  qexistsl_tac [`bt`, `ce`, `v`] >> simp[] >>
+  Cases_on `bt` >> fs[oneline is_bytestring_type_def] >>
+  Cases_on `b` >> fs[oneline is_bytestring_type_def] >>
+  rename1 `?n. bd = Dynamic n` >> Cases_on `bd` >> fs[oneline is_bytestring_type_def]
+QED
+
 Theorem peak_stmt_stage_return[local]:
   peak_stmt_expr_policy w ce r1 r2 /\
   ~supported_stmt_expr_exists r1 (Return opt) /\
-  ~supported_stmt_expr_exists r2 (Return opt) ==>
+  ~supported_stmt_expr_exists r2 (Return opt) /\
+  ((!chunk k. w chunk k) \/
+   ((is_inf_bytestring_type ty /\ ~ce.ce_raw_return /\
+     (case ce.ce_return_pc of
+        SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+    return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type ce e)) [Return opt] /\
+    (!chunk k. inf_return_dalloca_chunk chunk k ==> w chunk k))) ==>
   peak_stmt_stage w (peak_stmt_targets ce lc) {} (compile_stmt ce lc ty (Return opt))
 Proof
   Cases_on `opt`
@@ -2448,7 +2658,8 @@ Proof
       simp[Once compile_stmt_def] >> peak_stmt_stage_tac []) >>
   peak_stmt_gate_setup [supported_expr_exists_def] >> simp[Once compile_stmt_def] >>
   irule peak_stmt_bind >> reverse conj_tac >- simp[] >> gen_tac >>
-  peak_stmt_stage_tac []
+  peak_stmt_stage_tac [pairTheory.UNCURRY] >>
+  irule peak_stmt_stage_inf_return >> fs[return_stmts_satisfy_def]
 QED
 
 Theorem peak_stmt_stage_assign[local]:
@@ -2503,7 +2714,13 @@ Theorem peak_stmt_nonrecursive_cases[local]:
       peak_target_region_step window {} {} a (SND (compile_expr ce ety e a))) /\
   (!dst loc elem cap sty vv a. compile_state_ok a ==>
       peak_target_region_step window {} {} a
-        (SND (compile_extend_array ce dst loc elem cap sty vv a))) ==>
+        (SND (compile_extend_array ce dst loc elem cap sty vv a))) /\
+  ((!chunk k. window chunk k) \/
+   ((is_inf_bytestring_type ty /\ ~ce.ce_raw_return /\
+     (case ce.ce_return_pc of
+        SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+    return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type ce e)) [s] /\
+    (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) ==>
   !a. compile_state_ok a ==>
     peak_target_region_step window (peak_stmt_targets ce lc) {} a
       (SND (compile_stmt ce lc ty s a))
@@ -2556,12 +2773,24 @@ Theorem peak_compile_stmt_policy_mutual:
     !a. compile_state_ok a ==>
       peak_target_region_step window {} {} a (SND (compile_expr ce ety e a))) ==>
   ((!ce lc ty s. policy ce /\ ~supported_stmt_expr_exists r1 s /\
-                 ~supported_stmt_expr_exists r2 s ==>
+                 ~supported_stmt_expr_exists r2 s /\
+    ((!chunk k. window chunk k) \/
+     ((is_inf_bytestring_type ty /\ ~ce.ce_raw_return /\
+       (case ce.ce_return_pc of
+          SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+      return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type ce e)) [s] /\
+      (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) ==>
     !a. compile_state_ok a ==>
       peak_target_region_step window (peak_stmt_targets ce lc) {} a
         (SND (compile_stmt ce lc ty s a))) /\
    (!ce lc ty ss. policy ce /\ ~supported_stmts_expr_exists r1 ss /\
-                  ~supported_stmts_expr_exists r2 ss ==>
+                  ~supported_stmts_expr_exists r2 ss /\
+    ((!chunk k. window chunk k) \/
+     ((is_inf_bytestring_type ty /\ ~ce.ce_raw_return /\
+       (case ce.ce_return_pc of
+          SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+      return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type ce e)) ss /\
+      (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) ==>
     !a. compile_state_ok a ==>
       peak_target_region_step window (peak_stmt_targets ce lc) {} a
         (SND (compile_stmts ce lc ty ss a))))
@@ -2578,25 +2807,32 @@ Proof
 QED
 
 Resume peak_compile_stmt_policy_mutual[if]:
-  rpt strip_tac >> fs[supported_stmt_expr_exists_def] >>
+  rpt strip_tac >> fs[supported_stmt_expr_exists_def, return_stmts_satisfy_def] >>
   irule peak_stmt_if >> simp[] >>
   rpt strip_tac >> irule peak_stmt_lower_value >> metis_tac[]
 QED
 
 Resume peak_compile_stmt_policy_mutual[range]:
-  rpt strip_tac >> fs[supported_stmt_expr_exists_def, supported_iterator_exists_def] >>
+  rpt strip_tac >> fs[supported_stmt_expr_exists_def, supported_iterator_exists_def, return_stmts_satisfy_def] >>
   irule peak_stmt_range >> simp[] >> rpt conj_tac >> rpt strip_tac >>
-  (irule peak_stmt_lower_value ORELSE all_tac) >> metis_tac[]
+  (irule peak_stmt_lower_value ORELSE all_tac) >>
+  imp_res_tac return_stmts_satisfy_lowered_type_frame >> fs[] >> metis_tac[]
 QED
 
 Resume peak_compile_stmt_policy_mutual[array]:
-  rpt strip_tac >> fs[supported_stmt_expr_exists_def, supported_iterator_exists_def] >>
-  irule peak_stmt_array >> simp[] >> rpt strip_tac >> metis_tac[]
+  rpt strip_tac >> fs[supported_stmt_expr_exists_def, supported_iterator_exists_def, return_stmts_satisfy_def] >>
+  irule peak_stmt_array >> simp[] >> rpt strip_tac >>
+  imp_res_tac return_stmts_satisfy_lowered_type_frame >> fs[] >> metis_tac[]
 QED
 
 Resume peak_compile_stmt_policy_mutual[cons]:
-  rpt strip_tac >> fs[supported_stmt_expr_exists_def] >>
-  irule (cj 2 peak_stmt_list_cases) >> simp[] >> metis_tac[]
+  rpt strip_tac >> fs[supported_stmt_expr_exists_def, return_stmts_satisfy_def] >>
+  irule (cj 2 peak_stmt_list_cases) >> simp[] >> rpt conj_tac >> rpt strip_tac >>
+  first_assum irule >> fs[] >>
+  `(\e. is_bytestring_type (lowered_value_type ce' e)) =
+    (\e. is_bytestring_type (lowered_value_type ce e))` by
+      (simp[FUN_EQ_THM] >> metis_tac[allocLimitsPropsTheory.lowered_value_type_frame]) >>
+  fs[] >> metis_tac[]
 QED
 
 Finalise peak_compile_stmt_policy_mutual
@@ -2612,10 +2848,22 @@ Theorem peak_compile_stmt_policy_emits:
     !a. compile_state_ok a ==>
       peak_target_region_step window {} {} a (SND (compile_expr ce ety e a))) ==>
   ((!ce lc ty s. policy ce /\ ~supported_stmt_expr_exists r1 s /\
-                 ~supported_stmt_expr_exists r2 s ==>
+                 ~supported_stmt_expr_exists r2 s /\
+    ((!chunk k. window chunk k) \/
+     ((is_inf_bytestring_type ty /\ ~ce.ce_raw_return /\
+       (case ce.ce_return_pc of
+          SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+      return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type ce e)) [s] /\
+      (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) ==>
     emits_dalloca_regions window ce lc (compile_stmt ce lc ty s)) /\
    (!ce lc ty ss. policy ce /\ ~supported_stmts_expr_exists r1 ss /\
-                  ~supported_stmts_expr_exists r2 ss ==>
+                  ~supported_stmts_expr_exists r2 ss /\
+    ((!chunk k. window chunk k) \/
+     ((is_inf_bytestring_type ty /\ ~ce.ce_raw_return /\
+       (case ce.ce_return_pc of
+          SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+      return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type ce e)) ss /\
+      (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) ==>
     emits_dalloca_regions window ce lc (compile_stmts ce lc ty ss)))
 Proof
   disch_then (mp_tac o MATCH_MP peak_compile_stmt_policy_mutual) >> strip_tac >>
@@ -2648,14 +2896,26 @@ Theorem dalloca_windows_compile_stmt_mutual[local]:
         compile_env_blueprint_free ce) /\ compile_env_builtin_arity ce /\
     (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
         ~supported_stmt_expr_exists blueprint_create_root s) /\
-    ~supported_stmt_expr_exists short_builtin_args s ==>
+    ~supported_stmt_expr_exists short_builtin_args s /\
+    ((!chunk k. window chunk k) \/
+     ((is_inf_bytestring_type ty /\ ~ce.ce_raw_return /\
+       (case ce.ce_return_pc of
+          SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+      return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type ce e)) [s] /\
+      (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) ==>
     emits_dalloca_regions window ce lc (compile_stmt ce lc ty s)) /\
    (!ce lc ty ss.
     (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
         compile_env_blueprint_free ce) /\ compile_env_builtin_arity ce /\
     (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
         ~supported_stmts_expr_exists blueprint_create_root ss) /\
-    ~supported_stmts_expr_exists short_builtin_args ss ==>
+    ~supported_stmts_expr_exists short_builtin_args ss /\
+    ((!chunk k. window chunk k) \/
+     ((is_inf_bytestring_type ty /\ ~ce.ce_raw_return /\
+       (case ce.ce_return_pc of
+          SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+      return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type ce e)) ss /\
+      (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) ==>
     emits_dalloca_regions window ce lc (compile_stmts ce lc ty ss)))
 Proof
 (* TEMPORARILY CHEATED - open after the source move, restored by its lane
@@ -2705,7 +2965,13 @@ Theorem dalloca_windows_compile_stmts:
         compile_env_blueprint_free ce) /\ compile_env_builtin_arity ce /\
   (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
         ~supported_stmts_expr_exists blueprint_create_root ss) /\
-  ~supported_stmts_expr_exists short_builtin_args ss ==>
+  ~supported_stmts_expr_exists short_builtin_args ss /\
+  ((!chunk k. window chunk k) \/
+   ((is_inf_bytestring_type ty /\ ~ce.ce_raw_return /\
+     (case ce.ce_return_pc of
+        SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+    return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type ce e)) ss /\
+    (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) ==>
   emits_dalloca_regions window ce lc (compile_stmts ce lc ty ss)
 Proof
 (* TEMPORARILY CHEATED - open after the source move, restored by its lane

@@ -151,6 +151,7 @@ Proof
   drule_all immutable_iter_copy_run >> strip_tac >>
   drule immutable_iter_transfer_size >> strip_tac >> gvs[] >>
   drule_all immutable_holds_bounds >> strip_tac >>
+  `val_wf tv v` by metis_tac[immutable_holds_typed_bound] >>
   qexists_tac `z` >> simp[] >>
   Cases_on `cenv.ce_is_ctor` >> gvs[]
   >- (drule copy_ctor_contents >> simp[] >> metis_tac[]) >>

@@ -27,7 +27,7 @@
 Theory vyperHashMap
 Ancestors
   vyperHashMapStorage vyperLookupStorage vyperState vyperArith
-  vyperStorageBackend vyperInterpreter words integer integer_word
+  vyperStorageBackend vyperInterpreter vyperTyping words integer integer_word
 Libs
   wordsLib
 
@@ -60,7 +60,7 @@ End
 Definition hashmap_ref_storable_def:
   hashmap_ref_storable cx (HashMapRef _ _ _ (Type t)) v =
     (case evaluate_type (get_tenv cx) t of
-     | SOME tv => value_has_type tv v
+     | SOME tv => value_has_type tv v ∧ value_no_inf tv v
      | NONE => T) ∧
   hashmap_ref_storable _ _ _ = T
 End
@@ -131,7 +131,7 @@ Proof
           AllCaseEqs()]
   \\ CASE_TAC \\ simp[] \\ rpt strip_tac
   \\ `∃s'. hashmap_write (get_storage cx st b) c t x kv v = SOME s'` by
-       (irule hashmap_write_some \\ simp[])
+       (irule hashmap_write_some \\ metis_tac[CONJUNCT1 vyperTypingTheory.value_has_type_equiv])
   \\ gvs[get_storage_after_set]
   \\ drule_all hashmap_read_write_same \\ simp[]
 QED

@@ -1,5 +1,6 @@
 Theory bodyFullSubscriptFixedSelect
 Ancestors
+  valueInfMemory[qualified]
   bodyFullTargetArraySuffix bodyFullTargetArrayLoad bodyBinopFragMemory
   stmtReasonLitFragMemory
   exprSimArrayIndex exprLoweringProps emitHelperProps emitHelper freshWrites
@@ -179,19 +180,23 @@ Proof
   strip_tac >>
   `well_formed_type_value etv` by metis_tac[evaluate_type_well_formed] >>
   `value_has_type etv v` by metis_tac[array_index_has_type] >>
-  `val_wf etv v /\ val_wf (ArrayTV etv (Fixed n)) (ArrayV (SArrayV kvs))` by
-    simp[value_has_type_memory_wf] >>
-  conj_tac >- simp[] >>
-  conj_tac >- simp[] >>
-  conj_tac >- metis_tac[array_index_element_end_bound,arithmeticTheory.ADD_COMM] >>
-  conj_tac
-  >- (qpat_assum `j = _` SUBST1_TAC >>
-      irule fixed_array_element_nonwrapping >> qexistsl [`SArrayV kvs`,`n`,`v`] >>
-      simp[val_footprint_def,type_memory_size_def]) >>
   `v = (case ALOOKUP kvs (Num i) of NONE => default_value etv | SOME x => x)` by
     (Cases_on `ALOOKUP kvs (Num i)` >> fs[array_index_sarray]) >>
-  qpat_assum `j = _` SUBST1_TAC >> rpt strip_tac >>
-  irule sarray_in_memory_robust_element >> qexistsl [`n`,`kvs`,`u.vs_memory`,`tn`] >> simp[]
+  `!mem. mem_agree_outside tn.t_mem u.vs_memory mem ==>
+     val_in_memory etv v (w2n a + j) mem` by
+    (qpat_assum `j = _` SUBST1_TAC >> rpt strip_tac >>
+     irule sarray_in_memory_robust_element >> qexistsl [`n`,`kvs`,`u.vs_memory`,`tn`] >> simp[]) >>
+  `val_in_memory etv v (w2n a + j) u.vs_memory` by
+    (first_assum irule >> simp[bodyPtrDefsTheory.mem_agree_outside_def]) >>
+  `val_in_memory (ArrayTV etv (Fixed n)) (ArrayV (SArrayV kvs)) (w2n a) u.vs_memory` by
+    (first_assum irule >> simp[bodyPtrDefsTheory.mem_agree_outside_def]) >>
+  `val_wf (ArrayTV etv (Fixed n)) (ArrayV (SArrayV kvs))` by
+    drule_all_then ACCEPT_TAC (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf) >>
+  `val_wf etv v` by drule_all_then ACCEPT_TAC (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf) >>
+  simp[] >> conj_tac >- metis_tac[array_index_element_end_bound,arithmeticTheory.ADD_COMM] >>
+  qpat_assum `j = _` SUBST1_TAC >>
+  irule fixed_array_element_nonwrapping >> qexistsl [`SArrayV kvs`,`n`,`v`] >>
+  simp[val_footprint_def,type_memory_size_def]
 QED
 
 Theorem fixed_select_place_ptr[local]:
@@ -261,7 +266,7 @@ Theorem fixed_select_child_region[local]:
   value_has_type (ArrayTV etv (Fixed n)) (ArrayV av) /\
   evaluate_subscripts (ArrayTV etv (Fixed n)) (ArrayV av) [ValueSubscript (IntV i)] = INL v /\
   q.vs_memory = u.vs_memory /\
-  read_result cx child fin = (INL v,fin) /\ val_wf etv v /\
+  read_result cx child fin = (INL v,fin) /\ value_has_type etv v /\ val_wf etv v /\
   mem_step_offset (ArrayTV etv (Fixed n)) (ValueSubscript (IntV i)) = SOME (j,etv) /\
   (!id path. child = PlaceR (MemoryPlace id path) <=>
     ?pre. path = pre ++ [ValueSubscript (IntV i)] /\ r = PlaceR (MemoryPlace id pre)) /\

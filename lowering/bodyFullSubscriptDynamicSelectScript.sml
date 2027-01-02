@@ -1,6 +1,7 @@
 (* Selection at the counted dynamic-memory array suffix. *)
 Theory bodyFullSubscriptDynamicSelect
 Ancestors
+  valueInfMemory[qualified]
   bodyFullSubscriptCapturedDynamicRun bodyFullTargetArrayLoad
   exprSimSubscriptArraySource typedCopyLayoutPtr loweringPosts
   loweringStateRelDefs context venomState vyperState words
@@ -67,8 +68,7 @@ Theorem dynamic_selected_memory_fields[local]:
   ptr_buf_ok ce (Subscript et obj idx) dst H q
 Proof
   strip_tac >>
-  `val_wf tv v` by metis_tac[valueEncodingTypingTheory.value_has_type_val_wf] >>
-  `val_store_size tv v <= type_memory_size tv` by simp[val_store_size_le] >>
+  `val_store_size tv v <= type_memory_size tv` by drule_then (ACCEPT_TAC o cj 2) typed_value_layout_bounds >>
   `val_in_memory tv v (w2n w) q.vs_memory` by simp[mem_agree_outside_def] >>
   conj_tac
   >- (simp[vv_holds_def, mk_ptr_def] >> metis_tac[val_in_memory_word_type]) >>
@@ -303,7 +303,11 @@ Proof
      qpat_assum `vv_at _ _ _ _ _ _ _ _ q` (irule_at Any) >>
      qpat_assum `eval_operand dst q = _` (irule_at Any) >>
      qpat_assum `eval_operand bop q = _` (irule_at Any) >>
-     simp[valueEncodingTypingTheory.value_has_type_val_wf] >>
+     `val_in_memory tv (EL (Num i) vs)
+       (w2n (a + 32w + iw * n2w (type_memory_size tv))) q.vs_memory` by
+       simp[mem_agree_outside_def] >>
+     drule_all_then assume_tac (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf) >>
+     simp[] >>
      drule_all typedCopyLayoutPtrTheory.dynarray_live_child_footprint >> decide_tac) >>
   simp[fragExecTheory.exit_result_def, lowered_value_type_def, expr_type_def,
        vv_location_def, mk_ptr_def] >>
@@ -631,7 +635,8 @@ Proof
      fs[array_length_frame_def]) >>
   `w2n w = w2n row_word + k` by decide_tac >>
   `vv_at ce cx et sa sb fin child (LocatedValue et (mk_ptr dst LocMemory)) q` by
-    (`val_wf tv v` by metis_tac[valueEncodingTypingTheory.value_has_type_val_wf] >>
+    (`val_in_memory tv v (w2n w) q.vs_memory` by simp[mem_agree_outside_def] >>
+     drule_all_then assume_tac (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf) >>
      drule_then assume_tac val_footprint_le >>
      simp[vv_at_def, mk_ptr_def] >>
      disj2_tac >> disj1_tac >> qexistsl [`id`,`w2n row_word`,`ssz`] >>
