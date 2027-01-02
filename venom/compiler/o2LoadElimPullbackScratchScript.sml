@@ -671,6 +671,40 @@ Proof
   cheat
 QED
 
+Theorem le_whole_stage_next_deleted_store:
+  ^le_stage_in /\
+  frame_reachable_while F ^le_q vs C osk PG G tn original i s /\
+  ^le_q G tn original i s /\
+  le_run_pair vs C C' supplies osk PG G tn original i s stk PG G' tn' target j t /\
+  active_inst target j t /\ ^le_q G' tn' target j t /\
+  MEM i.inst_opcode [MSTORE; SSTORE; TSTORE] /\ j = mk_nop_inst i /\
+  ~is_terminator j.inst_opcode /\ j.inst_opcode <> INVOKE /\
+  step_inst fuel C' j t = OK t_next /\
+  active_inst target j_next (t_next with vs_inst_idx := SUC t.vs_inst_idx) ==>
+  ^le_back stk PG (step_prov PG G' j t_next)
+    (mode_step_taint F j t t_next tn') target j_next
+    (t_next with vs_inst_idx := SUC t.vs_inst_idx)
+Proof
+  cheat
+QED
+
+Theorem le_tail_step:
+  ^le_stage_in /\
+  frame_reachable_while F ^le_q vs C osk PG G tn original i s /\
+  ^le_q G tn original i s /\
+  le_run_pair vs C C' supplies osk PG G tn original i s stk PG G' tn' target j t /\
+  in_revert_forward original s /\
+  active_inst target j t /\ ^le_q G' tn' target j t /\
+  ~is_terminator j.inst_opcode /\ j.inst_opcode <> INVOKE /\
+  step_inst fuel C' j t = OK t_next /\
+  active_inst target j_next (t_next with vs_inst_idx := SUC t.vs_inst_idx) ==>
+  ^le_back stk PG (step_prov PG G' j t_next)
+    (mode_step_taint F j t t_next tn') target j_next
+    (t_next with vs_inst_idx := SUC t.vs_inst_idx)
+Proof
+  cheat
+QED
+
 Theorem le_whole_stage_next_case:
   ^le_stage_in ==>
   (!stk PG G tn fn inst inst' s s' fuel.
