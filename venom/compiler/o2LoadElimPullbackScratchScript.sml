@@ -31,6 +31,28 @@ Overload "le_stage_G" = “\su fn k.
     (cfg_analyze fn) (le_stage_result fn k) fn (le_stage_fn su fn k)”
 Overload "le_stage_H" = “\su fn k. BIGUNION {le_stage_G su fn r | r < k}”
 
+Triviality le_configured_context_dfg:
+  le_configured_context (ctx with lctx_dfg := g) <=> le_configured_context ctx
+Proof
+  simp[loadElimKeyShapeInvariantTheory.le_configured_context_def]
+QED
+
+Triviality le_round_at_suc:
+  k < 5 ==>
+  le_round_at su fn (SUC k) =
+    load_elim_one (le_stage_supply su fn k) (le_stage_visit su fn k)
+      (cfg_analyze fn) (le_stage_result fn k) fn (le_stage_fn su fn k)
+Proof
+  strip_tac >>
+  qabbrev_tac `contexts = le_function_contexts fn (bp_analyze (cfg_analyze fn) fn)` >>
+  `TAKE (SUC k) contexts = SNOC (EL k contexts) (TAKE k contexts)` by
+    (irule rich_listTheory.TAKE_SUC_BY_TAKE >> simp[Abbr `contexts`]) >>
+  PURE_REWRITE_TAC[le_round_at_def] >>
+  qpat_x_assum `Abbrev (contexts = _)`
+    (PURE_REWRITE_TAC o single o SYM o REWRITE_RULE[markerTheory.Abbrev_def]) >>
+  asm_simp_tac bool_ss [listTheory.FOLDL_SNOC, pairTheory.UNCURRY_VAR]
+QED
+
 val le_shape = “\fn. wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
   first_block_no_phi fn /\ le_reachable_ssa fn”;
 
@@ -540,7 +562,77 @@ Theorem le_round_revert_forward_pair:
   revert_forward_pair bb k j ==>
   revert_forward_pair tb (d + k) (d + j)
 Proof
-  cheat
+  strip_tac >>
+  qpat_assum `lookup_block lbl fn.fn_blocks = SOME bb`
+    (mp_tac o MATCH_MP (Q.INST [`su` |-> `su`, `ctx` |-> `ctx`,
+      `g` |-> `g`, `result` |-> `result`, `original` |-> `original`]
+      loadElimStaticPointClosureTheory.le_round_block_coordinates)) >>
+  disch_then (qx_choosel_then [`round_block`, `tail`] strip_assume_tac) >>
+  `round_block = tb` by metis_tac[optionTheory.SOME_11] >>
+  qpat_x_assum `round_block = tb` SUBST_ALL_TAC >>
+  qmatch_asmsub_abbrev_tac `tb.bb_instructions = prefix ++ tail` >>
+  `LENGTH tail = LENGTH bb.bb_instructions` by metis_tac[listTheory.LIST_REL_LENGTH] >>
+  `d = LENGTH prefix` by simp[] >>
+  qabbrev_tac `body_block = tb with bb_instructions := tail` >>
+  `!n. get_instruction tb (d + n) = get_instruction body_block n` by
+    (gen_tac >> asm_rewrite_tac[] >> irule simplifyCfgFrameRfTheory.scfg_get_instruction_prepend >>
+     simp[Abbr `body_block`]) >>
+  `revert_forward_pair body_block k j` suffices_by
+    (strip_tac >> qpat_x_assum `d = LENGTH prefix` SUBST1_TAC >>
+     irule simplifyCfgFrameRfTheory.scfg_revert_forward_pair_prepend >>
+     qexists_tac `body_block` >> simp[Abbr `body_block`]) >>
+  `MEM bb fn.fn_blocks` by metis_tac[venomExecProofsTheory.lookup_block_MEM] >>
+  `fn_inst_ids_distinct fn` by fs[venomWfTheory.wf_function_def] >>
+  qabbrev_tac `image = \x. if MEM x bb.bb_instructions then
+    EL (@n. n < LENGTH bb.bb_instructions /\ EL n bb.bb_instructions = x) tail
+    else x` >>
+  `!n. n < LENGTH bb.bb_instructions ==> image (EL n bb.bb_instructions) = EL n tail` by
+    (rpt strip_tac >> simp[Abbr `image`, listTheory.EL_MEM] >>
+     SELECT_ELIM_TAC >> metis_tac[venomExecProofsTheory.inst_ids_el_eq]) >>
+  `!n. n < LENGTH bb.bb_instructions ==>
+    EL (d + n) tb.bb_instructions = EL n tail` by simp[listTheory.EL_APPEND_EQN] >>
+  `le_round_body_rewrites fn (FST (load_elim_one su ctx g result original fn))` by
+    metis_tac[loadElimStaticPointClosureTheory.le_round_body_rewrites_step] >>
+  `body_block.bb_instructions = MAP image bb.bb_instructions` by
+    simp[Abbr `body_block`, listTheory.LIST_EQ_REWRITE, listTheory.EL_MAP] >>
+  irule simplifyCfgFrameRfTheory.scfg_revert_forward_pair_image_endpoints >>
+  qexistsl_tac [`bb`, `image`] >> asm_rewrite_tac[] >>
+  rpt conj_tac
+  >~ [`!x. x.inst_opcode = ASSIGN ==> image x = x`] >-
+    (rpt strip_tac >> Cases_on `MEM x bb.bb_instructions`
+      >- (`?n. n < LENGTH bb.bb_instructions /\ EL n bb.bb_instructions = x` by
+            metis_tac[listTheory.MEM_EL] >>
+          `image x = EL (d + n) tb.bb_instructions` by metis_tac[] >>
+          `le_round_inst_rewrite x (image x)` by
+            (qpat_assum `le_round_body_rewrites fn _`
+               (qspecl_then [`lbl`, `bb`, `tb`, `n`] mp_tac) >>
+             PURE_REWRITE_TAC[GSYM (ASSUME ``d = LENGTH tb.bb_instructions - LENGTH bb.bb_instructions``)] >>
+             metis_tac[]) >>
+          qpat_x_assum `x.inst_opcode = ASSIGN` SUBST_ALL_TAC >> gvs[]) >>
+      simp[Abbr `image`])
+  >~ [`!x. (get_instruction bb k = SOME x \/ get_instruction bb j = SOME x) ==> image x = x`] >-
+    (`k <= j` by fs[contextCodegenRelTheory.revert_forward_pair_def] >>
+     `!n x. k <= n /\ n <= j /\ get_instruction bb n = SOME x ==> image x = x` by
+       (rpt strip_tac >>
+        `get_instruction body_block n = SOME x` by
+          metis_tac[loadElimFrozenStepTheory.le_round_revert_forward_lookup] >>
+        drule simplifyCfgFrameRfTheory.scfg_get_instruction_map >>
+        disch_then (qspec_then `n` mp_tac) >> simp[]) >>
+     metis_tac[arithmeticTheory.LESS_EQ_REFL])
+  >- (gen_tac >> Cases_on `MEM x bb.bb_instructions`
+      >- (`?n. n < LENGTH bb.bb_instructions /\ EL n bb.bb_instructions = x` by
+            metis_tac[listTheory.MEM_EL] >>
+          `image x = EL n tail` by metis_tac[] >>
+          `MEM x (fn_insts fn)` by
+            metis_tac[venomFnInstsProofsTheory.MEM_fn_insts] >>
+          `inst_wf x` by metis_tac[mem2varProofsTheory.fn_inst_wf_MEM] >>
+          qpat_assum `LIST_REL _ _ tail` (mp_tac o REWRITE_RULE[listTheory.LIST_REL_EL_EQN]) >>
+          strip_tac >> first_x_assum (qspec_then `n` mp_tac) >> BETA_TAC >>
+          asm_rewrite_tac[] >> strip_tac >>
+          asm_rewrite_tac[] >>
+          irule loadElimStaticPhiClosureTheory.le_configured_outputs_retained >>
+          simp[le_configured_context_dfg]) >>
+      simp[Abbr `image`])
 QED
 
 Theorem le_whole_stage_revert_forward:
@@ -553,7 +645,36 @@ Theorem le_whole_stage_revert_forward:
   states 0 = s /\ states 5 = t /\ in_revert_forward original s ==>
   in_revert_forward (le_stage_fn su original 5) t
 Proof
-  cheat
+  strip_tac >>
+  `!n. n <= 5 ==> in_revert_forward (le_stage_fn su original n) (states n)` suffices_by
+    (disch_then (qspec_then `5` mp_tac) >> simp[]) >>
+  Induct
+  >- simp[le_round_at_def] >>
+  strip_tac >>
+  `n < 5` by decide_tac >>
+  qpat_x_assum `!k. k < 5 ==> _` (mp_tac o Q.SPEC `n`) >> asm_rewrite_tac[] >> strip_tac >>
+  `in_revert_forward (le_stage_fn su original n) (states n)` by (first_x_assum irule >> decide_tac) >>
+  `(states n).vs_current_bb = (states (SUC n)).vs_current_bb` by
+    metis_tac[loadElimPaddedCallsTheory.le_padded_control_normalized] >>
+  qpat_x_assum `in_revert_forward _ (states n)`
+    (strip_assume_tac o REWRITE_RULE[contextCodegenRelTheory.in_revert_forward_def]) >>
+  `revert_forward_at bb (states n).vs_inst_idx` by metis_tac[optionTheory.SOME_11] >>
+  drule le_round_at_suc >> disch_then (qspecl_then [`su`, `original`] assume_tac) >>
+  `lookup_block (states (SUC n)).vs_current_bb
+     (FST (load_elim_one (le_stage_supply su original n) (le_stage_visit su original n)
+       (cfg_analyze original) (le_stage_result original n) original (le_stage_fn su original n))).fn_blocks =
+     SOME tb` by metis_tac[] >>
+  `LENGTH bb.bb_instructions <= LENGTH tb.bb_instructions` by
+    metis_tac[loadElimStaticPointClosureTheory.le_round_block_length] >>
+  qabbrev_tac `d = LENGTH tb.bb_instructions - LENGTH bb.bb_instructions` >>
+  `(states (SUC n)).vs_inst_idx = d + (states n).vs_inst_idx` by
+    (fs[Abbr `d`] >> decide_tac) >>
+  simp[contextCodegenRelTheory.in_revert_forward_def] >>
+  qpat_x_assum `revert_forward_at bb _`
+    (qx_choose_then `j` strip_assume_tac o REWRITE_RULE[contextCodegenRelTheory.revert_forward_at_def]) >>
+  PURE_REWRITE_TAC[contextCodegenRelTheory.revert_forward_at_def] >>
+  qexists_tac `d + j` >> qunabbrev_tac `d` >>
+  metis_tac[le_round_revert_forward_pair]
 QED
 
 Theorem le_whole_stage_boundary:
