@@ -410,7 +410,44 @@ Theorem le_whole_stage_return_source:
     padded_exec_equiv (le_stage_H su_child child 5) child_end target_end /\
     ^le_return_inputs C f.cf_state f.cf_inst child ret child_end invoke_fuel source_post
 Proof
-  cheat
+  strip_tac >> qpat_x_assum `ri = j` (SUBST_ALL_TAC o SYM) >>
+  `ri.inst_opcode <> INVOKE` by metis_tac[ptrSafeRunTheory.step_inst_intret_not_invoke] >>
+  `step_inst_base ri t = IntRet ret target_end` by fs[step_inst_non_invoke] >>
+  `ri.inst_opcode <> MEMTOP` by
+    (drule opcodeClassTheory.step_inst_base_intret_opcodes >> strip_tac >> simp[]) >>
+  `!v. MEM (Var v) ri.inst_operands ==> lookup_var v s = lookup_var v t` by
+    (rpt strip_tac >>
+     `?bb. MEM bb child.fn_blocks /\ MEM ri bb.bb_instructions` by
+       metis_tac[contextActiveInstPropsTheory.active_inst_mem_fn_insts,
+         venomFnInstsProofsTheory.fn_insts_mem_block] >>
+     `MEM v (fn_all_vars child)` by metis_tac[cfgTransformProofsTheory.inst_operand_var_in_fn_all_vars] >>
+     fs[loadElimPaddedCallsTheory.le_padded_control_normalized,
+        loadElimMemoryRelTheory.padded_exec_equiv_def, pred_setTheory.IN_DISJOINT] >>
+     metis_tac[]) >>
+  mp_tac (Q.INST [`V` |-> `le_stage_H su_child child 5`, `s` |-> `s`,
+    `t` |-> `t`, `i` |-> `ri`, `C` |-> `C`, `fuel` |-> `return_fuel`]
+    loadElimPaddedCallsTheory.le_padded_same_step_normalized) >>
+  impl_tac >- asm_rewrite_tac[] >>
+  `step_inst return_fuel C ri t = IntRet ret target_end` by fs[step_inst_non_invoke] >>
+  asm_rewrite_tac[] >>
+  Cases_on `step_inst return_fuel C ri s` >>
+  simp[stateEquivTheory.lift_result_def] >> strip_tac >>
+  qpat_x_assum `_ = ret` SUBST_ALL_TAC >>
+  rename1 `step_inst return_fuel C ri s = IntRet ret child_end` >>
+  drule frameRawProjectionTheory.frame_reachable_prefix_stack >>
+  asm_rewrite_tac[] >> strip_tac >>
+  qpat_x_assum `matched_prefix_stack _ _ _ _ _`
+    (strip_assume_tac o SIMP_RULE bool_ss [frameRawProjectionTheory.matched_prefix_stack_def]) >>
+  drule_all frameExecutionPrefixTheory.execution_prefix_return >> strip_tac >>
+  rename1 `run_blocks invoke_fuel C child entry = IntRet ret child_end` >>
+  `?source_post. bind_outputs f.cf_inst.inst_outputs ret.iret_values
+     (adopt_return_fmp ret (merge_callee_state f.cf_state child_end)) = SOME source_post` by
+    (qpat_x_assum `bind_outputs _ _ _ = SOME target_post` mp_tac >>
+     simp[bind_outputs_def, AllCaseEqs()]) >>
+  qexistsl_tac [`invoke_fuel`, `source_post`] >>
+  asm_rewrite_tac[] >> conj_tac
+  >- metis_tac[] >>
+  metis_tac[frameInvokeReturnTheory.matched_run_invoke_return]
 QED
 
 Theorem le_whole_stage_return_links:
