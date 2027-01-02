@@ -977,6 +977,7 @@ QED
 Theorem le_whole_stage_stopped_point:
   ^le_stage_in /\
   MEM (su,fn) (ZIP (supplies,C.ctx_functions)) /\
+  ^le_static_in C fn s0 su R /\
   fn_entry_state fn s0 /\
   active_inst fn i s /\ active_inst (le_stage_fn su fn 5) j t /\
   histories 0 = es /\ insts 0 = i /\ states 0 = s /\ states 5 = t /\
@@ -1899,7 +1900,11 @@ Proof
      qpat_assum `next_states 0 = u` (PURE_REWRITE_TAC o single) >> DISCH_THEN ACCEPT_TAC) >>
   Cases_on `decode_stop (FST (^le_return_ghosts f tn))
     (SND (^le_return_ghosts f tn)) f.cf_fn u` >> rule_assum_tac (SIMP_RULE bool_ss [pairTheory.FST, pairTheory.SND] o BETA_RULE)
-  >- (mp_tac (SIMP_RULE bool_ss [pairTheory.FST, pairTheory.SND] (BETA_RULE (Q.INST [`fn` |-> `f.cf_fn`, `i` |-> `next_insts 0`, `s` |-> `u`,
+  >- (mp_tac (BETA_RULE (Q.INST [`fn` |-> `f.cf_fn`, `PG` |-> `f.cf_params`, `G` |-> `G0`, `tn` |-> `tn0`]
+        le_reached_round_static_input)) >>
+      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      disch_then (qx_choose_then `R` strip_assume_tac) >>
+      mp_tac (SIMP_RULE bool_ss [pairTheory.FST, pairTheory.SND] (BETA_RULE (Q.INST [`fn` |-> `f.cf_fn`, `i` |-> `next_insts 0`, `s` |-> `u`, `R` |-> `R`,
         `G` |-> `FST (^le_return_ghosts f tn)`, `tn` |-> `SND (^le_return_ghosts f tn)`,
         `G'` |-> `FST (^le_return_ghosts f' tn')`, `tn'` |-> `SND (^le_return_ghosts f' tn')`,
         `PG` |-> `f.cf_params`, `es` |-> `oes'`, `gs` |-> `gs'`,
