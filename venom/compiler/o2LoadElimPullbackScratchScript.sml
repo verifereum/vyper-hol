@@ -2,7 +2,10 @@ Theory o2LoadElimPullbackScratch
 Ancestors
   o2LoadElimGraphGhostsScratch o2PtrRunDriver o2WalkLoadElimInstructions
   loadElimRoundComposition o2DseKeyRound o2Mem2VarPtrKeepScratch dftGasInvOracleFrame
+  functionInlinerSiteFitVarSupport
 Libs o2RunStageTermsLib
+
+val _ = Parse.hide "target_post";
 
 (* Statement-only checkpoint for the whole-stage pull-back. *)
 
@@ -1527,6 +1530,78 @@ Triviality le_return_round_zero:
   le_round_at su caller 0 = (caller,su)
 Proof
   simp[le_round_at_def]
+QED
+
+Triviality le_stopped_stage_relocation_support:
+  ^le_stage_in /\ MEM (su,fn) (ZIP (supplies,C.ctx_functions)) /\
+  ^le_static_in C fn s0 su R /\
+  frame_reachable_while F ^le_q vs C stk PG G tn fn i s /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb ==>
+  (!v. v IN le_stage_H su fn 5 ==> FLOOKUP G v = NONE /\ lookup_var v s = NONE) /\
+  (!a v. MEM a bb.bb_instructions /\ MEM (Var v) a.inst_operands ==>
+    v NOTIN le_stage_H su fn 5) /\
+  (!a. MEM a (fn_insts (le_stage_fn su fn 5)) ==>
+    MEM a (fn_insts fn) \/
+    (MEM a.inst_opcode [PHI; ASSIGN; NOP] /\
+     !v. retpc_var fn v ==> ~MEM v a.inst_outputs /\ ~MEM (Var v) a.inst_operands)) /\
+  (!v. retpc_var (le_stage_fn su fn 5) v ==> retpc_var fn v)
+Proof
+  BETA_TAC >> strip_tac >>
+  qpat_assum `o1_ctx_shape_at ShapeO2 C`
+    (assume_tac o cj 3 o REWRITE_RULE [fnScheduleContextShapeTheory.o1_ctx_shape_at_components]) >>
+  `MEM fn C.ctx_functions` by
+    metis_tac[listTheory.MEM_ZIP_MEM_MAP, pairTheory.FST, pairTheory.SND] >>
+  `EVERY wf_function C.ctx_functions /\
+    first_block_no_preds fn /\ opaque_use_ok fn /\ EVERY (inst_shape_ok_at ShapeO2) (fn_insts fn)` by
+    (fs[listTheory.EVERY_MEM, o2PassContractTheory.o1_fn_shape_at_components,
+        o2UnitShapePropsTheory.fn_shape_ok_at_components] >> metis_tac[]) >>
+  `all_reachable fn` by
+    (Cases_on `pos = 16` >> fs[] >>
+     qpat_assum `EVERY (o2_fn_row_djmp_inv _) C.ctx_functions`
+       (mp_tac o Q.SPEC `fn` o REWRITE_RULE [listTheory.EVERY_MEM]) >>
+     simp[o2FnRowCheckTheory.o2_fn_row_djmp_inv_def, o2FnRowCheckTheory.o2_fn_row_def]) >>
+  `ir_supply_covers_fn su fn` by
+    (drule_all listTheory.LIST_REL_MEM_IMP >>
+     simp[] >> metis_tac[lowerDloadPtrStaticTheory.fn_pass_step_input_covers_fn]) >>
+  `frame_reachable F vs C stk PG G tn fn i s` by metis_tac[decodeStopReachTheory.frame_reachable_while_unrestricted] >>
+  `vs.vs_vars = FEMPTY` by fs[o1PassContractTheory.o1_run_state_ok_def, unitTransformDefsTheory.o1_initial_state_ok_def] >>
+  `FDOM s.vs_vars SUBSET set (fn_all_vars fn)` by
+    metis_tac[frameRawProjectionTheory.frame_reachable_raw, functionInlinerSiteFitVarSupportTheory.inl_fit_raw_var_support] >>
+  qpat_assum `src_inv_of F o2_ptr_ok D C vs`
+    (strip_assume_tac o cj 4 o REWRITE_RULE [o2PtrRowTheory.src_inv_of_def]) >>
+  qpat_assum `ptr_discipline_of F o2_ptr_ok _ C vs`
+    (strip_assume_tac o cj 2 o REWRITE_RULE [o2PtrRowTheory.ptr_discipline_of_run_ok]) >>
+  `FDOM G SUBSET set (fn_all_vars fn)` by
+    (qpat_assum `frame_reachable F vs C stk PG G tn fn i s`
+       (mp_tac o MATCH_MP o2PtrProvenanceTheory.o2_frame_reachable_prov_support) >>
+     fs[listTheory.EVERY_MEM, GSYM loadElimActionFreshnessTheory.le_fn_ir_vars_eq] >>
+     metis_tac[lowerDloadPtrStaticTheory.fn_pv_ir_vars, pred_setTheory.SUBSET_TRANS]) >>
+  `DISJOINT (le_stage_H su fn 5) (set (fn_all_vars fn))` by
+    (mp_tac (Q.INST [`original` |-> `fn`, `k` |-> `5`] le_whole_stage_round_static) >>
+     BETA_TAC >> impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, decide_tac]) >>
+     strip_tac >> first_assum ACCEPT_TAC) >>
+  conj_tac >- (fs[pred_setTheory.IN_DISJOINT, pred_setTheory.SUBSET_DEF, finite_mapTheory.TO_FLOOKUP,
+                   venomStateTheory.lookup_var_def] >> metis_tac[]) >>
+  conj_tac >- (fs[pred_setTheory.IN_DISJOINT] >>
+    metis_tac[venomExecPropsTheory.lookup_block_MEM, cfgTransformProofsTheory.inst_operand_var_in_fn_all_vars]) >>
+  `le_round_at su fn 5 = load_elim_function_supplied su fn` by
+    (strip_assume_tac (MATCH_MP (Q.INST [`k` |-> `0`] le_stage_snapshot_ok) (DECIDE “0 < 5:num”)) >>
+     `(le_stage_snapshot fn 0 with lctx_dfg := dfg_build_function fn) = le_stage_snapshot fn 0` by
+       (Cases_on `le_stage_snapshot fn 0` >> fs[loadElimDefsTheory.load_context_fn_updates]) >>
+     pop_assum (fn update => simp[le_round_at_def, loadElimDefsTheory.load_elim_function_supplied_def,
+          listTheory.FOLDL, pairTheory.UNCURRY, SIMP_RULE (srw_ss()) [] update])) >>
+  mp_tac (Q.INST [`s` |-> `su`, `fn` |-> `fn`]
+    o2WalkLoadElimInstructionsTheory.walk_load_elim_instructions) >>
+  impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[loadElimReachableSSATheory.le_reachable_ssa_unique]]) >>
+  disch_then (qspec_then `le_stage_fn su fn 5` mp_tac) >> impl_tac >- simp[] >> strip_tac >>
+  `!a. MEM a (fn_insts (le_stage_fn su fn 5)) ==>
+    MEM a (fn_insts fn) \/ (MEM a.inst_opcode [PHI; ASSIGN; NOP] /\
+      !v. retpc_var fn v ==> ~MEM v a.inst_outputs /\ ~MEM (Var v) a.inst_operands)` by
+    (rpt strip_tac >> drule venomFnInstsProofsTheory.fn_insts_mem_block >>
+     strip_tac >> fs[] >> metis_tac[venomFnInstsProofsTheory.MEM_fn_insts]) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qpat_assum `!a. MEM a (fn_insts (le_stage_fn su fn 5)) ==> _`
+    (ACCEPT_TAC o MATCH_MP o2WalkLoadElimInstructionsTheory.le_retpc_var_reflect)
 QED
 
 Triviality le_return_stage_positions:
