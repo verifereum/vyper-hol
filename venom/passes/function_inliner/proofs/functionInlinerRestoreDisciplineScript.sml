@@ -4130,7 +4130,7 @@ Proof
 QED
 
 
-Theorem inl_restore_interior_filter[local]:
+Theorem inl_restore_interior_filter:
   set (inl_restore_interior opening a (FILTER P mids) closing r) SUBSET
     set (inl_restore_interior opening a mids closing r)
 Proof
@@ -4139,7 +4139,7 @@ Proof
   metis_tac[]
 QED
 
-Theorem inl_restore_filtered_use[local]:
+Theorem inl_restore_filtered_use:
   wf_function fn /\ MEM bb (remove_unreachable_blocks fn).fn_blocks /\
   MEM inst bb.bb_instructions /\
   MEM inst (inl_restore_interior opening a mids closing r) /\
@@ -4320,7 +4320,14 @@ Proof
   Cases_on `opening = closing` >> fs[extend_restore_ok_def, LET_THM, Abbr `kept`]
 QED
 
-Theorem inl_restore_remove_unreachable_redefined[local]:
+Theorem inl_restore_remove_unreachable_derived:
+  pointer_derived_vars (remove_unreachable_blocks fn) {v} SUBSET pointer_derived_vars fn {v}
+Proof
+  irule inl_restore_pointer_edges_subset >>
+  metis_tac[inl_restore_remove_unreachable_insts, SUBSET_DEF, MEM]
+QED
+
+Theorem inl_restore_remove_unreachable_redefined:
   ALL_DISTINCT (fn_labels fn) /\
   inl_restore_redefined_before_use fn closing r roots /\ kept_roots SUBSET roots ==>
   inl_restore_redefined_before_use (remove_unreachable_blocks fn) closing r kept_roots
@@ -5998,6 +6005,115 @@ Proof
   mp_tac (Q.INST [`phis` |-> `F`] scfg_wide_discipline_chain) >>
   (impl_tac >- (fs[scfg_chain_hyp_def] >> metis_tac[])) >>
   metis_tac[scfg_wide_discipline_landed]
+QED
+
+val restore_decode_slice = ``
+  \P root (at : num -> instruction) lo hi.
+    let reads = \j. ?x. x IN P /\ MEM (Var x) (at j).inst_operands in
+    (!j. lo <= j /\ j < hi /\ (at j).inst_opcode = ASSERT ==>
+      ?b. lo <= b /\ b < j /\ ~inl_decode_suffix_opcode (at b) /\
+        !p. b < p /\ p <= j ==> ~reads p) /\
+    (!k j. lo <= k /\ k < j /\ j < hi /\
+      MEM (at k).inst_opcode [MLOAD; ILOAD; SHA3] /\ reads k /\
+      (at j).inst_opcode = ASSERT /\
+      (!p. k < p /\ p < j ==> inl_decode_suffix_opcode (at p)) ==>
+      ?len other total fits w.
+        j = k + 3 /\
+        (at k).inst_opcode = MLOAD /\
+        (at k).inst_operands = [Var root] /\
+        (at k).inst_outputs = [len] /\
+        (at (k + 1)).inst_opcode = ADD /\
+        (at (k + 1)).inst_operands = [other; Var len] /\
+        (at (k + 1)).inst_outputs = [total] /\
+        (at (k + 2)).inst_opcode = LT /\
+        (at (k + 2)).inst_operands = [Var total; Lit w] /\
+        (at (k + 2)).inst_outputs = [fits] /\
+        (at j).inst_operands = [Var fits] /\ (at j).inst_outputs = [])
+``;
+
+Triviality restore_decode_slice_image:
+  ^restore_decode_slice P root old lo hi /\ Q SUBSET P /\
+  (!p. lo <= p /\ p < hi ==>
+    (inl_decode_suffix_opcode (new p) <=> inl_decode_suffix_opcode (old p)) /\
+    (!x. MEM (Var x) (new p).inst_operands ==> MEM (Var x) (old p).inst_operands) /\
+    ((MEM (old p).inst_opcode [MLOAD; ILOAD; SHA3; ADD; LT; ASSERT] \/
+      MEM (new p).inst_opcode [MLOAD; ILOAD; SHA3; ADD; LT; ASSERT]) ==> new p = old p)) ==>
+  ^restore_decode_slice Q root new lo hi
+Proof
+  simp_tac bool_ss [LET_THM] >> strip_tac >>
+  `!p. lo <= p /\ p < hi /\ (new p).inst_opcode = ASSERT ==>
+       new p = old p /\ (old p).inst_opcode = ASSERT` by
+    (gen_tac >> strip_tac >> qpat_assum `!p. lo <= p /\ p < hi ==> _`
+       (qspec_then `p` mp_tac) >> impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+     `new p = old p` by (first_assum irule >> simp[]) >> metis_tac[]) >>
+  qpat_x_assum `Q SUBSET P` (assume_tac o REWRITE_RULE [SUBSET_DEF]) >> conj_tac
+  >- (rpt strip_tac >> `new j = old j /\ (old j).inst_opcode = ASSERT` by metis_tac[] >>
+      qpat_assum `!j. lo <= j /\ j < hi /\ _ ==> ?b. _` (qspec_then `j` mp_tac) >>
+      impl_tac >- asm_rewrite_tac[] >> strip_tac >> qexists_tac `b` >>
+      `b < hi` by decide_tac >> asm_rewrite_tac[] >> conj_tac >- metis_tac[] >>
+      rpt strip_tac >> `lo <= p /\ p < hi` by decide_tac >> metis_tac[]) >>
+  rpt strip_tac >> `lo <= j /\ lo <= k /\ k < hi` by decide_tac >>
+  `new j = old j /\ (old j).inst_opcode = ASSERT` by metis_tac[] >>
+  `new k = old k` by
+    (qpat_assum `!p. lo <= p /\ p < hi ==> _` (qspec_then `k` mp_tac) >>
+     impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+     first_assum irule >> RULE_ASSUM_TAC (REWRITE_RULE [MEM]) >> REWRITE_TAC[MEM] >> metis_tac[]) >>
+  qpat_assum `!k j. _ ==> ?len other total fits w. _` (qspecl_then [`k`,`j`] mp_tac) >>
+  impl_tac
+  >- (asm_rewrite_tac[] >> rpt conj_tac
+      >- metis_tac[]
+      >- metis_tac[] >>
+      rpt strip_tac >> `lo <= p /\ p < hi` by decide_tac >> metis_tac[]) >>
+  strip_tac >>
+  `lo <= k + 1 /\ k + 1 < hi /\ lo <= k + 2 /\ k + 2 < hi` by decide_tac >>
+  `new (k + 1) = old (k + 1) /\ new (k + 2) = old (k + 2)` by
+    (conj_tac >> qmatch_abbrev_tac `new pos = old pos` >>
+     qpat_assum `!p. lo <= p /\ p < hi ==> _` (qspec_then `pos` mp_tac) >>
+     impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+     first_assum irule >> disj1_tac >> REWRITE_TAC[MEM] >> metis_tac[]) >>
+  qexistsl_tac [`len`,`other`,`total'`,`fits`,`w`] >>
+  rpt conj_tac >> metis_tac[]
+QED
+
+val restore_decode_slices = ``
+  \opening a mids closing r.
+    if opening = closing then [(opening,SUC a,r)]
+    else (opening,SUC a,LENGTH opening.bb_instructions)::
+      MAP (\bb. (bb,0,LENGTH bb.bb_instructions)) mids ++ [(closing,0,r)]
+``;
+
+Triviality restore_decode_windows_slices:
+  extend_decode_window_ok fn opening a mids closing r <=>
+  (extend_restore_ok fn.fn_blocks opening a mids closing r ==>
+    !root. (EL a opening.bb_instructions).inst_outputs = [root] ==>
+      EVERY (\(bb,lo,hi). ^restore_decode_slice
+        (pointer_derived_vars fn {root}) root (\k. EL k bb.bb_instructions) lo hi)
+        (^restore_decode_slices opening a mids closing r))
+Proof
+  simp_tac bool_ss [extend_decode_window_ok_def, inl_decode_suffix_opcode_def, LET_THM]
+QED
+
+Theorem restore_decode_slices_prune:
+  extend_restore_ok fn.fn_blocks opening a mids closing r /\
+  extend_decode_window_ok fn opening a mids closing r ==>
+  extend_decode_window_ok (remove_unreachable_blocks fn) opening a
+    (FILTER (\bb. fn_reachable fn bb.bb_label) mids) closing r
+Proof
+  CONV_TAC (RAND_CONV (REWR_CONV restore_decode_windows_slices)) >>
+  simp_tac bool_ss [EVERY_MEM, pairTheory.FORALL_PROD, pairTheory.ELIM_UNCURRY, pairTheory.FST, pairTheory.SND] >> rpt strip_tac >>
+  rename1 `MEM (bb:basic_block,lo,hi) _` >>
+  mp_tac (BETA_RULE (Q.INST [`P` |-> `pointer_derived_vars fn {root}`,
+    `Q` |-> `pointer_derived_vars (remove_unreachable_blocks fn) {root}`,
+    `old` |-> `\k. EL k bb.bb_instructions`, `new` |-> `\k. EL k bb.bb_instructions`] restore_decode_slice_image)) >>
+  impl_tac >- (simp_tac bool_ss [inl_restore_remove_unreachable_derived] >>
+    qpat_assum `extend_decode_window_ok fn _ _ _ _ _`
+      (mp_tac o SIMP_RULE bool_ss [restore_decode_windows_slices, EVERY_MEM]) >>
+    impl_tac >- first_assum ACCEPT_TAC >> disch_then (qspec_then `root` mp_tac) >>
+    impl_tac >- first_assum ACCEPT_TAC >> disch_then (qspec_then `(bb,lo,hi)` mp_tac) >>
+    simp_tac bool_ss [pairTheory.ELIM_UNCURRY, pairTheory.FST, pairTheory.SND] >>
+    impl_tac >- (Cases_on `opening = closing` >> gvs[MEM_APPEND, MEM_MAP, MEM_FILTER] >> metis_tac[]) >>
+    BETA_TAC >> simp_tac bool_ss []) >>
+  BETA_TAC >> simp_tac bool_ss []
 QED
 
 val collapse_closed = ``\Inv:ir_function -> bool.
