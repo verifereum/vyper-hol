@@ -1,6 +1,6 @@
 Theory o2LoadElimPullbackScratch
 Ancestors
-  o2LoadElimGraphGhostsScratch o2PtrRunDriver
+  o2LoadElimGraphGhostsScratch o2PtrRunDriver o2WalkLoadElimInstructions
   loadElimRoundComposition o2DseKeyRound o2Mem2VarPtrKeepScratch dftGasInvOracleFrame
 Libs o2RunStageTermsLib
 
@@ -1137,6 +1137,116 @@ Triviality le_padded_lookup_agree:
   padded_exec_equiv A s t /\ v NOTIN A ==> lookup_var v s = lookup_var v t
 Proof
   simp[loadElimMemoryRelTheory.padded_exec_equiv_def] >> metis_tac[]
+QED
+
+Triviality le_stopped_replacement_operand_binding:
+  ^le_stage_in /\ MEM (su,original) (ZIP (supplies,C.ctx_functions)) /\
+  ^le_static_in C original s0 su R /\ k < 5 /\
+  ^le_round_static C original s0 su k /\ ^le_round_static C original s0 su (SUC k) /\
+  le_occ_prefix C original s0 oes oi os /\
+  le_stage_link C original s0 su oes os k es i s t /\
+  set selected SUBSET set (le_stage_actions su original k) /\
+  (!pa. MEM pa selected ==>
+    ?recv recv'. compute_phi_action recv (le_stage_max_id su original k)
+      (cfg_analyze original) (le_stage_result original k)
+      (load_get_read_key live (le_stage_snapshot original k).lctx_bp
+        (le_stage_snapshot original k).lctx_addr_space (normalize_operand live []) i)
+      s.vs_current_bb i = SOME (pa,recv')) /\
+  j = load_elim_inst ((le_stage_snapshot original k) with lctx_dfg := live) selected
+    (df_at NONE (le_stage_result original k) s.vs_current_bb os.vs_inst_idx) i /\
+  j <> i /\ j.inst_opcode = ASSIGN /\ j.inst_operands = [op] ==>
+  (?n. op = Lit n) \/
+  (?v w. op = Var v /\ lookup_var v s = SOME w /\ lookup_var v t = SOME w) \/
+  (?pa bb u p. op = Var pa.pa_phi_out /\ MEM pa (le_stage_actions su original k) /\
+    MEM (PhiOcc bb u p) es /\ bb.bb_label = pa.pa_join_lbl)
+Proof
+  BETA_TAC >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >> rename1 `r < 5` >>
+  qpat_assum `le_stage_link _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o PURE_REWRITE_RULE [le_stage_link_def]) >>
+  qpat_assum `r < 5` (strip_assume_tac o MATCH_MP
+    (Q.INST [`fn` |-> `original`, `su` |-> `su`] le_stage_snapshot_ok)) >>
+  qabbrev_tac `key = load_get_read_key live (le_stage_snapshot original r).lctx_bp
+    (le_stage_snapshot original r).lctx_addr_space (normalize_operand live []) i` >>
+  mp_tac (Q.INST [`ctx` |-> `le_stage_snapshot original r`,
+    `ll` |-> `df_at NONE (le_stage_result original r) s.vs_current_bb os.vs_inst_idx`]
+    loadElimFrozenStepTheory.le_visited_inst_changed) >>
+  impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC,
+    first_assum (ACCEPT_TAC o SYM), simp[Abbr `key`]]) >>
+  disch_then strip_assume_tac
+  >~ [`j = mk_nop_inst i`] >-
+    (qpat_assum `j.inst_opcode = ASSIGN` mp_tac >>
+     qpat_assum `j = mk_nop_inst i` (ONCE_REWRITE_TAC o single) >>
+     simp[readonlyMemoryArgsPropsTheory.mk_nop_inst_opcode]) >>
+  rename1 `j = mk_assign_inst i replacement` >>
+  `replacement = op` by
+    (qpat_assum `j.inst_operands = [op]` mp_tac >>
+     qpat_assum `j = mk_assign_inst i replacement` (ONCE_REWRITE_TAC o single) >>
+     simp[passSharedDefsTheory.mk_assign_inst_def]) >>
+  qpat_x_assum `replacement = op` SUBST_ALL_TAC >>
+  qpat_assum `le_padded_control (le_stage_H su original r) _ _`
+    (strip_assume_tac o REWRITE_RULE [loadElimPaddedCallsTheory.le_padded_control_normalized]) >>
+  `fn_entry_label original = SOME s0.vs_current_bb` by
+    (qpat_assum `fn_entry_state original s0`
+      (ACCEPT_TAC o cj 5 o REWRITE_RULE [o1PassLiftTheory.fn_entry_state_def])) >>
+  rename1 `lookup_block os.vs_current_bb original.fn_blocks = SOME ob`
+  >~ [`FLOOKUP (unwrap_load_lattice
+    (df_at NONE (le_stage_result original r) s.vs_current_bb os.vs_inst_idx)) key = SOME [op]`]
+  >- (`opaque_use_ok original /\ EVERY (inst_shape_ok_at ShapeO2) (fn_insts original)` by
+        (qpat_assum `o1_ctx_shape_at ShapeO2 C`
+          (mp_tac o cj 3 o REWRITE_RULE [fnScheduleContextShapeTheory.o1_ctx_shape_at_components]) >>
+         simp[listTheory.EVERY_MEM, o2PassContractTheory.o1_fn_shape_at_components,
+           o2UnitShapePropsTheory.fn_shape_ok_at_components] >>
+         `MEM original C.ctx_functions` by
+           (`MAP SND (ZIP (supplies,C.ctx_functions)) = C.ctx_functions` by simp[listTheory.MAP_ZIP] >>
+            pop_assum (ONCE_REWRITE_TAC o single o SYM) >> simp[listTheory.MEM_MAP] >>
+            qexists_tac `(su,original)` >> simp[]) >>
+         disch_then (drule_then strip_assume_tac) >> asm_rewrite_tac[]) >>
+      `os.vs_inst_idx < LENGTH ob.bb_instructions /\ fn_reachable original os.vs_current_bb` by
+        (imp_res_tac loadElimOccurrenceTheory.le_occ_prefix_active >>
+         imp_res_tac loadElimOccurrenceTheory.le_active_inst_lookup >>
+         metis_tac[optionTheory.SOME_11, loadElimLastWriterTheory.le_occ_prefix_reachable,
+           venomExecPropsTheory.lookup_block_label]) >>
+      `~is_label_operand op` by
+        (mp_tac (Q.INST [`fn` |-> `original`, `ctx` |-> `le_stage_snapshot original r`,
+           `lbl` |-> `os.vs_current_bb`, `bb` |-> `ob`, `n` |-> `os.vs_inst_idx`,
+           `k` |-> `key`] o2WalkLoadElimOperandsTheory.le_walk_singleton_operand) >>
+         impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC,
+           qpat_assum `wf_ssa original` (ACCEPT_TAC o CONJUNCT1 o REWRITE_RULE [venomWfTheory.wf_ssa_def]),
+           qpat_assum `os.vs_current_bb = s.vs_current_bb` (ONCE_REWRITE_TAC o single) >>
+             first_assum ACCEPT_TAC, decide_tac]) >> simp[]) >>
+      Cases_on `op` >- simp[]
+      >- (simp_tac (srw_ss()) [] >> rename1 `SOME [Var v]` >> DISJ1_TAC >>
+      mp_tac (Q.INST [`h` |-> `oes`, `i` |-> `oi`, `s` |-> `os`, `t` |-> `s`,
+        `G` |-> `le_stage_H su original r`, `op` |-> `Var v`,
+        `ctx` |-> `le_stage_snapshot original r`] loadElimFrozenStepTheory.le_frozen_singleton_operand_available) >>
+      impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, asm_rewrite_tac[]]) >>
+      simp[cj 2 venomStateTheory.eval_operand_def] >> disch_then strip_assume_tac >>
+      qexists_tac `w` >> asm_rewrite_tac[] >>
+      `MEM v (fn_all_vars original)` by
+        (match_mp_tac (Q.INST [`ctx` |-> `le_stage_snapshot original r`, `lbl` |-> `os.vs_current_bb`,
+          `bb` |-> `ob`, `n` |-> `os.vs_inst_idx`, `k` |-> `key`, `vs` |-> `[Var v]`]
+          loadElimRoundNamesTheory.le_analyze_point_var_source) >> simp[] >> decide_tac) >>
+      `v NOTIN le_stage_G su original r` by
+        (qpat_assum `DISJOINT (le_stage_H su original (SUC r)) _`
+           (mp_tac o Q.SPEC `v` o CONV_RULE NOT_EXISTS_CONV o
+             REWRITE_RULE [pred_setTheory.IN_DISJOINT] o CONJUNCT2 o
+             REWRITE_RULE [le_stage_H_suc, pred_setTheory.DISJOINT_UNION]) >> simp[]) >>
+      qpat_assum `le_padded_control (le_stage_G su original r) _ _`
+        (strip_assume_tac o REWRITE_RULE [loadElimPaddedCallsTheory.le_padded_control_normalized]) >>
+      drule_all_then (fn th => once_rewrite_tac [GSYM th]) le_padded_lookup_agree >>
+      first_assum ACCEPT_TAC) >> fs[cj 1 stackPlanTypesTheory.is_label_operand_def]) >>
+  DISJ2_TAC >> DISJ2_TAC >>
+  drule_then (qx_choose_then `pa` strip_assume_tac) loadElimOriginHelpersTheory.phi_action_lookup_member >>
+  `MEM pa (le_stage_actions su original r)` by fs[pred_setTheory.SUBSET_DEF] >>
+  `pa.pa_load_lbl = s.vs_current_bb` by
+    (qpat_assum `!pa. MEM pa selected ==> _` (drule_then strip_assume_tac) >>
+     drule_then (ACCEPT_TAC o cj 2) loadElimOriginHelpersTheory.compute_phi_action_origin) >>
+  mp_tac (Q.INST [`fn` |-> `le_stage_fn su original r`, `su` |-> `le_stage_supply su original r`,
+    `m` |-> `le_stage_max_id su original r`, `ctx` |-> `le_stage_visit su original r`,
+    `snapshot` |-> `le_stage_snapshot original r`] loadElimLatestJoinTheory.le_reached_collected_action_latest_join) >>
+  impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, asm_rewrite_tac[]]) >>
+  disch_then (qx_choosel_then [`pre`,`tail`,`bb`,`u`,`p`] strip_assume_tac) >>
+  qexistsl_tac [`pa`,`bb`,`u`,`p`] >> simp[listTheory.MEM_APPEND]
 QED
 
 Triviality le_return_round_zero:
