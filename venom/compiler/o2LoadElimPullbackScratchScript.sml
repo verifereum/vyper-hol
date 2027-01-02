@@ -1130,7 +1130,100 @@ Theorem le_whole_stage_return_restore:
       le_ghost_captures (le_stage_actions su f.cf_fn k) oes' gs'
         (FST (^le_return_ghosts f' tn')) (SND (^le_return_ghosts f' tn')).t_var)
 Proof
-  cheat
+  BETA_TAC >> strip_tac >>
+  qpat_assum `le_saved_pair _ _ _ _ _ _ _ _ _`
+    (fn th => MAP_EVERY (assume_tac o C cj (REWRITE_RULE [le_saved_pair_def] th)) [1,3]) >>
+  `active_inst f.cf_fn f.cf_inst f.cf_state` by
+    metis_tac[loadElimOccurrenceTheory.le_occ_prefix_active] >>
+  `f.cf_state.vs_inst_idx < LENGTH bb.bb_instructions /\
+    EL f.cf_state.vs_inst_idx bb.bb_instructions = f.cf_inst` by
+    metis_tac[loadElimOccurrenceTheory.le_active_inst_lookup, optionTheory.SOME_11] >>
+  `~is_terminator f.cf_inst.inst_opcode` by metis_tac[venomExecProofsTheory.is_terminator_not_invoke] >>
+  qabbrev_tac `occ = StepOcc bb f.cf_state.vs_inst_idx invoke_fuel f.cf_state source_post` >>
+  qexistsl [`oes ++ [occ]`,`gs ++ [^le_return_ghosts f tn]`,
+    `source_post with vs_inst_idx := SUC f.cf_state.vs_inst_idx`] >>
+  BETA_TAC >> simp[] >>
+  `LENGTH gs = LENGTH oes /\ oes <> [] /\ gs <> []` by
+    (fs[le_ghost_history_def] >> Cases_on `gs` >> fs[]) >>
+  `!n. SUC n = LENGTH oes ==> EL n gs = (f.cf_prov,caller_tn)` by
+    (rpt strip_tac >> `n = PRE (LENGTH gs)` by decide_tac >>
+     metis_tac[listTheory.LAST_EL]) >>
+  `taint_var_bounded f.cf_tvar` by
+    metis_tac[frameExecutionHistoryTheory.frame_history_erasure,
+      frameRelocationTaintBoundsTheory.frame_reachable_taint_var_bounded] >>
+  `DISJOINT (le_stage_H su f.cf_fn 5) (set f.cf_inst.inst_outputs)` by
+    (fs[pred_setTheory.IN_DISJOINT] >>
+     metis_tac[venomExecPropsTheory.lookup_block_MEM, listTheory.EL_MEM,
+       cfgTransformProofsTheory.inst_output_in_fn_all_vars]) >>
+  rpt conj_tac
+  >- (simp[Abbr `occ`] >> metis_tac[cj 2 loadElimOccurrenceTheory.le_occ_prefix_rules])
+  >- (`EVERY (le_occ_nonexempt mem_check_exempt f.cf_fn) [occ]` suffices_by simp[] >>
+      PURE_REWRITE_TAC [loadElimSitesTheory.le_occ_nonexempt_visits] >>
+      simp[o2HistoryTraceBridgeTheory.le_occ_visits_def, Abbr `occ`])
+  >- (qpat_assum `le_ghost_history _ _ oes gs` (strip_assume_tac o REWRITE_RULE [le_ghost_history_def]) >>
+      simp[le_ghost_history_def, listTheory.EVERY_APPEND,
+        frameRelocationTaintBoundsTheory.taint_var_bounded_restrict] >>
+      conj_tac >> rpt gen_tac >> strip_tac
+      >- (Cases_on `SUC n < LENGTH oes`
+          >- (fs[listTheory.EL_APPEND_EQN] >> metis_tac[prim_recTheory.LESS_SUC]) >>
+          `SUC n = LENGTH oes /\ n < LENGTH gs` by decide_tac >>
+          fs[listTheory.EL_APPEND_EQN, Abbr `occ`])
+      >- (Cases_on `SUC n < LENGTH oes`
+          >- (fs[listTheory.EL_APPEND_EQN] >> metis_tac[prim_recTheory.LESS_SUC]) >>
+          `SUC n = LENGTH oes` by decide_tac >>
+          fs[listTheory.EL_APPEND_EQN, Abbr `occ`] >> metis_tac[]))
+  >- (PURE_REWRITE_TAC [le_history_only_visits_def] >> rpt gen_tac >> strip_tac >>
+      Cases_on `SUC n < LENGTH oes`
+      >- (`n < LENGTH gs` by decide_tac >>
+          fs[listTheory.EL_APPEND_EQN, listTheory.TAKE_APPEND1, le_history_only_visits_def] >>
+          metis_tac[]) >>
+      `SUC n = LENGTH oes /\ n < LENGTH gs` by fs[] >>
+      fs[listTheory.EL_APPEND_EQN, listTheory.TAKE_APPEND1, Abbr `occ`] >>
+      metis_tac[])
+  >- (`le_occ_visits (oes ++ [occ]) = h` by
+        simp[o2HistoryTraceBridgeTheory.le_occ_visits_append, o2HistoryTraceBridgeTheory.le_occ_visits_def,
+             Abbr `occ`] >>
+      asm_rewrite_tac[] >> metis_tac[cj 5 frameExecutionHistoryTheory.frame_history_rules])
+  >- (irule (cj 5 (Q.SPEC `F` ptrDisciplineTheory.frame_reachable_while_rules)) >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      qexistsl [`G`,`PG`,`child`,`return_fuel`,`ret`,`ri`,`s`,`child_end`] >> simp[])
+  >- (fs[le_frame_ghosts_def, finite_mapTheory.FLOOKUP_DRESTRICT] >> rpt strip_tac >>
+      Cases_on `v IN set f.cf_inst.inst_outputs` >> simp[] >>
+      metis_tac[]) >>
+  rpt strip_tac >>
+  qpat_assum `!k. k < 5 ==> _ /\ _ /\ le_ghost_captures _ _ _ _ _`
+    (strip_assume_tac o C MATCH_MP (ASSUME “k < 5”) o SPEC “k:num”) >>
+  PURE_REWRITE_TAC [le_ghost_captures_def] >>
+  MAP_EVERY qx_gen_tac [`pa`,`pre`,`join`,`u`,`p`,`suffix`,`y`] >> strip_tac >>
+  `pa.pa_phi_out IN le_stage_G su f.cf_fn k` by
+    (qpat_assum `!pa. MEM pa _ ==> _` (qspec_then `pa` mp_tac) >> simp[]) >>
+  `pa.pa_phi_out IN le_stage_H su f.cf_fn 5` by
+    (qpat_assum `le_stage_G su f.cf_fn k SUBSET _`
+       (qspec_then `pa.pa_phi_out` mp_tac o REWRITE_RULE [pred_setTheory.SUBSET_DEF]) >> simp[]) >>
+  `pa.pa_phi_out NOTIN set f.cf_inst.inst_outputs` by
+    (qpat_assum `DISJOINT (le_stage_H su f.cf_fn 5) (set f.cf_inst.inst_outputs)`
+       (mp_tac o REWRITE_RULE [pred_setTheory.DISJOINT_ALT]) >>
+     disch_then (qspec_then `pa.pa_phi_out` mp_tac) >> asm_rewrite_tac[]) >>
+  qspec_then `suffix` strip_assume_tac listTheory.SNOC_CASES
+  >- (qpat_x_assum `oes ++ [occ] = _` (mp_tac o Q.AP_TERM `LAST`) >>
+      simp[Abbr `occ`, rich_listTheory.LAST_APPEND_NOT_NIL, GSYM listTheory.APPEND_ASSOC]) >>
+  rename1 `suffix = SNOC last tail` >>
+  `pre ++ PhiOcc join u p :: suffix = (pre ++ PhiOcc join u p :: tail) ++ [last]` by
+    (qpat_assum `suffix = SNOC last tail` SUBST1_TAC >>
+     PURE_REWRITE_TAC [listTheory.SNOC_APPEND, GSYM listTheory.APPEND_ASSOC, listTheory.APPEND] >> REFL_TAC) >>
+  `oes = pre ++ PhiOcc join u p :: tail /\ last = occ` by
+    (qpat_x_assum `oes ++ [occ] = _` mp_tac >>
+     qpat_assum `pre ++ PhiOcc join u p :: suffix = _` SUBST1_TAC >>
+     PURE_REWRITE_TAC [GSYM listTheory.SNOC_APPEND, listTheory.SNOC_11] >> metis_tac[]) >>
+  `PRE (LENGTH pre) < LENGTH gs` by fs[] >>
+  simp[finite_mapTheory.FLOOKUP_DRESTRICT, listTheory.EL_APPEND_EQN] >>
+  qpat_assum `le_ghost_captures _ oes gs _ _`
+    (qspecl_then [`pa`,`pre`,`join`,`u`,`p`,`tail`,`y`] mp_tac o
+      REWRITE_RULE [le_ghost_captures_def]) >>
+  simp[] >> fs[listTheory.MEM_SNOC] >>
+  disch_then match_mp_tac >> rpt strip_tac >>
+  qpat_assum `!b x z. MEM (PhiOcc b x z) tail \/ _ ==> _`
+    (qspecl_then [`b`,`x`,`z`] mp_tac) >> simp[]
 QED
 
 Theorem le_round_revert_forward_pair:
