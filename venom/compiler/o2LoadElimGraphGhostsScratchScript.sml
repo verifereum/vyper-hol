@@ -3036,3 +3036,148 @@ Proof
   mp_tac (Q.INST [`a` |-> `w2n (w:256 word)`,`v:string` |-> `y:string`,`b:num` |-> `base_addr:num`,
      `gs` |-> `gh:((string |-> num # num) # taint) list`] le_used_word_operand_record) >> unabbrev_all_tac >> fs[ADD_COMM]
 QED
+
+Theorem le_memory_join_pred_op_ghost:
+  ^le_in /\ ^le_lo /\ ^le_S /\ o2_setfmp_run_ok C vs /\
+  fn_entry_state fn s0 /\ le_sites_at ex C fn s0 /\
+  FINITE R /\ affine_pointer_ops fn R /\
+  (!inst out rest. MEM inst (fn_insts fn) /\
+    (inst.inst_opcode = ALLOCA \/ inst.inst_opcode = DALLOCA \/ inst.inst_opcode = BUMP) /\
+    inst.inst_outputs = out::rest ==> out IN R) /\
+  non_mem_addr_ok fn R /\ EVERY (o2_ptr_ok P) C.ctx_functions /\
+  le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function fn /\
+  ctx.lctx_bp = bp_analyze (cfg_analyze fn) fn /\ wf_alias_sets ctx.lctx_aliases /\
+  ctx.lctx_addr_space = AddrSp_Memory /\
+  le_ghost_history fn PG es' gs' /\ le_history_only_visits vs C stk fn PG es' gs' /\
+  es' = h ++ tail /\ h <> [] /\ le_occ_prefix C fn s0 h i s /\
+  FLOOKUP (unwrap_load_lattice (df_at NONE (load_analyze ctx fn)
+    s.vs_current_bb s.vs_inst_idx)) key = SOME ops /\ 1 < LENGTH ops /\
+  h = pre ++ PhiOcc join u p :: suffix /\ pre <> [] /\
+  join.bb_label = find_join_block (cfg_analyze fn) {} s.vs_current_bb /\
+  (!b x y. MEM (PhiOcc b x y) suffix ==> b.bb_label <> join.bb_label) /\
+  u.vs_prev_bb = SOME pred /\
+  FLOOKUP (unwrap_load_lattice (df_boundary NONE (load_analyze ctx fn) pred)) key = SOME [op] /\
+  (^le_ghost_load_demand ex C fn fn s0 ctx es' gs') h s key ==>
+  ?a. le_key_address_at (le_occ_site ctx.lctx_dfg fn h s) AddrSp_Memory key s = SOME a /\
+      op_prov (FST (EL (PRE (LENGTH pre)) gs')) op = NONE /\
+      op_taint (SND (EL (PRE (LENGTH pre)) gs')) op =
+        mem_word_taint (SND (EL (PRE (LENGTH h)) gs')).t_mem a
+Proof
+  BETA_TAC >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `fn_entry_label fn = SOME s0.vs_current_bb` by fs[fn_entry_state_def] >>
+  drule_then (qspec_then `ctx` assume_tac)
+    loadElimBoundaryProvenanceTheory.le_analyze_accumulating_fixpoint >>
+  `le_occ_prefix C fn s0 (pre ++ PhiOcc join u p :: suffix) i s` by metis_tac[] >>
+  drule_all_then (qx_choosel_then [`ht`,`pb`,`j`,`t`,`kt`] strip_assume_tac)
+    loadElimOccurrencePredecessorTheory.le_occ_prefix_phi_predecessor >>
+  `t.vs_current_bb = pred /\ j = EL t.vs_inst_idx pb.bb_instructions` by
+    metis_tac[lookup_block_label,le_occ_prefix_active,le_active_inst_lookup,optionTheory.SOME_11] >>
+  `(^le_tab ctx fn t key) = SOME [op]` by
+    (BETA_TAC >> mp_tac (Q.INST [`es` |-> `ht`,`i` |-> `j`,`s` |-> `t`]
+       loadElimExitCurrentnessTheory.le_occ_prefix_exit_singleton_lookup) >> simp[]) >>
+  mp_tac (Q.INST [`h` |-> `ht`,`i` |-> `j`,`s` |-> `t`]
+    (BETA_RULE le_memory_singleton_retained_generation)) >>
+  impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, fs[]]) >>
+  disch_then (qx_choosel_then [`front`,`gb`,`gn`,`gk`,`gu`,`gv`,`mid`] strip_assume_tac) >>
+  mp_tac (Q.INST [`ops` |-> `ops`] le_occ_latest_join_generation) >>
+  impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[]]) >>
+  disch_then (qx_choosel_then [`cut`,`ob`,`on`,`ok`,`ou`,`ov`,`om`,`gen`] strip_assume_tac) >>
+  qabbrev_tac `g = StepOcc gb gn gk gu gv` >>
+  qabbrev_tac `other = StepOcc ob on ok ou ov` >>
+  qabbrev_tac `term = StepOcc pb t.vs_inst_idx kt t u` >>
+  `om = mid ++ [term]` by
+    (`front ++ [g] ++ (mid ++ [term]) = cut ++ other :: om` by
+       (qpat_assum `pre = cut ++ other :: om` (SUBST1_TAC o SYM) >>
+        qpat_assum `pre = ht ++ [term]` SUBST1_TAC >> qpat_assum `ht = front ++ g :: mid` SUBST1_TAC >>
+        simp[GSYM APPEND_ASSOC]) >>
+     pop_assum (strip_assume_tac o REWRITE_RULE[APPEND_EQ_APPEND_MID])
+     >- (`MEM other (mid ++ [term])` by
+           (qpat_assum `mid ++ [term] = l ++ other :: om` SUBST1_TAC >> simp[]) >>
+         pop_assum mp_tac >> simp[MEM_APPEND] >>
+         strip_tac >- (qpat_assum `EVERY _ mid` (qspec_then `other` mp_tac o REWRITE_RULE[EVERY_MEM]) >>
+           simp[Abbr `other`,cj 1 loadElimHomogeneousCurrentnessTheory.le_retained_key_occ_def] >> metis_tac[]) >>
+         fs[Abbr `other`,Abbr `term`] >>
+         metis_tac[loadElimExitCurrentnessTheory.le_configured_terminator_no_generation]) >>
+     Cases_on `l` >- fs[] >>
+     `MEM g om` by (qpat_x_assum `other :: om = _` mp_tac >> simp[] >> metis_tac[MEM_APPEND,MEM]) >>
+     `le_retained_key_occ ctx fn key (\_. T) g` by metis_tac[EVERY_MEM,MEM_APPEND] >>
+     pop_assum mp_tac >> simp[Abbr `g`,cj 1 loadElimHomogeneousCurrentnessTheory.le_retained_key_occ_def] >> metis_tac[]) >>
+  qabbrev_tac `post = term :: PhiOcc join u p :: suffix` >>
+  `h = front ++ StepOcc gb gn gk gu gv :: (mid ++ post) /\
+    EVERY (le_retained_key_occ ctx fn key (\_. T)) (mid ++ post)` by
+    (conj_tac
+     >- (qpat_assum `h = pre ++ _` SUBST1_TAC >> qpat_assum `pre = ht ++ [term]` SUBST1_TAC >>
+         qpat_assum `ht = front ++ g :: mid` SUBST1_TAC >> simp[Abbr `g`,Abbr `post`,GSYM APPEND_ASSOC]) >>
+     qpat_assum `EVERY _ (om ++ _)` mp_tac >>
+     qpat_assum `om = _` SUBST1_TAC >> simp[Abbr `post`,GSYM APPEND_ASSOC]) >>
+  drule_all_then (qx_choosel_then [`m`,`V`,`visits`,`rest`] strip_assume_tac)
+    (BETA_RULE le_memory_demanded_interval) >>
+  drule_all_then (qx_choose_then `w` strip_assume_tac)
+    (Q.INST [`mid` |-> `mid ++ post`] (BETA_RULE le_memory_retained_generation_geometry)) >>
+  qpat_assum `EVERY (le_occ_keeps _ _) (mid ++ post)` (strip_assume_tac o REWRITE_RULE[EVERY_APPEND]) >>
+  `le_word_kept AddrSp_Memory (w2n w) (mid ++ post)` by
+    (mp_tac (Q.INST [`es` |-> `es'`,`gs` |-> `gs'`] (BETA_RULE le_used_word_kept)) >>
+     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     disch_then (qspecl_then [`front`,`gb`,`gn`,`gk`,`gu`,`gv`,`mid ++ post`,
+                             `tail`,`i`,`s`,`key`,`op`,`w`] mp_tac) >>
+     qpat_assum `h = front ++ _` (SUBST1_TAC o SYM) >> simp[APPEND_ASSOC]) >>
+  `le_word_kept AddrSp_Memory (w2n w) mid /\ le_word_kept AddrSp_Memory (w2n w) post` by
+    (fs[le_word_kept_def,MEM_APPEND] >> metis_tac[]) >>
+  `SUC (PRE (LENGTH front)) = LENGTH front /\ LENGTH front < LENGTH h /\
+    EL (LENGTH front) h = StepOcc gb gn gk gu gv` by
+    (qpat_assum `h = front ++ _` SUBST1_TAC >> simp[EL_APPEND_EQN] >>
+     Cases_on `front` >> fs[]) >>
+  `le_ghost_history fn PG h (TAKE (LENGTH h) gs') /\
+    le_history_only_visits vs C stk fn PG h (TAKE (LENGTH h) gs')` by
+    metis_tac[le_ghost_history_prefix,le_history_only_visits_prefix] >>
+  drule_all_then strip_assume_tac
+    (Q.INST [`es` |-> `h`,`at` |-> `LENGTH (front:le_occurrence list)`] le_ghost_step_occ_valid) >>
+  `le_op_ghost AddrSp_Memory (EL (LENGTH front) gs') (w2n w) op` by
+    (`inst_wf (EL gn gb.bb_instructions)` by
+       metis_tac[venomExecProofsTheory.fn_inst_wf_every_bb,lookup_block_MEM,EVERY_EL] >>
+     qpat_x_assum `le_transfer_generates _ _ _ op`
+       (strip_assume_tac o REWRITE_RULE[loadElimTransferProvenanceTheory.le_transfer_generates_def])
+     >| map (fn (opcode,ghost,extra) =>
+       mp_tac (Q.INST [`inst` |-> `EL gn gb.bb_instructions`] opcode) >> simp[] >> strip_tac >>
+       mp_tac (Q.INST (extra @ [`es` |-> `h`, `gs` |-> `TAKE (LENGTH (h:le_occurrence list)) gs'`,
+         `ix` |-> `PRE (LENGTH (front:le_occurrence list))`, `inst` |-> `EL gn gb.bb_instructions`, `bb` |-> `gb`,
+         `n` |-> `gn`, `k` |-> `gk`, `u` |-> `gu`, `v` |-> `gv`]) ghost) >>
+       qpat_x_assum `eval_operand (HD _) gu = SOME w` mp_tac >> simp[EL_TAKE,EL_APPEND_EQN])
+       [(le_configured_load_opcode,le_memory_mload_generator_ghost,[`x` |-> `out`]),
+        (loadElimConfiguredGenerationTheory.le_configured_store_opcode,le_memory_mstore_generator_ghost,[])]) >>
+  `h = ht ++ post` by
+    (qpat_assum `h = pre ++ _` SUBST1_TAC >> qpat_assum `pre = ht ++ [term]` SUBST1_TAC >>
+     simp[Abbr `post`,GSYM APPEND_ASSOC]) >>
+  `le_op_ghost AddrSp_Memory (EL (PRE (LENGTH ht)) gs') (w2n w) op` by
+    (mp_tac (Q.INST [`a` |-> `w2n (w:bytes32)`, `tail` |-> `post ++ tail`,
+       `es` |-> `es'`,`gs` |-> `gs'`,`i` |-> `j`,`s` |-> `t`] le_memory_retained_ghost_suffix) >>
+     `es' = ht ++ (post ++ tail)` by simp[APPEND_ASSOC] >>
+     qpat_assum `ht = _` (SUBST1_TAC o SYM) >>
+     impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[EVERY_APPEND]) >>
+     simp[]) >>
+  `ht <> [] /\ PRE (LENGTH pre) = LENGTH ht /\ SUC (PRE (LENGTH ht)) = LENGTH ht /\
+    LENGTH ht < LENGTH es' /\ EL (LENGTH ht) es' = term` by
+    (qpat_assum `es' = _` SUBST1_TAC >> qpat_assum `h = pre ++ _` SUBST1_TAC >>
+     qpat_assum `pre = ht ++ _` SUBST1_TAC >> simp[Abbr `term`,EL_APPEND_EQN,LENGTH_NIL] >>
+     fs[] >> decide_tac) >> pop_assum strip_assume_tac >>
+  `EL (LENGTH ht) es' = StepOcc pb t.vs_inst_idx kt t u` by
+    (qpat_assum `EL (LENGTH ht) es' = term` mp_tac >> simp[Abbr `term`]) >>
+  `EL (PRE (LENGTH pre)) gs' = EL (PRE (LENGTH ht)) gs'` by
+    (mp_tac (Q.INST [`es` |-> `es'`,`gs` |-> `gs'`,`bb` |-> `pb`,`m` |-> `t.vs_inst_idx`,
+       `k` |-> `kt`,`u` |-> `t`,`t` |-> `u`,`ix` |-> `PRE (LENGTH (ht:le_occurrence list))`]
+       le_ghost_history_ordinary_step) >>
+     `is_terminator (EL t.vs_inst_idx pb.bb_instructions).inst_opcode /\
+      (EL t.vs_inst_idx pb.bb_instructions).inst_opcode <> INVOKE` by
+       metis_tac[venomExecProofsTheory.is_terminator_not_invoke] >> pop_assum strip_assume_tac >>
+     impl_tac >- (qpat_assum `SUC (PRE (LENGTH ht)) = LENGTH ht` SUBST1_TAC >>
+                  rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     Cases_on `EL (PRE (LENGTH ht)) gs'` >> asm_rewrite_tac[le_ghost_step_def]) >>
+  `mem_word_taint (SND (EL (PRE (LENGTH ht)) gs')).t_mem (w2n w) =
+    mem_word_taint (SND (EL (PRE (LENGTH h)) gs')).t_mem (w2n w)` by
+    (mp_tac (Q.INST [`es` |-> `es'`,`gs` |-> `gs'`,`pre` |-> `ht`,`mid` |-> `post`,
+       `a` |-> `w2n (w:bytes32)`] le_ghost_history_word_kept) >>
+     qpat_assum `h = ht ++ post` (SUBST1_TAC o SYM) >> fs[EVERY_APPEND]) >>
+  qexists_tac `w2n w` >> conj_tac >- first_assum ACCEPT_TAC >>
+  qpat_assum `EL (PRE (LENGTH pre)) gs' = _` SUBST1_TAC >>
+  Cases_on `EL (PRE (LENGTH ht)) gs'` >> fs[le_op_ghost_def,le_space_taint_def]
+QED
