@@ -704,7 +704,239 @@ Proof
   metis_tac[frameInvokeReturnTheory.matched_run_invoke_return]
 QED
 
+Triviality le_return_link_instruction:
+  wf_function original /\ wf_function fn /\ le_round_body_rewrites original fn /\
+  (!ob bb. MEM ob original.fn_blocks /\ MEM bb fn.fn_blocks /\
+     ob.bb_label = bb.bb_label ==> LENGTH ob.bb_instructions <= LENGTH bb.bb_instructions) /\
+  le_round_position original fn H os s /\
+  active_inst original invoke_inst os /\ active_inst fn i s /\
+  invoke_inst.inst_opcode = INVOKE ==>
+  i = invoke_inst
+Proof
+  strip_tac >>
+  `os.vs_current_bb = s.vs_current_bb` by
+    metis_tac[loadElimPaddedCallsTheory.le_padded_control_normalized] >>
+  `get_instruction bb os.vs_inst_idx = SOME invoke_inst /\
+    get_instruction tb s.vs_inst_idx = SOME i` by
+    (simp[get_instruction_def] >>
+     metis_tac[loadElimOccurrenceTheory.le_active_inst_lookup, optionTheory.SOME_11]) >>
+  `LENGTH bb.bb_instructions <= LENGTH tb.bb_instructions` by
+    metis_tac[venomExecPropsTheory.lookup_block_MEM, venomExecPropsTheory.lookup_block_label] >>
+  mp_tac (Q.INST [`fn` |-> `original`, `out` |-> `fn`, `n` |-> `os.vs_inst_idx`,
+    `m` |-> `s.vs_inst_idx`, `bb` |-> `bb`, `tb` |-> `tb`, `lbl` |-> `s.vs_current_bb`,
+    `i` |-> `invoke_inst`] loadElimStaticPointClosureTheory.le_round_body_rewrite_at) >>
+  impl_tac >- (rpt conj_tac >> metis_tac[]) >>
+  disch_then (qx_choose_then `rewritten` strip_assume_tac) >>
+  `rewritten = i` by metis_tac[optionTheory.SOME_11] >> gvs[]
+QED
+
+Triviality le_return_virtual_bind:
+  ^le_return_inputs C os invoke_inst child ret child_end invoke_fuel source_post /\
+  padded_exec_equiv H os t /\
+  (!nm ops. decode_invoke invoke_inst = SOME (nm,ops) ==>
+     eval_operands ops os = eval_operands ops t) /\
+  EVERY (\f. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts f)) C.ctx_functions /\
+  EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts child) /\
+  padded_exec_equiv Hchild child_end target_end /\
+  bind_outputs invoke_inst.inst_outputs ret.iret_values
+    (adopt_return_fmp ret (merge_callee_state t target_end)) = SOME target_post ==>
+  ?post. step_inst invoke_fuel C invoke_inst t = OK post /\
+    padded_exec_equiv {} post target_post
+Proof
+  BETA_TAC >> strip_tac >>
+  `eval_operands ops t = SOME args` by metis_tac[] >>
+  drule_all loadElimPaddedCallsTheory.le_padded_setup_total >>
+  disch_then (qx_choose_then `virt_entry` strip_assume_tac) >>
+  `?virt_end. run_blocks invoke_fuel C child virt_entry = IntRet ret virt_end /\
+    padded_exec_equiv {} child_end virt_end` by
+    (mp_tac (Q.INST [`s` |-> `entry`, `t` |-> `virt_entry`, `fn` |-> `child`,
+       `fuel` |-> `invoke_fuel`, `C` |-> `C`] loadElimPaddedCallsTheory.le_padded_run_blocks) >>
+     asm_rewrite_tac[] >> Cases_on `run_blocks invoke_fuel C child virt_entry` >>
+     simp[stateEquivTheory.lift_result_def] >> metis_tac[]) >>
+  `padded_exec_equiv Hchild target_end virt_end` by
+    metis_tac[loadElimMemoryRelTheory.padded_exec_equiv_sym,
+      loadElimMemoryRelTheory.padded_exec_equiv_trans,
+      loadElimPaddedCallsTheory.le_padded_full_weaken] >>
+  `le_padded_control {} t t` by
+    simp[loadElimPaddedNoncallTheory.le_padded_control_def, loadElimMemoryRelTheory.padded_exec_equiv_refl] >>
+  `le_padded_control {} (adopt_return_fmp ret (merge_callee_state t target_end))
+    (adopt_return_fmp ret (merge_callee_state t virt_end))` by
+    metis_tac[loadElimPaddedCallsTheory.le_padded_return_control] >>
+  drule_all loadElimPaddedCallsTheory.le_padded_bind_total >>
+  disch_then (qx_choose_then `post` strip_assume_tac) >>
+  qexists_tac `post` >> conj_tac
+  >- metis_tac[frameInvokeReturnTheory.matched_run_invoke_return] >>
+  fs[loadElimPaddedNoncallTheory.le_padded_control_def] >>
+  metis_tac[loadElimMemoryRelTheory.padded_exec_equiv_sym]
+QED
+
+Triviality le_padded_lookup_agree:
+  padded_exec_equiv A s t /\ v NOTIN A ==> lookup_var v s = lookup_var v t
+Proof
+  simp[loadElimMemoryRelTheory.padded_exec_equiv_def] >> metis_tac[]
+QED
+
+Triviality le_return_round_zero:
+  le_round_at su caller 0 = (caller,su)
+Proof
+  simp[le_round_at_def]
+QED
+
+Triviality le_return_stage_positions:
+  (!k. k <= 5 ==> ^le_round_static C caller s0 su k) /\
+  states 0 = os /\ histories 0 = oes /\ insts 0 = invoke_inst /\
+  (!k. k < 5 ==>
+    le_stage_link C caller s0 su oes os k (histories k) (insts k)
+      (states k) (states (SUC k))) /\
+  active_inst (le_stage_fn su caller 5) invoke_inst (states 5) /\
+  invoke_inst.inst_opcode = INVOKE ==>
+  (!k. k <= 5 ==>
+    active_inst (le_stage_fn su caller k) invoke_inst (states k) /\
+    le_round_position caller (le_stage_fn su caller k)
+      (le_stage_H su caller k) os (states k) /\
+    le_padded_control (le_stage_H su caller k) (os with vs_inst_idx := 0)
+      (states k with vs_inst_idx := 0) /\
+    (!v. MEM (Var v) invoke_inst.inst_operands ==>
+      lookup_var v os = lookup_var v (states k)))
+Proof
+  BETA_TAC >> strip_tac >>
+  `active_inst caller invoke_inst os` by
+    (qpat_assum `!k. k < 5 ==> le_stage_link _ _ _ _ _ _ _ _ _ _ _`
+       (mp_tac o MATCH_MP loadElimOccurrenceTheory.le_occ_prefix_active o CONJUNCT1 o
+        SIMP_RULE (srw_ss()) [le_stage_link_def, le_return_round_zero] o SPEC “0:num”) >>
+     simp[]) >>
+  qpat_assum `!k. k <= 5 ==> le_round_closure caller _ _ /\ _`
+    (assume_tac o CONJUNCT1 o CONJUNCT1 o
+      SIMP_RULE (srw_ss()) [le_return_round_zero] o SPEC “0:num”) >>
+  gen_tac >> strip_tac >>
+  qpat_assum `!k. k <= 5 ==> le_round_closure caller _ _ /\ _` (qspec_then `k` mp_tac) >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  strip_tac >>
+  `active_inst (le_stage_fn su caller k) invoke_inst (states k) /\
+   le_round_position caller (le_stage_fn su caller k) (le_stage_H su caller k) os (states k)` by
+    (Cases_on `k < 5`
+     >- (qpat_assum `!k. k < 5 ==> le_stage_link _ _ _ _ _ _ _ _ _ _ _`
+           (strip_assume_tac o REWRITE_RULE [le_stage_link_def] o C MATCH_MP (ASSUME “k < 5”) o SPEC “k:num”) >>
+         drule_then assume_tac loadElimOccurrenceTheory.le_occ_prefix_active >>
+         `insts k = invoke_inst` by
+           (match_mp_tac (Q.INST [`original` |-> `caller`, `os` |-> `os`, `s` |-> `states (k:num)`,
+              `fn` |-> `le_stage_fn su caller k`, `H` |-> `le_stage_H su caller k`]
+              le_return_link_instruction) >>
+            rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[]]) >>
+         BETA_TAC >> fs[] >> qexistsl_tac [`bb`, `tb`] >> asm_rewrite_tac[]) >>
+     `k = 5` by decide_tac >>
+     qpat_x_assum `k = 5` SUBST_ALL_TAC >> conj_tac >- first_assum ACCEPT_TAC >>
+     `le_stage_H su caller 5 = le_stage_H su caller 4 UNION le_stage_G su caller 4` by
+       (mp_tac (Q.INST [`su` |-> `su`, `fn` |-> `caller`, `k` |-> `4`] le_stage_H_suc) >> simp[]) >>
+     qpat_assum `!k. k < 5 ==> le_stage_link _ _ _ _ _ _ _ _ _ _ _`
+       (fn th => let val link =
+                    SIMP_RULE bool_ss [DECIDE “SUC 4 = 5”] (REWRITE_RULE [le_stage_link_def]
+                      (MATCH_MP (SPEC “4:num” th) (DECIDE “4 < 5”)))
+                  in MAP_EVERY (assume_tac o C cj link) [3,4,5,6] end) >>
+     PURE_ASM_REWRITE_TAC[] >>
+     match_mp_tac (Q.INST [`fn` |-> `le_stage_fn su caller 4`, `s` |-> `states 4`]
+       loadElimRoundHistoryTheory.le_round_position_trans) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  asm_rewrite_tac[] >>
+  conj_tac >- (qexistsl_tac [`bb`, `tb`] >> asm_rewrite_tac[]) >>
+  rpt strip_tac >>
+  `MEM v (fn_all_vars caller)` by
+    (qpat_assum `active_inst caller invoke_inst os`
+       (strip_assume_tac o MATCH_MP (Q.SPECL [`caller`, `invoke_inst`] venomFnInstsProofsTheory.fn_insts_mem_block) o
+          MATCH_MP contextActiveInstPropsTheory.active_inst_mem_fn_insts) >>
+     rename1 `MEM invoke_inst ib.bb_instructions` >>
+     match_mp_tac (Q.SPECL [`caller`, `ib`, `invoke_inst`, `v`]
+       cfgTransformProofsTheory.inst_operand_var_in_fn_all_vars) >> asm_rewrite_tac[]) >>
+  `v NOTIN le_stage_H su caller k` by
+    (mp_tac (ASSUME “DISJOINT (le_stage_H su caller k) (set (fn_all_vars caller))”) >>
+     REWRITE_TAC [pred_setTheory.IN_DISJOINT] >>
+     disch_then (mp_tac o Q.SPEC `v` o CONV_RULE NOT_EXISTS_CONV) >> simp[]) >>
+  qpat_assum `le_padded_control (le_stage_H su caller k) _ _`
+    (strip_assume_tac o REWRITE_RULE [loadElimPaddedCallsTheory.le_padded_control_normalized]) >>
+  match_mp_tac (Q.INST [`A` |-> `le_stage_H su caller k`] le_padded_lookup_agree) >> asm_rewrite_tac[]
+QED
+
+Triviality le_return_step_posts:
+  ^le_return_inputs C os invoke_inst child ret child_end invoke_fuel source_post /\
+  EVERY (\f. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts f)) C.ctx_functions /\
+  EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts child) /\
+  (!k. k <= 5 ==>
+    le_padded_control (le_stage_H su caller k) (os with vs_inst_idx := 0)
+      (states k with vs_inst_idx := 0) /\
+    (!v. MEM (Var v) invoke_inst.inst_operands ==> lookup_var v os = lookup_var v (states k))) /\
+  (!k. k < 5 ==> le_padded_control (le_stage_G su caller k)
+    (states k with vs_inst_idx := 0) (states (SUC k) with vs_inst_idx := 0)) /\
+  padded_exec_equiv Hchild child_end target_end /\
+  bind_outputs invoke_inst.inst_outputs ret.iret_values
+    (adopt_return_fmp ret (merge_callee_state (states 5) target_end)) = SOME target_post ==>
+  ?posts.
+    (!k. k <= 5 ==> step_inst invoke_fuel C invoke_inst (states k) = OK (posts k) /\
+      le_padded_control (le_stage_H su caller k) (source_post with vs_inst_idx := 0)
+        (posts k with vs_inst_idx := 0)) /\
+    padded_exec_equiv {} (posts 5) target_post /\
+    (!k. k < 5 ==> le_padded_control (le_stage_G su caller k)
+      (posts k with vs_inst_idx := 0)
+      ((if SUC k = 5 then target_post else posts (SUC k)) with vs_inst_idx := 0))
+Proof
+  BETA_TAC >> strip_tac >>
+  `~is_terminator invoke_inst.inst_opcode` by metis_tac[venomExecProofsTheory.is_terminator_not_invoke] >>
+  `invoke_inst.inst_opcode <> MEMTOP` by simp[] >>
+  `!k. k <= 5 ==> ?p. step_inst invoke_fuel C invoke_inst (states k) = OK p /\
+    le_padded_control (le_stage_H su caller k) (source_post with vs_inst_idx := 0)
+      (p with vs_inst_idx := 0)` by
+    (rpt strip_tac >>
+     qpat_assum `!k. k <= 5 ==> le_padded_control _ _ _ /\ _`
+       (strip_assume_tac o C MATCH_MP (ASSUME “k <= 5”) o SPEC “k:num”) >>
+     mp_tac (Q.INST [`V` |-> `le_stage_H su caller k`, `s` |-> `os`, `t` |-> `states (k:num)`,
+       `i` |-> `invoke_inst`, `fuel` |-> `invoke_fuel`, `C` |-> `C`]
+       loadElimPaddedCallsTheory.le_padded_same_step_normalized) >>
+     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     Cases_on `step_inst invoke_fuel C invoke_inst (states k)` >>
+     simp[stateEquivTheory.lift_result_def]) >>
+  pop_assum (qx_choose_then `posts` assume_tac o SIMP_RULE bool_ss [GSYM RIGHT_EXISTS_IMP_THM, SKOLEM_THM]) >>
+  `padded_exec_equiv (le_stage_H su caller 5) os (states 5) /\
+    (!v. MEM (Var v) invoke_inst.inst_operands ==> lookup_var v os = lookup_var v (states 5))` by
+    (qpat_assum `!k. k <= 5 ==> le_padded_control _ _ _ /\ _`
+       (strip_assume_tac o REWRITE_RULE [loadElimPaddedCallsTheory.le_padded_control_normalized] o
+         C MATCH_MP (DECIDE “5 <= 5”) o SPEC “5:num”) >>
+     conj_tac >> first_assum ACCEPT_TAC) >>
+  `!nm ops. decode_invoke invoke_inst = SOME (nm,ops) ==>
+     eval_operands ops os = eval_operands ops (states 5)` by
+    (rpt strip_tac >> irule loadElimPaddedNoncallTheory.le_padded_operands_agreement >>
+     metis_tac[listTheory.MEM_EL, lowerDloadPtrStaticTheory.decode_invoke_arg_var_mem]) >>
+  `padded_exec_equiv {} (posts 5) target_post` by
+    (mp_tac (BETA_RULE (Q.INST [`H` |-> `le_stage_H su caller 5`, `t` |-> `states 5`,
+        `C` |-> `C`, `os` |-> `os`, `invoke_inst` |-> `invoke_inst`, `child` |-> `child`,
+        `ret` |-> `ret`, `child_end` |-> `child_end`, `invoke_fuel` |-> `invoke_fuel`,
+        `source_post` |-> `source_post`, `Hchild` |-> `Hchild`,
+        `target_end` |-> `target_end`, `target_post` |-> `target_post`] le_return_virtual_bind)) >>
+     impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[]]) >>
+     qpat_assum `!k. k <= 5 ==> step_inst _ _ _ (states k) = OK (posts k) /\ _` (qspec_then `5` mp_tac) >>
+     simp[] >> metis_tac[]) >>
+  qexists_tac `posts` >> simp[] >>
+  rpt strip_tac >> `k <= 5 /\ SUC k <= 5` by decide_tac >>
+  `!v. MEM (Var v) invoke_inst.inst_operands ==>
+    lookup_var v (states k) = lookup_var v (states (SUC k))` by metis_tac[] >>
+  `step_inst invoke_fuel C invoke_inst (states k) = OK (posts k) /\
+    step_inst invoke_fuel C invoke_inst (states (SUC k)) = OK (posts (SUC k))` by metis_tac[] >>
+  `le_padded_control (le_stage_G su caller k)
+     (posts k with vs_inst_idx := 0) (posts (SUC k) with vs_inst_idx := 0)` by
+    (mp_tac (Q.INST [`V` |-> `le_stage_G su caller k`, `s` |-> `states (k:num)`,
+       `t` |-> `states (SUC k)`, `i` |-> `invoke_inst`, `fuel` |-> `invoke_fuel`, `C` |-> `C`]
+       loadElimPaddedCallsTheory.le_padded_same_step_normalized) >>
+     impl_tac >- (rpt conj_tac >> metis_tac[]) >>
+     simp[stateEquivTheory.lift_result_def]) >>
+  Cases_on `SUC k = 5` >> simp[] >>
+  `le_padded_control (le_stage_G su caller k)
+    (posts 5 with vs_inst_idx := 0) (target_post with vs_inst_idx := 0)` by
+    (simp[loadElimPaddedCallsTheory.le_padded_control_normalized] >>
+     metis_tac[loadElimPaddedCallsTheory.le_padded_full_weaken,
+       o1LowerDloadRunnerBoundaryTheory.ld_invoke_bind_control, venomInstPropsTheory.step_preserves_control_flow]) >>
+  metis_tac[loadElimResultCompositionTheory.le_padded_control_trans]
+QED
+
 Theorem le_whole_stage_return_links:
+  fn_entry_state caller s0 /\
   ^le_return_inputs C os invoke_inst child ret child_end invoke_fuel source_post /\
   EVERY (\f. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts f)) C.ctx_functions /\
   EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts child) /\
@@ -731,7 +963,122 @@ Theorem le_whole_stage_return_links:
       le_stage_link C caller s0 su (histories' 0) (states' 0) k
         (histories' k) (insts' k) (states' k) (states' (SUC k)))
 Proof
-  cheat
+  BETA_TAC >> strip_tac >>
+  `~is_terminator invoke_inst.inst_opcode` by metis_tac[venomExecProofsTheory.is_terminator_not_invoke] >>
+  mp_tac (BETA_RULE (Q.INST [`C` |-> `C`, `caller` |-> `caller`, `s0` |-> `s0`, `su` |-> `su`,
+      `states` |-> `states`, `histories` |-> `histories`, `insts` |-> `insts`, `os` |-> `os`,
+      `oes` |-> `oes`, `invoke_inst` |-> `invoke_inst`] le_return_stage_positions)) >>
+  impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  `!k. k < 5 ==> le_padded_control (le_stage_G su caller k)
+      (states k with vs_inst_idx := 0) (states (SUC k) with vs_inst_idx := 0)` by
+    (rpt strip_tac >> qpat_assum `!k. k < 5 ==> le_stage_link _ _ _ _ _ _ _ _ _ _ _`
+       (ACCEPT_TAC o cj 5 o REWRITE_RULE [le_stage_link_def] o
+          C MATCH_MP (ASSUME “k < 5”) o SPEC “k:num”)) >>
+  mp_tac (BETA_RULE (Q.INST [`C` |-> `C`, `os` |-> `os`, `invoke_inst` |-> `invoke_inst`,
+    `child` |-> `child`, `ret` |-> `ret`, `child_end` |-> `child_end`, `invoke_fuel` |-> `invoke_fuel`,
+    `source_post` |-> `source_post`, `su` |-> `su`, `caller` |-> `caller`, `states` |-> `states`,
+    `Hchild` |-> `Hchild`, `target_end` |-> `target_end`, `target_post` |-> `target_post`]
+    le_return_step_posts)) >>
+  impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[]]) >>
+  disch_then (qx_choose_then `posts` strip_assume_tac) >>
+  `posts 0 = source_post` by metis_tac[arithmeticTheory.ZERO_LESS_EQ, venomExecSemanticsTheory.exec_result_11] >>
+  qabbrev_tac `ends = \k. if k = 5 then target_post else posts k` >>
+  qabbrev_tac `next_states = \k. ends k with vs_inst_idx := SUC (states k).vs_inst_idx` >>
+  `!k. k <= 5 ==> (ends k).vs_current_bb = (states k).vs_current_bb` by
+    (rpt strip_tac >> simp[Abbr `ends`] >>
+     metis_tac[venomInstPropsTheory.step_preserves_control_flow,
+               o1LowerDloadRunnerBoundaryTheory.ld_invoke_bind_control]) >>
+  `!k. k <= 5 ==> ?bb. lookup_block (states k).vs_current_bb (le_stage_fn su caller k).fn_blocks = SOME bb /\
+     (states k).vs_inst_idx < LENGTH bb.bb_instructions /\
+     EL (states k).vs_inst_idx bb.bb_instructions = invoke_inst` by
+    metis_tac[loadElimOccurrenceTheory.le_active_inst_lookup] >>
+  pop_assum (qx_choose_then `bbs` assume_tac o SIMP_RULE bool_ss [GSYM RIGHT_EXISTS_IMP_THM, SKOLEM_THM]) >>
+  `!k. k <= 5 ==> ?i. active_inst (le_stage_fn su caller k) i (next_states k)` by
+    (rpt strip_tac >> simp[Abbr `next_states`] >>
+     metis_tac[o1LowerDloadReadinessTheory.ld_nonterminator_successor]) >>
+  pop_assum (qx_choose_then `next_insts` assume_tac o SIMP_RULE bool_ss [GSYM RIGHT_EXISTS_IMP_THM, SKOLEM_THM]) >>
+  qabbrev_tac `next_histories = \k. histories k ++ [StepOcc (bbs k) (states k).vs_inst_idx
+    invoke_fuel (states k) (ends k)]` >>
+  `le_stage_fn su caller 0 = caller` by simp[le_return_round_zero] >>
+  `fn_entry_label caller = SOME s0.vs_current_bb` by fs[o1PassLiftTheory.fn_entry_state_def] >>
+  `le_occ_prefix C caller s0 oes invoke_inst os` by
+    (qpat_assum `!k. k < 5 ==> le_stage_link _ _ _ _ _ _ _ _ _ _ _`
+       (mp_tac o cj 1 o REWRITE_RULE [le_stage_link_def, le_return_round_zero] o
+         C MATCH_MP (DECIDE “0 < 5”) o SPEC “0:num”) >> asm_rewrite_tac[]) >>
+  qpat_assum `!k. k <= 5 ==> le_round_closure caller _ _ /\ _`
+    (fn th => MAP_EVERY (assume_tac o C cj (REWRITE_RULE [le_return_round_zero]
+      (MATCH_MP (SPEC “0:num” th) (DECIDE “0 <= 5”)))) [1,2]) >>
+  qexistsl_tac [`bbs 0`, `posts`, `next_histories`, `next_insts`, `next_states`] >>
+  conj_tac >- metis_tac[arithmeticTheory.ZERO_LESS_EQ] >>
+  `next_histories 0 = oes ++ [StepOcc (bbs 0) os.vs_inst_idx invoke_fuel os source_post] /\
+    next_states 0 = (source_post with vs_inst_idx := SUC os.vs_inst_idx) /\
+    next_states 5 = (target_post with vs_inst_idx := SUC t.vs_inst_idx)` by
+    simp[Abbr `next_histories`, Abbr `next_states`, Abbr `ends`] >>
+  asm_rewrite_tac[] >>
+  rpt strip_tac >>
+  `k <= 5 /\ SUC k <= 5 /\ k <> 5` by decide_tac >>
+  qpat_assum `!k. k < 5 ==> le_stage_link _ _ _ _ _ _ _ _ _ _ _`
+    (qspec_then `k` (strip_assume_tac o REWRITE_RULE [le_stage_link_def] o
+        C MATCH_MP (ASSUME “k < 5”))) >>
+  qpat_assum `!k. k <= 5 ==> le_round_closure caller _ _ /\ _` (qspec_then `k` (strip_assume_tac o
+    C MATCH_MP (ASSUME “k <= 5”))) >>
+  `lookup_block os.vs_current_bb caller.fn_blocks = SOME (bbs 0) /\
+    os.vs_inst_idx < LENGTH (bbs 0).bb_instructions` by metis_tac[arithmeticTheory.ZERO_LESS_EQ] >>
+  `lookup_block (states k).vs_current_bb (le_stage_fn su caller k).fn_blocks = SOME (bbs k) /\
+    (states k).vs_inst_idx < LENGTH (bbs k).bb_instructions /\
+    EL (states k).vs_inst_idx (bbs k).bb_instructions = invoke_inst` by metis_tac[] >>
+  `insts k = invoke_inst` by
+    (qpat_assum `le_occ_prefix C _ _ (histories k) (insts k) (states k)`
+       (assume_tac o MATCH_MP loadElimOccurrenceTheory.le_occ_prefix_active) >>
+     drule_all (Q.INST [`i` |-> `insts (k:num)`] loadElimOccurrenceTheory.le_active_inst_lookup) >>
+     simp[]) >>
+  `le_padded_control (le_stage_H su caller k) (source_post with vs_inst_idx := 0)
+      (posts k with vs_inst_idx := 0)` by metis_tac[] >>
+  `bb = bbs 0 /\ tb = bbs k` by fs[] >>
+  qpat_x_assum `bb = bbs 0` SUBST_ALL_TAC >>
+  qpat_x_assum `tb = bbs (k:num)` SUBST_ALL_TAC >>
+  `MEM (bbs 0) caller.fn_blocks /\ MEM (bbs k) (le_stage_fn su caller k).fn_blocks /\
+    (bbs 0).bb_label = (bbs k).bb_label` by
+    (qpat_assum `le_padded_control (le_stage_H su caller k) (os with vs_inst_idx := 0) _`
+       (strip_assume_tac o REWRITE_RULE [loadElimPaddedCallsTheory.le_padded_control_normalized]) >>
+     metis_tac[venomExecPropsTheory.lookup_block_MEM, venomExecPropsTheory.lookup_block_label]) >>
+  ASM_SIMP_TAC bool_ss [le_stage_link_def, Abbr `next_histories`, Abbr `next_states`, Abbr `ends`] >>
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  >- (irule (cj 2 loadElimOccurrenceTheory.le_occ_prefix_rules) >> metis_tac[])
+  >- (irule listTheory.LIST_REL_APPEND_suff >> ASM_SIMP_TAC bool_ss [listTheory.LIST_REL_def] >>
+      match_mp_tac (Q.INST [`C` |-> `C`, `s0` |-> `s0`, `i` |-> `invoke_inst`, `es` |-> `oes`]
+        loadElimRoundHistoryTheory.le_round_step_occ_pair) >>
+      rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+      >- (qpat_assum `!ob rb. MEM ob caller.fn_blocks /\ MEM rb (le_stage_fn su caller k).fn_blocks /\ _ ==>
+            LENGTH ob.bb_instructions <= LENGTH rb.bb_instructions /\ _`
+            (qspecl_then [`bbs 0`, `bbs k`] mp_tac) >>
+          impl_tac >- asm_rewrite_tac[] >> disch_then (ACCEPT_TAC o CONJUNCT1)))
+  >- simp[]
+  >- (qexistsl_tac [`bbs 0`, `bbs k`] >>
+      simp[] >> metis_tac[venomInstPropsTheory.step_preserves_control_flow,
+        optionTheory.SOME_11, arithmeticTheory.ADD_CLAUSES, arithmeticTheory.ADD_SUC])
+  >- (qpat_assum `!k. k < 5 ==> le_padded_control _ (posts k with vs_inst_idx := 0) _`
+        (qspec_then `k` mp_tac) >> simp[])
+  >- (qexistsl_tac [`bb'`, `tb'`] >>
+      simp[] >> metis_tac[optionTheory.SOME_11, arithmeticTheory.ADD_CLAUSES, arithmeticTheory.ADD_SUC]) >>
+  irule loadElimCaptureInvariantTheory.le_latest_captures_lookup_transport >>
+  qexists_tac `posts (SUC k)` >> conj_tac
+  >- (rpt strip_tac >> simp[blockPrefixEquivTheory.lookup_var_set_inst_idx] >>
+      Cases_on `SUC k = 5` >> simp[] >>
+      sym_tac >> match_mp_tac (Q.INST [`A` |-> `{}:string set`] le_padded_lookup_agree) >> simp[]) >>
+  match_mp_tac (BETA_RULE (Q.INST [`G` |-> `le_stage_G su caller k`, `fn` |-> `le_stage_fn su caller k`,
+    `inst` |-> `invoke_inst`, `target` |-> `invoke_inst`, `t` |-> `states (SUC k)`,
+    `run_ctx` |-> `C`, `fuel` |-> `invoke_fuel`]
+      loadElimCaptureStepsTheory.le_latest_captures_transformed_step)) >>
+  qpat_assum `le_latest_captures _ _ _ _ _ _ _ _ _`
+    (assume_tac o SIMP_RULE bool_ss [UNWIND_THM2]) >>
+  ASM_SIMP_TAC bool_ss [le_stage_action_in_fresh] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  >- (mp_tac (BETA_RULE (Q.INST [`original` |-> `caller`, `fn` |-> `le_stage_fn su caller k`,
+        `su` |-> `le_stage_supply su caller k`, `visit` |-> `le_stage_visit su caller k`,
+        `g` |-> `cfg_analyze caller`, `result` |-> `le_stage_result caller k`]
+        loadElimRoundCompositionTheory.le_round_disjoint)) >> simp[pred_setTheory.DISJOINT_UNION'])
+  >- metis_tac[listTheory.EL_MEM] >>
+  metis_tac[]
 QED
 
 val le_return_ghosts = “\f tn.
