@@ -234,14 +234,16 @@ Theorem o2_classified_return_type_assignable:
      exports_ok layouts addr mods exps /\
      classify_functions_unit mods exps = (exts,ints,fb,ctor,imp_ctors) /\
      MEM (src,(mut,nr,rr,name,args,dflts,ret,body)) exts ==>
-     ret = NoneT \/ assignable_type (type_env_all_modules mods) ret) /\
+     ret = NoneT \/ assignable_type (type_env_all_modules mods) ret \/
+     is_inf_bytestring_type ret) /\
   (!layouts addr mods art exps exts ints fb ctor imp_ctors
     src mut nr rr name args dflts ret body.
      check_contract F layouts addr mods = SOME art /\
      exports_ok layouts addr mods exps /\
      classify_functions_unit mods exps = (exts,ints,fb,ctor,imp_ctors) /\
      fb = SOME (src,(mut,nr,rr,name,args,dflts,ret,body)) ==>
-     ret = NoneT \/ assignable_type (type_env_all_modules mods) ret)
+     ret = NoneT \/ assignable_type (type_env_all_modules mods) ret \/
+     is_inf_bytestring_type ret)
 Proof
   conj_tac >> rpt gen_tac >> strip_tac
   >- (drule check_contract_main_module_present >> strip_tac >>
@@ -368,7 +370,8 @@ Overload group_return_ok[local] = ``\g.
 Theorem runtime_package_body_bound[local]:
   contract_namespaces_ok F mods /\
   ce.ce_struct_fields = make_struct_fields_map_mods mods /\
-  (ty = NoneT \/ assignable_type (type_env_all_modules mods) ty) /\
+  (ty = NoneT \/ assignable_type (type_env_all_modules mods) ty \/
+   is_inf_bytestring_type ty) /\
   (ret = if ty = NoneT then NONE else SOME ty) /\
   (stmts_valued_return stmts /\ ~ce.ce_raw_return /\ ~is_word_type ty ==>
      ce.ce_max_return_size < 2 ** 64) /\
@@ -379,6 +382,12 @@ Theorem runtime_package_body_bound[local]:
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >> Cases_on `ty = NoneT`
   >- fs[cenv_return_bound_ok_def, cj 3 compileEnvTheory.is_word_type_def] >>
+  Cases_on `is_inf_bytestring_type ty`
+  >- (gvs[] >> strip_tac >>
+      `(update_cenv_ret_abi ce ty).ce_max_return_size = 0` by simp[update_cenv_ret_abi_def] >>
+      simp[cenv_return_bound_ok_def] >> rpt strip_tac >> gvs[] >>
+      Cases_on `ty` >> gvs[vyperTypeSystemTheory.is_inf_bytestring_type_def] >>
+      Cases_on `src` >> gvs[arg_type_fits_def]) >>
   gvs[] >> strip_tac >>
   match_mp_tac (Q.INST [`mods` |-> `mods`] runtime_cenv_return_bound) >> simp[]
 QED
