@@ -1,5 +1,6 @@
 Theory o2LoweredReturnsLinkedScratch
 Ancestors
+  ctorCallFreeABIEncode ctorCallFreeOps arithmeticProps
   loweringShapeDefs loweringShapeProps loweringHalt fragExec venomInst list
   compilerInstructionSuffix stmtLoweringMono compileEnv exprLoweringProps
   stmtLowering emitHelper supportedStmtTraverse supportedExprTraverse vyperAST pair
@@ -297,14 +298,15 @@ QED
 
 Theorem linked_alloca_last[local]:
   EVERY (\i. i.inst_opcode <> RETURN) xs /\
-  MEM (mk_inst id ALLOCA [Lit w] [buf]) xs /\
-  (w = 32w ==> ?n. len = Lit n /\ w2n n <= 32) ==>
+  MEM (mk_inst id opc ops [buf]) xs /\
+  (opc = DALLOCA \/ (opc = ALLOCA /\ ?w. ops = [Lit w] /\
+    (w = 32w ==> ?n. len = Lit n /\ w2n n <= 32))) ==>
   lowered_returns_linked (xs ++ [mk_inst rid RETURN [Var buf; len] []])
 Proof
   simp[lowered_returns_linked_def, EVERY_MEM, MEM_APPEND, mk_inst_def] >>
   rpt strip_tac
   >- metis_tac[] >>
-  qexists_tac `mk_inst id ALLOCA [Lit w] [buf]` >> gvs[mk_inst_def]
+  qexists_tac `mk_inst id opc ops [buf]` >> gvs[mk_inst_def] >> metis_tac[]
 QED
 
 Theorem linked_raw_last[local]:
@@ -349,6 +351,51 @@ Proof
   Cases_on `b` >> fs[vyperTypeSystemTheory.arg_type_fits_def]
 QED
 
+Triviality linked_safe_add:
+  compile_safe_add x y (BaseT (UintT 256)) s = (v,t) ==>
+  cs_extends s t /\ EVERY (\i. i.inst_opcode <> RETURN) (added_insts s t)
+Proof
+  strip_tac >>
+  mp_tac (Q.SPECL [`x`,`y`,`BaseT (UintT 256)`,`s`,`v`,`t`] arithmeticPropsTheory.compile_safe_add_unsigned_256_shape) >>
+  simp[type_bits_def,is_signed_type_def] >> strip_tac >>
+  conj_tac >- (rw[cs_extends_def] >> qexists_tac `[]` >> simp[]) >>
+  mp_tac (Q.INST [`x` |-> `x`,`y` |-> `y`,`P` |-> `\opc. opc <> RETURN`,
+    `prefix_len` |-> `LENGTH (state_insts s)`, `ty` |-> `BaseT (UintT 256)`]
+    ctorCallFreeOpsTheory.outcomes_free_safe_add_sub_suffix) >>
+  simp[ctorCallFreeRulesTheory.state_inst_suffix_def,added_insts_def,
+       rich_listTheory.DROP_LENGTH_NIL]
+QED
+
+Triviality linked_dynamic:
+  compile_external_inf_return val_op info s = ((),t) ==>
+  cs_extends s t /\ lowered_returns_linked (added_insts s t)
+Proof
+  simp[compile_external_inf_return_def,compile_bytestring_rounded_len_def,
+       compile_alloc_dynamic_def,comp_bind_def,comp_ignore_bind_def,comp_return_def] >>
+  rpt (pairarg_tac >> fs[comp_bind_def,comp_ignore_bind_def,comp_return_def,LET_THM]) >> strip_tac >> gvs[] >>
+  rename1 `compile_abi_encode_to_buf buf_op val_op info bufst = (encoded_len,encst)` >>
+  rename1 `emit_op DALLOCA [sz] sizest = (buf_op,bufst)` >>
+  mp_tac (Q.SPECL [`buf_op`,`val_op`,`info`,`bufst`] (CONJUNCT1 (CONJUNCT2 ci_mono_compile_abi_encode))) >>
+  mp_tac (Q.INST [`P` |-> `\opc. opc <> RETURN`, `prefix_len` |-> `LENGTH (state_insts bufst)`]
+    (CONJUNCT1 (CONJUNCT2 ctorCallFreeABIEncodeTheory.outcomes_free_abi_encode))) >>
+  disch_then (qspecl_then [`buf_op`,`val_op`,`info`,`bufst`] mp_tac) >>
+  simp[ctorCallFreeRulesTheory.state_inst_suffix_def,rich_listTheory.DROP_LENGTH_NIL,
+       added_insts_def] >> strip_tac >> strip_tac >>
+  rewrite_tac [added_insts_def] >> fs[GSYM added_insts_def] >> imp_res_tac linked_safe_add >>
+  imp_res_tac added_insts_emit_op >> drule added_insts_emit_void >> strip_tac >>
+  drule added_insts_emit_inst >> strip_tac >> fs[ci_mono_def] >>
+  rpt (qpat_x_assum `cs_extends s mid` (fn th =>
+    first_assum (fn next =>
+      let val pair = CONJ th next
+          val grow = MATCH_MP (SPEC_ALL cs_extends_trans) pair
+          val join = MATCH_MP added_insts_append pair
+      in assume_tac grow >> assume_tac join end))) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  asm_rewrite_tac [] >>
+  match_mp_tac (Q.INST [`id` |-> `sizest.cs_next_id`, `opc` |-> `DALLOCA`,
+    `ops` |-> `[sz]`] linked_alloca_last) >> simp[EVERY_APPEND,MEM_APPEND,mk_inst_def]
+QED
+
 Theorem o2_lowered_return_some_linked:
   !static cenv lctx ty e st x st'.
     ~supported_expr_exists (expr_shape_root_mode static) e /\
@@ -375,7 +422,16 @@ Proof
   Cases_on `is_inf_bytestring_type ty`
   >- (Cases_on `cenv.ce_raw_return`
       >- cheat (* unbounded byte string, raw return *) >>
-      cheat (* unbounded byte string, returned from a dynamic allocation *)) >>
+      simp[comp_ignore_bind_def,comp_bind_def] >> pairarg_tac >> simp[] >>
+      rename1 `compile_return_unlock cenv val_end = (u,unlocked)` >>
+      Cases_on `u` >> strip_tac >>
+      `shape_mode_stable (K T) static (λs. T)` by simp[shape_mode_stable_def] >>
+      linked_stmt_shape compile_return_unlock_shape_mode [`T`,`cenv`,`λs. T`]
+        [`val_end`,`()`,`unlocked`] >>
+      linked_internal `val_end` `unlocked` >>
+      drule linked_dynamic >> strip_tac >>
+      `cs_extends st st' /\ lowered_returns_linked (added_insts st st')` suffices_by simp[] >>
+      linked_segments `st` `st'` [`unlocked`,`val_end`]) >>
   qpat_assum `~is_inf_bytestring_type ty`
     (fn th => PURE_REWRITE_TAC [th, boolTheory.COND_CLAUSES]) >>
   qabbrev_tac `prim = is_word_type ty` >>
@@ -550,7 +606,7 @@ Proof
      `added_insts ready encoded = added_insts ready allocated ++ added_insts allocated encoded` by
        (match_mp_tac added_insts_append >> simp[]) >>
      asm_rewrite_tac [] >>
-     match_mp_tac (Q.INST [`id` |-> `ready.cs_next_id`, `w` |-> `n2w max_size`]
+     match_mp_tac (Q.INST [`id` |-> `ready.cs_next_id`, `ops` |-> `[Lit (n2w max_size)]`, `opc` |-> `ALLOCA`]
        linked_alloca_last) >> simp[MEM_APPEND, EVERY_APPEND, mk_inst_def]) >>
   `cs_extends st st' /\ lowered_returns_linked (added_insts st st')` suffices_by simp[] >>
   linked_segments `st` `st'` [`ready`,`norm_end`,`val_end`]
