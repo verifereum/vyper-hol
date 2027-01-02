@@ -53,6 +53,32 @@ Proof
   asm_simp_tac bool_ss [listTheory.FOLDL_SNOC, pairTheory.UNCURRY_VAR]
 QED
 
+Triviality le_stage_H_suc:
+  le_stage_H su fn (SUC k) =
+    le_stage_H su fn k UNION le_stage_G su fn k
+Proof
+  simp[pred_setTheory.EXTENSION, pred_setTheory.IN_BIGUNION, PULL_EXISTS] >>
+  metis_tac[prim_recTheory.LESS_THM]
+QED
+
+Triviality le_stage_snapshot_ok:
+  k < 5 ==>
+  le_configured_context (le_stage_snapshot fn k) /\
+  le_configured_context (le_stage_visit su fn k) /\
+  (le_stage_snapshot fn k).lctx_dfg = dfg_build_function fn /\
+  (le_stage_snapshot fn k).lctx_bp = bp_analyze (cfg_analyze fn) fn /\
+  wf_alias_sets (le_stage_snapshot fn k).lctx_aliases /\
+  ((le_stage_snapshot fn k).lctx_addr_space = AddrSp_Memory <=> k = 0)
+Proof
+  strip_tac >> `k = 0 \/ k = 1 \/ k = 2 \/ k = 3 \/ k = 4` by decide_tac >>
+  pop_assum strip_assume_tac >>
+  simp[le_configured_context_dfg, loadElimKeyShapeInvariantTheory.le_mk_load_context_configured,
+       loadElimRoundCompositionTheory.le_function_alias_maps_wf] >>
+  simp[loadElimDefsTheory.config_addr_space_def, loadElimDefsTheory.memory_config_def,
+       loadElimDefsTheory.transient_config_def, loadElimDefsTheory.storage_config_def,
+       loadElimDefsTheory.dload_config_def, loadElimDefsTheory.calldataload_config_def]
+QED
+
 val le_shape = “\fn. wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
   first_block_no_phi fn /\ le_reachable_ssa fn”;
 
@@ -95,11 +121,217 @@ val le_round_static = “\C original s0 su k.
     (run_blocks fuel C original s0) (run_blocks fuel C (le_stage_fn su original k) s0)) /\
   (k < 5 ==> ^le_stage_lattice C original s0 su k)”;
 
+Triviality le_stage_action_in_fresh:
+  MEM pa (le_stage_actions su fn k) ==> pa.pa_phi_out IN le_stage_G su fn k
+Proof
+  simp[loadElimDefsTheory.load_elim_one_fresh_def, loadElimDefsTheory.load_elim_fresh_vars_def,
+       pairTheory.UNCURRY, listTheory.MEM_MAP, PULL_EXISTS] >>
+  metis_tac[]
+QED
+
+Triviality le_round_step_run:
+  ^le_static_in C original s0 su R /\ k < 5 /\
+  ^le_round_static C original s0 su k /\
+  le_round_closure original (le_stage_fn su original (SUC k))
+    (le_stage_supply su original (SUC k)) ==>
+  le_round_alignment mem_check_exempt C original (le_stage_fn su original (SUC k))
+    s0 (le_stage_H su original (SUC k)) /\
+  (!fuel. lift_result (le_padded_control (le_stage_H su original (SUC k)))
+    (padded_exec_equiv (le_stage_H su original (SUC k))) (padded_exec_equiv UNIV)
+    (run_blocks fuel C original s0) (run_blocks fuel C (le_stage_fn su original (SUC k)) s0))
+Proof
+  BETA_TAC >> strip_tac >>
+  qpat_x_assum `k < 5 ==> le_frozen_lattice_sound _ _ _ _ _ _ _ _`
+    (assume_tac o C MATCH_MP (ASSUME “k < 5”)) >>
+  drule le_round_at_suc >> disch_then (qspecl_then [`su`, `original`] assume_tac) >>
+  strip_assume_tac (MATCH_MP
+    (Q.INST [`su` |-> `su`, `fn` |-> `original`] le_stage_snapshot_ok) (ASSUME “k < 5”)) >>
+  qabbrev_tac `current_fn = le_stage_fn su original k` >>
+  qabbrev_tac `current_supply = le_stage_supply su original k` >>
+  qabbrev_tac `next_fn = le_stage_fn su original (SUC k)` >>
+  qabbrev_tac `snapshot = le_stage_snapshot original k` >>
+  qabbrev_tac `visit = le_stage_visit su original k` >>
+  qabbrev_tac `result = le_stage_result original k` >>
+  qabbrev_tac `old_names = le_stage_H su original k` >>
+  qabbrev_tac `new_names = le_stage_G su original k` >>
+  qabbrev_tac `max_id = le_stage_max_id su original k` >>
+  `next_fn = FST (load_elim_one current_supply visit (cfg_analyze original) result original current_fn)` by
+    metis_tac[] >>
+  Cases_on `collect_phi_actions current_supply max_id visit (cfg_analyze original) result original current_fn` >>
+  PairCases_on `r` >>
+  rename1 `collect_phi_actions current_supply max_id visit (cfg_analyze original) result original current_fn =
+    (actions,out_supply,blocks)` >>
+  `!pa. MEM pa actions ==> pa.pa_phi_out IN new_names` by
+    (rpt strip_tac >>
+     qpat_assum `collect_phi_actions current_supply max_id visit _ result original current_fn = _`
+       (fn th => mp_tac (Q.INST [`su` |-> `su`, `fn` |-> `original`] le_stage_action_in_fresh) >>
+         simp[Abbr `new_names`,
+           SIMP_RULE bool_ss [Abbr `current_supply`, Abbr `max_id`, Abbr `visit`,
+             Abbr `result`, Abbr `current_fn`] th])) >>
+  `fn_entry_state current_fn s0` by fs[o1PassLiftTheory.fn_entry_state_def] >>
+  `snapshot.lctx_addr_space = AddrSp_Memory ==> current_fn = original` by
+    (strip_tac >> `k = 0` by metis_tac[] >> gvs[Abbr `current_fn`, le_round_at_def]) >>
+  `s0.vs_call_ctx.cc_static ==> !fuel u. run_blocks fuel C current_fn s0 <> Abort ExHalt_abort u` by
+    (rpt strip_tac >>
+     qpat_assum `!fuel. lift_result _ _ _ _ _` (qspec_then `fuel` mp_tac) >>
+     Cases_on `run_blocks fuel C original s0` >>
+     simp[stateEquivTheory.lift_result_def] >> metis_tac[]) >>
+  `DISJOINT new_names (set (fn_all_vars original) UNION set (fn_all_vars current_fn))` by
+    (mp_tac (Q.INST [`original` |-> `original`, `fn` |-> `current_fn`, `su` |-> `current_supply`,
+       `visit` |-> `visit`, `g` |-> `cfg_analyze original`, `result` |-> `result`]
+       loadElimRoundCompositionTheory.le_round_disjoint) >>
+     simp[Abbr `new_names`, Abbr `visit`, Abbr `result`, Abbr `current_fn`, Abbr `current_supply`] >>
+     metis_tac[]) >>
+  mp_tac (BETA_RULE (Q.INST [`C` |-> `C`, `R` |-> `R`, `s0` |-> `s0`, `original` |-> `original`,
+    `fn` |-> `current_fn`, `out` |-> `next_fn`, `ctx` |-> `snapshot`, `visit` |-> `visit`,
+    `su` |-> `current_supply`, `su'` |-> `out_supply`, `m` |-> `max_id`, `H` |-> `old_names`,
+    `G` |-> `new_names`, `result` |-> `result`, `blocks` |-> `blocks`,
+    `actions` |-> `actions`, `ex` |-> `mem_check_exempt`]
+    loadElimRoundHistoryTheory.le_frozen_rooted_round)) >>
+  impl_tac >-
+    (rpt conj_tac >> TRY (first_assum (ACCEPT_TAC o BETA_RULE)) >>
+     let val expand = [Abbr `result`, Abbr `visit`, Abbr `max_id`,
+       Abbr `snapshot`, Abbr `current_fn`, Abbr `current_supply`]
+     in rule_assum_tac (SIMP_RULE bool_ss expand) >> SIMP_TAC bool_ss expand end >>
+     FIRST [first_assum ACCEPT_TAC,
+       qpat_assum `EVERY _ (fn_insts current_fn)` (ACCEPT_TAC o SIMP_RULE bool_ss [listTheory.EVERY_MEM])]) >>
+  disch_then (CONJUNCTS_THEN2 assume_tac assume_tac) >>
+  `le_stage_H su original (SUC k) = old_names UNION new_names` by
+    simp[Abbr `old_names`, Abbr `new_names`, le_stage_H_suc] >>
+  PURE_REWRITE_TAC[ASSUME “le_stage_H su original (SUC k) = old_names UNION new_names”] >>
+  conj_tac >- first_assum (ACCEPT_TAC o BETA_RULE) >>
+  gen_tac >>
+  qpat_assum `!fuel. lift_result (le_padded_control old_names) _ _ _ _` (qspec_then `fuel` mp_tac) >>
+  qpat_assum `!fuel. lift_result (le_padded_control new_names) _ _ _ _` (qspec_then `fuel` mp_tac) >>
+  rpt (pop_assum kall_tac) >> rpt strip_tac >>
+  irule passSimulationProofsTheory.lift_result_trans_proof >>
+  metis_tac[loadElimResultCompositionTheory.le_padded_result_abort_widen, pred_setTheory.SUBSET_UNION,
+    loadElimResultCompositionTheory.le_padded_control_trans, loadElimMemoryRelTheory.padded_exec_equiv_trans]
+QED
+
 Theorem le_whole_stage_round_static:
   ^le_static_in C original s0 su R /\ k <= 5 ==>
   ^le_round_static C original s0 su k
 Proof
-  cheat
+  BETA_TAC >> strip_tac >>
+  `!n. n <= 5 ==> le_stage_H su original n SUBSET set (fn_all_assignments (le_stage_fn su original n)) /\
+    (^le_round_static C original s0 su n)` suffices_by
+    (disch_then (qspec_then `k` (ACCEPT_TAC o CONJUNCT2 o
+      C MATCH_MP (ASSUME “k <= 5”) o BETA_RULE))) >>
+  BETA_TAC >> Induct
+  >- (`le_stage_H su original 0 = {}` by simp[pred_setTheory.EXTENSION] >>
+      `le_round_at su original 0 = (original,su)` by simp[le_round_at_def] >>
+      `le_round_closure original original su` by
+        (match_mp_tac loadElimRoundCompositionTheory.le_round_closure_initial >> asm_rewrite_tac[]) >>
+      `le_round_alignment mem_check_exempt C original original s0 {}` by
+        (mp_tac (Q.INST [`fn` |-> `original`, `s0` |-> `s0`, `C` |-> `C`,
+           `ex` |-> `mem_check_exempt`] loadElimRoundHistoryTheory.le_round_alignment_self) >>
+         fs[o1PassLiftTheory.fn_entry_state_def]) >>
+      `!fuel. lift_result (le_padded_control {}) (padded_exec_equiv {}) (padded_exec_equiv UNIV)
+          (run_blocks fuel C original s0) (run_blocks fuel C original s0)` by
+        (match_mp_tac passSimulationProofsTheory.lift_result_refl_proof >>
+         simp[loadElimPaddedNoncallTheory.le_padded_control_def, loadElimMemoryRelTheory.padded_exec_equiv_refl]) >>
+      `le_round_preserves_allocations original original` by
+        metis_tac[loadElimRoundHistoryTheory.le_round_preserves_allocations_refl] >>
+      mp_tac (Q.INST [`original` |-> `original`, `fn` |-> `original`, `C` |-> `C`,
+        `s0` |-> `s0`, `R` |-> `R`, `ex` |-> `mem_check_exempt`, `H` |-> `{}`,
+        `ctx` |-> `le_stage_snapshot original 0`] loadElimRoundHistoryTheory.le_frozen_trace_lattice) >>
+      impl_tac >-
+        (rpt conj_tac >>
+         FIRST [first_assum ACCEPT_TAC, simp[loadElimRoundCompositionTheory.le_function_alias_maps_wf,
+                  loadElimKeyShapeInvariantTheory.le_mk_load_context_configured],
+                metis_tac[]]) >>
+      strip_tac >>
+      PURE_REWRITE_TAC[ASSUME “le_stage_H su original 0 = {}”,
+        ASSUME “le_round_at su original 0 = (original,su)”, pairTheory.FST, pairTheory.SND] >>
+      rpt conj_tac >> FIRST [first_assum (ACCEPT_TAC o BETA_RULE), simp[]] >>
+      TRY (qpat_assum `le_round_body_rewrites original original` mp_tac >> simp[]) >>
+      TRY (qpat_assum `le_round_alignment mem_check_exempt C original original s0 {}` mp_tac >> simp[])) >>
+  strip_tac >> `n < 5 /\ n <= 5` by decide_tac >>
+  qpat_x_assum `n <= 5 ==> _` (strip_assume_tac o C MATCH_MP (ASSUME “n <= 5”)) >>
+  drule le_round_at_suc >> disch_then (qspecl_then [`su`, `original`] assume_tac) >>
+  qabbrev_tac `current_fn = le_stage_fn su original n` >>
+  qabbrev_tac `current_supply = le_stage_supply su original n` >>
+  qabbrev_tac `next_fn = le_stage_fn su original (SUC n)` >>
+  qabbrev_tac `next_supply = le_stage_supply su original (SUC n)` >>
+  qabbrev_tac `snapshot = le_stage_snapshot original n` >>
+  qabbrev_tac `visit = le_stage_visit su original n` >>
+  qabbrev_tac `result = le_stage_result original n` >>
+  qabbrev_tac `old_names = le_stage_H su original n` >>
+  qabbrev_tac `new_names = le_stage_G su original n` >>
+  `next_fn = FST (load_elim_one current_supply visit (cfg_analyze original) result original current_fn) /\
+   next_supply = SND (load_elim_one current_supply visit (cfg_analyze original) result original current_fn)` by
+    metis_tac[] >>
+  `DISJOINT new_names (set (fn_all_vars original) UNION set (fn_all_vars current_fn))` by
+    (mp_tac (Q.INST [`original` |-> `original`, `fn` |-> `current_fn`, `su` |-> `current_supply`,
+       `visit` |-> `visit`, `g` |-> `cfg_analyze original`, `result` |-> `result`]
+       loadElimRoundCompositionTheory.le_round_disjoint) >>
+     simp[Abbr `new_names`, Abbr `visit`, Abbr `result`, Abbr `current_fn`, Abbr `current_supply`] >>
+     metis_tac[]) >>
+  `le_configured_context snapshot /\ le_configured_context visit` by
+    (simp[Abbr `snapshot`, Abbr `visit`, le_stage_snapshot_ok]) >>
+  `le_round_closure original next_fn next_supply` by
+    (match_mp_tac (Q.INST [`fn` |-> `current_fn`, `su` |-> `current_supply`,
+       `snapshot` |-> `snapshot`, `visit` |-> `visit`, `result` |-> `result`]
+       loadElimRoundCompositionTheory.le_round_closure_step) >>
+     SIMP_TAC bool_ss [Abbr `result`, Abbr `snapshot`] >>
+     rpt conj_tac >> first_assum (ACCEPT_TAC o BETA_RULE)) >>
+  `new_names SUBSET set (fn_all_assignments next_fn)` by
+    (mp_tac (Q.INST [`fn` |-> `current_fn`, `su` |-> `current_supply`, `result` |-> `result`,
+       `visit` |-> `visit`, `out` |-> `next_fn`, `original` |-> `original`]
+       loadElimRoundCompositionTheory.le_round_fresh_is_output) >>
+     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     simp[Abbr `new_names`, Abbr `visit`, Abbr `result`, Abbr `current_fn`, Abbr `current_supply`]) >>
+  `set (fn_all_assignments current_fn) SUBSET set (fn_all_assignments next_fn)` by
+    metis_tac[loadElimRoundCompositionTheory.le_round_assignments_mono] >>
+  `le_round_preserves_allocations original next_fn` by
+    (match_mp_tac (Q.INST [`fn` |-> `original`, `out` |-> `next_fn`]
+       loadElimRoundHistoryTheory.le_round_body_rewrites_preserve_allocations) >>
+     rpt conj_tac >> first_assum (ACCEPT_TAC o BETA_RULE)) >>
+  `old_names SUBSET set (fn_all_vars current_fn)` by
+    metis_tac[pred_setTheory.SUBSET_TRANS, loadElimRoundCompositionTheory.le_round_outputs_in_vars] >>
+  `DISJOINT old_names new_names` by
+    metis_tac[pred_setTheory.DISJOINT_SUBSET, pred_setTheory.DISJOINT_SYM, pred_setTheory.SUBSET_UNION] >>
+  `le_stage_H su original (SUC n) = old_names UNION new_names` by
+    (SIMP_TAC bool_ss [Abbr `old_names`, Abbr `new_names`] >>
+     (ACCEPT_TAC o BETA_RULE)
+       (Q.INST [`su` |-> `su`, `fn` |-> `original`, `k` |-> `n`] le_stage_H_suc)) >>
+  `DISJOINT (le_stage_H su original (SUC n)) (set (fn_all_vars original))` by
+    (qpat_assum `DISJOINT new_names (_ UNION _)` (strip_assume_tac o REWRITE_RULE [pred_setTheory.DISJOINT_UNION']) >>
+     asm_simp_tac bool_ss [pred_setTheory.DISJOINT_UNION]) >>
+  mp_tac (BETA_RULE (Q.INST [`k` |-> `n`, `su` |-> `su`, `original` |-> `original`,
+    `C` |-> `C`, `s0` |-> `s0`, `R` |-> `R`] le_round_step_run)) >>
+  impl_tac >-
+    (full_simp_tac bool_ss [Abbr `current_fn`, Abbr `current_supply`, Abbr `next_fn`,
+       Abbr `next_supply`, Abbr `old_names`, Abbr `snapshot`] >>
+     rpt conj_tac >> TRY (first_assum (ACCEPT_TAC o BETA_RULE)) >>
+     qpat_assum `le_round_body_rewrites original (le_stage_fn su original (SUC n))` mp_tac >>
+     asm_simp_tac bool_ss []) >>
+  strip_tac >>
+  conj_tac >-
+    (asm_simp_tac bool_ss [pred_setTheory.UNION_SUBSET] >>
+     metis_tac[pred_setTheory.SUBSET_TRANS]) >>
+  rpt conj_tac >> TRY (first_assum (ACCEPT_TAC o BETA_RULE))
+  >~ [`!r1 r2. r1 < r2 /\ r2 < SUC n ==> DISJOINT (le_stage_G su original r1) (le_stage_G su original r2)`]
+  >- (rpt strip_tac >> Cases_on `r2 < n` >- metis_tac[] >>
+      `r2 = n /\ r1 < n` by decide_tac >>
+      `le_stage_G su original r1 SUBSET old_names` by
+        (simp[Abbr `old_names`, pred_setTheory.SUBSET_DEF, pred_setTheory.IN_BIGUNION, PULL_EXISTS] >>
+         rpt strip_tac >> qexists_tac `r1` >> simp[]) >>
+      metis_tac[pred_setTheory.DISJOINT_SUBSET, pred_setTheory.DISJOINT_SYM]) >>
+  TRY (SIMP_TAC bool_ss [Abbr `next_fn`, Abbr `next_supply`] >>
+       first_assum (ACCEPT_TAC o BETA_RULE)) >>
+  strip_tac >>
+  strip_assume_tac (MATCH_MP
+    (Q.INST [`su` |-> `su`, `fn` |-> `original`, `k` |-> `SUC n`] le_stage_snapshot_ok)
+    (ASSUME “SUC n < 5”)) >>
+  mp_tac (BETA_RULE (Q.INST [`C` |-> `C`, `s0` |-> `s0`, `R` |-> `R`, `original` |-> `original`,
+    `fn` |-> `next_fn`, `H` |-> `le_stage_H su original (SUC n)`, `ex` |-> `mem_check_exempt`,
+    `ctx` |-> `le_stage_snapshot original (SUC n)`] loadElimRoundHistoryTheory.le_frozen_trace_lattice)) >>
+  impl_tac >-
+    (rpt conj_tac >>
+     FIRST [first_assum (ACCEPT_TAC o BETA_RULE), metis_tac[]]) >>
+  SIMP_TAC bool_ss [Abbr `next_fn`]
 QED
 
 Definition le_stage_link_def:
