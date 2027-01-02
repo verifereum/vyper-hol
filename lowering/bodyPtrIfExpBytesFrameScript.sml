@@ -138,6 +138,7 @@ Proof
      i.inst_opcode = AND \/ i.inst_opcode = NOT \/ i.inst_opcode = MCOPY) (emitted_insts sa sb)` by
     (qpat_x_assum `compile_store_bytestring _ _ _ = _` mp_tac >>
      simp[compile_store_bytestring_def, compile_bytestring_copy_len_def,
+      contextTheory.compile_bytestring_rounded_len_def,
           comp_bind_def] >> rpt (pairarg_tac >> gvs[]) >> strip_tac >>
      gvs[emit_op_def, emit_void_def, comp_bind_def, comp_ignore_bind_def,
          comp_return_def, fresh_id_def, fresh_var_def, emit_def,

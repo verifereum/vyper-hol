@@ -94,7 +94,7 @@ Resume ctor_code_tail_shape[body]:
   rename1 `~supported_stmts_expr_exists expr_shape_root ss` >>
   qspecl_then [`cenv with ce_ctor_exit_label := SOME lbl`,
     `NoLoop`, `NoneT`, `ss`] mp_tac (CONJUNCT2 compile_stmt_shape) >>
-  impl_tac >- asm_rewrite_tac[] >>
+  impl_tac >- asm_rewrite_tac[vyperTypeSystemTheory.is_inf_bytestring_type_def] >>
   simp[shape_step_def, loop_ctx_shape_ok_def] >>
   rpt strip_tac >>
   `cenv_shape_ok VP st (cenv with ce_ctor_exit_label := SOME lbl)` by

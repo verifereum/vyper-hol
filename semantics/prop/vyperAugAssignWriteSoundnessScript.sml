@@ -81,5 +81,11 @@ Proof
          qexistsl_tac [`bop`,`ty`,`expr_type e`,`env.type_defs`,`ptv`,`ptv`,`rhs_tv`,`ty`,
            `case type_to_int_bound ty of SOME u => u | NONE => Unsigned 0`,
            `cur`,`right`] >> simp[]) >>
-      drule_all write_place_sound >> simp[no_type_error_result_def])
+      `value_no_inf ptv result` by
+        (Cases_on `ty` >>
+         gvs[vyperValueTheory.evaluate_type_def, inf_leaves_ok_def, AllCaseEqs()] >>
+         Cases_on `result` >> gvs[inf_leaves_ok_def] >>
+         Cases_on `bop` >> gvs[well_typed_binop_def]) >>
+      drule_at (Pat `write_place`) write_place_sound >>
+      disch_then (qspecl_then [`ptv`, `env`] mp_tac) >> simp[no_type_error_result_def])
 QED

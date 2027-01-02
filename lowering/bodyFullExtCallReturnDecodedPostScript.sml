@@ -1,6 +1,7 @@
 (* Endpoint packaging for the allocated external-return decoder. *)
 Theory bodyFullExtCallReturnDecodedPost
-Ancestors loweringStateRelDefs[qualified,ignore_grammar]
+Ancestors
+  vyperTypeInvariants[qualified] loweringStateRelDefs[qualified,ignore_grammar]
   extcallReturnFrameBridge abiCallerLocalScratch ptrDiscipline venomMemDefs
   abiMalformedRecursiveInterface localPtrsProps abiMalformedSiteFrame
   abiValidAllocatedContract abiBoundaryChecks allocaSiteResource
@@ -293,6 +294,13 @@ Proof
   `type_memory_bytes cenv (if needs_external_call_wrap ret_type
        then TupleT [ret_type] else ret_type) = type_memory_bytes cenv ret_type` by
     (Cases_on `needs_external_call_wrap ret_type` >> simp[type_memory_bytes_def]) >>
+  `assignable_type (get_tenv cx) ret_type` by
+    (qpat_assum `expr_body_pre_mods _ _ _ _ _ _`
+       (strip_assume_tac o PURE_REWRITE_RULE [exprSimHypsDefsTheory.expr_body_pre_mods_def,
+         exprSimHypsDefsTheory.expr_sim_inv_mods_def, vyperTypeInvariantsTheory.env_consistent_def,
+         vyperTypeInvariantsTheory.env_context_consistent_def]) >>
+     qpat_x_assum `well_typed_expr _ _` mp_tac >>
+     simp[vyperTypeSystemTheory.well_typed_expr_def]) >>
   drule_all return_default_source_success >> strip_tac >>
   qabbrev_tac `n = type_memory_bytes cenv
     (if needs_external_call_wrap ret_type then TupleT [ret_type] else ret_type)` >>

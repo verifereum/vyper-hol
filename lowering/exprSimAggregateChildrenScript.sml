@@ -24,6 +24,7 @@
  *)
 Theory exprSimAggregateChildren
 Ancestors
+  valueInfMemory[qualified]
   exprSimVVFrame memoryLayoutDefs memoryLayoutSource memoryLayoutRel
   memoryValueEncoding valueEncodingDefs exprSimLayoutTransport
   exprSimProps
@@ -34,19 +35,6 @@ Ancestors
   compileEnv loweringStateRelDefs context exprSimLiteralBuffer exprSimOps venomState
   exprSimHash exprOperandVar emitHelperProps ASCIInumbers exprLoweringProps venomInst
   vyperEvalExprPreservesScopesDom vyperEvalPreservesScopes oracleExecProps
-
-Theorem typed_value_wf:
-  (!ty v. value_has_type ty v ==> val_wf ty v) /\
-  (!tvs vs. values_have_types tvs vs ==> tuple_val_wf vs tvs) /\
-  (!tv n kvs. sparse_has_type tv n kvs ==> kvs_val_wf kvs tv n) /\
-  (!tv vs. all_have_type tv vs ==> elems_val_wf vs tv) /\
-  (!ftvs fields. struct_has_type ftvs fields ==> fields_val_wf fields ftvs)
-Proof
-  ho_match_mp_tac value_has_type_ind >>
-  simp[value_has_type_def, val_wf_def, type_memory_size_def] >>
-  rpt strip_tac >>
-  qspec_then `max` assume_tac le_word_size_mul >> decide_tac
-QED
 
 Theorem nonbytes_val_footprint:
   (!n. tv <> BaseTV (BytesT (Dynamic n))) /\
@@ -524,7 +512,7 @@ Proof
   Cases_on `is_bytestring_type ty` >>
   gvs[compile_store_memory_def, same_memory_layout_def, punnable_reflexive,
       compile_store_bytestring_def,
-      compile_bytestring_copy_len_def, compile_copy_memory_def,
+      compile_bytestring_copy_len_def, contextTheory.compile_bytestring_rounded_len_def, compile_copy_memory_def,
       comp_bind_def, comp_ignore_bind_def, comp_return_def,
       emitHelperTheory.emit_op_def, emitHelperTheory.emit_void_def,
       fresh_id_def, fresh_var_def, emit_def] >>
@@ -1175,11 +1163,11 @@ Proof
         vyperTypeInvariantsTheory.env_context_consistent_def] >>
   drule_all memory_rhs_read_post_typed >>
   simp[vyperTypeExprSoundnessTheory.value_runtime_typed_def] >> strip_tac >>
-  `val_wf tv v` by metis_tac[cj 1 typed_value_wf] >>
   `type_widens_to (get_tenv cx) (post_value_type ce e) (expr_type e)` by
     (fs[expr_body_pre_def] >>
      drule_all post_value_type_widens >> simp[]) >>
   gvs[expr_post_def, expr_val_rel_def] >>
+  `val_wf tv v` by metis_tac[cj 1 valueInfMemoryTheory.typed_value_in_memory_wf] >>
   goal_assum (drule_at Any) >> simp[]
 QED
 

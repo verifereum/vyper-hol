@@ -356,7 +356,7 @@ Proof
   drule src_calls_fn_int_calls >> simp[function_int_calls_def,int_calls_expr_def]
 QED
 
-Theorem exported_fn_origin[local]:
+Theorem exported_fn_origin:
   MEM (s,(mut,nr,rr,name,args,ds,ret,ss)) (exported_fn src tops key) ==>
   s = src /\ name = key /\
   (MEM (FunctionDecl External mut nr rr name args ds ret ss) tops \/

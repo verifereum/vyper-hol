@@ -1,6 +1,7 @@
 (* Source-layout-equality preparation for the joint aggregate declaration. *)
 Theory bodyFullAnnAssignOther
 Ancestors
+  valueEncodingTyping[qualified] vyperTypeValues[qualified]
   bodySim bodySimFull bodyFullPreds bodyFullAllocaFresh bodyFullUnwrap
   bodyFullShared bodyFullAnnAssignMemoryPost gasOutcomeFullCompose
   augAssignFullRhsSaved
@@ -10,7 +11,7 @@ Ancestors
   stmtSimDeclTypedCode stmtSimDeclSourceSeparation externalNormalizePremises
   assignBasePtrBoundary stateRelProj exprOpenMain exprOpenTerminals
   exprOperandVar bodyPtrDefs exprSimMemDefs loweringPosts
-  vyperTypeValues vyperTypeInvariants vyperTypeExprSoundness valueTypingMemoryProps
+  vyperTypeInvariants vyperTypeExprSoundness valueTypingMemoryProps
   compileEnv exprLowering stmtLowering vyperInterpreter vyperState
   vyperValue vyperAST finite_map list
   bodyInvSplit[qualified] bodyCopyEqualRhsTypeMods internalReturnMemoryMem
@@ -21,6 +22,7 @@ Libs monadsyntax
 
 Theorem annassign_other_typed_layout:
   expr_body_pre_mods mods ce cx env e es /\ env.type_defs = get_tenv cx /\
+  assignable_type (get_tenv cx) typ /\
   type_widens_to env.type_defs (expr_type e) typ /\
   evaluate_type (get_tenv cx) (expr_type e) = SOME stv /\
   evaluate_type (get_tenv cx) typ = SOME dtv /\
@@ -63,7 +65,13 @@ Proof
     (drule_all copy_equal_rhs_type_mods >> simp[]) >>
   `value_has_type dtv v` by
     (drule_all vyperTypeArgFitsTheory.type_widens_to_value_has_type >> simp[]) >>
-  simp[value_has_type_memory_wf] >>
+  `val_wf stv v` by
+    (irule assignable_arg_val_wf >> simp[] >> qexistsl_tac [`typ`,`expr_type e`,`get_tenv cx`] >>
+     fs[vyperTypeSystemTheory.type_widens_to_def]) >>
+  `val_wf dtv v` by
+    (irule (cj 1 valueEncodingTypingTheory.value_has_type_val_wf) >> simp[] >>
+     drule_all vyperTypeValuesTheory.assignable_type_evaluate_no_inf >> simp[]) >>
+  simp[] >>
   metis_tac[normalize_nonbytes_footprint]
 QED
 
@@ -122,6 +130,7 @@ Theorem annassign_other_typed_full_execution:
      module_body_inv mods cenv.ce_module tops cenv cx) /\ expr_sim_inv_mods mods cenv cx env es /\
   FLOOKUP cenv.ce_vars id = NONE /\ lookup_scopes id es.scopes = NONE /\
   env.type_defs = get_tenv cx /\
+  assignable_type (get_tenv cx) typ /\
   type_widens_to env.type_defs (expr_type e) typ /\
   evaluate_type (get_tenv cx) (expr_type e) = SOME stv /\
   evaluate_type (get_tenv cx) typ = SOME dtv /\

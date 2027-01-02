@@ -1,6 +1,7 @@
 (* Transport one saved positional operand across a later argument suffix. *)
 Theory bodyFullExtCallPosTransport
 Ancestors
+  valueInfMemory[qualified]
   bodyFullLogArgs logValueFramePtr exprSimMemDefs exprSimProps loweringPosts
   bodyPtrDefs venomMemDefs venomState loweringStateRelDefs ptrDiscipline
   compileEnv vyperState vyperInterpreter valueEncodingProofs exprLoweringProps
@@ -736,7 +737,9 @@ Proof
   conj_tac >- decide_tac >>
   match_mp_tac (Q.SPECL [`tv`,`v`,`w2n w`,`tn.t_mem`,`tt.t_mem`,`s.vs_memory`,`t.vs_memory`]
     bop_robust_representation_frame) >>
-  `val_wf tv v` by metis_tac[valueEncodingTypingTheory.value_has_type_val_wf] >>
+  `val_wf tv v` by
+    (irule (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf) >> simp[] >>
+     qexistsl_tac [`s.vs_memory`, `w2n (w:bytes32)`] >> simp[bodyPtrDefsTheory.mem_agree_outside_def]) >>
   `val_footprint tv v <= type_memory_size tv` by simp[exprSimPropsTheory.val_footprint_le] >>
   simp[] >> sym_tac >>
   qpat_assum `mem_bytes_at off (type_memory_size itv) t.vs_memory = _`

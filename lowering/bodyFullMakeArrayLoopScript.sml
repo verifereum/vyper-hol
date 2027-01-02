@@ -38,6 +38,7 @@ Theorem make_array_loop_full:
     (!e ee. MEM e args /\ expr_sim_inv_mods mods cenv cx env ee ==>
             expr_body_pre_mods mods cenv cx env e ee) /\
     expr_sim_inv_mods mods cenv cx env es /\
+    EVERY (assignable_type (get_tenv cx)) tys /\
     LIST_REL (\ty e. arg_type_fits (expr_type e) ty) tys args /\
     OPT_MMAP (evaluate_type (get_tenv cx)) tys = SOME dtvs /\
     LIST_REL (\ty tv. type_memory_bytes cenv ty = type_memory_size tv) tys dtvs /\

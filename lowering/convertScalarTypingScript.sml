@@ -134,9 +134,11 @@ Proof
   simp[valid_conversion_def, is_bytestring_type_def, int_convert_pair_def] >>
   rename1 `valid_conversion (BaseT bt) _` >> Cases_on `bt` >>
   simp[valid_conversion_def, is_bytestring_type_def, int_convert_pair_def] >>
-  rpt strip_tac >>
-  qmatch_asmsub_rename_tac `valid_conversion (BaseT (BytesT bd)) _` >>
-  Cases_on `bd` >> gvs[is_bytestring_type_def]
+  rpt strip_tac
+  >~ [`valid_conversion (BaseT (BytesT bd)) _`]
+  >- (Cases_on `bd` >> gvs[is_bytestring_type_def]) >>
+  rename1 `valid_conversion _ (BaseT bt)` >> Cases_on `bt` >>
+  gvs[valid_conversion_def, is_bytestring_type_def]
 QED
 
 Theorem scalar_flag_member_count:

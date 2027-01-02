@@ -1451,7 +1451,8 @@ Triviality write_step_bytestring_copy_length:
     (\u issued st. ^write_root_invariant P first last func ce issued reserved st)
 Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
-  PURE_REWRITE_TAC [compile_bytestring_copy_len_def] >>
+  PURE_REWRITE_TAC [SIMP_RULE (srw_ss()) [compile_bytestring_rounded_len_def, comp_bind_assoc,
+                         fragFuelTheory.comp_bind_return] compile_bytestring_copy_len_def] >>
   qabbrev_tac
     `frame_ok = \issued st. ^write_root_invariant P first last func ce issued reserved st` >>
   `!issued st. frame_ok issued st <=>
@@ -7381,6 +7382,33 @@ Proof
     (write_bind_tac ``:operand`` `\v. ^write_base_invariant P first last func ce reserved` >>
      conj_tac >- (match_mp_tac (full_beta write_base_nonwriting) >> prove_nonwrite_tac) >>
      gen_tac >> match_mp_tac (full_beta write_step_internal_return_from_env) >> simp[])) >>
+  all_tac
+  >>~- ([`compile_external_return (SOME _) F T _ _ _ _ _ _`],
+    qabbrev_tac `guard = ce.ce_nonreentrant` >> PairCases_on `guard` >>
+    SIMP_TAC pure_ss [LET_THM, pairTheory.UNCURRY, pairTheory.FST, pairTheory.SND] >>
+    match_mp_tac (full_beta write_step_external_return) >> simp[])
+  >>~- ([`compile_external_inf_return _ _`],
+    abi_base_tac ``:unit`` >> no_write_abi_decode_tac [no_write_return_unlock] >>
+    PURE_REWRITE_TAC
+      [SIMP_RULE (srw_ss()) [compile_bytestring_rounded_len_def,
+         fragFuelTheory.comp_bind_return, exprLoweringTheory.compile_safe_add_def, type_bits_def,
+         is_signed_type_def, LET_THM, comp_ignore_bind_def, comp_bind_assoc,
+         pairTheory.UNCURRY]
+        stmtLoweringTheory.compile_external_inf_return_def] >> BETA_TAC >>
+    ntac 15 (ho_match_mp_tac (full_beta write_step_nonwriting_bind) >>
+      conj_tac >- simp[full_beta no_write_primitives, full_beta no_write_emit_void,
+        mk_inst_def, mem_write_ops_def] >> gen_tac) >>
+    write_bind_tac ``:operand`` `\p. ^abi_pre [p]` >> conj_tac
+    >- (abi_consequence_tac ``:operand``
+          `^write_base_invariant P first last func ce reserved`
+          `\p. ^write_at P first last func ce reserved p` >>
+        match_mp_tac (full_beta write_step_dynamic_alloc) >> simp[]) >>
+    qx_gen_tac `buf` >>
+    abi_bind_tac ``:operand`` ``[buf]:operand list`` >> conj_tac
+    >- (match_mp_tac write_step_abi_to_buf >> simp[]) >>
+    gen_tac >>
+    abi_consequence_tac ``:unit`` `^abi_pre []` `\u. ^abi_pre []` >>
+    ho_match_mp_tac (full_beta write_step_nonwriting) >> prove_nonwrite_tac) >>
   external_return_value_tac
 QED
 

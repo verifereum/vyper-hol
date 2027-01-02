@@ -1,7 +1,7 @@
 (* Arbitrary observed memory, without canonical ABI encoding premises. *)
 Theory calldataReconstruction
 Ancestors
-  valueEncodingDefs abiDecoderMembers vyperABI contractABI exprLowering entryDecodeProps abiDecoderString abiDecoderCoherence valueEncodingTyping
+  valueEncodingDefs abiDecoderMembers vyperABI contractABI exprLowering entryDecodeProps abiDecoderString abiDecoderCoherence valueEncodingTyping valueInfMemory
   valueEncoding valueEncodingProps compileEnv abiEncoder vyperTyping vyperTypeABI vyperValue words list arithmetic
 
 Theorem calldata_observed_bytes_typed:
@@ -13,7 +13,7 @@ Proof
   strip_tac >>
   qexists_tac `vyperValue$BytesV (mem_bytes_at (d+32) n mem)` >>
   simp[value_has_type_def, val_in_memory_def] >>
-  irule (cj 1 value_has_type_val_wf) >> simp[value_has_type_def]
+  irule (cj 1 valueEncodingTypingTheory.value_has_type_val_wf) >> simp[value_has_type_def, inf_leaves_ok_def]
 QED
 
 Theorem calldata_empty_fixed_typed:
@@ -35,7 +35,7 @@ Proof
   qexists_tac `StringV (MAP (CHR o w2n) (mem_bytes_at (d+32) n mem))` >>
   simp[value_has_type_def, abi_decoder_string_memory] >>
   conj_tac
-  >- (irule (cj 1 value_has_type_val_wf) >> simp[value_has_type_def]) >>
+  >- (irule (cj 1 valueEncodingTypingTheory.value_has_type_val_wf) >> simp[value_has_type_def, inf_leaves_ok_def]) >>
   simp[val_in_memory_def]
 QED
 
@@ -62,10 +62,10 @@ Theorem calldata_observed_word_typed:
   ?v. value_has_type tv v /\ val_wf tv v /\ val_in_memory tv v d mem
 Proof
   strip_tac >> drule_all word_arg_clamp_inverse >> strip_tac >>
-  qexists_tac `v` >> simp[] >> conj_tac
-  >- (irule (cj 1 value_has_type_val_wf) >> simp[]) >>
-  irule calldata_word_representation >> goal_assum (drule_at Any) >> simp[] >>
-  qexistsl_tac [`tenv`,`ty`] >> simp[]
+  `val_in_memory tv v d mem` by
+    (irule calldata_word_representation >> goal_assum (drule_at Any) >> simp[] >>
+     qexistsl_tac [`tenv`,`ty`] >> simp[]) >>
+  qexists_tac `v` >> metis_tac[cj 1 typed_value_in_memory_wf]
 QED
 
 Theorem calldata_coherent_observed_word_typed:
@@ -84,10 +84,10 @@ Proof
         cenv.ce_flag_n_members (nsid_to_string nsid) = m` by
     (rpt strip_tac >> gvs[abi_decoder_coherent_flag_iff] >> metis_tac[]) >>
   drule_all word_arg_clamp_inverse_selected >> strip_tac >>
-  qexists_tac `v` >> simp[] >> conj_tac
-  >- (irule (cj 1 value_has_type_val_wf) >> simp[]) >>
-  irule calldata_word_representation >> goal_assum (drule_at Any) >> simp[] >>
-  qexistsl_tac [`tenv`,`ty`] >> simp[]
+  `val_in_memory tv v d mem` by
+    (irule calldata_word_representation >> goal_assum (drule_at Any) >> simp[] >>
+     qexistsl_tac [`tenv`,`ty`] >> simp[]) >>
+  qexists_tac `v` >> metis_tac[cj 1 typed_value_in_memory_wf]
 QED
 
 Theorem calldata_observed_uint256_typed:
@@ -154,8 +154,8 @@ Proof
   `value_has_type (ArrayTV tv (Fixed n)) (ArrayV (make_array_value tv (Fixed n) vs))` by
     (simp[make_array_value_def, value_has_type_def, enumerate_static_array_sorted] >>
      irule sparse_has_type_enumerate >> simp[]) >>
-  simp[] >> conj_tac
-  >- (irule (cj 1 value_has_type_val_wf) >> simp[]) >>
+  `val_in_memory (ArrayTV tv (Fixed n)) (ArrayV (make_array_value tv (Fixed n) vs)) d mem`
+    suffices_by metis_tac[cj 1 typed_value_in_memory_wf] >>
   simp[make_array_value_def, val_in_memory_def, calldata_enumerate_memory] >>
   conj_tac
   >- (simp[MEM_enumerate_static_array_iff] >> rpt strip_tac >> gvs[] >>
@@ -177,8 +177,9 @@ Proof
   strip_tac >>
   `value_has_type (ArrayTV tv (Dynamic maxn)) (ArrayV (make_array_value tv (Dynamic maxn) vs))` by
     simp[make_array_value_def, value_has_type_def, all_have_type_EVERY] >>
-  simp[make_array_value_def, val_in_memory_def] >>
-  irule (cj 1 value_has_type_val_wf) >> gvs[make_array_value_def]
+  `val_in_memory (ArrayTV tv (Dynamic maxn)) (ArrayV (make_array_value tv (Dynamic maxn) vs)) d mem` by
+    simp[make_array_value_def, val_in_memory_def] >>
+  metis_tac[cj 1 typed_value_in_memory_wf]
 QED
 
 Theorem calldata_tuple_typing[local]:
@@ -195,7 +196,8 @@ Theorem calldata_tuple_values_typed_memory:
 Proof
   strip_tac >> drule calldata_tuple_typing >> strip_tac >>
   `value_has_type (TupleTV tvs) (ArrayV (TupleV vs))` by simp[value_has_type_def] >>
-  simp[val_in_memory_def] >> irule (cj 1 value_has_type_val_wf) >> simp[]
+  simp[val_in_memory_def] >> irule (cj 1 typed_value_in_memory_wf) >>
+  simp[val_in_memory_def] >> metis_tac[]
 QED
 
 Theorem calldata_struct_typing[local]:
@@ -216,7 +218,8 @@ Theorem calldata_struct_values_typed_memory:
 Proof
   strip_tac >> drule calldata_struct_typing >> strip_tac >>
   `value_has_type (StructTV ftypes) (StructV fields)` by simp[value_has_type_def] >>
-  simp[val_in_memory_def] >> irule (cj 1 value_has_type_val_wf) >> simp[]
+  simp[val_in_memory_def] >> irule (cj 1 typed_value_in_memory_wf) >>
+  simp[val_in_memory_def] >> metis_tac[]
 QED
 
 Theorem calldata_fixed_witnesses:
@@ -287,11 +290,11 @@ Resume calldata_unclamped_static_typed[scalar]:
   irule (INST_TYPE [alpha |-> ``:string``, beta |-> ``:num``] calldata_observed_word_typed) >>
   qexistsl_tac [`ce`,`sf`,`FEMPTY`,`BaseT bt`,`mem_word_at d mem`] >>
   simp[evaluate_type_def] >> Cases_on `bt` >>
-  gvs[is_word_type_def, type_to_abi_dec_info_def, type_to_abi_clamp_def,
+  gvs[is_abi_dynamic_def, is_word_type_def, type_to_abi_dec_info_def, type_to_abi_clamp_def,
       dec_info_needs_clamp_def, needs_clamp_def, abi_clamp_ok_def,
       AllCaseEqs(), COND_RAND, COND_RATOR] >>
   rename1 `BytesT bd` >> Cases_on `bd` >>
-  gvs[is_word_type_def, type_to_abi_dec_info_def, type_to_abi_clamp_def,
+  gvs[is_abi_dynamic_def, is_word_type_def, type_to_abi_dec_info_def, type_to_abi_clamp_def,
       dec_info_needs_clamp_def, needs_clamp_def, abi_clamp_ok_def, AllCaseEqs(),
       COND_RAND, COND_RATOR]
 QED

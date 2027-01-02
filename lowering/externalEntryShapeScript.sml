@@ -1664,11 +1664,13 @@ Theorem compile_store_bytestring_labels:
 Proof
   rpt gen_tac >>
   simp[contextTheory.compile_store_bytestring_def,
-       contextTheory.compile_bytestring_copy_len_def, LET_THM] >>
+       contextTheory.compile_bytestring_copy_len_def,
+    contextTheory.compile_bytestring_rounded_len_def, LET_THM] >>
   rpt (FIRST [irule comp_bind_labels >> conj_tac,
               irule comp_ignore_bind_labels >> conj_tac] >>
        rpt gen_tac >> BETA_TAC >>
-       simp[comp_return_labels, emit_op_labels, emit_void_labels])
+       simp[comp_return_labels, emit_op_labels, emit_void_labels]) >>
+  Cases_on `x` >> simp[emit_op_labels]
 QED
 
 Theorem compile_copy_memory_labels:
@@ -4454,10 +4456,17 @@ Resume compile_stmt_labels[return]:
   once_rewrite_tac[compile_stmt_def] >>
   irule comp_bind_labels >> conj_tac
   >- (rpt gen_tac >> BETA_TAC >>
-      Cases_on `cenv.ce_return_pc`
-      >- stmt_labels_chain return_stmt_labels_rws >>
-      rename1 `cenv.ce_return_pc = SOME pc` >> Cases_on `pc` >>
-      stmt_labels_chain return_stmt_labels_rws) >>
+      Cases_on `cenv.ce_return_pc` >>
+      TRY (rename1 `cenv.ce_return_pc = SOME pc` >> Cases_on `pc`) >>
+      Cases_on `cenv.ce_nonreentrant` >> rename1 `(nr,rest)` >>
+      PairCases_on `rest` >>
+      stmt_labels_chain
+        ([SIMP_RULE (srw_ss())
+            [contextTheory.compile_bytestring_rounded_len_def, comp_bind_assoc, fragFuelTheory.comp_bind_return]
+            compile_external_inf_return_def,
+          compile_safe_add_labels, compile_alloc_dynamic_labels, compile_abi_encode_labels,
+          compile_return_unlock_labels, emit_inst_labels, pairTheory.UNCURRY] @
+         return_stmt_labels_rws)) >>
   simp[lower_value_labels, compile_expr_labels]
 QED
 

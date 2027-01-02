@@ -929,6 +929,21 @@ Proof
   simp[]
 QED
 
+Theorem typed_value_layout_bounds:
+  !tv v. value_has_type tv v ==>
+    val_footprint tv v <= type_memory_size tv /\
+    val_store_size tv v <= type_memory_size tv
+Proof
+  rpt gen_tac >> strip_tac >>
+  `val_store_size tv v <= type_memory_size tv` suffices_by
+    metis_tac[val_footprint_le_store_size, arithmeticTheory.LESS_EQ_TRANS] >>
+  qspecl_then [`tv`, `v`] strip_assume_tac val_size_cases >>
+  gvs[] >> irule val_store_size_le >>
+  gvs[value_has_type_def, valueEncodingDefsTheory.val_wf_def,
+      valueEncodingTheory.type_memory_size_def] >>
+  metis_tac[le_word_size_mul, arithmeticTheory.LESS_EQ_TRANS]
+QED
+
 Theorem val_in_memory_footprint_agree:
   !tv v off mem mem'.
     val_in_memory tv v off mem /\ val_wf tv v /\

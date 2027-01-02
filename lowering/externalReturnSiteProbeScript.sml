@@ -16,7 +16,7 @@ Theorem return_site_cast:
 Proof
   rpt strip_tac >>
   `well_typed_expr env e /\
-   type_widens_to env.type_defs (expr_type e) ret` by
+   return_type_widens_to env.type_defs (expr_type e) ret` by
     (gvs[type_stmt_def, AllCaseEqs()]) >>
   `env_consistent env cx es /\ state_well_typed es /\
    accounts_well_typed es.accounts /\ context_well_typed cx /\
@@ -26,6 +26,12 @@ Proof
   `env.type_defs = get_tenv cx` by
     gvs[env_consistent_def, env_context_consistent_def] >>
   gvs[value_runtime_typed_def] >>
+  Cases_on `ret = BaseT BytesInfT \/ ret = BaseT StringInfT`
+  >- (gvs[return_type_widens_to_def, vyperValueTheory.evaluate_type_def, AllCaseEqs()] >>
+      Cases_on `v` >> gvs[value_has_type_def, vyperValueOperationTheory.safe_cast_def]) >>
+  `type_widens_to (get_tenv cx) (expr_type e) ret` by
+    (Cases_on `ret` >> gvs[return_type_widens_to_def] >>
+     rename1 `BaseT bt` >> Cases_on `bt` >> gvs[return_type_widens_to_def]) >>
   drule_all type_widens_to_value_has_type >> strip_tac >>
   gvs[] >> irule safe_cast_well_typed >> simp[]
 QED

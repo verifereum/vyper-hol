@@ -1331,7 +1331,11 @@ Proof
   strip_tac >>
   `expr_type e = ty` by
     (gvs[type_stmt_def, AllCaseEqs()] >>
-     metis_tac[compileEnvTheory.type_widens_to_word]) >>
+     Cases_on `ty` >> fs[return_type_widens_to_def, is_word_type_def]
+     >~ [`BaseT bt`]
+     >- (Cases_on `bt` >> fs[return_type_widens_to_def, is_word_type_def] >>
+         metis_tac[compileEnvTheory.type_widens_to_word, is_word_type_def]) >>
+     metis_tac[compileEnvTheory.type_widens_to_word, is_word_type_def]) >>
   `post_value_type cenv e = expr_type e` by
     metis_tac[post_value_type_word] >>
   gvs[expr_post_def, expr_val_rel_def] >> metis_tac[]

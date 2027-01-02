@@ -25,6 +25,7 @@
 
 Theory stmtSimDeclMem
 Ancestors
+  valueInfMemory[qualified]
   placeMemoryProtectedFrame
   stmtSimProps
   exprSimProps
@@ -80,14 +81,15 @@ Proof
   Cases_on `is_bytestring_type ty` >>
   Cases_on `type_memory_bytes cenv ty` >>
   simp[compile_alloc_buffer_def, compile_copy_memory_def,
-       compile_store_bytestring_def, compile_bytestring_copy_len_def] >>
+       compile_store_bytestring_def, compile_bytestring_copy_len_def, contextTheory.compile_bytestring_rounded_len_def] >>
   rpt (FIRST [irule cs_appends_bind, irule cs_appends_ignore_bind] >>
        rw[cs_appends_emit_helpers, cs_appends_return,
           compile_copy_memory_def, compile_store_bytestring_def,
-          compile_bytestring_copy_len_def]) >>
+          compile_bytestring_copy_len_def, contextTheory.compile_bytestring_rounded_len_def]) >>
   rw[cs_appends_emit_helpers, cs_appends_return,
           compile_copy_memory_def, compile_store_bytestring_def,
-          compile_bytestring_copy_len_def]
+          compile_bytestring_copy_len_def, contextTheory.compile_bytestring_rounded_len_def] >>
+  PairCases_on `a` >> simp[cs_appends_emit_helpers]
 QED
 
 (* The lowering's buffer for e's value, at e's lowered type, holds the
@@ -104,12 +106,12 @@ Theorem annassign_widen_footprint[local]:
     evaluate_type tenv vtyp = SOME tyv /\
     evaluate_type tenv (lowered_value_type cenv e) = SOME ltv /\
     type_memory_bytes cenv (lowered_value_type cenv e) = type_memory_size ltv /\
-    value_has_type tyv v /\ value_has_type ltv v ==>
+    value_has_type tyv v /\ value_has_type ltv v /\ val_wf tyv v ==>
     val_footprint tyv v <= type_memory_bytes cenv (lowered_value_type cenv e)
 Proof
   rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   Cases_on `lowered_value_type cenv e = vtyp`
-  >- (gvs[] >> irule val_footprint_le >> simp[value_has_type_memory_wf]) >>
+  >- (gvs[] >> irule val_footprint_le >> simp[]) >>
   `is_bytestring_type vtyp /\ is_bytestring_type (expr_type e)` by gvs[] >>
   `is_bytestring_type (lowered_value_type cenv e)` by
     metis_tac[] >>
@@ -431,7 +433,7 @@ Proof
            fresh_id_def, emit_def, comp_return_def] >> strip_tac >>
       gvs[emitted_insts_def, mk_inst_def, DROP_LENGTH_APPEND]) >>
   Cases_on `is_bytestring_type ty`
-  >- (simp[compile_store_bytestring_def, compile_bytestring_copy_len_def,
+  >- (simp[compile_store_bytestring_def, compile_bytestring_copy_len_def, contextTheory.compile_bytestring_rounded_len_def,
            emit_op_def, emit_void_def, comp_bind_def, comp_ignore_bind_def,
            fresh_var_def, fresh_id_def, emit_def, comp_return_def] >>
       strip_tac >> gvs[emitted_insts_def, mk_inst_def, DROP_LENGTH_APPEND]) >>
@@ -795,7 +797,6 @@ Proof
     (strip_assume_tac o REWRITE_RULE [expr_post_def]) >>
   qpat_x_assum `post_value_type cenv e = expr_type e`
     (fn th => RULE_ASSUM_TAC (REWRITE_RULE [th])) >>
-  `val_wf tyv v` by simp[value_has_type_memory_wf] >>
   `~is_word_type (expr_type e)` by
     metis_tac[is_bytestring_word_type] >>
   `?sw. eval_operand op s = SOME sw /\
@@ -804,6 +805,7 @@ Proof
   `val_in_memory tyv v (w2n sw) s.vs_memory` by
     (qpat_x_assum `expr_type e = _ \/ _` strip_assume_tac >> gvs[] >>
      irule bytestring_val_in_memory_transfer >> metis_tac[]) >>
+  `val_wf tyv v` by drule_all_then ACCEPT_TAC (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf) >>
   `lookup_var p s = SOME w /\
    FLOOKUP s.vs_allocas inst.inst_id = SOME (w2n w,sz)` by metis_tac[] >>
   `sa.cs_next_var <= sb.cs_next_var` by metis_tac[cj 2 compile_expr_grows] >>
@@ -981,6 +983,15 @@ Proof
   drule_all annassign_continuation_all_tails >> strip_tac >>
   `value_has_type tyv v /\ value_has_type ltv v` by
     (first_x_assum (qspec_then `[]` assume_tac) >> metis_tac[]) >>
+  `val_wf tyv v` by
+    (Cases_on `is_bytestring_type typ`
+     >- drule_all_then ACCEPT_TAC valueCopyBytesTheory.bytestring_val_wf >>
+     `expr_type e = typ /\ lowered_value_type c e = typ` by metis_tac[] >>
+     qpat_assum `expr_post H0 ctx _ _ _ _ _ _ _ _ _ _ _ _`
+       (strip_assume_tac o REWRITE_RULE [expr_post_def]) >>
+     `?sw. eval_operand op s = SOME sw /\ val_in_memory tyv v (w2n sw) s.vs_memory` by
+       (gvs[post_value_type_lowered,expr_val_rel_def] >> metis_tac[]) >>
+     drule_all_then ACCEPT_TAC (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf)) >>
   `val_footprint tyv v <= type_memory_bytes c (lowered_value_type c e)` by
     (irule annassign_widen_footprint >> metis_tac[]) >>
   `not_local_ptr c (ee with gas_obs := []).scopes p` by

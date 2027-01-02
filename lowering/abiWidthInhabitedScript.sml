@@ -53,7 +53,7 @@ Resume abi_width_coherent_inhabited[base]:
   Cases_on `is_word_type (BaseT bt)`
   >- (simp[vyper_to_abi_type_def] >> irule abi_decoder_base_width_inhabited >>
       simp[] >> qexistsl_tac [`env`, `BaseTV bt`] >> fs[abi_decoder_header_def]) >>
-  Cases_on `bt` >> gvs[is_word_type_def]
+  Cases_on `bt` >> gvs[is_word_type_def, abi_decoder_scalar_valid_def]
   >- (qexists_tac `contractABI$BytesV []` >>
       simp[has_type_def, valid_length_def, dimword_def]) >>
   Cases_on `b` >>

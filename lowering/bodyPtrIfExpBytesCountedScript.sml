@@ -18,6 +18,7 @@ Theorem compile_store_bytestring_stages:
 Proof
   rpt gen_tac >>
   simp[compile_store_bytestring_def, compile_bytestring_copy_len_def,
+      contextTheory.compile_bytestring_rounded_len_def,
        comp_bind_def, comp_return_def] >>
   rpt (pairarg_tac >> gvs[]) >> metis_tac[]
 QED
@@ -31,6 +32,7 @@ Theorem compile_store_bytestring_code:
 Proof
   rpt strip_tac >>
   gvs[compile_store_bytestring_def, compile_bytestring_copy_len_def,
+      contextTheory.compile_bytestring_rounded_len_def,
       emit_op_def, emit_void_def, comp_bind_def, comp_ignore_bind_def,
       comp_return_def, fresh_id_def, fresh_var_def, emit_def,
       emitted_insts_def, DROP_APPEND1] >>
@@ -228,7 +230,8 @@ Theorem compile_bytestring_copy_len_stages:
       count = Var v4
 Proof
   rpt gen_tac >>
-  simp[compile_bytestring_copy_len_def, comp_bind_def] >>
+  simp[compile_bytestring_copy_len_def,
+      contextTheory.compile_bytestring_rounded_len_def, comp_bind_def] >>
   rpt (pairarg_tac >> gvs[]) >> strip_tac >>
   gvs[emit_op_def, comp_bind_def, comp_ignore_bind_def, fresh_var_def,
       fresh_id_def, emit_def, comp_return_def] >> metis_tac[]
@@ -659,7 +662,8 @@ Proof
   rpt gen_tac >>
   simp[compile_store_bytestring_def, comp_bind_def] >>
   pairarg_tac >> gvs[] >> strip_tac >>
-  gvs[compile_bytestring_copy_len_def, emit_op_def, emit_void_def,
+  gvs[compile_bytestring_copy_len_def,
+      contextTheory.compile_bytestring_rounded_len_def, emit_op_def, emit_void_def,
       comp_bind_def, comp_ignore_bind_def, fresh_var_def, fresh_id_def,
       emit_def, comp_return_def] >>
   gvs[emitted_insts_def, DROP_APPEND1, DROP_APPEND]

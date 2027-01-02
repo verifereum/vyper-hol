@@ -57,7 +57,7 @@ Theorem subscript_array_copy_snapshot_caller_frame:
     gas_shadow_state sc shadow_sc /\
     cvv = LocatedValue (ArrayT et bd) (mk_ptr (Var q) LocMemory) /\
     evaluate_type (get_tenv cx) (ArrayT et bd) = SOME atv /\
-    val_wf atv saved /\ value_has_type atv saved /\
+    value_has_type atv saved /\
     lookup_var q u = SOME w /\ not_fresh_at sc q /\
     ptr_covers Gc tnc q u (type_memory_size atv) /\
     (!m. mem_agree_outside tnc.t_mem u.vs_memory m ==>
@@ -515,7 +515,7 @@ Theorem subscript_array_copy_snapshot_joint:
     gas_shadow_state sc shadow_sc /\
     cvv = LocatedValue (ArrayT et bd) (mk_ptr (Var q) LocMemory) /\
     evaluate_type (get_tenv cx) (ArrayT et bd) = SOME atv /\
-    val_wf atv saved /\ value_has_type atv saved /\
+    value_has_type atv saved /\
     lookup_var q u = SOME w /\ not_fresh_at sc q /\
     ptr_covers Gc tnc q u (type_memory_size atv) /\
     (!m. mem_agree_outside tnc.t_mem u.vs_memory m ==>

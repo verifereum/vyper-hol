@@ -43,5 +43,5 @@ Theorem tuple_element_footprint:
 Proof
   Induct >> Cases_on `vs` >> simp[value_has_type_def] >>
   rpt gen_tac >> strip_tac >> Cases_on `i` >> gvs[] >>
-  metis_tac[val_footprint_le, value_has_type_memory_wf]
+  metis_tac[typed_value_layout_bounds]
 QED

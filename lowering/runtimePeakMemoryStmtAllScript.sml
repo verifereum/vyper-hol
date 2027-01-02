@@ -42,10 +42,22 @@ Theorem dalloca_windows_compile_stmt_targets_all:
   (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
   (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
   (!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
-  ((!ce lc ty s st. compile_state_ok st ==>
+  ((!ce lc ty s st. compile_state_ok st /\
+      ((!chunk k. window chunk k) \/
+       ((is_inf_bytestring_type ty /\ ~ce.ce_raw_return /\
+         (case ce.ce_return_pc of
+            SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+        return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type ce e)) [s] /\
+        (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) ==>
      peak_target_region_step window (peak_stmt_targets ce lc) {} st
        (SND (compile_stmt ce lc ty s st))) /\
-   (!ce lc ty ss st. compile_state_ok st ==>
+   (!ce lc ty ss st. compile_state_ok st /\
+      ((!chunk k. window chunk k) \/
+       ((is_inf_bytestring_type ty /\ ~ce.ce_raw_return /\
+         (case ce.ce_return_pc of
+            SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+        return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type ce e)) ss /\
+        (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) ==>
      peak_target_region_step window (peak_stmt_targets ce lc) {} st
        (SND (compile_stmts ce lc ty ss st))))
 Proof
@@ -58,17 +70,32 @@ Proof
     `r1` |-> `\x. F`,
     `r2` |-> `\x. F`] runtimePeakMemoryStmtTheory.peak_compile_stmt_policy_mutual) >>
   simp[supported_stmt_exists_false, supported_exists_false] >>
-  disch_then irule >> rpt strip_tac >>
-  Cases_on `compile_expr ce ety e a` >> simp[] >>
-  metis_tac[peak_compile_expr_from_windows]
+  impl_tac
+  >- (rpt strip_tac >> Cases_on `compile_expr ce ety e a` >> simp[] >>
+      metis_tac[peak_compile_expr_from_windows]) >>
+  strip_tac >> conj_tac >> rpt gen_tac >> strip_tac >> first_assum irule >> simp[]
 QED
 
 Theorem dalloca_windows_compile_stmts_all:
   (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
   (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
   (!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
-  ((!ce lc ty s. emits_dalloca_regions window ce lc (compile_stmt ce lc ty s)) /\
-   (!ce lc ty ss. emits_dalloca_regions window ce lc (compile_stmts ce lc ty ss)))
+  ((!ce lc ty s.
+      ((!chunk k. window chunk k) \/
+       ((is_inf_bytestring_type ty /\ ~ce.ce_raw_return /\
+         (case ce.ce_return_pc of
+            SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+        return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type ce e)) [s] /\
+        (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) ==>
+     emits_dalloca_regions window ce lc (compile_stmt ce lc ty s)) /\
+   (!ce lc ty ss.
+      ((!chunk k. window chunk k) \/
+       ((is_inf_bytestring_type ty /\ ~ce.ce_raw_return /\
+         (case ce.ce_return_pc of
+            SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+        return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type ce e)) ss /\
+        (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) ==>
+     emits_dalloca_regions window ce lc (compile_stmts ce lc ty ss)))
 Proof
 (* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >>
@@ -95,6 +122,6 @@ Proof
   HINT_EXISTS_TAC >> simp[]
 *)
   strip_tac >> drule_all dalloca_windows_compile_stmt_targets_all >> strip_tac >>
-  conj_tac >> rpt gen_tac >> irule peak_target_region_step_to_emits >>
+  conj_tac >> rpt gen_tac >> strip_tac >> irule peak_target_region_step_to_emits >>
   rpt strip_tac >> metis_tac[pairTheory.SND]
 QED

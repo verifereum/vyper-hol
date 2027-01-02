@@ -123,7 +123,7 @@ QED
 
 Theorem uint_digits_header_representation:
   u2s_digits a b n X 0 str s ==>
-  val_in_memory ty (StringV (num_to_dec_string X)) (b+n-LENGTH str)
+  val_in_memory (BaseTV (StringT cap)) (StringV (num_to_dec_string X)) (b+n-LENGTH str)
     (mstore (b+n-LENGTH str) (n2w (LENGTH str)) s).vs_memory
 Proof
   strip_tac >> gvs[u2s_digits_def] >>

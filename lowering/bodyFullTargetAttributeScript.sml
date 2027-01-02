@@ -330,7 +330,9 @@ Resume target_attribute_sim_full[selected]:
   `env.type_defs = get_tenv cx` by
     fs[expr_sim_inv_mods_def, env_consistent_def, env_context_consistent_def] >>
   `?sid. bty = StructT sid` by
-    (Cases_on `bty` >> gvs[attribute_type_def]) >> gvs[] >>
+    (Cases_on `bty` >> gvs[attribute_type_def] >>
+     rename1 `attribute_type _ (BaseT basety) _ = SOME _` >>
+     Cases_on `basety` >> gvs[attribute_type_def]) >> gvs[] >>
   Cases_on `extend_place cx pv (AttrSubscript fld) mid` >>
   rename1 `extend_place _ _ _ _ = (res1, es2)` >>
   `!m. res1 <> INR (Error (TypeError m))` by
@@ -600,7 +602,9 @@ Proof
   `env.type_defs = get_tenv cx` by
     (drule exprBodyPrePropsTheory.expr_sim_inv_mods_env >>
      simp[env_consistent_def,env_context_consistent_def]) >>
-  `?sid. bty = StructT sid` by (Cases_on `bty` >> fs[attribute_type_def]) >>
+  `?sid. bty = StructT sid` by (Cases_on `bty` >> fs[attribute_type_def] >>
+     rename1 `attribute_type _ (BaseT basety) _ = SOME _` >>
+     Cases_on `basety` >> gvs[attribute_type_def]) >>
   gvs[] >>
   drule_then strip_assume_tac compile_get_target_ptr_attr >> gvs[] >>
   qpat_x_assum `compile_get_target_ptr _ _ (gas_shadow_target _) _ = _`

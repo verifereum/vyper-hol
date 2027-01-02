@@ -506,13 +506,20 @@ Proof
   match_mp_tac fuel_ok_bind0 >> conj_tac
   >- simp[fuel_ok_lower_value_compile_expr] >>
   gen_tac >> BETA_TAC >>
+  Cases_on `cenv.ce_nonreentrant` >> rename1 `(nr,rest)` >>
+  PairCases_on `rest` >>
   Cases_on `cenv.ce_return_pc` >> simp_tac (srw_ss()) [] >>
   TRY BasicProvers.TOP_CASE_TAC >> simp_tac (srw_ss()) [] >>
+  simp_tac std_ss
+    [SIMP_RULE (srw_ss()) [compile_bytestring_rounded_len_def, comp_bind_assoc,
+                          comp_bind_return] compile_external_inf_return_def] >>
   fuel_auto [fuel_ok_emit_op, fuel_ok_compile_internal_return_from_env,
-             fuel_ok_compile_alloc_buffer,
+             fuel_ok_compile_alloc_buffer, fuel_ok_compile_return_unlock,
+             CONJUNCT1 fuel_ok_arith_basic, fuel_ok_compile_alloc_dynamic,
+             fuel_ok_compile_abi_encode_to_buf, fuel_ok_emit_void_any, fuel_ok_emit_inst_any,
              CONJUNCT1 fuel_ok_typed_memory_family,
              fuel_ok_context_storage, fuel_ok_compile_external_return] >>
-  simp[is_terminator_def]
+  simp[fuel_ok_compile_external_return, is_terminator_def]
 QED
 
 Theorem fuel_ok_append_target_reference[local]:

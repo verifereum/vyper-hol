@@ -101,7 +101,8 @@ Proof
     metis_tac[typed_word_store] >>
   `immutable_value_bytes_rel tv v (mem_bytes_at off (type_memory_size tv) t.vs_memory)` by
     (irule immutable_memory_bytes >> simp[] >>
-     metis_tac[evaluated_immutable_admissible, evaluate_type_well_formed_type_value]) >>
+     metis_tac[evaluated_immutable_admissible, evaluate_type_well_formed_type_value,
+       valueInfMemoryTheory.evaluated_typed_memory_no_inf]) >>
   qexists_tac `t` >> simp[] >>
   irule placeTypedCopyPathTheory.place_copy_seq_path >> simp[] >>
   qexists_tac `sa` >>
@@ -216,7 +217,8 @@ Proof
         conj_tac >- simp[] >>
         qexistsl_tac [`r.vs_memory`,`type_memory_size dtv`,`w2n pw`] >> simp[]) >>
      simp[] >> irule immutable_memory_bytes >> simp[] >>
-     metis_tac[evaluated_immutable_admissible, evaluate_type_well_formed_type_value]) >>
+     metis_tac[evaluated_immutable_admissible, evaluate_type_well_formed_type_value,
+       valueInfMemoryTheory.evaluated_typed_memory_no_inf]) >>
   `ci_mono sa mid` by
     metis_tac[ci_mono_compile_alloc_buffer, pairTheory.SND] >>
   `ci_mono mid sm` by

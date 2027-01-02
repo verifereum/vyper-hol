@@ -301,7 +301,26 @@ QED
 
 Theorem abi_encode_framed_bytes_endpoint:
   compile_abi_encode_to_buf dst src (AbiBytestring maxlen) st = (out,st') /\
-  abi_encoder_window_pre ctx func st st' dst src (AbiBytestring maxlen) at av sb cap d s ==>
+    abi_encoder_admissible (AbiBytestring maxlen) /\
+    abi_encoder_window_input (AbiBytestring maxlen) at av sb cap s.vs_memory /\
+    eval_operand src s = SOME (n2w sb) /\
+    eval_operand dst s = SOME (n2w d) /\
+    (!x. src = Var x \/ dst = Var x ==> not_fresh_at st x) /\
+    fn_has_code st st' func /\ fn_inst_ids_distinct func /\
+    alloca_inv s /\ alloca_room ctx func s /\
+    sb + cap <= s.vs_alloca_next /\
+    (d + LENGTH (enc at av) <= s.vs_alloca_next \/
+    (ctx_has_dalloca ctx /\ w2n s.vs_initial_fmp <= d /\
+     d + LENGTH (enc at av) <= w2n s.vs_fmp)) /\
+    venomMemDefs$regions_disjoint (sb,cap) (d,LENGTH (enc at av)) /\
+    (!inst b sz.
+      MEM inst (fn_insts func) /\ inst.inst_opcode = ALLOCA /\
+      inst.inst_id IN frag_ids st st' /\
+      FLOOKUP s.vs_allocas inst.inst_id = SOME (b,sz) ==>
+      sz = 32 /\ venomMemDefs$regions_disjoint (sb,cap) (b,sz) /\
+      venomMemDefs$regions_disjoint (d,LENGTH (enc at av)) (b,sz)) /\
+    ~s.vs_halted /\ s.vs_current_bb = st.cs_current_bb /\
+    s.vs_inst_idx = LENGTH st.cs_current_insts ==>
   ?raw. window_seq st st' s raw /\
     window_strong_result ctx func st st' out at av d s
       (raw with vs_inst_idx := LENGTH st'.cs_current_insts) /\
@@ -311,11 +330,9 @@ Proof
   strip_tac >>
   `!i b n. i IN window_alloca_sites func (frag_ids st st') /\
      FLOOKUP s.vs_allocas i = SOME (b,n) ==> n = 32` by
-    metis_tac[window_pre_sites] >> pop_assum (mk_asm "sizes") >>
+    (fs[window_alloca_sites_def] >> metis_tac[]) >> pop_assum (mk_asm "sizes") >>
   `EVERY (\i. MEM i.inst_opcode [ADD;AND;NOT;MLOAD;MSTORE;MCOPY]) (emitted_insts st st')` by
     metis_tac[abi_encode_bytes_opcodes] >>
-  qpat_x_assum `abi_encoder_window_pre _ _ _ _ _ _ _ _ _ _ _ _ _`
-    (strip_assume_tac o REWRITE_RULE [abi_encoder_window_pre_def]) >>
   qpat_x_assum `!inst b sz. _ ==> _` kall_tac >>
   qpat_assum `abi_encoder_window_input _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [abi_encoder_window_bytes_iff]) >>
@@ -323,6 +340,7 @@ Proof
   `LENGTH (enc at (BytesV bs)) = 32+contractABI$ceil32 (LENGTH bs)` by
     metis_tac[abi_encoder_bytes_encoding] >>
   `s.vs_alloca_next < dimword (:256)` by metis_tac[alloca_room_next_lt] >>
+  `w2n s.vs_fmp < dimword (:256)` by simp[wordsTheory.w2n_lt] >>
   `LENGTH bs <= contractABI$ceil32 (LENGTH bs)` by
     metis_tac[abi_encoder_ceil32_bounds] >>
   `sb < dimword (:256) /\ LENGTH bs+31 < dimword (:256) /\

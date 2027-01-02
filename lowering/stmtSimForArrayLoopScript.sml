@@ -657,6 +657,7 @@ Proof
   gvs[compile_iter_elem_copy_def, compile_store_memory_def,
       same_memory_layout_def, punnable_reflexive,
       compile_store_bytestring_def, compile_bytestring_copy_len_def,
+      contextTheory.compile_bytestring_rounded_len_def,
       compile_copy_memory_def, comp_bind_def, comp_ignore_bind_def,
       comp_return_def, emit_op_def, emit_void_def, fresh_id_def,
       fresh_var_def, emit_def] >>

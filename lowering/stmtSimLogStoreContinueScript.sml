@@ -64,7 +64,8 @@ Proof
   Cases_on `is_word_type ty` >>
   qpat_x_assum `compile_store_memory _ _ _ _ _ _ = _` mp_tac >>
   simp[compile_store_memory_def, compile_store_bytestring_def,
-    compile_bytestring_copy_len_def, comp_bind_def, comp_ignore_bind_def,
+    compile_bytestring_copy_len_def,
+      contextTheory.compile_bytestring_rounded_len_def, comp_bind_def, comp_ignore_bind_def,
     comp_return_def, emit_op_def, emit_void_def, fresh_var_def, fresh_id_def, emit_def] >>
   rpt strip_tac >> gvs[] >>
   simp[same_blocks_def, inst_extends_def, emitted_insts_def] >>

@@ -4,10 +4,8 @@ Ancestors
   vyperTypeContractStaticMaps
   vyperGetter vyperInterpreter vyperTypeSystem vyperContext list
 
-Theorem return_checked_getter_type[local]:
-  check_contract F
-    (layouts:(address # (storage_layout # storage_layout)) list)
-    (addr:160 word) mods = SOME art /\
+Theorem return_checked_getter_type:
+  check_contract F layouts addr mods = SOME art /\
   ALOOKUP mods src = SOME ts /\ module_allocated layouts addr src ts /\
   MEM decl ts /\ is_public_getter_decl fn decl /\
   external_getter_tuple src decl = SOME (mut,nr,args,dflts,ret,stmts) ==>
@@ -41,7 +39,7 @@ Theorem return_selected_type_assignable:
   source_typing_ok tops am tx /\ ret <> NoneT /\
   lookup_function NONE name External tops =
     SOME (mut,nr,args,dflts,ret,fbody) ==>
-  assignable_type (type_env tops) ret
+  assignable_type (type_env tops) ret \/ is_inf_bytestring_type ret
 Proof
   strip_tac >> drule lookup_function_External_cases >> strip_tac
   >- (gvs[source_typing_ok_def] >>

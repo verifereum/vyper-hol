@@ -44,6 +44,23 @@ Proof
   rw[deploy_phases_def, deploy_source_ok_def, constructor_args_encode_def] >>
   gvs[IS_SOME_EXISTS] >>
   drule bind_arguments_values_typed >> strip_tac >>
+  `EVERY (assignable_type (type_env tops)) (MAP SND args)` by
+    (drule lookup_function_Deploy_SOME_cases >> strip_tac >> gvs[] >>
+     fs[deploy_typing_ok_constants_ready] >>
+     `ALOOKUP [(NONE:num option,tops)] NONE = SOME tops` by simp[] >>
+     drule_all check_contract_toplevel_decl_MEM_checked >>
+     simp[check_toplevel_decl_def, params_ok_def, listTheory.EVERY_MAP,
+          pairTheory.ELIM_UNCURRY, vyperContextTheory.type_env_all_modules_def,
+          vyperContextTheory.type_env_def]) >>
+  `!tys ts vs.
+     EVERY (assignable_type (type_env tops)) tys /\
+     LIST_REL (\ty tv. evaluate_type (type_env tops) ty = SOME tv) tys ts ==>
+     values_inf_leaves_ok abi_inf_leaf_fits ts vs` by
+    (Induct >> Cases_on `ts` >> Cases_on `vs` >>
+     simp[inf_leaves_ok_def] >> rpt strip_tac >>
+     metis_tac[vyperTypeValuesTheory.assignable_type_evaluate_no_inf,
+               value_no_inf_imp_inf_leaves_ok]) >>
+  `values_inf_leaves_ok abi_inf_leaf_fits tvs tx.args` by metis_tac[] >>
   drule_all (cj 2 vyper_to_abi_enc_length_bound) >> strip_tac >>
   `sfields_tenv_consistent (make_struct_fields_map tops) (type_env tops)` by (
     irule make_struct_fields_map_consistent >>

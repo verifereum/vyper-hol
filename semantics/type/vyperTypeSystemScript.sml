@@ -78,7 +78,15 @@ Definition is_bytes_or_string_type_def[simp]:
   is_bytes_or_string_type _ = F
 End
 
+Definition is_inf_bytestring_type_def[simp]:
+  is_inf_bytestring_type (BaseT BytesInfT) = T /\
+  is_inf_bytestring_type (BaseT StringInfT) = T /\
+  is_inf_bytestring_type _ = F
+End
+
 Definition is_comparable_type_def[simp]:
+  is_comparable_type (BaseT BytesInfT) = F /\
+  is_comparable_type (BaseT StringInfT) = F /\
   is_comparable_type (BaseT _) = T /\
   is_comparable_type (FlagT _) = T /\
   is_comparable_type _ = F
@@ -461,7 +469,8 @@ End
 
 Definition assignable_type_def:
   assignable_type tenv (BaseT bt) =
-    (well_formed_type tenv (BaseT bt) /\ bt <> BytesT (Fixed 0)) /\
+    (well_formed_type tenv (BaseT bt) /\ bt <> BytesT (Fixed 0) /\
+     bt <> BytesInfT /\ bt <> StringInfT) /\
   assignable_type tenv (TupleT tys) =
     (tys <> [] /\ well_formed_type tenv (TupleT tys) /\
      EVERY (assignable_type tenv) tys) /\
@@ -619,6 +628,8 @@ Definition attribute_type_def:
     (case FLOOKUP tenv nsid of
        SOME (StructArgs fields) => ALOOKUP fields field_id
      | _ => NONE) /\
+  attribute_type _ (BaseT BytesInfT) _ = NONE /\
+  attribute_type _ (BaseT StringInfT) _ = NONE /\
   attribute_type _ (BaseT _) _ = NONE /\
   attribute_type _ (TupleT _) _ = NONE /\
   attribute_type _ (ArrayT _ _) _ = NONE /\
@@ -819,6 +830,14 @@ End
 Definition type_widens_to_def:
   type_widens_to tenv t u <=>
     t = u \/ (arg_type_fits t u /\ well_formed_type tenv u)
+End
+
+Definition return_type_widens_to_def:
+  return_type_widens_to tenv t (BaseT BytesInfT) =
+    (?n. t = BaseT (BytesT (Dynamic n))) /\
+  return_type_widens_to tenv t (BaseT StringInfT) =
+    (?n. t = BaseT (StringT n)) /\
+  return_type_widens_to tenv t u = type_widens_to tenv t u
 End
 
 (* Positional type contract for creation builtin operands. *)
@@ -1456,7 +1475,8 @@ Definition type_stmt_def:
   type_stmt env ret_ty (Return NONE) =
     (if ret_ty = NoneT then SOME env else NONE) /\
   type_stmt env ret_ty (Return (SOME e)) =
-    (if well_typed_expr env e /\ type_widens_to env.type_defs (expr_type e) ret_ty /\
+    (if well_typed_expr env e /\
+        return_type_widens_to env.type_defs (expr_type e) ret_ty /\
         ret_ty <> NoneT then SOME env else NONE) /\
   type_stmt env ret_ty (Raise RaiseBare) = SOME env /\
   type_stmt env ret_ty (Raise RaiseUnreachable) = SOME env /\
@@ -1641,4 +1661,13 @@ Theorem type_place_expr_annotation:
 Proof
   rpt strip_tac >> drule type_place_expr_vtype_annotation >>
   simp[vtype_annotation_ok_def]
+QED
+
+Theorem type_stmt_inf_return_bounded:
+  (type_stmt env (BaseT BytesInfT) (Return (SOME e)) = SOME env' ⇒
+  ∃n. expr_type e = BaseT (BytesT (Dynamic n))) ∧
+  (type_stmt env (BaseT StringInfT) (Return (SOME e)) = SOME env' ⇒
+  ∃n. expr_type e = BaseT (StringT n))
+Proof
+  simp[type_stmt_def, return_type_widens_to_def, AllCaseEqs()] >> metis_tac[]
 QED

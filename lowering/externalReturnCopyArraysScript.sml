@@ -1,6 +1,7 @@
 (* Task-owned array representation interfaces; no typedMemoryCopy import. *)
 Theory externalReturnCopyArrays
 Ancestors
+  exprSimBufferEmpty
   typedMemoryCopy
   externalReturnCopyDynamic externalReturnCopyBulk externalReturnCopyArrayLoop fragExec valueEncoding valueEncodingDefs valueEncodingProps
   valueEncodingProofs vyperTypeSystem vyperTypeArgFits vyperTyping
@@ -62,15 +63,6 @@ Proof
   rpt strip_tac >> first_x_assum (qspec_then `i` mp_tac) >> simp[]
 QED
 
-Theorem return_copy_sparse_lookup_wf:
-  !kvs tv n i. kvs_val_wf kvs tv n ==>
-    val_wf tv (case ALOOKUP kvs i of NONE => default_value tv | SOME v => v)
-Proof
-  Induct >> simp[val_wf_def, cj 1 val_wf_default_value_proof] >>
-  Cases >> simp[val_wf_def] >> rpt strip_tac >>
-  Cases_on `q = i` >> gvs[] >> metis_tac[]
-QED
-
 Theorem return_copy_sarray_representation:
   type_widens_to tenv sty dty /\
   evaluate_type tenv sty = SOME stv /\ evaluate_type tenv dty = SOME dtv /\
@@ -91,11 +83,15 @@ Theorem return_copy_sarray_representation:
 Proof
   strip_tac >> drule_all return_copy_default_widening >> strip_tac >>
   conj_tac
-  >- (rpt strip_tac
-      >- (irule return_copy_sparse_lookup_wf >> qexists_tac `N` >> fs[val_wf_def])
-      >- (asm_rewrite_tac[] >> irule return_copy_sparse_lookup_wf >>
-          qexists_tac `N` >> fs[val_wf_def])
-      >> metis_tac[return_copy_sarray_element]) >>
+  >- (rpt gen_tac >> strip_tac >>
+      drule_all_then assume_tac return_copy_sarray_element >>
+      `val_wf stv (case ALOOKUP kvs i of NONE => default_value stv | SOME v => v) /\
+       val_wf dtv (case ALOOKUP kvs i of NONE => default_value stv | SOME v => v)` by
+        (MATCH_MP_TAC (Q.INST [`n` |-> `N`, `sty` |-> `sty`, `dty` |-> `dty`,
+           `tenv` |-> `tenv`, `off` |-> `off`, `mem` |-> `mem`]
+           represented_sparse_copy_lookup_wf) >>
+         fs[val_wf_def]) >>
+      simp[]) >>
   rpt strip_tac >> irule return_copy_sarray_indexed >> gvs[]
 QED
 

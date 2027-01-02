@@ -1,11 +1,50 @@
 (* Caller-side source layout facts for aggregate declaration relayout. *)
 Theory annassignRelayoutSource
 Ancestors
+  vyperTypeArgFits vyperTypeValues[qualified] valueEncodingTyping[qualified]
   annassignRelayoutPost memoryLocalRhsProps exprSimIfExpCompat
   exprSimHyps exprSimHypsDefs exprSimSource typedMemoryCopy supportedTypes supportedStmts
   valueTypingMemoryProps loweringPosts vyperTypeSystem vyperTypeInvariants
   exprLowering compileEnv vyperValue vyperAST vyperInterpreter
 Libs monadsyntax
+
+Theorem arg_type_fits_source_assignable:
+  (!t u. arg_type_fits t u ==>
+    !tenv. assignable_type tenv u /\ well_formed_type tenv t ==>
+      assignable_type tenv t) /\
+  (!ts us. arg_types_fit ts us ==>
+    !tenv. EVERY (assignable_type tenv) us /\ EVERY (well_formed_type tenv) ts ==>
+      EVERY (assignable_type tenv) ts)
+Proof
+  ho_match_mp_tac arg_type_fits_ind >> rw[arg_type_fits_def] >>
+  gvs[assignable_type_def] >>
+  all_tac
+  >>~- ([`assignable_type tenv t`],
+     first_x_assum irule >> simp[] >>
+     gvs[well_formed_type_def, optionTheory.IS_SOME_EXISTS] >>
+     drule vyperTypeValuesTheory.evaluate_type_ArrayT_cases >>
+     metis_tac[]) >>
+  `EVERY (well_formed_type tenv) ts` by
+    (gvs[well_formed_type_def, optionTheory.IS_SOME_EXISTS] >>
+     drule vyperTypeValuesTheory.evaluate_type_TupleT_cases >> strip_tac >>
+     gvs[listTheory.EVERY_MEM, listTheory.LIST_REL_EL_EQN,
+         listTheory.MEM_EL] >>
+     metis_tac[well_formed_type_def, optionTheory.IS_SOME_EXISTS]) >>
+  metis_tac[arg_types_fit_LENGTH, listTheory.LENGTH_NIL]
+QED
+
+Theorem assignable_arg_val_wf:
+  arg_type_fits sty dty /\ assignable_type tenv dty /\
+  evaluate_type tenv sty = SOME stv /\ value_has_type stv v ==>
+  val_wf stv v
+Proof
+  strip_tac >>
+  `assignable_type tenv sty` by
+    (irule (cj 1 arg_type_fits_source_assignable) >>
+     conj_tac >- (qexists_tac `dty` >> simp[]) >> simp[well_formed_type_def]) >>
+  irule (cj 1 valueEncodingTypingTheory.value_has_type_val_wf) >> simp[] >>
+  drule_all vyperTypeValuesTheory.assignable_type_evaluate_no_inf >> simp[]
+QED
 
 Theorem annassign_relayout_source_classify:
   !cenv cx env e es.
@@ -51,7 +90,8 @@ Theorem annassign_relayout_read_layout:
     expr_body_pre cenv cx env e es /\ supported_expr tops e /\
     cenv.ce_func_return_type = build_func_return_type tops /\
     supported_program tops /\ get_module_code cx NONE = SOME tops /\
-    type_widens_to env.type_defs (expr_type e) typ /\
+    assignable_type (get_tenv cx) typ /\
+  type_widens_to env.type_defs (expr_type e) typ /\
     evaluate_type (get_tenv cx) (lowered_value_type cenv e) = SOME stv /\
     evaluate_type (get_tenv cx) typ = SOME tyv /\
     ~is_bytestring_type (lowered_value_type cenv e) /\
@@ -68,7 +108,20 @@ Proof
     (drule_all memory_rhs_read_destination_typed >> simp[]) >>
   `value_has_type stv v /\ value_has_type tyv v` by
     metis_tac[memory_rhs_runtime_layout, optionTheory.SOME_11] >>
-  simp[value_has_type_memory_wf] >>
+  `env.type_defs = get_tenv cx` by
+    fs[expr_sim_inv_def,env_consistent_def,env_context_consistent_def] >>
+  `assignable_type (get_tenv cx) (expr_type e)` by
+    (Cases_on `expr_type e = typ` >- simp[] >>
+     irule (cj 1 arg_type_fits_source_assignable) >>
+     reverse conj_tac
+     >- (drule expr_body_pre_type_evaluates >> simp[well_formed_type_def]) >>
+     qexists_tac `typ` >> fs[type_widens_to_def]) >>
+  drule_then assume_tac expr_body_pre_lowered_fits >>
+  `val_wf stv v` by drule_all_then ACCEPT_TAC assignable_arg_val_wf >>
+  `val_wf tyv v` by
+    (irule (cj 1 valueEncodingTypingTheory.value_has_type_val_wf) >> simp[] >>
+     drule_all vyperTypeValuesTheory.assignable_type_evaluate_no_inf >> simp[]) >>
+  simp[] >>
   irule exprSimIfExpCompatTheory.nonbytes_evaluated_val_footprint >> goal_assum (drule_at Any) >> simp[] >>
   qexists_tac `get_tenv cx` >> simp[]
 QED

@@ -442,6 +442,9 @@ Proof
   | StructT nsid => MAP (FST o SND)
       (get_struct_fields cenv.ce_struct_fields (nsid_to_string nsid))
   | _ => [])` by simp[Abbr `tys`] >>
+  `~is_inf_bytestring_type ty` by
+    (qpat_assum `tys <> []` mp_tac >> qunabbrev_tac `tys` >> POP_ASSUM_LIST kall_tac >>
+     Cases_on `ty` >> simp[]) >>
   mp_tac return_stack_aggregate_compile_parts >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
   qpat_assum `stmt_env _ _ _ (Return (SOME (gas_shadow_expr e))) shadow_sa = _`
@@ -504,7 +507,7 @@ Proof
   `expr_type e = ty` by
     (qpat_assum `IS_SOME (type_stmt _ _ _)`
        (strip_assume_tac o REWRITE_RULE [type_stmt_return_some_iff]) >>
-     metis_tac[stmtSimReturnWidenTheory.stack_return_widens_eq]) >>
+     metis_tac[bounded_return_type_widens_to, stmtSimReturnWidenTheory.stack_return_widens_eq]) >>
   `post_value_type cenv e = ty` by metis_tac[post_value_type_lowered] >>
   `sfields_tenv_consistent cenv.ce_struct_fields (get_tenv cx) /\
    (!sty stv. evaluate_type (get_tenv cx) sty = SOME stv ==>

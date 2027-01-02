@@ -26,7 +26,7 @@ Proof
   gvs[cd_bytes_def, mem_bytes_at_def, value_has_type_def, val_in_memory_def,
     abi_decoder_string_memory, wordsTheory.n2w_w2n] >>
   irule (cj 1 valueEncodingTypingTheory.value_has_type_val_wf) >>
-  simp[value_has_type_def]
+  simp[value_has_type_def,inf_leaves_ok_def]
 QED
 
 Theorem calldata_copy_step_static[local]:

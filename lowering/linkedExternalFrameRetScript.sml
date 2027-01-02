@@ -14,8 +14,8 @@ Theorem linked_external_frame_ret_ok_full:
   (ret <> NoneT ==>
     ce.ce_ret_enc_info = (update_cenv_ret_abi ce ret).ce_ret_enc_info /\
     ce.ce_max_return_size = (update_cenv_ret_abi ce ret).ce_max_return_size /\
-    assignable_type (get_tenv cx) ret /\
-    (ce.ce_raw_return ==> ?n. ret = BaseT (BytesT (Dynamic n))) /\
+    (assignable_type (get_tenv cx) ret \/ is_inf_bytestring_type ret) /\
+    (ce.ce_raw_return ==> (?n. ret = BaseT (BytesT (Dynamic n))) \/ ret = BaseT BytesInfT) /\
     type_memory_bytes ce ret < 2 ** 64) /\
   (nr ==> is_view_mut mut = (mut = View)) /\
   (nr /\ mut <> View ==> ~cx.txn.is_static /\

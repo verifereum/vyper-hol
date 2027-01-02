@@ -1,5 +1,6 @@
 Theory calldataBulkSourceExact
 Ancestors
+  valueInfMemory
   calldataBulkLive calldataSourceDecisions calldataSourceSize calldataSourceCorrespondence
   calldataReconstruction vyperCalldata vyperCalldataProps
   abiDecoderCoherence valueEncoding valueEncodingTyping
@@ -78,6 +79,7 @@ Proof
   drule_all word_arg_clamp_inverse_selected >> strip_tac >>
   qexists_tac `v` >> simp[] >> conj_tac
   >- metis_tac[cd_word_value_encoding] >> conj_tac
-  >- (irule (cj 1 value_has_type_val_wf) >> simp[]) >>
+  >- (irule (cj 1 typed_value_in_memory_wf) >> simp[] >>
+      metis_tac[calldata_word_representation]) >>
   irule calldata_word_representation >> metis_tac[]
 QED

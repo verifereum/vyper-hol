@@ -19,6 +19,7 @@ Proof
        is_abi_dynamic_def, word_size_def] >>
   simp[Once compile_store_memory_typed_def, is_word_type_def, is_bytestring_type_def,
        compile_store_bytestring_def, compile_bytestring_copy_len_def,
+      contextTheory.compile_bytestring_rounded_len_def,
        comp_bind_def, comp_ignore_bind_def, comp_return_def,
        fresh_label_def, fresh_var_def, fresh_id_def,
        emit_op_def, emit_void_def, emit_inst_def, emit_def, new_block_def] >>
@@ -59,6 +60,7 @@ Proof
        is_abi_dynamic_def, word_size_def] >>
   simp[Once compile_store_memory_typed_def, is_word_type_def, is_bytestring_type_def,
        compile_store_bytestring_def, compile_bytestring_copy_len_def,
+      contextTheory.compile_bytestring_rounded_len_def,
        comp_bind_def, comp_ignore_bind_def, comp_return_def,
        fresh_label_def, fresh_var_def, fresh_id_def,
        emit_op_def, emit_void_def, emit_inst_def, emit_def, new_block_def] >>
@@ -188,12 +190,14 @@ Proof
        is_abi_dynamic_def, word_size_def] >>
   simp[Once compile_store_memory_typed_def, is_word_type_def, is_bytestring_type_def,
        compile_store_bytestring_def, compile_bytestring_copy_len_def,
+      contextTheory.compile_bytestring_rounded_len_def,
        comp_bind_def, comp_ignore_bind_def, comp_return_def,
        fresh_label_def, fresh_var_def, fresh_id_def,
        emit_op_def, emit_void_def, emit_inst_def, emit_def, new_block_def] >>
   disch_tac >>
   simp[NoAsms, compile_store_memory_typed_def, is_word_type_def, is_bytestring_type_def] >>
-  simp[NoAsms, compile_store_bytestring_def, compile_bytestring_copy_len_def] >>
+  simp[NoAsms, compile_store_bytestring_def, compile_bytestring_copy_len_def,
+      contextTheory.compile_bytestring_rounded_len_def] >>
   simp[NoAsms, comp_bind_def, comp_ignore_bind_def, comp_return_def,
        fresh_var_def, fresh_id_def, emit_op_def, emit_void_def,
        emit_inst_def, emit_def, not_fresh_at_def] >>

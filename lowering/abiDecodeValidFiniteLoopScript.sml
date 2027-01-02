@@ -1,6 +1,6 @@
 (* Joint execution cuts for the nonbulk dynamic-array decoder. *)
 Theory abiDecodeValidFiniteLoop
-Ancestors abiDecoderLoopEmit[qualified,ignore_grammar] pair[qualified,ignore_grammar] abiEncoderWindowJointLeaves[qualified,ignore_grammar] abiDecodePtrMemberFrame[qualified] bodyPtrDefs[qualified,ignore_grammar] ghostPcTransportPtr[qualified,ignore_grammar]
+Ancestors vyperTypeBuiltins[qualified] valueInfMemory abiDecoderLoopEmit[qualified,ignore_grammar] pair[qualified,ignore_grammar] abiEncoderWindowJointLeaves[qualified,ignore_grammar] abiDecodePtrMemberFrame[qualified] bodyPtrDefs[qualified,ignore_grammar] ghostPcTransportPtr[qualified,ignore_grammar]
   abiEncoderWindowJointPhases fragGasOriginPtr
   fragGasOrigin venomState venomInst venomMemDefs emitHelperProps
   abiMalformedRecursiveInterface stateRelProj allocaSiteResource allocaHistory
@@ -1514,7 +1514,7 @@ Resume abi_valid_allocated_finite_loop_joint[iterate]:
      conj_tac >- first_assum ACCEPT_TAC >>
      irule abi_valid_allocated_effect_trans >> qexists_tac `b` >>
      conj_tac >> first_assum ACCEPT_TAC) >>
-  `EVERY (val_wf tv) vs` by
+  `EVERY (value_has_type tv) vs` by
     (`value_has_type (ArrayTV tv (Dynamic maxn)) (ArrayV (DynArrayV vs))` by
        (irule (cj 1 abi_to_vyper_well_typed) >>
         qpat_assum `abi_to_vyper env (ArrayT _ _) _ = SOME (ArrayV _)` (irule_at Any) >>
@@ -1522,8 +1522,13 @@ Resume abi_valid_allocated_finite_loop_joint[iterate]:
           (mp_tac o MATCH_MP abi_decoder_coherent_header) >>
         simp_tac bool_ss [abi_decoder_header_def]) >>
      pop_assum mp_tac >>
-     simp_tac bool_ss [value_has_type_def, all_have_type_EVERY, EVERY_MEM] >>
-     metis_tac[cj 1 value_has_type_val_wf]) >>
+     simp_tac bool_ss [value_has_type_def, all_have_type_EVERY]) >>
+  `EVERY (val_wf tv) vs` by
+    (qpat_assum `abi_decoder_coherent ce env sf ty tv`
+       (strip_assume_tac o MATCH_MP coherent_decoder_value_no_inf) >>
+     rewrite_tac[EVERY_EL] >> gen_tac >> strip_tac >>
+     irule (cj 1 valueEncodingTypingTheory.value_has_type_val_wf) >> fs[EVERY_EL] >>
+     first_assum irule >> simp[]) >>
   `alloca_inv b` by
     (qpat_assum `abi_valid_allocated_entry H ce env sf ty tv (EL j vs) ctx func cenv cx es child child_end _ _ _ _ B L xs childpos _ dstid live ceiling b`
        (strip_assume_tac o PURE_REWRITE_RULE [abi_valid_allocated_entry_def,abi_malformed_entry_def]) >>
@@ -1727,8 +1732,8 @@ Resume abi_valid_allocated_finite_loop_joint[iterate]:
          val_in_memory tv (EL k vs) (d+32+k*type_memory_size tv) m` by
     (map_every qx_gen_tac [`k`,`tm`,`before`] >> strip_tac >>
      `val_wf tv (EL k vs)` by
-       (qpat_assum `EVERY (val_wf tv) vs` mp_tac >>
-        rewrite_tac[EVERY_EL] >> disch_then irule >> first_assum ACCEPT_TAC) >>
+       (qpat_assum `EVERY (val_wf tv) vs` (qspec_then `k` match_mp_tac o REWRITE_RULE[EVERY_EL]) >>
+        first_assum ACCEPT_TAC) >>
      qx_gen_tac `m` >> disch_tac >>
      irule robustCopyTransportPtrTheory.robust_val_in_memory_copy_transport >>
      qpat_assum `mem_agree_outside tnT.t_mem t.vs_memory m` (irule_at Any) >>

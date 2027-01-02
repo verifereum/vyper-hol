@@ -1,5 +1,6 @@
 Theory exprSimAbiDecodeValueFrame
 Ancestors
+  valueEncodingTyping[qualified]
   exprSimAbiDecodeStateFrame exprSimAbiDecodeProtection exprSimAbiDecodeLiveFrame
   exprSimAbiDecodeRegionFrame
   exprSimAbiDecodeOutcomeAllocation exprSimAbiDecodeConsumerProbe exprSimAbiDecodeSetupExec
@@ -132,12 +133,13 @@ Theorem abi_decode_success_vv_at:
   alloca_inv s /\ fn_inst_ids_distinct func /\ local_ptrs_rel func ce es.scopes s /\
   abi_decode_success_closed ce (get_tenv cx) dec_ty dec_tv bs out d start final ctx func s t /\
   evaluate_type (get_tenv cx) ty = SOME tv /\ value_has_type tv v /\
+  value_no_inf tv v /\
   type_memory_size tv <= type_memory_bytes ce dec_ty /\ sa.cs_next_id <= start.cs_next_id ==>
   vv_at ce cx ty sa final es (Value v) (LocatedValue ty (mk_ptr out LocMemory)) t
 Proof
   strip_tac >>
   `val_wf tv v /\ val_footprint tv v <= type_memory_size tv` by
-    (drule value_has_type_memory_wf >> strip_tac >> simp[val_footprint_le]) >>
+    metis_tac[cj 1 valueEncodingTypingTheory.value_has_type_val_wf, val_footprint_le] >>
   drule abi_decode_success_value >> strip_tac >>
   drule abi_decode_success_address_bound >> strip_tac >>
   drule abi_decode_output_site_interval >> strip_tac >>

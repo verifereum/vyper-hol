@@ -1,6 +1,8 @@
 (* The actual child, ADD, unwrap and store continuation of MakeArray. *)
 Theory bodyFullMakeArrayStore
 Ancestors
+  annassignRelayoutSource[qualified]
+  vyperTypeValues[qualified]
   bodyFullShadowBodyInv exprSimFullBundleProps exprBodyPreProps bodyInvCodeProps
   bodyFullMakeArrayInputs wideningZeroLayout exprSimAggregateChildren
   bodyFullPreds bodyFullUnwrap gasOutcomeFullCompose bodyFullUnwrapRun
@@ -101,7 +103,7 @@ Theorem make_array_slot_full_bundled:
         (!H. valid_horizon cx st0 H ebase.storage_trace ==>
              stmt_state_rel H ctx func cenv cx ebase sbase)) /\ body_expr_full_ok_mods mods exps cx e /\ expr_body_pre_mods mods cenv cx env e es /\
     body_const_cells_agree mods cx env es /\
-    arg_type_fits (expr_type e) dty /\
+    arg_type_fits (expr_type e) dty /\ assignable_type (get_tenv cx) dty /\
     evaluate_type (get_tenv cx) dty = SOME dtv /\
     type_memory_bytes cenv dty = type_memory_size dtv /\
     off + type_memory_size dtv <= cap /\
@@ -497,8 +499,23 @@ Resume make_array_slot_full_bundled[unwrap]:
     (qpat_assum `expr_sim_inv_mods mods cenv cx env ebase`
        (strip_assume_tac o MATCH_MP internalReturnMemoryMemTheory.expr_sim_inv_mods_memory_layout) >>
      simp[]) >>
-  `val_wf dtv v /\ val_wf stv v` by
-    metis_tac[cj 1 valueEncodingTypingTheory.value_has_type_val_wf] >>
+  `arg_type_fits (lowered_value_type cenv e) (expr_type e)` by
+    (qpat_assum `expr_body_pre_mods mods cenv cx env e es` mp_tac >>
+     POP_ASSUM_LIST (K all_tac) >>
+     metis_tac[expr_body_pre_mods_inv,expr_body_pre_mods_well_typed,
+       bodyCopyReadPhysicalTypeModsTheory.copy_lowered_fits_mods]) >>
+  `arg_type_fits (lowered_value_type cenv e) dty` by
+    metis_tac[cj 1 typedCopyCompatibilityTheory.arg_type_fits_trans] >>
+  `val_wf dtv v` by
+    (drule_all vyperTypeValuesTheory.assignable_type_evaluate_no_inf >> strip_tac >>
+     irule (cj 1 valueEncodingTypingTheory.value_has_type_val_wf) >> simp[]) >>
+  `val_wf stv v` by
+    (`assignable_type (get_tenv cx) (lowered_value_type cenv e)` by
+       (drule_then (qspec_then `get_tenv cx` irule)
+          (cj 1 annassignRelayoutSourceTheory.arg_type_fits_source_assignable) >>
+        simp[vyperTypeSystemTheory.well_formed_type_def]) >>
+     drule_all vyperTypeValuesTheory.assignable_type_evaluate_no_inf >> strip_tac >>
+     irule (cj 1 valueEncodingTypingTheory.value_has_type_val_wf) >> simp[]) >>
   `fn_has_code sc sb func` by metis_tac[fn_has_code_split,cs_extends_trans] >>
   `not_fresh_at sn out` by
     (qpat_assum `emit_op _ _ sm = _`
@@ -523,13 +540,6 @@ Resume make_array_slot_full_bundled[unwrap]:
      POP_ASSUM_LIST (K all_tac) >>
      simp[ptr_covers_def,ptrDisciplineTheory.op_prov_def] >> rpt strip_tac >>
      qexistsl_tac [`b`,`sz'`] >> simp[] >> decide_tac) >>
-  `arg_type_fits (lowered_value_type cenv e) (expr_type e)` by
-    (qpat_assum `expr_body_pre_mods mods cenv cx env e es` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >>
-     metis_tac[expr_body_pre_mods_inv,expr_body_pre_mods_well_typed,
-       bodyCopyReadPhysicalTypeModsTheory.copy_lowered_fits_mods]) >>
-  `arg_type_fits (lowered_value_type cenv e) dty` by
-    metis_tac[cj 1 typedCopyCompatibilityTheory.arg_type_fits_trans] >>
   `type_widens_to (get_tenv cx) (lowered_value_type cenv e) dty` by
     simp[vyperTypeSystemTheory.type_widens_to_def,
          vyperTypeSystemTheory.well_formed_type_def] >>
@@ -1550,7 +1560,7 @@ Theorem make_array_slot_full:
         (!H. valid_horizon cx st0 H ebase.storage_trace ==>
              stmt_state_rel H ctx func cenv cx ebase sbase)) /\ body_expr_full_ok_mods mods exps cx e /\ expr_body_pre_mods mods cenv cx env e es /\
     body_const_cells_agree mods cx env es /\
-    arg_type_fits (expr_type e) dty /\
+    arg_type_fits (expr_type e) dty /\ assignable_type (get_tenv cx) dty /\
     evaluate_type (get_tenv cx) dty = SOME dtv /\
     type_memory_bytes cenv dty = type_memory_size dtv /\
     off + type_memory_size dtv <= cap /\

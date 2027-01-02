@@ -1,5 +1,6 @@
 Theory bodyFullExtend
 Ancestors
+  valueInfMemory[qualified]
   bodyFullExtendSource bodyFullExtendCodeCuts bodyFullPredsMods bodyFullPreds
   bodyAppendNestedReceiver[qualified] bodyAppendSlotTail[qualified]
   bodyFullPostsMods bodySimFull bodyInvSplit bodyInvCodeProps targetPlaceSim
@@ -1518,7 +1519,9 @@ Resume body_extend_case_full[immutable_destination_view]:
        `lo` |-> `lo`] bodyAppendNestedReceiverTheory.extend_immutable_array_view) >>
   qpat_x_assum `live = ArrayV (DynArrayV xs)` SUBST_ALL_TAC >>
   `val_wf (ArrayTV dtv (Dynamic cap)) (ArrayV (DynArrayV xs))` by
-    drule_then ACCEPT_TAC value_has_type_val_wf >>
+    (`val_in_memory (ArrayTV dtv (Dynamic cap)) (ArrayV (DynArrayV xs)) (root_off+k) unwrapped.vs_memory` by
+       (first_assum irule >> simp[bodyPtrDefsTheory.mem_agree_outside_def]) >>
+     drule_all_then ACCEPT_TAC (CONJUNCT1 valueInfMemoryTheory.typed_value_in_memory_wf)) >>
   `LENGTH xs <= cap /\ EVERY (val_wf dtv) xs` by
     (qpat_assum `val_wf (ArrayTV dtv (Dynamic cap)) (ArrayV (DynArrayV xs))` mp_tac >>
      simp[NoAsms,val_wf_def,memoryValueFrameTheory.elems_val_wf_every]) >>
@@ -1926,16 +1929,16 @@ Resume body_extend_case_full[storage_guard_input]:
 QED
 
 Triviality extend_payload_encode:
-  EVERY (value_has_type tv) ys ==>
+  EVERY (\v. value_has_type tv v /\ value_no_inf tv v) ys ==>
   ?payload. LIST_REL (\y ws. encode_value tv y = SOME ws) ys payload
 Proof
   Induct_on `ys` >- (strip_tac >> qexists_tac `[]` >> simp[]) >>
-  gen_tac >> PURE_REWRITE_TAC[EVERY_DEF] >>
+  gen_tac >> simp_tac bool_ss [EVERY_DEF] >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `IS_SOME (encode_value tv h)` by metis_tac[cj 1 value_has_type_equiv] >>
   qpat_assum `IS_SOME (encode_value tv h)`
     (qx_choose_then `words` assume_tac o REWRITE_RULE [optionTheory.IS_SOME_EXISTS]) >>
-  qpat_assum `EVERY (value_has_type tv) ys ==> _`
+  qpat_assum `EVERY _ ys ==> _`
     (drule_then (qx_choose_then `rest` assume_tac)) >>
   qexists_tac `words::rest` >> simp[]
 QED
@@ -1967,7 +1970,13 @@ QED
 
 Resume body_extend_case_full[storage_guard]:
   extend_guard_tac >>
-  `EVERY (value_has_type dtv) ys` by simp[EVERY_EL] >>
+  `assignable_type (get_tenv cx) elem` by
+    (drule exprSimAbiDecodeEntryTypingTheory.abi_decode_inv_type_env >> disch_then (fn eq =>
+       qpat_assum `assignable_type env.type_defs elem`
+         (ACCEPT_TAC o PURE_REWRITE_RULE [eq]))) >>
+  `!v. value_no_inf dtv v` by
+    (drule_all vyperTypeValuesTheory.assignable_type_evaluate_no_inf >> simp[]) >>
+  `EVERY (\v. value_has_type dtv v /\ value_no_inf dtv v) ys` by simp[EVERY_EL] >>
   drule_then (qx_choose_then `payload` assume_tac) extend_payload_encode >>
   `!tail. extend_array_place cx (StoragePlace tr slot (ArrayTV dtv (Dynamic cap)))
       (ArrayV (DynArrayV ys)) (rhs_state with gas_obs := tail) =
@@ -2690,6 +2699,7 @@ Resume body_extend_case_full[storage_tail_frame]:
   `not_fresh_at after_assert scratch_var` by
     (first_assum irule >> first_assum ACCEPT_TAC) >>
   `op_prov Gc (Var new_len) = NONE` by simp[op_prov_def] >>
+  `EVERY (value_has_type dtv) ys` by simp[EVERY_EL] >>
   mp_tac (Q.INST [`sa` |-> `after_assert`, `sp` |-> `after_src_data`,
     `sq` |-> `after_dst_data`, `sr` |-> `after_mul`, `su` |-> `after_dst_start`,
     `sx` |-> `after_store`, `s` |-> `ready`, `G` |-> `Gc`, `tn` |-> `tc`,
@@ -3328,7 +3338,9 @@ Resume body_extend_case_full[memory_ready]:
        (mp_tac o MATCH_MP stmt_state_rel_fmp_room) >>
      simp[fmp_room_def] >> decide_tac) >>
   `val_wf (ArrayTV dtv (Dynamic cap)) (ArrayV (DynArrayV xs))` by
-    drule_then ACCEPT_TAC value_has_type_val_wf >>
+    (`val_in_memory (ArrayTV dtv (Dynamic cap)) (ArrayV (DynArrayV xs)) (w2n addr) unwrapped.vs_memory` by
+       (first_assum irule >> simp[bodyPtrDefsTheory.mem_agree_outside_def]) >>
+     drule_all_then ACCEPT_TAC (CONJUNCT1 valueInfMemoryTheory.typed_value_in_memory_wf)) >>
   `EVERY (val_wf dtv) xs /\ LENGTH xs <= cap` by
     (qpat_assum `val_wf (ArrayTV dtv (Dynamic cap)) (ArrayV (DynArrayV xs))` mp_tac >>
      simp[NoAsms,val_wf_def,elems_val_wf_every]) >>

@@ -19,20 +19,6 @@ Proof
   qexistsl [`src`, `name`, `off`, `itv`, `iv`, `k`, `tvt`] >> gvs[]
 QED
 
-Theorem immutable_source_resources:
-  immutable_holds cenv cx ty tv a es s /\
-  read_result cx tv es = (INL v,es) /\
-  evaluate_type (get_tenv cx) ty = SOME vt ==>
-  val_wf vt v /\ w2n a + type_memory_size vt < dimword(:256) /\
-  val_store_size vt v <= type_memory_size vt
-Proof
-  strip_tac >>
-  `immutable_holds cenv cx ty (Value v) a es s` by
-    metis_tac[immutable_holds_read_result_value] >>
-  drule_all immutable_holds_bounds >> strip_tac >>
-  simp[val_store_size_le]
-QED
-
 Theorem clean_memory_representation_ptr:
   evaluate_type (get_tenv cx) ty = SOME vt /\
   val_wf vt v /\ val_in_memory vt v (w2n b) s.vs_memory /\
@@ -70,8 +56,10 @@ Theorem code_reason_snapshot_contents:
   val_wf (BaseTV (StringT max)) (StringV str) /\
   val_in_memory (BaseTV (StringT max)) (StringV str) (w2n b) z.vs_memory
 Proof
-  strip_tac >> drule_all immutable_source_resources >> strip_tac >>
-  drule_all immutable_holds_data >> strip_tac >> gvs[] >>
+  strip_tac >> drule_all_then assume_tac immutable_holds_read_result_value >>
+  `val_wf (BaseTV (StringT max)) (StringV str) /\ w2n a + type_memory_size (BaseTV (StringT max)) < dimword(:256)` by
+    metis_tac[immutable_holds_bounds, immutable_holds_typed_bound] >>
+  drule_all immutable_holds_data >> strip_tac >> gvs[read_result_def,return_def] >>
   `immutable_transfers F F a b (type_slot_size (BaseTV (StringT max))) 0 s =
    write_memory_with_expansion (w2n b)
      (mem_bytes_at (w2n a) (type_memory_size (BaseTV (StringT max)))

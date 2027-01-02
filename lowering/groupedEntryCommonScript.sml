@@ -1,5 +1,6 @@
 Theory groupedEntryCommon
 Ancestors
+  valueInfMemory[qualified]
   fragGasOriginPtrLoop fragFuel fragExec emitHelperProps venomExecSemantics
   venomState venomInst loweringStateRelDefs selectedAcceptedFold
   entryStateRel moduleLowering bodyPtrDefs valueEncoding valueEncodingTyping ptrDiscipline exprSimProps exprLoweringProps allocaFrontierBound
@@ -81,7 +82,10 @@ Proof
          SIMP_RULE (srw_ss()) [slots_eq] o
          (fn th => MATCH_MP th bound)))) >>
   `value_has_type tv (EL j vals)` by first_assum ACCEPT_TAC >>
-  drule (cj 1 value_has_type_val_wf) >> strip_tac >>
+  `val_in_memory tv (EL j vals) p s.vs_memory` by
+    (first_x_assum irule >> simp[bodyPtrDefsTheory.mem_agree_outside_def]) >>
+  drule_all_then strip_assume_tac (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf) >>
+  drule exprSimPropsTheory.typed_value_layout_bounds >> strip_tac >>
   qexistsl_tac [`aid`,`q`,`p`] >>
   asm_simp_tac (srw_ss()) [EL_MAP, val_footprint_le] >>
   simp[cj 2 compile_register_kwarg_vars_cenv] >>

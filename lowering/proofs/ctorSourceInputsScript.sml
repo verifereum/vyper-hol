@@ -109,7 +109,7 @@ Proof
       drule abi_decoder_coherent_header >> strip_tac >>
       qexists_tac `<| assignable := T; type := tv; value := EL i vals |>` >>
       gvs[vyperStateTheory.lookup_scopes_def, abi_decoder_header_def] >>
-      conj_tac >- (drule_all bind_arguments_memory_wf >> simp[]) >>
+      conj_tac >- (irule bind_arguments_memory_wf >> metis_tac[]) >>
       qpat_x_assum `!i. _ ==> vyper_to_abi _ _ _ = _`
         (qspec_then `i` mp_tac) >> simp[EL_MAP]) >>
   rpt gen_tac >> drule_all bind_arguments_initial_local_ptrs >> simp[]

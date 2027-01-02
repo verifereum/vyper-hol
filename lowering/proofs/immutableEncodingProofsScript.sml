@@ -1,6 +1,6 @@
 Theory immutableEncodingProofs
 Ancestors
-  immutableValue immutableEncoding valueEncoding valueEncodingDefs vyperValue
+  immutableValue immutableEncoding valueEncoding valueEncodingDefs vyperValue vyperTyping
 
 Theorem immutable_fit_exact:
   LENGTH bs = n ==> immutable_fit n bs = bs
@@ -259,17 +259,20 @@ Proof
 QED
 
 Theorem immutable_default_zero_decodes_mutual:
-  (!tv pre post. val_in_memory tv (default_value tv) (LENGTH pre)
+  (!tv pre post. default_inf_leaves_ok (K F) tv ==>
+    val_in_memory tv (default_value tv) (LENGTH pre)
     (pre ++ REPLICATE (type_memory_size tv) 0w ++ post)) /\
-  (!tvs pre post. tuple_in_memory (MAP default_value tvs) tvs (LENGTH pre)
+  (!tvs pre post. defaults_inf_leaves_ok (K F) tvs ==>
+    tuple_in_memory (MAP default_value tvs) tvs (LENGTH pre)
     (pre ++ REPLICATE (type_memory_size_list tvs) 0w ++ post)) /\
-  (!fts pre post.
+  (!fts pre post. default_fields_inf_leaves_ok (K F) fts ==>
     fields_in_memory (MAP (\(id,t). (id, default_value t)) fts) fts (LENGTH pre)
       (pre ++ REPLICATE (type_memory_size_fields fts) 0w ++ post))
 Proof
   ho_match_mp_tac type_memory_size_ind >>
   rw[default_value_def, default_value_tuple_MAP, default_value_struct_MAP,
      type_memory_size_def, val_in_memory_def, val_to_w256_def,
+     default_inf_leaves_ok_def,
      immutable_zero_word_context, mem_bytes_at_def,
      integer_wordTheory.i2w_0]
   >- (simp[typed_val_to_w256_def, byteTheory.word_of_bytes_be_def,
@@ -286,6 +289,7 @@ Proof
 QED
 
 Theorem immutable_default_slot_decodes:
+  default_inf_leaves_ok (K F) tv /\
   EVERY (\bs. LENGTH bs = type_memory_size tv) bss /\
   i < LENGTH bss /\ EL i bss = REPLICATE (type_memory_size tv) 0w ==>
   val_in_memory tv (default_value tv) (LENGTH pre + i * type_memory_size tv)
@@ -521,7 +525,10 @@ Proof
      integer_wordTheory.i2w_0, no_ctor_padded_zero_word,
      no_ctor_zero_word_bytes, no_ctor_zero_address_bytes,
      no_ctor_flat_zero_slots, no_ctor_fit_zero,
-     rich_listTheory.REPLICATE_APPEND]
+     rich_listTheory.REPLICATE_APPEND] >>
+  simp[listTheory.PAD_RIGHT, GSYM rich_listTheory.REPLICATE_GENLIST,
+       byteTheory.word_of_bytes_be_def, immutable_word_of_zero_bytes,
+       no_ctor_zero_word_bytes, no_ctor_fit_zero]
 QED
 
 Theorem section_tuple_cons_valid:
@@ -577,4 +584,43 @@ Theorem section_fields_mask_length:
 Proof
   Induct >- simp[Once immutable_value_mask_def, type_memory_size_def] >>
   drule section_fields_mask_length_cons >> simp[]
+QED
+
+Theorem immutable_default_admissible_no_inf:
+  (!tv. immutable_value_admissible tv (default_value tv) ==>
+        default_inf_leaves_ok (K F) tv) /\
+  (!tvs. immutable_tuple_admissible tvs (MAP default_value tvs) ==>
+         defaults_inf_leaves_ok (K F) tvs) /\
+  (!fields. immutable_fields_admissible fields
+      (MAP (\(id,t). (id,default_value t)) fields) ==>
+    default_fields_inf_leaves_ok (K F) fields)
+Proof
+  ho_match_mp_tac type_memory_size_ind >>
+  simp[default_value_def, default_value_tuple_MAP, default_value_struct_MAP,
+       immutable_value_admissible_def, default_inf_leaves_ok_def]
+QED
+
+Theorem default_immutable_admissible_mutual[local]:
+  (!tv. well_formed_type_value tv /\ default_inf_leaves_ok (K F) tv ==>
+        immutable_value_admissible tv (default_value tv)) /\
+  (!tvs. EVERY well_formed_type_value tvs /\ defaults_inf_leaves_ok (K F) tvs ==>
+         immutable_tuple_admissible tvs (MAP default_value tvs)) /\
+  (!fts. EVERY (well_formed_type_value o SND) fts /\
+         default_fields_inf_leaves_ok (K F) fts ==>
+         immutable_fields_admissible fts
+           (MAP (\(id,t). (id, default_value t)) fts))
+Proof
+  ho_match_mp_tac type_memory_size_ind >>
+  rw[vyperTypingTheory.well_formed_type_value_def,
+     default_value_def, default_value_tuple_MAP, default_value_struct_MAP,
+     immutable_value_admissible_def, default_inf_leaves_ok_def,
+     no_ctor_zero_address_bytes] >>
+  gvs[ETA_THM]
+QED
+
+Theorem default_immutable_admissible:
+  well_formed_type_value tv /\ default_inf_leaves_ok (K F) tv ==>
+  immutable_value_admissible tv (default_value tv)
+Proof
+  metis_tac[default_immutable_admissible_mutual]
 QED

@@ -1,5 +1,6 @@
 Theory bodyAttributeCountedSelection
 Ancestors
+  bodyFieldMemoryProps[qualified] exprSimAttributeProps valueEncodingDefs
   bodyAttributeTypedSelectionMods exprSimAbiDecodeCompose
   bodyFullAssignAttrStorageSource internalReturnMemoryMem exprBodyPreProps
   bodySimStmtFacts exprSimHypsDefs exprSimAttributeFields
@@ -17,7 +18,7 @@ Theorem attribute_counted_selection:
     evaluate_type (get_tenv cx) ann = SOME ftv /\
     fields_layout (get_struct_fields ce.ce_struct_fields (nsid_to_string sid)) fs /\
     struct_has_type fs vals /\ ALOOKUP fs fld = SOME ftv /\
-    ALOOKUP vals fld = SOME fv /\ val_wf ftv fv /\
+    ALOOKUP vals fld = SOME fv /\ (vv_loc bvv = LocMemory ==> val_wf ftv fv) /\
     read_result cx raw ee = (INL (StructV vals),ee) /\
     read_result cx tv' ee = (INL fv,ee) /\
     select_result cx (StructT sid) raw (AttrSubscript fld) ee = (INL tv',ee) /\
@@ -31,7 +32,9 @@ Proof
     (irule expr_body_pre_mods_well_typed >> goal_assum (drule_at Any)) >>
   `?sid. expr_type obj = StructT sid` by
     (fs[Once well_typed_expr_def, attribute_type_ok_def] >>
-     Cases_on `expr_type obj` >> gvs[attribute_type_def]) >>
+     Cases_on `expr_type obj` >> gvs[attribute_type_def] >>
+     rename1 `attribute_type _ (BaseT bt) _ = SOME _` >>
+     Cases_on `bt` >> gvs[attribute_type_def]) >>
   `?fs. rty = StructTV fs` by gvs[AllCaseEqs(), vyperValueTheory.evaluate_type_def] >>
   `?v w. read_result cx raw ee = (INL v,ee) /\ eval_operand (vv_operand bvv) s = SOME w` by
     (irule attribute_vv_holds_read_operand >> fs[vv_post_def] >> goal_assum (drule_at Any)) >>
@@ -54,9 +57,11 @@ Proof
     simp[abi_decode_pre_mods_gas_obs] >>
   `select_result cx (expr_type obj) raw (AttrSubscript fld) ee = (INL tv',ee)` by simp[] >>
   drule_all_then strip_assume_tac attribute_typed_selection_mods >> gvs[] >>
-  `val_wf ftv fv` by
-    (irule fields_val_wf_field >> goal_assum (drule_at Any) >> simp[] >>
-     metis_tac[cj 5 value_has_type_val_wf]) >>
+  `vv_loc bvv = LocMemory ==> val_wf ftv fv` by
+    (strip_tac >>
+     `vv_at ce cx (StructT sid) sa sm ee raw bvv s` by fs[vv_post_def] >>
+     drule_all_then assume_tac (cj 1 bodyFieldMemoryPropsTheory.body_base_memory_at_struct) >>
+     fs[valueEncodingDefsTheory.val_wf_def] >> drule_all_then ACCEPT_TAC fields_val_wf_field) >>
   `type_memory_bytes ce ann = type_memory_size ftv` by
     (drule expr_sim_inv_mods_memory_layout >> simp[]) >>
   goal_assum (drule_at Any) >> simp[] >>

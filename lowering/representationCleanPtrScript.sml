@@ -135,10 +135,14 @@ Proof
   rpt gen_tac >> disch_tac >>
   `!mem'. mem_agree_outside m mem mem' ==>
      mem_word_at a mem' = n2w (LENGTH str)` by
-    (gvs[val_in_memory_def] >> metis_tac[]) >>
+    (Cases_on `ty` >> gvs[val_in_memory_def]
+     >- (Cases_on `b` >> gvs[val_in_memory_def] >> metis_tac[]) >>
+     metis_tac[]) >>
   `!mem'. mem_agree_outside m mem mem' ==>
      mem_bytes_at (a+32) (LENGTH str) mem' = MAP (n2w o ORD) str` by
-    (gvs[val_in_memory_def] >> metis_tac[]) >>
+    (Cases_on `ty` >> gvs[val_in_memory_def]
+     >- (Cases_on `b` >> gvs[val_in_memory_def] >> metis_tac[]) >>
+     metis_tac[]) >>
   conj_tac
   >- (drule robust_mem_word_at_clean >> simp[]) >>
   drule robust_mem_bytes_at_clean >> simp[]
@@ -280,7 +284,9 @@ Proof
       >- (drule val_in_memory_bytes_word >> simp[]) >>
       drule robust_val_in_memory_bytes_clean >> simp[] >>
       rpt strip_tac >> Cases_on `i < w2n w + 32` >> metis_tac[NOT_LESS]) >>
-  conj_tac >- fs[val_in_memory_def] >>
+  conj_tac
+  >- (Cases_on `tv` >> gvs[val_in_memory_def] >>
+      rename1 `BaseTV bt` >> Cases_on `bt` >> gvs[val_in_memory_def]) >>
   drule robust_val_in_memory_string_clean >>
   rpt strip_tac >>
   Cases_on `i < w2n w + 32`

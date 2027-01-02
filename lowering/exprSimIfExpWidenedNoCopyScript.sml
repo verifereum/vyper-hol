@@ -1,5 +1,6 @@
 Theory exprSimIfExpWidenedNoCopy
 Ancestors
+  valueEncodingDefs[qualified]
   exprSimIfExpWidenedPosts exprSimIfExpWidenedAdapter
   exprSimLayoutTransport exprSimAggregateChildren exprSimHyps exprSimHypsDefs
   exprSimIfExp exprSimProps exprOperandVar exprLowering context compileEnv
@@ -36,6 +37,8 @@ Proof
   gvs[expr_type_def] >>
   `expr_val_rel cx ann v op q` by
     (irule expr_val_rel_layout_transport >> metis_tac[]) >>
+  `?off mem. val_in_memory tvt v off mem` by
+    (fs[expr_val_rel_def] >> metis_tac[]) >>
   `expr_val_at ce cx ann origin sb ee v op q` by
     (irule expr_val_at_layout_transport >> metis_tac[]) >>
   fs[expr_post_def, expr_type_def] >> metis_tac[]

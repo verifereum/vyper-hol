@@ -2,6 +2,7 @@
    fresh result buffer. *)
 Theory bodyFullIfExpWidenCall
 Ancestors
+  valueInfMemory[qualified] memoryValueTyping[qualified]
   vyperStorageFootprint bodySimFull fragGasOriginPtr exprSimIfExp exprSimDefs exprSimMemDefs
   bodyPtrDefs loweringPosts exprLowering exprLoweringProps fragExec
   emitHelper compileEnv allocaHistory stmtSimDefs vyperAST
@@ -305,7 +306,9 @@ Resume ifexp_widened_call_alloc_resources_frame[ctor]:
    (!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==> val_in_memory rt v (w2n w) mem)` by metis_tac[arithmeticTheory.ADD_COMM] >>
   gvs[] >> gen_tac >> strip_tac >>
   qpat_x_assum `!rt v p. val_wf rt v /\ _ ==> _` irule >>
-  `val_wf rt v` by metis_tac[valueTypingMemoryPropsTheory.value_has_type_memory_wf] >>
+  `val_wf rt v` by
+    (irule (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf) >> simp[] >>
+     qexistsl_tac [`s.vs_memory`, `w2n (w:256 word)`] >> simp[mem_agree_outside_def]) >>
   simp[] >> rpt strip_tac >>
   drule exprSimPropsTheory.val_footprint_le >> decide_tac
 QED
@@ -318,11 +321,13 @@ Resume ifexp_widened_call_alloc_resources_frame[ptr]:
       type_memory_size rt = 0 \/ w2n w + type_memory_size rt <= s.vs_alloca_next) ==>
     ptr_mem_ok cx (post_value_type cenv e) v (vv_operand vv) Gq tnq q` by
     (rpt gen_tac >> strip_tac >> simp[ptr_mem_ok_def] >> rpt gen_tac >> strip_tac >>
-     `val_wf tv' v` by metis_tac[valueTypingMemoryPropsTheory.value_has_type_memory_wf] >>
      `(!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==> val_in_memory tv' v (w2n w) mem) /\
       (val_footprint tv' v <> 0 ==> ?x b sz. vv_operand vv = Var x /\
         FLOOKUP G x = SOME (b,sz) /\ b <= w2n w /\
         w2n w + val_store_size tv' v <= b + sz)` by metis_tac[ptr_mem_ok_def] >>
+     `val_wf tv' v` by
+       (irule (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf) >> simp[] >>
+        qexistsl_tac [`s.vs_memory`, `w2n (w:256 word)`] >> simp[mem_agree_outside_def]) >>
      conj_tac
      >- (gvs[] >> gen_tac >> strip_tac >>
          qpat_x_assum `!rt v p. val_wf rt v /\ _ ==> _` irule >>
@@ -1014,7 +1019,10 @@ Proof
      simp[]) >>
   `value_has_type ptv v /\ value_has_type rty v /\ val_wf rty v` by
     (`value_has_type ptv v /\ value_has_type rty v` by simp[] >>
-     simp[valueTypingMemoryPropsTheory.value_has_type_memory_wf]) >>
+     simp[] >>
+     mp_tac (Q.SPECL [`lowered_value_type cenv e`,`t`,`ptv`,`rty`,`v`]
+       (Q.INST [`tenv` |-> `get_tenv cx`] (cj 1 memoryValueTypingTheory.arg_type_fits_val_wf))) >>
+     fs[type_widens_to_def]) >>
   `ptr_covers G' tn' xs z' (type_memory_size ptv)` by
     (qpat_x_assum `src = Var xs` mp_tac >>
      qpat_x_assum `eval_operand src z' = SOME sw` mp_tac >>

@@ -1,6 +1,7 @@
 (* Resource boundary for the shared nonliteral reason continuation. *)
 Theory bodyFullRaiseReasonContinuation
 Ancestors
+  valueEncodingTyping[qualified] vyperTyping[qualified]
   bodyFullRaiseReasonHeadFrame bodyFullRaiseReasonHead bodyFullRaiseReasonTail bodyFullUnwrap
   allocationPtr revertAllocationPtr reasonResourcesPtr stmtReasonMemory
   reasonRepresentationPtr loweringPosts bodyPtrDefs loweringStateRelDefs
@@ -407,7 +408,8 @@ Resume reason_nonliteral_encoder_origin_ptr[unwrap]:
     metis_tac[vyperTypeValuesTheory.value_has_type_StringTV] >>
   qpat_x_assum `val = StringV str` SUBST_ALL_TAC >>
   `val_wf (BaseTV (StringT cap)) (StringV str)` by
-    metis_tac[valueEncodingTypingTheory.value_has_type_val_wf] >>
+    (irule (cj 1 valueEncodingTypingTheory.value_has_type_val_wf) >>
+     simp[vyperTypingTheory.inf_leaves_ok_def]) >>
   qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _ /\ _`
     (qspec_then `storage_trace_horizon ee.storage_trace` mp_tac) >>
   impl_tac >- fs[storage_trace_domain_def] >> strip_tac >>

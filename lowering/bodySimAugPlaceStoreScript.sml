@@ -1,5 +1,6 @@
 Theory bodySimAugPlaceStore
 Ancestors
+  valueInfMemory[qualified]
   bodySimAugPlaceLoad stmtSimAssignAttr valueEncodingProps valueEncodingProofs
   valueEncoding valueEncodingDefs targetPlaceSim vyperValue vyperTyping vyperState vyperValueOperation alist arithmetic list sorting relation
   stmtSimDeclStore vyperPlaceStatePreservation vyperLookup stmtSimAssignStore
@@ -242,61 +243,6 @@ Proof
        AllCaseEqs()] >> rpt strip_tac >> gvs[] >> metis_tac[]
 QED
 
-Theorem aug_place_fields_wf_project:
-  !fs vals fld ctv v.
-    struct_has_type fs vals /\ fields_val_wf vals fs /\
-    ALOOKUP fs fld = SOME ctv /\ ALOOKUP vals fld = SOME v ==>
-    val_wf ctv v
-Proof
-  Induct >> gen_tac >> Cases_on `vals` >> simp[value_has_type_def] >>
-  PairCases_on `h` >> PairCases_on `h'` >>
-  simp[value_has_type_def, val_wf_def] >> rpt gen_tac >>
-  Cases_on `h0 = fld` >> strip_tac >> gvs[] >> metis_tac[]
-QED
-
-Theorem aug_place_elems_wf_project:
-  !vs tv i. elems_val_wf vs tv /\ i < LENGTH vs ==>
-    val_wf tv (EL i vs)
-Proof
-  Induct >> simp[val_wf_def] >> rpt gen_tac >> Cases_on `i` >>
-  simp[val_wf_def]
-QED
-
-Theorem aug_place_tuple_wf_project:
-  !tvs vs i. tuple_val_wf vs tvs /\ i < LENGTH vs /\ i < LENGTH tvs ==>
-    val_wf (EL i tvs) (EL i vs)
-Proof
-  Induct >> gen_tac >> Cases_on `vs` >> simp[val_wf_def] >>
-  Cases_on `i` >> simp[val_wf_def]
-QED
-
-Theorem aug_place_step_wf_project:
-  !tv a sb k ctv old.
-    mem_step_offset tv sb = SOME (k,ctv) /\ value_has_type tv a /\
-    val_wf tv a /\ evaluate_subscripts tv a [sb] = INL old ==>
-    val_wf ctv old
-Proof
-  rpt gen_tac >> Cases_on `sb`
-  >- (rename1 `ValueSubscript sv` >> Cases_on `sv` >>
-      Cases_on `tv` >> simp[mem_step_offset_def] >>
-      Cases_on `a` >> simp[value_has_type_def] >>
-      rename1 `ArrayV av` >> Cases_on `av` >>
-      simp[value_has_type_def, val_wf_def, evaluate_subscripts_def,
-           array_index_def, oEL_THM, subscript_type_def, AllCaseEqs()] >>
-      rpt strip_tac >> gvs[]
-      >- (irule aug_place_tuple_wf_project >> simp[]) 
-      >- (Cases_on `b` >> gvs[mem_step_offset_def] >>
-          irule aug_place_elems_wf_project >> simp[]) >>
-      gvs[mem_step_offset_def]
-      >- simp[cj 1 val_wf_default_value_proof] >>
-      gvs[aug_place_kvs_wf_all] >> metis_tac[ALOOKUP_MEM]) >>
-  Cases_on `tv` >> simp[mem_step_offset_def] >>
-  Cases_on `a` >> simp[value_has_type_def, val_wf_def,
-    evaluate_subscripts_def, AllCaseEqs()] >> rpt strip_tac >>
-  drule aug_place_field_type >> strip_tac >>
-  irule aug_place_fields_wf_project >> metis_tac[]
-QED
-
 Theorem aug_place_path_mstore:
   !path tv k ptv a old a' v base s etv.
     mem_path_offset tv path = SOME (k,ptv) /\
@@ -318,9 +264,10 @@ Proof
   `well_formed_type_value etv'` by metis_tac[subscript_type_well_formed] >>
   `subscripts_type tv [h] = SOME etv'` by simp[subscripts_type_def] >>
   `value_has_type etv' child_old` by metis_tac[evaluate_subscripts_type] >>
-  `val_wf etv' child_old` by metis_tac[aug_place_step_wf_project] >>
   `val_in_memory etv' child_old (base'+k') s.vs_memory` by
     metis_tac[aug_place_step_project] >>
+  `val_wf etv' child_old` by
+    drule_all_then ACCEPT_TAC (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf) >>
   drule evaluate_subscripts_cons_typed >>
   disch_then (qspecl_then [`path`,`a`] mp_tac) >>
   strip_tac >> gvs[AllCaseEqs()] >>

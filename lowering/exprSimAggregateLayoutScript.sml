@@ -30,7 +30,7 @@ Ancestors
   structFieldsProps vyperTypeSystem valueEncoding valueEncodingProps compileEnv
   exprSimHyps exprSimBufferEmpty vyperValue list pair finite_map vfmConstants
   exprCallbackContracts exprLowering exprSimWordBuiltins
-  vyperTypeEnv vyperTypeArgFits vyperTypeInvariants
+  vyperTypeEnv vyperTypeArgFits vyperTypeInvariants vyperTyping
 
 (* A variable's type takes memory: it takes a storage slot
    (assignable_type_slot_size_pos), so it takes memory. *)
@@ -187,6 +187,7 @@ Theorem empty_type_default_memory:
   !cenv cx env es ty tv off mem.
     expr_sim_inv cenv cx env es /\
     evaluate_type (get_tenv cx) ty = SOME tv /\
+    default_inf_leaves_ok (K F) tv /\
     (if is_bytestring_type ty \/
         (case ty of ArrayT _ (Dynamic _) => T | _ => F)
      then mem_word_at off mem = 0w

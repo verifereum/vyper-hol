@@ -18,6 +18,8 @@
 
 Theory placeStoreSlots
 Ancestors
+  memoryValueTyping[qualified]
+  valueInfMemory[qualified]
   storeSlotsMemoryPaths storeSlotsCountedControl
   fragGasSeqMem
   placeStaticCopyExit placeStaticStoreExit storageStoreFrame
@@ -1540,7 +1542,9 @@ Proof
      >- (gen_tac >> disch_tac >> simp[] >> conj_tac
          >- (qpat_x_assum `!cty ctv cv. _ ==> store_slots_entry _ _ _ _ _` irule >>
              simp[type_rank_def])
-         >> metis_tac[value_has_type_equiv])
+         >> irule (cj 1 value_has_type_equiv) >> simp[] >>
+            irule valueInfMemoryTheory.evaluated_typed_memory_no_inf >>
+            simp[] >> metis_tac[])
      >> gvs[type_memory_size_def, type_slot_size_def])) >>
   strip_tac >> qexistsl_tac [`t`, `ks`] >> simp[] >>
   mp_tac (Q.INST [`tv` |-> `etv`] store_slots_sarray_support) >>
@@ -1851,12 +1855,18 @@ Theorem store_slots_tuple_entry:
     store_slots_entry cenv ctx (TupleT tys) tv v
 Proof
   rpt gen_tac >> strip_tac >>
+  rewrite_tac[store_slots_entry_def] >> rpt gen_tac >> strip_tac >>
+  drule_all valueInfMemoryTheory.evaluated_typed_memory_no_inf >> strip_tac >>
   drule evaluate_type_TupleT_cases >> strip_tac >> gvs[] >>
   Cases_on `v` >> gvs[value_has_type_def] >>
   rename1 `value_has_type (TupleTV tvs) (ArrayV av)` >>
   Cases_on `av` >> gvs[value_has_type_def] >>
   rename1 `values_have_types tvs vs` >>
   `LENGTH vs = LENGTH tvs` by metis_tac[values_have_types_length] >>
+  `LIST_REL value_no_inf tvs vs` by
+    (fs[inf_leaves_ok_def] >> qpat_x_assum `values_inf_leaves_ok _ _ _` mp_tac >>
+     qpat_x_assum `LENGTH vs = _` mp_tac >> POP_ASSUM_LIST (K ALL_TAC) >>
+     qid_spec_tac `vs` >> Induct_on `tvs` >> Cases_on `vs` >> simp[inf_leaves_ok_def]) >>
   `LIST_REL (\(ty,sz) (tv,v). sz = type_memory_size tv /\
        store_slots_entry cenv ctx ty tv v /\ IS_SOME (encode_value tv v))
        (MAP (\ty. (ty,type_memory_bytes cenv ty)) tys) (ZIP (tvs,vs))` by
@@ -1868,8 +1878,7 @@ Proof
      rpt conj_tac
      >- (irule typed_copy_memory_size >> qexists_tac `tenv` >> simp[] >> metis_tac[])
      >- (first_x_assum irule >> simp[] >> irule member_rank_lt_tuple >> simp[EL_MEM]) >>
-     metis_tac[value_has_type_equiv]) >>
-  rewrite_tac[store_slots_entry_def] >> rpt gen_tac >> strip_tac >>
+     fs[LIST_REL_EL_EQN] >> metis_tac[value_has_type_equiv]) >>
   gvs[Once compile_store_slots_def, is_bytestring_type_def,
       val_in_memory_def, type_memory_size_def, type_slot_size_def, encode_value_def] >>
   drule store_slots_members_run >>
@@ -1882,7 +1891,7 @@ QED
 Theorem store_slots_fields_align[local]:
   !fields tvs vs.
     OPT_MMAP (evaluate_type tenv) (MAP (FST o SND) fields) = SOME tvs /\
-    values_have_types tvs vs /\
+    values_have_types tvs vs /\ values_inf_leaves_ok (K F) tvs vs /\
     EVERY (\(fname,fty,sz). !tv.
       evaluate_type tenv fty = SOME tv ==> sz = type_memory_size tv) fields /\
     (!fname ty sz tv v. MEM (fname,ty,sz) fields /\
@@ -1897,7 +1906,7 @@ Proof
       gvs[value_has_type_def]) >>
   rpt gen_tac >> PairCases_on `h` >>
   simp[AllCaseEqs()] >> rpt strip_tac >>
-  Cases_on `vs` >> gvs[value_has_type_def] >>
+  Cases_on `vs` >> gvs[value_has_type_def, inf_leaves_ok_def] >>
   simp[] >> conj_tac
   >- metis_tac[value_has_type_equiv] >>
   first_x_assum irule >> simp[] >> metis_tac[]
@@ -1911,6 +1920,7 @@ Theorem store_slots_struct_align[local]:
       EVERY (\(fname,fty,sz). !tv.
         evaluate_type tenv fty = SOME tv ==> sz = type_memory_size tv) fields) /\
     evaluate_type tenv (StructT nsid) = SOME tv /\ value_has_type tv v /\
+    value_no_inf tv v /\
     (!cty ctv cv. type_rank cenv.ce_struct_fields cty <
        type_rank cenv.ce_struct_fields (StructT nsid) /\
        evaluate_type tenv cty = SOME ctv /\ value_has_type ctv cv ==>
@@ -1936,10 +1946,16 @@ Proof
      drule vyperTypeABITheory.OPT_MMAP_LENGTH >> simp[]) >>
   Cases_on `v` >> gvs[value_has_type_def] >>
   rename1 `struct_has_type _ vals` >>
-  `fields_val_wf vals (ZIP (MAP FST args,tvs))` by
-    metis_tac[cj 5 valueEncodingTypingTheory.value_has_type_val_wf] >>
-  `values_have_types tvs (MAP SND vals) /\ LENGTH vals = LENGTH tvs` by
-    metis_tac[place_store_struct_tuple_values, listTheory.LENGTH_MAP] >>
+  `values_have_types tvs (MAP SND vals)` by
+    (drule struct_has_type_values_have_types >> simp[MAP_ZIP]) >>
+  `LENGTH vals = LENGTH tvs` by metis_tac[values_have_types_length, LENGTH_MAP] >>
+  `values_inf_leaves_ok (K F) tvs (MAP SND vals)` by
+    (`!ts vs. fields_inf_leaves_ok (K F) ts vs ==>
+          values_inf_leaves_ok (K F) (MAP SND ts) (MAP SND vs)` by
+       (POP_ASSUM_LIST (K ALL_TAC) >>
+        Induct >> Cases_on `vs` >> simp[inf_leaves_ok_def, pairTheory.FORALL_PROD] >>
+        PairCases_on `h` >> simp[inf_leaves_ok_def]) >>
+     fs[inf_leaves_ok_def] >> first_x_assum drule >> simp[MAP_ZIP]) >>
   qexists_tac `tvs` >> simp[] >>
   conj_tac >- metis_tac[listTheory.LENGTH_MAP] >>
   irule store_slots_fields_align >> simp[] >> qexists_tac `tenv` >>
@@ -2001,8 +2017,9 @@ Proof
     EVERY (\(fname,fty,sz). !tv.
       evaluate_type tenv fty = SOME tv ==> sz = type_memory_size tv) fields` by
     metis_tac[] >>
+  rewrite_tac[store_slots_entry_def] >> rpt gen_tac >> strip_tac >>
+  drule_all valueInfMemoryTheory.evaluated_typed_memory_no_inf >> strip_tac >>
   drule_all store_slots_struct_align >> strip_tac >> gvs[] >>
-  simp[store_slots_entry_def] >> rpt gen_tac >> strip_tac >>
   qpat_x_assum `compile_store_slots _ _ _ _ _ _ = _` mp_tac >>
   simp[Once compile_store_slots_def, is_bytestring_type_def,
        get_struct_fields_def] >> strip_tac >>
@@ -2067,8 +2084,11 @@ Resume store_slots_rank_entry[dynamic]:
   >- (irule store_slots_struct_entry >> gvs[] >> qexists_tac `tenv` >> asm_rewrite_tac[])
   >~ [`BaseT bt`]
   >- (Cases_on `bt` >> gvs[is_abi_dynamic_def, is_bytestring_type_def] >>
-      rename1 `BytesT bd` >> Cases_on `bd` >>
-      gvs[is_abi_dynamic_def, is_bytestring_type_def]) >>
+      TRY (rename1 `BytesT bd` >> Cases_on `bd`) >>
+      gvs[is_abi_dynamic_def, is_bytestring_type_def] >>
+      simp[store_slots_entry_def, evaluate_type_def] >>
+      rpt strip_tac >> gvs[evaluate_type_def, AllCaseEqs()] >> Cases_on `v` >>
+      gvs[value_has_type_def, val_in_memory_def]) >>
   gvs[is_abi_dynamic_def]
 QED
 Finalise store_slots_rank_entry
@@ -3379,7 +3399,7 @@ Resume place_store_value_storage_run[normalize]:
   `?sw. eval_operand op s = SOME sw /\ val_in_memory stv v (w2n sw) s.vs_memory` by
     metis_tac[] >>
   `val_wf stv v /\ val_wf dtv v` by
-    metis_tac[valueTypingMemoryPropsTheory.value_has_type_memory_wf] >>
+    (drule_all memoryValueTypingTheory.widened_memory_value_wf >> simp[]) >>
   `s.vs_alloca_next < dimword (:256)` by
     (fs[stmt_state_rel_def, alloca_room_def,
          wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac) >>
@@ -3590,7 +3610,8 @@ Proof
      gvs[is_bytestring_type_def, evaluate_type_def]) >>
   rewrite_tac[store_slots_static_outcome_def] >> rpt gen_tac >> strip_tac >>
   `?writes. encode_value tv v = SOME writes` by
-    metis_tac[value_has_type_equiv, optionTheory.IS_SOME_EXISTS] >>
+    (drule_all valueInfMemoryTheory.evaluated_typed_memory_no_inf >>
+     metis_tac[value_has_type_equiv, optionTheory.IS_SOME_EXISTS]) >>
   drule_at (Pat `val_in_memory _ _ _ _`) store_slots_bytes_footprint >>
   disch_then (qspecl_then [`writes`, `cap`] mp_tac) >> simp[] >> strip_tac >>
   `is_abi_dynamic cenv.ce_struct_fields ty` by
@@ -4127,10 +4148,9 @@ Proof
   `LENGTH (MAP FST args) = LENGTH tvs` by
     (gvs[evaluate_types_OPT_MMAP] >> drule vyperTypeABITheory.OPT_MMAP_LENGTH >> simp[]) >>
   Cases_on `v` >> gvs[value_has_type_def] >> rename1 `struct_has_type _ vals` >>
-  `fields_val_wf vals (ZIP (MAP FST args,tvs))` by
-    metis_tac[cj 5 valueEncodingTypingTheory.value_has_type_val_wf] >>
-  `values_have_types tvs (MAP SND vals) /\ LENGTH vals = LENGTH tvs` by
-    metis_tac[place_store_struct_tuple_values, LENGTH_MAP] >>
+  `values_have_types tvs (MAP SND vals)` by
+    (drule struct_has_type_values_have_types >> simp[MAP_ZIP]) >>
+  `LENGTH vals = LENGTH tvs` by metis_tac[values_have_types_length, LENGTH_MAP] >>
   `LIST_REL (\(ty,sz) (tv,v). sz = type_memory_size tv /\
     store_slots_static_outcome cenv ctx ty tv v)
       (MAP SND fields) (ZIP (tvs,MAP SND vals))` by suspend "align" >>
@@ -4205,8 +4225,11 @@ Resume store_slots_rank_static_outcome[dynamic]:
       gvs[] >> qexists_tac `tenv` >> asm_rewrite_tac[])
   >~ [`BaseT bt`]
   >- (Cases_on `bt` >> gvs[is_abi_dynamic_def, is_bytestring_type_def] >>
-      rename1 `BytesT bd` >> Cases_on `bd` >>
-      gvs[is_abi_dynamic_def, is_bytestring_type_def]) >>
+      TRY (rename1 `BytesT bd` >> Cases_on `bd`) >>
+      gvs[is_abi_dynamic_def, is_bytestring_type_def] >>
+      simp[store_slots_static_outcome_def, evaluate_type_def] >>
+      rpt strip_tac >> gvs[evaluate_type_def, AllCaseEqs()] >> Cases_on `v` >>
+      gvs[value_has_type_def, val_in_memory_def]) >>
   gvs[is_abi_dynamic_def]
 QED
 
@@ -4339,7 +4362,8 @@ Proof
      rename1 `BytesT bound` >> Cases_on `bound` >>
      gvs[is_bytestring_type_def, evaluate_type_def]) >>
   `?writes. encode_value tv v = SOME writes` by
-    metis_tac[value_has_type_equiv, optionTheory.IS_SOME_EXISTS] >>
+    (drule_all valueInfMemoryTheory.evaluated_typed_memory_no_inf >>
+     metis_tac[value_has_type_equiv, optionTheory.IS_SOME_EXISTS]) >>
   drule_at (Pat `val_in_memory _ _ _ _`) store_slots_bytes_footprint >>
   disch_then (qspecl_then [`writes`, `cap`] mp_tac) >> simp[] >> strip_tac >>
   `is_abi_dynamic cenv.ce_struct_fields ty` by
@@ -4956,8 +4980,11 @@ Resume store_slots_rank_static_outcome_mem_local[dynamic]:
   >~ [`StructT nsid`] >- suspend "struct"
   >~ [`BaseT bt`]
   >- (Cases_on `bt` >> gvs[is_abi_dynamic_def, is_bytestring_type_def] >>
-      rename1 `BytesT bd` >> Cases_on `bd` >>
-      gvs[is_abi_dynamic_def, is_bytestring_type_def]) >>
+      TRY (rename1 `BytesT bd` >> Cases_on `bd`) >>
+      gvs[is_abi_dynamic_def, is_bytestring_type_def] >>
+      simp[evaluate_type_def] >>
+      rpt strip_tac >> gvs[evaluate_type_def, AllCaseEqs()] >> Cases_on `v` >>
+      gvs[value_has_type_def, val_in_memory_def]) >>
   gvs[is_abi_dynamic_def]
 QED
 
@@ -5216,10 +5243,9 @@ Resume store_slots_rank_static_outcome_mem_local[struct]:
   `LENGTH (MAP FST args) = LENGTH tvs` by
     (gvs[evaluate_types_OPT_MMAP] >> drule vyperTypeABITheory.OPT_MMAP_LENGTH >> simp[]) >>
   Cases_on `v` >> gvs[value_has_type_def] >> rename1 `struct_has_type _ vals` >>
-  `fields_val_wf vals (ZIP (MAP FST args,tvs))` by
-    metis_tac[cj 5 valueEncodingTypingTheory.value_has_type_val_wf] >>
-  `values_have_types tvs (MAP SND vals) /\ LENGTH vals = LENGTH tvs` by
-    metis_tac[place_store_struct_tuple_values, LENGTH_MAP] >>
+  `values_have_types tvs (MAP SND vals)` by
+    (drule struct_has_type_values_have_types >> simp[MAP_ZIP]) >>
+  `LENGTH vals = LENGTH tvs` by metis_tac[values_have_types_length, LENGTH_MAP] >>
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `compile_store_slots _ _ _ _ _ _ = _` mp_tac >>
   simp[Once compile_store_slots_def, is_bytestring_type_def, get_struct_fields_def] >>

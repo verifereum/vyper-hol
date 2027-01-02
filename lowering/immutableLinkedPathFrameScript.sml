@@ -1,6 +1,7 @@
 (* Lift a path write to a linked root write, with matching memory bytes. *)
 Theory immutableLinkedPathFrame
 Ancestors
+  valueInfMemory[qualified]
   immutableRootLinkedPost
   immutableDeployAssignMemoryFrame immutableRegionDeadProps
   immutableRegionTypingProps exprBodyPreProps bodyInvCodeProps
@@ -79,15 +80,18 @@ Theorem immutable_linked_path_root_memory:
     immutable_value_bytes_rel itv new (mem_bytes_at off (type_memory_size itv) q.vs_memory)
 Proof
   strip_tac >> drule_all_then strip_assume_tac immutable_linked_path_entry >>
-  `immutable_value_admissible itv new /\ val_in_memory itv new off q.vs_memory /\
-   immutable_value_bytes_rel itv new (mem_bytes_at off (type_memory_size itv) q.vs_memory)` by
-    (irule immutable_value_bytes_rel_replace_path >>
-     rpt (CHANGED_TAC (first_assum (irule_at Any))) >> simp[] >> rpt strip_tac >>
-     first_x_assum irule >> fs[regions_disjoint_def]) >>
+  `!b n. off <= b /\ b+n <= off+type_memory_size itv /\
+    (b+n <= off+k \/ off+k+type_memory_size ptv <= b) ==>
+    mem_bytes_at b n q.vs_memory = mem_bytes_at b n s.vs_memory` by
+    (rpt strip_tac >> first_x_assum irule >> fs[regions_disjoint_def]) >>
+  drule_all_then strip_assume_tac immutable_path_result_typed >>
+  `value_no_inf itv new` by metis_tac[valueInfMemoryTheory.evaluated_typed_memory_no_inf] >>
+  drule_all_then strip_assume_tac immutable_value_bytes_rel_replace_path >>
   drule_then strip_assume_tac mem_path_offset_sound >>
   `!a n. regions_disjoint a n off (type_memory_size itv) ==>
     mem_bytes_at a n q.vs_memory = mem_bytes_at a n s.vs_memory` by
-    (rpt strip_tac >> first_x_assum irule >> fs[regions_disjoint_def] >> decide_tac) >>
+    (rpt strip_tac >> qpat_assum `!a n. regions_disjoint _ _ _ _ ==> _` irule >>
+     fs[regions_disjoint_def] >> decide_tac) >>
   simp[] >> qexists `new` >> simp[]
 QED
 
@@ -212,16 +216,24 @@ Proof
      simp[Abbr `sec`,Abbr `sec'`,EL_mem_bytes_at]) >>
   `!j. j < lo /\ j IN tn.t_mem ==> imm_section_dead_mods ce sec j` by
     fs[Abbr `sec`,ghost_inv_at_def] >>
+  `val_wf itv old` by drule_all_then ACCEPT_TAC (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf) >>
+  `val_wf ptv v` by
+    (irule (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf) >> simp[] >>
+     qexistsl_tac [`q.vs_memory`, `off+k`] >>
+     first_assum irule >> simp[bodyPtrDefsTheory.mem_agree_outside_def]) >>
   `val_in_memory itv old off sec` by
     (irule val_in_memory_transport >> conj_tac
-     >- simp[value_has_type_memory_wf] >>
+     >- first_assum ACCEPT_TAC >>
      qexistsl [`s.vs_memory`,`off`] >> simp[Abbr `sec`,immutable_section_byte_window]) >>
+  `immutable_value_admissible itv old` by
+    metis_tac[immutableDeployAssignAdmissibleTheory.evaluated_immutable_admissible,
+              valueInfMemoryTheory.evaluated_typed_memory_no_inf] >>
   `off+k+type_memory_size ptv <= lo` by decide_tac >>
   `!m. mem_agree_outside tf.t_mem sec' m ==> val_in_memory ptv v (off+k) m` by
     (rpt strip_tac >> irule robust_val_in_memory_window_transport >>
-     conj_tac >- simp[value_has_type_memory_wf] >>
+     conj_tac >- first_assum ACCEPT_TAC >>
      qexistsl [`tf.t_mem`,`tf.t_mem`,`type_memory_size ptv`,`q.vs_memory`,`sec'`] >>
-     simp[val_footprint_le,value_has_type_memory_wf,Abbr `sec'`,immutable_section_byte_window]) >>
+     simp[val_footprint_le,Abbr `sec'`,immutable_section_byte_window]) >>
   `!j. off <= j /\ j < off + type_memory_size itv /\
         (j < off+k \/ off+k+type_memory_size ptv <= j) ==>
         EL j sec' = EL j sec /\ (j IN tf.t_mem ==> mem_dead_bytes sec off itv j)` by

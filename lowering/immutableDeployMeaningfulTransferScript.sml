@@ -24,11 +24,12 @@ Proof
         mem_bytes_at a (val_footprint stv v) m` by
        metis_tac[mem_bytes_at_window, arithmeticTheory.ADD_CLAUSES, DROP_0] >>
      metis_tac[]) >>
-  `val_wf stv v` by metis_tac[value_has_type_memory_wf] >>
+  `val_wf stv v` by (fs[bodyPtrDefsTheory.mem_agree_outside_def] >> metis_tac[cj 1 valueInfMemoryTheory.typed_value_in_memory_wf]) >>
   `val_in_memory stv v off mem'` by
     metis_tac[val_in_memory_relocate_footprint] >>
   `val_in_memory dtv v off mem'` by
     metis_tac[bytestring_val_in_memory_transfer, optionTheory.SOME_11] >>
   simp[] >> irule immutable_memory_bytes >> simp[] >>
-  metis_tac[evaluated_immutable_admissible, evaluate_type_well_formed_type_value]
+  metis_tac[evaluated_immutable_admissible, evaluate_type_well_formed_type_value,
+       valueInfMemoryTheory.evaluated_typed_memory_no_inf]
 QED

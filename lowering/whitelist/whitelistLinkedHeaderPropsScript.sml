@@ -18,7 +18,11 @@ Proof
   >~ [`supported_function_return tops vis ret`]
   >- (Cases_on `vis` >>
       simp[function_header_ok_def, supported_function_return_def,
-           supported_return_type_def] >>
+           supported_return_type_def] >> strip_tac >>
+      `!r. is_inf_bytestring_type r ==> r = BaseT BytesInfT \/ r = BaseT StringInfT` by
+        (Cases >> simp[vyperTypeSystemTheory.is_inf_bytestring_type_def] >>
+         rename1 `BaseT bt` >> Cases_on `bt` >>
+         simp[vyperTypeSystemTheory.is_inf_bytestring_type_def]) >>
       metis_tac[linked_assignable_type_supported_place])
   >- (rename1 `case mut of Storage => _ | Transient => _ | Immutable => _ | Constant e gb => _` >>
       Cases_on `mut` >>

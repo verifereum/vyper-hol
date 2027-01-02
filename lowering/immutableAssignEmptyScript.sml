@@ -2,7 +2,7 @@
 Theory immutableAssignEmpty
 Ancestors
   immutableAssignCode immutableAssignMetadata immutableDeployAssignRestore
-  immutableDeployAssignBytes immutableDeployAssignAdmissible
+  immutableDeployAssignBytes immutableEncodingProofs valueCopyBytes vyperValue
   memoryLocalRhsProps stmtSimDeclMem valueEncodingProps vyperTyping vyperTypeValues
   exprSimHypsDefs vyperTypeInvariants vyperTypeEnv
   venomState finite_map exprSimSource vyperInterpreter vyperState
@@ -25,7 +25,14 @@ Proof
   `well_formed_type_value tv` by
     metis_tac[evaluate_type_well_formed_type_value] >>
   `immutable_value_admissible tv (default_value tv)` by
-    metis_tac[default_immutable_admissible] >>
+    (irule default_immutable_admissible >> simp[] >>
+     `is_bytestring_type ty \/ ?et n. ty = ArrayT et (Dynamic n)` by
+       (Cases_on `ty` >> gvs[has_length_word_def] >>
+        rename1 `ArrayT _ bd` >> Cases_on `bd` >> gvs[has_length_word_def]) >>
+     Cases_on `is_bytestring_type ty`
+     >- (drule_all bytestring_type_value >> strip_tac >>
+         gvs[default_inf_leaves_ok_def]) >>
+     gvs[evaluate_type_def, AllCaseEqs(), default_inf_leaves_ok_def]) >>
   simp[] >> irule immutable_memory_bytes >> simp[]
 QED
 

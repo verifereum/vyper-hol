@@ -165,6 +165,8 @@ Proof
   >- metis_tac[immutable_base_memory_bytes]
   >- metis_tac[immutable_base_memory_bytes]
   >- metis_tac[immutable_base_memory_bytes]
+  >- metis_tac[immutable_base_memory_bytes]
+  >- metis_tac[immutable_base_memory_bytes]
   >- (rpt gen_tac >> Cases_on `v` >>
       simp[immutable_value_admissible_def, val_in_memory_def,
            immutable_value_bytes_rel_def, immutable_value_mask_def,

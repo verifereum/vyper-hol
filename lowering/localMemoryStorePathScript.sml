@@ -39,7 +39,9 @@ Theorem bytestring_copy_len_no_gas[local]:
   compile_bytestring_copy_len src sa = (out,sb) ==>
   FILTER (\i. i.inst_opcode = GAS) (emitted_insts sa sb) = []
 Proof
-  simp_tac bool_ss [compile_bytestring_copy_len_def, comp_bind_def, LET_THM] >>
+  simp_tac bool_ss [compile_bytestring_copy_len_def,
+    compile_bytestring_rounded_len_def, comp_bind_assoc] >>
+  simp_tac bool_ss [comp_bind_def, comp_return_def, LET_THM] >>
   ntac 4 (pairarg_tac >> gvs[]) >>
   strip_tac >>
   imp_res_tac emitted_insts_emit_op >>
