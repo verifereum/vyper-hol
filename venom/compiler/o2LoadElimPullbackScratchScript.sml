@@ -1604,6 +1604,160 @@ Proof
     (ACCEPT_TAC o MATCH_MP o2WalkLoadElimInstructionsTheory.le_retpc_var_reflect)
 QED
 
+Triviality le_stopped_stage_position:
+  (!k. k <= 5 ==> ^le_round_static C fn s0 su k) /\
+  active_inst fn i s /\ active_inst (le_stage_fn su fn 5) j t /\
+  histories 0 = es /\ insts 0 = i /\ states 0 = s /\ states 5 = t /\
+  insts 5 = j /\
+  (!k. k < 5 ==>
+    le_stage_link C fn s0 su es s k (histories k) (insts k)
+      (states k) (states (SUC k))) ==>
+  le_round_position fn (le_stage_fn su fn 5) (le_stage_H su fn 5) s t /\
+  (!k. k <= 5 ==> active_inst (le_stage_fn su fn k) (insts k) (states k)) /\
+  ?bb tb d.
+    lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+    lookup_block t.vs_current_bb (le_stage_fn su fn 5).fn_blocks = SOME tb /\
+    LENGTH tb.bb_instructions = d + LENGTH bb.bb_instructions /\
+    t.vs_inst_idx = d + s.vs_inst_idx /\ s.vs_inst_idx < LENGTH bb.bb_instructions /\
+    EL s.vs_inst_idx bb.bb_instructions = i /\ EL t.vs_inst_idx tb.bb_instructions = j /\
+    (!n. n < LENGTH bb.bb_instructions ==>
+      le_round_inst_rewrite (EL n bb.bb_instructions) (EL (d+n) tb.bb_instructions)) /\
+    (MEM i.inst_opcode [MLOAD; ILOAD; SHA3] /\ i <> j ==>
+      ?k op live selected.
+        k < 5 /\ insts k = i /\ (!r. SUC k <= r /\ r <= 5 ==> insts r = j) /\
+        j = mk_assign_inst i op /\
+        set selected SUBSET set (le_stage_actions su fn k) /\
+        (!pa. MEM pa selected ==>
+          ?recv recv'. compute_phi_action recv (le_stage_max_id su fn k)
+            (cfg_analyze fn) (le_stage_result fn k)
+            (load_get_read_key live (le_stage_snapshot fn k).lctx_bp
+              (le_stage_snapshot fn k).lctx_addr_space (normalize_operand live []) i)
+            (states k).vs_current_bb i = SOME (pa,recv')) /\
+        j = load_elim_inst ((le_stage_snapshot fn k) with lctx_dfg := live) selected
+          (df_at NONE (le_stage_result fn k) (states k).vs_current_bb s.vs_inst_idx) i)
+Proof
+  BETA_TAC >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  Q_TAC (C SUBGOAL_THEN (assume_tac o BETA_RULE))
+    `le_round_position fn (le_stage_fn su fn 5) (le_stage_H su fn 5) s t`
+  >- (BETA_TAC >> qpat_assum `!k. k < 5 ==> le_stage_link _ _ _ _ _ _ _ _ _ _ _`
+      (mp_tac o PURE_REWRITE_RULE [le_stage_link_def] o C MATCH_MP (DECIDE “4 < 5:num”) o SPEC “4:num”) >>
+     disch_then (fn link => mp_tac (MATCH_MP loadElimRoundHistoryTheory.le_round_position_trans
+       (CONJ (CONJ (cj 3 link) (cj 4 link)) (CONJ (cj 5 link) (cj 6 link))))) >>
+     SIMP_TAC bool_ss [GSYM le_stage_H_suc, DECIDE “SUC 4 = 5:num”] >> asm_rewrite_tac[]) >>
+  `!k. k <= 5 ==> active_inst (le_stage_fn su fn k) (insts k) (states k)` by
+    (rpt strip_tac >> Cases_on `k < 5`
+     >- (qpat_assum `!k. k < 5 ==> le_stage_link _ _ _ _ _ _ _ _ _ _ _`
+          (ACCEPT_TAC o MATCH_MP loadElimOccurrenceTheory.le_occ_prefix_active o CONJUNCT1 o
+           PURE_REWRITE_RULE [le_stage_link_def] o C MATCH_MP (ASSUME “k < 5:num”) o SPEC “k:num”)) >>
+     `k = 5` by decide_tac >> fs[]) >>
+  qpat_assum `!k. k <= 5 ==> le_round_closure _ _ _ /\ _`
+    (assume_tac o CONJUNCT1 o CONJUNCT1 o SIMP_RULE (srw_ss()) [le_return_round_zero] o SPEC “0:num”) >>
+  mp_tac (Q.INST [`target` |-> `le_stage_fn su fn 5`, `H` |-> `le_stage_H su fn 5`] le_stopped_body_coordinates) >>
+  impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[DECIDE “5 <= 5:num”]]) >>
+  disch_then (qx_choosel_then [`bb`,`tb`,`d`] strip_assume_tac) >>
+  `s.vs_inst_idx < LENGTH bb.bb_instructions /\ EL s.vs_inst_idx bb.bb_instructions = i /\
+   EL t.vs_inst_idx tb.bb_instructions = j` by
+    metis_tac[loadElimOccurrenceTheory.le_active_inst_lookup, optionTheory.SOME_11, DECIDE “5 <= 5:num”] >>
+  asm_rewrite_tac[] >>
+  qexistsl_tac [`bb`,`tb`,`d`] >> asm_rewrite_tac[] >> conj_tac >- metis_tac[] >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `!r. r < 5 ==> ?ob nb.
+     lookup_block s.vs_current_bb (le_stage_fn su fn r).fn_blocks = SOME ob /\
+     lookup_block s.vs_current_bb (le_stage_fn su fn (SUC r)).fn_blocks = SOME nb /\
+     LENGTH bb.bb_instructions <= LENGTH ob.bb_instructions /\
+     insts r = EL (LENGTH ob.bb_instructions - LENGTH bb.bb_instructions + s.vs_inst_idx) ob.bb_instructions /\
+     insts (SUC r) = EL (LENGTH nb.bb_instructions - LENGTH bb.bb_instructions + s.vs_inst_idx) nb.bb_instructions /\
+     (states r).vs_current_bb = s.vs_current_bb /\
+     le_round_inst_rewrite (insts r) (insts (SUC r))` by
+    (rpt strip_tac >> `r <= 5 /\ SUC r <= 5` by decide_tac >>
+     qpat_assum `!k. k < 5 ==> le_stage_link _ _ _ _ _ _ _ _ _ _ _`
+       (strip_assume_tac o PURE_REWRITE_RULE [le_stage_link_def] o C MATCH_MP (ASSUME “r < 5:num”) o SPEC “r:num”) >>
+     `(states r).vs_current_bb = s.vs_current_bb /\ (states (SUC r)).vs_current_bb = s.vs_current_bb` by
+       fs[loadElimPaddedCallsTheory.le_padded_control_normalized] >>
+     rename1 `lookup_block (states r).vs_current_bb (le_stage_fn su fn r).fn_blocks = SOME ob` >>
+     rename1 `lookup_block (states (SUC r)).vs_current_bb (le_stage_fn su fn (SUC r)).fn_blocks = SOME nb` >>
+     `LENGTH bb.bb_instructions <= LENGTH ob.bb_instructions` by
+       metis_tac[venomExecPropsTheory.lookup_block_label, venomExecPropsTheory.lookup_block_MEM] >>
+     `le_round_at su fn (SUC r) = load_elim_one (le_stage_supply su fn r) (le_stage_visit su fn r)
+       (cfg_analyze fn) (le_stage_result fn r) fn (le_stage_fn su fn r)` by metis_tac[le_round_at_suc] >>
+     `LENGTH ob.bb_instructions <= LENGTH nb.bb_instructions /\
+       le_round_body_rewrites (le_stage_fn su fn r) (le_stage_fn su fn (SUC r))` by
+       (let val round = Q.INST [`su` |-> `le_stage_supply su fn r`, `ctx` |-> `le_stage_visit su fn r`,
+          `g` |-> `cfg_analyze fn`, `result` |-> `le_stage_result fn r`, `original` |-> `fn`,
+          `fn` |-> `le_stage_fn su fn r`]
+            val fold_round = PURE_REWRITE_RULE [GSYM (ASSUME “le_round_at su fn (SUC r) = load_elim_one
+              (le_stage_supply su fn r) (le_stage_visit su fn r) (cfg_analyze fn)
+              (le_stage_result fn r) fn (le_stage_fn su fn r)”)]
+            val configured = cj 2 (MATCH_MP (Q.INST [`k` |-> `r`] le_stage_snapshot_ok) (ASSUME “r < 5:num”))
+        in
+          conj_tac
+          >- (match_mp_tac (fold_round (Q.INST [`lbl` |-> `s.vs_current_bb`]
+                (round loadElimStaticPointClosureTheory.le_round_block_length))) >> metis_tac[]) >>
+          ACCEPT_TAC (fold_round (MATCH_MP (round loadElimStaticPointClosureTheory.le_round_body_rewrites_step) configured))
+        end) >>
+     `EL (states r).vs_inst_idx ob.bb_instructions = insts r /\
+       EL (states (SUC r)).vs_inst_idx nb.bb_instructions = insts (SUC r) /\
+       (states r).vs_inst_idx < LENGTH ob.bb_instructions` by
+       metis_tac[loadElimOccurrenceTheory.le_active_inst_lookup, optionTheory.SOME_11] >>
+     qexistsl_tac [`ob`,`nb`] >>
+     rename1 `(states r).vs_inst_idx + LENGTH source_bb.bb_instructions = s.vs_inst_idx + LENGTH current_bb.bb_instructions` >>
+     `source_bb = bb /\ current_bb = ob` by metis_tac[optionTheory.SOME_11] >>
+     qpat_x_assum `source_bb = bb` SUBST_ALL_TAC >> qpat_x_assum `current_bb = ob` SUBST_ALL_TAC >>
+     `(states r).vs_inst_idx = LENGTH ob.bb_instructions - LENGTH bb.bb_instructions + s.vs_inst_idx /\
+       (states (SUC r)).vs_inst_idx = LENGTH nb.bb_instructions - LENGTH bb.bb_instructions + s.vs_inst_idx` by decide_tac >>
+     ntac 6 (conj_tac >- FIRST [first_assum ACCEPT_TAC, metis_tac[]]) >>
+     qpat_assum `!lbl bb tb n. _ ==> le_round_inst_rewrite _ _`
+       (qspecl_then [`s.vs_current_bb`,`ob`,`nb`,`(states r).vs_inst_idx`] mp_tac) >>
+     impl_tac >- metis_tac[] >>
+     `LENGTH nb.bb_instructions - LENGTH ob.bb_instructions + (states r).vs_inst_idx =
+       (states (SUC r)).vs_inst_idx` by decide_tac >>
+     metis_tac[]) >>
+  qabbrev_tac `r = LEAST n. n <= 5 /\ insts n <> i` >>
+  mp_tac (BETA_RULE (Q.SPEC `\n. n <= 5 /\ insts n <> (i:instruction)` WhileTheory.LEAST_EXISTS_IMP)) >>
+  impl_tac >- (qexists_tac `5` >> simp[] >> metis_tac[]) >>
+  qpat_assum `Abbrev (r = _)` (PURE_REWRITE_TAC o single o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >> strip_tac >>
+  `r <> 0` by metis_tac[] >> qabbrev_tac `k = PRE r` >>
+  `r = SUC k /\ k < 5 /\ k < r /\ SUC k <= 5` by (qunabbrev_tac `k` >> decide_tac) >>
+  `insts k = i /\ insts (SUC k) <> i` by
+    metis_tac[arithmeticTheory.LESS_IMP_LESS_OR_EQ, arithmeticTheory.LESS_EQ_TRANS] >>
+  qpat_assum `!k. k < 5 ==> ?ob nb. _`
+    (qx_choosel_then [`ob`,`nb`] (MAP_EVERY assume_tac o CONJUNCTS) o C MATCH_MP (ASSUME “k < 5:num”) o SPEC “k:num”) >>
+  `?op. insts (SUC k) = mk_assign_inst i op` by
+    (qpat_assum `le_round_inst_rewrite (insts k) (insts (SUC k))`
+       (mp_tac o REWRITE_RULE [ASSUME “insts (k:num) = (i:instruction)”] o BETA_RULE) >>
+     mp_tac (CONJ (ASSUME “MEM i.inst_opcode [MLOAD; ILOAD; SHA3]”) (ASSUME “insts (SUC k) <> (i:instruction)”)) >>
+     POP_ASSUM_LIST (K ALL_TAC) >> simp[] >> rpt strip_tac >> fs[] >> metis_tac[]) >>
+  `!q. SUC k <= q /\ q <= 5 ==> insts q = mk_assign_inst i op` by
+    (Induct >> SIMP_TAC (srw_ss()) [] >> strip_tac >>
+     Cases_on `SUC k = SUC q` >- metis_tac[] >>
+     `q < 5 /\ q <= 5 /\ SUC k <= q` by decide_tac >>
+     `insts q = mk_assign_inst i op` by (qpat_assum `SUC k <= q /\ q <= 5 ==> _` match_mp_tac >> simp[]) >>
+     qpat_assum `!k. k < 5 ==> ?ob nb. _`
+       (qx_choosel_then [`before_block`,`after_block`] (mp_tac o List.last o CONJUNCTS) o
+        C MATCH_MP (ASSUME “q < 5:num”) o SPEC “q:num”) >>
+     SIMP_TAC (srw_ss()) [ASSUME “insts (q:num) = mk_assign_inst (i:instruction) op”,
+       SIMP_RULE (srw_ss()) [] (AP_TERM “(\j:instruction. j.inst_opcode)” (SPEC_ALL passSharedDefsTheory.mk_assign_inst_def))]) >>
+  qpat_assum `!q. SUC k <= q /\ q <= 5 ==> _`
+    (assume_tac o SIMP_RULE (srw_ss()) [ASSUME “SUC k <= 5:num”, ASSUME “insts 5 = (j:instruction)”] o SPEC “5:num”) >>
+  qexistsl_tac [`k`,`op`] >> asm_rewrite_tac[] >>
+  qabbrev_tac `collected = le_stage_collected su fn k` >> mp_tac (Q.INST [`fn` |-> `le_stage_fn su fn k`, `original` |-> `fn`,
+    `out` |-> `le_stage_fn su fn (SUC k)`, `ctx` |-> `le_stage_visit su fn k`,
+    `result` |-> `le_stage_result fn k`, `g` |-> `cfg_analyze fn`, `su` |-> `le_stage_supply su fn k`,
+    `actions` |-> `FST (collected:phi_action list # ir_supply # basic_block list)`,
+    `su'` |-> `FST (SND (collected:phi_action list # ir_supply # basic_block list))`,
+    `blocks` |-> `SND (SND (collected:phi_action list # ir_supply # basic_block list))`,
+    `ob` |-> `bb`, `bb` |-> `ob`, `tb` |-> `nb`, `lbl` |-> `s.vs_current_bb`,
+    `n` |-> `s.vs_inst_idx`, `i` |-> `i`, `j` |-> `j`]
+    loadElimRoundHistoryTheory.le_round_replacement_origin) >>
+  qpat_x_assum `insts k = EL _ ob.bb_instructions` (SUBST_ALL_TAC o SYM) >>
+  qpat_x_assum `insts (SUC k) = EL _ nb.bb_instructions` (SUBST_ALL_TAC o SYM) >>
+  qpat_x_assum `j = mk_assign_inst i op` SUBST_ALL_TAC >>
+  impl_tac >- simp[Abbr `collected`, le_round_at_suc] >>
+  qpat_assum `insts k = i` (PURE_REWRITE_TAC o single) >>
+  qpat_assum `(states k).vs_current_bb = s.vs_current_bb` (PURE_REWRITE_TAC o single) >>
+  REWRITE_TAC[loadElimDefsTheory.load_context_accfupds,loadElimDefsTheory.load_context_fupdfupds,combinTheory.K_o_THM]
+QED
+
 Triviality le_return_stage_positions:
   (!k. k <= 5 ==> ^le_round_static C caller s0 su k) /\
   states 0 = os /\ histories 0 = oes /\ insts 0 = invoke_inst /\
