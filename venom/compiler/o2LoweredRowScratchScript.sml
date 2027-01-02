@@ -2785,7 +2785,8 @@ QED
 
 (* 40 and 51 *)
 Theorem phi_elim_access_pairing:
-  ^(ordinary_text phi_elim_dyn_sep_guard)
+  ^(mk_imp (conjs (filter (not o aconv ``o2_fn_row 39 f``)
+      (guard_premises phi_elim_dyn_sep_guard)), ordinary))
 Proof
   cheat
 QED
