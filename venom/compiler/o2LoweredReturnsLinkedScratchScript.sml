@@ -373,7 +373,9 @@ Proof
     [`st`,`val_op`,`val_end`] >>
   linked_internal `st` `val_end` >>
   Cases_on `is_inf_bytestring_type ty`
-  >- cheat (* unbounded byte strings return from a dynamic allocation *) >>
+  >- (Cases_on `cenv.ce_raw_return`
+      >- cheat (* unbounded byte string, raw return *) >>
+      cheat (* unbounded byte string, returned from a dynamic allocation *)) >>
   qpat_assum `~is_inf_bytestring_type ty`
     (fn th => PURE_REWRITE_TAC [th, boolTheory.COND_CLAUSES]) >>
   qabbrev_tac `prim = is_word_type ty` >>
