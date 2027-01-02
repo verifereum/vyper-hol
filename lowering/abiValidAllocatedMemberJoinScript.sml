@@ -1,6 +1,7 @@
 (* Composition of successful allocated member posts. *)
 Theory abiValidAllocatedMemberJoin
 Ancestors
+  valueInfMemory
   abiValidAllocatedMemberEntry abiValidAllocatedMemberSetup
   abiValidAllocatedMembers abiValidAllocatedContract abiValidAllocatedSource
   abiMalformedRecursiveInterface abiMalformedMemberSetup abiDecoderMemberCons
@@ -45,7 +46,8 @@ Proof
   drule abi_decoder_coherent_header >> strip_tac >>
   drule (SIMP_RULE bool_ss [MAP] abi_valid_source_cons_values) >> strip_tac >>
   `val_wf tv v` by
-    (irule (cj 1 value_has_type_val_wf) >>
+    (drule_at (Pat `val_in_memory tv v _ _`) (cj 1 typed_value_in_memory_wf) >>
+     disch_then MATCH_MP_TAC >>
      irule (cj 1 abi_to_vyper_well_typed) >>
      fs[abi_decoder_header_def] >> metis_tac[]) >>
   drule_all abi_valid_allocated_members_tail_entry >> strip_tac >>

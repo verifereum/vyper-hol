@@ -71,6 +71,8 @@ Proof
   strip_tac >>
   `val_in_memory tv (StringV str) (w2n w) s.vs_memory` by
     metis_tac[ptr_mem_ok_representation] >>
+  Cases_on `tv` >> gvs[valueEncodingDefsTheory.val_in_memory_def] >>
+  rename1 `BaseTV bt` >> Cases_on `bt` >>
   gvs[valueEncodingDefsTheory.val_in_memory_def]
 QED
 

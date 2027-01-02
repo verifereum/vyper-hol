@@ -503,8 +503,13 @@ Theorem o2_linked_guarded_body:
     compile_guarded_body cenv nr nkey transient view body ret_type st = (x,st') ==>
     lowered_returns_linked (added_insts st st')
 Proof
-  rpt gen_tac >> strip_tac >>
+  rpt gen_tac >> rename1 `expr_shape_root_mode mode` >> strip_tac >>
   rename1 `compile_guarded_body cenv nr nkey transient view stmts ret_type st = (x,st')` >>
+  qspec_then `mode` strip_assume_tac linked_free_mode >>
+  `loweringShapeProps$cenv_shape_mode_ok (\v. T) static st cenv` by
+    (res_tac >> fs[combinTheory.K_DEF]) >>
+  `~supported_stmts_expr_exists (expr_shape_root_mode static) stmts /\
+    (static ==> ~EXISTS stmt_has_extend stmts)` by metis_tac[] >>
   fs[moduleLoweringTheory.compile_guarded_body_def] >>
   qmatch_asmsub_abbrev_tac `comp_ignore_bind lockcode _ st = _` >>
   Cases_on `lockcode st` >> Cases_on `q` >> rename1 `lockcode st = ((),locked)` >>

@@ -40,7 +40,7 @@ Proof
   rpt gen_tac >> strip_tac >> Cases_on `ty` >>
   gvs[event_indexable_type_def, is_word_type_def, is_bytestring_type_def] >>
   rename1 `evaluate_type tenv (BaseT bt) = SOME tv` >> Cases_on `bt` >>
-  gvs[is_word_type_def, is_bytestring_type_def] >>
+  gvs[is_word_type_def, is_bytestring_type_def, event_indexable_type_def] >>
   rename1 `evaluate_type tenv (BaseT (BytesT bound)) = SOME tv` >>
   Cases_on `bound` >>
   gvs[is_word_type_def, is_bytestring_type_def, Once evaluate_type_def, AllCaseEqs()]
@@ -246,7 +246,9 @@ Proof
   rpt gen_tac >> strip_tac >> drule_all local_ptrs_rel_value >> strip_tac >>
   rename1 `eval_operand (Var p) ss = SOME addr` >>
   `event_indexable_type ty` by
-    (Cases_on `ty` >> gvs[is_bytestring_type_def, event_indexable_type_def]) >>
+    (Cases_on `ty` >> gvs[is_bytestring_type_def, event_indexable_type_def] >>
+     rename1 `BaseT bt` >> Cases_on `bt` >>
+     gvs[is_bytestring_type_def, event_indexable_type_def]) >>
   `val_memory_size entry.value <= type_memory_size entry.type` by
     (drule_all bytestring_value_size_bound >> simp[]) >>
   drule_all memory_value_rel_bytestring >> DISCH_TAC >>

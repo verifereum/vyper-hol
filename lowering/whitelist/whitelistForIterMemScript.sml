@@ -172,7 +172,9 @@ Theorem attribute_type_widens[local]:
 Proof
   Cases_on `t` >> Cases_on `u` >>
   simp[FUN_EQ_THM, type_widens_to_def, arg_type_fits_def, attribute_type_def] >>
-  rpt strip_tac >> gvs[]
+  rpt strip_tac >> gvs[] >>
+  rpt (rename1 `attribute_type _ (BaseT bt) _` >> Cases_on `bt` >>
+       gvs[attribute_type_def])
 QED
 
 Theorem typed_expr_access_endpoint[local]:

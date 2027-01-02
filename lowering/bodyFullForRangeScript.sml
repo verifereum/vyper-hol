@@ -3364,7 +3364,8 @@ Resume range_full_body_entry[entry_runtime]:
                                     ce_dynarray_capacity := _|> = cenv` mp_tac >>
      simp[compile_env_component_equality]) >>
   `val_wf tyv (IntV z)` by
-    (irule (cj 1 valueEncodingTypingTheory.value_has_type_val_wf) >> simp[]) >>
+    (irule (cj 1 valueEncodingTypingTheory.value_has_type_val_wf) >>
+     simp[vyperTypingTheory.inf_leaves_ok_def]) >>
   `lookup_var p b = SOME w /\ b.vs_allocas = s.vs_allocas` by
     (simp[Abbr `b`, Abbr `se`, Abbr `ue`, jump_to_def, update_var_def,
          lookup_var_def, FLOOKUP_UPDATE] >> (metis_tac[Abbr `b`, Abbr `se`, Abbr `ue`, jump_to_def, update_var_def, lookup_var_def, FLOOKUP_UPDATE])) >>

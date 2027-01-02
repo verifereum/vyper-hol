@@ -6615,14 +6615,9 @@ Proof
      qpat_assum `alloca_room ctx func scalar_s` mp_tac >>
      qpat_assum `finish_raw.vs_allocas = scalar_s.vs_allocas` mp_tac >>
      qpat_assum `finish_raw.vs_alloca_next = scalar_s.vs_alloca_next` mp_tac >>
-     qpat_assum `parent_load = update_var pv0 0w scalar_s` mp_tac >>
-     qpat_assum `parent_add = update_var pv1 _ parent_load` mp_tac >>
-     qpat_assum `parent_store = mstore b _ parent_add` mp_tac >>
-     qpat_assum `finish_raw = update_var pv2 _ parent_store` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >>
      fs[alloca_inv_def, alloca_next_valid_def, allocas_non_overlapping_def,
-       alloca_room_def, pending_alloca_size_def, update_var_def, mstore_def,
-       write_memory_with_expansion_def, Excl "enc_def"] >>
+        alloca_room_def, pending_alloca_size_def] >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `window_phase ctx func loop_end en {st.cs_next_id} [] scalar_s finish_s` by
     (simp_tac bool_ss [Abbr `finish_s`] >> irule window_seq_phase >>

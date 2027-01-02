@@ -139,11 +139,11 @@ Proof
   `type_memory_size tv + 64 < dimword (:256)` by
     (irule vyperArithTheory.lt_dimword_256 >> qexists_tac `65` >> fs[] >> decide_tac) >>
   `type_memory_size tv < dimword (:256)` by decide_tac >>
-  `val_wf tv v` by metis_tac[valueTypingMemoryPropsTheory.value_has_type_memory_wf] >>
+  qpat_x_assum `expr_val_rel _ _ _ _ _` (strip_assume_tac o REWRITE_RULE [expr_val_rel_def]) >>
+  `val_wf tv v` by (fs[ptr_val_ok_def,ptr_mem_ok_def,bodyPtrDefsTheory.mem_agree_outside_def] >> metis_tac[cj 1 valueInfMemoryTheory.typed_value_in_memory_wf]) >>
   `(is_bytestring_type ty ==> type_memory_size tv <> 0)` by
     (strip_tac >> drule_all valueCopyBytesTheory.bytestring_type_value >>
      strip_tac >> simp[valueEncodingTheory.type_memory_size_def]) >>
-  qpat_x_assum `expr_val_rel _ _ _ _ _` (strip_assume_tac o REWRITE_RULE [expr_val_rel_def]) >>
   simp[] >>
   conj_tac >- fs[ptr_val_ok_def, ptr_mem_ok_def] >>
   Cases_on `type_memory_size tv = 0` >- fs[ptr_covers_def] >>
@@ -993,7 +993,11 @@ Theorem extcall_tuple_robust_cons[local]:
     val_in_memory (TupleTV (tv::tvs)) (ArrayV (TupleV (v::vs))) (b + off) mem
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
-  `val_wf tv v` by metis_tac[valueEncodingTypingTheory.value_has_type_val_wf] >>
+  `val_wf tv v` by
+    (mp_tac (Q.SPECL [`tv`, `v`, `b + off`]
+       (Q.INST [`mem` |-> `old`]
+         (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf))) >>
+     simp[bodyPtrDefsTheory.mem_agree_outside_def]) >>
   `val_footprint tv v <= type_memory_size tv` by simp[exprSimPropsTheory.val_footprint_le] >>
   `!mem. mem_agree_outside dirty' new mem ==> val_in_memory tv v (b + off) mem` by
     (gen_tac >> disch_tac >>
@@ -1084,7 +1088,7 @@ Proof
       MATCH_MP_TAC (Q.INST [`b` |-> `w2n w`, `len` |-> `type_memory_size tv`,
         `mem` |-> `s.vs_memory`, `dirty` |-> `tn.t_mem`]
         bodyPtrBytestringBuiltinsWindowGhostTheory.robust_val_in_memory_window_transport) >>
-      `val_wf tv v` by metis_tac[valueTypingMemoryPropsTheory.value_has_type_memory_wf] >>
+      `val_wf tv v` by (fs[bodyPtrDefsTheory.mem_agree_outside_def] >> metis_tac[cj 1 valueInfMemoryTheory.typed_value_in_memory_wf]) >>
       rpt conj_tac >> asm_rewrite_tac []
       >- (irule exprSimPropsTheory.val_footprint_le >> first_assum ACCEPT_TAC)
       >- (qpat_assum `!a n. a + n <= lo ==> mem_bytes_at a n m.vs_memory = _`

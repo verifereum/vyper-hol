@@ -1,6 +1,6 @@
 Theory immutableEncoding
 Ancestors
-  valueEncoding
+  valueEncoding vyperTyping
 
 (* Total capacity fitting. Padding is deliberately canonical zero padding;
    semantic memory correspondence alone does not imply this exact encoding. *)
@@ -94,6 +94,7 @@ Definition immutable_value_admissible_def:
   immutable_value_admissible (ArrayTV tv bound) v =
     (case (bound,v) of
        (Fixed n, ArrayV (SArrayV kvs)) =>
+         default_inf_leaves_ok (K F) tv /\
          ALL_DISTINCT (MAP FST kvs) /\
          EVERY (\(i,x). i < n /\ immutable_value_admissible tv x) kvs
      | (Dynamic n, ArrayV (DynArrayV vs)) =>

@@ -7,6 +7,7 @@
  *)
 Theory valueCopySource
 Ancestors
+  valueInfMemory[qualified]
   exprSimProps
   valueCopy valueCopyBytes valueTypingMemoryProps  arithmetic
 
@@ -40,19 +41,22 @@ Theorem compile_store_memory_run_source_bound_with_capacity:
 Proof
   rpt gen_tac >> strip_tac
   >- (gvs[] >>
-      `val_wf dtv v` by metis_tac[value_has_type_memory_wf] >>
+      `val_wf dtv v` by
+        (Cases_on `is_word_type dty` >- drule_all_then ACCEPT_TAC word_type_value_wf >>
+         fs[] >> metis_tac[cj 1 valueInfMemoryTheory.typed_value_in_memory_wf]) >>
       drule_all compile_store_memory_run_size_bound_with_capacity >> simp[]) >>
   `~is_word_type sty /\ ~is_word_type dty` by
     metis_tac[is_bytestring_word_type] >>
   `val_in_memory dtv v (w2n sw) s.vs_memory` by
     (fs[] >> metis_tac[bytestring_val_in_memory_transfer]) >>
+  `val_wf dtv v /\ val_wf stv v` by metis_tac[bytestring_val_wf] >>
   `val_store_size dtv v = val_store_size stv v` by
     metis_tac[bytestring_val_store_size_eq] >>
   `val_store_size dtv v <= MIN (type_memory_size stv) (type_memory_size dtv)` by
-    (simp[MIN_DEF] >> metis_tac[val_store_size_le, value_has_type_memory_wf]) >>
-  irule compile_store_memory_run_frame_with_capacity >> simp[value_has_type_memory_wf] >>
+    (simp[MIN_DEF] >> metis_tac[val_store_size_le]) >>
+  irule compile_store_memory_run_frame_with_capacity >> simp[] >>
   qexistsl_tac [`cenv`, `dst`, `src`, `sw`, `tenv`, `dty`] >>
-  simp[value_has_type_memory_wf] >>
+  simp[] >>
   metis_tac[compile_store_memory_bytestring_src]
 QED
 

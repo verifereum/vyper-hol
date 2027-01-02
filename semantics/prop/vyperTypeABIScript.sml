@@ -665,7 +665,7 @@ Proof
     gvs[] >>
     irule default_fixed_array_replicate_tuple_bound_from_elem >> simp[] >> NO_TAC) >>
   TRY (simp[LENGTH_FLAT, REV_REVERSE_LEM, byteTheory.LENGTH_word_to_bytes] >> decide_tac >> NO_TAC) >>
-  FAIL_TAC "probe_c444_elem_bound_rel_eval"
+  simp[contractABITheory.ceil32_def]
 QED
 
 Theorem default_to_abi_enc_length_bound_eval[local]:
@@ -735,17 +735,21 @@ Proof
   rpt strip_tac >> gvs[]
 QED
 
+Definition abi_inf_leaf_fits_def:
+  abi_inf_leaf_fits len = (32 + ceil32 len <= 2 ** 256)
+End
+
 Theorem vyper_to_abi_base_enc_length_bound[local]:
   !tenv bt v av tv.
     vyper_to_abi_base bt v = SOME av /\
     evaluate_type tenv (BaseT bt) = SOME tv /\
-    value_has_type tv v ==>
+    value_has_type tv v /\ inf_leaves_ok abi_inf_leaf_fits tv v ==>
     LENGTH (enc (vyper_base_to_abi_type bt) av) <=
     vyper_abi_size_bound tenv (BaseT bt)
 Proof
   rpt strip_tac >> drule evaluate_type_BaseT_result >> strip_tac >> gvs[] >>
   Cases_on `v` >> gvs[value_has_type_inv, value_has_type_def] >>
-  gvs[vyper_to_abi_base_def, vyper_abi_size_bound_def] >>
+  gvs[vyper_to_abi_base_def, vyper_abi_size_bound_def, inf_leaves_ok_def, abi_inf_leaf_fits_def] >>
   TRY (drule ceil32_mono >> strip_tac >>
        qmatch_goalsub_abbrev_tac `ceil32 len - len` >>
        `len <= ceil32 len` by simp[] >> decide_tac >> NO_TAC) >>
@@ -846,14 +850,30 @@ Proof
   simp[Once contractABITheory.enc_def]
 QED
 
+Theorem abi_fields_inf_leaves[local]:
+  !ts vs. fields_inf_leaves_ok P ts vs ==>
+    values_inf_leaves_ok P (MAP SND ts) (MAP SND vs)
+Proof
+  Induct >> Cases_on `vs` >> simp[inf_leaves_ok_def, FORALL_PROD] >>
+  PairCases_on `h` >> simp[inf_leaves_ok_def]
+QED
+
+Theorem abi_sparse_inf_leaves[local]:
+  !sparse. sparse_inf_leaves_ok P tv sparse /\ ALOOKUP sparse n = SOME v ==>
+    inf_leaves_ok P tv v
+Proof
+  Induct >> simp[FORALL_PROD] >> rw[inf_leaves_ok_def] >> gvs[]
+QED
+
 Theorem abi_av_list_tuple_bound_from_eval_vht[local]:
   !tenv ts vs avs tv.
     (!tvs.
        LIST_REL (\ty tv. evaluate_type tenv ty = SOME tv) ts tvs /\
-       values_have_types tvs vs ==>
+       values_have_types tvs vs /\ values_inf_leaves_ok abi_inf_leaf_fits tvs vs ==>
        abi_av_list_bound_rel tenv ts avs tvs) /\
     evaluate_type tenv (TupleT ts) = SOME tv /\
-    value_has_type tv (ArrayV (TupleV vs)) ==>
+    value_has_type tv (ArrayV (TupleV vs)) /\
+    inf_leaves_ok abi_inf_leaf_fits tv (ArrayV (TupleV vs)) ==>
     LENGTH
       (enc_tuple (head_lengths (vyper_to_abi_types tenv ts) 0) 0
          (vyper_to_abi_types tenv ts) avs [] []) <=
@@ -862,7 +882,7 @@ Proof
   rpt strip_tac >>
   qpat_x_assum `evaluate_type tenv (TupleT ts) = SOME tv` mp_tac >>
   simp[Once evaluate_type_def, AllCaseEqs(), LET_THM] >>
-  strip_tac >> gvs[value_has_type_def, vyper_abi_size_bound_def] >>
+  strip_tac >> gvs[value_has_type_def, inf_leaves_ok_def, vyper_abi_size_bound_def] >>
   `abi_av_list_bound_rel tenv ts avs tvs` by
     (first_x_assum irule >> simp[] >>
      irule evaluate_types_LIST_REL >> simp[]) >>
@@ -873,11 +893,13 @@ Theorem abi_av_list_struct_bound_from_eval_vht[local]:
     (!tvs.
        LIST_REL (\ty tv. evaluate_type (tenv \\ nsid) ty = SOME tv)
          (MAP SND args) tvs /\
-       values_have_types tvs (MAP SND fields) ==>
+       values_have_types tvs (MAP SND fields) /\
+       values_inf_leaves_ok abi_inf_leaf_fits tvs (MAP SND fields) ==>
        abi_av_list_bound_rel (tenv \\ nsid) (MAP SND args) avs tvs) /\
     FLOOKUP tenv nsid = SOME (StructArgs args) /\
     evaluate_type tenv (StructT nsid) = SOME tv /\
-    value_has_type tv (StructV fields) ==>
+    value_has_type tv (StructV fields) /\
+    inf_leaves_ok abi_inf_leaf_fits tv (StructV fields) ==>
     LENGTH
       (enc_tuple (head_lengths (vyper_to_abi_types (tenv \\ nsid) (MAP SND args)) 0) 0
          (vyper_to_abi_types (tenv \\ nsid) (MAP SND args)) avs [] []) <=
@@ -886,13 +908,15 @@ Proof
   rpt strip_tac >>
   qpat_x_assum `evaluate_type tenv (StructT nsid) = SOME tv` mp_tac >>
   simp[Once evaluate_type_def, AllCaseEqs(), LET_THM] >>
-  strip_tac >> gvs[value_has_type_def, vyper_abi_size_bound_def] >>
+  strip_tac >> gvs[value_has_type_def, inf_leaves_ok_def, vyper_abi_size_bound_def] >>
+  drule abi_fields_inf_leaves >> strip_tac >>
   `LENGTH tvs = LENGTH args` by
     (qpat_x_assum `evaluate_types _ _ [] = SOME tvs` mp_tac >>
      simp[evaluate_types_OPT_MMAP] >> strip_tac >>
      imp_res_tac OPT_MMAP_LENGTH >> simp[LENGTH_MAP]) >>
   `values_have_types tvs (MAP SND fields)` by
     (drule_all struct_has_type_values_have_types >> simp[MAP_ZIP]) >>
+  fs[MAP_ZIP] >>
   `abi_av_list_bound_rel (tenv \\ nsid) (MAP SND args) avs tvs` by
     (qpat_x_assum `!tvs. _ ==> abi_av_list_bound_rel _ _ _ _`
        (qspec_then `tvs` irule) >>
@@ -943,10 +967,11 @@ QED
 Theorem abi_avs_dyn_array_bound_from_eval_vht[local]:
   !tenv typ bd vs avs tv.
     (!tv'.
-       evaluate_type tenv typ = SOME tv' /\ all_have_type tv' vs ==>
+       evaluate_type tenv typ = SOME tv' /\ all_have_type tv' vs /\ all_inf_leaves_ok abi_inf_leaf_fits tv' vs ==>
        EVERY (abi_av_bound_rel tenv typ tv') avs /\ LENGTH avs = LENGTH vs) /\
     evaluate_type tenv (ArrayT typ bd) = SOME tv /\
-    value_has_type tv (ArrayV (DynArrayV vs)) ==>
+    value_has_type tv (ArrayV (DynArrayV vs)) /\
+    inf_leaves_ok abi_inf_leaf_fits tv (ArrayV (DynArrayV vs)) ==>
     LENGTH (enc (vyper_to_abi_type tenv (ArrayT typ bd)) (ListV avs)) <=
     vyper_abi_size_bound tenv (ArrayT typ bd)
 Proof
@@ -954,7 +979,7 @@ Proof
   qpat_x_assum `evaluate_type tenv (ArrayT typ bd) = SOME tv` mp_tac >>
   simp[Once evaluate_type_def, AllCaseEqs(), LET_THM] >>
   strip_tac >> Cases_on `bd` >>
-  gvs[value_has_type_def, vyper_to_abi_type_def, vyper_abi_size_bound_def] >>
+  gvs[value_has_type_def, inf_leaves_ok_def, vyper_to_abi_type_def, vyper_abi_size_bound_def] >>
   `LENGTH (enc (Array NONE (vyper_to_abi_type tenv typ)) (ListV avs)) <=
    32 + LENGTH avs * vyper_abi_embedded_size tenv typ` by
     (irule abi_avs_dyn_array_bound >> simp[]) >>
@@ -982,11 +1007,12 @@ Proof
 QED
 Theorem abi_avs_fixed_array_bound_from_eval_vht[local]:
   !tenv typ n sparse avs tv tv'.
-    (sparse_values_have_type tv' sparse ==>
+    (sparse_values_have_type tv' sparse /\ sparse_inf_leaves_ok abi_inf_leaf_fits tv' sparse ==>
        EVERY (abi_av_bound_rel tenv typ tv') avs /\ LENGTH avs = n) /\
     evaluate_type tenv typ = SOME tv' /\
     evaluate_type tenv (ArrayT typ (Fixed n)) = SOME tv /\
-    value_has_type tv (ArrayV (SArrayV sparse)) ==>
+    value_has_type tv (ArrayV (SArrayV sparse)) /\
+    inf_leaves_ok abi_inf_leaf_fits tv (ArrayV (SArrayV sparse)) ==>
     LENGTH
       (enc_tuple (head_lengths (REPLICATE (LENGTH avs) (vyper_to_abi_type tenv typ)) 0) 0
          (REPLICATE (LENGTH avs) (vyper_to_abi_type tenv typ)) avs [] []) <=
@@ -995,7 +1021,7 @@ Proof
   rpt strip_tac >>
   qpat_x_assum `evaluate_type tenv (ArrayT typ (Fixed n)) = SOME tv` mp_tac >>
   simp[Once evaluate_type_def, AllCaseEqs(), LET_THM] >>
-  strip_tac >> gvs[value_has_type_def] >>
+  strip_tac >> gvs[value_has_type_def, inf_leaves_ok_def] >>
   drule sparse_has_type_values_have_type >> strip_tac >>
   first_x_assum drule >> strip_tac >> gvs[vyper_abi_size_bound_def] >>
   qspecl_then [`tenv`, `typ`, `tv'`, `LENGTH avs`, `avs`] mp_tac
@@ -1116,22 +1142,23 @@ Theorem vyper_to_abi_bound_rel_strong[local]:
   (!tenv typ v av tv.
      vyper_to_abi tenv typ v = SOME av /\
      evaluate_type tenv typ = SOME tv /\
-     value_has_type tv v ==>
+     value_has_type tv v /\ inf_leaves_ok abi_inf_leaf_fits tv v ==>
      abi_av_bound_rel tenv typ tv av) /\
   (!tenv ts vs avs tvs.
      vyper_to_abi_list tenv ts vs = SOME avs /\
      LIST_REL (\ty tv. evaluate_type tenv ty = SOME tv) ts tvs /\
-     values_have_types tvs vs ==>
+     values_have_types tvs vs /\ values_inf_leaves_ok abi_inf_leaf_fits tvs vs ==>
      abi_av_list_bound_rel tenv ts avs tvs) /\
   (!tenv typ vs avs tv.
      vyper_to_abi_same tenv typ vs = SOME avs /\
      evaluate_type tenv typ = SOME tv /\
-     all_have_type tv vs ==>
+     all_have_type tv vs /\ all_inf_leaves_ok abi_inf_leaf_fits tv vs ==>
      EVERY (abi_av_bound_rel tenv typ tv) avs /\ LENGTH avs = LENGTH vs) /\
   (!tenv typ tv n sparse avs.
      vyper_to_abi_sparse tenv typ tv n sparse = SOME avs /\
      evaluate_type tenv typ = SOME tv /\
-     sparse_values_have_type tv sparse ==>
+     sparse_values_have_type tv sparse /\
+     sparse_inf_leaves_ok abi_inf_leaf_fits tv sparse ==>
      EVERY (abi_av_bound_rel tenv typ tv) avs /\ LENGTH avs = n)
 Proof
   ho_match_mp_tac vyper_to_abi_ind >> rpt conj_tac >> rpt gen_tac >>
@@ -1141,7 +1168,7 @@ Proof
          qpat_x_assum `vyper_to_abi_same _ _ _ = SOME _` mp_tac,
          qpat_x_assum `vyper_to_abi_sparse _ _ _ _ _ = SOME _` mp_tac] >>
   PURE_ONCE_REWRITE_TAC vyper_to_abi_success >> rpt strip_tac >>
-  gvs[value_has_type_def] >>
+  gvs[value_has_type_def, inf_leaves_ok_def] >>
   gvs[abi_av_bound_rel_def, abi_av_list_bound_rel_def, LET_THM] >>
   TRY (drule_all vyper_to_abi_base_enc_length_bound >> simp[] >> NO_TAC) >>
   TRY (drule_all abi_av_list_tuple_bound_from_eval_vht >> simp[] >> NO_TAC) >>
@@ -1150,7 +1177,8 @@ Proof
   TRY (drule_all abi_avs_fixed_array_bound_from_eval_vht >> simp[] >> NO_TAC) >>
   TRY (drule_all default_to_abi_enc_length_bound >> simp[] >> NO_TAC) >>
   TRY (drule_all sparse_values_have_type_ALOOKUP >> strip_tac >>
-       qpat_x_assum `value_has_type _ _ ==> _` drule >> simp[] >> NO_TAC) >>
+       drule_all abi_sparse_inf_leaves >> strip_tac >>
+       first_x_assum drule_all >> simp[] >> NO_TAC) >>
   TRY (irule abi_av_list_tuple_bound_enc_tuple >> simp[vyper_abi_size_bound_def] >> NO_TAC) >>
   TRY (irule abi_av_list_tuple_bound >> simp[vyper_abi_size_bound_def] >> NO_TAC) >>
   TRY (irule abi_avs_dyn_array_bound >> simp[] >> NO_TAC) >>
@@ -1166,25 +1194,26 @@ Theorem vyper_to_abi_enc_length_bound:
   (!tenv typ v av tv.
     vyper_to_abi tenv typ v = SOME av /\
     evaluate_type tenv typ = SOME tv /\
-    value_has_type tv v ==>
+    value_has_type tv v /\ inf_leaves_ok abi_inf_leaf_fits tv v ==>
     LENGTH (enc (vyper_to_abi_type tenv typ) av) <=
     vyper_abi_size_bound tenv typ) /\
   (!tenv ts vs avs tvs.
     vyper_to_abi_list tenv ts vs = SOME avs /\
     LIST_REL (\ty tv. evaluate_type tenv ty = SOME tv) ts tvs /\
-    values_have_types tvs vs ==>
+    values_have_types tvs vs /\ values_inf_leaves_ok abi_inf_leaf_fits tvs vs ==>
     LENGTH (enc (Tuple (vyper_to_abi_types tenv ts)) (ListV avs)) <=
     vyper_abi_size_bound_list tenv ts) /\
   (!tenv typ vs avs tv.
     vyper_to_abi_same tenv typ vs = SOME avs /\
     evaluate_type tenv typ = SOME tv /\
-    all_have_type tv vs ==>
+    all_have_type tv vs /\ all_inf_leaves_ok abi_inf_leaf_fits tv vs ==>
     LENGTH (enc (Array NONE (vyper_to_abi_type tenv typ)) (ListV avs)) <=
     32 + LENGTH vs * vyper_abi_embedded_size tenv typ) /\
   (!tenv typ tv n sparse avs.
     vyper_to_abi_sparse tenv typ tv n sparse = SOME avs /\
     evaluate_type tenv typ = SOME tv /\
-    sparse_has_type tv n sparse ==>
+    sparse_has_type tv n sparse /\
+    sparse_inf_leaves_ok abi_inf_leaf_fits tv sparse ==>
     LENGTH (enc (Array (SOME n) (vyper_to_abi_type tenv typ)) (ListV avs)) <=
     n * vyper_abi_embedded_size tenv typ)
 Proof

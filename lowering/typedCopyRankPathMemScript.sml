@@ -60,9 +60,17 @@ Proof
   >~ [`NoneT`] >- suspend "empty" >>
   qpat_x_assum `!m. m < n ==> _` kall_tac >>
   gvs[is_word_type_def, is_bytestring_type_def] >>
-  rename1 `BaseT b` >> Cases_on `b` >>
-  gvs[is_word_type_def, is_bytestring_type_def] >>
-  rename1 `BytesT bd` >> Cases_on `bd` >>
+  rename1 `type_widens_to tenv sty (BaseT dst_base)` >> Cases_on `dst_base` >>
+  gvs[is_word_type_def, is_bytestring_type_def]
+  >- (rename1 `~is_bytestring_type (BaseT (BytesT bound))` >> Cases_on `bound` >>
+      gvs[is_word_type_def, is_bytestring_type_def, evaluate_type_def, AllCaseEqs()]) >>
+  qpat_x_assum `type_widens_to tenv sty _` mp_tac >>
+  Cases_on `sty` >> simp[type_widens_to_def, arg_type_fits_def] >>
+  strip_tac >> gvs[evaluate_type_def] >>
+  Cases_on `v` >> gvs[vyperTypingTheory.value_has_type_def,
+                      valueEncodingDefsTheory.val_in_memory_def, LET_THM] >>
+  rename1 `~is_bytestring_type (BaseT (BytesT dst_bound))` >>
+  Cases_on `dst_bound` >>
   gvs[is_word_type_def, is_bytestring_type_def, evaluate_type_def, AllCaseEqs()]
 QED
 Resume typed_store_rank_path_mem[word]:
@@ -444,9 +452,9 @@ Resume typed_store_rank_path_mem[tuple_metadata]:
    LENGTH tys = LENGTH stys /\ LENGTH l = LENGTH tys /\
    EVERY2 val_wf tvs l /\ EVERY2 val_wf tvs' l` by
     (qpat_x_assum `!m. m < n ==> _` kall_tac >>
-     fs[LIST_REL_EL_EQN, valueEncodingDefsTheory.val_wf_def,
-       abiTupleValueEncodingTheory.abi_values_have_types] >>
-     metis_tac[valueEncodingTypingTheory.value_has_type_val_wf]) >>
+     gvs[valueEncodingDefsTheory.val_wf_def, abiTupleValueEncodingTheory.abi_values_have_types] >>
+     fs[LIST_REL_EL_EQN] >>
+     metis_tac[typedCopyOriginPtrFieldsTheory.tuple_val_wf_LIST_REL, LIST_REL_EL_EQN]) >>
   qpat_x_assum `compile_store_memory_typed _ _ _ _ _ _ = _` mp_tac >>
   simp[Once compile_store_memory_typed_def, is_word_type_def,
     is_bytestring_type_def] >> strip_tac >>

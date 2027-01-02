@@ -13,6 +13,49 @@ Ancestors
   loweringShapeDefs loweringStateRelDefs rich_list arithmetic abiEncoder
   ctorCallFreeStmtReturns moduleLowering compileUnit
 
+Definition return_stmts_satisfy_def:
+  return_stmts_satisfy P [] = T /\
+  return_stmts_satisfy P (s::ss) =
+    ((case s of
+        Return r => (case r of NONE => T | SOME e => P e)
+      | If _ yes no => return_stmts_satisfy P yes /\ return_stmts_satisfy P no
+      | For _ _ _ _ loop_stmts => return_stmts_satisfy P loop_stmts
+      | _ => T) /\ return_stmts_satisfy P ss)
+Termination
+  WF_REL_TAC `measure (list_size stmt_size o SND)`
+End
+
+Theorem return_stmts_satisfy_lowered_type_frame:
+  ce'.ce_struct_fields = ce.ce_struct_fields /\
+  ce'.ce_func_return_type = ce.ce_func_return_type ==>
+  (return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type ce' e)) ss <=>
+   return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type ce e)) ss)
+Proof
+  strip_tac >>
+  `(\e. is_bytestring_type (lowered_value_type ce' e)) =
+    (\e. is_bytestring_type (lowered_value_type ce e))` suffices_by simp[] >>
+  simp[FUN_EQ_THM] >> metis_tac[allocLimitsPropsTheory.lowered_value_type_frame]
+QED
+
+Theorem declare_local_return_fields:
+  declare_local ce id ty st = (ce',st') ==>
+  ce'.ce_struct_fields = ce.ce_struct_fields /\
+  ce'.ce_func_return_type = ce.ce_func_return_type /\
+  ce'.ce_return_pc = ce.ce_return_pc /\ ce'.ce_raw_return = ce.ce_raw_return
+Proof
+  rw[declare_local_def, comp_bind_def, comp_return_def, fresh_var_def] >> gvs[]
+QED
+
+Theorem declare_stmt_local_return_fields:
+  declare_stmt_local ce s st = (ce',st') ==>
+  ce'.ce_struct_fields = ce.ce_struct_fields /\
+  ce'.ce_func_return_type = ce.ce_func_return_type /\
+  ce'.ce_return_pc = ce.ce_return_pc /\ ce'.ce_raw_return = ce.ce_raw_return
+Proof
+  Cases_on `s` >> simp[declare_stmt_local_def, comp_return_def] >>
+  metis_tac[declare_local_return_fields]
+QED
+
 (* Relate the clean run (left) to one with a prefix. The head of the
    clean stream is the only replay block modified by the old prefix. *)
 Definition peak_replay_def[local]:
@@ -673,7 +716,8 @@ Proof
     oneline compile_ptr_load_def, compile_lit_byte_offset_def,
     oneline compile_copy_memory_def, compile_store_memory_def,
     compile_copy_memory_dynamic_def, compile_store_bytestring_def,
-    compile_bytestring_copy_len_def] []
+    SIMP_RULE (srw_ss()) [compile_bytestring_rounded_len_def, comp_bind_assoc,
+                         fragFuelTheory.comp_bind_return] compile_bytestring_copy_len_def] []
 QED
 
 Theorem peak_stage_imm_copy[local,simp]:
@@ -1582,6 +1626,20 @@ Proof
   simp[dalloca_windows_declare_stmt_local, declare_stmt_local_defaults]
 QED
 
+val windows_declare_local_tac =
+  qmatch_goalsub_rename_tac `declare_local ce id typ` >>
+  irule dalloca_windows_bind_result >> simp[dalloca_windows_declare_local] >>
+  qexists_tac `\local_ce. local_ce.ce_func_defaults = ce.ce_func_defaults /\
+      local_ce.ce_struct_fields = ce.ce_struct_fields /\
+      local_ce.ce_func_return_type = ce.ce_func_return_type /\
+      local_ce.ce_return_pc = ce.ce_return_pc /\ local_ce.ce_raw_return = ce.ce_raw_return` >>
+  reverse conj_tac
+  >- (qx_gen_tac `st0` >> Cases_on `declare_local ce id typ st0` >>
+      mp_tac (Q.SPEC `st0`
+        (Q.INST [`ce` |-> `ce`, `id` |-> `id`, `ty` |-> `typ`] declare_local_defaults)) >>
+      drule declare_local_return_fields >> simp[]) >>
+  rpt strip_tac >> fs[];
+
 fun windows_tac thms =
   rpt (FIRST [
     CHANGED_TAC (simp(thms @ [LET_THM, pairTheory.FORALL_PROD, pairTheory.UNCURRY_DEF,
@@ -1591,7 +1649,7 @@ fun windows_tac thms =
       dalloca_windows_lower_value, dalloca_windows_get, dalloca_windows_jmp_if_live,
       comp_bind_return])),
     gen_tac,
-    irule dalloca_windows_bind_declare_local >> rpt strip_tac,
+    windows_declare_local_tac,
     irule dalloca_windows_bind_declare_stmt_local >> rpt strip_tac,
     irule dalloca_windows_bind >> conj_tac,
     irule dalloca_windows_ignore_bind >> conj_tac,
@@ -1680,25 +1738,7 @@ Proof
   gvs[] >> first_assum irule >> simp[]
 QED
 
-Theorem dalloca_windows_compile_stmt_no_extend_mutual[local]:
-  (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
-  (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) ==>
-  ((!ce lc ty s.
-    (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
-        compile_env_blueprint_free ce) /\ compile_env_builtin_arity ce /\
-    (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
-        ~supported_stmt_expr_exists blueprint_create_root s) /\
-    ~supported_stmt_expr_exists short_builtin_args s /\
-    ~stmt_has_extend s ==>
-    preserves_dalloca_windows window (compile_stmt ce lc ty s)) /\
-   (!ce lc ty ss.
-    (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
-        compile_env_blueprint_free ce) /\ compile_env_builtin_arity ce /\
-    (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
-        ~supported_stmts_expr_exists blueprint_create_root ss) /\
-    ~supported_stmts_expr_exists short_builtin_args ss /\
-    ~EXISTS stmt_has_extend ss ==>
-    preserves_dalloca_windows window (compile_stmts ce lc ty ss)))
+(* TEMPORARILY CHEATED - unbounded datatype break count, round build-0064
 Proof
   strip_tac >> ho_match_mp_tac compile_stmt_ind >>
   rpt conj_tac >> rpt gen_tac >> rpt strip_tac >>
@@ -1725,6 +1765,95 @@ Proof
      fs[compile_env_blueprint_free_def])) >>
   fs[EVERY_MEM] >> metis_tac[dalloca_windows_supported_tuple_member]
 QED
+*)
+Theorem dalloca_windows_compile_stmt_no_extend_mutual[local]:
+  (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
+  (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) ==>
+  ((!ce lc ty s.
+    (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
+        compile_env_blueprint_free ce) /\ compile_env_builtin_arity ce /\
+    (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
+        ~supported_stmt_expr_exists blueprint_create_root s) /\
+    ~supported_stmt_expr_exists short_builtin_args s /\
+    ~stmt_has_extend s /\
+    ((!chunk k. window chunk k) \/
+     ((is_inf_bytestring_type ty /\ ~ce.ce_raw_return /\
+       (case ce.ce_return_pc of
+          SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+      return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type ce e)) [s] /\
+      (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) ==>
+    preserves_dalloca_windows window (compile_stmt ce lc ty s)) /\
+   (!ce lc ty ss.
+    (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
+        compile_env_blueprint_free ce) /\ compile_env_builtin_arity ce /\
+    (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
+        ~supported_stmts_expr_exists blueprint_create_root ss) /\
+    ~supported_stmts_expr_exists short_builtin_args ss /\
+    ~EXISTS stmt_has_extend ss /\
+    ((!chunk k. window chunk k) \/
+     ((is_inf_bytestring_type ty /\ ~ce.ce_raw_return /\
+       (case ce.ce_return_pc of
+          SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+      return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type ce e)) ss /\
+      (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) ==>
+    preserves_dalloca_windows window (compile_stmts ce lc ty ss)))
+Proof
+  Cases_on `!chunk k. window chunk k` >- simp[dalloca_windows_all_accepted] >>
+  strip_tac >> ho_match_mp_tac compile_stmt_ind >>
+  rpt conj_tac >> rpt gen_tac >> rpt strip_tac >>
+  gvs[stmt_has_extend_def, supported_stmt_expr_exists_def,
+      supported_assignment_exists_def, supported_assert_exists_def,
+      supported_raise_exists_def, supported_iterator_exists_def,
+      supported_expr_exists_def, supported_exprs_exists_every, return_stmts_satisfy_def] >>
+  simp[Once compile_stmt_def]
+  >~ [`preserves_dalloca_windows _ (comp_bind comp_get
+      (\a. if block_is_terminated a then comp_return () else comp_bind (declare_stmt_local _ _) _))`] >-
+    (irule dalloca_windows_bind >> simp[dalloca_windows_get] >>
+     gen_tac >> IF_CASES_TAC >> simp[dalloca_windows_return] >>
+     irule dalloca_windows_bind_result >> simp[dalloca_windows_declare_stmt_local] >>
+     qexists_tac `\ce'. ce'.ce_func_defaults = ce.ce_func_defaults /\
+                       ce'.ce_struct_fields = ce.ce_struct_fields /\
+                       ce'.ce_func_return_type = ce.ce_func_return_type /\
+                       ce'.ce_return_pc = ce.ce_return_pc /\ ce'.ce_raw_return = ce.ce_raw_return` >>
+     reverse conj_tac >- (qx_gen_tac `st0` >> Cases_on `declare_stmt_local ce s st0` >>
+                  mp_tac (Q.SPEC `st0` (Q.INST [`ce` |-> `ce`, `s` |-> `s`] declare_stmt_local_defaults)) >>
+                  drule declare_stmt_local_return_fields >> simp[]) >>
+     qx_gen_tac `ce'` >> simp[] >> strip_tac >>
+     irule dalloca_windows_ignore_bind >> conj_tac >>
+     first_assum irule >> simp[] >>
+     `(\e. is_bytestring_type (lowered_value_type ce' e)) =
+       (\e. is_bytestring_type (lowered_value_type ce e))` by
+        (simp[FUN_EQ_THM] >> metis_tac[allocLimitsPropsTheory.lowered_value_type_frame]) >>
+     fs[compile_env_blueprint_free_def, compile_env_builtin_arity_def] >>
+     metis_tac[])
+  (* Work back from the last cases so earlier goal positions stay fixed. *)
+  >>> SPLIT_LT 25 (ALL_LT, SPLIT_LT 1 (ALLGOALS compile_stmt_windows_tac, ALL_LT))
+  >>> SPLIT_LT 24 (ALL_LT, SPLIT_LT 1 (ALLGOALS compile_stmt_windows_tac, ALL_LT))
+  >>> SPLIT_LT 23 (ALL_LT, SPLIT_LT 1 (ALLGOALS compile_stmt_windows_tac, ALL_LT))
+  >>> SPLIT_LT 22 (ALL_LT, SPLIT_LT 1 (ALLGOALS compile_stmt_windows_tac, ALL_LT))
+  >>> SPLIT_LT 21 (ALL_LT, SPLIT_LT 1 (ALLGOALS compile_stmt_windows_tac, ALL_LT))
+  >>> SPLIT_LT 20 (ALL_LT, SPLIT_LT 1 (ALLGOALS compile_stmt_windows_tac, ALL_LT))
+  >>> SPLIT_LT 19 (ALL_LT, SPLIT_LT 1 (ALLGOALS compile_stmt_windows_tac, ALL_LT))
+  >>> SPLIT_LT 18 (ALL_LT, SPLIT_LT 1 (ALLGOALS compile_stmt_windows_tac, ALL_LT))
+  >>> SPLIT_LT 13 (ALL_LT, SPLIT_LT 5 (ALLGOALS compile_stmt_windows_tac, ALL_LT))
+  >>> SPLIT_LT 8 (ALL_LT, SPLIT_LT 5 (ALLGOALS compile_stmt_windows_tac, ALL_LT))
+  >>> SPLIT_LT 4 (ALL_LT, SPLIT_LT 4 (ALLGOALS compile_stmt_windows_tac, ALL_LT))
+  >>> SPLIT_LT 4 (ALLGOALS compile_stmt_windows_tac, ALL_LT) >>
+  simp[dalloca_windows_stmt_store_empty_slots,
+       dalloca_windows_stmt_recheck_target]
+  >~ [`preserves_dalloca_windows _ (compile_target_reference _ _ _) (* g *)`] >-
+    (irule dalloca_windows_target_reference_from_ptr >>
+     irule dalloca_windows_compile_place >> simp[])
+  >>~- ([`?cs. ~block_is_terminated cs (* g *)`], metis_tac[])
+  >>~- ([`compile_env_blueprint_free _ (* g *)`],
+    (`compile_env_blueprint_free ce` by metis_tac[] >>
+     fs[compile_env_blueprint_free_def]))
+  >>~- ([`preserves_dalloca_windows _ (compile_external_inf_return _ _) (* g *)`],
+    irule dalloca_windows_external_inf_return >> fs[return_stmts_satisfy_def]) >>
+  fs[EVERY_MEM] >>
+  imp_res_tac return_stmts_satisfy_lowered_type_frame >>
+  fs[] >> metis_tac[dalloca_windows_supported_tuple_member]
+QED
 
 Theorem dalloca_windows_compile_stmts_no_extend:
   (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
@@ -1734,7 +1863,13 @@ Theorem dalloca_windows_compile_stmts_no_extend:
   (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
         ~supported_stmts_expr_exists blueprint_create_root ss) /\
   ~supported_stmts_expr_exists short_builtin_args ss /\
-  ~EXISTS stmt_has_extend ss ==>
+  ~EXISTS stmt_has_extend ss /\
+    ((!chunk k. window chunk k) \/
+     ((is_inf_bytestring_type ty /\ ~ce.ce_raw_return /\
+       (case ce.ce_return_pc of
+          SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+      return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type ce e)) ss /\
+      (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) ==>
   preserves_dalloca_windows window (compile_stmts ce lc ty ss)
 Proof
   metis_tac[dalloca_windows_compile_stmt_no_extend_mutual]
@@ -2035,10 +2170,16 @@ QED
 Theorem peak_stmt_declaration_fields:
   (!a. (FST (declare_local ce id ty a)).ce_func_defaults = ce.ce_func_defaults /\
        (FST (declare_local ce id ty a)).ce_ctor_exit_label = ce.ce_ctor_exit_label /\
-       (FST (declare_local ce id ty a)).ce_struct_fields = ce.ce_struct_fields) /\
+       (FST (declare_local ce id ty a)).ce_struct_fields = ce.ce_struct_fields /\
+       (FST (declare_local ce id ty a)).ce_func_return_type = ce.ce_func_return_type /\
+       (FST (declare_local ce id ty a)).ce_return_pc = ce.ce_return_pc /\
+       (FST (declare_local ce id ty a)).ce_raw_return = ce.ce_raw_return) /\
   (!a. (FST (declare_stmt_local ce s a)).ce_func_defaults = ce.ce_func_defaults /\
        (FST (declare_stmt_local ce s a)).ce_ctor_exit_label = ce.ce_ctor_exit_label /\
-       (FST (declare_stmt_local ce s a)).ce_struct_fields = ce.ce_struct_fields)
+       (FST (declare_stmt_local ce s a)).ce_struct_fields = ce.ce_struct_fields /\
+       (FST (declare_stmt_local ce s a)).ce_func_return_type = ce.ce_func_return_type /\
+       (FST (declare_stmt_local ce s a)).ce_return_pc = ce.ce_return_pc /\
+       (FST (declare_stmt_local ce s a)).ce_raw_return = ce.ce_raw_return)
 Proof
   simp[declare_local_defaults, declare_stmt_local_defaults] >> conj_tac
   >- (Cases_on `ce.ce_alloca_locals` >>
@@ -2053,11 +2194,19 @@ Theorem peak_stmt_list_cases[local]:
     peak_target_region_step window (peak_stmt_targets ce lc) {} a
       (SND (compile_stmts ce lc ty [] a))) /\
   (((!cs ce' a. ~block_is_terminated cs /\ ce'.ce_func_defaults = ce.ce_func_defaults /\
-      ce'.ce_ctor_exit_label = ce.ce_ctor_exit_label /\ compile_state_ok a ==>
+      ce'.ce_ctor_exit_label = ce.ce_ctor_exit_label /\
+    ce'.ce_struct_fields = ce.ce_struct_fields /\
+    ce'.ce_func_return_type = ce.ce_func_return_type /\
+    ce'.ce_return_pc = ce.ce_return_pc /\
+    ce'.ce_raw_return = ce.ce_raw_return /\ compile_state_ok a ==>
       peak_target_region_step window (peak_stmt_targets ce' lc) {} a
         (SND (compile_stmt ce' lc ty s a))) /\
     (!cs ce' a. ~block_is_terminated cs /\ ce'.ce_func_defaults = ce.ce_func_defaults /\
-      ce'.ce_ctor_exit_label = ce.ce_ctor_exit_label /\ compile_state_ok a ==>
+      ce'.ce_ctor_exit_label = ce.ce_ctor_exit_label /\
+    ce'.ce_struct_fields = ce.ce_struct_fields /\
+    ce'.ce_func_return_type = ce.ce_func_return_type /\
+    ce'.ce_return_pc = ce.ce_return_pc /\
+    ce'.ce_raw_return = ce.ce_raw_return /\ compile_state_ok a ==>
       peak_target_region_step window (peak_stmt_targets ce' lc) {} a
         (SND (compile_stmts ce' lc ty ss a)))) ==>
    !a. compile_state_ok a ==>
@@ -2072,7 +2221,11 @@ Proof
   IF_CASES_TAC >> simp[] >> irule peak_stmt_stage_bind_result >>
   simp[peak_stmt_stage_declare_stmt_local] >>
   qexists_tac `\ce'. ce'.ce_func_defaults = ce.ce_func_defaults /\
-                      ce'.ce_ctor_exit_label = ce.ce_ctor_exit_label` >>
+                      ce'.ce_ctor_exit_label = ce.ce_ctor_exit_label /\
+    ce'.ce_struct_fields = ce.ce_struct_fields /\
+    ce'.ce_func_return_type = ce.ce_func_return_type /\
+    ce'.ce_return_pc = ce.ce_return_pc /\
+    ce'.ce_raw_return = ce.ce_raw_return` >>
   simp[peak_stmt_declaration_fields] >> rpt strip_tac >>
   irule peak_stmt_ignore >> simp[peak_stmt_stage_def] >>
   fs[peak_stmt_targets_def] >> metis_tac[]
@@ -2155,7 +2308,8 @@ Proof
        compile_empty_revert_def, compile_alloc_buffer_def,
        compile_imm_load_word_def, compile_lit_byte_offset_def,
        oneline compile_ptr_load_def, oneline compile_copy_memory_def, compile_store_memory_def,
-       compile_store_bytestring_def, compile_bytestring_copy_len_def, compile_copy_memory_dynamic_def] >>
+       compile_store_bytestring_def, SIMP_RULE (srw_ss()) [compile_bytestring_rounded_len_def, comp_bind_assoc,
+                         fragFuelTheory.comp_bind_return] compile_bytestring_copy_len_def, compile_copy_memory_dynamic_def] >>
   peak_stmt_stage_tac []
 QED
 
@@ -2194,24 +2348,40 @@ QED
 
 Theorem peak_stmt_stage_decl_bind[local]:
   (!ce'. ce'.ce_func_defaults = ce.ce_func_defaults /\
-         ce'.ce_ctor_exit_label = ce.ce_ctor_exit_label ==>
+         ce'.ce_ctor_exit_label = ce.ce_ctor_exit_label /\
+    ce'.ce_struct_fields = ce.ce_struct_fields /\
+    ce'.ce_func_return_type = ce.ce_func_return_type /\
+    ce'.ce_return_pc = ce.ce_return_pc /\
+    ce'.ce_raw_return = ce.ce_raw_return ==>
          peak_stmt_stage window t p (f ce')) ==>
   peak_stmt_stage window t p (comp_bind (declare_local ce id ty) f)
 Proof
   strip_tac >> irule peak_stmt_stage_bind_result >>
   simp[peak_stmt_stage_declare_local] >>
   qexists_tac `\ce'. ce'.ce_func_defaults = ce.ce_func_defaults /\
-                      ce'.ce_ctor_exit_label = ce.ce_ctor_exit_label` >>
+                      ce'.ce_ctor_exit_label = ce.ce_ctor_exit_label /\
+    ce'.ce_struct_fields = ce.ce_struct_fields /\
+    ce'.ce_func_return_type = ce.ce_func_return_type /\
+    ce'.ce_return_pc = ce.ce_return_pc /\
+    ce'.ce_raw_return = ce.ce_raw_return` >>
   simp[peak_stmt_declaration_fields]
 QED
 
 Theorem peak_stmt_loop_body[local]:
   (!ce' brk cont a. ce'.ce_func_defaults = ce.ce_func_defaults /\
-    ce'.ce_ctor_exit_label = ce.ce_ctor_exit_label /\ compile_state_ok a ==>
+    ce'.ce_ctor_exit_label = ce.ce_ctor_exit_label /\
+    ce'.ce_struct_fields = ce.ce_struct_fields /\
+    ce'.ce_func_return_type = ce.ce_func_return_type /\
+    ce'.ce_return_pc = ce.ce_return_pc /\
+    ce'.ce_raw_return = ce.ce_raw_return /\ compile_state_ok a ==>
     peak_target_region_step window (peak_stmt_targets ce' (InLoop brk cont)) {} a
       (SND (compile_stmts ce' (InLoop brk cont) ty stmts a))) ==>
   !ce' brk cont t. ce'.ce_func_defaults = ce.ce_func_defaults /\
     ce'.ce_ctor_exit_label = ce.ce_ctor_exit_label /\
+    ce'.ce_struct_fields = ce.ce_struct_fields /\
+    ce'.ce_func_return_type = ce.ce_func_return_type /\
+    ce'.ce_return_pc = ce.ce_return_pc /\
+    ce'.ce_raw_return = ce.ce_raw_return /\
     brk IN t /\ cont IN t /\ (!l. ce.ce_ctor_exit_label = SOME l ==> l IN t) ==>
     peak_stmt_stage window t {} (compile_stmts ce' (InLoop brk cont) ty stmts)
 Proof
@@ -2235,7 +2405,11 @@ Theorem peak_stmt_range[local]:
     peak_target_region_step window {} {} a
       (SND (lower_value compile_expr ce fty hi a))) /\
   (!ce' brk cont a. ce'.ce_func_defaults = ce.ce_func_defaults /\
-    ce'.ce_ctor_exit_label = ce.ce_ctor_exit_label /\ compile_state_ok a ==>
+    ce'.ce_ctor_exit_label = ce.ce_ctor_exit_label /\
+    ce'.ce_struct_fields = ce.ce_struct_fields /\
+    ce'.ce_func_return_type = ce.ce_func_return_type /\
+    ce'.ce_return_pc = ce.ce_return_pc /\
+    ce'.ce_raw_return = ce.ce_raw_return /\ compile_state_ok a ==>
     peak_target_region_step window (peak_stmt_targets ce' (InLoop brk cont)) {} a
       (SND (compile_stmts ce' (InLoop brk cont) ty stmts a))) ==>
   !a. compile_state_ok a ==>
@@ -2252,7 +2426,11 @@ Theorem peak_stmt_array[local]:
     peak_target_region_step window {} {} a
       (SND (compile_expr ce (expr_type arr) arr a))) /\
   (!ce' brk cont a. ce'.ce_func_defaults = ce.ce_func_defaults /\
-    ce'.ce_ctor_exit_label = ce.ce_ctor_exit_label /\ compile_state_ok a ==>
+    ce'.ce_ctor_exit_label = ce.ce_ctor_exit_label /\
+    ce'.ce_struct_fields = ce.ce_struct_fields /\
+    ce'.ce_func_return_type = ce.ce_func_return_type /\
+    ce'.ce_return_pc = ce.ce_return_pc /\
+    ce'.ce_raw_return = ce.ce_raw_return /\ compile_state_ok a ==>
     peak_target_region_step window (peak_stmt_targets ce' (InLoop brk cont)) {} a
       (SND (compile_stmts ce' (InLoop brk cont) ty stmts a))) ==>
   !a. compile_state_ok a ==>
@@ -2427,7 +2605,11 @@ QED
 Theorem peak_stmt_cons_with_runs[local]:
   (!cs ce'. ~block_is_terminated cs /\
       ce'.ce_func_defaults = ce.ce_func_defaults /\
-      ce'.ce_ctor_exit_label = ce.ce_ctor_exit_label ==>
+      ce'.ce_ctor_exit_label = ce.ce_ctor_exit_label /\
+    ce'.ce_struct_fields = ce.ce_struct_fields /\
+    ce'.ce_func_return_type = ce.ce_func_return_type /\
+    ce'.ce_return_pc = ce.ce_return_pc /\
+    ce'.ce_raw_return = ce.ce_raw_return ==>
       peak_stmt_stage_with_runs w (peak_stmt_targets ce' lc) {} (compile_stmt ce' lc ty s) /\
       peak_stmt_stage_with_runs w (peak_stmt_targets ce' lc) {} (compile_stmts ce' lc ty ss)) ==>
   peak_stmt_stage_with_runs w (peak_stmt_targets ce lc) {} (compile_stmts ce lc ty (s::ss))
@@ -2439,7 +2621,11 @@ Proof
   >- MATCH_ACCEPT_TAC (SIMP_RULE bool_ss [] (cj 2 peak_stmt_stage_pure_with_runs)) >>
   match_mp_tac (SIMP_RULE bool_ss [] (Q.ISPEC
     `\ce'. ce'.ce_func_defaults = ce.ce_func_defaults /\
-           ce'.ce_ctor_exit_label = ce.ce_ctor_exit_label`
+           ce'.ce_ctor_exit_label = ce.ce_ctor_exit_label /\
+    ce'.ce_struct_fields = ce.ce_struct_fields /\
+    ce'.ce_func_return_type = ce.ce_func_return_type /\
+    ce'.ce_return_pc = ce.ce_return_pc /\
+    ce'.ce_raw_return = ce.ce_raw_return`
     (Q.GEN `P` peak_stmt_stage_bind_result_with_runs))) >>
   simp_tac bool_ss [peak_stmt_declaration_fields] >> conj_tac
   >- MATCH_ACCEPT_TAC (SIMP_RULE bool_ss [] peak_stmt_declare_stmt_with_runs) >>
@@ -2797,14 +2983,22 @@ QED
 
 Theorem peak_stmt_stage_decl_bind_with_runs[local]:
   (!ce'. ce'.ce_func_defaults = ce.ce_func_defaults /\
-         ce'.ce_ctor_exit_label = ce.ce_ctor_exit_label ==>
+         ce'.ce_ctor_exit_label = ce.ce_ctor_exit_label /\
+    ce'.ce_struct_fields = ce.ce_struct_fields /\
+    ce'.ce_func_return_type = ce.ce_func_return_type /\
+    ce'.ce_return_pc = ce.ce_return_pc /\
+    ce'.ce_raw_return = ce.ce_raw_return ==>
          peak_stmt_stage_with_runs w t p (f ce')) ==>
   peak_stmt_stage_with_runs w t p (comp_bind (declare_local ce id ty) f)
 Proof
   simp_tac bool_ss [] >> strip_tac >>
   match_mp_tac (SIMP_RULE bool_ss [] (Q.ISPEC
     `\ce'. ce'.ce_func_defaults = ce.ce_func_defaults /\
-           ce'.ce_ctor_exit_label = ce.ce_ctor_exit_label`
+           ce'.ce_ctor_exit_label = ce.ce_ctor_exit_label /\
+    ce'.ce_struct_fields = ce.ce_struct_fields /\
+    ce'.ce_func_return_type = ce.ce_func_return_type /\
+    ce'.ce_return_pc = ce.ce_return_pc /\
+    ce'.ce_raw_return = ce.ce_raw_return`
     (Q.GEN `P` peak_stmt_stage_bind_result_with_runs))) >>
   simp_tac bool_ss [peak_stmt_declaration_fields] >> conj_tac
   >- MATCH_ACCEPT_TAC (SIMP_RULE bool_ss [] peak_stmt_declare_local_with_runs) >>
@@ -2813,12 +3007,20 @@ QED
 
 Theorem peak_stmt_stage_loop_body_with_runs[local]:
   (!ce' brk cont. ce'.ce_func_defaults = ce.ce_func_defaults /\
-    ce'.ce_ctor_exit_label = ce.ce_ctor_exit_label ==>
+    ce'.ce_ctor_exit_label = ce.ce_ctor_exit_label /\
+    ce'.ce_struct_fields = ce.ce_struct_fields /\
+    ce'.ce_func_return_type = ce.ce_func_return_type /\
+    ce'.ce_return_pc = ce.ce_return_pc /\
+    ce'.ce_raw_return = ce.ce_raw_return ==>
     peak_stmt_stage_with_runs w (peak_stmt_targets ce' (InLoop brk cont)) {}
       (compile_stmts ce' (InLoop brk cont) ty stmts)) ==>
   !ce' brk cont allowed pending.
     ce'.ce_func_defaults = ce.ce_func_defaults /\
-    ce'.ce_ctor_exit_label = ce.ce_ctor_exit_label /\ brk IN allowed /\ cont IN allowed /\
+    ce'.ce_ctor_exit_label = ce.ce_ctor_exit_label /\
+    ce'.ce_struct_fields = ce.ce_struct_fields /\
+    ce'.ce_func_return_type = ce.ce_func_return_type /\
+    ce'.ce_return_pc = ce.ce_return_pc /\
+    ce'.ce_raw_return = ce.ce_raw_return /\ brk IN allowed /\ cont IN allowed /\
     (!l. ce.ce_ctor_exit_label = SOME l ==> l IN allowed) ==>
     peak_stmt_stage_with_runs w allowed pending (compile_stmts ce' (InLoop brk cont) ty stmts)
 Proof
@@ -2882,7 +3084,11 @@ Theorem peak_stmt_range_with_runs[local]:
   peak_stmt_stage w {} {} (lower_value compile_expr ce fty lo) /\
   peak_stmt_stage w {} {} (lower_value compile_expr ce fty hi) /\
   (!ce' brk cont. ce'.ce_func_defaults = ce.ce_func_defaults /\
-    ce'.ce_ctor_exit_label = ce.ce_ctor_exit_label ==>
+    ce'.ce_ctor_exit_label = ce.ce_ctor_exit_label /\
+    ce'.ce_struct_fields = ce.ce_struct_fields /\
+    ce'.ce_func_return_type = ce.ce_func_return_type /\
+    ce'.ce_return_pc = ce.ce_return_pc /\
+    ce'.ce_raw_return = ce.ce_raw_return ==>
     peak_stmt_stage_with_runs w (peak_stmt_targets ce' (InLoop brk cont)) {}
       (compile_stmts ce' (InLoop brk cont) ty stmts)) ==>
   peak_stmt_stage_with_runs w (peak_stmt_targets ce lc) {}
@@ -2980,6 +3186,19 @@ Proof
   strip_tac >> drule emitHelperPropsTheory.fresh_label_output_inj >> simp[]
 QED
 
+Triviality peak_range_prefix_return_fields:
+  compile_for_range_prefix ce id fty lo hi bound a = ((env,exit,incr,cond,counter),b) ==>
+  env.ce_func_return_type = ce.ce_func_return_type /\
+  env.ce_return_pc = ce.ce_return_pc /\
+  env.ce_raw_return = ce.ce_raw_return
+Proof
+  simp_tac bool_ss [comp_bind_def, comp_ignore_bind_def, comp_return_def, LET_THM] >>
+  rpt (pairarg_tac >> fs[]) >> strip_tac >>
+  rename1 `declare_local ce id fty sr = (env0,sd)` >>
+  mp_tac (Q.SPEC `sr` (Q.INST [`ty` |-> `fty`] (cj 1 peak_stmt_declaration_fields))) >>
+  asm_simp_tac bool_ss [pairTheory.FST] >> strip_tac >> gvs[]
+QED
+
 Theorem peak_range_prefix_with_scoped_runs:
   peak_stmt_stage w {} {} (lower_value compile_expr ce fty lo) /\
   peak_stmt_stage w {} {} (lower_value compile_expr ce fty hi) /\
@@ -3052,6 +3271,9 @@ Triviality peak_loop_policy_scope_cut:
     env.ce_func_defaults = ce.ce_func_defaults /\
     env.ce_ctor_exit_label = ce.ce_ctor_exit_label /\
     env.ce_struct_fields = ce.ce_struct_fields /\
+    env.ce_func_return_type = ce.ce_func_return_type /\
+    env.ce_return_pc = ce.ce_return_pc /\
+    env.ce_raw_return = ce.ce_raw_return /\
     compile_state_ok mid /\ shape_state mid /\
     cenv_shape_mode_ok (K T) F mid env /\ loop_ctx_shape_ok (InLoop brk incr) /\
     SND (compile_stmts env (InLoop brk incr) ty ss mid) = finish ==>
@@ -3059,6 +3281,9 @@ Triviality peak_loop_policy_scope_cut:
   env.ce_func_defaults = ce.ce_func_defaults /\
   env.ce_ctor_exit_label = ce.ce_ctor_exit_label /\
   env.ce_struct_fields = ce.ce_struct_fields /\
+  env.ce_func_return_type = ce.ce_func_return_type /\
+  env.ce_return_pc = ce.ce_return_pc /\
+  env.ce_raw_return = ce.ce_raw_return /\
   shape_state mid /\ cenv_shape_mode_ok (K T) F mid env /\
   loop_ctx_shape_ok (InLoop exit_lbl incr_lbl) /\
   SND (compile_stmts env (InLoop exit_lbl incr_lbl) ty ss mid) = after_body /\
@@ -3115,6 +3340,9 @@ Theorem peak_range_policy_with_scoped_runs:
     env.ce_func_defaults = ce.ce_func_defaults /\
     env.ce_ctor_exit_label = ce.ce_ctor_exit_label /\
     env.ce_struct_fields = ce.ce_struct_fields /\
+    env.ce_func_return_type = ce.ce_func_return_type /\
+    env.ce_return_pc = ce.ce_return_pc /\
+    env.ce_raw_return = ce.ce_raw_return /\
     compile_state_ok mid /\ shape_state mid /\
     cenv_shape_mode_ok (K T) F mid env /\ loop_ctx_shape_ok (InLoop brk incr) /\
     SND (compile_stmts env (InLoop brk incr) ty ss mid) = finish ==>
@@ -3129,6 +3357,7 @@ Proof
     `start_e` |-> `lo`, `end_e` |-> `hi`, `loop_body` |-> `ss`, `st` |-> `a`, `out_st` |-> `c`]
     compile_for_range_shape_scope_cut) >>
   impl_tac >- simp[] >> strip_tac >>
+  drule peak_range_prefix_return_fields >> strip_tac >>
   drule peak_range_prefix_scope_fields >> simp[] >> strip_tac >>
   drule_all_then strip_assume_tac
     (Q.INST [`t` |-> `peak_stmt_targets ce lc`] peak_range_prefix_with_scoped_runs) >>
@@ -3305,6 +3534,19 @@ Proof
   fs[pred_setTheory.SUBSET_DEF] >> metis_tac[]
 QED
 
+Triviality peak_array_prefix_return_fields:
+  ^array_run_prefix a = ((env,exit,incr,cond,counter),mid) ==>
+  env.ce_func_return_type = ce.ce_func_return_type /\
+  env.ce_return_pc = ce.ce_return_pc /\
+  env.ce_raw_return = ce.ce_raw_return
+Proof
+  simp_tac bool_ss [comp_bind_def, comp_ignore_bind_def, comp_return_def, LET_THM] >>
+  rpt (pairarg_tac >> fs[]) >> strip_tac >>
+  rename1 `declare_local ce id fty sr = (env0,sd)` >>
+  mp_tac (Q.SPEC `sr` (Q.INST [`ty` |-> `fty`] (cj 1 peak_stmt_declaration_fields))) >>
+  asm_simp_tac bool_ss [pairTheory.FST] >> strip_tac >> gvs[]
+QED
+
 Triviality peak_array_prefix_with_scoped_runs:
   peak_stmt_stage w {} {} (compile_expr ce (expr_type arr) arr) /\
   peak_expr_stage {} {} (compile_expr ce (expr_type arr) arr) /\
@@ -3338,6 +3580,9 @@ Theorem peak_array_policy_with_scoped_runs:
     env.ce_func_defaults = ce.ce_func_defaults /\
     env.ce_ctor_exit_label = ce.ce_ctor_exit_label /\
     env.ce_struct_fields = ce.ce_struct_fields /\
+    env.ce_func_return_type = ce.ce_func_return_type /\
+    env.ce_return_pc = ce.ce_return_pc /\
+    env.ce_raw_return = ce.ce_raw_return /\
     compile_state_ok mid /\ shape_state mid /\
     cenv_shape_mode_ok (K T) F mid env /\ loop_ctx_shape_ok (InLoop brk incr) /\
     SND (compile_stmts env (InLoop brk incr) ty ss mid) = finish ==>
@@ -3352,6 +3597,7 @@ Proof
     `arr_e` |-> `arr`, `loop_body` |-> `ss`, `st` |-> `a`, `out_st` |-> `c`]
     compile_for_array_shape_scope_cut) >>
   impl_tac >- simp[] >> strip_tac >>
+  drule peak_array_prefix_return_fields >> strip_tac >>
   drule_all peak_array_prefix_scope_fields >> strip_tac >>
   drule_all_then strip_assume_tac
     (Q.INST [`t` |-> `peak_stmt_targets ce lc`] peak_array_prefix_with_scoped_runs) >>
@@ -3364,7 +3610,11 @@ QED
 Theorem peak_stmt_array_with_runs[local]:
   peak_stmt_stage w {} {} (compile_expr ce (expr_type arr) arr) /\
   (!ce' brk cont. ce'.ce_func_defaults = ce.ce_func_defaults /\
-    ce'.ce_ctor_exit_label = ce.ce_ctor_exit_label ==>
+    ce'.ce_ctor_exit_label = ce.ce_ctor_exit_label /\
+    ce'.ce_struct_fields = ce.ce_struct_fields /\
+    ce'.ce_func_return_type = ce.ce_func_return_type /\
+    ce'.ce_return_pc = ce.ce_return_pc /\
+    ce'.ce_raw_return = ce.ce_raw_return ==>
     peak_stmt_stage_with_runs w (peak_stmt_targets ce' (InLoop brk cont)) {}
       (compile_stmts ce' (InLoop brk cont) ty stmts)) ==>
   peak_stmt_stage_with_runs w (peak_stmt_targets ce lc) {}
@@ -3841,10 +4091,40 @@ Proof
   simp[peak_stmt_stage_emit, peak_extend_window_targets_mk_inst, peak_stmt_targets_def]
 QED
 
+Theorem peak_stmt_stage_inf_return[local]:
+  ((!chunk k. w chunk k) \/
+   (is_bytestring_type bt /\ (!chunk k. inf_return_dalloca_chunk chunk k ==> w chunk k))) ==>
+  peak_stmt_stage w t {} (compile_external_inf_return v
+    (type_to_abi_enc_info ce.ce_struct_fields ce (TupleT [bt])))
+Proof
+  strip_tac
+  >- (simp[compile_external_inf_return_def, compile_bytestring_rounded_len_def,
+           compile_safe_add_def, type_bits_def, is_signed_type_def, comp_bind_assoc,
+           fragFuelTheory.comp_bind_return, comp_ignore_bind_def, LET_THM] >>
+      peak_stmt_stage_tac [] >>
+      irule peak_stmt_stage_lift >> qexists_tac `{}` >>
+      simp[peak_stmt_stage_def, peak_target_region_alloc_all_accepted]) >>
+  irule peak_stmt_stage_lift >> qexists_tac `{}` >>
+  simp[peak_stmt_stage_def] >> rpt strip_tac >>
+  Cases_on `compile_external_inf_return v
+      (type_to_abi_enc_info ce.ce_struct_fields ce (TupleT [bt])) a` >> simp[] >>
+  Cases_on `q` >> irule peak_target_region_external_inf_return >> simp[] >>
+  qexistsl_tac [`bt`, `ce`, `v`] >> simp[] >>
+  Cases_on `bt` >> fs[oneline is_bytestring_type_def] >>
+  Cases_on `b` >> fs[oneline is_bytestring_type_def] >>
+  rename1 `?n. bd = Dynamic n` >> Cases_on `bd` >> fs[oneline is_bytestring_type_def]
+QED
+
 Theorem peak_stmt_stage_return[local]:
   peak_stmt_expr_policy w ce r1 r2 /\
   ~supported_stmt_expr_exists r1 (Return opt) /\
-  ~supported_stmt_expr_exists r2 (Return opt) ==>
+  ~supported_stmt_expr_exists r2 (Return opt) /\
+  ((!chunk k. w chunk k) \/
+   ((is_inf_bytestring_type ty /\ ~ce.ce_raw_return /\
+     (case ce.ce_return_pc of
+        SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+    return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type ce e)) [Return opt] /\
+    (!chunk k. inf_return_dalloca_chunk chunk k ==> w chunk k))) ==>
   peak_stmt_stage w (peak_stmt_targets ce lc) {} (compile_stmt ce lc ty (Return opt))
 Proof
   Cases_on `opt`
@@ -3857,7 +4137,8 @@ Proof
       simp[Once compile_stmt_def] >> peak_stmt_stage_tac []) >>
   peak_stmt_gate_setup [supported_expr_exists_def] >> simp[Once compile_stmt_def] >>
   irule peak_stmt_bind >> reverse conj_tac >- simp[] >> gen_tac >>
-  peak_stmt_stage_tac []
+  peak_stmt_stage_tac [pairTheory.UNCURRY] >>
+  irule peak_stmt_stage_inf_return >> fs[return_stmts_satisfy_def]
 QED
 
 Theorem peak_stmt_stage_assign[local]:
@@ -3909,13 +4190,19 @@ Theorem peak_stmt_nonrecursive_cases[local]:
   ~supported_stmt_expr_exists r1 s /\ ~supported_stmt_expr_exists r2 s /\
   (!ety e. ~supported_expr_exists r1 e /\ ~supported_expr_exists r2 e ==>
     !a. compile_state_ok a ==>
-      peak_target_region_step window {} {} a (SND (compile_expr ce ety e a))) ==>
+      peak_target_region_step window {} {} a (SND (compile_expr ce ety e a))) /\
+  ((!chunk k. window chunk k) \/
+   ((is_inf_bytestring_type ty /\ ~ce.ce_raw_return /\
+     (case ce.ce_return_pc of
+        SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+    return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type ce e)) [s] /\
+    (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) ==>
   !a. compile_state_ok a ==>
     peak_target_region_step window (peak_stmt_targets ce lc) {} a
       (SND (compile_stmt ce lc ty s a))
 Proof
   pure_rewrite_tac[GSYM peak_stmt_stage_closed, GSYM peak_stmt_expr_policy_def] >>
-  Cases_on `s` >> simp[] >> rpt strip_tac
+  Cases_on `s` >> simp[] >> disch_then (map_every assume_tac o CONJUNCTS)
   >~ [`compile_stmt _ _ _ (Assert _ _)`] >-
     (irule peak_stmt_stage_assert >> metis_tac[])
   >~ [`compile_stmt _ _ _ (Raise _)`] >-
@@ -4155,6 +4442,14 @@ Proof
               peak_stage_step [peak_stage_stmt_clear_words]])
 QED
 
+Theorem peak_stage_stmt_inf_return[local,simp]:
+  peak_expr_stage t p (compile_external_inf_return v info)
+Proof
+  simp[compile_external_inf_return_def, compile_bytestring_rounded_len_def,
+       compile_alloc_dynamic_def, compile_safe_add_def, type_bits_def, is_signed_type_def] >>
+  peak_stage_tac [peak_stage_abi_encode]
+QED
+
 val peak_stage_stmt_leaf_tac =
   simp[Once compile_stmt_def] >>
   peak_stage_tac [peak_stage_compile_expr, peak_stage_lower_value, peak_stage_ext_args,
@@ -4197,9 +4492,9 @@ Proof
      >- simp[peak_stage_lower_value, peak_stage_compile_expr] >>
      gen_tac >> BETA_TAC >>
      Cases_on `ce.ce_return_pc`
-     >- (simp[] >> peak_stage_tac []) >>
+     >- (simp[] >> peak_stage_tac [pairTheory.UNCURRY]) >>
      rename1 `ce.ce_return_pc = SOME ret_pc` >>
-     Cases_on `ret_pc` >> simp[] >> peak_stage_tac [])
+     Cases_on `ret_pc` >> simp[] >> peak_stage_tac [pairTheory.UNCURRY])
   >~ [`compile_stmt _ _ _ (Assign _ _)`] >- peak_stage_stmt_leaf_tac
   >~ [`compile_stmt _ _ _ (Append _ _)`] >- peak_stage_stmt_leaf_tac
   >~ [`compile_stmt _ _ _ (AnnAssign _ _ _)`] >- peak_stage_stmt_leaf_tac
@@ -4211,12 +4506,18 @@ Theorem peak_stmt_nonrecursive_with_runs[local]:
   ~supported_stmt_expr_exists r1 s /\ ~supported_stmt_expr_exists r2 s /\
   (!ety e. ~supported_expr_exists r1 e /\ ~supported_expr_exists r2 e ==>
     !a. compile_state_ok a ==>
-      peak_target_region_step window {} {} a (SND (compile_expr ce ety e a))) ==>
+      peak_target_region_step window {} {} a (SND (compile_expr ce ety e a))) /\
+  ((!chunk k. window chunk k) \/
+   ((is_inf_bytestring_type ty /\ ~ce.ce_raw_return /\
+     (case ce.ce_return_pc of
+        SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+    return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type ce e)) [s] /\
+    (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) ==>
   !a. compile_state_ok a ==>
     peak_region_with_extend_runs window (peak_stmt_targets ce lc) {}
       a (SND (compile_stmt ce lc ty s a))
 Proof
-  strip_tac >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
   Cases_on `?bt src. s = Extend bt src`
   >- (gvs[] >>
       mp_tac (Q.INST [`w` |-> `window`] peak_stmt_stage_extend_with_run) >>
@@ -4228,7 +4529,7 @@ Proof
   gen_tac >> strip_tac >>
   `peak_target_region_step window (peak_stmt_targets ce lc) {} a
      (SND (compile_stmt ce lc ty s a))` by
-    (mp_tac peak_stmt_nonrecursive_cases >> impl_tac >- simp[] >> simp[]) >>
+    (mp_tac peak_stmt_nonrecursive_cases >> impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> simp[]) >>
   simp_tac bool_ss [] >> conj_tac >- first_assum ACCEPT_TAC >>
   match_mp_tac (SIMP_RULE bool_ss [] (Q.INST [`window` |-> `window`, `binds` |-> `{}`]
     peak_target_region_step_no_restore_runs)) >> conj_tac >- first_assum ACCEPT_TAC >>
@@ -4236,6 +4537,46 @@ Proof
     (match_mp_tac peak_stmt_nonrecursive_no_restore >> Cases_on `s` >> fs[]) >>
   fs[peak_expr_stage_def, peak_expr_step_def] >> metis_tac[]
 QED
+
+Theorem peak_return_guard_frame:
+  env.ce_struct_fields = ce.ce_struct_fields /\
+  env.ce_func_return_type = ce.ce_func_return_type /\
+  env.ce_return_pc = ce.ce_return_pc /\
+  env.ce_raw_return = ce.ce_raw_return /\
+  ((!chunk k. w chunk k) \/
+   ((is_inf_bytestring_type ty /\ ~ce.ce_raw_return /\
+     (case ce.ce_return_pc of
+        SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+    return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type ce e)) ss /\
+    (!chunk k. inf_return_dalloca_chunk chunk k ==> w chunk k))) ==>
+  (!chunk k. w chunk k) \/
+   ((is_inf_bytestring_type ty /\ ~env.ce_raw_return /\
+     (case env.ce_return_pc of
+        SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+    return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type env e)) ss /\
+    (!chunk k. inf_return_dalloca_chunk chunk k ==> w chunk k))
+Proof
+  strip_tac >> imp_res_tac return_stmts_satisfy_lowered_type_frame >> asm_rewrite_tac[]
+QED
+
+Triviality peak_return_guard_parts:
+  (A \/ (X ==> return_stmts_satisfy P (s::ss) /\ win) ==>
+   (A \/ (X ==> return_stmts_satisfy P [s] /\ win)) /\
+   (A \/ (X ==> return_stmts_satisfy P ss /\ win))) /\
+  (A \/ (X ==> return_stmts_satisfy P [If e yes no] /\ win) ==>
+   (A \/ (X ==> return_stmts_satisfy P yes /\ win)) /\
+   (A \/ (X ==> return_stmts_satisfy P no /\ win))) /\
+  (A \/ (X ==> return_stmts_satisfy P [For id fty it bound ss] /\ win) ==>
+   A \/ (X ==> return_stmts_satisfy P ss /\ win))
+Proof
+  Cases_on `A` >> Cases_on `X` >> simp[return_stmts_satisfy_def]
+QED
+
+val peak_guarded_body_tac =
+  rpt conj_tac >>
+  FIRST [first_assum ACCEPT_TAC,
+         irule peak_return_guard_frame >> qexists_tac `ce` >> asm_rewrite_tac [] >> NO_TAC,
+         asm_rewrite_tac [] >> NO_TAC];
 
 (* Declaration scope may update the variable bindings, but must preserve
    the environment policy used to justify the expression callback. *)
@@ -4248,12 +4589,24 @@ Theorem peak_compile_stmt_policy_mutual_with_runs:
     !a. compile_state_ok a ==>
       peak_target_region_step window {} {} a (SND (compile_expr ce ety e a))) ==>
   ((!ce lc ty s. policy ce /\ ~supported_stmt_expr_exists r1 s /\
-                 ~supported_stmt_expr_exists r2 s ==>
+                 ~supported_stmt_expr_exists r2 s /\
+    ((!chunk k. window chunk k) \/
+     ((is_inf_bytestring_type ty /\ ~ce.ce_raw_return /\
+       (case ce.ce_return_pc of
+          SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+      return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type ce e)) [s] /\
+      (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) ==>
     !a. compile_state_ok a ==>
       peak_region_with_extend_runs window (peak_stmt_targets ce lc) {} a
         (SND (compile_stmt ce lc ty s a))) /\
    (!ce lc ty ss. policy ce /\ ~supported_stmts_expr_exists r1 ss /\
-                  ~supported_stmts_expr_exists r2 ss ==>
+                  ~supported_stmts_expr_exists r2 ss /\
+    ((!chunk k. window chunk k) \/
+     ((is_inf_bytestring_type ty /\ ~ce.ce_raw_return /\
+       (case ce.ce_return_pc of
+          SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+      return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type ce e)) ss /\
+      (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) ==>
     !a. compile_state_ok a ==>
       peak_region_with_extend_runs window (peak_stmt_targets ce lc) {} a
         (SND (compile_stmts ce lc ty ss a))))
@@ -4272,45 +4625,52 @@ Proof
 QED
 
 Resume peak_compile_stmt_policy_mutual_with_runs[if]:
-  NTAC 2 strip_tac >> fs[supported_stmt_expr_exists_def] >>
+  NTAC 2 strip_tac >> fs[supported_stmt_expr_exists_def, return_stmts_satisfy_def] >>
   simp_tac bool_ss [] >>
   match_mp_tac (SIMP_RULE bool_ss [pred_setTheory.NOT_IN_EMPTY] peak_stmt_if_with_runs) >>
   simp[peak_stmt_stage_closed] >> rpt strip_tac >> irule peak_stmt_lower_value >> metis_tac[]
 QED
 
 Resume peak_compile_stmt_policy_mutual_with_runs[range]:
-  NTAC 2 strip_tac >> fs[supported_stmt_expr_exists_def, supported_iterator_exists_def] >>
+  NTAC 2 strip_tac >> fs[supported_stmt_expr_exists_def, supported_iterator_exists_def, return_stmts_satisfy_def] >>
   simp_tac bool_ss [] >>
   match_mp_tac (SIMP_RULE bool_ss [pred_setTheory.NOT_IN_EMPTY] peak_stmt_range_with_runs) >>
   simp[peak_stmt_stage_closed] >> rpt conj_tac
-  >~ [`lower_value compile_expr _ _ _`] >- (metis_tac[peak_stmt_lower_value])
-  >~ [`lower_value compile_expr _ _ _`] >- (metis_tac[peak_stmt_lower_value])
+  >>~- ([`lower_value compile_expr _ _ _`], metis_tac[peak_stmt_lower_value])
   >> qx_genl_tac [`ce1`, `brk`, `cont`] >> strip_tac >>
-  qpat_x_assum `!ce' exit_lbl incr_lbl. policy ce' ==> _`
-    (qspecl_then [`ce1`, `brk`, `cont`] mp_tac) >>
-  impl_tac >- metis_tac[] >> simp[]
+  first_x_assum (qspecl_then [`ce1`, `brk`, `cont`] mp_tac) >>
+  (impl_tac
+   >- (imp_res_tac return_stmts_satisfy_lowered_type_frame >> fs[] >> metis_tac[]) >>
+   simp[])
 QED
 
 Resume peak_compile_stmt_policy_mutual_with_runs[array]:
-  NTAC 2 strip_tac >> fs[supported_stmt_expr_exists_def, supported_iterator_exists_def] >>
+  NTAC 2 strip_tac >> fs[supported_stmt_expr_exists_def, supported_iterator_exists_def, return_stmts_satisfy_def] >>
   simp_tac bool_ss [] >>
   match_mp_tac (SIMP_RULE bool_ss [pred_setTheory.NOT_IN_EMPTY] peak_stmt_array_with_runs) >>
   simp[peak_stmt_stage_closed] >> qx_genl_tac [`ce1`, `brk`, `cont`] >> strip_tac >>
-  qpat_x_assum `!ce' exit_lbl incr_lbl. policy ce' ==> _`
-    (qspecl_then [`ce1`, `brk`, `cont`] mp_tac) >>
-  impl_tac >- metis_tac[] >> simp[]
+  first_x_assum (qspecl_then [`ce1`, `brk`, `cont`] mp_tac) >>
+  (impl_tac
+   >- (imp_res_tac return_stmts_satisfy_lowered_type_frame >> fs[] >> metis_tac[]) >>
+   simp[])
 QED
 
 Resume peak_compile_stmt_policy_mutual_with_runs[cons]:
-  NTAC 2 strip_tac >> fs[supported_stmt_expr_exists_def] >>
+  strip_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  NTAC 2 (qpat_x_assum `~supported_stmts_expr_exists _ (_::_)`
+    (strip_assume_tac o SIMP_RULE bool_ss [supported_stmt_expr_exists_def, DE_MORGAN_THM])) >>
+  qpat_x_assum `_ \/ (_ ==> return_stmts_satisfy _ (_::_) /\ _)`
+    (map_every assume_tac o CONJUNCTS o MATCH_MP (cj 1 peak_return_guard_parts)) >>
   simp_tac bool_ss [] >>
   match_mp_tac (SIMP_RULE bool_ss [pred_setTheory.NOT_IN_EMPTY] peak_stmt_cons_with_runs) >>
-  simp[] >> qx_genl_tac [`cs0`, `ce1`] >> strip_tac >>
+  qx_genl_tac [`cs0`, `ce1`] >> disch_then (map_every assume_tac o CONJUNCTS) >>
   `policy ce1` by
     (qpat_x_assum `!ce ce'. _ ==> policy ce'`
        (qspecl_then [`ce`, `ce1`] match_mp_tac) >> simp[]) >>
-  NTAC 2 (qpat_x_assum `!cs ce'. ~block_is_terminated cs ==> policy ce' ==> _`
-    (qspecl_then [`cs0`, `ce1`] mp_tac)) >> simp[]
+  NTAC 2 (first_x_assum (qspecl_then [`cs0`, `ce1`] mp_tac)) >>
+  NTAC 2 (NTAC 2 (impl_tac >- peak_guarded_body_tac) >>
+    disch_then (assume_tac o SIMP_RULE bool_ss [])) >>
+  simp_tac bool_ss [] >> conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Finalise peak_compile_stmt_policy_mutual_with_runs
@@ -4324,18 +4684,33 @@ Theorem peak_compile_stmt_policy_mutual:
     !a. compile_state_ok a ==>
       peak_target_region_step window {} {} a (SND (compile_expr ce ety e a))) ==>
   ((!ce lc ty s. policy ce /\ ~supported_stmt_expr_exists r1 s /\
-                 ~supported_stmt_expr_exists r2 s ==>
+                 ~supported_stmt_expr_exists r2 s /\
+    ((!chunk k. window chunk k) \/
+     ((is_inf_bytestring_type ty /\ ~ce.ce_raw_return /\
+       (case ce.ce_return_pc of
+          SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+      return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type ce e)) [s] /\
+      (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) ==>
     !a. compile_state_ok a ==>
       peak_target_region_step window (peak_stmt_targets ce lc) {} a
         (SND (compile_stmt ce lc ty s a))) /\
    (!ce lc ty ss. policy ce /\ ~supported_stmts_expr_exists r1 ss /\
-                  ~supported_stmts_expr_exists r2 ss ==>
+                  ~supported_stmts_expr_exists r2 ss /\
+    ((!chunk k. window chunk k) \/
+     ((is_inf_bytestring_type ty /\ ~ce.ce_raw_return /\
+       (case ce.ce_return_pc of
+          SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+      return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type ce e)) ss /\
+      (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) ==>
     !a. compile_state_ok a ==>
       peak_target_region_step window (peak_stmt_targets ce lc) {} a
         (SND (compile_stmts ce lc ty ss a))))
 Proof
   strip_tac >> drule_all peak_compile_stmt_policy_mutual_with_runs >>
-  metis_tac[]
+  simp_tac bool_ss [] >> strip_tac >> conj_tac >> rpt gen_tac >>
+  disch_then (fn h => first_x_assum (fn th => assume_tac (MATCH_MP th h))) >>
+  gen_tac >> disch_then (fn h => first_x_assum (fn th => strip_assume_tac (MATCH_MP th h))) >>
+  first_assum ACCEPT_TAC
 QED
 
 (* Discharge the region certificate at the statement boundary, using the
@@ -4349,10 +4724,22 @@ Theorem peak_compile_stmt_policy_emits:
     !a. compile_state_ok a ==>
       peak_target_region_step window {} {} a (SND (compile_expr ce ety e a))) ==>
   ((!ce lc ty s. policy ce /\ ~supported_stmt_expr_exists r1 s /\
-                 ~supported_stmt_expr_exists r2 s ==>
+                 ~supported_stmt_expr_exists r2 s /\
+    ((!chunk k. window chunk k) \/
+     ((is_inf_bytestring_type ty /\ ~ce.ce_raw_return /\
+       (case ce.ce_return_pc of
+          SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+      return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type ce e)) [s] /\
+      (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) ==>
     emits_dalloca_regions window ce lc (compile_stmt ce lc ty s)) /\
    (!ce lc ty ss. policy ce /\ ~supported_stmts_expr_exists r1 ss /\
-                  ~supported_stmts_expr_exists r2 ss ==>
+                  ~supported_stmts_expr_exists r2 ss /\
+    ((!chunk k. window chunk k) \/
+     ((is_inf_bytestring_type ty /\ ~ce.ce_raw_return /\
+       (case ce.ce_return_pc of
+          SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+      return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type ce e)) ss /\
+      (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) ==>
     emits_dalloca_regions window ce lc (compile_stmts ce lc ty ss)))
 Proof
   disch_then (mp_tac o MATCH_MP peak_compile_stmt_policy_mutual) >> strip_tac >>
@@ -4385,14 +4772,26 @@ Theorem dalloca_windows_compile_stmt_mutual[local]:
         compile_env_blueprint_free ce) /\ compile_env_builtin_arity ce /\
     (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
         ~supported_stmt_expr_exists blueprint_create_root s) /\
-    ~supported_stmt_expr_exists short_builtin_args s ==>
+    ~supported_stmt_expr_exists short_builtin_args s /\
+    ((!chunk k. window chunk k) \/
+     ((is_inf_bytestring_type ty /\ ~ce.ce_raw_return /\
+       (case ce.ce_return_pc of
+          SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+      return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type ce e)) [s] /\
+      (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) ==>
     emits_dalloca_regions window ce lc (compile_stmt ce lc ty s)) /\
    (!ce lc ty ss.
     (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
         compile_env_blueprint_free ce) /\ compile_env_builtin_arity ce /\
     (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
         ~supported_stmts_expr_exists blueprint_create_root ss) /\
-    ~supported_stmts_expr_exists short_builtin_args ss ==>
+    ~supported_stmts_expr_exists short_builtin_args ss /\
+    ((!chunk k. window chunk k) \/
+     ((is_inf_bytestring_type ty /\ ~ce.ce_raw_return /\
+       (case ce.ce_return_pc of
+          SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+      return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type ce e)) ss /\
+      (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) ==>
     emits_dalloca_regions window ce lc (compile_stmts ce lc ty ss)))
 Proof
 (* TEMPORARILY CHEATED - open after the source move, restored by its lane
@@ -4442,7 +4841,13 @@ Theorem dalloca_windows_compile_stmts:
         compile_env_blueprint_free ce) /\ compile_env_builtin_arity ce /\
   (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
         ~supported_stmts_expr_exists blueprint_create_root ss) /\
-  ~supported_stmts_expr_exists short_builtin_args ss ==>
+  ~supported_stmts_expr_exists short_builtin_args ss /\
+  ((!chunk k. window chunk k) \/
+   ((is_inf_bytestring_type ty /\ ~ce.ce_raw_return /\
+     (case ce.ce_return_pc of
+        SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+    return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type ce e)) ss /\
+    (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) ==>
   emits_dalloca_regions window ce lc (compile_stmts ce lc ty ss)
 Proof
 (* TEMPORARILY CHEATED - open after the source move, restored by its lane
@@ -4562,6 +4967,9 @@ QED
 Triviality peak_stmt_cons_scoped:
   (!env st. env.ce_func_defaults = ce.ce_func_defaults /\
     env.ce_struct_fields = compileUnit$make_struct_fields_map_mods mods /\
+    env.ce_func_return_type = ce.ce_func_return_type /\
+    env.ce_return_pc = ce.ce_return_pc /\
+    env.ce_raw_return = ce.ce_raw_return /\
     compile_state_ok st /\ shape_state st /\ cenv_shape_mode_ok (K T) F st env ==>
     peak_region_with_scoped_extend_runs mods w (peak_stmt_targets env lc) {} st
       (SND (compile_stmt env lc ty s st)) /\
@@ -4587,7 +4995,11 @@ Proof
   Cases_on `u` >> simp[comp_bind_def, comp_ignore_bind_def] >> strip_tac >>
   qabbrev_tac `t = peak_stmt_targets ce lc` >>
   `env.ce_func_defaults = ce.ce_func_defaults /\
-   env.ce_struct_fields = ce.ce_struct_fields /\ peak_stmt_targets env lc = t` by
+   env.ce_struct_fields = ce.ce_struct_fields /\
+   env.ce_func_return_type = ce.ce_func_return_type /\
+   env.ce_return_pc = ce.ce_return_pc /\
+   env.ce_raw_return = ce.ce_raw_return /\
+   peak_stmt_targets env lc = t` by
     (mp_tac (Q.SPEC `a` (cj 2 peak_stmt_declaration_fields)) >>
      simp[Abbr `t`, peak_stmt_targets_def]) >>
   `shape_mode_extends (K T) F (IS_SOME ce.ce_return_pc) compiler_label a start /\
@@ -4662,16 +5074,31 @@ Proof
     peak_target_region_step_no_restore_scoped_runs) >> simp[]
 QED
 
+fun peak_run_result_tac run = qpat_assum run
+  (fn th => SUBST1_TAC (SYM (MATCH_MP (METIS_PROVE [pairTheory.SND] ``x = (r,c) ==> SND x = c``) th)));
+
 Theorem peak_compile_stmt_scoped_from_regions:
   (!e. ~supported_expr_exists (expr_shape_root_mode F) e) /\
   (!s. ~supported_stmt_expr_exists (expr_shape_root_mode F) s) /\
   (!ss. ~supported_stmts_expr_exists (expr_shape_root_mode F) ss) /\
   (!ce ty e a. compile_state_ok a ==>
      peak_target_region_step w {} {} a (SND (compile_expr ce ty e a))) /\
-  (!ce lc ty s a. compile_state_ok a ==>
+  (!ce lc ty s a. compile_state_ok a /\
+     ((!chunk k. w chunk k) \/
+      ((is_inf_bytestring_type ty /\ ~ce.ce_raw_return /\
+        (case ce.ce_return_pc of
+           SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+       return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type ce e)) [s] /\
+       (!chunk k. inf_return_dalloca_chunk chunk k ==> w chunk k))) ==>
      peak_target_region_step w (peak_stmt_targets ce lc) {} a
        (SND (compile_stmt ce lc ty s a))) /\
-  (!ce lc ty ss a. compile_state_ok a ==>
+  (!ce lc ty ss a. compile_state_ok a /\
+     ((!chunk k. w chunk k) \/
+      ((is_inf_bytestring_type ty /\ ~ce.ce_raw_return /\
+        (case ce.ce_return_pc of
+           SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+       return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type ce e)) ss /\
+       (!chunk k. inf_return_dalloca_chunk chunk k ==> w chunk k))) ==>
      peak_target_region_step w (peak_stmt_targets ce lc) {} a
        (SND (compile_stmts ce lc ty ss a))) /\
   (!ce lc ty bt e a. compile_state_ok a /\ shape_state a /\
@@ -4681,12 +5108,24 @@ Theorem peak_compile_stmt_scoped_from_regions:
        (SND (compile_stmt ce lc ty (Extend bt e) a))) ==>
   ((!ce lc ty s a. compile_state_ok a /\ shape_state a /\
       cenv_shape_mode_ok (K T) F a ce /\ loop_ctx_shape_ok lc /\
-     ce.ce_struct_fields = compileUnit$make_struct_fields_map_mods mods ==>
+     ce.ce_struct_fields = compileUnit$make_struct_fields_map_mods mods /\
+     ((!chunk k. w chunk k) \/
+      ((is_inf_bytestring_type ty /\ ~ce.ce_raw_return /\
+        (case ce.ce_return_pc of
+           SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+       return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type ce e)) [s] /\
+       (!chunk k. inf_return_dalloca_chunk chunk k ==> w chunk k))) ==>
       peak_region_with_scoped_extend_runs mods w (peak_stmt_targets ce lc) {} a
         (SND (compile_stmt ce lc ty s a))) /\
    (!ce lc ty ss a. compile_state_ok a /\ shape_state a /\
       cenv_shape_mode_ok (K T) F a ce /\ loop_ctx_shape_ok lc /\
-     ce.ce_struct_fields = compileUnit$make_struct_fields_map_mods mods ==>
+     ce.ce_struct_fields = compileUnit$make_struct_fields_map_mods mods /\
+     ((!chunk k. w chunk k) \/
+      ((is_inf_bytestring_type ty /\ ~ce.ce_raw_return /\
+        (case ce.ce_return_pc of
+           SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+       return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type ce e)) ss /\
+       (!chunk k. inf_return_dalloca_chunk chunk k ==> w chunk k))) ==>
       peak_region_with_scoped_extend_runs mods w (peak_stmt_targets ce lc) {} a
         (SND (compile_stmts ce lc ty ss a))))
 Proof
@@ -4696,66 +5135,109 @@ Proof
   >~ [`compile_stmt _ _ _ (For _ _ (Array _) _ _)`] >- suspend "array"
   >~ [`compile_stmts _ _ _ []`] >- suspend "nil"
   >~ [`compile_stmts _ _ _ (_::_)`] >- suspend "cons"
-  >> strip_tac >> simp_tac bool_ss [] >>
-  qmatch_goalsub_abbrev_tac `SND (compile_stmt env0 lc0 ty0 stmt0 st0)` >>
-  mp_tac (Q.INST [`ce` |-> `env0`, `lc` |-> `lc0`, `ty` |-> `ty0`,
-    `s` |-> `stmt0`, `a` |-> `st0`, `w` |-> `w`] peak_stmt_scoped_nonrecursive) >>
-  simp[Abbr `env0`, Abbr `lc0`, Abbr `ty0`, Abbr `stmt0`, Abbr `st0`] >>
-  first_x_assum (qspecl_then [`ce`,`lc`,`ty`,`target`,`src_e`,`a`] mp_tac) >> simp[]
+  >~ [`compile_stmt _ _ _ (Extend bt e)`] >-
+    (disch_then (map_every assume_tac o CONJUNCTS) >>
+     first_x_assum (qspecl_then [`ce`,`lc`,`ty`,`bt`,`e`,`a`] match_mp_tac) >>
+     asm_rewrite_tac [])
+  >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  (match_mp_tac peak_stmt_scoped_nonrecursive >>
+   conj_tac >- simp[] >> conj_tac >- first_assum ACCEPT_TAC >>
+   qpat_assum `!ce lc ty s a. _ ==> peak_target_region_step w _ _ a (SND (compile_stmt ce lc ty s a))`
+     match_mp_tac >> asm_rewrite_tac [])
 QED
 
 Resume peak_compile_stmt_scoped_from_regions[range]:
-  strip_tac >> gen_tac >> strip_tac >> simp_tac bool_ss [] >>
+  strip_tac >> gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >> simp_tac bool_ss [] >>
   rename1 `compile_stmt ce lc ty (For id fty (Range lo hi) bound ss) a` >>
   Cases_on `compile_stmt ce lc ty (For id fty (Range lo hi) bound ss) a` >>
   rename1 `compile_stmt ce lc ty (For id fty (Range lo hi) bound ss) a = (res,c)` >>
   `peak_target_region_step w (peak_stmt_targets ce lc) {} a c` by
-    (qpat_assum `!ce lc ty s a. compile_state_ok a ==> peak_target_region_step w _ _ a (SND (compile_stmt ce lc ty s a))`
-       (qspecl_then [`ce`,`lc`,`ty`,`For id fty (Range lo hi) bound ss`,`a`]
-         (fn th => qpat_assum `compile_stmt ce lc ty _ a = (res,c)`
-           (fn eq => mp_tac (SIMP_RULE bool_ss [eq, pairTheory.SND] th)))) >> simp[]) >>
+    (peak_run_result_tac `compile_stmt ce lc ty _ a = (res,c)` >>
+     qpat_assum `!ce lc ty s a. _ ==> peak_target_region_step w _ _ a (SND (compile_stmt ce lc ty s a))`
+       match_mp_tac >> asm_rewrite_tac []) >>
+  qpat_assum `_ \/ (_ ==> return_stmts_satisfy _ [For _ _ _ _ _] /\ _)`
+    (map_every assume_tac o CONJUNCTS o MATCH_MP (cj 3 peak_return_guard_parts)) >>
+  `!env brk incr mid finish.
+     env.ce_func_defaults = ce.ce_func_defaults /\
+     env.ce_ctor_exit_label = ce.ce_ctor_exit_label /\
+     env.ce_struct_fields = ce.ce_struct_fields /\
+     env.ce_func_return_type = ce.ce_func_return_type /\
+     env.ce_return_pc = ce.ce_return_pc /\
+     env.ce_raw_return = ce.ce_raw_return /\
+     compile_state_ok mid /\ shape_state mid /\
+     cenv_shape_mode_ok (K T) F mid env /\ loop_ctx_shape_ok (InLoop brk incr) /\
+     SND (compile_stmts env (InLoop brk incr) ty ss mid) = finish ==>
+     peak_region_with_scoped_extend_runs mods w (peak_stmt_targets env (InLoop brk incr)) {} mid finish` by
+    (rpt gen_tac >> strip_tac >>
+     first_x_assum (qspecl_then [`is_signed_type fty`,`env`,`brk`,`incr`] mp_tac) >>
+     impl_tac >- REFL_TAC >> disch_then (qspec_then `mid` mp_tac) >>
+     impl_tac >- peak_guarded_body_tac >>
+     asm_simp_tac bool_ss []) >>
   mp_tac (Q.INST [`w` |-> `w`, `ce` |-> `ce`, `lc` |-> `lc`, `ty` |-> `ty`,
     `id` |-> `id`, `fty` |-> `fty`, `lo` |-> `lo`, `hi` |-> `hi`,
     `bound` |-> `bound`, `ss` |-> `ss`, `a` |-> `a`, `result` |-> `res`, `c` |-> `c`]
     peak_range_policy_with_scoped_runs) >>
-  simp[peak_stmt_stage_closed, peak_stage_lower_value, peak_stage_compile_expr] >>
   impl_tac >-
-    (rpt conj_tac
-     >~ [`lower_value compile_expr _ _ lo`] >-
-       (gen_tac >> strip_tac >> irule peak_stmt_lower_value >> simp[])
-     >~ [`lower_value compile_expr _ _ hi`] >-
-       (gen_tac >> strip_tac >> irule peak_stmt_lower_value >> simp[])
-    ) >>
+    (rpt conj_tac >>
+     FIRST [first_assum ACCEPT_TAC,
+       simp[peak_stage_lower_value, peak_stage_compile_expr] >> NO_TAC,
+       simp[peak_stmt_stage_closed] >> gen_tac >> strip_tac >>
+         irule peak_stmt_lower_value >> simp[]]) >>
   simp[]
 QED
 
 Resume peak_compile_stmt_scoped_from_regions[array]:
-  strip_tac >> gen_tac >> strip_tac >> simp_tac bool_ss [] >>
+  strip_tac >> gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >> simp_tac bool_ss [] >>
   rename1 `compile_stmt ce lc ty (For id fty (Array arr) bound ss) a` >>
   Cases_on `compile_stmt ce lc ty (For id fty (Array arr) bound ss) a` >>
   rename1 `compile_stmt ce lc ty (For id fty (Array arr) bound ss) a = (res,c)` >>
   `peak_target_region_step w (peak_stmt_targets ce lc) {} a c` by
-    (qpat_assum `!ce lc ty s a. compile_state_ok a ==> peak_target_region_step w _ _ a (SND (compile_stmt ce lc ty s a))`
-       (qspecl_then [`ce`,`lc`,`ty`,`For id fty (Array arr) bound ss`,`a`]
-         (fn th => qpat_assum `compile_stmt ce lc ty _ a = (res,c)`
-           (fn eq => mp_tac (SIMP_RULE bool_ss [eq, pairTheory.SND] th)))) >> simp[]) >>
+    (peak_run_result_tac `compile_stmt ce lc ty _ a = (res,c)` >>
+     qpat_assum `!ce lc ty s a. _ ==> peak_target_region_step w _ _ a (SND (compile_stmt ce lc ty s a))`
+       match_mp_tac >> asm_rewrite_tac []) >>
+  qpat_assum `_ \/ (_ ==> return_stmts_satisfy _ [For _ _ _ _ _] /\ _)`
+    (map_every assume_tac o CONJUNCTS o MATCH_MP (cj 3 peak_return_guard_parts)) >>
+  `!env brk incr mid finish.
+     env.ce_func_defaults = ce.ce_func_defaults /\
+     env.ce_ctor_exit_label = ce.ce_ctor_exit_label /\
+     env.ce_struct_fields = ce.ce_struct_fields /\
+     env.ce_func_return_type = ce.ce_func_return_type /\
+     env.ce_return_pc = ce.ce_return_pc /\
+     env.ce_raw_return = ce.ce_raw_return /\
+     compile_state_ok mid /\ shape_state mid /\
+     cenv_shape_mode_ok (K T) F mid env /\ loop_ctx_shape_ok (InLoop brk incr) /\
+     SND (compile_stmts env (InLoop brk incr) ty ss mid) = finish ==>
+     peak_region_with_scoped_extend_runs mods w (peak_stmt_targets env (InLoop brk incr)) {} mid finish` by
+    (rpt gen_tac >> strip_tac >>
+     first_x_assum (qspecl_then [`expr_type arr`,
+       `case expr_type arr of ArrayT _ (Dynamic _) => T | _ => F`,
+       `case expr_type arr of ArrayT _ (Fixed n) => n | ArrayT _ (Dynamic n) => n | _ => 0`,
+       `case expr_type arr of ArrayT et _ => et | _ => fty`,
+       `env`,`brk`,`incr`] mp_tac) >>
+     impl_tac >- (rpt conj_tac >> REFL_TAC) >> disch_then (qspec_then `mid` mp_tac) >>
+     impl_tac >- peak_guarded_body_tac >>
+     asm_simp_tac bool_ss []) >>
   mp_tac (Q.INST [`w` |-> `w`, `ce` |-> `ce`, `lc` |-> `lc`, `ty` |-> `ty`,
     `id` |-> `id`, `fty` |-> `fty`, `arr` |-> `arr`,
     `bound` |-> `bound`, `ss` |-> `ss`, `a` |-> `a`, `result` |-> `res`, `c` |-> `c`]
     peak_array_policy_with_scoped_runs) >>
-  simp[peak_stmt_stage_closed, peak_stage_compile_expr]
+  impl_tac >-
+    (rpt conj_tac >>
+     FIRST [first_assum ACCEPT_TAC, simp[peak_stmt_stage_closed, peak_stage_compile_expr]]) >>
+  simp[]
 QED
 
 Resume peak_compile_stmt_scoped_from_regions[if]:
-  strip_tac >> gen_tac >> strip_tac >> simp_tac bool_ss [] >>
+  strip_tac >> gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >> simp_tac bool_ss [] >>
   rename1 `compile_stmt ce lc ty (If cond yes no) a` >>
   Cases_on `compile_stmt ce lc ty (If cond yes no) a` >>
   rename1 `compile_stmt ce lc ty (If cond yes no) a = (res,c)` >>
   `peak_target_region_step w (peak_stmt_targets ce lc) {} a c` by
-    (qpat_assum `!ce lc ty s a. compile_state_ok a ==> peak_target_region_step w _ _ a (SND (compile_stmt ce lc ty s a))`
-       (qspecl_then [`ce`,`lc`,`ty`,`If cond yes no`,`a`]
-         (fn th => qpat_assum `compile_stmt ce lc ty _ a = (res,c)`
-           (fn eq => mp_tac (SIMP_RULE bool_ss [eq, pairTheory.SND] th)))) >> simp[]) >>
+    (peak_run_result_tac `compile_stmt ce lc ty _ a = (res,c)` >>
+     qpat_assum `!ce lc ty s a. _ ==> peak_target_region_step w _ _ a (SND (compile_stmt ce lc ty s a))`
+       match_mp_tac >> asm_rewrite_tac []) >>
+  qpat_assum `_ \/ (_ ==> return_stmts_satisfy _ [If _ _ _] /\ _)`
+    (map_every assume_tac o CONJUNCTS o MATCH_MP (cj 2 peak_return_guard_parts)) >>
   mp_tac (Q.INST [`w` |-> `w`, `ce` |-> `ce`, `lc` |-> `lc`, `ty` |-> `ty`,
     `cond` |-> `cond`, `yes` |-> `yes`, `no` |-> `no`, `a` |-> `a`,
     `res` |-> `res`, `c` |-> `c`] peak_if_policy_with_scoped_runs) >>
@@ -4763,47 +5245,48 @@ Resume peak_compile_stmt_scoped_from_regions[if]:
   impl_tac >-
     (qx_genl_tac [`ss`,`mid`,`fin`] >> strip_tac
      >- (qpat_x_assum `ss = yes` SUBST_ALL_TAC >>
+         peak_run_result_tac `compile_stmts ce lc ty yes mid = ((),fin)` >>
          qpat_assum `!a. _ ==> peak_region_with_scoped_extend_runs mods w _ _ a
              (SND (compile_stmts ce lc ty yes a))`
-           (qspec_then `mid`
-             (fn ih => qpat_assum `compile_stmts ce lc ty yes mid = ((),fin)`
-               (fn eq => match_mp_tac (SIMP_RULE bool_ss [eq, pairTheory.SND] ih)))) >>
-         asm_rewrite_tac []) >>
+           (qspec_then `mid` mp_tac) >>
+         impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> simp_tac bool_ss []) >>
      qpat_x_assum `ss = no` SUBST_ALL_TAC >>
+     peak_run_result_tac `compile_stmts ce lc ty no mid = ((),fin)` >>
      qpat_assum `!a. _ ==> peak_region_with_scoped_extend_runs mods w _ _ a
          (SND (compile_stmts ce lc ty no a))`
-       (qspec_then `mid`
-         (fn ih => qpat_assum `compile_stmts ce lc ty no mid = ((),fin)`
-           (fn eq => match_mp_tac (SIMP_RULE bool_ss [eq, pairTheory.SND] ih)))) >>
-     asm_rewrite_tac []) >> simp[]
+       (qspec_then `mid` mp_tac) >>
+     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> simp_tac bool_ss []) >> simp[]
 QED
 
 Resume peak_compile_stmt_scoped_from_regions[cons]:
-  strip_tac >> gen_tac >> strip_tac >> simp_tac bool_ss [] >>
+  strip_tac >> gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >> simp_tac bool_ss [] >>
   Cases_on `compile_stmts ce lc ty (s::ss) a` >>
   rename1 `compile_stmts ce lc ty (s::ss) a = (u,c)` >> Cases_on `u` >>
   `peak_target_region_step w (peak_stmt_targets ce lc) {} a c` by
-    (qpat_assum `!ce lc ty ss a. compile_state_ok a ==> peak_target_region_step w _ _ a (SND (compile_stmts ce lc ty ss a))`
-       (qspecl_then [`ce`,`lc`,`ty`,`s::ss`,`a`]
-         (fn th => qpat_assum `compile_stmts ce lc ty _ a = ((),c)`
-           (fn eq => mp_tac (SIMP_RULE bool_ss [eq, pairTheory.SND] th)))) >> simp[]) >>
+    (peak_run_result_tac `compile_stmts ce lc ty _ a = ((),c)` >>
+     qpat_assum `!ce lc ty ss a. _ ==> peak_target_region_step w _ _ a (SND (compile_stmts ce lc ty ss a))`
+       match_mp_tac >> asm_rewrite_tac []) >>
   Cases_on `block_is_terminated a`
   >- (`c = a` by
         (qpat_x_assum `compile_stmts ce lc ty (s::ss) a = _` mp_tac >>
          simp[Once compile_stmt_def, comp_bind_def, comp_get_def, comp_return_def]) >>
       gvs[] >> simp[peak_new_position_def] >> metis_tac[]) >>
+  qpat_assum `_ \/ (_ ==> return_stmts_satisfy _ (_::_) /\ _)`
+    (map_every assume_tac o CONJUNCTS o MATCH_MP (cj 1 peak_return_guard_parts)) >>
   mp_tac (Q.INST [`ce` |-> `ce`, `lc` |-> `lc`, `ty` |-> `ty`, `s` |-> `s`,
     `ss` |-> `ss`, `a` |-> `a`, `c` |-> `c`, `w` |-> `w`] peak_stmt_cons_scoped) >>
   impl_tac >-
     (asm_simp_tac bool_ss [] >> rpt gen_tac >> strip_tac >> conj_tac
      >- (qpat_assum `!cs ce. _ ==> !a. _ ==> peak_region_with_scoped_extend_runs mods w _ _ a
            (SND (compile_stmt ce lc ty s a))`
-          (qspecl_then [`a`,`env`] mp_tac) >> asm_simp_tac bool_ss [] >>
-         disch_then (qspec_then `st` mp_tac) >> asm_simp_tac bool_ss []) >>
+          (qspecl_then [`a`,`env`] mp_tac) >> impl_tac >- asm_rewrite_tac [] >>
+         disch_then (qspec_then `st` mp_tac) >> impl_tac >- peak_guarded_body_tac >>
+         simp_tac bool_ss []) >>
      qpat_assum `!cs ce. _ ==> !a. _ ==> peak_region_with_scoped_extend_runs mods w _ _ a
          (SND (compile_stmts ce lc ty ss a))`
-       (qspecl_then [`a`,`env`] mp_tac) >> asm_simp_tac bool_ss [] >>
-     disch_then (qspec_then `st` mp_tac) >> asm_simp_tac bool_ss []) >> simp[]
+       (qspecl_then [`a`,`env`] mp_tac) >> impl_tac >- asm_rewrite_tac [] >>
+     disch_then (qspec_then `st` mp_tac) >> impl_tac >- peak_guarded_body_tac >>
+     simp_tac bool_ss []) >> simp[]
 QED
 
 Resume peak_compile_stmt_scoped_from_regions[nil]:

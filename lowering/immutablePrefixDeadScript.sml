@@ -1,5 +1,6 @@
 Theory immutablePrefixDead
 Ancestors
+  valueInfMemory[qualified]
   immutableRepSensitivity robustCopyTransportPtr exprSimProps
   valueEncodingProofs valueEncodingProps valueTypingMemoryProps
   bodyPtrDefs immSectionDead vyperValue list
@@ -26,7 +27,7 @@ Proof
   `mem_bytes_at off (type_memory_size tv) (mem_bytes_at 0 lo mem) =
    mem_bytes_at off (type_memory_size tv) mem` by
     (irule immutable_section_byte_window >> simp[]) >>
-  `val_wf tv v` by metis_tac[value_has_type_memory_wf] >>
+  `val_wf tv v` by (fs[bodyPtrDefsTheory.mem_agree_outside_def] >> metis_tac[cj 1 valueInfMemoryTheory.typed_value_in_memory_wf]) >>
   `!m. mem_agree_outside dirty (mem_bytes_at 0 lo mem) m ==>
        val_in_memory tv v off m` by
     (rpt strip_tac >> irule robust_val_in_memory_copy_transport >>

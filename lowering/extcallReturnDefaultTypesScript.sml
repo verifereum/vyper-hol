@@ -1,6 +1,8 @@
 (* Call-specific typing adapter for the prepared return decoder. *)
 Theory extcallReturnDefaultTypes
 Ancestors
+  valueEncodingTyping[qualified]
+  vyperTypeValues[qualified]
   extcallReturnInterface exprExtReturnDecodeMetadata exprExtReturnDecodeCoherence
   exprSimAbiDecodeMinimumLayout abiReturnSuccessSource vyperABIValid
   vyperTypeExtCallCore valueTypingMemoryProps exprSimHypsDefs vyperTypeInvariants
@@ -50,7 +52,7 @@ Proof
 QED
 
 Theorem return_default_source_success:
-  evaluate_type (get_tenv cx) ty = SOME tv /\
+  assignable_type (get_tenv cx) ty /\ evaluate_type (get_tenv cx) ty = SOME tv /\
   evaluate_abi_decode_return (get_tenv cx) ty bs = INL v ==>
   value_has_type tv v /\ val_wf tv v /\
   abi_static_length (vyper_to_abi_type (get_tenv cx)
@@ -59,7 +61,7 @@ Proof
   strip_tac >>
   `value_has_type tv v` by
     metis_tac[vyperTypeExtCallCoreTheory.evaluate_abi_decode_return_well_typed] >>
-  simp[] >> conj_tac >- metis_tac[value_has_type_memory_wf] >>
+  simp[] >> conj_tac >- metis_tac[cj 1 valueEncodingTypingTheory.value_has_type_val_wf, vyperTypeValuesTheory.assignable_type_evaluate_no_inf] >>
   qpat_x_assum `evaluate_abi_decode_return _ _ _ = _` mp_tac >>
   simp[evaluate_abi_decode_return_def] >>
   Cases_on `needs_external_call_wrap ty` >> simp[] >>

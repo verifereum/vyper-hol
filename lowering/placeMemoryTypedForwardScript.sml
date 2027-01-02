@@ -27,9 +27,14 @@ Proof
   >- suspend "bytes" >>
   Cases_on `dt`
   >~ [`BaseT bt`]
-  >- (Cases_on `bt` >> gvs[is_word_type_def, is_bytestring_type_def] >>
-      rename1 `BytesT bd` >> Cases_on `bd` >>
-      gvs[is_word_type_def, is_bytestring_type_def, evaluate_type_def, AllCaseEqs()])
+  >- (Cases_on `bt` >> gvs[is_word_type_def, is_bytestring_type_def]
+      >- (rename1 `BytesT bd` >> Cases_on `bd` >>
+          gvs[is_word_type_def, is_bytestring_type_def, evaluate_type_def, AllCaseEqs()]) >>
+      qpat_x_assum `type_widens_to tenv st _` mp_tac >>
+      Cases_on `st` >> simp[type_widens_to_def, arg_type_fits_def] >>
+      strip_tac >> gvs[evaluate_type_def] >>
+      Cases_on `v` >> gvs[vyperTypingTheory.value_has_type_def,
+                          valueEncodingDefsTheory.val_in_memory_def, LET_THM])
   >~ [`ArrayT et bd`]
   >- (Cases_on `bd` >- suspend "fixed" >> suspend "dynamic")
   >~ [`TupleT tys`]

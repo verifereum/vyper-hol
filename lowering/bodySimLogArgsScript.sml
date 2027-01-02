@@ -115,7 +115,9 @@ Proof
       Cases_on `ty` >>
       gvs[supported_event_leaf_type_def, supported_scalar_type_def,
           supported_word_type_def, supported_string_type_def] >>
-      simp[assignable_type_def, well_formed_type_def]) >>
+      simp[assignable_type_def, well_formed_type_def] >>
+      rename1 `bt <> BytesInfT` >>
+      Cases_on `bt` >> gvs[supported_word_type_def, supported_string_type_def]) >>
   qpat_x_assum `supported_nested_type _ _ _ _` mp_tac >>
   Cases_on `ty` >>
   simp[Once supported_nested_type_def, supported_scalar_type_def,
@@ -542,7 +544,8 @@ Theorem log_compatible_declared_value:
   !dty lty tenv ltv dtv v.
     event_arg_compatible dty lty /\
     evaluate_type tenv lty = SOME ltv /\
-    evaluate_type tenv dty = SOME dtv /\ value_has_type ltv v ==>
+    evaluate_type tenv dty = SOME dtv /\ value_has_type ltv v /\
+    assignable_type tenv dty ==>
     value_has_type dtv v /\ val_wf dtv v
 Proof
   rpt strip_tac >>
@@ -550,5 +553,6 @@ Proof
     metis_tac[log_compatible_evaluated_widening] >>
   drule_all vyperTypeArgFitsTheory.type_widens_to_value_has_type >>
   strip_tac >> gvs[] >>
-  metis_tac[valueEncodingTypingTheory.value_has_type_val_wf]
+  drule_all vyperTypeValuesTheory.assignable_type_evaluate_no_inf >> strip_tac >>
+  metis_tac[cj 1 valueEncodingTypingTheory.value_has_type_val_wf]
 QED

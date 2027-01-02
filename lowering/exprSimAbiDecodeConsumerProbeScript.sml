@@ -36,16 +36,6 @@ Proof
   Cases_on `rest` >> gvs[value_has_type_def, val_in_memory_singleton_tuple]
 QED
 
-Theorem abi_decode_success_memory_bounds:
-  evaluate_abi_decode env ty bs = INL v /\
-  evaluate_type env ty = SOME tv ==>
-  val_wf tv v /\ val_footprint tv v <= type_memory_size tv
-Proof
-  strip_tac >> drule_all evaluate_abi_decode_well_typed >> strip_tac >>
-  drule value_has_type_memory_wf >> strip_tac >>
-  simp[val_footprint_le]
-QED
-
 (* Consumer audit (not a claim that the full parent boundary is proved).
    At the child endpoint s, with source state es fixed through the decoder:
 

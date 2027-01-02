@@ -1,6 +1,7 @@
 (* Restore the statement post after the constructor writes one live path. *)
 Theory bodyFullImmutablePathStore
 Ancestors
+  valueInfMemory[qualified]
   bodyImmutableAugAssignExec bodyFullPathHistory bodyFullHashKeccakFixed
   stmtSimDefs exprLoweringProps loweringPosts gasOutcomeFullCompose gasSummary fragExec bodyInvCodeProps
   freshWrites bodyPtrDefs bodySim vyperPlaceFrames
@@ -140,11 +141,15 @@ Proof
     (rpt strip_tac >>
      qpat_assum `!x. x IN tf.t_mem <=> _` (qspec_then `off+i` mp_tac) >>
      `off+i-off = i` by decide_tac >> simp[]) >>
+  `val_wf tv v` by
+    (irule (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf) >> simp[] >>
+     qexistsl_tac [`s.vs_memory`, `a`] >>
+     first_assum irule >> simp[bodyPtrDefsTheory.mem_agree_outside_def]) >>
   `!m. mem_agree_outside tf.t_mem q.vs_memory m ==> val_in_memory tv v off m` by
     (qspecl_then [`tv`,`v`,`a`,`off`,`copy_size`,`tn.t_mem`,`tf.t_mem`,
        `s.vs_memory`,`q.vs_memory`] match_mp_tac robust_val_in_memory_copy_transport >>
-     simp[Abbr `q`,value_has_type_memory_wf] >>
-     simp[Abbr `copy_size`,val_footprint_le,value_has_type_memory_wf]) >>
+     simp[Abbr `q`] >>
+     simp[Abbr `copy_size`,val_footprint_le]) >>
   `u.vs_current_bb = s.vs_current_bb /\ u.vs_halted = s.vs_halted` by
     (qpat_assum `(u with <|vs_vars := _; vs_memory := _; vs_immutables := _|>) = s` mp_tac >>
      simp[venom_state_component_equality]) >>

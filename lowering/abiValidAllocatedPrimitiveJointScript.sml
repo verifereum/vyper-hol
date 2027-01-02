@@ -1,6 +1,7 @@
 (* Primitive allocated decoding at the actual execution endpoint. *)
 Theory abiValidAllocatedPrimitiveJoint
 Ancestors
+  valueInfMemory
   abiValidAllocatedLeaves abiValidAllocatedContract abiValidDecodedMetadata
   abiValidAllocatedResource abiDecoderPrimitiveMemory abiDecoderReentryPointer
   abiDecoderClampedWord abiDecoderSequenceReach abiDecoderTypedCompose
@@ -174,7 +175,8 @@ Proof
      simp[w2n_n2w, LESS_MOD] >> metis_tac[]) >>
   conj_tac >-
     (`val_wf tv v /\ type_memory_size tv = 32` by
-       fs[abi_decoder_metadata_def, value_has_type_val_wf] >>
+       (fs[abi_decoder_metadata_def, abi_valid_allocated_post_def] >>
+        drule_all (cj 1 typed_value_in_memory_wf) >> simp[]) >>
      `val_footprint tv v <= 32` by metis_tac[val_footprint_le] >>
      `val_in_memory tv v d t.vs_memory` by fs[abi_valid_allocated_post_def] >>
      rpt strip_tac >> irule clean_footprint_val_in_memory_robust >>

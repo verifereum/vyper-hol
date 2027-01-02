@@ -2,6 +2,7 @@
    state-correct execution endpoint. Normalization may change fresh scratch. *)
 Theory tuplePlaceValueStorageFrame
 Ancestors
+  memoryValueTyping[qualified]
   tuplePlaceStore placeStore placeStoreStorage placeStoreSlots stmtLoweringMono
   stmtSimDefs exprSimHypsDefs loweringPosts venomState stmtLowering exprLowering
   compileEnv loweringStateRelDefs vyperInterpreter vyperState vyperValue vyperTypeSystem
@@ -188,7 +189,7 @@ Resume tuple_place_value_storage_run_frame[normalize]:
   `?sw. eval_operand op s = SOME sw /\ val_in_memory stv v (w2n sw) s.vs_memory` by
     metis_tac[] >>
   `val_wf stv v /\ val_wf dtv v` by
-    metis_tac[valueTypingMemoryPropsTheory.value_has_type_memory_wf] >>
+    drule_all_then ACCEPT_TAC memoryValueTypingTheory.widened_memory_value_wf >>
   `s.vs_alloca_next < dimword (:256)` by
     (fs[stmt_state_rel_def, alloca_room_def,
          wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac) >>

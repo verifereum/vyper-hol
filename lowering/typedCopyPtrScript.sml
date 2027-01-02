@@ -144,48 +144,20 @@ Theorem type_stmt_return_some_iff:
   !env ty e.
     IS_SOME (type_stmt env ty (Return (SOME e))) <=>
     well_typed_expr env e /\
-    type_widens_to env.type_defs (expr_type e) ty /\ ty <> NoneT
+    return_type_widens_to env.type_defs (expr_type e) ty /\ ty <> NoneT
 Proof
   simp[vyperTypeSystemTheory.type_stmt_def] >> metis_tac[]
 QED
 
-Theorem typed_return_normalization_inputs:
-  !cenv cx env es ty e.
-    expr_sim_inv cenv cx env es /\
-    IS_SOME (type_stmt env ty (Return (SOME e))) /\ expr_type e <> ty ==>
-    well_typed_expr env e /\
-    arg_type_fits (expr_type e) ty /\
-    well_formed_type (get_tenv cx) ty /\ ty <> NoneT
+Theorem bounded_return_type_widens_to:
+  ~vyperTypeSystem$is_inf_bytestring_type u ==>
+  (return_type_widens_to tenv t u <=> type_widens_to tenv t u)
 Proof
-  rpt strip_tac >>
-  `env.type_defs = get_tenv cx` by
-    fs[exprSimHypsDefsTheory.expr_sim_inv_def,
-       vyperTypeInvariantsTheory.env_consistent_def,
-       vyperTypeInvariantsTheory.env_context_consistent_def] >>
-  gvs[type_stmt_return_some_iff, vyperTypeSystemTheory.type_widens_to_def]
-QED
-
-Theorem typed_return_normalization_layout:
-  !cenv cx env es ty e tv v.
-    expr_sim_inv cenv cx env es /\
-    IS_SOME (type_stmt env ty (Return (SOME e))) /\ expr_type e <> ty /\
-    evaluate_type (get_tenv cx) (expr_type e) = SOME tv /\
-    value_has_type tv v ==>
-    ?tu. evaluate_type (get_tenv cx) ty = SOME tu /\
-      arg_type_fits (expr_type e) ty /\ ty <> NoneT /\
-      value_has_type tu v /\ default_value tv = default_value tu /\
-      val_footprint tv v <= type_memory_size tv /\
-      val_footprint tu v <= type_memory_size tu
-Proof
-  rpt strip_tac >> drule_all typed_return_normalization_inputs >> strip_tac >>
-  gvs[vyperTypeSystemTheory.well_formed_type_def,
-      optionTheory.IS_SOME_EXISTS] >>
-  drule_all (cj 1 vyperTypeArgFitsTheory.arg_type_fits_value_has_type) >>
-  strip_tac >>
-  drule_all (cj 1 vyperTypeArgFitsTheory.arg_type_fits_default_value) >>
-  strip_tac >>
-  metis_tac[exprSimPropsTheory.val_footprint_le,
-            valueTypingMemoryPropsTheory.value_has_type_memory_wf]
+  Cases_on `u` >> simp[vyperTypeSystemTheory.return_type_widens_to_def,
+                       vyperTypeSystemTheory.is_inf_bytestring_type_def] >>
+  rename1 `BaseT bt` >> Cases_on `bt` >>
+  simp[vyperTypeSystemTheory.return_type_widens_to_def,
+                       vyperTypeSystemTheory.is_inf_bytestring_type_def]
 QED
 
 Theorem type_widens_to_fixed_array_length:

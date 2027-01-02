@@ -58,7 +58,8 @@ Proof
   qpat_x_assum `abi_decoder_coherent _ _ _ _ _` mp_tac >>
   rewrite_tac[Once abi_decoder_coherent_cases] >> strip_tac >> fs[]
   >- (Cases_on `bt` >>
-      simp[type_to_abi_dec_info_def, dec_info_needs_offset_def, is_abi_dynamic_def] >>
+      fs[type_to_abi_dec_info_def, dec_info_needs_offset_def, is_abi_dynamic_def,
+         abi_decoder_scalar_valid_def] >>
       rename1 `BytesT b` >> Cases_on `b` >>
       simp[type_to_abi_dec_info_def, dec_info_needs_offset_def, is_abi_dynamic_def])
   >- simp[type_to_abi_dec_info_def, dec_info_needs_offset_def, is_abi_dynamic_def]

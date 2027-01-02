@@ -210,6 +210,9 @@ Proof
                (Cases_on `b` >> gvs[slot_loc_def]) >>
              `value_has_type dtv (default_value dtv)` by
                metis_tac[default_value_has_type_thm] >>
+             `assignable_type (get_tenv cx) dty` by
+               metis_tac[vyperTypeArgFitsTheory.type_widens_to_assignable_type] >>
+             drule_all assignable_type_evaluate_no_inf >> strip_tac >>
              gvs[write_place_def] >>
              metis_tac[write_storage_slot_succeeds, pairTheory.FST])
          >- (fs[target_post_def] >>

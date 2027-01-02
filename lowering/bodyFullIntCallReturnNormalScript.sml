@@ -1,6 +1,13 @@
 (* Completed internal-call return, preserving the selected joint endpoint. *)
 Theory bodyFullIntCallReturnNormal
-Ancestors context[qualified,ignore_grammar]
+Ancestors
+  vyperTypeContract[qualified]
+  exprBodyPreProps[qualified]
+  vyperTypeSystem[qualified]
+  vyperTypeValues[qualified]
+  vyperTypeInvariants[qualified]
+  vyperTypeInitialState[qualified]
+  valueInfMemory[qualified] context[qualified,ignore_grammar]
   bodyFullIntCallDefs bodyIntCallSeams gasOutcomeFull
   fragGasOriginPtrInvoke intCallResultFull bodyFullIntCallReturnFrame
   bodyFullIntCallReturnSource bodyFullIntCallReturnHalt bodyFullForControl
@@ -192,6 +199,39 @@ Resume intcall_return_caller_frame[locals]:
 QED
 Finalise intcall_return_caller_frame[local]
 
+Theorem intcall_declared_result_assignable[local]:
+  contract_inv mods exps ctx cenv cx /\ ALOOKUP mods src = SOME tops /\
+  expr_body_pre_mods mods cenv cx env (Call ann (IntCall abstract (src,name)) es dflt) es0 /\
+  lookup_callable_function cx.in_deploy name tops = SOME (mut,nr,args,dflts,ret,ss) /\
+  ret <> NoneT ==> assignable_type (get_tenv cx) ret
+Proof
+  strip_tac >>
+  `get_module_code cx src = SOME tops` by metis_tac[bodyInvCodePropsTheory.contract_inv_module_codes] >>
+  drule exprBodyPrePropsTheory.expr_body_pre_mods_inv >> strip_tac >>
+  `vyperTypeInvariants$env_context_consistent env cx /\
+   vyperTypeInvariants$functions_well_typed cx` by
+    fs[exprSimHypsDefsTheory.expr_sim_inv_mods_def, vyperTypeInvariantsTheory.env_consistent_def] >>
+  `vyperTypeContract$context_function_live cx (src,name)` by
+    (drule exprBodyPrePropsTheory.expr_body_pre_mods_well_typed >>
+     qpat_assum `env_context_consistent _ _` mp_tac >>
+     simp[Once vyperTypeSystemTheory.well_typed_expr_def] >> strip_tac >>
+     qpat_assum `env_context_consistent _ _`
+       (strip_assume_tac o PURE_REWRITE_RULE [vyperTypeInvariantsTheory.env_context_consistent_def,
+          vyperTypeInvariantsTheory.fn_sigs_live_def]) >>
+     qpat_assum `!k sig. FLOOKUP env.fn_sigs _ = _ ==> _` drule >> simp[]) >>
+  qpat_x_assum `functions_well_typed _`
+    (mp_tac o REWRITE_RULE [vyperTypeInvariantsTheory.functions_well_typed_def]) >>
+  disch_then (qspecl_then [`env.fn_sigs`,`env.bare_globals`,`env.bare_global_assignable`,
+                           `env.toplevel_vtypes`,`env.flag_members`] mp_tac) >>
+  impl_tac
+  >- (drule vyperTypeInitialStateTheory.env_context_consistent_static_maps_function_side_condition >>
+      strip_tac >> gvs[vyperTypeInvariantsTheory.env_context_consistent_def] >>
+      rw[] >> first_x_assum drule_all >> simp[]) >>
+  disch_then (qspecl_then [`src`,`name`,`tops`,`mut`,`nr`,`args`,`dflts`,`ret`,`ss`] mp_tac) >>
+  simp[] >> rpt strip_tac >> fs[]
+QED
+
+
 Theorem intcall_return_register_frame_certificate:
  !mods exps caller_src caller_tops src callee_tops ctx func cenv cx tenv ty ann name es dflt es0 sa sm vv s0
   DF lo d H G0 tn0 mut nr args ret ss rr prev penv rtv es1 t G tn
@@ -301,9 +341,19 @@ Proof
      simp[loweringStateRelDefsTheory.regions_disjoint_def] >> metis_tac[]) >>
   drule_all intcall_return_register_type_facts >> strip_tac >>
   `val_wf rtv v` by
-    metis_tac[valueTypingMemoryPropsTheory.value_has_type_memory_wf] >>
+    (`?dflts. lookup_callable_function cx.in_deploy name callee_tops =
+       SOME (mut,nr,args,dflts,ret,ss)` by
+       (qhdtm_assum `intcall_entry_full_mods` mp_tac >>
+        pure_rewrite_tac[intcall_entry_full_mods_def] >> strip_tac >>
+        goal_assum (drule_at Any)) >>
+     `ret <> NoneT` by
+       (strip_tac >> gvs[vyperValueTheory.evaluate_type_def,
+                         valueEncodingTheory.type_memory_size_def]) >>
+     drule_all intcall_declared_result_assignable >> strip_tac >>
+     drule_all vyperTypeValuesTheory.assignable_type_evaluate_no_inf >> strip_tac >>
+     irule (cj 1 valueEncodingTypingTheory.value_has_type_val_wf) >> simp[]) >>
   `val_footprint rtv v <= rbuf.buf_size` by
-    metis_tac[exprSimPropsTheory.val_footprint_le] >>
+    metis_tac[exprSimPropsTheory.typed_value_layout_bounds] >>
   `eval_operand rbuf.buf_operand stored = SOME (n2w off)` by
     (`lookup_var root t = SOME (n2w off)` by
        (qpat_x_assum `eval_operand rbuf.buf_operand t = _` mp_tac >>
@@ -1737,7 +1787,13 @@ Resume intcall_return_normal_owned_kept[void_zero_layout]:
  `type_memory_bytes cenv ret = type_memory_size rtv` by
    (drule_all expr_body_pre_mods_memory_bytes >> simp[]) >>
  `type_memory_size rtv = 0` by metis_tac[] >>
- `val_wf rtv v` by metis_tac[valueEncodingTypingTheory.value_has_type_val_wf] >>
+ `val_wf rtv v` by
+   (Cases_on `ret = NoneT`
+    >- gvs[vyperValueTheory.evaluate_type_def,vyperTypingTheory.value_has_type_def,
+           valueEncodingDefsTheory.val_wf_def] >>
+    drule_all intcall_declared_result_assignable >> strip_tac >>
+    drule_all vyperTypeValuesTheory.assignable_type_evaluate_no_inf >> simp[] >>
+    metis_tac[cj 1 valueEncodingTypingTheory.value_has_type_val_wf]) >>
  `!p mem. val_in_memory rtv v p mem` by
    metis_tac[valueEncodingProofsTheory.return_zero_wf_memory] >>
  `val_footprint rtv v = 0` by (drule exprSimPropsTheory.val_footprint_le >> simp[]) >>
@@ -1904,9 +1960,8 @@ Resume intcall_return_normal_owned_kept[void_buffer]:
  suspend "buffer_frame"
 QED
 Resume intcall_return_normal_owned_kept[buffer_bound]:
- `val_wf rtv v` by metis_tac[valueEncodingTypingTheory.value_has_type_val_wf] >>
  `val_store_size rtv v <= type_memory_size rtv` by
-   metis_tac[exprSimPropsTheory.val_store_size_le] >>
+   drule_then (ACCEPT_TAC o cj 2) exprSimPropsTheory.typed_value_layout_bounds >>
  pure_rewrite_tac[exprSimMemDefsTheory.vv_store_bound_def] >>
  simp[loweringPostsTheory.post_value_type_def, exprLoweringTheory.lowered_value_type_def,
    contextTheory.base_ptr_def, read_result_def, return_def] >>
@@ -1983,7 +2038,17 @@ Resume intcall_return_normal_owned_kept[buffer_at]:
     Cases_on `is_bytestring_type ann` >>
     gvs[] >> metis_tac[vyperTypeArgFitsTheory.type_widens_to_value_has_type,
       optionTheory.SOME_11]) >>
- conj_tac >- metis_tac[valueEncodingTypingTheory.value_has_type_val_wf] >>
+ conj_tac >-
+   (Cases_on `is_word_type ann` >-
+      (fs[] >> drule_all_then ACCEPT_TAC valueCopyBytesTheory.word_type_value_wf) >>
+    Cases_on `is_bytestring_type ann` >-
+      (fs[] >> drule_all_then ACCEPT_TAC valueCopyBytesTheory.bytestring_val_wf) >>
+    `tvt = rtv` by gvs[] >>
+    qpat_assum `!mem. mem_agree_outside tc.t_mem returned.vs_memory mem ==>
+      val_in_memory rtv v _ mem` (qspec_then `returned.vs_memory` mp_tac) >>
+    impl_tac >- simp[bodyPtrDefsTheory.mem_agree_outside_def] >> disch_tac >>
+    qpat_assum `tvt = rtv` SUBST1_TAC >>
+    drule_all_then ACCEPT_TAC (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf)) >>
  `val_footprint tvt v <= type_memory_size rtv` by
    (map_every (fn p => qpat_assum p mp_tac)
       [`evaluate_type (get_tenv cx) ret = SOME rtv`, `value_has_type rtv v`,
@@ -1992,8 +2057,7 @@ Resume intcall_return_normal_owned_kept[buffer_at]:
     rpt (pop_assum kall_tac) >> rpt disch_tac >>
     Cases_on `is_word_type ann` >-
       (`ret = ann` by metis_tac[compileEnvTheory.type_widens_to_word] >>
-       gvs[] >> metis_tac[exprSimPropsTheory.val_footprint_le,
-         valueEncodingTypingTheory.value_has_type_val_wf]) >>
+       gvs[] >> metis_tac[cj 1 exprSimPropsTheory.typed_value_layout_bounds]) >>
     Cases_on `is_bytestring_type ann` >> gvs[] >-
       (`is_bytestring_type ret` by
          metis_tac[compileEnvTheory.arg_type_fits_bytestring_source,
@@ -2001,8 +2065,7 @@ Resume intcall_return_normal_owned_kept[buffer_at]:
        irule valueCopyBytesTheory.bytestring_val_footprint_le >>
        conj_tac >- (qexistsl [`ann`,`ret`,`get_tenv cx`] >> simp[]) >>
        simp[]) >>
-    metis_tac[exprSimPropsTheory.val_footprint_le,
-      valueEncodingTypingTheory.value_has_type_val_wf]) >>
+    metis_tac[cj 1 exprSimPropsTheory.typed_value_layout_bounds]) >>
  qexists_tac `n2w off` >> conj_tac >- metis_tac[] >>
  disj1_tac >> qexistsl [`sa.cs_next_id`,`off`,`rbuf.buf_size`] >>
  simp[] >> metis_tac[]
@@ -2012,8 +2075,7 @@ Resume intcall_return_normal_owned_kept[buffer_own]:
  simp[loweringPostsTheory.vv_own_def, contextTheory.base_ptr_def,
    read_result_def, return_def] >>
  `val_footprint rtv v <= type_memory_size rtv` by
-   metis_tac[exprSimPropsTheory.val_footprint_le,
-     valueEncodingTypingTheory.value_has_type_val_wf] >>
+   metis_tac[cj 1 exprSimPropsTheory.typed_value_layout_bounds] >>
  qexists_tac `n2w off` >> conj_tac >- metis_tac[] >>
  disj1_tac >> qexistsl [`sa.cs_next_id`,`off`,`rbuf.buf_size`] >>
  simp[] >> metis_tac[]
@@ -2084,9 +2146,8 @@ Resume intcall_return_normal_owned_kept[buffer_ptr_bytes]:
  qexistsl [`ret`, `ann`, `get_tenv cx`, `rtv`] >> simp[]
 QED
 Resume intcall_return_normal_owned_kept[buffer_ptr_extent]:
- `val_wf rtv v` by metis_tac[valueEncodingTypingTheory.value_has_type_val_wf] >>
  `val_store_size rtv v <= type_memory_size rtv` by
-   metis_tac[exprSimPropsTheory.val_store_size_le] >>
+   drule_then (ACCEPT_TAC o cj 2) exprSimPropsTheory.typed_value_layout_bounds >>
  map_every (fn p => qpat_assum p mp_tac)
    [`w = n2w off`, `off < dimword (:256)`,
     `type_memory_size rtv <= rbuf.buf_size`,

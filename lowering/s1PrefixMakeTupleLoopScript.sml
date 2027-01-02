@@ -30,6 +30,7 @@ Theorem make_tuple_loop_prefix:
             expr_body_pre cenv cx env e ee) /\
     expr_sim_inv cenv cx env es /\
     LIST_REL (\ty e. arg_type_fits (expr_type e) ty) tys args /\
+    EVERY (assignable_type (get_tenv cx)) tys /\
     OPT_MMAP (evaluate_type (get_tenv cx)) tys = SOME dtvs /\
     LIST_REL (\ty tv. type_memory_bytes cenv ty = type_memory_size tv) tys dtvs /\
     off + type_memory_size_list dtvs <= cap /\
@@ -51,6 +52,7 @@ Proof
   Cases_on `tys` >- fs[] >>
   Cases_on `dtvs` >- fs[] >>
   rename1 `OPT_MMAP _ (dty::tys) = SOME (dtv::dtvs)` >>
+  qpat_assum `EVERY _ (dty::tys)` (strip_assume_tac o REWRITE_RULE[EVERY_DEF]) >>
   drule_at (Pat `make_tuple_buffer _ _ _ _ _ _ _ _`) make_tuple_slot_cons_prefix >>
   disch_then (drule_at (Pat `OPT_MMAP _ _ = _`)) >>
   disch_then (drule_at (Pat `compile_make_tuple _ _ (_::_) _ _ _ _ = _`)) >>

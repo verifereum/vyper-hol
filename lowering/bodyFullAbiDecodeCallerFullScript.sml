@@ -872,8 +872,12 @@ Resume abi_decode_caller_full_conditional[normal_post]:
                 (mp_tac o PURE_REWRITE_RULE [h])) >> simp[NoAsms, EQ_SYM_EQ]) >>
          qpat_x_assum `value = _` SUBST_ALL_TAC >>
          drule_all vyperTypeABITheory.evaluate_abi_decode_well_typed >>
-         disch_then (fn th => assume_tac th >>
-           assume_tac (MATCH_MP (cj 1 valueEncodingTypingTheory.value_has_type_val_wf) th)) >>
+         disch_then assume_tac >>
+         `val_wf (if wrapped then TupleTV [tv] else tv)
+           (if wrapped then ArrayV (TupleV [v]) else v)` by
+           (irule (cj 1 valueEncodingTypingTheory.value_has_type_val_wf) >>
+            drule abiDecoderCoherenceTheory.coherent_decoder_value_no_inf >>
+            simp[Abbr `wrapped`]) >>
          qpat_assum `!x. value_has_type (if wrapped then TupleTV [tv] else tv) x /\ _ ==> _`
            (qspec_then `if wrapped then ArrayV (TupleV [v]) else v` mp_tac) >>
          impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>

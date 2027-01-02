@@ -3605,6 +3605,7 @@ Triviality create_encoded_rows_layout:
   EVERY (\e. expr_body_pre_mods mods ce cx env e es) args /\
   LENGTH args = LENGTH vs /\ LENGTH args = LENGTH (vals:vyper_value list) /\
   sfields_tenv_consistent ce.ce_struct_fields (get_tenv cx) /\
+  abi_size_bound ce.ce_struct_fields (TupleT (MAP (lowered_value_type ce) args)) < 2 ** 256 /\
   (!i. i < LENGTH args ==> ?tv.
     evaluate_type (get_tenv cx) (lowered_value_type ce (EL i args)) = SOME tv /\
     value_has_type tv (EL i vs)) ==>
@@ -3741,6 +3742,17 @@ Proof
        (qspec_then `i` (drule_then (qx_choosel_then [`e`,`saved`,`v`,`raw`,`si`,`sm`,`ss`,`vv`,`copy`,`tv`]
          (MAP_EVERY assume_tac o CONJUNCTS)))) >>
      qexists `tv` >> gvs[]) >>
+  `abi_size_bound ce.ce_struct_fields (TupleT (MAP (lowered_value_type ce) args)) < 2 ** 256` by
+    (qpat_assum `abi_encode_saved_state _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+       (mp_tac o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
+         bodyFullExtCallDirectStateTheory.abi_encode_saved_state_resources)) >>
+     (impl_tac >- (qexists `H` >> first_assum ACCEPT_TAC)) >>
+     strip_tac >> drule alloca_room_next_lt >> strip_tac >>
+     `FLOOKUP initial.vs_allocas shared = SOME(pbase,capacity)` by
+       fs[bodyFullExtCallDirectStateTheory.abi_encode_saved_state_def] >>
+     `pbase + capacity <= initial.vs_alloca_next` by
+       metis_tac[allocaSiteResourceTheory.alloca_site_registered_below] >>
+     fs[wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac) >>
   drule_all create_encoded_rows_layout >>
   disch_then (qx_choosel_then [`ats`,`avs`,`bytes`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
   qabbrev_tac `rows = ZIP (vals,MAP (lowered_value_type ce) args)` >>
@@ -3939,7 +3951,7 @@ Proof
    ptr_vv_ok cx (lowered_value_type ce e) (Value v) sv ee G tn s /\
    vv_store_bound cx (lowered_value_type ce e) (lowered_value_type ce e) ee (Value v) sv s` by
     (simp[Abbr `sv`] >> irule createCtorSnapshotByteRetagModsTheory.ctor_snapshot_bytes_retag_mods >>
-     metis_tac[valueEncodingTypingTheory.value_has_type_val_wf]) >>
+     metis_tac[valueCopyBytesTheory.bytestring_val_wf]) >>
   (conj_tac >- (Cases_on `vv` >> gvs[Abbr `sv`, exprLoweringTheory.ext_call_arg_value_def])) >>
   qexists `Value v` >> simp[vyperStateTheory.read_result_def, vyperStateTheory.return_def] >>
   Cases_on `vv` >> gvs[Abbr `sv`, exprLoweringTheory.ext_call_arg_value_def,
@@ -5720,7 +5732,7 @@ Resume create_copy_written_path[results]:
      fs[allocas_from_def,allocas_below_fmp_def] >> metis_tac[]) >>
   `eval_operand sz su = SOME (n2w n) /\ op_taint tu sz = {}` by
     (Cases_on `sz`
-     >- fs[eval_operand_def,op_taint_def]
+     >- (qpat_assum `eval_operand (Lit _) s = _` mp_tac >> simp[NoAsms,eval_operand_def,op_taint_def])
      >- (rename1 `eval_operand (Var k) s = SOME (n2w n)` >>
          `not_fresh_at a6 k` by
            (qpat_assum `!x. MEM (Var x) [Var p;target;Var k] ==> not_fresh_at a6 x`

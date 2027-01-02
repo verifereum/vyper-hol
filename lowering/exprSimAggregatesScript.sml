@@ -62,6 +62,8 @@
 
 Theory exprSimAggregates
 Ancestors
+  valueInfMemory[qualified] vyperTyping[qualified]
+  vyperTypeValues vyperTypeInvariants
   exprSimAggregatesAllocCounted
   exprSimAbiDecode
   exprSimConvertOther
@@ -284,9 +286,19 @@ Proof
   `ann = StructT nsid` by
     gvs[expr_body_pre_def, vyperTypeSystemTheory.well_typed_expr_def] >>
   gvs[] >>
+  `val_in_memory (StructTV (ZIP (MAP FST fields,tvs))) (StructV (ZIP (MAP FST fields,vs))) b s.vs_memory` by
+    simp[valueEncodingDefsTheory.val_in_memory_def] >>
   `val_wf (StructTV (ZIP (MAP FST fields,tvs)))
     (StructV (ZIP (MAP FST fields,vs)))` by
     (irule aggregate_materialised_child_wf >>
+     conj_tac >-
+       (irule valueInfMemoryTheory.evaluated_typed_memory_no_inf >>
+        rpt conj_tac >- metis_tac[]
+        >- (irule aggregate_materialised_child_typed >>
+            goal_assum (drule_at (Pat `eval_expr _ _ _ = _`)) >>
+            simp[expr_type_def, read_result_def, return_def] >>
+            goal_assum (drule_at Any) >> simp[]) >>
+        metis_tac[]) >>
      goal_assum (drule_at (Pat `eval_expr _ _ _ = _`)) >>
      simp[expr_type_def, read_result_def, return_def] >>
      goal_assum (drule_at Any) >> simp[]) >>
@@ -425,8 +437,18 @@ Resume compile_make_array_vv_case[tuple]:
   `expr_body_pre cenv cx env
     (Builtin (TupleT tys) (MakeArray NONE bnd) args)
     (es with gas_obs := gs)` by simp[] >>
+  `val_in_memory (TupleTV tvs) (ArrayV (TupleV vs)) b s.vs_memory` by
+    simp[valueEncodingDefsTheory.val_in_memory_def] >>
   `val_wf (TupleTV tvs) (ArrayV (TupleV vs))` by
     (irule aggregate_materialised_child_wf >>
+     conj_tac >-
+       (irule valueInfMemoryTheory.evaluated_typed_memory_no_inf >>
+        rpt conj_tac >- metis_tac[]
+        >- (irule aggregate_materialised_child_typed >>
+            goal_assum (drule_at (Pat `eval_expr _ _ _ = _`)) >>
+            simp[expr_type_def, read_result_def, return_def] >>
+            goal_assum (drule_at Any) >> simp[]) >>
+        metis_tac[]) >>
      goal_assum (drule_at (Pat `eval_expr _ _ _ = _`)) >>
      simp[expr_type_def, read_result_def, return_def] >>
      goal_assum (drule_at Any) >> simp[]) >>
@@ -553,8 +575,21 @@ Resume compile_make_array_vv_case[array]:
   `expr_body_pre cenv cx env
     (Builtin (ArrayT x bnd) (MakeArray (SOME x) bnd) args)
     (es with gas_obs := gs)` by simp[] >>
+  `val_in_memory (ArrayTV tv bnd) (ArrayV (make_array_value tv bnd vs)) b s.vs_memory` by
+    (`LENGTH vs = LENGTH args` by (drule eval_exprs_length >> simp[]) >>
+     Cases_on `bnd` >> gvs[vyperValueTheory.compatible_bound_def]
+     >- (irule exprSimAggregateEncodingTheory.fixed_array_from_dense >> simp[]) >>
+     simp[vyperValueTheory.make_array_value_def, valueEncodingDefsTheory.val_in_memory_def]) >>
   `val_wf (ArrayTV tv bnd) (ArrayV (make_array_value tv bnd vs))` by
     (irule aggregate_materialised_child_wf >>
+     conj_tac >-
+       (irule valueInfMemoryTheory.evaluated_typed_memory_no_inf >>
+        rpt conj_tac >- metis_tac[]
+        >- (irule aggregate_materialised_child_typed >>
+            goal_assum (drule_at (Pat `eval_expr _ _ _ = _`)) >>
+            simp[expr_type_def, read_result_def, return_def] >>
+            goal_assum (drule_at Any) >> simp[]) >>
+        metis_tac[]) >>
      goal_assum (drule_at (Pat `eval_expr _ _ _ = _`)) >>
      simp[expr_type_def, read_result_def, return_def] >>
      goal_assum (drule_at Any) >> simp[]) >>
@@ -605,17 +640,11 @@ Resume compile_make_array_vv_case[array]:
   simp[wordsTheory.dimword_def] >>
   conj_tac >- metis_tac[] >>
   conj_tac >- metis_tac[arithmeticTheory.ADD_COMM] >>
-  conj_tac >-
-    (rpt gen_tac >>
+  rpt gen_tac >>
      qpat_x_assum `!aid p n. FLOOKUP t.vs_allocas aid = SOME (p,n) /\ _ ==> _` mp_tac >>
      qpat_x_assum `!name p n. local_region cenv es.scopes t name p n <=> _` mp_tac >>
      qpat_x_assum `t.vs_memory = s0.vs_memory` mp_tac >>
-     rpt (pop_assum kall_tac) >> metis_tac[arithmeticTheory.ADD_COMM]) >>
-  `LENGTH vs = LENGTH args` by (drule eval_exprs_length >> simp[]) >>
-  Cases_on `bnd`
-  >- (gvs[vyperValueTheory.compatible_bound_def] >>
-      irule exprSimAggregateEncodingTheory.fixed_array_from_dense >> simp[]) >>
-  gvs[vyperValueTheory.make_array_value_def, val_in_memory_def]
+     rpt (pop_assum kall_tac) >> metis_tac[arithmeticTheory.ADD_COMM]
 QED
 
 Finalise compile_make_array_vv_case
@@ -939,6 +968,10 @@ Proof
   `type_memory_bytes cenv ann < dimword (:256)` by
     (gvs[expr_sim_pre_def, alloc_limits_expr_def] >>
      simp[wordsTheory.dimword_def] >> decide_tac) >>
+  `assignable_type (get_tenv cx) ann` by
+    (fs[expr_sim_pre_def, well_typed_expr_def, type_builtin_result_ok_def] >>
+     gvs[expr_sim_inv_def, env_consistent_def, env_context_consistent_def]) >>
+  drule_all assignable_type_evaluate_no_inf >> strip_tac >>
   drule_all empty_type_buffer_size >> strip_tac >>
   `stmt_state_rel H0 ctx func cenv cx es s0` by simp[] >>
   drule_all compile_builtin_empty_complex_run >> strip_tac >>
@@ -964,12 +997,14 @@ Proof
        `LENGTH sb.cs_current_insts`, `[]`] mp_tac) >> simp[NoAsms]) >>
   once_rewrite_tac[GSYM (Q.INST [`gs` |-> `[]`] vv_post_initial_gas)] >>
   drule_all empty_type_default_memory >> strip_tac >>
+  `val_wf tv (default_value tv)` by
+    metis_tac[valueEncodingProofsTheory.val_in_memory_default_val_wf] >>
   `stmt_state_rel H ctx func cenv cx es t` by simp[] >>
   irule (SRULE [vyperASTTheory.expr_type_def]
     (Q.INST [`e` |-> `TypeBuiltin ann Empty ann []`,
              `p` |-> `base_ptr buf`] (SPEC_ALL buffer_memory_vv_post))) >>
   goal_assum (drule_at Any) >>
-  simp[contextTheory.base_ptr_def, valueEncodingProofsTheory.val_wf_default_value_proof] >>
+  simp[contextTheory.base_ptr_def] >>
   conj_tac
   >- (rpt strip_tac >>
       qpat_x_assum `!name b len. local_region _ _ _ _ _ _ ==> _ \/ _` drule >>
@@ -980,7 +1015,7 @@ Proof
       simp[loweringStateRelDefsTheory.regions_disjoint_def] >> strip_tac >>
       first_x_assum irule >> decide_tac) >>
   drule_all expr_sim_inv_memory_size >> strip_tac >>
-  simp[val_footprint_le, valueEncodingProofsTheory.val_wf_default_value_proof] >>
+  simp[val_footprint_le] >>
   `storage_well_formed_on cx (es with gas_obs := []) (FST H) <=>
    storage_well_formed_on cx es (FST H)` by
     (irule vyperStorageFootprintTheory.storage_well_formed_on_backends >>

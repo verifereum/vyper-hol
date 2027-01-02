@@ -2670,10 +2670,14 @@ Proof
        (FunctionDecl vis mut nr raw name fargs defaults ret stmts)` by
     (irule check_contract_toplevel_decl_MEM_checked >> simp[] >>
      qexistsl_tac [`addr`, `layouts`, `deploy`] >> first_assum ACCEPT_TAC) >>
+  Cases_on `is_inf_bytestring_type ret`
+  >- (Cases_on `ret` >> gvs[] >> Cases_on `b` >>
+      gvs[compileVyperTheory.type_mem_bytes_def]) >>
   `assignable_type (type_env tops) ret` by
     (qpat_x_assum `check_toplevel_decl _ _ _ _` mp_tac >>
      simp[check_toplevel_decl_def, vyperContextTheory.type_env_def,
-          vyperContextTheory.type_env_all_modules_def, FUNION_FEMPTY_2]) >>
+          vyperContextTheory.type_env_all_modules_def, FUNION_FEMPTY_2] >>
+     strip_tac >> gvs[]) >>
   drule assignable_type_well_formed >> simp[well_formed_type_def, IS_SOME_EXISTS] >>
   disch_then (qx_choose_then `tv` assume_tac) >>
   `type_memory_size tv = type_mem_bytes (get_struct_fields (make_struct_fields_map tops)) ret` by
@@ -3310,7 +3314,7 @@ Proof
     IF_CASES_TAC, pairarg_tac, gen_tac,
     (fn g => if can (find_term (same_const ``as_stack_val``) o snd) g
              then (Cases_on `rt` >> simp[expression_result_states]) g else NO_TAC g)]) >>
-  Cases_on `raw_code` >> fs[FORALL_AND_THM] >>
+  Cases_on `raw_code` >> simp[FORALL_AND_THM] >>
   metis_tac[BETA_RULE empty_complex_no_invoke]
 QED
 
@@ -3615,8 +3619,9 @@ Proof
     (rpt gen_tac >> BETA_TAC >> match_mp_tac (BETA_RULE contained_make_array_invokes_guarded) >> rule_assum_tac BETA_RULE >> first_assum ACCEPT_TAC) >>
   rule_assum_tac BETA_RULE >>
   strip_assume_tac (BETA_RULE contained_scalar_builtin_steps_guarded) >>
-  Cases_on `all_operands` >> Cases_on `raw_code` >> Cases_on `bi` >>
-  fs[loweringShapePropsTheory.builtin_arity_def] >>
+  Cases_on `all_operands` >> Cases_on `raw_code` >> fs[] >> Cases_on `bi` >>
+  TRY (qpat_x_assum `builtin_arity _ <= LENGTH args`
+    (assume_tac o SIMP_RULE (srw_ss()) [loweringShapePropsTheory.builtin_arity_def])) >>
   TRY (`MEM (HD args) args` by (Cases_on `args` >> fs[] >> NO_TAC)) >>
   TRY (`MEM (EL 1 args) args` by (irule EL_MEM >> decide_tac)) >>
   TRY (`MEM (EL 2 args) args` by (irule EL_MEM >> decide_tac)) >>
@@ -3632,10 +3637,13 @@ Proof
   TRY (builtin_contained_step builtin_dispatch_steps) >>
   builtin_contained_tac builtin_dispatch_steps >>
   TRY split_compiler_result_case >>
+  TRY (builtin_contained_step builtin_dispatch_steps) >>
   builtin_contained_tac builtin_dispatch_steps >>
   TRY split_compiler_result_case >>
+  TRY (builtin_contained_step builtin_dispatch_steps) >>
   builtin_contained_tac builtin_dispatch_steps >>
   TRY split_compiler_result_case >>
+  TRY (builtin_contained_step builtin_dispatch_steps) >>
   builtin_contained_tac builtin_dispatch_steps >>
   TRY (qmatch_goalsub_abbrev_tac `bytestring_literal_hash (HD args)` >>
     Cases_on `bytestring_literal_hash (HD args)` >>
@@ -3644,6 +3652,7 @@ Proof
     builtin_contained_tac (compile_bytestring_hash_def :: builtin_dispatch_steps) >>
     invoke_contained_steps_tac [compile_bytestring_hash_def] >>
     invoke_free_steps_tac [compile_bytestring_hash_def]) >>
+  simp[BETA_RULE type_builtin_buffer_steps] >>
   rpt (FIRST [
     CHANGED_TAC (simp[BETA_RULE type_builtin_buffer_steps]),
     CHANGED_TAC (builtin_contained_tac builtin_dispatch_steps),
@@ -4296,8 +4305,28 @@ Proof
   BETA_TAC >> gen_tac >>
   Cases_on `ce.ce_return_pc` >> simp[LET_THM] >>
   TRY (rename1 `ce.ce_return_pc = SOME place` >> Cases_on `place` >> simp[]) >>
+  qabbrev_tac `guard = ce.ce_nonreentrant` >> PairCases_on `guard` >>
+  `!dst src ei st.
+      ci_mono st (SND (compile_abi_encode_to_buf dst src ei st)) /\
+      EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+        (added_insts st (SND (compile_abi_encode_to_buf dst src ei st)))` by
+    (simp[cj 2 ci_mono_compile_abi_encode] >> rpt gen_tac >>
+     irule opcode_preservation_invoke_suffix >>
+     simp[compile_state_component_equality, code_prefix_frame_abi_steps,
+          cj 2 (no_invoke_opcode_rule opcode_every_abi_encode)]) >>
+  strip_assume_tac (BETA_RULE statement_fixed_steps_invokes_guarded) >>
+  TRY (qpat_assum `ce.ce_return_pc = SOME (MemLoc _ _)` (K ALL_TAC) >>
+       stmt_contained_steps_tac [return_emit_steps_invokes] >> NO_TAC) >>
+  TRY (qpat_assum `ce.ce_return_pc = SOME (PtrVar _ _)` (K ALL_TAC) >>
+       stmt_contained_steps_tac [return_emit_steps_invokes] >> NO_TAC) >>
+  Cases_on `is_inf_bytestring_type ty` >> PURE_ASM_REWRITE_TAC [COND_CLAUSES] >>
   rpt (FIRST [CHANGED_TAC (stmt_contained_steps_tac [return_emit_steps_invokes]),
-    IF_CASES_TAC])
+    IF_CASES_TAC]) >>
+  simp[SIMP_RULE (srw_ss()) [contextTheory.compile_bytestring_rounded_len_def,
+    compile_safe_add_def, type_bits_def, is_signed_type_def,
+    comp_bind_assoc, fragFuelTheory.comp_bind_return] compile_external_inf_return_def,
+    contextTheory.compile_alloc_dynamic_def] >>
+  invoke_contained_steps_tac_guarded [return_emit_steps_invokes]
 QED
 
 Triviality contained_return_stmt_invokes_guarded:
@@ -7568,8 +7597,11 @@ Triviality checked_module_return_bytes_positive:
 Proof
   strip_tac >>
   `MEM (src,tops) mods` by metis_tac[ALOOKUP_MEM] >>
-  drule_all check_contract_function_return_type >> strip_tac >> fs[] >>
-  drule assignable_type_well_formed >> simp[well_formed_type_def, IS_SOME_EXISTS] >>
+  Cases_on `is_inf_bytestring_type ret`
+  >- (Cases_on `ret` >> gvs[] >> Cases_on `b` >> gvs[type_memory_bytes_def]) >>
+  drule_all check_contract_function_return_type >> simp[] >>
+  strip_tac >> drule assignable_type_well_formed >>
+  simp[well_formed_type_def, IS_SOME_EXISTS] >>
   disch_then (qx_choose_then `tv` assume_tac) >>
   `type_memory_bytes ce ret = type_memory_size tv` by
     (irule make_struct_fields_map_mods_memory_size >>

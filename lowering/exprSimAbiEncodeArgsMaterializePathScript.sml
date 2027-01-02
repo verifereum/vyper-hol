@@ -270,6 +270,7 @@ Proof
        contextTheory.compile_alloc_buffer_def,
        contextTheory.compile_store_bytestring_def,
        contextTheory.compile_bytestring_copy_len_def,
+      contextTheory.compile_bytestring_rounded_len_def,
        contextTheory.compile_copy_memory_def,
        emitHelperTheory.emit_op_def, emitHelperTheory.emit_void_def,
        compileEnvTheory.fresh_var_def, compileEnvTheory.fresh_id_def,
@@ -1420,6 +1421,7 @@ Proof
   Cases_on `is_bytestring_type ty`
   >- (gvs[contextTheory.compile_store_bytestring_def,
           contextTheory.compile_bytestring_copy_len_def,
+      contextTheory.compile_bytestring_rounded_len_def,
           emitHelperTheory.emit_op_def, emitHelperTheory.emit_void_def,
           comp_bind_def, comp_ignore_bind_def, comp_return_def,
           fresh_id_def, fresh_var_def, emit_def] >>

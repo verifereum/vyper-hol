@@ -40,10 +40,11 @@ Proof
       qexists_tac `tenv` >> simp[] >> metis_tac[]) >>
   Cases_on `dty`
   >~ [`BaseT bt`]
-  >- (Cases_on `bt` >> gvs[is_word_type_def, is_bytestring_type_def] >>
-      rename1 `BytesT bd` >> Cases_on `bd` >>
-      gvs[is_word_type_def, is_bytestring_type_def, evaluate_type_def,
-          AllCaseEqs()])
+  >- (Cases_on `bt` >>
+      gvs[is_word_type_def, is_bytestring_type_def, evaluate_type_def] >>
+      TRY (rename1 `BytesT bd` >> Cases_on `bd` >>
+           gvs[is_word_type_def, is_bytestring_type_def]) >>
+      Cases_on `v` >> gvs[value_has_type_def, val_wf_def])
   >~ [`ArrayT de db`]
   >- (Cases_on `db`
       >- (irule typed_copy_origin_ptr_sarray_entry >> simp[] >>

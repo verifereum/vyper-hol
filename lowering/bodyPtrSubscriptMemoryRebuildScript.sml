@@ -2,6 +2,7 @@
    EL_mem_bytes_at. No ownership or history invariant is defined here. *)
 Theory bodyPtrSubscriptMemoryRebuild
 Ancestors
+  valueInfMemory[qualified]
   targetSubscriptMemory placeMemoryPathRebuild valueEncodingProps valueEncodingProofs
   valueTypingMemoryProps valueEncoding valueEncodingDefs exprSimAggregateEncoding vyperTyping
   list arithmetic tupleMemoryLayout typedCopyTuplePtr vyperTypeDefaults
@@ -29,7 +30,7 @@ Theorem val_in_memory_outside_frame:
     val_in_memory tv v off mem'
 Proof
   rpt gen_tac >> strip_tac >>
-  drule value_has_type_memory_wf >> strip_tac >>
+  drule_all (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf) >> strip_tac >>
   irule val_in_memory_mem_agree >> simp[] >>
   qexistsl_tac [`type_memory_size tv`, `mem`] >> simp[] >>
   sym_tac >> irule mem_bytes_at_pointwise >>

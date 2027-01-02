@@ -4,6 +4,7 @@
    pointer ghosts on it. *)
 Theory bodyFullUnwrap
 Ancestors
+  valueInfMemory[qualified]
   bodyFullUnwrapIdentity bodyFullUnwrapWord bodyFullUnwrapSlot
   bodyFullUnwrapCodeCopy exprSimUnwrap bodySimFull fragGasOriginPtr bodyPtrDefs loweringPosts exprSimMemDefs
   vyperStorageFootprint exprLowering exprLoweringProps ptrDiscipline venomMemDefs
@@ -352,7 +353,7 @@ Proof
                   val_in_memory rt v (w2n w) mem)` by
     (strip_tac >> rpt gen_tac >> strip_tac >>
      `w2n w + type_memory_size rt <= lo` by metis_tac[] >>
-     `val_wf rt v` by metis_tac[valueTypingMemoryPropsTheory.value_has_type_memory_wf] >>
+     `val_wf rt v` by (fs[bodyPtrDefsTheory.mem_agree_outside_def] >> metis_tac[cj 1 valueInfMemoryTheory.typed_value_in_memory_wf]) >>
      simp[] >>
      match_mp_tac (Q.INST [`len` |-> `type_memory_size rt`,
        `mem` |-> `s.vs_memory`, `mem'` |-> `z.vs_memory`,
@@ -451,7 +452,7 @@ Proof
       gvs[op_prov_def,op_taint_def] >> metis_tac[]) >>
   strip_tac >> rpt gen_tac >> strip_tac >>
   `w2n w + type_memory_size rt <= lo` by metis_tac[] >>
-  `val_wf rt v` by metis_tac[valueTypingMemoryPropsTheory.value_has_type_memory_wf] >>
+  `val_wf rt v` by (fs[bodyPtrDefsTheory.mem_agree_outside_def] >> metis_tac[cj 1 valueInfMemoryTheory.typed_value_in_memory_wf]) >>
   simp[] >>
   match_mp_tac (Q.INST [`len` |-> `type_memory_size rt`,
      `mem` |-> `s.vs_memory`, `mem'` |-> `z.vs_memory`,

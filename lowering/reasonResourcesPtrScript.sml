@@ -51,7 +51,8 @@ Proof
   `val_in_memory tv (StringV str) (w2n w) s.vs_memory` by
     (fs[ptr_mem_ok_def] >>
      first_x_assum irule >> simp[mem_agree_outside_def]) >>
-  gvs[val_in_memory_def]
+  Cases_on `tv` >> gvs[val_in_memory_def] >>
+  rename1 `BaseTV bt` >> Cases_on `bt` >> gvs[val_in_memory_def]
 QED
 
 Theorem reason_string_capacity_bounds:

@@ -1,5 +1,6 @@
 Theory ctorDeployMemoryRunMemEntryCheckedMembersWorld
 Ancestors
+  valueEncodingTyping[qualified]
   loweringStateRelDefs valueEncodingDefs
   ctorDeployMemoryRunMemEntryCheckedBaseWorld
   ctorDeployMemoryRunMemEntryMembersSetupWorld
@@ -368,7 +369,7 @@ Proof
        (mp_tac o PURE_REWRITE_RULE [abi_decoder_members_def]) >> strip_tac >>
      qpat_x_assum `abi_decoder_metadata _ _ ty tv _ av v`
        (mp_tac o PURE_REWRITE_RULE [abi_decoder_metadata_def]) >> strip_tac >>
-     metis_tac[value_has_type_memory_wf]) >>
+     metis_tac[cj 1 valueEncodingTypingTheory.value_has_type_val_wf, abiDecoderCoherenceTheory.coherent_decoder_value_no_inf]) >>
   `val_in_memory tv v (d + SUM (MAP (type_memory_bytes ce) pretys)) actual.vs_memory` by
     (irule ctor_world_member_adjacent_value >> simp[] >>
      qpat_x_assum `abi_encoder_registered_effect _ _ after_head actual` mp_tac >>

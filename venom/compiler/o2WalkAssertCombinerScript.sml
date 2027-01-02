@@ -115,7 +115,7 @@ Proof
   `~retpc_var fn or_v /\ isPREFIX "formal_var_" or_v /\
    ~retpc_var fn iz_v /\ isPREFIX "formal_var_" iz_v` by metis_tac[ac_mint_walk_var] >>
   simp[Excl "isPREFIX"] >> IF_CASES_TAC >> strip_tac >>
-  gvs[is_label_operand_def, Excl "isPREFIX"] >>
+  fs[is_label_operand_def, Excl "isPREFIX"] >>
   rpt conj_tac >> rpt strip_tac >> gvs[is_label_operand_def, Excl "isPREFIX"] >>
   metis_tac[]
 QED

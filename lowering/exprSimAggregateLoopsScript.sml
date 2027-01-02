@@ -18,6 +18,7 @@
  *)
 Theory exprSimAggregateLoops
 Ancestors
+  memoryValueTyping[qualified]
   exprSimAggregateBodyFrames
   exprSimAggregateBodyHeader
   exprSimHashBoundary fragGasPathMem
@@ -169,7 +170,7 @@ Proof
   simp[contextTheory.compile_store_memory_def,
        contextTheory.same_memory_layout_def, contextTheory.punnable_reflexive,
        contextTheory.compile_store_bytestring_def,
-       contextTheory.compile_bytestring_copy_len_def,
+       contextTheory.compile_bytestring_copy_len_def, contextTheory.compile_bytestring_rounded_len_def,
        contextTheory.compile_copy_memory_def,
        emitHelperTheory.emit_op_def, emitHelperTheory.emit_void_def,
        comp_bind_def, comp_ignore_bind_def,
@@ -957,14 +958,15 @@ Resume aggregate_make_tuple_member_full_exit_sim[child_success]:
      simp[] >> first_assum (drule_then ACCEPT_TAC)) >>
   `?v. read_result cx tv es1 = (INL v,es1)` by metis_tac[vv_post_materialises] >>
   `value_has_type stv v /\ val_wf stv v` by
-    metis_tac[aggregate_materialised_child_typed, aggregate_materialised_child_wf] >>
+    (conj_tac >- metis_tac[aggregate_materialised_child_typed] >>
+     drule_all vv_post_materialised_wf >> simp[]) >>
   qpat_x_assum `?dtv. evaluate_type (get_tenv cx) mty = SOME dtv /\ _`
     (qx_choose_then `dtv` strip_assume_tac) >>
   qpat_x_assum `_ :: _ = tvs` (SUBST_ALL_TAC o SYM) >>
   `value_has_type dtv v` by
     metis_tac[cj 1 vyperTypeArgFitsTheory.arg_type_fits_value_has_type] >>
   `val_wf dtv v` by
-    metis_tac[cj 1 valueEncodingTypingTheory.value_has_type_val_wf] >>
+    metis_tac[cj 1 memoryValueTypingTheory.arg_type_fits_val_wf] >>
   `type_memory_bytes ce mty = type_memory_size dtv` by
     metis_tac[exprSimHypsTheory.expr_sim_inv_memory_size] >>
   suspend "child_steps"

@@ -12,13 +12,14 @@ Theorem expr_val_at_bytestring_retag:
 Proof
   strip_tac >>
   `val_footprint stv v = val_footprint dtv v` by metis_tac[bytestring_val_footprint_eq] >>
+  `val_wf stv v /\ val_wf dtv v` by metis_tac[bytestring_val_wf] >>
   `~is_word_type src` by metis_tac[is_bytestring_word_type] >>
   `!n k. local_val_at ce cx n k stv v ==> local_val_at ce cx n k dtv v` by
     (`?bt. stv = BaseTV bt` by metis_tac[bytestring_type_value] >>
      `?bt. dtv = BaseTV bt` by metis_tac[bytestring_type_value] >>
      fs[] >> rpt strip_tac >> irule local_val_at_base >>
-     goal_assum (drule_at Any) >> simp[value_has_type_memory_wf]) >>
+     goal_assum (drule_at Any) >> simp[]) >>
   qpat_x_assum `expr_val_at _ _ _ _ _ _ _ _ _` mp_tac >>
-  simp[expr_val_at_def, value_has_type_memory_wf] >>
+  simp[expr_val_at_def] >>
   rpt strip_tac >> qexists `w` >> simp[] >> metis_tac[]
 QED

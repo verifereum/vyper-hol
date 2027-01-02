@@ -1,5 +1,6 @@
 Theory bodyFullPop
 Ancestors
+  valueInfMemory[qualified]
   bodyFullTarget bodyFullTargetRoots[qualified] exprBodyPreProps[qualified]
   bodyGhostSiteFragment[qualified] gasOriginGhostSitePlacement[qualified] loweringShapeDefs[qualified]
   ctorCallFreeRules[qualified] ctorCallFreeValues[qualified]
@@ -2196,8 +2197,11 @@ Resume pop_vv_full_of_target[immutable_suffix]:
     (simp[Abbr `store_s`,arithmeticTheory.ADD_COMM] >>
      simp[mstore_def,write_memory_with_expansion_def]) >>
   `elems_val_wf vs etv` by
-    (irule (List.nth (CONJUNCTS valueEncodingTypingTheory.value_has_type_val_wf,3)) >>
-     simp[all_have_type_EVERY]) >>
+    (`val_wf (ArrayTV etv (Dynamic n)) (ArrayV (DynArrayV vs))` by
+       (qpat_assum `val_in_memory (ArrayTV _ _) _ (off+k) t.vs_memory`
+         (mp_then Any irule (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf)) >>
+        simp[value_has_type_def,all_have_type_EVERY]) >>
+     fs[valueEncodingDefsTheory.val_wf_def]) >>
   `!m. mem_agree_outside te.t_mem out_s.vs_memory m ==>
      val_in_memory (ArrayTV etv (Dynamic n)) (ArrayV (DynArrayV (FRONT vs))) (off+k) m /\
      val_in_memory etv (LAST vs) elem_addr m` by

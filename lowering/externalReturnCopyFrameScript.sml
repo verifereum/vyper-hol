@@ -67,42 +67,11 @@ Proof
   qexists_tac `s.vs_memory` >> simp[]
 QED
 
-Theorem return_zero_layout_memory_all[local]:
-  (!tv v. val_wf tv v ==> type_memory_size tv = 0 ==>
-    !off mem. val_in_memory tv v off mem) /\
-  (!fs tvs. fields_val_wf fs tvs ==> type_memory_size_fields tvs = 0 ==>
-    !off mem. fields_in_memory fs tvs off mem) /\
-  (!vs tv. elems_val_wf vs tv ==> type_memory_size tv = 0 ==>
-    !off mem. elems_in_memory vs off tv mem) /\
-  (!kvs tv n. kvs_val_wf kvs tv n ==>
-    n * type_memory_size tv = 0 ==>
-    !off mem. kvs_in_memory kvs off tv mem) /\
-  (!vs tvs. tuple_val_wf vs tvs ==> type_memory_size_list tvs = 0 ==>
-    !off mem. tuple_in_memory vs tvs off mem)
-Proof
-  ho_match_mp_tac val_wf_ind >> rpt conj_tac >> rpt gen_tac >>
-  simp[val_wf_def, val_in_memory_def, type_memory_size_def]
-  >- (Cases_on `tv` >> simp[type_memory_size_def] >>
-      rename1 `BaseTV bt` >> Cases_on `bt` >> simp[type_memory_size_def] >>
-      rename1 `BytesT sz` >> Cases_on `sz` >> simp[type_memory_size_def])
-  >- (Cases_on `tv` >> simp[type_memory_size_def])
-  >- (Cases_on `tv` >> simp[type_memory_size_def] >>
-      rename1 `ArrayTV et bd` >> Cases_on `bd` >> simp[type_memory_size_def])
-  >- (Cases_on `tv` >> simp[type_memory_size_def] >>
-      rename1 `ArrayTV et bd` >> Cases_on `bd` >> simp[type_memory_size_def] >>
-      rpt strip_tac >> gvs[] >>
-      irule default_memory_zero_bytes >> simp[mem_bytes_at_def])
-  >- (Cases_on `tv` >> simp[type_memory_size_def])
-  >- (Cases_on `tvs` >> simp[type_memory_size_def] >>
-      PairCases_on `h` >> simp[type_memory_size_def] >> metis_tac[])
-  >> Cases_on `tvs` >> simp[type_memory_size_def] >> metis_tac[]
-QED
-
 Theorem return_zero_layout_memory_address:
   val_wf tv v /\ type_memory_size tv = 0 ==>
   (val_in_memory tv v src mem <=> val_in_memory tv v dst mem')
 Proof
-  metis_tac[return_zero_layout_memory_all]
+  metis_tac[return_zero_wf_memory]
 QED
 
 (* A zero-layout source has no ownership or address bound obligation. *)

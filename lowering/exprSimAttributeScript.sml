@@ -102,7 +102,8 @@ Proof
       vyperTypeCallGraphTheory.int_calls_expr_def,
       supportedExprTraverseTheory.expr_has_evm_run_thm, byte_widths_expr_def,
       alloc_limits_expr_def] >>
-  Cases_on `expr_type obj` >> gvs[attribute_type_def] >>
+  Cases_on `expr_type obj` >> gvs[attribute_type_def]
+  >- (rename1 `BaseT bt` >> Cases_on `bt` >> gvs[attribute_type_def]) >>
   rpt strip_tac >>
   TRY (qpat_x_assum `~supported_expr_exists call_operands_effect_root (Attribute _ _ _)`
          mp_tac >>

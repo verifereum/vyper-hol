@@ -865,6 +865,14 @@ Definition safe_cast_def:
      | BytesV bs =>
        if LENGTH bs ≤ n then SOME v else NONE
      | _ => NONE)
+  | BaseTV StringInfT =>
+    (case v of
+     | StringV _ => SOME v
+     | _ => NONE)
+  | BaseTV BytesInfT =>
+    (case v of
+     | BytesV _ => SOME v
+     | _ => NONE)
   | BaseTV AddressT =>
     (case v of
      | BytesV bs => if LENGTH bs = 20 then SOME v else NONE

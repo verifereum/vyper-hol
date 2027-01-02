@@ -252,6 +252,8 @@ Proof
       (b+n <= off+k \/ off+k+type_memory_size ptv <= b) ==>
       mem_bytes_at b n q.vs_memory = mem_bytes_at b n s.vs_memory` by
     (rpt strip_tac >> simp[] >> irule mstore_mem_bytes_at_disjoint >> decide_tac) >>
+  drule_all_then strip_assume_tac immutable_path_result_typed >>
+  `value_no_inf itv new` by metis_tac[valueInfMemoryTheory.evaluated_typed_memory_no_inf] >>
   drule_all immutable_value_bytes_rel_replace_path >> strip_tac >>
   `LENGTH s.vs_memory <= LENGTH q.vs_memory` by simp[LENGTH_mstore_eq] >>
   `!a n. regions_disjoint a n off (type_memory_size itv) ==>

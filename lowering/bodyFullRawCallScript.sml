@@ -818,10 +818,8 @@ Proof
            qpat_assum `~(cap = 0)` (fn cap_nonzero =>
              simp[NoAsms,old_nonzero,cap_nonzero,Abbr `ro`,
                   listTheory.LENGTH_TAKE_EQ,arithmeticTheory.MIN_DEF])) >>
-         IF_CASES_TAC >> decide_tac)
-     >~ [`!n b sz. local_region cenv esK.scopes t7 n b sz ==>
-                      mem_bytes_at b sz u.vs_memory = mem_bytes_at b sz t7.vs_memory`]
-     >- (rpt strip_tac >>
+           IF_CASES_TAC >> decide_tac) >>>
+       LASTGOAL (rpt strip_tac >>
          qpat_assum `!name lb sz. local_region cenv esK.scopes t7 name lb sz ==> _`
            (drule_then strip_assume_tac) >>
          qpat_assum `u.vs_memory = _` (fn th => rewrite_tac[th]) >>

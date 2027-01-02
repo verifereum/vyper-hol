@@ -321,7 +321,9 @@ Proof
       gvs[value_type_place_def, subscript_vtype_def, AllCaseEqs()]) >>
   `env.type_defs = get_tenv cx` by
     fs[expr_sim_inv_mods_def,env_consistent_def,env_context_consistent_def] >>
-  Cases_on `tgt_ty` >> gvs[attribute_type_def] >>
+  Cases_on `tgt_ty` >> gvs[attribute_type_def]
+  >- (rename1 `attribute_type _ (BaseT basety) _ = SOME _` >>
+      Cases_on `basety` >> gvs[attribute_type_def]) >>
   `attribute_type (get_tenv cx) (StructT p) s = SOME ty` by
     simp[attribute_type_def] >>
   `sfields_tenv_consistent cenv.ce_struct_fields (get_tenv cx)` by

@@ -699,7 +699,7 @@ Theorem u2s_zero_joint_result:
        ghost_inv_at (DF H) lo d cenv cx es G' tn' t) /\
     ghost_kept_at lo cenv es a G0 tn0 s0 G' tn' /\
     eval_operand (Var (u2s_var a 2)) t = SOME (n2w (b+n-1)) /\
-    val_in_memory ty (StringV "0") (b+n-1) t.vs_memory /\
+    val_in_memory (BaseTV (StringT cap)) (StringV "0") (b+n-1) t.vs_memory /\
     FLOOKUP G' (u2s_var a 2) = SOME (b,sz) /\
     op_taint tn' (Var (u2s_var a 2)) = {} /\
     (!j. b+n-1 <= j /\ j < b+n+32 ==> j NOTIN tn'.t_mem) /\
@@ -709,7 +709,7 @@ Proof
   strip_tac >>
   `u2s_safe H0 ctx fn cenv cx es a (Var p) b sz inst sr s` by metis_tac[] >>
   drule u2s_zero_result >> simp[] >> disch_then drule_all >>
-  disch_then (qspec_then `ty` strip_assume_tac) >>
+  disch_then (qspec_then `cap` strip_assume_tac) >>
   rename1 `run_inst_seq (TAKE 6 (u2s_zero a (Var p) n)) s = OK t` >>
   `allocas_from lo s` by (fs[ghost_inv_at_def] >> metis_tac[]) >>
   `lookup_var p s = SOME (n2w b)` by fs[u2s_safe_def, eval_operand_def] >>
@@ -885,7 +885,7 @@ Theorem u2s_final_joint_result:
        ghost_inv_at (DF H) lo d cenv cx es G' tn' t) /\
     ghost_kept_at lo cenv es a G0 tn0 s0 G' tn' /\
     eval_operand (Var (u2s_var a 2)) t = SOME (n2w (b+n-LENGTH str)) /\
-    val_in_memory ty (StringV str) (b+n-LENGTH str) t.vs_memory /\
+    val_in_memory (BaseTV (StringT cap)) (StringV str) (b+n-LENGTH str) t.vs_memory /\
     FLOOKUP G' (u2s_var a 2) = SOME (b,sz) /\
     op_taint tn' (Var (u2s_var a 2)) = {} /\
     (!j. b+n-LENGTH str <= j /\ j < b+n+32 ==> j NOTIN tn'.t_mem) /\
@@ -895,7 +895,7 @@ Proof
   strip_tac >>
   `u2s_safe H0 ctx fn cenv cx es a (Var p) b sz inst sr s` by metis_tac[] >>
   drule u2s_final_result >> simp[] >> disch_then drule_all >>
-  disch_then (qspec_then `ty` strip_assume_tac) >>
+  disch_then (qspec_then `cap` strip_assume_tac) >>
   rename1 `run_inst_seq (TAKE 4 (u2s_final a (Var p) n)) s = OK t` >>
   `allocas_from lo s` by (fs[ghost_inv_at_def] >> metis_tac[]) >>
   `lookup_var p s = SOME (n2w b)` by fs[u2s_safe_def, eval_operand_def] >>
@@ -908,7 +908,7 @@ Proof
     (rpt strip_tac >>
      `u2s_safe H ctx fn cenv cx es a (Var p) b sz inst sr s` by metis_tac[] >>
      drule u2s_final_result >> simp[] >> disch_then drule_all >>
-     disch_then (qspec_then `ty` strip_assume_tac) >> gvs[]) >>
+     disch_then (qspec_then `cap` strip_assume_tac) >> gvs[]) >>
   `run_inst_seq_mem_ok (TAKE 4 (u2s_final a (Var p) n)) s` by
     (irule u2s_final_mem_ok >>
      fs[u2s_safe_def, eval_operand_def] >>

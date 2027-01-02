@@ -49,7 +49,8 @@ Proof
       Cases_on `root_ty` >> gvs[subscript_vtype_def,is_word_type_def])
   >- metis_tac[]
   >- (gvs[type_place_target_TopLevelNameTarget] >>
-      Cases_on `root_ty` >> gvs[attribute_type_def,is_word_type_def]) >>
+      Cases_on `root_ty` >> gvs[attribute_type_def,is_word_type_def] >>
+      rename1 `BaseT bt` >> Cases_on `bt` >> gvs[attribute_type_def,is_word_type_def]) >>
   metis_tac[]
 QED
 

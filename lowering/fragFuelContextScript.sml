@@ -105,7 +105,9 @@ Proof
     compile_load_calldata_def, compile_nonreentrant_lock_def,
     compile_nonreentrant_unlock_def, compile_copy_memory_dynamic_def,
     compile_with_byte_offset_def, compile_bytes_data_ptr_def,
-    compile_bytestring_length_def, compile_bytestring_copy_len_def,
+    compile_bytestring_length_def,
+    SIMP_RULE (srw_ss()) [compile_bytestring_rounded_len_def,
+      comp_bind_assoc, comp_bind_return] compile_bytestring_copy_len_def,
     compile_store_bytestring_def] >>
   fuel_auto [fuel_ok_emit_op, fuel_ok_emit_void_any, fuel_ok_compile_alloc_buffer,
              fuel_ok_compile_ptr_load, fuel_ok_context_copies,

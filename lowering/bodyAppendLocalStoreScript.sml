@@ -1,6 +1,7 @@
 (* Reassemble a dynamic array's statement-state relation after the two stores. *)
 Theory bodyAppendLocalStore
 Ancestors
+  valueInfMemory[qualified]
   appendMemoryRel placeStore loweringPosts exprLoweringProps
   vyperState[qualified,ignore_grammar] vyperValue vyperTyping
   vyperAST valueEncoding valueEncodingDefs valueEncodingTyping valueEncodingProps
@@ -42,7 +43,11 @@ Theorem append_local_word_store_state:
 Proof
   strip_tac >>
   `all_have_type tv vs` by fs[value_has_type_def] >>
-  `elems_val_wf vs tv /\ val_wf tv v` by metis_tac[value_has_type_val_wf] >>
+  `val_wf (ArrayTV tv (Dynamic cap)) (ArrayV (DynArrayV vs))` by
+    drule_all_then ACCEPT_TAC (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf) >>
+  `elems_val_wf vs tv /\ val_wf tv v` by
+    (conj_tac >- fs[val_wf_def] >>
+     drule_all_then ACCEPT_TAC (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf)) >>
   drule_all_then assume_tac append_memory_word_representation >>
   qmatch_goalsub_abbrev_tac `stmt_state_rel H ctx func cenv cx ff out` >>
   `out = s with vs_memory := out.vs_memory` by

@@ -88,7 +88,9 @@ Proof
   rpt strip_tac >> Cases_on `b` >>
   gvs[get_storage_def, world_after_call_def, Abbr `post`, initial_state_def] >>
   irule (CONJUNCT1 slots_in_range_zero_reads) >>
-  simp[vfmContextTheory.empty_transient_storage_def, empty_storage_def, read_slot_def, lookup_storage_def]
+  simp[vfmContextTheory.empty_transient_storage_def, empty_storage_def, read_slot_def, lookup_storage_def] >>
+  qexistsl_tac [`w2n slot`, `es'.rollback.tStorage tx.target`] >>
+  first_assum ACCEPT_TAC
 QED
 
 Theorem linked_calldata_world_storage_ok:

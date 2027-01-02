@@ -1,5 +1,6 @@
 Theory augAssignFullImmutableDeadMask
 Ancestors
+  valueInfMemory[qualified]
   bodySim exprSimHypsDefs ctorDeployDeadSectionFrame abiCallerTypeEnv
   typedMemoryCopy structFieldsProps valueEncodingProps valueEncodingProofs
   immSectionDead ctorDeployDeadSection
@@ -115,7 +116,7 @@ Proof
     (drule store_lays_out_robust_ptr >> disch_then irule >>
      qexistsl_tac [`dirty`,`s`] >> first_assum ACCEPT_TAC) >>
   `val_in_memory ptv v (off+k) stored` by
-    metis_tac[val_in_memory_transport,value_has_type_memory_wf] >>
+    metis_tac[val_in_memory_transport,(cj 1 valueInfMemoryTheory.typed_value_in_memory_wf)] >>
   `type_memory_size ptv = 32` by fs[store_lays_out_def] >>
   `!b n. b+n <= off+k \/ off+k+type_memory_size ptv <= b ==>
     mem_bytes_at b n stored = mem_bytes_at b n mix` by
@@ -137,7 +138,7 @@ Proof
   `value_has_type itv new` by
     (drule mem_path_offset_sound >> strip_tac >>
      metis_tac[assign_subscripts_type_path_preserves_type]) >>
-  metis_tac[val_in_memory_transport,value_has_type_memory_wf]
+  metis_tac[val_in_memory_transport,(cj 1 valueInfMemoryTheory.typed_value_in_memory_wf)]
 QED
 
 Theorem augassign_immutable_path_dead_mask:

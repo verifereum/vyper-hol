@@ -1,6 +1,7 @@
 (* Preserve an initialized array prefix while a recursive child writes scratch. *)
 Theory abiDecoderArrayScratch
 Ancestors
+  valueInfMemory
   abiDecoderArrayInvariant abiDecoderArrayPrefix abiDecoderArraySlice
   abiDecoderFrame abiDecoderFrameCompose abiDecoderContract
   valueEncodingProps valueEncodingProofs valueEncodingTyping valueEncoding valueEncodingDefs
@@ -25,7 +26,7 @@ Theorem abi_decode_footprint_frame_preserves_elements:
   elems_in_memory vs off tv after.vs_memory
 Proof
   strip_tac >>
-  `elems_val_wf vs tv` by (drule_all (cj 4 value_has_type_val_wf) >> simp[]) >>
+  `elems_val_wf vs tv` by (drule_all (cj 4 typed_value_in_memory_wf) >> simp[]) >>
   drule_all abi_decode_footprint_frame_slice >> strip_tac >>
   irule (cj 3 val_in_memory_mem_agree_proof) >> simp[] >>
   qexists_tac `before.vs_memory` >> simp[]

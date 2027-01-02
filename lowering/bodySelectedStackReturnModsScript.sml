@@ -114,6 +114,10 @@ Theorem selected_stack_operand_type[local]:
   post_value_type ce e = ty
 Proof
   simp[type_stmt_return_some_iff] >> strip_tac >>
+  `~is_inf_bytestring_type ty` by
+    (Cases_on `ty` >> gvs[] >> rename1 `BaseT bt` >> Cases_on `bt` >>
+     gvs[returns_stack_count_def, is_word_type_def]) >>
+  fs[bounded_return_type_widens_to] >>
   `expr_type e = ty` by metis_tac[stack_return_widens_eq] >>
   `well_formed_type env.type_defs (expr_type e)` by
     metis_tac[expr_sim_inv_mods_env, checked_expr_type_well_formed] >>

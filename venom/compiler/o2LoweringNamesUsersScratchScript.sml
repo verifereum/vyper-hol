@@ -17,6 +17,9 @@ Ancestors
   deployUnitProducers
   list rich_list pred_set relation arithmetic
 
+val flat_bytestring_copy_len = SIMP_RULE (srw_ss()) [compile_bytestring_rounded_len_def,
+  comp_bind_assoc, fragFuelTheory.comp_bind_return] compile_bytestring_copy_len_def;
+
 Theorem restore_loop_counter_excluded:
   root NOTIN counters /\
   (!i v. MEM i (fn_insts fn) /\ MEM v i.inst_outputs /\ v IN counters ==>
@@ -1521,7 +1524,7 @@ Proof
       >- (qpat_assum `is_word_type dt` (fn th => simp_tac bool_ss [th,compile_store_memory_typed_word]) >> RESTORE_READ_SEQUENCE []) >>
       Cases_on `is_bytestring_type dt /\ is_bytestring_type sty`
       >- (qpat_assum `is_bytestring_type dt /\ is_bytestring_type sty`
-          (fn th => simp_tac bool_ss [th,compile_store_memory_typed_bytes,compile_store_bytestring_def,compile_bytestring_copy_len_def]) >> RESTORE_READ_SEQUENCE []) >>
+          (fn th => simp_tac bool_ss [th,compile_store_memory_typed_bytes,compile_store_bytestring_def,flat_bytestring_copy_len]) >> RESTORE_READ_SEQUENCE []) >>
       Cases_on `acyclic_struct_metadata cenv.ce_struct_fields`
       >- (qpat_assum `acyclic_struct_metadata _` (fn th => simp_tac bool_ss [th,compile_store_memory_typed_valid]) >>
           qpat_assum `~is_word_type dt` (fn th => simp_tac bool_ss [th]) >>
@@ -4486,7 +4489,7 @@ Triviality restore_mcopy_bytes:
   (!v. dst = Var v ==> MEM (Var v) args) ==>
   ^restore_mcopy_unit args (compile_store_bytestring src dst) (K [])
 Proof
-  strip_tac >> simp_tac bool_ss [compile_store_bytestring_def,compile_bytestring_copy_len_def] >>
+  strip_tac >> simp_tac bool_ss [compile_store_bytestring_def,flat_bytestring_copy_len] >>
   RESTORE_MCOPY_SEQUENCE []
 QED
 
@@ -4759,7 +4762,7 @@ Proof
   rpt conj_tac
   >- (Cases_on `n` >> simp_tac bool_ss [compile_copy_memory_def] >> RESTORE_OPCODE_TAC restore_nonnop [])
   >- (simp_tac bool_ss [compile_copy_memory_dynamic_def] >> RESTORE_OPCODE_TAC restore_nonnop []) >>
-  simp_tac bool_ss [compile_store_bytestring_def,compile_bytestring_copy_len_def] >> RESTORE_OPCODE_TAC restore_nonnop []
+  simp_tac bool_ss [compile_store_bytestring_def,flat_bytestring_copy_len] >> RESTORE_OPCODE_TAC restore_nonnop []
 QED
 
 Triviality restore_noncopy_latch:

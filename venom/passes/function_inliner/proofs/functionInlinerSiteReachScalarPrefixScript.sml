@@ -25,7 +25,8 @@ Proof
   drule_all inl_reach_prefix_source >> strip_tac >>
   drule_all inl_reach_prefix_source_inst >> strip_tac >>
   `~MEM s.rc_inst.inst_opcode [JMP;JNZ;PHI;INVOKE;RET;RETFMP]` by
-    (Cases_on `s.rc_inst.inst_opcode` >> fs[inl_scalar_opcode_def, scalar_binary_opcode_def, is_read0_opcode_def]) >>
+    (qpat_x_assum `inl_scalar_opcode _` mp_tac >>
+     Cases_on `s.rc_inst.inst_opcode` >> simp[NoAsms, inl_scalar_opcode_def, scalar_binary_opcode_def, is_read0_opcode_def]) >>
   `s.rc_inst.inst_opcode <> PHI` by fs[MEM] >>
   `w.rw_coframes = [] /\ s.rc_fn = site.site_caller ==>
     ~(s.rc_state.vs_current_bb = site.site_block.bb_label /\ s.rc_state.vs_inst_idx = site.site_index)` by
@@ -50,7 +51,7 @@ Proof
   qpat_x_assum `inl_scalar_opcode _` mp_tac >>
   simp[inst_wf_def] >>
   Cases_on `s.rc_inst.inst_opcode` >>
-  simp[inl_scalar_opcode_def, scalar_binary_opcode_def, is_read0_opcode_def] >>
+  simp[NoAsms, inl_scalar_opcode_def, scalar_binary_opcode_def, is_read0_opcode_def] >>
   fs[is_param_opcode_def]
 QED
 

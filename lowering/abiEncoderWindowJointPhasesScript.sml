@@ -1266,7 +1266,9 @@ Theorem window_child_prefix_joint:
   not_fresh_at st dst /\ not_fresh_at st dp /\
   ptr_covers G tn dst s bound /\ ptr_covers G tn dp s 32 /\
   ho + 32 <= bound /\ off <= bound /\
-  d + bound <= s.vs_alloca_next /\
+  (d + bound <= s.vs_alloca_next \/
+    (ctx_has_dalloca ctx /\ w2n s.vs_initial_fmp <= d /\
+     d + bound <= w2n s.vs_fmp)) /\
   slot + 32 <= s.vs_alloca_next /\
   mem_word_at slot s.vs_memory = n2w off /\
   (!i. slot <= i /\ i < slot + 32 ==> i NOTIN tn.t_mem) /\
@@ -1303,9 +1305,11 @@ Theorem window_child_prefix_joint:
     !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,G',tn')
 Proof
-  strip_tac >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all window_child_prefix_context >> strip_tac >>
   `s.vs_alloca_next < dimword (:256)` by metis_tac[alloca_room_next_lt] >>
+  `w2n s.vs_fmp < dimword (:256)` by simp[wordsTheory.w2n_lt] >>
+  `d + bound < dimword (:256)` by (qpat_assum `_ \/ _` mp_tac >> decide_tac) >>
   `slot < dimword (:256)` by decide_tac >>
   `eval_operand (Lit (n2w ho)) s = SOME (n2w ho)` by simp[eval_operand_def] >>
   drule_all window_emit_add_pure >> strip_tac >>
@@ -1643,7 +1647,9 @@ Theorem window_child_suffix_joint:
   ptr_covers G tn head s 32 /\ ptr_covers G tn dp s 32 /\
   op_taint tn offset = {} /\ op_taint tn len = {} /\
   FLOOKUP s.vs_allocas site = SOME (slot,32) /\
-  h + 32 <= s.vs_alloca_next /\
+  (h + 32 <= s.vs_alloca_next \/
+    (ctx_has_dalloca ctx /\ w2n s.vs_initial_fmp <= h /\
+     h + 32 <= w2n s.vs_fmp)) /\
   slot + 32 <= s.vs_alloca_next /\
   venomMemDefs$regions_disjoint (h,32) (slot,32) /\
   alloca_inv s /\ alloca_room ctx func s /\
@@ -1677,8 +1683,10 @@ Theorem window_child_suffix_joint:
     !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,G',tn')
 Proof
-  strip_tac >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
   `s.vs_alloca_next < dimword (:256)` by metis_tac[alloca_room_next_lt] >>
+  `w2n s.vs_fmp < dimword (:256)` by simp[wordsTheory.w2n_lt] >>
+  `h + 32 < dimword (:256)` by (qpat_assum `_ \/ _` mp_tac >> decide_tac) >>
   `h < dimword (:256) /\ slot < dimword (:256)` by decide_tac >>
   `!x. Var dp = Var x \/ len = Var x ==> not_fresh_at st x` by metis_tac[] >>
   drule_all abi_encode_framed_child_suffix_steps_strong >> strip_tac >>
@@ -1891,29 +1899,36 @@ Proof
      POP_ASSUM_LIST (K ALL_TAC) >> rw[fn_has_code_def, IS_PREFIX_APPEND] >>
      qexists_tac `bb` >> qpat_x_assum `bb.bb_instructions = _` SUBST1_TAC >>
      asm_rewrite_tac[GSYM APPEND_ASSOC, DROP_LENGTH_APPEND] >> simp_tac (srw_ss()) []) >>
-  `run_inst_seq_mem_ok [i1;i2;i3] s` by
+  `run_inst_seq_mem_ok [i2;i3] u` by
     (pure_rewrite_tac[fragExecMemTheory.run_inst_seq_mem_ok_def] >>
-     qpat_assum `step_inst_base i1 s = OK u` (fn th => pure_rewrite_tac[th]) >> simp[NoAsms] >>
      qpat_assum `step_inst_base i2 u = OK v` (fn th => pure_rewrite_tac[th]) >> simp[NoAsms] >>
      qpat_assum `step_inst_base i3 v = OK raw` (fn th => pure_rewrite_tac[th]) >> simp[NoAsms] >>
-     simp[Abbr `i1`, Abbr `i2`, Abbr `i3`,
-       unitTransformDefsTheory.inst_mem_below_frontier_def,
+     simp[NoAsms, Abbr `i2`, Abbr `i3`, unitTransformDefsTheory.inst_mem_below_frontier_def,
        memSafeRunTheory.inst_dload_in_section_def, mk_inst_def,
        contextCodegenRelTheory.source_memory_read_ranges_def,
        codegenRelTheory.source_memory_write_ranges_def,
-       codegenRelTheory.fixed_source_write_range_def,
-       w2n_n2w, LESS_MOD, eval_operand_def] >>
-     `lookup_var head s = SOME (n2w h) /\
-      lookup_var dp v = SOME (n2w slot)` by metis_tac[eval_operand_def] >>
-     simp[w2n_n2w, LESS_MOD, mstore_def, write_memory_with_expansion_def,
-       update_var_def, lookup_var_def, FLOOKUP_UPDATE] >>
-     `FLOOKUP s.vs_vars head = SOME (n2w h)` by
-       (qpat_assum `eval_operand (Var head) s = _`
-          (mp_tac o REWRITE_RULE [eval_operand_def, lookup_var_def]) >> simp[]) >>
-     `FLOOKUP s.vs_vars dp = SOME (n2w slot)` by
-       (qpat_assum `eval_operand (Var dp) s = _`
-          (mp_tac o REWRITE_RULE [eval_operand_def, lookup_var_def]) >> simp[]) >>
-     simp[w2n_n2w, LESS_MOD]) >>
+       codegenRelTheory.fixed_source_write_range_def, w2n_n2w, LESS_MOD] >>
+     qpat_assum `eval_operand (Var dp) v = _` (fn th => pure_rewrite_tac[th]) >>
+     qpat_assum `eval_operand next v = _` (fn th => pure_rewrite_tac[th]) >>
+     simp[mstore_def, write_memory_with_expansion_def, update_var_def, w2n_n2w, LESS_MOD]) >>
+  `!pre i post u'. [i1;i2;i3] = pre ++ i::post /\
+    run_inst_seq pre s = OK u' ==> memSafeRun$mem_safe_step 0 ctx i u'` by
+    (rpt gen_tac >> Cases_on `pre` >> simp[run_inst_seq_def]
+     >- (rpt strip_tac >> fs[Abbr `i1`] >> gvs[] >>
+         simp[memSafeRunTheory.mem_safe_step_non_invoke,
+       memSafeRunTheory.inst_dload_in_section_def,
+       unitTransformDefsTheory.dalloca_no_wrap_def,
+       unitTransformDefsTheory.inst_mem_below_frontier_def,
+       unitTransformDefsTheory.inst_mem_below_frontiers_def,
+       mk_inst_def, contextCodegenRelTheory.source_memory_read_ranges_def,
+       codegenRelTheory.source_memory_write_ranges_def,
+       codegenRelTheory.fixed_source_write_range_def, w2n_n2w, LESS_MOD] >>
+         decide_tac) >>
+     qpat_assum `run_inst_seq_mem_ok [i2;i3] u`
+       (mp_then Any mp_tac (Q.INST [`ctx` |-> `ctx:venom_context`] run_inst_seq_mem_ok_mem_safe)) >>
+     simp[NoAsms, Abbr `i2`, Abbr `i3`, mk_inst_def] >>
+     disch_tac >> disch_then (CONJUNCTS_THEN2 strip_assume_tac mp_tac) >>
+     gvs[] >> metis_tac[]) >>
   `run_inst_seq [i1;i2;i3] s = OK raw` by metis_tac[] >>
   `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (s,G,tn) []
@@ -1923,18 +1938,7 @@ Proof
      `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode) [i1;i2;i3]` by
        simp[Abbr `i1`, Abbr `i2`, Abbr `i3`, mk_inst_def, is_terminator_def] >>
      `inst_seq_ptr F D lo ctx func PG G tn [i1;i2;i3] s G3 tn3` by metis_tac[] >>
-     `(ptrDiscipline$ctx_has_dalloca ctx ==>
-       !pre i post u. [i1;i2;i3] = pre ++ i::post /\
-         run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u /\
-           (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
-       (rpt disch_tac >> rpt gen_tac >> strip_tac >>
-        `MEM i [i1;i2;i3]` by metis_tac[MEM_APPEND, MEM] >>
-        qpat_x_assum `MEM i [i1;i2;i3]`
-          (strip_assume_tac o SIMP_RULE (srw_ss()) []) >>
-        `i.inst_opcode <> DALLOCA` by simp[Abbr `i1`, Abbr `i2`, Abbr `i3`, mk_inst_def] >>
-        asm_simp_tac bool_ss [memSafeRunTheory.dalloca_no_wrap_non_dalloca,
-                              memSafeRunTheory.dalloca_size_bound_non_dalloca]) >>
-     drule_all run_inst_seq_gas_origin_ptr_path >>
+     drule_all run_inst_seq_gas_origin_ptr_path_mem_safe >>
      simp_tac (srw_ss()) [Abbr `i1`, Abbr `i2`, Abbr `i3`, mk_inst_def] >>
      asm_rewrite_tac[] >> metis_tac[]) >>
   `t3.vs_inst_idx = LENGTH en.cs_current_insts` by simp[] >>

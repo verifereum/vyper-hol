@@ -9,7 +9,7 @@ Ancestors
   defaultDispatchModsGetter vyperImportRefsProps vyperTypeContract alist
   runtimePeakScopedSuppliersScratch[qualified]
   o2LoweredReturnBoundDefsScratch linkedStructFields linkedStructMemorySize
-  placeRelayoutSemantic vyperTypeContractContext words finite_map
+  annassignRelayoutSource[qualified] placeRelayoutSemantic vyperTypeContractContext words finite_map
   runtimePeakMemoryStmt[qualified] runtimePeakMemoryPackage[qualified]
   entryStateRel[qualified] entryLocals[qualified] calldataRegistrationExec[qualified]
   loweringFunctionOpcodes[qualified] stmtLowering[qualified]
@@ -61,7 +61,7 @@ Theorem o2_dynamic_return_buffer_bound:
     evaluate_type tenv ty = SOME tv /\
     is_abi_dynamic ce.ce_struct_fields ty ==>
     32 <= vyper_abi_size_bound tenv ty /\
-    64 <= (update_cenv_ret_abi ce ty).ce_max_return_size
+    (~is_inf_bytestring_type ty ==> 64 <= (update_cenv_ret_abi ce ty).ce_max_return_size)
 Proof
   rpt strip_tac >>
   drule_all abi_props_vyper_typed >> strip_tac >>
@@ -139,8 +139,10 @@ Proof
        (update_cenv_ret_abi ce ret).ce_max_return_size /\
      (update_cenv_ret_abi start_env ret).ce_ret_enc_info =
        (update_cenv_ret_abi ce ret).ce_ret_enc_info` by
-    (qpat_x_assum `ce = _` kall_tac >> simp[return_source_abi_fields] >>
-     rpt strip_tac >> irule type_to_abi_enc_info_struct_fields >> simp[]) >>
+    (qpat_x_assum `ce = _` kall_tac >> conj_tac
+     >- (Cases_on `is_inf_bytestring_type ret` >- simp[update_cenv_ret_abi_def] >>
+         simp[return_source_abi_fields]) >>
+     simp[return_source_abi_fields] >> irule type_to_abi_enc_info_struct_fields >> simp[]) >>
   gvs[update_cenv_nonreentrant_def]
 QED
 
@@ -232,14 +234,16 @@ Theorem o2_classified_return_type_assignable:
      exports_ok layouts addr mods exps /\
      classify_functions_unit mods exps = (exts,ints,fb,ctor,imp_ctors) /\
      MEM (src,(mut,nr,rr,name,args,dflts,ret,body)) exts ==>
-     ret = NoneT \/ assignable_type (type_env_all_modules mods) ret) /\
+     ret = NoneT \/ assignable_type (type_env_all_modules mods) ret \/
+     is_inf_bytestring_type ret) /\
   (!layouts addr mods art exps exts ints fb ctor imp_ctors
     src mut nr rr name args dflts ret body.
      check_contract F layouts addr mods = SOME art /\
      exports_ok layouts addr mods exps /\
      classify_functions_unit mods exps = (exts,ints,fb,ctor,imp_ctors) /\
      fb = SOME (src,(mut,nr,rr,name,args,dflts,ret,body)) ==>
-     ret = NoneT \/ assignable_type (type_env_all_modules mods) ret)
+     ret = NoneT \/ assignable_type (type_env_all_modules mods) ret \/
+     is_inf_bytestring_type ret)
 Proof
   conj_tac >> rpt gen_tac >> strip_tac
   >- (drule check_contract_main_module_present >> strip_tac >>
@@ -292,7 +296,9 @@ Theorem return_layout_copy_at_32[local]:
   (update_cenv_ret_abi ce ty).ce_ret_enc_info =
     AbiCopy (update_cenv_ret_abi ce ty).ce_max_return_size
 Proof
-  strip_tac >> Cases_on `is_abi_dynamic ce.ce_struct_fields ty`
+  strip_tac >> Cases_on `is_inf_bytestring_type ty`
+  >- gvs[update_cenv_ret_abi_def, wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >>
+  Cases_on `is_abi_dynamic ce.ce_struct_fields ty`
   >- (`?tv. evaluate_type tenv ty = SOME tv` by
         metis_tac[assignable_type_well_formed, well_formed_type_def, optionTheory.IS_SOME_EXISTS] >>
       drule_all o2_dynamic_return_buffer_bound >> strip_tac >>
@@ -302,7 +308,7 @@ Proof
          simp[wordsTheory.dimword_def]) >>
       `32 < dimword (:256)` by simp[wordsTheory.dimword_def] >>
       qpat_x_assum `n2w ret_max_bound = (32w:bytes32)` mp_tac >>
-      simp[wordsTheory.n2w_11, arithmeticTheory.LESS_MOD] >> decide_tac) >>
+      simp[wordsTheory.n2w_11, arithmeticTheory.LESS_MOD] >> strip_tac >> fs[]) >>
   drule_all o2_static_encoder_copy_length >> strip_tac >>
   simp[return_source_abi_fields]
 QED
@@ -327,7 +333,7 @@ Proof
       match_mp_tac (Q.INST [`tenv` |-> `type_env_all_modules mods`] return_layout_copy_at_32) >>
       simp[]) >>
   `assignable_type (type_env_all_modules mods) src` by
-    metis_tac[cj 1 arg_type_fits_source_well_formed, cj 1 arg_type_fits_source_assignable,
+    metis_tac[cj 1 arg_type_fits_source_well_formed, cj 1 annassignRelayoutSourceTheory.arg_type_fits_source_assignable,
       assignable_type_well_formed] >>
   `(update_cenv_ret_abi ce src).ce_max_return_size <=
       (update_cenv_ret_abi ce ty).ce_max_return_size` by
@@ -365,7 +371,8 @@ Overload group_return_ok[local] = ``\g.
 Theorem runtime_package_body_bound[local]:
   contract_namespaces_ok F mods /\
   ce.ce_struct_fields = make_struct_fields_map_mods mods /\
-  (ty = NoneT \/ assignable_type (type_env_all_modules mods) ty) /\
+  (ty = NoneT \/ assignable_type (type_env_all_modules mods) ty \/
+   is_inf_bytestring_type ty) /\
   (ret = if ty = NoneT then NONE else SOME ty) /\
   (stmts_valued_return stmts /\ ~ce.ce_raw_return /\ ~is_word_type ty ==>
      ce.ce_max_return_size < 2 ** 64) /\
@@ -376,6 +383,15 @@ Theorem runtime_package_body_bound[local]:
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >> Cases_on `ty = NoneT`
   >- fs[cenv_return_bound_ok_def, cj 3 compileEnvTheory.is_word_type_def] >>
+  Cases_on `is_inf_bytestring_type ty`
+  >- (gvs[] >> strip_tac >>
+      `(update_cenv_ret_abi ce ty).ce_max_return_size = 0` by simp[update_cenv_ret_abi_def] >>
+      simp[cenv_return_bound_ok_def] >> rpt strip_tac >>
+      gvs[wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >>
+      Cases_on `ty` >> gvs[] >> rename1 `is_inf_bytestring_type (BaseT bt)` >>
+      Cases_on `bt` >> gvs[] >> Cases_on `src` >> gvs[arg_type_fits_def] >>
+      rename1 `arg_type_fits (BaseT sbt) _` >> Cases_on `sbt` >> gvs[arg_type_fits_def] >>
+      rename1 `BytesT bd` >> Cases_on `bd` >> gvs[arg_type_fits_def]) >>
   gvs[] >> strip_tac >>
   match_mp_tac (Q.INST [`mods` |-> `mods`] runtime_cenv_return_bound) >> simp[]
 QED
@@ -540,6 +556,8 @@ Proof
   `!t. type_to_abi_enc_info c.ce_struct_fields c' t =
        type_to_abi_enc_info c.ce_struct_fields c t` by
     (gen_tac >> irule type_to_abi_enc_info_struct_fields >> simp[]) >>
+  `!t. (update_cenv_ret_abi c' t).ce_max_return_size =
+       (update_cenv_ret_abi c t).ce_max_return_size` by simp[update_cenv_ret_abi_def] >>
   asm_simp_tac (srw_ss()) [cenv_return_bound_ok_def, DISJ_IMP_THM,
     FORALL_AND_THM, PULL_EXISTS, return_source_abi_fields]
 QED

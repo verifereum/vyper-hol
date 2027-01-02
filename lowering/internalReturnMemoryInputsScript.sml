@@ -32,7 +32,7 @@ QED
 (* An internal call's allocated layout is its declared result type.
    Its post uses the annotation only when the two layouts read alike. *)
 Theorem internal_return_buffer_value_layout:
-  expr_sim_inv cenv cx env es /\
+  expr_sim_inv cenv cx env es /\ ~is_inf_bytestring_type ret /\
   IS_SOME (type_stmt env ret (Return (SOME e))) /\
   call_evaluation_safe cx (int_calls_stmt (Return (SOME e))) /\
   bind (eval_expr cx e) (read_result cx) (es with gas_obs := g) =
@@ -53,7 +53,8 @@ Proof
   `env.type_defs = get_tenv cx` by
     gvs[expr_sim_inv_def,env_consistent_def,env_context_consistent_def] >>
   `well_typed_expr env e /\ type_widens_to (get_tenv cx) (expr_type e) ret` by
-    gvs[type_stmt_def,AllCaseEqs()] >>
+    (Cases_on `ret` >> TRY (rename1 `BaseT bt` >> Cases_on `bt`) >>
+     gvs[type_stmt_def, AllCaseEqs(), is_inf_bytestring_type_def, return_type_widens_to_def]) >>
   drule_all return_value_typed >> strip_tac
   >- (`post_value_type cenv e = expr_type e` by metis_tac[post_value_type_lowered] >>
       qexistsl_tac [`tv`,`tv`] >> asm_rewrite_tac[]) >>
@@ -79,7 +80,7 @@ Proof
 QED
 
 Theorem internal_return_buffer_value_layout_typed:
-  expr_sim_inv cenv cx env es /\
+  expr_sim_inv cenv cx env es /\ ~is_inf_bytestring_type ret /\
   IS_SOME (type_stmt env ret (Return (SOME e))) /\
   alloc_limits_expr cenv e /\
   call_evaluation_safe cx (int_calls_stmt (Return (SOME e))) /\
@@ -110,7 +111,8 @@ Proof
   `env.type_defs = get_tenv cx` by
     fs[env_consistent_def,env_context_consistent_def] >>
   `well_typed_expr env e /\ type_widens_to (get_tenv cx) (expr_type e) ret` by
-    fs[type_stmt_def,AllCaseEqs()] >>
+    (Cases_on `ret` >> TRY (rename1 `BaseT bt` >> Cases_on `bt`) >>
+     gvs[type_stmt_def, AllCaseEqs(), is_inf_bytestring_type_def, return_type_widens_to_def]) >>
   `!id t. FLOOKUP env.var_types id = SOME t ==>
           well_formed_type env.type_defs t` by
     metis_tac[well_formed_type_def, exprSimSourceTheory.env_consistent_var_type_evaluates] >>

@@ -275,6 +275,7 @@ Proof
     (rpt gen_tac >> strip_tac >> conj_tac >>
      irule eval_operand_update_not_fresh >> qexists_tac `sa` >> simp[]) >>
   gvs[compile_store_bytestring_def, compile_bytestring_copy_len_def,
+      compile_bytestring_rounded_len_def,
       emit_op_def, emit_void_def, comp_bind_def, comp_ignore_bind_def,
       fresh_id_def, fresh_var_def, emit_def, comp_return_def, LET_THM] >>
   simp[emitted_insts_def, same_blocks_def, DROP_APPEND1,

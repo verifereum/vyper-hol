@@ -88,47 +88,26 @@ Theorem zero_slot_write_storage_frame:
   !b'. get_storage cx st' b' = get_storage cx st b'
 Proof
   rpt strip_tac >>
-  drule (CONJUNCT1 vyperTypingTheory.value_has_type_equiv) >> strip_tac >>
-  Cases_on `encode_value tv v` >> gvs[] >>
+  Cases_on `encode_value tv v` >> gvs[vyperStorageBackendTheory.write_storage_slot_eq] >>
+  Cases_on `cx.txn.is_static` >> gvs[] >>
   `x = []` by
     (Cases_on `x` >> simp[] >>
      qpat_x_assum `encode_value _ _ = SOME _` mp_tac >>
      simp[] >> strip_tac >>
      drule (CONJUNCT1 vyperEncodeDecodeTheory.encode_writes_bounded) >>
      simp[] >> metis_tac[]) >>
-  Cases_on `cx.txn.is_static` >>
-  gvs[vyperStorageBackendTheory.write_storage_slot_eq,
-      vyperStorageTheory.apply_writes_def] >>
+  gvs[vyperStorageTheory.apply_writes_def] >>
   Cases_on `b = b'` >> gvs[]
   >- simp[vyperStorageBackendTheory.get_storage_after_set] >>
   simp[vyperStorageBackendTheory.get_storage_after_set_other]
 QED
 
-Theorem zero_read_slots_in_range_mutual[local]:
-  (!storage off tv.
-     (!n. read_slot storage n = 0w) ==>
-     slots_in_range storage off tv) /\
-  (!storage off tvs.
-     (!n. read_slot storage n = 0w) ==>
-     tuple_slots_in_range storage off tvs) /\
-  (!storage off tv n.
-     (!m. read_slot storage m = 0w) ==>
-     static_slots_in_range storage off tv n) /\
-  (!storage off tv n.
-     (!m. read_slot storage m = 0w) ==>
-     dyn_slots_in_range storage off tv n) /\
-  (!storage off fields.
-     (!n. read_slot storage n = 0w) ==>
-     struct_slots_in_range storage off fields)
-Proof
-  ho_match_mp_tac vyperLookupStorageTheory.slots_in_range_ind >>
-  rpt conj_tac >> rpt gen_tac >> strip_tac >>
-  PURE_ONCE_REWRITE_TAC[vyperLookupStorageTheory.slots_in_range_def] >>
-  gvs[vyperLookupStorageTheory.word_slot_canonical_zero] >>
-  metis_tac[]
-QED
-
 Theorem zero_read_storage_contract_storage_well_formed:
+  ((!mid n b off tv. storage_var_info cx mid n = SOME (b,off,tv) ==>
+      slots_in_range empty_storage off tv) /\
+   (!mid n subs b slot tv.
+      declared_storage_region cx mid n subs = SOME (b,slot,tv) ==>
+      slots_in_range empty_storage (w2n slot) tv)) /\
   (!b n. read_slot (get_storage cx st b) n = 0w) ==>
   contract_storage_well_formed cx st
 Proof
@@ -136,19 +115,25 @@ Proof
        vyperLookupStorageTheory.well_formed_storage_def,
        vyperLookupStorageTheory.storage_var_in_range_def,
        vyperStorageBackendTheory.get_storage_backend_eq] >>
-  metis_tac[zero_read_slots_in_range_mutual]
+  metis_tac[CONJUNCT1 vyperLookupStorageTheory.slots_in_range_zero_reads]
 QED
 
 Theorem constructor_entry_contract_storage_well_formed:
+  ((!mid n b off tv. storage_var_info cx mid n = SOME (b,off,tv) ==>
+      slots_in_range empty_storage off tv) /\
+   (!mid n subs b slot tv.
+      declared_storage_region cx mid n subs = SOME (b,slot,tv) ==>
+      slots_in_range empty_storage (w2n slot) tv)) /\
   (!n. read_slot (am.tStorage cx.txn.target) n = 0w) /\
   (!n. read_slot ((am.accounts cx.txn.target).storage) n = 0w) ==>
   contract_storage_well_formed cx
     (initial_state am [scope] with <|outcomes := orc; requests := rqs; gas_obs := gobs|>)
 Proof
-  strip_tac >> irule zero_read_storage_contract_storage_well_formed >>
-  Cases >>
-  gvs[vyperStorageBackendTheory.get_storage_def,
-      vyperInterpreterTheory.initial_state_def]
+  strip_tac >> irule zero_read_storage_contract_storage_well_formed >> rpt conj_tac
+  >- (Cases >>
+      gvs[vyperStorageBackendTheory.get_storage_def,
+          vyperInterpreterTheory.initial_state_def]) >>
+  first_assum ACCEPT_TAC
 QED
 
 Definition protected_storage_calls_preserve_def:

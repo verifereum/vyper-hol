@@ -47,6 +47,31 @@ Proof
   strip_tac >> drule_all log_data_layout_typed_tuple >> strip_tac >>
   `vyper_to_abi (get_tenv cx) (TupleT tys) (ArrayV (TupleV vs)) = SOME (ListV avs)` by
     simp[Once vyper_to_abi_def] >>
+  `value_no_inf tv (ArrayV (TupleV vs))` by
+    (Cases_on `tys`
+     >- gvs[vyperValueTheory.evaluate_type_def,
+            value_has_type_def, inf_leaves_ok_def] >>
+     `EVERY (assignable_type (get_tenv cx)) (h::t)` by
+       (qpat_assum `EVERY supported_scalar_type (h::t)`
+          (assume_tac o PURE_REWRITE_RULE [listTheory.EVERY_EL]) >>
+        qpat_assum `LIST_REL _ (h::t) _`
+          (strip_assume_tac o PURE_REWRITE_RULE [listTheory.LIST_REL_EL_EQN]) >>
+        simp_tac bool_ss [listTheory.EVERY_EL] >> qx_gen_tac `i` >> strip_tac >>
+        `well_formed_type (get_tenv cx) (EL i (h::t))` by
+          metis_tac[vyperTypeSystemTheory.well_formed_type_def, optionTheory.IS_SOME_EXISTS] >>
+        `supported_scalar_type (EL i (h::t))` by metis_tac[] >>
+        Cases_on `EL i (h::t)` >>
+        gvs[vyperTypeSystemTheory.assignable_type_def, supported_scalar_type_def,
+            supported_word_type_def, supported_string_type_def] >>
+        rename1 `well_formed_type _ (BaseT bt)` >> Cases_on `bt` >>
+        gvs[supported_word_type_def, supported_string_type_def] >>
+        rename1 `BytesT bound` >> Cases_on `bound` >>
+        gvs[supported_word_type_def, supported_string_type_def]) >>
+     `assignable_type (get_tenv cx) (TupleT (h::t))` by
+       simp[vyperTypeSystemTheory.assignable_type_def, vyperTypeSystemTheory.well_formed_type_def] >>
+     metis_tac[vyperTypeValuesTheory.assignable_type_evaluate_no_inf]) >>
+  `inf_leaves_ok abi_inf_leaf_fits tv (ArrayV (TupleV vs))` by
+    metis_tac[value_no_inf_imp_inf_leaves_ok] >>
   drule_all (cj 1 vyper_to_abi_enc_length_bound) >>
   drule log_tuple_source_bound >>
   strip_tac >> simp[vyper_abi_size_bound_def, vyper_to_abi_type_def] >>

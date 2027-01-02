@@ -46,7 +46,7 @@ Proof
   `value_has_type tv x /\ typed_val_to_w256 tv x = abi_decode_load CALLDATALOAD sw s` by
     metis_tac[calldata_coherent_word_value] >>
   `d < dimword (:256)` by decide_tac >>
-  `val_wf tv x` by metis_tac[value_has_type_val_wf] >>
+  `val_wf tv x` by metis_tac[cj 1 valueEncodingTypingTheory.value_has_type_val_wf, abiDecoderCoherenceTheory.coherent_decoder_value_no_inf] >>
   `compile_abi_decode_to_buf (Var dstvar) src CALLDATALOAD (Lit 0w) (Lit 0w)
      (DecPrimWord clamp) sa = ((),sb)` by metis_tac[] >>
   drule_all calldata_word_accepted_live >> strip_tac >>

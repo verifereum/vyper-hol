@@ -12,6 +12,9 @@
  *)
 Theory entryArgPtrs
 Ancestors
+  valueCopyBytes[qualified]
+  valueEncodingTyping[qualified]
+  vyperTypeValues[qualified]
   list rich_list finite_map alist
   entryDecodePlanProps entryDecodeProps fragExec
   compileEnv loweringStateRelDefs compileVyper moduleLowering selectorDispatch
@@ -398,11 +401,15 @@ QED
 Theorem bind_arguments_memory_wf:
   !tenv args vals env i tv.
     bind_arguments tenv args vals = SOME env /\ i < LENGTH args /\
+    (is_word_type (SND (EL i args)) \/ assignable_type tenv (SND (EL i args))) /\
     evaluate_type tenv (SND (EL i args)) = SOME tv ==>
     val_wf tv (EL i vals)
 Proof
-  rpt strip_tac >> drule_all bind_arguments_word_arg >> strip_tac >>
-  gvs[] >> irule value_has_type_memory_wf >> simp[]
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all bind_arguments_word_arg >>
+  strip_tac >> gvs[] >> metis_tac[valueCopyBytesTheory.word_type_value_wf,
+    cj 1 valueEncodingTypingTheory.value_has_type_val_wf,
+    vyperTypeValuesTheory.assignable_type_evaluate_no_inf]
 QED
 
 Theorem bind_arguments_initial_local_ptrs:

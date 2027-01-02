@@ -16,7 +16,8 @@ Definition m2v_return_site_fact_def:
            (d.inst_opcode = ADD /\
             ?b c e. d.inst_operands = [Var b; Lit c] /\ c <> 0w /\
               MEM e (fn_insts fn) /\ e.inst_opcode = ALLOCA /\ MEM b e.inst_outputs /\
-              (!i. MEM i (fn_insts fn) /\ MEM b i.inst_outputs ==> i = e)))
+              (!i. MEM i (fn_insts fn) /\ MEM b i.inst_outputs ==> i = e)) \/
+           (d.inst_opcode = DALLOCA))
 End
 
 Theorem m2v_return_site_size_line:
@@ -49,7 +50,14 @@ Proof
     (strip_tac >>
      qpat_x_assum `!i. MEM i (fn_insts fn) /\ MEM v i.inst_outputs ==> i = d`
        (qspec_then `a` mp_tac) >>
-     simp[] >> disch_then SUBST_ALL_TAC >> gvs[]) >>
+     simp[] >> disch_then SUBST_ALL_TAC >> gvs[])
+  >~ [`_ = DALLOCA`]
+  >- (qpat_x_assum `m2v_addr_at _ _ _ v 0w` mp_tac >>
+      simp[Once o2M2vStoreLineScratchTheory.m2v_addr_at_cases] >> strip_tac >> gvs[] >>
+      rename1 `writer.inst_outputs = [v]` >>
+      qpat_x_assum `!i. MEM i (fn_insts fn) /\ MEM v i.inst_outputs ==> i = d`
+        (qspec_then `writer` mp_tac) >>
+      simp[] >> disch_then SUBST_ALL_TAC >> gvs[sccpDefsTheory.is_sccp_foldable_def]) >>
   rename1 `d.inst_operands = [Var b; Lit c]` >>
   `?p. m2v_addr_at k fn ao b p /\ p + c = 0w` by
     (qpat_x_assum `!e u off. _ ==> u = ao /\ off = 0w` kall_tac >>
@@ -187,7 +195,7 @@ Proof
      disch_then (qx_choose_then `d`
        (CONJUNCTS_THEN2 ASSUME_TAC (CONJUNCTS_THEN2 ASSUME_TAC
          (CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC)))) >>
-     `d.inst_opcode <> MCOPY /\ d.inst_opcode <> ASSIGN` by (qpat_x_assum `(_ /\ _) \/ (_ /\ _)` strip_assume_tac >> simp[]) >>
+     `d.inst_opcode <> MCOPY /\ d.inst_opcode <> ASSIGN` by (qpat_x_assum `(_ /\ _) \/ (_ /\ _) \/ _` strip_assume_tac >> simp[]) >>
      qpat_assum `!i. MEM i (fn_insts old) /\ i.inst_opcode <> MCOPY ==> _`
        (qspec_then `d` (fn th => SUBGOAL_THEN (lhand (concl th)) (ASSUME_TAC o MP th)))
      >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
@@ -209,7 +217,7 @@ Proof
          >- (qpat_assum `d'.inst_outputs = _` (fn th => rewrite_tac[th]) >>
              first_assum ACCEPT_TAC)
          >- first_assum ACCEPT_TAC >>
-         qpat_x_assum `(_ /\ _) \/ (_ /\ _)` strip_assume_tac
+         qpat_x_assum `(_ /\ _) \/ (_ /\ _) \/ _` strip_assume_tac
          >- (disj1_tac >> conj_tac
              >- (qpat_assum `d'.inst_opcode = _` (fn th => rewrite_tac[th]) >>
                  first_assum ACCEPT_TAC) >>
@@ -229,8 +237,9 @@ Proof
                       (mp_tac o Q.SPEC `n` o CONJUNCT1 o CONJUNCT2 o MP th)))
                >- first_assum ACCEPT_TAC >>
                disch_then MATCH_MP_TAC >> first_assum ACCEPT_TAC) >>
-             first_assum ACCEPT_TAC) >>
-         disj2_tac >> conj_tac
+             first_assum ACCEPT_TAC)
+         >~ [`c <> 0w`]
+         >- (disj2_tac >> disj1_tac >> conj_tac
          >- (qpat_assum `d'.inst_opcode = _` (fn th => rewrite_tac[th]) >>
              first_assum ACCEPT_TAC) >>
          SUBGOAL_THEN
@@ -262,6 +271,8 @@ Proof
          qexists_tac `sr` >>
          `b' = src` by metis_tac[] >> qpat_x_assum `b' = src` SUBST_ALL_TAC >>
          rpt conj_tac >> first_assum ACCEPT_TAC) >>
+         ntac 2 disj2_tac >> qpat_assum `d'.inst_opcode = _` (fn th => rewrite_tac[th]) >>
+         first_assum ACCEPT_TAC) >>
      qpat_x_assum `v = v0 \/ _` strip_assume_tac >>
      `v0 = dst` by
        (qpat_x_assum `!i v. MEM i (fn_insts old) /\ _ ==> _`
@@ -277,7 +288,7 @@ Proof
      disj1_tac >> conj_tac >- first_assum ACCEPT_TAC >>
      strip_tac >>
      qpat_x_assum `d = di` SUBST_ALL_TAC >>
-     qpat_x_assum `(_ /\ _) \/ (_ /\ _)` strip_assume_tac
+     qpat_x_assum `(_ /\ _) \/ (_ /\ _) \/ _` strip_assume_tac
      >- (`?n. rest0 = [Lit n] /\ w2n n <= 32` by fs[] >>
          qexists_tac `n` >> conj_tac
          >- (qpat_x_assum `!xs ys. _ ==> _`
@@ -390,11 +401,12 @@ Proof
        `\i j. ricf_inst_edit i j /\ ricf_outputs_edit i j`, `j:instruction`]
        listTheory.LIST_REL_MEM_IMP_R)) >> simp[]) >>
   `!i j. ricf_inst_edit i j /\
-      (i.inst_opcode = ALLOCA \/ i.inst_opcode = ADD \/ j.inst_opcode = RETURN) ==>
+      (i.inst_opcode = ALLOCA \/ i.inst_opcode = ADD \/ i.inst_opcode = DALLOCA \/
+       j.inst_opcode = RETURN) ==>
       j = i` by
     (simp[readonlyInvokeCopyFwdPlanTheory.ricf_inst_edit_def] >> rpt strip_tac >> gvs[]) >>
   `!d v. MEM d (fn_insts old) /\
-      (d.inst_opcode = ALLOCA \/ d.inst_opcode = ADD) /\
+      (d.inst_opcode = ALLOCA \/ d.inst_opcode = ADD \/ d.inst_opcode = DALLOCA) /\
       (!i. MEM i (fn_insts old) /\ MEM v i.inst_outputs ==> i = d) ==>
       MEM d (fn_insts new) /\
       (!j. MEM j (fn_insts new) /\ MEM v j.inst_outputs ==> j = d)` by
@@ -429,8 +441,9 @@ Proof
      first_assum ACCEPT_TAC) >>
   qexists_tac `d` >>
   (rpt conj_tac >- first_assum ACCEPT_TAC >- first_assum ACCEPT_TAC >- first_assum ACCEPT_TAC)
-  >- (disj1_tac >> conj_tac >> first_assum ACCEPT_TAC) >>
-  disj2_tac >> conj_tac >- first_assum ACCEPT_TAC >>
+  >- (disj1_tac >> conj_tac >> first_assum ACCEPT_TAC)
+  >~ [`c <> 0w`]
+  >- (disj2_tac >> disj1_tac >> conj_tac >- first_assum ACCEPT_TAC >>
   `MEM e (fn_insts new) /\
     (!j. MEM j (fn_insts new) /\ MEM b j.inst_outputs ==> j = e)` by
     (qpat_assum `!d v. MEM d (fn_insts old) /\ _ ==> _`
@@ -438,7 +451,8 @@ Proof
      rpt conj_tac >- first_assum ACCEPT_TAC >- metis_tac[] >>
      first_assum ACCEPT_TAC) >>
   qexists_tac `b` >> qexists_tac `c` >> qexists_tac `e` >>
-  rpt conj_tac >> first_assum ACCEPT_TAC
+  rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  ntac 2 disj2_tac >> first_assum ACCEPT_TAC
 QED
 
 Triviality ricf_return_site_clear_nops:

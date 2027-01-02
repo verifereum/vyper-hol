@@ -242,22 +242,6 @@ Proof
       arithmeticTheory.ADD1, wordsTheory.word_add_n2w]
 QED
 
-(* A typed source value always has a successful storage write. *)
-Theorem typed_storage_copy_write:
-  !cx tr slot tvt v es.
-    value_has_type tvt v /\ ~cx.txn.is_static ==>
-    ?writes.
-      encode_value tvt v = SOME writes /\
-      write_storage_slot cx tr slot tvt v es =
-        (INL (), set_storage cx es tr
-          (apply_writes slot writes (get_storage cx es tr)))
-Proof
-  rpt gen_tac >> strip_tac >>
-  `IS_SOME (encode_value tvt v)` by
-    metis_tac[value_has_type_equiv] >>
-  Cases_on `encode_value tvt v` >> gvs[write_storage_slot_eq]
-QED
-
 (* The empty shortcut does not evaluate the RHS in generated code. *)
 (* Expose the RHS prefix independently of the later assignment dispatch.
    In particular this interface remains valid when RHS evaluation fails. *)
@@ -1141,7 +1125,8 @@ Proof
   `~cx.txn.is_static` by
     (Cases_on `cx.txn.is_static` >> gvs[write_storage_slot_eq]) >>
   `slot < dimword (:256)` by decide_tac >>
-  `IS_SOME (encode_value tv v)` by metis_tac[value_has_type_equiv] >>
+  `IS_SOME (encode_value tv v)` by
+    (Cases_on `encode_value tv v` >> gvs[write_storage_slot_eq]) >>
   Cases_on `encode_value tv v` >> gvs[] >>
   rename1 `encode_value tv v = SOME writes` >>
   `~vyper_is_dynamic (get_tenv cx) (expr_type e)` by

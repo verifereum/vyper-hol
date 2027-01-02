@@ -116,6 +116,8 @@ Proof
   ho_match_mp_tac abi_decoder_coherent_strongind >> rpt conj_tac
   >- (rpt gen_tac >> strip_tac >> rpt gen_tac >>
       simp_tac bool_ss [Once vyper_to_abi_def] >>
+      `~is_inf_bytestring_type (BaseT bt)` by
+        (Cases_on `bt` >> fs[abi_decoder_scalar_valid_def]) >>
       metis_tac[abi_base_typed_admissible])
   >- (rpt gen_tac >> strip_tac >> Cases_on `v` >>
       simp[value_has_type_def, Once vyper_to_abi_def] >>

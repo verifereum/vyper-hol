@@ -1,6 +1,7 @@
 (* Run the omitted suffix of a selected grouped entry initializer. *)
 Theory groupedKeywordInitialize
 Ancestors
+  valueInfMemory[qualified]
   groupedDefaultCode groupedDefaultEvaluation groupedKeywordOmitted
   bodyFullIfExpReach bodyFullPreds exprBodyPreProps
   exprSimSource exprSimDefs exprSimFullBundleProps exprSimWordArgs
@@ -214,7 +215,7 @@ Resume grouped_omitted_initializers[cons]:
         qpat_assum `MEM row0 (MAP FST kept)` mp_tac >>
         qpat_assum `~MEM aid (MAP FST kept)` (fn neg =>
           qpat_assum `row0 = aid` (fn eq => simp_tac bool_ss [eq,neg]))) >>
-     `val_wf row3 row4` by (irule (cj 1 value_has_type_val_wf) >> first_assum ACCEPT_TAC) >>
+     `val_wf row3 row4` by (fs[bodyPtrDefsTheory.mem_agree_outside_def] >> metis_tac[cj 1 valueInfMemoryTheory.typed_value_in_memory_wf]) >>
      `val_footprint row3 row4 <= type_memory_size row3` by simp[val_footprint_le] >>
      conj_tac >-
        (grouped_initializer_slot_tac `(row0,row1,row2,row3)` >> simp[]) >>
@@ -383,11 +384,11 @@ Resume grouped_supplied_initializers[owners]:
      `MEM row0 (MAP FST kept)` by
        (simp_tac bool_ss [MEM_MAP] >> qexists_tac `(row0,row1,row2,row3,row4)` >> simp[]) >>
      `row0 <> aid` by metis_tac[] >>
-     `val_wf row3 row4` by (irule (cj 1 value_has_type_val_wf) >> first_assum ACCEPT_TAC) >>
+     `val_wf row3 row4` by (fs[bodyPtrDefsTheory.mem_agree_outside_def] >> metis_tac[cj 1 valueInfMemoryTheory.typed_value_in_memory_wf]) >>
      `val_footprint row3 row4 <= type_memory_size row3` by simp[val_footprint_le] >>
      conj_tac
      >- (grouped_initializer_slot_tac `(row0,row1,row2,row3)` >> simp[]) >>
-     simp_tac bool_ss [value_has_type_val_wf] >>
+     asm_simp_tac bool_ss [] >>
      qpat_assum `value_has_type row3 row4` (fn th => rewrite_tac[th]) >>
      mp_tac (Q.INST [`t` |-> `tail_state`,`oid` |-> `row0`,`b` |-> `row2`,
        `n` |-> `type_memory_size row3`,`did` |-> `aid`,`d` |-> `b0`,

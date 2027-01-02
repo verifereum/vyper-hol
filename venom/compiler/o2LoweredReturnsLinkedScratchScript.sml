@@ -6,6 +6,7 @@ Ancestors
   rawReturnMem context moduleLowering immutableDeployExecution[qualified]
   o2LoweredReturnBoundDefsScratch externalReturnBufferedMetadata emitHelperProps
   o2M2vReturnBoundHeadersScratch[qualified] compileVyper[qualified]
+  supportedTraverseFalse[qualified] supportedStmtTraverseFalse[qualified]
 
 val _ = Parse.hide "cond";
 
@@ -21,7 +22,8 @@ Definition lowered_returns_linked_def:
            (d.inst_opcode = ADD /\
             ?b e. d.inst_operands = [Var b; Lit 32w] /\
               MEM e insts /\ e.inst_opcode = ALLOCA /\
-              e.inst_outputs = [b]))
+              e.inst_outputs = [b]) \/
+           (d.inst_opcode = DALLOCA))
 End
 
 Theorem lowered_returns_linked_append:
@@ -336,6 +338,17 @@ val linked_straight_line =
        comp_bind_def, comp_ignore_bind_def, comp_return_def, LET_THM] >>
   rpt strip_tac >> gvs[];
 
+Theorem fits_unbounded[local]:
+  arg_type_fits t u /\ is_inf_bytestring_type t ==> u = t
+Proof
+  strip_tac >>
+  `t = BaseT StringInfT \/ t = BaseT BytesInfT` by
+    (Cases_on `t` >> fs[vyperTypeSystemTheory.is_inf_bytestring_type_def] >>
+     Cases_on `b` >> fs[vyperTypeSystemTheory.is_inf_bytestring_type_def]) >>
+  gvs[] >> Cases_on `u` >> fs[vyperTypeSystemTheory.arg_type_fits_def] >>
+  Cases_on `b` >> fs[vyperTypeSystemTheory.arg_type_fits_def]
+QED
+
 Theorem o2_lowered_return_some_linked:
   !static cenv lctx ty e st x st'.
     ~supported_expr_exists (expr_shape_root_mode static) e /\
@@ -359,6 +372,12 @@ Proof
   linked_stmt_shape lower_value_shape_mode [`cenv`,`ty`,`e`,`T`]
     [`st`,`val_op`,`val_end`] >>
   linked_internal `st` `val_end` >>
+  Cases_on `is_inf_bytestring_type ty`
+  >- (Cases_on `cenv.ce_raw_return`
+      >- cheat (* unbounded byte string, raw return *) >>
+      cheat (* unbounded byte string, returned from a dynamic allocation *)) >>
+  qpat_assum `~is_inf_bytestring_type ty`
+    (fn th => PURE_REWRITE_TAC [th, boolTheory.COND_CLAUSES]) >>
   qabbrev_tac `prim = is_word_type ty` >>
   qabbrev_tac `src_ty = lowered_value_type cenv e` >>
   qabbrev_tac `use_layout = (~cenv.ce_raw_return /\ ~prim /\ src_ty <> ty /\
@@ -491,7 +510,8 @@ Proof
        (qpat_x_assum `cenv_return_bound_ok cenv ty` mp_tac >>
         simp[cenv_return_bound_ok_def] >> strip_tac >>
         Cases_on `src_ty <> ty /\ arg_type_fits src_ty ty`
-        >- (qpat_x_assum `!c. _`
+        >- (`~is_inf_bytestring_type src_ty` by metis_tac[fits_unbounded] >>
+            qpat_x_assum `!c. _`
               (qspec_then `update_cenv_ret_abi cenv src_ty` mp_tac) >>
             simp[return_source_abi_fields, Abbr `info`, Abbr `max_size`] >>
             disch_then match_mp_tac >> disj2_tac >> qexists_tac `src_ty` >> simp[]) >>
@@ -536,6 +556,23 @@ Proof
   linked_segments `st` `st'` [`ready`,`norm_end`,`val_end`]
 QED
 
+(* The links name no mode, and the free mode also lowers unbounded returns. *)
+Theorem linked_free_mode:
+  !mode. ?static. (static ==> mode) /\
+    (!t. static ==> ~is_inf_bytestring_type t) /\
+    (!st cenv. loweringShapeProps$cenv_shape_mode_ok (\v. T) mode st cenv ==>
+               loweringShapeProps$cenv_shape_mode_ok (K T) static st cenv) /\
+    (!ss. ~supported_stmts_expr_exists (expr_shape_root_mode mode) ss ==>
+          ~supported_stmts_expr_exists (expr_shape_root_mode static) ss)
+Proof
+  gen_tac >> qexists_tac `F` >>
+  `expr_shape_root_mode F = (\e. F)` by simp[FUN_EQ_THM, expr_shape_root_mode_def] >>
+  simp[supportedStmtTraverseFalseTheory.supported_stmt_exists_false] >>
+  simp[cenv_shape_mode_ok_def, EVERY_MEM, combinTheory.K_DEF,
+       supportedTraverseFalseTheory.supported_exists_false] >>
+  rpt strip_tac >> res_tac
+QED
+
 Theorem o2_lowered_returns_linked:
   (!static cenv lctx ty ss st x st'.
     ~supported_stmts_expr_exists (expr_shape_root_mode static) ss /\
@@ -551,7 +588,8 @@ Theorem o2_lowered_returns_linked:
     lowered_returns_linked (added_insts st st'))
 Proof
   conj_tac
-  >- (gen_tac >>
+  >- (gen_tac >> rename1 `expr_shape_root_mode mode` >>
+      qspec_then `mode` strip_assume_tac linked_free_mode >>
       `(!cenv lctx ty stmt st x st'.
          ~supported_stmt_expr_exists (expr_shape_root_mode static) stmt /\
          (static ==> ~stmt_has_extend stmt) /\
@@ -683,12 +721,12 @@ Proof
             linked_internal `a` `b` >> asm_rewrite_tac [])
          ) >>
       rpt strip_tac >> Cases_on `x` >>
-      `loweringShapeProps$cenv_shape_mode_ok (K T) static st cenv` by
-        simp[combinTheory.K_DEF] >>
+      `loweringShapeProps$cenv_shape_mode_ok (K T) static st cenv` by res_tac >>
+      `~supported_stmts_expr_exists (expr_shape_root_mode static) ss` by res_tac >>
       Cases_on `cenv.ce_return_pc`
       >- (first_assum (fn th =>
             qspecl_then [`cenv`,`lctx`,`ty`,`ss`,`st`,`()`,`st'`] match_mp_tac th) >>
-          asm_rewrite_tac []) >>
+          asm_simp_tac bool_ss [] >> metis_tac[]) >>
       linked_stmt_progress (CONJUNCT2 compile_stmt_shape_mode)
         [`cenv`,`lctx`,`ty`,`ss`] `st` `st'` >>
       linked_internal `st` `st'` >> asm_rewrite_tac []) >>

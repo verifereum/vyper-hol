@@ -137,7 +137,8 @@ Proof
   `?tv. evaluate_type (get_tenv cx) t = SOME tv` by
     (gvs[immutable_holds_def] >> metis_tac[]) >>
   `val_wf tv v /\ w2n a + type_memory_size tv < dimword (:256)` by
-    (drule_all immutable_holds_bounds >> simp[]) >>
+    (`stmt_state_rel H ctx func cenv cx es' s1` by fs[vv_post_def] >>
+     metis_tac[immutable_holds_bounds, immutable_holds_typed_bound]) >>
   `type_memory_bytes cenv t = type_memory_size tv` by metis_tac[] >>
   `type_memory_bytes cenv t < dimword (:256)` by decide_tac >>
   `ci_mono sm mid` by

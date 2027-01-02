@@ -10,7 +10,8 @@ Theorem compile_bytestring_copy_len_code:
     (emitted_insts sa sb)
 Proof
   strip_tac >>
-  gvs[compile_bytestring_copy_len_def,emit_op_def,comp_bind_def,
+  gvs[compile_bytestring_copy_len_def,
+      compile_bytestring_rounded_len_def, LET_THM,emit_op_def,comp_bind_def,
     comp_ignore_bind_def,comp_return_def,fresh_id_def,fresh_var_def,emit_def,
     emitted_insts_def,DROP_APPEND1] >>
   simp[mk_inst_def,APPEND_ASSOC]
@@ -24,6 +25,7 @@ Theorem compile_store_bytestring_opcodes:
 Proof
   strip_tac >>
   gvs[compile_store_bytestring_def,compile_bytestring_copy_len_def,
+    compile_bytestring_rounded_len_def,
     emit_op_def,emit_void_def,comp_bind_def,comp_ignore_bind_def,
     comp_return_def,fresh_id_def,fresh_var_def,emit_def,
     emitted_insts_def,DROP_APPEND1] >>

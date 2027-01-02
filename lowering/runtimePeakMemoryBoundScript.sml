@@ -14,6 +14,9 @@ Theorem lower_vyper_runtime_unit_dynamic_peak_memory_bound:
    (fmp:bytes32) vs vs0.
     lower_vyper_runtime_unit tops rpolicy = SOME unit /\
     runtime_extend_free tops /\
+    (!mut nr rr name args dflts ret body.
+       MEM (FunctionDecl External mut nr rr name args dflts ret body) tops ==>
+       ~is_inf_bytestring_type ret) /\
     source_typing_ok tops am tx /\
     source_deployment_rel tops am tx /\
     (!vis mut nr rr name args dflts ret body.
@@ -74,10 +77,17 @@ Proof
      metis_tac[initial_account_codes_after_transfer]) >>
   `!fn. MEM fn unit.cu_context.ctx_functions ==>
     function_dalloca_windows (\chunk k. raw_call_dalloca_chunk chunk k \/
-      create_copy_dalloca_chunk chunk k) fn` by
+      create_copy_dalloca_chunk chunk k \/ create_blueprint_dalloca_chunk chunk k \/
+      inf_return_dalloca_chunk chunk k) fn` by
     (mp_tac (Q.INST [`source_tops` |-> `tops`, `policy` |-> `rpolicy`,
-       `window` |-> `\chunk k. raw_call_dalloca_chunk chunk k \/ create_copy_dalloca_chunk chunk k`]
+       `window` |-> `\chunk k. raw_call_dalloca_chunk chunk k \/ create_copy_dalloca_chunk chunk k \/
+         create_blueprint_dalloca_chunk chunk k \/ inf_return_dalloca_chunk chunk k`]
        lower_vyper_runtime_unit_dalloca_windows_for) >> simp[]) >>
+  `!fn. MEM fn unit.cu_context.ctx_functions ==>
+    function_dalloca_windows (\chunk k. raw_call_dalloca_chunk chunk k \/
+      create_copy_dalloca_chunk chunk k) fn` by
+    (fs[function_dalloca_windows_def, dalloca_windows_def, dalloca_region_at_def] >>
+     metis_tac[]) >>
   `!fn i. MEM fn unit.cu_context.ctx_functions /\ MEM i (fn_insts fn) ==>
        i.inst_opcode <> SETFMP` by metis_tac[strict_chunks_exclude_restores] >>
   mp_tac (Q.INST [`ctx` |-> `unit.cu_context`] raw_dynamic_peak_memory_from_windows) >>
@@ -103,7 +113,7 @@ Proof
      metis_tac[initial_account_codes_after_transfer]) >>
   mp_tac (Q.INST [`source_tops` |-> `tops`, `policy` |-> `rpolicy`,
     `window` |-> `\chunk k. raw_call_dalloca_chunk chunk k \/
-       create_copy_dalloca_chunk chunk k \/ create_blueprint_dalloca_chunk chunk k`]
+       create_copy_dalloca_chunk chunk k \/ create_blueprint_dalloca_chunk chunk k \/ inf_return_dalloca_chunk chunk k`]
     lower_vyper_runtime_unit_dalloca_windows_for) >>
   (impl_tac >- (strip_tac >> metis_tac[])) >> strip_tac >>
   `!fn. MEM fn unit.cu_context.ctx_functions ==> ALL_DISTINCT (fn_labels fn)` by

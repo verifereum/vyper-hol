@@ -181,7 +181,7 @@ Proof
   `val_footprint sv v = val_footprint dv v` by
     metis_tac[bytestring_val_footprint_eq] >>
   `val_wf sv v /\ val_wf dv v` by
-    simp[valueEncodingTypingTheory.value_has_type_val_wf] >>
+    metis_tac[bytestring_val_wf] >>
   `!n k. local_val_at ce cx n k sv v ==> local_val_at ce cx n k dv v` by
     (`?bt. sv = BaseTV bt` by metis_tac[bytestring_type_value] >>
      `?bt. dv = BaseTV bt` by metis_tac[bytestring_type_value] >>

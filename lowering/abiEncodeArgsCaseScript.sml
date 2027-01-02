@@ -1,7 +1,7 @@
 Theory abiEncodeArgsCase
 Ancestors
   exprSimHyps exprSimSource exprSimHypsDefs vyperTypeInvariants
-  vyperTypeSystem compileEnv arithmetic
+  vyperTypeSystem compileEnv arithmetic valueInfMemory[qualified]
 
 Theorem abi_args_fits_memory_bytes:
   (!t u. arg_type_fits t u ==>
@@ -21,7 +21,10 @@ QED
 
 Theorem abi_args_success_ready:
   expr_body_pre ce cx env e es /\
-  (do r <- eval_expr cx e; read_result cx r od) es = (INL v,es') ==>
+  (do r <- eval_expr cx e; read_result cx r od) es = (INL v,es') /\
+  (!tv. ~is_word_type (expr_type e) /\
+        evaluate_type (get_tenv cx) (lowered_value_type ce e) = SOME tv ==>
+        ?off mem. val_in_memory tv v off mem) ==>
   expr_sim_inv ce cx env es' /\
   MAP FDOM es.scopes = MAP FDOM es'.scopes /\
   (~is_word_type (expr_type e) ==>
@@ -44,7 +47,8 @@ Proof
         vyperTypeInvariantsTheory.env_consistent_def,
         vyperTypeInvariantsTheory.env_context_consistent_def] >>
   simp[vyperTypeExprSoundnessTheory.value_runtime_typed_def] >> strip_tac >>
-  qexists `tv` >> simp[valueEncodingTypingTheory.value_has_type_val_wf] >>
+  `val_wf tv v` by metis_tac[cj 1 valueInfMemoryTheory.typed_value_in_memory_wf] >>
+  qexists `tv` >> simp[] >>
   `type_memory_bytes ce (lowered_value_type ce e) = type_memory_size tv` by
     metis_tac[expr_sim_inv_memory_size] >> simp[] >>
   `type_memory_bytes ce (lowered_value_type ce e) <=

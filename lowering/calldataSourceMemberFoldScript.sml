@@ -732,7 +732,7 @@ Proof
   fs[ADD_CLAUSES] >>
   drule_all calldata_source_member_layout >> strip_tac >>
   drule_all calldata_source_member_position >> strip_tac >>
-  simp[] >> metis_tac[value_has_type_val_wf]
+  simp[] >> metis_tac[cj 1 valueEncodingTypingTheory.value_has_type_val_wf, abiDecoderCoherenceTheory.coherent_decoder_value_no_inf]
 QED
 
 (* Recover the actual compiler phases needed by the cursor successor. *)

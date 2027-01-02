@@ -3,7 +3,7 @@ Theory immutableBytestringPath
 Ancestors
   bodyFullImmutablePathStore immutableBytestringFootprint immutableAssignStore
   immutableDeployMeaningfulTransfer calldataTypedRobustPtr fragGasOriginPtrDead
-  exprSimMemoryTransport exprSimProps valueTypingMemoryProps
+  exprSimMemoryTransport exprSimProps valueCopyBytes[qualified]
   placeStoreStorage valueEncodingProps immutableDeployAssignTransfer
   vyperValue vyperContext vyperTypeSystem loweringPosts reasonCopySourcePtr
   bytestringCopyExecution immutableCopyExecution
@@ -902,42 +902,6 @@ Proof
   drule_all (BETA_RULE (Q.INST [`P` |-> `\p:string. p <> tmp`] ctor_word_store_seq)) >>
   disch_then (qspecl_then [`id`, `fn`, `PG`, `D`] strip_assume_tac) >>
   qexistsl [`Gf`, `tnf`] >> gvs[ADD_COMM]
-QED
-
-Theorem run_inst_seq_mem_safe_append[local]:
-  (!pre i post u. xs = pre ++ i::post /\ run_inst_seq pre s = OK u ==>
-    mem_safe_step 0 ctx i u) /\
-  run_inst_seq xs s = OK t /\
-  (!pre i post u. ys = pre ++ i::post /\ run_inst_seq pre t = OK u ==>
-    mem_safe_step 0 ctx i u) ==>
-  !pre i post u. xs ++ ys = pre ++ i::post /\ run_inst_seq pre s = OK u ==>
-    mem_safe_step 0 ctx i u
-Proof
-  rpt strip_tac >>
-  `(?l. xs = pre ++ [i] ++ l /\ post = l ++ ys) \/
-   (?l. pre = xs ++ l /\ ys = l ++ [i] ++ post)` by
-    metis_tac[APPEND_EQ_APPEND_MID, APPEND, APPEND_ASSOC] >>
-  gvs[] >>
-  metis_tac[run_inst_seq_append, APPEND, APPEND_ASSOC]
-QED
-
-Theorem run_inst_seq_mem_ok_mem_safe[local]:
-  EVERY (\i. i.inst_opcode <> INVOKE /\ i.inst_opcode <> DALLOCA) code /\
-  run_inst_seq_mem_ok code s ==>
-  !pre i post u. code = pre ++ i::post /\ run_inst_seq pre s = OK u ==>
-    mem_safe_step 0 ctx i u
-Proof
-  rpt strip_tac >>
-  qspecl_then [`code`, `s`] mp_tac
-    (Q.INST [`final_inst` |-> `mk_inst 0 ASSIGN [Lit 0w] []`]
-       run_inst_seq_mem_safe_append_last) >>
-  impl_tac
-  >- simp[mem_safe_step_non_invoke, below_frontier_no_ranges,
-          inst_dload_in_section_def, mk_inst_def] >>
-  disch_then (qspecl_then [`pre`, `i`, `post ++ [mk_inst 0 ASSIGN [Lit 0w] []]`,
-                          `u`] mp_tac) >>
-  qpat_assum `code = pre ++ i::post` SUBST1_TAC >>
-  pure_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >> asm_rewrite_tac[]
 QED
 
 Theorem immutable_copy_mload_mem_safe[local]:
@@ -2241,9 +2205,11 @@ Proof
     (qpat_assum `(q with <|vs_vars := _; vs_current_bb := _;
        vs_prev_bb := _; vs_inst_idx := _|>) = _` mp_tac >>
      simp[venom_state_component_equality,Abbr `n`]) >>
+  `val_wf stv v /\ val_wf dtv v` by
+    (conj_tac >> drule_all_then ACCEPT_TAC valueCopyBytesTheory.bytestring_val_wf) >>
   `a+32+len < dimword (:256) /\ off+32*n < dimword (:256) /\
    off+32*n <= a /\ 32+len <= 32*n` by
-    (`val_footprint stv v <= type_memory_size stv` by simp[val_footprint_le,valueTypingMemoryPropsTheory.value_has_type_memory_wf] >>
+    (`val_footprint stv v <= type_memory_size stv` by simp[val_footprint_le] >>
      fs[Abbr `n`] >> decide_tac) >>
   `mem_bytes_at off (32+len) q.vs_memory = mem_bytes_at a (32+len) s.vs_memory` by
     (simp[] >> irule immutable_transfers_memory_prefix >> simp[]) >>
@@ -2252,7 +2218,7 @@ Proof
     (qspecl_then [`stv`,`v`,`a`,`off`,`s.vs_memory`,`q.vs_memory`]
        match_mp_tac exprSimMemoryTransportTheory.val_in_memory_relocate_footprint >>
      conj_tac >- first_assum ACCEPT_TAC >>
-     conj_tac >- simp[valueTypingMemoryPropsTheory.value_has_type_memory_wf] >>
+     conj_tac >- simp[] >>
      qpat_assum `val_footprint stv v = _` (fn th => pure_rewrite_tac[th]) >>
      qpat_assum `mem_bytes_at off (32+len) q.vs_memory = _` (ACCEPT_TAC o SYM)) >>
   `val_in_memory dtv v off q.vs_memory` by
@@ -2274,7 +2240,7 @@ Proof
   `!mem. mem_agree_outside tf.t_mem q.vs_memory mem ==> val_in_memory dtv v off mem` by
     (qspecl_then [`dtv`,`v`,`off`,`q.vs_memory`,`tf.t_mem`] match_mp_tac
        calldataTypedRobustPtrTheory.clean_footprint_val_in_memory_robust >>
-     simp[valueTypingMemoryPropsTheory.value_has_type_memory_wf]) >>
+     simp[]) >>
   qexistsl [`q`,`Gf`,`tf`] >> simp[immutable_path_store_post_def] >>
   `((immutable_transfers T T (n2w a) (n2w off) n 0 s) with
       <|vs_memory := s.vs_memory; vs_immutables := s.vs_immutables|>) = s` by

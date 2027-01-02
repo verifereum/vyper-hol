@@ -43,7 +43,7 @@ Theorem u2s_setup_exit_joint:
       ghost_inv_at (DF H) lo d cenv cx es G' tn' t) /\
     ghost_kept_at lo cenv es a G0 tn0 s0 G' tn' /\
     eval_operand (Var (u2s_var a 2)) t = SOME (n2w (b+n-LENGTH (num_to_dec_string X))) /\
-    val_in_memory ty (StringV (num_to_dec_string X))
+    val_in_memory (BaseTV (StringT cap)) (StringV (num_to_dec_string X))
       (b+n-LENGTH (num_to_dec_string X)) t.vs_memory /\
     FLOOKUP G' (u2s_var a 2) = SOME (b,sz) /\
     op_taint tn' (Var (u2s_var a 2)) = {} /\
@@ -75,7 +75,7 @@ Resume u2s_setup_exit_joint[zero]:
        (fs[u2s_safe_def] >> metis_tac[]) >>
      first_assum (ACCEPT_TAC o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp)) >>
   drule_all (Q.INST [`s` |-> `sc`] (SPEC_ALL u2s_zero_joint_result)) >>
-  disch_then (qspecl_then [`ty`, `explicit`, `PG`]
+  disch_then (qspecl_then [`explicit`, `cap`, `PG`]
     (qx_choose_then `sf` (qx_choose_then `Gf`
       (qx_choose_then `tnf` strip_assume_tac)))) >>
   `num_to_dec_string 0 = "0"` by EVAL_TAC >>

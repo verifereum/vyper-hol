@@ -1,6 +1,7 @@
 (* Source-exact initialized array loop with a synchronized owned child callback. *)
 Theory sourceOwnedArrayLoopPtr
 Ancestors
+  valueInfMemory[qualified]
   decoderOriginAllocationFrame decoderLoopHeaderCorePtr decoderLoopBackedgeCorePtr decoderArraySetupPtr fragGasSeqMem fragGasOriginPtr
   calldataDynOwned sourceRecursiveComplexPtr sourceEncodingWindows sourceEncodingLayout
   abiDecoderCoherence abiDecoderContract
@@ -930,10 +931,6 @@ Proof
        (qpat_assum `EVERY (value_has_type tv) xs` mp_tac >>
         qpat_assum `i < j` mp_tac >> qpat_assum `j < LENGTH xs` mp_tac >>
         rpt (pop_assum kall_tac) >> simp[EVERY_EL] >> metis_tac[LESS_TRANS]) >>
-     `val_wf tv (EL i xs) /\ val_footprint tv (EL i xs) <= type_memory_size tv` by
-       ((qpat_assum `value_has_type tv (EL i xs)` mp_tac >>
-        rpt (pop_assum kall_tac) >>
-        metis_tac[value_has_type_memory_wf, exprSimPropsTheory.val_footprint_le])) >>
      `!mem. mem_agree_outside u'.t_mem r.vs_memory mem ==>
        val_in_memory tv (EL i xs) (d+32+i*type_memory_size tv) mem` by
        (map_every (fn pat => qpat_assum pat mp_tac)
@@ -941,6 +938,13 @@ Proof
           `i < j`, `r.vs_memory = _`, `t.vs_memory = s.vs_memory`,
           `u'.t_mem = u.t_mem`, `u.t_mem = tn.t_mem`] >>
         rpt (pop_assum kall_tac) >> gvs[] >> metis_tac[]) >>
+     `val_wf tv (EL i xs)` by
+       (qpat_assum `!mem. mem_agree_outside _ r.vs_memory mem ==>
+          val_in_memory _ (EL i xs) _ mem` (qspec_then `r.vs_memory` mp_tac) >>
+        simp_tac bool_ss [bodyPtrDefsTheory.mem_agree_outside_def] >> strip_tac >>
+        drule_all_then ACCEPT_TAC (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf)) >>
+     `val_footprint tv (EL i xs) <= type_memory_size tv` by
+       simp[exprSimPropsTheory.val_footprint_le] >>
      `abi_footprint_disjoint (d+32+i*type_memory_size tv)
        (val_footprint tv (EL i xs))
        ((d+32+j*type_memory_size tv,type_memory_size tv)::childfp)` by
@@ -1180,10 +1184,6 @@ Proof
        (qpat_assum `EVERY (value_has_type tv) xs` mp_tac >>
         qpat_assum `i <= j` mp_tac >> qpat_assum `j < LENGTH xs` mp_tac >>
         rpt (pop_assum kall_tac) >> simp[EVERY_EL] >> metis_tac[LESS_EQ_LESS_TRANS]) >>
-     `val_wf tv (EL i xs) /\ val_footprint tv (EL i xs) <= type_memory_size tv` by
-       (qpat_assum `value_has_type tv (EL i xs)` mp_tac >>
-        rpt (pop_assum kall_tac) >>
-        metis_tac[value_has_type_memory_wf, exprSimPropsTheory.val_footprint_le]) >>
      `!mem. mem_agree_outside childtn.t_mem child_end.vs_memory mem ==>
        val_in_memory tv (EL i xs) (d+32+i*type_memory_size tv) mem` by
        (Cases_on `i = j`
@@ -1191,6 +1191,13 @@ Proof
         `i < j` by decide_tac >>
         qpat_assum `!i. i < j ==> val_in_memory _ _ _ child_end.vs_memory /\ _` drule >>
         simp_tac bool_ss []) >>
+     `val_wf tv (EL i xs)` by
+       (qpat_assum `!mem. mem_agree_outside _ child_end.vs_memory mem ==>
+          val_in_memory _ (EL i xs) _ mem` (qspec_then `child_end.vs_memory` mp_tac) >>
+        simp_tac bool_ss [bodyPtrDefsTheory.mem_agree_outside_def] >> strip_tac >>
+        drule_all_then ACCEPT_TAC (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf)) >>
+     `val_footprint tv (EL i xs) <= type_memory_size tv` by
+       simp[exprSimPropsTheory.val_footprint_le] >>
      `abi_footprint_disjoint (d+32+i*type_memory_size tv)
        (val_footprint tv (EL i xs)) [(slot,32)]` by
        (map_every (fn pat => qpat_assum pat mp_tac)

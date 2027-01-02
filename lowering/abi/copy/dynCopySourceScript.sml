@@ -107,7 +107,7 @@ Resume compile_store_memory_dynarray_widening_path[flat]:
     (qpat_assum `memory_value_rel (ArrayTV elem_tv (Dynamic src_capacity)) _ _ _` mp_tac >>
      simp_tac bool_ss [memory_value_rel_def]) >>
   `val_wf (ArrayTV elem_tv (Dynamic dst_capacity)) (ArrayV (DynArrayV vs))` by
-    simp[value_has_type_val_wf] >>
+    (drule_all (CONJUNCT1 typed_memory_value_rel_wf) >> simp[]) >>
   `(32:num) < dimword(:256)` by simp[] >>
   drule_all_then (qspec_then `ctx` strip_assume_tac) compile_copy_memory_path >>
   `memory_value_rel (ArrayTV elem_tv (Dynamic dst_capacity)) (ArrayV (DynArrayV vs))

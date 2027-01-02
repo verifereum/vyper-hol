@@ -18,10 +18,12 @@
  *   expr_sim_below_struct_fields, expr_sim_below_args — the children's
  *   preconditions and expr_ok
  *
- * Helpers: typed_value_wf, aggregate_named_child_body_syntax.
+ * Helper: aggregate_named_child_body_syntax.
  *)
 Theory exprSimAggregateSource
 Ancestors
+  valueInfMemory[qualified] exprSimCopy[qualified] memoryValueTyping[qualified] compileEnv vyperValue
+  valueEncodingTyping[qualified]
   exprSimSource
   exprSimProps
   exprSimHypsDefs
@@ -123,11 +125,46 @@ QED
 Theorem aggregate_materialised_child_wf:
   expr_body_pre ce cx env e es /\ eval_expr cx e es = (INL tv,es') /\
   evaluate_type (get_tenv cx) (expr_type e) = SOME tyv /\
-  read_result cx tv es' = (INL v,es') ==>
+  read_result cx tv es' = (INL v,es') /\ value_no_inf tyv v ==>
   val_wf tyv v
 Proof
   strip_tac >> drule_all aggregate_materialised_child_typed >>
-  metis_tac[cj 1 typed_value_wf]
+  metis_tac[cj 1 valueEncodingTypingTheory.value_has_type_val_wf]
+QED
+
+Theorem vv_post_materialised_wf:
+  vv_post H ctx func ce cx e es sa sb s0 es' raw vv s /\
+  expr_body_pre ce cx env e start /\ eval_expr cx e start = (INL raw,es') /\
+  evaluate_type (get_tenv cx) (expr_type e) = SOME tv /\
+  read_result cx raw es' = (INL v,es') ==>
+  val_wf tv v
+Proof
+  strip_tac >>
+  `(do r <- eval_expr cx e; read_result cx r od) start = (INL v,es')` by
+    simp[bind_def] >>
+  `env.type_defs = get_tenv cx` by
+    gvs[expr_body_pre_def, expr_sim_inv_def,
+        vyperTypeInvariantsTheory.env_consistent_def,
+        vyperTypeInvariantsTheory.env_context_consistent_def] >>
+  drule_all memory_rhs_read_post_typed >>
+  simp[vyperTypeExprSoundnessTheory.value_runtime_typed_def] >> strip_tac >>
+  rename1 `evaluate_type _ (post_value_type ce e) = SOME ptv` >>
+  `val_wf ptv v` by
+    (Cases_on `is_word_type (post_value_type ce e)`
+     >- (irule (cj 1 valueEncodingTypingTheory.value_has_type_val_wf) >> simp[] >>
+         Cases_on `post_value_type ce e` >> gvs[is_word_type_def]
+         >~ [`BaseT bt`] >-
+           (Cases_on `bt` >> gvs[is_word_type_def, evaluate_type_def] >>
+            TRY (rename1 `BytesT bd` >> Cases_on `bd`) >>
+            gvs[is_word_type_def, evaluate_type_def, AllCaseEqs()] >>
+            Cases_on `v` >> simp[inf_leaves_ok_def]) >>
+         gvs[evaluate_type_def, AllCaseEqs()] >> Cases_on `v` >> simp[inf_leaves_ok_def]) >>
+     drule_all exprSimCopyTheory.vv_post_nonword_memory >> strip_tac >>
+     metis_tac[cj 1 valueInfMemoryTheory.typed_value_in_memory_wf]) >>
+  `type_widens_to (get_tenv cx) (post_value_type ce e) (expr_type e)` by
+    (fs[expr_body_pre_def] >> drule_all post_value_type_widens >> simp[]) >>
+  fs[type_widens_to_def] >- gvs[] >>
+  metis_tac[cj 1 memoryValueTypingTheory.arg_type_fits_val_wf]
 QED
 
 Theorem aggregate_eval_struct:

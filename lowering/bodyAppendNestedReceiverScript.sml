@@ -8,6 +8,8 @@
  *)
 Theory bodyAppendNestedReceiver
 Ancestors
+  valueCopyBytes[qualified]
+  bodyCopyReadPhysicalTypeMods[qualified]
   bodyFullShadowBodyInv bodyFullMemoryStore bodyFullMemorySameTypeStore
   bodySimStmtFacts[qualified,ignore_grammar]
   bodyInvCodeProps[qualified,ignore_grammar] exprBodyPreProps[qualified,ignore_grammar]
@@ -786,7 +788,7 @@ Proof
     metis_tac[exprSimPrecompilesTheory.expr_post_typed_stack_operand] >>
   drule_all_then strip_assume_tac bodyAppendLocalSourceTheory.expr_body_pre_mods_lower_value_word_shape >>
   fs[bodyPtrDefsTheory.ptr_val_ok_def] >>
-  metis_tac[cj 1 valueEncodingTypingTheory.value_has_type_val_wf,
+  metis_tac[valueCopyBytesTheory.word_type_value_wf,
     entryDecodeStaticPropsTheory.word_type_memory_size, exprSimUnwrapTheory.word_type_slot_size]
 QED
 
@@ -825,7 +827,7 @@ Proof
      simp[vyperTypeInvariantsTheory.env_consistent_def,
           vyperTypeInvariantsTheory.env_context_consistent_def]) >>
   drule internalReturnMemoryMemTheory.expr_sim_inv_mods_memory_layout >> strip_tac >>
-  Cases_on `tgt_ty` >> gvs[vyperTypeSystemTheory.attribute_type_def] >>
+  Cases_on `tgt_ty` >> gvs[vyperTypeSystemTheory.attribute_type_def] >- (Cases_on `b` >> gvs[vyperTypeSystemTheory.attribute_type_def]) >>
   `attribute_type (get_tenv cx) (StructT p) s = SOME ty` by
     simp[vyperTypeSystemTheory.attribute_type_def] >>
   drule_all_then strip_assume_tac stmtSimAssignAttrTheory.attribute_type_struct_field_consistent >>
@@ -1213,7 +1215,8 @@ Proof
   `env.type_defs = get_tenv cx` by
     fs[expr_sim_inv_mods_def,vyperTypeInvariantsTheory.env_consistent_def,
        vyperTypeInvariantsTheory.env_context_consistent_def] >>
-  `?sid. bty = StructT sid` by (Cases_on `bty` >> gvs[attribute_type_def]) >>
+  `?sid. bty = StructT sid` by (Cases_on `bty` >> gvs[attribute_type_def] >>
+     Cases_on `b` >> gvs[attribute_type_def]) >>
   pop_assum strip_assume_tac >> gvs[] >>
   qpat_x_assum `target_post _ _ _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o SIMP_RULE std_ss [target_post_def,value_type_place_def]) >>
@@ -4376,7 +4379,7 @@ Proof
       place_type_value_def, read_place_def, get_immutables_def, get_address_immutables_def,
       array_length_def, evaluate_subscripts_def, array_index_sarray, array_index_dyn, oEL_THM,
       bind_def, ignore_bind_def, lift_option_type_def, lift_sum_def, return_def, raise_def] >>
-  rpt (CASE_TAC >> gvs[bind_def, ignore_bind_def, lift_sum_def, return_def, raise_def])
+  rpt CASE_TAC >> gvs[bind_def, ignore_bind_def, lift_sum_def, return_def, raise_def]
 QED
 
 Theorem extend_immutable_recheck_path:
@@ -5738,7 +5741,7 @@ Proof
      qpat_assum `contract_inv _ _ _ _ _` (irule_at Any) >>
      qpat_assum `type_stmt _ _ _ = SOME _` (irule_at Any) >>
      qpat_assum `supported_stmt _ _ _` (irule_at Any) >> simp[]) >>
-  `type_widens_to env.type_defs (expr_type e) elem` by
+  `type_widens_to env.type_defs (expr_type e) elem /\ assignable_type env.type_defs elem` by
     (drule_then strip_assume_tac bodyAppendStorageFactsTheory.append_typing_target >> gvs[]) >>
   drule_then (SUBST_ALL_TAC o SYM) bodyInvCodePropsTheory.contract_inv_cenv_modules >>
   `target_argument_rechecks cx t e = target_argument_overlap cenv.ce_modules t e` by
@@ -6055,7 +6058,8 @@ Resume body_append_nested_frag_full[immutable_rhs_success]:
   BETA_TAC >> disch_then (map_every assume_tac o CONJUNCTS) >>
   `valid_horizon cx st0 (storage_trace_horizon rhs_state.storage_trace)
      rhs_state.storage_trace` by
-    fs[vyperStorageFootprintTheory.storage_trace_domain_def] >>
+    (PURE_REWRITE_TAC [GSYM vyperStorageFootprintTheory.storage_trace_domain_def] >>
+    first_assum ACCEPT_TAC) >>
   qpat_assum `!H. valid_horizon _ _ H rhs_state.storage_trace ==> (?v. _) /\ _`
     (qspec_then `storage_trace_horizon rhs_state.storage_trace` (drule_then mp_tac)) >>
   disch_then (CONJUNCTS_THEN2
@@ -6350,8 +6354,16 @@ Resume body_append_nested_frag_full[immutable_append_view]:
        `path` |-> `path`, `id` |-> `place_id`, `v` |-> `live`, `off` |-> `capture_off`,
        `lo` |-> `lo`] extend_immutable_array_view) >>
   qpat_x_assum `live = ArrayV (DynArrayV xs)` SUBST_ALL_TAC >>
+  `env.type_defs = get_tenv cx` by
+    (drule exprBodyPrePropsTheory.expr_sim_inv_mods_env >>
+     simp[vyperTypeInvariantsTheory.env_consistent_def,vyperTypeInvariantsTheory.env_context_consistent_def]) >>
+  `assignable_type (get_tenv cx) elem` by gvs[] >>
+  `!v. value_no_inf tv v` by
+    (drule_all vyperTypeValuesTheory.assignable_type_evaluate_no_inf >> simp[]) >>
   `val_wf (ArrayTV tv (Dynamic cap)) (ArrayV (DynArrayV xs))` by
-    drule_then ACCEPT_TAC (cj 1 valueEncodingTypingTheory.value_has_type_val_wf) >>
+    (irule (cj 1 valueEncodingTypingTheory.value_has_type_val_wf) >> simp[inf_leaves_ok_def] >>
+     qpat_assum `!v. value_no_inf tv v` mp_tac >> POP_ASSUM_LIST (K all_tac) >>
+     Induct_on `xs` >> simp[inf_leaves_ok_def]) >>
   `LENGTH xs <= cap /\ EVERY (val_wf tv) xs` by
     (qpat_assum `val_wf (ArrayTV tv (Dynamic cap)) (ArrayV (DynArrayV xs))` mp_tac >>
      simp[NoAsms,val_wf_def,memoryValueFrameTheory.elems_val_wf_every]) >>
@@ -6529,10 +6541,8 @@ Resume body_append_nested_frag_full[immutable_append_compile]:
     else (INR (Error (RuntimeError "append overflow")),rhs_state with gas_obs := tail)` by
     (qpat_assum `Abbrev (p = _) ` (PURE_ONCE_REWRITE_TAC o single o REWRITE_RULE [markerTheory.Abbrev_def]) >>
      drule_all_then ACCEPT_TAC append_immutable_source) >>
-  `val_wf tv v` by drule_then ACCEPT_TAC (cj 1 valueEncodingTypingTheory.value_has_type_val_wf) >>
-  `assignable_type (get_tenv cx) elem` by
-    (qpat_assum `type_stmt env ret_ty (Append t e) = SOME env'`
-       (mp_tac o ONCE_REWRITE_RULE [type_stmt_def]) >> fs[]) >>
+  `val_wf tv v` by (irule (cj 1 valueEncodingTypingTheory.value_has_type_val_wf) >> simp[]) >>
+  `assignable_type (get_tenv cx) elem` by gvs[] >>
   `0 < type_memory_size tv` by
     (`0 < type_slot_size tv` by drule_all_then ACCEPT_TAC vyperTypeSystemTheory.assignable_type_slot_size_pos >>
      simp[valueEncodingPropsTheory.type_memory_size_slots]) >>
@@ -8395,10 +8405,10 @@ Resume body_append_nested_frag_full[linked_endpoint_provenance]:
 QED
 
 Resume body_append_nested_frag_full[linked_endpoint_type]:
-  `assignable_type (get_tenv cx) elem` by
-    (qpat_assum `type_stmt env ret_ty (Append t e) = SOME env'`
-       (mp_tac o ONCE_REWRITE_RULE [vyperTypeSystemTheory.type_stmt_def]) >> simp[]) >>
-  `val_wf tv v` by drule_then ACCEPT_TAC (cj 1 valueEncodingTypingTheory.value_has_type_val_wf) >>
+  `assignable_type (get_tenv cx) elem` by gvs[] >>
+  `value_no_inf tv v` by
+    (drule_all vyperTypeValuesTheory.assignable_type_evaluate_no_inf >> simp[]) >>
+  `val_wf tv v` by drule_all_then ACCEPT_TAC (cj 1 valueEncodingTypingTheory.value_has_type_val_wf) >>
   `?writes. encode_value tv v = SOME writes` by
     (rewrite_tac[GSYM optionTheory.IS_SOME_EXISTS] >>
      irule (cj 1 vyperTypingTheory.value_has_type_equiv) >> simp[]) >>

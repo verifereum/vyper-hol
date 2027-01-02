@@ -1,5 +1,6 @@
 Theory bodyFullExtend
 Ancestors
+  valueInfMemory[qualified]
   bodyFullExtendSource bodyFullExtendCodeCuts bodyFullPredsMods bodyFullPreds
   bodyAppendNestedReceiver[qualified] bodyAppendSlotTail[qualified]
   bodyFullPostsMods bodySimFull bodyInvSplit bodyInvCodeProps targetPlaceSim
@@ -706,7 +707,97 @@ Resume body_extend_case_full[target_success]:
      qpat_assum `target_post H ctx func cenv cx es sa sp s0 mid _ _ r target_state`
        (strip_assume_tac o REWRITE_RULE [target_post_def]) >> simp[]) >>
 
-  extend_rhs_tac (suspend "rhs_success") (suspend "rhs_exit")
+  `expr_body_pre_mods cenv.ce_modules cenv cx env e mid` by
+    (irule extend_rhs_pre_after_target >> conj_tac >- first_assum ACCEPT_TAC >>
+     qexistsl_tac [`gas_target`,`p`,`t`] >>
+     simp[Abbr `gas_target`,exprSimHypsDefsTheory.expr_sim_inv_mods_gas_obs]) >>
+  `body_const_cells_agree cenv.ce_modules cx env mid` by
+    (irule body_const_cells_agree_target >>
+     goal_assum (drule_at (Pat `eval_target_place _ _ _ = _`)) >>
+     simp[body_const_cells_agree_state_updates,Abbr `gas_target`]) >>
+  qabbrev_tac `dst = FST r` >>
+  `gas_admissible (bind (bind (eval_expr cx e) (read_result cx)) (\v.
+      ignore_bind (if target_argument_overlap cenv.ce_modules t e then
+        recheck_target_indices cx src else return ()) (extend_array_place cx p v)))
+     (stmt_res_ok lctx) mid` by
+    (qpat_assum `gas_admissible (eval_stmt _ _) _ _`
+       (mp_tac o REWRITE_RULE [cj 1 extend_source_splice]) >>
+     strip_tac >>
+     drule_all (SRULE [SF ETA_ss,Abbr `gas_target`] gas_admissible_bind_tail) >>
+     simp[get_place_def,bind_return,evaluation_state_component_equality]) >>
+  `arg_type_fits (lowered_value_type cenv e) (ArrayT src_ty (Dynamic src_cap))` by
+    (qpat_assum `expr_type e = _` (once_rewrite_tac o single o SYM) >>
+     irule copy_lowered_fits_mods >>
+     qexistsl_tac [`cx`,`env`,`es`,`cenv.ce_modules`] >> simp[]) >>
+  `?src_elem n. lowered_value_type cenv e = ArrayT src_elem (Dynamic n)` by
+    (qpat_assum `arg_type_fits (lowered_value_type _ _) _` mp_tac >>
+     POP_ASSUM_LIST kall_tac >>
+     Cases_on `lowered_value_type cenv e` >> simp[arg_type_fits_def] >>
+     rename1 `arg_type_fits (ArrayT _ bound) _` >> Cases_on `bound` >>
+     simp[arg_type_fits_def]) >>
+  qpat_assum `!dst loc elem cap src_ty src_bound. _ ==> _`
+    (qspecl_then [`dst`,`loc`,`elem`,`cap`,`src_elem`,`Dynamic n`] mp_tac) >>
+  (impl_tac >- asm_rewrite_tac[]) >>
+  disch_then (qx_choosel_then [`vv`,`sm`,`shadow_sm`,`sr`,`shadow_sr`] strip_assume_tac) >>
+  `~block_is_terminated sb` by drule_all_then ACCEPT_TAC extend_compiled_suffix_open >>
+  `body_expr_full_ok_mods cenv.ce_modules exps cx e` by
+    (first_assum irule >> qexistsl_tac [`mid`,`p`,`gas_target`] >> simp[]) >>
+  `local_ptrs_reserved cenv sp` by
+    (irule local_ptrs_reserved_next_var >> goal_assum (drule_at Any) >> fs[ci_mono_def]) >>
+  `!x. not_fresh_at sa x ==> not_fresh_at sp x` by
+    metis_tac[compiler_ci_mono_not_fresh] >>
+  `(!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sp x) /\
+   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sp x)` by
+    metis_tac[ret_pc_ok_def] >>
+  `return_buf_frame d cenv sp target_state` by
+    (irule return_buf_frame_frame >>
+     qexistsl_tac [`cenv`,`s0`,`sa`] >> simp[]) >>
+  `gas_admissible (eval_expr cx e) expr_vv_res_ok mid` by
+    (irule forced_expr_admissible_raw >>
+     irule bodyFullBopOperandEntryTheory.expr_body_pre_mods_value_admissible >>
+     goal_assum (drule_at Any)) >>
+  `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
+    (rpt strip_tac >> irule body_inv_no_phi_mods >>
+     goal_assum (drule_at (Pat `contract_inv _ _ _ _ _`)) >> qexists `func` >> simp[]) >>
+  `!fn inst state. frag_reachable ctx func target_state fn inst state ==>
+    dalloca_fmp_headroom inst state` by
+    (qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==>
+       gas_origin_ptr_path F _ _ target_marks (OK target_state,_,_)`
+       (qspec_then `storage_trace_horizon mid.storage_trace` (drule_then mp_tac)) >>
+     qpat_assum `!bb. MEM bb func.fn_blocks ==> _` mp_tac >>
+     qpat_assum `!fn inst s. frag_reachable ctx func s0 fn inst s ==> _` mp_tac >>
+     POP_ASSUM_LIST kall_tac >>
+     metis_tac[gas_origin_ptr_path_dalloca_fmp_headroom]) >>
+  `expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx (expr_type e) e mid` by
+    (irule expr_vv_sim_full_mods_imp >>
+     qpat_assum `body_expr_full_ok_mods _ _ _ _`
+       (strip_assume_tac o ONCE_REWRITE_RULE [body_expr_full_ok_mods_def]) >>
+     qpat_x_assum `!DF lo d PG src tops ctx shadow_ctx func shadow_func cenv env ty es.
+       _ ==> expr_sim_full_mods F _ _ _ _ _ _ /\ _`
+       (qspecl_then [`DF`,`lo`,`d`,`PG`,`cenv.ce_module`,`tops`,`ctx`,`shadow_ctx`,
+                     `func`,`shadow_func`,`cenv`,`env`,`expr_type e`,`mid`] mp_tac) >>
+     simp[]) >>
+  qpat_x_assum `expr_vv_sim_full F _ _ _ _ _ _` mp_tac >>
+  rewrite_tac[expr_vv_sim_full_def] >>
+  disch_then (qspecl_then [`st0`,`sp`,`sm`,`shadow_sp`,`shadow_sm`,`vv`,
+    `target_state`,`Gm`,`tm`] mp_tac) >>
+  (impl_tac >- (simp[ret_pc_ok_def] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  strip_tac >>
+  qmatch_asmsub_abbrev_tac
+    `gas_outcome_full_mods F _ _ _ _ (eval_expr cx e) _ rhsQ rhsR` >>
+  pure_once_rewrite_tac[bind_assoc] >>
+  irule gas_outcome_full_mods_vv_read_bind >>
+  conj_tac
+  >- (gen_tac >> BETA_TAC >>
+      qpat_assum `target_argument_rechecks _ _ _ <=> _`
+        (PURE_ONCE_REWRITE_TAC o single o SYM) >>
+      irule extend_conditional_tail_frame) >>
+  qexistsl_tac [`rhsQ`,`rhsR`,`cenv`,`sp`,`sm`,`vv`] >>
+  rpt conj_tac
+  >- suspend "rhs_success"
+  >- simp[Abbr `rhsQ`,PULL_EXISTS]
+  >- suspend "rhs_exit" >>
+  first_assum ACCEPT_TAC
 QED
 
 
@@ -1428,7 +1519,9 @@ Resume body_extend_case_full[immutable_destination_view]:
        `lo` |-> `lo`] bodyAppendNestedReceiverTheory.extend_immutable_array_view) >>
   qpat_x_assum `live = ArrayV (DynArrayV xs)` SUBST_ALL_TAC >>
   `val_wf (ArrayTV dtv (Dynamic cap)) (ArrayV (DynArrayV xs))` by
-    drule_then ACCEPT_TAC value_has_type_val_wf >>
+    (`val_in_memory (ArrayTV dtv (Dynamic cap)) (ArrayV (DynArrayV xs)) (root_off+k) unwrapped.vs_memory` by
+       (first_assum irule >> simp[bodyPtrDefsTheory.mem_agree_outside_def]) >>
+     drule_all_then ACCEPT_TAC (CONJUNCT1 valueInfMemoryTheory.typed_value_in_memory_wf)) >>
   `LENGTH xs <= cap /\ EVERY (val_wf dtv) xs` by
     (qpat_assum `val_wf (ArrayTV dtv (Dynamic cap)) (ArrayV (DynArrayV xs))` mp_tac >>
      simp[NoAsms,val_wf_def,memoryValueFrameTheory.elems_val_wf_every]) >>
@@ -1836,16 +1929,16 @@ Resume body_extend_case_full[storage_guard_input]:
 QED
 
 Triviality extend_payload_encode:
-  EVERY (value_has_type tv) ys ==>
+  EVERY (\v. value_has_type tv v /\ value_no_inf tv v) ys ==>
   ?payload. LIST_REL (\y ws. encode_value tv y = SOME ws) ys payload
 Proof
   Induct_on `ys` >- (strip_tac >> qexists_tac `[]` >> simp[]) >>
-  gen_tac >> PURE_REWRITE_TAC[EVERY_DEF] >>
+  gen_tac >> simp_tac bool_ss [EVERY_DEF] >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `IS_SOME (encode_value tv h)` by metis_tac[cj 1 value_has_type_equiv] >>
   qpat_assum `IS_SOME (encode_value tv h)`
     (qx_choose_then `words` assume_tac o REWRITE_RULE [optionTheory.IS_SOME_EXISTS]) >>
-  qpat_assum `EVERY (value_has_type tv) ys ==> _`
+  qpat_assum `EVERY _ ys ==> _`
     (drule_then (qx_choose_then `rest` assume_tac)) >>
   qexists_tac `words::rest` >> simp[]
 QED
@@ -1877,7 +1970,13 @@ QED
 
 Resume body_extend_case_full[storage_guard]:
   extend_guard_tac >>
-  `EVERY (value_has_type dtv) ys` by simp[EVERY_EL] >>
+  `assignable_type (get_tenv cx) elem` by
+    (drule exprSimAbiDecodeEntryTypingTheory.abi_decode_inv_type_env >> disch_then (fn eq =>
+       qpat_assum `assignable_type env.type_defs elem`
+         (ACCEPT_TAC o PURE_REWRITE_RULE [eq]))) >>
+  `!v. value_no_inf dtv v` by
+    (drule_all vyperTypeValuesTheory.assignable_type_evaluate_no_inf >> simp[]) >>
+  `EVERY (\v. value_has_type dtv v /\ value_no_inf dtv v) ys` by simp[EVERY_EL] >>
   drule_then (qx_choose_then `payload` assume_tac) extend_payload_encode >>
   `!tail. extend_array_place cx (StoragePlace tr slot (ArrayTV dtv (Dynamic cap)))
       (ArrayV (DynArrayV ys)) (rhs_state with gas_obs := tail) =
@@ -2504,7 +2603,9 @@ Resume body_extend_case_full[immutable_post_finish]:
          qpat_assum `storage_well_formed_on cx rhs_state (FST hh)`
            (ACCEPT_TAC o MATCH_MP
              (iffRL (MATCH_MP storage_well_formed_on_backends (CONJ accounts transient))))))) >>
-  extend_success_lands_tac >>
+  `ff with gas_obs := [] = ff` by simp[evaluation_state_component_equality] >>
+  qpat_assum `ff with gas_obs := [] = ff` (fn th => PURE_ONCE_REWRITE_TAC[th]) >>
+  simp[stmt_lands_def, cenv_top_ext_def, evaluation_state_component_equality] >>
   suspend "immutable_post_scopes"
 QED
 
@@ -2598,6 +2699,7 @@ Resume body_extend_case_full[storage_tail_frame]:
   `not_fresh_at after_assert scratch_var` by
     (first_assum irule >> first_assum ACCEPT_TAC) >>
   `op_prov Gc (Var new_len) = NONE` by simp[op_prov_def] >>
+  `EVERY (value_has_type dtv) ys` by simp[EVERY_EL] >>
   mp_tac (Q.INST [`sa` |-> `after_assert`, `sp` |-> `after_src_data`,
     `sq` |-> `after_dst_data`, `sr` |-> `after_mul`, `su` |-> `after_dst_start`,
     `sx` |-> `after_store`, `s` |-> `ready`, `G` |-> `Gc`, `tn` |-> `tc`,
@@ -3236,7 +3338,9 @@ Resume body_extend_case_full[memory_ready]:
        (mp_tac o MATCH_MP stmt_state_rel_fmp_room) >>
      simp[fmp_room_def] >> decide_tac) >>
   `val_wf (ArrayTV dtv (Dynamic cap)) (ArrayV (DynArrayV xs))` by
-    drule_then ACCEPT_TAC value_has_type_val_wf >>
+    (`val_in_memory (ArrayTV dtv (Dynamic cap)) (ArrayV (DynArrayV xs)) (w2n addr) unwrapped.vs_memory` by
+       (first_assum irule >> simp[bodyPtrDefsTheory.mem_agree_outside_def]) >>
+     drule_all_then ACCEPT_TAC (CONJUNCT1 valueInfMemoryTheory.typed_value_in_memory_wf)) >>
   `EVERY (val_wf dtv) xs /\ LENGTH xs <= cap` by
     (qpat_assum `val_wf (ArrayTV dtv (Dynamic cap)) (ArrayV (DynArrayV xs))` mp_tac >>
      simp[NoAsms,val_wf_def,elems_val_wf_every]) >>

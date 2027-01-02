@@ -1,6 +1,7 @@
 (* Producer boundaries for the actual external Return normalization branch. *)
 Theory externalNormalizePremises
 Ancestors
+  valueInfMemory[qualified] memoryValueTyping[qualified]
   externalReturnBounds typedMemoryCopy typedNormalizeProducer valueEncodingTyping
   valueCopyBytes vyperTypeSystem
   exprSimDefs exprSimProps loweringPosts vyperTyping vyperValue compileEnv valueEncoding
@@ -205,6 +206,7 @@ QED
 Theorem normalize_return_value_layout:
   type_widens_to tenv sty dty /\ sty <> dty /\
   evaluate_type tenv sty = SOME stv /\ value_has_type stv v /\
+  val_wf stv v /\
   (!ty tv. evaluate_type tenv ty = SOME tv ==>
      type_memory_bytes cenv ty = type_memory_size tv) ==>
   ?dtv. evaluate_type tenv dty = SOME dtv /\ value_has_type dtv v /\
@@ -215,8 +217,8 @@ Proof
   strip_tac >>
   drule_all vyperTypeArgFitsTheory.type_widens_to_value_has_type >>
   strip_tac >> qexists_tac `tu` >> simp[] >>
-  conj_tac >- metis_tac[cj 1 value_has_type_val_wf] >>
-  conj_tac >- metis_tac[cj 1 value_has_type_val_wf] >>
+  conj_tac >- (fs[type_widens_to_def] >>
+    metis_tac[cj 1 memoryValueTypingTheory.arg_type_fits_val_wf]) >>
   metis_tac[normalize_return_destination_positive]
 QED
 
@@ -252,7 +254,11 @@ Theorem normalize_return_typed_windows:
     (w2n p + type_memory_size stv <= b \/ b + type_memory_size dtv <= w2n p) /\
     val_in_memory stv v (w2n p) t.vs_memory /\ t.vs_memory = s.vs_memory
 Proof
-  strip_tac >> drule_all normalize_return_value_layout >> strip_tac >>
+  strip_tac >>
+  `~is_word_type sty` by metis_tac[normalize_return_source_kinds] >>
+  `val_wf stv v` by
+    (fs[expr_val_rel_def] >> metis_tac[cj 1 valueInfMemoryTheory.typed_value_in_memory_wf]) >>
+  drule_all normalize_return_value_layout >> strip_tac >>
   qpat_x_assum `!ty tv. evaluate_type _ _ = _ ==> _` kall_tac >>
   drule_all normalize_return_alloc_windows >> strip_tac >>
   `0 < type_memory_size stv` by metis_tac[normalize_return_source_positive] >>

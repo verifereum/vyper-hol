@@ -3,20 +3,6 @@ Ancestors
   annassignRelayoutContinue stmtSimDeclMem exprOpenCopies stmtSimAssignStorageSparse
   stmtLowering context compileEnv exprLowering exprOpenPrimitives
 
-Theorem compile_assign_place_endpoint_open:
-  compile_assign_value cenv dst loc src F sloc dty sty bytes st = ((),sf) /\
-  (loc = LocMemory \/ loc = LocStorage \/ loc = LocTransient) /\
-  (sloc = NONE \/ sloc = SOME LocMemory) /\
-  acyclic_struct_metadata cenv.ce_struct_fields /\ ~block_is_terminated st ==>
-  ~block_is_terminated sf
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  Cases_on `loc = LocMemory`
-  >- (gvs[] >> metis_tac[compile_assign_memory_relayout_open]) >>
-  `?tr. loc = if tr then LocTransient else LocStorage` by metis_tac[] >>
-  gvs[] >> metis_tac[compile_assign_storage_endpoint_open]
-QED
-
 Theorem compile_get_target_ptr_endpoint_open:
   !cfn cenv bt sa tr sb.
     compile_get_target_ptr cfn cenv bt sa = (tr,sb) /\

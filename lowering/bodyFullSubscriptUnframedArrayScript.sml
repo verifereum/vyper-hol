@@ -1,6 +1,7 @@
 (* Join the copied and uncopied array continuations at the index cut. *)
 Theory bodyFullSubscriptUnframedArray
-Ancestors vyperState[qualified,ignore_grammar] exprSimIfExpWidenedOwnedProvenance[qualified,ignore_grammar]
+Ancestors
+  valueInfMemory[qualified] vyperState[qualified,ignore_grammar] exprSimIfExpWidenedOwnedProvenance[qualified,ignore_grammar]
   bodyFullShadowBodyInv bodyFullHashKeccakFixed[qualified,ignore_grammar]
   bodyFullSubscriptCopiedBind bodyFullSubscriptNoCopyBind
   bodyFullSubscriptNoCopyMemorySelect[qualified,ignore_grammar]
@@ -463,7 +464,8 @@ Resume subscript_unframed_array_vv_full[value]:
     simp[dead_lo_ok_mods_def, GSYM bodyPtrDefsTheory.dead_lo_ok_def] >>
   drule_all_then strip_assume_tac immutableRegionWritePropsTheory.immutable_slot_span_mods >>
   `val_wf (ArrayTV etv bd) v` by
-    drule_then ACCEPT_TAC valueTypingMemoryPropsTheory.value_has_type_memory_wf >>
+    (`stmt_state_rel H0 ctx func cenv cx mid s` by fs[vv_post_def] >>
+     drule_all_then ACCEPT_TAC exprSimCopyTheory.immutable_holds_typed_bound) >>
   `!mem. mem_agree_outside tni.t_mem it.vs_memory mem ==>
     val_in_memory (ArrayTV etv bd) v (w2n w) mem` by
     (qpat_assum `ctor_immutable_kept lo (expr_accesses cenv.ce_modules e2) _ _ _ _ _ _`
@@ -1226,6 +1228,9 @@ Resume subscript_unframed_array_vv_full[snapshot]:
     exprSimSubscriptArraySourceTheory.copies_subscript_base_not_array_slot_base >>
   drule_all subscript_array_copy_snapshot_caller_frame >>
   disch_then (qspecl_then [`exps`,`gas_explicit_sites ctx shadow_ctx`,`PG`] strip_assume_tac) >>
+  `val_in_memory atv saved (w2n w) u.vs_memory` by
+    (first_x_assum irule >> simp[bodyPtrDefsTheory.mem_agree_outside_def]) >>
+  drule_all_then assume_tac (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf) >>
   qexistsl [`u`,`Gc`,`tnc`,`q`,`w`,`atv`] >> simp[]
 QED
 

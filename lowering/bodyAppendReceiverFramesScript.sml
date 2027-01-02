@@ -1,6 +1,7 @@
 (* Shared receiver continuations and entry-relative frames for Append. *)
 Theory bodyAppendReceiverFrames
 Ancestors
+  valueInfMemory[qualified] memoryValueFrame[qualified]
   bodyFullShadowBodyInv bodyFullMemoryStore bodyFullMemorySameTypeStore
   bodySimStmtFacts[qualified,ignore_grammar]
   bodyInvCodeProps[qualified,ignore_grammar] exprBodyPreProps[qualified,ignore_grammar]
@@ -1926,8 +1927,10 @@ Proof
     metis_tac[stateRelProjTheory.stmt_state_rel_alloca_room,
       exprLoweringPropsTheory.alloca_room_next_lt] >>
   `LENGTH vs <= cap /\ (!j. j < LENGTH vs ==> val_wf tv (EL j vs))` by
-    (fs[vyperTypingTheory.value_has_type_def, vyperTypingTheory.all_have_type_EVERY,
-        listTheory.EVERY_EL] >> metis_tac[valueEncodingTypingTheory.value_has_type_val_wf]) >>
+    (`val_in_memory (ArrayTV tv (Dynamic cap)) (ArrayV (DynArrayV vs)) (w2n bp) s.vs_memory`
+       by fs[mem_agree_outside_def] >>
+     drule_all (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf) >>
+     simp[valueEncodingDefsTheory.val_wf_def,memoryValueFrameTheory.elems_val_wf_every,EVERY_EL]) >>
   `!m. mem_agree_outside tn.t_mem s.vs_memory m ==> mem_word_at (w2n bp) m = n2w (LENGTH vs)` by
     (rpt strip_tac >>
      `val_in_memory (ArrayTV tv (Dynamic cap)) (ArrayV (DynArrayV vs)) (w2n bp) m` by

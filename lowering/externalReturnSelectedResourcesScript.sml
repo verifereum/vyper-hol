@@ -19,7 +19,7 @@ Theorem return_selected_consumer_resources:
   acyclic_struct_metadata ce.ce_struct_fields /\
   type_memory_bytes ce ret < dimword (:256) /\
   (?tv. evaluate_type (type_env tops) ret = SOME tv) /\
-  (ret <> NoneT ==>
+  (ret <> NoneT /\ ~vyperTypeSystem$is_inf_bytestring_type ret ==>
     abi_enc_plan (type_env tops)
       (if needs_external_call_wrap ret /\
           is_dynamic (vyper_to_abi_type (type_env tops) ret)

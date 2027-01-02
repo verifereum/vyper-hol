@@ -2540,7 +2540,6 @@ Resume focus_packet_coverage_for[guard]:
       qpat_assum `~in_revert_forward fn9 s9 /\ _` mp_tac >>
       Cases_on `decode_read_at fn8 inst8 s8`
       >- (rpt strip_tac
-          >~ [`~source_memory_reads_disjoint cpl inst9 s9`]
           >- (drule cfg_norm_joint_cursor_decode_read >>
               disch_then (drule_then strip_assume_tac) >>
               `MEM inst8.inst_opcode [MLOAD; ILOAD; SHA3]` by

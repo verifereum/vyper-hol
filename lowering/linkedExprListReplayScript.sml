@@ -74,7 +74,7 @@ Theorem const_subst_eval_exprs_mods:
       !s. const_cells_agree roots s ==>
         lookup_global cx src id s = (INL (PlaceR (ImmutablePlace src id [])),s) /\
         eval_expr cx r s = (INL pv,s))) ==>
-  !es st. well_typed_exprs env es /\ EVERY (\e. expr_type e <> NoneT) es /\
+  !es st. well_typed_exprs env es /\ EVERY (\e. expr_type e <> NoneT /\ ~is_inf_bytestring_type (expr_type e)) es /\
           const_cells_agree roots st ==>
     eval_exprs cx (subst_consts_exprs_mods (consts_env_mods mods) es) st = eval_exprs cx es st
 Proof
@@ -82,10 +82,12 @@ Proof
   `!salt xs. blueprint_literal_offset cx salt (subst_consts_exprs_mods (consts_env_mods mods) xs) =
              blueprint_literal_offset cx salt xs` by
     (drule_all const_subst_blueprint_literal_offset_mods >> simp[]) >>
-  `!e st. well_typed_expr env e /\ expr_type e <> NoneT /\ const_cells_agree roots st ==>
+  `!e st. well_typed_expr env e /\ expr_type e <> NoneT /\ ~is_inf_bytestring_type (expr_type e) /\ const_cells_agree roots st ==>
      eval_exprs cx [subst_consts_expr_mods (consts_env_mods mods) e] st = eval_exprs cx [e] st` by
     (rpt strip_tac >> irule return_stmts_injective >>
-     `IS_SOME (type_stmts env (expr_type e) [Return (SOME e)])` by simp[type_stmt_def] >>
+     `IS_SOME (type_stmts env (expr_type e) [Return (SOME e)])` by
+       (simp[type_stmt_def] >> Cases_on `expr_type e` >> gvs[return_type_widens_to_def, type_widens_to_def] >>
+        rename1 `BaseT bt` >> Cases_on `bt` >> gvs[return_type_widens_to_def, type_widens_to_def]) >>
      `eval_stmts cx (subst_consts_stmts_mods (consts_env_mods mods) [Return (SOME e)]) st =
       eval_stmts cx [Return (SOME e)] st` by
        (irule const_subst_eval_stmts_mods >> conj_tac >- first_assum ACCEPT_TAC >>

@@ -345,6 +345,7 @@ Proof
   ntac 8 (pairarg_tac >> gvs[]) >>
   ntac 8 (pairarg_tac >> gvs[]) >>
   rpt (pairarg_tac >> gvs[]) >>
+  fs[new_block_def, emit_op_def, emit_inst_def, emit_void_def] >>
   gvs[new_block_def, emit_op_def, emit_inst_def, emit_void_def,
       comp_bind_def, comp_ignore_bind_def, comp_return_def,
       fresh_id_def, fresh_var_def, fresh_label_def, emit_def,

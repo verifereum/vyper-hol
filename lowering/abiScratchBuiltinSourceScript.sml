@@ -237,7 +237,7 @@ Proof
   strip_tac >>
   `mem_bytes_at (p+32) (LENGTH (prefix++bytes)) s.vs_memory = prefix++bytes` by
     (simp_tac bool_ss [LENGTH_APPEND] >> ONCE_REWRITE_TAC [abi_encoder_mem_split] >> simp[]) >>
-  asm_simp_tac (srw_ss()) [val_in_memory_def, mem_word_at_eq_mload, ADD_COMM]
+  asm_simp_tac (srw_ss()) [val_in_memory_def, mem_word_at_eq_mload, LET_THM, ADD_COMM]
 QED
 
 (* The enclosing effect now covers the actual word-rounded allocation.

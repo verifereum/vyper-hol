@@ -1,6 +1,7 @@
 (* Ordered nominal metadata for recursive normalization consumers. *)
 Theory typedNormalizeStructMetadata
 Ancestors
+  typedCopyOriginPtrFields[qualified]
   typedMemoryCopy typedCopyMetadata typedCopyDomain valueEncodingTyping
   vyperTypeExprSoundness vyperTypeABI list rich_list alist finite_map
   compileEnv loweringStateRelDefs vyperTypeSystem vyperValue vyperTyping vyperTypeDefaults valueEncoding valueEncodingDefs
@@ -63,9 +64,7 @@ Resume normalize_struct_metadata[sizes]:
   qexists_tac `tenv` >> simp[] >> metis_tac[]
 QED
 Resume normalize_struct_metadata[wf]:
-  gvs[values_have_types_LIST_REL] >>
-  irule LIST_REL_mono >> first_assum (irule_at Any) >>
-  simp[value_has_type_val_wf]
+  gvs[typedCopyOriginPtrFieldsTheory.tuple_val_wf_LIST_REL]
 QED
 Resume normalize_struct_metadata[members]:
   `EVERY (\(fname,fty,sz). sz = type_memory_bytes ce fty) fields` by

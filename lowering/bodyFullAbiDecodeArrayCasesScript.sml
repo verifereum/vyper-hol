@@ -1,5 +1,6 @@
 Theory bodyFullAbiDecodeArrayCases
 Ancestors
+  memoryValueFrame[qualified]
   bodyFullAbiDecodeArrayPrepare bodyFullAbiDecodeArrayBulkRobust
   bodyFullAbiDecodeArrayScratch
   abiDecoderCoherence exprLowering vyperTypeSystem
@@ -198,7 +199,7 @@ Proof
   qpat_assum `!k v. k < n /\ _ ==> _` irule >> simp[] >>
   `value_has_type tv (EL k vs)` by
     fs[vyperTypingTheory.all_have_type_EVERY, listTheory.EVERY_EL] >>
-  conj_tac >- metis_tac[valueEncodingTypingTheory.value_has_type_val_wf] >>
+  conj_tac >- fs[valueEncodingDefsTheory.val_wf_def,memoryValueFrameTheory.elems_val_wf_every,listTheory.EVERY_EL] >>
   gvs[typedMemoryCopyTheory.typed_copy_dynarray_representation]
 QED
 
@@ -225,7 +226,7 @@ Proof
      qpat_assum `abi_decoder_coherent ce env sf ty tv` mp_tac >>
      rpt (pop_assum kall_tac) >>
      namedCases_on `ty` ["bt", "tys", "elt bd", "nsid", "nsid", ""]
-     >- (namedCases_on `bt` ["k", "k", "", "", "k", "bnd", ""] >>
+     >- (namedCases_on `bt` ["k", "k", "", "", "k", "bnd", "", "", ""] >>
          simp[Once type_to_abi_dec_info_def] >>
          Cases_on `bnd` >> simp[Once type_to_abi_dec_info_def])
      >- simp[Once type_to_abi_dec_info_def]

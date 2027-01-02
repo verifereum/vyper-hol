@@ -60,7 +60,7 @@ Proof
     fs[value_has_type_def] >>
   `EVERY (val_wf elem_tv) vs` by
     (`val_wf (ArrayTV elem_tv (Dynamic src_capacity)) (ArrayV (DynArrayV vs))` by
-       (irule value_has_type_val_wf >> simp[]) >> fs[val_wf_def, elems_val_wf_every]) >>
+       (drule_all (CONJUNCT1 typed_memory_value_rel_wf) >> simp[]) >> fs[val_wf_def, elems_val_wf_every]) >>
   `mload (w2n src_addr) ss = n2w (LENGTH vs)` by
     (qpat_x_assum `memory_value_rel (ArrayTV _ _) _ _ _` mp_tac >>
      simp_tac bool_ss [Once memory_value_rel_def, mem_word_at_eq_mload] >> simp[]) >>

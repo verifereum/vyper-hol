@@ -111,7 +111,7 @@ Proof
   simp[Excl "consume_call_outcome_eq"] >>
   disch_then (qspec_then `CS` strip_assume_tac) >>
   qpat_x_assum `!op. MEM op i.inst_operands /\ _ ==> _` kall_tac >>
-  fs[Excl "consume_call_outcome_eq"] >>
+  simp[Excl "consume_call_outcome_eq"] >>
   qpat_x_assum `_ ==> ?out w rS rT. _` mp_tac >>
   asm_rewrite_tac[] >> strip_tac >> suspend "consume_growth"
 QED

@@ -356,12 +356,15 @@ Theorem ctor_store_bytestring_first_emission:
 Proof
   ntac 2 gen_tac >> simp_tac bool_ss [compile_store_bytestring_def] >>
   ho_match_mp_tac first_emission_bind >> conj_tac
-  >- (simp_tac bool_ss [compile_bytestring_copy_len_def, LET_THM] >>
+  >- (simp_tac bool_ss [compile_bytestring_copy_len_def,
+      contextTheory.compile_bytestring_rounded_len_def, comp_bind_assoc, LET_THM] >>
       ho_match_mp_tac first_emission_strong >>
       ho_match_mp_tac first_emission_strong_bind >> conj_tac
       >- (mp_tac (cj 3 first_emission_emit_helpers |> Q.SPEC `MLOAD`) >> simp[] >> metis_tac[]) >>
       gen_tac >> rewrite_tac[GSYM cs_appends_def] >>
-      rpt (ho_match_mp_tac cs_appends_bind >> rw[cs_appends_emit_helpers])) >>
+      rpt (ho_match_mp_tac cs_appends_bind >>
+        rw[cs_appends_emit_helpers, cs_appends_return, pairTheory.FORALL_PROD,
+           pairTheory.ELIM_UNCURRY])) >>
   mp_tac (cj 2 first_emission_emit_helpers |> Q.SPEC `MCOPY`) >> simp[] >> metis_tac[]
 QED
 

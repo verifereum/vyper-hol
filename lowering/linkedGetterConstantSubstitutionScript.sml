@@ -86,13 +86,20 @@ Proof
   drule build_getter_subst_mods >>
   disch_then (qspec_then `E` mp_tac) >>
   simp[subst_consts_expr_mods_def] >> strip_tac >>
+  `!e kt vt n args rt result.
+      build_getter e kt vt n = (args,rt,result) ==> expr_type result = rt` by
+    (recInduct build_getter_ind >> rpt conj_tac >> rpt gen_tac >> strip_tac >>
+     rpt gen_tac >>
+     PURE_ONCE_REWRITE_TAC [build_getter_def] >> simp[AllCaseEqs(), expr_type_def] >>
+     strip_tac >> gvs[expr_type_def] >> rpt (pairarg_tac >> gvs[expr_type_def]) >> metis_tac[]) >>
+  `expr_type exp = ret` by metis_tac[] >>
   qpat_x_assum `build_getter (TopLevelName _ _) _ _ _ = _` kall_tac >>
   drule value_build_getter_typing >>
   disch_then (qspec_then `env` mp_tac) >>
   simp[subscript_type_ok_def, subscript_vtype_def, expr_type_def, is_int_type_def,
        type_widens_to_def] >>
   drule supportedPlaceAssignableTheory.well_formed_array_element >>
-  simp[type_stmt_def, type_widens_to_def]
+  simp[type_stmt_def, type_widens_to_def] >> metis_tac[]
 QED
 
 Theorem constant_public_getter_base_typing_mods:

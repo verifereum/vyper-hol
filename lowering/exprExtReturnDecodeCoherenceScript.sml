@@ -15,7 +15,8 @@ Theorem abi_decode_descended_coherent:
 Proof
   measureInduct_on `type_value_size tv` >> rpt gen_tac >> strip_tac >>
   Cases_on `ty`
-  >~ [`BaseT bt`] >- metis_tac[abi_decoder_base_caller_coherent]
+  >~ [`BaseT bt`]
+  >- (irule abi_decoder_base_caller_coherent >> Cases_on `bt` >> fs[assignable_type_def])
   >~ [`TupleT ts`] >- suspend "tuple"
   >~ [`ArrayT t bd`] >- suspend "array"
   >~ [`StructT k`] >- suspend "struct"

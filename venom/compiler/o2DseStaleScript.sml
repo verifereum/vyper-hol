@@ -333,7 +333,7 @@ Resume dse_stale_tracked_history[ordinary]:
      disch_then (qspecl_then [`q`,`b`,`z`,`aid`,`v`,`off`,`visited`] MATCH_MP_TAC) >>
      fs[]) >>
   simp[dse_stale_step_def] >>
-  rpt (CASE_TAC >> gvs[])
+  rpt (CASE_TAC >> fs[]) >> gvs[]
 QED
 
 Resume dse_stale_tracked_history[write]:

@@ -3,7 +3,7 @@
    range and child compiler cut are tied to the real compiler metadata. *)
 Theory typedDynLoopCheckedRun
 Ancestors
-  vyperEventArgCompat
+  vyperEventArgCompat typedArrayCopyMemory[qualified]
   typedDynLoopElement typedDynLoopRun typedDynLoopValues typedDynLoopInvariant typedDynChildContract
   typedCopyContract typedDynLoopCode typedDynLoopStructure typedSArrayDynInvariant
   memoryValueDefs valueEncoding abiBytestringCode abiStaticLoopCode
@@ -40,6 +40,9 @@ Theorem checked_dynarray_copy_loop_run:
         (compiler_var_names (cs.cs_next_var + 5) (8 + child_names)) ftv atv at_index copy_count src_data dst_data initial copy_count out
 Proof
   rpt gen_tac >> disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  `!j. j < copy_count ==> ?off mem. memory_value_rel atv (at_index j) off mem` by
+    (fs[array_copy_loop_inv_def, typedSArrayDynInvariantTheory.array_copy_memory_inv_def,
+        typedArrayCopyMemoryTheory.array_copy_prefix_def] >> metis_tac[]) >>
   drule_all array_copy_compatible_values_wf >> strip_tac >>
   mp_tac (Q.SPECL [`ctx`, `func`, `compiler_var_name cs.cs_next_var 5`,
     `fresh_label_output "typed_dyn_cond" cs.cs_next_label`, `compiler_var_names (cs.cs_next_var + 5) (8 + child_names)`,

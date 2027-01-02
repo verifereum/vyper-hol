@@ -73,7 +73,7 @@ Theorem raw_headroom_from_dalloca_windows:
   LENGTH vi.vs_call_ctx.cc_calldata < 2 ** 64 /\
   (!fn. MEM fn ctx.ctx_functions ==>
     function_dalloca_windows (\chunk k. raw_call_dalloca_chunk chunk k \/
-      create_copy_dalloca_chunk chunk k \/ create_blueprint_dalloca_chunk chunk k) fn) ==>
+      create_copy_dalloca_chunk chunk k \/ create_blueprint_dalloca_chunk chunk k \/ inf_return_dalloca_chunk chunk k) fn) ==>
   !fn i s. raw_reachable vi ctx fn i s ==> dalloca_fmp_headroom i s
 Proof
   strip_tac >>
@@ -94,7 +94,7 @@ Proof
      `!fn i s. MEM fn ctx.ctx_functions /\ active_inst fn i s /\
         i.inst_opcode = DALLOCA ==>
         raw_call_dalloca_window fn i s \/ create_copy_dalloca_window fn i s \/
-        create_blueprint_dalloca_window fn i s \/ extend_dalloca_window fn i s` by
+        create_blueprint_dalloca_window fn i s \/ inf_return_dalloca_window fn i s \/ extend_dalloca_window fn i s` by
        metis_tac[active_inst_dalloca_regions] >>
      `!fn bk r. MEM fn ctx.ctx_functions /\ MEM bk fn.fn_blocks /\
         r < LENGTH bk.bb_instructions /\ (EL r bk.bb_instructions).inst_opcode = SETFMP ==>

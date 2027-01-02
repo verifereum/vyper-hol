@@ -365,7 +365,8 @@ Proof
   rpt gen_tac >> strip_tac >>
   `EVERY external_fn_shape_ok pre /\ EVERY external_fn_shape_ok post /\
    cenv_static_ok ce /\ ce.ce_return_pc = NONE /\
-   ~supported_stmts_expr_exists expr_shape_root fbody /\ ~EXISTS stmt_has_extend fbody` by
+   ~supported_stmts_expr_exists expr_shape_root fbody /\ ~EXISTS stmt_has_extend fbody /\
+   ~is_inf_bytestring_type (case rt of NONE => BaseT BoolT | SOME ty => ty)` by
     gvs[EVERY_APPEND, loweringShapePropsTheory.external_fn_shape_ok_def] >>
   `shape_state sa` by
     (qspec_then `pre` mp_tac (Q.INST [`VP` |-> `combin$K T`]

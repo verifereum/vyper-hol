@@ -77,7 +77,9 @@ Proof
       drule_all_then assume_tac allocLimitsPropsTheory.subscript_target_place_type >>
       Cases_on `ty` >>
       gvs[exprLoweringTheory.value_type_place_def, subscript_vtype_def, AllCaseEqs()]) >>
-  Cases_on `tgt_ty` >> gvs[attribute_type_def, AllCaseEqs()] >>
+  Cases_on `tgt_ty` >> gvs[attribute_type_def, AllCaseEqs()]
+  >~ [`attribute_type _ (BaseT bt) _ = SOME _`]
+  >- (Cases_on `bt` >> gvs[attribute_type_def]) >>
   qpat_x_assum `sfields_tenv_consistent _ _` mp_tac >>
   simp[sfields_tenv_consistent_def] >> strip_tac >>
   first_x_assum drule >> strip_tac >>
