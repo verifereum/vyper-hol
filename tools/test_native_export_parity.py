@@ -91,6 +91,20 @@ class ClassifyTests(unittest.TestCase):
 @unittest.skipUnless(nep.RUNNER.is_file(), "needs the native JSON runner")
 class NativeFrontendTests(unittest.TestCase):
     @unittest.skipUnless(importlib.util.find_spec("vyper"), "needs the pinned Vyper")
+    def test_rejects_unbounded_raw_call_before_compiling(self) -> None:
+        source = """@external
+def foo(target: address) -> Bytes[INF]:
+    return raw_call(target, b"", max_outsize=INF)
+"""
+        contract = nep.Contract("inf_raw_call", "t::inf_raw_call", source)
+        with tempfile.TemporaryDirectory() as d:
+            fixture_dir = Path(d)
+            self.assertIsNone(nep.write_fixture(contract, fixture_dir))
+            result = subprocess.run([nep.RUNNER, fixture_dir, contract.id],
+                                    capture_output=True, text=True, check=False)
+            self.assertRegex(result.stdout, rf"^REJECT {contract.id} ")
+
+    @unittest.skipUnless(importlib.util.find_spec("vyper"), "needs the pinned Vyper")
     def test_runtime_shift_matches_oracle_with_shadowed_name(self) -> None:
         name = "builtin_shadow_shift"
         fixture = nep.ROOT / "tests/fixtures/check_contract" / (name + ".json")
