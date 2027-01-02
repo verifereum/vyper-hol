@@ -2872,7 +2872,126 @@ Theorem le_whole_stage_boundary:
   ^le_pullback_in /\ ^le_supply_match /\ ptr_discipline_of F o2_ptr_ok lo C vs ==>
   boundary_run_ok F lo vs C (le_run_pair vs C C' supplies)
 Proof
-  cheat
+  PURE_REWRITE_TAC [o2PtrRunDriverTheory.boundary_run_ok_def] >>
+  BETA_TAC >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qx_genl_tac [`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`,`stk'`,`PG'`,`G'`,`tn'`,`target`,`j`,`t`] >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qpat_x_assum `le_run_pair _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [le_run_pair_def]) >>
+  rename1 `le_stage_frame_core C' su fn i s target j t` >>
+  qpat_x_assum `le_stage_frame_core _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [le_stage_frame_core_def]) >>
+  qpat_x_assum `le_stage_frame vs C stk _ _ su _ _ _ _ _ _ _ _ _`
+    (qx_choosel_then [`s0`,`i0`,`G0`,`tn0`,`es`,`gs`,`histories`,`insts`,`states`] strip_assume_tac o
+     REWRITE_RULE [le_stage_frame_def]) >>
+  Q_TAC (C SUBGOAL_THEN (assume_tac o BETA_RULE))
+    `le_round_position fn (le_stage_fn su fn 5) (le_stage_H su fn 5) s t`
+  >- (qpat_assum `!k. k < 5 ==> le_stage_link C fn _ _ _ _ _ _ _ _ _ /\ _`
+      (mp_tac o REWRITE_RULE [le_stage_link_def] o CONJUNCT1 o
+        C MATCH_MP (DECIDE “4 < 5:num”) o SPEC “4:num”) >>
+     disch_then (fn link => mp_tac (MATCH_MP loadElimRoundHistoryTheory.le_round_position_trans
+        (CONJ (CONJ (cj 3 link) (cj 4 link)) (CONJ (cj 5 link) (cj 6 link))))) >>
+     SIMP_TAC bool_ss [GSYM le_stage_H_suc, DECIDE “SUC 4 = 5:num”] >> asm_rewrite_tac[]) >>
+  REVERSE conj_tac
+  >- (qpat_assum `le_round_position fn _ _ s t`
+        (ACCEPT_TAC o MATCH_MP (BETA_RULE le_stopped_position_alloc_bound))) >>
+  DISJ1_TAC >>
+  mp_tac (BETA_RULE (Q.INST [`G` |-> `G0`, `tn` |-> `tn0`] le_reached_round_static_input)) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (qx_choose_then `R` assume_tac) >>
+  Q_TAC (C SUBGOAL_THEN (assume_tac o BETA_RULE)) `!k. k <= 5 ==> ^le_round_static C fn s0 su k`
+  >- (BETA_TAC >> gen_tac >> disch_tac >>
+      match_mp_tac (BETA_RULE (Q.INST [`original` |-> `fn`, `R` |-> `R:string -> bool`] le_whole_stage_round_static)) >>
+      asm_rewrite_tac[]) >>
+  qpat_assum `!k. k <= 5 ==> le_round_closure _ _ _ /\ _`
+    (assume_tac o CONJUNCT1 o CONJUNCT1 o SIMP_RULE (srw_ss()) [le_return_round_zero] o SPEC “0:num”) >>
+  qpat_assum `!k. k <= 5 ==> le_round_closure _ _ _ /\ _`
+    (strip_assume_tac o BETA_RULE o C MATCH_MP (DECIDE “5 <= 5:num”) o SPEC “5:num”) >>
+  Q_TAC (C SUBGOAL_THEN (assume_tac o BETA_RULE)) `le_round_inst_rewrite i j`
+  >- (mp_tac (Q.INST [`target` |-> `le_stage_fn su fn 5`, `H` |-> `le_stage_H su fn 5`]
+        le_stopped_body_coordinates) >>
+     impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[DECIDE “5 <= 5:num”]]) >>
+     disch_then (qx_choosel_then [`src_bb`,`dst_bb`,`d`] strip_assume_tac) >>
+     `s.vs_inst_idx < LENGTH src_bb.bb_instructions /\ EL s.vs_inst_idx src_bb.bb_instructions = i /\
+       EL t.vs_inst_idx dst_bb.bb_instructions = j` by
+       metis_tac[loadElimOccurrenceTheory.le_active_inst_lookup, optionTheory.SOME_11] >>
+     BETA_TAC >> metis_tac[]) >>
+  REVERSE (qpat_x_assum `le_round_inst_rewrite i j` (strip_assume_tac o BETA_RULE))
+  >- (PURE_REWRITE_TAC [ptrDisciplineTheory.ptr_state_ok_def] >>
+      irule decodeStopReachTheory.empty_nop_ptr_state_ok >>
+      asm_simp_tac (srw_ss()) [passSharedDefsTheory.mk_nop_inst_def])
+  >- (`j.inst_opcode = ASSIGN` by asm_simp_tac (srw_ss()) [passSharedDefsTheory.mk_assign_inst_def] >>
+      PURE_REWRITE_TAC [ptrDisciplineTheory.ptr_state_ok_def] >>
+      metis_tac[lowerDloadPtrTerminalTheory.dload_terminal_assign_access,
+        lowerDloadPtrTerminalTheory.dload_terminal_assign_taint]) >>
+  `!v. MEM (Var v) i.inst_operands ==> v NOTIN le_stage_H su fn 5` by
+    (rpt strip_tac >>
+     `MEM v (fn_all_vars fn)` by
+       (qpat_assum `active_inst fn i s`
+          (strip_assume_tac o MATCH_MP (Q.SPECL [`fn`,`i`] venomFnInstsProofsTheory.fn_insts_mem_block) o
+           MATCH_MP contextActiveInstPropsTheory.active_inst_mem_fn_insts) >>
+        rename1 `MEM i bb.bb_instructions` >>
+        match_mp_tac (Q.SPECL [`fn`,`bb`,`i`,`v`] cfgTransformProofsTheory.inst_operand_var_in_fn_all_vars) >>
+        asm_rewrite_tac[]) >>
+     qpat_assum `DISJOINT (le_stage_H su fn 5) (set (fn_all_vars fn))`
+       (mp_tac o Q.SPEC `v` o CONV_RULE NOT_EXISTS_CONV o PURE_REWRITE_RULE [pred_setTheory.IN_DISJOINT]) >>
+     simp[]) >>
+  `in_revert_forward fn s ==> in_revert_forward target t` by
+    (strip_tac >> qpat_assum `target = le_stage_fn su fn 5` (PURE_REWRITE_TAC o single) >>
+     match_mp_tac (BETA_RULE (Q.INST [`original` |-> `fn`, `s` |-> `s`, `states` |-> `states`]
+       le_whole_stage_revert_forward)) >>
+     asm_rewrite_tac[] >> qx_gen_tac `k` >> strip_tac >>
+     `k <= 5` by decide_tac >>
+     qpat_assum `!k. k <= 5 ==> le_round_closure fn _ _ /\ _`
+       (strip_assume_tac o BETA_RULE o C MATCH_MP (ASSUME “k <= 5:num”) o SPEC “k:num”) >>
+     qpat_assum `!k. k < 5 ==> le_stage_link C fn _ _ _ _ _ _ _ _ _ /\ _`
+       (strip_assume_tac o REWRITE_RULE [le_stage_link_def] o CONJUNCT1 o
+         C MATCH_MP (ASSUME “k < 5:num”) o SPEC “k:num”) >>
+     drule le_stage_snapshot_ok >> simp[]) >>
+  `padded_exec_equiv (le_stage_H su fn 5) s t` by
+    (qpat_assum `le_round_position fn _ _ s t`
+      (ACCEPT_TAC o CONJUNCT1 o REWRITE_RULE [loadElimPaddedCallsTheory.le_padded_control_normalized] o CONJUNCT1)) >>
+  `s.vs_call_entry_fmp = t.vs_call_entry_fmp` by
+    (qpat_assum `padded_exec_equiv _ s t`
+      (mp_tac o MATCH_MP o1FrameLockstepTheory.execution_frame_fields o cj 3 o
+        REWRITE_RULE [loadElimMemoryRelTheory.padded_exec_equiv_def]) >> simp[]) >>
+  qpat_assum `le_frame_ghosts _ G tn G' tn'` (strip_assume_tac o REWRITE_RULE [le_frame_ghosts_def]) >>
+  `!op. MEM op i.inst_operands ==>
+      eval_operand op s = eval_operand op t /\ op_prov G op = op_prov G' op /\
+      op_taint tn op = op_taint tn' op` by
+    (rpt strip_tac
+     >- (irule loadElimPaddedNoncallTheory.le_padded_operand_agreement >>
+         metis_tac[le_padded_lookup_agree])
+     >> Cases_on `op` >> fs[ptrDisciplineTheory.op_prov_def, ptrDisciplineTheory.op_taint_def] >> metis_tac[]) >>
+  `contextCodegenRel$source_memory_read_ranges i s = contextCodegenRel$source_memory_read_ranges i t /\
+    source_memory_write_ranges i s = source_memory_write_ranges i t` by
+    metis_tac[o1ContractCfgNormTheory.supply_read_ranges_cong, o1ContractCfgNormTheory.supply_write_ranges_cong] >>
+  `!v. MEM (Var v) i.inst_operands ==> FLOOKUP G v = FLOOKUP G' v` by metis_tac[] >>
+  qpat_x_assum `i = j` (SUBST_ALL_TAC o SYM) >>
+  MAP_EVERY (fn pat => qpat_assum pat mp_tac)
+    [`ptr_state_ok lo G tn fn i s`, `in_revert_forward fn s ==> in_revert_forward target t`,
+     `!op. MEM op i.inst_operands ==> _ /\ _ /\ _`, `!v. MEM (Var v) i.inst_operands ==> FLOOKUP G v = FLOOKUP G' v`,
+     `tn.t_mem = tn'.t_mem`,
+     `contextCodegenRel$source_memory_read_ranges i s = contextCodegenRel$source_memory_read_ranges i t`,
+     `source_memory_write_ranges i s = source_memory_write_ranges i t`] >>
+  POP_ASSUM_LIST (K ALL_TAC) >> rpt disch_tac >>
+  qpat_x_assum `ptr_state_ok lo G tn fn i s`
+    (strip_assume_tac o REWRITE_RULE [ptrDisciplineTheory.ptr_state_ok_def]) >>
+  simp[ptrDisciplineTheory.ptr_state_ok_def] >> conj_tac
+  >- (qpat_x_assum `access_ok lo G fn i s`
+        (strip_assume_tac o REWRITE_RULE [ptrDisciplineTheory.access_ok_def]) >>
+      PURE_REWRITE_TAC [ptrDisciplineTheory.access_ok_def] >> conj_tac
+      >- (strip_tac >> `~in_revert_forward fn s` by metis_tac[] >>
+          conj_tac >> rpt strip_tac >>
+          metis_tac[lowerDloadDescriptorObservationTheory.ld_descriptor_offset_operand])
+      >> rpt strip_tac >>
+      `FLOOKUP G' u = FLOOKUP G u /\ FLOOKUP G' w = FLOOKUP G w` by fs[] >>
+      fs[finite_mapTheory.TO_FLOOKUP] >> metis_tac[]) >>
+  qpat_x_assum `taint_ok fn tn i s` (strip_assume_tac o REWRITE_RULE [ptrDisciplineTheory.taint_ok_def]) >>
+  PURE_REWRITE_TAC [ptrDisciplineTheory.taint_ok_def] >> conj_tac >> rpt strip_tac
+  >- (qpat_x_assum `!op. MEM op _ /\ op_taint tn op <> {} ==> _` (qspec_then `op` mp_tac) >>
+      impl_tac >- metis_tac[] >> strip_tac >> fs[] >> metis_tac[])
+  >> metis_tac[]
 QED
 
 Theorem le_whole_stage_pulls_back:
