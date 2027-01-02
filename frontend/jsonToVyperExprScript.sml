@@ -841,14 +841,23 @@ Definition signature_type_ctx_def:
     (expr_main_src_id ctx, resolve_source_ref ctx func_src, expr_import_map ctx)
 End
 
-(* A reference to an evaluated constant is its value at the reference's type,
-   the type its position expects: with B: constant(Bytes[5]), the reference B
-   in A: constant(Bytes[10]) = B is a Bytes[10]. Other top-level names stay
-   references. *)
+Definition bounded_literal_type_def:
+  bounded_literal_type (BaseT StringInfT) (StringL s) =
+    BaseT (StringT (LENGTH s)) /\
+  bounded_literal_type (BaseT BytesInfT) (BytesL bs) =
+    BaseT (BytesT (Dynamic (LENGTH bs))) /\
+  bounded_literal_type (BaseT BytesInfT) (HexBytesL bs) =
+    BaseT (BytesT (Dynamic (LENGTH bs))) /\
+  bounded_literal_type ty _ = ty
+End
+
+(* A reference to an evaluated constant uses the type its position expects:
+   with B: constant(Bytes[5]), B in A: constant(Bytes[10]) = B is a Bytes[10].
+   At a matching unbounded type, the literal uses its payload length. *)
 Definition top_level_ref_def:
   top_level_ref ctx ty nsid =
     case ALOOKUP (expr_constants ctx) nsid of
-    | SOME l => Literal ty l
+    | SOME l => Literal (bounded_literal_type ty l) l
     | NONE => TopLevelName (lookup_toplevel_type ctx nsid ty) nsid
 End
 
