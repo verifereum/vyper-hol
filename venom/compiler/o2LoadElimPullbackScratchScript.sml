@@ -840,6 +840,50 @@ Proof
   cheat
 QED
 
+Triviality le_stopped_body_coordinates:
+  wf_function fn /\ wf_function target /\
+  le_round_body_rewrites fn target /\ le_round_points fn target /\
+  le_round_position fn target H s t ==>
+  ?bb tb d.
+    lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+    lookup_block t.vs_current_bb target.fn_blocks = SOME tb /\
+    LENGTH tb.bb_instructions = d + LENGTH bb.bb_instructions /\
+    t.vs_inst_idx = d + s.vs_inst_idx /\
+    !n. n < LENGTH bb.bb_instructions ==>
+      le_round_inst_rewrite (EL n bb.bb_instructions) (EL (d + n) tb.bb_instructions)
+Proof
+  BETA_TAC >> strip_tac >>
+  `s.vs_current_bb = t.vs_current_bb` by
+    fs[loadElimPaddedCallsTheory.le_padded_control_normalized] >>
+  rename1 `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` >>
+  rename1 `lookup_block t.vs_current_bb target.fn_blocks = SOME tb` >>
+  `LENGTH bb.bb_instructions <= LENGTH tb.bb_instructions` by
+    metis_tac[venomExecPropsTheory.lookup_block_MEM, venomExecPropsTheory.lookup_block_label] >>
+  qexistsl_tac [`bb`, `tb`, `LENGTH tb.bb_instructions - LENGTH bb.bb_instructions`] >>
+  asm_rewrite_tac[] >>
+  rpt conj_tac
+  >- decide_tac
+  >- decide_tac >>
+  gen_tac >> strip_tac >>
+  qpat_assum `!lbl bb tb n. _ ==> le_round_inst_rewrite _ _`
+    (qspecl_then [`s.vs_current_bb`, `bb`, `tb`, `n`] match_mp_tac) >>
+  rpt conj_tac >> FIRST [first_assum ACCEPT_TAC,
+    ONCE_REWRITE_TAC [ASSUME “s.vs_current_bb = t.vs_current_bb”] >> first_assum ACCEPT_TAC]
+QED
+
+Triviality le_stopped_position_alloc_bound:
+  le_round_position fn target H s t ==> alloc_bound_ok s t
+Proof
+  BETA_TAC >> strip_tac >>
+  qpat_assum `le_padded_control H _ _`
+    (strip_assume_tac o PURE_REWRITE_RULE [loadElimPaddedCallsTheory.le_padded_control_normalized]) >>
+  qpat_assum `padded_exec_equiv H s t`
+    (mp_tac o MATCH_MP o1FrameLockstepTheory.execution_frame_fields o cj 3 o
+      PURE_REWRITE_RULE [loadElimMemoryRelTheory.padded_exec_equiv_def]) >>
+  simp[o2PtrRunDriverTheory.alloc_bound_ok_def, ptrDisciplineTheory.allocas_from_def,
+    ptrDisciplineTheory.allocas_below_fmp_def] >> metis_tac[]
+QED
+
 Theorem le_whole_stage_stopped_point:
   ^le_stage_in /\
   MEM (su,fn) (ZIP (supplies,C.ctx_functions)) /\
