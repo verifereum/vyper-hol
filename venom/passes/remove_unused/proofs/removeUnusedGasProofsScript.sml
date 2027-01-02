@@ -642,9 +642,9 @@ Theorem remove_unused_effect_free_not_fuel_error:
 Proof
   rpt strip_tac >> Cases_on `inst.inst_opcode` >>
   gvs[venomInstTheory.is_effect_free_op_def] >>
-  gvs[step_inst_base_opcode_eqs] >>
-  gvs[exec_pure1_def, exec_pure2_def, exec_pure3_def,
-      exec_read0_def, exec_read1_def, AllCaseEqs()]
+  FIRST [gvs[step_inst_base_opcode_eqs]] >>
+  FIRST [gvs[exec_pure1_def, exec_pure2_def, exec_pure3_def,
+            exec_read0_def, exec_read1_def, AllCaseEqs()]]
 QED
 
 Theorem remove_unused_deleted_base_continuation:
@@ -1084,7 +1084,7 @@ Resume remove_unused_successful_prefix_threshold[gas]:
   qpat_x_assum `gas_prefix 1 _ = _` mp_tac >>
   rewrite_tac[remove_unused_gas_prefix_eq] >>
   disch_then (qspec_then `0` mp_tac) >> simp[] >> strip_tac >>
-  gvs[step_inst_base_def] >>
+  gvs[step_inst_base_opcode_eqs] >>
   Cases_on `inst.inst_outputs` >> gvs[exec_gas_def] >>
   rename1 `inst.inst_outputs = out::outs` >>
   Cases_on `outs` >> gvs[exec_gas_def] >>
