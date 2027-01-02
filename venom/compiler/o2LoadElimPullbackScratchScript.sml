@@ -1140,6 +1140,218 @@ Proof
   simp[loadElimMemoryRelTheory.padded_exec_equiv_def] >> metis_tac[]
 QED
 
+Triviality le_stopped_same_decode_step:
+  (pure_decode_opcode inst.inst_opcode \/
+   MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]) /\
+  le_padded_control H (s with vs_inst_idx := 0) (t with vs_inst_idx := 0) /\
+  (!v. MEM (Var v) inst.inst_operands ==> v NOTIN H) /\
+  step_inst_base inst s = OK u ==>
+  ?v. step_inst_base inst t = OK v /\
+      le_padded_control H (u with vs_inst_idx := 0) (v with vs_inst_idx := 0)
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `inst.inst_opcode <> MEMTOP /\ inst.inst_opcode <> INVOKE` by
+    fs[decodeAbortDefsTheory.pure_decode_opcode_def, decodeAbortDefsTheory.operand_only_opcode_def] >>
+  `!v. MEM (Var v) inst.inst_operands ==> lookup_var v s = lookup_var v t` by
+    (fs[loadElimPaddedCallsTheory.le_padded_control_normalized] >> metis_tac[le_padded_lookup_agree]) >>
+  mp_tac (Q.INST [`V` |-> `H`, `i` |-> `inst`, `fuel` |-> `0`,
+    `C` |-> `ARB with ctx_functions := []`] loadElimPaddedCallsTheory.le_padded_same_step_normalized) >>
+  Cases_on `step_inst_base inst t` >>
+  fs[step_inst_non_invoke, stateEquivTheory.lift_result_def]
+QED
+
+Triviality le_stopped_pure_slice:
+  LENGTH ys = d + LENGTH xs /\
+  (!i. i < LENGTH xs ==> le_round_inst_rewrite (EL i xs) (EL (d+i) ys)) /\
+  (!inst v. MEM inst xs /\ MEM (Var v) inst.inst_operands ==> v NOTIN H) /\
+  le_padded_control H (s with vs_inst_idx := 0) (t with vs_inst_idx := 0) /\
+  pure_decode_run (TAKE n (DROP k xs)) s ==>
+  pure_decode_run (TAKE n (DROP (d+k) ys)) t
+Proof
+  BETA_TAC >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `!p. p < LENGTH xs /\
+       (pure_decode_opcode (EL p xs).inst_opcode \/
+         MEM (EL p xs).inst_opcode [ASSERT; NOP]) ==>
+       EL (d+p) ys = EL p xs` by
+    (rpt strip_tac >>
+     qpat_assum `!i. i < LENGTH xs ==> le_round_inst_rewrite _ _` (qspec_then `p` mp_tac) >>
+     fs[decodeAbortDefsTheory.pure_decode_opcode_def, decodeAbortDefsTheory.operand_only_opcode_def]) >>
+  mp_tac (BETA_RULE (Q.INST [`R` |-> `\n k l u v. l = d+k /\
+    le_padded_control H (u with vs_inst_idx := 0) (v with vs_inst_idx := 0)`]
+    readWindowTransportTheory.pure_decode_slice_rel_transport)) >>
+  impl_tac
+  >- (conj_tac
+      >- (qx_genl_tac [`r`,`p`,`q`,`u`,`v`] >> strip_tac >>
+          `(EL p xs).inst_opcode = ASSERT` by fs[decodeAbortDefsTheory.decode_fault_at_def] >>
+          `EL q ys = EL p xs` by metis_tac[listTheory.MEM] >>
+          conj_tac >- decide_tac >>
+          asm_rewrite_tac[] >>
+          match_mp_tac (Q.INST [`inst` |-> `EL p xs`, `s` |-> `u`]
+            readWindowTransportTheory.read_window_paired_fault) >>
+          ASM_REWRITE_TAC[] >>
+          simp[listTheory.LIST_REL_EL_EQN] >>
+          rpt strip_tac >>
+          irule loadElimPaddedNoncallTheory.le_padded_operand_agreement >>
+          fs[loadElimPaddedCallsTheory.le_padded_control_normalized] >>
+          metis_tac[listTheory.EL_MEM, le_padded_lookup_agree]) >>
+      qx_genl_tac [`r`,`p`,`q`,`u`,`v`,`post`] >>
+      disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+      `EL q ys = EL p xs` by metis_tac[listTheory.MEM] >>
+      asm_rewrite_tac[] >>
+      conj_tac >- decide_tac >>
+      `SUC q = d + SUC p` by decide_tac >>
+      simp[] >>
+      match_mp_tac (Q.INST [`s` |-> `u`, `u` |-> `post`] le_stopped_same_decode_step) >>
+      asm_rewrite_tac[] >> conj_tac >- fs[] >>
+      rpt strip_tac >> metis_tac[listTheory.EL_MEM]) >>
+  disch_then (qspecl_then [`n`,`k`,`d+k`,`s`,`t`] mp_tac) >>
+  asm_rewrite_tac[]
+QED
+
+Triviality le_stopped_relocation_source:
+  le_frame_ghosts H G tn G' tn' /\
+  (!v. v IN H ==> FLOOKUP G v = NONE /\ lookup_var v s = NONE) /\
+  (!v. retpc_var target v ==> retpc_var fn v) /\
+  le_padded_control H (s with vs_inst_idx := 0) (t with vs_inst_idx := 0) /\
+  (!v b sz. FLOOKUP G' v = SOME (b,sz) ==>
+     (reloc v = b \/ reloc v + sz < dimword (:256)) /\
+     (b + sz < 2 ** 254 ==> reloc v + sz < 2 ** 254)) /\
+  (!v w b sz. FLOOKUP G' v = SOME (b,sz) /\ FLOOKUP G' w = SOME (b,sz) /\ 0 < sz ==>
+     reloc v = reloc w) /\
+  (!v. ~retpc_var target v /\ op_taint tn' (Var v) = {} ==>
+     lookup_var v rt = OPTION_MAP (reloc_var_val G' reloc v) (lookup_var v t)) /\
+  (!v. ~retpc_var target v /\ IS_SOME (lookup_var v t) ==>
+     IS_SOME (lookup_var v rt)) /\
+  rt.vs_labels = t.vs_labels /\ rt.vs_call_ctx = t.vs_call_ctx /\
+  rt.vs_returndata = t.vs_returndata /\ rt.vs_code = t.vs_code /\
+  rt.vs_data_section = t.vs_data_section ==>
+  ?rs.
+    le_padded_control H (rs with vs_inst_idx := 0) (rt with vs_inst_idx := 0) /\
+    (!v b sz. FLOOKUP G v = SOME (b,sz) ==>
+       (reloc v = b \/ reloc v + sz < dimword (:256)) /\
+       (b + sz < 2 ** 254 ==> reloc v + sz < 2 ** 254)) /\
+    (!v w b sz. FLOOKUP G v = SOME (b,sz) /\ FLOOKUP G w = SOME (b,sz) /\ 0 < sz ==>
+       reloc v = reloc w) /\
+    (!v. ~retpc_var fn v /\ op_taint tn (Var v) = {} ==>
+       lookup_var v rs = OPTION_MAP (reloc_var_val G reloc v) (lookup_var v s)) /\
+    (!v. ~retpc_var fn v /\ IS_SOME (lookup_var v s) ==>
+       IS_SOME (lookup_var v rs)) /\
+    rs.vs_labels = s.vs_labels /\ rs.vs_call_ctx = s.vs_call_ctx /\
+    rs.vs_returndata = s.vs_returndata /\ rs.vs_code = s.vs_code /\
+    rs.vs_data_section = s.vs_data_section
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  fs[le_frame_ghosts_def, loadElimPaddedCallsTheory.le_padded_control_normalized] >>
+  `!v. v NOTIN H ==> lookup_var v s = lookup_var v t` by metis_tac[le_padded_lookup_agree] >>
+  qpat_assum `padded_exec_equiv H s t`
+    (strip_assume_tac o REWRITE_RULE [loadElimMemoryRelTheory.padded_exec_equiv_def]) >>
+  qpat_assum `execution_frame _ = execution_frame _`
+    (strip_assume_tac o REWRITE_RULE [stateFrameTheory.execution_frame_eq_reconstruct,
+      venom_state_component_equality]) >>
+  qexists_tac `rt with vs_vars := DRESTRICT rt.vs_vars (COMPL H)` >>
+  simp[loadElimPaddedCallsTheory.le_padded_control_normalized,
+    loadElimMemoryRelTheory.padded_exec_equiv_def,
+    stateFrameTheory.execution_frame_eq_reconstruct, venom_state_component_equality,
+    venomStateTheory.lookup_var_def, finite_mapTheory.FLOOKUP_DRESTRICT,
+    venomStateTheory.read_memory_def] >>
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  >- metis_tac[optionTheory.NOT_SOME_NONE]
+  >- metis_tac[optionTheory.NOT_SOME_NONE]
+  >- (qx_gen_tac `v` >> Cases_on `v IN H`
+      >- (simp[] >> strip_tac >>
+          qpat_assum `!v. v IN H ==> FLOOKUP G v = NONE /\ lookup_var v s = NONE`
+            (assume_tac o Q.SPEC `v`) >> fs[venomStateTheory.lookup_var_def] >> metis_tac[]) >>
+      `FLOOKUP G v = FLOOKUP G' v` by metis_tac[] >>
+      `reloc_var_val G reloc v = reloc_var_val G' reloc v` by
+        simp[FUN_EQ_THM, ptrDisciplineTheory.reloc_var_val_def] >>
+      simp[] >> strip_tac >>
+      qpat_assum `!v. ~retpc_var target v /\ op_taint _ _ = {} ==> _`
+        (qspec_then `v` mp_tac) >>
+      fs[venomStateTheory.lookup_var_def, ptrDisciplineTheory.op_taint_def] >> metis_tac[])
+  >- (qx_gen_tac `v` >> Cases_on `v IN H` >>
+      fs[venomStateTheory.lookup_var_def] >> metis_tac[]) >>
+  fs[]
+QED
+
+Triviality le_stopped_replay_window:
+  LENGTH ys = d + LENGTH xs /\ k < LENGTH xs /\
+  (!i. i < LENGTH xs ==> le_round_inst_rewrite (EL i xs) (EL (d+i) ys)) /\
+  (!inst v. MEM inst xs /\ MEM (Var v) inst.inst_operands ==> v NOTIN H) /\
+  le_padded_control H (rs with vs_inst_idx := 0) (rt with vs_inst_idx := 0) /\
+  (EL (d+k) ys = EL k xs \/
+   ((EL (d+k) ys).inst_opcode = ASSIGN /\
+    MEM (EL k xs).inst_opcode [MLOAD; ILOAD; SHA3] /\
+    !out. (EL k xs).inst_outputs = [out] ==>
+      ?w. step_inst_base (EL (d+k) ys) rt = OK (update_var out w rt))) /\
+  (if MEM (EL k xs).inst_opcode [MLOAD; ILOAD; SHA3] then
+     ?m rs' out. read_window_anchored xs k m /\
+       step_inst_base (EL k xs) rs = OK rs' /\ (EL k xs).inst_outputs = [out] /\
+       !v. pure_decode_run (TAKE (m-k) (DROP (SUC k) xs))
+         (update_var out v rs' with vs_inst_idx := SUC rs.vs_inst_idx)
+   else pure_decode_run (DROP k xs) rs) ==>
+  if MEM (EL (d+k) ys).inst_opcode [MLOAD; ILOAD; SHA3] then
+    ?m rt' out. read_window_anchored ys (d+k) m /\
+      step_inst_base (EL (d+k) ys) rt = OK rt' /\ (EL (d+k) ys).inst_outputs = [out] /\
+      !v. pure_decode_run (TAKE (m-(d+k)) (DROP (SUC (d+k)) ys))
+        (update_var out v rt' with vs_inst_idx := SUC rt.vs_inst_idx)
+  else pure_decode_run (DROP (d+k) ys) rt
+Proof
+  BETA_TAC >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `!out w a b. le_padded_control H (a with vs_inst_idx := 0) (b with vs_inst_idx := 0) ==>
+    le_padded_control H (update_var out w a with vs_inst_idx := 0)
+      (update_var out w b with vs_inst_idx := 0)` by
+    simp[GSYM instIdxIndepTheory.update_var_idx, loadElimPaddedNoncallTheory.le_padded_control_update_var] >>
+  qpat_x_assum `if MEM (EL k xs).inst_opcode [MLOAD; ILOAD; SHA3] then _ else _` mp_tac >>
+  Cases_on `MEM (EL k xs).inst_opcode [MLOAD; ILOAD; SHA3]` >> asm_rewrite_tac[]
+  >- (disch_then (qx_choosel_then [`m`,`after_read`,`out`] strip_assume_tac) >>
+      Cases_on `EL (d+k) ys = EL k xs`
+      >- (asm_rewrite_tac[] >>
+          `!v. MEM (Var v) (EL k xs).inst_operands ==> v NOTIN H` by
+            metis_tac[listTheory.EL_MEM] >>
+          `?after_target. step_inst_base (EL k xs) rt = OK after_target /\
+             le_padded_control H (after_read with vs_inst_idx := 0) (after_target with vs_inst_idx := 0)` by
+            (match_mp_tac (Q.INST [`inst` |-> `EL k xs`, `s` |-> `rs`, `t` |-> `rt`,
+               `u` |-> `after_read`] le_stopped_same_decode_step) >>
+             asm_rewrite_tac[] >> metis_tac[listTheory.MEM]) >>
+          qexistsl_tac [`d+m`,`after_target`,`out`] >>
+          asm_rewrite_tac[] >>
+          conj_tac >- metis_tac[le_stopped_kept_read_window] >>
+          `(d+m)-(d+k) = m-k /\ SUC (d+k) = d + SUC k` by decide_tac >>
+          asm_rewrite_tac[] >> qx_gen_tac `w` >>
+          match_mp_tac (Q.INST [`s` |-> `update_var out w after_read with vs_inst_idx := SUC rs.vs_inst_idx`,
+            `k` |-> `SUC k`] le_stopped_pure_slice) >>
+          BETA_TAC >> simp[] >> metis_tac[]) >>
+      qpat_x_assum `EL (d+k) ys = EL k xs \/ _`
+        (strip_assume_tac o SIMP_RULE bool_ss [ASSUME “EL (d+k) ys <> EL k xs”]) >>
+      qpat_assum `!out. (EL k xs).inst_outputs = [out] ==> _`
+        (qx_choose_then `word` assume_tac o
+         C MATCH_MP (ASSUME “(EL k xs).inst_outputs = [out]”) o Q.SPEC `out`) >>
+      `?read_word. after_read = update_var out read_word rs` by
+        metis_tac[decodeAbortDefsTheory.decode_read_step_result] >>
+      pop_assum strip_assume_tac >>
+      `update_var out word after_read = update_var out word rs` by simp[venomStateTheory.update_var_def] >>
+      `pure_decode_run (TAKE (m-k) (DROP (SUC (d+k)) ys))
+        (update_var out word rt with vs_inst_idx := SUC rt.vs_inst_idx)` by
+        (`SUC (d+k) = d + SUC k` by decide_tac >>
+         asm_rewrite_tac[] >>
+         match_mp_tac (Q.INST [`s` |-> `update_var out word rs with vs_inst_idx := SUC rs.vs_inst_idx`,
+           `k` |-> `SUC k`] le_stopped_pure_slice) >>
+         BETA_TAC >> simp[] >> metis_tac[]) >>
+      `d+k < LENGTH ys` by decide_tac >>
+      `DROP (d+k) ys = EL (d+k) ys :: DROP (SUC (d+k)) ys` by
+        simp[Once rich_listTheory.DROP_CONS_EL] >>
+      asm_simp_tac (srw_ss()) [decodeAbortDefsTheory.pure_decode_run_def,
+        decodeAbortDefsTheory.pure_decode_opcode_def, decodeAbortDefsTheory.operand_only_opcode_def] >>
+      metis_tac[decodeAbortDefsTheory.pure_decode_take_prefix]) >>
+  disch_tac >> `EL (d+k) ys = EL k xs` by metis_tac[] >>
+  asm_rewrite_tac[] >>
+  `LENGTH (DROP k xs) <= LENGTH xs /\ LENGTH (DROP (d+k) ys) <= LENGTH xs` by
+    (simp[listTheory.LENGTH_DROP] >> decide_tac) >>
+  mp_tac (Q.INST [`n` |-> `LENGTH xs`, `s` |-> `rs`, `t` |-> `rt`] le_stopped_pure_slice) >>
+  BETA_TAC >> simp[listTheory.TAKE_LENGTH_TOO_LONG] >>
+  disch_then match_mp_tac >> first_assum ACCEPT_TAC
+QED
+
 Triviality le_stopped_replacement_operand_binding:
   ^le_stage_in /\ MEM (su,original) (ZIP (supplies,C.ctx_functions)) /\
   ^le_static_in C original s0 su R /\ k < 5 /\
