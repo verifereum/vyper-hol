@@ -717,6 +717,28 @@ Proof
   cheat
 QED
 
+Theorem le_whole_stage_stopped_point:
+  ^le_stage_in /\
+  MEM (su,fn) (ZIP (supplies,C.ctx_functions)) /\
+  fn_entry_state fn s0 /\
+  active_inst fn i s /\ active_inst (le_stage_fn su fn 5) j t /\
+  histories 0 = es /\ insts 0 = i /\ states 0 = s /\ states 5 = t /\
+  (!k. k < 5 ==>
+    le_stage_link C fn s0 su es s k (histories k) (insts k)
+      (states k) (states (SUC k))) /\
+  le_ghost_history fn PG es gs /\ LAST gs = (G,tn) /\
+  le_frame_ghosts (le_stage_H su fn 5) G tn G' tn' /\
+  (!k. k < 5 ==> le_ghost_captures (le_stage_actions su fn k) es gs G' tn'.t_var) /\
+  frame_reachable_while F ^le_q vs C stk PG G tn fn i s /\
+  decode_stop G tn fn s ==>
+  decode_stop G' tn' (le_stage_fn su fn 5) t /\
+  (?s_stk s_PG s_G s_tn s_fn s_inst u.
+    frame_reachable_while F ^le_q vs C s_stk s_PG s_G s_tn s_fn s_inst u /\
+    alloc_bound_ok u t)
+Proof
+  cheat
+QED
+
 Theorem le_whole_stage_return_case:
   ^le_stage_in ==>
   (!f stk PG G tn fn rinst s ret s_end s' inst' fuel.
