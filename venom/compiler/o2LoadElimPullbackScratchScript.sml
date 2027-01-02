@@ -1352,6 +1352,67 @@ Proof
   disch_then match_mp_tac >> first_assum ACCEPT_TAC
 QED
 
+Triviality le_stopped_stage_target:
+  wf_function target /\
+  le_round_position fn target H s t /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  lookup_block t.vs_current_bb target.fn_blocks = SOME tb /\
+  LENGTH tb.bb_instructions = d + LENGTH bb.bb_instructions /\
+  t.vs_inst_idx = d + s.vs_inst_idx /\ s.vs_inst_idx < LENGTH bb.bb_instructions /\
+  EL s.vs_inst_idx bb.bb_instructions = i /\ EL t.vs_inst_idx tb.bb_instructions = j /\
+  (!n. n < LENGTH bb.bb_instructions ==>
+    le_round_inst_rewrite (EL n bb.bb_instructions) (EL (d+n) tb.bb_instructions)) /\
+  (!a v. MEM a bb.bb_instructions /\ MEM (Var v) a.inst_operands ==> v NOTIN H) /\
+  le_frame_ghosts H G tn G' tn' /\
+  (!v. v IN H ==> FLOOKUP G v = NONE /\ lookup_var v s = NONE) /\
+  (!v. retpc_var target v ==> retpc_var fn v) /\
+  (MEM i.inst_opcode [MLOAD; ILOAD; SHA3] /\ i <> j ==>
+    j.inst_opcode = ASSIGN /\
+    !rt. (!v. ~retpc_var target v /\ IS_SOME (lookup_var v t) ==>
+      IS_SOME (lookup_var v rt)) ==>
+      !out. i.inst_outputs = [out] ==> ?w. step_inst_base j rt = OK (update_var out w rt)) /\
+  frame_reachable_while F ^le_q vs C stk PG G tn fn i s /\
+  decode_stop G tn fn s ==>
+  decode_stop G' tn' target t /\
+  (?s_stk s_PG s_G s_tn s_fn s_inst u.
+    frame_reachable_while F ^le_q vs C s_stk s_PG s_G s_tn s_fn s_inst u /\
+    alloc_bound_ok u t)
+Proof
+  BETA_TAC >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `get_instruction bb s.vs_inst_idx = SOME i` by simp[venomInstTheory.get_instruction_def] >>
+  `j = i \/ (j.inst_opcode = ASSIGN /\ MEM i.inst_opcode [MLOAD; ILOAD; SHA3])` by
+    (Cases_on `MEM i.inst_opcode [MLOAD; ILOAD; SHA3]` >- metis_tac[] >>
+     drule_all_then strip_assume_tac decodeStopReachTheory.decode_stop_head_opcode >>
+     qpat_assum `!n. n < LENGTH bb.bb_instructions ==> _` (qspec_then `s.vs_inst_idx` mp_tac) >>
+     gvs[decodeAbortDefsTheory.pure_decode_opcode_def, decodeAbortDefsTheory.operand_only_opcode_def]) >>
+  `decode_prefix_reloc_ok G' tn' target t` by
+    (PURE_REWRITE_TAC [ptrDisciplineTheory.decode_prefix_reloc_ok_def] >>
+     qexists_tac `tb` >> asm_rewrite_tac[] >>
+     qx_genl_tac [`reloc`,`rt`] >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+     mp_tac (Q.INST [`H` |-> `H`, `target` |-> `target`] le_stopped_relocation_source) >>
+     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     disch_then (qx_choose_then `rs` strip_assume_tac) >>
+     drule_all_then (assume_tac o CONJUNCT2) decodeStopReachTheory.decode_stop_at_block >>
+     qpat_assum `decode_prefix_reloc_ok G tn fn s`
+       (qx_choose_then `sb` strip_assume_tac o PURE_REWRITE_RULE [ptrDisciplineTheory.decode_prefix_reloc_ok_def]) >>
+     `sb = bb` by metis_tac[optionTheory.SOME_11] >>
+     qpat_x_assum `sb = bb` SUBST_ALL_TAC >>
+     qpat_assum `!r x. _ ==> _` (qspecl_then [`reloc`,`rs`] mp_tac) >>
+     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> disch_tac >>
+     `EL (d + s.vs_inst_idx) tb.bb_instructions = j` by metis_tac[] >>
+     mp_tac (Q.INST [`xs` |-> `bb.bb_instructions`, `ys` |-> `tb.bb_instructions`,
+       `k` |-> `s.vs_inst_idx`] le_stopped_replay_window) >>
+     asm_rewrite_tac[arithmeticTheory.LT_ADD_LCANCEL] >> metis_tac[]) >>
+  (conj_tac
+   >- (PURE_REWRITE_TAC [ptrDisciplineTheory.decode_stop_def, decodeAbortDefsTheory.in_decode_abort_prefix_def] >>
+      asm_rewrite_tac[] >> conj_tac
+      >- metis_tac[decodeStopReachTheory.decode_prefix_reloc_ok_abort_prefix] >>
+      metis_tac[venomExecProofsTheory.same_label_same_block,
+        venomExecPropsTheory.lookup_block_label, venomExecPropsTheory.lookup_block_MEM]) >>
+  qexistsl_tac [`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`] >>
+   asm_rewrite_tac[] >> metis_tac[le_stopped_position_alloc_bound])
+QED
+
 Triviality le_stopped_replacement_operand_binding:
   ^le_stage_in /\ MEM (su,original) (ZIP (supplies,C.ctx_functions)) /\
   ^le_static_in C original s0 su R /\ k < 5 /\
